@@ -454,6 +454,10 @@ QJsonObject publishDesignCommand(const QString& service, const QString& parentId
   if (instructions.value(QStringLiteral("design_instructions")).toBool()) {
     cmd.insert(QStringLiteral("design_instructions"), true);
   }
+  // Its Notebook, when the publisher chose it (mitcad#8137).
+  if (instructions.value(QStringLiteral("notebook")).toBool()) {
+    cmd.insert(QStringLiteral("notebook"), true);
+  }
   const QString project = instructions.value(QStringLiteral("project_instructions")).toString();
   if (!project.isEmpty()) {
     cmd.insert(QStringLiteral("project_instructions"), project);

@@ -6,7 +6,9 @@
 // solid sweep's laws place them; a closed chain's walls are those of the same
 // profile's sweep. One valid sheet each, the walls named after their curves.
 // The taper's refusals: curves with no side to lean to, curves that fold up.
-// Without options the sweep is as it was.
+// Without options the sweep is as it was. A twist round a whole closed path
+// (mitcad#8200): one sheet closed at the curves, or refused with the angles that
+// close it.
 //
 // A taper of open chains round corners of the path (mitcad#7216): one sheet,
 // its points beyond each corner where the taper's law puts them, walls outside
@@ -15,6 +17,7 @@
 // refused in the solid sweep's words where the path turns back, the taper
 // closes the curves or a run is too short for its corners.
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -23,13 +26,20 @@
 #include <string>
 #include <vector>
 
+#include <BRep_Tool.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
 #include <GProp_GProps.hxx>
+#include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_List.hxx>
 #include <TopAbs_ShapeEnum.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Edge.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
@@ -290,6 +300,136 @@ void test_twist() {
   check_sheet("twist both ways", swept("twist both ways", both, open_spline()), open_spline(), 1,
               {gp_Pnt(0, 10, 0), gp_Pnt(50, half, half), gp_Pnt(-50, half, -half)});
   check_closed("twist", [](SweepSpec& s) { s.twist = kPi / 2.0; });
+  // Seven turns (mitcad#8200): between the copies the line's end is where the
+  // twist turns it.
+  SweepSpec many = along_x(0, 100);
+  many.twist = 14.0 * kPi;
+  const Path up = {line("c1", gp_Pnt(0, 0, 0), gp_Pnt(0, 0, 1))};
+  const ShapePtr spiral = swept("seven turns", many, up);
+  check_sheet("seven turns", spiral, up, 1, {});
+  if (spiral) {
+    const double part = 251.5 / 504.0;
+    const double turned = many.twist * part;
+    CHECK(gap(*spiral, gp_Pnt(100.0 * part, -std::sin(turned), std::cos(turned))) <= 5.0e-5);
+  }
+}
+
+// The free edges of a sheet: those with one face, whose seams are not free.
+std::vector<TopoDS_Edge> free_edges(const Shape& sheet) {
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces;
+  TopExp::MapShapesAndUniqueAncestors(sheet.occt(), TopAbs_EDGE, TopAbs_FACE, faces);
+  std::vector<TopoDS_Edge> found;
+  for (int i = 1; i <= faces.Extent(); ++i) {
+    const TopoDS_Edge edge = TopoDS::Edge(faces.FindKey(i));
+    if (faces(i).Extent() == 1 && !BRep_Tool::IsClosed(edge, TopoDS::Face(faces(i).First()))) {
+      found.push_back(edge);
+    }
+  }
+  return found;
+}
+
+// A Twist Angle once round a whole closed path (mitcad#8200, a report of a strip
+// of seven turns that was refused).
+void test_twist_round_closed_paths() {
+  // The report: a circle of radius 11 in XY about the origin, a line of 1 mm up
+  // from (11, 0, 0) on it, 360*7 degrees, Distance 1 = 1.
+  const auto circle = [](const gp_Pnt& center, const gp_Dir& x_axis, double radius) {
+    PathCurve piece;
+    piece.name = "p1";
+    piece.curve.kind = ModelCurveKind::Conic;
+    piece.curve.center = center;
+    piece.curve.normal = gp_Dir(0, 0, 1);
+    piece.curve.x_axis = x_axis;
+    piece.curve.major = radius;
+    piece.curve.minor = radius;
+    piece.curve.closed = true;
+    return piece;
+  };
+  SweepSpec strip;
+  strip.feature = "F4";
+  strip.frame.origin = gp_Pnt(0, 0, 0);
+  strip.frame.x_axis = gp_Dir(1, 0, 0);
+  strip.frame.y_axis = gp_Dir(0, 0, 1);
+  strip.path = {circle(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0), 11)};
+  strip.extent1 = 1;
+  strip.extent2 = 0;
+  strip.twist = 14.0 * kPi;
+  const Path up = {line("c1", gp_Pnt(11, 0, 0), gp_Pnt(11, 0, 1))};
+  const ShapePtr closed = swept("strip of seven turns", strip, up);
+  check_sheet("strip of seven turns", closed, up, 1, {});
+  if (closed) {
+    // Its two borders alone are free, each closed: none at the line.
+    const std::vector<TopoDS_Edge> borders = free_edges(*closed);
+    CHECK(borders.size() == 2);
+    for (const TopoDS_Edge& border : borders) {
+      CHECK(BRep_Tool::IsClosed(border));
+    }
+    // Between the copies (one per 5 degrees, 504) the line is where the twist
+    // turns it: with 120 copies its end lies 2e-4 mm off.
+    double most = 0.0;
+    for (const int k : {0, 47, 130, 251, 388, 503}) {
+      const double part = (k + 0.5) / 504.0;
+      const double around = 2.0 * kPi * part;
+      const double turned = strip.twist * part;
+      for (const double along : {0.5, 1.0}) {
+        const double radius = 11.0 + along * std::sin(turned);
+        most = std::max(most, gap(*closed, gp_Pnt(radius * std::cos(around), radius * std::sin(around),
+                                                  along * std::cos(turned))));
+      }
+    }
+    std::printf("strip of seven turns: at most %.3g off the twist between the copies\n", most);
+    CHECK(most <= 5.0e-5);
+  }
+
+  // Refused: a quarter turn more, with the angles that close it; a taper and an
+  // end scale.
+  SweepSpec refused = strip;
+  refused.twist = 14.5 * kPi;
+  CHECK(throws_with([&] { sweep_sheet(refused, {up}); },
+                    "the Twist Angle must turn the profile onto itself: for this profile a multiple of 360 deg"));
+  const char* not_closing = "unsupported: tapers, end scales and guide rails round a whole closed path";
+  refused = strip;
+  refused.taper = 0.01;
+  CHECK(throws_with([&] { sweep_sheet(refused, {up}); }, not_closing));
+  refused = strip;
+  refused.twist = 0;
+  refused.scale = 0.5;
+  CHECK(throws_with([&] { sweep_sheet(refused, {up}); }, not_closing));
+
+  // A closed chain has the same profile's walls.
+  SweepSpec ring = along_x(0, 100);
+  ring.path = {circle(gp_Pnt(0, 60, 0), gp_Dir(0, -1, 0), 60)};
+  ring.extent2 = 0;
+  ring.twist = 2.0 * kPi;
+  check_as_profile("ring, closed rectangle", ring, closed_rectangle(), named_region(rectangle_region(-10, -6, 20, 12)));
+
+  // A path of two lines and two arcs, the channel in the middle of a line: five
+  // runs, sewn to each other and at the channel.
+  const auto half_round = [](const std::string& name, const gp_Pnt& center, const gp_Dir& x_axis) {
+    PathCurve piece;
+    piece.name = name;
+    piece.curve.kind = ModelCurveKind::Conic;
+    piece.curve.center = center;
+    piece.curve.normal = gp_Dir(0, 0, 1);
+    piece.curve.x_axis = x_axis;
+    piece.curve.major = 60.0;
+    piece.curve.minor = 60.0;
+    piece.curve.first = 0.0;
+    piece.curve.last = kPi;
+    return piece;
+  };
+  SweepSpec several = ring;
+  several.path = {line("p1", gp_Pnt(-30, 0, 0), gp_Pnt(30, 0, 0)),
+                  half_round("p2", gp_Pnt(30, 60, 0), gp_Dir(0, -1, 0)),
+                  line("p3", gp_Pnt(30, 120, 0), gp_Pnt(-30, 120, 0)),
+                  half_round("p4", gp_Pnt(-30, 60, 0), gp_Dir(0, 1, 0))};
+  const ShapePtr joined = swept("lines and arcs", several, channel());
+  // (Half round, in the middle of p3, the channel is turned by half a turn.)
+  check_sheet("lines and arcs", joined, channel(), 5, {gp_Pnt(0, 10, -8), gp_Pnt(0, 130, 8), gp_Pnt(0, 110, 0)});
+  if (joined) {
+    // Two borders of five edges.
+    CHECK(free_edges(*joined).size() == 10);
+  }
 }
 
 void test_taper() {
@@ -604,6 +744,7 @@ MITCAD_BUNDLED_TEST(surface_sweep_options) {
   test::guarded("guide rail", test::test_guide_rail);
   test::guarded("second rail", test::test_second_rail);
   test::guarded("twist", test::test_twist);
+  test::guarded("twist round closed paths", test::test_twist_round_closed_paths);
   test::guarded("taper", test::test_taper);
   test::guarded("taper round corners", test::test_taper_round_corners);
   test::guarded("end scale", test::test_end_scale);

@@ -16,6 +16,7 @@ fn haas() -> CalcMachine {
         min_rpm: 0.0,
         max_rpm: 10_000.0,
         max_feed: 15_000.0,
+        max_feed_z: None,
         power_kw: Some(7.5),
         rigidity: Some(Rigidity::Medium),
     }
@@ -26,6 +27,7 @@ fn slow_bt50() -> CalcMachine {
         min_rpm: 0.0,
         max_rpm: 1_500.0,
         max_feed: 15_000.0,
+        max_feed_z: None,
         power_kw: Some(11.0),
         rigidity: Some(Rigidity::Heavy),
     }
@@ -36,6 +38,7 @@ fn router() -> CalcMachine {
         min_rpm: 6_000.0,
         max_rpm: 24_000.0,
         max_feed: 6_000.0,
+        max_feed_z: None,
         power_kw: Some(2.2),
         rigidity: Some(Rigidity::Router),
     }
@@ -222,6 +225,69 @@ fn a_taps_feed_is_its_pitch_times_the_speed() {
     assert!(
         e.starts_with("This tap should run at 398 rpm, under the machine's slowest speed"),
         "{e}"
+    );
+}
+
+/// The reported router (mitcad#8003): 400 mm/min down, more across. Plunges and
+/// holes stay within it in wood and metal, the feed across does not, and a tap
+/// that would need more is refused with its pitch kept.
+#[test]
+fn a_slower_z_axis_holds_plunges_and_holes() {
+    let z = |machine: CalcMachine, max: f64| CalcMachine {
+        max_feed_z: Some(max),
+        ..machine
+    };
+    for (material, machine) in [
+        (WorkMaterial::Mdf, router()),
+        (WorkMaterial::Aluminium6061, haas()),
+    ] {
+        let mill = end_mill(10.0, 3, 25.0);
+        let free = calculate(&ask(material, mill, machine, CutKind::Slot)).unwrap();
+        assert!(free.plunge_feed > 400.0, "{free:?}");
+        let held = calculate(&ask(material, mill, z(machine, 400.0), CutKind::Slot)).unwrap();
+        assert_eq!(
+            (held.feed, held.plunge_feed, held.chip_load),
+            (free.feed, 400.0, free.chip_load)
+        );
+        assert_eq!(
+            held.notes.last().unwrap(),
+            "400 mm/min is the machine's maximum Z feed: the plunge feed is held to it."
+        );
+    }
+    let drill = CalcTool {
+        kind: CalcToolKind::Drill,
+        diameter: 10.0,
+        flutes: 2,
+        flute_length: 40.0,
+        material: Some(CutterMaterial::Carbide),
+    };
+    let steel = |tool, max| {
+        calculate(&ask(
+            WorkMaterial::Steel1040,
+            tool,
+            z(haas(), max),
+            CutKind::Hole,
+        ))
+    };
+    let r = steel(drill, 100.0).unwrap();
+    assert_eq!((r.feed, r.plunge_feed), (100.0, 100.0));
+    // The feed per turn is the one it runs at.
+    assert!((r.chip_load - 100.0 / r.spindle_rpm).abs() < 1e-4, "{r:?}");
+    let tap = CalcTool {
+        kind: CalcToolKind::Tap { pitch: 1.25 },
+        diameter: 8.0,
+        flutes: 3,
+        flute_length: 15.0,
+        material: Some(CutterMaterial::Hss),
+    };
+    assert_eq!(steel(tap, 500.0).unwrap().feed, 1.25 * 390.0);
+    assert_eq!(
+        steel(tap, 400.0).unwrap_err(),
+        "This tap needs 488 mm/min, more than the machine's maximum Z feed."
+    );
+    assert_eq!(
+        steel(drill, 0.0).unwrap_err(),
+        "The machine's maximum Z feed must be more than zero."
     );
 }
 
@@ -444,6 +510,7 @@ fn big_mill() -> CalcMachine {
         min_rpm: 100.0,
         max_rpm: 30_000.0,
         max_feed: 20_000.0,
+        max_feed_z: None,
         power_kw: None,
         rigidity: Some(Rigidity::Medium),
     }
@@ -569,4 +636,19 @@ fn titanium_and_cast_iron_drill_and_tap_by_their_rows() {
         let e = calculate(&ask(m, drill, haas(), CutKind::Slot)).unwrap_err();
         assert!(e.starts_with("A drill, a tap or a reamer makes holes"));
     }
+}
+
+/// A face mill that cuts less deep than the machine's facing pass: an empty
+/// step down is held to it, as the toolpath refuses a deeper one
+/// (mitcad#8008).
+#[test]
+fn an_empty_step_down_stays_within_a_shallow_face_mill() {
+    let mill = CalcTool {
+        kind: CalcToolKind::FaceMill,
+        ..end_mill(50.0, 5, 1.5)
+    };
+    let request = ask(WorkMaterial::Aluminium6061, mill, haas(), CutKind::Face);
+    let (result, limits) = calculate_auto(&request, &Held::default()).unwrap();
+    assert_eq!(result.stepdown, Some(1.5));
+    assert_eq!(limits.stepdown, Some(Limit::Flutes));
 }

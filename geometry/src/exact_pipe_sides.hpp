@@ -42,5 +42,8 @@ namespace mitcad::geometry::detail {
 // each side left as built and why. Null when no side changes.
 ShapePtr exact_piece_sides(const Shape& shape, const Spine& spine, double at, const std::vector<NamedWire>& loops,
                            const PipeMode& mode, double tolerance);
+// Whether the sides of a sweep left as built are named on the standard error:
+// MITCAD_SWEEP_TRACE is set.
+bool sweep_tracing();
 
 } // namespace mitcad::geometry::detail

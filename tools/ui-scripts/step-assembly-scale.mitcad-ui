@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+# Import... of a STEP assembly of thousands of products from the Start page
+# (mitcad#8130), run by tools/ui-step-assembly-scale-test.sh (Linux) and
+# tools/ui-windows-step-assembly-scale-test.ps1 (Windows), which make
+# large.stp and small.stp in ${MITCAD_TEST_WORK} and say what they hold
+# (MITCAD_TEST_LARGE_..., MITCAD_TEST_SMALL_...), with MITCAD_START_PAGE=1:
+#   1. Import... on the Start page, large.stp, Components (the default): each
+#      product a component, each part's body once, a part at the bottom of the
+#      nesting where the file has it; one undo step takes it out.
+#   2. In the same run small.stp as One base feature: a body for each placed
+#      part, one undo step.
+#   3. Open... of small.stp as One base feature: a new design beside this one
+#      with a body for each placed part; one Undo empties it, and this design
+#      keeps its own.
+expect-ever '^Start page shown$' 30
+
+# 1. As components.
+mark
+command file.import
+focus-dialog '^Import$' 20
+key ctrl+a
+type "${MITCAD_TEST_WORK}/large.stp"
+key Return
+wait-log '^Import STEP Assembly dialog opened: large\.stp$' 30
+focus-dialog '^Import STEP Assembly$'
+key Return
+wait-log '^Import STEP Assembly: components$'
+focus-main
+wait-log '^Imported large\.stp as .*: ${MITCAD_TEST_LARGE_PARTS} body\(ies\), ${MITCAD_TEST_LARGE_PRODUCTS} component\(s\), ${MITCAD_TEST_LARGE_PLACEMENTS} occurrence\(s\)$' 200
+wait-idle 100
+expect-model-text '{"query": "instances"}' 'component_name=${MITCAD_TEST_LARGE_DEEP_PART}.transform.0.3' '^${MITCAD_TEST_LARGE_DEEP_X}$'
+expect-model-text '{"query": "instances"}' 'component_name=${MITCAD_TEST_LARGE_DEEP_PART}.transform.1.3' '^${MITCAD_TEST_LARGE_DEEP_Y}$'
+capture-undo-depth imported
+mark
+key ctrl+z
+wait-log '^Undo: Import large\.stp' 60
+wait-idle 60
+expect-undo-depth ${imported} -1
+
+# 2. The smaller one as one base feature.
+mark
+command file.import
+focus-dialog '^Import$' 20
+key ctrl+a
+type "${MITCAD_TEST_WORK}/small.stp"
+key Return
+wait-log '^Import STEP Assembly dialog opened: small\.stp$' 30
+focus-dialog '^Import STEP Assembly$'
+button '^One base feature$'
+wait-log '^Import STEP Assembly: base$'
+focus-main
+wait-log '^Imported small\.stp as .*: ${MITCAD_TEST_SMALL_PLACED_PARTS} body\(ies\)$' 100
+wait-idle 60
+expect-undo-depth ${imported} 0
+
+# 3. Open... of the smaller one: a design of its own. Each part has 1000 mm3.
+capture-document-window design
+mark
+command file.open
+focus-dialog '^Open$'
+wait-log '^Open dialog place: computer$' 10
+focus-widget openPath
+key ctrl+a
+type "${MITCAD_TEST_WORK}/small.stp"
+expect-widget-property openPath text "${MITCAD_TEST_WORK}/small.stp"
+key Return
+wait-log '^Open dialog: chose file .*[/\\]small\.stp$' 10
+wait-log '^Import STEP Assembly dialog opened: small\.stp$' 30
+focus-dialog '^Import STEP Assembly$'
+button '^One base feature$'
+wait-log '^Import STEP Assembly: base$'
+wait-log '^Imported small\.stp as .*: ${MITCAD_TEST_SMALL_PLACED_PARTS} body\(ies\)$' 100
+focus-main
+wait-idle 60
+expect-document-windows 2
+expect-model-bodies ${MITCAD_TEST_SMALL_PLACED_PARTS} ${MITCAD_TEST_SMALL_PLACED_PARTS}000
+capture-undo-depth opened
+mark
+key ctrl+z
+wait-log '^Undo: Import small\.stp' 60
+wait-idle 60
+expect-undo-depth ${opened} -1
+expect-model-bodies 0 0
+focus-document-window design
+wait-idle 60
+expect-model-bodies ${MITCAD_TEST_SMALL_PLACED_PARTS} ${MITCAD_TEST_SMALL_PLACED_PARTS}000
+expect-never 'Could not import|TestDriver: FAIL'

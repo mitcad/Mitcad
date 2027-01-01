@@ -30,11 +30,7 @@ impl<K: Kernel> Document<K> {
     /// Whether a component can be seen: the root, or one of its placements
     /// with every occurrence on its path from the root shown.
     pub fn component_in_sight(&self, component: ComponentUid) -> bool {
-        let a = self.assembly();
-        a.paths_to(component).iter().any(|path| {
-            path.iter()
-                .all(|o| a.occurrence(*o).is_none_or(|occurrence| occurrence.visible))
-        })
+        self.assembly().components_in_sight().contains(&component)
     }
 
     /// The hidden occurrences that keep a component out of sight, the
@@ -71,7 +67,9 @@ impl<K: Kernel> Document<K> {
         existing: &BTreeSet<OccurrenceUid>,
     ) -> Result<Vec<OccurrenceUid>, ModelError> {
         let mut shown: Vec<OccurrenceUid> = Vec::new();
-        for component in components {
+        // (Once for all of them: an import can bring thousands, mitcad#8130.)
+        let in_sight = self.assembly().components_in_sight();
+        for component in components.iter().filter(|c| !in_sight.contains(*c)) {
             for o in self.hiding_occurrences(*component) {
                 let bound = self.state.bindings.occurrence_visible_when.contains_key(&o);
                 if !bound && existing.contains(&o) && !shown.contains(&o) {

@@ -873,13 +873,19 @@ void addDatumRefLink(QJsonObject& datumLinks, const SelectionItem& item, const D
 // feature (add_feature's and edit_feature's `display_size`, one undo step
 // with the feature). Empty: drawn fitted to what it is made from, or at the
 // default size; an edit's emptied field clears the size its resize handles
-// or an earlier panel set.
+// or an earlier panel set, and where a plane's handles moved it
+// (mitcad#8084).
 const QString kDisplaySize = QStringLiteral("display_size");
+// Keep Screen Size (mitcad#8084), the menus' entry as a check box after it:
+// add_feature's and edit_feature's `screen_size`.
+const QString kScreenSize = QStringLiteral("screen_size");
 // The shown preview's datum with its `drawn` (previewReported), for the
 // empty field's placeholder: the size it is drawn at without one.
 const QString kDrawnDatum = QStringLiteral("display_drawn");
 // An edit's Display Size as the panel loaded it: left as it was, the edit
 // keeps the stored size as it is (no rounding through the field's text).
+// `rectangle`: the text is a plane's width and height, "220 mm × 30 mm",
+// which can only be left or replaced; `screen`: Keep Screen Size as loaded.
 const QString kLoadedSize = QStringLiteral("display_size_loaded");
 // The largest display size the model keeps, mm (a kilometre).
 constexpr double kMaxDisplaySize = 1.0e6;
@@ -899,9 +905,15 @@ std::optional<double> typedDisplaySize(const CommandState& state) {
 InputDef displaySizeInput(bool plane) {
   return valueInput(kDisplaySize, QObject::tr("Display Size"), ValueKind::Length, QString())
       .withStepMinimum(0.0, true)
-      .withTooltip(plane ? QObject::tr("How large the plane is drawn, its square's side. Empty: fitted to what it is "
-                                       "made from.")
+      .withTooltip(plane ? QObject::tr("The side of the plane's square; empty: the size and position fitted to what "
+                                       "it is made from")
                          : QObject::tr("How long the axis is drawn. Empty: fitted to what it is made from."))
+      .withKeptText([](const QString& text, const CommandState& state) {
+        // A rectangle its handles set, as the edit loaded it (mitcad#8084).
+        const QJsonObject loaded = state.object(kLoadedSize);
+        return loaded.value(QStringLiteral("rectangle")).toBool() &&
+               loaded.value(QStringLiteral("text")).toString() == text;
+      })
       .withAuto([](const CommandState& state, const CommandContext& context) {
         // The size the preview draws it at without one.
         const std::optional<DrawnDatum> drawn = drawnDatum(state.object(kDrawnDatum));
@@ -1113,28 +1125,43 @@ CommandDef construction(const Spec& spec, const CommandContext& context) {
       return alongPathMarkers(report, state, context);
     };
   }
-  // Display Size, the last input of a plane's or an axis's panel
-  // (mitcad#4634).
+  // Display Size and Keep Screen Size, the last inputs of a plane's or an
+  // axis's panel (mitcad#4634, mitcad#8084).
   const bool sized = plane || def.featureType == QStringLiteral("construction_axis");
   if (sized) {
     def.inputs.append(displaySizeInput(plane));
+    def.inputs.append(checkInput(kScreenSize, QObject::tr("Keep Screen Size"))
+                          .withTooltip(plane ? QObject::tr("Draw the plane at the same size on the screen, whatever the "
+                                                           "zoom.")
+                                             : QObject::tr("Draw the axis at the same size on the screen, whatever the "
+                                                           "zoom.")));
     // A new plane or axis (each of a batch, mitcad#2670) with its size;
     // empty: none.
     def.addOptions = [](QJsonObject& command, const CommandState& state) {
       if (const std::optional<double> size = typedDisplaySize(state)) {
         command.insert(kDisplaySize, *size);
       }
+      if (state.checked(kScreenSize)) {
+        command.insert(kScreenSize, true);
+      }
     };
-    // An edit: the size typed, or null when emptied; left as loaded, the
-    // stored size stays as it is.
-    def.editOptions = [](QJsonObject& command, const CommandState& state) {
+    // An edit: the size typed, or null when emptied, with which a plane goes
+    // back to its fitted place too (mitcad#8084); left as loaded, the stored
+    // size and place stay as they are.
+    def.editOptions = [plane](QJsonObject& command, const CommandState& state) {
       const QString text = state.text(kDisplaySize).trimmed();
       const QJsonObject loaded = state.object(kLoadedSize);
+      if (state.checked(kScreenSize) != loaded.value(QStringLiteral("screen")).toBool()) {
+        command.insert(kScreenSize, state.checked(kScreenSize));
+      }
       if (loaded.contains(QStringLiteral("text")) && loaded.value(QStringLiteral("text")).toString() == text) {
         return;
       }
       const std::optional<double> size = typedDisplaySize(state);
       command.insert(kDisplaySize, size ? QJsonValue(*size) : QJsonValue(QJsonValue::Null));
+      if (plane && !size) {
+        command.insert(QStringLiteral("display_offset"), QJsonValue::Null);
+      }
     };
     // The preview's drawn extent, for the empty field's placeholder.
     def.previewReported = [kept = def.previewReported](QJsonObject& report, CommandState& state) {
@@ -1370,20 +1397,31 @@ CommandDef construction(const Spec& spec, const CommandContext& context) {
     def.load = [load = def.load](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
       load(feature, state, context);
       QString text;
+      bool rectangle = false;
+      bool screen = false;
       try {
-        const double size = context
-                                .queryObject({{QStringLiteral("query"), QStringLiteral("feature")},
-                                              {QStringLiteral("uid"), feature.value(QStringLiteral("uid")).toString()}})
-                                .value(kDisplaySize)
-                                .toDouble(0.0);
-        if (size > 0.0) {
+        const QJsonObject kept =
+            context.queryObject({{QStringLiteral("query"), QStringLiteral("feature")},
+                                 {QStringLiteral("uid"), feature.value(QStringLiteral("uid")).toString()}});
+        screen = kept.value(kScreenSize).toBool();
+        const QJsonArray sides = kept.value(kDisplaySize).toArray();
+        const double size = kept.value(kDisplaySize).toDouble(0.0);
+        if (sides.size() == 2) {
+          // A width and a height its handles set (mitcad#8084).
+          rectangle = true;
+          text = QObject::tr("%1 × %2").arg(lengthText(sides.at(0).toDouble(), context),
+                                            lengthText(sides.at(1).toDouble(), context));
+        } else if (size > 0.0) {
           text = lengthText(size, context);
         }
       } catch (const std::exception&) {
         // Not known: none, as for a new one.
       }
       state.setText(kDisplaySize, text);
-      state.setObject(kLoadedSize, QJsonObject{{QStringLiteral("text"), text}});
+      state.setChecked(kScreenSize, screen);
+      state.setObject(kLoadedSize, QJsonObject{{QStringLiteral("text"), text},
+                                               {QStringLiteral("rectangle"), rectangle},
+                                               {QStringLiteral("screen"), screen}});
     };
   }
 

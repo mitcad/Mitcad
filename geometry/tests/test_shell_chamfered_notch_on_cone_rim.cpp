@@ -17,7 +17,6 @@
 //
 // Expected: the shell builds a valid hollow solid within a minute.
 
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <exception>
@@ -121,7 +120,7 @@ void test_closed_sharp_shell() {
   const ShapePtr shape = named(made);
   ShellSpec spec;
   spec.inside = kWall;
-  const auto start = std::chrono::steady_clock::now();
+  const auto start = mitcad::test_time::WorkClock::now();
   ShapePtr result;
   std::string refusal;
   try {
@@ -129,7 +128,7 @@ void test_closed_sharp_shell() {
   } catch (const std::exception& error) {
     refusal = error.what();
   }
-  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  const double seconds = (mitcad::test_time::WorkClock::now() - start).count();
   std::printf("chamfered notch on the cone's rim, shelled %g: %s after %.1f s\n", kWall,
               result ? "built" : refusal.c_str(), seconds);
   CHECK(mitcad::test_time::within(seconds, 60.0, "the shell of 48"));

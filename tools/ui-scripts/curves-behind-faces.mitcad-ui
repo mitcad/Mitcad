@@ -1,0 +1,260 @@
+# SPDX-License-Identifier: MIT
+# Construction curves behind faces in the two hidden-edge styles
+# (mitcad#8053, GitHub mitcad/Mitcad#2112) on curves-behind-faces.json, as
+# reported: a cylinder 85 mm across with a hole through it, CurveOnFace1 (F3)
+# round its side at z 20 and OffsetCurve1 (F4), its top rim offset down to
+# z 90. The camera looks along (-1, 1, -1) and keeps its direction; the
+# curves' backs, round 135 degrees, lie behind the side and the top.
+#   1. Shaded with Visible Edges Only: no line where the backs are.
+#   2. Shaded with Hidden Edges, 3. Wireframe with Hidden Edges, each: both
+#      backs seen, with nothing selected (reported: they were not); the
+#      fronts, round 315 degrees, solid in the curves' color. Both Browser
+#      rows selected with Selection Through Bodies on: the selection's copy
+#      alone behind the faces, the fronts in the selection's color; cleared,
+#      the backs again. The same with it off: the dashes stay behind.
+#   4. OffsetCurve1 hidden: its back is gone, the other one's stays. A style
+#      without hidden edges: none left.
+# A back is seen where a pixel at one of seven places along 9 mm of it (two
+# dashes) stands out from the face 5 mm beside it.
+# Run by tools/ui-curves-behind-faces-test.sh, Floating.
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+capture-model-number offsetZ '{"query":"feature_curves"}' 1.points.0.2
+expect-near ${offsetZ} 90 1e-3 1e-3
+expect-ever '^Browser Root/Construction/CurveOnFace1 at ' 30
+expect-ever '^Browser Root/Construction/OffsetCurve1 at ' 30
+# Settings the app keeps: set each run.
+command view.orthographic
+wait-idle
+expect-view-projection orthographic
+mark
+command view.style.wireframe
+wait-log '^Visual style Wireframe$' 10
+
+# 1. Without hidden edges.
+mark
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+view-look -1,1,-1
+view-scale 0.25 0,0,50
+wait-idle
+capture-view-edge-contrast plain20 -30.052,30.052,15 -26.746,33.029,20 -27.883,32.075,20 -28.985,31.083,20 -30.052,30.052,20 -31.083,28.985,20 -32.075,27.883,20 -33.029,26.746,20
+expect-less ${plain20} 1.08
+capture-view-edge-contrast plain90 -30.052,30.052,85 -26.746,33.029,90 -27.883,32.075,90 -28.985,31.083,90 -30.052,30.052,90 -31.083,28.985,90 -32.075,27.883,90 -33.029,26.746,90
+expect-less ${plain90} 1.08
+
+# 2. Shaded with Hidden Edges.
+mark
+command view.style.hidden_edges
+wait-log '^Visual style Shaded with Hidden Edges$' 10
+wait-log '^View construction curves behind faces: F3, F4$' 10
+wait-idle
+capture-view-edge-contrast shaded20 -30.052,30.052,15 -26.746,33.029,20 -27.883,32.075,20 -28.985,31.083,20 -30.052,30.052,20 -31.083,28.985,20 -32.075,27.883,20 -33.029,26.746,20
+expect-less 1.08 ${shaded20}
+capture-view-edge-contrast shaded90 -30.052,30.052,85 -26.746,33.029,90 -27.883,32.075,90 -28.985,31.083,90 -30.052,30.052,90 -31.083,28.985,90 -32.075,27.883,90 -33.029,26.746,90
+expect-less 1.08 ${shaded90}
+view-scale 0.1 30.052,-30.052,20
+wait-idle
+expect-view-line-solid 27.883,-32.075,20 32.075,-27.883,20 DatumAxis HiddenEdge
+view-scale 0.1 30.052,-30.052,90
+wait-idle
+expect-view-line-solid 27.883,-32.075,90 32.075,-27.883,90 DatumAxis HiddenEdge
+view-scale 0.25 0,0,50
+wait-idle
+# Selected, Selection Through Bodies on.
+mark
+click-logged '^Browser Root/Construction/CurveOnFace1 at '
+wait-log '^Selected: .*feature F3' 20
+mark
+click-logged '^Browser Root/Construction/OffsetCurve1 at ' left ctrl
+wait-log '^Selected: .*feature F4' 20
+leave-widget modelBrowserTree
+wait-idle
+wait-log '^Selection through the bodies: .*; 2 copies, nothing meshed$' 20
+wait-log '^View construction curves behind faces: none$' 20
+capture-view-edge-contrast shadedSelected20 -30.052,30.052,15 -26.746,33.029,20 -27.883,32.075,20 -28.985,31.083,20 -30.052,30.052,20 -31.083,28.985,20 -32.075,27.883,20 -33.029,26.746,20
+expect-less 1.08 ${shadedSelected20}
+capture-view-edge-contrast shadedSelected90 -30.052,30.052,85 -26.746,33.029,90 -27.883,32.075,90 -28.985,31.083,90 -30.052,30.052,90 -31.083,28.985,90 -32.075,27.883,90 -33.029,26.746,90
+expect-less 1.08 ${shadedSelected90}
+view-scale 0.1 30.052,-30.052,20
+wait-idle
+expect-view-line-solid 27.883,-32.075,20 32.075,-27.883,20 Select DatumAxis
+view-scale 0.1 30.052,-30.052,90
+wait-idle
+expect-view-line-solid 27.883,-32.075,90 32.075,-27.883,90 Select DatumAxis
+view-scale 0.25 0,0,50
+wait-idle
+focus-main
+mark
+key Escape
+wait-log '^Selected: nothing' 20
+wait-log '^View construction curves behind faces: F3, F4$' 20
+wait-idle
+capture-view-edge-contrast shadedCleared20 -30.052,30.052,15 -26.746,33.029,20 -27.883,32.075,20 -28.985,31.083,20 -30.052,30.052,20 -31.083,28.985,20 -32.075,27.883,20 -33.029,26.746,20
+expect-less 1.08 ${shadedCleared20}
+capture-view-edge-contrast shadedCleared90 -30.052,30.052,85 -26.746,33.029,90 -27.883,32.075,90 -28.985,31.083,90 -30.052,30.052,90 -31.083,28.985,90 -32.075,27.883,90 -33.029,26.746,90
+expect-less 1.08 ${shadedCleared90}
+view-scale 0.1 30.052,-30.052,20
+wait-idle
+expect-view-line-solid 27.883,-32.075,20 32.075,-27.883,20 DatumAxis HiddenEdge
+view-scale 0.1 30.052,-30.052,90
+wait-idle
+expect-view-line-solid 27.883,-32.075,90 32.075,-27.883,90 DatumAxis HiddenEdge
+view-scale 0.25 0,0,50
+wait-idle
+# Off: the dashes stay behind the selection.
+mark
+command view.selection_through
+wait-log '^View selection through bodies: off$'
+wait-idle
+mark
+click-logged '^Browser Root/Construction/CurveOnFace1 at '
+wait-log '^Selected: .*feature F3' 20
+mark
+click-logged '^Browser Root/Construction/OffsetCurve1 at ' left ctrl
+wait-log '^Selected: .*feature F4' 20
+leave-widget modelBrowserTree
+wait-idle
+capture-view-edge-contrast shadedOffSelected20 -30.052,30.052,15 -26.746,33.029,20 -27.883,32.075,20 -28.985,31.083,20 -30.052,30.052,20 -31.083,28.985,20 -32.075,27.883,20 -33.029,26.746,20
+expect-less 1.08 ${shadedOffSelected20}
+capture-view-edge-contrast shadedOffSelected90 -30.052,30.052,85 -26.746,33.029,90 -27.883,32.075,90 -28.985,31.083,90 -30.052,30.052,90 -31.083,28.985,90 -32.075,27.883,90 -33.029,26.746,90
+expect-less 1.08 ${shadedOffSelected90}
+view-scale 0.1 30.052,-30.052,20
+wait-idle
+expect-view-line-solid 27.883,-32.075,20 32.075,-27.883,20 Select DatumAxis
+view-scale 0.1 30.052,-30.052,90
+wait-idle
+expect-view-line-solid 27.883,-32.075,90 32.075,-27.883,90 Select DatumAxis
+view-scale 0.25 0,0,50
+wait-idle
+focus-main
+mark
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+capture-view-edge-contrast shadedOffCleared20 -30.052,30.052,15 -26.746,33.029,20 -27.883,32.075,20 -28.985,31.083,20 -30.052,30.052,20 -31.083,28.985,20 -32.075,27.883,20 -33.029,26.746,20
+expect-less 1.08 ${shadedOffCleared20}
+capture-view-edge-contrast shadedOffCleared90 -30.052,30.052,85 -26.746,33.029,90 -27.883,32.075,90 -28.985,31.083,90 -30.052,30.052,90 -31.083,28.985,90 -32.075,27.883,90 -33.029,26.746,90
+expect-less 1.08 ${shadedOffCleared90}
+mark
+command view.selection_through
+wait-log '^View selection through bodies: on$'
+wait-idle
+
+# 3. Wireframe with Hidden Edges.
+mark
+command view.style.wireframe_hidden
+wait-log '^Visual style Wireframe with Hidden Edges$' 10
+wait-idle
+capture-view-edge-contrast paper20 -30.052,30.052,15 -26.746,33.029,20 -27.883,32.075,20 -28.985,31.083,20 -30.052,30.052,20 -31.083,28.985,20 -32.075,27.883,20 -33.029,26.746,20
+expect-less 1.08 ${paper20}
+capture-view-edge-contrast paper90 -30.052,30.052,85 -26.746,33.029,90 -27.883,32.075,90 -28.985,31.083,90 -30.052,30.052,90 -31.083,28.985,90 -32.075,27.883,90 -33.029,26.746,90
+expect-less 1.08 ${paper90}
+view-scale 0.1 30.052,-30.052,20
+wait-idle
+expect-view-line-solid 27.883,-32.075,20 32.075,-27.883,20 DatumAxis HiddenEdge
+view-scale 0.1 30.052,-30.052,90
+wait-idle
+expect-view-line-solid 27.883,-32.075,90 32.075,-27.883,90 DatumAxis HiddenEdge
+view-scale 0.25 0,0,50
+wait-idle
+# Selected, Selection Through Bodies on.
+mark
+click-logged '^Browser Root/Construction/CurveOnFace1 at '
+wait-log '^Selected: .*feature F3' 20
+mark
+click-logged '^Browser Root/Construction/OffsetCurve1 at ' left ctrl
+wait-log '^Selected: .*feature F4' 20
+leave-widget modelBrowserTree
+wait-idle
+wait-log '^Selection through the bodies: .*; 2 copies, nothing meshed$' 20
+wait-log '^View construction curves behind faces: none$' 20
+capture-view-edge-contrast paperSelected20 -30.052,30.052,15 -26.746,33.029,20 -27.883,32.075,20 -28.985,31.083,20 -30.052,30.052,20 -31.083,28.985,20 -32.075,27.883,20 -33.029,26.746,20
+expect-less 1.08 ${paperSelected20}
+capture-view-edge-contrast paperSelected90 -30.052,30.052,85 -26.746,33.029,90 -27.883,32.075,90 -28.985,31.083,90 -30.052,30.052,90 -31.083,28.985,90 -32.075,27.883,90 -33.029,26.746,90
+expect-less 1.08 ${paperSelected90}
+view-scale 0.1 30.052,-30.052,20
+wait-idle
+expect-view-line-solid 27.883,-32.075,20 32.075,-27.883,20 Select DatumAxis
+view-scale 0.1 30.052,-30.052,90
+wait-idle
+expect-view-line-solid 27.883,-32.075,90 32.075,-27.883,90 Select DatumAxis
+view-scale 0.25 0,0,50
+wait-idle
+focus-main
+mark
+key Escape
+wait-log '^Selected: nothing' 20
+wait-log '^View construction curves behind faces: F3, F4$' 20
+wait-idle
+capture-view-edge-contrast paperCleared20 -30.052,30.052,15 -26.746,33.029,20 -27.883,32.075,20 -28.985,31.083,20 -30.052,30.052,20 -31.083,28.985,20 -32.075,27.883,20 -33.029,26.746,20
+expect-less 1.08 ${paperCleared20}
+capture-view-edge-contrast paperCleared90 -30.052,30.052,85 -26.746,33.029,90 -27.883,32.075,90 -28.985,31.083,90 -30.052,30.052,90 -31.083,28.985,90 -32.075,27.883,90 -33.029,26.746,90
+expect-less 1.08 ${paperCleared90}
+view-scale 0.1 30.052,-30.052,20
+wait-idle
+expect-view-line-solid 27.883,-32.075,20 32.075,-27.883,20 DatumAxis HiddenEdge
+view-scale 0.1 30.052,-30.052,90
+wait-idle
+expect-view-line-solid 27.883,-32.075,90 32.075,-27.883,90 DatumAxis HiddenEdge
+view-scale 0.25 0,0,50
+wait-idle
+# Off: the dashes stay behind the selection.
+mark
+command view.selection_through
+wait-log '^View selection through bodies: off$'
+wait-idle
+mark
+click-logged '^Browser Root/Construction/CurveOnFace1 at '
+wait-log '^Selected: .*feature F3' 20
+mark
+click-logged '^Browser Root/Construction/OffsetCurve1 at ' left ctrl
+wait-log '^Selected: .*feature F4' 20
+leave-widget modelBrowserTree
+wait-idle
+capture-view-edge-contrast paperOffSelected20 -30.052,30.052,15 -26.746,33.029,20 -27.883,32.075,20 -28.985,31.083,20 -30.052,30.052,20 -31.083,28.985,20 -32.075,27.883,20 -33.029,26.746,20
+expect-less 1.08 ${paperOffSelected20}
+capture-view-edge-contrast paperOffSelected90 -30.052,30.052,85 -26.746,33.029,90 -27.883,32.075,90 -28.985,31.083,90 -30.052,30.052,90 -31.083,28.985,90 -32.075,27.883,90 -33.029,26.746,90
+expect-less 1.08 ${paperOffSelected90}
+view-scale 0.1 30.052,-30.052,20
+wait-idle
+expect-view-line-solid 27.883,-32.075,20 32.075,-27.883,20 Select DatumAxis
+view-scale 0.1 30.052,-30.052,90
+wait-idle
+expect-view-line-solid 27.883,-32.075,90 32.075,-27.883,90 Select DatumAxis
+view-scale 0.25 0,0,50
+wait-idle
+focus-main
+mark
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+capture-view-edge-contrast paperOffCleared20 -30.052,30.052,15 -26.746,33.029,20 -27.883,32.075,20 -28.985,31.083,20 -30.052,30.052,20 -31.083,28.985,20 -32.075,27.883,20 -33.029,26.746,20
+expect-less 1.08 ${paperOffCleared20}
+capture-view-edge-contrast paperOffCleared90 -30.052,30.052,85 -26.746,33.029,90 -27.883,32.075,90 -28.985,31.083,90 -30.052,30.052,90 -31.083,28.985,90 -32.075,27.883,90 -33.029,26.746,90
+expect-less 1.08 ${paperOffCleared90}
+mark
+command view.selection_through
+wait-log '^View selection through bodies: on$'
+wait-idle
+
+# 4. Hidden, and a style without hidden edges.
+mark
+model-command '{"cmd":"set_feature_visible","uid":"F4","visible":false}'
+wait-log '^View construction curves behind faces: F3$' 20
+wait-idle
+capture-view-edge-contrast oneHidden20 -30.052,30.052,15 -26.746,33.029,20 -27.883,32.075,20 -28.985,31.083,20 -30.052,30.052,20 -31.083,28.985,20 -32.075,27.883,20 -33.029,26.746,20
+expect-less 1.08 ${oneHidden20}
+capture-view-edge-contrast oneHidden90 -30.052,30.052,85 -26.746,33.029,90 -27.883,32.075,90 -28.985,31.083,90 -30.052,30.052,90 -31.083,28.985,90 -32.075,27.883,90 -33.029,26.746,90
+expect-less ${oneHidden90} 1.08
+mark
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-log '^View construction curves behind faces: none$' 10
+wait-idle
+capture-view-edge-contrast after20 -30.052,30.052,15 -26.746,33.029,20 -27.883,32.075,20 -28.985,31.083,20 -30.052,30.052,20 -31.083,28.985,20 -32.075,27.883,20 -33.029,26.746,20
+expect-less ${after20} 1.08
+capture-view-edge-contrast after90 -30.052,30.052,85 -26.746,33.029,90 -27.883,32.075,90 -28.985,31.083,90 -30.052,30.052,90 -31.083,28.985,90 -32.075,27.883,90 -33.029,26.746,90
+expect-less ${after90} 1.08
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

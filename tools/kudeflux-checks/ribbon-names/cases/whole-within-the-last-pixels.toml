@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+about = "labels of 72 to 75 px are whole under the icon: seven of the 26 places that were reported by mistake"
+want = []
+
+[[args]]
+path = "app/framework/RibbonLabels.cpp"
+text = '''
+const std::pair<const char*, const char*> kShortLabels[] = {
+    {"view.invert_selection", QT_TRANSLATE_NOOP("RibbonLabel", "Invert Selection")},
+    {"drawing.create", QT_TRANSLATE_NOOP("RibbonLabel", "Create Drawing")},
+    {"tools.project_settings", QT_TRANSLATE_NOOP("RibbonLabel", "Project Settings")},
+    {"make.raster", QT_TRANSLATE_NOOP("RibbonLabel", "Raster Finishing")},
+    {"sheet.edit_rules", QT_TRANSLATE_NOOP("RibbonLabel", "Edit Sheet Rules")},
+    {"make.rest", QT_TRANSLATE_NOOP("RibbonLabel", "Rest Machining")},
+};
+const std::pair<const char*, const char*> kEdgeNameLabels[] = {
+};
+const OwnContextLabel kOwnContextLabels[] = {
+    {"drawing.sketch", "DrawingRibbonLabel", QT_TRANSLATE_NOOP("DrawingRibbonLabel", "Drawing Sketch")},
+};
+'''

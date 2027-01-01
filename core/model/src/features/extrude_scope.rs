@@ -20,7 +20,7 @@ use super::{
 use crate::assembly::{Assembly, inverse};
 use crate::fingerprint::Fingerprint;
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
-use crate::kernel::{BooleanOp, BooleanOutput, Kernel, KernelError};
+use crate::kernel::{BooleanOp, BooleanOutput, BooleanPiece, Kernel, KernelError};
 use crate::recompute::Read;
 use crate::transform::Transform;
 
@@ -1096,6 +1096,8 @@ pub(crate) fn assembly_key<S>(env: &Env<'_, S>) -> u128 {
     JointMotion::of(env.features, a).fingerprint(&mut key);
     // Which occurrences earlier assembly cuts machined (mitcad#2131).
     env.machined.fingerprint(&mut key);
+    // Which placements Remove Component steps ended (mitcad#8216).
+    env.ended().fingerprint(&mut key);
     key.finish()
 }
 
@@ -1121,6 +1123,7 @@ pub(crate) fn structure_key<S>(env: &Env<'_, S>) -> u128 {
             .bool(env.placements.contains_key(&o.uid));
     }
     env.machined.fingerprint(&mut key);
+    env.ended().fingerprint(&mut key);
     key.finish()
 }
 
@@ -1282,6 +1285,7 @@ pub(crate) fn scope_key<S>(env: &Env<'_, S>, places: &ScopePlaces) -> u128 {
         );
     }
     let mut key = Fingerprint::new("cut-scope-places-v1");
+    let ended = env.ended();
     place(&mut key, env, &places.context);
     let source = world_of(env, &places.context);
     key.bool(source.is_ok());
@@ -1294,6 +1298,10 @@ pub(crate) fn scope_key<S>(env: &Env<'_, S>, places: &ScopePlaces) -> u128 {
             continue;
         }
         let path = &target.occurrence.0;
+        // Removed before the cut (mitcad#8216): nothing to cut there.
+        if ended.ends(path) {
+            key.str("ended");
+        }
         let machined = read_only(env.assembly, target.component, path)
             || placed_paths(env, target.component).len() != 1;
         key.bool(machined);
@@ -1337,15 +1345,17 @@ pub(crate) fn scope_key<S>(env: &Env<'_, S>, places: &ScopePlaces) -> u128 {
 }
 
 /// The target's path places its component in the design, but not at this
-/// timeline position: an occurrence on it is not placed yet.
+/// timeline position: an occurrence on it is not placed yet, or a Remove
+/// Component step before ended the placement (mitcad#8216).
 fn unplaced<K: Kernel>(ctx: &EvalContext<'_, K>, target: &ComponentTarget) -> bool {
     crate::joints::path_component(ctx.env.assembly, ComponentUid::ROOT, &target.occurrence.0)
         .is_ok_and(|actual| actual == target.component)
-        && target
+        && (target
             .occurrence
             .0
             .iter()
             .any(|uid| !ctx.env.placements.contains_key(uid))
+            || ctx.env.ended().ends(&target.occurrence.0))
 }
 
 struct Candidate<S> {
@@ -1540,12 +1550,15 @@ impl CutScope {
         env: &Env<'_, S>,
     ) -> Vec<(ComponentUid, Vec<OccurrenceUid>, usize)> {
         let mut places = Vec::new();
+        let ended = env.ended();
         let components = std::iter::once(ComponentUid::ROOT)
             .chain(env.assembly.components.iter().map(|c| c.uid));
         for component in components {
             if !self.included().iter().any(|t| t.component == component) {
                 continue;
             }
+            // However many are removed (mitcad#8216), the definition stays
+            // shared by them: the count is of all.
             let all = placed_paths(env, component);
             let count = all.len();
             if component == self.context.component {
@@ -1554,7 +1567,7 @@ impl CutScope {
                 }
                 continue;
             }
-            for path in all {
+            for path in all.into_iter().filter(|path| !ended.ends(path)) {
                 if self
                     .included()
                     .iter()
@@ -1662,6 +1675,7 @@ impl CutScope {
                 }
             }
         } else {
+            let ended = ctx.env.ended();
             let components: Vec<_> = std::iter::once(ComponentUid::ROOT)
                 .chain(ctx.env.assembly.components.iter().map(|c| c.uid))
                 .collect();
@@ -1679,7 +1693,14 @@ impl CutScope {
                 if component == self.context.component {
                     places.push((component, self.context.occurrence.0.clone(), occurrences));
                 } else {
-                    places.extend(all_paths.into_iter().map(|p| (component, p, occurrences)));
+                    // Not what a Remove Component step before the cut
+                    // ended (mitcad#8216).
+                    places.extend(
+                        all_paths
+                            .into_iter()
+                            .filter(|p| !ended.ends(p))
+                            .map(|p| (component, p, occurrences)),
+                    );
                 }
             }
         }
@@ -1793,7 +1814,21 @@ impl CutScope {
             {
                 continue;
             }
-            if let Err(message) = resolve(ctx, &target, !narrow) {
+            // Removed by a step before the cut (mitcad#8216): not placed here,
+            // though its placement evaluates. The cut's own component is cut
+            // in its definition, whatever is removed.
+            let placed = if target != self.context && ctx.env.ended().ends(&target.occurrence.0) {
+                Err(crate::notice::said(
+                    SCOPE_NOT_PLACED_FAILURE,
+                    format!(
+                        "a Remove Component step before the cut ended occurrence {}",
+                        target.occurrence
+                    ),
+                ))
+            } else {
+                resolve(ctx, &target, !narrow)
+            };
+            if let Err(message) = placed {
                 // The feature's error says it in words, its detail naming
                 // the occurrence and component for agents (mitcad#5967);
                 // the row, under the component's name, says it in words
@@ -1971,6 +2006,7 @@ impl CutScope {
             let requested = self.checked(&candidate.target) && candidate.row.eligible;
             let mut touched: Vec<(BodyUid, BooleanOutput<K::Shape>)> = Vec::new();
             let mut boolean_failed = false;
+            let mut reached: Vec<(BodyUid, &K::Shape)> = Vec::new();
             for (uid, shape) in &candidate.shapes {
                 // Mesh bodies are not cut (mitcad#399); where the scope
                 // names its bodies (mitcad#3230), the others are not tried.
@@ -1988,7 +2024,17 @@ impl CutScope {
                 {
                     continue;
                 }
-                match ctx.kernel.boolean(BooleanOp::Cut, &[shape], &local_tool) {
+                reached.push((*uid, shape));
+            }
+            // All at once where that works (mitcad#8151); else one by one,
+            // which tells the body that fails.
+            let mut at_once = cut_at_once(ctx.kernel, &reached, &local_tool)?.into_iter();
+            for (uid, shape) in &reached {
+                let cut = match at_once.next() {
+                    Some(cut) => Ok(cut),
+                    None => ctx.kernel.boolean(BooleanOp::Cut, &[*shape], &local_tool),
+                };
+                match cut {
                     Ok(result) if result.touched.first() == Some(&true) => {
                         touched.push((*uid, result))
                     }
@@ -2273,6 +2319,51 @@ impl CutScope {
         }
         Ok(false)
     }
+}
+
+/// What `tool` leaves of each of `bodies`, cut by the kernel in one call that
+/// may work on them beside each other (mitcad#8151,
+/// [`Kernel::cut_at_once`]): each as [`Kernel::boolean`] gives it for that body
+/// alone. Empty for fewer than two bodies, where the kernel has no such call
+/// and where one of the bodies fails: they are then cut one by one. An error
+/// only when the kernel ran out of memory or was cancelled.
+fn cut_at_once<K: Kernel>(
+    kernel: &K,
+    bodies: &[(BodyUid, &K::Shape)],
+    tool: &K::Shape,
+) -> Result<Vec<BooleanOutput<K::Shape>>, String> {
+    if bodies.len() < 2 {
+        return Ok(Vec::new());
+    }
+    let targets: Vec<&K::Shape> = bodies.iter().map(|(_, shape)| *shape).collect();
+    let cut = match kernel.cut_at_once(&targets, tool) {
+        Ok(cut) => cut,
+        Err(error) => {
+            let detail = error.to_string();
+            return if KernelError::is_out_of_memory(&detail) || detail.contains("canceled") {
+                Err(detail)
+            } else {
+                Ok(Vec::new())
+            };
+        }
+    };
+    let mut each: Vec<BooleanOutput<K::Shape>> = cut
+        .touched
+        .iter()
+        .map(|touched| BooleanOutput {
+            pieces: Vec::new(),
+            touched: vec![*touched],
+        })
+        .collect();
+    for piece in cut.pieces {
+        if let Some(own) = piece.sources.first().and_then(|i| each.get_mut(*i)) {
+            own.pieces.push(BooleanPiece {
+                shape: piece.shape,
+                sources: vec![0],
+            });
+        }
+    }
+    Ok(each)
 }
 
 /// Why a mirror or a pattern does not repeat a scoped cut in its own

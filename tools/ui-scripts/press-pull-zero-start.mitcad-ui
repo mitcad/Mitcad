@@ -1,0 +1,233 @@
+# SPDX-License-Identifier: MIT
+# Press Pull and Offset Face start at zero and wait for a distance
+# (mitcad#8109), on press-pull-zero-start.json: a block 10 x 10 x 2 (F2.b0),
+# a second one whose top a Press Pull carries 1 mm Straight (F4.b0, Pull1),
+# 500 mm3 together, a free 4 x 4 square (F6) and one that touches the small
+# block's side (F7).
+#   1. The small block's top selected first, then Press Pull: 0 in the
+#      design's unit, the arrow there, the hint and OK disabled. The arrow
+#      dragged up from zero previews; 0 typed waits again; -0.2 mm previews
+#      and OK cuts the block (480 mm3). Enter repeats Press Pull with that
+#      distance; Esc, Undo.
+#   2. The face picked after opening, Continue Straight: waits as well,
+#      0.2 mm previews, 0 waits, Esc leaves the design as it was.
+#   3. The free square's profile: waits, 0.2 mm and -0.2 mm preview; Esc.
+#      The other square's, 0.2 mm: OK joins it to the block (503.2 mm3).
+#   4. An edge: the hint names the radius; 0.2 mm previews, OK rounds it.
+#   5. Pull1 edited: its stored 1 mm is loaded and previewed; 0 waits with OK
+#      disabled; Esc keeps it.
+#   6. Offset Face on the block's top: waits; -0.2 mm previews; Esc.
+# Run by tools/ui-press-pull-zero-start-test.sh (Linux): Floating in a design
+# in mm, Docked in one in inches.
+expect-ever 'View area'
+wait-idle 30
+window-resize 1400 990
+command view.iso
+wait-idle 30
+command view.fit
+wait-idle 30
+expect-model-bodies 2 500
+
+# 1. The face selected first; the arrow dragged from zero.
+mark
+idle-pick-places
+wait-log '^Pick face F2[.]b0/F2:end[(]' 20
+mark
+click-pick 'face F2[.]b0/F2:end[(]'
+wait-log '^Selected: 1 face ' 20
+wait-idle 30
+mark
+command solid.press_pull
+wait-log '^Command Press Pull started'
+wait-log '^Press Pull Faces, Edges or Profiles: 1 face ' 20
+wait-log '^Preview Press Pull: not built: Type a distance or drag the arrow[.]$' 30
+wait-log '^Manipulator Press Pull distance at ' 20
+wait-idle 30
+expect-input-text distance '^0 (mm|in)$'
+expect-widget-property commandOk enabled false
+expect-no-log '^Preview Press Pull: (ok|failed)|^Panel Press Pull error'
+command view.front
+wait-idle 30
+command view.fit
+wait-idle 30
+focus-main
+mark
+drag-from '^Manipulator Press Pull distance at ' 0 -80
+wait-log '^Manipulator Press Pull distance dragged to [0-9]' 30
+wait-idle 30
+wait-log '^Preview Press Pull: ok' 30
+expect-widget-property commandOk enabled true
+mark
+type-in '^Panel Press Pull input distance at ' '0'
+wait-log '^Preview Press Pull: not built: Type a distance or drag the arrow[.]$' 30
+wait-idle 30
+expect-widget-property commandOk enabled false
+expect-model-bodies 2 500
+mark
+type-in '^Panel Press Pull input distance at ' '-0.2 mm'
+wait-log '^Preview Press Pull: ok' 30
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Press Pull made offset face, distance ' 30
+wait-idle 30
+expect-model-bodies 2 480
+focus-widget modelView
+mark
+key Return
+wait-log '^Repeat Press Pull \(Enter\)$' 20
+wait-log '^Command Press Pull started'
+wait-idle 30
+expect-input-text distance '^-0[.]2( mm)?$'
+focus-main
+mark
+key Escape
+wait-log '^Command Press Pull cancelled' 20
+wait-idle 30
+command edit.undo
+wait-idle 30
+expect-model-bodies 2 500
+command view.iso
+wait-idle 30
+command view.fit
+wait-idle 30
+
+# 2. The face picked after opening, Continue Straight.
+mark
+command solid.press_pull
+wait-log '^Command Press Pull started'
+wait-log '^Pick face F2[.]b0/F2:end[(]' 20
+click-pick 'face F2[.]b0/F2:end[(]'
+wait-log '^Preview Press Pull: not built: Type a distance or drag the arrow[.]$' 30
+wait-idle 30
+mark
+qt-choice input_continue 'Straight'
+wait-log '^Press Pull: Continue = Straight' 20
+wait-log '^Preview Press Pull: not built: Type a distance or drag the arrow[.]$' 30
+wait-idle 30
+mark
+type-in '^Panel Press Pull input distance at ' '0.2 mm'
+wait-log '^Preview Press Pull: ok' 30
+wait-idle 30
+mark
+type-in '^Panel Press Pull input distance at ' '0'
+wait-log '^Preview Press Pull: not built: ' 30
+wait-idle 30
+focus-main
+mark
+key Escape
+wait-log '^Command Press Pull cancelled' 20
+wait-idle 30
+expect-model-bodies 2 500
+
+# 3. A sketch profile.
+mark
+command solid.press_pull
+wait-log '^Command Press Pull started'
+wait-log '^Pick profile F6/' 20
+click-pick 'profile F6/'
+wait-log '^Preview Press Pull: not built: Type a distance or drag the arrow[.]$' 30
+wait-idle 30
+expect-widget-property commandOk enabled false
+mark
+type-in '^Panel Press Pull input distance at ' '0.2 mm'
+wait-log '^Preview Press Pull: ok' 30
+wait-idle 30
+mark
+type-in '^Panel Press Pull input distance at ' '-0.2 mm'
+wait-log '^Preview Press Pull: ok' 30
+wait-idle 30
+focus-main
+mark
+key Escape
+wait-log '^Command Press Pull cancelled' 20
+wait-idle 30
+
+# The square that touches the block: joined to it, no body of its own.
+mark
+command solid.press_pull
+wait-log '^Command Press Pull started'
+wait-log '^Pick profile F7/' 20
+click-pick 'profile F7/'
+wait-log '^Preview Press Pull: not built: Type a distance or drag the arrow[.]$' 30
+wait-idle 30
+mark
+type-in '^Panel Press Pull input distance at ' '0.2 mm'
+wait-log '^Press Pull: automatic operation join$' 30
+wait-log '^Preview Press Pull: ok' 30
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Press Pull made extrude, distance ' 30
+wait-idle 30
+expect-model-bodies 2 503.2
+command edit.undo
+wait-idle 30
+expect-model-bodies 2 500
+
+# 4. An edge, rounded.
+mark
+command solid.press_pull
+wait-log '^Command Press Pull started'
+wait-log '^Pick edge F2[.]b0/E[{]F2:end[(][^|]*[|]F2:side[(]c1[[]' 20
+click-pick 'edge F2[.]b0/E[{]F2:end[(][^|]*[|]F2:side[(]c1[[]'
+wait-log '^Preview Press Pull: not built: Type a distance: the radius of the fillet[.]$' 30
+wait-idle 30
+expect-widget-property commandOk enabled false
+mark
+type-in '^Panel Press Pull input distance at ' '0.2 mm'
+wait-log '^Preview Press Pull: ok' 30
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Press Pull made fillet, distance ' 30
+wait-idle 30
+expect-model-bodies 2 499.914159
+command edit.undo
+wait-idle 30
+expect-model-bodies 2 500
+
+# 5. A saved Press Pull edited.
+mark
+dblclick-logged '^Timeline Pull1 at '
+wait-log '^Editing F5 with Press Pull$' 20
+wait-log '^Preview Press Pull: ok' 30
+wait-idle 30
+expect-input-text distance '^(1( mm)?|0[.]03937[0-9]*( in)?)$'
+mark
+type-in '^Panel Press Pull input distance at ' '0'
+wait-log '^Preview Press Pull: not built: ' 30
+wait-idle 30
+expect-widget-property commandOk enabled false
+focus-main
+mark
+key Escape
+wait-log '^Command Press Pull cancelled' 20
+wait-idle 30
+expect-model-bodies 2 500
+
+# 6. Offset Face.
+mark
+command solid.offset_face
+wait-log '^Command Offset Face started'
+wait-log '^Pick face F2[.]b0/F2:end[(]' 20
+click-pick 'face F2[.]b0/F2:end[(]'
+wait-log '^Preview Offset Face: not built: Type a distance or drag the arrow[.]$' 30
+wait-log '^Manipulator Offset Face distance at ' 20
+wait-idle 30
+expect-input-text distance '^0 (mm|in)$'
+expect-widget-property commandOk enabled false
+mark
+type-in '^Panel Offset Face input distance at ' '-0.2 mm'
+wait-log '^Preview Offset Face: ok' 30
+wait-idle 30
+focus-main
+mark
+key Escape
+wait-log '^Command Offset Face cancelled' 20
+wait-idle 30
+expect-model-bodies 2 500
+expect-never 'Preview (Press Pull|Offset Face): failed|Recompute failed|TestDriver: FAIL'

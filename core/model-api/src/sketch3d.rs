@@ -124,6 +124,12 @@ named_enum! {
             /// `axis` and `offsets` along its x, y and normal.
             #[serde(default)]
             frame: Option<Value>,
+            /// How far the line runs on past `start` and past `end`, which
+            /// then lie on it (mitcad#8106).
+            #[serde(default)]
+            start_extension: Option<ValueInput>,
+            #[serde(default)]
+            end_extension: Option<ValueInput>,
             /// As `sketch3d.add_point`'s, for both sources (mitcad#6140).
             #[serde(default)]
             unlink_if_moved: bool,
@@ -1723,8 +1729,14 @@ impl<K: Kernel> Sketch3dOps<K> for Document<K> {
                 start_source,
                 end_source,
                 frame,
+                start_extension,
+                end_extension,
                 unlink_if_moved,
             } => {
+                // None and nothing are the same: the line ends at the point.
+                let extensions = [start_extension, end_extension]
+                    .map(|v| v.filter(|v| !matches!(v, ValueInput::Number(n) if *n == 0.0)));
+                let extended = extensions.iter().any(Option::is_some);
                 let frame = frame
                     .as_ref()
                     .map(rotated_frame)
@@ -1748,9 +1760,11 @@ impl<K: Kernel> Sketch3dOps<K> for Document<K> {
                         offsets: offsets.unwrap_or([None, None, None]),
                         start_source,
                         end_source,
+                        extensions,
                     };
                     let made = e.add_segment_in(&request, frame)?;
-                    let known = [("start", None, made.start), ("end", None, made.end)];
+                    let [from, to] = made.through;
+                    let known = [("start", None, from), ("end", None, to)];
                     let inputs = drawn.finish(e, &known)?;
                     Ok((made, inputs))
                 })?;
@@ -1759,6 +1773,9 @@ impl<K: Kernel> Sketch3dOps<K> for Document<K> {
                 value["made"] = json!([curve_name(made.line)]);
                 value["start"] = json!(point_name(made.start));
                 value["end"] = json!(point_name(made.end));
+                if extended {
+                    value["through"] = json!(made.through.map(point_name));
+                }
                 put_coordinates(&mut value, &inputs);
                 value
             }

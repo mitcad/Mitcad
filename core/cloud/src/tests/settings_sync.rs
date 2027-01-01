@@ -650,6 +650,61 @@ fn a_setting_the_application_settles_itself_is_stored_at_its_default() {
     );
 }
 
+/// Point Alignment on by default (mitcad#8066): an off stored under the
+/// earlier default stays off and reaches the profile, and a computer that had
+/// stored nothing takes it rather than sending the new default over it.
+#[test]
+fn an_off_chosen_before_its_default_became_on_stays_off_on_every_computer() {
+    const KEY: &str = "sketch/pointAlignment";
+    // The state file as the version with the earlier default left it.
+    let of_earlier_version = |computer: &Computer| {
+        let text = std::fs::read(computer.state()).expect("the state");
+        let mut state: Value = serde_json::from_slice(&text).expect("json");
+        let known = state
+            .as_object_mut()
+            .expect("state")
+            .remove("defaults_known");
+        assert_eq!(known, Some(json!(1)));
+        std::fs::write(computer.state(), state.to_string()).expect("written");
+    };
+    let fake = FakeService::start(seeded_sync());
+    fake.world().sync.forget_scenario();
+    let mut one = Computer::new(&fake, "127.0.0.1", "Desktop");
+    one.start(json!({"new_profile": "Desktop"}));
+    // Turned on and off again between two rounds: nothing was sent.
+    one.set(KEY, json!("false"));
+    of_earlier_version(&one);
+    assert_eq!(one.run()["pushed"], 1);
+    assert_eq!(one.at(KEY), "false");
+    assert_eq!(document(&fake, "Desktop")["values"][KEY], false);
+
+    // The profile's off was the default on the second computer: its base had
+    // it, and nothing was stored.
+    let mut two = Computer::new(&fake, "127.1", "Laptop");
+    let desktop = two.profile("Desktop");
+    two.start(json!({"profile_id": desktop}));
+    two.stored.remove(KEY);
+    of_earlier_version(&two);
+    // Read again before the application took it, as after a failed look.
+    for _ in 0..2 {
+        let answer = two.ok("settings_sync_run", json!({}));
+        assert_eq!(
+            (&answer["pushed"], &answer["incoming"]),
+            (&json!(0), &json!(1)),
+            "{answer}"
+        );
+    }
+    two.take();
+    assert_eq!(two.at(KEY), "false");
+    assert_eq!(document(&fake, "Desktop")["values"][KEY], false);
+
+    // Later the way back to the default is a change as any other.
+    two.stored.remove(KEY);
+    assert_eq!(two.run()["pushed"], 1);
+    one.run();
+    assert_ne!(one.at(KEY), "false");
+}
+
 /// Stored defaults do not cover the settings of the organization's profile
 /// that are not locked, and the preview has only what changes.
 #[test]

@@ -49,6 +49,8 @@ mod hidden_parents_tests;
 mod occurrence_folder_tests;
 // The order of occurrences among their siblings (mitcad#2104).
 mod occurrence_order_tests;
+// The order of a component's folders in the browser (mitcad#8211).
+mod folder_order_tests;
 // Assembly cuts: linked and multiply placed components machined in an
 // assembly only (mitcad#2131).
 mod assembly_cut_tests;
@@ -123,6 +125,8 @@ mod isolated_new_content_4050_tests;
 // Copy and Paste of bodies between designs, and Insert as a Copy of
 // chosen parts (mitcad#4094).
 mod body_paste_4094_tests;
+// Paste New of components copied from another design (mitcad#8101).
+mod component_paste_8101_tests;
 
 // A posed component keeps its as-built shape: a cut from another component
 // travels with it (mitcad#4340).
@@ -325,3 +329,6 @@ mod came_in_bodies_7787_tests;
 // The side a print bed face put down stays down on the body that a command
 // makes of a body as it lies (mitcad#7680).
 mod kept_bed_faces_7680_tests;
+
+// Remove Component: a placement ended on the timeline (mitcad#8216).
+mod remove_component_tests;

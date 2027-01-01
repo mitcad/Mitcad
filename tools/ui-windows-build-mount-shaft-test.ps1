@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/BuildMountCommand.cpp app/build/BuildModel.cpp app/browser/TimelineWidget.cpp app/browser/MountCard.cpp app/framework/CommandPanel.cpp app/framework/TestDriver.cpp core/model/src/document/mount_setup.rs core/model-build core/model-api/src/build.rs tools/cli tools/ui-scripts/build-mount-shaft.mitcad-ui tools/ui-scripts/build-mount-shaft.json tools/ui-scripts/build-side-middle-profile.json tools/ui-scripts/build-side-middle-library.json
+# check-all sources: app/commands/BuildMountCommand.cpp app/build/BuildModel.cpp app/build/BuildParts.cpp app/browser/TimelineWidget.cpp app/browser/MountCard.cpp app/framework/CommandPanel.cpp app/framework/TestDriver.cpp core/model/src/document/mount_setup.rs core/model-build core/model-api/src/build.rs tools/cli tools/ui-scripts/build-mount-shaft.mitcad-ui tools/ui-scripts/build-mount-shaft.json tools/ui-scripts/build-side-middle-profile.json tools/ui-scripts/build-side-middle-library.json
 # Mount Component with a round mount face (mitcad#4605) in the build VM:
 # the steps tools/ui-scripts/build-mount-shaft.mitcad-ui, with the
 # side-middle test's library of one synthetic 20x40 profile made here by

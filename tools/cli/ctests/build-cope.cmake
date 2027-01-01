@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 # Tube ends coped to another tube with the real kernel (mitcad#7286;
 # build-cope-test.py): round on round square, at 45 degrees and beside the
-# axis, round on square, square on round and two braces at one point, the
-# gap the same all round, the volumes and the templates by the closed form,
+# axis, round on square, square on round, two braces at one point and a beam
+# on a beam, the gap the same all round, the volumes and the templates by the closed form,
 # also after the diameters change. All geometry synthetic.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)

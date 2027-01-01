@@ -174,15 +174,17 @@ public:
   QString problem(const QString& role) const;
 
   // The connectors that fit a junction (an entry of `build_junctions`),
-  // best first, and those that nearly fit with the reason
-  // (library_build_candidates); asked once per junction until refresh. A
+  // best first (library_build_candidates); asked once per junction until
+  // refresh. `notes`: what the user is told beside them, why a library
+  // could not be read and what fits but waits for a newer MitCad
+  // (mitcad#8172; junctionNotes). A
   // junction of two timber members (its `wood`, mitcad#478) lists each wood
   // fastener once, without a row (the model sizes it from the members), and
   // of an outer connector the rows that fit member a's section. A
   // library's connections (mitcad#7472) come first, and the connector
   // component one of them places is not listed beside it. `junction` may
   // also be `build_preview`'s `meets`: where a profile being placed goes.
-  QVector<Part> forJunction(const QJsonObject& junction, QStringList* refused = nullptr);
+  QVector<Part> forJunction(const QJsonObject& junction, QStringList* notes = nullptr);
   // Why a connection (its key) does not go there, "<name>: <reason>";
   // empty for one that does, or that nothing is known of (mitcad#7472).
   QString refusal(const QJsonObject& junction, const QString& key);
@@ -195,7 +197,7 @@ private:
   QHash<QString, QVector<Part>> m_byRole;
   QHash<QString, QString> m_problems;
   QHash<QString, QVector<Part>> m_byJunction;
-  QHash<QString, QStringList> m_refused;
+  QHash<QString, QStringList> m_notes;
   // By the junction, the refused connections' keys with their reasons.
   QHash<QString, QHash<QString, QString>> m_refusals;
   QHash<QString, QStringList> m_rows;

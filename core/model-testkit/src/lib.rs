@@ -84,6 +84,30 @@ pub struct MockShape {
     pub prisms: Vec<Arc<Prism>>,
 }
 
+/// The faces of a shape that is its mesh ([`Kernel::wall_measure`]): how
+/// many.
+struct MeshWalls(usize);
+
+impl mitcad_model_base::kernel::WallMeasure for MeshWalls {
+    fn faces(&self) -> Vec<mitcad_model_base::kernel::WallFace> {
+        vec![mitcad_model_base::kernel::WallFace::Mesh; self.0]
+    }
+
+    fn walls(
+        &self,
+        _at: &[mitcad_model_base::kernel::WallProbe],
+    ) -> Result<Vec<mitcad_model_base::kernel::WallFound>, KernelError> {
+        Err(KernelError::Unsupported("walls on the exact faces"))
+    }
+
+    fn narrowest(
+        &self,
+        _at: &[mitcad_model_base::kernel::WallProbe],
+    ) -> Result<Vec<Option<mitcad_model_base::kernel::ExactWall>>, KernelError> {
+        Err(KernelError::Unsupported("walls on the exact faces"))
+    }
+}
+
 impl MockShape {
     fn has_face(&self, reference: &FaceName) -> bool {
         self.faces.iter().any(|f| f.matches(reference))
@@ -252,6 +276,13 @@ pub struct MockKernel {
     /// (lines otherwise), and `vertex_point` by vertex name.
     pub edge_curves: RefCell<BTreeMap<String, CurveGeometry>>,
     pub vertex_points: RefCell<BTreeMap<String, mitcad_model_base::datum::Vec3>>,
+    /// What `vertex_before_merge` answers (mitcad#8151): a vertex's name now
+    /// by the one it had before a join merged its faces.
+    pub vertices_before_merge: RefCell<BTreeMap<String, String>>,
+    /// What `edge_before_merge` and `face_before_merge` answer (W-768): the
+    /// name now, which part of it the name meant, and of how many.
+    pub edges_before_merge: RefCell<BTreeMap<String, (String, usize, usize)>>,
+    pub faces_before_merge: RefCell<BTreeMap<String, (String, usize, usize)>>,
     /// Fillets repeated on a pattern's copies (mitcad#105): edge middles
     /// by edge name; `edge_middles` lists the shape's edges that have one
     /// (along y, 1 mm long).
@@ -2308,8 +2339,23 @@ fn set_edges<'a>(
     edges
 }
 
+/// The answer set for `asked` in `edges_before_merge` or `faces_before_merge`.
+fn before_merge_of<T: std::str::FromStr>(
+    answers: &BTreeMap<String, (String, usize, usize)>,
+    asked: &str,
+) -> Option<mitcad_model_base::kernel::BeforeMerge<T>> {
+    let (name, part, parts) = answers.get(asked)?;
+    Some(mitcad_model_base::kernel::BeforeMerge {
+        name: name.parse().ok()?,
+        part: *part,
+        parts: *parts,
+        merge: 0,
+    })
+}
+
 impl Kernel for MockKernel {
     type Shape = MockShape;
+    type Instances = mitcad_model_base::instances::Here;
 
     fn sheet_trim_domain(
         &self,
@@ -2769,6 +2815,11 @@ impl Kernel for MockKernel {
                     FilletSize::Constant { radius } => number(radius),
                     size => format!("{size:?}"),
                 };
+                // (Which edges of the set's faces, mitcad#8064.)
+                let size = match set.topology {
+                    mitcad_model_base::kernel::FaceTopology::Both => size,
+                    topology => format!("{size},{topology:?} edges"),
+                };
                 if set.curvature {
                     let section = if set.two_span { " two-span" } else { "" };
                     format!("{size},G2 weight {}{section}", number(set.weight))
@@ -3175,6 +3226,47 @@ impl Kernel for MockKernel {
                 piece
             })
             .collect())
+    }
+
+    /// A surface body in two (mitcad#8127): with `split_bounds`, its bounds cut
+    /// by a plane square to an axis, the piece behind the plane first; a plane
+    /// beside the bounds divides nothing.
+    fn split_sheet(
+        &self,
+        body: &MockShape,
+        tool: &ToolInput<'_, MockShape>,
+        _extend: bool,
+    ) -> Result<Vec<MockShape>, KernelError> {
+        self.offered("split_sheet", "splits of a surface body")?;
+        self.call("split_sheet")?;
+        let mut pieces: Vec<MockShape> = (0..2)
+            .map(|k| MockShape {
+                history: format!("split({})#{k}", body.history),
+                ..body.clone()
+            })
+            .collect();
+        if let ToolInput::Plane { origin, normal } = tool
+            && self.split_bounds.get()
+            && let Some(bounds) = body.bounds
+            && let Some(axis) = (0..3).find(|&i| (normal[i].abs() - 1.0).abs() < 1e-9)
+        {
+            let at = origin[axis];
+            if at <= bounds.min[axis] || at >= bounds.max[axis] {
+                return Err(KernelError::failed(
+                    "the splitting tool does not divide the body",
+                ));
+            }
+            let (low, high) = if normal[axis] > 0.0 { (0, 1) } else { (1, 0) };
+            pieces[low].bounds = Some(BoundingBox {
+                max: std::array::from_fn(|i| if i == axis { at } else { bounds.max[i] }),
+                ..bounds
+            });
+            pieces[high].bounds = Some(BoundingBox {
+                min: std::array::from_fn(|i| if i == axis { at } else { bounds.min[i] }),
+                ..bounds
+            });
+        }
+        Ok(pieces)
     }
 
     fn split_faces(
@@ -5576,6 +5668,13 @@ impl Kernel for MockKernel {
             let angles: Vec<String> = spec.ends.iter().map(|a| number(*a)).collect();
             format!(" ends {}", angles.join(" "))
         };
+        // The setbacks of a coil with ends (mitcad#8169), likewise.
+        let ends = if spec.setbacks == [0.0; 2] {
+            ends
+        } else {
+            let [start, end] = spec.setbacks.map(number);
+            format!("{ends} setbacks {start} {end}")
+        };
         // The whole faces' names (mitcad#7056), only when asked for.
         let whole = if spec.whole_names { " whole names" } else { "" };
         self.specs.borrow_mut().push(format!(
@@ -5729,6 +5828,53 @@ impl Kernel for MockKernel {
         Err(KernelError::failed(format!(
             "the body has no vertex {vertex}"
         )))
+    }
+
+    /// The names set in `vertices_before_merge` (mitcad#8151), by the vertex
+    /// and ` <piece> whole` for each joined piece.
+    fn vertex_before_merge(
+        &self,
+        _shape: &MockShape,
+        vertex: &mitcad_model_base::topo::VertexName,
+        joined: &[mitcad_model_base::topo::FaceName],
+    ) -> Result<Option<mitcad_model_base::topo::VertexName>, KernelError> {
+        self.offered("vertex_before_merge", "vertices before a merge")?;
+        let mut asked = vertex.to_string();
+        for piece in joined {
+            asked.push_str(&format!(" {piece} whole"));
+        }
+        let names = self.vertices_before_merge.borrow();
+        Ok(names.get(&asked).and_then(|name| name.parse().ok()))
+    }
+
+    /// The names set in `edges_before_merge` (W-768).
+    fn edge_before_merge(
+        &self,
+        _shape: &MockShape,
+        edge: &mitcad_model_base::topo::EdgeName,
+    ) -> Result<
+        Option<mitcad_model_base::kernel::BeforeMerge<mitcad_model_base::topo::EdgeName>>,
+        KernelError,
+    > {
+        Ok(before_merge_of(
+            &self.edges_before_merge.borrow(),
+            &edge.to_string(),
+        ))
+    }
+
+    /// The names set in `faces_before_merge` (W-768).
+    fn face_before_merge(
+        &self,
+        _shape: &MockShape,
+        face: &mitcad_model_base::topo::FaceName,
+    ) -> Result<
+        Option<mitcad_model_base::kernel::BeforeMerge<mitcad_model_base::topo::FaceName>>,
+        KernelError,
+    > {
+        Ok(before_merge_of(
+            &self.faces_before_merge.borrow(),
+            &face.to_string(),
+        ))
     }
 
     /// With `edge_paths` (mitcad#3981): along the edges' curves, joined end
@@ -6320,6 +6466,9 @@ impl Kernel for MockKernel {
             face_boundaries: self.face_boundaries.clone(),
             edge_curves: self.edge_curves.clone(),
             vertex_points: self.vertex_points.clone(),
+            vertices_before_merge: self.vertices_before_merge.clone(),
+            edges_before_merge: self.edges_before_merge.clone(),
+            faces_before_merge: self.faces_before_merge.clone(),
             middles: self.middles.clone(),
             vertices: self.vertices.clone(),
             hole_radii: self.hole_radii.clone(),
@@ -6730,6 +6879,32 @@ impl Kernel for MockKernel {
             .push(format!("cut within {tolerance}"));
         self.call("cut_within")?;
         self.boolean(BooleanOp::Cut, targets, tool)
+    }
+
+    /// [`MockKernel::boolean`]'s cut of each target alone (counted as a
+    /// "cut" each), counted as "cut_at_once" too; the first that fails
+    /// fails it.
+    fn cut_at_once(
+        &self,
+        targets: &[&MockShape],
+        tool: &MockShape,
+    ) -> Result<BooleanOutput<MockShape>, KernelError> {
+        self.offered("cut_at_once", "cuts of several bodies at once")?;
+        self.call("cut_at_once")?;
+        let mut all = BooleanOutput {
+            pieces: Vec::new(),
+            touched: Vec::new(),
+        };
+        for (i, target) in targets.iter().enumerate() {
+            let alone = self.boolean(BooleanOp::Cut, &[*target], tool)?;
+            all.touched.push(alone.touched.first() == Some(&true));
+            all.pieces
+                .extend(alone.pieces.into_iter().map(|piece| BooleanPiece {
+                    shape: piece.shape,
+                    sources: vec![i],
+                }));
+        }
+        Ok(all)
     }
 
     /// Renames the faces (and the faces of the edges) as the OCCT facade
@@ -7683,6 +7858,32 @@ impl Kernel for MockKernel {
             history: format!("thicken({feature},{},{side})", number(thickness)),
             faces,
             edges,
+            bounds: shape.bounds,
+            parts: Vec::new(),
+            prisms: Vec::new(),
+        })
+    }
+
+    /// The named faces of the sheet alone, with the edges between them.
+    fn faces_sheet(&self, shape: &MockShape, faces: &[FaceName]) -> Result<MockShape, KernelError> {
+        self.offered("faces_sheet", "selections of a surface's faces")?;
+        self.call("faces_sheet")?;
+        for face in faces {
+            if !shape.has_face(face) {
+                return Err(KernelError::failed(format!("the body has no face {face}")));
+            }
+        }
+        let picked = |face: &FaceName| faces.iter().any(|f| face.matches(f));
+        let kept: Vec<FaceName> = shape.faces.iter().filter(|f| picked(f)).cloned().collect();
+        Ok(MockShape {
+            history: format!("faces_sheet({} faces,sheet)", kept.len()),
+            faces: kept,
+            edges: shape
+                .edges
+                .iter()
+                .filter(|(a, b)| picked(a) && picked(b))
+                .cloned()
+                .collect(),
             bounds: shape.bounds,
             parts: Vec::new(),
             prisms: Vec::new(),
@@ -8662,9 +8863,13 @@ impl Kernel for MockKernel {
                 format!("curves on the surface {}", describe_chains(chains))
             }
         };
+        let kept = if spec.keep_all {
+            "all pieces".to_owned()
+        } else {
+            format!("{} keep points", spec.keep.len())
+        };
         self.specs.borrow_mut().push(format!(
-            "trim_surface({tool}, {} keep points, extend {})",
-            spec.keep.len(),
+            "trim_surface({tool}, {kept}, extend {})",
             spec.extend
         ));
         let mut trimmed = spec.body.clone();
@@ -9779,6 +9984,63 @@ impl Kernel for MockKernel {
         })
     }
 
+    /// The outline of the shape's bounds (a box) seen along the direction:
+    /// the lines round its corners' convex hull in the plane at right
+    /// angles to it through the origin.
+    fn body_outline(
+        &self,
+        shape: &MockShape,
+        direction: [f64; 3],
+    ) -> Result<Vec<mitcad_model_base::kernel::Curve3>, KernelError> {
+        use mitcad_vec3::{add_scaled, cross, dot, sub};
+        self.offered("body_outline", "outlines of whole bodies")?;
+        self.call("body_outline")?;
+        let Some(bounds) = shape.bounds else {
+            return Ok(Vec::new());
+        };
+        let mut corners: Vec<[f64; 3]> = bounds
+            .corners()
+            .map(|c| add_scaled(c, direction, -dot(c, direction)))
+            .collect();
+        corners.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let turn =
+            |a: [f64; 3], b: [f64; 3], c: [f64; 3]| dot(cross(sub(b, a), sub(c, a)), direction);
+        // Round the hull from an extreme corner, each time to the one that
+        // leaves no other on its right.
+        let mut hull = vec![corners[0]];
+        loop {
+            let at = hull[hull.len() - 1];
+            let far = |p: [f64; 3]| dot(sub(p, at), sub(p, at));
+            let next = corners
+                .iter()
+                .copied()
+                .filter(|p| far(*p) > 1e-12)
+                .reduce(|best, p| {
+                    let side = turn(at, best, p);
+                    if side < -1e-9 || (side <= 1e-9 && far(p) > far(best)) {
+                        p
+                    } else {
+                        best
+                    }
+                });
+            match next {
+                Some(next) if hull.len() <= corners.len() => {
+                    if sub(next, hull[0]).iter().all(|d| d.abs() < 1e-9) {
+                        break;
+                    }
+                    hull.push(next);
+                }
+                _ => return Ok(Vec::new()),
+            }
+        }
+        Ok((0..hull.len())
+            .map(|k| mitcad_model_base::kernel::Curve3::Line {
+                start: hull[k],
+                end: hull[(k + 1) % hull.len()],
+            })
+            .collect())
+    }
+
     /// The structure in `assemblies` for the path when asked for it, else
     /// the bodies of `read_file` (mitcad#1274).
     fn read_file_structure(
@@ -9975,6 +10237,17 @@ impl Kernel for MockKernel {
                 .collect()),
             None => Err(KernelError::Unsupported("face separations")),
         }
+    }
+
+    // Walls on the exact faces (mitcad#8036): a mock shape is its mesh, so
+    // each face is a mesh's and no wall is measured again.
+    fn wall_measure(
+        &self,
+        shape: &MockShape,
+        _outside: bool,
+    ) -> Result<Box<dyn mitcad_model_base::kernel::WallMeasure>, KernelError> {
+        self.offered("wall_measure", "walls on the exact faces")?;
+        Ok(Box::new(MeshWalls(shape.faces.len().max(1))))
     }
 
     // Flex (mitcad#1713).

@@ -322,7 +322,7 @@ const ENDS: [CapEnd; 2] = [CapEnd::A, CapEnd::B];
 
 /// Half a value and its opposite, as expressions: the two gussets' offsets
 /// from the middle between them, `offset` itself added.
-fn spaced(offset: Option<&ValueInput>, spacing: &ValueInput) -> [ValueInput; 2] {
+pub fn spaced(offset: Option<&ValueInput>, spacing: &ValueInput) -> [ValueInput; 2] {
     let text = |v: &ValueInput| match v {
         ValueInput::Number(n) => format!("{n} mm"),
         ValueInput::Name(t) => mitcad_model::internal::values::split_named(t)
@@ -1477,6 +1477,7 @@ fn make_plates(
     // A level plate goes on the whole end: its miter goes.
     if plan.squares {
         let b = plan.end.is_b();
+        crate::trim::release_end(state, plan.member_part, b)?;
         edit_part(state, plan.member_part, |def| {
             if b {
                 def.ends.b = None;
@@ -1931,23 +1932,4 @@ pub(crate) fn check_plated_ends<K: Kernel>(
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn two_gussets_stand_half_their_spacing_either_way() {
-        let number = ValueInput::Number;
-        assert_eq!(spaced(None, &number(40.0)), [number(-20.0), number(20.0)]);
-        assert_eq!(
-            spaced(Some(&number(5.0)), &number(40.0)),
-            [number(-15.0), number(25.0)]
-        );
-        assert_eq!(
-            spaced(None, &ValueInput::Name("apart".to_owned()))[1],
-            ValueInput::Name("(0 mm) + (apart) / 2".to_owned())
-        );
-    }
 }

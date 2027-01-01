@@ -194,7 +194,8 @@ ShapePtr dressed_alone(const std::string& feature, const Shape& body, const std:
                        const DressPiece& dress);
 
 // The flat end of dressed_alone's result `flat` where every chain is
-// `vanishing` (mitcad#4087): the bevel ends in the plane normal to the
+// `vanishing` (mitcad#4087; also a fillet's variable radius above zero at both
+// ends, whose chains are marked so to end flat where they run on, mitcad#8064): the bevel ends in the plane normal to the
 // chain at the vertex where its face vanishes, the face it leaves there in
 // that plane named <feature>:runout_end(<vertex>) as the flat end's
 // (ChainEnd::Flat). No face end: past that vertex the faces beyond carry

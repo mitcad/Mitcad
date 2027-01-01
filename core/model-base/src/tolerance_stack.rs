@@ -529,10 +529,9 @@ mod tests {
 
     #[test]
     fn a_published_bearing_stack_gives_its_published_result() {
-        // "Tolerance Stack Up Analysis: Worst Case vs RSS Methods",
-        // section "Worked Example: A Five-Part Bearing Stack", Wevolver,
-        // https://www.wevolver.com/article/tolerance-stack-up-analysis-worst-case-vs-rss-methods
-        // (as of 18 August 2026): the gap 0.40 mm, by the worst case
+        // A published worked example, a five-part bearing stack (as of
+        // 18 August 2026): a housing of 52.4 mm less a spacer of 20 mm and
+        // three parts of 15, 15 and 2 mm. The gap 0.40 mm, by the worst case
         // -0.05 to 0.85 mm, by the root sum of squares ±0.240, 0.16 to
         // 0.64 mm; the variance 69.6 % the housing's, 17.4 % the spacer's,
         // 4.3 % each of the others'; allowed 0.05 to 0.70 mm.

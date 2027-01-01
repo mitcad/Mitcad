@@ -560,12 +560,16 @@ CommandDef offsetFaceCommand(const CommandContext& context) {
           .withoutMeshes()
           .withTooltip(QObject::tr("Faces of one body to move along their normals"))
           .withHoverChain(SelectKind::Face, QStringLiteral("tangent_chain")),
-      valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("2 mm"))
+      valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("0 mm"))
           .withTooltip(QObject::tr("Positive out of the material"))
           // Preferences › General › Default distance when one is set (mitcad#3245).
           .withDefaultDistance()
           .withManipulator([](const CommandState& state, const CommandContext& model) {
-            return faceArrow(state, model, QStringLiteral("faces"));
+            auto handle = faceArrow(state, model, QStringLiteral("faces"));
+            if (handle) {
+              handle->clearOfOrigin = true; // it starts at zero, on the face (mitcad#8109)
+            }
+            return handle;
           }),
       checkInput(QStringLiteral("tangent_chain"), QObject::tr("Tangent Chain"), true)
           .withTooltip(QObject::tr("Also move the faces that continue the selected ones smoothly")),
@@ -577,6 +581,10 @@ CommandDef offsetFaceCommand(const CommandContext& context) {
     const QString body = oneBody(faces, result, QStringLiteral("faces"));
     if (body.isEmpty()) {
       return result;
+    }
+    // Zero, as a new Offset Face starts (mitcad#8109).
+    if (distanceIsZero(state)) {
+      return askDistance(true);
     }
     result.def = {{QStringLiteral("type"), QStringLiteral("offset_face")},
                   {QStringLiteral("body"), body},

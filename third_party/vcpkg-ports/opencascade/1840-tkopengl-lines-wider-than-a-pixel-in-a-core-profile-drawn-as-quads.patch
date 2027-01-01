@@ -176,6 +176,26 @@ offset 9.8 mm behind it, and half of the marker is drawn over the plate.
   (glGetMultisamplefv: the vertex stage has no gl_SamplePosition; the first
   16 of them). Nothing changes while it is not set.
 
+How far behind the faces a line or a marker may lie besides (W-352).
+Expected: an application that lets them lie some millimetres behind the
+faces (a curve on a round face lies off its facets) gets those millimetres
+at every distance from the eye. Actual: it could only raise the depth step,
+one number for all that is drawn at once, while in perspective a millimetre
+is the more depth the nearer it is to the eye. Taken where a sketch comes
+nearest to the eye, or passes it, the step let the sketch's markers show
+through every face farther away, drawn whole in front of them.
+Reproducer: a perspective view, a panel 16 mm thick, points on its far side
+in one structure with a point behind the eye: every marker shows.
+
+- OpenGl_ShaderManager::SetLineFacesDepth takes a fourth argument, the reach
+  (none by default): window depth at a window depth z, x + z * (y - z)^2 of its
+  three numbers. In an orthographic view x alone, the same everywhere; in
+  perspective a millimetre is n f / ((f - n) d^2) at the distance d, and
+  f / (f - n) - z is n f / ((f - n) d). The line's fragment stage and the
+  marker's vertex stage take it at the depth of the line or marker itself
+  (occLineFacesReachAt). The change of the faces' depth from pixel to pixel
+  may be uneven by twice of it, taken at the face.
+
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 1840.
 
@@ -267,7 +287,7 @@ index c8b4bfa5..e20cb1a5 100644
  #include <OpenGl_ShadowMap.hxx>
  #include <OpenGl_ShaderProgram.hxx>
  #include <OpenGl_VertexBufferCompat.hxx>
-@@ -1549,6 +1550,37 @@ bool OpenGl_ShaderManager::BindMarkerProgram(
+@@ -1549,6 +1550,38 @@ bool OpenGl_ShaderManager::BindMarkerProgram(
    {
      aBits |= Graphic3d_ShaderFlags_PointSimple;
    }
@@ -284,6 +304,7 @@ index c8b4bfa5..e20cb1a5 100644
 +  {
 +    aProgram->SetUniform(myContext, "occLineFacesSamples", myLineFacesSamples);
 +    aProgram->SetUniform(myContext, "occLineFacesDepthStep", myLineFacesDepthStep);
++    aProgram->SetUniform(myContext, "occLineFacesReach", myLineFacesReach);
 +    if (myLineFacesSamples > 0 && myContext->core32 != nullptr)
 +    {
 +      // where the samples lie in a pixel of the drawn framebuffer: the vertex stage has no
@@ -310,7 +331,7 @@ diff --git a/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderManager.hxx b/src/Vi
 index 5ced685d..2d050e24 100644
 --- a/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderManager.hxx
 +++ b/src/Visualization/TKOpenGl/OpenGl/OpenGl_ShaderManager.hxx
-@@ -145,13 +145,80 @@ public:
+@@ -145,13 +145,85 @@ public:
      return bindProgramWithState(aProgram, aShadeModelOnFace);
    }
  
@@ -353,13 +374,18 @@ index 5ced685d..2d050e24 100644
 +  //! @param theDepthStep a step of the depth buffer in window depth (0 to 1): a line may lie 1.5
 +  //!        of them behind the faces' depth, and 0.5 more for each pixel that depth is carried
 +  //! @param theToTestPoints test the markers of points as well
-+  void SetLineFacesDepth(const int   theNbSamples,
-+                         const float theDepthStep,
-+                         const bool  theToTestPoints = false)
++  //! @param theReach how much farther behind the faces they may lie, in window depth: at the
++  //!        window depth z of a line or marker theReach.x + theReach.z * (theReach.y - z)^2, so that
++  //!        a length along the view can be the same at every distance in perspective too
++  void SetLineFacesDepth(const int                      theNbSamples,
++                         const float                    theDepthStep,
++                         const bool                     theToTestPoints = false,
++                         const NCollection_Vec3<float>& theReach        = NCollection_Vec3<float>(0.0f))
 +  {
 +    myLineFacesSamples   = theNbSamples;
 +    myLineFacesDepthStep = theDepthStep;
 +    myToTestPointFaces   = theToTestPoints;
++    myLineFacesReach     = theReach;
 +  }
 +
 +  //! Return true while lines are tested against the faces' depth (SetLineFacesDepth()).
@@ -392,7 +418,7 @@ index 5ced685d..2d050e24 100644
    {
      if (!theCustomProgram.IsNull() || myContext->caps->ffpEnable)
      {
-@@ -169,9 +236,24 @@ public:
+@@ -169,9 +241,25 @@ public:
      {
        aBits |= Graphic3d_ShaderFlags_StippleLine;
      }
@@ -413,18 +439,20 @@ index 5ced685d..2d050e24 100644
 +    {
 +      aProgram->SetUniform(myContext, "occLineFacesSamples", myLineFacesSamples);
 +      aProgram->SetUniform(myContext, "occLineFacesDepthStep", myLineFacesDepthStep);
++      aProgram->SetUniform(myContext, "occLineFacesReach", myLineFacesReach);
 +    }
 +    return isBound;
    }
  
    //! Bind program for point rendering
-@@ -845,6 +927,10 @@ protected:
+@@ -845,6 +933,11 @@ protected:
    bool                   myHasLocalOrigin;     //!< flag indicating that local camera transformation has been set
                          // clang-format on
  
 +  int   myLineFacesSamples   = -1;   //!< samples of the faces' depth lines are tested against, -1 off
 +  float myLineFacesDepthStep = 0.0f; //!< the depth buffer's step, the depths' rounding allowed
 +  bool  myToTestPointFaces   = false; //!< test the markers of points against that depth too
++  NCollection_Vec3<float> myLineFacesReach = NCollection_Vec3<float>(0.0f); //!< the reach behind it
 +
    mutable NCollection_Array1<int>                          myLightTypeArray;
    mutable NCollection_Array1<OpenGl_ShaderLightParameters> myLightParamsArray;
@@ -498,7 +526,7 @@ index ed87c7f7..67bffd69 100644
        {
          theProgram->SetHeader("#version 150");
        }
-@@ -762,16 +768,359 @@ TCollection_AsciiString Graphic3d_ShaderManager::pointSpriteShadingSrc(
+@@ -762,16 +768,373 @@ TCollection_AsciiString Graphic3d_ShaderManager::pointSpriteShadingSrc(
    return aSrcFragGetColor;
  }
  
@@ -632,6 +660,13 @@ index ed87c7f7..67bffd69 100644
 +  return aSrc;
 +}
 +
++//! GLSL source of how far behind the faces' depth a line or a point's marker at the window depth
++//! theDepth may lie besides the rounding (OpenGl_ShaderManager::SetLineFacesDepth()).
++static const char THE_FUNC_occLineFacesReachAt[] =
++  EOL "uniform vec3 occLineFacesReach;" EOL "float occLineFacesReachAt (in float theDepth)" EOL
++      "{" EOL "  float aToEnd = occLineFacesReach.y - theDepth;" EOL
++      "  return occLineFacesReach.x + occLineFacesReach.z * aToEnd * aToEnd;" EOL "}";
++
 +//! Prepare GLSL source of the fragment stage of a wide line program
 +//! (Graphic3d_ShaderFlags_WideLine) setting each fragment's depth to the depth of the line itself at the fragment's projection on
 +//! it, from the segment's ends in window coordinates that the geometry stage passes on: the
@@ -647,7 +682,8 @@ index ed87c7f7..67bffd69 100644
 +//! for each sample) takes the line's depth at the projection of the sample's position on it, and
 +//! is discarded where that lies behind the faces' depth at the same point of the line's centre by
 +//! more than the rounding of the depths compared (1.5 occLineFacesDepthStep, the depth buffer's
-+//! step, and 0.5 more for each pixel the faces' depth is carried). The faces' depth is a copy of
++//! step, and 0.5 more for each pixel the faces' depth is carried) and the reach at the line's
++//! depth (THE_FUNC_occLineFacesReachAt). The faces' depth is a copy of
 +//! the depth buffer (occLineFacesDepth, or occLineFacesDepthMS with occLineFacesSamples above 0,
 +//! the same sample taken), which holds it at the sample's own position: it is carried on to the
 +//! line's centre along the face's slope over the next two pixels away from the line on each axis
@@ -669,6 +705,7 @@ index ed87c7f7..67bffd69 100644
 +    TCollection_AsciiString aSrc = EOL "flat in vec3 WideLineStart;" EOL "flat in vec3 WideLineEnd;";
 +    if (isFaces)
 +    {
++      aSrc += THE_FUNC_occLineFacesReachAt;
 +      aSrc +=
 +        EOL "uniform sampler2D   occLineFacesDepth;" EOL "uniform sampler2DMS occLineFacesDepthMS;" EOL
 +            "uniform int         occLineFacesSamples;" EOL "uniform float       occLineFacesDepthStep;"
@@ -685,6 +722,7 @@ index ed87c7f7..67bffd69 100644
 +        // where they change evenly (a plane, within the rounding of three depths), none elsewhere
 +        EOL "float occLineFacesSlope (in float theFaces, in float theNext, in float theFar)" EOL "{" EOL
 +            "  return abs ((theNext - theFar) - (theFaces - theNext)) <= 3.0 * occLineFacesDepthStep"
++            " + 2.0 * occLineFacesReachAt (theFaces)"
 +            " ? 0.5 * (theFaces - theFar) : 0.0;" EOL "}"
 +        // the deepest the line may lie at theLine, a point of its centre, from the sample theSample:
 +        // the faces' depth carried there and the rounding of the depths compared
@@ -719,7 +757,8 @@ index ed87c7f7..67bffd69 100644
 +      aSrc += EOL "  gl_FragDepth = clamp (aWideLineDepth, 0.0, 1.0);";
 +    }
 +    aSrc += EOL "  if (aWideLineDepth > occLineFacesLimitAt (aWideLineFrag,"
-+                " mix (WideLineStart.xy, WideLineEnd.xy, aWideLineT)))" EOL
++                " mix (WideLineStart.xy, WideLineEnd.xy, aWideLineT))"
++                " + occLineFacesReachAt (aWideLineDepth))" EOL
 +                "  {" EOL "    discard;" EOL "  }";
 +    return aSrc;
 +  }
@@ -738,7 +777,8 @@ index ed87c7f7..67bffd69 100644
 +//! false) or the end of main, after gl_Position is set (theIsMain true); empty for other programs.
 +//! A marker has one depth across its whole size, so it is tested once, at its centre, and drawn
 +//! whole or not at all. Where its centre lies behind the faces' depth by more than a line may
-+//! (1.5 occLineFacesDepthStep, and 0.5 more for each pixel the faces' depth is carried), its
++//! (1.5 occLineFacesDepthStep, 0.5 more for each pixel the faces' depth is carried, and the reach
++//! at the marker's own depth, THE_FUNC_occLineFacesReachAt), its
 +//! vertex is put outside the clip volume. Else its depth is brought in front of the nearest face
 +//! under the marker, taken at every second pixel (occPointSize across): with the depth of its
 +//! centre the depth test cut off the part over which the face it lies on comes nearer. The pixels
@@ -765,7 +805,8 @@ index ed87c7f7..67bffd69 100644
 +               "    vec2 aPointWin = (aPointNdc.xy * 0.5 + 0.5) * occViewport.zw + occViewport.xy;" EOL
 +               "    float aPointDepth = 0.5 * (gl_DepthRange.diff * aPointNdc.z + gl_DepthRange.near"
 +               " + gl_DepthRange.far);" EOL
-+               "    if (aPointDepth > occPointFacesLimitAt (aPointWin))" EOL "    {" EOL
++               "    if (aPointDepth > occPointFacesLimitAt (aPointWin)"
++               " + occLineFacesReachAt (aPointDepth))" EOL "    {" EOL
 +               "      gl_Position = vec4 (2.0, 2.0, 2.0, 1.0);" EOL "    }" EOL "    else" EOL "    {" EOL
 +               "      float aPointFaces = occPointFacesNearest (aPointWin);" EOL
 +               "      if (aPointFaces <= aPointDepth)" EOL "      {" EOL
@@ -774,7 +815,7 @@ index ed87c7f7..67bffd69 100644
 +               "        gl_Position.z = gl_Position.w * (2.0 * aPointDepth - gl_DepthRange.near"
 +               " - gl_DepthRange.far) / gl_DepthRange.diff;" EOL "      }" EOL "    }" EOL "  }";
 +  }
-+  return EOL
++  return TCollection_AsciiString(THE_FUNC_occLineFacesReachAt) + EOL
 +    "uniform sampler2D   occLineFacesDepth;" EOL "uniform sampler2DMS occLineFacesDepthMS;" EOL
 +    "uniform int         occLineFacesSamples;" EOL "uniform float       occLineFacesDepthStep;" EOL
 +    "uniform vec2        occPointFacesSamplePos[16];" EOL
@@ -794,7 +835,8 @@ index ed87c7f7..67bffd69 100644
 +        "  float aNext = occPointFacesAt (theTexel + theStep, theSample);" EOL
 +        "  float aFar  = occPointFacesAt (theTexel + 2 * theStep, theSample);" EOL
 +        "  theChange = aFar - theFaces;" EOL
-+        "  return abs ((aNext - aFar) - (theFaces - aNext)) <= 3.0 * occLineFacesDepthStep;" EOL "}"
++        "  return abs ((aNext - aFar) - (theFaces - aNext)) <= 3.0 * occLineFacesDepthStep"
++        " + 2.0 * occLineFacesReachAt (theFaces);" EOL "}"
 +    // the change of the faces' depth from the sample to the centre, theOff away on the axis theAxis;
 +    // false where no slope can be taken on either side
 +    EOL "bool occPointFacesCarry (in ivec2 theTexel, in int theSample, in float theFaces,"
@@ -859,7 +901,7 @@ index ed87c7f7..67bffd69 100644
  
    TCollection_AsciiString aSrcMainGeom = EOL "void main()" EOL "{";
  
-@@ -820,27 +1169,7 @@ static TCollection_AsciiString prepareGeomMainSrc(
+@@ -820,27 +1183,7 @@ static TCollection_AsciiString prepareGeomMainSrc(
    {
      const TCollection_AsciiString aVertIndex(aVertIter);
      // pass variables from Vertex shader to Fragment shader through Geometry shader
@@ -888,7 +930,7 @@ index ed87c7f7..67bffd69 100644
  
      if ((theBits & Graphic3d_ShaderFlags_MeshEdges) != 0)
      {
-@@ -1081,8 +1410,9 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramUnlit
+@@ -1081,8 +1424,9 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramUnlit
      }
    }
  
@@ -900,7 +942,7 @@ index ed87c7f7..67bffd69 100644
  
    TCollection_AsciiString aSrcGeom = prepareGeomMainSrc(aUniforms, aStageInOuts, theBits);
    aSrcFragGetColor =
-@@ -1090,8 +1420,9 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramUnlit
+@@ -1090,8 +1434,9 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramUnlit
      + ((theBits & Graphic3d_ShaderFlags_MeshEdges) != 0 ? THE_FRAG_WIREFRAME_COLOR
                                                          : EOL "#define getFinalColor getColor");
  
@@ -912,7 +954,7 @@ index ed87c7f7..67bffd69 100644
               + aSrcFragExtraMain + aSrcFragMainGetColor + EOL "}";
  
    defaultGlslVersion(aProgramSrc, theIsOutline ? "outline" : "unlit", theBits);
-@@ -1100,7 +1431,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramUnlit
+@@ -1100,7 +1445,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramUnlit
    aProgramSrc->SetNbShadowMaps(0);
    aProgramSrc->SetNbClipPlanesMax(aNbClipPlanes);
    aProgramSrc->SetAlphaTest((theBits & Graphic3d_ShaderFlags_AlphaTest) != 0);
@@ -921,7 +963,7 @@ index ed87c7f7..67bffd69 100644
    aProgramSrc->AttachShader(Graphic3d_ShaderObject::CreateFromSource(aSrcVert,
                                                                       Graphic3d_TOS_VERTEX,
                                                                       aUniforms,
-@@ -1460,6 +1791,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramGoura
+@@ -1460,6 +1805,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramGoura
      stdComputeLighting(aNbLights, theLights, !aSrcVertColor.IsEmpty(), false, toUseTexColor, 0);
    aSrcVert =
      TCollection_AsciiString() + THE_FUNC_transformNormal_world + EOL + aSrcVertColor + aLights
@@ -929,7 +971,7 @@ index ed87c7f7..67bffd69 100644
      + EOL "void main()" EOL "{" EOL "  vec4 aPositionWorld = occModelWorldMatrix * occVertex;" EOL
            "  vec3 aNormal        = transformNormal (occNormal);" EOL "  vec3 aView;" EOL
            "  if (occProjectionMatrix[3][3] == 1.0)" EOL "  {" EOL
-@@ -1469,15 +1801,16 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramGoura
+@@ -1469,15 +1815,16 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramGoura
            "    aView = normalize (anEye - aPositionWorld.xyz);" EOL "  }" EOL
            "  FrontColor  = computeLighting (aNormal, aView, aPositionWorld, true);" EOL
            "  BackColor   = computeLighting (aNormal, aView, aPositionWorld, false);"
@@ -949,7 +991,7 @@ index ed87c7f7..67bffd69 100644
               + aSrcFragExtraMain + EOL "  occSetFragColor (getFinalColor());" + EOL "}";
  
    const TCollection_AsciiString aProgId =
-@@ -1488,7 +1821,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramGoura
+@@ -1488,7 +1835,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramGoura
    aProgramSrc->SetNbShadowMaps(0);
    aProgramSrc->SetNbClipPlanesMax(aNbClipPlanes);
    aProgramSrc->SetAlphaTest((theBits & Graphic3d_ShaderFlags_AlphaTest) != 0);
@@ -958,7 +1000,7 @@ index ed87c7f7..67bffd69 100644
    aProgramSrc->AttachShader(Graphic3d_ShaderObject::CreateFromSource(aSrcVert,
                                                                       Graphic3d_TOS_VERTEX,
                                                                       aUniforms,
-@@ -1716,7 +2049,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramPhong
+@@ -1716,7 +2063,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramPhong
        "  }";
    }
  
@@ -967,7 +1009,7 @@ index ed87c7f7..67bffd69 100644
               + EOL
               "void main()" EOL "{" EOL "  PositionWorld = occModelWorldMatrix * occVertex;" EOL
               "  if (occProjectionMatrix[3][3] == 1.0)" EOL "  {" EOL
-@@ -1724,7 +2057,8 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramPhong
+@@ -1724,7 +2071,8 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramPhong
               "  else" EOL "  {" EOL
               "    vec3 anEye = (occWorldViewMatrixInverse * vec4(0.0, 0.0, 0.0, 1.0)).xyz;" EOL
               "    View = normalize (anEye - PositionWorld.xyz);" EOL "  }"
@@ -977,7 +1019,7 @@ index ed87c7f7..67bffd69 100644
  
    TCollection_AsciiString aSrcGeom = prepareGeomMainSrc(aUniforms, aStageInOuts, theBits);
    aSrcFragGetColor += (theBits & Graphic3d_ShaderFlags_MeshEdges) != 0 ? THE_FRAG_WIREFRAME_COLOR
-@@ -1739,8 +2073,9 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramPhong
+@@ -1739,8 +2087,9 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramPhong
                                                               toUseTexColor,
                                                               theNbShadowMaps);
    aSrcFrag += TCollection_AsciiString() + EOL + aSrcFragGetVertColor + EOL "vec3  Normal;" + aLights
@@ -989,7 +1031,7 @@ index ed87c7f7..67bffd69 100644
                + aSrcFragExtraMain + EOL "  occSetFragColor (getFinalColor());" + EOL "}";
  
    const TCollection_AsciiString aProgId =
-@@ -1753,7 +2088,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramPhong
+@@ -1753,7 +2102,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramPhong
    aProgramSrc->SetNbClipPlanesMax(aNbClipPlanes);
    aProgramSrc->SetAlphaTest((theBits & Graphic3d_ShaderFlags_AlphaTest) != 0);
  

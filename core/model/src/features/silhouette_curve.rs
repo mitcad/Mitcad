@@ -30,7 +30,7 @@ use std::collections::VecDeque;
 
 use serde::{Deserialize, Serialize};
 
-use super::geom_ref::{GeomRef, Want};
+use super::geom_ref::{GeomRef, Resolver, Want, resolve_axis, resolve_plane, resolve_surface};
 use super::intersection_curve::CurveChain;
 use super::mapping::map_params;
 use super::{
@@ -99,6 +99,41 @@ fn check_angle(angle: f64) -> Result<(), String> {
     }
 }
 
+/// The unit direction a reference gives a silhouette, before its `flip`: an
+/// axis' or a line's, the axis of a face of revolution, a plane's normal, a
+/// planar face's into its material. What starts a silhouette from another
+/// direction reads it here too, so that the two never disagree on the side
+/// (mitcad#8108, `Document::draft_silhouette`).
+pub(crate) fn direction_of(r: &mut impl Resolver, direction: &GeomRef) -> Result<Vec3, String> {
+    let along = if matches!(direction, GeomRef::Face { .. }) {
+        match resolve_surface(r, direction)
+            .map_err(|e| format!("the silhouette's direction: {e}"))?
+        {
+            // Into the material.
+            SurfaceGeometry::Plane { normal, .. } => normal.map(|v| -v),
+            SurfaceGeometry::Cylinder { axis, .. }
+            | SurfaceGeometry::Cone { axis, .. }
+            | SurfaceGeometry::Torus { axis, .. } => axis,
+            _ => {
+                return Err(
+                    "the silhouette's direction: the face is neither planar nor round about \
+                     an axis"
+                        .to_owned(),
+                );
+            }
+        }
+    } else {
+        match resolve_axis(r, direction) {
+            Ok(axis) => axis.direction,
+            Err(not_axis) => match resolve_plane(r, direction) {
+                Ok(plane) => plane.normal(),
+                Err(_) => return Err(format!("the silhouette's direction: {not_axis}")),
+            },
+        }
+    };
+    unit(along).ok_or_else(|| "the silhouette's direction has no length".to_owned())
+}
+
 impl FeatureInfo for SilhouetteCurveDef {
     fn references(&self) -> References {
         let mut references = References::default();
@@ -152,34 +187,7 @@ impl SilhouetteCurveDef {
     /// The unit direction, as a Draft's `pull` gives it, reversed with
     /// `flip`.
     fn along<K: Kernel>(&self, ctx: &mut EvalContext<'_, K>) -> Result<Vec3, String> {
-        let along = if matches!(self.direction, GeomRef::Face { .. }) {
-            match ctx
-                .surface(&self.direction)
-                .map_err(|e| format!("the silhouette's direction: {e}"))?
-            {
-                // Into the material.
-                SurfaceGeometry::Plane { normal, .. } => normal.map(|v| -v),
-                SurfaceGeometry::Cylinder { axis, .. }
-                | SurfaceGeometry::Cone { axis, .. }
-                | SurfaceGeometry::Torus { axis, .. } => axis,
-                _ => {
-                    return Err(
-                        "the silhouette's direction: the face is neither planar nor round about \
-                         an axis"
-                            .to_owned(),
-                    );
-                }
-            }
-        } else {
-            match ctx.axis(&self.direction) {
-                Ok(axis) => axis.direction,
-                Err(not_axis) => match ctx.plane(&self.direction) {
-                    Ok(plane) => plane.normal(),
-                    Err(_) => return Err(format!("the silhouette's direction: {not_axis}")),
-                },
-            }
-        };
-        let along = unit(along).ok_or("the silhouette's direction has no length")?;
+        let along = direction_of(ctx, &self.direction)?;
         let sign = if self.flip { -1.0 } else { 1.0 };
         Ok(along.map(|v| sign * v + 0.0))
     }

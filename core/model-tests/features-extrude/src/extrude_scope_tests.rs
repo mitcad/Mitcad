@@ -545,6 +545,7 @@ fn cut_scope_linked_target_is_disabled_and_never_modified() {
             references: None,
             policy: false,
             overlaps: Vec::new(),
+            masses: Vec::new(),
             failures: Vec::new(),
             naming: None,
         });
@@ -1231,4 +1232,46 @@ fn stale_scope_rows_give_their_reasons_without_ids() {
         detail,
         format!("occurrence {copy} is unavailable at this timeline position")
     );
+}
+
+/// Several bodies of a component go to the kernel in one call, which cuts them
+/// beside each other (mitcad#8151). Where one of them fails they are cut one
+/// by one: the others come out the same, and the one that fails is told.
+#[test]
+fn cut_scope_cuts_the_bodies_of_a_component_at_once() {
+    let results = |failing: bool| {
+        let mut f = fixture();
+        f.doc.activate_component(ComponentUid(1)).unwrap();
+        let second = box_body(&mut f.doc);
+        f.doc.activate_component(ComponentUid::ROOT).unwrap();
+        if failing {
+            let history = f.doc.body_shape(second).unwrap().history.clone();
+            f.doc
+                .kernel()
+                .boolean_fail_targets
+                .borrow_mut()
+                .insert(history);
+            f.cut["cut_scope"]["targets"]["excluded_bodies"] = json!([
+                {"component":"C1","occurrence":"O1","body":second}]);
+        }
+        let uid = f
+            .doc
+            .add_feature(&cut_definition(&f.cut), None)
+            .unwrap()
+            .uid;
+        assert_eq!(f.doc.status(uid), Some(&FeatureStatus::Ok));
+        assert!(f.doc.kernel().count("cut_at_once") > 0);
+        let shapes: Vec<String> = f
+            .bodies
+            .iter()
+            .map(|body| f.doc.body_shape(*body).unwrap().history.clone())
+            .collect();
+        (is_cut(&f.doc, second), shapes)
+    };
+    let (second_cut, at_once) = results(false);
+    assert!(second_cut);
+    assert!(at_once[0].starts_with("cut("));
+    let (second_cut, one_by_one) = results(true);
+    assert!(!second_cut);
+    assert_eq!(at_once, one_by_one);
 }

@@ -106,3 +106,6 @@ mod sketch_block_airfoil_6909_tests;
 // Create Block and Finish Block after a change of a parameter alone: the
 // block has the sketch as it is drawn now (mitcad#6905).
 mod sketch_block_drawn_6905_tests;
+// Sketch Fillet at corners of two lines whose ends are held together, as
+// Mirror and Trim leave them (mitcad#8174).
+mod sketch_fillet_held_lines_8174_tests;

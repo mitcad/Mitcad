@@ -214,19 +214,18 @@ mark
 command surface.extrude
 wait-log '^Command Surface Extrude started' 30
 wait-log '^Manipulator Surface Extrude distance at ' 30
-wait-log '^Preview Surface Extrude: ok' 60
+wait-log '^Preview Surface Extrude: not built: Type a distance or drag the arrow[.]$' 60
 wait-idle 30
 mark
 qt-choice input_direction 'Symmetric'
 wait-log '^Surface Extrude: Direction = Symmetric$' 10
 wait-log '^Manipulator Surface Extrude distance[.]1 at ' 30
-wait-log '^Preview Surface Extrude: ok' 60
+wait-log '^Preview Surface Extrude: not built: Type a distance or drag the arrow[.]$' 60
 wait-idle 30
 # (The first arrow's drag, as Extrude's in 1, and its click with Esc went
 # with mitcad#5989: the second arrow's drag and click below show that
-# either arrow is Distance's.) That drag brought Distance to 5 mm; at the
-# 10 mm it starts with the downward arrow ends under the raised navigation
-# bar, so 5 mm is typed in the panel first.
+# either arrow is Distance's.) That drag brought Distance to 5 mm; it starts
+# at zero (mitcad#8109), so 5 mm is typed in the panel first.
 mark
 type-in '^Panel Surface Extrude input distance at ' '5 mm'
 wait-log '^Panel field distance: 5 mm$' 10

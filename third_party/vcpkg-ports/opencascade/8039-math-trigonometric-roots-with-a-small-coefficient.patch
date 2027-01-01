@@ -1,0 +1,110 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+math_TrigonometricFunctionRoots: the roots of c*cos(x) + d*sin(x) + e with a small
+c or d (mitcad#8039).
+
+A ball of radius 0.1 cut by a cylinder of radius 0.05 that passes its skin by 0.0001
+was left whole where the bodies' geometry lay turned and moved 160 m away. As they are
+made the cut was right, and moved back to the origin it was as wrong as far away.
+
+A coefficient up to 1.5e-12 was taken for 0, whatever the others were. In the equation
+for the ends of the section of a cylinder and a sphere the coefficients grow with the
+square of the size. The moved geometry's last digits put the ball's centre 5e-12 beside
+the plane through the cylinder's axis and its X axis: d is 5e-13 then, c 0.005. Without
+d the root is off by d/c, 1e-10. The section's height there is the root of what is left of
+the discriminant, so the two ends of the closed section were 4.3e-7 apart, more than
+Precision::Confusion(). The boolean gave the section two vertices, took its edge for an
+open one, and split no face by it. At a radius of 10 d is ten thousand times larger and
+was kept.
+
+Where c and d are both there, however small one of them, the equation is that of one
+cosine or one sine, shifted: c*cos(x) + d*sin(x) = c*cos(x - s)/cos(s) with tan(s) = d/c,
+and d*sin(x) + c*cos(x) = d*sin(x + s)/cos(s) with tan(s) = c/d. The two branches for one
+coefficient solve that. It is exact, needs no new limit, and gives the same digits as
+before where the other coefficient is 0. A root that the shift puts less than 1.5e-12
+below 0 goes a turn on, as the code after it takes only those farther below; without that
+the double root of two surfaces that touch at the angle 0 would be lost.
+
+The coefficients of cos(x)^2 and cos(x)*sin(x) are still left out up to 1.5e-12. Between a
+cylinder and a sphere they are 0 to the last digits; for other quadrics of that size the same loss is
+possible there, and no case of it is known.
+
+Tests, cases and measurements:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8039.
+
+diff --git a/src/FoundationClasses/TKMath/math/math_TrigonometricFunctionRoots.cxx b/src/FoundationClasses/TKMath/math/math_TrigonometricFunctionRoots.cxx
+--- a/src/FoundationClasses/TKMath/math/math_TrigonometricFunctionRoots.cxx
++++ b/src/FoundationClasses/TKMath/math/math_TrigonometricFunctionRoots.cxx
+@@ -30,6 +30,27 @@
+ #include <math_NewtonFunctionRoot.hxx>
+ #include <Precision.hxx>
+ 
++namespace
++{
++//! (mitcad#8039) Shifts the first two roots. One that comes to lie less than
++//! theEps below 0 goes a turn on: the caller takes only those farther below.
++void ShiftRoots(NCollection_Array1<double>& theRoots, const double theShift, const double theEps)
++{
++  if (theShift == 0.)
++  {
++    return;
++  }
++  for (int i = 1; i <= 2; ++i)
++  {
++    theRoots(i) += theShift;
++    if (theRoots(i) < 0. && theRoots(i) > -theEps)
++    {
++      theRoots(i) += M_PI + M_PI;
++    }
++  }
++}
++} // namespace
++
+ math_TrigonometricFunctionRoots::math_TrigonometricFunctionRoots(const double theD,
+                                                                  const double theE,
+                                                                  const double theInfBound,
+@@ -143,8 +164,11 @@
+       {
+         // Equation du type d*sin(x) + e = 0
+         // =================================
+-        NbSol = 0;
+-        AA    = -E / D;
++        // (mitcad#8039) With c*cos(x), however small: d*sin(x) + c*cos(x) is
++        // d*sin(x + s)/cos(s), tan(s) = c/d.
++        const double aShift = std::atan(C / D);
++        NbSol               = 0;
++        AA                  = -E / D * std::cos(aShift);
+         if (std::abs(AA) > 1.)
+         {
+           return;
+@@ -153,6 +177,7 @@
+         Zer(1) = std::asin(AA);
+         Zer(2) = M_PI - Zer(1);
+         NZer   = 2;
++        ShiftRoots(Zer, -aShift, Eps);
+         for (i = 1; i <= NZer; i++)
+         {
+           if (Zer(i) <= -Eps)
+@@ -177,8 +202,11 @@
+ 
+       // Equation du premier degre de la forme c*cos(x) + e = 0
+       // ======================================================
+-      NbSol = 0;
+-      AA    = -E / C;
++      // (mitcad#8039) With d*sin(x), however small: c*cos(x) + d*sin(x) is
++      // c*cos(x - s)/cos(s), tan(s) = d/c.
++      const double aShift = std::atan(D / C);
++      NbSol               = 0;
++      AA                  = -E / C * std::cos(aShift);
+       if (std::abs(AA) > 1.)
+       {
+         return;
+@@ -186,6 +214,7 @@
+       Zer(1) = std::acos(AA);
+       Zer(2) = -Zer(1);
+       NZer   = 2;
++      ShiftRoots(Zer, aShift, Eps);
+ 
+       for (i = 1; i <= NZer; i++)
+       {

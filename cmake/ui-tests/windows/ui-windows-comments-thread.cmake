@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# A comment thread with an agent (mitcad#2010): Add Comment with Whole
+# A comment thread with an agent (mitcad#2010): Add To-do with Whole
 # Design in an empty design, an agent's long reply in full in the Comments
 # panel's details pane, waiting for your answer, and Reply… showing the
 # reply it answers; the Linux test's shared input script.

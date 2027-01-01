@@ -37,7 +37,7 @@ use crate::features::OccurrencePath;
 use crate::features::geom_ref::GeomRef;
 use crate::fingerprint::Fingerprint;
 use crate::ids::BodyUid;
-use crate::kernel::{FaceSymmetry, Kernel, SymmetryClass};
+use crate::kernel::{FaceSymmetry, Kernel, KernelError, SymmetryClass};
 use crate::transform::Transform;
 
 /// The tolerance when none is given, mm.
@@ -381,8 +381,11 @@ impl<K: Kernel> Document<K> {
                                 .map(|f| json!([f.face, f.class.name()]))
                                 .collect::<Vec<_>>(),
                         }),
-                        // A cancelled run is not kept.
-                        Err(error) if self.monitor().is_some_and(|m| m.is_cancelled()) => {
+                        // A cancelled run is not kept, nor one out of memory.
+                        Err(error)
+                            if self.monitor().is_some_and(|m| m.is_cancelled())
+                                || KernelError::is_out_of_memory(&error.to_string()) =>
+                        {
                             return Err(error.to_string());
                         }
                         Err(error) => json!({"error": error.to_string()}),

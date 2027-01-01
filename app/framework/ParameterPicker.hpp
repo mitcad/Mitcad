@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <functional>
+#include <utility>
 #include <vector>
 
 #include <QHash>
@@ -27,7 +29,8 @@ class OcctViewer;
 // labels of every earlier feature's values, which filled a large design's
 // view). A left click on a label names its parameter (picked); the view
 // gets no click then. Drawn with QPainter in view pixels over the 3D view;
-// the mouse goes through to the view except on a label.
+// the mouse goes through to the view except on a label, and there too where
+// a handle of the command takes the press (setYieldsTo).
 class ParameterPicker : public QWidget {
   Q_OBJECT
 
@@ -49,6 +52,9 @@ public:
   void setContent(std::vector<Sketch> sketches, QHash<QString, QString> texts,
                   QHash<QString, QString> sources = {});
   bool isEmpty() const { return m_sketches.empty(); }
+  // Where something else over the view takes a press (the view's
+  // coordinates): a label there is neither lit nor clicked.
+  void setYieldsTo(std::function<bool(const QPointF&)> yieldsTo) { m_yieldsTo = std::move(yieldsTo); }
 
 signals:
   // A label was clicked: its parameter, and what it stands for ("Sketch1
@@ -74,6 +80,7 @@ private:
 
   // The labels as the view shows them now, in the order they are drawn.
   std::vector<Label> layout() const;
+  // The label a press at the position takes; -1 when none.
   int labelAt(const QPointF& position) const;
   // "Parameter label <source> <name> at x,y": where the labels are for the
   // camera now (logged as it changes, also where nothing is painted, as in
@@ -88,6 +95,7 @@ private:
   std::vector<Sketch> m_sketches;
   QHash<QString, QString> m_texts;
   QHash<QString, QString> m_sources;
+  std::function<bool(const QPointF&)> m_yieldsTo;
   int m_hover = -1;
   bool m_pressed = false; // a press on a label: its release is not the view's
   QString m_logged;

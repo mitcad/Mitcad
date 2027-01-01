@@ -3,14 +3,12 @@
 //! not from its parts (mitcad#7492), and which it keeps once for the whole
 //! project (mitcad#7496). A 3MF project gives an object's and a part's
 //! values as text in `Metadata/model_settings.config`; each slicer keeps
-//! the object's keys (`PrintObjectConfig`), the parts' (`PrintRegionConfig`)
-//! and the project's (`PrintConfig`) in lists of its own, and drops an
-//! object's or the project's on a part without a message.
+//! the object's keys, the parts' and the project's in lists of its own, and
+//! drops an object's or the project's on a part without a message.
 //!
-//! The keys of the map in the object's and the project's lists, read as interface facts from
-//! `src/libslic3r/PrintConfig.hpp` and `PrintApply.cpp` of OrcaSlicer 2.5.5
-//! (`3c88cf76`), Bambu Studio 02.09.02.65 (`7aff212e`) and QIDI Studio
-//! 2.07.02.73 (`403b619d`). They differ: OrcaSlicer keeps the accelerations
+//! The keys of the map in the object's and the project's lists, as
+//! interface facts of OrcaSlicer 2.5.5, Bambu Studio 02.09.02.65 and QIDI
+//! Studio 2.07.02.73. They differ: OrcaSlicer keeps the accelerations
 //! and jerks per object, the other two once for the whole project.
 
 use super::{B, Dialect, O, Q};
@@ -157,8 +155,8 @@ static OBJECT_KEYS: &[(u8, &[&str])] = &[
 ];
 
 /// The keys a slicer keeps once for the whole project, by the dialects
-/// that do (mitcad#7496): in `PrintConfig` or a class it derives from, in
-/// neither `PrintObjectConfig` nor `PrintRegionConfig`. Without the bed
+/// that do (mitcad#7496): in its list of the project's keys, in
+/// neither the object's nor the parts'. Without the bed
 /// surface (`curr_bed_type`), which the export chooses by a rule of its
 /// own. `spiral_mode` and `print_sequence` are here for a project without
 /// print plates; a plate keeps its own.

@@ -75,7 +75,7 @@ void collapseTests() {
 void goneTests() {
   ProjectFolds folds;
   CHECK(folds.foldBranch(kShop, QString(), kShopFolders));
-  // frame/posts renamed to frame/legs, parts/small deleted: their folds go,
+  // frame/posts renamed to frame/legs outside MitCad, parts/small deleted: their folds go,
   // the new name starts open.
   const QStringList now = {QStringLiteral("frame"),      QStringLiteral("frame/rails"),
                            QStringLiteral("frame/rails/ends"), QStringLiteral("frame/legs"),
@@ -91,6 +91,22 @@ void goneTests() {
   // Every folder gone: the project is no longer kept.
   CHECK(folds.keepOnly(kShop, {}));
   CHECK(folds.isEmpty());
+}
+
+// A folder renamed or moved by MitCad keeps its fold and those in it, so that
+// the rows below it keep their places.
+void movedTests() {
+  ProjectFolds folds;
+  folds.foldBranch(kShop, QStringLiteral("frame"), kShopFolders);
+  folds.setFolded(kShop, QStringLiteral("frame/posts"), false);
+  folds.setFolded(kShop, QStringLiteral("frames"), true); // no folder of frame
+  folds.setFolded(kYard, QStringLiteral("frame"), true);
+  CHECK(folds.moveBranch(kShop, QStringLiteral("frame"), QStringLiteral("parts/base")));
+  CHECK(folds.folded(kShop) == (QStringList{QStringLiteral("frames"), QStringLiteral("parts/base"),
+                                            QStringLiteral("parts/base/rails"), QStringLiteral("parts/base/rails/ends")}));
+  CHECK(folds.folded(kYard) == QStringList{QStringLiteral("frame")});
+  // Every window's panel does it: the second time nothing changes.
+  CHECK(!folds.moveBranch(kShop, QStringLiteral("frame"), QStringLiteral("parts/base")));
 }
 
 void settingTests() {
@@ -154,6 +170,7 @@ int projectFoldsTests() {
   failures = 0;
   collapseTests();
   goneTests();
+  movedTests();
   settingTests();
   return failures;
 }

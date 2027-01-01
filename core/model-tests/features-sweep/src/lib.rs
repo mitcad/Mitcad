@@ -74,3 +74,6 @@ mod path_on_profile_7408_tests;
 // How many faces the sides of an older design's sweeps have round a closed
 // path (mitcad#7741).
 mod sweep_starts_7741_tests;
+// A Sweep along connected curves of several sources without a Composite Curve,
+// and a Coil cut back from its ends (mitcad#8169).
+mod spring_paths_8169_tests;

@@ -388,7 +388,7 @@ frames(7 "end_a;end_b;shaft")
 
 # 5. Fetched, searched by role, system and part number (a size's own).
 cli(ok library fetch "${library}")
-expect("Fetched library Mitcad parts \\(mitcad-parts\\)" "the fetch")
+expect("Fetched library MitCad parts \\(mitcad-parts\\)" "the fetch")
 cli(ok library search --role profile --system I/5/20)
 expect("mitcad-parts/p20x20-i5  Profile 20x20 I-type slot 5  Test Supplier TEST-P20  MIT" "the profiles of I5")
 expect("mitcad-parts/p20x40-i5" "the other profile of I5")

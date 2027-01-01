@@ -316,6 +316,173 @@ fn model_items_take_the_views_given_and_the_kinds_asked_for() {
 }
 
 #[test]
+fn retrieved_sketch_dimensions_write_their_own_tolerances() {
+    // mitcad#8219: a 35 x 30 block and a Ø20 boss beside it, seen from above.
+    let mut doc = Document::new(MockKernel::default());
+    for (sketch, shape) in [
+        (
+            "F1",
+            json!({"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0],
+                   "width": 35, "height": 30}),
+        ),
+        (
+            "F3",
+            json!({"cmd": "sketch.add_circle", "sketch": "F3", "center": [70, 15],
+                   "diameter": 20}),
+        ),
+    ] {
+        command(&mut doc, json!({"cmd": "sketch.create"}));
+        let region = command(&mut doc, shape)["region"].clone();
+        command(
+            &mut doc,
+            json!({"cmd": "add_feature", "def": {"type": "extrude",
+                   "profiles": [{"sketch": sketch, "region": region}],
+                   "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}}),
+        );
+    }
+    for (sketch, size, tolerance) in [
+        (
+            "F1",
+            35.0,
+            json!({"type": "deviations", "upper": 0.1, "lower": -0.05}),
+        ),
+        ("F3", 20.0, json!({"type": "fit", "code": "h6"})),
+    ] {
+        let read = query(&doc, json!({"query": "sketch", "uid": sketch}));
+        let dimension = read["dimensions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| (d["measured"].as_f64().unwrap() - size).abs() < 1e-6)
+            .unwrap_or_else(|| panic!("no {size} in {read}"))["id"]
+            .clone();
+        command(
+            &mut doc,
+            json!({"cmd": "sketch.set_dimension", "sketch": sketch, "dimension": dimension,
+                   "tolerance": tolerance}),
+        );
+    }
+    command(&mut doc, json!({"cmd": "add_drawing", "size": "A3"}));
+    command(
+        &mut doc,
+        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top",
+               "at": [150, 150], "scale": "1:1", "retrieved_dimensions": true}),
+    );
+    // The words of an annotation with that tolerance: a fit code on the
+    // value's line, two deviations over each other with the same
+    // number of decimals (ISO 129); the height bare.
+    let mut texts: Vec<String> = texts_of(&doc, "retrieved-dimension")
+        .iter()
+        .map(|t| t.trim().to_owned())
+        .collect();
+    texts.sort();
+    assert_eq!(texts, ["+0.10", "-0.05", "30", "35", "Ø20 h6"]);
+}
+
+#[test]
+fn a_turned_parts_toleranced_diameter_and_lengths_are_retrieved() {
+    // mitcad#8219: half the profile of a turned part, 35 long and 10 from
+    // its centre line, revolved about it, seen from above.
+    let mut doc = Document::new(MockKernel::default());
+    command(&mut doc, json!({"cmd": "sketch.create"}));
+    let region = command(
+        &mut doc,
+        json!({"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0],
+               "width": 35, "height": 10}),
+    )["region"]
+        .clone();
+    command(
+        &mut doc,
+        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [-5, 0], "end": [40, 0],
+               "centerline": true}),
+    );
+    let read = query(&doc, json!({"query": "sketch", "uid": "F1"}));
+    let entities = read["entities"].as_array().unwrap();
+    let axis = &entities.iter().find(|e| e["centerline"] == true).unwrap()["id"];
+    let corner = &entities.iter().find(|e| e["id"] == "c3").unwrap()["start"];
+    for (dimension, text, tolerance) in [
+        (
+            json!({"type": "linear_diameter", "axis": axis, "entity": "c3"}),
+            [50, 3],
+            json!({"type": "fit", "code": "h6"}),
+        ),
+        (
+            json!({"type": "line_distance", "a": "c4", "b": "c2"}),
+            [17, 22],
+            json!({"type": "deviations", "upper": 0.1, "lower": -0.05}),
+        ),
+        (
+            json!({"type": "point_line_distance", "point": corner, "line": axis}),
+            [-15, 5],
+            json!({"type": "symmetric", "value": 0.2}),
+        ),
+        // Without a tolerance it stays out of the view.
+        (
+            json!({"type": "line_distance", "a": "c1", "b": "c3"}),
+            [-25, 5],
+            Value::Null,
+        ),
+    ] {
+        let mut add = json!({"cmd": "sketch.add_dimension", "sketch": "F1", "driven": true,
+                             "dimension": dimension, "text": text});
+        if !tolerance.is_null() {
+            add["tolerance"] = tolerance;
+        }
+        command(&mut doc, add);
+    }
+    command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "revolve",
+               "profiles": [{"sketch": "F1", "region": region}], "axis": "x",
+               "extent": {"type": "full"}, "operation": "new_body"}}),
+    );
+    // The mock kernel has no lines for a revolved body: its outline seen from
+    // above, on both sides of the centre line.
+    doc.kernel().body_curves.borrow_mut().push(vec![
+        [0.0, -10.0, 0.0],
+        [35.0, -10.0, 0.0],
+        [35.0, 10.0, 0.0],
+        [0.0, 10.0, 0.0],
+        [0.0, -10.0, 0.0],
+    ]);
+    command(&mut doc, json!({"cmd": "add_drawing", "size": "A3"}));
+    command(
+        &mut doc,
+        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top",
+               "at": [150, 150], "scale": "1:1", "retrieved_dimensions": true}),
+    );
+    let mut texts: Vec<String> = texts_of(&doc, "retrieved-dimension")
+        .iter()
+        .map(|t| t.trim().to_owned())
+        .collect();
+    texts.sort();
+    // The rectangle's own two sizes bare, as without this.
+    assert_eq!(
+        texts,
+        ["+0.10", "-0.05", "10", "10 ±0.2", "35", "35", "Ø20 h6"]
+    );
+    // The diameter's line runs right across the part, to the mirror image
+    // of the half that is drawn: the one upright line 20 long.
+    let read = sheet(&doc);
+    let across = read["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|g| g["class"] == "retrieved-dimension")
+        .flat_map(|g| g["items"].as_array().unwrap())
+        .filter(|i| {
+            let at = |end: usize, axis: usize| i["line"][end][axis].as_f64();
+            let (Some(x0), Some(y0), Some(x1), Some(y1)) = (at(0, 0), at(0, 1), at(1, 0), at(1, 1))
+            else {
+                return false;
+            };
+            (x1 - x0).abs() < 1e-6 && ((y1 - y0).abs() - 20.0).abs() < 1e-6
+        })
+        .count();
+    assert_eq!(across, 1);
+}
+
+#[test]
 fn an_annotation_hidden_in_the_model_is_not_brought_in() {
     let mut doc = annotated_part();
     command(

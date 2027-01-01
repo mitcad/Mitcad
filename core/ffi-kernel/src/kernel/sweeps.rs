@@ -183,6 +183,9 @@ pub mod ffi {
         /// The start's flat and transition, the end's transition and flat
         /// (radians; mitcad#3361).
         ends: [f64; 4],
+        /// How far a coil with ends is cut back from each (radians;
+        /// mitcad#8169).
+        setbacks: [f64; 2],
         /// The sides' whole names beside their pieces' (mitcad#7056).
         whole_names: bool,
     }
@@ -753,6 +756,7 @@ pub fn coil(spec: &CoilSpec) -> Result<SharedPtr<Shape>, KernelError> {
         },
         size: spec.size,
         ends: spec.ends,
+        setbacks: spec.setbacks,
         whole_names: spec.whole_names,
     };
     // A coil's helical sweep has no progress range either (mitcad#1922).

@@ -24,7 +24,7 @@ The **Simulate** workspace (in the workspace selector, right after
 Design) has a tab for each study type: **Static**, **Modal**,
 **Buckling**, **Thermal**, **Thermal Stress**, **Nonlinear**,
 **Fatigue**, **Drop Test**, **Vibration**, **Topology** and **Print Strength**, and for the flow
-studies **Aircraft**, **Propeller**, **Pump** and **External Flow**. Each tab holds
+studies **Aircraft**, **Propeller**, **Wind Turbine**, **Fan**, **Pump** and **External Flow**. Each tab holds
 everything its type
 needs from start to end: **New Study** (a study of the tab's type), the
 bodies' materials, the
@@ -76,9 +76,11 @@ studies](#vibration-studies-how-strongly-a-part-shakes)).
 
 A flow study's tab has fewer groups: it needs no materials, supports,
 loads, contacts or mesh. Its settings are beside New Study (**Propeller
-Operating Point**, **Pump Operating Point**, **Incoming Flow** on External Flow), and it
+Operating Point**, **Wind Turbine Operating Point**, **Fan Operating Point**, **Pump Operating Point**, **Incoming Flow** on External Flow), and it
 has commands to change the design and compare the results: see [Propeller
-studies](#propeller-studies-thrust-torque-and-power), [Pump
+studies](#propeller-studies-thrust-torque-and-power), [Wind turbine
+studies](#wind-turbine-studies-power-from-the-wind), [Fan
+studies](#fan-studies-pressure-flow-and-thrust), [Pump
 studies](#pump-studies-flow-head-and-power-of-an-impeller),
 [External Flow](#external-flow-the-drag-and-the-flow-around-a-part) and [Change the
 design from a flow
@@ -158,6 +160,9 @@ yielding](#nonlinear-studies-large-displacements-and-yielding).
    - **Rotation**: the bodies turning about an axis you pick, at a speed in
      revolutions per minute: their centrifugal force. The materials need a
      density. An arrow in the view turns the way the bodies do.
+   - **Aircraft Load**: what the air does to a wing, a tailplane or a fin in a
+     flight of an aircraft study
+     ([The wing's strength](#aircraft-how-a-model-aircraft-flies)).
    - **Point Mass**: the mass of a part you did not model
      ([below](#elastic-supports-point-masses-liquids-and-loads-on-an-area)).
 
@@ -420,6 +425,28 @@ as **First Side** and the faces of the other as **Second Side**. Faces that
 are apart by less than the contact's **Tolerance** at the start can come
 into contact; small overlaps are pushed apart.
 
+**A body that touches itself.** In a nonlinear study a body can bend, fold or
+be squeezed until its own faces meet, as a lattice, a spring or a bellows
+does. Open **Contact** and choose **Body touching itself** under **Sides**,
+then pick the **Body**; you need no second body and no faces. In a study of
+one body this is chosen already, with the body picked. All its outer faces
+count, also those that a later change of the design adds. If only a part of
+the body can meet itself, pick those faces instead of the body: the solve is
+quicker then. Its **Type** is Frictionless unless you choose Friction or
+Separating; a body cannot be bonded to itself.
+
+MitCad looks for the touching places anew as the body moves, and leaves out
+parts of the surface that are neighbors anyway. In a crease that folds shut,
+such as the corner between two struts of a lattice, the surface can therefore
+pass a little into itself, by a part of an element's size, and the pressure in
+the crease itself is missing. Smaller elements there make that strip narrower.
+Such a contact needs **Large
+Displacements** in **Nonlinear Settings**, and Check says so when they are off.
+In **Results**, **Contact pressure** shows where and how hard the body presses
+on itself, and **Contact status** where it touches, at every load step of the
+**Load (%)** slider, also while the study is still solving. Find Contacts does
+not look for these contacts.
+
 **Bolt Preload** (Contacts group) tightens a bolt before the loads act:
 
 - **Bolt body**: a bolt modeled as a body of the study. MitCad cuts it
@@ -630,7 +657,7 @@ the design or MitCad while a study is solved stops the solve too.
 
 The solver picks its method by the memory it has: the direct solver (a
 sparse factorisation that solves every load case at once) when its
-factor fits, which it knows before it starts, and otherwise the
+factor fits and takes at most 2 GiB, which it knows before it starts, and otherwise the
 iterative solver, which needs far less memory and may take longer. A
 model too large for both is refused, with the memory it would need:
 a larger **Element Size** in Mesh Settings needs less. The solver may
@@ -683,16 +710,29 @@ the lowest value to the highest. Red is only the end of the values shown,
 not a warning that the part fails. The legend and the report's pictures
 use the same palette. **Orientation** lays the legend's color bar
 **Horizontal**, or stands it up (**Vertical**) with the highest value at the
-top and round values beside it, each where it is on the bar. **Deformation** shows the
+top and round values beside it, each where it is on the bar. The card of a
+vertical bar names the result, the load case and the study on lines of their own.
+Drag it with the left mouse button to where you want it: it stays there while the
+design is open, clear of the panels. A study without load cases of its own shows
+*Load case 1*, all its loads together; this is not the study's name. **Deformation** shows the
 bodies moved by the displacement: exaggerated so that the shape is easy
 to see (the panel says by how much), at its actual size, **Times N** (N
 times the actual displacements, the number you type in **Times**), or not
 moved; **Undeformed Outline** draws the bodies' edges dashed where they
-are at rest. OK keeps the colors in the view; **Hide Results** takes them
-off. While results are shown, a right-click in the view offers **Hide
-Results** too, and **Mesh Edges**, which draws the edges of the mesh's
-elements over the colors or takes them away. Tools › Keyboard Shortcuts gives
-Hide Results, as any command, a key of your own.
+are at rest. OK keeps the colors in the view.
+
+Three commands in the Results group change what the view shows without opening
+the panel. A right-click in the view offers them too, and Tools › Keyboard
+Shortcuts gives each a key of your own:
+
+- **Hide Results** takes the results off the view, and the study's supports and
+  loads with them. It is then **Show Results**, which brings the same picture back.
+- **Mesh Edges** draws the edges of the mesh's elements over the results. A check
+  mark shows that they are on.
+- **Supports and Loads** draws the study's supports and loads over the results or
+  over the mesh of Show Mesh. With no results shown, it shows them on the
+  bodies, or hides them. While you add or change a support or a load, they are
+  always shown. A thermal study has no supports and loads to show.
 
 The view shows one study's results at a time, and the Browser says
 which: every study under Simulation Studies has an eye, and the eye of
@@ -724,7 +764,7 @@ them take the end colors), so that two results can be compared on the
 same colors. Where the Traffic Palette goes by the magnitude, a Fixed range is
 the magnitudes between the two: -50 to 20 MPa colors 0 to 50 MPa, and -50 to
 -10 MPa colors 10 to 50 MPa; **Bands** turns the smooth colors into that many flat bands
-(0: smooth). **Iso-Surfaces** draws surfaces inside the bodies where the
+(up to 64; 0: smooth). **Iso-Surfaces** draws surfaces inside the bodies where the
 shown result has the values you type, separated by semicolons (at most
 eight), each in its value's color. **Beside** shows another load case of
 the study, or another study, next to this one on the same colors and
@@ -764,6 +804,47 @@ the panel. OK keeps the probes with the study: they are labeled whenever
 the results are shown, follow the result and load case you choose, and
 are listed by name in the report. Changing the probes keeps the results
 current. **Clear Probes** takes the kept ones off.
+
+**Reading under the pointer.** Move the pointer over a structural study's results,
+without a click: the nearest node of the element in front is marked, and a card
+beside it has its von Mises stress, equivalent strain and displacement, and the
+shown result when that is another one, such as a stress component. The values are
+those of the shown load case, in the legend's units, and do not depend on
+**Deformation**. The reading goes when the pointer leaves the bodies, when you
+turn the view and when you show something else. It keeps nothing: use **Probes**
+for a value that stays. Beams and shells have no strain in the card, and there is no
+reading while **Animate** moves the bodies.
+
+**Averaged and unaveraged.** The solver works out stress and strain in each element by
+itself, so the elements that meet at a node give it different values.
+**Averaging**, under Result, chooses what is shown:
+
+- **Averaged** (the default): the mean at each node, in smooth colors.
+- **Unaveraged**: each element's own values, so that the colors may jump
+  from one element to the next. The legend's title says *(unaveraged)*.
+
+The colors, the legend, **Min and Max**, the probes, **Section**,
+**Iso-Surfaces**, **Path** and the reading under the pointer all follow it.
+Nothing is solved again, and the load case, the view, the deformation and a Fixed
+**Range** stay, so you can switch between the two and compare. A
+displacement has one value at a node, and the row is away for it. The safety
+factor and the panel's summary are always the averaged ones.
+
+A large jump between neighboring elements shows where the mesh is coarse for the
+stress there: give that place smaller elements. A small jump does not prove that
+the result is right: one mesh cannot show that finer ones would give the same.
+Use **Refine Until Settled** for that ([Mesh settings](#mesh-settings)).
+
+**Path** shows the result along a line: click its row, then pick edges of the
+bodies or curves of a sketch that meet end to end. The chart **Along the path**
+in the panel has the shown result over the distance from the path's start,
+which the view marks, and follows the result, the load case and the time you
+choose. The values are those a probe reads there, with their signs. The distance
+is the one before the bodies deform; the path in the view goes with the deformed
+shape. Where two bodies touch, an edge reads the body you picked it on. The curve
+has a gap where the path leaves the bodies. A contact's pressure, gap and
+sliding and a member's diagram have no values along a path, and the row is off
+for them. While Path is on, the report has the chart too.
 
 **Section** cuts the results with a plane to show their inside: choose
 the axis the plane stands square to (**Across** X, Y or Z), move
@@ -1621,8 +1702,9 @@ body is slowed down.
    breaks only when its material gives its elongation at break.
 3. **Drop Test**: how it falls, or what knocks it (see below).
 4. **Mesh Settings**, and **Contact** when several bodies touch.
-5. **Check** says what is missing, or how long the solve takes. The OK of Drop
-   Test does the same.
+5. **Check** says what is missing, or about how long the solve takes. The OK of
+   Drop Test does the same. "Up to about" means that the solve ends sooner when
+   the impact is over.
 6. **Solve**. The status line says how far it is and how long is left.
    **Cancel**, in Solve's place on the tab and beside the progress, stops it at
    any time. Nothing of a stopped solve is kept.
@@ -2071,8 +2153,7 @@ its **Tensile strength**, so type the printed plastic's there.
 
 Limits:
 
-- It is a linear, advisory estimate after the filaSim theory manual's
-  method: no residual stresses, warping, voids, seams, overhang sag or
+- It is a linear, advisory estimate: no residual stresses, warping, voids, seams, overhang sag or
   other print defects, and no failure beyond the first.
 - The strengths across the layers that come with the materials are of one
   maker's good prints, ABS and ASA printed in a chamber of 90 °C. Another PLA's
@@ -2274,6 +2355,36 @@ motion at a time, as a moving picture. You can turn the view while it moves.
 A motion that grows by itself means the aircraft is hard or impossible to fly;
 a spiral that grows slowly is common and easy to correct.
 
+**The wing's strength.** A strength study can take its loads from the aircraft
+study, for a whole wing or for its spar alone:
+
+1. Solve the aircraft study, or leave that to MitCad.
+2. On the **Static** tab make a study with the bodies to analyze: the wing, its
+   ribs and spars, or only the spar. They must be bodies of the wing, the
+   tailplane or the fin in the aircraft study's **Surfaces**. Hold the wing at
+   its root with a support.
+3. In the Loads group's menu choose **Aircraft Load** and the aircraft study.
+   There is nothing to pick: the load acts on the bodies the two studies share. **Solved
+   Flight** is the flight the aircraft study was solved in; **Own Flight** takes
+   a speed and an angle of attack of its own, for example a tight pull-up. The
+   panel shows the flight's lift, drag and load factor, and the view shows the
+   lift along the span as arrows, before you click OK.
+
+A spar analyzed alone carries the whole load of its wing. With **Half Is
+Modeled** only the half in the design is loaded. To compare flights, add an
+Aircraft Load for each and put each in its own load case. When you change the
+wing or the aircraft study, the strength study is out of date, and its next solve
+calculates the aircraft study first.
+
+The load is the air's alone. The weight is a load of its own: add **Gravity** for
+it. The fuselage's own air load is left out, and the lift does not change as the
+wing bends. The results and the report say so, and repeat the aircraft study's
+warnings about this flight.
+
+To see how the wing bends over several angles of attack and spar sizes, use
+**Parameter Range** on the Static tab: see
+[Change the design from a study](#change-the-design-from-a-flow-study-and-compare-results).
+
 You can change the design's parameters from the study, keep results and
 compare them, and try a range of values: see
 [Change the design from a flow study](#change-the-design-from-a-flow-study-and-compare-results).
@@ -2408,17 +2519,32 @@ vibrate. You choose the picture:
 - **Pressure** colors the bodies, and the streamlines are plain. **Flow speed**
   colors the streamlines, and the bodies are plain. The legend is always that
   of the colors you see.
-- **Lines** sets how many streamlines there are. **Animate** moves dots along
-  them, faster where the flow is faster.
+- **Lines** sets how many streamlines there are, **Thickness** and **Opacity**
+  how they are drawn. **Arrows** puts arrowheads on them that point where the
+  flow goes. **Animate** moves dots along them, faster where the flow is faster.
 - **Vortices** draws surfaces around the places where the flow turns. A lower
   **Strength** shows weaker ones; the panel says so when no vortex is as strong
   as the Strength asks.
-- **Section** colors a plane through the flow beside the bodies.
+- **Section** colors a plane through the flow beside the bodies. The chart
+  **Pressure around the section** shows the pressure coefficient around each body
+  the plane cuts, from its front (0) to its end (1) along the flow. Negative
+  values, where the flow sucks, are on top, as is usual for a wing, and the upper
+  and the lower side have a curve each. The chart follows **Across** and
+  **Position**.
 - **Probes**: click a body, and a probe reads the flow's speed and pressure a
   little off its surface (**Probe Distance**). OK keeps the probes with the
   study.
+- **Path**: click its row, then pick edges of the bodies or curves of a sketch
+  that meet end to end.
+  The chart **Along the path** shows the pressure or the flow speed over the
+  distance from the path's start, which the view marks. A sketch line behind a
+  wing reads the flow there. The curve has a gap inside a body and outside the
+  solved space.
 - **Range** and **Bands** set the legend's colors, and **Palette** chooses
   them, as in the other studies' Results.
+
+The study's report has the picture as you set it, and both charts while Section
+and Path are on.
 
 When you change the flow or the design, the results stay as they were, marked
 out of date, until you press Solve.
@@ -2466,7 +2592,8 @@ What you give:
 - **The air**: its temperature, the height above the sea, a wind if there is one,
   and which way is down. A heat sink on its side cools differently.
 - **Fans and vents**: a flat face of the case for each. A fan needs its curve from
-  the data sheet: the pressure at each flow. A vent needs the share of its face
+  the data sheet: the pressure at each flow, or a [fan
+  study](#fan-studies-pressure-flow-and-thrust) of the fan you modeled. A vent needs the share of its face
   that is open. Model the case's wall closed there; the study opens it.
 - **The materials**: every body needs one with a thermal conductivity.
 - **The surface**: bare metal radiates little heat, painted or anodized metal and
@@ -2518,8 +2645,11 @@ Solid tab makes such bodies from a diameter, a pitch and a few sections.
 3. Check **Blades as read**: the number of blades, the diameter, which way
    the propeller turns, and a list of sections with their radius, chord and
    twist. Click a row to see that section on the blade.
-   The edge nearer the blades' thickest part is taken as the front one. If the
-   rear edge is thick, the panel asks you to check the direction.
+   The edge nearer the blades' thickest part is taken as the front one. Blades
+   of bent sheet, equally thick all along, are taken to pull to the side they
+   are bent to; flat ones lead with a round edge where the other one is cut off
+   square. If the rear edge is thick, one edge is round and the other square, or
+   both are alike, the panel asks you to check the direction.
 4. If something is read wrongly, set it right at the bottom of the panel:
    pick the axis, turn the direction round, or give the radius where the
    blades start. A propeller that really runs with its rear edge ahead needs
@@ -2545,6 +2675,155 @@ propeller. On the **Static** tab, in the Loads group's menu:
   ([Set up a study](#set-up-a-study)).
 - **Propeller Load** is what the air does to the blades at the operating
   point of a propeller study of the same bodies.
+
+### Wind turbine studies: power from the wind
+
+A **wind turbine** study estimates what an open rotor takes from a steady
+wind: the shaft power, the torque and the thrust at a wind speed and a rotation
+speed you give, the rotation speed that is best in that wind, and whether the
+rotor starts by itself. Any rotor with its axis along the wind will do: one you
+have modeled, a propeller, or the **Wind Turbine** that
+[**Propeller**](create-features.md#propeller) in the Solid tab makes. MitCad
+reads the blades off your bodies as in a [propeller
+study](#propeller-studies-thrust-torque-and-power). There is no mesh to set up,
+and the bodies need no material.
+
+1. On the **Wind Turbine** tab choose **New Study**. Select the rotor's bodies
+   first, or select nothing for every visible body.
+2. Choose **Wind Turbine Operating Point**. Give the **Wind Speed** and the
+   **Rotation Speed**. The height above the sea and the temperature set the air.
+3. Look at the view: an arrow shows where the wind blows, another which way the
+   rotor turns. MitCad takes the wind from the side where it gives this rotor
+   more power. If yours comes from the other one, check **Wind from the Other
+   Side** at the bottom of the panel. The axis, the direction of rotation and
+   the radius where the blades start can be set right there too.
+4. Check **Blades as read**: the number of blades, the diameter, which way the
+   rotor turns, seen from behind and looking into the wind, and the sections.
+   If the blades are cambered the wrong way for the wind, the panel says so:
+   they bulge toward it, as a propeller's do. A turbine's blades bulge away
+   from the wind and give more.
+   The edge nearer the blades' thickest part is taken as the front one. Of blades
+   equally thick all along, such as **Curved Plate** makes, it is the round edge
+   where the other one is cut off square, whichever way they are bent. The panel
+   then asks you to check the direction, and also when both edges are alike, where
+   nothing tells the front one. If it is wrong, turn the direction round.
+5. Choose **Solve**. It takes a few seconds.
+
+**Wind Turbine Results** colors the blades by the power along the radius or by
+the angle of attack, and shows the wind and the rotation. The panel has the
+numbers, one curve at a time, what makes the numbers less sure, and what the
+estimate leaves out.
+
+What the numbers mean:
+
+- **Shaft power** is the rotor's own. The generator, a gearbox and the bearings
+  take their part of it. It is negative when the rotor has to be driven at this
+  speed.
+- **Power coefficient** is the share of the power in the wind that the rotor
+  takes. No open rotor can take more than 59 %, and a small one that takes
+  35 % is good.
+- **Tip speed ratio** is how many times faster than the wind the blade tips
+  move. The best power belongs to one tip speed ratio, so a rotor should turn
+  faster in a stronger wind.
+- **Best rotation speed** is where the power is highest in the wind you gave.
+  Choose the generator and its load so that the rotor runs near it.
+- **Rotation speed without a load** is what the rotor would reach with nothing
+  to hold it. Make sure that it stands that.
+- **Starting torque** is what the wind turns the standing rotor with. When it
+  is negative, the wind turns it the wrong way. A rotor starts only when this
+  torque is larger than what the bearings and the generator hold against it.
+- **Stalled share** is the share of the blades where the air has come off.
+
+The curves: the power coefficient over the tip speed ratio; the power over the
+wind speed at your rotation speed, and at each wind's best rotation speed.
+
+**How near it comes.** It was compared with three measured rotors:
+
+- A small turbine of 0.8 m, near its best speed: the power came out 9 to 18 %
+  too low, the thrust 3 to 10 % too low.
+- A turbine of 10 m at a held rotation speed: the power 9 % too low in a light
+  wind, 33 % too high shortly before the blades stall, and up to 65 % too high
+  once they have. Do not trust the power where a large share is stalled.
+- A propeller of 1.22 m that the wind drives: only roughly, the thrust 17 to
+  37 % too low, the torque from 31 % too low to 48 % too high.
+
+The starting torque was not compared with measurements.
+
+MitCad refuses, and says why, a study without wind, bodies on which it finds no
+separate blades, a rotor with a ring round its tips, and blade tips faster than
+0.7 times the speed of sound. Left out are the tower, gusts, wind from the
+side, other turbines nearby, ducts, turbines with an upright axis, the control
+of the blades' angle, noise and the yield of a year. A strength study cannot
+take a wind turbine's load.
+
+### Fan studies: pressure, flow and thrust
+
+A **fan** study estimates what a fan you have modeled does at a rotation speed:
+the pressure it makes at each flow, the shaft power it takes, its efficiency, and
+the thrust with which a ducted fan stands. It takes an axial fan in its frame, a
+ducted fan or a blower: one that [**Fan**](create-features.md#fan) in the Solid
+tab makes, or one of your own. There is no mesh to set up, and the bodies need no
+material.
+
+1. On the **Fan** tab choose **New Study**. Select the fan's bodies first, or
+   select nothing for every visible body. The study needs the rotor and its
+   housing, and a blower's lid too: the gap between them decides much of the
+   pressure. The rotor must be one body.
+2. Choose **Fan Operating Point** and give the **Rotation Speed**. The height
+   above the sea and the temperature set the air.
+3. Check **Fan as read**: the type, the number of blades, the diameter, the gap
+   and the blades' angles. In the view one arrow shows where the air enters and
+   another which way the fan turns. The axis, the direction and the gap can be set
+   right at the bottom of the panel.
+4. Choose **Solve**. It takes a few seconds.
+
+**Fan Results** has the numbers, one curve over the flow at a time, what makes the
+numbers less sure, and what the estimate leaves out. The bodies are not colored.
+
+What the numbers mean:
+
+- **Best flow** is where the efficiency is highest; the pressure, the power and the
+  torque beside it belong to that flow. Choose a fan so that it works near it.
+- **Pressure** is the static one, what the fan holds against a grille, a filter or
+  a heat sink.
+- **Highest pressure** is the most it can hold, and **Flow without pressure** what it
+  moves with nothing in its way. In a device it does neither: it works in between,
+  where its curve meets what the device needs.
+- **Shaft power** is the rotor's own. The motor takes more.
+- **Standing thrust** is that of a rotor in a duct, blowing into free air with
+  nothing before it.
+
+**In a cooling study** a fan can take the curve of a fan study of the same design, in
+place of one from a data sheet ([Cooling](#cooling-how-warm-parts-get-in-air)).
+When the fan changes, the cooling is out of date too.
+
+**How near it comes.** It was compared with fans measured by others:
+
+- **Axial fans**, three rotors. On one the pressure came out between 3 % too low and
+  16 % too high in its working range, and part of the method was chosen on it. On
+  the second the pressure came out 16 % too high, on the third 37 % too low. Near
+  the flow without pressure it can be nearly twice the real one; that was calculated
+  with the same equations, but not by MitCad.
+- **Ducted fans**, two, standing. On the large one the thrust came out up to 7 % too
+  low with steep blades and up to 30 % with flat ones, and the power 10 to 32 % too
+  low. On the small one the duct raised the thrust by 0 to 12 %, where 20 to 37 %
+  were measured.
+- **Blowers**, two wheels with blades curved backward. On one the pressure came out
+  between 12 % too low and 10 % too high up to a little past the best flow, and up to
+  38 % too high toward the flow without pressure. On the other it came out 16 to 36 %
+  too low at half to four fifths of that flow, and 38 % too low near a closed outlet.
+- Blades curved forward, wheels without a housing, rings at the blade tips and
+  stators behind the rotor were compared with no measurement. The results say so
+  when your fan has one.
+
+So use it to compare two shapes of a fan, and to see roughly what one will do. Leave
+room, and measure the real one.
+
+MitCad refuses, and says why, a study without a rotation speed, bodies on which it
+finds no fan, an axial rotor without its housing when no gap is given, a rotor that
+touches its housing, and blade tips faster than 0.7 times the speed of sound. Left
+out are noise, grilles and filters, what stands close before the inlet, a blower's
+second inlet, several rotors behind each other and the motor.
 
 ### Pump studies: flow, head and power of an impeller
 
@@ -2625,10 +2904,11 @@ Limits:
 
 ### Change the design from a flow study, and compare results
 
-A propeller, pump, external flow or aircraft study can list the parameters
+A propeller, wind turbine, fan, pump, external flow or aircraft study can list the parameters
 of your design that matter for it, such as a propeller's pitch. You can then
 change them from the study, keep each result, and let MitCad try a range
-of values. The commands are on each flow study's tab.
+of values. The commands are on each flow study's tab, and in the groups' menus
+on the **Static** tab.
 
 - **Changing a parameter**: in **Design Parameters**, or in the section of
   the same name at the end of the Results panel, choose **Add Parameter**,
@@ -2658,6 +2938,15 @@ of values. The commands are on each flow study's tab.
   you, and MitCad shows the step where it is highest or lowest; Use These
   Values takes that step into the design.
 
+**A static study** has the same commands. Its table has the largest displacement,
+the largest von Mises stress and the lowest safety factor of each load case, and
+the bodies' mass. Its Parameter Range also takes the angle of attack or the speed
+of an [Aircraft Load](#aircraft-how-a-model-aircraft-flies), with that flight's
+lift, drag and load factor in the table. So the angle of attack by the diameter of
+a spar is one range: the chart draws the number you choose over the first value,
+with one line for each value of the second. Use These Values puts the size into the
+design and the angle or the speed into the load; one undo takes both away.
+
 An external flow takes minutes for each step, and the steps are solved one at a
 time. Try a range with few steps first. The last range of a study is kept
 until you close the design; keep the results you need.
@@ -2673,6 +2962,7 @@ megapascals (see [Command line](command-line.md#command-line)).
 `--time <seconds>` chooses the time of the VTK file of a thermal study over
 time (without it the file has the end) or the moment of a drop test (without
 it the highest stress of the whole time).
-`--range "Pitch=120 mm:180 mm:5"` solves a propeller, pump, external flow or
-aircraft study for five values of a parameter it lists, and prints the
-numbers of each.
+`--range "Pitch=120 mm:180 mm:5"` solves a propeller, wind turbine, fan, pump,
+external flow, aircraft or static study for five values of a parameter it lists, and
+prints the numbers of each. A static study also takes the angle of attack or the
+speed of an Aircraft Load by the load's name: `--range "Aircraft1.angle=0:10:5"`.

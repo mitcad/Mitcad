@@ -342,7 +342,7 @@ private:
 // The row
 
 SelectionCreatePanel::SelectionCreatePanel(QWidget* parent)
-    : SelectionCreatePanel(tr("Create"), QStringLiteral("selectionCreate"), kSelectionCreateButtons, parent) {}
+    : SelectionCreatePanel(tr("Create"), QStringLiteral("selectionCreate"), kSelectionCreateRowButtons, parent) {}
 
 SelectionCreatePanel::SelectionCreatePanel(const QString& title, const QString& name, int buttons, QWidget* parent)
     : QGroupBox(title, parent), m_rowTitle(title) {

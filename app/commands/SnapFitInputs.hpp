@@ -38,6 +38,9 @@ void typeChosen(CommandState& state, const CommandContext& context);
 // in each.
 Built build(const CommandState& state, const QJsonObject& sizes);
 void load(const QJsonObject& feature, CommandState& state, const CommandContext& context);
+// The timeline rolled back to the edited feature (CommandDef::rolledBack):
+// the loaded point's face read again where the feature finds it.
+void rolledBack(CommandState& state, const CommandContext& context);
 bool canEdit(const QJsonObject& feature, const CommandContext& context);
 // What OK adds when there are several points; else empty.
 QString note(const CommandState& state);

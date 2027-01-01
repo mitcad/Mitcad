@@ -56,8 +56,8 @@ use crate::document::follow_paths::renamed;
 use crate::document::follow_studies::StudyStanding;
 use crate::document::save_component::occurrence_path;
 use crate::document::{
-    CommentTarget, ComponentCopy, Document, InterferenceBody, Isolated, MassTarget, MeasurePick,
-    SetMember, Unselectable,
+    CommentTarget, ComponentCopy, Document, InterferenceBody, Isolated, MassOverride, MassTarget,
+    MeasurePick, SetMember, Unselectable,
 };
 use crate::drawing::annotate_def::ViewPick;
 use crate::drawing::def::{DrawingSheet, DrawingView, Subject, SubjectBody};
@@ -639,6 +639,8 @@ impl DocState {
         !(self.analyses.is_empty()
             && self.annotations.is_empty()
             && self.comments.is_empty()
+            && self.notebook.pages.is_empty()
+            && self.notebook.places.is_empty()
             && self.decals.is_empty()
             && self.selection_sets.is_empty()
             && self.accepted_overlaps.is_empty()
@@ -652,7 +654,7 @@ impl DocState {
             && self.gravity.is_none()
             && self.cam.setups.is_empty()
             && self.cam.nests.is_empty()
-            && self.mass_overrides.is_empty()
+            && !self.has_masses()
             && self.simulation.is_empty())
     }
 
@@ -673,6 +675,9 @@ impl DocState {
         }
         for comment in &mut self.comments {
             beside.comment(&mut comment.target);
+        }
+        for target in self.notebook.targets_mut() {
+            beside.comment(target);
         }
         for decal in &mut self.decals {
             beside.geometry(&mut decal.occurrence, &mut decal.face);
@@ -779,14 +784,26 @@ impl DocState {
         for mut reference in self.placed_references_mut() {
             beside.reference(&mut reference);
         }
-        self.mass_overrides = std::mem::take(&mut self.mass_overrides)
+        // (What a link gives inside the copied component is the copy's own:
+        // `source` has it as the design's own, mitcad#8185.)
+        let own = &beside.source.mass_overrides;
+        let before = std::mem::take(&mut self.mass_overrides);
+        let followed = |all: &BTreeMap<MassTarget, MassOverride>, known: bool| {
+            all.iter()
+                .flat_map(|(target, value)| {
+                    beside
+                        .mass_targets(target)
+                        .into_iter()
+                        .map(move |target| (target, *value))
+                })
+                .filter(|(target, _)| {
+                    (before.contains_key(target) || own.contains_key(target)) == known
+                })
+                .collect::<Vec<_>>()
+        };
+        self.mass_overrides = followed(&before, true)
             .into_iter()
-            .flat_map(|(target, value)| {
-                beside
-                    .mass_targets(&target)
-                    .into_iter()
-                    .map(move |target| (target, value))
-            })
+            .chain(followed(own, false))
             .collect();
         // View › Show per occurrence, the Display States' too.
         self.lead_shown_scopes(&|path| beside.lead(path));

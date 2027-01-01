@@ -22,7 +22,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use mitcad_dwg::Version;
+pub use mitcad_dwg::Version;
 use mitcad_dwg::bodies::Bodies;
 
 use crate::dxf::{DxfRead, read_pairs};

@@ -7,6 +7,8 @@
 //   corners' arcs. Not valid; right before 7267.
 // - A hole's mouth across a ridge of 3 degrees, both edges chamfered at once by
 //   1: not valid; before 7267 23.01 mm3 were taken away where 26.18 belong.
+// - The same mouth on either side of the patch's limits (mitcad#7956), which are
+//   derived in its header.
 
 #include <cmath>
 #include <cstddef>
@@ -153,7 +155,8 @@ void test_rim_round_leaning_corners_chamfered() {
 }
 
 // A block whose top falls from a ridge along x by `slope` degrees at y > 0 and
-// is flat at y < 0, a hole down through the ridge, its seam in it.
+// is flat at y < 0, a hole down through the ridge, its seam in it. A valley for a
+// slope below 0.
 TopoDS_Shape hole_in_ridge(double slope) {
   const double               fall = kOuter * std::tan(slope * kDegree);
   BRepBuilderAPI_MakePolygon outline;
@@ -173,7 +176,7 @@ TopoDS_Shape hole_in_ridge(double slope) {
 
 // The mouth across a ridge, against a flat one's bevel: a section of
 // size * size / 2 round the hole, its centroid size / 3 outside it.
-void check_ridge(double slope, double size) {
+void check_ridge(double slope, double size, double within = 0.005) {
   const TopoDS_Shape             body  = hole_in_ridge(slope);
   const std::vector<TopoDS_Edge> mouth = port::edges_where(body, [slope](const gp_Pnt& mid) {
     const double top = mid.Y() > 0.0 ? -mid.Y() * std::tan(slope * kDegree) : 0.0;
@@ -184,16 +187,45 @@ void check_ridge(double slope, double size) {
   const double removed  = taken(body, mouth, size);
   std::printf("the mouth across a ridge of 0 and %g degrees chamfered by %g: %.6f taken away, a flat one %.6f\n",
               slope, size, removed, expected);
-  CHECK(std::abs(removed - expected) <= 0.005 * expected);
+  CHECK(std::abs(removed - expected) <= within * expected);
 }
 
-// By 4 the bend is longer than the chamfer's distance alone makes it.
 void test_mouth_across_a_straight_ridge_chamfered() {
   check_ridge(3.0, 1.0);
   check_ridge(5.0, 4.0);
+}
+
+// On either side of 0.001 radians, 0.0573 degrees, below which the edges counted
+// as tangent and the whole guide was led to the flat side's bevel: 0.06 too much
+// taken away in a valley, too little across a ridge. (On either side of the limit
+// now, 0.00001, nothing differs.)
+void test_mouth_across_a_hardly_sloping_ridge_chamfered() {
+  for (const double slope : {0.055, 0.06, -0.055, -0.06}) {
+    check_ridge(slope, 1.0, 0.0004);
+  }
+}
+
+// The bend at the guide's ends gets longer than three fifths of the chamfer's
+// distance from 4.3 degrees on.
+void test_mouth_whose_bend_starts_to_grow() {
+  check_ridge(4.2, 1.0);
+  check_ridge(4.4, 1.0);
+}
+
+// The bend was lengthened for the contact on the top, which lies on the outer
+// side of the guide: up to half the guide from 6.4 on, and not at all from the
+// hole's radius on, where the volume jumped: 1582.2 taken away by 7 and 2134.5 by 8
+// where 1589.6 and about 2143 belong.
+void test_wide_chamfer_across_a_ridge() {
+  for (const double size : {6.2, 6.4, 7.0, 8.0, 8.1}) {
+    check_ridge(3.0, size, 0.002);
+  }
 }
 
 } // namespace
 
 MITCAD_PORT_TEST("7979", test_rim_round_leaning_corners_chamfered);
 MITCAD_PORT_TEST("7979", test_mouth_across_a_straight_ridge_chamfered);
+MITCAD_PORT_TEST("7979", test_mouth_across_a_hardly_sloping_ridge_chamfered);
+MITCAD_PORT_TEST("7979", test_mouth_whose_bend_starts_to_grow);
+MITCAD_PORT_TEST("7979", test_wide_chamfer_across_a_ridge);

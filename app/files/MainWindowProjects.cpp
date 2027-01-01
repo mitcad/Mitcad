@@ -996,7 +996,8 @@ std::pair<QString, QString> MainWindow::saveAsProjectPlace() const {
   if (!m_filePath.isEmpty()) {
     // A design of a project with versions: its project and folder.
     if (m_project.hasHistory() && isInside(m_filePath, m_project.root)) {
-      return {m_project.root, folderInProject(m_project.root, QFileInfo(m_filePath).absolutePath())};
+      const QString design = isInside(editedDesignFile(), m_project.root) ? editedDesignFile() : m_filePath;
+      return {m_project.root, folderInProject(m_project.root, QFileInfo(design).absolutePath())};
     }
     return {};
   }

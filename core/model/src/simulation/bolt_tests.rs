@@ -122,7 +122,8 @@ fn contact_types_and_bolts_keep_their_file_form() {
     friction.contacts[1].kind = ContactType::Friction;
     friction.contacts[1].friction = Some(0.25);
     friction.check().expect("a valid friction contact");
-    let solver = solver_contacts(&friction, |_, at| Ok(vec![0; at.faces.len()])).expect("contacts");
+    let faces = |_: &str, at: &Entities| Ok(vec![0; at.faces.len()]);
+    let solver = solver_contacts(&friction, faces, |_| Vec::new()).expect("contacts");
     assert_eq!(
         solver[1].kind,
         mitcad_fea::ContactKind::Friction { coefficient: 0.25 }

@@ -442,9 +442,12 @@ QString dialogItem(QWidget* parent, const QString& title, const QString& label,
 namespace {
 QStringList fileNamesDialog(QWidget* parent, const QString& title, const QString& directory,
                             const QString& filter, QString* selectedFilter, QFileDialog::AcceptMode mode,
-                            QFileDialog::FileMode fileMode) {
+                            QFileDialog::FileMode fileMode, bool confirmOverwrite = true) {
   QFileDialog dialog(parent, title, directory, filter);
   prepareFileDialog(&dialog);
+  if (!confirmOverwrite) {
+    dialog.setOption(QFileDialog::DontConfirmOverwrite);
+  }
   dialog.setAcceptMode(mode);
   dialog.setFileMode(fileMode);
   if (selectedFilter && !selectedFilter->isEmpty()) {
@@ -495,6 +498,11 @@ QString dialogSaveFileName(QWidget* parent, const QString& title, const QString&
                            const QString& filter, QString* selectedFilter) {
   return firstOf(fileNamesDialog(parent, title, directory, filter, selectedFilter, QFileDialog::AcceptSave,
                                  QFileDialog::AnyFile));
+}
+
+QString dialogSaveBaseName(QWidget* parent, const QString& title, const QString& directory, const QString& filter) {
+  return firstOf(fileNamesDialog(parent, title, directory, filter, nullptr, QFileDialog::AcceptSave,
+                                 QFileDialog::AnyFile, false));
 }
 
 QStringList dxfUnits(const QString& first) {

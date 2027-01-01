@@ -8,11 +8,13 @@
 // by the user, a row that is gone passed over and not kept again, a new row
 // at its default, the fold that fits a long design no choice of the user's;
 // and the width the panel's rows ask for while its card stays collapsed after
-// a restart (mitcad#7577): the same as once the panel shows.
+// a restart (mitcad#7577): the same as once the panel shows; and a row the
+// user folded that no selection shown, no owner's mark opens (mitcad#8049).
 #include "UnitTests.hpp"
 #include "browser/BrowserPanel.hpp"
 #include "browser/DesignFolds.hpp"
 #include "framework/ChromeStyle.hpp"
+#include "framework/Selection.hpp"
 #include "framework/SettingsTransfer.hpp"
 
 #include <cstdio>
@@ -348,6 +350,121 @@ void rowsWidthTests() {
   setChromeStyle(before);
 }
 
+// A selection shown (a refresh, a pick) and the marks of a pick's owner never
+// open a row the user folded (mitcad#8049): the tree scrolls to that row.
+void userFoldTests() {
+  const QString frame = QStringLiteral("Root/Frame:1");
+  const QString frameBody = frame + QStringLiteral("/Bodies/Frame body");
+  const QString rootBodies = QStringLiteral("Root/Bodies");
+  const QStringList names{QStringLiteral("Frame"), QStringLiteral("Lid"), QStringLiteral("Knob"),
+                          QStringLiteral("Post"), QStringLiteral("Rail")};
+  const DocumentSnapshot whole = design(names);
+  const auto body = [](int number) {
+    return SelectionItem{SelectKind::Body, QStringLiteral("F%1.b0").arg(number), QString(), QString(),
+                         QStringLiteral("O%1").arg(number)};
+  };
+  const auto selected = [](const BrowserPanel& panel, const QString& path) {
+    const QTreeWidgetItem* row = rowAt(panel, path);
+    return row != nullptr && row->isSelected();
+  };
+  // `row`, folded by MitCad, is above the body `item` and not above `other`:
+  // Cycle Bodies opens it and folds it again, and a pick still opens it.
+  // Folded by the user before the cycle, it stays the user's.
+  const auto cycleKeepsFold = [](BrowserPanel& panel, const SelectionItem& item, const SelectionItem& other,
+                                 const QString& row) {
+    const int before = failures;
+    const auto cycled = [&] {
+      const QVector<BrowserPanel::OpenedRow> opened = panel.openAbove(item);
+      CHECK(state(panel, row) == 1);
+      panel.foldRowKeys(opened);
+      CHECK(state(panel, row) == 0);
+    };
+    CHECK(state(panel, row) == 0);
+    cycled();
+    panel.showSelection({item});
+    CHECK(state(panel, row) == 1);
+    panel.showSelection({other});
+    setOpen(panel, row, false);
+    cycled();
+    panel.showSelection({item});
+    CHECK(state(panel, row) == 0);
+    if (failures != before) {
+      std::fprintf(stderr, "design_folds.cpp: the row cycled was %s\n", qPrintable(row));
+    }
+  };
+  QHash<QString, bool> left;
+  {
+    BrowserPanel panel;
+    open(panel, whole, {}, kRoomy);
+    // Folded with its body selected: a refresh of that selection, then
+    // another pick and back.
+    panel.showSelection({body(1)});
+    setOpen(panel, frame, false);
+    panel.rebuild(whole, false);
+    panel.showSelection({body(1)});
+    CHECK(state(panel, frame) == 0);
+    CHECK(selected(panel, frameBody));
+    // Too low for the rows, scrolled away from Frame's: the pick brings
+    // Frame's row into sight, still folded.
+    panel.resize(360, 120);
+    QCoreApplication::processEvents();
+    auto* tree = panel.findChild<QTreeWidget*>();
+    panel.showSelection({body(5)});
+    tree->scrollToBottom();
+    CHECK(!tree->viewport()->rect().contains(tree->visualItemRect(rowAt(panel, frame)).center()));
+    panel.showSelection({body(1)});
+    CHECK(state(panel, frame) == 0);
+    CHECK(selected(panel, frameBody));
+    CHECK(tree->viewport()->rect().contains(tree->visualItemRect(rowAt(panel, frame)).center()));
+    // The owner of a picked face.
+    panel.showSelection({});
+    tree->scrollToBottom();
+    panel.setOwnerMarks({body(1)});
+    CHECK(state(panel, frame) == 0);
+    CHECK(tree->viewport()->rect().contains(tree->visualItemRect(rowAt(panel, frame)).center()));
+    // Find in Browser opens it.
+    CHECK(panel.revealItem(body(1)));
+    CHECK(state(panel, frame) == 1);
+    // Collapse All is the user's too.
+    panel.collapseAll();
+    panel.showSelection({body(2)});
+    CHECK(state(panel, QStringLiteral("Root/Lid:1")) == 0);
+    setOpen(panel, QStringLiteral("Root/Lid:1"), true);
+    left = panel.rowFolds();
+  }
+  // Opened again as it was left.
+  {
+    BrowserPanel panel;
+    open(panel, whole, left, kRoomy);
+    panel.showSelection({body(1)});
+    CHECK(state(panel, frame) == 0);
+    CHECK(state(panel, rootBodies) == 0);
+  }
+  // Folded by the opening because the rows would not fit: a pick opens it.
+  {
+    BrowserPanel panel;
+    open(panel, whole, {}, kLow);
+    CHECK(state(panel, frame) == 0);
+    panel.resize(360, 120);
+    QCoreApplication::processEvents();
+    panel.showSelection({body(1)});
+    CHECK(state(panel, frame) == 1);
+    cycleKeepsFold(panel, body(2), body(1), QStringLiteral("Root/Lid:1"));
+  }
+  // The other folds of MitCad's own: an inserted component's rows, and a
+  // folder closed by default, here one of the Bodies folder.
+  {
+    DocumentSnapshot inserted = design(names + QStringList{QStringLiteral("Clip")});
+    inserted.bodies[QStringLiteral("F1.b0")].folder = QStringLiteral("Glass");
+    BrowserPanel panel;
+    open(panel, whole, {}, kRoomy);
+    panel.foldInserted(QStringLiteral("O6"));
+    panel.rebuild(inserted, false);
+    cycleKeepsFold(panel, body(6), body(2), QStringLiteral("Root/Clip:1"));
+    cycleKeepsFold(panel, body(1), body(2), frame + QStringLiteral("/Bodies/Glass"));
+  }
+}
+
 } // namespace
 
 int designFoldsTests() {
@@ -356,6 +473,7 @@ int designFoldsTests() {
   settingTests();
   panelTests();
   rowsWidthTests();
+  userFoldTests();
   return failures;
 }
 MITCAD_UNIT_TEST(designFoldsTests);

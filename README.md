@@ -218,7 +218,7 @@ corpus setup: [docs/development.md](docs/development.md#the-check-script).
 | `core/dxf`, `core/3mf`, `core/usdz` | DXF, 3MF and USDZ |
 | `core/vcs`, `core/update` | Version history in git; automatic updates |
 | `core/ffi`, `core/cpp` | CXX bridges between Rust and C++ |
-| `core/ffi-kernel`, `core/ffi-queries`, `core/ffi-commands`, `core/ffi-imports` | The bridges' parts: the OCCT kernel, the API's queries and commands for it, the file imports ([The bridges' crates](docs/architecture.md#the-bridges-crates)) |
+| `core/ffi-kernel`, `core/ffi-parts`, `core/ffi-queries`, `core/ffi-commands`, `core/ffi-imports` | The bridges' parts: the OCCT kernel, the model and its API compiled for it, their queries and commands, the file imports ([The bridges' crates](docs/architecture.md#the-bridges-crates)) |
 | `core/ffi-staticlib` | The bridges' static library that the application links |
 | `geometry` | C++ facade over OCCT |
 | `app` | Qt application ([app/COMMANDS.md](app/COMMANDS.md)) |
@@ -245,10 +245,10 @@ diff. Questions and discussion are welcome on the
 
 Issues made entirely by an AI agent are welcome, with these conditions:
 
-- An agent that writes issues (or a fix in one) uses at least Claude
-  Opus 5.5 or GPT-6.1 Sol, with medium reasoning effort. High reasoning
-  effort is preferred. Lighter models and lower effort levels are not
-  accepted for this work.
+- An agent that writes issues (or a fix in one) uses a capable current
+  model, with at least medium reasoning effort. High reasoning effort is
+  preferred. Lighter models and lower effort levels are not accepted for
+  this work.
 - Before writing an issue, the agent finds the code the issue concerns
   and refers to it in the issue (files, functions, the current
   behavior). This confirms that it has understood the context and the

@@ -246,6 +246,7 @@ impl<K: Kernel> Document<K> {
         let planned = self.plan_links(
             &|c| wanted.iter().any(|w| w.component == c),
             base.as_deref(),
+            None,
         );
         let repointed = std::mem::replace(&mut self.state, kept);
         let PlannedLinks { mut done, ready } = planned?;

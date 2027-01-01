@@ -108,11 +108,25 @@ typed_at_handle() {
   ui_expect_new "Value box $1 $2: its panel field has the keyboard" "$1 $2: its panel field has the keyboard again"
 }
 
+# drag_told command key: the release logs the drag's end before the step's
+# sync is answered. When it did not, what the application said since the mark
+# is printed, without the panel's places, which fill the lines ui_fail shows:
+# whether the drag began ("Handle drag"), what ended it ("Handle let go",
+# "Manipulator:") and what the panel said meanwhile (W-504).
+drag_told() {
+  local since
+  since=$(tail -n +$((UI_MARK + 1)) "$UI_LOG")
+  [[ $since == *"Manipulator $1 $2 dragged to "* ]] && return
+  echo "the application's log of the drag of $1's $2:"
+  grep -vE '^Panel .* at -?[0-9]+,-?[0-9]+( \(hidden\))?$' <<< "$since" | head -n 200
+}
+
 # released command key dx dy: drags the handle of input `key` by dx, dy
 # pixels and checks that its panel field takes the keyboard.
 released() {
   ui_mark
   ui_step "drag $1's $2"                   ui_drag_from "Manipulator $1 $2" "$3" "$4"
+  drag_told "$1" "$2"
   ui_expect_new "Manipulator $1 $2 dragged to " "$1 $2: dragged" 20
   ui_expect_new "Panel $1: the drag of $2 gives its field the keyboard: " "$1 $2: its field has the keyboard" 30
 }

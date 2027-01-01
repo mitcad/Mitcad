@@ -17,6 +17,8 @@
 // - One Side: about the far end along the pull direction, y = 44: +-44
 //   there, +-(44 + 88 tan 3) at y = -44.
 // - The option with fixed edges is refused in words.
+// - Symmetric, a side under a sloped top with their edge rounded: the far end
+//   is the rounding's highest point, and the rounding is made again (W-341).
 
 #include <algorithm>
 #include <cmath>
@@ -31,10 +33,12 @@
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
+#include <gp_Cylinder.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 
 #include "check.hpp"
+#include "mitcad/geometry/dressup.hpp"
 #include "mitcad/geometry/faceops.hpp"
 #include "mitcad/geometry/primitive.hpp"
 #include "mitcad/geometry/query.hpp"
@@ -224,6 +228,49 @@ void test_refused_with_fixed_edges() {
   CHECK(refused);
 }
 
+// (W-341) A side whose rim is rounded, drafted to both sides of z = 6: the
+// rounding is taken away and made again, and the far end is the rounding's
+// highest point, not the sharp edge's, which lies higher where the top rises
+// towards the side.
+void test_rounded_rim_below_its_sharp_edge() {
+  const double slope = 5.0 * kPi / 180.0;
+  const double radius = 2.0;
+  const double middle = 6.0;
+  // The top turned about x = 0, rising towards x = 44.
+  DraftSpec tilt;
+  tilt.faces = {"F1:top"};
+  tilt.plane = Tool::of_plane(gp_Pln(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(-1.0, 0.0, 0.0)));
+  tilt.angle = slope;
+  const ShapePtr sloped = draft("F2", *block(), tilt);
+  const ShapePtr rounded = fillet("F3", *sloped, std::vector<std::string>{"E{F1:side1|F1:top}"}, radius);
+  DraftSpec spec;
+  spec.faces = {"F1:side1"};
+  spec.plane = Tool::of_plane(gp_Pln(gp_Pnt(0.0, 0.0, middle), gp_Dir(0.0, 0.0, 1.0)));
+  spec.angle = kAngle;
+  spec.angle2 = kAngle;
+  spec.move_parting_line = true;
+  const ShapePtr result = draft("F9", *rounded, spec);
+  check_body(*result);
+  // The rounding's axis lies `radius` inside the side and under the top.
+  const double highest =
+      kHeight + (kHalf - radius) * std::tan(slope) - radius / std::cos(slope) + radius;
+  double widest = 0.0;
+  for (TopExp_Explorer it(result->occt(), TopAbs_VERTEX); it.More(); it.Next()) {
+    const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(it.Current()));
+    if (std::abs(p.Z() - middle) <= kAt) {
+      widest = std::max(widest, p.X());
+    }
+  }
+  CHECK_WITHIN(widest, kHalf + (highest - middle) * std::tan(kAngle), kAt);
+  bool kept = false;
+  for (int i = 0; i < result->face_count(); ++i) {
+    const BRepAdaptor_Surface surface(result->face(i));
+    kept = kept || (surface.GetType() == GeomAbs_Cylinder && std::abs(surface.Cylinder().Radius() - radius) <= kAt &&
+                      !result->face_names(i).empty() && result->face_names(i).front().rfind("F3:", 0) == 0);
+  }
+  CHECK(kept);
+}
+
 } // namespace
 } // namespace test
 
@@ -232,6 +279,7 @@ MITCAD_BUNDLED_TEST(draft_move_parting_line) {
   test::guarded("two sides meet with a step", test::test_two_sides_meet_with_a_step);
   test::guarded("one side about the far end along the pull", test::test_one_side_about_the_far_end_along_the_pull);
   test::guarded("refused with fixed edges", test::test_refused_with_fixed_edges);
+  test::guarded("rounded rim below its sharp edge", test::test_rounded_rim_below_its_sharp_edge);
   if (test::failures == 0) {
     std::puts("test_draft_move_parting_line: all checks passed");
   }

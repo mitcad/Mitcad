@@ -15,9 +15,9 @@
 #      keeps it open, Discard closes it. Its key of Fixed does nothing, as it
 #      has no study.
 # keyboard-shortcuts-keys.mitcad-ui goes on after a restart with these keys.
-# Run by tools/ui-keyboard-shortcuts-open-test.sh (Linux),
-# tools/ui-macos-keyboard-shortcuts-open-test.sh (macOS) and
-# tools/ui-windows-keyboard-shortcuts-open-test.ps1 (Windows).
+# Run by tools/ui-keyboard-shortcuts-open-test.sh (Linux) and
+# tools/ui-macos-keyboard-shortcuts-open-test.sh (macOS, whose menu bar takes
+# keys of the window).
 expect-ever 'View area' 30
 window-resize 1280 800
 wait-idle

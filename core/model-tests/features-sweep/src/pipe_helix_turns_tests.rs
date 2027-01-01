@@ -57,7 +57,7 @@ fn a_section_wider_than_the_turns_are_apart_is_refused_at_once() {
     assert!(
         error.message.ends_with(
             "the helix's turns lie 4.984 mm apart, so a section of 8 mm makes the pipe's turns \
-             pass through each other; make the section smaller than 4.984 mm or the helix's \
+             pass through each other; make Section Size smaller than 4.984 mm or the helix's \
              pitch larger"
         ),
         "{error:?}"

@@ -198,6 +198,7 @@ MainWindow* WindowManager::createWindow(bool demo, MainWindow* source, bool sepa
     MainWindow* from = sourceGuard ? sourceGuard.data() : m_active.data();
     window->restoreDockArrangement(m_windows.size() == 1, from);
   }
+  if (!demo) window->beginNewDesign(); // until a file, an import or a version opens in it
   emit windowsChanged();
   qInfo().noquote() << QStringLiteral("Document window created: %1 (%2 open)").arg(handle(window)).arg(m_windows.size());
   return window;
@@ -273,16 +274,17 @@ MainWindow* WindowManager::newWindow(MainWindow* source) {
   return window;
 }
 
-MainWindow* WindowManager::newDocument(MainWindow* source, const QString& preset) {
+MainWindow* WindowManager::newDocument(MainWindow* source, const QString& preset,
+                                       const std::function<void(MainWindow*)>& made) {
   // A window with no design open (mitcad#2142) is reusable: its empty
   // untitled design waits under the Start page. One made with New Design
   // is not (mitcad#6295): another New Design adds a document.
   const bool current = QSettings().value(QStringLiteral("documents/openInCurrentWindow"), false).toBool();
   if (source != nullptr && (reusable(source) || current)) {
-    if (source->deferForNativeCommand([this, source, preset] { newDocument(source, preset); })) return nullptr;
+    if (source->deferForNativeCommand([this, source, preset, made] { newDocument(source, preset, made); })) return nullptr;
     if (source->modelBusy()) {
       QPointer<MainWindow> waiting = source;
-      source->whenIdle(this, [this, waiting, preset] { if (waiting) newDocument(waiting, preset); });
+      source->whenIdle(this, [this, waiting, preset, made] { if (waiting) newDocument(waiting, preset, made); });
       return nullptr;
     }
     QPointer<MainWindow> guarded = source;
@@ -293,7 +295,8 @@ MainWindow* WindowManager::newDocument(MainWindow* source, const QString& preset
     // The new design's own hint, as New gave it before several documents
     // (a new window shows its start hint itself).
     guarded->showSketchHint(tr("Create a sketch to start modeling. S searches for commands."));
-    return source;
+    if (made) made(guarded);
+    return guarded;
   }
   MainWindow* window = createWindow(false, source, false);
   if (preset != QStringLiteral("hybrid") && !window->installEmptyDocument(QString(), nullptr, preset)) {
@@ -306,6 +309,7 @@ MainWindow* WindowManager::newDocument(MainWindow* source, const QString& preset
   qInfo().noquote() << QStringLiteral("New design in %1").arg(GeneralSettings::load().newDesignUnits);
   present(window);
   qInfo() << "New document";
+  if (made) made(window);
   return window;
 }
 
@@ -579,6 +583,53 @@ MainWindow* WindowManager::openFileBeside(MainWindow* source, const QString& pat
   if (!opened) {
     windowClosed(target);
     if (sourceGuard) present(sourceGuard);
+    return nullptr;
+  }
+  presentOpened(target);
+  return target;
+}
+
+MainWindow* WindowManager::openUnsaved(MainWindow* source, const QString& name,
+                                       const std::function<bool(MainWindow& target, QString& error)>& open,
+                                       QString& error) {
+  error.clear();
+  const bool current = QSettings().value(QStringLiteral("documents/openInCurrentWindow"), false).toBool();
+  const QPointer<MainWindow> sourceGuard = source;
+  QPointer<MainWindow> target = source;
+  // Busy until the design is shown (mitcad#5211), as openFile.
+  const WaitCursor busy(QStringLiteral("open %1").arg(name), WaitCursor::Nesting::Join);
+  const QList<MainWindow*> before = windows();
+  const bool created = target == nullptr || (!reusable(target) && !current);
+  if (created) {
+    // A model error of the new window's design stops the open (mitcad#4335).
+    target = nullptr;
+    if (const QString failure = runOpenStep(QStringLiteral("the window for %1").arg(name),
+                                            [&] {
+                                              const OpeningDesign ofOpen; // (mitcad#7468)
+                                              target = createWindow(false, source, false);
+                                            });
+        !failure.isEmpty() || !target) {
+      error = failure;
+      closeWindowsMadeSince(before, sourceGuard);
+      return nullptr;
+    }
+  }
+  // It has no path that another open could ask for, only its window.
+  beginOpening(QString(), target);
+  const auto opening = qScopeGuard([this, target] { endOpening(QString(), target); });
+  bool opened = false;
+  if (const QString failure =
+          runOpenStep(QStringLiteral("opening %1").arg(name), [&] { opened = open(*target, error); });
+      !failure.isEmpty()) {
+    error = failure;
+    opened = false;
+  }
+  if (!target) return nullptr;
+  if (!opened) {
+    if (created) {
+      windowClosed(target);
+      if (sourceGuard) present(sourceGuard);
+    }
     return nullptr;
   }
   presentOpened(target);

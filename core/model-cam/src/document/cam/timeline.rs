@@ -45,7 +45,7 @@ impl<K: Kernel> CamTimelineCommands<K> for Document<K> {
         operations: Option<&[u32]>,
     ) -> Result<Value, ModelError> {
         let index = self.cam_setup_index(setup)?;
-        let selection = PostSelection::of(&self.state().cam.setups[index], operations)?;
+        let selection = PostSelection::of(&self.state().cam.setups[index], operations, None)?;
         if self.cam_on_lathe(&self.state().cam.setups[index]) {
             return self.turning_timeline_json(index, selection.as_ref());
         }

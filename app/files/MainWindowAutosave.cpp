@@ -165,6 +165,8 @@ void MainWindow::createAutosave() {
   };
   // The state after each finished change is kept in memory (mitcad#5863).
   connect(m_documentSession, &DocumentSession::changed, this, &MainWindow::holdRecoveryState);
+  // Save new designs at once in (mitcad#8218): the untitled design's file.
+  connect(m_documentSession, &DocumentSession::changed, this, &MainWindow::saveNewDesignAtFirstChange);
   m_autosave->apply(GeneralSettings::load());
   m_sourceAutosave->apply(GeneralSettings::load());
   m_viewController->generalChanged = [this] {
@@ -178,6 +180,7 @@ void MainWindow::createAutosave() {
     const QList<MainWindow*> windows = m_windowManager != nullptr ? m_windowManager->windows() : QList<MainWindow*>{this};
     for (MainWindow* window : windows) {
       window->m_workTime.setIdleAfter(settings.idleMilliseconds());
+      window->newDesignNameChanged(settings.newDesignName);
       if (window->m_locks != nullptr) {
         window->m_locks->fileLocksChanged();
       }

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: core/model/src/document/threads.rs app/MainWindow.cpp app/OcctViewer.hpp core/model-api/src/threads.rs
+# check-all sources: app/MainWindowThreads.cpp app/view/ThreadRingsOverlay.cpp
 # check-all sources: core/model/src/sheet/flat.rs core/model/src/document/flat_patterns.rs tools/cli
 # A cosmetic tapped hole's rings on a sheet shown flat (mitcad#5757, the
 # reported case: a tapped hole in a flange, the Flat Pattern shown), through
@@ -13,7 +14,9 @@
 #      over the 2 mm wall) lie at the hole in the flat sheet, on its axis
 #      from (12.65, 10, -2) to (12.65, 10, 0), logged "on the Flat
 #      Pattern"; not at the folded hole (x 5 to 3, z 10), where they
-#      floated off the sheet before.
+#      floated off the sheet before. A section that cuts another body (F6)
+#      leaves the flat sheet whole, and its rings are not clipped
+#      (mitcad#8186).
 #   2. Flat Pattern hidden: the rings on the folded hole again, from
 #      (5, 10, 10) to (3, 10, 10).
 # Both are checked by mitcad-cli first: the threads query's `flat` while
@@ -66,7 +69,11 @@ EOF
 design true '{"expect": {"query": {"query": "threads", "cosmetic": true},
     "result": [{"feature": "F5", "start": [5, 10, 10], "end": [3, 10, 10],
                 "flat": {"start": [12.654866776461628, 10, -2], "end": [12.654866776461628, 10, 0]}}],
-    "tolerance": 1e-5}}' > "$WORK/shown.json"
+    "tolerance": 1e-5}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [60, 10], "diameter": 20, "height": 10,
+    "operation": "new_body"}},
+  {"expect": {"feature": "F6", "status": "ok"}},
+  {"cmd": "add_analysis", "name": "Section1", "def": {"type": "section", "plane": "yz", "offset": 60}}' > "$WORK/shown.json"
 design false '{"expect": {"query": {"query": "threads", "cosmetic": true}, "none": {"flat": {}}}}' > "$WORK/hidden.json"
 for name in shown hidden; do
   "$CLI" run "$WORK/$name.json" --save "$WORK/$name.mitcad" > "$WORK/cli.log" 2>&1 ||
@@ -107,6 +114,11 @@ rings() {
     for (i = 1; i <= 4; i++) if (g[at[i]] - w[i] > 0.02 || w[i] - g[at[i]] > 0.02) exit 1;
   }' || ui_fail "$description: the rings are not at the hole: $line (wanted 3 rings, first x z and last x z $*)"
   echo "ok   $description: $line"
+  if [ "$flat" = yes ]; then
+    ui_expect_log "Section caps: 1 face(s) at " "$description: the section cuts the other body"
+    ui_sync
+    ui_expect_none "Cosmetic thread rings clipped at: " "$description: the flat sheet's rings whole beside it"
+  fi
   ui_stop_app
 }
 

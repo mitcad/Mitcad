@@ -3,7 +3,8 @@
 //! whose boxes have their faces and edges on their bounds: a tee welded
 //! with a fillet in the model gets, on its drawing's front view, the
 //! symbol the weld gives (a leg, the side, the process as the tail) on one
-//! of its joint edges, keyed by the weld; proposing again keeps it; an
+//! of its joint edges, keyed by the weld, with the weld's contour
+//! (mitcad#8210); proposing again keeps it; an
 //! edited weld's symbol stays as the person left it; a weld no longer
 //! built loses its symbol; and the options that belong to BUILD's joints
 //! are refused.
@@ -105,7 +106,7 @@ fn the_models_weld_gives_its_symbol_on_its_joint_edge() {
 }
 
 #[test]
-fn two_different_legs_and_a_single_bevel_are_written() {
+fn legs_contours_and_a_single_bevel_are_written() {
     // mitcad#6571: z1 = 6, z2 = 4; equal legs are written once.
     for (leg2, label) in [
         (4.0, "fillet z6×4 (arrow side)"),
@@ -121,6 +122,36 @@ fn two_different_legs_and_a_single_bevel_are_written() {
         propose(&mut doc);
         let all = annotations(&doc);
         assert_eq!(all[0]["label"], label, "{all:?}");
+    }
+    // The bead's contour (mitcad#8210), none where the weld says none.
+    for (contour, written) in [
+        (json!({}), Value::Null),
+        (json!({"contour": "flush"}), json!("flush")),
+        (
+            json!({"contour": "convex", "contour_height": 1}),
+            json!("convex"),
+        ),
+        (
+            json!({"contour": "concave", "contour_height": 1}),
+            json!("concave"),
+        ),
+    ] {
+        let mut doc = tee();
+        let mut def = json!({"type": "weld", "kind": "fillet", "body": "F2.b0", "other": "F1.b0",
+                             "edges": ["E{F2:side0|F2:side1}"], "size": 5});
+        for (key, value) in contour.as_object().unwrap() {
+            def[key] = value.clone();
+        }
+        command(
+            &mut doc,
+            json!({"cmd": "edit_feature", "uid": "F3", "def": def}),
+        );
+        propose(&mut doc);
+        let all = annotations(&doc);
+        assert_eq!(
+            all[0]["weld"]["arrow_side"]["contour"], written,
+            "{contour}: {all:?}"
+        );
     }
     // A groove bevelled in one part only is a single bevel, in both a V.
     for (bevel2, label) in [

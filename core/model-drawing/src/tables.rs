@@ -735,6 +735,7 @@ pub fn lay_out_table(
         group: g,
         bounds,
         ends: None,
+        text_box: None,
     }
 }
 

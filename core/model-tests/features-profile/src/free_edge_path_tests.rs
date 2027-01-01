@@ -3,7 +3,8 @@
 //! mitcad#2820) in documents with the mock kernel: a path of edges takes
 //! a surface body's free edges by their openings (`openings`, as a loft's
 //! section of edges picks them, mitcad#2395); a surface sweep runs along a
-//! whole opening; a surface loft's rail is one; openings that pick
+//! whole opening; a surface loft's rail is one; a round pipe wider than the
+//! bend of a free edge is refused (mitcad#8171); openings that pick
 //! nothing, a solid's and an empty path are refused in words.
 
 use serde_json::{Value, json};
@@ -171,6 +172,46 @@ fn a_surface_lofts_rail_is_a_free_edge() {
     ok(&s.doc, uid);
     let spec = last_spec(&s.doc, "loft ");
     assert!(spec.contains(&format!(" rails {}", s.face)), "{spec}");
+}
+
+#[test]
+fn a_round_pipe_wider_than_a_free_edges_bend_is_refused_with_the_size_that_fits() {
+    // (mitcad#8171) The sheet's opening as an arc of radius 3. The kernel
+    // gives a solid and says nothing of it: 10 mm would be a body that
+    // passes through itself.
+    let mut s = setup();
+    s.doc.kernel().free_edge_curves.borrow_mut().insert(
+        0,
+        vec![Curve3::Conic {
+            center: [0.0, 0.0, 5.0],
+            normal: [0.0, 0.0, 1.0],
+            x_axis: [1.0, 0.0, 0.0],
+            major: 3.0,
+            minor: 3.0,
+            start: 0.0,
+            end: 2.0,
+            closed: false,
+        }],
+    );
+    let path = json!({"body": s.sheet, "openings": [{"opening": {"faces": [s.face]}}]});
+    let mut pipe = |size: f64| {
+        s.doc
+            .add_feature(
+                &def(json!({"type": "pipe", "path": path, "size": size, "operation": "new_body"})),
+                None,
+            )
+            .unwrap()
+            .uid
+    };
+    let wide = pipe(10.0);
+    let fits = pipe(5.0);
+    let message = error(&s.doc, wide);
+    assert_eq!(
+        message,
+        "the pipe could not be built: the path bends with radius 3 mm at an edge of the path; \
+         the pipe needs at least 5 mm; make Section Size smaller than 6 mm"
+    );
+    ok(&s.doc, fits);
 }
 
 #[test]

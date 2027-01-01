@@ -8,7 +8,8 @@
 //!   patch within [`BAND`] of the split angle goes one way as a whole: to
 //!   the side it borders clearly more, else steep. So a face at exactly
 //!   the split angle is cut by one kind of pass, whatever the mesh's
-//!   rounding. A patch narrower than the tool's radius, all of it close to
+//!   rounding. Where the ground turns through the split the slope is the
+//!   mean round a place, not that of one triangle of the mesh. A patch narrower than the tool's radius, all of it close to
 //!   the split, joins the ground round it.
 //! - **The spacing.** A ball of radius `r` leaves a cusp `h` between two
 //!   passes `s = 2 √(2 r h - h²)` apart along a plane. The loops are `s`
@@ -16,11 +17,14 @@
 //!   angle `a`, and so are levels: their stepover is `s cos a`, the step
 //!   down `s sin a`. A bull nose counts with its corner radius. In a hollow
 //!   hardly larger than the ball the cusp comes out higher.
-//! - **The overlap.** Each kind of pass runs on over the border by the
+//! - **The overlap.** The shallow passes run on over the border by the
 //!   overlap (three stepovers when none is given), measured along the surface,
-//!   so that it does not climb a wall it stops at. Where it would stop only
-//!   to go on again soon, it is carried through as long as it stays within
-//!   one more spacing of its own ground.
+//!   so that they do not climb a wall they stop at. So do the levels at the
+//!   foot of a wall, and where nothing but the walls is cut. At its top they
+//!   end at the border: on the shallow ground there they would cross its
+//!   passes and leave marks where they start and stop. Where a pass would
+//!   stop only to go on again soon, it is carried through as long as it stays
+//!   within one more spacing of its own ground.
 //! - **Sharp edges.** Where the tool rolls over a sharp edge of the part
 //!   it touches nothing but the edge: a pass goes round it only by the
 //!   overlap, from the face the pass is for. Over the edge of a step lower
@@ -28,7 +32,12 @@
 //!   comes to the step's wall: the shallow passes go over such a step, and
 //!   no level round it. Where the tool rests on two edges at once, over a
 //!   groove it does not fit into, the shallow passes cut as deep as it
-//!   goes.
+//!   goes. With `contact_only` a pass goes round an edge that ends the
+//!   ground (the boundary runs along it, or the face behind it is left out)
+//!   by no more than half the way to the next one: it is there only where
+//!   the edge would else stand higher than the cusps. The overlap stops
+//!   there too, and a groove between two such edges is left to a smaller
+//!   tool.
 //! - **Level floors** are left out unless asked for (Horizontal finishing
 //!   cuts them), but for the overlap; the walls get a pass at the height
 //!   of each floor, and so does the foot of a step too low for levels.
@@ -83,7 +92,7 @@ use crate::CamError;
 use crate::geom::{Contour, Region};
 use crate::stock::Cutter;
 use crate::stop;
-use crate::tool::{Cutting, Tool};
+use crate::tool::{Cutting, Tool, ToolShape};
 use crate::toolpath::{P3, PathBuilder, Toolpath};
 
 mod arcs;
@@ -266,13 +275,18 @@ pub struct SlopeOp {
     /// The distance between levels (mm); from the cusp height when none.
     #[serde(default)]
     pub step_down: Option<f64>,
-    /// How far each kind of pass runs on over the border (mm along the
-    /// surface); three stepovers when none.
+    /// How far the passes run on over the border (mm along the surface), the
+    /// levels not over the top of a wall unless they are cut alone; three
+    /// stepovers when none.
     #[serde(default)]
     pub overlap: Option<f64>,
     /// Cut level floors too.
     #[serde(default)]
     pub floors: bool,
+    /// Round a sharp edge with nothing to cut on its other side no farther
+    /// than the edge's own finish needs, instead of by the overlap.
+    #[serde(default)]
+    pub contact_only: bool,
     /// The walls only, or the shallow ground only.
     #[serde(default)]
     pub areas: SlopeAreas,
@@ -401,6 +415,13 @@ impl SlopeOp {
         if !(split.is_finite() && (5.0..=85.0).contains(&split)) {
             return Err(CamError::new(
                 "The split angle must be from 5 to 85 degrees.",
+            ));
+        }
+        if matches!(tool.shape, ToolShape::TaperedBall { .. }) {
+            // How it tells steep ground from shallow takes the place the
+            // tool touches for one on its end, never on a cone's side.
+            return Err(CamError::new(
+                "Slope Finishing does not cut with a tapered mill yet: use Raster Finishing and Waterline Finishing.",
             ));
         }
         let round = SurfaceCutter::of_tool(tool)?.corner;
@@ -549,12 +570,16 @@ enum Side {
     Kept,
     /// Nothing but a sharp edge.
     Edge,
+    /// One with nothing to cut on its other side ([`Ground::find_rims`]).
+    Rim,
     Shallow,
     Steep,
 }
 
 /// A face at a contact.
 struct Face {
+    /// Its normal, turned up.
+    normal: [f64; 3],
     /// Its angle from the horizontal (degrees).
     slope: f64,
     /// How far the tool leans over it from standing square on it
@@ -580,26 +605,47 @@ struct Ground<'a> {
     floors: Vec<bool>,
     on_floor: f64,
     overlap: f64,
+    /// Whether nothing but the walls is cut.
+    walls_alone: bool,
     /// How much farther a pass may go to join two stretches.
     join: f64,
+    /// Where the passes stop at the rims of what is cut: how far apart they
+    /// are, and the boundary.
+    at_rims: Option<SlopeSpacing>,
+    area: Option<&'a Area>,
+    /// The nodes on the rims, each with the way over the edge.
+    rims: BTreeMap<usize, P2>,
     grid: Grid,
     /// The tip's height where the cutter rests at each node.
     rests: Vec<f64>,
     sides: Vec<Side>,
     /// The slope at each node (degrees), as [`Ground::by_slope`] has it.
     leans: Vec<f32>,
+    /// The slope round each node where the ground only turns through the
+    /// split angle, NaN at the others ([`Ground::even_out`]).
+    even: Vec<f32>,
     /// The nodes whose side came from their patch: how near the split angle
     /// (degrees) the places round them take it too, 0 for the others.
     settled: Vec<f32>,
-    /// How far along the surface it is to shallow and to steep ground, as
-    /// far as the overlap needs.
+    /// The ways the passes cut on, and those they may take to join two
+    /// stretches where they are others: over the rims too.
+    cuts: Ways,
+    joins: Option<Ways>,
+    /// The nodes of the shallow ground at the top of a wall.
+    tops: Vec<bool>,
+    /// The nodes where the tool rolls over the edge of a step too low for
+    /// it to come to the step's wall.
+    low: Vec<bool>,
+}
+
+/// How far along the surface each node is from the ground of a side, as far
+/// as the overlap needs.
+#[derive(Default)]
+struct Ways {
     to_shallow: Vec<f64>,
     to_steep: Vec<f64>,
     /// To shallow ground without crossing a wall.
     to_loops: Vec<f64>,
-    /// The nodes where the tool rolls over the edge of a step too low for
-    /// it to come to the step's wall.
-    low: Vec<bool>,
 }
 
 /// The nodes beside node `k` of a grid: up to four, or eight.
@@ -655,7 +701,10 @@ impl<'a> Ground<'a> {
         slopes: [f64; 2],
         leave_floors: bool,
         overlap: f64,
+        walls_alone: bool,
         join: f64,
+        at_rims: Option<SlopeSpacing>,
+        area: Option<&'a Area>,
         grid: Grid,
     ) -> Result<Ground<'a>, CamError> {
         let mut floors = Vec::new();
@@ -678,15 +727,20 @@ impl<'a> Ground<'a> {
             floors,
             on_floor: grown.flat_radius() + 1e-6,
             overlap,
+            walls_alone,
             join,
+            at_rims,
+            area,
+            rims: BTreeMap::new(),
             grid,
             rests: Vec::new(),
             sides: Vec::new(),
             leans: Vec::new(),
+            even: Vec::new(),
             settled: Vec::new(),
-            to_shallow: Vec::new(),
-            to_steep: Vec::new(),
-            to_loops: Vec::new(),
+            cuts: Ways::default(),
+            joins: None,
+            tops: Vec::new(),
             low: Vec::new(),
         };
         let nx = grid.nx;
@@ -711,19 +765,39 @@ impl<'a> Ground<'a> {
             slopes.push(slope);
             ground.sides.push(side);
         }
+        ground.even_out(&mut slopes);
         let touches = ground.find_grooves()?;
         ground.settle(&slopes);
         ground.find_low_steps(&touches);
         ground.join_narrow(&slopes);
         ground.leans = slopes;
-        let border = ground.border_of(Side::Shallow)?;
-        ground.to_shallow = ground.ways_from(Side::Shallow, &border, false);
-        stop::check()?;
-        ground.to_loops = ground.ways_from(Side::Shallow, &border, true);
-        let border = ground.border_of(Side::Steep)?;
-        ground.to_steep = ground.ways_from(Side::Steep, &border, false);
+        ground.find_rims()?;
+        let shallow = ground.border_of(Side::Shallow)?;
+        let steep = ground.border_of(Side::Steep)?;
+        let ways = |over_rims: bool| -> Result<Ways, CamError> {
+            let of = |side, border, gently| -> Result<Vec<f64>, CamError> {
+                stop::check()?;
+                Ok(ground.ways_from(side, border, gently, over_rims))
+            };
+            Ok(Ways {
+                to_shallow: of(Side::Shallow, &shallow, false)?,
+                to_steep: of(Side::Steep, &steep, false)?,
+                to_loops: of(Side::Shallow, &shallow, true)?,
+            })
+        };
+        let cuts = ways(false)?;
+        let rims = !ground.rims.is_empty();
+        let joins = rims.then(|| ways(true)).transpose()?;
+        ground.tops = ground.find_tops(&cuts.to_steep);
+        ground.cuts = cuts;
+        ground.joins = joins;
         stop::check()?;
         Ok(ground)
+    }
+
+    /// The ways that may be taken to join two stretches.
+    fn joins(&self) -> &Ways {
+        self.joins.as_ref().unwrap_or(&self.cuts)
     }
 
     /// The side of a place by its own slope, and that slope (degrees): the
@@ -762,10 +836,8 @@ impl<'a> Ground<'a> {
         let [least, most] = self.slopes;
         let side = if slope < least || slope > most {
             Side::Out
-        } else if slope <= self.split {
-            Side::Shallow
         } else {
-            Side::Steep
+            self.either(slope)
         };
         (side, slope)
     }
@@ -838,6 +910,7 @@ impl<'a> Ground<'a> {
             .at(at, AT)
             .into_iter()
             .map(|(index, f)| Face {
+                normal: f,
                 slope: f[2].clamp(0.0, 1.0).acos().to_degrees(),
                 lean: (n[0] * f[0] + n[1] * f[1] + n[2] * f[2])
                     .abs()
@@ -850,16 +923,179 @@ impl<'a> Ground<'a> {
     }
 
     /// Where the tool at `p` rolls over the top edge of a wall: whether it
-    /// is no farther from the wall than the overlap. None when it touches
-    /// no wall there.
-    fn over_a_wall(&self, p: P2, c: &Contact) -> Option<bool> {
-        let most = (self.overlap / self.grown.corner).to_degrees();
+    /// is no farther from the wall than the overlap, or on a `rim` than that
+    /// needs. None when it touches no wall there.
+    fn over_a_wall(&self, p: P2, c: &Contact, rim: bool) -> Option<bool> {
         let steepest = self
             .faces(p, c)?
             .iter()
             .map(|f| f.slope)
             .fold(0.0, f64::max);
+        let round = match self.at_rims {
+            Some(s) if rim => s.step_down / steepest.to_radians().sin() / 2.0,
+            _ => self.overlap,
+        };
+        let most = (round / self.grown.corner).to_degrees();
         (steepest > self.split - BAND).then(|| steepest - c.slope() <= most)
+    }
+
+    /// Whether the steep ground nearest to the shallow ground at `p` is below
+    /// it, not above: at the top of a wall, not at its foot.
+    fn over_the_steep(&self, p: P2) -> bool {
+        let ways = &self.cuts.to_steep;
+        (self.corners(p).into_iter())
+            .filter(|&k| self.sides[k] != Side::Steep && ways[k].is_finite())
+            .min_by(|&a, &b| ways[a].total_cmp(&ways[b]))
+            .is_some_and(|k| self.tops[k])
+    }
+
+    /// The nodes `ways` leads to from steep ground below them. It shows
+    /// beside that ground, and goes on from there with the ways: farther
+    /// off the shallow ground may be level, or fall the other way.
+    fn find_tops(&self, ways: &[f64]) -> Vec<bool> {
+        let steep = |k: usize| self.sides[k] == Side::Steep;
+        let mut reached: Vec<usize> = (0..ways.len())
+            .filter(|&k| ways[k].is_finite() && !steep(k))
+            .collect();
+        reached.sort_by(|&a, &b| ways[a].total_cmp(&ways[b]));
+        let mut tops = vec![false; ways.len()];
+        for k in reached {
+            let from = beside(&self.grid, k, true).min_by(|&a, &b| ways[a].total_cmp(&ways[b]));
+            tops[k] = from.is_some_and(|n| match steep(n) {
+                true => self.height(n) < self.height(k),
+                false => tops[n],
+            });
+        }
+        tops
+    }
+
+    /// Whether the tool at `p` rolls over an edge on the side the shallow
+    /// passes come from, with ground of theirs under it.
+    fn is_for_the_shallow(&self, p: P2, c: &Contact) -> bool {
+        let [least, _] = self.slopes;
+        let theirs = |f: &Face| !f.floor && (least..=self.split).contains(&f.slope);
+        !self.walls_alone
+            && c.slope() < self.split
+            && self.faces(p, c).is_some_and(|f| f.iter().any(theirs))
+    }
+
+    /// The edges that end what is cut: the passes stop at them.
+    fn find_rims(&mut self) -> Result<(), CamError> {
+        if self.at_rims.is_none() {
+            return Ok(());
+        }
+        let grid = self.grid;
+        // (The shallow passes go over a low step: its wall has none else.)
+        let mut seen: Vec<bool> = (self.sides.iter().zip(&self.low))
+            .map(|(s, low)| *s == Side::Edge || *low)
+            .collect();
+        // Each with the way over the edge that led to it.
+        let mut next: Vec<(usize, Option<P2>)> = (0..seen.len())
+            .filter(|&k| seen[k])
+            .map(|k| (k, None))
+            .collect();
+        while !next.is_empty() {
+            let rims = spread(next.len(), |i| {
+                let p = self.node(next[i].0);
+                let c = self.surface.drop_cutter(&self.grown, p)?;
+                let wall = |(f, cut): (Face, bool)| cut && f.slope > self.split;
+                if self.low[next[i].0] && self.faces_cut(p, &c).into_iter().any(wall) {
+                    return None;
+                }
+                self.on_a_rim(p, &c, next[i].1)
+            })?;
+            let found: Vec<(usize, P2)> = (next.iter().zip(rims))
+                .filter_map(|(&(k, _), rim)| Some((k, rim?)))
+                .collect();
+            next.clear();
+            for &(k, over) in &found {
+                self.sides[k] = Side::Rim;
+                self.low[k] = false;
+                // On to where the tool lies on the face behind it.
+                for n in beside(&grid, k, true) {
+                    let ground = matches!(self.sides[n], Side::Shallow | Side::Steep);
+                    if ground && !std::mem::replace(&mut seen[n], true) {
+                        next.push((n, Some(over)));
+                    }
+                }
+            }
+            self.rims.extend(found);
+        }
+        Ok(())
+    }
+
+    /// The faces that meet under the tool at `p`, and whether each is cut:
+    /// not when it is left out, nor when the tool is out of the boundary
+    /// half a stepover on from where it comes to lie on it.
+    fn faces_cut(&self, p: P2, c: &Contact) -> Vec<(Face, bool)> {
+        let (Some(at), Some(faces), Some(steps)) =
+            (self.touched(p, c), self.faces(p, c), self.at_rims)
+        else {
+            return Vec::new();
+        };
+        let [least, most] = self.slopes;
+        let lies: Vec<P2> = faces
+            .iter()
+            .map(|f| std::array::from_fn(|k| at[k] + f.normal[k] * self.grown.radius))
+            .collect();
+        let cut = |(f, &here): (&Face, &P2)| {
+            // On over the edge from where it lies on the others.
+            let far = |a: &&P2, b: &&P2| dist2(**a, here).total_cmp(&dist2(**b, here));
+            let from = lies.iter().max_by(far).copied().unwrap_or(here);
+            let more = 0.5 * steps.stepover / dist2(from, here).max(1e-9);
+            let on = std::array::from_fn(|k| here[k] + (here[k] - from[k]) * more);
+            !f.floor
+                && (least..=most).contains(&f.slope)
+                && self.area.is_none_or(|a| a.contains(on))
+        };
+        let cuts: Vec<bool> = faces.iter().zip(&lies).map(cut).collect();
+        faces.into_iter().zip(cuts).collect()
+    }
+
+    /// The way over the edge where the tool at `p` rolls from a face that is
+    /// cut to one that is not. Behind the edge, `over` it, also where a strip
+    /// no wider than half a stepover is left inside the boundary.
+    fn on_a_rim(&self, p: P2, c: &Contact, over: Option<P2>) -> Option<P2> {
+        let steps = self.at_rims?;
+        let faces = self.faces_cut(p, c);
+        let nearest = |cut: bool| {
+            let those = faces.iter().filter(|f| f.1 == cut).map(|f| &f.0);
+            those.min_by(|a, b| a.lean.total_cmp(&b.lean))
+        };
+        if let (Some(cut), Some(left)) = (nearest(true), nearest(false)) {
+            // (Ground that only bends there runs on.)
+            let turn: f64 = (0..3).map(|k| cut.normal[k] * left.normal[k]).sum();
+            if turn > (2.0 * SHARP).to_radians().cos() {
+                return None;
+            }
+            let way = [0, 1].map(|k| left.normal[k] - cut.normal[k]);
+            let long = way[0].hypot(way[1]).max(1e-9);
+            return (cut.lean > SHARP.to_radians() || left.lean < cut.lean)
+                .then(|| way.map(|w| w / long));
+        }
+        let (over, area) = (over?, self.area?);
+        let on = [0, 1].map(|k| p[k] + 0.5 * steps.stepover * over[k]);
+        (!area.contains(on)).then_some(over)
+    }
+
+    /// Whether the tool at `p`, on a rim, is no farther from a shallow face
+    /// that is cut than half the way to the next pass: the edge is finished
+    /// by the one, or by the pass before it.
+    fn finishes_edge(&self, p: P2, c: &Contact) -> bool {
+        let stepover = self.at_rims.map_or(0.0, |s| s.stepover);
+        let faces = self.faces_cut(p, c);
+        faces.iter().any(|f| !f.1)
+            && faces.iter().any(|(f, cut)| {
+                *cut && f.slope <= self.split
+                    && f.lean * self.grown.corner <= stepover / f.slope.to_radians().cos() / 2.0
+            })
+    }
+
+    /// How far on to a rim the loops' outline goes: the tool leans over the
+    /// edge by [`SHARP`] already where that begins.
+    fn on_rim(&self) -> f64 {
+        let round = SHARP.to_radians() * self.grown.corner;
+        (self.at_rims).map_or(0.0, |s| (s.stepover / 2.0 - round).max(0.0))
     }
 
     /// Whether a slope is too near the split to be told by itself.
@@ -942,6 +1178,73 @@ impl<'a> Ground<'a> {
             if *low {
                 *side = Side::Shallow;
             }
+        }
+    }
+
+    /// Where the ground only turns through the split angle the slope is the
+    /// mean of what is round a node, up to the tool's radius each way: a
+    /// mesh's triangles have one slope each, and the border of the shallow
+    /// ground would go from triangle to triangle, and all the loops with it.
+    fn even_out(&mut self, slopes: &mut [f32]) {
+        /// How far from the split the slopes are that take part (degrees),
+        /// and those that get the mean.
+        const ROUND: f64 = 3.0 * NARROW;
+        const NEAR: f64 = 2.0 * NARROW;
+        let grid = self.grid;
+        let off = |k: usize| (f64::from(slopes[k]) - self.split).abs();
+        let turns =
+            |k: usize| matches!(self.sides[k], Side::Shallow | Side::Steep) && off(k) <= ROUND;
+        // Down to and left of each node: the slopes that take part, and how
+        // many others there are.
+        let wide = grid.nx + 1;
+        let mut sums = vec![(0.0f64, 0u32); wide * (grid.ny + 1)];
+        for j in 0..grid.ny {
+            let mut row = (0.0, 0);
+            for i in 0..grid.nx {
+                let k = j * grid.nx + i;
+                if turns(k) {
+                    row.0 += f64::from(slopes[k]);
+                } else {
+                    row.1 += 1;
+                }
+                let below = sums[j * wide + i + 1];
+                sums[(j + 1) * wide + i + 1] = (below.0 + row.0, below.1 + row.1);
+            }
+        }
+        let mean = |k: usize| {
+            let (i, j) = (k % grid.nx, k / grid.nx);
+            [1.0, 0.5, 0.25].into_iter().find_map(|share| {
+                let n = (share * self.grown.radius / grid.h).round().max(1.0) as usize;
+                if i < n || j < n || i + n >= grid.nx || j + n >= grid.ny {
+                    return None;
+                }
+                let at = |i: usize, j: usize| sums[j * wide + i];
+                let (a, b) = (at(i - n, j - n), at(i + n + 1, j + n + 1));
+                let (c, d) = (at(i + n + 1, j - n), at(i - n, j + n + 1));
+                let count = ((2 * n + 1) * (2 * n + 1)) as f64;
+                (a.1 + b.1 == c.1 + d.1).then(|| (a.0 + b.0 - c.0 - d.0) / count)
+            })
+        };
+        self.even = (0..slopes.len())
+            .map(|k| {
+                let near = turns(k) && off(k) <= NEAR;
+                near.then(|| mean(k)).flatten().unwrap_or(f64::NAN) as f32
+            })
+            .collect();
+        for (k, &even) in self.even.iter().enumerate() {
+            if !even.is_nan() {
+                slopes[k] = even;
+                self.sides[k] = self.either(f64::from(even));
+            }
+        }
+    }
+
+    /// The side of ground of this slope that is cut.
+    fn either(&self, slope: f64) -> Side {
+        if slope <= self.split {
+            Side::Shallow
+        } else {
+            Side::Steep
         }
     }
 
@@ -1139,14 +1442,18 @@ impl<'a> Ground<'a> {
 
     /// The way along the surface from each node to the border of `side`, as
     /// far as the overlap needs; below 0 inside it. `gently`: only where the
-    /// loops may go.
-    fn ways_from(&self, side: Side, border: &Border, gently: bool) -> Vec<f64> {
+    /// loops may go. `over_rims`: over the rims of what is cut too.
+    fn ways_from(&self, side: Side, border: &Border, gently: bool, over_rims: bool) -> Vec<f64> {
         let grid = self.grid;
         let inside = |k: usize| self.sides[k] == side;
         let z: Vec<f64> = (0..self.rests.len()).map(|k| self.height(k)).collect();
         let field = Field { grid: &grid, z: &z };
         let most = self.reach() + self.join + 2.0 * grid.h;
-        let goes = |k: usize, n: usize| !inside(n) && (!gently || self.gentle(k, n));
+        let goes = |k: usize, n: usize| {
+            !inside(n)
+                && (over_rims || self.sides[n] != Side::Rim)
+                && (!gently || self.gentle(k, n))
+        };
         let beside_it =
             |&&(n, _): &&(usize, f64)| beside(&grid, n, true).any(|k| inside(k) && goes(k, n));
         let seeds: Vec<(usize, f64)> = border.outer.iter().filter(beside_it).copied().collect();
@@ -1181,18 +1488,32 @@ impl<'a> Ground<'a> {
 
     /// The side of a place: its own slope's, or its patch's near the split.
     fn side(&self, p: P2, contact: Option<&Contact>) -> Side {
-        let (side, slope) = self.by_slope(p, contact);
+        let (mut side, mut slope) = self.by_slope(p, contact);
         if side == Side::Edge {
             // Over a low step as its nodes are.
             return self
                 .corners(p)
                 .into_iter()
-                .filter(|&k| self.low[k] || self.sides[k] == Side::Edge)
+                .filter(|&k| self.low[k] || matches!(self.sides[k], Side::Edge | Side::Rim))
                 .min_by(|&a, &b| dist2(self.node(a), p).total_cmp(&dist2(self.node(b), p)))
                 .map_or(side, |k| self.sides[k]);
         }
+        if !matches!(side, Side::Shallow | Side::Steep) {
+            return side;
+        }
+        if let Some(c) = contact
+            && !self.rims.is_empty()
+            && let Some(&over) = self.corners(p).iter().find_map(|k| self.rims.get(k))
+            && self.on_a_rim(p, c, Some(over)).is_some()
+        {
+            return Side::Rim;
+        }
+        let even = self.between(&self.even, p);
+        if !even.is_nan() {
+            (side, slope) = (self.either(even), even);
+        }
         let off = (slope - self.split).abs();
-        if !matches!(side, Side::Shallow | Side::Steep) || off > NARROW {
+        if off > NARROW {
             return side;
         }
         self.corners(p)
@@ -1219,13 +1540,19 @@ impl<'a> Ground<'a> {
         match self.side(p, contact) {
             Side::Shallow => true,
             Side::Kept => false,
-            _ => self.near(&self.to_shallow, p, z, 0.0) && !self.keeps_off(p, z),
+            side => {
+                let near = match (side, contact) {
+                    (Side::Rim, Some(c)) => self.finishes_edge(p, c),
+                    _ => self.near(&self.cuts.to_shallow, p, z, 0.0),
+                };
+                near && !self.keeps_off(p, z)
+            }
         }
     }
 
     /// Whether a row may be there to join two stretches.
     fn row_joins(&self, p: P2, z: f64) -> bool {
-        self.near(&self.to_shallow, p, z, self.join) && !self.keeps_off(p, z)
+        self.near(&self.joins().to_shallow, p, z, self.join) && !self.keeps_off(p, z)
     }
 
     /// Whether the levels cut at `p`, a free place at `z` beside the
@@ -1245,10 +1572,14 @@ impl<'a> Ground<'a> {
         }
         let over = match (side, &contact) {
             (Side::Steep, _) => Some(true),
-            (Side::Edge, Some(c)) => self.over_a_wall(inner, c),
+            // Over the top of a wall the shallow passes run on alone.
+            (Side::Shallow, _) if !self.walls_alone && self.over_the_steep(p) => Some(false),
+            (Side::Edge, Some(c)) if self.is_for_the_shallow(inner, c) => Some(false),
+            (Side::Edge, Some(c)) => self.over_a_wall(inner, c, false),
+            (Side::Rim, Some(c)) => Some(self.over_a_wall(inner, c, true) == Some(true)),
             _ => None,
         };
-        over.unwrap_or_else(|| self.near(&self.to_steep, p, z, 0.0))
+        over.unwrap_or_else(|| self.near(&self.cuts.to_steep, p, z, 0.0))
     }
 
     /// Whether the tool with its tip at `p` is in the part by more than
@@ -2031,7 +2362,7 @@ fn levels_of(
                 |k| {
                     let p = chain.points[k];
                     area.is_none_or(|a| a.contains(p))
-                        && ground.near(&ground.to_steep, p, z, ground.join)
+                        && ground.near(&ground.joins().to_steep, p, z, ground.join)
                         && !ground.keeps_off(p, z)
                 },
             );
@@ -2196,7 +2527,19 @@ pub fn slope_finish_clear_of(
     }
     levels.sort_by(|a, b| b.total_cmp(a));
     let ground = Ground::new(
-        surface, grown, lift, kept_off, op.bottom, split, slopes, !op.floors, overlap, spacing,
+        surface,
+        grown,
+        lift,
+        kept_off,
+        op.bottom,
+        split,
+        slopes,
+        !op.floors,
+        overlap,
+        op.areas == SlopeAreas::Steep,
+        spacing,
+        op.contact_only.then_some(spacings),
+        op.boundary.is_some().then_some(&area),
         grid,
     )?;
     let within = |p: P2, z: f64, c: Option<&Contact>| ground.row_cuts(p, z, c);

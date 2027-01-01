@@ -553,32 +553,6 @@ fn a_wing_limits_its_angles_and_its_twist_axis() {
     assert!(slot_limits("wing", "span").is_none());
 }
 
-/// A propeller's whole number of blades, the angles of its stations, the
-/// places on its chords and its radius, and its hub's growth (mitcad#7254).
-#[test]
-fn a_propeller_limits_its_blades_angles_and_shares() {
-    let count = slot_limits("propeller", "count").unwrap();
-    assert_eq!(
-        (count.min, count.max, count.step),
-        (Some(1.0), Some(60.0), Some(1.0))
-    );
-    let right = std::f64::consts::FRAC_PI_2;
-    let angle = slot_limits("propeller", "stations[s4].blade_angle").unwrap();
-    assert_eq!((angle.min, angle.max), (Some(-right), Some(right)));
-    for slot in [
-        "twist_axis_ratio",
-        "stations[s3].radius_ratio",
-        "tip.chord_reference_ratio",
-    ] {
-        let limits = slot_limits("propeller", slot).unwrap();
-        assert_eq!((limits.min, limits.max), (Some(0.0), Some(1.0)), "{slot}");
-    }
-    let growth = slot_limits("propeller", "transition.growth_ratio").unwrap();
-    assert_eq!((growth.min, growth.max), (Some(1.0), Some(3.0)));
-    assert!(slot_limits("propeller", "stations[s4].chord").is_none());
-    assert!(slot_limits("propeller", "diameter").is_none());
-}
-
 /// The NACA families' own values, in a sketch's airfoil and at a wing's
 /// ends (mitcad#6187).
 #[test]

@@ -234,6 +234,10 @@ enum class CoilPosition { Inside, OnCenter, Outside };
 // growth follows the rise, so the flat parts keep their radius. A flat
 // part of a full turn or more fails; end turns that pass through the turn
 // beside them are swept in pieces and fused.
+//
+// Turns wound closely (mitcad#8169): a circular section may be as large as
+// the pitch, its turns then touch along a line and do not overlap; other
+// sections, and one with flat ends, must be smaller.
 struct CoilSpec {
   std::string feature;
   Frame frame;
@@ -250,6 +254,10 @@ struct CoilSpec {
   double start_transition = 0.0;
   double end_transition = 0.0;
   double end_flat = 0.0;
+  // How far the coil is cut back from each of its original ends, in the
+  // angle turned (radians; mitcad#8169): the same motion over the rest of it.
+  double start_setback = 0.0;
+  double end_setback = 0.0;
   // Gives each side face, which a coil of a square or triangular section
   // has in pieces of a third of a turn, the name of the whole face as well
   // (`side0_whole`, mitcad#7056): for a coil whose references may have been
@@ -259,7 +267,7 @@ struct CoilSpec {
 
 ShapePtr coil(const CoilSpec& spec);
 
-// FreeCAD's helices (mitcad#4): the regions turned about `axis` while
+// Helices (mitcad#4): the regions turned about `axis` while
 // they move along its direction, `revolutions` turns rising `pitch` each,
 // right-handed about the direction unless `left_handed` (a screw motion:
 // every section in a plane through the axis is the profile turned there).
@@ -271,15 +279,15 @@ ShapePtr coil(const CoilSpec& spec);
 // the axis is the profile turned there and moved out; it is the same for
 // every profile position and growth sign. With `freecad` the profiles
 // instead follow the Frenet frame of a helix of the same pitch and growth
-// a hundred times as far from the axis, as FreeCAD builds its conical and
-// growing helices (staying nearly in planes through the axis), for the
-// FreeCAD import (FreeCAD 1.0's and 1.1's construction); with
-// `freecad_0_21` as well, as FreeCAD 0.21 builds them (mitcad#2818): along
+// a hundred times as far from the axis (staying nearly in planes through
+// the axis): the construction of the conical and growing helices that the
+// FreeCAD import reads from files of versions 1.0 and 1.1; with
+// `freecad_0_21` as well, that of files of version 0.21 (mitcad#2818): along
 // that far spiral in one edge per turn, raised by 10000 times the profiles'
 // offset along the axis, the profiles' frame turned towards the same spiral
 // lowered along the axis (an auxiliary spine at the same fraction of its
 // length). `flip`: the travel `axis` is against the reference axis
-// (FreeCAD's construction depends on it). `bodies`: the bodies the result
+// (the construction with `freecad` depends on it). `bodies`: the bodies the result
 // is cut from, joined to or intersected with (mitcad#60, without a
 // growth): where a side of a profile lies on one of their cylinders about
 // the axis, the helix is built of faces of at most a third of a turn, the
@@ -299,6 +307,10 @@ ShapePtr coil(const CoilSpec& spec);
 // the full pitch, the end's transition and flat. With ends the helix is
 // built as Mitcad's widening one (not with `freecad`), and a growth follows
 // the rise: the profiles move out by `growth` for every `pitch` they rise.
+// Without a growth the straight sides along the axis are on their exact
+// cylinders here too, the faces' names and number as swept (mitcad#7961);
+// swept they stay where a flat part has no transition and its turns do not
+// overlap.
 //
 // `piece_shift` (turns, 0 by default; mitcad#235): above 0 (and below a
 // third), the helix is swept in pieces of a third of a turn whose seams are

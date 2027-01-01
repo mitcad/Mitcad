@@ -17,6 +17,7 @@
 #include "../OcctViewer.hpp"
 #include "../agent/AgentContent.hpp"
 #include "../framework/Diagnostics.hpp"
+#include "../notebook/NotebookPins.hpp"
 #include "ViewToolTip.hpp"
 
 namespace mitcad {
@@ -43,7 +44,10 @@ CommentPinOverlay::CommentPinOverlay(OcctViewer* viewer) : QWidget(viewer), m_vi
     }
   });
   // The halo takes the background's tone.
-  connect(viewer, &OcctViewer::backgroundToneChanged, this, [this] { update(); });
+  connect(viewer, &OcctViewer::backgroundToneChanged, this, [this] {
+    update();
+    placeWords();
+  });
 }
 
 void CommentPinOverlay::setPins(const std::vector<Pin>& pins) {
@@ -74,13 +78,30 @@ void CommentPinOverlay::setHighlighted(const QString& id) {
 
 void CommentPinOverlay::refresh() {
   QStringList drawn;
+  QStringList notebook;
   for (const Pin& pin : m_pins) {
-    drawn << QStringLiteral("%1 %2").arg(pin.id, commentPinLookName(pin.look));
+    if (pin.kind == Kind::Todo) {
+      drawn << QStringLiteral("%1 %2").arg(pin.id, commentPinLookName(pin.look));
+    } else {
+      notebook << QStringLiteral("%1 %2%3").arg(pin.id, pin.kind == Kind::Page ? QStringLiteral("page")
+                                                                               : QStringLiteral("place"),
+                                                pin.look == CommentPinLook::Orphaned ? QStringLiteral(" lost")
+                                                                                     : QString());
+    }
+  }
+  const QString others =
+      QStringLiteral("Notebook pins drawn: %1")
+          .arg(notebook.isEmpty() ? QStringLiteral("none")
+               : m_shown          ? notebook.join(QStringLiteral(" | "))
+                                  : QStringLiteral("hidden (%1)").arg(notebook.size()));
+  if (others != m_loggedNotebook) {
+    m_loggedNotebook = others;
+    qDebug().noquote() << others;
   }
   QString logged = QStringLiteral("Comment pins drawn: %1")
                        .arg(drawn.isEmpty() ? QStringLiteral("none") : drawn.join(QStringLiteral(" | ")));
   if (!m_shown) {
-    logged = QStringLiteral("Comment pins drawn: hidden (%1)").arg(m_pins.size());
+    logged = QStringLiteral("Comment pins drawn: hidden (%1)").arg(drawn.size());
   }
   if (logged != m_loggedDrawn) {
     m_loggedDrawn = logged;
@@ -93,6 +114,7 @@ void CommentPinOverlay::refresh() {
       m_viewer->restoreCursor();
     }
     hide();
+    placeWords();
     m_loggedPlaces.clear();
     return;
   }
@@ -103,7 +125,31 @@ void CommentPinOverlay::refresh() {
   }
   m_drawnKey = placesKey();
   update();
+  placeWords();
   logPlaces();
+}
+
+void CommentPinOverlay::placeWords() {
+  std::size_t used = 0;
+  if (m_shown) {
+    for (const Pin& pin : m_pins) {
+      if (pin.kind != Kind::Page || pin.words.isEmpty()) {
+        continue;
+      }
+      if (used == m_words.size()) {
+        m_words.push_back(new PinWords(m_viewer));
+      }
+      if (PinWords* words = m_words[used++]) {
+        words->showAt(m_viewer->toWidgetF(pin.at), pin.words, pin.ofPage, m_viewer->backgroundDark());
+      }
+    }
+  }
+  // Those of pins that are gone.
+  for (std::size_t i = used; i < m_words.size(); ++i) {
+    if (m_words[i] != nullptr) {
+      m_words[i]->hide();
+    }
+  }
 }
 
 QString CommentPinOverlay::placesKey() const {
@@ -126,6 +172,7 @@ void CommentPinOverlay::follow() {
   if (key != m_drawnKey) {
     m_drawnKey = key;
     update();
+    placeWords();
     moved = true;
   }
   // Not at each frame of a navigation: where it ended (mitcad#2997).
@@ -141,8 +188,14 @@ void CommentPinOverlay::logPlaces() {
   QStringList lines;
   for (const Pin& pin : m_pins) {
     const QPointF tip = m_viewer->toWidgetF(pin.at);
-    const QPoint head = mapTo(window(), commentPinHead(tip).toPoint());
-    lines << QStringLiteral("Comment pin %1 at %2,%3").arg(pin.id).arg(head.x()).arg(head.y());
+    const QPointF middle = pin.kind == Kind::Page    ? pagePinSheet(tip).center()
+                           : pin.kind == Kind::Place ? placeLabelArea(tip, pin.words.value(0)).center()
+                                                     : commentPinHead(tip);
+    const QPoint head = mapTo(window(), middle.toPoint());
+    lines << QStringLiteral("%1 pin %2 at %3,%4")
+                 .arg(pin.kind == Kind::Todo ? QStringLiteral("Comment") : QStringLiteral("Notebook"), pin.id)
+                 .arg(head.x())
+                 .arg(head.y());
   }
   const QString logged = lines.join(QLatin1Char('\n'));
   if (logged != m_loggedPlaces) {
@@ -153,9 +206,22 @@ void CommentPinOverlay::logPlaces() {
   }
 }
 
+bool CommentPinOverlay::hits(const Pin& pin, const QPointF& at) const {
+  const QPointF tip = m_viewer->toWidgetF(pin.at);
+  switch (pin.kind) {
+  case Kind::Page:
+    return pagePinHit(tip, pin.words, at);
+  case Kind::Place:
+    return placeLabelArea(tip, pin.words.value(0)).contains(at);
+  case Kind::Todo:
+    break;
+  }
+  return commentPinHit(tip, at);
+}
+
 QString CommentPinOverlay::hitAt(const QPointF& at) const {
   for (auto pin = m_pins.rbegin(); pin != m_pins.rend(); ++pin) {
-    if (commentPinHit(m_viewer->toWidgetF(pin->at), at)) {
+    if (hits(*pin, at)) {
       return pin->id;
     }
   }
@@ -213,7 +279,10 @@ bool CommentPinOverlay::mouse(QEvent* event) {
     if (hitAt(release->position()) != pressed) {
       return true; // let go elsewhere: nothing
     }
-    qDebug().noquote() << QStringLiteral("Comment pin clicked: %1").arg(pressed);
+    qDebug().noquote() << QStringLiteral("%1 pin clicked: %2")
+                              .arg(pressed.startsWith(QLatin1Char('C')) ? QStringLiteral("Comment")
+                                                                        : QStringLiteral("Notebook"),
+                                   pressed);
     if (clicked) {
       clicked(pressed);
     }
@@ -223,11 +292,15 @@ bool CommentPinOverlay::mouse(QEvent* event) {
     auto* help = static_cast<QHelpEvent*>(event);
     const QString id = hitAt(QPointF(help->pos()));
     for (const Pin& pin : m_pins) {
-      if (pin.id == id && !pin.tip.isEmpty()) {
+      if (pin.id == id && !pin.tip.isEmpty() && hits(pin, QPointF(help->pos()))) {
         // Closed once the pointer leaves the pin, never in the way of a
         // click (mitcad#4105).
         showViewToolTip(help->globalPos(), pin.tip, m_viewer,
-                        commentPinArea(m_viewer->toWidgetF(pin.at)).toAlignedRect());
+                        (pin.kind == Kind::Page ? pagePinSheet(m_viewer->toWidgetF(pin.at))
+                         : pin.kind == Kind::Place
+                             ? placeLabelArea(m_viewer->toWidgetF(pin.at), pin.words.value(0))
+                             : commentPinArea(m_viewer->toWidgetF(pin.at)))
+                            .toAlignedRect());
         // The comment's text: in no picture an agent gets (mitcad#6266).
         agent::markToolTipPrivateFromAgents(pin.tip);
         return true;
@@ -256,7 +329,14 @@ void CommentPinOverlay::paintEvent(QPaintEvent* /*event*/) {
   QPainter painter(this);
   const bool dark = m_viewer->backgroundDark();
   for (const Pin& pin : m_pins) {
-    paintCommentPin(painter, m_viewer->toWidgetF(pin.at), pin.number, pin.look, dark, pin.id == m_highlighted);
+    const QPointF tip = m_viewer->toWidgetF(pin.at);
+    if (pin.kind == Kind::Page) {
+      paintPagePin(painter, tip, pin.look == CommentPinLook::Orphaned, dark);
+    } else if (pin.kind == Kind::Place) {
+      paintPlaceLabel(painter, tip, pin.words.value(0), pin.look == CommentPinLook::Orphaned, dark);
+    } else {
+      paintCommentPin(painter, tip, pin.number, pin.look, dark, pin.id == m_highlighted);
+    }
   }
 }
 

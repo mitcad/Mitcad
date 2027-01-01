@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: MIT
+about = "the change is far behind text that is not ASCII: changes() counts in bytes, and the finding is of the changed message"
+want = [{ line = 31, message = "The label \"Предпочитания\" of sketch.midplane in the language bg is 78 pixels wide and has room for 75 under its icon, so the toolbar cuts it. Use a shorter word or a common abbreviation." }]
+
+[[args]]
+path = "app/translations/mitcad_bg.ts"
+before = '''
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="bg">
+<context>
+    <name>AcceptOverlapDialog</name>
+    <message>
+        <source>Edit Accepted Overlap</source>
+        <translation>Редактиране на прието припокриване</translation>
+    </message>
+    <message>
+        <source>Accept Overlap</source>
+        <translation>Приемане на припокриване</translation>
+    </message>
+    <message>
+        <source>Why the overlap is meant, shown with it in the check: a press fit, a squeezed seal</source>
+        <translation>Защо припокриването е умишлено; показва се с него в проверката: пресова сглобка, притиснато уплътнение</translation>
+    </message>
+    <message>
+        <source>The render worker %1 cannot be used (%2); rendering with the shipped %3</source>
+        <translation>Модулът за рендериране %1 не може да се използва (%2). Използва се предоставеният с приложението %3</translation>
+    </message>
+    <message>
+        <source>This Placement</source>
+        <translation>Това разположение</translation>
+    </message>
+</context>
+<context>
+    <name>RibbonLabel</name>
+    <message>
+        <source>Midplane</source>
+        <translation>Ср. равнина</translation>
+    </message>
+    <message>
+        <source>Offset Curve</source>
+        <translation>Отм. крива</translation>
+    </message>
+    <message>
+        <source>Casework</source>
+        <translation>Корпус</translation>
+    </message>
+    <message>
+        <source>Gear Drive</source>
+        <translation>Зъбна пред.</translation>
+    </message>
+</context>
+</TS>
+'''
+text = '''
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="bg">
+<context>
+    <name>AcceptOverlapDialog</name>
+    <message>
+        <source>Edit Accepted Overlap</source>
+        <translation>Редактиране на прието припокриване</translation>
+    </message>
+    <message>
+        <source>Accept Overlap</source>
+        <translation>Приемане на припокриване</translation>
+    </message>
+    <message>
+        <source>Why the overlap is meant, shown with it in the check: a press fit, a squeezed seal</source>
+        <translation>Защо припокриването е умишлено; показва се с него в проверката: пресова сглобка, притиснато уплътнение</translation>
+    </message>
+    <message>
+        <source>The render worker %1 cannot be used (%2); rendering with the shipped %3</source>
+        <translation>Модулът за рендериране %1 не може да се използва (%2). Използва се предоставеният с приложението %3</translation>
+    </message>
+    <message>
+        <source>This Placement</source>
+        <translation>Това разположение</translation>
+    </message>
+</context>
+<context>
+    <name>RibbonLabel</name>
+    <message>
+        <source>Midplane</source>
+        <translation>Предпочитания</translation>
+    </message>
+    <message>
+        <source>Offset Curve</source>
+        <translation>Отм. крива</translation>
+    </message>
+    <message>
+        <source>Casework</source>
+        <translation>Корпус</translation>
+    </message>
+    <message>
+        <source>Gear Drive</source>
+        <translation>Зъбна пред.</translation>
+    </message>
+</context>
+</TS>
+'''
+
+[host.files]
+"app/framework/RibbonLabels.cpp" = '''
+const std::pair<const char*, const char*> kShortLabels[] = {
+    {"sketch.midplane", QT_TRANSLATE_NOOP("RibbonLabel", "Midplane")},
+    {"sketch.offset", QT_TRANSLATE_NOOP("RibbonLabel", "Offset Curve")},
+    {"build.casework", QT_TRANSLATE_NOOP("RibbonLabel", "Casework")},
+    {"build.gear_drive", QT_TRANSLATE_NOOP("RibbonLabel", "Gear Drive")},
+};
+const std::pair<const char*, const char*> kEdgeNameLabels[] = {
+};
+'''
+"app/resources/layout/default.json" = '''
+{"unplaced": ["sketch.midplane", "sketch.offset", "build.casework", "build.gear_drive"]}
+'''

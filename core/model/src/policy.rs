@@ -514,6 +514,7 @@ pub fn containment<P>(def: &FeatureDef<P>) -> Option<Setting> {
         | FeatureDef::AsBuiltJoint(_)
         | FeatureDef::JointOrigin(_)
         | FeatureDef::RigidGroup(_)
+        | FeatureDef::RemoveComponent(_)
         | FeatureDef::ConstraintSet(_)
         | FeatureDef::PatternAtPoints(_)
         | FeatureDef::BoundLength(_)

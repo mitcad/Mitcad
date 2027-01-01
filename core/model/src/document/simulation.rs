@@ -61,8 +61,10 @@ use crate::simulation::transient::{
 // Kept results of flow studies (mitcad#6123).
 use crate::simulation::kept;
 // Propeller studies and their loads (mitcad#6074).
+use super::simulation_aircraft_load::AircraftLoadSources;
 use super::simulation_job_reading::{JobReading, cancelled};
 use super::simulation_propeller::PropellerLoadSource;
+use crate::simulation::aircraft_load::{AirLoad, aircraft_loads_key};
 use crate::simulation::propeller::propeller_loads_key;
 use crate::simulation::stage_times::StageTimes;
 // Drop studies (mitcad#6432).
@@ -182,6 +184,8 @@ impl<K: Kernel> Document<K> {
             StudyKind::Topology => "Topology",
             StudyKind::PrintStrength => "PrintStrength",
             StudyKind::Propeller => "Propeller",
+            StudyKind::WindTurbine => "WindTurbine",
+            StudyKind::Fan => "Fan",
             // Airflow1 before mitcad#7164.
             StudyKind::Airflow => "ExternalFlow",
             StudyKind::Pump => "Pump",
@@ -283,14 +287,34 @@ impl<K: Kernel> Document<K> {
             self.fatigue_source(&study.fatigue)
                 .map_err(|e| invalid(format!("{name}: {e}")))?;
         }
-        // The propeller studies its loads name (mitcad#6074); one deleted or
-        // renamed later is reported by the study's check.
+        // The propeller studies its loads name (mitcad#6074); one deleted
+        // later is reported by the study's check.
         for (load, source) in study.propeller_studies() {
             let kind = self.simulation_study(source).map(|found| found.kind);
             if !matches!(kind, Ok(StudyKind::Propeller)) {
                 return Err(invalid(format!(
                     "{name}: load {}: there is no propeller study {source}",
                     load.name
+                )));
+            }
+        }
+        // The aircraft studies its loads name (mitcad#8144), the same.
+        for (load, source) in study.aircraft_studies() {
+            let kind = self.simulation_study(source).map(|found| found.kind);
+            if !matches!(kind, Ok(StudyKind::Aerodynamics)) {
+                return Err(invalid(format!(
+                    "{name}: load {}: there is no aircraft study {source}",
+                    load.name
+                )));
+            }
+        }
+        // The fan studies a cooling study's fans name (mitcad#8138), the same.
+        for (fan, source) in study.cooling.fan_studies() {
+            let kind = self.simulation_study(source).map(|found| found.kind);
+            if !matches!(kind, Ok(StudyKind::Fan)) {
+                return Err(invalid(format!(
+                    "{name}: {}: there is no fan study {source}",
+                    fan.name
                 )));
             }
         }
@@ -438,7 +462,14 @@ impl<K: Kernel> Document<K> {
                     });
                 }
             }
+            // And the loads that name it.
+            let new = study.name.clone();
             state.simulation.studies[i] = study;
+            if new != name {
+                for other in &mut state.simulation.studies {
+                    other.follow_study_name(name, &new);
+                }
+            }
             Ok((label, (), false))
         })
     }
@@ -625,6 +656,14 @@ impl<K: Kernel> Document<K> {
         // (mitcad#6074).
         if study.kind == StudyKind::Propeller {
             return Ok(self.propeller_problems(study));
+        }
+        // Nor does a wind turbine study (mitcad#8139).
+        if study.kind == StudyKind::WindTurbine {
+            return Ok(self.rotor_problems(study, &study.wind_turbine));
+        }
+        // Nor does a fan study (mitcad#8138).
+        if study.kind == StudyKind::Fan {
+            return Ok(self.rotor_problems(study, &study.fan));
         }
         // The wind asks nothing of the bodies' materials, and a study's
         // supports and loads wait for another kind (mitcad#6076).
@@ -839,6 +878,7 @@ impl<K: Kernel> Document<K> {
                 .contacts
                 .iter()
                 .filter(|c| !c.suppressed && c.kind != ContactType::Bonded && !opens)
+                .filter(|c| c.itself.is_none())
             {
                 problems.push(format!(
                     "contact {}: a contact that opens and slides belongs to a static, thermal stress or nonlinear study or to a drop test; make it bonded or suppress it",
@@ -852,6 +892,7 @@ impl<K: Kernel> Document<K> {
                 );
             }
         }
+        problems.extend(crate::simulation::contacts::itself_problems(study));
         match study.kind {
             StudyKind::Thermal => {
                 if study.thermal.is_empty() {
@@ -977,6 +1018,8 @@ impl<K: Kernel> Document<K> {
             // Told above (mitcad#6074, mitcad#6075, mitcad#6073, mitcad#6150,
             // mitcad#6431, mitcad#7998).
             StudyKind::Propeller
+            | StudyKind::WindTurbine
+            | StudyKind::Fan
             | StudyKind::Pump
             | StudyKind::Aerodynamics
             | StudyKind::Fatigue
@@ -985,6 +1028,8 @@ impl<K: Kernel> Document<K> {
         }
         // Loads of propeller studies (mitcad#6074).
         problems.extend(self.propeller_load_problems(study));
+        // And of aircraft studies (mitcad#8144).
+        problems.extend(self.aircraft_load_problems(study));
         // A support's or load's coordinate system gone (mitcad#5178).
         problems.extend(self.simulation_frame_problems(study));
         // A load's face, edge or axis to point by gone (mitcad#6149).
@@ -1131,6 +1176,7 @@ impl<K: Kernel> Document<K> {
             &study.supports,
             thermal,
         ));
+        notes.extend(crate::simulation::aircraft_load::notes(study));
         notes
     }
 
@@ -1292,6 +1338,14 @@ impl<K: Kernel> Document<K> {
         if study.kind == StudyKind::Propeller {
             return Ok(self.propeller_study_key(study));
         }
+        // mitcad#8139.
+        if study.kind == StudyKind::WindTurbine {
+            return Ok(self.wind_turbine_study_key(study));
+        }
+        // mitcad#8138.
+        if study.kind == StudyKind::Fan {
+            return Ok(self.fan_study_key(study));
+        }
         if study.kind == StudyKind::Airflow {
             return Ok(self.airflow_results_key(study));
         }
@@ -1356,6 +1410,8 @@ impl<K: Kernel> Document<K> {
         };
         // The propeller studies whose loads it carries (mitcad#6074).
         let base = propeller_loads_key(&base, &self.propeller_load_keys(study));
+        // The aircraft studies likewise (mitcad#8144).
+        let base = aircraft_loads_key(&base, &self.aircraft_load_keys(study));
         // A print strength study's results also follow its print values and
         // its bodies' printed materials (mitcad#5986).
         if let Some(inputs) = self.simulation_printed_inputs(study) {
@@ -1486,6 +1542,18 @@ impl<K: Kernel> Document<K> {
                 "{name} is a propeller study: it is calculated without a mesh"
             )));
         }
+        // mitcad#8139: `prepare_wind_turbine_solve` prepares one.
+        if self.simulation_study(name)?.kind == StudyKind::WindTurbine {
+            return Err(invalid(format!(
+                "{name} is a wind turbine study: it is calculated without a mesh"
+            )));
+        }
+        // mitcad#8138: `prepare_fan_solve` prepares one.
+        if self.simulation_study(name)?.kind == StudyKind::Fan {
+            return Err(invalid(format!(
+                "{name} is a fan study: it is calculated without a mesh"
+            )));
+        }
         // An airflow study has its own job and results (mitcad#6076,
         // `Document::prepare_airflow_solve`).
         if self.simulation_study(name)?.kind == StudyKind::Airflow {
@@ -1598,7 +1666,8 @@ impl<K: Kernel> Document<K> {
             .with_obstacles(obstacles)
             .with_structural(joints, sheets)
             .with_printed(self.simulation_printed_inputs(study))
-            .with_propellers(self.propeller_load_sources(study, folder)?),
+            .with_propellers(self.propeller_load_sources(study, folder)?)
+            .with_aircraft(self.aircraft_load_sources(study, folder)?),
         )))
     }
 }
@@ -1687,6 +1756,10 @@ pub struct SimulationSolveJob {
     infill_live: Mutex<Option<InfillProgress>>,
     /// The propeller studies its loads name (mitcad#6074).
     propellers: Vec<PropellerLoadSource>,
+    /// The aircraft studies its loads name, and those loads once they are
+    /// worked out (mitcad#8144).
+    aircraft: AircraftLoadSources,
+    air: Mutex<Vec<AirLoad>>,
     /// Where the analysis' own loop is, and a nonlinear one's increments
     /// that have ended (mitcad#6789).
     loop_live: Mutex<Option<LoopProgress>>,
@@ -1741,6 +1814,8 @@ impl SimulationSolveJob {
             printed: None,
             infill_live: Mutex::new(None),
             propellers: Vec::new(),
+            aircraft: AircraftLoadSources::default(),
+            air: Mutex::new(Vec::new()),
             loop_live: Mutex::new(None),
             increments: Mutex::new(Vec::new()),
             live_steps: Mutex::new(None),
@@ -1786,6 +1861,13 @@ impl SimulationSolveJob {
     /// solved are solved first (mitcad#6074).
     pub fn with_propellers(mut self, propellers: Vec<PropellerLoadSource>) -> Self {
         self.propellers = propellers;
+        self
+    }
+
+    /// The job of a study whose loads name aircraft studies, solved first
+    /// likewise (mitcad#8144).
+    pub fn with_aircraft(mut self, aircraft: AircraftLoadSources) -> Self {
+        self.aircraft = aircraft;
         self
     }
 
@@ -1862,6 +1944,7 @@ impl SimulationSolveJob {
         for source in &self.propellers {
             source.cancel();
         }
+        self.aircraft.cancel();
     }
 
     /// The stage it is in (none before it starts) and the stage's fraction
@@ -1945,6 +2028,17 @@ impl SimulationSolveJob {
                 PropellerLoadSource::apply(&self.study, &self.propellers, &self.cancel)
                     .map_err(|e| format!("{name}: {e}"))?,
             )
+        };
+        // And those of aircraft studies (mitcad#8144).
+        let study = if self.aircraft.is_empty() {
+            study
+        } else {
+            let (applied, air) = self
+                .aircraft
+                .apply(&study, &self.cancel)
+                .map_err(|e| format!("{name}: {e}"))?;
+            *lock(&self.air) = air;
+            Cow::Owned(applied)
         };
         let study: &SimulationStudy = &study;
         let bodies = self
@@ -2123,6 +2217,7 @@ impl SimulationSolveJob {
             }
             .write(&mut results);
         }
+        AirLoad::write(&lock(&self.air), &mut results);
         let file = match &self.folder {
             Some(folder) => {
                 let file = folder

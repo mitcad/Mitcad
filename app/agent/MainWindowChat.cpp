@@ -218,7 +218,11 @@ void MainWindow::askChat(const QString& text, const QString& context, bool attac
   for (const QByteArray& picture : pictures) {
     given.append(agent::ChatAgent::Picture{QStringLiteral("image/png"), picture, QString()});
   }
-  m_chat->send(text, false, attachView, false, context, given);
+  // The agent's privacy notice comes before its first message, also one that
+  // the panel's field did not send (mitcad#8137): Continue sends it.
+  m_chatPanel->ask([this, text, context, attachView, given] {
+    m_chat->send(text, false, attachView, false, context, given);
+  });
 }
 
 void MainWindow::endChatAsk(const QString& form) {
@@ -347,6 +351,9 @@ void MainWindow::createChat() {
   // The chat's Instructions view and the review (mitcad#5776).
   host.instructions = [this] { return agentInstructionsView(); };
   host.reviewContent = [this] { showAgentContentReview(); };
+  host.linkItems = [this](const QString& words) {
+    return linkItems({{QStringLiteral("text"), words}, {QStringLiteral("limit"), 40}});
+  };
   // The assistants connected to this window (mitcad#1297): the indicator
   // already leaves the chat's own agent out.
   host.assistants = [this]() {

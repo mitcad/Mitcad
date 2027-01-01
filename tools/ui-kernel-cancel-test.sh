@@ -3,6 +3,7 @@
 # check-all sources: core/ffi-kernel/src/kernel/abandon.rs core/ffi-kernel/src/kernel/cancel.rs core/ffi-kernel/src/kernel/mod.rs
 # check-all sources: app/mcp/LiveServer.cpp app/framework/DocumentSession.cpp app/MainWindowJobs.cpp
 # check-all sources: tools/cli
+# check-all alone: a cancelled call and a cancelled open have a second to end
 # A fillet whose geometry kernel call does not return (mitcad#1917), through
 # the real UI on Xvfb and the actual MCP bridge (`mitcad-cli mcp --connect`).
 # Every fillet's kernel call first waits a minute deaf to any cancel

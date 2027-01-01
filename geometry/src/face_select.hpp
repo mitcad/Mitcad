@@ -152,17 +152,16 @@ public:
   // those of the edge's convexity that meet it at an angle on a face they
   // share across a crease that fades out (follow_tangent_chains).
   std::vector<int> next(int edge) const;
+  // 1 for a convex edge, 0 for a concave one, -2 for neither (a seam, a
+  // free edge, one of mixed or unknown convexity); worked out once per
+  // edge.
+  int convexity(int edge) const;
 
 private:
   // Whether the edges `e` and `o`, at the vertex, lie on one face and their
   // other faces meet there along an edge whose faces are tangent at its
   // other end.
   bool across_fading_crease(int e, int o, const TopoDS_Vertex& vertex) const;
-
-  // 1 for a convex edge, 0 for a concave one, -2 for neither (a seam, a
-  // free edge, one of mixed or unknown convexity); worked out once per
-  // edge.
-  int convexity(int edge) const;
 
   const Shape& m_body;
   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>

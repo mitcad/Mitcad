@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: MIT
+# The pointer over Bend Board's result note while its preview computes
+# (mitcad#8087, GitHub mitcad/Mitcad#2134), on bend-board-note-hover.json, the
+# reported board: the note names its Kerf Cuts, which reads the document, so
+# the reported hover ended the application.
+#   1. BendBoard1 edited, Amount 50, the pointer onto the note while the
+#      worker's gate holds the preview: the note waits, the preview completes
+#      at 50 and OK takes it.
+#   2. Edited again, Amount 75: the pointer leaves the note and comes back
+#      while the preview is held, and Escape closes the panel before it ends.
+# Run by tools/ui-bend-board-note-hover-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline BendBoard1 at '
+
+# 1. The reported edit.
+mark
+dblclick-logged '^Timeline BendBoard1 at '
+wait-log '^Editing F3 with Bend Board' 20
+wait-log '^Panel Bend Board note result: KerfCuts1: turns bent: 1[.,]5[0-9]* · kerfs' 30
+wait-idle
+mark
+hold-model-preview true
+type-in '^Panel Bend Board input bends[.]0[.]amount at ' '50'
+wait-log '^Computing preview started' 30
+expect-model-busy true
+hover-logged-now '^Panel Bend Board input result at '
+wait-log '^Panel Bend Board note result waits for the model$' 10
+expect-model-busy true
+mark
+hold-model-preview false
+wait-log '^Preview Bend Board: ok' 30
+wait-log '^Panel Bend Board note result: KerfCuts1: turns bent: 0[.,][0-9]+ of 1[.,]5' 30
+wait-idle
+mark
+key Return
+wait-log '^Edited F3' 30
+wait-idle
+
+# 2. Left, entered again, and the panel closed while the preview is held.
+mark
+dblclick-logged '^Timeline BendBoard1 at '
+wait-log '^Editing F3 with Bend Board' 20
+wait-log '^Panel Bend Board note result: KerfCuts1: turns bent: 0[.,][0-9]+ of 1[.,]5' 30
+wait-idle
+mark
+hold-model-preview true
+type-in '^Panel Bend Board input bends[.]0[.]amount at ' '75'
+wait-log '^Computing preview started' 30
+hover-logged-now '^Panel Bend Board input result at '
+wait-log '^Panel Bend Board note result waits for the model$' 10
+leave-widget-now input_result
+mark
+hover-logged-now '^Panel Bend Board input result at '
+wait-log '^Panel Bend Board note result waits for the model$' 10
+expect-model-busy true
+key-now Escape
+wait-log '^Command Bend Board cancelled' 30
+hold-model-preview false
+wait-idle
+expect-never 'The document was read while a job computes it|TestDriver: FAIL'

@@ -41,7 +41,10 @@
 //! Its start is the free end of its first piece, its end the free end of
 //! its last ([`feature_end`]): a Helix Curve with Growth or an Intersection
 //! Curve has several pieces. The curve is read again on each recompute, so
-//! the blend follows the feature when its values change.
+//! the blend follows the feature when its values change. Of a curve in
+//! several runs apart (mitcad#8128, a plane lengthwise through a tube) an
+//! end may be either end of any open run, by the `run` beside its `end`
+//! ([`CurveRunRef`]).
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -50,6 +53,7 @@ use std::marker::PhantomData;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::curve_runs::{CurveRunRef, RunAt};
 use super::geom_ref::{GeomRef, Resolver, Want};
 use super::sheet_edges::OpeningEdgesRef;
 use super::{
@@ -206,6 +210,11 @@ pub struct BlendEndRef {
     /// Its start or its end (the default).
     #[serde(default)]
     pub end: CurveEnd,
+    /// Of a curve feature's curve in several runs apart (mitcad#8128): the
+    /// run that `end` is an end of. Without it `start` is the first run's
+    /// start and `end` the last run's end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<CurveRunRef>,
     /// Tangent (G1, the default) or Curvature (G2).
     #[serde(default)]
     pub continuity: Continuity,
@@ -341,6 +350,18 @@ impl BlendEndRef {
     /// A curve feature before the blend (mitcad#4332); whether it has a
     /// curve is the evaluation's.
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
+        if let Some(run) = &self.run {
+            if !matches!(self.curve, EndCurve::Feature(_)) {
+                return Err(crate::notice::said(
+                    NOT_AN_END,
+                    format!(
+                        "{} has no runs: `run` goes with a curve feature",
+                        self.curve
+                    ),
+                ));
+            }
+            run.check()?;
+        }
         let reference = match &self.curve {
             EndCurve::Ref(reference) => reference,
             EndCurve::FreeEdge { body, free_edges } => {
@@ -404,7 +425,9 @@ impl BlendEndRef {
             Source::FreeEdge(body, free_edges) => {
                 return free_edge_end(r, body, free_edges, at_end, which);
             }
-            Source::Feature(feature) => return feature_end(r, feature, at_end, which),
+            Source::Feature(feature) => {
+                return feature_end(r, feature, self.run.as_ref(), self.end, which);
+            }
         };
         let name = r.name(sketch);
         let named = format!("curve {} of {name} ({sketch})", curve.curve_name());
@@ -600,6 +623,20 @@ fn feature_gone(which: Which, error: &str) -> String {
     )
 }
 
+/// The run of an end is not on its curve any more, or cannot be told
+/// (mitcad#8128). Agents read the same sentence after the curve's name and
+/// id (`named`), as they are to do what a person does: pick the end again.
+fn run_gone(which: Which, named: &str) -> String {
+    let message = which.said(
+        "the part of the curve that the blend's first end is on can no longer be found: \
+         pick the end again",
+        "the part of the curve that the blend's second end is on can no longer be found: \
+         pick the end again",
+    );
+    let detail = format!("{named}: {message}");
+    crate::notice::said(message, detail)
+}
+
 /// Which end of `piece`, the first or the last piece of a curve, is the
 /// curve's own: the one away from its neighbour piece (true: the piece's
 /// end). `own` without a neighbour, or when its ends cannot be told apart.
@@ -623,18 +660,28 @@ fn free_end_of(piece: &Curve3, neighbour: Option<&Curve3>, own: bool) -> bool {
 /// piece, its end at the free end of the last ([`free_end_of`]: a piece
 /// may run either way), the point, direction outward and curvature vector
 /// from that piece's curve ([`space_end`]). A closed curve (one closed
-/// piece, or pieces whose start and end meet) has no end.
+/// piece, or pieces whose start and end meet) has no end. With `run`
+/// (mitcad#8128) the end of that run of a curve in several
+/// ([`CurveRunRef::end_on`]).
 fn feature_end<R: Resolver>(
     r: &mut R,
     feature: FeatureUid,
-    at_end: bool,
+    run: Option<&CurveRunRef>,
+    end: CurveEnd,
     which: Which,
 ) -> Result<SpaceEnd, String> {
+    let at_end = end == CurveEnd::End;
     let name = r.name(feature);
     let named = format!("the curve of {name} ({feature})");
     let curve = r
         .feature_curve(feature)
         .map_err(|e| feature_gone(which, &e))?;
+    if let Some(run) = run {
+        let (piece, piece_end) = run
+            .end_on(end, &curve)
+            .ok_or_else(|| run_gone(which, &named))?;
+        return space_end(piece, piece_end).map_err(|kind| kind.said(&named));
+    }
     // Of a curve in several runs apart (mitcad#6788) the start is the first
     // run's, the end the last run's.
     let curve = super::intersection_curve::end_run(&curve, at_end);
@@ -892,7 +939,10 @@ impl FeatureInfo for BlendCurveDef {
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
         self.first.check(ctx)?;
         self.second.check(ctx)?;
-        if self.first.curve == self.second.curve && self.first.end == self.second.end {
+        if self.first.curve == self.second.curve
+            && self.first.end == self.second.end
+            && self.first.run == self.second.run
+        {
             return Err(crate::notice::said(
                 "both picks are at the same end of the curve: pick near the two ends to join",
                 format!("{} is picked twice at the same end", self.first.curve),
@@ -955,11 +1005,42 @@ impl<K: Kernel> crate::Document<K> {
         let at = |end| BlendEndRef {
             curve: curve.clone(),
             end,
+            run: None,
             continuity: Continuity::Tangent,
         };
         let start = at(CurveEnd::Start).resolve(&mut resolver, Which::First)?;
         let end = at(CurveEnd::End).resolve(&mut resolver, Which::First)?;
         Ok([start.at, end.at])
+    }
+
+    /// What a click at `at` on a curve feature's curve takes (mitcad#8128):
+    /// of a curve in several runs apart the run nearest the point.
+    pub fn curve_run_at(&self, feature: FeatureUid, at: Vec3) -> Result<RunAt, String> {
+        let curve = self
+            .resolver()
+            .feature_curve(feature)
+            .map_err(|e| feature_gone(Which::First, &e))?;
+        Ok(super::curve_runs::run_at(&curve, at))
+    }
+
+    /// Where the start and the end of a run kept for an end are now
+    /// (mitcad#8128); none for one that cannot be told any more.
+    pub fn curve_run_ends(
+        &self,
+        feature: FeatureUid,
+        run: &CurveRunRef,
+    ) -> Result<[Option<Vec3>; 2], String> {
+        run.check()?;
+        let mut resolver = self.resolver();
+        // A feature without a curve is told, a run not found is not.
+        resolver
+            .feature_curve(feature)
+            .map_err(|e| feature_gone(Which::First, &e))?;
+        Ok([CurveEnd::Start, CurveEnd::End].map(|end| {
+            feature_end(&mut resolver, feature, Some(run), end, Which::First)
+                .ok()
+                .map(|end| end.at)
+        }))
     }
 }
 

@@ -53,12 +53,12 @@ fn comment() -> Value {
 }
 
 /// Who wrote it: the MCP layer sets its client's name.
-fn author() -> Value {
+pub(super) fn author() -> Value {
     json!({"type": "string", "description": "Set by MCP to the client's name; a value given is replaced"})
 }
 
 /// Images attached to a comment or a reply (mitcad#2011).
-fn attachments() -> Value {
+pub(super) fn attachments() -> Value {
     json!({
         "type": "array",
         "items": {
@@ -75,7 +75,7 @@ fn attachments() -> Value {
 }
 
 /// What a comment is pinned to (`CommentTarget`).
-fn comment_target() -> Value {
+pub(super) fn comment_target() -> Value {
     json!({
         "type": "object",
         "description": "What the comment is pinned to: {\"feature\"}, {\"body\"} with face, edge or vertex, {\"sketch\"} with curve, point, constraint or dimension, {\"parameter\"}, {\"at\": [x, y, z]} (mm in its component's coordinates) with component, {\"cam_setup\"}, {\"cam_operation\"} or {\"cam_pattern\"} with an id, or {\"design\": true} (the whole design, also an empty one); occurrence places a body or a point's component",
@@ -209,7 +209,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "properties": {"id": comment()},
             "required": ["id"],
             "examples": [{"cmd": "resolve_comment", "id": "C1"}],
-            "restrictions": ["Refused for an MCP client unless Preferences › AI Assistants › Agents may resolve comments is on; mark a comment done with address_comment instead."]
+            "restrictions": ["Refused for an MCP client unless Preferences › AI Assistants › Agents may mark to-dos done is on; mark a comment done with address_comment instead."]
         }),
         "reopen_comment" => json!({
             "description": "Opens a comment again, with an optional reply saying why.",

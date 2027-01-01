@@ -329,6 +329,7 @@ pub mod prelude {
     pub use crate::document::feature_names::FeatureNamesStateCommands;
     pub use crate::document::first_ground::FirstGroundCommands;
     pub use crate::document::flatten::FlattenCommands;
+    pub use crate::document::folder_order::FolderOrderCommands;
     pub use crate::document::forms::FormsCommands;
     pub use crate::document::image_trace::ImageTraceCommands;
     pub use crate::document::insert::InsertCommands;

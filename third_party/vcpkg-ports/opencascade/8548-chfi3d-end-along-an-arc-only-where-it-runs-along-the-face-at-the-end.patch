@@ -1,0 +1,55 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rounding just past the corner of its two end walls is not ended as if they were
+tangent (W-548, after 3375).
+
+The case: a long edge of a thin wing's end face, rounded from 1.3 at the front to 0.01 at the
+tail. The front is two walls, 1.15 high each, that meet in a nose at 33 degrees; the contact on
+the end face runs 0.11 past the nose onto the second wall. The result's outline crossed itself.
+
+The cause: ChFi3d_EndAlongTangentArc (3375) ends a rounding whose contact lies on the edge with a
+wall that is not at the spine's end, where that wall, the end face and the wall at the end are
+tangent. It told that by distances alone: the edge within 0.005 of the blend up to a point P and
+within 0.005 of the wall at the end from there. An edge as short as this one lies within them at
+any angle: P was 0.0046 off both, and the cut of the blend by the wall misses it by as much.
+
+Now the edge has to come to that wall's vertex along the wall, within 0.001 rad: on the fin that
+3375 is for the angle is below 0.00001. Else the end is cut by both walls, as it is where the
+contact lies farther past the nose.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/patches/8548-chfi3d-end-along-an-arc-only-where-it-runs-along-the-face-at-the-end.md.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -13945,5 +13945,26 @@
+   const double wQb = CV[kb]->ParameterOnArc();
+   const double wU  = BRep_Tool::Parameter(U, Ab);
++  // (W-548) Ab comes to U along Fv, the faces tangent there. Where W meets Fv at an angle the
++  // distances below say nothing: a contact just past the corner of two walls has so short an arc
++  // to it that all of it lies within them of Fv and of the blend, and the end crossed itself.
++  {
++    gp_Pnt aPu;
++    gp_Vec aTu, aDu, aDv;
++    aCb->D1(wU, aPu, aTu);
++    GeomAPI_ProjectPointOnSurf aProjU(aPu, aSv);
++    if (aProjU.NbPoints() == 0)
++    {
++      return why("the arc's vertex does not project onto the face at the end");
++    }
++    double uU = 0., vU = 0.;
++    aProjU.LowerDistanceParameters(uU, vU);
++    aSv->D1(uU, vU, aPu, aDu, aDv);
++    const gp_Vec aNu = aDu.Crossed(aDv);
++    if (std::abs(aTu.Dot(aNu)) > 1.e-3 * aTu.Magnitude() * aNu.Magnitude())
++    {
++      return why("the arc leaves the face at the end at an angle");
++    }
++  }
+   const auto   distTo = [](const occ::handle<Geom_Surface>& S, const gp_Pnt& X) {
+     GeomAPI_ProjectPointOnSurf aProj(X, S);
+     return aProj.NbPoints() > 0 ? aProj.LowerDistance() : Precision::Infinite();

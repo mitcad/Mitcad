@@ -16,6 +16,9 @@
 //!   has them, its stepover and step down.
 //!
 //! Nothing is changed: the app writes what the user accepts.
+//!
+//! What an operation's empty fields take is worked out here too
+//! ([`AutoCutting`], mitcad#8008), from the design alone.
 
 #[allow(unused_imports)]
 use crate::ops::*;
@@ -26,19 +29,20 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use mitcad_cam::cutting_data::{
-    CalcMachine, CalcRequest, CalcTool, CalcToolKind, CutKind, CutterMaterial, WorkMaterial,
-    calculate,
+    CalcMachine, CalcRequest, CalcResult, CalcTool, CalcToolKind, CutKind, CutterMaterial, Held,
+    Limits, WorkMaterial, calculate, calculate_auto,
 };
+use mitcad_cam::tool::Cutting;
 
-use super::{Document, ModelError, invalid};
+use super::{Document, ModelError, default_stepover, invalid};
 use crate::cam::cutting_data_file::{
     CUTTING_DATA_FILE, CuttingData, read_cutting_data, used_cutting_data, write_cutting_data,
 };
 use crate::cam::cutting_query::{CalcMachineRef, CuttingCalculate};
 use crate::cam::library::{CamLibrary, library_folder};
 use crate::cam::{
-    CamOperation, CamTool, CamValue, CutSize, OperationKind, StockCut, StockMaterial, ToolKind,
-    ToolMaterial, ValueKind,
+    CamMachine, CamOperation, CamSetup, CamTool, CamValue, CutSize, OperationKind, StockCut,
+    StockMaterial, ToolKind, ToolMaterial, ValueKind,
 };
 use crate::kernel::Kernel;
 
@@ -122,12 +126,21 @@ fn op_cut(kind: &OperationKind) -> Result<CutKind, String> {
         // (mitcad#5828); a Helical Bore's first helix cuts its full width.
         OperationKind::Contour { .. }
         | OperationKind::VCarve { .. }
+        | OperationKind::Inlay {
+            walls: crate::cam::InlayWallKind::Sloping,
+            ..
+        }
         | OperationKind::Trace { .. }
+        | OperationKind::Texture { .. }
         | OperationKind::HelicalBore { .. } => CutKind::Slot,
         OperationKind::Pocket
         | OperationKind::Rest { .. }
         | OperationKind::Roughing3d {
             adaptive: false, ..
+        }
+        | OperationKind::Inlay {
+            walls: crate::cam::InlayWallKind::Straight,
+            ..
         }
         | OperationKind::VCarveClearance { .. } => CutKind::Pocket,
         OperationKind::Adaptive { .. } | OperationKind::Roughing3d { adaptive: true, .. } => {
@@ -151,6 +164,79 @@ fn op_cut(kind: &OperationKind) -> Result<CutKind, String> {
     })
 }
 
+/// The cut whose empty Step Down, speed and feeds the calculator works out;
+/// none for the operations whose passes and feeds follow other rules (holes,
+/// finishing, chamfers, V-Carves, turning).
+fn auto_cut(kind: &OperationKind) -> Option<CutKind> {
+    matches!(
+        kind,
+        OperationKind::Facing { .. }
+            | OperationKind::Pocket
+            | OperationKind::Contour { .. }
+            | OperationKind::Trace { .. }
+            | OperationKind::Texture { .. }
+            | OperationKind::Rest { .. }
+            | OperationKind::Adaptive { .. }
+            | OperationKind::Roughing3d { .. }
+            | OperationKind::VCarveClearance { .. }
+            | OperationKind::Inlay {
+                walls: crate::cam::InlayWallKind::Straight,
+                ..
+            }
+    )
+    .then(|| op_cut(kind).ok())
+    .flatten()
+}
+
+/// Whether an operation has a stepover of its own.
+fn has_stepover(kind: &OperationKind) -> bool {
+    matches!(
+        kind,
+        OperationKind::Facing { .. }
+            | OperationKind::Pocket
+            | OperationKind::Adaptive { .. }
+            | OperationKind::Rest { .. }
+            | OperationKind::Roughing3d { .. }
+            | OperationKind::VCarveClearance { .. }
+            | OperationKind::Inlay {
+                walls: crate::cam::InlayWallKind::Straight,
+                ..
+            }
+    )
+}
+
+/// What an operation's empty Step Down, Spindle Speed and feeds take: the one
+/// answer for its panel, its toolpath, its fingerprint and the setup sheet
+/// (mitcad#8008). Worked out from the design alone (the setup's stock and
+/// machine, the tool, the operation), never from the shop's cutting data file
+/// of this computer, so that a saved program is the same everywhere.
+pub(crate) struct AutoCutting {
+    /// The spindle speed and the feeds; none for a tool without any. The
+    /// operation's own values are in them where it has some.
+    pub(crate) speeds: Option<Cutting>,
+    /// The calculator's step down (none for a cut without levels) and what
+    /// held its values; none where the tool's own values stand.
+    pub(crate) calculated: Option<(Option<f64>, Limits)>,
+    /// Why an operation the calculator could work out has the tool's own
+    /// values: `no_material`, `no_cutting_values` (the material's) or
+    /// `not_calculated` (the tool, or a value typed).
+    pub(crate) uncalculated: Option<&'static str>,
+}
+
+impl AutoCutting {
+    /// The calculator's step down; none: the operation's usual one.
+    pub(crate) fn step_down(&self) -> Option<f64> {
+        self.calculated.as_ref().and_then(|(step, _)| *step)
+    }
+
+    /// The operation's own values take more than the spindle gives, in words.
+    pub(crate) fn over_power(&self) -> Option<String> {
+        self.calculated
+            .as_ref()
+            .and_then(|(_, limits)| limits.over_power.clone())
+    }
+}
+
 fn cut_word(cut: CutKind) -> Value {
     serde_json::to_value(cut).unwrap_or(Value::Null)
 }
@@ -160,6 +246,7 @@ fn machine_limits(machine: &mitcad_cam::Machine) -> CalcMachine {
         min_rpm: machine.spindle.min_rpm,
         max_rpm: machine.spindle.max_rpm,
         max_feed: machine.max_feed,
+        max_feed_z: machine.max_feed_z,
         power_kw: machine.spindle.power_kw,
         rigidity: machine.rigidity,
     }
@@ -303,42 +390,10 @@ impl<K: Kernel> CamCuttingCalcCommands<K> for Document<K> {
         let given = |v: &Option<CamValue>| -> Result<Option<f64>, ModelError> {
             self.cam_value(v, ValueKind::Length).map_err(invalid)
         };
-        // A V-Carve cuts between its tip's width and its widest, at the
-        // Flat Depth or where its cone ends (mitcad#5828): the calculator
-        // takes the mean of the two as the cutter's width.
-        if let OperationKind::VCarve { flat_depth, .. } = &op.kind
-            && let Ok(engine_tool) = tool.engine()
-            && let mitcad_cam::tool::ToolShape::VBit {
-                angle,
-                tip_diameter,
-            } = engine_tool.shape
-            && angle > 0.0
-            && angle < 180.0
-        {
-            let tan = (angle / 2.0).to_radians().tan();
-            let cone = (engine_tool.diameter - tip_diameter).max(0.0) / 2.0 / tan;
-            let deepest = given(flat_depth)?.map_or(cone, |d| d.min(cone));
-            let widest = tip_diameter + 2.0 * deepest * tan;
-            calc_tool.diameter = (tip_diameter + widest) / 2.0;
+        if let Some(width) = self.cam_v_bit_width(&op, tool).map_err(invalid)? {
+            calc_tool.diameter = width;
         }
-        // And a Trace's V-bit between its tip's width and the line's.
-        if matches!(op.kind, OperationKind::Trace { .. })
-            && let Ok(engine_tool) = tool.engine()
-            && let mitcad_cam::tool::ToolShape::VBit { tip_diameter, .. } = engine_tool.shape
-            && let Ok(values) = self.cam_trace_values(&op, &engine_tool)
-            && let Some(width) = values.line_width
-        {
-            calc_tool.diameter = (tip_diameter + width) / 2.0;
-        }
-        let has_stepover = matches!(
-            op.kind,
-            OperationKind::Facing { .. }
-                | OperationKind::Pocket
-                | OperationKind::Adaptive { .. }
-                | OperationKind::Rest { .. }
-                | OperationKind::Roughing3d { .. }
-                | OperationKind::VCarveClearance { .. }
-        );
+        let has_stepover = has_stepover(&op.kind);
         let has_levels = !matches!(
             op.kind,
             OperationKind::RasterFinish { .. }
@@ -532,6 +587,36 @@ impl Work {
 
 /// What this crate alone calls of this file, on a document.
 pub(crate) trait CamCuttingCalcOps<K: Kernel> {
+    /// What the operation's empty Step Down, Spindle Speed and feeds take
+    /// ([`AutoCutting`]).
+    fn cam_auto_cutting(
+        &self,
+        setup: &CamSetup,
+        machine: &CamMachine,
+        op: &CamOperation,
+        tool: &CamTool,
+    ) -> AutoCutting;
+
+    /// The calculator's values for the operation's empty fields: its own
+    /// values kept, the stock engaged as its toolpath engages it.
+    fn cam_calculate_empty(
+        &self,
+        machine: &CamMachine,
+        op: &CamOperation,
+        tool: &CamTool,
+        stock: &StockCut,
+        cut: CutKind,
+        material: WorkMaterial,
+    ) -> Result<(CalcResult, Limits), String>;
+
+    /// How wide the operation's cuts are (mm): its load, its stepover, or the
+    /// one its toolpath takes for an empty field; none for a full slot.
+    fn cam_cut_width(&self, op: &CamOperation, tool: &CamTool) -> Result<Option<f64>, String>;
+
+    /// A V-Carve or a Trace with a V-bit cuts between its tip's width and its
+    /// widest: the calculator takes the mean of the two as the cutter's.
+    fn cam_v_bit_width(&self, op: &CamOperation, tool: &CamTool) -> Result<Option<f64>, String>;
+
     /// The work material given, refused in words when it is not there or has
     /// no cutting values.
     fn cam_work_of(&self, given: &StockMaterial) -> Result<Work, ModelError>;
@@ -541,6 +626,166 @@ pub(crate) trait CamCuttingCalcOps<K: Kernel> {
 }
 
 impl<K: Kernel> CamCuttingCalcOps<K> for Document<K> {
+    fn cam_auto_cutting(
+        &self,
+        setup: &CamSetup,
+        machine: &CamMachine,
+        op: &CamOperation,
+        tool: &CamTool,
+    ) -> AutoCutting {
+        let stock = self.stock_cut(setup);
+        let mut auto = AutoCutting {
+            speeds: tool.speeds_in(&stock),
+            calculated: None,
+            uncalculated: None,
+        };
+        if machine.machine.lathe.is_some() {
+            return auto;
+        }
+        let Some(cut) = auto_cut(&op.kind) else {
+            return auto;
+        };
+        let Some(material) = stock.group else {
+            auto.uncalculated = Some(match self.stock_found(setup).material() {
+                Some(_) => "no_cutting_values",
+                None => "no_material",
+            });
+            return auto;
+        };
+        match self.cam_calculate_empty(machine, op, tool, &stock, cut, material) {
+            Ok((result, limits)) => {
+                auto.speeds = Some(Cutting {
+                    spindle_rpm: result.spindle_rpm,
+                    feed: result.feed,
+                    plunge_feed: result.plunge_feed,
+                    ramp_feed: None,
+                });
+                auto.calculated = Some((result.stepdown, limits));
+            }
+            Err(_) => auto.uncalculated = Some("not_calculated"),
+        }
+        auto
+    }
+
+    fn cam_calculate_empty(
+        &self,
+        machine: &CamMachine,
+        op: &CamOperation,
+        tool: &CamTool,
+        stock: &StockCut,
+        cut: CutKind,
+        material: WorkMaterial,
+    ) -> Result<(CalcResult, Limits), String> {
+        let own = |value: &Option<CamValue>, kind: ValueKind| -> Result<Option<f64>, String> {
+            match self.cam_value(value, kind)? {
+                Some(v) if !(v.is_finite() && v > 0.0) => {
+                    Err("The operation's value must be more than zero.".to_owned())
+                }
+                v => Ok(v),
+            }
+        };
+        let mut calc_tool = calc_tool(tool)?;
+        // A tapered mill clears with its ball tip.
+        calc_tool.diameter = tool.end_size().0;
+        if let Some(width) = self.cam_v_bit_width(op, tool)? {
+            calc_tool.diameter = width;
+        }
+        let request = CalcRequest {
+            material,
+            tool: calc_tool,
+            machine: machine_limits(&machine.machine),
+            cut,
+            stepover: self.cam_cut_width(op, tool)?,
+            stepdown: own(&op.depths.step_down, ValueKind::Length)?,
+            // The design's own numbers only.
+            shop: stock.numbers_over(None),
+            coolant: op.coolant,
+        };
+        let held = Held {
+            spindle_rpm: own(&op.cutting.spindle_rpm, ValueKind::Number)?,
+            feed: own(&op.cutting.feed, ValueKind::Length)?,
+            plunge_feed: own(&op.cutting.plunge_feed, ValueKind::Length)?,
+            ceiling: tool.row_for(stock),
+        };
+        calculate_auto(&request, &held)
+    }
+
+    fn cam_cut_width(&self, op: &CamOperation, tool: &CamTool) -> Result<Option<f64>, String> {
+        let engine_tool = tool.engine_for(&op.kind)?;
+        if let Some(settings) = op.kind.adaptive_settings() {
+            if let Some(load) = self.cam_value(&settings.optimal_load, ValueKind::Length)? {
+                return Ok(Some(load).filter(|w| *w > 0.0));
+            }
+            let mut adaptive = mitcad_cam::ops::Adaptive::default();
+            if let Some(degrees) = self.cam_value(&settings.max_engagement, ValueKind::Angle)? {
+                adaptive.max_engagement = degrees;
+            }
+            let width = adaptive.radial_depth(tool.end_size().0 / 2.0);
+            return Ok(Some(width).filter(|w| *w > 0.0));
+        }
+        if !has_stepover(&op.kind) {
+            return Ok(None);
+        }
+        let given = self.cam_value(&op.stepover, ValueKind::Length)?;
+        // A Rest Machining's loops are a Pocket's, and one after a bigger
+        // tool goes round the walls whatever its stepover is.
+        let width = match &op.kind {
+            OperationKind::Rest { .. } => {
+                let usual = default_stepover(&OperationKind::Pocket, &engine_tool);
+                usual.map(|share| share.value.max(given.unwrap_or(0.0)))
+            }
+            kind => given.or_else(|| default_stepover(kind, &engine_tool).map(|share| share.value)),
+        };
+        Ok(width.filter(|w| *w > 0.0))
+    }
+
+    fn cam_v_bit_width(&self, op: &CamOperation, tool: &CamTool) -> Result<Option<f64>, String> {
+        let Ok(engine_tool) = tool.engine() else {
+            return Ok(None);
+        };
+        let mitcad_cam::tool::ToolShape::VBit {
+            angle,
+            tip_diameter,
+        } = engine_tool.shape
+        else {
+            return Ok(None);
+        };
+        let widest = match &op.kind {
+            // At the Flat Depth or where its cone ends (mitcad#5828).
+            OperationKind::VCarve { flat_depth, .. } if angle > 0.0 && angle < 180.0 => {
+                let tan = (angle / 2.0).to_radians().tan();
+                let cone = (engine_tool.diameter - tip_diameter).max(0.0) / 2.0 / tan;
+                let deepest = self
+                    .cam_value(flat_depth, ValueKind::Length)?
+                    .map_or(cone, |d| d.min(cone));
+                Some(tip_diameter + 2.0 * deepest * tan)
+            }
+            // An inlay's as wide as its cone is at the surface.
+            OperationKind::Inlay { half, .. } if angle > 0.0 && angle < 180.0 => {
+                let tan = (angle / 2.0).to_radians().tan();
+                let widest =
+                    |s: mitcad_cam::ops::InlaySizes| tip_diameter + 2.0 * s.depth(*half) * tan;
+                self.cam_inlay_sizes(&op.kind)
+                    .ok()
+                    .map(|s| widest(s).min(engine_tool.diameter))
+            }
+            // The line's width.
+            OperationKind::Trace { .. } => self
+                .cam_trace_values(op, &engine_tool)
+                .ok()
+                .and_then(|values| values.line_width),
+            // As wide as its deepest stroke.
+            OperationKind::Texture { .. } => {
+                let values = self.cam_texture_values(op, Some(&engine_tool))?;
+                mitcad_cam::ops::texture::half_width(&engine_tool, values.depth[1])
+                    .ok()
+                    .map(|half| 2.0 * half)
+            }
+            _ => None,
+        };
+        Ok(widest.map(|widest| (tip_diameter + widest) / 2.0))
+    }
+
     fn cam_work_of(&self, given: &StockMaterial) -> Result<Work, ModelError> {
         let (cut, name) = self
             .stock_cut_of(given)
@@ -593,6 +838,7 @@ impl<K: Kernel> CamCuttingCalcOps<K> for Document<K> {
                 min_rpm: l.min_rpm,
                 max_rpm: l.max_rpm,
                 max_feed: l.max_feed,
+                max_feed_z: l.max_feed_z,
                 power_kw: l.power_kw,
                 rigidity: l.rigidity,
             },

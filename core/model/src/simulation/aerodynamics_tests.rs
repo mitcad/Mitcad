@@ -11,6 +11,7 @@ use mitcad_vec3::{self as v3, Vec3};
 use serde_json::json;
 
 use super::aerodynamics::*;
+use super::aircraft_load::{self, AppliedAircraft, SharedSurface};
 use super::cache::ResultsFolder;
 use super::*;
 use crate::Document;
@@ -763,4 +764,180 @@ fn a_swept_wings_sections_are_those_across_the_sweep() {
     let mut straight = read(&study);
     straight.surfaces.remove(1);
     assert_eq!(swept_alone(&straight), None);
+}
+
+/// The air on the glider's wing as a load (mitcad#8144): in the solved flight
+/// and in one of its own the strips `Live` gives, both halves or the modeled
+/// one, nothing without a body, and a flight out of range in its words.
+#[test]
+fn an_aircraft_load_has_the_strips_of_its_flight() {
+    let study = estimated(glider());
+    let aircraft = read(&study);
+    let weights = balance(&study, &bodies(), &aircraft.frame, 1.6);
+    let (results, model) = solve_aerodynamics(
+        &study.aerodynamics,
+        "0a1b".to_owned(),
+        &aircraft,
+        &weights,
+        &Control::none(),
+    )
+    .expect("solved");
+    let live = live_aircraft(model, &results).expect("a solved aircraft");
+    let load = |speed, angle| aircraft_load("Aerodynamics1", speed, angle);
+    // The wing's strips on the sides asked for, summed.
+    let sum = |load: &StudyLoad, sides: &[bool]| {
+        let found = live
+            .at(&aircraft_load::flight(&live, load), &Control::none())
+            .unwrap();
+        let strips = results.aero.strips.iter().zip(&found.strips.rows);
+        strips
+            .filter(|(s, _)| s.surface == 0 && sides.contains(&s.mirrored))
+            .fold([0.0; 3], |sum, (_, row)| {
+                v3::add(sum, results.frame.design_direction(row.force))
+            })
+    };
+    let shared = |ends: [f64; 2], half| SharedSurface {
+        surface: 0,
+        bodies: vec![0],
+        half,
+        corners: ends.map(|y| [60.0, y, 10.0]).to_vec(),
+    };
+    let on = |load: &StudyLoad, shared: &[SharedSurface]| {
+        AppliedAircraft::of(load, &results, &live, shared).unwrap()
+    };
+    let near = |got: Vec3, want: Vec3| {
+        assert!(
+            v3::distance(got, want) < 1e-9 * v3::norm(want),
+            "{got:?} instead of {want:?}"
+        );
+    };
+    let solved = load(None, None);
+    let own = load(Some(12.0), Some(5.0));
+    for load in [&solved, &own] {
+        // A spar through both halves.
+        let whole = on(load, &[shared([-700.0, 800.0], false)]);
+        assert_eq!(whole.surfaces[0].lines.len(), 2);
+        near(whole.air.force, sum(load, &[false, true]));
+        // One in the right half that reaches a little into the other.
+        let right = on(load, &[shared([20.0, 800.0], false)]);
+        near(right.air.force, sum(load, &[false]));
+        // Half modeled, on the left: the mirror image carries its own.
+        let left = on(load, &[shared([-700.0, 50.0], true)]);
+        near(left.air.force, sum(load, &[true]));
+        assert_eq!(left.air.surfaces, ["Wing"]);
+        // The same lift each way round, and it lifts.
+        assert!((left.air.force[2] / right.air.force[2] - 1.0).abs() < 1e-6);
+        assert!(whole.air.force[2] > 0.0);
+    }
+    let whole = on(&own, &[]);
+    assert!(whole.surfaces.is_empty() && whole.air.force == [0.0; 3]);
+    assert_eq!((whole.air.speed, whole.air.angle), (12.0, 5.0));
+    let far = load(None, Some(80.0));
+    let words = live
+        .at(&aircraft_load::flight(&live, &far), &Control::none())
+        .unwrap_err()
+        .to_string();
+    let refused = AppliedAircraft::of(&far, &results, &live, &[]).unwrap_err();
+    assert_eq!(refused, words);
+}
+
+fn aircraft_load(study: &str, speed: Option<f64>, angle: Option<f64>) -> StudyLoad {
+    StudyLoad {
+        name: "Air".to_owned(),
+        at: Entities::default(),
+        kind: LoadSpec::Aircraft {
+            study: study.to_owned(),
+            speed,
+            angle,
+            applied: None,
+        },
+        frame: None,
+        direction: None,
+        axis_reference: None,
+        area: None,
+    }
+}
+
+/// A strength study that names an aircraft study (mitcad#8144): what is
+/// refused, its key, and what its check says.
+#[test]
+fn a_strength_study_follows_its_aircraft_study() {
+    let mut doc = Document::new(MockKernel::default());
+    for corner in [0, 300] {
+        let block: crate::features::FeatureDef<crate::ValueInput> = serde_json::from_value(json!({
+            "type": "box", "plane": {"type": "origin", "plane": "xy"},
+            "corner": [corner, 0], "length": 200, "width": 1000, "height": 20, "operation": "new_body"
+        }))
+        .unwrap();
+        doc.add_feature(&block, None).unwrap();
+    }
+    let [wing, beside] = [0, 1].map(|place| StudyBody {
+        body: doc.bodies()[place].uid,
+        occurrence: Default::default(),
+    });
+    let mut aircraft = SimulationStudy::new("Glider", vec![wing.clone()]);
+    aircraft.kind = StudyKind::Aerodynamics;
+    aircraft.aerodynamics = serde_json::from_value(json!({
+        "surfaces": [{"name": "Wing", "role": "wing", "bodies": [serde_json::to_value(&wing).unwrap()]}],
+        "forward": [-1, 0, 0], "up": [0, 0, 1], "speed": 10
+    }))
+    .unwrap();
+    doc.add_simulation_study(aircraft).unwrap();
+
+    let mut spar = SimulationStudy::new("Spar", vec![wing]);
+    let mut refused = |load: StudyLoad| {
+        spar.loads = vec![load];
+        doc.add_simulation_study(spar.clone())
+            .unwrap_err()
+            .to_string()
+    };
+    assert_eq!(
+        refused(aircraft_load("Bird", None, None)),
+        "Spar: load Air: there is no aircraft study Bird"
+    );
+    let still = refused(aircraft_load("Glider", Some(0.0), None));
+    assert!(still.contains("its speed must be above 0"), "{still}");
+    let mut picked = aircraft_load("Glider", None, None);
+    picked.at = serde_json::from_value(json!({"faces": ["F1:top"]})).unwrap();
+    let picked = refused(picked);
+    assert!(picked.contains("names no entity"), "{picked}");
+
+    spar.loads = vec![aircraft_load("Glider", None, None)];
+    doc.add_simulation_study(spar.clone()).unwrap();
+    let key = doc.simulation_key("Spar").unwrap();
+    // Its own flight is part of the key, its name none.
+    let mut edited = |change: &dyn Fn(&mut SimulationStudy), study: &str| {
+        let mut own = doc.simulation_study(study).unwrap().clone();
+        change(&mut own);
+        doc.edit_simulation_study(study, own).unwrap();
+        let key = doc.simulation_key("Spar").unwrap();
+        doc.undo().unwrap();
+        key
+    };
+    let slower = |s: &mut SimulationStudy| s.aerodynamics.speed = Some(9.0);
+    assert_ne!(edited(&slower, "Glider"), key);
+    let own = |s: &mut SimulationStudy| s.loads = vec![aircraft_load("Glider", None, Some(4.0))];
+    assert_ne!(edited(&own, "Spar"), key);
+    assert_eq!(edited(&|s| "Kite".clone_into(&mut s.name), "Glider"), key);
+
+    // Renamed it is followed; without a shared body, or gone, the check tells.
+    let mut kite = doc.simulation_study("Glider").unwrap().clone();
+    "Kite".clone_into(&mut kite.name);
+    doc.edit_simulation_study("Glider", kite).unwrap();
+    let own = &doc.simulation_study("Spar").unwrap().loads;
+    assert_eq!(*own, [aircraft_load("Kite", None, None)]);
+    let mut other = SimulationStudy::new("Tray", vec![beside]);
+    other.loads = vec![aircraft_load("Kite", None, None)];
+    doc.add_simulation_study(other).unwrap();
+    let told = |doc: &Document<MockKernel>, study: &str, wanted: &str| {
+        let problems = doc.simulation_check(study).unwrap();
+        assert!(problems.iter().any(|p| p == wanted), "{problems:?}");
+    };
+    told(
+        &doc,
+        "Tray",
+        "load Air: the study has no body of Kite's wings, tailplanes or fins",
+    );
+    doc.delete_simulation_study("Kite").unwrap();
+    told(&doc, "Spar", "load Air: there is no aircraft study Kite");
 }

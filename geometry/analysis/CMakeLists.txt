@@ -22,6 +22,7 @@ add_library(mitcad_geometry_analysis STATIC
   src/section.cpp
   src/shared_room.cpp
   src/shared_room.hpp
+  src/solid_lines.cpp
   src/trimmed_box.cpp
   include/mitcad/analysis/common.hpp
   include/mitcad/analysis/compare.hpp
@@ -29,6 +30,7 @@ add_library(mitcad_geometry_analysis STATIC
   include/mitcad/analysis/measure.hpp
   include/mitcad/analysis/properties.hpp
   include/mitcad/analysis/section.hpp
+  include/mitcad/analysis/solid_lines.hpp
   include/mitcad/analysis/trimmed_box.hpp)
 target_include_directories(mitcad_geometry_analysis PUBLIC include)
 # TKG3d is public for GProp_GProps (common.hpp's integrals).

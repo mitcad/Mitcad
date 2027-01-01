@@ -48,10 +48,11 @@ fn block(doc: &mut Doc, at: [f64; 3], size: [f64; 3]) -> FeatureUid {
     uid
 }
 
-/// A mock kernel that knows a box's faces as flat ones.
+/// A mock kernel that knows a box's faces as flat ones and measures them.
 fn kernel() -> MockKernel {
     let kernel = MockKernel::default();
     kernel.box_faces.set(true);
+    kernel.measures_selections.set(true);
     kernel
 }
 
@@ -157,9 +158,9 @@ fn the_mating_body_gets_a_window_wider_by_the_clearance() {
         json!({"type": "plastic_rule", "rule_name": "ABS", "thickness": 1.5}),
     )
     .unwrap();
-    // A piece of wall 1 thick, 3 beyond the arm: smaller than the window,
+    // A piece of wall 1 thick, 0.5 beyond the arm: smaller than the window,
     // so that the mock's box round both is the window's.
-    let mate = block(&mut doc, [63.0, 18.0, 30.5], [1.0, 4.0, 1.0]);
+    let mate = block(&mut doc, [60.5, 18.0, 30.5], [1.0, 4.0, 1.0]);
     let with = |more: Value| {
         let mut all = json!({"rule": rule, "mating_face": face(mate, "side3")});
         for (key, value) in more.as_object().unwrap() {
@@ -173,14 +174,14 @@ fn the_mating_body_gets_a_window_wider_by_the_clearance() {
     // 6 wide with the rule's 0.1 on every side, 1 and 0.1 deep into the
     // wall (it starts 5 % of that before it).
     assert_bounds(&doc, base, [0.0; 3], [61.0, 40.0, 32.0]);
-    assert_bounds(&doc, mate, [63.0 - 0.055, 16.9, 29.9], [64.1, 23.1, 32.1]);
+    assert_bounds(&doc, mate, [60.5 - 0.055, 16.9, 29.9], [61.6, 23.1, 32.1]);
     // A clearance of its own; through the wall instead of as deep as the
     // catch.
     edit(&mut doc, uid, with(json!({"clearance": 0.5})));
-    assert_bounds(&doc, mate, [63.0 - 0.075, 16.5, 29.5], [64.5, 23.5, 32.5]);
+    assert_bounds(&doc, mate, [60.5 - 0.075, 16.5, 29.5], [62.0, 23.5, 32.5]);
     edit(&mut doc, uid, with(json!({"window_through": true})));
     assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    assert!((bounds(&doc, mate)[1][0] - 64.05).abs() < 1e-9);
+    assert!((bounds(&doc, mate)[1][0] - 61.55).abs() < 1e-9);
     // The rule's clearance changed: the window follows.
     edit(&mut doc, uid, with(json!({})));
     edit(
@@ -188,7 +189,7 @@ fn the_mating_body_gets_a_window_wider_by_the_clearance() {
         rule,
         json!({"type": "plastic_rule", "rule_name": "ABS", "thickness": 1.5, "clearance": 0.3}),
     );
-    assert!((bounds(&doc, mate)[1][0] - 64.3).abs() < 1e-9);
+    assert!((bounds(&doc, mate)[1][0] - 61.8).abs() < 1e-9);
     // A face that looks the other way.
     let away = json!({"mating_face": face(mate, "side1")});
     edit(&mut doc, uid, with(away));
@@ -208,7 +209,9 @@ fn the_mating_body_gets_a_window_wider_by_the_clearance() {
 #[test]
 fn a_snap_fit_repeats_as_a_feature_unless_it_cuts_a_window() {
     let (mut doc, base) = with_block();
-    let mate = block(&mut doc, [63.0, 0.0, 25.0], [4.0, 40.0, 15.0]);
+    // High enough for the second arm too: the mock's top face is its box's,
+    // which the first arm raises from z = 20 to 32.
+    let mate = block(&mut doc, [60.5, 0.0, 25.0], [4.0, 40.0, 25.0]);
     let mirror = |feature: FeatureUid| {
         json!({"type": "mirror", "objects": {"type": "features", "features": [feature]},
                "plane": {"origin": [30, 0, 0], "normal": [1, 0, 0]}})
@@ -223,6 +226,7 @@ fn a_snap_fit_repeats_as_a_feature_unless_it_cuts_a_window() {
         ),
     )
     .unwrap();
+    assert_eq!(status(&doc, mated), FeatureStatus::Ok);
     let e = add(&mut doc, mirror(mated)).unwrap_err().to_string();
     assert!(
         e.contains("it also cuts the window in its mating body"),

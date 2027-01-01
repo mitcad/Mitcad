@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/BuildEndCapCommand.cpp app/commands/BuildCommands.cpp app/build/BuildModel.cpp
+# check-all sources: app/commands/BuildEndCapCommand.cpp app/commands/BuildCommands.cpp app/build/BuildModel.cpp app/build/BuildParts.cpp
 # check-all sources: app/build/BuildLists.cpp app/framework/Selection.cpp app/framework/CommandSession.cpp
 # check-all sources: app/MainWindow.cpp app/framework/TestDriver.cpp app/framework/TestDriverOrbitCenter.cpp
 # check-all sources: core/model/src/features/end_cap.rs core/model/src/features/derived_part.rs

@@ -14,8 +14,9 @@
 # and says that it has no volume, whichever of the two is the target, with
 # Keep Tools off and on. The steps are
 # tools/ui-scripts/combine-intersect-surface-reported.mitcad-ui, run in
-# Spanish, the reporter's language, and in English, in the Floating layout
-# and, as ui-combine-intersect-surface-reported-docked, in the Docked one.
+# Spanish, the reporter's language, in the Floating layout and, as
+# ui-combine-intersect-surface-reported-docked, in the Docked one. The English
+# message is a model test's (combine_unchanged_tests.rs).
 #
 # With MITCAD_UNTRANSLATED_ALLOWED=1 (a bundle checked before its texts are
 # translated) the Spanish panel may give the message whole in English.
@@ -58,46 +59,42 @@ fi
 
 english='Body1 is a surface body, which has no volume; Intersect needs solid bodies that overlap: '
 export MITCAD_TEST_INPUT=$here/ui-scripts/combine-intersect-surface-reported.mitcad-ui
+# Combine's Intersect in Spanish
+export MITCAD_TEST_INTERSECT=Intersecar
 ui_start_display
 
-# check_message variable language: the panel's box as it was shown.
+# check_message variable: the panel's box as it was shown.
 check_message() {
   local shown
   shown=$(grep -a "^TestDriver: captured $1 = " "$UI_LOG" | tail -n 1)
   # The message alone: the variable's name has an English word in it.
   shown=${shown#*" = "}
-  case $shown in *Body1*) ;; *) ui_fail "the message does not name the surface body ($1, $2): '$shown'" ;; esac
-  case $shown in *Body2*) ui_fail "the message names the solid too ($1, $2): '$shown'" ;; esac
-  if [ "$2" = en ] || [ "${MITCAD_UNTRANSLATED_ALLOWED:-}" = 1 ]; then
+  case $shown in *Body1*) ;; *) ui_fail "the message does not name the surface body ($1): '$shown'" ;; esac
+  case $shown in *Body2*) ui_fail "the message names the solid too ($1): '$shown'" ;; esac
+  if [ "${MITCAD_UNTRANSLATED_ALLOWED:-}" = 1 ]; then
     case $shown in *"$english"*) return 0 ;; esac
   fi
-  [ "$2" = en ] && ui_fail "the message does not say that a surface body has no volume ($1): '$shown'"
   # Translated: none of the English message's words left (whole words: the
   # Spanish "volumen" begins with "volume").
   if grep -qwE 'surface|volume|Intersect|overlap' <<< "$shown"; then
-    ui_fail "the message is not wholly in the interface language ($1, $2): '$shown'"
+    ui_fail "the message is not wholly in the interface language ($1): '$shown'"
   fi
 }
 
 for layout in floating docked; do
   ui_layout_pass "$layout" || continue
-  for language in es en; do
-    cp -f "$design" "$work/reported.mitcad"
-    MITCAD_TEST_INTERSECT=Intersect
-    [ "$language" = es ] && MITCAD_TEST_INTERSECT=Intersecar
-    export MITCAD_TEST_INTERSECT
-    ui_start_app --ui=qt --no-mcp --chrome=$layout --language=$language --open "$work/reported.mitcad"
-    for _ in $(seq 1 900); do
-      kill -0 "$UI_RUNNER" 2> /dev/null || break
-      sleep 0.1
-    done
-    kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "the Combine driver timed out ($layout, $language)"
-    wait "$UI_RUNNER" ||
-      ui_fail "the Combine driver failed ($layout, $language): $(grep -a 'TestDriver' "$UI_LOG" | tail -n 8)"
-    UI_RUNNER=""
-    ui_expect_log 'TestDriver: done' "both orders explained in the panel ($layout, $language)"
-    check_message solid_target "$language"
-    check_message surface_target "$language"
+  cp -f "$design" "$work/reported.mitcad"
+  ui_start_app --ui=qt --no-mcp --chrome=$layout --language=es --open "$work/reported.mitcad"
+  for _ in $(seq 1 900); do
+    kill -0 "$UI_RUNNER" 2> /dev/null || break
+    sleep 0.1
   done
+  kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "the Combine driver timed out ($layout)"
+  wait "$UI_RUNNER" ||
+    ui_fail "the Combine driver failed ($layout): $(grep -a 'TestDriver' "$UI_LOG" | tail -n 8)"
+  UI_RUNNER=""
+  ui_expect_log 'TestDriver: done' "both orders explained in the panel ($layout)"
+  check_message solid_target
+  check_message surface_target
 done
 ui_finish 'UI Combine Intersect of a solid and a surface body on the reported design'

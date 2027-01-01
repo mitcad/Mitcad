@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+name = "setting-categories"
+type = "check"
+cost_class = "instant"
+description = "Every settings key of the application has a class in the settings catalogue"
+paths = [
+  "app/**/*.cpp", "app/**/*.hpp", "app/**/*.mm",
+  "core/cloud/src/settings/catalogue.rs", "core/cloud/src/tests/settings_catalogue.rs",
+]
+entry = "main.js"

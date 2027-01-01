@@ -1,0 +1,211 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+The foot arc of a boss beside a channel, the boss's seam inside the arc or at
+its end (mitcad#7971, after 3616, 4173, 7646, 7925 and 8074, and after
+7971-chfi3d-contact-past-the-seam-at-an-arc-s-end.patch).
+
+The case: port test 7925's boss on a web that a channel cuts up to it, one of
+the two arcs of its foot rounded alone. Built, but not valid, for three causes
+of their own:
+
+- ChFi3d_Builder::AnalyticAcrossSeamAtEnd (3616): a conical boss, its seam 0.1 to
+  5.6 degrees inside the arc. The blend is in two pieces at the seam; the short
+  one's surface is carried on, and the long one, P, split four widths from the
+  seam, at most half of P back. P runs on past the spine's other end: the arc is
+  6.4 long, P 15.2, the split at 7.9, past the place where the corner at the
+  other end cuts P. Both pieces ended beyond each other and their edges ran
+  round the boss. Half of P is now half of what lies on the spine. Only for an
+  arc blended alone: between two corners (8074) the limits stay as they were.
+  No limit is added, and the split comes nearer to the seam or stays.
+- ChFi3d_Builder::PerformOneCorner (7646, 7925): the mirrored arc. The boss's
+  side above the web and the channel's end below it are two faces with that
+  seam, and the prolonged edge is on the second alone: the missing end's place
+  on the first is found through their joint, next to the contact's end. The
+  contact is split on the seam there, and its end was read from the p-curve
+  before the split, a period from where the part past the seam lies (u 6.2955
+  for 0.0123). It is read in that part's period now.
+- TopOpeBRepBuild_Builder::MakeFaces (4173; FUN_LoopsApart new): the round boss
+  with its seam at -30 degrees, at the arc's end, beside channel walls that lean
+  to each other upwards. The boss's side and the channel's end are one face
+  through the seam. With the seam cut above the web's top the two are loops that
+  meet only in a vertex, and along an edge, a period apart in the face's
+  parameters. They stayed one wire, at a right volume. A new wire of two or more
+  closed loops apart in the parameters of a closed surface now goes to
+  RegularizeFace, as one pinched at a touch point does (4173), and becomes a face
+  each. Such a wire is never valid, so no valid face changes. The limit is 1e-5
+  between two ends, at which TopOpeBRepTool_REGUW then walks the loops.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7971.
+
+diff --git a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Merge.cxx b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Merge.cxx
+--- a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Merge.cxx
++++ b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Merge.cxx
+@@ -17,8 +17,9 @@
+ #include <BRepCheck.hxx>
+ #include <BRepTools.hxx>
+ #include <BRep_Builder.hxx>
+ #include <BRep_Tool.hxx>
++#include <Geom2d_Curve.hxx>
+ #include <Geom_Curve.hxx>
+ #include <Geom_Surface.hxx>
+ #include <NCollection_DataMap.hxx>
+ #include <NCollection_Map.hxx>
+@@ -656,8 +657,90 @@
+     Rims.Append(aRim);
+   }
+ }
+ 
++//=======================================================================
++// function : FUN_LoopsApart
++// purpose  : Whether a wire of F, on a surface closed in a direction, is two
++//            or more closed loops in F's parameters: they meet in a vertex or
++//            an edge that lies a period apart in them (mitcad#7971). No such
++//            wire is valid: from one loop none of the others is reached. False
++//            where an edge has no curve on F, or the curves' ends do not meet.
++//=======================================================================
++
++static bool FUN_LoopsApart(const TopoDS_Face& F)
++{
++  const occ::handle<Geom_Surface> S = BRep_Tool::Surface(F);
++  if (S.IsNull() || (!S->IsUClosed() && !S->IsVClosed()))
++  {
++    return false;
++  }
++  // (The distance at which TopOpeBRepTool_REGUW, which then walks the loops,
++  // takes two ends for one.)
++  constexpr double aTol = 1.e-5;
++  for (TopoDS_Iterator itw(F); itw.More(); itw.Next())
++  {
++    if (itw.Value().ShapeType() != TopAbs_WIRE)
++    {
++      continue;
++    }
++    // The points where edges end, how many ends each has, and a point that an
++    // edge joins it to (itself: none).
++    NCollection_Sequence<gp_Pnt2d> aPoints;
++    NCollection_Sequence<int>      aNbEnds, aNext;
++    const auto                     aPointAt = [&](const gp_Pnt2d& Q) -> int {
++      for (int i = 1; i <= aPoints.Length(); i++)
++      {
++        if (aPoints.Value(i).Distance(Q) <= aTol)
++        {
++          aNbEnds.ChangeValue(i)++;
++          return i;
++        }
++      }
++      aPoints.Append(Q);
++      aNbEnds.Append(1);
++      aNext.Append(aPoints.Length());
++      return aPoints.Length();
++    };
++    const auto aRootOf = [&](int i) -> int {
++      while (aNext.Value(i) != i)
++      {
++        i = aNext.Value(i);
++      }
++      return i;
++    };
++    for (TopoDS_Iterator ite(itw.Value()); ite.More(); ite.Next())
++    {
++      const TopoDS_Edge& E = TopoDS::Edge(ite.Value());
++      if (E.Orientation() != TopAbs_FORWARD && E.Orientation() != TopAbs_REVERSED)
++      {
++        continue;
++      }
++      double                          f = 0., l = 0.;
++      const occ::handle<Geom2d_Curve> C = BRep_Tool::CurveOnSurface(E, F, f, l);
++      if (C.IsNull())
++      {
++        return false;
++      }
++      const int i1 = aPointAt(C->Value(f));
++      const int i2 = aPointAt(C->Value(l));
++      aNext.ChangeValue(aRootOf(i1)) = aRootOf(i2);
++    }
++    int  aNbLoops = 0;
++    bool isClosed = true;
++    for (int i = 1; i <= aPoints.Length(); i++)
++    {
++      aNbLoops += aNext.Value(i) == i ? 1 : 0;
++      isClosed = isClosed && aNbEnds.Value(i) % 2 == 0;
++    }
++    if (isClosed && aNbLoops > 1)
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
+ //=================================================================================================
+ 
+ void TopOpeBRepBuild_Builder::MakeFaces(const TopoDS_Shape&             aFace,
+                                         TopOpeBRepBuild_FaceBuilder&    FABU,
+@@ -748,9 +831,14 @@
+     // where a fillet's contact touches an edge of its face (SetTouchPoints),
+     // two loops that touch there: regularized into its loops, a face each.
+     // A face of the data structure's build only: the faces of the
+     // regularization itself (TopOpeBRepBuild_WireToFace) have none.)
+-    if (hashds && FUN_PinchedWire(TopoDS::Face(newFace), myTouchPoints, myTouchTolerances))
++    // (mitcad#7971) Or, on a closed surface, a new wire of loops apart in the
++    // face's parameters: a boss's side above a web and the end of a channel in
++    // it, one face through the seam, once the seam is cut between them.
++    if (hashds
++        && (FUN_PinchedWire(TopoDS::Face(newFace), myTouchPoints, myTouchTolerances)
++            || FUN_LoopsApart(TopoDS::Face(newFace))))
+     {
+       NCollection_List<TopoDS_Shape> aLOF;
+       RegularizeFace(aFace, newFace, aLOF);
+       L.Append(aLOF);
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -28573,9 +28573,19 @@
+   if (std::abs(WJ - W0) <= Precision::PConfusion())
+   {
+     return false;
+   }
+-  const double aBack = std::min(4. * aWidth, 0.5 * std::abs(WJ - W0));
++  // (mitcad#7971) Of an arc blended alone, half of P's part on the spine: P
++  // runs on past the spine's other end, and half of the whole of it may lie
++  // past where the corner there cuts it. The foot of a conical boss beside a
++  // channel, the seam 1.6 degrees inside the arc: the arc 6.4 long, P 15.2, the
++  // split at 7.9, and the edges of both ends ran round the boss.
++  const double WS       = isFirst ? std::min(W0, Spine->LastParameter(Spine->NbEdges()))
++                                  : std::max(W0, Spine->FirstParameter(1));
++  const double aOnSpine = isFirst ? WS - WJ : WJ - WS;
++  const double aLong =
++    !isBetweenCorners && aOnSpine > Precision::PConfusion() ? aOnSpine : std::abs(WJ - W0);
++  const double aBack = std::min(4. * aWidth, 0.5 * aLong);
+   const double aFrac = aBack / std::abs(WJ - W0);
+   double       WM    = isFirst ? WJ + aBack : WJ - aBack;
+   double       tM[3] = {0., 0., 0.};
+   // (One section of P's surface: the same step back on both contacts, as
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -22792,12 +22792,21 @@
+     // hold the edge, and the missing end starts on it where the face beyond
+     // the joint does: that face's parameters moved across.)
+     ChFi3d_FaceJoint aJoint;
+     bool             isPastJoint = false;
+-    const gp_Pnt2d   uvContact   = Fiop.PCurveOnFace()->Value(Fiop.Parameter(isfirst));
++    gp_Pnt2d         uvContact   = Fiop.PCurveOnFace()->Value(Fiop.Parameter(isfirst));
+     if (!cutArcop)
+     {
+       const bool isOnFop = hasEdge(Fop, Arcprol);
++      // (mitcad#7971) Where the contact is split on the opposite face's seam,
++      // its end lies where the part past the seam does, a period from the
++      // contact's own p-curve: from there the joint gives the edge's place on
++      // that face. (Where the face holds the edge itself, the curve is moved
++      // across the seam with the joint below.)
++      if (!isOnFop && Fd->SeamCrossingSide() == IFopArc)
++      {
++        uvContact.Translate(Fd->SeamCrossingShift(Fiop.Parameter(isfirst) < Fd->SeamCrossingParameter()));
++      }
+       for (const TopoDS_Shape& aShape : myEFMap(Arcprol))
+       {
+         const TopoDS_Face aFrom = TopoDS::Face(aShape.Oriented(TopAbs_FORWARD));
+         if (isPastJoint || aFrom.IsSame(Fv) || aFrom.IsSame(Fop) != isOnFop)

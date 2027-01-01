@@ -1,0 +1,17 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/hidden-targets-join.mitcad-ui (mitcad#8054): two blocks 40 x 40 x 20 mm under the XY plane, housing (F1.b0, x from -50 to -10, its light bulb off) and cover (F2.b0, x from 10 to 50), y from -20 to 20 and z from -20 to 0; Sketch1 (F3), a line up the Z axis from the origin (10 mm, a sweep's path); Sketch2 (F4), a line on XY in front of the blocks, whose ends place a cylinder; Sketch3 (F5), an 80 x 5 mm rectangle on XY from (-40, 0) across both tops, along the X axis."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"origin": [0, 0, -20], "normal": [0, 0, 1]},
+    "corner": [-50, -20], "length": 40, "width": 40, "height": 20, "operation": "new_body"}},
+  {"cmd": "rename_body", "uid": "F1.b0", "name": "housing"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"origin": [0, 0, -20], "normal": [0, 0, 1]},
+    "corner": [10, -20], "length": 40, "width": 40, "height": 20, "operation": "new_body"}},
+  {"cmd": "rename_body", "uid": "F2.b0", "name": "cover"},
+  {"cmd": "sketch.create", "plane": "xz"},
+  {"cmd": "sketch.add_line", "sketch": "F3", "start": [0, 0], "end": [0, -10]},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_line", "sketch": "F4", "start": [0, -30], "end": [0, -35]},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F5", "corner": [-40, 0], "width": 80, "height": 5},
+  {"cmd": "set_body_visible", "uid": "F1.b0", "visible": false}
+]

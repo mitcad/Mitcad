@@ -27,6 +27,7 @@ use std::sync::Arc;
 
 use super::components::{NotFollowed, file_label, followed_link, normalized};
 use super::design_digest::digest_now;
+use super::link_rebuilds::{ThroughLinks, taken_beyond};
 use super::link_updates::LinkRead;
 use super::{DocState, Document, ModelError, invalid};
 use crate::assembly::ExternalLink;
@@ -469,13 +470,13 @@ impl<K: Kernel> Document<K> {
     /// innermost one, edited and saved, in it (mitcad#7205): each design
     /// between takes the next one's bodies in memory, as its Update Link
     /// would, and no file is written. The answer is the outermost file's
-    /// text and the design; None when a design could not take the next one,
+    /// text, the design and what it took beyond the file (mitcad#8165); None when a design could not take the next one,
     /// with why in `messages`.
     pub(super) fn outer_design_with_edit(
         &self,
         mut links: Vec<ChainLink>,
         messages: &mut Vec<String>,
-    ) -> Result<Option<(String, DocState)>, ModelError> {
+    ) -> Result<Option<(String, DocState, ThroughLinks)>, ModelError> {
         let Some(edited) = links.pop() else {
             return Ok(None);
         };
@@ -490,32 +491,36 @@ impl<K: Kernel> Document<K> {
             Some(design) => design,
             None => read_design(&label, &edited.link, &below)?,
         };
+        let mut through = ThroughLinks::new();
         while let Some(outer) = links.pop() {
             // Every link but the last was followed into its design.
             let (Ok(file), Some(design)) = (outer.file, outer.design) else {
                 return Ok(None);
             };
+            let saved = design.state.clone();
             let taken = self.design_with_link_taken(
                 design.state,
                 &file,
-                (&below, &text, &state),
+                (&below, &text, &state, &through),
                 messages,
             )?;
             let Some(taken) = taken else {
                 return Ok(None);
             };
+            through = taken_beyond(&saved, &taken);
             (below, text, state) = (file, design.text, taken);
         }
-        Ok(Some((text, state)))
+        Ok(Some((text, state, through)))
     }
 
     /// The design `outer` of `file` with every component it links from
-    /// `below` updated to that design (its file, text and definition).
+    /// `below` updated to that design (its file, text and definition, and what
+    /// it took beyond the file, mitcad#8165).
     fn design_with_link_taken(
         &self,
         outer: DocState,
         file: &Path,
-        (below, text, source): (&Path, &str, &DocState),
+        (below, text, source, through): (&Path, &str, &DocState, &ThroughLinks),
         messages: &mut Vec<String>,
     ) -> Result<Option<DocState>, ModelError> {
         // What the file keeps of its edges goes to the document's cache.
@@ -523,22 +528,7 @@ impl<K: Kernel> Document<K> {
             Arc::clone(&outer.found_edges),
             Arc::clone(&outer.edge_places),
         );
-        let Some(kernel) = self.kernel.fork() else {
-            return Err(invalid(format!(
-                "{} cannot be updated beside this design",
-                file_label(&file.to_string_lossy())
-            )));
-        };
-        let mut design = Document::from_state(kernel, outer);
-        design.cache.store = self
-            .cache
-            .store
-            .clone()
-            .map(|store| store.with_label(&file_label(&file.to_string_lossy())));
-        design.monitor = self.monitor.clone();
-        if let Some(folder) = file.parent() {
-            design.set_source_directory(folder);
-        }
+        let mut design = self.design_beside(outer, file)?;
         let linked: Vec<ComponentUid> = design
             .state
             .assembly
@@ -561,15 +551,45 @@ impl<K: Kernel> Document<K> {
             messages,
             &|_| None,
         )?;
-        let Some((next, more)) = taken else {
+        let Some((mut next, more)) = taken else {
             return Ok(None);
         };
         messages.extend(more);
+        for component in &linked {
+            next.set_link_through(*component, through.clone());
+        }
         design.replace_quietly(next)?;
         design.name_new_bodies();
         let mut state = std::mem::take(&mut design.state);
         (state.found_edges, state.edge_places) = edges;
         Ok(Some(state))
+    }
+
+    /// The design `state` of `file` as a document of its own beside this one,
+    /// not evaluated: with this one's result store and monitor, its links
+    /// followed from its folder.
+    pub(super) fn design_beside(
+        &self,
+        state: DocState,
+        file: &Path,
+    ) -> Result<Document<K>, ModelError> {
+        let label = file_label(&file.to_string_lossy());
+        let Some(kernel) = self.kernel.fork() else {
+            return Err(invalid(format!(
+                "{label} cannot be updated beside this design"
+            )));
+        };
+        let mut design = Document::from_state(kernel, state);
+        design.cache.store = self
+            .cache
+            .store
+            .clone()
+            .map(|store| store.with_label(&label));
+        design.monitor = self.monitor.clone();
+        if let Some(folder) = file.parent() {
+            design.set_source_directory(folder);
+        }
+        Ok(design)
     }
 
     /// This design's definition with `components` updated from their linked
@@ -614,12 +634,12 @@ impl<K: Kernel> Document<K> {
                     ));
                 }
                 // And its design policy (mitcad#6600).
-                policies.extend(super::linked_policy::policy_to_take(
+                policies.extend(self.policy_to_take(
                     design,
                     component,
                     &link,
                     digest != link.digest,
-                ));
+                )?);
                 // And its user parameters, linked as a skeleton
                 // (mitcad#6566).
                 given.push((

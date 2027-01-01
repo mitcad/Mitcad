@@ -3,7 +3,7 @@
 # Layouts: Floating
 expect-ever '^Language: ro [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Acasă Solide Suprafețe Plasă 'Piese din tablă' Ansamblu Fabricație Static Modal Flambaj Termic 'Tensiuni termice' Neliniar Oboseală 'Test de cădere' Vibrații Topologie 'Rezistența piesei imprimate' tr:Aircraft Elice Pompă 'Curgere externă' 'Imprimare 3D' Laser tr:Saw CNC Gestionare
+expect-ribbon-labels Acasă Solide Suprafețe Plasă 'Piese din tablă' Ansamblu Fabricație Static Modal Flambaj Termic 'Tensiuni termice' Neliniar Oboseală 'Test de cădere' Vibrații Topologie 'Rezistența piesei imprimate' tr:Aircraft Elice 'tr:Wind Turbine' tr:Fan Pompă 'Curgere externă' 'Imprimare 3D' Laser tr:Saw CNC Gestionare
 
 command tools.search
 focus-widget commandSearchInput

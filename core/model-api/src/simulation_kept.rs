@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! Changing the design from a flow study and comparing its results in the
-//! API (mitcad#6123), one implementation for the propeller, pump, airflow
-//! and aerodynamics studies: the parameters a study lists and their
+//! Changing the design from a flow or a static study and comparing its
+//! results in the API (mitcad#6123, mitcad#8144), one implementation for all of
+//! them: the parameters a study lists and their
 //! change, results kept under names, the `simulation_comparison` query,
 //! Use These Values, and a parameter's range (`solve_simulation_range`,
 //! `simulation_range`, `simulation_range_estimate`). See
@@ -21,6 +21,7 @@ use super::simulation::CheckQuery;
 use super::simulation_experimental::marked;
 use mitcad_model::expr::{DEFAULT_DECIMALS, format_value};
 use mitcad_model::kernel::Kernel;
+use mitcad_model::simulation::aircraft_load::FlightValue;
 use mitcad_model::simulation::cache::ResultsFolder;
 use mitcad_model::simulation::kept::{
     KeptCurve, KeptNumber, KeptParameter, KeptSetting, SettingValue, Snapshot,
@@ -61,7 +62,33 @@ impl ValueText {
     }
 }
 
-/// A parameter of a range.
+impl ValueText {
+    /// The number for a value of an Aircraft Load's flight: degrees or m/s,
+    /// with or without the unit.
+    fn flight(&self, name: &str, value: FlightValue) -> Result<f64, ApiError> {
+        let text = match self {
+            Self::Number(number) => return Ok(*number),
+            Self::Text(text) => text.trim(),
+        };
+        let units: &[&str] = match value {
+            FlightValue::Angle => &["°", "deg"],
+            FlightValue::Speed => &["m/s"],
+        };
+        let number = units.iter().find_map(|unit| text.strip_suffix(unit));
+        number.unwrap_or(text).trim().parse().map_err(|_| {
+            ApiError(format!(
+                "{name}: “{text}” is not a number in {}",
+                match value {
+                    FlightValue::Angle => "degrees",
+                    FlightValue::Speed => "m/s",
+                }
+            ))
+        })
+    }
+}
+
+/// A parameter of a range, or a value of an Aircraft Load's flight,
+/// `<load>.angle` or `<load>.speed` (mitcad#8144).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RangeInput {
@@ -73,15 +100,22 @@ pub(crate) struct RangeInput {
 
 fn range_parameters<K: Kernel>(
     doc: &Document<K>,
+    study: &str,
     inputs: &[RangeInput],
 ) -> Result<Vec<RangeParameter>, ApiError> {
+    let study = doc.simulation_study(study)?;
     inputs
         .iter()
         .map(|input| {
+            let name = &input.parameter;
+            let number = |value: &ValueText| match study.flight_value(name) {
+                Some((_, flight)) => value.flight(name, flight),
+                None => value.number(doc, name),
+            };
             Ok(RangeParameter {
-                name: input.parameter.clone(),
-                first: input.first.number(doc, &input.parameter)?,
-                last: input.last.number(doc, &input.parameter)?,
+                name: name.clone(),
+                first: number(&input.first)?,
+                last: number(&input.last)?,
                 steps: input.steps,
             })
         })
@@ -206,7 +240,7 @@ fn prepare<K: Kernel>(
     cache: Option<String>,
     gpu: Option<bool>,
 ) -> Result<PreparedRange<K>, ApiError> {
-    let parameters = range_parameters(doc, parameters)?;
+    let parameters = range_parameters(doc, study, parameters)?;
     let folder = cache.map(ResultsFolder::new);
     Ok(PreparedRange {
         job: doc.prepare_simulation_range(study, parameters, folder, gpu.unwrap_or(true))?,
@@ -397,7 +431,7 @@ fn curves(rows: &[Option<&Snapshot>]) -> Value {
     json!(list)
 }
 
-/// The `simulation_comparison` query: the kept results of a flow study in
+/// The `simulation_comparison` query: the kept results of a study in
 /// the order they were kept and, while it is current, the present one.
 pub(super) fn comparison_json<K: Kernel>(
     doc: &Document<K>,
@@ -452,7 +486,7 @@ pub(super) fn estimate_json<K: Kernel>(
     doc: &Document<K>,
     query: &RangeEstimateQuery,
 ) -> Result<Value, ApiError> {
-    let parameters = range_parameters(doc, &query.parameters)?;
+    let parameters = range_parameters(doc, &query.study, &query.parameters)?;
     let estimate =
         doc.simulation_range_estimate(&query.study, &parameters, query.gpu.unwrap_or(true))?;
     let note = estimate

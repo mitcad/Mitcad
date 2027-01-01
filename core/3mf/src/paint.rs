@@ -16,25 +16,16 @@
 //! whole enforcer (state 1) is `4`, a blocker (state 2) `8`, filament 3
 //! `0C`, filament 4 `1C`.
 //!
-//! What was read (the slicers' public sources):
+//! The states of the support painting are 0 for none, 1 for an enforcer
+//! and 2 for a blocker, in PrusaSlicer and in Bambu Studio. The bits of a
+//! leaf and of a split triangle, and their way into hexadecimal digits and
+//! back, are the same in both (PrusaSlicer 2.9.2, and its newer code too).
 //!
-//! - PrusaSlicer 2.9.2, `src/libslic3r/TriangleSelector.cpp`
-//!   (`TriangleSelector::serialize`: the bits of a leaf and of a split
-//!   triangle), `src/libslic3r/Model.cpp`
-//!   (`FacetsAnnotation::get_triangle_as_string` and
-//!   `set_triangle_from_string`: the bits into hexadecimal digits and back)
-//!   and `src/libslic3r/Format/3mf.cpp` (`CUSTOM_SUPPORTS_ATTR`
-//!   `slic3rpe:custom_supports` written on each painted `<triangle>`, the
-//!   model's `xmlns:slic3rpe="http://schemas.slic3r.org/3mf/2017/06"`);
-//!   the same serialization is in PrusaSlicer's current sources
-//!   (`src/slic3r-biz-algorithms/src/Slic3r/Biz/Algorithms/TriangleSelector.cpp`,
-//!   `TriangleStateType`: `NONE` 0, `ENFORCER` 1, `BLOCKER` 2);
-//! - Bambu Studio, `src/libslic3r/Format/bbs_3mf.cpp` (`CUSTOM_SUPPORTS_ATTR`
-//!   `paint_supports`, `MMU_SEGMENTATION_ATTR` `paint_color`, read from
-//!   every `<triangle>` of a model part), `src/libslic3r/TriangleSelector.cpp`
-//!   and `src/libslic3r/Model.cpp` (the same serialization), and
-//!   `src/libslic3r/Model.hpp` (`EnforcerBlockerType`: `NONE` 0, `ENFORCER`
-//!   1, `BLOCKER` 2).
+//! - PrusaSlicer writes `slic3rpe:custom_supports` on each painted
+//!   `<triangle>`; the model declares the prefix,
+//!   `xmlns:slic3rpe="http://schemas.slic3r.org/3mf/2017/06"`.
+//! - Bambu Studio reads `paint_supports` and `paint_color` from every
+//!   `<triangle>` of a model part.
 //!
 //! The 3MF writer writes any painting a mesh carries ([`crate::Mesh::triangle_paint`]),
 //! the reader reads back those named here.

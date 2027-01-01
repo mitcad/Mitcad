@@ -108,6 +108,14 @@ private:
 };
 
 AnalysisProperties analysis_properties(const geometry::Shape& shape, double density);
+// Measures shapes on all cores before they are asked for one after another
+// (mitcad#8051): the integrals analysis_properties takes and, with `boxes`,
+// the box each shape has turned by its nine numbers of `turns` (a linear map,
+// row-major, one per shape of the list). What is kept already is not
+// measured again, rigid copies of one body once. A shape that cannot be
+// measured is left for the call that asks for it, which tells why; it throws
+// only when this thread's operations are asked to stop.
+void analysis_measure_ahead(const ShapeList& shapes, rust::Slice<const double> turns, bool boxes);
 AnalysisMeasure analysis_measure(const geometry::Shape& shape, rust::Str name);
 AnalysisSeparation analysis_between(const geometry::Shape& a, rust::Str a_name,
                                     const geometry::Shape& b, rust::Str b_name);

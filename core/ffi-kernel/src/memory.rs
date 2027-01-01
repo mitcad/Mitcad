@@ -45,6 +45,12 @@ pub mod ffi {
 
         fn memory_use() -> MemoryUse;
 
+        /// How many allocations inside the geometry kernel have failed so
+        /// far, also while a join of faces runs whose own may be taken out
+        /// again: for the log only, a guard judges by
+        /// [`MemoryUse::failed_allocations`].
+        fn failed_allocations_so_far() -> u64;
+
         /// Gives the memory the C library's allocator holds free back to
         /// the system (glibc's `malloc_trim`; elsewhere nothing).
         fn release_free_memory();
@@ -62,7 +68,10 @@ pub mod ffi {
     }
 }
 
-pub use ffi::{MemoryUse, log_memory_refusal, memory_use, opening_design, release_free_memory};
+pub use ffi::{
+    MemoryUse, failed_allocations_so_far, log_memory_refusal, memory_use, opening_design,
+    release_free_memory,
+};
 
 /// While one lives, the commands this thread gives open a design, as with
 /// C++'s `OpeningDesign` (`bridge/memory.hpp`): the headless MCP server's

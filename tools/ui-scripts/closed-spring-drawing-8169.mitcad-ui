@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MIT
+# A drawing's view of a long spring given up while it is projected
+# (mitcad#8169), on closed-spring-8169.json: Coil1 of 46.5 closed turns and
+# Drawing1's empty A3 sheet.
+#   1. Base View over the sheet: its preview is projected in a job; Esc stops
+#      the projection, and no view comes late.
+#   2. The same again, and the drawing closed with the job running: stopped
+#      too, and the model takes the next command at once.
+# Run by tools/ui-closed-spring-8169-test.sh.
+wait-idle 120
+expect-viewport
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1' 60
+wait-idle 60
+
+# 1. Esc while the view is projected.
+command drawing.base_view
+wait-log '^Drawing tool: Base View' 30
+mark
+drawing-sheet-move 200 150
+wait-log '^Computing drawing view preview started$' 30
+key-now Escape
+wait-log '^Drawing view preview stopped after ([0-9]{1,3}|1[0-9]{3}) ms$' 30
+wait-idle 30
+expect-no-log '^Drawing view preview: '
+
+# 2. The drawing closed while the view is projected.
+command drawing.base_view
+wait-log '^Drawing tool: Base View' 30
+mark
+drawing-sheet-move 210 160
+wait-log '^Computing drawing view preview started$' 30
+command-now drawing.close
+wait-log '^Drawing closed' 30
+wait-log '^Drawing view preview stopped after ([0-9]{1,3}|1[0-9]{3}) ms$' 30
+mark
+command solid.box
+wait-log '^Panel Box width [0-9]+ of [0-9]+$' 30
+key Escape
+wait-idle 30
+expect-no-log '^Drawing view preview: |^Computing drawing view preview started$'
+expect-never '\[hang watchdog\]|TestDriver: FAIL'

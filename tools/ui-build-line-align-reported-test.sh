@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/BuildCommands.cpp app/build/BuildModel.cpp app/framework/CommandSession.cpp
+# check-all sources: app/commands/BuildCommands.cpp app/build/BuildModel.cpp app/build/BuildParts.cpp app/framework/CommandSession.cpp
 # check-all sources: app/framework/ManipulatorOverlay.cpp app/framework/ManipulatorOverlay.hpp
 # check-all sources: app/framework/Command.hpp app/view/PickList.cpp app/framework/TestDriver.cpp
 # check-all sources: core/model/src/document/browser.rs core/model/src/features/edge_frame.rs

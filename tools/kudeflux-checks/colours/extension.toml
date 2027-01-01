@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MIT
+name = "colours"
+type = "check"
+cost_class = "instant"
+description = "Colours in app/ are roles of the table of colour roles, or exceptions recorded in kAllowed"
+paths = ["app/**/*.cpp", "app/**/*.hpp", "app/**/*.h", "app/**/*.mm"]
+entry = "main.js"

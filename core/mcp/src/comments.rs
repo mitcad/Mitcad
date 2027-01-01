@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 pub const COMMENTS_URI: &str = "mitcad://comments";
 
 /// The refusal of `resolve_comment` without the user's preference.
-pub const RESOLVE_REFUSED: &str = "Resolving comments is left to the user (Preferences › AI Assistants › Agents may resolve comments)";
+pub const RESOLVE_REFUSED: &str = "Resolving comments is left to the user (Preferences › AI Assistants › Agents may mark to-dos done)";
 
 /// The author of a client that gives no usable name.
 pub(crate) const DEFAULT_AUTHOR: &str = "agent";
@@ -22,12 +22,22 @@ const AUTHOR_CHARS: usize = 80;
 
 /// The comment commands whose `author` MCP sets: those that write text of
 /// their own (`reopen_comment` with its reply).
-const AUTHORED: [&str; 4] = [
+const AUTHORED: [&str; 9] = [
     "add_comment",
     "reply_comment",
     "address_comment",
     "reopen_comment",
+    // The Notebook (mitcad#8137).
+    "add_component_todo",
+    "add_page",
+    "edit_page",
+    "delete_page",
+    "delete_page_folder",
 ];
+
+/// The commands that write to-dos on a page, whose `[x]` is To check unless
+/// the user lets agents mark to-dos done.
+const WRITES_PAGES: [&str; 2] = ["add_page", "edit_page"];
 
 /// `resources/list`'s row of the comments resource.
 pub(crate) fn resource() -> Value {
@@ -117,8 +127,12 @@ pub(crate) fn apply_policy(
             && (kind != "reopen_comment"
                 || fields.contains_key("text")
                 || fields.contains_key("author"));
+        let writes_page = WRITES_PAGES.contains(&kind);
         if authored {
             fields.insert("author".to_owned(), json!(author));
+        }
+        if writes_page {
+            fields.insert("may_resolve".to_owned(), json!(may_resolve));
         }
     }
     Ok(())

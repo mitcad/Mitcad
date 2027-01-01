@@ -38,6 +38,11 @@ mod tests_5319;
 
 pub use pdf_image::{image_dir, image_file, set_image_dir};
 
+// A PDF underlay converted to entities (mitcad#8119).
+mod convert;
+
+pub use convert::{Converted, MAX_CONVERTED, convert_pdf};
+
 use std::path::{Path, PathBuf};
 
 use mitcad_geom2d::geometry::{P2, sub};
@@ -167,6 +172,14 @@ pub struct PdfText {
     /// embeds its font): kept for its insertion point.
     #[serde(default, skip_serializing_if = "is_default")]
     pub outlined: bool,
+    /// The page's paths that draw its letters, by their indices: the first
+    /// and the one after the last (mitcad#8119). None for a text not drawn
+    /// as outlines, and in a page read before MitCad kept them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub glyphs: Option<[u32; 2]>,
+    /// The file does not name some of its letters: `text` lacks them.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub unnamed: bool,
     /// The page's clip it is drawn within: rings, flat points, even-odd;
     /// empty when the page does not clip it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

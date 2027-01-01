@@ -434,6 +434,8 @@ impl DrawingSheet {
             title_block: _,
             template: _,
             units: _,
+            // A ratio and its notation (mitcad#8198).
+            chosen_scale: _,
             annotations: _,
             views,
             notes: _,
@@ -446,6 +448,8 @@ impl DrawingSheet {
             drawn_annotations: _,
             // Inspection items name annotations and views, not the model.
             inspection: _,
+            // Parameters by their names, as the texts do.
+            parameter_tables: _,
             links,
             // A page of assembly instructions names its own items.
             page: _,

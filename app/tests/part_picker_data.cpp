@@ -13,9 +13,12 @@
 // filter (mitcad#7833), the License list and what an empty list says and
 // offers (mitcad#7929), and what a search asks for in the interface's
 // language (mitcad#7930; core/vcs/src/tests/library/own_words_7930.rs checks
-// what it finds).
+// what it finds). What Connection's and Connector's pickers list of an answer
+// (mitcad#8172), and what they and Connector's panel say where nothing fits or a
+// library cannot be read.
 #include "UnitTests.hpp"
 #include "library/EmptyList.hpp"
+#include "library/JunctionParts.hpp"
 #include "library/LicenseChoices.hpp"
 #include "library/PartFavourites.hpp"
 #include "library/PartGroups.hpp"
@@ -774,13 +777,13 @@ void emptyListTests() {
   const auto said = [](const EmptyFacts& facts, EmptyAction action, const char* words) {
     const EmptyText text = emptyList(facts);
     return text.action == action && text.button.isEmpty() == (action == EmptyAction::None) &&
-           text.text.contains(QLatin1String(words));
+           text.text.contains(QString::fromUtf8(words));
   };
   EmptyFacts wood;
   wood.search = QStringLiteral("M5x20");
   wood.group = QStringLiteral("Wood");
   wood.all = false;
-  CHECK(said(wood, EmptyAction::None, "\"M5x20\""));
+  CHECK(said(wood, EmptyAction::None, "“M5x20”"));
   wood.elsewhere = 12;
   CHECK(said(wood, EmptyAction::AllComponents, "Nothing in Wood. 12 in all components"));
   // Its own hidden ones before those elsewhere.
@@ -812,6 +815,15 @@ void emptyListTests() {
   stars.favorites = true;
   stars.all = false;
   CHECK(said(stars, EmptyAction::None, "Star a component"));
+  // Nothing fits where the profiles meet: said in any group; without a
+  // library Update still helps.
+  stars.nothing = QStringLiteral("No connector fits");
+  CHECK(said(stars, EmptyAction::None, "No connector fits"));
+  fresh.nothing = stars.nothing;
+  CHECK(said(fresh, EmptyAction::Update, "No component library"));
+  // Libraries that could not be read: their error, not that nothing fits.
+  stars.problem = QStringLiteral("The library is damaged");
+  CHECK(said(stars, EmptyAction::None, "The library is damaged"));
 }
 
 // The window's search and the grid's own ask in the interface's language;
@@ -845,6 +857,83 @@ void searchLanguageTests() {
   CHECK(cloudSearches({}).text.isEmpty());
 }
 
+// What Connection's and Connector's pickers list of an answer (mitcad#8172):
+// what fits, and what would but for a library that needs a newer MitCad.
+void junctionPartsTests() {
+  const QJsonObject answer = QJsonDocument::fromJson(QByteArray(R"json({
+      "components": [{"id": "bracket"}],
+      "refused": [{"id": "bracket-b8", "reason": "it is made for B-type slot 8 (30), not I-type slot 5 (20)"},
+                  {"id": "bracket-new", "reason": "Brackets needs MitCad 999.0.0 or newer.",
+                   "needs_mitcad": {"library": "Brackets", "mitcad": "999.0.0"}}],
+      "connections": [{"id": "direct"}],
+      "refused_connections": [{"id": "direct-new", "reason": "Brackets needs MitCad 999.0.0 or newer.",
+                               "needs_mitcad": {"library": "Brackets", "mitcad": "999.0.0"}},
+                              {"id": "cross", "reason": "it goes on cross junctions, not on T"}]})json"))
+                                 .object();
+  const QJsonObject listed = fittingAnswer(answer);
+  const auto ids = [&listed](const char* key) {
+    QStringList out;
+    for (const QJsonValue& value : listed.value(QLatin1String(key)).toArray()) {
+      out << value.toObject().value(QStringLiteral("id")).toString();
+    }
+    return out;
+  };
+  CHECK(ids("components") == QStringList{QStringLiteral("bracket")});
+  CHECK(ids("refused") == QStringList{QStringLiteral("bracket-new")});
+  CHECK(ids("connections") == QStringList{QStringLiteral("direct")});
+  CHECK(ids("refused_connections") == QStringList{QStringLiteral("direct-new")});
+}
+
+// What the picker and Connector's panel say where profiles meet and no
+// connector is offered: that nothing fits, unless a library could not be read.
+void junctionNotesTests() {
+  const QString nothing = QStringLiteral("No connector fits");
+  const auto notesOf = [](const char* answer) {
+    return junctionNotes(QJsonDocument::fromJson(QByteArray(answer)).object());
+  };
+  // As the commands ask the picker: the first note in place of `nothing`.
+  const auto pickerSays = [&nothing](const QStringList& notes) {
+    EmptyFacts facts;
+    facts.nothing = nothing;
+    facts.problem = notes.value(0);
+    return emptyList(facts).text;
+  };
+  const QStringList none =
+      notesOf(R"({"components": [], "refused": [{"id": "cross", "reason": "not on T"}], "unread": []})");
+  CHECK(none.isEmpty());
+  CHECK(pickerSays(none) == nothing);
+  // The whole command failed.
+  CHECK(pickerSays(notesOf(R"({"error": {"class": "other", "message": "The clone is damaged"}})")) ==
+        QStringLiteral("The clone is damaged"));
+  // One clone could not be read: which and why, before what waits for a newer
+  // MitCad.
+  const QStringList unread = notesOf(R"json({"components": [],
+      "refused": [{"id": "new", "name": "New bracket", "needs_mitcad": {"library": "Brackets", "mitcad": "999.0.0"}}],
+      "unread": [{"url": "https://example.org/parts.git", "dir": "/cache/parts.git", "reason": "The clone is damaged"},
+                 {"url": "", "dir": "/cache/other.git", "reason": "Newer needs MitCad 998.0.0 or newer.",
+                  "needs_mitcad": {"library": "Newer", "mitcad": "998.0.0"}}]})json");
+  CHECK(unread.size() == 3);
+  CHECK(pickerSays(unread).contains(QStringLiteral("https://example.org/parts.git")));
+  CHECK(pickerSays(unread).contains(QStringLiteral("The clone is damaged")));
+  CHECK(unread.value(1).contains(QStringLiteral("998.0.0")));
+  CHECK(unread.value(2).startsWith(QStringLiteral("New bracket: ")));
+
+  // The panel at a junction not connected yet: its message, and no line again.
+  const JunctionSays open = junctionSays(none, false, false, nothing);
+  CHECK(open.error == nothing);
+  CHECK(open.quiet.isEmpty());
+  // At a connected one, whose message asks for a change: a quiet line, once.
+  const JunctionSays connected = junctionSays(none, false, true, nothing);
+  CHECK(connected.error.isEmpty());
+  CHECK(connected.quiet == QStringList{nothing});
+  // With an error nobody knows that nothing fits.
+  CHECK(junctionSays(unread, false, false, nothing).error == unread.value(0));
+  CHECK(junctionSays(unread, false, true, nothing).quiet == unread);
+  // Where something is offered only the notes are lines.
+  CHECK(junctionSays(none, true, false, nothing).quiet.isEmpty());
+  CHECK(junctionSays(unread, true, false, nothing).error.isEmpty());
+}
+
 } // namespace
 
 int partPickerDataTests() {
@@ -870,6 +959,8 @@ int partPickerDataTests() {
   licenseListTests();
   emptyListTests();
   searchLanguageTests();
+  junctionPartsTests();
+  junctionNotesTests();
   QSettings::setDefaultFormat(format);
   QCoreApplication::setOrganizationName(organization);
   QCoreApplication::setApplicationName(application);

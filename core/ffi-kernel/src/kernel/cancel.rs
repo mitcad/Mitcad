@@ -25,6 +25,10 @@ pub mod ffi {
         /// with when it is given up at the kernel's time limit
         /// (mitcad#7098).
         fn failed_so_far(self: &CancelCheck, failure: &str);
+        /// An allocation failed in the operation, which runs out of
+        /// memory for it: the memory guard of the command stops the
+        /// command then (mitcad#8181).
+        fn allocation_failed(self: &CancelCheck);
     }
 
     unsafe extern "C++" {
@@ -56,6 +60,10 @@ impl CancelCheck {
 
     fn failed_so_far(&self, failure: &str) {
         self.0.note_failure(failure);
+    }
+
+    fn allocation_failed(&self) {
+        self.0.allocation_failed();
     }
 }
 

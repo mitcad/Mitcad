@@ -309,6 +309,8 @@ bool valid_where_split(const FaceCurves& curves_before, const TopoDS_Shape& spli
     return true;
   } catch (const Cancelled&) {
     throw;
+  } catch (const std::bad_alloc&) {
+    throw;
   } catch (const std::exception& error) {
     fault = error.what();
     return false;
@@ -609,6 +611,8 @@ std::optional<VanishingSplit> split_at_vanishing_points(const Shape& input, cons
       }
     }
   } catch (const Cancelled&) {
+    throw;
+  } catch (const std::bad_alloc&) {
     throw;
   } catch (const std::exception&) {
     return refused("the selection does not resolve"); // the fillet names what is wrong

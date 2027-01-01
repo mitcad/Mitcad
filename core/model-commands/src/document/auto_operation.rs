@@ -237,8 +237,9 @@ pub(crate) trait AutoOperationOps<K: Kernel> {
 
     /// The operation the previewed extrusion's tool suggests against
     /// `bodies`: Cut for those it starts inside, else Join for those it
-    /// touches, else New Body. Only a cancellation is an error; a kernel
-    /// that cannot tell suggests nothing (the default stays). The same tool
+    /// touches, else New Body. Only a cancellation and a contact test that
+    /// ran out of memory are errors ([`told`]); a kernel that cannot tell
+    /// suggests nothing (the default stays). The same tool
     /// against the same bodies as the last time is not tried again
     /// ([`LastOperation`]).
     fn tool_operation(
@@ -273,7 +274,8 @@ pub(crate) trait AutoOperationOps<K: Kernel> {
     ) -> Result<Vec<BodyUid>, ModelError>;
 
     /// The tool of `probe` evaluated in place of the previewed feature
-    /// `uid`, in the preview's state up to it; None where it makes none.
+    /// `uid`, in the preview's state up to it; None where it makes none. One
+    /// that ran out of memory is an error (W-1034).
     fn probe_tool(
         &mut self,
         uid: FeatureUid,
@@ -343,7 +345,7 @@ impl<K: Kernel> AutoOperationOps<K> for Document<K> {
         tool: &K::Shape,
         bodies: &[(BodyUid, K::Shape)],
     ) -> Result<Option<AutoOperation>, ModelError> {
-        let Ok(touched) = touched_bodies(&self.kernel, tool, bodies) else {
+        let Some(touched) = told(touched_bodies(&self.kernel, tool, bodies))? else {
             return Ok(None);
         };
         if touched.is_empty() {
@@ -396,11 +398,11 @@ impl<K: Kernel> AutoOperationOps<K> for Document<K> {
                 // A start outside the tool is of a side that runs the
                 // other way (one up to an object) or is
                 // shorter than the probe.
-                let in_tool = self.kernel.tool_contacts(&start, &[tool]);
-                if !matches!(in_tool.as_deref(), Ok([ToolContact::Inside])) {
+                let in_tool = told(self.kernel.tool_contacts(&start, &[tool]))?;
+                if !matches!(in_tool.as_deref(), Some([ToolContact::Inside])) {
                     continue;
                 }
-                if let Ok(contacts) = self.kernel.tool_contacts(&start, &shapes) {
+                if let Some(contacts) = told(self.kernel.tool_contacts(&start, &shapes))? {
                     for (flag, contact) in inside.iter_mut().zip(contacts) {
                         *flag |= contact == ToolContact::Inside;
                     }
@@ -436,10 +438,17 @@ impl<K: Kernel> AutoOperationOps<K> for Document<K> {
         };
         state.marker = position + 1;
         match self.compute(&state) {
-            Ok(result) => Ok(result
-                .result(uid)
-                .and_then(|r| r.output.as_ref())
-                .and_then(|output| output.tool.clone())),
+            Ok(result) => {
+                let probed = result.result(uid);
+                // (An extrusion that fails is no error of the recompute's: it
+                // is told by the feature's status.)
+                if let Some(failure) = probed.and_then(|r| r.status.failure()) {
+                    told(Err::<(), _>(KernelError::Failed(failure.text())))?;
+                }
+                Ok(probed
+                    .and_then(|r| r.output.as_ref())
+                    .and_then(|output| output.tool.clone()))
+            }
             Err(ModelError::Cancelled) => Err(ModelError::Cancelled),
             // A start that does not compute tells nothing.
             Err(_) => Ok(None),
@@ -492,6 +501,24 @@ fn touched_bodies<K: Kernel>(
         .filter(|(_, contact)| *contact != ToolContact::Apart)
         .map(|((uid, shape), _)| (uid, shape.clone()))
         .collect())
+}
+
+/// The kernel's answer to a contact test, None where it cannot tell: such a
+/// test decides nothing. One that ran out of memory is an error: passed over,
+/// it left out a start inside a body, and Join was suggested, and kept, for a
+/// Cut (W-1032).
+fn told<T>(answer: Result<T, KernelError>) -> Result<Option<T>, ModelError> {
+    match answer {
+        Ok(answer) => Ok(Some(answer)),
+        Err(error) => {
+            let error = error.to_string();
+            if KernelError::is_out_of_memory(&error) {
+                Err(ModelError::Invalid(error))
+            } else {
+                Ok(None)
+            }
+        }
+    }
 }
 
 /// How deep a side of `length` (None: not known here) is sampled.

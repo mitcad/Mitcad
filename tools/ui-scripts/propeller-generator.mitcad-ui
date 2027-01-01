@@ -5,10 +5,12 @@
 #      preview shows it, the view the way it pulls and turns, its leading
 #      edge and Station 4. An ellipse made a circle is one in the preview;
 #      a duplicate of a station whose chord is named has the chord, not the
-#      name. Cancel leaves no body and no parameter.
+#      name. A wind turbine (mitcad#8139) has the wind's direction in place
+#      of the pull, the stations as they are, and is a propeller again.
+#      Cancel leaves no body and no parameter.
 #   2. The user guide's propeller: a station inserted after Station 4 has
 #      the chord the blade has there, 26 mm at 105 mm, and gets a profile of
-#      its own; Station 4's chord is named MiddleChord. Counterclockwise
+#      its own; Station 4 is swept and straight again; Station 4's chord is named MiddleChord. Counterclockwise
 #      turns it the other way and pulls the same way. OK: one solid whose
 #      sections are those asked for.
 #   3. Edited from the timeline: what was typed is back; a bore wider than
@@ -59,6 +61,19 @@ wait-idle
 expect-choice-text selected '^Station 5$'
 expect-input-text stations.4.chord '^34 ?mm$'
 mark
+qt-choice input_used_as 'Wind Turbine'
+wait-log '^Preview Propeller: ok' 30
+wait-idle
+expect-log '^Preview marker direction Propeller Wind: 0.000,0.000,-1.000$' 10
+expect-no-log 'Preview marker direction Propeller Pulls'
+expect-model-text '{"query":"propeller_blade","preview":true}' 'used_as' '^wind_turbine$'
+expect-input-text stations.4.chord '^34 ?mm$'
+mark
+qt-choice input_used_as 'Propeller'
+wait-log '^Preview Propeller: ok' 30
+wait-idle
+expect-log '^Preview marker direction Propeller Pulls: 0.000,0.000,1.000$' 10
+mark
 button '^Cancel$'
 wait-log '^Command Propeller cancelled' 30
 wait-idle
@@ -97,6 +112,18 @@ expect-log '^Propeller station highlighted: Station 4$' 10
 wait-idle
 mark
 type-in '^Panel Propeller input stations[.]3[.]chord at ' 'MiddleChord = 34 mm'
+wait-log '^Preview Propeller: ok' 30
+wait-idle
+# Swept back by 6 mm (mitcad#8138), and straight again: the default is 0.
+expect-input-text stations.3.sweep '^0 ?mm$'
+mark
+type-in '^Panel Propeller input stations[.]3[.]sweep at ' '6 mm'
+wait-log '^Preview Propeller: ok' 30
+wait-idle
+capture-model-number swept '{"query":"propeller_blade","preview":true}' stations.3.sweep
+expect-near ${swept} 6 0 1e-6
+mark
+type-in '^Panel Propeller input stations[.]3[.]sweep at ' '0 mm'
 wait-log '^Preview Propeller: ok' 30
 wait-idle
 mark

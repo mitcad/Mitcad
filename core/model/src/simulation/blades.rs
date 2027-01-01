@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! What a propeller study reads its blades from (mitcad#6074): the bodies'
 //! triangulations joined, and the lines they may turn about. The reading
-//! itself is `mitcad_propeller::reader`'s.
+//! itself is `mitcad_propeller::reader`'s. A fan study takes one body out of
+//! them again ([`BladeSurface::split`], mitcad#8138).
+
+use std::ops::Range;
 
 use mitcad_propeller::Axis;
 use mitcad_tetmesh::Triangulation;
@@ -25,6 +28,18 @@ pub struct BladeSurface {
     pub triangles: Vec<[u32; 3]>,
     /// The lines they may turn about, the likeliest first.
     pub axes: Vec<Axis>,
+    /// The bodies, in their order.
+    pub parts: Vec<BodyPart>,
+}
+
+/// One body of a [`BladeSurface`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BodyPart {
+    points: Range<usize>,
+    triangles: Range<usize>,
+    faces: Vec<SurfaceGeometry>,
+    /// The diagonal of its box, mm.
+    pub size: f64,
 }
 
 impl BladeSurface {
@@ -35,8 +50,24 @@ impl BladeSurface {
     pub fn of(bodies: &[Triangulation], faces: &[SurfaceGeometry]) -> Self {
         let mut points = Vec::new();
         let mut triangles = Vec::new();
+        let mut parts = Vec::with_capacity(bodies.len());
         for body in bodies {
             let first = points.len() as u32;
+            let (low, high) = body.points.iter().fold(
+                ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]),
+                |(low, high), p| {
+                    (
+                        [0, 1, 2].map(|k| f64::min(low[k], p[k])),
+                        [0, 1, 2].map(|k| f64::max(high[k], p[k])),
+                    )
+                },
+            );
+            parts.push(BodyPart {
+                points: points.len()..points.len() + body.points.len(),
+                triangles: triangles.len()..triangles.len() + body.triangles.len(),
+                faces: Vec::new(),
+                size: v3::distance(low, high),
+            });
             points.extend_from_slice(&body.points);
             let corner = |i: u32| v3::sub(body.points[i as usize], body.points[0]);
             let inside_out = body
@@ -58,7 +89,39 @@ impl BladeSurface {
             points,
             triangles,
             axes,
+            parts,
         }
+    }
+
+    /// The same with each body's own faces, so that one of them can be taken
+    /// out ([`Self::split`]).
+    pub fn of_each(bodies: &[Triangulation], faces: Vec<Vec<SurfaceGeometry>>) -> Self {
+        let mut surface = Self::of(bodies, &faces.concat());
+        for (part, faces) in surface.parts.iter_mut().zip(faces) {
+            part.faces = faces;
+        }
+        surface
+    }
+
+    /// The body `index` with the lines it may turn about, and all the others.
+    pub fn split(&self, index: usize) -> (Self, Self) {
+        let mut one = Self::default();
+        let mut others = Self::default();
+        for (i, part) in self.parts.iter().enumerate() {
+            let into = if i == index { &mut one } else { &mut others };
+            let shift = |corner: u32| corner - part.points.start as u32 + into.points.len() as u32;
+            let turned: Vec<[u32; 3]> = self.triangles[part.triangles.clone()]
+                .iter()
+                .map(|t| t.map(shift))
+                .collect();
+            into.triangles.extend(turned);
+            into.points
+                .extend_from_slice(&self.points[part.points.clone()]);
+        }
+        if let Some(part) = self.parts.get(index) {
+            one.axes = likely_axes(&one.points, &one.triangles, &part.faces);
+        }
+        (one, others)
     }
 }
 
@@ -239,6 +302,30 @@ mod tests {
         assert!(v3::distance(axes[0].origin, [7.0, 0.0, 0.0]) < 1e-9);
         let along = v3::dot(axes[0].direction, [0.0, -s, c]);
         assert!((along.abs() - 1.0).abs() < 1e-9, "{axes:?}");
+    }
+
+    /// One body taken out has its own points, triangles and axes, whichever
+    /// stand before it (mitcad#8138).
+    #[test]
+    fn a_body_is_taken_out_of_the_others() {
+        let bodies = [
+            block([0.0; 3], [1.0; 3]),
+            block([50.0, 0.0, 0.0], [9.0, 9.0, 2.0]),
+            block([0.0, 9.0, 0.0], [1.0; 3]),
+        ];
+        let up = [0.0, 0.0, 1.0];
+        let faces = vec![Vec::new(), vec![cylinder([50.0, 0.0, 7.0], up)], Vec::new()];
+        let surface = BladeSurface::of_each(&bodies, faces);
+        let (one, others) = surface.split(1);
+        let alone = BladeSurface::of(&bodies[1..2], &[cylinder([50.0, 0.0, 7.0], up)]);
+        assert_eq!(one.points, alone.points);
+        assert_eq!(one.triangles, alone.triangles);
+        assert_eq!(one.axes, alone.axes);
+        assert_eq!(one.axes[0].origin, [50.0, 0.0, 7.0]);
+        let rest = BladeSurface::of(&[bodies[0].clone(), bodies[2].clone()], &[]);
+        assert_eq!(others.points, rest.points);
+        assert_eq!(others.triangles, rest.triangles);
+        assert!((surface.parts[1].size - 664f64.sqrt()).abs() < 1e-9);
     }
 
     /// A part listed inside out beside another is not a hole: its triangles

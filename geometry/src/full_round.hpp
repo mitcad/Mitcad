@@ -29,8 +29,12 @@
 // between its edges, or the radius would change along the edges (faces that
 // taper or twist). A full round whose radius varies is not built.
 
+#include <optional>
 #include <string>
 #include <vector>
+
+#include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
 
 #include "mitcad/geometry/dressup.hpp"
 #include "mitcad/geometry/shape.hpp"
@@ -54,6 +58,17 @@ struct FullRound {
 // The full round of the set's edges (FilletSize::FullRound) on the body;
 // throws as above.
 FullRound full_round(const Shape& body, const FilletSet& set);
+
+// How far from `edge` a ball of `radius` rolling along it touches the face
+// `on`, `beyond` the edge's other face (mitcad#8050): the farthest at a
+// quarter, the half and three quarters of the edge, found as the round's
+// circle is, the faces' tangent planes taken again where the ball touches
+// them. r tan(a / 2), a the angle between the faces at the edge, is that
+// distance on flat faces; along a helix's crest the flank leans on away from
+// the edge, and the ball of 1.98807 mm touches the crest 1.99031 from it.
+// None where the ball does not settle.
+std::optional<double> ball_contact(const TopoDS_Edge& edge, const TopoDS_Face& on, const TopoDS_Face& beyond,
+                                   double radius, bool convex);
 
 // The result of a fillet with full rounds (worked out on `body`, the
 // fillet's input) with each middle face's names put onto the faces of the

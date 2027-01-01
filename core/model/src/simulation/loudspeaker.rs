@@ -560,7 +560,7 @@ pub fn inside_key(
             ..values.air_and_walls
         },
     };
-    key_of("loudspeaker-inside-v1", &(own, parts), bodies)
+    key_of("loudspeaker-inside-v2", &(own, parts), bodies)
 }
 
 /// The key of the sound around the box: its outside, its surroundings and

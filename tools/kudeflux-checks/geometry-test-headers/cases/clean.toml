@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+about = "headers that bring what they use"
+want = []
+
+[[args]]
+path = "geometry/tests/check_core.hpp"
+text = '''
+#pragma once
+#include <string>
+'''
+
+[host.files]
+"geometry/tests/port/port_test.hpp" = '''
+#pragma once
+#include <TopoDS_Shape.hxx>
+#include "../check_core.hpp"
+'''

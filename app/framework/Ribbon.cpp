@@ -139,6 +139,8 @@ const QString kSimPrintStrength = QStringLiteral("SIMULATE_PRINT_STRENGTH");
 // The flow studies (mitcad#6074), a tab each after Print Strength.
 const QString kSimAerodynamics = QStringLiteral("SIMULATE_AERODYNAMICS");
 const QString kSimPropeller = QStringLiteral("SIMULATE_PROPELLER");
+const QString kSimWindTurbine = QStringLiteral("SIMULATE_WIND_TURBINE"); // mitcad#8139
+const QString kSimFan = QStringLiteral("SIMULATE_FAN"); // mitcad#8138
 const QString kSimPump = QStringLiteral("SIMULATE_PUMP");
 const QString kSimAirflow = QStringLiteral("SIMULATE_AIRFLOW");
 const QString kSimLoudspeaker = QStringLiteral("SIMULATE_LOUDSPEAKER"); // mitcad#7998
@@ -206,6 +208,11 @@ constexpr int kSimVibrationPage = 31;
 constexpr int kMakeSawPage = 32;
 // Loudspeaker studies (mitcad#7998).
 constexpr int kSimLoudspeakerPage = 33;
+// Wind turbine studies (mitcad#8139), their tab after Propeller in the bar.
+constexpr int kSimWindTurbinePage = 34;
+// Fan studies (mitcad#8138): the last page, its tab after Wind Turbine in the
+// bar.
+constexpr int kSimFanPage = 35;
 // The tabs of a mode (a sketch, a drawing, the Render workspace): their
 // names in the accent colour.
 bool isModeTab(int page) {
@@ -292,6 +299,10 @@ const QString& tabName(int page) {
     return kSimAerodynamics;
   case kSimPropellerPage:
     return kSimPropeller;
+  case kSimWindTurbinePage:
+    return kSimWindTurbine;
+  case kSimFanPage:
+    return kSimFan;
   case kSimPumpPage:
     return kSimPump;
   case kSimAirflowPage:
@@ -372,6 +383,12 @@ int modelPage(const QString& tab) {
   }
   if (tab == kSimPropeller) {
     return kSimPropellerPage;
+  }
+  if (tab == kSimWindTurbine) {
+    return kSimWindTurbinePage;
+  }
+  if (tab == kSimFan) {
+    return kSimFanPage;
   }
   if (tab == kSimPump) {
     return kSimPumpPage;
@@ -2517,6 +2534,9 @@ namespace {
     //: The Simulate workspace's tab of studies of how a fixed-wing aircraft flies: the aircraft, one or in general.
     QT_TRANSLATE_NOOP("RibbonName", "Aircraft"),
     QT_TRANSLATE_NOOP("RibbonName", "Propeller"),
+    QT_TRANSLATE_NOOP("RibbonName", "Wind Turbine"),
+    //: The Simulate workspace's tab: a fan that moves air, axial, ducted or a blower.
+    QT_TRANSLATE_NOOP("RibbonName", "Fan"),
     QT_TRANSLATE_NOOP("RibbonName", "Pump"), QT_TRANSLATE_NOOP("RibbonName", "External Flow"),
     // Aircraft's Test Flight and Flight Modes (mitcad#6077).
     QT_TRANSLATE_NOOP("RibbonName", "Flight"),
@@ -2566,6 +2586,8 @@ const std::pair<const char*, const char*> kTabCaptions[] = {
     {"SIMULATE_PRINT_STRENGTH", "Print Strength"},
     {"SIMULATE_AERODYNAMICS", "Aircraft"},
     {"SIMULATE_PROPELLER", "Propeller"},
+    {"SIMULATE_WIND_TURBINE", "Wind Turbine"},
+    {"SIMULATE_FAN", "Fan"},
     {"SIMULATE_PUMP", "Pump"},
     {"SIMULATE_AIRFLOW", "External Flow"},
     {"SIMULATE_LOUDSPEAKER", "Loudspeaker"},
@@ -3138,6 +3160,10 @@ void Ribbon::createPages() {
   m_pages->addWidget(createPage(kMakeSaw));
   // And the Loudspeaker study's (mitcad#7998).
   m_pages->addWidget(createPage(kSimLoudspeaker));
+  // Wind Turbine (mitcad#8139), after Propeller in the bar.
+  m_pages->addWidget(createPage(kSimWindTurbine));
+  // Fan (mitcad#8138), after Wind Turbine in the bar.
+  m_pages->addWidget(createPage(kSimFan));
 }
 
 void Ribbon::rebuild() {
@@ -3213,7 +3239,8 @@ QStringList Ribbon::modelTabOrder() const {
                                     kAssembly,   kBuild,         kSimStatic,        kSimModal,    kSimBuckling,
                                     kSimThermal, kSimThermalStress, kSimNonlinear,  kSimFatigue,
                                     kSimDrop,    kSimVibration,  kSimTopology,      kSimPrintStrength,
-                                    kSimAerodynamics, kSimPropeller, kSimPump,      kSimAirflow,       kSimLoudspeaker,
+                                    kSimAerodynamics, kSimPropeller, kSimWindTurbine, kSimFan,
+                                    kSimPump,    kSimAirflow,    kSimLoudspeaker,
                                     kMakePrint,  kMakeLaser,     kMakeSaw,          kMakeCnc,
                                     kManage};
   // Those the user hid (mitcad#1975) are left out; Start never is.
@@ -3283,6 +3310,9 @@ void Ribbon::addModelTabs() {
                  ? tr("Aircraft: how a fixed-wing aircraft flies; the drag of other shapes is on the %1 tab")
                        .arg(displayName(kSimAirflow))
              : page == kSimPropellerPage ? tr("Propeller: a propeller's thrust, torque and power, standing still and in flight")
+             : page == kSimWindTurbinePage
+                 ? tr("Wind Turbine: the power an open rotor takes from the wind, its best rotation speed and its start")
+             : page == kSimFanPage ? tr("Fan: the pressure an axial fan, a ducted fan or a blower makes over its flow")
              : page == kSimPumpPage ? tr("Pump: a centrifugal pump impeller's best flow, head, power and suction head")
              : page == kSimAirflowPage ? tr("External Flow: a fluid flowing past the bodies, their drag and lift; not the flow in a pipe")
              : page == kSimLoudspeakerPage
@@ -3307,7 +3337,8 @@ QStringList Ribbon::hideableTabs() {
           kSolid,        kSurface,          kMesh,         kSheetParts,  kAssembly,  kBuild,
           kSimStatic,    kSimModal,         kSimBuckling,  kSimThermal,  kSimThermalStress,
           kSimNonlinear, kSimFatigue,       kSimDrop,      kSimVibration, kSimTopology, kSimPrintStrength,
-          kSimAerodynamics, kSimPropeller,  kSimPump,      kSimAirflow,  kSimLoudspeaker, kMakePrint, kMakeLaser, kMakeSaw,
+          kSimAerodynamics, kSimPropeller,  kSimWindTurbine, kSimFan, kSimPump,   kSimAirflow,  kSimLoudspeaker,
+          kMakePrint,    kMakeLaser,        kMakeSaw,
           kMakeCnc,      kManage});
 }
 
@@ -6594,7 +6625,7 @@ QString Ribbon::workspaceOfTab(const QString& tab) {
   // 19.12.2026), a tab per study type.
   if (tab == kSimStatic || tab == kSimModal || tab == kSimBuckling || tab == kSimThermal ||
       tab == kSimThermalStress || tab == kSimNonlinear || tab == kSimTopology || tab == kSimPrintStrength ||
-      tab == kSimAerodynamics || tab == kSimPropeller || tab == kSimPump || tab == kSimAirflow || tab == kSimLoudspeaker ||
+      tab == kSimAerodynamics || tab == kSimPropeller || tab == kSimWindTurbine || tab == kSimFan || tab == kSimPump || tab == kSimAirflow || tab == kSimLoudspeaker ||
       tab == kSimFatigue || tab == kSimDrop || tab == kSimVibration) {
     return kSimulateWorkspace;
   }
@@ -7996,7 +8027,7 @@ QStringList Ribbon::guideTabs() {
           kStart,        kSolid,       kSurface,    kMesh,        kSheetParts, kAssembly,
           kBuild,        kSimStatic,   kSimModal,   kSimBuckling, kSimThermal, kSimThermalStress,
           kSimNonlinear, kSimFatigue,  kSimDrop,    kSimVibration, kSimTopology, kSimPrintStrength, kSimAerodynamics,
-          kSimPropeller, kSimPump,     kSimAirflow, kSimLoudspeaker, kMakePrint, kMakeLaser,   kMakeSaw,    kMakeCnc,    kManage,
+          kSimPropeller, kSimWindTurbine, kSimFan, kSimPump, kSimAirflow, kSimLoudspeaker, kMakePrint, kMakeLaser,   kMakeSaw,    kMakeCnc,    kManage,
           kSketch,       kDrawing,     kCutSheet,   kDrafting,    kSketchMode, kRender});
 }
 

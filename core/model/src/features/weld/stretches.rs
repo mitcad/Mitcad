@@ -27,8 +27,9 @@
 use mitcad_vec3::{distance, dot, scale};
 
 use super::{
-    Joint, LEG_PIECES, Laid, LegFaces, Miss, Part, Path, SAME_POINT, SECTION_DRIFT, Sections, V3,
-    Values, WeldType, across, drift, laid_at, laid_sections, polygon, section_of, section_places,
+    Joint, LEG_PIECES, Laid, LegFaces, Miss, Part, Path, SAME_POINT, SECTION_DRIFT, Section,
+    Sections, V3, Values, WeldType, across, drift, fillet_outline, laid_at, laid_sections, polygon,
+    section_of, section_places,
 };
 use crate::kernel::Kernel;
 use crate::profile::{ProfileRegion, SegmentGeometry};
@@ -501,11 +502,16 @@ pub(super) fn laid_of<K: Kernel>(
     let gaps = left_out(&laid, length);
     // The whole edge with the faces at one angle all along (an upright face
     // on a flat plate): the section carried along lies on them everywhere.
+    // (Its legs alone are compared, mitcad#8210.)
+    let Some((_, outline)) = fillet_outline(legs, joint.d1(), joint.d2()) else {
+        return Ok(Err(Miss::NoOutline));
+    };
+    let carried = Section::new(carried.frame, outline);
     let drifts = |s: &Stretch| {
         s.along
             .iter()
-            .flat_map(|along| &along.laid)
-            .any(|(at, here)| drift(carried, &joint.path.motion(*at), here) > SECTION_DRIFT)
+            .flat_map(|along| along.laid.iter().zip(&along.bare))
+            .any(|((at, _), here)| drift(&carried, &joint.path.motion(*at), here) > SECTION_DRIFT)
     };
     if gaps.is_empty() && !laid.iter().any(drifts) {
         laid = vec![whole];

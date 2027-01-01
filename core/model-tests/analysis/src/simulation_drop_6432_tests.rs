@@ -201,6 +201,160 @@ fn a_fall_is_told_solved_shown_and_reported() {
     assert_eq!(after["current"], json!(false));
 }
 
+/// The 30 mm cube of mitcad#8063 with the drop study D from one meter.
+fn cube(material: &str, mesh: Value) -> Document<MockKernel> {
+    let mut doc = Document::new(MockKernel::default());
+    doc.kernel().box_faces.set(true);
+    doc.kernel().box_face_outlines.set(true);
+    for step in [
+        json!({"cmd": "add_feature", "def": {"type": "box", "plane": "xy",
+            "corner": [0, 0], "length": 30, "width": 30, "height": 30,
+            "operation": "new_body"}}),
+        json!({"cmd": "set_body_material", "uid": "F1.b0", "material": material}),
+        json!({"cmd": "add_simulation_study", "name": "D", "kind": "drop",
+            "bodies": ["F1.b0"], "mesh": mesh, "drop": {"height": 1000}}),
+    ] {
+        command(&mut doc, step);
+    }
+    doc
+}
+
+/// What is told of D's solve before it is meshed.
+fn forecast(doc: &Document<MockKernel>) -> Value {
+    query(
+        doc,
+        json!({"query": "simulation_mesh_estimate", "study": "D"}),
+    )["solve"]
+        .clone()
+}
+
+fn number(value: &Value) -> f64 {
+    value.as_f64().unwrap_or_else(|| panic!("{value}"))
+}
+
+/// The cube at 8 mm (mitcad#8063): what is told is the whole planned time,
+/// says so, and stays that after the solve, whose own numbers are smaller.
+#[test]
+fn a_forecast_is_of_the_whole_planned_time() {
+    let mut doc = cube("abs", json!({"max_size": 8}));
+    let before = forecast(&doc);
+    assert_eq!(before["automatic"], json!(true), "{before}");
+    let words = before["in_words"].as_str().unwrap();
+    assert!(
+        words.ends_with("if the whole planned time is solved"),
+        "{words}"
+    );
+
+    command(
+        &mut doc,
+        json!({"cmd": "solve_simulation_study", "name": "D"}),
+    );
+    let results = query(&doc, json!({"query": "simulation_results", "study": "D"}));
+    let drop = &results["drop"];
+    assert_eq!(drop["automatic"], json!(true));
+    let planned = number(&before["end"]);
+    assert!(
+        (number(&drop["planned"]) / planned - 1.0).abs() < 0.01,
+        "{planned} {}",
+        drop["planned"]
+    );
+    assert!(number(&drop["end"]) < planned, "{}", drop["end"]);
+    assert!(
+        number(&drop["steps"]) < number(&before["steps"]),
+        "{} {before}",
+        drop["steps"]
+    );
+    let pieces = number(&before["linear_elements"]) / number(&drop["linear_elements"]);
+    assert!((0.6..1.7).contains(&pieces), "{pieces}");
+    assert_eq!(forecast(&doc), before, "the same after the solve");
+}
+
+/// The step told before the mesh is near the one its mesh starts with: for
+/// the four cases of mitcad#8063, whose steps were 10 to 20 times too short,
+/// and for a mesh that is really finer on one face.
+#[test]
+fn a_forecasts_step_is_near_its_meshs() {
+    // The first moments: the steps are still the mesh's own.
+    const STEPS: f64 = 20.0;
+    let near = |doc: &mut Document<MockKernel>, case: &str| {
+        let told = forecast(doc);
+        let (step, end) = (number(&told["step"]), number(&told["end"]));
+        let whole = number(&told["steps"]) - end / step;
+        assert!((-1e-6..1.0 + 1e-6).contains(&whole), "{case}: {told}");
+        let time = STEPS * step;
+        command(
+            doc,
+            json!({"cmd": "edit_simulation_study", "name": "D",
+                "drop": {"height": 1000, "time": time, "frames": 1}}),
+        );
+        // The time given is the one told, and no longer a bound.
+        let given = forecast(doc);
+        assert_eq!(given["automatic"], json!(false), "{case}");
+        assert!((number(&given["end"]) / time - 1.0).abs() < 1e-9, "{case}");
+        assert_eq!(given["step"], told["step"], "{case}");
+        assert!(
+            !given["in_words"].as_str().unwrap().contains("planned"),
+            "{case}: {given}"
+        );
+        let solved = command(doc, json!({"cmd": "solve_simulation_study", "name": "D"}));
+        let made = time / number(&solved["drop"]["steps"]);
+        assert!(
+            step < 3.0 * made && made < 3.0 * step,
+            "{case}: {step} s told, {made} s made"
+        );
+        command(
+            doc,
+            json!({"cmd": "edit_simulation_study", "name": "D", "drop": {"height": 1000}}),
+        );
+        told
+    };
+    let resize = |doc: &mut Document<MockKernel>, mesh: Value| {
+        command(
+            doc,
+            json!({"cmd": "edit_simulation_study", "name": "D", "mesh": mesh}),
+        );
+    };
+    let mut doc = cube("abs", json!({"max_size": 8}));
+    let coarse = near(&mut doc, "ABS 8 mm");
+    resize(
+        &mut doc,
+        json!({"max_size": 8, "local": [{"faces": ["F1:top"], "size": 2}]}),
+    );
+    let refined = near(&mut doc, "ABS 8 mm, 2 mm on the top");
+    assert!(
+        number(&refined["step"]) < 0.5 * number(&coarse["step"]),
+        "{refined} {coarse}"
+    );
+    resize(&mut doc, json!({"max_size": 3}));
+    near(&mut doc, "ABS 3 mm");
+    resize(&mut doc, json!({"max_size": 5}));
+    let abs = near(&mut doc, "ABS 5 mm");
+    command(
+        &mut doc,
+        json!({"cmd": "set_body_material", "uid": "F1.b0", "material": "steel"}),
+    );
+    let steel = near(&mut doc, "Steel 5 mm");
+
+    // The clock follows the work: the same elements at the same pace, which
+    // is measured once in a process.
+    assert_eq!(steel["linear_elements"], abs["linear_elements"]);
+    let ratio = |key: &str| number(&steel[key]) / number(&abs[key]);
+    assert!(
+        (ratio("seconds") / ratio("steps") - 1.0).abs() < 1e-9,
+        "{steel} {abs}"
+    );
+    // Heavier elements: the step asked for.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_simulation_study", "name": "D",
+            "drop": {"height": 1000, "mass_scaling": 1e-6}}),
+    );
+    let scaled = forecast(&doc);
+    assert_eq!(scaled["step"], json!(1e-6), "{scaled}");
+    let whole = number(&scaled["steps"]) - number(&scaled["end"]) / 1e-6;
+    assert!((-1e-6..1.0 + 1e-6).contains(&whole), "{scaled}");
+}
+
 /// A design saved with a Drop1 (mitcad#7166) opens with that name and its
 /// results current; a new study beside it is DropTest1.
 #[test]

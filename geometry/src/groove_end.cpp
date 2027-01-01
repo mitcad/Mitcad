@@ -599,6 +599,8 @@ ShapePtr rounded_groove_end(const std::string& feature, const Shape& body, int e
   } catch (const Standard_Failure& failure) {
     trace("the geometry kernel threw: %s", failure.what());
     return nullptr;
+  } catch (const std::bad_alloc&) {
+    throw;
   } catch (const std::exception& error) {
     trace("threw: %s", error.what());
     return nullptr;

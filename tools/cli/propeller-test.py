@@ -24,6 +24,8 @@ tools/propeller-reference.py, which shares no code with MitCad's.
 - validation: what makes no propeller is refused in words and leaves nothing;
   a parameter that breaks the propeller is mended by the old value.
 - study: the bodies in a Propeller study, with its own corrections.
+- turbine: a wind turbine read and solved by a Wind Turbine study, against the
+  propeller of the same chords (mitcad#8139).
 - mcp: made and edited by the commands an agent has, with the reference's
   own examples, tool schemas and refusals.
 """
@@ -130,7 +132,7 @@ class Session:
 
     def tool(self, name, arguments):
         result = self.call(name, arguments)
-        check(not result.get("isError"), f"{name} {json.dumps(arguments)}: {result}")
+        check(not result.get("isError"), f"{name}: {result} to {json.dumps(arguments)}")
         return result.get("structuredContent", {})
 
     def close(self):
@@ -168,7 +170,7 @@ class Design:
                                                      "command": command})
         content = result.get("structuredContent", {})
         check(result.get("isError") and words in json.dumps(result) and not content.get("applied"),
-              f"{json.dumps(command)}: not refused with \"{words}\": {result}")
+              f"not refused with \"{words}\": {result} to {json.dumps(command)}")
 
     def good(self, uid):
         feature = self.query({"query": "feature", "uid": uid})
@@ -197,8 +199,12 @@ class Design:
         return {body["uid"]: body for body in found or []}
 
     def faces(self, body):
-        faces = items(self.query({"query": "faces", "body": body}), "faces")
-        return sorted(name for face in faces for name in face["names"])
+        """The names of its faces, all of them."""
+        return sorted(name for face in self.face_list(body) for name in face["names"])
+
+    def face_list(self, body, **fields):
+        """Every face: a request that sets no `most` gets the first 40 over MCP."""
+        return items(self.query({"query": "faces", "body": body, "most": 10000, **fields}), "faces")
 
     def parameters(self):
         found = items(self.query({"query": "parameters"}), "parameters")
@@ -706,6 +712,22 @@ def recompute(session):
     design.edit(uid, count=3)
     stands("the count")
 
+    # A wind turbine and a propeller again (mitcad#8139): the same chords, the
+    # sections as large, the names and the definition as they were.
+    kept, named = design.good(uid), design.parameters()
+    before = design.bodies()["F1.b1"]["volume"]
+    design.edit(uid, used_as="wind_turbine")
+    stands("a wind turbine")
+    check(design.blade(uid)["wind_direction"] == [0, 0, -1], "where the wind blows to")
+    near(design.bodies()["F1.b1"]["volume"], before, 2e-3, "the wind turbine's blade")
+    near(design.cut("F1.b1", 82.5)["area"], 38 ** 2 * abs(reference.area(
+        reference.ring(reference.naca(0.04, 0.4, 0.12), 0.25))), AREA_SHARE, "its named chord")
+    check(design.parameters() == named, "the parameters of a wind turbine")
+    design.edit(uid, used_as=None)
+    stands("a propeller again")
+    check(design.good(uid) == kept and design.parameters() == named, "the propeller again")
+    near(design.bodies()["F1.b1"]["volume"], before, 1e-9, "the propeller's blade again")
+
     # Another profile and tip.
     before = design.bodies()["F1.b1"]["volume"]
     design.edit(uid, profile=NACA_0018)
@@ -886,6 +908,131 @@ def study(session):
           "another propeller's results are not current")
 
 
+# ---- turbine ----
+
+def wind_turbine(**fields):
+    """A rotor of 900 mm for a tip speed ratio of about 6; None takes a field
+    away."""
+    definition = {
+        "type": "propeller", "used_as": "wind_turbine", "plane": "xy", "diameter": "900 mm",
+        "count": 3, "hub_diameter": "100 mm", "hub_length": "70 mm", "profile": NACA_4412,
+        "stations": [airfoil(90, 70, blade_angle="24 deg"), airfoil(200, 64, blade_angle="9.5 deg"),
+                     airfoil(320, 48, blade_angle="4.5 deg"), airfoil(430, 32, blade_angle="2 deg")],
+        "tip": {"type": "elliptical", "length": "12 mm"}, "operation": "new_body"}
+    definition.update(fields)
+    return {key: value for key, value in definition.items() if value is not None}
+
+
+def turbine(session):
+    """A wind turbine of Propeller in a Wind Turbine study (mitcad#8139): read
+    back with the reader's own tolerances, solved, against the propeller of the
+    same chords, and what is refused."""
+    study, point = "WindTurbine1", {"wind_speed": 8, "rotation_speed": 900}
+
+    def solved(design, **fields):
+        design.command({"cmd": "edit_simulation_study", "name": study,
+                        "wind_turbine": {**point, **fields}})
+        design.command({"cmd": "solve_simulation_study", "name": study})
+        found = design.query({"query": "simulation_results", "study": study})
+        check(found["solved"] and found["current"], f"{found}")
+        return found
+
+    # Of curved plates, as thick all along, whose square rear edge must not be
+    # taken for the front one (W-559), and of airfoils.
+    plates = [{**station, "section": {"type": "plate", "chord": station["section"]["chord"],
+                                      "thickness": 2, "camber_ratio": 0.04}}
+              for station in wind_turbine()["stations"]]
+    for turns, fields in [("counterclockwise", {"stations": plates, "tip": {"type": "flat"}}),
+                          ("clockwise", {"stations": plates, "tip": {"type": "flat"}}),
+                          ("counterclockwise", {}), ("clockwise", {})]:
+        design = Design(session)
+        uid = design.add(wind_turbine(rotation=turns, **fields))
+        name = design.command({"cmd": "add_simulation_study", "kind": "wind_turbine",
+                               "bodies": list(design.bodies())})["name"]
+        check(name == study, name)
+        source = design.blade(uid)
+        found = design.query({"query": "simulation_blade", "study": study})
+        check(found["blades"] == source["blades"] == 3, f"{found['blades']} blades")
+        check(found["rotation"] == source["rotation"] == turns, f"{found['rotation']}")
+        within(found["diameter"], 900, 0.5, "the diameter read")
+        check(source["wind_direction"] == [0, 0, -1], f"{source['wind_direction']}")
+        for read, wanted in zip(found["wind_direction"], source["wind_direction"]):
+            within(read, wanted, 1e-3, "where the wind blows to")
+        read = [s for s in found["stations"] if 120 <= s["radius"] <= 420]
+        check(len(read) >= 8, f"{len(read)} stations read")
+        for station in read:
+            section = design.blade(uid, radii=[station["radius"]])["sections"][0]
+            near(station["chord"], section["chord"], 0.05, f"the chord at {station['radius']}")
+            within(station["twist"], section["blade_angle_deg"], 2.0, f"twist at {station['radius']}")
+            check(0.03 < station["camber"] < 0.05, f"camber {station['camber']}")
+        check("wrong way" not in " ".join(found["notes"]), f"{found['notes']}")
+        check(("The round one is taken" in " ".join(found["notes"])) == bool(fields),
+              f"{found['notes']}")
+
+    # What is not set yet, and what the method does not hold for.
+    design.refused({"cmd": "solve_simulation_study", "name": study}, "there is no wind")
+    design.command({"cmd": "edit_simulation_study", "name": study,
+                    "wind_turbine": {**point, "rotation_speed": 9000}})
+    design.refused({"cmd": "solve_simulation_study", "name": study}, "times the speed of sound")
+
+    result = solved(design)
+    curve, best = result["over_tip_speed_ratio"], result["best"]
+    check(0 < result["power"] <= best["power"] and best["power_coefficient"] < 16 / 27, f"{best}")
+    check(best in curve and all(row["power_coefficient"] <= best["power_coefficient"] for row in curve),
+          "the best rotation speed is the top of its curve")
+    check(4 < best["tip_speed_ratio"] < 8, f"{best}")
+    check(result["starting_torque"] > 0, f"{result['starting_torque']}")
+    near(solved(design, rotation_speed=best["rotation_speed"])["power"], best["power"], 1e-6,
+         "the power at the best rotation speed")
+    for key in ("over_wind", "over_wind_at_best"):
+        winds = [row["wind_speed"] for row in result[key]]
+        check(len(winds) > 10 and winds == sorted(winds) and 8 in winds, f"{key}: {winds}")
+    field = design.query({"query": "simulation_field", "study": study})
+    check(field["quantity"] == "power_per_length" and field["max"] > 0, f"{field['quantity']}")
+    design.command({"cmd": "keep_simulation_result", "name": study, "result": "Turbine"})
+
+    # The other side asked for, which leaves the study as it is.
+    asked = design.query({"query": "simulation_blade", "study": study,
+                          "wind_turbine": {"wind_from_other_side": True}})
+    check(asked["wind_direction"][2] > 0.999 and "wrong way" in " ".join(asked["notes"]), f"{asked['notes']}")
+    kept = design.query({"query": "simulation_blade", "study": study})
+    check(kept["wind_direction"][2] < -0.999, f"{kept['wind_direction']}")
+
+    # The wind from the other side, and the propeller of the same chords.
+    turned = solved(design, wind_from_other_side=True)
+    check(turned["wind_direction"][2] > 0.999 and turned["rotation"] == "counterclockwise",
+          f"{turned['wind_direction']}, {turned['rotation']}")
+    check((turned["best"] or {"power": 0})["power"] < 0.5 * best["power"], f"{turned['best']}")
+    # It gives less from either side, more from the one found, and bulges
+    # toward the wind that blows down.
+    design.edit(uid, used_as=None)
+    check(not design.query({"query": "simulation_results", "study": study})["current"],
+          "another rotor's results are not current")
+    given, other = solved(design), solved(design, wind_from_other_side=True)
+    most, less = (rotor["best"]["power"] if rotor["best"] else 0 for rotor in (given, other))
+    check(less <= most < 0.95 * best["power"] and most > 0, f"{less}, {most}, {best['power']}")
+    check(given["wind_direction"][2] * other["wind_direction"][2] < -0.999,
+          f"{given['wind_direction']}, {other['wind_direction']}")
+    for rotor in (given, other):
+        check(("cambered the wrong way" in " ".join(rotor["notes"])) == (rotor["wind_direction"][2] < 0),
+              f"{rotor['wind_direction']}: {rotor['notes']}")
+
+    # No rotor, and a ring round the tips.
+    ringed = Design(session)
+    ringed.command({"cmd": "add_simulation_study", "kind": "wind_turbine", "wind_turbine": point,
+                    "bodies": [f"{ringed.add(wind_turbine())}.b0"]})
+    round_tips = ringed.add({"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 920,
+                             "height": 40, "symmetric": True, "operation": "new_body"})
+    ringed.add({"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 880, "height": 50,
+                "symmetric": True, "operation": "cut", "participants": [f"{round_tips}.b0"]})
+    ringed.command({"cmd": "edit_simulation_study", "name": study,
+                    "bodies": ["F1.b0", f"{round_tips}.b0"]})
+    ringed.refused({"cmd": "solve_simulation_study", "name": study},
+                   "a ring closes the blades' tips: only open wind turbines are calculated")
+    ringed.command({"cmd": "edit_simulation_study", "name": study, "bodies": [f"{round_tips}.b0"]})
+    ringed.refused({"cmd": "solve_simulation_study", "name": study}, "the axis was not found")
+
+
 # ---- mcp ----
 
 def examples(text):
@@ -954,7 +1101,7 @@ def agent(session):
 
 CASES = {"generator": generator, "blade": blade_case, "bodies": check_bodies,
          "blend": blend_case, "tips": check_tips, "join": join_case, "recompute": recompute,
-         "validation": validation, "study": study, "mcp": agent}
+         "validation": validation, "study": study, "turbine": turbine, "mcp": agent}
 
 
 def main():

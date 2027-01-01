@@ -59,9 +59,6 @@ double volume_of(const Shape& shape) {
 
 bool valid(const Shape& shape) { return BRepCheck_Analyzer(shape.occt()).IsValid(); }
 
-// (check.hpp's extrude, circle and faces_named are defined in test_main.cpp,
-// which only test_geometry links: this bundle has its own.)
-
 // The regions extruded along +Z from z = start to z = end.
 ShapePtr prism_z(const std::string& feature, std::vector<Region> regions, double start, double end) {
   ExtrudeSpec spec;

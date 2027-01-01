@@ -84,6 +84,31 @@ fn a_move_in_the_project_rewrites_the_links_of_closed_designs() {
         "local_changes",
     );
     assert!(error_text(&answer).contains("b.mitcad"), "{answer}");
+    // So is a design of a newer MitCad, whose links are not known.
+    let root = repo.root();
+    let pin = fs::read_to_string(root.join("parts/pin.mitcad")).unwrap();
+    let mut newer: Value = serde_json::from_str(&pin).unwrap();
+    newer["version"] = json!(1_000_000);
+    let file = root.join("newer.mitcad");
+    fs::write(&file, newer.to_string()).unwrap();
+    let answer = refused(
+        &repo,
+        json!({"cmd": "move", "from": "parts/pin.mitcad", "to": "parts/bolt.mitcad"}),
+        "local_changes",
+    );
+    assert!(error_text(&answer).contains("newer.mitcad"), "{answer}");
+    fs::remove_file(file).unwrap();
+
+    // Only the designs that link the moved one are read whole: the others
+    // are megabytes each in a real project (mitcad#8188).
+    fs::write(root.join("c.mitcad"), &pin).unwrap();
+    repo.whole_reads.set(0);
+    let answer = one_version(
+        &repo,
+        json!({"cmd": "move", "from": "c.mitcad", "to": "d.mitcad"}),
+    );
+    assert_eq!(answer["links_updated"], json!([]));
+    assert_eq!(repo.whole_reads.take(), 0);
 
     let answer = one_version(
         &repo,
@@ -93,6 +118,7 @@ fn a_move_in_the_project_rewrites_the_links_of_closed_designs() {
         answer["links_updated"],
         json!(["b.mitcad", "frames/a.mitcad"])
     );
+    assert_eq!(repo.whole_reads.take(), 2);
     assert_eq!(links(&repo, "frames/a.mitcad"), ["../parts/bolt.mitcad"]);
     one_version(
         &repo,
@@ -103,7 +129,6 @@ fn a_move_in_the_project_rewrites_the_links_of_closed_designs() {
 
     // The component is not renamed with the file, but still follows its
     // design's component name once that has one (mitcad#7917).
-    let root = repo.root();
     let b = root.join("b.mitcad");
     let name = |doc: &Document<MockKernel>| doc.assembly().name("C1".parse().unwrap());
     let mut opened = Document::load_design(&b, MockKernel::default()).unwrap();

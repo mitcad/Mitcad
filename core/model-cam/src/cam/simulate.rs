@@ -96,6 +96,10 @@ pub struct PlaybackQuery {
     /// the whole setup when left out.
     #[serde(default)]
     pub operations: Option<Vec<u32>>,
+    /// The operations a selection's `earlier` stock is cut by, in place of
+    /// those the setup has before it (a file of `cam_post_split`).
+    #[serde(default)]
+    pub after: Option<Vec<u32>>,
     /// The stock a selection starts from: as the setup's operations it
     /// leaves out before its last one leave it (the default), or the raw
     /// stock.
@@ -132,7 +136,7 @@ pub struct PlaybackCompare {
 /// The post gate's choices (hole-making plan H8): asked, a milling program
 /// is written only when the problems Simulate finds in it (simulation S5)
 /// are none, unless the user writes it anyway (which checks it too).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct PostGate {
     /// Checked first (Post Process asks; scripts and tests may leave it
     /// out and post as before).
@@ -144,6 +148,10 @@ pub struct PostGate {
     /// Stock Detail, so that Post finds what Simulate shows.
     pub resolution: Option<f64>,
     pub max_nodes: Option<usize>,
+    /// The operations that run before the ones posted, in place of those
+    /// the setup has before them (a file of `cam_post_split`): what the
+    /// check starts from and the program's name counts.
+    pub after: Option<Vec<u32>>,
 }
 
 /// The stock a selection's playback starts from.

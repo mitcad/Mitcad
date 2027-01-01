@@ -16,7 +16,14 @@
 #   6. Opened again, a line drawn, its chain still running with the Length
 #      field untouched: Ctrl+Z ends the chain and takes the line back,
 #      Ctrl+Y brings it again (mitcad#7294). Cancel Sketch: the sketch as
-#      it was.
+#      it was. While it is open its row's menu has no Delete.
+#   7. Delete in its row's menu (mitcad#8160): the sketch and its row go in
+#      one undo step that names it; Undo brings it back whole.
+#   8. A click on its row, which selects its view on the sheet, then the
+#      Delete key: the sketch goes, not the view.
+#   9. The view's row added with Ctrl: both go in one undo step.
+#  10. A click on its row while Drawing2 is open, which opens Drawing1, then
+#      the Delete key: again the sketch goes, not the view.
 # Sheet points are in sheet millimetres (y up), clear of the view and of
 # the sketch's axes.
 # Run by tools/ui-drawing-sketch-editor-test.sh (Linux, hidden Xvfb).
@@ -130,6 +137,10 @@ mark
 dblclick-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
 wait-log '^Drawing sketch editor: opened Sketch1 '
 wait-idle
+mark
+context-menu-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at ' cancel
+wait-log '^Drawings card menu: Edit Sketch [|] Hide$'
+wait-idle
 command sketch.line
 wait-log '^Sketch tool Line'
 drawing-sheet-click 110 200
@@ -160,4 +171,107 @@ expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}
 expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'dimensions.0.value' '^15( mm)?$'
 expect-model-text '{"query":"document"}' 'undo' '^Edit Sketch1$'
 expect-no-log '^Sketch command .* refused'
+
+# 7. Delete from its row's menu, and Undo.
+capture-undo-depth sketched
+mark
+context-menu-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at ' 'Delete'
+wait-log '^Drawings card menu: Edit Sketch [|] Hide [|] Delete$'
+wait-log '^Drawings card delete Sketch1$'
+wait-log '^Drawing command: (?=.*"cmd":"delete_drawing_sketch")(?=.*"sketch":1[,}])(?=.*"view":1[,}])'
+wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 1$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${sketched} 1
+expect-model-text '{"query":"document"}' 'undo' '^Delete Sketch1 from view 1 of Drawing1$'
+mark
+key ctrl+z
+wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 1 \{Sketch1\}$'
+wait-idle
+expect-undo-depth ${sketched} 0
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1}' 'dimensions.0.value' '^15( mm)?$'
+expect-model-text '{"query":"drawing_sketch","drawing":"D1","view":1,"sketch":1,"form":"sketch"}' 'constraints.type=horizontal.type' '^horizontal$'
+
+# 8. The Delete key. A person's click gives the card's list the keyboard,
+#    the driver's does not.
+focus-widget drawingsList
+mark
+click-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing view 1 selected$'
+wait-log '^Drawings card selected Sketch1$'
+wait-idle
+expect-focus-widget drawingsList
+mark
+key Delete
+wait-log '^Drawings card delete Sketch1$'
+wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 1$'
+wait-log '^Drawings card selected the sheet$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${sketched} 1
+mark
+key ctrl+z
+wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 1 \{Sketch1\}$'
+wait-idle
+
+# 9. With its view, in one undo step.
+focus-widget drawingsList
+mark
+click-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawings card selected Sketch1$'
+wait-idle
+mark
+click-logged '^Drawings card Drawing1/Sheet1 . Base View 1 at ' left ctrl
+wait-log '^Drawings card chose D1 sheet 1: Base View 1, Sketch1$'
+wait-idle
+expect-focus-widget drawingsList
+mark
+key Delete
+wait-log '^Drawings card delete Base View 1, Sketch1$'
+wait-log '^Drawing command: \[(?=.*"cmd":"delete_drawing_sketch")(?=.*"cmd":"delete_drawing_view")'
+wait-log '^Drawings card sheet 1: Frame [|] Title Block$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${sketched} 1
+mark
+key ctrl+z
+wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 1 \{Sketch1\}$'
+wait-idle
+
+# 10. The same key when the click had to open the sketch's drawing, which
+#     gives the sheet the keyboard: the list has it again, and the sketch
+#     goes, not its view. Sheet1, folded and unfolded by hand, stays unfolded
+#     while Drawing2 is open.
+mark
+model-command '{"cmd": "add_drawing", "size": "A3"}'
+wait-log '^Drawings card Drawing2/Sheet1 at '
+wait-idle
+capture-undo-depth two
+focus-widget drawingsList
+click-logged '^Drawings card Drawing1/Sheet1 at '
+wait-idle
+key Left
+key Right
+wait-idle
+mark
+click-logged '^Drawings card Drawing2/Sheet1 at '
+wait-log '^Drawing opened: D2 Drawing2, sheet 1 of 1'
+wait-log '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-idle
+focus-widget drawingsList
+mark
+click-logged '^Drawings card Drawing1/Sheet1 . Sketch1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 selected$'
+wait-log '^Drawings card selected Sketch1$'
+wait-idle
+expect-focus-widget drawingsList
+mark
+key Delete
+wait-log '^Drawings card delete Sketch1$'
+wait-log '^Drawings card sheet 1: Frame [|] Title Block [|] Base View 1$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${two} 1
+expect-model-text '{"query":"document"}' 'undo' '^Delete Sketch1 from view 1 of Drawing1$'
 expect-never 'TestDriver: FAIL'

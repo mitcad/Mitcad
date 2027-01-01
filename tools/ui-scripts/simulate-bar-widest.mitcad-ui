@@ -77,6 +77,16 @@ wait-log '^Ribbon tab shown: SIMULATE_PROPELLER$'
 wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'
 wait-idle
 mark
+ribbon-tab SIMULATE_WIND_TURBINE
+wait-log '^Ribbon tab shown: SIMULATE_WIND_TURBINE$'
+wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'
+wait-idle
+mark
+ribbon-tab SIMULATE_FAN
+wait-log '^Ribbon tab shown: SIMULATE_FAN$'
+wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'
+wait-idle
+mark
 ribbon-tab SIMULATE_PUMP
 wait-log '^Ribbon tab shown: SIMULATE_PUMP$'
 wait-log '^Ribbon button simulate[.]solve at ([0-9]{1,3}|100[0-9]),'

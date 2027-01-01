@@ -22,6 +22,7 @@ use crate::expr::ParamKind;
 use crate::ids::EntityUid;
 use crate::known_solve::{KnownSolve, solve_reading};
 use crate::values::ValueInput;
+use mitcad_model_base::tolerance::Tolerance;
 
 // Break and Split at Point (mitcad#2108).
 mod breaks;
@@ -990,6 +991,26 @@ impl SketchEdit<'_> {
             return Err("the position must be finite".to_owned());
         }
         self.def.dimensions[i].text = Some(at);
+        Ok(())
+    }
+
+    /// Gives a dimension its own tolerance (mitcad#8219), or takes it off:
+    /// the checks and words are an annotation's. It moves nothing.
+    pub fn set_tolerance(
+        &mut self,
+        id: ConstraintUid,
+        tolerance: Option<Tolerance>,
+    ) -> Result<(), String> {
+        if self.def.offsets.iter().any(|o| o.id == id) {
+            return Err(
+                "the distance label of an offset is no dimension and has no tolerance".to_owned(),
+            );
+        }
+        let i = self.dimension_index(id)?;
+        if let Some(tolerance) = &tolerance {
+            tolerance.check(!self.def.dimensions[i].kind.is_angular())?;
+        }
+        self.def.dimensions[i].tolerance = tolerance;
         Ok(())
     }
 
@@ -3662,8 +3683,10 @@ impl SketchEdit<'_> {
     /// corners). Circular arcs and conics count as lines do. Each
     /// corner gets an arc of `radius` as in [`SketchEdit::fillet`]; the
     /// first arc has the radius dimension and the others are Equal to it,
-    /// so the one dimension drives them all. Two lines without a shared
-    /// end are one corner where they meet. The arcs are returned in the
+    /// so the one dimension drives them all. Two ends held
+    /// together, as Trim leaves them, are a corner too, and both stay
+    /// (mitcad#8174). Two lines alone whose ends are neither shared nor
+    /// held are one corner where they meet. The arcs are returned in the
     /// order of the corners.
     pub fn fillet_corners(
         &mut self,
@@ -3855,6 +3878,61 @@ impl SketchEdit<'_> {
         })
     }
 
+    /// The other line of a corner of two lines at the end `p` of the line
+    /// `x` that no other curve shares, with its end held to `p`
+    /// ([`SketchEdit::held_ends`]), as Trim leaves it (mitcad#8174). With
+    /// `among` only those curves count. None where a third curve ends too:
+    /// that place is no corner of two.
+    fn held_line(
+        &self,
+        p: EntityUid,
+        x: EntityUid,
+        among: Option<&[EntityUid]>,
+    ) -> Option<(EntityUid, EntityUid)> {
+        match self.ends_together(p, x, among)[..] {
+            [_, (y, q)] if q != p && self.is_line(y) => Some((y, q)),
+            _ => None,
+        }
+    }
+
+    /// The curves, drawn or construction as `x` is, that end at one place
+    /// with the end `p` of `x`, each with its end there and `x` first: those
+    /// that share a point, and those whose ends are held to one of these
+    /// ([`SketchEdit::held_ends`]). With `among` only those curves count.
+    fn ends_together(
+        &self,
+        p: EntityUid,
+        x: EntityUid,
+        among: Option<&[EntityUid]>,
+    ) -> Vec<(EntityUid, EntityUid)> {
+        let mut found = vec![(x, p)];
+        let Some(entity) = self.def.entity(x) else {
+            return found;
+        };
+        let mut next = 0;
+        while let Some(&(curve, at)) = found.get(next) {
+            next += 1;
+            for e in &self.def.entities {
+                if e.construction != entity.construction
+                    || among.is_some_and(|curves| !curves.contains(&e.id))
+                    || found.iter().any(|&(f, _)| f == e.id)
+                {
+                    continue;
+                }
+                let Some((s, t)) = e.kind.ends() else {
+                    continue;
+                };
+                if let Some(q) = [s, t]
+                    .into_iter()
+                    .find(|&q| q == at || self.held_ends(at, q, curve, e.id))
+                {
+                    found.push((e.id, q));
+                }
+            }
+        }
+        found
+    }
+
     /// The end of `curve` at the corner `at` of `curve` and `other`: `at`
     /// itself, or the end of `curve` held to it ([`SketchEdit::held_ends`]).
     fn corner_end(
@@ -4005,14 +4083,15 @@ impl SketchEdit<'_> {
 
     /// The corners (pairs of lines or circular arcs, with the point where
     /// they end together) that `curves` and `points` name for
-    /// [`SketchEdit::fillet_corners`], each once. With `lines` (Sketch
-    /// Chamfer, mitcad#3942), two lines whose ends are held together are a
-    /// corner too, and a point's refusal names the corner of two lines.
+    /// [`SketchEdit::fillet_corners`], each once. Two ends held together
+    /// are a corner too ([`SketchEdit::held_partner`],
+    /// [`SketchEdit::held_line`]). For a `chamfer` (mitcad#3942) a point's
+    /// refusal names the corner of two lines.
     fn corners_of(
         &self,
         curves: &[EntityUid],
         points: &[EntityUid],
-        lines_held: bool,
+        chamfer: bool,
     ) -> Result<Vec<FilletCorner>, String> {
         let mut lines: Vec<EntityUid> = Vec::new();
         for &c in curves {
@@ -4063,7 +4142,7 @@ impl SketchEdit<'_> {
         for &x in &lines {
             let (s, e) = self.fillet_ends(x)?;
             for p in [s, e] {
-                let Some((y, q)) = self.held_partner(p, x, lines_held) else {
+                let Some((y, q)) = self.held_partner(p, x, chamfer) else {
                     continue;
                 };
                 let alone = |p: EntityUid, c: EntityUid| ending[&(p, construction(c))].len() == 1;
@@ -4078,6 +4157,21 @@ impl SketchEdit<'_> {
                 if self.is_fillet_corner(x, y, p)? {
                     at.extend([p, q]);
                     corners.push((x, y, Some(p)));
+                }
+            }
+        }
+        // Two of the lines held together the same way (mitcad#8174).
+        if !chamfer {
+            for &x in lines.iter().filter(|&&l| self.is_line(l)) {
+                let (s, e) = self.fillet_ends(x)?;
+                for p in [s, e] {
+                    let Some((y, q)) = self.held_line(p, x, Some(&lines)) else {
+                        continue;
+                    };
+                    if !at.contains(&p) && !at.contains(&q) && self.is_fillet_corner(x, y, p)? {
+                        at.extend([p, q]);
+                        corners.push((x, y, Some(p)));
+                    }
                 }
             }
         }
@@ -4108,15 +4202,16 @@ impl SketchEdit<'_> {
                 drawn
             };
             let rounds = |e: &Entity| can_fillet(&e.kind);
+            let no_corner = |e: String| {
+                crate::said(
+                    format!("the point is no corner: {}", notice_message(&e)),
+                    format!("p{} is no corner: {e}", p.0),
+                )
+            };
             match ends_here[..] {
                 [a, b] if rounds(a) && rounds(b) => {
                     if self.is_line(a.id) && self.is_line(b.id) {
-                        self.corner(a.id, b.id).map_err(|e| {
-                            crate::said(
-                                format!("the point is no corner: {}", notice_message(&e)),
-                                format!("p{} is no corner: {e}", p.0),
-                            )
-                        })?;
+                        self.corner(a.id, b.id).map_err(no_corner)?;
                     } else if !self.is_fillet_corner(a.id, b.id, p)? {
                         return Err(format!(
                             "p{} is no corner: c{} and c{} are tangent there",
@@ -4128,8 +4223,8 @@ impl SketchEdit<'_> {
                 }
                 // One curve ends there, held to the end of another
                 // (mitcad#1192).
-                [x] if rounds(x) && self.held_partner(p, x.id, lines_held).is_some() => {
-                    let (y, q) = self.held_partner(p, x.id, lines_held).expect("a partner");
+                [x] if rounds(x) && self.held_partner(p, x.id, chamfer).is_some() => {
+                    let (y, q) = self.held_partner(p, x.id, chamfer).expect("a partner");
                     if at.contains(&q) {
                         continue;
                     }
@@ -4142,8 +4237,22 @@ impl SketchEdit<'_> {
                     at.extend([p, q]);
                     corners.push((x.id, y, Some(p)));
                 }
+                // One line ends there, held to the end of another
+                // (mitcad#8174).
+                [x] if !chamfer
+                    && self.is_line(x.id)
+                    && self.held_line(p, x.id, None).is_some() =>
+                {
+                    let (y, q) = self.held_line(p, x.id, None).expect("a line");
+                    if at.contains(&q) {
+                        continue;
+                    }
+                    self.corner(x.id, y).map_err(no_corner)?;
+                    at.extend([p, q]);
+                    corners.push((x.id, y, Some(p)));
+                }
                 // One whole message per count: no "(s)" (mitcad#1759).
-                _ if lines_held => {
+                _ if chamfer => {
                     return Err(match ends_here.len() {
                         0 => format!(
                             "p{} is not the corner of two lines (no curve ends there)",
@@ -4160,7 +4269,12 @@ impl SketchEdit<'_> {
                     });
                 }
                 _ => {
-                    return Err(match ends_here.len() {
+                    // The curves held to a single end there count with it.
+                    let count = match ends_here[..] {
+                        [x] => self.ends_together(p, x.id, None).len(),
+                        _ => ends_here.len(),
+                    };
+                    return Err(match count {
                         0 => format!(
                             "p{} is not the corner of two lines, arcs or conics (no curve ends there)",
                             p.0
@@ -4197,7 +4311,7 @@ impl SketchEdit<'_> {
                     a.0, b.0, at.0
                 ));
             }
-            if lines_held {
+            if chamfer {
                 return Err("the selection has no corner where two lines end together".to_owned());
             }
             return Err(
@@ -4366,6 +4480,7 @@ impl SketchEdit<'_> {
         let tb = add(corner.point, scale(corner.dir_b, back));
         let bisector = unit(add(corner.dir_a, corner.dir_b));
         let center = add(corner.point, scale(bisector, r / half.sin()));
+        let held = self.held_ends(corner.end_a, corner.end_b, a, b);
         let arc = self.id();
         let pa = self.add_point(ta);
         let pb = self.add_point(tb);
@@ -4387,8 +4502,14 @@ impl SketchEdit<'_> {
         ));
         self.add_constraint(ConstraintKind::tangent(a, arc));
         self.add_constraint(ConstraintKind::tangent(b, arc));
-        let kept = self.keep_corner(&corner, a, b);
-        self.note_corner(a, b, &[arc, kept]);
+        // Two ends held together stay, each on its own line (mitcad#8174).
+        if held {
+            self.keep_shared_corner(&[(a, corner.end_a, pa), (b, corner.end_b, pb)]);
+            self.note_corner(a, b, &[arc, corner.end_a, corner.end_b]);
+        } else {
+            let kept = self.keep_corner(&corner, a, b);
+            self.note_corner(a, b, &[arc, kept]);
+        }
         Ok(arc)
     }
 
@@ -4946,7 +5067,12 @@ impl SketchEdit<'_> {
         // corner to where the offsets cross (mitcad#1786).
         let vanishing = if sources.len() > 1 {
             let name = |i: usize| format!("c{}", chain.curves[i].0.0);
-            super::offset::exact_vanishing(&sources, d, chain.closed, !round, &name)?
+            super::offset::exact_vanishing(&sources, d, chain.closed, !round, &name).map_err(
+                |refused| {
+                    let text = super::offset::refused_text(&refused);
+                    self.outlined(&text, sources.iter().map(|(c, _)| c))
+                },
+            )?
         } else {
             super::offset::Vanishing::none(1, false)
         };

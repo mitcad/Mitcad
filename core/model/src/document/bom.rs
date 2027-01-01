@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use super::component_reuse::same_bom_identity;
-use super::{Document, MaterialSource, PartsListRow};
+use super::{Document, MaterialSource, PartsListRow, same_modification};
 use crate::ids::{BodyUid, ComponentUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::properties::PropertyOwner;
@@ -231,6 +231,7 @@ impl<K: Kernel> Document<K> {
             path.to_vec(),
             vec![component],
         )];
+        let live = self.live_assembly();
         let mut min = [f64::INFINITY; 3];
         let mut max = [f64::NEG_INFINITY; 3];
         let mut volume = 0.0;
@@ -264,12 +265,16 @@ impl<K: Kernel> Document<K> {
                 }
                 materials.push(self.body_material_under(body, context, &path).0.id.clone());
             }
-            for occurrence in self.assembly().children(component) {
+            for occurrence in live.children(component) {
                 if ancestors.contains(&occurrence.component) || ancestors.len() >= 64 {
                     return None;
                 }
                 let mut child_path = path.clone();
                 child_path.push(occurrence.uid);
+                // Not a placement a Remove Component step ended (mitcad#8216).
+                if live.ended().ends(&child_path) {
+                    continue;
+                }
                 let mut child_ancestors = ancestors.clone();
                 child_ancestors.push(occurrence.component);
                 let placement = self
@@ -319,6 +324,7 @@ impl<K: Kernel> Document<K> {
         context: ComponentUid,
         path: &[OccurrenceUid],
     ) -> Option<Vec<(String, bool)>> {
+        let live = self.live_assembly();
         let mut open = vec![(component, path.to_vec(), vec![component])];
         let mut materials = Vec::new();
         while let Some((component, path, ancestors)) = open.pop() {
@@ -330,12 +336,16 @@ impl<K: Kernel> Document<K> {
                         (material.id.clone(), source != MaterialSource::Default)
                     }),
             );
-            for occurrence in self.assembly().children(component) {
+            for occurrence in live.children(component) {
                 if ancestors.contains(&occurrence.component) || ancestors.len() >= 64 {
                     return None;
                 }
                 let mut child_path = path.clone();
                 child_path.push(occurrence.uid);
+                // Not a placement a Remove Component step ended (mitcad#8216).
+                if live.ended().ends(&child_path) {
+                    continue;
+                }
                 let mut child_ancestors = ancestors.clone();
                 child_ancestors.push(occurrence.component);
                 open.push((occurrence.component, child_path, child_ancestors));
@@ -381,6 +391,7 @@ impl<K: Kernel> Document<K> {
             part_number: String::new(),
             supplier_url: String::new(),
             supplier_parts: Vec::new(),
+            modified: None,
         });
         for part in parts {
             // Without the wings that are only references (mitcad#7196).
@@ -531,9 +542,10 @@ impl<K: Kernel> Document<K> {
         let mut grouped: Vec<BomRow> = Vec::new();
         for row in rows {
             let found = row.signature.as_ref().and_then(|key| {
-                grouped
-                    .iter_mut()
-                    .find(|g| g.signature.as_ref().is_some_and(|k| k.matches(key)))
+                grouped.iter_mut().find(|g| {
+                    g.signature.as_ref().is_some_and(|k| k.matches(key))
+                        && same_modification(g.part.modified.as_ref(), row.part.modified.as_ref())
+                })
             });
             if let Some(group) = found {
                 group.part.quantity += row.part.quantity;
@@ -596,6 +608,7 @@ impl<K: Kernel> Document<K> {
             part_number,
             supplier_url: String::new(),
             supplier_parts: Vec::new(),
+            modified: None,
         };
         self.lists_bodies_alone(&part, bodies)
     }

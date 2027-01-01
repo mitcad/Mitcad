@@ -262,6 +262,34 @@ int renderDeviceListTests() {
     CHECK(listOf({cpu}, &noMetal).noGpuNote(QString::fromLatin1(renderer)) == listOf({cpu}, &noMetal).noGpuNote());
   }
 
+  // A GPU type skipped because its driver failed while the worker looked for
+  // devices (mitcad#8167): said also beside a listed GPU, whatever the 3D
+  // view draws on, and after the other types' reasons.
+  const QString nvidia = QStringLiteral("NVIDIA GeForce RTX 3080/PCIe/SSE2");
+  const QString stopped =
+      QStringLiteral("Intel oneAPI GPUs were skipped: their driver stopped while MitCad looked for devices");
+  const QJsonArray besideCuda{gpuType("CUDA", nullptr), gpuType("ONEAPI", "crashed")};
+  const auto reported = listOf({cpu, cuda}, &besideCuda);
+  CHECK(reported.automaticText() == QLatin1String("Automatic (Test GPU One (CUDA))"));
+  CHECK(reported.noGpuReason(nvidia) == stopped);
+  CHECK(reported.noGpuNote(nvidia) == stopped + QLatin1Char('.'));
+  CHECK(reported.gpuTypesDiagnostics(nvidia) ==
+        QLatin1String("build GPU types CUDA (found), ONEAPI (skipped: its driver stopped while MitCad looked for devices)"));
+  const QJsonArray noOther{gpuType("CUDA", "driver"), gpuType("ONEAPI", "crashed")};
+  CHECK(listOf({cpu}, &noOther).noGpuNote(nvidia) == cpuOnly.noGpuNote() + QLatin1Char(' ') + stopped + QLatin1Char('.'));
+  // The computer's GPU is the skipped type's: that is the whole reason.
+  CHECK(listOf({cpu}, &noOther).noGpuNote(QStringLiteral("Intel(R) UHD Graphics 620")) ==
+        stopped + QStringLiteral(". Rendering uses the CPU."));
+  const QJsonArray hung{gpuType("ONEAPI", "timeout")};
+  CHECK(listOf({cpu}, &hung).noGpuNote() ==
+        QLatin1String("Intel oneAPI GPUs were skipped: their driver did not answer while MitCad looked for devices. "
+                      "Rendering uses the CPU."));
+  // A worker that rendered told it: the next one does not wait for the type
+  // that did not answer, and asks a crashed one again.
+  mitcad::render::noteWorkerGpuTypes(
+      {{QStringLiteral("gpu_types"), QJsonArray{gpuType("HIP", "crashed"), gpuType("ONEAPI", "timeout")}}});
+  CHECK(mitcad::render::unansweredGpuTypes() == QJsonArray{QStringLiteral("ONEAPI")});
+
   // The diagnostics, in English.
   CHECK(cpuOnly.settingDiagnostics(QStringLiteral("auto")) == QLatin1String("auto (CPU: Test CPU @ 1.80GHz)"));
   CHECK(cpuOnly.gpuTypesDiagnostics() == QLatin1String("build GPU types CUDA (none found: driver not loaded)"));

@@ -50,7 +50,7 @@ std::optional<QJsonValue> askAnnotationDecimals(QWidget* parent, const QJsonValu
 std::optional<QJsonValue> askAnnotationTextHeight(QWidget* parent, const QJsonObject& current);
 // A tolerance as the model takes it, null for none; `angle`: in degrees
 // and without fit codes. `lengthUnit` (mitcad#3420, a drawing sheet's
-// length unit, "in"): the unit a length's Value, Upper deviation and Lower
+// or the design's length unit, "in"): the unit a length's Value, Upper deviation and Lower
 // deviation are shown and typed in (view/ToleranceUnit.hpp); the
 // tolerance stays in mm, a field left as it was keeps its stored value.
 // Empty: mm.
@@ -95,6 +95,9 @@ struct AnnotationEditContext {
   // whole body: put on its leader it needs another pick first (the model
   // refuses a leader that points at no feature), so OK asks for the pick.
   bool leaderNeedsPick = false;
+  // The design's length unit ("in"): a dimension's tolerance fields show
+  // and take lengths in it, as askAnnotationTolerance's do. Empty: mm.
+  QString lengthUnit;
 };
 
 // What the editor gives: the changed fields for edit_annotation (maybe

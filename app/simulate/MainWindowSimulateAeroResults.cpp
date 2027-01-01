@@ -603,6 +603,7 @@ void MainWindow::registerSimulateAerodynamicsCommands() {
   m_registry->add(aerodynamicsResultsCommand());
   m_registry->add(flightModesCommand());
   m_registry->add(testFlightCommand());
+  m_registry->add(aircraftLoadCommand());
   simulate::FlowStudyKind kind;
   kind.kind = QStringLiteral("aerodynamics");
   kind.resultsCommand = kResultsPanel;

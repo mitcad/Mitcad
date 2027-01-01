@@ -15,7 +15,7 @@ mark
 command tools.cam_machine_library
 focus-dialog '^CNC Libraries$'
 wait-log '^CAM libraries opened on machines$'
-wait-log '^CNC Machines groups: My library 1 [|] Built-in 2$'
+wait-log '^CNC Machines groups: My library 1 [|] Built-in 3$'
 wait-log '^CNC Machines folded: Built-in$'
 wait-log '^CNC Machines selected: Shop Router [(]user[)]$'
 mark
@@ -70,7 +70,7 @@ wait-log '^CAM cutting data shown: user mill_materials, 2 materials, 1 of its ow
 mark
 key Left Left Left Left Left
 wait-log '^CAM libraries tab: tools$'
-wait-log '^CNC Tools groups: My library 3 [|] Built-in 2$'
+wait-log '^CNC Tools groups: My library 3 [|] Built-in 3$'
 key Escape
 wait-log '^CAM machine library closed: user$'
 expect-never 'TestDriver: FAIL|CNC [A-Za-z ]+: [a-z_]+ refused: '

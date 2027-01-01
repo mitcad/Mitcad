@@ -66,7 +66,8 @@ constexpr qint64 kSlowPlayerFrame = 25;
 // The playback query of the setup, or of some of its operations (from the
 // raw stock or from what the earlier ones leave), on the grid Stock Detail
 // asks (S4c: `resolution` 0 leaves it to the tools).
-QJsonObject playbackRequest(int setup, const QJsonArray& operations, bool raw, double resolution, int maxNodes) {
+QJsonObject playbackRequest(int setup, const QJsonArray& operations, bool raw,
+                            const std::optional<QJsonArray>& after, double resolution, int maxNodes) {
   QJsonObject request{{QStringLiteral("query"), QStringLiteral("cam_playback")},
                       {QStringLiteral("setup"), setup},
                       {QStringLiteral("max_nodes"), maxNodes},
@@ -77,6 +78,9 @@ QJsonObject playbackRequest(int setup, const QJsonArray& operations, bool raw, d
   if (!operations.isEmpty()) {
     request.insert(QStringLiteral("operations"), operations);
     request.insert(QStringLiteral("start"), raw ? QStringLiteral("raw") : QStringLiteral("earlier"));
+    if (after) {
+      request.insert(QStringLiteral("after"), *after);
+    }
   }
   return request;
 }
@@ -119,7 +123,8 @@ QJsonObject sectionJson(const QJsonArray& z, const std::vector<float>& inner, co
 } // namespace
 
 void MainWindow::playCam(int setup, const QJsonObject& setupJson, const QJsonObject& toolpaths,
-                         const cam::WorkFrame& frame, const QList<int>& operations, bool raw) {
+                         const cam::WorkFrame& frame, const QList<int>& operations, bool raw,
+                         const std::optional<QJsonArray>& after) {
   const QString name = str(setupJson, "name");
   QJsonArray chosen;
   for (const int op : operations) {
@@ -174,7 +179,7 @@ void MainWindow::playCam(int setup, const QJsonObject& setupJson, const QJsonObj
     if (!chosen.isEmpty()) {
       asked.insert(QStringLiteral("operations"), chosen);
     }
-    QJsonObject request = playbackRequest(setup, chosen, raw, resolution, maxNodes);
+    QJsonObject request = playbackRequest(setup, chosen, raw, after, resolution, maxNodes);
     request.insert(QStringLiteral("at"), QJsonObject{{QStringLiteral("done"), 0}});
     // The first comparison with the part (S6) in the job too: the whole
     // stock is measured, which on a fine grid takes seconds. Against the
@@ -230,6 +235,7 @@ void MainWindow::playCam(int setup, const QJsonObject& setupJson, const QJsonObj
   stock.maxNodes = maxNodes;
   stock.operations = chosen;
   stock.raw = raw;
+  stock.after = after;
   stock.grid = cam::StockGrid::of(first.value(QStringLiteral("grid")).toObject());
   stock.frame = frame;
   stock.session = static_cast<quint64>(first.value(QStringLiteral("session")).toInteger());
@@ -483,7 +489,7 @@ void MainWindow::playCam(int setup, const QJsonObject& setupJson, const QJsonObj
     });
     connect(m_camPlayer.data(), &CamPlayerDock::displayChanged, this, [this] {
       const CamPlayerDock::Display d = m_camPlayer->display();
-      qInfo().noquote() << QStringLiteral("CAM player display: tool %1, holder %2, see-through %3, point %4, table %5, fixtures %6")
+      qInfo().noquote() << QStringLiteral("CAM player display: tool %1, holder %2, see-through %3, point %4, table %5, fixtures %6, color by feed %7")
                                .arg(d.tool ? QStringLiteral("on") : QStringLiteral("off"),
                                     d.holder ? QStringLiteral("on") : QStringLiteral("off"),
                                     d.seeThrough ? QStringLiteral("on") : QStringLiteral("off"),
@@ -491,9 +497,13 @@ void MainWindow::playCam(int setup, const QJsonObject& setupJson, const QJsonObj
                                     d.table ? QStringLiteral("on") : QStringLiteral("off"),
                                     !d.fixtures            ? QStringLiteral("off")
                                     : d.fixturesSeeThrough ? QStringLiteral("see-through")
-                                                           : QStringLiteral("on"));
+                                                           : QStringLiteral("on"),
+                                    d.colorByFeed ? QStringLiteral("on") : QStringLiteral("off"));
       camPlayerAt(m_camPlayer->time());
+      drawCamScene();
     });
+    // Its feed scale in the view's new tone (mitcad#8014).
+    connect(m_viewer, &OcctViewer::backgroundToneChanged, this, &MainWindow::drawCamScene, Qt::UniqueConnection);
     connect(m_camPlayer.data(), &CamPlayerDock::compareChanged, this, [this] {
       qInfo().noquote() << QStringLiteral("CAM player compare: leftover %1, tolerance %2")
                                .arg(cam::shortNumber(m_camPlayer->leftover()), cam::shortNumber(m_camPlayer->tolerance()));
@@ -567,6 +577,7 @@ void MainWindow::camPlayerAt(double seconds) {
   // Where a slow frame's time goes, for the log.
   QElapsedTimer clock;
   clock.start();
+  m_viewer->noteModelMoves();
   qint64 asked = 0;
   qint64 meshed = 0;
   std::size_t tilesDrawn = 0;
@@ -576,7 +587,8 @@ void MainWindow::camPlayerAt(double seconds) {
   // The readouts in the setup's Program Units, as the mill-turn window's.
   const QString programUnit = cam::programLengthUnit(
       str(m_snapshot.camSetup(stock.setup).value(QStringLiteral("post")).toObject(), "units"));
-  QJsonObject request = playbackRequest(stock.setup, stock.operations, stock.raw, stock.resolution, stock.maxNodes);
+  QJsonObject request =
+      playbackRequest(stock.setup, stock.operations, stock.raw, stock.after, stock.resolution, stock.maxNodes);
   request.insert(QStringLiteral("session"), static_cast<qint64>(stock.session));
   stock.done = place.done;
   stock.fraction = place.fraction;
@@ -864,7 +876,8 @@ void MainWindow::camStockToModel() {
     return;
   }
   // The same place as shown: the model's answer changes no node.
-  QJsonObject request = playbackRequest(stock.setup, stock.operations, stock.raw, stock.resolution, stock.maxNodes);
+  QJsonObject request =
+      playbackRequest(stock.setup, stock.operations, stock.raw, stock.after, stock.resolution, stock.maxNodes);
   request.insert(QStringLiteral("session"), static_cast<qint64>(stock.session));
   request.insert(QStringLiteral("at"),
                  QJsonObject{{QStringLiteral("done"), stock.done}, {QStringLiteral("fraction"), stock.fraction}});

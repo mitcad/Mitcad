@@ -18,6 +18,7 @@ use std::marker::PhantomData;
 use serde::{Deserialize, Serialize};
 
 use super::geom_ref::{GeomRef, Resolver, Want};
+use super::setback::{self, Setback, Winding};
 use super::{
     ChangedBodies, CheckContext, EvalContext, Evaluate, Extras, FeatureInfo, FeatureOutput,
     References, is_false,
@@ -69,6 +70,18 @@ pub struct HelixCurveDef<P = ParamId> {
         skip_serializing_if = "Option::is_none"
     )]
     pub growth: Option<P>,
+    /// Start Setback and End Setback (mitcad#8169, [`Setback`]): how far the curve
+    /// is cut back from each of its original ends; none: not at all.
+    #[serde(
+        default = "super::pattern::none",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub start_setback: Option<Setback<P>>,
+    #[serde(
+        default = "super::pattern::none",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub end_setback: Option<Setback<P>>,
     #[serde(skip)]
     pub values: PhantomData<P>,
 }
@@ -95,6 +108,16 @@ impl<P> HelixCurveDef<P> {
                 .map(|a| f("start_angle", a))
                 .transpose()?,
             growth: self.growth.as_ref().map(|g| f("growth", g)).transpose()?,
+            start_setback: self
+                .start_setback
+                .as_ref()
+                .map(|s| s.map_params(f, "start_setback"))
+                .transpose()?,
+            end_setback: self
+                .end_setback
+                .as_ref()
+                .map(|s| s.map_params(f, "end_setback"))
+                .transpose()?,
             values: PhantomData,
         })
     }
@@ -170,7 +193,7 @@ impl FeatureInfo for HelixCurveDef {
         if let Some(g) = self.growth {
             finite_growth(value(g))?;
         }
-        Ok(())
+        setback::check_values(self.setbacks(), value)
     }
 
     fn changed_bodies(&self) -> ChangedBodies {
@@ -193,6 +216,10 @@ struct Placement {
 }
 
 impl HelixCurveDef {
+    fn setbacks(&self) -> [Option<&Setback>; 2] {
+        [self.start_setback.as_ref(), self.end_setback.as_ref()]
+    }
+
     /// The axis, the start along it and the round face, if one was picked.
     fn placement<K: Kernel>(&self, ctx: &mut EvalContext<'_, K>) -> Result<Placement, String> {
         let sign = if self.flip { -1.0 } else { 1.0 };
@@ -343,33 +370,80 @@ impl<K: Kernel> Evaluate<K> for HelixCurveDef {
             direction,
             start_angle,
         );
+        // What its setbacks leave of it (mitcad#8169), as the angles turned
+        // from its original start.
+        let mut read = Vec::new();
+        for setback in self.setbacks().into_iter().flatten() {
+            setback.map_params(
+                &mut |_, id| {
+                    read.push((*id, ctx.param(*id)?));
+                    Ok::<_, String>(())
+                },
+                "",
+            )?;
+        }
+        let value = |id: ParamId| {
+            read.iter()
+                .find(|(p, _)| *p == id)
+                .map_or(f64::NAN, |(_, v)| *v)
+        };
+        let winding = Winding {
+            radius,
+            pitch,
+            up: 1.0,
+            out: growth / pitch,
+            turned: std::f64::consts::TAU * revolutions,
+            ends: [0.0; 4],
+        };
+        let kept = match setback::given(self.setbacks(), &value) {
+            Some(setbacks) => Some(winding.kept(&setbacks)?),
+            None => None,
+        };
         let pieces: Vec<Curve3> = if growth == 0.0 {
             let (axis, rise) = if self.left_handed {
                 (scale(direction, -1.0), -pitch)
             } else {
                 (direction, pitch)
             };
+            let [from, to] = kept.unwrap_or([0.0, winding.turned]);
             vec![Curve3::Helix {
                 center: start,
                 axis,
                 x_axis,
                 radius,
                 pitch: rise,
-                start: 0.0,
-                end: std::f64::consts::TAU * revolutions,
+                start: from,
+                end: to,
             }]
         } else {
+            let whole = HelixCurveSpec {
+                origin: start,
+                direction,
+                x_axis,
+                radius,
+                pitch,
+                revolutions,
+                left_handed: self.left_handed,
+                growth,
+            };
+            // A part of a growing helix is one that starts further round, up
+            // and out.
+            let spec = match kept {
+                Some([from, to]) => {
+                    let gone = winding.gone_on(from);
+                    let round = if self.left_handed { -from } else { from };
+                    HelixCurveSpec {
+                        origin: add(start, scale(direction, gone)),
+                        x_axis: turned(x_axis, direction, round),
+                        radius: radius + winding.out * gone,
+                        revolutions: (to - from) / std::f64::consts::TAU,
+                        ..whole
+                    }
+                }
+                None => whole,
+            };
             ctx.kernel
-                .helix_curve(&HelixCurveSpec {
-                    origin: start,
-                    direction,
-                    x_axis,
-                    radius,
-                    pitch,
-                    revolutions,
-                    left_handed: self.left_handed,
-                    growth,
-                })
+                .helix_curve(&spec)
                 .map_err(|e| format!("helix curve: {e}"))?
         };
         if pieces.is_empty() {

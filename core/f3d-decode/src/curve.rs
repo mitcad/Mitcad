@@ -830,11 +830,11 @@ mod tests {
             ])
         };
         let huge = bezier(10_000);
-        let started = std::time::Instant::now();
+        let started = mitcad_test_time::ThreadClock::start();
         assert_eq!(whole(SPLINE, &huge), None);
         mitcad_test_time::assert_within(
             "decoding the huge spline",
-            started.elapsed(),
+            started.took(),
             std::time::Duration::from_secs(1),
         );
         // The same layout at degree 25 is read.

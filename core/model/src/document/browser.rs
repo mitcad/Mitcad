@@ -30,6 +30,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use super::{DocState, Document, ModelError, invalid};
+use crate::features::construction::DisplaySize;
 use crate::features::{FeatureDef, FeatureEntry};
 use crate::ids::FeatureUid;
 use crate::kernel::Kernel;
@@ -101,22 +102,55 @@ pub(crate) fn has_display_size(def: &FeatureDef) -> bool {
     )
 }
 
+/// Whether a feature keeps where its drawing was moved to (mitcad#8084):
+/// construction planes, whose rectangle moves within the plane.
+pub(crate) fn has_display_offset(def: &FeatureDef) -> bool {
+    matches!(def, FeatureDef::ConstructionPlane(_))
+}
+
 /// The largest display size kept, mm (a kilometre): larger values are
-/// refused, so that a drag far out of the view stores no absurd size.
+/// refused, so that a drag far out of the view stores no absurd size. The
+/// same for each way a plane's drawing is moved.
 const MAX_DATUM_DISPLAY_SIZE: f64 = 1.0e6;
 
-/// Whether `size` is a display size kept for the construction plane or axis
-/// `name`: finite, greater than 0 and at most [`MAX_DATUM_DISPLAY_SIZE`];
-/// None (none set) always is.
-pub(crate) fn check_display_size_value(name: &str, size: Option<f64>) -> Result<(), ModelError> {
-    match size {
-        Some(size) if !(size.is_finite() && size > 0.0 && size <= MAX_DATUM_DISPLAY_SIZE) => {
-            Err(invalid(format!(
-                "the display size of {name} must be greater than 0 and at most {MAX_DATUM_DISPLAY_SIZE} mm, got {size}"
-            )))
-        }
-        _ => Ok(()),
+/// Whether `size` is a display size kept for the construction plane
+/// (`plane`) or axis `name`: finite, greater than 0 and at most
+/// [`MAX_DATUM_DISPLAY_SIZE`], each side of a plane's rectangle; an axis
+/// has one length. None (none set) always is.
+fn check_display_size_value(
+    name: &str,
+    plane: bool,
+    size: Option<DisplaySize>,
+) -> Result<(), ModelError> {
+    let Some(size) = size else {
+        return Ok(());
+    };
+    if !plane && matches!(size, DisplaySize::Rectangle(_)) {
+        return Err(invalid(format!(
+            "{name} is drawn at one length: only a construction plane has a width and a height"
+        )));
     }
+    for size in size.sides() {
+        if !(size.is_finite() && size > 0.0 && size <= MAX_DATUM_DISPLAY_SIZE) {
+            return Err(invalid(format!(
+                "the display size of {name} must be greater than 0 and at most {MAX_DATUM_DISPLAY_SIZE} mm, got {size}"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Whether a construction plane's drawing can be moved by `offset`: each
+/// way finite and at most [`MAX_DATUM_DISPLAY_SIZE`].
+fn check_display_offset_value(name: &str, offset: Option<[f64; 2]>) -> Result<(), ModelError> {
+    for by in offset.into_iter().flatten() {
+        if !(by.is_finite() && by.abs() <= MAX_DATUM_DISPLAY_SIZE) {
+            return Err(invalid(format!(
+                "the drawing of {name} moves by at most {MAX_DATUM_DISPLAY_SIZE} mm each way, got {by}"
+            )));
+        }
+    }
+    Ok(())
 }
 
 impl DocState {
@@ -425,35 +459,90 @@ impl<K: Kernel> Document<K> {
         })
     }
 
-    /// How large a construction plane or axis is drawn, mm, where its resize
-    /// handles set it ([`Document::set_datum_display_size`]); None: the
+    /// How large a construction plane (a square's side, or its width and
+    /// height, mitcad#8084) or axis is drawn, mm, where its resize handles
+    /// or its panel set it ([`Document::set_datum_display_size`]); None: the
     /// application's default size (mitcad#1748).
-    pub fn datum_display_size(&self, uid: FeatureUid) -> Option<f64> {
+    pub fn datum_display_size(&self, uid: FeatureUid) -> Option<DisplaySize> {
         self.state.datum_display_sizes.get(&uid).copied()
     }
 
-    /// Sets how large a construction plane (its square's side) or axis (its
-    /// line's length) is drawn, mm; None goes back to the default size. An
-    /// undo step (`Resize Plane1`) unless nothing changes; nothing is
-    /// recomputed and the datum's geometry stays as it is: only the view's
-    /// drawing follows (mitcad#1748). Kept and saved with the feature
-    /// (`"display_size"`), forgotten when the feature is deleted.
+    /// How far a construction plane's drawing is moved from where it is
+    /// fitted, mm along the plane's x and y axes
+    /// ([`Document::set_datum_display_offset`], mitcad#8084); None: not.
+    pub fn datum_display_offset(&self, uid: FeatureUid) -> Option<[f64; 2]> {
+        self.state.datum_display_offsets.get(&uid).copied()
+    }
+
+    /// Sets how large a construction plane (its square's side, or its width
+    /// and height) or axis (its line's length) is drawn, mm; None goes back
+    /// to the default size. `offset` sets with it where a plane is drawn
+    /// ([`Self::set_datum_display_offset`]; a corner dragged moves the
+    /// middle too, mitcad#8084), None leaves that as it is. An undo step
+    /// (`Resize Plane1`, `Reset Size and Position Plane1` when both are
+    /// cleared) unless nothing changes; nothing is recomputed and the
+    /// datum's geometry stays as it is: only the view's drawing follows
+    /// (mitcad#1748). Kept and saved with the feature (`"display_size"`),
+    /// forgotten when the feature is deleted.
     pub fn set_datum_display_size(
         &mut self,
         uid: FeatureUid,
-        size: Option<f64>,
+        size: Option<DisplaySize>,
+        offset: Option<Option<[f64; 2]>>,
     ) -> Result<(), ModelError> {
         self.check_datum_display_size(uid, size)?;
-        let position = self.state.require(uid)?;
-        let entry = &self.state.features[position];
-        if self.state.datum_display_sizes.get(&uid).copied() == size {
+        if let Some(offset) = offset {
+            self.check_datum_display_offset(uid, offset)?;
+        }
+        let action = if size.is_none() && offset == Some(None) {
+            "Reset Size and Position"
+        } else {
+            "Resize"
+        };
+        let offset = offset.unwrap_or_else(|| self.datum_display_offset(uid));
+        self.set_datum_drawing(uid, action, size, offset)
+    }
+
+    /// Moves a construction plane's drawing within its plane, mm along the
+    /// plane's x and y axes from where it is fitted to what it is made from
+    /// (mitcad#8084), so that it keeps its distance when the model changes;
+    /// None (or no shift) puts it back there. An undo step (`Move Plane1`)
+    /// unless nothing changes; only the view's drawing follows. Kept and
+    /// saved with the feature (`"display_offset"`), forgotten when the
+    /// feature is deleted.
+    pub fn set_datum_display_offset(
+        &mut self,
+        uid: FeatureUid,
+        offset: Option<[f64; 2]>,
+    ) -> Result<(), ModelError> {
+        self.check_datum_display_offset(uid, offset)?;
+        self.set_datum_drawing(uid, "Move", self.datum_display_size(uid), offset)
+    }
+
+    /// Keeps a checked size and shift, one undo step named `action` and the
+    /// feature's name unless both are kept so already.
+    fn set_datum_drawing(
+        &mut self,
+        uid: FeatureUid,
+        action: &str,
+        size: Option<DisplaySize>,
+        offset: Option<[f64; 2]>,
+    ) -> Result<(), ModelError> {
+        let size = size.map(DisplaySize::simplified);
+        let offset = offset.filter(|by| by.iter().any(|v| *v != 0.0));
+        if self.datum_display_size(uid) == size && self.datum_display_offset(uid) == offset {
             return Ok(());
         }
-        let label = format!("Resize {}", entry.name);
+        let position = self.state.require(uid)?;
+        let label = format!("{action} {}", self.state.features[position].name);
         self.apply_with(|state| {
             match size {
                 Some(size) => state.datum_display_sizes.insert(uid, size),
                 None => state.datum_display_sizes.remove(&uid),
+            };
+            match offset {
+                Some(offset) => state.datum_display_offsets.insert(uid, offset),
+                None => state.datum_display_offsets.remove(&uid),
             };
             Ok((label, (), false))
         })
@@ -462,11 +551,12 @@ impl<K: Kernel> Document<K> {
     /// Whether a feature takes `size` as its display size
     /// ([`Self::set_datum_display_size`]): a construction plane or axis,
     /// and a size that is finite, greater than 0 and at most a kilometre
-    /// (None always). The refusal says which.
+    /// (None always), a width and a height only for a plane. The refusal
+    /// says which.
     pub fn check_datum_display_size(
         &self,
         uid: FeatureUid,
-        size: Option<f64>,
+        size: Option<DisplaySize>,
     ) -> Result<(), ModelError> {
         let position = self.state.require(uid)?;
         let entry = &self.state.features[position];
@@ -476,19 +566,53 @@ impl<K: Kernel> Document<K> {
                 entry.name
             )));
         }
-        check_display_size_value(&entry.name, size)
+        check_display_size_value(&entry.name, has_display_offset(&entry.def), size)
     }
 
-    /// Whether `size` is a display size a construction plane or axis keeps,
-    /// before it is added (mitcad#4634: `add_feature`'s `display_size`):
-    /// finite, greater than 0 and at most a kilometre. `what` names it in
-    /// the refusal ("the new plane").
-    pub fn check_display_size_value(
+    /// Whether a feature's drawing can be moved by `offset`
+    /// ([`Self::set_datum_display_offset`]): a construction plane's, by at
+    /// most a kilometre each way; None (not moved) also for an axis.
+    pub fn check_datum_display_offset(
+        &self,
+        uid: FeatureUid,
+        offset: Option<[f64; 2]>,
+    ) -> Result<(), ModelError> {
+        let position = self.state.require(uid)?;
+        let entry = &self.state.features[position];
+        let allowed = if offset.is_some() {
+            has_display_offset(&entry.def)
+        } else {
+            has_display_size(&entry.def)
+        };
+        if !allowed {
+            return Err(invalid(format!(
+                "{} has no display position: only construction planes are moved",
+                entry.name
+            )));
+        }
+        check_display_offset_value(&entry.name, offset)
+    }
+
+    /// Whether `size` and `offset` are a display size and a shift that a
+    /// construction plane (`plane`) or axis keeps, before it is added
+    /// (mitcad#4634: `add_feature`'s `display_size`; mitcad#8084:
+    /// `display_offset`): as [`Self::check_datum_display_size`] and
+    /// [`Self::check_datum_display_offset`] say. `what` names it in the
+    /// refusal ("the plane").
+    pub fn check_display_values(
         &self,
         what: &str,
-        size: Option<f64>,
+        plane: bool,
+        size: Option<DisplaySize>,
+        offset: Option<[f64; 2]>,
     ) -> Result<(), ModelError> {
-        check_display_size_value(what, size)
+        check_display_size_value(what, plane, size)?;
+        if offset.is_some() && !plane {
+            return Err(invalid(format!(
+                "{what} has no display position: only construction planes are moved"
+            )));
+        }
+        check_display_offset_value(what, offset)
     }
 
     /// Whether a construction plane or axis is drawn at a size on the

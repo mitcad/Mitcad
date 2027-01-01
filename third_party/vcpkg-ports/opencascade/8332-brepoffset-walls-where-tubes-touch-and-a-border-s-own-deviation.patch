@@ -1,0 +1,400 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offsets with rounded joins: walls at a corner where the tubes touch, and beside a
+border whose curve swings (W-332; after 5367, 7738 and 8028).
+
+The case: a block whose straight front edge turns between concave and convex, a
+ruled part leaning out over it, shelled with the arc join, its top and bottom
+open. Five walls outside and one inside were not made, or were a solid with a
+second, tiny shell in it. Where the edge ends concave at a corner of the block,
+the tubes of the two upright edges and the tube of the crease all come together
+there, and touch each other or a neighbour's offset. Each of the five changes is
+for a first wrong step of its own.
+
+1. A touch taken for a section (BRepOffset_Tool, SectionWithoutVertex, 5367).
+The crease's tube touches the lower front's offset at the corner. The pave filler
+has a curve 0.0000006 long there, within its tolerance of 0.000005, and rightly
+makes no edge of it. SectionWithoutVertex traced on from it, on the whole
+surfaces, and gave the two faces a section 9 long that is not theirs. A curve no
+longer than twice its tolerance is a point: no section, unless it is closed. This
+is the rule SectionTakenForBorder (7738) has for the same curves.
+
+2. A section that comes to the corner from the side (RunToSharedCorner, 5367).
+Where the two tubes touch at their corner the walk along their section runs aside
+in its last steps, by 0.00004, past the corner. The curve was then extended from
+that end, back to the corner: a hook, which the next section crossed beside the
+corner. Where the corner is beside the end or behind it (the direction to it does
+not go on from the curve's own), the curve is cut before the walk ran aside, and
+goes on from there: from the last place from which the corner lies ahead within
+0.1, and the way to it on both surfaces within RunToSharedCorner's own 0.000001.
+0.1 is the angle in radians under which directions count as the same in the
+offset (BRepOffset_Analyse). Where the corner lies ahead of the
+end nothing changes.
+
+3. Two sections on one face that touch (BRepOffset_Inter2d, EdgeInter). Where the
+crease's tube passes into the upright edge's, the sections of a neighbour's offset
+with the two run into each other without an angle. Their crossing was found
+anywhere in the stretch where they are within their tolerances of each other,
+0.0003 to 0.001 from the corner, and left a piece of an edge that is shorter than
+BRepAlgo_Loop takes (0.001): the loop stayed open. Three faces meet where the
+section of the other two faces passes as well. A crossing beside that section is
+left out, if the section has a point on both edges and the two run together all
+the way to it; the vertex comes from the third section's own crossings. Beside: a
+section is known across itself to its tolerance over the sine of the angle between
+its faces, and faces within 0.1 of tangent are tangent here: 10 tolerances. The
+true crossings of these walls are within 0.000004 of the third section at a limit
+of 0.00001, the false ones 0.0003 and more.
+
+4. Two sections of the same two faces on one line (EdgeInter). Past their faces
+the surfaces of two such tubes touch along a line, the common tangent of both. The
+walk along one section turns into it and runs on to its end, and the line comes
+as a section of its own too. Two curves on one line cross where their errors do:
+0.015 of the line was cut out between two such crossings, and closed a tiny shell
+inside the wall. A meeting from which one of the two runs on the other to its end,
+within the same 10 tolerances, is none.
+
+5. A border further from its curve than it says (BRepOffset_Tool::ExtentFace).
+The offset of a face beside an opening is extended to the opening's plane. The
+new border is their section, whose curve can swing off the surface between two
+near knots: 0.00026, between 0.1516 and 0.1588 of the front's. The pave filler
+measured that; BRepLib::SameParameter, which looks at 22 points, then gave the
+edge 0.0000001. A side's offset 0.5 inside meets the border just there: their
+vertex was 0.000016 off the section of the two offsets, 0.000012 are allowed, and
+the filler gave that section no edge. The edge has now the deviation of its curves
+as its tolerance, where that is more than it had, by the filler's own search for
+the greatest: eight places in each span of the knots found half of it here.
+
+No exception handler is added, and no operation is run again with other inputs.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8332.
+
+Upstream: new (SectionWithoutVertex and RunToSharedCorner are patch 5367's).
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+@@ -430,6 +430,162 @@
+   }
+ }
+ 
++//! (W-332) The distance from theP to the edge theE, a curve with ends, and
++//! the point theOn of the edge nearest to it. RealLast() without such a curve.
++static double GapToEdge(const gp_Pnt& theP, const TopoDS_Edge& theE, gp_Pnt& theOn)
++{
++  double                        aF = 0., aL = 0.;
++  const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(theE, aF, aL);
++  if (aC.IsNull() || Precision::IsInfinite(aF) || Precision::IsInfinite(aL))
++  {
++    return RealLast();
++  }
++  double aGap = RealLast();
++  for (const double aT : {aF, aL})
++  {
++    const gp_Pnt aEnd = aC->Value(aT);
++    if (aEnd.Distance(theP) < aGap)
++    {
++      aGap  = aEnd.Distance(theP);
++      theOn = aEnd;
++    }
++  }
++  GeomAPI_ProjectPointOnCurve aProj(theP, aC, aF, aL);
++  if (aProj.NbPoints() > 0 && aProj.LowerDistance() < aGap)
++  {
++    aGap  = aProj.LowerDistance();
++    theOn = aProj.NearestPoint();
++  }
++  return aGap;
++}
++
++//=======================================================================
++// function : IsBesideThirdSection
++// purpose  : (W-332) Whether theP, where the sections theE1 and theE2 on
++//            theF meet, is not where the three faces do. theE1 is the section
++//            of theF with a face F1, theE2 that with F2, and where they cross
++//            F1 and F2 meet as well: the point is on the section of those two,
++//            if it is there. Where the sections on theF touch, as where a tube
++//            passes into another one, they run within their tolerances of each
++//            other for a stretch, and cross in it anywhere. Such a point is
++//            left out where the third section has a point of its own on both,
++//            and both run together from the one point to the other: the vertex
++//            comes from that section's own meetings.
++//            theLimit: how far a section can be from its true place where the
++//            faces are not tangent.
++//=======================================================================
++static bool IsBesideThirdSection(const TopoDS_Edge&                 theE1,
++                                 const TopoDS_Edge&                 theE2,
++                                 const TopoDS_Face&                 theF,
++                                 const occ::handle<BRepAlgo_AsDes>& theAsDes,
++                                 const gp_Pnt&                      theP,
++                                 const double                       theLimit)
++{
++  constexpr int THE_NB_SAMPLES = 8;
++  gp_Pnt        aOn;
++  const auto    areBothAt = [&](const gp_Pnt& theQ) {
++    return GapToEdge(theQ, theE1, aOn) <= theLimit && GapToEdge(theQ, theE2, aOn) <= theLimit;
++  };
++  for (NCollection_List<TopoDS_Shape>::Iterator it1(theAsDes->Ascendant(theE1)); it1.More(); it1.Next())
++  {
++    for (NCollection_List<TopoDS_Shape>::Iterator it2(theAsDes->Ascendant(theE2)); it2.More(); it2.Next())
++    {
++      if (it1.Value().IsSame(theF) || it2.Value().IsSame(theF) || it1.Value().IsSame(it2.Value()))
++      {
++        continue;
++      }
++      NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aOf1;
++      for (NCollection_List<TopoDS_Shape>::Iterator itS(theAsDes->Descendant(it1.Value())); itS.More(); itS.Next())
++      {
++        aOf1.Add(itS.Value());
++      }
++      for (NCollection_List<TopoDS_Shape>::Iterator itS(theAsDes->Descendant(it2.Value())); itS.More(); itS.Next())
++      {
++        const TopoDS_Edge& aE3 = TopoDS::Edge(itS.Value());
++        gp_Pnt             aQ;
++        if (!aOf1.Contains(aE3) || BRep_Tool::Degenerated(aE3))
++        {
++          continue;
++        }
++        const double aGap = GapToEdge(theP, aE3, aQ);
++        if (aGap <= theLimit || aGap == RealLast())
++        {
++          continue;
++        }
++        bool isTogether = areBothAt(aQ);
++        for (int i = 1; i < THE_NB_SAMPLES && isTogether; ++i)
++        {
++          isTogether = areBothAt(theP.XYZ() + (aQ.XYZ() - theP.XYZ()) * (double(i) / THE_NB_SAMPLES));
++        }
++        if (isTogether)
++        {
++          return true;
++        }
++      }
++    }
++  }
++  return false;
++}
++
++//=======================================================================
++// function : IsWhereOneRunsOnTheOther
++// purpose  : (W-332) Whether theP, at theT1 of theE1 and theT2 of theE2,
++//            two sections of the same two faces, is where one of them comes
++//            upon the other to run on it to its end. The surfaces of two tubes
++//            touch along a line there, past their faces, and the walk along
++//            one section turns into that line, which the walk along the other
++//            one has as well. Two curves on one line cross where their errors
++//            do: no place of either face ends there.
++//=======================================================================
++static bool IsWhereOneRunsOnTheOther(const TopoDS_Edge&                 theE1,
++                                     const TopoDS_Edge&                 theE2,
++                                     const double                       theT1,
++                                     const double                       theT2,
++                                     const occ::handle<BRepAlgo_AsDes>& theAsDes,
++                                     const gp_Pnt&                      theP,
++                                     const double                       theLimit)
++{
++  constexpr int THE_NB_SAMPLES = 8;
++  int           aNbShared      = 0;
++  for (NCollection_List<TopoDS_Shape>::Iterator it1(theAsDes->Ascendant(theE1)); it1.More(); it1.Next())
++  {
++    for (NCollection_List<TopoDS_Shape>::Iterator it2(theAsDes->Ascendant(theE2)); it2.More(); it2.Next())
++    {
++      aNbShared += it1.Value().IsSame(it2.Value()) ? 1 : 0;
++    }
++  }
++  if (aNbShared < 2)
++  {
++    return false;
++  }
++  for (int k = 0; k < 2; ++k)
++  {
++    const TopoDS_Edge&            aOther = k == 0 ? theE2 : theE1;
++    const double                  aFrom  = k == 0 ? theT1 : theT2;
++    double                        aF = 0., aL = 0.;
++    const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(k == 0 ? theE1 : theE2, aF, aL);
++    if (aC.IsNull() || Precision::IsInfinite(aF) || Precision::IsInfinite(aL))
++    {
++      return false;
++    }
++    for (const double aTo : {aF, aL})
++    {
++      // (at the end itself the one ends on the other, or both meet end to end)
++      bool isOn = aC->Value(aTo).Distance(theP) > theLimit;
++      for (int i = 1; i <= THE_NB_SAMPLES && isOn; ++i)
++      {
++        gp_Pnt aOn;
++        isOn = GapToEdge(aC->Value(aFrom + (aTo - aFrom) * i / THE_NB_SAMPLES), aOther, aOn) <= theLimit;
++      }
++      if (isOn)
++      {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
+ //=================================================================================================
+ 
+ static void EdgeInter(
+@@ -569,6 +725,18 @@
+       }
+ 
+       gp_Pnt        P          = ResPoints(i); // ponc1.Value();
++      // (W-332) Meetings of sections that run together, in their errors. A
++      // section is known across itself to its tolerance over the sine of the
++      // faces' angle, and faces within 0.1 of tangent are tangent here.
++      if (!WithDegen && AsDes->HasAscendant(E1) && AsDes->HasAscendant(E2))
++      {
++        const double aLimit = 10. * std::max(BRep_Tool::Tolerance(E1) + BRep_Tool::Tolerance(E2), Tol);
++        if (IsBesideThirdSection(E1, E2, F, AsDes, P, aLimit)
++            || IsWhereOneRunsOnTheOther(E1, E2, aT1, aT2, AsDes, P, aLimit))
++        {
++          continue;
++        }
++      }
+       TopoDS_Vertex aNewVertex = BRepLib_MakeVertex(P);
+       aNewVertex.Orientation(TopAbs_INTERNAL);
+       B.UpdateVertex(aNewVertex, aT1, E1, Tol);
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -1238,6 +1238,64 @@
+   }
+ }
+ 
++//! (W-332) Takes theC, a section of the surfaces theS1 and theS2 whose end
++//! (its first one where theIsFirst) has gone past the corner theP or beside it, on
++//! to theP. The surfaces touch at the corner, and the walk along the section runs
++//! aside in its last steps there: the corner is behind the end, and a curve that
++//! goes on from the end hooks back to it. Goes back along the curve, by a part of
++//! it twice as long each time, to where the corner lies ahead within 0.1 (the
++//! angle under which directions are the same here) and the way on to it is on both
++//! surfaces within theTol. False, theC as it was, where a tenth of it is not enough.
++static bool RunToCornerFromBefore(const occ::handle<Geom_Surface>& theS1,
++                                  const occ::handle<Geom_Surface>& theS2,
++                                  const gp_Pnt&                    theP,
++                                  const bool                       theIsFirst,
++                                  const double                     theTol,
++                                  occ::handle<Geom_BoundedCurve>&  theC)
++{
++  constexpr int THE_NB_SAMPLES = 8;
++  const double  aF = theC->FirstParameter(), aL = theC->LastParameter();
++  const auto    isOn = [theTol](const gp_Pnt& theQ, const occ::handle<Geom_Surface>& theS) {
++    GeomAPI_ProjectPointOnSurf aProj(theQ, theS);
++    return aProj.NbPoints() > 0 && aProj.LowerDistance() <= theTol;
++  };
++  for (double aPart = 1.e-6; aPart < 0.1; aPart *= 2.)
++  {
++    const double aT = theIsFirst ? aF + aPart * (aL - aF) : aL - aPart * (aL - aF);
++    gp_Pnt       aQ;
++    gp_Vec       aOnward;
++    theC->D1(aT, aQ, aOnward);
++    if (theIsFirst)
++    {
++      aOnward.Reverse();
++    }
++    const gp_Vec aTo(aQ, theP);
++    if (aOnward.Magnitude() <= gp::Resolution() || aTo.Magnitude() <= gp::Resolution() || aOnward.Angle(aTo) > 0.1)
++    {
++      continue;
++    }
++    occ::handle<Geom_BSplineCurve> aKept =
++      occ::down_cast<Geom_BSplineCurve>(GeomConvert::CurveToBSplineCurve(theC)->Copy());
++    aKept->Segment(theIsFirst ? aT : aF, theIsFirst ? aL : aT);
++    occ::handle<Geom_BoundedCurve> aRun = aKept;
++    GeomLib::ExtendCurveToPoint(aRun, theP, 1, !theIsFirst);
++    const double aFrom = theIsFirst ? aRun->FirstParameter() : aKept->LastParameter();
++    const double aEnd  = theIsFirst ? aKept->FirstParameter() : aRun->LastParameter();
++    bool         isGood = true;
++    for (int i = 1; i < THE_NB_SAMPLES && isGood; ++i)
++    {
++      const gp_Pnt aAt = aRun->Value(aFrom + (aEnd - aFrom) * i / THE_NB_SAMPLES);
++      isGood           = isOn(aAt, theS1) && isOn(aAt, theS2);
++    }
++    if (isGood)
++    {
++      theC = aRun;
++      return true;
++    }
++  }
++  return false;
++}
++
+ //! (mitcad#5367) Takes theC, a section of the tubes theF1 and theF2 that stops a
+ //! little short of a corner both have, on to that corner. The tubes touch
+ //! there, so the walk along the section ends before it, by more than the
+@@ -1278,6 +1336,16 @@
+       {
+         continue;
+       }
++      // (W-332) the corner beside the end or behind it
++      gp_Pnt aAt;
++      gp_Vec aOnward;
++      aC->D1(iEnd == 0 ? aC->FirstParameter() : aC->LastParameter(), aAt, aOnward);
++      if ((iEnd == 0 ? -1. : 1.) * aOnward.Dot(gp_Vec(aE, aP)) <= 0.
++          && RunToCornerFromBefore(aS1, aS2, aP, iEnd == 0, 10. * Precision::Confusion(), aC))
++      {
++        isLonger = true;
++        break;
++      }
+       GeomLib::ExtendCurveToPoint(aC, aP, 1, iEnd == 1);
+       isLonger = true;
+       break;
+@@ -8521,6 +8589,13 @@
+   const double aTolC =
+     std::max(std::max(aDropped->Tolerance(), aDropped->TangentialTolerance()), Precision::Confusion());
+   const gp_Pnt aM = aIC.Curve()->Value(0.5 * (aT[0] + aT[1]));
++  // (W-332) A curve as short as its tolerance is no section but a touch of
++  // the faces at a point, and one traced on from there does not belong to them; a
++  // closed one is a section. (As SectionTakenForBorder has it.)
++  if (std::max(aP[0].Distance(aP[1]), aP[0].Distance(aM)) <= 2. * aTolC)
++  {
++    return false;
++  }
+   if (!theContext->IsValidPointForFaces(aM, theF1, theF2, aTolC)
+       || (!theContext->IsValidPointForFaces(aP[0], theF1, theF2, aTolC)
+           && !theContext->IsValidPointForFaces(aP[1], theF1, theF2, aTolC)))
+@@ -14142,6 +14217,28 @@
+   return aBest;
+ }
+ 
++//! (W-332) How far the curve of theE is from its curve on theF, all along it:
++//! the greatest distance is searched for, as places looked at step over it where
++//! the curve swings off between two near knots. 0 where it has no curve on theF, or
++//! the distance is not found.
++static double DeviationOnFace(const TopoDS_Edge& theE, const TopoDS_Face& theF)
++{
++  double                          aF = 0., aL = 0., aPF = 0., aPL = 0.;
++  const occ::handle<Geom_Curve>   aC  = BRep_Tool::Curve(theE, aF, aL);
++  const occ::handle<Geom2d_Curve> aPC = BRep_Tool::CurveOnSurface(theE, theF, aPF, aPL);
++  if (aC.IsNull() || aPC.IsNull())
++  {
++    return 0.;
++  }
++  const occ::handle<Adaptor3d_CurveOnSurface> aCOS =
++    new Adaptor3d_CurveOnSurface(new Geom2dAdaptor_Curve(aPC, aPF, aPL),
++                                 new GeomAdaptor_Surface(BRep_Tool::Surface(theF)));
++  BRepLib_ValidateEdge aCheck(new GeomAdaptor_Curve(aC, aF, aL), aCOS, BRep_Tool::SameParameter(theE));
++  aCheck.SetExactMethod(true);
++  aCheck.Process();
++  return aCheck.IsDone() ? aCheck.GetMaxDistance() : 0.;
++}
++
+ //=================================================================================================
+ 
+ void BRepOffset_Tool::ExtentFace(
+@@ -14341,6 +14438,12 @@
+         NE                          = TopoDS::Edge(LInt1.First());
+         occ::handle<BRep_TEdge>& TE = *((occ::handle<BRep_TEdge>*)&NE.TShape());
+         TE->Tolerance(TE->Tolerance() * 10.); //????
++        // (W-332) Its curves' measured deviation, where that is more. The
++        // section's curve can swing off the surface between two near knots, and
++        // BRepLib::SameParameter, which looks at 22 points of it, does not see
++        // that: a neighbour's section that meets this border just there passed
++        // it by, further than both edges' tolerances.
++        TE->Tolerance(std::max(TE->Tolerance(), std::max(DeviationOnFace(NE, EF), DeviationOnFace(NE, StopFace))));
+         if (NE.Orientation() == E.Orientation())
+         {
+           Build.Bind(E, NE.Oriented(TopAbs_FORWARD));

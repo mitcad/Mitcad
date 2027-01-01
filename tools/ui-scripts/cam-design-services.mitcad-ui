@@ -10,7 +10,7 @@
 #   2. Dependencies…: Sketch2's Timeline cell shows Pocket 1 under Used By;
 #      a click on it selects its row in the Browser. From Pocket 1's own row
 #      the window shows Sketch2 and Setup 1 under Made From.
-#   3. Comments: Add Comment… in Pocket 1's menu; the row has the comment's
+#   3. Comments: Add To-do… in Pocket 1's menu; the row has the comment's
 #      mark. With Setup 1 selected instead, a click on the comment in the
 #      Comments panel selects Pocket 1. Resolve takes the mark away.
 # The author is typed in New Project, as git's configuration is the test's
@@ -74,7 +74,7 @@ focus-main
 wait-idle 30
 mark
 context-menu-logged '^Browser Root/CAM/Setup 1/Pocket 1 at ' keep-open
-wait-log '^Context menu: .*Add Comment….*Dependencies…'
+wait-log '^Context menu: .*Add To-do….*Dependencies…'
 popup 'Dependencies…'
 wait-log '^Dependencies opened$'
 focus-dialog '^Dependencies of '
@@ -88,9 +88,9 @@ wait-idle 30
 
 # 3. A comment on the operation.
 mark
-context-menu-logged '^Browser Root/CAM/Setup 1/Pocket 1 at ' 'Add Comment…'
-focus-dialog '^Add Comment$'
-wait-log '^Comment dialog opened: Add Comment: Pocket 1$'
+context-menu-logged '^Browser Root/CAM/Setup 1/Pocket 1 at ' 'Add To-do…'
+focus-dialog '^Add To-do$'
+wait-log '^Comment dialog opened: Add To-do: Pocket 1$'
 focus-widget commentText
 type 'Try the new end mill here'
 key Return
@@ -103,7 +103,7 @@ click-logged '^Browser Root/CAM/Setup 1 at '
 wait-idle
 mark
 command view.comments
-focus-dialog '^Comments$'
+focus-dialog '^Open To-dos$'
 wait-log '^Comments row C1 at '
 dialog-click-logged '^Comments row C1 at '
 wait-log '^Comments selected: C1$'

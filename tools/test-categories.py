@@ -8,12 +8,17 @@ tools/test-categories.tsv names a test's category (tools/ctest-fingerprints.py
 reads it; docs/development.md, "Test categories"). This tool proposes its
 lines; a person reviews the change before it is committed.
 
-  test-categories.py check --file F [--names LIST]
+  test-categories.py check --file F [--names LIST [--source DIR]]
       the file's lines, and with LIST (one test name a line: the ctests'
       listing and ui-<name> of the UI test scripts) every numbered group
       (<stem>.<number>, two or more members) the file does not declare,
       every listed name that no longer exists and every beginning of names
-      ("<beginning>*") that fits none. Exit 1 on any.
+      ("<beginning>*") or declared group that fits none. Exit 1 on any.
+      With DIR, the source tree, LIST is the ctests of one build
+      (<build>/test-names.txt) and the UI tests are found in DIR; a row whose
+      test DIR's CMake files register only with another option, platform or
+      tool is printed and is no fault, and undeclared groups, which only
+      `propose` asks for, are not looked for. So repo.test-categories runs it.
 
   test-categories.py long --evidence E.json --file F [--seconds S]
       the bundle checks' tests that have no line of their own (a beginning
@@ -72,9 +77,11 @@ detected the same fault.
 """
 
 import argparse
+import glob
 import importlib.util
 import json
 import os
+import re
 import sys
 import time
 
@@ -116,19 +123,95 @@ def undeclared(categories, names):
     return sorted(stem for stem in numbered_groups(names) if stem not in categories.groups)
 
 
+# A CMake file that registers tests: add_test, or a function of the project
+# named for it (mitcad_cargo_test, mitcad_sldprt_nist_test, ...).
+REGISTERS = re.compile(r"\badd_test\s*\(|_tests?\s*\(", re.IGNORECASE)
+COMMENT = re.compile(r"(^|\s)#.*$", re.MULTILINE)
+VARIABLE = re.compile(r"\$\{[^}]*\}")
+
+
+def ui_tests(source):
+    """The UI tests' names, ui-<name>, by their scripts in the source tree."""
+    scripts = glob.glob(os.path.join(glob.escape(source), "tools", "ui-*-test.sh"))
+    return {os.path.basename(path)[:-len("-test.sh")] for path in scripts}
+
+
+def registering_words(source):
+    """The words of each CMake file of the source tree that registers tests,
+    a set per file (comments, other projects' files and build trees left out)."""
+    for folder, dirs, files in os.walk(source):
+        if "CMakeCache.txt" in files:
+            dirs[:] = []
+            continue
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("build", "target", "third_party")]
+        for name in files:
+            if name == "CMakeLists.txt" or name.endswith(".cmake"):
+                with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as f:
+                    text = COMMENT.sub("", f.read())
+                if REGISTERS.search(text):
+                    yield set(re.split(r"[\s()\"';]+", text))
+
+
+def registers(word, words, row, names):
+    """Whether a CMake file's word is the name that a row's tests are
+    registered by, in a place that this build (its tests: names) passed over.
+    A place that did register tests, only none that the row fits, is none: the
+    row's test was renamed, split or removed there."""
+    parts = VARIABLE.split(word)
+    if "." not in parts[0]:
+        return False
+    if row.endswith("*") and parts[0].startswith(row[:-1]):
+        return True
+    name = row.rstrip("*").rstrip(".")
+    if len(parts) == 1:
+        return (name + ".").startswith(word + ".") and not any((n + ".").startswith(word + ".") for n in names)
+    pattern = re.compile("(.+)".join(re.escape(p) for p in parts))
+    values = pattern.fullmatch(name)
+    # One of a loop's parts may be left out alone: its own word is still there.
+    return bool(values) and (words.issuperset(values.groups()) or not any(pattern.fullmatch(n) for n in names))
+
+
+def registered_elsewhere(rows, names, source):
+    """Those of the rows without a test in this build whose tests the source
+    tree's CMake files register with another option, platform or tool."""
+    found = set()
+    # A word can only be a row's when both begin alike up to the first dot.
+    # Without this a build that leaves many tests out compares every word of
+    # every file with every row.
+    kinds = {}
+    for row in rows:
+        kinds.setdefault(row.partition(".")[0], set()).add(row)
+    for words in registering_words(source):
+        for word in words:
+            for row in kinds.get(word.partition(".")[0], set()) - found:
+                if registers(word, words, row, names):
+                    found.add(row)
+    return found
+
+
 def check(args):
     with open(args.file, encoding="utf-8") as f:
         categories = fingerprints.Categories(f.read())
     problems = list(categories.problems)
+    left_out = set()
     if args.names:
         with open(args.names, encoding="utf-8") as f:
             names = {line.strip() for line in f if line.strip()}
-        problems += [f"the numbered group {stem}.* is not declared (family or distinct)"
-                     for stem in undeclared(categories, names)]
-        problems += [f"{name} is listed but no longer exists" for name in sorted(categories.names)
-                     if name not in names]
-        problems += [f"{beginning}* fits no test" for beginning in sorted(categories.patterns)
-                     if not any(name.startswith(beginning) for name in names)]
+        if args.source:
+            names |= ui_tests(args.source)
+        else:
+            problems += [f"the numbered group {stem}.* is not declared (family or distinct)"
+                         for stem in undeclared(categories, names)]
+        unfit = {name: f"{name} is listed but no longer exists" for name in sorted(categories.names)
+                 if name not in names}
+        beginnings = set(categories.patterns) | {stem + "." for stem in categories.groups}
+        unfit.update((beginning + "*", f"{beginning}* fits no test") for beginning in sorted(beginnings)
+                     if not any(name.startswith(beginning) for name in names))
+        if args.source and unfit:
+            left_out = registered_elsewhere(set(unfit), names, args.source)
+        problems += [problem for row, problem in unfit.items() if row not in left_out]
+    for row in sorted(left_out):
+        print(f"{row}: left out by this build, registered with another option, platform or tool")
     for p in problems:
         print(p)
     if not problems:
@@ -425,6 +508,7 @@ def main(argv=None):
     c = sub.add_parser("check")
     c.add_argument("--file", required=True)
     c.add_argument("--names")
+    c.add_argument("--source")
     p = sub.add_parser("propose")
     p.add_argument("--evidence", required=True)
     p.add_argument("--file", required=True)

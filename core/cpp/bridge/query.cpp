@@ -2,6 +2,7 @@
 #include "bridge/query.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -10,6 +11,7 @@
 #include <TopExp_Explorer.hxx>
 
 #include "mitcad/geometry/query.hpp"
+#include "mitcad/geometry/transform.hpp"
 #include "mitcad_bridge/kernel/query.h"
 
 namespace mitcad::bridge {
@@ -83,6 +85,21 @@ VertexMean vertex_mean(const geometry::Shape& shape) {
 
 BoundingBox bounding_box(const geometry::Shape& shape) {
   const geometry::BoundingBox box = geometry::bounding_box(shape);
+  BoundingBox result;
+  result.empty = box.empty;
+  result.min = xyz(box.min);
+  result.max = xyz(box.max);
+  return result;
+}
+
+BoundingBox placed_bounding_box(const geometry::Shape& shape, std::array<double, 9> linear,
+                                std::array<double, 3> translation) {
+  geometry::Affine placement;
+  for (std::size_t i = 0; i < 9; ++i) {
+    placement.linear[i / 3][i % 3] = linear[i];
+  }
+  placement.translation = translation;
+  const geometry::BoundingBox box = geometry::placed_bounding_box(shape, placement);
   BoundingBox result;
   result.empty = box.empty;
   result.min = xyz(box.min);

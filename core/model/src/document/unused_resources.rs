@@ -563,10 +563,11 @@ const LONG_TEXT: usize = 64 * 1024;
 /// images' data, the statistics, the trial that saved it, the preview, the
 /// saved conversation, the purge volumes and nozzle assignments, which go
 /// with their materials, the names linked designs gave their joints and
-/// which of their components are from libraries, what failed in them, how
-/// the components linking them were named, and which directions follow their
-/// bodies.
-const NOT_READ: [&str; 14] = [
+/// which of their components are from libraries or files, what failed in them, what was taken through them, how
+/// the components linking them were named, the masses given in them, what components with options were
+/// when they last built, what the rows of copied library parts set, which
+/// directions follow their bodies, and the order of the browser's folders.
+const NOT_READ: [&str; 20] = [
     "format",
     "version",
     "images",
@@ -578,9 +579,15 @@ const NOT_READ: [&str; 14] = [
     "nozzle_assignments",
     "linked_feature_names",
     "linked_library_parts",
+    "linked_nested_files",
+    "linked_through",
     "directions_before_moves",
     "linked_failures",
     "linked_component_names",
+    "linked_masses",
+    "last_built_parts",
+    "library_row_dimensions",
+    "folder_order",
 ];
 
 /// Whether a field of the file holds a material by its id or name (a

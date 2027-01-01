@@ -29,7 +29,7 @@ pub struct GrblHal;
 /// feed hold act at once wherever they are in the stream, even inside a
 /// comment (the others are control and extended characters, which never
 /// reach the output).
-const REALTIME: &str = "?~!";
+pub(super) const REALTIME: &str = "?~!";
 
 pub(crate) fn work_offset(n: u8) -> String {
     format!("G{}", 53 + u32::from(n))

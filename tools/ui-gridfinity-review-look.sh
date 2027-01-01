@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: MIT
 # The usability review's pictures on Linux (mitcad#2866, the Linux half of
 # mitcad#2691's review): a one-off visual check, not a recurring test (its
-# name is not ui-*-test.sh, so no check picks it up by itself; the UI test
-# tools/ui-gridfinity-review-pictures-all-test.sh runs it in the checks with the
-# test's log folder as <dir>, mitcad#5767). The Gridfinity designs
+# name is not ui-*-test.sh, so no check picks it up by itself; the UI tests
+# tools/ui-gridfinity-review-pictures-<layout>-<width>-test.sh run it in the
+# checks, each for its two variants with the test's log folder as <dir>,
+# mitcad#5767). The Gridfinity designs
 # of tools/libraries/gridfinity are built into a library of the look's own
 # (tools/libraries/script_designs.py, once: kept in <dir>/library for the
 # next run, or in the folder the picture test gives, GRIDFINITY_REVIEW_WORK,

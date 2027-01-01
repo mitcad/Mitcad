@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+about = "labels of 72 to 75 px are whole under the icon: the 73 and 74.7 px of three listed places"
+want = []
+
+[[args]]
+path = "app/translations/mitcad_da.ts"
+text = '''
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="da">
+<context>
+    <name>QObject</name>
+    <message>
+        <source>Rectangle</source>
+        <translation>Правоъгълник</translation>
+    </message>
+</context>
+<context>
+    <name>RibbonLabel</name>
+    <message>
+        <source>Flat DXF</source>
+        <translation>DXF-udfoldning</translation>
+    </message>
+    <message>
+        <source>2-Point Circle</source>
+        <translation>Kružnice 2 body</translation>
+    </message>
+</context>
+</TS>
+'''
+
+[host.files]
+"app/framework/RibbonLabels.cpp" = '''
+const std::pair<const char*, const char*> kShortLabels[] = {
+    {"sheet.export_dxf", QT_TRANSLATE_NOOP("RibbonLabel", "Flat DXF")},
+    {"sketch.circle_2pt", QT_TRANSLATE_NOOP("RibbonLabel", "2-Point Circle")},
+};
+const std::pair<const char*, const char*> kEdgeNameLabels[] = {
+};
+'''
+"app/drawings/Tools.cpp" = '''
+CommandDef rectangle() {
+  CommandDef def;
+  def.id = QStringLiteral("drawing.rectangle");
+  def.name = QObject::tr("Rectangle");
+  return def;
+}
+'''
+"app/resources/layout/default.json" = '''
+{"unplaced": ["drawing.rectangle", "sheet.export_dxf", "sketch.circle_2pt"]}
+'''

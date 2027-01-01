@@ -7,7 +7,7 @@ also while a sketch is edited and while a sketch tool runs (mitcad#4442:
 the sketch editor's pen and the sketch tools' precision cross are
 preferences, both off by default; never Qt's own crosshair, which can be
 large enough to hide what is drawn).
-Preferences › Display › High-contrast pointer draws it from the roles,
+Preferences › Appearance › High-contrast pointer draws it from the roles,
 not a role of its own and no third-party artwork: the accent (`Action`'s
 light value, the same on every view background, since the pointer passes
 over light and dark alike) as its color accent, the precision cross's
@@ -33,8 +33,8 @@ and the pointer's white halo (85 %; opaque and wider with the
 preference). Its tip is the hot spot; it is drawn at the screen's device
 pixel ratio and follows the system's pointer size
 ([app/COMMANDS.md](../../app/COMMANDS.md), "The sketch editor's idle pen").
-The pen is a preference of its own, *Sketch pen pointer* on the Display
-page of Tools › Preferences, beside High-contrast pointer (mitcad#3911),
+The pen is a preference of its own, *Sketch pen pointer* on the Sketch
+page of Tools › Preferences (mitcad#3911),
 off by default since mitcad#4442: off, a sketch being edited keeps the
 idle arrow of the contrast High-contrast pointer chooses; the sketch
 tools' pointer, the hand and the move cursor do not change with it. The

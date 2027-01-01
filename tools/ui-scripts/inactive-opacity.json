@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/inactive-opacity.mitcad-ui (mitcad#8085): Frame:1 (O1, a 20 mm cube F1.b0), Bracket:1 and Bracket:2 (O2 and O4, a 20 mm cube F2.b0, 40 and 80 mm beside it) and Cover:1 (O3, a 20 mm cube F3.b0 behind the frame); the root active."},
+  {"cmd": "create_component", "name": "Frame"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 20, "width": 20, "height": 20, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Bracket", "transform": {"translation": [40, 0, 0]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 20, "width": 20, "height": 20, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Cover", "transform": {"translation": [0, 40, 0]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 20, "width": 20, "height": 20, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "copy_occurrence", "occurrence": "Bracket:1", "transform": {"translation": [80, 0, 0]}},
+  {"expect": {"query": {"query": "components"},
+    "result": {"occurrences": [{"name": "Frame:1"}, {"name": "Bracket:1"}, {"name": "Cover:1"}, {"name": "Bracket:2"}]}}}
+]

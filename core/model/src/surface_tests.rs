@@ -465,6 +465,81 @@ fn open_tube() -> (Document<MockKernel>, Vec<String>, String) {
     (doc, walls, corner)
 }
 
+#[test]
+fn thicken_takes_picked_faces_without_the_rest_of_their_sheet() {
+    // mitcad#8192: one wall of the open tube, not all four.
+    let (mut doc, walls, _) = open_tube();
+    let sheet = body("F2.b0");
+    let plate = body("F3.b0");
+    let before = history(&doc, sheet);
+    let picked = |names: &[&str], operation: &str| {
+        let faces: Vec<Value> = names
+            .iter()
+            .map(|name| json!({"body": "F2.b0", "face": name}))
+            .collect();
+        json!({"type": "thicken", "faces": faces, "thickness": 1, "operation": operation})
+    };
+    let walled = |name: &str| ["front", "back", "wall"].map(|role| format!("F3:{role}({name})"));
+    let shown = |doc: &Document<MockKernel>| doc.body_attributes(sheet).visible;
+    let thicken = add(&mut doc, picked(&[&walls[0]], "new_body"));
+    ok(&doc, thicken);
+    assert_eq!(faces(&doc, plate), walled(&walls[0]));
+    // The sheet keeps its walls, and stays shown for the other three.
+    assert_eq!(history(&doc, sheet), before);
+    assert!(shown(&doc));
+
+    // Another wall picked in its place; undo brings the first back, and a
+    // design opened again thickens the same one.
+    doc.edit_feature(thicken, &def(picked(&[&walls[1]], "new_body")))
+        .unwrap();
+    assert_eq!(faces(&doc, plate), walled(&walls[1]));
+    doc.undo().expect("the edit's undo step");
+    assert_eq!(faces(&doc, plate), walled(&walls[0]));
+    let mut opened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+    opened.recompute();
+    assert_eq!(faces(&opened, plate), walled(&walls[0]));
+
+    // A wall that is gone fails the feature: neither the walls that are
+    // there nor the whole sheet are thickened in its place.
+    doc.edit_feature(
+        thicken,
+        &def(picked(&[&walls[0], "F2:side(c99)"], "new_body")),
+    )
+    .unwrap();
+    assert!(
+        failure(&doc, thicken).contains("F2:side(c99)"),
+        "{}",
+        failure(&doc, thicken)
+    );
+    assert!(doc.body_shape(plate).is_none());
+    doc.undo().expect("the edit's undo step");
+
+    // Every wall picked leaves nothing of the sheet to show.
+    let all: Vec<&str> = walls.iter().map(String::as_str).collect();
+    doc.edit_feature(thicken, &def(picked(&all, "new_body")))
+        .unwrap();
+    ok(&doc, thicken);
+    assert!(!shown(&doc));
+    doc.undo().expect("the edit's undo step");
+    assert!(shown(&doc));
+
+    let mut both = picked(&[&walls[0]], "new_body");
+    both["bodies"] = json!(["F2.b0"]);
+    let mut own_target = picked(&[&walls[0]], "join");
+    own_target["participants"] = json!(["F2.b0"]);
+    for (value, expected) in [
+        (both, "both selected to thicken"),
+        (own_target, "cannot also be a participant"),
+        (
+            picked(&[&walls[0], &walls[0]], "new_body"),
+            "listed more than once",
+        ),
+    ] {
+        let message = refused(&mut doc, value.clone());
+        assert!(message.contains(expected), "{value}: {message}");
+    }
+}
+
 /// A sketch on xy (F3, after the tube) with one line from `a` to `b`: the
 /// sketch and the line's name.
 fn sketch_line(doc: &mut Document<MockKernel>, a: [f64; 2], b: [f64; 2]) -> (FeatureUid, String) {

@@ -159,6 +159,8 @@ chain without the patch (754 cases): nothing fixed, broken or changed
   The chamfer of that body fails with and without the patch. On the same
   body cut with the notch reaching above the top the loop's chamfer builds
   exactly with and without the patch. A boolean fault, not this chamfer's.
+  (With port patch 8088 the case's S2371 loop is one valid solid of the exact
+  11257.36345; [7738](opencascade-patch-tests.md#7738) has the trial.)
 - **S2546, the half torus.** No analytic piece (a torus and a plane): the
   rim is walked round from before its start (the walk runs back over the
   notch, whose inner side reaches 0.01 inside the bevel's contact on the

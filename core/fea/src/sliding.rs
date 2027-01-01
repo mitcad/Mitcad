@@ -52,14 +52,17 @@ use crate::contact_analysis::{
     ContactCase, ContactStatus, Evaluated, Point, PointState, Sample, contact_values, evaluate,
     plane_modulus,
 };
-use crate::contacts::{self, Contact, ContactKind, Grid};
+use crate::contacts::{self, Contact, ContactKind};
 use crate::control::{Control, RoundCorner};
-use crate::element;
 use crate::error::FeaError;
 use crate::material::Elastic;
 use crate::mesh::{BoundaryFace, Mesh};
 use crate::moving_gap::MovingGap;
 use crate::setup::StaticProblem;
+
+mod other_side;
+
+use other_side::OtherSide;
 
 /// The normal penalty's factor on the softer side's modulus over the slave
 /// triangles' size. The multipliers make the result independent of it; a
@@ -260,6 +263,11 @@ impl<'a> Touching<'a> {
         Ok(touching)
     }
 
+    /// Whether every contact is of a body with itself.
+    pub(crate) fn only_itself(&self) -> bool {
+        self.sides.iter().all(|side| side.own)
+    }
+
     /// The contact points of the bodies displaced by `u`: `before` is the
     /// last step's displacement, from which the sliding counts, `known` its
     /// multipliers (or the last round's), and `drawn` the share of the
@@ -309,87 +317,29 @@ impl<'a> Touching<'a> {
         pairing: &mut Pairing,
     ) {
         let mesh = self.mesh;
-        let master: Vec<[usize; 6]> = side.master.iter().map(|f| mesh.face_nodes(f)).collect();
-        let grid = Grid::new(
-            master
-                .iter()
-                .map(|nodes| contacts::bounds_of(&nodes.map(|i| now[i]), side.reach)),
-            contacts::mean_size(master.iter().map(|n| [now[n[0]], now[n[1]], now[n[2]]]))
-                .max(side.reach),
-        );
-        let depths: Vec<f64> = if side.own {
-            side.master
-                .iter()
-                .map(|face| self.half_depth(face, now))
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let through: Vec<f64> = side
+            .master
+            .iter()
+            .map(|face| {
+                if side.own {
+                    self.half_depth(face, now)
+                } else {
+                    side.reach
+                }
+            })
+            .collect();
+        let met = OtherSide::of(mesh, side, now, &through).met();
         let mut gathered: BTreeMap<(usize, u32), Gathered> = BTreeMap::new();
         let first_sample = pairing.samples.len();
         // The face each sample lies on.
         let mut lies_on: Vec<u32> = Vec::new();
-        for face in &side.slave {
+        for (face, places) in side.slave.iter().zip(met) {
             let nodes = mesh.face_nodes(face);
-            let element: HashSet<usize> = if side.own {
-                mesh.elements[face.element].nodes.into_iter().collect()
-            } else {
-                HashSet::new()
-            };
-            let x = nodes.map(|i| now[i]);
             let meshed = nodes.map(|i| mesh.nodes[i]);
-            let places = element::surface_points(&x).zip(element::surface_points(&meshed));
-            for (sample, undeformed) in places {
-                // The nearest place on each face of the other side.
-                let mut best: BTreeMap<u32, Found> = BTreeMap::new();
-                for &triangle in grid.near(sample.point) {
-                    let master_nodes = master[triangle];
-                    if side.own && master_nodes.iter().any(|node| element.contains(node)) {
-                        continue;
-                    }
-                    let Some((weights, at, normal)) =
-                        contacts::project_tri6(sample.point, &master_nodes.map(|i| now[i]))
-                    else {
-                        continue;
-                    };
-                    let facing = -v3::dot(normal, sample.normal);
-                    let counts = faces_it(facing, side.own);
-                    if counts <= 0.0 {
-                        continue;
-                    }
-                    let offset = v3::sub(sample.point, at);
-                    let across = v3::dot(offset, normal);
-                    let beside = v3::norm(v3::add_scaled(offset, normal, -across));
-                    let through = depths.get(triangle).copied().unwrap_or(side.reach);
-                    if across > side.reach
-                        || across < -through
-                        || beside > 1e-6 * side.size + BESIDE * across.abs()
-                    {
-                        continue;
-                    }
-                    // Along the place's own normal, so that a wall beside it
-                    // is not taken for the face it lies on.
-                    let away = across.abs() / facing;
-                    let on = if side.own {
-                        0
-                    } else {
-                        side.master[triangle].face
-                    };
-                    if best.get(&on).is_none_or(|b| away < b.away) {
-                        let found = Found {
-                            counts: counts * near_it(across, side.reach),
-                            away,
-                            across,
-                            nodes: master_nodes,
-                            weights,
-                            normal,
-                            at,
-                        };
-                        best.insert(on, found);
-                    }
-                }
+            for place in places {
+                let (sample, undeformed) = (place.sample, place.undeformed);
                 let slave_spread = spread_at(&[meshed[0], meshed[1], meshed[2]], undeformed.point);
-                for (on, found) in best {
+                for (on, found) in place.on {
                     let mut stands_for = [0.0; 3];
                     for a in 0..3 {
                         let share = slave_spread[a] * found.counts;
@@ -805,6 +755,12 @@ impl Pairing {
                 ))
             })
             .collect()
+    }
+
+    /// Whether any point presses at the displacements `u`.
+    pub(crate) fn presses(&self, contacts: &[Contact], u: &[Vec3]) -> bool {
+        let statuses = self.statuses(contacts, u);
+        statuses.iter().any(|s| *s != ContactStatus::Open)
     }
 
     /// Each point's status at the displacements `u`.

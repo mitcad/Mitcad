@@ -1,0 +1,26 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design for tools/ui-scripts/sketch-snap-menu-8194.mitcad-ui (mitcad#8194). Sketch1 (F1) on XY, all fixed: the line c5 from (0, 20) to (40, 20), the line c8 from (-50, 5) to (-50, 35), the points p9 at (50, -10), p10 at (30, -30), p11 at (-10, -30) and p12 at (-10, 35), and two points framing the view; not fixed, the line c15 from (-60, -20) to (-45, -20). 3DSketch1 (F2) on XY: the line c3 from (10, 0, 0) to (60, 0, 0), its end away from all that is drawn in Sketch1, and the line c6 from (40, 30, 20) to (40, 30, 40). All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [-70, -50], "fixed": true},
+      {"id": "p2", "type": "point", "at": [70, 50], "fixed": true},
+      {"id": "p3", "type": "point", "at": [0, 20], "fixed": true},
+      {"id": "p4", "type": "point", "at": [40, 20], "fixed": true},
+      {"id": "c5", "type": "line", "start": "p3", "end": "p4"},
+      {"id": "p6", "type": "point", "at": [-50, 5], "fixed": true},
+      {"id": "p7", "type": "point", "at": [-50, 35], "fixed": true},
+      {"id": "c8", "type": "line", "start": "p6", "end": "p7"},
+      {"id": "p9", "type": "point", "at": [50, -10], "fixed": true},
+      {"id": "p10", "type": "point", "at": [30, -30], "fixed": true},
+      {"id": "p11", "type": "point", "at": [-10, -30], "fixed": true},
+      {"id": "p12", "type": "point", "at": [-10, 35], "fixed": true},
+      {"id": "p13", "type": "point", "at": [-60, -20]},
+      {"id": "p14", "type": "point", "at": [-45, -20]},
+      {"id": "c15", "type": "line", "start": "p13", "end": "p14"}]}},
+  {"cmd": "sketch3d.create", "support": "xy"},
+  {"cmd": "sketch3d.add_line", "sketch": "F2", "start": [10, 0, 0], "end": [60, 0, 0]},
+  {"cmd": "sketch3d.add_line", "sketch": "F2", "start": [40, 30, 20], "end": [40, 30, 40]},
+  {"expect": {"feature": "Sketch1", "status": "ok"}},
+  {"expect": {"feature": "3DSketch1", "status": "ok"}}
+]

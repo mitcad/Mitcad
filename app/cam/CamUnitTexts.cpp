@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 
 #include <QCoreApplication>
 #include <QJsonArray>
@@ -197,6 +198,19 @@ QString machinePositionText(double coordinate, const QString& unit) {
 
 QString stockSizeText(double size, const QString& unit) {
   return heightFieldText(std::round(size * 100.0) / 100.0, unit);
+}
+
+RoundBar smallestRoundBar(const std::array<double, 3>& size, const QString& axis) {
+  // Up to 0.01 mm, so that the bodies still fit; what is within the model's
+  // own limit (0.000001 mm) of one is that.
+  const auto up = [](double millimetres) { return std::ceil(millimetres * 100.0 - 1e-4) / 100.0; };
+  const std::size_t along = axis == QLatin1String("x") ? 0 : axis == QLatin1String("y") ? 1 : 2;
+  RoundBar bar;
+  bar.length = up(size[along]);
+  bar.diameter = up(std::hypot(size[(along + 1) % 3], size[(along + 2) % 3]));
+  // Lying, the box's corners touch the bar: its top is under the bar's.
+  bar.topOffset = along == 2 ? 0.0 : (bar.diameter - size[2]) / 2.0;
+  return bar;
 }
 
 QString originZTooltip(const QString& unit) {

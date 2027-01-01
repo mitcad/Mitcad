@@ -5,6 +5,7 @@
 #include <exception>
 #include <utility>
 
+#include <QCheckBox>
 #include <QCursor>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -17,6 +18,7 @@
 #include <QJsonArray>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QMenu>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPixmap>
@@ -42,6 +44,7 @@
 #include "../framework/TestSync.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "VersionComparison.hpp"
+#include "VersionDialogs.hpp"
 #include "mitcad_bridge/lib.h"
 #include "../mcp/LogNames.hpp"
 
@@ -69,7 +72,7 @@ QString shownComparison(const VersionComparisonAnswer& answer) {
   return shownVersionComparison(answer.text, withCamLabels(answer.cam, shownModelText));
 }
 
-enum Column { kVersion, kRelease, kSaved, kAuthor, kDescription, kChanges, kColumns };
+enum Column { kVersion, kRelease, kMilestone, kSaved, kAuthor, kDescription, kChanges, kColumns };
 
 // A comparison's text in one line of the log.
 QString oneLine(const QString& text) {
@@ -136,6 +139,23 @@ std::vector<FileRelease> fileReleases(const QJsonObject& releases) {
   return out;
 }
 
+std::vector<FileMilestone> fileMilestones(const QJsonObject& milestones) {
+  std::vector<FileMilestone> out;
+  for (const QJsonValue& value : milestones.value(QStringLiteral("milestones")).toArray()) {
+    const QJsonObject entry = value.toObject();
+    FileMilestone milestone;
+    milestone.id = entry.value(QStringLiteral("id")).toString();
+    milestone.name = entry.value(QStringLiteral("name")).toString();
+    milestone.note = entry.value(QStringLiteral("note")).toString();
+    milestone.version = entry.value(QStringLiteral("version")).toString();
+    milestone.number = entry.value(QStringLiteral("number")).toInt();
+    milestone.markedBy = entry.value(QStringLiteral("marked_by")).toString();
+    milestone.marked = QDateTime::fromSecsSinceEpoch(entry.value(QStringLiteral("marked")).toInteger()).toLocalTime();
+    out.push_back(milestone);
+  }
+  return out;
+}
+
 QString nextReleaseName(const std::vector<FileRelease>& releases) {
   qint64 highest = 0;
   for (const FileRelease& release : releases) {
@@ -180,11 +200,18 @@ VersionHistoryDialog::VersionHistoryDialog(QWidget* parent, const QString& file,
   m_currentRelease->setVisible(false);
   layout->addWidget(m_currentRelease);
 
+  m_milestonesOnly = new QCheckBox(tr("Milestones onl&y"));
+  m_milestonesOnly->setObjectName(QStringLiteral("versionHistoryMilestonesOnly"));
+  m_milestonesOnly->setEnabled(false); // until there is one
+  layout->addWidget(m_milestonesOnly);
+
   m_list = new QTreeWidget;
+  m_list->setObjectName(QStringLiteral("versionHistoryList"));
+  m_list->setContextMenuPolicy(Qt::CustomContextMenu);
   panel::setCompactIndentation(m_list, panel::Indent::Flat);
   m_list->setColumnCount(kColumns);
   m_list->setHeaderLabels(
-      {tr("Version"), tr("Release"), tr("Saved"), tr("Author"), tr("Description"), tr("Changes")});
+      {tr("Version"), tr("Release"), tr("Milestone"), tr("Saved"), tr("Author"), tr("Description"), tr("Changes")});
   m_list->setRootIsDecorated(false);
   m_list->setUniformRowHeights(true);
   m_list->setAllColumnsShowFocus(true);
@@ -212,6 +239,9 @@ VersionHistoryDialog::VersionHistoryDialog(QWidget* parent, const QString& file,
   m_withBefore->setChecked(true);
   compareRow->addWidget(m_withBefore);
   compareRow->addWidget(m_withOpen);
+  if (!m_host.compareWithOpen) {
+    m_withOpen->hide(); // the design is not open (mitcad#8207)
+  }
   compareRow->addStretch(1);
   m_geometry = new QPushButton(tr("Compare &Geometry"));
   m_geometry->setToolTip(tr("Computes both designs and compares their bodies' volumes and areas"));
@@ -242,14 +272,18 @@ VersionHistoryDialog::VersionHistoryDialog(QWidget* parent, const QString& file,
   m_markRelease = new QPushButton(tr("&Mark as Release…"));
   m_markRelease->setObjectName(QStringLiteral("versionHistoryMarkRelease"));
   m_markRelease->setToolTip(tr("Marks this version as the design's current release; the file stays as it is"));
+  // mitcad#8118.
+  m_markMilestone = new QPushButton(tr("Mark as Mi&lestone…"));
+  m_markMilestone->setObjectName(QStringLiteral("versionHistoryMarkMilestone"));
   auto* close = new QPushButton(tr("Close"));
-  for (QPushButton* button : {m_geometry, m_open, m_restore, m_copy, m_markRelease, close}) {
+  for (QPushButton* button : {m_geometry, m_open, m_restore, m_copy, m_markRelease, m_markMilestone, close}) {
     button->setAutoDefault(false); // Enter in the list opens nothing
   }
   buttons->addButton(m_open, QDialogButtonBox::ActionRole);
   buttons->addButton(m_restore, QDialogButtonBox::ActionRole);
   buttons->addButton(m_copy, QDialogButtonBox::ActionRole);
   buttons->addButton(m_markRelease, QDialogButtonBox::ActionRole);
+  buttons->addButton(m_markMilestone, QDialogButtonBox::ActionRole);
   buttons->addButton(close, QDialogButtonBox::RejectRole);
   layout->addWidget(buttons);
   mac::styleDialogButtons(buttons, close);
@@ -277,11 +311,17 @@ VersionHistoryDialog::VersionHistoryDialog(QWidget* parent, const QString& file,
     }
   });
   connect(m_markRelease, &QPushButton::clicked, this, &VersionHistoryDialog::markRelease);
+  connect(m_markMilestone, &QPushButton::clicked, this, &VersionHistoryDialog::markMilestone);
+  connect(m_milestonesOnly, &QCheckBox::toggled, this, &VersionHistoryDialog::filterVersions);
+  connect(m_list, &QTreeWidget::customContextMenuRequested, this, &VersionHistoryDialog::versionMenu);
   connect(close, &QPushButton::clicked, this, &QDialog::reject);
   selected(); // nothing yet: the buttons off
   resize(980, 760);
   m_list->setFocus();
-  qInfo().noquote() << QStringLiteral("Version History dialog: %1, reading its versions").arg(logname::file(m_name));
+  qInfo().noquote() << QStringLiteral("Version History dialog: %1, reading its versions%2")
+                           .arg(logname::file(m_name), m_withOpen->isHidden()
+                                                           ? QStringLiteral(" (compared with the previous version only)")
+                                                           : QString());
 
   // The history on a thread of its own, with a project of its own (a
   // project is used by one thread): the list, then what each version
@@ -310,6 +350,16 @@ VersionHistoryDialog::VersionHistoryDialog(QWidget* parent, const QString& file,
         QMetaObject::invokeMethod(this, [this, releases] { showReleases(releases); }, Qt::QueuedConnection);
       } catch (const std::exception& e) {
         qWarning().noquote() << QStringLiteral("Version History releases not read: %1")
+                                    .arg(logname::text(errorText(e)));
+      }
+      // Its milestones (mitcad#8118), likewise.
+      try {
+        const QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("milestones")},
+                                  {QStringLiteral("path"), QString::fromUtf8(path)}};
+        const QJsonObject milestones = parseObject(project->command(rustStr(compactJson(command))));
+        QMetaObject::invokeMethod(this, [this, milestones] { showMilestones(milestones); }, Qt::QueuedConnection);
+      } catch (const std::exception& e) {
+        qWarning().noquote() << QStringLiteral("Version History milestones not read: %1")
                                     .arg(logname::text(errorText(e)));
       }
       if (QThread::currentThread()->isInterruptionRequested()) {
@@ -449,6 +499,32 @@ void VersionHistoryDialog::selected() {
   m_copy->setEnabled(there);
   // The latest version is the file's content already.
   m_restore->setEnabled(there && version->number != versionCount());
+  showMarks();
+  const FileVersion* older = there ? before(*version) : nullptr;
+  m_geometry->setEnabled(there && (m_withOpen->isChecked() || (older != nullptr && !older->deleted())));
+  if (version == nullptr) {
+    m_comparison->clear();
+    m_preview->setPixmap(QPixmap());
+    m_preview->setText(tr("No preview"));
+    return;
+  }
+  const QPixmap preview(versionThumbnailPath(version->blob));
+  if (preview.isNull()) {
+    m_preview->setPixmap(QPixmap());
+    m_preview->setText(version->deleted() ? QString() : tr("No preview"));
+  } else {
+    m_preview->setPixmap(preview.scaled(m_preview->contentsRect().size(), Qt::KeepAspectRatio,
+                                        Qt::SmoothTransformation));
+  }
+  qInfo().noquote() << QStringLiteral("Version History selected %1: %2")
+                           .arg(version->labelWithId(),
+                                preview.isNull() ? QStringLiteral("no preview") : QStringLiteral("preview"));
+  compare();
+}
+
+void VersionHistoryDialog::showMarks() {
+  const FileVersion* version = current();
+  const bool there = version != nullptr && !version->deleted();
   // Mark as Release (mitcad#3548): once the releases are read; not for
   // the current release itself.
   const FileRelease* release = version != nullptr ? releaseOf(*version) : nullptr;
@@ -459,13 +535,15 @@ void VersionHistoryDialog::selected() {
                             : release != nullptr
                                 ? tr("Makes this version's release the design's current release again")
                                 : tr("Marks this version as the design's current release; the file stays as it is"));
-  const FileVersion* older = there ? before(*version) : nullptr;
-  m_geometry->setEnabled(there && (m_withOpen->isChecked() || (older != nullptr && !older->deleted())));
+  // Mark as Milestone (mitcad#8118), likewise; a version has one.
+  const FileMilestone* milestone = version != nullptr ? milestoneOf(*version) : nullptr;
+  m_markMilestone->setEnabled(there && m_milestonesRead && m_host.markMilestone && milestone == nullptr);
+  m_markMilestone->setToolTip(
+      milestone != nullptr
+          ? tr("This version is a milestone already; right-click it to rename or remove the milestone")
+          : tr("Gives this version a name to find it by; the version and the current release stay as they are"));
   if (version == nullptr) {
     m_details->clear();
-    m_comparison->clear();
-    m_preview->setPixmap(QPixmap());
-    m_preview->setText(tr("No preview"));
     return;
   }
   QString details = tr("%1 of %2, %3").arg(version->label(), version->path, version->id) + QLatin1Char('\n');
@@ -486,26 +564,24 @@ void VersionHistoryDialog::selected() {
                    .arg(release->name, when, release->markedBy) +
                QLatin1Char('\n');
   }
+  if (milestone != nullptr) {
+    details += tr("Milestone %1, marked %2 by %3")
+                   .arg(milestone->name, milestone->marked.toString(QStringLiteral("yyyy-MM-dd HH:mm")),
+                        milestone->markedBy) +
+               QLatin1Char('\n');
+    if (!milestone->note.isEmpty()) {
+      details += milestone->note + QLatin1Char('\n');
+    }
+  }
   details += QLatin1Char('\n') + version->message;
   m_details->setPlainText(details);
-  const QPixmap preview(versionThumbnailPath(version->blob));
-  if (preview.isNull()) {
-    m_preview->setPixmap(QPixmap());
-    m_preview->setText(version->deleted() ? QString() : tr("No preview"));
-  } else {
-    m_preview->setPixmap(preview.scaled(m_preview->contentsRect().size(), Qt::KeepAspectRatio,
-                                        Qt::SmoothTransformation));
-  }
-  qInfo().noquote() << QStringLiteral("Version History selected %1: %2")
-                           .arg(version->labelWithId(),
-                                preview.isNull() ? QStringLiteral("no preview") : QStringLiteral("preview"));
-  compare();
 }
 
 void VersionHistoryDialog::showComparison(const QString& heading, const QString& text, const QJsonObject& cam) {
   const QString shown = heading.isEmpty() ? text : heading + QLatin1Char('\n') + text;
   m_comparison->setPlainText(shown);
-  m_camLines = camComparisonLines(shown, cam);
+  // Without a Browser of the design its rows are no links.
+  m_camLines = m_host.selectCam ? camComparisonLines(shown, cam) : QVector<CamComparisonLine>();
   // Their names as links are drawn.
   QTextCharFormat link;
   link.setForeground(palette().brush(QPalette::Link));
@@ -813,6 +889,198 @@ void VersionHistoryDialog::markRelease() {
       m_list->setCurrentItem(m_list->topLevelItem(static_cast<int>(row)));
       break;
     }
+  }
+}
+
+const FileMilestone* VersionHistoryDialog::milestoneOf(const FileVersion& version) const {
+  // Two only when two working copies marked it meanwhile: the last marked.
+  const FileMilestone* found = nullptr;
+  for (const FileMilestone& milestone : m_milestones) {
+    if (milestone.version == version.id) {
+      found = &milestone;
+    }
+  }
+  return found;
+}
+
+QStringList VersionHistoryDialog::milestoneNames(const FileMilestone* except) const {
+  QStringList names;
+  for (const FileMilestone& milestone : m_milestones) {
+    if (except == nullptr || milestone.id != except->id) {
+      names << milestone.name;
+    }
+  }
+  return names;
+}
+
+void VersionHistoryDialog::showMilestones(const QJsonObject& milestones) {
+  m_milestones = fileMilestones(milestones);
+  m_milestonesRead = true;
+  bool any = false;
+  for (std::size_t row = 0; row < m_versions.size(); ++row) {
+    QTreeWidgetItem* item = m_list->topLevelItem(static_cast<int>(row));
+    if (item == nullptr) {
+      continue;
+    }
+    const FileMilestone* milestone = milestoneOf(m_versions[row]);
+    any = any || milestone != nullptr;
+    item->setText(kMilestone, milestone != nullptr ? milestone->name : QString());
+    item->setToolTip(kMilestone, milestone != nullptr ? milestone->note : QString());
+  }
+  m_list->resizeColumnToContents(kMilestone);
+  QStringList logged;
+  for (const FileMilestone& milestone : m_milestones) {
+    logged << QStringLiteral("%1 v%2 %3")
+                  .arg(logname::text(milestone.name), QString::number(milestone.number), milestone.version.left(7));
+  }
+  qInfo().noquote() << QStringLiteral("Version History milestones of %1: %2")
+                           .arg(logname::file(m_name),
+                                logged.isEmpty() ? QStringLiteral("none") : logged.join(QStringLiteral(" | ")));
+  m_milestonesOnly->setEnabled(any);
+  m_milestonesOnly->setToolTip(any ? tr("Shows only the versions marked as milestones")
+                                   : tr("No version is marked as a milestone yet"));
+  if (!any && m_milestonesOnly->isChecked()) {
+    m_milestonesOnly->setChecked(false); // shows every row again
+  } else if (m_milestonesOnly->isChecked()) {
+    filterVersions();
+  }
+  showMarks();
+}
+
+void VersionHistoryDialog::readMilestones() {
+  try {
+    const rust::Box<Project> project = open_project(rustStr(m_file.toUtf8()));
+    const QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("milestones")}, {QStringLiteral("path"), m_file}};
+    showMilestones(parseObject(project->command(rustStr(compactJson(command)))));
+  } catch (const std::exception& e) {
+    qWarning().noquote() << QStringLiteral("Version History milestones not read: %1").arg(logname::text(errorText(e)));
+  }
+}
+
+void VersionHistoryDialog::filterVersions() {
+  const bool only = m_milestonesOnly->isChecked();
+  QTreeWidgetItem* first = nullptr;
+  QStringList shown;
+  for (std::size_t row = 0; row < m_versions.size(); ++row) {
+    QTreeWidgetItem* item = m_list->topLevelItem(static_cast<int>(row));
+    if (item == nullptr) {
+      continue;
+    }
+    const bool left = !only || milestoneOf(m_versions[row]) != nullptr;
+    item->setHidden(!left);
+    if (left) {
+      first = first == nullptr ? item : first;
+      shown << m_versions[row].label();
+    }
+  }
+  qInfo().noquote() << QStringLiteral("Version History milestones only: %1")
+                           .arg(only ? shown.join(QLatin1Char(' ')) : QStringLiteral("off"));
+  if (m_list->currentItem() == nullptr || m_list->currentItem()->isHidden()) {
+    m_list->setCurrentItem(first);
+  } else {
+    m_list->scrollToItem(m_list->currentItem());
+  }
+}
+
+void VersionHistoryDialog::milestoneChanged(const QString& title, const VersionMilestoneResult& result) {
+  if (!result.done) {
+    if (!result.message.isEmpty()) {
+      sheetWarning(this, title, result.message);
+    }
+    return;
+  }
+  readMilestones();
+}
+
+void VersionHistoryDialog::markMilestone() {
+  const FileVersion* version = current();
+  if (version == nullptr || version->deleted() || !m_host.markMilestone || milestoneOf(*version) != nullptr) {
+    return;
+  }
+  const FileVersion chosen = *version;
+  QString text = tr("Marks %1 of %2 as a point to find again. The version and the current release stay as they are.")
+                     .arg(chosen.label(), m_name);
+  if (m_modified && chosen.number == versionCount()) {
+    text += QLatin1Char(' ') + tr("This version does not have the unsaved changes of the open design: to mark the "
+                                  "design with them, use Save with Description.");
+  }
+  qInfo().noquote() << QStringLiteral("Version History mark milestone dialog: %1").arg(chosen.labelWithId());
+  const std::optional<MilestoneText> asked =
+      askMilestone(this, tr("Mark as Milestone"), text, QString(), milestoneNames(), true);
+  if (!asked) {
+    qInfo().noquote() << QStringLiteral("Version History mark milestone cancelled");
+    return;
+  }
+  milestoneChanged(tr("Mark as Milestone"), m_host.markMilestone(chosen, asked->name, asked->note));
+}
+
+void VersionHistoryDialog::renameMilestone() {
+  const FileVersion* version = current();
+  const FileMilestone* milestone = version != nullptr ? milestoneOf(*version) : nullptr;
+  if (milestone == nullptr || !m_host.renameMilestone) {
+    return;
+  }
+  const FileMilestone chosen = *milestone;
+  qInfo().noquote() << QStringLiteral("Version History rename milestone dialog: %1").arg(version->labelWithId());
+  const std::optional<MilestoneText> asked =
+      askMilestone(this, tr("Rename Milestone"),
+                   tr("The new name of the milestone %1. The version it marks stays as it is.").arg(chosen.name),
+                   chosen.name, milestoneNames(&chosen), false);
+  if (!asked || asked->name == chosen.name) {
+    qInfo().noquote() << QStringLiteral("Version History rename milestone cancelled");
+    return;
+  }
+  milestoneChanged(tr("Rename Milestone"), m_host.renameMilestone(chosen, asked->name));
+}
+
+void VersionHistoryDialog::removeMilestone() {
+  const FileVersion* version = current();
+  const FileMilestone* milestone = version != nullptr ? milestoneOf(*version) : nullptr;
+  if (milestone == nullptr || !m_host.removeMilestone) {
+    return;
+  }
+  const FileMilestone chosen = *milestone;
+  qInfo().noquote() << QStringLiteral("Version History remove milestone dialog: %1").arg(version->labelWithId());
+  if (sheetQuestion(this, tr("Remove Milestone"),
+                    tr("Remove the milestone %1 from %2 of %3? Its name and note are removed; the version stays.")
+                        .arg(chosen.name, version->label(), m_name)) != QMessageBox::Yes) {
+    qInfo().noquote() << QStringLiteral("Version History remove milestone cancelled");
+    return;
+  }
+  milestoneChanged(tr("Remove Milestone"), m_host.removeMilestone(chosen));
+}
+
+void VersionHistoryDialog::versionMenu(const QPoint& at) {
+  const FileVersion* version = current();
+  if (version == nullptr) {
+    return;
+  }
+  QMenu menu(this);
+  menu.setObjectName(QStringLiteral("versionHistoryMenu"));
+  QAction* mark = nullptr;
+  QAction* rename = nullptr;
+  QAction* remove = nullptr;
+  if (milestoneOf(*version) != nullptr) {
+    rename = menu.addAction(tr("&Rename Milestone…"));
+    remove = menu.addAction(tr("Re&move Milestone"));
+  } else {
+    mark = menu.addAction(m_markMilestone->text());
+    mark->setEnabled(m_markMilestone->isEnabled());
+  }
+  // A right click has selected its row; the menu key's menu, which comes
+  // for no row in particular, stands at the selected one.
+  const QTreeWidgetItem* item = m_list->currentItem();
+  const QPoint place = m_list->itemAt(at) == item ? at : m_list->visualItemRect(item).bottomLeft();
+  const QAction* chosen = execMenu(&menu, m_list->viewport()->mapToGlobal(place));
+  if (chosen == nullptr) {
+    return;
+  }
+  if (chosen == mark) {
+    markMilestone();
+  } else if (chosen == rename) {
+    renameMilestone();
+  } else if (chosen == remove) {
+    removeMilestone();
   }
 }
 

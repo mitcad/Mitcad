@@ -443,6 +443,10 @@ the reader `geometry/io` `read_step_structured`, the kernel's
   parts is refused. An assembly placed inside itself is left out where
   it repeats, with a warning.
 - One undo step (`Import machine.step`); a failure undoes what was made.
+  All parts are placed in one edit, and the faces' colours are set in one,
+  so that an assembly of thousands of parts takes memory by its size: an
+  edit for each placement kept a copy of the whole definition each and
+  ended the program on a large file.
 - The result: `uid` and `name` of the first part's base feature,
   `bodies` (every part's, once), `"structure": "components"`,
   `components` (in the order they were made: `uid`, `name`,
@@ -487,8 +491,12 @@ assembly written through OCCT), `core.exchange`
 times and a sub-assembly placed twice, imported as components, the
 sub-assembly one component placed twice ([STEP files of the component
 tree](#step-files-of-the-component-tree)), and as one base feature, the
-design file holding each part once), and the model's
-`import_file_keeps_a_step_assembly_as_components`.
+design file holding each part once), `cli.step_assembly_scale` and, through
+the window, `app.ui-windows-step-assembly-scale` (a generated file of 6720
+products and 8891 placements, 11 deep, `tools/cli/step_assembly_scale.py`)
+and `ui-step-assembly-scale` (Linux, a quarter of it), and the
+model's `import_file_keeps_a_step_assembly_as_components` and
+`a_large_assembly_is_placed_in_one_edit`.
 
 ### Imports into a component of their own
 
@@ -849,8 +857,8 @@ kernel builds, the outline a profile).
 
 | Command / query | Fields | Result |
 |---|---|---|
-| `sketch.import_svg` | `sketch`, `path` (.svg), `scale` (sketch mm per mm of the drawing, default 1), `at` (where the drawing's lower left corner goes, default [0, 0]), `stroke_outline` (default false: stroked paths also as bands of their stroke width) | as other edits, and `curves`, `points` (shared points made), `text_count`, `bands` (strokes made bands), `filled` (the keys of the sketch's regions the drawing paints), `size` ([w, h] mm), `warnings`, `region_count` (as Insert DXF's); undo step `Insert SVG into Sketch1` |
-| `svg_info` query | `path` (.svg) | `size` ([w, h] mm at scale 1), `shapes`, `paths`, `filled` and `stroked` (shapes), `texts`, `warnings`; for placing it (Insert SVG's corner handles) at scale 1 with `at` [0, 0]: `box` ([[x, y], [x, y]], its lower left and upper right corners: the viewport's, along an axis without a viewport size the content's), `preview` (polylines `[[x, y], …]`: each subpath sampled, a closed one back at its start, each text as the box it takes about, 0.6 of its height per character), `preview_complete` (false when the drawing has more than 50,000 preview points: the lines up to there). Everything of the drawing at a `scale` k and an `at` a is at a + k q for its point q here |
+| `sketch.import_svg` | `sketch`, `path` (.svg), `scale` (sketch mm per mm of the drawing, default 1), `at` (where the drawing's lower left corner goes, default [0, 0]), `angle` (radians, counter-clockwise, default 0), `flip_x` and `flip_y` (mirrored left to right, top to bottom, default false), `stroke_outline` (default false: stroked paths also as bands of their stroke width) | as other edits, and `curves`, `points` (shared points made), `text_count`, `bands` (strokes made bands), `filled` (the keys of the sketch's regions the drawing paints), `size` ([w, h] mm), `warnings`, `region_count` (as Insert DXF's); undo step `Insert SVG into Sketch1` |
+| `svg_info` query | `path` (.svg) | `size` ([w, h] mm at scale 1), `shapes`, `paths`, `filled` and `stroked` (shapes), `texts`, `warnings`; for placing it (Insert SVG's corner handles) at scale 1 with `at` [0, 0]: `box` ([[x, y], [x, y]], its lower left and upper right corners: the viewport's, along an axis without a viewport size the content's), `preview` (polylines `[[x, y], …]`: each subpath sampled, a closed one back at its start, each text as the box it takes about, 0.6 of its height per character), `preview_complete` (false when the drawing has more than 50,000 preview points: the lines up to there). Everything of the drawing at a `scale` k and an `at` a is at a + k q for its point q here, with an orientation at a + k R F q (F the flips, R the turn by `angle`) |
 
 `sketch.import_svg` (`sketch/svg.rs`) reads `path`, `rect` (rounded
 corners too), `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text`
@@ -894,6 +902,16 @@ log.
   `scale` multiplies it all. The drawing's y runs down, the sketch's up;
   its viewport's lower left corner (or its content's, without a size)
   goes to `at`.
+- Orientation: `flip_x` mirrors the drawing left to right and `flip_y`
+  top to bottom, in its own directions; `angle` then turns it
+  counter-clockwise. Both are about its own lower left corner, which stays
+  at `at` whatever the orientation (after a flip the drawing lies on the
+  other side of it). Along x that corner is the viewport's left side, or
+  the drawing's x = 0 without a width. Curves keep their kind and exactness,
+  bands their width. A text stays a sketch text: turned by its `angle`, and
+  for one flip with `flip_x` and the opposite `align`, so that it is
+  mirrored about its anchor. `size` is the drawing's own width and height
+  at `scale`, before the turn.
 - `filled`: each region of the sketch after the insert is tested at a
   point inside it against every filled shape by its `fill-rule`
   (`nonzero`, the default, counts the windings of its subpaths;
@@ -1000,7 +1018,9 @@ Every format has the bodies where the design shows them:
 
 - A body is placed by the shown occurrences of its component (each a copy
   in the file), by all of them when none is shown; a body of the root
-  once, as it is.
+  once, as it is. Without `bodies`, those of a component that [Remove
+  Component](assemblies.md#remove-component-remove_component) took out are
+  not written.
 - `coordinates: "component"`: each body once, in its own component's
   coordinates.
 - `coordinates: {"frame": "CoordinateSystem1"}`: where the design shows
@@ -1775,12 +1795,30 @@ package) is a preset or the tolerances themselves:
   without touching are cut alike, so a plane whose outer boundary comes
   back within less than the High deviation of itself is triangulated at
   High. Every mesh (export, the view, `face_meshes`) does so.
+- A freeform face's triangles are measured against its surface once the
+  mesher is done with it, in every mesh (the exports, the view): where some
+  of the surface lies more than twice the face's deviation from them, they
+  are split onto it at that deviation, the points on the face's edges as they
+  were (`OnSurfaceAlgo` in `geometry/io/src/mesh.cpp`). OCCT's
+  mesher can leave triangles straight across such a face: a pipe of 2.6 mm
+  along a Projected Curve came out pinched at `medium`, 1.2 mm off, and right
+  at `low` and `high`. Faces that hold are left as the mesher made them. The
+  splitting stops at about four times the preset's triangles a face, in the
+  view at the bound, past which the face takes a larger deviation. Flex
+  items' bodies, meshed by their section, are not measured.
 - A face that still cannot be triangulated fails the export. A person
   reads its surface's kind, `Body1: a face could not be triangulated (its
   surface: cylinder)`, the face being the error's place; the agents'
   detail (the CLI's and MCP's error, the log) keeps its topological name,
   `Body1: a face could not be triangulated: F1:side0 (cylinder)` (its
   index among the body's faces, `face 2`, when it has no name).
+- The view alone draws a face that is not a plane and that cannot be
+  triangulated as asked more coarsely (up to three attempts, each at twice
+  the deviation and wider angles up to 30°) rather than leave a hole. The
+  exports and the measurements of surfaces (curvature) never do: they fail
+  as above. The web page and glTF, which mesh such a face coarser, say so
+  in a warning (`a face could not be meshed exactly`), with its names in
+  the log.
 - `mitcad-cli export --refinement low|medium|high` takes a preset,
   `--deviation MM --angle DEG` the absolute tolerance. MCP's
   `model_export` takes `refinement` as `export` does, a preset or the
@@ -1814,7 +1852,11 @@ copy's the same, bodies of three sizes meshed together as alone and kept;
 within it, a sphere and fillets within a bound of 2 000 and a torus fewer
 than without it, kept when meshed again; `test_close_wires`: a cut sphere
 joined to a cone 0.18 µm inside its cut circle, turned and not, closed at
-every preset; `test_untriangulated_face_named`), `core.exchange`
+every preset; `test_untriangulated_face_named`; `test_deviation_held`: a
+surface left by its triangles found and held, one covered beside its
+parameters not; `test_pinched_tube_held`: a tube that the mesher leaves
+pinched shut, meshed whole at every preset and for the view),
+`cli.pipe_projected_curve_mesh` (that pipe at every preset and in the view), `core.exchange`
 (`test_mesh_on_bed`: that body, turned and not, as STL in place and on
 the print bed and as a print plate's 3MF, closed, no triangle without an
 area, the same triangles and volume; `test_untriangulated_face_named`:
@@ -2521,6 +2563,11 @@ materials, after the replay (part of its undo step):
   stored, a linear one encoded), roughness, metalness (metals 1), the
   index of refraction (from an opaque surface's reflectance, or a
   transparent one's own) and transmission (transparent and glass ones 1).
+  Images of the user's own, which the file holds, are embedded as its
+  `texture` ([Textures](app-and-agents.md#textures)): the base colour's and
+  the roughness and normal maps, PNG or JPEG, with the file's size and
+  rotation. The appearance library's images are not in the file: the stored
+  colour or value is used, which for many woods and concretes is white.
   A document appearance of the same id and parameters from an earlier
   import is used again.
 - A body gets its file body's appearance (`set_body_appearance`): the
@@ -2551,15 +2598,19 @@ holds, bodies taken by later operations), `hidden` and `hidden_set` (the
 file's bodies whose light bulb is off, and those hidden; left out when
 none), `appearances` (each made: `id`, `name`, `asset`, `schema`,
 `preset`, `base_color`, `notes` on what MitCad's parameters do not hold
-— translucency, emission, bump maps — and `texture`: the image the
-colour comes from with its `size` and `offset` in mm and `rotation`,
-which the file does not hold, and `maps`: the images of its other maps by
-MitCad's map name, `roughness`, `normal`, `bump`, `cutout`, which it
-does not hold either, so no texture set is made from them),
+— translucency, emission, bump maps, an image's offset — and `texture`:
+the image the colour comes from, as the file names it, with its `size` and
+`offset` in mm and `rotation`; `maps`: the images of its other maps by
+MitCad's map name, `roughness`, `normal`, `bump`, `cutout`; and
+`missing_images`: those of all these images that the file does not hold,
+left out when none; the others are the user's own, embedded in the
+appearance unless a note says why not),
 `physical_materials` (`asset`, `preset`, `name`, `category`,
 `classification`, `density` kg/m³, `mitcad`, `bodies`) and `gaps` (what
 did not come in, and why). The readable report gives a line
-`appearances: bodies x/y, faces x/y, …`. Left out when the file has none.
+`appearances: bodies x/y, faces x/y, …`, and where images are missing a
+line `appearance images not in the file: <appearance> (<image>, …), …`.
+Left out when the file has none.
 
 #### Components of other documents in an .f3d design
 
@@ -3217,11 +3268,11 @@ named after FreeCAD's objects, hidden and coloured as there (above).
 
 | FreeCAD | MitCad | Readings tried |
 |---|---|---|
-| Pad, Pocket | `extrude` join / cut (the Body's first solid: `new_body`; participants the Body's bodies) on the profile sketch's material regions; Length → `distance`, ThroughAll → `through_all`, UpToFirst / UpToLast → `to_object` body (`through` for the last), UpToFace → `to_object` face or plane, UpToShape (1.0) → `to_object` of its one face or plane, of a whole object's body, or without shapes of the Body's body; `Offset` → `offset`; Midplane / SideType Symmetric → `symmetric` (`full_length`), TwoLengths / SideType Two sides → `two_sides` (1.1's `Type2`); TaperAngle(2) → `taper`; a custom direction (`UseCustomVector`, `ReferenceAxis`: FreeCAD's `Direction`) along the normal; off the normal → `extrude` with that `direction` (the lengths along it: FreeCAD's over the cosine with `AlongSketchNormal`; one length, two or symmetric; TaperAngle(2) → `taper`, grown in the profile's plane as FreeCAD grows it) | the regions inside an even number of wires (1.1), else the outer ones with their holes (1.0); the pocket against the normal (`Reversed` turns it), else the other way; the taper's and the offset's signs |
+| Pad, Pocket | `extrude` join / cut (the Body's first solid: `new_body`; participants the Body's bodies) on the profile sketch's material regions; Length → `distance`, ThroughAll → `through_all`, UpToFirst / UpToLast → `to_object` body (`through` for the last), UpToFace → `to_object` face or plane, UpToShape (1.0) → `to_object` of its one face or plane, of a whole object's body, or without shapes of the Body's body; `Offset` → `offset`; Midplane / SideType Symmetric → `symmetric` (`full_length`), TwoLengths / SideType Two sides → `two_sides` (1.1's `Type2`); TaperAngle(2) → `taper`; a custom direction (`UseCustomVector`, `ReferenceAxis`: FreeCAD's `Direction`) along the normal; off the normal → `extrude` with that `direction` (the lengths along it: FreeCAD's over the cosine with `AlongSketchNormal`; one length, two or symmetric; TaperAngle(2) → `taper`, grown in the profile's plane) | the regions inside an even number of wires (1.1), else the outer ones with their holes (1.0); the pocket against the normal (`Reversed` turns it), else the other way; the taper's and the offset's signs |
 | Revolution, Groove | `revolve` join / cut; the axis: a sketch's H or V axis (its axis line), `Axis<n>` (its n-th construction line), `Edge<n>` (that line), an origin axis, a datum line, a straight edge; 360° → `full`, Midplane → `symmetric` (half each way), TwoAngles → `two_sides`, UpToFace, UpToShape (one face, a plane, a body) and UpToFirst → `to_object`, UpToLast → `to_object` of the Body's body `through` it (FreeCAD has computed none), a groove's ThroughAll → `full` | the angle's sign; up to an object also about FreeCAD's axis (`Base`, `Axis`) either way; a groove of another type also by its angle (FreeCAD 1.0's grooves read only Angle, Midplane and Reversed) |
 | Fillet | `fillet`, constant radius, on the edges and faces (an edge FreeCAD merged: MitCad's pieces along it, by the two faces each lies between where every edge between them is a piece); `UseAllEdges` → a set of `all_edges` (every edge of the body when the fillet is computed, so edges a sketch edit adds are rounded too) | |
 | Chamfer | `chamfer` `equal_distance`, `two_distances` (Size, Size2), `distance_angle` (Size, Angle); edges as for Fillet (`UseAllEdges` → `all_edges`) | `flip` both ways |
-| Hole | `hole` at the profile sketch's circles' and arcs' centres (`sketch_points`), Diameter, depth (DrillForDepth taken off) or through all, flat or angled point, counterbore, countersink, counterdrill, Tapered → `taper` (90° less TaperedAngle; FreeCAD's drill point is as high as the straight hole's: the tip angle from the wall's end that gives it); a cosmetic ISO metric, Unified (UNC, UNF, UNEF: `1/4-20 UNC`), Whitworth (BSW, BSF: `1/4-20 BSW`; BSP: `G 1/4`), NPT (`1/4-18 NPT`) or tyre valve (ISOTyre, `5V1`) thread over the hole's depth → a cosmetic `thread` on the walls (the size from the version's list for the thread type, `ThreadSize[ISOMetricProfile]` in `data/enums.json`; the hole keeps FreeCAD's diameter), other threads left out (`partial`); a modelled ISO metric or Unified thread → first as FreeCAD cuts it: per hole a fixed `construction_plane` through the axis, a `sketch` of the groove's section (60° flanks, the root P/8 wide at the major diameter plus the class's clearance; 1.1's quadrilateral, the older hexagon) and a `helix` cutting it from a pitch above the top as deep as FreeCAD's thread runs (through all: two pitches past the body), then the `hole`; then a modelled `thread` (MitCad's basic profile cut from FreeCAD's bore); both stay 1.3e-6 to 2e-6 (the groove) off FreeCAD's thread, so these fall back; NPT ones and those FreeCAD did not model fall back at once, Whitworth ones (MitCad's 55° profile with flat crests and roots) and tyre valve ones (FreeCAD rounds their crests) after the thread is tried | `flip` both ways |
+| Hole | `hole` at the profile sketch's circles' and arcs' centres (`sketch_points`), Diameter, depth (DrillForDepth taken off) or through all, flat or angled point, counterbore, countersink, counterdrill, Tapered → `taper` (90° less TaperedAngle; FreeCAD's drill point is as high as the straight hole's: the tip angle from the wall's end that gives it); a cosmetic ISO metric, Unified (UNC, UNF, UNEF: `1/4-20 UNC`), Whitworth (BSW, BSF: `1/4-20 BSW`; BSP: `G 1/4`), NPT (`1/4-18 NPT`) or tyre valve (ISOTyre, `5V1`) thread over the hole's depth → a cosmetic `thread` on the walls (the size from the version's list for the thread type, `ThreadSize[ISOMetricProfile]` in `data/enums.json`; the hole keeps FreeCAD's diameter), other threads left out (`partial`); a modelled ISO metric or Unified thread → first as a groove cut along a helix: per hole a fixed `construction_plane` through the axis, a `sketch` of the groove's section (60° flanks, the root P/8 wide at the major diameter plus the class's clearance; 1.1's quadrilateral, the older hexagon) and a `helix` cutting it from a pitch above the top as deep as FreeCAD's thread runs (through all: two pitches past the body), then the `hole`; then a modelled `thread` (MitCad's basic profile cut from FreeCAD's bore); both stay 1.3e-6 to 2e-6 (the groove) off FreeCAD's thread, so these fall back; NPT ones and those FreeCAD did not model fall back at once, Whitworth ones (MitCad's 55° profile with flat crests and roots) and tyre valve ones (FreeCAD rounds their crests) after the thread is tried | `flip` both ways |
 | Mirrored, LinearPattern, PolarPattern | `mirror`, `rectangular_pattern` (1.1's second direction too), `circular_pattern` of the originals' MitCad features (`identical`), or of the body (TransformMode whole shape: `combine`, the copies joined to it; of a Body of several solids also `combine_any`, each copy joined to every body it touches); planes and axes as above (a sketch's V axis as a mirror plane: the plane through it along the normal); extent or spacing | the distance's or angle's sign |
 | MultiTransform | of the originals' features: one transformation as that feature; two LinearPatterns → one `rectangular_pattern` of two directions; two Mirrored → both `mirror`s, a `construction_axis` where their planes meet (`two_planes`) and a `circular_pattern` of 2 about it (the half turn); otherwise (any sequence of Mirrored, LinearPattern and PolarPattern) each transformation a `mirror` or pattern of the one before (patterns of patterns). A Scaled transformation: first (or alone) → a `scale_pattern` of the originals (Occurrences, Factor), the transformations after it patterns of it; after others → the `scale` (Factor) of the pattern or mirror before it, with `scale_groups` (Occurrences) unless it has as many elements: FreeCAD scales the copies before it in that many runs, each about its own centre; more runs than that one's elements → the same scale counted over all the copies before it (`scale_copies`) on that one and on the patterns before it (after two LinearPatterns also one `rectangular_pattern` of two directions with `scale`); several Scaled transformations → their scales on the patterns before each (`scales` where one scales already), the factors multiplying. FreeCAD 1.0 and 1.1 leave out every copy but the original whose factor is 1 once a Scaled transformation follows others (0.21 keeps them; measured): those readings, first for 1.0 and 1.1, give each pattern the `skipped_copies` of its own such copies (the patterns after it still copy them). Of the whole body (TransformMode whole shape, 1.0 and 1.1) → the first transformation a `mirror` or pattern of the body, each next one of the one before (a pattern of patterns of the body: the body as it was at every product of the elements, FreeCAD's product of the transformations), all with `combine`; Scaled ones there as above (`scale_pattern` of the body first; scales, runs and `skipped_copies` of the body's copies), with `scale_center` the Body's origin (FreeCAD's centre in body mode, carried with each copy). Its transformations are no features of their own | the signs of the directions |
 | Scaled (alone, not in a MultiTransform) | `scale_pattern` of the originals' features (Occurrences, Factor) | |
@@ -3235,13 +3286,13 @@ named after FreeCAD's objects, hidden and coloured as there (above).
 | Plane, Line, Point (datums) | `construction_plane` (`offset` from an origin plane or a planar face when attached flat with only a normal offset; attached flat to an origin plane and turned a quarter or not at all, `offset` from the origin plane parallel to it by the offset's coordinate along its normal; turned about a line in its support's plane through its origin (its x or y axis or between) by a bound angle, `angle` from the support about that line; else `fixed`), `construction_axis`, `construction_point` (`fixed` at the placement); coordinate systems are skipped | |
 | Part Box, Cylinder, Sphere, Torus, Cone, Prism, Wedge, Ellipsoid | the primitives as above, new bodies | |
 | Part Extrusion of a sketch | `extrude` new body: LengthFwd (else, when LengthRev is zero too, the direction's length), LengthRev → `two_sides` (alone: one side against the direction), Symmetric, Reversed, TaperAngle(Rev); along the normal or a custom direction along it; a custom direction or an edge's (DirMode Custom, Edge: `Dir`) off the normal → `extrude` with that `direction` (the lengths along it, the tapers too); into faces (Solid off) → a surface `extrude` (`surface`, `curves`: the sketch's curves that are not construction), off the normal along the `direction`, tapered a surface `extrude` of the regions | the direction, the taper's sign |
-| Part Extrusion of another object's faces | per face of the base's bodies (all of them; where another object uses the base too, the copy of its first body and its others) an `extrude` new body with `profile_face`, the lengths and TaperAngle(Rev) as above, along the face's normal, or off it along `Dir` with `direction` (a curved face only so, untapered; Solid on or off: a solid, as FreeCAD makes it), then a base feature without bodies that removes the faces' bodies | the direction, the taper's sign |
+| Part Extrusion of another object's faces | per face of the base's bodies (all of them; where another object uses the base too, the copy of its first body and its others) an `extrude` new body with `profile_face`, the lengths and TaperAngle(Rev) as above, along the face's normal, or off it along `Dir` with `direction` (a curved face only so, untapered; Solid on or off: a solid either way), then a base feature without bodies that removes the faces' bodies | the direction, the taper's sign |
 | Part Extrusion of an object's edges | an object without faces that only Part extrusions use (a Part Circle, RegularPolygon, Polygon or Line, a Draft wire; any type the import has no translation of) is `included`; each extrusion makes a `construction_plane` (`fixed`: the object's placement where its edges lie in it, else the plane through its straight edge and `Dir`) and a `sketch` of the edges as fixed geometry on it, extruded as a sketch is (Solid on: its material regions, any number of loops; off: a surface extrusion of its curves); edges in no one plane (Solid off) → per plane they lie in a fixed plane, a sketch and a surface `extrude` of its curves along `Dir` (`direction`); a helix (a Part Helix from its Pitch, Height, Radius, LocalCoord, or one helix edge; Solid off) → a fixed plane, a sketch of a line from the helix's start along `Dir` and a surface `sweep` of it along a fixed `helix` path, `parallel`; a conical Part Helix, a helix among other edges, a spline in no plane (Solid off) → the walls of the planar edges as above and per curve in no plane such a sweep along its own fixed `helix` or `fixed_curves` path (the stored curve; a conical Part Helix its stored curves); `partial` (the object's own sizes are not carried over); what FreeCAD fails itself (a curved face, a helix or non-planar edges along the base's normal, tapered, or with Solid on) falls back with that reason | as for a sketch |
 | Part Face of sketches | `patch` of each sketch's regions inside an even number of wires (FaceMakerClass Bullseye, Cheese, Extrusion; Simple where no wire lies in another; of nested wires a face filling each wire: a region without holes patched, one with holes patched, its outer opening patched (`boundary`) and the region's patch removed) | |
 | Part Revolution of a sketch | `revolve` new body about a fixed axis (Base, Axis); 360° → `full`, Symmetric | the angle's sign |
 | Part Sweep of sketches along a sketch | new body: one section → `sweep` along the spine's edges, several → `loft` with the spine as its `centerline`; Frenet → `frame` `frenet`; Solid off → `surface` | Frenet also at right angles to the spine |
 | Part Sweep along or of other objects | a cylindrical Part Helix spine → a fixed `helix` path (Pitch, Height, Radius, LocalCoord, the placement); edges of an object with a body → the body's `edges`; edges of an object without one → one straight edge a fixed line, else a `construction_plane` (`fixed`) and a `sketch` of the edges as fixed geometry, the path its curves; a section of an object's closed planar edges → such a sketch's region, of one vertex → a fixed `point` section; the objects of edges or a vertex only Part extrusions and sweeps use are `included`; `partial` | as for sketches |
-| Part Sweep, the remaining inputs | a conical Part Helix spine (Angle) → its stored curves as a `fixed_curves` path; edges in no plane of an object without a body → a `fixed_curves` path; one section of an open planar wire → a surface `sweep` of its fixed sketch's `curves`, of a wire in no plane → a surface `sweep` of `fixed_curves` (FreeCAD makes no caps of either); spines and sections of PartDesign features' results → their Body's body's `edges` and faces (the Body replayed for them); the spine and sections make no copy of a body and use none up; several sections of open wires or wires in no plane, and a section of several wires, fall back with that reason | as for sketches |
+| Part Sweep, the remaining inputs | a conical Part Helix spine (Angle) → its stored curves as a `fixed_curves` path; edges in no plane of an object without a body → a `fixed_curves` path; one section of an open planar wire → a surface `sweep` of its fixed sketch's `curves`, of a wire in no plane → a surface `sweep` of `fixed_curves` (neither has caps); spines and sections of PartDesign features' results → their Body's body's `edges` and faces (the Body replayed for them); the spine and sections make no copy of a body and use none up; several sections of open wires or wires in no plane, and a section of several wires, fall back with that reason | as for sketches |
 | Pad, Pocket, Revolution, Groove of several faces (`AllowMultiFace`) | one `extrude` or `revolve` per face (`profile_face`), the first with the feature's operation, the others joined to it (named " (face 2)", …), as many as there are | as for one face |
 | Part Cut, Fuse, MultiFuse, Common, MultiCommon | `combine` (the first operand the target) | |
 | Part Fillet, Chamfer | `fillet` / `chamfer` of the edge list: a fillet's edges of one radius a `constant` set, each edge of two radii a `variable` set of its own from the first radius at the vertex where FreeCAD's edge starts (`start_vertex`) to the second; unequal chamfer sizes `two_distances` | `flip` both ways; a fillet edge without a start vertex here (closed) its radii either way |
@@ -3316,8 +3367,8 @@ timeline:
   unitless result where FreeCAD has a length or an angle gets FreeCAD's
   unit (`B3 * 1 mm`).
 - Every translated expression is compared with FreeCAD's stored value
-  (1e-9 relative; an integer property's expression is rounded as FreeCAD
-  rounds it, `round(Count / 2)`, when that gives FreeCAD's value); one
+  (1e-9 relative; an integer property's expression is rounded,
+  `round(Count / 2)`, when that gives FreeCAD's value); one
   that differs (`mismatched`) or does not translate keeps FreeCAD's
   value, with the reason in the report.
 
@@ -3373,7 +3424,7 @@ The result: `file`, `design` (the document's label), `items` (objects),
   FreeCAD's values of the cells, properties and constraints within 1e-9
   relative). A place of stored shapes also has `placed[].fixed`: their
   `volume`, `area` and `center` with the kernel's plain fixed-point
-  integration, as FreeCAD measures; where FreeCAD's measures are those,
+  integration, as the dump measures; where the dump's measures are those,
   a difference is listed as not compared (MitCad integrates faces bounded
   by B-splines of many spans more exactly).
 
@@ -3882,7 +3933,7 @@ millimetres.
   named `Family:Type:Id` and take the appearance of their material (a
   layered type's exterior layer's, a family type's first).
 - **Also built as features**
-  ([core/rvt](../../../rvt/README.md#curtain-walls-railings-stairs-sweeps-mitcad333)):
+  ([core/rvt](../../../rvt/README.md#curtain-walls-railings-stairs-sweeps-mitcad333-mitcad340)):
   ceilings like floors (their boundary loops between their two horizontal
   reference faces, else down by their type's width); curtain panels (a
   system panel's cell extruded by its thickness) and mullions (a

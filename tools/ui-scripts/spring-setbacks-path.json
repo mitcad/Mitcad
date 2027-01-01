@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-spring-setbacks-path-test.sh (mitcad#8169, W-646), all synthetic. A path of three sources: 3DSketch1 (F1), a leg c3 from (20, -20, -2.387) to (20, 0, 0); HelixCurve1 (F2), one turn about Z of radius 20 and pitch 15, which goes on from it; 3DSketch2 (F3), a leg c3 from the helix's end (20, 0, 15) to (20, 20, 17.387). Both legs lie along the helix's tangents. Sketch1 (F5) on Plane1 (F4, y = -20): a circle of 2 mm about the first leg's start (its y is -Z). For the setbacks: HelixCurve2 (F6), two turns of radius 70 and pitch 10, and Coil1 (F7), three turns of diameter 40 and pitch 10 with a 4 mm wire about (130, 0)."},
+  {"cmd": "add_feature", "def": {"type": "spatial_sketch", "support": "xy",
+    "points": [{"id": "p1", "at": [20, -20, -2.3873241463784303]}, {"id": "p2", "at": [20, 0, 0]}],
+    "curves": [{"id": "c3", "type": "line", "start": "p1", "end": "p2"}]}},
+  {"cmd": "add_feature", "def": {"type": "helix_curve", "axis": "z", "radius": 20, "pitch": 15, "revolutions": 1}},
+  {"cmd": "add_feature", "def": {"type": "spatial_sketch", "support": "xy",
+    "points": [{"id": "p1", "at": [20, 0, 15]}, {"id": "p2", "at": [20, 20, 17.38732414637843]}],
+    "curves": [{"id": "c3", "type": "line", "start": "p1", "end": "p2"}]}},
+  {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xz", "distance": -20}}},
+  {"cmd": "sketch.create", "plane": "F4"},
+  {"cmd": "sketch.add_circle", "sketch": "F5", "center": [20, 2.3873241463784303], "diameter": 2},
+  {"cmd": "add_feature", "def": {"type": "helix_curve", "axis": "z", "radius": 70, "pitch": 10, "revolutions": 2}},
+  {"cmd": "add_feature", "def": {"type": "coil", "plane": "xy", "center": [130, 0], "diameter": 40,
+    "helix": {"type": "revolutions_and_pitch", "revolutions": 3, "pitch": 10},
+    "section": "circular", "section_size": 4, "operation": "new_body"}},
+  {"expect": {"feature": "HelixCurve1", "status": "ok"}},
+  {"expect": {"feature": "HelixCurve2", "status": "ok"}},
+  {"expect": {"feature": "Coil1", "status": "ok", "body": "F7.b0", "volume": 4737.410096881198, "tolerance": 1e-2}}
+]

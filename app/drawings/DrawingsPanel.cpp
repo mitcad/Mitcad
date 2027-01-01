@@ -106,6 +106,10 @@ QString namesOf(const QList<QTreeWidgetItem*>& rows) {
   return names.join(QStringLiteral(", "));
 }
 
+bool sameIds(const QList<int>& a, const QList<int>& b) {
+  return QSet<int>(a.begin(), a.end()) == QSet<int>(b.begin(), b.end());
+}
+
 void setGray(QTreeWidgetItem* row, bool gray) {
   row->setData(0, browserRows::kTextRole, gray ? QVariant(static_cast<int>(ColorRole::TextHidden)) : QVariant());
 }
@@ -260,11 +264,16 @@ QList<int> DrawingsPanel::annotationsOf(const QTreeWidgetItem* item) {
 }
 
 bool DrawingsPanel::isItemKind(Kind kind) {
-  return kind == Kind::View || kind == Kind::Annotation || kind == Kind::SheetItem;
+  return kind == Kind::View || kind == Kind::Annotation || kind == Kind::Sketch || kind == Kind::SheetItem;
 }
 
 int DrawingsPanel::sketchOf(const QTreeWidgetItem* item) {
   return item != nullptr ? item->data(0, kSketchRole).toInt() : 0;
+}
+
+bool DrawingsPanel::isOpenSketch(const QTreeWidgetItem* item) const {
+  return kindOf(item) == Kind::Sketch && m_hooks.sketchOpen &&
+         m_hooks.sketchOpen(drawingOf(item), viewOf(item), sketchOf(item));
 }
 
 QString DrawingsPanel::keyOf(const QTreeWidgetItem* item) {
@@ -300,6 +309,8 @@ void DrawingsPanel::setDrawings(const QJsonArray& drawings, const QString& open,
   if (open != m_open) {
     m_selectedViews.clear();
     m_selectedAnnotations.clear();
+    // But a sketch of the one being opened was chosen in it.
+    m_sketches.rows.removeIf([&open](const QString& key) { return !key.startsWith(open + QLatin1Char('/')); });
   }
   m_open = open;
   m_sheet = sheet;
@@ -369,8 +380,19 @@ void DrawingsPanel::setDrawings(const QJsonArray& drawings, const QString& open,
                             : QStringLiteral("%1 (open, sheet %2 of %3)").arg(name).arg(sheet + 1).arg(sheets.size())
                       : name);
     }
+    // A sketch deleted, or gone with its view, is not chosen any more, not
+    // even when Undo brings it back.
+    if (!m_sketches.rows.isEmpty()) {
+      QSet<QString> there;
+      for (const QTreeWidgetItem* row : rowsFrom(nullptr)) {
+        if (kindOf(row) == Kind::Sketch) {
+          there.insert(rowKeyOf(row));
+        }
+      }
+      m_sketches.rows.intersect(there);
+    }
     // The selection on the sheet, else the sheet shown.
-    if (const QList<QTreeWidgetItem*> selected = rowsOf(m_selectedViews, m_selectedAnnotations); !selected.isEmpty()) {
+    if (const QList<QTreeWidgetItem*> selected = rowsToSelect(); !selected.isEmpty()) {
       selectRows(selected);
       // Found once their sheet is shown (selected on another sheet).
       logSelected(selected);
@@ -614,9 +636,17 @@ QList<QTreeWidgetItem*> DrawingsPanel::rowsFrom(QTreeWidgetItem* top) const {
   return rows;
 }
 
-QList<QTreeWidgetItem*> DrawingsPanel::rowsOf(const QList<int>& views, const QList<int>& annotations) const {
+QList<QTreeWidgetItem*> DrawingsPanel::rowsToSelect() const {
   QTreeWidgetItem* sheetRow = shownSheetRow();
-  if ((views.isEmpty() && annotations.isEmpty()) || sheetRow == nullptr || kindOf(sheetRow) != Kind::Sheet) {
+  const QSet<QString>& sketches = m_sketches.rows;
+  // The sheet may not have the selection asked for with the sketches yet.
+  QList<int> views = sketches.isEmpty() ? m_selectedViews : m_sketches.views;
+  const QList<int>& annotations = sketches.isEmpty() ? m_selectedAnnotations : m_sketches.annotations;
+  if (!sketches.isEmpty() && m_sketches.alone) {
+    views.clear();
+  }
+  if ((views.isEmpty() && annotations.isEmpty() && sketches.isEmpty()) || sheetRow == nullptr ||
+      kindOf(sheetRow) != Kind::Sheet) {
     return {};
   }
   const QSet<int> ofViews(views.begin(), views.end());
@@ -625,6 +655,7 @@ QList<QTreeWidgetItem*> DrawingsPanel::rowsOf(const QList<int>& views, const QLi
   for (QTreeWidgetItem* row : rowsFrom(sheetRow)) {
     const QList<int> own = annotationsOf(row);
     if ((kindOf(row) == Kind::View && ofViews.contains(viewOf(row))) ||
+        (kindOf(row) == Kind::Sketch && sketches.contains(rowKeyOf(row))) ||
         std::any_of(own.begin(), own.end(), [&ofAnnotations](int id) { return ofAnnotations.contains(id); })) {
       rows << row;
     }
@@ -635,7 +666,14 @@ QList<QTreeWidgetItem*> DrawingsPanel::rowsOf(const QList<int>& views, const QLi
 void DrawingsPanel::showSelection(const QList<int>& views, const QList<int>& annotations) {
   m_selectedViews = views;
   m_selectedAnnotations = annotations;
-  const QList<QTreeWidgetItem*> rows = rowsOf(views, annotations);
+  if (!m_sketches.rows.isEmpty()) {
+    if (sameIds(views, m_sketches.views) && sameIds(annotations, m_sketches.annotations)) {
+      m_sketches.awaited = false;
+    } else if (!m_sketches.awaited || !views.isEmpty() || !annotations.isEmpty()) {
+      m_sketches = ChosenSketches(); // selected on the sheet since: the sketches let go
+    }
+  }
+  const QList<QTreeWidgetItem*> rows = rowsToSelect();
   // Chosen in the card: its rows are selected as they are to be, those of
   // other sheets among them stay.
   if (!rowsSelected(rows)) {
@@ -703,6 +741,16 @@ void DrawingsPanel::chosen(QTreeWidgetItem* item) {
   // selects its view (mitcad#5811).
   const int view = kind == Kind::View || kind == Kind::Sketch ? viewOf(item) : 0;
   const int annotation = annotationOf(item);
+  m_sketches = ChosenSketches();
+  if (kind == Kind::Sketch && !isOpenSketch(item)) {
+    // Its row stays selected with its view selected on the sheet, so that
+    // Delete is for it (mitcad#8160).
+    m_sketches.rows = {rowKeyOf(item)};
+    m_sketches.alone = true;
+    m_sketches.views = {view};
+    m_sketches.awaited = drawing != m_open || sheet != m_sheet || !sameIds(m_selectedViews, {view}) ||
+                         !m_selectedAnnotations.isEmpty();
+  }
   switch (kind) {
   case Kind::Drawing:
     qDebug().noquote() << QStringLiteral("Drawings card chose %1").arg(drawing);
@@ -717,8 +765,14 @@ void DrawingsPanel::chosen(QTreeWidgetItem* item) {
   // After the click's handling: opening a drawing makes the rows anew. Not
   // while a job holds the model (mitcad#6319), as the card's other actions.
   TestSync::singleShot(0, this, onceReadable(this, [this, drawing, sheet, kind, view, annotation] {
+    const bool listHadKeys = m_list->hasFocus();
     if (drawing != m_open && m_hooks.open && !m_hooks.open(drawing)) {
       return;
+    }
+    // Opening gives the sheet the keyboard, where Delete is for the sketch's
+    // view: back to the list, where it is for the sketch (mitcad#8160).
+    if (kind == Kind::Sketch && listHadKeys) {
+      m_list->setFocus(Qt::OtherFocusReason);
     }
     switch (kind) {
     case Kind::Drawing:
@@ -825,6 +879,7 @@ void DrawingsPanel::chosenWith(QTreeWidgetItem* item) {
   // views, an inspection balloon) stays selected with them.
   QList<int> views = m_selectedViews;
   QList<int> annotations = m_selectedAnnotations;
+  QSet<QString> sketches;
   QList<QTreeWidgetItem*> rows;
   for (QTreeWidgetItem* row : rowsFrom(shownSheetRow())) {
     const QList<int> own = annotationsOf(row);
@@ -843,6 +898,17 @@ void DrawingsPanel::chosenWith(QTreeWidgetItem* item) {
       views << viewOf(row);
     }
     annotations << annotationsOf(row);
+    if (kindOf(row) == Kind::Sketch) {
+      sketches.insert(rowKeyOf(row));
+    }
+  }
+  // The sheet cannot select the sketches among them (mitcad#8160).
+  m_sketches = ChosenSketches();
+  if (!sketches.isEmpty()) {
+    m_sketches.rows = sketches;
+    m_sketches.views = views;
+    m_sketches.annotations = annotations;
+    m_sketches.awaited = !sameIds(views, m_selectedViews) || !sameIds(annotations, m_selectedAnnotations);
   }
   const int sheet = m_sheet;
   qDebug().noquote() << QStringLiteral("Drawings card chose %1 sheet %2: %3")
@@ -857,7 +923,10 @@ void DrawingsPanel::chosenWith(QTreeWidgetItem* item) {
   }));
 }
 
-std::function<void()> DrawingsPanel::deletionOf(const QList<QTreeWidgetItem*>& rows) {
+std::function<void()> DrawingsPanel::deletionOf(const QList<QTreeWidgetItem*>& selected) {
+  // Not the sketch open in the sketch editor (mitcad#8160).
+  QList<QTreeWidgetItem*> rows = selected;
+  rows.removeIf([this](const QTreeWidgetItem* row) { return isOpenSketch(row); });
   if (rows.isEmpty() || !m_hooks.deleteItems) {
     return [] {};
   }
@@ -868,9 +937,12 @@ std::function<void()> DrawingsPanel::deletionOf(const QList<QTreeWidgetItem*>& r
   }
   QList<int> views;
   QList<int> annotations;
-  for (const QTreeWidgetItem* row : rows) {
+  SketchIds sketches;
+  for (const QTreeWidgetItem* row : std::as_const(rows)) {
     if (kindOf(row) == Kind::View) {
       views << viewOf(row);
+    } else if (kindOf(row) == Kind::Sketch) {
+      sketches << std::pair(viewOf(row), sketchOf(row));
     }
     annotations << annotationsOf(row);
   }
@@ -893,11 +965,11 @@ std::function<void()> DrawingsPanel::deletionOf(const QList<QTreeWidgetItem*>& r
     return false;
   });
   const QString name = owner->data(0, kNameRole).toString();
-  return [this, names = namesOf(rows), drawing, name, views, annotations] {
+  return [this, names = namesOf(rows), drawing, name, views, annotations, sketches] {
     qDebug().noquote() << QStringLiteral("Drawings card delete %1").arg(names);
     // After the event: the model's change makes the rows anew.
-    TestSync::singleShot(0, this, onceReadable(this, [this, drawing, name, views, annotations] {
-      m_hooks.deleteItems(drawing, name, views, annotations);
+    TestSync::singleShot(0, this, onceReadable(this, [this, drawing, name, views, annotations, sketches] {
+      m_hooks.deleteItems(drawing, name, views, annotations, sketches);
     }));
   };
 }
@@ -905,11 +977,11 @@ std::function<void()> DrawingsPanel::deletionOf(const QList<QTreeWidgetItem*>& r
 void DrawingsPanel::contextMenu(const QPoint& at) {
   QTreeWidgetItem* item = m_list->itemAt(at);
   const Kind kind = kindOf(item);
-  if (item != nullptr && (isItemKind(kind) || kind == Kind::Frame || kind == Kind::TitleBlock ||
-                          kind == Kind::Sketch)) {
-    // A view's or an annotation's own (mitcad#2620): Hide or Show, and
-    // Delete, which a sheet's own item has alone (mitcad#7451); the frame's
-    // and the title block's: Edit Title Block.
+  if (item != nullptr && (isItemKind(kind) || kind == Kind::Frame || kind == Kind::TitleBlock)) {
+    // A view's, an annotation's or a sketch's own (mitcad#2620): Hide or
+    // Show, and Delete, which a sheet's own item has alone (mitcad#7451) and
+    // the sketch open in the sketch editor has not (mitcad#8160); the
+    // frame's and the title block's: Edit Title Block.
     QMenu menu(this);
     QStringList entries;
     if (kind == Kind::Frame || kind == Kind::TitleBlock) {
@@ -977,7 +1049,7 @@ void DrawingsPanel::contextMenu(const QPoint& at) {
           entries << added;
         }
       }
-      if (isItemKind(kind) && m_hooks.deleteItems) {
+      if (!isOpenSketch(item) && m_hooks.deleteItems) {
         // The rows selected with it (mitcad#7451).
         entries << tr("Delete");
         menu.addAction(entries.last(), this, deletionOf(itemRowsWith(item)));
@@ -1283,6 +1355,10 @@ void DrawingsPanel::editSketch(QTreeWidgetItem* item) {
       return;
     }
     m_hooks.editSketch(drawing, sheet, view, sketch);
+    // Open in the sketch editor, it is not the row that Delete is for: the
+    // card shows what the sheet has selected (mitcad#8160).
+    m_sketches = ChosenSketches();
+    showSelection(m_selectedViews, m_selectedAnnotations);
   }));
 }
 

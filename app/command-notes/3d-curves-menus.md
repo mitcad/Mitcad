@@ -3,7 +3,8 @@
 
 **3D Curves** is the first entry of both Curves menus, Solid › Create ›
 Curves and the Surface tab's Curves group. Its commands choose the curve
-first and the plane of its 3D sketch after it (GitHub mitcad/Mitcad#2100).
+first and the plane of its 3D sketch after it (GitHub mitcad/Mitcad#2100); Line
+asks for no plane (mitcad#8106).
 Code: `app/MainWindowSketch3dCurves.cpp`; the places are in
 `app/resources/layout/default.json`, a submenu within a submenu on the Solid
 tab ([The layout file](../COMMANDS-3.md#the-layout-file)).
@@ -22,7 +23,13 @@ tab ([The layout file](../COMMANDS-3.md#the-layout-file)).
   `CommandDef::startsSketchTool`. The sketch tools themselves stay sketch
   commands: their keys, the SKETCH tab and 2D sketches are as before, and the
   new commands have no shortcut.
-- **The start** (`MainWindow::startSketchCurve`) is Create 3D Sketch's:
+- **Line starts at once** (`SketchCurve::needsPlane` is false, mitcad#8106):
+  its 3D sketch is made on the active component's XY plane, whatever is
+  selected, because its points are picked in space; the plane only gives the
+  coordinates. The checks before a sketch starts are Create Sketch's
+  (`MainWindow::sketchMayStart`). What the tool does then:
+  [its note](3d-line-extensions.md).
+- **The start of the others** (`MainWindow::startSketchCurve`) is Create 3D Sketch's:
   `startSketch` with 3D chosen, on the one plane or planar face selected, or
   waiting for a plane. Meanwhile `m_sketchCurve` holds the command, the banner
   and the hint name the curve, and the 2D and 3D choice is not offered. The
@@ -46,12 +53,12 @@ tab ([The layout file](../COMMANDS-3.md#the-layout-file)).
 - **For agents and guides**: `ui_command` runs them by id, and
   `mitcad.state()`'s `tool` is the command while its plane is waited for,
   then the sketch tool.
-- **Logged**: `3D Curves: sketch.line_3d waits for its plane`, `3D Curves:
+- **Logged**: `3D Curves: sketch.arc_3d waits for its plane`, `3D Curves:
   sketch.line_3d starts sketch.line`, `3D Curves: sketch.line_3d cancelled
   before drawing`, `3D sketch Tangent Arc: continues c3 at p2` after its line,
   and `Ribbon menu SOLID/CREATE/Curves/3D Curves: Line | …`; the rest as Create
   3D Sketch.
 - **Tests**: ui-sketch3d-curves-menu (Linux, Floating and Docked: every curve,
-  both menus, supports selected before and picked after),
+  both menus, supports selected before and picked after, Line without one),
   `app/tests/sketch3d_draw.cpp` (whether a sketch has a curve to continue) and
   `app/tests/command_search.cpp` (the order in the search).

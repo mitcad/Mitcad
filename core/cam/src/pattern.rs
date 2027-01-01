@@ -251,6 +251,21 @@ pub fn stock_overlaps(copies: &[PatternCopy], min: [f64; 2], max: [f64; 2]) -> b
     })
 }
 
+/// [`stock_overlaps`] for upright round bars about `middle`: two copies of
+/// a bar overlap when their axes are nearer than its diameter.
+pub fn round_stock_overlaps(copies: &[PatternCopy], middle: [f64; 2], diameter: f64) -> bool {
+    /// Overlaps up to this (mm) are touching.
+    const TOUCH: f64 = 1e-6;
+    let mut at: Vec<[f64; 2]> = copies.iter().map(|c| c.place().at()(middle)).collect();
+    at.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    at.iter().enumerate().any(|(i, a)| {
+        at[i + 1..]
+            .iter()
+            .take_while(|b| b[0] - a[0] < diameter)
+            .any(|b| (b[0] - a[0]).hypot(b[1] - a[1]) < diameter - TOUCH)
+    })
+}
+
 /// How a copy's operations are written in a work offset of their own
 /// ([`Pattern::work_offsets`]): the work offset (1 to 6 for G54 to G59)
 /// and the copy's shift, which the post takes off the moves.

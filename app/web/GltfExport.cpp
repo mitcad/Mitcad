@@ -94,6 +94,7 @@ GltfResult writeGltf(const CommandContext& context, const QString& path, const G
     meshing.angularDeflection = options.angularDeflection;
     meshing.designFolder = options.designFolder;
     meshing.followIsolate = options.followIsolate;
+    meshing.whole = options.whole;
     meshing.references = !options.bodies.isEmpty(); // named: written
     std::vector<PageBody> bodies = pageBodies(context, meshing, result.warnings);
     if (!options.bodies.isEmpty()) {

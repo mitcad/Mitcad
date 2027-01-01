@@ -236,6 +236,10 @@ pub struct SizeReport {
     /// ([`narrow_faces`], mitcad#7232).
     pub expected: Estimate,
     pub sources: Vec<SizeSource>,
+    /// The smallest size below the largest that a source asks for or a narrow
+    /// face makes (mm); none when nothing makes the mesh finer. Unlike
+    /// `floor`, elements of about this size are made.
+    pub smallest: Option<f64>,
     /// The faces adding the most elements, the most first.
     pub driving: Vec<DrivingFace>,
     /// How long the report took.
@@ -820,6 +824,7 @@ pub fn size_report_until(
         vec![true; points.len()]
     };
     let narrow = narrow_faces(boundary, &whole, options);
+    let narrowest = narrow.iter().map(|n| n.1).reduce(f64::min);
     let expected = if narrow.is_empty() {
         Estimate {
             elements: MADE_PER_REGULAR * field.elements
@@ -929,6 +934,13 @@ pub fn size_report_until(
     });
     driving.truncate(NAMED_FACES);
 
+    let smallest = sources
+        .iter()
+        .filter_map(|s| s.smallest)
+        .chain(narrowest)
+        .filter(|&size| size < global)
+        .reduce(f64::min);
+
     Ok(SizeReport {
         largest: global,
         floor,
@@ -948,6 +960,7 @@ pub fn size_report_until(
         field,
         expected,
         sources,
+        smallest,
         driving,
         seconds: started.elapsed().as_secs_f64(),
     })

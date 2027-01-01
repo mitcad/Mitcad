@@ -1,0 +1,100 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo_PaveFiller::CorrectToleranceOfSE: a vertex is measured against an edge at
+the edge's own parameter (mitcad#7168).
+
+The case: two bodies with an edge in common, the one ending in a plane, the other in
+a plane at a small slope to it. The section of the two planes starts at the end of
+the shared edge. The second body's edges cross the first one's plane there at that
+slope, so the vertex is widened to 3e-7 / slope mm (1.5e-3 at 0.0002) and put on the
+section. After the post treatment CorrectToleranceOfSE takes such a vertex back to
+what the edges that end in it need. This one stayed as wide as it was.
+
+The cause: the step evaluates the edge of each pave block, Edge(), at the block's own
+parameters. Those are on the block's original edge. The shared edge is a common
+block of two, and its piece is built on the first body's edge: the second one's
+parameters are elsewhere on that curve, or past its end. The vertex was found as far
+off as the two parametrizations lie apart (5 mm, 500 mm in the reported cut), more
+than its tolerance, and kept it. Port patch 7116 had mended this for the pieces that
+the post treatment makes, and left the others because a step after this one needed
+the wide vertex in one cut (the lab's 3755-draft-closed-edge-and-leaning-seam).
+
+Now all blocks are measured at BOPAlgo_Tools::ParametersOnPiece (port patch 7116),
+the parameters of the piece itself. A block whose piece is built on its own edge has
+the parameters it had. The vertex still covers every edge that ends in it, with the
+edge's tolerance; no tolerance or limit is added.
+
+ParametersOnPiece itself returned the block's own parameters where the piece has the
+same range as the block, before it looked at the vertices. Two shared edges from 0 to
+10, the one running up and the other down, have equal ranges and swapped ends: the
+vertex was measured at the far end of the edge, 10 mm off, and stayed wide as above.
+The vertices now decide there too. For two edges that run the same way this gives the
+parameters it gave before. The other callers (FillShrunkData, ForceInterfEF,
+IsBetweenSections, FillPaves) take a range that runs down already.
+
+The cut that needed the wide vertex no longer does on the chain before this patch:
+the patch's section in the tests' document has what was tried.
+
+It needs port patch 7116 before it, and goes after those of this file (the last are
+8073 and 8280).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7168.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+@@ -5742,9 +5742,6 @@
+       }
+     }
+   }
+-  // (their parameters are on the existing edge, and the piece may be built
+-  // on another one, mitcad#7116)
+-  NCollection_Map<occ::handle<BOPDS_PaveBlock>> anExPieces;
+   // (mitcad#6396) The pieces of the existing edges split by the post
+   // treatment come into the pool only after this step
+   // (UpdateExistingPaveBlocks): the vertices that split them are theirs too.
+@@ -5784,7 +5781,6 @@
+           *aMaxTol = aTolE;
+         }
+         aMVIPBs.ChangeFromKey(nV[j]).Append(aPB);
+-        anExPieces.Add(aPB);
+       }
+     }
+   }
+@@ -5828,12 +5824,10 @@
+       int                nE = aPB->Edge();
+       const TopoDS_Edge& aE = TopoDS::Edge(myDS->Shape(nE));
+       BRepAdaptor_Curve  aC(aE);
+-      double             aTP[2];
+-      aPB->Range(aTP[0], aTP[1]);
+-      if (anExPieces.Contains(aPB))
+-      {
+-        BOPAlgo_Tools::ParametersOnPiece(aPB, myDS, aTP[0], aTP[1]);
+-      }
++      // On the edge taken: the block's own parameters are on its original edge,
++      // and the piece may be built on another one (mitcad#7168)
++      double aTP[2];
++      BOPAlgo_Tools::ParametersOnPiece(aPB, myDS, aTP[0], aTP[1]);
+       for (int iPave = 0; iPave < 2; ++iPave)
+       {
+         const BOPDS_Pave& aPave = !iPave ? aPB->Pave1() : aPB->Pave2();
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.cxx
+@@ -259,11 +259,9 @@
+   const TopoDS_Edge aE = TopoDS::Edge(theDS->Shape(nE).Oriented(TopAbs_FORWARD));
+   double            aTE1, aTE2;
+   BRep_Tool::Range(aE, aTE1, aTE2);
+-  if (aTE1 == theT1 && aTE2 == theT2)
+-  {
+-    return;
+-  }
+-  // Which of the paves is at the edge's start
++  // Which of the paves is at the edge's start. The vertices tell it and not the
++  // ranges: two edges of one common block may have the same range and run in
++  // opposite directions (mitcad#7168)
+   TopoDS_Vertex aVE1, aVE2;
+   TopExp::Vertices(aE, aVE1, aVE2);
+   int nVE1 = aVE1.IsNull() ? -1 : theDS->Index(aVE1);

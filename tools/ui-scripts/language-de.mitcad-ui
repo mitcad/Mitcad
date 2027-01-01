@@ -22,7 +22,7 @@ expect-ever '^Language: de [(]--language[)]$' 30
 wait-idle
 
 # 1. The tabs.
-expect-ribbon-labels Start Volumenkörper Flächen Netz Plattenteile Baugruppe Bauen Statisch Modal Knicken Thermisch Wärmespannung Nichtlinear Ermüdung Falltest Schwingung Topologie Druckteil tr:Aircraft Propeller Pumpe Umströmung 3D-Druck Laser tr:Saw CNC Verwalten
+expect-ribbon-labels Start Volumenkörper Flächen Netz Plattenteile Baugruppe Bauen Statisch Modal Knicken Thermisch Wärmespannung Nichtlinear Ermüdung Falltest Schwingung Topologie Druckteil tr:Aircraft Propeller 'tr:Wind Turbine' tr:Fan Pumpe Umströmung 3D-Druck Laser tr:Saw CNC Verwalten
 
 # 2. The English name in the command search; Preferences opens in German.
 command tools.search

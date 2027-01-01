@@ -10,7 +10,6 @@
 // the patch the check takes about a second, so 8 s leaves room for a loaded
 // machine.
 
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 
@@ -39,10 +38,10 @@ TopoDS_Face polygon_face(int sides) {
 void test_face_of_forty_thousand_edges_within_eight_seconds() {
   const TopoDS_Face face = polygon_face(40000);
   CHECK(port::count_of(face, TopAbs_EDGE) == 40000);
-  const auto               start = std::chrono::steady_clock::now();
+  const auto               start = mitcad::test_time::WorkClock::now();
   const BRepCheck_Analyzer analyzer(face, false);
   const bool               valid   = analyzer.IsValid();
-  const double             seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  const double             seconds = (mitcad::test_time::WorkClock::now() - start).count();
   std::printf("topological check of a face of 40 000 edges: %.2f s\n", seconds);
   CHECK(valid);
   CHECK(mitcad::test_time::within(seconds, 8.0, "the topological check of a face of 40 000 edges"));

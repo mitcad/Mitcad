@@ -348,6 +348,11 @@ void DrawingWorkspace::setSketchHidden(const QString& drawing, int view, int ske
                   {QStringLiteral("shown"), !hidden}});
 }
 
+bool DrawingWorkspace::isSketchOpen(const QString& drawing, int view, int sketch) const {
+  const SketchSession& session = activeSketch();
+  return session.view > 0 && session.drawing == drawing && session.view == view && session.sketch == sketch;
+}
+
 // --- The editing overlays (mitcad#5832) -------------------------------------
 
 void DrawingWorkspace::setUpSketchOverlay() {

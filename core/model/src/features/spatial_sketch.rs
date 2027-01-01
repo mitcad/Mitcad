@@ -323,6 +323,9 @@ impl FeatureInfo for SpatialSketchDef {
                     crate::document::free_edge_projection::check(ctx, projection, free)
                         .map_err(what)?;
                 }
+                crate::sketch::ProjectionSource::Body => {
+                    super::sketch::check_whole_body(projection)?;
+                }
                 crate::sketch::ProjectionSource::Topo(_) => {}
             }
             if let Some(body) = projection.body {

@@ -6,13 +6,19 @@
 #include <QDialog>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QSize>
 #include <QString>
 #include <QVector>
 
+#include "../framework/FitToScreen.hpp"
+
 class QCheckBox;
 class QComboBox;
+class QEvent;
 class QLabel;
 class QPushButton;
+class QResizeEvent;
+class QShowEvent;
 
 namespace mitcad {
 
@@ -53,6 +59,11 @@ public:
   QJsonObject policy() const;
   // Whether they differ from the component's.
   bool changed() const;
+
+protected:
+  bool event(QEvent* event) override;
+  void resizeEvent(QResizeEvent* event) override;
+  void showEvent(QShowEvent* event) override;
 
 private:
   struct Row {
@@ -101,6 +112,18 @@ private:
   QPushButton* m_movementCount = nullptr;
   QJsonArray m_movementItems;
   void showMovementItems();
+  // The settings, scrolling above OK and Cancel on a screen too low for them
+  // (GitHub mitcad/Mitcad#2121), and the window fitted to them within the
+  // screen: whether they scroll, and their size when the window was fitted.
+  FittingScrollArea* m_form = nullptr;
+  bool m_scrolls = false;
+  bool m_fitting = false;
+  QSize m_fittedForm;
+  // The settings' least width, with the scroll bar's while they scroll.
+  void setFormWidth();
+  void fitForm(FitMode mode);
+  // An error or a refusal below the settings, scrolled into sight when new.
+  void showMessage(const QString& text);
 };
 
 } // namespace mitcad

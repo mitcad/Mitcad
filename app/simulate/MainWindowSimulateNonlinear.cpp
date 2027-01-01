@@ -33,6 +33,7 @@
 #include "../mcp/LogNames.hpp"
 #include "ExperimentalNotice.hpp"
 #include "NonlinearSteps.hpp"
+#include "PathCurve.hpp"
 #include "SimulationResults.hpp"
 #include "KeptInUnit.hpp"
 #include "SimulationUnits.hpp"
@@ -802,10 +803,15 @@ void MainWindow::animateSimulationSteps(const QJsonObject& field) {
     step.insert(QStringLiteral("query"), QStringLiteral("simulation_field"));
     step.insert(QStringLiteral("load_case"), name);
     step.insert(QStringLiteral("scale"), m_simulationShown.scale);
+    // Its path on this step's shape (mitcad#8145).
+    const QJsonObject along = simulationPathCurve(step, m_simulationShown.scale);
+    step.remove(QStringLiteral("path"));
     try {
       simulate::ResultsMesh mesh = simulate::ResultsMesh::of(query(withStepsSoFar(step)).toObject());
       simulate::showInUnits(mesh, simulate::unitsFor(lengthUnit()));
       mesh.title = tr("%1, %2").arg(quantity, name);
+      mesh.quantityTitle = quantity;
+      mesh.caseTitle = name;
       mesh.current = m_simulationShown.current;
       // Colored as the still picture (mitcad#7532); on Automatic the steps
       // share the range over them all (StepAnimation).
@@ -815,6 +821,7 @@ void MainWindow::animateSimulationSteps(const QJsonObject& field) {
       mesh.bands = m_simulationShown.bands;
       mesh.colorScale = m_simulationShown.colorScale;
       mesh.verticalBar = m_simulationShown.verticalBar;
+      simulate::markPath(mesh.scene, along);
       steps.push_back(std::move(mesh));
     } catch (const std::exception& e) {
       qWarning().noquote() << QStringLiteral("Simulation step animation not started: %1")
@@ -834,6 +841,7 @@ void MainWindow::animateSimulationSteps(const QJsonObject& field) {
         m_simulationStepTimer->stop();
         return;
       }
+      m_viewer->noteModelMoves();
       m_viewer->setSimulationResults(m_simulationSteps.frame(m_simulationStepTick));
       ++m_simulationStepTick;
     });

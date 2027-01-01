@@ -12,7 +12,8 @@
 # rows, Surfaces with the sections drawn, Flight Conditions, Solve, Results
 # whose picture follows the angle of attack, Flight Modes, and a Test Flight
 # that is paused, touches the ground, is reset, takes a pasted height with its
-# unit (mitcad#6813) and is closed.
+# unit (mitcad#6813) and is closed; then an Aircraft Load on the wing's spar and
+# a range of its angle by the spar's height (mitcad#8144).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-simulate-aerodynamics-test.sh
@@ -41,7 +42,7 @@ run_layout() {
   # A copy each, so that nothing kept of the first is offered to the second.
   cp "$design" "$WORK/simulate-aerodynamics-$chrome.mitcad"
   ui_start_app --ui=qt --no-mcp --chrome="$chrome" --open "$WORK/simulate-aerodynamics-$chrome.mitcad"
-  # Up to 180 s: about 25 s alone, about 40 s beside other tests, and past
+  # Up to 180 s: about 35 s alone, about 40 s beside other tests, and past
   # 48 s on a machine under a full load (mitcad#6596). It ends with the driver.
   for _ in $(seq 1 900); do
     kill -0 "$UI_RUNNER" 2> /dev/null || break

@@ -950,8 +950,10 @@ on is named by the command id that started it, and `mitcad.state()`'s
   another command (Measure);
 - Create Sketch waiting for its plane: `sketch.create` (`sketch.create_3d`
   for a 3D sketch), or the curve chosen in the 3D Curves menus
-  (`sketch.line_3d`, `sketch.spline_3d`), whose sketch tool
-  (`sketch.line`, `sketch.spline`) is on once the plane is picked;
+  (`sketch.arc_3d`, `sketch.spline_3d`), whose sketch tool
+  (`sketch.arc`, `sketch.spline`) is on once the plane is picked; Line
+  there (`sketch.line_3d`) waits for no plane, so `sketch.line` is on at
+  once;
 - a sketch's drawing or editing tool: its command's id (`sketch.rectangle`,
   `sketch.circle`, `sketch.dimension`, a 3D sketch's too); an empty text
   for a tool no command started (one an edit's double-click started,

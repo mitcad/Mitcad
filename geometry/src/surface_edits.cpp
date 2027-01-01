@@ -6,9 +6,7 @@
 #include <cstddef>
 #include <iomanip>
 #include <limits>
-#include <map>
 #include <memory>
-#include <numeric>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -60,6 +58,8 @@
 #include "mitcad/geometry/user_error.hpp"
 #include "moved_seams.hpp"
 #include "spine.hpp"
+#include "split_pieces.hpp"
+#include "surface_groups.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry {
@@ -74,60 +74,17 @@ constexpr double kSewing = 1.0e-4;
 // `within` from it, which parts the faces at it), in the faces' order of TopExp.
 std::vector<std::vector<TopoDS_Shape>> connected_faces(const TopoDS_Shape& shape, const TopoDS_Shape& cutter,
                                                        double within = 1.0e-5) {
-  ShapeMap faces;
-  TopExp::MapShapes(shape, TopAbs_FACE, faces);
-  std::vector<std::size_t> parent(static_cast<std::size_t>(faces.Extent()));
-  std::iota(parent.begin(), parent.end(), std::size_t{0});
-  const auto root = [&parent](std::size_t i) {
-    while (parent[i] != i) {
-      parent[i] = parent[parent[i]];
-      i = parent[i];
-    }
-    return i;
-  };
-  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> edges;
-  TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, edges);
   detail::DistanceTo to_cutter(cutter);
-  for (int e = 1; e <= edges.Extent(); ++e) {
+  return detail::joined_faces(shape, [&](const TopoDS_Edge& edge, const NCollection_List<TopoDS_Shape>&) {
     // The cut: an edge on the cutting tool parts the faces at it.
-    const BRepAdaptor_Curve curve(TopoDS::Edge(edges.FindKey(e)));
+    const BRepAdaptor_Curve curve(edge);
     const gp_Pnt middle = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2.0);
     const BRepExtrema_DistShapeShape& gap = to_cutter.measure(middle);
-    if (gap.IsDone() && gap.Value() <= within) {
-      continue;
-    }
-    std::size_t first = std::numeric_limits<std::size_t>::max();
-    for (const TopoDS_Shape& face : edges.FindFromIndex(e)) {
-      const std::size_t index = static_cast<std::size_t>(faces.FindIndex(face) - 1);
-      if (first == std::numeric_limits<std::size_t>::max()) {
-        first = index;
-      } else {
-        parent[root(index)] = root(first);
-      }
-    }
-  }
-  std::map<std::size_t, std::vector<TopoDS_Shape>> groups;
-  for (int f = 1; f <= faces.Extent(); ++f) {
-    groups[root(static_cast<std::size_t>(f - 1))].push_back(faces.FindKey(f));
-  }
-  std::vector<std::vector<TopoDS_Shape>> pieces;
-  for (auto& entry : groups) {
-    pieces.push_back(std::move(entry.second));
-  }
-  return pieces;
+    return gap.IsDone() && gap.Value() <= within;
+  });
 }
 
-// A shell of the faces as they are.
-TopoDS_Shell shell_of(const std::vector<TopoDS_Shape>& faces) {
-  BRep_Builder builder;
-  TopoDS_Shell shell;
-  builder.MakeShell(shell);
-  for (const TopoDS_Shape& face : faces) {
-    builder.Add(shell, face);
-  }
-  shell.Closed(BRep_Tool::IsClosed(shell));
-  return shell;
-}
+using detail::shell_of;
 
 // How near the body a curve on it must lie (mm): the import's geometric
 // tolerance (mitcad#224), as Offset Curve's source must lie on its face.
@@ -390,7 +347,7 @@ ShapePtr trim_surface(const Shape& body, const TrimInput& input, const std::vect
   if (TopExp_Explorer(body.occt(), TopAbs_SOLID).More()) {
     throw std::invalid_argument("trim: the body is a solid; trim cuts surface bodies");
   }
-  if (keep.empty()) {
+  if (!input.keep_all && keep.empty()) {
     throw std::invalid_argument("trim: no point picks the pieces to keep");
   }
   // The trim of `target` by `with`'s tool or curves.
@@ -401,11 +358,24 @@ ShapePtr trim_surface(const Shape& body, const TrimInput& input, const std::vect
     const std::optional<OnSurface> on =
         with.on_surface ? std::optional<OnSurface>(curves_on_surface(target.occt(), with.chains, with.extend))
                         : std::nullopt;
-    const std::vector<TopoDS_Shape> cutters =
-        on          ? on->edges
-        : with.tool ? detail::make_cutter(*with.tool, detail::box_of(target.occt()), with.extend).parts
-                    : curve_cutter(with, target);
-    const TopoDS_Shape cutter = detail::compound_or_single(cutters);
+    std::vector<TopoDS_Shape> cutters;
+    // The tool's faces (the curves' edges), which tell the cuts it makes.
+    std::vector<TopoDS_Shape> cutting;
+    if (on) {
+      cutters = on->edges;
+      cutting = on->edges;
+    } else if (with.tool) {
+      const detail::Cutter made = detail::make_cutter(*with.tool, detail::box_of(target.occt()), with.extend);
+      cutters = made.parts;
+      cutting = made.faces;
+    } else {
+      cutters = curve_cutter(with, target);
+      for (const TopoDS_Shape& wall : cutters) {
+        for (TopExp_Explorer face(wall, TopAbs_FACE); face.More(); face.Next()) {
+          cutting.push_back(face.Current());
+        }
+      }
+    }
     BRepAlgoAPI_Splitter splitter;
     NCollection_List<TopoDS_Shape> arguments;
     arguments.Append(target.occt());
@@ -420,8 +390,11 @@ ShapePtr trim_surface(const Shape& body, const TrimInput& input, const std::vect
     namer.carry(splitter, target);
     namer.finish();
     const ShapePtr all = namer.shape();
+    const double within = on ? std::max(detail::kOnTool, 2.0 * on->tolerance) : detail::kOnTool;
+    // Pieces picked by points are grouped as older designs have them.
     const std::vector<std::vector<TopoDS_Shape>> pieces =
-        connected_faces(all->occt(), cutter, on ? std::max(1.0e-5, 2.0 * on->tolerance) : 1.0e-5);
+        with.keep_all ? detail::divided_sheets(splitter, target.occt(), all->occt(), cutting, within)
+                      : connected_faces(all->occt(), detail::compound_or_single(cutters), within);
     if (pieces.size() < 2) {
       if (on) {
         throw std::invalid_argument(
@@ -431,31 +404,51 @@ ShapePtr trim_surface(const Shape& body, const TrimInput& input, const std::vect
       }
       throw std::invalid_argument("trim: the tool does not cut the surface apart");
     }
-    // The piece nearest each point.
     std::set<std::size_t> kept;
-    for (const gp_Pnt& point : keep) {
-      const TopoDS_Shape vertex = BRepBuilderAPI_MakeVertex(point).Shape();
-      double best = std::numeric_limits<double>::infinity();
-      std::size_t nearest = 0;
+    if (with.keep_all) {
       for (std::size_t i = 0; i < pieces.size(); ++i) {
-        BRepExtrema_DistShapeShape distance(vertex, detail::compound_or_single(pieces[i]));
-        if (distance.IsDone() && distance.Value() < best) {
-          best = distance.Value();
-          nearest = i;
-        }
+        kept.insert(kept.end(), i);
       }
-      kept.insert(nearest);
+    } else {
+      // The piece nearest each point.
+      for (const gp_Pnt& point : keep) {
+        const TopoDS_Shape vertex = BRepBuilderAPI_MakeVertex(point).Shape();
+        double best = std::numeric_limits<double>::infinity();
+        std::size_t nearest = 0;
+        for (std::size_t i = 0; i < pieces.size(); ++i) {
+          BRepExtrema_DistShapeShape distance(vertex, detail::compound_or_single(pieces[i]));
+          if (distance.IsDone() && distance.Value() < best) {
+            best = distance.Value();
+            nearest = i;
+          }
+        }
+        kept.insert(nearest);
+      }
     }
     std::vector<TopoDS_Shape> parts;
     std::vector<Shape::NamedFace> named;
-    for (const std::size_t i : kept) {
-      parts.push_back(shell_of(pieces[i]));
-      for (const TopoDS_Shape& face : pieces[i]) {
-        named.push_back({face, all->names_of_face(face)});
+    std::vector<Shape::NamedOpenEdge> open = all->named_open_edges();
+    if (with.keep_all) {
+      // Each piece a sheet of its own, with the cut as its own boundary, as
+      // the piece alone has it: on shared edges the pieces would still hang
+      // together (connected_pieces()).
+      open.clear();
+      for (const std::size_t i : kept) {
+        const detail::OwnSheet sheet = detail::own_sheet(*all, pieces[i]);
+        parts.push_back(sheet.shape);
+        named.insert(named.end(), sheet.faces.begin(), sheet.faces.end());
+        open.insert(open.end(), sheet.open_edges.begin(), sheet.open_edges.end());
+      }
+    } else {
+      for (const std::size_t i : kept) {
+        parts.push_back(shell_of(pieces[i]));
+        for (const TopoDS_Shape& face : pieces[i]) {
+          named.push_back({face, all->names_of_face(face)});
+        }
       }
     }
     auto trimmed = std::make_shared<Shape>(detail::compound_or_single(parts), named);
-    trimmed->set_open_edge_names(all->named_open_edges());
+    trimmed->set_open_edge_names(open);
     detail::require_valid(trimmed->occt(), "trim");
     return trimmed;
   };
@@ -734,11 +727,22 @@ ShapePtr split_faces_along_curves(const Shape& body, const std::vector<std::stri
             "the curve does not split face " + name));
       }
     }
-    detail::FaceNamer pieces(single(splitter.Shape()));
-    pieces.carry(splitter, body);
-    pieces.finish();
-    detail::require_valid(pieces.result(), "the split");
-    return pieces.shape();
+    // The cuts as they lie in the result: a part along an edge of the body
+    // (a silhouette on a cylinder's seam) is one edge with it there, however
+    // far within the tolerances the curve ran beside it.
+    TopoDS_Compound cuts;
+    builder.MakeCompound(cuts);
+    for (const TopoDS_Shape& part : parts) {
+      const NCollection_List<TopoDS_Shape>& images = splitter.Modified(part);
+      if (images.IsEmpty()) {
+        builder.Add(cuts, part);
+      }
+      for (const TopoDS_Shape& image : images) {
+        builder.Add(cuts, image);
+      }
+    }
+    // A region across a face's seam is one face, as with a plane (mitcad#8103).
+    return detail::named_split(single(splitter.Shape()), splitter, body, chosen, cuts);
   });
 }
 

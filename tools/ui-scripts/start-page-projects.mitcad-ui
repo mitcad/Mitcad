@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Projects managed on the Start page (mitcad#6695, cloud report #2442): two
 # Local projects of the projects folder, Shop (assembly, which links
-# parts/gear; parts/gear; old/spare and old/wheel) and Yard (gate), made by
+# parts/gear; parts/gear; old/spare and old/round/wheel) and Yard (gate), made by
 # the test, and the Start page at launch.
 #   1. Rename… in Shop's menu edits its name in place: Drill press; emptied,
 #      the folder's name comes back.
 #   2. A folder's Rename… (Cards): parts is there already, refused and asked
-#      again; spares. Its Delete (Tree) asks with the folder's two designs.
+#      again; spares. Folded in Tree and renamed stock there, it stays
+#      folded. Its Delete asks with the folder's two designs.
 #   3. A design card's Move to Project…: the picker starts at Yard; the
 #      question names the assembly that links the gear; Esc writes nothing,
 #      Move takes the gear to Yard.
@@ -51,7 +52,7 @@ wait-log '^Start page project renamed: Shop$' 10
 wait-log '^Start page project Shop at ' 10
 wait-idle
 
-# 2. The folder old: renamed in Cards, deleted in Tree.
+# 2. The folder old: renamed in Cards and in Tree, deleted in Tree.
 sleep 500
 mark
 click-logged '^Start page project Shop at '
@@ -89,14 +90,41 @@ wait-log '^Start page tree folder Shop/spares/ at ' 10
 wait-idle
 sleep 300
 mark
-context-menu-logged '^Start page tree folder Shop/spares/ at ' 'Delete'
+# The folder shown, folded by its arrow's key and renamed in Tree, stays
+# folded: the page's refresh after the command unfolded it, and a click that
+# had waited hit another row (W-1053).
+click-logged '^Start page tree folder Shop/spares/ at '
+wait-log '^Start page tree folder Shop/spares/round/ at ' 10
+wait-idle
+sleep 300
+mark
+key Left
+wait-log '^Start page tree folded: Shop/spares/$' 10
+wait-log '^Start page tree folder Shop/spares/ at ' 10
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Start page tree folder Shop/spares/ at ' 'Rename…'
+focus-dialog '^Rename Folder$'
+wait-log '^Start page rename folder dialog: Shop/spares/$' 10
+key ctrl+a
+type 'stock'
+key Return
+focus-main
+wait-log '^Start page folder renamed: Shop/spares/ to stock$' 30
+wait-log '^Start page tree folder Shop/stock/ at ' 10
+wait-idle
+sleep 300
+expect-no-log '^Start page tree folder Shop/(spares|stock)/round/ at '
+mark
+context-menu-logged '^Start page tree folder Shop/stock/ at ' 'Delete'
 wait-log '^Context menu: New Folder… \| Add Files… \| Rename… \| Delete$' 10
 focus-dialog '^Delete$'
-wait-log '^Delete dialog: spares \(2 designs\)$' 10
+wait-log '^Delete dialog: stock \(2 designs\)$' 10
 button '^Delete$'
 focus-main
 wait-log '^Projects panel: delete recorded as [0-9a-f]{7}$' 30
-wait-log '^Start page folder deleted: Shop/spares/$' 10
+wait-log '^Start page folder deleted: Shop/stock/$' 10
 wait-log '^Start page tree: Shop \| Shop/parts/ \(current Shop\)$' 30
 wait-idle
 
@@ -109,7 +137,7 @@ wait-idle
 sleep 300
 mark
 context-menu-logged '^Start page card Shop/parts/gear\.mitcad at ' 'Move to Project…'
-wait-log '^Context menu: Open \| Pin \| Show in Folder \| Rename… \| Move to Project… \| Delete$' 10
+wait-log '^Context menu: Open \| Pin \| Show in Folder \| Version History… \| Rename… \| Move to Project… \| Delete$' 10
 focus-dialog '^Move to Project$'
 wait-log '^Project picker target Yard/gear\.mitcad: free$' 20
 key Return

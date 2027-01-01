@@ -85,7 +85,7 @@ for frontend in $frontends; do
     else
       echo 'window-resize 1280 820'
     fi
-    echo "expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue 'Drop Test' Vibration Topology 'Print Strength' Aircraft Propeller Pump 'External Flow' '3D Print' Laser Saw CNC Manage"
+    echo "expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue 'Drop Test' Vibration Topology 'Print Strength' Aircraft Propeller 'Wind Turbine' Fan Pump 'External Flow' '3D Print' Laser Saw CNC Manage"
     if [ "$frontend" = qt ]; then
       echo 'mark'
       # Make's workspace first where the toolbar panel has the selector

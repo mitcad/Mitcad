@@ -54,6 +54,11 @@ QList<OwnDesignPreset> ownDesignPresets();
 QJsonArray ownDesignPresetsJson(const QList<OwnDesignPreset>& presets);
 // Writes the list into the settings as it is (checked before: OwnDesignPresets.hpp).
 void writeOwnDesignPresets(const QList<OwnDesignPreset>& presets);
+// Checks `presets` with the model (names, settings), then saves them and
+// hands them to the model. False with the reason in words, nothing changed,
+// when they are refused. Defined in OwnDesignPresets.cpp; declared here so
+// that Design Policy needs no header of the bridge.
+bool storeOwnDesignPresets(const QList<OwnDesignPreset>& presets, QString* error);
 
 // The preset new designs take without the question, or none when they ask:
 // the environment's MITCAD_DESIGN_PRESET when it names a preset (the UI

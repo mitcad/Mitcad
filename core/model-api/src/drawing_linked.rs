@@ -232,6 +232,7 @@ fn draw_in_source<K: Kernel>(
     alone.linked.clear();
     // Inspection items are their own drawing's (mitcad#6963).
     alone.inspection = Default::default();
+    alone.parameter_tables.clear();
     alone.template = None;
     alone.annotations.hole_table = false;
     alone.annotations.sketch_dimensions = false;

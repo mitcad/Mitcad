@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: MIT
+# Choose Newest for All in Components in This Design (mitcad#8203). The
+# wrapper, tools/ui-library-newest-test.sh, made the design: of the git
+# library test-pegs Low and High at v1.0.0, Newest at v1.1.0, Copy a copy and
+# Tall in a row that v1.1.0 does not have; of the git library test-pins,
+# whose clone here has v1.0.0 and two commits after it, Ahead at v1.1.0 and
+# Between at the first of the two; Bolt of the Community library
+# example-bolts at 1.0.0, whose 1.1.0 is not on this computer.
+#   1. The button chooses v1.1.0 for Low and High with their rows, and names
+#      Copy, Tall and Ahead with why they stay; Between does not go back
+#      either. Update moves the two in one step, which one Undo takes back.
+#   2. Get Missing Libraries brings Ahead's version, a newer one for Between.
+#   3. After Check for Newer Versions it asks about the Community library:
+#      No keeps Bolt and still chooses for the others, Yes gets 1.1.0 and
+#      chooses it.
+expect-ever 'View area'
+wait-idle
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as ' 60
+focus-main
+wait-log '^Cloud: signed in as '
+wait-idle
+
+# 1. The versions on this computer.
+mark
+command tools.library_parts
+focus-dialog '^Components in This Design$'
+wait-log '^Library part Low: test-pegs v1\.0\.0 [(][0-9a-f]+[)], size Short, a newer version is fetched$' 10
+wait-log '^Library part Newest: test-pegs v1\.1\.0 [(][0-9a-f]+[)], size Short, newest version$' 10
+wait-log '^Library part Ahead: test-pins [0-9a-f]+, size Short, its version is not on this computer ' 10
+wait-log '^Library part Between: test-pins [0-9a-f]+, size Short, newest version$' 10
+wait-log '^Library part Bolt: example-bolts v1\.0\.0 [(][0-9a-f]+[)], size -, newest version$' 10
+mark
+button '^Choose Newest for All$'
+wait-log '^Library part Low: test-pegs v1\.1\.0 [(][0-9a-f]+[)], size Short, to update$' 10
+wait-log '^Library part High: test-pegs v1\.1\.0 [(][0-9a-f]+[)], size Long, to update$' 10
+wait-log '^Library changes: Low: version v1\.0\.0 -> v1\.1\.0$' 10
+wait-log '^Library changes: High: version v1\.0\.0 -> v1\.1\.0$' 10
+wait-log '^Library changes: Copy: a copy: does not follow the library$' 10
+wait-log '^Library changes: Tall: the newest version of its library does not have the configuration row Tall[.] ' 10
+wait-log '^Library changes: Ahead: its version is not on this computer ' 10
+expect-no-log '^Library part (Newest|Copy|Tall|Ahead|Between|Bolt): .*, to update$'
+expect-no-log '^Library changes: Between: '
+expect-no-log '^Updated library parts: '
+button '^Update$'
+focus-main
+wait-log '^Updated library parts: Low: version v1\.0\.0 [(][0-9a-f]+[)] -> v1\.1\.0 [(][0-9a-f]+[)]; High: version v1\.0\.0 [(][0-9a-f]+[)] -> v1\.1\.0 [(][0-9a-f]+[)]$' 60
+wait-idle
+mark
+command edit.undo
+wait-log '^Undo: Update Library Components$' 30
+wait-idle
+mark
+command tools.library_parts
+focus-dialog '^Components in This Design$'
+wait-log '^Library part Low: test-pegs v1\.0\.0 [(][0-9a-f]+[)], size Short, a newer version is fetched$' 10
+wait-log '^Library part High: test-pegs v1\.0\.0 [(][0-9a-f]+[)], size Long, a newer version is fetched$' 10
+
+# 2. The version of a git library that its clone here lacks.
+mark
+button '^Get Missing Libraries$'
+focus-dialog '^Get Missing Libraries$'
+button '^Yes$'
+wait-log '^Library part Ahead: test-pins v1\.1\.0 [(][0-9a-f]+[)], size Short, newest version$' 30
+wait-log '^Library part Between: test-pins [0-9a-f]+, size Short, a newer version is fetched$' 10
+expect-dialog-gone '^(Get Missing Libraries|Fetch Libraries)$'
+focus-dialog '^Components in This Design$'
+
+# 3. A Community library's newer version that is not downloaded.
+mark
+button '^Check for Newer Versions$'
+wait-log '^Library part Bolt: example-bolts v1\.0\.0 [(][0-9a-f]+[)], size -, a newer version in the Community library: 1\.1\.0 [(]not downloaded[)]$' 30
+expect-dialog-gone '^Fetch Libraries$'
+focus-dialog '^Components in This Design$'
+mark
+button '^Choose Newest for All$'
+focus-dialog '^Choose Newest for All$'
+button '^No$'
+focus-dialog '^Components in This Design$'
+wait-log '^Library part High: test-pegs v1\.1\.0 [(][0-9a-f]+[)], size Long, to update$' 10
+wait-log '^Library changes: Bolt: a newer version in the Community library: 1\.1\.0 [(]not downloaded[)]$' 10
+expect-no-log '^Library part Bolt: .*, to update$'
+expect-no-log '^Components in This Design: getting example-bolts'
+mark
+button '^Choose Newest for All$'
+focus-dialog '^Choose Newest for All$'
+button '^Yes$'
+wait-log '^Components in This Design: got example-bolts 1\.1\.0 from the Community library$' 60
+focus-dialog '^Components in This Design$'
+wait-log '^Library part Bolt: example-bolts v1\.1\.0 [(][0-9a-f]+[)], size -, to update$' 10
+wait-log '^Library changes: Bolt: version v1\.0\.0 -> v1\.1\.0$' 10
+button '^Update$'
+focus-main
+wait-log '^Updated library parts: Low: .*; High: .*; Between: .*; Bolt: version v1\.0\.0 [(][0-9a-f]+[)] -> v1\.1\.0 ' 60
+wait-idle
+expect-never 'TestDriver: FAIL'

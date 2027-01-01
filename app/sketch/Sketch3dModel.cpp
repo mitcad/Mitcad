@@ -151,6 +151,8 @@ const char* itemKindSource(const QString& type, bool dimension) {
       // mitcad#4706: of a control polygon segment of a spline.
       {"segment_length", QT_TRANSLATE_NOOP("Sketch3d", "Segment Length")},
       {"segment_angle", QT_TRANSLATE_NOOP("Sketch3d", "Angle")},
+      // mitcad#8106: how far a line runs on past a point on it.
+      {"extension", QT_TRANSLATE_NOOP("Sketch3d", "Extension")},
   };
   if (dimension) {
     for (const auto& entry : dimensions) {

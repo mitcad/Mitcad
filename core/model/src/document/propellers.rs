@@ -23,8 +23,25 @@ fn values(def: &PropellerDef, params: &Parameters) -> Result<PropellerDef<f64>, 
     })
 }
 
+/// The propeller of a feature with blades by its values: a Propeller, or the
+/// blades of an axial or a ducted Fan (mitcad#8138), with the diameter of the
+/// rotor they belong to; None for another feature.
+fn blades(def: &FeatureDef, params: &Parameters) -> Option<Result<Bladed, String>> {
+    match def {
+        FeatureDef::Propeller(def) => Some(values(def, params).map(|def| (def.diameter, def))),
+        FeatureDef::Fan(def) => Some(
+            super::fans::values(def, params)
+                .and_then(|def| def.blades().map(|blades| (def.diameter, blades))),
+        ),
+        _ => None,
+    }
+}
+
+/// A rotor's diameter and its blades.
+type Bladed = (f64, PropellerDef<f64>);
+
 /// The frame a propeller's result was placed in; None without a result.
-fn frame<S>(result: &Recomputed<S>, uid: FeatureUid) -> Option<Transform> {
+pub(super) fn frame<S>(result: &Recomputed<S>, uid: FeatureUid) -> Option<Transform> {
     result
         .result(uid)?
         .output
@@ -54,14 +71,13 @@ pub(super) fn part_name(state: &DocState, uid: BodyUid) -> Option<String> {
 }
 
 impl<K: Kernel> Document<K> {
-    fn propeller(&self, uid: FeatureUid) -> Result<&PropellerDef, ModelError> {
+    fn propeller(&self, uid: FeatureUid) -> Result<Bladed, ModelError> {
         let feature = self
             .feature(uid)
             .ok_or_else(|| invalid(format!("no feature {uid}")))?;
-        match &feature.def {
-            FeatureDef::Propeller(def) => Ok(def),
-            _ => Err(invalid(format!("{} is not a Propeller", feature.name))),
-        }
+        blades(&feature.def, self.parameters())
+            .ok_or_else(|| invalid(format!("{} is not a Propeller", feature.name)))?
+            .map_err(invalid)
     }
 
     /// What the propeller `uid` is by its values now, with its sections at
@@ -71,8 +87,10 @@ impl<K: Kernel> Document<K> {
         uid: FeatureUid,
         radii: &[f64],
     ) -> Result<PropellerReport, ModelError> {
-        let values = values(self.propeller(uid)?, self.parameters()).map_err(invalid)?;
-        report(&values, frame(&self.result, uid).as_ref(), radii).map_err(invalid)
+        let (diameter, values) = self.propeller(uid)?;
+        report(&values, frame(&self.result, uid).as_ref(), radii)
+            .map(|report| report.in_rotor(diameter))
+            .map_err(invalid)
     }
 
     /// The section of the propeller `uid`'s blade at `radius` mm.
@@ -81,19 +99,21 @@ impl<K: Kernel> Document<K> {
         uid: FeatureUid,
         radius: f64,
     ) -> Result<SectionReport, ModelError> {
-        let values = values(self.propeller(uid)?, self.parameters()).map_err(invalid)?;
-        section_at(&values, radius).map_err(invalid)
+        let (diameter, values) = self.propeller(uid)?;
+        section_at(&values, radius)
+            .map(|section| section.in_rotor(diameter))
+            .map_err(invalid)
     }
 
     /// [`Self::propeller_report`] of the previewed feature (a previewed
-    /// `add_feature` or `edit_feature` of a Propeller); None for another
-    /// feature or a definition that makes no blade.
+    /// `add_feature` or `edit_feature` of a Propeller or a Fan); None for
+    /// another feature or a definition that makes no blade.
     pub fn preview_propeller(&self, radii: &[f64]) -> Option<PropellerReport> {
         let preview = self.preview.as_ref()?;
-        let FeatureDef::Propeller(def) = &preview.state.entry(preview.uid)?.def else {
-            return None;
-        };
-        let values = values(def, &preview.state.parameters).ok()?;
-        report(&values, frame(&preview.result, preview.uid).as_ref(), radii).ok()
+        let def = &preview.state.entry(preview.uid)?.def;
+        let (diameter, values) = blades(def, &preview.state.parameters)?.ok()?;
+        report(&values, frame(&preview.result, preview.uid).as_ref(), radii)
+            .ok()
+            .map(|report| report.in_rotor(diameter))
     }
 }

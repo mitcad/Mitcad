@@ -19,6 +19,12 @@
 // with a round notch of 1.2, the notch's seam on its side towards the cone's
 // axis, chamfered 1.3 across the top and 1 down. It was not valid, with a face
 // too many; it is the whole rim chamfered and the notch cut after it.
+//
+// The seam beside a rim's end, on the strip with a boss of radius 9, whose foot
+// meets the rim at x = 4.1231: 0.01 inside the gap between the two rims and
+// 0.000002 outside it the blend is right. The cut is split at a seam more than
+// 0.000001 inside; at 0.000002 and 0.0000005 the blend is refused or not valid,
+// and must not come out valid with another volume.
 
 #include <algorithm>
 #include <cmath>
@@ -54,12 +60,14 @@ TopoDS_Shape merged(BRepAlgoAPI_BooleanOperation& operation) {
   return operation.Shape();
 }
 
-TopoDS_Shape strip_with_tapered_boss() {
+// A strip with a boss about (0, 8), 20 high, of the radii `low` at its foot and
+// `high` at its top, its seam at the angle a from the x axis.
+TopoDS_Shape strip_with_boss(double low, double high, double a) {
   const TopoDS_Shape strip = BRepPrimAPI_MakeBox(gp_Pnt(-20, -9, 0), gp_Pnt(20, 0, 12)).Shape();
   const TopoDS_Shape floor = BRepPrimAPI_MakeBox(gp_Pnt(-20, 0, 0), gp_Pnt(20, 20, 3)).Shape();
-  const double       a     = -80.0 * kPi / 180.0;
   const gp_Ax2       axes(gp_Pnt(0, 8, 0), gp_Dir(0, 0, 1), gp_Dir(std::cos(a), std::sin(a), 0));
-  const TopoDS_Shape boss = BRepPrimAPI_MakeCone(axes, 10.0, 7.5, 20.0).Shape();
+  const TopoDS_Shape boss = low == high ? BRepPrimAPI_MakeCylinder(axes, low, 20.0).Shape()
+                                        : BRepPrimAPI_MakeCone(axes, low, high, 20.0).Shape();
   BRepAlgoAPI_Fuse   web(strip, floor);
   const TopoDS_Shape body = merged(web);
   if (body.IsNull()) {
@@ -69,7 +77,8 @@ TopoDS_Shape strip_with_tapered_boss() {
   return merged(fuse);
 }
 
-double taken_beside_the_taper(double size, bool chamfer) {
+// (The boss's radius at the strip's top, and what it gains for each mm down.)
+double taken_beside_a_boss(double size, bool chamfer, double at_top, double taper) {
   // (t = r (1 - cos a), smooth at both ends.)
   constexpr int steps = 4000, heights = 40;
   double        sum   = 0.0;
@@ -79,7 +88,7 @@ double taken_beside_the_taper(double size, bool chamfer) {
     const double column = chamfer ? size - t : size * (1.0 - std::sin(a));
     double       width  = 0.0;
     for (int k = 0; k < heights; ++k) {
-      const double radius = 10.0 - 0.125 * (12.0 - column * (k + 0.5) / heights);
+      const double radius = at_top + taper * column * (k + 0.5) / heights;
       width += 2.0 * (20.0 - std::sqrt(std::max(0.0, radius * radius - (8.0 + t) * (8.0 + t)))) / heights;
     }
     sum += width * column * size * std::sin(a);
@@ -89,7 +98,7 @@ double taken_beside_the_taper(double size, bool chamfer) {
 
 void test_rims_joined_over_a_tapered_boss() {
   constexpr double   size = 1.5;
-  const TopoDS_Shape body = strip_with_tapered_boss();
+  const TopoDS_Shape body = strip_with_boss(10.0, 7.5, -80.0 * kPi / 180.0);
   CHECK(port::valid(body));
   if (body.IsNull()) {
     return;
@@ -104,7 +113,7 @@ void test_rims_joined_over_a_tapered_boss() {
     if (result.IsNull()) {
       continue;
     }
-    const double wanted = before - taken_beside_the_taper(size, chamfer);
+    const double wanted = before - taken_beside_a_boss(size, chamfer, 8.5, 0.125);
     const double volume = port::volume_of(result);
     std::printf("tapered boss, %s: volume %.6f of %.6f, %d faces\n", chamfer ? "chamfer" : "fillet", volume, wanted,
                 port::count_of(result, TopAbs_FACE));
@@ -114,6 +123,36 @@ void test_rims_joined_over_a_tapered_boss() {
   }
   // The input as it was.
   CHECK(std::abs(port::volume_of(body) - before) <= 1e-9 * before);
+}
+
+void test_seam_beside_a_rims_end() {
+  constexpr double size = 1.5, boss = 9.0;
+  const double     foot = std::sqrt(boss * boss - 64.0);
+  for (const double inside : {0.01, 2.0e-6, 5.0e-7, -2.0e-6}) {
+    const TopoDS_Shape body = strip_with_boss(boss, boss, -std::acos((foot - inside) / boss));
+    CHECK(port::valid(body));
+    if (body.IsNull()) {
+      continue;
+    }
+    // (Not the bit of the boss's foot between a rim's end and the seam.)
+    const std::vector<TopoDS_Edge> rims = port::edges_where(body, [foot](const gp_Pnt& p) {
+      return std::abs(p.Z() - 12.0) < 1e-6 && std::abs(p.Y()) < 1e-6 && std::abs(p.X()) > foot + 1.0;
+    });
+    CHECK(rims.size() == 2);
+    const bool made = inside == 0.01 || inside < 0.0;
+    for (const bool chamfer : {false, true}) {
+      const TopoDS_Shape result = chamfer ? port::chamfered(body, rims, size) : port::rounded(body, rims, size);
+      const bool         valid  = !result.IsNull() && port::valid(result);
+      std::printf("seam %.7f inside the gap, %s: %s\n", inside, chamfer ? "chamfer" : "fillet",
+                  valid ? "valid" : "refused");
+      CHECK(valid || !made);
+      if (valid) {
+        const double wanted = port::volume_of(body) - taken_beside_a_boss(size, chamfer, boss, 0.0);
+        CHECK(port::count_of(result, TopAbs_SOLID) == 1);
+        CHECK(std::abs(port::volume_of(result) - wanted) <= 1e-3);
+      }
+    }
+  }
 }
 
 // The top rim of the cone chamfered, 1.3 across the top and 1 down.
@@ -170,3 +209,4 @@ void test_one_rim_joined_over_a_notch() {
 
 MITCAD_PORT_TEST("7814", test_rims_joined_over_a_tapered_boss);
 MITCAD_PORT_TEST("7814", test_one_rim_joined_over_a_notch);
+MITCAD_PORT_TEST("7814", test_seam_beside_a_rims_end);

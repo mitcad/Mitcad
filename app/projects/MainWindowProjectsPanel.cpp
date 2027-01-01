@@ -61,6 +61,7 @@
 #include "../files/RemoteController.hpp"
 #include "../files/RemoteTask.hpp"
 #include "../files/StartGroups.hpp"
+#include "../files/StartPage.hpp"
 #include "../files/VersionQueue.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/ChromeStyle.hpp"
@@ -72,8 +73,10 @@
 #include "../framework/InitialFolder.hpp"
 #include "../framework/InputTurn.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/NewDesignName.hpp"
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/TestSync.hpp"
+#include "../framework/WaitCursor.hpp"
 #include "../report/ReportCenter.hpp"
 #include "OpenProjects.hpp"
 #include "PickerNewFolder.hpp"
@@ -189,7 +192,7 @@ void MainWindow::createProjectsPanel() {
   const Qt::ConnectionType queued = Qt::QueuedConnection;
   const auto readable = [this](std::function<void()> call) { onceReadable(*this, this, std::move(call))(); };
   connect(panel, &ProjectsPanel::openRequested, this,
-          [this, readable](const QString& path) { readable([this, path] { openPanelDesign(path); }); }, queued);
+          [this, readable](const QStringList& paths) { readable([this, paths] { openPanelDesigns(paths); }); }, queued);
   connect(panel, &ProjectsPanel::newDesignRequested, this,
           [this, readable](const QString& root, const QString& path, const QString& preset) {
             readable([this, root, path, preset] { createDesignInProject(root, path, preset); });
@@ -399,6 +402,15 @@ void MainWindow::addProjectsCard() {
   card->setObjectName(QStringLiteral("projectsDock"));
   card->setTitle(tr("Projects"));
   card->setCollapsible(true);
+  // Hides the panel, as the dock's close button and View › Panels ›
+  // Projects do (mitcad#8049); the chevron only folds the card to its title.
+  QToolButton* close = cardHeaderButton(QStringLiteral("projectsClose"), QStringLiteral("dismiss"), 16,
+                                        tr("Hide the Projects panel"));
+  connect(close, &QToolButton::clicked, this, [this] {
+    qDebug().noquote() << QStringLiteral("Projects panel: closed by its button");
+    setProjectsPanelShown(false, true);
+  });
+  card->addHeaderWidget(close);
   card->setContent(m_projectsPanel, QMargins(6, 0, 6, 8));
   // Its width dragged by its right edge and remembered (mitcad#529).
   card->setWidthAdjustable(ProjectsPanel::kMinimumCardWidth);
@@ -422,8 +434,7 @@ void MainWindow::addProjectsCard() {
                        [panel = m_projectsPanel] { return panel->contentHeight(); }, 1.0, shown});
   connect(m_projectsPanel, &ProjectsPanel::contentHeightChanged, m_floating, &FloatingLayout::requestLayout);
   // Folded and unfolded by its chevron or for a name typed in it
-  // (mitcad#1268); where the chevron is, for UI tests: "Projects panel
-  // chevron at x,y" (main window coordinates) when it moved.
+  // (mitcad#1268).
   connect(card, &GlassCard::collapsedChanged, this, [card](bool now) {
     // Also emitted when the header changes: only a change is logged.
     if (card->property("loggedCollapsed").toBool() != now) {
@@ -432,19 +443,25 @@ void MainWindow::addProjectsCard() {
                                 : QStringLiteral("Projects panel: card expanded"));
     }
   });
-  if (auto* chevron = card->findChild<QToolButton*>(QStringLiteral("cardChevron"))) {
-    new PlaceWatcher(chevron, [chevron, logged = QString()]() mutable {
-      if (!uiPlacesLogged() || !chevron->isVisible()) {
+  // Where the chevron and the close button are, for UI tests: "Projects
+  // panel chevron at x,y" (main window coordinates) when it moved.
+  const auto logPlace = [](QToolButton* button, const QString& what) {
+    new PlaceWatcher(button, [button, what, logged = QString()]() mutable {
+      if (!uiPlacesLogged() || !button->isVisible()) {
         return;
       }
-      const QPoint at = GlassCard::mapToHost(chevron, chevron->rect().center());
-      const QString line = QStringLiteral("Projects panel chevron at %1,%2").arg(at.x()).arg(at.y());
+      const QPoint at = GlassCard::mapToHost(button, button->rect().center());
+      const QString line = QStringLiteral("Projects panel %1 at %2,%3").arg(what).arg(at.x()).arg(at.y());
       if (line != logged) {
         logged = line;
         qDebug().noquote() << line;
       }
     });
+  };
+  if (auto* chevron = card->findChild<QToolButton*>(QStringLiteral("cardChevron"))) {
+    logPlace(chevron, QStringLiteral("chevron"));
   }
+  logPlace(close, QStringLiteral("close"));
   m_projectsContainer = card;
   m_projectsPanel->watchContainer(card);
   if (QAction* action = m_registry->action(QStringLiteral("view.projects"))) {
@@ -699,7 +716,19 @@ void MainWindow::newDesign(const QString& preset) {
     // New and New Design are one command (mitcad#175): without a current
     // project an untitled design, as New was.
     qInfo().noquote() << QStringLiteral("New Design: no project, an untitled design");
-    newDocument(preset);
+    // With its file at once where Preferences say so (mitcad#8218); the
+    // Start action's, which MitCad makes itself, waits for its first change.
+    if (m_startActionNewDesign) {
+      newDocument(preset);
+    } else {
+      newDocument(preset, [](MainWindow* made) {
+        if (made->modelBusy()) {
+          made->whenIdle(made, [made] { made->saveNewDesignAtOnce(); });
+        } else {
+          made->saveNewDesignAtOnce();
+        }
+      });
+    }
     return;
   }
   const QString root = m_project.root;
@@ -733,8 +762,10 @@ void MainWindow::newDesign(const QString& preset) {
   // Without the panel: the name asked. Both frontends have it; the AppKit
   // one names the design in its native outline (mitcad#816).
   bool accepted = false;
-  QString name =
-      dialogText(this, tr("New Design"), tr("The new design's name:"), tr("Design1"), &accepted).trimmed();
+  const QString pattern = newDesignNameFrom(GeneralSettings::load().newDesignName, newDesignTime());
+  const QString proposed =
+      pattern.isEmpty() ? tr("Design1") : freeDesignName(pattern, namesTakenIn(QDir(root).filePath(folder)));
+  QString name = dialogText(this, tr("New Design"), tr("The new design's name:"), proposed, &accepted).trimmed();
   if (!accepted || name.isEmpty()) {
     qInfo().noquote() << QStringLiteral("New Design cancelled");
     return;
@@ -751,6 +782,9 @@ void MainWindow::newDesign(const QString& preset) {
 std::optional<QJsonObject> MainWindow::projectWrite(const QString& root, QJsonObject command, const QString& title,
                                                     QJsonObject* refused) {
   const QString name = command.value(QStringLiteral("cmd")).toString();
+  // Busy until the answer is here (mitcad#8188): the window takes no input
+  // meanwhile. A dialog on the way (the sync's, the author's) has the arrow.
+  WaitCursor busy(QStringLiteral("project %1").arg(name), WaitCursor::Nesting::Join);
   const bool current = m_project.hasHistory() && sameFolderPath(m_project.root, root);
   // A sync moves the project's branch: the change waits for it, as Save
   // does (another project's too: a design's edit lock closed in the
@@ -779,6 +813,7 @@ std::optional<QJsonObject> MainWindow::projectWrite(const QString& root, QJsonOb
     // The words may hold a folder's or a file's name, which a report's log
     // must not show (mcp/LogNames.hpp, mitcad#7043); the refusal's too.
     qWarning().noquote() << QStringLiteral("Projects panel: %1 failed: %2").arg(name, logname::text(errorText(e)));
+    busy.release();
     sheetWarning(this, title, message);
     return std::nullopt;
   }
@@ -789,6 +824,7 @@ std::optional<QJsonObject> MainWindow::projectWrite(const QString& root, QJsonOb
     if (refused != nullptr) {
       *refused = answer;
     } else {
+      busy.release();
       sheetWarning(this, title, errorMessageOf(answer));
     }
     return std::nullopt;
@@ -1008,6 +1044,16 @@ bool MainWindow::moveInProject(const QString& root, const QString& from, const Q
     }
   }
   if (answer) {
+    // The rows at once, in every window, before the loop hands out the
+    // clicks it kept back: a stale row would open the old path (mitcad#8188).
+    for (MainWindow* window : documentWindows()) {
+      if (window->m_startPage != nullptr) {
+        window->m_startPage->entryMoved(root, from, to);
+      }
+      if (window->m_projectsPanel != nullptr) {
+        window->m_projectsPanel->entryMoved(root, from, to);
+      }
+    }
     // Every window follows a moved design, so a later Save cannot
     // recreate the old filename from another window's stale path.
     QSettings settings;
@@ -1553,6 +1599,16 @@ void MainWindow::moveDesignToProject(const QString& root, const QString& path, c
 }
 
 void MainWindow::openProjectFile(const QString& path) {
+  if (!QFileInfo::exists(path)) {
+    // Gone since the rows were read: said, and they are read again
+    // (as openPanelDesign).
+    qInfo().noquote() << QStringLiteral("Projects panel: the file of a row is gone, reading again");
+    refreshProjectsPanel();
+    sheetWarning(this, tr("Open"),
+                 tr("%1 could not be opened: the file is no longer there. It was renamed, moved or deleted.")
+                     .arg(QDir::toNativeSeparators(path)));
+    return;
+  }
   bool opened = false;
   if (qEnvironmentVariableIntValue("MITCAD_TEST_LOG_URLS") != 0) {
     // UI tests: handed over and logged, nothing opened on the desktop;
@@ -1655,31 +1711,77 @@ void MainWindow::openPanelDesign(const QString& path) {
     qInfo().noquote() << QStringLiteral("Projects panel: %1 is open already").arg(path);
     return;
   }
+  if (!QFileInfo::exists(path)) {
+    // Gone since the rows were read: the open below says so, and they are
+    // read again.
+    qInfo().noquote() << QStringLiteral("Projects panel: the file of a row is gone, reading again");
+    refreshProjectsPanel();
+  }
   openPath(path);
+}
+
+void MainWindow::openPanelDesigns(const QStringList& paths) {
+  if (paths.isEmpty()) {
+    return;
+  }
+  // The current row's design. Without a window manager one window shows one
+  // design: that one.
+  const QString front = paths.last();
+  if (paths.size() == 1 || m_windowManager == nullptr) {
+    openPanelDesign(front);
+    return;
+  }
+  if (deferForNativeCommand([this, paths] { openPanelDesigns(paths); })) {
+    return;
+  }
+  const bool inPlace = GeneralSettings::load().openInCurrentWindow;
+  // A design open already comes forward and replaces nothing.
+  const bool replacing = inPlace && m_windowManager->findByPath(front) == nullptr;
+  if (replacing && !maybeSaveBeforeOpen()) {
+    qInfo().noquote() << QStringLiteral("Projects panel: the open of %1 designs is cancelled").arg(paths.size());
+    return;
+  }
+  if (std::any_of(paths.cbegin(), paths.cend(), [](const QString& path) { return !QFileInfo::exists(path); })) {
+    // As in openPanelDesign: each open below says its own failure.
+    qInfo().noquote() << QStringLiteral("Projects panel: the file of a row is gone, reading again");
+    refreshProjectsPanel();
+  }
+  const QPointer<MainWindow> guard = this;
+  // Replaced right after the question: the opens of the others let input
+  // through, and a change made meanwhile would be lost unasked.
+  if (replacing) {
+    openChosenFile(front, true, false);
+  }
+  for (const QString& path : paths.first(paths.size() - 1)) {
+    if (!guard) {
+      return;
+    }
+    if (!inPlace) {
+      openChosenFile(path, false, false);
+      continue;
+    }
+    QString error;
+    if (m_windowManager->openFileBeside(this, path, error, true) == nullptr && !error.isEmpty() && guard) {
+      sheetWarning(this, tr("MitCad"), tr("Could not open %1:\n%2").arg(QDir::toNativeSeparators(path), error));
+    }
+  }
+  if (!guard) {
+    return;
+  }
+  if (replacing) {
+    m_windowManager->present(m_windowManager->findByPath(front));
+  } else {
+    openChosenFile(front, false, false);
+  }
 }
 
 void MainWindow::panelVersionHistory(const QString& root, const QString& path) {
   const QString file = QDir::cleanPath(QDir(root).filePath(path));
-  if (m_filePath.isEmpty() || !sameFolderPath(file, m_filePath)) {
-    // The history is the open design's: it opens first.
-    if (m_windowManager == nullptr && !maybeSave()) {
-      return;
-    }
-    QString error;
-    if (m_windowManager != nullptr) {
-      if (MainWindow* target = m_windowManager->openFile(this, file, error)) target->showVersionHistory();
-      else if (!error.isEmpty()) sheetWarning(this, tr("Version History"), error);
-      return;
-    }
-    if (!openFile(file, error)) {
-      if (!error.isEmpty()) {
-        sheetWarning(this, tr("Version History"),
-                     tr("Could not open %1:\n%2").arg(QDir::toNativeSeparators(file), error));
-      }
-      return;
-    }
+  if (!QFileInfo::exists(file)) {
+    refreshProjectsPanel(); // gone since the rows were read: said below
   }
-  showVersionHistory();
+  // A design that is not open stays so (mitcad#8207).
+  showVersionHistory(file);
 }
 
 void MainWindow::panelProjectAction(const QString& root, const QString& id) {

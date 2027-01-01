@@ -1,0 +1,70 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+GeomLProp_SLProps: the first curvature asked for is the one at this point (W-382).
+
+The case: at a place where a wall bends with a radius of 0.027 mm the first
+MaxCurvature() said about 0, and after IsCurvatureDefined() -36.8.
+
+The cause: MaxCurvature(), MinCurvature(), MeanCurvature() and GaussianCurvature() hand
+their member to LProp_SurfaceUtils::RequireCurvature, which took it by value. The copy
+was made before IsCurvatureDefined() in it computes the curvatures. So the first call
+after the constructor gave 0, and the first after SetParameters the value of the point
+asked for before. A second call was right.
+
+Two more functions of the file took a value so that they compute only afterwards:
+- IsUmbilic compared the two old curvatures, on a new object 0 with 0: umbilic.
+- TangentU and TangentV took the order of the first derivative that is not null. On a
+  new object that was 0, and the tangent was made of the second derivative.
+
+Now all of them take a reference and read it after the computation. Nothing else changes:
+where IsCurvatureDefined(), CurvatureDirections() or IsTangentUDefined() was called first,
+the results are the same as before. The surface properties of a face (BRepLProp_SLProps)
+and of the hidden lines (HLRBRep_SLProps) are the same template. The curves' functions
+(LProp_CurveUtils) take references already.
+
+Tests, cases and measurements:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8382.
+
+diff --git a/src/ModelingData/TKGeomBase/GeomLProp/GeomLProp_SurfaceUtils.hxx b/src/ModelingData/TKGeomBase/GeomLProp/GeomLProp_SurfaceUtils.hxx
+--- a/src/ModelingData/TKGeomBase/GeomLProp/GeomLProp_SurfaceUtils.hxx
++++ b/src/ModelingData/TKGeomBase/GeomLProp/GeomLProp_SurfaceUtils.hxx
+@@ -582,7 +582,7 @@
+               double        theV,
+               const gp_Vec& theD1u,
+               const gp_Vec& theD2u,
+-              int           theSigOrder,
++              const int&    theSigOrder,
+               gp_Dir&       theDir)
+ {
+   if (!theProps.IsTangentUDefined())
+@@ -598,7 +598,7 @@
+               double        theV,
+               const gp_Vec& theD1v,
+               const gp_Vec& theD2v,
+-              int           theSigOrder,
++              const int&    theSigOrder,
+               gp_Dir&       theDir)
+ {
+   if (!theProps.IsTangentVDefined())
+@@ -697,8 +697,10 @@
+ }
+ 
+ //! Require curvature to be defined, throw if not. Returns the given value.
++//! (W-382) The value is a member of theProps that IsCurvatureDefined() computes: a
++//! reference, read after it. A copy held the value of the point before.
+ template <typename Props>
+-double RequireCurvature(Props& theProps, double theValue)
++double RequireCurvature(Props& theProps, const double& theValue)
+ {
+   if (!theProps.IsCurvatureDefined())
+     throw LProp_NotDefined();
+@@ -707,7 +709,7 @@
+ 
+ //! IsUmbilic: checks curvature, then compares min/max.
+ template <typename Props>
+-bool IsUmbilic(Props& theProps, double theMaxCurv, double theMinCurv)
++bool IsUmbilic(Props& theProps, const double& theMaxCurv, const double& theMinCurv)
+ {
+   if (!theProps.IsCurvatureDefined())
+     throw LProp_NotDefined();

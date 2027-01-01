@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+about = "the names of kEdgeNameLabels may be over the room in English"
+want = []
+
+[[args]]
+path = "app/framework/RibbonLabels.cpp"
+text = '''
+const std::pair<const char*, const char*> kShortLabels[] = {
+    {"sketch.finish", QT_TRANSLATE_NOOP("RibbonLabel", "Finish")},
+};
+const std::pair<const char*, const char*> kEdgeNameLabels[] = {
+    {"file.open_read_only", QT_TRANSLATE_NOOP("RibbonLabel", "Open Read-Only")},
+    {"simulate.supports_loads", QT_TRANSLATE_NOOP("RibbonLabel", "Supports and Loads")},
+};
+const OwnContextLabel kOwnContextLabels[] = {
+};
+'''

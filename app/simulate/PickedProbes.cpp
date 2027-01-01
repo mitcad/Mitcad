@@ -3,6 +3,7 @@
 #include "PickedProbes.hpp"
 
 #include "../MainWindow.hpp"
+#include "../framework/Json.hpp"
 #include "SimulationResults.hpp"
 #include "mcp/LogNames.hpp"
 
@@ -35,6 +36,48 @@ QString nextProbeName(const QJsonObject& probes) {
     ++n;
   }
   return QStringLiteral("P%1").arg(n);
+}
+
+InputDef pathInput() {
+  return selectionInput(QStringLiteral("path"), MainWindow::tr("Path"), SelectKind::Edge | SelectKind::SketchCurve, 0, 0)
+      .withSketchesBehind()
+      .withTooltip(MainWindow::tr("Edges or sketch curves that meet end to end; a chart shows the result along them"));
+}
+
+QJsonArray pathItems(const Selection& picks) {
+  QJsonArray items;
+  for (const SelectionItem& pick : picks) {
+    QJsonObject item = pick.reference().toObject();
+    if (!pick.occurrence.isEmpty()) {
+      item.insert(QStringLiteral("occurrence"), pick.occurrence);
+    }
+    items.append(item);
+  }
+  return items;
+}
+
+Selection pathPicks(const QJsonArray& items) {
+  Selection picks;
+  for (const QJsonValue& value : items) {
+    const QJsonObject item = value.toObject();
+    SelectionItem pick;
+    const bool edge = item.contains(QStringLiteral("edge"));
+    pick.kind = edge ? SelectKind::Edge : SelectKind::SketchCurve;
+    pick.owner = str(item, edge ? "body" : "sketch");
+    pick.name = str(item, edge ? "edge" : "curve");
+    pick.occurrence = str(item, "occurrence");
+    picks.append(pick);
+  }
+  return picks;
+}
+
+InputNote curveNote(const ResultCurve& curve, const QJsonObject& answer) {
+  InputNote note;
+  note.text = curve.text;
+  note.chart = curve.chart;
+  note.notice = str(answer, "refused");
+  note.noticeLevel = NoticeLevel::Warning;
+  return note;
 }
 
 } // namespace simulate

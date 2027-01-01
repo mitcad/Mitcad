@@ -110,6 +110,9 @@ QList<PropertyEntry> titleBlockPropertyEntries(const QStringList& own) {
       {QStringLiteral("drawing"), QObject::tr("The drawing's name")},
       {QStringLiteral("number"), QObject::tr("The sheet's drawing number, else the part number")},
       {QStringLiteral("part_number"), QObject::tr("The property Part number")},
+      {QStringLiteral("part_name"), QObject::tr("The name of the component the sheet's views show, else empty")},
+      {QStringLiteral("sheet_part_number"),
+       QObject::tr("The Part number of the component the sheet's views show, else empty")},
       {QStringLiteral("description"), QObject::tr("The property Description, else the design's comments")},
       {QStringLiteral("author"), QObject::tr("The sheet's Drawn By, else the property Author")},
       {QStringLiteral("date"), QObject::tr("The sheet's date, else today's")},
@@ -124,7 +127,14 @@ QList<PropertyEntry> titleBlockPropertyEntries(const QStringList& own) {
       {QStringLiteral("release"), QObject::tr("The release of the version history the design is")},
       {QStringLiteral("material"), QObject::tr("The property Material, else the bodies' materials")},
       {QStringLiteral("mass"), QObject::tr("The property Mass, else the bodies' mass")}};
-  QList<PropertyEntry> out = builtIn;
+  // A template's own property goes before the name filled in by itself
+  // (mitcad#8131): listed once, as its own.
+  QList<PropertyEntry> out;
+  for (const PropertyEntry& entry : builtIn) {
+    if (!own.contains(entry.name, Qt::CaseInsensitive)) {
+      out.append(entry);
+    }
+  }
   for (const QString& name : own) {
     if (!name.trimmed().isEmpty()) {
       out.append({name.trimmed(), QObject::tr("The template's own property, filled in per sheet")});

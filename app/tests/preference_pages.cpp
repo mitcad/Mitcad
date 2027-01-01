@@ -6,26 +6,45 @@
 // ViewController::showPreferences builds them go to their pages and
 // sections, a row with several settings side by side split at the gaps
 // between them, a row of only a note with the row before it; the page list
-// tells its groups' headings from its pages.
+// tells its groups' headings from its pages; a page in a window narrower
+// than its rows (mitcad#8166), and pages of the dialog that are not shown.
 #include "UnitTests.hpp"
+#include "commands/JointNaming.hpp"
+#include "framework/PreferencesPageLayout.hpp"
 #include "framework/PreferencesPageList.hpp"
+#include "framework/PreferencesRowLayout.hpp"
+#include "view/NavigationPreferences.hpp"
 #include "view/PreferencePages.hpp"
 
+#include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <set>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QEventLoop>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
+#include <QPoint>
+#include <QProxyStyle>
 #include <QPushButton>
+#include <QRect>
+#include <QScrollBar>
+#include <QSize>
 #include <QSpinBox>
+#include <QStackedWidget>
+#include <QStyle>
+#include <QVBoxLayout>
 #include <QWidget>
 
 namespace {
@@ -416,6 +435,226 @@ void listTests() {
   CHECK(preferencesPageOfRow(&plain, 1) == 1 && preferencesRowOfPage(&plain, 1) == 1);
 }
 
+// A style as on macOS: the frame of a scroll area stands around its contents
+// only, with a space before the scroll bar, and the scroll bar is wider than
+// the style tells for the area.
+class SpacedScrollBarStyle : public QProxyStyle {
+public:
+  int styleHint(StyleHint hint, const QStyleOption* option, const QWidget* widget,
+                QStyleHintReturn* returned) const override {
+    return hint == SH_ScrollView_FrameOnlyAroundContents ? 1 : QProxyStyle::styleHint(hint, option, widget, returned);
+  }
+  int pixelMetric(PixelMetric metric, const QStyleOption* option, const QWidget* widget) const override {
+    if (metric == PM_ScrollView_ScrollBarSpacing) {
+      return 4;
+    }
+    const int pixels = QProxyStyle::pixelMetric(metric, option, widget);
+    return metric == PM_ScrollBarExtent && qobject_cast<const QScrollBar*>(widget) != nullptr ? pixels + 3 : pixels;
+  }
+};
+
+// The Preferences dialog's pages in a width narrower than their rows
+// (mitcad#8166, GitHub #2163), laid out as the dialog lays them out: wide
+// enough, a row of settings is on one line as it was; at the pages' common
+// least width no control is cut, a row's later settings are under its first
+// one, the grid has fewer columns, and the page scrolls to its last row. The
+// size stays from page to page.
+void narrowTests() {
+  auto* page = new PreferencesPageContent;
+  auto* column = new QVBoxLayout(page);
+  auto* form = new QFormLayout;
+  column->addLayout(form);
+  auto* step = new QSpinBox;
+  auto* centerLabel = new QLabel(QStringLiteral("Orbit center:"));
+  auto* center = new QComboBox;
+  center->addItems({QStringLiteral("Model"), QStringLiteral("Cursor")});
+  centerLabel->setBuddy(center);
+  auto* roll = new QCheckBox(QStringLiteral("Roll near the edge"));
+  auto* speedLabel = new QLabel(QStringLiteral("Turntable speed:"));
+  auto* speed = new QSpinBox;
+  speedLabel->setBuddy(speed);
+  auto* turnRow = new QHBoxLayout;
+  turnRow->addWidget(step);
+  turnRow->addSpacing(12);
+  turnRow->addWidget(centerLabel);
+  turnRow->addWidget(center);
+  turnRow->addSpacing(12);
+  turnRow->addWidget(roll);
+  turnRow->addSpacing(12);
+  turnRow->addWidget(speedLabel);
+  turnRow->addWidget(speed);
+  turnRow->addStretch(1);
+  form->addRow(QStringLiteral("Arrow key step:"), turnRow);
+  auto* path = new QLineEdit(QStringLiteral("/home/someone/a/long/path/to/a/folder"));
+  auto* open = new QPushButton(QStringLiteral("Open Folder"));
+  auto* pathRow = new QHBoxLayout;
+  pathRow->addWidget(path, 1);
+  pathRow->addWidget(open);
+  form->addRow(QStringLiteral("The folder with a long label:"), pathRow);
+  // A list that shows its longest entry whole, with its button (Navigation's
+  // Custom bindings): it goes under its label before it is cut.
+  auto* list = new QComboBox;
+  list->addItem(QStringLiteral("Middle pans, Shift + middle orbits"));
+  auto* listRow = new QHBoxLayout;
+  listRow->addWidget(list, 1);
+  listRow->addWidget(new QPushButton(QStringLiteral("Start from")));
+  auto* listLabel = new QLabel(QStringLiteral("Custom bindings:"));
+  form->addRow(listLabel, listRow);
+  // A check box without a label, wider than the room beside the labels.
+  auto* wide = new QCheckBox(QStringLiteral("Send each saved version at once (default for projects)"));
+  form->addRow(QString(), wide);
+  auto* flags = new SettingGridLayout;
+  std::vector<QCheckBox*> boxes;
+  for (int i = 0; i < 8; ++i) {
+    boxes.push_back(new QCheckBox(QStringLiteral("Reverse the direction %1").arg(i)));
+    flags->addWidget(boxes.back(), i / 4, i % 4);
+  }
+  column->addLayout(flags);
+  auto* last = new QLabel(QStringLiteral("The wheel zooms; pinch zooms, rotation rolls, a two-finger double tap fits"));
+  last->setWordWrap(true);
+  column->addWidget(last);
+  auto* other = new PreferencesPageContent;
+  auto* otherForm = new QFormLayout(other);
+  otherForm->addRow(QStringLiteral("Size:"), new QSpinBox);
+
+  const int before = page->minimumSizeHint().width();
+  reflowPreferencesPage(page);
+  reflowPreferencesPage(other);
+  SpacedScrollBarStyle spaced; // outlives the window
+  QWidget window;
+  window.setAttribute(Qt::WA_DontShowOnScreen);
+  auto* layout = new QVBoxLayout(&window);
+  layout->setContentsMargins(0, 0, 0, 0);
+  auto* stack = new QStackedWidget;
+  layout->addWidget(stack);
+  std::vector<PreferencesPageScroll*> scrolls;
+  for (QWidget* content : {static_cast<QWidget*>(page), static_cast<QWidget*>(other)}) {
+    scrolls.push_back(new PreferencesPageScroll(content));
+    scrolls.back()->setYieldsHeight(true);
+    stack->addWidget(scrolls.back());
+  }
+  const auto settle = [] { QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents); };
+  const auto checkWhole = [&](int line) {
+    const QStringList cut = preferencesCutRows(*scrolls.front());
+    check(cut.isEmpty(), qPrintable(QStringLiteral("cut at %1: %2").arg(window.width()).arg(cut.join(QStringLiteral("; ")))),
+          line);
+  };
+  const auto topOf = [page](const QWidget* widget) { return widget->mapTo(page, widget->rect().center()).y(); };
+  const auto leftOf = [page](const QWidget* widget) { return widget->mapTo(page, QPoint(0, 0)).x(); };
+  const auto rightOf = [&](const QWidget* widget) { return leftOf(widget) + widget->width(); };
+
+  // Wide: as made.
+  window.resize(before + 60, 600);
+  window.show();
+  settle();
+  checkWhole(__LINE__);
+  CHECK(std::abs(topOf(step) - topOf(speed)) <= 2 && std::abs(topOf(boxes[0]) - topOf(boxes[3])) <= 2);
+  // The check box without a label stands under the fields.
+  CHECK(std::abs(leftOf(wide) - leftOf(path)) <= 4);
+
+  // Every width down to the least the window has for all its pages.
+  const int least = window.minimumSizeHint().width();
+  CHECK(least < before * 3 / 4);
+  CHECK(least >= wide->minimumSizeHint().width());
+  // Steps smaller than the space between a label and its field, in which a
+  // field was cut (fault 465).
+  int beside = 0;
+  int under = 0;
+  for (int width = before + 40; width > least; width -= 5) {
+    window.resize(width, 220);
+    settle();
+    checkWhole(__LINE__);
+    if (topOf(list) > topOf(listLabel) + listLabel->height() / 2) {
+      ++under;
+    } else {
+      ++beside;
+    }
+  }
+  CHECK(beside > 0 && under > 0);
+  window.resize(least, 220);
+  settle();
+  checkWhole(__LINE__);
+  CHECK(window.width() == least);
+  CHECK(topOf(speed) > topOf(step) && topOf(boxes[3]) > topOf(boxes[0]));
+  CHECK(topOf(speedLabel) == topOf(speed) || std::abs(topOf(speedLabel) - topOf(speed)) <= 2);
+  // Settings still side by side keep their gap; none lies over another.
+  const std::vector<std::pair<QWidget*, QWidget*>> settings{{step, step}, {centerLabel, center}, {roll, roll},
+                                                            {speedLabel, speed}};
+  for (std::size_t i = 1; i < settings.size(); ++i) {
+    if (std::abs(topOf(settings[i].first) - topOf(settings[i - 1].second)) <= 2) {
+      CHECK(leftOf(settings[i].first) - rightOf(settings[i - 1].second) >= 12);
+    } else {
+      CHECK(settings[i].first->mapTo(page, QPoint(0, 0)).y() >=
+            settings[i - 1].second->mapTo(page, QPoint(0, 0)).y() + settings[i - 1].second->height());
+    }
+  }
+  // Down to the last row.
+  QScrollBar* bar = scrolls.front()->verticalScrollBar();
+  CHECK(bar->maximum() > 0);
+  bar->setValue(bar->maximum());
+  CHECK(scrolls.front()->viewport()->rect().contains(QRect(last->mapTo(scrolls.front()->viewport(), QPoint(0, 0)), last->size())));
+
+  // The other page asks for less and changes nothing.
+  const QSize kept = window.size();
+  const QSize minimum = window.minimumSizeHint();
+  stack->setCurrentIndex(1);
+  settle();
+  CHECK(window.size() == kept && window.minimumSizeHint() == minimum);
+  stack->setCurrentIndex(0);
+  settle();
+  CHECK(window.size() == kept && window.minimumSizeHint() == minimum);
+  // Wide again: one line.
+  window.resize(before + 60, 600);
+  settle();
+  checkWhole(__LINE__);
+  CHECK(std::abs(topOf(step) - topOf(speed)) <= 2);
+
+  // The least width leaves room for all that the style puts beside the page.
+  bar->setStyle(&spaced);
+  scrolls.front()->setStyle(&spaced);
+  settle();
+  window.resize(window.minimumSizeHint().width(), 220);
+  settle();
+  CHECK(bar->maximum() > 0 && window.width() == window.minimumSizeHint().width());
+  checkWhole(__LINE__);
+}
+
+// Two of the dialog's own pages that are not shown, which count for its least
+// width too (mitcad#8166): Navigation, whose tabs lay out their first page as
+// they are made, and Assembly's two pairs of check boxes, a row in a widget of
+// its own. Narrow, a pair stays together, the second under its first.
+void hiddenPageTests() {
+  const KindNamingChecks naming = kindNamingChecks();
+  auto* navigation = new NavigationPreferences(
+      NavigationSettings(), {{NavigationScheme::MiddlePan, QStringLiteral("Middle pans, Shift + middle orbits")},
+                             {NavigationScheme::Custom, QStringLiteral("Custom")}});
+  for (QWidget* made : {static_cast<QWidget*>(navigation), naming.box}) {
+    PreferencesPageContent page;
+    auto* column = new QVBoxLayout(&page);
+    column->addWidget(made);
+    column->addStretch(1);
+    const int before = page.minimumSizeHint().width();
+    reflowPreferencesPage(&page);
+    const int least = page.minimumSizeHint().width();
+    check(least < before * 4 / 5,
+          qPrintable(QStringLiteral("%1 hidden: least width %2, %3 before").arg(made->objectName()).arg(least).arg(before)),
+          __LINE__);
+    if (made != naming.box) {
+      continue;
+    }
+    page.setAttribute(Qt::WA_DontShowOnScreen);
+    page.resize(least, 300);
+    page.show();
+    QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+    int bottom = -1;
+    for (const QCheckBox* box : {naming.jointsByType, naming.jointsFollow, naming.linksByType, naming.linksFollow}) {
+      const QRect at(box->mapTo(&page, QPoint(0, 0)), box->size());
+      CHECK(at.top() > bottom && page.rect().contains(at) && at.width() >= box->minimumSizeHint().width());
+      bottom = at.bottom();
+    }
+  }
+}
+
 } // namespace
 
 int preferencePagesTests() {
@@ -424,6 +663,8 @@ int preferencePagesTests() {
   composeTests(false);
   composeTests(true);
   listTests();
+  narrowTests();
+  hiddenPageTests();
   return failures;
 }
 MITCAD_UNIT_TEST(preferencePagesTests);

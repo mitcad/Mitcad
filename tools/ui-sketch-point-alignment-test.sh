@@ -54,7 +54,7 @@ export MITCAD_TEST_STEP_MS=10 MITCAD_TEST_SETTLE_MS=60
 
 # point_alignment NAME CHROME: the script's steps in one layout, on a copy
 # of the design in a folder of its own, with settings of the layout's own:
-# Point Alignment off as by default (step 1 expects it so), whatever the
+# Point Alignment on as by default (step 1 expects it so), whatever the
 # other layout's run left.
 point_alignment() {
   local name=$1 chrome=$2

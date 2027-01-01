@@ -8,6 +8,7 @@
 #include "UnitTests.hpp"
 #include "framework/Theme.hpp"
 #include "simulate/NonlinearSteps.hpp"
+#include "simulate/PathCurve.hpp"
 #include "simulate/ReportPicture.hpp"
 #include "simulate/ResultsRangeNote.hpp"
 #include "simulate/SimulationResults.hpp"
@@ -114,6 +115,12 @@ void legendTests() {
         QString::fromUtf8("Simulation legend: Von Mises stress, Service: 0 MPa to 61.8 MPa; Deformation \xc3\x97" "12.5"));
   // A chosen view's legend under its report picture (mitcad#5179).
   CHECK(mitcad::simulate::legendWords(text) == kept("0_MPa to 61.8_MPa; Deformation \xc3\x97" "12.5"));
+  // A bar that stands says each on a line of its own (mitcad#8158).
+  mesh.quantityTitle = QStringLiteral("Von Mises stress");
+  mesh.caseTitle = QStringLiteral("Load case: Service");
+  CHECK(mitcad::simulate::legendText(mesh).heading ==
+        QStringList({QStringLiteral("Von Mises stress"), QStringLiteral("Load case: Service"), QStringLiteral("Study: Bracket")}));
+  CHECK(mitcad::simulate::legendText(mesh).title == text.title);
   // Without a deformation (a flow study's), and a title with a value in it.
   ResultsMesh rigid = mesh;
   rigid.rigid = true;
@@ -318,6 +325,47 @@ void probeAndSectionTests() {
   CHECK(ResultsMesh::of(past).empty());
 }
 
+// A result's chart along a path (mitcad#8145): its name and unit, its signs, a
+// gap where the path leaves the bodies, and the path where the shape is drawn.
+void pathCurveTests() {
+  using namespace mitcad::simulate;
+  const Units inch = unitsFor(QStringLiteral("in"));
+  QJsonObject answer{{QStringLiteral("solved"), true},
+                     {QStringLiteral("distance"), QJsonArray{0.0, 25.4, 50.8}},
+                     {QStringLiteral("values"), QJsonArray{-2.54, QJsonValue(), 5.08}},
+                     {QStringLiteral("min"), -2.54},
+                     {QStringLiteral("max"), 5.08},
+                     {QStringLiteral("points"), QJsonArray{0, 0, 0, 1, 0, 0, 2, 0, 0}}};
+  const ResultCurve moved = pathCurve(answer, QStringLiteral("Displacement Z"),
+                                      legendUnit(QStringLiteral("displacement_z"), inch), inch.length, QString());
+  CHECK(moved.chart.xTitle == QStringLiteral("Distance along the path (in)") &&
+        moved.chart.yTitle == QStringLiteral("Displacement Z (in)"));
+  CHECK(moved.chart.gaps && moved.chart.series.size() == 1 && moved.chart.series[0].points.size() == 3);
+  CHECK(same(moved.chart.series[0].points[0].y(), -0.1) && std::isnan(moved.chart.series[0].points[1].y()) &&
+        same(moved.chart.series[0].points[2].x(), 2.0));
+  CHECK(moved.text == kept("Lowest -0.1_in, highest 0.2_in"));
+  // A number without a unit has its name alone.
+  const ResultCurve factor = pathCurve(answer, QStringLiteral("Safety factor"),
+                                       legendUnit(QStringLiteral("safety_factor"), inch), inch.length, QString());
+  CHECK(factor.chart.yTitle == QStringLiteral("Safety factor") &&
+        factor.text == QStringLiteral("Lowest -2.54, highest 5.08"));
+  // On the deformed shape, with its places at rest; as it is without one.
+  FlowScene still;
+  markPath(still, answer);
+  CHECK(still.path.size() == 3 && still.pathAtRest.empty() && still.marks.size() == 1);
+  answer.insert(QStringLiteral("drawn"), QJsonArray{0, 0, 4, 1, 0, 5, 2, 0, 6});
+  FlowScene bent;
+  markPath(bent, answer);
+  CHECK(bent.path.front() == (FlowPoint3{0.0, 0.0, 4.0}) && bent.marks.front().at == bent.path.front());
+  CHECK(bent.pathAtRest.size() == 3 && bent.pathAtRest[2] == (FlowPoint3{2.0, 0.0, 0.0}));
+  // No value anywhere: said, and no empty chart.
+  answer.insert(QStringLiteral("min"), QJsonValue());
+  answer.insert(QStringLiteral("max"), QJsonValue());
+  const ResultCurve outside = pathCurve(answer, QString(), {}, inch.length, QStringLiteral("outside"));
+  CHECK(outside.chart.isEmpty() && outside.text == QStringLiteral("outside"));
+  CHECK(isContactQuantity(QStringLiteral("contact_gap")) && !isContactQuantity(QStringLiteral("von_mises")));
+}
+
 // The viewer's options (mitcad#5178): bands, a fixed range, iso-surfaces,
 // the outline, the results beside, their legend and log lines.
 void viewerOptionTests() {
@@ -359,6 +407,13 @@ void viewerOptionTests() {
         QStringLiteral("Simulation view options: Bracket 1 iso-surfaces, outline 2 segments, beside Fine Service, "
                        "fixed range 0 MPa to 40 MPa, 4 bands"));
   CHECK(ResultsMesh::of(square()).optionsLog() == QStringLiteral("Simulation view options: none"));
+  // Each element's own values are named as such (mitcad#8205); the averages are not.
+  QJsonObject own = square();
+  own.insert(QStringLiteral("averaging"), QStringLiteral("unaveraged"));
+  CHECK(ResultsMesh::of(own).optionsLog() == QStringLiteral("Simulation view options: Bracket unaveraged"));
+  CHECK(mitcad::simulate::legendText(ResultsMesh::of(own)).title == QStringLiteral("von_mises (unaveraged)"));
+  own.insert(QStringLiteral("averaging"), QStringLiteral("averaged"));
+  CHECK(mitcad::simulate::legendText(ResultsMesh::of(own)).title == QStringLiteral("von_mises"));
   // Only the study beside is out of date (mitcad#6634).
   CHECK(mesh.besideCurrent);
   mesh.besideCurrent = false;
@@ -666,6 +721,7 @@ int simulationResultsTests() {
   markerTests();
   hiddenValueTests();
   probeAndSectionTests();
+  pathCurveTests();
   viewerOptionTests();
   return failures;
 }

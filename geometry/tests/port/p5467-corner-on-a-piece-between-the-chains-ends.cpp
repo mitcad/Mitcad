@@ -30,7 +30,6 @@
 // patch 5467 alone the offsets ended in time but were not done; the wall
 // itself is port patch 6287's (mitcad#6287).
 
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -150,7 +149,7 @@ TopoDS_Shape cylinder_of(const TopoDS_Shape& body, double r) {
 // offset, the cavity), timed: ends within kWithin s, valid and of the volume
 // `expected`.
 void check_shell(const TopoDS_Shape& body, const TopoDS_Shape& open, const char* what, double expected) {
-  const auto   start = std::chrono::steady_clock::now();
+  const auto   start = mitcad::test_time::WorkClock::now();
   TopoDS_Shape result;
   bool         done  = false;
   int          error = 0;
@@ -179,7 +178,7 @@ void check_shell(const TopoDS_Shape& body, const TopoDS_Shape& open, const char*
   } catch (const Standard_Failure& failure) {
     std::fprintf(stderr, "%s: raised '%s'\n", what, failure.what());
   }
-  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  const double seconds = (mitcad::test_time::WorkClock::now() - start).count();
   std::printf("%s: %s in %.2f s\n", what, done ? "done" : ("not done, error " + std::to_string(error)).c_str(),
               seconds);
   CHECK(mitcad::test_time::within(seconds, kWithin, std::string(what)));

@@ -588,6 +588,12 @@ pub fn problems(study: &SimulationStudy) -> Vec<String> {
             ));
         }
     }
+    for (load, _) in study.aircraft_studies() {
+        problems.push(format!(
+            "load {}: a topology optimization takes no aircraft's load, as its shape changes",
+            load.name
+        ));
+    }
     for support in &study.supports {
         if let SupportSpec::Displacement { x, y, z, .. } = &support.kind
             && [x, y, z].iter().any(|v| v.is_some_and(|v| v != 0.0))

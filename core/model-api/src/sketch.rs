@@ -41,6 +41,7 @@ use mitcad_model::sketch::{
     SpacingMode, TextAlign, TextPath, TextVAlign,
 };
 use mitcad_model::topo::{RegionKey, TopoName};
+use mitcad_model::{AnnotationFormat, MeasureKind, Tolerance};
 
 named_enum! {
     #[derive(Debug, Deserialize)]
@@ -413,11 +414,20 @@ named_enum! {
             /// (mitcad#860, `scale.rs`): the application's preference.
             #[serde(default)]
             scale_sketch: bool,
+            /// Its own tolerance, as an annotation's (mitcad#8219).
+            #[serde(default)]
+            tolerance: Option<Tolerance>,
         },
+        /// A new value, a new tolerance (`null`: none any more,
+        /// mitcad#8219) or both. A tolerance alone leaves a driven dimension
+        /// driven.
         "sketch.set_dimension" => SetDimension {
             sketch: FeatureUid,
             dimension: ConstraintUid,
-            value: ValueInput,
+            #[serde(default)]
+            value: Option<ValueInput>,
+            #[serde(default, deserialize_with = "super::annotations::present")]
+            tolerance: Option<Option<Tolerance>>,
         },
         "sketch.set_driven" => SetDriven {
             sketch: FeatureUid,
@@ -703,7 +713,8 @@ named_enum! {
         },
         "sketch.project" => Project {
             sketch: FeatureUid,
-            /// Left out for the section of a whole `body` (mitcad#736);
+            /// Left out for a whole `body`: its section (mitcad#736) or its
+            /// outline seen along the sketch's normal (mitcad#8213);
             /// another sketch's curve, point or curves (mitcad#904).
             #[serde(default)]
             source: Option<ProjectSource>,
@@ -849,6 +860,16 @@ named_enum! {
             /// Where the drawing's lower left corner goes.
             #[serde(default)]
             at: Option<[f64; 2]>,
+            /// Turned counter-clockwise about that corner, radians, after
+            /// the flips (mitcad#8204).
+            #[serde(default)]
+            angle: f64,
+            /// Mirrored left to right and top to bottom at that corner, in
+            /// the drawing's own directions.
+            #[serde(default)]
+            flip_x: bool,
+            #[serde(default)]
+            flip_y: bool,
             /// Stroked paths also as bands of their stroke width.
             #[serde(default)]
             stroke_outline: bool,
@@ -2627,11 +2648,11 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                     }
                     let topo = match &source {
                         Some(ProjectSource::Topo(name)) => Some(name),
-                        None if section => None,
+                        None if section || body.is_some() => None,
                         _ => {
                             return Err(ApiError(
-                                "only an edge, a face or a vertex of another component's body \
-                                 can be projected in a saved position"
+                                "only an edge, a face or a vertex of another component's body, or \
+                                 the whole body, can be projected in a saved position"
                                     .to_owned(),
                             ));
                         }
@@ -2653,7 +2674,7 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                     _ => None,
                 };
                 // The sources that take no body, and a projection without
-                // a source, refused before anything is projected.
+                // a source and a body, refused before anything is projected.
                 if body.is_some() {
                     match &source {
                         Some(ProjectSource::Curve(_)) => {
@@ -2685,10 +2706,9 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                         Some(ProjectSource::Topo(_) | ProjectSource::FreeEdge { .. }) | None => {}
                     }
                 }
-                if source.is_none() && !section {
+                if source.is_none() && !section && body.is_none() {
                     return Err(ApiError(
-                        "sketch.project needs a source (only a section takes a whole body)"
-                            .to_owned(),
+                        "sketch.project needs a source, or a body to project whole".to_owned(),
                     ));
                 }
                 // An open edge of a surface body (mitcad#4138): Project only,
@@ -2791,10 +2811,20 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                         context,
                         construction,
                     ),
-                    (None, false) => Err(mitcad_model::ModelError::Invalid(
-                        "sketch.project needs a source (only a section takes a whole body)"
-                            .to_owned(),
-                    )),
+                    // The whole body's outline (mitcad#8213).
+                    (None, false) => match body {
+                        Some(body) => doc.project_body(
+                            sketch,
+                            body,
+                            linked,
+                            occurrence,
+                            context,
+                            construction,
+                        ),
+                        None => Err(mitcad_model::ModelError::Invalid(
+                            "sketch.project needs a source, or a body to project whole".to_owned(),
+                        )),
+                    },
                 };
                 // Projection Link off with the source remembered
                 // (mitcad#3836): Project's own; a section keeps none.
@@ -2919,8 +2949,22 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                 path,
                 scale,
                 at,
+                angle,
+                flip_x,
+                flip_y,
                 stroke_outline,
-            } => self.import_svg(sketch, &path, scale, at, stroke_outline)?,
+            } => self.import_svg(
+                sketch,
+                &path,
+                &mitcad_model::sketch::svg::SvgOptions {
+                    scale,
+                    at: at.unwrap_or_default(),
+                    angle,
+                    flip_x,
+                    flip_y,
+                    stroke_outline,
+                },
+            )?,
             SketchCommand::Axis { sketch, axis } => self.sketch_axis(sketch, &axis)?,
             SketchCommand::Paste {
                 sketch,
@@ -3378,6 +3422,19 @@ pub(super) fn drawn_now<'a>(
     Ok(std::borrow::Cow::Owned(def))
 }
 
+/// What kind of dimension a sketch dimension is written as: a radius, a
+/// diameter, an angle or a length.
+fn dimension_measure_kind(kind: &DimensionKind) -> MeasureKind {
+    match kind {
+        kind if kind.is_angular() => MeasureKind::Angle,
+        DimensionKind::Radius { .. } => MeasureKind::Radius,
+        DimensionKind::Diameter { .. } | DimensionKind::LinearDiameter { .. } => {
+            MeasureKind::Diameter
+        }
+        _ => MeasureKind::Distance,
+    }
+}
+
 /// The `sketch` query's answer for a sketch: definition, solved geometry,
 /// status and regions.
 pub(super) fn sketch_def_json<K: Kernel>(
@@ -3558,6 +3615,24 @@ pub(super) fn sketch_def_json<K: Kernel>(
                     None => status.driven.get(&d.id).copied(),
                 };
                 value["measured"] = json!(measured);
+                // Its tolerance in words, in the design's unit, by the
+                // annotations' writer (mitcad#8219).
+                if let (Some(tolerance), Some(measured)) = (&d.tolerance, measured) {
+                    let kind = dimension_measure_kind(&d.kind);
+                    let shown = if kind.is_angle() {
+                        measured
+                    } else {
+                        measured.abs()
+                    };
+                    let unit = params.context().default_length_unit;
+                    value["tolerance_text"] = json!(super::annotations::tolerance_text(
+                        kind,
+                        &AnnotationFormat::default(),
+                        tolerance,
+                        shown,
+                        super::annotations::Units::new(unit.symbol(), unit.millimetres()),
+                    ));
+                }
                 // The spacing dimension of an inactive equal spacing is not
                 // applied: shown inactive, with its equal spacing's reason
                 // (mitcad#723).
@@ -4669,14 +4744,13 @@ fn own_in_words(
 /// the model.
 trait SketchLocal<K: Kernel> {
     /// `sketch.import_svg` (mitcad#473): the drawing's curves and texts into
-    /// the sketch, with the regions its fills cover (`filled`).
+    /// the sketch where `options` place it, with the regions its fills cover
+    /// (`filled`).
     fn import_svg(
         &mut self,
         sketch: FeatureUid,
         path: &str,
-        scale: f64,
-        at: Option<[f64; 2]>,
-        stroke_outline: bool,
+        options: &mitcad_model::sketch::svg::SvgOptions,
     ) -> Result<Value, ApiError>;
 
     /// `sketch.import_points` (mitcad#2232): the points of the file at
@@ -4808,17 +4882,11 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
         &mut self,
         sketch: FeatureUid,
         path: &str,
-        scale: f64,
-        at: Option<[f64; 2]>,
-        stroke_outline: bool,
+        options: &mitcad_model::sketch::svg::SvgOptions,
     ) -> Result<Value, ApiError> {
         use mitcad_model::sketch::svg;
-        let options = svg::SvgOptions {
-            scale,
-            at: at.unwrap_or_default(),
-            stroke_outline,
-        };
-        let drawing = read_svg(path, &options)?;
+        let stroke_outline = options.stroke_outline;
+        let drawing = read_svg(path, options)?;
         let (inserted, report) = self.edit_sketch(sketch, "Insert SVG into {sketch}", |edit| {
             svg::insert(edit, &drawing, stroke_outline)
         })?;
@@ -4933,6 +5001,13 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
             C::EditText { sketch, .. } => (*sketch, "Edit Text in {sketch}"),
             C::AddConstraint { sketch, .. } => (*sketch, "Add Constraint to {sketch}"),
             C::AddDimension { sketch, .. } => (*sketch, "Add Dimension to {sketch}"),
+            // A tolerance alone (mitcad#8219).
+            C::SetDimension {
+                sketch,
+                value: None,
+                tolerance: Some(_),
+                ..
+            } => (*sketch, "Change Tolerance in {sketch}"),
             C::SetDimension { sketch, .. } => (*sketch, "Change Dimension in {sketch}"),
             // Named by the switch (mitcad#2055), as 3D sketches name it.
             C::SetDriven { sketch, driven, .. } => (
@@ -5692,6 +5767,7 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     driven,
                     text,
                     scale_sketch,
+                    tolerance,
                     ..
                 } => {
                     // A driving angle on a side of a text's frame turns the
@@ -5725,13 +5801,27 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                         let f = scaled.unwrap_or(1.0);
                         edit.set_text_position(id, [at[0] * f, at[1] * f])?;
                     }
+                    if tolerance.is_some() {
+                        edit.set_tolerance(id, tolerance)?;
+                    }
                 }
                 C::SetDimension {
-                    dimension, value, ..
+                    dimension,
+                    value,
+                    tolerance,
+                    ..
                 } => {
-                    // Not what blocks its own new value (mitcad#1566).
-                    edit.changing.push(dimension);
-                    edit.set_dimension(dimension, &value)?
+                    if value.is_none() && tolerance.is_none() {
+                        Err("give the dimension a new value or a tolerance".to_owned())?;
+                    }
+                    if let Some(value) = &value {
+                        // Not what blocks its own new value (mitcad#1566).
+                        edit.changing.push(dimension);
+                        edit.set_dimension(dimension, value)?;
+                    }
+                    if let Some(tolerance) = tolerance {
+                        edit.set_tolerance(dimension, tolerance)?;
+                    }
                 }
                 C::SetDriven {
                     dimension, driven, ..

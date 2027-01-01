@@ -19,8 +19,10 @@
 // machine").
 #pragma once
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <stdexcept>
 #include <string>
 
@@ -96,6 +98,45 @@ inline std::string over_limit(double seconds, double written, int scale, const s
   return what + " took " + took + " s, over its limit of " + seconds_text(applied) + " s (" +
          seconds_text(written) + " s times the time scale " + std::to_string(scale) + " of " + kVariable + ")";
 }
+
+// The clock of a test that checks its own speed (W-145): the time between two
+// of its instants is the smaller of the wall clock's and the processor time
+// that the process used meanwhile, all its threads together. On a machine
+// with more work than processors a test waits for one, and that wait is no
+// fault of the code; without such a load the processor time of work that
+// keeps a processor busy is no less than the wall clock's, so a limit written
+// for the wall clock stays as it is. What sleeps uses no processor time: a
+// wait that never ends is for the ctest's TIMEOUT to find, and a check of how
+// long something sleeps or waits for another thread keeps the steady clock.
+// (A processor whose cores run two threads each is slower for both, which
+// counts here too. MSVC's std::clock is the wall clock, so there it decides.)
+//
+// It is used as a clock of <chrono>:
+//
+//   const auto start = mitcad::test_time::WorkClock::now();
+//   ...
+//   const double seconds = (mitcad::test_time::WorkClock::now() - start).count();
+struct WorkClock {
+  using duration = std::chrono::duration<double>;
+
+  struct time_point {
+    std::chrono::steady_clock::time_point wall;
+    double processor = 0.0; // seconds; negative where the system gives none
+
+    friend duration operator-(const time_point& to, const time_point& from) {
+      const duration waited = to.wall - from.wall;
+      const duration worked(to.processor - from.processor);
+      return to.processor < 0.0 || from.processor < 0.0 || waited < worked ? waited : worked;
+    }
+  };
+
+  static time_point now() noexcept {
+    const std::clock_t used = std::clock();
+    const double processor =
+      used == static_cast<std::clock_t>(-1) ? -1.0 : static_cast<double>(used) / static_cast<double>(CLOCKS_PER_SEC);
+    return time_point{std::chrono::steady_clock::now(), processor};
+  }
+};
 
 // Whether `seconds` is under the limit as written times the factor of the
 // environment; when not, prints which limit applied (to stderr).

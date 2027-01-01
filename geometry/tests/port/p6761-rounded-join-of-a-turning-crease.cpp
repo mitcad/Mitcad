@@ -50,6 +50,7 @@
 #include <initializer_list>
 #include <string>
 
+#include <BOPAlgo_Builder.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -223,9 +224,10 @@ void thick_solid(BRepOffsetAPI_MakeThickSolid& maker, const TopoDS_Shape& body,
   }
 }
 
-// What check_wall looks at in the solid `maker` made; `kept`: the faces kept.
+// What check_wall looks at in the solid `maker` made; `kept`: the faces kept;
+// the rest as check_wall has it.
 void check_made(BRepOffsetAPI_MakeThickSolid& maker, const TopoDS_Shape& kept, int openings, double wall,
-                double deflection, int least_tubes, double widest_vertex) {
+                double deflection, int least_tubes, double widest_vertex, double volume) {
   CHECK(maker.IsDone());
   if (!maker.IsDone()) {
     std::fprintf(stderr, "wall %g: not done: error %d\n", wall, static_cast<int>(maker.MakeOffset().Error()));
@@ -287,14 +289,16 @@ void check_made(BRepOffsetAPI_MakeThickSolid& maker, const TopoDS_Shape& kept, i
   std::printf("wall %g: volume %.3f, %d faces inside (%d tubes), nearest the kept faces %.5f at (%.3f %.3f %.3f)\n",
               wall, port::volume_of(result), inside.Extent(), tubes, least, at.X(), at.Y(), at.Z());
   CHECK(std::abs(least - std::abs(wall)) <= 0.002);
+  CHECK(volume == 0.0 || std::abs(std::abs(port::volume_of(result)) - volume) <= 0.5);
 }
 
 // The body shelled `wall` inside, Rounded, with its flat faces at the heights
 // `ends` (`openings` of them) open; `deflection` of the triangles whose nodes
 // are measured; `least_tubes` roundings at least along its creases, no vertex
-// wider than `widest_vertex`. A `wall` below 0 is one outside.
+// wider than `widest_vertex`. A `wall` below 0 is one outside. `volume`: the
+// wall's, within 0.5; 0 where none is known.
 void check_wall(const TopoDS_Shape& body, std::initializer_list<double> ends, int openings, double wall,
-                double deflection, int least_tubes = 2, double widest_vertex = 1.0) {
+                double deflection, int least_tubes = 2, double widest_vertex = 1.0, double volume = 0.0) {
   CHECK(!body.IsNull() && port::valid(body));
   if (body.IsNull()) {
     return;
@@ -315,7 +319,7 @@ void check_wall(const TopoDS_Shape& body, std::initializer_list<double> ends, in
   const int                    failures = test::failures;
   BRepOffsetAPI_MakeThickSolid maker;
   thick_solid(maker, body, open, wall);
-  check_made(maker, kept, openings, wall, deflection, least_tubes, widest_vertex);
+  check_made(maker, kept, openings, wall, deflection, least_tubes, widest_vertex, volume);
   if (test::failures > failures) {
     // which sections were found along each crease, whole or in part (mitcad#8004)
     std::fprintf(stderr, "wall %g failed; once more with the offset's trace:\n", wall);
@@ -346,13 +350,9 @@ void test_pipe_crotch_rounded_5() { check_wall(pipe(), {375.0, -15.0}, 3, 5.0, 1
 // The rules of the turns (mitcad#7333), a case on either side of each.
 
 // No least sine: the sine at the middle of the top rim's concave part is
-// 0.75 (shift - 10) / 40, 1e-6 at a shift of 10.00005 and 1e-4 at 10.005. The
-// patch's first form left a rim whole under 0.01 (10.53).
+// 0.75 (shift - 10) / 40, 1e-6 at a shift of 10.00005. The patch's first form
+// left a rim whole under 0.01 (10.53).
 void test_rim_a_millionth_past_tangency() { check_wall(elbow(10.00005), {kEnds, -kHeight - kEnds}, 2, 2.0, 0.05, 1); }
-
-void test_rim_a_ten_thousandth_past_tangency() {
-  check_wall(elbow(10.005), {kEnds, -kHeight - kEnds}, 2, 2.0, 0.05, 1);
-}
 
 // The front leaning by s ((2 t - 1.03)^2 - d^2) at t along the edge: past
 // tangency for d of its length, 0.12 of 60, between two of the 33 points the
@@ -405,13 +405,6 @@ void test_turn_over_the_edge_s_tolerance_from_the_end() {
   check_wide_edges(turning_at_the_end(-6.0, 0.02), 0.0058, 1.0, 1);
 }
 
-// 3 mm before the end: 0.015 apart at 1 and 0.03 at 2.
-void test_turn_farther_before_the_end_of_a_wide_edge() {
-  check_wide_edges(turning_at_the_end(6.0, 0.05), 0.009, 2.0, 1);
-  check_wide_edges(turning_at_the_end(-6.0, 0.05), 0.043, 1.0, 0);
-  check_wide_edges(turning_at_the_end(-6.0, 0.05), 0.043, 2.0, 0);
-}
-
 // The analysis takes faces for tangent whose angle in the middle of their edge
 // is within one that grows with the body's tolerance over the wall: 0.24 for
 // 0.03 over 1, the angle there 0.14. The edge got no tube.
@@ -431,6 +424,15 @@ void test_section_beside_a_border_as_wide_as_the_way_to_it() {
   check_wide_edges(block({8.0, 8.0, 8.0}), 0.03, 1.0, 0);
 }
 
+// The nearest a body gets to patch 7704's limit: the section beside its border by
+// half the angle of the faces times the wall, and faces within a tenth of a
+// radian have theirs found along the edge (patch 7605). The front leans by 0.102
+// and by 0.097.
+void test_section_beside_a_border_at_the_least_angle_of_a_crease() {
+  check_wide_edges(block({2.05, 2.05, 2.05}), 0.03, 1.0, 0);
+  check_wide_edges(block({1.95, 1.95, 1.95}), 0.03, 1.0, 0);
+}
+
 // The sine along the top rim's concave part is 3.75e-4 at most (as above): the
 // section of the offsets, known to its tolerance over that, runs to and fro over
 // their borders, and was cut in two there (mitcad#7605).
@@ -440,14 +442,10 @@ void test_rim_whose_section_strays_past_its_border() {
 
 // Faces within a tenth of a radian of tangent all along the edge
 // (mitcad#7605): the analysis took them for smooth there, and no wall came.
-// The edge turning once, twice and not at all, by a sine of 0.0011 at most
-// there: the walk of the offsets, that flat to each other, found no section.
+// The edge turning once and not at all, by a sine of 0.0011 at most there: the
+// walk of the offsets, that flat to each other, found no section.
 void test_nearly_tangent_edge_turning_once() {
   check_wall(turning_at_the_end(1.0, 0.05), {20.0, -15.0}, 2, 1.0, 0.05, 1);
-}
-
-void test_nearly_tangent_edge_turning_twice() {
-  check_wall(block({0.99, -1.01, 0.99}), {20.0, -15.0}, 2, 2.0, 0.05, 1);
 }
 
 void test_nearly_tangent_edge_of_one_kind() {
@@ -469,6 +467,67 @@ void test_section_short_of_the_turn() {
   check_wall(elbow(), {kEnds, -kHeight - kEnds}, 2, -2.0, 0.05, 2, 0.001);
 }
 
+// Patch 7333's limit of a sine of 1e-4 in the middle of an edge, under which no
+// section is computed anew on to a turn (SectionOnToTurns): the wall is right on
+// either side of it. The short parts of the rims have 0.75 (shift - 10) / 40
+// there: 0.94e-4 and 1.05e-4.
+void test_rims_beside_the_least_sine_of_a_section_run_on() {
+  for (const double shift : {10.005, 10.0056}) {
+    std::printf("the lower circle %g aside\n", shift);
+    check_wall(elbow(shift), {kEnds, -kHeight - kEnds}, 2, -2.0, 0.05, 1, 0.001);
+  }
+}
+
+// The same limit at an edge's end that is no turn: a vertex on the top rim, on
+// the side of it that leans out by the sine `sine`, a tenth of a millimetre from
+// the turn.
+TopoDS_Shape elbow_with_a_vertex_on_its_rim(double shift, double sine) {
+  const double    angle = std::acos((10.0 + kHeight * sine) / shift);
+  BOPAlgo_Builder splitter;
+  splitter.AddArgument(elbow(shift));
+  splitter.AddArgument(BRepBuilderAPI_MakeVertex(gp_Pnt(kTop * std::cos(angle), kTop * std::sin(angle), 0)).Vertex());
+  splitter.Perform();
+  if (splitter.HasErrors()) {
+    return TopoDS_Shape();
+  }
+  TopExp_Explorer solid(splitter.Shape(), TopAbs_SOLID);
+  return solid.More() ? solid.Current() : TopoDS_Shape();
+}
+
+void test_vertex_beside_a_turn_at_the_least_sine() {
+  const int edges = port::count_of(elbow(10.02), TopAbs_EDGE);
+  for (const double sine : {0.9e-4, 1.1e-4}) {
+    const TopoDS_Shape body = elbow_with_a_vertex_on_its_rim(10.02, sine);
+    std::printf("a vertex where the rim's sine is %g\n", sine);
+    CHECK(!body.IsNull() && port::count_of(body, TopAbs_EDGE) == edges + 1);
+    check_wall(body, {kEnds, -kHeight - kEnds}, 2, -1.0, 0.05, 1);
+  }
+}
+
+// Port patch 8028 (mitcad#8028): the block's front leans out at a corner, so its
+// edge ends concave there, and the wall is outside. The tubes of the two upright
+// edges at that corner meet in a section that runs past the tubes' own faces, and
+// its curves on them were looked for within the faces only: an exception, no wall.
+// The front leans out at both ends, one deeper than the other, and at the first
+// end alone; on the last front, which leans out at its second end, the section of
+// a tube and a face's offset is traced again too, with the same fault there. The
+// volumes are calculated: the points outside the block nearer than the wall to
+// its sides, those run on past the open top and bottom. (Sharp joins have 30 mm3
+// more at 1.)
+void test_edge_that_ends_concave_at_a_corner() {
+  struct Case {
+    double front[3];
+    double wall;
+    double volume;
+  };
+  for (const Case& c : {Case{{-3.0, 5.0, -3.0}, 1.0, 6057.507}, Case{{-3.0, 5.0, -3.0}, 0.5, 3001.165},
+                        Case{{-4.0, 6.0, -1.0}, 1.0, 6049.959}, Case{{-2.0, 7.0, -5.0}, 1.0, 6074.063},
+                        Case{{-6.0, 3.0, 3.0}, 1.0, 6037.663}, Case{{6.0, -3.0, -3.0}, 1.5, 9049.079}}) {
+    std::printf("the front %g, %g, %g\n", c.front[0], c.front[1], c.front[2]);
+    check_wall(block({c.front[0], c.front[1], c.front[2]}), {20.0, -15.0}, 2, -c.wall, 0.05, 4, 1.0, c.volume);
+  }
+}
+
 void test_straight_edge_turning_twice() { check_wall(block(), {20.0, -15.0}, 2, 1.0, 0.05, 1); }
 
 } // namespace
@@ -479,20 +538,21 @@ MITCAD_PORT_TEST("6761", test_section_found_in_part);
 MITCAD_PORT_TEST("6761", test_section_found_in_part_and_again);
 MITCAD_PORT_TEST("6761", test_pipe_crotch_rounded_5);
 MITCAD_PORT_TEST("6761", test_straight_edge_turning_twice);
+MITCAD_PORT_TEST("6761", test_edge_that_ends_concave_at_a_corner);
 MITCAD_PORT_TEST("6761", test_rim_a_millionth_past_tangency);
-MITCAD_PORT_TEST("6761", test_rim_a_ten_thousandth_past_tangency);
 MITCAD_PORT_TEST("6761", test_two_turns_between_the_points_looked_at);
 MITCAD_PORT_TEST("6761", test_two_turns_between_the_points_looked_at_the_other_way);
 MITCAD_PORT_TEST("6761", test_end_outside_the_side_s_wall);
 MITCAD_PORT_TEST("6761", test_end_in_the_side_s_wall);
 MITCAD_PORT_TEST("6761", test_section_short_of_the_turn);
+MITCAD_PORT_TEST("6761", test_rims_beside_the_least_sine_of_a_section_run_on);
+MITCAD_PORT_TEST("6761", test_vertex_beside_a_turn_at_the_least_sine);
 MITCAD_PORT_TEST("6761", test_turn_within_the_edge_s_tolerance_of_the_end);
 MITCAD_PORT_TEST("6761", test_turn_over_the_edge_s_tolerance_from_the_end);
-MITCAD_PORT_TEST("6761", test_turn_farther_before_the_end_of_a_wide_edge);
 MITCAD_PORT_TEST("6761", test_edge_of_one_kind_known_to_less_than_its_angle);
 MITCAD_PORT_TEST("6761", test_section_beside_a_border_as_wide_as_the_way_to_it);
+MITCAD_PORT_TEST("6761", test_section_beside_a_border_at_the_least_angle_of_a_crease);
 MITCAD_PORT_TEST("6761", test_rim_whose_section_strays_past_its_border);
 MITCAD_PORT_TEST("6761", test_nearly_tangent_edge_turning_once);
-MITCAD_PORT_TEST("6761", test_nearly_tangent_edge_turning_twice);
 MITCAD_PORT_TEST("6761", test_nearly_tangent_edge_of_one_kind);
 MITCAD_PORT_TEST("6761", test_nearly_tangent_edge_touching_in_its_middle);

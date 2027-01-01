@@ -67,6 +67,7 @@
 #include "mitcad/geometry/user_error.hpp"
 #include "replace.hpp"
 #include "shell_cavity.hpp"
+#include "surface_ends.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry::detail {
@@ -788,8 +789,13 @@ int surface_of(const TopoDS_Face& face, const std::vector<occ::handle<Geom_Surfa
 // mitcad#6385).
 occ::handle<Geom_Surface> along_chain(const occ::handle<Geom_Surface>& surface, double reach) {
   occ::handle<Geom_BoundedSurface> longer = occ::down_cast<Geom_BoundedSurface>(surface->Copy());
-  if (longer.IsNull() || longer->IsUClosed() || longer->IsUPeriodic()) {
+  if (longer.IsNull()) {
     return surface;
+  }
+  if (ends_meet(longer, true)) {
+    // One seam where it closes, not two ends in one place.
+    say_closed(longer, true);
+    return longer;
   }
   for (const bool after : {false, true}) {
     GeomLib::ExtendSurfByLength(longer, reach, 1, true, after);
@@ -1225,6 +1231,10 @@ ShapePtr parting_draft_by_surfaces(const std::string& feature, const Shape& body
     step.done();
   }
   return current;
+}
+
+occ::handle<Geom_Surface> chain_surface_continued(const occ::handle<Geom_Surface>& surface, double reach) {
+  return along_chain(surface, reach);
 }
 
 } // namespace mitcad::geometry::detail

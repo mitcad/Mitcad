@@ -277,8 +277,14 @@ fn pattern_provenance_marks_only_omitted_dressup_inputs() {
         assert_eq!(direction["axis"], "x");
         assert_eq!(direction["distance"].as_f64(), Some(distance), "{vector:?}");
     }
-    // So does an axis of its own that runs the other way (mitcad#719).
-    for (vector, distance) in [([1.0, 0.0, 0.0], -10.0), ([-1.0, 0.0, 0.0], 10.0)] {
+    // So does an axis of its own that runs the other way (mitcad#719). It
+    // is tried by the stored vector too, marked where it runs along that,
+    // either way, as the same pattern (W-782), not a thousandth off it.
+    for (vector, distance, alike) in [
+        ([1.0, 0.0, 0.0], -10.0, None),
+        ([-1.0, 0.0, 0.0], 10.0, Some(true)),
+        ([1.0, 0.001, 0.0], -10.0, Some(false)),
+    ] {
         let item = serde_json::from_value(
             json!({"index": 4, "objectType": "RectangularPatternFeature",
             "detail": {"inputEntities": [plain.clone()],
@@ -299,6 +305,9 @@ fn pattern_provenance_marks_only_omitted_dressup_inputs() {
             json!({"origin": [0.0, 0.0, 0.0], "direction": [1.0, 0.0, 0.0]})
         );
         assert_eq!(direction["distance"].as_f64(), Some(distance), "{vector:?}");
+        assert!(!candidates[0].along_vectors, "{vector:?}");
+        let second = candidates.get(1).map(|c| c.along_vectors);
+        assert_eq!(second, alike, "{vector:?}");
     }
     // A symmetric direction (mitcad#4975): the file puts an even count's
     // extra copy ahead of the original, MitCad's symmetric direction behind
@@ -498,6 +507,133 @@ fn a_rectangular_pattern_uses_named_bodies_and_decoded_directions_without_histor
                 def["direction2"]["axis"]["direction"],
                 json!([0.0, 1.0, 0.0])
             );
+        }
+    }
+}
+
+/// A pattern along edges that run along the file's stored vectors, on
+/// another component's body (W-782, W-927): the import finds the edge, but a
+/// pattern along it is refused, and the definition along the vectors is
+/// taken. It had been left out where the directions agree. The pattern stays
+/// in the component of its item and its features also where no edge is on a
+/// body there: it had gone into the edges' component. Edges of its own
+/// component are kept.
+#[test]
+fn a_pattern_along_another_components_edge_comes_in_along_its_vectors() {
+    let kernel = || MockKernel {
+        edge_points: true,
+        ..replay_kernel()
+    };
+    let owned = |mut item: Value, owner: u64| {
+        item["_f3d"]["component"] = json!(owner);
+        item
+    };
+    let design = |items: &[Value]| {
+        let mut value: Value = serde_json::to_value(timeline_dump(items.to_vec())).unwrap();
+        value["document"] = json!({"root_component": "Assembly"});
+        value["components"] = json!([
+            {"name": "Assembly", "is_root": true, "_f3d": {"object_id": 3}},
+            {"name": "Plate", "_f3d": {"object_id": 10}}]);
+        value["occurrences"] = json!([
+            {"component": "Plate", "_f3d": {"component_object": 10},
+             "transform": [[1.0, 0.0, 0.0, 5.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0],
+                           [0.0, 0.0, 0.0, 1.0]]}]);
+        Dump::from_json(&value.to_string()).unwrap()
+    };
+    // Plate's sketch is a triangle: the mock places an edge by its name
+    // without the feature's number, so equal sketches give edges at the same
+    // points, and an edge of Plate was found on the root's body.
+    let mut triangle = rectangle_sketch(2);
+    triangle["detail"]["points"].as_array_mut().unwrap().pop();
+    let curves = triangle["detail"]["curves"].as_array_mut().unwrap();
+    curves.pop();
+    curves[2]["endSketchPoint"] = json!("p0");
+    let items = vec![
+        owned(rectangle_sketch(0), 3),
+        owned(extrude(1, 0, "NewBodyFeatureOperation", "d2"), 3),
+        owned(triangle, 10),
+        owned(extrude(3, 2, "NewBodyFeatureOperation", "d2"), 10),
+    ];
+    let mut reference = Document::new(kernel());
+    let made = import_design(
+        &mut reference,
+        &design(&items),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    // Two edges of the body each extrusion made, one for each direction:
+    // their names and their references.
+    let edges = |item: usize| {
+        let uid: FeatureUid = made.items[item].features[0].parse().unwrap();
+        let shape = reference.body_shape(BodyUid::new(uid, 0)).unwrap();
+        [0, 1].map(|k: usize| {
+            let (a, b) = shape.edges[k].clone();
+            let entity = json!({"kind": "edge", "objectType": "BRepEdge", "length": 0.1,
+                                "mid_point": edge_point(&a, &b).map(|x| x / 10.0)});
+            (mitcad_model::EdgeName::new(a, b).to_string(), entity)
+        })
+    };
+    let (elsewhere, own) = (edges(1), edges(3));
+    for a in &elsewhere {
+        for b in &own {
+            assert_ne!(a.1["mid_point"], b.1["mid_point"], "{} and {}", a.0, b.0);
+        }
+    }
+    let number =
+        |value: f64, unit: &str| json!({"kind": "parameter", "value": value, "unit": unit});
+    let vectors = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+    for (one, two, kept) in [
+        (&elsewhere[0], &own[1], false),
+        (&elsewhere[0], &elsewhere[1], false),
+        (&own[0], &own[1], true),
+    ] {
+        let mut items = items.clone();
+        items.push(owned(
+            json!({"index": 4, "name": "R-Pattern1", "objectType": "RectangularPatternFeature",
+                   "detail": {"inputEntities": [{"kind": "feature", "objectType": "ExtrudeFeature",
+                                                 "timeline_index": 3}],
+                              "directionOneEntity": one.1, "directionOne": vectors[0],
+                              "quantityOne": number(2.0, ""), "distanceOne": number(5.0, "cm"),
+                              "directionTwoEntity": two.1, "directionTwo": vectors[1],
+                              "quantityTwo": number(2.0, ""), "distanceTwo": number(5.0, "cm")}}),
+            10,
+        ));
+        let mut doc = Document::new(kernel());
+        for body in [&elsewhere, &own] {
+            for ((name, _), end) in body.iter().zip(vectors) {
+                doc.kernel().edge_curves.borrow_mut().insert(
+                    name.clone(),
+                    mitcad_model::datum::CurveGeometry::Line {
+                        start: [0.0; 3],
+                        end,
+                    },
+                );
+            }
+        }
+        let report = import_design(
+            &mut doc,
+            &design(&items),
+            &mut NoGeometry,
+            &Options::default(),
+        );
+        let pattern = &report.items[4];
+        assert_eq!(pattern.outcome, Outcome::Parametric, "{}", report.text());
+        let uid: FeatureUid = pattern.features[0].parse().unwrap();
+        let plate = doc.assembly().components[0].uid;
+        assert_eq!(doc.feature(uid).unwrap().component, plate);
+        let def: Value = serde_json::from_str(
+            &doc.query(&format!(r#"{{"query": "feature", "uid": "{uid}"}}"#))
+                .unwrap(),
+        )
+        .unwrap();
+        for (key, vector) in [("direction1", vectors[0]), ("direction2", vectors[1])] {
+            let axis = &def["def"][key]["axis"];
+            if kept {
+                let body = format!("{}.b0", report.items[3].features[0]);
+                assert_eq!(axis["body"], json!(body), "{def}");
+            } else {
+                assert_eq!(axis["direction"], json!(vector), "{def}");
+            }
         }
     }
 }

@@ -117,6 +117,8 @@ named_enum! {
         // Steel frames' plates and all their welds at once (mitcad#7286).
         "build_frame_plate" => BuildFramePlate(Box<mitcad_model_build::FramePlateInput>),
         "build_weld_frame" => BuildWeldFrame(Box<mitcad_model_build::FrameWeldInput>),
+        // Ends of profiles trimmed to a face (mitcad#8196).
+        "build_trim" => BuildTrim(Box<mitcad_model_build::TrimInput>),
     }
 }
 
@@ -667,15 +669,24 @@ fn path_text(path: &[OccurrenceUid]) -> String {
 fn ends_json(
     ends: &Ends,
     tilts: [Option<Tilt>; 2],
+    turns: [Option<f64>; 2],
     angle: &dyn Fn(ParamId) -> Option<f64>,
 ) -> Value {
-    let cut = |c: &Option<EndCut>, tilt: Option<Tilt>| match c {
+    let cut = |c: &Option<EndCut>, tilt: Option<Tilt>, turn: Option<f64>| match c {
         Some(c) => {
-            json!({"angle": angle(c.angle), "tilt": tilt.or(c.tilt).unwrap_or_default().as_str()})
+            let mut cut = json!({
+                "angle": angle(c.angle),
+                "tilt": tilt.or(c.tilt).unwrap_or_default().as_str(),
+            });
+            // One that leans any way (mitcad#8196): the tilt is the nearest.
+            if let Some(turn) = turn {
+                cut["turn_angle"] = json!(turn);
+            }
+            cut
         }
         None => Value::Null,
     };
-    json!({"a": cut(&ends.a, tilts[0]), "b": cut(&ends.b, tilts[1])})
+    json!({"a": cut(&ends.a, tilts[0], turns[0]), "b": cut(&ends.b, tilts[1], turns[1])})
 }
 
 /// Gives an answer the connectors' fasteners that have too little room
@@ -1148,6 +1159,8 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
             // Frame plates and a frame's welds (mitcad#7286).
             BuildCommand::BuildFramePlate(input) => crate::frame_plates::plates_made(self, &input)?,
             BuildCommand::BuildWeldFrame(input) => crate::frame_plates::welds_made(self, &input)?,
+            // Ends trimmed to a face (mitcad#8196).
+            BuildCommand::BuildTrim(input) => crate::build_trims::trimmed(self, &input)?,
             // End caps (mitcad#2243).
             BuildCommand::BuildEndCap(input) => {
                 let made = self.build_end_cap(&input)?;
@@ -1436,6 +1449,7 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                                         Some(EndCut {
                                             angle: ValueInput::Number(angle),
                                             tilt,
+                                            ..
                                         }) => json!({"angle": angle,
                                                      "tilt": tilt.unwrap_or_default().as_str()}),
                                         _ => Value::Null,
@@ -1634,6 +1648,16 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                         .holes
                         .iter()
                         .map(|h| {
+                            // A thread on a core bore's wall (mitcad#8176).
+                            if let Some(bore) = &h.bore {
+                                let part = self.part_info(h.component).and_then(|i| i.part);
+                                return json!({"component": h.component,
+                                    "at": part.map(|p| format!("{p}:mount({})", bore.end)),
+                                    "point": bore.point,
+                                    "diameter": bore.diameter,
+                                    "depth": h.def["length"],
+                                    "thread": h.def["thread"]["designation"]});
+                            }
                             json!({"component": h.component,
                                    "at": h.def["placement"]["plane"]["mount"],
                                    "point": h.def["placement"]["points"][0],
@@ -1986,7 +2010,12 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                     "part_number": part_number,
                     "config": config,
                     "length": info.length.map(|(_, l)| l),
-                    "ends": info.ends().map(|e| ends_json(e, info.end_tilts, &angle)),
+                    "ends": info.ends().map(|e| ends_json(
+                        e,
+                        info.end_tilts,
+                        info.end_turns.map(mitcad_model::features::end_trim::between_tilts),
+                        &angle,
+                    )),
                     "bound": bound,
                     "flip": flip,
                     "rotate": rotate,
@@ -2094,6 +2123,7 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                 // A frame's plate, a member's plates by end and its coped
                 // ends (mitcad#7286).
                 crate::frame_plates::add_to_part(self, &frame_plates, &info, &mut part);
+                crate::build_trims::add_to_part(self, &info, &mut part);
                 // A profile with slots: the library's caps of its system
                 // come first (End Cap's panel says so).
                 part["slotted"] = json!(!info.slots().is_empty());
@@ -2328,8 +2358,16 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
             return Err(ApiError("a price must be zero or more".to_owned()));
         }
         let list = self.build_cut_list(CutListOptions { kerf });
-        let end = |e: &Option<(f64, mitcad_model::features::derived_part::Tilt)>| match e {
-            Some((angle, tilt)) => json!({"angle": angle, "tilt": tilt.as_str()}),
+        let end = |e: &Option<(f64, mitcad_model::features::derived_part::Tilt)>,
+                   turn: Option<f64>| match e {
+            Some((angle, tilt)) => {
+                let mut cut = json!({"angle": angle, "tilt": tilt.as_str()});
+                // One trimmed to a face leans any way (mitcad#8196).
+                if let Some(turn) = turn {
+                    cut["turn_angle"] = json!(turn);
+                }
+                cut
+            }
             None => Value::Null,
         };
         let has_timber = list.timber.is_some();
@@ -2345,7 +2383,7 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                     "part_number": r.part_number,
                     "config": r.config,
                     "length": r.length,
-                    "ends": {"a": end(&r.ends[0]), "b": end(&r.ends[1])},
+                    "ends": {"a": end(&r.ends[0], r.turns[0]), "b": end(&r.ends[1], r.turns[1])},
                     "machining": r.machining.iter().map(|m| match &m.kind {
                         // Joinery (mitcad#478).
                         Some(kind) => json!({
@@ -3281,12 +3319,26 @@ impl<K: Kernel> BuildLocal<K> for Document<K> {
                     if angle.abs() <= 1e-12 {
                         continue;
                     }
-                    let Some(plane) = mitcad_model::internal::features::end_plane(
+                    // One trimmed to a face leans any way (mitcad#8196).
+                    let lean = match &cut.turn_angle {
+                        Some(turn) => mitcad_model::features::end_trim::turned_lean(value_in(
+                            self,
+                            turn,
+                            Unit::DEG,
+                        )?),
+                        None => cut.tilt.unwrap_or_default().lean(),
+                    };
+                    let low = match &cut.low {
+                        Some(low) => Some(value_in(self, low, Unit::MM)?),
+                        None => None,
+                    };
+                    let Some(plane) = mitcad_model::internal::features::turned_end_plane(
                         section.as_ref(),
                         b,
                         *length,
                         angle,
-                        cut.tilt.unwrap_or_default(),
+                        lean,
+                        low,
                     ) else {
                         continue;
                     };

@@ -58,12 +58,14 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/Icons.hpp"
+#include "../framework/NewDesignName.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/WindowStyle.hpp"
 #include "../platform/NativeDialogs.hpp"
 #include "DesignPreviews.hpp"
 #include "FileTypeIcon.hpp"
+#include "ProjectBrowserData.hpp"
 #include "ProjectRowText.hpp"
 #include "ProjectRowDrag.hpp"
 #include "../framework/UiSizes.hpp"
@@ -1081,7 +1083,53 @@ void ProjectsPanel::refresh() {
   startRead();
 }
 
+void ProjectsPanel::entryMoved(const QString& root, const QString& from, const QString& to) {
+  if (m_task != nullptr) {
+    m_moves.append(Move{root, from, to}); // the read under way may have begun before it
+  }
+  // The folds first, also while the rows wait: the rows built again with the
+  // new paths have a folded folder folded, so what is below it keeps its place.
+  ProjectFolds kept = ProjectFolds::load();
+  if (kept.moveBranch(root, from, to)) {
+    kept.save();
+  }
+  if (rowsHeld()) {
+    // Not under the name being typed or the row being dragged.
+    if (!m_rowsWaiting) {
+      m_waitingRows = m_rows;
+      m_rowsWaiting = true;
+    }
+    applyMove(m_waitingRows, {root, from, to});
+    return;
+  }
+  if (!applyMove(m_rows, {root, from, to})) {
+    return;
+  }
+  // The rows' keys first: the rows built again find the selection by them.
+  const QString key = keyOf(projectItem(root));
+  const QString below = from + QLatin1Char('/');
+  m_building = true;
+  for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
+    const QString path = pathOf(*it);
+    if (sameRoot(rootOf(*it), root) && (path == from || path.startsWith(below))) {
+      (*it)->setData(kName, kKeyRole,
+                     QStringLiteral("%1/%2%3").arg(key, to + path.mid(from.size()),
+                                                   typeOf(*it) == RowType::Folder ? QStringLiteral("/") : QString()));
+    }
+  }
+  rebuild();
+}
+
+bool ProjectsPanel::applyMove(QVector<ProjectRow>& rows, const Move& move) {
+  bool listed = false;
+  for (ProjectRow& row : rows) {
+    listed = (sameRoot(row.root, move.root) && moveEntry(row, move.from, move.to)) || listed;
+  }
+  return listed;
+}
+
 void ProjectsPanel::startRead() {
+  m_moves.clear();
   // The open projects only (mitcad#2469), in the order they were opened:
   // not the remembered ones (ProjectsSettings) nor the projects folder's.
   const QStringList open = m_host.openProjects ? m_host.openProjects() : QStringList();
@@ -1127,7 +1175,11 @@ void ProjectsPanel::readFinished(RemoteTask* task) {
                                                        .value(QStringLiteral("message"))
                                                        .toString()));
   }
-  const QVector<ProjectRow> rows = projectRows(answer);
+  QVector<ProjectRow> rows = projectRows(answer);
+  // Renamed or moved since the read began: it may have the old paths.
+  for (const Move& move : std::as_const(m_moves)) {
+    applyMove(rows, move);
+  }
   if (rowsHeld()) {
     // Not under the name being typed or the row being dragged.
     m_waitingRows = rows;
@@ -2091,6 +2143,13 @@ QString ProjectsPanel::freeName(bool folder, const QString& root, const QString&
   for (const QString& entry : entries) {
     taken.insert(entry.toLower());
   }
+  if (!folder) {
+    // Preferences' Name of a new design (mitcad#8218).
+    const QString named = newDesignNameFrom(GeneralSettings::load().newDesignName, newDesignTime());
+    if (!named.isEmpty()) {
+      return freeDesignName(named, taken);
+    }
+  }
   const QString base = folder ? tr("Folder") : tr("Design");
   for (int n = 1;; ++n) {
     const QString name = QStringLiteral("%1%2").arg(base).arg(n);
@@ -2468,7 +2527,7 @@ void ProjectsPanel::openCurrent() {
   switch (typeOf(item)) {
   case RowType::Design:
     qInfo().noquote() << QStringLiteral("Projects panel: open %1").arg(loggedRowKey(keyOf(item)));
-    emit openRequested(QDir::cleanPath(QDir(rootOf(item)).filePath(pathOf(item))));
+    emit openRequested({QDir::cleanPath(QDir(rootOf(item)).filePath(pathOf(item)))});
     break;
   case RowType::Project:
     if (const ProjectRow* row = project(rootOf(item)); row != nullptr && row->kind == ProjectRow::Kind::NoHistory) {
@@ -2489,6 +2548,24 @@ void ProjectsPanel::openCurrent() {
   case RowType::Message:
     break;
   }
+}
+
+void ProjectsPanel::openSelected() {
+  QList<QTreeWidgetItem*> designs = selectedDesigns();
+  if (designs.size() < 2) {
+    openCurrent();
+    return;
+  }
+  // The current row's design last: it ends up in front.
+  if (const qsizetype at = designs.indexOf(m_tree->currentItem()); at >= 0) {
+    designs.move(at, designs.size() - 1);
+  }
+  QStringList paths;
+  for (const QTreeWidgetItem* design : std::as_const(designs)) {
+    qInfo().noquote() << QStringLiteral("Projects panel: open %1").arg(loggedRowKey(keyOf(design)));
+    paths << QDir::cleanPath(QDir(rootOf(design)).filePath(pathOf(design)));
+  }
+  emit openRequested(paths);
 }
 
 void ProjectsPanel::renameCurrent() {
@@ -2516,8 +2593,17 @@ void ProjectsPanel::contextMenu(const QPoint& at) {
   if (item != nullptr && typeOf(item) == RowType::Message) {
     return; // a refusal's row: nothing to do there, and the editor above it stays
   }
-  if (item != nullptr && item != m_tree->currentItem()) {
-    m_tree->setCurrentItem(item); // a right click selects the row
+  if (item != nullptr) {
+    // A right click selects the row; one of several selected designs keeps
+    // them selected (mitcad#8212), as a left press does.
+    const QModelIndex index = m_tree->indexOf(item);
+    if (typeOf(item) == RowType::Design && item->isSelected() && selectedDesigns().size() > 1) {
+      m_tree->selectionModel()->setCurrentIndex(index, QItemSelectionModel::NoUpdate);
+    } else if (item != m_tree->currentItem() || !item->isSelected()) {
+      m_tree->setCurrentItem(item);
+      // That row alone, whatever keys are down now.
+      m_tree->selectionModel()->select(index, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    }
   }
   LoggedMenu menu(this);
   const RowType type = typeOf(item);
@@ -2555,7 +2641,7 @@ void ProjectsPanel::contextMenu(const QPoint& at) {
     return;
   }
   if (item != nullptr && type == RowType::Design && healthy) {
-    menu.add(QString(), tr("Open"), [this] { openCurrent(); });
+    menu.add(QString(), tr("Open"), [this] { openSelected(); });
     menu.add(QStringLiteral("edit"), tr("Rename"), [this] { renameCurrent(); });
     // A copy of its own (mitcad#6254).
     menu.add(QStringLiteral("copy"), tr("Duplicate Design…"),
@@ -2927,7 +3013,7 @@ bool ProjectsPanel::treeKey(int key) {
     return true;
   }
   if (key == Qt::Key_Return || key == Qt::Key_Enter) {
-    openCurrent();
+    openSelected();
     return true;
   }
   return false;

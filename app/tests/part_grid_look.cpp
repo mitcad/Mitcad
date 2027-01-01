@@ -12,7 +12,7 @@
 //      characters), Filters, every chip, what is hidden with Show All and
 //      the tiles' size whole in their row, and the panel's fields and check
 //      boxes in the panel; the chips and their number as filters are set, ×
-//      and Reset, and the row as high without a filter as with one;
+//      and Show All, and the row as high without a filter as with one;
 //   mitcad#5613: a tile's name whole in two lines at the default tile size
 //      (broken between words, a longer one elided at its second line's
 //      end), and the placeholder of a design without a picture (the
@@ -228,6 +228,13 @@ void filtersTests() {
         QStringLiteral("the chips"));
   CHECK(filters->button()->accessibleName().contains(QLatin1Char('2')), filters->button()->accessibleName());
   CHECK(host.shows("partPickerHidden") && host.shows("partPickerShowAll"), QStringLiteral("what is hidden"));
+  // 4 px between the parts of the row (mitcad#7983).
+  const auto gap = [&host](const char* left, const char* right) {
+    return host.part(right)->x() - host.part(left)->geometry().right() - 1;
+  };
+  CHECK(gap("unitsChip", "licenseChip") == 4 && gap("licenseChip", "partPickerHidden") == 4 &&
+            gap("partPickerHidden", "partPickerShowAll") == 4,
+        QStringLiteral("the chips %1 px apart").arg(gap("unitsChip", "licenseChip")));
   CHECK(filters->height() == height,
         QStringLiteral("the row %1 px high without a filter, %2 with").arg(height).arg(filters->height()));
 
@@ -239,15 +246,35 @@ void filtersTests() {
   CHECK(host.changes.size() == 1 && host.changes.constFirst() == QList<QWidget*>{host.license},
         QStringLiteral("what the × changed"));
 
-  // Reset: every filter to All at once; the check box that adds stays.
+  // Show All, in the panel and in the row one action (mitcad#7983): every
+  // filter to All at once; the check box that adds stays.
+  const auto* inPanel = qobject_cast<QAbstractButton*>(host.part("partPickerFilterShowAll"));
+  const auto* inRow = qobject_cast<QAbstractButton*>(host.part("partPickerShowAll"));
+  CHECK(inPanel != nullptr && inRow != nullptr && inPanel->text() == inRow->text() &&
+            inPanel->toolTip() == inRow->toolTip(),
+        QStringLiteral("two names for Show All"));
   host.pipes->setChecked(true);
   CHECK(filters->countInUse() == 2 && host.shows("pipesChip"), QStringLiteral("the pipes' chip"));
   host.changes.clear();
-  host.press("partPickerFilterReset");
+  host.press("partPickerFilterShowAll");
   CHECK(filters->countInUse() == 0 && !host.pipes->isChecked() && host.units->currentIndex() == 0,
-        QStringLiteral("a filter left after Reset"));
-  CHECK(host.subscriber->isChecked(), QStringLiteral("Reset took libraries away"));
-  CHECK(host.changes.size() == 1, QStringLiteral("Reset told %1 times").arg(host.changes.size()));
+        QStringLiteral("a filter left after Show All"));
+  CHECK(host.subscriber->isChecked(), QStringLiteral("Show All took libraries away"));
+  CHECK(host.changes.size() == 1, QStringLiteral("Show All told %1 times").arg(host.changes.size()));
+  host.units->setCurrentIndex(1);
+  host.pipes->setChecked(true);
+  host.press("partPickerShowAll");
+  CHECK(filters->countInUse() == 0, QStringLiteral("a filter left after the row's Show All"));
+
+  // An empty list has the button itself, with the same key: one at a time.
+  filters->setListShowsAll(true);
+  filters->setHiddenCount(4);
+  CHECK(host.shows("partPickerHidden") && !host.shows("partPickerShowAll"), QStringLiteral("two Show All"));
+  filters->setListShowsAll(false);
+  CHECK(host.shows("partPickerShowAll"), QStringLiteral("Show All after the empty list"));
+
+  CHECK(mitcad::correctedSearchText(QStringLiteral("screw")).contains(QStringLiteral("“screw”")),
+        QStringLiteral("the corrected word's quotes"));
 
   // A filter the window does not have now is not in use.
   host.supplier->setCurrentIndex(1);

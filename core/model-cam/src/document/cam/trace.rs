@@ -12,12 +12,21 @@
 #[allow(unused_imports)]
 use crate::ops::*;
 
+use std::sync::Arc;
+
+use super::patterns::ProgramPlace;
 use super::typed_text::TEXT;
 use super::{Outlines, SetupFrame};
 use crate::SketchFrame;
-use crate::cam::engine::ops::{line_depth, single_strokes, specks_on_strokes};
-use crate::cam::engine::playback::Meant;
-use crate::cam::engine::tool::{Tool, ToolShape};
+use crate::cam::engine;
+use crate::cam::engine::ops::{
+    Fades, FadesTold, Heights, TraceLine, TraceOp, line_depth, single_strokes, specks_on_strokes,
+};
+use crate::cam::engine::playback::{Meant, cut_program};
+use crate::cam::engine::program::{Coolant, Program, ProgramOp, SpindleDirection};
+use crate::cam::engine::stock::{Grid, HeightMap};
+use crate::cam::engine::tool::{Cutting, Tool, ToolShape};
+use crate::cam::engine::toolpath::Toolpath;
 use crate::cam::outline::{self, Chain, Seg};
 use crate::cam::{CamInput, CamOperation, CamSetup, CamText, OperationKind, ValueKind};
 use crate::document::Document;
@@ -43,6 +52,17 @@ const WIDER_THAN_TIP: f64 = 0.1;
 const STROKE_TOLERANCE: f64 = 0.002;
 /// A text's lines wider than this share of its height run together.
 const CLOSE_LETTERS: f64 = 1.0 / 6.0;
+
+/// How high over its lines and how low under them the block stands that a
+/// Trace's fades are tried out in (mm).
+const SWEEP_ABOVE: f64 = 1.0;
+
+/// In how many directions that sweep is moved aside by the tolerance of the
+/// grid's arcs.
+const SWEEP_SIDES: usize = 8;
+/// How far, in that tolerance: enough for all of it between two of the
+/// directions as well.
+const SWEEP_ASIDE: f64 = 1.25;
 
 /// Bottoms this near each other are one (mm).
 const SAME_DEPTH: f64 = 1e-6;
@@ -156,6 +176,53 @@ impl Outlines {
     }
 }
 
+/// What to tell about a Trace's fades: the closed lines, which have none, and
+/// the lines too short for theirs, with the lengths they got.
+pub(super) fn fade_notes(told: &FadesTold) -> Vec<String> {
+    let mut notes = Vec::new();
+    match told.closed {
+        0 => {}
+        1 => notes.push(
+            "1 closed line of the trace has no ends to fade: it is cut at its full depth."
+                .to_owned(),
+        ),
+        plural_count => notes.push(format!(
+            "{plural_count} closed lines of the trace have no ends to fade: they are cut at their full depth."
+        )),
+    }
+    if !told.shortened.is_empty() {
+        // Without a word between the two lengths: the text is a value.
+        let lengths = |end: usize| {
+            let all = told.shortened.iter().map(|l| l[end]);
+            let low = mm(all.clone().fold(f64::INFINITY, f64::min));
+            let high = mm(all.fold(0.0, f64::max));
+            if high - low < 1e-9 {
+                format!("{high} mm")
+            } else {
+                format!("{low}–{high} mm")
+            }
+        };
+        let fades = |end: usize| told.shortened.iter().any(|l| l[end] > 0.0);
+        // A message of its own, translated in turn.
+        let cut = match (fades(0), fades(1)) {
+            (true, true) => format!(
+                "Fade In is cut {} and Fade Out {} long, and they meet at the full depth",
+                lengths(0),
+                lengths(1)
+            ),
+            (true, false) => format!("Fade In is cut {} long", lengths(0)),
+            _ => format!("Fade Out is cut {} long", lengths(1)),
+        };
+        notes.push(match told.shortened.len() {
+            1 => format!("1 of the trace's lines is too short for the fades: {cut}."),
+            plural_count => {
+                format!("{plural_count} of the trace's lines are too short for the fades: {cut}.")
+            }
+        });
+    }
+    notes
+}
+
 /// What this crate alone calls of this file, on a document.
 pub(crate) trait CamTraceOps<K: Kernel> {
     /// The lines of a Trace's picks, in the order picked, in the work
@@ -244,6 +311,32 @@ pub(crate) trait CamTraceOps<K: Kernel> {
         tool: &Tool,
         tolerance: f64,
     ) -> Vec<Meant>;
+
+    /// A Trace's Fade In, Fade Out and Fade Shape (none: 0 and Linear).
+    fn cam_trace_fades(&self, op: &CamOperation) -> Result<Fades, String>;
+
+    /// The tool once along the lines of a Trace that fades, on their center,
+    /// as deep as each place of them is to be cut; None without fades and
+    /// beside the lines.
+    fn cam_trace_sweep(
+        &self,
+        op: &CamOperation,
+        sf: &SetupFrame,
+        tool: &Tool,
+    ) -> Option<Result<Toolpath, String>>;
+
+    /// How low (work Z) each operation of a program is to cut at the nodes
+    /// of `grid`, where its copy is: a Trace with fades no lower than the
+    /// tool goes along them. None for the others, which cut as deep as they
+    /// are meant to wherever they do.
+    fn cam_meant_floors(
+        &self,
+        setup: &CamSetup,
+        sf: &SetupFrame,
+        placed: &[ProgramPlace],
+        program: &Program,
+        grid: &Grid,
+    ) -> Vec<Option<Arc<Vec<f64>>>>;
 
     /// What to tell about a Trace's lines: letters its line is too wide
     /// for, and a cut deeper than its tool's flutes.
@@ -653,6 +746,145 @@ impl<K: Kernel> CamTraceOps<K> for Document<K> {
         Meant::widest(meant.collect())
     }
 
+    fn cam_trace_fades(&self, op: &CamOperation) -> Result<Fades, String> {
+        let OperationKind::Trace {
+            fade_in,
+            fade_out,
+            fade_shape,
+            ..
+        } = &op.kind
+        else {
+            return Err("The operation is not a Trace.".to_owned());
+        };
+        let length = |v| self.cam_value(v, ValueKind::Length);
+        Ok(Fades {
+            fade_in: super::non_negative(length(fade_in)?, "The Fade In")?,
+            fade_out: super::non_negative(length(fade_out)?, "The Fade Out")?,
+            shape: *fade_shape,
+        })
+    }
+
+    fn cam_trace_sweep(
+        &self,
+        op: &CamOperation,
+        sf: &SetupFrame,
+        tool: &Tool,
+    ) -> Option<Result<Toolpath, String>> {
+        if !matches!(op.kind, OperationKind::Trace { sideways, .. }
+            if sideways == crate::cam::Sideways::Off)
+        {
+            return None;
+        }
+        let fades = match self.cam_trace_fades(op) {
+            Ok(fades) if fades.is_none() => return None,
+            Ok(fades) => fades,
+            Err(e) => return Some(Err(e)),
+        };
+        let sweep = || -> Result<Toolpath, String> {
+            let values = self.cam_trace_values(op, tool)?;
+            let outlines = self.cam_trace_outlines(op, sf)?;
+            let bottoms = Self::cam_trace_bottoms(&values, &outlines, sf);
+            let top = self.cam_op_levels(op, sf)?.top;
+            let lines = outlines.contours.iter().zip(&bottoms);
+            let whole = TraceOp {
+                lines: lines
+                    .filter(|(_, bottom)| **bottom < top - 1e-9)
+                    .map(|((line, _), bottom)| TraceLine {
+                        line: line.clone(),
+                        top,
+                        bottom: *bottom,
+                        text: 0,
+                    })
+                    .collect(),
+                sideways: crate::cam::Sideways::Off,
+                step_down: tool.flute_length,
+                heights: Heights {
+                    clearance: top + SWEEP_ABOVE,
+                    retract: top + SWEEP_ABOVE,
+                    feed: None,
+                },
+                // (Where it goes is asked, not how fast.)
+                cutting: Cutting {
+                    spindle_rpm: 1.0,
+                    feed: 1.0,
+                    plunge_feed: 1.0,
+                    ramp_feed: None,
+                },
+                entry: engine::ops::Entry::Plunge,
+                extension: self
+                    .cam_value(&op.tangential_extension, ValueKind::Length)?
+                    .unwrap_or(0.0),
+                one_way: false,
+                repeat: 0,
+                preserve_order: true,
+                order_by_depth: false,
+                hop: None,
+                fades,
+            };
+            engine::ops::trace_sweep(&whole, tool).map_err(|e| e.message)
+        };
+        Some(sweep())
+    }
+
+    fn cam_meant_floors(
+        &self,
+        setup: &CamSetup,
+        sf: &SetupFrame,
+        placed: &[ProgramPlace],
+        program: &Program,
+        grid: &Grid,
+    ) -> Vec<Option<Arc<Vec<f64>>>> {
+        let floor = |place: &ProgramPlace, tool: &Tool| -> Option<Arc<Vec<f64>>> {
+            let op = setup.operations.iter().find(|o| o.id == place.id)?;
+            let sweep = self.cam_trace_sweep(op, sf, tool)?;
+            let found = || -> Result<Vec<f64>, String> {
+                let at = self.cam_place_of(setup, sf, place)?;
+                let toolpath = engine::pattern::placed(&sweep?, at);
+                let (low, high) = toolpath.bounds().ok_or_else(String::new)?;
+                // Out of a block as high as the tool starts: what stays as
+                // high is not cut on purpose at all.
+                let mut map = HeightMap::flat(*grid, low[2] - SWEEP_ABOVE, high[2]);
+                let mut alone = Program::new("", high[2]);
+                // The passes start on a closed line where they come to it
+                // and cut a fade in other stretches: the lines their arcs
+                // are cut by lie beside this sweep's, by the grid's tolerance
+                // at most. So much to every side is meant too, else a node
+                // at the edge of a flat tool would be a gouge as deep as
+                // the line.
+                let aside = SWEEP_ASIDE * grid.chord_tolerance();
+                let round = (0..SWEEP_SIDES).map(|k| {
+                    let (sin, cos) =
+                        (std::f64::consts::TAU * k as f64 / SWEEP_SIDES as f64).sin_cos();
+                    engine::pattern::shifted(&toolpath, [aside * cos, aside * sin])
+                });
+                let sweeps: Vec<Toolpath> = round.collect();
+                for toolpath in std::iter::once(toolpath).chain(sweeps) {
+                    alone.operations.push(ProgramOp {
+                        name: String::new(),
+                        tool: tool.clone(),
+                        spindle_rpm: 0.0,
+                        spindle: SpindleDirection::default(),
+                        coolant: Coolant::default(),
+                        toolpath,
+                        copy: None,
+                        notes: String::new(),
+                    });
+                }
+                cut_program(&alone, &mut map, |_, _| true).map_err(|_| String::new())?;
+                Ok(map.z)
+            };
+            // (Unread, nothing of it is meant.)
+            Some(Arc::new(
+                found().unwrap_or_else(|_| vec![f64::INFINITY; grid.nodes()]),
+            ))
+        };
+        placed
+            .iter()
+            .zip(&program.operations)
+            .map(|(place, made)| floor(place, &made.tool))
+            .collect()
+    }
+
     fn cam_trace_notes(
         op: &CamOperation,
         outlines: &Outlines,
@@ -689,13 +921,14 @@ impl<K: Kernel> CamTraceOps<K> for Document<K> {
                 mm(wide)
             ));
         }
-        let over = bottoms.iter().filter(|b| **b >= top - 1e-9).count();
-        if over > 0 {
-            notes.push(format!(
-                "{over} of the trace's lines {} at its Top or over it and {} not cut.",
-                if over == 1 { "lies" } else { "lie" },
-                if over == 1 { "is" } else { "are" }
-            ));
+        match bottoms.iter().filter(|b| **b >= top - 1e-9).count() {
+            0 => {}
+            1 => notes.push(
+                "1 of the trace's lines lies at its Top or over it and is not cut.".to_owned(),
+            ),
+            plural_count => notes.push(format!(
+                "{plural_count} of the trace's lines lie at its Top or over it and are not cut."
+            )),
         }
         let deepest = bottoms.iter().copied().fold(top, f64::min);
         if top - deepest > tool.flute_length + 1e-6 {

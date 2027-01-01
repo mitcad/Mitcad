@@ -360,6 +360,8 @@ impl<K: Kernel> Document<K> {
                 // The new design has the component's policy (mitcad#6600).
                 policy: true,
                 overlaps: design.state.overlaps_for_links(),
+                // And its mass overrides (mitcad#8185).
+                masses: self.masses_to_link(&design.state, &recorded, true)?,
                 // The component's features that fail stay behind in the new
                 // design (mitcad#7658).
                 failures: self.failures_in(component),
@@ -426,6 +428,11 @@ impl<K: Kernel> Document<K> {
         let path = crate::links::first_path(a, component, None).map_err(invalid)?;
         let inside = subtree(a, component);
         let mut frozen = self.state.clone();
+        // A component of a linked design leaves the link that gives it and
+        // what is in it their masses (mitcad#8185).
+        frozen.own_link_masses(|from| !inside.contains(&from), &|body| {
+            Some(self.overlap_base(body))
+        });
         let mut references = Vec::new();
         self.freeze_outside(&mut frozen, component, &path, &inside, &mut references)?;
         let left = unfreezable(&frozen, &path, &inside, &references);
@@ -3030,6 +3037,7 @@ fn keep_links(
                 policy: l.policy,
                 // In the names of the design it links (mitcad#7242).
                 overlaps: l.overlaps.clone(),
+                masses: l.masses.clone(),
                 // What failed there when it was last read (mitcad#7658).
                 failures: l.failures.clone(),
                 // It is copied with its name (mitcad#7917).
@@ -3042,6 +3050,9 @@ fn keep_links(
             }
             if c.library.is_none() {
                 c.library = def.library.clone();
+                // What its row set, by its parameters there (mitcad#8163).
+                c.row_dimensions =
+                    source.copied_row_dimensions(&def.row_dimensions, &copy.parameters);
             }
             if c.build.is_none() {
                 c.build = def.build.clone();

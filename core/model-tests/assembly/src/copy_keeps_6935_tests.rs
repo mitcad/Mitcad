@@ -3,8 +3,9 @@
 //! mock kernel. A Case whose block a cut leaves in three pieces, which an edit
 //! brought in another order, one piece painted and filleted, one named by a
 //! formula and one with a generated name; and a Lid with a canvas, a decal, an
-//! annotation, a measured mass, a construction set, a timeline group and a
-//! sketch of nested blocks. Inserted as a copy, pasted new and made unique,
+//! annotation, a measured mass, a construction set, a timeline group, a
+//! sketch of nested blocks, a Named Place and a pinned page with links and a
+//! to-do (mitcad#8137). Inserted as a copy, pasted new and made unique,
 //! saved and opened again, the copy has all of it. Then a copy of chosen
 //! parts, a design's one component, datum labels whose letters are in use, and
 //! a design saved with an instance of a block it does not have.
@@ -274,6 +275,24 @@ fn build(
         doc,
         json!({"cmd": "override_mass_properties", "body": body, "mass": 2}),
     );
+    let seat = json!({"body": body, "face": top["face"]});
+    run(
+        doc,
+        json!({"cmd": "add_named_place", "name": "Seat", "target": seat}),
+    );
+    let page = run(
+        doc,
+        json!({"cmd": "add_page", "component": lid, "name": "Assembly notes", "folder": "Notes",
+               "text": "Keep [[Cover]] flat.\n\n- [ ] Grind [[Seat]]"}),
+    );
+    run(
+        doc,
+        json!({"cmd": "pin_page", "id": page["id"], "target": {"item": seat}, "shows": "title"}),
+    );
+    run(
+        doc,
+        json!({"cmd": "set_notebook_pins_visible", "component": lid, "visible": false}),
+    );
     (lid_at, cover)
 }
 
@@ -384,9 +403,49 @@ fn has(doc: &Doc, parent: ComponentUid, above: &[OccurrenceUid], drawn: bool) ->
             })
             .collect()
     };
+    // Its Notebook: each link, pin and Named Place on its own body.
+    let own = |target: &Value| target["item"]["body"] == json!(cover);
+    let notebook = query(doc, json!({"query": "notebook", "component": lid}));
+    let mut pages = Vec::new();
+    for listed in notebook["pages"].as_array().unwrap() {
+        let page = query(doc, json!({"query": "notebook_page", "id": listed["id"]}));
+        let links = page["links"].as_array().unwrap().iter();
+        let links: Vec<Value> = links
+            .map(|l| json!([l["name"], l["state"], l["kind"]]))
+            .collect();
+        let todos = page["todos"].as_array().unwrap().iter();
+        let todos: Vec<Value> = todos
+            .map(|t| {
+                let record = doc.comment(t["id"].as_str().unwrap()).unwrap();
+                assert_eq!(json!(record.text), t["text"]);
+                json!([t["status"], t["text"]])
+            })
+            .collect();
+        assert!(own(&page["links"][0]["target"]), "{page}");
+        assert!(own(&page["pin"]["target"]), "{page}");
+        pages.push(json!([
+            page["name"],
+            page["folder"],
+            page["pin"]["shows"],
+            page["pin"]["lost"],
+            links,
+            todos
+        ]));
+    }
+    let places: Vec<Value> = notebook["places"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            assert_eq!(p["target"]["body"], json!(cover), "{p}");
+            json!([p["name"], p["lost"]])
+        })
+        .collect();
+    let pins_hidden = doc.notebook().hidden_pins.contains(&lid);
     let mut found = json!({
         "case": bodies(case), "lid": bodies(lid), "groups": groups, "sets": sets,
-        "blocks": blocks, "mass": mass,
+        "blocks": blocks, "mass": mass, "pages": pages, "places": places,
+        "pins_hidden": pins_hidden,
     });
     if drawn {
         found["images"] = json!(there("image_references", &["corners"]));
@@ -482,6 +541,20 @@ fn a_design_inserted_as_a_copy_keeps_what_its_components_have() {
     assert_eq!(was["lid"][0][0], "Cover", "{was}");
     assert_eq!(was["blocks"], json!([["Pair", ["Slot"]]]), "{was}");
     assert_eq!(was["mass"], 2.0, "{was}");
+    assert_eq!(
+        was["pages"],
+        json!([[
+            "Assembly notes",
+            "Notes",
+            "title",
+            false,
+            [["Cover", "found", "body"], ["Seat", "found", "place"]],
+            [["open", "Grind [[Seat]]"]]
+        ]]),
+        "{was}"
+    );
+    assert_eq!(was["places"], json!([["Seat", false]]), "{was}");
+    assert_eq!(was["pins_hidden"], true, "{was}");
 
     // The design has a parameter and a block of the same names, the block of
     // the same number too, that are not the file's.
@@ -624,6 +697,7 @@ fn a_copy_of_chosen_parts_keeps_theirs_and_says_what_is_left_out() {
     assert_eq!(doc.image_references().len(), 1);
     assert_eq!(doc.decals().len(), 1);
     assert_eq!(doc.mass_overrides().len(), 1);
+    assert_eq!(doc.notebook().places.len(), 1);
     assert_eq!(doc.construction_sets().len(), 1);
     assert_eq!(doc.timeline_groups().len(), 1);
     assert_eq!(doc.sketch_blocks().len(), 2);
@@ -645,9 +719,33 @@ fn a_copy_of_chosen_parts_keeps_theirs_and_says_what_is_left_out() {
     assert_eq!(doc.image_references().len(), 0);
     assert_eq!(doc.decals().len(), 0);
     assert_eq!(doc.mass_overrides().len(), 0);
+    assert!(doc.notebook().pages.is_empty() && doc.notebook().places.is_empty());
     assert_eq!(doc.construction_sets().len(), 0);
     assert_eq!(doc.timeline_groups().len(), 0);
     assert_eq!(doc.sketch_blocks().len(), 0);
+    let notebook = doc.notebook();
+    assert!(notebook.folders.is_empty() && notebook.hidden_pins.is_empty());
+    assert_eq!(doc.comments().len(), 0, "the to-do of the Lid's page");
+
+    // A page of the Case that is pinned to the Lid comes without the pin.
+    let (case_at, case) = child(&source.doc, ComponentUid::ROOT, "Case");
+    let lid = child(&source.doc, ComponentUid::ROOT, "Lid").1;
+    let page = run(
+        &mut source.doc,
+        json!({"cmd": "add_page", "component": case, "name": "Fit", "text": "- [ ] Try the lid"}),
+    );
+    run(
+        &mut source.doc,
+        json!({"cmd": "pin_page", "id": page["id"], "target": {"component": lid}}),
+    );
+    source.write();
+    let mut doc = Document::new(kernel());
+    let parts = json!({"occurrences": [case_at]});
+    insert(&mut doc, &source.folder, parts);
+    let pages = &doc.notebook().pages;
+    assert_eq!(pages.len(), 1);
+    assert_eq!((pages[0].name.as_str(), &pages[0].pin), ("Fit", &None));
+    assert_eq!(doc.comments().len(), 1);
 }
 
 #[test]

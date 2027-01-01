@@ -1,0 +1,130 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the two roundings of a post's foot end at a ridge of less than 0.573 degrees too
+(W-520, after 0750, 8255 and 8369).
+
+The case: a post of radius 8 on a block whose top is a ridge of 0 and 0.4 degrees, both edges
+of its foot rounded: edges with a tolerance of 0.0033 at R = 1 and 0.0113 at R = 5. With the
+axis over a ridge of 0.2 and 0.3 degrees nothing was built, and by 0.5 with the axis 1 beside
+it the body was not valid.
+
+The cause: each edge of the foot is a contour that ends on the ridge. The ball of a concave
+rounding lies outside the material: it touches one slope up to the ridge, turns about the ridge
+by the angle b between the slopes and touches the other, its contact on the post going on by
+R b. So the blend ends where its contact on the slope comes to the ridge, cut by the face beyond
+(0750). ChFi3d_Builder::ComputeData sees that from the angular tolerance on, 0.01 rad, and
+since 8255 below it for a concave crease of a convex rounding, a valley. A ridge under a concave
+rounding was left out there: the contact went on over the other slope as over a tangent face,
+the two roundings did not end on the ridge, and the tolerance covered R b.
+
+Now ComputeData asks for both (ChFi3d_TurnsAtEndCrease), from 8255's angle on. The ridge has to
+be convex; one that is concave folds towards the ball and is passed as before (2768).
+
+The limit. Past the spine's end the guide goes on straight, along the tangent. In a hole of
+radius r the ball's centre runs on a circle of r - R, and the walk past the end comes to a
+section that only touches that circle, r - R further on. Its last sections lie ever closer, no
+surface approximates them, and the end is lost: with r = 8 the bottom edge of a blind hole
+over a ridge came out not valid from R = 6 on, where (r - R) / R is 0.33, at some places of
+the axis, as it does above 0.573 degrees without this patch. Up to R = 5.8, 0.38, none did. So
+a ridge is asked for only where that is 0.4 or more; in narrower holes all is as before. A
+post's foot, whose ball runs outside the curve, and a straight edge have no such limit.
+
+Not changed: a radius that varies, and chamfers (ChFi3d_CreaseTurnAngle is the angular
+tolerance for them). Nor a foot across a ridge so slight, below some 0.057 degrees, that both its
+edges are one contour, which does not end there: a tolerance of up to 0.0008 R stays.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/patches/8520-chfi3d-foot-s-roundings-end-at-a-ridge-of-less-than-the-angular-tolerance.md.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+@@ -3783,6 +3783,57 @@
+   return false;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_TurnsAtEndCrease
++// purpose  : Whether the ball of Spine's rounding turns about the crease between F and
++//            Fnext that its contact CP came to at an end of the spine (isFirst: its
++//            first), so that the blend ends there. A convex rounding's ball lies inside
++//            the material and turns about a concave crease (W-365), a concave one's lies
++//            outside and turns about a convex crease, a ridge (W-520). Not in a hole so
++//            narrow that the ball's centre runs on a curve of less than two fifths of the
++//            ball's radius: past the spine's end the guide goes on straight, and the walk
++//            comes to a section that only touches that curve before the blend is long
++//            enough for the faces at the end.
++//=======================================================================
++
++static bool ChFi3d_TurnsAtEndCrease(const occ::handle<ChFiDS_Spine>& Spine,
++                                    const ChFiDS_CommonPoint&        CP,
++                                    const TopoDS_Face&               F,
++                                    const TopoDS_Face&               Fnext,
++                                    const bool                       isFirst)
++{
++  const ChFiDS_TypeOfConcavity aCrease = ChFi3d::DefineConnectType(CP.Arc(), F, Fnext, 1.e-5, false);
++  if (Spine->GetTypeOfConcavity() != ChFiDS_Concave)
++  {
++    return aCrease == ChFiDS_Concave;
++  }
++  const occ::handle<ChFiDS_FilSpine> aFil = occ::down_cast<ChFiDS_FilSpine>(Spine);
++  if (aCrease != ChFiDS_Convex || aFil.IsNull() || !aFil->IsConstant())
++  {
++    return false;
++  }
++  // (Of the edge's own curve: at its ends the spine is straight already.)
++  const TopoDS_Edge&  anEdge = Spine->Edges(isFirst ? 1 : Spine->NbEdges());
++  const TopoDS_Vertex aV     = isFirst ? Spine->FirstVertex() : Spine->LastVertex();
++  gp_Pnt              aP;
++  gp_Vec              aD1, aD2;
++  BRepAdaptor_Curve(anEdge).D2(BRep_Tool::Parameter(aV, anEdge), aP, aD1, aD2);
++  if (aD1.Magnitude() <= gp::Resolution())
++  {
++    return false;
++  }
++  // The curvature vector, towards the curve's centre.
++  const gp_Vec aT          = aD1.Normalized();
++  const gp_Vec aCurvature  = (aD2 - aT * aD2.Dot(aT)) / aD1.SquareMagnitude();
++  const double aCurvatureM = aCurvature.Magnitude();
++  if (aCurvatureM <= Precision::Confusion())
++  {
++    return true;
++  }
++  const double anInward = gp_Vec(aP, CP.Point()).Dot(aCurvature / aCurvatureM);
++  return anInward <= 0. || 1. / aCurvatureM - anInward >= 0.4 * aFil->Radius();
++}
++
+ //=======================================================================
+ // function : ComputeData
+ // purpose  : Construction of elementary fillet by path.
+@@ -3822,9 +3873,9 @@
+   // across a kink of a degree: that face cuts the blend, KinkIntoEndFace.
+   // Not a face of an edge of the spine: the blend goes on along it, the
+   // spine's end vertex lying on it further on, past more of its edges.)
+-  // From ChFi3d_CreaseTurnAngle on so too a concave crease into a face that holds
+-  // the spine's end vertex: the ball of a convex rounding does not pass it as if the
+-  // faces were tangent, and the blend ends there (W-365).
++  // From ChFi3d_CreaseTurnAngle on so too a crease into a face that holds the spine's
++  // end vertex and that the ball turns about (ChFi3d_TurnsAtEndCrease): it does not pass
++  // it as if the faces were tangent, and the blend ends there (W-365, W-520).
+   const double aTurnAngle       = ChFi3d_CreaseTurnAngle(Spine, angular);
+   const auto   aKinkIntoEndFace =
+     [&](const ChFiDS_CommonPoint& CP, const TopoDS_Face& F, const TopoDS_Face& Fnext, const bool isFirst) {
+@@ -3832,10 +3883,10 @@
+       {
+         return true;
+       }
+-      return aTurnAngle < angular && Spine->GetTypeOfConcavity() != ChFiDS_Concave
+-             && ChFi3d_KinkIntoEndFaceOfSpine(CP, F, Fnext, Spine, isFirst, myVFMap, myEFMap, aTurnAngle, false)
+-             && !ChFi3d_KinkIntoEndFaceOfSpine(CP, F, Fnext, Spine, isFirst, myVFMap, myEFMap, aTurnAngle, true)
+-             && ChFi3d::DefineConnectType(CP.Arc(), F, Fnext, 1.e-5, false) == ChFiDS_Concave;
++      return aTurnAngle < angular
++             && ChFi3d_KinkIntoEndFaceOfSpine(CP, F, Fnext, Spine, isFirst, myVFMap, myEFMap, aTurnAngle, false)
++             && !ChFi3d_KinkIntoEndFaceOfSpine(CP, F, Fnext, Spine, isFirst, myVFMap, myEFMap, aTurnAngle, true)
++             && ChFi3d_TurnsAtEndCrease(Spine, CP, F, Fnext, isFirst);
+     };
+   // Get offset guide if exists
+   occ::handle<ChFiDS_ElSpine> OffsetHGuide;

@@ -1,6 +1,6 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "A design for tools/ui-scripts/sketch-tangent-end-point.mitcad-ui (mitcad#5277, GitHub mitcad/Mitcad#1714): Sketch1 on XY with two framing points at (-80, -55) and (80, 55) and, apart from each other, the pairs Tangent takes as a curve's end point and a curve. The circles of sketch.add_circle have a fixed centre and a diameter dimension, so the line or arc moves. 1: a circle about (-45, 25), radius 6, and a line from (-33, 20) to (-28, 34). 2: a circle about (-5, 25), radius 6, and an arc about (10, 25) from (14, 25) to (6, 25) over the top. 3: an arc about (-45, 0) from (-39, 0) to (-51, 0) over the top and a line from (-33, -4) to (-26, -14). 4: an ellipse about (-3, 0), major end (5, 0), minor radius 4, and a line from (10, 5) to (16, 14). 5: a standalone point at (40, 22). 6: a rectangle from (32, -6) to (48, 6), whose corners each end two lines. 7: a circle about (40, -22), radius 6, and a line from (40, -28), on the circle, to (47, -38). 8: a circle about (-45, -25), radius 6, and a line from (-33, -30) to (-26, -40). 9: a circle about (-5, -25), radius 6, and a line from (7, -30) to (14, -40)."},
+  {"comment": "A design for tools/ui-scripts/sketch-tangent-end-point.mitcad-ui (mitcad#5277, GitHub mitcad/Mitcad#1714): Sketch1 on XY with two framing points at (-80, -55) and (80, 55) and, apart from each other, the pairs Tangent takes as a curve's end point and a curve. The circles of sketch.add_circle have a fixed centre and a diameter dimension, so the line or arc moves. 1: a circle about (-45, 25), radius 6, and a line from (-33, 20) to (-28, 34). 2: a circle about (-5, 25), radius 6, and an arc about (10, 25) from (14, 25) to (6, 25) over the top. 3: an arc about (-45, 0) from (-39, 0) to (-51, 0) over the top and a line from (-33, -4) to (-26, -14). 4: an ellipse about (-3, 0), major end (5, 0), minor radius 4, and a line from (10, 5) to (16, 14). 5: a standalone point at (40, 22). 6: a rectangle from (32, -6) to (48, 6), whose corners each end two lines. 7: a circle about (40, -22), radius 6, and a line from (40, -28), on the circle, to (47, -38). 8: a circle about (-45, -25), radius 6, and a line from (-33, -30) to (-26, -40). 9: a circle about (-5, -25), radius 6, and a line from (7, -30) to (14, -40). 10: a cubic control point spline (18, 18), (21, 30), (30, 30), (33, 18), whose middle is (25.5, 27), and a line from there to (21, 38)."},
   {"cmd": "sketch.create"},
   {"cmd": "sketch.add_point", "sketch": "F1", "at": [-80, -55]},
   {"cmd": "sketch.add_point", "sketch": "F1", "at": [80, 55]},
@@ -19,5 +19,7 @@
   {"cmd": "sketch.add_circle", "sketch": "F1", "center": [-45, -25], "diameter": 12},
   {"cmd": "sketch.add_line", "sketch": "F1", "start": [-33, -30], "end": [-26, -40]},
   {"cmd": "sketch.add_circle", "sketch": "F1", "center": [-5, -25], "diameter": 12},
-  {"cmd": "sketch.add_line", "sketch": "F1", "start": [7, -30], "end": [14, -40]}
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [7, -30], "end": [14, -40]},
+  {"cmd": "sketch.spline", "sketch": "F1", "degree": 3, "points": [[18, 18], [21, 30], [30, 30], [33, 18]]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [25.5, 27], "end": [21, 38]}
 ]

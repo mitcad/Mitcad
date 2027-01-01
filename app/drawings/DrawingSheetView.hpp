@@ -935,6 +935,13 @@ signals:
   // setTableColumn): the table, the column's key and its new width, sheet
   // mm.
   void tableColumnResized(int id, const QString& column, double width);
+  // The outer edge of the text of the note selected alone dragged
+  // (mitcad#8119): the note and its text's new width, sheet mm.
+  void noteWidthDragged(int id, double width);
+  // The frame of the page of the Notebook selected alone dragged by its
+  // right or lower edge or the corner between them (mitcad#8137): the page
+  // and the frame's new size, sheet mm.
+  void pageFrameDragged(int id, QSizeF size);
   // A custom table's selected row's lower border dragged (mitcad#5430, see
   // setTableRow): the table, the row and its new height, sheet mm.
   void tableRowResized(int id, int row, double height);
@@ -1354,6 +1361,8 @@ private:
     TableColumn,
     SketchEnd,
     TableRow,
+    NoteEdge, // a note's text's outer edge (mitcad#8119)
+    PageFrame, // the frame of a page of the Notebook (mitcad#8137)
     Draft // a drafting entity or a grip (DraftHooks::take, mitcad#7453)
   };
   // The end handle of the one selected drawn line or arc under a sheet
@@ -1403,6 +1412,30 @@ private:
   // pointer over such a border (its resize cursor shown).
   TableBorder m_dragBorder;
   bool m_overTableBorder = false;
+  // The box of the text of the note selected alone (mitcad#8119, the
+  // model's `text_box`) and whether its outer edge, the one away from the
+  // leader, is its right one; false for none. noteEdgeAt: a sheet point on
+  // that edge. Dragged as Drag::NoteEdge, the box where it started in
+  // m_dragBorder.
+  bool noteBox(TableBorder* box, bool* right) const;
+  bool noteEdgeAt(const QPointF& sheet, TableBorder* box, bool* right) const;
+  bool m_dragRight = true;
+  // The frame (sheet mm) of the page of the Notebook selected alone
+  // (mitcad#8137); null for none. pageFrameAt: a sheet point on its right
+  // edge, its lower edge or, both true, their corner. Dragged as
+  // Drag::PageFrame, the frame where it started in m_dragFrame and what is
+  // held in m_dragRight and m_dragLower; draggedFrame is where it goes, its
+  // upper left corner kept.
+  QRectF pageFrame() const;
+  bool pageFrameAt(const QPointF& sheet, bool* right, bool* lower) const;
+  QRectF draggedFrame() const;
+  QRectF m_dragFrame;
+  bool m_dragLower = false;
+  // The pointer over such an edge: its resize cursor, else the arrow.
+  Qt::CursorShape m_overPageFrame = Qt::ArrowCursor;
+  // Where the sheet shows pages of the Notebook, kept out of agents'
+  // pictures (agent::kPrivateAreas).
+  void markPrivateAreas();
   // The selected row's lower border of the custom table setTableRow named
   // (mitcad#5430), while that table is selected alone: the row's top in
   // `top`, its lower border in `bottom`, the table's sides in `left` and

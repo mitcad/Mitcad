@@ -1,0 +1,130 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+The foot of a boss less deep than the ball reaches, rounded up to where the arm ends
+square across the boss's middle (W-318, found with W-286).
+
+Where a boss hangs less deep under an arm than the ball reaches, the ball rolls on the
+boss's end edge, and the rounding is an exact torus (8286, ChFi3d_KPartOnEndEdge). 8286
+takes that torus only where a face at an end of the foot cuts the contact on the
+underside short of that end, by more than the tolerance; elsewhere the ball is walked
+along the edge. Where the arm ends in a plane through the boss's axis, the contact runs
+to the very end of the foot, no face cuts it short, and the walk was taken: nothing was
+built, 0.01 or 1 mm less deep. Within 0.00001 mm, where 8286 takes the torus whatever the
+end, the same body was built.
+
+The end is the ordinary one of a rounding there: the face at the end, continued, cuts the
+torus in the ball's own section, as with a boss as deep as the ball reaches. The torus is
+all that the corner needs. So:
+
+- ChFi3d_LeavesIntoEndFace takes, with AtEnd, a contact too that leaves its face into the
+  face at the end at the end vertex's own section, within the 3D tolerance, the limit by
+  which 8286 tells an end short of it.
+- PerformSetOfKPart asks with AtEnd where no other blend ends at that vertex. Where one
+  does, their corner is made of both, and the ball is walked as before.
+
+Not changed: a foot whose contact runs on past the section of its end vertex, as with an
+arm that ends before the boss's middle, is walked, and so is one round a whole boss.
+
+It needs 8286 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8318.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -33523,48 +33523,53 @@
+ 
+ //=======================================================================
+ // function : ChFi3d_LeavesIntoEndFace
+ // purpose  : (W-286) Whether an analytic blend round a circle leaves its face
+-//            on one side short of an end of the open spine, across an edge into
+-//            a face that holds the end vertex V: that face then cuts the blend
+-//            up to the end (ChFi3d_KPartCutToEnd, or the corner). SDs are the
+-//            pieces of the spine's edge Iedge, the first from that end that has
+-//            any.
++//            on one side short of an end of the open spine, or with AtEnd at
++//            that very end (W-318), across an edge into a face that holds the
++//            end vertex V: that face then cuts the blend up to the end
++//            (ChFi3d_KPartCutToEnd, or the corner), or ends it there (the
++//            corner). SDs are the pieces of the spine's edge Iedge, the first
++//            from that end that has any.
+ //=======================================================================
+ 
+ static bool ChFi3d_LeavesIntoEndFace(const TopOpeBRepDS_DataStructure&                         DStr,
+                                      const occ::handle<ChFiDS_Spine>&                          Spine,
+                                      const int                                                 Iedge,
+                                      const NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& SDs,
+                                      const TopoDS_Vertex&                                      V,
+                                      const ChFiDS_Map&                                         EFMap,
+                                      const ChFiDS_Map&                                         VFMap,
+                                      const double                                              tol3d,
+-                                     const bool                                                isFirst)
++                                     const bool                                                isFirst,
++                                     const bool                                                AtEnd)
+ {
+   if (SDs.IsEmpty() || V.IsNull() || !VFMap.Contains(V))
+   {
+     return false;
+   }
+   const BRepAdaptor_Curve& aSpEdge = Spine->CurrentElementarySpine(Iedge);
+   if (aSpEdge.GetType() != GeomAbs_Circle)
+   {
+     return false;
+   }
+   const bool                          isEndEdge = Iedge == (isFirst ? 1 : Spine->NbEdges());
+   const occ::handle<ChFiDS_SurfData>& P         = isFirst ? SDs.First() : SDs.Last();
+   for (int s = 1; s <= 2; s++)
+   {
+     const ChFiDS_CommonPoint& CP = P->Vertex(isFirst, s);
+     if (!CP.IsOnArc() || CP.IsVertex() || P->Index(s) <= 0 || !EFMap.Contains(CP.Arc()))
+     {
+       continue;
+     }
+-    // (Short of the end: on the end edge, by more than the tolerance.)
++    // (Short of the end: on the end edge, by more than the tolerance. At the
++    // end: at the section of V, within it.)
+     const double f    = aSpEdge.FirstParameter(), l = aSpEdge.LastParameter();
+     const double aTol = tol3d / aSpEdge.Circle().Radius();
+     const double w    = ElCLib::InPeriod(ElCLib::Parameter(aSpEdge.Circle(), CP.Point()), f - M_PI, f + M_PI);
+     const double wIn  = w < f - 0.5 * (2. * M_PI - (l - f)) ? w + 2. * M_PI : w;
+-    if (isEndEdge && (wIn <= f + aTol || wIn >= l - aTol))
++    const double aPastV = w - ElCLib::Parameter(aSpEdge.Circle(), BRep_Tool::Pnt(V));
++    const bool   isAtV  = std::abs(ElCLib::InPeriod(aPastV, -M_PI, M_PI)) <= aTol;
++    if (isEndEdge && (wIn <= f + aTol || wIn >= l - aTol) && !(AtEnd && isAtV))
+     {
+       continue;
+     }
+@@ -33776,7 +33781,8 @@
+   // end of the boss, less deep than the ball reaches. The ball rolls on the
+   // boss's end edge there, and its torus is analytic too
+   // (ChFi3d_KPartOnEndEdge). Taken where a face at an end of the spine cuts the
+-  // rounding, which a walk along that edge does not end at, and where the edge
++  // rounding, which a walk along that edge does not end at, or ends it at the
++  // very end, no other blend meeting it there (W-318), and where the edge
+   // lies within the tolerance of ChFi3d_ContactsAlongFaceEdges of where the ball
+   // would touch the boss: a contact along it, as with a boss a hair deeper. The
+   // walk goes round the boss elsewhere, as before.
+@@ -33832,9 +33838,18 @@
+         {
+           continue;
+         }
+         const TopoDS_Vertex V = isFirst ? Spine->FirstVertex() : Spine->LastVertex();
+-        aRollsOnEdge =
+-          aRollsOnEdge || ChFi3d_LeavesIntoEndFace(DStr, Spine, k, aLSD(k), V, myEFMap, myVFMap, tolapp3d, isFirst);
++        // (Alone at V: with another blend there their corner is made of both.)
++        bool isAlone = true;
++        for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator it(myListStripe); it.More() && isAlone; it.Next())
++        {
++          const occ::handle<ChFiDS_Spine>& aSp = it.Value()->Spine();
++          isAlone = it.Value() == Stripe || aSp.IsNull()
++                    || !(aSp->FirstVertex().IsSame(V) || aSp->LastVertex().IsSame(V));
++        }
++        aRollsOnEdge =
++          aRollsOnEdge
++          || ChFi3d_LeavesIntoEndFace(DStr, Spine, k, aLSD(k), V, myEFMap, myVFMap, tolapp3d, isFirst, isAlone);
+       }
+     }
+     if (!aRollsOnEdge)

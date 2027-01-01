@@ -5,50 +5,46 @@
 //! the values it inherits from the slicer's system presets filled in.
 //! Read only: the slicer's files are never changed.
 //!
-//! The layout, as the slicers' own sources make it (read 27.10.2026):
+//! The layout (as of 27.10.2026):
 //!
-//! - The data folder is named by the slicer's `SLIC3R_APP_KEY`
-//!   (`version.inc` of each: `BambuStudio`, `OrcaSlicer`, `QIDIStudio`).
-//!   `GUI_App::init_app_config` (`src/slic3r/GUI/GUI_App.cpp`) puts it in
-//!   wxWidgets' user data folder, `%APPDATA%\<key>` on Windows and
+//! - The data folder is named by the slicer's key (`BambuStudio`,
+//!   `OrcaSlicer`, `QIDIStudio`). It is in the user's
+//!   application data folder, `%APPDATA%\<key>` on Windows and
 //!   `~/Library/Application Support/<key>` on macOS, and on Linux in
 //!   `$XDG_CONFIG_HOME/<key>`, else `~/.config/<key>`. A Flatpak's
 //!   `XDG_CONFIG_HOME` is `~/.var/app/<app id>/config`: Flathub's
 //!   `com.bambulab.BambuStudio` and `com.orcaslicer.OrcaSlicer`, and
-//!   `io.github.softfever.OrcaSlicer`, the id OrcaSlicer's
-//!   `migrate_flatpak_legacy_datadir` (same file) moves data from.
-//! - User presets are in `<data>/user/<account>/` (`PRESET_USER_DIR`
-//!   `"user"` in `src/libslic3r/Preset.hpp`; the account's id, or
-//!   `DEFAULT_USER_FOLDER_NAME` `"default"` in `PresetBundle.hpp` when no
+//!   `io.github.softfever.OrcaSlicer`, the earlier id, whose data
+//!   OrcaSlicer moves to its present folder.
+//! - User presets are in `<data>/user/<account>/` (the account's id, or
+//!   `default` when no
 //!   one is signed in), one folder per kind: `machine`, `process`,
-//!   `filament` (`PRESET_PRINTER_NAME`, `PRESET_PRINT_NAME`,
-//!   `PRESET_FILAMENT_NAME`), each preset a `.json` file beside its
+//!   `filament`, each preset a `.json` file beside its
 //!   `.info`.
-//! - System presets are in `<data>/system/` (`PRESET_SYSTEM_DIR`), a
+//! - System presets are in `<data>/system/`, a
 //!   folder per vendor; a preset names the one it inherits from by its
 //!   `name` (`inherits`), which may inherit further. Vendors reuse the
 //!   names of their bases (`fdm_machine_common`), so a base is looked for
 //!   in its preset's vendor folder first.
 //!
-//! The slicer's own presets the user enabled (mitcad#871; read in the
-//! sources and checked against installed slicers on 28.10.2026):
+//! The slicer's own presets the user enabled (mitcad#871; checked against
+//! installed slicers on 28.10.2026):
 //!
 //! - `<data>/system/` holds the vendors of the printers the user enabled,
-//!   each whole; the slicer loads its presets from there
-//!   (`load_system_presets_from_json`), the install folder's
-//!   `resources/profiles/` only gives the setup wizard's printer models.
+//!   each whole; the slicer loads its presets from there, the install
+//!   folder's `resources/profiles/` only gives the setup wizard's printer
+//!   models.
 //! - A preset file says whether it is meant to be chosen: `instantiation`
-//!   `"false"` on the bases (`fdm_process_common`, `… @base`), else it is
-//!   (`is_visible = instantiation != "false"`); `type` `machine_model`
+//!   `"false"` on the bases (`fdm_process_common`, `… @base`), else it is;
+//!   `type` `machine_model`
 //!   files are printer models and files without `type` no presets.
 //! - The app config `<data>/<key>.conf` (JSON, then a `# MD5 checksum`
 //!   line) records what the user enabled: `models`, `[{vendor, model,
 //!   nozzle_diameter: "0.2;0.4"}]`, the printers and nozzles, a system
 //!   printer shown when its (inherited) `printer_model` and
-//!   `printer_variant` are among them for its vendor folder
-//!   (`Preset::set_visible_from_appconfig`, `AppConfig::get_variant`);
+//!   `printer_variant` are among them for its vendor folder;
 //!   `filaments`, the names of the filaments shown, to which
-//!   `PresetBundle::load_installed_filaments` adds a printer model's
+//!   the slicer adds a printer model's
 //!   `default_materials` when none listed suits one of its printers.
 //!   Processes have no list: those for a shown printer
 //!   (`compatible_printers`) are shown, and a filament only for the
@@ -108,7 +104,7 @@ impl PresetEnv {
 }
 
 /// The Bambu-family slicers: their dialect, data folder name and Flatpak
-/// app ids (see the module documentation for the sources).
+/// app ids (see the module documentation).
 const SLICERS: [(Dialect, &str, &[&str]); 3] = [
     (
         Dialect::BambuStudio,

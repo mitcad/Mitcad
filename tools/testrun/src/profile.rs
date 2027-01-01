@@ -19,6 +19,14 @@ use crate::options;
 
 /// The runs kept per test.
 pub const KEPT_RUNS: usize = 5;
+/// This many short runs in a row are a test's new length (`keep`).
+pub const SHORT_RUNS: usize = 10;
+/// A run is short beside one that took more than this many times its wall
+/// time and more than this many times its CPU time (`far_shorter`).
+const SHORT_FACTOR: f64 = 5.0;
+/// Only beside a run of at least this wall time, seconds: the plan does not
+/// depend on the tests below it, and their times scatter more.
+const SHORT_BESIDE: f64 = 10.0;
 /// The format of the profile file.
 pub const FORMAT: u32 = 1;
 /// The passes that clear a timing-sensitive mark no failure under load
@@ -112,6 +120,11 @@ pub struct Run {
     /// mitcad#7480).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rerun_of: Option<f64>,
+    /// How much of `wall` the test waited for a processor on a full host
+    /// (`sys::Usage::waited`, W-144), seconds; None where it did not or that
+    /// is not known. The prediction leaves it out (`own_runs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waited: Option<f64>,
 }
 
 /// What the file keeps of one test.
@@ -120,6 +133,22 @@ pub struct TestProfile {
     /// The newest last.
     #[serde(default)]
     pub runs: Vec<Run>,
+    /// The runs that newer ones pushed out of `runs`, the newest last: with
+    /// `runs` the last `SHORT_RUNS` at most. They predict nothing. They tell
+    /// `keep` when this many took the test's length (`since`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub past: Vec<Run>,
+    /// The start of the first of the last `SHORT_RUNS` runs that `past` and
+    /// `runs` held together: from then on the file knows the test's length,
+    /// and `fresher` leaves older runs out. It stays when a real run drops
+    /// short ones and fewer are left.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<u64>,
+    /// The runs since the last of `runs` that were far shorter than one of
+    /// them (`keep`): the test was skipped or took an earlier result. They
+    /// predict nothing until there are `SHORT_RUNS` of them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub short: Vec<Run>,
     /// +10 for each failure, +2 for an environment failure, -1 for each
     /// pass, never below 0.
     #[serde(default)]
@@ -152,6 +181,13 @@ pub struct TestProfile {
     /// a child process, by the key the test gives it (its path, a label).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub files: BTreeMap<String, FileRun>,
+}
+
+impl TestProfile {
+    /// Its last runs, the short ones too but not `past`, the newest last.
+    pub fn all_runs(&self) -> impl DoubleEndedIterator<Item = &Run> {
+        self.runs.iter().chain(&self.short)
+    }
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -415,8 +451,48 @@ pub fn unheld_runs<'r>(runs: &[&'r Run]) -> Vec<&'r Run> {
     }
 }
 
+/// A run that waited for a processor for at most this share of its wall time
+/// tells the test's own length (`own_runs`).
+const HARDLY_WAITED: f64 = 0.05;
+
+/// The length of a run that took `wall` seconds and `waited` some of them for a
+/// processor, beside `usual`, what the test takes without a wait (W-144): the
+/// wait taken out, but never below the usual length for that. The wait is the
+/// time in which any one thread waited, so a test of many threads has gone on
+/// during much of it.
+pub fn own_wall(wall: f64, waited: f64, usual: f64) -> f64 {
+    (wall - waited).max(wall.min(usual))
+}
+
+/// The runs with their own lengths as their wall times (`own_wall`): on a node
+/// with more tests than processors a run takes up to twice its time, which must
+/// not raise what the next one is expected to take. The usual length is the
+/// longest run that hardly waited (`HARDLY_WAITED`), and with none the shortest
+/// run; of the runs that passed, if any did.
+pub fn own_runs(runs: &[&Run]) -> Vec<Run> {
+    let waited = |r: &Run| r.waited.unwrap_or(0.0);
+    let passed = runs.iter().any(|r| r.result == ResultKind::Passed);
+    let telling = || {
+        runs.iter()
+            .filter(move |r| !passed || r.result == ResultKind::Passed)
+    };
+    let usual = telling()
+        .filter(|r| waited(r) <= HARDLY_WAITED * r.wall)
+        .map(|r| r.wall)
+        .reduce(f64::max)
+        .or_else(|| telling().map(|r| r.wall).reduce(f64::min))
+        .unwrap_or(0.0);
+    runs.iter()
+        .map(|&r| Run {
+            wall: own_wall(r.wall, waited(r), usual),
+            ..r.clone()
+        })
+        .collect()
+}
+
 /// The prediction from a test's runs: the p90 of the last runs' wall time
-/// and cores (of those that tell its own length, `unheld_runs` and of these
+/// and cores (without their wait for a processor, `own_runs`, and of those
+/// that tell its own length, `unheld_runs` and of these
 /// `calm_runs`) and of their peak memory (of all of them, times the margin),
 /// or the defaults when there are none. `processors` is ctest's PROCESSORS property, a
 /// floor for the cores.
@@ -433,7 +509,9 @@ pub fn predict(runs: &[Run], processors: f64, defaults: &Defaults) -> Prediction
             known: false,
         };
     }
-    let calm = calm_runs(&unheld_runs(&measured));
+    let own = own_runs(&measured);
+    let own: Vec<&Run> = own.iter().collect();
+    let calm = calm_runs(&unheld_runs(&own));
     let walls: Vec<f64> = calm.iter().map(|r| r.wall).collect();
     let cores: Vec<f64> = calm.iter().map(|r| r.cpu / r.wall.max(0.01)).collect();
     let peaks: Vec<f64> = measured.iter().map(|r| r.peak as f64).collect();
@@ -545,17 +623,16 @@ pub fn update_mark(mark: Mark, run: &Run, threshold: f64) -> Mark {
 /// (below `threshold`), so that the test does not fail by load. The file's
 /// next save drops it (`save_runs`), also for a test that no longer runs.
 pub fn old_mark_goes(profile: &TestProfile, threshold: f64) -> bool {
-    let runs = &profile.runs;
-    let passed = runs.iter().all(|r| r.result == ResultKind::Passed);
+    let passed = profile.all_runs().all(|r| r.result == ResultKind::Passed);
     let failed_calm = |r: &Run| r.result == ResultKind::Failed && r.load < threshold;
     profile.sensitive
         && profile.load_failures == 0
-        && ((passed && runs.len() >= SENSITIVE_CLEAR_PASSES as usize)
-            || runs.iter().any(failed_calm))
+        && ((passed && profile.all_runs().count() >= SENSITIVE_CLEAR_PASSES as usize)
+            || profile.all_runs().any(failed_calm))
 }
 
-/// Adds a run to a test's profile: the run (keeping the last
-/// `KEPT_RUNS`), the score, the sensitivity, the memory kills and a UI
+/// Adds a run to a test's profile: the run (`keep`: the last
+/// `KEPT_RUNS`, the short ones apart), the score, the sensitivity, the memory kills and a UI
 /// entry's room. A UI entry's failure beside others that its run passes
 /// with fewer beside it (a contention failure) counts +2 as other
 /// environment failures, not +10.
@@ -563,7 +640,7 @@ pub fn record(profile: &mut TestProfile, run: Run, sensitive_load: f64) {
     if run.result == ResultKind::NotRun {
         return;
     }
-    let previous = profile.runs.last();
+    let previous = profile.all_runs().next_back();
     let contended = previous.and_then(|p| concurrency::contention(p, &run));
     let (room, room_passes) =
         concurrency::update_room(profile.ui_room, profile.room_passes, previous, &run);
@@ -586,19 +663,61 @@ pub fn record(profile: &mut TestProfile, run: Run, sensitive_load: f64) {
     if run.result == ResultKind::KilledForMemory {
         profile.memory_kills += 1;
     }
-    profile.runs.push(run);
-    if profile.runs.len() > KEPT_RUNS {
-        let extra = profile.runs.len() - KEPT_RUNS;
-        profile.runs.drain(..extra);
+    keep(profile, run);
+}
+
+/// Whether `run` is far shorter than `long`, a run that passed: in wall time
+/// and in CPU time, so that neither a stall nor a full host makes the longer
+/// one long. A CPU time of 0 in `long` was not measured and tells nothing.
+fn far_shorter(run: &Run, long: &Run) -> bool {
+    long.result == ResultKind::Passed
+        && long.wall >= SHORT_BESIDE
+        && run.wall * SHORT_FACTOR < long.wall
+        && run.cpu * SHORT_FACTOR < long.cpu
+}
+
+/// Puts a run, newer than all kept ones, into a test's history. One far
+/// shorter than a kept run did not do the test's work: it was skipped (no
+/// DRAWEXE in the build: `geometry.draw_shared.a`, 1.2 s beside 69 s) or took
+/// an earlier result (`cli.simulation_loudspeaker_long`, 2 s beside 91 s). It
+/// is held apart in `TestProfile::short`, where it pushes no real run out. A
+/// real run drops the short ones, also those that were kept before the first
+/// real one. `SHORT_RUNS` short ones with no real one between them are the
+/// test's length from then on: it has become faster. What the newest
+/// `KEPT_RUNS` push out stays in `TestProfile::past` for a while, and
+/// `TestProfile::since` moves on whenever the two hold `SHORT_RUNS`.
+fn keep(profile: &mut TestProfile, run: Run) {
+    if profile.runs.iter().any(|kept| far_shorter(&run, kept)) {
+        profile.short.push(run);
+        if profile.short.len() < SHORT_RUNS {
+            return;
+        }
+        profile.past.clear();
+        profile.runs = std::mem::take(&mut profile.short);
+    } else {
+        profile.short.clear();
+        profile.past.retain(|kept| !far_shorter(kept, &run));
+        profile.runs.retain(|kept| !far_shorter(kept, &run));
+        profile.runs.push(run);
+    }
+    let extra = profile.runs.len().saturating_sub(KEPT_RUNS);
+    profile.past.extend(profile.runs.drain(..extra));
+    let extra = profile.past.len().saturating_sub(SHORT_RUNS - KEPT_RUNS);
+    profile.past.drain(..extra);
+    if profile.past.len() + profile.runs.len() >= SHORT_RUNS {
+        profile.since = profile.past.first().map(|first| first.when);
     }
 }
 
 /// A test's histories of two profile files as one, the newer of each
 /// (mitcad#4759, the runner's `--profiles-also`): each of its files' newest
 /// run of the two (`TestProfile::files`), and its runs of both in the order
-/// they started, the newest `KEPT_RUNS` (a run both have once). Its other
-/// fields stay `own`'s. The corpus run on a cluster node predicts by the
-/// nodes' profiles, which learn only while the corpus runs on a node: in
+/// they started, the newest `KEPT_RUNS` with the short ones apart (`keep`; a run both
+/// have once). The runs in `TestProfile::past` count too. Once a file has had
+/// `SHORT_RUNS` that are the test's length, the runs from before them
+/// (`TestProfile::since`) count no more, however long they were; fewer short
+/// ones do not push a long one out. Its other fields stay `own`'s.
+/// The corpus run on a cluster node predicts by the nodes' profiles, which learn only while the corpus runs on a node: in
 /// bundle-dev-866, the first run there in twelve days, their largest
 /// design peak was 1.6 GiB where this machine's profiles had 3.6 GiB, so
 /// that design's children got a 4 GiB data limit (their test's floor)
@@ -610,15 +729,33 @@ pub fn fresher(own: &mut TestProfile, other: &TestProfile) {
             own.files.insert(key.clone(), *run);
         }
     }
-    for run in &other.runs {
-        if !own.runs.contains(run) {
-            own.runs.push(run.clone());
+    let history = |p: &TestProfile| -> Vec<Run> {
+        let past = p.past.iter();
+        past.chain(p.all_runs()).cloned().collect()
+    };
+    let mut all = history(own);
+    let before = all.len();
+    for run in history(other) {
+        if !all.contains(&run) {
+            all.push(run);
         }
     }
-    own.runs.sort_by_key(|run| run.when);
-    if own.runs.len() > KEPT_RUNS {
-        let extra = own.runs.len() - KEPT_RUNS;
-        own.runs.drain(..extra);
+    if all.len() == before {
+        return;
+    }
+    // A file knows the test's length without the other's runs from before its
+    // `since`: a long one of them would make a speed-up that this file has
+    // accepted short again.
+    let since = own.since.max(other.since);
+    all.retain(|run| since.is_none_or(|since| run.when >= since));
+    // In the order they started, as if one file had recorded them all.
+    all.sort_by_key(|run| run.when);
+    own.past.clear();
+    own.runs.clear();
+    own.short.clear();
+    own.since = since;
+    for run in all {
+        keep(own, run);
     }
 }
 
@@ -829,6 +966,7 @@ mod tests {
             beside: None,
             child_seconds: None,
             rerun_of: None,
+            waited: None,
         }
     }
 
@@ -959,6 +1097,33 @@ mod tests {
         assert!((p.cores - 2.0).abs() < 1e-9);
         assert_eq!(p.memory_raw, (460.0 * MIB) as u64);
         assert_eq!(p.memory, (460.0 * MIB * 1.25) as u64);
+    }
+
+    #[test]
+    fn a_run_that_waited_for_a_processor_does_not_raise_the_time() {
+        let waited = |wall: f64, cpu: f64, waited: f64| Run {
+            waited: Some(waited),
+            ..run(ResultKind::Passed, wall, cpu, 100.0)
+        };
+        let calm = run(ResultKind::Passed, 100.0, 90.0, 100.0);
+        let wall = |runs: &[Run]| predict(runs, 0.0, &DEFAULTS).wall;
+        // Twice its time on a full node, and of many threads, one of which
+        // waited nearly always: still what it takes on a calm one.
+        assert!((wall(&[calm.clone(), waited(203.0, 95.0, 103.0)]) - 100.0).abs() < 1e-9);
+        assert!((wall(&[calm.clone(), waited(203.0, 95.0, 200.0)]) - 100.0).abs() < 1e-9);
+        // The cores it kept busy are those of its own length too.
+        let p = predict(&[waited(200.0, 90.0, 100.0)], 0.0, &DEFAULTS);
+        assert!((p.cores - 0.45).abs() < 1e-9, "{p:?}");
+        let p = predict(&[calm.clone(), waited(200.0, 90.0, 100.0)], 0.0, &DEFAULTS);
+        assert!((p.cores - 0.9).abs() < 1e-9, "{p:?}");
+        // With no calm run left the shortest one is the measure.
+        let full = [waited(150.0, 90.0, 140.0), waited(210.0, 90.0, 200.0)];
+        assert!((wall(&full) - 150.0).abs() < 1e-9);
+        // What it took longer without waiting counts.
+        let grown = [waited(300.0, 280.0, 20.0), waited(300.0, 280.0, 20.0)];
+        assert!((wall(&grown) - 300.0).abs() < 1e-9);
+        let grown = [calm, grown[0].clone(), grown[1].clone()];
+        assert!((wall(&grown) - 280.0).abs() < 1e-9);
     }
 
     #[test]
@@ -1359,6 +1524,48 @@ mod tests {
         let before = node.clone();
         fresher(&mut node, &TestProfile::default());
         assert_eq!(node, before);
+
+        // Short runs (W-708): ten in a row in one file are the test's length
+        // also beside an older long run of the other, whichever file is its
+        // own; nine are not, nor ten with the long run among them.
+        let ran = |runs: &[(u64, f64)]| {
+            let mut test = TestProfile::default();
+            for &(when, wall) in runs {
+                let run = Run {
+                    when,
+                    ..run(ResultKind::Passed, wall, 2.0 * wall, 100.0)
+                };
+                record(&mut test, run, 0.7);
+            }
+            test
+        };
+        let walls = |own: &TestProfile, other: &TestProfile| -> Vec<f64> {
+            let mut own = own.clone();
+            fresher(&mut own, other);
+            own.runs.iter().map(|r| r.wall).collect()
+        };
+        let quick: Vec<(u64, f64)> = (20..30).map(|when| (when, 10.0)).collect();
+        let faster = ran(&[&[(5, 100.0)][..], &quick[..]].concat());
+        let older = ran(&[(10, 100.0)]);
+        assert_eq!(walls(&faster, &older), [10.0; KEPT_RUNS]);
+        assert_eq!(walls(&older, &faster), [10.0; KEPT_RUNS]);
+        assert_eq!(walls(&ran(&quick[1..]), &older), [100.0]);
+        assert_eq!(walls(&faster, &ran(&[(25, 100.0)])), [100.0]);
+        // A slower run after the speed-up does not start the count again.
+        let slower = ran(&[&[(5, 100.0)][..], &quick[..], &[(30, 25.0), (31, 10.0)]].concat());
+        assert_eq!(walls(&slower, &older), [10.0, 10.0, 10.0, 25.0, 10.0]);
+        assert_eq!(walls(&older, &slower), [10.0, 10.0, 10.0, 25.0, 10.0]);
+        // Nor is the speed-up lost when the next real run drops the reused
+        // results among the ten, or all of them (W-766).
+        let mixed = [12.0, 2.0, 12.0, 2.0, 12.0, 2.0, 12.0, 2.0, 12.0, 12.0];
+        for (ten, left) in [(mixed, KEPT_RUNS), ([2.0; 10], 1)] {
+            let mut runs = vec![(5, 100.0)];
+            runs.extend((20..30).zip(ten));
+            runs.push((40, 12.0));
+            let dropped = ran(&runs);
+            assert_eq!(walls(&dropped, &older), vec![12.0; left]);
+            assert_eq!(walls(&older, &dropped), vec![12.0; left]);
+        }
     }
 
     /// A passed run of `wall` s and `cpu` s of CPU time at its host's
@@ -1442,5 +1649,59 @@ mod tests {
         runs.push(at_load(24.0, 23.0, 278.0, 0.20));
         let p = predict(&runs, 0.0, &DEFAULTS);
         assert!(p.wall > 24.0 && p.cores < 1.0, "{} {}", p.wall, p.cores);
+    }
+
+    #[test]
+    fn a_reused_result_does_not_replace_a_real_run() {
+        let long = || at_load(91.4, 904.5, 575.0, 0.48);
+        let reused = || at_load(1.9, 2.3, 191.0, 0.14);
+        let wall = |p: &TestProfile| predict(&p.runs, 0.0, &DEFAULTS).wall;
+        let add = |p: &mut TestProfile, run: Run, times: usize| {
+            for _ in 0..times {
+                record(p, run.clone(), 0.7);
+            }
+        };
+
+        // Reused among real ones: cli.simulation_loudspeaker_long. A skipped
+        // run (geometry.draw_shared.a without DRAWEXE) counts as one.
+        let mut test = TestProfile::default();
+        add(&mut test, long(), 1);
+        add(&mut test, reused(), SHORT_RUNS - 2);
+        let skipped = Run {
+            result: ResultKind::Skipped,
+            ..at_load(1.2, 0.1, 27.0, 0.32)
+        };
+        add(&mut test, skipped, 1);
+        assert_eq!((test.runs.len(), test.short.len()), (1, SHORT_RUNS - 1));
+        assert_eq!(wall(&test), 91.4);
+        // A real run between them starts their count again.
+        add(&mut test, long(), 1);
+        add(&mut test, reused(), SHORT_RUNS - 1);
+        assert_eq!(test.runs, vec![long(), long()]);
+
+        // A real speed-up: the tenth short run in a row is the test's length.
+        add(&mut test, reused(), 1);
+        assert_eq!(test.runs, vec![reused(); KEPT_RUNS]);
+        assert!(test.short.is_empty());
+        assert_eq!(wall(&test), 1.9);
+
+        // The first run a reused one: the first real run replaces it.
+        let mut test = TestProfile::default();
+        add(&mut test, reused(), 1);
+        assert_eq!(wall(&test), 1.9);
+        add(&mut test, long(), 1);
+        add(&mut test, reused(), 1);
+        assert_eq!(test.runs, vec![long()]);
+
+        // Quicker by less, or in wall time alone (the CPU time says that it
+        // did its work): a run as any other.
+        for quicker in [
+            at_load(20.0, 170.0, 575.0, 0.2),
+            at_load(15.0, 900.0, 575.0, 0.2),
+        ] {
+            add(&mut test, quicker.clone(), 1);
+            assert_eq!(test.runs.last(), Some(&quicker));
+            assert!(test.short.is_empty());
+        }
     }
 }

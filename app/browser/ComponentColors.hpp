@@ -61,22 +61,43 @@ inline int componentColorIndex(const QVector<DocumentSnapshot::Component>& compo
   return -1;
 }
 
+// componentColorIndex of every component but the root, by its uid, in one
+// pass: for whoever asks for each body, row or cell (componentColorIndex
+// searches the components each time). One that is not in it has none, -1.
+inline QHash<QString, int> componentColorIndices(const QVector<DocumentSnapshot::Component>& components) {
+  QHash<QString, int> indices;
+  indices.reserve(components.size());
+  for (int i = 1; i < components.size(); ++i) {
+    indices.insert(components[i].uid, components[i].color >= 0 ? components[i].color : i - 1);
+  }
+  const QHash<QString, int> own = indices;
+  for (int i = 1; i < components.size(); ++i) {
+    if (!components[i].variantsOf.isEmpty()) {
+      indices.insert(components[i].uid, own.value(components[i].variantsOf, -1));
+    }
+  }
+  return indices;
+}
+
 // The root's colour where every component is drawn in its own (mitcad#1876:
 // the Browser's bars): the default orange the section caps and Component
 // Colors give the root's bodies.
 inline QColor rootComponentColor() { return viewColor(ColorRole::SectionCap, false); }
 
 // The colour of a component's rows in the Browser (mitcad#1876): its
-// timeline colour (componentColorIndex) on a light or a dark surface, the
-// root's orange for the root; invalid for a component the snapshot does not
-// have.
-inline QColor componentRowColor(const QVector<DocumentSnapshot::Component>& components, const QString& uid,
-                                bool dark = false) {
+// timeline colour (`index`, its componentColorIndex) on a light or a dark
+// surface, the root's orange for the root; invalid for a component the
+// snapshot does not have.
+inline QColor componentRowColor(const QVector<DocumentSnapshot::Component>& components, const QString& uid, bool dark,
+                                int index) {
   if (uid == QLatin1String("C0") || (!components.isEmpty() && components.first().uid == uid)) {
     return rootComponentColor();
   }
-  const int index = componentColorIndex(components, uid);
   return index >= 0 ? componentColor(index, dark) : QColor();
+}
+inline QColor componentRowColor(const QVector<DocumentSnapshot::Component>& components, const QString& uid,
+                                bool dark = false) {
+  return componentRowColor(components, uid, dark, componentColorIndex(components, uid));
 }
 
 // Component Colors' grouping (mitcad#5523, View › Component Colors): which
@@ -132,7 +153,7 @@ class ComponentColorGroups {
 public:
   ComponentColorGroups(const QVector<DocumentSnapshot::Component>& components,
                        const QVector<DocumentSnapshot::Occurrence>& occurrences, ComponentColorGrouping grouping)
-      : m_components(components), m_grouping(grouping) {
+      : m_indices(componentColorIndices(components)), m_grouping(grouping) {
     int place = 0;
     for (int i = 0; i < occurrences.size(); ++i) {
       const DocumentSnapshot::Occurrence& top = occurrences[i];
@@ -149,7 +170,7 @@ public:
   // root). An occurrence the snapshot does not have keeps its component's
   // color.
   int index(const QString& component, const QString& occurrence) const {
-    const int own = componentColorIndex(m_components, component);
+    const int own = m_indices.value(component, -1);
     if (m_grouping == ComponentColorGrouping::Component || occurrence.isEmpty()) {
       return own;
     }
@@ -161,7 +182,7 @@ public:
     }
     case ComponentColorGrouping::TopLevelComponent: {
       const auto found = m_topComponent.constFind(top);
-      return found != m_topComponent.cend() ? componentColorIndex(m_components, found.value()) : own;
+      return found != m_topComponent.cend() ? m_indices.value(found.value(), -1) : own;
     }
     case ComponentColorGrouping::TopLevelOccurrence: {
       const auto found = m_topPlace.constFind(top);
@@ -193,7 +214,7 @@ private:
     }
   }
 
-  QVector<DocumentSnapshot::Component> m_components;
+  QHash<QString, int> m_indices;          // every component's index (componentColorIndices)
   ComponentColorGrouping m_grouping;
   QHash<QString, int> m_place;            // every occurrence's path: its place
   QHash<QString, QString> m_topComponent; // a root-level occurrence's uid: its component

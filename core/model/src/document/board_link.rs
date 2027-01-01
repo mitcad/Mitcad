@@ -142,10 +142,20 @@ pub(super) fn board_digest(text: &str, file: &Path, options: &BoardLink) -> Stri
 /// The digest a linked file has now: a design's, or a board's
 /// ([`board_digest`]).
 pub(super) fn current_digest(file: &Path, link: &ExternalLink) -> std::io::Result<String> {
+    digest_of_file(file, &link.digest, link.board.as_ref())
+}
+
+/// The digest `file` has now for a link that recorded `kept`: a board's
+/// with its options, else a design's.
+pub(super) fn digest_of_file(
+    file: &Path,
+    kept: &str,
+    board: Option<&BoardLink>,
+) -> std::io::Result<String> {
     let text = std::fs::read_to_string(file)?;
-    Ok(match &link.board {
+    Ok(match board {
         Some(options) => board_digest(&text, file, options),
-        None => super::design_digest::digest_now(&link.digest, &text),
+        None => super::design_digest::digest_now(kept, &text),
     })
 }
 
@@ -351,6 +361,7 @@ impl<K: Kernel> Document<K> {
                 references: None,
                 policy: false,
                 overlaps: Vec::new(),
+                masses: Vec::new(),
                 failures: Vec::new(),
                 naming: None,
             });

@@ -297,6 +297,7 @@ fn reads_body(read: &Read, body: BodyUid) -> bool {
         | Read::Pieces(..)
         | Read::PrintLayer(..)
         | Read::WallFlange(..)
+        | Read::Placing(..)
         | Read::Flexed(..)
         | Read::Gravity(..)
         | Read::Density(..)

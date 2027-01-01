@@ -66,6 +66,7 @@
 
 #include "../framework/Appearances.hpp"
 #include "../framework/Dialogs.hpp"
+#include "../framework/FitToScreen.hpp"
 #include "../framework/LengthUnits.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/PanelTree.hpp"
@@ -1512,10 +1513,8 @@ void CamMachinesDialog::editMachine() {
   auto* saveAsMine = new QPushButton(tr("Save as My Post…"));
   saveAsMine->setObjectName(QStringLiteral("camMachineSaveAsMyPost"));
   saveAsMine->setToolTip(tr("Copies the controller's post into a post of your own that updates never change"));
-  connect(saveAsMine, &QPushButton::clicked, &dialog, [this, &dialog, controller, lathe] {
-    Host host = m_design;
-    host.library = m_host.library;
-    const QString kept = saveAsMyPost(&dialog, host, controller->currentData().toString(), controller->currentText());
+  // The post kept, by Save as My Post or from a file, chosen.
+  const auto choosePost = [this, controller, lathe](const QString& kept) {
     if (kept.isEmpty()) {
       return;
     }
@@ -1546,12 +1545,37 @@ void CamMachinesDialog::editMachine() {
     }
     controller->setCurrentIndex(index);
     qInfo().noquote() << QStringLiteral("CAM machine controller: %1, a post of your own").arg(kept);
+  };
+  auto* importMine = new QPushButton(tr("Import Post…"));
+  importMine->setObjectName(QStringLiteral("camMachineImportPost"));
+  importMine->setToolTip(tr("Adds a post of your own from a post file and chooses it"));
+  auto* exportMine = new QPushButton(tr("Export Post…"));
+  exportMine->setObjectName(QStringLiteral("camMachineExportPost"));
+  exportMine->setToolTip(tr("Writes the chosen post of your own to a file, to share it"));
+  const auto postHost = [this] {
+    Host host = m_design;
+    host.library = m_host.library;
+    return host;
+  };
+  connect(saveAsMine, &QPushButton::clicked, &dialog, [&dialog, controller, postHost, choosePost] {
+    choosePost(saveAsMyPost(&dialog, postHost(), controller->currentData().toString(), controller->currentText()));
   });
+  connect(importMine, &QPushButton::clicked, &dialog,
+          [&dialog, lathe, postHost, choosePost] { choosePost(importPost(&dialog, postHost(), lathe)); });
+  connect(exportMine, &QPushButton::clicked, &dialog,
+          [&dialog, controller, postHost] { exportPost(&dialog, postHost(), controller->currentData().toString()); });
   auto* controllerRow = new QHBoxLayout;
   controllerRow->setContentsMargins(0, 0, 0, 0);
   controllerRow->addWidget(controller, 1);
   controllerRow->addWidget(saveAsMine);
   form->addRow(tr("Controller"), controllerRow);
+  // A post file in and out (GitHub #1977).
+  auto* postFileRow = new QHBoxLayout;
+  postFileRow->setContentsMargins(0, 0, 0, 0);
+  postFileRow->addStretch(1);
+  postFileRow->addWidget(importMine);
+  postFileRow->addWidget(exportMine);
+  form->addRow(QString(), postFileRow);
   // Lengths and feeds in the design's unit (mitcad#6456); a field left as
   // shown keeps the stored length exactly (readLength).
   const auto inUnit = [this](double value) { return fieldLengthInUnit(value, m_host.lengthUnit); };
@@ -1597,6 +1621,13 @@ void CamMachinesDialog::editMachine() {
   QLineEdit* rapid = lengthField(QStringLiteral("camMachineRapid"), numberOf(body, "rapid_feed"),
                                  tr("The rapid rate, a length per minute, for the time estimates"));
   form->addRow(tr("Fastest Feed per Minute"), maxFeed);
+  // A mill's or a router's slower Z axis (mitcad#8003); empty, as X and Y.
+  QLineEdit* maxFeedZ = optionalLengthField(
+      QStringLiteral("camMachineMaxFeedZ"), body.value(QStringLiteral("max_feed_z")),
+      tr("The fastest feed up or down, a ramp's part too, a length per minute; empty: Fastest Feed per Minute"));
+  maxFeedZ->setPlaceholderText(tr("As X and Y"));
+  form->addRow(tr("Maximum Z feed per minute"), maxFeedZ);
+  form->setRowVisible(maxFeedZ, !lathe);
   form->addRow(tr("Rapid Rate per Minute"), rapid);
   // The machine time: how fast the axes speed up
   // and how far a corner may be rounded (G64 P); empty, the defaults.
@@ -1613,6 +1644,13 @@ void CamMachinesDialog::editMachine() {
       tr("How far a corner may be rounded to keep speed (G64 P), for the machine time; empty: %1").arg(defaultCorner));
   cornerTolerance->setPlaceholderText(defaultCorner);
   form->addRow(tr("Acceleration (mm/s²)"), acceleration);
+  const QJsonValue accelZValue = body.value(QStringLiteral("acceleration_z"));
+  QLineEdit* accelerationZ = field(
+      QStringLiteral("camMachineAccelerationZ"), accelZValue.isDouble() ? plain(accelZValue.toDouble()) : QString(),
+      tr("How fast the Z axis speeds up and slows down (mm/s²), for the machine time; empty: the Acceleration"));
+  accelerationZ->setPlaceholderText(tr("As X and Y"));
+  form->addRow(tr("Z acceleration (mm/s²)"), accelerationZ);
+  form->setRowVisible(accelerationZ, !lathe);
   form->addRow(tr("Corner Tolerance"), cornerTolerance);
   form->setRowVisible(acceleration, !lathe);
   form->setRowVisible(cornerTolerance, !lathe);
@@ -1648,7 +1686,7 @@ void CamMachinesDialog::editMachine() {
   changer->setToolTip(tr("Who changes the tools: the operator, or the controller's changer"));
   form->addRow(tr("Tool Changer"), changer);
   // Where the spindle goes straight up to (G53) before each tool change and
-  // at the end, on the posts that write it (LinuxCNC, Mach3, Mach4):
+  // at the end, on the posts that write it (LinuxCNC, Mach3, Mach4, Centroid CNC12):
   // empty, machine zero.
   const QJsonValue changeZ = body.value(QStringLiteral("tool_change_z"));
   QLineEdit* toolChangeZ = optionalLengthField(
@@ -1950,7 +1988,11 @@ void CamMachinesDialog::editMachine() {
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   auto* tabs = new QTabWidget;
   tabs->tabBar()->setObjectName(QStringLiteral("camMachineTabs"));
-  tabs->addTab(machinePage, tr("Machine"));
+  auto* machineScroll = new FittingScrollArea;
+  machineScroll->setWidgetResizable(true);
+  machineScroll->setFrameShape(QFrame::NoFrame);
+  machineScroll->setWidget(machinePage);
+  tabs->addTab(machineScroll, tr("Machine"));
   // The zones' Y on a lathe with a Y axis, as the form has it when a zone
   // is shown or edited (mitcad#2412).
   const auto latheYAxis = [lathe, liveTools, yAxis] { return lathe && liveTools->isChecked() && yAxis->isChecked(); };
@@ -2244,6 +2286,28 @@ void CamMachinesDialog::editMachine() {
       }
     }
     if (!lathe) {
+      double feedZ = 0.0;
+      if (maxFeedZ->text().trimmed().isEmpty()) {
+        body.remove(QStringLiteral("max_feed_z"));
+      } else if (!readLength(maxFeedZ, &feedZ) || !std::isfinite(feedZ) || feedZ <= 0.0) {
+        tabs->setCurrentIndex(0);
+        message->setText(tr("The Maximum Z feed per minute must be a length above zero, or empty."));
+        return;
+      } else {
+        body.insert(QStringLiteral("max_feed_z"), feedZ);
+      }
+      const QString typedAccelZ = accelerationZ->text().trimmed();
+      bool accelZOk = false;
+      const double accelZ = typedAccelZ.toDouble(&accelZOk);
+      if (typedAccelZ.isEmpty()) {
+        body.remove(QStringLiteral("acceleration_z"));
+      } else if (!accelZOk || !std::isfinite(accelZ) || accelZ <= 0.0) {
+        tabs->setCurrentIndex(0);
+        message->setText(tr("The Z acceleration must be a number of mm/s² above zero, or empty."));
+        return;
+      } else {
+        body.insert(QStringLiteral("acceleration_z"), accelZ);
+      }
       const QString typedAccel = acceleration->text().trimmed();
       bool accelOk = false;
       const double accel = typedAccel.toDouble(&accelOk);
@@ -2398,6 +2462,7 @@ void CamMachinesDialog::editMachine() {
     dialog.accept();
   });
   prepareModal(&dialog);
+  fitWindowToContents(&dialog);
   if (execDialog(&dialog) != QDialog::Accepted) {
     return;
   }

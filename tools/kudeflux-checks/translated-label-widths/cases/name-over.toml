@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: MIT
+about = "a name that fits in English and not in the language; the finding is on the changed line, after text that is not ASCII"
+want = [{ line = 12, message = "The label \"Предпочитания\" of tools.preferences in the language bg is 78 pixels wide and has room for 75 under its icon, so the toolbar cuts it. Give the command a short label in app/framework/RibbonLabels.cpp and translate that; its name stays whole elsewhere." }]
+
+[[args]]
+path = "app/translations/mitcad_bg.ts"
+before = '''
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="bg">
+<context>
+    <name>mitcad::ViewController</name>
+    <message>
+        <source>Settings…</source>
+        <translation>Настройки…</translation>
+    </message>
+    <message>
+        <source>Preferences…</source>
+        <translation>Настройки…</translation>
+    </message>
+</context>
+</TS>
+'''
+text = '''
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="bg">
+<context>
+    <name>mitcad::ViewController</name>
+    <message>
+        <source>Settings…</source>
+        <translation>Настройки…</translation>
+    </message>
+    <message>
+        <source>Preferences…</source>
+        <translation>Предпочитания…</translation>
+    </message>
+</context>
+</TS>
+'''
+
+[host.files]
+"app/framework/RibbonLabels.cpp" = '''
+const std::pair<const char*, const char*> kShortLabels[] = {
+};
+const std::pair<const char*, const char*> kEdgeNameLabels[] = {
+};
+'''
+"app/view/ViewController.cpp" = '''
+namespace mitcad {
+void ViewController::registerCommands() {
+  CommandDef preferences;
+  preferences.id = QStringLiteral("tools.preferences");
+  preferences.name = tr("Preferences…");
+  m_registry.add(preferences);
+}
+} // namespace mitcad
+'''
+"app/resources/layout/default.json" = '''
+{"unplaced": ["tools.preferences"]}
+'''

@@ -5,7 +5,7 @@
 # mitcad/Mitcad#1438), on sketch-point-alignment.json (Sketch1: a slanted
 # line c1 from (10, 10) to (30, 20) with its end p3 at (30, 20); free
 # points p4 at (50, 40) and p5 at (70, 15)):
-#   1. Point Alignment is off by default; checked, a Center Diameter
+#   1. Point Alignment is on by default (mitcad#8066); a Center Diameter
 #      Circle's pointer rests on c1's end p3 (acquired), and the centre
 #      clicked beside p3's plumb guide lands on it and gets Vertical with
 #      p3, in the circle's one undo step, highlighted for a moment; the
@@ -55,9 +55,7 @@ dblclick-logged '^Timeline Sketch1 at '
 wait-log '^Editing sketch F1 \(Sketch1\)'
 key F6
 wait-idle
-expect-widget-property paletteAlignment checked false
-button '^Point Alignment$' paletteAlignment
-wait-log '^Snap to point alignment on$'
+# On without a stored choice (mitcad#8066, GitHub mitcad/Mitcad#2123).
 expect-widget-property paletteAlignment checked true
 capture-undo-depth baseline
 
@@ -202,6 +200,7 @@ mark
 button '^Point Alignment$' paletteAlignment
 wait-log '^Snap to point alignment off$'
 expect-widget-property paletteAlignment checked false
+expect-setting sketch/pointAlignment false
 command sketch.circle
 wait-log '^Sketch tool Center Diameter Circle$'
 wait-idle

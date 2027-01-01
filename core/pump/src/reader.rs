@@ -54,6 +54,39 @@ pub struct ImpellerReading {
     /// One blade's ends at the channel's middle.
     pub inlet_end: BladeEnd,
     pub outlet_end: BladeEnd,
+    /// The axis (unit) about which the blades' angles are given, by the
+    /// right-hand rule.
+    pub spin: Vec3,
+    /// The diameter at which every second blade begins; none when all begin
+    /// together.
+    pub splitters: Option<f64>,
+}
+
+impl ImpellerReading {
+    /// The impeller turning about `axis`: against [`Self::spin`] its blades
+    /// lean the other way. Splitters count among the blades by the share of
+    /// the others' span that they have.
+    pub fn turning(&self, axis: Vec3) -> Impeller {
+        let mut impeller = self.impeller;
+        if mitcad_vec3::dot(axis, self.spin) < 0.0 {
+            impeller.inlet.angle = PI - impeller.inlet.angle;
+            impeller.outlet.angle = PI - impeller.outlet.angle;
+        }
+        if let Some(from) = self.splitters {
+            let whole = f64::from(impeller.blades / 2);
+            let (inlet, outlet) = (impeller.inlet.diameter, impeller.outlet.diameter);
+            let share = ((outlet - from) / (outlet - inlet)).clamp(0.0, 1.0);
+            impeller.blades = (whole * (1.0 + share)).round() as u32;
+        }
+        impeller
+    }
+
+    /// The axis about which it turns when its blades lean back at the
+    /// outlet; none when they stand too straight there to tell.
+    pub fn leaning_back(&self) -> Option<Vec3> {
+        let lean = 0.5 * PI - self.impeller.outlet.angle;
+        (lean.abs() > 5f64.to_radians()).then(|| mitcad_vec3::scale(self.spin, lean.signum()))
+    }
 }
 
 fn refuse<T>(text: &str) -> Result<T, PumpError> {
@@ -185,10 +218,18 @@ struct Reader<'a> {
     /// How far beside a wall its own side is asked: past the
     /// triangulation's facets.
     beside: f64,
+    /// Whether every second blade may begin further out.
+    splitters: bool,
     control: Control<'a>,
 }
 
 impl Reader<'_> {
+    /// Whether a circle that crosses `teeth` arcs lies between `blades`
+    /// blades, or between those without the splitters.
+    fn counts(&self, teeth: usize, blades: usize) -> bool {
+        teeth == blades || (self.splitters && 2 * teeth == blades && teeth > 1)
+    }
+
     /// The longest stretch of heights at a radius whose circles cross
     /// `blades` arcs (any number when none), looked for in `steps` steps.
     fn teeth(
@@ -201,7 +242,7 @@ impl Reader<'_> {
         let cylinder = self.cut.at(radius);
         let crosses = |height: f64| {
             let teeth = cylinder.ring(height).teeth();
-            blades.map_or(teeth > 0, |b| teeth == b)
+            blades.map_or(teeth > 0, |b| self.counts(teeth, b))
         };
         let step = (self.high - self.low) / steps as f64;
         // Off the middle, so that no height meets a wall by design.
@@ -286,6 +327,25 @@ pub fn read_impeller(
     frame: &SpinFrame,
     control: &Control,
 ) -> Result<ImpellerReading, PumpError> {
+    read(bodies, frame, control, false)
+}
+
+/// Reads a fan's radial wheel: as [`read_impeller`], and every second blade
+/// may begin further out than the others.
+pub fn read_wheel(
+    bodies: &[Body],
+    frame: &SpinFrame,
+    control: &Control,
+) -> Result<ImpellerReading, PumpError> {
+    read(bodies, frame, control, true)
+}
+
+fn read(
+    bodies: &[Body],
+    frame: &SpinFrame,
+    control: &Control,
+    splitters: bool,
+) -> Result<ImpellerReading, PumpError> {
     let cut = RingCut::new(bodies, frame);
     let [low, high] = cut.heights();
     let largest = cut.radius();
@@ -297,6 +357,7 @@ pub fn read_impeller(
         low,
         high,
         beside: 1e-3 * largest,
+        splitters,
         control: *control,
     };
     let cut = &reader.cut;
@@ -324,7 +385,7 @@ pub fn read_impeller(
     };
     let middle = 0.5 * (teeth.low + teeth.high);
     let blades = cut.ring(0.93 * found, middle).teeth();
-    let shows = |radius: f64, height: f64| cut.ring(radius, height).teeth() == blades;
+    let shows = |radius: f64, height: f64| reader.counts(cut.ring(radius, height).teeth(), blades);
     let Some(teeth) = reader.teeth(found, Some(blades), 60)? else {
         return refuse(
             "the blades are not alike: their number changes between the inlet and the outlet",
@@ -474,6 +535,8 @@ pub fn read_impeller(
     let unlike = "the blades are not alike or not evenly spaced around the axis";
     let pitch = TAU / blades as f64;
     let mut stations: Vec<Station> = Vec::with_capacity(STATIONS);
+    // The last radius without the splitters and the first with them.
+    let (mut without, mut with) = (None, None);
     for i in 0..STATIONS {
         control.check()?;
         let share = 0.004 + 0.992 * i as f64 / (STATIONS - 1) as f64;
@@ -482,15 +545,21 @@ pub fn read_impeller(
         let Ring::Arcs(arcs) = cut.ring(radius, at) else {
             continue;
         };
-        if arcs.len() != blades {
+        if !reader.counts(arcs.len(), blades) {
             continue;
         }
+        if arcs.len() == blades {
+            with = with.or(Some(radius));
+        } else {
+            without = Some(radius);
+        }
+        let apart = TAU / arcs.len() as f64;
         // Each blade's middle less its share of the turn: the same for all
         // when they are evenly spaced.
         let turned: Vec<f64> = arcs
             .iter()
             .enumerate()
-            .map(|(k, arc)| 0.5 * (arc[0] + arc[1]) - pitch * k as f64)
+            .map(|(k, arc)| 0.5 * (arc[0] + arc[1]) - apart * k as f64)
             .collect();
         let widths: Vec<f64> = arcs.iter().map(|arc| arc[1] - arc[0]).collect();
         let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
@@ -498,7 +567,25 @@ pub fn read_impeller(
             v.iter().copied().fold(f64::NEG_INFINITY, f64::max)
                 - v.iter().copied().fold(f64::INFINITY, f64::min)
         };
-        if spread(&turned) > 0.05 * pitch || spread(&widths) > 0.1 * mean(&widths) + 2e-3 {
+        let differ = |turned: &[f64], widths: &[f64]| {
+            spread(turned) > 0.05 * pitch || spread(widths) > 0.1 * mean(widths) + 2e-3
+        };
+        if differ(&turned, &widths) {
+            // Where the splitters begin, their rounded edge is narrower than
+            // the blades beside it: every second one is alike there. (Blades of
+            // two kinds all the way are refused below: no station is left.)
+            let every_second = |v: &[f64], from: usize| -> Vec<f64> {
+                v.iter().skip(from).step_by(2).copied().collect()
+            };
+            if splitters
+                && arcs.len() == blades
+                && blades.is_multiple_of(2)
+                && [0, 1]
+                    .iter()
+                    .all(|&k| !differ(&every_second(&turned, k), &every_second(&widths, k)))
+            {
+                continue;
+            }
             return refuse(unlike);
         }
         let mut angle = mean(&turned);
@@ -697,5 +784,7 @@ pub fn read_impeller(
         ],
         inlet_end: place(first.radius, first.angle, rise_in),
         outlet_end: place(last.radius, last.angle, rise_out),
+        spin: mitcad_vec3::scale(frame.z, spin),
+        splitters: without.zip(with).map(|(a, b)| a + b),
     })
 }

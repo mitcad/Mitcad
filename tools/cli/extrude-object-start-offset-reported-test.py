@@ -28,8 +28,8 @@ the reported ring (radii 10 and 14, `r{c10}`) and the ring of radii 14 and
   - the saved design opened again computes the same body;
   - the 3D view's meshing (mitcad-cli mesh-compare: the final tier and the
     preview tier) gives every face of the saved body a triangulation;
-  - its run made again with MITCAD_BOOLEAN_TRACE: no boolean is made again
-    without its face merge (mitcad#5052: the merge, giving up a join of two
+  - its run made again with MITCAD_BOOLEAN_TRACE: no boolean loses its
+    face merge (mitcad#5052: the merge, giving up a join of two
     faces of the tube's side that meet at its seam, left their seam's
     curves swapped, and the join was made again without the merge, losing
     all its face joins; port patch 5052 puts the curves back).
@@ -66,9 +66,9 @@ BODIES = {"query": "bodies", "properties": True}
 # The reported case, also opened again and meshed; its booleans must keep their
 # face merge (mitcad#5052).
 REPORTED = ("r{c10}", -8.0)
-# The boolean trace's words where a result the merge broke is made again
-# without it (boolean.cpp, run_operation).
-REMAKE = "made again without the merge"
+# The boolean trace's words where the merge broke a result, which then keeps
+# the faces as the operation made them (boolean.cpp, run_operation).
+REMAKE = "the merge broke the result"
 CHECK = {"query": "check_geometry", "bodies": [BODY], "intersections": False}
 
 
@@ -141,7 +141,7 @@ def merge_kept(cli, work, case, design):
     remade = [line for line in lines if REMAKE in line]
     for line in remade:
         print(f"  {line[:300]}")
-    check(not remade, f"{case}: {len(remade)} of {len(lines)} booleans made again without the face merge")
+    check(not remade, f"{case}: {len(remade)} of {len(lines)} booleans lost their face merge")
     print(f"ok   {case}: {len(lines)} booleans, each with its face merge kept")
 
 

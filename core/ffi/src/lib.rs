@@ -1589,10 +1589,28 @@ mod ffi {
         /// while it was written.
         fn rename_source(self: &mut AgentApprovals, from: &str, to: &str) -> Result<bool>;
         /// Every piece of a document's content for the review, with its
-        /// status (JSON array); `comments` the `comments` answer or empty.
-        fn review_items(self: &AgentApprovals, disclosure: &str, comments: &str) -> String;
+        /// status (JSON array); `comments` the `comments` answer or empty,
+        /// `notebook` the `notebook_pieces` answer or empty.
+        fn review_items(
+            self: &AgentApprovals,
+            disclosure: &str,
+            comments: &str,
+            notebook: &str,
+        ) -> String;
         /// The pieces waiting for review by kind (JSON object with total).
-        fn agent_pending_counts(disclosure: &str, comments: &str) -> String;
+        fn agent_pending_counts(disclosure: &str, comments: &str, notebook: &str) -> String;
+        /// Of the review after a save of the user's what they wrote
+        /// themselves, given the review before it (both `review_items`'
+        /// answers; JSON array).
+        fn agent_own_items(before: &str, after: &str) -> String;
+        /// What of the review waits on a page (`notebook`: the
+        /// `notebook_pieces` answer) and on these to-dos (JSON array of ids).
+        fn agent_waiting_on(items: &str, notebook: &str, page: &str, todos: &str) -> String;
+        /// Whether everything of a `notebook_pieces` answer is approved, and
+        /// why an assistant's export of a drawing that shows it is refused
+        /// while it is not.
+        fn agent_all_approved(notebook: &str, disclosure: &str) -> bool;
+        fn agent_drawing_withheld() -> String;
         /// A `comments` answer with what is not approved withheld: what the
         /// chat attaches to a message, checked when it is sent.
         fn agent_filter_comments(comments: &str, disclosure: &str) -> String;
@@ -1795,9 +1813,10 @@ use look_at::upright_view;
 // application.
 mod agent_content;
 use agent_content::{
-    AgentApprovals, agent_content_command, agent_content_usage, agent_design_source,
-    agent_filter_comments, agent_instructions_answer, agent_instructions_digest,
-    agent_pending_counts, agent_project_source, new_agent_approvals,
+    AgentApprovals, agent_all_approved, agent_content_command, agent_content_usage,
+    agent_design_source, agent_drawing_withheld, agent_filter_comments, agent_instructions_answer,
+    agent_instructions_digest, agent_own_items, agent_pending_counts, agent_project_source,
+    agent_waiting_on, new_agent_approvals,
 };
 
 // A study's mesh before its solve (mitcad#6149).

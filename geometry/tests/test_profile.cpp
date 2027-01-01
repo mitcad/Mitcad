@@ -7,7 +7,6 @@
 #include <TopoDS.hxx>
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -15,6 +14,7 @@
 #include "check.hpp"
 #include "mitcad/geometry/extrude.hpp"
 #include "mitcad/geometry/query.hpp"
+#include "test_time_scale.hpp"
 
 namespace test {
 namespace {
@@ -358,9 +358,9 @@ void test_a_region_of_hundreds_of_holes() {
       region.loops.push_back(hole);
     }
   }
-  const auto start = std::chrono::steady_clock::now();
+  const auto start = mitcad::test_time::WorkClock::now();
   const ProfileFace profile = make_profile(Frame(), region);
-  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  const double seconds = (mitcad::test_time::WorkClock::now() - start).count();
   if (seconds >= 1.0) {
     std::printf("a region of 200 holes: %.1f s\n", seconds);
     std::fflush(stdout);

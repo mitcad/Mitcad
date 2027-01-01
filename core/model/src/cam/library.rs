@@ -206,6 +206,12 @@ const EXAMPLE_FILES: &[(&str, &str)] = &[
         "tormach-1100m",
         include_str!("../../../../resources/cam/machines/tormach-1100m.json"),
     ),
+    // A 600 x 500 mm router with the values its owner runs it with
+    // (mitcad#8002).
+    (
+        "twotrees-ttc6050",
+        include_str!("../../../../resources/cam/machines/twotrees-ttc6050.json"),
+    ),
 ];
 
 /// The example machines, each with its file's version.
@@ -401,9 +407,7 @@ pub fn write_post(folder: &Path, id: &str, post: &mitcad_cam::MyPost) -> Result<
     let dir = folder.join(POSTS_DIR);
     std::fs::create_dir_all(&dir).map_err(|e| format!("The library folder cannot be made: {e}"))?;
     let path = dir.join(format!("{id}.json"));
-    let mut text = serde_json::to_string_pretty(post).expect("a post always serializes");
-    text.push('\n');
-    crate::file::write_atomically(&path, text.as_bytes())
+    crate::file::write_atomically(&path, post.text().as_bytes())
         .map_err(|e| format!("The post file cannot be written: {e}"))?;
     Ok(path)
 }

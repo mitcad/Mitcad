@@ -413,7 +413,7 @@ def line_of(text, ident):
 
 
 # The folders the command enums and their structs are read from.
-FOLDERS = ("core/model-api/src", "core/model/src", "core/model-commands/src", "core/model-base/src", "core/model-leaves/src", "core/model-cam/src")
+FOLDERS = ("core/model-api/src", "core/model/src", "core/model-commands/src", "core/model-base/src", "core/model-leaves/src", "core/model-cam/src", "core/model-build/src")
 
 
 def commands(root):

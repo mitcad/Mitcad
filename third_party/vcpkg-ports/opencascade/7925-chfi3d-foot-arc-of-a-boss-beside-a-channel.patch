@@ -37,6 +37,26 @@ before the arc, and built but not valid in the mirrored arc.
   off, and the face's wire stayed open. And that edge's curve on the upper face,
   projected there from the prolonged edge's own, is taken in the period the
   vertex has on that face (a seam 15 degrees past the arc's end).
+- Update (contact curve and end face, used by IntersUpdateOnSame; mitcad#7971):
+  the boss's contact is a whole circle, and the channel's wall cuts it twice. A
+  crossing that the period puts just before the circle's first parameter (or
+  after its last), past the end that is being made, was looked at (0280) only
+  where no other lay on the circle. With the round boss's seam 2 degrees inside
+  the arc the true one lies at -0.0349, the walk's end at -0.109; the wall's
+  other crossing, at 2.0595 on the circle, was taken, 2.1 radians round the boss,
+  and the body was not valid. The same with the channel's walls leaning to each
+  other upwards: the wall, prolonged, meets the contact above the web's top
+  before the arc's start, where the circle starts. Both are looked at now, and
+  the one nearest to the walk's end is taken.
+  No limit is added: the two are told apart by their distance to the walk's
+  end, 0.07 and 2.17 radians there. The place where the old code went over from
+  one to the other is the circle's own start: the test has the crossing just
+  before it (the seam 1 and 2 degrees inside the arc, walls leaning inwards) and
+  not before it (the seam at the arc's end, walls leaning outwards).
+  Not mended here, for other causes: the conical boss with its seam 0.1 to 5.6
+  degrees inside the arc (31.5 to 37 degrees; the crossing is right now, the
+  body not valid), and a seam that ends at the arc's end beside leaning walls
+  (the volume right, the body not valid). Those are 7971's two patches.
 
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7925.
@@ -45,7 +65,19 @@ diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/
 index c296868f..a2fc6310 100644
 --- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
 +++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
-@@ -20252,6 +20252,26 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+@@ -325,7 +325,10 @@
+     // origin: the intersection lies in the period before the first
+     // parameter (or after the last), where the reframing above puts it.
+     bool isBeyond = false;
+-    if (isol == 0 && isolbis == 0 && isperiodic)
++    // (mitcad#7971) Also where another crossing lies on the curve: a wall cuts
++    // the circle twice, and the other one may be far round it. The nearest to
++    // the walk's end is taken.
++    if (isolbis == 0 && isperiodic)
+     {
+       for (i = 1; i <= nbp; i++)
+       {
+@@ -20252,6 +20255,26 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
            {
              pop1       = aPc->Value(parVtx).Transformed(aJoint.Move);
              OArcprolop = aJoint.Move.IsNegative() ? TopAbs::Reverse(ex.Current().Orientation()) : ex.Current().Orientation();
@@ -72,7 +104,7 @@ index c296868f..a2fc6310 100644
            }
          }
        }
-@@ -20387,6 +20407,25 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+@@ -20387,6 +20410,25 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
      {
        throw Standard_Failure("OneCorner : echec calcul intersection");
      }

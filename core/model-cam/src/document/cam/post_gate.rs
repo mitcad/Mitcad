@@ -71,6 +71,7 @@ impl<K: Kernel> CamPostGateOps<K> for Document<K> {
             session: None,
             at: None,
             operations: operations.map(<[u32]>::to_vec),
+            after: operations.and(gate.after.clone()),
             start: PlaybackStart::Earlier,
             compare: None,
         };

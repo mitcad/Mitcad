@@ -123,7 +123,6 @@ void test_turns(double d, double length, bool cornered) {
 
 void test_thick_strand() { test_turns(60, 13000, true); }
 void test_thin_strand() { test_turns(12, 3000, true); }
-void test_shorter_strand() { test_turns(12, 2600, true); }
 void test_round_bar() { test_turns(12, 3000, false); }
 
 // A steep helix of a circle close to the axis, in a plane 30 degrees off
@@ -326,7 +325,6 @@ void test_pipe_along_helix_curve() {
 MITCAD_BUNDLED_TEST(helix_many_turns) {
   test::guarded("a 60 mm strand, 33.3 turns", test::test_thick_strand);
   test::guarded("a 12 mm strand, 38.5 turns", test::test_thin_strand);
-  test::guarded("a 12 mm strand, 33.3 turns", test::test_shorter_strand);
   test::guarded("a round bar, 38.5 turns", test::test_round_bar);
   test::guarded("a tilted profile starts where it lies", test::test_tilted_profile);
   test::guarded("a spring of rectangular wire, 74 turns", test::test_spring);

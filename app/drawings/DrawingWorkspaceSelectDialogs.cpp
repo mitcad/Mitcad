@@ -25,13 +25,20 @@
 // merges those steps into one undo step (`merge_undo`, the step's own
 // label), Cancel takes them back (`undo` without keeping them for Redo).
 //
+// Convert PDF… (mitcad#8119, app/command-notes/convert-pdf.md), beside PDF
+// Adjust… in both places, asks the model what the selected underlay becomes
+// (`drafting_pdf_conversion`), says it with what is left out, and replaces
+// it with `drafting_convert_pdf`, one undo step.
+//
 // Logs (for the UI tests): "Drafting drawing area at x,y" (its middle in
 // the window, when it moves), "Drafting context menu: <entries>",
 // "Drafting dialog from the command line: qselect", "Quick Select dialog
 // found <n> entities, <m> selected", "Image Adjust dialog for <n>
 // image(s)" (or "PDF underlay(s)"), "Image Adjust preview: <json>",
 // "Image Adjust kept: <n> step(s) as one" and "Image Adjust closed by
-// Cancel: <n> step(s) taken back".
+// Cancel: <n> step(s) taken back", "Convert PDF asks: <json>", "Convert PDF
+// cancelled", "Convert PDF refused: <why>" and "Convert PDF made <n>
+// objects".
 #include "DrawingWorkspace.hpp"
 
 #include <algorithm>
@@ -45,7 +52,9 @@
 #include <QJsonDocument>
 #include <QJsonValue>
 #include <QLabel>
+#include <QLocale>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QSet>
 #include <QTimer>
@@ -58,6 +67,7 @@
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UndoSteps.hpp"
+#include "../mcp/LogNames.hpp"
 #include "DraftCommandLine.hpp"
 #include "DraftImageAdjustDialog.hpp"
 #include "DraftQuickSelectDialog.hpp"
@@ -168,6 +178,7 @@ void DrawingWorkspace::draftContextMenu(const QPoint& at) {
   quick->setToolTip(tr("Selects the entities of a type whose property matches a value"));
   QAction* image = nullptr;
   QAction* pdf = nullptr;
+  QAction* convert = nullptr;
   if (!draftSelectedOfKind(kImageType, nullptr).isEmpty()) {
     image = menu.addAction(tr("Image Adjust…"));
     image->setToolTip(tr("Adjusts the brightness, contrast and fade of the selected images"));
@@ -175,6 +186,8 @@ void DrawingWorkspace::draftContextMenu(const QPoint& at) {
   if (!draftSelectedOfKind(kPdfType, nullptr).isEmpty()) {
     pdf = menu.addAction(tr("PDF Adjust…"));
     pdf->setToolTip(tr("Adjusts the fade, contrast and monochrome of the selected PDF underlays"));
+    convert = menu.addAction(tr("Convert PDF…"));
+    convert->setToolTip(tr("Replaces the selected PDF underlay with lines, polylines, fills and texts to edit"));
   }
   QStringList entries;
   for (const QAction* action : menu.actions()) {
@@ -192,6 +205,8 @@ void DrawingWorkspace::draftContextMenu(const QPoint& at) {
     openDraftImageAdjust(false);
   } else if (chosen == pdf) {
     openDraftImageAdjust(true);
+  } else if (chosen == convert) {
+    convertDraftPdf();
   }
 }
 
@@ -405,6 +420,87 @@ void DrawingWorkspace::endImageAdjust(bool keep) {
   qDebug().noquote() << QStringLiteral("Image Adjust closed by Cancel: %1 step(s) taken back").arg(undone);
 }
 
+void DrawingWorkspace::convertDraftPdf() {
+  if (!isOpen() || m_cutSheet || m_draftLine == nullptr) {
+    return;
+  }
+  if (!m_draftLine->runningCommand().isEmpty()) {
+    m_draftLine->cancel();
+  }
+  const QJsonArray handles = draftSelectedOfKind(kPdfType, nullptr);
+  if (handles.size() != 1) {
+    setStatus(tr("Select one PDF underlay: Convert PDF converts one at a time."), true);
+    return;
+  }
+  // An open drawing sketch is finished first, as for PDF Adjust: the
+  // conversion is a step of its own.
+  leaveOpenSketch(QStringLiteral("Convert PDF"));
+  const QString drawing = m_drawing;
+  QJsonObject asked{{QStringLiteral("drawing"), drawing}, {QStringLiteral("handle"), handles.first()}};
+  if (const std::optional<int> sheet = draftDialogSheet()) {
+    asked.insert(QStringLiteral("sheet"), *sheet);
+  }
+  // What it becomes and what is left out, asked of the model before
+  // anything changes; a page with nothing to convert is refused here.
+  QJsonObject query = asked;
+  query.insert(QStringLiteral("query"), QStringLiteral("drafting_pdf_conversion"));
+  QJsonObject made;
+  try {
+    made = readModel().queryObject(query);
+  } catch (const std::exception& e) {
+    const QString why = mitcad::modelMessage(QString::fromUtf8(e.what()));
+    qDebug().noquote() << QStringLiteral("Convert PDF refused: %1").arg(logname::text(why));
+    setStatus(why, true);
+    return;
+  }
+  const int lines = made.value(QStringLiteral("lines")).toInt();
+  const int polylines = made.value(QStringLiteral("polylines")).toInt();
+  const int fills = made.value(QStringLiteral("fills")).toInt();
+  const int texts = made.value(QStringLiteral("texts")).toInt();
+  QStringList parts;
+  if (lines > 0) {
+    parts << tr("%n line(s)", nullptr, lines);
+  }
+  if (polylines > 0) {
+    parts << tr("%n polyline(s)", nullptr, polylines);
+  }
+  if (fills > 0) {
+    parts << tr("%n fill(s)", nullptr, fills);
+  }
+  if (texts > 0) {
+    parts << tr("%n text(s)", nullptr, texts);
+  }
+  QStringList details;
+  for (const QJsonValue note : made.value(QStringLiteral("notes")).toArray()) {
+    details << mitcad::modelMessage(note.toString());
+  }
+  QMessageBox box(details.isEmpty() ? QMessageBox::Question : QMessageBox::Warning, tr("Convert PDF"),
+                  tr("Replace the selected PDF with objects you can edit: %1?").arg(QLocale().createSeparatedList(parts)),
+                  QMessageBox::Cancel, this);
+  details << tr("The PDF file does not change. Undo brings the PDF back.");
+  box.setInformativeText(details.join(QLatin1Char('\n')));
+  const QPushButton* convert = box.addButton(tr("C&onvert"), QMessageBox::AcceptRole);
+  box.setEscapeButton(QMessageBox::Cancel);
+  qDebug().noquote() << QStringLiteral("Convert PDF asks: %1").arg(compactJson(made));
+  prepareModal(&box);
+  execDialog(&box);
+  if (box.clickedButton() != convert) {
+    qDebug().noquote() << QStringLiteral("Convert PDF cancelled");
+    return;
+  }
+  // The drawing may have been closed under the question.
+  if (!isOpen() || m_drawing != drawing) {
+    return;
+  }
+  QJsonObject command = asked;
+  command.insert(QStringLiteral("cmd"), QStringLiteral("drafting_convert_pdf"));
+  if (run(command)) {
+    const int count = lines + polylines + fills + texts;
+    qInfo().noquote() << QStringLiteral("Convert PDF made %1 objects").arg(count);
+    setStatus(tr("The PDF was converted to %n object(s).", nullptr, count), false);
+  }
+}
+
 void DrawingWorkspace::addDraftAdjustButtons(const QJsonObject& answer) {
   bool images = false;
   bool pdfs = false;
@@ -429,6 +525,13 @@ void DrawingWorkspace::addDraftAdjustButtons(const QJsonObject& answer) {
     m_form->addRow(adjust);
     connect(adjust, &QPushButton::clicked, this, [this] {
       afterEvent([this] { openDraftImageAdjust(true); });
+    });
+    auto* convert = new QPushButton(tr("Convert PDF…"));
+    convert->setObjectName(QStringLiteral("draftConvertPdf"));
+    convert->setToolTip(tr("Replaces the selected PDF underlay with lines, polylines, fills and texts to edit"));
+    m_form->addRow(convert);
+    connect(convert, &QPushButton::clicked, this, [this] {
+      afterEvent([this] { convertDraftPdf(); });
     });
   }
 }

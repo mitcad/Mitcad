@@ -1,0 +1,875 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Two rims beside a boss, one after the other: of two sizes, one of which just
+touches the boss's foot or stays short of it, or with the boss's seam close
+beside the place where they end (W-370, after 7901, 7965, W-295 and 8329).
+
+ChFi3d_CapAtNarrowestFoot ends a blend beside a boss at M, the place of the boss's
+foot nearest to the blend's contact on the face it stands on. V is the rim's end,
+V2 the end of the foot, tolP ten times the blend's tolerance (0.001). The numbers
+are for port test 7758's boss of radius 9 that reaches 1 over the rim's line, its
+seam at an angle: -90 is M. Nine causes, all but the last in that function:
+
+- The seam beside M. 7965 took the seam's vertex for M where the blend lies less
+  than tolP under it, to spare an edge shorter than its vertices are wide. With the
+  seam at -89 a blend of 1.0 went on to it past x = 0, where its contact touches the
+  foot: its face was pinched there and not valid. M is the nearest place now. A cut
+  that passes a seam on the way within 4 times the tolerance goes through the seam's
+  vertex, which takes it up; the seam is not run on.
+- The seam closer still, at -89.7. The boss and a rounding touch at M, and their
+  computed section may break off beside it. Where it ends more than tolP short, and
+  the blend is within the tolerance of the foot from the seam's vertex on, the cut is
+  made up to that vertex and goes on along the foot's own edge, its distance from the
+  blend measured.
+- The rim beyond, blended before with a smaller size. At V2 the face beyond was asked
+  for a convex edge and a normal within 45 degrees (7965). A rounding is tangent to
+  the face there, and a bevel is at 45 degrees by the last digit. An edge of the
+  earlier blend that runs on from V2 the way the contact does tells it now.
+- V2 itself the nearest place: the earlier blend ended just there, in the point where
+  its contact touched the foot. The foot runs along the contact in V2, to within
+  tolP of its own bow: M is V2 then.
+- The earlier blend 0.0005 smaller, so that it ended 0.095 beyond M. The contact comes
+  to V2 within tolP, and the blend was led there, past the place where it touches the
+  foot. It ends at M now, where that is clear of V2.
+- The earlier blend larger, the contact coming to the foot in V2 alone: it was taken
+  for one that goes on past the flat face there (7901). It ends in the point. Ending
+  in that vertex, the end was left to the boss's own cut, which cannot go over a seam
+  (TopOpeBRepDS_DataStructure::Point); PerformOneCorner asks here first, and only with
+  a seam on the way is it taken.
+- One of the two ends without a flat face, on its own section (7965, sizes up to
+  1.0457), the other well past the foot. The larger one after it goes over that
+  section as over a flat face's edge. The smaller one after the larger ends on the
+  flat face in M, where the seam has no other end.
+- Q, the place under M where the cap's line on the wall meets the blend, was sought by
+  a change of side from M on. With M on the blend to the last digit there is none, or
+  the walked blend ends 1e-7 before it: Q is M there. And a contact that ends a hair
+  short of M (1e-6 at ten times the size) has its end for its nearest point.
+- ChFi3d_Builder::SplitKPart (_SpKP). At a wall that leans, a cone's, the two contacts
+  leave their faces at different places. Where the one on side 1 is the wall's, the
+  piece was said to start with it, 0.21 into the rim, and a walk was begun for the
+  4.3 before it, which are there already. The other contact's end counts where it is
+  in a vertex of the wall's foot (8329's endsAtFootOfEndFace).
+
+Refused with a cause: two sizes that both end without a flat face and are more than
+tolP apart, 1.02 and 1.03. Their sections lie 0.0002 to 0.0004 under the foot, and no
+face or edge between them is longer than its tolerance. One order was built before,
+not valid. For the other endsAtFootOfEndFace also knows a contact that ends beside the foot's
+vertex on an edge from it that is not tangent, the earlier blend's section: the way on
+over it was walked, into the earlier blend. And a rounding whose cut breaks off at M
+with no seam to go by, at ten times the size with the seam at -89.97: not valid before.
+
+No new limit but the 4 tolerances: the two vertices at the ends of an edge take up
+half of that. The others are tolP and the tolerance, as in 7965.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/patches/8370-chfi3d-two-rims-beside-a-boss-one-of-them-just-touching-its-foot.md.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -16007,6 +16007,10 @@
+ //           point M alone, where the contact comes within tolP of it. isJoined
+ //           is true, no corner is made. The next piece's blend, of the same
+ //           size, ends on that section or at that point too.
++//           Of another size (W-370) it ends there as well: in the point, where its
++//           contact comes to it; over the section, as over a face's edge, where it
++//           is larger. M is always the place nearest to the contact: a seam's
++//           vertex beside it takes up the cut where that passes it by a hair.
+ //=======================================================================
+ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStructure&         DStr,
+                                                             const occ::handle<ChFiDS_Stripe>&   stripe,
+@@ -16079,7 +16083,11 @@
+   const TopoDS_Face         Fo  = TopoDS::Face(DStr.Shape(Fd->Index(io)));
+   const TopoDS_Face         C   = beyond(Es, Fs);
+   const bool                isOffArc = !Fd->Vertex(isfirst, io).IsOnArc();
+-  if (C.IsNull() || C.IsSame(Fo) || Fs.IsSame(Fo) || (!isOffArc && holds(C, Fd->Vertex(isfirst, io).Arc())))
++  // (W-370) The contact on Fo ends in a vertex of C's foot.
++  const bool isAtFootVertex =
++    !isOffArc && Fd->Vertex(isfirst, io).IsVertex() && !C.IsNull() && holds(C, Fd->Vertex(isfirst, io).Arc());
++  if (C.IsNull() || C.IsSame(Fo) || Fs.IsSame(Fo)
++      || (!isOffArc && holds(C, Fd->Vertex(isfirst, io).Arc()) && !isAtFootVertex))
+   {
+     return aNone;
+   }
+@@ -16236,11 +16244,89 @@
+     GeomAPI_ProjectPointOnCurve aPr(P, Co);
+     return aPr.NbPoints() > 0 ? std::min(d, aPr.LowerDistance()) : d;
+   };
++  const int    nf  = aFoot.Length();
++  const double to1 = FiO.FirstParameter(), to2 = FiO.LastParameter();
++  if (to2 - to1 <= Precision::PConfusion())
++  {
++    return aNone;
++  }
++  const auto onFoot = [&](const double x, double& w) {
++    const int                     i = std::max(1, std::min(nf, 1 + static_cast<int>(std::floor(x))));
++    const TopoDS_Edge&            E = TopoDS::Edge(aFoot(i));
++    const double                  a = BRep_Tool::Parameter(TopoDS::Vertex(aFootV(i)), E);
++    const double                  b = BRep_Tool::Parameter(TopoDS::Vertex(aFootV(i + 1)), E);
++    double                        f = 0., l = 0.;
++    const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(E, f, l);
++    w                                = a + (b - a) * (x - (i - 1));
++    return aC->Value(w);
++  };
++  double     tO     = 0.;
++  const auto distOf = [&](const gp_Pnt& P) {
++    GeomAPI_ProjectPointOnCurve aPr(P, Co, to1, to2);
++    if (aPr.NbPoints() == 0)
++    {
++      // (W-370) Its own end at P, by a hair short of it.
++      const double dEnd = Co->Value(FiO.Parameter(isfirst)).Distance(P);
++      if (dEnd > tolP)
++      {
++        return RealLast();
++      }
++      tO = FiO.Parameter(isfirst);
++      return dEnd;
++    }
++    tO = aPr.LowerDistanceParameter();
++    return aPr.LowerDistance();
++  };
++  // (W-370) The place on the foot nearest to the contact, sampled: 40 to an edge.
++  double     wM          = 0.;
++  const int  nbs         = 40 * nf;
++  const auto nearestStep = [&]() {
++    int    iNear = 0;
++    double dNear = RealLast();
++    for (int q = 0; q <= nbs; q++)
++    {
++      const double d = distOf(onFoot(q / 40., wM));
++      if (d < dNear)
++      {
++        dNear = d;
++        iNear = q;
++      }
++    }
++    return iNear;
++  };
++  const auto narrowed = [&](double xLo, double xHi) {
++    while (xHi - xLo > 1.e-9)
++    {
++      const double x1 = xLo + 0.382 * (xHi - xLo), x2 = xHi - 0.382 * (xHi - xLo);
++      if (distOf(onFoot(x1, wM)) <= distOf(onFoot(x2, wM)))
++      {
++        xHi = x2;
++      }
++      else
++      {
++        xLo = x1;
++      }
++    }
++    return 0.5 * (xLo + xHi);
++  };
++  // (W-370) Whether the foot comes to the contact before V2, clear of it: the
++  // blend ends there, not at V2, where one a hair smaller ended.
++  const auto touchesBefore = [&]() {
++    const int q = nearestStep();
++    if (q == 0 || q == nbs)
++    {
++      return false;
++    }
++    const gp_Pnt P = onFoot(narrowed((q - 1) / 40., (q + 1) / 40.), wM);
++    return distOf(P) <= tolP && P.Distance(BRep_Tool::Pnt(V2)) > tolP && P.Distance(BRep_Tool::Pnt(Vtx)) > tolP;
++  };
++  bool                            isTouchBefore = false;
+   TopoDS_Face                     aLeft, aPrev;
+   TopoDS_Edge                     aLeftE[3]; // on C, on Fo, with aPrev
+   TopoDS_Vertex                   VQ, VO;
+   bool                            isJoin = false, isStop = false, isOver = false;
+   bool                            isTouchJoin = false, isPointAtV2 = false;
++  bool                            isOverTouch = false, isStopAtM = false; // (W-370)
+   for (NCollection_List<TopoDS_Shape>::Iterator it(VEMap(V2));
+        it.More() && !isJoin && !isStop && !isOver && !isPointAtV2;
+        it.Next())
+@@ -16285,14 +16371,23 @@
+       // an edge and a vertex take up what lies between them, mitcad#7965.)
+       isJoin = offContact(VO) <= tolP && offBlend(aLeftE[2]) <= tolP;
+       aPrev  = aNext;
+-      isOver = !isJoin;
+-    }
+-    else if (!goesDown && offBlend(aLeftE[1]) <= tolP)
++      // (W-370) A smaller blend whose contact comes to the foot at that face's
++      // corner V2 alone: it ends in the point, the face stays as it is.
++      if (!isJoin && !goesDown && offContact(V2) <= tolP)
++      {
++        isTouchBefore = touchesBefore();
++        isPointAtV2   = !isTouchBefore;
++      }
++      isOver = !isJoin && !isPointAtV2 && !isTouchBefore;
++    }
++    else if (!goesDown
++             && ((isAtFootVertex && Fd->Vertex(isfirst, io).Vertex().IsSame(V2)) || offBlend(aLeftE[1]) <= tolP))
+     {
+       // (aLeft is the earlier blend itself, its edge on Fo at V2 on this one.)
+       if (offContact(V2) <= tolP)
+       {
+-        isPointAtV2 = true;
++        isTouchBefore = touchesBefore();
++        isPointAtV2   = !isTouchBefore;
+       }
+       else if (offContact(VO) <= tolP && !VO.IsSame(V2))
+       {
+@@ -16301,25 +16396,77 @@
+         VQ                   = V2;
+       }
+     }
+-    if (!isJoin && !isPointAtV2 && !isOffArc && Fd->Vertex(isfirst, io).Arc().IsSame(aLeftE[1]))
+-    {
++    // (W-370) aLeft is the earlier blend, which ended at V2 without such a face, its
++    // section from V2 to VO an edge of Fo; this one's contact lies past VO: it goes
++    // over the section as over such a face's.
++    if (!isJoin && !isPointAtV2 && !isTouchBefore && !isOver && !goesDown && !VO.IsSame(V2) && offContact(VO) > tolP
++        && (isOffArc || !Fd->Vertex(isfirst, io).Arc().IsSame(aLeftE[1])))
++    {
++      const gp_Pnt aP2 = BRep_Tool::Pnt(V2), aPO = BRep_Tool::Pnt(VO);
++      if (distOf(aP2) != RealLast())
++      {
++        gp_Pnt p;
++        gp_Vec t;
++        Co->D1(tO, p, t);
++        const gp_Vec aTo(aP2, p), aSecV(aP2, aPO);
++        if (std::abs(aSecV.Dot(t)) <= tolP * t.Magnitude() && aTo.Dot(aSecV) > 0.
++            && aTo.Magnitude() > aSecV.Magnitude())
++        {
++          isOver = isOverTouch = true;
++          aPrev                = aLeft;
++          aLeftE[2]            = aLeftE[1];
++          VQ                   = V2;
++        }
++      }
++    }
++    if (!isJoin && !isPointAtV2 && !isOffArc && Fd->Vertex(isfirst, io).Arc().IsSame(aLeftE[1]))
++    {
++      if (!goesDown && nbE != 3 && !isTouchBefore && holds(aLeftE[1], V2) && offBlend(aLeftE[1]) <= tolP)
++      {
++        // (W-370) That edge is the section of the earlier blend itself, which ended at
++        // V2 without a face: nothing is there to end on.
++        throw Standard_Failure("OneCorner : the sections of two blends that end at one place are too near for a face");
++      }
+       isStop = true;
+       isOver = false;
+     }
+   }
+ 
+-  // A contact that runs on along the earlier one's edge ends on no edge of Fo;
+-  // that is an end only at V2, where both blends end in one point.
+-  if (isOffArc && !isPointAtV2)
++  // (W-370) Ending in a vertex of the foot, C's own cut closes the blend, but not
++  // across a seam of C.
++  if (isAtFootVertex && (!isPointAtV2 || iSeam == 0 || !Fd->Vertex(isfirst, io).Vertex().IsSame(V2)))
+   {
+     return aNone;
+   }
+ 
++  // A contact that runs on along the earlier one's edge ends on no edge of Fo;
++  // that is an end only at V2, where both blends end in one point.
++  if (isOffArc && !isPointAtV2 && !isTouchBefore)
++  {
++    return aNone;
++  }
++
+   // Beyond C the rim goes on: at V2 a face with an edge on C and one on Fo that
+   // looks there the way Fs does. How far it lies from Fs, and how it runs on from
+   // V2, does not matter to an end at M, before V2 (mitcad#7965); past a hole it
+   // is to be on Fs's surface at V2.
+-  bool goesOn = isJoin;
++  // (W-370) Or an earlier blend of the rim's next piece: a rounding, tangent to Fo
++  // there, or a bevel, whose edge on Fo runs on the way the contact does.
++  bool goesOn = isJoin;
++  // (W-370) Whether edge E goes on from V2 the way the contact runs, within 45 degrees.
++  const auto runsAlong = [&](const TopoDS_Edge& E) {
++    gp_Pnt p;
++    gp_Vec t, tc;
++    BRepAdaptor_Curve(E).D1(BRep_Tool::Parameter(V2, E), p, t);
++    if (distOf(p) == RealLast())
++    {
++      return false;
++    }
++    Co->D1(tO, p, tc);
++    return t.Magnitude() > gp::Resolution() && tc.Magnitude() > gp::Resolution()
++           && std::abs(t.Dot(tc)) >= std::cos(0.25 * M_PI) * t.Magnitude() * tc.Magnitude();
++  };
++  const bool isAtEarlier = isJoin || isStop || isOver || isPointAtV2;
+   if (!isJoin)
+   {
+     for (NCollection_List<TopoDS_Shape>::Iterator it(VEMap(V2)); it.More() && !goesOn; it.Next())
+@@ -16344,6 +16491,12 @@
+                  && ChFi3d_OutwardNormalAt(aNext, P2, std::max(tolP, BRep_Tool::Tolerance(V2)), n2)
+                  && n1.Angle(n2) <= (goesDown ? 1.e-4 : 0.25 * M_PI)
+                  && (goesDown || ChFi3d::DefineConnectType(En, aNext, Fo, 1.e-4, false) == ChFiDS_Convex);
++        if (!goesOn && !goesDown && !isAtEarlier && !En.IsSame(aFoot.Last()) && !BRep_Tool::Degenerated(En)
++            && holds(aNext, En) && holds(Fo, En))
++        {
++          const ChFiDS_TypeOfConcavity aType = ChFi3d::DefineConnectType(En, aNext, Fo, 1.e-4, false);
++          goesOn = aType == ChFiDS_Tangential || (aType == ChFiDS_Convex && runsAlong(En));
++        }
+       }
+     }
+   }
+@@ -16383,64 +16536,32 @@
+   // there: sampled, then narrowed down between the neighbours. A place x on
+   // the foot is on the edge aFoot(1 + the whole part of x), from its vertex
+   // towards V on.
+-  const int    nf  = aFoot.Length();
+-  const double to1 = FiO.FirstParameter(), to2 = FiO.LastParameter();
+-  if (to2 - to1 <= Precision::PConfusion())
++  // (Where an earlier blend ended, M is V2.)
++  const int iBest = isAtV2 ? nbs : nearestStep();
++  // (W-370) V2 itself, where the foot ends at an earlier blend, smaller than this
++  // one, and runs along the contact there: nearest within tolP of its own bow.
++  bool isEndAtV2 = false;
++  if (!isAtV2 && iBest == nbs && !goesDown)
++  {
++    const BRepAdaptor_Curve aC(TopoDS::Edge(aFoot.Last()));
++    gp_Pnt                  p, pc;
++    gp_Vec                  t, n, tc;
++    aC.D2(BRep_Tool::Parameter(V2, TopoDS::Edge(aFoot.Last())), p, t, n);
++    distOf(p);
++    Co->D1(tO, pc, tc);
++    if (t.Magnitude() > gp::Resolution() && tc.Magnitude() > gp::Resolution())
++    {
++      const double aSin = t.Crossed(tc).Magnitude() / (t.Magnitude() * tc.Magnitude());
++      const double aCrv = t.Crossed(n).Magnitude() / std::pow(t.Magnitude(), 3);
++      isEndAtV2         = aSin * aSin <= 2. * tolP * aCrv;
++    }
++  }
++  if (!isAtV2 && (iBest == 0 || (iBest == nbs && !isEndAtV2)))
+   {
+     return aNone;
+   }
+-  const auto onFoot = [&](const double x, double& w) {
+-    const int                     i = std::max(1, std::min(nf, 1 + static_cast<int>(std::floor(x))));
+-    const TopoDS_Edge&            E = TopoDS::Edge(aFoot(i));
+-    const double                  a = BRep_Tool::Parameter(TopoDS::Vertex(aFootV(i)), E);
+-    const double                  b = BRep_Tool::Parameter(TopoDS::Vertex(aFootV(i + 1)), E);
+-    double                        f = 0., l = 0.;
+-    const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(E, f, l);
+-    w                                = a + (b - a) * (x - (i - 1));
+-    return aC->Value(w);
+-  };
+-  double     tO     = 0.;
+-  const auto distOf = [&](const gp_Pnt& P) {
+-    GeomAPI_ProjectPointOnCurve aPr(P, Co, to1, to2);
+-    if (aPr.NbPoints() == 0)
+-    {
+-      return RealLast();
+-    }
+-    tO = aPr.LowerDistanceParameter();
+-    return aPr.LowerDistance();
+-  };
+-  // (Where an earlier blend ended, M is V2.)
+-  double       wM  = 0.;
+-  const int    nbs = 40 * nf;
+-  int          iBest = 0;
+-  double       dBest = RealLast();
+-  for (int q = 0; q <= nbs && !isAtV2; q++)
+-  {
+-    const double d = distOf(onFoot(q / 40., wM));
+-    if (d < dBest)
+-    {
+-      dBest = d;
+-      iBest = q;
+-    }
+-  }
+-  if (!isAtV2 && (iBest == 0 || iBest == nbs))
+-  {
+-    return aNone;
+-  }
+-  double xLo = isAtV2 ? nf : (iBest - 1) / 40., xHi = isAtV2 ? nf : (iBest + 1) / 40.;
+-  while (xHi - xLo > 1.e-9)
+-  {
+-    const double x1 = xLo + 0.382 * (xHi - xLo), x2 = xHi - 0.382 * (xHi - xLo);
+-    if (distOf(onFoot(x1, wM)) <= distOf(onFoot(x2, wM)))
+-    {
+-      xHi = x2;
+-    }
+-    else
+-    {
+-      xLo = x1;
+-    }
+-  }
+-  const double xM = 0.5 * (xLo + xHi);
++  const bool isMV2 = isAtV2 || isEndAtV2;
++  const double xM  = isMV2 ? nf : narrowed((iBest - 1) / 40., (iBest + 1) / 40.);
+   gp_Pnt       PM = onFoot(xM, wM);
+   const gp_Pnt PV = BRep_Tool::Pnt(Vtx);
+   // The edge M lies on, the last one from V to it; and its vertex where M is
+@@ -16447,7 +16568,7 @@
+   // one of the foot's.
+   int           iM = std::min(nf, 1 + static_cast<int>(std::floor(xM)));
+   TopoDS_Vertex VM;
+-  for (int i = isAtV2 ? nf + 1 : 2; i <= (isAtV2 ? nf + 1 : nf) && VM.IsNull(); i++)
++  for (int i = isMV2 ? nf + 1 : 2; i <= (isMV2 ? nf + 1 : nf) && VM.IsNull(); i++)
+   {
+     const TopoDS_Vertex& aV = TopoDS::Vertex(aFootV(i));
+     if (BRep_Tool::Pnt(aV).Distance(PM) <= std::max(tolP, BRep_Tool::Tolerance(aV)))
+@@ -16459,26 +16580,13 @@
+     }
+   }
+   // The blend within tolP of the foot at M (mitcad#7965): it ends at M without a
+-  // plane. Then it may do so at any place of the foot where it is as near. Where
+-  // C's seam starts on the foot at such a place, that one is taken, for the blends
+-  // from both sides: a seam run on to a cut less than tolP under the foot would be
+-  // an edge shorter than its vertices are wide.
++  // plane. (W-370: at the nearest place, not at a seam's vertex beside it: past the
++  // place where the contact touches the foot the blend's face would be pinched there.)
+   const auto offS = [&S](const gp_Pnt& P) {
+     GeomAPI_ProjectPointOnSurf aPr(P, S);
+     return aPr.NbPoints() > 0 ? aPr.LowerDistance() : RealLast();
+   };
+   const bool isTouch = !isAtV2 && !goesDown && offS(PM) <= tolP;
+-  for (int i = 2; isTouch && VM.IsNull() && i <= nf; i++)
+-  {
+-    const TopoDS_Vertex& aV = TopoDS::Vertex(aFootV(i));
+-    if (offS(BRep_Tool::Pnt(aV)) <= tolP)
+-    {
+-      VM = aV;
+-      PM = BRep_Tool::Pnt(aV);
+-      iM = i - 1;
+-      wM = BRep_Tool::Parameter(aV, TopoDS::Edge(aFoot(iM)));
+-    }
+-  }
+   const bool        isEndAtM = isTouch || isPointAtV2;
+   const TopoDS_Edge Ef       = TopoDS::Edge(aFoot(iM));
+   // (Within tolP of the foot, the contact ends at M too.)
+@@ -16485,7 +16593,7 @@
+   const double dMO     = distOf(PM);
+   const bool   isPoint = isEndAtM && dMO <= tolP;
+   if ((!isPoint && dMO <= tolP) || PM.Distance(PV) <= tolP
+-      || (!isAtV2 && PM.Distance(BRep_Tool::Pnt(V2)) <= tolP))
++      || (!isMV2 && PM.Distance(BRep_Tool::Pnt(V2)) <= tolP))
+   {
+     return aNone;
+   }
+@@ -16531,7 +16639,7 @@
+     return aNone;
+   }
+ 
+-  if (isAtV2 && !isTouchJoin && !isPointAtV2)
++  if (isAtV2 && !isTouchJoin && !isPointAtV2 && !isOverTouch)
+   {
+     // (The face left there looks the way this blend comes from there: the
+     // material it closed is this blend's.)
+@@ -16606,7 +16714,10 @@
+         PQ    = aX.Point(j);
+       }
+     }
+-    if (aBest == RealLast() || PQ.Distance(PM) <= tolP || isAt(PQ, VQ) || isAt(PO, VO))
++    // (W-370) No deeper under M than tolP: Q is M, as where the blend ends of itself.
++    isStopAtM = aBest != RealLast() && !goesDown && PQ.Distance(PM) <= tolP && !isAt(PQ, VQ)
++                && PO.Distance(PM) > 2. * tolP;
++    if (aBest == RealLast() || (PQ.Distance(PM) <= tolP && !isStopAtM) || isAt(PQ, VQ) || isAt(PO, VO))
+     {
+       return noFaceBetween();
+     }
+@@ -16651,6 +16762,12 @@
+         }
+       }
+     }
++    // (W-370) On the blend, M is Q itself: the crossing sought from there may be missed.
++    if (isEndAtM && aBest == RealLast() && offS(PM) <= tolapp3d)
++    {
++      aBest = 0.;
++      PQ    = PM;
++    }
+     // (Under the foot no farther than V is from the contact on Fs.)
+     if ((!isEndAtM && aBest <= tolP) || aBest > (isEndAtM ? 2. * tolP : PV.Distance(CPs.Point()) + tolP))
+     {
+@@ -16801,7 +16918,35 @@
+   occ::handle<Geom_Curve>   Ccut;
+   occ::handle<Geom2d_Curve> PcutS, PcutC;
+   double                    tolCut = tolapp3d;
+-  if (!ChFi3d_CutBetween(aStrip, C, CPs.Point(), PQ, tolapp3d, Ccut, PcutS, PcutC, tolCut))
++  bool isCut = ChFi3d_CutBetween(aStrip, C, CPs.Point(), PQ, tolapp3d, Ccut, PcutS, PcutC, tolCut);
++  // (W-370) Where a rounding ends at M it touches C there, and their section may break
++  // off beside it. With C's seam so near that the blend is within tolapp3d of the foot
++  // from there on, the cut is made up to the seam's vertex and goes on along the
++  // foot's edge.
++  bool isCutAlongFoot = false;
++  if ((isEndAtM || isStopAtM) && !goesDown && (!isCut || Ccut->Value(Ccut->LastParameter()).Distance(PQ) > tolP))
++  {
++    if (iSeam > 0 && iSeam == iM && offS(BRep_Tool::Pnt(TopoDS::Vertex(aFootV(iSeam)))) <= tolapp3d)
++    {
++      const gp_Pnt              aPs = BRep_Tool::Pnt(TopoDS::Vertex(aFootV(iSeam)));
++      occ::handle<Geom_Curve>   aC;
++      occ::handle<Geom2d_Curve> aPcS, aPcC;
++      double                    aTolC = tolapp3d;
++      if (ChFi3d_CutBetween(aStrip, C, CPs.Point(), aPs, tolapp3d, aC, aPcS, aPcC, aTolC))
++      {
++        isCut = isCutAlongFoot = true;
++        Ccut  = aC;
++        PcutS = aPcS;
++        PcutC = aPcC;
++        tolCut = aTolC;
++      }
++    }
++    if (!isCut)
++    {
++      throw Standard_Failure("OneCorner : the wall's cut breaks off beside the place where the blend touches its foot");
++    }
++  }
++  if (!isCut)
+   {
+     return aNone;
+   }
+@@ -16834,6 +16979,38 @@
+     intoPeriod(PcutC, SC, pc->Value(CPs.ParameterOnArc()));
+   }
+   uvS[is - 1] = PcutS->Value(PcutS->LastParameter());
++  occ::handle<Geom_Curve>   aAlong; // the foot's edge from the seam to M, or back
++  occ::handle<Geom2d_Curve> aAlongS;
++  bool                      isAlongBack = false;
++  double                    tolAlong    = tolapp3d;
++  if (isCutAlongFoot)
++  {
++    const double wS = BRep_Tool::Parameter(TopoDS::Vertex(aFootV(iSeam)), Ef);
++    double       f = 0., l = 0.;
++    isAlongBack = wS > wM;
++    aAlong      = new Geom_TrimmedCurve(BRep_Tool::Curve(Ef, f, l), std::min(wS, wM), std::max(wS, wM));
++    f           = aAlong->FirstParameter();
++    l           = aAlong->LastParameter();
++    aAlongS     = GeomProjLib::Curve2d(aAlong, f, l, S);
++    if (aAlongS.IsNull())
++    {
++      return aNone;
++    }
++    intoPeriod(aAlongS, S, uvS[is - 1]);
++    double aDevA = 0.;
++    for (int q = 0; q <= 20; q++)
++    {
++      const double   t  = f + (l - f) * q / 20.;
++      const gp_Pnt2d uv = aAlongS->Value(t);
++      aDevA             = std::max(aDevA, S->Value(uv.X(), uv.Y()).Distance(aAlong->Value(t)));
++    }
++    if (aDevA > 2. * tolapp3d)
++    {
++      return aNone;
++    }
++    tolAlong    = std::max(tolapp3d, 1.5 * aDevA);
++    uvS[is - 1] = aAlongS->Value(isAlongBack ? f : l);
++  }
+   const gp_Pnt2d uvCQ = PcutC->Value(PcutC->LastParameter());
+ 
+   // The blend's section in the plane, from side 1 to side 2.
+@@ -16961,7 +17138,8 @@
+   // the part of it up to there; under a larger blend, to that edge's end.)
+   // (Not where Q is M, the blends touching the foot: it starts at M then.)
+   bool isSeamAtEnd = false;
+-  if (isAtV2 && !isTouchJoin && !isPointAtV2)
++  bool isSeamOnCut = false; // (W-370) a seam on the way whose vertex lies on the cut
++  if (isAtV2 && !isTouchJoin && !isPointAtV2 && !isOverTouch && !isStopAtM)
+   {
+     for (NCollection_List<TopoDS_Shape>::Iterator it(VEMap(V2)); it.More(); it.Next())
+     {
+@@ -17074,6 +17252,10 @@
+       }
+       ta = tb;
+     }
++    else if (isCutAlongFoot)
++    {
++      ta = tb;
++    }
+     else if (oa * off(PcutC->Value(tb)) >= 0.)
+     {
+       return aNone;
+@@ -17086,11 +17268,17 @@
+     tX                = 0.5 * (ta + tb);
+     PX                = Ccut->Value(tX);
+     const double aFrom = at(uvB), aTo = at(isSeamAtEnd ? uvE : PcutC->Value(tX));
+-    if (std::abs(aTo - aFrom) <= Precision::PConfusion()
+-        || (aTo - aFrom) * (at(aUse[iu]->Value(std::abs(wS - sf) < std::abs(wS - sl) ? sl : sf)) - aFrom) >= 0.)
++    // (W-370) Run on by less than its vertices are wide, the seam would have an edge
++    // with no length of its own: its vertex takes up the cut.
++    isSeamOnCut = (isEndAtM || isStopAtM) && !isSeamAtEnd && PX.Distance(BRep_Tool::Pnt(aVs)) <= 4. * tolapp3d;
++    if (!isSeamOnCut
++        && (isCutAlongFoot || std::abs(aTo - aFrom) <= Precision::PConfusion()
++            || (aTo - aFrom) * (at(aUse[iu]->Value(std::abs(wS - sf) < std::abs(wS - sl) ? sl : sf)) - aFrom) >= 0.))
+     {
+       return aNone;
+     }
++    if (!isSeamOnCut)
++    {
+     s1         = std::min(aFrom, aTo);
+     s2         = std::max(aFrom, aTo);
+     isSeamDown = aTo < aFrom;
+@@ -17107,9 +17295,10 @@
+         s2);
+       aSeamOr[k] = aWay > 0. ? TopAbs_FORWARD : TopAbs_REVERSED;
+     }
+-  }
+-  // (The cut comes to M's place on C.)
+-  if (!isSeamAtEnd && isTurnOff(uvCQ.Translated(aTurn), aEfOnC->Value(wM)))
++    }
++  }
++  // (The cut comes to M's place on C.)
++  if (!isSeamAtEnd && !isCutAlongFoot && isTurnOff(uvCQ.Translated(aTurn), aEfOnC->Value(wM)))
+   {
+     return aNone;
+   }
+@@ -17235,12 +17424,12 @@
+     CPM.SetTolerance(std::max(BRep_Tool::Tolerance(VM), tolapp3d));
+   }
+   CPM.SetParameter(CPs.Parameter());
+-  if (isEndAtM)
++  if (isEndAtM || isStopAtM)
+   {
+     // (M takes up the cut's end under it and, in a point, the contact's.)
+     CPM.SetTolerance(std::max(CPM.Tolerance(),
+                               1.01
+-                                * std::max(Ccut->Value(Ccut->LastParameter()).Distance(PM),
++                                * std::max(isCutAlongFoot ? 0. : Ccut->Value(Ccut->LastParameter()).Distance(PM),
+                                            isPoint ? PO.Distance(PM) : PQ.Distance(PM))));
+   }
+   const double tolSec = std::max(tolapp3d, 1.5 * aDevSec);
+@@ -17270,7 +17459,7 @@
+   {
+     CPQ.SetVertex(VQ);
+   }
+-  if (isStop)
++  if (isStop && !isStopAtM)
+   {
+     // (The edge stays from Q on, away from M.)
+     CPQ.SetArc(std::max(BRep_Tool::Tolerance(aLeftE[0]), tolapp3d),
+@@ -17284,9 +17473,9 @@
+   CPQ.SetParameter(CPs.Parameter());
+   const int ISf = ChFi3d_IndexPointInDS(CPs, DStr);
+   // (Ending at M, Q is M, and in a point O too.)
+-  const int IMe = isEndAtM ? ChFi3d_IndexPointInDS(CPM, DStr) : 0;
+-  const int IO  = isPoint ? IMe : ChFi3d_IndexPointInDS(Fd->Vertex(isfirst, io), DStr);
+-  const int IQ  = isEndAtM ? IMe : ChFi3d_IndexPointInDS(CPQ, DStr);
++  const int IMe = isEndAtM || isStopAtM ? ChFi3d_IndexPointInDS(CPM, DStr) : 0;
++  const int IO  = isPoint ? IMe : ChFi3d_IndexPointInDS(Fd->Vertex(isfirst, io), DStr);
++  const int IQ  = isEndAtM || isStopAtM ? IMe : ChFi3d_IndexPointInDS(CPQ, DStr);
+   const int IM  = isAtV2 || isEndAtM ? IMe : ChFi3d_IndexPointInDS(CPM, DStr);
+   if (isEndAtM && !isPoint && VM.IsNull()) // (a point is the contact's end: ChFi3d_FilDS cuts the edge)
+   {
+@@ -17293,7 +17482,7 @@
+     const int IE = DStr.AddShape(Ef);
+     DStr.ChangeShapeInterferences(IE).Append(ChFi3d_FilPointInDS(CPM.TransitionOnArc(), IE, IM, wM));
+   }
+-  if (isStop)
++  if (isStop && !isStopAtM)
+   {
+     const int IE = DStr.AddShape(CPQ.Arc());
+     DStr.ChangeShapeInterferences(IE).Append(ChFi3d_FilPointInDS(CPQ.TransitionOnArc(), IE, IQ, wQ));
+@@ -17309,11 +17498,41 @@
+   // plane's line runs along it.)
+   const int ICon = C2.IsNull() ? IC : DStr.AddShape(C2);
+   const int ICM  = hasSeam || isSeamAtM ? ICon : IC;
+-  const int IX = hasSeam ? DStr.AddPoint(TopOpeBRepDS_Point(PX, CPQ.Tolerance())) : (isSeamAtEnd ? (isOver ? DStr.AddShape(VQ) : IQ) : 0);
++  ChFiDS_CommonPoint CPX;
++  if (isSeamOnCut)
++  {
++    const TopoDS_Vertex& aVs = TopoDS::Vertex(aFootV(iSeam));
++    CPX.SetPoint(BRep_Tool::Pnt(aVs));
++    CPX.SetVertex(aVs);
++    CPX.SetTolerance(
++      std::max(std::max(BRep_Tool::Tolerance(aVs), tolapp3d), 1.01 * PX.Distance(BRep_Tool::Pnt(aVs))));
++  }
++  const int IX = isSeamOnCut   ? ChFi3d_IndexPointInDS(CPX, DStr)
++                 : hasSeam     ? DStr.AddPoint(TopOpeBRepDS_Point(PX, CPQ.Tolerance()))
++                 : isSeamAtEnd ? (isOver ? DStr.AddShape(VQ) : IQ)
++                               : 0;
+   for (int k = 0; k < (hasSeam ? 2 : 1); k++)
+   {
+     const double a = k == 0 ? Ccut->FirstParameter() : tX;
+     const double b = k == 0 && hasSeam ? tX : Ccut->LastParameter();
++    if (k == 1 && isCutAlongFoot)
++    {
++      // (The foot's edge from the seam's vertex to M, which is Q, or back.)
++      const double             f    = aAlong->FirstParameter(), l = aAlong->LastParameter();
++      const int                Ial  = DStr.AddCurve(TopOpeBRepDS_Curve(aAlong, tolAlong));
++      const bool               isMV = isStopAtM || !VM.IsNull();
++      const TopAbs_Orientation aOnC = isAlongBack ? TopAbs::Reverse(aCutOnC) : aCutOnC;
++      DStr.ChangeCurveInterferences(Ial).Append(
++        ChFi3d_FilPointInDS(TopAbs_FORWARD, Ial, isAlongBack ? IQ : IX, f, isAlongBack ? isMV : true));
++      DStr.ChangeCurveInterferences(Ial).Append(
++        ChFi3d_FilPointInDS(TopAbs_REVERSED, Ial, isAlongBack ? IX : IQ, l, isAlongBack ? true : isMV));
++      DStr.ChangeShapeInterferences(ICon).Append(
++        ChFi3d_FilCurveInDS(Ial, ICon, new Geom2d_TrimmedCurve(aEfOnC, f, l), aOnC));
++      const TopAbs_Orientation aOnS = is == 1 ? anEndOnS : TopAbs::Reverse(anEndOnS);
++      DStr.ChangeSurfaceInterferences(Fd->Surf()).Append(
++        ChFi3d_FilCurveInDS(Ial, Fd->Surf(), aAlongS, isAlongBack ? TopAbs::Reverse(aOnS) : aOnS));
++      break;
++    }
+     const int    Icut =
+       DStr.AddCurve(TopOpeBRepDS_Curve(new Geom_TrimmedCurve(Ccut, a, b), std::max(tolCut, tolapp3d)));
+     occ::handle<Geom2d_Curve> aOnC = new Geom2d_TrimmedCurve(PcutC, a, b);
+@@ -17321,13 +17540,14 @@
+     {
+       aOnC->Translate(aTurn);
+     }
+-    DStr.ChangeCurveInterferences(Icut).Append(ChFi3d_FilPointInDS(TopAbs_FORWARD, Icut, k == 0 ? ISf : IX, a));
++    DStr.ChangeCurveInterferences(Icut).Append(
++      ChFi3d_FilPointInDS(TopAbs_FORWARD, Icut, k == 0 ? ISf : IX, a, k == 1 && isSeamOnCut));
+     DStr.ChangeCurveInterferences(Icut).Append(
+       ChFi3d_FilPointInDS(TopAbs_REVERSED,
+                           Icut,
+                           k == 0 && hasSeam ? IX : IQ,
+                           b,
+-                          (isJoin || (isEndAtM && !VM.IsNull())) && !(k == 0 && hasSeam)));
++                          k == 0 && hasSeam ? isSeamOnCut : (isJoin || isStopAtM || (isEndAtM && !VM.IsNull()))));
+     DStr.ChangeShapeInterferences(k == 0 ? IC : ICon)
+       .Append(ChFi3d_FilCurveInDS(Icut, k == 0 ? IC : ICon, aOnC, aCutOnC));
+     // (From side `is` to Q: side 1 to side 2 where that is side 1.)
+@@ -17346,7 +17566,7 @@
+     DStr.ChangeShapeInterferences(IS).Append(
+       ChFi3d_FilPointInDS(wS > wCut ? TopAbs_REVERSED : TopAbs_FORWARD, IS, isSeamAtM ? IQ : IX, wCut));
+   }
+-  else if (hasSeam || isSeamAtEnd)
++  else if ((hasSeam && !isSeamOnCut) || isSeamAtEnd)
+   {
+     const int IS  = DStr.AddCurve(TopOpeBRepDS_Curve(aSeamOn, std::max(BRep_Tool::Tolerance(aSeam), CPQ.Tolerance())));
+     const int IVs = DStr.AddShape(aFootV(iSeam));
+@@ -17394,7 +17614,7 @@
+     isJoined = true;
+     return aNone;
+   }
+-  if (isTouchJoin)
++  if (isTouchJoin || isOverTouch)
+   {
+     // (The section leaves Fo and becomes the edge between the two blends.)
+     takeAway(aLeftE[1]);
+@@ -17413,8 +17633,10 @@
+     gp_Pnt            p;
+     gp_Vec            T;
+     Csec->D1(0.5 * (p1 + p2), p, T);
+-    DStr.ChangeCurveInterferences(Isec).Append(ChFi3d_FilPointInDS(TopAbs_FORWARD, Isec, is == 1 ? IQ : IO, p1));
+-    DStr.ChangeCurveInterferences(Isec).Append(ChFi3d_FilPointInDS(TopAbs_REVERSED, Isec, is == 1 ? IO : IQ, p2));
++    DStr.ChangeCurveInterferences(Isec).Append(
++      ChFi3d_FilPointInDS(TopAbs_FORWARD, Isec, is == 1 ? IQ : IO, p1, is == 1 && isStopAtM));
++    DStr.ChangeCurveInterferences(Isec).Append(
++      ChFi3d_FilPointInDS(TopAbs_REVERSED, Isec, is == 1 ? IO : IQ, p2, is != 1 && isStopAtM));
+     const int IL = DStr.AddShape(aLeft);
+     DStr.ChangeShapeInterferences(IL).Append(
+       ChFi3d_FilCurveInDS(Isec, IL, PsecCap, orientedOn(aLeftF, p, T, gp_Vec(PM, p))));
+@@ -21049,7 +21271,11 @@
+       // mitcad#3375.)
+       return;
+     }
+-    if (!inters && !isRolledEnd && !isRolledPast && !isSliverEnd && aRideSide == 0 && !thePrepareOnSame)
++    // (W-370) Or the face found is such a wall, a contact ending in a vertex of its foot.
++    const bool isInFootVertex = inters && !isEndOnFace && CV1.IsVertex() != CV2.IsVertex()
++                                && !(CV1.IsVertex() ? CV1 : CV2).Vertex().IsSame(Vtx);
++    if ((!inters || isInFootVertex) && !isRolledEnd && !isRolledPast && !isSliverEnd && aRideSide == 0
++        && !thePrepareOnSame)
+     {
+       // (A wall on the face of one contact that the blend runs past, its foot
+       // never crossed: the blend ends where the foot is nearest, mitcad#7758.)
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
+@@ -2384,12 +2384,36 @@
+     const ChFiDS_CommonPoint& CP   = D->Vertex(isFirst, s);
+     const ChFiDS_CommonPoint& CPon = D->Vertex(isFirst, 3 - s);
+     const TopoDS_Vertex&      Vend = isFirst ? bout1 : bout2;
+-    if (Spine->GetTypeOfConcavity() != ChFiDS_Convex || !CP.IsOnArc() || !CP.IsVertex() || !CPon.IsOnArc()
+-        || Vend.IsNull() || CP.Vertex().IsSame(Vend) || !myVEMap.Contains(CP.Vertex()) || !myEFMap.Contains(CPon.Arc())
+-        || !myVFMap.Contains(Vend))
++    if (Spine->GetTypeOfConcavity() != ChFiDS_Convex || !CP.IsOnArc() || !CPon.IsOnArc() || Vend.IsNull()
++        || !myEFMap.Contains(CPon.Arc()) || !myVFMap.Contains(Vend) || !myEFMap.Contains(CP.Arc()))
+     {
+       return false;
+     }
++    // (W-370) In the vertex; or beside it on an edge from it, the section of a blend
++    // that ended there just under F, whose face beyond is not quite tangent to F: no
++    // way on either.
++    NCollection_Sequence<TopoDS_Vertex> aAt;
++    if (CP.IsVertex())
++    {
++      aAt.Append(CP.Vertex());
++    }
++    else
++    {
++      const NCollection_List<TopoDS_Shape>& aFaces = myEFMap(CP.Arc());
++      if (aFaces.Extent() != 2 || aFaces.First().IsSame(aFaces.Last())
++          || (!aFaces.First().IsSame(F) && !aFaces.Last().IsSame(F)))
++      {
++        return false;
++      }
++      const TopoDS_Face G = TopoDS::Face(aFaces.First().IsSame(F) ? aFaces.Last() : aFaces.First());
++      if (GeomAdaptor_Surface(BRep_Tool::Surface(G)).GetType() == GeomAbs_Plane
++          || ChFi3d::DefineConnectType(CP.Arc(), F, G, 1.e-4, false) == ChFiDS_Tangential)
++      {
++        return false;
++      }
++      aAt.Append(TopExp::FirstVertex(CP.Arc()));
++      aAt.Append(TopExp::LastVertex(CP.Arc()));
++    }
+     const BRepAdaptor_Curve& ed   = Spine->CurrentElementarySpine(Iedge);
+     const double             aLen = Spine->LastParameter(Iedge) - Spine->FirstParameter(Iedge);
+     const double             aAbs = ComputeAbscissa(ed, D->Interference(s).Parameter(isFirst));
+@@ -2406,22 +2430,29 @@
+       {
+         isWall = ItF.Value().IsSame(C) && !C.IsSame(Fon) && !C.IsSame(F);
+       }
+-      for (NCollection_List<TopoDS_Shape>::Iterator ItE(myVEMap(CP.Vertex())); ItE.More() && isWall; ItE.Next())
+-      {
+-        const TopoDS_Edge& E    = TopoDS::Edge(ItE.Value());
+-        bool               onF = false, onC = false;
+-        if (BRep_Tool::Degenerated(E) || !myEFMap.Contains(E))
++      for (const TopoDS_Vertex& Vf : aAt)
++      {
++        if (Vf.IsNull() || Vf.IsSame(Vend) || !myVEMap.Contains(Vf))
+         {
+           continue;
+         }
+-        for (NCollection_List<TopoDS_Shape>::Iterator ItF(myEFMap(E)); ItF.More(); ItF.Next())
+-        {
+-          onF = onF || ItF.Value().IsSame(F);
+-          onC = onC || ItF.Value().IsSame(C);
+-        }
+-        if (onF && onC && ChFi3d::DefineConnectType(E, F, C, 1.e-4, false) == ChFiDS_Concave)
+-        {
+-          return true;
++        for (NCollection_List<TopoDS_Shape>::Iterator ItE(myVEMap(Vf)); ItE.More() && isWall; ItE.Next())
++        {
++          const TopoDS_Edge& E    = TopoDS::Edge(ItE.Value());
++          bool               onF = false, onC = false;
++          if (BRep_Tool::Degenerated(E) || !myEFMap.Contains(E))
++          {
++            continue;
++          }
++          for (NCollection_List<TopoDS_Shape>::Iterator ItF(myEFMap(E)); ItF.More(); ItF.Next())
++          {
++            onF = onF || ItF.Value().IsSame(F);
++            onC = onC || ItF.Value().IsSame(C);
++          }
++          if (onF && onC && ChFi3d::DefineConnectType(E, F, C, 1.e-4, false) == ChFiDS_Concave)
++          {
++            return true;
++          }
+         }
+       }
+     }
+@@ -3159,6 +3190,8 @@
+     // alone, the stretch up to the end was left to a walk, which failed: a
+     // gusset's chamfer rounded over its narrowing side, mirrored, the side
+     // its first face.) Not where the sides were chosen for an end OnSame.
++    // (W-370) Nor does it start with the contact on a wall that leans, where the
++    // other one ends in a vertex of that wall's foot (endsAtFootOfEndFace).
+     const auto leftBeforeEnd = [&](const bool isFirst) {
+       const ChFiDS_CommonPoint& CPon = CD7->Vertex(isFirst, onS);
+       const TopoDS_Face&        Fon  = onS == 1 ? F1 : F2;
+@@ -3196,7 +3229,8 @@
+     if (!Spine->IsPeriodic() && cntlFiOnS == 0)
+     {
+       const ChFiDS_FaceInterference& aFIo = CD7->Interference(3 - onS);
+-      if (intf && i == 1 && pokdeb && aFIo.LineIndex() != 0 && leftBeforeEnd(true))
++      if (intf && i == 1 && pokdeb && aFIo.LineIndex() != 0
++          && (leftBeforeEnd(true) || endsAtFootOfEndFace(CD7, 3 - onS, onS == 1 ? F2 : F1, true)))
+       {
+         bool         aPok = false;
+         const double aW   = ParamOnSpine(DStr, aFIo.FirstParameter(), CD7, Spine, Iedge, intf, intl, tolesp, aPok);
+@@ -3205,7 +3239,8 @@
+           fsp = aW;
+         }
+       }
+-      if (intl && i == SetData.Length() && pokfin && aFIo.LineIndex() != 0 && leftBeforeEnd(false))
++      if (intl && i == SetData.Length() && pokfin && aFIo.LineIndex() != 0
++          && (leftBeforeEnd(false) || endsAtFootOfEndFace(CD7, 3 - onS, onS == 1 ? F2 : F1, false)))
+       {
+         bool         aPok = false;
+         const double aW   = ParamOnSpine(DStr, aFIo.LastParameter(), CD7, Spine, Iedge, intf, intl, tolesp, aPok);

@@ -1,0 +1,358 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo_PaveFiller: a section that runs along an existing edge within its tolerance
+is split with it where the two meet (mitcad#7169, follow-up of mitcad#7116).
+
+The case: a body split by two faces at once. The faces' section starts at the end of
+an edge of the body, runs along it within the edge's tolerance, and touches or
+crosses it farther on. The edge and the section stayed two edges that meet without a
+vertex, the faces' wires crossed themselves (BRepCheck_IntersectingWires), and the
+body was not valid. Its volume was right.
+
+The steps that lost the meeting:
+
+- PerformEF: the edge lies in one of the two faces and meets the other one there. The
+  common part of edge and face reaches back to the edge's vertex, the point taken is
+  its middle, and that is off the face, or not clear of the vertex. The part is left
+  out, without an interference and without a distance in myDistances. So
+  ProcessExistingPaveBlocks, which goes by that distance alone, did not hand the edge
+  to the post treatment of the sections, and the section never met it.
+- PerformEE in that post treatment: the common part of the edge and the section
+  reaches back to the vertex they share. IsCrossingClearOfPaves (port patch 7212)
+  takes the point as one of its own only if the edges are farther apart than their
+  tolerances on the way, and these are not.
+
+Now ProcessExistingPaveBlocks also hands over an edge that the section edge meets
+apart from the vertices of both (IsMetBySection, new), by the same edge/edge
+intersection as the post treatment's. And PerformEE takes such a point between the
+edges of the sections, in the post treatment only. Both ask the same of it
+(BOPAlgo_Tools::IsMeetingApartFromVertices, new):
+
+- the curves meet within Precision::Intersection(): a mere nearness is no meeting;
+- the point is more than twice the sum of the tolerances from each vertex, so that the
+  spheres do not touch;
+- on the way to each vertex the curves are farther apart somewhere than the section's
+  own tolerance (in PerformEE, which does not know which edge is a section, than the
+  smaller one of the two edges'). Nearer than that, where they cross is not known: a
+  section that leaves a vertex tangent to the edge crosses it there within 1e-14 mm.
+  The patch's first form left this out, split port test 7273's body 1.1e-6 and 2.0e-6
+  mm from a vertex, and it was not valid.
+
+Nothing else is asked, whether the two edges share a vertex, both or none. The third
+form said no at once where both had the same two vertices: a section through both ends
+of the edge, crossing it 2 or 27 mm from one of them, was not split there, and an
+end's vertex grew over the crossing, 2 and 3 mm wide (W-621).
+
+No tolerance is changed. PerformEF is as it was: a distance kept there for the part it
+leaves out handed over edges that the section does not meet, and port test 3755's cut
+lost its faces.
+
+It needs port patches 7116 and 7212 before it, and goes after those of these two
+files (the last are 7168 and 8280).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7169.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
+@@ -613,7 +613,7 @@
+                                  < 10. * (aTolVnew + BRep_Tool::Tolerance(aV)));
+             isNearAny = isNearAny || isNear[j];
+           }
+-          const bool isClear = isNearAny && !isTouch
++          bool isClear = isNearAny && !isTouch
+                                && IsCrossingClearOfPaves(aE1,
+                                                          aT1,
+                                                          aT11,
+@@ -628,6 +628,30 @@
+                                                          aTolVMax,
+                                                          myFuzzyValue,
+                                                          myDS);
++          // mitcad#7169: The edges of the sections are split where they meet, also
++          // when they are one within their tolerances from a vertex to there: they
++          // stayed two edges that meet in the wires of their faces.
++          if (!isClear && !myIsPrimary && isNearAny && !isTouch)
++          {
++            const double  aR1[2] = {aT11, aT12}, aR2[2] = {aT21, aT22};
++            TopoDS_Vertex aVE[4];
++            for (j = 0; j < 4; ++j)
++            {
++              int nVE = nV[j];
++              myDS->HasShapeSD(nVE, nVE);
++              aVE[j] = TopoDS::Vertex(myDS->Shape(nVE));
++            }
++            isClear = BOPAlgo_Tools::IsMeetingApartFromVertices(
++              aE1,
++              aT1,
++              aR1,
++              aE2,
++              aT2,
++              aR2,
++              aVE,
++              myFuzzyValue,
++              std::min(BRep_Tool::Tolerance(aE1), BRep_Tool::Tolerance(aE2)));
++          }
+           if (isClear)
+           {
+             aTolVnew = BRep_Tool::Tolerance(aVnew);
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+@@ -58,7 +58,9 @@
+ #include <Standard_ErrorHandler.hxx>
+ #include <IntTools.hxx>
+ #include <IntTools_Context.hxx>
++#include <IntTools_CommonPrt.hxx>
+ #include <IntTools_Curve.hxx>
++#include <IntTools_EdgeEdge.hxx>
+ #include <IntTools_EdgeFace.hxx>
+ #include <IntTools_FaceFace.hxx>
+ #include <IntTools_PntOn2Faces.hxx>
+@@ -4561,6 +4563,72 @@
+   }
+ }
+ 
++//=======================================================================
++// function: IsMetBySection
++// purpose : (mitcad#7169) Whether the section edge theES and the edge of the pave
++//           block thePB meet apart from their vertices. The edge has to be split
++//           there with the section. The section is known to its own tolerance.
++//=======================================================================
++static bool IsMetBySection(const TopoDS_Edge&                  theES,
++                           const occ::handle<BOPDS_PaveBlock>& thePB,
++                           const double                        theFuzz,
++                           const BOPDS_DS*                     theDS)
++{
++  if (!thePB->HasEdge())
++  {
++    return false;
++  }
++  const TopoDS_Edge& aE = TopoDS::Edge(theDS->Shape(thePB->Edge()));
++  if (BRep_Tool::Degenerated(aE))
++  {
++    return false;
++  }
++  int nV[2];
++  thePB->Indices(nV[0], nV[1]);
++  TopoDS_Vertex aV[4];
++  TopExp::Vertices(theES, aV[0], aV[1]);
++  for (int j = 0; j < 2; ++j)
++  {
++    theDS->HasShapeSD(nV[j], nV[j]);
++    aV[2 + j] = TopoDS::Vertex(theDS->Shape(nV[j]));
++  }
++  //
++  double aRS[2], aRE[2];
++  BRep_Tool::Range(theES, aRS[0], aRS[1]);
++  thePB->Range(aRE[0], aRE[1]);
++  IntTools_EdgeEdge anEdgeEdge(theES, aRS[0], aRS[1], aE, aRE[0], aRE[1]);
++  anEdgeEdge.SetFuzzyValue(theFuzz);
++  anEdgeEdge.Perform();
++  if (!anEdgeEdge.IsDone())
++  {
++    return false;
++  }
++  const NCollection_Sequence<IntTools_CommonPrt>& aCPrts = anEdgeEdge.CommonParts();
++  for (int i = 1; i <= aCPrts.Length(); ++i)
++  {
++    const IntTools_CommonPrt& aCPart = aCPrts(i);
++    if (aCPart.Type() != TopAbs_VERTEX)
++    {
++      continue;
++    }
++    double aTS, aT;
++    IntTools_Tools::VertexParameters(aCPart, aTS, aT);
++    if (BOPAlgo_Tools::IsMeetingApartFromVertices(theES,
++                                                  aTS,
++                                                  aRS,
++                                                  aE,
++                                                  aT,
++                                                  aRE,
++                                                  aV,
++                                                  theFuzz,
++                                                  BRep_Tool::Tolerance(theES)))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
+ //=================================================================================================
+ 
+ void BOPAlgo_PaveFiller::ProcessExistingPaveBlocks(
+@@ -4615,16 +4683,14 @@
+     const int                                  nF = bInF1 ? nF2 : nF1;
+     const NCollection_List<EdgeRangeDistance>* pList =
+       myDistances.Seek(BOPDS_Pair(aPBF->OriginalEdge(), nF));
+-    if (!pList)
+-    {
+-      continue;
+-    }
+ 
+     double aT1, aT2;
+     aPBF->Range(aT1, aT2);
+ 
+     double aDist = RealLast();
+-    for (NCollection_List<EdgeRangeDistance>::Iterator itR(*pList); itR.More(); itR.Next())
++    const NCollection_List<EdgeRangeDistance> aNone;
++    for (NCollection_List<EdgeRangeDistance>::Iterator itR(pList ? *pList : aNone); itR.More();
++         itR.Next())
+     {
+       const EdgeRangeDistance& aRangeDist = itR.Value();
+       if ((aT1 <= aRangeDist.First && aRangeDist.First <= aT2)
+@@ -4636,25 +4702,29 @@
+         break;
+       }
+     }
++    bool isClose = false;
+     if (aDist < RealLast())
+     {
+       const TopoDS_Edge& aEF     = TopoDS::Edge(myDS->Shape(aPBF->Edge()));
+       const double       aTolSum = aTolES + BRep_Tool::Tolerance(aEF);
++      isClose                    = aDist <= aTolSum;
++    }
++    // mitcad#7169: The edge/face step leaves out a common part that reaches back
++    // to a vertex of the edge, and keeps no distance of it. The section of the
++    // face runs along the edge there and can meet it on its way.
++    if (isClose || IsMetBySection(theES, aPBF, myFuzzyValue, myDS))
++    {
++      theMPB.Add(aPBF);
++      PreparePostTreatFF(theInt, theCur, aPBF, theMSCPB, theMVI, theLPBC);
+ 
+-      if (aDist <= aTolSum)
++      NCollection_List<int>* pFaces = thePBFacesMap.ChangeSeek(aPBF);
++      if (!pFaces)
+       {
+-        theMPB.Add(aPBF);
+-        PreparePostTreatFF(theInt, theCur, aPBF, theMSCPB, theMVI, theLPBC);
+-
+-        NCollection_List<int>* pFaces = thePBFacesMap.ChangeSeek(aPBF);
+-        if (!pFaces)
+-        {
+-          pFaces = thePBFacesMap.Bound(aPBF, NCollection_List<int>());
+-        }
+-        if (pFaces->IsEmpty() || !pFaces->Contains(nF))
+-        {
+-          pFaces->Append(nF);
+-        }
++        pFaces = thePBFacesMap.Bound(aPBF, NCollection_List<int>());
++      }
++      if (pFaces->IsEmpty() || !pFaces->Contains(nF))
++      {
++        pFaces->Append(nF);
+       }
+     }
+   }
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.cxx
+@@ -290,6 +290,66 @@
+ 
+ //=================================================================================================
+ 
++bool BOPAlgo_Tools::IsMeetingApartFromVertices(const TopoDS_Edge&  theE1,
++                                               const double        theT1,
++                                               const double        theRange1[2],
++                                               const TopoDS_Edge&  theE2,
++                                               const double        theT2,
++                                               const double        theRange2[2],
++                                               const TopoDS_Vertex theV[4],
++                                               const double        theFuzz,
++                                               const double        theLeast)
++{
++  const TopoDS_Edge       aE[2] = {theE1, theE2};
++  const BRepAdaptor_Curve aC[2] = {BRepAdaptor_Curve(theE1), BRepAdaptor_Curve(theE2)};
++  const double            aT[2] = {theT1, theT2};
++  const gp_Pnt            aP    = aC[0].Value(theT1);
++  if (aP.Distance(aC[1].Value(theT2)) > Precision::Intersection())
++  {
++    return false;
++  }
++  const double aTolE = std::max(BRep_Tool::Tolerance(theE1), BRep_Tool::Tolerance(theE2));
++  for (int j = 0; j < 4; ++j)
++  {
++    if (aP.Distance(BRep_Tool::Pnt(theV[j]))
++        <= 2. * (BRep_Tool::Tolerance(theV[j]) + aTolE + theFuzz))
++    {
++      return false;
++    }
++  }
++  //
++  const double                aTV[4]  = {theRange1[0], theRange1[1], theRange2[0], theRange2[1]};
++  const int                   aNbGaps = 8;
++  GeomAPI_ProjectPointOnCurve aProj[2]; // onto the first and the second edge
++  for (int i = 0; i < 2; ++i)
++  {
++    double                        aF, aL;
++    const occ::handle<Geom_Curve> aCurve = BRep_Tool::Curve(aE[i], aF, aL);
++    if (aCurve.IsNull())
++    {
++      return false;
++    }
++    aProj[i].Init(aCurve, aF, aL);
++  }
++  for (int j = 0; j < 4; ++j)
++  {
++    const int i       = j < 2 ? 0 : 1;
++    bool      isApart = false;
++    for (int k = 1; k <= aNbGaps && !isApart; ++k)
++    {
++      aProj[1 - i].Perform(aC[i].Value(aT[i] + (aTV[j] - aT[i]) * k / aNbGaps));
++      isApart = aProj[1 - i].NbPoints() > 0 && aProj[1 - i].LowerDistance() > theLeast;
++    }
++    if (!isApart)
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
++//=================================================================================================
++
+ double BOPAlgo_Tools::ComputeToleranceOfCB(const occ::handle<BOPDS_CommonBlock>& theCB,
+                                            const BOPDS_PDS                       theDS,
+                                            const occ::handle<IntTools_Context>&  theContext)
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.hxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.hxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.hxx
+@@ -26,7 +26,9 @@
+ #include <BOPDS_PDS.hxx>
+ #include <NCollection_BaseAllocator.hxx>
+ #include <Bnd_Box.hxx>
++#include <TopoDS_Edge.hxx>
+ #include <TopoDS_Shape.hxx>
++#include <TopoDS_Vertex.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
+ #include <NCollection_DataMap.hxx>
+ #include <NCollection_Map.hxx>
+@@ -140,6 +142,26 @@
+                                                 double&                             theT1,
+                                                 double&                             theT2);
+ 
++  //! (mitcad#7169) Whether two edges, which come together at their parameters
++  //! theT1 and theT2, have a meeting there that is one of its own beside their
++  //! vertices, so that both have to be split in it. The curves meet within
++  //! Precision::Intersection(). The point is clear of the vertices: the spheres
++  //! do not touch, and the edges have a part between them. And on the way to
++  //! each vertex the curves are farther apart than theLeast somewhere, the
++  //! length to which they are known: two curves that leave a vertex tangent to
++  //! each other cross there again and again within their own accuracy.
++  //! @param theRange1, theRange2 the parameters of the edges' two vertices
++  //! @param theV the vertices of the first and of the second edge
++  Standard_EXPORT static bool IsMeetingApartFromVertices(const TopoDS_Edge&  theE1,
++                                                         const double        theT1,
++                                                         const double        theRange1[2],
++                                                         const TopoDS_Edge&  theE2,
++                                                         const double        theT2,
++                                                         const double        theRange2[2],
++                                                         const TopoDS_Vertex theV[4],
++                                                         const double        theFuzz,
++                                                         const double        theLeast);
++
+   //! Creates planar wires from the given edges.
+   //! The input edges are expected to be planar. And for the performance
+   //! sake the method does not check if the edges are really planar.

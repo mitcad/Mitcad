@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MIT
+about = "75.2 px are elided although they round to 75"
+want = [{ line = 8, message = "The label \"Skizze beenden.\" of sketch.finish in the language de is 75.2 pixels wide and has room for 75 under its icon, so the toolbar cuts it. Use a shorter word or a common abbreviation." }]
+
+[[args]]
+path = "app/translations/mitcad_de.ts"
+text = '''
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="de">
+<context>
+    <name>RibbonLabel</name>
+    <message>
+        <source>Finish</source>
+        <translation>Skizze beenden.</translation>
+    </message>
+</context>
+</TS>
+'''
+
+[host.files]
+"app/framework/RibbonLabels.cpp" = '''
+const std::pair<const char*, const char*> kShortLabels[] = {
+    {"sketch.finish", QT_TRANSLATE_NOOP("RibbonLabel", "Finish")},
+};
+const std::pair<const char*, const char*> kEdgeNameLabels[] = {
+};
+'''
+"app/resources/layout/default.json" = '''
+{"unplaced": ["sketch.finish"]}
+'''

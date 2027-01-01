@@ -1,0 +1,154 @@
+# SPDX-License-Identifier: MIT
+# The Distance of two selected points while a sketch is edited (mitcad#8214,
+# GitHub mitcad/Mitcad#2196), on sketch-pair-distance.json: Sketch1 (F1) with
+# p3 (2, 2), p4 (5, 6) and p5 (9, 2), 3DSketch1 (F2) with p1 (-6, -4, 0),
+# p2 (-3, 0, 12) and p3 (6, 2, 0). Run in the Floating and the Docked layout
+# by tools/ui-sketch-pair-distance-test.sh (Linux). From the top:
+#   1. Sketch1: p3 and p4 selected by a click and a Ctrl + click: Distance
+#      5 mm in the Sketch Palette, the view still, nothing added, no undo
+#      step, no Measure;
+#   2. p4 moved by an edit: 10 mm; Undo: 5 mm again; the design in inches;
+#   3. a third pick, a tool's start and Finish Sketch take the row away;
+#   4. 3DSketch1: the true distance of two points apart in Z, in both units;
+#      a third pick, a deselection, a tool's start and Finish Sketch.
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The reported case.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-idle
+key F6
+wait-idle
+capture-undo-depth opened
+capture-view-height height
+mark
+sketch-click 2 2
+wait-log '^Selected: 1 sketch point ' 20
+expect-no-log '^Sketch Palette pair: '
+sketch-click 5 6 left ctrl
+wait-log '^Selected: 2 sketch points ' 20
+wait-log '^Sketch Palette pair: Distance: 5 mm$' 20
+wait-idle
+expect-widget-whole palettePair
+expect-widget-property palettePair text 'Distance: <b>5 mm</b>'
+expect-selection 2 0
+expect-undo-depth ${opened} 0
+expect-no-log '^(Added|Command Measure started)'
+expect-view-zoom ${height} unchanged
+
+# 2. It follows an edit, Undo and the design's unit; the points stay
+# selected.
+mark
+model-command '{"cmd":"sketch.move","sketch":"F1","entities":["p4"],"by":[3,4]}'
+wait-log '^Sketch Palette pair: Distance: 10 mm$' 20
+wait-idle
+mark
+command edit.undo
+wait-log '^Sketch Palette pair: Distance: 5 mm$' 20
+wait-idle
+expect-selection 2 0
+mark
+model-command '{"cmd":"set_units","length":"in"}'
+wait-log '^Sketch Palette pair: Distance: 0[.]1969 in$' 20
+wait-idle
+mark
+model-command '{"cmd":"set_units","length":"mm"}'
+wait-log '^Sketch Palette pair: Distance: 5 mm$' 20
+wait-idle
+
+# 3. A third pick; a tool; Finish Sketch.
+mark
+sketch-click 9 2 left ctrl
+wait-log '^Selected: 3 sketch points ' 20
+wait-log '^Sketch Palette pair: none$' 20
+wait-idle
+sketch-click 2 2
+wait-idle
+mark
+sketch-click 5 6 left ctrl
+wait-log '^Sketch Palette pair: Distance: 5 mm$' 20
+wait-idle
+mark
+command sketch.line
+wait-log '^Sketch tool Line$' 20
+wait-log '^Sketch Palette pair: none$' 20
+key Escape
+wait-idle
+sketch-click 2 2
+wait-idle
+mark
+sketch-click 9 2 left ctrl
+wait-log '^Sketch Palette pair: Distance: 7 mm$' 20
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-log '^Sketch Palette pair: none$' 20
+wait-idle
+
+# 4. A 3D sketch.
+command view.iso
+wait-idle
+mark
+dblclick-logged '^Timeline 3DSketch1 at '
+wait-log '^Editing 3D sketch F2 [(]3DSketch1[)]'
+wait-log '^3D sketch entity F2/p2 at '
+wait-idle
+capture-undo-depth spatial
+mark
+click-logged '^3D sketch entity F2/p1 at '
+wait-log '^Selected: 1 sketch point ' 20
+click-logged '^3D sketch entity F2/p2 at ' left ctrl
+wait-log '^3D Sketch Palette pair: Distance: 13 mm$' 20
+wait-idle
+expect-widget-whole sketch3dPair
+expect-undo-depth ${spatial} 0
+mark
+model-command '{"cmd":"set_units","length":"in"}'
+wait-log '^3D Sketch Palette pair: Distance: 0[.]5118 in$' 20
+wait-idle
+mark
+model-command '{"cmd":"set_units","length":"mm"}'
+wait-log '^3D Sketch Palette pair: Distance: 13 mm$' 20
+wait-idle
+mark
+click-logged '^3D sketch entity F2/p3 at ' left ctrl
+wait-log '^3D Sketch Palette pair: none$' 20
+wait-idle
+click-logged '^3D sketch entity F2/p1 at '
+wait-idle
+mark
+click-logged '^3D sketch entity F2/p2 at ' left ctrl
+wait-log '^3D Sketch Palette pair: Distance: 13 mm$' 20
+wait-idle
+mark
+command sketch.line
+wait-log '^3D Sketch Palette pair: none$' 20
+key Escape
+wait-idle
+click-logged '^3D sketch entity F2/p1 at '
+wait-idle
+mark
+click-logged '^3D sketch entity F2/p2 at ' left ctrl
+wait-log '^3D Sketch Palette pair: Distance: 13 mm$' 20
+wait-idle
+mark
+click-logged '^3D sketch entity F2/p1 at ' left ctrl
+wait-log '^3D Sketch Palette pair: none$' 20
+wait-idle
+mark
+click-logged '^3D sketch entity F2/p3 at ' left ctrl
+wait-log '^3D Sketch Palette pair: Distance: 15[.]13[0-9]* mm$' 20
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-log '^3D Sketch Palette pair: none$' 20
+wait-idle
+expect-never 'Command Measure started|Recompute failed|OCCT view event failed|TestDriver: FAIL'

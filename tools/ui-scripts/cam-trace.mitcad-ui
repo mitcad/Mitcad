@@ -7,8 +7,8 @@
 # 0.8 mm wide lines):
 #
 #   1. Trace 1 opened: its labels and its Line Width; refused at the field
-#      beside a Bottom; with the Bottom empty again and Both Ways off saved,
-#      its sketch still picked whole;
+#      beside a Bottom; with the Bottom empty again, Both Ways off and a
+#      Smooth Fade Out saved, its sketch still picked whole;
 #   2. a new one of the circle, the end mill to its left, twice more: no
 #      Line Width there;
 #   3. a new one of a typed text on the plate's top, in the bundled
@@ -47,9 +47,18 @@ key Delete
 wait-idle
 click-logged '^Panel Trace input trace_both_ways at '
 wait-idle
+expect-no-widget input_trace_fade_shape
+reveal-widget input_trace_fade_out
+mark
+type-in '^Panel Trace input trace_fade_out at ' '5 mm'
+wait-idle
+qt-choice input_trace_fade_shape 'Smooth'
+wait-idle
 key Return
 wait-log '^CAM operation edited: Trace 1 in Setup 1$' 60
 expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.kind.one_way' '^true$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.kind.fade_out' '^5( mm)?$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.kind.fade_shape' '^smooth$'
 expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.inputs.0.kind' '^sketch$'
 
 # 2. Beside the circle with the end mill.

@@ -38,7 +38,7 @@ fn rest_sources(setup: &CamSetup, op: &CamOperation) -> Option<Vec<u32>> {
 }
 
 /// Why an operation is fixed in its place, if it is.
-fn fixed_why(setup: &CamSetup, op: &CamOperation) -> Option<&'static str> {
+pub(super) fn fixed_why(setup: &CamSetup, op: &CamOperation) -> Option<&'static str> {
     if setup.manual_code.iter().any(|b| b.after == Some(op.id)) {
         Some("manual_code")
     } else if op.suppressed {
@@ -52,15 +52,19 @@ fn fixed_why(setup: &CamSetup, op: &CamOperation) -> Option<&'static str> {
 
 /// The sort's items and what tells why: each unit's operations (its index
 /// in the setup's list), its item, and the explicit rest sources it needs.
-struct Units {
+pub(super) struct Units {
     ops: Vec<Vec<usize>>,
-    items: Vec<SortItem>,
-    rest: Vec<Vec<usize>>,
+    pub(super) items: Vec<SortItem>,
+    pub(super) rest: Vec<Vec<usize>>,
 }
 
 /// Builds the sort's items of `units` (operation indices of `setup`, each
 /// unit cut as a block), what each cuts given by `cuts`.
-fn sort_units(setup: &CamSetup, units: Vec<Vec<usize>>, cuts: &[sort::Cuts<'_>]) -> Units {
+pub(super) fn sort_units(
+    setup: &CamSetup,
+    units: Vec<Vec<usize>>,
+    cuts: &[sort::Cuts<'_>],
+) -> Units {
     let unit_of = |id: u32| {
         units
             .iter()

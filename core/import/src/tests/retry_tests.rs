@@ -81,6 +81,7 @@ fn fillet_on_stored_edges(
     let set = FilletSet {
         edges: std::slice::from_ref(&edge),
         faces: &[],
+        topology: Default::default(),
         size: FilletSize::Constant { radius: 2.0 },
         tangent_chain: true,
         curvature: false,
@@ -442,6 +443,7 @@ fn noisy_rounding(noise: f64, slack: Option<f64>) -> DesignReport {
     let set = FilletSet {
         edges: std::slice::from_ref(&edge),
         faces: &[],
+        topology: Default::default(),
         size: FilletSize::Constant { radius: 2.0 },
         tangent_chain: true,
         curvature: false,

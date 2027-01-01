@@ -16,7 +16,7 @@ pub mod plane;
 pub mod point;
 
 pub use axis::{AxisDefinition, ConstructionAxisDef};
-pub use drawn::{DrawnExtent, DrawnSource};
+pub use drawn::{DisplaySize, DrawnExtent, DrawnSource};
 pub use plane::{ConstructionPlaneDef, PathLimits, PlaneDefinition};
 pub use point::{ConstructionPointDef, PointDefinition};
 

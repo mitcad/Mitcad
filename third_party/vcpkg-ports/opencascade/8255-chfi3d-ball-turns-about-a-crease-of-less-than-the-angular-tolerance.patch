@@ -1,0 +1,164 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A rounding across a crease of its faces of less than 0.573 degrees: the ball turns
+about it there too (W-255, after 0980, 7267 and 7956).
+
+The case: a slot's round end of radius 8, rounded across a valley of 0 and 0.55 degrees,
+was open by 0.009 at R = 1 and by 0.034 at R = 6 under edges with that tolerance; from
+0.6 degrees on it is closed within 0.0001.
+
+A ball that touches one side of a valley and then the other turns about the valley's line
+by the crease's angle b, and its other contact goes on by R b. StartSol starts that turn
+(0980) at a concave crease of more than the builder's angular tolerance, 0.01 rad, and
+ChFi3d_ReachedAnalyticPiece (7267) goes on with a walk that still has it to make. Below it
+the contact passed onto the other side as onto a tangent face, and the edges' tolerance
+covered R b, up to a hundredth of the radius, whatever the radius. With both sides sloping
+alike by 0.15 degrees the slot's end was not built at all.
+
+Now a rounding of constant radius turns from the angle ChFi3d_CreaseTurnAngle on. What the
+angular tolerance decides elsewhere (which edges are one contour, where it stops, what is a
+corner) is as before.
+
+So does its end (W-365). Where a contour ends in the valley, as the two of a hole's mouth do,
+the face beyond the valley is the face at the end and cuts the blend: ComputeData has it from
+the angular tolerance on (0750). Below it the contact went on over that face, the two
+roundings did not end on the valley's line, and the edge between them had a tolerance of
+0.010 at R = 3 across 0 and 0.5 degrees; at R = 6 the body was not valid. Now ComputeData
+asks with ChFi3d_CreaseTurnAngle there too, for a concave crease of a convex rounding into a
+face that holds the spine's end vertex. A face that only goes on smoothly into one at the
+end (1020) is asked for with the angular tolerance as before.
+
+The limits. The angle is the larger of two, and never more than the angular tolerance:
+
+- 0.001 / R: the turn is 0.001 long there. That is ten times the spine's tolerance, the lag
+  up to which ChFi3d_ReachedAnalyticPiece takes a contact for one that has arrived. A
+  shorter turn is left to the edges' tolerance, which stays below 0.001. R = 1: 0.0573
+  degrees.
+- 5e-4 rad, 0.0286 degrees, which counts from R = 2 on. A rounding's guide keeps its own
+  tangent at an end that leans by less than 4.47e-4 rad to the piece beside it
+  (0.9999999, ChFi3d_PerformElSpine). The section at the crease is then not square to the
+  piece's, and with the turn the slot's end was not built, from 0.02 to 0.0255 degrees at
+  R = 3 and at R = 6 and 20 from 0.01 on; at 0.0258 it was. The limit is a tenth above that.
+  What is left open below it is 0.0005 R at most, a twentieth of what it was.
+
+Not changed: a rounding whose radius varies. Where its ball turns, across a valley of more
+than the angular tolerance, it is not built; below that it is built as before.
+
+It needs 7956 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8255.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -184,8 +184,26 @@
+ static bool ChFi3d_ConcaveCreaseBeyond(const TopoDS_Edge& E,
+                                        const TopoDS_Face& F1,
+                                        const TopoDS_Face& F2,
+                                        const double       Ang);
+ 
++// The angle of a concave crease in the faces of Spine's blend from which on the
++// ball turns about it; below it, its contact passes the crease as if the faces were
++// tangent, and the edges' tolerance covers the turn, the radius times the angle.
++// The turn is 0.001 long there, as far as a contact may lag behind the piece it
++// has reached (ChFi3d_ReachedAnalyticPiece). Not below 5e-4 rad: a guide's end that
++// leans by less than 4.47e-4 to the piece beside it (0.9999999,
++// ChFi3d_PerformElSpine) stays as it is, and the turn cannot be made from there.
++// Angular, the builder's tolerance, for a radius that varies, and at most (W-255).
++double ChFi3d_CreaseTurnAngle(const occ::handle<ChFiDS_Spine>& Spine, const double Angular)
++{
++  const occ::handle<ChFiDS_FilSpine> aFil = occ::down_cast<ChFiDS_FilSpine>(Spine);
++  if (aFil.IsNull() || !aFil->IsConstant() || aFil->Radius() <= Precision::Confusion())
++  {
++    return Angular;
++  }
++  return std::min(Angular, std::max(5.e-4, 1.e-3 / aFil->Radius()));
++}
++
+ // (ChFi3d_Builder_6.cxx: a contact's kink across its arc into a face at the
+ // spine's first or last end that cuts the blend.)
+ bool ChFi3d_KinkIntoEndFaceOfSpine(const ChFiDS_CommonPoint&        CP,
+@@ -5153,7 +5171,7 @@
+     }
+ 
+     // A face taken for tangent (within a tenth of a radian) that meets F at
+-    // a concave crease of more than the angular tolerance is no
++    // a concave crease of more than ChFi3d_CreaseTurnAngle is no
+     // continuation for the ball: its contact cannot pass onto that face
+     // across the crease, the ball turns about the crease's edge until it
+     // touches that face (rolling on the edge, as at a sharp one). A
+@@ -5184,7 +5202,7 @@
+     if (aTangentNext && !aCommonPoint.IsVertex() && !Fv.IsNull() && !Fv.IsSame(F)
+         && occ::down_cast<ChFiDS_ChamfSpine>(Spine).IsNull()
+         && Spine->GetTypeOfConcavity() != ChFiDS_Concave
+-        && ChFi3d_ConcaveCreaseBeyond(anArcEdge, F, Fv, angular))
++        && ChFi3d_ConcaveCreaseBeyond(anArcEdge, F, Fv, ChFi3d_CreaseTurnAngle(Spine, angular)))
+     {
+       aTangentNext = false;
+       aCreaseTurn  = true;
+@@ -8798,6 +8816,7 @@
+   const TopOpeBRepDS_DataStructure* const aTurnDS =
+     !occ::down_cast<ChFiDS_FilSpine>(Spine).IsNull() && Spine->GetTypeOfConcavity() != ChFiDS_Concave ? &DStr
+                                                                                                        : nullptr;
++  const double aTurnAngle = ChFi3d_CreaseTurnAngle(Spine, angular);
+   TopoDS_Edge aTurnCrease[2];
+   while (!fini)
+   {
+@@ -10491,7 +10510,7 @@
+       // guide, short of the guide's end only by the other contact's lag
+       // across a slight kink: a step on to the end would make a piece of a
+       // few micrometres whose faces the result's build cannot join.)
+-      fini = fini || ChFi3d_ReachedAnalyticPiece(ref, HGuide->Next(), false, 10. * tolesp, aTurnDS, angular);
++      fini = fini || ChFi3d_ReachedAnalyticPiece(ref, HGuide->Next(), false, 10. * tolesp, aTurnDS, aTurnAngle);
+       // (Or where the walk stopped at the vertex of the edge it rolls on,
+       // on the face at the end.)
+       fini = fini || aRolledToEnd;
+@@ -10692,7 +10711,7 @@
+       fini     = ((First - wf) <= 10. * tolesp || (intf && !(obstacleon1 || obstacleon2)));
+       // (Or where a contact reached the end of the analytic piece before the
+       // guide.)
+-      fini = fini || ChFi3d_ReachedAnalyticPiece(ref, HGuide->Previous(), true, 10. * tolesp, aTurnDS, angular);
++      fini = fini || ChFi3d_ReachedAnalyticPiece(ref, HGuide->Previous(), true, 10. * tolesp, aTurnDS, aTurnAngle);
+       // (Or where the walk stopped at the vertex of the edge it rolls on,
+       // on the face at the end.)
+       fini = fini || aRolledToEnd;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+@@ -168,6 +168,10 @@
+ // as such below.
+ bool BRepBlend_FoldWalk();
+ 
++// (ChFi3d_Builder_2.cxx: the angle of a concave crease from which on the ball of
++// Spine's blend turns about it.)
++double ChFi3d_CreaseTurnAngle(const occ::handle<ChFiDS_Spine>& Spine, const double Angular);
++
+ #ifdef OCCT_DEBUG
+ extern bool ChFi3d_GettraceDRAWFIL();
+ extern bool ChFi3d_GettraceDRAWWALK();
+@@ -3818,9 +3822,20 @@
+   // across a kink of a degree: that face cuts the blend, KinkIntoEndFace.
+   // Not a face of an edge of the spine: the blend goes on along it, the
+   // spine's end vertex lying on it further on, past more of its edges.)
+-  const auto aKinkIntoEndFace =
++  // From ChFi3d_CreaseTurnAngle on so too a concave crease into a face that holds
++  // the spine's end vertex: the ball of a convex rounding does not pass it as if the
++  // faces were tangent, and the blend ends there (W-365).
++  const double aTurnAngle       = ChFi3d_CreaseTurnAngle(Spine, angular);
++  const auto   aKinkIntoEndFace =
+     [&](const ChFiDS_CommonPoint& CP, const TopoDS_Face& F, const TopoDS_Face& Fnext, const bool isFirst) {
+-      return ChFi3d_KinkIntoEndFaceOfSpine(CP, F, Fnext, Spine, isFirst, myVFMap, myEFMap, angular, false);
++      if (ChFi3d_KinkIntoEndFaceOfSpine(CP, F, Fnext, Spine, isFirst, myVFMap, myEFMap, angular, false))
++      {
++        return true;
++      }
++      return aTurnAngle < angular && Spine->GetTypeOfConcavity() != ChFiDS_Concave
++             && ChFi3d_KinkIntoEndFaceOfSpine(CP, F, Fnext, Spine, isFirst, myVFMap, myEFMap, aTurnAngle, false)
++             && !ChFi3d_KinkIntoEndFaceOfSpine(CP, F, Fnext, Spine, isFirst, myVFMap, myEFMap, aTurnAngle, true)
++             && ChFi3d::DefineConnectType(CP.Arc(), F, Fnext, 1.e-5, false) == ChFiDS_Concave;
+     };
+   // Get offset guide if exists
+   occ::handle<ChFiDS_ElSpine> OffsetHGuide;

@@ -2,7 +2,7 @@
 # Pictures of the Build tab's Delete (mitcad#7845) on build-delete.json, in
 # the layout MITCAD_TEST_LAYOUT the application was started with and in both
 # color schemes:
-#   <layout>-<scheme>-components.png  Components, Spare picked, Block under
+#   <layout>-<scheme>-components.png  Components, Spare (copper) picked, Block under
 #                                     the pointer
 #   <layout>-<scheme>-bodies.png      Bodies, one of Block's two picked too
 #   <layout>-<scheme>-operations.png  Build Operations, the connection and
@@ -14,6 +14,16 @@
 expect-ever 'View area'
 wait-idle 30
 window-resize 1400 990
+wait-idle
+# Spare, the component picked in every picture, in copper, and so the body of
+# Block under it (mitcad#8152).
+capture-model-text spare '{"query": "components"}' 'components.name=Spare.uid'
+capture-model-text spareBody '{"query": "bodies"}' 'component=${spare}.uid'
+model-command '{"cmd":"set_body_appearance","uid":"${spareBody}","appearance":"copper"}'
+wait-idle
+capture-model-text block '{"query": "components"}' 'components.name=Block.uid'
+capture-model-text blockBody '{"query": "bodies"}' 'component=${block}.uid'
+model-command '{"cmd":"set_body_appearance","uid":"${blockBody}","appearance":"copper"}'
 wait-idle
 ribbon-tab BUILD
 wait-idle

@@ -1,0 +1,206 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A surface whose ends are one is not extended over itself where it does not say
+that it closes, and a part of a closed one grows within it (W-494).
+
+The case: the rounding round a whole rim that a slanting plane cuts. Its surface is a
+rational B-spline that closes on itself along the rim to 1e-14 mm, but the weights of
+its last row of poles can differ from the first row's in their last digits.
+Geom_BSplineSurface::IsUClosed and IsVClosed compare the weights of the two end curves
+to one machine epsilon, so whether they say that it closes is up to rounding. Where they
+do not, BRepLib::ExtendFace extended the surface past both ends, over itself: its face
+had four edges, two of them in one place, where the same ring with equal weights has
+two and a seam. A notch in the rounding taken away gave a body that is not valid.
+
+Whether a surface ends is now measured as well, with GeomLib::IsClosed, which compares
+the poles times their weights, by Precision::Confusion(), 1e-7 mm, the limit that
+IsUClosed and IsVClosed have for the poles:
+- in BRepLib::ExtendFace (the defeaturing's faces beside a feature). A spline whose ends
+  are one gets the first row's weights at its last row too, on a copy, so that it says
+  so itself and BRepLib_MakeFace gives its face one seam;
+- in PartOfExtension in BOPAlgo_RemoveFeatures.cxx (patch 6436), the part of such an
+  extension that one feature needs: round a closed direction it is the whole extension;
+- in BoundReaches (patch 4499) and PlanarPatchGrown (patch 4457) in
+  Draft_Modification_1.cxx, for a face beside a drafted one. Found by reading: beside
+  the ring's own seam edge BoundReaches does not come to ask.
+
+That alone would give the ring the fault of one that says that it closes. ExtendFace did
+not grow a part of a closed spline that is not periodic in the direction in which it
+closes: beside a notch the rounding did not reach over it, the other faces closed the
+body without the rounding, and that is valid and wrong (95 mm3 too large for a cylinder
+of radius 16 rounded with 2). The face grows there now within the surface, on the sides
+asked for and by the length asked for, and is whole where it would close, as the faces
+on cylinders and tori in the same function. A periodic spline takes the whole period as
+before (mitcad#4974).
+
+A surface whose ends are farther apart than 1e-7 mm is extended as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8494.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+@@ -59,6 +59,7 @@
+ #include <TopoDS_Iterator.hxx>
+ #include <Geom_TrimmedCurve.hxx>
+ #include <Geom_Line.hxx>
++#include <GeomLib.hxx>
+ #include <GeomAPI_ProjectPointOnCurve.hxx>
+ #include <GC_MakeArcOfCircle.hxx>
+ #include <ShapeFix_Edge.hxx>
+@@ -781,8 +782,11 @@
+   double aFull[4], aFace[4];
+   BRepTools::UVBounds(theShared, aFull[0], aFull[1], aFull[2], aFull[3]);
+   BRepTools::UVBounds(theF, aFace[0], aFace[1], aFace[2], aFace[3]);
+-  const bool isClosed[2] = {aS->IsUPeriodic() || aS->IsUClosed(),
+-                            aS->IsVPeriodic() || aS->IsVClosed()};
++  // (W-494) By its own word or measured, as BRepLib::ExtendFace asks it.
++  bool isUMet = false, isVMet = false;
++  GeomLib::IsClosed(aS, Precision::Confusion(), isUMet, isVMet);
++  const bool isClosed[2] = {aS->IsUPeriodic() || aS->IsUClosed() || isUMet,
++                            aS->IsVPeriodic() || aS->IsVClosed() || isVMet};
+   for (int i = 0; i < 4; ++i)
+   {
+     if (Precision::IsInfinite(aFull[i]) || Precision::IsInfinite(aFace[i]))
+diff --git a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
+--- a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
++++ b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
+@@ -556,12 +556,15 @@
+     return aNull;
+   }
+   occ::handle<Geom_BoundedSurface> aGrown = occ::down_cast<Geom_BoundedSurface>(aBS->Copy());
++  // (W-494) Closed by its own word or measured: see BoundReaches.
++  bool isMet[2] = {false, false};
++  GeomLib::IsClosed(aBS, Precision::Confusion(), isMet[0], isMet[1]);
+   try
+   {
+     for (int aWay = 0; aWay < 2; ++aWay)
+     {
+       const bool isU = aWay == 0;
+-      if (isU ? (aBS->IsUPeriodic() || aBS->IsUClosed()) : (aBS->IsVPeriodic() || aBS->IsVClosed()))
++      if (isMet[aWay] || (isU ? (aBS->IsUPeriodic() || aBS->IsUClosed()) : (aBS->IsVPeriodic() || aBS->IsVClosed())))
+       {
+         continue;
+       }
+@@ -606,9 +609,15 @@
+   }
+   double aU1, aU2, aV1, aV2;
+   theS->Bounds(aU1, aU2, aV1, aV2);
+-  const bool isUOpen = !theS->IsUPeriodic() && !theS->IsUClosed() && !Precision::IsInfinite(aU1)
++  // (W-494) IsUClosed and IsVClosed ask the weights at a rational surface's two
++  // ends to be the same to the last digit, which those of a rounding round a
++  // whole rim need not be: whether its ends are one is measured too, or it
++  // would be grown over itself.
++  bool isUMet = false, isVMet = false;
++  GeomLib::IsClosed(theS, Precision::Confusion(), isUMet, isVMet);
++  const bool isUOpen = !isUMet && !theS->IsUPeriodic() && !theS->IsUClosed() && !Precision::IsInfinite(aU1)
+                        && !Precision::IsInfinite(aU2);
+-  const bool isVOpen = !theS->IsVPeriodic() && !theS->IsVClosed() && !Precision::IsInfinite(aV1)
++  const bool isVOpen = !isVMet && !theS->IsVPeriodic() && !theS->IsVClosed() && !Precision::IsInfinite(aV1)
+                        && !Precision::IsInfinite(aV2);
+   if (!isUOpen && !isVOpen)
+   {
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
+@@ -3373,8 +3373,14 @@
+     double aSUMin, aSUMax, aSVMin, aSVMax;
+     aSB->Bounds(aSUMin, aSUMax, aSVMin, aSVMax);
+ 
+-    bool isUClosed = aSB->IsUClosed();
+-    bool isVClosed = aSB->IsVClosed();
++    // (W-494) By its own word or measured: IsUClosed and IsVClosed ask the
++    // weights at a rational surface's two ends to be the same to the last
++    // digit, which those of a rounding round a whole rim need not be. It was
++    // extended past both ends then, over itself.
++    bool isUMet = false, isVMet = false;
++    GeomLib::IsClosed(aSB, Precision::Confusion(), isUMet, isVMet);
++    const bool isUClosed = isUMet || aSB->IsUClosed();
++    const bool isVClosed = isVMet || aSB->IsVClosed();
+ 
+     // Check if the extension in necessary directions is done
+     bool isExtUMin = false, isExtUMax = false, isExtVMin = false, isExtVMax = false;
+@@ -3402,6 +3408,41 @@
+     {
+       GeomLib::ExtendSurfByLength(aSB, theExtVal, 1, false, true);
+       isExtVMax = true;
++    }
++
++    // (W-494) A spline whose ends are one but that does not say so gets the
++    // first end's weights at its last one, on a copy and after the other
++    // direction's extension, which computes the rows of poles anew: by the
++    // surface's own word BRepLib_MakeFace gives the face one seam there, and
++    // no two edges in one place. (A row of poles is the surface's end only
++    // where the knot there is repeated once more than the degree.)
++    for (int aDir = 0; aDir < 2; ++aDir)
++    {
++      const bool                             isU     = (aDir == 0);
++      const occ::handle<Geom_BSplineSurface> aSpline = occ::down_cast<Geom_BSplineSurface>(aSB);
++      if (aSpline.IsNull() || !(isU ? isUMet : isVMet)
++          || (isU ? aSpline->IsUClosed() : aSpline->IsVClosed())
++          || (isU ? aSpline->UMultiplicity(1) : aSpline->VMultiplicity(1))
++               != (isU ? aSpline->UDegree() : aSpline->VDegree()) + 1
++          || (isU ? aSpline->UMultiplicity(aSpline->NbUKnots())
++                  : aSpline->VMultiplicity(aSpline->NbVKnots()))
++               != (isU ? aSpline->UDegree() : aSpline->VDegree()) + 1)
++      {
++        continue;
++      }
++      const occ::handle<Geom_BSplineSurface> aRing = occ::down_cast<Geom_BSplineSurface>(aSpline->Copy());
++      for (int i = 1; i <= (isU ? aRing->NbVPoles() : aRing->NbUPoles()); ++i)
++      {
++        if (isU)
++        {
++          aRing->SetWeight(aRing->NbUPoles(), i, aRing->Weight(1, i));
++        }
++        else
++        {
++          aRing->SetWeight(i, aRing->NbVPoles(), aRing->Weight(i, 1));
++        }
++      }
++      aSB = aRing;
+     }
+ 
+     aS = aSB;
+@@ -3423,6 +3464,37 @@
+     if (isExtVMax)
+     {
+       aFVMax = aSVMax;
++    }
++
++    // (W-494) A direction in which the spline closes without being periodic is
++    // not extended: within the surface the face grows there on the sides asked
++    // for, by <theExtVal> as far as the surface's ends, as on a cylinder or a
++    // torus above, and takes the whole of it where it would close. Left as it
++    // was, a rounding round a whole rim did not reach over a notch in it, and
++    // the body was closed without the rounding, valid and wrong.
++    if (!occ::down_cast<Geom_BSplineSurface>(aS).IsNull())
++    {
++      const auto growWithin = [](double&      theMin,
++                                 double&      theMax,
++                                 const bool   theAtMin,
++                                 const bool   theAtMax,
++                                 const double theFirst,
++                                 const double theLast,
++                                 const double theGrowth) {
++        const double aMin = theMin - (theAtMin ? theGrowth : 0.);
++        const double aMax = theMax + (theAtMax ? theGrowth : 0.);
++        const bool   isWhole = aMax - aMin >= theLast - theFirst;
++        theMin               = isWhole ? theFirst : std::max(theFirst, aMin);
++        theMax               = isWhole ? theLast : std::min(theLast, aMax);
++      };
++      if (isUClosed && !aS->IsUPeriodic() && (theExtUMin || theExtUMax))
++      {
++        growWithin(aFUMin, aFUMax, theExtUMin, theExtUMax, aSUMin, aSUMax, aBAS.UResolution(theExtVal));
++      }
++      if (isVClosed && !aS->IsVPeriodic() && (theExtVMin || theExtVMax))
++      {
++        growWithin(aFVMin, aFVMax, theExtVMin, theExtVMax, aSVMin, aSVMax, aBAS.VResolution(theExtVal));
++      }
+     }
+ 
+     // A direction in which the spline is periodic (swept round a closed

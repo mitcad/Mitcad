@@ -39,13 +39,15 @@
 namespace mitcad {
 namespace {
 
+// The base unit of the spaces (docs/ui-reference/spacing.md).
+constexpr int kSpace = 4;
 // Between the chips, and between them and what follows.
-constexpr int kChipGap = 8;
+constexpr int kChipGap = kSpace;
 // A chip's longest value, in characters; the whole one is in its tooltip.
 constexpr int kChipCharacters = 24;
 constexpr int kPanelMargin = 12;
 
-int chipHeight(const QFontMetrics& metrics) { return metrics.height() + 8; }
+int chipHeight(const QFontMetrics& metrics) { return metrics.height() + 2 * kSpace; }
 
 // The mnemonic's underline as the style shows it.
 int mnemonicFlag(const QWidget* widget) {
@@ -57,8 +59,8 @@ int mnemonicFlag(const QWidget* widget) {
 
 // The number in a disc of the accent, as wide as a two-figure one.
 QSize badgeSize(const QFontMetrics& metrics) {
-  const int height = metrics.height() + 2;
-  return {std::max(height, metrics.horizontalAdvance(QStringLiteral("88")) + 6), height};
+  const int height = metrics.height();
+  return {std::max(height, metrics.horizontalAdvance(QStringLiteral("88")) + 2 * kSpace), height};
 }
 
 // Filters: its icon, its name and the number of filters in use. The number's
@@ -75,7 +77,7 @@ public:
   }
 
   QSize sizeHint() const override {
-    return QPushButton::sizeHint() + QSize(badgeSize(fontMetrics()).width() + 6, 0);
+    return QPushButton::sizeHint() + QSize(badgeSize(fontMetrics()).width() + kSpace, 0);
   }
   QSize minimumSizeHint() const override { return sizeHint(); }
 
@@ -91,7 +93,8 @@ protected:
     const bool mirrored = layoutDirection() == Qt::RightToLeft;
     if (m_number > 0) {
       // The name and the number together in the middle.
-      label.rect.adjust(mirrored ? badge.width() + 6 : 0, 0, mirrored ? 0 : -(badge.width() + 6), 0);
+      const int room = badge.width() + kSpace;
+      label.rect.adjust(mirrored ? room : 0, 0, mirrored ? 0 : -room, 0);
     }
     painter.drawControl(QStyle::CE_PushButtonLabel, label);
     if (option.state.testFlag(QStyle::State_HasFocus)) {
@@ -103,7 +106,12 @@ protected:
     if (m_number <= 0) {
       return;
     }
-    const int left = mirrored ? label.rect.left() - badge.width() - 2 : label.rect.right() - 1;
+    // The style draws the icon, its 4 px and the name in the middle of their
+    // room (QStyle::CE_PushButtonLabel).
+    const int name = fontMetrics().size(Qt::TextShowMnemonic, text()).width() +
+                     (icon().isNull() ? 0 : iconSize().width() + 4);
+    const int start = label.rect.left() + (label.rect.width() - name) / 2;
+    const int left = mirrored ? start - kSpace - badge.width() : start + name + kSpace;
     const QRect disc(QPoint(left, (height() - badge.height()) / 2), badge);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(Qt::NoPen);
@@ -136,10 +144,10 @@ public:
     const QFontMetrics metrics = fontMetrics();
     const int height = chipHeight(metrics);
     if (m_look == Look::Remove) {
-      return {metrics.height() + 6, height};
+      return {height, height};
     }
     const int text = metrics.size(Qt::TextShowMnemonic, this->text()).width();
-    return {text + (m_look == Look::Link ? 8 : 14), height};
+    return {text + 2 * (m_look == Look::Link ? kSpace : 2 * kSpace), height};
   }
   QSize minimumSizeHint() const override { return sizeHint(); }
 
@@ -159,7 +167,7 @@ protected:
       if (hovered || isDown()) {
         QColor fill = palette().color(QPalette::WindowText);
         fill.setAlphaF(isDown() ? 0.24F : 0.14F);
-        const qreal side = std::min(width(), height()) - 6.0;
+        const qreal side = std::min(width(), height()) - 2.0 * kSpace;
         painter.setPen(Qt::NoPen);
         painter.setBrush(fill);
         painter.drawEllipse(QRectF((width() - side) / 2.0, (height() - side) / 2.0, side, side));
@@ -247,11 +255,11 @@ PartFilters::PartFilters(QWidget* parent) : QWidget(parent) {
   line->setFrameShape(QFrame::HLine);
   line->setFrameShadow(QFrame::Sunken);
   page->addWidget(line);
-  auto* reset = new QPushButton(tr("Rese&t"));
-  reset->setObjectName(QStringLiteral("partPickerFilterReset"));
-  reset->setToolTip(tr("Set every filter to All"));
-  reset->setAutoDefault(false);
-  page->addWidget(reset, 0, Qt::AlignRight);
+  auto* everything = new QPushButton(showAllLabel());
+  everything->setObjectName(QStringLiteral("partPickerFilterShowAll"));
+  everything->setToolTip(showAllTip());
+  everything->setAutoDefault(false);
+  page->addWidget(everything, 0, Qt::AlignRight);
 
   m_line = new QHBoxLayout(this);
   m_line->setContentsMargins(0, 0, 0, 0);
@@ -266,15 +274,15 @@ PartFilters::PartFilters(QWidget* parent) : QWidget(parent) {
   m_chips->layout()->addWidget(m_hidden);
   m_showAll = new PlainButton(PlainButton::Look::Link);
   m_showAll->setObjectName(QStringLiteral("partPickerShowAll"));
-  m_showAll->setText(tr("S&how All"));
-  m_showAll->setToolTip(tr("Show the components that the filters hide"));
+  m_showAll->setText(showAllLabel());
+  m_showAll->setToolTip(showAllTip());
   m_showAll->hide();
   m_chips->layout()->addWidget(m_showAll);
   // Its height without a filter too: the tiles under it stay where they are.
   m_chips->setMinimumHeight(chipHeight(fontMetrics()));
 
   connect(m_button, &QPushButton::clicked, this, [this] { open(); });
-  connect(reset, &QPushButton::clicked, this, [this] { clearAll(); });
+  connect(everything, &QPushButton::clicked, this, [this] { clearAll(); });
   connect(m_showAll, &QAbstractButton::clicked, this, [this] {
     emit showAllPressed();
     clearAll();
@@ -283,6 +291,10 @@ PartFilters::PartFilters(QWidget* parent) : QWidget(parent) {
 }
 
 PartFilters::~PartFilters() { m_panel->removeEventFilter(this); }
+
+QString PartFilters::showAllLabel() { return tr("S&how All"); }
+
+QString PartFilters::showAllTip() { return tr("Set every filter to All"); }
 
 PartFilters::Filter* PartFilters::find(const QWidget* field) {
   const auto found =
@@ -385,7 +397,7 @@ void PartFilters::add(Filter filter, const QString& text) {
     auto* chip = new Chip;
     chip->setObjectName(name + QStringLiteral("Chip"));
     auto* line = new QHBoxLayout(chip);
-    line->setContentsMargins(4, 0, 4, 0);
+    line->setContentsMargins(kSpace, 0, kSpace, 0);
     line->setSpacing(0);
     auto* value = new PlainButton(PlainButton::Look::Value);
     value->setObjectName(name + QStringLiteral("ChipValue"));
@@ -501,7 +513,12 @@ void PartFilters::follow() {
 void PartFilters::setHiddenCount(int hidden) {
   m_hidden->setText(hidden > 0 ? tr("%n hidden", "components", hidden) : QString());
   m_hidden->setVisible(hidden > 0);
-  m_showAll->setVisible(hidden > 0);
+  m_showAll->setVisible(hidden > 0 && !m_listShowsAll);
+}
+
+void PartFilters::setListShowsAll(bool shows) {
+  m_listShowsAll = shows;
+  m_showAll->setVisible(!m_hidden->isHidden() && !shows);
 }
 
 void PartFilters::setTrailing(QWidget* widget) {

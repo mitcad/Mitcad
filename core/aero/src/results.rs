@@ -132,6 +132,10 @@ pub struct StripRow {
     pub used: f64,
     /// Whether the section data are trusted at the strip's Reynolds number.
     pub trusted: bool,
+    /// Its whole force (N) and its moment about the middle of its
+    /// quarter-chord line (N·m), along the aircraft's axes.
+    pub force: Vec3,
+    pub turning: Vec3,
 }
 
 /// The strips in a state of the aircraft.
@@ -242,7 +246,8 @@ impl Model {
             .iter()
             .zip(&state.lift_per_span)
             .zip(self.lattice.strips())
-            .map(|((s, lift), strip)| StripRow {
+            .zip(&state.strip_loads)
+            .map(|(((s, lift), strip), &[force, turning])| StripRow {
                 lift_per_span: *lift,
                 lift: s.lift,
                 drag: s.reading.cd,
@@ -254,6 +259,8 @@ impl Model {
                     .sections
                     .iter()
                     .all(|&k| self.aircraft.sections[k].trusts(s.reynolds)),
+                force,
+                turning,
             })
             .collect();
         StripStates {

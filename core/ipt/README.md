@@ -439,7 +439,9 @@ applying its appearances, and `iam.corpus` went from 150–270 s to
 (`geometry/src/query.cpp`, `offset_box`: the basis's box over the face's
 parameters grown by the distance; mitcad#5402).
 
-Not read: textures are named in the notes only, as for `.f3d` files.
+Images are treated as for `.f3d` files (`core/import/docs/f3d-appearances.md`,
+*Appearances and materials*): one the package holds is embedded in the
+appearance (mitcad#8092), the library's are named in the notes only.
 
 ## The definitions segment
 

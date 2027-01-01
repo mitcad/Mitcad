@@ -27,6 +27,9 @@ pub(crate) struct PostSelection {
     /// left out (not suppressed): what they cut, the selection's moves
     /// take as cut.
     pub earlier: usize,
+    /// Those operations' ids, in the setup's order; with `after` given, its
+    /// operations in their place (Split output by tool, mitcad#8006).
+    pub cut_first: Vec<u32>,
     /// The program's name: the setup's, the operations' and the earlier
     /// ones left out.
     pub name: String,
@@ -36,9 +39,20 @@ impl PostSelection {
     /// The selection `operations` asks of `setup`: none for the whole
     /// setup (no list, or every operation of the setup named). Refused in
     /// words for an empty list, an operation that is not the setup's and
-    /// a selection whose operations are all suppressed.
-    pub fn of(setup: &CamSetup, operations: Option<&[u32]>) -> Result<Option<Self>, ModelError> {
+    /// a selection whose operations are all suppressed. `after`: the
+    /// operations that run before the program, when they are not the
+    /// setup's earlier ones; none of the program's own.
+    pub fn of(
+        setup: &CamSetup,
+        operations: Option<&[u32]>,
+        after: Option<&[u32]>,
+    ) -> Result<Option<Self>, ModelError> {
         let Some(asked) = operations else {
+            if after.is_some() {
+                return Err(invalid(
+                    "Choose the operations to post after the ones that run before them.",
+                ));
+            }
             return Ok(None);
         };
         if asked.is_empty() {
@@ -51,6 +65,14 @@ impl PostSelection {
             return Err(invalid(
                 "An operation to post is not one of the setup's: post the operations of each \
                  setup from that setup.",
+            ));
+        }
+        if after.is_some_and(|ids| {
+            ids.iter()
+                .any(|id| asked.contains(id) || !setup.operations.iter().any(|o| o.id == *id))
+        }) {
+            return Err(invalid(
+                "The operations that run before a program are others of its setup than its own.",
             ));
         }
         let chosen: Vec<_> = setup
@@ -72,10 +94,18 @@ impl PostSelection {
             .iter()
             .rposition(|o| asked.contains(&o.id))
             .unwrap_or(0);
-        let earlier = setup.operations[..last]
+        let runs_before = |at: usize, id: u32| match after {
+            Some(after) => after.contains(&id),
+            None => at < last && !asked.contains(&id),
+        };
+        let cut_first: Vec<u32> = setup
+            .operations
             .iter()
-            .filter(|o| !o.suppressed && !asked.contains(&o.id))
-            .count();
+            .enumerate()
+            .filter(|(at, o)| !o.suppressed && runs_before(*at, o.id))
+            .map(|(_, o)| o.id)
+            .collect();
+        let earlier = cut_first.len();
         let names: Vec<String> = chosen.iter().map(|o| o.name.clone()).collect();
         let mut name = format!("{}: {} only", setup.name, names.join(", "));
         match earlier {
@@ -87,6 +117,7 @@ impl PostSelection {
             ids: chosen.iter().map(|o| o.id).collect(),
             names,
             earlier,
+            cut_first,
             name,
         }))
     }

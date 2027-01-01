@@ -359,19 +359,6 @@ pub enum FaceMaterial<'a> {
 }
 
 impl DocState {
-    /// The surface bodies the Thicken features thicken: a (Thicken,
-    /// surface body) pair for each.
-    fn thicken_sources(&self) -> BTreeSet<(FeatureUid, BodyUid)> {
-        self.features
-            .iter()
-            .filter_map(|entry| match &entry.def {
-                FeatureDef::Thicken(def) => Some((entry.uid, def)),
-                _ => None,
-            })
-            .flat_map(|(uid, def)| def.bodies.iter().map(move |body| (uid, *body)))
-            .collect()
-    }
-
     /// After a command, the state that follows `before`: a surface body
     /// that a Thicken starts to thicken (a Thicken added, or an edit that
     /// gives one a surface body it did not thicken before) is hidden in
@@ -383,8 +370,15 @@ impl DocState {
     /// thickens which body is compared, an edit that keeps them (another
     /// thickness), a recompute or a reopen leaves a body shown by hand
     /// shown. The bodies a Thicken joins to, cuts from or intersects with
-    /// are not its sources and stay as they are.
-    pub(crate) fn follow_thicken_use(&mut self, before: &DocState) {
+    /// are not its sources and stay as they are. So does a body of which
+    /// only some faces are thickened (mitcad#8192): the others are still to
+    /// be used. `every_face` tells whether names are those of all faces of
+    /// a body, of which nothing is left to show then.
+    pub(crate) fn follow_thicken_use(
+        &mut self,
+        before: &DocState,
+        every_face: &dyn Fn(BodyUid, &[FaceName]) -> bool,
+    ) {
         let same = self.features.len() == before.features.len()
             && self
                 .features
@@ -394,12 +388,18 @@ impl DocState {
         if same {
             return;
         }
-        let was = before.thicken_sources();
-        let started: BTreeSet<BodyUid> = self
-            .thicken_sources()
-            .difference(&was)
-            .map(|(_, body)| *body)
-            .collect();
+        let mut started: BTreeSet<BodyUid> = BTreeSet::new();
+        for entry in &self.features {
+            let FeatureDef::Thicken(def) = &entry.def else {
+                continue;
+            };
+            let was = match before.entry(entry.uid).map(|entry| &entry.def) {
+                Some(FeatureDef::Thicken(was)) if was == def => continue,
+                Some(FeatureDef::Thicken(was)) => was.used_whole(every_face),
+                _ => BTreeSet::new(),
+            };
+            started.extend(def.used_whole(every_face).difference(&was));
+        }
         for body in started {
             let mut attributes = self.body_attributes.get(&body).cloned().unwrap_or_default();
             if attributes.visible && attributes.visible_when.is_none() {
@@ -411,6 +411,23 @@ impl DocState {
 }
 
 impl<K: Kernel> Document<K> {
+    /// Whether the names are those of every face the body has at the marker
+    /// (a Thicken of all of them leaves nothing of a sheet out, mitcad#8192).
+    pub(super) fn names_every_face(&self, body: BodyUid, faces: &[FaceName]) -> bool {
+        let Some(shape) = self.body_shape(body) else {
+            return false;
+        };
+        self.kernel.faces(shape).is_ok_and(|all| {
+            !all.is_empty()
+                && all.iter().all(|face| {
+                    face.names
+                        .iter()
+                        .filter_map(|name| name.parse::<FaceName>().ok())
+                        .any(|name| faces.iter().any(|picked| name.matches(picked)))
+                })
+        })
+    }
+
     /// The attributes of a body (the defaults when none were set).
     pub fn body_attributes(&self, uid: BodyUid) -> BodyAttributes {
         self.state
@@ -459,8 +476,25 @@ impl<K: Kernel> Document<K> {
             Some(name) => format!("Move {} to {name}", self.body_name(uid)),
             None => format!("Take {} out of its Folder", self.body_name(uid)),
         };
-        attributes.folder = folder;
+        // The last body at the marker out of a folder: the folder is gone, and
+        // its place among the folders with it (mitcad#8211).
+        let left = std::mem::replace(&mut attributes.folder, folder);
+        let gone = left
+            .zip(self.body_component(uid))
+            .filter(|(left, component)| {
+                !self.component_bodies(*component).iter().any(|other| {
+                    *other != uid
+                        && self
+                            .state
+                            .body_attributes
+                            .get(other)
+                            .is_some_and(|a| a.folder.as_ref() == Some(left))
+                })
+            });
         self.apply_with(|state| {
+            if let Some((left, component)) = gone {
+                state.drop_kept_folder(component, super::FolderListKind::Bodies, &left);
+            }
             if attributes.is_default() {
                 state.body_attributes.remove(&uid);
             } else {

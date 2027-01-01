@@ -508,6 +508,11 @@ inline constexpr double kHoverContrast = 3.0;
 // view's `hover`; where that too is under it (the datums' orange), `hover`
 // made darker on a light object, lighter on a dark one, just far enough.
 QColor readableHoverColor(const QColor& wanted, const QColor& resting, const QColor& hover);
+// The outline of what a command takes away whole (Delete, mitcad#8152), over
+// its body drawn in `resting`: PreviewRemove where it is at least
+// kHoverContrast against that color, else made darker on a light body and
+// lighter on a dark one, just far enough (as readableHoverColor).
+QColor takenAwayOutline(const QColor& resting, bool darkBackground = false);
 
 // Colours for text on the palette's window or base: dark red, amber and blue
 // on a light palette, lighter ones on a dark palette. The accent colour is

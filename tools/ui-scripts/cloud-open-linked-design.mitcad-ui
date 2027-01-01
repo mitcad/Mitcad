@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: MIT
+# The tab of a linked design in a MitCad Cloud project (mitcad#8060, GitHub
+# mitcad/Mitcad#2122), against the stand-in service. The runner put
+# housing.mitcad (a plate of its own, shaft.mitcad and motor-mount.mitcad
+# linked) in the project Gearbox; Ada, who signs in, can only read
+# motor-mount.mitcad:
+#   1. The shaft edited in place in housing; New Component Z, In Its Own File
+#      and Edit in Place checked, the question canceled: Z.mitcad is
+#      uploaded. Save Component as Design of the shaft's Rod, without a link:
+#      so is Rod.mitcad. Open Linked Design of Z: its tab can be edited.
+#   2. The storage full: the save of the shaft waits and the band says so.
+#   3. Open Linked Design of the motor mount: read-only, and the band says
+#      why before it says that the storage is full; after Dismiss it says
+#      why, with Who Has Access.
+# Run by tools/ui-cloud-open-linked-design-test.sh. All geometry is
+# synthetic.
+wait-idle
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as Ada Example$' 60
+focus-main
+mark
+command cloud.open
+focus-dialog '^Open from MitCad Cloud$'
+wait-log '^Cloud open row Example Machines at '
+dialog-click-logged '^Cloud open row Example Machines at '
+wait-log '^Cloud open row Drivetrain at '
+dialog-dblclick-logged '^Cloud open row Drivetrain at '
+wait-log '^Cloud open row Gearbox at '
+dialog-dblclick-logged '^Cloud open row Gearbox at '
+wait-log '^Cloud open: chose Gearbox$'
+focus-main
+capture root '^Cloud: opening Gearbox into (.*)$' 30
+wait-log '^Cloud: opened Gearbox, 4 files fetched, 0 without access$' 60
+wait-log '^Cloud: design [a-z-]+[.]mitcad, role ' 60
+wait-idle
+set-setting documents/openInCurrentWindow true
+open-file '${root}/housing.mitcad'
+expect-ever '^Cloud: holds the edit lock of housing[.]mitcad$' 60
+expect-ever '^Browser Root/shaft:1 at ' 60
+expect-ever '^Browser Root/motor-mount:1 at ' 60
+wait-idle
+expect-document-windows 1
+capture-document-window housing
+
+# 1. The component made during Edit in Place, in a tab of its own.
+mark
+context-menu-logged '^Browser Root/shaft:1 at ' 'Edit in Place'
+wait-log '^Cloud: holds the edit lock of shaft[.]mitcad for Edit in Place$' 30
+wait-log '^Edit in Place C[0-9]+: shaft[.]mitcad read, ' 60
+wait-idle
+mark
+command solid.new_component
+wait-log '^Panel New Component input own_file at ' 20
+wait-idle
+type-in '^Panel New Component input name at ' 'Z'
+wait-idle
+click-logged '^Panel New Component input own_file at '
+wait-log '^New Component: In Its Own File = on$' 20
+wait-idle
+button '^OK$'
+focus-dialog '^Save Design File$' 30
+key Return
+focus-main
+wait-log '^New Component in Its Own File: Z [(]C[0-9]+[)] written to .*/Z[.]mitcad with the part preset and linked$' 30
+focus-dialog '^Edit in Place$|^Finish Edit in Place of shaft and edit Z in place' 30
+button '^Cancel$'
+focus-main
+wait-log '^Edit in Place of C[0-9]+: the current one goes on$'
+# (No wait for the place of Z's row: the Projects panel is above the Browser
+# and the row may be out of sight. context-menu-logged scrolls to it.)
+wait-log '^Cloud: saved Z[.]mitcad, 1 waiting$' 30
+wait-log '^Cloud: upload: 1 sent, 0 held, done$' 60
+wait-log '^Cloud: released the edit lock of Z[.]mitcad after its upload$' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root/Rod:1 at ' 'Save As/Save Component as Design…'
+focus-dialog '^Save Component as Design$' 30
+key Return
+focus-dialog '^Save Design File$' 30
+key Return
+focus-main
+wait-log '^Saved component Rod as design .*/Rod[.]mitcad: 0 reference[(]s[)], replaced: no$' 30
+wait-log '^Cloud: saved Rod[.]mitcad, 1 waiting$' 30
+wait-log '^Cloud: upload: 1 sent, 0 held, done$' 60
+wait-idle
+mark
+context-menu-logged '^Browser Root/Z:1 at ' 'Open Linked Design'
+wait-log '^Open Linked Design: .*/Z[.]mitcad$'
+wait-log '^Cloud: design Z[.]mitcad, role ' 60
+wait-idle
+expect-document-windows 2
+capture-document-window Z
+expect-command-enabled sketch.create true
+expect-no-log '^Read-only: on '
+expect-no-log '^Mode: Play '
+screenshot ${MITCAD_TEST_WORK}/opened.png
+command file.close
+expect-document-window-gone Z
+focus-document-window housing
+wait-idle
+
+# 2. No room for the save of the shaft, which links Z now.
+expect-file '${MITCAD_TEST_WORK}/storage-full' 60
+mark
+command file.save
+wait-log '^Edit in Place: saved .*/shaft[.]mitcad$' 30
+wait-log '^Cloud band: Could not upload: Example Machines.s storage is full[.] .*[[]Retry Now, Dismiss[]]$' 60
+wait-idle
+mark
+command assemble.finish_edit_in_place
+wait-log '^Finish Edit in Place C[0-9]+: changed, saved; ' 60
+wait-idle
+
+# 3. A design that can only be read, in a tab of its own.
+mark
+context-menu-logged '^Browser Root/motor-mount:1 at ' 'Open Linked Design'
+wait-log '^Cloud: design motor-mount[.]mitcad, role reader$' 60
+wait-log '^Cloud band: You can read this design but not change it [(]Reader[)][.] Could not upload: Example Machines.s storage is full[.] .*[[]Retry Now, Dismiss[]]$' 60
+wait-idle
+expect-document-windows 2
+expect-command-enabled sketch.create false
+mark
+button '^Dismiss$'
+wait-log '^Cloud band: clicked Dismiss$'
+wait-log '^Cloud band: You can read this design but not change it [(]Reader[)][.] [[]Who Has Access[]]$' 30
+# Where its button is: logged only of a band in sight.
+wait-log '^Cloud band Who Has Access at ' 30
+expect-command-enabled sketch.create false
+quit

@@ -4,7 +4,9 @@ This is a chapter of the [MitCad user guide](../user-guide.md#contents).
 
 An appearance gives a body or a face its color and its surface values.
 The shaded view shows the base color of an appearance, and the image of
-its texture where it has one. The
+its texture where it has one. A clear appearance, such as glass or clear
+plastic, is see-through there: refer to
+[Clear appearances in the shaded view](#clear-appearances-in-the-shaded-view). The
 rendered view uses all of its values and the texture with all its maps.
 This chapter describes the appearance library, the texture sources, the
 rendered view, its lights, Render Image and the render device.
@@ -105,6 +107,12 @@ the tool leaves panels out and says so under Grain. The Browser's
 tooltip of a body with a grain of its own says *Grain along a chosen
 direction*. A design that you insert linked or as a copy brings the grain
 of its bodies with it.
+
+The milled metals follow **Grain** in the same way. For the turned and
+engine turned ones it sets the axis their marks run round: *Along the
+Body's Z Axis*, or *Along an Edge or Axis* with the axis of the shaft as
+**Grain Direction**.
+
 **Edit Appearances…**, the last entry of the picker below a line, opens
 the Appearances window on the appearance the picker button shows while
 the panel stays open: make a new appearance there or change one, close
@@ -185,10 +193,33 @@ color stays the appearance's color in exports and drawings. A copy you
 made of one before keeps its plain look. The images are MitCad's own,
 made for it, under MitCad's license.
 
+Steel, aluminum, brass and copper each come in the standard finishes, for
+example Brass - Turned:
+
+| Finish | What it looks like |
+|---|---|
+| Polished | Smooth and bright |
+| Bead Blasted | Matte, with fine dents, the same in every direction |
+| Milled | Straight cutter marks along the grain: each face's longest side, or the **Grain Direction** you set |
+| Turned | The marks of a lathe: round the side of a shaft, in circles on its ends |
+| Engine Turned | Rows of overlapping polished spots, laid round the axis as the turned marks are |
+
+Turned and Engine Turned run round the body's Z axis. When the part was
+turned about another axis, pick that axis with the Appearance tool's
+**Grain Direction** (see [Appearances](#appearances)). The axis gives only
+the direction: each round face takes its own middle, so a pin that stands
+beside the origin has its marks round itself. A flat side gets straight
+marks across the axis. The images are MitCad's own, as the woods' are, and
+a finish keeps its metal's color in exports and drawings. Steel -
+Satin, Aluminum - Anodized and Copper are as they were. The built-in
+materials of these metals offer the finishes: see [Materials](#materials).
+A copy of a turned finish, as any texture with the projection *Around an
+axis*, does not open in MitCad versions from before the finishes.
+
 The library's appearances also have real textures on the internet:
 photographed and scanned textures of high resolution for every wood,
-plywood and panel, every metal, Plastic - Black and Rubber, under the
-CC0 license. When you set such an appearance on a body, a face or a
+plywood and panel, the metals (not the finishes above that have MitCad's
+own images), Plastic - Black and Rubber, under the CC0 license. When you set such an appearance on a body, a face or a
 component, MitCad fetches its texture and adds it to the design. Thus
 Wood - Walnut shows the grain of walnut, and Steel - Satin its brushed
 surface. The first time, MitCad asks you. See
@@ -244,8 +275,8 @@ The library has these buttons:
 A face can have an appearance of its own. The face appearance overrides
 the appearance of the body. It follows the face as other face
 references do. The shaded view shows the base color of bodies and
-faces, and the image of a texture. The rendered view uses every value
-of the appearance and the texture with all its maps.
+faces, the image of a texture, and how clear they are. The rendered view
+uses every value of the appearance and the texture with all its maps.
 
 **View › Component Colors** gives each component one color of its own
 in the shaded and wireframe views: the color of its band in the timeline
@@ -284,6 +315,23 @@ grouping while Component Colors is off, MitCad turns it on. MitCad keeps
 the grouping as a user preference, also after a restart; it is not
 stored in the design.
 
+#### Clear appearances in the shaded view
+
+A body or a face with a **Transmission** above 0 or an **Opacity** below 1
+is see-through in the shaded styles, so that you see the parts behind it.
+You set nothing for this: a body of the material Glass or Polycarbonate
+shows it at once, because its material gives it a clear appearance. Clear
+glass stays faintly visible. In the Shaded style, which draws no edges, a
+clear body shows its edges.
+
+A click on a clear body selects its face, as on any other body. To click
+through a body to the parts behind it, use **Transparent** in its context
+menu: refer to [View and navigation](the-window.md#view-and-navigation). A body that
+is clear and Transparent shows the more see-through of the two.
+
+The wireframe styles and Component Colors do not show how clear an
+appearance is. Drawings and exports do not change.
+
 ### Materials
 
 A material tells what a body is made of: its density, which gives the
@@ -296,6 +344,13 @@ Water, Resin - Standard and Carbon Fiber (a laminate), and in the class
 densities, and Wood - Pine, Wood - Oak, Wood - Birch, Plywood - birch and
 MDF - raw with the values and looks of the bundled material dataset
 (below).
+
+The built-in metals that look like steel, aluminum, brass or copper, and
+the materials of the dataset that do, offer the standard finishes of that
+metal as their appearances: Polished, Bead Blasted, Milled, Turned and
+Engine Turned. The first one is the appearance the material always had, so
+Brass is Brass - Polished until you choose another, for example in the
+context menu: **Material › Metals › Brass › Brass - Turned**.
 
 A material is either built-in or your own. The materials that the
 design's bodies use are in bold, with a dot, and the editor says "Used
@@ -431,12 +486,18 @@ view) picks its material without a window. The submenu lists the
 materials of the design, each with its color, and checks the one the
 body is made of; below a line come the materials of your libraries (and
 the built-in ones) that you assigned last, up to eight, which the design
-does not have yet; below another line MitCad's own library by group
+does not have yet; below another line **My Library**, with all the
+materials of My library by group, so that you reach each of them without
+the Material tool, for example **Material › My Library › Metals › Shop
+Brass** (not shown while My library has no materials); below another line
+MitCad's own library by group
 (**Metals**, **General Plastics**, **FDM Plastics**, **Resins**,
 **Wood**, **Other**), each a submenu of the materials the design does
 not have, so that you can pick a first material without opening the
-Material tool, for example **Material › Metals › Brass**. Pick one: the
-body gets it, with its appearance, in one Undo step. A material from a library is copied into the design as it
+Material tool, for example **Material › Metals › Cast Iron**. Pick one: the
+body gets it, with its appearance, in one Undo step. A material with two
+or more appearances opens a submenu of them: pick one, and the body gets
+the material and that appearance in one Undo step. A material from a library is copied into the design as it
 is assigned. With several bodies selected (in the Browser with
 Ctrl+click, or in the view) the pick is for all of them, and the check
 mark shows only when they are all made of the same material. If you set
@@ -448,6 +509,9 @@ without a question):
 - **Keep** keeps the appearance that you set. The body gets only the
   material.
 - **Cancel** changes nothing.
+
+To open the Material or the Appearance tool with a key, give it one in
+Tools › Keyboard Shortcuts: search for *Material* or *Appearance*.
 
 **Material › More…** opens the Material tool with the body picked. When
 you selected several bodies (in the Browser with Ctrl+click) and open
@@ -1438,7 +1502,9 @@ Most appearances of the library have a real texture on the internet: a
 photographed or scanned texture of high resolution (2k), under the CC0
 license, from [Poly Haven](https://polyhaven.com) or, where Poly Haven
 has none, from [ambientCG](https://ambientcg.com). The woods, plywoods
-and panels, the metals, Plastic - Black and Rubber have one. The gloss
+and panels, the metals, Plastic - Black and Rubber have one. The
+metals' polished, bead blasted, milled, turned and engine turned finishes
+have none of these, except Steel - Polished and Brass - Polished. The gloss
 paints, the glass, the smooth plastics, the filament and resin colors
 and Emissive - White have a plain surface and none.
 
@@ -1925,6 +1991,12 @@ no programs for this computer's GPU (Radeon RX Vega M GH Graphics). The 3D
 view still draws on it." You
 need no other driver then. **Help › Send Feedback** adds the same to its diagnostics, in the
 line that starts with "Rendered view:".
+
+If the driver of a GPU crashes or does not answer while MitCad looks for
+render devices, MitCad skips the GPUs of that kind. The other GPUs and the
+CPU still render. The note under the setting then says so, for example:
+"Intel oneAPI GPUs were skipped: their driver stopped while MitCad looked
+for devices." An update of that driver from the maker of the GPU can help.
 
 If you selected a device earlier and it is not there now, the setting
 shows "Not found: <id>". A change of the setting restarts the worker of

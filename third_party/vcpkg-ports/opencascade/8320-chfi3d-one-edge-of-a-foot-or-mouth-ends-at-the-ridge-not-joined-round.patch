@@ -1,0 +1,85 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+One edge of a boss's foot across a ridge, or of a hole's mouth across a valley, ends
+there again (W-320, a fault of 7959).
+
+A boss of radius 8 on the rim of a flat top, the cone beyond falling by 6 degrees, the
+boss's seam on the top. The foot's edge on the top, chamfered or rounded by 1 alone,
+gave a solid that was not valid; before 7959 it was right. So did the mouth's edge on
+the flat side of the same body turned inside out.
+
+ChFi3d_JoinAcrossNotches takes the two ends of one rim for those at a notch where the
+face beyond each end is not tangent to the rim's own (from 0.1 radians, 5.7 degrees, on).
+The two ends of the foot's edge are such: both on the boss, the cone beyond both. The
+gap between them is 203 degrees. The guide that runs on straight does not reach its far
+end, so that the ends were left. The guide round the rim (ChFi3d_KPartSpineRound, 7959)
+reaches it, and the blend was carried on over the cone, along the foot's other edge,
+which nobody had asked for.
+
+The cone is no side of a notch. The rim runs on over the crease between the top and the
+cone, as the edge of the boss with the cone. That can be told from the edges at the
+rim's end: the next edge along the common face is of the rim's kind, concave at a foot
+and convex at a mouth, and the crease is of the other kind (runsOnAcross). At a notch or
+a groove all three are convex; at a boss on the common face the rim is convex and the
+other two are concave. The guide round the rim is not used where a rim so runs on, and
+the ends are left as before 7959. No tolerance is new. What the straight guide joins is
+as it was.
+
+It needs 7959 and 8294 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8320.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -39540,6 +39540,31 @@
+                                         false)
+                 == ChFiDS_Concave;
+   };
++  // (W-320) Whether the rim that ends at V with its edge Er runs on there along
++  // the common face Fo, as an edge of the same kind between Fo and the face B
++  // beyond, over the crease Arc of the other kind: a boss's foot across a ridge,
++  // or a hole's mouth across a valley. B is then what the rim's next edge is
++  // blended with, no side of a notch or boss that cuts this blend.
++  const auto runsOnAcross = [&](const TopoDS_Edge& Er, const TopoDS_Vertex& V, const TopoDS_Edge& Arc,
++                                const TopoDS_Face& B, const TopoDS_Shape& Fo) {
++    const bool isConvex = aConvex(Er);
++    if (isConvex ? !aConcave(Arc) : !aConcave(Er) || !aConvex(Arc))
++    {
++      return false;
++    }
++    for (TopExp_Explorer ex(B, TopAbs_EDGE); ex.More(); ex.Next())
++    {
++      const TopoDS_Edge& E = TopoDS::Edge(ex.Current());
++      TopoDS_Vertex      V1, V2;
++      TopExp::Vertices(E, V1, V2);
++      if ((V.IsSame(V1) || V.IsSame(V2)) && EFMap.Contains(E) && containsSameShape(EFMap(E), Fo)
++          && (isConvex ? aConvex(E) : aConcave(E)))
++      {
++        return true;
++      }
++    }
++    return false;
++  };
+   // An analytic blend's end SurfData with its contact lines.
+   const auto analytic = [&](const occ::handle<ChFiDS_SurfData>& SD) {
+     if (SD.IsNull() || SD->Index(1) <= 0 || SD->Index(2) <= 0 || SD->IsOnCurve1() || SD->IsOnCurve2())
+@@ -40108,8 +40133,14 @@
+             // line's period past B's end; shorter searches then, mitcad#3470.
+             // Over a wide gap a spine that runs on round the rim, spG: between the
+             // two ends of one rim, mitcad#7959, and of two, W-294.)
++            // (Not where a rim runs on across a ridge or a valley, W-320: its
++            // blend ends there.)
++            const TopoDS_Shape aCommon = DStr.Shape(FdA->Index(opp));
++            const bool         isRunOn =
++              runsOnAcross(spA->Edges(aFirst ? 1 : spA->NbEdges()), Va, TopoDS::Edge(CPa.Arc()), Ba, aCommon)
++              || runsOnAcross(spB->Edges(bFirst ? 1 : spB->NbEdges()), Vb, TopoDS::Edge(CPb.Arc()), Bb, aCommon);
+             const occ::handle<ChFiDS_Spine> aRound =
+-              !aOverRib ? ChFi3d_KPartSpineRound(DStr, spA, FdA, opp, aFirst, WA, tB, WB)
++              !aOverRib && !isRunOn ? ChFi3d_KPartSpineRound(DStr, spA, FdA, opp, aFirst, WA, tB, WB)
+                         : occ::handle<ChFiDS_Spine>();
+             const occ::handle<ChFiDS_Spine> spG    = aRound.IsNull() ? spA : aRound;
+             bool                            aFound = !aRound.IsNull();

@@ -160,13 +160,14 @@ expect-log 'Visibility .*Body1: shown' 30
 
 # Material ▸ (mitcad#1046) is the Qt submenu carried into the AppKit menu:
 # its entries are made when it opens, Steel (what Body1 is made of) checked;
-# a pick assigns without the Materials window, one undo step.
+# a pick of one of its finishes (mitcad#8222) assigns without the Materials
+# window, one undo step.
 mark
 native-expand native.modelTree
-native-context-menu native.model.body:F1.b0@O1 'Material/Steel'
+native-context-menu native.model.body:F1.b0@O1 'Material/Steel/Steel - Satin'
 expect-log '^Context menu Material: Steel \| Metals \| .*More…$' 30
 expect-log '^Context menu Material checked: Steel$' 30
-expect-log '^Material assigned from menu: Steel to 1 bodies$' 30
+expect-log '^Material assigned from menu: Steel, Steel - Satin to 1 bodies$' 30
 expect-no-log 'Materials opened'
 mark
 native-action edit.undo

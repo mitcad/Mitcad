@@ -13,6 +13,8 @@ Its own inputs:
 - **Split Angle** (`slope`): empty 30°. **Overlap** (`overlap`): empty three
   stepovers.
 - **Exclude Flat Areas** (`slope_exclude_flats`, `exclude_flats`), off.
+- **Contact Only** (`slope_contact_only`, `contact_only`), on; off in an
+  operation from before it.
 - **Slope From** and **Slope To** (`slope_from`, `slope_to`): empty 0° and
   90°.
 - **Avoid Faces** (`avoid_faces`), any number, and with some picked

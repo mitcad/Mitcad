@@ -2,19 +2,17 @@
 //! Modifier volumes (mitcad#6068): closed meshes that change the infill
 //! density of the part they lie in, as the slicers' projects keep them.
 //!
-//! - **PrusaSlicer** (`src/libslic3r/Format/3mf.cpp` of version 2.9.2,
-//!   `_generate_volumes` and `_add_model_config_file_to_archive`): the
+//! - **PrusaSlicer** (version 2.9.2): the
 //!   volumes of an object are runs of triangles of one mesh, each a
 //!   `<volume firstid lastid>` of `Metadata/Slic3r_PE_model.config` with its
 //!   `volume_type`, `ParameterModifier` for a modifier, and its settings
 //!   (`fill_density`).
-//! - **The Bambu Studio family** (`bbs_3mf.cpp` of OrcaSlicer 2.3.0,
-//!   `_handle_start_config_volume` and `_generate_volumes_new`; Bambu Studio
+//! - **The Bambu Studio family** (OrcaSlicer 2.3.0; Bambu Studio
 //!   and QIDI Studio read the same): each volume is a mesh object of its
 //!   own that a component of the object places, and a `<part id subtype>` of
 //!   `Metadata/model_settings.config`, `modifier_part` for a modifier, with
 //!   its settings (`sparse_infill_density`).
-//! - **UltiMaker Cura** (`plugins/3MFReader/ThreeMFReader.py` of version
+//! - **UltiMaker Cura** (version
 //!   5.10.0): a mesh object of its own with per-model settings as its
 //!   metadata, `cura:infill_mesh` and `cura:infill_sparse_density`.
 //!

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/framework/GraphicsStart.cpp app/framework/GraphicsStart.hpp
+# check-all sources: app/framework/X11WindowSurface.cpp app/framework/X11WindowSurface.hpp
 # check-all sources: app/framework/DisplayPlatform.cpp app/framework/DisplayPlatform.hpp app/main.cpp
 # check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/view/Snapshot.cpp tools/ui-image-stats.py
 # check-all sources: tools/ui-scripts/gl-failure.json
@@ -23,6 +24,9 @@
 #   start-view  the same, with the view's own EGL context failing too: the
 #               window still draws, nothing else is left to start on, and
 #               the 3D view says once that it cannot start.
+# A third run fails nothing (plain, mitcad#8086): it starts again only where
+# a graphics card answers. It has a render offload's variable (mitcad#8180), with
+# which Qt's window gives EGL its id as a 64-bit Window; Mesa draws as without.
 # Each run: the window's top band (menu bar and toolbar) is drawn on the
 # screen, not black, and the app quits cleanly without a crash report.
 #
@@ -162,5 +166,27 @@ grep -q '^Status error: The 3D view lost its connection' "$UI_LOG" &&
   ui_fail 'start-view: the view said it lost a connection it never had'
 top_band_drawn start-view
 quit_cleanly start-view
+
+# The start as a user's, no renderer asked for (mitcad#8086): software only it
+# stays as it is; where a graphics card answers (a test machine with one), it
+# starts again once and the view draws there.
+echo '--- plain: started again only for a graphics card'
+unset LIBGL_ALWAYS_SOFTWARE
+export __NV_PRIME_RENDER_OFFLOAD=1
+ui_start_app --ui=qt --no-mcp --open "$design"
+unset __NV_PRIME_RENDER_OFFLOAD
+again=$(grep -c "^Graphics check: starting again on $glx\$" "$UI_LOG")
+if grep -q '^Graphics check: started again after: .*, and a graphics card answers, chosen over it for the 3D view: ' "$UI_LOG"; then
+  [ "$again" = 1 ] || ui_fail "plain: started again $again times for the graphics card, not once"
+  echo 'ok   plain: started again once, for the graphics card of this machine'
+else
+  [ "$again" = 0 ] || ui_fail "plain: started again $again times without a graphics card"
+  echo 'ok   plain: no graphics card answers, not started again'
+fi
+ui_expect_log ': first frame ' 'plain: the view drew its first frame'
+grep -q "^Graphics check: the window draws with .*; the window's id given to EGL as a 64-bit Window, for the launch's render offload (__NV_PRIME_RENDER_OFFLOAD=1)" "$UI_LOG" ||
+  ui_fail "plain: Qt's window did not take its surface through the program's eglGetProcAddress"
+echo "ok   plain: the window's id went to EGL as a 64-bit Window"
+quit_cleanly plain
 
 ui_finish 'UI window and 3D view drawn when OpenGL fails at start'

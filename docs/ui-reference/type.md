@@ -5,7 +5,7 @@
 ## 10. Typography
 
 The application font (the system's, or the one chosen in Preferences ›
-Display) at Text size is the base. Every other size is a factor of it,
+Appearance) at Text size is the base. Every other size is a factor of it,
 so Text size scales them all.
 
 | Use | Size | Weight |

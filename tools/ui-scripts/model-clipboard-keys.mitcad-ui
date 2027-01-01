@@ -11,7 +11,12 @@
 #      the row with the keyboard, Lid:1's, is not the active component's.
 #   3. The Browser row's menu and the view's menu over empty space show the
 #      keys beside Copy and Paste.
-#   4. A body selected in the view, Base active: pasted into Base.
+#   4. Sketch1, of Base, copied on its Timeline item: the status says where
+#      Paste is; pasted from the view's menu, by Ctrl+V and on Base:1's row,
+#      each one sketch in Base in one undo step, with the root active too;
+#      Ctrl+C on its Browser row copies it. Then a body selected in the view,
+#      Base active: copied after the sketch, it is what Ctrl+V pastes into
+#      Base; the status and Create Copy's tooltip name Clone Body.
 #   5. A row's rename editor keeps the keys.
 #   6. In an open sketch they copy and paste sketch geometry.
 #   7. A read-only window: Ctrl+C copies, Ctrl+V does nothing.
@@ -153,6 +158,84 @@ wait-log '^Paste of Base:1 into Root refused: not the active component$'
 wait-idle
 expect-no-log '^Pasted |^Command Move/Copy started'
 expect-undo-depth ${body} 0
+# A copied sketch (mitcad#8072), the root active: into its source's component.
+model-command '{"cmd":"activate_component","component":"C0"}'
+wait-idle
+capture-undo-depth sketch
+mark
+context-menu-logged '^Timeline Sketch1 at ' 'Copy'
+wait-log '^Copied Sketch1$'
+wait-log '^Status info: Copied Sketch1: choose Paste on a sketch, on its component.s row or over empty space, or press .+, to add a copy at the timeline marker[.]$'
+focus-widget modelView
+key Escape
+wait-idle
+mark
+click-view-point 10,42,0 right
+wait-log '^Context menu: .*Paste' 20
+popup 'Paste'
+wait-log '^Pasted Sketch1 as Sketch2 [(]ok[)]$' 30
+wait-idle
+expect-model-text '{"query":"timeline"}' 'features.name=Sketch2.component' '^C1$'
+expect-undo-depth ${sketch} 1
+mark
+command edit.undo
+wait-log '^Undo: Paste Sketch2$'
+wait-idle
+expect-undo-depth ${sketch} 0
+focus-widget modelView
+key Escape
+wait-idle
+mark
+key ctrl+v
+wait-log '^Pasted Sketch1 as Sketch[0-9]+ [(]ok[)]$' 30
+wait-idle
+expect-undo-depth ${sketch} 1
+mark
+command edit.undo
+wait-log '^Undo: Paste Sketch[0-9]+$'
+wait-idle
+expect-undo-depth ${sketch} 0
+# Ctrl+C on the Browser row, after a component was copied.
+mark
+context-menu-logged '^Browser Root/Lid:1 at ' 'Copy'
+wait-log '^Copied Lid:1$'
+wait-idle
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Base:1 at '
+wait-log '^Browser arrow Root/Base:1/Sketches at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/Base:1/Sketches at '
+wait-log '^Browser Root/Base:1/Sketches/Sketch1 at ' 30
+wait-idle
+mark
+click-logged '^Browser Root/Base:1/Sketches/Sketch1 at '
+wait-log '^Selected: 1 sketch '
+wait-idle
+focus-widget modelBrowserTree
+mark
+key ctrl+c
+wait-log '^Copied Sketch1$'
+wait-idle
+focus-main
+mark
+context-menu-logged '^Browser Root/Base:1 at ' 'Paste'
+wait-log '^Pasted Sketch1 as Sketch[0-9]+ [(]ok[)]$' 30
+wait-idle
+expect-undo-depth ${sketch} 1
+mark
+command edit.undo
+wait-log '^Undo: Paste Sketch[0-9]+$'
+wait-idle
+expect-undo-depth ${sketch} 0
+# The sketch stays copied: the body copied next is pasted instead.
+model-command '{"cmd":"activate_component","component":"C1"}'
+wait-idle
+capture-undo-depth body
 focus-widget modelView
 key Escape
 wait-idle
@@ -169,12 +252,14 @@ mark
 key ctrl+c
 wait-log '^Copied bodies for a paste: 1 [(]Block[)]$'
 expect-no-log '^Copied Base:1$'
+wait-log '^Status info: Copied 1 body: .* as an independent body, with no link to the original[.] For a copy that follows the original, use Clone Body[.]$'
 mark
 key ctrl+v
 wait-log '^Pasted 1 bodies Block.* from .* [(]this design[)] as ' 30
 wait-log '^Command Move/Copy started'
 wait-log '^Panel Move/Copy input tx at '
 wait-idle 30
+expect-widget-property input_copy toolTip 'Move copies of the bodies; the originals stay. For a copy that follows the original, use Clone Body'
 qt-type-now input_tx '50 mm'
 wait-log '^Move/Copy X Distance: 50 mm = ' 30
 wait-idle 30

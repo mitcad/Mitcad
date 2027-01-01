@@ -151,7 +151,7 @@ void lookTests() {
   // The tooltip: the number, the author and the text; what it is on; the
   // resolution; the replies.
   const QString tip = commentTip(*commentById(shown.comments, QStringLiteral("C2")));
-  CHECK(tip.contains(QStringLiteral("Comment 2 (Addressed), claude-code: make this hole")));
+  CHECK(tip.contains(QStringLiteral("To-do 2 (To check), claude-code: make this hole")));
   CHECK(tip.contains(QStringLiteral("On: Body1 › face")));
   CHECK(tip.contains(QStringLiteral("Resolution: Threaded the hole M6")));
   CHECK(tip.contains(QStringLiteral("user: and countersink it")));
@@ -318,7 +318,7 @@ void threadTests() {
   CHECK(details.summary.contains(QStringLiteral("waiting for your answer")));
   CHECK(details.entries.size() == 2);
   if (details.entries.size() == 2) {
-    CHECK(details.entries.at(0).heading.startsWith(QStringLiteral("Comment 5 by user, ")));
+    CHECK(details.entries.at(0).heading.startsWith(QStringLiteral("To-do 5 by user, ")));
     CHECK(details.entries.at(0).text == QStringLiteral("make this hole\nan M6 thread"));
     CHECK(details.entries.at(1).heading.startsWith(QStringLiteral("Reply 1 by claude-code, ")));
     CHECK(details.entries.at(1).text == QStringLiteral("Which material?\n\nAnd which screws?"));

@@ -1517,7 +1517,13 @@ sheets unfold, refold and have a Flat Pattern:
   develops them, exactly, and coaxial pieces of a bend that a hole or
   cut-out across it splits are one bend with a stretch each (mitcad#4514),
   and where such a window runs on across whole panels, the faces in one
-  plane its pieces lead to are pieces of one panel (mitcad#4602);
+  plane its pieces lead to are pieces of one panel (mitcad#4602); a bend
+  that runs on past the end of a flat face beside it keeps that material
+  (mitcad#8124): the cylinder's edges along a tangent line that no panel
+  meets belong to the strip's ends, the seams cover only the stretches
+  where a panel does, and the bend's `axial_interval` the whole strip (CLI
+  `sheet_convert_formed_past_ends`, and
+  `cli.sheet_convert_formed_2150_reported` on GitHub #2150's enclosure);
   a bend of
   180 degrees (a return fold) is the open hem of a flange. A hole or
   pocket inside a bend (an inner loop of its cylinders' faces) is cut

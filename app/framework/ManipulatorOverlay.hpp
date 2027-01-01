@@ -122,7 +122,7 @@ public:
   // Whether a press at the position (the view's coordinates) goes to a
   // handle or a value box (a drag or a click of the overlay's own).
   bool takesPress(const QPointF& position) const {
-    return !m_held && (handleAt(position) >= 0 || boxAt(position) >= 0);
+    return !handlesHidden() && (handleAt(position) >= 0 || boxAt(position) >= 0);
   }
   // Where a value editor of `size` goes for a handle clicked at `knob`
   // (mitcad#3828): above the knob, so that the handle stays in sight and

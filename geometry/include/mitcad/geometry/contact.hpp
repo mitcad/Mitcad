@@ -7,6 +7,7 @@
 
 #include <vector>
 
+#include "mitcad/geometry/boolean.hpp"
 #include "mitcad/geometry/shape.hpp"
 
 namespace mitcad::geometry {
@@ -46,6 +47,12 @@ bool shapes_touch_within(const Shape& a, const Shape& b, double distance);
 // points where the other's box is, mitcad#4589). True proves it; false
 // only says that no point tried showed it. Shapes that only touch do not.
 bool shapes_overlap(const Shape& target, const Shape& tool);
+// The check of a join's pieces as a union (boolean.cpp's whole_join,
+// mitcad#8094), for its tests: `joined` as it is where its pieces are the union
+// of the targets it touched and the tool, else that union made again; it
+// throws where that fails too.
+BooleanResult checked_join(BooleanResult joined, const std::vector<const Shape*>& targets, const Shape& tool,
+                           double within);
 
 } // namespace detail
 

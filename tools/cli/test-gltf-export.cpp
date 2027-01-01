@@ -14,7 +14,9 @@
 // with the default Refinement, the root named by the design file, relative
 // texture paths in its folder) to a file of the same name in <folder>, and
 // the two must be the same: the same JSON (meshes, nodes, materials and
-// the rest) and the same binary data.
+// the rest) and the same binary data. Last, the design as a library
+// component's 3D view (mitcad#8141): within its limit of bytes by a coarser
+// mesh, or none.
 
 #include <cmath>
 #include <cstdint>
@@ -39,6 +41,7 @@
 #include "mitcad/io/mesh.hpp"
 #include "mitcad_bridge/lib.h"
 #include "rust/cxx.h"
+#include "web/ComponentView.hpp"
 #include "web/DocumentContext.hpp"
 #include "web/GltfExport.hpp"
 
@@ -246,6 +249,34 @@ void compareWithApplication(const QString& designPath, const QString& cliPath, c
   }
 }
 
+// The same design as a library component's 3D view (mitcad#8141,
+// web::writeComponentView): meshed again more coarsely while the file is
+// over the limit, and no file with the reason when it never fits.
+void checkComponentView(const QString& designPath, const QString& folder) {
+  const QFileInfo design(designPath);
+  rust::Box<mitcad::Document> document = mitcad::load_design(mitcad::rustStr(design.absoluteFilePath().toUtf8()));
+  document->command(mitcad::rustStr(mitcad::compactJson({{QStringLiteral("cmd"), QStringLiteral("recompute")}})));
+  mitcad::web::ComponentViewOptions options;
+  options.title = design.completeBaseName();
+  options.designFolder = design.absolutePath();
+  options.maxBytes = 8'000'000;
+  const QString path = QDir(folder).filePath(QStringLiteral("view.glb"));
+  const mitcad::web::GltfResult fine = mitcad::web::writeComponentView(*document, path, options);
+  check(fine.ok && fine.bodies == 6, QStringLiteral("a component's view with 6 body nodes: %1").arg(fine.error));
+  options.maxBytes = fine.bytes - 1;
+  const mitcad::web::GltfResult coarse = mitcad::web::writeComponentView(*document, path, options);
+  check(coarse.ok && coarse.bytes < fine.bytes && coarse.triangles < fine.triangles && coarse.bodies == 6 &&
+            QFileInfo(path).size() == coarse.bytes,
+        QStringLiteral("a view over the limit is meshed more coarsely: %1 of %2 bytes, %3")
+            .arg(coarse.bytes)
+            .arg(fine.bytes)
+            .arg(coarse.error));
+  options.maxBytes = 100;
+  const mitcad::web::GltfResult none = mitcad::web::writeComponentView(*document, path, options);
+  check(!none.ok && !none.error.isEmpty() && !QFileInfo::exists(path),
+        QStringLiteral("a view that never fits leaves no file and says why"));
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -262,6 +293,7 @@ int main(int argc, char** argv) {
     // As mitcad-cli: Qt's image plugins through the application object.
     QCoreApplication application(argc, argv);
     compareWithApplication(design, file, folder);
+    checkComponentView(design, folder);
   } catch (const std::exception& error) {
     std::fprintf(stderr, "FAIL: %s\n", error.what());
     return 1;

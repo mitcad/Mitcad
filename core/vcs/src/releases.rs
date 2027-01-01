@@ -114,7 +114,7 @@ pub struct MarkOutcome {
 }
 
 /// The time now, in seconds since 1970.
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
@@ -190,6 +190,21 @@ impl ProjectRepo {
         if records.is_empty() {
             return Ok(None);
         }
+        let releases = design_releases(&self.history(file)?, &records);
+        let found = self.mark_with_content(file, rev, &releases, |r| &r.blob)?;
+        Ok(found.cloned())
+    }
+
+    /// The last of `marks` (releases or milestones of design file `file`,
+    /// each with the blob of the version it marks) with the content the file
+    /// has in version `rev`, or in the folder when `rev` is None.
+    pub(crate) fn mark_with_content<'a, M>(
+        &self,
+        file: &Path,
+        rev: Option<&str>,
+        marks: &'a [M],
+        blob_of: impl Fn(&M) -> &str,
+    ) -> Result<Option<&'a M>, VcsError> {
         let blob = match rev {
             Some(rev) => {
                 let commit = self.resolve_id(rev)?;
@@ -202,9 +217,8 @@ impl ProjectRepo {
         let Some(blob) = blob else {
             return Ok(None);
         };
-        let releases = design_releases(&self.history(file)?, &records);
-        if let Some(release) = releases.iter().rev().find(|release| release.blob == blob) {
-            return Ok(Some(release.clone()));
+        if let Some(mark) = marks.iter().rev().find(|mark| blob_of(mark) == blob) {
+            return Ok(Some(mark));
         }
         // Restored over a later version with more in it.
         let content = match rev {
@@ -214,18 +228,15 @@ impl ProjectRepo {
         let Some(content) = content else {
             return Ok(None);
         };
-        for release in releases.into_iter().rev() {
-            let released = self.blob_text(&release.blob);
-            if released.is_some_and(|text| same_but_next_numbers(&text, &content)) {
-                return Ok(Some(release));
-            }
-        }
-        Ok(None)
+        Ok(marks.iter().rev().find(|mark| {
+            self.blob_text(blob_of(mark))
+                .is_some_and(|text| same_but_next_numbers(&text, &content))
+        }))
     }
 
     /// The text of a blob; None when it is not text or not there (a record
     /// names it by its id).
-    fn blob_text(&self, blob: &str) -> Option<String> {
+    pub(crate) fn blob_text(&self, blob: &str) -> Option<String> {
         let id = ObjectId::from_hex(blob.as_bytes()).ok()?;
         let data = self.repo.find_blob(id).ok()?.take_data();
         String::from_utf8(data).ok()
@@ -305,7 +316,9 @@ impl ProjectRepo {
                         "another release of this design has that name".to_owned(),
                     ));
                 }
-                let id = self.new_release_id(&commit, &version.path, &records)?;
+                let id = self.new_record_id(&commit, &version.path, |id| {
+                    records.iter().any(|r| r.id == id)
+                })?;
                 let message = format!("Release {name} of {} ({})", version.path, &commit[..7]);
                 let record = ReleaseRecord {
                     format: FORMAT.to_owned(),
@@ -353,13 +366,13 @@ impl ProjectRepo {
         })
     }
 
-    /// A new release id: 12 hex digits of a hash of the version, the path,
-    /// the time and the process, none of the project's ids.
-    fn new_release_id(
+    /// A new id for a record of version `commit` of `path`: 12 hex digits of
+    /// a hash of both, the time and the process, none that is `taken`.
+    pub(crate) fn new_record_id(
         &self,
         commit: &str,
         path: &str,
-        records: &[ReleaseRecord],
+        taken: impl Fn(&str) -> bool,
     ) -> Result<String, VcsError> {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -376,7 +389,7 @@ impl ProjectRepo {
                 seed.as_bytes(),
             )?;
             let id = hash.to_hex_with_len(12).to_string();
-            if !records.iter().any(|r| r.id == id) {
+            if !taken(&id) {
                 return Ok(id);
             }
             attempt += 1;
@@ -395,16 +408,8 @@ pub(crate) fn design_releases(
     let count = history.len();
     let mut out: Vec<DesignRelease> = Vec::new();
     for record in records {
-        let found = history
-            .iter()
-            .position(|v| v.id == record.commit && v.path == record.path)
-            .or_else(|| {
-                // The oldest version with that content under that path.
-                history.iter().rposition(|v| {
-                    v.path == record.path && v.blob.as_deref() == Some(record.blob.as_str())
-                })
-            });
-        let Some(index) = found else {
+        let Some(index) = marked_version(history, &record.commit, &record.path, &record.blob)
+        else {
             continue;
         };
         let version = &history[index];
@@ -425,6 +430,25 @@ pub(crate) fn design_releases(
         last.current = true;
     }
     out
+}
+
+/// Where in `history` (newest first) the version is that a record marks:
+/// the one of its commit and path, else the oldest with its path and blob (a
+/// commit a sync replayed).
+pub(crate) fn marked_version(
+    history: &[Version],
+    commit: &str,
+    path: &str,
+    blob: &str,
+) -> Option<usize> {
+    history
+        .iter()
+        .position(|v| v.id == commit && v.path == path)
+        .or_else(|| {
+            history
+                .iter()
+                .rposition(|v| v.path == path && v.blob.as_deref() == Some(blob))
+        })
 }
 
 /// `R<n>`, n one more than the highest such name the design's releases

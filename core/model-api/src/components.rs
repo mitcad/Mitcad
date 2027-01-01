@@ -20,7 +20,9 @@ use mitcad_model::features::ValueInput;
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::transform::Transform;
-use mitcad_model::{Document, FeatureFolderKind, InsertOptions, OptionsOnce, VariantFamily};
+use mitcad_model::{
+    Document, FeatureFolderKind, FolderListKind, InsertOptions, OptionsOnce, VariantFamily,
+};
 
 /// `replace_component`'s `mount_setup` (mitcad#4374): a mounted
 /// component's replacement without a mount setup set up later, or by these
@@ -349,6 +351,11 @@ named_enum! {
         "delete_occurrence" => DeleteOccurrence {
             occurrence: String,
         },
+        /// Ends one placement at the timeline marker (mitcad#8216).
+        "remove_component" => RemoveComponent {
+            /// The occurrence path from the root, by uids or names.
+            occurrence: String,
+        },
         "insert_component" => InsertComponent {
             /// A design file; or `library` (mitcad#64).
             #[serde(default)]
@@ -566,6 +573,20 @@ named_enum! {
             index: usize,
             /// Other occurrences of the same parent that go with it, after
             /// it in this order.
+            #[serde(default)]
+            with: Vec<String>,
+        },
+        // A folder's place among the folders of its list in the browser
+        // (mitcad#8211).
+        "reorder_folder" => ReorderFolder {
+            /// The component whose list it is in (uid or name).
+            component: String,
+            kind: FolderListKind,
+            folder: String,
+            /// Its new place among the list's folders.
+            index: usize,
+            /// Other folders of the list that go with it, after it in this
+            /// order.
             #[serde(default)]
             with: Vec<String>,
         },
@@ -839,21 +860,46 @@ pub(crate) fn link_part_rows_json<K: Kernel>(
 }
 
 /// The `links` query (mitcad#1416): the linked designs, the files they
-/// are followed to and whether those changed since they were read. `base`:
+/// are followed to and whether those changed since they were read, and the
+/// same of the components those designs link in turn (mitcad#8096). `base`:
 /// the design file's folder; left out, the folder it was read from.
-pub(crate) fn links_json<K: Kernel>(doc: &Document<K>, base: Option<&str>) -> Value {
+/// `since`: an earlier answer's `revision`, with which no file is read
+/// while the links are the same.
+pub(crate) fn links_json<K: Kernel>(
+    doc: &Document<K>,
+    base: Option<&str>,
+    since: Option<&str>,
+) -> Value {
     let base = base.map(PathBuf::from);
-    let links: Vec<Value> = doc
-        .link_states(base.as_deref())
+    let revision = doc.links_revision(base.as_deref());
+    // The links record what they did: no file is read (mitcad#8096).
+    if since == Some(revision.as_str()) {
+        return json!({"revision": revision, "same": true});
+    }
+    let (states, below) = doc.link_states_below(base.as_deref());
+    let links: Vec<Value> = states
         .iter()
         .map(|l| {
             json!({"component": l.component, "name": l.name, "path": l.path,
                    "file": l.file.as_ref().map(|f| f.to_string_lossy().into_owned()),
-                   "options": l.options, "changed": l.changed, "problem": l.problem,
-                   "missing": l.missing})
+                   "options": l.options, "changed": l.changed,
+                   "changed_files": l.changed_files.iter()
+                       .map(|f| f.to_string_lossy()).collect::<Vec<_>>(),
+                   "digest": l.digest, "problem": l.problem, "missing": l.missing})
         })
         .collect();
-    json!({"links": links})
+    // Those the linked designs link in turn (mitcad#8096).
+    let nested: Vec<Value> = doc
+        .nested_link_states(base.as_deref())
+        .iter()
+        .map(|l| {
+            json!({"component": l.component, "name": l.name, "linked_in": l.linked_in,
+                   "file": l.file.to_string_lossy(), "changed": l.changed,
+                   "digest": l.digest})
+        })
+        .collect();
+    let below: Vec<_> = below.iter().map(|f| f.to_string_lossy()).collect();
+    json!({"links": links, "nested": nested, "files_below": below, "revision": revision})
 }
 
 /// A linked component and the file its link gets (`set_link_path`'s
@@ -1367,6 +1413,12 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 }
                 reply
             }
+            ComponentCommand::RemoveComponent { occurrence } => {
+                let path = self.placement_ref(&occurrence)?;
+                let added = self.remove_component(&path)?;
+                json!({"uid": added.uid, "name": added.name,
+                       "occurrence": OccurrencePath(path)})
+            }
             ComponentCommand::InsertComponent {
                 path,
                 library,
@@ -1719,6 +1771,21 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 }
                 self.reorder_occurrences(&moved, index)?;
                 json!({"index": self.occurrence_index(moved[0])})
+            }
+            ComponentCommand::ReorderFolder {
+                component,
+                kind,
+                folder,
+                index,
+                with,
+            } => {
+                let uid = self.component_ref(&component)?;
+                let mut moved = vec![folder];
+                moved.extend(with);
+                self.reorder_folders(uid, kind, &moved, index)?;
+                let folders = self.browser_folders(uid, kind);
+                let index = folders.iter().position(|f| f == moved[0].trim());
+                json!({"index": index, "folders": folders})
             }
             ComponentCommand::SetLinkParts {
                 component,
@@ -2173,11 +2240,13 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
             .iter()
             .filter_map(|path| row(path.as_slice()))
             .collect();
+        let live = self.live_assembly();
         let mut destinations = Vec::new();
         for component in
             std::iter::once(ComponentUid::ROOT).chain(a.components.iter().map(|c| c.uid))
         {
-            for path in a.paths_to(component) {
+            // Not the placements a Remove Component step ended (mitcad#8216).
+            for path in live.paths_to(component) {
                 // Each blocker on its own (mitcad#1847: the picker shows
                 // them under the row), and joined.
                 let reasons = self.plan_reparent_all(&sources, &path).err();
@@ -2239,6 +2308,9 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
 
     fn components_json(&self) -> Value {
         let a = self.assembly();
+        // Without the placements Remove Component steps ended (mitcad#8216):
+        // the tree and the counts below.
+        let live = self.live_assembly();
         // Components with variants (mitcad#2691), which the Browser shows
         // as one entry.
         // Each component's options are configured once for all that is said
@@ -2258,7 +2330,7 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
             features_of.entry(f.component).or_default().push(f.uid);
         }
         let mut placed: BTreeMap<ComponentUid, usize> = BTreeMap::new();
-        for o in &a.occurrences {
+        for o in &live.occurrences {
             if self.placement(o.uid).is_some() {
                 *placed.entry(o.component).or_default() += 1;
             }
@@ -2373,6 +2445,22 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
             if let Some(color) = def.and_then(|d| d.color) {
                 value["color"] = json!(color);
             }
+            // The order given to its folders in the browser (mitcad#8211), by
+            // list; those it does not name come after them.
+            if let Some(lists) = self.state().folder_order.get(&uid) {
+                let order: BTreeMap<FolderListKind, Vec<String>> = lists
+                    .iter()
+                    .map(|(kind, kept)| {
+                        let mut folders = self.browser_folders(uid, *kind);
+                        folders.retain(|folder| kept.contains(folder));
+                        (*kind, folders)
+                    })
+                    .filter(|(_, folders)| !folders.is_empty())
+                    .collect();
+                if !order.is_empty() {
+                    value["folder_order"] = json!(order);
+                }
+            }
             // Options to change in its Edit Options card (mitcad#2865):
             // the Browser's gear on its row.
             if self.component_has_options(uid) {
@@ -2399,7 +2487,8 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
             "design_preset": self.design_preset().map(|p| p.id()),
             "components": components,
             "occurrences": self.occurrence_tree(
-                &a.children_by_parent(),
+                &live,
+                &live.children_by_parent(),
                 ComponentUid::ROOT,
                 &[],
                 Transform::IDENTITY,
@@ -2501,6 +2590,11 @@ trait ComponentsLocal<K: Kernel> {
     /// (`Arm:1/Pin:2`); the empty text is the root.
     fn path_ref(&self, text: &str) -> Result<Vec<OccurrenceUid>, ApiError>;
 
+    /// A placement still in the design: its path from the root
+    /// ([`Self::path_ref`]), or its occurrence alone where the design
+    /// places that once.
+    fn placement_ref(&self, text: &str) -> Result<Vec<OccurrenceUid>, ApiError>;
+
     /// The features that place a moved occurrence and go with it
     /// (mitcad#301): `name`, `from`/`from_name` (its component), `to`/
     /// `to_name` (the new parent) and `split` (the new feature that takes
@@ -2508,9 +2602,11 @@ trait ComponentsLocal<K: Kernel> {
     fn carried_json(&self, plan: &mitcad_model::internal::document::ReparentPlan) -> Vec<Value>;
 
     /// The occurrences placed in `parent`, which `path` leads to, with
-    /// those inside them; `children` are every component's.
+    /// those inside them; `children` are every component's in `live`, the
+    /// assembly without the placements ended at the marker.
     fn occurrence_tree(
         &self,
+        live: &mitcad_model::assembly::Assembly,
         children: &BTreeMap<ComponentUid, Vec<&Occurrence>>,
         parent: ComponentUid,
         path: &[OccurrenceUid],
@@ -2523,6 +2619,38 @@ impl<K: Kernel> ComponentsLocal<K> for Document<K> {
         self.assembly()
             .find_path(text)
             .ok_or_else(|| ApiError(format!("no occurrence path {text}")))
+    }
+
+    fn placement_ref(&self, text: &str) -> Result<Vec<OccurrenceUid>, ApiError> {
+        let a = self.assembly();
+        if let Some(path) = a.find_path(text) {
+            return Ok(path);
+        }
+        let uid = self.occurrence_ref(text)?;
+        let live = self.live_assembly();
+        let mut paths: Vec<Vec<OccurrenceUid>> = a
+            .occurrence(uid)
+            .map(|o| live.paths_to(o.component))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|path| path.last() == Some(&uid))
+            .collect();
+        match paths.len() {
+            1 => Ok(paths.remove(0)),
+            0 => Err(ApiError(format!(
+                "{} is not placed in the design at this point of the timeline",
+                a.occurrence_name(uid)
+            ))),
+            n => Err(ApiError(format!(
+                "{} is placed {n} times: {}; give one of these paths",
+                a.occurrence_name(uid),
+                paths
+                    .iter()
+                    .map(|path| OccurrencePath(path.clone()).to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ))),
+        }
     }
 
     fn carried_json(&self, plan: &mitcad_model::internal::document::ReparentPlan) -> Vec<Value> {
@@ -2538,6 +2666,7 @@ impl<K: Kernel> ComponentsLocal<K> for Document<K> {
 
     fn occurrence_tree(
         &self,
+        live: &mitcad_model::assembly::Assembly,
         children: &BTreeMap<ComponentUid, Vec<&Occurrence>>,
         parent: ComponentUid,
         path: &[OccurrenceUid],
@@ -2555,6 +2684,11 @@ impl<K: Kernel> ComponentsLocal<K> for Document<K> {
             .map(|o| {
                 let mut path = path.to_vec();
                 path.push(o.uid);
+                (o, path)
+            })
+            // Not a placement a Remove Component step ended (mitcad#8216).
+            .filter(|(_, path)| !live.ended().ends(path))
+            .map(|(o, path)| {
                 // Inside flexible occurrences where it is for them (mitcad#1793,
                 // nested mitcad#1805).
                 let placement = self
@@ -2570,7 +2704,8 @@ impl<K: Kernel> ComponentsLocal<K> for Document<K> {
                     "world": matrix4(&world),
                     "grounded": o.grounded,
                     "visible": o.visible,
-                    "children": self.occurrence_tree(children, o.component, &path, world),
+                    "children":
+                        self.occurrence_tree(live, children, o.component, &path, world),
                 });
                 if let Some(envelope) = a
                     .component(o.component)

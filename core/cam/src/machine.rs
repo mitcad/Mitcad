@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::program::Program;
 use crate::stock::rapid_legs;
 use crate::tool::Tool;
-use crate::toolpath::{Motion, Move, P3, move_points};
+use crate::toolpath::{Motion, Move, P3, move_points, vertical_feed};
 
 /// A box in machine coordinates (mm).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -107,7 +107,7 @@ pub struct Machine {
     /// The post-processor's id (`grbl`, `grblhal`, `reprapfirmware`,
     /// `millenniumos`, `mach3`, `mach4`, `linuxcnc`, `carvera`,
     /// `carvera_air`, `estlcam`, `haas_pre_ngc`, `masso`,
-    /// `richauto_dsp`).
+    /// `richauto_dsp`, `twotrees_ttc6050`, `centroid`).
     pub controller: String,
     /// Where the gauge line can go.
     pub travel: Bounds,
@@ -139,7 +139,7 @@ pub struct Machine {
     pub table: Option<crate::table::Table>,
     /// The machine Z (G53) the spindle goes straight up to before each
     /// tool change and at the program's end, where the controller's post
-    /// writes such a move (LinuxCNC, Mach3, Mach4); none: machine zero.
+    /// writes such a move (LinuxCNC, Mach3, Mach4, Centroid CNC12); none: machine zero.
     /// A little under it (-2) keeps the spindle off the Z home switch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_change_z: Option<f64>,
@@ -153,6 +153,15 @@ pub struct Machine {
     /// [`Motion::TOLERANCE`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub corner_tolerance: Option<f64>,
+    /// The fastest a mill or a router feeds straight up or down (mm/min), on
+    /// a ramp or a helix the part of the feed that goes down; none: as fast
+    /// as across, `max_feed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_feed_z: Option<f64>,
+    /// How fast the Z axis speeds up and slows down (mm/s^2), for the machine
+    /// time; none: as the other axes, `acceleration`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acceleration_z: Option<f64>,
 }
 
 impl Machine {
@@ -164,6 +173,7 @@ impl Machine {
                 .acceleration
                 .filter(|a| a.is_finite() && *a > 0.0)
                 .unwrap_or(Motion::ACCEL),
+            accel_z: self.acceleration_z.filter(|a| a.is_finite() && *a > 0.0),
             // 0: exact stops at every corner.
             tolerance: self
                 .corner_tolerance
@@ -290,6 +300,28 @@ pub fn check_with_moves(
                 kind: FindingKind::Feed,
                 move_index: Some(first),
             });
+        }
+        // Up and down the machine may be slower than across.
+        if let Some(most) = machine.max_feed_z {
+            let mut from = at;
+            let too_fast = op.toolpath.moves.iter().position(|m| {
+                let before = from.replace(m.to());
+                before.is_some_and(|p| vertical_feed(p, m) > most * (1.0 + 1e-9))
+            });
+            if let Some(first) = too_fast {
+                out.push(PlacedFinding {
+                    finding: Finding {
+                        message: format!(
+                            "{}: a move goes up or down faster than the machine's maximum Z feed.",
+                            op.name
+                        ),
+                        operation: i,
+                        at: None,
+                    },
+                    kind: FindingKind::Feed,
+                    move_index: Some(first),
+                });
+            }
         }
         if let Some(placement) = placement {
             out.extend(check_moves(
@@ -461,6 +493,8 @@ mod tests {
             tool_change_z: None,
             acceleration: None,
             corner_tolerance: None,
+            max_feed_z: None,
+            acceleration_z: None,
         }
     }
 
@@ -578,6 +612,51 @@ mod tests {
             ]
         );
         assert_eq!(check_with_optional_placement(&router(), &p, None), f[..2]);
+    }
+
+    /// A Z axis slower than X and Y (mitcad#8003): a plunge, a tap's way out,
+    /// a ramp and a helix are found by how fast they go up or down, with and
+    /// without a placement; a cut across may use the whole feed.
+    #[test]
+    fn a_move_up_or_down_is_checked_against_the_z_feed() {
+        type MoveAt<'a> = &'a dyn Fn(f64) -> Move;
+        let mut slow = router();
+        slow.max_feed_z = Some(400.0);
+        let from = [10.0, 0.0, 0.0];
+        let found = |machine: &Machine, to: &dyn Fn(f64) -> Move, feed: f64| {
+            let p = program(vec![Move::Rapid { to: from }, to(feed)], 10000.0);
+            [None, Some(&AT)].map(|placement| {
+                check_with_moves(machine, &p, placement)
+                    .iter()
+                    .filter(|f| f.kind == FindingKind::Feed)
+                    .map(|f| f.move_index)
+                    .collect::<Vec<_>>()
+            })
+        };
+        let line = |to: P3| move |feed: f64| Move::Line { to, feed };
+        // 45 degrees down in one turn.
+        let helix = |feed: f64| Move::Arc {
+            to: [10.0, 0.0, -20.0 * std::f64::consts::PI],
+            center: [0.0, 0.0],
+            ccw: true,
+            feed,
+        };
+        let cases: [(MoveAt<'_>, f64, f64); 5] = [
+            (&line([10.0, 0.0, -5.0]), 400.0, 401.0),
+            (&line([10.0, 0.0, 5.0]), 400.0, 401.0),
+            // 3 across for 4 down.
+            (&line([40.0, 0.0, -40.0]), 500.0, 502.0),
+            (&helix, 565.0, 567.0),
+            (&line([60.0, 0.0, 0.0]), 5000.0, 5001.0),
+        ];
+        for (k, (to, right, over)) in cases.into_iter().enumerate() {
+            assert_eq!(found(&slow, to, right), [vec![], vec![]], "case {k}");
+            let one = vec![Some(1)];
+            assert_eq!(found(&slow, to, over), [one.clone(), one], "case {k}");
+            // Without a Z feed of its own the machine is as before.
+            assert_eq!(found(&router(), to, right), [vec![], vec![]], "case {k}");
+        }
+        assert_eq!(found(&router(), cases[0].0, 4000.0), [vec![], vec![]]);
     }
 
     #[test]

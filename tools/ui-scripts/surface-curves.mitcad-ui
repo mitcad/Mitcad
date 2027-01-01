@@ -6,8 +6,8 @@
 #   1. In a 1280 x 800 window the Surface tab shown: its Curves group in
 #      sight, its buttons Curve on Face, Blend Curve, Intersection Curve
 #      and Offset Curve; its menu lists 3D Curves (mitcad#7918) and the
-#      curve commands in order, Helix Curve, 3D Equation Curve, Composite Curve and Curve Through Points
-#      last (mitcad#5358, GitHub mitcad/Mitcad#1727).
+#      curve commands in order, Helix Curve, 3D Equation Curve, Composite Curve, Curve Through Points
+#      (mitcad#5358, GitHub mitcad/Mitcad#1727) and Point Along Path (mitcad#8121) last.
 #   2. In a 900 x 700 window the group, or the tab's » that holds what does
 #      not fit, still in sight.
 #   3. The Solid tab's Create menu (mitcad#5358): Helix after Loft, its
@@ -28,7 +28,7 @@ expect-ever '^Ribbon group SURFACE/CURVES buttons: surface.curve_on_face, solid.
 wait-log '^Ribbon SURFACE/CURVES at '
 mark
 click-logged '^Ribbon SURFACE/CURVES at '
-wait-log '^Ribbon menu SURFACE/CURVES: 3D Curves > [[]Line [|] .* [|] Control Point Spline[]] [|] - [|] Curve on Face.*Isoparametric Curve.*Blend Curve.*Intersection Curve [|] Silhouette Curve [|] Projected Curve.*Offset Curve [|] - [|] Helix Curve [|] 3D Equation Curve [|] Composite Curve [|] Curve Through Points$'
+wait-log '^Ribbon menu SURFACE/CURVES: 3D Curves > [[]Line [|] .* [|] Control Point Spline[]] [|] - [|] Curve on Face.*Isoparametric Curve.*Blend Curve.*Intersection Curve [|] Silhouette Curve [|] Projected Curve.*Offset Curve [|] - [|] Helix Curve [|] 3D Equation Curve [|] Composite Curve [|] Curve Through Points [|] Point Along Path$'
 key Escape
 wait-idle
 
@@ -51,7 +51,7 @@ wait-idle
 wait-log '^Ribbon SOLID/CREATE at '
 mark
 click-logged '^Ribbon SOLID/CREATE at '
-wait-log '^Ribbon menu SOLID/CREATE: .*[|] Sweep [|] Loft [|] Helix [|] Rib [|] .*[|] Curves > [[]3D Curves > [[]Line [|] .* [|] Control Point Spline[]] [|] Intersection Curve [|] Projected Curve [|] Helix Curve [|] 3D Equation Curve [|] Isoparametric Curve [|] Blend Curve [|] Composite Curve [|] Curve Through Points [|] Curve on Face [|] Offset Curve [|] Silhouette Curve[]]'
+wait-log '^Ribbon menu SOLID/CREATE: .*[|] Sweep [|] Loft [|] Helix [|] Rib [|] .*[|] Curves > [[]3D Curves > [[]Line [|] .* [|] Control Point Spline[]] [|] Intersection Curve [|] Projected Curve [|] Helix Curve [|] 3D Equation Curve [|] Isoparametric Curve [|] Blend Curve [|] Composite Curve [|] Curve Through Points [|] Point Along Path [|] Curve on Face [|] Offset Curve [|] Silhouette Curve[]]'
 key Escape
 wait-idle
 expect-never 'TestDriver: FAIL'

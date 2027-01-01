@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT
+about = "the script lists a kernel that its file does not have, and a file that is not there"
+want = [
+  { line = 4, message = "There is no `impl Kernel for Faces` in core/import-replay/src/geometric.rs any more. Take it out of LISTED in tools/light-checks/test-kernels.py." },
+  { line = 6, message = "There is no `impl Kernel for Cuts` in core/import-replay/src/refs.rs any more. Take it out of LISTED in tools/light-checks/test-kernels.py." },
+]
+
+[[args]]
+path = "tools/light-checks/test-kernels.py"
+text = '''
+CHECK = "test-kernels"
+# Small kernels of one function's tests, which make no document.
+LISTED = {
+    "core/import-replay/src/geometric.rs": {"Faces"},
+    # Two in one file.
+    "core/import-replay/src/refs.rs": {"Planes", "Cuts"},
+}
+MENTIONED = 1
+'''
+
+[host.files]
+"core/import-replay/src/refs.rs" = '''
+impl Kernel for Planes {
+    type Shape = ();
+}
+'''

@@ -6,7 +6,8 @@
 // first five of more; unmarked, but told in the tooltip, once the feature's
 // warning is acknowledged; neither when nothing failed. The same mark on a
 // linked component whose file is not there (mitcad#7826), with where the
-// file is expected.
+// file is expected, and on one whose file changed (mitcad#8096), with how it
+// is taken: for one inside a linked design, by way of that design.
 #include "UnitTests.hpp"
 #include "browser/BrowserPanel.hpp"
 #include "browser/DocumentSnapshot.hpp"
@@ -73,12 +74,17 @@ private:
 };
 
 // The row of Knob:1 in a panel of that design; its feature has a warning
-// when something failed. `missing`: its linked file, which is not there.
-BrowserPanel::PresentationRow knobRow(int failed, bool acknowledged, const QString& missing = QString()) {
+// when something failed. `missing`: its linked file, which is not there;
+// `changed`: its linked file, which changed, linked in the component
+// `linkedIn` when that is not empty.
+BrowserPanel::PresentationRow knobRow(int failed, bool acknowledged, const QString& missing = QString(),
+                                      const QString& changed = QString(), const QString& linkedIn = QString()) {
   DocumentSnapshot snapshot = DocumentSnapshot::read(KnobModel(failed));
   for (DocumentSnapshot::Component& component : snapshot.components) {
     if (component.uid == QStringLiteral("C1")) {
       component.missingLinkFile = missing;
+      component.changedLinkFile = changed;
+      component.changedLinkIn = linkedIn;
     }
   }
   DocumentSnapshot::Feature feature;
@@ -141,6 +147,17 @@ int browserSourceFailuresFailures() {
   CHECK(both.tone == warning);
   CHECK(both.tooltip.contains(told));
   CHECK(both.tooltip.contains(QDir::toNativeSeparators(file)));
+
+  const BrowserPanel::PresentationRow stale = knobRow(0, false, QString(), file);
+  CHECK(stale.tone == warning);
+  CHECK(stale.tooltip.contains(QStringLiteral("The linked file changed: ") + QDir::toNativeSeparators(file)));
+  CHECK(stale.tooltip.contains(QStringLiteral("Right-click it and choose Update Link")));
+  // Inside a linked design (here the root stands for it): its own Update
+  // Link would not take the file.
+  const BrowserPanel::PresentationRow inside = knobRow(0, false, QString(), file, QStringLiteral("C0"));
+  CHECK(inside.tone == warning);
+  CHECK(inside.tooltip.contains(QStringLiteral("It is linked in Root. Right-click Root and choose Update All Links")));
+  CHECK(!inside.tooltip.contains(QStringLiteral("Right-click it and choose Update Link")));
   return failures;
 }
 

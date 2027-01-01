@@ -89,6 +89,10 @@ struct ChatHost {
   // `comments` above gives only what the user approved.
   std::function<QJsonObject()> instructions;
   std::function<void()> reviewContent;
+  // The design's items a link in a message may name (mitcad#8137), those
+  // that fit these words: `link_items`' entries; none while a job has the
+  // model.
+  std::function<QJsonArray(const QString& words)> linkItems;
 };
 
 class SignInTerminal;
@@ -222,6 +226,10 @@ public:
   // commands; false with `error` when it could not.
   bool signInAgain(const QString& heading, const QString& closing, QString* error);
   void openInstallPage();
+  // ChatHost::linkItems, for the panel's list and its links.
+  QJsonArray linkItems(const QString& words) const {
+    return m_host.linkItems ? m_host.linkItems(words) : QJsonArray();
+  }
   bool needsPrivacyNotice() const;
   void acceptPrivacyNotice();
 
@@ -252,6 +260,9 @@ public:
   // account not failed or being checked, and the privacy notice was read;
   // the panel's state "ready" (or a turn running).
   bool ready() const;
+  // As ready(), or only the privacy notice is still to be read: what asks
+  // through ChatPanel::ask, which shows it first (mitcad#8137).
+  bool readyButForNotice() const;
   // The agent was looked for (its program, version, sign-in), as the panel
   // does when it first opens.
   bool lookedFor() const { return m_lookedFor; }

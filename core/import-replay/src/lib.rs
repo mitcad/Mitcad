@@ -479,6 +479,14 @@ pub struct Candidate {
     /// a pattern copies alone, mitcad#3029): tried before the candidates
     /// ranked by their volume, in its own order.
     pub first: bool,
+    /// A pattern along the file's stored vectors, where the entities that
+    /// the same pattern before it names run along those vectors in the
+    /// replay too (W-782): the same copies, so it is evaluated only once
+    /// that one has ended without being taken, neither ahead beside it nor
+    /// while it is merely slow. Not left out: the entity can be refused (one
+    /// on a body of another component) or its copies can miss the bodies
+    /// where the vector's do not.
+    pub along_vectors: bool,
 }
 
 impl std::ops::Deref for Candidate {
@@ -504,6 +512,7 @@ impl Candidate {
             input_provenance: InputProvenance::Unknown,
             predicted: None,
             first: false,
+            along_vectors: false,
         }
     }
 
@@ -2160,7 +2169,8 @@ impl Turns {
     /// Whether definition `k` of `candidates` waits without being tried:
     /// the same definition without participants gave way (the boolean on
     /// fewer bodies takes as long), or a join or intersection of the same
-    /// bodies with another of them as the target (the same boolean), so it
+    /// bodies with another of them as the target (the same boolean), or the
+    /// same pattern along entities ([`Candidate::along_vectors`]), so it
     /// waits behind that one, as if it had run as long.
     pub fn waits_behind(&mut self, candidates: &[Candidate], k: usize) -> bool {
         let same: Box<dyn Fn(&Candidate) -> bool> =
@@ -2168,6 +2178,9 @@ impl Turns {
                 Box::new(move |c| matches!(c.defs.as_slice(), [d] if *d == free))
             } else if let Some(bodies) = symmetric_combine(&candidates[k]) {
                 Box::new(move |c| symmetric_combine(c).as_ref() == Some(&bodies))
+            } else if candidates[k].along_vectors {
+                let pattern = without_axes(&candidates[k]);
+                Box::new(move |c| !c.along_vectors && without_axes(c) == pattern)
             } else {
                 return false;
             };
@@ -2808,6 +2821,23 @@ fn participants_of(c: &Candidate) -> Option<(Value, BTreeSet<String>)> {
     let mut free = def.clone();
     free.as_object_mut()?.remove("participants");
     Some((free, limited))
+}
+
+/// A rectangular pattern's definitions without the axes and distances of
+/// their directions: what a pattern along entities has in common with the
+/// one along the file's stored vectors ([`Candidate::along_vectors`]; the
+/// distance is turned round where an entity runs against its vector).
+fn without_axes(c: &Candidate) -> Vec<Value> {
+    let mut defs = c.defs.clone();
+    for def in &mut defs {
+        for key in ["direction1", "direction2"] {
+            if let Some(direction) = def.get_mut(key).and_then(Value::as_object_mut) {
+                direction.remove("axis");
+                direction.remove("distance");
+            }
+        }
+    }
+    defs
 }
 
 /// A combine whose boolean does not depend on which body is the target (a
@@ -9566,6 +9596,24 @@ pub fn def_component<K: Kernel>(
             .and_then(|b| doc.body_component(b))
     {
         return c;
+    }
+    // A pattern or a mirror of features that are in the item's component
+    // stays with them (W-927): an axis or a plane on another component's
+    // body took it into that component, where the copies reach no body of
+    // the features' own or make bodies in the wrong component. Here the
+    // model refuses that reference, and the import tries its next definition
+    // (a rectangular pattern's along the file's vectors).
+    if def["objects"]["type"] == "features"
+        && let Some(features) = def["objects"]["features"].as_array()
+        && !features.is_empty()
+        && features.iter().all(|f| {
+            f.as_str()
+                .and_then(|t| t.parse::<FeatureUid>().ok())
+                .and_then(|uid| doc.feature(uid))
+                .is_some_and(|f| f.component == component)
+        })
+    {
+        return component;
     }
     // A sweep along another component's body (mitcad#161) goes where its
     // profile is: the linked bodies do not count; nor do those an

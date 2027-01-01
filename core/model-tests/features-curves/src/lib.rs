@@ -86,3 +86,9 @@ mod projected_curve_normal_6977_tests;
 // Silhouette Curve: where faces turn away from a direction or have a draft
 // angle along it, joined over their shared edges (mitcad#7003).
 mod silhouette_curve_7003_tests;
+// Blend Curve and Curve on Face at either end of each open run of a curve in
+// several runs apart (mitcad#8128).
+mod curve_runs_8128_tests;
+// A Helix Curve cut back from its ends, each measured in one of four ways
+// (mitcad#8169).
+mod helix_setbacks_8169_tests;

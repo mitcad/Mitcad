@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MIT
+name = "translated-label-widths"
+type = "check"
+cost_class = "instant"
+description = "Toolbar labels are whole under their icon in every language"
+paths = ["app/translations/mitcad_*.ts", "app/**/*.cpp"]
+entry = "main.js"

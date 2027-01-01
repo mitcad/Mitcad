@@ -55,6 +55,7 @@ use std::marker::PhantomData;
 use serde::{Deserialize, Serialize};
 
 use super::blend_curve::{CurveEnd, curve_space_end};
+use super::curve_runs::CurveRunRef;
 use super::geom_ref::PathRef;
 use super::geom_ref::{GeomRef, Resolver, Want};
 use super::mapping::map_params;
@@ -68,6 +69,7 @@ use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{FaceCurveEnd, FaceCurveHold, Kernel};
 use crate::links::OccurrenceLink;
 use crate::parameters::ParamId;
+use crate::sketch::blend::SpaceEnd;
 use crate::sweeps::PathCurve;
 use mitcad_vec3::{distance, scale};
 
@@ -165,6 +167,11 @@ pub struct CurveOnFaceEnd {
     pub curve: Option<CurvePath>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end: Option<CurveEnd>,
+    /// Of a curve feature's curve in several runs apart (mitcad#8128): the
+    /// run that `end` is an end of, its ends in the coordinates of the
+    /// curve feature's component.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<CurveRunRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub point: Option<GeomRef>,
     #[serde(default, skip_serializing_if = "super::is_false")]
@@ -250,7 +257,12 @@ impl CurveOnFaceEnd {
         let at = which.word();
         match self.condition {
             EndCondition::Free => {
-                if self.curve.is_some() || self.point.is_some() || self.end.is_some() || self.flip {
+                if self.curve.is_some()
+                    || self.point.is_some()
+                    || self.end.is_some()
+                    || self.run.is_some()
+                    || self.flip
+                {
                     return Err(format!(
                         "the curve on the face's {at} is free: it takes no curve, end, point or flip"
                     ));
@@ -279,6 +291,14 @@ impl CurveOnFaceEnd {
                 "the {at} of a curve on a face takes `end` only with a curve"
             ));
         }
+        if let Some(run) = &self.run {
+            if self.run_feature().is_none() || self.end.is_none() {
+                return Err(format!(
+                    "the {at} of a curve on a face takes `run` only with a curve feature and `end`"
+                ));
+            }
+            run.check()?;
+        }
         if self.flip && self.condition == EndCondition::Coincident {
             return Err(format!(
                 "a coincident {at} of a curve on a face has no direction to flip"
@@ -293,6 +313,50 @@ impl CurveOnFaceEnd {
             point.check(ctx, Want::Point)?;
         }
         Ok(())
+    }
+
+    /// The curve feature whose whole curve it meets, which `run` is a run
+    /// of (mitcad#8128).
+    pub(crate) fn run_feature(&self) -> Option<FeatureUid> {
+        match &self.curve {
+            Some(CurvePath::Path(PathRef::FeatureCurve(feature))) => Some(*feature),
+            _ => None,
+        }
+    }
+
+    /// The end of the picked run on `chain`, the curve feature's curve in
+    /// this feature's coordinates (mitcad#8128): the run's places are moved
+    /// there as the curve is.
+    fn run_end<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        run: &CurveRunRef,
+        chain: &[PathCurve],
+        which: Which,
+    ) -> Result<(Option<SpaceEnd>, bool), String> {
+        let mut run = run.clone();
+        let link = self
+            .run_feature()
+            .and_then(|feature| ctx.datum_links.get(&feature).cloned());
+        if let Some(link) = link {
+            let (_, transform) = ctx
+                .linked(&link)
+                .map_err(|e| format!("a linked curve: {e}"))?;
+            for point in run.points_mut() {
+                *point = transform.apply_point(*point);
+            }
+        }
+        let (piece, at_end) = run
+            .end_on(self.end.unwrap_or_default(), chain)
+            .ok_or_else(|| {
+                which.said(
+                    "the part of the curve that the curve's start meets can no longer be \
+                     found: pick it again",
+                    "the part of the curve that the curve's end meets can no longer be \
+                     found: pick it again",
+                )
+            })?;
+        Ok((curve_space_end(piece, at_end), at_end))
     }
 
     /// The end held as it says, in the feature's coordinates: where it
@@ -353,17 +417,22 @@ impl CurveOnFaceEnd {
                 format!("the curve the {} meets has no pieces", which.word()),
             ));
         };
-        let ends = [
-            curve_space_end(&first.curve, false),
-            curve_space_end(&last.curve, true),
-        ];
-        let at_end = match (self.end, &ends) {
-            (Some(end), _) => end == CurveEnd::End,
-            (None, [Some(a), Some(b)]) => distance(b.at, own) < distance(a.at, own),
-            (None, [None, Some(_)]) => true,
-            (None, _) => false,
+        let (end, at_end) = if let Some(run) = &self.run {
+            self.run_end(ctx, run, &chain, which)?
+        } else {
+            let ends = [
+                curve_space_end(&first.curve, false),
+                curve_space_end(&last.curve, true),
+            ];
+            let at_end = match (self.end, &ends) {
+                (Some(end), _) => end == CurveEnd::End,
+                (None, [Some(a), Some(b)]) => distance(b.at, own) < distance(a.at, own),
+                (None, [None, Some(_)]) => true,
+                (None, _) => false,
+            };
+            (ends[usize::from(at_end)], at_end)
         };
-        let Some(end) = ends[usize::from(at_end)] else {
+        let Some(end) = end else {
             return Err(crate::notice::said(
                 which.said(
                     "the curve the curve's start meets has no end with a direction there: a closed \
@@ -421,7 +490,8 @@ fn end_curve<K: Kernel>(
         return super::path::resolve_edges_on(ctx, *body, &shape, edges, openings);
     }
     // Only the ends are read: a curve in several runs apart has them too, its
-    // first run's start and its last run's end (mitcad#6788).
+    // first run's start and its last run's end (mitcad#6788), or those of the
+    // run picked (mitcad#8128).
     if let CurvePath::Path(PathRef::FeatureCurve(feature)) = curve {
         return Ok(ctx.feature_curve(*feature)?.as_ref().clone());
     }

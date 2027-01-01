@@ -20,6 +20,8 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export QT_QPA_PLATFORMTHEME=gtk3
 unset GTK_THEME MITCAD_TEST_COLOR_SCHEME
 export MITCAD_TEST_WORK=$work
+# The scripts read no place of a plane, an axis or a point.
+export MITCAD_LOG_DATUM_PLACES=0 MITCAD_TEST_STEP_MS=10
 for design in owner-marks owner-marks-sheet; do
   "$cli" run "$here/ui-scripts/$design.json" --save "$work/$design.mitcad" || exit 1
 done
@@ -29,6 +31,15 @@ for chrome in docked floating; do
   for design in owner-marks owner-marks-sheet; do
     echo "--- $chrome $design"
     export MITCAD_TEST_INPUT=$here/ui-scripts/$design.mitcad-ui
+    # Every step of the sheet's script waits for what it asks, and it clicks
+    # these walls alone (mitcad#8044: with the driver's default pauses, and the
+    # places of every face, edge and vertex searched, it added about 20 s).
+    if [ "$design" = owner-marks-sheet ]; then
+      export MITCAD_TEST_SETTLE_MS=60
+      export MITCAD_LOG_PICKS_ONLY='^Pick face F(3[.]b0/F3:sheet_side0[(]F([4567]:sheet_curve[(]|2:sheet_curve[(]c1[[]c4,c2[]])|11[.]b0/F12:sheet_bend_side0[(]F15:)'
+    else
+      unset MITCAD_TEST_SETTLE_MS MITCAD_LOG_PICKS_ONLY
+    fi
     ui_start_app --ui=qt --no-mcp --chrome="$chrome" --open "$work/$design.mitcad"
     for _ in $(seq 1 1500); do
       kill -0 "$UI_RUNNER" 2> /dev/null || break

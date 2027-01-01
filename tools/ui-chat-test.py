@@ -40,7 +40,7 @@ discovery and chat folders:
             PDF file dropped, pages 1-2 chosen, sent with their names
   pictures  a PNG attached with Attach File… under a written text
             (mitcad#3438): its thumbnail's menu adds it to the design,
-            Add Comment with Picture… as the image of a comment on the
+            Add To-do with Picture… as the image of a comment on the
             whole design, Insert as Image Reference… as Image1 on the XY
             plane, one undo step each (Ctrl+Z takes the image back alone);
             the draft keeps its text and the picture, and Send gives the
@@ -777,7 +777,7 @@ def main(halves, given):
         acp_runs(app, stub, out)
     part("")
     checked = {"panel": "setup, approvals, one undo step per message, stop, history and resume, references, "
-                        "Codex, the agent switcher and the model choice",
+                        "a page of the Notebook planned and run, Codex, the agent switcher and the model choice",
                "agents": "the Docked layout, connected assistants, account failures, the Anthropic API and a "
                          "local model (phase 2), a custom command over the Agent Client Protocol"}
     print("PASS: chat panel: " + ", ".join(checked[half] for half in halves))
@@ -1105,22 +1105,22 @@ def picture_runs(app, stub, out, probe_log):
             "wait-log '^Chat picture 1 at '",
             "wait-idle",
             "expect-undo-depth ${start} 0",
-            # As a comment's image: Add Comment opens with it; Whole Design,
+            # As a comment's image: Add To-do opens with it; Whole Design,
             # the text, OK.
             "mark",
-            "context-menu-logged '^Chat picture 1 at ' 'Add Comment with Picture…'",
+            "context-menu-logged '^Chat picture 1 at ' 'Add To-do with Picture…'",
             "wait-log '^Chat picture to comment: 1 photo[.]png$'",
-            "wait-log '^Command Add Comment started'",
+            "wait-log '^Command Add To-do started'",
             "wait-log '^Add Comment image: photo[.]png, 128 x 128$'",
-            "wait-log '^Panel Add Comment note images: 1 image.*: photo[.]png'",
+            "wait-log '^Panel Add To-do note images: 1 image.*: photo[.]png'",
             "expect-undo-depth ${start} 0",
-            "wait-log '^Panel Add Comment input whole_design at '",
-            "click-logged '^Panel Add Comment input whole_design at '",
-            "wait-log '^Panel Add Comment input target at .*[(]hidden[)]$'",
+            "wait-log '^Panel Add To-do input whole_design at '",
+            "click-logged '^Panel Add To-do input whole_design at '",
+            "wait-log '^Panel Add To-do input target at .*[(]hidden[)]$'",
             "mark",
-            "type-in '^Panel Add Comment input text at ' 'Match this picture'",
+            "type-in '^Panel Add To-do input text at ' 'Match this picture'",
             "key Return",
-            "wait-log '^Done Add Comment$'",
+            "wait-log '^Done Add To-do$'",
             "wait-log '^Comment added on the whole design with 1 image[(]s[)]$'",
             "wait-idle",
             "expect-undo-depth ${start} 1",
@@ -1218,6 +1218,63 @@ def agent_runs(app, stub, out, claude_guidance):
             raise RuntimeError("document_new did not make designs/nipple.mitcad: " + repr(record))
         if record[0]["built_in"] != record[0]["design"] or record[0]["own_bodies_after"] != 1:
             raise RuntimeError("the agent's box went to the design it came from: " + repr(record))
+
+    # A page of the Notebook (mitcad#8137): Plan writes a list into it, the
+    # user edits the list, Run makes each to-do To check with its note.
+    with tempfile.TemporaryDirectory(prefix="chat-notebook-", dir=out) as temporary:
+        work = Path(temporary)
+        (work / "designs").mkdir()
+        install_stub(stub, work / "clients")
+        (work / "claude-signed-in").write_text("", encoding="utf-8")
+        rib = {"cmd": "add_page", "name": "Rib", "text": "The rib bends at 40 N."}
+
+        def todo(number, field, text):
+            return "expect-model-text '{\"query\":\"comments\"}' 'comments.%d.%s' '^%s$'" % (number, field, text)
+
+        planned = ["Make the rib 4 mm thick", "Move the hole", "Round its edges"]
+        notebook = [
+            "wait-idle",
+            "model-command '" + json.dumps(rib) + "'",
+            "wait-idle",
+            "command view.chat",
+            "wait-log 'Chat panel: ready' 60",
+            "wait-log '^Browser Root/Notebook/Rib at '",
+            "dblclick-logged '^Browser Root/Notebook/Rib at '",
+            "wait-log '^Page opened: N1$'",
+            # The page's text waits: Plan shows it and asks first.
+            "mark",
+            "button '^Plan$' pagePlan",
+            "focus-dialog '^Share With the AI Assistant$'",
+            "button '^Approve and Plan$' notebookApprove",
+            "focus-main",
+            "wait-log '^Notebook plan started: N1$'",
+            "button '^Continue$' chatContinue",
+            "wait-log 'Chat: turn ended \\(success\\)' 60",
+            "wait-idle",
+            todo(0, "text", planned[0]), todo(1, "text", planned[1]), todo(1, "status", "open"),
+            # The user's own to-do under the assistant's. It is saved when the
+            # keyboard leaves the page; a command of the view (Fit) leaves it
+            # there and saves nothing.
+            "mark",
+            "focus-widget pageText", "key Ctrl+End", "key Return",
+            "type '" + planned[2] + "'",
+            "focus-widget chatInput",
+            "wait-log '^Page saved: N1$'",
+            "focus-main",
+            "wait-idle",
+            todo(2, "text", planned[2]),
+            "mark",
+            "button '^Run$' pageRun",
+            "focus-dialog '^Share With the AI Assistant$'",
+            "button '^Approve and Run$' notebookApprove",
+            "focus-main",
+            "wait-log '^Notebook run started: N1$'",
+            "wait-log 'Chat: turn ended \\(success\\)' 60",
+            "wait-idle",
+        ]
+        for number, text in enumerate(planned):
+            notebook += [todo(number, "status", "addressed"), todo(number, "resolution", "Done: " + text)]
+        run(app, "notebook", work, out, "floating", notebook)
 
     with tempfile.TemporaryDirectory(prefix="chat-codex-", dir=out) as temporary:
         work = Path(temporary)

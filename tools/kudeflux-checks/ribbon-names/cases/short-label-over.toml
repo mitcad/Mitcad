@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+about = "a label over the room in each of the two tables that must be whole in English; the mnemonic and the dots are not shown"
+want = [{ line = 4, message = "The label \"Insert Sheet Parts\" of sheet.insert_parts is 84 pixels wide and has room for 75 under its icon, so the toolbar cuts it. Use a shorter word or a common abbreviation." }, { line = 10, message = "The label \"Isocurve Analysis\" of drawing.isocurve is 81 pixels wide and has room for 75 under its icon, so the toolbar cuts it. Use a shorter word or a common abbreviation." }]
+
+[[args]]
+path = "app/framework/RibbonLabels.cpp"
+text = '''
+// {"solid.old", QT_TRANSLATE_NOOP("RibbonLabel", "A Comment Is No Label At All")},
+const std::pair<const char*, const char*> kShortLabels[] = {
+    {"sketch.finish", QT_TRANSLATE_NOOP("RibbonLabel", "Finish")},
+    {"sheet.insert_parts", QT_TRANSLATE_NOOP("RibbonLabel", "Insert Sheet Parts")},
+    {"sheet.rules", QT_TRANSLATE_NOOP("RibbonLabel", "&Edit Sheet Rules…")},
+};
+const std::pair<const char*, const char*> kEdgeNameLabels[] = {
+};
+const OwnContextLabel kOwnContextLabels[] = {
+    {"drawing.isocurve", "DrawingRibbonLabel", QT_TRANSLATE_NOOP("DrawingRibbonLabel", "Isocurve Analysis")},
+};
+'''

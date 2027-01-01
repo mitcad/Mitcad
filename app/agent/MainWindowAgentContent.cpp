@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // AI assistant content in the window (mitcad#5776): File › Design
-// Instructions… and File › Review AI Assistant Content…, the notice of
+// Instructions… (the page of the Notebook that is them, mitcad#8137) and
+// File › Review AI Assistant Content…, the notice of
 // instructions and comments waiting for the user's review, what MCP and
 // the chat may disclose of this design (agentDisclosure, given to every
 // live connection by app/mcp/LiveServer.cpp), the chat's Instructions
@@ -66,7 +67,7 @@ void MainWindow::registerAgentContentCommands() {
   instructions.tooltip = tr("Writes the design's instructions for AI assistants, kept in the design file");
   instructions.keywords = {QStringLiteral("ai"), QStringLiteral("agent"), QStringLiteral("assistant"),
                            QStringLiteral("instructions"), QStringLiteral("guidance"), QStringLiteral("conventions")};
-  instructions.run = [this] { editDesignInstructions(); };
+  instructions.run = [this] { openPage(QStringLiteral("instructions")); };
   m_registry->add(instructions);
   CommandDef review;
   review.id = QStringLiteral("file.review_ai_content");
@@ -139,15 +140,31 @@ QJsonObject MainWindow::agentCommentsAnswer() {
   }
 }
 
+QJsonObject MainWindow::agentNotebookPieces() {
+  if (modelBusy()) {
+    return {};
+  }
+  try {
+    return query({{QStringLiteral("query"), QStringLiteral("notebook_pieces")}}).toObject();
+  } catch (const std::exception& error) {
+    qInfo().noquote() << QStringLiteral("AI assistant content: no pages: %1")
+                             .arg(logname::text(QString::fromUtf8(error.what())));
+    return {};
+  }
+}
+
 QByteArray MainWindow::agentCommentImage(const QString& comment, const QString& image) {
   if (modelBusy()) {
     return {};
   }
   try {
-    const QJsonObject answer = query({{QStringLiteral("query"), QStringLiteral("comment_attachment")},
-                                      {QStringLiteral("comment"), comment},
-                                      {QStringLiteral("id"), image}})
-                                   .toObject();
+    const QJsonObject asked =
+        comment.isEmpty() ? QJsonObject{{QStringLiteral("query"), QStringLiteral("notebook_file")},
+                                        {QStringLiteral("name"), image}}
+                          : QJsonObject{{QStringLiteral("query"), QStringLiteral("comment_attachment")},
+                                        {QStringLiteral("comment"), comment},
+                                        {QStringLiteral("id"), image}};
+    const QJsonObject answer = query(asked).toObject();
     return QByteArray::fromBase64(answer.value(QStringLiteral("data")).toString().toLatin1());
   } catch (const std::exception& error) {
     qInfo().noquote() << QStringLiteral("AI assistant content: an image not read: %1")
@@ -233,7 +250,7 @@ void MainWindow::refreshAgentContent(bool force) {
     m_agentDesignSource = source;
   }
   const QJsonObject comments = agentCommentsAnswer();
-  const QJsonObject counts = agent::AgentContent::pendingCounts(disclosure, comments);
+  const QJsonObject counts = agent::AgentContent::pendingCounts(disclosure, comments, agentNotebookPieces());
   const int total = counts.value(QStringLiteral("total")).toInt();
   const QString key = source + QLatin1Char('\n') + QString::fromUtf8(QJsonDocument(counts).toJson(QJsonDocument::Compact));
   if (total == 0) {
@@ -253,7 +270,7 @@ void MainWindow::refreshAgentContent(bool force) {
       parts << tr("the design's instructions");
     }
     if (const int n = counts.value(QStringLiteral("comments")).toInt(); n > 0) {
-      parts << tr("%n comment(s)", nullptr, n);
+      parts << tr("%n to-do(s)", nullptr, n);
     }
     if (const int n = counts.value(QStringLiteral("replies")).toInt(); n > 0) {
       parts << tr("%n reply(ies)", nullptr, n);
@@ -265,6 +282,12 @@ void MainWindow::refreshAgentContent(bool force) {
     // (mitcad#6100).
     if (const int n = counts.value(QStringLiteral("images")).toInt(); n > 0) {
       parts << tr("%n image(s)", nullptr, n);
+    }
+    if (const int n = counts.value(QStringLiteral("pages")).toInt(); n > 0) {
+      parts << tr("%n text(s) in the Notebook", nullptr, n);
+    }
+    if (const int n = counts.value(QStringLiteral("files")).toInt(); n > 0) {
+      parts << tr("%n file(s) in the Notebook", nullptr, n);
     }
     // The list after a colon: the sentence is the same for one item and for
     // several.
@@ -286,57 +309,6 @@ void MainWindow::refreshAgentContent(bool force) {
   }
 }
 
-void MainWindow::editDesignInstructions() {
-  if (modelBusy()) {
-    showHint(tr("The design is being computed; open Design Instructions again when it is done."));
-    return;
-  }
-  QString text;
-  try {
-    text = query({{QStringLiteral("query"), QStringLiteral("design_instructions")}})
-               .toObject()
-               .value(QStringLiteral("text"))
-               .toString();
-  } catch (const std::exception& error) {
-    showError(tr("Could not read the design's instructions: %1").arg(errorText(error)));
-    return;
-  }
-  const std::optional<agent::InstructionsEdit> edit = agent::InstructionsEditor::edit(
-      this, tr("Design Instructions"),
-      tr("Guidance for AI assistants that goes with this design file, as a supplement to the project's instructions: "
-         "modeling conventions, design intent, working practices."),
-      text);
-  if (!edit) {
-    return;
-  }
-  try {
-    command({{QStringLiteral("cmd"), QStringLiteral("set_design_instructions")}, {QStringLiteral("text"), edit->text}});
-  } catch (const std::exception& error) {
-    showError(tr("Could not save the design's instructions: %1").arg(errorText(error)));
-    return;
-  } catch (...) {
-    showError(tr("Could not save the design's instructions."));
-    return;
-  }
-  qInfo().noquote() << QStringLiteral("Design instructions %1")
-                           .arg(edit->text.trimmed().isEmpty() ? QStringLiteral("cleared") : QStringLiteral("saved"));
-  // Written here: opening this text from MitCad Cloud later warns of
-  // nothing (CloudInstructions.hpp).
-  agent::noteAuthoredHere(edit->text);
-  if (edit->share && !edit->text.trimmed().isEmpty()) {
-    // Approved as the design keeps it, by the user who wrote it.
-    const QJsonObject disclosure = agentDisclosure();
-    const QString kept = disclosure.value(QStringLiteral("design_instructions")).toString();
-    QString error;
-    if (!agent::AgentContent::instance().approve(disclosure.value(QStringLiteral("design_source")).toString(),
-                                                 QStringLiteral("instructions"),
-                                                 agent::AgentContent::instructionsDigest(kept), kept, &error)) {
-      showError(tr("Could not save the approval: %1").arg(error));
-    }
-  }
-  refreshAgentContent(true);
-}
-
 void MainWindow::showAgentContentReview() {
   if (m_agentReview) {
     m_agentReview->raise();
@@ -350,6 +322,7 @@ void MainWindow::showAgentContentReview() {
         state.title = m_filePath.isEmpty() ? tr("This design") : QFileInfo(m_filePath).completeBaseName();
         state.disclosure = agentDisclosure();
         state.comments = agentCommentsAnswer();
+        state.notebook = agentNotebookPieces();
         return state;
       },
       [this](const QString& comment, const QString& image) { return agentCommentImage(comment, image); });

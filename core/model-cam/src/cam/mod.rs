@@ -17,6 +17,8 @@ pub mod threading;
 pub mod tool_files;
 // The design's version a setup sheet names (mitcad#7224).
 pub mod sheet_version;
+// What a Sanity Check is asked with (mitcad#8011).
+pub mod sanity_check;
 
 pub use mitcad_model::cam::*;
 pub(crate) mod part_table {

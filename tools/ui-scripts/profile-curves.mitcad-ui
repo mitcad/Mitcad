@@ -9,8 +9,9 @@
 # radius 10 (F5/c2) and a chord across it at y 11 (F6/c3) whose ends lie
 # on it. The circle's region is the only profile: each command that takes
 # one by itself starts with it.
-#   1. Extrude: the four lines clicked. The first sets Thin Extrude and
-#      leaves the circle out, the second (of Sketch2) sets Extrude back;
+#   1. Extrude: the four lines clicked. The first shows a note, whose Use
+#      Thin Extrude takes it and leaves the circle out (mitcad#8067), the
+#      second (of Sketch2) sets Extrude back;
 #      the distance arrow stands in the curves' middle. 10 mm: 2000 mm3,
 #      as the rectangle in one sketch. Edited, Profiles hold the curves.
 #   2. Revolve about the axis line: the four lines clicked in Profiles
@@ -42,6 +43,9 @@ wait-log '^Sketch entity F1/c4 at ' 30
 wait-idle
 mark
 click-logged '^Sketch entity F1/c4 at '
+wait-log '^Extrude Profiles: open sketch curve beside 1 picks left out' 30
+wait-idle
+button '^Use Thin Extrude$' note_action_0
 wait-log '^Extrude Profiles: open sketch curve taken, Type set to Thin Extrude \(1 other picks left out\)$' 30
 wait-idle
 mark

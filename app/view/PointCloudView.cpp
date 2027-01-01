@@ -23,7 +23,6 @@
 #include <AIS_InteractiveObject.hxx>
 #include <Graphic3d_ArrayOfPoints.hxx>
 #include <Graphic3d_AspectMarker3d.hxx>
-#include <Graphic3d_AlphaMode.hxx>
 #include <Graphic3d_Group.hxx>
 #include <NCollection_Vec4.hxx>
 #include <OpenGl_Context.hxx>
@@ -39,6 +38,7 @@
 
 #include "../OcctViewer.hpp"
 #include "../framework/Theme.hpp"
+#include "BlendInPlace.hpp"
 #include "PointClouds.hpp"
 
 namespace mitcad {
@@ -104,10 +104,10 @@ protected:
         new Graphic3d_AspectMarker3d(Aspect_TOM_POINT, colorOf(plain), static_cast<float>(markerSize()));
     if (opacity < 1.0) {
       // Blended where they are drawn (OCCT draws points in its opaque
-      // pass; MaskBlend blends them there), depth-tested as before, with an
-      // alpha cutoff low enough to keep faint points (as setLineOpacity).
+      // pass), depth-tested as before, the opacity the user gave applied once
+      // with every anti-aliasing setting (mitcad#7964).
       aspect->SetInteriorColor(Quantity_ColorRGBA(colorOf(plain), static_cast<float>(opacity)));
-      aspect->SetAlphaMode(Graphic3d_AlphaMode_MaskBlend, 0.01f);
+      blendInPlace(aspect);
     }
     const occ::handle<Graphic3d_Group> group = presentation->NewGroup();
     group->SetGroupPrimitivesAspect(aspect);

@@ -976,7 +976,7 @@ Tests: `core.solidcraft` (`expr.rs`), `core.import-solidcraft`
 | `surface_midsurface` | Midsurface of the same face pairs |
 | `surface_rebuild` | Rebuild Surface of the same faces with the same degree, spans and tolerance (the fit is MitCad's own), keeping the edges' curvature, or only their place where the file asks for no more |
 | `parting_draft` | a two-sided Draft of the body's walls about the plane |
-| `tab_slot`, `shaft_spline`, `dome`, `mesh_reduce`, `sheet_jog`, `surface_fillet`, `surface_chamfer`, `surface_morph`, `cable_body`, `edit_face`, `solid_sweep`, `surface_from_net`, `surface_inset`, `surface_tspline`, `frame_cope`, `frame_end_plate`, `frame_gusset`, `frame_plate`, `frame_trim`, `frame_joint_plate`, `frame_member_turn` | placeholders that say in words what the step makes and why MitCad's nearest feature is not the same (`REASONS` in `new_kinds.rs`) |
+| `tab_slot`, `shaft_spline`, `dome`, `mesh_reduce`, `sheet_jog`, `surface_fillet`, `surface_chamfer`, `surface_morph`, `cable_body`, `edit_face`, `solid_sweep`, `surface_from_net`, `surface_inset`, `surface_tspline`, `frame_cope`, `frame_end_plate`, `frame_gusset`, `frame_plate`, `frame_trim`, `frame_joint_plate`, `frame_member_turn` | placeholders that say in words what the step makes and why MitCad's nearest feature is not the same, or, where the import does not make MitCad's feature yet (`frame_cope`: Cope in Ends; `frame_end_plate`, `frame_gusset`, `frame_joint_plate`, `frame_plate`: Frame Plate), the command that does (`REASONS` in `new_kinds.rs`) |
 
 Tests: `core.import-solidcraft` (`positions_tests.rs`: each place above
 before and after a parameter change; `later_formats_tests.rs`: the

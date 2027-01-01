@@ -18,6 +18,10 @@
 // comes from the faces' tolerance, so a slice of `steps` of them is 2 *
 // `steps` tolerances thick; the last one of the first tolerance is thick
 // enough for the line to keep points between its ends, and was right.
+// test_lines_just_beside_the_limit: the same with the second slice 3.3e-7 and
+// 3.7e-7 mm above the first, just inside and just outside the check's 3.5e-8.
+// (Port patch 7344 has taken that check's place since; what is found is the
+// same on both sides.)
 //
 // Exact, over the thickness: a bar holds 4/3 mm2, and the common, from
 // y = x^2 to 1 - x^2, 2 sqrt(2) / 3. The slices' ends coincide within the
@@ -25,6 +29,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <vector>
 
 #include <BRepAlgoAPI_BooleanOperation.hxx>
 #include <BRepAlgoAPI_Common.hxx>
@@ -57,7 +62,7 @@ namespace {
 
 constexpr double kPi     = 3.14159265358979323846;
 constexpr double kHeight = 10.0;   // mm, the bar
-constexpr double kApart  = 7.0e-7; // mm, how much higher the second slice is
+constexpr double kApart  = 7.0e-7; // mm, how much higher the second slice is, as reported
 
 struct Slice {
   double tolerance; // mm, of its faces, edges and vertices
@@ -123,11 +128,12 @@ TopoDS_Shape slice(const TopoDS_Shape& whole, const Slice& of) {
   return solid.Current();
 }
 
-// Turned half round about the middle between the two outlines, and up.
-TopoDS_Shape facing(const TopoDS_Shape& shape) {
+// Turned half round about the middle between the two outlines, and up by
+// `apart`.
+TopoDS_Shape facing(const TopoDS_Shape& shape, double apart) {
   gp_Trsf turn, lift;
   turn.SetRotation(gp_Ax1(gp_Pnt(0.0, 0.5, 0.0), gp::DZ()), kPi);
-  lift.SetTranslation(gp_Vec(0.0, 0.0, kApart));
+  lift.SetTranslation(gp_Vec(0.0, 0.0, apart));
   return BRepBuilderAPI_Transform(shape, lift * turn, true).Shape();
 }
 
@@ -146,21 +152,17 @@ void check_solids(const char* what, const char* order, const Slice& of, const To
   CHECK(std::abs(share - 1.0) <= 5.0e-3);
 }
 
-void test_thin_slices_keep_the_lines_their_sides_meet_in() {
-  constexpr Slice    kSlices[] = {{1.0e-4, 20}, {1.0e-4, 24}, {1.0e-4, 28}, {1.0e-4, 32}, {1.0e-4, 36},
-                                  {1.0e-4, 60}, {1.0e-5, 16}, {1.0e-5, 20}, {1.0e-5, 24}, {1.0e-5, 32}};
-  const double       whole     = 4.0 / 3.0;
-  const double       shared    = 2.0 * std::sqrt(2.0) / 3.0;
-  const TopoDS_Shape body      = bar();
-  if (body.IsNull()) {
-    return;
-  }
-  for (const Slice& of : kSlices) {
+// The slices of the bar with their like `apart` above them, either first.
+void check_slices(const TopoDS_Shape& body, const std::vector<Slice>& slices, double apart) {
+  const double whole  = 4.0 / 3.0;
+  const double shared = 2.0 * std::sqrt(2.0) / 3.0;
+  std::printf("%.1e mm apart\n", apart);
+  for (const Slice& of : slices) {
     const TopoDS_Shape first = slice(body, of);
     if (first.IsNull()) {
       continue;
     }
-    const TopoDS_Shape second = facing(first);
+    const TopoDS_Shape second = facing(first, apart);
     for (const bool reversed : {false, true}) {
       const TopoDS_Shape& object = reversed ? second : first;
       const TopoDS_Shape& tool   = reversed ? first : second;
@@ -175,6 +177,29 @@ void test_thin_slices_keep_the_lines_their_sides_meet_in() {
   }
 }
 
+void test_thin_slices_keep_the_lines_their_sides_meet_in() {
+  const TopoDS_Shape body = bar();
+  if (!body.IsNull()) {
+    check_slices(body,
+                 {{1.0e-4, 20}, {1.0e-4, 24}, {1.0e-4, 28}, {1.0e-4, 32}, {1.0e-4, 36}, {1.0e-4, 60}, {1.0e-5, 16},
+                  {1.0e-5, 20}, {1.0e-5, 24}, {1.0e-5, 32}},
+                 kApart);
+  }
+}
+
+void test_lines_just_beside_the_limit() {
+  const TopoDS_Shape body = bar();
+  if (body.IsNull()) {
+    return;
+  }
+  // 3.5e-8 of the parameter along z, which runs over kHeight.
+  constexpr double kLimit = 3.5e-8 * kHeight;
+  for (const double apart : {kLimit - 2.0e-8, kLimit + 2.0e-8}) {
+    check_slices(body, {{1.0e-4, 24}, {1.0e-5, 20}}, apart);
+  }
+}
+
 } // namespace
 
 MITCAD_PORT_TEST("7213", test_thin_slices_keep_the_lines_their_sides_meet_in);
+MITCAD_PORT_TEST("7213", test_lines_just_beside_the_limit);

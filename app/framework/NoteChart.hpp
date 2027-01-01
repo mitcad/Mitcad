@@ -20,6 +20,9 @@
 
 namespace mitcad {
 
+// The same points, one without a value the same as another without one.
+bool sameChartPoints(const std::vector<QPointF>& a, const std::vector<QPointF>& b);
+
 // One of several curves in a chart (mitcad#6123: a flow study's kept results
 // beside the present one), told apart by its dash pattern and, in the
 // legend under the chart, by its name; an empty name has no legend line.
@@ -34,7 +37,8 @@ struct NoteChartSeries {
   // mitcad#6852); fewer or an empty one: no name.
   QStringList markNames{};
   bool operator==(const NoteChartSeries& other) const {
-    return name == other.name && points == other.points && marks == other.marks && markNames == other.markNames;
+    return name == other.name && sameChartPoints(points, other.points) && marks == other.marks &&
+           markNames == other.markNames;
   }
 };
 
@@ -92,12 +96,19 @@ struct NoteChart {
   // lies outside cut off; equal: the values'.
   std::pair<double, double> yRange{0.0, 0.0};
   NoteChartMap map{};
+  // The y axis turned over, its lowest value on top (mitcad#8145: a pressure
+  // coefficient, so that a wing's suction is above). Not with a logarithmic
+  // chart, frequencies or a map.
+  bool yTurned = false;
+  // A value that is not a number breaks its curve, as over frequencies;
+  // without it the curve goes on to the next one.
+  bool gaps = false;
 
   bool isEmpty() const { return points.empty() && series.empty() && map.isEmpty(); }
   bool operator==(const NoteChart& other) const {
     return xTitle == other.xTitle && yTitle == other.yTitle && points == other.points && series == other.series &&
            logarithmic == other.logarithmic && frequencies == other.frequencies && yRange == other.yRange &&
-           map == other.map;
+           map == other.map && yTurned == other.yTurned && gaps == other.gaps;
   }
   bool operator!=(const NoteChart& other) const { return !(*this == other); }
 };
@@ -137,12 +148,13 @@ struct ChartAxes {
   std::vector<double> y;
   bool logarithmic = false;
   bool frequencies = false; // x alone in powers of ten
+  bool yTurned = false;     // the first of `y` on top
 };
 ChartAxes chartAxes(const NoteChart& chart, int most);
 
 // A point of the chart in `plot` (the rectangle inside the axes): x from
 // the first to the last of `axes.x` left to right, y from the first to
-// the last of `axes.y` bottom to top.
+// the last of `axes.y` bottom to top, or top to bottom when it is turned.
 QPointF chartPlace(const QPointF& point, const ChartAxes& axes, const QRectF& plot);
 
 // Where the names beside the marks at `marks` (in the plot's coordinates) go,
@@ -155,7 +167,8 @@ std::vector<QRectF> chartNamePlaces(const std::vector<QPointF>& marks, const std
 // The chart in one line for the log: "Displacement (mm) / Load (%): 5
 // points, x 0 to 0.5, y 0 to 100"; with several curves "Flight speed (m/s) /
 // Thrust (N): curves Result 1, Now; 80 points, x 0 to 19.4, y 0 to 6.73".
-// Named marks come last: "…; marks Mode 1 at 209, Mode 2 at 418".
+// Named marks come last: "…; marks Mode 1 at 209, Mode 2 at 418". Of a turned
+// axis the value at the bottom comes first: "y 1 to -2.4".
 QString chartLog(const NoteChart& chart);
 
 // Every point of the chart, its curves' too.

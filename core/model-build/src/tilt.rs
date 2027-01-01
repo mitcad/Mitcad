@@ -344,12 +344,8 @@ impl<K: Kernel> RetiltCrateOps<K> for Document<K> {
         let slot_frame = target
             .frame(slot)
             .ok_or_else(|| refuse(format!("{} has no frame {slot}", target.info.name)))?;
-        let cut = |(angle, tilt): (f64, Tilt)| {
-            Some(EndCut {
-                angle: ValueInput::Number(angle),
-                tilt: Some(tilt),
-            })
-        };
+        let cut =
+            |(angle, tilt): (f64, Tilt)| Some(EndCut::about(ValueInput::Number(angle), Some(tilt)));
         let mut ends = [None, None];
         ends[usize::from(foot_b)] = cut(plan.foot);
         let mut ray = (

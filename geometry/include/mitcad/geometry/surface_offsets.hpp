@@ -28,7 +28,8 @@ namespace mitcad::geometry {
 // words (placed_error, the face painted; mitcad#5408): a distance that
 // closes a face (nothing of it is left, its width said where it is
 // planar), an offset face reaching far past the faces' box (left
-// untrimmed), a result that is not a valid shape.
+// untrimmed), a result that is not a valid shape, a distance past a face's
+// center of curvature on that side (mitcad#8090).
 ShapePtr offset_surface(const std::string& feature, const Shape& body, const std::vector<std::string>& faces,
                         double distance, bool chain);
 

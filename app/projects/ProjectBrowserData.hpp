@@ -66,6 +66,12 @@ QHash<QString, QString> projectKeys(const QVector<ProjectRow>& projects);
 // The project of `root` among `projects`; null when it is not listed.
 const ProjectRow* findProject(const QVector<ProjectRow>& projects, const QString& root);
 
+// What a rename or move did to the project's rows, before it is read again
+// (mitcad#8188): the design, other file or folder at `from`, with everything
+// in it, is at `to`, listed where it was (ProjectRow::placedAs). False when
+// nothing of it is listed.
+bool moveEntry(ProjectRow& project, const QString& from, const QString& to);
+
 // Every folder of a project: those `project_tree` lists and those its
 // designs are in, sorted.
 QStringList allFolders(const ProjectRow& project);

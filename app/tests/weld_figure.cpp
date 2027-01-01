@@ -2,8 +2,9 @@
 // The Weld panel's figure and reference values (mitcad#6571, GitHub
 // mitcad/Mitcad#1915; commands/WeldFigure.hpp, framework/NoteFigure.hpp):
 // the figure painted in light and dark colours; a fillet's Alpha, Beta and
-// throat from z1, z2 and s, a groove's angle, n1 and n2 from s, Beta1,
-// Beta2, g1 and g2 (mitcad#6702), and their rows; half of an included
+// throat from z1, z2, s, c and h, a groove's angle, n1, n2 and e from s,
+// Beta1, Beta2, g1, g2 (mitcad#6702), c and h (mitcad#8210), and their rows,
+// with the contour h makes; the gap filled and empty; half of an included
 // angle's or a root gap's text; the Welds list's
 // size of a fillet with two legs.
 #include "UnitTests.hpp"
@@ -51,10 +52,11 @@ QString cell(const NoteTable& table, int line) {
   return line < static_cast<int>(table.lines.size()) ? table.lines.at(line).cells.value(0) : QString();
 }
 
-// The figure on a surface of its theme: the parts and the bead in their
-// colours where nothing else is, and lines and labels over them.
-void painted(const NoteFigureColors& colors, const QColor& surface) {
-  const NoteFigure figure = weldFigure(QStringLiteral("groove"));
+// The groove's figure with a contour, its gap filled or empty, on a surface
+// of its theme: the parts and the bead in their colours where nothing else
+// is, and lines and labels over them.
+void painted(const NoteFigureColors& colors, const QColor& surface, const QString& contour, bool filled) {
+  const NoteFigure figure = weldFigure(QStringLiteral("groove"), contour, filled);
   QImage image(448, 324, QImage::Format_RGB32);
   image.fill(surface);
   const QRectF area(image.rect());
@@ -65,9 +67,12 @@ void painted(const NoteFigureColors& colors, const QColor& surface) {
   const auto at = [&](double x, double y) {
     return image.pixelColor(figurePlace(QPointF(x, y), figure, area).toPoint());
   };
-  CHECK(at(20, 4) == colors.part);
+  CHECK(at(24, 8) == colors.part);
   CHECK(at(100, 5) == colors.part);
   CHECK(at(51, 26) == colors.made);
+  // The gap under the root, and the cap over the surface.
+  CHECK(at(52, 7) == (filled ? colors.made : surface));
+  CHECK(at(60, 33) == (contour == QStringLiteral("convex") ? colors.made : surface));
   CHECK(at(110, 70) == surface);
   int drawn = 0;
   for (int y = 0; y < image.height(); ++y) {
@@ -92,6 +97,19 @@ void fillets() {
   // Two equal legs, no penetration: as a weld of one leg.
   const FilletReference equal = filletReference(5.0, 5.0, 0.0);
   CHECK(nearly(equal.alpha, 45.0) && nearly(equal.beta, 90.0) && nearly(equal.throat, 5.0 / std::sqrt(2.0)));
+  // The bevel ends 4 up the part, s = 2 under it; the face bulges by 1, then
+  // it is hollow by 1: an arc of radius 7 over the 7.2 between the toes
+  // (mitcad#8210).
+  const FilletReference convex = filletReference(6.0, 4.0, 2.0, 90.0, 4.0, 1.0);
+  CHECK(std::abs(convex.beta - 63.43494882292201) < 1e-9);
+  CHECK(nearly(convex.alpha, reported.alpha));
+  CHECK(nearly(convex.throat, 7.0 - std::sqrt(49.0 - 288.0 / std::sqrt(52.0))));
+  CHECK(cell(filletReferenceTable(convex, LengthFormat()), 3) == QStringLiteral("Convex"));
+  const FilletReference concave = filletReference(6.0, 4.0, 2.0, 90.0, 4.0, -1.0);
+  CHECK(nearly(concave.throat, std::sqrt(49.0 + 288.0 / std::sqrt(52.0)) - 7.0));
+  CHECK(cell(filletReferenceTable(concave, LengthFormat()), 3) == QStringLiteral("Concave"));
+  // A bevel height of 0 is no bevel, whatever the penetration.
+  CHECK(nearly(filletReference(6.0, 4.0, 2.0, 90.0, 0.0).beta, 90.0));
   // In a corner of 60 degrees equal legs make an equilateral triangle.
   const FilletReference sharp = filletReference(4.0, 4.0, 0.0, 60.0);
   CHECK(nearly(sharp.alpha, 60.0) && nearly(sharp.beta, 60.0) && nearly(sharp.throat, 2.0 * std::sqrt(3.0)));
@@ -120,6 +138,11 @@ void grooves() {
   const NoteTable opened = grooveReferenceTable(gaps, LengthFormat());
   CHECK(cell(opened, 1) == QString::fromUtf8("5.6\u00a0mm"));
   CHECK(cell(opened, 2) == QString::fromUtf8("4.1\u00a0mm"));
+  // Its cap 1 beyond both edges, 1 high: e = n1 + n2 + 2 c (mitcad#8210).
+  const GrooveReference capped = grooveReference(6.0, 30.0, 15.0, 1.0, 2.0, 1.0, 1.0);
+  CHECK(std::abs(capped.width - 10.07179676972449) < 1e-9);
+  CHECK(cell(grooveReferenceTable(capped, LengthFormat()), 3) == QString::fromUtf8("10.1\u00a0mm"));
+  CHECK(cell(grooveReferenceTable(capped, LengthFormat()), 4) == QStringLiteral("Convex"));
   const GrooveReference square = grooveReference(8.0, 0.0, 0.0, 1.0, 1.0);
   CHECK(nearly(square.angle, 0.0) && nearly(square.n1, 1.0) && nearly(square.n2, 1.0));
 }
@@ -156,8 +179,10 @@ void listed() {
 
 int weldFigureTests() {
   failures = 0;
-  painted({QColor(230, 230, 232), QColor(120, 190, 130), QColor(20, 20, 20), QColor(90, 90, 90)}, QColor(250, 250, 250));
-  painted({QColor(60, 60, 64), QColor(60, 140, 80), QColor(240, 240, 240), QColor(170, 170, 170)}, QColor(30, 30, 32));
+  painted({QColor(230, 230, 232), QColor(120, 190, 130), QColor(20, 20, 20), QColor(90, 90, 90)}, QColor(250, 250, 250),
+          QStringLiteral("flush"), true);
+  painted({QColor(60, 60, 64), QColor(60, 140, 80), QColor(240, 240, 240), QColor(170, 170, 170)}, QColor(30, 30, 32),
+          QStringLiteral("convex"), false);
   fillets();
   grooves();
   halves();

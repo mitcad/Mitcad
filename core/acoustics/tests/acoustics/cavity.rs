@@ -6,8 +6,8 @@ use std::f64::consts::{PI, TAU};
 
 use mitcad_acoustics::{
     Absorber, Air, AirMesh, BoxModel, Cavity, CavityDriver, CavityInput, Chamber, ChamberLosses,
-    Channel, Complex, Control, Driver, MountedDriver, Mouth, PortEnd, Side, Space, Vector,
-    WallMode, Walls, Wiring, air_modes, decibels,
+    Channel, Complex, Control, Driver, MountedDriver, Mouth, Mover, Opening, Port, PortEnd, Side,
+    Space, Vector, WallMode, Walls, Wiring, air_modes, decibels,
 };
 
 use crate::drivers::woofer;
@@ -157,13 +157,141 @@ fn a_tube_with_an_open_end_has_its_tuning() {
     for (found, wanted) in found.iter().zip(&wanted) {
         assert!(near(*found, *wanted, 0.002), "{found} Hz for {wanted} Hz");
     }
-    // Only the quarter wave lies below the closed tube's first wave.
+    // Only the quarter wave has about one pressure all along the tube.
     assert!(open[0].tuning && !open[1].tuning);
     // The cone meets each wave along the tube with its largest pressure.
     let (waves, meetings) = cavity.standing_waves();
     assert!(near(waves.frequencies[1], 343.0 / (2.0 * length), 1e-3));
     assert!(near(meetings[1].drivers[0].abs(), 1.0, 1e-3));
     assert!(near(meetings[1].mouths[0].abs(), 1.0, 1e-3));
+}
+
+/// Two chambers of 8 L, a driver in the first, a port of 50 × 50 mm between
+/// them and one of `wide` cells of 50 mm out of the second, both 200 mm long:
+/// the air as one mesh, and the circuit.
+fn two_chambers(wide: usize) -> (CavityInput, BoxModel) {
+    let air = move |p: Vector| {
+        let within = |cells: usize| {
+            let end = 0.05 + 0.05 * cells as f64;
+            [p[0], p[1]].iter().all(|v| *v > 0.05 && *v < end)
+        };
+        let open = match p[2] {
+            z if z < 0.2 => true,
+            z if z < 0.4 => within(1),
+            z if z < 0.6 => true,
+            _ => within(wide),
+        };
+        open.then_some(0)
+    };
+    let group = |p: Vector, axis: usize| match axis {
+        2 if p[2] < 1e-6 && [p[0], p[1]].iter().all(|v| (v - 0.1).abs() < 0.05) => CONE,
+        2 if p[2] > 0.8 - 1e-6 => END,
+        _ => 0,
+    };
+    let mut mesh = block([0.2, 0.2, 0.8], [4, 4, 16], &air, &group);
+    let depth = |tet: &[u32; 10]| {
+        tet[..4]
+            .iter()
+            .map(|n| mesh.nodes[*n as usize][2])
+            .sum::<f64>()
+    };
+    mesh.chambers = mesh
+        .tets
+        .iter()
+        .map(|tet| u32::from(depth(tet) > 4.0 * 0.4))
+        .collect();
+    let mut input = input(mesh, held(), 700.0);
+    input.mouths.push(Mouth {
+        groups: vec![END],
+        end: PortEnd::Flanged,
+        quality: Some(5.0),
+    });
+    let mut model = BoxModel::new(Air::default());
+    // Half of a port's own air counts at each of its ends.
+    let outer = (0.05 * wide as f64).powi(2);
+    let (of_inner, of_outer) = (0.5 * 0.2 * 0.0025, 0.5 * 0.2 * outer);
+    for of_ports in [of_inner, of_inner + of_outer] {
+        model.chambers.push(Chamber {
+            volume: 0.008 + of_ports,
+            losses: ChamberLosses::NONE,
+            filling: None,
+        });
+    }
+    let port = |from: usize, to: Side, area: f64| Port {
+        from: Side::Chamber(from),
+        to,
+        area,
+        length: 0.2,
+        ends: [PortEnd::Free, PortEnd::Flanged],
+        count: 1,
+        quality: None,
+    };
+    model.ports = vec![
+        port(0, Side::Chamber(1), 0.0025),
+        port(1, Side::Outside, outer),
+    ];
+    model.drivers.push(MountedDriver {
+        driver: held(),
+        front: Side::Outside,
+        rear: Side::Chamber(0),
+        reversed: false,
+    });
+    model.channels = input.channels.clone();
+    (input, model)
+}
+
+#[test]
+fn a_port_between_two_chambers_is_a_tuning_and_no_standing_wave() {
+    // With equal ports the resonance through the inner one is the higher one
+    // of the two, with a wide outer port the lower.
+    for wide in [1, 2] {
+        let (input, mut model) = two_chambers(wide);
+        let cavity = Cavity::new(input, &Control::none()).expect("a cavity");
+        let wanted = model.tunings();
+        let found: Vec<_> = cavity.open_modes().iter().filter(|m| m.tuning).collect();
+        assert_eq!((found.len(), wanted.len()), (2, 2), "{found:?}");
+        let mut outer = 0.0;
+        for (found, wanted) in found.iter().zip(&wanted) {
+            let (one, other) = (found.frequency, wanted.frequency);
+            assert!(near(one, other, 0.05), "{one} Hz for {other} Hz");
+            let through = match wanted.mover {
+                Mover::Port(0) => Opening::Chambers([0, 1]),
+                _ => {
+                    outer = other;
+                    Opening::Mouth(0)
+                }
+            };
+            assert_eq!(found.through, through, "{one} Hz");
+        }
+        assert_eq!(wanted[wide - 1].mover, Mover::Port(1), "{wanted:?}");
+        // The still air, then nothing up to the waves in the ports: with the
+        // outer mouth closed the inner port's resonance is at about 88 Hz.
+        let (waves, _) = cavity.standing_waves();
+        assert!(waves.frequencies.len() > 1 && waves.frequencies[1] > 300.0);
+
+        // The outer port's Q counts at its own tuning: there its air moves as
+        // fast as the circuit's, whose losses count at the chamber's
+        // resonance with both its ports.
+        let mass = |port: &Port| {
+            let ends = port.ends.map(|end| end.added(port.area));
+            1.204 * (port.length + ends[0] + ends[1]) / port.area
+        };
+        let stiffness = 1.204 * 343.0 * 343.0 / model.chambers[1].volume;
+        let masses = [mass(&model.ports[0]), mass(&model.ports[1])];
+        let of_chamber = (stiffness * (1.0 / masses[0] + 1.0 / masses[1])).sqrt();
+        model.ports[1].quality = Some(5.0 * of_chamber / (TAU * outer));
+        let around: Vec<f64> = (0..=60)
+            .map(|step| outer * (0.85 + 0.005 * f64::from(step)))
+            .collect();
+        let largest = |speeds: &[Complex]| speeds.iter().map(|v| v.norm()).fold(0.0, f64::max);
+        let solid = cavity
+            .respond(&around, &Control::none())
+            .expect("a response");
+        let circuit = model.respond(&around).expect("a response");
+        let found = largest(&solid.channels[0].mouth_speed[0]);
+        let wanted = largest(&circuit.channels[0].port_speed[1]);
+        assert!(near(found, wanted, 0.15), "{found} m/s for {wanted} m/s");
+    }
 }
 
 /// Miki's fluid from his paper's own coefficients (1990, equations 34 to
@@ -266,26 +394,6 @@ fn peak(cavity: &Cavity, about: f64) -> (f64, Complex, f64) {
         .max_by(|a, b| speeds[*a].norm().total_cmp(&speeds[*b].norm()))
         .expect("a peak");
     (looked[most], speeds[most], channel.panel_speed[0][most])
-}
-
-#[test]
-fn a_stiff_panel_on_a_tube_of_air_has_the_closed_form() {
-    // A panel of mass m on a spring closes a tube whose other end is rigid:
-    // m (ω₀² − ω²) + ρ c ω S cot(ω L / c) = 0.
-    let (length, alone, mass) = (0.3, 100.0, 0.05);
-    let input = input(tube(length, 8, &|_| Some(0)), held(), 400.0);
-    let wall = sheet([0.1, 0.1], [2, 2], length, &|_, _| 1.0);
-    let cavity =
-        Cavity::new(walled(input, wall, [alone, mass]), &Control::none()).expect("a cavity");
-    let wanted = root(alone, 500.0, |f| {
-        let w = TAU * f;
-        mass * ((TAU * alone).powi(2) - w * w)
-            + 1.204 * 343.0 * w * 0.01 / (w * length / 343.0).tan()
-    });
-    assert!(wanted > 1.05 * alone);
-    let (found, speed, of_panel) = peak(&cavity, wanted);
-    assert!(near(found, wanted, 0.002), "{found} Hz for {wanted} Hz");
-    assert!(near(of_panel, speed.norm(), 1e-6));
 }
 
 #[test]

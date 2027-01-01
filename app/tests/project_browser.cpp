@@ -155,6 +155,30 @@ void listingTests() {
   CHECK(pathParts(*shop, QString()).size() == 1);
 }
 
+// A rename or move before the project is read again (mitcad#8188): the rows
+// have the new paths, and the renamed one keeps its place among the others,
+// where a click made meanwhile was aimed.
+void movedEntryTests() {
+  ProjectRow shop = *findProject(browsableProjects(fixture()), QStringLiteral("/fixture/Shop"));
+  const auto keys = [&shop](const QString& folder) {
+    return keysOf(folderContents(shop, QStringLiteral("Shop"), folder));
+  };
+  CHECK(moveEntry(shop, QStringLiteral("Bracket.mitcad"), QStringLiteral("z-bracket.mitcad")));
+  // A folder with all that is in it; "empty" stays before it.
+  CHECK(moveEntry(shop, QStringLiteral("parts"), QStringLiteral("a-stock")));
+  CHECK(keys(QString()) == (QStringList{QStringLiteral("Shop/empty/"), QStringLiteral("Shop/a-stock/"),
+                                        QStringLiteral("Shop/z-bracket.mitcad"), QStringLiteral("Shop/plate.mitcad")}));
+  CHECK(keys(QStringLiteral("a-stock")) ==
+        (QStringList{QStringLiteral("Shop/a-stock/sub/"), QStringLiteral("Shop/a-stock/gear.mitcad")}));
+  // A folder's rows come after the row it is in (the Start page's tree).
+  CHECK(allFolders(shop) == (QStringList{QStringLiteral("empty"), QStringLiteral("a-stock"),
+                                         QStringLiteral("a-stock/sub")}));
+  // Renamed again, it keeps its place; a longer name beside it is another's.
+  CHECK(moveEntry(shop, QStringLiteral("z-bracket.mitcad"), QStringLiteral("zz.mitcad")));
+  CHECK(keys(QString()).value(2) == QStringLiteral("Shop/zz.mitcad"));
+  CHECK(!moveEntry(shop, QStringLiteral("a-sto"), QStringLiteral("b")));
+}
+
 void searchTests() {
   const QVector<ProjectRow> projects = browsableProjects(fixture());
   const QHash<QString, QString> keys = projectKeys(projects);
@@ -186,6 +210,7 @@ void searchTests() {
 int projectBrowserTests() {
   failures = 0;
   listingTests();
+  movedEntryTests();
   searchTests();
   return failures;
 }

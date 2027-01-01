@@ -7,9 +7,15 @@
 #include <memory>
 #include <vector>
 
+#include <gp_Trsf.hxx>
+
 #include "mitcad/analysis/common.hpp"
 
 namespace mitcad::analysis {
+
+namespace detail {
+struct BodySums; // (src/body_faces.hpp)
+} // namespace detail
 
 // Physical properties of one or several bodies.
 //
@@ -52,12 +58,21 @@ PhysicalProperties physical_properties(const std::vector<TopoDS_Shape>& bodies,
 class BodyIntegrals {
 public:
   explicit BodyIntegrals(const TopoDS_Shape& shape);
+  // Those of `shape`, a copy moved by the rigid `motion` of the body whose
+  // sums `source` are: moved along with it, none of its faces integrated
+  // (mitcad#8051).
+  BodyIntegrals(const TopoDS_Shape& shape, const std::shared_ptr<const detail::BodySums>& source,
+                const gp_Trsf& motion);
   ~BodyIntegrals();
   BodyIntegrals(const BodyIntegrals&) = delete;
   BodyIntegrals& operator=(const BodyIntegrals&) = delete;
 
   // Whether they are this shape's.
   bool of(const TopoDS_Shape& shape) const;
+
+  // Their sums, for the body's rigid copies; null until every face is
+  // integrated.
+  std::shared_ptr<const detail::BodySums> sums() const;
 
   // physical_properties of the body, the same to the last bit however often
   // it was stopped on the way, but without its bounds, which are left empty:

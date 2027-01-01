@@ -13,7 +13,9 @@
 # where the sheet is clicked, Horizontal/Vertical and Sketch Dimension
 # constrain and dimension the line, a click selects and Delete deletes,
 # Finish Sketch makes the edit one undo step and Cancel Sketch takes an
-# edit back.
+# edit back. Then Delete on the sketch's row (mitcad#8160): from its menu,
+# with the key, with its view's row selected too, and with the key after a
+# click that opened its drawing.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drawing-sketch-editor-test.sh
@@ -46,5 +48,7 @@ ui_expect_log 'Added dimension k' 'a dimension by Sketch Dimension'
 ui_expect_log 'Drawing sketch editor picked c' 'a click selecting a curve'
 ui_expect_log '"label":"Edit Sketch1"' 'Finish Sketch as one undo step'
 ui_expect_log 'Drawing sketch cancelled: Sketch1' 'Cancel Sketch'
+ui_expect_log 'Drawings card menu: Edit Sketch | Hide | Delete' 'Delete in the menu of the sketch'"'"'s row'
+ui_expect_log 'Drawings card delete Base View 1, Sketch1' 'the sketch and its view deleted together'
 ui_expect_log 'TestDriver: done' 'the sheet took the edits'
 ui_finish 'UI drawing sketch editor'

@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: MIT
+about = "rows that are taken away while the application still has their keys; a key that had no row before is not told"
+want = [
+  { line = 5, message = "The settings key kept/choice has no class any more, and the application still has it: app/framework/Part.cpp:4. Keep a row for it in core/cloud/src/settings/catalogue.rs, or its entry in NOT_SETTINGS in core/cloud/src/tests/settings_catalogue.rs when it is no setting." },
+  { line = 5, message = "The settings key side/left has no class any more, and the application still has it: app/framework/Part.cpp:6. Keep a row for it in core/cloud/src/settings/catalogue.rs, or its entry in NOT_SETTINGS in core/cloud/src/tests/settings_catalogue.rs when it is no setting." },
+]
+
+[[args]]
+path = "core/cloud/src/settings/catalogue.rs"
+text = '''
+// SPDX-License-Identifier: MIT
+const fn device(key: &'static str) -> Rule {
+}
+
+pub const RULES: &[Rule] = &[
+    secret("chat/api/"),
+    synced("view", Switch, "view/animate", "Animate (the camera)"),
+    synced(
+        "view",
+        Text,
+        "view/lights/",
+        "Lights",
+    ),
+    synced("view", Any, "view/spaceMouse*", "3D mouse"),
+    // device("commented/"),
+    device("recentFiles"),
+    device("printLibrary/hidden_*"),
+];
+'''
+before = '''
+// SPDX-License-Identifier: MIT
+const fn device(key: &'static str) -> Rule {
+}
+
+pub const RULES: &[Rule] = &[
+    secret("chat/api/"),
+    synced("view", Switch, "view/animate", "Animate (the camera)"),
+    synced(
+        "view",
+        Text,
+        "view/lights/",
+        "Lights",
+    ),
+    synced("view", Any, "view/spaceMouse*", "3D mouse"),
+    // device("commented/"),
+    device("recentFiles"),
+    device("printLibrary/hidden_*"),
+    device("kept/"),
+    device("side/left"),
+    device("unused/"),
+];
+'''
+
+[host.files]
+"core/cloud/src/tests/settings_catalogue.rs" = '''
+// SPDX-License-Identifier: MIT
+const NOT_SETTINGS: &[&str] = &[
+    "image/png",
+    "mitcad/",
+    "sketch/tool", // no "stored/key"
+];
+'''
+
+"app/framework/Part.cpp" = '''
+// SPDX-License-Identifier: MIT
+#include <QSettings>
+f("recentFiles/last"); f("old/choice");
+f("kept/choice");
+const QString kSide = QStringLiteral("side/");
+f(kSide + QStringLiteral("left"));
+'''
+
+"app/tests/part.cpp" = '''
+// SPDX-License-Identifier: MIT
+#include <QSettings>
+f("kept/tested");
+'''

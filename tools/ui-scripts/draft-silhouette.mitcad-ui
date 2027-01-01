@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: MIT
+# Draft Analysis' "Open Silhouette Curve after OK" (mitcad#8108;
+# app/command-notes/draft-silhouette.md) on draft-silhouette.json: a cylinder
+# of 20 mm diameter along X in component A, turned 90 degrees about X, Root
+# active. The design's +Z, the pull when none is picked, is A's +Y, so the
+# silhouette's lines are at y = 0 in A, and at 3 degrees along the flipped pull
+# at y = -10 sin 3 = -0.523.
+#   1. The option checked, OK: Draft1 is kept, A activated and Silhouette
+#      Curve opens with the body and the direction, at 0 degrees, previewed.
+#      Esc: Draft1 stays and there is no curve.
+#   2. Draft Analysis again (the option off), Flip, the option checked, OK:
+#      the curve's panel, 3 degrees typed, OK.
+#   3. Draft Analysis with the option off: OK opens nothing.
+# Run by tools/ui-draft-silhouette-test.sh (Linux), Floating and Docked.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Kept, then the curve's panel; canceled.
+capture-undo-depth start
+mark
+command inspect.draft_analysis
+wait-log '^Draft Analysis Bodies: 1 body' 20
+wait-log '^Inspect Draft Analysis: pull [(]0, 0, 1[)], angle 1: ' 60
+wait-idle 30
+mark
+click-logged '^Panel Draft Analysis input open_silhouette at '
+wait-log '^Draft Analysis: Open Silhouette Curve after OK = on$' 20
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Kept Draft Analysis as Draft1' 30
+wait-log '^Activated A for Silhouette Curve$' 30
+wait-log '^Command Silhouette Curve started' 30
+wait-log '^Preview Silhouette Curve: ok' 60
+wait-idle 30
+expect-input-text angle '^0( deg)?$'
+mark
+key escape
+wait-log '^Command Silhouette Curve cancelled' 20
+wait-idle 30
+expect-undo-depth ${start} 2
+capture-model-number keptAngle '{"query":"analyses"}' 0.angle
+expect-near ${keptAngle} 1 1e-9 1e-9
+
+# 2. Flipped, at 3 degrees, kept.
+mark
+command inspect.draft_analysis
+wait-log '^Inspect Draft Analysis: pull [(]0, 0, 1[)], angle 1: ' 60
+wait-idle 30
+mark
+click-logged '^Panel Draft Analysis input flip at '
+wait-log '^Inspect Draft Analysis: pull [(]0, 0, -1[)], angle 1: ' 60
+wait-idle 30
+mark
+click-logged '^Panel Draft Analysis input open_silhouette at '
+wait-log '^Draft Analysis: Open Silhouette Curve after OK = on$' 20
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Kept Draft Analysis as Draft2' 30
+wait-log '^Command Silhouette Curve started' 30
+wait-log '^Preview Silhouette Curve: ok' 60
+wait-idle 30
+mark
+type-in '^Panel Silhouette Curve input angle at ' '3'
+wait-log '^Preview Silhouette Curve: ok' 60
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Added silhouette curve on 1 face[(]s[)] or bod[(]ies[)], draft angle 3 deg, flipped$' 60
+wait-idle 60
+capture-model-number curveY '{"query":"feature_curves"}' 0.polylines.0.0.1
+expect-near ${curveY} -0.5233596 1e-4 1e-4
+
+# 3. Without the option OK only keeps the analysis.
+capture-undo-depth before
+mark
+command inspect.draft_analysis
+wait-log '^Inspect Draft Analysis: pull [(]0, 0, 1[)], angle 1: ' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Kept Draft Analysis as Draft3' 30
+wait-idle 60
+expect-undo-depth ${before} 1
+expect-no-log '^Command Silhouette Curve started'
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

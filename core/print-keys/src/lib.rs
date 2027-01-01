@@ -51,9 +51,7 @@
 //! keys show only with Advanced on, or when an item sets them. The
 //! enums' order is the display order, and the table's rows are in that
 //! order too (common keys first in each group), so that it reads as the
-//! form's outline. The structure follows the Bambu Studio family's
-//! settings tabs (`src/slic3r/GUI/Tab.cpp`, read as a structure only),
-//! adapted to Mitcad's keys; the titles are Mitcad's own. Choices have
+//! form's outline. The titles are Mitcad's own. Choices have
 //! plain names beside their values (`inner_outer`, "Inner, then outer").
 //!
 //! # Values and conversions
@@ -95,30 +93,19 @@
 //!
 //! Built from the slicers' option definitions and preset key lists, read
 //! as interface facts (key names, types, units, enum values and what a
-//! percentage is of); the names, the grouping and this table are Mitcad's
-//! own, and no descriptions, labels or preset values were copied:
+//! percentage is of); the names and this table are Mitcad's own, and no
+//! descriptions, labels or preset values were copied. The slicers and the
+//! versions known:
 //!
-//! - PrusaSlicer, tag `version_2.9.6`: `src/libslic3r/PrintConfig.cpp`,
-//!   `src/libslic3r/Preset.cpp` (AGPL-3.0).
-//! - Bambu Studio, commit `79df7ae3`: `src/libslic3r/PrintConfig.cpp`,
-//!   `src/libslic3r/Preset.cpp`, `src/libslic3r/PresetBundle.cpp`,
-//!   `src/libslic3r/Format/bbs_3mf.cpp`, `src/slic3r/GUI/Plater.cpp`
-//!   (AGPL-3.0).
-//! - OrcaSlicer, commit `0a00730d`: the same files (AGPL-3.0).
-//! - QIDI Studio, commit `403b619d`: the same files, the 3MF code in
-//!   `src/libslic3r/Format/qds_3mf.cpp` (AGPL-3.0).
-//! - For a file without settings (below, mitcad#6372) `Plater.cpp`,
-//!   `Model.cpp` and `bbs_3mf.cpp` again, of OrcaSlicer 2.5.4 (commit
-//!   `74449c73`) and its `main` (`db9ef468`, 2.6.0-dev), and of Bambu
-//!   Studio 02.09.02.65 (`7aff212e`); QIDI Studio 2.07.02.73 is the
-//!   commit above.
-//! - UltiMaker Cura, commit `5bea2f86`:
-//!   `resources/definitions/fdmprinter.def.json` (LGPL-3.0).
+//! - PrusaSlicer 2.9.6 (AGPL-3.0).
+//! - Bambu Studio (AGPL-3.0).
+//! - OrcaSlicer (AGPL-3.0).
+//! - QIDI Studio 2.07.02.73 (AGPL-3.0).
+//! - For a file without settings (below, mitcad#6372) OrcaSlicer 2.5.4 and
+//!   2.6.0-dev, Bambu Studio 02.09.02.65 and QIDI Studio 2.07.02.73.
+//! - UltiMaker Cura (LGPL-3.0).
 //!
 //! # What the Bambu family's loader needs (for export, part 5)
-//!
-//! From the 3MF loaders of the sources above (`bbs_3mf.cpp`,
-//! `qds_3mf.cpp`, `Plater.cpp`, `PresetBundle.cpp`):
 //!
 //! - **Application metadata.** The model part's
 //!   `<metadata name="Application">` decides whether the project settings
@@ -177,15 +164,14 @@
 //!   nozzle, else the settings are dropped unless the printer model is
 //!   the vendor's own).
 //! - **A partial printer block works when it names an installed preset.**
-//!   The file's keys are first laid over the program's built-in defaults
-//!   (`FullPrintConfig::defaults()`). Then each of process, filaments and
+//!   The file's keys are first laid over the program's built-in defaults.
+//!   Then each of process, filaments and
 //!   printer is loaded as a preset: `inherits_group` (one entry each:
 //!   process, the filaments, then the printer) names the system preset it
 //!   derives from, and `different_settings_to_system` (the same entries,
 //!   each the keys that differ, `;`-separated) says which of the file's
 //!   values count. When the inherited preset is installed, every key not
-//!   listed takes that preset's value (`update_non_diff_values_to_base_config`
-//!   in `PresetCollection::load_external_preset`, the same in all three);
+//!   listed takes that preset's value (the same in all three);
 //!   a result equal to an installed preset selects that preset, one that
 //!   differs becomes a project preset of the file, named by
 //!   `printer_settings_id`, `print_settings_id` and `filament_settings_id`.

@@ -143,6 +143,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 }),
                 extend: false,
                 keep: &[centre],
+                keep_all: false,
             })
             .map_err(|e| e.to_string())?;
         let found = kernel

@@ -571,6 +571,7 @@ impl Linker {
                 let also = self.copy_also(doc, report, Some((inserted.component, of)))?;
                 Some((of, first, also))
             });
+            let began = crate::prefill::Began::now();
             let copy = match from_first {
                 Some((of, first, also)) => doc
                     .fill_component_sharing(of, inserted.component, Some(&source.name), &also)
@@ -599,13 +600,14 @@ impl Linker {
                     // What the copy's recompute evaluated, the longest
                     // first (mitcad#5920).
                     if crate::tracing() {
-                        let e = crate::prefill::evaluated(doc);
+                        let e = crate::prefill::evaluated(doc, &began);
                         eprintln!(
-                            "import: [{:.2}] the copy in {}: {} features evaluated, {:.2} s of evaluation; the longest of 0.5 s or more: [{}]",
+                            "import: [{:.2}] the copy in {}: {} features evaluated, {:.2} s of evaluation{}; the longest of 0.5 s or more: [{}]",
                             crate::trace_clock(),
                             doc.assembly().name(inserted.component),
                             e.count,
                             e.seconds,
+                            e.wall,
                             e.longest
                         );
                         // What it took of the document's own results

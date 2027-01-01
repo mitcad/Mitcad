@@ -8,7 +8,8 @@ with the later patches that change the same lines, named in the second
 column; an `#include` it added that later patches rely on is kept
 (*kept*). Only the changed OCCT libraries, and the MitCad tests that
 include a changed OCCT header, are rebuilt; the ctests the patch's
-`Test:` paragraph in [opencascade-patch-tests.md](opencascade-patch-tests.md)
+`Test:` paragraph, on its page in `patches/` or in its section of
+[opencascade-patch-tests.md](opencascade-patch-tests.md),
 names run against them. A failure counts for the
 patch when it lies in a test function the paragraph names (run alone
 where the output does not place it); with more than 5 later patches

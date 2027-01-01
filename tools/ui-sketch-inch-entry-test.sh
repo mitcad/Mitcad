@@ -6,12 +6,13 @@
 # check-all sources: core/expr/src/lexer.rs core/expr/src/parser.rs
 # check-all sources: tools/ui-scripts/sketch-inch-default-units.mitcad-ui app/MainWindowStart.cpp
 # check-all sources: app/view/ViewController.cpp app/files/StartPage.cpp app/WindowManager.cpp
+# check-all sources: app/view/AnnotationDialogs.cpp app/view/ToleranceUnit.cpp
 # Lengths typed in a design in inches are stored as inches (mitcad#1452,
 # GitHub mitcad/Mitcad#187), through the real UI on a design that
 # mitcad-cli makes (tools/ui-scripts/sketch-inch-entry.json: Sketch1 made
 # in mm with a circle dimensioned 20 mm, then the design set to inches):
 # Add User Parameter starts in inches, the mm dimension set to 0.25 * 2 is
-# 12.7 mm, a rectangle typed 0.875 by 12.125 is 22.225 x 307.975 mm and a
+# 12.7 mm, its tolerance typed ±0.005 is 0.127 mm (mitcad#8219), a rectangle typed 0.875 by 12.125 is 22.225 x 307.975 mm and a
 # circle typed 0.2 is 5.08 mm, each read back from the model; then, the
 # design set to mm, a circle typed with the inch mark, .875", is 22.225 mm
 # (mitcad#1531). The steps
@@ -43,6 +44,7 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'sketch values in inches driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'Parameters new row: unit in' 'a new parameter starts in inches'
+ui_expect_log 'tolerance set: {"type":"symmetric","value":0.127}' 'the tolerance typed 0.005 in'
 ui_expect_log 'Added rectangle 22.22' 'the rectangle typed 0.875 by 12.125 in'
 ui_expect_log 'Added circle, diameter 5.0' 'the circle typed 0.2 in'
 ui_expect_log 'Added circle, diameter 22.22' 'the circle typed .875" in a design in mm'

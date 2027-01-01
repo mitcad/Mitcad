@@ -77,6 +77,7 @@
 #include <QtLogging>
 
 #include "../framework/DesignTags.hpp"
+#include "../framework/DesignWindows.hpp"
 #include "../framework/Diagnostics.hpp"
 #include "../framework/DialogFolders.hpp"
 #include "../framework/ExpressionCheck.hpp"
@@ -1383,7 +1384,7 @@ private:
 } // namespace
 
 ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
-    : QDialog(parent), m_host(host) {
+    : QDialog(parent), m_host(host), m_sight(host, this) {
   setObjectName(QStringLiteral("parametersDialog"));
   // Its design is named in the row under the title bar (setDesignCue,
   // mitcad#6769).
@@ -1641,7 +1642,7 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
           [this](const QString& group, const QPoint& at) { showFormMenu(QString(), group, at); });
   connect(m_form, &ParameterForm::layoutChanged, this,
           [this] { QTimer::singleShot(0, this, &ParametersDialog::logLayout); });
-  m_tablesPage = new TablesPage(host);
+  m_tablesPage = new TablesPage(host, m_sight);
   // The tabs in the user's order (parameters/tabOrder, by the pages' names),
   // the default User Parameters, Model Parameters, Form, Tables; a name the
   // setting lacks keeps its default place after the others.
@@ -1728,7 +1729,7 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
   connect(m_updateAtOnceBox, &QCheckBox::toggled, this, &ParametersDialog::setUpdateAtOnce);
   connect(m_revertChanges, &QPushButton::clicked, this, &ParametersDialog::revertHeldEdits);
   connect(m_applyChanges, &QPushButton::clicked, this,
-          [this] { afterEventWhenIdle(m_host, this, [this] { applyHeldEdits(); }); });
+          [this] { afterEventWhenIdle(m_host, this, [this, show = m_sight.onEdit()] { applyHeldEdits(show); }); });
   connect(m_form, &ParameterForm::typed, this, &ParametersDialog::updateHeldRow);
   auto* buttons = new QDialogButtonBox;
   m_ok = new QPushButton(tr("OK"));
@@ -1874,7 +1875,8 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
     qDebug().noquote() << QStringLiteral("Parameters dropped on %1: %2")
                               .arg(group.isEmpty() ? QStringLiteral("User Parameters") : group,
                                    names.join(QStringLiteral(", ")));
-    afterEventWhenIdle(m_host, this, [this, names, group] { moveToGroup(names, group); });
+    afterEventWhenIdle(m_host, this,
+                       [this, names, group, show = m_sight.onEdit()] { moveToGroup(names, group, show); });
   });
   // Undo, Redo and Delete on the table (mitcad#3177).
   static_cast<ParameterTable*>(m_table)->setOwnKeys(
@@ -1898,6 +1900,18 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
     ParameterGroupingChoice choice = m_grouping;
     choice.scope = index == 1 ? ParameterGroupScope::All : ParameterGroupScope::User;
     chooseGrouping(choice, QStringLiteral("the scope list"));
+  });
+  // Beside the design's name (mitcad#8100); last in the Tab order, after OK.
+  m_keepVisible = new QCheckBox(tr("&Keep visible"), m_designRow);
+  m_keepVisible->setObjectName(QStringLiteral("parametersKeepVisible"));
+  m_keepVisible->setToolTip(tr("Keep this window open when you choose another design's tab"));
+  m_designRow->setTrailing(m_keepVisible);
+  setTabOrder(m_ok, m_keepVisible);
+  connect(m_keepVisible, &QCheckBox::toggled, this, [this](bool keep) {
+    keepDesignWindow(this, keep);
+    qDebug().noquote() << QStringLiteral("Parameters window keep visible: %1")
+                              .arg(keep ? QStringLiteral("on") : QStringLiteral("off"));
+    emit keepVisibleChanged(keep);
   });
   refresh();
 }
@@ -2186,10 +2200,12 @@ void ParametersDialog::markOption(QTreeWidgetItem* row, const QJsonObject& param
   }
 }
 
-// The table goes with the dialog's widgets, after this destructor: a cell's
-// editor still open then (a rename the window closed under it, mitcad#3412)
-// commits as it loses the focus, and the table's selection changes as its
-// rows go, which must not reach the dialog any more.
+// The table and the pages go with the dialog's widgets, after this
+// destructor and the dialog's members: a field still in use then (a rename
+// the window closed under it, mitcad#3412; a column's name of a window kept
+// visible as its design closes) commits as it loses the focus, and the
+// table's selection changes as its rows go, which must not reach the dialog,
+// its EditSight or the host any more.
 ParametersDialog::~ParametersDialog() {
   // Closed with its design window while open: no hide event comes
   // (mitcad#6043).
@@ -2201,14 +2217,24 @@ ParametersDialog::~ParametersDialog() {
   m_table->selectionModel()->disconnect(this);
   m_table->model()->disconnect(this);
   m_table->disconnect(this);
+  m_tablesPage->detach();
+  m_form->detach();
+  m_form->disconnect(this);
 }
 
 void ParametersDialog::setDesignCue(const QString& design, int tag, const QColor& override) {
   if (!m_designRow->setDesignCue(design, tag, override)) {
     return;
   }
+  // Which of several windows' boxes it is, for a screen reader.
+  m_keepVisible->setAccessibleDescription(tr("Parameters of %1").arg(design));
   qDebug().noquote() << QStringLiteral("Parameters window design cue: '%1' %2")
                             .arg(logname::design(design), designDotDescription(tag, override));
+}
+
+DocumentHost& ParametersDialog::designInSight() {
+  m_sight.onEdit()();
+  return m_host;
 }
 
 void ParametersDialog::refresh() {
@@ -2897,12 +2923,15 @@ void ParametersDialog::submit(const QString& name, int column, const QString& te
                               const QJsonObject& command) {
   // The model command refreshes the window, this table too: not while the
   // table is still handling its edit.
-  afterEventWhenIdle(m_host, this, [this, name, column, text, what, command] {
+  afterEventWhenIdle(m_host, this, [this, name, column, text, what, command, show = m_sight.onEdit()] {
     const CommandContext& model = m_host.model();
     // A new name is checked as every field that names a parameter checks it
     // (mitcad#6560).
     QString problem = column == kName ? parameterNameProblem(text, takenNames()) : QString();
     // The window logs what the change did to the bodies.
+    if (problem.isEmpty()) {
+      show();
+    }
     if (problem.isEmpty() && m_host.runParameterCommand(command)) {
       m_refused.remove(refusedKey(name, column));
       setMessage(QString());
@@ -3167,10 +3196,10 @@ void ParametersDialog::newRowEditorClosed(int column, int hint) {
   case QAbstractItemDelegate::NoHint:
     // Left for another row: currentItemChanged; for another control of
     // the window: here, once the focus has moved.
-    QTimer::singleShot(0, this, [this] {
+    QTimer::singleShot(0, this, [this, show = m_sight.onEdit()] {
       QWidget* focus = QApplication::focusWidget();
       if (focus != m_table && !m_table->isAncestorOf(focus)) {
-        createFromNewRow(false);
+        createFromNewRow(false, show);
       }
     });
     return;
@@ -3182,19 +3211,24 @@ void ParametersDialog::newRowEditorClosed(int column, int hint) {
 // The empty row made a user parameter (mitcad#2202): `add_parameter` with
 // what was typed, one undo step. `asked` (Enter) says what is missing;
 // leaving a row with only a name or only an expression keeps it as typed.
-void ParametersDialog::createFromNewRow(bool asked) {
-  createFromDraft(asked, m_new.group);
+// `show` as createFromDraft's.
+void ParametersDialog::createFromNewRow(bool asked, ShowDesign show) {
+  createFromDraft(asked, m_new.group, std::move(show));
 }
 
 // A draft made a user parameter in its destination (mitcad#4495, GitHub
 // mitcad/Mitcad#1575): `add_parameter` with the group's full path makes
 // the parameter and its membership in one undo step. The draft is looked
 // up when the command runs: another one may be typed in by then, whose
-// cell is edited again after the table is read again.
-void ParametersDialog::createFromDraft(bool asked, const QString& group) {
+// cell is edited again after the table is read again. `show` is of the edit
+// that led here when that was before (EditSight), else taken now.
+void ParametersDialog::createFromDraft(bool asked, const QString& group, ShowDesign show) {
+  if (!show) {
+    show = m_sight.onEdit();
+  }
   // The model command refreshes this table: not while the table is still
   // handling the edit that ended.
-  afterEventWhenIdle(m_host, this, [this, asked, group] {
+  afterEventWhenIdle(m_host, this, [this, asked, group, show = std::move(show)] {
     NewRow* draft = draftOf(group);
     if (draft == nullptr) {
       return; // a group's draft dropped empty meanwhile
@@ -3240,6 +3274,7 @@ void ParametersDialog::createFromDraft(bool asked, const QString& group) {
       if (!group.isEmpty()) {
         command.insert(QStringLiteral("group"), group);
       }
+      show();
       if (m_host.runParameterCommand(command)) {
         if (active) {
           m_new = NewRow();
@@ -3413,10 +3448,11 @@ void ParametersDialog::deleteParameters(const QStringList& names, const QString&
     return;
   }
   // The button goes with the rows the command refreshes: after its click.
-  afterEventWhenIdle(m_host, this, [this, names, by] {
+  afterEventWhenIdle(m_host, this, [this, names, by, show = m_sight.onEdit()] {
     const QString subject = names.join(QStringLiteral(", "));
     const QString plural = names.size() == 1 ? QStringLiteral("parameter") : QStringLiteral("parameters");
     bool done = false;
+    show();
     if (names.size() == 1) {
       done = m_host.runParameterCommand(
           {{QStringLiteral("cmd"), QStringLiteral("delete_parameter")}, {QStringLiteral("name"), names.first()}});
@@ -3497,8 +3533,9 @@ void ParametersDialog::pressTableKey(TableKey key) {
     const bool undo = key == TableKey::Undo;
     qDebug().noquote() << QStringLiteral("Parameters window: %1 by its key")
                               .arg(undo ? QStringLiteral("Undo") : QStringLiteral("Redo"));
-    afterEventWhenIdle(m_host, this, [this, undo] {
+    afterEventWhenIdle(m_host, this, [this, undo, show = m_sight.onEdit()] {
       setMessage(QString());
+      show();
       m_host.runCommandByKey(undo ? QStringLiteral("edit.undo") : QStringLiteral("edit.redo"));
     });
     return;
@@ -3606,14 +3643,14 @@ void ParametersDialog::exportParameters(bool userOnly) {
     if (useOthers > 0) {
       message += QLatin1Char(' ') + tr("%n of them use(s) model parameters.", nullptr, useOthers);
     }
-    m_host.showStatus(message, NoticeLevel::Information);
+    designInSight().showStatus(message, NoticeLevel::Information);
     qDebug().noquote() << QStringLiteral("Exported user parameters to %1: %2 parameter(s), %3 using model parameters")
                               .arg(path)
                               .arg(count)
                               .arg(useOthers);
     return;
   }
-  m_host.showStatus(tr("Exported %n parameter(s) to %1.", nullptr, count).arg(QDir::toNativeSeparators(path)),
+  designInSight().showStatus(tr("Exported %n parameter(s) to %1.", nullptr, count).arg(QDir::toNativeSeparators(path)),
                     NoticeLevel::Information);
   qDebug().noquote() << QStringLiteral("Exported parameters to %1: %2 parameter(s)").arg(path).arg(count);
 }
@@ -3660,7 +3697,7 @@ void ParametersDialog::importParameters() {
     return;
   }
   QJsonObject result;
-  if (m_host.runModelCommand({{QStringLiteral("cmd"), QStringLiteral("import_parameters_csv")},
+  if (designInSight().runModelCommand({{QStringLiteral("cmd"), QStringLiteral("import_parameters_csv")},
                               {QStringLiteral("csv"), csv}},
                              &result)) {
     setMessage(QString());
@@ -4424,7 +4461,7 @@ void ParametersDialog::moveToUserParameters(const QStringList& names) {
   if (names.isEmpty()) {
     return;
   }
-  if (m_host.runParameterCommand({{QStringLiteral("cmd"), QStringLiteral("move_to_user_parameters")},
+  if (designInSight().runParameterCommand({{QStringLiteral("cmd"), QStringLiteral("move_to_user_parameters")},
                                   {QStringLiteral("names"), QJsonArray::fromStringList(names)}})) {
     setMessage(QString());
     m_select = names.first();
@@ -4466,7 +4503,7 @@ QString ParametersDialog::askGroupName(const QString& title, const QString& pare
 // New Group…: a group in the selected group, or at the top.
 void ParametersDialog::newGroup() {
   const QString path = askGroupName(tr("New Group"), selectedGroup(false), [this](const QString& made) {
-    if (m_host.runParameterCommand({{QStringLiteral("cmd"), QStringLiteral("add_parameter_group")},
+    if (designInSight().runParameterCommand({{QStringLiteral("cmd"), QStringLiteral("add_parameter_group")},
                                     {QStringLiteral("group"), made}})) {
       return QString();
     }
@@ -4486,10 +4523,13 @@ void ParametersDialog::renameGroup(const QString& path, const QString& name) {
   const QString parent = parentGroup(path);
   const QString renamed = leaf.isEmpty() ? QString() : parent.isEmpty() ? leaf : parent + QLatin1Char('/') + leaf;
   // The model command refreshes the table: not while it handles its edit.
-  afterEventWhenIdle(m_host, this, [this, path, renamed] {
+  afterEventWhenIdle(m_host, this, [this, path, renamed, show = m_sight.onEdit()] {
     if (renamed == path) {
       refresh();
       return;
+    }
+    if (!renamed.isEmpty()) {
+      show();
     }
     if (!renamed.isEmpty() && m_host.runParameterCommand({{QStringLiteral("cmd"), QStringLiteral("rename_parameter_group")},
                                                           {QStringLiteral("group"), path},
@@ -4561,7 +4601,7 @@ void ParametersDialog::deleteGroup(const QString& path) {
       return;
     }
   }
-  if (m_host.runParameterCommand({{QStringLiteral("cmd"), QStringLiteral("delete_parameter_group")},
+  if (designInSight().runParameterCommand({{QStringLiteral("cmd"), QStringLiteral("delete_parameter_group")},
                                   {QStringLiteral("group"), path}})) {
     QSet<QString>& collapsed = collapsedGroups()[m_host.designId()];
     for (auto it = collapsed.begin(); it != collapsed.end();) {
@@ -4598,12 +4638,17 @@ void ParametersDialog::deleteGroup(const QString& path) {
   refresh();
 }
 
-// Parameters into a group (empty: out of their groups), one undo step.
-void ParametersDialog::moveToGroup(const QStringList& names, const QString& group) {
+// Parameters into a group (empty: out of their groups), one undo step;
+// `show` is the drop's, else taken now.
+void ParametersDialog::moveToGroup(const QStringList& names, const QString& group, ShowDesign show) {
   if (names.isEmpty()) {
     return;
   }
   const QString where = group.isEmpty() ? QStringLiteral("User Parameters") : QStringLiteral("group %1").arg(group);
+  if (!show) {
+    show = m_sight.onEdit();
+  }
+  show();
   if (m_host.runParameterCommand({{QStringLiteral("cmd"), QStringLiteral("set_parameter_group")},
                                   {QStringLiteral("names"), QJsonArray::fromStringList(names)},
                                   {QStringLiteral("group"), group}})) {
@@ -4670,12 +4715,12 @@ void ParametersDialog::showContextMenu(const QPoint& at) {
     const QString name = item->data(kName, kNameRole).toString();
     if (names.size() <= 1) {
       // Add Comment… for an AI agent (mitcad#1119).
-      add(&menu, tr("Add Comment…"), true, [this, name] {
-        m_host.addCommentOn({{QStringLiteral("parameter"), name}}, name);
+      add(&menu, tr("Add To-do…"), true, [this, name] {
+        designInSight().addCommentOn({{QStringLiteral("parameter"), name}}, name);
       })->setIcon(themeIcon(QStringLiteral("comment")));
       // How the parameter shows on the design's form (mitcad#2691).
       add(&menu, tr("Form Properties…"), true, [this, name] { openFormProperties(name); });
-      entries << tr("Add Comment…") << tr("Form Properties…");
+      entries << tr("Add To-do…") << tr("Form Properties…");
       // Every use of it in the design, read-only (mitcad#3112).
       add(&menu, tr("Where Used…"), true, [this, name] { openWhereUsed(m_table->viewport(), {name}); });
       entries << tr("Where Used…");
@@ -4699,7 +4744,7 @@ void ParametersDialog::showContextMenu(const QPoint& at) {
     move->addSeparator();
     add(move, tr("New Group…"), true, [this, names] {
       const QString path = askGroupName(tr("New Group"), QString(), [this, names](const QString& made) {
-        if (m_host.runParameterCommand({{QStringLiteral("cmd"), QStringLiteral("set_parameter_group")},
+        if (designInSight().runParameterCommand({{QStringLiteral("cmd"), QStringLiteral("set_parameter_group")},
                                         {QStringLiteral("names"), QJsonArray::fromStringList(names)},
                                         {QStringLiteral("group"), made}})) {
           return QString();
@@ -4895,14 +4940,14 @@ void ParametersDialog::formEdited(const QJsonObject& command) {
     });
     return;
   }
-  afterEventWhenIdle(m_host, this, [this, command] {
+  afterEventWhenIdle(m_host, this, [this, command, show = m_sight.onEdit()] {
     // A preset sets values of its own, in one update as it is: what is held
     // is asked about before, as before any command.
     if (settleHeldEdits() == HeldAnswer::Kept) {
       refreshForm(); // the drop-down back
       return;
     }
-    runFormCommand(command);
+    runFormCommand(command, show);
   });
 }
 
@@ -4922,8 +4967,9 @@ void ParametersDialog::tryHeldEdits() {
 // An edit of the form: `configure` (or `apply_configuration` for a row),
 // one undo step, with the values adjusted to allowed ones as its notice;
 // refused as the Configuration bar refuses, while the design cannot change.
-// True when the design has the values.
-bool ParametersDialog::runFormCommand(const QJsonObject& command) {
+// True when the design has the values. `show`: from when the edit was made.
+bool ParametersDialog::runFormCommand(const QJsonObject& command, const ShowDesign& show) {
+  show();
   QString blocked = m_host.readOnlyReason();
   if (blocked.isEmpty() && !m_host.canChangeModel()) {
     blocked = m_host.changeBlockedReason();
@@ -5008,7 +5054,11 @@ void ParametersDialog::setUpdateAtOnce(bool on) {
 
 // Every edit held in one `configure`: one cascade, one computation, one
 // undo step. A refusal keeps them held, its reason in the form's notice.
-bool ParametersDialog::applyHeldEdits() {
+// `show` is the click's on Apply Changes, else taken now.
+bool ParametersDialog::applyHeldEdits(ShowDesign show) {
+  if (!show) {
+    show = m_sight.onEdit();
+  }
   m_form->commitTyped();
   const QString problem = refreshForm(); // the last edit tried, when it was not yet
   if (!problem.isEmpty()) {
@@ -5022,7 +5072,7 @@ bool ParametersDialog::applyHeldEdits() {
   }
   const QJsonObject command = m_held.command();
   m_form->noteSent(command);
-  return runFormCommand(command);
+  return runFormCommand(command, show);
 }
 
 void ParametersDialog::revertHeldEdits() {
@@ -5081,7 +5131,11 @@ void ParametersDialog::done(int result) {
   if (settleHeldEdits() == HeldAnswer::Kept) {
     return;
   }
+  const QPointer<ParametersDialog> guard = this;
   QDialog::done(result);
+  if (guard) {
+    m_keepVisible->setChecked(false);
+  }
 }
 
 // Form Properties… of a user parameter (mitcad#2691): its entry of the
@@ -5187,8 +5241,8 @@ void ParametersDialog::runFormPropertiesCommands(const QString& subject, const Q
     return;
   }
   const bool done = commands.size() == 1
-                        ? m_host.runParameterCommand(commands.first().toObject())
-                        : m_host.runModelCommands(commands, tr("Edit Parameter Group %1").arg(subject));
+                        ? designInSight().runParameterCommand(commands.first().toObject())
+                        : designInSight().runModelCommands(commands, tr("Edit Parameter Group %1").arg(subject));
   if (done) {
     setMessage(QString());
     qDebug().noquote() << QStringLiteral("Form properties of %1 set").arg(subject);
@@ -5439,6 +5493,7 @@ bool ParametersDialog::showPathMenu(QTreeWidgetItem* item, const QPoint& at) {
   qDebug().noquote() << QStringLiteral("Context menu on %1: %2").arg(where, entries.join(QStringLiteral(", ")));
   execMenu(&menu, m_table->viewport()->mapToGlobal(at));
   if (chosen) {
+    designInSight(); // the Browser and the Timeline that show it
     chosen();
   }
   return true;
@@ -5694,14 +5749,28 @@ void ParametersDialog::showEvent(QShowEvent* event) {
   // closed, this one or another design's; a moved place also tells Qt's
   // dialog not to center it over its design's window again. The widths
   // dragged there too, unless the user dragged some in this window.
+  // Beside one kept visible (mitcad#8100) it keeps the place it had, which is
+  // not the last used one: that may be the kept window's.
+  QList<QRect> kept;
+  if (onScreen && !event->spontaneous()) {
+    for (const QWidget* window : QApplication::topLevelWidgets()) {
+      if (window != this && window->isVisible() && designWindowKept(window)) {
+        kept << window->frameGeometry();
+      }
+    }
+  }
+  const bool returning = m_placed && !kept.isEmpty() && testAttribute(Qt::WA_Moved);
   if (onScreen && m_placed && !event->spontaneous()) {
     const QByteArray saved = QSettings().value(QLatin1String(kGeometrySetting)).toByteArray();
-    if (!saved.isEmpty()) {
+    if (!saved.isEmpty() && !returning) {
       m_placeKept = restoreGeometry(saved) || m_placeKept;
     }
     if (!m_columnsByUser) {
       readColumnWidths();
     }
+  }
+  if (!kept.isEmpty()) {
+    placeBesideKept(kept, returning);
   }
   QDialog::showEvent(event);
   if (m_tabs->currentWidget() != nullptr) {
@@ -5737,6 +5806,27 @@ void ParametersDialog::showEvent(QShowEvent* event) {
                                    whole ? QStringLiteral("wholly") : QStringLiteral("not wholly"),
                                    draggedWidthsText());
   });
+}
+
+void ParametersDialog::placeBesideKept(const QList<QRect>& kept, bool returning) {
+  const QScreen* on = QGuiApplication::screenAt(kept.constFirst().center());
+  if (on == nullptr) {
+    on = screen();
+  }
+  // Its frame is not known before it is on the screen: a title bar's height
+  // is allowed for.
+  const int titleBar = style()->pixelMetric(QStyle::PM_TitleBarHeight, nullptr, this);
+  const int step = titleBar + 8;
+  const QRect wanted(pos(), size() + QSize(0, titleBar));
+  if (returning && titleBarsClear(wanted.topLeft(), kept, step)) {
+    return;
+  }
+  const QPoint place = placeBeside(wanted, kept, on->availableGeometry(), step);
+  if (place == wanted.topLeft()) {
+    return;
+  }
+  move(place);
+  qDebug().noquote() << QStringLiteral("Parameters window placed beside a kept one at %1,%2").arg(place.x()).arg(place.y());
 }
 
 void ParametersDialog::hideEvent(QHideEvent* event) {

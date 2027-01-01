@@ -9,7 +9,9 @@
 # with a sketch on a plane through its middle and a cut Extrude of its square.
 # Editing the Extrude seen from the top, a click on the square picks the region
 # (logged), not the block's top face; a click on the top face where no region
-# is under the cursor still picks the face.
+# is under the cursor still picks the face. Beside the block, a picked region's
+# highlight stays over another sketch's region shown after it, and a click takes
+# the region in front of the selected one.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-region-pick-inside-body-test.sh

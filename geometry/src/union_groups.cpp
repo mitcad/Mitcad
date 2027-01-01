@@ -13,9 +13,13 @@
 #include <BOPAlgo_Alerts.hxx>
 #include <BOPAlgo_PaveFiller.hxx>
 #include <BOPTools_AlgoTools3D.hxx>
+#include <Adaptor3d_Curve.hxx>
+#include <Adaptor3d_IsoCurve.hxx>
+#include <Adaptor3d_Surface.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBndLib.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
@@ -25,6 +29,7 @@
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <GeomAbs_IsoType.hxx>
 #include <GProp_GProps.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <IntTools_Context.hxx>
@@ -560,26 +565,30 @@ public:
   // Whether the point lies in or on one of the solids; false where OCCT
   // cannot tell.
   bool holds(const gp_Pnt& point) {
-    for (Part& part : m_parts) {
-      if (part.box.IsVoid() || part.box.IsOut(point)) {
-        continue;
+    return std::any_of(m_parts.begin(), m_parts.end(), [&point](Part& part) {
+      const TopAbs_State state = state_in(part, point);
+      return state == TopAbs_IN || state == TopAbs_ON;
+    });
+  }
+
+  // Whether the point lies inside one of the solids and farther than `reach`
+  // from its faces, or OCCT cannot tell. (The distance is asked too: the
+  // classifier's line through a point on a face may graze that face.)
+  bool encloses(const gp_Pnt& point, double reach) {
+    return std::any_of(m_parts.begin(), m_parts.end(), [&point, reach](Part& part) {
+      const TopAbs_State state = state_in(part, point);
+      if (state != TopAbs_IN) {
+        return state == TopAbs_UNKNOWN;
       }
-      try {
-        if (!part.classifier) {
-          part.classifier = std::make_unique<BRepClass3d_SolidClassifier>(part.solid);
+      const TopoDS_Vertex at = BRepBuilderAPI_MakeVertex(point).Vertex();
+      for (TopExp_Explorer shell(part.solid, TopAbs_SHELL); shell.More(); shell.Next()) {
+        const BRepExtrema_DistShapeShape to_faces(at, shell.Current());
+        if (to_faces.IsDone() && to_faces.Value() <= reach) {
+          return false;
         }
-        part.classifier->Perform(point, kOnTolerance);
-      } catch (const Standard_OutOfMemory&) {
-        throw;
-      } catch (const Standard_Failure&) {
-        continue;
       }
-      const TopAbs_State state = part.classifier->State();
-      if (state == TopAbs_IN || state == TopAbs_ON) {
-        return true;
-      }
-    }
-    return false;
+      return true;
+    });
   }
 
 private:
@@ -588,6 +597,25 @@ private:
     Bnd_Box box;
     std::unique_ptr<BRepClass3d_SolidClassifier> classifier;
   };
+
+  // Where the point lies to the part; TopAbs_UNKNOWN where OCCT cannot tell.
+  static TopAbs_State state_in(Part& part, const gp_Pnt& point) {
+    if (part.box.IsVoid() || part.box.IsOut(point)) {
+      return TopAbs_OUT;
+    }
+    try {
+      if (!part.classifier) {
+        part.classifier = std::make_unique<BRepClass3d_SolidClassifier>(part.solid);
+      }
+      part.classifier->Perform(point, kOnTolerance);
+    } catch (const Standard_OutOfMemory&) {
+      throw;
+    } catch (const Standard_Failure&) {
+      return TopAbs_UNKNOWN;
+    }
+    return part.classifier->State();
+  }
+
   std::vector<Part> m_parts;
 };
 
@@ -660,7 +688,111 @@ bool lies_inside(const Shape& shape, const Shape& other) {
   return true;
 }
 
+bool enters(const Shape& shape, const Shape& other) {
+  Holder holder(other.occt());
+  Bnd_Box box;
+  BRepBndLib::Add(other.occt(), box, false);
+  box.Enlarge(kOnTolerance);
+  const auto away = [&box](const TopoDS_Shape& part) {
+    Bnd_Box own;
+    BRepBndLib::Add(part, own, false);
+    return own.IsVoid() || box.IsOut(own);
+  };
+  IntCurvesFace_ShapeIntersector crossings;
+  crossings.Load(other.occt(), kOnTolerance);
+  // Parameters along the curve: kEdgeSamples in each part of it between two
+  // crossings of the other's faces, so that the part inside the other is asked
+  // however short it is.
+  const auto along = [&crossings](const occ::handle<Adaptor3d_Curve>& curve, double first, double last) {
+    std::vector<double> stops{first, last};
+    crossings.Perform(curve, first, last);
+    if (crossings.IsDone()) {
+      for (int i = 1; i <= crossings.NbPnt(); ++i) {
+        const double at = crossings.WParameter(i);
+        if (at > first && at < last) {
+          stops.push_back(at);
+        }
+      }
+    }
+    std::sort(stops.begin(), stops.end());
+    std::vector<double> parameters;
+    for (std::size_t i = 0; i + 1 < stops.size(); ++i) {
+      for (int k = 1; k <= kEdgeSamples; ++k) {
+        parameters.push_back(stops[i] + (stops[i + 1] - stops[i]) * k / (kEdgeSamples + 1));
+      }
+    }
+    return parameters;
+  };
+  ShapeMap vertices;
+  TopExp::MapShapes(shape.occt(), TopAbs_VERTEX, vertices);
+  for (int i = 1; i <= vertices.Extent(); ++i) {
+    const TopoDS_Vertex& vertex = TopoDS::Vertex(vertices(i));
+    if (holder.encloses(BRep_Tool::Pnt(vertex), std::max(kOnTolerance, BRep_Tool::Tolerance(vertex)))) {
+      return true;
+    }
+  }
+  ShapeMap edges;
+  TopExp::MapShapes(shape.occt(), TopAbs_EDGE, edges);
+  for (int i = 1; i <= edges.Extent(); ++i) {
+    const TopoDS_Edge& edge = TopoDS::Edge(edges(i));
+    if (BRep_Tool::Degenerated(edge) || away(edge)) {
+      continue;
+    }
+    const double reach = std::max(kOnTolerance, BRep_Tool::Tolerance(edge));
+    const occ::handle<Adaptor3d_Curve> curve = new BRepAdaptor_Curve(edge);
+    for (const double at : along(curve, curve->FirstParameter(), curve->LastParameter())) {
+      if (holder.encloses(curve->Value(at), reach)) {
+        return true;
+      }
+    }
+  }
+  // Lines of constant u and of constant v across its faces.
+  for (int i = 0; i < shape.face_count(); ++i) {
+    const TopoDS_Face face = shape.face(i);
+    if (away(face)) {
+      continue;
+    }
+    double u0 = 0.0;
+    double u1 = 0.0;
+    double v0 = 0.0;
+    double v1 = 0.0;
+    BRepTools::UVBounds(face, u0, u1, v0, v1);
+    const double reach = std::max(kOnTolerance, BRep_Tool::Tolerance(face));
+    const occ::handle<Adaptor3d_Surface> surface = new BRepAdaptor_Surface(face);
+    BRepTopAdaptor_FClass2d within(face, Precision::PConfusion());
+    for (const bool along_v : {true, false}) {
+      const double from = along_v ? u0 : v0;
+      const double to = along_v ? u1 : v1;
+      const double first = along_v ? v0 : u0;
+      const double last = along_v ? v1 : u1;
+      for (int k = 1; k <= kFaceSamples; ++k) {
+        const double fixed = from + (to - from) * k / (kFaceSamples + 1);
+        const occ::handle<Adaptor3d_Curve> line =
+            new Adaptor3d_IsoCurve(surface, along_v ? GeomAbs_IsoU : GeomAbs_IsoV, fixed, first, last);
+        for (const double at : along(line, first, last)) {
+          const gp_Pnt2d uv = along_v ? gp_Pnt2d(fixed, at) : gp_Pnt2d(at, fixed);
+          if (within.Perform(uv) == TopAbs_IN && holder.encloses(surface->Value(uv.X(), uv.Y()), reach)) {
+            return true;
+          }
+        }
+      }
+    }
+  }
+  return false;
+}
+
 std::vector<std::size_t> contained_inputs(const std::vector<const Shape*>& shapes) {
+  const std::vector<std::size_t> in = holders(shapes);
+  std::vector<std::size_t> contained;
+  for (std::size_t i = 0; i < in.size(); ++i) {
+    if (in[i] != i) {
+      contained.push_back(i);
+    }
+  }
+  return contained;
+}
+
+std::vector<std::size_t> holders(const std::vector<const Shape*>& shapes) {
   const std::size_t count = shapes.size();
   std::vector<Bnd_Box> loose(count);
   std::vector<std::vector<gp_Pnt>> corners(count);
@@ -696,7 +828,10 @@ std::vector<std::size_t> contained_inputs(const std::vector<const Shape*>& shape
     return *boxes[i];
   };
   std::vector<char> left_out(count, 0);
-  std::vector<std::size_t> contained;
+  std::vector<std::size_t> held(count);
+  for (std::size_t i = 0; i < count; ++i) {
+    held[i] = i;
+  }
   for (std::size_t i = 0; i < count; ++i) {
     if (solids[i] == 0) {
       continue;
@@ -715,9 +850,9 @@ std::vector<std::size_t> contained_inputs(const std::vector<const Shape*>& shape
         if (own <= 0.0) {
           break;
         }
-        if (lies_inside(*shapes[i], *shapes[j])) {
+        if (lies_inside(*shapes[i], *shapes[j]) && !enters(*shapes[j], *shapes[i])) {
           left_out[i] = 1;
-          contained.push_back(i);
+          held[i] = j;
           break;
         }
       } catch (const Standard_OutOfMemory&) {
@@ -727,7 +862,13 @@ std::vector<std::size_t> contained_inputs(const std::vector<const Shape*>& shape
       }
     }
   }
-  return contained;
+  // (One that held another may lie in a third itself.)
+  for (std::size_t& holder : held) {
+    while (held[holder] != holder) {
+      holder = held[holder];
+    }
+  }
+  return held;
 }
 
 namespace {

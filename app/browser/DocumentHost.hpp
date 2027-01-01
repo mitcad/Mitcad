@@ -19,6 +19,7 @@ class QWidget;
 #include "../files/WorkTime.hpp"
 #include "../framework/Command.hpp"
 #include "../framework/GroupSeeThrough.hpp"
+#include "../framework/InactiveOpacity.hpp"
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/ParameterEdits.hpp"
 #include "../framework/Selection.hpp"
@@ -130,6 +131,16 @@ public:
   // events running). A submenu that fills itself from the model as it opens
   // reads then, else after it has opened (fillMenuWhenShown).
   virtual bool modelReadsWithoutWaiting() const { return !modelBusy(); }
+  // While the returned object lives, each query of the model is answered once
+  // (mitcad#8052: what a context menu offers asks the same few queries for
+  // every command, each written out and parsed again for the whole assembly).
+  // For a stretch that only reads the model and turns no event loop: dropped
+  // before a menu is shown. `what` names the stretch in the log. Null for a
+  // host that keeps no answers, or while a caller's are in use.
+  virtual std::shared_ptr<void> shareReads(const QString& what) {
+    Q_UNUSED(what)
+    return nullptr;
+  }
   // Whether the model can change now: no command panel open and no sketch
   // being edited. Visibility can also change while sketching.
   virtual bool canChangeModel(bool visibilityOnly = false) const = 0;
@@ -545,6 +556,11 @@ public:
                           QueryDone /*done*/) {
     return false;
   }
+  // Asks the job that queryInJob started as `label` for `context` to stop, as
+  // nobody wants its answer any longer (mitcad#8169); any other job stays.
+  // Not waited for: its `done` gets that it was cancelled. False when no
+  // such job runs.
+  virtual bool stopQueryInJob(const QString& /*label*/, const QObject* /*context*/) { return false; }
   // A query that may take long and that the caller waits for (mitcad#6561:
   // Recognize Threads tries each conversion): on the model's worker thread
   // as the job `label`, with a progress dialog that says `stage` after a
@@ -573,6 +589,11 @@ public:
   // Annotations (mitcad#702): opens the Annotations window (the browser's
   // Annotations folder, View > Annotations).
   virtual void openAnnotations() {}
+
+  // What an entry of a Notebook's or an annotation's row does (mitcad#8137,
+  // BrowserNotebook.hpp): `action` on `uid` (a page N1, a Named Place P1, a
+  // folder's path, an annotation's name) of `component`.
+  virtual void runNotebookAction(const QString& /*action*/, const QString& /*uid*/, const QString& /*component*/) {}
 
   // Export on Save (mitcad#7241): the window that sets which files a save
   // writes (Design Settings › Export on Save).
@@ -754,12 +775,31 @@ public:
   virtual QList<QKeySequence> commandKeys(const QString& /*id*/) const { return {}; }
   virtual void runCommandByKey(const QString& /*id*/) {}
 
+  // The design's tab chosen before an edit, or going to something of the
+  // design, from a window of its own that stays visible beside another
+  // design (mitcad#8100: Keep visible in the Parameters window), so that the
+  // design that changes is the one in sight; nothing while it is shown.
+  // Asked as the user makes the edit and called just before its command,
+  // maybe a computation later: nothing then once another tab was chosen.
+  virtual std::function<void()> showForEditLater() {
+    return [] {};
+  }
+
   // Set All to Transparent (mitcad#3286, MainWindowGroupSeeThrough.cpp,
   // framework/GroupSeeThrough.hpp): whether a Browser row's group is drawn
   // see-through, and that turned on or off; the view alone, the design's
   // Transparent settings and Undo as they are.
   virtual bool isGroupSeeThrough(const SeeThroughGroup& /*group*/) const { return false; }
   virtual void setGroupSeeThrough(const SeeThroughGroup& /*group*/, bool /*on*/) {}
+
+  // How opaque inactive components are drawn (mitcad#8085,
+  // MainWindowInactiveOpacity.cpp, framework/InactiveOpacity.hpp), in
+  // percent: Preferences' Global opacity, a component's own by its uid
+  // (none while it takes the global one), and that set or cleared (nullopt)
+  // while the design is open; the view alone.
+  virtual int globalOpacity() const { return InactiveOpacity::kDefault; }
+  virtual std::optional<int> individualOpacity(const QString& /*component*/) const { return std::nullopt; }
+  virtual void setIndividualOpacity(const QString& /*component*/, std::optional<int> /*percent*/) {}
 
   // The design's file (mitcad#3255: Edit Parameters keeps its grouping per
   // design across restarts by it); empty while the design has none.

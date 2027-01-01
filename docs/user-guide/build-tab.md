@@ -269,9 +269,9 @@ the profiles are not joined.
 
 1. Click a profile's side where the new profile goes.
 2. Click the **Connection** tile. The component picker opens with the ways
-   of joining that your component libraries have for these two profiles. The
-   ones that nearly fit are grayed with the reason, for example *has no core
-   bore for the thread*.
+   of joining that your component libraries have for these two profiles, and
+   *None*. It lists only the ones that fit there. When none fits, the picker
+   and the tile say so. When MitCad cannot read a library, they say why.
 3. Click a picture. The preview shows the connector, its screws and the
    outlines of the holes in both profiles.
 4. Click **Place**. The profile, the connector, its screws and the holes are
@@ -298,6 +298,12 @@ it again for the next profile. The holes belong to the connection. They
 follow when you move, turn or lengthen a profile, and they go when you remove
 the connection. To join profiles that are placed already, or to change how
 they are joined, use [Connector](#connect).
+
+Many profiles have a core bore that is already as wide as the drill for the
+screw's thread. MitCad then drills nothing. It puts the thread on the bore's
+own wall, as deep as the connection needs, and the bore keeps its diameter.
+The timeline shows a Thread instead of a Hole. The Cut List names the thread
+in the same way for both.
 
 **Along sketch lines** makes a whole frame from a sketch. Draw the
 frame's lines in a sketch (a planar sketch or a 3D sketch). In Profile,
@@ -611,7 +617,7 @@ with the assembly tools.
    writes them with the component. A library part that has its mount face
    and holes already, such as the foot and the flange for ISO 15552
    cylinders, needs no setup: it lies on the face that has the holes. A
-   part that turns, such as the library's **Butt hinge**, is mounted by
+   component that turns, such as the library's **Butt hinge**, is mounted by
    one of its leaves and the holes in it.
 3. Click a long side of a profile, or a flat face of any other body
    (**Place On**). The component goes there by the click, and the view
@@ -658,8 +664,11 @@ with the assembly tools.
    **Size** is Auto by default: the size whose clearance hole the
    component's hole is (a 13.5 mm hole is M12). Choose a size, M3 to M24,
    for a smaller or larger thread: the holes and the screws then have that
-   size.
-6. Optionally turn on **Screws**: socket head ISO 4762, hexagon head ISO
+   size. Without screws it sizes the holes alone.
+6. Optionally turn on **Screws**. The rows for the screws then appear:
+   **Screw**, **Washer**, **Nut** and **Screw Length**. While Screws is off
+   they are hidden and the mount gets no screws; turn it on again and they
+   have the values they had. Under **Screw**, choose socket head ISO 4762, hexagon head ISO
    4017 or countersunk ISO 10642, or a screw from your component
    libraries. Click **…** beside Screw to choose one in the component
    picker, by its picture. MitCad takes a library screw in its size and
@@ -913,15 +922,18 @@ the list. A connected junction can be selected too (below).
 
 The panel lists the connectors that fit the junction's systems and the
 room in the corner. Each shows its picture, supplier and part number.
-The panel grays out the connectors that nearly fit, with the reason. The
-preview shows the selected connector in place with its nuts and screws.
+Connectors that do not fit are not listed. When none fits, the panel says
+so. The preview shows the selected connector in place with its nuts and screws.
 When you select another one in the list, the preview shows that one.
 
 The **Connector** tile shows the connector's picture, name, supplier and
 part number. Click it to show the connectors in the component picker. The
-connectors that fit come first. The connectors that nearly fit are
-grayed with the reason. A click on a picture previews that connector.
-The picker follows the junction you move on to.
+picker lists only the connectors that fit the junction, the best fit first.
+When none fits, it says so. When none is listed and MitCad cannot read a
+library, it says which library and why instead. The panel says that also when
+connectors of other libraries fit. A connector that fits but whose library needs a newer MitCad is grayed
+with that reason. A click on a picture previews that
+connector. The picker follows the junction you move on to.
 
 The list has the libraries' connections too: a connector with its screws and
 the holes that both profiles need, or a screw alone. They are the same as in
@@ -937,6 +949,13 @@ away. MitCad removes only the parts and the holes that this connection
 brought. A hole that another connection also needs stays. To take several
 connections away at once, use the Build tab's
 [Delete](#delete-components-and-build-operations).
+
+In a design from an older version of MitCad, the hole for the thread can
+stand as failed in the timeline, because the profile's core bore was already
+wide enough. Recomputing the design does not repair it. Choose the connection
+again: choose **None** in the component picker and click **Connect**, then
+choose the connection and click **Connect**. For a thread that you made with
+**Ends**, set *End Machining* again.
 
 **All Similar Junctions** connects every junction of the same kind between
 profiles of the same two slot systems that is joined as this one is now. The
@@ -1317,6 +1336,14 @@ the design. When the parts change or move, the weld follows them.
      goes across an even gap that is not wider than this value. With 0, the
      bead goes only where the parts touch. You cannot use a root gap and a
      penetration together.
+
+     With a penetration you can also set how the part is prepared. **Bevel
+     Height c** is where the bevel ends on the part's side, measured from the
+     other part. Leave it empty to take the bevel up to the top of z1. At 0
+     the part gets no bevel, and nothing is cut out of it. **Gap g** and **Gap
+     Depth t** make a narrow gap under the part: g is its height, and t is how far
+     it goes under the part from the joint edge. The gap needs a t larger
+     than s, and g cannot be higher than c.
    - **Groove**: **Depth s**, and a bevel angle for each side: **Bevel
      Angle Beta1** in the part and **Bevel Angle Beta2** in the other part
      (30° each unless you change them). Different angles make an uneven V;
@@ -1324,13 +1351,24 @@ the design. When the parts change or move, the weld follows them.
      groove's root in the part and **Root Gap g2** in the other part (0
      unless you change them): the root is as wide as both together. With
      all four at 0 the bead fills the gap between the parts as it is, and
-     follows it when the gap changes.
+     follows it when the gap changes. **Gap Depth t** takes the root deeper
+     than s, as wide as it is there. It is measured from the surface, and 0
+     means no deeper than s. It needs a root gap or a gap between the
+     parts, and you cannot use it with both sides.
+   - **Fill Gap** (fillet and groove): on, the bead fills the gap down to t.
+     Off, the gap stays empty, but it is still cut out of the parts.
+   - **Contour** (fillet and groove) is the shape of the bead's face.
+     *Flush* is straight. *Convex* bulges out by **Contour Height h**, and
+     *Concave*, for a fillet only, is hollow by h. A convex groove weld has a
+     cap that stands h above the surface. **Cap Overlap c** is how far the
+     cap lies on the parts beyond each edge of the groove.
    - **Spot**: the **Diameter**. **Stake**: the **Width**.
 
    Under the sizes MitCad shows what follows from them, for reading only: a
    fillet's angles **Alpha** and **Beta** and its **Throat a**, a groove's
-   whole **Groove Angle** and how far it opens into each part at the surface
-   (**n1** and **n2**, each with its root gap). They change as you type.
+   whole **Groove Angle**, how far it opens into each part at the surface
+   (**n1** and **n2**, each with its root gap) and the **Bead Width e** at
+   the surface with the cap, and the contour. They change as you type.
 
 More options:
 
@@ -1353,7 +1391,8 @@ part's longest seam and welds it from the outside. Or click the seam's
 edges, on one side of the gap or on both; edges in the bore weld it from
 the inside. The seam may be closed or open. In an open seam the V is cut
 into both edges, and the bead fills the V and the gap down to the
-**Depth**: set it to the sheet's thickness to fill the seam right through.
+**Depth**: set it to the sheet's thickness to fill the seam right through,
+or set **Gap Depth t** to fill the gap deeper than the V.
 The groove's root is as wide as the gap; **Root Gap g1** and **Root Gap g2**
 make it wider when they are more than the gap together. A gap wider than
 10 mm and wider than three times the depth is welded only when both root gaps
@@ -1399,11 +1438,13 @@ back.
 
 MitCad says in words when a weld does not fit, for example "the other
 part's face does not reach under the weld's toe; a fillet weld needs a
-corner between the parts", or when the groove is deeper than the parts.
+corner between the parts", or when the groove is deeper than the parts. A
+contour height that is too large for the bead is refused too.
 
 Welds made before these fields existed keep their shape. When you edit one,
 its single leg stands in both leg fields, half of its groove angle in each
-bevel angle, and half of its root gap in g1 and in g2.
+bevel angle, and half of its root gap in g1 and in g2. Its contour is flush
+and it has no gap under the part.
 
 **Welds** (Output group) lists the design's welds: their type, parts,
 size, the number of welds or spots, the total length, the filler metal's
@@ -1442,7 +1483,9 @@ an end that meets nothing, the choices are the profile's own axes that the
 cut turns about: *+X*, *-X*, *+Y* and *-Y*. *-X* is the same turn as *+X*
 the other way. *End
 Machining* sets a bore in the end, or none. The bore has a diameter, a
-depth and a thread, for a screw or an automatic connector. The other
+depth and a thread, for a screw or an automatic connector. When the
+profile's core bore is already as wide as the thread's drill, MitCad puts the
+thread on the bore's wall and the bore keeps its diameter. The other
 end's machining stays as it is.
 
 **Mitering two profiles.** Where two profiles meet in a corner, the
@@ -1513,6 +1556,33 @@ for the next end you pick, and the panel stays open. **Shift + click**
 on a profile picks the end and applies the panel's choice at once.
 *As it is* leaves the corner's treatment alone; then OK cuts the end as
 Angle and About say.
+
+**Trim/Extend** ends several profiles at one face. The button says *Trim*.
+Click the **Tool** first: a flat face of a component, or a plane. Then click
+each **Frame Member**. A profile that passes the face gets shorter, one that
+ends before it gets longer, and its other end stays where it is. You type no
+angle: MitCad cuts each end parallel to the face, also that of a slanted
+brace. The profiles may come from both sides of the face.
+
+- The view shows each new end and how much longer or shorter the profile
+  gets (*+80 mm*, *-12.5 mm*). The panel lists the new lengths and angles.
+  Click a profile again to leave it out.
+- **End** chooses which end is cut: *Nearer to the Face*, or *Nearer to the
+  Click*, the end you clicked near.
+- **Gap** leaves that much room between the ends and the face, square to the
+  face, for example for a weld. 0 mm puts the ends flush on it.
+
+When one of the profiles cannot be cut, the panel says why, highlights it,
+and OK stays off until you leave it out. Examples are a profile that runs
+along the face, one that would have nothing left, and an end with an end cap.
+OK cuts all of them in one step, and one undo takes them all back.
+
+The ends stay on the face afterwards. When the face or a profile's sketch
+line moves, the lengths, the angles and the **Cut List** follow. To free an
+end, set its angle or its joint with **Ends**; for a profile that is not
+along a sketch line, a length typed in **Length** does it too. **Delete** in
+the Build tab lists the cut as *Trimmed End* and makes the end square again.
+A profile placed on another one is cut at its free end only.
 
 **End Cap** closes the open ends of tubes and profiles with plates. While
 the panel is open, the ends show *A* and *B* in the view. Click a
@@ -1811,14 +1881,29 @@ their total quantity, whether you copied the part or inserted it again.
 This also holds for a part that moves, such as a valve with a handle: an
 open and a closed valve are one row with the quantity 2, and each keeps
 its own position. Parts are equal when they come from the same version of
-the library, in the same size and with the same designation. An option or
-a dimension you typed makes a row of its own only when the designation
-names it. A part also gets a row of its own when you give it another
+the library, in the same size and with the same designation. An option, or
+a dimension you typed that the size leaves free, makes a row of its own only
+when the designation names it. A part also gets a row of its own when you give it another
 **Part number**, **Supplier**, **Description**, **BOM Structure** or
 material, or cut it to another length. Every view of the list, its CSV
 file and PDF, and a drawing's Bill of Materials with its balloons follow
 the same rule. Profiles and other parts placed with the Build tab keep
 their own rows; **Group identical parts** combines them.
+
+**Changed library parts.** A size in a library also sets dimensions that are
+not options, such as the head height `k` of a screw. When you give such a
+dimension another value, the part is no longer the standard one. Its row is
+named after what it was, for example *modified from ISO 4017 M5x20*, and has
+no part number, supplier page or supplier part numbers from the library. A
+**Part number** you typed stays. Parts with the same changes are one row;
+others have their own, also with **Group identical parts** on, and a project
+gives them their own part numbers. Set the dimension back to the size's
+value, or remove your value, and the standard designation and part numbers
+return. A dimension that follows a parameter of the design counts as changed
+only while its value differs. Another option, another length of a part cut to
+length and **Modeled Threads** are no such change. The same holds for a part
+inserted as a copy; MitCad does not compare copies inserted before it kept
+the size's dimensions.
 
 Switch on **Group identical parts** to combine separate components and bodies
 with equal volume, local-frame bounding-box dimensions and face count, and the
@@ -2197,7 +2282,8 @@ one step: components, bodies, and what the Build tools made.
    back. **Cancel** or Esc leaves the design as it was. Shift+click **OK** to
    delete and to keep the panel open for more.
 
-MitCad draws in red what goes. A mount without holes and screws has nothing
+MitCad draws what goes in full red with a strong outline, whatever its own
+color is. A mount without holes and screws has nothing
 of its own to color, so red lines through the mounted component show it. The
 component itself stays. The panel lists your picks, each body with its
 component. To leave one out, click its row and then **✕**. Point at a row to

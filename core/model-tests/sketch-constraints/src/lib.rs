@@ -149,3 +149,7 @@ mod sketch_handle_tips_6707_tests;
 // Dimensions whose value is a parameter's name alone, marked in the sketch
 // query (mitcad#7410).
 mod sketch_parameter_links_7410_tests;
+
+// Tangent between an arc and a spline its end is held on, inside the spline
+// (mitcad#8057, GitHub mitcad/Mitcad#2119).
+mod sketch_tangent_spline_shared_8057_tests;

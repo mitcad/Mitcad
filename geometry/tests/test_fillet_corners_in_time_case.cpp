@@ -26,7 +26,6 @@
 // file's volume (1e-5 relative, 1.4 mm3), in a time well inside the import's
 // (printed).
 
-#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -142,13 +141,13 @@ mitcad::geometry::ShapePtr rounded(const char* name, const Case& c, const std::v
   set.tangent_chain = false;
   ShapePtr result;
   std::string error;
-  const auto start = std::chrono::steady_clock::now();
+  const auto start = mitcad::test_time::WorkClock::now();
   try {
     result = fillet("F94", *c.input, {set}, true);
   } catch (const std::exception& failure) {
     error = failure.what();
   }
-  seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  seconds = (mitcad::test_time::WorkClock::now() - start).count();
   if (!result) {
     std::printf("%s: %zu edges refused after %.2f s: %s\n", name, edges.size(), seconds, error.c_str());
   }

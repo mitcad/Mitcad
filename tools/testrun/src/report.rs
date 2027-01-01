@@ -17,6 +17,9 @@ pub struct Outcome {
     /// The kind of the first attempt, for a test rerun alone after its
     /// memory limit or (a UI entry) after failing beside other UI entries.
     pub first: Option<ResultKind>,
+    /// This is the result of its rerun alone after its first attempt went
+    /// over its time limit (W-133, W-144); `note` tells it.
+    pub over_time: bool,
     /// Seconds from the run's start.
     pub start: f64,
     pub end: f64,
@@ -270,6 +273,16 @@ pub fn render(s: &Summary) -> String {
             o.name,
             o.kind.label(),
             size(o.peak)
+        );
+    }
+    for o in outcomes.iter().filter(|o| o.over_time) {
+        let _ = writeln!(
+            out,
+            "Run again after its time limit: {} {}{}: {}",
+            o.name,
+            o.kind.label(),
+            on_host(o),
+            o.note
         );
     }
     let memory = match s.mean_memory_used {

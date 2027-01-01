@@ -235,6 +235,7 @@ fn inch_lengths_drop_their_leading_zero_under_asme() {
         text: None,
         value: in_mm,
         normal: [0.0, 0.0, 1.0],
+        tolerance: None,
     };
     assert_eq!(sketch_text(&radial, inches.under(Standard::Asme)), "R.44");
     assert_eq!(sketch_text(&radial, inches), "R0.44");
@@ -257,7 +258,9 @@ fn a_retrieved_vertical_sketch_dimension_is_horizontal_under_asme() {
         along: Some([0.0, 1.0, 0.0]),
         text: None,
         value: 40.0,
+        diameter: false,
         normal: [0.0, 0.0, 1.0],
+        tolerance: None,
     };
     let iso = sketch_dimension(
         &dim,

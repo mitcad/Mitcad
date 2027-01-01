@@ -160,3 +160,46 @@ fn a_cut_the_kernel_cannot_build_from_overlapping_bodies_changes_no_body() {
         }
     }
 }
+
+/// The geometry kernel's words for a join it left apart from a body it
+/// overlaps (mitcad#8094, `whole_join` in `geometry/src/boolean.cpp`).
+const LEFT_APART: &str = "the join leaves the bodies apart though they overlap: the geometry kernel did not find where their faces cross; move, turn or resize the joined shape a little and try again";
+
+#[test]
+fn a_join_the_kernel_leaves_apart_from_an_overlapping_body_changes_no_body() {
+    let kernel = MockKernel::default();
+    let mut doc = Document::new(kernel);
+    doc.add_feature(&def(cube([0.0, 0.0], 10.0)), None).unwrap();
+    let target = history(&doc, "F1.b0");
+    doc.kernel()
+        .fail_text
+        .borrow_mut()
+        .insert("join", LEFT_APART.to_owned());
+    let mut joined = cube([8.0, 0.0], 4.0);
+    joined["operation"] = json!("join");
+    joined["participants"] = json!(["F1.b0"]);
+    let report = preview(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": joined.clone()}),
+    );
+    assert_eq!(report["status"], "error", "{report}");
+    assert!(
+        report["error"]
+            .as_str()
+            .unwrap_or_default()
+            .contains(LEFT_APART),
+        "{report}"
+    );
+    let uid = doc.add_feature(&def(joined), None).unwrap().uid;
+    for _ in 0..2 {
+        assert!(
+            matches!(doc.status(uid), Some(FeatureStatus::Failed(m)) if m.contains(LEFT_APART)),
+            "{:?}",
+            doc.status(uid)
+        );
+        assert!(doc.warnings(uid).is_empty());
+        assert_eq!(uids(&doc), ["F1.b0"]);
+        assert_eq!(history(&doc, "F1.b0"), target);
+        command(&mut doc, json!({"cmd": "recompute", "all": true}));
+    }
+}

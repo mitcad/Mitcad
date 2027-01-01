@@ -13,6 +13,7 @@
 #include "../framework/ModelMessages.hpp"
 #include "../framework/TestSync.hpp"
 #include "../mcp/LogNames.hpp"
+#include "ColorBands.hpp"
 #include "KeptInUnit.hpp"
 #include "LoudspeakerText.hpp"
 #include "PickedProbes.hpp"
@@ -336,7 +337,7 @@ CommandDef MainWindow::loudspeakerResultsCommand() {
           .withOnChange(settle)
           .withTooltip(tr("The bass of the box, its air and walls, the sound around it, or the drivers' sum")),
       noteInput(QStringLiteral("missing"),
-                [this, remedy](const CommandState& state) {
+                [remedy](const CommandState& state) {
                   InputNote note;
                   if (pageSolved(state)) {
                     return note;
@@ -570,6 +571,7 @@ CommandDef MainWindow::loudspeakerResultsCommand() {
           .withTooltip(tr("The value of the scale's last color, in the legend's unit")),
       valueInput(QStringLiteral("bands"), tr("Bands"), ValueKind::Unitless, QStringLiteral("0"))
           .withVisible(atFrequency)
+          .withStepMinimum(0.0)
           .withTooltip(tr("Flat color bands; 0 for smooth colors")),
       simulationColorScaleInput(),
       selectionInput(QStringLiteral("probe"), tr("Probes"), SelectKind::Face, 0, 1)
@@ -694,13 +696,14 @@ CommandDef MainWindow::loudspeakerResultsCommand() {
       if (fixedRange && !(most > least)) {
         return Built::failure(tr("The highest value must be above the lowest."), QStringLiteral("range_max"));
       }
-      const double bands = state.value(QStringLiteral("bands"));
+      if (const QString why = simulate::bandsProblem(state); !why.isEmpty()) {
+        return Built::failure(why, QStringLiteral("bands"));
+      }
       display.insert(QStringLiteral("view"),
                      QJsonObject{{QStringLiteral("fixed"), fixedRange},
                                  {QStringLiteral("min"), fixedRange ? least : 0.0},
                                  {QStringLiteral("max"), fixedRange ? most : 0.0},
-                                 {QStringLiteral("bands"),
-                                  std::isfinite(bands) ? static_cast<int>(std::lround(std::clamp(bands, 0.0, 64.0))) : 0}});
+                                 {QStringLiteral("bands"), simulate::bandsOf(state)}});
     }
     return Built::of(QJsonObject{{QStringLiteral("study"), simulationStudy()}, {QStringLiteral("flow"), display}});
   };

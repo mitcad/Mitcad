@@ -18,6 +18,7 @@
 #include "../files/Libraries.hpp"
 #include "../framework/Command.hpp"
 #include "../framework/Json.hpp"
+#include "../library/JunctionParts.hpp"
 #include "../library/PartOptions.hpp"
 #include "../library/PartRegions.hpp"
 #include "../mcp/LogNames.hpp"
@@ -510,7 +511,6 @@ void Catalog::refresh(const QString& role, const CommandContext& context) {
 
   // The fetched libraries' parts of the role.
   QVector<Part> fetched;
-  QString problem;
   QJsonObject request{{QStringLiteral("cmd"), QStringLiteral("library_build_candidates")},
                       {QStringLiteral("role"), libraryRole}};
   if (timber) {
@@ -526,9 +526,7 @@ void Catalog::refresh(const QString& role, const CommandContext& context) {
     request.insert(QStringLiteral("cmd"), QStringLiteral("library_search"));
     answer = libraryCommand(request);
   }
-  if (answer.contains(QStringLiteral("error"))) {
-    problem = mitcad::modelMessage(answer.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString());
-  }
+  const QString problem = libraryProblems(answer).value(0);
   // Which clones the picker reads: one per repository, removed sources'
   // left out (mitcad#1436).
   logLibraryClones(answer);
@@ -587,7 +585,7 @@ void Catalog::refresh(const QString& role, const CommandContext& context) {
   m_problems.insert(role, problem);
   m_sources = sources;
   m_byJunction.clear();
-  m_refused.clear();
+  m_notes.clear();
   m_refusals.clear();
 }
 
@@ -715,14 +713,14 @@ QString Catalog::problem(const QString& role) const {
   return m_problems.value(role);
 }
 
-QVector<Part> Catalog::forJunction(const QJsonObject& junction, QStringList* refused) {
+QVector<Part> Catalog::forJunction(const QJsonObject& junction, QStringList* notes) {
   const QString key = junctionKey(junction);
   {
     const std::lock_guard<std::mutex> lock(m_mutex);
     const auto found = m_byJunction.constFind(key);
     if (found != m_byJunction.cend()) {
-      if (refused != nullptr) {
-        *refused = m_refused.value(key);
+      if (notes != nullptr) {
+        *notes = m_notes.value(key);
       }
       return found.value();
     }
@@ -736,11 +734,8 @@ QVector<Part> Catalog::forJunction(const QJsonObject& junction, QStringList* ref
                                              {QStringLiteral("junction"), junction}});
   logLibraryClones(answer); // which clones it read (mitcad#1436)
   QVector<Part> parts;
-  QStringList nearly;
+  const QStringList told = junctionNotes(answer);
   QHash<QString, QStringList> rows;
-  if (answer.contains(QStringLiteral("error"))) {
-    nearly << mitcad::modelMessage(answer.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString());
-  }
   // A junction of two timber members (mitcad#478): member a's section.
   const QJsonArray section = junction.value(QStringLiteral("wood"))
                                  .toObject()
@@ -788,29 +783,25 @@ QVector<Part> Catalog::forJunction(const QJsonObject& junction, QStringList* ref
     const QJsonObject entry = value.toObject();
     refusals.insert(connectionPart(entry).key, QStringLiteral("%1: %2").arg(text(entry, "name"), mitcad::modelMessage(text(entry, "reason"))));
   }
-  QJsonArray unfitting = answer.value(QStringLiteral("refused_connections")).toArray();
-  for (const QJsonValue& value : answer.value(QStringLiteral("refused")).toArray()) {
-    unfitting.append(value);
+  // What does not fit is only counted for the log (mitcad#8172).
+  const QJsonObject fitting = fittingAnswer(answer);
+  qsizetype unfitting = 0;
+  for (const QString& list : {QStringLiteral("refused_connections"), QStringLiteral("refused")}) {
+    unfitting += answer.value(list).toArray().size() - fitting.value(list).toArray().size();
   }
-  for (const QJsonValue& value : std::as_const(unfitting)) {
-    const QJsonObject entry = value.toObject();
-    // {id, name, library, reason}
-    const QString name = text(entry, "name").isEmpty() ? text(entry, "id") : text(entry, "name");
-    nearly << QStringLiteral("%1 (%2): %3").arg(name, text(entry, "library"), text(entry, "reason"));
-  }
-  qInfo().noquote() << QStringLiteral("BUILD connectors for junction %1 (%2): %3 fit, %4 nearly")
+  qInfo().noquote() << QStringLiteral("BUILD connectors for junction %1 (%2): %3 fit, %4 left out")
                            .arg(text(junction, "id"), text(junction, "kind"))
                            .arg(parts.size())
-                           .arg(nearly.size());
+                           .arg(unfitting);
   const std::lock_guard<std::mutex> lock(m_mutex);
   m_byJunction.insert(key, parts);
-  m_refused.insert(key, nearly);
+  m_notes.insert(key, told);
   m_refusals.insert(key, refusals);
   for (auto it = rows.cbegin(); it != rows.cend(); ++it) {
     m_rows.insert(it.key(), it.value());
   }
-  if (refused != nullptr) {
-    *refused = nearly;
+  if (notes != nullptr) {
+    *notes = told;
   }
   return parts;
 }

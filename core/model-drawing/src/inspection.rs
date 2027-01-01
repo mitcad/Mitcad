@@ -157,6 +157,7 @@ pub fn balloon(id: u32, item: u32, target: &Bounds, offset: P2, h: f64) -> Laid 
         group: g,
         bounds,
         ends: None,
+        text_box: None,
     }
 }
 
@@ -191,6 +192,7 @@ pub fn fiducial(id: u32, item: u32, at: P2, h: f64) -> Laid {
         group: g,
         bounds,
         ends: None,
+        text_box: None,
     }
 }
 

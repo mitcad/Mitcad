@@ -39,13 +39,15 @@ measurement's `name`, `color`, `visible` and picks (`a`, `b`), and:
 
 | Field | Meaning |
 |---|---|
+| `number` | its own number in the design, given when it is added and never again: what a [link of the Notebook](app-and-agents.md#notebook) names, and what the view shows with `shows` `number`. Read only. |
+| `shows` | how the model shows it: `full` (the default), `name` (its name at its place) or `number`; `visible` false hides it. |
 | `group` | a group's name (`Manufacturing`), trimmed; left out for none. The application shows and hides a group at once and snapshots one. |
 | `plane` | the plane it lies in: `{"normal": [x, y, z]}` (a direction in the first pick's own coordinates, so that it turns with the pick's occurrence; a length's plane is turned square to its ends), with `"x"` for a note or a diameter (the direction its text runs along, likewise), or `{"pick": <pick>}`, a planar face or a datum plane it lies parallel to and follows. Left out: chosen from the picks — a length's plane is square to the coordinate axis least along it (Z, then Y, then X), or, where a planar face at a pick holds the length and is not parallel to that, the face's nearest it; a note's is its face's plane (else XY). A radius and an angle lie in the plane of their circle or rays and take no `plane`; a diameter does too unless it has one, which is its leader's (one added in a view takes the view's: a leader from outside with its text level in that plane). |
 | `line_offset` | a length's dimension line from its ends, mm, signed across the ends in the plane; left out, outside its bodies' extent in the plane ([Annotations' look](#annotations-height-colour-and-placement): 6 text heights past the bodies, stacked outside parallel lines; without a body, a quarter of the length, at least 1 mm); an angle's arc radius, more than 0 (half the distance from the corner to the nearer pick's point, else five text heights). None for a radius, a diameter or a note. |
 | `text_offset` | `[along, across]`, mm in the plane: a dimension's text from its default place (the dimension line's middle; a circle's one and a half radii out along `across` of its axis, at least three text heights past its rim; outside an angle's arc's middle, its near edge 1 mm clear of the arc); a note's (a datum's, a frame's, a hole callout's) text from its arrow's point (four and three text heights when left out). |
 | `format` | a dimension's `{"decimals"` (0 to 6; up to three without trailing zeros when left out), `"prefix"` (in place of the kind's: `Ø` for a diameter, `R` for a radius; `""` for none), `"before"`, `"after"` (own text, e.g. `4 x`, `THRU`), `"replace"` (a text in place of the value and its tolerance), and the length display of [Drawing settings that annotations follow](#drawing-settings-that-annotations-follow) (`length_display`, `fraction_precision`, `alternate_units`)`}`; left out when all are defaults. |
 | `tolerance` | a dimension's `{"type": "symmetric", "value"}` (±), `{"type": "deviations", "upper", "lower"}` (signed, upper more than lower), `{"type": "limits", "upper", "lower"}` (the same deviations written as the largest and smallest size), or `{"type": "fit", "code", "deviations"}` (an [ISO 286 code](#iso-286-fit-codes) on a length, `H7` a hole's, `g6` a shaft's, of the size as written (its range by the value rounded as shown) — a radius' of its diameter's size, with half its deviations; `deviations: true` writes them in brackets); millimetres for lengths, degrees for angles. |
-| `text` | a note's text, lines split at `\n`. |
+| `text` | a note's text, lines split at `\n`. `{Mass}`, `{Material}` and the other properties, and `{param:width}`, are filled in as on [drawings](parameters.md#properties-in-drawings-notes-and-texts), with the component of the note's pick; `label` has the words as shown, `text` as written, and `label`'s `warning` names a parameter that is not there. |
 | `at` | a note's, a datum's, a frame's or a hole callout's point as picked, in the pick's own (its component's) coordinates: the arrow follows the pick's occurrence and stays on the pick when the model changes ([A leader's point on edited geometry](#a-leaders-point-on-edited-geometry)). |
 | `letter` | a datum label's letter ([Datums and feature control frames](#datums-and-feature-control-frames)). |
 | `frame`, `on` | a feature control frame's tolerance, and the dimension or hole callout (its name) it stands under instead of a leader. |
@@ -81,7 +83,9 @@ nothing is rolled back (`Document::annotation_rolled_back`).
 **The file.** While every annotation has only the fields of the
 measurement objects (a dimension's `name`, `kind`, `color`, `visible`,
 `a`, `b`) they are written as `measurements`; once one has another
-field, all are written as `annotations`. Both are read. A file with one
+field, all are written as `annotations`. Both are read. `number` and
+`shows` are kept with the Notebook's entry of the file, so that a version that
+does not know them reads the annotations as before. A file with one
 datum letter on two labels is refused on load as an edit would refuse it
 (`annotations[1]: datum A is lettered on DatumA and on DatumB`). The
 application's Keep stores a `plane` and the places from the view.
@@ -95,7 +99,8 @@ refused; a view seen along a length; a length's drawing in its plane, its
 text and line moved, following a parameter, back to the defaults, a
 picked plane and a broken one; fit codes'
 deviations and the size range; several edited, undone, renamed, given
-other picks and deleted as one step),
+other picks and deleted as one step; how an annotation is shown and its
+number saved and read back; a note's properties filled in),
 `api::annotations::tests` (values, prefixes, decimals, own text and every
 tolerance in words, with their own decimals, a radius' fit; the layouts
 of a length, a circle, an angle and a note), `document::annotations::tests`
@@ -144,7 +149,7 @@ of a length, a circle, an angle and a note), `document::annotations::tests`
 
 | Command | Fields | Result |
 |---|---|---|
-| `edit_annotation` | `name`, or `names` of several; any of `new_name`, `kind`, `color`, `group`, `visible`, `a`, `b`, `plane`, `line_offset`, `text_offset`, `format` (only the format's fields given change), `tolerance`, `text`, `at`, `letter`, `frame` (whole), `on` (`null`: a leader again); `null` sets a field back to its default | `changed`; one undo step `Edit Distance1` / `Edit 3 annotations`, none when nothing changes |
+| `edit_annotation` | `name`, or `names` of several; any of `new_name`, `kind`, `color`, `group`, `visible`, `shows`, `a`, `b`, `plane`, `line_offset`, `text_offset`, `format` (only the format's fields given change), `tolerance`, `text`, `at`, `letter`, `frame` (whole), `on` (`null`: a leader again); `null` sets a field back to its default | `changed`; one undo step `Edit Distance1` / `Edit 3 annotations`, none when nothing changes |
 
 Several are edited without a new name or picks. A datum's new letter
 renames a datum still named by its letter (`DatumA` to `DatumD`) and
@@ -407,8 +412,9 @@ the hole's size, depth and thread:
   standard without classes alone, `Rp 1/2`, `1/2-14 NPT`; `LH` for a
   left-handed one, a custom thread's size and starts, `10x1.5 2 STARTS`)
   or `Ø` and the drill's diameter (a tapped hole's bore, its thread's
-  minor diameter), then `THRU` or `↧` and the depth (a hole to an object:
-  its wall's length); a thread along part of the wall has its depth on the
+  minor diameter), with the hole's `diameter_tolerance` when it has one
+  (`Ø6.6 H7`; not on a copy of another diameter), then `THRU` or `↧` and
+  the depth (a hole to an object: its wall's length); a thread along part of the wall has its depth on the
   first line and the drill's size and depth on the second; then the
   counterbore (`⌴ Ø11 ↧ 6.8`; a counterdrill's too) or the countersink
   (`⌵ Ø12 × 90°`). Lengths in the document's unit as the drawings write
@@ -1774,7 +1780,10 @@ refused a choice), `core/model-tests/drawing/src/arrow_side_4120_tests.rs`.
   `fractional_inches`, `feet_inches`, or `mm`, `cm`, `m`, `in`, `ft`
   (decimals in that unit, with the format's `decimals`); `null` or left
   out: its sheet's. `fraction_precision`: 2, 4, 8, 16, 32 or 64; `null`:
-  the drawing's. `alternate_units`: the length written again after its own,
+  the drawing's. `alternate_units`: `null` or left out: the drawing's
+  (`edit_drawing`'s `alternate_units`, off unless set; an annotation in the
+  3D view has none); `off`: none, whatever the drawing shows; else the
+  length written again after its own,
   in a unit (`mm`, `cm`, `m`, `in`, `ft`: up to two decimals and the unit,
   the drawing's decimal separator, no leading zero for inches under ASME)
   or a fractional display (at its Fraction Precision): `12 mm / .47 in`,
@@ -2812,6 +2821,14 @@ along no edge, so no weld can be placed` when neither whole edges nor
 runs are found, `the view shows no edge of the T joint of Rail and Post`
 when the view shows none of them.
 
+A frame's plates ([Frame plates](build.md#frame-plates)) have joints too:
+each base, end or splice plate and gusset with every member it touches, and
+two end plates that face each other, but not with what its bolts hold it
+to. Their ids are `<component>:member|<component>:plate` (a base or an end
+plate with its own member) or `<component>:plate|<component>:member`;
+`build_junctions` does not list them. A plate among `members` or `picks`
+gets the welds of its own joints, a member those of its plates too.
+
 **The model's welds** (`"from_model": true`): each Weld feature
 ([Weld](solid-features.md#weld)) that is built and whose first part the
 view shows gets the symbol its definition gives, its arrow on one of its
@@ -2827,7 +2844,8 @@ at an angle of 0) of its depth, spots as a
 spot of their diameter with their count on the arrow's joint edge, a
 stake weld as a seam of its width; an intermittent weld with its count on
 that edge, its length and pitch; on the arrow side, the other side or both
-as the weld's `side`; all around when its joint edges close; its process
+as the weld's `side`, with the weld's `contour` (none where the weld says
+none, Flush for one 0 high); all around when its joint edges close; its process
 as the tail. Sizes are in the sheet's length unit (else the design's).
 `picks` (picks of parts on the view) limits the proposal to the welds of
 those parts; `weld` and `members` are refused with `from_model`.
@@ -2870,6 +2888,7 @@ whenever the sheet is drawn, so it follows the design.
 | `parts_list` | none | the components the view shows, each once with how many of its occurrences the view shows, and the parts to buy of what it shows (purchased items of designs, a printable bearing's balls: [Purchased items of a design](linked-designs.md#purchased-items-of-a-design)); numbered |
 | `bend_table` | none | the bends of the Flat Pattern its view shows, a row per bend in the bend order ([Bend Order](sheet-metal.md#bend-order)) |
 | `balloon` | one: an edge or a face of a component's body | that component's number in a parts list, in a circle on a leader to the pick |
+| `parameter_table` | none, and no view: it is on the sheet | the design's parameters with their values ([Parameter tables on drawings](#parameter-tables-on-drawings)) |
 
 `add_drawing_annotation` takes a table's place, `at` (its upper left
 corner on the sheet, mm; needed), and `table`, its settings:
@@ -3148,7 +3167,7 @@ list numbers named; the refusals).
 
 | Command | Fields | Result |
 |---|---|---|
-| `add_drawing_annotation` | `drawing`, `view` (or `sheet` (0) for what goes on the sheet: a `text` note, a `finish` symbol, a `line`, `arc` or `rectangle`), `type` ([the types](#annotations-on-drawing-views)), `picks` (picks or sheet points), `picked_at`, `along`, `reference` (a linear dimension's edge for `parallel_to_edge` and `perpendicular_to_edge`: a pick or a sheet point on it), `at` (a sheet point: a dimension's line and text there, a leader's text, a symbol, a table's upper left corner), `on_grid`, `series` (`baseline`, `chain`), `format`, `tolerance`, `text`, `height`, `letter`, `frame`, `finish`, `weld`, `edge_break`, `terminator`, `reverse_a`, `reverse_b`, `arrows`, `table`, `balloons`, `points`, `refs`, `pen`, `width`, `pattern`, `angle`, `spacing`, `color` | `annotation` (its id), `annotations` (all of a series, a rectangle's four lines), `balloons` (a parts list's); undo step `Add dimension 3 to Drawing1`, `Add note 4 to Drawing1`, `Add 2 dimensions to Drawing1` |
+| `add_drawing_annotation` | `drawing`, `view` (or `sheet` (0) for what goes on the sheet: a `text` note, a `finish` symbol, a `line`, `arc` or `rectangle`, a `parameter_table`), `type` ([the types](#annotations-on-drawing-views)), `picks` (picks or sheet points), `picked_at`, `along`, `reference` (a linear dimension's edge for `parallel_to_edge` and `perpendicular_to_edge`: a pick or a sheet point on it), `at` (a sheet point: a dimension's line and text there, a leader's text, a symbol, a table's upper left corner), `on_grid`, `series` (`baseline`, `chain`), `format`, `tolerance`, `text`, `height`, `letter`, `frame`, `finish`, `weld`, `edge_break`, `terminator`, `reverse_a`, `reverse_b`, `arrows`, `table`, `parameter_table`, `balloons`, `points`, `refs`, `pen`, `width`, `pattern`, `angle`, `spacing`, `color` | `annotation` (its id), `annotations` (all of a series, a rectangle's four lines), `balloons` (a parts list's); undo step `Add dimension 3 to Drawing1`, `Add note 4 to Drawing1`, `Add 2 dimensions to Drawing1` |
 
 What each type takes and how it is drawn: [Annotations on drawing
 views](#annotations-on-drawing-views) and its subsections; the picks:
@@ -3164,7 +3183,7 @@ dimension, an ordinate and an angle.
 
 | Command | Fields | Result |
 |---|---|---|
-| `edit_drawing_annotation` | `drawing`, `annotation`, and what changes: `move` (`[dx, dy]`, a drag on the sheet), `shift`, `slide` (a leader's tip along its pick), `at`, `picks` (re-attached), `type` and `view` (with `picks`), `along`, `reference` (a new edge for `parallel_to_edge` and `perpendicular_to_edge`), `format` (the fields that change; `null` back to the default), `tolerance` (`null`: none), `text`, `height`, `letter`, `frame`, `finish`, `weld`, `edge_break`, `terminator`, `line_offset`, `text_offset` (`null`: the default), `arrows` (`null`: Auto), `reverse_a`, `reverse_b`, `supplementary`, `reach`, `pattern`, `color`, `hidden`, `table`, `add_missing_balloons`, `points`, `refs`, `pen`, `width`, `angle`, `spacing`; a text note's `text`, `at`, `move`, `height` | `drawing`, `annotation`, a slide's `warning`, `add_missing_balloons`' `balloons` and `unfilled`; undo step `Move dimension 3 of Drawing1` (a move alone) or `Edit dimension 3 of Drawing1` |
+| `edit_drawing_annotation` | `drawing`, `annotation`, and what changes: `move` (`[dx, dy]`, a drag on the sheet), `shift`, `slide` (a leader's tip along its pick), `at`, `picks` (re-attached), `type` and `view` (with `picks`), `along`, `reference` (a new edge for `parallel_to_edge` and `perpendicular_to_edge`), `format` (the fields that change; `null` back to the default), `tolerance` (`null`: none), `text`, `height`, `letter`, `frame`, `finish`, `weld`, `edge_break`, `terminator`, `line_offset`, `text_offset` (`null`: the default), `text_width`, `text_align` (a note's box, below), `arrows` (`null`: Auto), `reverse_a`, `reverse_b`, `supplementary`, `reach`, `pattern`, `color`, `hidden`, `table`, `parameter_table`, `add_missing_balloons`, `points`, `refs`, `pen`, `width`, `angle`, `spacing`; a text note's `text`, `at`, `move`, `height` | `drawing`, `annotation`, a slide's `warning`, `add_missing_balloons`' `balloons` and `unfilled`; undo step `Move dimension 3 of Drawing1` (a move alone) or `Edit dimension 3 of Drawing1` |
 
 Each field is described with what it sets: [Leaders and
 symbols](#leaders-and-symbols) (`slide`, `terminator`, `finish`),
@@ -3175,6 +3194,23 @@ hatches](#lines-arcs-texts-rectangles-and-hatches), [Centre marks,
 centrelines and extensions](#centre-marks-centrelines-and-extensions).
 The commands move a leader's text exactly as told; the application's drags
 ask [`drawing_snap`](#drawing_snap) first.
+
+**A note's box** (`text_width`, `text_align`; a leader note alone, refused
+in words for another type). `text_width`: 5 to 1500 mm of paper, the width
+its text is written in; `null`: as wide as its widest line. Each typed line
+is broken between words where it would be wider, measured as it is drawn
+(its height, bold and italic, the properties and parameters filled in), a
+word wider than the box between its letters; the typed breaks stay and
+`text` stays as typed. The box grows upward from the shoulder, which is as
+long as the box; the arrow's tip and the shoulder's start do not move.
+`text_align`: `left`, `center` or `right` in the box; `null`: Auto, from the
+leader's side (left of the text for a note right of its target, right of it
+for one on the left). The `drawing` query gives a note's box as `text_box`
+(its lower left and upper right corner, mm), inside its `box`; the
+application drags its outer edge. The sheet, print and every export write
+the same lines. Code: `note_lines`, `note_text_box` and `leader_text_in` in
+`core/model-drawing/src/annotate.rs`; tests:
+`core/model-tests/drawing/src/drawing_standards_8119_tests.rs`.
 
 **Re-attach** (`picks`, the drawing's Re-attach…): an annotation on a view
 takes other picks without being made again, its settings and place kept.
@@ -3656,7 +3692,7 @@ side: `app/COMMANDS-2.md`, "Shaded assembly sheets kept responsive".
 
 | Command | Fields | Result |
 |---|---|---|
-| `edit_drawing_sheet` | `drawing`, `sheet` (0), and the fields to change: `name`, `size`, `orientation`, `projection`, `title_block` (`title`, `number`, `author`, `date`, `properties`), `units`, `annotations`, `template` | `drawing`, `sheet`; undo step `Edit Sheet1 of Drawing1` |
+| `edit_drawing_sheet` | `drawing`, `sheet` (0), and the fields to change: `name`, `size`, `orientation`, `scale` ([The sheet's own scale](drawing-views.md#the-sheets-own-scale)), `projection`, `title_block` (`title`, `number`, `author`, `date`, `properties`), `units`, `annotations`, `template` | `drawing`, `sheet`; undo step `Edit Sheet1 of Drawing1` |
 
 The fields are the sheet's as `add_drawing` and `add_drawing_sheet` take
 them ([Drawings in the design](drawing-views.md#drawings-in-the-design)):
@@ -3726,7 +3762,8 @@ sheet's value, else the template's default, else the component's property
 of that name. Names are matched without their case and the spaces around
 them. Refused (`check`): an empty name, one with a brace, two of one name,
 a name a field fills in by itself (`TITLE_NAMES`: `title`, `name`,
-`drawing`, `number`, `part_number`, `description`, `author`, `date`,
+`drawing`, `number`, `part_number`, `part_name`, `sheet_part_number` (these
+two are kept in a template that had them), `description`, `author`, `date`,
 `scale`, `sheet`, `sheet_number`, `sheets`, `size`, `units`,
 `projection`, `revision`, `release`, `material`, `mass`) and a `param:`
 name. `drawing_templates` lists them in a template's data;
@@ -4624,6 +4661,66 @@ grown and shrunk, sized, filled, right-aligned and bold, moved, refusals,
 saved and read, exported). The application:
 [app/COMMANDS.md](../../../../app/COMMANDS.md#drawing-bold-italic-underline-and-custom-table-mitcad5430).
 
+## Pages of the Notebook on drawings
+
+A page of the design's [Notebook](app-and-agents.md#notebook), or one
+section of it, stands in a frame on a sheet. The sheet keeps which page it
+is and the frame; the words are read from the page on every draw, so the
+sheet follows the page, the values and the pictures it shows. It is saved
+with the drawing and is in the print and in the PDF, SVG, DXF and DWG files.
+A page can be placed on an Assembly Instructions drawing too, where it stays
+on its page like the user's own texts.
+
+- **Placed** with `add_drawing_annotation`: `type` `notebook_page`, `sheet`,
+  `at` (the frame's upper left corner) and `notebook_page`: `page` (`N1`),
+  `section` (a heading's words; left out: the whole page) and `size` (the
+  frame's `[width, height]`, 10 to 10000 mm a side; left out: 90 by 60). It
+  takes `height`, `style` and `color` as a text does, and no view, picks or
+  `text`.
+- **Changed** with `edit_drawing_annotation`: `notebook_page` with what
+  changes (`"section": null` shows the whole page; another `page` is shown
+  whole unless its section is given too), and `move`, `at`, `height`,
+  `style` and the colors as for a text. Each is one undo step. The words are
+  changed on the page.
+- **A section** is a heading with what is under it, down to the next heading
+  of its level or a higher one. It keeps its heading when the page's edit
+  words that anew. A heading that is not there, or is there twice, is
+  refused, and marked on a sheet that already shows it.
+- **Drawn** in the drawing's font at the text's height: headings larger and
+  bold, links as their names, to-dos with boxes (a question mark while to
+  check, ticked when done), values as they are now, and tables, code blocks,
+  note boxes and pictures. Lines are broken at the frame's width.
+- **What does not fit** the frame's height is left out from the first line
+  that does not, and never silently: the entry has `overflows: true` and
+  `warning`, and the sheet's `warnings` name the page. The application marks
+  it on the sheet; print and exports have no mark.
+
+The `drawing` query's entry has `type` `notebook_page`, `label`, `box` (the
+frame) and `notebook_page` with `page`, `section`, `size`, `name` and the
+page's `headings`. Pasted into another design a page is refused, since that
+design has another Notebook; a drawing copied there keeps the frame with a
+warning.
+
+Through MCP the words of a page on a sheet come only while the user has
+approved all that it shows ([What an agent reads](app-and-agents.md#notebook));
+else the entry says `"content": "pending"`, and an export of that drawing is
+refused.
+
+```json
+{"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
+ "type": "notebook_page", "at": [20, 250],
+ "notebook_page": {"page": "N1", "section": "Load test", "size": [120, 80]}}
+{"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 5,
+ "notebook_page": {"section": null, "size": [120, 160]}}
+```
+
+Code: `core/model/src/drawing/notebook_page_def.rs`,
+`core/model/src/notebook/sections.rs`,
+`core/model-drawing/src/notebook_page.rs` (the layout),
+`core/model-api/src/drawing_annotations/notebook_page.rs`,
+`app/drawings/DrawingNotebookPage.cpp`. Tests:
+`core/model-tests/drawing/src/notebook_page_tests.rs`.
+
 ## A dimension's hidden end
 
 A dimension may hide one of its ends (ISO 129-1, ASME Y14.5: a
@@ -4768,7 +4865,7 @@ application:
 ## Docked tables
 
 A hole table, a parts list (Bill of Materials) and a bend table (every
-type `is_table` names) snap onto the sheet's frame and title block while
+type `is_table` names), an inspection table and a parameter table snap onto the sheet's frame and title block while
 they are dragged, and a table dropped there stays docked: flush there as
 its rows and columns change.
 
@@ -4941,8 +5038,10 @@ application:
 A sheet template keeps, besides its frame, title block and revision
 table, the format a new table of each kind starts with on its sheets:
 `table_formats`, keyed `parts_list` (a Bill of
-Materials), `hole_table`, `bend_table` and `inspection_table` ([Inspection
-balloons and tables](#inspection-balloons-and-tables)). A format is a table's
+Materials), `hole_table`, `bend_table`, `inspection_table` ([Inspection
+balloons and tables](#inspection-balloons-and-tables)) and
+`parameter_table` ([Parameter tables on
+drawings](#parameter-tables-on-drawings)). A format is a table's
 settings (`table` of the `drawing` query's annotation) without `place`,
 with `height` (its letters', paper mm; the drawing's when left out):
 the columns and their order, `sort`, `descending`, `title`,
@@ -4967,7 +5066,7 @@ and has none.
 
 | Command | Fields | Result |
 |---|---|---|
-| `save_drawing_table_format` | `drawing`, `annotation` (a Bill of Materials, a Hole Table, a Bend Table or an Inspection Table) | `drawing`, `sheet`, `type`, `format`; the table's format kept for its kind in its sheet's copy of its template (a sheet of the simple title block takes a copy of the ISO template first, as `edit_drawing_title_block` does), replacing the kind's format; undo step `Save table format to template of Sheet1 of Drawing1` |
+| `save_drawing_table_format` | `drawing`, `annotation` (a Bill of Materials, a Hole Table, a Bend Table, an Inspection Table or a Parameter Table) | `drawing`, `sheet`, `type`, `format`; the table's format kept for its kind in its sheet's copy of its template (a sheet of the simple title block takes a copy of the ISO template first, as `edit_drawing_title_block` does), replacing the kind's format; undo step `Save table format to template of Sheet1 of Drawing1` |
 | `apply_drawing_table_format` | `drawing`, `annotation` | `drawing`, `annotation`; the table takes the template's format for its kind, every setting and its letters' height (a column format the template lacks cleared), its rows from its own view; it keeps its place, its header row put on the other side keeping its grid's lower left corner as Header Row does, and is docked only when the format is; undo step `Apply template format to Bill of Materials 3 of Drawing1`. Refused when the sheet's template keeps no format for its kind ("the sheet's template keeps no format for a Bill of Materials: …") |
 
 ```json
@@ -5192,7 +5291,7 @@ Code: `core/model-api/src/drawings.rs` (`define_added_view`,
 `core/model-tests/drawing-views/src/grid_place_5970_tests.rs`
 (`a_new_views_placing_click_is_answered_where_the_command_puts_it`,
 `a_projected_views_landing_stays_in_line_with_its_parent`). The application:
-[app/COMMANDS.md](../../../../app/COMMANDS.md#snap-to-grid-while-a-view-is-placed-and-for-viewing-arrows).
+[app/COMMANDS.md](../../../../app/COMMANDS.md#snap-to-grid-while-a-view-is-placed-and-for-viewing-arrows-mitcad5970).
 
 ## Drawing sketches
 
@@ -6161,3 +6260,68 @@ Code: `ViewPick::tangent`, `TangentPick`
 `core/model-tests/drawing-views/src/tangent_sides_7829_tests.rs`,
 `tangent_tests.rs` beside it. The application:
 [drawing-tangent-sides.md](../../../../app/command-notes/drawing-tangent-sides.md).
+
+## Parameter tables on drawings
+
+A table of the design's parameters on a sheet: an annotation of `type`
+`parameter_table`, on no view. Its rows are worked out from the parameters
+whenever the sheet is drawn, so it follows Edit Parameters. It is kept,
+saved, undone, moved, copied, pasted and duplicated with its sheet, and the
+sheet, print, PDF, SVG, DXF and DWG draw it as every table.
+
+```json
+{"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0, "type": "parameter_table",
+ "at": [20, 250], "parameter_table": {"rows": "chosen", "parameters": ["length", "material"]},
+ "table": {"columns": ["name", "value"], "title": "DATA"}}
+{"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 1,
+ "parameter_table": {"rows": "all"}}
+```
+
+- `at`: its upper left corner on the sheet, mm; needed.
+- `parameter_table`: which parameters it lists; what is given changes.
+  - `rows`: `user` (default: the user parameters, a linked design's among
+    them, as Edit Parameters lists them), `published` (those published in
+    Edit Parameters; `favorites` is read as its other name), `all` (the
+    model's own, `d1`, …, too) or `chosen`.
+  - `parameters`: the chosen parameters' names, all of them. A name the
+    design does not have is refused. Given to `add_drawing_annotation`
+    without `rows`, they are the rows. Kept while `rows` is another one.
+- `table`: the settings every table has ([Tables on drawing
+  views](#tables-on-drawing-views), [A table's columns and
+  rows](#a-tables-columns-and-rows)). `columns`: `name`, `value`,
+  `expression`, `unit`, `comment`, any of them in any order; `name`,
+  `value`, `comment` when left out. `sort`: any of the five, shown or not;
+  `name` when left out. `title`: `PARAMETERS` when left out or `null`, `""`
+  for none. Tags, origin, levels and grouping are refused.
+- `height`, `color` and `text_color` as another table's.
+
+A value is written as a text's `{param:Name}` writes it: with its unit, an
+angle in °, a text parameter's words, the drawing's Decimal Separator. The
+expression is as typed. Names, units and comments sort by their words and
+the numbers in them (`d2` before `d10`), whatever their case; values by
+their size, lengths before angles, other measures, plain numbers and texts.
+An empty cell is last either way.
+
+**Chosen parameters** are followed by name: a rename renames them in the
+table too, and a deleted one drops out of it (Undo brings it back). In a
+table pasted into another design, or a component's drawing copied with it,
+the names are that design's or the copy's, as in a text.
+
+The `drawing` query lists it with `view` null, `parameter_table` (`rows`,
+`parameters`), `table`, `columns`, `available` (each `column`, `header`,
+`default_header`), `sort`, `rows` (how many), `cells` (a row each),
+`shown_title`, `default_title`, `grid`, `table_box` and `box`; its `label`
+is its rows, `no parameters` for none. A sheet template's `table_formats`
+keeps its look as `parameter_table` ([Table formats kept in the sheet
+template](#table-formats-kept-in-the-sheet-template)); which parameters are
+listed stays each table's own.
+
+Files: a sheet's `parameter_tables`, left out where there is none; designs
+saved before are read and drawn as they were.
+
+Code: `core/model/src/drawing/parameter_table_def.rs`,
+`core/model-api/src/drawing_annotations/parameter_table.rs`,
+`PARAMETER_COLUMNS` in `core/model-leaves/src/drawing/tables_def.rs`. Tests:
+`core/model-tests/drawing/src/parameter_table_8220_tests.rs`. The
+application:
+[parameter-table.md](../../../../app/command-notes/parameter-table.md).

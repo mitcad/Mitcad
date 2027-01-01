@@ -18,7 +18,7 @@ The Sketch Palette and the 3D Sketch Palette have one too (mitcad#5804;
   row's other buttons; never a text.
 - **Words:** its tooltip's first line, which is also its accessible name,
   names the setting by the window, its page and the setting's own label
-  as Preferences shows them (*Settings: Preferences › General › Extrude
+  as Preferences shows them (*Settings: Preferences › Extrude › Extrude
   starts with*; the window is *Settings* on macOS). The second line, also
   in its accessible description, says what the setting does in a sentence
   that fits an edit too (*The operation a new extrusion starts with; the

@@ -602,6 +602,7 @@ void TestDriver::testNavigationGestureState() {
     QPointF at;
     int clicks = 0;      // picks the view reported as clicks
     int windowPicks = 0; // and as window selections
+    Selection picks;     // what the last of them took
     QMetaObject::Connection picked;
   };
   auto state = std::make_shared<State>();
@@ -612,8 +613,9 @@ void TestDriver::testNavigationGestureState() {
   state->camera = state->view->camera();
   const std::weak_ptr<State> weak = state;
   state->picked = QObject::connect(state->view.data(), &OcctViewer::picked, state->view.data(),
-                                   [weak](const Selection&, Qt::KeyboardModifiers, bool windowPick) {
+                                   [weak](const Selection& items, Qt::KeyboardModifiers, bool windowPick) {
     if (const auto alive = weak.lock()) {
+      alive->picks = items;
       ++(windowPick ? alive->windowPicks : alive->clicks);
     }
   });
@@ -746,6 +748,21 @@ void TestDriver::testNavigationGestureState() {
       check(state->windowPicks == 0 && state->clicks == 0 && held(Aspect_VKeyMouse_NONE),
             QStringLiteral("an orbit with Option released before the button picked: %1 window picks, %2 clicks "
                            "(scheme %3)").arg(state->windowPicks).arg(state->clicks).arg(number));
+    });
+    // Alt pressed and let go without a drag (mitcad#8142): a click that takes
+    // the whole body, and the view stays; the drag above picked nothing.
+    queue([state, use, key, mouse, frame, sameCamera, held, check, scheme, number] {
+      use(scheme);
+      mouse(QEvent::MouseMove, {}, Qt::NoButton, Qt::AltModifier);
+      mouse(QEvent::MouseButtonPress, {}, Qt::LeftButton, Qt::AltModifier);
+      mouse(QEvent::MouseButtonRelease, {}, Qt::NoButton, Qt::AltModifier);
+      frame();
+      key(QEvent::KeyRelease, Qt::Key_Alt, Qt::AltModifier);
+      check(state->clicks == 1 && state->windowPicks == 0 && state->picks.size() == 1 &&
+                state->picks.first().kind == SelectKind::Body && held(Aspect_VKeyMouse_NONE) &&
+                sameCamera(state->before, state->view->camera()),
+            QStringLiteral("Option + click without a drag did not pick the body: %1 clicks, %2 (scheme %3)")
+                .arg(state->clicks).arg(summarize(state->picks)).arg(number));
     });
   }
 

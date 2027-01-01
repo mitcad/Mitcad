@@ -59,6 +59,24 @@ DatumCurve curve(const geometry::CurveDescription& c) {
   return result;
 }
 
+geometry::NameList name_list(rust::Slice<const rust::String> names) {
+  geometry::NameList list;
+  for (const rust::String& name : names) {
+    list.emplace_back(std::string(name));
+  }
+  return list;
+}
+
+// An empty name for none.
+DatumBeforeMerge before_merge(const geometry::Shape::FormerFound& found, const std::string& name) {
+  DatumBeforeMerge result;
+  result.name = rust::String(name);
+  result.part = static_cast<std::size_t>(found.part);
+  result.parts = static_cast<std::size_t>(found.parts);
+  result.merge = static_cast<std::size_t>(found.merge);
+  return result;
+}
+
 } // namespace
 
 DatumSurface datum_face_geometry(const geometry::Shape& shape, rust::Str face) {
@@ -73,6 +91,31 @@ DatumVec datum_vertex_point(const geometry::Shape& shape, rust::Str vertex) {
   DatumVec result;
   result.xyz = xyz(geometry::vertex_point(shape, std::string(vertex)));
   return result;
+}
+
+rust::String datum_vertex_before_merge(const geometry::Shape& shape, rust::Str vertex,
+                                       rust::Slice<const rust::String> joined) {
+  const int found = shape.former_vertex(std::string(vertex), name_list(joined));
+  return found < 0 ? rust::String() : rust::String(shape.vertex_name(found));
+}
+
+DatumBeforeMerge datum_edge_before_merge(const geometry::Shape& shape, rust::Str edge) {
+  const geometry::Shape::FormerFound found = shape.former_edge(std::string(edge));
+  return before_merge(found, found.index < 0 ? std::string() : shape.edge_name(found.index));
+}
+
+DatumBeforeMerge datum_face_before_merge(const geometry::Shape& shape, rust::Str face) {
+  const geometry::Shape::FormerFound found = shape.former_face(std::string(face));
+  if (found.index >= 0) {
+    // (A name that means this face alone; one of a merged face's can mean
+    // others too.)
+    for (const std::string& name : shape.face_names(found.index)) {
+      if (shape.matching_faces(name) == std::vector<int>{found.index}) {
+        return before_merge(found, name);
+      }
+    }
+  }
+  return before_merge({}, {});
 }
 
 EdgeVertices datum_edge_vertices(const geometry::Shape& shape, rust::Str edge) {

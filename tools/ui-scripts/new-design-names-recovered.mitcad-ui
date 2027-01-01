@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# The start after new-design-names.mitcad-ui (mitcad#8218): the three designs
+# of the killed session are offered under their names and restored, those
+# with a file as that file. Run by tools/ui-new-design-names-test.sh.
+expect-ever '^Recovery: 3 document\(s\) found$' 30
+focus-dialog '^Recover Unsaved Work$'
+key Return
+focus-main
+expect-ever '^Recovered 261227_1530_2[.]mitcad from autosave of ' 30
+expect-ever '^Recovered bracket[.]mitcad from autosave of ' 30
+expect-ever '^Recovered 261227_1530 from autosave of ' 30
+wait-idle
+expect-document-windows 3
+focus-document-path '${MITCAD_TEST_WORK}/scratch/261227_1530_2.mitcad'
+expect-model-parameter inSecond 22 user
+focus-document-path '${MITCAD_TEST_WORK}/moved/bracket.mitcad'
+expect-model-parameter afterMove 33 user
+expect-never 'TestDriver: FAIL'

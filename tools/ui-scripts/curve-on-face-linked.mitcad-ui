@@ -4,8 +4,8 @@
 # components' faces and curves"), on curve-on-face-linked.json (Bracket:1,
 # O1, 100 mm along X, with a 60 x 40 block 20 high and CurveOnFace1, F3,
 # on its top from (2, 2, 20) to (12, 8, 20) in Bracket; the root active):
-#   1. Curve on Face in the root, Bracket's top clicked at (120, 10, 20) and
-#      (150, 30, 20) in the design: two points, the face linked from O1.
+#   1. Curve on Face in the root, Bracket's top picked, then clicked at
+#      (120, 10, 20) and (150, 30, 20) in the design: two points, the face linked from O1.
 #   2. A click on the curve half way, at (135, 20, 20), inserts a point
 #      there as point 2 of 3, between the two (not at the end).
 #   3. Start: Tangent, CurveOnFace1 clicked in O1 as its target: the start
@@ -31,6 +31,12 @@ mark
 command surface.curve_on_face
 wait-log '^Command Curve on Face started' 30
 wait-idle 30
+# The face first (mitcad#8105): this click places no point.
+mark
+click-view-point 130,15,20
+wait-log '^Curve on Face: face picked, no points$' 20
+wait-idle 30
+expect-no-log '^Curve on Face: point '
 mark
 click-view-point 120,10,20
 wait-log '^Curve on Face: point 1 at ' 20

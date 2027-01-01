@@ -91,6 +91,16 @@ int modeShapesTests() {
   CHECK(animation.frame(0.1).scale == 20.0);
   CHECK(animation.log() == QStringLiteral("Simulation animation: Vibration Mode 1, 3 vertices"));
 
+  // A path that a chart is read along moves with the shape, its start's mark
+  // too (mitcad#8145).
+  ResultsMesh read = triangle(2.0f);
+  read.scene.path = {{0.0, 0.0, 2.0}, {1.0, 0.0, 4.0}};
+  read.scene.pathAtRest = {{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}};
+  read.scene.marks.resize(1);
+  read.scene.marks[0].at = read.scene.path[0];
+  const ResultsMesh atRest = ModeAnimation(triangle(0.0f), read).frame(0.5);
+  CHECK(same(atRest.scene.path[1][2], 0.0) && same(atRest.scene.marks[0].at[2], 0.0));
+
   // Meshes of other triangles do not animate.
   ResultsMesh other = triangle(2.0f);
   other.triangles = {0, 2, 1};

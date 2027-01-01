@@ -5,7 +5,7 @@
 //! JSON commands the application uses.
 //!
 //! Each test's files go to a scratch folder of its own under
-//! `build/test-scratch/cloud` ([`scratch`]), removed when the test ends,
+//! `tmp/cloud` of the target folder ([`scratch`]), removed when the test ends,
 //! also when it fails. Set `MITCAD_KEEP_TEST_SCRATCH=1` to keep a failed
 //! test's folder for debugging (mitcad#5025).
 
@@ -79,11 +79,17 @@ mod feedback_files;
 mod library_needs_7272;
 // The piping libraries that the account may download (mitcad#7161).
 mod piping_7161;
+// The 3D views and size tables sent with a library (mitcad#8141).
+mod library_views_8141;
 
-/// Where the tests' scratch folders are made: under the build folder,
-/// never /tmp.
+/// Where the tests' scratch folders are made: in `tmp` of the target
+/// folder that this program was built in (`<target>/<profile>/deps`), as
+/// CARGO_TARGET_TMPDIR is for the tests in `tests/`; never /tmp, and never
+/// the source folder, which may be read-only.
 fn scratch_parent() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../build/test-scratch/cloud")
+    let program = std::env::current_exe().expect("the test program's path");
+    let target = program.ancestors().nth(3).expect("the target folder");
+    target.join("tmp/cloud")
 }
 
 /// The environment variable that keeps a failed test's scratch folder for
@@ -91,7 +97,7 @@ fn scratch_parent() -> PathBuf {
 /// when its guard drops, a failed assertion's too (mitcad#5025).
 const KEEP_FAILED_SCRATCH: &str = "MITCAD_KEEP_TEST_SCRATCH";
 
-/// A folder of the test's own under the build folder (never /tmp), named
+/// A folder of the test's own in [`scratch_parent`] (never /tmp), named
 /// `<name>-<process id>-<count>` and removed when the guard drops (at the
 /// end of the test, also after a failed assertion; [`KEEP_FAILED_SCRATCH`]
 /// keeps a failed test's). Its start removes the folders of the same name

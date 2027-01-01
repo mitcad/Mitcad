@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of tools/ui-scripts/combine-edit.mitcad-ui (mitcad#8058). In the root a plate 30 x 30 x 10 (F1.b0, Body1) and a peg 10 x 10 x 20 through it (F2.b0, Body2), not combined yet. Holder, placed twice (O1, and O2 100 along X), has a plate 40 x 40 x 10 (F3.b0) and a peg of its own (F4.b0); Pin (O3) is a bar (F5.b0) through Holder's second occurrence. Combine1 (F6) of Holder cuts its plate with its own peg, a plain id, and with Pin's bar where the second occurrence sees it: 1000 mm3 each."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, -100], "length": 30, "width": 30, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [10, -90], "length": 10, "width": 10, "height": 20, "operation": "new_body"}},
+  {"cmd": "create_component", "name": "Holder"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 40, "width": 40, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [5, 5], "length": 10, "width": 10, "height": 20, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "copy_occurrence", "occurrence": "O1", "transform": {"translation": [100, 0, 0]}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Pin"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [120, 20], "length": 10, "width": 10, "height": 20, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C1"},
+  {"cmd": "add_feature", "def": {"type": "combine", "target": "F3.b0", "tools": ["F4.b0", {"body": "F5.b0", "occurrence": "O3", "context": "O2"}], "operation": "cut"}},
+  {"expect": {"feature": "F6", "status": "ok"}},
+  {"expect": {"body": "F3.b0", "volume": 14000}},
+  {"cmd": "activate_component", "component": "C0"}
+]

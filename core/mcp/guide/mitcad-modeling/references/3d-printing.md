@@ -295,5 +295,5 @@ The design rules are paraphrased and adapted to MitCad. No source images
 or direct quotations are reproduced.
 
 - Main reference: Rahix, [Design for 3D-Printing](https://blog.rahix.de/design-for-3d-printing/).
-- Complementary reference: Prusa Knowledge Base, [Modeling with 3D printing in mind](https://help.prusa3d.com/article/modeling-with-3d-printing-in-mind_164135).
-- Complementary reference: Protolabs Network (Hubs), [How to design parts for FDM 3D printing](https://www.hubs.com/knowledge-base/how-design-parts-fdm-3d-printing/).
+- Complementary references: general guides to modelling and designing
+  parts for FDM printing.

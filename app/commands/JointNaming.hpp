@@ -36,7 +36,8 @@ void addKindFollowing(QJsonObject& command, KindNaming which);
 // Preferences > Assembly's four check boxes, two by two in `box` (Joints
 // on the left, Motion Links on the right; each one's second under its
 // first, indented, so the page takes two rows: it fits a 1366 x 768
-// screen), checked as saved. A second is enabled only while its first is
+// screen; Motion Links under Joints in a narrow Preferences dialog),
+// checked as saved. A second is enabled only while its first is
 // checked.
 struct KindNamingChecks {
   QWidget* box = nullptr;

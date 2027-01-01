@@ -614,7 +614,10 @@ if(DEFINED RUNNER AND NOT DEFINED DESIGN)
   # A deadline of its own, F3D_DESIGN_PART_MARGIN seconds before ctest's
   # TIMEOUT ends it (mitcad#5073): the runner then ends the designs still
   # running and starts no more, and this part names each of them with its
-  # time so far and its check time. Ended by ctest instead, a part showed
+  # time so far and its check time. The time in which the designs waited for
+  # a processor does not count, up to three times the deadline (W-145), as
+  # the test runner counts the part's TIMEOUT (tools/testrun/src/limit.rs).
+  # Ended by ctest instead, a part showed
   # only the designs before the first one still running (the runner prints
   # them in the list's order) and "Timeout", which was taken for dev's own
   # failure and skipped.
@@ -640,8 +643,10 @@ if(DEFINED RUNNER AND NOT DEFINED DESIGN)
   math(EXPR run_seconds "${run_end} - ${run_start}")
   # Each design that did not pass, named with why (mitcad#5073): its first
   # problem, or that the part's deadline ended it or came before it started.
-  # Out of time: the deadline came (in whole seconds) and a design had not
-  # ended, not a run that ended just before it.
+  # Out of time: the runner says by its exit status 3 that its deadline came,
+  # and a design had not ended. Not by the seconds the run took: the runner
+  # leaves out the wait for a processor, so on a full node a run may take
+  # longer than the deadline without its deadline having come (W-627).
   set(unfinished 0)
   foreach(id IN LISTS listed_ids)
     set(state_${id} "")
@@ -653,7 +658,7 @@ if(DEFINED RUNNER AND NOT DEFINED DESIGN)
     endif()
   endforeach()
   set(out_of_time FALSE)
-  if(deadline GREATER 0 AND run_seconds GREATER_EQUAL deadline AND unfinished GREATER 0)
+  if(deadline GREATER 0 AND status STREQUAL "3" AND unfinished GREATER 0)
     set(out_of_time TRUE)
   endif()
   set(named 0)
@@ -691,8 +696,9 @@ if(DEFINED RUNNER AND NOT DEFINED DESIGN)
     endif()
   endforeach()
   if(out_of_time)
-    string(CONCAT out_of_time_line "the part ran out of its time: stopped after ${run_seconds} s at its own deadline, "
-                  "${F3D_DESIGN_PART_MARGIN} s before its TIMEOUT of ${TIMEOUT} s (${part_budget})")
+    string(CONCAT out_of_time_line "the part ran out of its time: stopped after ${run_seconds} s at its own deadline of "
+                  "${deadline} s, the wait for a processor not counted, ${F3D_DESIGN_PART_MARGIN} s before its TIMEOUT "
+                  "of ${TIMEOUT} s (${part_budget})")
     list(APPEND problems "${out_of_time_line}")
   elseif(NOT status EQUAL 0 AND named EQUAL 0)
     list(APPEND problems "a design${part_name} failed (FAILED lines above), or ${RUNNER} could not run them (exit ${status})")

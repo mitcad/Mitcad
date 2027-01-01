@@ -46,7 +46,7 @@
 //! The JSON commands (`core/model-api/src/reference/linked-designs.md`, "Library Manager
 //! and the Community library"): `community_groups`, `library_components`,
 //! `library_info`, `my_libraries`, `library_placement`, `library_changes`,
-//! `library_submit` and `community_library_fetch`. A web page's link to a
+//! `library_views`, `library_submit` and `community_library_fetch`. A web page's link to a
 //! component (`mitcad://library/insert`, [`crate::link`], mitcad#6182) is
 //! looked up by [`link_target`].
 
@@ -69,6 +69,7 @@ use serde_json::{Value, json};
 use crate::community::{has_account, json_of, public};
 use crate::error::{CloudError, ErrorClass, Result};
 use crate::http::{Service, encode};
+use crate::library_views;
 use crate::session;
 use crate::turns;
 use crate::types::Role;
@@ -840,7 +841,8 @@ fn read_manifest(dir: &Path) -> Result<Manifest> {
 
 /// The files of a library folder that make its version: the manifest, the
 /// index of its designs when it has one (mitcad#6102), its licence's text,
-/// each component's design and previews.
+/// each component's design and previews, each connection's preview
+/// (mitcad#8177).
 fn library_files(dir: &Path, manifest: &Manifest) -> Vec<String> {
     let mut paths = vec![LIBRARY_MANIFEST.to_owned()];
     if dir.join(LIBRARY_INDEX).is_file() {
@@ -851,17 +853,20 @@ fn library_files(dir: &Path, manifest: &Manifest) -> Vec<String> {
             paths.push(licence.to_owned());
         }
     }
+    let mut add = |path: &str| {
+        if !path.is_empty() && !paths.iter().any(|p| p == path) {
+            paths.push(path.to_owned());
+        }
+    };
     for component in &manifest.components {
-        let mut add = |path: &str| {
-            if !path.is_empty() && !paths.iter().any(|p| p == path) {
-                paths.push(path.to_owned());
-            }
-        };
         add(&component.path);
         add(&component.preview);
         for preview in component.row_previews.values() {
             add(preview);
         }
+    }
+    for connection in &manifest.connections {
+        add(text(connection, "preview").unwrap_or_default());
     }
     paths
 }
@@ -869,12 +874,21 @@ fn library_files(dir: &Path, manifest: &Manifest) -> Vec<String> {
 /// What a new version of the library in `dir` changes against the last
 /// approved one (`approved`: its snapshot, None for a library never
 /// approved): components `added`, `removed` and `changed` (by their ids;
-/// changed: their manifest entry or a file of theirs), and the library's
-/// `fields` that changed.
+/// changed: their manifest entry or a file of theirs), the ready
+/// `connections` of slot profiles likewise (mitcad#8177, each its `id` and
+/// `name`; changed: their manifest entry or their picture), and the
+/// library's `fields` that changed.
 pub fn changes(dir: &Path, manifest: &Manifest, approved: Option<&Value>) -> Value {
+    let named = |connection: &Value| -> Value {
+        let id = text(connection, "id").unwrap_or_default();
+        json!({"id": id, "name": text(connection, "name").unwrap_or(id)})
+    };
     let Some(approved) = approved else {
         let added: Vec<&str> = manifest.components.iter().map(|c| c.id.as_str()).collect();
-        return json!({"added": added, "removed": [], "changed": [], "fields": [], "base_version": ""});
+        let connections: Vec<Value> = manifest.connections.iter().map(named).collect();
+        return json!({"added": added, "removed": [], "changed": [],
+                      "connections": {"added": connections, "removed": [], "changed": []},
+                      "fields": [], "base_version": ""});
     };
     let before: Manifest = serde_json::from_value(approved["manifest"].clone()).unwrap_or_default();
     let hashes: BTreeMap<&str, &str> = approved["files"]
@@ -913,6 +927,28 @@ pub fn changes(dir: &Path, manifest: &Manifest, approved: Option<&Value>) -> Val
         .filter(|c| manifest.component(&c.id).is_none())
         .map(|c| c.id.as_str())
         .collect();
+    let connection_of = |list: &[Value], id: Option<&str>| -> Option<Value> {
+        list.iter().find(|c| text(c, "id") == id).cloned()
+    };
+    let mut connections_added = Vec::new();
+    let mut connections_changed = Vec::new();
+    for connection in &manifest.connections {
+        match connection_of(&before.connections, text(connection, "id")) {
+            None => connections_added.push(named(connection)),
+            Some(old) => {
+                let picture = text(connection, "preview").unwrap_or_default();
+                if old != *connection || file_changed(picture) {
+                    connections_changed.push(named(connection));
+                }
+            }
+        }
+    }
+    let connections_removed: Vec<Value> = before
+        .connections
+        .iter()
+        .filter(|c| connection_of(&manifest.connections, text(c, "id")).is_none())
+        .map(named)
+        .collect();
     let mut fields = Vec::new();
     if before.name != manifest.name {
         fields.push("name");
@@ -929,7 +965,10 @@ pub fn changes(dir: &Path, manifest: &Manifest, approved: Option<&Value>) -> Val
     if before.authors != manifest.authors {
         fields.push("authors");
     }
-    json!({"added": added, "removed": removed, "changed": changed, "fields": fields,
+    json!({"added": added, "removed": removed, "changed": changed,
+           "connections": {"added": connections_added, "removed": connections_removed,
+                           "changed": connections_changed},
+           "fields": fields,
            "base_version": approved["version"]["version"].as_str().unwrap_or("")})
 }
 
@@ -1021,21 +1060,10 @@ pub(crate) fn in_service_words(error: CloudError, codes: &[&str]) -> CloudError 
     }
 }
 
-/// `library_submit`: the library in `dir` sent to the Community library as
-/// a new version, in review. Its files are copied into the working copy
-/// `stage` (made the first time, a public project with the library's
-/// name and licence in `parent_id`, else the account's personal space),
-/// uploaded, and the project's files sent with `notes`.
-fn submit_command(service: &Service, command: &Value, control: Option<&Control>) -> Result<Value> {
-    let dir = PathBuf::from(needed(command, "dir")?);
-    let stage = PathBuf::from(needed(command, "stage")?);
-    let notes: String = text(command, "notes")
-        .unwrap_or("")
-        .chars()
-        .take(4000)
-        .collect();
-    let manifest = read_manifest(&dir)?;
-    let missing = submit_problems(&manifest);
+/// What sending a library needs before anything is made or sent: a library
+/// that lacks nothing, and an account.
+fn ready_to_send(service: &Service, manifest: &Manifest) -> Result<()> {
+    let missing = submit_problems(manifest);
     if let Some(first) = missing.first() {
         return Err(CloudError::invalid(first.clone()).with_detail(json!({"missing": missing})));
     }
@@ -1045,6 +1073,38 @@ fn submit_command(service: &Service, command: &Value, control: Option<&Control>)
             "sending a library to the Community library needs a MitCad Cloud account",
         ));
     }
+    Ok(())
+}
+
+/// `library_views`: the designs of the library in `dir` whose 3D view has to
+/// be made before `library_submit` (mitcad#8141,
+/// [`library_views::needed_views`]). Refused for what a submit would be.
+fn views_command(service: &Service, command: &Value) -> Result<Value> {
+    let dir = PathBuf::from(needed(command, "dir")?);
+    let stage = PathBuf::from(needed(command, "stage")?);
+    let manifest = read_manifest(&dir)?;
+    ready_to_send(service, &manifest)?;
+    library_views::needed_views(service, &dir, &stage, &manifest)
+}
+
+/// `library_submit`: the library in `dir` sent to the Community library as
+/// a new version, in review. Its files are copied into the working copy
+/// `stage` (made the first time, a public project with the library's
+/// name and licence in `parent_id`, else the account's personal space),
+/// uploaded, and the project's files sent with `notes`, each component's
+/// table of sizes and the 3D views given (`views`) or sent before
+/// ([`crate::library_views`]).
+fn submit_command(service: &Service, command: &Value, control: Option<&Control>) -> Result<Value> {
+    let dir = PathBuf::from(needed(command, "dir")?);
+    let stage = PathBuf::from(needed(command, "stage")?);
+    let notes: String = text(command, "notes")
+        .unwrap_or("")
+        .chars()
+        .take(4000)
+        .collect();
+    let manifest = read_manifest(&dir)?;
+    ready_to_send(service, &manifest)?;
+    let views = library_views::given(command, &manifest)?;
     // The library's project: the working copy kept for it, or a new one.
     let mut copy = match WorkingCopy::find(&stage) {
         Ok(copy) if copy.root == stage && copy.state.project_id.is_some() => copy,
@@ -1124,7 +1184,15 @@ fn submit_command(service: &Service, command: &Value, control: Option<&Control>)
         )
         .with_detail(json!({"status": workcopy::status_json(&copy)})));
     }
-    let body = json!({"notes": notes});
+    // What the service cannot read in the files (mitcad#8141).
+    let space = copy.state.space_id.clone();
+    let components =
+        library_views::components(service, (&dir, &stage, &space), &manifest, &views, control)?;
+    turns::stop_when_cancelled(control)?;
+    let mut body = json!({"notes": notes});
+    if !components.body.is_empty() {
+        body["components"] = json!(components.body);
+    }
     let library = session::with_api(service, |api| {
         api.post_json(
             &format!(
@@ -1142,6 +1210,8 @@ fn submit_command(service: &Service, command: &Value, control: Option<&Control>)
         "root": copy.root.to_string_lossy(),
         "queued": queued,
         "uploaded": uploaded,
+        "views": components.views,
+        "tables": components.tables,
     }))
 }
 
@@ -1344,6 +1414,7 @@ pub(crate) fn command(name: &str, command: &Value, control: Option<&Control>) ->
         }
         "library_placement" => placement_command(&service, command),
         "library_changes" => changes_command(&service, command),
+        "library_views" => views_command(&service, command),
         "library_submit" => submit_command(&service, command, control),
         "community_library_fetch" => fetch_command(&service, command, control),
         _ => Err(CloudError::invalid(format!(

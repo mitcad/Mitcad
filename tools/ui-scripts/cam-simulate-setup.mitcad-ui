@@ -12,7 +12,9 @@
 #   4. both selected, Pulley Bottom's toolpath out of date: asked before
 #      Generate is offered; Cancel generates and plays nothing and leaves
 #      the player as it was; Pulley Bottom chosen is generated and played;
-#   5. the only setup left plays without a question or a selection; with no
+#   5. a Contour's Slot Feedrate and Feed Reduction typed in its panel, and
+#      Simulate's Color by Feed with its scale, off at first (mitcad#8014);
+#   6. the only setup left plays without a question or a selection; with no
 #      setup the command is off.
 wait-idle
 
@@ -111,7 +113,50 @@ button '^Generate$'
 wait-log '^CAM Simulate of Pulley Bottom goes on after Generate$' 60
 wait-log '^CAM player: Pulley Bottom, 1 operations, [1-9][0-9]* moves, ' 60
 
-# 5. One setup, then none.
+# 5. A Contour's Slot Feedrate and Color by Feed (mitcad#8014).
+mark
+model-command '{"cmd":"cam_operation_add","setup":"Pulley Top","operation":{"name":"Slot","kind":{"type":"contour","side":"on"},"tool":1,"inputs":[{"kind":"region","sketch":"F1","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],"depths":{"bottom":-4}}}'
+wait-log '^CAM states: .*Slot not_generated' 30
+wait-idle
+mark
+dblclick-logged '^Browser Root/CAM/Pulley Top/Slot at '
+wait-log '^Editing CAM operation Slot with '
+wait-log '^Panel Contour input slot_feedrate at [0-9]+,[0-9]+$' 10
+expect-no-log '^Panel Contour input feed_reduction at [0-9]+,[0-9]+$'
+type-in '^Panel Contour input slot_feedrate at [0-9]+,[0-9]+$' '400 mm'
+wait-log '^Panel Contour input feed_reduction at [0-9]+,[0-9]+$' 10
+qt-choice input_feed_reduction 'By engagement'
+wait-idle
+key Return
+wait-log '^CAM operation edited: Slot in Pulley Top$' 60
+expect-model-text '{"query":"cam_operations","setup":"Pulley Top"}' 'operations.2.slot_feedrate' '^400'
+expect-model-text '{"query":"cam_operations","setup":"Pulley Top"}' 'operations.2.feed_reduction' '^by_engagement$'
+# Finish in the panel generates the toolpath by itself; the state is logged only
+# when it changes, so it is looked for since the panel opened.
+wait-log '^CAM states: .*Slot up_to_date' 60
+wait-log '^CAM generate Pulley Top: .*Slot up_to_date, [1-9][0-9]* moves, ' 60
+wait-idle
+mark
+click-logged '^Browser Root/CAM/Pulley Top at '
+wait-log '^Browser selected: Root/CAM/Pulley Top$'
+mark
+command make.cam_simulate
+wait-log '^CAM player: Pulley Top, 3 operations, [1-9][0-9]* moves, ' 60
+expect-no-log '^CAM colors by feed: [0-9]'
+expect-widget-property camPlayerFeedScale visible false
+mark
+button '.*' camPlayerDisplay
+popup 'Color by Feed'
+wait-log '^CAM colors by feed: 300 mm/min #[0-9a-f]{6}; .*743 mm/min #[0-9a-f]{6}; .*1000 mm/min #[0-9a-f]{6}$'
+expect-log '^CAM toolpath overlay: .*; by feed in [0-9]+ colors'
+expect-widget-property camPlayerFeedScale visible true
+mark
+button '.*' camPlayerDisplay
+popup 'Color by Feed'
+wait-log '^CAM colors by feed: none$'
+expect-widget-property camPlayerFeedScale visible false
+
+# 6. One setup, then none.
 mark
 model-command '{"cmd":"cam_setup_delete","setup":"Pulley Top"}'
 wait-log '^CAM states: Pulley Bottom: Face Bottom up_to_date$' 30

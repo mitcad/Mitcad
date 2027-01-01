@@ -37,7 +37,10 @@
 #     at x = 7 through a column of 8: 640 mm², 288 mm; Floating; the view
 #     zoomed out until the arrow is clear of the floating rows): three drags of the
 #     Distance arrow back and forth across them each end at the plane
-#     dragged to with its numbers after the view, with the same handoff;
+#     dragged to with its numbers after the view, with the same handoff, and
+#     while the arrow is held the view follows it to every plane although a
+#     cut runs (mitcad#8164: the stand-in, which the drags above keep off to
+#     look at the rounds' own frames: MITCAD_TEST_SECTION_STAND_IN_MS);
 #     the app's resident memory after the third settled cut is within
 #     100 MB of that after the first, and Escape leaves the blocks whole.
 #
@@ -175,7 +178,7 @@ arrow_in_open_view() {
 # of the Distance arrow back and forth across them, then Escape
 # (Floating).
 many_bodies() {
-  local i j k first after
+  local i j k first after followed
   echo "=== Section Analysis follows drags across many bodies"
   {
     echo "["
@@ -215,6 +218,10 @@ many_bodies() {
     else
       hold_and_move "Manipulator Section Analysis offset" 20 -3 0
     fi
+    ui_sync
+    followed=$(since | sed -n 's/^Section stand-in at \({"plane":.*}\): shown in .*/\1/p' | sort -u | wc -l)
+    [ "$followed" -ge 3 ] ||
+      ui_fail "many bodies, drag $i: the view followed the held arrow to $followed planes while a cut ran (at least 3 expected)"
     let_go
     ui_expect_new "Panel Section Analysis: the section's drag ended" "many bodies: drag $i ended"
     ends_at_dragged_plane "many bodies, drag $i"
@@ -244,7 +251,7 @@ follow() {
   echo "=== Section Analysis follows a drag, $name"
   "$CLI" run "$WORK/model.json" --save "$WORK/blocks-$name.mitcad" > "$WORK/cli-$name.log" 2>&1 ||
     { cat "$WORK/cli-$name.log"; ui_fail "mitcad-cli"; }
-  MITCAD_TEST_SECTION_DELAY_MS=400 ui_start_app "$@" --open "$WORK/blocks-$name.mitcad"
+  MITCAD_TEST_SECTION_DELAY_MS=400 MITCAD_TEST_SECTION_STAND_IN_MS=60000 ui_start_app "$@" --open "$WORK/blocks-$name.mitcad"
   ui_step "fit (F6)"                       ui_key F6
   ui_expect_log "Bodies shown: " "$name: the blocks shown"
   ui_mark

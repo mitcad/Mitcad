@@ -17,6 +17,7 @@
 use mitcad_vec3::{self as v3, Vec3};
 
 use crate::mesh::Mesh;
+use crate::surface::Values;
 
 /// The eight linear tetrahedra of a tet10 by its local nodes (corners 0
 /// to 3, then the mid nodes of the edges (0, 1), (1, 2), (0, 2), (0, 3),
@@ -32,23 +33,28 @@ const PIECES: [[usize; 4]; 8] = [
     [6, 8, 7, 4],
 ];
 
-/// The triangles where `values` (one per node of `mesh`) equals `level`,
-/// with the nodes at `places` (one per node: where they are drawn). A
-/// piece with every node at the level, or a value that is not finite,
-/// adds nothing.
-pub fn iso_surface(mesh: &Mesh, values: &[f64], places: &[Vec3], level: f64) -> Vec<[Vec3; 3]> {
+/// The triangles where `values` (one per node of `mesh`, or each element's
+/// own at its nodes) equals `level`, with the nodes at `places` (one per node:
+/// where they are drawn). A piece with every node at the level, or a value
+/// that is not finite, adds nothing.
+pub fn iso_surface<'a>(
+    mesh: &Mesh,
+    values: impl Into<Values<'a>>,
+    places: &[Vec3],
+    level: f64,
+) -> Vec<[Vec3; 3]> {
+    let values = values.into();
     let mut triangles = Vec::new();
-    if values.len() != mesh.nodes.len() || places.len() != mesh.nodes.len() || !level.is_finite() {
+    if !values.fit(mesh) || places.len() != mesh.nodes.len() || !level.is_finite() {
         return triangles;
     }
-    for element in &mesh.elements {
+    for (number, element) in mesh.elements.iter().enumerate() {
         for piece in PIECES {
-            let nodes = piece.map(|local| element.nodes[local]);
-            let v = nodes.map(|node| values[node]);
+            let v = piece.map(|local| values.at(mesh, number, local));
             if v.iter().any(|value| !value.is_finite()) {
                 continue;
             }
-            let p = nodes.map(|node| places[node]);
+            let p = piece.map(|local| places[element.nodes[local]]);
             cut_piece(&p, &v, level, &mut triangles);
         }
     }

@@ -214,12 +214,19 @@ QString dropEstimateText(const QJsonObject& solve) {
                                        "Solving takes less than a second: %1 of the impact in %2 steps.")
         .arg(end, steps);
   }
+  if (solve.value(QStringLiteral("automatic")).toBool()) {
+    //: %1 a time of the clock ("12 min"), %2 the longest time solved ("1.3 ms"), %3 a number of steps.
+    return QCoreApplication::translate("SimulationDrop",
+                                       "Solving takes up to about %1, less when the impact is over sooner: "
+                                       "%2 of the impact in %3 steps.")
+        .arg(durationText(seconds.toDouble()), end, steps);
+  }
   //: %1 a time of the clock ("12 min"), %2 the time of the impact that is solved ("1.3 ms"), %3 a number of steps.
   return QCoreApplication::translate("SimulationDrop", "Solving takes about %1: %2 of the impact in %3 steps.")
       .arg(durationText(seconds.toDouble()), end, steps);
 }
 
-QString dropSolvingText(const QString& study, double fraction, double elapsed, double estimate) {
+QString dropSolvingText(const QString& study, double fraction, double elapsed, double estimate, bool automatic) {
   const double done = std::clamp(fraction, 0.0, 1.0);
   const QString percent = QString::number(static_cast<int>(std::floor(100.0 * done)));
   double left = estimate > 0.0 ? estimate * (1.0 - done) : -1.0;
@@ -234,6 +241,12 @@ QString dropSolvingText(const QString& study, double fraction, double elapsed, d
     //: %1 the study, %2 the percent of the solve done.
     return QCoreApplication::translate("SimulationDrop", "Solving %1: %2%, less than a second left")
         .arg(study, percent);
+  }
+  if (automatic) {
+    // Both ways the time left is until the planned end.
+    //: %1 the study, %2 the percent of the solve done, %3 a time with its unit ("3 min").
+    return QCoreApplication::translate("SimulationDrop", "Solving %1: %2%, up to about %3 left")
+        .arg(study, percent, durationText(left));
   }
   //: %1 the study, %2 the percent of the solve done, %3 a time with its unit ("3 min").
   return QCoreApplication::translate("SimulationDrop", "Solving %1: %2%, about %3 left")

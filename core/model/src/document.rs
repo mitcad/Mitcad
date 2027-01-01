@@ -237,6 +237,7 @@ use crate::features::{
 use crate::ids::{BodyUid, ComponentUid, EntityUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::links::OccurrenceLinkExt;
+use crate::model_table::ModelTable;
 use crate::monitor::RecomputeMonitor;
 use crate::parameters::{ParamId, ParameterError, Parameters, fits_slot, slot_unit, unit_for};
 use crate::profile::{ProfileRegion, SketchFrame};
@@ -299,6 +300,11 @@ fn is_automatic_name(name: &str) -> bool {
     })
 }
 
+/// What can still refuse an edit once its result is there
+/// ([`Document::apply_checked`]).
+pub(crate) type EditCheck<'a, S> =
+    &'a mut dyn FnMut(&DocState, &Recomputed<S>) -> Result<(), ModelError>;
+
 /// The definition state: everything a design file saves.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DocState {
@@ -325,7 +331,12 @@ pub struct DocState {
     /// How large construction planes and axes are drawn, mm, where set by
     /// their resize handles (mitcad#1748; `document/browser.rs`): display
     /// only, the datum's geometry does not change.
-    pub datum_display_sizes: BTreeMap<FeatureUid, f64>,
+    pub datum_display_sizes: BTreeMap<FeatureUid, crate::features::construction::DisplaySize>,
+    /// How far the drawing of a construction plane is moved from where it
+    /// is fitted, mm along the plane's x and y axes, where its move or
+    /// resize handles set it (mitcad#8084; `document/browser.rs`): display
+    /// only.
+    pub datum_display_offsets: BTreeMap<FeatureUid, [f64; 2]>,
     /// The construction planes and axes the application draws at a size on
     /// the screen instead of in millimetres (Keep Screen Size, mitcad#4634;
     /// `document/browser.rs`): display only, their display size is kept for
@@ -447,6 +458,9 @@ pub struct DocState {
     /// The number of the next comment's id: one past the largest ever
     /// used, so that an id is never given again.
     pub next_comment: u32,
+    /// The Notebook (mitcad#8137, `document/notebook.rs`): the pages with the
+    /// to-dos' lines, Named Places and files.
+    pub notebook: crate::notebook::Notebook,
     /// The number of the next image attached to a comment or a reply
     /// (mitcad#2011): one past the largest ever used.
     pub next_attachment: u32,
@@ -578,6 +592,19 @@ pub struct DocState {
     /// (mitcad#7754, `document/feature_folders.rs`): organization only, a
     /// name by feature; one in none is not listed.
     pub feature_folders: BTreeMap<FeatureUid, String>,
+    /// The components with options that do not build now, as they last built
+    /// (mitcad#7978, `document/linked_faces/built.rs`), by the derived part that
+    /// makes each: what the names of their faces are followed from when they
+    /// build again. Their designs stay in `library_sources` until then.
+    pub built_parts: BTreeMap<FeatureUid, BuiltPart>,
+    /// What linked components took beyond their designs' files (mitcad#8165,
+    /// `document/link_rebuilds.rs`): Update All Links took what those designs
+    /// link in turn, too.
+    pub linked_through: BTreeMap<ComponentUid, LinkedThrough>,
+    /// The order given to the folders of the browser's lists (mitcad#8211,
+    /// `document/folder_order.rs`), by component; only of lists whose folders
+    /// were reordered.
+    pub folder_order: FolderOrder,
 }
 
 impl Default for DocState {
@@ -592,6 +619,7 @@ impl Default for DocState {
             assembly: Assembly::default(),
             feature_visibility: BTreeMap::new(),
             datum_display_sizes: BTreeMap::new(),
+            datum_display_offsets: BTreeMap::new(),
             datum_screen_sizes: BTreeSet::new(),
             named_views: Vec::new(),
             display: DisplayState::default(),
@@ -628,6 +656,7 @@ impl Default for DocState {
             feature_index: Default::default(),
             comments: Vec::new(),
             next_comment: 1,
+            notebook: Default::default(),
             next_attachment: 1,
             print_plates: Vec::new(),
             filament_changes: Vec::new(),
@@ -667,6 +696,9 @@ impl Default for DocState {
             linked_parameters: BTreeMap::new(),
             timeline_entries: Default::default(),
             feature_folders: BTreeMap::new(),
+            built_parts: BTreeMap::new(),
+            linked_through: BTreeMap::new(),
+            folder_order: BTreeMap::new(),
         }
     }
 }
@@ -1138,6 +1170,8 @@ impl DocState {
         if let FeatureDef::BoundLength(bound) = &resolved {
             crate::features::bound_length::settle_parameter(params, bound.parameter, owner)
                 .map_err(invalid)?;
+            let cut = bound.trim.iter().flat_map(|trim| trim.measured());
+            crate::features::end_trim::settle(params, cut, owner).map_err(invalid)?;
         }
         // So is a measured parameter's (mitcad#4708).
         if let FeatureDef::MeasuredParameter(measured) = &resolved {
@@ -1210,10 +1244,14 @@ impl DocState {
         // An extrusion up to an object of a design saved before MitCad 0.97
         // keeps the way it went when it is edited (mitcad#7491).
         if let FeatureDef::Extrude(extrude) = &mut resolved {
-            extrude.settle_direction(match old {
+            let before = match old {
                 Some(FeatureDef::Extrude(before)) => Some(before),
                 _ => None,
-            });
+            };
+            extrude.settle_direction(before);
+            // And one of a whole face that an older design named by a piece
+            // keeps finding it while the face is the same (W-847).
+            extrude.settle_whole_face(before);
         }
         // A sweep of a design saved then keeps its faces too (mitcad#7741).
         if let FeatureDef::Sweep(sweep) = &mut resolved {
@@ -1372,21 +1410,24 @@ impl DocState {
             if affected.contains(&entry.uid) {
                 continue;
             }
-            if entry
-                .def
-                .info()
-                .references()
-                .features
-                .iter()
-                .any(|f| affected.contains(f))
-                || crate::joints::referenced_occurrences(&entry.def)
-                    .iter()
-                    .any(|uid| {
-                        self.assembly
-                            .occurrence(*uid)
-                            .and_then(|o| o.pattern.as_ref())
-                            .is_some_and(|p| affected.contains(&p.feature))
-                    })
+            // (An end cut to a face stays without it, mitcad#8196.)
+            let (named, occurrences) = match &entry.def {
+                FeatureDef::EdgeFrame(frames) => (
+                    frames.line_references().features,
+                    frames.occurrence.0.clone(),
+                ),
+                def => (
+                    def.info().references().features,
+                    crate::joints::referenced_occurrences(def),
+                ),
+            };
+            if named.iter().any(|f| affected.contains(f))
+                || occurrences.iter().any(|uid| {
+                    self.assembly
+                        .occurrence(*uid)
+                        .and_then(|o| o.pattern.as_ref())
+                        .is_some_and(|p| affected.contains(&p.feature))
+                })
                 || entry.def.active_cut_scope().is_some_and(|scope| {
                     self.features
                         .iter()
@@ -1517,15 +1558,21 @@ impl DocState {
                     def.dimensions.iter().filter_map(|d| d.reference).collect()
                 }
                 // A bound length keeps its own reference (mitcad#375).
-                Some(FeatureDef::BoundLength(def)) => BTreeSet::from([def.parameter]),
+                // With what it measures of its cut to a face (mitcad#8196).
+                Some(FeatureDef::BoundLength(def)) => std::iter::once(def.parameter)
+                    .chain(def.trim.iter().flat_map(|trim| trim.measured()))
+                    .collect(),
                 // So does a measured parameter (mitcad#4708).
                 Some(FeatureDef::MeasuredParameter(def)) => BTreeSet::from([def.parameter]),
                 // A Flex item keeps its length (mitcad#1713).
                 Some(FeatureDef::Flex(def)) => def.length.into_iter().collect(),
                 // An edge frame keeps its miter angles (mitcad#2234).
-                Some(FeatureDef::EdgeFrame(def)) => {
-                    def.start_angle.into_iter().chain(def.end_angle).collect()
-                }
+                Some(FeatureDef::EdgeFrame(def)) => def
+                    .start_angle
+                    .into_iter()
+                    .chain(def.end_angle)
+                    .chain(crate::features::edge_frame::trim_parameters(def))
+                    .collect(),
                 // A shaft groove keeps those it sets (mitcad#6397).
                 Some(FeatureDef::ShaftGroove(def)) => def.own_parameters().collect(),
                 _ => BTreeSet::new(),
@@ -2179,8 +2226,11 @@ impl DocState {
             .retain(|uid, _| !removed.contains(uid));
         self.datum_display_sizes
             .retain(|uid, _| !removed.contains(uid));
+        self.datum_display_offsets
+            .retain(|uid, _| !removed.contains(uid));
         self.datum_screen_sizes.retain(|uid| !removed.contains(uid));
         self.feature_folders.retain(|uid, _| !removed.contains(uid));
+        self.built_parts.retain(|uid, _| !removed.contains(uid));
         self.import_notes.retain(|uid, _| !removed.contains(uid));
         self.masking_stand_ins.retain(|uid| !removed.contains(uid));
         self.acknowledged_warnings
@@ -4622,6 +4672,7 @@ impl<K: Kernel> Document<K> {
             }
             state.release_left_params(&owned);
             state.drop_gone_aims();
+            state.drop_gone_trims();
             Ok(done)
         })?;
         let state = &self.state;
@@ -4704,7 +4755,28 @@ impl<K: Kernel> Document<K> {
         check: impl FnOnce(&DocState, &Recomputed<K::Shape>) -> Result<(), ModelError>,
     ) -> Result<T, ModelError> {
         let mut next = self.state_to_edit();
-        let (label, value, mut recompute) = edit(&mut next)?;
+        let (label, value, recompute) = edit(&mut next)?;
+        let mut check = Some(check);
+        let mut check = |state: &DocState, result: &Recomputed<K::Shape>| match check.take() {
+            Some(check) => check(state, result),
+            None => Ok(()),
+        };
+        let take_edited = ModelTable::<K>::of().take_edited;
+        take_edited(self, next, label, recompute, &mut check)?;
+        Ok(value)
+    }
+
+    /// What follows an edit, once for every edit: `apply_inner` alone is
+    /// compiled again for each closure. `next` is the state edited,
+    /// `recompute` whether the edit changed anything that evaluation reads,
+    /// `check` sees the result once, before it is taken.
+    pub(crate) fn take_edited_here(
+        &mut self,
+        mut next: DocState,
+        label: String,
+        mut recompute: bool,
+        check: EditCheck<'_, K::Shape>,
+    ) -> Result<(), ModelError> {
         // What a drawing's sheets show of one another's views follows the
         // edit (mitcad#6961).
         next.link_drawing_sheets(&self.state);
@@ -4902,7 +4974,12 @@ impl<K: Kernel> Document<K> {
         next.prune_explode_views();
         // Construction sets lose the items deleted or moved away, and the
         // active one its activity in another component (mitcad#2514).
+        // A component whose placements the edit ended is not active any more
+        // (mitcad#8216), before its construction set goes with it.
+        next.leave_removed_component();
         next.prune_construction_sets();
+        // So does the order of the browser's folders (mitcad#8211).
+        next.prune_folder_order(&|body| self.result.component_of(body));
         // Appearances that followed the faces of features deleted by any
         // edit go with them (mitcad#5754).
         if !next.feature_appearances.is_empty() {
@@ -4921,7 +4998,9 @@ impl<K: Kernel> Document<K> {
         next.follow_sketch_use(&self.state, self.used_sketch_hiding);
         // A surface body a Thicken starts to thicken hides, so that the
         // solid made of it shows (mitcad#3730).
-        next.follow_thicken_use(&self.state);
+        next.follow_thicken_use(&self.state, &|body, faces| {
+            self.names_every_face(body, faces)
+        });
         // Carriages that move together (mitcad#2274): an edit of one's
         // offset moves the others with it.
         if next.parameters != self.state.parameters {
@@ -5111,6 +5190,12 @@ impl<K: Kernel> Document<K> {
             self.result
                 .take_alike_assembly(&self.state.assembly, &next.assembly);
         }
+        // The Notebooks of deleted components go with them, annotations have
+        // a number each, and the links of the Notebook's pages the names
+        // their items have now, in this undo step (mitcad#8137).
+        next.drop_notebooks_of_gone()?;
+        next.number_annotations();
+        next.settle_links(|state| display_names(state, result.as_ref().unwrap_or(&self.result)));
         self.commit(label, next);
         self.configuration_moves = (self.revision, moves);
         self.link_messages.extend(link_messages);
@@ -5120,7 +5205,7 @@ impl<K: Kernel> Document<K> {
         } else if kept {
             self.note_result_kept();
         }
-        Ok(value)
+        Ok(())
     }
 
     /// The lines that reading a design linked with its components and
@@ -6349,6 +6434,34 @@ impl<K: Kernel> Document<K> {
         )
     }
 
+    /// Projects the whole body `body` into `sketch` (Project of a body,
+    /// mitcad#8213): the outline of all it covers seen along the sketch's
+    /// normal, wherever the plane lies ([`Kernel::body_outline`]), closed
+    /// loops with those round openings right through it. The other
+    /// arguments as [`Document::project_from`]'s; linked, the outline
+    /// follows the body and its placement.
+    pub fn project_body(
+        &mut self,
+        sketch: FeatureUid,
+        body: BodyUid,
+        linked: bool,
+        occurrence: Option<&[OccurrenceUid]>,
+        context: Option<&[OccurrenceUid]>,
+        construction: bool,
+    ) -> Result<EditReport, ModelError> {
+        self.project_or_section(
+            sketch,
+            None,
+            Some(body),
+            linked,
+            occurrence,
+            context,
+            false,
+            false,
+            construction,
+        )
+    }
+
     /// Section curves (mitcad#389): where the sketch's plane cuts a face
     /// (every face of a name without `#k`), as [`Document::project_from`]
     /// adds a projection; a linked section is recomputed from the body
@@ -6639,11 +6752,9 @@ impl<K: Kernel> Document<K> {
         // What the messages call the source: a whole body by its uid.
         let source_name = match (source, body) {
             (Some(source), _) => source.to_string(),
-            (None, Some(body)) if section => body.to_string(),
+            (None, Some(body)) => body.to_string(),
             _ => {
-                return Err(invalid(
-                    "a projection needs a source; a section needs a source or a body",
-                ));
+                return Err(invalid("a projection needs a source or a body"));
             }
         };
         let target = self.projection_target(sketch, occurrence, context, &|e| {
@@ -6716,7 +6827,10 @@ impl<K: Kernel> Document<K> {
         };
         let one = |curves: Vec<crate::kernel::Curve3>, outline: bool| {
             vec![SourceCurves {
-                source: source.cloned().map(crate::sketch::ProjectionSource::Topo),
+                source: Some(source.cloned().map_or(
+                    crate::sketch::ProjectionSource::Body,
+                    crate::sketch::ProjectionSource::Topo,
+                )),
                 chain: Vec::new(),
                 curves,
                 outline,
@@ -6781,7 +6895,11 @@ impl<K: Kernel> Document<K> {
                     );
                     one(curves, outline)
                 }
-                (None, None) => Vec::new(),
+                // A whole body's outline (mitcad#8213).
+                (None, None) => one(
+                    self.kernel.body_outline(shape, direction).map_err(error)?,
+                    false,
+                ),
             };
             groups.retain(|g| !g.curves.is_empty());
             if !groups.is_empty() {
@@ -6797,7 +6915,10 @@ impl<K: Kernel> Document<K> {
                     "section of {source_name}: the sketch's plane does not cut it (or nothing \
                      named so is before the sketch)"
                 ),
-                (false, _) => format!("nothing named {source_name} exists before the sketch"),
+                (false, None) => {
+                    format!("projection of {source_name}: the body is not there before the sketch")
+                }
+                (false, Some(_)) => format!("nothing named {source_name} exists before the sketch"),
             }));
         }
         let label = if section {
@@ -7697,6 +7818,27 @@ impl<K: Kernel> Document<K> {
         }
     }
 
+    /// Runs `work`, whose commands join one undo step named `label` as they
+    /// are made ([`Self::merge_undo_as_made`]), so that an import's many
+    /// commands do not keep a copy of the definition each (mitcad#8130).
+    /// Inside other such work they join that one's step. When `work` fails,
+    /// what it made is that one step, for the caller to take back
+    /// ([`Self::taken_back_if_failed`]).
+    pub(crate) fn in_one_undo_step<T>(
+        &mut self,
+        label: &str,
+        work: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        if self.undo_merged.is_some() {
+            return work(self);
+        }
+        let depth = self.undo_depth();
+        self.merge_undo_as_made(Some((depth, label)));
+        let result = work(self);
+        self.merge_undo_as_made(None);
+        result
+    }
+
     pub fn redo_label(&self) -> Option<&str> {
         self.redo
             .last()
@@ -8086,7 +8228,7 @@ impl<K: Kernel> Document<K> {
                 targets
             });
         let current = &self.result.bodies;
-        let assembly = state.assembly.at_placements(&result.placements);
+        let assembly = state.placed_assembly(&result.placements);
         // A machined occurrence with its pieces (mitcad#2131).
         let mut preview_instances = assembly.instances_at(
             &|o| {
@@ -8579,6 +8721,12 @@ pub fn display_names<S>(state: &DocState, result: &Recomputed<S>) -> BTreeMap<Bo
                 names.insert(*uid, name);
                 continue;
             }
+            // A fan's (mitcad#8138): `Rotor`, `Housing`, `Lid`.
+            if let Some(name) = fans::part_name(state, *uid) {
+                let name = crate::exchange::unique_name(name, &mut used);
+                names.insert(*uid, name);
+                continue;
+            }
             // The beads and the other bodies are numbered together.
             while used.contains(&format!("Body{next}")) || used.contains(&format!("WeldBody{next}"))
             {
@@ -8734,6 +8882,9 @@ pub use bom_structure::{BomStructure, BomView, BomViewList, BomViewRow};
 // The components a Bill of Materials counts as one part (mitcad#7319).
 mod bom_parts;
 pub use bom_parts::{EqualPart, EqualParts};
+// Library parts with other values than their row sets (mitcad#8163).
+mod modified_parts;
+pub use modified_parts::{Modified, ModifiedValues, RowDimension, same_modification};
 // Hidden parents of new content: the occurrences that keep a component out
 // of sight, shown again by the commands that add to it (mitcad#1995).
 mod hidden_parents;
@@ -8805,6 +8956,11 @@ pub use analyses::{MinimumDistanceAnalysis, check_clearance, check_distance_pick
 // Surface quality analyses: Zebra, Curvature Map, Isocurve Analysis and
 // Environment Map kept in the document (mitcad#2517).
 mod surface_analyses;
+// Silhouette Curve from a Draft Analysis (mitcad#8108).
+mod draft_silhouette;
+// Profiles' ends cut to faces: moved after them, left when they go
+// (mitcad#8196).
+mod end_trims;
 pub use surface_analyses::{
     CurvatureAnalysis, DEFAULT_ISOCURVES, DEFAULT_ZEBRA_STRIPES, DEFAULT_ZEBRA_WIDTH,
     EnvironmentAnalysis, IsocurveAnalysis, MAX_ISOCURVES, MAX_ZEBRA_STRIPES, SurfaceTarget,
@@ -9023,7 +9179,7 @@ mod made_from;
 // its faces in another order; by their names in the source first, and
 // what a read would leave broken (mitcad#3643).
 mod linked_faces;
-pub use linked_faces::BrokenByLink;
+pub use linked_faces::{BrokenByLink, BuiltPart};
 
 // Bolts of simulation studies resolved on the design: a bolt body's
 // pretension section from its shank, a bolt connector's modulus
@@ -9044,8 +9200,9 @@ pub use property_forms::{FieldProblem, FormEditor, PropertyForm, PropertyFormFie
 // fractional inches (mitcad#3252).
 mod length_display;
 pub use length_display::{
-    DEFAULT_FRACTION_PRECISION, DIMENSION_UNITS, DimensionDisplay, FRACTION_PRECISIONS,
-    LengthDisplay, check_fraction_precision, fractional_length_text,
+    AlternateUnits, DEFAULT_FRACTION_PRECISION, DIMENSION_UNITS, DimensionDisplay,
+    FRACTION_PRECISIONS, LengthDisplay, check_alternate_units, check_fraction_precision,
+    fractional_length_text,
 };
 
 // The decimal places sketch lengths are shown with, one choice for each
@@ -9164,6 +9321,10 @@ mod library_textures;
 mod body_paste;
 pub use body_paste::{CopiedBodies, CopiedBody, CopiedFaceMaterial, PastedBodies};
 mod copy_parts;
+// Copy of components with their history for Paste New in another design
+// (mitcad#8101).
+mod component_paste;
+pub use component_paste::{CopiedComponents, PastedComponents};
 
 // Mount setup of any component: its mount face and holes as mount frames
 // (mitcad#4345).
@@ -9332,6 +9493,12 @@ mod design_instructions;
 pub use design_instructions::{
     MAX_DESIGN_INSTRUCTIONS, check_instructions, normalized_instructions,
 };
+// The Notebook (mitcad#8137): pages, their to-dos and links, Named Places.
+mod notebook;
+pub use notebook::{
+    ChosenLink, ImportedPage, ImportedTodo, LinkItem, LinkNow, LinkedNotebook, LinkedPage, NewFile,
+    PageAuthor, PageContent, todo_name,
+};
 // The computed File name: the design's file name and a linked component's
 // (mitcad#6006).
 mod file_names;
@@ -9347,6 +9514,8 @@ mod component_body_names;
 // values.
 pub(crate) mod mass_overrides;
 pub(crate) use mass_overrides::MassOverrideFile;
+mod linked_masses;
+pub use linked_masses::LinkedMass;
 pub use mass_overrides::{
     AppliedMass, MassOverride, MassTarget, ResolvedMass, check_center as check_mass_center,
     check_inertia as check_mass_inertia, check_mass, overridden_properties,
@@ -9395,9 +9564,21 @@ mod full_infill;
 // Propeller studies (mitcad#6074): their blades, their calculation and their
 // load on a strength study.
 mod simulation_propeller;
+// Aircraft Load: an aircraft study's air loads in a strength study
+// (mitcad#8144).
+mod simulation_aircraft_load;
 pub use simulation_propeller::{
-    PreparedPropeller, PropellerLoadSource, PropellerReport, PropellerSession, PropellerSolveJob,
+    PreparedPropeller, PreparedRotor, PropellerLoadSource, PropellerReport, PropellerSession,
+    PropellerSolveJob, RotorReport, RotorSolveJob,
 };
+// Wind turbine studies (mitcad#8139): where the wind comes from, and their
+// calculation by the propeller studies' job.
+mod simulation_wind_turbine;
+pub use simulation_wind_turbine::{PreparedWindTurbine, WindTurbineReport, WindTurbineSolveJob};
+// Fan studies (mitcad#8138): their fan, their calculation by the same job, and
+// their curves in cooling studies.
+mod simulation_fan;
+pub use simulation_fan::{FanReport, FanSolveJob, PreparedFan};
 // Airflow studies (mitcad#6076): the bodies' surfaces, the results' key and
 // the solve, with results of their own.
 mod simulation_airflow;
@@ -9516,6 +9697,10 @@ mod follow_placed;
 // bodies of their component: Replace with a Link, Flatten (mitcad#6508).
 pub(crate) mod taken_in;
 
+// Remove Component: ending a placement at the timeline marker, and the
+// assembly without the placements ended there (mitcad#8216).
+mod remove_component;
+
 // Where CAM's picks lie, which the model asks too (mitcad#6669), apart from
 // CAM's commands above the model (mitcad#6409).
 mod pick_places;
@@ -9584,6 +9769,7 @@ mod threaded_bores;
 pub(crate) use threaded_bores::wall_levels;
 pub use threaded_bores::{ThreadedBore, wall_under_thread};
 // The threads on the walls of holes, for CAM (mitcad#7247).
+pub(crate) use threads::{Listing as ThreadListing, Missed as ThreadMissed};
 pub use threads::{ThreadStart, WallThread, WallThreads};
 // The size of a thread in a body scaled after it (mitcad#7249).
 mod scaled_threads;
@@ -9676,10 +9862,14 @@ mod linked_feature_names;
 // The origins of components from a library, hidden until the user shows
 // them (mitcad#7679).
 mod library_origins;
+// The files that a linked design links in turn, and whether they changed
+// (mitcad#8096).
+mod nested_links;
+pub use nested_links::NestedLinkState;
 // Whether a linked design file changed: what is hidden in it is no change
 // (mitcad#7679).
 mod design_digest;
-pub use design_digest::same_but_display;
+pub use design_digest::{is_link_digest_of, same_but_display};
 
 // What deleting a selection of features takes, and what stays because this
 // design cannot change it (mitcad#7409).
@@ -9744,6 +9934,8 @@ mod wing_tips;
 // Propellers: what one is by its values, and its bodies' names
 // (mitcad#7254).
 mod propellers;
+// Fans: the same (mitcad#8138).
+mod fans;
 
 // Folders of a component's Sketches and Construction folders in the
 // browser (mitcad#7754).
@@ -9771,3 +9963,12 @@ mod driver_cone;
 mod driver_data;
 pub use driver_cone::ConePick;
 pub use driver_data::DriverData;
+
+// Update All Links through linked designs whose files were not saved with what
+// they link (mitcad#8165).
+mod link_rebuilds;
+pub use link_rebuilds::LinkedThrough;
+
+// The order of a component's folders in the browser (mitcad#8211).
+mod folder_order;
+pub use folder_order::{FolderListKind, FolderOrder};

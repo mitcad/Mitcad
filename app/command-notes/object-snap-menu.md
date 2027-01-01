@@ -5,7 +5,8 @@
 distance or an angle from the base point) opens a menu of the object snaps, on
 the sheet and on the Model tab. The entries and the gesture are in
 `app/drawings/DraftSnapMenu.cpp`, the workspace's part in
-`app/drawings/DrawingWorkspaceSnapMenu.cpp`.
+`app/drawings/DrawingWorkspaceSnapMenu.cpp`. The same menu at a sketch's point
+prompts in the Design workspace: [sketch-object-snap-menu.md](sketch-object-snap-menu.md).
 
 ## Opening it
 

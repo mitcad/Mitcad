@@ -1,0 +1,141 @@
+# SPDX-License-Identifier: MIT
+# The post editor's rows, the generic post and post files (GitHub #1977,
+# docs/cam.md "Posts of your own"), the input script of
+# tools/ui-cam-post-editor-test.sh, in the Floating and the Docked layout, on
+# tools/ui-scripts/cam-post-compare.json (a router on grbl, Setup 1 with an
+# outside contour):
+#
+#   1. Edit Machine's Save as My Post…, started from Generic G-code: the
+#      file extension, comment style, arcs, drilling cycles, a drilling line,
+#      a tapping line and the operations' lines edited and saved; opened
+#      again, the editor shows them;
+#   2. Import Post… of a post a newer MitCad saved: refused in words;
+#   3. Import Post… of a post file: kept and chosen, the machine's with OK;
+#   4. Post Process…: Export Post… of it, and its program.
+wait-idle
+
+mark
+# Make's workspace first in the Floating toolbar panel (mitcad#1990).
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The editor.
+mark
+command make.cam_machines
+focus-dialog '^CNC Libraries$'
+wait-log '^CAM machine shown: router: '
+button '.*' camEditMachine
+focus-dialog '^Edit Machine$'
+button '.*' camMachineSaveAsMyPost
+focus-dialog '^Save as My Post$'
+wait-log '^CAM my post dialog: My grbl, milling$'
+expect-widget-property camMyPostArcs currentText 'G2 and G3'
+expect-widget-property camMyPostDrillingCycles currentText 'None'
+mark
+qt-choice camMyPostStartFrom 'Generic G-code'
+wait-log '^CAM my post dialog: My Generic G-code, milling$'
+focus-dialog '^Save as My Post$'
+expect-widget-property camMyPostExtension text 'nc'
+focus-widget camMyPostExtension
+key Ctrl+a
+type 'tap'
+qt-choice camMyPostCommentStyle ';'
+qt-choice camMyPostArcs 'Short lines'
+expect-widget-property camMyPostFullCircles enabled false
+qt-choice camMyPostDrillingCycles 'Modal'
+focus-widget camMyPostDrill
+key Ctrl+a
+type 'G181 X{x} Y{y} Z{z} R{retract} F{feed}'
+focus-widget camMyPostTapRight
+key Ctrl+a
+type 'G84 X{x} Y{y} Z{depth} R{retract} F{feed}'
+focus-widget camMyPostOperationStart
+key Ctrl+a
+type 'M100 P{tool} S{rpm}'
+focus-widget camMyPostOperationEnd
+key Ctrl+a
+type 'M101 P{tool}'
+button '.*' camMyPostSave
+wait-log '^CAM my post saved: my:my-generic-g-code, version 1$'
+focus-dialog '^Edit Machine$'
+wait-log '^CAM machine controller: my:my-generic-g-code, a post of your own$'
+expect-model-text '{"query": "cam_my_post_template", "dialect": "my:my-generic-g-code"}' post.milling.extension '^tap$'
+expect-model-text '{"query": "cam_my_post_template", "dialect": "my:my-generic-g-code"}' post.milling.comment_style '^semicolon$'
+expect-model-text '{"query": "cam_my_post_template", "dialect": "my:my-generic-g-code"}' post.milling.arcs '^false$'
+expect-model-text '{"query": "cam_my_post_template", "dialect": "my:my-generic-g-code"}' post.milling.canned_cycles '^modal$'
+expect-model-text '{"query": "cam_my_post_template", "dialect": "my:my-generic-g-code"}' post.milling.drilling.drill.0 '^G181 X[{]x[}] Y[{]y[}] Z[{]z[}] R[{]retract[}] F[{]feed[}]$'
+expect-model-text '{"query": "cam_my_post_template", "dialect": "my:my-generic-g-code"}' post.milling.tapping.right.0 '^G84 '
+mark
+button '.*' camMachineSaveAsMyPost
+focus-dialog '^Save as My Post$'
+wait-log '^CAM my post dialog: My Generic G-code, milling$'
+expect-widget-property camMyPostExtension text 'tap'
+expect-widget-property camMyPostCommentStyle currentText ';'
+expect-widget-property camMyPostArcs currentText 'Short lines'
+expect-widget-property camMyPostDrillingCycles currentText 'Modal'
+expect-widget-property camMyPostDrill plainText 'G181 X{x} Y{y} Z{z} R{retract} F{feed}'
+expect-widget-property camMyPostTapRight plainText 'G84 X{x} Y{y} Z{depth} R{retract} F{feed}'
+expect-widget-property camMyPostOperationStart plainText 'M100 P{tool} S{rpm}'
+key Escape
+focus-dialog '^Edit Machine$'
+
+# 2. A newer MitCad's post: refused, the controller kept.
+mark
+button '.*' camMachineImportPost
+focus-dialog '^Import Post$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/newer.json"
+key Return
+wait-log '^CAM my post not imported: .*saved by a newer MitCad'
+focus-dialog '^Import Post$|^Could not import '
+button '^OK$'
+focus-dialog '^Edit Machine$'
+expect-widget-property camMachineController currentText 'My Generic G-code (My Post)'
+
+# 3. A post file: kept, chosen and the machine's.
+mark
+button '.*' camMachineImportPost
+focus-dialog '^Import Post$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/shared.json"
+key Return
+wait-log '^CAM my post imported: my:shared, version 1$'
+focus-dialog '^Edit Machine$'
+wait-log '^CAM machine controller: my:shared, a post of your own$'
+expect-widget-property camMachineController currentText 'Shared post (My Post)'
+mark
+button '^OK$'
+wait-log '^CAM machine set: router$'
+expect-model-text '{"query": "cam_machines"}' machines.id=router.machine.controller '^my:shared$'
+focus-dialog '^CNC Libraries$'
+key Escape
+wait-log '^CAM machines dialog closed$'
+
+# 4. Export Post… and the program.
+mark
+command make.cam_generate
+wait-log '^CAM states: Setup 1: .*up_to_date$' 60
+mark
+command make.cam_post
+focus-dialog '^Post Process$'
+wait-log '^CAM post dialog: setup Setup 1, my:shared, millimetres$'
+button '.*' camPostExportPost
+focus-dialog '^Export Post$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/exported.json"
+key Return
+wait-log '^CAM my post exported: my:shared to .*exported[.]json$'
+focus-dialog '^Post Process$'
+button '^Post$'
+focus-dialog '^Save G-code$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/setup.tap"
+key Return
+wait-log '^CAM post written: .*setup[.]tap: my:shared, millimetres, [1-9][0-9]* lines$' 30
+expect-file "${MITCAD_TEST_WORK}/setup.tap"
+expect-never 'TestDriver: FAIL|CAM my post refused|CAM my post not copied|CAM my post not exported|CAM post refused'

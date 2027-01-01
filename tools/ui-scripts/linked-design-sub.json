@@ -1,0 +1,6 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The linked subassembly of tools/ui-linked-design-test.sh (mitcad#8096), run in the folder of bolt.mitcad: the bolt linked, its cube 1000 mm3."},
+  {"cmd": "insert_component", "path": "bolt.mitcad"},
+  {"expect": {"bodies": 1, "instances": 1, "world_volume": 1000}}
+]

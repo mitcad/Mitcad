@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MIT
+about = "without QSettings only the catalogue's groups count"
+want = [
+  { line = 2, message = "The settings key view/newChoice has no class. Add a row for it to core/cloud/src/settings/catalogue.rs (synced, device or secret), or to NOT_SETTINGS in core/cloud/src/tests/settings_catalogue.rs when it is no setting." },
+]
+
+[[args]]
+path = "app/framework/Part.hpp"
+text = '''
+// SPDX-License-Identifier: MIT
+f("view/newChoice"); f("other/choice");
+'''
+
+[host.files]
+"core/cloud/src/settings/catalogue.rs" = '''
+// SPDX-License-Identifier: MIT
+const fn device(key: &'static str) -> Rule {
+}
+
+pub const RULES: &[Rule] = &[
+    secret("chat/api/"),
+    synced("view", Switch, "view/animate", "Animate (the camera)"),
+    synced(
+        "view",
+        Text,
+        "view/lights/",
+        "Lights",
+    ),
+    synced("view", Any, "view/spaceMouse*", "3D mouse"),
+    // device("commented/"),
+    device("recentFiles"),
+    device("printLibrary/hidden_*"),
+];
+'''
+
+"core/cloud/src/tests/settings_catalogue.rs" = '''
+// SPDX-License-Identifier: MIT
+const NOT_SETTINGS: &[&str] = &[
+    "image/png",
+    "mitcad/",
+    "sketch/tool", // no "stored/key"
+];
+'''

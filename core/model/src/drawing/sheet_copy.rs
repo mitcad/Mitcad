@@ -40,6 +40,7 @@ use super::P2;
 use super::annotate_def::{Drawn, SheetNote, SketchItem, ViewAnnotation, ViewPick};
 use super::def::{Drawing, DrawingSheet, DrawingView, LinkedView, ViewKind};
 use super::drawn_def::DrawnAnnotation;
+use super::parameter_table_def::SheetParameterTable;
 
 /// Why an annotation of what is drawn on the sheet (mitcad#5553) is not
 /// copied without what it picks.
@@ -93,6 +94,11 @@ pub struct SheetItems {
     /// copied with the lines, arcs and circles it picks.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub drawn_annotations: Vec<DrawnAnnotation>,
+    /// Tables of the design's parameters (mitcad#8220): pasted into another
+    /// design they list that design's, as the `{param:…}` of a pasted note
+    /// shows that design's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parameter_tables: Vec<SheetParameterTable>,
 }
 
 /// Where copied items come from, seen from the drawing they are pasted
@@ -137,6 +143,10 @@ const NO_PARENT_ELSEWHERE: &str = "a projected, section or detail view needs its
 const NO_OWNER_ELSEWHERE: &str = "an annotation or a line drawn in a view needs its view: \
                                   copy them together to paste it into another drawing";
 
+/// Why a page of the Notebook is not pasted into another design
+/// (mitcad#8137).
+const OTHER_NOTEBOOK: &str = "a page of the Notebook is shown only on drawings of its own \
+                              design: leave it out of the selection";
 /// Why views and what refers to the model are not pasted into another
 /// design.
 const OTHER_DESIGN: &str = "views and items attached to the model are pasted only into \
@@ -380,6 +390,15 @@ impl DrawingSheet {
             found.push(drawn.id());
             out.drawn_annotations.push(drawn.clone());
         }
+        for table in self
+            .parameter_tables
+            .iter()
+            .filter(|t| annotations.contains(&t.id))
+        {
+            points.push(table.table.place);
+            found.push(table.id);
+            out.parameter_tables.push(table.clone());
+        }
         // Inspection items (mitcad#6963) are not copied, as each is
         // numbered once in its drawing: left out of what is copied with
         // them, refused alone.
@@ -461,6 +480,13 @@ impl Drawing {
         {
             return Err(OTHER_DESIGN.to_owned());
         }
+        // A page is a page of its design's Notebook (mitcad#8137): its
+        // number is another page's here.
+        if source == PasteSource::OtherDesign
+            && items.notes.iter().any(|n| n.notebook_page.is_some())
+        {
+            return Err(OTHER_NOTEBOOK.to_owned());
+        }
         let same = source == PasteSource::SameDrawing;
         if self.cut_sheet.is_some() {
             return Err(format!(
@@ -536,6 +562,7 @@ impl Drawing {
         items.notes.iter().for_each(|n| fresh(n.id));
         items.sketch.iter().for_each(|k| fresh(k.id()));
         items.drawn_annotations.iter().for_each(|a| fresh(a.id()));
+        items.parameter_tables.iter().for_each(|t| fresh(t.id));
         // Each datum letter is one label's: the copies take free ones.
         let mut datums: BTreeMap<String, String> = BTreeMap::new();
         for letter in letters {
@@ -674,6 +701,13 @@ impl Drawing {
             pasted.annotations.push(copy.id());
             self.sheets[sheet].drawn_annotations.push(copy);
         }
+        for source in &items.parameter_tables {
+            let mut copy = source.clone();
+            copy.id = ids[&source.id];
+            copy.table.place = plus(copy.table.place, offset);
+            pasted.annotations.push(copy.id);
+            self.sheets[sheet].parameter_tables.push(copy);
+        }
         Ok(pasted)
     }
 
@@ -712,6 +746,8 @@ impl Drawing {
             // Each inspection item is numbered once in the drawing
             // (mitcad#6963): the copy starts without any.
             inspection: Default::default(),
+            // Pasted below, each with an id of its own.
+            parameter_tables: Vec::new(),
             // A paper space of its own, given when its items are pasted.
             paper: None,
             // The copy of a page of assembly instructions is the user's own
@@ -731,6 +767,7 @@ impl Drawing {
             .chain(own.iter().map(SketchItem::id))
             .chain(source.legacy_sketch.iter().map(SketchItem::id))
             .chain(source.drawn_annotations.iter().map(DrawnAnnotation::id))
+            .chain(source.parameter_tables.iter().map(|t| t.id))
             .collect();
         let own: Vec<SketchItem> = own
             .into_iter()

@@ -642,7 +642,7 @@ fn refusals_say_what_is_wrong_in_words() {
         ),
         (
             json!({"cmd": "cam_operation_add", "setup": 1, "operation": {"tool": 1}}),
-            "An operation needs its kind: Facing, Contour, Trace, Pocket, Adaptive Clearing, Rest Machining, Drill, Helical Bore, Thread Milling, Deburr, 3D Roughing, Raster Finishing, Waterline Finishing, Horizontal Finishing, Round Finishing, or on a lathe Turn Facing, Turn Roughing, Turn Finishing, Grooving, Parting Off or Threading.",
+            "An operation needs its kind: Facing, Contour, Trace, Pocket, Adaptive Clearing, Rest Machining, Drill, Helical Bore, Thread Milling, Deburr, Texture, 3D Roughing, Raster Finishing, Waterline Finishing, Horizontal Finishing, Round Finishing, or on a lathe Turn Facing, Turn Roughing, Turn Finishing, Grooving, Parting Off or Threading.",
         ),
         (
             json!({"cmd": "cam_setup_add", "setup": {"machine": "mill"}}),
@@ -1028,7 +1028,8 @@ fn machines_go_to_and_come_from_the_libraries() {
                 "haas-mini-mill-pre-ngc".to_owned(),
                 1
             ),
-            ("examples".to_owned(), "tormach-1100m".to_owned(), 1)
+            ("examples".to_owned(), "tormach-1100m".to_owned(), 1),
+            ("examples".to_owned(), "twotrees-ttc6050".to_owned(), 1)
         ]
     );
     assert_eq!(library["machines"][1]["in_design"], json!("router"));
@@ -1482,6 +1483,81 @@ fn three_axis_operations_machine_the_bodies_surfaces() {
     ];
     for (command, message) in cases {
         assert_eq!(refused(&mut doc, command.clone()), message, "{command}");
+    }
+}
+
+/// A tapered mill with a ball tip from the machine's library (2 mm tip, 5
+/// degrees a side, mitcad#8012) on the same block: the finishing operations
+/// and 3D Roughing cut with it, a waterline deep down the block's sides as
+/// far out as the cone on the top edge asks, the default stepovers from the
+/// tip; Horizontal Finishing, which needs a flat end, and Slope Finishing
+/// refuse it in words.
+#[test]
+fn a_tapered_mill_with_a_ball_tip_cuts_the_bodies_surfaces() {
+    let mut doc = block();
+    command(
+        &mut doc,
+        json!({"cmd": "cam_machine_put", "machine": router()}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "cam_tool_put", "machine": "router", "tool": {
+            "number": 3, "shape": {"kind": "tapered", "taper_angle": 5, "tip": "ball", "tip_diameter": 2},
+            "diameter": 6, "flute_length": 20, "length": 40,
+            "cutting": {"spindle_rpm": 18000, "feed": 1500, "plunge_feed": 400}}}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_add", "setup": {"stock": {"kind": "around_bodies", "side": 5, "top": 1}}}),
+    );
+    for kind in ["raster_finish", "round_finish", "roughing_3d"] {
+        let auto = query(
+            &doc,
+            json!({"query": "cam_operation_auto", "setup": 1,
+                   "changes": {"kind": {"type": kind}, "tool": 3}}),
+        );
+        let stepover = &auto["values"]["stepover"];
+        let share = if kind == "roughing_3d" { 0.4 } else { 0.1 };
+        assert_eq!(stepover["of"], json!("tip"), "{kind}: {stepover}");
+        let value = stepover["value"].as_f64().unwrap();
+        assert!((value - 2.0 * share).abs() < 1e-9, "{kind}: {stepover}");
+    }
+    for operation in [
+        json!({"kind": {"type": "waterline_finish", "slope": 30}, "tool": 3, "depths": {"step_down": 2}}),
+        json!({"kind": {"type": "raster_finish"}, "tool": 3, "stepover": 1}),
+        json!({"kind": {"type": "round_finish"}, "tool": 3, "stepover": 1}),
+        json!({"kind": {"type": "roughing_3d"}, "tool": 3}),
+        json!({"kind": {"type": "horizontal_finish"}, "tool": 3}),
+        json!({"kind": {"type": "slope_finish"}, "tool": 3}),
+    ] {
+        command(
+            &mut doc,
+            json!({"cmd": "cam_operation_add", "setup": 1, "operation": operation}),
+        );
+    }
+    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+    let made = generated["setups"][0]["operations"].as_array().unwrap();
+    for op in &made[..4] {
+        assert_eq!(op["state"], json!("up_to_date"), "{op}");
+    }
+    for (op, why) in [(&made[4], "end is not flat"), (&made[5], "tapered mill")] {
+        assert_eq!(op["state"], json!("failed"), "{op}");
+        assert!(op["error"].as_str().unwrap().contains(why), "{op}");
+    }
+    // The block's top edge is at -1: a tip that deep under it has the cone
+    // that wide there.
+    let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
+    let waterline = cut_ends(&paths["operations"][0]);
+    let sides: Vec<&[f64; 3]> = waterline.iter().filter(|p| p[2] < -2.5).collect();
+    assert!(sides.len() > 20);
+    let (sin, cos) = 5f64.to_radians().sin_cos();
+    for p in sides {
+        let dx = (5.0 - p[0]).max(p[0] - 45.0).max(0.0);
+        let dy = (5.0 - p[1]).max(p[1] - 35.0).max(0.0);
+        let wide = cos + (-1.0 - p[2] - (1.0 - sin)) * sin / cos;
+        // (Never nearer, and no farther than the tolerance at a corner.)
+        let off = dx.hypot(dy) - wide;
+        assert!(off > -1e-5 && off < 0.02, "{p:?}: {off}");
     }
 }
 

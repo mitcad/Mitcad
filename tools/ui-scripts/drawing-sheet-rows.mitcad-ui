@@ -5,7 +5,7 @@
 # opened: Drawing1's sheets stay folded above it, so that the sheet rows
 # used here are in sight in the Docked layout's Drawings dock (1280 x 800).
 # Run in the Docked layout (the Drawings dock) and in the Floating one (the
-# Drawings card). A sheet row has the sheet tab's menu and Add Sheet, for
+# Drawings card). A sheet row has the sheet tab's menu and Add Sheet…, for
 # that sheet alone; the drawing's actions stay on the drawing's row.
 #   1. Rename… on Sheet2's row renames that sheet (Middle), not the drawing.
 #   2. Sheet3 shown, Delete Sheet on Sheet1's row: only Sheet1 goes, Sheet3
@@ -16,7 +16,7 @@
 #   4. Undo brings Sheet3 back with its view.
 #   5. Delete Sheet on Drawing1's Sheet1 row: Drawing2 stays open with its
 #      sheet shown; Drawing1's only sheet left has Delete Sheet disabled.
-#   6. Add Sheet on Middle's row: a sheet after it (Sheet1), shown.
+#   6. Add Sheet… on Middle's row: a sheet after it (Sheet1), shown.
 #   7. Delete Sheet on that sheet's row, shown and not last: the next one
 #      (Sheet3) shows.
 #   8. Delete on Drawing1's row deletes the whole drawing.
@@ -36,7 +36,7 @@ wait-idle
 mark
 context-menu-logged '^Drawings card Drawing2/Sheet2 at ' 'Rename…'
 wait-log '^Drawings card sheet menu: Drawing2/Sheet2$'
-wait-log '^Drawing sheet row menu: D2 sheet 2: Rename… [|] Renumber Sheets [|] Duplicate Sheet [|] Delete Sheet [|] Edit Title Block [|] Save as Template… [|] Import Template… [|] Add Sheet$'
+wait-log '^Drawing sheet row menu: D2 sheet 2: Rename… [|] Renumber Sheets [|] Duplicate Sheet [|] Delete Sheet [|] Edit Title Block [|] Save as Template… [|] Import Template… [|] Add Sheet…$'
 focus-dialog '^Rename Sheet$'
 key ctrl+a
 type Middle
@@ -110,10 +110,14 @@ wait-log '^Drawing sheet row menu: D1 sheet 1: Rename… [|] Renumber Sheets [|]
 wait-idle
 expect-no-log '^Drawing opened: '
 
-# 6. Add Sheet on a sheet row: a sheet after it (the free name Sheet1),
+# 6. Add Sheet… on a sheet row: a sheet after it (the free name Sheet1),
 #    shown.
 mark
-context-menu-logged '^Drawings card Drawing2/Middle at ' 'Add Sheet'
+context-menu-logged '^Drawings card Drawing2/Middle at ' 'Add Sheet…'
+wait-log '^Drawing sheet dialog opened: '
+focus-dialog '^Add Sheet$'
+button '^OK$'
+focus-main
 wait-log '^Drawing command: (?=.*"cmd":"add_drawing_sheet")(?=.*"drawing":"D2")(?=.*"sheet":1[,}])'
 wait-log '^Drawing sheet 2 shown$'
 wait-log '^Drawings card: Drawing1 [|] Drawing2 [(]open, sheet 2 of 3[)]$'

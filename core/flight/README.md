@@ -42,7 +42,10 @@ radians. Body axes: x forward, y right, z down, at the centre of mass.
   the least that lets every wave along the span die out (`strips.rs` derives
   it). Its length is a part of a chord, whatever the number of strips.
 - **Trim** starts from a search over the angle of attack, which says in words
-  why there is no balance, and ends with Newton's method.
+  why there is no balance, and ends with Newton's method. Hands off, angles at
+  which a part is stalled or the strips do not come to rest are left out, and
+  another center of gravity is advised only when the moments found show that it
+  gives a stable balance.
 - **Motions** are the roots of the linearised equations; the downwash's lag to
   the tail enters as the forces that go with the rates, the tail answering it
   with a finite wing's slope. The fast motion of a model aircraft is about as
@@ -63,9 +66,11 @@ radians. Body axes: x forward, y right, z down, at the centre of mass.
   solution, tail and fin of a low aspect ratio included. The force is turned by
   half the wake's velocity far behind its own surface, whose induced drag so
   does not change with the sweep (Munk, NACA Report 121), and by the lifting
-  line's downwash of the others. In a sideslip the vortices along the chords
-  carry their force and the wake goes to the side as in the study, so the lift
-  rolls the wing out of the wind. A full
+  line's downwash of the others. Along the aircraft the others' vortices lie
+  spread over their chords: a fin's strip close to a tailplane meets the bounded
+  velocity beside a surface, not that of a line. In a sideslip the vortices
+  along the chords carry their force and the wake goes to the side as in the
+  study, so the lift rolls the wing out of the wind. A full
   input turns a control surface by the study's largest deflection. An elevator
   turns one way all along, the one that raises the nose in the study's solution
   for a small turn: on a swept wing without a tail its inner strips lie ahead of
@@ -100,6 +105,7 @@ propeller wash or gusts.
 | elliptic and rectangular wings | the lifting line, 1 % |
 | wings past stall, 20, 40 and 80 strips | no saw-tooth, steady loads, autorotation past stall only |
 | a glider given as the aerodynamics study takes it | the study: angle 0.3°, elevator 1°, neutral point 2 % of the chord; lift of the settled strips 1 %, 2 % with a swept wing, their moment 2 % of the lift on a chord, their drag 10 % |
+| a glider hands off, its fin on, just over, under and away from the tailplane | the study's own balance: 0.5°, 0.3 m/s |
 | wings swept by −20° to 35° | the wake's induced drag, 2 %; a flying wing's glide of 14.6 by a lattice worked out apart, 2 % |
 | the pitch damping of a straight and a swept wing without a tail | 0.0390 and 0.0825 N·m·s by a lattice worked out apart, 8 % and 11 % |
 | an elevator on a swept wing without a tail, on 40, 60 and 100 % of the span | two lattices worked out apart: moment of a full input 0.085, 0.154, 0.314 in the study; in flight the study's, 2 % of the chord for the lift it changes |

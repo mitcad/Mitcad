@@ -299,6 +299,38 @@ impl ProjectRepo {
                 answer["path"] = json!(self.relative(&file)?);
                 answer
             }
+            // Milestones of designs (mitcad#8118).
+            "milestones" => {
+                let file = path()?;
+                json!({"path": self.relative(&file)?, "milestones": self.milestones(&file)?})
+            }
+            "milestone_of" => {
+                let file = path()?;
+                let found = match optional(&command, "digest") {
+                    Some(digest) => self.milestone_of_link(&file, digest)?,
+                    None => self.milestone_of(&file, optional(&command, "rev"))?,
+                };
+                json!({"path": self.relative(&file)?, "milestone": found})
+            }
+            "mark_milestone" | "rename_milestone" | "remove_milestone" => {
+                let file = path()?;
+                let author = || self.author(&command);
+                let outcome = match name.as_str() {
+                    "mark_milestone" => {
+                        let note = optional(&command, "note").unwrap_or("");
+                        let rev = text(&command, "rev")?;
+                        self.mark_milestone(&file, rev, text(&command, "name")?, note, &author()?)?
+                    }
+                    "rename_milestone" => {
+                        let id = text(&command, "id")?;
+                        self.rename_milestone(&file, id, text(&command, "name")?, &author()?)?
+                    }
+                    _ => self.remove_milestone(&file, text(&command, "id")?, &author()?)?,
+                };
+                let mut answer = serde_json::to_value(&outcome).expect("serializable");
+                answer["path"] = json!(self.relative(&file)?);
+                answer
+            }
             other => {
                 return Err(invalid(format!(
                     "unknown version history command “{other}”"
@@ -544,6 +576,33 @@ fn describe(name: &str, answer: &Value) -> String {
                 "Made current again:"
             };
             let _ = writeln!(out, "{what} {}", release_line(release));
+        }
+        // Milestones of designs (mitcad#8118), each in one line as a release.
+        "milestones" => {
+            let milestones = answer["milestones"].as_array().cloned().unwrap_or_default();
+            if milestones.is_empty() {
+                let _ = writeln!(out, "{} has no milestone", field("path"));
+            } else {
+                let _ = writeln!(out, "Milestones of {}, the oldest first:", field("path"));
+            }
+            for milestone in &milestones {
+                let _ = writeln!(out, "  {}", release_line(milestone));
+            }
+        }
+        "milestone_of" => {
+            let _ = match answer.get("milestone").filter(|m| m.is_object()) {
+                Some(milestone) => writeln!(out, "{}", release_line(milestone)),
+                None => writeln!(out, "No milestone has this design's content"),
+            };
+        }
+        "mark_milestone" | "rename_milestone" | "remove_milestone" => {
+            let what = match name {
+                "mark_milestone" => "Marked",
+                "rename_milestone" if answer["commit"].is_null() => "Already named",
+                "rename_milestone" => "Renamed:",
+                _ => "Removed",
+            };
+            let _ = writeln!(out, "{what} {}", release_line(&answer["milestone"]));
         }
         _ => {
             let _ = writeln!(

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/BuildMountCommand.cpp app/commands/BuildCommands.cpp app/build/BuildModel.cpp
+# check-all sources: app/commands/BuildMountCommand.cpp app/commands/BuildCommands.cpp app/build/BuildModel.cpp app/build/BuildParts.cpp
 # check-all sources: app/framework/Selection.cpp app/framework/CommandSession.cpp app/framework/CommandPanel.cpp
 # check-all sources: app/MainWindow.cpp app/framework/TestDriver.cpp app/framework/TestDriverOrbitCenter.cpp
 # check-all sources: core/model/src/build core/model/src/document/mount_setup.rs core/model/src/features/joint.rs
 # check-all sources: core/model-build core/model-api/src/build.rs core/vcs/src/library tools/cli
-# check-all sources: app/library/PlacedLooks.cpp app/build/MainWindowMountView.cpp
+# check-all sources: app/library/PartPicker.cpp app/library/PlacedLooks.cpp app/build/MainWindowMountView.cpp
 # check-all sources: tools/ui-scripts/build-mount.mitcad-ui tools/ui-scripts/build-mount.json
 # check-all sources: tools/ui-scripts/build-side-middle-profile.json tools/ui-scripts/build-mount-library.json
 # check-all sources: tools/ui-scripts/build-mount-cap-screw.json tools/ui-scripts/build-mount-slot-screw.json

@@ -50,6 +50,18 @@ pub struct LineStrip {
     pub moment: Vec3,
 }
 
+/// The lines of a [`crate::LoadKind::Along`] on the faces that carry them: a
+/// propeller's blades, or the halves of one wing.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AlongPart {
+    /// Face tags.
+    pub faces: Vec<u32>,
+    /// The blades or half-wings. Each place of the faces belongs to one of
+    /// them: about an axis to the line that goes most nearly toward it, else
+    /// to the line with the nearest strip.
+    pub lines: Vec<LoadLine>,
+}
+
 /// A strip's part of the faces needs this many integration points (two
 /// quadratic triangles' worth); one with fewer is taken together with its
 /// neighbor.
@@ -212,11 +224,19 @@ impl<'a> Line<'a> {
     }
 }
 
-/// The line that goes most nearly toward the place.
+/// The line a place of the faces belongs to: about an axis the one that goes
+/// most nearly toward it, else the one with the nearest strip.
 fn nearest(lines: &[Line<'_>], place: Vec3) -> usize {
     let mut best = (0, f64::NEG_INFINITY);
     for (index, line) in lines.iter().enumerate() {
-        let toward = v3::dot(line.across(place), line.direction);
+        let toward = match line.about {
+            Some(_) => v3::dot(line.across(place), line.direction),
+            None => -line
+                .strips
+                .iter()
+                .map(|strip| v3::distance(strip.point, place))
+                .fold(f64::INFINITY, f64::min),
+        };
         if toward > best.1 {
             best = (index, toward);
         }

@@ -7,9 +7,7 @@
 # check-all sources: tools/ui-scripts/area-operations.mitcad-ui tools/ui-scripts/area-operations.json
 # New Bodies and New Components of Extrude and Revolve (mitcad#7513) through
 # the real UI, the shared input script
-# tools/ui-scripts/area-operations.mitcad-ui (also run by
-# tools/ui-windows-area-operations-test.ps1 and
-# tools/ui-macos-area-operations-test.sh) on a design that mitcad-cli makes
+# tools/ui-scripts/area-operations.mitcad-ui on a design that mitcad-cli makes
 # (tools/ui-scripts/area-operations.json: two areas that touch and one apart
 # in one sketch), Docked and Floating: the whole sketch picked in the
 # Browser, New Components, OK: three components in the Browser, one timeline

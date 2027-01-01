@@ -3,7 +3,7 @@
 //! simulation"): a setup's program, computed now, cut out of its stock on
 //! a height map (`mitcad_cam::stock`) in work coordinates.
 //!
-//! - **The stock** is the setup's: its box, or the stock body's mesh seen
+//! - **The stock** is the setup's: its box, its round bar, or the stock body's mesh seen
 //!   from above (its highest surface over each node, on its lowest point).
 //! - **The grid** spans the stock's box, an eighth of the smallest tool's
 //!   diameter apart (or the `resolution` asked), coarser until it has at
@@ -25,10 +25,11 @@ use crate::ops::*;
 use serde_json::{Value, json};
 
 use super::super::{Document, ModelError, invalid};
-use super::SetupFrame;
+use super::{SetupFrame, turning};
 use crate::cam::Stock;
 use crate::cam::engine::TriMesh;
 use crate::cam::engine::machine::Bounds;
+use crate::cam::engine::pattern::CopyPlace;
 use crate::cam::engine::stock::{
     self as sim, Grid, HeightMap, MAX_NODES, Place, RapidCut, Remaining, finest_step,
     loose::{CutAway, LoosePiece, MIN_LOOSE_AREA, loose_pieces},
@@ -328,7 +329,7 @@ pub(crate) trait CamSimulateOps<K: Kernel> {
         program: &crate::cam::engine::Program,
     ) -> Result<Vec<RapidCut>, String>;
 
-    /// A setup's stock before the cut as a height map: its box, or the
+    /// A setup's stock before the cut as a height map: its box, its round bar, or the
     /// stock body's mesh seen from above, on a grid `finest` apart when it
     /// can be with at most `max_nodes` nodes (the simulation's, and a rest
     /// machining's from earlier operations, mitcad#2821).
@@ -436,6 +437,16 @@ impl<K: Kernel> CamSimulateOps<K> for Document<K> {
                 finest,
                 max_nodes,
             ),
+            Stock::Round { .. } => {
+                let grid = Grid::for_stock(
+                    [sf.stock_min[0], sf.stock_min[1]],
+                    [sf.stock_max[0], sf.stock_max[1]],
+                    finest,
+                    max_nodes,
+                );
+                let bar = sf.round_bar().ok_or(turning::ROUND_ON_LATHE)?;
+                HeightMap::of_bar(grid, &bar, &[CopyPlace::default()])
+            }
             Stock::Body { body, occurrence } => {
                 let grid = Grid::for_stock(
                     [sf.stock_min[0], sf.stock_min[1]],

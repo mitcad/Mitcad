@@ -1,0 +1,616 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+The foot of a boss whose end lies in two edges along it: a cone below the boss whose
+seam lies elsewhere than the boss's (W-317, found with W-286).
+
+A boss under an arm, as deep as the ball reaches or less deep, its foot on the arm's
+underside rounded up to the arm's walls (7535, 8286). The ball's contact on the boss
+runs along the boss's end. A cone below the boss has a seam of its own, whose vertex
+cuts that end in two edges, and ChFi3d_ContactsAlongFaceEdges splits the contact there,
+at the blend's section through the vertex. The wall cuts the blend along the last
+stretch of the foot, where the contact on the underside has ended. With the vertex under
+that stretch, or between it and the middle of the foot's edge beside it, the body was
+not valid, and with a boss less deep 8286 left such an end to the walk, which built none.
+Six steps went wrong, each found as the first one off on such a body:
+
+- A foot in one edge: the corner made the end, the contact on the boss running on in one
+  piece past the end of the other one. There is no section at the vertex then, and it
+  stayed one piece along two edges. ChFi3d_KPartCutToEnd takes that end now
+  (ChFi3d_VertexUnderEndCut new), as it does where the boss's own seam cuts the foot
+  (7535): its piece has the wall's cut as its other side.
+- ChFi3d_KPartCutToEnd cuts the edge of the boss's end where the foot ends, if the contact
+  runs along it. It asked so at the middle of the foot's edge, which lies on the other
+  edge where the vertex comes between: the edge was not cut. It asks halfway to the
+  edge's end there.
+- ChFi3d_SplitAtVertexOnLine took the point of the other line nearest to the vertex's
+  coordinate. On a contact, a level line on the blend, that is the section through the
+  vertex. On a wall's cut, which climbs across the blend, it is another section's point,
+  or the cut's end and no split at all; and which coordinate runs along the spine was told
+  from that cut, and wrongly where it climbs further than it runs. Both are taken by the
+  contact now, and the section's point by bisection.
+- ChFi3d_ContactsAlongFaceEdges, a contact along a part of an edge: whether the next
+  surface data goes on along the edge was asked at the middle of its contact. Not split
+  yet at the vertex, its middle may lie on the next edge, and the edge was cut in the
+  middle of the blend. Asked halfway to that vertex there.
+- The same function, the side of the contact that the blend lies on: told by the other
+  contact's nearest point. Where both contacts end in one point, as at such an end, that
+  point may be the nearest, on the contact's own line, and tells no side; and where there
+  is no nearest point, the point at this contact's parameter was taken, which may lie off
+  the other line. The other line's middle is taken in both cases.
+- ChFi3d_KPartOnEndEdge (8286) wants the edge that the ball rolls on along the whole
+  of the foot's edge. It may be several now, end to end at one height, and beyond each the
+  face falls away from the ball.
+
+The limits are those that were there: 0.00001 mm, a tenth of the 3D tolerance, within
+which a contact counts as along an edge; the 3D tolerance, 0.0001 mm, how far the vertex
+has to lie from the ends of the last stretch.
+
+A boss a hair deeper than the ball reaches, by up to the 0.00001 mm within which the contact
+counts as along the end (W-640). Many bodies with a cone below were not valid; some of them
+since the first form of this patch, the others before it too, an end in one edge among them.
+The contact ends in a point or a vertex on the contact, and the boss's end edge is cut beside
+it, up to 0.00001 mm away. The tolerance was that of the curves that end there, made for the
+way from the contact to the face beyond: on a flat end that is the way to the edge, on a cone
+of 45 degrees 0.7 of it, and the edge's end lay outside. Three places in ChFi3d_Builder_0.cxx:
+- ChFi3d_ContactsAlongFaceEdges: the stripe's point at an end inside the edge reaches the edge.
+- ChFi3d_EndsAtEdgesVertex: a contact's end that becomes the edge's vertex, on a seam it crosses,
+  reaches the place where that vertex was.
+- A closed foot whose start lies on the boss's seam, beside the vertex of a closed end edge,
+  takes that vertex, as an end inside the stripe does. The start was a point of its own, the
+  cone's seam ended at the vertex, and the cone was lost.
+
+Not changed: a contact whose edges meet at no vertex under such a cut, a level other line,
+a nearest point beside the contact, a contact on its edge to 0.0000001 mm, and an end in one
+edge that the ball touches or rolls on give what they gave.
+
+Not covered: the vertex within 0.0001 mm of an end of the last stretch; an arm that ends square
+across the boss's middle, the boss up to 0.00001 mm deeper and its seam under the end of the
+foot: not valid, without a cone and without this patch too.
+
+It needs 0014, 7535, 8286 and 8318 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8317.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -4245,7 +4245,11 @@
+   const double   o1 = std::min(FO.FirstParameter(), FO.LastParameter());
+   const double   o2 = std::max(FO.FirstParameter(), FO.LastParameter());
+   const gp_Pnt2d a = FO.PCurveOnSurf()->Value(o1), b = FO.PCurveOnSurf()->Value(o2);
+-  const bool     alongU = std::abs(b.X() - a.X()) >= std::abs(b.Y() - a.Y());
++  // (By the line that passes V, a contact: the other one may be the blend's cut
++  // by a face at its end, which climbs further across the blend than it runs
++  // along it, W-317.)
++  const gp_Vec2d aRun(FN.PCurveOnSurf()->Value(FN.FirstParameter()), FN.PCurveOnSurf()->Value(FN.LastParameter()));
++  const bool     alongU = std::abs(aRun.X()) >= std::abs(aRun.Y());
+   Geom2dAPI_ProjectPointOnCurve aPr(alongU ? gp_Pnt2d(uvV.X(), a.Y()) : gp_Pnt2d(a.X(), uvV.Y()),
+                                     FO.PCurveOnSurf(),
+                                     o1,
+@@ -4254,7 +4258,28 @@
+   {
+     return occ::handle<ChFiDS_SurfData>();
+   }
+-  const double tO = aPr.LowerDistanceParameter();
++  double tO = aPr.LowerDistanceParameter();
++  // (Such a cut's point nearest to V's coordinate on the level of its start is
++  // another section's, or its end: by bisection where it passes that
++  // coordinate.)
++  if (std::abs(alongU ? b.Y() - a.Y() : b.X() - a.X()) > Precision::PConfusion())
++  {
++    const auto   past = [&](const double t) {
++      const gp_Pnt2d p = FO.PCurveOnSurf()->Value(t);
++      return alongU ? p.X() - uvV.X() : p.Y() - uvV.Y();
++    };
++    const double p1 = past(o1);
++    if (p1 * past(o2) >= 0.)
++    {
++      return occ::handle<ChFiDS_SurfData>();
++    }
++    double lo = o1, hi = o2;
++    for (int it = 0; it < 60; it++)
++    {
++      tO = 0.5 * (lo + hi);
++      ((past(tO) > 0.) == (p1 > 0.) ? lo : hi) = tO;
++    }
++  }
+   if (tO <= o1 + Precision::PConfusion() || tO >= o2 - Precision::PConfusion())
+   {
+     return occ::handle<ChFiDS_SurfData>();
+@@ -4809,8 +4834,14 @@
+         if (CP.IsOnArc() && !CP.IsVertex() && CP.Arc().IsSame(A) && CP.Point().Distance(aCP.Point()) <= aTol)
+         {
+           const TopAbs_Orientation aTra = CP.TransitionOnArc();
++          const double             aGap = CP.Point().Distance(BRep_Tool::Pnt(aV));
+           CP.SetVertex(aV);
+-          CP.SetArc(CP.Tolerance(), A, BRep_Tool::Parameter(aV, A), aTra);
++          // (The vertex, put at the contact's end, reaches the place where the
++          // edges that stay end, which lies off a contact not exactly on E, W-640.)
++          CP.SetArc(aGap > Precision::Confusion() ? aGap + Precision::Confusion() : CP.Tolerance(),
++                    A,
++                    BRep_Tool::Parameter(aV, A),
++                    aTra);
+         }
+       }
+       break;
+@@ -5062,6 +5093,14 @@
+         {
+           aPo = aPrO.NearestPoint();
+         }
++        // (That point may be the one in which both contacts end, on this
++        // contact's own line, which tells no side of it; and where no point is
++        // the nearest, aTm may lie off the other line. Its middle then, W-317.)
++        if ((aPrO.NbPoints() == 0 && (aTm < fo || aTm > lo))
++            || std::abs(gp_Vec(NF).Crossed(aT).Dot(gp_Vec(aPm, aPo))) <= Precision::Confusion() * aT.Magnitude())
++        {
++          aPo = Co->Value(0.5 * (fo + lo));
++        }
+       }
+       const gp_Vec aToBlend(aPm, aPo);
+       const gp_Vec aBF = aToBlend - gp_Vec(NF) * aToBlend.Dot(gp_Vec(NF));
+@@ -5283,6 +5322,22 @@
+               CorDat->SetIndexPoint(DStr.AddShape(aV), isFirst, ons);
+             }
+           }
++          else if (CP.IsOnArc() && !CP.IsVertex() && !CP.Arc().IsSame(E) && aSpine->IsPeriodic()
++                   && ((isFirst && j == 1) || (!isFirst && j == SeqFil.Length()))
++                   && (TopExp::FirstVertex(CP.Arc()).IsSame(aV) || TopExp::LastVertex(CP.Arc()).IsSame(aV))
++                   && CP.Point().Distance(BRep_Tool::Pnt(aV)) <= aTolAlong(E) + BRep_Tool::Tolerance(aV))
++          {
++            // The start of a closed spine on another edge A of F, F's seam, a
++            // hair beside E's vertex, the contact not exactly on E: that vertex,
++            // as inside the stripe (ChFi3d_EndsAtEdgesVertex). With the point
++            // kept, the face beyond had its seam end at the vertex and its edge
++            // at the point, and was lost (W-640).
++            const TopoDS_Edge        A   = CP.Arc();
++            const TopAbs_Orientation aTr = CP.TransitionOnArc();
++            CP.SetVertex(aV);
++            CP.SetArc(CP.Tolerance(), A, BRep_Tool::Parameter(aV, A), aTr);
++            ChFi3d_StripeEndAtVertex(DStr, CorDat, isFirst, ons, aV);
++          }
+           else if (!CP.IsOnArc() && isFirst && j == 1 && aSpine->IsPeriodic())
+           {
+             // The start of a closed spine elsewhere on the edge: the edge is
+@@ -5373,9 +5428,24 @@
+             if (!alongToo && !Fn->IsOnCurve(ons) && Fn->Index(ons) == anIndex && FIn.LineIndex() != 0
+                 && !DStr.Curve(FIn.LineIndex()).Curve().IsNull())
+             {
+-              const gp_Pnt aPn = DStr.Curve(FIn.LineIndex())
+-                                   .Curve()
+-                                   ->Value(0.5 * (FIn.FirstParameter() + FIn.LastParameter()));
++              // (Its middle; or, where it is still to be split at a vertex
++              // before that, F's next edge going on along it, halfway to the
++              // vertex: past it the contact lies on that next edge, W-317.)
++              const occ::handle<Geom_Curve>& aCn = DStr.Curve(FIn.LineIndex()).Curve();
++              const double                   tn1 = FIn.Parameter(!isFirst), tn2 = FIn.Parameter(isFirst);
++              double                         tnV = 0.;
++              const TopoDS_Vertex            aVn = std::abs(tn2 - tn1) <= Precision::PConfusion()
++                                                     ? TopoDS_Vertex()
++                                                     : chainVertexOnContact(aCn,
++                                                                            tn1,
++                                                                            tn2,
++                                                                            contactBox(aCn, tn1, tn2),
++                                                                            F,
++                                                                            theEdges,
++                                                                            aSpine,
++                                                                            0.1 * Tol3d,
++                                                                            tnV);
++              const gp_Pnt aPn = aCn->Value(0.5 * (tn1 + (aVn.IsNull() ? tn2 : tnV)));
+               double                        fe = 0., le = 0.;
+               const occ::handle<Geom_Curve> aCE = BRep_Tool::Curve(E, fe, le);
+               GeomAPI_ProjectPointOnCurve   aProj(aPn, aCE, fe, le);
+@@ -5405,6 +5475,18 @@
+           CP.SetArc(Tol3d, E, aW[k], aTraE);
+           if (Fn.IsNull())
+           {
++            // (The stripe's end, a point the corner made on the contact: it
++            // reaches E, which is cut there and may lie off the contact by the
++            // limit within which that counts as along it. Its tolerance was
++            // that of the curves that end there, less than the way to E where
++            // the face beyond is not square to F, W-640.)
++            const int    aIP  = CorDat->IndexPoint(isFirst, ons);
++            const double aGap = CP.Point().Distance(BRepAdaptor_Curve(E).Value(aW[k]));
++            if (aIP > 0 && !CP.IsVertex() && aGap > Precision::Confusion())
++            {
++              TopOpeBRepDS_Point& aEnd = DStr.ChangePoint(aIP);
++              aEnd.Tolerance(std::max(aEnd.Tolerance(), aGap + Precision::Confusion()));
++            }
+             continue;
+           }
+           ChFiDS_CommonPoint& CPn = Fn->ChangeVertex(!isFirst, ons);
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -16720,6 +16720,106 @@
+   return aBlend;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_VertexUnderEndCut
++// purpose  : (W-317) Whether the contact on side o of an analytic blend runs
++//            along edges of its face Fo, closed round its surface, that meet
++//            at a vertex of Fo between the section of P, where the contact on
++//            the other face leaves it (on the spine's edge k), and the end of
++//            the open spine (its edge eEnd): a boss that hangs as deep as the
++//            ball reaches, or less deep, with a cone below it whose seam lies
++//            there. The contact is split at that vertex
++//            (ChFi3d_ContactsAlongFaceEdges) at the blend's section through it,
++//            which only a piece cut along up to the end has there.
++//=======================================================================
++
++static bool ChFi3d_VertexUnderEndCut(const TopOpeBRepDS_DataStructure&                       DStr,
++                                     const occ::handle<ChFiDS_Spine>&                        Spine,
++                                     const NCollection_Array1<occ::handle<ChFiDS_SurfData>>& aFull,
++                                     const int                                               k,
++                                     const int                                               eEnd,
++                                     const int                                               o,
++                                     const TopoDS_Face&                                      Fo,
++                                     const gp_Pnt&                                           P,
++                                     const bool                                              isFirst,
++                                     const double                                            tol3d)
++{
++  if (!ChFi3d_HasSeam(Fo))
++  {
++    return false;
++  }
++  // (Along: by the limit of ChFi3d_ContactsAlongFaceEdges.)
++  const double                                                                                      aTol = 0.1 * tol3d;
++  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> aVE;
++  TopExp::MapShapesAndAncestors(Fo, TopAbs_VERTEX, TopAbs_EDGE, aVE);
++  for (int e = eEnd;; e += isFirst ? 1 : -1)
++  {
++    if (aFull(e).IsNull() || aFull(e)->Index(o) <= 0 || aFull(e)->Interference(o).LineIndex() <= 0
++        || !DStr.Shape(aFull(e)->Index(o)).IsSame(Fo))
++    {
++      return false;
++    }
++    const occ::handle<ChFiDS_SurfData> aOwn = ChFi3d_KPartOnItsEdge(DStr, Spine, aFull(e), e);
++    const occ::handle<Geom_Curve>&     C    = DStr.Curve(aFull(e)->Interference(o).LineIndex()).Curve();
++    if (aOwn.IsNull() || C.IsNull())
++    {
++      return false;
++    }
++    const double tEnd = aOwn->Interference(o).Parameter(isFirst);
++    double       tIn  = aOwn->Interference(o).Parameter(!isFirst);
++    if (e == k && !ChFi3d_KPartLineParam(DStr, aOwn, o, P, tIn))
++    {
++      return false;
++    }
++    const auto isAlong = [&](const TopoDS_Edge& E) {
++      double                        f = 0., l = 0.;
++      const occ::handle<Geom_Curve> CE =
++        BRep_Tool::Degenerated(E) ? occ::handle<Geom_Curve>() : BRep_Tool::Curve(E, f, l);
++      bool isOn = !CE.IsNull();
++      for (int i = 0; i <= 8 && isOn; i++)
++      {
++        GeomAPI_ProjectPointOnCurve aPr(CE->Value(f + (l - f) * i / 8.), C);
++        isOn = aPr.NbPoints() > 0 && aPr.LowerDistance() <= aTol;
++      }
++      return isOn;
++    };
++    for (int iv = 1; iv <= aVE.Extent(); iv++)
++    {
++      const gp_Pnt                aPv = BRep_Tool::Pnt(TopoDS::Vertex(aVE.FindKey(iv)));
++      GeomAPI_ProjectPointOnCurve aPr(aPv, C);
++      if (aPr.NbPoints() == 0 || aPr.LowerDistance() > aTol)
++      {
++        continue;
++      }
++      double t = aPr.LowerDistanceParameter();
++      if (C->IsPeriodic())
++      {
++        t = ElCLib::InPeriod(t, 0.5 * (tIn + tEnd - C->Period()), 0.5 * (tIn + tEnd + C->Period()));
++      }
++      if ((t - tIn) * (t - tEnd) >= 0. || aPv.Distance(C->Value(tIn)) <= tol3d || aPv.Distance(C->Value(tEnd)) <= tol3d)
++      {
++        continue;
++      }
++      NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> anAlong;
++      for (NCollection_List<TopoDS_Shape>::Iterator it(aVE(iv)); it.More(); it.Next())
++      {
++        if (!anAlong.Contains(it.Value()) && isAlong(TopoDS::Edge(it.Value())))
++        {
++          anAlong.Add(it.Value());
++        }
++      }
++      if (anAlong.Extent() == 2)
++      {
++        return true;
++      }
++    }
++    if (e == k)
++    {
++      return false;
++    }
++  }
++}
++
+ static bool ChFi3d_KPartCutToEnd(
+   TopOpeBRepDS_DataStructure&                                             DStr,
+   const occ::handle<ChFiDS_Spine>&                                        Spine,
+@@ -16810,11 +16910,16 @@
+     const int                 o   = 3 - s;
+     const ChFiDS_CommonPoint& CPs = P->Vertex(isFirst, s);
+     if (!CPs.IsOnArc() || CPs.IsVertex() || P->Index(s) <= 0 || P->Index(o) <= 0
+-        || P->Interference(o).LineIndex() <= 0
+-        || !ChFi3d_SeamCutsSpine(Spine, TopoDS::Face(DStr.Shape(P->Index(o))), V))
++        || P->Interference(o).LineIndex() <= 0)
+     {
+       continue;
+     }
++    const TopoDS_Face aFo = TopoDS::Face(DStr.Shape(P->Index(o)));
++    if (!ChFi3d_SeamCutsSpine(Spine, aFo, V)
++        && !ChFi3d_VertexUnderEndCut(DStr, Spine, aFull, k, eEnd, o, aFo, CPs.Point(), isFirst, tol3d))
++    {
++      continue;
++    }
+     const occ::handle<ChFiDS_SurfData> aOwn = ChFi3d_KPartOnItsEdge(DStr, Spine, aFull(k), k);
+     const occ::handle<Geom_Curve>&     aCo  = DStr.Curve(P->Interference(o).LineIndex()).Curve();
+     double                             t    = 0.;
+@@ -17028,7 +17133,11 @@
+   // contact leaves N across, is rounded by another stripe that ends at V:
+   // B is cut back from E there, and the corner of the two roundings closes
+   // the end, as with the seam elsewhere.)
+-  bool isSeamCut = ChFi3d_SeamCutsSpine(Spine, Fo, V);
++  // (So too where Fo's edges along the contact meet at a vertex under the cut,
++  // ChFi3d_VertexUnderEndCut: the corner's end has no section there at which
++  // the contact could be split, W-317.)
++  bool isSeamCut = ChFi3d_SeamCutsSpine(Spine, Fo, V)
++                   || ChFi3d_VertexUnderEndCut(DStr, Spine, aFull, k, eEnd, opp, Fo, CPn.Point(), isFirst, tol3d);
+   for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itS(Stripes); itS.More() && isSeamCut; itS.Next())
+   {
+     const occ::handle<ChFiDS_Spine>& aSp = itS.Value()->Spine();
+@@ -17723,11 +17832,33 @@
+         continue;
+       }
+       // (Along it, as ChFi3d_ContactsAlongFaceEdges will take it, by the same
+-      // limit: also the contact's point at the end edge's middle.)
++      // limit: also the contact's point at the end edge's middle. Where Ea ends
++      // before that middle and another edge of Fo goes on along the contact, the
++      // seam of a cone below the boss there: its point halfway to that end,
++      // W-317.)
+       const double                   aTolAlong = 0.1 * tol3d;
+       const ChFiDS_FaceInterference& FIa  = FullEnd->Interference(opp);
+       const double                   tMid = 0.5 * (FIa.FirstParameter() + FIa.LastParameter());
+-      GeomAPI_ProjectPointOnCurve    aPrA(Q, CEa, fa, la), aPrB(CO->Value(tMid), CEa, fa, la);
++      double                         tOn  = tMid;
++      for (const TopoDS_Vertex& aVa : {TopExp::FirstVertex(Ea), TopExp::LastVertex(Ea)})
++      {
++        GeomAPI_ProjectPointOnCurve aPrV(BRep_Tool::Pnt(aVa), CO);
++        if (aPrV.NbPoints() == 0 || aPrV.LowerDistance() > aTolAlong || BRep_Tool::Pnt(aVa).Distance(Q) <= tol3d)
++        {
++          continue;
++        }
++        double tVa = aPrV.LowerDistanceParameter();
++        if (CO->IsPeriodic())
++        {
++          tVa = ElCLib::InPeriod(tVa, tMid - 0.5 * CO->Period(), tMid + 0.5 * CO->Period());
++        }
++        const double tHalf = 0.5 * (tQ + tVa);
++        if ((tVa - tQ) * (tVa - tMid) < 0. && std::abs(tHalf - tQ) < std::abs(tOn - tQ))
++        {
++          tOn = tHalf;
++        }
++      }
++      GeomAPI_ProjectPointOnCurve aPrA(Q, CEa, fa, la), aPrB(CO->Value(tOn), CEa, fa, la);
+       if (aPrA.NbPoints() == 0 || aPrA.LowerDistance() > aTolAlong || aPrB.NbPoints() == 0
+           || aPrB.LowerDistance() > aTolAlong)
+       {
+@@ -33828,9 +33959,10 @@
+ //            the edge h nearer to N than the ball's centre, the centre lies
+ //            sqrt(r * r - h * h) from Fo and not r. SD's surface and lines are
+ //            replaced by that torus and its lines, the one on Fo along the
+-//            edge; Depth is h. False, SD as it was, where Fo has no one such
+-//            edge along the whole of the spine's edge, or the face beyond it does
+-//            not fall away from the ball.
++//            edge; Depth is h. The edge may be several, end to end at that one
++//            height (W-317). False, SD as it was, where they do not run along the
++//            whole of the spine's edge, or a face beyond one does not fall away
++//            from the ball.
+ //=======================================================================
+ 
+ static bool ChFi3d_KPartOnEndEdge(TopOpeBRepDS_DataStructure&         DStr,
+@@ -33876,8 +34008,8 @@
+   const gp_Dir aUp(gp_Vec(O, aLn->Location()));
+   const double s    = aTorus->MajorRadius() > R ? 1. : -1.;
+   const double aTol = Precision::Confusion();
+-  // The edge Er of Fo on a circle about its axis nearest to N, at the height h,
+-  // that holds the ball's point at the middle of the spine's edge.
++  // The height h of the edge of Fo on a circle about its axis nearest to N that
++  // holds the ball's point at the middle of the spine's edge.
+   const BRepAdaptor_Curve& aSpEdge = Spine->CurrentElementarySpine(Iedge);
+   const double             u1 = aSpEdge.FirstParameter(), u2 = aSpEdge.LastParameter();
+   const auto               radialAt = [&](const double u) {
+@@ -33896,8 +34028,17 @@
+     w = std::min(std::max(w, f), l);
+     return true;
+   };
++  // (Whether C is such a circle, and its height.)
++  const auto heightOf = [&](const BRepAdaptor_Curve& C, double& hc) {
++    if (C.GetType() != GeomAbs_Circle || !C.Circle().Axis().Direction().IsParallel(Cyl.Axis().Direction(), Precision::Angular())
++        || gp_Lin(Cyl.Axis()).Distance(C.Circle().Location()) > aTol || std::abs(C.Circle().Radius() - R) > aTol)
++    {
++      return false;
++    }
++    hc = gp_Vec(O, C.Circle().Location()).Dot(gp_Vec(aUp));
++    return true;
++  };
+   double      h = 0.;
+-  TopoDS_Edge Er;
+   TopoDS_Face FoF = Fo;
+   FoF.Orientation(TopAbs_FORWARD);
+   for (TopExp_Explorer ex(FoF, TopAbs_EDGE); ex.More(); ex.Next())
+@@ -33908,84 +34049,111 @@
+       continue;
+     }
+     const BRepAdaptor_Curve C(Ec);
+-    if (C.GetType() != GeomAbs_Circle || !C.Circle().Axis().Direction().IsParallel(Cyl.Axis().Direction(), Precision::Angular())
+-        || gp_Lin(Cyl.Axis()).Distance(C.Circle().Location()) > aTol || std::abs(C.Circle().Radius() - R) > aTol)
+-    {
+-      continue;
+-    }
+-    const double hc = gp_Vec(O, C.Circle().Location()).Dot(gp_Vec(aUp));
+-    double       w  = 0.;
+-    if (hc > std::max(h, aTol) && hc < r - aTol && paramOn(C, 0.5 * (u1 + u2), w))
++    double                  hc = 0., w = 0.;
++    if (heightOf(C, hc) && hc > std::max(h, aTol) && hc < r - aTol && paramOn(C, 0.5 * (u1 + u2), w))
+     {
+-      h  = hc;
+-      Er = Ec;
++      h = hc;
+     }
+   }
+-  if (Er.IsNull() || !EFMap.Contains(Er))
++  if (h <= 0.)
+   {
+     return false;
+   }
+-  TopoDS_Face Fv;
+-  int         aNbFaces = 0;
+-  for (NCollection_List<TopoDS_Shape>::Iterator it(EFMap(Er)); it.More(); it.Next())
++  // Fo's edges at that height run along the whole of the spine's edge, one from
++  // where the one before ends (the boss's end is in several where the seam of a
++  // cone beyond it lies elsewhere than its own, W-317), and the face beyond each
++  // falls away from the ball: seen from the edge, a convex one, the ball's
++  // centre lies between the outward normals of the two faces.
++  const bool   isOut = Cyl.Direct() != (Fo.Orientation() == TopAbs_REVERSED);
++  const double aTolU = aTol / R;
++  for (double uDone = u1; uDone < u2 - aTolU;)
+   {
+-    aNbFaces++;
+-    if (!it.Value().IsSame(Fo))
++    TopoDS_Edge Er;
++    double      uNext = uDone + aTolU;
++    for (TopExp_Explorer ex(FoF, TopAbs_EDGE); ex.More(); ex.Next())
+     {
+-      Fv = TopoDS::Face(it.Value());
++      const TopoDS_Edge& Ec = TopoDS::Edge(ex.Current());
++      if (BRep_Tool::Degenerated(Ec))
++      {
++        continue;
++      }
++      const BRepAdaptor_Curve C(Ec);
++      double                  hc = 0., w = 0.;
++      if (!heightOf(C, hc) || std::abs(hc - h) > aTol || !paramOn(C, uDone, w))
++      {
++        continue;
++      }
++      // (How far the spine's edge runs beside it from there.)
++      const double f = C.FirstParameter(), l = C.LastParameter();
++      const bool   isWith = C.Circle().Axis().Direction().Dot(aSpEdge.Circle().Axis().Direction()) > 0.;
++      const double uEc    = l - f >= 2. * M_PI - aTolU ? u2 : uDone + (isWith ? l - w : w - f);
++      if (uEc > uNext)
++      {
++        uNext = uEc;
++        Er    = Ec;
++      }
+     }
+-  }
+-  if (Fv.IsNull() || aNbFaces != 2)
+-  {
+-    return false;
+-  }
+-  TopoDS_Face FvF = Fv;
+-  FvF.Orientation(TopAbs_FORWARD);
+-  double                          fv = 0., lv = 0.;
+-  const occ::handle<Geom2d_Curve> aPv = BRep_Tool::CurveOnSurface(Er, FvF, fv, lv);
+-  if (aPv.IsNull())
+-  {
+-    return false;
+-  }
+-  // Er runs along the whole of the spine's edge (where the boss's end is in
+-  // several edges there, as with the seam of a cone beyond, the walk is left as
+-  // it is: a contact along two such edges gives no valid body, with a boss as
+-  // deep as the ball reaches either), and the face beyond falls away from the
+-  // ball: seen from Er, a convex edge, the ball's centre lies between the
+-  // outward normals of the two faces.
+-  const BRepAdaptor_Curve   aCEr(Er);
+-  const BRepAdaptor_Surface aSv(FvF, false);
+-  const bool                isOut = Cyl.Direct() != (Fo.Orientation() == TopAbs_REVERSED);
+-  const int                 aNb   = 16;
+-  for (int i = 0; i <= aNb; i++)
+-  {
+-    const double u = u1 + (u2 - u1) * i / aNb;
+-    double       w = 0.;
+-    if (!paramOn(aCEr, u, w))
++    if (Er.IsNull() || !EFMap.Contains(Er))
+     {
+       return false;
+     }
+-    const gp_Pnt2d uv = aPv->Value(w);
+-    gp_Pnt         P;
+-    gp_Vec         aDU, aDV;
+-    aSv.D1(uv.X(), uv.Y(), P, aDU, aDV);
+-    gp_Vec aNv = aDU.Crossed(aDV);
+-    if (aNv.Magnitude() <= gp::Resolution())
++    TopoDS_Face Fv;
++    int         aNbFaces = 0;
++    for (NCollection_List<TopoDS_Shape>::Iterator it(EFMap(Er)); it.More(); it.Next())
+     {
+-      return false;
++      aNbFaces++;
++      if (!it.Value().IsSame(Fo))
++      {
++        Fv = TopoDS::Face(it.Value());
++      }
+     }
+-    aNv.Normalize();
+-    if (Fv.Orientation() == TopAbs_REVERSED)
++    if (Fv.IsNull() || aNbFaces != 2)
+     {
+-      aNv.Reverse();
++      return false;
+     }
+-    const gp_Vec aRadial   = radialAt(u);
+-    const gp_Vec aNo       = isOut ? aRadial : aRadial.Reversed();
+-    const gp_Vec aToCentre = aRadial * (s * std::sqrt(r * r - h * h)) - gp_Vec(aUp) * h;
+-    if (isOut != (s > 0.) || aNv.Dot(gp_Vec(aUp)) >= 0. || aToCentre.Dot(aNo - aNv * aNo.Dot(aNv)) < -aTol)
++    TopoDS_Face FvF = Fv;
++    FvF.Orientation(TopAbs_FORWARD);
++    double                          fv = 0., lv = 0.;
++    const occ::handle<Geom2d_Curve> aPv = BRep_Tool::CurveOnSurface(Er, FvF, fv, lv);
++    if (aPv.IsNull())
+     {
+       return false;
+     }
++    const BRepAdaptor_Curve   aCEr(Er);
++    const BRepAdaptor_Surface aSv(FvF, false);
++    const double              uTo = std::min(uNext, u2);
++    const int                 aNb = 16;
++    for (int i = 0; i <= aNb; i++)
++    {
++      const double u = uDone + (uTo - uDone) * i / aNb;
++      double       w = 0.;
++      if (!paramOn(aCEr, u, w))
++      {
++        return false;
++      }
++      const gp_Pnt2d uv = aPv->Value(w);
++      gp_Pnt         P;
++      gp_Vec         aDU, aDV;
++      aSv.D1(uv.X(), uv.Y(), P, aDU, aDV);
++      gp_Vec aNv = aDU.Crossed(aDV);
++      if (aNv.Magnitude() <= gp::Resolution())
++      {
++        return false;
++      }
++      aNv.Normalize();
++      if (Fv.Orientation() == TopAbs_REVERSED)
++      {
++        aNv.Reverse();
++      }
++      const gp_Vec aRadial   = radialAt(u);
++      const gp_Vec aNo       = isOut ? aRadial : aRadial.Reversed();
++      const gp_Vec aToCentre = aRadial * (s * std::sqrt(r * r - h * h)) - gp_Vec(aUp) * h;
++      if (isOut != (s > 0.) || aNv.Dot(gp_Vec(aUp)) >= 0. || aToCentre.Dot(aNo - aNv * aNo.Dot(aNv)) < -aTol)
++      {
++        return false;
++      }
++    }
++    uDone = uNext;
+   }
+   const double aWide = std::sqrt(r * r - h * h), aMajor = R + s * aWide;
+   if (aMajor <= aTol)

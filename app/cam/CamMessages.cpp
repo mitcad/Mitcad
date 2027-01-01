@@ -34,6 +34,9 @@ const CamLengthMessage kCamLengthMessages[] = {
     {"%1 mm/min is the machine's fastest feed: the chip is thinner than the table's.", "1"},
     {"%1 mm/min is the machine's fastest feed: the feed per turn is less than the table's.", "1"},
     {"This tap needs %1 mm/min, more than the machine's fastest feed.", "1"},
+    {"%1 mm/min is the machine's maximum Z feed: the plunge feed is held to it.", "1"},
+    {"%1 mm/min is the machine's maximum Z feed: the feed per turn is less than the table's.", "1"},
+    {"This tap needs %1 mm/min, more than the machine's maximum Z feed.", "1"},
     // A tool's holder (core/cam/src/holder.rs) and its own sizes
     // (core/model/src/cam/mod.rs).
     {"%1 grips shanks of %2 to %3 mm, not %4 mm.", "234"},
@@ -121,6 +124,12 @@ const CamLengthMessage kCamLengthMessages[] = {
     // V-Carve's limits (core/cam/src/ops/vcarve.rs, mitcad#6503): Generate's
     // of an area, the panel's of its Tolerance.
     {"An area of the V-Carve is too large to carve: at most %1 mm across.", "1"},
+    // An Inlay's V-bit too small for it, and its ridges (inlay.rs and
+    // vcarve.rs, mitcad#8015).
+    {"The V-bit's cone is %1 mm high and has to reach %2 mm deep: use a larger V-bit or %3.", "12"},
+    {"The V-bit's flutes are %1 mm long and have to reach %2 mm deep: use a V-bit with longer flutes or %3.", "12"},
+    {"The flat floor is left with ridges up to %1 mm high, more than the %2 of %3 mm: set a smaller Flat Stepover.",
+     "13"},
     {"The V-Carve's tolerance must be from %1 to %2 mm.", "12"},
     // Hole Selection's (core/model/src/document/cam/holes.rs), also under the
     // Drill panel's Selection Mode.
@@ -130,6 +139,14 @@ const CamLengthMessage kCamLengthMessages[] = {
     // A lathe setup's bar (core/model/src/document/cam/turning.rs).
     {"The bar (%1 mm) is thinner than the part (%2 mm).", "12"},
     {"The bar (%1 mm) is shorter than the part and the stock in front of its face (%2 mm).", "12"},
+    // A mill's round bar (core/model-cam/src/document/cam/round_stock.rs,
+    // GitHub #2061).
+    {"The bodies do not fit in the round bar: it needs a Diameter of at least %1 mm.", "1"},
+    {"The bodies do not fit in the round bar: it needs a Length of at least %1 mm.", "1"},
+    {"The bodies do not fit in the round bar: it needs a Diameter of at least %1 mm and a Length of at least %2 mm.",
+     "12"},
+    {"The bodies stick out of the round bar: it needs a Top Offset of at least %1 mm.", "1"},
+    {"The bodies stick out of the round bar: it needs a Top Offset of at most %1 mm.", "1"},
     // The newer operations (mitcad#6644). Adaptive Clearing
     // (core/cam/src/ops/adaptive.rs, core/model/src/document/cam.rs): the
     // place each of the two is about is painted, not named.
@@ -152,6 +169,13 @@ const CamLengthMessage kCamLengthMessages[] = {
     {"The V-bit is %1 mm across: it cuts no line %2 mm wide.", "12"},
     {"Letters %1 mm high run together with lines %2 mm wide: use a finer tool, less depth or larger letters.", "12"},
     {"The trace goes %1 mm deep below its Top, but the tool's flutes are %2 mm long: its shank can rub.", "12"},
+    // Texture (core/cam/src/ops/texture.rs).
+    {"The Max Cut Depth is more than the Step Down of %1 mm, and a Texture is cut in one pass: lower the Max Cut Depth, "
+     "or raise the Step Down if the tool can take it.",
+     "1"},
+    {"The Max Cut Depth is more than the tool's flutes, which are %1 mm long: lower it, or use a tool with longer "
+     "flutes.",
+     "1"},
     // Thread Milling (core/model/src/document/cam/thread_mill.rs).
     {"Tool %1's teeth are %2 mm apart, the thread's pitch is %3 mm: choose a thread mill of that pitch, or one with a "
      "single row of teeth.",

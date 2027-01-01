@@ -25,6 +25,14 @@ namespace mitcad::geometry {
 // holds for split_faces and trim_surface.
 std::vector<ShapePtr> split_body(const std::string& feature, const Shape& body, const Tool& tool,
                                  bool extend = true);
+// Splits a surface body (faces without a solid) as split_body splits a solid
+// (mitcad#8127): one open sheet for each group of faces that the tool leaves
+// joined through shared edges, in the same order as split_body's pieces, by
+// their centres of area. The cut is each piece's own boundary, and no face is
+// added at it; faces and open edges keep their names. A tool that lies on
+// faces of the body cuts them along its boundary. Fails when the tool divides
+// none of the sheets the body holds.
+std::vector<ShapePtr> split_sheet(const Shape& body, const Tool& tool, bool extend = true);
 
 // Splits the named faces along their intersection with the tool (a plane, a
 // face, a body, or sketch curves swept along a direction). The body's shape

@@ -8,11 +8,13 @@
 # tools/ui-scripts/start-page-design-edit.mitcad-ui, on one Local project of
 # the projects folder, Shop, with plate and bracket at its top and
 # parts/gear, the Start page at launch: plate pinned from its card's menu
-# (Open | Pin | Show in Folder | Rename… | Move to Project… | Delete), its Show in Folder
+# (Open | Pin | Show in Folder | Version History… | Rename… | Move to
+# Project… | Delete), its Show in Folder
 # opening Shop, the folder that holds it (mitcad#5998), renamed after two
 # refused names (one not a file's, one there already) to base-plate as a
 # new version with its pin, then deleted after the question as a new
-# version.
+# version. Last, bracket's card is clicked while its rename to bracket-2
+# still runs: the renamed design opens (mitcad#8188).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-start-page-design-edit-test.sh
@@ -48,6 +50,7 @@ echo "ok   the project is made"
 ui_start_display
 
 export MITCAD_START_PAGE=1
+export MITCAD_TEST_VERSION_DELAY_MS=move=1500
 export MITCAD_TEST_INPUT=$here/ui-scripts/start-page-design-edit.mitcad-ui
 ui_start_app --ui=qt --no-mcp
 for _ in $(seq 1 900); do
@@ -57,16 +60,16 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "the driver timed out"; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; ui_fail "the driver failed"; }
 ui_expect_log 'TestDriver: done' 'the steps'
-ui_expect_log 'Context menu: Open | Pin | Show in Folder | Rename… | Move to Project… | Delete' 'a local project design card offers Rename… and Delete'
+ui_expect_log 'Context menu: Open | Pin | Show in Folder | Version History… | Rename… | Move to Project… | Delete' 'a local project design card offers Rename… and Delete'
 ui_expect_log 'Start page: show in folder Shop/plate.mitcad' 'Show in Folder on a project design card'
 ui_expect_log 'Start page rename refused: the name "a:b"' 'a name that cannot be a file'"'"'s is refused'
 ui_expect_log 'Projects panel: move refused (exists): ' 'a name there already is refused by the project'
 ui_expect_log 'Start page renamed: Shop/plate.mitcad to base-plate.mitcad' 'the design renamed as a new version'
-ui_expect_log 'Context menu: Open | Unpin | Show in Folder | Rename… | Move to Project… | Delete' 'the renamed design keeps its pin'
+ui_expect_log 'Context menu: Open | Unpin | Show in Folder | Version History… | Rename… | Move to Project… | Delete' 'the renamed design keeps its pin'
 ui_expect_log 'Start page deleted: Shop/base-plate.mitcad' 'the design deleted as a new version'
 [[ -f $shop/base-plate.mitcad || -f $shop/plate.mitcad ]] && ui_fail 'the deleted design is still in the project'
-[[ -f $shop/bracket.mitcad ]] || ui_fail 'bracket, refused as a new name, is gone'
+[[ -f $shop/bracket-2.mitcad && ! -e $shop/bracket.mitcad ]] || ui_fail 'bracket is not bracket-2'
 versions_after=$(git -C "$shop" log --oneline | wc -l)
-[[ $versions_after -eq $((versions_before + 2)) ]] ||
-  ui_fail "the rename and the delete are versions of their own ($versions_before versions before, $versions_after after)"
+[[ $versions_after -eq $((versions_before + 3)) ]] ||
+  ui_fail "the renames and the delete are versions of their own ($versions_before versions before, $versions_after after)"
 ui_finish 'UI Start page: a project design card'"'"'s Rename… and Delete'

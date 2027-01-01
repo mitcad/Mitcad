@@ -22,10 +22,10 @@ A tile's star and Ctrl+D star a component; the row has no button for it.
 |---|---|---|
 | **Filters**, with the number of filters in use | Alt+F | `partPickerFilters` |
 | its panel | | `partPickerFilterPanel` |
-| **Reset**, in the panel | Alt+T | `partPickerFilterReset` |
+| **Show All**, in the panel | Alt+H | `partPickerFilterShowAll` |
 | a chip, its value and its × | | `<filter>Chip`, `<filter>ChipValue`, `<filter>ChipRemove` |
 | what is hidden | | `partPickerHidden` |
-| **Show All** | Alt+H | `partPickerShowAll` |
+| **Show All**, in the row | Alt+H | `partPickerShowAll` |
 | a misspelled word's correction | | `partPickerCorrected` |
 
 ## The panel
@@ -50,16 +50,20 @@ and not the window. A change takes effect at once and the panel stays open.
   chip's value does. Source and License have a key in the open panel only:
   Alt+O is Groups and Alt+L is Linked in the window. So has Alt+P, which is
   Copy there.
-- The × of a chip sets its filter to All. **Reset** and **Show All** set every
-  filter to All. Show Pro and Enterprise libraries is no filter: it adds
-  components, so it has no chip, is not counted and stays as it is.
+- The × of a chip sets its filter to All. **Show All** sets every filter to
+  All. It has one label, key and tooltip in the panel, in the row and in an
+  empty list (`PartFilters::showAllLabel`, `showAllTip`; mitcad#7983). The
+  open panel is a popup, which takes the keys. While an empty list has the
+  button, the row has none (`setListShowsAll`).
+- Show Pro and Enterprise libraries is no filter: it adds components, so it has
+  no chip, is not counted and stays as it is.
 - The number of hidden components is of every filter together, each component
   once, in the group shown.
 
 The caller adds its own fields: `addChoice` (a list and its entry that hides
 nothing), `addSwitch` (a check box that is a filter while it is on) and
 `addOption` (one that is no filter). `changed` tells which fields the user
-changed; Reset and Show All tell all of them once.
+changed; Show All tells all of them once.
 
 What Source, License and the pipes leave out goes to the grid marked
 (`PickerPart::leftOut`), so that it is counted and an empty group can name it.
@@ -87,7 +91,7 @@ and what it puts first is in the API reference
   go through `library_match` too, with `found` set, for their place in the
   order: MitCad Cloud knows their sizes and the application does not.
 - Within components that match alike, those with a star come first.
-- **A misspelled word**: the grid says `Showing results for "screw"`. Insert
+- **A misspelled word**: the grid says `Showing results for “screw”`. Insert
   from Library takes the correction only when MitCad Cloud finds nothing by the
   word as typed.
 - **A size in the search** is the one that Place Component starts with
@@ -107,6 +111,8 @@ button where one helps:
 | Nothing in this group: `Nothing in Wood. 12 in all components` | **Show in All Components** |
 | the same, hidden there by the filters | **Show All** |
 | No component library is on this computer | **Update** |
+| Nothing fits where the profiles meet (Connection, Connector; mitcad#8172), below None when that is listed | |
+| The libraries could not be read, there too: their error | |
 | MitCad Cloud could not be reached | **Try Again** |
 | Nothing by these words; no favorites yet; still reading | |
 
@@ -125,7 +131,8 @@ filters hide.
   components`, `nothing in Wood, 4 in all components hidden by the filters`,
   `nothing fetched yet, press Update`, `the Community components were not
   read`, `the Community components are being read`, `the part number is looked
-  for`, `no favorites`, `nothing found`, `no components in Wood`.
+  for`, `no favorites`, `nothing found`, `nothing fits`, `the
+  libraries could not be read`, `no components in Wood`.
 - `Library browser start size M5x20 from the search`.
 
 ## In a UI test
@@ -141,7 +148,7 @@ keys are used again. In a shell test `alt+n` opens the panel at Units.
   comes first, on names of real parts; `library_match`. `search.rs`: the words
   of a text, and the time of a search in a thousand components.
 - `app/tests/part_grid_look.cpp`: `filtersTests` (the chips and their number,
-  ×, Reset, a filter not offered), `searchRowTests` (nothing cut at the
+  ×, Show All, a filter not offered), `searchRowTests` (nothing cut at the
   narrowest width, the panel's rows).
 - `app/tests/part_picker_data.cpp`: `licenseListTests`, `emptyListTests`.
 - `app/tests/row_details.cpp`: the size a search starts with.

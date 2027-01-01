@@ -424,6 +424,41 @@ fn a_join_of_the_same_bodies_waits_behind_one_that_gave_way() {
     assert_eq!(turns.again(15.0), None);
 }
 
+/// A pattern along the file's vectors waits behind the same one along
+/// entities that run the same way while that one is merely slow (W-782: two
+/// cuts of 1,224 holes side by side used up the item's time), and is tried
+/// once it has failed, whatever the error.
+#[test]
+fn a_pattern_along_the_vectors_waits_only_for_a_slow_one_along_its_entities() {
+    let pattern = |feature: &str, axis: Value, distance: f64| {
+        Candidate::new(json!({"type": "rectangular_pattern",
+            "objects": {"type": "features", "features": [feature]},
+            "direction1": {"axis": axis, "quantity": 3, "distance": distance}}))
+    };
+    let edge = json!({"body": "F2.b0", "edge": "E1"});
+    let vector = json!({"origin": [0.0, 0.0, 0.0], "direction": [1.0, 0.0, 0.0]});
+    let along = |feature: &str| Candidate {
+        along_vectors: true,
+        ..pattern(feature, vector.clone(), 5.0)
+    };
+    let candidates = vec![
+        pattern("F3", edge, -5.0),
+        along("F3"),
+        // Of another feature, and along a vector the entity is off.
+        along("F4"),
+        pattern("F3", vector.clone(), 5.0),
+    ];
+    // The first one has failed: it does not wait for a second round.
+    assert!(!Turns::default().waits_behind(&candidates, 1));
+    let mut turns = Turns::default();
+    turns.cut_short(0, 20.0, true);
+    assert!(turns.waits_behind(&candidates, 1));
+    assert!(!turns.waits_behind(&candidates, 2));
+    assert!(!turns.waits_behind(&candidates, 3));
+    assert_eq!(turns.again(40.0), Some(0));
+    assert_eq!(turns.again(40.0), Some(1));
+}
+
 #[test]
 fn definitions_that_gave_way_wait_for_the_rest_of_the_time() {
     let mut turns = Turns::default();

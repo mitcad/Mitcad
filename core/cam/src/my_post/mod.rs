@@ -20,7 +20,7 @@
 //! codes as the copy's revision ([`POST_REVISION`]) defines them, and the
 //! program is read back as that control reads it.
 //!
-//! A post file: `{"format": "mitcad-cam-post", "revision": 1, "version":
+//! A post file: `{"format": "mitcad-cam-post", "revision": 2, "version":
 //! 2, "name": ..., "base": "grbl", "milling": {...}}` (or `"turning"`).
 //! A revision newer than this MitCad's, a setting it does not know, a
 //! value in braces it does not know: refused in words, before anything is
@@ -38,7 +38,8 @@ use serde_json::Value;
 
 pub use compare::{Comparison, LineChange, compare_lines};
 pub use mill::{
-    CommentMark, CycleMark, MillChange, MillTemplate, post_milling, post_milling_with_lines,
+    CommentMark, CycleMark, DrillLines, GENERIC, GENERIC_LABEL, MillChange, MillTemplate, TapLines,
+    post_milling, post_milling_with_lines,
 };
 pub use turn::{TurnChange, TurnTemplate, post_turning};
 
@@ -47,7 +48,14 @@ pub const POST_FORMAT: &str = "mitcad-cam-post";
 /// The revision of the posts this MitCad writes: what the data means and
 /// how the frozen parts write. A later MitCad that changes either writes a
 /// higher revision and keeps writing the earlier ones as they were.
-pub const POST_REVISION: u32 = 1;
+///
+/// - 1: the first (mitcad#2838).
+/// - 2: a milling post's own lines for the drilling and tapping cycles and
+///   at the start and end of each operation (GitHub #1977). One of revision 1
+///   writes its cycles in MitCad's words, as it did.
+pub const POST_REVISION: u32 = 2;
+/// The revision of a new turning post: nothing of them has changed since.
+const TURNING_REVISION: u32 = 1;
 /// How a machine's controller names a post of the user's own: `my:<id>`.
 pub const PREFIX: &str = "my:";
 /// The longest name.
@@ -130,6 +138,31 @@ impl MyPost {
         Self::parse(&value)
     }
 
+    /// The post as this MitCad's editor shows it: in this MitCad's revision,
+    /// with the words a post saved before writes its cycles with as lines of
+    /// its own. It writes what it wrote, but for the taps that
+    /// `MillTemplate::completed` names.
+    pub fn completed(mut self) -> MyPost {
+        if let Some(m) = self.milling.take() {
+            self.milling = Some(m.completed());
+            self.revision = POST_REVISION;
+        }
+        self
+    }
+
+    /// How it taps, rigid or in a floating holder; none: it refuses to.
+    pub fn tapping(&self, rigid: bool) -> Option<crate::post::Tapping> {
+        use crate::post::PostProcessor;
+        mill::MillPost(self.milling.as_ref()?).tapping(rigid)
+    }
+
+    /// A post's text as its file holds it, for [`Self::parse_text`].
+    pub fn text(&self) -> String {
+        let mut text = serde_json::to_string_pretty(self).expect("a post always serializes");
+        text.push('\n');
+        text
+    }
+
     /// What is wrong with the post, in words.
     pub fn validate(&self) -> Result<(), String> {
         if self.format != POST_FORMAT {
@@ -174,7 +207,7 @@ impl MyPost {
     }
 
     /// A copy of a built-in dialect (its id) as it writes today, named
-    /// `name`.
+    /// `name`; for [`GENERIC`] the plain post that is no controller's own.
     pub fn from_builtin(id: &str, name: &str) -> Result<MyPost, String> {
         let (milling, turning) = if let Some(m) = mill::template_of(id) {
             (Some(m), None)
@@ -189,14 +222,19 @@ impl MyPost {
         } else {
             return Err("MitCad does not write G-code for that controller.".to_owned());
         };
-        let label = crate::post::dialect(id)
-            .map(|d| d.label().to_owned())
+        let label = (id == GENERIC)
+            .then(|| GENERIC_LABEL.to_owned())
+            .or_else(|| crate::post::dialect(id).map(|d| d.label().to_owned()))
             .or_else(|| crate::turning::turning_dialect(id).map(|d| d.label().to_owned()))
             .unwrap_or_else(|| id.to_owned());
         let name = name.trim();
         Ok(MyPost {
             format: POST_FORMAT.to_owned(),
-            revision: POST_REVISION,
+            revision: if turning.is_some() {
+                TURNING_REVISION
+            } else {
+                POST_REVISION
+            },
             version: 0,
             name: if name.is_empty() {
                 format!("My {label}")

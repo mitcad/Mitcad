@@ -115,8 +115,8 @@ pub fn rest_upstream<'a>(
     }
 }
 
-/// The V-Carve a V-Carve Clearance clears for: a V-Carve of the same setup
-/// after it. Refused in words.
+/// The V-Carve (or Inlay) a V-Carve Clearance clears for: one of the same
+/// setup after it. Refused in words.
 pub fn v_carve_of<'a>(
     cam: &'a CamState,
     setup: &'a CamSetup,
@@ -132,7 +132,10 @@ pub fn v_carve_of<'a>(
     match (at(op.id), at(id)) {
         (Some(me), Some(it)) => {
             let carve = &setup.operations[it];
-            if !matches!(carve.kind, OperationKind::VCarve { .. }) {
+            if !matches!(
+                carve.kind,
+                OperationKind::VCarve { .. } | OperationKind::Inlay { .. }
+            ) {
                 return Err(
                     "A V-Carve Clearance clears the floor of a V-Carve: choose one.".to_owned(),
                 );

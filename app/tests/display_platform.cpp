@@ -156,6 +156,16 @@ void eglTests() {
                                            QStringLiteral("wayland")) ==
         QStringLiteral("wayland (QT_QPA_PLATFORM wayland;xcb; started again after the graphics check failed on "
                        "xcb_egl and xcb_glx)"));
+  // Started again for the graphics card (mitcad#8086): not a failure; and back
+  // on Qt's EGL integration where GLX then failed.
+  restarted = environment(QStringLiteral("xcb"), QStringLiteral("xcb_glx"), QString(), false);
+  restarted.graphicsTried = QStringLiteral("graphics_card");
+  CHECK(mitcad::displayPlatformDescription(mitcad::chooseDisplayPlatform(restarted, true), QStringLiteral("xcb")) ==
+        QStringLiteral("xcb (QT_QPA_PLATFORM xcb; OpenGL through xcb_glx (QT_XCB_GL_INTEGRATION); started again to "
+                       "draw the 3D view on the graphics card)"));
+  const auto back = mitcad::graphicsFallback(QStringLiteral("xcb"), QStringLiteral("xcb_glx"), false,
+                                             {QStringLiteral("graphics_card")});
+  CHECK(back && back->key == QStringLiteral("xcb_egl"));
 }
 
 void glxTests() {

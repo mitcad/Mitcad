@@ -1190,24 +1190,4 @@ mod tests {
             assert!(!is_frame(name), "{name}");
         }
     }
-
-    #[test]
-    fn the_seat_puts_the_plate_on_the_end_it_was_worked_out_on() {
-        let shape = PlateShape {
-            frame: crate::build::frame([3.0, 4.0, -10.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
-            outline: Vec::new(),
-            holes: Vec::new(),
-            thickness: 10.0,
-            size: [0.0; 2],
-            area: 0.0,
-            section: Vec::new(),
-        };
-        // seat = frame⁻¹ ∘ the end cap's seat, so frame ∘ seat is that.
-        let back = shape
-            .frame
-            .after(&crate::build::inverse(&shape.frame).after(&seat_frame()));
-        let p = back.apply_point([1.0, 2.0, 3.0]);
-        let want = seat_frame().apply_point([1.0, 2.0, 3.0]);
-        assert!(norm(sub(p, want)) < 1e-9);
-    }
 }

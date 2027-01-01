@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of tools/ui-scripts/pointer-frames.mitcad-ui (mitcad#8159): a box F1.b0 to orbit, before the sketch, so that it stays in sight while the sketch is open; and beside it Sketch1 (F2) on XY with two free points that frame the view's fit, at (-40, -30) and (40, 30), and four free upright lines at x = -15 (c3), -5 (c6), 5 (c9) and 15 (c12), from y = -8 to 8."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-38, 18],
+    "length": 14, "width": 10, "height": 8, "operation": "new_body"}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_point", "sketch": "F2", "at": [-40, -30]},
+  {"cmd": "sketch.add_point", "sketch": "F2", "at": [40, 30]},
+  {"cmd": "sketch.add_line", "sketch": "F2", "start": [-15, -8], "end": [-15, 8]},
+  {"cmd": "sketch.add_line", "sketch": "F2", "start": [-5, -8], "end": [-5, 8]},
+  {"cmd": "sketch.add_line", "sketch": "F2", "start": [5, -8], "end": [5, 8]},
+  {"cmd": "sketch.add_line", "sketch": "F2", "start": [15, -8], "end": [15, 8]}
+]

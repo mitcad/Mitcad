@@ -502,7 +502,7 @@ file(WRITE "${script_work}/00000026.txt" "${script_text}")
 # (The trace's lines as core/import-replay/src/references.rs and fillet_trace
 # in geometry/src/dressup.cpp write them.)
 string(CONCAT script_copies
-     "import: [1.20] the copy in Housing: 2 features evaluated, 0.41 s of evaluation; the longest of 0.5 s or more: []\n"
+     "import: [1.20] the copy in Housing: 2 features evaluated, 6.41 s of evaluation (12.82 s of the wall clock); the longest of 0.5 s or more: []\n"
      "import: [1.20] the copy in Housing: 7 results taken from its document; the first evaluated apart in each component: []\n"
      "import: [1.90] the copy in Rail: 0 features evaluated, 0.00 s of evaluation; the longest of 0.5 s or more: []\n"
      "import: [1.90] the copy in Rail: 4 results taken from its document; the first evaluated apart in each component: []\n")
@@ -511,6 +511,7 @@ file(WRITE "${script_work}/00000026.trace" "${script_copies}${script_rounding}")
 f3d_design_check_script(00000026 f3d-relationship-contexts-test.cmake "${script_work}")
 if(NOT f3d_script_problem STREQUAL "" OR NOT f3d_script_out MATCHES "every relationship parametric"
    OR NOT f3d_script_out MATCHES "2 copies, 11 results taken from their documents"
+   OR NOT f3d_script_out MATCHES "copy 1, 2 features in 6\\.41 s \\(12\\.82 s of the wall clock\\), limit "
    OR NOT f3d_script_out MATCHES "1 roundings of edge groups apart built in one go")
   list(APPEND failures "a check script on a good run gave the problem \"${f3d_script_problem}\" and printed: ${f3d_script_out}")
 endif()
@@ -1256,6 +1257,39 @@ else()
   if(NOT out MATCHES "one job: ${good}\t" OR out MATCHES "${good}: import-f3d failed")
     list(APPEND failures "a part told to check one design at a time did not give it to the runner (exit ${status}):\n${out}")
   endif()
+
+  # A design that ended by itself without its result is not one that the
+  # part's deadline ended, however long the part ran on the wall clock: the
+  # runner's deadline leaves out the wait for a processor, and its exit
+  # status 3 alone says that it came (W-627). The stand-in runner leaves the
+  # design started, as a script that died, and exits with 1 after more than
+  # the part's deadline (7 s less the margin of 5), then with 3 at once.
+  foreach(case "1|2|7|${good}: ended after [0-9]+ s without its result|deadline"
+               "3|0|100|${good}: still running at the part's deadline|without its result")
+    string(REPLACE "|" ";" case "${case}")
+    list(GET case 0 runner_status)
+    list(GET case 1 runner_seconds)
+    list(GET case 2 part_timeout)
+    list(GET case 3 expected_text)
+    list(GET case 4 other_text)
+    set(run_work "${WORK}/run-runner-status-${runner_status}")
+    file(WRITE "${WORK}/runner-status"
+         "#!/bin/sh\nprintf 'started %s' \"$(date +%s)\" > \"${run_work}/${good}.state\"\nsleep ${runner_seconds}\n"
+         "exit ${runner_status}\n")
+    file(CHMOD "${WORK}/runner-status" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
+    execute_process(
+      COMMAND "${CMAKE_COMMAND}" -E env --unset=MITCAD_F3D_BACKUP --unset=MITCAD_TEST_TIME_SCALE
+              "MITCAD_F3D_CORPUS=${corpus}"
+              "${CMAKE_COMMAND}" "-DCLI=${no_cli}" "-DWORK=${run_work}" "-DROWS=${run_rows}"
+              "-DRUNNER=${WORK}/runner-status" -DPART=1 -DPARTS=2 "-DTIMEOUT=${part_timeout}" -P "${script}"
+      RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE out)
+    # (Its failure alone: the lines before it name the part's TIMEOUT.)
+    string(REGEX REPLACE "^.*f3d designs \\(part 1 of 2\\):" "" failure "${out}")
+    if(status EQUAL 0 OR NOT failure MATCHES "${expected_text}" OR failure MATCHES "${other_text}")
+      list(APPEND failures "a part whose runner exited with ${runner_status} did not say \"${expected_text}\" alone "
+                           "(exit ${status}):\n${out}")
+    endif()
+  endforeach()
 
   # A design with a test of its own (mitcad#6060): its own run (OWN) checks
   # it and fails with it named, the broken row file beside it not read; a

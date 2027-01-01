@@ -5,7 +5,7 @@
 //! command's next step would add, change and remove with the pointer as
 //! its value, drawn as the view draws them, and the step's base point
 //! for the rubber band. Nothing of the design changes
-//! (`mitcad_drafting::command::CommandLine::preview`).
+//! (`mitcad_drafting::command::CommandLine::preview_at`).
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -104,7 +104,7 @@ pub(crate) fn preview<K: Kernel>(
         view_height: query.view_height.filter(|h| h.is_finite() && *h > 0.0),
     };
     let answer = drafting_line::with_running(doc, drawing, sheet, |line, drafting| {
-        let preview = line.preview(drafting, &space, query.at, query.handle);
+        let preview = line.preview_at(drafting, &space, query.at, query.handle);
         let mut out = json!({
             "command": preview.command,
             "ask": preview.ask,

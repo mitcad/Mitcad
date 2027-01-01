@@ -352,6 +352,14 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
   snapshot.assemblyPositions = memberIfKnown("assembly_positions", "positions");
   // Measurement objects (mitcad#649), measured at the marker.
   snapshot.measurements = listed("measurements");
+  // The Notebook's pages and Named Places (mitcad#8137).
+  try {
+    const QueryAnswer answer = queries.ask("notebook");
+    key.add(answer.text);
+    snapshot.notebook = answer.value.toObject();
+  } catch (const std::exception&) {
+    key.add({});
+  }
   // Drawings of the root and the components (mitcad#707).
   snapshot.drawings = listed("drawings");
   // Image references (mitcad#782).
@@ -778,6 +786,14 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     }
     for (const QJsonValue& body : c.value(QStringLiteral("bodies")).toArray()) {
       component.bodies << body.toString();
+    }
+    const QJsonObject folderOrder = c.value(QStringLiteral("folder_order")).toObject(); // mitcad#8211
+    for (auto it = folderOrder.constBegin(); it != folderOrder.constEnd(); ++it) {
+      QStringList folders;
+      for (const QJsonValue& folder : it.value().toArray()) {
+        folders << folder.toString();
+      }
+      component.folderOrder.insert(it.key(), folders);
     }
     snapshot.components.append(component);
   }
@@ -1349,6 +1365,11 @@ const DocumentSnapshot::Component* DocumentSnapshot::component(const QString& ui
   return found != table.cend() ? &components.at(*found) : nullptr;
 }
 
+QStringList DocumentSnapshot::folderOrderOf(const QString& component, const QString& kind) const {
+  const Component* def = this->component(component);
+  return def != nullptr ? def->folderOrder.value(kind) : QStringList();
+}
+
 QVector<const DocumentSnapshot::Feature*> DocumentSnapshot::featuresOf(const QString& component) const {
   QVector<const Feature*> found;
   for (const qsizetype at : lookups().featuresOf.value(component)) {
@@ -1388,6 +1409,16 @@ QString DocumentSnapshot::firstOccurrence(const QString& component) const {
   // drawn, picked and its sketches edited where the view shows it.
   const QString shown = findOccurrence(occurrences, component, true);
   return shown.isEmpty() ? findOccurrence(occurrences, component, false) : shown;
+}
+
+bool DocumentSnapshot::isPlaced(const QString& owner) const {
+  QString component;
+  if (const Feature* found = feature(owner)) {
+    component = found->component;
+  } else if (const auto body = bodies.constFind(owner); body != bodies.cend()) {
+    component = body->component;
+  }
+  return component.isEmpty() || component == kRoot || !findOccurrence(occurrences, component, false).isEmpty();
 }
 
 bool DocumentSnapshot::isOccurrenceShown(const QString& path) const {
@@ -1686,6 +1717,7 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("press_pull"), QStringLiteral("press-pull")},
       {QStringLiteral("delete_face"), QStringLiteral("delete")},
       {QStringLiteral("remove_body"), QStringLiteral("delete")},
+      {QStringLiteral("remove_component"), QStringLiteral("delete")},
       {QStringLiteral("replace_face"), QStringLiteral("replace-face")},
       {QStringLiteral("split_body"), QStringLiteral("split")},
       {QStringLiteral("split_face"), QStringLiteral("split-face")},
@@ -1887,9 +1919,13 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("wing_structure"), QStringLiteral("wing-structure")},
       // Propeller (mitcad#7254).
       {QStringLiteral("propeller"), QStringLiteral("propeller")},
+      // Fan (mitcad#8138).
+      {QStringLiteral("fan"), QStringLiteral("fan")},
       // Linear Dimension and Radial Dimension (mitcad#7919).
       {QStringLiteral("linear_dimension"), QStringLiteral("linear-dimension")},
       {QStringLiteral("radial_dimension"), QStringLiteral("radial-dimension")},
+      // Fillet Radius (mitcad#8202).
+      {QStringLiteral("rounding_radius"), QStringLiteral("fillet-radius")},
   };
   return icons.value(type, QStringLiteral("feature"));
 }

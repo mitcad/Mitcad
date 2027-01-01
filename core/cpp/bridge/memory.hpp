@@ -24,6 +24,11 @@ struct MemoryUse;
 // cgroup v2 memory limit (Linux, as cgroup_memory counts it).
 MemoryUse memory_use();
 
+// How many allocations inside the geometry kernel have failed so far, also
+// while a join of faces runs whose own may be taken out again
+// (geometry::failed_allocations_so_far): for the log only.
+std::uint64_t failed_allocations_so_far();
+
 // Gives the memory the C library's allocator holds free back to the system
 // (glibc: the free pages of every arena; elsewhere nothing), mitcad#885.
 void release_free_memory();

@@ -25,6 +25,15 @@
 #   8. Saved, closed and opened again: the switches and Plane1's Display
 #      Size are back, drawn and fitted as before the save; off again,
 #      Plane1 is drawn at its saved 50 m and F5 at the default 100 mm.
+# Then (mitcad#8084, GitHub mitcad/Mitcad#2126), with Side Plane (F7), fitted
+# to the slab's side face, 11000 x 1100 mm:
+#   9. Reset Size and Position in Plane1's Browser row: 100 mm again.
+#  10. A drag of a corner of Side Plane gives a rectangle, no square; a drag
+#      of the handle in its middle moves it; one undo step each.
+#  11. Edit Side Plane: Display Size shows the rectangle and keeps it; Keep
+#      Screen Size checked there and OK: 80 px on the screen, one undo step.
+#  12. Undo, and Reset Size and Position in its Browser row: fitted to the
+#      face again, one undo step.
 # The drawn extents are read from the model's datum query and the view's
 # log ("Datum F2 drawn 100 x 100 mm (default)", "Datum F2 drawn 80 px on
 # the screen ..."), the fitted height from "View: fitted, scale ... mm per
@@ -319,3 +328,91 @@ wait-log '^Datum F5 drawn 100 x 100 mm \(default\)$' 30
 wait-idle
 expect-model-text '{"query":"datum","uid":"F5"}' 'screen_size' '^null$'
 expect-model-text '{"query":"datum","uid":"F6"}' 'screen_size' '^true$'
+
+# 9. Reset Size and Position in the Browser row.
+mark
+context-menu-logged '^Browser Root/Construction/Plane1 at ' 'Reset Size and Position'
+wait-log '^Size and position of Plane1 reset$' 30
+wait-log '^Datum F2 drawn 100 x 100 mm \(default\)$' 30
+wait-idle
+
+# 10. A corner and the middle of a fitted plane.
+mark
+context-menu-logged '^Browser Root/Construction/Side Plane at ' 'Show'
+wait-log '^Datum F7 drawn 11000 x 1100 mm \(fitted\)$' 30
+wait-idle
+mark
+key Escape
+wait-idle
+mark
+command view.fit
+wait-log '^Fit: everything shown$' 30
+wait-idle
+wait-log '^Datum F7 at ' 30
+mark
+click-logged '^Datum F7 at '
+wait-log '^Selected: .*\[plane F7\]' 30
+wait-log '^Datum handle F7 corner [1-4] at ' 30
+wait-log '^Datum handle F7 move at ' 30
+wait-idle
+capture-undo-depth side
+mark
+drag-from '^Datum handle F7 corner [1-4] at ' 40 10
+wait-log '^Datum handle F7 resized to [0-9.]+ x [0-9.]+ mm$' 30
+wait-log '^Datum F7 drawn [0-9.e+]+ x [0-9.e+]+ mm \(display_size\)$' 30
+wait-log '^Datum handle F7 move at ' 30
+wait-idle
+capture side_width '^Datum handle F7 resized to ([0-9.]+) x '
+capture side_height '^Datum handle F7 resized to [0-9.]+ x ([0-9.]+) mm$'
+expect-less ${side_height} ${side_width}
+capture-model-number side_drawn_width '{"query":"datum","uid":"F7"}' drawn.rect.width
+expect-near ${side_drawn_width} ${side_width} 0 0.000001
+capture-model-number side_drawn_height '{"query":"datum","uid":"F7"}' drawn.rect.height
+expect-near ${side_drawn_height} ${side_height} 0 0.000001
+expect-undo-depth ${side} 1
+mark
+drag-from '^Datum handle F7 move at ' 40 20
+wait-log '^Datum handle F7 moved to -?[0-9.]+, -?[0-9.]+ mm$' 30
+wait-log '^Datum handle F7 move at ' 30
+wait-idle
+capture side_x '^Datum handle F7 moved to (-?[0-9.]+), '
+capture-model-number side_offset '{"query":"datum","uid":"F7"}' display_offset.0
+expect-near ${side_offset} ${side_x} 0 0.000001
+capture-model-number side_moved_width '{"query":"datum","uid":"F7"}' drawn.rect.width
+expect-near ${side_moved_width} ${side_width} 0 0.000001
+expect-undo-depth ${side} 2
+
+# 11. Its panel: the rectangle left as it is, Keep Screen Size checked.
+mark
+context-menu-logged '^Browser Root/Construction/Side Plane at ' 'Edit Side Plane'
+wait-log '^Editing F7 with Offset Plane' 30
+wait-idle
+expect-input-text display_size '^[0-9.]+ mm . [0-9.]+ mm$'
+mark
+click-logged '^Panel Offset Plane input screen_size at '
+wait-log '^Offset Plane: Keep Screen Size = on$' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F7$' 30
+wait-log '^Datum F7 drawn 80 px on the screen' 30
+wait-idle
+expect-model-text '{"query":"datum","uid":"F7"}' 'screen_size' '^true$'
+capture-model-number side_kept '{"query":"datum","uid":"F7"}' drawn.rect.height
+expect-near ${side_kept} ${side_height} 0 0.000001
+expect-undo-depth ${side} 3
+
+# 12. Undo, and reset in the Browser row.
+mark
+key ctrl+z
+wait-log '^Undo: ' 30
+wait-log '^Datum F7 drawn [0-9.e+]+ x [0-9.e+]+ mm \(display_size\)$' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root/Construction/Side Plane at ' 'Reset Size and Position'
+wait-log '^Size and position of Side Plane reset$' 30
+wait-log '^Datum F7 drawn 11000 x 1100 mm \(fitted\)$' 30
+wait-idle
+expect-model-text '{"query":"datum","uid":"F7"}' 'display_size' '^null$'
+expect-model-text '{"query":"datum","uid":"F7"}' 'display_offset' '^null$'
+expect-undo-depth ${side} 3

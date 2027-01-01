@@ -209,12 +209,15 @@ pub fn summary(facts: &RunFacts, cap: Option<usize>) -> String {
 
 /// The UI runs `tools/check-all.sh` hands over (`--record-ui FILE`): a line
 /// per run in the order they ended, `name<TAB>exit status<TAB>seconds<TAB>
-/// other UI entries beside it at most[<TAB>host[<TAB>CPU seconds]]`; 0
+/// other UI entries beside it at most[<TAB>host[<TAB>CPU seconds[<TAB>seconds
+/// it waited for a processor]]]`; 0
 /// passed, 124 and 137 (timeout's) timed out, 77 skipped, others failed.
 /// The host (`local` or a node's address) is for the check history and not
 /// read here. The CPU time (user and system of the test's processes,
 /// mitcad#4803; empty or missing: not measured, 0) gives the cores the UI
-/// entry books (`queue::ui_cores`). Empty lines and lines starting with
+/// entry books (`queue::ui_cores`). The wait for a processor (W-540; empty or
+/// missing: not known) is taken out of the run's length (`profile::own_runs`).
+/// Empty lines and lines starting with
 /// `#` are left out.
 pub fn parse_ui_runs(text: &str, when: u64) -> Result<Vec<(String, Run)>, String> {
     let mut runs = Vec::new();
@@ -224,14 +227,17 @@ pub fn parse_ui_runs(text: &str, when: u64) -> Result<Vec<(String, Run)>, String
             continue;
         }
         let fields: Vec<&str> = line.split('\t').collect();
-        let (name, status, seconds, beside, cpu) = match fields[..] {
+        let (name, status, seconds, beside, cpu, waited) = match fields[..] {
             [name, status, seconds, beside] | [name, status, seconds, beside, _] => {
-                (name, status, seconds, beside, "")
+                (name, status, seconds, beside, "", "")
             }
-            [name, status, seconds, beside, _, cpu] => (name, status, seconds, beside, cpu),
+            [name, status, seconds, beside, _, cpu] => (name, status, seconds, beside, cpu, ""),
+            [name, status, seconds, beside, _, cpu, waited] => {
+                (name, status, seconds, beside, cpu, waited)
+            }
             _ => {
                 return Err(format!(
-                    "not a UI run (name, status, seconds, beside[, host[, cpu]]): {line}"
+                    "not a UI run (name, status, seconds, beside[, host[, cpu[, waited]]]): {line}"
                 ));
             }
         };
@@ -239,14 +245,16 @@ pub fn parse_ui_runs(text: &str, when: u64) -> Result<Vec<(String, Run)>, String
         let status: i32 = status.trim().parse().map_err(|_| bad())?;
         let wall: f64 = seconds.trim().parse().map_err(|_| bad())?;
         let beside: u32 = beside.trim().parse().map_err(|_| bad())?;
-        let cpu: f64 = match cpu.trim() {
-            "" => 0.0,
+        let measured = |text: &str| match text.trim() {
+            "" => Ok(0.0),
             text => text
                 .parse::<f64>()
                 .ok()
                 .filter(|c| c.is_finite() && *c >= 0.0)
-                .ok_or_else(bad)?,
+                .ok_or_else(bad),
         };
+        let cpu = measured(cpu)?;
+        let waited = measured(waited)?.min(wall);
         let result = match status {
             0 => ResultKind::Passed,
             77 => ResultKind::Skipped,
@@ -264,6 +272,7 @@ pub fn parse_ui_runs(text: &str, when: u64) -> Result<Vec<(String, Run)>, String
             beside: Some(beside),
             child_seconds: None,
             rerun_of: None,
+            waited: (waited > 0.0).then_some(waited),
         };
         runs.push((name.trim().to_owned(), run));
     }
@@ -345,6 +354,7 @@ mod tests {
             beside: Some(beside),
             child_seconds: None,
             rerun_of: None,
+            waited: None,
         }
     }
 
@@ -641,5 +651,15 @@ mod tests {
         assert_eq!((cpu[0].1.cpu, cpu[1].1.cpu), (81.5, 0.0));
         assert_eq!(runs[0].1.cpu, 0.0);
         assert!(parse_ui_runs("ui-pick\t0\t1\t0\tlocal\t-1\n", 0).is_err());
+        // Its wait for a processor on a node (W-540), at most its whole time.
+        let text =
+            "ui-a\t0\t90\t2\tn\t40\t50.5\nui-a\t0\t9\t2\tn\t4\t12\nui-a\t0\t9\t2\tn\t4\t0.000\n";
+        let waits: Vec<Option<f64>> = parse_ui_runs(text, 0)
+            .unwrap()
+            .iter()
+            .map(|(_, run)| run.waited)
+            .collect();
+        assert_eq!(waits, [Some(50.5), Some(9.0), None]);
+        assert!(parse_ui_runs("ui-a\t0\t9\t2\tn\t4\t1\tmore\n", 0).is_err());
     }
 }

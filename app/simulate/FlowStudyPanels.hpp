@@ -56,7 +56,7 @@ struct FlowStudyKind {
 
 // A kind's Results panel for MainWindow::flowResultsCommand. The panel from
 // top to bottom: `inputs` (what the view shows), the numbers, one chart at a
-// time, the warnings and limits, Design parameters.
+// time and the kind's own, the warnings and limits, Design parameters.
 struct FlowResults {
   QString kind;
   QString id;      // "simulate.propeller_results"
@@ -80,6 +80,9 @@ struct FlowResults {
   // Lines under the numbers that are not a number of the comparison ("Casing:
   // one that suits the impeller"); unset: none.
   std::function<QStringList(const QJsonObject& results, const Units& units)> lines;
+  // The kind's own charts, under the shared one and over the warnings, which so
+  // stand in sight with them (an airflow's section and path, mitcad#8145).
+  std::vector<InputDef> charts;
   // The Design parameters section last in the panel. A value changed there is
   // the ordinary parameter edit of the design (one undo step) and solves the
   // study again where solvesAtOnce(kind).

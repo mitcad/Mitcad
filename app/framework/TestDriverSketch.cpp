@@ -1080,9 +1080,20 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
       fail(line, QStringLiteral("%1 press|move|release <x> <y> [mods]").arg(name)); return;
     }
     const auto at = std::make_shared<QPoint>();
-    whenReady([this, sheet, x, y, at] { return sheet ? drawingSheetPoint(x, y, *at) : sketchPoint(x, y, *at); }, 6,
-              sheet ? QStringLiteral("the app logged no drawing sheet view") : QStringLiteral("the app logged no sketch view"),
-              [this, phase, at, held] {
+    // A press at the sketch's places as the view rests, as sketch-click
+    // (mitcad#3510); the drag's moves and its release go on from there.
+    const bool settles = !sheet && phase == QLatin1String("press");
+    const auto settle = std::make_shared<QElapsedTimer>();
+    settle->start();
+    whenReady(
+        [this, sheet, x, y, at, settles, settle] {
+          if (sheet) {
+            return drawingSheetPoint(x, y, *at);
+          }
+          return (!settles || sketchPlacesSettled(*settle)) && sketchPoint(x, y, *at);
+        },
+        6, sheet ? QStringLiteral("the app logged no drawing sheet view") : QStringLiteral("the app logged no sketch view"),
+        [this, phase, at, held] {
       if (phase == QLatin1String("press")) {
         sendMouse(QEvent::MouseMove, *at, Qt::NoButton, Qt::NoButton, held);
         sendMouse(QEvent::MouseButtonPress, *at, Qt::LeftButton, Qt::LeftButton, held);

@@ -158,13 +158,14 @@ impl<K: ImportKernel> Importer<'_, K> {
         }
         // Components placed several times inside a copy, whose occurrences
         // the design arranges differently, get a copy each.
+        let began = Began::now();
         let separated = linker.separate(self.doc, &mut self.report);
         trace!("{separated} components inside copies made unique");
         if separated > 0 && crate::tracing() {
-            let e = evaluated(self.doc);
+            let e = evaluated(self.doc, &began);
             trace!(
-                "the last component inside a copy made unique: {} features evaluated, {:.2} s of evaluation; the longest of 0.5 s or more: [{}]",
-                e.count, e.seconds, e.longest
+                "the last component inside a copy made unique: {} features evaluated, {:.2} s of evaluation{}; the longest of 0.5 s or more: [{}]",
+                e.count, e.seconds, e.wall, e.longest
             );
         }
         if self.abandoned() {
@@ -195,12 +196,13 @@ impl<K: ImportKernel> Importer<'_, K> {
         // 300 times for a design with ten documents.
         let moves: Vec<_> = last.iter().map(|(_, o, local)| (*o, *local)).collect();
         let recomputes = self.doc.recompute_count();
+        let began = Began::now();
         let refused = self.doc.set_occurrence_transforms(&moves);
         if crate::tracing() {
-            let e = evaluated(self.doc);
+            let e = evaluated(self.doc, &began);
             trace!(
-                "the occurrences inside placed: {} features evaluated, {:.2} s of evaluation; the longest of 0.5 s or more: [{}]",
-                e.count, e.seconds, e.longest
+                "the occurrences inside placed: {} features evaluated, {:.2} s of evaluation{}; the longest of 0.5 s or more: [{}]",
+                e.count, e.seconds, e.wall, e.longest
             );
             // (More than one: the step was refused as a whole and each was
             // placed in a step of its own, mitcad#5920.)
@@ -349,6 +351,36 @@ const LONGEST_SHOWN: usize = 5;
 /// Evaluations shorter than this (seconds) are left out of the longest.
 const LONGEST_FROM: f64 = 0.5;
 
+/// When a step that evaluates features began, on the import's clock
+/// ([`crate::now`]) and on the wall clock: a recompute keeps each
+/// feature's time on the wall clock, which runs on while the threads wait
+/// for processors that other work holds, so the trace said that load as
+/// the copies' work (W-782: a copy of 47 features passed the 10 s that a
+/// check gives it on a machine whose processors were booked twice).
+pub(crate) struct Began {
+    clock: std::time::Instant,
+    wall: std::time::Instant,
+}
+
+impl Began {
+    pub(crate) fn now() -> Self {
+        Began {
+            clock: crate::now(),
+            wall: std::time::Instant::now(),
+        }
+    }
+
+    /// The part of the wall clock's time since then that the import's
+    /// clock moved: 1 on an idle machine.
+    fn share(&self) -> f64 {
+        let wall = self.wall.elapsed().as_secs_f64();
+        if wall <= 0.0 {
+            return 1.0;
+        }
+        (crate::since(self.clock).as_secs_f64() / wall).clamp(0.0, 1.0)
+    }
+}
+
 /// What the last recompute of a document evaluated, for a trace line
 /// (`MITCAD_IMPORT_TRACE`, mitcad#5920: a fill of the reported design took
 /// 89 s of its import and the trace said nothing between its start and its
@@ -356,26 +388,36 @@ const LONGEST_FROM: f64 = 0.5;
 pub(crate) struct Evaluated {
     /// The features evaluated.
     pub(crate) count: usize,
-    /// Their evaluations' time in all (on several threads, their sum).
+    /// Their evaluations' time in all (on several threads, their sum), on
+    /// the import's clock.
     pub(crate) seconds: f64,
+    /// The wall clock's time of them in brackets, to stand behind that,
+    /// where the load made it notably longer; else empty.
+    pub(crate) wall: String,
     /// The longest of them (at most [`LONGEST_SHOWN`] of [`LONGEST_FROM`]
     /// or more), each with its type, component and seconds; empty: none.
     pub(crate) longest: String,
 }
 
-/// What the last recompute of `doc` evaluated ([`Evaluated`]).
-pub(crate) fn evaluated<K: mitcad_model::Kernel>(doc: &mitcad_model::Document<K>) -> Evaluated {
+/// What the last recompute of `doc`, in a step that `began` then,
+/// evaluated ([`Evaluated`]).
+pub(crate) fn evaluated<K: mitcad_model::Kernel>(
+    doc: &mitcad_model::Document<K>,
+    began: &Began,
+) -> Evaluated {
     let stats = doc.stats();
-    let total: f64 = stats
+    let share = began.share();
+    let on_wall: f64 = stats
         .times
         .iter()
         .map(std::time::Duration::as_secs_f64)
         .sum();
+    let total = on_wall * share;
     let mut longest: Vec<(f64, mitcad_model::FeatureUid)> = stats
         .evaluated
         .iter()
         .zip(&stats.times)
-        .map(|(uid, time)| (time.as_secs_f64(), *uid))
+        .map(|(uid, time)| (time.as_secs_f64() * share, *uid))
         .filter(|(seconds, _)| *seconds >= LONGEST_FROM)
         .collect();
     longest.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -396,6 +438,28 @@ pub(crate) fn evaluated<K: mitcad_model::Kernel>(doc: &mitcad_model::Document<K>
     Evaluated {
         count: stats.evaluated.len(),
         seconds: total,
+        wall: if on_wall > total * 1.1 + 0.05 {
+            format!(" ({on_wall:.2} s of the wall clock)")
+        } else {
+            String::new()
+        },
         longest: named.join(", "),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Began;
+
+    #[test]
+    fn a_fill_s_evaluation_is_told_on_the_import_s_clock() {
+        // (W-782) A process that gets half of the processors it wants: half
+        // of the wall clock's seconds are its work.
+        mitcad_model::monitor::pace_for_tests(Some(0.5));
+        let began = Began::now();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let share = began.share();
+        mitcad_model::monitor::pace_for_tests(None);
+        assert!((share - 0.5).abs() < 0.05, "{share}");
     }
 }

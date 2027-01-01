@@ -324,6 +324,8 @@ fn axes_lathe(y: bool, b: bool) -> Machine {
         tool_change_z: None,
         acceleration: None,
         corner_tolerance: None,
+        max_feed_z: None,
+        acceleration_z: None,
     }
 }
 

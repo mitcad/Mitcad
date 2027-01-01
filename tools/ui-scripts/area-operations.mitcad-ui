@@ -11,9 +11,7 @@
 #   3. The Extrude undone; Revolve of the whole sketch about the Y axis (its
 #      Browser row), a full turn, New Components, OK: three components, one
 #      undo.
-# Run by tools/ui-area-operations-test.sh (Linux),
-# tools/ui-windows-area-operations-test.ps1 (Windows) and
-# tools/ui-macos-area-operations-test.sh (macOS).
+# Run by tools/ui-area-operations-test.sh.
 expect-ever 'View area'
 wait-idle 30
 command view.fit

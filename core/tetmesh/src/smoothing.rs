@@ -36,7 +36,7 @@ use fieldcraft_model::{normalized_jacobian, progress, tet4_jacobian};
 use mitcad_vec3::{self as v3, Vec3};
 
 use self::skin::Skin;
-use crate::boxes::{Area, NOWHERE, holding, overlap};
+use crate::boxes::{Area, NOWHERE, holding, overlap, round};
 use crate::field::Field;
 
 /// The step of a difference, against the length of the point's edges.
@@ -98,8 +98,51 @@ pub(crate) struct Ground<'a> {
     pub controls: Option<&'a Field>,
     pub boundary: Boundary<'a>,
     pub curve_faces: &'a [[u32; 2]],
-    /// The size the mesh's skin is indexed by (`TetComplex::index_skin`).
+    /// The largest element size, which bounds the cells the mesh's skin is
+    /// indexed by ([`index_skin`]).
     pub cell: f64,
+}
+
+/// Indexes the mesh's skin (`TetComplex::index_skin`) by the size of its own
+/// faces, in cells of at most `largest`, the largest element size.
+///
+/// The mesh's own cells are never under an eighth of the size it is given. A
+/// study's largest element may be far larger than its body, whose curved
+/// faces alone then set the elements: with 500 mm on a thin tube each cell
+/// holds all faces of 62 mm of it, read for every point put in or moved
+/// (mitcad#8150). What is found does not depend on the cells.
+pub(crate) fn index_skin(cx: &mut TetComplex, largest: f64) -> Result<()> {
+    let mut sides = Vec::new();
+    for (tet, corners) in cx.live_tets() {
+        let beside = cx.adj(tet)?;
+        for k in (0..4).filter(|&k| beside[k] == NONE) {
+            let [a, b, c] = face_toward(corners, k);
+            let (lo, hi) = round([cx.xyz(a)?, cx.xyz(b)?, cx.xyz(c)?]);
+            sides.push((0..3).map(|i| hi[i] - lo[i]).fold(0.0, f64::max));
+        }
+    }
+    cx.index_skin(skin_size(sides, largest))
+}
+
+/// The size to index a skin by whose faces' boxes have the longest sides
+/// `sides`: the cells may then be as small as the middle one of them, and no
+/// smaller than keeps all but a hundredth of the faces from the list that is
+/// read from everywhere (a face over more than 512 cells is on it).
+fn skin_size(mut sides: Vec<f64>, largest: f64) -> f64 {
+    if sides.is_empty() {
+        return largest;
+    }
+    sides.sort_unstable_by(f64::total_cmp);
+    let middle = sides[sides.len() / 2];
+    let long = sides[(sides.len() - 1) * 99 / 100];
+    // A box as long as seven cells lies in eight at the most along each axis,
+    // and the smallest cell is an eighth of what is given here.
+    let size = (2.0 * middle).max(8.0 / 7.0 * long);
+    if size > 0.0 && size.is_finite() {
+        size.min(largest)
+    } else {
+        largest
+    }
 }
 
 impl Ground<'_> {
@@ -768,7 +811,7 @@ impl<'a> Moving<'a> {
     /// Makes the index of the skin where a pass left it out.
     fn finish(&mut self) -> Result<()> {
         if !self.indexed {
-            self.cx.index_skin(self.ground.cell)?;
+            index_skin(self.cx, self.ground.cell)?;
             self.indexed = true;
         }
         Ok(())

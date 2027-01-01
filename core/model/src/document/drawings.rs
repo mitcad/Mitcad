@@ -431,8 +431,21 @@ impl DocState {
                 changed |= set(face.as_deref_mut(), copied);
                 changed
             });
-            // The views of linked designs' drawings (mitcad#6487).
+            // The views of linked designs' drawings (mitcad#6487), and the
+            // pages of the design it comes from (mitcad#8137), which stay
+            // there: their numbers are other pages' here.
             if !same_document {
+                let notes = copy.sheets.iter().flat_map(|s| &s.notes);
+                if notes
+                    .filter_map(|n| n.notebook_page.as_ref())
+                    .any(|p| p.page != 0)
+                {
+                    for note in copy.sheets.iter_mut().flat_map(|s| s.notes.iter_mut()) {
+                        if let Some(shown) = &mut note.notebook_page {
+                            shown.page = 0;
+                        }
+                    }
+                }
                 for linked in copy.sheets.iter_mut().flat_map(|s| s.linked.iter_mut()) {
                     let named = linked.component;
                     source.detach_linked_view(linked, folder);
@@ -862,7 +875,7 @@ impl<K: Kernel> Document<K> {
     /// every occurrence on its path below the component. None when the
     /// component is not placed in the design.
     pub fn component_placements(&self, component: ComponentUid) -> Option<Vec<Placed>> {
-        let assembly = &self.state.assembly;
+        let assembly = &*self.state.live_assembly();
         let prefix = assembly.paths_to(component).into_iter().next()?;
         let shown_path = |path: &[OccurrenceUid]| {
             path.iter()

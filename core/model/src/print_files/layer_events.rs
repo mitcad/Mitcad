@@ -7,16 +7,14 @@
 //! filament-change and pause G-code for each event.
 //!
 //! - **PrusaSlicer** (`Metadata/Prusa_Slicer_custom_gcode_per_print_z.xml`,
-//!   PrusaSlicer 2.9.7 `src/libslic3r/Format/3mf.cpp`,
-//!   `_add_custom_gcode_per_print_z_file_to_archive` and
-//!   `_extract_custom_gcode_per_print_z_from_archive`): a
+//!   PrusaSlicer 2.9.7): a
 //!   `custom_gcodes_per_print_z` element per bed (`bed_idx`, from 0; bed 0
 //!   always), a `code` per event (`print_z`, `type`, `extruder`, `color`,
-//!   `extra`; `type` 0 ColorChange, 1 PausePrint of `CustomGCode::Type`)
+//!   `extra`; `type` 0 ColorChange, 1 PausePrint)
 //!   and its `mode`. A change is a colour change (M600) of the plate's
 //!   one extruder: the filament's settings stay the first filament's.
 //! - **The Bambu family** (Bambu Studio, OrcaSlicer, QIDI Studio:
-//!   `Metadata/custom_gcode_per_layer.xml`, `bbs_3mf.cpp` / `qds_3mf.cpp`):
+//!   `Metadata/custom_gcode_per_layer.xml`):
 //!   `custom_gcodes_per_layer` with a `plate` per plate (`plate_info id`,
 //!   from 1), a `layer` per event (`top_z`, `type`, `extruder`, `color`,
 //!   `extra`) and its `mode`. Their G-code export leaves a colour change
@@ -34,7 +32,7 @@
 //! PrusaSlicer's is `#RRGGBB`.
 //!
 //! Every event's height is the top of the first layer printed after it,
-//! which PrusaSlicer (`ToolOrdering::assign_custom_gcodes`: the lowest
+//! which PrusaSlicer (the lowest
 //! layer whose `print_z` is at or above it) and the Bambu family (the
 //! nearest layer) both give that very layer.
 

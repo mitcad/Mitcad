@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+about = "75.02 px are elided although they round to 75"
+want = [{ line = 2, message = "The label \"2-Tangent Circle\" of sketch.circle_2tangent is 75.1 pixels wide and has room for 75 under its icon, so the toolbar cuts it. Use a shorter word or a common abbreviation." }]
+
+[[args]]
+path = "app/framework/RibbonLabels.cpp"
+text = '''
+const std::pair<const char*, const char*> kShortLabels[] = {
+    {"sketch.circle_2tangent", QT_TRANSLATE_NOOP("RibbonLabel", "2-Tangent Circle")},
+};
+const std::pair<const char*, const char*> kEdgeNameLabels[] = {
+};
+const OwnContextLabel kOwnContextLabels[] = {
+};
+'''

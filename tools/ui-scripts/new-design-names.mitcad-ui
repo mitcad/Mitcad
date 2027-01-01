@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: MIT
+# The names of new designs and their file at once (mitcad#8218), the first
+# start of tools/ui-new-design-names-test.sh: MitCad shows the empty untitled
+# design it starts with; the time new designs are made at is 2026-12-27 15:30;
+# the folders scratch and moved are in ${MITCAD_TEST_WORK}. All designs are
+# synthetic.
+#   1. Preferences: the pattern (a colon is not taken) and the folder. The
+#      design MitCad started with has the name, and no file.
+#   2. Its first change gives it its file.
+#   3. New Design in the same minute: a file at once, with _2.
+#   4. Save As of the first: its recovery copy goes, the next one follows.
+#   5. A folder that is gone: untitled under the pattern's name, said once.
+#   6. The folder off: two untitled designs of one minute have two names, and
+#      Save As fills them in.
+#   7. Killed with three changed designs.
+wait-idle
+
+# 1.
+mark
+command tools.preferences.files
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property newDesignName text ''
+expect-widget-property saveNewDesigns checked false
+expect-widget-property newDesignFolder enabled false
+focus-widget newDesignName
+type '{YY}{MM}{DD}_{HH}:'
+expect-widget-property newDesignName text '{YY}{MM}{DD}_{HH}'
+type '{mm}'
+expect-widget-property newDesignName text '{YY}{MM}{DD}_{HH}{mm}'
+focus-widget saveNewDesigns
+key space
+expect-widget-property newDesignFolder enabled true
+focus-widget newDesignFolder
+key ctrl+a
+type '${MITCAD_TEST_WORK}/scratch'
+key Return
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^New design named 261227_1530$' 10
+wait-idle
+expect-files '${MITCAD_TEST_WORK}/scratch' '*' 0
+capture-document-window first
+
+# 2.
+mark
+model-command '{"cmd": "add_parameter", "name": "inFirst", "unit": "mm", "expression": "11 mm"}'
+wait-log '^New design saved at once: .*261227_1530[.]mitcad$' 30
+expect-file '${MITCAD_TEST_WORK}/scratch/261227_1530.mitcad'
+wait-idle
+
+# 3.
+mark
+key ctrl+n
+wait-log '^New design saved at once: .*261227_1530_2[.]mitcad$' 30
+expect-file '${MITCAD_TEST_WORK}/scratch/261227_1530_2.mitcad'
+wait-idle
+expect-no-log '^Save of a new design'
+model-command '{"cmd": "add_parameter", "name": "inSecond", "unit": "mm", "expression": "22 mm"}'
+expect-files '${MITCAD_AUTOSAVE_DIR}' '*.json' 1 30
+
+# 4.
+focus-document-window first
+model-command '{"cmd": "add_parameter", "name": "beforeMove", "unit": "mm", "expression": "3 mm"}'
+expect-files '${MITCAD_AUTOSAVE_DIR}' '*.json' 2 30
+mark
+command file.save_as
+focus-dialog '^Save As$'
+expect-widget-property saveAsPath text '${MITCAD_TEST_WORK}/scratch/261227_1530.mitcad'
+focus-widget saveAsPath
+key ctrl+a
+type '${MITCAD_TEST_WORK}/moved/bracket.mitcad'
+key Return
+focus-main
+wait-log '^Saved ${MITCAD_TEST_WORK:re}/moved/bracket[.]mitcad$' 30
+expect-files '${MITCAD_AUTOSAVE_DIR}' '*.json' 1 30
+wait-idle
+model-command '{"cmd": "add_parameter", "name": "afterMove", "unit": "mm", "expression": "33 mm"}'
+expect-files '${MITCAD_AUTOSAVE_DIR}' '*.json' 2 30
+
+# 5.
+set-setting documents/newDesignFolder '${MITCAD_TEST_WORK}/gone'
+mark
+key ctrl+n
+wait-log '^New design named 261227_1530$' 30
+wait-log '^New design not saved at once: The folder for new designs, .*gone, does not exist[.]$' 30
+wait-idle
+mark
+model-command '{"cmd": "add_parameter", "name": "inThird", "unit": "mm", "expression": "44 mm"}'
+wait-idle
+expect-no-log '^New design (not )?saved at once'
+expect-files '${MITCAD_AUTOSAVE_DIR}' '*.json' 3 30
+
+# 6.
+set-setting documents/saveNewDesigns false
+mark
+key ctrl+n
+wait-log '^New design named 261227_1530_2$' 30
+wait-log "^Document tabs shown: .*'261227_1530 [^' ]+' '261227_1530_2'$" 10
+wait-idle
+mark
+command file.save_as
+focus-dialog '^Save As$'
+expect-widget-property saveAsPath text '${MITCAD_TEST_WORK}/moved/261227_1530_2.mitcad'
+key Escape
+expect-dialog-gone '^Save As$'
+focus-main
+expect-never 'TestDriver: FAIL'
+
+# 7.
+expect-files '${MITCAD_AUTOSAVE_DIR}' '*.json' 3 30
+kill

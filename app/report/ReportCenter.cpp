@@ -434,6 +434,11 @@ QString ReportCenter::diagnostics(const report::CrashReport* crash) const {
                .arg(listed.settingDiagnostics(render::renderDeviceChoice()),
                     listed.gpuTypesDiagnostics(m_renderer),
                     render::pickedWorker().isEmpty() ? QStringLiteral("the shipped") : QStringLiteral("an own"));
+  // Not listed for a crash's report: the GPU types that a worker which
+  // rendered in this run skipped (mitcad#8167).
+  if (const QString skipped = render::workerSkippedGpuTypes(); listed.devices.isEmpty() && !skipped.isEmpty()) {
+    lines << QStringLiteral("Rendered view: GPU types not used: %1").arg(skipped);
+  }
   // The worker's renderer thread that failed last in this run (mitcad#2686):
   // why, the render device, the stage it reached and the memory figures.
   if (const QString& failure = render::lastWorkerFailure(); !failure.isEmpty()) {

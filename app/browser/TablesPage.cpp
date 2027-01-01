@@ -603,7 +603,8 @@ QString nameKey(const QString& table, int column) { return QStringLiteral("%1|na
 
 } // namespace
 
-TablesPage::TablesPage(DocumentHost& host, QWidget* parent) : QWidget(parent), m_host(host) {
+TablesPage::TablesPage(DocumentHost& host, const EditSight& sight, QWidget* parent)
+    : QWidget(parent), m_host(host), m_sight(sight) {
   setObjectName(QStringLiteral("tablesPage"));
   auto* layout = new QHBoxLayout(this);
 
@@ -766,6 +767,13 @@ TablesPage::TablesPage(DocumentHost& host, QWidget* parent) : QWidget(parent), m
           [this] { QTimer::singleShot(0, this, &TablesPage::logLayout); });
 }
 
+void TablesPage::detach() {
+  // The columns' names and units too, which are made again with each table.
+  for (QObject* part : findChildren<QObject*>()) {
+    part->disconnect(this);
+  }
+}
+
 QJsonObject TablesPage::table() const {
   for (const QJsonValue& value : m_tables) {
     if (value.toObject().value(QStringLiteral("name")).toString() == m_current) {
@@ -867,11 +875,11 @@ void TablesPage::buildHeader(const QJsonArray& columns) {
     stack->addWidget(unitBox);
     connect(nameEdit, &QLineEdit::editingFinished, this, [this, i, nameEdit] {
       const QString text = nameEdit->text().trimmed();
-      afterEventWhenReadable(this, [this, i, text] { renameColumn(i, text); });
+      afterEventWhenReadable(this, [this, i, text, show = m_sight.onEdit()] { renameColumn(i, text, show); });
     });
     connect(unitBox, &QComboBox::activated, this, [this, i, unitBox](int index) {
       const QString chosen = unitBox->itemData(index).toString();
-      afterEventWhenReadable(this, [this, i, chosen] { changeUnit(i, chosen); });
+      afterEventWhenReadable(this, [this, i, chosen, show = m_sight.onEdit()] { changeUnit(i, chosen, show); });
     });
     editors << box;
   }
@@ -1014,9 +1022,13 @@ void TablesPage::updateButtons() {
   m_columnRight->setEnabled(any && m_column + 1 < columnCount);
 }
 
-bool TablesPage::run(const QJsonObject& command, QJsonObject* result, QString* problem) {
+bool TablesPage::run(const QJsonObject& command, QJsonObject* result, QString* problem, ShowDesign show) {
   // Outside sketches and panels with the model's answer (the parameters
   // that changed); in them as the parameters' own commands run.
+  if (!show) {
+    show = m_sight.onEdit();
+  }
+  show(); // beside another design's window (mitcad#8100)
   const bool done =
       m_host.parameterScope().isEmpty() ? m_host.runModelCommand(command, result) : m_host.runParameterCommand(command);
   if (!done) {
@@ -1027,7 +1039,10 @@ bool TablesPage::run(const QJsonObject& command, QJsonObject* result, QString* p
 
 void TablesPage::submitTable(const QJsonArray& columns, const QJsonArray& rows, const QString& comment,
                              const QString& key, const QString& typed, const QString& what, const QString& shown,
-                             const QString& done) {
+                             const QString& done, ShowDesign show) {
+  if (!show) {
+    show = m_sight.onEdit();
+  }
   const QString name = m_current;
   const QJsonObject command{
       {QStringLiteral("cmd"), QStringLiteral("set_table")},
@@ -1037,10 +1052,10 @@ void TablesPage::submitTable(const QJsonArray& columns, const QJsonArray& rows, 
                                             {QStringLiteral("rows"), rows}}}};
   // The command refreshes the window, the grid too: not while the grid is
   // still closing its editor.
-  afterEventWhenReadable(this, [this, name, command, key, typed, what, shown, done] {
+  afterEventWhenReadable(this, [this, name, command, key, typed, what, shown, done, show = std::move(show)] {
     QJsonObject result;
     QString problem;
-    if (run(command, &result, &problem)) {
+    if (run(command, &result, &problem, show)) {
       if (!key.isEmpty()) {
         m_refused.remove(key);
       }
@@ -1118,7 +1133,7 @@ void TablesPage::commentEdited() {
   submitTable(columns(), rows(), m_comment->text(), QString(), m_comment->text(), QStringLiteral("comment"));
 }
 
-void TablesPage::renameColumn(int column, const QString& name) {
+void TablesPage::renameColumn(int column, const QString& name, const ShowDesign& show) {
   const QJsonArray cols = columns();
   if (column < 0 || column >= cols.size()) {
     return;
@@ -1138,7 +1153,7 @@ void TablesPage::renameColumn(int column, const QString& name) {
            {QStringLiteral("table"), table},
            {QStringLiteral("name"), old},
            {QStringLiteral("new_name"), name}},
-          &result, &problem)) {
+          &result, &problem, show)) {
     m_refused.remove(key);
     m_message->clear();
     qDebug().noquote() << QStringLiteral("Table %1 column %2 renamed: %3 -> %4").arg(table).arg(column + 1).arg(old, name);
@@ -1156,7 +1171,7 @@ void TablesPage::renameColumn(int column, const QString& name) {
   m_grid->setFocus();
 }
 
-void TablesPage::changeUnit(int column, const QString& unit) {
+void TablesPage::changeUnit(int column, const QString& unit, const ShowDesign& show) {
   QJsonArray cols = columns();
   if (column < 0 || column >= cols.size()) {
     return;
@@ -1192,7 +1207,7 @@ void TablesPage::changeUnit(int column, const QString& unit) {
   m_focusGrid = true; // the unit box had the keys
   submitTable(cols, rs, table().value(QStringLiteral("comment")).toString(), QString(),
               QStringLiteral("%1 -> %2").arg(from, unit), QStringLiteral("column %1 unit").arg(name),
-              tr("the unit of column %1").arg(name), done);
+              tr("the unit of column %1").arg(name), done, show);
 }
 
 void TablesPage::addRow() {
@@ -1561,6 +1576,7 @@ void TablesPage::exportCsv() {
   output.close();
   m_message->clear();
   const int count = answer.value(QStringLiteral("rows")).toInt();
+  m_sight.onEdit()(); // the message is in its window (mitcad#8100)
   m_host.showStatus(tr("Exported the table %1 to %2.").arg(name, QDir::toNativeSeparators(path)), NoticeLevel::Information);
   qDebug().noquote() << QStringLiteral("Exported table %1 to %2: %3 row(s)").arg(name, path).arg(count);
 }

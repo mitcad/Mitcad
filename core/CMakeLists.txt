@@ -240,7 +240,11 @@ corrosion_add_cxxbridge(mitcad_kernel_bridge CRATE mitcad_ffi_kernel_sources FIL
   # Rebuild Surface: faces with fewer control points (mitcad#6976).
   kernel/rebuild_surface.rs
   # The 3D annotations of STEP AP242 files (mitcad#7236).
-  kernel/step_annotations.rs)
+  kernel/step_annotations.rs
+  # Walls measured on a body's exact faces: Print Analysis (mitcad#8036).
+  kernel/wall_rays.rs
+  # The radius of a rounding read and set: Fillet Radius (mitcad#8202).
+  kernel/rounding_radius.rs)
 set_target_properties(mitcad_kernel_bridge PROPERTIES
   EXCLUDE_FROM_ALL ON
   EXPORT_COMPILE_COMMANDS OFF)
@@ -617,6 +621,14 @@ target_sources(mitcad_bridge PRIVATE
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/step_annotations.cpp
   cpp/bridge/step_annotations.hpp)
+# Walls measured on a body's exact faces: Print Analysis (mitcad#8036).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/wall_rays.cpp
+  cpp/bridge/wall_rays.hpp)
+# The radius of a rounding read and set: Fillet Radius (mitcad#8202).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/rounding_radius.cpp
+  cpp/bridge/rounding_radius.hpp)
 if(WIN32)
   # The page files' setting in the registry (mitcad#7468, memory.cpp).
   target_link_libraries(mitcad_bridge PRIVATE advapi32)
@@ -1344,6 +1356,14 @@ if(BUILD_TESTING)
   # propellers need MITCAD_PROPELLER_DATA.
   mitcad_cargo_test(core.airfoil mitcad-airfoil)
   mitcad_cargo_test(core.propeller mitcad-propeller)
+  # The estimate of fans against measured ones (mitcad#8138): the rotors in
+  # ducts of mitcad-propeller and the radial wheels of mitcad-pump.
+  add_test(NAME core.fan
+    COMMAND "${CMAKE_COMMAND}" "-DLIST=${CMAKE_CURRENT_BINARY_DIR}/cargo-test/tests-debug.tsv"
+            "-DRUNNER=${CMAKE_CURRENT_SOURCE_DIR}/cargo-tests.cmake"
+            -DPACKAGE=mitcad-propeller,mitcad-pump
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/fan-tests.cmake")
+  set_tests_properties(core.fan PROPERTIES FIXTURES_REQUIRED cargo_tests_debug TIMEOUT 100)
   # The evaluated wing (mitcad#7196; no kernel): panels against their exact
   # sections, wingtips, ribs' outlines inside the skin, spars and openings.
   mitcad_cargo_test(core.wing mitcad-wing)

@@ -9,32 +9,22 @@
 // one of them is rounded: the rounding ends over the ridge at both ends,
 // closed there by a plane face that stands on the ridge along the boss.
 //
-// - Each of the two arcs, at slopes of 3, 8 and 1 degrees, the seam of the
-//   boss's cylinder at the ridge's end and away from it.
-// - Each arc in two edges that meet halfway: a second symmetric draft, of
-//   the boss's end about x = 0, leaves the foot in four edges, as in the
-//   design of MitCad Cloud report #2525.
+// - Each of the two arcs, at a slope of 3 degrees, the seam of the boss's
+//   cylinder at the ridge's end and away from it.
+// - Each arc in two edges that meet halfway, at 3 and 1 degrees: a second
+//   symmetric draft, of the boss's end about x = 0, leaves the foot in four
+//   edges, as in the design of MitCad Cloud report #2525.
 // - The volume added is that under the ball rolling along the arc's own
 //   slope, up to the plane of the ridge. The numbers are integrated without
 //   OCCT, as rounding_volume of test_fillet_boss_foot_ridge.cpp does it for
 //   both arcs, the ball on the one slope only.
 // - Before, one valid body came out 843 mm3 larger.
-// - One arc chamfered: half of what both arcs' chamfer adds.
-// - A curved ridge (mitcad#7102): the rim between a flat top and a cone
-//   falling away from it by 3, 6 and 16 degrees, a boss of radius 8 standing
-//   on it. Each arc of its foot rounded alone with 1 ends over the rim,
-//   closed by a face that stands on it along the boss; the two together make
-//   up what both arcs rounded at once add. Before, no arc was built at 3 and
-//   6 degrees, and at 16 the rounding on the top ended short of the rim.
-// - The same foot chamfered with 1 at 6 and 16 degrees (mitcad#7131), each
-//   arc alone and both at once, which at 16 degrees was not built.
-// - The boss standing further in, its axis at 17 (6 and 16 degrees) and at 14
-//   (16 degrees) from the top's middle, chamfered so (mitcad#7149): the foot
-//   crosses the rim aslant, and both arcs at once were not built.
-// - The axis at 17 and a rim of 3 degrees (mitcad#7390): built while the
-//   contour ran on over so slight a rim, refused since it stops there (port
-//   patch 6953), and built again with the bevel walked on to the rim.
-// - The boss's foot all but touching the rim (it crosses it at 9 degrees):
+// - A curved ridge, the rim between a flat top and a cone falling away from
+//   it, a boss of radius 8 standing on it (mitcad#7102): each arc of its foot
+//   dressed alone is in test_chamfer_one_edge_at_ridge_or_valley.cpp, other
+//   sizes and places are in the tests of the port's patches 7037, 7102, 7131
+//   and 7149.
+// - The boss's foot all but touching such a rim (it crosses it at 9 degrees):
 //   the arc on the cone is refused, and the refusal says that MitCad
 //   did not manage to end the rounding at the ridge; or it is right. Never a
 //   body whose rounding runs out before the ridge, whichever way it was built.
@@ -42,7 +32,6 @@
 //   (mitcad#7736): a result that holds nothing before the ridge, the body
 //   itself, given to the check that every fillet and chamfer ends with.
 
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -168,16 +157,6 @@ void test_three_degrees() {
   check_each_arc(3.0, 45.0, 51.01828);
 }
 
-void test_eight_degrees() {
-  check_each_arc(8.0, 0.0, 44.99870);
-  check_each_arc(8.0, 45.0, 44.99870);
-}
-
-void test_one_degree() {
-  check_each_arc(1.0, 0.0, 53.72068);
-  check_each_arc(1.0, 45.0, 53.72068);
-}
-
 // (At 1 degree the contour itself takes the ridge for smooth, and stops there
 // because the edges beyond come round to those selected over its other end.)
 void test_arc_in_two_edges() {
@@ -185,24 +164,9 @@ void test_arc_in_two_edges() {
   check_each_arc(1.0, 0.0, 53.72068, true);
 }
 
-void test_chamfer() {
-  const ShapePtr body = roof_with_boss(3.0, 45.0);
-  const double before = volume(*body);
-  ChamferSpec spec;
-  spec.distance = 2.0;
-  const double both = volume(*chamfer("F4", *body, foot_of(*body, 0), spec)) - before;
-  for (const int side : {-1, 1}) {
-    const ShapePtr result = chamfer("F4", *body, foot_of(*body, side), spec);
-    CHECK(one_valid_solid(*result));
-    const double added = volume(*result) - before;
-    std::printf("the arc at y %c 0 chamfered: %.5f mm3 added, both %.5f\n", side < 0 ? '<' : '>', added, both);
-    CHECK(std::abs(added - 0.5 * both) <= 2e-3 * both);
-  }
-}
-
 // A flat top of radius 20 with a cone falling away from its rim, a boss of
-// radius 8 standing on the rim, its axis at `axis` from the top's middle.
-ShapePtr boss_on_rim(double slope_degrees, double axis = 20.0) {
+// radius 8 standing on it, its axis at `axis` from the top's middle.
+ShapePtr boss_on_rim(double slope_degrees, double axis) {
   PrimitiveSpec top;
   top.feature = "F1";
   top.kind = PrimitiveKind::Cone;
@@ -235,73 +199,6 @@ std::vector<std::string> foot_on_rim(const Shape& body, bool top) {
     }
   }
   return foot;
-}
-
-// Each arc of the foot alone, and both at once, rounded with 1: `top` and
-// `cone` are the volumes under the ball rolling along each arc, up to the
-// upright cylinder on the rim, integrated without OCCT.
-void check_curved_ridge(double slope_degrees, double top, double cone) {
-  const ShapePtr body = boss_on_rim(slope_degrees);
-  const double before = volume(*body);
-  const std::array<std::vector<std::string>, 2> arcs{foot_on_rim(*body, true), foot_on_rim(*body, false)};
-  CHECK(arcs[0].size() == 1);
-  CHECK(arcs[1].size() == 2);
-  std::array<double, 2> added{};
-  for (std::size_t k = 0; k < arcs.size(); ++k) {
-    const ShapePtr result = fillet("F3", *body, arcs[k], 1.0);
-    CHECK(one_valid_solid(*result));
-    added[k] = volume(*result) - before;
-    const double wanted = k == 0 ? top : cone;
-    std::printf("a curved ridge of %g degrees, the arc on the %s: %.5f mm3 added, %.5f wanted\n", slope_degrees,
-                k == 0 ? "top" : "cone", added[k], wanted);
-    CHECK(std::abs(added[k] - wanted) <= 2e-3 * wanted);
-    // The other arc stays sharp up to the ridge.
-    for (const std::string& name : arcs[1 - k]) {
-      CHECK(result->find_edges(name).size() == 1);
-    }
-  }
-  std::vector<std::string> foot = arcs[0];
-  foot.insert(foot.end(), arcs[1].begin(), arcs[1].end());
-  const ShapePtr rounded = fillet("F3", *body, foot, 1.0);
-  CHECK(one_valid_solid(*rounded));
-  const double both = volume(*rounded) - before;
-  std::printf("a curved ridge of %g degrees, both arcs: %.5f mm3 added, the two alone %.5f\n", slope_degrees, both,
-              added[0] + added[1]);
-  CHECK(std::abs(added[0] + added[1] - both) <= 0.01 * both);
-}
-
-void test_curved_ridge() {
-  check_curved_ridge(3.0, 4.81291, 5.72580);
-  check_curved_ridge(6.0, 4.81291, 5.22730);
-  check_curved_ridge(16.0, 4.81291, 3.88060);
-}
-
-// Both arcs of the foot chamfered at once add what the two alone add.
-void test_curved_ridge_chamfered() {
-  ChamferSpec spec;
-  spec.distance = 1.0;
-  const std::array<std::array<double, 2>, 6> bodies{
-      {{6.0, 20.0}, {16.0, 20.0}, {6.0, 17.0}, {16.0, 17.0}, {16.0, 14.0}, {3.0, 17.0}}};
-  for (const auto& [slope_degrees, axis] : bodies) {
-    const ShapePtr body = boss_on_rim(slope_degrees, axis);
-    const double before = volume(*body);
-    std::array<std::vector<std::string>, 3> feet{foot_on_rim(*body, true), foot_on_rim(*body, false), {}};
-    CHECK(feet[0].size() == 1);
-    CHECK(feet[1].size() == 2);
-    feet[2] = feet[0];
-    feet[2].insert(feet[2].end(), feet[1].begin(), feet[1].end());
-    std::array<double, 3> added{};
-    for (std::size_t k = 0; k < feet.size(); ++k) {
-      const ShapePtr result = chamfer("F3", *body, feet[k], spec);
-      CHECK(one_valid_solid(*result));
-      added[k] = volume(*result) - before;
-      CHECK(added[k] > 0.0);
-    }
-    std::printf("a curved ridge of %g degrees, the boss's axis at %g, chamfered: the arc on the top %.5f mm3 added, "
-                "on the cone %.5f, together %.5f, both at once %.5f\n",
-                slope_degrees, axis, added[0], added[1], added[0] + added[1], added[2]);
-    CHECK(std::abs(added[0] + added[1] - added[2]) <= 0.01 * added[2]);
-  }
 }
 
 // The arc on the cone of a foot that all but touches the rim, rounded with 1:
@@ -387,12 +284,7 @@ void test_words_of_the_refusal() {
 
 MITCAD_BUNDLED_TEST(fillet_one_arc_at_ridge) {
   test::guarded("test_three_degrees", test::test_three_degrees);
-  test::guarded("test_eight_degrees", test::test_eight_degrees);
-  test::guarded("test_one_degree", test::test_one_degree);
   test::guarded("test_arc_in_two_edges", test::test_arc_in_two_edges);
-  test::guarded("test_chamfer", test::test_chamfer);
-  test::guarded("test_curved_ridge", test::test_curved_ridge);
-  test::guarded("test_curved_ridge_chamfered", test::test_curved_ridge_chamfered);
   test::guarded("test_foot_touching_the_ridge", test::test_foot_touching_the_ridge);
   test::guarded("test_words_of_the_refusal", test::test_words_of_the_refusal);
   if (test::failures != 0) {

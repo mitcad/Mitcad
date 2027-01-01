@@ -595,6 +595,25 @@ QJsonObject LockController::waitWithProgress(RemoteTask* task, const QString& la
   return answer;
 }
 
+bool LockController::waitUntilTaken() {
+  if (m_mode != Mode::Taking) {
+    return true;
+  }
+  QProgressDialog dialog(tr("Taking the edit lock of %1…").arg(fileName()), tr("Cancel"), 0, 0, &m_window);
+  dialog.setWindowTitle(tr("Edit Lock"));
+  dialog.setWindowModality(Qt::WindowModal);
+  prepareProgressDialog(&dialog);
+  dialog.setMinimumDuration(400);
+  dialog.setAutoReset(false);
+  dialog.setAutoClose(false);
+  bool canceled = false;
+  connect(&dialog, &QProgressDialog::canceled, &dialog, [&canceled] { canceled = true; });
+  const QPointer<LockController> self(this);
+  waitDialogUntil([&] { return canceled || self == nullptr || m_mode != Mode::Taking; });
+  dialog.reset();
+  return self != nullptr && m_mode != Mode::Taking;
+}
+
 // ---------------------------------------------------------------------------
 // The design
 

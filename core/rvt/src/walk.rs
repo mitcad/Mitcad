@@ -836,9 +836,9 @@ mod tests {
         let mut best = std::time::Duration::MAX;
         let mut most = 0;
         for _ in 0..3 {
-            let started = std::time::Instant::now();
+            let started = mitcad_test_time::ThreadClock::start();
             let (result, bytes) = counting::peak(|| walk(&schema, &data));
-            best = best.min(started.elapsed());
+            best = best.min(started.took());
             most = most.max(bytes);
             let e = result.unwrap_err();
             assert!(e.message.contains("can hold"), "{e}");

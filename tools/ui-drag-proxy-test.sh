@@ -6,6 +6,7 @@
 # check-all sources: app/framework/Numbers.cpp
 # check-all sources: core/model/src/document.rs core/model-api/src/lib.rs tools/cli
 # check-all sources: core/model/src/recompute.rs
+# check-all alone: a proxy update has a limit of 5 ms at the median
 # Extrude's provisional drag presentation (mitcad#636) through the real UI,
 # with held drags of the distance's arrow: 180 mouse moves 16 ms apart
 # (xdotool on the hidden Xvfb display, through the X server), a pause of

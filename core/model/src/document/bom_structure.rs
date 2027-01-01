@@ -32,15 +32,23 @@
 //! whole design, in the structured view equal siblings under one parent
 //! (an assembly row by what it holds, which is then listed once below
 //! it). Equal library parts are combined so without it too
-//! (mitcad#7319, `bom_parts.rs`). Rows of different BOM Structures are
-//! never combined, so a Reference stays apart from what is counted; the
+//! (mitcad#7319, `bom_parts.rs`); a changed one never joins the standard
+//! part, whatever is measured (mitcad#8163). Rows of different BOM Structures
+//! are never combined, so a Reference stays apart from what is counted; the
 //! quantities add up and the items are numbered again in the grouped
 //! order.
+//!
+//! A placement a Remove Component step ended is in no view and no quantity
+//! (mitcad#8216). Where a step took a part out of one placement of an
+//! assembly only, that placement is a row of its own, with what it holds.
 
-use std::collections::BTreeMap;
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{BomNeed, Document, MaterialSource, PartSignature, PartsListRow};
+use crate::assembly::Assembly;
 use crate::build::{BuildItem, BuildRecord, BuildRole};
+use crate::ended_placements::EndedBelow;
 use crate::ids::{BodyUid, ComponentUid};
 use crate::kernel::Kernel;
 use crate::properties::{BOM_SET, BOM_STRUCTURE_KEY, PropertyOwner, PropertyValue};
@@ -129,6 +137,9 @@ pub struct BomViewRow {
     /// none of a Reference. What a combined assembly holds is counted in
     /// the rows below the one it joined.
     pub needs: Vec<BomNeed>,
+    /// What Remove Component steps took out of these placements of the
+    /// component (mitcad#8216).
+    pub ended: EndedBelow,
 }
 
 /// A view's rows with the whole design's mass (kg; none while a counted
@@ -265,21 +276,23 @@ impl<K: Kernel> Document<K> {
         measured: bool,
     ) -> BomViewList {
         let walk = Walk {
+            assembly: self.live_assembly(),
             structures: self.bom_structures(),
             masses: std::cell::RefCell::new(BTreeMap::new()),
             doc: self,
         };
+        let ended = EndedBelow::of(&walk.assembly, top);
         let mut rows = Vec::new();
         match view {
-            BomView::Structured => walk.structured(top, 1, "", 1, 0, &mut rows),
+            BomView::Structured => walk.structured((top, &ended), 1, "", 1, 0, &mut rows),
             BomView::Parts => {
-                let mut found: Vec<(ComponentUid, usize, BomStructure)> = Vec::new();
-                walk.parts(top, 1, 0, &mut found);
+                let mut found: Vec<FoundPart> = Vec::new();
+                walk.parts((top, &ended), 1, 0, &mut found);
                 let mut number = 0;
-                for (component, placed, structure) in found {
+                for (component, ended, placed, structure) in found {
                     let reference = structure == BomStructure::Reference;
                     let (mass, volume) = if measured {
-                        walk.mass(component, 0)
+                        walk.mass(component, &ended, 0)
                     } else {
                         (None, 0.0)
                     };
@@ -298,6 +311,7 @@ impl<K: Kernel> Document<K> {
                         volume,
                         members: vec![(component, None)],
                         needs: needs_of(component, if reference { 0 } else { placed }),
+                        ended,
                     });
                 }
             }
@@ -330,6 +344,7 @@ impl<K: Kernel> Document<K> {
                     body: Some(body),
                     quantity: 1,
                 }],
+                ended: EndedBelow::default(),
             });
         }
         // Equal library parts count together, however they were inserted
@@ -339,7 +354,7 @@ impl<K: Kernel> Document<K> {
             rows = self.grouped_view_rows(view, rows, group_identical, &same);
         }
         let (mass, volume) = if measured {
-            walk.mass(top, 0)
+            walk.mass(top, &ended, 0)
         } else {
             (None, 0.0)
         };
@@ -393,14 +408,23 @@ impl<K: Kernel> Document<K> {
             // An assembly's row joins assemblies' only, a part's parts'.
             let found = out.iter().position(|(other, other_key, other_parent)| {
                 let equal = || match (&signature, other_key) {
-                    (Some((key, whole)), Some((k, w))) => w == whole && k.matches(key),
+                    (Some((key, whole)), Some((k, w))) => {
+                        w == whole
+                            && k.matches(key)
+                            && self.modified_alike(other.component, row.component)
+                    }
                     _ => false,
                 };
                 let one = row.body.is_none()
                     && other.body.is_none()
                     && other.component != row.component
                     && counted(other) == counted(&row);
-                *other_parent == parent && other.structure == row.structure && (one || equal())
+                // Two placements that hold different things are not equal
+                // (mitcad#8216).
+                *other_parent == parent
+                    && other.structure == row.structure
+                    && other.ended == row.ended
+                    && (one || equal())
             });
             if let Some(at) = found {
                 let group = &mut out[at].0;
@@ -519,13 +543,24 @@ impl<K: Kernel> Document<K> {
 }
 
 /// A view's walk through the assembly: the structures, and each
-/// component's mass and volume once.
+/// component's mass and volume once (for each set of things taken out of
+/// its placements, mitcad#8216).
 struct Walk<'d, K: Kernel> {
     doc: &'d Document<K>,
+    /// Without the placements ended at the marker.
+    assembly: Cow<'d, Assembly>,
     structures: BTreeMap<ComponentUid, BomStructure>,
     #[allow(clippy::type_complexity)]
-    masses: std::cell::RefCell<BTreeMap<ComponentUid, (Option<f64>, f64)>>,
+    masses: std::cell::RefCell<BTreeMap<(ComponentUid, EndedBelow), (Option<f64>, f64)>>,
 }
+
+/// A component below another with what is taken out of it there and how
+/// many times it is placed so.
+type HeldComponent = (ComponentUid, EndedBelow, usize);
+
+/// A part of the parts-only view: [`HeldComponent`] in the whole design,
+/// and its BOM Structure.
+type FoundPart = (ComponentUid, EndedBelow, usize, BomStructure);
 
 impl<K: Kernel> Walk<'_, K> {
     fn structure(&self, component: ComponentUid) -> BomStructure {
@@ -534,43 +569,52 @@ impl<K: Kernel> Walk<'_, K> {
 
     /// The components right below `parent` with how many times it holds
     /// each, in the order they were placed; a Phantom's children in its
-    /// place, as many times more as it is placed.
-    fn children(&self, parent: ComponentUid, depth: usize) -> Vec<(ComponentUid, usize)> {
-        let mut out: Vec<(ComponentUid, usize)> = Vec::new();
+    /// place, as many times more as it is placed. `ended` is what is taken
+    /// out below `parent`; a component whose placements differ in that is
+    /// given once for each.
+    fn children(
+        &self,
+        (parent, ended): (ComponentUid, &EndedBelow),
+        depth: usize,
+    ) -> Vec<HeldComponent> {
+        fn add(to: &mut Vec<HeldComponent>, component: ComponentUid, ended: EndedBelow, n: usize) {
+            match to
+                .iter_mut()
+                .find(|(c, e, _)| *c == component && *e == ended)
+            {
+                Some((_, _, count)) => *count += n,
+                None => to.push((component, ended, n)),
+            }
+        }
+        let mut out: Vec<HeldComponent> = Vec::new();
         if depth > MAX_DEPTH {
             return out;
         }
-        let mut add = |component: ComponentUid, count: usize| match out
-            .iter_mut()
-            .find(|(c, _)| *c == component)
-        {
-            Some((_, n)) => *n += count,
-            None => out.push((component, count)),
-        };
-        let mut own: Vec<(ComponentUid, usize)> = Vec::new();
-        for occurrence in self.doc.assembly().children(parent) {
-            match own.iter_mut().find(|(c, _)| *c == occurrence.component) {
-                Some((_, n)) => *n += 1,
-                None => own.push((occurrence.component, 1)),
+        let mut own: Vec<HeldComponent> = Vec::new();
+        for occurrence in self.assembly.children(parent) {
+            let component = occurrence.component;
+            if let Some(below) = ended.through(&self.assembly, occurrence.uid, component) {
+                add(&mut own, component, below, 1);
             }
         }
-        for (component, count) in own {
+        for (component, below, count) in own {
             if self.structure(component) == BomStructure::Phantom {
-                for (child, n) in self.children(component, depth + 1) {
-                    add(child, n * count);
+                for (child, ended, n) in self.children((component, &below), depth + 1) {
+                    add(&mut out, child, ended, n * count);
                 }
             } else {
-                add(component, count);
+                add(&mut out, component, below, count);
             }
         }
         out
     }
 
-    /// The structured view's rows below `parent`, numbered after `prefix`;
-    /// the whole design holds `parent` `times`.
+    /// The structured view's rows below `parent` (with what is taken out
+    /// below it), numbered after `prefix`; the whole design holds it
+    /// `times`.
     fn structured(
         &self,
-        parent: ComponentUid,
+        parent: (ComponentUid, &EndedBelow),
         level: usize,
         prefix: &str,
         times: usize,
@@ -578,7 +622,7 @@ impl<K: Kernel> Walk<'_, K> {
         rows: &mut Vec<BomViewRow>,
     ) {
         let mut number = 0;
-        for (component, placed) in self.children(parent, depth) {
+        for (component, ended, placed) in self.children(parent, depth) {
             let structure = self.structure(component);
             let reference = structure == BomStructure::Reference;
             let item = if reference {
@@ -587,7 +631,7 @@ impl<K: Kernel> Walk<'_, K> {
                 number += 1;
                 Some(format!("{prefix}{number}"))
             };
-            let (mass, volume) = self.mass(component, 0);
+            let (mass, volume) = self.mass(component, &ended, 0);
             rows.push(BomViewRow {
                 component,
                 body: None,
@@ -600,6 +644,7 @@ impl<K: Kernel> Walk<'_, K> {
                 volume,
                 members: vec![(component, None)],
                 needs: needs_of(component, if reference { 0 } else { placed * times }),
+                ended: ended.clone(),
             });
             if let Some(item) = item
                 && !structure.closed()
@@ -607,7 +652,7 @@ impl<K: Kernel> Walk<'_, K> {
             {
                 let prefix = format!("{item}.");
                 self.structured(
-                    component,
+                    (component, &ended),
                     level + 1,
                     &prefix,
                     placed * times,
@@ -618,32 +663,36 @@ impl<K: Kernel> Walk<'_, K> {
         }
     }
 
-    /// The parts-only view's components below `parent` (placed `times`),
-    /// each with how many the design needs, in the order first found.
+    /// The parts-only view's components below `parent` (with what is taken
+    /// out below it, placed `times`), each with how many the design needs,
+    /// in the order first found.
     fn parts(
         &self,
-        parent: ComponentUid,
+        parent: (ComponentUid, &EndedBelow),
         times: usize,
         depth: usize,
-        found: &mut Vec<(ComponentUid, usize, BomStructure)>,
+        found: &mut Vec<FoundPart>,
     ) {
         fn add(
-            found: &mut Vec<(ComponentUid, usize, BomStructure)>,
-            component: ComponentUid,
+            found: &mut Vec<FoundPart>,
+            (component, ended): (ComponentUid, &EndedBelow),
             count: usize,
             structure: BomStructure,
         ) {
-            match found.iter_mut().find(|(c, _, _)| *c == component) {
-                Some((_, n, _)) => *n += count,
-                None => found.push((component, count, structure)),
+            match found
+                .iter_mut()
+                .find(|(c, e, _, _)| *c == component && e == ended)
+            {
+                Some((_, _, n, _)) => *n += count,
+                None => found.push((component, ended.clone(), count, structure)),
             }
         }
-        for (component, placed) in self.children(parent, depth) {
+        for (component, ended, placed) in self.children(parent, depth) {
             let structure = self.structure(component);
             let count = placed * times;
             match structure {
                 BomStructure::Reference | BomStructure::Purchased | BomStructure::Inseparable => {
-                    add(found, component, count, structure);
+                    add(found, (component, &ended), count, structure);
                     continue;
                 }
                 _ => {}
@@ -652,10 +701,10 @@ impl<K: Kernel> Walk<'_, K> {
             let has_bodies = !self.doc.own_bodies_sorted(component).is_empty();
             // A part: bodies of its own, or nothing below it.
             if structure != BomStructure::Phantom && (has_bodies || !has_children) {
-                add(found, component, count, structure);
+                add(found, (component, &ended), count, structure);
             }
             if depth < MAX_DEPTH {
-                self.parts(component, count, depth + 1, found);
+                self.parts((component, &ended), count, depth + 1, found);
             }
         }
     }
@@ -675,7 +724,7 @@ impl<K: Kernel> Walk<'_, K> {
         // without a material.
         if let Some(manual) = self
             .doc
-            .mass_override(&crate::document::MassTarget::Body(body))
+            .mass_in_effect(&crate::document::MassTarget::Body(body))
         {
             return (Some(manual.mass), volume);
         }
@@ -685,30 +734,41 @@ impl<K: Kernel> Walk<'_, K> {
     }
 
     /// The mass and volume of one of a component: its own bodies and those
-    /// of what it holds, References left out.
-    fn mass(&self, component: ComponentUid, depth: usize) -> (Option<f64>, f64) {
-        if let Some(known) = self.masses.borrow().get(&component) {
+    /// of what it holds, References and what is `ended` below it left out.
+    fn mass(
+        &self,
+        component: ComponentUid,
+        ended: &EndedBelow,
+        depth: usize,
+    ) -> (Option<f64>, f64) {
+        let key = (component, ended.clone());
+        if let Some(known) = self.masses.borrow().get(&key) {
             return *known;
         }
         let mut mass = Some(0.0);
         let mut volume = 0.0;
+        // The overrides of a linked design's components that came in as
+        // bodies of this one count once for theirs (mitcad#8185).
+        let mut parts: BTreeSet<Vec<BodyUid>> = BTreeSet::new();
         for body in self.doc.own_bodies_sorted(component) {
-            let (m, v) = self.body_mass(body);
+            let (own, v) = self.body_mass(body);
+            let m = match self.doc.linked_part_mass(body) {
+                Some((part, bodies)) => Some(if parts.insert(bodies) { part } else { 0.0 }),
+                None => own,
+            };
             mass = mass.zip(m).map(|(a, b)| a + b);
             volume += v;
         }
         if depth < MAX_DEPTH {
-            let children: Vec<ComponentUid> = self
-                .doc
-                .assembly()
-                .children(component)
-                .map(|o| o.component)
-                .collect();
-            for child in children {
+            for occurrence in self.assembly.children(component) {
+                let child = occurrence.component;
                 if self.structure(child) == BomStructure::Reference {
                     continue;
                 }
-                let (m, v) = self.mass(child, depth + 1);
+                let Some(below) = ended.through(&self.assembly, occurrence.uid, child) else {
+                    continue;
+                };
+                let (m, v) = self.mass(child, &below, depth + 1);
                 mass = mass.zip(m).map(|(a, b)| a + b);
                 volume += v;
             }
@@ -718,11 +778,11 @@ impl<K: Kernel> Walk<'_, K> {
         if !component.is_root()
             && let Some(manual) = self
                 .doc
-                .mass_override(&crate::document::MassTarget::Component(component))
+                .mass_in_effect(&crate::document::MassTarget::Component(component))
         {
             mass = Some(manual.mass);
         }
-        self.masses.borrow_mut().insert(component, (mass, volume));
+        self.masses.borrow_mut().insert(key, (mass, volume));
         (mass, volume)
     }
 }

@@ -853,6 +853,11 @@ QColor readableHoverColor(const QColor& wanted, const QColor& resting, const QCo
   return shade;
 }
 
+QColor takenAwayOutline(const QColor& resting, bool darkBackground) {
+  const QColor red = viewColor(ColorRole::PreviewRemove, darkBackground);
+  return readableHoverColor(red, resting, red);
+}
+
 bool isDarkPalette(const QPalette& palette) { return palette.color(QPalette::Window).lightness() < 128; }
 
 bool isDarkTheme() { return isDarkPalette(QGuiApplication::palette()); }

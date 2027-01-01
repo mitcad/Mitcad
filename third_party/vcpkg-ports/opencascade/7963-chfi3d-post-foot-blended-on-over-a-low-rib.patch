@@ -1,0 +1,421 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+The foot of a post blended where a rib lower than the blend runs into it
+(mitcad#7963).
+
+A round post of radius 10 on a plate, a rib 4 wide and 1 high running into it,
+the post's foot rounded or chamfered by 1.5. The foot is one edge from one side of
+the rib round to the other. It was not built.
+
+The form: the blend runs on over the rib, as a wall's foot does over ribs lower
+than its chamfer (4672), and as the whole foot blended first and the rib joined
+after it gives. The contact on the post passes above the rib without a break, so
+nothing there ends the blend.
+
+The cause: the blend's analytic piece ends on both sides of the rib, its contact on
+the plate at the rib's foot, its contact on the post on no edge. A walk past each end
+turned the ball about that point of the rib's foot on to the post's seam. The corner
+then looked for the face at the end that both contacts end on, and there is none
+("Failed to find face").
+
+ChFi3d_JoinAcrossNotches (0241) already rolls a blend on over a gap, cut by the
+faces in it. It left a concave edge whose gap a rib stands in, for two reasons: the walk
+past the end is no analytic piece, and 7892 asks for an edge whose blend takes
+material away. Now, for the two ends of one contour, the edge concave and concave
+edges where the contacts end (aOverRib):
+
+- A walk that stands at the point the piece before it ends in is passed over, and
+  taken out once the ends are joined (standsAtRib).
+- The rib's sides and top are looked for past the ends' sections too, as 7976 does
+  for a hole's wall: parallel sides cut the blend over the ends' own pieces.
+- A round pin's side is one face at both ends: the chain runs from it over the
+  pin's top back to it. Whether a cut lies on its face is asked for every piece; a
+  half-round bead is cut by its one face.
+- The post's seam may lie over the rib or beside it, where it parts no edge of the
+  foot. The two ends meet at the seam (ChFi3d_KPartSeamSection, new), or the piece
+  that crosses it is split there. Each contact then lies in the period of the post's
+  face; one that ran across the seam left that face with an open wire.
+- The seam up to twice the blend's width beside the rib leaves a short edge of the foot
+  between them. The piece on it was carried across the seam before the join
+  (ChFi3d_KPartAcrossSeamAtEnd, 3470, or AnalyticAcrossSeamAtEnd) and has its crossing
+  with it (SetSeamCrossing): ChFi3d_FilDS parts its contact there and moves either part
+  into the post's period. The join leaves such a piece as it is. It parted and moved it
+  too, which FilDS then did again: the contact lay a period off the post's face, whose
+  wire was open there, and the solid had its volume and was not valid (W-306).
+
+A rib that is not lower breaks the contact on the post and is no gap for the join. The
+ends of two contours, as with two ribs, still end at them here (6219); 8289 joins them.
+
+Limits, none new: a cut that comes within 10 times the approximation's tolerance of the
+other contact is not joined (6219's, here for a rib as high as the blend); a contact
+crosses a seam where they come within 10 times Precision::Confusion(), as
+ChFi3d_SplitPieceAtSection takes one. A rounding is tangent to the post, so over a
+rib only 0.005 lower its cut leaves a strip 8e-6 wide of the rib's top: that solid is
+not valid (0.002 lower it was not built before). 0.01 lower it is right.
+
+It needs 7892 and 7976 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7963.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -38985,6 +38985,80 @@
+   return isFirst ? SD : aRest;
+ }
+ 
++// Where the contact line of side opp of the analytic blend SD crosses its face's
++// own seam strictly between the line's parameters ta and tb: the spine
++// parameter Ws, between Wa and Wb, whose section, square to the spine, goes
++// through that point (mitcad#7963).
++static bool ChFi3d_KPartSeamSection(const TopOpeBRepDS_DataStructure&   DStr,
++                                    const occ::handle<ChFiDS_Spine>&    Spine,
++                                    const occ::handle<ChFiDS_SurfData>& SD,
++                                    const int                           opp,
++                                    const double                        ta,
++                                    const double                        tb,
++                                    const double                        Wa,
++                                    const double                        Wb,
++                                    double&                             Ws)
++{
++  const double t1 = std::min(ta, tb), t2 = std::max(ta, tb);
++  if (SD->Index(opp) <= 0 || SD->IsOnCurve(opp) || t2 - t1 <= 2. * Precision::PConfusion())
++  {
++    return false;
++  }
++  const occ::handle<Geom_Curve>& CO = DStr.Curve(SD->Interference(opp).LineIndex()).Curve();
++  const TopoDS_Face              F  = TopoDS::Face(DStr.Shape(SD->Index(opp)).Oriented(TopAbs_FORWARD));
++  // (How far the point aQ lies before the section at W, along the spine.)
++  gp_Pnt     aQ;
++  const auto ahead = [&](const double W) {
++    gp_Pnt aP;
++    gp_Vec aT;
++    Spine->D1(W, aP, aT);
++    return gp_Vec(aP, aQ).Dot(aT);
++  };
++  for (TopExp_Explorer ex(F, TopAbs_EDGE); ex.More() && !CO.IsNull(); ex.Next())
++  {
++    const TopoDS_Edge& E = TopoDS::Edge(ex.Current());
++    double             f = 0., l = 0.;
++    if (BRep_Tool::Degenerated(E) || !BRep_Tool::IsClosed(E, F))
++    {
++      continue;
++    }
++    const occ::handle<Geom_Curve> CE = BRep_Tool::Curve(E, f, l);
++    if (CE.IsNull())
++    {
++      continue;
++    }
++    GeomAPI_ExtremaCurveCurve anExt(CE, CO, f, l, t1, t2);
++    for (int i = 1; i <= anExt.NbExtrema(); i++)
++    {
++      double u = 0., t = 0.;
++      gp_Pnt aOnSeam;
++      anExt.Parameters(i, u, t);
++      anExt.Points(i, aOnSeam, aQ);
++      double a = Wa, b = Wb;
++      if (anExt.Distance(i) > 10. * Precision::Confusion() || t <= t1 + Precision::PConfusion()
++          || t >= t2 - Precision::PConfusion() || ahead(a) <= 0. || ahead(b) >= 0.)
++      {
++        continue;
++      }
++      for (int it = 0; it < 60; it++)
++      {
++        const double m = 0.5 * (a + b);
++        if (ahead(m) > 0.)
++        {
++          a = m;
++        }
++        else
++        {
++          b = m;
++        }
++      }
++      Ws = 0.5 * (a + b);
++      return true;
++    }
++  }
++  return false;
++}
++
+ //=======================================================================
+ // function : ChFi3d_JoinAcrossNotches
+ // purpose  : Two ends of analytic blends (of two stripes, or the two ends
+@@ -39057,6 +39131,16 @@
+                                         false)
+                 == ChFiDS_Convex;
+   };
++  // Whether edge E's corner is one to be filled.
++  const auto aConcave = [&EFMap](const TopoDS_Edge& E) {
++    return EFMap.Contains(E) && EFMap(E).Extent() == 2
++           && ChFi3d::DefineConnectType(E,
++                                        TopoDS::Face(EFMap(E).First()),
++                                        TopoDS::Face(EFMap(E).Last()),
++                                        1.e-5,
++                                        false)
++                == ChFiDS_Concave;
++  };
+   // An analytic blend's end SurfData with its contact lines.
+   const auto analytic = [&](const occ::handle<ChFiDS_SurfData>& SD) {
+     if (SD.IsNull() || SD->Index(1) <= 0 || SD->Index(2) <= 0 || SD->IsOnCurve1() || SD->IsOnCurve2())
+@@ -39241,6 +39325,36 @@
+     }
+     return aCopy;
+   };
++  // Whether a stripe that fills a corner ends, past its analytic piece P, in
++  // a walk that stands at the point P's contact ends in: the foot of a rib on
++  // P's face N, about which the ball rolls on along the other face, over the
++  // rib (mitcad#7963).
++  const auto standsAtRib = [&](const occ::handle<ChFiDS_Stripe>& S, const bool isFirst) {
++    const NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSq = S->SetOfSurfData()->Sequence();
++    const int                                                 n   = aSq.Length();
++    if (n < 2 || !aConcave(S->Spine()->Edges(isFirst ? 1 : S->Spine()->NbEdges())))
++    {
++      return false;
++    }
++    const occ::handle<ChFiDS_SurfData>& E = isFirst ? aSq.First() : aSq.Last();
++    const occ::handle<ChFiDS_SurfData>& P = aSq.Value(isFirst ? 2 : n - 1);
++    if (analytic(E) || !analytic(P))
++    {
++      return false;
++    }
++    for (int s = 1; s <= 2; s++)
++    {
++      const ChFiDS_CommonPoint& CP = P->Vertex(isFirst, s);
++      TopoDS_Face               B;
++      if (E->Index(3 - s) == P->Index(3 - s) && faceBeyond(CP, TopoDS::Face(DStr.Shape(P->Index(s))), B)
++          && aConcave(TopoDS::Edge(CP.Arc())) && E->Vertex(true, s).Point().Distance(CP.Point()) <= tol3d
++          && E->Vertex(false, s).Point().Distance(CP.Point()) <= tol3d)
++      {
++        return true;
++      }
++    }
++    return false;
++  };
+   // A stripe's end piece for a join: its SurfData at that end; or, where
+   // that is a walk past the end of an analytic piece P, P's contact on face
+   // N ending on an edge between N and a wall, and the walk's contact on N
+@@ -39249,7 +39363,8 @@
+   // joined). A free end of a cone's rim chamfered alone, at a round notch
+   // in the rim at least as wide across the top as the notch's radius: the
+   // walk on the end's guide runs on over the notch, its contact on the cone
+-  // in the notch (mitcad#3470).
++  // in the notch (mitcad#3470). Or where the walk stands at a rib's foot
++  // (standsAtRib, mitcad#7963).
+   const auto endPiece = [&](const occ::handle<ChFiDS_Stripe>& S, const bool isFirst, bool& Dropped) {
+     Dropped                                                       = false;
+     const NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSq = S->SetOfSurfData()->Sequence();
+@@ -39264,6 +39379,11 @@
+     {
+       return E;
+     }
++    if (standsAtRib(S, isFirst))
++    {
++      Dropped = true;
++      return P;
++    }
+     for (int s = 1; s <= 2; s++)
+     {
+       const TopoDS_Face              N = TopoDS::Face(DStr.Shape(P->Index(s)));
+@@ -39414,6 +39534,20 @@
+                 continue;
+               }
+             }
++            // (mitcad#7963) A rib on the notched face, lower than the blend,
++            // at a foot that is one contour from one side of it to the other:
++            // the ball rolls on over the rib, whose sides and top cut the
++            // blend. Whether the rib is that low is told below, by the other
++            // contact, which has to stay on its face over the rib, and by the
++            // cut. The walks that stand at the rib's foot are for this alone.
++            const bool aOverRib = SA == SB && Na.IsSame(Nb) && aConcave(TopoDS::Edge(CPa.Arc()))
++                                  && aConcave(TopoDS::Edge(CPb.Arc()))
++                                  && aConcave(spA->Edges(aFirst ? 1 : spA->NbEdges()))
++                                  && aConcave(spB->Edges(bFirst ? 1 : spB->NbEdges()));
++            if (!aOverRib && (standsAtRib(SA, aFirst) || standsAtRib(SB, bFirst)))
++            {
++              continue;
++            }
+             {
+               // The notched faces: two faces of one surface.
+               GeomAPI_ProjectPointOnSurf aPa(CPa.Point(), BRep_Tool::Surface(Nb));
+@@ -39458,14 +39592,15 @@
+             // piece is split at its middle, each end on its own part, both on
+             // the one surface (put back where no join is made). Not where
+             // material is added, as round a post's foot: the blend ends at
+-            // what stands in its way, as those of two stripes do (6219).
++            // what stands in its way, as those of two stripes do (6219), but
++            // for a rib lower than the blend (mitcad#7963).
+             occ::handle<ChFiDS_SurfData> aWhole;
+             if (FdB == FdA)
+             {
+               const occ::handle<ChFiDS_SurfData> aHead = new ChFiDS_SurfData();
+               aHead->Copy(FdA);
+               const occ::handle<ChFiDS_SurfData> aTail =
+-                aConvex(TopoDS::Edge(spA->Edges(aFirst ? 1 : spA->NbEdges())))
++                aOverRib || aConvex(TopoDS::Edge(spA->Edges(aFirst ? 1 : spA->NbEdges())))
+                   ? ChFi3d_SplitPieceAtSection(DStr,
+                                                spA,
+                                                aHead,
+@@ -39739,12 +39874,41 @@
+                   aPieces.Append(G);
+                 }
+               }
+-              else
++              // (Whether the pieces' cuts lie on their faces: a rib's side cuts
++              // the blend no higher than the rib, mitcad#7963.)
++              const auto cutsOnFaces = [&]() {
++                for (int i = 1; i <= aPieces.Length(); i++)
++                {
++                  const ChFiDS_FaceInterference& FC = aPieces.Value(i)->Interference(ons);
++                  const TopoDS_Face Fc = TopoDS::Face(DStr.Shape(aPieces.Value(i)->Index(ons)).Oriented(TopAbs_FORWARD));
++                  const BRepTopAdaptor_FClass2d aClass(Fc, Precision::PConfusion());
++                  for (int k = 1; k < 16; k++)
++                  {
++                    const double t = FC.FirstParameter() + (FC.LastParameter() - FC.FirstParameter()) * k / 16.;
++                    if (aClass.Perform(FC.PCurveOnFace()->Value(t)) == TopAbs_OUT)
++                    {
++                      return false;
++                    }
++                  }
++                }
++                return true;
++              };
++              // (A round rib's side in one face: from it over the rib's top
++              // back to it.)
++              const bool aRoundRib = aOverRib && B0.IsSame(Bn) && !aAtSeam && (aPieces.IsEmpty() || !cutsOnFaces());
++              if (aRoundRib)
++              {
++                aPieces.Clear();
++              }
++              if (!B0.IsSame(Bn) || aRoundRib)
+               {
+                 NCollection_Sequence<TopoDS_Face>          aFaces;
+                 NCollection_Sequence<ChFi3d_KPartCrossing> aCrossings;
+                 ChFi3d_CutPastBothEnds = aOneFace;
+-                if (ChFi3d_KPartCutChain(DStr, spA, FdA, ons, Na, B0, Bn, W1, W2, EFMap, aFaces, aCrossings))
++                // (Over a rib always past the ends, below: its sides may part
++                // or close in towards the post.)
++                if (!aOverRib
++                    && ChFi3d_KPartCutChain(DStr, spA, FdA, ons, Na, B0, Bn, W1, W2, EFMap, aFaces, aCrossings))
+                 {
+                   if (!ChFi3d_KPartChainPieces(DStr,
+                                                spA,
+@@ -39770,9 +39934,11 @@
+                 // and the edge between two of its faces may lie there. The
+                 // chain looked for past the ends too, mitcad#7904. So for the
+                 // two ends of one stripe that takes material away, whose pieces
+-                // are split in the middle of the gap, below, mitcad#7976.)
+-                if (aPieces.IsEmpty()
+-                    && (aOneFace || (aOwnNotch && aConvex(TopoDS::Edge(spA->Edges(aFirst ? 1 : spA->NbEdges()))))))
++                // are split in the middle of the gap, below, mitcad#7976. And
++                // for a rib lower than the blend, mitcad#7963.)
++                if (aPieces.IsEmpty()
++                    && (aOneFace || aOverRib
++                        || (aOwnNotch && aConvex(TopoDS::Edge(spA->Edges(aFirst ? 1 : spA->NbEdges()))))))
+                 {
+                   ChFi3d_CutPastBothEnds = true;
+                   const double aReach    = CPa.Point().Distance(FdA->Vertex(aFirst, opp).Point());
+@@ -39815,7 +39981,7 @@
+                     }
+                   }
+                   if (!ChFi3d_KPartCutChain(DStr, spA, aFullA, ons, Na, B0, Bn, W1 - aReach, W2 + aReach, EFMap, aFaces,
+-                                            aCrossings)
++                                            aCrossings, aRoundRib)
+                       || !ChFi3d_KPartChainPieces(DStr,
+                                                   spA,
+                                                   aFullA,
+@@ -39853,6 +40019,10 @@
+                   ChFi3d_PCurveInFacePeriod(aPiece->ChangeInterference(ons),
+                                             TopoDS::Face(DStr.Shape(aPiece->Index(ons))));
+                 }
++                if (aOverRib && !cutsOnFaces())
++                {
++                  aPieces.Clear();
++                }
+                 ChFi3d_CutPastBothEnds = false;
+               }
+             }
+@@ -39961,8 +40131,9 @@
+             // (Two stripes on one notched face, mitcad#6219: a blend just as
+             // deep as the notch meets the notch's edge with the common face
+             // in one point, where the piece over the notch has no width and
+-            // its face would be pinched, an invalid solid. Not joined.)
+-            if (SB != SA && Nb.IsSame(Na))
++            // its face would be pinched, an invalid solid. Not joined. Nor
++            // over a rib just as high as the blend, mitcad#7963.)
++            if ((SB != SA && Nb.IsSame(Na)) || aOverRib)
+             {
+               bool aPinched = false;
+               for (int i = 1; i <= aPieces.Length() && !aPinched; i++)
+@@ -40008,16 +40179,27 @@
+               const gp_Pnt P1 = (aFirst ? CPb : CPa).Point(), P2 = (aFirst ? CPa : CPb).Point();
+               bool         ok = aPieces.First()->Vertex(true, ons).Point().Distance(P1) <= 100. * tol3d
+                         && aPieces.Last()->Vertex(false, ons).Point().Distance(P2) <= 100. * tol3d;
+-              if (ok && !aAtSeam)
+-              {
+-                int iG = 1;
+-                while (iG < aPieces.Length() && aPieces.Value(iG)->LastSpineParam() <= 0.5 * (W1 + W2))
++              // (mitcad#7963: or where the contact on the common face crosses
++              // that face's own seam over the gap, a round post's over the rib:
++              // a contact that ran across the seam would leave the seam whole.)
++              double     Ws      = 0.5 * (W1 + W2);
++              const bool aOnSeam = ok && !aAtSeam && aOverRib
++                                   && ChFi3d_KPartSeamSection(DStr, spA, FdA, opp, FdA->Interference(opp).Parameter(aFirst),
++                                                              tB, W1, W2, Ws);
++              if (ok && !aAtSeam)
++              {
++                int iG = 1;
++                while (iG < aPieces.Length() && aPieces.Value(iG)->LastSpineParam() <= Ws)
+                 {
+                   iG++;
+                 }
+                 const occ::handle<ChFiDS_SurfData> G = aPieces.Value(iG);
+                 const occ::handle<ChFiDS_SurfData> aRest =
+-                  ChFi3d_SplitPieceAtSection(DStr, spA, G, 0.5 * (G->FirstSpineParam() + G->LastSpineParam()), false);
++                  ChFi3d_SplitPieceAtSection(DStr,
++                                             spA,
++                                             G,
++                                             aOnSeam ? Ws : 0.5 * (G->FirstSpineParam() + G->LastSpineParam()),
++                                             false);
+                 ok = !aRest.IsNull();
+                 if (ok)
+                 {
+@@ -40609,6 +40791,35 @@
+                 }
+               }
+             }
++            // (mitcad#7963) A seam of the common face that the ends' own pieces
++            // cross, beside the rib, where the contact on the notched face has
++            // ended on its side and the foot's edge has not: a post's seam
++            // under the rib parts no edge of the foot, and no piece either.
++            // Every piece's contact then lies in the period of that face.
++            for (int i = 1; i <= aSeqA.Length() && aOverRib; i++)
++            {
++              const occ::handle<ChFiDS_SurfData> X  = aSeqA.Value(i);
++              const ChFiDS_FaceInterference&     FX = X->Interference(opp);
++              // (Not a piece that was carried across the seam: it has its crossing
++              // (ChFiDS_SurfData::SetSeamCrossing), at which ChFi3d_FilDS parts its
++              // contact and moves either part into the face's period. Moved here
++              // too, that part would lie a period off, W-306.)
++              if (X->Index(opp) != FdA->Index(opp) || X->SeamCrossingSide() == opp)
++              {
++                continue;
++              }
++              double Ws = 0.;
++              if (ChFi3d_KPartSeamSection(DStr, spA, X, opp, FX.FirstParameter(), FX.LastParameter(),
++                                          X->FirstSpineParam(), X->LastSpineParam(), Ws))
++              {
++                const occ::handle<ChFiDS_SurfData> aRest = ChFi3d_SplitPieceAtSection(DStr, spA, X, Ws, false);
++                if (!aRest.IsNull())
++                {
++                  aSeqA.InsertAfter(i, aRest);
++                }
++              }
++              ChFi3d_PCurveInFacePeriod(X->ChangeInterference(opp), TopoDS::Face(DStr.Shape(X->Index(opp))));
++            }
+             spA->SetStatus(ChFiDS_FreeBoundary, aFirst);
+             spB->SetStatus(ChFiDS_FreeBoundary, bFirst);
+             aJoined[aFirst ? 0 : 1].Append(SA);

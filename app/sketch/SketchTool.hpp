@@ -15,6 +15,7 @@
 #include <vector>
 
 #include <QString>
+#include <QStringList>
 
 #include "AutoConstraint.hpp"
 #include "SketchModel.hpp"
@@ -136,6 +137,14 @@ public:
   // Snapping also to body vertices, edge midpoints and edges in the sketch
   // plane (mitcad#258, mitcad#1967): every tool that snaps.
   virtual bool bodySnaps() const { return snaps(); }
+  // The next click picks a curve, though the cursor snaps (Tangent Arc's
+  // first): the Object snap menu's checks leave it alone (mitcad#8194).
+  virtual bool picksCurve() const { return false; }
+  // The object snaps whose direction the tool infers at a point ("tangent",
+  // "perpendicular", "parallel", mitcad#8194): the Object snap menu offers
+  // them, and the tool asks SketchController::objectSnapRuns before it
+  // infers one.
+  virtual QStringList infersSnaps() const { return {}; }
   // What the tool makes, for the sketch palette's Auto constraint section
   // (mitcad#189); None: the tool takes no auto constraints.
   virtual AutoKind autoKind() const { return AutoKind::None; }

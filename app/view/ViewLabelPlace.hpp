@@ -9,6 +9,7 @@
 // view_label_place.
 #pragma once
 
+#include <optional>
 #include <vector>
 
 #include <QColor>
@@ -71,7 +72,14 @@ std::vector<LabelSide> placeLabels(const std::vector<LabelSpot>& spots, const QR
 // The top left corner of a card of `size` in the lower left corner of `free`,
 // `margin` from its edges and from the cards `obstacles`: right of one that
 // starts in the upper half (the Browser's rows), above one that starts lower
-// (the navigation bar). The plain corner where there is no such place.
+// (the navigation bar); else at the nearest place that is clear. The plain
+// corner where there is none.
 QPoint lowerLeftPlace(const QSize& size, const QRect& free, const std::vector<QRect>& obstacles, int margin);
+
+// The top left corner of a card of `size` nearest to `wanted` in `free`, `margin`
+// from its edges and from the cards `obstacles`; none where they leave no room
+// (mitcad#8158: the color bar dragged in the view).
+std::optional<QPoint> nearestPlace(const QSize& size, const QRect& free, const std::vector<QRect>& obstacles, int margin,
+                                   const QPoint& wanted);
 
 } // namespace mitcad

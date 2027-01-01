@@ -29,7 +29,11 @@ The document's BUILD methods are extension traits of
 block's methods form traits by their visibility: `<Block>Build` (public)
 and `<Block>CrateOps` (the crate's).
 
-The crate has no tests of its own: BUILD is tested through the JSON api in
+The crate has no test binary (`test = false`), so a `#[test]` in its
+`src/` never runs. BUILD is tested through the JSON api in
 `core/model-tests/build-frames` and `build-timber`, with the test library
 of synthetic parts in `core/model-tests/support`
-([README](../model-tests/README.md)).
+([README](../model-tests/README.md)). The tests of single functions are in
+`core/model-tests/build-timber/src/planning_tests/`, a file for each module
+here; a private function that one needs is `pub` in its private module and
+re-exported by `internal`.

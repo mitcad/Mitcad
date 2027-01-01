@@ -375,6 +375,9 @@ QJsonObject calculatorLimits(const QJsonObject& machine) {
   QJsonObject limits{{QStringLiteral("min_rpm"), spindle.value(QStringLiteral("min_rpm")).toDouble()},
                      {QStringLiteral("max_rpm"), spindle.value(QStringLiteral("max_rpm")).toDouble()},
                      {QStringLiteral("max_feed"), machine.value(QStringLiteral("max_feed")).toDouble()}};
+  if (machine.value(QStringLiteral("max_feed_z")).isDouble()) {
+    limits.insert(QStringLiteral("max_feed_z"), machine.value(QStringLiteral("max_feed_z")));
+  }
   if (spindle.value(QStringLiteral("power_kw")).isDouble()) {
     limits.insert(QStringLiteral("power_kw"), spindle.value(QStringLiteral("power_kw")));
   }

@@ -14,10 +14,10 @@
 #
 # The sketch lies at the panel's bottom, 16 mm deeper than the points given
 # here, and shows through it: its dashed lines and points, and inside its
-# inner outline its profile's shading, with four samples in a pattern of
-# single pixels (mitcad#7964), which the step would count. So the patches
-# with the sketch as reported lie round that outline, clear of the lines at
-# each camera; the middle of the face is checked in large squares with
+# inner outline its profile's shading (even with four samples and with none,
+# mitcad#7964, checked by ui-sketches-through-bodies). The patches with the
+# sketch as reported lie round that outline, clear of the lines at each
+# camera; the middle of the face is checked in large squares with
 # Sketches Through Bodies off. The sketch itself stays shown, and with it the
 # near plane where it is.
 #
@@ -157,7 +157,11 @@ view-look -0.438,0.692,-0.574
 view-scale 0.35 40,350,16
 wait-idle
 
-# 5. Cleared: the bare face again.
+# 5. Cleared: the bare face again. Sketches Through Bodies went off and on
+# since that picture, so the profile's faint shading and the lines' and
+# points' copies over it were made again: their order in the layer must be
+# that of the start (W-224: it was by chance there, and a few hundred pixels
+# at the points and dashes changed in about every third start).
 focus-main
 mark
 key Escape

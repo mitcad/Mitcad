@@ -49,6 +49,7 @@
 //! when the source design is saved. Pending edits stay outside the holder.
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
@@ -598,14 +599,18 @@ impl<K: Kernel> Document<K> {
             .skip(1)
             .map(|l| file_label(&l.link.path))
             .collect();
+        // What the holder takes beyond the outermost file (mitcad#8165).
+        let mut through = BTreeMap::new();
         let (text, source) = if chain.links.len() > 1 {
-            let Some((text, state)) = self.outer_design_with_edit(chain.links, &mut messages)?
+            let Some((text, state, beyond)) =
+                self.outer_design_with_edit(chain.links, &mut messages)?
             else {
                 return Ok(LinksUpdated {
                     messages,
                     ..LinksUpdated::default()
                 });
             };
+            through = beyond;
             (text, Ok(state))
         } else if let Some(design) = chain.links[0].design.take() {
             (design.text, Ok(design.state))
@@ -625,12 +630,13 @@ impl<K: Kernel> Document<K> {
             &mut messages,
             &|_| Some(format!("{edited} takes the edits made in place")),
         )?;
-        let Some((next, more)) = taken else {
+        let Some((mut next, more)) = taken else {
             return Ok(LinksUpdated {
                 messages,
                 ..LinksUpdated::default()
             });
         };
+        next.set_link_through(component, through);
         let label = format!("Edit in Place {edited}");
         let more = self.apply(|state| {
             *state = next;
@@ -719,6 +725,7 @@ fn without_context(state: &DocState, mode: &InPlaceMode) -> DocState {
         s.body_attributes.retain(|b, _| !gone.contains(&b.feature));
         s.feature_visibility.retain(|f, _| !gone.contains(f));
         s.datum_display_sizes.retain(|f, _| !gone.contains(f));
+        s.datum_display_offsets.retain(|f, _| !gone.contains(f));
         s.datum_screen_sizes.retain(|f| !gone.contains(f));
         s.feature_folders.retain(|f, _| !gone.contains(f));
     }
@@ -729,6 +736,7 @@ fn without_context(state: &DocState, mode: &InPlaceMode) -> DocState {
     });
     s.assembly.occurrences.retain(|o| o.component != c);
     s.assembly.components.retain(|x| x.uid != c);
+    s.folder_order.remove(&c);
     if s.assembly.active == c {
         s.assembly.active = ComponentUid::ROOT;
     }

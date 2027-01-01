@@ -72,8 +72,7 @@ namespace {
 
 using namespace mitcad::geometry;
 
-// The regions on the XY plane extruded along +Z from z = start to z = end
-// (this program does not link the old suite's helpers).
+// The regions on the XY plane extruded along +Z from z = start to z = end.
 ShapePtr prism_z(const std::string& feature, std::vector<Region> regions, double start, double end) {
   ExtrudeSpec spec;
   spec.feature = feature;

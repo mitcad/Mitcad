@@ -455,6 +455,12 @@ fn what_an_airflow_does_not_take_is_refused_in_words() {
         json!({"query": "simulation_vortices", "study": "ExternalFlow1"}),
     );
     assert!(said.contains("not an external flow study"), "{said}");
+    let said = query_error(
+        &doc,
+        json!({"query": "simulation_section_curve", "study": "ExternalFlow1",
+               "section": {"normal": [0, 1, 0]}}),
+    );
+    assert!(said.contains("not an external flow study"), "{said}");
 }
 
 #[test]

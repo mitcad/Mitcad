@@ -164,7 +164,7 @@ fn source_key(source: &SpatialSource) -> LinkKey {
 }
 
 /// The places of a definition's links, read or to change: one match for
-/// both. `$place` and `$one` are the kind of place, `$iter`, `$get`,
+/// both, which names every feature type, those without links too. `$place` and `$one` are the kind of place, `$iter`, `$get`,
 /// `$sources`, `$link` and `{mut}` how its fields are borrowed.
 macro_rules! link_places {
     ($def:expr, $place:ident, $one:ident, $iter:ident, $get:ident, $sources:ident, $link:ident, {$($mutable:tt)?}) => {{
@@ -388,6 +388,7 @@ macro_rules! link_places {
             // Placed as they are (mitcad#6185).
             D::Wing(d) => bodies!(d.links),
             D::Propeller(d) => bodies!(d.links),
+            D::Fan(d) => bodies!(d.links),
             // No links.
             D::Align(_)
             | D::AsBuiltJoint(_)
@@ -521,7 +522,9 @@ macro_rules! link_places {
             | D::WoodJoint(_)
             | D::WrapBody(_)
             | D::LinearDimension(_)
-            | D::RadialDimension(_) => {}
+            | D::RadialDimension(_)
+            | D::RoundingRadius(_)
+            | D::RemoveComponent(_) => {}
         }
         out
     }};

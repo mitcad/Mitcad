@@ -74,8 +74,13 @@ pub enum SolverChoice {
 
 /// The largest direct factor the automatic choice takes while the iterative
 /// solver fits in the memory allowed, so that the method of a model does not
-/// change with the computer's memory.
-pub const DIRECT_PREFERRED: u64 = 1 << 30;
+/// change with the memory of a computer that allows this much (4 GiB free).
+///
+/// It was 1 GiB until mitcad#8150: on a thin tube of 271 221 unknowns such a
+/// factor was made and solved with in some 1 s, and with 374 250 unknowns,
+/// whose factor is larger, the iterative solver took 51 s. A thin body's factor is
+/// small for its unknowns, and its conjugate gradients converge slowly.
+pub const DIRECT_PREFERRED: u64 = 2 << 30;
 
 /// The solver's settings.
 #[derive(Clone, Copy, Debug, PartialEq)]

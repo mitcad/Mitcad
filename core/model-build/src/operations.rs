@@ -579,7 +579,8 @@ impl<K: Kernel> Reader<'_, K> {
     }
 
     /// The ends that are cut or meet another member by a condition: the two
-    /// ends of a corner are one operation, a coped end one of its own.
+    /// ends of a corner are one operation, a coped end and one trimmed to a
+    /// face (`trim`, mitcad#8196) one of its own.
     fn ends(&self, out: &mut Vec<BuildOperation>) {
         let doc = self.doc;
         let profiles = doc.end_profiles();
@@ -587,6 +588,11 @@ impl<K: Kernel> Reader<'_, K> {
             let id = p.info.def.as_ref()?.ends.end(b)?.angle;
             let angle = doc.parameters().value(id).unwrap_or(0.0);
             (angle.abs() > 1e-9).then_some(angle)
+        };
+        let trimmed = |p: &Profile, b: bool| {
+            p.info
+                .part
+                .is_some_and(|part| crate::trim::is_trimmed(doc.state(), part, b))
         };
         let mut seen: BTreeSet<(ComponentUid, bool)> = BTreeSet::new();
         for p in &profiles {
@@ -605,7 +611,8 @@ impl<K: Kernel> Reader<'_, K> {
                 let kept = keeps_joint(doc, c, end_b);
                 let angle = cut(p, end_b);
                 let cope = cope_of(doc, c, end_b);
-                if !kept && angle.is_none() && cope.is_none() {
+                let trim = trimmed(p, end_b);
+                if !kept && angle.is_none() && cope.is_none() && !trim {
                     continue;
                 }
                 let mut ends = vec![(c, end_b)];
@@ -625,6 +632,8 @@ impl<K: Kernel> Reader<'_, K> {
                         }
                     }
                     now.map_or(Condition::Square, |n| n.condition).as_str()
+                } else if trim {
+                    "trim"
                 } else {
                     // A corner's shared miter: the end it meets is cut by
                     // the same half of the angle.
@@ -632,7 +641,7 @@ impl<K: Kernel> Reader<'_, K> {
                         .iter()
                         .filter(|q| q.info.component != c)
                         .flat_map(|q| [false, true].map(|b| (q, b)))
-                        .filter(|(q, b)| !keeps_joint(doc, q.info.component, *b))
+                        .filter(|(q, b)| !keeps_joint(doc, q.info.component, *b) && !trimmed(q, *b))
                         .find(|(q, b)| {
                             let (Some(mine), Some(theirs)) = (angle, cut(q, *b)) else {
                                 return false;

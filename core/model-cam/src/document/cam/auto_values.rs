@@ -24,11 +24,11 @@ use super::{
     facing_auto_bottom, invalid, mill_bottom, region_auto_bottom,
 };
 use crate::cam::{
-    AdaptiveSettings, CamOperation, CamOperationInput, CamSetup, CamTool, CamValue, Entry,
-    OperationKind, RAMP_SHARE, SetupRef, StockCut, ToolKind, ValueKind,
+    AdaptiveSettings, CamMachine, CamOperation, CamOperationInput, CamSetup, CamTool, CamValue,
+    Entry, OperationKind, RAMP_SHARE, SetupRef, ToolKind, ValueKind,
 };
 use crate::kernel::Kernel;
-use mitcad_model::material::Material;
+use mitcad_cam::cutting_data::Limit;
 
 /// Regions whose floors are this close share one depth (mm).
 const SAME_DEPTH: f64 = 1e-6;
@@ -86,14 +86,16 @@ pub(crate) trait CamAutoValuesOps<K: Kernel> {
     /// The values of `op` in `setup` that can be worked out now.
     fn cam_auto_values(&self, setup: &CamSetup, op: &CamOperation) -> Map<String, Value>;
 
-    /// The values of `op` that come from its tool: the step down, the
-    /// cutting values (its row for what the setup's stock `material` cuts
-    /// like when it has one), the stepover and a helix's radius.
+    /// The values of `op` that come from its tool and the calculator: the
+    /// step down and the cutting values (for the setup's stock and
+    /// `machine`, else the tool's own, with why), the stepover and a helix's
+    /// radius.
     fn cam_tool_values(
         &self,
+        setup: &CamSetup,
+        machine: &CamMachine,
         op: &CamOperation,
         tool: &CamTool,
-        material: Option<&Material>,
         values: &mut Map<String, Value>,
     );
 
@@ -193,11 +195,11 @@ impl<K: Kernel> CamAutoValuesOps<K> for Document<K> {
             return values;
         };
         let op = op.as_ref();
-        let tool = setup
+        let machine = setup
             .machine
             .as_deref()
-            .and_then(|m| self.state().cam.machine(m))
-            .and_then(|m| m.tools.get(op.tool));
+            .and_then(|m| self.state().cam.machine(m));
+        let tool = machine.and_then(|m| m.tools.get(op.tool));
         let length = |v| self.cam_value(v, ValueKind::Length);
         if let Ok(levels) = self.cam_op_levels_with(op, &sf, tool) {
             let OpLevels {
@@ -274,12 +276,12 @@ impl<K: Kernel> CamAutoValuesOps<K> for Document<K> {
             }
             self.cam_thread_auto(setup, op, &sf, tool, top, &mut values);
         }
-        if let Some(tool) = tool {
-            let stock = self.stock_found(setup).material();
-            self.cam_tool_values(op, tool, stock, &mut values);
+        if let (Some(machine), Some(tool)) = (machine, tool) {
+            self.cam_tool_values(setup, machine, op, tool, &mut values);
             self.cam_chamfer_auto(op, tool, &mut values);
             self.cam_vcarve_auto(op, tool, &mut values);
             self.cam_trace_auto(op, tool, &mut values);
+            self.cam_texture_auto(op, &mut values);
             self.cam_deburr_auto(op, tool, &mut values);
             self.cam_slope_auto(op, tool, &mut values);
             self.cam_vcarve_clearance_offer(setup, op, &mut values);
@@ -361,11 +363,34 @@ impl<K: Kernel> CamAutoValuesOps<K> for Document<K> {
 
     fn cam_tool_values(
         &self,
+        setup: &CamSetup,
+        machine: &CamMachine,
         op: &CamOperation,
         tool: &CamTool,
-        material: Option<&Material>,
         values: &mut Map<String, Value>,
     ) {
+        let material = self.stock_found(setup).material();
+        // What the empty fields take (mitcad#8008): the calculator's values,
+        // else the tool's own with why.
+        let auto = self.cam_auto_cutting(setup, machine, op, tool);
+        let limits = auto.calculated.as_ref().map(|(_, limits)| limits);
+        let calculated = |value: f64, limit: Option<Limit>| {
+            let mut entry = json!({"value": value, "source": "calculator"});
+            if let Some(m) = material {
+                entry["material"] = json!(m.id);
+                entry["material_name"] = json!(m.name);
+            }
+            if let Some(limit) = limit {
+                entry["limit"] = json!(limit);
+            }
+            entry
+        };
+        let uncalculated = |mut entry: Value| {
+            if let Some(why) = auto.uncalculated {
+                entry["uncalculated"] = json!(why);
+            }
+            entry
+        };
         let length = |v| self.cam_value(v, ValueKind::Length);
         let given = |value: f64| entry(value, "set");
         // A V-Carve without a Maximum Stepdown cuts in one pass
@@ -376,6 +401,10 @@ impl<K: Kernel> CamAutoValuesOps<K> for Document<K> {
                 | OperationKind::HorizontalFinish
                 | OperationKind::Chamfer2d { .. }
                 | OperationKind::VCarve { .. }
+                | OperationKind::Inlay {
+                    walls: crate::cam::InlayWallKind::Sloping,
+                    ..
+                }
                 | OperationKind::HelicalBore { .. }
                 | OperationKind::ThreadMill { .. }
                 | OperationKind::Deburr { .. }
@@ -389,14 +418,16 @@ impl<K: Kernel> CamAutoValuesOps<K> for Document<K> {
             Ok(None) if uses_levels => {
                 values.insert(
                     "step_down".into(),
-                    tool_entry(default_step_down(&op.kind, tool)),
+                    match auto.step_down() {
+                        Some(step) => calculated(step, limits.and_then(|l| l.stepdown)),
+                        None => uncalculated(tool_entry(default_step_down(&op.kind, tool))),
+                    },
                 );
             }
             _ => {}
         }
-        let stock = material.map(StockCut::of).unwrap_or_default();
-        let row = tool.row_for(&stock);
-        let cutting = tool.speeds_in(&stock);
+        let row = tool.row_for(&self.stock_cut(setup));
+        let cutting = auto.speeds;
         // Where the tool's speeds come from: its row for the stock's
         // material, or its plain speeds (and the material it has none for).
         // The material's own name (mitcad#7215), not its cutting group's.
@@ -407,24 +438,27 @@ impl<K: Kernel> CamAutoValuesOps<K> for Document<K> {
                 "missing_material": m.id, "missing_material_name": m.name}),
             _ => json!({"source": "tool", "of": "cutting"}),
         };
-        for (key, value, kind, from_tool) in [
+        for (key, value, kind, taken, limit) in [
             (
                 "spindle_rpm",
                 &op.cutting.spindle_rpm,
                 ValueKind::Number,
                 cutting.map(|c| c.spindle_rpm),
+                limits.and_then(|l| l.spindle_rpm),
             ),
             (
                 "feed",
                 &op.cutting.feed,
                 ValueKind::Length,
                 cutting.map(|c| c.feed),
+                limits.and_then(|l| l.feed),
             ),
             (
                 "plunge_feed",
                 &op.cutting.plunge_feed,
                 ValueKind::Length,
                 cutting.map(|c| c.plunge_feed),
+                limits.and_then(|l| l.plunge_feed),
             ),
         ] {
             match self.cam_value(value, kind) {
@@ -432,10 +466,17 @@ impl<K: Kernel> CamAutoValuesOps<K> for Document<K> {
                     values.insert(key.into(), given(v));
                 }
                 Ok(None) => {
-                    if let Some(v) = from_tool {
-                        let mut auto = from.clone();
-                        auto["value"] = json!(v);
-                        values.insert(key.into(), auto);
+                    if let Some(v) = taken {
+                        // The tool's row holds it, or it has its own.
+                        let of_tool = limits.is_none() || limit == Some(Limit::ToolRow);
+                        let entry = if of_tool {
+                            let mut entry = from.clone();
+                            entry["value"] = json!(v);
+                            uncalculated(entry)
+                        } else {
+                            calculated(v, limit)
+                        };
+                        values.insert(key.into(), entry);
                     }
                 }
                 Err(_) => {}
@@ -477,7 +518,7 @@ impl<K: Kernel> CamAutoValuesOps<K> for Document<K> {
             }
             Err(_) => {}
         }
-        let engine_tool = tool.engine().ok();
+        let engine_tool = tool.engine_for(&op.kind).ok();
         match length(&op.stepover) {
             Ok(Some(v)) => {
                 values.insert("stepover".into(), given(v));
@@ -505,7 +546,11 @@ impl<K: Kernel> CamAutoValuesOps<K> for Document<K> {
                     values.insert("helix_diameter".into(), given(2.0 * v));
                 }
                 Ok(None) => {
-                    let share = default_helix_radius(tool.diameter);
+                    let (end, of) = tool.end_size();
+                    let share = ToolShare {
+                        of,
+                        ..default_helix_radius(end)
+                    };
                     values.insert(
                         "helix_diameter".into(),
                         tool_entry(ToolShare {
@@ -540,7 +585,11 @@ impl<K: Kernel> CamAutoValuesOps<K> for Document<K> {
                     values.insert("min_ramp_diameter".into(), given(v));
                 }
                 Ok(None) => {
-                    let share = default_min_ramp(tool.diameter);
+                    let (end, of) = tool.end_size();
+                    let share = ToolShare {
+                        of,
+                        ..default_min_ramp(end)
+                    };
                     let auto = match share.value <= helix {
                         true => tool_entry(share),
                         false => entry(helix, "helix_diameter"),
@@ -584,19 +633,9 @@ impl<K: Kernel> CamAutoValuesOps<K> for Document<K> {
     }
 
     fn cam_vcarve_auto(&self, op: &CamOperation, tool: &CamTool, values: &mut Map<String, Value>) {
+        use mitcad_cam::ops::inlay;
         use mitcad_cam::ops::vcarve::{
             DEFAULT_FLAT_STEPOVER_SHARE, DEFAULT_SHARP_CORNER_ANGLE, DEFAULT_TOLERANCE,
-        };
-        let OperationKind::VCarve {
-            start_depth,
-            flat_depth,
-            sharp_corner_angle,
-            tolerance,
-            flat_stepover,
-            ..
-        } = &op.kind
-        else {
-            return;
         };
         let length = |v: &Option<crate::cam::CamValue>| self.cam_value(v, ValueKind::Length);
         let mut put = |key: &str, given: Result<Option<f64>, String>, default: f64| {
@@ -605,11 +644,81 @@ impl<K: Kernel> CamAutoValuesOps<K> for Document<K> {
                 values.insert(key.into(), entry(v.unwrap_or(default), source));
             }
         };
-        put("vcarve_start_depth", length(start_depth), 0.0);
+        // The gap over an inlay's flat floor, which its ridges keep to.
+        let mut gap = None;
+        let (flat_depth, sharp_corner_angle, tolerance, flat_stepover, sharp) = match &op.kind {
+            OperationKind::VCarve {
+                start_depth,
+                flat_depth,
+                sharp_corner_angle,
+                tolerance,
+                flat_stepover,
+                ..
+            } => {
+                put("vcarve_start_depth", length(start_depth), 0.0);
+                (
+                    length(flat_depth),
+                    sharp_corner_angle,
+                    tolerance,
+                    flat_stepover,
+                    DEFAULT_SHARP_CORNER_ANGLE,
+                )
+            }
+            // An Inlay's lengths (mitcad#8015).
+            OperationKind::Inlay {
+                half,
+                bottom_gap,
+                surface_gap,
+                border_width,
+                walls,
+                side_clearance,
+                sharp_corner_angle,
+                tolerance,
+                flat_stepover,
+                ..
+            } => {
+                put(
+                    "inlay_bottom_gap",
+                    length(bottom_gap),
+                    inlay::DEFAULT_BOTTOM_GAP,
+                );
+                put(
+                    "inlay_surface_gap",
+                    length(surface_gap),
+                    inlay::DEFAULT_SURFACE_GAP,
+                );
+                put(
+                    "inlay_border_width",
+                    length(border_width),
+                    inlay::DEFAULT_BORDER_WIDTH,
+                );
+                put(
+                    "inlay_side_clearance",
+                    length(side_clearance),
+                    inlay::DEFAULT_SIDE_CLEARANCE,
+                );
+                if *walls == crate::cam::InlayWallKind::Straight {
+                    return;
+                }
+                let sizes = self.cam_inlay_sizes(&op.kind);
+                gap = sizes.as_ref().ok().map(|s| match half {
+                    crate::cam::InlayHalf::Pocket => s.bottom_gap,
+                    crate::cam::InlayHalf::Piece => s.surface_gap,
+                });
+                (
+                    sizes.map(|s| Some(s.flat_depth(*half))),
+                    sharp_corner_angle,
+                    tolerance,
+                    flat_stepover,
+                    inlay::DEFAULT_SHARP_CORNER_ANGLE,
+                )
+            }
+            _ => return,
+        };
         put(
             "vcarve_sharp_corner_angle",
             self.cam_value(sharp_corner_angle, ValueKind::Angle),
-            DEFAULT_SHARP_CORNER_ANGLE,
+            sharp,
         );
         put("vcarve_tolerance", length(tolerance), DEFAULT_TOLERANCE);
         let Ok(engine_tool) = tool.engine() else {
@@ -628,11 +737,14 @@ impl<K: Kernel> CamAutoValuesOps<K> for Document<K> {
         let tan = (angle / 2.0).to_radians().tan();
         let cone = (engine_tool.diameter - tip_diameter).max(0.0) / 2.0 / tan;
         let by_tool = cone.min(engine_tool.flute_length);
-        let Ok(flat) = length(flat_depth) else {
+        let Ok(flat) = flat_depth else {
             return;
         };
         let deepest = flat.map_or(by_tool, |d| d.min(by_tool));
         let mut step = (tip_diameter + 2.0 * deepest * tan) * DEFAULT_FLAT_STEPOVER_SHARE;
+        if let Some(gap) = gap {
+            step = step.min(tip_diameter + gap * tan);
+        }
         if tip_diameter > 0.0 {
             step = step.min(tip_diameter);
         }
@@ -645,8 +757,10 @@ impl<K: Kernel> CamAutoValuesOps<K> for Document<K> {
         op: &CamOperation,
         values: &mut Map<String, Value>,
     ) {
-        let OperationKind::VCarve { flat_depth, .. } = &op.kind else {
-            return;
+        let flat_depth = match &op.kind {
+            OperationKind::VCarve { flat_depth, .. } => flat_depth,
+            OperationKind::Inlay { pocket_depth, .. } => pocket_depth,
+            _ => return,
         };
         if !matches!(self.cam_value(flat_depth, ValueKind::Length), Ok(Some(_))) {
             return;

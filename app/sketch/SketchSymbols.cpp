@@ -105,7 +105,7 @@ private:
   void askPlace() {
     m_c.setFields({{QStringLiteral("x"), QObject::tr("X"), FieldSpec::Kind::Length},
                    {QStringLiteral("y"), QObject::tr("Y"), FieldSpec::Kind::Length},
-                   {QStringLiteral("angle"), QObject::tr("Rotate"), FieldSpec::Kind::Angle}});
+                   FieldSpec(QStringLiteral("angle"), QObject::tr("Rotate"), FieldSpec::Kind::Angle).placingNothing()});
   }
 
   bool turnKey(int key, Qt::KeyboardModifiers modifiers) {
@@ -184,7 +184,11 @@ public:
   void start() override {
     m_c.hint(QObject::tr("Export as Symbol: click the point the symbol is placed by, then OK in the card."));
   }
+  // It commits nothing: every click is one more point taken, which ends the
+  // Object snap menu's action for it (W-996).
+  int pointsHeld() const override { return m_clicks; }
   void press(const Snap& snap) override {
+    ++m_clicks;
     m_base = snap.at;
     if (m_picked) {
       m_picked(QPointF(m_base.x, m_base.y));
@@ -200,6 +204,7 @@ public:
 
 private:
   V2 m_base;
+  int m_clicks = 0;
   std::function<void(QPointF)> m_picked;
   std::function<void()> m_accepted;
   std::function<void()> m_ended;

@@ -453,6 +453,18 @@ target_sources(mitcad_geometry PRIVATE
   src/full_round.cpp
   src/full_round.hpp)
 
+# Fillet's sets of picked faces: the edges Topology chooses and a variable
+# radius's taper along the face (mitcad#8064).
+target_sources(mitcad_geometry PRIVATE
+  src/face_sets.cpp
+  src/face_sets.hpp)
+
+# A thin wedge's end rounded wider than the bend of its trailing edge: the two
+# sides' roundings meet in a ridge (W-379).
+target_sources(mitcad_geometry PRIVATE
+  src/ridge_rounding.cpp
+  src/ridge_rounding.hpp)
+
 # Fillets and chamfers of a straight edge ending on a flat face of a
 # rounded body smaller than their section: refused in words where they are
 # wider than the body there (mitcad#2229).
@@ -508,6 +520,7 @@ target_link_libraries(mitcad_geometry
 
 if(BUILD_TESTING)
   add_executable(test_geometry
+    tests/check.cpp
     tests/check.hpp
     tests/check_core.hpp
     tests/test_boolean.cpp
@@ -719,6 +732,19 @@ if(BUILD_TESTING)
     mitcad_add_test_bundle(test_geometry_${bundle})
     target_link_libraries(test_geometry_${bundle} PRIVATE mitcad_geometry)
   endforeach()
+  # The helpers that check.hpp declares, in every bundle. By the bundles'
+  # names and not in the loop: tools/light-checks/test-links.py reads here
+  # which sources a bundle has, and does not expand a loop's variable.
+  target_sources(test_geometry_sheet PRIVATE tests/check.cpp)
+  target_sources(test_geometry_surfaces PRIVATE tests/check.cpp)
+  target_sources(test_geometry_base PRIVATE tests/check.cpp)
+  target_sources(test_geometry_booleans PRIVATE tests/check.cpp)
+  target_sources(test_geometry_loft_shell PRIVATE tests/check.cpp)
+  target_sources(test_geometry_chamfer PRIVATE tests/check.cpp)
+  target_sources(test_geometry_fillet_a_e PRIVATE tests/check.cpp)
+  target_sources(test_geometry_fillet_f_n PRIVATE tests/check.cpp)
+  target_sources(test_geometry_fillet_o_s PRIVATE tests/check.cpp)
+  target_sources(test_geometry_fillet_t_z PRIVATE tests/check.cpp)
 endif()
 
 # Data exchange and analysis services, separate libraries on top of OCCT.
@@ -732,7 +758,7 @@ if(BUILD_TESTING)
   # number: a ticket with two patches has two files, which one ctest runs. A
   # new patch test adds its file and edits no list here.
   file(GLOB MITCAD_PORT_PATCH_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/port/p*.cpp)
-  add_executable(test_port_patches tests/port/main.cpp tests/port/port_test.hpp tests/port/on_faces_of.hpp tests/port/tube_into_a_foot.hpp ${MITCAD_PORT_PATCH_TESTS})
+  add_executable(test_port_patches tests/port/main.cpp tests/port/port_test.hpp tests/port/on_faces_of.hpp tests/port/domed_sweep.hpp tests/port/tube_into_a_foot.hpp ${MITCAD_PORT_PATCH_TESTS})
   target_link_libraries(test_port_patches PRIVATE mitcad_geometry mitcad_warnings mitcad_test_time_scale)
   foreach(test_file IN LISTS MITCAD_PORT_PATCH_TESTS)
     get_filename_component(test_stem ${test_file} NAME_WE)
@@ -746,7 +772,7 @@ if(BUILD_TESTING)
   endforeach()
   # Keep the wall-clock check of the 40,000-edge face off the
   # ordinary test lane, where concurrent work can exhaust its 8 s limit.
-  set_tests_properties(geometry.port.0007 PROPERTIES RUN_SERIAL TRUE LABELS timing)
+  set_tests_properties(geometry.port.0007 PROPERTIES RUN_SERIAL TRUE LABELS "timing;node-only")
   # Port patch 4171's test rounds a hollow's rim on both its chains (a full
   # round, both loops over 2 m long) and checks the
   # result for self-interferences: minutes on a loaded check machine,
@@ -801,7 +827,9 @@ target_sources(mitcad_geometry PRIVATE
   src/draft_cutouts.cpp
   src/draft_cutouts.hpp
   src/draft_rounds.cpp
-  src/draft_rounds.hpp)
+  src/draft_rounds.hpp
+  src/draft_meeting.cpp
+  src/draft_meeting.hpp)
 
 # Fillets whose ball rolls off the narrow face beside a closed convex edge,
 # over the faces tangent beyond it, onto a face further on (mitcad#3106).
@@ -821,6 +849,13 @@ target_sources(mitcad_geometry PRIVATE
 target_sources(mitcad_geometry PRIVATE
   src/protrusion_in_band.cpp
   src/protrusion_in_band.hpp)
+
+# Material standing free beside a concave edge, under what a dressup of the
+# edge adds: taken off its face for the dressup and joined again whole
+# (W-549).
+target_sources(mitcad_geometry PRIVATE
+  src/standing_material.cpp
+  src/standing_material.hpp)
 
 # Check Geometry: what is wrong with a body's B-rep, each finding with the
 # faces, edges and vertices it is about (mitcad#3113).
@@ -1138,6 +1173,12 @@ target_sources(mitcad_geometry PRIVATE
   src/coil_names.cpp
   src/coil_names.hpp)
 
+# The names a shape's faces, edges and vertices had before a join merged its
+# faces (mitcad#8151, W-768).
+target_sources(mitcad_geometry PRIVATE
+  src/former_names.cpp
+  src/former_names.hpp)
+
 # The leaning walls of a tapered surface extrusion of curves: planes, cones
 # and surfaces ruled to the curves' offsets (mitcad#6980).
 target_sources(mitcad_geometry PRIVATE
@@ -1221,3 +1262,77 @@ target_sources(mitcad_geometry PRIVATE
 target_sources(mitcad_geometry PRIVATE
   src/touching_profiles.cpp
   src/touching_profiles.hpp)
+
+# Whether a straight segment lies on a trimmed face: a 3D sketch's Line limited
+# to a face (mitcad#8106).
+target_sources(mitcad_geometry PRIVATE
+  src/segment_on_face.cpp
+  include/mitcad/geometry/segment_on_face.hpp)
+
+# A surface body cut by a solid: what lies outside the solid stays, a surface
+# still (mitcad#8126).
+target_sources(mitcad_geometry PRIVATE
+  src/sheet_cut.cpp
+  src/sheet_cut.hpp)
+
+# The pieces of faces split by a tool or along curves, joined across their
+# faces' seams and named (mitcad#1853, mitcad#8103).
+target_sources(mitcad_geometry PRIVATE
+  src/split_pieces.cpp
+  src/split_pieces.hpp)
+
+# Split Body of a surface body: the faces a tool leaves joined, each group a
+# sheet of its own, which Trim Surface's pieces are too (mitcad#8127).
+target_sources(mitcad_geometry PRIVATE
+  src/split_sheet.cpp
+  src/surface_groups.cpp
+  src/surface_groups.hpp)
+
+# The faces an operation changed between a body and a piece of its result, and
+# the volume between the two measured on what changed alone (mitcad#8037).
+target_sources(mitcad_geometry PRIVATE
+  src/face_change.cpp
+  src/face_change.hpp)
+
+# Whether a union holds the material of the solids it joins (mitcad#8094).
+target_sources(mitcad_geometry PRIVATE
+  src/held_solids.cpp
+  src/held_solids.hpp)
+
+# A join or a union far from the origin that the kernel gets wrong, made at
+# the origin and moved back (mitcad#8033).
+target_sources(mitcad_geometry PRIVATE
+  src/near_origin.cpp
+  src/near_origin.hpp)
+
+# The ends of a Thicken's walls where free edges cross sharp creases
+# (mitcad#8161).
+target_sources(mitcad_geometry PRIVATE
+  src/crease_ends.cpp
+  src/crease_ends.hpp)
+
+# Whether a surface closes on itself, measured where it does not say so: for the
+# operations that continue a face past its ends (W-355, W-492).
+target_sources(mitcad_geometry PRIVATE
+  src/surface_ends.cpp
+  src/surface_ends.hpp)
+
+# The merge of faces and edges after a boolean, beside a seam at which a
+# surface's two ends lie apart (W-367), and undoing it (mitcad#7449).
+target_sources(mitcad_geometry PRIVATE
+  src/open_seams.cpp
+  src/open_seams.hpp
+  src/unmerged_curves.cpp
+  src/unmerged_curves.hpp)
+
+# The radius of a rounding on a finished body, read and set between the same
+# faces: Fillet Radius (mitcad#8202).
+target_sources(mitcad_geometry PRIVATE
+  src/rounding_radius.cpp
+  include/mitcad/geometry/rounding_radius.hpp)
+
+# The outline of a whole body seen along a sketch's normal: Project of a body
+# (mitcad#8213).
+target_sources(mitcad_geometry PRIVATE
+  src/body_outline.cpp
+  include/mitcad/geometry/body_outline.hpp)

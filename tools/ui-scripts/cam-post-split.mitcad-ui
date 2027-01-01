@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: MIT
+# Split output by tool in Post Process… (mitcad#8006), the input script of
+# tools/ui-cam-post-split-test.sh on tools/ui-scripts/cam-post-split.json
+# (Setup 1: Facing 1 with tool 1, Facing 2 with tool 3, on grbl):
+#
+#   1. ticked, one name gives a file per tool, numbered in the order to run;
+#   2. the same name again: asked once for both files, No writes nothing;
+#   3. the save dialog canceled: nothing written;
+#   4. the second file cannot be written (a folder has its name): the first
+#      is there and is named as written.
+wait-idle
+
+mark
+# Make's workspace first in the Floating toolbar panel (mitcad#1990).
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+mark
+command make.cam_generate
+wait-log '^CAM states: Setup 1: .*up_to_date$' 60
+expect-never 'CAM generate .* failed'
+
+# 1. A file for each tool; no setup sheet beside them.
+mark
+command make.cam_post
+focus-dialog '^Post Process$'
+expect-widget-property camPostSplit checked false
+expect-widget-property camPostSheet enabled true
+button '.*' camPostSplit
+expect-widget-property camPostSheet enabled false
+button '^Post'
+focus-dialog '^Save G-code$' 60
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/part.nc"
+key Return
+wait-log '^CAM post split written: part_01_T1[.]nc, part_02_T3[.]nc$' 30
+expect-no-log '^CAM post held|^CAM post recorded|^CAM setup sheet written'
+
+# 2. There already: asked once, kept.
+mark
+command make.cam_post
+focus-dialog '^Post Process$'
+button '.*' camPostSplit
+button '^Post'
+focus-dialog '^Save G-code$' 60
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/part.nc"
+key Return
+wait-log '^CAM post split: there already: part_01_T1[.]nc, part_02_T3[.]nc$' 30
+focus-dialog '^Post Process$'
+button '^No$'
+wait-log '^CAM post split: nothing written$'
+expect-no-log '^CAM post written'
+
+# 3. The save dialog canceled.
+mark
+command make.cam_post
+focus-dialog '^Post Process$'
+button '.*' camPostSplit
+button '^Post'
+focus-dialog '^Save G-code$' 60
+key Escape
+wait-log '^CAM post split: nothing written$' 30
+expect-no-log '^CAM post written'
+
+# 4. A failed save.
+mark
+command make.cam_post
+focus-dialog '^Post Process$'
+button '.*' camPostSplit
+button '^Post'
+focus-dialog '^Save G-code$' 60
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/failed.nc"
+key Return
+wait-log '^CAM post split: there already: failed_02_T3[.]nc$' 30
+focus-dialog '^Post Process$'
+button '^Yes$'
+wait-log '^CAM post not written: .*failed_02_T3[.]nc: .*; written before it: failed_01_T1[.]nc$' 30
+focus-dialog '^Post Process$'
+button '^OK$'
+expect-no-log '^CAM post split written'
+expect-never 'TestDriver: FAIL|CAM post refused'

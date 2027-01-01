@@ -155,7 +155,7 @@ extrude_case() {
   ui_mark
   ui_step "surface extrude (search)"       ui_command "Surface Extrude"
   ui_expect_new "Manipulator Surface Extrude distance at " "$layout: Distance has an arrow"
-  ui_expect_new "Preview Surface Extrude: ok" "$layout: the rectangle's walls previewed"
+  ui_expect_new "Preview Surface Extrude: not built: Type a distance or drag the arrow." "$layout: zero waits for a distance"
   ui_mark
   ui_step "Flip"                           ui_click_logged "Panel Surface Extrude input flip"
   ui_expect_new "Arrow direction Surface Extrude distance: 0.000,0.000,-1.000" "$layout: Flip turns the arrow down"

@@ -32,7 +32,8 @@ name the library and the MitCad alone.
   bodies. Such a version chosen in Version is not taken: Version goes back
   and the reason stands in the changes' field (`keepVersion`).
 - **The Build tab's pickers** list a part that would fit grayed with the
-  reason (`PickerPart::refusedVersion`); the screws and the casework's hinges
+  reason (`PickerPart::refusedVersion`), Connection's and Connector's a
+  connection too; the screws and the casework's hinges
   and slides leave such libraries out.
 
 ## Logs

@@ -181,7 +181,16 @@ impl<K: Kernel> Document<K> {
         let bodies = changed.bodies.len();
         let mut removed = RemovedMaterial::default();
         for change in changed.bodies {
-            match lost(&self.kernel, &change, &mut times) {
+            // Inside the monitor's scope, as an evaluation (mitcad#8156): a
+            // Boolean or a measurement here that does not end is given up on
+            // a cancel. Outside it nothing told the kernel of the cancel,
+            // and a Hole's preview held the model for good.
+            let mut work = || lost(&self.kernel, &change, &mut times);
+            let found = match self.monitor() {
+                Some(monitor) => self.kernel.interruptible(monitor, work),
+                None => work(),
+            };
+            match found {
                 Ok(Some(from)) => removed.bodies.push(from),
                 Ok(None) => {}
                 Err(NotWorkedOut) => removed.unknown.push(change.body),
@@ -255,11 +264,12 @@ struct Cutter<S> {
     tool: S,
 }
 
-/// The tool of an Extrude or Revolve that cuts: it takes just that, as it
-/// is, from the bodies of its own component (`apply_operation` and
-/// `CutScope::apply`, whose own component is cut in the feature's
-/// coordinates). None for the other features: a tapped hole takes its
-/// thread too, a Combine's tools are bodies.
+/// The tool of an Extrude or Revolve that cuts, or of a Hole: it takes just
+/// that, as it is, from the bodies of its own component (`apply_operation`
+/// and `CutScope::apply`, whose own component is cut in the feature's
+/// coordinates). None for the other features and for a hole whose thread
+/// takes material too (`HoleDef::evaluate`: modelled, tapering or with an
+/// undercut); a Combine's tools are bodies.
 fn cutter<S: Clone>(
     def: &FeatureDef,
     component: ComponentUid,
@@ -268,6 +278,10 @@ fn cutter<S: Clone>(
     let cuts = match def {
         FeatureDef::Extrude(extrude) => extrude.operation == Operation::Cut && !extrude.surface,
         FeatureDef::Revolve(revolve) => revolve.operation == Operation::Cut && !revolve.surface,
+        FeatureDef::Hole(hole) => !hole
+            .thread
+            .as_ref()
+            .is_some_and(|t| t.modeled || t.tapers() || t.undercut.is_some()),
         _ => false,
     };
     let own_frame = def

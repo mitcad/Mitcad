@@ -192,9 +192,13 @@ pub struct BodyJoint {
     pub connection: Connection,
 }
 
-/// Whether a load belongs to a body that turns (mitcad#6074).
+/// Whether a load acts on solid bodies only: one of a body that turns
+/// (mitcad#6074) or flies (mitcad#8144).
 fn turns(kind: &LoadSpec) -> bool {
-    matches!(kind, LoadSpec::Rotation { .. } | LoadSpec::Propeller { .. })
+    matches!(
+        kind,
+        LoadSpec::Rotation { .. } | LoadSpec::Propeller { .. } | LoadSpec::Aircraft { .. }
+    )
 }
 
 /// Why the study's beams and shells cannot be kept, if they cannot.
@@ -2092,7 +2096,9 @@ fn structural_loads(
                     continue;
                 }
                 LoadSpec::Gravity { .. } => return Err(not_here()),
-                LoadSpec::Rotation { .. } | LoadSpec::Propeller { .. } => return Err(turning()),
+                LoadSpec::Rotation { .. }
+                | LoadSpec::Propeller { .. }
+                | LoadSpec::Aircraft { .. } => return Err(turning()),
                 // Its weight comes with gravity (`build`).
                 LoadSpec::PointMass { .. } => continue,
             };
@@ -2183,7 +2189,12 @@ fn structural_loads(
                 }
                 (LoadSpec::Gravity { .. }, _) => return Err(not_here()),
                 (LoadSpec::PointMass { .. }, _) => {}
-                (LoadSpec::Rotation { .. } | LoadSpec::Propeller { .. }, _) => {
+                (
+                    LoadSpec::Rotation { .. }
+                    | LoadSpec::Propeller { .. }
+                    | LoadSpec::Aircraft { .. },
+                    _,
+                ) => {
                     return Err(turning());
                 }
                 // Moments, remote and bearing loads (mitcad#4809): on the

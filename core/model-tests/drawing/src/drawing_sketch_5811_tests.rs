@@ -596,13 +596,15 @@ fn a_changed_dimension_recomputes_the_hatch_and_cancel_keeps_the_saved_one() {
     );
     assert!(!hatch_lines(&doc, "V1S1").is_empty());
     assert_eq!(sheet(&doc)["views"][0]["sketches"][0]["name"], "Hatching");
+    let kept = doc.to_json();
     command(
         &mut doc,
         json!({"cmd": "delete_drawing_sketch", "drawing": "D1", "view": 1, "sketch": 1}),
     );
     assert_eq!(sheet(&doc)["views"][0]["sketches"], json!([]));
+    // One undo: its curves, constraints and hatches too (mitcad#8160).
     command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(sheet(&doc)["views"][0]["sketches"][0]["name"], "Hatching");
+    assert_eq!(doc.to_json(), kept);
 }
 
 /// The middle of a line on the sheet.

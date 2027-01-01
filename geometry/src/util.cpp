@@ -1154,33 +1154,87 @@ double needed_tolerance(const TopoDS_Vertex& vertex, const NCollection_List<Topo
 
 } // namespace
 
-int inflated_vertices(const TopoDS_Shape& shape, bool tighten) {
-  // Above this (mm) a tolerance may be inflated.
-  constexpr double kInflated = 1.0;
+int inflated_vertices(const TopoDS_Shape& shape, bool tighten, double above, const VertexChoice& only) {
   VertexAncestors edges_of;
   VertexAncestors faces_of;
   TopExp::MapShapesAndUniqueAncestors(shape, TopAbs_VERTEX, TopAbs_EDGE, edges_of);
-  int count = 0;
+  // One vertex may stand at several places of the shape, with one tolerance
+  // for all (as in vertices_reaching_across): what every place needs first.
+  struct Need {
+    occ::handle<BRep_TVertex> vertex;
+    double least = 0.0;  // the tolerance its places need
+    bool chosen = false; // whether `only` takes one of them
+  };
+  std::map<const TopoDS_TShape*, Need> needs;
   for (int i = 1; i <= edges_of.Extent(); ++i) {
     const TopoDS_Vertex& vertex = TopoDS::Vertex(edges_of.FindKey(i));
     const double tolerance = BRep_Tool::Tolerance(vertex);
-    if (tolerance <= kInflated) {
+    if (tolerance <= above) {
       continue;
     }
     if (faces_of.IsEmpty()) {
       TopExp::MapShapesAndUniqueAncestors(shape, TopAbs_EDGE, TopAbs_FACE, faces_of);
     }
-    const double needed = needed_tolerance(vertex, edges_of(i), faces_of);
-    if (tolerance <= 10.0 * needed) {
+    Need& need = needs[vertex.TShape().get()];
+    need.vertex = occ::down_cast<BRep_TVertex>(vertex.TShape());
+    need.least = std::max(need.least, needed_tolerance(vertex, edges_of(i), faces_of));
+    need.chosen = need.chosen || !only || only(BRep_Tool::Pnt(vertex), tolerance);
+  }
+  int count = 0;
+  for (const auto& entry : needs) {
+    const Need& need = entry.second;
+    if (!need.chosen || need.vertex->Tolerance() <= 10.0 * need.least) {
       continue;
     }
     ++count;
     if (tighten) {
       // (Set directly: BRep_Builder only widens a tolerance.)
-      occ::down_cast<BRep_TVertex>(vertex.TShape())->Tolerance(needed);
+      need.vertex->Tolerance(need.least);
     }
   }
   return count;
+}
+
+bool vertex_reaches_band(const gp_Pnt& at, double tolerance, const TopoDS_Shape& edges, double reach) {
+  Bnd_Box band;
+  BRepBndLib::Add(edges, band, false);
+  if (band.IsVoid()) {
+    return false;
+  }
+  band.Enlarge(reach + tolerance);
+  if (band.IsOut(at)) {
+    return false;
+  }
+  BRepExtrema_DistShapeShape between(BRepBuilderAPI_MakeVertex(at).Vertex(), edges);
+  // (Where the kernel cannot measure, the box alone: it counts.)
+  return !between.IsDone() || between.NbSolution() == 0 || between.Value() <= reach + tolerance;
+}
+
+double widest_vertex_near(const TopoDS_Shape& shape, const TopoDS_Shape& edges, double reach) {
+  const double widest = BRep_Tool::MaxTolerance(shape, TopAbs_VERTEX);
+  if (widest <= kWideVertex) {
+    return widest;
+  }
+  ShapeMap vertices;
+  TopExp::MapShapes(shape, TopAbs_VERTEX, vertices);
+  std::vector<std::pair<double, gp_Pnt>> wide;
+  double others = 0.0;
+  for (int i = 1; i <= vertices.Extent(); ++i) {
+    const TopoDS_Vertex& vertex = TopoDS::Vertex(vertices(i));
+    const double tolerance = BRep_Tool::Tolerance(vertex);
+    if (tolerance > kWideVertex) {
+      wide.emplace_back(tolerance, BRep_Tool::Pnt(vertex));
+    } else {
+      others = std::max(others, tolerance);
+    }
+  }
+  std::sort(wide.begin(), wide.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+  for (const auto& [tolerance, at] : wide) {
+    if (vertex_reaches_band(at, tolerance, edges, reach)) {
+      return tolerance;
+    }
+  }
+  return others;
 }
 
 int vertices_wider_than_their_faces(const TopoDS_Shape& shape, bool tighten) {

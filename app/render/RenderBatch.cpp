@@ -110,6 +110,7 @@ MaterialData materialOf(const Appearance& a) {
       m.texturePlanar = a.texture.planar;
       m.textureUv = a.texture.uv;
       m.textureGrain = a.texture.grain;
+      m.textureRings = a.texture.rings;
     }
   }
   return m;
@@ -519,7 +520,11 @@ bool FinalRender::start(const QString& worker, const QJsonObject& job, const QSt
     problem = tr("there is no %1 next to MitCad").arg(QString::fromLatin1(kWorkerName));
   } else {
     QSaveFile file(jobPath);
-    if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(job).toJson()) < 0 || !file.commit()) {
+    QJsonObject written = job;
+    if (const QJsonArray skip = unansweredGpuTypes(); !skip.isEmpty()) {
+      written.insert(QStringLiteral("skip_gpu_types"), skip); // mitcad#8167
+    }
+    if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(written).toJson()) < 0 || !file.commit()) {
       problem = tr("the render job cannot be written to %1: %2").arg(jobPath, file.errorString());
     }
   }
@@ -631,6 +636,7 @@ void FinalRender::handle(const QJsonObject& event) {
     const RenderDevice device = RenderDevice::fromJson(event.value(QStringLiteral("device")).toObject());
     m_deviceLabel = device.label();
     qInfo().noquote() << QStringLiteral("Render diagnostics: %1").arg(device.diagnostics());
+    noteWorkerGpuTypes(event);
     emit ready(event.value(QStringLiteral("renderer")).toString());
   } else if (name == QLatin1String("denoiser")) {
     const RenderDevice device = RenderDevice::fromJson(event.value(QStringLiteral("device")).toObject());

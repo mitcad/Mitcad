@@ -14,10 +14,12 @@
 //! one version of a library, started from the same row (or in the same
 //! values), with one **designation**: the library names in it what makes
 //! another article, so an option or a typed dimension that it does not name
-//! (the position of a valve's handle) keeps them equal. Parts stay apart
-//! when the user gave one its own part number, supplier, description, BOM
-//! Structure or material, or when they are cut to different lengths. Joints
-//! play no part.
+//! (the position of a valve's handle) keeps them equal. A dimension that the
+//! row itself sets is the article's: with another value there (a screw's head
+//! height) a part is equal only to one changed alike (mitcad#8163,
+//! `modified_parts.rs`). Parts stay apart when the user gave one its own part
+//! number, supplier, description, BOM Structure or material, or when they are
+//! cut to different lengths. Joints play no part.
 //!
 //! The components inside equal parts count as one another the same way, for
 //! the lists that show them. BUILD's parts are rows of their own as before;
@@ -32,7 +34,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::component_reuse::{ProductKey, part_value, same_bom_identity, same_value};
 use super::properties::PART_NUMBER_KEY;
-use super::{Document, PartsListRow};
+use super::{Document, PartsListRow, same_modification};
 use crate::assembly::LinkTree;
 use crate::build::SourceId;
 use crate::ids::ComponentUid;
@@ -87,12 +89,13 @@ struct Compared<'a> {
 }
 
 /// Whether two parts are the same component of one library version under one
-/// designation.
+/// designation, with the values of their row or changed alike.
 fn same_article(a: &PartsListRow, b: &PartsListRow) -> bool {
     let (Some(x), Some(y)) = (&a.library, &b.library) else {
         return false;
     };
     a.designation == b.designation
+        && same_modification(a.modified.as_ref(), b.modified.as_ref())
         && (&x.library, &x.url, &x.rev, &x.component) == (&y.library, &y.url, &y.rev, &y.component)
         && x.part.as_ref().map(|part| &part.id) == y.part.as_ref().map(|part| &part.id)
 }

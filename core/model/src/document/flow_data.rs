@@ -414,6 +414,7 @@ impl DocState {
     /// own when it has some, else those of the components placed in it, the
     /// same way.
     pub(crate) fn flow_components(&self, component: ComponentUid) -> Vec<FlowData> {
+        let live = self.live_assembly();
         let mut out = Vec::new();
         let mut seen = BTreeSet::new();
         let mut todo = vec![component];
@@ -425,7 +426,7 @@ impl DocState {
                 Some(data) => out.push(data),
                 None => {
                     let mut children: Vec<ComponentUid> =
-                        self.assembly.children(c).map(|o| o.component).collect();
+                        live.children(c).map(|o| o.component).collect();
                     // The first placed is taken first.
                     children.reverse();
                     todo.extend(children);
@@ -476,7 +477,8 @@ impl DocState {
         let mut found = self.flow_components(ComponentUid::ROOT);
         let only = found.pop()?;
         let mut memo = BTreeMap::new();
-        let once = super::purchased_items::placements(&self.assembly, only.component, &mut memo, 0);
+        let once =
+            super::purchased_items::placements(&self.live_assembly(), only.component, &mut memo, 0);
         let block = if found.is_empty() && once == 1 {
             only.evaluated.block
         } else {

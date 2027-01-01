@@ -77,6 +77,14 @@ pub struct Limits {
     /// `cluster::NODE_WALL`). 0 (the machine of the run): the long entries
     /// only (`LONG_WALL`); above `LONG_WALL` counts as `LONG_WALL`.
     pub whole_core_from: f64,
+    /// A node's tests at once where the cluster's folder sets them
+    /// (`processor::Overcommit::tests_per_thread` times its threads,
+    /// W-133), in place of `max_parallel` (`with_settings`). None: not set,
+    /// and always on the machine of the run.
+    pub tests_set: Option<usize>,
+    /// A node's CPU gate where the cluster's folder sets it
+    /// (`processor::Overcommit::cpu_gate`), in place of `cpu_gate`.
+    pub gate_set: Option<f64>,
 }
 
 impl Limits {
@@ -243,6 +251,38 @@ pub enum Refusal {
     Ui,
 }
 
+/// What a refusal counted, in what it counts: cores, bytes or tests. The
+/// test starts when `used` and `needs` together are within `limit`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Figures {
+    pub used: f64,
+    pub needs: f64,
+    pub limit: f64,
+}
+
+/// A refusal with its figures, where it is one of an amount (W-164: the
+/// queue's state shows them).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Refused {
+    pub why: Refusal,
+    pub figures: Option<Figures>,
+}
+
+impl Refused {
+    fn of(why: Refusal, used: f64, needs: f64, limit: f64) -> Refused {
+        Refused {
+            why,
+            figures: Some(Figures { used, needs, limit }),
+        }
+    }
+}
+
+impl From<Refusal> for Refused {
+    fn from(why: Refusal) -> Refused {
+        Refused { why, figures: None }
+    }
+}
+
 /// The load the scheduler goes by: the measured one, or the running
 /// tests' predicted cores where higher (a test just started has not yet
 /// loaded the processors).
@@ -312,7 +352,7 @@ pub fn admit(c: &Candidate, running: &Running, now: &Now, limits: &Limits) -> Re
     if running.count == 0 {
         return Ok(());
     }
-    admit_within(c, running, now, limits)
+    admit_within(c, running, now, limits).map_err(|refused| refused.why)
 }
 
 /// A cluster node (mitcad#2843): whether the test may start there now, by
@@ -325,6 +365,16 @@ pub fn admit_node(
     now: &Now,
     limits: &Limits,
 ) -> Result<(), Refusal> {
+    admit_node_figures(c, running, now, limits).map_err(|refused| refused.why)
+}
+
+/// `admit_node` with the figures of a refusal.
+pub fn admit_node_figures(
+    c: &Candidate,
+    running: &Running,
+    now: &Now,
+    limits: &Limits,
+) -> Result<(), Refused> {
     admit_common(c, running)?;
     admit_within(c, running, now, limits)
 }
@@ -332,13 +382,15 @@ pub fn admit_node(
 /// The limits of a host with tests running: the slots, the memory budget
 /// and the lane's reserve, the memory available, the CPU gate, the
 /// timing-sensitive tests and the UI entries. A long entry outside the lane
-/// (`long_entry`, mitcad#3963) is not held back by the lane's reserve.
+/// (`long_entry`, mitcad#3963) is not held back by the lane's reserve. A
+/// refusal says what it counted (`Figures`, W-164).
 fn admit_within(
     c: &Candidate,
     running: &Running,
     now: &Now,
     limits: &Limits,
-) -> Result<(), Refusal> {
+) -> Result<(), Refused> {
+    let limits = &with_settings(c, running, limits);
     let (now, limits) = &whole_cores(c, running, now, limits);
     let reserved = !c.lane && !long_entry(c) && now.lane_waiting;
     // One slot is kept for the lane while lane tests wait.
@@ -348,38 +400,105 @@ fn admit_within(
         limits.max_parallel
     };
     if running.count >= slots {
-        return Err(Refusal::Parallel);
+        return Err(Refused::of(
+            Refusal::Parallel,
+            running.count as f64,
+            1.0,
+            slots as f64,
+        ));
     }
     let memory = c.prediction.memory;
     if running.memory.saturating_add(memory) > limits.budget {
-        return Err(Refusal::Memory);
+        return Err(Refused::of(
+            Refusal::Memory,
+            running.memory as f64,
+            memory as f64,
+            limits.budget as f64,
+        ));
     }
     if reserved {
         let others = (limits.budget as f64 * (1.0 - limits.lane_share)) as u64;
         if running.other_memory.saturating_add(memory) > others {
-            return Err(Refusal::LaneReserve);
+            return Err(Refused::of(
+                Refusal::LaneReserve,
+                running.other_memory as f64,
+                memory as f64,
+                others as f64,
+            ));
         }
     }
     // The real memory, re-read at each decision: in a VM with dynamic
     // memory the available memory grows with the demand, so only a floor,
     // not the candidate's whole prediction, is asked of it.
-    if now
-        .available
-        .is_some_and(|available| available < limits.memory_floor)
+    if let Some(available) = now.available
+        && available < limits.memory_floor
     {
-        return Err(Refusal::Available);
+        return Err(Refused::of(
+            Refusal::Available,
+            0.0,
+            limits.memory_floor as f64,
+            available as f64,
+        ));
     }
     let load = effective_load(running, now, limits);
     if load >= limits.cpu_gate || !books_cpu(c, running, load, limits) {
-        return Err(Refusal::Cpu);
+        let cores = limits.cores.max(1.0);
+        let gate = cores * limits.cpu_gate;
+        let own = c.prediction.cores.max(0.0).min(gate);
+        return Err(Refused::of(Refusal::Cpu, load * cores, own, gate));
     }
-    if c.sensitive && (load >= limits.sensitive_load || running.sensitive >= limits.sensitive_max) {
-        return Err(Refusal::Sensitive);
+    if c.sensitive && load >= limits.sensitive_load {
+        let cores = limits.cores.max(1.0);
+        return Err(Refused::of(
+            Refusal::Sensitive,
+            load * cores,
+            c.prediction.cores.max(0.0),
+            limits.sensitive_load * cores,
+        ));
+    }
+    if c.sensitive && running.sensitive >= limits.sensitive_max {
+        return Err(Refusal::Sensitive.into());
     }
     if c.ui && !admits(running.ui, running.ui_room, c.ui_room, limits.ui_max) {
-        return Err(Refusal::Ui);
+        // The smallest of the cap and the rooms, a room not counting its own
+        // entry (`concurrency::admits`).
+        let rooms = [c.ui_room, running.ui_room];
+        let most = rooms
+            .iter()
+            .flatten()
+            .map(|room| room.saturating_add(1))
+            .fold(limits.ui_max, usize::min);
+        return Err(Refused::of(
+            Refusal::Ui,
+            running.ui as f64,
+            1.0,
+            most as f64,
+        ));
     }
     Ok(())
+}
+
+/// A host's limits for a decision with what the cluster's folder sets for it
+/// (`Limits::tests_set`, `Limits::gate_set`, W-133). Not for a test that
+/// needs a calm host, nor beside one: a timing-sensitive test, and one that
+/// runs alone (RUN_SERIAL or a rerun), keep the limits from before the
+/// settings, and so does everything else while a timing-sensitive test runs
+/// there. The queue marks a node with UI entries by more timing-sensitive
+/// tests than run there (`queue::keep_apart`): none of those is one.
+pub fn with_settings(c: &Candidate, running: &Running, limits: &Limits) -> Limits {
+    let sensitive_runs = running.sensitive > 0 && running.sensitive <= running.count;
+    if c.sensitive || c.alone || sensitive_runs {
+        return Limits {
+            tests_set: None,
+            gate_set: None,
+            ..*limits
+        };
+    }
+    Limits {
+        max_parallel: limits.tests_set.unwrap_or(limits.max_parallel),
+        cpu_gate: limits.gate_set.unwrap_or(limits.cpu_gate),
+        ..*limits
+    }
 }
 
 /// The host's machine and limits for a decision (mitcad#4906): while a long
@@ -412,6 +531,9 @@ fn admit_within(
 /// rule only (`whole_core_from` 0): there such entries start only when no
 /// node will take them, and a run without nodes would otherwise run at half
 /// its threads for most of its length.
+///
+/// Tests at once that the cluster's folder sets (`Limits::tests_set`, W-133)
+/// are not lowered to the whole cores; the CPU gate still counts them.
 pub fn whole_cores(c: &Candidate, running: &Running, now: &Now, limits: &Limits) -> (Now, Limits) {
     let whole = limits.whole();
     let from = limits.whole_from();
@@ -424,10 +546,15 @@ pub fn whole_cores(c: &Candidate, running: &Running, now: &Now, limits: &Limits)
         load: (now.load * limits.cores / whole).clamp(0.0, 1.0),
         ..*now
     };
+    // The tests at once stay as the cluster's folder sets them (W-133).
+    let max_parallel = match limits.tests_set {
+        Some(_) => limits.max_parallel,
+        None => limits.max_parallel.min((whole.round() as usize).max(1)),
+    };
     let limits = Limits {
         cores: whole,
         full_cores: whole,
-        max_parallel: limits.max_parallel.min((whole.round() as usize).max(1)),
+        max_parallel,
         ..*limits
     };
     (now, limits)
@@ -834,6 +961,8 @@ mod tests {
         memory_floor: 1536 * 1024 * 1024,
         full_cores: 0.0,
         whole_core_from: 0.0,
+        tests_set: None,
+        gate_set: None,
     };
 
     fn gib(n: f64) -> u64 {
@@ -1821,6 +1950,7 @@ mod tests {
             beside: None,
             child_seconds: None,
             rerun_of: None,
+            waited: None,
         };
         let defaults = Defaults {
             wall: 60.0,

@@ -54,6 +54,7 @@
 #include <QSize>
 #include <QStyleOptionViewItem>
 #include <QStyledItemDelegate>
+#include <QTextBlock>
 #include <QTextCursor>
 #include <QTimer>
 #include <QToolButton>
@@ -73,6 +74,7 @@
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "../mcp/ConnectAssistantDialog.hpp"
+#include "../notebook/LinkOffer.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "../platform/NativeDialogs.hpp"
 #include "../report/ReportCenter.hpp"
@@ -581,8 +583,12 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
   connect(cancel, &QPushButton::clicked, this, [this] {
     qInfo().noquote() << QStringLiteral("Chat: privacy notice cancelled");
     m_notice->hide();
-    m_input->setPlainText(m_waiting);
-    m_waiting.clear();
+    m_heldAsk = nullptr;
+    // A request from elsewhere held no message: the field keeps its draft.
+    if (!m_waiting.isEmpty()) {
+      m_input->setPlainText(m_waiting);
+      m_waiting.clear();
+    }
     updateState();
   });
   connect(proceed, &QPushButton::clicked, this, [this] {
@@ -590,7 +596,11 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
     m_notice->hide();
     const QString text = m_waiting;
     m_waiting.clear();
+    const std::function<void()> held = std::exchange(m_heldAsk, nullptr);
     send(text);
+    if (held) {
+      held(); // after the user's own message, which came first
+    }
   });
 
   // The setup's one action.
@@ -785,6 +795,7 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
   m_input->setFixedHeight(m_input->fontMetrics().lineSpacing() * 4 + 12);
   m_input->installEventFilter(this);
   inputColumn->addWidget(m_input);
+  connect(m_input, &QPlainTextEdit::cursorPositionChanged, this, [this] { offerLinks(); });
   auto* controls = new QHBoxLayout;
   controls->setSpacing(4);
   m_attachSelection = new QToolButton;
@@ -796,8 +807,8 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
   // The open comments of the design go with the message (mitcad#1119).
   m_attachComments = new QToolButton;
   m_attachComments->setObjectName(QStringLiteral("chatAttachComments"));
-  m_attachComments->setText(tr("Comments"));
-  m_attachComments->setToolTip(tr("The open comments of the design go with the message"));
+  m_attachComments->setText(tr("To-dos"));
+  m_attachComments->setToolTip(tr("The open to-dos of the design go with the message"));
   m_attachComments->setCheckable(true);
   m_attachComments->setChecked(true);
   m_attachView = new QToolButton;
@@ -1063,6 +1074,12 @@ bool ChatPanel::eventFilter(QObject* watched, QEvent* event) {
         event->accept();
         return true;
       }
+      if (m_links != nullptr && m_links->takes(key)) {
+        event->accept();
+        return true;
+      }
+    } else if (event->type() == QEvent::FocusOut && m_links != nullptr) {
+      m_links->hide();
     } else if (event->type() == QEvent::KeyPress && inputKey(static_cast<QKeyEvent*>(event))) {
       return true;
     }
@@ -1070,7 +1087,56 @@ bool ChatPanel::eventFilter(QObject* watched, QEvent* event) {
   return QWidget::eventFilter(watched, event);
 }
 
+void ChatPanel::offerLinks() {
+  const QTextCursor cursor = m_input->textCursor();
+  const QString before = cursor.block().text().left(cursor.positionInBlock());
+  QString words;
+  if (cursor.hasSelection() || !m_input->hasFocus() || linkBeingWritten(before, words) < 0) {
+    if (m_links != nullptr) {
+      m_links->hide();
+    }
+    return;
+  }
+  if (m_links == nullptr) {
+    // Over the panel: the field is only a few lines high.
+    m_links = new LinkOffer(this);
+    m_links->setObjectName(QStringLiteral("chatLinkList"));
+    m_links->taken = [this](const QJsonObject& item) { insertLink(item); };
+  }
+  const QRect at = m_input->cursorRect();
+  m_links->offer(m_chat.linkItems(words), QRect(m_input->viewport()->mapTo(this, at.topLeft()), at.size()));
+}
+
+void ChatPanel::insertLink(const QJsonObject& item) {
+  const QString name = item.value(QStringLiteral("link")).toString();
+  m_chosenLinks.insert(name.toLower(), item);
+  QTextCursor cursor = m_input->textCursor();
+  const QString before = cursor.block().text().left(cursor.positionInBlock());
+  QString words;
+  if (const int start = linkBeingWritten(before, words); start >= 0) {
+    cursor.movePosition(QTextCursor::PreviousCharacter, QTextCursor::KeepAnchor,
+                        static_cast<int>(before.size()) - start);
+  }
+  cursor.insertText(QStringLiteral("[[%1]]").arg(name));
+  m_input->setTextCursor(cursor);
+  m_input->setFocus(Qt::OtherFocusReason);
+}
+
+QString ChatPanel::linksContext(const QString& text) const {
+  const QJsonArray items = linkedItems(text, [this](const QString& name) {
+    const QJsonObject chosen = m_chosenLinks.value(name.toLower());
+    return chosen.isEmpty() ? m_chat.linkItems(name) : QJsonArray{chosen};
+  });
+  if (!items.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Chat: %1 linked item(s) with the message").arg(items.size());
+  }
+  return linkedContext(items);
+}
+
 bool ChatPanel::inputKey(const QKeyEvent* key) {
+  if (m_links != nullptr && m_links->pressed(key)) {
+    return true;
+  }
   if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
     if (key->modifiers() & Qt::ControlModifier) {
       submit(key->modifiers() & Qt::ShiftModifier ? ChatController::Delivery::Next : ChatController::Delivery::Replace);
@@ -1124,12 +1190,25 @@ void ChatPanel::submit(ChatController::Delivery delivery) {
   m_input->clear();
   if (m_chat.needsPrivacyNotice()) {
     m_waiting = text;
-    m_noticeText->setText(m_chat.agent()->privacyNotice());
-    m_notice->show();
-    updateState();
+    showPrivacyNotice();
     return;
   }
   send(text);
+}
+
+void ChatPanel::ask(std::function<void()> send) {
+  if (!m_chat.needsPrivacyNotice()) {
+    send();
+    return;
+  }
+  m_heldAsk = std::move(send);
+  showPrivacyNotice();
+}
+
+void ChatPanel::showPrivacyNotice() {
+  m_noticeText->setText(m_chat.agent()->privacyNotice());
+  m_notice->show();
+  updateState();
 }
 
 void ChatPanel::send(const QString& text) { send(text, true); }
@@ -1158,7 +1237,8 @@ void ChatPanel::send(const QString& text, bool withPictures) {
     }
     QString refused;
     if (m_chat.send(text, m_attachSelection->isChecked(), withPictures && m_attachView->isChecked(),
-                    m_attachComments->isChecked(), QString(), pictures, &refused, m_deliveryMode)) {
+                    m_attachComments->isChecked(), linksContext(text), pictures, &refused, m_deliveryMode)) {
+      m_chosenLinks.clear();
       // Sent or waiting to go: the pictures went with it (or were left
       // out on purpose).
       m_pictures.clear();
@@ -1551,7 +1631,7 @@ void ChatPanel::showPictureMenu(int index, const QPoint& global) {
   }
   QMenu menu(this);
   menu.setObjectName(QStringLiteral("chatPictureMenu"));
-  QAction* comment = menu.addAction(tr("Add Comment with Picture…"));
+  QAction* comment = menu.addAction(tr("Add To-do with Picture…"));
   comment->setObjectName(QStringLiteral("chatPictureToComment"));
   QAction* reference = menu.addAction(tr("Insert as Image Reference…"));
   reference->setObjectName(QStringLiteral("chatPictureToImageReference"));

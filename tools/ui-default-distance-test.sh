@@ -9,12 +9,12 @@
 # run's own settings as Preferences keeps it (panels/defaultDistance, a
 # length with its unit: 0.5 in):
 #   - In the Floating and the Docked layout, a design in mm: new Extrude,
-#     Press Pull, Chamfer, Offset Face and Offset Plane panels start their
-#     Distance at 12.7 mm, the same length; editing the extrusion loads its
+#     Press Pull, Chamfer, Offset Face, Surface Extrude and Offset Plane
+#     panels start their Distance at 12.7 mm, the same length; editing the extrusion loads its
 #     own 20 mm. Remembered values are on, with a Chamfer distance of 3 mm:
 #     the default distance comes first, also after a restart.
-#   - Set to 0 (Off), Extrude starts at 0 mm again and Chamfer at its
-#     remembered 3 mm.
+#   - Set to 0 (Off), Extrude, Press Pull, Offset Face and Surface Extrude
+#     (mitcad#8109) start at 0 mm and Chamfer at its remembered 3 mm.
 #   - Extrude's start Offset (mitcad#3731) in both layouts, and at its end
 #     the design set to inches: Offset Face and Chamfer start at 0.5 in
 #     (tools/ui-scripts/extrude-start-default.mitcad-ui).
@@ -77,7 +77,7 @@ cancel() {
   ui_expect_new "Command $1 cancelled" "$1 cancelled"
 }
 
-# metric_round [app arguments]: the five commands in a design in mm.
+# metric_round [app arguments]: the six commands in a design in mm.
 metric_round() {
   ui_start_app --open "$WORK/block.mitcad" "$@"
   ui_step "fit (F6)"                       ui_key F6
@@ -85,6 +85,7 @@ metric_round() {
   opened "Press Pull" distance "12.7 mm" "Press Pull"
   opened "Chamfer" distance "12.7 mm" "Chamfer with a remembered 3 mm"
   opened "Offset Face" distance "12.7 mm" "Offset Face"
+  opened "Surface Extrude" distance "12.7 mm" "Surface Extrude"
   opened "Offset Plane" distance "12.7 mm" "Offset Plane"
 
   echo "--- Editing the extrusion keeps its own distance"
@@ -121,6 +122,12 @@ ui_mark
 ui_step "extrude (search)"                 ui_command "Extrude"
 ui_expect_new "Extrude Distance: 0 mm = " "Off: Extrude starts at zero"
 cancel "Extrude"
+for command in "Press Pull" "Offset Face" "Surface Extrude"; do
+  ui_mark
+  ui_step "$command (search)"              ui_command "$command"
+  ui_expect_new "$command Distance: 0 mm = " "Off: $command starts at zero"
+  cancel "$command"
+done
 grep -q ": default distance" "$UI_LOG" && ui_fail "a default distance while it is Off"
 echo "ok   no default distance while it is Off"
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"

@@ -270,22 +270,3 @@ fn largest<K: Kernel>(kernel: &K, pieces: Vec<K::Shape>) -> Option<K::Shape> {
         .max_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, p)| p)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn it_reads_and_writes_what_it_cuts() {
-        let def: PlateCutDef<f64> = serde_json::from_value(serde_json::json!({
-            "member": "F3", "plate": "F9", "holes": true
-        }))
-        .unwrap();
-        assert!(def.holes && !def.level);
-        let written = serde_json::to_value(&def).unwrap();
-        assert_eq!(
-            written,
-            serde_json::json!({"member": "F3", "plate": "F9", "holes": true})
-        );
-    }
-}

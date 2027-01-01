@@ -5,6 +5,7 @@
 # check-all sources: app/browser/ParametersDialog.cpp app/print/MaterialsDialog.cpp tools/cli
 # check-all sources: app/MainWindowPanelLayouts.cpp app/framework/TestDriver.cpp app/framework/WindowStyle.cpp
 # check-all sources: tools/ui-scripts/design-tab-windows.mitcad-ui tools/ui-scripts/parameters-window-place.json
+# check-all sources: tools/ui-scripts/parameter-tabs.json
 # A design's modeless windows go and come with its tab, and an open
 # Parameters window shows the design in sight (mitcad#6691, GitHub
 # mitcad/Mitcad#1932) in the Qt frontend on macOS, as
@@ -30,6 +31,9 @@ mkdir -p "$MITCAD_TEST_WORK/projects"
 "$cli" run "$here/ui-scripts/parameters-window-place.json" --save "$MITCAD_TEST_WORK/bracket.mitcad" \
   > "$UI_OUT/setup.log" 2>&1 ||
   { cat "$UI_OUT/setup.log"; echo 'FAIL: mitcad-cli run parameters-window-place.json' >&2; exit 1; }
+"$cli" run "$here/ui-scripts/parameter-tabs.json" --save "$MITCAD_TEST_WORK/screws.mitcad" \
+  > "$UI_OUT/setup.log" 2>&1 ||
+  { cat "$UI_OUT/setup.log"; echo 'FAIL: mitcad-cli run parameter-tabs.json' >&2; exit 1; }
 export MITCAD_PROJECTS_DIR=$MITCAD_TEST_WORK/projects
 export MITCAD_START_PAGE=1
 # The designs in one frame's tabs, as app.ui-macos-document-frames.

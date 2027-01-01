@@ -69,6 +69,18 @@ QString imageLogLine(const QString& id, const QString& reply, const CommentImage
 
 } // namespace
 
+QVector<std::array<double, 3>> placesOf(const QJsonValue& places) {
+  QVector<std::array<double, 3>> read;
+  for (const QJsonValue& value : places.toArray()) {
+    const QJsonArray at = value.toArray();
+    const std::array<double, 3> place{at.at(0).toDouble(), at.at(1).toDouble(), at.at(2).toDouble()};
+    if (at.size() == 3 && std::isfinite(place[0]) && std::isfinite(place[1]) && std::isfinite(place[2])) {
+      read.append(place);
+    }
+  }
+  return read;
+}
+
 CommentsShown commentsOf(const QJsonObject& answer) {
   CommentsShown shown;
   shown.open = answer.value(QStringLiteral("open")).toInt();
@@ -89,6 +101,7 @@ CommentsShown commentsOf(const QJsonObject& answer) {
     comment.created = entry.value(QStringLiteral("created")).toString();
     comment.label = entry.value(QStringLiteral("label")).toString();
     comment.target = entry.value(QStringLiteral("target")).toObject();
+    comment.component = entry.value(QStringLiteral("component")).toString();
     for (const QJsonValue& reply : entry.value(QStringLiteral("replies")).toArray()) {
       const QJsonObject fields = reply.toObject();
       comment.replies.append({fields.value(QStringLiteral("author")).toString(QStringLiteral("user")),
@@ -104,6 +117,7 @@ CommentsShown commentsOf(const QJsonObject& answer) {
         comment.place = at;
       }
     }
+    comment.places = placesOf(entry.value(QStringLiteral("places")));
     shown.comments.append(comment);
   }
   return shown;
@@ -201,8 +215,8 @@ bool commentWaitingForYou(const CommentShown& comment) {
 }
 
 QString commentStatusText(const CommentShown& comment) {
-  QString status = comment.status == QLatin1String("resolved")    ? QObject::tr("Resolved")
-                   : comment.status == QLatin1String("addressed") ? QObject::tr("Addressed")
+  QString status = comment.status == QLatin1String("resolved")    ? QObject::tr("Done")
+                   : comment.status == QLatin1String("addressed") ? QObject::tr("To check")
                    : commentWaitingForYou(comment)                ? QObject::tr("Open, waiting for your answer")
                                                                   : QObject::tr("Open");
   if (comment.orphaned) {
@@ -221,7 +235,7 @@ QString commentTimeText(const QString& created) {
 
 CommentEntry commentEntry(const CommentShown& comment, int reply) {
   if (reply <= 0) {
-    return {QObject::tr("Comment %1 by %2, %3")
+    return {QObject::tr("To-do %1 by %2, %3")
                 .arg(QString::number(comment.number), comment.author, commentTimeText(comment.created)),
             comment.text, comment.images};
   }
@@ -266,13 +280,13 @@ int commentAnswered(const CommentShown& comment, int selectedReply) {
 
 QString commentTip(const CommentShown& comment) {
   QStringList lines;
-  lines << QObject::tr("Comment %1 (%2), %3: %4")
+  lines << QObject::tr("To-do %1 (%2), %3: %4")
                .arg(QString::number(comment.number), commentStatusText(comment), comment.author, comment.text);
   if (!comment.label.isEmpty()) {
     lines << QObject::tr("On: %1").arg(comment.label);
   }
   if (comment.orphaned) {
-    lines << QObject::tr("Its target is no longer in the design: Retarget it in the Comments panel.");
+    lines << QObject::tr("Its target is no longer in the design: Retarget it in the To-dos panel.");
   }
   if (!comment.resolution.isEmpty()) {
     lines << QObject::tr("Resolution: %1").arg(comment.resolution);
@@ -286,7 +300,7 @@ QString commentTip(const CommentShown& comment) {
     images += reply.images.size();
   }
   if (images > 0) {
-    lines << QObject::tr("%n image(s) in the Comments panel", nullptr, static_cast<int>(images));
+    lines << QObject::tr("%n image(s) in the To-dos panel", nullptr, static_cast<int>(images));
   }
   return lines.join(QLatin1Char('\n'));
 }
@@ -393,7 +407,7 @@ std::optional<QJsonObject> commentTargetOf(const SelectionItem& item, const QStr
   case SelectKind::Axis:
   case SelectKind::Point:
     if (item.owner.isEmpty() || isOriginDatum(item.owner)) {
-      return refuse(QObject::tr("The origin's planes, axes and point take no comments: pick something of the "
+      return refuse(QObject::tr("The origin's planes, axes and point take no to-dos: pick something of the "
                                 "design."));
     }
     target.insert(QStringLiteral("feature"), item.owner);

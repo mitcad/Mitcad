@@ -4,11 +4,15 @@
 // the kinds, the numbers in a metric and an inch design, a design
 // parameter's kind by its unit, the answers of simulation_comparison and
 // simulation_range as a table and a chart, a range's time in words, and what
-// the view draws beside the bodies in the log's words.
+// the view draws beside the bodies in the log's words; External Flow Results'
+// look of the streamlines with their arrowheads, and its charts of the pressure
+// around a section and of a result along a path (mitcad#8145,
+// simulate/AirflowCurves.hpp).
 #include "AskedTexts.hpp"
 #include "UnitTests.hpp"
 #include "framework/NoteChart.hpp"
 #include "framework/NoteTable.hpp"
+#include "simulate/AirflowCurves.hpp"
 #include "simulate/FlowScene.hpp"
 #include "simulate/FlowStudy.hpp"
 #include "simulate/SimulationResults.hpp"
@@ -18,10 +22,16 @@
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <optional>
+#include <vector>
 
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocale>
+#include <QPointF>
+#include <QRectF>
+#include <QSizeF>
 #include <QStringList>
 
 namespace {
@@ -61,7 +71,7 @@ QString shown(const char* name, double value, const char* unit, const Units& uni
 }
 
 void kindTests() {
-  CHECK(flowKinds().size() == 4);
+  CHECK(flowKinds().size() == 6);
   CHECK(isFlowKind(QStringLiteral("propeller")) && !isFlowKind(QStringLiteral("static")) && !isFlowKind(QString()));
   // With no bodies picked: the air flows round a wing that is only its
   // structure's reference, and the structure carries the load in its place.
@@ -72,6 +82,7 @@ void kindTests() {
   CHECK(taken("static", false, false) && !taken("static", false, true) && !taken("static", true, false));
   // An airflow waits for Solve.
   CHECK(solvesAtOnce(QStringLiteral("propeller")) && solvesAtOnce(QStringLiteral("pump")));
+  CHECK(solvesAtOnce(QStringLiteral("wind_turbine")) && solvesAtOnce(QStringLiteral("fan")));
   CHECK(!solvesAtOnce(QStringLiteral("airflow")) && !solvesAtOnce(QStringLiteral("static")));
   // Every length and angle unit a parameter may have.
   for (const char* unit : {"um", "mm", "cm", "m", "km", "in", "ft", "yd", "mi", "mil"}) {
@@ -102,9 +113,18 @@ void unitTests() {
   CHECK(shown("thrust", 4.4482216152605, "N", inch()) == QStringLiteral("1.00 lbf"));
   CHECK(shown("shaft_power", 745.69987158227, "W", inch(), "pump") == QStringLiteral("1.00 hp"));
   CHECK(shown("flight_speed", 3.048, "m/s", inch()) == QStringLiteral("10.0 ft/s"));
+  // A wind turbine's (mitcad#8139): 550 lbf a second on a foot of its blade, and
+  // the torque of a rotor that the wind turns the wrong way.
+  CHECK(shown("power_per_length", 2446.52188839, "W/m", inch()) == QStringLiteral("1.00 hp/ft"));
+  CHECK(shown("starting_torque", -0.0523, "N·m", metric()) == QStringLiteral("-0.0523 N·m"));
   CHECK(shown("head", 3.048, "m", inch()) == QStringLiteral("10.0 ft"));
   CHECK(shown("throat_area", 645.16, "mm²", inch()) == QStringLiteral("1.00 in²"));
   CHECK(shown("flow", 0.2271247, "m³/h", inch()) == QStringLiteral("1.00 gpm"));
+  // A fan's air (mitcad#8138): cubic feet a minute and inches of water, where a
+  // pump's water is in gallons and psi.
+  CHECK(shown("flow", 1.69901079552, "m³/h", inch(), "fan") == QStringLiteral("1.00 cfm"));
+  CHECK(shown("pressure", 24.908891, "Pa", inch(), "fan") == QStringLiteral("0.100 inH₂O"));
+  CHECK(shown("pressure", 24.9, "Pa", metric(), "fan") == QStringLiteral("24.9 Pa"));
   CHECK(shown("pressure_rise", 0.0689475729, "bar", inch()) == QStringLiteral("1.00 psi"));
   CHECK(shown("temperature", 20.0, "°C", inch()) == QStringLiteral("68.0 °F"));
   CHECK(nearly(toModel(toShown(12.5, flowUnit(QStringLiteral("m/s"), inch())), flowUnit(QStringLiteral("m/s"), inch())),
@@ -273,16 +293,148 @@ void sceneTests() {
   CHECK(arrowLength(5.0, 0.0, 300.0) == 0.0 && arrowLength(5.0, 5.0, 0.0) == 0.0);
 }
 
+// The panel's look of the streamlines in the scene (mitcad#8145), and the
+// arrowheads and pieces of the lines as a view shows them.
+void lineLookTests() {
+  // What an older display does not have is as the lines were always drawn.
+  const FlowLineLook usual = airflowLineLook(QJsonObject());
+  CHECK(usual.width == 1.5 && usual.opacity == 1.0 && !usual.arrows);
+  const QJsonObject asked = parsed(R"({"thickness": 3, "opacity": 40, "arrows": true})");
+  const QJsonObject beyond = parsed(R"({"thickness": 500, "opacity": 140})");
+  FlowScene scene;
+  scene.look = airflowLineLook(asked);
+  CHECK(scene.look.width == 3.0 && nearly(scene.look.opacity, 0.4) && scene.look.arrows);
+  CHECK(airflowLineLook(beyond).width == 10.0 && airflowLineLook(beyond).opacity == 1.0);
+  FlowLine line;
+  line.points = {{0.0, 50.0, 0.0}, {400.0, 50.0, 0.0}, {1000.0, 50.0, 0.0}};
+  line.values = {0.0, 4.0, 10.0};
+  scene.lines = {line};
+  CHECK(scene.log(QStringLiteral("Flow1")) ==
+        QStringLiteral("Simulation scene: Flow1 0 arrows, 1 lines, 0 marks, width 3, opacity 40 %, arrowheads"));
+
+  // A head is wider than its line, however thick.
+  CHECK(2.0 * flowHeadSize(1.5).radius > 1.5 && 2.0 * flowHeadSize(6.0).radius > 6.0);
+  // Seen from above, `zoom` pixels to a mm.
+  const auto from = [](double zoom) {
+    return [zoom](const FlowPoint3& at) { return std::make_optional(QPointF(at[0] * zoom, at[1] * zoom)); };
+  };
+  const QSizeF view(1000.0, 200.0);
+  const std::vector<FlowHead> heads = flowHeads(scene.lines, from(1.0), view, 100.0);
+  CHECK(heads.size() == 10);
+  CHECK(!heads.empty() && nearly(heads.front().at[0], 50.0) && nearly(heads.front().along[0], 1.0) &&
+        nearly(heads.front().value, 0.5));
+  // Zoomed out they stay as far apart in the view: half as many. Zoomed in only
+  // what the view shows has some.
+  CHECK(flowHeads(scene.lines, from(0.5), view, 100.0).size() == 5);
+  CHECK(flowHeads(scene.lines, from(3.0), view, 100.0).size() == 10);
+  // A line shorter than the spacing has one in its middle.
+  const std::vector<FlowHead> shortOne = flowHeads(scene.lines, from(0.03), view, 100.0);
+  CHECK(shortOne.size() == 1 && nearly(shortOne.front().at[0], 500.0));
+  // Many lines side by side: no head nearer to another than half the spacing.
+  for (int k = 1; k < 40; ++k) {
+    FlowLine beside = line;
+    for (FlowPoint3& point : beside.points) {
+      point[1] += 2.0 * k;
+    }
+    scene.lines.push_back(beside);
+  }
+  const std::vector<FlowHead> many = flowHeads(scene.lines, from(1.0), view, 100.0);
+  double nearest = 1e9;
+  for (std::size_t a = 0; a < many.size(); ++a) {
+    for (std::size_t b = 0; b < a; ++b) {
+      nearest = std::min(nearest, std::hypot(many[a].at[0] - many[b].at[0], many[a].at[1] - many[b].at[1]));
+    }
+  }
+  CHECK(many.size() > 10 && nearest >= 50.0);
+  // Behind the eye there is nothing.
+  CHECK(flowHeads(scene.lines, [](const FlowPoint3&) { return std::optional<QPointF>(); }, view, 100.0).empty());
+
+  // Pieces that a view draws half a width longer at both ends just meet.
+  const std::vector<FlowPiece> pieces = flowPieces(line, from(1.0), 6.0);
+  CHECK(pieces.size() == 2 && nearly(pieces[0].from[0], 3.0) && nearly(pieces[0].to[0], 397.0) &&
+        nearly(pieces[1].from[0], 403.0) && nearly(pieces[1].fromValue, 4.03));
+}
+
+// The two charts of External Flow Results from the model's answers.
+void airflowCurveTests() {
+  const QJsonObject wing = parsed(R"json({"study": "Flow1", "solved": true, "along_flow": true, "bodies": [
+    {"name": "Wing", "lowest": {"pressure_coefficient": -1.234}, "highest": {"pressure_coefficient": 0.98},
+     "sides": [{"side": "upper", "place": [0, 0.3, 0.5, 1], "pressure_coefficient": [0.98, -1.234, null, 0.1]},
+               {"side": "lower", "place": [0, 1], "pressure_coefficient": [0.98, 0.1]}]}]})json");
+  const ResultCurve section = airflowSectionCurve(wing);
+  CHECK(section.chart.series.size() == 2 && section.chart.series[0].name == QStringLiteral("Upper side") &&
+        section.chart.series[1].name == QStringLiteral("Lower side"));
+  CHECK(section.text == QStringLiteral("Lowest -1.23, highest 0.98"));
+  // The suction on top, the values as they are; a gap is no value.
+  const mitcad::ChartAxes axes = mitcad::chartAxes(section.chart, 6);
+  const QRectF plot(0.0, 0.0, 100.0, 100.0);
+  CHECK(mitcad::chartPlace(QPointF(0.3, -1.234), axes, plot).y() < mitcad::chartPlace(QPointF(0.0, 0.98), axes, plot).y());
+  CHECK(section.chart.gaps && std::isnan(section.chart.series[0].points[2].y()));
+  CHECK(mitcad::chartLog(section.chart) == QStringLiteral("Place along the flow / Pressure coefficient: curves Upper "
+                                                          "side, Lower side; 5 points, x 0 to 1, y 0.98 to -1.234"));
+  CHECK(section.chart == airflowSectionCurve(wing).chart); // also with its gap: not drawn anew
+  // Several bodies by their names, a plane that lies flat by its ways.
+  QJsonObject several = wing;
+  QJsonObject other = wing.value(QStringLiteral("bodies")).toArray().at(0).toObject();
+  other.insert(QStringLiteral("name"), QStringLiteral("Mast"));
+  QJsonArray sides = other.value(QStringLiteral("sides")).toArray();
+  QJsonObject side = sides.at(0).toObject();
+  side.insert(QStringLiteral("side"), QStringLiteral("-y"));
+  sides.replace(0, side);
+  other.insert(QStringLiteral("sides"), sides);
+  QJsonArray bodies = wing.value(QStringLiteral("bodies")).toArray();
+  bodies.append(other);
+  several.insert(QStringLiteral("bodies"), bodies);
+  const ResultCurve both = airflowSectionCurve(several);
+  CHECK(both.chart.series.size() == 4 && both.chart.series[0].name == QStringLiteral("Wing: Upper side") &&
+        both.chart.series[2].name == QStringLiteral("Mast: \u2212Y side"));
+  CHECK(both.text.endsWith(QStringLiteral("Mast: Lowest -1.23, highest 0.98")));
+  // No chart, and why in one line.
+  const QJsonObject missed = parsed(R"({"solved": true, "along_flow": true, "bodies": []})");
+  const QJsonObject square = parsed(R"({"solved": true, "along_flow": false, "bodies": []})");
+  CHECK(airflowSectionCurve(missed).chart.isEmpty() &&
+        airflowSectionCurve(missed).text == QStringLiteral("The section cuts no body."));
+  CHECK(airflowSectionCurve(square).chart.isEmpty() && !airflowSectionCurve(square).text.isEmpty());
+  CHECK(airflowSectionCurve(QJsonObject()).text.isEmpty());
+
+  const QJsonObject along = parsed(R"json({"solved": true, "quantity": "air_speed", "unit": "m/s", "length": 50.8,
+    "distance": [0, 25.4, 50.8], "points": [1, 2, 3, 4, 5, 6, 7, 8, 9], "values": [3.048, null, 6.096],
+    "min": 3.048, "max": 6.096})json");
+  const ResultCurve path = airflowPathCurve(along, inch());
+  CHECK(path.chart.xTitle == QStringLiteral("Distance along the path (in)") &&
+        path.chart.yTitle == QStringLiteral("Flow speed (ft/s)") && !path.chart.yTurned && path.chart.gaps);
+  CHECK(path.chart.series.size() == 1 && nearly(path.chart.series[0].points[2].x(), 2.0) &&
+        nearly(path.chart.series[0].points[2].y(), 20.0) && std::isnan(path.chart.series[0].points[1].y()));
+  CHECK(plain(path.text) == QStringLiteral("Lowest 10 ft/s, highest 20 ft/s"));
+  const QJsonObject inside = parsed(R"({"solved": true, "min": null, "max": null, "values": [null], "distance": [0]})");
+  CHECK(airflowPathCurve(inside, metric()).chart.isEmpty() && !airflowPathCurve(inside, metric()).text.isEmpty());
+  // The path in the view, its start marked.
+  FlowScene scene;
+  markPath(scene, along);
+  CHECK(scene.path.size() == 3 && scene.marks.size() == 1 && scene.marks.front().at == scene.path.front());
+  CHECK(scene.log(QStringLiteral("Flow1")) ==
+        QStringLiteral("Simulation scene: Flow1 0 arrows, 0 lines, 1 marks [Start], path of 3 points"));
+  FlowScene none;
+  markPath(none, QJsonObject());
+  CHECK(none.empty());
+}
+
 } // namespace
 
 int flowStudyTests() {
   failures = 0;
+  // The numbers in words with a decimal point, whatever the machine's locale.
+  const QLocale before;
+  QLocale::setDefault(QLocale::c());
   kindTests();
   unitTests();
   comparisonTests();
   rangeNumberTests();
   rangeTests();
   sceneTests();
+  lineLookTests();
+  airflowCurveTests();
+  QLocale::setDefault(before);
   return failures;
 }
 MITCAD_UNIT_TEST(flowStudyTests);

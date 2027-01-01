@@ -120,6 +120,7 @@ mitcad::io::MeshOptions view_options(bool check_planes) {
   options.interior_angle = 15.0 * kPi / 180.0;
   options.hold_face_triangles = true;
   options.small_circle_segments = 12;
+  options.coarser_on_failure = true;
   return options;
 }
 

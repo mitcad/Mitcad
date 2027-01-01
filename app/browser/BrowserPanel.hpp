@@ -205,6 +205,21 @@ struct BrowserNode {
     // and name its name). A double-click applies it in one undo step.
     DisplayStates,
     DisplayState,
+    // One annotation (mitcad#8137): a row under the Annotations folder (uid
+    // and name its name), its eye its own.
+    Annotation,
+    // The Notebook (mitcad#8137, BrowserNotebook.hpp): a component's folder
+    // (the root's always; its eye its pins'), the root's Open To-dos and
+    // Design Instructions first in it, then its page folders (uid: the path,
+    // "Tests/Loads") and pages (uid: the page, N1), and its Named Places
+    // (uid: the place, P1), each with its eye.
+    Notebook,
+    OpenTodos,
+    InstructionsPage,
+    PageFolder,
+    Page,
+    NamedPlaces,
+    NamedPlace,
   };
 
   Type type = Type::None;
@@ -308,7 +323,8 @@ struct BrowserNode {
            type == Type::BodyFolder || type == Type::SketchBlocks || type == Type::ComponentFolder ||
            type == Type::SketchFolder || type == Type::ConstructionFolder ||
            type == Type::SelectionSets || type == Type::PointClouds || type == Type::Decals ||
-           type == Type::ConstructionSet || type == Type::PurchasedItems || type == Type::DisplayStates;
+           type == Type::ConstructionSet || type == Type::PurchasedItems || type == Type::DisplayStates ||
+           type == Type::Notebook || type == Type::PageFolder || type == Type::NamedPlaces;
   }
   // The selection item the row stands for; invalid for folders and settings.
   SelectionItem item() const;
@@ -394,10 +410,22 @@ public:
   // Move to Component, the model's to decide (setMoveCheck); sketch or
   // construction rows of one component (mitcad#7754) also onto a folder of
   // their own Sketches or Construction folder, or onto that folder out of
-  // their folders (dropsIntoFeatureFolder).
+  // their folders (dropsIntoFeatureFolder). Folders' rows of one list
+  // (mitcad#8211) onto another folder's row of that list: before it, or
+  // after it below the row's middle.
   static bool dropFor(const QVector<BrowserNode>& sources, const BrowserNode& target, double where,
                       BrowserDrop* place);
   static bool dropsIntoFeatureFolder(const QVector<BrowserNode>& sources, const BrowserNode& target);
+  // The list a folder's row is in, by the model's name (mitcad#8211,
+  // `reorder_folder`): "components", "bodies", "sketches" or "construction";
+  // empty for any other row.
+  static QString folderList(const BrowserNode& node);
+  // Whether two folders' rows are in the same list: of one kind, in the same
+  // component's rows.
+  static bool sameFolderList(const BrowserNode& a, const BrowserNode& b);
+  // The names of the folders in the list of a folder's row, itself with
+  // them, in the order of their rows.
+  QStringList foldersBeside(const BrowserNode& folder) const;
   // The share of a sibling's row at its top and at its bottom where dragged
   // component rows go before or after it (mitcad#3194): the middle between
   // is a parent change.
@@ -474,7 +502,8 @@ public:
   // Selects the rows of these items (from the view) and the feature rows
   // of these features (picked in the timeline or here); others are
   // deselected. Emits nothing. With scroll, it scrolls to the newest
-  // selected row when none of them is in sight (mitcad#318); a selection
+  // selected row when none of them is in sight (mitcad#318), or to the row
+  // the user folded over it, which stays folded (mitcad#8049); a selection
   // picked in the tree itself does not scroll it. With keepPicked, the rows
   // selected in the tree stay selected too, also a folder or the origin
   // that stands for no item: the user's own pick of rows.
@@ -491,7 +520,8 @@ public:
   // menus act on the selected rows alone. With scroll, when the marks
   // changed and no selected or marked row (a folder aside) is in sight,
   // the tree scrolls to the row of the last body or sketch given (else of
-  // the last occurrence), opening its folded parents. Kept over rebuilds;
+  // the last occurrence), or to the row the user folded over it, which
+  // stays folded (mitcad#8049). Kept over rebuilds;
   // an empty list takes them away. Logged when they change: "Browser owner
   // marks: Root/Bodies, Root/Bodies/Body1, Root/Sketches, Root/Sketches/Sketch2"
   // (sorted), "Browser owner marks: none"; a scroll as showSelection's,
@@ -517,6 +547,9 @@ public:
   // selected, or it is the menu's row (setMenuRow).
   bool rowShownSelected(const QString& path) const;
   QVector<BrowserNode> selectedNodes() const;
+  // Those rows selected again after a refresh, which keeps only the rows of the
+  // window's selection: the ones an item stands for (mitcad#8158).
+  void selectAgain(const QVector<BrowserNode>& rows);
   QStringList selectedPresentationKeys() const;
   void setPresentationSelection(const QStringList& keys);
   // The rows of a feature: its sketch or datum, or the bodies it made; not
@@ -573,6 +606,9 @@ public:
   // The same for the row of a node of a type and an id, as keyOf tells it
   // (a CAM setup, operation or toolpath pattern, mitcad#7223).
   bool revealNode(const BrowserNode& node) { return revealKeys({keyOf(node)}); }
+  // Where the first row of a node `is` tells lies on the screen, from the
+  // Browser's one edge to the other; empty when none is in sight.
+  QRect rowOnScreen(const std::function<bool(const BrowserNode&)>& is) const;
   // The same for a component's own row (activationRowOf), which also becomes
   // the current row and gets the keyboard, as after a click on it
   // (mitcad#7598: New Component's row, for F2). A hidden Browser takes no
@@ -639,14 +675,20 @@ public:
   // (not a selection set's links), each placement once, as their items.
   QVector<SelectionItem> bodyRowItems() const;
   // Opens the folded rows above the item's own row, as their fold controls
-  // do, and gives those rows' keys, the outermost first (empty: none was
-  // folded, or no row). foldRowKeys folds the rows of the keys again that
-  // are still there, the innermost first; a key's path for the log by
-  // rowPathOf (empty when the row is gone). keysAbove: the keys of every
-  // row above the item's own row, open or folded.
-  QStringList openAbove(const SelectionItem& item);
+  // do, and gives those rows, the outermost first (empty: none was folded,
+  // or no row): each one's key and whether the user had folded it
+  // (m_userFolds). foldRowKeys folds those of them again that are still
+  // there and open, the innermost first, each as the user's fold or MitCad's
+  // own as it was; a key's path for the log by rowPathOf (empty when the
+  // row is gone). keysAbove: the keys of every row above the item's own
+  // row, open or folded.
+  struct OpenedRow {
+    QString key;
+    bool byUser = false;
+  };
+  QVector<OpenedRow> openAbove(const SelectionItem& item);
   QStringList keysAbove(const SelectionItem& item) const;
-  void foldRowKeys(const QStringList& keys);
+  void foldRowKeys(const QVector<OpenedRow>& rows);
   QString rowPathOf(const QString& key) const;
   // A design was opened (mitcad#426): the next rebuild gives the rows their
   // default states (what the design before left open is forgotten). Once the
@@ -930,6 +972,11 @@ public:
   // boxes (mitcad#2414: the wheel there scrolls the rows, not the camera),
   // the scroll bars shown and an open rename editor.
   QRegion rowsRegion() const;
+  // With the Rows background, what the panel puts off after a change of its
+  // rows or its height done now (mitcad#8197): the rows laid out, the left
+  // scroll bar shown or gone, and rowsRegionChanged, by which the bare card
+  // covers no more of the view than the rows now take.
+  void settleRows();
   // The panel's width at which every row in sight shows its whole name on
   // its box (mitcad#1932: the bare card widens to it, up to a limit), the
   // panel `height` high; 0 without rows in sight. By the rows alone, not by
@@ -1104,7 +1151,8 @@ private:
   void queueFit();
   void fitOpenedDesign();
   // Folds every row below the top row, which is opened; remembered so.
-  void foldBelowTop();
+  // byUser: by Collapse All, not to fit an opened design (m_userFolds).
+  void foldBelowTop(bool byUser);
   // The rows in sight: those whose parents are all open; and a row's height.
   int shownRows() const;
   int rowHeight() const;
@@ -1135,6 +1183,9 @@ private:
   int m_rowsTaken = -1;
   QTreeWidgetItem* addRow(QTreeWidgetItem* parent, const BrowserNode& node, const QString& icon,
                           const QString& tooltip = QString());
+  // A component's Notebook with its pages and Named Places (mitcad#8137).
+  void addNotebookRows(QTreeWidgetItem* parent, const DocumentSnapshot& snapshot, const QString& component,
+                       const QString& occurrence, bool shown);
   void addComponentRows(QTreeWidgetItem* parent, const DocumentSnapshot& snapshot,
                         const QString& component, const QString& occurrence, bool shown,
                         const SketchUses& uses, const QString& envelope = QString());
@@ -1193,6 +1244,14 @@ private:
   // the bodies shown are the saved ones. Logged when it changes.
   void markMissingLink(QTreeWidgetItem* row, const QString& file, bool marked);
   QSet<QString> m_loggedMissing; // the rows' paths
+  // A component's row whose linked file changed since its bodies were read
+  // (mitcad#8096, `changedLinkFile`): the same mark, unless the row is
+  // `marked` already, and in its tooltip the file and how it is taken;
+  // `linkedIn` is the name of the linked design it is inside, for one that
+  // links the file itself. Logged when it changes.
+  void markChangedLink(QTreeWidgetItem* row, const DocumentSnapshot::Component& component, const QString& linkedIn,
+                       bool marked);
+  QSet<QString> m_loggedChangedLinks; // the rows' paths
   BrowserNode nodeOf(const QTreeWidgetItem* item) const;
   QString keyOf(const BrowserNode& node) const;
   // A component's own row for foldForActivation (mitcad#3417): the one of
@@ -1271,6 +1330,18 @@ private:
   BrowserTree* m_tree = nullptr;
   QHash<QTreeWidgetItem*, BrowserNode> m_nodes;
   QHash<QString, bool> m_expanded; // by row key
+  // The rows the user folded, by row key: with the fold control, the keys,
+  // the context menu, Collapse All or a Component activation action, or as
+  // the design was left. A selection shown or an owner marked scrolls to such
+  // a row and never opens it. Not the folds MitCad makes itself (a design
+  // folded to fit, an inserted component), which a pick opens.
+  QHash<QString, bool> m_userFolds;
+  // Remembers a row's state over rebuilds, and whether the user folded it.
+  void noteFold(const QString& key, bool expanded, bool byUser);
+  // The outermost row the user folded over `row`, else `row` itself.
+  QTreeWidgetItem* foldedOver(QTreeWidgetItem* row) const;
+  // Whether the row's middle is in the view (as logLayout tells it).
+  bool rowInSight(const QTreeWidgetItem* row) const;
   QHash<QString, bool> m_fittedFolds; // m_expanded as fitOpenedDesign folded it (rowFolds)
   // The occurrences of the last rebuild (mitcad#3632): path and
   // "uid|component", in the tree's order (movedOccurrences), and the paths
@@ -1284,6 +1355,7 @@ private:
     BrowserNode::Type type = BrowserNode::Type::None;
     QString name;
     bool expanded = false;
+    bool byUser = false; // folded by the user (m_userFolds)
     bool branch = false; // the source row had rows under it: `expanded` counts
     std::vector<FoldTemplate> children;
   };
@@ -1312,6 +1384,7 @@ private:
   QHash<QString, QString> m_loggedLevels; // the rows' levels last logged, by path (mitcad#1040)
   // A linked subassembly's row and failure last logged, by path (mitcad#2695).
   QHash<QString, QString> m_loggedLinkRows;
+  QHash<QString, QString> m_loggedMilestones; // by the row's path (mitcad#8118)
   // The explode view shown in the 3D view, and the Exploded Views rows as
   // last logged (mitcad#2113).
   QString m_shownExplodeView;
@@ -1379,7 +1452,6 @@ private:
   QString m_loggedCamCrib;   // "Browser CAM error rows: …" (mitcad#2891)
   QString m_loggedCamDrills; // "Browser CAM drill warnings: …" (mitcad#7220), once there are some
   QSet<QString> m_shownSelection;  // what showSelection last selected (items and features)
-  QSet<QString> m_foldedSelection; // the selection Collapse All left; showSelection does not reveal it again
   bool m_building = false;
   // The row renamed in the tree (mitcad#2687), until a rebuild shows its
   // new name: its key and its parent's before the rename, and the row as

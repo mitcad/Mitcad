@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+about = "what only looks like a kernel"
+want = []
+
+[[args]]
+path = "core/model-tests/area/src/some_tests.rs"
+text = '''
+impl Own { fn kernel(&self) -> &MockKernel { &self.0 } }
+impl<K: Kernel> DocumentApi<K> for Document<K> {}
+impl ImportKernel for Own {}
+// impl Kernel for Own {}
+/* impl Kernel for
+ Own {} */
+fn f<K: Kernel>(kernel: &K) { g("impl Kernel for Own {}"); g(r#"an "impl Kernel for Own {}""#); }
+'''
+
+[host.files]
+"tools/light-checks/test-kernels.py" = '''
+CHECK = "test-kernels"
+# Small kernels of one function's tests, which make no document.
+LISTED = {
+    "core/import-replay/src/geometric.rs": {"Faces"},
+    # Two in one file.
+    "core/import-replay/src/refs.rs": {"Planes", "Cuts"},
+}
+MENTIONED = 1
+'''

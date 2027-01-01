@@ -77,6 +77,7 @@ use mitcad_model_drawing::annotate::{DimensionEnd, HIDE_END_TAKEN};
 use mitcad_model_drawing::annotate::HOLE_CIRCLE_TAKEN;
 // An outline around a dimension's value (mitcad#7749).
 use mitcad_model_drawing::annotate::OUTLINE_TAKEN;
+use mitcad_model_drawing::compose::sketch_dimension_words;
 // Snap to Grid (mitcad#4276, mitcad#7441).
 use mitcad_model_drawing::grid;
 use mitcad_model_drawing::hole_words::HoleWords;
@@ -103,7 +104,6 @@ use mitcad_model_drawing::def::{
     ViewKind,
 };
 use mitcad_model_drawing::internal::BodyInView;
-use mitcad_model_drawing::internal::sketch_dimension;
 use mitcad_model_drawing::sheet::{Group, Item, Pen};
 use mitcad_model_drawing::tables::CellAlign;
 use mitcad_model_drawing::tables::{
@@ -179,11 +179,19 @@ pub(crate) use sheet_drawn::snap_moved_drawn;
 mod view_arcs;
 // Inspection balloons, fiducials and inspection tables (mitcad#6963).
 mod inspection;
+// A page of the Notebook on a sheet (mitcad#8137).
+mod notebook_page;
+// A table of the design's parameters on a sheet (mitcad#8220).
+mod parameter_table;
 pub(crate) use inspection::{
     AddFiducialCommand, AddInspectionBalloonsCommand, AddInspectionTableCommand, add_balloons,
     add_fiducial, add_table, apply_format as apply_inspection_format,
     items_json as inspection_items_json, renumber as renumber_inspection_balloons,
     save_format as save_inspection_format, snap_drag as snap_inspection_drag,
+};
+pub(crate) use parameter_table::{
+    apply_format as apply_parameter_format, save_format as save_parameter_format,
+    snap_drag as snap_parameter_drag,
 };
 // Free-form edges picked and marked along the curve the view draws, for
 // Edit Line and Hide Edge (mitcad#6952).
@@ -451,6 +459,14 @@ pub(super) struct AddAnnotationCommand {
     /// out.
     #[serde(default)]
     custom_table: Option<CustomTable>,
+    /// Which page of the Notebook it shows, and in what frame (mitcad#8137,
+    /// `"type": "notebook_page"`).
+    #[serde(default)]
+    notebook_page: Option<notebook_page::PageIn>,
+    /// Which of the design's parameters it lists (mitcad#8220, `"type":
+    /// "parameter_table"`); the user parameters when left out.
+    #[serde(default)]
+    parameter_table: Option<parameter_table::RowsEdit>,
     /// A linear dimension's reference edge (mitcad#5429), with `along`
     /// `parallel_to_edge` or `perpendicular_to_edge`: a straight edge of
     /// the same view, as a pick or a sheet point on it.
@@ -639,6 +655,12 @@ pub(super) struct EditAnnotationCommand {
     /// one undo step.
     #[serde(default)]
     custom_table_edit: Option<CustomTableEdit>,
+    /// Another page, section or frame of a page on the sheet (mitcad#8137).
+    #[serde(default)]
+    notebook_page: Option<notebook_page::PageEdit>,
+    /// Other rows of a parameter table (mitcad#8220).
+    #[serde(default)]
+    parameter_table: Option<parameter_table::RowsEdit>,
     /// A linear dimension's new reference edge (mitcad#5429), with
     /// Parallel to Edge or Perpendicular to Edge: a straight edge of its
     /// view, as a pick or a sheet point on it. `along` set to another
@@ -663,6 +685,12 @@ pub(super) struct EditAnnotationCommand {
     /// texts (mitcad#7749).
     #[serde(default)]
     inspection_outline: Option<bool>,
+    /// A note's Width, paper mm, and its Alignment (mitcad#8119); `null`:
+    /// as wide as its text, Auto (by the side of its leader).
+    #[serde(default, deserialize_with = "present")]
+    text_width: Option<Option<f64>>,
+    #[serde(default, deserialize_with = "present")]
+    text_align: Option<Option<mitcad_model::drawing::tables_def::CellAlign>>,
     /// With `move`, `at` or `picks` (mitcad#7441): while the drawing's Snap
     /// to Grid and Center Dimension Text are both on, a linear dimension
     /// keeps its text in the middle between its extension lines and its
@@ -845,6 +873,22 @@ impl EditAnnotationCommand {
         self.pitch_circle.is_some() || self.angular_spacing.is_some()
     }
 
+    /// Whether it sets a note's width or its alignment (mitcad#8119).
+    fn sets_note_box(&self) -> bool {
+        self.text_width.is_some() || self.text_align.is_some()
+    }
+
+    /// A note's width and alignment set (mitcad#8119); its check refuses
+    /// them on another type.
+    fn apply_note_box(&self, annotation: &mut ViewAnnotation) {
+        if let Some(width) = self.text_width {
+            annotation.text_width = width;
+        }
+        if let Some(align) = self.text_align {
+            annotation.text_align = align;
+        }
+    }
+
     /// Whether it sets the annotation's color (mitcad#3188) or its texts'
     /// (mitcad#5680).
     fn sets_color(&self) -> bool {
@@ -885,8 +929,11 @@ impl EditAnnotationCommand {
             && self.hide_end.is_none()
             && !self.sets_hole_circle()
             && self.inspection_outline.is_none()
+            && !self.sets_note_box()
             && self.style.is_none()
             && self.custom_table_edit.is_none()
+            && self.notebook_page.is_none()
+            && self.parameter_table.is_none()
             && self.inspection.is_none()
             && !self.center_text
     }
@@ -926,9 +973,11 @@ impl EditAnnotationCommand {
             && self.hide_end.is_none()
             && !self.sets_hole_circle()
             && self.inspection_outline.is_none()
+            && !self.sets_note_box()
             && self.style.is_none()
             && self.custom_table_edit.is_none()
             && self.inspection.is_none()
+            && self.parameter_table.is_none()
             && !self.center_text
     }
 }
@@ -2398,14 +2447,18 @@ pub(super) fn placed_dimension(dim: &SketchDimension, t: &Transform) -> SketchDi
             along,
             text,
             value,
+            diameter,
             normal,
+            tolerance,
         } => SketchDimension::Linear {
             a: t.apply_point(*a),
             b: t.apply_point(*b),
             along: along.map(|v| t.apply_vector(v)),
             text: text.map(|p| t.apply_point(p)),
             value: *value,
+            diameter: *diameter,
             normal: t.apply_vector(*normal),
+            tolerance: tolerance.clone(),
         },
         SketchDimension::Radial {
             center,
@@ -2414,6 +2467,7 @@ pub(super) fn placed_dimension(dim: &SketchDimension, t: &Transform) -> SketchDi
             text,
             value,
             normal,
+            tolerance,
         } => SketchDimension::Radial {
             center: t.apply_point(*center),
             radius: *radius,
@@ -2421,44 +2475,55 @@ pub(super) fn placed_dimension(dim: &SketchDimension, t: &Transform) -> SketchDi
             text: text.map(|p| t.apply_point(p)),
             value: *value,
             normal: t.apply_vector(*normal),
+            tolerance: tolerance.clone(),
         },
     }
 }
 
+/// A sketch dimension's words on a sheet: its value with the drawing's
+/// decimals and alternate units, and its own tolerance, written as an
+/// annotation's (mitcad#8219).
+pub(super) fn retrieved_words(
+    dim: &SketchDimension,
+    units: WordUnits,
+    defaults: &DrawingDefaults,
+) -> mitcad_model_drawing::annotate::ValueText {
+    let (kind, value) = match dim {
+        SketchDimension::Linear {
+            diameter: false,
+            value,
+            ..
+        } => (MeasureKind::Distance, value.abs()),
+        SketchDimension::Linear { value, .. }
+        | SketchDimension::Radial {
+            diameter: true,
+            value,
+            ..
+        } => (MeasureKind::Diameter, *value),
+        SketchDimension::Radial { value, .. } => (MeasureKind::Radius, *value),
+    };
+    let format = AnnotationFormat {
+        decimals: defaults.decimals,
+        alternate_units: defaults.alternate_units(None),
+        ..AnnotationFormat::default()
+    };
+    value_text(kind, &format, dim.tolerance(), value, units).0
+}
+
 /// One retrieved sketch dimension (in the drawing's coordinates) laid out
 /// on a view, when the view sees it square on and shows where it is; its
-/// value with the drawing's decimals (mitcad#729).
+/// value with the drawing's decimals (mitcad#729) and alternate units
+/// (mitcad#8119).
 fn retrieved_dimension(
     view: &ViewAt<'_>,
     dim: &SketchDimension,
     units: WordUnits,
-    decimals: Option<u8>,
+    defaults: &DrawingDefaults,
 ) -> Option<Group> {
     let spec = &view.placed.spec;
-    let (normal, points, kind, value) = match dim {
-        SketchDimension::Linear {
-            a,
-            b,
-            normal,
-            value,
-            ..
-        } => (*normal, vec![*a, *b], MeasureKind::Distance, value.abs()),
-        SketchDimension::Radial {
-            center,
-            normal,
-            diameter,
-            value,
-            ..
-        } => (
-            *normal,
-            vec![*center],
-            if *diameter {
-                MeasureKind::Diameter
-            } else {
-                MeasureKind::Radius
-            },
-            *value,
-        ),
+    let (normal, points) = match dim {
+        SketchDimension::Linear { a, b, normal, .. } => (*normal, vec![*a, *b]),
+        SketchDimension::Radial { center, normal, .. } => (*normal, vec![*center]),
     };
     // Where the view draws it: turned with the leg of an angled section
     // that shows it (mitcad#6999).
@@ -2472,17 +2537,13 @@ fn retrieved_dimension(
         return None;
     }
     let dim = &placed_dimension(dim, &turn);
-    let format = AnnotationFormat {
-        decimals,
-        ..AnnotationFormat::default()
-    };
-    let (words, _) = value_text(kind, &format, None, value, units);
+    let words = retrieved_words(dim, units, defaults);
     // Its extension lines the drawing's gap off (mitcad#4359).
-    let mut g = sketch_dimension(
+    let mut g = sketch_dimension_words(
         dim,
         spec,
         &view.placed.map,
-        &words.text,
+        &words,
         view.standard,
         view.extension_gap,
     )?;
@@ -3931,7 +3992,7 @@ fn measured_text(
         // (mitcad#5022), as the sheet writes them.
         length_display: annotation.format.length_display,
         fraction_precision: annotation.format.fraction_precision,
-        alternate_units: annotation.format.alternate_units,
+        alternate_units: defaults.alternate_units(annotation.format.alternate_units),
         ..AnnotationFormat::default()
     };
     let (words, _) = value_text_as(
@@ -4558,6 +4619,24 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
     fn add_drawing_annotation(&mut self, c: AddAnnotationCommand) -> Result<Value, ApiError> {
         let old = self.find_drawing(&c.drawing)?.clone();
         let first = old.next_annotation_id();
+        // A page of the Notebook (mitcad#8137), as a text note.
+        if c.kind == notebook_page::KIND {
+            return notebook_page::add(self, &old, &c, first);
+        }
+        if c.notebook_page.is_some() {
+            return Err(ApiError(
+                "only an annotation of the type notebook_page shows a page".to_owned(),
+            ));
+        }
+        // A table of the design's parameters (mitcad#8220).
+        if c.kind == parameter_table::KIND {
+            return parameter_table::add(self, &old, &c, first);
+        }
+        if c.parameter_table.is_some() {
+            return Err(ApiError(
+                "only an annotation of the type parameter_table lists parameters".to_owned(),
+            ));
+        }
         // Lines, arcs and texts drawn outside the model (mitcad#729): a
         // text in a view, a line or an arc on the sheet or in a view.
         // A hatch in a view (mitcad#3323).
@@ -5028,12 +5107,26 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
     fn edit_drawing_annotation(&mut self, c: EditAnnotationCommand) -> Result<Value, ApiError> {
         let old = self.find_drawing(&c.drawing)?.clone();
         let id = c.annotation;
+        // A page's fields, and what a page on the sheet does not take
+        // (mitcad#8137).
+        if let Some(why) = notebook_page::refused(&old, &c) {
+            return Err(ApiError(why.to_owned()));
+        }
         // A dimension's new type and another view go with the picks it is
         // re-attached to (mitcad#5246).
         if (c.kind.is_some() || c.view.is_some()) && c.picks.is_none() {
             return Err(ApiError(
                 "a new type or another view is given with the picks it is re-attached to"
                     .to_owned(),
+            ));
+        }
+        // A table of the design's parameters (mitcad#8220).
+        if let Some(si) = old.find_parameter_table(id) {
+            return parameter_table::edit(self, &old, &c, si);
+        }
+        if c.parameter_table.is_some() {
+            return Err(ApiError(
+                "only a parameter table takes other rows of the design's parameters".to_owned(),
             ));
         }
         // An inspection balloon, a fiducial or an inspection table
@@ -5105,6 +5198,9 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             }
             if c.inspection_outline.is_some() {
                 return Err(ApiError(OUTLINE_TAKEN.to_owned()));
+            }
+            if c.sets_note_box() {
+                return Err(ApiError(annotate::NOTE_BOX_TAKEN.to_owned()));
             }
             if c.sets_sector() {
                 return Err(ApiError(SECTOR_OF_ANGLE.to_owned()));
@@ -5215,12 +5311,18 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             && c.hide_end.is_none()
             && !c.sets_hole_circle()
             && c.inspection_outline.is_none()
+            && !c.sets_note_box()
             && !c.sets_sector()
             && c.style.is_none()
             && c.custom_table_edit.is_none()
+            && c.notebook_page.is_none()
             && !c.center_text;
         let Some(view_id) = view_id else {
-            // A note, a symbol or a table on the sheet (mitcad#7441).
+            // A note, a symbol or a table on the sheet (mitcad#8119,
+            // mitcad#7441).
+            if c.sets_note_box() {
+                return Err(ApiError(annotate::NOTE_BOX_TAKEN.to_owned()));
+            }
             if c.center_text {
                 return Err(ApiError(CENTER_TEXT_OF_LINEAR.to_owned()));
             }
@@ -5232,6 +5334,9 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 .find(|n| n.id == id)
                 .expect("found above");
             let mut table_verb: Option<String> = None;
+            if let Some(edit) = &c.notebook_page {
+                notebook_page::edit(self, note, edit)?;
+            }
             if let Some(table) = &mut note.table {
                 if c.text.is_some() || c.finish.is_some() || c.style.is_some() {
                     return Err(ApiError(
@@ -5295,6 +5400,10 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                     "a table on the sheet has its rows, columns and cells, a place, a text \
                      height and its colors only"
                         .to_owned()
+                } else if note.notebook_page.is_some() {
+                    "a page on the sheet has its page, a frame, a place, a text height, a style \
+                     and its colors only"
+                        .to_owned()
                 } else {
                     "a text note has a text, a place, a height, a style and its colors only"
                         .to_owned()
@@ -5344,6 +5453,9 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                     noun(AnnotationType::Finish),
                     old.name
                 )
+            } else if let Some(placed) = &note.notebook_page {
+                let name = notebook_page::name(self, placed);
+                format!("{verb} page {name} of {}", old.name)
             } else {
                 format!("{verb} note {id} of {}", old.name)
             };
@@ -5547,6 +5659,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         if let Some(style) = c.style {
             annotation.style = style.unwrap_or_default();
         }
+        c.apply_note_box(annotation);
         // A datum's new letter: the frames referring to its old one follow
         // it, the model's and every drawing's (mitcad#745).
         let mut relettered: std::collections::BTreeMap<String, String> =
@@ -5977,6 +6090,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             own.balloons.retain(|b| !ids.contains(&b.id));
             own.fiducials.retain(|f| !ids.contains(&f.id));
             own.tables.retain(|t| !ids.contains(&t.id));
+            sheet.parameter_tables.retain(|t| !ids.contains(&t.id));
             for view in &mut sheet.views {
                 view.annotations.retain(|a| !ids.contains(&a.id));
                 view.sketch.retain(|k| !ids.contains(&k.id()));
@@ -6728,9 +6842,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                     && v.placed.role != ViewRole::Pictorial
                     && !v.pictorial
                 {
-                    for (key, g) in
-                        self.retrieved_dimensions(v, sketches, words_units, defaults.decimals)
-                    {
+                    for (key, g) in self.retrieved_dimensions(v, sketches, words_units, defaults) {
                         // Drawn in a view before it on the sheet: not again
                         // (mitcad#1406).
                         if !drawn_dimensions.insert(key) {
@@ -7047,6 +7159,11 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                         if let Some(ends) = laid.ends {
                             entry["end_names"] = json!(ends);
                         }
+                        // The box a note's width is dragged on
+                        // (mitcad#8119).
+                        if let Some(text_box) = &laid.text_box {
+                            entry["text_box"] = bounds_json(text_box);
+                        }
                         // Its colors, a table's too (mitcad#3188,
                         // mitcad#5680).
                         annotate::paint(&mut laid.group, annotation);
@@ -7210,6 +7327,11 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             }
         }
         for note in &sheet.notes {
+            // A page (mitcad#8137), with its values as they are now.
+            if let Some(placed) = &note.notebook_page {
+                notebook_page::draw(self, note, placed, defaults, units.separator, &mut out);
+                continue;
+            }
             // Drawn with its parameters' values (mitcad#2483), the
             // drawing's component's properties (mitcad#5049) and the
             // sheet's values (mitcad#5145), as the title block's fields;
@@ -7273,6 +7395,8 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             out.groups.push(laid.group);
             out.entries.push(entry);
         }
+        // Its tables of the design's parameters (mitcad#8220).
+        parameter_table::lay_out(self, drawing, si, units.separator, &mut out);
         let on_sheet = ViewMap::new(1.0, [0.0, 0.0], [0.0, 0.0]);
         // The lines, arcs, texts and hatches of its paper space
         // (mitcad#4734); its other entities are the drafting renderer's
@@ -8477,7 +8601,7 @@ trait DrawingAnnotationsLocal<K: Kernel> {
         view: &ViewAt<'_>,
         sketches: &[(FeatureUid, SketchDimension)],
         units: WordUnits,
-        decimals: Option<u8>,
+        defaults: &DrawingDefaults,
     ) -> Vec<((usize, [i64; 3]), Group)>;
 
     /// An annotation laid out on its view: its group and box, its value,
@@ -11466,6 +11590,7 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
             // a table.
             style: c.style.unwrap_or_default(),
             table: table.then(|| c.custom_table.clone().unwrap_or_default()),
+            notebook_page: None,
             // Auto unless given (mitcad#5680, mitcad#6704).
             color: c.color.flatten(),
             text_color: None,
@@ -12263,14 +12388,14 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         view: &ViewAt<'_>,
         sketches: &[(FeatureUid, SketchDimension)],
         units: WordUnits,
-        decimals: Option<u8>,
+        defaults: &DrawingDefaults,
     ) -> Vec<((usize, [i64; 3]), Group)> {
         let placements = self.sketch_placements(ComponentUid::ROOT, &view.shown);
         let mut out = Vec::new();
         for (i, (sketch, dim)) in sketches.iter().enumerate() {
             for (_, transform) in placements.iter().filter(|(f, _)| f == sketch) {
                 let placed = placed_dimension(dim, transform);
-                if let Some(g) = retrieved_dimension(view, &placed, units, decimals) {
+                if let Some(g) = retrieved_dimension(view, &placed, units, defaults) {
                     out.push((retrieved_key(i, &placed), g));
                 }
             }
@@ -13414,7 +13539,7 @@ fn sketch_shown<K: Kernel>(
 /// that holds every body it shows (`shown`: the bodies the view draws,
 /// none when it is not drawn), else the drawing's. None when that cannot
 /// be told (a view of chosen bodies not drawn, an occurrence gone).
-fn view_component<K: Kernel>(
+pub(super) fn view_component<K: Kernel>(
     doc: &Document<K>,
     drawing: &Drawing,
     sheet: &DrawingSheet,
@@ -13748,6 +13873,8 @@ fn dimension_words(
     if format.decimals.is_none() {
         format.decimals = defaults.decimals;
     }
+    // Its alternate units, else the drawing's (mitcad#8119).
+    format.alternate_units = defaults.alternate_units(format.alternate_units);
     value_text_as(
         annotation.kind.measure_kind(),
         &format,

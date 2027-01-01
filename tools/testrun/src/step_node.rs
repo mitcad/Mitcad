@@ -1005,6 +1005,7 @@ mod tests {
             cores: 20.0,
             full_cores: 20.0,
             whole_core_from: 0.0,
+            overcommit: crate::processor::Overcommit::default(),
             reserved: 0,
         })
     }
@@ -1251,6 +1252,7 @@ mod tests {
             cores: 20.0,
             full_cores: 20.0,
             whole_core_from: 0.0,
+            overcommit: crate::processor::Overcommit::default(),
             reserved: 0,
         })
     }

@@ -5,6 +5,7 @@
 # check-all sources: app/framework/CommandSession.cpp app/framework/ManipulatorOverlay.cpp app/OcctViewer.cpp
 # check-all sources: app/framework/DisplayMeshes.cpp geometry/src/transform.cpp core/model/src/features/moves.rs
 # check-all sources: tools/cli
+# check-all alone: a proxy update has a limit of 5 ms at the median
 # Move/Copy's drags (mitcad#838) through the real UI, with held drags of its
 # handles: 180 mouse moves 16 ms apart (xdotool on the hidden Xvfb
 # display), a short pause half-way, then the release. On a design mitcad-cli
@@ -29,6 +30,12 @@
 #   - Pegs:1 moved by Point to Position's X arrow, a peg's top rim (its
 #     centre, where Pegs:1 places it) as its point: the same, from the
 #     point the model resolved. Point to Point has no value to drag.
+#   - Rig:1 (O3), two bodies and two more in Arm:1 in it, beside Frame:1
+#     (O5), whose four stay, dragged by Free Move's Y arrow and cancelled
+#     (mitcad#8055): the four follow, the exact preview agrees, and Cancel
+#     puts them back.
+# In every drag the view is given the moved bodies alone after the first
+# frame, and the middle of what moves is not worked out again at each step.
 # Each drag's line is printed: the moves that reached the handle and the
 # rests the app logged, inputs (snapped values), proxy updates, exact
 # previews while held, frames drawn and the time held. How many moves
@@ -90,7 +97,8 @@ ring_drag() {
   held_drag "Manipulator Move/Copy $1" $d
 }
 
-# drag_summary label key: checks and prints the drag's line.
+# drag_summary label key moved: checks and prints the drag's line; `moved`:
+# how many bodies the drag moves.
 #
 # How many of the 180 moves reach the handle, and how often the pointer
 # rests between them, is the machine's, not the app's (mitcad#1457,
@@ -155,6 +163,22 @@ drag_summary() {
     ui_fail "$1: $exacts exact previews while the button was held, but the pointer rested $rests times"
   handle_ends "$1" "$2"
   echo "ok   $1: each of the $inputs values reached the command and was drawn; $exacts exact previews for $rests rests"
+  # The work of a step (mitcad#8055), counted: after its first frame the drag
+  # gives the view the $3 moved bodies alone; an exact preview while held
+  # shows the whole list again, and the next frame starts from it. The middle
+  # of what moves, which the handles stand on, is worked out once for the
+  # drag and again for an exact preview, not for each handle at each step.
+  local posed whole middles
+  posed=$(grep -cE "^Timing display: [0-9.]+ ms, [0-9]+ bodies, 0 new, [0-9]+ placed, $3 given\$" <<< "$drawn" || true)
+  whole=$(grep -E "^Timing display: [0-9.]+ ms, [0-9]+ bodies, " <<< "$drawn" | grep -vc " given\$" || true)
+  middles=$(grep -c "^Timing moved middle: " <<< "$drawn" || true)
+  [ "$whole" -le $((1 + 3 * exacts)) ] ||
+    ui_fail "$1: the view was given the whole list $whole times in $proxies proxy updates and $exacts exact previews"
+  [ $((posed + whole)) -ge "$proxies" ] ||
+    ui_fail "$1: only $posed of $proxies proxy updates gave the view the $3 moved bodies alone ($whole the whole list)"
+  [ "$middles" -le $((2 + 8 * exacts)) ] ||
+    ui_fail "$1: the middle of what moves was worked out $middles times in $inputs steps"
+  echo "ok   $1: $posed updates gave the view $3 moved bodies alone, $whole the whole list; the middle worked out $middles times"
 }
 
 # handle_ends label key: the handle ends where the pointer was released
@@ -270,6 +294,20 @@ for ((i = 0; i < 8; i++)); do
   done
 done
 
+# rods sketch "x, y"...: the commands of a sketch with a circle at each place,
+# extruded to a body each. Rig:1 (O3) has two, and Arm:1 in it two more, which
+# move with it; Frame:1's four stay (mitcad#8055).
+rods() {
+  local sketch=$1 at n=1 circles="" profiles=""
+  shift
+  for at in "$@"; do
+    circles+="{\"cmd\": \"sketch.add_circle\", \"sketch\": \"$sketch\", \"center\": [$at], \"diameter\": 10}, "
+    profiles+="${profiles:+, }{\"sketch\": \"$sketch\", \"region\": \"r{c$n}\"}"
+    n=$((n + 2))
+  done
+  echo "{\"cmd\": \"sketch.create\"}, $circles{\"cmd\": \"add_feature\", \"def\": {\"type\": \"extrude\", \"profiles\": [$profiles], \"extent\": {\"type\": \"distance\", \"distance\": 12}, \"operation\": \"new_body\"}}"
+}
+
 cat > "$WORK/model.json" << EOF
 [
   {"cmd": "sketch.create"},
@@ -291,6 +329,14 @@ cat > "$WORK/model.json" << EOF
 $PEG_CIRCLES
   {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [$PEG_PROFILES],
     "extent": {"type": "distance", "distance": 30}, "operation": "join", "participants": ["F6.b0"]}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "create_component", "name": "Rig", "transform": {"translation": [-60, 40, 0]}},
+  $(rods F9 "0, 0" "14, 0"),
+  {"cmd": "create_component", "name": "Arm", "transform": {"translation": [0, 16, 0]}},
+  $(rods F11 "0, 0" "14, 0"),
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "create_component", "name": "Frame", "transform": {"translation": [-60, 90, 0]}},
+  $(rods F13 "0, 0" "14, 0" "0, 14" "14, 14"),
   {"cmd": "activate_component", "component": "Root"}
 ]
 EOF
@@ -328,7 +374,9 @@ ui_mark
 held_drag "Manipulator Move/Copy tx" 120 0
 ui_expect_new "Manipulator Move/Copy tx dragged to " "released" 20
 value=$(new_line "Manipulator Move/Copy tx dragged to " | sed 's/.* dragged to //')
-drag_summary "X arrow" tx
+drag_summary "X arrow" tx 1
+# The blue highlight goes with the body, not drawn again at each step.
+ui_expect_new "View selection shadows moved: " "the body's highlight moves with it"
 ui_expect_new "Drag proxy Move/Copy: shown for tx " "the body follows the arrow"
 line=$(new_line "Drag proxy Move/Copy: shown for tx ")
 [[ $line =~ at\ [0-9.-]+,0\.000,10\.000$ ]] || ui_fail "the body is not shown along X from its place: $line"
@@ -358,7 +406,7 @@ ui_mark
 # and however large it is drawn.
 ring_drag rz 60
 ui_expect_new "Manipulator Move/Copy rz dragged to " "released" 20
-drag_summary "Z ring" rz
+drag_summary "Z ring" rz 1
 ui_expect_new "Drag proxy Move/Copy: shown for rz " "the body turns with the ring"
 ui_wait_idle
 exact_replaces "Z ring" rz
@@ -385,7 +433,7 @@ ui_focus_main
 ui_mark
 held_drag "Manipulator Move/Copy tz" 0 -80
 ui_expect_new "Manipulator Move/Copy tz dragged to " "released" 20
-drag_summary "component's Z arrow" tz
+drag_summary "component's Z arrow" tz 1
 ui_expect_new "Drag proxy Move/Copy: shown for tz " "the component's body follows the arrow"
 line=$(new_line "Drag proxy Move/Copy: shown for tz ")
 [[ $line =~ at\ 75\.000,10\.000,[0-9.-]+$ ]] || ui_fail "the component's body is not shown along Z from its place: $line"
@@ -420,7 +468,7 @@ ui_focus_main
 ui_mark
 ring_drag angle 60
 ui_expect_new "Manipulator Move/Copy angle dragged to " "released" 20
-drag_summary "Rotate's ring" angle
+drag_summary "Rotate's ring" angle 1
 ui_expect_new "Drag proxy Move/Copy: shown for angle " "the component turns with the ring"
 only_placed "Rotate's ring"
 ui_wait_idle
@@ -454,7 +502,7 @@ ui_focus_main
 ui_mark
 held_drag "Manipulator Move/Copy px" 120 0
 ui_expect_new "Manipulator Move/Copy px dragged to " "released" 20
-drag_summary "Point to Position's X arrow" px
+drag_summary "Point to Position's X arrow" px 1
 ui_expect_new "Drag proxy Move/Copy: shown for px " "the component follows the arrow"
 only_placed "Point to Position's X arrow"
 ui_wait_idle
@@ -464,6 +512,36 @@ ui_mark
 ui_step "OK (Enter)"                     ui_key Return
 ui_expect_new "Moved 1 components (Point to Position)" "OK moves Pegs:1" 30
 ui_wait_idle
+echo "=== Rig:1, a nested component of several bodies, beside a frame that stays"
+ui_mark
+ui_step "click Rig:1"                    ui_click_logged "Browser Root/Rig:1"
+ui_expect_new "Selected: 1 component" "Rig:1 selected"
+ui_mark
+ui_step "right-click Rig:1"              ui_click_logged "Browser Root/Rig:1" 3
+ui_step "choose Move/Copy"               ui_menu_choose "Move/Copy"
+ui_expect_new "Panel Move/Copy choices: move_type=components" "moving the component"
+ui_wait_idle
+ui_expect_new "Preview Move/Copy: ok" "previewed" 30
+ui_expect_log "Manipulator Move/Copy ty at " "the Y arrow" > /dev/null
+ui_focus_main
+ui_mark
+held_drag "Manipulator Move/Copy ty" 120 0
+ui_expect_new "Manipulator Move/Copy ty dragged to " "released" 20
+drag_summary "nested component's Y arrow" ty 4
+ui_expect_new "Drag proxy Move/Copy: shown for ty " "its bodies and Arm:1's follow the arrow"
+ui_wait_idle
+exact_agrees "nested component's Y arrow" ty
+ui_focus_main
+ui_mark
+ui_step "cancel (Esc)"                   ui_key Escape
+ui_expect_new "Command Move/Copy cancelled" "Esc cancels the move"
+ui_wait_idle
+ui_sync
+# The four bodies back where the design has them, nothing drawn anew.
+[ -n "$(new_line '^Timing display: [0-9.]+ ms, 11 bodies, 0 new, 4 placed$')" ] ||
+  ui_fail "Cancel did not put the 4 moved bodies back: $(new_line '^Timing display: ')"
+echo "ok   Cancel puts the 4 moved bodies back"
+
 grep -q "faces that could not be meshed" "$UI_LOG" && ui_fail "faces failed to mesh"
 grep -qE "The document was read while a job computes it|OCCT view event failed" "$UI_LOG" &&
   ui_fail "the model or the view was used while a job computed"

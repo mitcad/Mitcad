@@ -16,11 +16,19 @@
 //! each side in its own colour, by the view. Plain data, no kernel: the
 //! document gives the triangulations (`document/simulation_glyphs.rs`).
 
+use std::borrow::Borrow;
+
 use mitcad_vec3::{self as v3, Vec3};
 
+use mitcad_fea::LineStrip;
+
+use super::aircraft_load::AppliedAircraft;
 use super::glyph_places::{self, Placing};
 use super::{Entities, LoadSpec, SimulationStudy, StudyLoad, StudySupport, SupportSpec};
 use crate::topo::FaceName;
+
+/// The most arrows along a half of a wing.
+const ALONG_SPAN: f64 = 12.0;
 
 /// A study body's surface for the glyphs, in the design's coordinates.
 #[derive(Clone, Debug, Default)]
@@ -164,20 +172,24 @@ const SHORTEST: f64 = 0.35;
 
 /// The places that `at` names on `body`.
 fn places(body: &GlyphBody, at: &Entities) -> (Vec<usize>, Vec<[Vec3; 2]>, Vec<Vec3>) {
-    let face_texts: Vec<String> = at.faces.iter().map(ToString::to_string).collect();
-    let named = |face: u32, texts: &[String]| {
+    // Told once per face, not per triangle (mitcad#8221).
+    let named = |texts: &[String]| -> Vec<bool> {
         body.face_names
-            .get(face as usize)
-            .is_some_and(|names| names.iter().any(|n| texts.contains(&n.to_string())))
+            .iter()
+            .map(|names| names.iter().any(|n| texts.contains(&n.to_string())))
+            .collect()
     };
+    let is_on = |faces: &[bool], face: u32| faces.get(face as usize).copied().unwrap_or(false);
+    let face_texts: Vec<String> = at.faces.iter().map(ToString::to_string).collect();
+    let on = named(&face_texts);
     let triangles: Vec<usize> = (0..body.triangles.len())
-        .filter(|&t| named(body.faces[t], &face_texts))
+        .filter(|&t| is_on(&on, body.faces[t]))
         .collect();
     let mut segments = Vec::new();
     for edge in &at.edges {
         let [a, b] = edge.faces();
-        let (a, b) = ([a.to_string()], [b.to_string()]);
-        segments.extend(segments_between(body, |f| named(f, &a), |f| named(f, &b)));
+        let (a, b) = (named(&[a.to_string()]), named(&[b.to_string()]));
+        segments.extend(segments_between(body, |f| is_on(&a, f), |f| is_on(&b, f)));
     }
     let vertex_texts: Vec<String> = at.vertices.iter().map(ToString::to_string).collect();
     let points = body
@@ -302,6 +314,7 @@ fn load_type(spec: &LoadSpec) -> &'static str {
         LoadSpec::Bearing { .. } => "bearing",
         LoadSpec::Rotation { .. } => "rotation",
         LoadSpec::Propeller { .. } => "propeller",
+        LoadSpec::Aircraft { .. } => "aircraft",
         LoadSpec::PointMass { .. } => "point_mass",
     }
 }
@@ -338,6 +351,10 @@ fn load_size(spec: &LoadSpec) -> (Family, f64) {
         LoadSpec::Propeller { applied, .. } => (
             Family::Force,
             applied.as_ref().map_or(0.0, |a| v3::norm(a.force())),
+        ),
+        LoadSpec::Aircraft { applied, .. } => (
+            Family::Force,
+            applied.as_ref().map_or(0.0, |a| v3::norm(a.air.force)),
         ),
         // Its weight (`glyph_size` knows gravity).
         LoadSpec::PointMass { .. } => (Family::Force, 0.0),
@@ -471,9 +488,44 @@ fn load_arrows(
             .and_then(|a| Some(arrow(a.lines.first()?.origin, v3::unit(a.force())?, false)))
             .into_iter()
             .collect(),
+        LoadSpec::Aircraft { applied, .. } => {
+            applied.iter().flat_map(|a| along_span(a, length)).collect()
+        }
         // Its weight, once (`study_glyphs`).
         LoadSpec::PointMass { .. } => Vec::new(),
     }
+}
+
+/// The arrows of an Aircraft Load (mitcad#8144), from the wings and tails
+/// out along each strip's force, the largest force by span `length` long and
+/// the others by theirs; at most [`ALONG_SPAN`] on each half.
+fn along_span(applied: &AppliedAircraft, length: f64) -> Vec<GlyphArrow> {
+    let by_span = |s: &LineStrip| v3::norm(s.force) / (s.to - s.from);
+    let lines = || applied.surfaces.iter().flat_map(|s| &s.lines);
+    let most = lines()
+        .flat_map(|line| &line.strips)
+        .map(by_span)
+        .fold(0.0, f64::max);
+    let mut arrows = Vec::new();
+    for line in lines() {
+        let reach = line.strips.last().map_or(0.0, |s| s.to);
+        let mut next = 0.0;
+        for strip in &line.strips {
+            let middle = 0.5 * (strip.from + strip.to);
+            let Some(direction) = v3::unit(strip.force).filter(|_| middle >= next) else {
+                continue;
+            };
+            next = middle + reach / ALONG_SPAN;
+            let length = arrow_length(by_span(strip), most, length);
+            arrows.push(GlyphArrow {
+                at: v3::add_scaled(strip.point, direction, length),
+                direction,
+                length,
+                double: false,
+            });
+        }
+    }
+    arrows
 }
 
 /// A liquid's arrows at the places under its surface, the deepest `length`
@@ -550,10 +602,12 @@ fn glyph_size(study: &SimulationStudy, load: &StudyLoad, triangles: &[[Vec3; 3]]
 }
 
 /// The glyphs of a study on its bodies' surfaces (`bodies` in the study's
-/// order, an empty one for a body whose surface could not be had):
+/// order: an empty one for a body whose surface could not be had, the
+/// corners of its box without triangles for one that nothing names):
 /// supports, then loads, then each contact's two sides, every one with
 /// its places and symbols on all the bodies it names.
-pub fn study_glyphs(study: &SimulationStudy, bodies: &[GlyphBody]) -> Vec<Glyph> {
+pub fn study_glyphs<B: Borrow<GlyphBody>>(study: &SimulationStudy, bodies: &[B]) -> Vec<Glyph> {
+    let bodies: Vec<&GlyphBody> = bodies.iter().map(Borrow::<GlyphBody>::borrow).collect();
     let diagonal = {
         let mut low = [f64::INFINITY; 3];
         let mut high = [f64::NEG_INFINITY; 3];
@@ -573,7 +627,7 @@ pub fn study_glyphs(study: &SimulationStudy, bodies: &[GlyphBody]) -> Vec<Glyph>
         let mut glyph_segments = Vec::new();
         let mut glyph_points = Vec::new();
         let mut per_body = Vec::new();
-        for body in bodies {
+        for &body in &bodies {
             let (triangles, segments, points) = places(body, at);
             glyph_triangles.extend(triangles.iter().map(|&t| corners(body, t)));
             glyph_segments.extend(segments.iter().copied());
@@ -635,7 +689,7 @@ pub fn study_glyphs(study: &SimulationStudy, bodies: &[GlyphBody]) -> Vec<Glyph>
         let gravity = matches!(load.kind, LoadSpec::Gravity { .. });
         let turning = matches!(
             load.kind,
-            LoadSpec::Rotation { .. } | LoadSpec::Propeller { .. }
+            LoadSpec::Rotation { .. } | LoadSpec::Propeller { .. } | LoadSpec::Aircraft { .. }
         );
         let remote = matches!(load.kind, LoadSpec::Remote { .. });
         let moment = matches!(load.kind, LoadSpec::Moment { .. });
@@ -715,12 +769,7 @@ pub fn study_glyphs(study: &SimulationStudy, bodies: &[GlyphBody]) -> Vec<Glyph>
         });
     }
     for contact in study.contacts.iter().filter(|c| !c.suppressed) {
-        for (side, faces) in contact.sides.iter().enumerate() {
-            let at = Entities {
-                faces: faces.clone(),
-                ..Entities::default()
-            };
-            let (triangles, _, _, _) = gather(&at);
+        let mut push = |side: usize, triangles: Vec<[Vec3; 3]>| {
             glyphs.push(Glyph {
                 kind: GlyphKind::Contact(side),
                 name: contact.name.clone(),
@@ -732,6 +781,24 @@ pub fn study_glyphs(study: &SimulationStudy, bodies: &[GlyphBody]) -> Vec<Glyph>
                 arrows: Vec::new(),
                 hatched: false,
             });
+        };
+        // A body touching itself is one side, all of it (mitcad#8099).
+        if let Some(own) = contact.itself {
+            let placed = study.bodies.iter().zip(&bodies);
+            let triangles = placed
+                .filter(|(studied, _)| studied.body == own)
+                .flat_map(|(_, body)| (0..body.triangles.len()).map(move |t| corners(body, t)))
+                .collect();
+            push(0, triangles);
+            continue;
+        }
+        for (side, faces) in contact.sides.iter().enumerate() {
+            let at = Entities {
+                faces: faces.clone(),
+                ..Entities::default()
+            };
+            let (triangles, _, _, _) = gather(&at);
+            push(side, triangles);
         }
     }
     glyphs

@@ -2,7 +2,7 @@
 # Images on comments and replies (mitcad#2011, GitHub mitcad/Mitcad#402),
 # on a block (comments-attachments.json); ${MITCAD_TEST_WORK}/photo.png is a
 # 128 x 128 PNG file the wrapper puts there:
-#   1. Add Comment with Whole Design: Capture and Annotate… from the panel,
+#   1. Add To-do with Whole Design: Capture and Annotate… from the panel,
 #      a rectangle dragged over the view; a line, an arc and a rectangle
 #      drawn, the rectangle undone; Attach: C1 with one image, capture.png.
 #   2. The Comments panel: Reply… on C1 with Attach Image… (photo.png): the
@@ -15,16 +15,17 @@
 wait-idle
 expect-ever '^Comments: none$' 30
 
-# 1. Add Comment with Whole Design, its image captured and marked up.
+# 1. Add To-do with Whole Design, its image captured and marked up.
 mark
 command comment.add
-wait-log '^Command Add Comment started'
-wait-log '^Panel Add Comment input whole_design at '
-click-logged '^Panel Add Comment input whole_design at '
-wait-log '^Panel Add Comment input target at .*[(]hidden[)]$'
-wait-log '^Panel Add Comment action images[.]1 at '
+click-logged '^To-do field More at '
+wait-log '^Command Add To-do started'
+wait-log '^Panel Add To-do input whole_design at '
+click-logged '^Panel Add To-do input whole_design at '
+wait-log '^Panel Add To-do input target at .*[(]hidden[)]$'
+wait-log '^Panel Add To-do action images[.]1 at '
 mark
-click-logged '^Panel Add Comment action images[.]1 at '
+click-logged '^Panel Add To-do action images[.]1 at '
 focus-dialog '^Capture and Annotate$'
 wait-log '^Capture and Annotate: the view [0-9]+ x [0-9]+$'
 wait-log '^Markup stage: capture$'
@@ -53,11 +54,11 @@ button '^Attach$' markupAttach
 wait-log '^Markup attached: capture[.]png [0-9]+ x [0-9]+, 2 shapes: line, arc$'
 focus-main
 wait-log '^Add Comment image: capture[.]png, [0-9]+ x [0-9]+$'
-wait-log '^Panel Add Comment note images: 1 image.*: capture[.]png'
+wait-log '^Panel Add To-do note images: 1 image.*: capture[.]png'
 mark
-type-in '^Panel Add Comment input text at ' 'Round these corners as drawn'
+type-in '^Panel Add To-do input text at ' 'Round these corners as drawn'
 key Return
-wait-log '^Done Add Comment$'
+wait-log '^Done Add To-do$'
 wait-log '^Comment added on the whole design with 1 image[(]s[)]$'
 wait-log '^Comment C1: open, user, Design: Round these corners as drawn$'
 wait-log '^Comment C1 image A1: capture[.]png, image/png, [0-9]+ x [0-9]+$'
@@ -65,14 +66,14 @@ wait-log '^Comment C1 image A1: capture[.]png, image/png, [0-9]+ x [0-9]+$'
 # 2. Reply… with an image file.
 mark
 command view.comments
-focus-dialog '^Comments$'
+focus-dialog '^Open To-dos$'
 wait-log '^Comments row C1 at '
 dialog-click-logged '^Comments row C1 at '
 wait-log '^Comments selected: C1$'
 wait-log '^Comments details images: C1: A1 capture[.]png$'
 mark
 dialog-click-logged '^Comments Reply at '
-focus-dialog '^Reply to Comment 1$'
+focus-dialog '^Reply to To-do 1$'
 button '^Attach Image' commentAttachImage
 focus-dialog '^Attach Image$'
 focus-widget fileNameEdit
@@ -80,7 +81,7 @@ key Ctrl+a
 type "${MITCAD_TEST_WORK}/photo.png"
 key Return
 wait-log '^Comment image chosen: photo[.]png, 128 x 128$'
-focus-dialog '^Reply to Comment 1$'
+focus-dialog '^Reply to To-do 1$'
 wait-log '^Comment dialog image: photo[.]png, 128 x 128$'
 focus-widget commentText
 type 'The corners as in this photo'
@@ -89,20 +90,20 @@ wait-log '^Comment C1 reply 1: user: The corners as in this photo$'
 wait-log '^Comment C1 reply 1 image A2: photo[.]png, image/png, 128 x 128$'
 
 # 3. The thumbnails, and the viewer.
-focus-dialog '^Comments$'
+focus-dialog '^Open To-dos$'
 wait-log '^Comments details images: C1: A1 capture[.]png, A2 photo[.]png$'
 wait-log '^Comments image C1 A1 at '
 mark
 dialog-click-logged '^Comments image C1 A1 at '
 wait-log '^Comments image clicked: C1 A1$'
-focus-dialog '^Comment 1: capture[.]png$'
-wait-log '^Comment image viewer opened: Comment 1: capture[.]png: [0-9]+ x [0-9]+$'
+focus-dialog '^To-do 1: capture[.]png$'
+wait-log '^Comment image viewer opened: To-do 1: capture[.]png: [0-9]+ x [0-9]+$'
 wait-log '^Comment image viewer zoom: fit '
 button '^Zoom In$' commentImageZoomIn
 wait-log '^Comment image viewer zoom: [0-9]+[.][0-9]+$'
 button '^Close$' commentImageClose
-wait-log '^Comment image viewer closed: Comment 1: capture[.]png$'
-focus-dialog '^Comments$'
+wait-log '^Comment image viewer closed: To-do 1: capture[.]png$'
+focus-dialog '^Open To-dos$'
 button '^Close$' commentsClose
 focus-main
 

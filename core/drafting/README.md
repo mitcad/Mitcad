@@ -1536,9 +1536,8 @@ under `mitcad_testfiles/dwg` and `dwg-2d`, and the DXF files of
 | the R2000 and R2007 files | none can: constraint parameters came with R2010 |
 
 Checked again on 22.12.2026: no DWG or DXF file has been added to
-`mitcad_testfiles` since. The public, MIT-licensed dynamic block samples
-of the ACadSharp library (`samples/dynamic-blocks`, one DWG and one DXF
-per kind: alignment, base point, flip, linear, lookup, point, polar,
+`mitcad_testfiles` since. Public, MIT-licensed dynamic block samples
+(one DWG and one DXF per kind: alignment, base point, flip, linear, lookup, point, polar,
 rotation, visibility and XY parameters) hold none of these kinds either:
 their DXF files have no constraint parameter and no constraint group,
 and the lookup sample lists the properties table class with no object.
@@ -1777,6 +1776,12 @@ its circles' centers for `PDFOSNAP` (`snap/points.rs`, `underlay_near`).
   - Dash patterns (`d`, `/D`): a stroke cut into its dashes, measured in
     the space the pattern is given in.
   What is still not drawn is counted with why (`left_out_note`).
+- `underlay/convert.rs` (mitcad#8119): `convert_pdf` replaces an underlay
+  by entities. The visible area is worked out on the page in millimetres
+  (the page and the clip boundary, a `ClipArea`), paths are cut to it and
+  placed; a run drawn as outlines names the page's paths of its letters
+  (`PdfText::glyphs`), which its `Text` replaces, and `unnamed` when the
+  file does not name them all. `Converted::notes` says what is left out.
 - `render/underlay.rs` draws them: an image as an `ImagePaint` of its
   pen group (the corners, the file as found, the clip ring in the space,
   the adjustments) under its frame (`IMAGEFRAME`, `header.image_frame`),

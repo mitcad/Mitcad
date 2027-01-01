@@ -2,7 +2,7 @@
 //! The finite element results on the reference meshes (mitcad#1335 section
 //! 15, criterion 2, and section 16; mitcad#5180): MitCad's solver run on
 //! the reference mesher's mesh of a body (`tools/mesher-reference/`, the
-//! Netgen tool of section 3, its mesh stored as nodes and tets) and on
+//! development tool of section 3, its mesh stored as nodes and tets) and on
 //! MitCad's own mesh of the same body, the same study on both, so that the
 //! meshers alone are compared.
 //!

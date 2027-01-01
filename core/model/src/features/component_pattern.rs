@@ -84,7 +84,7 @@ use crate::assembly::{Assembly, inverse};
 use crate::datum::{DatumAxis, DatumPlane};
 use crate::fingerprint::Fingerprint;
 use crate::ids::{ComponentUid, FeatureUid, OccurrenceUid};
-use crate::kernel::{Kernel, SymmetricPlane};
+use crate::kernel::{Kernel, KernelError, SymmetricPlane};
 use crate::parameters::ParamId;
 use crate::transform::Transform;
 use mitcad_vec3::dot;
@@ -1078,7 +1078,17 @@ fn contents_of<K: Kernel>(
 ) -> Result<Contents<K::Shape>, String> {
     let mut sources = Vec::new();
     let first = ctx.reads.len();
-    super::envelope::gather(ctx, component, Transform::IDENTITY, &mut sources, 0)?;
+    // The definition's contents, also what a step took out of one placement
+    // of it (mitcad#8216): the copies stay where they are.
+    let none = crate::ended_placements::EndedPlacements::default();
+    super::envelope::gather(
+        ctx,
+        component,
+        Transform::IDENTITY,
+        &mut sources,
+        &none,
+        &[],
+    )?;
     let mut key = Fingerprint::new("mirrored-contents");
     for read in &ctx.reads[first..] {
         read.fingerprint(&mut key, ctx.env.params);
@@ -1213,8 +1223,9 @@ enum ContentSymmetry {
 /// whose letters nearly match across one plane, symmetric about its Z
 /// mid-plane). Contents symmetric about none of them, without bodies, or
 /// that the kernel cannot test about any are reflected in the plane at
-/// right angles to the mirror plane, as before: the test never fails the
-/// feature.
+/// right angles to the mirror plane, as before: the test fails the feature
+/// only where it ran out of memory, which says nothing of the contents
+/// (W-1030).
 ///
 /// With it whether the contents are symmetric about the plane found
 /// (mitcad#5521, [`ContentSymmetry`]). The kernel's test gives a plane up at
@@ -1226,10 +1237,10 @@ fn reflection_axis<K: Kernel>(
     contents: &Contents<K::Shape>,
     original: &Transform,
     normal: [f64; 3],
-) -> (usize, ContentSymmetry) {
+) -> Result<(usize, ContentSymmetry), String> {
     let across = across_axis(original, normal);
     if contents.sources.is_empty() {
-        return (across, ContentSymmetry::Untested);
+        return Ok((across, ContentSymmetry::Untested));
     }
     let tolerance = ctx
         .join_tolerance()
@@ -1251,19 +1262,27 @@ fn reflection_axis<K: Kernel>(
                 ctx.kernel
                     .symmetric_plane(&shape, contents.centre, &normals, tolerance)
             });
-            let Ok(answer) = asked else {
-                return (across, ContentSymmetry::Untested);
+            let answer = match asked {
+                Ok(answer) => answer,
+                Err(error) => {
+                    let error = error.to_string();
+                    return if KernelError::is_out_of_memory(&error) {
+                        Err(error)
+                    } else {
+                        Ok((across, ContentSymmetry::Untested))
+                    };
+                }
             };
             ctx.env.symmetry.keep(key, answer);
             answer
         }
     };
-    match answer.plane.and_then(|i| axes.get(i)) {
+    Ok(match answer.plane.and_then(|i| axes.get(i)) {
         Some(axis) => (*axis, ContentSymmetry::Symmetric),
         None if answer.ran_out => (across, ContentSymmetry::RanOut),
         None if answer.tested => (across, ContentSymmetry::None),
         None => (across, ContentSymmetry::Untested),
-    }
+    })
 }
 
 /// The sources placed in the component's coordinates as one shape: the
@@ -1350,7 +1369,7 @@ pub(crate) fn place_copies<K: Kernel>(
             }
             (Some(plane), None) if plane.about_centre => {
                 let contents = contents_of(ctx, component)?;
-                let (axis, symmetric) = reflection_axis(ctx, &contents, &original, plane.normal);
+                let (axis, symmetric) = reflection_axis(ctx, &contents, &original, plane.normal)?;
                 // Symmetric about none of its own planes: the document
                 // makes it a mirrored component (mitcad#5521), unless one
                 // made for it was deleted by hand (mitcad#5590): then the

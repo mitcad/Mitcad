@@ -167,6 +167,11 @@ impl Drawing {
                     read(text);
                 }
             }
+            // A parameter table's chosen parameters (mitcad#8220), each as
+            // the reference a text would have.
+            for name in sheet.parameter_tables.iter().flat_map(|t| &t.parameters) {
+                read(&reference(name));
+            }
             if let Some(template) = &sheet.template {
                 for field in &template.title_block.fields {
                     read(&field.text);
@@ -215,6 +220,21 @@ impl Drawing {
                     && let Some(text) = annotation.text.as_mut()
                 {
                     change(text);
+                }
+            }
+            // A parameter table's chosen parameters (mitcad#8220): each is
+            // followed as the reference a text would have.
+            for table in &mut sheet.parameter_tables {
+                for name in &mut table.parameters {
+                    let mut text = reference(name);
+                    change(&mut text);
+                    let new = text
+                        .strip_prefix('{')
+                        .and_then(|t| t.strip_suffix('}'))
+                        .and_then(referenced);
+                    if let Some(new) = new {
+                        *name = new.to_owned();
+                    }
                 }
             }
             if let Some(template) = sheet.template.as_mut() {

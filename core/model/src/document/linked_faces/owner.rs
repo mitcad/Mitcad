@@ -90,6 +90,10 @@ pub(super) enum Loss {
     /// A sheet's wall or hole that may have moved, as another one of its
     /// feature did (mitcad#7443, `counted.rs`).
     Wall,
+    /// A component with options did not have the face before, as far as
+    /// anything tells, and its name may be another's now (mitcad#7978,
+    /// `parts.rs`).
+    Untold,
 }
 
 impl Loss {
@@ -127,6 +131,11 @@ impl Loss {
                 "{name}: a hole or wall it uses on {component} has moved or is gone, and which \
                  one it is now could not be told for certain; it stays, marked as broken, until \
                  you edit it and pick the geometry again"
+            ),
+            Self::Untold => format!(
+                "{name}: which face it uses on {component} could not be told for certain, as the \
+                 component was not built with it before this change; it stays, marked as broken, \
+                 until you edit it and pick the geometry again"
             ),
         }
     }

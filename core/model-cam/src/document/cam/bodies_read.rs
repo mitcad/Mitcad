@@ -49,7 +49,9 @@ pub(super) fn reads_setup_bodies(op: &CamOperation, on_lathe: bool) -> bool {
         | OperationKind::HelicalBore { .. }
         | OperationKind::ThreadMill { .. }
         // Its edges are theirs, also when only some are picked.
-        | OperationKind::Deburr { .. } => true,
+        | OperationKind::Deburr { .. }
+        // It keeps clear of what stands over its Top, or follows them.
+        | OperationKind::Texture { .. } => true,
         // Made from their picks, the stock and earlier operations.
         OperationKind::Facing { .. }
         | OperationKind::Drill { .. }
@@ -57,6 +59,7 @@ pub(super) fn reads_setup_bodies(op: &CamOperation, on_lathe: bool) -> bool {
         | OperationKind::RouterEdge { .. }
         | OperationKind::VCarve { .. }
         | OperationKind::VCarveClearance { .. }
+        | OperationKind::Inlay { .. }
         | OperationKind::Trace { .. } => false,
     };
     // A live tool on a lathe cuts the turned part, which is the bodies'.

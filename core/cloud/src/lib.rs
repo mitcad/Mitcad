@@ -93,6 +93,8 @@ pub mod tutorial;
 // The Community library: its tree, catalogue, review states and versions
 // sent and fetched (mitcad#2776).
 pub mod libraries;
+// The 3D views and size tables sent with a library (mitcad#8141).
+mod library_views;
 // Open from the Community: a publication read-only, without an account or a
 // fork (mitcad#2983).
 pub mod community_open;

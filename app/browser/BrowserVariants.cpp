@@ -109,9 +109,14 @@ QString rowText(const DocumentSnapshot& snapshot, const DocumentSnapshot::Occurr
       values = own.first();
     }
   }
-  const QString name = rowName(snapshot, occurrence, number, underFamily);
-  // An em dash between the name and the values.
-  return values.isEmpty() ? name : QStringLiteral("%1 %2 %3").arg(name, QString(QChar(0x2014)), values);
+  QString text = rowName(snapshot, occurrence, number, underFamily);
+  if (!values.isEmpty()) {
+    text += QStringLiteral(" %1 ").arg(QChar(0x2014)) + values; // after an em dash
+  }
+  if (component != nullptr && !component->milestone.isEmpty()) {
+    text += QStringLiteral(" · ") + component->milestone;
+  }
+  return text;
 }
 
 QString familyRowText(const Entry& entry) {

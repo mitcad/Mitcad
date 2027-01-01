@@ -13,7 +13,6 @@
 // spine's ends first took most of the fillet's time (patch 1696,
 // mitcad#1824, mitcad#2065).
 
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -174,6 +173,23 @@ double sill_loss() {
   return sector - 2 * half_disk;
 }
 
+// How many times as long as the control step the fillet may take. Without patch
+// 8661 it takes 57 to 63 times as long, also with the other thread of its core
+// kept busy, which makes both take half as long again (W-655). With it the
+// fillet took a ninth of that time in a trial (W-661).
+constexpr double kMostControls = 25.0;
+constexpr int kControlRuns = 5; // on each side of the fillet
+
+// The seconds of the control step, the building of the ring with its windows
+// (booleans, no fillet), on average over kControlRuns.
+double control_seconds() {
+  const auto start = mitcad::test_time::WorkClock::now();
+  for (int i = 0; i < kControlRuns; ++i) {
+    CHECK(!ring_with_windows().IsNull());
+  }
+  return (mitcad::test_time::WorkClock::now() - start).count() / kControlRuns;
+}
+
 void test_windows_sills_rounded_away() {
   const TopoDS_Shape body = ring_with_windows();
   const std::vector<TopoDS_Edge> edges = window_edges(body);
@@ -182,18 +198,24 @@ void test_windows_sills_rounded_away() {
   for (const TopoDS_Edge& e : edges) {
     fillet.Add(kRound, e);
   }
-  const auto start = std::chrono::steady_clock::now();
+  const double control_before = control_seconds();
+  const auto start = mitcad::test_time::WorkClock::now();
   try {
     OCC_CATCH_SIGNALS
     fillet.Build();
   } catch (const Standard_Failure& e) {
     std::printf("fillet threw: %s\n", e.what());
   }
-  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-  std::printf("fillet: %.2f s\n", seconds);
-  // (About 3 s with patch 1696, 21 to 34 s without it: the tries over the
-  // unbounded faces walked and approximated past the spine's ends in vain.)
-  CHECK(mitcad::test_time::within(seconds, 15.0, "the fillet"));
+  const double seconds = (mitcad::test_time::WorkClock::now() - start).count();
+  const double control = 0.5 * (control_before + control_seconds());
+  std::printf("fillet: %.2f s, the control step %.3f s, %.1f times as long (under %g wanted)\n", seconds, control,
+              seconds / control, kMostControls);
+  // (Patches 1696, 8373 and 8661 take repeated work out of this fillet. Its processor
+  // time says little of that work by itself: the same work took 5.5 s alone and
+  // 16 s on a full node, so it is held against a control step on both sides of
+  // it, W-655. Not times MITCAD_TEST_TIME_SCALE: a slower machine is slower for
+  // both.)
+  CHECK(seconds < kMostControls * control);
   CHECK(fillet.IsDone());
   if (!fillet.IsDone()) {
     return;

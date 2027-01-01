@@ -139,6 +139,84 @@ void test_rounding_ending_where_a_seam_ends_at_an_angle() {
   }
 }
 
+// The roundings below are each made on a body of their own: before port patch 8253 a build
+// that succeeded shared its vertices with the body given and could leave them a wider
+// tolerance, which decided where the next one ended (mitcad#7968).
+TopoDS_Shape made_alone(bool conical, double degrees, const char* which) {
+  const TopoDS_Shape body = boss_with_channelled_web(conical, degrees);
+  if (body.IsNull()) {
+    return body;
+  }
+  CHECK(port::valid(body));
+  const auto rim = port::edges_where(body, [](const gp_Pnt& p) {
+    return std::abs(p.Y() - kChannel) < 1e-6 && std::abs(p.Z() - kTop) < 1e-6 && p.X() > 15.0;
+  });
+  const auto upright = port::edges_where(body, [](const gp_Pnt& p) {
+    return std::abs(p.Y() - kChannel) < 1e-6 && p.X() < 15.0 && p.Z() > 4.0 && p.Z() < kTop - 1.0;
+  });
+  CHECK(rim.size() == 1);
+  CHECK(upright.size() == 1);
+  if (rim.size() != 1 || upright.size() != 1) {
+    return TopoDS_Shape();
+  }
+  std::vector<TopoDS_Edge> edges;
+  for (const char* c = which; *c != '\0'; ++c) {
+    edges.push_back(*c == 'r' ? rim[0] : upright[0]);
+  }
+  return port::rounded(body, edges, kRadius);
+}
+
+// `which`: r the rim, u the upright edge, in the order given. `x`: how far the seam
+// ends past the angle `from` (radians), in mm along the circle of radius `r`.
+void check_alone(bool conical, double from, double r, double x, const char* which, double wanted) {
+  const double       degrees = (from + x / r) * 180.0 / kPi;
+  const TopoDS_Shape result  = made_alone(conical, degrees, which);
+  const double       volume  = result.IsNull() ? 0.0 : port::volume_of(result);
+  std::printf("%s boss, the seam %.8f mm past %.4f degrees, %s rounded: volume %.6f, wanted %.4f, tolerance %.8f\n",
+              conical ? "conical" : "round", x, from * 180.0 / kPi, which, volume, wanted,
+              result.IsNull() ? 0.0 : port::max_tolerance(result));
+  CHECK(!result.IsNull());
+  if (result.IsNull()) {
+    return;
+  }
+  CHECK(port::valid(result));
+  CHECK(port::count_of(result, TopAbs_SOLID) == 1);
+  CHECK(std::abs(volume - wanted) <= 1e-3);
+}
+
+// The seam ends where the rim's contact does, at y = 6.5 of the web's top circle: the
+// limit of 10 tolapp3d, 0.001 mm, within which it is taken to end at the contact's
+// point, a case inside and one outside before the contact. As far past it the limit is not
+// asked: the contact lies on the edge that ends at the corner. And at 40.5 degrees,
+// 0.0073 mm before it. The cone's circle has the radius 9.6 there.
+void test_a_seam_ending_beside_the_rims_contact() {
+  const double round = std::asin(0.65);
+  for (const double x : {-0.0073, -0.00105, -0.00095, 0.00095, 0.00105}) {
+    check_alone(false, round, 10.0, x, "r", 10354.4177);
+    check_alone(false, round, 10.0, x, "ru", 10363.7008);
+    check_alone(false, round, 10.0, x, "ur", 10363.7008);
+  }
+  const double cone = std::asin(6.5 / 9.6);
+  for (const double x : {-0.00105, -0.00095}) {
+    check_alone(true, cone, 9.6, x, "r", 10278.9503);
+    check_alone(true, cone, 9.6, x, "ru", 10287.7974);
+  }
+}
+
+// The seam ends where the upright edge's contact does, at asin(3.5 / 11.5) of the
+// round boss. Within 10 Precision::Confusion(), 0.000001 mm, the arc run on ends at the
+// seam's end. So it does while the rounding's cut, which leaves the arc along it at the
+// contact, is within 1e-9 mm of the seam's end, up to 0.000051 here: the arc's piece and
+// the cut share no vertex, and up to 0.000016 the web's top was not valid (W-322).
+void test_a_seam_ending_beside_the_upright_edges_contact() {
+  const double contact = std::asin(3.5 / 11.5);
+  for (const double x : {0.0000007, 0.0000013, 0.000005, 0.00001, 0.00004, 0.00006}) {
+    check_alone(false, contact, 10.0, x, "u", 10379.7223);
+  }
+}
+
 } // namespace
 
 MITCAD_PORT_TEST("7846", test_rounding_ending_where_a_seam_ends_at_an_angle);
+MITCAD_PORT_TEST("7846", test_a_seam_ending_beside_the_rims_contact);
+MITCAD_PORT_TEST("7846", test_a_seam_ending_beside_the_upright_edges_contact);

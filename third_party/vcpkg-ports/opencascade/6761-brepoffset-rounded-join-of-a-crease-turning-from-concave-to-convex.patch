@@ -902,9 +902,9 @@ index 3b2c0f1d..61b18e62 100644
 +++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
 @@ -120,6 +120,7 @@
  #include <BOPTools_AlgoTools.hxx>
++#include <NCollection_LinearVector.hxx>
  
  #include <algorithm>
-+#include <cstddef>
  #include <cstdio>
  #include <utility>
  #include <vector>
@@ -1059,19 +1059,19 @@ index 3b2c0f1d..61b18e62 100644
 +//            <theTo>: the range of the edge without ends in a wall.
 +//=======================================================================
 +template <class Vanishes>
-+static void TurnsOfEdge(const TopoDS_Edge&   theE,
-+                        const TopoDS_Face&   theF1,
-+                        const TopoDS_Face&   theF2,
-+                        const double         theOffset,
-+                        const bool           theIsClosed,
-+                        const Vanishes&      theVanishes,
-+                        const bool           theIsTraced,
-+                        std::vector<double>& theTurns,
-+                        double&              theFrom,
-+                        double&              theTo,
-+                        bool&                theIsLeft)
++static void TurnsOfEdge(const TopoDS_Edge&                theE,
++                        const TopoDS_Face&                theF1,
++                        const TopoDS_Face&                theF2,
++                        const double                      theOffset,
++                        const bool                        theIsClosed,
++                        const Vanishes&                   theVanishes,
++                        const bool                        theIsTraced,
++                        NCollection_LinearVector<double>& theTurns,
++                        double&                           theFrom,
++                        double&                           theTo,
++                        bool&                             theIsLeft)
 +{
-+  theTurns.clear();
++  theTurns.Clear();
 +  theIsLeft                    = false;
 +  constexpr int THE_NB_SAMPLES = 32;
 +
@@ -1100,14 +1100,14 @@ index 3b2c0f1d..61b18e62 100644
 +  theFrom = aF;
 +  theTo   = aL;
 +  // The sine along the edge.
-+  std::vector<std::pair<double, double>> aSines;
++  NCollection_LinearVector<std::pair<double, double>> aSines;
 +  for (int i = 0; i <= THE_NB_SAMPLES; ++i)
 +  {
 +    const double aT = aF + (aL - aF) * i / THE_NB_SAMPLES;
 +    double       aSin = 0., aDot = 0.;
 +    if (aTurnAt(aT, aSin, aDot) && aSin != 0.)
 +    {
-+      aSines.emplace_back(aT, aSin);
++      aSines.EmplaceAppend(aT, aSin);
 +    }
 +  }
 +  // Where it comes nearest to zero between two samples it may go past it and
@@ -1115,12 +1115,11 @@ index 3b2c0f1d..61b18e62 100644
 +  // it there (golden section, ended at the first point past zero). Up to the
 +  // edge's own ends: a sample that is zero, as at a corner where the crease
 +  // fades out, is not among them, and a turn beside it would be missed.
-+  const std::size_t aNbSines = aSines.size();
++  const std::size_t aNbSines = aSines.Size();
 +  for (std::size_t i = 0; i < aNbSines; ++i)
 +  {
 +    const std::pair<double, double> aHere  = aSines[i];
-+    const double                    aSide  = aHere.second > 0. ? 1. : -1.;
-+    const double                    aLeast = aHere.second * aSide;
++    const double                    aSide  = aHere.second > 0. ? 1. : -1., aLeast = aHere.second * aSide;
 +    if ((i > 0 && aSines[i - 1].second * aSide < aLeast) || (i + 1 < aNbSines && aSines[i + 1].second * aSide < aLeast))
 +    {
 +      continue;
@@ -1136,7 +1135,7 @@ index 3b2c0f1d..61b18e62 100644
 +      const int aPast = aS[0] * aSide < 0. ? 0 : (aS[1] * aSide < 0. ? 1 : -1);
 +      if (aPast >= 0)
 +      {
-+        aSines.emplace_back(aT[aPast], aS[aPast]);
++        aSines.EmplaceAppend(aT[aPast], aS[aPast]);
 +        break;
 +      }
 +      if (aS[0] * aSide <= aS[1] * aSide)
@@ -1183,32 +1182,35 @@ index 3b2c0f1d..61b18e62 100644
 +        // turn, the sine times the offset apart, are not one point)
 +        return;
 +      }
-+      theTurns.push_back(aRoot);
++      theTurns.Append(aRoot);
 +    }
 +    aPrevT   = aT;
 +    aPrevSin = aSin;
 +  }
 +  // The ends in another face's wall.
-+  std::size_t aNbFirst = theTurns.size(), aNbLast = theTurns.size();
++  std::size_t aNbFirst = theTurns.Size(), aNbLast = theTurns.Size();
 +  for (; !theIsClosed && aNbFirst > 0 && !theVanishes(theTurns[aNbFirst - 1], true); --aNbFirst)
 +  {
 +  }
-+  for (; !theIsClosed && aNbLast > 0 && !theVanishes(theTurns[theTurns.size() - aNbLast], false); --aNbLast)
++  for (; !theIsClosed && aNbLast > 0 && !theVanishes(theTurns[theTurns.Size() - aNbLast], false); --aNbLast)
 +  {
 +  }
 +  if (!theIsClosed && (aNbFirst > 0 || aNbLast > 0))
 +  {
-+    if (aNbFirst + aNbLast > theTurns.size())
++    if (aNbFirst + aNbLast > theTurns.Size())
 +    {
 +      // (nothing of the edge is left between them)
-+      theTurns.clear();
++      theTurns.Clear();
 +      return;
 +    }
 +    theIsLeft = true;
 +    theFrom = aNbFirst > 0 ? theTurns[aNbFirst - 1] : aF;
-+    theTo   = aNbLast > 0 ? theTurns[theTurns.size() - aNbLast] : aL;
-+    theTurns.erase(theTurns.end() - static_cast<std::ptrdiff_t>(aNbLast), theTurns.end());
-+    theTurns.erase(theTurns.begin(), theTurns.begin() + static_cast<std::ptrdiff_t>(aNbFirst));
++    theTo   = aNbLast > 0 ? theTurns[theTurns.Size() - aNbLast] : aL;
++    theTurns.Resize(theTurns.Size() - aNbLast);
++    if (aNbFirst > 0)
++    {
++      theTurns.Erase(0, aNbFirst);
++    }
 +    if (theIsTraced)
 +    {
 +      std::fprintf(stderr, "offset crease: %d turns at the first and %d at the last end of an edge lie in another face's wall: left whole there\n",
@@ -1254,24 +1256,24 @@ index 3b2c0f1d..61b18e62 100644
 +    }
 +    return isSame;
 +  };
-+  while (!theTurns.empty() && theFrom == aF && isTurnOfEnd(theTurns.front(), aF))
++  while (!theTurns.IsEmpty() && theFrom == aF && isTurnOfEnd(theTurns.First(), aF))
 +  {
-+    theTurns.erase(theTurns.begin());
++    theTurns.Erase(0);
 +    theIsLeft = true;
 +  }
-+  while (!theTurns.empty() && theTo == aL && isTurnOfEnd(theTurns.back(), aL))
++  while (!theTurns.IsEmpty() && theTo == aL && isTurnOfEnd(theTurns.Last(), aL))
 +  {
-+    theTurns.pop_back();
++    theTurns.EraseLast();
 +    theIsLeft = true;
 +  }
 +  // Two turns, or a turn and the edge's end, that are one point (the vertices
 +  // would be): the piece between goes with those beside it.
-+  for (bool isChanged = true; isChanged && !theTurns.empty();)
++  for (bool isChanged = true; isChanged && !theTurns.IsEmpty();)
 +  {
 +    isChanged = false;
-+    for (std::size_t i = theIsClosed ? 1 : 0; i <= theTurns.size() && !isChanged; ++i)
++    for (std::size_t i = theIsClosed ? 1 : 0; i <= theTurns.Size() && !isChanged; ++i)
 +    {
-+      const bool isFirst = i == 0, isLast = i == theTurns.size();
++      const bool isFirst = i == 0, isLast = i == theTurns.Size();
 +      if (theIsClosed && isLast)
 +      {
 +        break;
@@ -1285,13 +1287,11 @@ index 3b2c0f1d..61b18e62 100644
 +      }
 +      if (isLast)
 +      {
-+        theTurns.pop_back();
++        theTurns.EraseLast();
 +      }
 +      else
 +      {
-+        const std::size_t aFrom = isFirst ? 0 : i - 1;
-+        theTurns.erase(theTurns.begin() + static_cast<std::ptrdiff_t>(aFrom),
-+                       theTurns.begin() + static_cast<std::ptrdiff_t>(i + 1));
++        theTurns.Erase(isFirst ? 0 : i - 1, i + 1);
 +      }
 +      isChanged = true;
 +      theIsLeft = true;
@@ -1342,9 +1342,9 @@ index 3b2c0f1d..61b18e62 100644
 +      aOffsetOf.Bind(aTaken, pOff != nullptr ? *pOff : myOffset);
 +    }
 +  }
-+  BRep_Builder                   aBB;
-+  occ::handle<BRepTools_ReShape> aReShape = new BRepTools_ReShape();
-+  std::vector<double>            aTurns;
++  BRep_Builder                     aBB;
++  occ::handle<BRepTools_ReShape>   aReShape = new BRepTools_ReShape();
++  NCollection_LinearVector<double> aTurns;
 +  for (int i = 1; i <= aEF.Extent(); ++i)
 +  {
 +    const NCollection_List<TopoDS_Shape>& aLF = aEF(i);
@@ -1438,7 +1438,7 @@ index 3b2c0f1d..61b18e62 100644
 +      }
 +      return aLargest > 0. ? ChFiDS_Convex : (aLargest < 0. ? ChFiDS_Concave : ChFiDS_Other);
 +    };
-+    if (aTurns.empty())
++    if (aTurns.IsEmpty())
 +    {
 +      const ChFiDS_TypeOfConcavity aKind = isLeft && aTo > aFrom ? aKindOf(aFrom, aTo) : ChFiDS_Other;
 +      if (aKind != ChFiDS_Other)
@@ -1456,9 +1456,9 @@ index 3b2c0f1d..61b18e62 100644
 +    aBB.MakeCompound(aPieces);
 +    TopoDS_Vertex aV0 = aVF1;
 +    double        aT0 = aF;
-+    for (std::size_t k = 0; k <= aTurns.size(); ++k)
++    for (std::size_t k = 0; k <= aTurns.Size(); ++k)
 +    {
-+      const bool    isLast = k == aTurns.size();
++      const bool    isLast = k == aTurns.Size();
 +      const double  aT1    = isLast ? aL : aTurns[k];
 +      TopoDS_Vertex aV1    = aVL;
 +      if (!isLast)

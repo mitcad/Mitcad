@@ -37,26 +37,28 @@ struct Column {
 };
 
 const std::array<Column, 9> kColumns{{
-    {"carbide_vc", QT_TRANSLATE_NOOP("CamCuttingDataPage", "Carbide end mill\nm/min"),
-     QT_TRANSLATE_NOOP("CamCuttingDataPage", "A carbide end mill's cutting speed")},
-    {"carbide_fz10", QT_TRANSLATE_NOOP("CamCuttingDataPage", "Chip load\nat 10 mm"),
-     QT_TRANSLATE_NOOP("CamCuttingDataPage", "A 10 mm carbide end mill's chip load per tooth (mm); smaller and "
-                                             "larger tools are scaled from it")},
-    {"hss_vc", QT_TRANSLATE_NOOP("CamCuttingDataPage", "HSS end mill\nm/min"),
-     QT_TRANSLATE_NOOP("CamCuttingDataPage", "An HSS end mill's cutting speed; an HSS-Co one's is 1.15 times it")},
-    {"hss_fz10", QT_TRANSLATE_NOOP("CamCuttingDataPage", "Chip load\nat 10 mm"),
-     QT_TRANSLATE_NOOP("CamCuttingDataPage", "A 10 mm HSS end mill's chip load per tooth (mm)")},
-    {"carbide_drill_vc", QT_TRANSLATE_NOOP("CamCuttingDataPage", "Carbide drill\nm/min"),
-     QT_TRANSLATE_NOOP("CamCuttingDataPage", "A carbide drill's cutting speed")},
-    {"carbide_drill_f10", QT_TRANSLATE_NOOP("CamCuttingDataPage", "Feed per rev\nat 10 mm"),
-     QT_TRANSLATE_NOOP("CamCuttingDataPage", "A 10 mm carbide drill's feed per revolution (mm); other sizes "
-                                             "are scaled from it")},
-    {"hss_drill_vc", QT_TRANSLATE_NOOP("CamCuttingDataPage", "HSS drill\nm/min"),
-     QT_TRANSLATE_NOOP("CamCuttingDataPage", "An HSS or HSS-Co drill's cutting speed")},
-    {"hss_drill_f10", QT_TRANSLATE_NOOP("CamCuttingDataPage", "Feed per rev\nat 10 mm"),
-     QT_TRANSLATE_NOOP("CamCuttingDataPage", "A 10 mm HSS drill's feed per revolution (mm)")},
-    {"tap_vc", QT_TRANSLATE_NOOP("CamCuttingDataPage", "HSS tap\nm/min"),
-     QT_TRANSLATE_NOOP("CamCuttingDataPage", "An HSS tap's cutting speed; its feed is its pitch")},
+    {"carbide_vc", QT_TRANSLATE_NOOP("mitcad::CamCuttingDataPage", "Carbide end mill\nm/min"),
+     QT_TRANSLATE_NOOP("mitcad::CamCuttingDataPage", "A carbide end mill's cutting speed")},
+    {"carbide_fz10", QT_TRANSLATE_NOOP("mitcad::CamCuttingDataPage", "Chip load\nat 10 mm"),
+     QT_TRANSLATE_NOOP("mitcad::CamCuttingDataPage",
+                       "A 10 mm carbide end mill's chip load per tooth (mm); smaller and larger tools are scaled "
+                       "from it")},
+    {"hss_vc", QT_TRANSLATE_NOOP("mitcad::CamCuttingDataPage", "HSS end mill\nm/min"),
+     QT_TRANSLATE_NOOP("mitcad::CamCuttingDataPage",
+                       "An HSS end mill's cutting speed; an HSS-Co one's is 1.15 times it")},
+    {"hss_fz10", QT_TRANSLATE_NOOP("mitcad::CamCuttingDataPage", "Chip load\nat 10 mm"),
+     QT_TRANSLATE_NOOP("mitcad::CamCuttingDataPage", "A 10 mm HSS end mill's chip load per tooth (mm)")},
+    {"carbide_drill_vc", QT_TRANSLATE_NOOP("mitcad::CamCuttingDataPage", "Carbide drill\nm/min"),
+     QT_TRANSLATE_NOOP("mitcad::CamCuttingDataPage", "A carbide drill's cutting speed")},
+    {"carbide_drill_f10", QT_TRANSLATE_NOOP("mitcad::CamCuttingDataPage", "Feed per rev\nat 10 mm"),
+     QT_TRANSLATE_NOOP("mitcad::CamCuttingDataPage",
+                       "A 10 mm carbide drill's feed per revolution (mm); other sizes are scaled from it")},
+    {"hss_drill_vc", QT_TRANSLATE_NOOP("mitcad::CamCuttingDataPage", "HSS drill\nm/min"),
+     QT_TRANSLATE_NOOP("mitcad::CamCuttingDataPage", "An HSS or HSS-Co drill's cutting speed")},
+    {"hss_drill_f10", QT_TRANSLATE_NOOP("mitcad::CamCuttingDataPage", "Feed per rev\nat 10 mm"),
+     QT_TRANSLATE_NOOP("mitcad::CamCuttingDataPage", "A 10 mm HSS drill's feed per revolution (mm)")},
+    {"tap_vc", QT_TRANSLATE_NOOP("mitcad::CamCuttingDataPage", "HSS tap\nm/min"),
+     QT_TRANSLATE_NOOP("mitcad::CamCuttingDataPage", "An HSS tap's cutting speed; its feed is its pitch")},
 }};
 
 constexpr int kMaterialRole = Qt::UserRole + 1;

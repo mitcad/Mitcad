@@ -47,7 +47,7 @@ group of its own in the crate's `tests/<group>/main.rs`
 | `files-formats` | `core.model.files-formats` | glTF and .serp files, animated USDZ and its explode views, URDF (mitcad#2867) |
 | `files-designs` | `core.model.files-designs` | Design comparison and tables in it, Reorient Design, a sketch's points in its DXF, the reporters' designs (mitcad#2867) |
 | `build-frames` | `core.model.build-frames` | BUILD: frames, placement, closing, sides and ends, junctions |
-| `build-timber` | `core.model.build-timber` | BUILD: timber, wall bearings and splices, fasteners, profiled boards, the cut list, bound lengths, library sources |
+| `build-timber` | `core.model.build-timber` | BUILD: timber, wall bearings and splices, fasteners, profiled boards, the cut list, bound lengths, library sources; single functions of all of BUILD's planning (`planning_tests/`) |
 | `imports` | `core.model.imports` | The imports' tests that need the api (mitcad#831): the `.ipt` reader's test designs replayed by the import, the IFC import's property set levels, the `.solidcraft` import's contact sets, motion studies and motion links |
 | `cam` | `core.model.cam` | CAM (mitcad#1013): setups, operations, machines and tool libraries, toolpaths from faces, profiles and points, out-of-date marks, G-code in millimetres and inches, the design file's `cam` section, the machine library's files |
 | `lightest` | `core.fea.lightest.*` | The search for the lightest shape and print (mitcad#6645) against closed solutions: it solves studies through the model, so it is not among the solver's own tests (`core/fea`), and it needs no api |
@@ -97,9 +97,12 @@ group of its own in the crate's `tests/<group>/main.rs`
   their code in `core/model-cam` (`core.model_cam`); the sketch's beside its
   code in `core/sketch` (`core.sketch`).
 - BUILD: through the api into `build-frames` or `build-timber`; BUILD's
-  planning itself lives in `core/model-build`, which has no tests of its
-  own (import `mitcad_model_build::prelude::*` for `part_info`,
-  `build_junctions` and the other BUILD methods).
+  planning itself lives in `core/model-build`, which has no test binary
+  (import `mitcad_model_build::prelude::*` for `part_info`,
+  `build_junctions` and the other BUILD methods). A test of one of its
+  functions without a document: into `build-timber/src/planning_tests/`,
+  piping's and mounts' too, in the file of the function's module; what is
+  private there comes from `mitcad_model_build::internal`.
 - An import's test: beside the import (its crate under `core/import-*`,
   `core/ipt`) when it checks what the import made through the model's
   own types (the report, `Document`'s features, parameters, bodies and
@@ -139,7 +142,8 @@ group of its own in the crate's `tests/<group>/main.rs`
 - A crate without tests of its own sets `test = false` in its `[lib]`
   and has no ctest, so that a change in the model does not build and
   link an empty test binary for it (mitcad#831); its first test removes
-  that line and adds its `mitcad_cargo_test` line.
+  that line and adds its `mitcad_cargo_test` line. (Not
+  `core/model-build`: its tests go into the crates here, as above.)
 
 The tests name the model as `mitcad_model::…`, the drawing crate as
 `mitcad_model_drawing::…` and the api as `mitcad_model_api::…`

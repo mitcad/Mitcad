@@ -192,6 +192,16 @@ void heightTests() {
   EXPECT_INCHES(cam::machinePositionText(-50.8, kIn), "-2 in");
   EXPECT_TEXT(cam::stockSizeText(101.6004, kMm), "101.6 mm");
   EXPECT_INCHES(cam::stockSizeText(101.6004, kIn), "4 in");
+  // Round bar's start (GitHub #2061): a box 30 x 40 across needs 50, one
+  // of 30 x 10 the hundredth over 31.6228, never under it.
+  const cam::RoundBar upright = cam::smallestRoundBar({30.0, 40.0, 100.0}, QStringLiteral("z"));
+  EXPECT_TEXT(cam::heightFieldText(upright.diameter, kMm), "50 mm");
+  EXPECT_TEXT(cam::heightFieldText(upright.length, kMm), "100 mm");
+  EXPECT_TEXT(cam::heightFieldText(upright.topOffset, kMm), "0 mm");
+  const cam::RoundBar lying = cam::smallestRoundBar({30.0, 40.0, 10.0}, QStringLiteral("y"));
+  EXPECT_TEXT(cam::heightFieldText(lying.diameter, kMm), "31.63 mm");
+  EXPECT_TEXT(cam::heightFieldText(lying.length, kMm), "40 mm");
+  EXPECT_TEXT(cam::heightFieldText(lying.topOffset, kMm), "10.815 mm");
   EXPECT_TEXT(cam::originZTooltip(kMm),
               "The Z the work zero's place has: 0 makes it Z 0; -50 puts Z 0 50 mm in front of it");
   EXPECT_TEXT(cam::originZTooltip(QString()),

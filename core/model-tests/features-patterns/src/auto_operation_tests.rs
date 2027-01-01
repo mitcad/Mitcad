@@ -459,3 +459,30 @@ fn two_sides_cut_when_either_side_starts_inside() {
     assert_eq!(auto_of(&mut doc, &circle, symmetric, above.clone()), join);
     assert_eq!(auto_of(&mut doc, &circle, sides(10.0, 30.0), above), join);
 }
+
+/// A start whose extrusion runs out of memory refuses the preview, as a contact
+/// test does (W-1034): passed over, it left the start inside the plate out,
+/// and Join was suggested for a Cut. Once the memory is there it says Cut.
+#[test]
+fn a_start_out_of_memory_refuses_the_preview() {
+    let mut doc = Document::new(MockKernel::default());
+    let (plate, circle) = plate_and_circle(&mut doc);
+    // Every extrusion after the tool's own contact test: the starts.
+    *doc.kernel().on_call.borrow_mut() = Some((
+        "extrude_feature",
+        Box::new(|kernel: &MockKernel| {
+            if kernel.count("tool_contacts") > 0 {
+                kernel.extrusions_out_of_memory.set(1);
+            }
+        }),
+    ));
+    let def = extrude(circle.0, &[&circle.1], -5.0, "new_body", &[]);
+    let command = json!({"cmd": "add_feature", "def": def, "auto_operation": true});
+    let error = doc.preview(&command.to_string()).unwrap_err().to_string();
+    assert!(error.contains("out of memory"), "{error}");
+    *doc.kernel().on_call.borrow_mut() = None;
+    assert_eq!(
+        auto_of(&mut doc, &circle, distance(-5.0), None),
+        json!({"operation": "cut", "objects": [plate.to_string()]})
+    );
+}

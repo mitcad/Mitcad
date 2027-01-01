@@ -1,0 +1,163 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A hole's mouth across two slight ridges beside its axis, or a boss's foot across two such
+valleys, is chamfered as one contour without a loop in the bevel's contact on the wall
+(W-293, after 7267, 7979 and 7956).
+
+The case: a hole of radius 12 down through a flat strip between two slopes that fall by 5
+degrees, the ridges 12.1 degrees from the strip's middle on the wall, all of its mouth
+chamfered by 0.5. So slight a ridge a mouth's contour runs on over. The body was not valid
+with the hole's seam at 30 to 105, 150, 200 or 270 degrees: the wall's outline crossed itself.
+
+The cause. The strip's bevel is a cone's piece. It ends where its contact on the top, 12.5
+from the axis, reaches the ridge, and that is 0.103 mm before the edge does, 12 from the axis.
+(With the ridge through the axis, as in 7979's cases, both reach it at once.) The slope's
+bevel is walked from there, and its guide has the vertex, with the turn of 4.9 degrees,
+0.103 after its start. ChFi3d_PerformElSpine then removes the vertex's knot, as the guide
+moves by less than a hundredth of the chamfer's distance for it: the whole turn was made
+in that 0.103, with a curvature of 6.3. A contact at the distance d from the guide goes
+backwards from a curvature of 1 / d on, here 2. The contact on the wall made a loop of 0.07.
+ChFi3d_TurnGuideAtKinks, which turns a guide within the chamfer's distance, comes after that
+and finds no angle left; it would not go beyond a quarter of the 0.103 either.
+
+- ChFi3d_BendGuideBesideShortEnd, new, before the knots are removed: where the first or the
+  last vertex of a chamfer's guide at which it turns lies nearer to the guide's end than the
+  turn's bend must be long, the whole turn is made on the vertex's other side. The guide goes
+  on in the direction it comes with and is bent into the next edge, by 7979's polynomial
+  (ChFi3d_BendRationalGuideEnd) over 7979's length (ChFi3d_RationalBendLength), at which the
+  curvature stays within half of what the contacts allow. In the case that is 0.34 mm and a
+  curvature of 1.02.
+
+The limits. The bend's length needed, 8 a d for a turn by the angle a, is held against the
+0.103: from 1.5 to 1.6 degrees on the turn is moved, and with less the guide is as before. It is
+not moved where the length is more than half of the way to the next vertex or the guide's other
+end, which may be bent as well. The turns taken are those of ChFi3d_TurnGuideAtKinks, 1e-5 rad
+to 45 degrees. From 5.8 degrees on the two edges are no longer one contour. Roundings, and
+closed guides without an analytic piece, are as before.
+
+Tests, cases and measurements:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8293.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -10872,6 +10872,100 @@
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_BendGuideBesideShortEnd
++// purpose  : Where a chamfer's guide BS turns by an angle at a vertex that
++//            lies nearer to one of its ends than the bend there must be long
++//            (ChFi3d_RationalBendLength), makes the whole turn on the other
++//            side of the vertex: the guide keeps the direction it has on the
++//            short side and is bent into the next edge over the length needed,
++//            as at an end beside an analytic piece
++//            (ChFi3d_BendRationalGuideEnd). Such a piece ends short of its
++//            edge where its contact on the top reaches a ridge before the edge
++//            does, at a hole's mouth across a ridge beside its axis. The
++//            vertex's knot was then removed within the deformation allowed,
++//            the turn made in the 0.1 mm up to it with a curvature of 6, and
++//            from 1 over the chamfer's distance on the contact goes backwards
++//            (W-293). PieceDeb and PieceFin are the pieces beside the guide's
++//            ends. Left as it is where the turn needs more than half of the way
++//            to the next vertex or end, which may be bent too.
++//=======================================================================
++
++static void ChFi3d_BendGuideBesideShortEnd(occ::handle<Geom_BSplineCurve>&     BS,
++                                           const double                        Distance,
++                                           const occ::handle<ChFiDS_SurfData>& PieceDeb,
++                                           const occ::handle<ChFiDS_SurfData>& PieceFin)
++{
++  for (const bool atStart : {true, false})
++  {
++    // The vertex nearest to this end, and the next one or the other end.
++    const int aDeg = BS->Degree(), aNbKnots = BS->NbKnots(), aStep = atStart ? 1 : -1;
++    int       iv   = atStart ? 2 : aNbKnots - 1;
++    while (iv > 1 && iv < aNbKnots && BS->Multiplicity(iv) < aDeg)
++    {
++      iv += aStep;
++    }
++    if (iv <= 1 || iv >= aNbKnots)
++    {
++      return; // (none)
++    }
++    int in = iv + aStep;
++    while (in > 1 && in < aNbKnots && BS->Multiplicity(in) < aDeg)
++    {
++      in += aStep;
++    }
++    const double aFirst = BS->FirstParameter(), aLast = BS->LastParameter(), aW = BS->Knot(iv);
++    const double aShort = atStart ? aW - aFirst : aLast - aW;
++    const double aRoom  = 0.5 * std::abs(BS->Knot(in) - aW);
++    gp_Pnt       aP;
++    gp_Vec       aT[2];
++    BS->LocalD1(aW, iv - 1, iv, aP, aT[0]);
++    BS->LocalD1(aW, iv, iv + 1, aP, aT[1]);
++    // (The angles that ChFi3d_TurnGuideAtKinks takes for a turn.)
++    if (aT[0].Magnitude() <= gp::Resolution() || aT[1].Magnitude() <= gp::Resolution()
++        || aT[0].Angle(aT[1]) <= 1.e-5 || aT[0].Angle(aT[1]) >= 0.25 * M_PI)
++    {
++      continue;
++    }
++    occ::handle<Geom_BSplineCurve> aPart[2];
++    for (int k = 0; k < 2; k++)
++    {
++      aPart[k] = occ::down_cast<Geom_BSplineCurve>(BS->Copy());
++      aPart[k]->Segment(k == 0 ? aFirst : aW, k == 0 ? aW : aLast);
++    }
++    const int    kl    = atStart ? 1 : 0; // the long side
++    const gp_Vec aTurn = aT[1 - kl];
++    const double aNeed = ChFi3d_RationalBendLength(aPart[kl], atStart, aP, aTurn, Distance, atStart ? PieceDeb : PieceFin);
++    if (aNeed <= aShort || aNeed > aRoom)
++    {
++      continue;
++    }
++    ChFi3d_BendRationalGuideEnd(aPart[kl], atStart, aP, aTurn, aNeed);
++    aPart[1 - kl]->IncreaseDegree(aPart[kl]->Degree());
++
++    // The two sides are one curve again, the vertex a knot of it as before.
++    const int                  n0 = aPart[0]->NbPoles(), n1 = aPart[1]->NbPoles();
++    const int                  m0 = aPart[0]->NbKnots(), m1 = aPart[1]->NbKnots();
++    NCollection_Array1<gp_Pnt> aPoles(1, n0 + n1 - 1);
++    NCollection_Array1<double> aWeights(1, n0 + n1 - 1);
++    NCollection_Array1<double> aKnots(1, m0 + m1 - 1);
++    NCollection_Array1<int>    aMults(1, m0 + m1 - 1);
++    const double               aScale = aPart[0]->Weight(n0) / aPart[1]->Weight(1);
++    for (int i = 1; i < n0 + n1; i++)
++    {
++      aPoles(i)   = i <= n0 ? aPart[0]->Pole(i) : aPart[1]->Pole(i - n0 + 1);
++      aWeights(i) = i <= n0 ? aPart[0]->Weight(i) : aScale * aPart[1]->Weight(i - n0 + 1);
++    }
++    for (int i = 1; i < m0 + m1; i++)
++    {
++      aKnots(i) = i <= m0 ? aPart[0]->Knot(i) : aPart[1]->Knot(i - m0 + 1);
++      aMults(i) = i <= m0 ? aPart[0]->Multiplicity(i) : aPart[1]->Multiplicity(i - m0 + 1);
++    }
++    aMults(m0) = aPart[kl]->Degree();
++    BS         = new Geom_BSplineCurve(aPoles, aWeights, aKnots, aMults, aPart[kl]->Degree());
++  }
++}
++
+ //=======================================================================
+ // function : ChFi3d_TurnGuideAtKinks
+ // purpose  : Where guide BS turns by an angle between two of its edges (the
+@@ -12017,6 +12111,16 @@
+   // (A chamfer's contacts move with its guide: knots are removed from the
+   // guide of a chamfer deforming it by a hundredth of its distance at most.)
+   const double aMaxDeform = ChFi3d_ChamferGuideDeformation(Spine);
++  // (Where a vertex lies closer to the guide's end than its turn needs, the turn
++  // is made on its other side first: the knots' removal hid it in that short
++  // stretch, W-293.)
++  if (aMaxDeform < RealLast() && !ES.IsPeriodic())
++  {
++    ChFi3d_BendGuideBesideShortEnd(BSpline,
++                                   100. * aMaxDeform,
++                                   ES.Previous(),
++                                   ES.Next().IsNull() ? ClosesOn : ES.Next());
++  }
+   CurveCleaner(BSpline, std::min(std::abs(WL - WF) * 1.e-4, aMaxDeform), 1);
+   CurveCleaner(BSpline, std::min(std::abs(WL - WF) * 1.e-2, aMaxDeform), MultMax);
+   int MultMin = std::max(BSpline->Degree() - 4, 1);

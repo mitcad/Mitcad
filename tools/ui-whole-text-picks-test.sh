@@ -9,7 +9,8 @@
 # text (mitcad#7368), through the real UI in the Floating and the Docked
 # layout, on a design that mitcad-cli makes
 # (tools/ui-scripts/whole-text-picks.json): Extrude's start, a letter
-# clicked out and in, a frame around a part and around the whole text, a
+# clicked out and in, the text's outline clicked (no note about an open
+# curve), a frame around a part and around the whole text, a
 # frame in Support Regions (mitcad#7533),
 # Emboss's start, and the text parameter changed in Edit Parameters, whose
 # empty Expression shows how a text is written. The steps are

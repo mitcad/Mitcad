@@ -175,6 +175,17 @@ impl DocState {
         }
     }
 
+    /// Gives `new` the stored properties of `old`, whose place it takes as
+    /// the same component in other options (mitcad#8163): what the user typed
+    /// stays, and what a linked design gives is what `new` came with.
+    pub(super) fn hand_over_properties(&mut self, old: PropertyOwner, new: PropertyOwner) {
+        let given = self.properties.sets(new).to_vec();
+        self.repeat_properties(old, new);
+        if let PropertyOwner::Component(component) = new {
+            self.follow_source_properties(component, &given, Source::Linked);
+        }
+    }
+
     /// Whether a property owner is part of the definition: a component or
     /// occurrence that exists, a body of a feature on the timeline. The
     /// design file keeps only these owners' properties.
@@ -797,7 +808,7 @@ impl<K: Kernel> Document<K> {
                     // The body's own mass override first (mitcad#5822),
                     // also without a material.
                     let manual = self
-                        .mass_override(&super::MassTarget::Body(b))
+                        .mass_in_effect(&super::MassTarget::Body(b))
                         .map(|manual| manual.mass);
                     if let Some(kg) = manual
                         .or_else(|| material.map(|material| mass.volume * material.density * 1e-6))
@@ -951,11 +962,12 @@ impl<K: Kernel> Document<K> {
     /// the root its material is looked up by (none for the root's own
     /// bodies), as Physical Properties takes them: a machined occurrence
     /// counts its pieces, a linked design's envelope its shared body.
-    /// The component's first placement stands for it; a component placed
-    /// nowhere counts its own bodies alone. A wing's outer shape that only
+    /// The component's first placement stands for it (not one a Remove
+    /// Component step ended, mitcad#8216); a component placed nowhere
+    /// counts its own bodies alone. A wing's outer shape that only
     /// is its structure's reference counts nowhere (mitcad#7196).
     fn counted_bodies(&self, c: ComponentUid) -> Vec<(BodyUid, Option<Vec<OccurrenceUid>>)> {
-        let assembly = self.assembly();
+        let assembly = &*self.live_assembly();
         let Ok(placed) = crate::links::first_path(assembly, c, None) else {
             return self
                 .physical_component_bodies(c)
@@ -1016,13 +1028,13 @@ impl<K: Kernel> Document<K> {
         // stands for all it holds; else one below it stands for its
         // subtree once, a body's for the body.
         let own = (!c.is_root())
-            .then(|| self.mass_override(&super::MassTarget::Component(c)))
+            .then(|| self.mass_in_effect(&super::MassTarget::Component(c)))
             .flatten()
             .map(|manual| manual.mass);
         let above = crate::links::first_path(self.assembly(), c, None)
             .map(|path| path.len())
             .unwrap_or(0);
-        let mut counted_overrides: HashSet<Vec<OccurrenceUid>> = HashSet::new();
+        let mut counted_overrides: HashSet<(Vec<OccurrenceUid>, Vec<BodyUid>)> = HashSet::new();
         for (body, path) in self.counted_bodies(c) {
             let Some((shape, measure)) = shapes.get_mut(&body) else {
                 continue;
@@ -1048,10 +1060,9 @@ impl<K: Kernel> Document<K> {
             match manual {
                 Some(manual) => {
                     // A component's override once per placement of it.
-                    let first = manual.depth.is_none_or(|depth| {
-                        counted_overrides
-                            .insert(path.as_deref().unwrap_or_default()[..depth].to_vec())
-                    });
+                    let first = manual
+                        .group(path.as_deref().unwrap_or_default())
+                        .is_none_or(|group| counted_overrides.insert(group));
                     if first {
                         kg += manual.value.mass;
                     }
@@ -1691,15 +1702,25 @@ impl<K: Kernel> Document<K> {
             .is_none_or(|s| same_name(s, COMPUTED_SET))
             && COMPUTED_KEYS.iter().any(|k| same_name(k, &filter.key));
         let context = self.parameters().context();
-        let a = self.assembly();
+        // Not what a Remove Component step ended (mitcad#8216).
+        let a = self.live_assembly();
         let mut owners: Vec<PropertyOwner> = vec![PropertyOwner::Component(ComponentUid::ROOT)];
-        owners.extend(a.components.iter().map(|c| PropertyOwner::Component(c.uid)));
+        owners.extend(
+            a.components
+                .iter()
+                .filter(|c| a.ended().is_empty() || !self.state.is_removed(c.uid))
+                .map(|c| PropertyOwner::Component(c.uid)),
+        );
         owners.extend(
             a.occurrences
                 .iter()
                 .map(|o| PropertyOwner::Occurrence(o.uid)),
         );
-        owners.extend(self.bodies().iter().map(|b| PropertyOwner::Body(b.uid)));
+        owners.extend(
+            self.live_bodies()
+                .iter()
+                .map(|b| PropertyOwner::Body(b.uid)),
+        );
         let store = &self.state.properties;
         let mut matches = Vec::new();
         for owner in owners {

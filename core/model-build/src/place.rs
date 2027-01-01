@@ -2085,10 +2085,7 @@ impl<K: Kernel> PlaceCrateOps<K> for Document<K> {
         // with a bound length.
         if let Spot::Joint(j) = &spot {
             for (b, angle, cut_tilt) in &j.cuts {
-                let cut = Some(EndCut {
-                    angle: ValueInput::Number(*angle),
-                    tilt: Some(*cut_tilt),
-                });
+                let cut = Some(EndCut::about(ValueInput::Number(*angle), Some(*cut_tilt)));
                 if *b {
                     own_ends.b = cut;
                 } else {
@@ -2145,7 +2142,7 @@ impl<K: Kernel> PlaceCrateOps<K> for Document<K> {
                     }
                     let (value, _) = angle(false)?;
                     let tilt = Tilt::towards(to_new(x_axis(&joint.frame_b)));
-                    let cut = EndCut { angle: value, tilt };
+                    let cut = EndCut::about(value, tilt);
                     if own_end_b {
                         own_ends.b = Some(cut);
                     } else {
@@ -2184,10 +2181,7 @@ impl<K: Kernel> PlaceCrateOps<K> for Document<K> {
                         }
                     };
                     if let Some(value) = own_angle {
-                        let cut = EndCut {
-                            angle: value,
-                            tilt: Tilt::towards(own_lean),
-                        };
+                        let cut = EndCut::about(value, Tilt::towards(own_lean));
                         if own_end_b {
                             own_ends.b = Some(cut);
                         } else {
@@ -2204,10 +2198,7 @@ impl<K: Kernel> PlaceCrateOps<K> for Document<K> {
                         target_ends = Some((
                             target_part,
                             target_b,
-                            EndCut {
-                                angle: value,
-                                tilt: Tilt::towards(target_lean),
-                            },
+                            EndCut::about(value, Tilt::towards(target_lean)),
                         ));
                     }
                 }
@@ -2303,21 +2294,19 @@ impl<K: Kernel> PlaceCrateOps<K> for Document<K> {
                 let cut = if through {
                     // As at a corner's start: each end leans towards the
                     // other's axis away from the corner.
-                    let far = Some(EndCut {
-                        angle: ValueInput::Number(half),
-                        tilt: Tilt::towards(inverse(&placement).apply_vector(away)),
-                    });
+                    let far = Some(EndCut::about(
+                        ValueInput::Number(half),
+                        Tilt::towards(inverse(&placement).apply_vector(away)),
+                    ));
                     if start_b {
                         own_ends.a = far;
                     } else {
                         own_ends.b = far;
                     }
-                    Some(EndCut {
-                        angle: ValueInput::Number(half),
-                        tilt: Tilt::towards(
-                            inverse(&other.placement).apply_vector(scale(along, -1.0)),
-                        ),
-                    })
+                    Some(EndCut::about(
+                        ValueInput::Number(half),
+                        Tilt::towards(inverse(&other.placement).apply_vector(scale(along, -1.0))),
+                    ))
                 } else {
                     None
                 };
@@ -3953,7 +3942,11 @@ pub(crate) fn move_before(state: &mut DocState, uid: FeatureUid, before: Feature
 }
 
 /// The parameter a joint slides by.
-fn joint_slide_param(state: &DocState, joint: FeatureUid, motion: Motion) -> Option<ParamId> {
+pub(crate) fn joint_slide_param(
+    state: &DocState,
+    joint: FeatureUid,
+    motion: Motion,
+) -> Option<ParamId> {
     match &state.entry(joint)?.def {
         FeatureDef::Joint(j) => j.position.get(&motion).copied(),
         _ => None,
@@ -4047,6 +4040,7 @@ pub(crate) fn add_bound(
         to: to.clone(),
         mode,
         add,
+        trim: None,
     };
     let bound = add_feature(state, FeatureDef::BoundLength(def), component)?;
     move_before(state, bound, part);
@@ -4172,6 +4166,8 @@ pub(crate) fn make_part(
         standard: plan.standard.clone(),
         // A frame plate's own choices (mitcad#7286): none here.
         plate: None,
+        // Threads on a core bore (mitcad#8176): a placed part brings none.
+        threads: Vec::new(),
     };
     state.assembly.component_mut(made).expect("made").build = Some(record);
     Ok(Placed {
@@ -4317,6 +4313,7 @@ pub(crate) fn attach_part(
         bound.push(uid);
     }
     if let Some((target_part, b, cut)) = &plan.target_ends {
+        crate::trim::release_end(state, *target_part, *b)?;
         let cut = cut.clone();
         edit_part(state, *target_part, |def| {
             if *b {
@@ -4330,6 +4327,7 @@ pub(crate) fn attach_part(
     if let Some(closing) = &plan.closing
         && let Some(cut) = &closing.cut
     {
+        crate::trim::release_end(state, closing.part, closing.end_b)?;
         let cut = cut.clone();
         edit_part(state, closing.part, |def| {
             if closing.end_b {
@@ -4400,12 +4398,15 @@ impl<K: Kernel> EditBuild<K> for Document<K> {
         // The connections of the profiles it changes follow them
         // (mitcad#7472), in the same undo step. Those of several components
         // at once follow in the part swap (mitcad#7465).
+        // So do the threads on their own core bores (mitcad#8176).
+        let follows = |b: &BuildRecord| b.connection.is_some() || !b.threads.is_empty();
         if !input.components.is_empty()
-            || !self
-                .assembly()
-                .components
-                .iter()
-                .any(|c| c.build.as_ref().is_some_and(|b| b.connection.is_some()))
+            || (input.machining.is_none()
+                && !self
+                    .assembly()
+                    .components
+                    .iter()
+                    .any(|c| c.build.as_ref().is_some_and(follows)))
         {
             return EditOnceOps::edit_warned(self, input);
         }
@@ -4521,7 +4522,14 @@ impl<K: Kernel> EditOnceOps<K> for Document<K> {
         // Nothing of the edit stays when a later step of it fails
         // (mitcad#6784).
         self.taken_back_if_failed(|doc| {
+            // An end trimmed to a face (mitcad#8196) that is given a cut or a
+            // length is trimmed no longer.
+            let released = crate::trim::release_edited(doc, component, input)?;
             let changed = EditOnceOps::edit_once(doc, component, input)?;
+            if released {
+                let label = doc.undo_label().unwrap_or("Edit").to_owned();
+                doc.merge_undo(depth, &label);
+            }
             // A member along a sketch line edited (its row or option values
             // swapping its size, its alignment, turn or offsets): the joints
             // it is in keep its section anew (mitcad#2200, mitcad#2234), in
@@ -4698,7 +4706,17 @@ impl<K: Kernel> EditOnceOps<K> for Document<K> {
         // The part's own end machining.
         let machining = match &input.machining {
             Some(list) => {
-                let mut defs = Vec::new();
+                // What it replaces.
+                let going: BTreeSet<FeatureUid> = info
+                    .record
+                    .adds
+                    .iter()
+                    .filter_map(|i| match i {
+                        crate::BuildItem::Feature(f) => Some(*f),
+                        crate::BuildItem::Component(_) => None,
+                    })
+                    .collect();
+                let mut holes = Vec::new();
                 for m in list {
                     let frame = if m.end == EndFrom::B {
                         "end_b"
@@ -4708,13 +4726,12 @@ impl<K: Kernel> EditOnceOps<K> for Document<K> {
                     let local = info
                         .mount(frame)
                         .ok_or_else(|| refuse(format!("{} has no frame {frame}", info.name)))?;
-                    let def = crate::connect::hole_def(&info, frame, local.translation, &m.hole)
+                    let at = local.translation;
+                    let hole = crate::bore_thread::hole_at(self, &info, frame, at, &m.hole, &going)
                         .ok_or_else(|| refuse("a hole needs its diameter"))?;
-                    let def: FeatureDef<ValueInput> = serde_json::from_value(def)
-                        .map_err(|e| refuse(format!("the hole: {e}")))?;
-                    defs.push(def);
+                    holes.push(hole);
                 }
-                Some(defs)
+                Some(holes)
             }
             None => None,
         };
@@ -5069,12 +5086,7 @@ impl<K: Kernel> EditOnceOps<K> for Document<K> {
             if let Some(ends) = &input.ends {
                 let ends = ends.clone();
                 edit_part(state, part, |def| {
-                    let cut = |c: Option<EndCutInput>| {
-                        c.map(|c| EndCut {
-                            angle: c.angle,
-                            tilt: c.tilt,
-                        })
-                    };
+                    let cut = |c: Option<EndCutInput>| c.map(|c| EndCut::about(c.angle, c.tilt));
                     if let Some(a) = ends.a {
                         def.ends.a = cut(a);
                     }
@@ -5104,7 +5116,7 @@ impl<K: Kernel> EditOnceOps<K> for Document<K> {
                 })?;
                 changed.push("parameters".to_owned());
             }
-            if let Some(defs) = machining {
+            if let Some(holes) = &machining {
                 let own: BTreeSet<FeatureUid> = state
                     .assembly
                     .component(component)
@@ -5126,10 +5138,11 @@ impl<K: Kernel> EditOnceOps<K> for Document<K> {
                     state.remove_features(&all);
                 }
                 let mut added = Vec::new();
-                for def in defs {
-                    added.push(crate::BuildItem::Feature(add_feature(
-                        state, def, component,
-                    )?));
+                let mut threads = Vec::new();
+                for hole in holes {
+                    let (uid, bore) = crate::bore_thread::make_hole(state, hole)?;
+                    added.push(crate::BuildItem::Feature(uid));
+                    threads.extend(bore);
                 }
                 if let Some(record) = state
                     .assembly
@@ -5141,6 +5154,8 @@ impl<K: Kernel> EditOnceOps<K> for Document<K> {
                         crate::BuildItem::Component(_) => true,
                     });
                     record.adds.extend(added);
+                    record.threads.retain(|t| !own.contains(&t.feature));
+                    record.threads.extend(threads);
                 }
                 changed.push("machining".to_owned());
             }
@@ -5588,6 +5603,8 @@ pub(crate) fn detach(
     let Some(FeatureDef::BoundLength(b)) = state.entry(bound).map(|e| e.def.clone()) else {
         return Ok(());
     };
+    // Of an end trimmed to a face (mitcad#8196) the cut stays too.
+    state.keep_bound_cut(bound);
     let owner = state.entry(part).map(|_| part);
     state.parameters.set_owner(b.parameter, owner);
     state.remove_features(&BTreeSet::from([bound]));

@@ -4,7 +4,7 @@
 //! internal subset read as without them; external entities and expansion
 //! bombs are refused quickly, in words.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use mitcad_model_base::notice::{FeatureError, PLACED_TAIL};
 
@@ -151,7 +151,7 @@ fn an_external_entity_is_not_read() {
 fn an_entity_expansion_bomb_is_refused_without_hanging() {
     const EXPANDS: &str =
         "it is not an SVG drawing: its entity declarations expand to too much text";
-    let start = Instant::now();
+    let start = mitcad_test_time::ThreadClock::start();
     // Ten levels of ten: 10^9 copies of "lol".
     let mut subset = String::from("<!ENTITY lol0 \"lol\">\n");
     for level in 1..=9 {
@@ -203,7 +203,7 @@ fn an_entity_expansion_bomb_is_refused_without_hanging() {
     // loaded test machine.
     mitcad_test_time::assert_within(
         "refusing the entity expansion bombs",
-        start.elapsed(),
+        start.took(),
         Duration::from_secs(20),
     );
 }

@@ -19,6 +19,7 @@
 #include "../framework/Json.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/TestSync.hpp"
+#include "ColorBands.hpp"
 #include "FlowStudyPanels.hpp"
 #include "mcp/LogNames.hpp"
 
@@ -181,7 +182,7 @@ bool MainWindow::flowResultsPanel(const QString& id) const {
 
 bool MainWindow::flowPanel(const QString& id) const {
   return id == QLatin1String("simulate.flow_parameters") || id == QLatin1String("simulate.compare_results") ||
-         id == QLatin1String("simulate.flow_range") ||
+         id == QLatin1String("simulate.flow_range") || id == QLatin1String("simulate.aircraft_load") ||
          std::any_of(m_flowKinds.begin(), m_flowKinds.end(), [&id](const simulate::FlowStudyKind& kind) {
            return kind.resultsCommand == id || kind.settingsCommand == id;
          });
@@ -517,6 +518,9 @@ CommandDef MainWindow::flowResultsCommand(const simulate::FlowResults& results) 
         return note;
       },
       nullptr));
+  for (const InputDef& chart : results.charts) {
+    def.inputs.push_back(chart);
+  }
   // What makes these numbers less sure, then what the method leaves out.
   const auto words = [](const CommandState& state, const char* key) {
     QStringList lines;
@@ -614,6 +618,10 @@ CommandDef MainWindow::flowResultsCommand(const simulate::FlowResults& results) 
     }
     if (!state.object(QStringLiteral("results")).value(QStringLiteral("solved")).toBool()) {
       return Built::failure(tr("%1 has no results yet: solve it first.").arg(simulationStudy()));
+    }
+    // Of the kinds whose picture has them.
+    if (const QString why = simulate::bandsProblem(state); !why.isEmpty()) {
+      return Built::failure(why, QStringLiteral("bands"));
     }
     QJsonObject flow = display ? display(state) : QJsonObject();
     if (scales) {

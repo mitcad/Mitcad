@@ -55,7 +55,8 @@ pub struct Progress {
     /// steps.
     recompute: std::sync::Mutex<Option<Arc<RecomputeMonitor>>>,
     /// The kernel call running with a time limit of its own
-    /// ([`Progress::bounded_call`]): since when, and until when it may run.
+    /// ([`Progress::bounded_call`]): since when on the
+    /// wall clock, and until when on the import's ([`now`]) it may run.
     bounded: std::sync::Mutex<Option<(Instant, Instant)>>,
 }
 
@@ -136,11 +137,13 @@ impl Progress {
     /// instead of giving the whole import up. Past it, a call that still
     /// runs looks hung as any other. The limit is on the import's clock
     /// ([`now`]), as the monitor's deadline that gives the call up is: on
-    /// the wall clock it ran out first on a loaded machine.
+    /// the wall clock it ran out first on a loaded machine. The time until
+    /// then is the wall clock's, as the watchdog's hang limit is: however
+    /// slowly the import's clock moves under a load, a call within its
+    /// limit does not look hung.
     pub fn bounded_call(&self, limit: Duration) -> BoundedCall<'_> {
-        let started = now();
         if let Ok(mut bounded) = self.bounded.lock() {
-            *bounded = Some((started, started + limit));
+            *bounded = Some((Instant::now(), now() + limit));
         }
         BoundedCall(self)
     }
@@ -179,8 +182,12 @@ impl Progress {
         });
         let bounded = self.bounded.lock().ok().and_then(|b| {
             b.map(|(started, until)| {
-                let ran = now().min(until).saturating_duration_since(started);
-                ran.as_millis() as u64
+                // (Past its limit the same value always: no progress.)
+                if now() < until {
+                    started.elapsed().as_millis() as u64
+                } else {
+                    u64::MAX
+                }
             })
         });
         self.step
@@ -575,5 +582,14 @@ mod tests {
         assert_eq!(progress.steps(), past);
         drop(call);
         assert_ne!(progress.steps(), past, "the call returned");
+        // Also however slowly the import's clock moves under a load: here
+        // not at all.
+        mitcad_model::monitor::pace_for_tests(Some(0.0));
+        let _call = progress.bounded_call(Duration::from_millis(600));
+        let started = progress.steps();
+        std::thread::sleep(Duration::from_millis(20));
+        let later = progress.steps();
+        mitcad_model::monitor::pace_for_tests(None);
+        assert_ne!(later, started, "the clock stands still, the call runs");
     }
 }

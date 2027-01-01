@@ -39,6 +39,7 @@
 #include <QWheelEvent>
 #include <QtLogging>
 
+#include "../agent/PrivateMark.hpp"
 #include "../framework/Diagnostics.hpp"
 #include "../framework/MenuBarReveal.hpp"
 #include "../framework/NoticeLevel.hpp"
@@ -49,6 +50,7 @@
 #include "../view/PickList.hpp"
 #include "DraftBackground.hpp"
 #include "DraftTypedKey.hpp"
+#include "DrawingTools.hpp"
 #include "StaleView.hpp"
 #include "TitleBlockEditor.hpp"
 #include "ViewName.hpp"
@@ -460,6 +462,11 @@ bool hasTypedCells(const QString& type) {
   return type == QStringLiteral("custom_table") || type == QStringLiteral("inspection_table");
 }
 
+// Whether it is a page of the Notebook in its frame (mitcad#8137).
+bool isNotebookPage(const SheetAnnotation& a) {
+  return a.type == QStringLiteral("notebook_page");
+}
+
 // The blocks a click that selects takes an annotation in, besides what it
 // draws (mitcad#7454): a text's and a note's lines of text together (a
 // text's as wide as the outline drawn around it, a note's never its
@@ -470,17 +477,20 @@ QVector<QPolygonF> annotationBlocks(const SheetAnnotation& a, const QVector<QPol
   if (a.box.isNull()) {
     return {};
   }
-  if (hasTypedCells(a.type)) {
+  if (hasTypedCells(a.type) || isNotebookPage(a)) {
     return {QPolygonF(a.box)};
   }
   QVector<QPolygonF> out;
-  if (a.type == QStringLiteral("text") || a.type == QStringLiteral("note")) {
+  if (const QRectF own = boxOf(a.json.value(QStringLiteral("text_box"))); !own.isEmpty()) {
+    // A note's box, its own width whatever its lines' (mitcad#8119).
+    out.append(QPolygonF(own));
+  } else if (a.type == QStringLiteral("text") || a.type == QStringLiteral("note")) {
     const QPolygonF block = textBlock(texts, a.type == QStringLiteral("text") ? kOutlineRoom : 0.0);
     if (!block.isEmpty()) {
       out.append(block);
     }
   } else if (a.type == QStringLiteral("parts_list") || a.type == QStringLiteral("hole_table") ||
-             a.type == QStringLiteral("bend_table")) {
+             a.type == QStringLiteral("bend_table") || a.type == QStringLiteral("parameter_table")) {
     const QJsonObject grid = a.json.value(QStringLiteral("grid")).toObject();
     QJsonArray blocks = grid.value(QStringLiteral("blocks")).toArray();
     if (blocks.isEmpty()) {
@@ -1231,7 +1241,17 @@ void DrawingSheetView::logAnnotations() {
     if (a.broken) {
       parts << QStringLiteral("%1 broken").arg(a.id);
     } else {
-      parts << QStringLiteral("%1 = %2").arg(a.id).arg(a.label.isEmpty() ? a.type : a.label);
+      // A page of the Notebook without its section's heading, the user's
+      // words (mitcad#8137).
+      parts << QStringLiteral("%1 = %2").arg(a.id).arg(a.label.isEmpty() || isNotebookPage(a) ? a.type : a.label);
+    }
+    if (isNotebookPage(a)) {
+      arrows << QStringLiteral("Drawing page %1: frame %2 x %3 mm%4%5")
+                    .arg(QString::number(a.id), QString::number(a.box.width(), 'f', 1),
+                         QString::number(a.box.height(), 'f', 1),
+                         a.json.value(QStringLiteral("overflows")).toBool() ? QStringLiteral(", does not fit") : QString(),
+                         a.json.value(QStringLiteral("warning")).toString().isEmpty() ? QString()
+                                                                                      : QStringLiteral(", marked"));
     }
     if (!a.broken && !a.arrow.isEmpty()) {
       arrows << QStringLiteral("Drawing hole callout %1 arrow at %2").arg(a.id).arg(arrowPlace(a.arrow.first()));
@@ -1538,6 +1558,86 @@ bool DrawingSheetView::tableRowBorderAt(const QPointF& sheet, TableBorder* borde
   }
   *border = found;
   return true;
+}
+
+bool DrawingSheetView::noteBox(TableBorder* box, bool* right) const {
+  const SheetAnnotation* note = selectionSize() == 1 ? annotation(m_selectedAnnotation) : nullptr;
+  if (note == nullptr || note->broken || note->lines.isEmpty()) {
+    return false;
+  }
+  const QRectF text = boxOf(note->json.value(QStringLiteral("text_box")));
+  if (text.isEmpty()) {
+    return false;
+  }
+  box->left = text.left();
+  box->right = text.right();
+  box->bottom = std::min(text.top(), text.bottom());
+  box->top = std::max(text.top(), text.bottom());
+  // Its leader, its first line, starts at the arrow.
+  *right = note->lines.first().p1().x() <= box->left;
+  return true;
+}
+
+bool DrawingSheetView::noteEdgeAt(const QPointF& sheet, TableBorder* box, bool* right) const {
+  TableBorder found;
+  bool outer = true;
+  if (!noteBox(&found, &outer)) {
+    return false;
+  }
+  const double reach = std::max(0.8, 4.0 / m_zoom);
+  if (std::abs(sheet.x() - (outer ? found.right : found.left)) > reach || sheet.y() > found.top + reach ||
+      sheet.y() < found.bottom - reach) {
+    return false;
+  }
+  *box = found;
+  *right = outer;
+  return true;
+}
+
+QRectF DrawingSheetView::pageFrame() const {
+  const SheetAnnotation* page = selectionSize() == 1 ? annotation(m_selectedAnnotation) : nullptr;
+  return page != nullptr && isNotebookPage(*page) ? page->box : QRectF();
+}
+
+bool DrawingSheetView::pageFrameAt(const QPointF& sheet, bool* right, bool* lower) const {
+  const QRectF frame = pageFrame();
+  if (frame.isNull()) {
+    return false;
+  }
+  // On the sheet y points up: the lower edge is the box's top().
+  const double reach = std::max(0.8, kHandlePixels / m_zoom);
+  if (!frame.adjusted(-reach, -reach, reach, reach).contains(sheet)) {
+    return false;
+  }
+  *right = std::abs(sheet.x() - frame.right()) <= reach;
+  *lower = std::abs(sheet.y() - frame.top()) <= reach;
+  return *right || *lower;
+}
+
+QRectF DrawingSheetView::draggedFrame() const {
+  QRectF frame = m_dragFrame;
+  if (m_dragRight) {
+    frame.setRight(std::max(frame.left() + kPageFrameLeast, frame.right() + m_dragOffset.x()));
+  }
+  if (m_dragLower) {
+    frame.setTop(std::min(frame.bottom() - kPageFrameLeast, frame.top() + m_dragOffset.y()));
+  }
+  return frame;
+}
+
+void DrawingSheetView::markPrivateAreas() {
+  QVariantList areas;
+  for (const SheetAnnotation& a : std::as_const(m_annotations)) {
+    if (isNotebookPage(a) && !a.box.isNull()) {
+      areas.append(QRectF(toWidget(a.box.bottomLeft()), toWidget(a.box.topRight()))
+                       .normalized()
+                       .toAlignedRect()
+                       .adjusted(-2, -2, 2, 2));
+    }
+  }
+  if (property(agent::kPrivateAreas).toList() != areas) {
+    setProperty(agent::kPrivateAreas, areas);
+  }
 }
 
 bool DrawingSheetView::customTableCell(const SheetAnnotation& table, const QPointF& sheet, int* row, int* column) {
@@ -2623,6 +2723,14 @@ bool DrawingSheetView::cancelDrag() {
     // A table's column's border (mitcad#4704): its width stays.
     what = QStringLiteral("table %1 column %2 border").arg(m_dragView).arg(m_tableColumn);
     break;
+  case Drag::NoteEdge:
+    // A note's text's edge (mitcad#8119): its width stays.
+    what = QStringLiteral("note %1 edge").arg(m_dragView);
+    break;
+  case Drag::PageFrame:
+    // The frame of a page of the Notebook (mitcad#8137): its size stays.
+    what = QStringLiteral("page %1 frame").arg(m_dragView);
+    break;
   case Drag::TableRow:
     // A custom table's row's border (mitcad#5430): its height stays.
     what = QStringLiteral("table %1 row %2 border").arg(m_dragView).arg(m_tableRow + 1);
@@ -3025,6 +3133,7 @@ void DrawingSheetView::setPick(SheetPick pick, bool place) {
   setCursor(pick == SheetPick::None ? Qt::ArrowCursor : Qt::CrossCursor);
   m_overTableBorder = false;
   m_overTableRow = false;
+  m_overPageFrame = Qt::ArrowCursor;
   placeStaleMarkers();
   update();
 }
@@ -3727,6 +3836,19 @@ void DrawingSheetView::logPlaces() {
                    .arg(k + 1)
                    .arg(inWindow({more.right, (more.top + more.bottom) / 2.0}));
     }
+    // The outer edge of the text of the note selected alone (mitcad#8119).
+    if (bool right = true; noteBox(&border, &right)) {
+      lines << QStringLiteral("Drawing note %1 edge at %2")
+                   .arg(m_selectedAnnotation)
+                   .arg(inWindow({right ? border.right : border.left, (border.top + border.bottom) / 2.0}));
+    }
+    // What resizes the frame of the page of the Notebook selected alone
+    // (mitcad#8137): its right edge, its lower edge and their corner.
+    if (const QRectF frame = pageFrame(); !frame.isNull()) {
+      lines << QStringLiteral("Drawing page %1 frame right at %2 lower at %3 corner at %4")
+                   .arg(QString::number(m_selectedAnnotation), inWindow({frame.right(), frame.center().y()}),
+                        inWindow({frame.center().x(), frame.top()}), inWindow({frame.right(), frame.top()}));
+    }
     // A custom table's selected row's lower border, the middle of its
     // width (mitcad#5430).
     if (tableRowBorder(&border)) {
@@ -3917,6 +4039,7 @@ void DrawingSheetView::paintEvent(QPaintEvent* /*event*/) {
   if (!m_sheetPainted) {
     paintSheet(ratio, why);
   }
+  markPrivateAreas();
   QPainter painter(this);
   if (pictureMoved()) {
     // Where the sheet is now: the picture's points go where their sheet
@@ -4045,6 +4168,28 @@ void DrawingSheetView::paintEvent(QPaintEvent* /*event*/) {
     painter.setPen(pen);
     painter.setBrush(Qt::NoBrush);
     painter.drawLine(toWidget({x, m_dragBorder.top}), toWidget({x, m_dragBorder.bottom}));
+  }
+  // A note's text's outer edge being dragged (mitcad#8119): its box as wide
+  // as it goes; its lines follow when it is dropped.
+  if (m_drag == Drag::NoteEdge && m_dragMoved) {
+    const double left = m_dragRight ? m_dragBorder.left : std::min(m_dragBorder.right, m_dragBorder.left + m_dragOffset.x());
+    const double right =
+        m_dragRight ? std::max(m_dragBorder.left, m_dragBorder.right + m_dragOffset.x()) : m_dragBorder.right;
+    QPen pen(kSelected, 1.5, Qt::DashLine);
+    pen.setCosmetic(true);
+    painter.setPen(pen);
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRect(QRectF(toWidget({left, m_dragBorder.top}), toWidget({right, m_dragBorder.bottom})).normalized());
+  }
+  // The frame of a page of the Notebook being dragged (mitcad#8137): where
+  // it goes; its text follows when it is dropped.
+  if (m_drag == Drag::PageFrame && m_dragMoved) {
+    const QRectF frame = draggedFrame();
+    QPen pen(kSelected, 1.5, Qt::DashLine);
+    pen.setCosmetic(true);
+    painter.setPen(pen);
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRect(QRectF(toWidget(frame.bottomLeft()), toWidget(frame.topRight())).normalized());
   }
   // A custom table's row's lower border being dragged (mitcad#5430).
   if (m_drag == Drag::TableRow && m_dragMoved) {
@@ -4406,6 +4551,26 @@ void DrawingSheetView::paintAnnotations(QPainter& painter) const {
     painter.drawRect(box);
     painter.drawText(box.adjusted(2.0, 0.0, -2.0, 0.0), Qt::AlignCenter, QStringLiteral("%1 ⚠").arg(a.id));
   }
+  // A page of the Notebook whose text does not fit its frame, or that shows
+  // what is not there (mitcad#8137): a warning's frame with the sign and why
+  // under it. On the screen only: print and exports draw the sheet alone.
+  for (const SheetAnnotation& a : m_annotations) {
+    if (!isNotebookPage(a) || a.box.isNull() || a.json.value(QStringLiteral("warning")).toString().isEmpty()) {
+      continue;
+    }
+    QPen pen(kBroken, 1.5, Qt::DashLine);
+    pen.setCosmetic(true);
+    painter.setPen(pen);
+    painter.setBrush(Qt::NoBrush);
+    const QRectF box = widgetBox(a.box);
+    painter.drawRect(box);
+    const QString words = QStringLiteral("⚠ ") + (a.json.value(QStringLiteral("overflows")).toBool()
+                                                      ? tr("The page does not fit its frame")
+                                                      : tr("Something this page shows is missing"));
+    const QFontMetricsF metrics(painter.font());
+    painter.drawText(QRectF(box.left(), box.bottom() + 2.0, metrics.horizontalAdvance(words) + 4.0, metrics.height()),
+                     Qt::AlignLeft | Qt::AlignVCenter, words);
+  }
   // The selected one, the one under the pointer (a drawn rectangle's four
   // sides together, mitcad#5496), the one dragged.
   const QList<int> hoveredNotes = hoveredAnnotations();
@@ -4527,6 +4692,21 @@ void DrawingSheetView::paintAnnotations(QPainter& painter) const {
       }
     } else if (!previewOnly) {
       painter.drawRect(drawn);
+      // A page of the Notebook selected alone (mitcad#8137): a handle on
+      // each place that resizes its frame.
+      if (selected && isNotebookPage(a) && selectionSize() == 1 && m_pick == SheetPick::None && !dragged) {
+        QPen edge(themeColor(ColorRole::Handle, false).darker(140), 1.0);
+        edge.setCosmetic(true);
+        painter.setPen(edge);
+        painter.setBrush(themeColor(ColorRole::Handle, false));
+        const double h = kHandlePixels;
+        const QRectF frame = widgetBox(a.box);
+        for (const QPointF& place : {QPointF(frame.right(), frame.center().y()),
+                                     QPointF(frame.center().x(), frame.bottom()), frame.bottomRight()}) {
+          painter.drawRect(QRectF(place - QPointF(h / 2.0, h / 2.0), QSizeF(h, h)));
+        }
+        painter.setBrush(Qt::NoBrush);
+      }
     }
     if (snappedDrag) {
       paintSnapHint(painter, drawn.topRight(), m_snapHint);
@@ -5186,6 +5366,25 @@ void DrawingSheetView::mousePressEvent(QMouseEvent* event) {
       m_dragOffset = QPointF();
       break;
     }
+    // The outer edge of the text of the note selected alone (mitcad#8119): a
+    // drag sets its width; the rest of the note moves it.
+    if (!m_shiftToggle && noteEdgeAt(at, &m_dragBorder, &m_dragRight)) {
+      m_drag = Drag::NoteEdge;
+      m_dragView = m_selectedAnnotation;
+      m_dragFrom = at;
+      m_dragOffset = QPointF();
+      break;
+    }
+    // An edge or the corner of the frame of the page of the Notebook
+    // selected alone (mitcad#8137): a drag resizes it; the rest moves it.
+    if (!m_shiftToggle && pageFrameAt(at, &m_dragRight, &m_dragLower)) {
+      m_drag = Drag::PageFrame;
+      m_dragView = m_selectedAnnotation;
+      m_dragFrame = pageFrame();
+      m_dragFrom = at;
+      m_dragOffset = QPointF();
+      break;
+    }
     // A selected custom table's selected row's lower border (mitcad#5430):
     // a drag sets the row's height.
     if (!m_shiftToggle && tableRowBorderAt(at, &m_dragBorder)) {
@@ -5434,6 +5633,8 @@ void DrawingSheetView::mouseMoveEvent(QMouseEvent* event) {
     return;
   case Drag::Box:
   case Drag::TableColumn:
+  case Drag::NoteEdge:
+  case Drag::PageFrame:
   case Drag::TableRow:
     m_dragOffset = at - m_dragFrom;
     m_dragMoved = m_dragMoved || distance(m_dragOffset, QPointF()) * m_zoom > 3.0;
@@ -5513,13 +5714,22 @@ void DrawingSheetView::mouseMoveEvent(QMouseEvent* event) {
   // (mitcad#4704): the resize cursor.
   if (m_pick == SheetPick::None) {
     TableBorder border;
-    const bool onBorder = tableBorderAt(at, &border);
+    bool outer = true;
+    const bool onBorder = tableBorderAt(at, &border) || noteEdgeAt(at, &border, &outer);
     // A custom table's selected row's lower border (mitcad#5430).
     const bool onRow = !onBorder && tableRowBorderAt(at, &border);
-    if (onBorder != m_overTableBorder || onRow != m_overTableRow) {
+    // The frame of a page of the Notebook (mitcad#8137).
+    bool right = false;
+    bool lower = false;
+    const Qt::CursorShape onFrame = !pageFrameAt(at, &right, &lower) ? Qt::ArrowCursor
+                                    : right && lower                 ? Qt::SizeFDiagCursor
+                                    : right                          ? Qt::SizeHorCursor
+                                                                     : Qt::SizeVerCursor;
+    if (onBorder != m_overTableBorder || onRow != m_overTableRow || onFrame != m_overPageFrame) {
       m_overTableBorder = onBorder;
       m_overTableRow = onRow;
-      setCursor(onBorder ? Qt::SizeHorCursor : onRow ? Qt::SizeVerCursor : Qt::ArrowCursor);
+      m_overPageFrame = onFrame;
+      setCursor(onBorder ? Qt::SizeHorCursor : onRow ? Qt::SizeVerCursor : onFrame);
     }
   }
   const int under = viewAt(at);
@@ -6028,6 +6238,33 @@ void DrawingSheetView::mouseReleaseEvent(QMouseEvent* event) {
     update();
     return;
   }
+  if (drag == Drag::NoteEdge) {
+    // A note's text's outer edge dragged (mitcad#8119): its width, one step.
+    if (m_dragMoved) {
+      const double by = m_dragRight ? m_dragOffset.x() : -m_dragOffset.x();
+      const double width = m_dragBorder.right - m_dragBorder.left + by;
+      qDebug().noquote() << QStringLiteral("Drawing note %1 dragged to %2 mm").arg(m_dragView).arg(width, 0, 'f', 1);
+      emit noteWidthDragged(m_dragView, width);
+    }
+    m_dragMoved = false;
+    update();
+    return;
+  }
+  if (drag == Drag::PageFrame) {
+    // The frame of a page of the Notebook dragged (mitcad#8137): its size,
+    // one step.
+    if (m_dragMoved) {
+      const QSizeF size = draggedFrame().size();
+      qDebug().noquote() << QStringLiteral("Drawing page %1 frame dragged to %2 x %3 mm")
+                                .arg(m_dragView)
+                                .arg(size.width(), 0, 'f', 1)
+                                .arg(size.height(), 0, 'f', 1);
+      emit pageFrameDragged(m_dragView, size);
+    }
+    m_dragMoved = false;
+    update();
+    return;
+  }
   if (drag == Drag::TableRow) {
     // A custom table's row's lower border dragged (mitcad#5430): its
     // height, one step; the model refuses one that is no length.
@@ -6480,7 +6717,9 @@ bool DrawingSheetView::cancelPicks() {
 bool DrawingSheetView::ownHandleAt(const QPointF& sheet) const {
   TableBorder border;
   int index = 0;
-  return tableBorderAt(sheet, &border) || tableRowBorderAt(sheet, &border) || sketchEndAt(sheet) >= 0 ||
+  bool outer = true;
+  bool lower = false;
+  return tableBorderAt(sheet, &border) || noteEdgeAt(sheet, &border, &outer) || pageFrameAt(sheet, &outer, &lower) || tableRowBorderAt(sheet, &border) || sketchEndAt(sheet) >= 0 ||
          rectangleCornerAt(sheet) >= 0 || cutHandleAt(sheet, &index) != Drag::None;
 }
 

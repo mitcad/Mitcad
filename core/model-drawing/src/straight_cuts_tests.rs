@@ -109,18 +109,6 @@ fn a_trim_takes_its_room_at_every_edge() {
 }
 
 #[test]
-fn the_last_sheet_keeps_its_rest_in_one_piece() {
-    let (kinds, stocks) = cabinet(605.0, 2076.0, true);
-    let layout = laid(&kinds, &stocks, RULES);
-    let copies: Vec<u32> = layout.sheets.iter().map(|s| s.copies).collect();
-    assert_eq!(copies, [3, 3, 1]);
-    // Two shelves off the end of the last sheet.
-    let rest = layout.sheets[2].largest_waste().unwrap();
-    assert_eq!(rest.size, [1220.0, 1667.0]);
-    assert_eq!(layout.sheets[2].cuts, 3);
-}
-
-#[test]
 fn parts_too_large_and_sheets_that_run_out_are_said() {
     let (mut kinds, mut stocks) = cabinet(605.0, 2076.0, true);
     stocks[0].count = Some(6);

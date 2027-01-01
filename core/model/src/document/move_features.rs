@@ -110,6 +110,7 @@ pub(super) fn stays(def: &FeatureDef) -> bool {
             | FeatureDef::AsBuiltJoint(_)
             | FeatureDef::RigidGroup(_)
             | FeatureDef::ConstraintSet(_)
+            | FeatureDef::RemoveComponent(_)
     )
 }
 
@@ -1154,6 +1155,12 @@ fn follow_references(
                     follow_origin(&mut origin, component, &ends_in_source, moved, occurrence);
                 }
                 edge.occurrence = origin.occurrence;
+                for (_, trim) in edge.trims_mut() {
+                    let mut origin = trim.origin();
+                    follow_origin(&mut origin, component, &ends_in_source, moved, occurrence);
+                    trim.occurrence = origin.occurrence;
+                    trim.geometry = origin.geometry;
+                }
             }
             FeatureDef::AsBuiltJoint(joint) => {
                 // With the slide's line (mitcad#3856).

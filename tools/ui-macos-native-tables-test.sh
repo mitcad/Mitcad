@@ -33,7 +33,7 @@ if [ ! -f "$MITCAD_STYLE_LIBRARY/mitcad-library.json" ]; then
     cat "$UI_OUT/setup.log" >&2
     exit 1
   }
-  sed -i '' 's/"name": "Mitcad parts",/"name": "Synthetic fasteners with a deliberately long library name for elision checks",/' \
+  sed -i '' 's/"name": "MitCad parts",/"name": "Synthetic fasteners with a deliberately long library name for elision checks",/' \
     "$MITCAD_STYLE_LIBRARY/mitcad-library.json"
   if ! grep -q 'deliberately long library name' "$MITCAD_STYLE_LIBRARY/mitcad-library.json"; then
     echo "FAIL: the synthetic library's name was not replaced" >&2

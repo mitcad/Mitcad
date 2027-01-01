@@ -304,9 +304,10 @@ impl<K: Kernel> Document<K> {
         // the components that take the file take the design policy of a
         // changed one too (mitcad#6600).
         let mut policy = None;
-        let mut read_policy = |text: &str, source: &DocState| {
+        let mut read_policy = |text: &str, source: &DocState| -> Result<(), ModelError> {
             let changed = digest_now(&link.digest, text) != link.digest;
-            policy = super::linked_policy::policy_to_take(source, component, &link, changed);
+            policy = self.policy_to_take(source, component, &link, changed)?;
+            Ok(())
         };
         // What another reading left there.
         let _ = self.take_failed_features();
@@ -314,7 +315,7 @@ impl<K: Kernel> Document<K> {
             Plan::Move { .. } => (None, None),
             Plan::Switch => {
                 let (text, source) = self.read_link(&link, base)?;
-                read_policy(&text, &source);
+                read_policy(&text, &source)?;
                 let parts = if show {
                     let (bodies, mounts, used) = self.design_envelope_chosen(
                         &source,
@@ -332,7 +333,7 @@ impl<K: Kernel> Document<K> {
             }
             Plan::Twin => {
                 let (text, source) = self.read_link(&link, base)?;
-                read_policy(&text, &source);
+                read_policy(&text, &source)?;
                 let (bodies, mounts, used) = self.design_envelope_chosen(
                     &source,
                     &link.path,
@@ -351,7 +352,7 @@ impl<K: Kernel> Document<K> {
             }
             Plan::Split { to } => {
                 let (text, source) = self.read_link(&link, base)?;
-                read_policy(&text, &source);
+                read_policy(&text, &source)?;
                 let (bodies, mounts) = self.design_full(&source, &link)?;
                 let made = match to {
                     Some(_) => None,
@@ -839,6 +840,8 @@ impl DocState {
             base.bodies = bodies;
         }
         self.features[position] = Arc::new(entry);
+        // As the file is saved (mitcad#8165).
+        self.linked_through.remove(&component);
         // The file read again: its purchased items now (mitcad#2950).
         if let Some(c) = self.assembly.component_mut(component) {
             c.take_given(given);
@@ -904,6 +907,7 @@ impl DocState {
             // It has the policy of `of` (mitcad#6600).
             policy: link.policy,
             overlaps: link.overlaps.clone(),
+            masses: link.masses.clone(),
             failures: link.failures.clone(),
             // It follows the design's name when `of` does (mitcad#7917).
             naming: twin_naming(link, named),

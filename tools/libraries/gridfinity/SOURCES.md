@@ -41,15 +41,10 @@ and reaching 4 mm in; the wall thickness by formula from the height (0.95,
 
 ## The carry case
 
-The Gridfinity Carry Case is MitCad's own design; it follows no case
-generator. The case generators looked at for it were not usable under
-MitCad's licence policy: gridfinity_extended_openscad (lids, hinged and
-sliding) is GPL-3.0, and the carry boxes and toolboxes published as models
-on printing sites carry no open-source licence or a non-commercial one.
-Nothing of them is taken. Its grid is the Gridfinity Baseplate's with
-holes (the socket profile and the magnet holes above, from the table
-`Grid_Systems`), and the tallest bin it holds is worked out from the
-height unit and the stacking lip of the same table.
+The Gridfinity Carry Case is MitCad's own design. Its grid is the
+Gridfinity Baseplate's with holes (the socket profile and the magnet holes
+above, from the table `Grid_Systems`), and the tallest bin it holds is
+worked out from the height unit and the stacking lip of the same table.
 
 MitCad's own choices for the case: 0.25 mm between the grid's edge and the
 walls; a socket's 45° face going on 0.2 mm above the grid and then
@@ -80,16 +75,16 @@ The guides and data sheets, each read on 29.12.2026:
 
 | | Source | What was taken from it |
 |---|---|---|
-| Q | QIDI, *How to 3D print interlocking parts and assemblies*, <https://qidi3d.com/en-br/blogs/news/how-to-3d-print-interlocking-parts-and-assemblies> | with a 0.4 mm nozzle 0.30 to 0.40 mm a side for a joint printed in place; snap hooks at least 1.2 mm thick in PLA |
-| S | Sovol, *FDM 3D printing tolerances and clearances*, <https://www.sovol3d.com/blogs/news/fdm-3d-printing-tolerances-clearances-how-to-design-parts-that-fit> | about 0.3 to 0.4 mm for moving pieces |
-| K | Core77, *How to design snap fit components*, <https://www.core77.com/posts/65318/How-to-Design-Snap-Fit-Components> | 0.4 mm for sliding fits and pivots, 0.3 mm for a close snap fit; half the strain for an arm that bends across the layers |
-| F | Fictiv, *How to design snap fit components*, <https://www.fictiv.com/articles/how-to-design-snap-fit-components> | the same, and the strain of an arm from its thickness, its length and how far it bends |
-| E | Core Electronics, *Designing FDM 3D printed parts for manufacture*, <https://core-electronics.com.au/guides/designing-fdm-printed-parts-for-manufacture/> | supports beyond 45 degrees |
-| L | Stanford lab64, *FDM rules of thumb*, <https://lab64.stanford.edu/hiddenoutdated-items/fdm-rules-of-thumb> | supports beyond 45 degrees from the vertical |
-| A1 | UltiMaker PLA, technical data sheet 5.00, <https://um-support-files.ultimaker.com/materials/2.85mm/tds/PLA/Ultimaker-PLA-TDS-v5.00.pdf> | PLA pulled across its layers (Z) breaks at 2.0 ± 0.2 % |
-| A2 | PolyLite PLA, technical data sheet, <https://wiki.polymaker.com/polymaker-products/more-about-our-products/documents/technical-data-sheets/pla/polylite-tm-pla.md> | the same, 1.8 ± 0.1 % |
-| G1 | UltiMaker PETG, technical data sheet 1.00, <https://um-support-files.ultimaker.com/materials/2.85mm/tds/PETG/Ultimaker-PETG-TDS-v1.00.pdf> | PETG pulled across its layers breaks at 1.8 ± 0.8 % |
-| G2 | PolyLite PETG, technical data sheet 5.2, <https://cdn.shopify.com/s/files/1/0789/2979/files/PolyLite_PETG_TDS_V5.2.pdf> | the same, 1.3 ± 0.2 % |
+| Q | a guide to printing interlocking parts and assemblies | with a 0.4 mm nozzle 0.30 to 0.40 mm a side for a joint printed in place; snap hooks at least 1.2 mm thick in PLA |
+| S | a guide to the tolerances and clearances of FDM printing | about 0.3 to 0.4 mm for moving pieces |
+| K | a guide to the design of snap fits | 0.4 mm for sliding fits and pivots, 0.3 mm for a close snap fit; half the strain for an arm that bends across the layers |
+| F | a second guide to the design of snap fits | the same as K, and the strain of an arm from its thickness, its length and how far it bends |
+| E | a guide to designing FDM printed parts for manufacture | supports beyond 45 degrees |
+| L | a list of rules of thumb for FDM printing | supports beyond 45 degrees from the vertical |
+| A1 | the technical data sheet of one maker's PLA | PLA pulled across its layers (Z) breaks at 2.0 ± 0.2 % |
+| A2 | the technical data sheet of another maker's PLA | the same, 1.8 ± 0.1 % |
+| G1 | the technical data sheet of one maker's PETG | PETG pulled across its layers breaks at 1.8 ± 0.8 % |
+| G2 | the technical data sheet of another maker's PETG | the same, 1.3 ± 0.2 % |
 
 The hinge:
 
@@ -150,7 +145,7 @@ bar go across a gap: bridges of 13 mm at the most.
 - **A bin that stands closed in a design is printed closed.** MitCad sends the
   components as they stand and says nothing of it; the lid then lies 0.2 mm
   over the rim and sticks to it. The description, the help of *Shown* and the
-  user guide say to choose *For Printing*.
+  user guide say to choose *For printing*.
 - Its print bed is a direction (the design's down), not a face, so that it
   holds with every base; the lid has none of its own, so that both go as one
   piece when the whole component is picked. Picked as two bodies they would be

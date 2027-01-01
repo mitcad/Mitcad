@@ -18,8 +18,9 @@ packed history against the limit of a fetched library.
   a file that is no PNG image are written new.
 - library_keep.py, designs (mitcad-cli): a design with a base feature (a
   block written to STEP and read back) whose body data differs from the
-  library's only in the last bit of one number keeps the library's bytes;
-  one renamed, and one with the body data of a longer block, are written
+  library's only in the last bit of one number keeps the library's bytes,
+  also one that differs in the file's own picture or has one where the
+  library's has none; one renamed, and one with the body data of a longer block, are written
   new.
 
     python3 library-size-test.py --cli <mitcad-cli> --libraries <tools/libraries> --work <folder>
@@ -279,6 +280,16 @@ def test_designs(args, libraries, work):
     check(keep.keep_design(args.cli, target, old, scratch), "a design differing in the last bit of a number "
                                                             "was not kept")
     check(read_bytes(target) == old, "the kept design is not the library's bytes")
+    # The picture a save draws into the file: another one, and one the
+    # library's file does not have.
+    pictured = {"format": "png", "width": 1, "height": 1, "data": "AAAA"}
+    bare = {key: value for key, value in document.items() if key != "preview"}
+    for name, library in (("another", dict(bare, preview=dict(pictured, data="BBBB"))), ("a new", bare)):
+        library = (json.dumps(library, indent=2) + "\n").encode("utf-8")
+        write_bytes(target, (json.dumps(dict(bare, preview=pictured), indent=2) + "\n").encode("utf-8"))
+        check(keep.keep_design(args.cli, target, library, scratch), f"a design with {name} picture of its own was "
+                                                                    "not kept")
+        check(read_bytes(target) == library, f"the design kept with {name} picture is not the library's bytes")
     # Renamed: written new.
     renamed = json.loads(json.dumps(document))
     base_brep(renamed)["name"] = "Another name"

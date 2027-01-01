@@ -459,7 +459,11 @@ void RenderClient::handle(const QJsonObject& event) {
       if (m_native) qInfo().noquote() << QStringLiteral("Render worker started (pid %1): embedded XPC renderer").arg(m_native->processId());
 #endif
       // The first command chooses the device the renderer starts on.
-      send({{QStringLiteral("cmd"), QStringLiteral("device")}, {QStringLiteral("id"), m_device}});
+      QJsonObject choice{{QStringLiteral("cmd"), QStringLiteral("device")}, {QStringLiteral("id"), m_device}};
+      if (const QJsonArray skip = unansweredGpuTypes(); !skip.isEmpty()) {
+        choice.insert(QStringLiteral("skip_gpu_types"), skip);
+      }
+      send(choice);
       return;
     }
     if (name == QLatin1String("error") || name == QLatin1String("status")) {
@@ -512,6 +516,7 @@ void RenderClient::handle(const QJsonObject& event) {
     qInfo().noquote() << QStringLiteral("Render device: %1 (asked for %2); devices: %3")
                              .arg(m_deviceLabel, m_device, devices.join(QStringLiteral(", ")));
     qInfo().noquote() << QStringLiteral("Render diagnostics: %1").arg(device.diagnostics());
+    noteWorkerGpuTypes(event);
     emit deviceInUseChanged();
     emit ready(event.value(QStringLiteral("renderer")).toString());
   } else if (name == QLatin1String("denoiser")) {

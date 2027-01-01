@@ -234,6 +234,61 @@ public:
   bool resolves_edge(const std::string& reference) const;
   bool resolves_vertex(const std::string& reference) const;
 
+  // The faces, edges and vertices as they were before a join's face merge made
+  // faces of different bodies one, by the names the faces had then
+  // (mitcad#8151, W-663, W-768). A design saved while such a merge failed names
+  // a place by faces that are one face now, or by the number of a piece that is
+  // none any more, and today's names can fit two places there, or none. For a
+  // reference that finds nothing by today's names alone.
+  struct FormerPlace {
+    // The face, edge or vertex of this shape that holds it; -1 for one that
+    // is gone. The merge can have made that of several: this is `part` (from
+    // 0) of `parts`, and the same one as then where `parts` is 1.
+    int index = -1;
+    int part = 0;
+    int parts = 1;
+    // The "#k" an edge or vertex had among those between the same faces; -1
+    // for none.
+    int number = -1;
+    // Its faces, as indices in FormerNames::names: a face's own, the two of an
+    // edge, those of a vertex.
+    std::vector<int> faces;
+  };
+  struct FormerNames {
+    std::shared_ptr<const std::vector<NameList>> names; // of each face then
+    std::vector<FormerPlace> faces;
+    std::vector<FormerPlace> edges;
+    std::vector<FormerPlace> vertices;
+  };
+  using FormerLayers = std::vector<std::shared_ptr<const FormerNames>>;
+  // One for each such merge the shape comes from, the oldest first; empty for
+  // a shape without one. Kept with a stored shape.
+  const FormerLayers& former_names() const { return m_former; }
+  // What a reference meant there: the index is -1 where it meant nothing or
+  // several, or something that is gone. `joined` are those of its faces that
+  // are pieces ("#k") of a face known to be one again: such a piece that was
+  // none before the merge either stands for the whole face it was then (the
+  // reported F57:start(...)#1). Not for other names with a number, which can
+  // mean another face than the one without it (a turned sweep's ends).
+  struct FormerFound {
+    int index = -1;
+    int part = 0;
+    int parts = 0;
+    // Which of the merges (in former_names) counted the parts.
+    int merge = 0;
+  };
+  FormerFound former_face(const std::string& reference) const;
+  FormerFound former_edge(const std::string& reference) const;
+  int former_vertex(const std::string& reference, const NameList& joined = {}) const;
+  // Construction metadata of a fresh output only: the layers of a shape of the
+  // same structure (a stored one, one moved by a location), or one more.
+  void set_former_names(FormerLayers layers) { m_former = std::move(layers); }
+  void add_former_names(std::shared_ptr<const FormerNames> names);
+  // The same from the shape this one was made of, whatever of it is still
+  // there (detail::names_carried): by a merge of faces alone, or with `count`
+  // by any operation.
+  void take_former_names(const Shape& other, bool count = false);
+
   // Volume, area and centre {volume, area, x, y, z} once query.cpp's
   // mass_properties has measured them; the shape never changes, and the
   // accurate integration of curved faces is costly.
@@ -241,6 +296,13 @@ public:
   // of them is measured the others answer from it, the centre moved along.
   std::optional<std::array<double, 5>> measured() const;
   void set_measured(const std::array<double, 5>& values) const;
+  // The volume of a body not measured since an operation changed it, as its
+  // changes since the last measure add up, and the largest it had since then
+  // (mitcad#8037: a body of many holes was integrated whole after each cut
+  // only to see that it is not turned inside out). For such a check alone:
+  // the volume that is reported is always mass_properties'.
+  std::optional<std::array<double, 2>> volume_by_changes() const { return m_volumeByChanges.get(); }
+  void keep_volume_by_changes(const std::array<double, 2>& values) const { m_volumeByChanges.set(values); }
   // Makes this shape, just made as `source` moved by the rigid `motion`,
   // share the volume, area and centre with it, whichever is measured first
   // (mitcad#6594: each of the 62 copies of a patterned body of curved faces
@@ -274,6 +336,26 @@ public:
   // starts without them.
   std::shared_ptr<void> take_integrals() const { return m_integrals.take().value_or(nullptr); }
   void keep_integrals(std::shared_ptr<void> integrals) const { m_integrals.set(std::move(integrals)); }
+  // The sums of those integrals, once a body has them all, for the shape and
+  // its rigid copies (share_measures, mitcad#8051: each copy of a pattern was
+  // integrated anew), whichever is measured first. `motion` moves the one
+  // that was measured to this one. The type is the analysis library's.
+  struct SharedIntegrals {
+    std::shared_ptr<const void> sums;
+    gp_Trsf motion;
+  };
+  std::optional<SharedIntegrals> shared_integrals() const;
+  // Tells which shapes have those sums in common: the same for a shape and
+  // its rigid copies.
+  const void* integrals_in_common() const { return m_commonIntegrals.get(); }
+  void share_integrals(std::shared_ptr<const void> sums) const;
+
+  // The shape's box turned by a rotation (row-major) about the origin, once
+  // placed_bounding_box (transform.hpp) has made it, for an assembly's
+  // turned components (mitcad#8051); none for another rotation. The last
+  // 1024 rotations are kept.
+  std::optional<std::array<double, 6>> turned_bounds(const std::array<double, 9>& turn) const;
+  void keep_turned_bounds(const std::array<double, 9>& turn, const std::array<double, 6>& box) const;
 
   // Contact preparation belongs to this immutable geometry and location,
   // never to a tool/distance or an operation answer. Bounds and planes use the
@@ -401,6 +483,15 @@ public:
   // On such a copy: that it is one, read only.
   bool section_source() const { return m_sectionSource.get().value_or(false); }
   void set_section_source() const { m_sectionSource.set(true); }
+  // The largest tolerance of the shape's vertices, edges and faces, once
+  // worked out: Section Analysis asks it of every body at every distance
+  // (mitcad#8164). None until then, and for a Shape copied and given another
+  // B-rep since.
+  std::optional<double> kept_tolerance() const {
+    const std::optional<std::pair<TopoDS_Shape, double>> kept = m_tolerance.get();
+    return kept && kept->first.IsEqual(m_shape) ? std::optional<double>(kept->second) : std::nullopt;
+  }
+  void keep_tolerance(double tolerance) const { m_tolerance.set(std::make_pair(m_shape, tolerance)); }
   // On what a section's plane left of a shape (the bridge's clips): for
   // each face, the index of the face of the clipped shape it is a piece of,
   // -1 for a cap (mitcad#6956: the selection's fill is drawn from the
@@ -562,12 +653,22 @@ private:
   std::vector<NameList> m_openEdgeNames;
   std::vector<std::vector<int>> m_vertexFaces;
   std::vector<std::string> m_vertexNames;
+  FormerLayers m_former; // former_names()
   LazyValue<std::array<double, 5>> m_measured;
+  LazyValue<std::array<double, 2>> m_volumeByChanges; // volume_by_changes()
   // The measures shared by a shape and its rigid copies, in the coordinates
   // of the first of them, and the motion from those to this shape's.
   std::shared_ptr<LazyValue<std::array<double, 5>>> m_common = std::make_shared<LazyValue<std::array<double, 5>>>();
   gp_Trsf m_fromCommon;
+  // The sums of the integrals shared alike, with the measured shape's motion
+  // from the common coordinates (share_integrals()).
+  std::shared_ptr<LazyValue<SharedIntegrals>> m_commonIntegrals = std::make_shared<LazyValue<SharedIntegrals>>();
   LazyValue<std::array<double, 6>> m_bounds;
+  struct TurnedBounds {
+    std::array<double, 9> turn;
+    std::array<double, 6> box;
+  };
+  LazyValue<std::shared_ptr<const std::vector<TurnedBounds>>> m_turnedBounds; // turned_bounds()
   LazyValue<std::array<double, 6>> m_enclosingBounds;
   LazyValue<std::shared_ptr<void>> m_boundaryIndex;
   OwnLazyValue<std::shared_ptr<void>> m_integrals; // take_integrals()
@@ -586,6 +687,7 @@ private:
   LazyValue<double> m_displaySection;
   LazyValue<std::pair<TopoDS_Shape, std::shared_ptr<Shape>>> m_sectionCopy;
   LazyValue<bool> m_sectionSource;
+  LazyValue<std::pair<TopoDS_Shape, double>> m_tolerance; // kept_tolerance()
   std::vector<int> m_clippedFrom; // clipped_from()
   // A large shape's faces by each reference that matches one of their
   // names (naming.hpp: the name, or the name before a "#k"), made the
@@ -615,6 +717,12 @@ private:
 };
 
 using ShapePtr = std::shared_ptr<Shape>;
+
+// The result of an operation on `from`, with what is left there of the names
+// from before a join's merge (Shape::former_names) where it lost them on its
+// way (a fillet or shell is built again and mended in many ways); the result
+// itself where there are none.
+ShapePtr with_former_names(const ShapePtr& result, const Shape& from);
 
 // The solids of a shape, each with its faces' names, in a deterministic
 // geometric order.

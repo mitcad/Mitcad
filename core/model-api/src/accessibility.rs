@@ -193,7 +193,7 @@ impl<K: Kernel> AccessibilityOps<K> for Document<K> {
                 Ok(mesh) => mesh,
                 Err(error) => return Ok(json!({"error": error})),
             };
-            meshes.push(print_analysis::placed(&mesh, placement));
+            meshes.push(print_analysis::placed(&mesh.mesh, placement));
             kept.push(json!([uid, body.version.to_string(), placement]));
         }
         let obstacles = Obstacles::new(&meshes);

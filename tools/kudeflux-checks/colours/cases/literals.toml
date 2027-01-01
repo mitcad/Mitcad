@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MIT
+about = "every kind of colour literal, in a file without an exception"
+want = [
+  { line = 1, message = "This colour is not from the table of colour roles. Use themeColor() or viewColor() with a role, or record the exception with its reason in kAllowed (tools/ui-colors-check/check-ui-colors.cpp)." },
+  { line = 2, message = "This colour is not from the table of colour roles. Use themeColor() or viewColor() with a role, or record the exception with its reason in kAllowed (tools/ui-colors-check/check-ui-colors.cpp)." },
+  { line = 3, message = "This colour is not from the table of colour roles. Use themeColor() or viewColor() with a role, or record the exception with its reason in kAllowed (tools/ui-colors-check/check-ui-colors.cpp)." },
+  { line = 4, message = "This colour is not from the table of colour roles. Use themeColor() or viewColor() with a role, or record the exception with its reason in kAllowed (tools/ui-colors-check/check-ui-colors.cpp)." },
+  { line = 5, message = "This colour is not from the table of colour roles. Use themeColor() or viewColor() with a role, or record the exception with its reason in kAllowed (tools/ui-colors-check/check-ui-colors.cpp)." },
+  { line = 6, message = "This colour is not from the table of colour roles. Use themeColor() or viewColor() with a role, or record the exception with its reason in kAllowed (tools/ui-colors-check/check-ui-colors.cpp)." },
+  { line = 7, message = "This colour is not from the table of colour roles. Use themeColor() or viewColor() with a role, or record the exception with its reason in kAllowed (tools/ui-colors-check/check-ui-colors.cpp)." },
+  { line = 8, message = "This colour is not from the table of colour roles. Use themeColor() or viewColor() with a role, or record the exception with its reason in kAllowed (tools/ui-colors-check/check-ui-colors.cpp)." },
+  { line = 9, message = "This colour is not from the table of colour roles. Use themeColor() or viewColor() with a role, or record the exception with its reason in kAllowed (tools/ui-colors-check/check-ui-colors.cpp)." },
+  { line = 10, message = "This colour is not from the table of colour roles. Use themeColor() or viewColor() with a role, or record the exception with its reason in kAllowed (tools/ui-colors-check/check-ui-colors.cpp)." },
+  { line = 11, message = "This colour is not from the table of colour roles. Use themeColor() or viewColor() with a role, or record the exception with its reason in kAllowed (tools/ui-colors-check/check-ui-colors.cpp)." },
+  { line = 12, message = "This colour is not from the table of colour roles. Use themeColor() or viewColor() with a role, or record the exception with its reason in kAllowed (tools/ui-colors-check/check-ui-colors.cpp)." },
+]
+
+[[args]]
+path = "app/browser/New.mm"
+text = '''
+w->setStyleSheet(QStringLiteral("color: #1f7aff;"));
+p.setBrush(QColor(255, 255, 255, 220));
+c = QColor::fromHsvF(0.1, 0.2, 0.3);
+row[x] = qRgba(0, 0, 0, 0);
+const Quantity_Color kBody(0.70, 0.74, 0.80, Quantity_TOC_RGB);
+centre->SetColor(Quantity_NOC_GRAY80);
+f = [NSColor colorWithSRGBRed:0.88 green:0.48 blue:0.1 alpha:1];
+f = [NSColor colorWithWhite:0 alpha:0.45];
+return {0x2b, 0x86, 0x7e};
+s = "QLabel { background: rgba(40, 40, 40, 210); }";
+s = "QFrame { background-color: gray; }";
+s = R"(a // b #aabbcc)"; // #ddeeff
+'''
+
+[host.files]
+"tools/ui-colors-check/check-ui-colors.cpp" = '''
+const char* const kTable = "framework/Theme.cpp";
+const Allowed kAllowed[] = {
+    // Not UI colors.
+    {"library/PartStar.cpp", 1, "the favorite star"},
+};
+const char* const kHexIntegerFiles[] = {"framework/Icons.cpp"};
+'''

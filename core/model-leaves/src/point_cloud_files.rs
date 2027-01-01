@@ -1354,12 +1354,12 @@ mod tests {
             } else {
                 bytes.extend_from_slice(&[0u8; 12]);
             }
-            let started = std::time::Instant::now();
+            let started = mitcad_test_time::ThreadClock::start();
             let error = read_point_cloud(&bytes, "scan.ply", 1.0, 100).unwrap_err();
             assert!(error.contains("no properties"), "{format}: {error}");
             mitcad_test_time::assert_within(
                 &format!("reading the {format} file"),
-                started.elapsed(),
+                started.took(),
                 std::time::Duration::from_secs(5),
             );
             // Two elements with properties whose counts sum past usize.

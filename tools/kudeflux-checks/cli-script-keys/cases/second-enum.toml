@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: MIT
+about = "a command that only an enum without names on the wire declares"
+want = [
+  { line = 2, message = "steps[0]: the command drive_joint takes no `speed` (its fields: core/model-api/src/motion.rs, MotionPreview). Take it out, or use the command's own field." },
+]
+
+[[args]]
+path = "tools/cli/tests/script.json"
+text = '''
+[
+  {"cmd": "drive_joint", "joint": "J1", "speed": 2}
+]
+'''
+
+[host.files]
+"core/model-api/src/lib.rs" = '''
+named_enum! {
+    /// "uid" in a comment is no field.
+    #[derive(Debug, Deserialize)]
+    #[serde(tag = "cmd", rename_all = "snake_case", deny_unknown_fields)]
+    pub(crate) enum Command {
+        "add_feature" => AddFeature {
+            def: Value,
+            #[serde(default, rename = "type")]
+            kind: Option<HashMap<String, Vec<(f64, f64)>>>,
+            #[serde(default, alias = "old_name")]
+            r#new_name: Option<String>,
+            #[serde(skip)]
+            hidden: bool,
+        },
+        "set_thing" => SetThing(Box<Thing>),
+        "loose" => Loose(Box<LooseThing>),
+        "play_study" => PlayStudy { study: String },
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "cmd", rename_all = "snake_case", deny_unknown_fields)]
+enum PreviewCommand {
+    AddFeature { def: Value },
+}
+'''
+
+"core/model-base/src/things.rs" = '''
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Thing {
+    pub value: f64,
+    #[serde(default)]
+    pub text: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct LooseThing {
+    value: f64,
+}
+'''
+
+"core/model-api/src/motion.rs" = '''
+#[derive(Debug, Deserialize)]
+#[serde(
+    tag = "cmd",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+enum MotionPreview {
+    PlayStudy { study: String, from: Option<f64> },
+    DriveJoint { joint: String },
+}
+'''

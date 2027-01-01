@@ -178,6 +178,22 @@ ResultsMesh ResultsMesh::of(const QJsonObject& field) {
   mesh.besideStudy = beside.value(QStringLiteral("study")).toString();
   mesh.besideCase = beside.value(QStringLiteral("load_case")).toString();
   mesh.besideCurrent = beside.value(QStringLiteral("current")).toBool(true);
+  mesh.besideResults = beside.value(QStringLiteral("results")).toString();
+  mesh.besideFromTriangle = beside.value(QStringLiteral("from_triangle")).toInt();
+  mesh.besideOffset = beside.value(QStringLiteral("offset")).toArray().at(0).toDouble();
+  // For the reading under the pointer (mitcad#8205): one for each triangle.
+  const QJsonArray elements = field.value(QStringLiteral("elements")).toArray();
+  if (elements.size() * 3 == triangles.size()) {
+    mesh.elements.reserve(static_cast<std::size_t>(elements.size()));
+    for (const QJsonValue& element : elements) {
+      mesh.elements.push_back(element.toInt());
+    }
+  }
+  mesh.results = field.value(QStringLiteral("results")).toString();
+  mesh.unaveraged = field.value(QStringLiteral("averaging")).toString() == QLatin1String("unaveraged");
+  if (const QJsonValue time = field.value(QStringLiteral("time")); time.isDouble()) {
+    mesh.time = time.toDouble();
+  }
   mesh.min = field.value(QStringLiteral("min")).toDouble();
   mesh.max = field.value(QStringLiteral("max")).toDouble();
   mesh.study = field.value(QStringLiteral("study")).toString();
@@ -313,6 +329,9 @@ QString ResultsMesh::sectionLog() const {
 
 QString ResultsMesh::optionsLog() const {
   QStringList parts;
+  if (unaveraged) {
+    parts << QStringLiteral("unaveraged");
+  }
   if (!isoSurfaces.empty()) {
     parts << QStringLiteral("%1 iso-surfaces").arg(static_cast<int>(isoSurfaces.size()));
   }
@@ -772,11 +791,21 @@ QString legendValue(double value, const QString& unit, int digits) {
 LegendText legendText(const ResultsMesh& mesh) {
   LegendText text;
   text.title = mesh.title.isEmpty() ? mesh.quantity : mesh.title;
+  text.heading << (mesh.quantityTitle.isEmpty() ? text.title : mesh.quantityTitle);
+  if (mesh.unaveraged) {
+    //: %1 the shown result and its load case ("Von Mises stress, Service"): each element's own values.
+    text.title = QCoreApplication::translate("SimulationLegend", "%1 (unaveraged)").arg(text.title);
+    text.heading.first() = QCoreApplication::translate("SimulationLegend", "%1 (unaveraged)").arg(text.heading.first());
+  }
   // Red is then the largest value either way, not the largest tension
   // (mitcad#7529).
   if (mesh.byMagnitude()) {
     //: %1 the shown result and its load case ("Displacement Z, Step 15"); its colors do not tell the sign.
     text.title = QCoreApplication::translate("SimulationLegend", "%1 (magnitude)").arg(text.title);
+    text.heading.first() = QCoreApplication::translate("SimulationLegend", "%1 (magnitude)").arg(text.heading.first());
+  }
+  if (!mesh.caseTitle.isEmpty()) {
+    text.heading << mesh.caseTitle;
   }
   // The other results beside, on the same range (mitcad#5178).
   if (!mesh.besideStudy.isEmpty()) {
@@ -785,6 +814,10 @@ LegendText legendText(const ResultsMesh& mesh) {
             ? (mesh.besideCase.isEmpty() ? mesh.besideStudy : mesh.besideCase)
             : QStringLiteral("%1, %2").arg(mesh.besideStudy, mesh.besideCase);
     text.title = QCoreApplication::translate("SimulationLegend", "%1; beside: %2").arg(text.title, other);
+    text.heading << QCoreApplication::translate("SimulationLegend", "Beside: %1").arg(other);
+  }
+  if (!mesh.quantityTitle.isEmpty() && !mesh.study.isEmpty()) {
+    text.heading << QCoreApplication::translate("SimulationLegend", "Study: %1").arg(mesh.study);
   }
   text.scene = mesh.scene.legend;
   if (!mesh.setting && mesh.quantity != QLatin1String("element_quality")) {

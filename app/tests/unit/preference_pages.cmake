@@ -5,4 +5,6 @@
 # their sections, a row with several settings split between them. Qt Widgets
 # on the offscreen platform.
 target_sources(test_app PRIVATE tests/preference_pages.cpp view/PreferencePages.cpp view/PreferencePages.hpp
-               framework/PreferencesPageList.hpp)
+               framework/PreferencesPageList.hpp framework/PreferencesRowLayout.cpp
+               framework/PreferencesRowLayout.hpp commands/JointNaming.cpp commands/JointNaming.hpp
+               view/NavigationPreferences.hpp)

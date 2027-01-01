@@ -18,7 +18,13 @@ over the network. For each connection:
   connector the lips it grips (the bodies of one connector do cut each other
   in the supplier's file: a quick connector's bolt, spring and barrel);
 - the axis of its screw is the axis of the holes it goes through, in the bar
-  and in the post.
+  and in the post;
+- every feature of the timeline is ok, and the thread is in the bar's core at
+  its size and depth. The cores here are as wide as the thread's drill or
+  wider (slot 5: 4.3 mm, M5's drill 4.2 mm; slot 6: listed 5 mm for M6, and
+  its drawn bore can be wider and in pieces, core_of), so nothing is drilled and
+  the bore keeps its diameter (mitcad#8176); the same for End Machining on a
+  profile, and None on the connection takes the thread away.
 
   python3 build-connections-test.py --cli <mitcad-cli> --libraries <tools/libraries> --work <folder>
 
@@ -234,13 +240,64 @@ def off_axis(point, on, along):
     return math.sqrt(max(0.0, sum(c * c for c in d) - t * t))
 
 
+def end_hole(connection):
+    """The threaded hole a connection makes in the bar's end, if any."""
+    holes = (m["hole"] for m in connection["machining"] if m["on"] == "a" and m["frame"] == "end")
+    return next((h for h in holes if h.get("thread")), None)
+
+
+def all_ok(timeline, text):
+    failed = [(f["name"], f["status"], f.get("error")) for f in timeline["features"] if f["status"] != "ok"]
+    check(not failed, f"{text}: every feature ok {failed or ''}")
+
+
+def threads_of(threads, owner):
+    """The threads by the component whose body they are in."""
+    found = {}
+    for thread in threads:
+        found.setdefault(owner[thread["body"]], []).append(thread)
+    return found
+
+
+def core_of(curves):
+    """The diameters of the core bore as drawn, of the circle or of each
+    piece that the core's grooves leave of it: the innermost ring round the
+    section's middle. The size a profile lists for its thread can be less."""
+    rings = [2 * c[2] for c in curves if c[0] == "arc" and math.hypot(*c[1]) < 0.05]
+    return [d for d in rings if d <= min(rings) + 0.1]
+
+
+def threaded(found, hole, bores, end, text):
+    """One thread of the hole's size, as deep as it from the profile's end at
+    z = `end`, on the core bore (`bores`, core_of) as wide as it was: listed
+    for each piece of the bore."""
+    features = {thread["feature"] for thread in found}
+    check(len(features) == 1, f"{text}: one thread ({len(features)}, on {len(found)} of {len(bores)} pieces)")
+    for thread in found:
+        z = sorted((thread["start"][2], thread["end"][2]), key=lambda v: abs(v - end))
+        check(thread["designation"].split("x")[0] == hole["thread"] and abs(z[0] - end) < 1e-3
+              and abs(abs(z[1] - z[0]) - millimetres(hole["depth"])) < 1e-3,
+              f"{text}: {thread['designation']} from z = {z[0]:.3f} to {z[1]:.3f}")
+        check(any(abs(2 * thread["radius"] - bore) < 0.02 for bore in bores),
+              f"{text}: the bore {2 * thread['radius']:.3f} mm wide, drawn {bores}")
+
+
 def frame_of(profile, build, ways, url, work, execute, cli):
-    """A post, a bar for each connection on it and a post alone; the
-    connections' previews before each and the design's measures after."""
+    """A post, a bar for each connection on it, a post alone and, where the
+    connections thread the core, one with that thread as its End Machining;
+    the connections' previews before each, the timeline after each and the
+    design's measures at the end. The first threaded connection is then
+    taken away."""
     post_length = PITCH * (len(ways) + 1)
     part = {"library": "mitcad-parts", "url": url, "rev": "HEAD", "component": profile}
     steps = [{"cmd": "build_place", "part": part, "at": {"point": [0, 0, 0]}, "length": post_length},
              {"cmd": "build_place", "part": part, "at": {"point": [500, 0, 0]}, "length": post_length}]
+    tapped = next((c for c in ways if end_hole(c)), None)
+    if tapped:
+        hole = {k: end_hole(tapped)[k] for k in ("diameter", "depth", "thread")}
+        steps += [{"cmd": "build_place", "part": part, "at": {"point": [1000, 0, 0]}, "length": post_length,
+                   "name": "Machined"},
+                  {"cmd": "build_edit", "component": "Machined", "machining": [{"end": "b", "hole": hole}]}]
     previews, placings = [], []
     for i, connection in enumerate(ways):
         fields = {"part": part, "length": LENGTH,
@@ -250,8 +307,9 @@ def frame_of(profile, build, ways, url, work, execute, cli):
         previews.append(len(steps))
         steps.append({"query": {"query": "build_preview", **fields}})
         placings.append(len(steps))
-        steps.append({"cmd": "build_place", **fields})
-    steps += [{"query": {"query": "bodies", "properties": True}},
+        steps += [{"cmd": "build_place", **fields}, {"query": {"query": "timeline"}}]
+    steps += [{"query": {"query": "build_junctions"}}, {"query": {"query": "threads"}},
+              {"query": {"query": "bodies", "properties": True}},
               {"query": {"query": "interference", "min_volume": 0.001}}]
     name = f"frame-{profile}"
     with open(os.path.join(work, f"{name}.json"), "w", encoding="utf-8") as f:
@@ -268,6 +326,12 @@ def frame_of(profile, build, ways, url, work, execute, cli):
         owner[body["uid"]] = body["component"]
     post, alone = answers[0]["component"], answers[1]["component"]
     area = volumes[alone] / post_length
+    threads = threads_of(answers[-3], owner)
+    bore = next((millimetres(f["diameter"]) for f in build["frames"] if f["kind"] == "bore"), None)
+    drawn = core_of(curves)
+    machined = answers[2]["component"] if tapped else None
+    if tapped:
+        threaded(threads.get(machined, []), hole, drawn, post_length, f"{profile}: End Machining")
 
     def near(made, wanted, text):
         check(abs(made - wanted) <= 0.02 + 0.003 * wanted, f"{text}: {made:.3f} mm3, by hand {wanted:.3f}")
@@ -282,6 +346,11 @@ def frame_of(profile, build, ways, url, work, execute, cli):
         of_bar, of_post = taken(curves, half, build["slot"], connection)
         from_post += of_post
         near(area * LENGTH - volumes[bar], of_bar, f"{label}: from the bar")
+        all_ok(answers[placing + 1], label)
+        if end_hole(connection):
+            threaded(threads.get(bar, []), end_hole(connection), drawn, 0.0, label)
+        else:
+            check(bar not in threads, f"{label}: no thread")
         # Its screw on the axis of every hole it goes through.
         shown = answers[preview]["connection"]
         if connection.get("screws"):
@@ -297,13 +366,15 @@ def frame_of(profile, build, ways, url, work, execute, cli):
         else:
             check(len(shown["holes"]) == 1, f"{label}: one hole, in the bar")
     near(area * post_length - volumes[post], from_post, f"{profile}: from the post")
+    if tapped:
+        near(area * post_length - volumes[machined], 0.0, f"{profile}: End Machining takes nothing")
 
     # The parts of each connection: made after its bar, before the next.
     current = None
     for component in sorted(volumes, key=lambda c: int(c[1:])):
         if component in bars:
             current = bars[component]
-        elif component not in (post, alone):
+        elif component not in (post, alone, machined):
             group[component] = current
     by_id = {c["id"]: c for c in ways}
     for pair in answers[-1]["pairs"]:
@@ -319,7 +390,6 @@ def frame_of(profile, build, ways, url, work, execute, cli):
             other = b if parts[0] == a else a
             if bars.get(other) == label and connection.get("screws"):
                 # The thread: the ring between it and the core bore.
-                bore = next(millimetres(f["diameter"]) for f in build["frames"] if f["kind"] == "bore")
                 size = millimetres(connection["screws"][0]["screw"]["config"][1:].split("x")[0])
                 allowed = math.pi / 4 * (size ** 2 - (bore - 0.35) ** 2) * 15
             elif connection.get("part"):
@@ -327,6 +397,25 @@ def frame_of(profile, build, ways, url, work, execute, cli):
                 allowed = 25.0
         check(volume <= allowed, f"{profile}: {a} and {b} ({label or 'profiles'}) overlap {volume:.3f} mm3, "
                                  f"at most {allowed:.3f}")
+
+    # None on a connection takes its thread away.
+    if not tapped:
+        return
+    bar = next(b for b, label in bars.items() if label == tapped["id"])
+    junction = next(j["id"] for j in answers[-4]["junctions"] if j["id"].startswith(f"{bar}:"))
+    steps = [{"cmd": "build_connect", "junction": junction, "disconnect": True},
+             {"query": {"query": "timeline"}}, {"query": {"query": "threads"}},
+             {"query": {"query": "bodies", "properties": True}}]
+    with open(os.path.join(work, f"{name}-none.json"), "w", encoding="utf-8") as f:
+        json.dump(steps, f, indent=1)
+    execute(f"{name} none", [cli, "run", f"{name}-none.json", "--open", f"{name}.mitcad",
+                             "--answers", f"{name}-none-answers.json"])
+    with open(os.path.join(work, f"{name}-none-answers.json"), encoding="utf-8") as f:
+        _, timeline, left, bodies = json.load(f)
+    all_ok(timeline, f"{tapped['id']} taken away")
+    check(all(owner.get(t["body"]) != bar for t in left), f"{tapped['id']} taken away: no thread in the bar")
+    near(area * LENGTH - sum(b["volume"] for b in bodies if b["component"] == bar), 0.0,
+         f"{tapped['id']} taken away: from the bar")
 
 
 def record_library(args, folder, execute, what):

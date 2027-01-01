@@ -423,6 +423,15 @@ QString endCutText(const QJsonValue& cut) {
   }
   const QString angle = QString::number(std::round(degrees * 10.0) / 10.0, 'g', 6) + QStringLiteral("°");
   const QString tilt = text(end, "tilt");
+  // An end trimmed to a face (mitcad#8196) turns about an axis between the
+  // profile's: the +X axis turned about the profile's own.
+  const double turn = end.value(QStringLiteral("turn_angle")).toDouble(kNaN) * 180.0 / kPi;
+  if (std::isfinite(turn)) {
+    const QString turned =
+        QString::number(std::round(std::remainder(turn, 360.0) * 10.0) / 10.0 + 0.0, 'g', 6) + QStringLiteral("°");
+    //: An end's cut: %1 is its angle ("45°"), %2 how far the axis it turns about is turned from the profile's +X ("25°")
+    return QObject::tr("%1 about +X turned %2").arg(angle, turned);
+  }
   //: An end's cut: %1 is its angle ("45°"), %2 the axis of the profile it turns about ("+X")
   return tilt.isEmpty() ? angle : QObject::tr("%1 about %2").arg(angle, tiltAxis(tilt));
 }

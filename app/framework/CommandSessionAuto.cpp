@@ -19,6 +19,7 @@
 
 #include "CommandSession.hpp"
 #include "ExtrudeStartPreference.hpp"
+#include "ShownTargets.hpp"
 
 namespace mitcad {
 namespace {
@@ -69,8 +70,9 @@ void CommandSession::startAutoOperation() {
 }
 
 void CommandSession::addAutoOperation(QJsonObject& command) const {
-  // The automatic choice, or a flip whose preview may fail (mitcad#2216).
-  if (m_autoOperation.asksSuggestion()) {
+  // The automatic choice, a flip whose preview may fail (mitcad#2216), or a
+  // command that takes the answer itself (CommandDef::asksOperation).
+  if (m_autoOperation.asksSuggestion() || (!isEditing() && m_def.asksOperation && m_def.asksOperation(m_state))) {
     command.insert(QStringLiteral("auto_operation"), true);
   }
 }
@@ -122,6 +124,43 @@ Selection CommandSession::suggestedObjects(const QJsonObject& choice) const {
     objects.append({SelectKind::Body, uid.toString(), QString(), QString(), occurrence});
   }
   return objects;
+}
+
+Built CommandSession::buildDefinition(const CommandState& state) {
+  m_everyTargetHidden = false;
+  Built built = m_def.build(state, m_host);
+  if (!built.error.isEmpty() || !hiddenTargetsLeftOut(state)) {
+    m_hiddenLeftOut.clear();
+    return built;
+  }
+  // None left: an empty list would mean every body to the model.
+  const QJsonValue participants = built.def.value(QStringLiteral("participants"));
+  const bool noneLeft = participants.isArray() && participants.toArray().isEmpty();
+  if (noneLeft && takeTargetsAgain()) {
+    // A body shown since the panel opened is one to work on now.
+    CommandState now = state;
+    takeShownTargets(now, m_def, m_host);
+    return buildDefinition(now);
+  }
+  // What the UI tests read, once for each operation.
+  const QString left =
+      QStringLiteral("%1: hidden bodies left out of the %2: %3")
+          .arg(m_def.name,
+               state.choice(kOperation) == QStringLiteral("join") ? QStringLiteral("join")
+                                                                  : QStringLiteral("intersection"),
+               hiddenTargets(state).join(QStringLiteral(", ")));
+  if (m_hiddenLeftOut != left) {
+    m_hiddenLeftOut = left;
+    qDebug().noquote() << left;
+  }
+  if (noneLeft) {
+    m_everyTargetHidden = true;
+    const auto slot = slotOf(kObjects);
+    return Built::failure(tr("Every body that the operation could change is hidden. Show a body, or pick it under %1.")
+                              .arg(slot ? slot->def->label : QString()),
+                          kObjects);
+  }
+  return built;
 }
 
 void CommandSession::setOperation(const QString& operation, const Selection& objects, bool react) {

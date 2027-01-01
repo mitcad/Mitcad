@@ -1,0 +1,142 @@
+# SPDX-License-Identifier: MIT
+# Esc and Cancel end a Move Face whose preview does not return, in Edit in
+# Place (mitcad#8153, GitHub mitcad/Mitcad#2156: two faces picked, "the
+# faces' motion moves nothing", then a preview that neither Cancel nor Esc
+# ended for 14 minutes, Autosave skipping), on the Edit in Place fixtures:
+# holder.mitcad holds a 40 x 40 x 5 plate of its own and links part.mitcad, a
+# 10 mm cube (F1.b0). Autosave writes every 2 s.
+#   1. Edit in Place; a box is added: the edit before, which stays.
+#   2. Move Face of the cube's top and front: nothing moves yet, and the
+#      panel says so. Z 2 mm with the kernel's call held (kernel-hang: it
+#      first waits 12 s deaf to any cancel): Esc ends the command long before
+#      the call returns; the design and its undo steps are as they were, and
+#      the next edit is made and autosaved while the call is still held.
+#   3. The same with the panel's Cancel.
+#   4. Once the calls held have returned, nothing has changed.
+#   5. Without the hold the same move previews and OK makes it.
+# Run by tools/ui-move-face-cancel-in-place-test.sh.
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+expect-model-bodies 2 9000
+
+# 1. Edit in Place, with an edit before the Move Face.
+mark
+context-menu-logged '^Browser Root/part:1 at ' 'Edit in Place'
+wait-log '^Edit in Place C[0-9]+: part[.]mitcad read, 1 bodies of the assembly$' 60
+wait-idle
+command view.iso
+command view.fit
+wait-idle
+mark
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[-10,-10],"length":5,"width":5,"height":5,"operation":"new_body"}}'
+expect-model-bodies 3 9125
+wait-log '^Autosaved part[.]mitcad: ' 30
+capture-undo-depth before_esc
+
+# 2. Two faces, no motion yet, then the held preview and Esc.
+mark
+command solid.move_face
+wait-log '^Command Move Face started' 30
+wait-log '^Pick places:' 20
+wait-idle
+click-pick '(occurrence )?face F1[.]b0/F1:top( in [^ ]+)? at '
+wait-log '^Move Face Faces: 1 face' 30
+wait-idle
+mark
+click-pick '(occurrence )?face F1[.]b0/F1:side0( in [^ ]+)? at '
+wait-log '^Move Face Faces: 2 faces' 30
+wait-log '^Preview Move Face: failed: .*moves nothing' 30
+wait-idle
+mark
+kernel-hang 12
+type-in '^Panel Move Face input tz at ' '2 mm'
+wait-log '^Computing preview started' 30
+sleep 1000
+expect-model-busy true
+mark
+key-now Escape
+wait-log '^Computing preview cancelled after ' 10
+capture esc_ms '^Computing preview cancelled after ([0-9]+) ms'
+expect-less ${esc_ms} 8000
+wait-log '^Command Move Face cancelled' 10
+wait-idle 10
+expect-model-busy false
+expect-no-log '^Moved faces|^Preview Move Face: ok'
+expect-model-bodies 3 9125
+expect-undo-depth ${before_esc} 0
+# The model takes the next edit, and Autosave writes it.
+mark
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[-20,-20],"length":2,"width":2,"height":2,"operation":"new_body"}}'
+expect-model-bodies 4 9133
+wait-log '^Autosaved part[.]mitcad: ' 30
+capture-undo-depth before_cancel
+
+# 3. The panel's Cancel.
+mark
+command solid.move_face
+wait-log '^Command Move Face started' 30
+wait-log '^Pick places:' 20
+wait-idle
+click-pick '(occurrence )?face F1[.]b0/F1:top( in [^ ]+)? at '
+wait-log '^Move Face Faces: 1 face' 30
+wait-idle
+mark
+click-pick '(occurrence )?face F1[.]b0/F1:side0( in [^ ]+)? at '
+wait-log '^Move Face Faces: 2 faces' 30
+wait-log '^Preview Move Face: failed: .*moves nothing' 30
+wait-idle
+mark
+type-in '^Panel Move Face input tz at ' '2 mm'
+wait-log '^Computing preview started' 30
+sleep 1000
+expect-model-busy true
+mark
+button-now '^Cancel$' commandCancel
+wait-log '^Computing preview cancelled after ' 10
+capture cancel_ms '^Computing preview cancelled after ([0-9]+) ms'
+expect-less ${cancel_ms} 8000
+wait-log '^Command Move Face cancelled' 10
+wait-idle 10
+expect-model-busy false
+expect-no-log '^Moved faces|^Preview Move Face: ok'
+expect-model-bodies 4 9133
+expect-undo-depth ${before_cancel} 0
+mark
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[-30,-30],"length":2,"width":2,"height":2,"operation":"new_body"}}'
+expect-model-bodies 5 9141
+wait-log '^Autosaved part[.]mitcad: ' 30
+capture-undo-depth after
+
+# 4. The calls held return meanwhile: nothing may happen.
+kernel-hang 0
+mark
+sleep 12000
+expect-model-bodies 5 9141
+expect-undo-depth ${after} 0
+expect-no-log '^Moved faces|^Preview Move Face|^Computing preview'
+
+# 5. The same move without the hold.
+mark
+command solid.move_face
+wait-log '^Command Move Face started' 30
+wait-log '^Pick places:' 20
+wait-idle
+click-pick '(occurrence )?face F1[.]b0/F1:top( in [^ ]+)? at '
+wait-log '^Move Face Faces: 1 face' 30
+wait-idle
+mark
+click-pick '(occurrence )?face F1[.]b0/F1:side0( in [^ ]+)? at '
+wait-log '^Move Face Faces: 2 faces' 30
+wait-idle
+mark
+type-in '^Panel Move Face input tz at ' '2 mm'
+wait-log '^Preview Move Face: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Moved faces: ' 30
+wait-idle
+expect-model-bodies 5 9341
+expect-undo-depth ${after} 1
+expect-never 'The document was read while a job computes it|Input dropped while the model computes|TestDriver: FAIL'

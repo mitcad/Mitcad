@@ -38,6 +38,7 @@ mod file_section_tests;
 mod five_digit;
 mod four_digit;
 mod four_digit_modified;
+mod plate;
 mod preset;
 mod section;
 mod six_a_series;
@@ -54,6 +55,7 @@ pub use file_section::{FileReading, FileSection};
 pub use five_digit::NacaFiveDigit;
 pub use four_digit::NacaFourDigit;
 pub use four_digit_modified::NacaFourDigitModified;
+pub use plate::{CurvedPlate, Held, MOST_PLATE_THICKNESS};
 pub use preset::{
     AppliedPreset, DroppedFormula, Formulas, KeptFormula, apply_preset, change_family,
     dropped_formulas, formulas_of,

@@ -401,6 +401,9 @@ impl Rewrite<'_> {
             // An edge frame's path (mitcad#1814).
             FeatureDef::EdgeFrame(e) => {
                 changed |= self.unit(&mut e.occurrence.0)?;
+                for (_, trim) in e.trims_mut() {
+                    changed |= self.unit(&mut trim.occurrence.0)?;
+                }
             }
             FeatureDef::AsBuiltJoint(j) => {
                 changed |= self.unit(&mut j.a.0)?;
@@ -424,6 +427,20 @@ impl Rewrite<'_> {
             // An Envelope's source (mitcad#1276).
             FeatureDef::Envelope(e) => {
                 changed |= self.relative(&mut e.occurrence.0)?;
+            }
+            // The placement a Remove Component step ends (mitcad#8216):
+            // from the root, or from the component a copied step is in.
+            FeatureDef::RemoveComponent(r) => {
+                let follows =
+                    self.absolute(&mut r.occurrence.0) || self.relative(&mut r.occurrence.0)?;
+                // At another placement of the parent, which it leaves.
+                if !follows && r.occurrence.0.contains(&o) {
+                    return Err(format!(
+                        "it removes {} at another placement of its parent",
+                        self.name()
+                    ));
+                }
+                changed |= follows;
             }
             // A wood joint's or a mortise and tenon's parts (mitcad#2825),
             // relative to its component as an Envelope's source.

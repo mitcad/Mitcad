@@ -175,6 +175,10 @@ pub mod exact_body;
 pub mod rebuild_surface;
 // The 3D annotations of STEP AP242 files (mitcad#7236).
 pub mod step_annotations;
+// Walls measured on a body's exact faces: Print Analysis (mitcad#8036).
+pub mod wall_rays;
+// The radius of a rounding read and set: Fillet Radius (mitcad#8202).
+pub mod rounding_radius;
 
 use std::sync::Arc;
 
@@ -314,8 +318,24 @@ impl Tool {
 
 pub struct OcctKernel;
 
+unsafe extern "Rust" {
+    /// Keeps the tables of the model's and the api's code compiled for
+    /// [`OcctKernel`]. Defined in `core/ffi-parts`, which stands on the
+    /// crates that compile it, above this one: a program without them does
+    /// not link, where a call at its start could be forgotten.
+    fn mitcad_ffi_keep_instances();
+}
+
 impl Kernel for OcctKernel {
     type Shape = SharedPtr<Shape>;
+    // The crates of `core/ffi-parts` share out the code (W-156).
+    type Instances = mitcad_model::instances::Elsewhere;
+
+    fn keep_instances() {
+        // SAFETY: `core/ffi-parts` defines it with this signature, in safe
+        // code, and it may be called at any time.
+        unsafe { mitcad_ffi_keep_instances() };
+    }
 
     fn sheet_shape(
         &self,
@@ -524,6 +544,25 @@ impl Kernel for OcctKernel {
         tool.spec.extend = extend;
         let pieces = faceops::ffi::split_body(
             &feature.to_string(),
+            occt(body)?,
+            &tool.spec,
+            &tool.shapes,
+            &tool.frame,
+            &tool.regions,
+        )
+        .map_err(failed)?;
+        Ok(shapes(&pieces))
+    }
+
+    fn split_sheet(
+        &self,
+        body: &Self::Shape,
+        tool: &ToolInput<'_, Self::Shape>,
+        extend: bool,
+    ) -> Result<Vec<Self::Shape>, KernelError> {
+        let mut tool = Tool::new(tool)?;
+        tool.spec.extend = extend;
+        let pieces = faceops::ffi::split_sheet(
             occt(body)?,
             &tool.spec,
             &tool.shapes,
@@ -872,6 +911,40 @@ impl Kernel for OcctKernel {
     fn vertex_point(&self, shape: &Self::Shape, vertex: &VertexName) -> Result<Vec3, KernelError> {
         datum::ffi::datum_vertex_point(occt(shape)?, &vertex.to_string())
             .map(|p| p.xyz)
+            .map_err(failed)
+    }
+
+    fn vertex_before_merge(
+        &self,
+        shape: &Self::Shape,
+        vertex: &VertexName,
+        joined: &[mitcad_model::topo::FaceName],
+    ) -> Result<Option<VertexName>, KernelError> {
+        let joined: Vec<String> = joined.iter().map(ToString::to_string).collect();
+        let name =
+            datum::ffi::datum_vertex_before_merge(occt(shape)?, &vertex.to_string(), &joined)
+                .map_err(failed)?;
+        Ok(name.parse::<VertexName>().ok())
+    }
+
+    fn edge_before_merge(
+        &self,
+        shape: &Self::Shape,
+        edge: &EdgeName,
+    ) -> Result<Option<mitcad_model::kernel::BeforeMerge<EdgeName>>, KernelError> {
+        datum::ffi::datum_edge_before_merge(occt(shape)?, &edge.to_string())
+            .map(datum::before_merge)
+            .map_err(failed)
+    }
+
+    fn face_before_merge(
+        &self,
+        shape: &Self::Shape,
+        face: &mitcad_model::topo::FaceName,
+    ) -> Result<Option<mitcad_model::kernel::BeforeMerge<mitcad_model::topo::FaceName>>, KernelError>
+    {
+        datum::ffi::datum_face_before_merge(occt(shape)?, &face.to_string())
+            .map(datum::before_merge)
             .map_err(failed)
     }
 
@@ -1250,8 +1323,14 @@ impl Kernel for OcctKernel {
     fn hole_tool(&self, spec: &HoleSpec<'_, Self::Shape>) -> Result<Self::Shape, KernelError> {
         let mut bodies = profile_feature::Bodies::default();
         let input = profile_feature::hole_input(spec, &mut bodies)?;
-        profile_feature::ffi::hole_tool(&spec.feature.to_string(), &input, &bodies.list())
-            .map_err(failed)
+        let feature = spec.feature.to_string();
+        // Its revolution, the measuring of the bodies it goes through and
+        // the booleans of a pocket or a bridged recess do not all look for a
+        // cancel: given up on one (mitcad#8156), never at the time limit, as
+        // a boolean of large bodies (To Next) may take longer.
+        abandon::abandonable_on_cancel(move || {
+            profile_feature::ffi::hole_tool(&feature, &input, &bodies.list()).map_err(failed)
+        })
     }
 
     fn modeled_thread(
@@ -1934,6 +2013,17 @@ impl Kernel for OcctKernel {
         })
     }
 
+    // Several bodies cut at once (mitcad#8151): geometry's cut works on its
+    // targets beside each other.
+
+    fn cut_at_once(
+        &self,
+        targets: &[&Self::Shape],
+        tool: &Self::Shape,
+    ) -> Result<BooleanOutput<Self::Shape>, KernelError> {
+        self.boolean(BooleanOp::Cut, targets, tool)
+    }
+
     // BUILD: the face names of derived parts (mitcad#375; build.rs).
 
     fn rename_faces(
@@ -2188,6 +2278,14 @@ impl Kernel for OcctKernel {
         })
     }
 
+    fn faces_sheet(
+        &self,
+        shape: &Self::Shape,
+        faces: &[FaceName],
+    ) -> Result<Self::Shape, KernelError> {
+        surfaces::ffi::faces_sheet(occt(shape)?, &face_names(faces)).map_err(failed)
+    }
+
     // Surface modelling, surface sweeps (mitcad#455; surface_sweeps.rs).
 
     fn open_faces(
@@ -2422,6 +2520,7 @@ impl Kernel for OcctKernel {
             direction,
             extend: spec.extend,
             keep: spec.keep.iter().flatten().copied().collect(),
+            keep_all: spec.keep_all,
             on_surface,
         };
         surface_edits::ffi::trim_surface(
@@ -2590,9 +2689,10 @@ impl Kernel for OcctKernel {
         shapes: &[&Self::Shape],
         spec: &mitcad_model::drawing::ViewSpec,
     ) -> Result<mitcad_model::drawing::ViewProjection, KernelError> {
-        // OCCT's hidden-line removal looks at no progress range, and a
-        // large view's takes minutes: a Cancel gives the call up
-        // (mitcad#1997, as a fillet's, mitcad#1917).
+        // OCCT's hidden-line removal takes no progress range, and a large
+        // view's takes minutes: a Cancel gives the call up (mitcad#1997, as
+        // a fillet's, mitcad#1917), and the call then ends at the next of its
+        // steps (mitcad#8169).
         let shapes: Vec<SharedPtr<Shape>> = shapes.iter().map(|s| (*s).clone()).collect();
         for shape in &shapes {
             occt(shape)?;
@@ -2714,13 +2814,18 @@ impl Kernel for OcctKernel {
             linear: std::array::from_fn(|i| motion.linear[i / 3][i % 3]),
             translation: motion.translation,
         };
-        move_faces::ffi::move_faces(
-            &feature.to_string(),
-            occt(body)?,
-            &face_names(faces),
-            &affine,
-        )
-        .map_err(failed)
+        // Its ways (the faces' rebuild, the region they sweep, the feature
+        // they end, moved or trimmed) run steps of OCCT that ask nothing: the
+        // rebuild, the checker, the intersections. Given up on a cancel only
+        // (mitcad#8153): a large body's move may take minutes and still
+        // computes.
+        occt(body)?;
+        let body = body.clone();
+        let feature = feature.to_string();
+        let faces = face_names(faces);
+        abandon::abandonable_on_cancel(move || {
+            move_faces::ffi::move_faces(&feature, occt(&body)?, &faces, &affine).map_err(failed)
+        })
     }
 
     // A planar face of a body extruded as a profile (mitcad#535;
@@ -3048,6 +3153,18 @@ impl Kernel for OcctKernel {
     ) -> Result<Vec<mitcad_model::Curve3>, KernelError> {
         let curves = face_outline::ffi::face_outline(occt(shape)?, &face.to_string(), direction)
             .map_err(failed)?;
+        Ok(curves.iter().map(face_outline::curve).collect())
+    }
+
+    // The outline of a whole body: Project of a body (mitcad#8213;
+    // face_outline.rs).
+
+    fn body_outline(
+        &self,
+        shape: &Self::Shape,
+        direction: [f64; 3],
+    ) -> Result<Vec<mitcad_model::Curve3>, KernelError> {
+        let curves = face_outline::ffi::body_outline(occt(shape)?, direction).map_err(failed)?;
         Ok(curves.iter().map(face_outline::curve).collect())
     }
 
@@ -3631,6 +3748,31 @@ impl Kernel for OcctKernel {
         let list = shape_list(shapes)?;
         let boxes = query::ffi::bounding_boxes(&list).map_err(failed)?;
         Ok(boxes.into_iter().map(item_box).collect())
+    }
+
+    fn placed_bounding_box(
+        &self,
+        shape: &Self::Shape,
+        placement: &Transform,
+    ) -> Result<Option<BoundingBox>, KernelError> {
+        let linear = std::array::from_fn(|i| placement.linear[i / 3][i % 3]);
+        query::ffi::placed_bounding_box(occt(shape)?, linear, placement.translation)
+            .map(item_box)
+            .map_err(failed)
+    }
+
+    fn measure_ahead(
+        &self,
+        items: &[(&Self::Shape, Transform)],
+        boxes: bool,
+    ) -> Result<(), KernelError> {
+        let shapes: Vec<&Self::Shape> = items.iter().map(|(shape, _)| *shape).collect();
+        let turns: Vec<f64> = items
+            .iter()
+            .flat_map(|(_, placement)| placement.linear.into_iter().flatten())
+            .collect();
+        let list = shape_list(&shapes)?;
+        analysis::ffi::analysis_measure_ahead(&list, &turns, boxes).map_err(failed)
     }
 
     // Many shapes placed at once (mitcad#2021; transform.rs).
@@ -4747,6 +4889,28 @@ impl Kernel for OcctKernel {
         })
     }
 
+    fn continued_triangle_mesh_faces(
+        &self,
+        shape: &Self::Shape,
+        tolerance: &mitcad_model::exchange::MeshTolerance,
+        key: mitcad_model::abandon::ContinuedKey,
+    ) -> Result<mitcad_model::exchange::FacedTriangleMesh, KernelError> {
+        occt(shape)?;
+        abandon::continued_triangles(key, || {
+            // Copied here, on the thread that owns the body, as a section's:
+            // the copy's faces are in the body's order.
+            let copy = self
+                .independent_copies(&[shape])?
+                .pop()
+                .ok_or_else(|| KernelError::failed("the body was not copied"))?;
+            let tolerance = *tolerance;
+            let call: mitcad_model::abandon::ContinuedCall<
+                mitcad_model::exchange::FacedTriangleMesh,
+            > = Box::new(move || OcctKernel.triangle_mesh_faces(&copy, &tolerance));
+            Ok(call)
+        })
+    }
+
     // Wrap Body (mitcad#5024; wrap_body.rs).
     fn wrap_body(
         &self,
@@ -5100,6 +5264,48 @@ impl Kernel for OcctKernel {
     ) -> Result<bool, KernelError> {
         tangent_chain::ffi::one_fillet_contour(occt(shape)?, &names(edges)).map_err(failed)
     }
+
+    // Walls on the exact faces (mitcad#8036; wall_rays.rs).
+    fn wall_measure(
+        &self,
+        shape: &Self::Shape,
+        outside: bool,
+    ) -> Result<Box<dyn mitcad_model::kernel::WallMeasure>, KernelError> {
+        wall_rays::measure(occt(shape)?, outside)
+    }
+
+    // The radius of a rounding (mitcad#8202; rounding_radius.rs).
+
+    fn rounding(
+        &self,
+        body: &Self::Shape,
+        face: &FaceName,
+    ) -> Result<Option<mitcad_model::kernel::Rounding>, KernelError> {
+        let read =
+            rounding_radius::ffi::rounding_of(occt(body)?, &face.to_string()).map_err(failed)?;
+        Ok(read.found.then_some(mitcad_model::kernel::Rounding {
+            radius: read.radius,
+            measured: read.measured,
+        }))
+    }
+
+    fn set_rounding_radius(
+        &self,
+        feature: FeatureUid,
+        body: &Self::Shape,
+        faces: &[FaceName],
+        radius: f64,
+    ) -> Result<Self::Shape, KernelError> {
+        // As offset_faces': abandonable (mitcad#1922).
+        occt(body)?;
+        let body = body.clone();
+        let feature = feature.to_string();
+        let faces = face_names(faces);
+        abandon::abandonable(move || {
+            rounding_radius::ffi::set_rounding_radius(&feature, occt(&body)?, &faces, radius)
+                .map_err(failed)
+        })
+    }
 }
 
 /// How [`fillet_built`] builds two roundings wider than a strip between
@@ -5156,6 +5362,15 @@ fn fillet_sets(sets: &[FilletSet<'_>]) -> Vec<dressup::ffi::FilletSet> {
             let mut out = dressup::ffi::FilletSet {
                 edges: names(set.edges),
                 faces: face_names(set.faces),
+                topology: match set.topology {
+                    mitcad_model::kernel::FaceTopology::Both => dressup::ffi::FilletTopology::Both,
+                    mitcad_model::kernel::FaceTopology::Rounded => {
+                        dressup::ffi::FilletTopology::Rounded
+                    }
+                    mitcad_model::kernel::FaceTopology::Fillet => {
+                        dressup::ffi::FilletTopology::Fillet
+                    }
+                },
                 kind: dressup::ffi::FilletKind::Constant,
                 value: 0.0,
                 value2: 0.0,

@@ -13,8 +13,8 @@ MitCad's the default:
   selected one out, a click on empty space clears the selection (with
   Ctrl or Shift held it keeps it), a window or a crossing replaces it
   (with Ctrl or Shift adds to it).
-- **Classic drafting selection** (Preferences › Display, a check box
-  beside the drawings' corner dots, off by default) gives the drawing
+- **Classic drafting selection** (Preferences › Drawings, a check box
+  on the page of the drawings' corner dots, off by default) gives the drawing
   areas the established drafting rule, since the people who draft know
   it: a click adds, Shift + click takes out, a click on empty space
   changes nothing, a window or a crossing adds (with Shift takes out).

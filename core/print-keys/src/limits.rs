@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 // The numbers each key takes (mitcad#746): the widest range the key's
 // slicers define for it, in Mitcad's units, so that the editors refuse
-// only what no slicer of the key takes. Taken from the slicers' option
-// definitions (their minimum and maximum; for UltiMaker Cura its hard
-// bounds and the warning bounds it flags), read as interface facts
-// like the rest of the table (see the module documentation's sources).
+// only what no slicer of the key takes. A slicer's range is the minimum
+// and maximum it gives the option; for UltiMaker Cura its hard bounds
+// and the warning bounds it flags.
 //
 // A numeric key not listed here takes 0 and more: a length, speed,
 // acceleration, temperature, time, count or ratio, which no slicer

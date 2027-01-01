@@ -214,7 +214,7 @@ public:
   void start() override {
     m_c.setFields({{QStringLiteral("x"), QObject::tr("X"), FieldSpec::Kind::Length},
                    {QStringLiteral("y"), QObject::tr("Y"), FieldSpec::Kind::Length},
-                   {QStringLiteral("angle"), QObject::tr("Rotate"), FieldSpec::Kind::Angle}});
+                   FieldSpec(QStringLiteral("angle"), QObject::tr("Rotate"), FieldSpec::Kind::Angle).placingNothing()});
     m_c.hint(QObject::tr("Insert Block %1: click where its base point goes, or type X and Y and press Enter; "
                          "type Rotate, or press Space, to turn it. Esc cancels.")
                  .arg(blockName()));

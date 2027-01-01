@@ -25,7 +25,11 @@ Users choose the language in Preferences › General › Language ([user guide](
   context of its own for the second meaning, used in the lookup as in the
   extraction (mitcad#4598): Drawing's short label Finish (a surface
   finish) is `DrawingRibbonLabel`, apart from Sketch's Finish
-  (`RibbonLabel`, ending the sketch); a weld's Bead (Weld's input and the
+  (`RibbonLabel`, ending the sketch); Linear Dimension's short label
+  Linear is `DimensionRibbonLabel`, apart from Linear Component's
+  (`RibbonLabel`, mitcad#7970); Freeze Projection's short label Freeze is
+  `SketchRibbonLabel`, apart from the drafting command that freezes a
+  layer (`RibbonLabel`); a weld's Bead (Weld's input and the
   welds list's column) is `WeldLabel`, apart from the sheet-metal command
   Bead (`QObject`); the welds list names a fillet weld with the weld
   symbol's word (`DrawingTools` + `Fillet`), apart from the Fillet command
@@ -38,7 +42,10 @@ Users choose the language in Preferences › General › Language ([user guide](
   `"the spacing of a row"` (welds, holes, a knurl's teeth).
   The Hole panel's Interference (`"press fit"`) and Ribs (`"crush ribs"`)
   are apart from the inspection Interference and from a wing's and a
-  boss's Ribs (mitcad#7947). Interference in the context `WhereUsedField`
+  boss's Ribs (mitcad#7947). In `Choice`, Fillet is Weld's type, a fillet
+  weld, and with `"inside edges"` the inside edges of the Fillet command's
+  Topology, in the word that Rounded and Fillet has for them there; the
+  tooltip of Topology names it alike. Interference in the context `WhereUsedField`
   is the Hole panel's field and has its word, not the inspection's
   (mitcad#7949).
 - **The word of the trade, not the everyday one.** A name translates what
@@ -508,12 +515,18 @@ translates what it shows the user, as it shows it (mitcad#1284).
   and their translations only keep the list complete. The cleaner's test
   `cleaned_templates_are_listed` checks that the list has every cleaned
   form the cleaner itself makes.
-- **New and changed messages.** A message added or changed in `core/` makes
-  the ctest `repo.model-messages` fail until the list is written again:
-  `cmake --build <build> --target update_translations` writes
-  `ModelMessageTemplates.cpp` (`mitcad-translations messages <source root>
-  --write`) and then the `.ts` files, where the new templates come in
-  unfinished, to be translated as any other text. A message keeps its
+- **New and changed messages.** The two lists,
+  `ModelMessageTemplates.cpp` and `ModelMessagePluralTemplates.h`, are not
+  edited by hand. Kudeflux makes them for each snapshot from that
+  snapshot's own `core/`, so a message is listed exactly where its code is
+  in, also when an unfinished ticket's code is left out (W-694); the copy
+  of them that it shows can be older. In a build tree of your own the ctest
+  `repo.model-messages` fails after a message of `core/` was added or
+  changed, until the lists are written again:
+  `cmake --build <build> --target update_translations` writes them
+  (`mitcad-translations messages <source root> --write`) and then the `.ts`
+  files, where the new templates come in unfinished. Either way a new
+  message still has to be translated, as any other text. It keeps its
   translation as long as its template's text stays the same.
 - **Translating them.** As the interface's texts (above). Keep every `%N`
   and never give one a case ending: a value is a name, a number or another
@@ -610,7 +623,8 @@ translates what it shows the user, as it shows it (mitcad#1284).
   and `below`; Offset's side; a fitted surface's kind; a mesh tool's
   refusal of a body that is no mesh, one per tool), and a mesh's openings
   are counts after a colon (`(holes: 2, open edges: 24, edges of more
-  than two triangles: 0)`). A piece a message used to end with (`,
+  than two triangles: 0)`). A range that is a value has a dash and no word
+  (`2–3 mm`, not `2 to 3 mm`: a Trace's shortened fades). A piece a message used to end with (`,
   trimmed where …`, `; the surface lies …`) is a line of its own. A
   sketch's own redundant item is one whole message for its kind of
   constraint or dimension (`Redundant: the Coincident follows from the
@@ -643,7 +657,8 @@ translates what it shows the user, as it shows it (mitcad#1284).
   given its forms in every catalogue, mitcad#3077) and English fallback
   and verify every template in Finnish, Italian,
   Simplified Chinese, Brazilian Portuguese, Spanish, German, French, Polish and the pseudo-language. The pseudo-language marks the
-  model's messages too, so a model message left English shows without
+  model's messages too (every template of the two generated lists, with or
+  without an entry in the languages' files), so a model message left English shows without
   brackets; `MITCAD_LOG_UNTRANSLATED=1` logs each shown text that stayed
   English (`Untranslated model message: <text>`), but not a text the
   application composed of its own translations, which is in the language
@@ -973,10 +988,14 @@ python3 -I tools/translations/check-contexts.py <worktree> [--base origin/dev] [
 
 ## The pseudo-language
 
-A test build (`BUILD_TESTING`) also makes `mitcad_xx.qm` from the first
-language's file (`tools/translations`, `pseudo`): every text as its source
-with accented letters, a third longer and in brackets
-(`Extrude` → `[Éxtrúdé ··]`), placeholders, accelerators, markup and a
+A test build (`BUILD_TESTING`) also makes `mitcad_xx.qm`
+(`tools/translations`): the application's texts from the first language's
+`mitcad_<code>.ts` (`pseudo`), the model's messages from their generated
+lists `app/framework/ModelMessageTemplates.cpp` and
+`ModelMessagePluralTemplates.h` (`pseudo-messages`). So a new model message
+is in it as soon as the lists have it, before any `model_<code>.ts` does. It
+has every text as its source with accented letters, a third longer and in
+brackets (`Extrude` → `[Éxtrúdé ··]`), placeholders, accelerators, markup and a
 trailing ellipsis or colon kept. A size written in a text keeps its unit
 (`25 mm`, `1 in`), as it does in every language: it is what the user types
 (mitcad#6811). It is never installed. Start MitCad with
@@ -4136,6 +4155,14 @@ for zero and the other counts.
 | gear types; Facing (constraint orientation) | Spur, Helical: Recht, Schuin; Bevel: Kegelwiel; Bevel Pair: Kegelwielpaar (never *Afschuinen*); Facing: Naar elkaar toe (never *Vlakfrezen*, face milling; mitcad#5151) |
 | stock (CAM); Stock Detail | ruw materiaal; Stock Detail: Detailniveau ruw materiaal (Coarse, Normal, Fine: Grof, Normaal, Fijn); the advice names the menu as Weergave ▸ Detailniveau ruw materiaal ▸ Fijn (never *voorraad*, an inventory; mitcad#5198) |
 | stock (cut list); the stock in CAM texts | ruw materiaal (het ruwe materiaal) in every CAM and cut-list text: stock sheet: plaat ruw materiaal; stock length: lengte ruw materiaal (Stock Lengths: Lengtes ruw materiaal); stock piece: stuk ruw materiaal; stock bar: staaf ruw materiaal; stock top, bottom: bovenkant, onderkant van het ruwe materiaal; the labels keep *ruwdeel-*: Stock Material, Stock Body, Stock Bore, Stock Offset, Stock Contours: Ruwdeelmateriaal, Ruwdeelvolume, Ruwdeelboring, Ruwdeeloffset, Ruwdeelcontouren; Stock to Leave: Overmaat; a supplier's stock stays *op voorraad*; the turning field Plunge: Insteken, Don't plunge: Niet insteken (never *voorraad*, an inventory, *uitgangsmateriaal*, *stock* or *blank* for the stock; mitcad#5354) |
+| cutters (CAM) | Flat end mill: Vlakke eindfrees; Ball end mill: Kogelfrees; Bull nose end mill: Radiusfrees; Face mill: Vlakfrees; Chamfer mill: Afschuinfrees; Tapered mill: Conische frees; Slot mill: Sleuffrees; Dovetail mill: Zwaluwstaartfrees; Lollipop mill: Lollyfrees; Thread mill: Draadfrees; Engraving cutter: Graveerfrees (never *molen*, a windmill or grain mill; W-772) |
+| Retarget; Open (a to-do's filter) | Herkoppelen; Open (never *Openen*, the command; W-772) |
+| Library Manager; feed (CAM) | Bibliotheekbeheerder; voeding (never English *Feed*; W-772) |
+| grain (wood, a panel, a sheet) | nerf: Grain Direction: Nerfrichting; Along the grain: Langs de nerf (never *korrel*, a granule; W-970) |
+| Flush (a weld's contour, beside Convex and Concave) | Vlak (never English *Flush*; W-970) |
+| Edit Lock; Release Edit Lock | Bewerkingsvergrendeling; Bewerkingsvergrendeling vrijgeven (never *Bewerken vergrendelen*, to lock, the opposite; W-978) |
+| Release Plane, Release from Plane (3D sketch) | Vlak loskoppelen, Loskoppelen van vlak (W-978) |
+| Press Fit; Faceted Solid | Perspassing (never *Druk op Fit*, press the button Fit); Gefacetteerd vast volume, beside Herkend vast volume (never *geslepen*, a cut gem; W-978) |
 
 ### Irish (ga)
 
@@ -4231,6 +4258,9 @@ one is available.
 | a transform's translation and rotation | aistriú agus rothlú (never *aistriúchán*, a text's translation, nor *uainíocht*, taking turns; the translation report of a converted file stays tuarascáil aistriúcháin; mitcad#7634) |
 | trim (Trim, its results and tools) | bearr; the noun bearradh, its genitive bearrtha; trimmed: bearrtha; to be trimmed: le bearradh; Trimming Tool: Uirlis bhearrtha; Trim to Bend: Bearr go dtí an lúb; trailing zeros are removed: Bain na nialais dheiridh (never *Baile Átha Troim*, the town of Trim; mitcad#7695) |
 | flip (Flip, flipped) | iompaigh; the noun iompú; flipped: iompaithe; Flip Side: Iompaigh an taobh (never *smeach*, a flick, which is only the snap fit's: alt smeach; mitcad#7695) |
+| Links (the page of Preferences); MitCad Cloud links | Naisc (never *Clé*, the left side); naisc MitCad Cloud: Open MitCad Cloud links: Oscail naisc MitCad Cloud (W-953) |
+| article (a supplier's); Supplier Articles | earra, plural earraí; Earraí Soláthraí, the window as its button (never *alt*, a joint, nor *airteagal*, an article of a law; W-953) |
+| along the grain (wood, a panel, a sheet) | feadh na gráine: Along the grain: Feadh na gráine, beside Grain Direction: Treo na gráine (never *chomh maith leis an*, as well as; W-975) |
 
 ### Latvian (lv)
 
@@ -4428,6 +4458,7 @@ catalogue is installed, the supplement supplies the standard dialog keys.
 | design (both catalogues) | modelis everywhere: This design: Šis modelis (never *dizainas*; mitcad#5151) |
 | Stock Detail (Simulate's Display menu) | Ruošinio detalumas (Coarse, Normal, Fine: Šiurkštus, Normalus, Tikslus); the advice names the menu as Rodymas ▸ Ruošinio detalumas ▸ Tikslus (never *sandėlis*, a warehouse; mitcad#5198) |
 | stock (cut list); the stock in CAM texts | ruošinys in every CAM and cut-list text (ruošinio, ruošiniui, ruošinį, ruošiniu, ruošinyje; plural ruošiniai, ruošinių); stock sheet: ruošinio lakštas; stock length: ruošinio ilgis; stock bar: ruošinio strypas; stock body: ruošinio kūnas; stock top, bottom: ruošinio viršus, apačia; Stock Contours: Ruošinio kontūrai; Stock to Leave: Paliekama užlaida (see its row); a supplier's stock may keep a supply word (never *sandėlis*, a warehouse, *atsargos*, a supply, or *akcijos*, shares; mitcad#5354) |
+| grain (wood, a panel, a sheet) | pluoštas: Grain Direction: Pluoštų kryptis; Along the grain: Išilgai pluošto; Offcut grain: Atraižos pluoštas (never *grūdai*, cereal grains; W-973) |
 | Stock to Leave (an operation's field) | Paliekama užlaida, feminine as *užlaida* is: Radial (wall), Axial (floor) Stock to Leave: Radialinė (sienelės), Ašinė (dugno) paliekama užlaida; Stock to Leave along Z: Paliekama užlaida išilgai Z; a text quotes the label as it reads (genitive Paliekamos užlaidos), and the words that agree with it are feminine (ji, lygi, didesnė) (never *Paliekamas užlaidas*; mitcad#5364) |
 
 ### Swedish (sv)
@@ -4557,6 +4588,11 @@ Qt's `qtbase_sk.qm` has no macOS application menu texts; the build merges
 | Edit Tool; Cancel Block; Unisolate | Upraviť nástroj (never *Nástroj na úpravy*, an editing tool); Zrušiť úpravy bloku (never *Zrušiť blokovanie*); Zrušiť izoláciu (never *Neizolované*, a state; mitcad#5151) |
 | cutters (CAM) | the mills as under *mill (CNC)* above (never *mlyn*, *mlynček*, a mill for grain or meat); Counterbore (the cutter): Valcový záhlbník (never *Vŕtanie proti smeru hodinových ručičiek*, counter-clockwise drilling); Bull nose end mill: Koncová fréza s rádiusom; Tap: Závitník (never *Nájsť*, find); Spot drill: Navrtávací vrták; Boring bar: Vyvrtávacia tyč (mitcad#5151) |
 | design, sketch, face, draft (both catalogues) | model, skica, stena (plocha for a surface patch), úkos in every text (never *dizajn* or *návrh* for the design, *náčrt*, *tvár*, a human face, nor *návrh* or *nákres* for a draft; a Community draft stays *návrh*; mitcad#5151) |
+| Retarget; Open (a to-do's filter) | Zmeniť cieľ; Otvorené (never *Otvoriť*, the command; W-772) |
+| Supplier Articles; Machines and Tools | Položky dodávateľov (never *Články*, writings); Stroje a nástroje, the window as the command (W-772) |
+| Step Down; Stepover (an operation's fields) | Krok do hĺbky (never *Krok dole*, a step below); Bočný krok; a text quotes the field as it reads (W-965) |
+| grain (wood, a panel, a sheet) | vlákna: Grain Direction: Smer vlákien; Along the grain: Pozdĺž vlákien (never *zrno*, a granule; W-970) |
+| title block | popisové pole (never *blok nadpisu*; W-970) |
 
 ### Slovenian (sl)
 
@@ -4682,6 +4718,11 @@ and the other counts.
 | stock (CAM); Stock Detail | emne; Stock Detail: Emnedetalje (Coarse, Normal, Fine: Groft, Normal, Fint); the advice names the menu as Visning ▸ Emnedetalje ▸ Fint (never *lager*, a warehouse or inventory; mitcad#5198) |
 | stock (cut list); the stock in CAM texts | emne in every CAM and cut-list text (emnet, emnets, emner); stock sheet: emneplade; stock length: emnelængde; stock piece: emnestykke; stock bar: emnestang; stock body: emnelegeme; Stock Material: Emnemateriale; Stock Contours: Emnekonturer; stock top, bottom: emnets top, bund; the finished part is *delen*, never *emnet*; a supplier's stock stays *på lager*; the turning advice names Plunge Free as Dyk: Fri (never *lager*, a warehouse or inventory, *beholdning*, *bestand* or *stok*; mitcad#5354) |
 | setup (CAM) | opspænding in both catalogues (opspændingen, opspændingens, opspændinger, opspændingerne): New Setup: Ny opspænding; Setup Sheet: Opspændingsark; the setup's machine: opspændingens maskine; a component's mount setup and an assistant's setup are no CAM setup and stay *opsætning* (never *opsætning* for a CAM setup; mitcad#5364) |
+| body, bodies; Body Transfer | legeme, legemer (never *lig*, *ligene*, a corpse); legemeoverførsel (never *kropsoverførsel*) (W-772) |
+| cutters (CAM) | Flat end mill: Flad endefræser; Ball end mill: Kuglefræser; Bull nose end mill: Hjørneradiusfræser; Face mill: Planfræser; Chamfer mill: Affasningsfræser; Tapered mill: Konisk fræser; Slot mill: Notfræser; Dovetail mill: Svalehalefræser; Lollipop mill: Lollipopfræser; Thread mill: Gevindfræser; Engraving cutter: Graveringsfræser (never *mølle*, a grain mill, nor *Ansigtsfræser*; W-772) |
+| Retarget; Open (a to-do's filter) | Flyt mål; Åbne (never *Åbn*, the command; W-772) |
+| Supplier Articles; Library Manager; feed (CAM) | Leverandørartikler; Biblioteksadministrator (never *Biblioteksleder*, a person); tilspænding (never *tilførsel*, a supply; W-772) |
+| Work Offset (a setup's field) | Arbejdsforskydning, in every text (never *nulpunktsforskydning* or *arbejdskoordinatforskydning* beside it); work zero: emnenulpunkt (W-965) |
 
 ### Estonian (et)
 
@@ -4778,7 +4819,7 @@ Ministry of National Education's
 | project | proje |
 | component | bileşen |
 | occurrence | bileşen örneği, in every count and message: This Occurrence: Bu bileşen örneği; All Occurrences: Tüm bileşen örnekleri; occurrence path: bileşen örneği yolu; the values `occurrence` and `occurrences` stay as typed (never *olay*, an event, which is a filament change's, *oluşum*, *rastlantı*, a coincidence, nor *tekrar*; mitcad#7860) |
-| body | gövde: Bodies: Gövdeler; All bodies: Tüm gövdeler; Missing body: Eksik gövde; the stored bodies: depolanan gövdeler (never *ceset*, a corpse, in any of its forms; mitcad#7698) |
+| body | gövde: Bodies: Gövdeler; All bodies: Tüm gövdeler; Missing body: Eksik gövde; the stored bodies: depolanan gövdeler (never *ceset*, *vücut* or *beden*, a corpse or a human body, in any of their forms; mitcad#7698, mitcad#8005) |
 | solid body | katı gövde |
 | feature | unsur |
 | sketch | çizim, 3D çizim: Create Sketch: Çizim oluştur; Edit, Finish, Cancel Sketch: Çizimi düzenle, bitir, iptal et; Convert to 3D Sketch: 3D çizime dönüştür; Convert to Unlinked Sketch Geometry: Bağlantısız çizim geometrisine dönüştür; Sketch Dimension: Çizim ölçüsü, its Driven: Sürülen; Sketch Palette: Çizim paleti; Sketch Blocks: Çizim blokları (never *skeç*, a comedy sketch, *eskiz*, *taslak*, a draft, *kroki* nor *Sketch*; mitcad#7858) |
@@ -4987,7 +5028,8 @@ Ministry of National Education's
 | nail | çivi (never *Nail*; mitcad#7952) |
 | Coat; Coat roughness (an appearance's) | Kaplama; Kaplama pürüzlülüğü (never *Palto* nor *Manto*, clothes, *kalınlık*, a thickness, *sertlik*, a hardness, nor *kırışıklık*, a wrinkle; mitcad#7952) |
 | Break-Through Depth | Çıkış derinliği, the field and every message that names it (never *Açılış Derinliği*, an opening's depth; mitcad#7952) |
-| connector (it joins profiles or split pieces); junction | bağlayıcı, its button too: Connector Points: Bağlayıcı noktaları; Connector direction: Bağlayıcı yönü; outer connector: dış bağlayıcı; birleşim noktası (never *bağlantı*, the assembly's joint, *bağlantı noktası*, a joint's point, *bağlantı elemanı*, a fastener, nor *konnektör* for the connector; mitcad#7953) |
+| connector (it joins profiles or split pieces); junction | bağlayıcı, its button too: Connector Points: Bağlayıcı noktaları; Connector direction: Bağlayıcı yönü; outer connector: dış bağlayıcı; birleşim noktası (never *bağlantı*, the assembly's joint, *bağlantı noktası*, a joint's point, *bağlantı elemanı*, a fastener, nor *konnektör* for the connector; nor *birleşme*, *birleşim yeri*, *yönlendirme*, a routing, or *kavşak*, a crossroads, for the junction; mitcad#7953, W-67) |
+| member (of a frame, a wall; a timber) | eleman, plural elemanlar: timber member: ahşap eleman; the frame's members: çerçeve elemanları; a post: direk, its base: direk tabanı; driven into timber: ahşaba vidalanır veya çakılır (never *üye*, a member of a club, nor *posta*, the mail; W-67) |
 | host (the member a timber is fastened to) | taşıyıcı eleman (never *ordu*, an army; mitcad#7953) |
 
 ### Vietnamese (vi)
@@ -5076,6 +5118,7 @@ buttons. A catalogue provided by Qt takes precedence.
 | operation (CAM) | nguyên công (never *thao tác*, an action of the hand) |
 | stock (CAM and cut lists); Stock Detail | phôi; Độ mịn phôi (Coarse, Normal, Fine: Thô, Thường, Mịn); the advice names the menu as it reads (never *tồn kho*, an inventory; *chi tiết* is a machine part) |
 | Stock to Leave; Step Down; Stepover | Lượng dư để lại; Chiều sâu lớp cắt; Bước ngang |
+| heights (CAM) | Safe Height (the setup's): Chiều cao an toàn; Clearance Height (an operation's): Chiều cao di chuyển (never *Chiều cao an toàn*, the setup's); Retract Height: Chiều cao rút dao; Feed Height: Chiều cao bắt đầu chạy dao; Ramp Clearance Height: Chiều cao bắt đầu xuống dao xiên (W-965) |
 | tool (CAM) | dao: Tool Library: Thư viện dao; tool holder: đầu kẹp dao; live tool: dao chủ động; a cutting insert: mảnh dao (never *chèn*, the command); a program's tool stays *công cụ* |
 | tool crib (CAM) | kho dao: Add to Crib: Thêm vào kho dao (never *cũi*, a cot, nor *giá đỡ*) |
 | toolpath; feed rate; spindle speed | đường chạy dao; lượng chạy dao; tốc độ trục chính |

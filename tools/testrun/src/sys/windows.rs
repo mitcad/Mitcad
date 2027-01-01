@@ -347,12 +347,22 @@ impl Process {
         None
     }
 
+    /// How long it waited for a processor: not known here.
+    pub fn waited(&self) -> f64 {
+        0.0
+    }
+
     /// Kills the whole tree.
     pub fn kill(&mut self) {
         unsafe {
             TerminateJobObject(self.job.0, 1);
         }
         let _ = self.child.kill();
+    }
+
+    /// Ends the whole tree: nothing here asks a process to end.
+    pub fn terminate(&mut self) {
+        self.kill();
     }
 
     /// What the tree used (after the exit).
@@ -380,6 +390,8 @@ impl Process {
             peak,
             over_memory: self.over_memory || at_limit,
             tree: true,
+            waited: 0.0,
+            late: false,
         }
     }
 }

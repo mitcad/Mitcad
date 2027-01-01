@@ -28,13 +28,19 @@
 //! memory (mitcad#2437). The commands that open a design
 //! (while an `OpeningDesign` lives on the thread, `bridge/memory.hpp`)
 //! have words of their own, and each refusal leaves a line with its figures
-//! in the log (mitcad#7468).
+//! in the log (mitcad#7468). An allocation that fails in the kernel while a
+//! command runs refuses it, also with ample memory and also in work beside
+//! it; only those of the join of faces on one surface are not counted
+//! (mitcad#8181, W-1034). A command that ended before the guard saw one
+//! leaves a line too: one in its last 20 ms, or one while a join of faces that
+//! still runs on another thread holds the guard's count (W-1035).
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 pub(crate) use mitcad_ffi_kernel::guard_reading::guard_command_memory;
 use mitcad_ffi_kernel::guard_reading::{commands_guarded, measurer_keeping};
-use mitcad_ffi_kernel::memory::{log_memory_refusal, opening_design};
+use mitcad_ffi_kernel::memory::{failed_allocations_so_far, log_memory_refusal, opening_design};
 use mitcad_model::RecomputeMonitor;
 use mitcad_model::monitor::memory_guard::{self, GuardedWork};
 use mitcad_model_api::ApiError;
@@ -99,7 +105,17 @@ impl Document {
         // written.
         let stopped_before = monitor.cancel_reason().is_some();
         let last = Arc::new(Mutex::new(None));
-        let measure = measurer_keeping(Arc::clone(&last));
+        // The process's failed allocations at the guard's first look.
+        let failed_before = Arc::new(AtomicU64::new(u64::MAX));
+        let measure = {
+            let mut measure = measurer_keeping(Arc::clone(&last));
+            let failed_before = Arc::clone(&failed_before);
+            move || {
+                let reading = measure();
+                failed_before.fetch_min(reading.failed_allocations, Ordering::Relaxed);
+                reading
+            }
+        };
         // Refused before it started, the command is not run at all
         // (mitcad#2437): a sketch edit checks no monitor before it changes
         // the sketch.
@@ -109,19 +125,52 @@ impl Document {
         if attached.is_none() {
             self.0.set_monitor(None);
         }
-        match (result, monitor.cancel_reason()) {
-            (Err(_), Some(reason)) => {
-                if !stopped_before
-                    && let Some(memory) = &*last.lock().unwrap_or_else(PoisonError::into_inner)
-                {
+        let reason = monitor.cancel_reason();
+        if let Some(memory) = &*last.lock().unwrap_or_else(PoisonError::into_inner) {
+            let failed_since =
+                |count: u64| count.saturating_sub(failed_before.load(Ordering::Relaxed));
+            // How far the command's recompute was.
+            let at = monitor.progress();
+            if result.is_err() && reason.is_some() {
+                if !stopped_before {
+                    let failed = failed_since(memory.failed_allocations);
+                    let own = monitor.refused_for_allocation();
                     log_memory_refusal(&format!(
-                        "MemoryGuard: refused={}, {}",
+                        "MemoryGuard: refused={}, {}, failed_allocations={failed}, \
+                         own_allocation_failed={own}, at={} of {}",
                         name(),
-                        memory.figures()
+                        memory.figures(),
+                        at.position,
+                        at.total,
                     ));
                 }
-                Err(ApiError(reason))
+            } else if reason.is_none() {
+                // One that the guard saw refused the command, whatever its
+                // place (W-1034). Left are those after its last look, up to
+                // `MEMORY_POLL` before the command's end, and those while a
+                // join of faces ran on another thread and still runs, which
+                // holds the guard's count (W-1035): a look of its own, at the
+                // count that no join holds. They are in work beside the command,
+                // or in kernel work of its own that was asked outside
+                // `Kernel::interruptible` and the operations, which tell
+                // theirs as they end (`geometry::CancelScope`, W-1030). A
+                // join that has ended is not counted (W-1024), one that still
+                // runs elsewhere is.
+                let failed = failed_since(failed_allocations_so_far());
+                if failed > 0 {
+                    log_memory_refusal(&format!(
+                        "MemoryGuard: went_on={}, {}, failed_allocations={failed} in other work, \
+                         at={} of {}",
+                        name(),
+                        memory.figures(),
+                        at.position,
+                        at.total,
+                    ));
+                }
             }
+        }
+        match (result, reason) {
+            (Err(_), Some(reason)) => Err(ApiError(reason)),
             (result, _) => result,
         }
     }

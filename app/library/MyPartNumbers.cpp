@@ -169,15 +169,13 @@ PartNumberImportDialog::PartNumberImportDialog(const QJsonObject& check, QWidget
 MyPartNumbersBox::MyPartNumbersBox(QWidget* parent) : QGroupBox(tr("My Part Numbers"), parent) {
   setObjectName(QStringLiteral("myPartNumbers"));
   auto* layout = new QVBoxLayout(this);
-  auto* note = new QLabel(tr("Your own list of any supplier's part numbers for the sizes of library components. "
-                             "The Supplier filters, Supplier Articles and the bill of materials use it in every "
-                             "design. Import, Export and Remove act at once."));
+  auto* note = new QLabel(tr("Your own list of any supplier's part numbers. Import, Export and Remove act at once."));
   note->setWordWrap(true);
   layout->addWidget(note);
   m_suppliers = new QTableWidget(0, 2);
   m_suppliers->setObjectName(QStringLiteral("myPartNumbersSuppliers"));
   m_suppliers->setAccessibleName(tr("Suppliers of My Part Numbers"));
-  m_suppliers->setToolTip(tr("The suppliers of your list and how many part numbers each has"));
+  m_suppliers->setToolTip(tr("The suppliers of your list; the Supplier filters, Supplier Articles and bill of materials use it"));
   m_suppliers->setHorizontalHeaderLabels({tr("Supplier"), tr("Part Numbers")});
   m_suppliers->setEditTriggers(QAbstractItemView::NoEditTriggers);
   m_suppliers->setSelectionBehavior(QAbstractItemView::SelectRows);

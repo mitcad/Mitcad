@@ -170,7 +170,8 @@ bool far_features_enabled() { return enabled().load(std::memory_order_relaxed); 
 
 void enable_far_features(bool on) { enabled().store(on, std::memory_order_relaxed); }
 
-std::optional<FarFeatures> FarFeatures::split(const TopoDS_Shape& body, const Bnd_Box& tool_box, bool unified) {
+std::optional<FarFeatures> FarFeatures::split(const TopoDS_Shape& body, const Bnd_Box& tool_box, bool unified,
+                                              const std::vector<Bnd_Box>& face_boxes) {
   if (!far_features_enabled()) {
     return std::nullopt;
   }
@@ -217,7 +218,11 @@ std::optional<FarFeatures> FarFeatures::split(const TopoDS_Shape& body, const Bn
       continue;
     }
     Bnd_Box box;
-    BRepBndLib::Add(face, box, false);
+    if (face_boxes.size() == count) {
+      box = face_boxes[i];
+    } else {
+      BRepBndLib::Add(face, box, false);
+    }
     far[i] = box.IsOut(near_box);
   }
 

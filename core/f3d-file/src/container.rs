@@ -51,7 +51,7 @@ pub struct EntryInfo {
     pub size: u64,
     pub compressed_size: u64,
     pub method: Method,
-    /// Asset folder (`FusionAssetName[Active]`, `Animation`), if any.
+    /// Asset folder (the first folder of the entry's path), if any.
     pub asset: Option<String>,
     pub kind: EntryKind,
 }
@@ -60,10 +60,11 @@ pub struct EntryInfo {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Segment {
     pub asset: String,
-    /// Folder name: `Design1` (older files), `FusionDesignSegmentType1`, ...
+    /// Folder name, with its trailing number. The design segment's differs
+    /// between older and newer files.
     pub name: String,
-    /// Segment type: the name without the trailing number (`Design`,
-    /// `FusionDesignSegmentType`, `FusionBrowserSegmentType`, ...).
+    /// Segment type: the name without the trailing number
+    /// ([`Segment::is_design`] knows the design segment's).
     pub kind: String,
     pub bulk: Option<String>,
     pub meta: Option<String>,

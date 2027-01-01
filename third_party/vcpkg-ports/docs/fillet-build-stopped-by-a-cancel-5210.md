@@ -247,6 +247,12 @@ vertex of the body left as it was its copy as its image (`Modified`), so
 the names a face had before stay with it. The tolerance keeper of the
 first version is gone: nothing of the body is changed any more.
 
+(The computation itself, where it succeeds, left the tolerances it raised in
+the input until port patch [8253](opencascade-patch-tests.md#8253), W-253:
+the result has copies of those shapes now, and an input whose tolerance goes
+back gets its edges' curves back with it, here and where a build is stopped.
+The construction's inner rounding works on this copy and goes on sharing.)
+
 The lab case `5493-fillet-slot-mouths-unbroken-build-leaves-the-input-as-it-was`
 (OCCT lab, cases/): lab case 4679's lip, its rim rounded with 2.5 by a
 plain blend. Built and valid, 141 faces by TShape and 155 by location,

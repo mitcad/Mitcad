@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: MIT
+about = "hidden with the id as a parameter, or for one of two ids; the other one has a button"
+want = [{ line = 14, message = "The name \"Piping Component\" of build.piping is 88 pixels wide in English and has room for 75 under its icon, so the toolbar cuts it in most languages. Give the command a short label in app/framework/RibbonLabels.cpp." }]
+
+[[args]]
+path = "app/commands/Spatial.cpp"
+text = '''
+CommandDef spatialCommand(const char* id, const QString& name) {
+  CommandDef def;
+  def.id = QString::fromLatin1(id);
+  def.name = name;
+  def.hiddenInUi = true;
+  return def;
+}
+void add(CommandRegistry& registry) {
+  registry.add(spatialCommand(kSpatialPatternCommand, QObject::tr("Rectangular Pattern")));
+}
+CommandDef pipingCommand(bool edits) {
+  CommandDef def;
+  def.id = edits ? QString::fromLatin1(kPipingEditCommand) : QStringLiteral("build.piping");
+  def.name = edits ? QObject::tr("Edit Piping Component") : QObject::tr("Piping Component");
+  if (edits) {
+    def.hiddenInUi = true; // opened on a placed component
+  }
+  return def;
+}
+'''
+
+[host.files]
+"app/framework/RibbonLabels.cpp" = '''
+const std::pair<const char*, const char*> kShortLabels[] = {
+};
+const std::pair<const char*, const char*> kEdgeNameLabels[] = {
+};
+'''
+"app/commands/Commands.hpp" = '''
+inline constexpr char kSpatialPatternCommand[] = "sketch.rectangular_pattern_3d";
+inline constexpr char kPipingEditCommand[] = "build.piping_edit";
+'''
+"app/resources/layout/default.json" = '''
+{"unplaced": ["sketch.rectangular_pattern_3d", "build.piping", "build.piping_edit"]}
+'''

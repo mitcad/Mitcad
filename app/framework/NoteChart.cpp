@@ -10,6 +10,13 @@
 
 namespace mitcad {
 
+bool sameChartPoints(const std::vector<QPointF>& a, const std::vector<QPointF>& b) {
+  const auto same = [](double p, double q) { return p == q || (std::isnan(p) && std::isnan(q)); };
+  return std::equal(a.begin(), a.end(), b.begin(), b.end(), [&same](const QPointF& p, const QPointF& q) {
+    return same(p.x(), q.x()) && same(p.y(), q.y());
+  });
+}
+
 std::vector<double> chartTicks(double low, double high, int most) {
   most = std::max(2, most);
   if (!std::isfinite(low) || !std::isfinite(high) || high < low) {
@@ -201,7 +208,7 @@ ChartAxes chartAxes(const NoteChart& chart, int most) {
       low[1] = chart.yRange.first;
       high[1] = chart.yRange.second;
     }
-    return ChartAxes{chartFrequencyTicks(low[0], high[0]), chartTicks(low[1], high[1], most), false, true};
+    return ChartAxes{chartFrequencyTicks(low[0], high[0]), chartTicks(low[1], high[1], most), false, true, false};
   }
   if (chart.logarithmic) {
     double low[2] = {std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity()};
@@ -219,7 +226,7 @@ ChartAxes chartAxes(const NoteChart& chart, int most) {
         }
       }
     }
-    return ChartAxes{chartLogTicks(low[0], high[0], most), chartLogTicks(low[1], high[1], most), true, false};
+    return ChartAxes{chartLogTicks(low[0], high[0], most), chartLogTicks(low[1], high[1], most), true, false, false};
   }
   double xLow = 0.0;
   double xHigh = 0.0;
@@ -238,7 +245,7 @@ ChartAxes chartAxes(const NoteChart& chart, int most) {
     yLow = chart.yRange.first;
     yHigh = chart.yRange.second;
   }
-  return ChartAxes{chartTicks(xLow, xHigh, most), chartTicks(yLow, yHigh, most), false, false};
+  return ChartAxes{chartTicks(xLow, xHigh, most), chartTicks(yLow, yHigh, most), false, false, chart.yTurned};
 }
 
 QPointF chartPlace(const QPointF& point, const ChartAxes& axes, const QRectF& plot) {
@@ -253,8 +260,9 @@ QPointF chartPlace(const QPointF& point, const ChartAxes& axes, const QRectF& pl
     const double span = ticks.back() - ticks.front();
     return span > 0.0 ? (value - ticks.front()) / span : 0.0;
   };
+  const double up = along(point.y(), axes.y, axes.logarithmic) * plot.height();
   return QPointF(plot.left() + along(point.x(), axes.x, axes.logarithmic || axes.frequencies) * plot.width(),
-                 plot.bottom() - along(point.y(), axes.y, axes.logarithmic) * plot.height());
+                 axes.yTurned ? plot.top() + up : plot.bottom() - up);
 }
 
 std::vector<QRectF> chartNamePlaces(const std::vector<QPointF>& marks, const std::vector<QSizeF>& sizes,
@@ -340,7 +348,7 @@ QString chartLog(const NoteChart& chart) {
   return QStringLiteral("%1 / %2: %3%4 points, x %5 to %6, y %7 to %8")
              .arg(chart.xTitle, chart.yTitle, curves)
              .arg(static_cast<qulonglong>(points.size()))
-             .arg(text(xLow), text(xHigh), text(yLow), text(yHigh)) +
+             .arg(text(xLow), text(xHigh), text(chart.yTurned ? yHigh : yLow), text(chart.yTurned ? yLow : yHigh)) +
          marks;
 }
 

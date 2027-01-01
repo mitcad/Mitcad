@@ -10,6 +10,9 @@ use crate::scalar::{V2, wrap_angle};
 use crate::spline::{SplineBasis, clamped_uniform_knots, interpolate_with};
 use crate::types::*;
 
+/// How far a line, circle or arc and a spline that touch may be apart, as a
+/// share of the sketch's size (mitcad#8057): above what a solve leaves.
+const TOUCHES: f64 = 1e-6;
 /// Kind of a scalar unknown; decides its weight and how it is kept in range.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum ParamKind {
@@ -177,6 +180,9 @@ pub(crate) struct ConstraintRec {
     pub swap: bool,
     /// Internal unknowns (curve parameters) owned by the constraint.
     pub params: Vec<usize>,
+    /// A line, circle or arc tangent to a spline: whether the two touched
+    /// already at the contact of its own where it was added (mitcad#8057).
+    pub touches: bool,
     /// Value at which the dimension was last satisfied (for continuation).
     pub last_value: f64,
 }
@@ -764,6 +770,7 @@ impl System {
             flip: 1.0,
             swap: false,
             params: Vec::new(),
+            touches: false,
             last_value: 0.0,
         };
         self.setup_constraint(&mut rec)?;
@@ -2155,32 +2162,57 @@ impl System {
                     }
                     return Ok(());
                 }
-                let t = match dlo {
-                    EntityData::Line { p1, p2 } => {
-                        let (a, b) = (self.xy(p1), self.xy(p2));
-                        let u = b.sub(a).unit();
-                        let len = b.sub(a).norm();
-                        self.spline_param(&basis, &ctrl, |pt, d1| {
-                            let dist = u.cross(pt.sub(a));
-                            let s = u.cross(d1.unit()) * len;
-                            dist * dist + s * s
-                        })
-                    }
-                    _ => {
-                        let (c, r) = self.round(lo)?;
-                        let cv = self.xy(c);
-                        self.spline_param(&basis, &ctrl, |pt, d1| {
-                            let dist = pt.sub(cv).norm() - r;
-                            let s = pt.sub(cv).unit().dot(d1.unit()) * r;
-                            dist * dist + s * s
-                        })
-                    }
-                };
+                // Where the curves are nearest to touching; whether they
+                // touch there already is kept (mitcad#8057).
+                let t = self.spline_param(&basis, &ctrl, |pt, d1| {
+                    let (off, turn) = self.touch_gap(lo.index(), pt, d1);
+                    off * off + turn * turn
+                });
+                rec.touches = self.touches_spline(lo.index(), hi.index(), t);
                 rec.params.push(self.spline_t_param(&basis, &ctrl, t));
             }
             _ => unreachable!("ordered kinds"),
         }
         Ok(())
+    }
+
+    // A line, circle or arc touching a spline (mitcad#8057).
+    /// How far the line, circle or arc `e` is from touching a curve at its
+    /// point `p` with the derivative `d1`: the distance between them, and
+    /// the turn between their directions as a length at the size of `e`.
+    pub(crate) fn touch_gap(&self, e: usize, p: V2<f64>, d1: V2<f64>) -> (f64, f64) {
+        let round = |c: usize, r: f64| {
+            let out = p.sub(self.xy(c));
+            (out.norm() - r, out.unit().dot(d1.unit()) * r)
+        };
+        match self.entities[e].as_ref().expect("live").data {
+            EntityData::Line { p1, p2 } => {
+                let a = self.xy(p1);
+                let along = self.xy(p2).sub(a);
+                let u = along.unit();
+                (u.cross(p.sub(a)), u.cross(d1.unit()) * along.norm())
+            }
+            EntityData::Circle { c, r } => round(c, self.params[r]),
+            EntityData::Arc { c, s, .. } => round(c, self.xy(s).sub(self.xy(c)).norm()),
+            _ => (f64::INFINITY, f64::INFINITY),
+        }
+    }
+
+    /// The point and the derivative of the spline `e` at `t`.
+    pub(crate) fn spline_frame(&self, e: usize, t: f64) -> (V2<f64>, V2<f64>) {
+        let data = &self.entities[e].as_ref().expect("live").data;
+        let (basis, ctrl) = data.spline().expect("spline");
+        let ctrl: Vec<V2<f64>> = ctrl.iter().map(|&p| self.xy(p)).collect();
+        let at = basis.eval(&ctrl, t, 1);
+        (at.p, at.d1)
+    }
+
+    /// Whether the line, circle or arc `e` touches the spline `spline` at
+    /// `t`, as the geometry is now.
+    pub(crate) fn touches_spline(&self, e: usize, spline: usize, t: f64) -> bool {
+        let (p, d1) = self.spline_frame(spline, t);
+        let (off, turn) = self.touch_gap(e, p, d1);
+        off.hypot(turn) <= TOUCHES * self.scale()
     }
 
     /// A tangent between an elliptical arc and a spline (mitcad#2107): only

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! What a study keeps of a body that is taken off it (mitcad#7014): the
 //! settings that name the body itself go with it, as the study would refuse
-//! them without it. A support, a load, a contact or a mesh size on a face, an
-//! edge or a vertex stays: it follows the design by its names, and the study's
+//! them without it, and so does a contact of the body with itself. A support, a
+//! load, a contact or a mesh size on a face, an edge or a vertex stays: it follows the design by its names, and the study's
 //! check says what it no longer finds.
 
 use serde::Serialize;
@@ -31,6 +31,8 @@ pub enum BodySetting {
     ThermalCondition,
     /// That a topology study keeps it whole.
     KeptBody,
+    /// A contact of the body with itself.
+    Contact,
     Bolt,
     /// A surface, a control surface or the fuselage of an aircraft.
     AircraftPart,
@@ -48,7 +50,7 @@ pub struct SettingOff {
     /// The body; with the placement the setting names, if it names one.
     pub body: StudyBody,
     pub setting: BodySetting,
-    /// The condition's, bolt's or surface's name.
+    /// The condition's, contact's, bolt's or surface's name.
     pub name: Option<String>,
 }
 
@@ -176,6 +178,14 @@ pub fn take_settings_off(
             went(kept.clone(), BodySetting::KeptBody, None);
         }
         !gone
+    });
+    // A contact of a body with itself (mitcad#8099) is nothing without it.
+    study.contacts.retain(|contact| {
+        let Some(body) = contact.itself.filter(|body| edit.gone(*body)) else {
+            return true;
+        };
+        went(anywhere(body), BodySetting::Contact, Some(&contact.name));
+        false
     });
     study.bolts.retain(|bolt| {
         let BoltSpec::Body {

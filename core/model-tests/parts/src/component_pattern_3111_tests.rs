@@ -1351,6 +1351,31 @@ fn a_source_too_detailed_to_test_gets_a_mirrored_component_and_says_so() {
 }
 
 #[test]
+fn a_symmetry_test_out_of_memory_fails_the_mirror_instead_of_guessing_its_plane() {
+    // Where no memory guard refuses the command (W-1030): the copy is not
+    // placed by the plane taken without an answer, and the mirror is made
+    // once there is memory.
+    let mut doc = Document::new(MockKernel::default());
+    let (_, source, features) = part_with_boxes(&mut doc, "Ell", Transform::IDENTITY, &ELL);
+    let uid = add(&mut doc, mirror_of(source, "xy", json!({})));
+    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
+    let (corner, size) = ELL[0];
+    let higher = |height: f64| def(box_at(corner, [size[0], size[1], height]));
+    doc.kernel()
+        .out_of_memory
+        .borrow_mut()
+        .insert("symmetric_plane");
+    doc.edit_feature(features[0], &higher(size[2] + 1.0))
+        .unwrap();
+    let error = failed(&doc, uid);
+    assert!(error.contains("out of memory"), "{error}");
+    doc.kernel().out_of_memory.borrow_mut().clear();
+    doc.edit_feature(features[0], &higher(size[2] + 2.0))
+        .unwrap();
+    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
+}
+
+#[test]
 fn a_mirrored_component_has_no_mount_frames_so_its_flow_data_are_not_calculated() {
     // Flow data name mount frames (mitcad#7193): the mirror image of a part
     // that has them has none of its own.

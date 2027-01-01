@@ -185,9 +185,10 @@ everything in it. If a component above it is hidden, that one is shown
 too, but the other hidden items in it stay hidden. Hidden Bodies folders
 are turned on as well. Each use is one undo step. Items that follow **Show
 When** keep their condition, and the status bar names them. A linked
-design is shown as a whole, and what is hidden in its own file stays
-hidden. If a component is placed more than once, its bodies are shown in
-every place. The command is also in the command search, for the whole
+design is shown as a whole, and what is hidden inside it stays hidden,
+whether you hid it here or in its own file; click its own eye to show
+it. If a component is placed more than once, its bodies are shown in every
+place. The command is also in the command search, for the whole
 design, and you can give it a key in **Tools › Keyboard Shortcuts**.
 
 **Invert Visibility.** To look at what you hid, use the command **Invert
@@ -202,9 +203,12 @@ comes back with the second use. A body or a component that follows
 **Show When** keeps its condition, and the status bar names it. If you
 undo the inversion, the next use inverts again.
 
-The **Annotations** folder has the same eye. Turn it off to hide all the
+The **Annotations** folder has the same eye, and so has each annotation
+under it ([how each is
+shown](modify-features.md#inspect-measure-annotations-and-section-analysis)).
+Turn the folder's eye off to hide all the
 design's annotations in the view; they can then not be clicked or
-dragged there. The annotations that you hid in the Annotations window
+dragged there. The annotations that you hid one by one
 stay hidden when you turn the folder on again. The row turns gray while
 the view shows no annotation. Each click is one Undo step (**Hide
 Annotations**, **Show Annotations**), and the design saves it. Drawings
@@ -733,7 +737,12 @@ When the selection has hidden and shown items, the first one you
 selected decides: if it is shown, V hides them all, else it shows them
 all. A face, an edge or a vertex stands for its body, and a profile or a
 sketch curve for its sketch. One Undo step undoes it. With one item, V
-does what the eye of its row does. **Hide** and **Show** in the context
+does what the eye of its row does. Every other row with an eye works too when you
+select it in the Browser: the Origin folder, a joint, a section analysis, an image
+reference, a decal, an annotation, a folder or a simulation study. A feature that
+made a body, such as Extrude, stands for that body when you select it in the
+timeline. A feature that only changes a body, such as Fillet, is a step in the
+history and is not drawn by itself: V says so and hides nothing. **Hide** and **Show** in the context
 menu of a Browser row do the same for all the rows that are selected
 with it. Give the command another key in Tools › Keyboard Shortcuts.
 V works outside sketches; in a sketch, Shift+V is Horizontal/Vertical.
@@ -931,7 +940,9 @@ these entries:
 - Set All to Transparent (for the root, a component and a body: the
   row's group, for a while; see "Look through a group for a while")
 - In the View (for a component: Show When…, Transparent, Set All to
-  Transparent, Selectable, and Hide Origins or Show Origins)
+  Transparent, Individual Opacity… (see [How opaque the ghosts
+  are](components-and-assemblies.md#components)), Selectable, and Hide
+  Origins or Show Origins)
 - Show All, Including Nested (for the root and a component)
 - Isolate (for bodies and components: the body and component rows that
   are selected with the row, also rows of a selection set's items, or the
@@ -961,6 +972,9 @@ these entries:
 - Rename
 - Delete (for a body: **Delete Body**, or **Delete Bodies** for the
   bodies that are selected with the row)
+- Remove Component (for components: out of the design from the timeline
+  marker on, with its history kept; refer to [Moving features and
+  bodies](components-and-assemblies.md#moving-features-and-bodies))
 - Find in Timeline
 - Create Selection Set (for bodies, components, sketches, construction
   geometry, joints and features; refer to **Selection sets** below)
@@ -986,6 +1000,15 @@ Each row opens with its own arrow. Thus you open the tree again one
 level at a time. The arrow of the top row still folds the top row.
 Collapse All changes only what the Browser shows. It changes nothing in
 the design, and no light bulb changes.
+
+**Rows that you fold stay folded.** This is so for a row that you fold with
+its arrow, the keys, Collapse or Collapse All. A change of the design, Undo,
+or a pick in the view or in the timeline does not open it. If the row of
+what you picked is under a folded row, it is selected there, and the Browser
+scrolls to the folded row. **Find in Browser** opens the rows above an item.
+A design that you open again with its rows as you left them keeps them
+folded too. When MitCad itself folded the rows, because a long design did
+not fit the Browser or because you inserted a component, a pick opens them.
 
 **Folders.** Put bodies, components, sketches and construction geometry
 into folders to keep the Browser in order, for example the profiles of a
@@ -1013,10 +1036,24 @@ folders of sketches in its Sketches folder, and the folders of planes,
 axes, points and other construction geometry in its Construction folder.
 Each of these has its own folders: a sketch cannot go into a folder of the
 Construction folder. The folders of components are among the components of their parent. The
-folders come first, in the order of their first rows, then the rows in no
-folder. A folder is closed when it first shows. Its eye is on while
+folders come first, then the rows in no folder. At first, the folders are
+in the order of their first rows.
+
+To change the order of the folders, drag the row of a folder onto the row
+of another folder of the same list. Drop it on the upper half of that row
+to put it before that folder, or on the lower half to put it after. A green
+line shows where it goes. You can drag several selected folders of the same
+list at a time. A folder cannot go into another list or among the rows in
+no folder: a red frame and a note tell you so. You can also choose **Order
+› Move Up** or **Order › Move Down** in the menu of a folder's row. At the
+first or the last folder, the entry is not available, and its tooltip tells
+you why. What is in the folders stays as it is. A folder that you rename
+keeps its place, and a new folder goes after the folders that you
+reordered.
+
+A folder is closed when it first shows. Its eye is on while
 something in it is shown. Click the eye to show or hide everything in the
-folder. The menu of a folder's row has **Rename** and **Dissolve
+folder. The menu of a folder's row also has **Rename** and **Dissolve
 Folder**. **Dissolve Folder** removes the folder only: everything in it
 stays in the design. Each change is one Undo step, and the design keeps
 the folders. A component that you move into another component (**Move to
@@ -1174,7 +1211,8 @@ component's row. At
 the first or the last component, the entry is not available, and its
 tooltip tells you why. The order changes in a folder or among the
 components in no folder. When you drop a component among the components of
-a folder, it goes into that folder. The folders stay in their places. The
+a folder, it goes into that folder. The folders keep their own order, which you
+change by their rows (see **Folders** above). The
 order is one Undo step, and the design keeps it. It changes no position,
 joint or timeline feature. To put a component into another component,
 drag it onto the middle of that component's row, or use **Move to
@@ -1356,8 +1394,12 @@ Active Units.
 **Preferences › Design › Default distance** sets one distance that new
 commands start with, so that you do not have to type your usual size
 each time. It is Off (0) by default: then each command starts with its
-own distance, as Extrude starts at 0 and Chamfer at the distance of your
-last chamfer.
+own distance. **Extrude**, **Press Pull**, **Offset Face**, **Surface
+Extrude**, the surface and sheet **Extend** and Sheet Cut's **Distance**
+start at 0, so that nothing covers or cuts a small component before you
+choose a size. At 0 they show no preview and OK is off: type a distance,
+or drag the arrow where there is one. Chamfer starts at the distance of
+your last chamfer.
 
 Type a distance, for example 5 mm, and the distance fields of new
 **Extrude**, **Press Pull**, **Chamfer**, **Offset Face**, **Offset
@@ -1513,7 +1555,12 @@ highlight nothing:
 A click on empty space in the view, or Esc, clears the selection in the
 timeline too.
 
-A double-click on a feature edits it.
+A double-click on a feature edits it, and so does **Edit Feature** in its
+context menu: the panel that made it opens with its saved inputs. A Boolean
+of solid bodies opens in **Combine**, one of meshes in **Combine Meshes**.
+If MitCad cannot read the feature, or cannot open its panel, it says so and
+leaves the design as it is. While another command or a sketch is open, finish
+that first.
 
 **Rename a feature.** Rename it as you rename a row of the Browser:
 click the feature to select it, then click it again after a moment. The
@@ -1813,7 +1860,10 @@ its window. MitCad does not save it.
 
 The filter button is highlighted while the timeline hides features. Its
 tooltip names the filter and tells how many features the timeline
-shows.
+shows. While features are hidden, the name of the filter also stands beside
+the button, for example *Active Component (Base) with Subcomponents*. In
+the History list it stands below the buttons. To see the full history,
+click the filter button and choose All Components.
 
 **Show in Timeline Only** on the Browser row of a component does the
 same. The joints and rigid groups that put an occurrence of a shown
@@ -2016,11 +2066,26 @@ A row under the window's title shows the design's name after a dot in
 the color of its tab, as a floated Browser does. The row follows the
 design when you save it under another name, rename it or choose another
 **Tab Color**.
-With several designs open in tabs, the window always shows the design you
+With several designs open in tabs, the window shows the design you
 are looking at: when you open or choose another design, that design's
 parameters take its place. Other windows of a design, such as
 Configurations or Materials, also go with its tab and come back when you
 choose the tab again.
+
+**Compare the parameters of several designs.** Select **Keep visible**
+beside the design's name (Alt+K on Windows and Linux) to keep that
+design's Parameters window open when you choose another tab. The other
+design's window opens beside it, or a little lower where the screen has no
+room for both. Select **Keep visible** in each window that you want to
+keep in view. You can read, scroll and search a kept window without
+leaving the design you are looking at. When you change a value in it,
+undo there, or choose **Find in Browser** or **Find in Timeline**, MitCad
+first shows that design's tab, so you always see the design that changes.
+If you choose another tab while the change waits for a computation, the tab
+you chose stays.
+Clear **Keep visible**, and the window goes with its tab again. It is off
+each time you open Edit Parameters.
+
 Import…, Export… and **Edit Formula…** (Alt+E) are on both parameter
 tabs, and Edit Formula… works on the row you selected on the tab you
 see. To change a value,
@@ -2701,8 +2766,10 @@ distance)`). The field also takes `name = value`.
 **Labels in the view.** When you click into the value field of a feature
 panel or type in it, the view shows labels on the dimensions of the
 sketches that the view shows. A click on a label inserts the name of the
-label at the cursor of the field. When a panel opens, its first value
-field has the keyboard focus, but the view shows no labels until you
+label at the cursor of the field. Where a label covers a handle, such as
+the arrow of a distance, the handle takes the click. The labels disappear
+when you click a button or another control. When a panel opens, its first
+value field has the keyboard focus, but the view shows no labels until you
 click into the field or type. While you pick items in the view for a
 selection that takes more picks, for example after a click on the
 Profiles button of Extrude, the view shows no labels, so that they do

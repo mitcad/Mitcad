@@ -14,6 +14,7 @@
 #include <Message_ProgressScope.hxx>
 #include <Standard_Failure.hxx>
 
+#include "mitcad/geometry/guard.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry {
@@ -74,11 +75,17 @@ private:
 
 } // namespace
 
-CancelScope::CancelScope(const CancelSource& source) noexcept : m_previous(t_source) {
+CancelScope::CancelScope(const CancelSource& source) noexcept
+    : m_source(source), m_previous(t_source), m_failed(failed_allocations_in_thread()) {
   t_source = &source;
 }
 
-CancelScope::~CancelScope() { t_source = m_previous; }
+CancelScope::~CancelScope() {
+  if (failed_allocations_in_thread() != m_failed) {
+    m_source.allocation_failed();
+  }
+  t_source = m_previous;
+}
 
 bool cancel_requested() noexcept { return t_source != nullptr && t_source->cancel_requested(); }
 
@@ -94,6 +101,12 @@ void note_failure(const std::string& failure) noexcept {
   t_failure_told = t_source != nullptr && !failure.empty();
   if (t_source != nullptr) {
     t_source->failed_so_far(failure);
+  }
+}
+
+void note_failed_allocation() noexcept {
+  if (t_source != nullptr) {
+    t_source->allocation_failed();
   }
 }
 

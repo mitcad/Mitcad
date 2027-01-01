@@ -23,9 +23,9 @@ the same way, but its foot does close the end.
   such a wall is given ChFi3d_CapAtNarrowestFoot first. Where that finds no
   end, and at every cut, it is refused as before.
 - ChFi3d_CapAtNarrowestFoot: the bevel's plane is cut within its strip between
-  the contacts too, a quarter of the strip's size wider on each side, as the
-  periodic blends' surfaces are. A round boss cuts the whole plane along a
-  closed ellipse. The arc wanted ends at the ellipse's vertex, where the
+  the contacts too, with the end point Q in it and a hundredth of the strip's
+  size wider on each side. A round boss cuts the whole plane along a closed
+  ellipse. The arc wanted ends at the ellipse's vertex, where the
   ellipse may start and end; then it was found the other way round the boss
   for one of the two rims, and that end refused.
 - ChFi3d_CutBetween's lines (gapInterLine): a p-curve that is a whole conic
@@ -34,8 +34,24 @@ the same way, but its foot does close the end.
   line dropped: no cut where the boss's seam lies off the middle of the foot.
   A periodic p-curve is no longer held to its own range.
 
-No tolerance is added. Not covered: both rims in one chamfer with the boss's
-seam between them, which fails as their rounding does (mitcad#7814).
+The limits:
+- The wall stands on the other face from a sine of 0.0001 between them on. A wall
+  within 0.01 radians of that face goes on from it smoothly for the edges' chain:
+  the rim runs on over it and has no end there. A hundred times the limit, so no
+  body comes near it; a cut's wall goes down at a right angle or so.
+- A hundredth of the strip on each side of it. The cut's own ends lie on the
+  strip's border, within tolP of it (0.001, ten times the blend's tolerance): a
+  hundredth holds them from a strip of 0.1 on, and from one of 0.01 on it holds the
+  blend's tolerance itself. More is not wanted: the ellipse comes back past the
+  contact on the rim's wall by as much as the boss reaches beyond the rim, and where
+  all of it lies in the strip the arc can be found the other way round. With a
+  quarter, as it was first, that was so for a boss less than 0.375 beyond the rim
+  and a bevel of 1.5: of radius 0.885 and less, 1.4 in the strip, and one of the two
+  rims was refused. Now it is so below 0.015, a rim with no gap to speak of. (Port
+  test 7758: radii of 0.9 and 0.88.)
+
+Not covered: both rims in one chamfer with the boss's seam between them, which
+fails as their rounding does (mitcad#7814).
 
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7815.
@@ -60,22 +76,30 @@ index 6810f1a6..40301037 100644
    {
      double b[2][2] = {{RealLast(), RealFirst()}, {RealLast(), RealFirst()}};
      for (const ChFiDS_FaceInterference* FI : {&FiS, &FiO})
-@@ -15139,7 +15142,13 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStr
+@@ -15139,7 +15142,21 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStr
      {
        about(b[1], S->VPeriod(), v1, v2);
      }
 -    if (S->IsUPeriodic() && S->IsVPeriodic())
 +    if (isPlane)
 +    {
-+      // (A quarter of the strip's own size on each side.)
-+      const double du = 0.25 * (b[0][1] - b[0][0]), dv = 0.25 * (b[1][1] - b[1][0]);
++      // (With Q in it, and a hundredth of its size on each side for the cut's own
++      // ends on its border: the ellipse comes back soon past the contact on Fs.)
++      double q[2] = {0., 0.};
++      ElSLib::Parameters(GeomAdaptor_Surface(S).Plane(), PQ, q[0], q[1]);
++      for (int d = 0; d < 2; d++)
++      {
++        b[d][0] = std::min(b[d][0], q[d]);
++        b[d][1] = std::max(b[d][1], q[d]);
++      }
++      const double du = 0.01 * (b[0][1] - b[0][0]), dv = 0.01 * (b[1][1] - b[1][0]);
 +      aStrip = new Geom_RectangularTrimmedSurface(S, b[0][0] - du, b[0][1] + du, b[1][0] - dv, b[1][1] + dv);
 +    }
 +    else if (S->IsUPeriodic() && S->IsVPeriodic())
      {
        aStrip = new Geom_RectangularTrimmedSurface(S, u1, u2, v1, v2);
      }
-@@ -17273,6 +17282,49 @@ static bool ChFi3d_EndPastCutWall(const TopOpeBRepDS_DataStructure&   DStr,
+@@ -17273,6 +17290,49 @@ static bool ChFi3d_EndPastCutWall(const TopOpeBRepDS_DataStructure&   DStr,
    return gp_Vec(PV, Q).Dot(aU) / L > L + tol;
  }
  
@@ -125,7 +149,7 @@ index 6810f1a6..40301037 100644
  //=======================================================================
  // function : ChFi3d_RideEdgeFree
  // purpose  : Whether the prolonged edge Arcprol at the end of a ride, from
-@@ -18082,6 +18134,22 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+@@ -18082,6 +18142,22 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
        && ChFi3d_EndPastCutWall(DStr, spine, SeqFil.Value(num), isfirst, Vtx, myEFMap, myVEMap, myVDataMap,
                                 10. * tolapp3d))
    {

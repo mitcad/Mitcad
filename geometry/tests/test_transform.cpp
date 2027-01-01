@@ -33,6 +33,7 @@
 #include <gp_Pnt2d.hxx>
 
 #include "check.hpp"
+#include "mitcad/analysis/trimmed_box.hpp"
 #include "mitcad/geometry/boolean.hpp"
 #include "mitcad/geometry/build.hpp"
 #include "mitcad/geometry/datum.hpp"
@@ -544,6 +545,36 @@ void test_mesh_bodies_move() {
   CHECK(body_kind(shifted->occt()) == BodyKind::Mesh);
   CHECK(box_is(*shifted, 60, 0, 0, 100, 60, 20));
   CHECK(box_is(*original, 0, 0, 0, 60, 40, 20));
+}
+
+// The box of a placed body (mitcad#8051) is the one its moved copy has, for
+// curved faces turned out of their axes too; the next placement turned alike
+// boxes no face again, wherever it lies.
+void test_placed_boxes() {
+  Affine tilt;
+  const double c = std::cos(0.6);
+  const double s = std::sin(0.6);
+  tilt.linear = {{{1.0, 0.0, 0.0}, {0.0, c, -s}, {0.0, s, c}}};
+  tilt.translation = {120.0, -30.0, 5.0};
+  Affine further = tilt;
+  further.translation = {-7.0, 8.0, 900.0};
+  Affine mirror;
+  mirror.linear = {{{-1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}};
+  const ShapePtr curved = extrude("F2", {rectangle(1, 5, 0, 60, 40), circle(5, 90, 20, 8)}, 0, 20);
+  for (const ShapePtr& body : {curved, mesh_block()}) {
+    for (const Affine& at : {translation(3.0, 4.0, 5.0), tilt, further, mirror}) {
+      const BoundingBox placed = placed_bounding_box(*body, at);
+      // (A Shape of its own, which remembers nothing.)
+      const BoundingBox moved = bounding_box(Shape(transform_shape(*body, at)->occt()));
+      CHECK(!placed.empty && !moved.empty);
+      CHECK(placed.min.Distance(moved.min) <= 1e-7 && placed.max.Distance(moved.max) <= 1e-7);
+    }
+  }
+  const std::size_t before = mitcad::analysis::faces_boxed();
+  placed_bounding_box(*curved, further);
+  placed_bounding_box(*curved, translation(1.0, 1.0, 1.0));
+  CHECK(mitcad::analysis::faces_boxed() == before);
+  CHECK(placed_bounding_box(Shape(TopoDS_Shape()), tilt).empty);
 }
 
 // mesh_block with texture coordinates as its UV nodes, as the glTF import
@@ -1159,6 +1190,7 @@ void test_scale_along_threads_and_cones() {
 void transform_tests() {
   test_moves_keep_or_rename_faces();
   test_rigid_copies_share_measures();
+  test_placed_boxes();
   test_mirrors_and_scales();
   test_flattened_spheres();
   test_plate_with_38_flattened_spheres();

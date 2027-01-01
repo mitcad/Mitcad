@@ -30,7 +30,7 @@ command solid.press_pull
 expect-log '^Command Press Pull started'
 wait-log '^Pick places:' 20
 click-pick 'face F2[.]b0/F2:side'
-wait-log '^Preview Press Pull: ok' 30
+wait-log '^Preview Press Pull: not built: Type a distance or drag the arrow[.]$' 30
 wait-idle
 wait-log '^Handle world Press Pull distance: origin ' 30
 capture hx '^Handle world Press Pull distance: origin ([^,]+),'
@@ -81,7 +81,7 @@ command solid.press_pull
 expect-log '^Command Press Pull started'
 wait-log '^Pick places:' 20
 click-pick 'face F2[.]b0/F2:side'
-wait-log '^Preview Press Pull: ok' 30
+wait-log '^Preview Press Pull: not built: Type a distance or drag the arrow[.]$' 30
 wait-idle
 mark
 type-in '^Panel Press Pull input distance at ' '${dragged}'
@@ -105,7 +105,7 @@ command solid.press_pull
 expect-log '^Command Press Pull started'
 wait-log '^Pick places:' 20
 click-pick 'face F2[.]b0/F2:side'
-wait-log '^Preview Press Pull: ok' 30
+wait-log '^Preview Press Pull: not built: Type a distance or drag the arrow[.]$' 30
 wait-idle
 mark
 type-in '^Panel Press Pull input distance at ' '0.5'

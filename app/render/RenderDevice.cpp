@@ -139,6 +139,31 @@ QString missingClause(const RenderGpuType& type) {
   return QCoreApplication::translate("RenderDevice", "%1, and none was found").arg(gpuKind(type.type));
 }
 
+// A skipped GPU type (RenderGpuType::skipped) and why, in words.
+QString skippedClause(const RenderGpuType& type) {
+  if (type.missing == QLatin1String("timeout")) {
+    return QCoreApplication::translate("RenderDevice",
+                                       "%1 were skipped: their driver did not answer while MitCad looked for devices")
+        .arg(gpuKind(type.type));
+  }
+  if (type.missing == QLatin1String("probe")) {
+    return QCoreApplication::translate("RenderDevice", "%1 were skipped: MitCad could not look for them")
+        .arg(gpuKind(type.type));
+  }
+  return QCoreApplication::translate("RenderDevice",
+                                     "%1 were skipped: their driver stopped while MitCad looked for devices")
+      .arg(gpuKind(type.type));
+}
+
+// The same for the diagnostics, in English, after the type's name.
+QString skippedDiagnostics(const RenderGpuType& type) {
+  return type.missing == QLatin1String("timeout")
+             ? QStringLiteral("skipped: its driver did not answer while MitCad looked for devices")
+         : type.missing == QLatin1String("probe")
+             ? QStringLiteral("skipped: MitCad could not look for its devices")
+             : QStringLiteral("skipped: its driver stopped while MitCad looked for devices");
+}
+
 // Whose the GPU is that the 3D view draws on, from its OpenGL renderer's
 // name (mitcad#6956). Unknown: no name yet, a software renderer, a virtual
 // GPU or one whose maker the name does not tell.
@@ -236,7 +261,39 @@ QString gpusWithoutKernels(const RenderGpuType& type, const QString& renderer) {
   return none && isOlderGpu(type, renderer) ? gpuName(renderer) : QString();
 }
 
+// The list with only the GPU types that were looked for, which the reason
+// for no GPU is about; without any type when the computer's GPU is for a
+// skipped one, which is the whole reason then.
+RenderDeviceList withoutSkipped(const RenderDeviceList& list, const QString& renderer) {
+  const GpuMaker maker = gpuMaker(renderer);
+  RenderDeviceList rest = list;
+  rest.gpuTypes.clear();
+  for (const RenderGpuType& type : list.gpuTypes) {
+    if (!type.skipped()) {
+      rest.gpuTypes.append(type);
+    } else if (maker != GpuMaker::Unknown && rendersOn(type, maker)) {
+      rest.gpuTypes.clear();
+      break;
+    }
+  }
+  return rest;
+}
+
 } // namespace
+
+bool RenderGpuType::skipped() const {
+  return missing == QLatin1String("crashed") || missing == QLatin1String("timeout") || missing == QLatin1String("probe");
+}
+
+QString RenderDeviceList::skippedReason() const {
+  QStringList clauses;
+  for (const RenderGpuType& type : gpuTypes) {
+    if (type.skipped()) {
+      clauses << skippedClause(type);
+    }
+  }
+  return clauses.join(QStringLiteral(". "));
+}
 
 bool RenderDeviceList::rendersOnOthersOnly(const QString& renderer) const {
   const GpuMaker maker = gpuMaker(renderer);
@@ -246,6 +303,11 @@ bool RenderDeviceList::rendersOnOthersOnly(const QString& renderer) const {
 }
 
 QString RenderDeviceList::noGpuReason(const QString& renderer) const {
+  if (const QString skipped = skippedReason(); !skipped.isEmpty()) {
+    const RenderDeviceList rest = withoutSkipped(*this, renderer);
+    const QString reason = rest.gpuTypes.isEmpty() ? QString() : rest.noGpuReason(renderer);
+    return reason.isEmpty() ? skipped : reason + QStringLiteral(". ") + skipped;
+  }
   if (devices.isEmpty()) {
     return QCoreApplication::translate("RenderDevice", "Render devices not listed: %1").arg(error);
   }
@@ -292,6 +354,15 @@ QString RenderDeviceList::noGpuReason(const QString& renderer) const {
 }
 
 QString RenderDeviceList::noGpuNote(const QString& renderer) const {
+  if (const QString skipped = skippedReason(); !skipped.isEmpty()) {
+    const RenderDeviceList rest = withoutSkipped(*this, renderer);
+    const QString note = rest.gpuTypes.isEmpty() ? QString() : rest.noGpuNote(renderer);
+    if (!note.isEmpty()) {
+      return note + QLatin1Char(' ') + skipped + QLatin1Char('.');
+    }
+    return hasGpu() ? skipped + QLatin1Char('.')
+                    : QCoreApplication::translate("RenderDevice", "%1. Rendering uses the CPU.").arg(skipped);
+  }
   const QString reason = noGpuReason(renderer);
   if (reason.isEmpty()) {
     return {};
@@ -329,7 +400,9 @@ QString RenderDeviceList::gpuTypesDiagnostics(const QString& renderer) const {
   QStringList types;
   for (const RenderGpuType& type : gpuTypes) {
     QString why = QStringLiteral("found");
-    if (!type.missing.isEmpty() && maker != GpuMaker::Unknown && !rendersOn(type, maker)) {
+    if (type.skipped()) {
+      why = skippedDiagnostics(type);
+    } else if (!type.missing.isEmpty() && maker != GpuMaker::Unknown && !rendersOn(type, maker)) {
       why = QStringLiteral("not for this computer's GPU, %1").arg(gpuName(renderer));
     } else if (const QString gpus = gpusWithoutKernels(type, renderer); !gpus.isEmpty()) {
       why = QStringLiteral("no kernels for this computer's GPU, %1").arg(gpus);
@@ -399,13 +472,42 @@ void setRenderDeviceChoice(const QString& choice) {
   settings.setValue(QLatin1String(kDeviceKey), choice);
 }
 
-QList<RenderDevice> renderDevices(const QString& worker, QString& error) {
-  RenderDeviceList list = renderDeviceList(worker);
-  if (!list.error.isEmpty()) {
-    error = list.error;
-  }
-  return list.devices;
+namespace {
+// What the render workers of this run said of the GPU types they skipped
+// (noteWorkerGpuTypes), on the application's main thread.
+QStringList& unansweredTypes() {
+  static QStringList types;
+  return types;
 }
+QString& workerSkippedText() {
+  static QString text;
+  return text;
+}
+} // namespace
+
+void noteWorkerGpuTypes(const QJsonObject& ready) {
+  if (!ready.contains(QStringLiteral("gpu_types"))) {
+    return; // a render on the CPU, which looked for no GPU
+  }
+  QStringList skipped;
+  for (const RenderGpuType& type : RenderDeviceList::fromJson(ready).gpuTypes) {
+    if (!type.skipped()) {
+      continue;
+    }
+    skipped << QStringLiteral("%1 (%2)").arg(type.type, skippedDiagnostics(type));
+    if (type.missing == QLatin1String("timeout") && !unansweredTypes().contains(type.type)) {
+      unansweredTypes() << type.type;
+    }
+  }
+  workerSkippedText() = skipped.join(QStringLiteral(", "));
+  if (!skipped.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Render GPU types skipped: %1").arg(workerSkippedText());
+  }
+}
+
+QJsonArray unansweredGpuTypes() { return QJsonArray::fromStringList(unansweredTypes()); }
+
+QString workerSkippedGpuTypes() { return workerSkippedText(); }
 
 RenderDeviceList renderDeviceList(const QString& worker, bool listNow) {
   // Per worker: the list is asked for once. Preferences asks off the UI
@@ -430,12 +532,13 @@ RenderDeviceList renderDeviceList(const QString& worker, bool listNow) {
   }
   QProcess process;
   process.start(worker, {QStringLiteral("--list-devices")});
-  // Finding the GPUs loads their drivers, which can take a moment.
-  if (!process.waitForFinished(20000) || process.exitStatus() != QProcess::NormalExit ||
+  // Finding the GPUs loads their drivers, which can take a moment; the worker
+  // gives up on one that does not answer after 15 s (DeviceProbe.cpp).
+  if (!process.waitForFinished(30000) || process.exitStatus() != QProcess::NormalExit ||
       process.exitCode() != 0) {
     const bool started = process.error() != QProcess::FailedToStart;
     qWarning().noquote() << QStringLiteral("Render worker's device list: %1")
-                                .arg(process.state() != QProcess::NotRunning ? QStringLiteral("no answer in 20 s")
+                                .arg(process.state() != QProcess::NotRunning ? QStringLiteral("no answer in 30 s")
                                      : started ? workerEndText(process.exitCode(),
                                                                process.exitStatus() == QProcess::CrashExit)
                                                : QStringLiteral("not started: %1").arg(process.errorString()));

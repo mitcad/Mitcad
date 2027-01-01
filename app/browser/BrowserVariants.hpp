@@ -56,7 +56,8 @@ QString rowName(const DocumentSnapshot& snapshot, const DocumentSnapshot::Occurr
 // component's per-occurrence values after a dash ("Cable box:1 — Label =
 // Shelf A"); under the family's row ":1 — Shelf A", a value of its own
 // without its name when it has only one (":1 — Label = Shelf A, Slot = 2"
-// with two); the name alone when it keeps none.
+// with two); then the milestone of the linked design it shows, after a dot
+// ("part:1 · Before fillets", mitcad#8118); the name alone without either.
 QString rowText(const DocumentSnapshot& snapshot, const DocumentSnapshot::Occurrence& occurrence, int number = 0,
                 bool underFamily = false);
 

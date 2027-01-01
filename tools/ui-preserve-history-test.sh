@@ -43,6 +43,7 @@ open_design() {
 
 ui_start_display
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   echo "=== $layout"
   export MITCAD_TEST_IMPORT_DUMP="$WORK/Rounding.dump.json"
   ui_start_app --chrome="$layout" --no-native-dialogs

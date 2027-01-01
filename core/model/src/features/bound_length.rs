@@ -12,12 +12,17 @@
 //!
 //! A ray that meets nothing, or a target that is gone, fails the feature,
 //! and the parameter keeps its last value.
+//!
+//! With `trim` (mitcad#8196, BUILD's Trim/Extend) the part's free end is cut
+//! to `to`, the plane of a picked face, parallel to it: the length is to the
+//! cut's long point, and the cut is measured with it ([`super::end_trim`]).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use super::end_trim::{TrimCut, lying, plane_of};
 use super::geom_ref::{GeomRef, Resolver};
 use super::joint::{JointOrigin, OccurrencePath};
 use super::pattern::none;
@@ -175,6 +180,14 @@ pub struct BoundLengthDef<P = ParamId> {
     /// Added to the length: an overlap or a gap (may be negative).
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub add: Option<P>,
+    /// The part's free end is cut to `to` (mitcad#8196): `mode` is
+    /// `to_face`, and `add` is not used.
+    #[serde(default = "no_trim", skip_serializing_if = "Option::is_none")]
+    pub trim: Option<TrimCut<P>>,
+}
+
+fn no_trim<P>() -> Option<TrimCut<P>> {
+    None
 }
 
 impl<P> BoundLengthDef<P> {
@@ -207,6 +220,10 @@ impl<P> BoundLengthDef<P> {
             mode: self.mode,
             add: match &self.add {
                 Some(add) => Some(f("add", add)?),
+                None => None,
+            },
+            trim: match &self.trim {
+                Some(trim) => Some(trim.map_params("trim", f)?),
                 None => None,
             },
         })
@@ -290,6 +307,12 @@ impl FeatureInfo for BoundLengthDef {
         let v = self.direction.vector();
         if !v.iter().all(|c| c.is_finite()) || crate::build::unit(v).is_none() {
             return Err("the direction is zero".to_owned());
+        }
+        if let Some(trim) = &self.trim {
+            if self.mode != BoundMode::ToFace {
+                return Err("trim: the mode is to_face".to_owned());
+            }
+            trim.check()?;
         }
         Ok(())
     }
@@ -541,22 +564,53 @@ fn measure_to_plane<R: Resolver>(
     add: f64,
 ) -> Result<f64, String> {
     use crate::build::{ray_plane, unit};
-    // Errors about the picked geometry, whole messages: its words for the
-    // person, its name for agents, a face's place painted.
-    let fail = |said: &str| {
-        let error = crate::notice::FeatureError::new(said.to_owned())
-            .with_detail(format!("{said} ({geometry})"));
-        match geometry.place() {
-            Some(place) => error.at(place),
-            None => error,
-        }
-        .text()
+    let fail = |said: &str| target_failure(geometry, said);
+    let (point, normal) = target_plane(resolver, geometry)?;
+    let point = placement.apply_point(point);
+    let normal = unit(placement.apply_vector(normal)).ok_or("to: the plane has no normal")?;
+    let Some(distance) = ray_plane(start, direction, point, normal) else {
+        return Err(fail(
+            "the plane runs along the profile: its axis never meets it",
+        ));
     };
+    if distance < -1e-9 {
+        return Err(fail("the plane is behind the profile's start"));
+    }
+    let value = distance + add;
+    if value.is_nan() || value <= 0.0 {
+        return Err(format!(
+            "the length would be {} mm: the offset ends the profile at or before its start",
+            crate::build::round(value)
+        ));
+    }
+    Ok(value)
+}
+
+/// An error about the geometry a length ends at, a whole message: its words
+/// for the person, its name for agents, a face's place painted.
+fn target_failure(geometry: &GeomRef, said: &str) -> String {
+    let error = crate::notice::FeatureError::new(said.to_owned())
+        .with_detail(format!("{said} ({geometry})"));
+    match geometry.place() {
+        Some(place) => error.at(place),
+        None => error,
+    }
+    .text()
+}
+
+/// The plane of the geometry a length or an end's cut (mitcad#8196) ends
+/// at, a point on it and its normal, in its component's coordinates.
+#[doc(hidden)]
+pub fn target_plane<R: Resolver>(
+    resolver: &mut R,
+    geometry: &GeomRef,
+) -> Result<([f64; 3], [f64; 3]), String> {
+    let fail = |said: &str| target_failure(geometry, said);
     let plane_of = |datum: Datum| match datum {
         Datum::Plane(p) => Ok((p.origin, p.normal())),
         _ => Err(fail("the geometry the length ends at is no plane")),
     };
-    let (point, normal) = match geometry {
+    Ok(match geometry {
         GeomRef::Face { body, face } => {
             let shape = resolver.shape(*body).map_err(|e| format!("to: {e}"))?;
             match resolver.kernel().face_geometry(&shape, face) {
@@ -595,25 +649,7 @@ fn measure_to_plane<R: Resolver>(
                 "the length can end only at a planar face, a plane or a frame",
             ));
         }
-    };
-    let point = placement.apply_point(point);
-    let normal = unit(placement.apply_vector(normal)).ok_or("to: the plane has no normal")?;
-    let Some(distance) = ray_plane(start, direction, point, normal) else {
-        return Err(fail(
-            "the plane runs along the profile: its axis never meets it",
-        ));
-    };
-    if distance < -1e-9 {
-        return Err(fail("the plane is behind the profile's start"));
-    }
-    let value = distance + add;
-    if value.is_nan() || value <= 0.0 {
-        return Err(format!(
-            "the length would be {} mm: the offset ends the profile at or before its start",
-            crate::build::round(value)
-        ));
-    }
-    Ok(value)
+    })
 }
 
 impl<K: Kernel> Evaluate<K> for BoundLengthDef {
@@ -637,6 +673,27 @@ impl<K: Kernel> Evaluate<K> for BoundLengthDef {
         let start = start_frame.apply_point(shift);
         let direction = unit(start_frame.apply_vector(self.direction.vector()))
             .ok_or("the direction is zero")?;
+        // The free end cut to the target (mitcad#8196).
+        if let Some(trim) = &self.trim {
+            let part = lying(ctx, &trim.member, &start_frame, Some(start))?;
+            let plane = plane_of(ctx, &self.to)?;
+            let end_b = !part.held_b;
+            let cut = trim.measure(ctx, &part.at, end_b, plane)?;
+            let length = if end_b { cut.z } else { -cut.z };
+            if length <= 1e-6 {
+                return Err(crate::notice::said(
+                    "the face leaves nothing of the profile: it is at or behind the \
+                     profile's other end",
+                    format!("the length would be {} mm", crate::build::round(length)),
+                ));
+            }
+            let mut measured = vec![(self.parameter, length)];
+            measured.extend(trim.values(&cut));
+            return Ok(FeatureOutput {
+                extras: Extras::of_measured(measured),
+                ..FeatureOutput::default()
+            });
+        }
         // The plane the ray ends on, and the bodies of the part it is of.
         let (at, placement) = path_placement(ctx, &self.to.occurrence)?;
         let bodies = if matches!(self.to.geometry, GeomRef::Mount { .. } | GeomRef::Datum(_)) {

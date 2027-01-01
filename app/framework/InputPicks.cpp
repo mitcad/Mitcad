@@ -98,13 +98,16 @@ QHash<QString, QColor> commandInputColors(const QVector<InputDef>& inputs, const
   return colors;
 }
 
-QString targetScopeText(int count) {
-  return count == 0 ? QObject::tr("All eligible bodies") : QObject::tr("%1 selected").arg(count);
+QString targetScopeText(int count, bool shownOnly) {
+  if (count > 0) {
+    return QObject::tr("%1 selected").arg(count);
+  }
+  return shownOnly ? QObject::tr("All shown bodies") : QObject::tr("All eligible bodies");
 }
 
-QStringList targetPickRows(const QStringList& words) {
+QStringList targetPickRows(const QStringList& words, bool shownOnly) {
   if (words.isEmpty()) {
-    return {targetScopeText(0)};
+    return {targetScopeText(0, shownOnly)};
   }
   QStringList rows;
   rows.reserve(words.size());

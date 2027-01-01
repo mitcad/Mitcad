@@ -225,11 +225,18 @@ EOF
 "$CLI" run "$WORK/check.json" --open "$FILE" > "$WORK/check.log" 2>&1 || { cat "$WORK/check.log"; ui_fail "the saved cut"; }
 echo "ok   the sheet keeps its Flat Pattern, each Bracket occurrence cut, only the picked bodies changed"
 
-# expect_edit description: Combine1 edited shows the cut as OK wrote it,
-# then Esc leaves it as it is.
+# expect_edit description [menu]: Combine1 edited, by a double-click or by
+# its menu's Edit Feature, shows the cut as OK wrote it, then Esc leaves it
+# as it is.
 expect_edit() {
   ui_mark
-  ui_step "double-click Combine1"        ui_double_click_logged "Timeline Combine1"
+  if [ "${2:-}" = menu ]; then
+    ui_step "right-click Combine1"       ui_click_logged "Timeline Combine1" 3
+    ui_expect_new "Context menu: Edit Feature" "the timeline menu ($1)"
+    ui_step "Edit Feature"               ui_logged_menu_choose "Context menu: " "Edit Feature"
+  else
+    ui_step "double-click Combine1"      ui_double_click_logged "Timeline Combine1"
+  fi
   ui_expect_new "Editing F9 with Combine" "editing the combine ($1)"
   ui_expect_new "Panel Combine choices: operation=cut, targets=bodies, sheet_walls=square" "Cut of Bodies ($1)"
   ui_expect_new "Combine Target Bodies: 4 bodies [body F6.b0; body F3.b0 in O1; body F5.b0 in O2; body F5.b0 in O3]" \
@@ -241,6 +248,7 @@ expect_edit() {
   ui_step "cancel (Esc)"                 ui_key Escape
   ui_sync
   not_new "Edited F9" "left as it was ($1)"
+  not_new "no edit panel" "its panel, not the notice of a feature without one ($1)"
 }
 
 echo "--- Edit reopens it with Bodies and the same Target Bodies"
@@ -251,6 +259,7 @@ ui_stop_app
 ui_start_app --open "$FILE"
 ui_expect_log "Timeline Combine1 at " "the combine in the timeline"
 expect_edit "opened again"
+expect_edit "opened again, Edit Feature" menu
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
 echo "--- A picked body gone: the cut fails before it cuts anything"

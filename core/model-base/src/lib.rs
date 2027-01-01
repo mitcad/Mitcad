@@ -81,6 +81,9 @@ pub mod values;
 // The sizes of image files from their headers (image references,
 // mitcad#782).
 pub mod image_header;
+// Where the generic code for a kernel is compiled: tables of functions
+// (W-156).
+pub mod instances;
 // Readers of files the user chose, run in the application: a panic of
 // theirs is their error (mitcad#922).
 pub mod reader_guard;
@@ -124,3 +127,6 @@ pub mod step_annotations;
 // (mitcad#7237).
 pub mod iso2768;
 pub mod tolerance_stack;
+// A dimension's own tolerance: an annotation's, a sketch dimension's, a
+// hole's diameter's (mitcad#8219).
+pub mod tolerance;

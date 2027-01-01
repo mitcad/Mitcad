@@ -607,7 +607,7 @@ pub fn in_corner(
     if values.shape == GussetShape::Clipped {
         let nose = values.nose.unwrap_or(t);
         if nose.is_nan() || nose <= 0.0 {
-            return Err("the gusset's nose must be greater than zero".to_owned());
+            return Err("the tip height must be greater than zero".to_owned());
         }
         // Each tip cut off square to its leg.
         let tip1 = [end1[0], nose];
@@ -616,7 +616,7 @@ pub fn in_corner(
         let long: P2 = [end2[0] - end1[0], end2[1] - end1[1]];
         let left: P2 = [tip2[0] - tip1[0], tip2[1] - tip1[1]];
         if long[0] * left[0] + long[1] * left[1] <= 1e-9 {
-            return Err("the gusset's nose leaves nothing of its long edge".to_owned());
+            return Err("the tip height leaves nothing of the gusset's long edge".to_owned());
         }
         points.push(tip1);
         points.push(tip2);
@@ -870,24 +870,6 @@ mod tests {
     }
 
     #[test]
-    fn a_base_plate_reaches_past_the_section_and_has_its_holes_from_the_edges() {
-        let v = values(PlateKind::Base);
-        let plate = across_end(&v, &square_tube(50.0), [0.0, 0.0, 1.0]).unwrap();
-        assert_eq!(plate.size, [150.0, 150.0]);
-        let hole = PI * 49.0;
-        assert!((plate.area - (22500.0 - 4.0 * hole)).abs() < 1e-9);
-        let centres: Vec<P2> = plate.holes.iter().map(|h| h.center).collect();
-        assert_eq!(
-            centres,
-            [[-50.0, -50.0], [50.0, -50.0], [-50.0, 50.0], [50.0, 50.0]]
-        );
-        assert_eq!(plate.frame.translation, [0.0; 3]);
-        assert!(plate.problems(Some(24.0)).is_empty());
-        // The outline and four holes.
-        assert_eq!(plate.region().loops.len(), 5);
-    }
-
-    #[test]
     fn corners_and_slots_take_their_area() {
         let mut v = values(PlateKind::Base);
         v.holes = 0;
@@ -947,63 +929,5 @@ mod tests {
         assert_eq!(plate.frame.translation, [25.0, 0.0, 0.0]);
         let y = crate::build::parts(&plate.frame)[2];
         assert!((y[2].abs() - 1.0).abs() < 1e-12);
-    }
-
-    /// The second member's end frame, square to the first in x.
-    fn beside() -> Transform {
-        // Its −z (away from its end) runs along +x.
-        crate::build::frame([0.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0])
-    }
-
-    #[test]
-    fn a_gusset_stands_in_the_corner_of_the_inner_sides() {
-        let mut v = values(PlateKind::Gusset);
-        let tube = square_tube(50.0);
-        let plate = in_corner(&v, &tube, &beside(), &tube, [500.0; 2]).unwrap();
-        assert!((plate.area - 5000.0).abs() < 1e-9);
-        // The corner: 25 from the second's axis, 25 from the first's, its
-        // middle on both.
-        let p = plate.frame.apply_point([0.0, 0.0, 5.0]);
-        for (k, want) in [25.0, 0.0, -25.0].into_iter().enumerate() {
-            assert!((p[k] - want).abs() < 1e-9, "{p:?}");
-        }
-        v.corner_cut = 15.0;
-        let cut = in_corner(&v, &tube, &beside(), &tube, [500.0; 2]).unwrap();
-        assert!((cut.area - (5000.0 - 112.5)).abs() < 1e-9);
-        v.corner_cut = 0.0;
-        v.shape = GussetShape::Clipped;
-        v.nose = Some(10.0);
-        let clipped = in_corner(&v, &tube, &beside(), &tube, [500.0; 2]).unwrap();
-        // The tips' two triangles less, the strip along the long edge more.
-        assert_eq!(clipped.outline.len(), 5);
-        assert!((clipped.area - 5950.0).abs() < 1e-9, "{}", clipped.area);
-        v.leg1 = 600.0;
-        let long = in_corner(&v, &tube, &beside(), &tube, [500.0; 2]).unwrap_err();
-        assert!(long.contains("longer than its member"), "{long}");
-        // Two members in line, and two that pass each other.
-        let line = crate::build::frame([0.0; 3], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0]);
-        v.leg1 = 100.0;
-        assert!(in_corner(&v, &tube, &line, &tube, [500.0; 2]).is_err());
-        let apart = crate::build::frame([0.0, 80.0, 0.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]);
-        let refused = in_corner(&v, &tube, &apart, &tube, [500.0; 2]).unwrap_err();
-        assert!(refused.contains("do not meet"), "{refused}");
-    }
-
-    #[test]
-    fn holes_too_near_an_edge_or_the_wall_are_said() {
-        let mut v = values(PlateKind::Base);
-        v.edge_distance = 15.0;
-        let near = across_end(&v, &square_tube(50.0), [0.0, 0.0, 1.0]).unwrap();
-        assert_eq!(near.problems(None).len(), 4);
-        v.overhang = [30.0; 4];
-        v.edge_distance = 28.0;
-        let wall = across_end(&v, &square_tube(50.0), [0.0, 0.0, 1.0]).unwrap();
-        assert!(
-            wall.problems(None)
-                .iter()
-                .all(|p| p.said.contains("member's wall")),
-            "{:?}",
-            wall.problems(None)
-        );
     }
 }

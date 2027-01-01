@@ -5,7 +5,8 @@
 # an inch nut (ASME), a washer (DIN, metric), two boards for different grid
 # systems, all MIT, and a block without a license.
 #   1. Metric only at the start, one hidden; the keyboard in the search.
-#   2. Each filter set in the panel, which stays open, and what it hides.
+#   2. Each filter set in the panel, which stays open, and what it hides;
+#      the panel's Show All.
 #   3. Esc closes the panel and not the window; the license taken off by its
 #      chip; a press on the other chip opens the panel at its filter.
 #   4. A search in a group with nothing for it leads to All components.
@@ -52,8 +53,9 @@ qt-choice partPickerSystem 'All'
 wait-log '^Part picker filters: none; 0 hidden in All components$'
 qt-choice librarySource 'My own'
 wait-log '^Library browser empty: 6 hidden by the filters in All components$'
+expect-no-widget partPickerShowAll
 mark
-qt-choice librarySource 'All'
+button '^Show All$' partPickerFilterShowAll
 wait-log '^Part picker filters: none; 0 hidden in All components$'
 qt-choice libraryLicense 'No license'
 wait-log '^Part picker filters: No license; 5 hidden in All components$'

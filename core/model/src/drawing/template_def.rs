@@ -150,14 +150,17 @@ pub struct TemplateProperty {
 /// The names a title block's field fills in by itself (mitcad#4505: the
 /// user guide's table and the title block editor's Insert Property…), in
 /// the order the list shows them; besides them `param:Name`, a template's
-/// own properties and any property of the component.
+/// own properties and any property of the component. A property may have the
+/// name of one of [`SHEET_COMPONENT_NAMES`], kept from before it was here.
 /// `model-api/src/drawing_templates.rs` works their values out.
-pub const TITLE_NAMES: [&str; 19] = [
+pub const TITLE_NAMES: [&str; 21] = [
     "title",
     "name",
     "drawing",
     "number",
     "part_number",
+    "part_name",
+    "sheet_part_number",
     "description",
     "author",
     "date",
@@ -461,9 +464,14 @@ fn svg_length(text: &str) -> Option<f64> {
         .filter(|v: &f64| v.is_finite() && *v > 0.0)
 }
 
-/// An image's width per height: a PNG's and a JPEG's pixels, an SVG's
-/// `viewBox`, else its `width` and `height`; none when it does not say.
+/// An image's width per height ([`image_size`]).
 pub fn image_aspect(bytes: &[u8], kind: ImageKind) -> Option<f64> {
+    image_size(bytes, kind).map(|[w, h]| w / h)
+}
+
+/// An image's width and height: a PNG's and a JPEG's pixels, an SVG's
+/// `viewBox`, else its `width` and `height`; none when it does not say.
+pub fn image_size(bytes: &[u8], kind: ImageKind) -> Option<[f64; 2]> {
     let (w, h) = match kind {
         ImageKind::Png | ImageKind::Jpeg => {
             let header = crate::image_header::read(bytes).ok()?;
@@ -488,7 +496,7 @@ pub fn image_aspect(bytes: &[u8], kind: ImageKind) -> Option<f64> {
             }
         }
     };
-    (w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0).then(|| w / h)
+    (w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0).then_some([w, h])
 }
 
 /// Where an image of this width per height goes in a box (its lower left
@@ -873,7 +881,14 @@ impl SheetTemplate {
             }
         }
         for (i, property) in self.properties.iter().enumerate() {
-            property_name_problem(&property.name).map_err(|e| format!("{at}: {e}"))?;
+            // One a template had before the name was filled in by itself is
+            // kept (mitcad#8131); `edit_drawing_title_block` adds none.
+            if !SHEET_COMPONENT_NAMES
+                .iter()
+                .any(|n| n.eq_ignore_ascii_case(property.name.trim()))
+            {
+                property_name_problem(&property.name).map_err(|e| format!("{at}: {e}"))?;
+            }
             if self.properties[..i]
                 .iter()
                 .any(|p| p.name.trim().eq_ignore_ascii_case(property.name.trim()))
@@ -1240,6 +1255,11 @@ pub fn property_name_problem(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Those of [`TITLE_NAMES`] that came when a template, a sheet or a
+/// component could already have a property so named (mitcad#8131): one that
+/// has keeps it, and its value goes before the name's own.
+pub const SHEET_COMPONENT_NAMES: [&str; 2] = ["part_name", "sheet_part_number"];
+
 /// A text with the names in its braces filled in by `value`; a brace that
 /// is not closed stays as it is.
 pub fn fill(text: &str, value: &mut dyn FnMut(&str) -> String) -> String {
@@ -1380,6 +1400,10 @@ pub struct TableFormats {
     /// An inspection table's (mitcad#6963).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inspection_table: Option<InspectionTableFormat>,
+    /// A parameter table's (mitcad#8220); which parameters it lists stays
+    /// the table's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parameter_table: Option<TableFormat>,
 }
 
 /// The format of an inspection table a template keeps (mitcad#6963): its
@@ -1418,6 +1442,7 @@ impl TableFormats {
             && self.hole_table.is_none()
             && self.bend_table.is_none()
             && self.inspection_table.is_none()
+            && self.parameter_table.is_none()
     }
 
     /// The format of a table of this kind, if it keeps one.
@@ -1468,6 +1493,13 @@ impl TableFormats {
             format
                 .check()
                 .map_err(|e| format!("its inspection_table format: {e}"))?;
+        }
+        if let Some(format) = &self.parameter_table {
+            format
+                .settings
+                .check_parameters()
+                .and_then(|()| format.height.map_or(Ok(()), check_height))
+                .map_err(|e| format!("its parameter_table format: {e}"))?;
         }
         Ok(())
     }

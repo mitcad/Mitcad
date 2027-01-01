@@ -293,9 +293,9 @@ void test_top_loop_chamfered_past_the_seam() {
   bool         ok = false;
   step(t, "the notched plate chamfered", [&] {
     // (Port patch 4292: in well under a second; 90 to 170 s before.)
-    const auto t0      = std::chrono::steady_clock::now();
+    const auto t0      = mitcad::test_time::WorkClock::now();
     result             = chamfered(p.notched, p.loop, p.top, 0.4, 0.2);
-    const double taken = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    const double taken = (mitcad::test_time::WorkClock::now() - t0).count();
     std::printf("notched plate chamfered in %.3f s\n", taken);
     CHECK(mitcad::test_time::within(taken, 10.0, "the notched plate's chamfer"));
   });

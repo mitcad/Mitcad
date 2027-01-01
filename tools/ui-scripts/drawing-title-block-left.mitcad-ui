@@ -209,12 +209,27 @@ wait-log '^Title block changes: refused, the editor stays on$'
 wait-idle
 expect-no-log '^(Drawing sheet 3 shown|Title block editor: .*)$'
 expect-widget-property titleBlockWidth value 600
-# Add Sheet, the width right again.
+# Add Sheet, the width right again: Cancel keeps the block being edited as
+# it is, OK keeps its changes first.
 focus-widget titleBlockWidth
 key Ctrl+a
 type 210
 mark
 click-logged '^Drawing Add Sheet at '
+wait-log '^Drawing sheet dialog opened: '
+focus-dialog '^Add Sheet$'
+key Escape
+wait-log '^Drawing sheet dialog cancelled$'
+focus-main
+wait-idle
+expect-no-log '^(Drawing command: .*|Title block changes: .*|Title block editor: .*)$'
+expect-widget-property titleBlockWidth value 210
+mark
+click-logged '^Drawing Add Sheet at '
+wait-log '^Drawing sheet dialog opened: '
+focus-dialog '^Add Sheet$'
+button '^OK$'
+focus-main
 wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_title_block")(?=.*"sheet":1[,}])(?=.*"width":210[,}])'
 wait-log '^Title block changes: kept in the drawing$'
 wait-log '^Drawing command: .*"cmd":"add_drawing_sheet"'

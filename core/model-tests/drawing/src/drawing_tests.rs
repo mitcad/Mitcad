@@ -99,6 +99,7 @@ fn plate() -> SheetInput {
             },
             thread: None,
             thread_depth: None,
+            size_words: None,
         });
     }
     top.push(circle([20.0, 15.0], 2.5));
@@ -115,6 +116,7 @@ fn plate() -> SheetInput {
         },
         thread: Some("M6x1".to_owned()),
         thread_depth: None,
+        size_words: None,
     });
     // A hole drilled from below is not seen from above.
     holes.push(HoleInput {
@@ -130,6 +132,7 @@ fn plate() -> SheetInput {
         },
         thread: None,
         thread_depth: None,
+        size_words: None,
     });
     SheetInput {
         title: "Plate".to_owned(),
@@ -333,7 +336,9 @@ fn sketch_dimensions_go_to_the_view_along_their_normal() {
             along: Some([1.0, 0.0, 0.0]),
             text: Some([20.0, -5.0, 20.0]),
             value: 40.0,
+            diameter: false,
             normal: [0.0, 0.0, 1.0],
+            tolerance: None,
         },
         SketchDimension::Radial {
             center: [20.0, 15.0, 20.0],
@@ -342,6 +347,7 @@ fn sketch_dimensions_go_to_the_view_along_their_normal() {
             text: None,
             value: 5.0,
             normal: [0.0, 0.0, -1.0],
+            tolerance: None,
         },
         // No orthographic view looks along this one.
         SketchDimension::Radial {
@@ -351,6 +357,7 @@ fn sketch_dimensions_go_to_the_view_along_their_normal() {
             text: None,
             value: 1.0,
             normal: [0.0, 0.6, 0.8],
+            tolerance: None,
         },
     ];
     let options = DrawingOptions {

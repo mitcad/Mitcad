@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 
 #include <QCoreApplication>
 
@@ -14,6 +15,7 @@ namespace {
 QString tr(const char* text) { return QCoreApplication::translate("mitcad::cam", text); }
 
 const QString kOff = QStringLiteral("off");
+const QString kLinear = QStringLiteral("linear");
 
 QString sideways(const CommandState& state) {
   const QString chosen = state.choice(QStringLiteral("trace_sideways"));
@@ -21,6 +23,11 @@ QString sideways(const CommandState& state) {
 }
 
 bool onTheLine(const CommandState& state) { return sideways(state) == kOff; }
+
+bool fades(const CommandState& state) {
+  return !state.text(QStringLiteral("trace_fade_in")).trimmed().isEmpty() ||
+         !state.text(QStringLiteral("trace_fade_out")).trimmed().isEmpty();
+}
 
 } // namespace
 
@@ -65,6 +72,18 @@ void appendTraceRows(QVector<InputDef>& inputs, const TraceAuto& worked, const T
   inputs.append(valueInput(QStringLiteral("tangential_extension"), tr("Pass Extension"), ValueKind::Length, QString())
                     .withAuto([](const CommandState&, const CommandContext&) { return tr("None"); })
                     .withTooltip(tr("How far the tool runs on past each end of an open line")));
+  inputs.append(valueInput(QStringLiteral("trace_fade_in"), tr("Fade In"), ValueKind::Length, QString())
+                    .withAuto([](const CommandState&, const CommandContext&) { return tr("None"); })
+                    .withTooltip(tr("Over which length an open line slopes down from Top at the start it is drawn from")));
+  inputs.append(valueInput(QStringLiteral("trace_fade_out"), tr("Fade Out"), ValueKind::Length, QString())
+                    .withAuto([](const CommandState&, const CommandContext&) { return tr("None"); })
+                    .withTooltip(tr("Over which length an open line slopes up to Top at its end")));
+  inputs.append(choiceInput(QStringLiteral("trace_fade_shape"), tr("Fade Shape"),
+                            {{QStringLiteral("linear"), QStringLiteral("Linear")},
+                             {QStringLiteral("smooth"), QStringLiteral("Smooth")}},
+                            kLinear)
+                    .withVisible(fades)
+                    .withTooltip(tr("Linear: one slope; Smooth: an arc that runs out level at the full depth")));
 }
 
 void traceFields(const CommandState& state, const QJsonObject& tool, const TraceLength& length, QJsonObject& kind,
@@ -106,6 +125,21 @@ void traceFields(const CommandState& state, const QJsonObject& tool, const Trace
   if (!offset.isNull()) {
     kind.insert(QStringLiteral("axial_offset"), offset);
   }
+  for (const auto& [id, key, label] : {std::tuple{"trace_fade_in", "fade_in", tr("Fade In")},
+                                       std::tuple{"trace_fade_out", "fade_out", tr("Fade Out")}}) {
+    const QJsonValue fade = length(id, label);
+    if (fade.isNull()) {
+      continue;
+    }
+    kind.insert(QLatin1String(key), fade);
+    if (state.value(QLatin1String(id)) < 0.0) {
+      refuse(tr("%1 must be 0 or more.").arg(label), id);
+    }
+  }
+  if (const QString shape = state.choice(QStringLiteral("trace_fade_shape"));
+      fades(state) && !shape.isEmpty() && shape != kLinear) {
+    kind.insert(QStringLiteral("fade_shape"), shape);
+  }
   if (!state.text(QStringLiteral("trace_repeat")).trimmed().isEmpty()) {
     const double times = state.value(QStringLiteral("trace_repeat"));
     if (!std::isfinite(times) || times < 0.0 || times > 20.0) {
@@ -126,6 +160,10 @@ void loadTrace(CommandState& state, const QJsonObject& kind,
   state.setChoice(QStringLiteral("trace_sideways"), side.isEmpty() ? kOff : side);
   load("trace_line_width", kind.value(QStringLiteral("line_width")));
   load("trace_axial_offset", kind.value(QStringLiteral("axial_offset")));
+  load("trace_fade_in", kind.value(QStringLiteral("fade_in")));
+  load("trace_fade_out", kind.value(QStringLiteral("fade_out")));
+  const QString shape = kind.value(QStringLiteral("fade_shape")).toString();
+  state.setChoice(QStringLiteral("trace_fade_shape"), shape.isEmpty() ? kLinear : shape);
   state.setChecked(QStringLiteral("trace_both_ways"), !kind.value(QStringLiteral("one_way")).toBool());
   const int repeat = kind.value(QStringLiteral("repeat")).toInt();
   state.setText(QStringLiteral("trace_repeat"), repeat > 0 ? QString::number(repeat) : QString());

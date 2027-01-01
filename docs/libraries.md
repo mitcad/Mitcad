@@ -44,12 +44,12 @@ A library holds data only:
   "format": "mitcad-library",
   "version": 1,
   "id": "mitcad-parts",
-  "name": "Mitcad parts",
+  "name": "MitCad parts",
   "description": "ISO metric screws, nuts and washers, and the Build tab's components.",
   "library_version": "2.0.0",
   "min_mitcad": "0.97.0",
   "license": "MIT",
-  "authors": ["Mitcad contributors"],
+  "authors": ["MitCad contributors"],
   "homepage": "",
   "sources": ["ISO 4762", "ISO 4032", "Tabulated for this library; see SOURCES.md"],
   "units": "mm",
@@ -1908,7 +1908,7 @@ offers connectors to a junction. A connector is offered when:
 
 A connector that fails one of these conditions comes apart as
 `refused`. Each refused entry is `{"id", "name", "library", "reason"}`.
-The list shows it greyed. Two kinds of connector come first: a connector
+Connector's picker leaves it out. Two kinds of connector come first: a connector
 that names the profiles' series, and a connector made for one kind of
 junction only.
 
@@ -1978,7 +1978,9 @@ The `hole` has `diameter`, and:
   instead: how far it goes past the core's axis, whatever the profile's
   width.
 - `thread` (`M5`), with `diameter` the hole that is tapped. The profile's
-  core bore must be within 0.35 mm of it.
+  core bore, by the `diameter` its frame lists, must be within 0.35 mm of
+  it. A bore drawn as wide as this hole or wider is not drilled: the thread
+  goes on its wall.
 - `kind`: `{"type": "counterbore", "diameter", "depth"}` (the depth of the
   slot when `depth` is left out), or `{"type": "countersink", "diameter",
   "angle"}`.
@@ -2367,7 +2369,7 @@ connectors. `build_junctions` gives such a junction `wood`, with the
 members' `sections`. An outer connector is offered when its `junctions`
 hold the junction's kind and its `fit` holds member a's section (with a
 tolerance of 1 mm) or its smaller dimension. The `fit` can come from the
-component or from one of its rows. A connector that does not fit is greyed,
+component or from one of its rows. A connector that does not fit is refused,
 with the reason (`it fits 48 × 148, the member is 48 × 123`).
 `mitcad-cli library search` and `library candidates` take `--kind` and
 `--mount`.
@@ -2553,7 +2555,8 @@ the Community library of MitCad Cloud first (mitcad#2907):
    (`library_submit`, as Submit to Community Library does). When the
    library's version was sent before, the version is raised by a patch
    step first (0.1.0 to 0.1.1), so that publishing a second component
-   just works.
+   just works. Each component's 3D view and table of sizes go with the
+   version (mitcad#8141, below).
 
 Save to Library Only does steps 1 and 2 without an account. The git
 route is behind the dialog's Git library (advanced) section: a library
@@ -2611,6 +2614,37 @@ Library also sends the library's new version at once).
 - Publish Design to MitCad Cloud is different: it makes one design a
   project of its own, public at once.
 
+**The library's files** that are sent are the manifest, its index and
+licence, each component's design and pictures (`preview`,
+`row_previews`), and the picture (`preview`) of each of its
+[connections](#connections) (mitcad#8177). MitCad Cloud refuses a version
+that lacks one of the pictures its manifest names. The Submit dialog lists
+the components and the connections that are new, changed or removed since
+the last approved version; a connection is changed when its entry in the
+manifest or its picture differs.
+
+**What is sent of each component** (mitcad#8141), by Publish to Library and
+by Submit to Community Library, for the component's page on MitCad Cloud:
+
+- Its **table of sizes**: the options, sizes and dimensions as Insert from
+  Library shows them, and the default size. A component with one size has
+  none.
+- Its **3D view**: the component as it is inserted by default, in its
+  default size, with its appearances and only what the design shows, as a
+  binary glTF file. A view over 8 MB is made again with a coarser mesh.
+
+The application makes the views in the background before it sends the
+library (`app/library/LibrarySending`, `app/web/ComponentView`): the dialog
+says which component it is at, and Cancel stops it with nothing sent. A view
+is made again only when the component's design, or a design it links, has
+changed since the library was last sent. A component whose view cannot be
+made is sent without it, and the dialog names it with the reason; a view
+never stops a library. Libraries for Pro and Enterprise subscribers send the
+same: who sees a view is decided by MitCad Cloud. Without the application,
+`library_submit` with `make_views` in `mitcad-cli cloud command` sends both
+(core/model-api/src/reference/linked-designs.md, "What is sent of each
+component").
+
 Insert from Library (one window with no tabs, mitcad#4070) lists the
 Community library's components in the same tree of groups as the
 installed ones, with the library's name and the badges Community and
@@ -2637,7 +2671,8 @@ computer, and Insert otherwise (mitcad#6917). Download fetches it:
    `library_info`). There is no question before the download; without an
    account MitCad asks to sign in.
 2. The library's version is fetched with progress
-   (`community_library_fetch`): it becomes a commit of a clone in the
+   (`community_library_fetch`), with all the files MitCad Cloud has of
+   it, the components' and the connections' pictures too: it becomes a commit of a clone in the
    library cache at the library's address (`<MitCad Cloud>/libraries/<id>`,
    made the same on every computer). A version whose tag is already in
    the cache is not downloaded again.
@@ -2695,7 +2730,8 @@ out). A version not in the cache yet is marked as such, e.g.
   Cloud for the versions of the parts' Community libraries. A newer one
   is named in the part's Status ("a newer version in the Community
   library: 0.2.0 (not downloaded)") and listed in its Version drop-down.
-  It is fetched only when you choose it (the same question first); the
+  It is fetched only when you choose it (the same question first), or with
+  **Choose Newest for All** (one question for all libraries); the
   part changes to it with Update. While MitCad Cloud is off, the versions
   are not asked for, and a warning says so (mitcad#6204).
 
@@ -2924,6 +2960,23 @@ that MitCad offers. It is kept in a repository of its own
     connectors (mitcad#7472), are non-standard.
   - Hexagon socket head cap screw with a low head, DIN 7984 (`din7984`,
     mitcad#7472), M3 to M12, for where an ISO 4762 head is too high.
+  - Hexagon flange screws (mitcad#8143), the head of DIN 6921: smooth
+    (`din6921`), M5 to M20, and with a serrated underside
+    (`din6921-serrated`), M5 to M12. Two components of one standard:
+    row `M6x20` of each, designations `DIN 6921 M6x20` and `DIN 6921 M6x20
+    serrated`, so a parts list tells them apart. The head is the flange (`dc`,
+    its edge `c`), a cone of 25 degrees above it and the hexagon up to `k`.
+    The serrations are 24 teeth, each a wall and a flat ramp `hs` high, cut up
+    into the flange, so that they end on the plane where the smooth flange
+    lies: both have their `seat` there, and Mount Component seats both alike.
+    The walls hold against loosening a right-hand thread. The smooth ones have
+    a plain shank from the lengths where EN 1665 has one (parameter `b`, the
+    thread's length); the serrated ones are threaded to the head, in the
+    lengths that dealers list. There is no serrated M16: those published have
+    another head (flange 31 or 32 mm, 22 mm across flats), not DIN 6921's.
+    The smooth M20 starts at 65 mm: no table read has a shorter one. EN 1665, which replaced DIN 6921, has other heads from
+    M10 on and is not made. The serrated one's preview stands on its head, so
+    that the serrations are seen. Test: `cli.flange_screws`.
   - Pan head screw (`pan-head-screw`), M2 to M10, options Size, Length
     and **Drive**: Phillips (cross recess H, ISO 7045 / DIN 7985, the
     default), Slotted (ISO 1580 / DIN 85) and Torx (hexalobular socket,
@@ -3015,6 +3068,7 @@ that MitCad offers. It is kept in a repository of its own
   | `iso14579` | Steel 12.9, plain | Steel 8.8 and 10.9 (zinc plated, plain), A2-70, A4-70 |
   | `din7984` | Steel 8.8, zinc plated | Steel 8.8 (plain), A2-70, A4-70 |
   | `iso4014` | Steel 8.8, zinc plated | Steel 8.8 (plain), Steel 10.9 (zinc plated, plain), A2-70, A4-70 |
+  | `din6921`, `din6921-serrated` | Steel 8.8, zinc plated | Steel 8.8 (plain), Steel 10.9 (zinc plated, plain), A2-70 |
   | `pan-head-screw` | Steel 4.8, zinc plated | Steel 4.8 (plain), A2-70, A4-70 (not Torx) |
   | `countersunk-head-screw` | Steel 4.8, zinc plated | Steel 4.8 (plain), A2-70 and A4-70 (not Phillips) |
   | `iso7379` | Steel 12.9, plain | none |
@@ -3073,7 +3127,9 @@ that MitCad offers. It is kept in a repository of its own
   head, Pan head (with ISO 7049), Set screws, Shoulder screws, Tapping
   screws and Thumb screws (categories `socket-head-screws` to
   `thumb-screws`). Each metric fastener has its thread sizes (`M5`,
-  `M8x1`, `ST3.5`), its drives (`Torx`, `Phillips`, `slotted`) and its
+  `ST3.5`; a fine pitch size such as `M8x1` is found by its rows' names, as
+  MitCad Cloud takes at most 32 keywords of a component), its drives
+  (`Torx`, `Phillips`, `slotted`) and its
   materials as keywords, so that a search of several words (every word
   must be in the component's texts) such as `torx M5` finds the pan
   head, countersunk head and socket head screws with a Torx drive in M5.
@@ -3216,7 +3272,7 @@ Three generators make the library with `mitcad-cli`:
 
 ```
 tools/libraries/make-parts-library.py --cli <mitcad-cli> --source <folder of the supplier's files>
-    --out <clone of the parts repository> [--groups <folder>] [--version 2.13.0] [--work <folder>]
+    --out <clone of the parts repository> [--groups <folder>] [--version 2.14.0] [--work <folder>]
     [--render-worker <mitcad-render>] [--no-render] [--rerender] [--designs <folder>]... [--commit]
 tools/libraries/make-fastener-library.py --cli <mitcad-cli> --out <folder> [--sizes M3,M5,1/4]
     [--standards iso4762,iso4032] [--version 1.0.0] [--render-worker <mitcad-render>] [--no-render]
@@ -3229,7 +3285,7 @@ tools/libraries/library_previews.py   the fasteners' studio and finishes (both g
 tools/libraries/library_manifest.py   the manifest's text: a line per configuration row, inside the size MitCad reads
 tools/libraries/library_tags.py       the version tags: a tag the --out repository has is refused
 tools/libraries/script_designs.py --cli <mitcad-cli> --out <library folder> [--designs <folder>]...
-    [--work <folder>] [--render-worker <mitcad-render>] [--no-render] [--no-rows]
+    [--work <folder>] [--render-worker <mitcad-render>] [--no-render] [--no-rows] [--jobs N]
 tools/libraries/<folder>/designs.json the designs kept as command scripts, and their manifest entries
 ```
 
@@ -3240,9 +3296,14 @@ tools/libraries/<folder>/designs.json the designs kept as command scripts, and t
   `README.md` and `SOURCES.md`. Then it checks the folder.
   `--out` is a clone of the components repository, so that its versions
   stay. `--commit` records the result on top of them and tags it. The
-  default tag is `v2.13.0`, the next version to publish. 2.13.0 adds the
-  inch hex cap screws, hex nuts
-  and plain washers (mitcad#3195), the US dimensional lumber in
+  default tag is `v2.14.0`, the next version to publish. 2.14.0 adds the
+  connections of slot profiles (mitcad#7472), set, button, pan, shoulder,
+  tapping and thumb screws and fine pitch sizes (mitcad#6003, mitcad#6122),
+  hexagon flange screws, smooth and serrated (mitcad#8143),
+  the fasteners' option Material (mitcad#6242, mitcad#6333) and the machine
+  elements drawn from standards' dimensions (mitcad#6750). 2.13.0 added the
+  inch hex cap screws, hex nuts and plain washers (mitcad#3195), the US
+  dimensional lumber in
   nominal inch sizes (mitcad#3210), the slot connectors' hole frames
   (mitcad#3653) and the metal Build parts' materials (mitcad#3660,
   mitcad#3675). 2.12.0 gave every
@@ -3272,7 +3333,8 @@ tools/libraries/<folder>/designs.json the designs kept as command scripts, and t
   profile that takes them; `cli.library_connections`, and with the real
   kernel on the library's own profiles `cli.build_connections`). One whose part or
   screw is not in the library is left out with a message. Each gets a
-  picture of two profiles joined by it.
+  picture of two profiles joined by it, cut open so that the connector and
+  the screws show.
 - `connector_holes.py` (mitcad#3653) reads the through holes of each slot
   connector's faces from the supplier's STEP file. The faces are those
   its fasteners go on. With `--write`, it lists one hole frame per hole
@@ -3311,7 +3373,7 @@ fields, features, bindings, mount frames and configurations. A folder of
 `tools/libraries/script_designs.py` builds them. For each component it
 runs the script (`run --save`) and refuses the design when a feature
 fails, also in any of its configuration rows (each row applied in turn;
-`--no-rows` leaves that out). It makes the manifest entry with `library
+`--no-rows` leaves that out); `--jobs N` makes N designs at the same time. It makes the manifest entry with `library
 add` in a library of its work folder, so that the mount frames are listed
 as the application lists them (with the numbers their expressions give in
 the design's default row), renders a preview with the threads modeled
@@ -3328,7 +3390,7 @@ designs](#the-gridfinity-designs) lists what it checks).
 
 **Which folders go into the parts library (mitcad#4435).**
 `make-parts-library.py` builds only the folders that its list
-`PARTS_DESIGN_FOLDERS` names (none at 2.13.0), not every folder with a
+`PARTS_DESIGN_FOLDERS` names (none at 2.14.0), not every folder with a
 `designs.json`. A folder with a `designs.json` that the list does not
 name is left out, and the generator prints `<folder>: left out, not a
 folder of the parts library's designs`. Such a folder given with
@@ -3341,7 +3403,7 @@ mitcad#4955).
 Test: `cli.parts-library-folders`
 (`tools/cli/parts-library-folders-test.py`): a folder outside the list,
 and the Gridfinity folder, are left out and refused with `--designs`.
-A dry generation of 2.13.0 (its generators, the library index and the
+A dry generation of 2.14.0 (its generators, the library index and the
 library check replaced by stand-ins) has no `gridfinity/` folder, no Gridfinity design
 or preview, and a manifest, `README.md` and `SOURCES.md` without them.
 
@@ -3522,7 +3584,7 @@ and Lid, are joined by the revolute joint `Lid turns`.
   at 1.2 mm. One, or two from four cells across. The parameter `Latch_Strain`
   has the strain at its root (0.7 to 0.83 % in the rows), which a rule keeps
   at 1.0 % at the most.
-- **Printing.** Shown *For Printing* the lid stands upright, and neither
+- **Printing.** Shown *For printing* the lid stands upright, and neither
   component needs supports. The bin has a [print
   orientation](../core/model-api/src/reference/printing.md#a-bodys-print-orientation),
   the design's down; the lid has none, so the component picked in 3D Print
@@ -3563,14 +3625,21 @@ stays when Width goes from 2 to 3. Wall Thickness typed as 2 mm keeps the
 outside and thickens the walls, and clearing it brings the formula back
 (`edits.json`).
 
+The parts that do not depend on each other run side by side (mitcad#8044):
+`script_designs.py --jobs 4` makes four designs at a time, then four
+processes of the cmake script (`-DPART=opened`, `case`, `lidded`, `placed`)
+run the scripts, and the test's `PROCESSORS` books four cores. The 7 x 6
+baseplates and the 6 x 6 lidded bin, whose times are limited or told, run
+alone before them, and the library is committed and fetched after them.
+
 The lidded bin (mitcad#7933) is opened (`lidded-bin.json`): its boxes, no
 overlap closed, at 45 and 90 degrees and open, the joint's limits, the gaps
-of its hinge, the overlap of its latch, no overhang For Printing but the half
+of its hinge, the overlap of its latch, no overhang *For printing* but the half
 millimetre between two feet, and each refusal. `lidded-6x6.json` sets it to
 6 x 6 cells, and the test tells the time of that. `lidded-placed.json` puts it
 on a baseplate, into the carry case and under another bin. `lidded-moved.json` drives, drags and plays the lid of one
 with another right behind it.
-`lidded-export.json` sends one For Printing to a 3MF, which
+`lidded-export.json` sends one *For printing* to a 3MF, which
 `tools/cli/gridfinity-lidded-bin-3mf.py` reads back: one object, the bin on the
 bed and the lid upright on it. Last the library is committed and
 fetched, and a lidded bin inserted from it is one row of the bill of materials.
@@ -3596,8 +3665,9 @@ window, on the light and dark themes, on a hidden display
 `gridfinity-review-lidded.json`): closed, open, for printing, with a bin on its
 stackable lid, among neighbors, and its hinge and its latch close and cut
 across. It is a one-off look, not a test. The
-UI test `tools/ui-gridfinity-review-pictures-all-test.sh` runs it in the
-checks (mitcad#5767), with the test's log folder as its folder. A reviewer judges the pictures against
+UI tests `tools/ui-gridfinity-review-pictures-<layout>-<width>-test.sh` (four:
+floating or docked, narrow or wide) run it in the checks (mitcad#5767), each for
+its light and dark variant, with the test's log folder as its folder. A reviewer judges the pictures against
 [ui-conventions.md](ui-conventions.md).
 
 So that each picture shows what it is for (mitcad#5577): Insert from
@@ -3814,18 +3884,51 @@ component, 35 for a compact one, 50 for a nut or a washer. A component at least
 
 The render settings are:
 
-- The `studio` environment at twice its strength
+- The `studio` environment, its strength by the rule below
 - Three softboxes. They are area lights in the component's frame. The component
   sizes them. Their power is set so that each gives the same light on
-  every component. Each is placed where the camera sees it mirrored: a
+  every component, by the rule below. Each is placed where the camera sees it mirrored: a
   broad key streak along the left of a shank and a head's side, and a
   narrow rim streak near their right edge. These come from lights
   below the component, as a cylinder seen from above mirrors. A small
   softbox is mirrored in part of a head's top.
 - No ground
-- The `neutral` view transform, a quarter stop brighter
+- The `neutral` view transform, its exposure by the rule below
 - 64 samples, denoised, with Cycles' fixed seed and no time limit
 - 512 x 512 pixels with a transparent background
+
+**Light and dark components.** The studio has two strengths of the same
+lights (mitcad#8140), as one strength does not suit both: a light component
+(zinc plating, light paint) is nearly white on the nearly white background
+in the strong lights, and a dark one (black oxide, dark plastic, rubber)
+loses its shape in the soft ones.
+
+| Lights | `studio` environment | Exposure | Softboxes |
+|---|---|---|---|
+| Strong: every component's first render | Twice its strength | A quarter stop brighter | Full irradiance |
+| Soft: a light component | Its own strength | As it is | Half the irradiance |
+
+The rule is fixed, and no component has a setting for it. The generator
+renders the component in the strong lights and measures the picture's
+contrast ratios against the background (`standing`). The median tells the
+three cases apart:
+
+| Median contrast in the strong lights | Component | Lights |
+|---|---|---|
+| Less than 2:1 | Light | Soft |
+| 2:1 or more, less than 3:1 | Light when more than 20 % of its pixels are under 1.3:1 | Soft when it is light, else strong |
+| 3:1 or more | Dark | Strong |
+
+The nearly white pixels of a dark component do not count, because they are
+the softboxes that a glossy metal mirrors. A component that stands out by
+both limits is not made darker either: a zinc plated wood screw (2.2:1, 18 %
+of its pixels under 1.3:1) looks like dark steel in the soft lights.
+
+The generator renders a light component again in the soft lights and
+keeps that picture. Every other component keeps its first picture. A light
+component thus takes two renders. The limits and both strengths are in
+`STUDIO` (`light_component`), so a change of them renders every picture
+again.
 
 The generator lays the render over the tiles' background (sRGB 246,
 247, 249, that of the drawn pictures). It crops the render to the component
@@ -4028,7 +4131,9 @@ shows the same (`tools/libraries/library_keep.py`):
   part's colour had changed are not (even a small part covering 0.3 % of
   its picture, and plates whose shade moved by 6 levels over a fifth of
   the picture), the 20 others were identical.
-- **A design** that is the library's apart from its bodies' stored data,
+- **A design** that is the library's apart from the picture every save
+  draws into the file (`preview`; the library's own picture of a
+  component is the file in `previews/`) and its bodies' stored data,
   each body's data of the same size, and whose bodies have the same
   properties (`mitcad-cli info --json --properties`: volume, centre,
   bounds, mass and inertia within a relative 1e-7) keeps the library's
@@ -4448,7 +4553,9 @@ thread feature. Each has:
   thread's minor diameter.
 - `by`: the option whose value is each row's size, for a part of several
   thread sizes with one solid (`{"designation": "M6", "by": "Thread"}`).
-  Each row then has its own bore and thread.
+  Each row then has its own bore and thread. The bore is rounded to
+  0.001 mm, as ISO 724 lists the minor diameters and the files draw them
+  (M6: 4.917 mm).
 - `through` (true, a `section` with `diameter`): the hole along the
   whole part.
 
@@ -4712,11 +4819,14 @@ MitCad's one library of components. MitCad fetches it when you ask.
   It places a floorboard on another's tongue and a shiplap row that
   steps by its cover.
 - ctest `cli.library-previews` (`tools/cli/library-previews-test.py`)
-  renders two screws in the studio: an ISO 4762 screw (black oxide, by
-  the fastener generator) and the countersunk wood screw of
-  `timber-fasteners.json` (zinc plated, by the profile generator). It
-  checks:
+  renders two screws and a nut in the studio: an ISO 4762 screw (black
+  oxide) and an inch hex nut (zinc plated), both by the fastener
+  generator, and the countersunk wood screw of `timber-fasteners.json`
+  (zinc plated, by the profile generator). It checks:
   - Each is a 256 x 256 PNG within 512 KB, and not blank.
+  - The zinc plated screw and nut stand out from the background: a
+    median contrast of at least 2:1, and at most 20 % of the pixels
+    under 1.3:1.
   - Each reads as metal. The zinc plated screw is a light silvery grey
     with near-white highlights. The black oxide one is a dark grey
     with visible highlights. Only its thread grooves in deep shadow
@@ -4724,6 +4834,9 @@ MitCad's one library of components. MitCad fetches it when you ask.
   - `library check` passes.
   - A second run keeps the picture.
   - Without a worker, the generator draws it.
+  - The rule for the strong and the soft lights, on made pictures and
+    without a worker: a dark component with 25 % of nearly white pixels
+    keeps the strong lights.
 
   The test is skipped where the render worker cannot render.
 

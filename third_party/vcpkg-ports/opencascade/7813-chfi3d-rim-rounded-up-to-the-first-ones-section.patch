@@ -52,6 +52,12 @@ not on from -0.021, and both ends of the blend failed.
   after it. An end that lies there already stays as it is, and so do lines that
   are not closed.
 
+Limits. The section on this blend's surface and the seam at the flat face's
+corner, each within tolapp3d; the first contact's end and the section's curve on
+this blend, within ten times that; Precision::PConfusion() in EndInTurn. Port
+patch 7965 derives them and widens the first to ten times tolapp3d (its header, 5,
+7 and 8).
+
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7813.
 Upstream: new.

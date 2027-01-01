@@ -4,7 +4,7 @@
 # check-all sources: app/cloud/CloudLibraryData.cpp app/cloud/CloudCommunity.cpp app/cloud/CloudController.cpp
 # check-all sources: app/files/MainWindowLibraryManager.cpp core/ffi/src/cloud.rs tools/cli
 # check-all sources: tools/ui-scripts/publish-library-cloud.mitcad-ui tools/ui-scripts/publish-library-cloud-check.py
-# check-all sources: tools/ui-scripts/panel-message-top.json
+# check-all sources: tools/ui-scripts/publish-library-cloud-bench.json app/web/ComponentView.cpp
 # Publish to Library to MitCad Cloud (mitcad#2907) on macOS, in the Qt
 # frontend, as tools/ui-publish-library-cloud-test.sh on Linux, against the
 # stand-in for the service that mitcad-cli serves (cloud test-server, its
@@ -15,7 +15,8 @@
 # library (advanced) closed, its fields hidden until it is opened; Bench
 # published again to the same library, its version raised to 0.1.1 by
 # itself; the Library Manager opened on it. The stand-in holds both versions
-# in review and the library's folder both components.
+# in review, each component with its 3D view and its table of sizes
+# (mitcad#8141), and the library's folder both components.
 # Usage: tools/ui-macos-publish-library-cloud-test.sh <app> <mitcad-cli> [output directory]
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -43,7 +44,7 @@ export MITCAD_COMMUNITY_LIBRARIES_DIR=$work/community-libraries
 mkdir -p "$MITCAD_PROJECTS_DIR"
 
 # The design Bench.
-"$cli" run "$here/ui-scripts/panel-message-top.json" --save "$work/Bench.mitcad" > "$UI_OUT/setup.log" 2>&1 || {
+"$cli" run "$here/ui-scripts/publish-library-cloud-bench.json" --save "$work/Bench.mitcad" > "$UI_OUT/setup.log" 2>&1 || {
   cat "$UI_OUT/setup.log" >&2
   exit 1
 }

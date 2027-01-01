@@ -225,6 +225,7 @@ fn cut_short_and_damaged_models_never_panic() {
         testfile::sample(),
         testfile::block_in_itself(),
         testfile::subd(80),
+        testfile::pole_faces(),
     ] {
         for len in (0..data.len()).step_by(3) {
             if let Ok(file) = File3dm::read(&data[..len]) {
@@ -673,6 +674,43 @@ fn a_sphere_is_its_whole_surface() {
     }
     let first: Vec<f64> = s.poles[..s.nv].iter().map(|p| p[1]).collect();
     assert!(first.iter().all(|y| y.abs() < 1e-12), "{first:?}");
+}
+
+/// A face that runs to a pole and has another edge (mitcad#8190: a cone to
+/// its apex came in with its base circle alone, which bounds either side of
+/// it) keeps the pole as a point loop beside its boundary, on a surface of
+/// revolution and on a NURBS surface with a side that is one point; a ball
+/// with a flat keeps both its poles.
+#[test]
+fn a_face_to_a_pole_keeps_the_pole() {
+    let file = File3dm::read(&testfile::pole_faces()).expect("the model reads");
+    for (name, poles, spline) in [
+        ("turned cone", vec![1], false),
+        ("NURBS cone", vec![1], true),
+        ("flat ball", vec![0, 1], true),
+    ] {
+        let Geometry::Brep(b) = object(&file, name) else {
+            panic!("{name}: a B-rep")
+        };
+        let c = convert::brep_body(b, file.units.mm);
+        assert_closed(&c);
+        assert_eq!((c.skipped_faces, c.body.faces.len()), (0, 2), "{name}");
+        let face = &c.body.faces[0];
+        assert_eq!(face.point_loops, poles, "{name}");
+        assert_eq!(face.loops.len(), 1, "{name}: {:?}", face.loops);
+        assert_eq!(face.loops[0].len(), 1, "{name}: {:?}", face.loops);
+        assert!(c.body.faces[1].point_loops.is_empty(), "{name}");
+        // Closed round the axis, where the builder puts the seam.
+        match &c.body.surfaces[face.surface] {
+            brep::Surface::BSpline(s) => {
+                assert!(
+                    spline && s.is_valid() && s.u_closed && !s.v_closed,
+                    "{name}"
+                );
+            }
+            other => assert!(!spline, "{name}: {}", other.kind()),
+        }
+    }
 }
 
 /// The SubD object of a test model, read.

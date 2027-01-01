@@ -108,9 +108,9 @@ TopoDS_Shape cut_and_joined(const TopoDS_Shape& body) {
 }
 
 // The foot's edges: on the cylinder, their middles on a slope.
-std::vector<TopoDS_Edge> foot_of(const TopoDS_Shape& body, const Slopes& slopes) {
+std::vector<TopoDS_Edge> foot_of(const TopoDS_Shape& body, const Slopes& slopes, double wider) {
   return port::edges_where(body, [&](const gp_Pnt& mid) {
-    return std::abs(std::hypot(mid.X(), mid.Y()) - kBoss) < 1e-4 && std::abs(mid.Z() - top_at(slopes, mid.Y())) < 1e-4;
+    return std::abs(std::hypot(mid.X(), mid.Y()) - kBoss - wider) < 1e-4 && std::abs(mid.Z() - top_at(slopes, mid.Y())) < 1e-4;
   });
 }
 
@@ -144,11 +144,13 @@ TopoDS_Shape dressed(const TopoDS_Shape& body, const std::vector<TopoDS_Edge>& f
 
 // The volume the foot's rounding (or chamfer) of `size` adds; 0 where it does
 // not give one valid solid. (A seam between the arcs splits one of them.)
-// `quartered`: each arc in two edges. `wider`: roof_with_boss.
-double added(const Slopes& slopes, double seam, double size, bool round, bool quartered = false, double wider = 0.0) {
+// `quartered`: each arc in two edges. `wider`: roof_with_boss. `worst`: the
+// tolerance not to be reached, where it is not the usual one.
+double added(const Slopes& slopes, double seam, double size, bool round, bool quartered = false, double wider = 0.0,
+             double worst = 0.0) {
   const TopoDS_Shape             whole = roof_with_boss(slopes, seam, wider);
   const TopoDS_Shape             body  = quartered ? cut_and_joined(whole) : whole;
-  const std::vector<TopoDS_Edge> foot = foot_of(body, slopes);
+  const std::vector<TopoDS_Edge> foot = foot_of(body, slopes, wider);
   CHECK(port::valid(body));
   CHECK(foot.size() == (quartered ? 4u : seam == 0.0 ? 2u : 3u));
   const TopoDS_Shape result = dressed(body, foot, size, round);
@@ -163,7 +165,7 @@ double added(const Slopes& slopes, double seam, double size, bool round, bool qu
   // contacts cross. The curve they meet in ends there; the kernel's ran past
   // the point onto another branch, a vertex of up to 0.038 covering it.
   // Between slopes of different angles one of 0.015 is left.)
-  const double limit = slopes.front == slopes.back ? 0.01 : 0.03;
+  const double limit = worst > 0.0 ? worst : slopes.front == slopes.back ? 0.01 : 0.03;
   if (loose >= limit) {
     // (With its number, for a platform whose whole log is not at hand.)
     std::fprintf(stderr, "check failed: %s %g, slopes %g and %g, seam at %g, %d edges: tolerance %.9g mm\n",
@@ -223,6 +225,15 @@ void test_rounded_between_uneven_slopes() {
   check_rounded({3.0, 5.0}, 2.0, 99.50712);
   check_rounded({1.0, 2.0}, 2.0, 106.06787);
   check_rounded({0.0, 3.0}, 2.0, 106.15832);
+}
+
+// (Port patch 7956: the two blends end 0.0025 apart on the ridge, and the curve
+// they meet in ran past the cylinder there too, a tolerance of 0.046. On a boss of
+// 10 across 0 and 10 degrees they end 0.005 apart, and that was 0.022.)
+void test_rounded_where_the_blends_end_apart_on_the_ridge() {
+  check_rounded({0.0, 5.0}, 4.0, 423.26178);
+  const double volume = added({0.0, 10.0}, 0.0, 2.0, true, false, 10.0 - kBoss, 0.001);
+  CHECK(std::abs(volume - 49.99078) < 2e-4 * 49.99078);
 }
 
 // (The volume: the section between the ball, the floor and the wall swept
@@ -320,6 +331,7 @@ MITCAD_PORT_TEST("6953", test_arcs_in_two_edges);
 MITCAD_PORT_TEST("6953", test_rounded_over_a_slight_ridge);
 MITCAD_PORT_TEST("6953", test_rounded_over_a_faint_ridge);
 MITCAD_PORT_TEST("6953", test_rounded_between_uneven_slopes);
+MITCAD_PORT_TEST("6953", test_rounded_where_the_blends_end_apart_on_the_ridge);
 MITCAD_PORT_TEST("6953", test_one_arc_given_runs_round);
 MITCAD_PORT_TEST("6953", test_fitted_walls_creases_are_no_ridge);
 MITCAD_PORT_TEST("6953", test_chamfered);

@@ -710,7 +710,8 @@ impl<K: Kernel> ExchangeUrdfOps<K> for Document<K> {
         let root = ComponentUid::ROOT;
         let mut exported = UrdfExported::default();
         // Node 0 the design itself, then the top-level occurrences.
-        let top: Vec<OccurrenceUid> = assembly.children(root).map(|o| o.uid).collect();
+        // (Not those a Remove Component step ended, mitcad#8216.)
+        let top: Vec<OccurrenceUid> = self.live_assembly().children(root).map(|o| o.uid).collect();
         let node_of: BTreeMap<OccurrenceUid, usize> =
             top.iter().enumerate().map(|(i, o)| (*o, i + 1)).collect();
         let node = |path: &[OccurrenceUid]| match path.first() {
@@ -967,7 +968,7 @@ impl<K: Kernel> ExchangeUrdfOps<K> for Document<K> {
             // whether each had a material.
             #[allow(clippy::type_complexity)]
             let mut groups: BTreeMap<
-                Vec<OccurrenceUid>,
+                (Vec<OccurrenceUid>, Vec<BodyUid>),
                 (
                     crate::document::MassOverride,
                     Vec<PhysicalProperties>,
@@ -1039,11 +1040,10 @@ impl<K: Kernel> ExchangeUrdfOps<K> for Document<K> {
                     properties.insert(key, found);
                     Ok(placed(&found, &to_link))
                 };
-                match applied {
-                    None => parts.push(measure(material.density)?),
-                    Some(crate::document::AppliedMass {
-                        value, depth: None, ..
-                    }) => {
+                let group = applied.as_ref().and_then(|a| a.group(&instance.path));
+                match (applied.map(|a| a.value), group) {
+                    (None, _) => parts.push(measure(material.density)?),
+                    (Some(value), None) => {
                         // A body's own: its estimate from its own volume.
                         let calculated =
                             measure(if has_material { material.density } else { 1.0 })?;
@@ -1056,15 +1056,11 @@ impl<K: Kernel> ExchangeUrdfOps<K> for Document<K> {
                             .properties,
                         );
                     }
-                    Some(crate::document::AppliedMass {
-                        value,
-                        depth: Some(depth),
-                        ..
-                    }) => {
+                    (Some(value), Some(key)) => {
                         let weighed = measure(material.density)?;
                         let uniform = measure(1.0)?;
                         let group = groups
-                            .entry(instance.path[..depth].to_vec())
+                            .entry(key)
                             .or_insert_with(|| (value, Vec::new(), Vec::new(), true));
                         group.1.push(weighed);
                         group.2.push(uniform);
@@ -1075,7 +1071,7 @@ impl<K: Kernel> ExchangeUrdfOps<K> for Document<K> {
             // Each overridden placement once, its estimate from its bodies
             // at their densities, or at one density for all when one has
             // no material.
-            for (prefix, (value, weighed, uniform, all_material)) in &groups {
+            for ((prefix, _), (value, weighed, uniform, all_material)) in &groups {
                 let calculated =
                     crate::analysis::combine(if *all_material { weighed } else { uniform });
                 let place = into_link.after(&self.path_transform(prefix));

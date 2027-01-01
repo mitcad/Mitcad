@@ -254,6 +254,11 @@ pub struct BuildRecord {
     /// it again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plate: Option<serde_json::Value>,
+    // Threads on a core bore (mitcad#8176).
+    /// The threads among `adds` that stand for a drilled hole: on a core
+    /// bore as wide as their drill already.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub threads: Vec<BoreThread>,
 }
 
 impl BuildRecord {
@@ -299,6 +304,21 @@ pub struct ConnectionHole {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stands_on: Vec<FeatureUid>,
     pub definitions: Vec<serde_json::Value>,
+}
+
+/// A thread on the wall of a profile's core bore, which is as wide as the
+/// thread's drill already (mitcad#8176): its Thread feature, and the drilled
+/// hole it stands for, as the cut list and the supplier's codes know it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoreThread {
+    pub feature: FeatureUid,
+    /// The mount frame of the end it goes into.
+    pub end: String,
+    /// Where its axis is, in the profile's coordinates.
+    pub point: [f64; 3],
+    /// The drill's diameter, not the bore's.
+    pub diameter: f64,
 }
 
 /// A panel's edge banding (mitcad#2604, step 5; `build_edit`'s
@@ -439,8 +459,9 @@ impl fmt::Display for BuildRole {
 }
 
 impl crate::document::DocState {
-    /// The library sources the derived parts use, and those of designs
-    /// linked with their components and options (mitcad#2695).
+    /// The library sources the derived parts use, those of designs linked
+    /// with their components and options (mitcad#2695), and those of parts
+    /// kept as they last built (mitcad#7978).
     fn used_library_sources(&self) -> std::collections::BTreeSet<SourceId> {
         self.features
             .iter()
@@ -454,6 +475,7 @@ impl crate::document::DocState {
                     .iter()
                     .filter_map(|c| Some(c.link.as_ref()?.tree.as_ref()?.options.as_ref()?.source)),
             )
+            .chain(self.built_parts.values().map(|built| built.source))
             .collect()
     }
 

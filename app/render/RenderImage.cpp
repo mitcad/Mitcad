@@ -72,7 +72,7 @@ std::uint16_t encode16(float linear) {
   return static_cast<std::uint16_t>(std::lround(std::clamp(srgb, 0.0f, 1.0f) * 65535.0f));
 }
 
-// The filmic curve of John Hable's "Uncharted 2" talk (GDC 2010): a toe
+// John Hable's filmic curve (2010): a toe
 // and a shoulder, per channel (its shoulder, linear part and toe
 // strengths), with its white point at 20 (light above 6.25 is white) and
 // an exposure bias that keeps mid grey (0.18) where it was.

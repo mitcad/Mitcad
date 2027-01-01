@@ -580,6 +580,8 @@ fn the_moves_that_gouge_are_found_as_they_are_cut_on_any_threads() {
             heights: crate::stock::gouge_heights(&part),
             tolerance,
             meant: Vec::new(),
+            within: Vec::new(),
+            floors: Vec::new(),
         };
         let built = Playback::build_checked(
             &p,
@@ -652,6 +654,8 @@ fn a_cut_as_deep_as_it_is_meant_is_no_gouge() {
             heights: crate::stock::gouge_heights(&part),
             tolerance: 0.01,
             meant,
+            within: Vec::new(),
+            floors: Vec::new(),
         };
         let built =
             Playback::build_checked(p, stock.clone(), DEFAULT_BUDGET, Some(check), |_, _| true)
@@ -826,6 +830,8 @@ fn told_of_the_arc(boss: bool, deviation: f64, deeper: f64) -> (usize, f64, Opti
         heights: crate::stock::gouge_heights(&part),
         tolerance,
         meant: Vec::new(),
+        within: Vec::new(),
+        floors: Vec::new(),
     };
     let p = along_the_arc(boss, deeper);
     let built =
@@ -870,4 +876,94 @@ fn an_exact_cut_of_a_curved_face_is_no_gouge_and_a_true_one_is_told() {
     }
     let (moves, ..) = told_of_the_arc(false, 0.05, 0.0);
     assert!(moves > 0, "a coarse mesh stands in the hollow");
+}
+
+/// Where an operation is told to cut as deep as it does, it gouges beside
+/// that: over an island as high as the area round it.
+#[test]
+fn a_cut_as_deep_as_meant_gouges_outside_its_place() {
+    let p = gouging_program();
+    let stock = HeightMap::of_box(
+        &Bounds {
+            min: [-2.0, -2.0, -10.0],
+            max: [42.0, 32.0, 0.0],
+        },
+        0.25,
+        1_000_000,
+    );
+    let grid = stock.grid;
+    let part = block_part(&stock);
+    let all = Meant {
+        depth: 1.0,
+        top: f64::INFINITY,
+    };
+    let found = |within: Option<Arc<Vec<bool>>>| {
+        let check = GougeCheck {
+            heights: crate::stock::gouge_heights(&part),
+            tolerance: 0.01,
+            meant: vec![vec![all], vec![all]],
+            within: vec![within, None],
+            floors: Vec::new(),
+        };
+        Playback::build_checked(&p, stock.clone(), DEFAULT_BUDGET, Some(check), |_, _| true)
+            .unwrap()
+            .gouges
+    };
+    let area = |islands: &[Vec<[f64; 2]>]| {
+        let mut area = vec![vec![[-2.0, -2.0], [42.0, -2.0], [42.0, 32.0], [-2.0, 32.0]]];
+        area.extend_from_slice(islands);
+        let nodes = crate::ops::texture::texture_nodes(&grid, &[area], &[], 0.0);
+        Some(Arc::new(nodes))
+    };
+    assert!(found(None).is_empty());
+    assert!(found(area(&[])).is_empty());
+    let island = vec![[18.0, -1.0], [22.0, -1.0], [22.0, 31.0], [18.0, 31.0]];
+    let gouges = found(area(&[island]));
+    assert_eq!(gouges.len(), 1, "{gouges:?}");
+    assert_eq!((gouges[0].operation, gouges[0].move_index), (0, 4));
+    assert!((18.0..=22.0).contains(&gouges[0].at[0]), "{gouges:?}");
+}
+
+/// An operation with the heights it is to come down to at each node may go
+/// no deeper there, however deep it may go elsewhere: a fade's shallow end.
+#[test]
+fn a_cut_below_its_own_floor_is_a_gouge_where_it_may_go_as_deep_elsewhere() {
+    let p = gouging_program();
+    let stock = HeightMap::of_box(
+        &Bounds {
+            min: [-2.0, -2.0, -10.0],
+            max: [42.0, 32.0, 0.0],
+        },
+        0.25,
+        1_000_000,
+    );
+    let grid = stock.grid;
+    let part = block_part(&stock);
+    let all = Meant {
+        depth: 1.0,
+        top: f64::INFINITY,
+    };
+    // The part's top is at -2 and the first operation cuts to -3.
+    let found = |shallow: f64| {
+        let floor = (0..grid.ny)
+            .flat_map(|_| (0..grid.nx).map(|i| if grid.x(i) < 20.0 { shallow } else { -3.0 }))
+            .collect();
+        let check = GougeCheck {
+            heights: crate::stock::gouge_heights(&part),
+            tolerance: 0.01,
+            meant: vec![vec![all], vec![all]],
+            within: Vec::new(),
+            floors: vec![Some(Arc::new(floor)), None],
+        };
+        Playback::build_checked(&p, stock.clone(), DEFAULT_BUDGET, Some(check), |_, _| true)
+            .unwrap()
+            .gouges
+    };
+    assert!(found(-3.0).is_empty());
+    let gouges = found(-2.5);
+    assert!(!gouges.is_empty());
+    assert!(
+        gouges.iter().all(|g| g.operation == 0 && g.at[0] < 20.0),
+        "{gouges:?}"
+    );
 }

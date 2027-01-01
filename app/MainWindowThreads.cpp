@@ -63,6 +63,13 @@ void MainWindow::showThreads(const std::vector<BodyDisplay>& bodies) {
       // Drawn again after the next change.
     }
   }
+  // The section's plane does not clip the rings of a body that it never cuts
+  // (shown flat), could not cut, or cut before an explode view moved it
+  // (mitcad#8186).
+  const QStringList& failed = m_sectionState.outcome.failed;
+  const auto whole = [&failed](const BodyDisplay& body) {
+    return body.flat || body.exploded || (!body.sectioned && failed.contains(QString::fromStdString(body.uid)));
+  };
   m_ownThreads.clear();
   m_ownThreadCount = 0;
   // Each thread's rings as drawn, for tests (mitcad#5546).
@@ -92,7 +99,7 @@ void MainWindow::showThreads(const std::vector<BodyDisplay>& bodies) {
       if (!set) {
         set = std::make_shared<const ThreadRingSet>(rings);
       }
-      m_ownThreads.push_back({set, shownBody.placement});
+      m_ownThreads.push_back({set, shownBody.placement, whole(shownBody)});
       ++m_ownThreadCount;
       if (logged == nullptr) {
         logged = &rings;
@@ -148,8 +155,9 @@ void MainWindow::showThreads(const std::vector<BodyDisplay>& bodies) {
       // Any body may have a copy of a linked one's faces once something is
       // copied; the model says at once which have none.
       if (maker == nullptr || machined || copied || madeElsewhere(*maker)) {
-        // Whole when a section cuts it: its threads are the body's.
-        m_linkedBodies.push_back({uid, body.uncut ? body.uncut : body.shape, body.placement});
+        // The uncut shape when a section cuts it: its threads are the
+        // body's, and the view clips their rings.
+        m_linkedBodies.push_back({uid, body.uncut ? body.uncut : body.shape, body.placement, whole(body)});
       }
     }
   }

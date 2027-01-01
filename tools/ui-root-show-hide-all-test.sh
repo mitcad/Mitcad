@@ -15,7 +15,8 @@
 # the origin are untouched; Undo takes each back in one step. Show All,
 # Including Nested (mitcad#7392, GitHub mitcad/Mitcad#1999) on the root
 # shows every level at once, on the nested component's row that component
-# with its hidden parent and nothing else.
+# with its hidden parent and nothing else; both also four levels deep, with
+# a component placed twice there (mitcad#8154, GitHub mitcad/Mitcad#2157).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-root-show-hide-all-test.sh

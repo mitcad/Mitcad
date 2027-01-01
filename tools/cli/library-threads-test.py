@@ -7,7 +7,8 @@ From the tables and the group files alone: every fastener but the washers is
 to have a thread, a nut and a rivet nut in a bore of the thread's minor
 diameter, and each size of a tapping screw has a thread of its own; no part
 of the profile library's group files whose name speaks of a thread is without
-one or a reason; the pneumatic cylinders and the rod's mountings have
+one or a reason; a hole that a groove runs into has its middle where the
+hole's is; the pneumatic cylinders and the rod's mountings have
 theirs. A part without its thread is refused, by name.
 
 With mitcad-cli: an ISO 4032 nut's picture is made with its thread modelled
@@ -109,6 +110,27 @@ def check_groups(p, libraries):
     check(p.unthreaded([nut]) == [nut["id"]], f"{nut['id']} without its thread is not told")
     nut["no_thread"] = "a plain hole"
     check(p.unthreaded([nut]) == [], f"{nut['id']} with its reason is told")
+
+
+class GroovedNut:
+    """A design with a hole from y = -5.2 to 0 whose top a groove runs into:
+    the middle of its face's area lies under the hole's middle."""
+
+    def query(self, _document, query):
+        if query["query"] == "bodies":
+            return [{"uid": "F1.b0"}]
+        return {"faces": [{"names": ["F1:f1"], "radius": 2.4585, "axis": [0.0, -1.0, 0.0], "area": 79.17,
+                           "origin": [0.0, -2.63522, 9.5],
+                           "bbox": {"min": [-2.4585, -5.2, 7.0415], "max": [2.4585, 0.0, 11.9585]}}]}
+
+
+def check_middle(p):
+    """A hole is filled and bored again where it is, not where its face's
+    own point says."""
+    holes = p.cylinders(GroovedNut(), None)
+    check(len(holes) == 1 and holes[0]["whole"] and abs(holes[0]["length"] - 5.2) < 1e-9
+          and all(abs(a - b) < 1e-9 for a, b in zip(holes[0]["middle"], (0.0, -2.6, 9.5))),
+          f"the hole that a groove runs into: {holes}")
 
 
 def check_scripts(scripts, previews, libraries):
@@ -282,7 +304,8 @@ SIZES = {"M4": (4.0, 0.7), "M5": (5.0, 0.8), "M6": (6.0, 1.0)}
 EXPECTED = {size: [{"standard": "custom", "major_diameter": d, "pitch": p, "internal": True, "modeled": False}]
             for size, (d, p) in SIZES.items()}
 EXPECTED["stud"] = [{"designation": "M6x1", "internal": False, "modeled": False}]
-VOLUMES = {size: 16 * 16 * 6 - bore_of(6, d - MINOR_PITCHES * p) for size, (d, p) in SIZES.items()}
+# The bore to the micrometre, as ISO 724 lists it (M5: 4.134 mm).
+VOLUMES = {size: 16 * 16 * 6 - bore_of(6, round(d - MINOR_PITCHES * p, 3)) for size, (d, p) in SIZES.items()}
 
 
 def main():
@@ -301,7 +324,9 @@ def main():
     run = Runner(os.path.abspath(args.cli) if os.path.exists(args.cli) else args.cli, work)
     fasteners = load(libraries, "make-fastener-library")
     check_fasteners(fasteners, previews)
-    check_groups(load(libraries, "make-profile-library"), libraries)
+    profiles = load(libraries, "make-profile-library")
+    check_groups(profiles, libraries)
+    check_middle(profiles)
     check_scripts(script_designs, previews, libraries)
     check_pictures(run, fasteners, previews)
     check_supplied(run, libraries)

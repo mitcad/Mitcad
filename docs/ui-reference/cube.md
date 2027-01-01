@@ -12,8 +12,8 @@
   and scrolls rather than push it toward the view's middle, as long
   as that leaves the card at least half its room from the panel down (in
   a shorter window the card goes up and the cube left of it). With
-  **Compact view** on (chapter 7; Preferences › Display, beside the
-  cube's settings, no size limit), the command search moves left in the
+  **Compact view** on (chapter 7; Preferences › Appearance,
+  no size limit), the command search moves left in the
   tab row, a gap from the cube's corner, and the corner takes the panel's
   upper right corner beside the tabs: the card leaves that corner to the
   view from its top edge down and ends a gap left of the cube (its
@@ -51,7 +51,7 @@
   lower right where no arrow is, scaled with the cube; it shows only while
   the pointer is over the corner, during a move and with focus, so the
   corner otherwise looks as before. A double-click on it, the cube menu's
-  Reset Cube Position and Reset Position on Preferences › Display put the
+  Reset Cube Position and Reset Position on Preferences › 3D View put the
   corner back at the default place. **From the keyboard** (mitcad#3453):
   Tab from the 3D view goes to the cube's Home button, then to the handle
   (shown while it has the keyboard, even with the pointer away), then on;
@@ -97,7 +97,7 @@
   A drag control over the view follows this: a capsule in its overlay's
   glass, drawn by MitCad, its hit area scaled with the overlay.
   **Hidden** (mitcad#5428): **Show the orientation cube** on Preferences ›
-  Display (on by default, beside Compact view; `view/orientationCube`)
+  3D View (on by default; `view/orientationCube`)
   hides the whole corner in every window: the cube, the house, the arrows
   (the native ones too), Pan and Zoom and the handle, with no hover,
   press or Tab stop left there. A hidden corner takes no room: the upper

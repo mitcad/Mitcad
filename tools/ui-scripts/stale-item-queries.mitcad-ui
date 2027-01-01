@@ -40,11 +40,11 @@ wait-idle
 # 2. The entry chosen while a job holds the model.
 mark
 context-menu-logged '^Browser Root/Box:1 at ' keep-open
-wait-log '^Context menu: .*Save Component as Design…'
+wait-log '^Context menu: .*[|] Save As [|]'
 hold-model-job true
 wait-log '^Computing test hold started$'
 expect-model-busy true
-popup-now 'Save Component as Design…'
+popup-now 'Save As/Save Component as Design…'
 wait-log '^Menu entry Save Component as Design… waits until the model is idle$'
 expect-model-busy true
 # Nothing asked meanwhile: the lines below come after this mark, once the
@@ -64,7 +64,7 @@ wait-idle
 capture-undo-depth baseline
 expect-model-text '{"query":"components"}' 'components.name=Box.uid' '^C[0-9]+$'
 mark
-context-menu-logged '^Browser Root/Box:1 at ' 'Save Component as Design…' '{"cmd":"delete_occurrence","occurrence":"O1"}'
+context-menu-logged '^Browser Root/Box:1 at ' 'Save As/Save Component as Design…' '{"cmd":"delete_occurrence","occurrence":"O1"}'
 wait-log '^TestDriver model command: delete_occurrence$'
 wait-log '^Save Component as Design refused: '
 focus-dialog '^Save Component as Design$'

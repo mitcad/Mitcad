@@ -16,7 +16,7 @@ use super::super::print_checks::{
     Printed, asked, has_overhang, has_thin_wall, printed_together, printed_wall, wall_request,
 };
 use super::limits::{FromDesign, Limits};
-use super::{Checked, Finding, Level, Measure, Part, Place, Solid, stopped};
+use super::{Checked, Finding, Level, Measure, Part, Place, Solid, unmeasured};
 use mitcad_model::PrintOrientation;
 use mitcad_model::ids::BodyUid;
 use mitcad_model::kernel::Kernel;
@@ -181,13 +181,22 @@ fn body<K: Kernel>(
             )
             .measuring(Measure::Length, thickness, Some(wall))
         };
-        let found = walls::thin_walls(&surface, wall, &cancelled).map_err(stopped)?;
+        let exact = solid.exact(doc.kernel(), part.bodies[index].shape, false)?;
+        let found =
+            walls::thin_walls(&surface, wall, Some(&exact), &cancelled).map_err(unmeasured)?;
         findings.extend(found.iter().map(|t| finding(t.thickness).at(&t.patch)));
         if found.is_empty() {
             findings.push(finding(answer["thinnest"].as_f64().unwrap_or_default()));
         }
     }
-    openings(part, limits.need("printed_hole"), solid, &surface, findings)?;
+    openings(
+        part,
+        index,
+        limits.need("printed_hole"),
+        solid,
+        &surface,
+        findings,
+    )?;
     volume(part, uid, printed, findings);
     contact(
         part,
@@ -263,6 +272,7 @@ fn area(mm2: f64) -> String {
 /// The holes and slots that the nozzle closes.
 fn openings<K: Kernel>(
     part: &Part<'_, K>,
+    index: usize,
     least: f64,
     solid: &Solid,
     surface: &Surface<'_>,
@@ -293,7 +303,9 @@ fn openings<K: Kernel>(
     }
     let cancelled = part.cancelled();
     let skip = |face: usize| round_faces.contains(&face);
-    for slot in walls::narrow_slots(surface, least, &skip, &cancelled).map_err(stopped)? {
+    let exact = solid.exact(part.doc.kernel(), part.bodies[index].shape, true)?;
+    let found = walls::narrow_slots(surface, least, &skip, Some(&exact), &cancelled);
+    for slot in found.map_err(unmeasured)? {
         findings.push(
             Finding::new(
                 "narrow_slot",

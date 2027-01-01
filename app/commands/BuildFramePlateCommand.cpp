@@ -42,6 +42,7 @@
 #include "../build/BuildCatalog.hpp"
 #include "../build/BuildModel.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/LengthUnits.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "CommandSupport.hpp"
@@ -737,9 +738,9 @@ Inspection inspectPlates(const CommandState& state, const CommandContext& model)
     }
     const QJsonObject first = made.first().toObject();
     const QJsonArray size = first.value(QStringLiteral("size")).toArray();
-    const QString measures = QStringLiteral("%1 × %2 × %3 mm")
-                                 .arg(mmText(size.at(0).toDouble()), mmText(size.at(1).toDouble()),
-                                      mmText(first.value(QStringLiteral("thickness")).toDouble()));
+    const QString measures = keptOnOneLine(QStringLiteral("%1 × %2 × %3 mm")
+                                               .arg(mmText(size.at(0).toDouble()), mmText(size.at(1).toDouble()),
+                                                    mmText(first.value(QStringLiteral("thickness")).toDouble())));
     const QString member = cmd::componentName(str(shown, "component"), model).toHtmlEscaped();
     const QString otherUid = str(shown, "other");
     QString line = otherUid.isEmpty() ? QObject::tr("%1, end %2: %3").arg(member, str(shown, "end").toUpper(), measures)
@@ -750,7 +751,9 @@ Inspection inspectPlates(const CommandState& state, const CommandContext& model)
     }
     const QJsonObject bolts = shown.value(kBolts).toObject();
     if (!bolts.isEmpty()) {
-      line += QObject::tr(", bolts %1 × %2 mm").arg(str(bolts, "size"), mmText(bolts.value(kLength).toDouble()));
+      line += QObject::tr(", bolts %1")
+                  .arg(keptOnOneLine(QStringLiteral("%1 × %2 mm")
+                                         .arg(str(bolts, "size"), mmText(bolts.value(kLength).toDouble()))));
     }
     const bool changes = !shown.value(QStringLiteral("existing")).toArray().isEmpty();
     if (changes) {

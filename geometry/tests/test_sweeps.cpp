@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <map>
 #include <optional>
@@ -19,6 +20,7 @@
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
@@ -28,6 +30,7 @@
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <Bnd_Box.hxx>
+#include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
 #include <BRepLib.hxx>
 #include <BRepOffsetAPI_ThruSections.hxx>
@@ -39,12 +42,14 @@
 #include <GeomAdaptor_Curve.hxx>
 #include <GeomConvert.hxx>
 #include <Geom_BSplineCurve.hxx>
+#include <Geom_BSplineSurface.hxx>
 #include <Geom_Circle.hxx>
 #include <Geom_CylindricalSurface.hxx>
 #include <Geom_Ellipse.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <NCollection_HArray1.hxx>
 #include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_Map.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
@@ -54,12 +59,14 @@
 
 #include "../src/util.hpp"
 #include "check.hpp"
+#include "crash_frames.hpp"
 #include "mitcad/geometry/boolean.hpp"
 #include "mitcad/geometry/dressup.hpp"
 #include "mitcad/geometry/extrude.hpp"
 #include "mitcad/geometry/loft.hpp"
 #include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/rib.hpp"
+#include "mitcad/geometry/surface_sweeps.hpp"
 
 namespace test {
 namespace {
@@ -755,7 +762,7 @@ int faces_with(const Shape& shape, const std::string& prefix) {
   return count;
 }
 
-// FreeCAD's helices (mitcad#4, #59): a circle of radius 1 eight from the
+// Helices (mitcad#4, #59): a circle of radius 1 eight from the
 // axis in a plane through it, 4 turns of pitch 5. The profile stays in
 // planes through the axis, so V = A * 2 pi * N * (the mean radius).
 void test_helices() {
@@ -771,7 +778,7 @@ void test_helices() {
   CHECK_NEAR_TOL(precise_volume(*screw), kPi * 2 * kPi * 4 * 8, 1e-6);
   CHECK(faces_with(*screw, "F1:start(") == 1 && faces_with(*screw, "F1:end(") == 1);
   CHECK(faces_with(*screw, "F1:side(") >= 1);
-  // FreeCAD's construction (`freecad`), growing 1 a turn: the mean radius
+  // The construction `freecad`, growing 1 a turn: the mean radius
   // is 10, the end 12 from the axis.
   spec.growth = 1;
   spec.freecad = true;
@@ -780,10 +787,11 @@ void test_helices() {
   CHECK(faces_with(*grown, "F1:start(") == 1 && faces_with(*grown, "F1:end(") == 1);
   CHECK(faces_with(*grown, "F1:side(") >= 1);
   CHECK(near(bounding_box(*grown).max.Z(), 21, 1e-3) && near(bounding_box(*grown).max.X(), 13, 1e-3));
-  // Reversed and narrowing half a millimetre a turn, as FreeCAD 1.1 builds
-  // it (volumes and heights measured there): from a profile above the
-  // axis' base it goes down the axis; from one at its base FreeCAD's
-  // construction takes it up the axis, widening.
+  // Reversed and narrowing half a millimetre a turn (the volumes and heights
+  // were measured on the same helix made outside MitCad, by the construction
+  // that `.FCStd` files of version 1.1 have; they are not worked out by a
+  // formula): from a profile above the axis' base it goes down the axis;
+  // from one at its base this construction takes it up the axis, widening.
   spec.growth = -0.5;
   spec.flip = true;
   spec.axis = gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, -1));
@@ -813,12 +821,13 @@ std::optional<gp_Pnt> face_center(const Shape& shape, const std::string& prefix)
   return std::nullopt;
 }
 
-// FreeCAD 0.21's growing helices (`freecad_0_21`, mitcad#2818), which it
-// sweeps along a far spiral of one piece per turn with an auxiliary spine:
-// the volume and the end cap's centre FreeCAD 0.21.2 stores for a circle in
-// a plane through the axis (on XZ, the axis Z). The end cap lies a fraction
-// of a micrometre off the plane through the axis (the far frame's slight
-// turn), which 1.0's construction does not give.
+// Growing helices of the construction `freecad_0_21` (mitcad#2818), swept
+// along a far spiral of one piece per turn with an auxiliary spine: the
+// volume and the end cap's centre that an `.FCStd` file of version 0.21.2
+// stores for a circle in a plane through the axis (on XZ, the axis Z). The
+// end cap lies a fraction of a micrometre off the plane through the axis
+// (the far frame's slight turn), which the construction `freecad` alone
+// does not give.
 void test_freecad_0_21_helices() {
   // Narrowing at 8 degrees, reversed: a circle of radius 1 ten out and 80
   // up, pitch 4, 3 turns down the axis.
@@ -2775,6 +2784,51 @@ void test_thread_crest_rounded_down_to_a_run_out() {
     }
     return true;
   };
+  // The edges on the post's cylinder and the faces of a body, for the case that
+  // this fails: how far each edge lies from the lower crest's helix.
+  const auto tell = [&](const char* what, const Shape& shape) {
+    for (int i = 0; i < shape.edge_count(); ++i) {
+      const BRepAdaptor_Curve curve(shape.edge(i));
+      const double first = curve.FirstParameter();
+      const double last = curve.LastParameter();
+      const gp_Pnt middle = curve.Value(0.5 * (first + last));
+      if (std::abs(std::hypot(middle.X(), middle.Y()) - radius) > 0.2) {
+        continue;
+      }
+      double off = 0;
+      for (int k = 0; k <= 100; ++k) {
+        const gp_Pnt p = curve.Value(first + (last - first) * k / 100);
+        const double turns = (std::atan2(p.Y(), p.X()) - start) / (2 * kPi);
+        off = std::max(off, std::hypot(std::hypot(p.X(), p.Y()) - radius,
+                                       std::remainder(p.Z() - crest0 - pitch * turns, pitch)));
+      }
+      const gp_Pnt a = curve.Value(first);
+      const gp_Pnt b = curve.Value(last);
+      GProp_GProps props;
+      BRepGProp::LinearProperties(shape.edge(i), props);
+      std::fprintf(stderr,
+                   "crest to a run-out, %s: edge %s, type %d, (%.4f, %.4f, %.4f) to (%.4f, %.4f, %.4f), length %.4f, "
+                   "tolerance %.2g, off the crest %.3g%s\n",
+                   what, shape.edge_name(i).c_str(), static_cast<int>(curve.GetType()), a.X(), a.Y(), a.Z(), b.X(), b.Y(),
+                   b.Z(), props.Mass(), BRep_Tool::Tolerance(shape.edge(i)), off,
+                   along_crest(shape.edge(i)) ? ", the crest" : "");
+    }
+    for (int i = 0; i < shape.face_count(); ++i) {
+      GProp_GProps props;
+      BRepGProp::SurfaceProperties(shape.face(i), props);
+      const gp_Pnt c = props.CentreOfMass();
+      std::string names;
+      for (const std::string& name : shape.face_names(i)) {
+        names += " " + name;
+      }
+      std::fprintf(stderr, "crest to a run-out, %s: face%s, type %d, area %.5f, about (%.4f, %.4f, %.4f)\n", what,
+                   names.c_str(), static_cast<int>(BRepAdaptor_Surface(shape.face(i)).GetType()), props.Mass(), c.X(),
+                   c.Y(), c.Z());
+    }
+    for (const std::string& info : shape.infos()) {
+      std::fprintf(stderr, "crest to a run-out, %s: info: %s\n", what, info.c_str());
+    }
+  };
   std::vector<std::string> crest;
   for (int i = 0; i < body->edge_count(); ++i) {
     if (along_crest(body->edge(i))) {
@@ -2795,6 +2849,7 @@ void test_thread_crest_rounded_down_to_a_run_out() {
     phi -= f / df;
   }
   const double sharp = radius * (2 * kPi - phi); // the crest left sharp, nearly
+  const int failures_before = failures;
   try {
     const ShapePtr rounded = fillet("F4", *body, crest, ball);
     CHECK(detail::is_valid(rounded->occt()));
@@ -2832,6 +2887,49 @@ void test_thread_crest_rounded_down_to_a_run_out() {
     if (std::abs(left - sharp) > 0.01 * sharp) {
       std::fprintf(stderr, "crest to a run-out: %.6g of the crest left sharp, expected %.6g\n", left, sharp);
       ++failures;
+    }
+    if (failures != failures_before) {
+      tell("the body", *body);
+      tell("the result", *rounded);
+      // The geometry kernel's rounding alone, traced (W-384): whether the fault is
+      // the kernel's or lies in what is done round it.
+#ifndef _WIN32
+      setenv("MITCAD_TRACE_FILLET_WALK", "1", 1);
+#endif
+      const Shape own(BRepBuilderAPI_Copy(body->occt()).Shape());
+      BRepFilletAPI_MakeFillet maker(own.occt());
+      NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> selected;
+      for (int i = 0; i < own.edge_count(); ++i) {
+        if (along_crest(own.edge(i))) {
+          selected.Add(own.edge(i));
+        }
+      }
+      maker.StopChainsAtTurns(selected);
+      for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator it(selected); it.More(); it.Next()) {
+        if (maker.Contour(TopoDS::Edge(it.Key())) == 0) {
+          maker.Add(ball, TopoDS::Edge(it.Key()));
+        }
+      }
+      maker.Build();
+#ifndef _WIN32
+      unsetenv("MITCAD_TRACE_FILLET_WALK");
+#endif
+      double kernel_left = 0;
+      int kernel_faces = 0;
+      if (maker.IsDone()) {
+        const Shape made(maker.Shape());
+        kernel_faces = made.face_count();
+        for (int i = 0; i < made.edge_count(); ++i) {
+          if (along_crest(made.edge(i))) {
+            GProp_GProps props;
+            BRepGProp::LinearProperties(made.edge(i), props);
+            kernel_left += props.Mass();
+          }
+        }
+      }
+      std::fprintf(stderr, "crest to a run-out, the kernel alone: %d edges, %d contours, %s, %d faces, %.6g left sharp\n",
+                   static_cast<int>(selected.Extent()), maker.NbContours(), maker.IsDone() ? "built" : "not built",
+                   kernel_faces, kernel_left);
     }
   } catch (const std::exception& error) {
     std::fprintf(stderr, "crest to a run-out: the rounding failed: %s\n", error.what());
@@ -2964,7 +3062,7 @@ void test_sweep_frames() {
   // as Frenet's; leaning 30 degrees from it towards the arc's start, (0,
   // sin 50, cos 50), the band turns only about it. That band is the one the
   // reference model pd_pipe_modes sweeps (its Binormal in the pipe's own
-  // placement): FreeCAD's stored pipe holds 2531.05987 mm³.
+  // placement): the pipe stored in its file holds 2531.05987 mm³.
   arc.frenet = false;
   arc.constant_binormal = normal;
   CHECK_NEAR_TOL(precise_volume(*sweep(arc)), 40 * 50 * kPi / 2, 1e-6);
@@ -3188,6 +3286,442 @@ void test_sweep_tapers() {
   CHECK(near(taper_closing_at(closing_round), 5 / t, 1e-3));
 }
 
+// (mitcad#8102) How far (radians) the walls of a sweep turn at most across the
+// edges in the plane y = 0 beside x < 0, where the closed paths below have their
+// profile; `count`: how many edges lie there.
+double crease_at_profile(const Shape& shape, int& count) {
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces;
+  TopExp::MapShapesAndUniqueAncestors(shape.occt(), TopAbs_EDGE, TopAbs_FACE, faces);
+  count = 0;
+  double most = 0.0;
+  for (int i = 1; i <= faces.Extent(); ++i) {
+    const TopoDS_Edge edge = TopoDS::Edge(faces.FindKey(i));
+    const BRepAdaptor_Curve curve(edge);
+    bool there = true;
+    for (int k = 0; k <= 4; ++k) {
+      const gp_Pnt p =
+          curve.Value(curve.FirstParameter() + (curve.LastParameter() - curve.FirstParameter()) * k / 4.0);
+      there = there && std::abs(p.Y()) < 1e-4 && p.X() < 0.0;
+    }
+    if (!there) {
+      continue;
+    }
+    ++count;
+    // The normals of the faces on both sides, or of a face at both its ends.
+    std::vector<gp_Vec> normals;
+    for (const TopoDS_Shape& face : faces(i)) {
+      const TopoDS_Face side = TopoDS::Face(face);
+      const bool seam = BRep_Tool::IsClosed(edge, side);
+      for (const bool other : {false, true}) {
+        if (other && !seam) {
+          continue;
+        }
+        double first = 0.0;
+        double last = 0.0;
+        const occ::handle<Geom2d_Curve> on =
+            BRep_Tool::CurveOnSurface(other ? TopoDS::Edge(edge.Reversed()) : edge, side, first, last);
+        const gp_Pnt2d uv = on->Value((first + last) / 2.0);
+        gp_Pnt p;
+        gp_Vec du;
+        gp_Vec dv;
+        BRepAdaptor_Surface(side).D1(uv.X(), uv.Y(), p, du, dv);
+        normals.push_back(du.Crossed(dv).Normalized());
+      }
+    }
+    CHECK(normals.size() == 2);
+    if (normals.size() == 2) {
+      most = std::max(most, normals[0].Crossed(normals[1]).Magnitude());
+    }
+  }
+  return most;
+}
+
+// A Twist Angle once round a whole closed path (mitcad#8102, a report of a ring
+// turned by half a turn that was refused): it closes on the profile where the
+// twist turns that onto itself, and is refused with the angles that do where
+// not; a taper, an end scale and a guide rail never close.
+void test_twists_round_closed_paths() {
+  // The report: a circle of 100 mm in XY, on the XZ plane a rectangle of
+  // 5 x 30 mm about (-50, 0) with corner rounds of 2.3 mm, Distance 1 = 1.
+  const double r = 2.3;
+  std::vector<Segment> outline(8);
+  for (std::size_t k = 0; k < 8; ++k) {
+    outline[k].name = "c" + std::to_string(k + 1);
+  }
+  const auto line = [&outline](std::size_t k, const gp_Pnt2d& a, const gp_Pnt2d& b) {
+    outline[k].kind = SegmentKind::Line;
+    outline[k].start = a;
+    outline[k].end = b;
+  };
+  const auto round = [&outline, r](std::size_t k, const gp_Pnt2d& center, double from) {
+    outline[k].kind = SegmentKind::Arc;
+    outline[k].center = center;
+    outline[k].radius = r;
+    outline[k].start_angle = from;
+    outline[k].end_angle = from + kPi / 2;
+  };
+  line(0, gp_Pnt2d(-52.5 + r, -15), gp_Pnt2d(-47.5 - r, -15));
+  round(1, gp_Pnt2d(-47.5 - r, -15 + r), -kPi / 2);
+  line(2, gp_Pnt2d(-47.5, -15 + r), gp_Pnt2d(-47.5, 15 - r));
+  round(3, gp_Pnt2d(-47.5 - r, 15 - r), 0);
+  line(4, gp_Pnt2d(-47.5 - r, 15), gp_Pnt2d(-52.5 + r, 15));
+  round(5, gp_Pnt2d(-52.5 + r, 15 - r), kPi / 2);
+  line(6, gp_Pnt2d(-52.5, 15 - r), gp_Pnt2d(-52.5, -15 + r));
+  round(7, gp_Pnt2d(-52.5 + r, -15 + r), kPi);
+  Region rounded;
+  rounded.name = "r{c1}";
+  rounded.loops.push_back(Loop{outline});
+  SweepSpec ring;
+  ring.feature = "F5";
+  ring.frame.y_axis = gp_Dir(0, 0, 1);
+  ring.regions = {rounded};
+  ring.path = {{"c1", arc3(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1), gp_Dir(1, 0, 0), 50, 0, 2 * kPi)}};
+  ring.extent2 = 0;
+  ring.twist = -kPi;
+  const auto sound = [](const char* what, const Shape& shape, int walls, double wanted, int runs = 1) {
+    int count = 0;
+    const double crease = crease_at_profile(shape, count);
+    std::printf("twisted ring, %s: %d faces, volume %.9g (%.9g), %d edges at the profile, turn %.3g\n", what,
+                shape.face_count(), precise_volume(shape), wanted, count, crease);
+    CHECK(solids(shape).size() == 1 && BRepCheck_Analyzer(shape.occt()).IsValid());
+    CHECK(shape.face_count() == walls * runs && count == walls);
+    CHECK(crease < 1e-3);
+    CHECK(shape.find_faces("F5:start(r{c1})").empty() && shape.find_faces("F5:end(r{c1})").empty());
+    CHECK(edge_names_unique(shape));
+    if (wanted > 0) {
+      CHECK_NEAR_TOL(precise_volume(shape), wanted, 1e-5);
+    }
+  };
+  const ShapePtr reported = sweep(ring);
+  sound("reported", *reported, 8, (150 - (4 - kPi) * r * r) * 100 * kPi);
+  for (int k = 1; k <= 8; ++k) {
+    CHECK(faces_named(*reported, "F5:side(c" + std::to_string(k) + ")") == 1);
+  }
+
+  // Refused: a quarter turn, with the angles that close this profile; a taper
+  // and an end scale.
+  const char* turns_onto = "round a whole closed path the Twist Angle must turn the profile onto itself: for this ";
+  SweepSpec refused = ring;
+  refused.twist = kPi / 2;
+  CHECK(throws_with([&] { sweep(refused); }, (std::string(turns_onto) + "profile a multiple of 180 deg").c_str()));
+  const char* not_closing = "unsupported: tapers, end scales and guide rails round a whole closed path";
+  refused = ring;
+  refused.taper = 0.01;
+  CHECK(throws_with([&] { sweep(refused); }, not_closing));
+  refused = ring;
+  refused.twist = 0;
+  refused.scale = 0.5;
+  CHECK(throws_with([&] { sweep(refused); }, not_closing));
+
+  // A closed path of several curves (two lines and two arcs, the profile in the
+  // middle of a line): a wall to each run between their joints, sewn into one
+  // solid, one more run where the profile parts its line.
+  SweepSpec several = ring;
+  several.twist = kPi;
+  several.path = {{"c1", line3(gp_Pnt(-50, -30, 0), gp_Pnt(-50, 30, 0))},
+                  {"c2", arc3(gp_Pnt(0, 30, 0), gp_Dir(0, 0, -1), gp_Dir(-1, 0, 0), 50, 0, kPi)},
+                  {"c3", line3(gp_Pnt(50, 30, 0), gp_Pnt(50, -30, 0))},
+                  {"c4", arc3(gp_Pnt(0, -30, 0), gp_Dir(0, 0, -1), gp_Dir(1, 0, 0), 50, 0, kPi)}};
+  const ShapePtr joined = sweep(several);
+  sound("lines and arcs", *joined, 8, (150 - (4 - kPi) * r * r) * (120 + 100 * kPi), 5);
+  for (int k = 0; k < 5; ++k) {
+    CHECK(faces_named(*joined, "F5:side(c3)#" + std::to_string(k)) == 1);
+  }
+
+  // Refused there: a guide rail, the walls of a line that half a turn takes onto
+  // itself end for end (a surface sweep: a sheet with one side), and a profile at
+  // a corner of the path.
+  refused = several;
+  refused.twist = 0;
+  refused.rail = {{"c1", arc3(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1), gp_Dir(1, 0, 0), 120, 0, 2 * kPi)}};
+  CHECK(throws_with([&] { sweep(refused); }, not_closing));
+  refused = several;
+  refused.regions.clear();
+  CHECK(throws_with([&] { sweep_sheet(refused, {Path{{"c1", line3(gp_Pnt(-50, 0, -15), gp_Pnt(-50, 0, 15))}}}); },
+                    (std::string(turns_onto) + "profile a multiple of 360 deg").c_str()));
+  refused = several;
+  refused.path = {{"c1", arc3(gp_Pnt(0, 0, 0), gp_Dir(0, 0, -1), gp_Dir(-1, 0, 0), 50, 0, 1.5 * kPi)},
+                  {"c2", line3(gp_Pnt(0, -50, 0), gp_Pnt(-50, 0, 0))}};
+  CHECK(throws_with([&] { sweep(refused); }, "the path has a corner there"));
+
+  // A triangle with a hole, off its centre: only whole turns, each wall back
+  // onto itself. (Its centroid goes round the path, so that the volume is
+  // the area times the path's length.)
+  const std::array<gp_Pnt2d, 3> corners = {gp_Pnt2d(-53, -3), gp_Pnt2d(-45, -3), gp_Pnt2d(-53, 6)};
+  std::vector<Segment> sides(3);
+  for (std::size_t k = 0; k < 3; ++k) {
+    sides[k].name = "c" + std::to_string(k + 1);
+    sides[k].kind = SegmentKind::Line;
+    sides[k].start = corners[k];
+    sides[k].end = corners[(k + 1) % 3];
+  }
+  Region triangle;
+  triangle.name = "r{c1}";
+  triangle.loops.push_back(Loop{sides});
+  triangle.loops.push_back(circle(4, -51, -1, 1).loops.front());
+  SweepSpec whole = ring;
+  whole.regions = {triangle};
+  whole.twist = 2 * kPi;
+  sound("whole turn", *sweep(whole), 4, (36 - kPi) * 100 * kPi);
+  whole.twist = kPi;
+  CHECK(throws_with([&] { sweep(whole); }, (std::string(turns_onto) + "profile a multiple of 360 deg").c_str()));
+
+  // An ellipse closes at half a turn, which takes its one vertex to its other
+  // end: two halves, each running into the other.
+  Region oval = circle(1, -50, 0, 6);
+  oval.name = "r{c1}";
+  Segment& rim = oval.loops.front().segments.front();
+  rim.kind = SegmentKind::Ellipse;
+  rim.minor_radius = 3;
+  SweepSpec half = ring;
+  half.regions = {oval};
+  half.twist = kPi;
+  sound("ellipse", *sweep(half), 2, kPi * 18 * 100 * kPi);
+
+  // Two bars that half a turn takes onto each other are one solid, whose walls
+  // close after two rounds: neither bar's own walls close after one. (Without
+  // the grouping of such faces each bar is closed alone, its last copy on the
+  // other bar: refused, "its walls do not close round the path".)
+  SweepSpec bars = ring;
+  bars.regions = {rectangle(1, -56, -3, 4, 6), rectangle(5, -48, -3, 4, 6)};
+  sound("two bars", *sweep(bars), 8, 2 * 24 * 100 * kPi);
+
+  // A round hole about the path in the reported profile: its circle is not
+  // turned with the outline, so that its one vertex comes back to its place and
+  // its wall stays one face, with one edge at the profile. (Without the turning
+  // back the vertex ends opposite its place after the half turn: the hole has
+  // two edges at the profile, or its wall stays open and the sweep is refused.)
+  SweepSpec bored = ring;
+  bored.regions.front().loops.push_back(circle(9, -50, 0, 1).loops.front());
+  sound("round hole", *sweep(bored), 9, (150 - (4 - kPi) * r * r - kPi) * 100 * kPi);
+
+  // A circle about the path alone closes at any angle, swept as without the
+  // twist: a torus, no lofted wall. (Without that way for circles alone it is
+  // lofted through copies as any other profile: a closed ring too, but its wall
+  // a B-spline, which nothing later makes a torus.)
+  SweepSpec tube = ring;
+  tube.regions = {circle(1, -50, 0, 6)};
+  tube.twist = 1.0;
+  const ShapePtr torus = sweep(tube);
+  std::printf("twisted ring, circle: %d faces, volume %.9g\n", torus->face_count(), precise_volume(*torus));
+  CHECK(solids(*torus).size() == 1 && BRepCheck_Analyzer(torus->occt()).IsValid());
+  CHECK_NEAR_TOL(precise_volume(*torus), kPi * 36 * 100 * kPi, 1e-6);
+  for (int f = 0; f < torus->face_count(); ++f) {
+    CHECK(BRepAdaptor_Surface(torus->face(f)).GetType() == GeomAbs_Torus);
+  }
+
+  // A path that crosses itself, a figure of eight of two lines and two arcs of
+  // 270 degrees, with a square of side 4 turned by a quarter: one solid from
+  // pieces, which holds what the two branches share once. They cross at right
+  // angles, so they share more than two round bars inside them (radius 2) and
+  // less than two about them (radius 2 sqrt 2), which share 16/3 of the
+  // radius cubed. (The profile lies off the figure's axes: on one the branches
+  // would be mirror images, edge upon edge.) Without the pieces it is the loft
+  // in one piece, which passes through itself and says nothing of it: its volume
+  // counts the crossing twice, so that about 0 is shared.
+  const double bend = 30;
+  const double leg = bend * std::sqrt(0.5);
+  const double middle = 2 * leg;
+  SweepSpec eight = ring;
+  eight.path = {{"c1", line3(gp_Pnt(-leg, -leg, 0), gp_Pnt(leg, leg, 0))},
+                {"c2", arc3(gp_Pnt(middle, 0, 0), gp_Dir(0, 0, -1), gp_Dir(-1, 1, 0), bend, 0, 1.5 * kPi)},
+                {"c3", line3(gp_Pnt(leg, -leg, 0), gp_Pnt(-leg, leg, 0))},
+                {"c4", arc3(gp_Pnt(-middle, 0, 0), gp_Dir(0, 0, 1), gp_Dir(1, 1, 0), bend, 0, 1.5 * kPi)}};
+  const gp_Dir outwards(std::cos(2 * kPi / 3), std::sin(2 * kPi / 3), 0);
+  eight.frame.origin = gp_Pnt(-middle, 0, 0).Translated(gp_Vec(outwards) * bend);
+  eight.frame.x_axis = outwards;
+  eight.regions = {rectangle(1, -2, -2, 4, 4)};
+  eight.twist = kPi / 2;
+  const ShapePtr crossed = sweep(eight);
+  const double shared = 16 * (4 * bend + 3 * kPi * bend) - precise_volume(*crossed);
+  std::printf("twisted figure of eight: %d faces, %.9g less than along the path\n", crossed->face_count(), shared);
+  CHECK(solids(*crossed).size() == 1 && BRepCheck_Analyzer(crossed->occt()).IsValid());
+  CHECK(shared > 16.0 / 3 * std::pow(2.0, 3) && shared < 16.0 / 3 * std::pow(2 * std::sqrt(2.0), 3));
+  CHECK(std::any_of(crossed->infos().begin(), crossed->infos().end(),
+                    [](const std::string& info) { return info.find("built in pieces") != std::string::npos; }));
+
+  // A closed path in no plane turns the profile by itself in one round: the
+  // refusal names the nearest angle that closes, and that angle does.
+  const occ::handle<NCollection_HArray1<gp_Pnt>> places = new NCollection_HArray1<gp_Pnt>(1, 6);
+  places->SetValue(1, gp_Pnt(-50, 0, 0));
+  places->SetValue(2, gp_Pnt(-25, -45, 14));
+  places->SetValue(3, gp_Pnt(28, -42, -6));
+  places->SetValue(4, gp_Pnt(52, 2, 9));
+  places->SetValue(5, gp_Pnt(24, 46, 17));
+  places->SetValue(6, gp_Pnt(-27, 41, -8));
+  GeomAPI_Interpolate through(places, true, 1.0e-7);
+  through.Perform();
+  CHECK(through.IsDone());
+  const occ::handle<Geom_BSplineCurve> loop = through.Curve();
+  loop->SetNotPeriodic();
+  gp_Pnt start;
+  gp_Vec along;
+  loop->D1(loop->FirstParameter(), start, along);
+  SweepSpec off_plane = ring;
+  off_plane.path = {{"c1", bspline3(loop)}};
+  off_plane.frame.origin = start;
+  off_plane.frame.x_axis = gp_Dir(along.Crossed(gp_Vec(0, 0, 1)));
+  off_plane.frame.y_axis = gp_Dir(along.Crossed(gp_Vec(off_plane.frame.x_axis)));
+  off_plane.regions = {rectangle(1, -2, -5, 4, 10)};
+  off_plane.twist = kPi / 2;
+  std::string text;
+  try {
+    sweep(off_plane);
+  } catch (const std::exception& error) {
+    text = error.what();
+  }
+  std::printf("off the plane: %s\n", text.c_str());
+  const std::string lead = std::string(turns_onto) + "profile and path ";
+  const std::size_t at = text.find(lead);
+  CHECK(at != std::string::npos && text.find(" deg, or a multiple of 180 deg more or less") != std::string::npos);
+  if (at != std::string::npos) {
+    off_plane.twist = std::stod(text.substr(at + lead.size())) * kPi / 180.0;
+    const ShapePtr closed = sweep(off_plane);
+    CHECK(solids(*closed).size() == 1 && BRepCheck_Analyzer(closed->occt()).IsValid());
+    CHECK(closed->face_count() == 4 && edge_names_unique(*closed));
+    CHECK_NEAR_TOL(precise_volume(*closed) / (40 * length_of(loop, loop->FirstParameter(), loop->LastParameter())), 1.0,
+                   1e-5);
+  }
+}
+
+// The poles of a body's walls that are splines.
+std::vector<gp_Pnt> wall_poles(const TopoDS_Shape& body) {
+  std::vector<gp_Pnt> poles;
+  for (TopExp_Explorer f(body, TopAbs_FACE); f.More(); f.Next()) {
+    const BRepAdaptor_Surface surface(TopoDS::Face(f.Current()), false);
+    if (surface.GetType() != GeomAbs_BSplineSurface) {
+      continue;
+    }
+    const occ::handle<Geom_BSplineSurface> spline = surface.BSpline();
+    for (int i = 1; i <= spline->NbUPoles(); ++i) {
+      for (int j = 1; j <= spline->NbVPoles(); ++j) {
+        poles.push_back(spline->Pole(i, j));
+      }
+    }
+  }
+  return poles;
+}
+
+// The largest distance from one of `from` to the nearest of `to`.
+double farthest_pole(const std::vector<gp_Pnt>& from, const std::vector<gp_Pnt>& to) {
+  double most = 0;
+  for (const gp_Pnt& a : from) {
+    double nearest = std::numeric_limits<double>::infinity();
+    for (const gp_Pnt& b : to) {
+      nearest = std::min(nearest, a.SquareDistance(b));
+    }
+    most = std::max(most, nearest);
+  }
+  return std::sqrt(most);
+}
+
+// (W-776) A square of 10 mm along 100 mm of the X axis. A run whose twist needs
+// more than 120 copies, one per 5 degrees, has them all, and its corners follow
+// the twist; one that needs 120 or fewer is the solid it was before that, the
+// loft through the same copies, whatever else asked for more than 120.
+void test_twists_of_many_turns() {
+  constexpr double kHalf = 5;
+  constexpr double kLong = 100;
+  const auto square_sweep = [&](Path path, double degrees) {
+    SweepSpec spec;
+    spec.feature = "F5";
+    spec.frame = yz();
+    spec.regions = {rectangle(1, -kHalf, -kHalf, 2 * kHalf, 2 * kHalf)};
+    spec.path = std::move(path);
+    spec.twist = degrees * kPi / 180;
+    return spec;
+  };
+  // The square at x, turned by `angle` about the path and sized.
+  const auto square_at = [&](double x, double angle, double size) {
+    std::array<gp_Pnt, 4> corners;
+    for (std::size_t k = 0; k < 4; ++k) {
+      const double at = angle + kPi / 4 + static_cast<double>(k) * kPi / 2;
+      const double out = kHalf * std::sqrt(2.0) * size;
+      corners[k] = gp_Pnt(x, out * std::cos(at), out * std::sin(at));
+    }
+    BRepBuilderAPI_MakeWire wire;
+    for (std::size_t k = 0; k < 4; ++k) {
+      wire.Add(BRepBuilderAPI_MakeEdge(corners[k], corners[(k + 1) % 4]).Edge());
+    }
+    return wire.Wire();
+  };
+  // The poles of the loft through `steps` + 1 even copies from `from` to `to`,
+  // turned and sized in proportion to x.
+  const auto lofted = [&](double from, double to, int steps, double degrees_per_mm, double size_per_mm) {
+    BRepOffsetAPI_ThruSections loft(true, false, 1.0e-6);
+    loft.CheckCompatibility(false);
+    for (int k = 0; k <= steps; ++k) {
+      const double x = from + (to - from) * k / steps;
+      loft.AddWire(square_at(x, x * degrees_per_mm * kPi / 180, 1 + size_per_mm * std::abs(x)));
+    }
+    loft.Build();
+    CHECK(loft.IsDone());
+    return wall_poles(loft.Shape());
+  };
+  const auto same = [](const char* what, const Shape& solid, const std::vector<gp_Pnt>& wanted) {
+    const std::vector<gp_Pnt> poles = wall_poles(solid.occt());
+    CHECK(!wanted.empty() && poles.size() == wanted.size());
+    const double off = std::max(farthest_pole(poles, wanted), farthest_pole(wanted, poles));
+    std::printf("%s: %zu poles (%zu), at most %.3g apart\n", what, poles.size(), wanted.size(), off);
+    CHECK(off <= 1e-7);
+  };
+
+  // On either side of the limit: 600 degrees need 120 steps, 605 one more.
+  same("600 degrees", *sweep(square_sweep(line_path(0, kLong), 600)), lofted(0, kLong, 120, 6, 0));
+  same("605 degrees", *sweep(square_sweep(line_path(0, kLong), 605)), lofted(0, kLong, 121, 6.05, 0));
+  // A path of 16 lines asks for 8 copies each, 128: still 120.
+  Path pieces;
+  for (int k = 0; k < 16; ++k) {
+    pieces.push_back({"c" + std::to_string(k + 1),
+                      line3(gp_Pnt(kLong * k / 16, 0, 0), gp_Pnt(kLong * (k + 1) / 16, 0, 0))});
+  }
+  same("16 lines", *sweep(square_sweep(pieces, 90)), lofted(0, kLong, 120, 0.9, 0));
+  // An end scale from the middle of the path: each side is a loft of its own, of
+  // 120 copies, and turns by 450 of the 900 degrees, which need 90.
+  SweepSpec middle = square_sweep(line_path(-kLong / 2, kLong / 2), 900);
+  middle.scale = 0.5;
+  std::vector<gp_Pnt> sides = lofted(-kLong / 2, 0, 120, 9, -1 / kLong);
+  const std::vector<gp_Pnt> onwards = lofted(0, kLong / 2, 120, 9, -1 / kLong);
+  sides.insert(sides.end(), onwards.begin(), onwards.end());
+  same("900 degrees both ways", *sweep(middle), sides);
+
+  // Seven turns, and 31, which are cut into two runs: how far the walls' edges
+  // stray from the corners turned with the twist. (Seven turns through 120
+  // copies stray by more than 3e-4 mm.)
+  for (const auto& [turns, runs] : {std::pair{7, 1}, std::pair{31, 2}}) {
+    const ShapePtr solid = sweep(square_sweep(line_path(0, kLong), 360.0 * turns));
+    double most = 0;
+    int along = 0;
+    for (TopExp_Explorer e(solid->occt(), TopAbs_EDGE); e.More(); e.Next()) {
+      const BRepAdaptor_Curve edge(TopoDS::Edge(e.Current()));
+      const double first = edge.FirstParameter();
+      const double last = edge.LastParameter();
+      if (std::abs(edge.Value(last).X() - edge.Value(first).X()) < 1) {
+        continue; // (of a cap)
+      }
+      ++along;
+      constexpr int kLooks = 10000;
+      for (int k = 0; k <= kLooks; ++k) {
+        const gp_Pnt p = edge.Value(first + (last - first) * k / kLooks);
+        const double back = -2 * kPi * turns * p.X() / kLong;
+        const double y = p.Y() * std::cos(back) - p.Z() * std::sin(back);
+        const double z = p.Y() * std::sin(back) + p.Z() * std::cos(back);
+        most = std::max(most, std::hypot(std::abs(y) - kHalf, std::abs(z) - kHalf));
+      }
+    }
+    std::printf("%d turns: %d faces, edges at most %.3g off the twist\n", turns, solid->face_count(), most);
+    CHECK(along > 0 && most <= 5e-5);
+    CHECK(solids(*solid).size() == 1 && valid(*solid));
+    CHECK(solid->face_count() == 4 * runs + 2);
+    CHECK(static_cast<int>(solid->find_faces(side("F5", 1, 0)).size()) == runs);
+    CHECK_NEAR_TOL(precise_volume(*solid), 4 * kHalf * kHalf * kLong, 1e-5);
+  }
+
+  // More than 1000 turns are refused.
+  CHECK(throws_with([&] { sweep(square_sweep(line_path(0, kLong), 360001)); },
+                    "the Twist Angle of a sweep must lie between -360000 and 360000 deg"));
+}
+
 // The suite's parts sweeps.1-sweeps.5 (test_main.cpp), each a ctest of its
 // own so that they run beside each other (mitcad#870). Every test is in
 // exactly one part. The Windows round of 28.10.2026 put nearly all the time
@@ -3201,6 +3735,7 @@ void sweeps_tests_1() {
   // A parallel loft along a centre line (mitcad#547).
   guarded("parallel loft", test_parallel_loft);
   guarded("sweeps", test_sweeps);
+  guarded("twists round closed paths", test_twists_round_closed_paths);
   // A body face as the profile (mitcad#543).
   guarded("face sweep", test_face_sweep);
   guarded("helices", test_helices);
@@ -3218,6 +3753,7 @@ void sweeps_tests_2() {
 }
 
 void sweeps_tests_3() {
+  mitcad_test::write_frames_at_a_crash();
   // Frenet and auxiliary frames (mitcad#539).
   guarded("sweep frames", test_sweep_frames);
   guarded("fixed binormal", test_fixed_binormal);
@@ -3291,6 +3827,7 @@ void test_measured_only_near_a_bends_center() {
 void sweeps_tests_4() {
   guarded("measured only near a bend's center", test_measured_only_near_a_bends_center);
   guarded("two rails and end scale", test_two_rails_and_end_scale);
+  guarded("twists of many turns", test_twists_of_many_turns);
   guarded("pipes", test_pipes);
   guarded("helix sides on cylinders exact", test_helix_sides_on_cylinders_exact);
 }

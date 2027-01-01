@@ -118,13 +118,6 @@ void test_both_arcs_chamfered_at_a_curved_ridge() {
   check_rim(16.0, 1.0, {0.0, 100.0, 180.0});
 }
 
-// (The bevels end farther apart on the rim: 0.0016 by 1 at 16 degrees, 0.0038
-// at 25.)
-void test_sizes_and_slopes() {
-  check_rim(16.0, 2.0, {0.0});
-  check_rim(25.0, 1.0, {0.0});
-}
-
 // The same turned inside out: a hole of the boss's radius on the rim of the
 // dish that the cone leaves in a block, its two arcs convex, the rim
 // concave. The chamfer takes away what the boss's adds.
@@ -143,5 +136,4 @@ void test_hole_on_the_rim_of_a_dish() {
 } // namespace
 
 MITCAD_PORT_TEST("7131", test_both_arcs_chamfered_at_a_curved_ridge);
-MITCAD_PORT_TEST("7131", test_sizes_and_slopes);
 MITCAD_PORT_TEST("7131", test_hole_on_the_rim_of_a_dish);

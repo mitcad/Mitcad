@@ -191,7 +191,7 @@ cannot take them ("Ctrl+F is reserved for Search Timeline"). Ctrl+F, F2
 (Rename) and Delete work while the Browser or the timeline has the
 keyboard focus. Ctrl+C, Ctrl+X and Ctrl+V are reserved in the design and
 in command panels. In the design Ctrl+C and Ctrl+V copy and paste the
-selected components and bodies; in a sketch the three are Copy, Cut and
+selected components and bodies, or one selected sketch; in a sketch the three are Copy, Cut and
 Paste of sketch geometry. In a text field they always work on its text.
 Help › Keyboard and Mouse Overview lists all
 shortcuts, your own keys and sequences included. Its **Save as PDF…**
@@ -405,9 +405,9 @@ as they are. **Reset Toolbar** still resets the whole tab.
 | Switch to Design, Switch to Simulate, Switch to Make, Switch to Render, Switch to Drawing | | Change the workspace as the workspace selector does: the tab you used last there, the Rendered view for Render, the design's drawing or Create Drawing for Drawing. Unavailable while you edit a sketch, on the Start page and for a workspace whose tabs are all hidden. No key until you give them one in Tools › Keyboard Shortcuts ([Layouts](the-window.md#layouts)) |
 | Quick Snapshot | Ctrl+Alt+E (Cmd+Option+E on macOS) | In the View menu: save the view as it is, at its own size, as the next numbered image in the folder of the design (`Bracket_001.png`, `Bracket_002.png`, …), without a dialog, in every workspace; with a drawing open, its sheet as shown. On Windows AltGr+E is the same key: while you type in a text field it types its character (€ on many keyboards) and saves no picture. Preferences › Files and Saving › Quick Snapshot format chooses PNG or JPEG ([Inspect: Measure, Annotations and Section Analysis](modify-features.md#inspect-measure-annotations-and-section-analysis)) |
 | OK, Cancel | Enter, Esc | Accept or cancel a command. Esc also clears the selection |
-| OK and Share with AI | Alt+Enter (Option+Return on macOS) | In the Add Comment panel: add the comment and let the AI assistants on this computer read it, with its images ([Instructions for AI assistants and what they may read](work-with-an-agent-through-comments.md#instructions-for-ai-assistants-and-what-they-may-read)) |
+| OK and Share with AI | Alt+Enter (Option+Return on macOS) | In the Add To-do panel and in its line in the view: add the to-do and let the AI assistants on this computer read it, with its images ([Instructions for AI assistants and what they may read](work-with-an-agent-through-comments.md#instructions-for-ai-assistants-and-what-they-may-read)) |
 | Repeat | Enter | With no command running and outside sketches, start the last command again, as Repeat in the context menu does. Its panel starts with the settings of that command's last OK (the appearance, operation, distance and so on); only the selections are empty. Not while you type in a field, rename a row or work in a list: there Enter keeps its own meaning. Repeat also has a row of its own in Tools › Keyboard Shortcuts, with no key (search for "last command" to find it): give it another key there, Space for example, in the 3D View and Sketch contexts. That key repeats the last command of what you are working in: in the 3D view the last model command you started (Extrude, Create Sketch and so on; not view, file, selection commands, Undo or Redo); in a sketch the last sketch tool or sketch command with a panel, once its tool has ended; in an open drawing the last drawing tool you started, such as Dimension, never a model command, so the drawing stays open. A field, a list, a check box or a button with the focus still gets the key as before. Enter repeats only in the 3D view |
-| Hide/Show | V | Outside sketches: hide the selected bodies, components, sketches, construction geometry and joint origins, in the view or in the Browser. When the first of them is hidden, show them all. One Undo step undoes it ([Browser](browser-timeline-and-parameters.md#browser)) |
+| Hide/Show | V | Outside sketches: hide the selected bodies, components, sketches, construction geometry, joint origins and any other Browser rows with an eye. When the first of them is hidden, show them all. One Undo step undoes it ([Browser](browser-timeline-and-parameters.md#browser)) |
 | Transparent | Ctrl+T (Cmd+T on macOS) | Outside sketches: make the selected bodies and components transparent, in the view or in the Browser. When all of them are transparent, make them opaque. One Undo step undoes it. If another command has this key as a key you gave it, it keeps it and Transparent has none ([Browser](browser-timeline-and-parameters.md#browser)) |
 | Isolate, Unisolate | | Outside sketches: show only the selected bodies and components, or everything again. No key until you give them one in Tools › Keyboard Shortcuts ([Browser](browser-timeline-and-parameters.md#browser)) |
 | Open Linked Design | | Outside sketches: open the linked design of the selected component, or of a body of it, in a tab of its own. No key until you give it one in Tools › Keyboard Shortcuts ([Components and assemblies](components-and-assemblies.md#components-and-assemblies)) |
@@ -433,14 +433,14 @@ as they are. **Reset Toolbar** still resets the whole tab.
 | Sketch constraints | Shift+V, Shift+C, Shift+T, Shift+E, Shift+P, Shift+R, Shift+F, Shift+M, Shift+O, Shift+L, Shift+S, Shift+G | In a sketch: Horizontal/Vertical, Coincident, Tangent, Equal, Parallel, Perpendicular, Fix/Unfix, Midpoint, Concentric, Collinear, Symmetry, Curvature ([Constraints](sketches.md#constraints)) |
 | Delete | Delete | Delete the selected sketch geometry, constraints and dimensions |
 | Copy, Cut, Paste | Ctrl+C, Ctrl+X, Ctrl+V | In a sketch: copy or cut the selected sketch geometry with its constraints and dimensions, and paste it into this or another sketch ([Copy, Cut and Paste](sketches.md#copy-cut-and-paste)) |
-| Copy, Paste | Ctrl+C, Ctrl+V (Cmd+C, Cmd+V) | Outside sketches: copy the selected components and bodies, and paste them into the active component of this or another open design. Move/Copy opens on the copy ([Components](components-and-assemblies.md#components)) |
+| Copy, Paste | Ctrl+C, Ctrl+V (Cmd+C, Cmd+V) | Outside sketches: copy the selected components and bodies, and paste them into the active component of this or another open design. Move/Copy opens on the copy ([Components](components-and-assemblies.md#components)). Or copy one selected planar sketch and paste it into its own component ([Copy and Paste a sketch](sketches.md#copy-and-paste-a-sketch)) |
 | Extrude | E | Extrude profiles, also directly from sketch mode, or one planar face of a body. Set the direction, the extent, the taper, a thin wall and the Operation ([Extrude](create-features.md#extrude), [Thin Extrude](create-features.md#thin-extrude)) |
 | Hole | H | Click a face for the hole positions. Types: simple, counterbore, countersink, counterdrill, taper, thread, clearance for a screw size ([Hole](create-features.md#hole)) |
 | Fillet | F | Round edges or faces, in several radius sets ([Fillet](modify-features.md#fillet)) |
 | Press Pull | Q | Offset a face, fillet an edge or extrude a profile ([Press Pull](modify-features.md#press-pull)) |
 | Move/Copy | M | Move bodies, feature curves or components: a free move with handles, a move along axes, a rotation, a move from point to point, or from one coordinate system onto another |
 | Measure | I | Measure a distance, an angle, a length, an area or a position. Also whole bodies ([Inspect: Measure, Annotations and Section Analysis](modify-features.md#inspect-measure-annotations-and-section-analysis)) |
-| Add Comment | Shift+N | Pin a note for an AI agent to a face, an edge, a body, a point or the whole design ([Work with an agent through comments](work-with-an-agent-through-comments.md#work-with-an-agent-through-comments)) |
+| Add To-do | Shift+N | Click places in the view and write at each one what has to change ([Work with an agent through to-dos](work-with-an-agent-through-comments.md#work-with-an-agent-through-to-dos)) |
 | Rename | F2 | Rename a browser row or the selected timeline feature. After Enter the renamed row keeps the keyboard: Up and Down go on from it. A second click on a selected row or timeline feature after a moment renames it too |
 | Send Feedback on a Region | F9 | Drag over the part of MitCad where the problem is: Send Feedback opens with that part as its screenshot. Press F9 and then drag, or hold F9 while you drag. Esc cancels. Also in the Help menu ([Feedback and error reports](preferences-and-diagnostics.md#feedback-and-error-reports)) |
 | Search Timeline | Ctrl+F (Cmd+F) | Available when the timeline or the browser has the keyboard focus. Find features by name, type, component and status ([Timeline filter and search](browser-timeline-and-parameters.md#timeline-filter-and-search)). Also Edit › Search Timeline |
@@ -490,6 +490,7 @@ submenus.
   - Pipe
   - Wing ([Wing](create-features.md#wing))
   - Propeller ([Propeller](create-features.md#propeller))
+  - Fan ([Fan](create-features.md#fan))
 - Patterns ([Patterns](create-features.md#patterns)):
   - Pattern › Rectangular Pattern, Circular Pattern, Pattern on Path,
     Pattern at Points
@@ -508,6 +509,7 @@ submenus.
   - Blend Curve ([Blend Curve between sketch curves](create-features.md#blend-curve-between-sketch-curves))
   - Composite Curve ([Composite Curve](create-features.md#composite-curve))
   - Curve Through Points ([Curve Through Points](create-features.md#curve-through-points))
+  - Point Along Path (also in Construct)
   - Curve on Face ([Curve on Face](create-features.md#curve-on-face))
   - Offset Curve ([Offset Curve](create-features.md#offset-curve))
   - Silhouette Curve ([Silhouette Curve](create-features.md#silhouette-curve))
@@ -548,9 +550,9 @@ The other long menus have sections with lines between them too.
   - Fill Cavity ([Fill Cavity](modify-features.md#fill-cavity))
   - Split Face
   - Delete Face
-  - Synchronous Modeling: Linear Dimension, Radial Dimension, and Move Face,
-    Offset Face, Replace Face, Offset Surface and Delete Face again
-    ([Synchronous Modeling](modify-features.md#synchronous-modeling))
+  - Synchronous Modeling: Linear Dimension, Radial Dimension, Fillet Radius,
+    and Move Face, Offset Face, Replace Face, Offset Surface and Delete Face
+    again ([Synchronous Modeling](modify-features.md#synchronous-modeling))
 - Bodies:
   - Combine
   - Split Body
@@ -764,6 +766,12 @@ it in the view where you see it. The split goes into the component of
 the bodies that you split, and you do not have to activate the other
 component. When you move either component, the cut follows the tool.
 
+Split Body cuts surface bodies as it cuts solids. Select one or several
+surface bodies in **Bodies to Split**. Each piece becomes a surface body
+of its own. The pieces stay open at the cut: no face closes them. Faces
+that meet in an edge stay together in one piece, unless the tool cuts
+along that edge. The tool must cut every body that you select.
+
 Split Body keeps every piece by default (**Keep: All Pieces**). To keep
 only some of the pieces, set **Keep** to **Selected**. A dot shows in
 each piece in the view. Click the dots of the pieces that you want to
@@ -776,7 +784,9 @@ keep keeps the body's name.
 The split finds the kept pieces again after each change. When you split
 one body with one plane, it keeps the side of the plane: move the plane,
 and the same side is still kept. In other cases it keeps the piece that
-holds the point where its dot was. If a kept piece is no longer there,
+holds the point where its dot was. The dot of a surface body's piece lies
+on the surface. A change that moves the surface away from that point
+loses the piece, and you pick it again. If a kept piece is no longer there,
 the split shows a warning, for example `a piece to keep is gone (no
 piece holds point 2 …)`, and keeps the other pieces. If no kept piece is
 left, the split fails and asks you to pick the pieces again. When you
@@ -1111,40 +1121,52 @@ and along its longest straight edge, so a plane on a long narrow face is
 long and narrow and a plane on a small face of a large plate is small. A
 plane through edges or points is drawn as a square over the part of the
 body it passes through, an axis along its edge or through the body. A
+plane made through a point (Plane Through Three Points, Plane Tangent to
+Face at Point and the others) is centered on that point, the first one
+you picked when there are several. A
 plane made from another construction plane is drawn over the same area.
 When the model changes, the drawing follows. A plane or axis with nothing
 to measure (offset from an origin plane, for example) is drawn 100 mm.
 
 **Resize a construction plane or axis.** Select one construction plane
 or axis in the view: small squares appear at the corners of the plane
-(dots at the ends of the axis). Drag one to make the plane or axis
-larger or smaller in the view: the plane becomes a square of that size,
-centered where it was. Only its drawing changes: sketches and features
-that use it do not change. MitCad saves the size with the design, and
-Undo takes it back. To go back to the automatic size, right-click a
-corner square (or an end dot) and choose **Reset Size**.
+(dots at the ends of the axis). Drag a corner to change the plane's width
+and height: the opposite corner stays where it is. Drag an end of an axis
+to make it longer or shorter. To move the plane's rectangle within the
+plane, drag the round handle in its middle (zoom in if the plane is too
+small to show it). It keeps its distance from the automatic position when
+the model changes. Only the drawing changes: sketches and features that
+use the plane or axis do not change. MitCad saves the size and position
+with the design, and Undo takes each drag back.
+
+**Go back to the automatic size and position.** Right-click the plane or
+axis in the view, its row in the Browser or one of its handles and choose
+**Reset Size and Position**. The entry is gray while the plane or axis has
+its automatic size and position.
 
 **Give a construction plane or axis a size in its panel.** Every
-construction plane and axis panel ends with **Display Size**: type a
+construction plane and axis panel has **Display Size**: type a
 length (with units, or an expression) to draw the plane as a square of
 that side or the axis as a line of that length, for example 5 m for a
 house or 30 m for a tower. Left empty, the field shows the automatic size
 in gray and the plane or axis keeps it. The preview shows the size you
 type, OK makes the feature with its size in one undo step, and editing
 the feature shows its size again (a size set with the corner squares
-too); empty the field to go back to the automatic size. Several axes made
+too, as width × height, which stays while you leave the field as it is);
+empty the field to go back to the automatic size and position. Several axes made
 at once (Axis Through Cylinder/Cone/Torus on several faces) each get the
 size, and Shift + click on OK keeps it for the next one.
 
 **Keep a construction plane or axis the same size on the screen.**
 Right-click a construction plane or axis in the view or its row in the
-Browser and choose **Keep Screen Size**: it is then drawn about as large
+Browser and choose **Keep Screen Size**, or check **Keep Screen Size** in
+its panel, under Display Size: it is then drawn about as large
 as the origin planes are with Size Screen, whatever the zoom, so a large
 reference stays easy to see while detail references keep their sizes in
 millimeters. Choose it again to switch it off: the plane or axis is drawn
 at its size in millimeters again, as it was. MitCad saves the choice with
-each plane or axis, and Undo takes it back. The corner squares are not
-shown while it is on.
+each plane or axis, and Undo takes it back. The handles are not shown
+while it is on.
 
 **Inspect:** Measure, Interference, Motion Study ([Motion studies and
 contact
@@ -1168,13 +1190,13 @@ Analysis and Environment Map](modify-features.md#zebra-curvature-map-isocurve-an
 Curvature Comb ([Curvature Comb](modify-features.md#curvature-comb)), Check Geometry
 ([Check Geometry](modify-features.md#check-geometry)),
 Physical Properties, Center of Mass ([Physical Properties and Center of
-Mass](modify-features.md#physical-properties-and-center-of-mass)), Add Comment. The Make
+Mass](modify-features.md#physical-properties-and-center-of-mass)), Add To-do. The Make
 tabs show the same group without Motion Study, and Measure is in the
 Inspect group of the Sketch tab too. The Assembly tab has an Inspect
 group of its own with the commands that check an assembly: Measure and
 Motion Study have buttons; Interference, Minimum Distance, Tolerance
 Stack, Manufacturing Check, Section Analysis, Physical Properties, Center
-of Mass and Add Comment are in its menu. To flip or hide a section you
+of Mass and Add To-do are in its menu. To flip or hide a section you
 made, right-click its row
 under *Analysis* in the Browser: **Flip Section Analysis**, or **Hide**.
 
@@ -1226,7 +1248,8 @@ choose what to select without going back to Solid.
   surfaces or bodies meet, or a plane's section), Silhouette Curve (where
   faces turn away from a direction), Projected Curve
   (curves projected onto faces); Offset Curve; Helix Curve, 3D
-  Equation Curve, Composite Curve and Curve Through Points. Buttons:
+  Equation Curve, Composite Curve and Curve Through Points; Point Along
+  Path (also in Construct). Buttons:
   Curve on Face, Blend Curve, Intersection Curve and Offset Curve. Both
   Curves menus, this group and the Solid tab's Create › Curves, list the
   same curve commands; each command is the same command in both, with its

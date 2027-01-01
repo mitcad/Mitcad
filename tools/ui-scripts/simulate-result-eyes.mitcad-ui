@@ -15,8 +15,9 @@
 #   3. the tabs: Static shows the stresses, Thermal the temperatures, Static
 #      the stresses again; Modal (Modal1, unsolved) shows nothing, every
 #      eye off; Thermal its temperatures again;
-#   4. Hide Results: the eye and the switch off; the Static tab then shows
-#      nothing;
+#   4. Hide Results: the eye and the switch off, the symbols too; Supports and
+#      Loads alone; Show Results with what was drawn over them (mitcad#8158);
+#      the Thermal tab then shows nothing; Hide/Show on a study's row;
 #   5. the unsolved study's eye says it has no results and changes nothing
 #      else (no tab, no eye);
 #   6. Static1 deleted with its results in the view and made again, the same
@@ -131,19 +132,95 @@ wait-log '^Simulation results shown: Thermal1 temperature$'
 wait-log '^Browser study eyes: Thermal1 on$'
 wait-idle
 
-# 4. Hide Results: the eye and the switch off; a tab change shows nothing.
+# 4. Hide Results: the eye and the switch off. Thermal1 has conditions but no
+# supports and loads, so there are no symbols to show (mitcad#8158).
 mark
 command simulate.hide_results
 wait-log '^Simulation results switch: off by Hide Results$'
 wait-log '^Simulation results shown: none$'
 wait-log '^Browser study eyes: none on$'
 wait-idle
+expect-command-tooltip simulate.hide_results '^Show Results'
+expect-command-enabled simulate.supports_loads false
+expect-command-checked simulate.supports_loads false
+expect-command-enabled simulate.mesh_edges false
+# The same command shows the results again.
+mark
+command simulate.hide_results
+wait-log '^Simulation study eye Thermal1: on; results switch on$'
+wait-log '^Simulation results shown: Thermal1 temperature$'
+wait-log '^Browser study eyes: Thermal1 on$'
+wait-idle
+expect-command-tooltip simulate.hide_results '^Hide Results'
+expect-command-enabled simulate.supports_loads false
+# Static1's symbols go with its results; Supports and Loads shows them alone.
 mark
 click-logged '^Ribbon tab SIMULATE_STATIC at '
 wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-log '^Simulation results shown: Static1 von_mises$'
+wait-idle
+mark
+command simulate.hide_results
+wait-log '^Simulation results shown: none$'
+wait-log '^Simulation glyphs: none$'
+wait-idle
+expect-command-enabled simulate.supports_loads true
+expect-command-checked simulate.supports_loads false
+mark
+command simulate.supports_loads
+wait-log '^Simulation glyphs: Static1 1 support[(]s[)], 1 load[(]s[)]'
+wait-log '^Simulation supports and loads of Static1: on$'
+wait-idle
+expect-command-checked simulate.supports_loads true
+# Show Results brings back what was drawn over the results.
+mark
+command simulate.hide_results
+wait-log '^Simulation study eye Static1: on; results switch on$'
+wait-log '^Simulation results shown: Static1 von_mises$'
+wait-idle
+mark
+command simulate.mesh_edges
+wait-log '^Simulation mesh edges of Static1: on$'
+command simulate.supports_loads
+wait-log '^Simulation supports and loads of Static1: on$'
+wait-idle
+expect-command-checked simulate.mesh_edges true
+expect-command-checked simulate.supports_loads true
+mark
+command simulate.hide_results
+wait-log '^Simulation glyphs: none$'
+wait-log '^Simulation view options: none$'
+wait-idle
+mark
+command simulate.hide_results
+wait-log '^Simulation view options: Static1 mesh edges [1-9]'
+wait-idle
+expect-command-checked simulate.mesh_edges true
+expect-command-checked simulate.supports_loads true
+mark
+command simulate.hide_results
+wait-log '^Browser study eyes: none on$'
+wait-idle
+# A tab change shows nothing now.
+mark
+click-logged '^Ribbon tab SIMULATE_THERMAL at '
+wait-log '^Ribbon tab shown: SIMULATE_THERMAL$'
 wait-idle
 sleep 500
 expect-no-log '^Simulation results shown: '
+# Hide/Show on the study's row is its eye (mitcad#8158).
+click-logged '^Browser Root/Simulation Studies/Static1 at '
+wait-idle
+mark
+command view.toggle_visibility
+wait-log '^Simulation study eye Static1: on; results switch on$'
+wait-log '^Browser study eyes: Static1 on$'
+wait-idle
+mark
+command view.toggle_visibility
+wait-log '^Simulation study eye Static1: off; results switch off$'
+wait-log '^Browser study eyes: none on$'
+wait-idle
 
 # 5. The unsolved study's eye: its message, nothing else changes.
 mark

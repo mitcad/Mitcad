@@ -4154,6 +4154,16 @@ panels' outlines.
   (`Kernel::sheet_cylinder_footprint`, exact: no curve sampled or
   approximated), between the tangent lines. Bends whose ends are straight
   are developed by their tangent lines as above.
+- **Bends longer than the faces beside them.** A bend may run on past the
+  end of the flat face before it, of the face after it or of both, at one
+  end or at both: its cylinder's edge along the tangent line is free there.
+  Its strip is then the body's own bend face as above, with the free pieces
+  in its ends, and each panel ends where its face does. The two seams cover
+  only the stretches where a panel meets the bend, the bend's
+  `axial_interval` ([sheet_state](#sheet_state)) all its material, and the
+  Flat Pattern's outline keeps the free ends. A face that meets one bend
+  cylinder in several stretches (a cut-out of the face up to the tangent
+  line that leaves the cylinder whole) is still refused.
 - **Bends split by a cut-out.** Coaxial pieces of a front cylinder between
   the same two flat faces (a hole or cut-out across the whole bend) are one
   bend with a stretch for each piece, as a fold across a cut window has
@@ -4296,6 +4306,14 @@ either side: its volume and the blank `48 (60 + 1.4 pi)`, with the warning;
 ends 10 degrees off square refused); `sheet_convert_formed_kinked_end` (a
 V end with its kink on the bend line) and `sheet_convert_formed_split`
 (the window of `sheet_fold_window` across the bend), both from either side;
+`sheet_convert_formed_past_ends`
+([tools/cli/ctests/sheet-convert-formed-past-ends.cmake](../../../../tools/cli/ctests/sheet-convert-formed-past-ends.cmake):
+the L of `sheet_convert_formed` with its faces cut 10 short of the bend's
+end, both and then the base alone: the bend 50 long, its seams 40, the blank
+`2400 + 90 pi`; a window up to the tangent line refused);
+`cli.sheet_convert_formed_2150_reported` (a reported STEP enclosure with
+bends 254 long between faces 244 long: ten bends, its blank and the places of
+its openings; skipped without the archive);
 `cli.sheet_convert_formed_1329_reported`
 (`tools/cli/sheet-convert-formed-1329-reported-test.py`: four reported
 components imported as the report opens them, with their imported rules,

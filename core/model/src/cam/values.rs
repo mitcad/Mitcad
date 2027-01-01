@@ -165,6 +165,8 @@ value_lists!(CamOperation, |operation, out| {
         background: _,
         finishing_passes,
         finish_feedrate,
+        slot_feedrate,
+        feed_reduction: _,
         repeat_finishing_pass: _,
         finishing_overlap,
         contour_ramp,
@@ -203,6 +205,7 @@ value_lists!(CamOperation, |operation, out| {
     out.list(finishing_passes);
     // A feed: millimetres per minute.
     out.add(Length, finish_feedrate);
+    out.add(Length, slot_feedrate);
     out.add(Length, finishing_overlap);
     out.list(contour_ramp);
     out.list(finishing_stepdowns);
@@ -511,6 +514,29 @@ value_lists!(OperationKind, |kind, out| {
             out.list(settings);
             out.add(Length, fine_step_down);
         }
+        OperationKind::Texture {
+            min_depth,
+            max_depth,
+            min_length,
+            max_length,
+            max_overlap,
+            variation,
+            angle,
+            boundary_offset,
+            seed: _,
+            picked_curves: _,
+            follow_surface: _,
+            skip_air: _,
+        } => {
+            out.add(Length, min_depth);
+            out.add(Length, max_depth);
+            out.add(Length, min_length);
+            out.add(Length, max_length);
+            out.add(Number, max_overlap);
+            out.add(Number, variation);
+            out.add(Angle, angle);
+            out.add(Length, boundary_offset);
+        }
         OperationKind::RasterFinish { angle, slope } => {
             out.add(Angle, angle);
             out.add(Angle, slope);
@@ -565,6 +591,28 @@ value_lists!(OperationKind, |kind, out| {
         } => {
             out.add(Length, start_depth);
             out.add(Length, flat_depth);
+            out.add(Length, tolerance);
+            out.add(Length, flat_stepover);
+            out.add(Angle, sharp_corner_angle);
+        }
+        OperationKind::Inlay {
+            half: _,
+            pocket_depth,
+            bottom_gap,
+            surface_gap,
+            border_width,
+            walls: _,
+            side_clearance,
+            sharp_corner_angle,
+            tolerance,
+            flat_stepover,
+            preserve_order: _,
+        } => {
+            out.add(Length, pocket_depth);
+            out.add(Length, bottom_gap);
+            out.add(Length, surface_gap);
+            out.add(Length, border_width);
+            out.add(Length, side_clearance);
             out.add(Length, tolerance);
             out.add(Length, flat_stepover);
             out.add(Angle, sharp_corner_angle);
@@ -626,9 +674,14 @@ value_lists!(OperationKind, |kind, out| {
             one_way: _,
             repeat: _,
             preserve_order: _,
+            fade_in,
+            fade_out,
+            fade_shape: _,
         } => {
             out.add(Length, axial_offset);
             out.add(Length, line_width);
+            out.add(Length, fade_in);
+            out.add(Length, fade_out);
         }
         OperationKind::RoundFinish {
             pattern: _,
@@ -656,6 +709,7 @@ value_lists!(OperationKind, |kind, out| {
             cusp,
             overlap,
             exclude_flats: _,
+            contact_only: _,
             both_ways: _,
             no_engagement_feed,
         } => {
@@ -788,6 +842,16 @@ value_lists!(Stock, |stock, out| {
             out.add(Length, [top]);
             out.add(Length, [x_offset]);
             out.add(Length, [y_offset]);
+        }
+        Stock::Round {
+            diameter,
+            length,
+            axis: _,
+            top,
+        } => {
+            out.add(Length, [diameter]);
+            out.add(Length, [length]);
+            out.add(Length, [top]);
         }
     }
 });

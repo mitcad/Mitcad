@@ -76,10 +76,12 @@ ui_expect_log 'Start page chosen: open pin.mitcad' 'its card opens its design'
 ui_expect_log 'Start page browse view: cards' 'Cards goes back to the breadcrumb view'
 ui_expect_log 'Start page crumb Shop/parts/sub/ at ' 'at the same folder'
 
-run_script again start-page-tree-again.mitcad-ui --chrome=docked
-ui_expect_log 'Start page tree: Shop | Shop/parts/ | Shop/parts/sub/ (current Shop/parts/sub/)' \
-  'Tree at the same folder after the restart'
-ui_expect_log 'Start page tree folded: Shop/parts/' 'Left folds a folder'
-ui_expect_log 'Start page tree unfolded: Shop/parts/' 'Right unfolds it'
-ui_expect_log 'Start page chosen: open gear.mitcad' 'Enter opens a design from the tree'"'"'s folder'
+if ui_layout_part docked; then
+  run_script again start-page-tree-again.mitcad-ui --chrome=docked
+  ui_expect_log 'Start page tree: Shop | Shop/parts/ | Shop/parts/sub/ (current Shop/parts/sub/)' \
+    'Tree at the same folder after the restart'
+  ui_expect_log 'Start page tree folded: Shop/parts/' 'Left folds a folder'
+  ui_expect_log 'Start page tree unfolded: Shop/parts/' 'Right unfolds it'
+  ui_expect_log 'Start page chosen: open gear.mitcad' 'Enter opens a design from the tree'"'"'s folder'
+fi
 ui_finish 'UI Start page Tree / Cards: the project'"'"'s folders as a tree, its cards, the keyboard and the choice after a restart'

@@ -5,7 +5,8 @@
 # Save as Single Body (mitcad#3421) through the real UI, on a design that
 # mitcad-cli makes: a block of the root, and Sub:1 holding a block of its
 # own and Pin placed twice, apart from it and from each other:
-#   1. Docked: Sub:1's browser row has Save as Single Body…; Escape in the
+#   1. Docked: Sub:1's browser row has Save as Single Body… in Save As ▸
+#      (W-864; the root's, alone, is in the menu itself); Escape in the
 #      file dialog writes nothing; Enter takes the proposed name and writes
 #      "Sub Single Body.mitcad" in the design's folder: one base feature,
 #      Sub's three solids, no components; the design is not modified.
@@ -69,9 +70,9 @@ ui_start_app --open "$FILE" --no-native-dialogs
 ui_step "fit (F6)"                         ui_key F6
 ui_expect_log "Browser Root/Sub:1 at" "the browser lists Sub:1"
 row_menu "Browser Root/Sub:1"
-has "$ENTRY"
+ui_expect_new "Context menu Save As: Save Component as Design… | $ENTRY | Save as Fixture…" "Save As has $ENTRY"
 ui_mark
-ui_step "choose Save as Single Body…"     ui_menu_choose "$ENTRY"
+ui_step "choose Save as Single Body…"     ui_menu_choose "Save As" "$ENTRY"
 ui_expect_new "Save as Single Body of O1: 3 solid(s), 0 left out" "Sub's three solids are taken"
 ui_focus_dialog '^Save Single Body Design$'
 ui_step "Escape (cancel)"                  ui_key Escape
@@ -83,7 +84,7 @@ ui_step "Escape (clear the selection)"     ui_key Escape
 
 row_menu "Browser Root/Sub:1"
 ui_mark
-ui_step "choose Save as Single Body…"     ui_menu_choose "$ENTRY"
+ui_step "choose Save as Single Body…"     ui_menu_choose "Save As" "$ENTRY"
 ui_focus_dialog '^Save Single Body Design$'
 ui_step "the proposed name (Enter)"        ui_key Return
 ui_focus_main

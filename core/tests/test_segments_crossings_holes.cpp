@@ -44,7 +44,6 @@
 //     crossings the line alone finds, and all the lines asked again give the
 //     same numbers to the last bit.
 
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <initializer_list>
@@ -257,9 +256,9 @@ void test_plate() {
       }
     }
   }
-  const auto started = std::chrono::steady_clock::now();
+  const auto started = mitcad::test_time::WorkClock::now();
   const std::vector<std::vector<double>> through_holes = crossings(shape, in_holes);
-  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+  const double seconds = (mitcad::test_time::WorkClock::now() - started).count();
   std::printf("segments_crossings_holes: %zu lines through the holes crossed in %.2f s\n", in_holes.size(), seconds);
   CHECK(mitcad::test_time::within(seconds, 3.0, "the lines through the holes"));
   std::size_t crossing = 0;
@@ -361,9 +360,9 @@ void test_touching() {
       }
     }
   }
-  const auto started = std::chrono::steady_clock::now();
+  const auto started = mitcad::test_time::WorkClock::now();
   const std::vector<std::vector<double>> found = crossings(shape, grid);
-  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+  const double seconds = (mitcad::test_time::WorkClock::now() - started).count();
   std::printf("segments_crossings_holes: touching: %zu lines crossed in %.2f s\n", grid.size(), seconds);
   CHECK(mitcad::test_time::within(seconds, 3.0, "the lines across the touching holes"));
   std::size_t wrong = 0;

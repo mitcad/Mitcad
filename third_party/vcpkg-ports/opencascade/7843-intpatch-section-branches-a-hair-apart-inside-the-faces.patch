@@ -1,0 +1,416 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntPatch_Intersection: where two surfaces miss touching by a hair, each line of
+their section goes on along its own branch, also inside both faces and whatever
+the kinds of the surfaces and the tolerance are (mitcad#7843).
+
+The case: two bent tubes of radius 1 across each other at 80 degrees, bent
+opposite ways, one 2.5e-7 to 4e-6 mm higher. Their distance is a saddle on top,
+and another one below, so the section has two branches there, up to 0.01 mm
+apart. The tubes' seams pass between them, and none goes through one. Common was
+empty at some gaps, held a whole tube at others, or Fuse had edges with one face.
+A straight tube across a bent one lost its Common, or the Fuse was not valid, at
+some gaps too.
+
+The cause: between the branches the surfaces part by less than the tolerance of
+the walk. A walk that comes along one of them stops there on its way, up to 2.6
+times as far from the saddle as the branches are, or turns into the other one and
+goes back along it. Where it does hangs on its steps, and so on the gap. The
+pieces that were left ended in the middle of both faces, or were there twice.
+Port patch 7733 ends a line where its branch meets a border, and here there is
+none. Port patch 7448 makes the lines follow their branches where the walk went
+wrong, but only those of a quadric, and only up to the faces' tolerance.
+
+Now:
+- That step of port patch 7448 (IsWalkedWrong, PartLinesAtCrossing) is taken for
+  two parametric surfaces too, and however far apart the surfaces are. A branch
+  that ends inside both faces is a walk that went wrong as well. So is a loop: a
+  point beside its branch, a step back along it, or a stretch passed twice. With
+  the seams far from the place a walk left its branch for one step and came back,
+  and the face's wire crossed itself. The loop is dropped: a piece that leaves
+  the crossing and comes back without getting three zones away from it. A branch
+  does not come back while the second order holds.
+- The zone in which it looks reaches past the bends of both branches, and to the
+  lines' ends that lie on them (ReachEndsOnBranches). It was the tolerance's
+  before: with exact tolerances the branches are outside that, and nothing was
+  seen. Where the surfaces are at an angle of more than 0.1 at its end, the
+  lines are left alone: the second order, which gives the branches, does not
+  hold there.
+- A line that comes back to the crossing on the same branch is closed over it.
+- Between 2e-7 and 3e-7 mm the lines are joined in the one point only where a
+  branch goes through a border, also with tolerances below the gap: an edge there
+  has one vertex for both branches. Lines that ended inside the faces were joined
+  there at any gap up to the tolerance before.
+- On a seam a branch's point is looked for on its own side of it, and a missing
+  half of a branch is walked there too.
+
+It needs the port patches 7122, 7212, 7448, 7527, 7632, 7654 and 7733 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7843.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+index 502e84a6..fa177f78 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+@@ -425,10 +425,12 @@ LinesCrossing OnSideOfRay(const Adaptor3d_Surface& theS1,
+ 
+ //! The crossing next to the point with the parameters theX: Newton's
+ //! method for the points of the surfaces nearest to each other where their
+-//! normals are parallel. False where there is none within its zone.
++//! normals are parallel. False where there is none, or where the surfaces are
++//! farther apart than theMaxGap. theTol gives its zone.
+ bool FindCrossing(const Adaptor3d_Surface& theS1,
+                   const Adaptor3d_Surface& theS2,
+                   const double             theX[4],
++                  const double             theMaxGap,
+                   const double             theTol,
+                   LinesCrossing&           theCrossing)
+ {
+@@ -475,7 +477,7 @@ bool FindCrossing(const Adaptor3d_Surface& theS1,
+   }
+   const SurfacePoint a1(theS1, aX[0], aX[1]);
+   const SurfacePoint a2(theS2, aX[2], aX[3]);
+-  if (a1.P.Distance(a2.P) > theTol)
++  if (a1.P.Distance(a2.P) > theMaxGap)
+   {
+     return false; // the surfaces pass each other there
+   }
+@@ -677,7 +679,9 @@ bool PointOnBranch(const Adaptor3d_Surface& theS1,
+                                   / theCrossing.ApexCurvature);
+   const gp_Vec aStep  = theCrossing.Run * theRun + theCrossing.Apex * (theSide * anApex);
+   const double aDist  = aStep.Magnitude();
+-  return ParametersNear(theS1, theS2, theCrossing, aStep, theX)
++  // (mitcad#7843) on a seam those of the side of it the point is on
++  const LinesCrossing aSide = OnSideOfRay(theS1, theS2, theCrossing, aStep);
++  return ParametersNear(theS1, theS2, aSide, aStep, theX)
+          && PointInPlane(theS1, theS2, theCrossing.P, theCrossing.Run, theRun, aDist, theX, theP)
+          && theP.Distance(theCrossing.P.Translated(aStep)) < 0.3 * aDist;
+ }
+@@ -855,6 +859,17 @@ void AppendEndedAt(const occ::handle<IntPatch_WLine>&                 theLine,
+   bool isChanged   = false;
+   NCollection_DynamicArray<occ::handle<IntPatch_WLine>> aPieces;
+   const auto endPiece = [&](const int theTo, const bool isToCross) {
++    if (aFrom > 0 && isFromCross && isToCross && theCrossing.IsParted)
++    {
++      // (mitcad#7843) A branch leaves the crossing for good: what comes back from
++      // near by is a loop the walk made.
++      double aFarthest = 0.;
++      for (int k = aFrom; k <= theTo; ++k)
++      {
++        aFarthest = std::max(aFarthest, theLine->Point(k).Value().Distance(theCrossing.P));
++      }
++      aFrom = aFarthest < 3. * theCrossing.Zone ? 0 : aFrom;
++    }
+     if (aFrom > 0 && (theTo > aFrom || isFromCross || isToCross))
+     {
+       aPieces.Append(PieceOfLine(theLine,
+@@ -1084,37 +1099,137 @@ bool IsPartedInDomains(const Adaptor3d_Surface&                theS1,
+   return (isIn[0] || isIn[1]) && (isIn[2] || isIn[3]);
+ }
+ 
++//! (mitcad#7843) How far theV, from the parted crossing to a point next to it,
++//! ends from the branch on its side.
++double DistanceToBranch(const LinesCrossing& theCrossing, const gp_Vec& theV)
++{
++  const double aRun   = theV.Dot(theCrossing.Run);
++  const double anApex = std::sqrt((2. * theCrossing.Gap + theCrossing.RunCurvature * aRun * aRun)
++                                  / theCrossing.ApexCurvature);
++  const double aSide  = theV.Dot(theCrossing.Apex) < 0. ? -1. : 1.;
++  return (theV - theCrossing.Run * aRun - theCrossing.Apex * (aSide * anApex)).Magnitude();
++}
++
++//! (mitcad#7843) Whether the line's first and last points are the same.
++bool IsClosed(const occ::handle<IntPatch_WLine>& theLine)
++{
++  return theLine->Point(1).Value().Distance(theLine->Point(theLine->NbPnts()).Value())
++         <= Precision::Confusion();
++}
++
++//! (mitcad#7843) Widens the zone of a parted crossing to the ends of the line
++//! that lie on its branches, no farther than theFarthest: the walk stopped on
++//! the way there, or came to a border, and the branches are followed to it from
++//! the crossing. By a third more than they are away, so that they are not taken
++//! for places of a branch where the zone ends (IsWalkedWrong).
++void ReachEndsOnBranches(const occ::handle<IntPatch_WLine>& theLine,
++                         const double                       theFarthest,
++                         LinesCrossing&                     theCrossing)
++{
++  if (IsClosed(theLine))
++  {
++    return;
++  }
++  for (const int anEnd : {1, theLine->NbPnts()})
++  {
++    const gp_Vec aV(theCrossing.P, theLine->Point(anEnd).Value());
++    const double aReach = 1.33 * aV.Magnitude();
++    if (aReach <= theCrossing.Zone || aReach > theFarthest)
++    {
++      continue;
++    }
++    // as far from the branch as the second order may be off it
++    if (DistanceToBranch(theCrossing, aV) <= 0.1 * aV.Magnitude())
++    {
++      theCrossing.Zone = aReach;
++    }
++  }
++}
++
+ //! (mitcad#7448) Whether the walk went wrong next to a parted crossing. The
+ //! branches stay an apex away from the axis between them, so a line with a
+ //! point nearer to it than half of that ended falsely in the point between
+ //! them, one with points on both sides of it turned from one branch
+ //! into the other, and two that pass one place of a branch are the same line
+-//! walked again.
++//! walked again. (mitcad#7843) Nor does a branch end inside the domains, and a
++//! point beside its branch, a step back along it or a stretch of it that is
++//! passed twice is a loop in a line.
+ bool IsWalkedWrong(const Adaptor3d_Surface&                                     theS1,
++                   const occ::handle<Adaptor3d_TopolTool>&                      theD1,
+                    const Adaptor3d_Surface&                                     theS2,
++                   const occ::handle<Adaptor3d_TopolTool>&                      theD2,
+                    const LinesCrossing&                                         theCrossing,
+                    const NCollection_DynamicArray<occ::handle<IntPatch_WLine>>& theLines)
+ {
+   const double anApex = std::sqrt(2. * theCrossing.Gap / theCrossing.ApexCurvature);
++  // The stretches of a branch that the lines pass in the zone
++  struct Stretch
++  {
++    double Side;
++    double First;
++    double Last;
++  };
++  NCollection_DynamicArray<Stretch> aStretches;
+   for (int i = 0; i < theLines.Length(); ++i)
+   {
+-    double aLast = 0.; // the side of the last point, 0 where it was out of the zone
++    const bool isClosed = IsClosed(theLines(i));
++    double     aLast    = 0.; // the side of the last point, 0 where it was out of the zone
++    double     aRun     = 0.; // where along the branch it was
++    double     aWay     = 0.; // and the way the line went to it
+     for (int k = 1; k <= theLines(i)->NbPnts(); ++k)
+     {
+       const gp_Vec aV(theCrossing.P, theLines(i)->Point(k).Value());
+       if (aV.Magnitude() > theCrossing.Zone)
+       {
+         aLast = 0.;
++        aWay  = 0.;
+         continue;
+       }
+       const double aSide = aV.Dot(theCrossing.Apex);
+-      if (std::abs(aSide) < 0.5 * anApex || aSide * aLast < 0.)
++      if (std::abs(aSide) < 0.5 * anApex || aSide * aLast < 0.
++          || DistanceToBranch(theCrossing, aV) > 0.1 * aV.Magnitude())
++      {
++        return true;
++      }
++      if (aLast == 0.)
++      {
++        const double aFirst = aV.Dot(theCrossing.Run);
++        aStretches.Append(Stretch{aSide, aFirst, aFirst});
++      }
++      const double aStep = aLast == 0. ? 0. : aV.Dot(theCrossing.Run) - aRun;
++      if (aStep * aWay < 0. && std::abs(aStep) > Precision::Confusion())
+       {
+         return true;
+       }
++      aWay = std::abs(aStep) > Precision::Confusion() ? aStep : aWay;
++      aRun = aV.Dot(theCrossing.Run);
++      Stretch& aStretch = aStretches.ChangeValue(aStretches.Length() - 1);
++      aStretch.First    = std::min(aStretch.First, aRun);
++      aStretch.Last     = std::max(aStretch.Last, aRun);
++      if (!isClosed && (k == 1 || k == theLines(i)->NbPnts()))
++      {
++        double aX[4];
++        theLines(i)->Point(k).Parameters(aX[0], aX[1], aX[2], aX[3]);
++        if (IsInside(theD1, theD2, aX))
++        {
++          return true;
++        }
++      }
+       aLast = aSide;
+     }
+   }
++  for (int i = 0; i < aStretches.Length(); ++i)
++  {
++    for (int k = 0; k < i; ++k)
++    {
++      const double aCommon = std::min(aStretches(i).Last, aStretches(k).Last)
++                             - std::max(aStretches(i).First, aStretches(k).First);
++      if (aStretches(i).Side * aStretches(k).Side > 0. && aCommon > Precision::Confusion())
++      {
++        return true;
++      }
++    }
++  }
+   for (const int aSide : {-1, 1})
+   {
+     for (const double aRun : {-theCrossing.Zone, theCrossing.Zone})
+@@ -1411,6 +1526,31 @@ bool PartLinesAtCrossing(const Adaptor3d_Surface&
+                          const double                                           theTol,
+                          NCollection_DynamicArray<occ::handle<IntPatch_WLine>>& theLines)
+ {
++  // (mitcad#7843) A line that leaves the crossing on a branch and comes back to
++  // it on the same one is closed: in halves, for its ends go on in each other.
++  NCollection_DynamicArray<occ::handle<IntPatch_WLine>> aHalves;
++  for (int i = 0; i < theLines.Length(); ++i)
++  {
++    const occ::handle<IntPatch_WLine>& aLine = theLines(i);
++    const int                          aNb   = aLine->NbPnts();
++    const bool isBack = aNb > 5
++                        && aLine->Point(1).Value().Distance(theCrossing.P) <= Precision::Intersection()
++                        && aLine->Point(aNb).Value().Distance(theCrossing.P) <= Precision::Intersection()
++                        && gp_Vec(theCrossing.P, aLine->Point(2).Value()).Dot(theCrossing.Apex)
++                               * gp_Vec(theCrossing.P, aLine->Point(aNb - 1).Value()).Dot(theCrossing.Apex)
++                             > 0.;
++    if (isBack)
++    {
++      const int aMid = (aNb + 1) / 2;
++      aHalves.Append(PieceOfLine(aLine, 1, aMid, nullptr, nullptr, theTol));
++      aHalves.Append(PieceOfLine(aLine, aMid, aNb, nullptr, nullptr, theTol));
++    }
++    else
++    {
++      aHalves.Append(aLine);
++    }
++  }
++  theLines = aHalves;
+   for (const int aSide : {-1, 1})
+   {
+     // The lines that end in the crossing on this branch, before and after its
+@@ -1811,7 +1951,7 @@ occ::handle<IntPatch_WLine> LineEndedOnItsBranch(const Adaptor3d_Surface&
+   // of the surfaces' curvatures, and that is looked at.
+   LinesCrossing   aCrossing;
+   SectionBranches aBranches;
+-  if (!FindCrossing(theS1, theS2, aX, Precision::Infinite(), aCrossing)
++  if (!FindCrossing(theS1, theS2, aX, Precision::Infinite(), Precision::Infinite(), aCrossing)
+       || aCrossing.Gap <= GapOfTouch() || !FindBranches(theS1, theS2, aCrossing, aBranches))
+   {
+     return aNone;
+@@ -1979,7 +2119,24 @@ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1
+     try
+     {
+       OCC_CATCH_SIGNALS
+-      return FindCrossing(theOn1, theOn2, theX, theTolTang, theCrossing);
++      return FindCrossing(theOn1, theOn2, theX, Precision::Infinite(), theTolTang, theCrossing);
++    }
++    catch (const Standard_Failure&)
++    {
++      return false;
++    }
++  };
++  // (mitcad#7448, 7843) Whether the lines, or theLine, are not the branches of
++  // the parted crossing
++  const auto isWrong = [&](const LinesCrossing&               theCrossing,
++                           const occ::handle<IntPatch_WLine>& theLine) {
++    NCollection_DynamicArray<occ::handle<IntPatch_WLine>> aWalked;
++    aWalked.Append(theLine);
++    try
++    {
++      OCC_CATCH_SIGNALS
++      return IsWalkedWrong(*aCopy1, theD1, *aCopy2, theD2, theCrossing, aLines)
++             || IsWalkedWrong(*aCopy1, theD1, *aCopy2, theD2, theCrossing, aWalked);
+     }
+     catch (const Standard_Failure&)
+     {
+@@ -2037,6 +2194,34 @@ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1
+         }
+       }
+       aCrossing.IsParted = isApart && !isTouching;
++      if (aCrossing.IsParted)
++      {
++        // (mitcad#7843) The zone reaches past the bends of both branches, where
++        // they are beside their rays, whatever the tolerance is. Farther than
++        // where the surfaces are at an angle of 0.1 the second order says
++        // nothing of them, and the lines stay as they are.
++        const double aBends = std::sqrt(
++          2. * aCrossing.Gap / std::min(aCrossing.ApexCurvature, aCrossing.RunCurvature));
++        const double aFarthest =
++          0.1 / std::max(aCrossing.ApexCurvature, aCrossing.RunCurvature);
++        aCrossing.Zone = std::max(aCrossing.Zone, 2. * aBends);
++        if (aCrossing.Zone > aFarthest)
++        {
++          continue;
++        }
++        // The walk stops on a branch some times as far away, too, and the branches
++        // may meet a border there.
++        ReachEndsOnBranches(theLine, aFarthest, aCrossing);
++        for (int k = 0; k < aLines.Length(); ++k)
++        {
++          ReachEndsOnBranches(aLines(k), aFarthest, aCrossing);
++        }
++        PutOnSeams(aS1, aS2, theTolTang, aCrossing);
++      }
++      else if (!isTouching && aCrossing.Gap > theTolTang)
++      {
++        continue;
++      }
+       if (aCrossing.P.Distance(theLine->Point(aPoint).Value()) > aCrossing.Zone
+           && !(isBetween
+                && (PassesBetween(theLine, aCrossing, aPoint)
+@@ -2044,9 +2229,10 @@ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1
+       {
+         continue;
+       }
+-      if (theIsQuadric && aCrossing.IsParted)
++      if (aCrossing.IsParted)
+       {
+-        if (!IsPartedInDomains(aS1, theD1, aS2, theD2, aCrossing))
++        // (mitcad#7448) The lines go along the branches already, or not
++        if (!IsPartedInDomains(aS1, theD1, aS2, theD2, aCrossing) || !isWrong(aCrossing, theLine))
+         {
+           continue;
+         }
+@@ -2061,10 +2247,7 @@ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1
+         // reaches. (mitcad#7654, 7733) Nor is one with which the edge/face step
+         // makes one vertex of the seam's crossings with both branches: the last
+         // step of a walk to the seam ends on either of them.
+-        if (!isInside
+-            || (aCrossing.IsParted
+-                && (isBetween || !IsInside(theD1, theD2, aX)
+-                    || !IsInside(theD1, theD2, aCrossing.X))))
++        if (!isInside)
+         {
+           continue;
+         }
+@@ -2079,16 +2262,6 @@ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1
+           continue;
+         }
+       }
+-      if (theIsQuadric && aCrossing.IsParted)
+-      {
+-        NCollection_DynamicArray<occ::handle<IntPatch_WLine>> aWalked;
+-        aWalked.Append(theLine);
+-        if (!IsWalkedWrong(*theS1, *theS2, aCrossing, aLines)
+-            && !IsWalkedWrong(*theS1, *theS2, aCrossing, aWalked))
+-        {
+-          continue; // the lines go along the branches already
+-        }
+-      }
+       bool isKnown = false;
+       for (int k = 0; k < aCrossings.Length() && !isKnown; ++k)
+       {
+@@ -2246,10 +2419,20 @@ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1
+       }
+     }
+   }
++  const auto isPartedAt = [&](const LinesCrossing& theCrossing) {
++    try
++    {
++      OCC_CATCH_SIGNALS
++      return PartLinesAtCrossing(*aCopy1, theD1, *aCopy2, theD2, theCrossing, theTolTang, aLines);
++    }
++    catch (const Standard_Failure&)
++    {
++      return false;
++    }
++  };
+   for (int k = 0; k < aCrossings.Length(); ++k)
+   {
+-    if (theIsQuadric && aCrossings(k).IsParted
+-        && !PartLinesAtCrossing(*theS1, theD1, *theS2, theD2, aCrossings(k), theTolTang, aLines))
++    if (aCrossings(k).IsParted && !isPartedAt(aCrossings(k)))
+     {
+       aLines = anAsWalked; // no line is left ended in a point that is on neither surface
+       break;

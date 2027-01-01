@@ -299,12 +299,22 @@ impl<'a> SketchEdit<'a> {
     /// lies in its component, by the sketch's frame ([`Self::set_space`]),
     /// painted while the pointer is over the message.
     pub(crate) fn point_place(&self, at: [f64; 2]) -> mitcad_model_base::notice::NoticePlace {
-        let point = match &self.space {
+        mitcad_model_base::notice::NoticePlace::point(self.space_point(at))
+    }
+
+    /// Where the sketch point `at` lies in its component, by the sketch's
+    /// frame ([`Self::set_space`]).
+    pub(crate) fn space_point(&self, at: [f64; 2]) -> [f64; 3] {
+        match &self.space {
             Some((_, Some(developed))) => developed.point(at),
             Some((frame, None)) => frame.point(at),
             None => [at[0], at[1], 0.0],
-        };
-        mitcad_model_base::notice::NoticePlace::point(point)
+        }
+    }
+
+    /// Whether the sketch lies on a curved face ([`Self::set_space`]).
+    pub(crate) fn on_curved_face(&self) -> bool {
+        matches!(&self.space, Some((_, Some(_))))
     }
 
     /// Use the current linked source joins for Offset.

@@ -1,0 +1,52 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BndLib: the box of a part of a torus holds all of it (W-280).
+
+The case: two pipes of diameter 0.1, bent outwards from feet 0.0996 apart, so that they
+overlap by 0.0004 there. Their union was one of the two, without a warning, where the one
+stood square to an axis.
+
+The cause: the box of a part of a torus was made of the tube circle's points at every 45
+degrees, with nothing for the arc between them. The arc leaves their chord by up to
+1 - cos(22.5 deg) = 0.076 of the tube's radius, here 0.0038. The thin piece of the one
+pipe's face that lies in the other began at y = 0.0487, its box at 0.0505, and the other
+pipe ends at 0.0500. So the piece was not asked for as one inside the other pipe
+(BOPAlgo_FillIn3DParts), that pipe was not split, and the union took the wrong faces.
+
+Now the point where the circle's tangents in two such neighbours meet is added for each
+arc between them. The arc lies in the triangle of the three, and so does all that it
+sweeps. The box of a torus that stands along the axes is the same as before: the added
+points lie on its sides. A tilted one, or a part of one, is wider by up to 0.076 of the
+tube's radius.
+
+It is for a torus whose tube does not reach its axis (the others have a way of their
+own, computeDegeneratedTorus) and for the plain box; BoxOptimal is not made of it.
+
+Tests, cases and measurements:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8281.
+
+diff --git a/src/ModelingData/TKGeomBase/BndLib/BndLib.cxx b/src/ModelingData/TKGeomBase/BndLib/BndLib.cxx
+--- a/src/ModelingData/TKGeomBase/BndLib/BndLib.cxx
++++ b/src/ModelingData/TKGeomBase/BndLib/BndLib.cxx
+@@ -1604,8 +1604,20 @@
+   for (int i = Fi1; i <= Fi2; ++i)
+   {
+     addTorusPoint(((i % 8) + 8) % 8);
+   }
+ 
++  // (W-280) Between two of those points the circle leaves their chord by up to
++  // 1 - cos(22.5 deg) = 0.076 of its radius, and the box did not hold the torus
++  // there. The arc lies within the triangle of the two and of the point where
++  // its tangents in them meet.
++  for (int i = Fi1; i < Fi2; ++i)
++  {
++    const double aV      = (i + 0.5) * (M_PI / 4.);
++    const double aRadius = Ra + Ri / THE_COS_PI8 * std::cos(aV);
++    const gp_Pnt aCenter(aLocXYZ + (Ri / THE_COS_PI8 * std::sin(aV)) * aZDir);
++    Compute(UMin, UMax, aRadius, aRadius, aXd, aYd, aCenter, B);
++  }
++
+   B.Enlarge(Tol);
+ }
+ 

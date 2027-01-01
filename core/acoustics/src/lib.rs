@@ -45,7 +45,7 @@ pub use air::{Air, REFERENCE_PRESSURE, decibels, frequencies, level, unwrapped_p
 pub use alignment::{Alignment, AlignmentKind, alignments};
 pub use cavity::{
     Absorber, AirFace, AirMesh, AirModes, Cavity, CavityChannel, CavityDriver, CavityInput,
-    CavityRadiator, CavityResponse, Meeting, Mouth, OpenMode, air_modes,
+    CavityRadiator, CavityResponse, Meeting, Mouth, OpenMode, Opening, air_modes,
 };
 pub use control::{Control, Progress};
 pub use curve::Curve;

@@ -53,6 +53,7 @@
 #include "carried_past.hpp"
 #include "face_select.hpp"
 #include "history.hpp"
+#include "mitcad/geometry/cancel.hpp"
 #include "mitcad/geometry/naming.hpp"
 #include "replace.hpp"
 #include "shell_cavity.hpp"
@@ -841,6 +842,7 @@ bool still(const gp_Trsf& motion) {
 // the edges between them and the faces that stay rebuilt where the
 // surfaces meet, the vertices where those edges meet.
 ShapePtr rebuilt(const Shape& body, const std::vector<int>& chosen, const gp_Trsf& motion) {
+  throw_if_cancelled();
   // (The faces and edges that do not change are shared with the result,
   // whose tolerances SameParameter may widen: a copy of the input's own.)
   const ShapePtr copy = detail::working_copy(body);
@@ -861,8 +863,11 @@ ShapePtr rebuilt(const Shape& body, const std::vector<int>& chosen, const gp_Trs
     throw std::runtime_error("the neighboring faces cannot follow the moved faces: the moved faces would "
                              "pass the far end of an edge beside them");
   }
+  // (OCCT's modifier, SameParameter and checker ask nothing themselves.)
+  throw_if_cancelled();
   free_grown_edges(result);
   BRepLib::SameParameter(result, kNear, true);
+  throw_if_cancelled();
   const BRepCheck_Analyzer analyzer(result, true, true);
   if (!analyzer.IsValid()) {
     // A face that stays whose new boundary crosses itself: the moved
@@ -966,6 +971,7 @@ ShapePtr stretched_feature(const Shape& body, const std::vector<int>& chosen, co
   };
   std::exception_ptr reason;
   for (const std::vector<int>& faces : detail::features_moving_with(body, chosen)) {
+    throw_if_cancelled();
     detail::FeatureRegion region;
     try {
       region = detail::feature_region(body, faces);
@@ -1114,6 +1120,9 @@ ShapePtr move_faces_rigidly(const std::string& feature, const Shape& body, const
     };
     const auto trimmed_or = [&](const std::exception_ptr& carried) -> ShapePtr {
       for (const ColumnWay& way : column_ways) {
+        // (A kernel step that a cancel stopped may fail in words of its own:
+        // no further way after it.)
+        throw_if_cancelled();
         std::string why;
         try {
           return unless_carried(detail::feature_trimmed_by_body(body, chosen, way.second, feature));
@@ -1172,6 +1181,7 @@ ShapePtr move_faces_rigidly(const std::string& feature, const Shape& body, const
       } catch (const std::exception&) {
         failure = std::current_exception();
       }
+      throw_if_cancelled();
       try {
         return unless_carried(detail::move_feature_faces(body, chosen, exact, feature));
       } catch (const detail::NotAFeature&) {
@@ -1201,6 +1211,7 @@ ShapePtr move_faces_rigidly(const std::string& feature, const Shape& body, const
       // (mitcad#3469): a hole's wall and chamfer moved away from a flat
       // that cut into the hole leave the wall a whole round and the flat a
       // small face below it.
+      throw_if_cancelled();
       try {
         return unless_carried(detail::move_through_region(body, chosen, {exact, 0.0}, feature));
       } catch (const Cancelled&) {
@@ -1233,6 +1244,7 @@ ShapePtr move_faces_rigidly(const std::string& feature, const Shape& body, const
     // what the faces around cannot do, mitcad#7151.)
     bool empties = false;
     const auto across = [&] {
+      throw_if_cancelled();
       try {
         return unless_carried(detail::move_planar_faces(body, chosen, *plane, exact.TranslationPart(), feature));
       } catch (const detail::WholeBodyRemoved&) {

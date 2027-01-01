@@ -39,7 +39,7 @@ its lower left corner.
 | `add_drawing` | `component` (uid or name; the root when left out), `name` (the next free `Drawing<n>`); the first sheet's `size`, `orientation`, `projection`, `title_block`, `units`, `annotations` ([A sheet's setup](#a-sheets-setup)) and `template` (its `size`, `projection`, `standard` and `dimension_color` when they are not given, [Drawing templates and revisions](#drawing-templates-and-revisions)); the drawing's `decimals`, `text_height`, `standard` and `dimension_color` ([Drawing settings](#drawing-settings)); `layout` (instead of an empty sheet: `export_drawing`'s fields without `path` and `format`, laid out as the export lays them out, its views placed by the layout's own projection; the root's drawings only; [Exporting drawings](#exporting-drawings)) | `drawing`, `name`, `component`, `sheets` (how many), `warnings`; undo step `Add Drawing1` |
 | `edit_drawing` | `drawing`, `name`, and the drawing's settings ([Drawing settings](#drawing-settings)): `decimals`, `text_height`, `standard`, `center_pattern`, `center_reach`, `letter_gap`, `sections_along_line`, `drag_box`, `extension_gap`, `decimal_separator`, `grid`, `snap_grid`, `label_height`, `paper_units`, `line_widths` with `thin_width`, `thick_width` and `extra_thick_width`, `length_display`, `fraction_precision`, `dimension_color`; a cut sheet takes its `name` only | `drawing`; undo step `Rename Drawing1` (a name alone) or `Edit Drawing1` |
 | `delete_drawing` | `drawing` (a drawing or a cut sheet) | `drawing`; undo step `Delete Drawing1` |
-| `add_drawing_sheet` | `drawing`, `sheet` (where it goes, from 0; the end when left out), `name` (the next free `Sheet<n>`), and the sheet's `size`, `orientation`, `projection`, `title_block`, `units`, `annotations` and `template`; what is left out is the last sheet's (its template and its title block's values too; not its views, linked views, text notes and what is drawn on it) | `drawing`, `sheet`; undo step `Add Sheet2 to Drawing1` |
+| `add_drawing_sheet` | `drawing`, `sheet` (where it goes, from 0; the end when left out), `name` (the next free `Sheet<n>`), and the sheet's `size`, `orientation`, `scale` ([The sheet's own scale](#the-sheets-own-scale)), `projection`, `title_block`, `units`, `annotations` and `template`; what is left out is the last sheet's (its template and its title block's values too; not its views, linked views, text notes and what is drawn on it) | `drawing`, `sheet`; undo step `Add Sheet2 to Drawing1` |
 | `delete_drawing_sheet` | `drawing`, `sheet`; refused for a drawing's last sheet | `drawing`, and `deleted`: the views on other sheets that came from the sheet's views and go with them, left out when there are none; undo step `Delete Sheet2 of Drawing1` |
 | `add_drawing_view` | `drawing`, `sheet` (0), `type` (`base`, `projected`, `section`, `detail`, `auxiliary`) and the fields of its type ([Views](#views)): a base view's `direction`, `camera`, `subject`, `frame`, `explode`; `parent` of the others; a projected view's `side` and `inherit_breaks`; an auxiliary view's `edge`; a section's `line` or `path` with `cut`, `flip`, `bounded`, `section_type`, `placement` and `hatch` ([Section views](#section-views)); a detail's `center` and `radius` ([Detail views](#detail-views)); `letter`; and for every view `at`, `scale`, `style`, `label`, `center_marks`, `retrieved_dimensions`, `model_annotations`, `thread_symbols` and `on_grid`. Refused on a cut sheet | `drawing`, `sheet`, `view` (its id); undo step `Add view 3 to Drawing1` |
 | `edit_drawing_view` | `drawing`, `view`, and what changes ([Views](#views)): `place` or `move`, `scale`, `style`, `label`, `label_offset`, `label_move`, `rotation`, `aligned`, `hidden`; a base view's `direction`, `camera`, `frame`, `subject`, `explode` and `warn_out_of_date`; a projected view's `side` and `inherit_breaks`; `letter`, `letter_move`, `letter_reset`; a section's `hatch`, `flip`, `bounded`, `depth` ([Section Depth](#section-depth)), `section_type`, `placement`, `line`, `path`, `cut`, `arrow_move` and `arrow_reset` ([Section views](#section-views)); a detail's `center` and `radius`; `breaks`, `add_break`, `edit_break` ([Breaks](#breaks)); `local_sections`, `add_local_section`, `edit_local_section`, `local_section_depth`, `remove_local_section` ([Local sections](#local-sections)); a Flat Pattern view's `bend_notes` and `flipped` ([Flat Pattern views](#flat-pattern-views)); `center_marks`, `retrieved_dimensions`, `model_annotations`, `thread_symbols`; `hide_placements`, `show_placements`, `in_views`, `hidden_placements` ([Bodies and components hidden in a view](#bodies-and-components-hidden-in-a-view)). A cut sheet's part takes `place`, `move` and `rotation` only, a linked drawing view `place`, `move`, `scale` and `hidden` only | `drawing`; undo step `Move view 3 of Drawing1` (a move alone) or `Edit view 3 of Drawing1` (other steps are named where their fields are described) |
@@ -250,6 +250,7 @@ unset, where a default is named). Every change is one undo step
 | `paper_units` | a length unit; `null` or `""` none | Paper Units ([below](#paper-units)) |
 | `line_widths` | `iso_128` (0.18, 0.35, 0.7 mm; the default), `asme_y14_2` (ASME Y14.2's thin 0.3 and thick 0.6 mm; the standard has no extra-thick width, so MitCad's own 1.2 mm, twice the thick line), `custom` with `thin_width`, `thick_width`, `extra_thick_width` (paper mm, 0.05 to 2, refused in words outside; `null` ISO 128's; kept while another set is chosen) | Line Widths: the widths of every narrow, wide and extra wide line of the drawing; hatching (0.13) and the frame (0.5) keep theirs, and `standard` does not change them. The `drawing` query answers `line_widths`, the three Custom widths and `widths` (the three it draws with). What follows them: *Line Widths* in [drawing-annotations.md](drawing-annotations.md) |
 | `length_display`, `fraction_precision` | `decimal` (the default), `fractional_inches`, `feet_inches`; 2, 4, 8, 16, 32 or 64 (`null` and left out: 64; another refused: `a fraction precision is 1/2, 1/4, 1/8, 1/16, 1/32 or 1/64 inch`) | Length Display and Fraction Precision: how every sheet whose units are `in` or `ft` writes lengths (`drawing::Units::for_drawing`; a metric sheet stays decimal); the `drawing` query answers both (`fraction_precision` always a number). What follows them: *Fractional inches* in [drawing-annotations.md](drawing-annotations.md) |
+| `alternate_units` | `fractional_inches`, `feet_inches`, `mm`, `cm`, `m`, `in`, `ft`; `null`: off (the default) | Alternate Units: the length of every dimension (linear, aligned, ordinate, radius, diameter, those retrieved from sketches too) written a second time in this unit, `25.4 mm / 1 in`, a fraction at the drawing's Fraction Precision; a dimension's own `format.alternate_units` wins, `off` for none. Not for angles, a Replace Value text, Limits or a thread's designation. How it is written: *A dimension's value* in [drawing-annotations.md](drawing-annotations.md#a-dimensions-value) |
 | `dimension_color` | `red`, `yellow`, `green`, `cyan`, `blue`, `magenta`, `gray`; `null` none | New Dimension Color: the `color` a dimension (`linear`, `angle`, `radius`, `diameter`, `ordinate`) added without its own is stored with; dimensions there keep theirs, and every other annotation, a hole callout too, stays Auto. `null`: new dimensions are Auto. *New dimensions' colour* in [drawing-annotations.md](drawing-annotations.md#colours-letters-and-hidden-annotations) |
 
 ```json
@@ -258,6 +259,7 @@ unset, where a default is named). Every change is one undo step
 {"cmd": "edit_drawing", "drawing": "D1", "paper_units": "in"}
 {"cmd": "edit_drawing", "drawing": "D1", "paper_units": null}
 {"cmd": "edit_drawing", "drawing": "D1", "dimension_color": "blue"}
+{"cmd": "edit_drawing", "drawing": "D1", "alternate_units": "in"}
 ```
 
 A value out of its range or not one of its values is refused in words.
@@ -630,6 +632,7 @@ the sheet is drawn, so the block follows the design:
 | `drawing` | the drawing's name |
 | `number` | the sheet's drawing number, else the component's part number |
 | `part_number`, `description` | the component's properties `Part number`, `Description`; a description without one is `Summary/Comments`, the component's, else the design's |
+| `part_name`, `sheet_part_number` | the name and the property `Part number` of the component the sheet's views show ([The component a sheet shows](#the-component-a-sheet-shows)); a property so named goes first |
 | `material` | the component's property `Material`, else the materials of the bodies it shows, each once: a body without its own takes the nearest default up its path from the component, then the component's and those above it where it is first placed, then the root's |
 | `mass` | the component's property `Mass` (stored or its library's, not the one worked out), else the bodies the component shows, each where it is placed: their volumes (kept by shape version) times their materials' densities, in the design's mass unit |
 | `author` | the sheet's (`title_block.author`), else the property `Author`, else the design's summary's `Summary/Author` |
@@ -640,6 +643,29 @@ the sheet is drawn, so the block follows the design:
 | `revision` | the latest revision's letter, `-` before the first |
 | `param:Name` | the design's parameter `Name` (`120 mm`, `15°`, a text parameter's text), the reference itself when the design has none ([Parameters in drawings' texts](parameters.md)) |
 | any other | a property of the drawing's component, `Key` or `Set/Key` (empty without one) |
+
+#### The component a sheet shows
+
+`{part_name}` and `{sheet_part_number}` follow the sheet, where `{name}` and
+`{part_number}` are the drawing's component's on every sheet. Each view of
+the sheet that is not hidden shows a component by the rule of its notes'
+properties ([Properties in drawings' notes and
+texts](parameters.md#properties-in-drawings-notes-and-texts), `view_component`):
+an occurrence's, the one that holds every body of the view or Flat Pattern,
+the drawing's for the whole; a derived view its base view's. When all show
+the same component, in whichever occurrences, the two names are its name (the
+drawing's component's as `{name}`) and its `Part number`, empty without one.
+They are empty when the views show different components, when one cannot be
+told (a view that is not drawn; a view of a linked design's drawing) and on a
+sheet without views. A value of that name of the sheet, the template's own
+property or the drawing's component's property goes first, as for any other
+name: designs and templates could have one before the names came. Such a
+property of a template or a sheet is kept and edited; `edit_drawing_title_block`
+adds none. Notes and texts show the same values.
+
+Code: `sheet_component` and `title_lookup` (`drawing_templates.rs`),
+`SHEET_COMPONENT_NAMES` (`template_def.rs`). Tests:
+`core/model-tests/drawing/src/sheet_part_names_8131_tests.rs`.
 
 **Choosing a template.** `add_drawing`, `add_drawing_sheet` and
 `edit_drawing_sheet` take `template`: a built-in one's id (`iso`, `ansi`,
@@ -1883,8 +1909,8 @@ it), each `{"view", "type", "parent", "letter", "label", "hidden",
 definition alone (nothing is projected). `views` is the count. `items`
 are the sheet's own items, on no view, in the order they
 were made, each `{"annotation", "type"}` with the `drawing` query's type:
-its text notes (`text`), surface finish symbols (`finish`) and custom
-tables (`custom_table`); what is drawn on it (`line`, `arc`, `text`,
+its text notes (`text`), surface finish symbols (`finish`), custom tables
+(`custom_table`) and parameter tables (`parameter_table`); what is drawn on it (`line`, `arc`, `text`,
 `hatch`), a circle an `arc` with `"circle": true`, a rectangle one item
 `"type": "rectangle"` whose `sides` are the numbers of its four lines and
 whose `annotation` is the first of them, as long as it has all four; and
@@ -3858,7 +3884,8 @@ components placed by occurrences.
   the view to project, so the weld keeps its outline (`feature_inputs`'
   `weld.bead`: polylines in the first part's coordinates: each corner of a
   weld's section carried along it, but the corner on the joint edge, which
-  is the part's own edge; the section at each end of a weld, not where a
+  is the part's own edge, and those the bead itself covers; the highest place
+  of a convex face; the section at each end of a weld, not where a
   corner's wrap goes on or the weld closes round; the corners' wraps; the
   spots' circles), and every view that shows the first part draws it,
   placed as that part is: with the visible pen where it is seen, dashed
@@ -3926,7 +3953,7 @@ are drawn as [Lines of a view](#lines-of-a-view) says.
 | `hidden_lines` | false | hidden edges dashed (not in the section views; the isometric view is laid out without them, [Hidden edges in isometric views](#hidden-edges-in-isometric-views)) |
 | `tangent_edges` | false | edges between faces that meet smoothly, thin |
 | `dimensions` | true | the width and height of each orthographic view, and one callout per hole size (`4x Ø6.6 THRU`, `CBORE Ø11 DEPTH 6.8`, a tapped hole by its thread; a thread along part of the wall with its own depth and the drill's size and depth on the line below, `M6x1 10` then `Ø4.92 15`) |
-| `sketch_dimensions` | false | the distances, lengths, radii and diameters of the sketches whose plane faces a view square on, in that view |
+| `sketch_dimensions` | false | the distances, lengths, radii and diameters of the sketches whose plane faces a view square on, in that view; distances from a line and linear diameters only with a tolerance ([which kinds](sketch-constraints.md#tolerances-of-dimensions)) |
 | `hole_table` | true | the holes each view shows end on, tagged per view (`A1`, `A2`, … `B1`), with X and Y from the view's lower left corner, size, depth and thread |
 | `units` | the design's length unit | the unit of the values (`mm`, `in`, …), and of a DXF file's coordinates: the sheet in that unit of paper ([DXF units](import-export.md)); with `drawing` only the DXF file's unit (each sheet's own, else the design's, when left out) |
 | `title` | `Untitled` | the design's name in the title block |
@@ -4065,8 +4092,10 @@ component's folders say ([The eyes of a component's folders](app-and-agents.md))
 **Once on a sheet.** A model annotation is drawn in the first view of the
 sheet (in the sheet's order) that brings it in, and not in the views
 after it; so is each sketch dimension a view retrieves (each placement
-of it once). One kept as the drawing's own (below) is not brought into
-any view of that sheet.
+of it once), with its own
+[tolerance](sketch-constraints.md#tolerances-of-dimensions) written as an
+annotation's in every export. One kept as the drawing's own (below) is
+not brought into any view of that sheet.
 
 The `drawing` query's sheet asked for lists them as `model_items`:
 `{"view", "name", "kind"` (the model's), `"type"` (the drawing's type
@@ -5875,8 +5904,42 @@ first view's that is not a linked drawing's): what the title block's
   scale is the sheet's keeps the scale it had, as its own. When another
   view becomes it, the followers take that one's.
 - **Without `scale`** `add_drawing_view` works as before: a base view fits
-  the sheet. The application's tools send `"sheet"` on a sheet that has a
-  base view.
+  the sheet, but the first one of a sheet with a scale of its own takes that
+  (below). The application's tools send `"sheet"` on a sheet that has a
+  base view or a scale of its own.
+
+### The sheet's own scale
+
+A sheet can have a scale before it has a view: `scale` of
+`add_drawing_sheet` and `edit_drawing_sheet`, a ratio, a number or an
+architectural scale as a view's.
+
+```json
+{"cmd": "add_drawing_sheet", "drawing": "D1", "size": "A3", "orientation": "portrait", "scale": "1:2"}
+{"cmd": "edit_drawing_sheet", "drawing": "D1", "sheet": 1, "size": "A4", "orientation": "landscape", "scale": "1:5"}
+```
+
+- **On a sheet without views** it is kept, in the file too, and is what the
+  title block's `{scale}`, the notes and the query's `scale` say. The first
+  base view takes it as its own, with `"scale": "sheet"` or without a
+  `scale` (a Flat Pattern's too; a model space view with `"sheet"`); any
+  other `scale`, `"fit"` among them, is that view's and then the sheet's.
+- **On a sheet with views** it goes to the view whose scale is the sheet's
+  and so to those that follow it, in the command's one undo step; a view at a
+  scale of its own keeps it. Refused where that view is a model space view
+  with Display Locked, or a revolved cross-section.
+- **`"fit"`** chooses none: the first base view fits the sheet, as on a sheet
+  that never had one. Refused on a sheet with views.
+- **Once chosen it keeps up** with the view that gives the sheet's scale, so
+  that a sheet whose views are all deleted stays at its last scale, and a
+  sheet added after it starts at that.
+- **The query.** A sheet's `chosen_scale` is `{"scale": 0.5, "scale_text":
+  "1:2"}`, `null` where none was chosen.
+
+In the file it is the sheet's `"chosen_scale": {"scale": 0.5}`, with
+`notation` for an architectural scale, left out where none was chosen. Code:
+`DrawingSheet::choose_scale` and `first_base_scale`, `scale_sheet` in
+`core/model-api/src/drawings.rs`.
 
 **The scale in a view's label.** A view whose scale is not the sheet's says
 it under the view: `SCALE 1:2`, or after the name its kind gives it,

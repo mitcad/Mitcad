@@ -35,7 +35,6 @@
 // Cancelled while it runs, the 2 mm shell stops.
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -319,14 +318,14 @@ void check_wall(double thickness) {
   spec.faces = {g::face_name(kLoft, "start", kBlunt)};
   spec.inside = thickness;
   spec.tangent_chain = true;
-  const auto started = std::chrono::steady_clock::now();
+  const auto started = mitcad::test_time::WorkClock::now();
   g::ShapePtr shell;
   try {
     shell = g::shell("F9", *loft, spec);
   } catch (const std::exception& error) {
     std::printf("a wall of %g mm: refused: %s\n", thickness, error.what());
   }
-  const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+  const double took = (mitcad::test_time::WorkClock::now() - started).count();
   std::printf("a wall of %g mm: %s in %.1f s\n", thickness, shell ? "built" : "not built", took);
   CHECK(mitcad::test_time::within(took, kSeconds, "the shell"));
   CHECK(near(volume_of(loft->occt()), before, 1.0e-9));
@@ -429,20 +428,16 @@ void check_between_moved_faces(double thickness) {
 // A source that asks the shell to stop once `seconds` have passed.
 class StopAfter final : public g::CancelSource {
 public:
-  explicit StopAfter(double seconds)
-      : m_until(std::chrono::steady_clock::now() +
-                std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-                    std::chrono::duration<double>(seconds))) {}
+  explicit StopAfter(double seconds) : m_seconds(seconds) {}
 
-  bool cancel_requested() const noexcept override { return std::chrono::steady_clock::now() >= m_until; }
+  bool cancel_requested() const noexcept override { return since() >= 0.0; }
 
   // The seconds since it asked.
-  double since() const {
-    return std::chrono::duration<double>(std::chrono::steady_clock::now() - m_until).count();
-  }
+  double since() const noexcept { return (mitcad::test_time::WorkClock::now() - m_made).count() - m_seconds; }
 
 private:
-  std::chrono::steady_clock::time_point m_until;
+  mitcad::test_time::WorkClock::time_point m_made = mitcad::test_time::WorkClock::now();
+  double m_seconds;
 };
 
 // The time a cancelled shell may take to stop (s). The kernel looks for a

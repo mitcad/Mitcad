@@ -72,6 +72,36 @@ rested on an edge that leaves one of the rounded edge's end vertices:
 - The piece then stands as a walk that left its faces across those edges,
   and the corners cut the blend with the faces at the ends as before.
 
+An analytic rounding (between two planes, between a plane and a cylinder along
+it, or along a circle) is not walked (W-291). `PerformSetOfKPart` cuts such a
+blend at the borders of its faces and asks for the solid's face beyond, which
+the surfaces run on do not have: `SearchFace` throws, and the step found
+nothing. The blend is computed from the two faces themselves instead
+(`ChFiKPart_ComputeData::Compute`), and its contacts, whole lines or circles,
+are cut in the faces as the walk's are. It has no reach past which it is
+refused. It is refused, as a walk is, where a contact does not run through its
+face in one stretch: a disc's rim of radius 12, 2.2 long between ends at 60
+degrees. By its equations the contact's circle leaves the top 25 degrees round
+and comes back into it at 53, before the part ends at 57.
+
+The walk past the ends is made only where it can succeed (mitcad#8043). It
+costs little on an edge as short as the ones above (2 to 8 ms) and 4 s on the
+bent guide of a fin's top (port test 3056: 5.33 long, radius 2), where the top
+is narrower than the ball and never touched. Both contacts of a section lie in
+the section's plane, so a contact crosses an edge at a place along the guide
+where that plane holds a point of the edge. `ChFi3d_PlacesOnGuide` takes the
+least and greatest place of each edge that the two faces have with the faces
+at the ends, and `ChFi3d_EndsPassEachOther` looks for four places that follow
+each other, the blend's 3d tolerance apart: into the one face, out of it, and
+only then into and out of the other. Without them there are no separate
+stretches, and the rounding is as before without the walk.
+
+The length of the edge beside the radius is no such limit. Between two
+parallel ends that slant by an angle a from the edge's square section, from
+the one face to the other of a square edge, the contacts miss each other up to
+a length of the radius times the square root of 2 times tan(a): 2.66 radii at
+62 degrees, and more on a steeper slant.
+
 The rounding is as before where a contact does not run so, or where some
 section has both contacts in the faces (the walk then failed for another
 reason). A walk that touched both faces, or rested on an edge that leaves no

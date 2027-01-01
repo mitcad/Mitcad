@@ -60,11 +60,13 @@
 // that span, which hold the same sum, and the piece is evaluated there only.
 //
 // The integral of such a large B-spline face is kept (kept_integrals.hpp,
-// mitcad#7336) and used again for the same face in the next body.
+// mitcad#7336) and used again for the same face in the next body, also for
+// one that a rigid motion placed elsewhere (face_sums, mitcad#8151).
 
 #include "face_integral.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -78,6 +80,7 @@
 #include <BRepAdaptor_Surface.hxx>
 #include <BndLib_Add2dCurve.hxx>
 #include <Bnd_Box2d.hxx>
+#include <BRep_TFace.hxx>
 #include <BRep_Tool.hxx>
 #include <Geom2dAdaptor_Curve.hxx>
 #include <Geom2d_BSplineCurve.hxx>
@@ -109,8 +112,10 @@
 #include <gp_Dir2d.hxx>
 #include <gp_Mat.hxx>
 #include <gp_Pnt2d.hxx>
+#include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 #include <gp_Vec2d.hxx>
+#include <gp_XYZ.hxx>
 #include <math.hxx>
 #include <math_Vector.hxx>
 
@@ -119,6 +124,8 @@
 namespace mitcad::analysis::detail {
 
 namespace {
+
+std::atomic<std::size_t> integrated_curves{0}; // curves_integrated()
 
 constexpr double kPi = 3.14159265358979323846;
 // The longest piece of an angle parameter: an eighth of a turn, where 8
@@ -168,7 +175,7 @@ constexpr std::size_t kLeastGain = 4;
 constexpr double kResolved = 1e-9;
 // The surface points a face's integral takes, one boundary point after
 // another, before it is kept for the next body (kept_integrals.hpp).
-constexpr std::size_t kKeptEvaluations = 100000;
+constexpr std::size_t kKeptEvaluations = 10000;
 // The pieces across a face, of 8 to 30 surface points each, between two
 // questions whether to stop: under a millisecond on a B-spline surface.
 constexpr std::size_t kAskEvery = 64;
@@ -1343,18 +1350,63 @@ private:
   mutable std::size_t pieces_taken_ = 0;
 };
 
+// The sums along the axes that `turn` turns the present ones onto.
+Sums turned(const Sums& s, const gp_Mat& turn) {
+  gp_XYZ first(s.x, s.y, s.z);
+  first.Multiply(turn);
+  const gp_Mat second = turn * gp_Mat(s.xx, s.xy, s.xz, s.xy, s.yy, s.yz, s.xz, s.yz, s.zz) * turn.Transposed();
+  Sums out;
+  out.m = s.m;
+  out.x = first.X();
+  out.y = first.Y();
+  out.z = first.Z();
+  out.xx = second.Value(1, 1);
+  out.yy = second.Value(2, 2);
+  out.zz = second.Value(3, 3);
+  out.xy = second.Value(1, 2);
+  out.xz = second.Value(1, 3);
+  out.yz = second.Value(2, 3);
+  return out;
+}
+
+// A face where its surface lies, and the rigid motion from there to where the
+// face stands.
+struct FaceAtSurface {
+  TopoDS_Face face;
+  gp_Trsf motion;
+};
+
+// Empty for a face that stands where its surface lies, and for one mirrored or
+// scaled from there.
+std::optional<FaceAtSurface> at_its_surface(const TopoDS_Face& face) {
+  // (The scale of a rotation read from a matrix is 1 but for rounding.)
+  constexpr double kNoScale = 1e-14;
+  TopLoc_Location location;
+  if (BRep_Tool::Surface(face, location).IsNull() || location.IsIdentity()) {
+    return std::nullopt;
+  }
+  FaceAtSurface out;
+  out.motion = location.Transformation();
+  const occ::handle<BRep_TFace> own = occ::down_cast<BRep_TFace>(face.TShape());
+  if (own.IsNull() || out.motion.IsNegative() || std::abs(out.motion.ScaleFactor() - 1.0) > kNoScale) {
+    return std::nullopt;
+  }
+  out.face = TopoDS::Face(face.Located(own->Location().Inverted()));
+  BRep_Tool::Surface(out.face, location);
+  if (!location.IsIdentity()) {
+    return std::nullopt;
+  }
+  return out;
+}
+
 // The face's sums about `at` of the integrands wanted: from the integral
-// kept of the same face, where there is one. A large face's is made about a
+// kept under the key, where there is one. A large face's is made about a
 // point of its own and moved to `at` whether it was kept or not, so that it
 // is the same to the last bit both ways. Empty for a face reaching to
 // infinity.
-std::optional<Pair> face_sums(const TopoDS_Face& face, const gp_Pnt& at, bool volume, bool surface, IntegralCost* cost,
-                              Across across, const StopAsked* stop = nullptr) {
+std::optional<Pair> sums_by_key(const TopoDS_Face& face, std::optional<FaceKey> key, const gp_Pnt& at, bool volume,
+                                bool surface, IntegralCost* cost, Across across, const StopAsked* stop) {
   const bool reversed = face.Orientation() == TopAbs_REVERSED;
-  std::optional<FaceKey> key;
-  if (across == Across::Auto) {
-    key = face_key(face);
-  }
   if (key) {
     if (const std::shared_ptr<const KeptIntegral> kept = kept_integral(*key)) {
       if (cost != nullptr) {
@@ -1370,6 +1422,7 @@ std::optional<Pair> face_sums(const TopoDS_Face& face, const gp_Pnt& at, bool vo
   }
   integrator.stop_on(stop);
   integrator.lay_out();
+  integrated_curves.fetch_add(integrator.cost().curves, std::memory_order_relaxed);
   if (key && integrator.evaluations_ahead() >= kKeptEvaluations) {
     const std::shared_ptr<const KeptIntegral> own = integrator.settled_on_its_own();
     if (cost != nullptr) {
@@ -1381,6 +1434,31 @@ std::optional<Pair> face_sums(const TopoDS_Face& face, const gp_Pnt& at, bool vo
   const Pair total = integrator.settled();
   if (cost != nullptr) {
     *cost = integrator.cost();
+  }
+  return total;
+}
+
+// The same with the face's key, where it has one. A face that a rigid motion
+// took from where its surface lies is looked for, and integrated, back there,
+// and its sums are turned: so the copies of a body by location (a pattern's 63
+// turned rings of some 160 spline faces, mitcad#8151) find each other's
+// integrals, where each copy's faces were integrated anew.
+std::optional<Pair> face_sums(const TopoDS_Face& face, const gp_Pnt& at, bool volume, bool surface, IntegralCost* cost,
+                              Across across, const StopAsked* stop = nullptr) {
+  if (across != Across::Auto) {
+    return sums_by_key(face, std::nullopt, at, volume, surface, cost, across, stop);
+  }
+  const std::optional<FaceAtSurface> back = at_its_surface(face);
+  std::optional<FaceKey> key = face_key(back ? back->face : face);
+  if (!back || !key) {
+    return sums_by_key(face, std::move(key), at, volume, surface, cost, across, stop);
+  }
+  std::optional<Pair> total = sums_by_key(back->face, std::move(key), at.Transformed(back->motion.Inverted()), volume,
+                                          surface, cost, across, stop);
+  if (total) {
+    const gp_Mat turn = back->motion.HVectorialPart();
+    total->volume = turned(total->volume, turn);
+    total->surface = turned(total->surface, turn);
   }
   return total;
 }
@@ -1428,3 +1506,9 @@ std::optional<double> quick_area(const TopoDS_Face& face) {
 }
 
 } // namespace mitcad::analysis::detail
+
+namespace mitcad::analysis {
+
+std::size_t curves_integrated() { return detail::integrated_curves.load(std::memory_order_relaxed); }
+
+} // namespace mitcad::analysis

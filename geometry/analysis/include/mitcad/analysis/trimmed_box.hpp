@@ -21,6 +21,7 @@
 // measure) box a face OCCT's optimal box fails on the same way; the
 // geometry library's `mitcad/geometry/trimmed_box.hpp` names these.
 
+#include <cstddef>
 #include <functional>
 
 #include <Bnd_Box.hxx>
@@ -49,9 +50,10 @@ Bnd_Box trimmed_face_box(const TopoDS_Face& face);
 // optimal boxes of the edges not in faces and the vertices not in edges,
 // as BRepBndLib::AddOptimal(shape, box, false, false) adds them. Void for a
 // shape whose faces have no surfaces (a mesh body: its triangulation's box
-// is the caller's). A face whose quick box (box_holds_face) lies inside the
-// box of the faces measured before it cannot widen that box and is not
-// measured (mitcad#6594); `measured`, when given, is set to the number of
+// is the caller's). A face whose quick box (of its edges' and its surface's
+// poles, or measured at once where they are analytic) lies inside the box of
+// the faces measured before it cannot widen that box and is not measured
+// (mitcad#6594; a tie within 1e-8 counts as inside); `measured`, when given, is set to the number of
 // faces that were. `stop`, when given, is asked before each face, from the
 // worker threads too: once it says yes no more faces are measured and the
 // box is not the shape's (mitcad#7744); the caller throws it away.
@@ -63,5 +65,9 @@ Bnd_Box trimmed_box(const TopoDS_Shape& shape, int* measured = nullptr, const st
 // edges' curves, are the curves' or surfaces' own or those of their poles;
 // others are sampled. False for a face without a surface.
 bool box_holds_face(const TopoDS_Face& face);
+
+// How many faces trimmed_face_box has boxed since the program started: for
+// tests that a placed body is boxed once (mitcad#8051).
+std::size_t faces_boxed();
 
 } // namespace mitcad::analysis

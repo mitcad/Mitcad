@@ -7,7 +7,9 @@ Every fastener's picture is rendered with Mitcad's own renderer
 turned so that its axis (the head's side up) is Z, a three-quarter view
 from the front right and above, the same environment, no ground, the
 render's transparent pixels laid over the picker tiles' background, and
-the part cropped to fill the tile. The setup is STUDIO below: a rebuilt
+the part cropped to fill the tile. A light part, which would be nearly
+white on that background, gets softer lights than a dark one, by a fixed
+rule (mitcad#8140, stands_out). The setup is STUDIO below: a rebuilt
 library gives the same pictures, and a picture whose part and setup did
 not change is kept (its PNG carries the key it was made from).
 
@@ -44,7 +46,7 @@ MAX_BYTES = 512 << 10
 # The one studio setup of every fastener's picture. Changing anything
 # here renders every picture again (the key below includes it).
 STUDIO = {
-    "version": 3,
+    "version": 4,
     # Cycles' path tracing: samples per pixel, denoised once at the end;
     # no time limit, so that a slow machine renders the same picture. The
     # render worker leaves Cycles' integrator seed at its default (0), so
@@ -55,10 +57,10 @@ STUDIO = {
     # The environment of the render settings (reference/app-and-agents.md "Render
     # settings"): the default studio's soft key, fill and top lights in
     # light grey surroundings, which the metals reflect, twice as strong
-    # as the default and a quarter stop brighter, so that zinc plating is
-    # a light grey; no ground (the parts float on the tile), the neutral
-    # view transform (base colours as they are, highlights compressed
-    # rather than clipped).
+    # as the default and a quarter stop brighter, so that a dark part
+    # shows its shape (a light one gets less, `light_component` below); no
+    # ground (the parts float on the tile), the neutral view transform
+    # (base colours as they are, highlights compressed rather than clipped).
     "environment": {"preset": "studio", "strength": 2.0, "rotation": 0.0},
     "ground": {"shadows": False},
     "film": {"exposure": 0.25, "view_transform": "neutral"},
@@ -87,6 +89,21 @@ STUDIO = {
         {"name": "Top", "normal": {"azimuth": -30.0, "elevation": 78.0}, "distance": 4.0, "size": [1.0, 1.0],
          "irradiance": 1.5},
     ],
+    # A light component stands out from the light background in softer
+    # lights (mitcad#8140): in those above, a face of zinc plating or light
+    # paint that looks up is as light as the background. The rule is about
+    # the component's picture in the lights above (`standing`): when its
+    # median contrast against the background is less than `median`, or less
+    # than `dark` with more than the share `most` of its pixels under the
+    # contrast `faint`, it is rendered again with the environment's
+    # `strength`, the film's `exposure` and the softboxes' irradiance times
+    # `softboxes`. A component whose median is `dark` or more, which would
+    # lose its shape in these, keeps its first picture however many faint
+    # pixels it has: they are the softboxes that a glossy metal mirrors. Nor
+    # is one that stands out by both limits made darker: a zinc plated wood
+    # screw (2.2, 18 % faint) looks like dark steel in the softer lights.
+    "light_component": {"median": 2.0, "dark": 3.0, "faint": 1.3, "most": 0.2,
+                        "strength": 1.0, "exposure": 0.0, "softboxes": 0.5},
     # The camera, in the part's frame after its axis is turned to +Z (the
     # head's side up): from the front right (azimuth from -Y towards +X)
     # and above (elevation over the XY plane), `distance` times the part's
@@ -816,6 +833,46 @@ def content(data, background=BACKGROUND, threshold=12, inset=2):
             "dark": dark, "bright": bright, "luma": lumas}
 
 
+def _relative_luminance(colour):
+    """The relative luminance (0..1, linear light) of an sRGB colour."""
+    linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in (c / 255.0 for c in colour)]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def standing(data, background=BACKGROUND):
+    """How a preview's part stands out from the background: (the median of
+    its pixels' contrast ratios against it, 1 to 21; the share of them
+    under STUDIO's `faint`, hardly told from it). The part is every pixel
+    that is not the background's colour: that is slightly blue, so a white
+    or grey face is told from it however light it is. The outermost pixels,
+    blended with the background, do not count, unless the part is so thin
+    that it has no others."""
+    width, height, rows = read_png(data)
+    ground = _relative_luminance(background)
+    part = [[max(abs(row[4 * x + c] - background[c]) for c in range(3)) > 1 for x in range(width)] for row in rows]
+    faint = STUDIO["light_component"]["faint"]
+    for inset in (1, 0):
+        ratios = []
+        for y in range(inset, height - inset):
+            for x in range(inset, width - inset):
+                if all(part[v][u] for v in range(y - inset, y + inset + 1) for u in range(x - inset, x + inset + 1)):
+                    own = _relative_luminance(rows[y][4 * x:4 * x + 3])
+                    ratios.append((max(own, ground) + 0.05) / (min(own, ground) + 0.05))
+        if ratios:
+            ratios.sort()
+            return ratios[len(ratios) // 2], sum(1 for r in ratios if r < faint) / len(ratios)
+    return 1.0, 1.0
+
+
+def stands_out(data):
+    """Whether a part's picture in the studio's first lights is kept: the
+    rule of STUDIO's `light_component`. The faint pixels of a dark part, the
+    lights that it mirrors, do not count."""
+    rule = STUDIO["light_component"]
+    median, faint = standing(data)
+    return median >= rule["dark"] or (median >= rule["median"] and faint <= rule["most"])
+
+
 # A part framed by a standard view (mitcad#4275) spans at least this share
 # of the picture's width or height. `mitcad-cli render --view iso` fits the
 # bodies' bounding sphere (diameter D, at most sqrt(3) times the box's
@@ -955,6 +1012,26 @@ def set_up(cli, design, scratch, setup):
     return copy
 
 
+def lighting_commands(lights, light=False):
+    """The commands that light the staged part: the studio's settings and
+    its softboxes `lights` (studio_lights), or the softer ones of a `light`
+    component (STUDIO's `light_component`)."""
+    environment, film, softboxes = STUDIO["environment"], STUDIO["film"], 1.0
+    if light:
+        softer = STUDIO["light_component"]
+        environment = dict(environment, strength=softer["strength"])
+        film = dict(film, exposure=softer["exposure"])
+        softboxes = softer["softboxes"]
+    settings = {"cmd": "set_render_settings",
+                "environment": environment,
+                "background": {"mode": "color", "color": [c / 255.0 for c in BACKGROUND]},
+                "ground": STUDIO["ground"], "film": film,
+                "output": {"width": RENDER_SIZE, "height": RENDER_SIZE, "aspect": "fixed",
+                           "samples": STUDIO["samples"], "time_limit": 0, "denoise": STUDIO["denoise"],
+                           "transparent": True, "format": "png"}}
+    return [settings] + [dict(command, power=command["power"] * softboxes) for command in lights]
+
+
 def render_preview(cli, design, scratch, worker=None, up=None, old=None, force=False, threads=None, setup=None):
     """The design's picture in the studio: (PNG bytes, "rendered",
     "rendered without its thread (why)" or "kept"). `old` is the
@@ -965,8 +1042,10 @@ def render_preview(cli, design, scratch, worker=None, up=None, old=None, force=F
     the rendered copy only, each of those features is made modelled (the
     same faces, size, length and chamfer, on the faces as the part has
     them), so that the picture shows the thread's profile. `setup`: the
-    commands run on the copy first (a long rod's length). Raises
-    PreviewError when the render fails."""
+    commands run on the copy first (a long rod's length). A light part,
+    whose picture does not stand out from the background, is rendered again
+    in softer lights (stands_out). Raises PreviewError when the render
+    fails."""
     key = preview_key(design, up, [modelled(t) for t in threads or []], setup)
     if not force and old is not None and png_text(old) == key:
         return old, "kept"
@@ -978,42 +1057,40 @@ def render_preview(cli, design, scratch, worker=None, up=None, old=None, force=F
     move, view, lights = studio_view(placed_bodies(report), up)
     commands, names, missing = modelling(report, threads)
     commands += turn_commands(report, move)
-    commands.append({"cmd": "set_render_settings",
-                     "environment": STUDIO["environment"],
-                     "background": {"mode": "color", "color": [c / 255.0 for c in BACKGROUND]},
-                     "ground": STUDIO["ground"], "film": STUDIO["film"],
-                     "output": {"width": RENDER_SIZE, "height": RENDER_SIZE, "aspect": "fixed",
-                                "samples": STUDIO["samples"], "time_limit": 0, "denoise": STUDIO["denoise"],
-                                "transparent": True, "format": "png"}})
-    commands += lights
     commands.append(dict(view, cmd="add_named_view", name="Preview", replace=True))
-    work = tempfile.mkdtemp(prefix="preview-", dir=scratch)
-    staged = os.path.join(work, "staged.mitcad")
-    image = os.path.join(work, "render.png")
-    try:
-        # Its report is kept: the staged design is not opened again to see
-        # whether its threads were made (mitcad#7628).
-        run_commands(cli, commands, staged, work, name="studio", design=design)
-    except PreviewError as e:
-        raise PreviewError(f"the studio could not be set up: {e}")
-    how = "rendered"
-    if threads:
-        # A thread the copy could not model leaves the shank plain.
-        failed = missing + failed_features(design_report(cli, staged), names)
-        if failed:
-            how = f"rendered without its thread ({'; '.join(failed)})"
-    result = run([cli, "render", staged, "-o", image, "--view", "Preview", "--size", f"{RENDER_SIZE}x{RENDER_SIZE}",
-                  "--samples", str(STUDIO["samples"]), "--transparent", "--format", "png"]
-                 + ([] if STUDIO["denoise"] else ["--no-denoise"]) + worker_arguments(worker))
-    _REPORTS.pop(os.path.abspath(staged), None)
-    if result.returncode != 0 or not os.path.isfile(image):
-        raise PreviewError(f"mitcad-cli render failed: {tail(result)}")
-    with open(image, "rb") as f:
-        width, height, rows = read_png(f.read())
-    pixels = tile(width, height, rows)
-    if pixels is None:
-        raise PreviewError("the render shows nothing")
-    data = write_png(PREVIEW_SIZE, PREVIEW_SIZE, pixels, key)
+
+    def shot(light):
+        work = tempfile.mkdtemp(prefix="preview-", dir=scratch)
+        staged = os.path.join(work, "staged.mitcad")
+        image = os.path.join(work, "render.png")
+        try:
+            # Its report is kept: the staged design is not opened again to see
+            # whether its threads were made (mitcad#7628).
+            run_commands(cli, commands + lighting_commands(lights, light), staged, work, name="studio", design=design)
+        except PreviewError as e:
+            raise PreviewError(f"the studio could not be set up: {e}")
+        how = "rendered"
+        if threads:
+            # A thread the copy could not model leaves the shank plain.
+            failed = missing + failed_features(design_report(cli, staged), names)
+            if failed:
+                how = f"rendered without its thread ({'; '.join(failed)})"
+        result = run([cli, "render", staged, "-o", image, "--view", "Preview", "--size", f"{RENDER_SIZE}x{RENDER_SIZE}",
+                      "--samples", str(STUDIO["samples"]), "--transparent", "--format", "png"]
+                     + ([] if STUDIO["denoise"] else ["--no-denoise"]) + worker_arguments(worker))
+        _REPORTS.pop(os.path.abspath(staged), None)
+        if result.returncode != 0 or not os.path.isfile(image):
+            raise PreviewError(f"mitcad-cli render failed: {tail(result)}")
+        with open(image, "rb") as f:
+            width, height, rows = read_png(f.read())
+        pixels = tile(width, height, rows)
+        if pixels is None:
+            raise PreviewError("the render shows nothing")
+        return write_png(PREVIEW_SIZE, PREVIEW_SIZE, pixels, key), how
+
+    data, how = shot(False)
+    if not stands_out(data):
+        data, how = shot(True)
     if len(data) > MAX_BYTES:
         raise PreviewError(f"the picture has {len(data)} bytes, more than {MAX_BYTES}")
     return data, how

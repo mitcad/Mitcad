@@ -90,24 +90,17 @@ no longer on their bodies, so the slicer does not get their marks".
 
 **The slicers' format** (`mitcad_3mf::paint`, shared with the colour
 painting of faces coloured on their own: `paint_color`,
-`slic3rpe:mmu_segmentation`). The value is the slicers' triangle-selector
-serialization: a stream of
+`slic3rpe:mmu_segmentation`). The value is the slicers' text for a
+painted triangle: a stream of
 bits for the triangle (2 bits of how many of its sides are split, 0 for
 a whole triangle, then for a state below 3 its 2 bits, else `11` and 4
 bits of the state less 3), four bits to a hexadecimal digit with the
 first bit the lowest, each digit written before those of the bits before
 it. A whole enforcer (state 1) is `4`, a blocker (state 2) `8`, filament
 3 `0C`, filament 4 `1C` (`whole_triangle`, `whole_triangle_state`).
-Read from the slicers' public sources: PrusaSlicer 2.9.2
-`src/libslic3r/TriangleSelector.cpp` (`TriangleSelector::serialize`),
-`src/libslic3r/Model.cpp` (`FacetsAnnotation::get_triangle_as_string`,
-`set_triangle_from_string`), `src/libslic3r/Format/3mf.cpp`
-(`CUSTOM_SUPPORTS_ATTR`, the model's namespace); Bambu Studio
-`src/libslic3r/Format/bbs_3mf.cpp` (`CUSTOM_SUPPORTS_ATTR`
-`paint_supports`, `MMU_SEGMENTATION_ATTR` `paint_color`),
-`src/libslic3r/TriangleSelector.cpp`, `src/libslic3r/Model.cpp` and
-`src/libslic3r/Model.hpp` (`EnforcerBlockerType`: `NONE` 0, `ENFORCER` 1,
-`BLOCKER` 2). A 3MF mesh carries any such painting as
+The states of the support painting are 0 for none, 1 for an enforcer and 2
+for a blocker; PrusaSlicer 2.9.2 and Bambu Studio write the value in the
+same way. A 3MF mesh carries any such painting as
 `Mesh::triangle_paint` (`TrianglePaint`: the attribute and a value per
 triangle, empty where it is not painted); `mitcad_3mf::write` writes it on
 the painted triangles (refusing a wrong count of values, an attribute
@@ -527,8 +520,9 @@ only: no body, feature, timeline or export changes, and the bed face only
 sets the analysis' print direction (no body moves; 3D Print's files stay
 as they are). The work is done in Rust (`core/model-leaves/src/print_analysis.rs`,
 the queries in `api/print.rs`) on what the kernel already gives: each
-body's `Kernel::triangle_mesh` (the 3MF export's mesh, the one a slicer
-gets) and `Kernel::physical_properties`.
+body's `Kernel::triangle_mesh_faces` (the 3MF export's mesh, the one a
+slicer gets), `Kernel::physical_properties`, and for the walls
+`Kernel::wall_measure` (the exact faces).
 
 A print analysis is kept in the document as an [analysis](construction-measure.md#analyses) with
 `"type": "print"` (default name `Print1`, `Print2`, …):
@@ -594,11 +588,26 @@ design coordinates.
   at the triangle's corners: there, the triangles that meet at the vertex
   and face within 40° of the triangle, their area normals added up (a
   triangle's own normal would miss the centre of a curved wall by the
-  triangle's tilt). On planar walls the value is exact (next to a tangent
-  blend within the blend's facet angle); on curved ones it is within the
-  mesh's deviation. A wall under `minimum` (by more than 0.000 001 mm) is thin;
-  thin triangles that share a corner, and the two sides of one wall, are
-  one region. The rays run on all cores.
+  triangle's tilt); on a plane it is the plane's. A wall under `minimum`
+  (by more than 0.000 001 mm) is thin; thin triangles that share a corner,
+  and the two sides of one wall, are one region. The rays run on all cores.
+- **Measured on the exact faces:** the mesh finds the places; the number is
+  the body's own. Between planes, and on a mesh body, the mesh's ray is
+  exact. Where a side is curved the ray is off by the mesh's roughness, and
+  the kernel measures the wall again (`Kernel::wall_measure`): from the
+  point of the exact face nearest to the sample, along that face's normal,
+  to where the ray leaves the exact faces. It does so for each sample that
+  the mesh cannot tell from `minimum` and for each that may be the
+  thinnest; an uneven wall is then followed from its thinnest sample to
+  the least distance between its two faces near by. So `thinnest` is the
+  wall's own thickness (a tube of radii 20 and 17: 3 mm) whatever the
+  `deviation`, `at` and `to` lie on the exact faces, and a wall exactly as
+  thick as `minimum` is not marked. A wall that is thinnest on an edge of
+  its face (a tapered rib's tip) is read at the sample nearest to it. A
+  sample beside its face's boundary measures nothing. If the kernel finds
+  no way out of a solid for a ray, the query answers `{"error": …}` and no
+  number. The other samples, clearly over or under the minimum, keep the
+  mesh's value, which only colours them.
 - **Thin pieces:** what is answered and shown is where the
   wall is thin, not the whole triangle. A triangle whose samples are all
   thin is answered whole. A triangle thin at only some of its samples (a
@@ -654,7 +663,9 @@ and lips at both edges (thin pieces and regions), a uniformly thin plate
 shown whole, the estimate of a 20 mm cube),
 `api::print_tests` (the definition, the queries on the mock kernel, the
 cache, cancellation, no change to bodies and the 3MF file),
-`tools/cli/tests/analysis.json` (a box and a sphere on the OCCT kernel).
+`tools/cli/tests/analysis.json` (a box and a sphere on the OCCT kernel),
+`cli.wall_thickness_exact` (tubes, a hollow ball, a cone, a bent pipe and a
+bore off its middle, each its own wall within 0.000001 mm).
 
 ## Print settings key map
 
@@ -673,7 +684,7 @@ plain name for the interface and, per slicer dialect (`bambu_studio`,
 and how a value converts (percentages, ratios written as percentages,
 choices by meaning, percentages of another value resolved through their
 basis, yes/no, settings split over two keys, Cura's bed by its sizes).
-The module documentation names the slicers' sources it was built from and
+The module documentation names the slicers and the versions known, and
 what the Bambu family's loader needs to take a 3MF's settings. A slicer's
 own key given where MitCad's is wanted is refused with MitCad's key
 ([Slicer keys in print values](#slicer-keys-in-print-values)).
@@ -2374,8 +2385,7 @@ layer, kind, material, source, at, body}`, `plate` from 0 in the design's
 plates' order):
 
 - **PrusaSlicer** (`Metadata/Prusa_Slicer_custom_gcode_per_print_z.xml`,
-  as PrusaSlicer 2.9.7's own reader and writer in
-  `src/libslic3r/Format/3mf.cpp` take it): a `custom_gcodes_per_print_z`
+  as PrusaSlicer 2.9.7 reads and writes it): a `custom_gcodes_per_print_z`
   element per bed (`bed_idx`; bed 0 always, the others with events), a
   `code` per event and the `mode`. A change is a colour change (`type`
   0, M600 from the printer profile) of the plate's extruder (`extruder` 1
@@ -2385,8 +2395,7 @@ plates' order):
   filament's settings: a warning says so when the two differ in type or
   temperatures. The export writes a colour change and no second filament.
 - **The Bambu family** (Bambu Studio, OrcaSlicer, QIDI Studio:
-  `Metadata/custom_gcode_per_layer.xml`, as their `bbs_3mf.cpp` /
-  `qds_3mf.cpp` take it): `custom_gcodes_per_layer` with a `plate` per
+  `Metadata/custom_gcode_per_layer.xml`): `custom_gcodes_per_layer` with a `plate` per
   plate (`plate_info id` from 1), a `layer` per event (`top_z`) and the
   `mode`. Their G-code export leaves colour changes out, so a change is a
   filament change (`type` 2) to the filament's own slot (`extruder` from
@@ -2411,15 +2420,13 @@ plates' order):
     print waste. A project with a plate whose parts print with several
     filaments keeps the slicer's tower.
   - *Filament count.* The slicers count a project's filaments by its
-    `filament_diameter` list (OrcaSlicer's `ToolOrdering`:
-    `num_filaments = filament_diameter.size()`), and with one entry they
+    `filament_diameter` list (its number of entries), and with one entry they
     take a filament change as a colour change, whose G-code their export
-    leaves out (`GCode.cpp`, `emit_custom_gcode_per_print_z`: "inserting
-    color gcode is removed"): a real OrcaSlicer run wrote no change. So a
+    leaves out: a real OrcaSlicer run wrote no change. So a
     project of several filament slots always has `filament_diameter`
     with an entry per slot (1.75, their default, where no slot sets it).
     With two, a `MultiAsSingle` change becomes a tool change of that
-    layer (`ToolOrdering`'s `custom_tool_changes`), which runs the
+    layer, which runs the
     printer's `change_filament_gcode` and writes `T<n>`.
   - *Filament change G-code.* For such manual changes (the prime tower
     off) on a printer without a `change_filament_gcode` of its own, the
@@ -2427,7 +2434,7 @@ plates' order):
     next_extruder}M600{endif}{endif}`, with a warning: M600 (Marlin's
     filament change, PrusaSlicer's default colour change) at each change,
     not at the print's first filament, for which the slicers run the same
-    G-code with `previous_extruder` -1 (`GCode::set_extruder`). The
+    G-code with `previous_extruder` -1. The
     slicers write the tool change `T<n>` all the same, which a printer of
     one extruder ignores or reports. A printer's own G-code stays. The
     M600 is written only where the change G-code that counts is the
@@ -2449,7 +2456,7 @@ plates' order):
     `use_relative_e_distances` `1` when the printer did not say, and
     names both in the printer's `different_settings_to_system`.
     OrcaSlicer refuses a project with relative E and no reset at each
-    layer (its `Print::validate`). Relative E stays, as the prime tower
+    layer. Relative E stays, as the prime tower
     needs it; a printer with relative E off is left as it is. This is
     done only where the layer G-code that counts is the file's: the
     printer names no system preset of the export's
@@ -3079,7 +3086,7 @@ modifier volume, which sets the density alone:
 | `bambu_studio`, `orcaslicer`, `qidi_studio` | a mesh object of its own, a `<part subtype="modifier_part">` in `Metadata/model_settings.config` | `sparse_infill_density` |
 | `cura` | a mesh object with `cura:infill_mesh`, its place in the order in `cura:infill_mesh_order`, no walls, top or bottom of its own | `cura:infill_sparse_density` |
 
-The keys are those the slicers' own readers take (named in
+The keys are those the slicers take (the formats are described in
 `core/3mf/src/modifiers.rs`). A 3MF without a dialect is written without
 the zones and says so in the export's `warnings`; STL and OBJ have none.
 
@@ -3187,8 +3194,7 @@ fresh export sliced by the slicer's command line, up to 45 minutes; it
 compares the slicer's own records with the export: each plate's bed
 surface, objects and their places, filaments and nozzles).
 
-What a project leaves to the slicer, by the loader of Bambu Studio
-02.09.02.65 (`BambuStudio.cpp`, `PrintConfig.cpp` and `bbs_3mf.cpp`; read
+What a project leaves to the slicer, for Bambu Studio 02.09.02.65 (as of
 23.12.2026, not yet confirmed by a run). An imported project's own
 `filament_map` (a list) and `filament_map_mode` (one text) are kept and
 written back:
@@ -3491,9 +3497,8 @@ Whether the slicer then prints with these nozzles is a run by hand where Bambu
 Studio is installed, not a ctest: `tools/cli/plate-nozzles-slice-test.py`. No
 such run has been made yet.
 
-What the slicer does with them by the source of Bambu Studio 02.09.02.65
-(`bbs_3mf.cpp`, `PartPlate.cpp`, `BambuStudio.cpp`, `ToolOrdering.cpp` and
-`MultiNozzleUtils.cpp`; read 25.12.2026, not yet confirmed by a run): slicing
+What the slicer does with them, for Bambu Studio 02.09.02.65 (as of
+25.12.2026, not yet confirmed by a run): slicing
 every plate from the command line (`--slice 0`), it puts a plate's own mode
 and both lists over the project's, so a plate's `Manual` holds in a project
 whose own mode is `Auto For Flush`. The sliced file's

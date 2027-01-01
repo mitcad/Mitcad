@@ -11,13 +11,16 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QList>
 #include <QPair>
 #include <QPointer>
+#include <QRect>
 #include <QString>
 
 #include "../forms/HeldEdits.hpp"
 #include "../framework/ParameterEdits.hpp"
 #include "ConfigurationsData.hpp"
+#include "EditSight.hpp"
 #include "ParameterLocations.hpp"
 
 class QCheckBox;
@@ -102,8 +105,14 @@ public:
   enum class HeldAnswer { None, Applied, Discarded, Kept };
   [[nodiscard]] HeldAnswer settleHeldEdits();
 
-  // OK, Esc and the window's close, after settleHeldEdits.
+  // OK, Esc and the window's close, after settleHeldEdits. Keep visible is
+  // off again for the next opening.
   void done(int result) override;
+
+signals:
+  // Keep visible in the design's row (mitcad#8100): the window stays while
+  // another design's tab is chosen (keepDesignWindow), or goes with its own.
+  void keepVisibleChanged(bool keep);
 
 private:
   // Limits' columns come after the first six (whose numbers test scripts
@@ -159,6 +168,16 @@ private:
 
   DocumentHost& m_host;
   DesignCueRow* m_designRow = nullptr; // under the title bar (mitcad#6769)
+  QCheckBox* m_keepVisible = nullptr;  // at that row's end (mitcad#8100)
+  // The host with its design in sight, for what changes the design or goes
+  // to something in it at once: this window may be beside another design's.
+  // What runs later (afterEventWhenIdle) takes m_sight.onEdit() with it.
+  DocumentHost& designInSight();
+  EditSight m_sight;
+  // Moved off the Parameters windows kept visible, whose frames these are,
+  // before it is on the screen (placeBeside); one that comes back to its own
+  // place only when a title bar would lie on another.
+  void placeBesideKept(const QList<QRect>& kept, bool returning);
   QTreeWidget* m_table = nullptr;
   QLineEdit* m_filter = nullptr;
   QLabel* m_message = nullptr;
@@ -248,7 +267,7 @@ private:
   void newGroup();
   void renameGroup(const QString& path, const QString& name);
   void deleteGroup(const QString& path);
-  void moveToGroup(const QStringList& names, const QString& group);
+  void moveToGroup(const QStringList& names, const QString& group, ShowDesign show = {});
   void showContextMenu(const QPoint& at);
   void groupExpansionChanged(QTreeWidgetItem* item, bool expanded);
   // The user parameters selected (each once, Favorites' rows too).
@@ -322,10 +341,11 @@ private:
   NewRow* draftOf(const QString& group);
   void newRowEdited(QTreeWidgetItem* item, int column);
   void newRowEditorClosed(int column, int hint);
-  void createFromNewRow(bool asked);
+  void createFromNewRow(bool asked, ShowDesign show = {});
   // The draft for `group` made a parameter in that group (mitcad#4495),
-  // also when another draft is typed in meanwhile.
-  void createFromDraft(bool asked, const QString& group);
+  // also when another draft is typed in meanwhile. `show`: from the edit
+  // that led to it, when that was before; else from now.
+  void createFromDraft(bool asked, const QString& group, ShowDesign show = {});
   QHash<QString, NewRow> m_drafts;          // the drafts not typed in now, by destination
   QHash<QString, QString> m_loggedDraftRows; // the groups' drafts as last told
   // Edit Formula for the empty row (mitcad#2290), from its Expression
@@ -361,7 +381,7 @@ private:
   // `favorite`); its section at the top is Published.
   QString refreshForm();
   void formEdited(const QJsonObject& command);
-  bool runFormCommand(const QJsonObject& command);
+  bool runFormCommand(const QJsonObject& command, const ShowDesign& show);
   void openFormProperties(const QString& name);
   void openGroupFormProperties(const QString& group);
   void runFormPropertiesCommands(const QString& subject, const QJsonArray& commands);
@@ -388,7 +408,7 @@ private:
   void tryHeldEdits();
   void updateHeldRow();
   void setUpdateAtOnce(bool on);
-  bool applyHeldEdits();
+  bool applyHeldEdits(ShowDesign show = {});
   void revertHeldEdits();
   forms::HeldEdits m_held;
   QJsonObject m_heldAnswer; // the form query's answer for them, empty without any

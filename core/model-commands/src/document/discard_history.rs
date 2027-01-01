@@ -284,6 +284,7 @@ fn is_assembly_item<P>(def: &FeatureDef<P>) -> bool {
         | FeatureDef::RigidGroup(_)
         | FeatureDef::ConstraintSet(_)
         | FeatureDef::MotionLink(_)
+        | FeatureDef::RemoveComponent(_)
         | FeatureDef::PatternAtPoints(_) => return true,
         FeatureDef::RectangularPattern(d) => &d.objects,
         FeatureDef::CircularPattern(d) => &d.objects,

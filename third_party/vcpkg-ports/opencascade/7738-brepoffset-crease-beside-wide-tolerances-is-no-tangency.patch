@@ -50,6 +50,17 @@ and pieces that join end to end, each beside every border as before, are taken
 together, with one vertex where two meet (within twice their tolerance). Pieces
 that do not join, or three at one end, are left to the filler, as before.
 
+The limits of the pieces, e the tolerance of a piece's curve (at least the
+confusion): two ends are one point within 2 e. Each end is where the pieces meet to
+the tolerance of its own curve, so two ends of one point are no farther apart than
+both together. Ends that do not meet are apart by a gap in the section, and the
+crease, one edge, has none; an opening of 2 e, some 4e-6 mm, is none beside edges
+as wide as they are where this is asked (w / 40 at the least, patch 7704). So no
+body has a case at the limit. The pieces of the test's ring are a circle divided at
+one point. A closed curve is told from one as short as its tolerance by its middle:
+it is no section where that too is within 2 e of its ends, for the reason patch
+7704 gives.
+
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7738.
 

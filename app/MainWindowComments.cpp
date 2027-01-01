@@ -38,6 +38,8 @@
 #include <QJsonValue>
 #include <QKeySequence>
 #include <QPainter>
+#include <QScopedValueRollback>
+#include <QSet>
 #include <QStringList>
 #include <QtLogging>
 
@@ -54,7 +56,10 @@
 #include "view/Comments.hpp"
 #include "view/CommentsWindow.hpp"
 #include "view/VersionWatermark.hpp"
+#include "view/QuickTodo.hpp"
 #include "view/ViewReveal.hpp"
+#include "agent/PrivateMark.hpp"
+#include "browser/BrowserNotebook.hpp"
 #include "mcp/LogNames.hpp"
 
 namespace mitcad {
@@ -62,10 +67,11 @@ namespace {
 
 // What Add Comment's target takes in the view: a body's faces, edges,
 // vertices and the body, a shown sketch's curves and points, and the
-// construction planes, axes and points (the features that make them).
+// construction planes, axes and points (the features that make them); in the
+// Browser a component too.
 constexpr SelectFilter kCommentTargets = SelectKind::Face | SelectKind::Edge | SelectKind::Vertex | SelectKind::Body |
-                                         SelectKind::SketchCurve | SelectKind::SketchPoint | SelectKind::Plane |
-                                         SelectKind::Axis | SelectKind::Point;
+                                         SelectKind::Component | SelectKind::SketchCurve | SelectKind::SketchPoint |
+                                         SelectKind::Plane | SelectKind::Axis | SelectKind::Point;
 
 bool onBody(const SelectionItem& item) {
   return item.kind == SelectKind::Face || item.kind == SelectKind::Edge || item.kind == SelectKind::Vertex ||
@@ -74,6 +80,47 @@ bool onBody(const SelectionItem& item) {
 
 QString compactJson(const QJsonObject& object) {
   return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
+}
+
+// The component of a picked component, else empty.
+QString pickedComponent(const SelectionItem& item, const DocumentSnapshot& snapshot) {
+  if (item.kind != SelectKind::Component) {
+    return QString();
+  }
+  return item.owner.isEmpty() ? snapshot.occurrenceComponent(item.occurrence) : item.owner;
+}
+
+// The command, without its text and author, that adds a to-do on the picked
+// item, or with a to-do's id the one that moves it there; none, and why, for
+// an item that takes no to-do. A whole component (mitcad#8137) has commands of
+// its own: its to-do is on every copy of it. The root is the whole design.
+std::optional<QJsonObject> todoCommandOn(const SelectionItem& item, const DocumentSnapshot& snapshot, bool atPoint,
+                                         const QString& retargeted, QString* why) {
+  const bool retarget = !retargeted.isEmpty();
+  QJsonObject command;
+  if (retarget) {
+    command.insert(QStringLiteral("id"), retargeted);
+  }
+  const QString component = atPoint ? QString() : pickedComponent(item, snapshot);
+  if (!component.isEmpty() && component != QLatin1String("C0")) {
+    command.insert(QStringLiteral("cmd"),
+                   retarget ? QStringLiteral("pin_todo_to_component") : QStringLiteral("add_component_todo"));
+    command.insert(QStringLiteral("component"), component);
+    return command;
+  }
+  std::optional<QJsonObject> target;
+  if (!component.isEmpty()) {
+    target = QJsonObject{{QStringLiteral("design"), true}};
+  } else {
+    target = commentTargetOf(item, onBody(item) ? snapshot.bodies.value(item.owner).component : QString(), atPoint,
+                             why);
+  }
+  if (!target) {
+    return std::nullopt;
+  }
+  command.insert(QStringLiteral("cmd"), retarget ? QStringLiteral("retarget_comment") : QStringLiteral("add_comment"));
+  command.insert(QStringLiteral("target"), *target);
+  return command;
 }
 
 // A command as the log shows it: an image's data as its size, not its
@@ -120,7 +167,7 @@ QJsonObject clickedItem(const SelectionItem& item) {
 CommandDef MainWindow::commentTargetCommand(bool retarget) {
   CommandDef def;
   def.id = retarget ? QStringLiteral("comment.retarget") : QStringLiteral("comment.add");
-  def.name = retarget ? tr("Retarget Comment") : tr("Add Comment");
+  def.name = retarget ? tr("Retarget To-do") : tr("Add To-do");
   def.icon = QStringLiteral("comment");
   def.keywords = {QStringLiteral("comment"), QStringLiteral("note"),  QStringLiteral("agent"),
                   QStringLiteral("ai"),      QStringLiteral("claude"), QStringLiteral("assistant"),
@@ -128,10 +175,10 @@ CommandDef MainWindow::commentTargetCommand(bool retarget) {
   if (retarget) {
     // Started by the Comments panel's Retarget for the comment chosen
     // there; nothing to do without one.
-    def.tooltip = tr("Pins the chosen comment to another face, edge, body or point");
+    def.tooltip = tr("Pins the chosen to-do to another face, edge, body or point");
     def.enabled = [this] { return !m_commentRetarget.isEmpty(); };
   } else {
-    def.tooltip = tr("Pins a note for an AI agent to a face, edge, body, point or the whole design");
+    def.tooltip = tr("Notes what to change in the design or at a face, edge, body, point or component");
     def.shortcut = QKeySequence(Qt::SHIFT | Qt::Key_N);
   }
   // One model command: its undo step is the model's ("Add Comment C1",
@@ -139,16 +186,17 @@ CommandDef MainWindow::commentTargetCommand(bool retarget) {
   def.modelCommand = true;
   def.inputs = {
       selectionInput(QStringLiteral("target"), tr("On"), kCommentTargets, 1, 1)
-          .withAccepts([](const SelectionItem& item) {
+          .withAccepts([this](const SelectionItem& item) {
             // The origin's datums are no feature of the design.
-            return onBody(item) || item.kind == SelectKind::SketchCurve || item.kind == SelectKind::SketchPoint ||
+            return onBody(item) || !pickedComponent(item, m_snapshot).isEmpty() ||
+                   item.kind == SelectKind::SketchCurve || item.kind == SelectKind::SketchPoint ||
                    commentTargetOf(item, QString(), false).has_value();
           })
           .withOnPick([](const SelectionItem& item, CommandState& state, const CommandContext&) {
             // Where the click hit it, for At the Point Clicked.
             state.setObject(QStringLiteral("clicked"), clickedItem(item));
           })
-          .withTooltip(tr("A face, edge, vertex, body, sketch curve or point, or construction geometry")),
+          .withTooltip(tr("A face, edge, vertex, body, component, sketch curve or point, or construction geometry")),
       checkInput(QStringLiteral("at_point"), tr("At the Point Clicked"))
           .withTooltip(tr("Pins it to the point clicked, not to the whole face or edge")),
   };
@@ -159,8 +207,8 @@ CommandDef MainWindow::commentTargetCommand(bool retarget) {
     def.inputs[0].withVisible(notWhole);
     def.inputs[1].withVisible(notWhole);
     def.inputs.prepend(checkInput(QStringLiteral("whole_design"), tr("Whole Design"))
-                           .withTooltip(tr("A comment on the design as a whole, with nothing to pick")));
-    def.inputs.append(textInput(QStringLiteral("text"), tr("Comment"))
+                           .withTooltip(tr("A to-do on the design as a whole, with nothing to pick")));
+    def.inputs.append(textInput(QStringLiteral("text"), tr("To-do"))
                           .withTooltip(tr("What should change there, for the agent to read"))
                           .withPrivateFromAgents());
     // Its images (mitcad#2011): a file, or a capture of the view marked
@@ -205,15 +253,31 @@ CommandDef MainWindow::commentTargetCommand(bool retarget) {
           });
         },
         tr("Images")).withPrivateFromAgents());
-    def.init = [this](CommandState&, const CommandContext&) { m_commentImages.clear(); };
+    def.init = [this](CommandState& state, const CommandContext&) {
+      m_commentImages.clear();
+      if (const QString written = std::exchange(m_todoPanelText, QString()); !written.isEmpty()) {
+        state.setText(QStringLiteral("text"), written); // the quick entry's More…
+        m_todoPanelActs = m_quickTodoActs;
+      } else {
+        m_todoPanelActs = m_agentUiActs;
+      }
+      m_todoPanelReview = reviewBeforeWriting(false);
+    };
+    def.ended = [this](bool committed) {
+      const std::optional<QJsonArray> before = std::exchange(m_todoPanelReview, std::nullopt);
+      if (committed && before && m_todoPanelActs == m_agentUiActs) {
+        afterEventWhenIdle(*this, this, [this, before] { shareWritten(before); });
+      }
+    };
+    def.runsAtOnce = [this] { return startQuickTodo(); };
     // The user's own words approved for the AI assistants as they are added
     // (mitcad#7113), as with the check box of the comment dialogs. OK adds
     // the comment as before: it waits for the review.
     def.okThen.label = tr("OK and Share with AI");
-    def.okThen.tooltip = tr("Lets the AI assistants on this computer read this comment and its images");
+    def.okThen.tooltip = tr("Lets the AI assistants on this computer read this to-do and its images");
     def.okThen.keys = shareCommentKeys();
     def.okThen.changedHint =
-        tr("An AI assistant just changed this panel. Look at the comment, then press the button again.");
+        tr("An AI assistant just changed this panel. Look at the to-do, then press the button again.");
     def.okThen.agentRefusal =
         QStringLiteral("is for the user alone: only the user reviews and approves what AI assistants may read. OK "
                        "adds the comment, which then waits for the user's review.");
@@ -226,7 +290,7 @@ CommandDef MainWindow::commentTargetCommand(bool retarget) {
       const QString text = state.text(QStringLiteral("text")).trimmed();
       if (text.isEmpty()) {
         // Nothing written yet: a hint, no failure (mitcad#7113).
-        return Built::asking(tr("Write the comment: what should change in the design."), QStringLiteral("text"));
+        return Built::asking(tr("Write the to-do: what should change in the design."), QStringLiteral("text"));
       }
       QJsonArray commands;
       commands.append(withImages({{QStringLiteral("cmd"), QStringLiteral("add_comment")},
@@ -238,7 +302,7 @@ CommandDef MainWindow::commentTargetCommand(bool retarget) {
     }
     const Selection& picks = state.items(QStringLiteral("target"));
     if (picks.isEmpty()) {
-      return Built::failure(tr("Pick what the comment is about: a face, an edge, a body or a point."),
+      return Built::failure(tr("Pick what the to-do is about: a face, an edge, a body or a point."),
                             QStringLiteral("target"));
     }
     SelectionItem item = picks.first();
@@ -252,31 +316,24 @@ CommandDef MainWindow::commentTargetCommand(bool retarget) {
         item.at = std::array<double, 3>{at.at(0).toDouble(), at.at(1).toDouble(), at.at(2).toDouble()};
       }
     }
-    const QString component = onBody(item) ? m_snapshot.bodies.value(item.owner).component : QString();
+    if (retarget && m_commentRetarget.isEmpty()) {
+      return Built::failure(tr("Choose the to-do to retarget in the To-dos panel."));
+    }
     QString why;
-    const std::optional<QJsonObject> target =
-        commentTargetOf(item, component, state.checked(QStringLiteral("at_point")), &why);
-    if (!target) {
+    const std::optional<QJsonObject> on = todoCommandOn(item, m_snapshot, state.checked(QStringLiteral("at_point")),
+                                                        retarget ? m_commentRetarget : QString(), &why);
+    if (!on) {
       return Built::failure(why, QStringLiteral("target"));
     }
-    QJsonObject command;
-    if (retarget) {
-      if (m_commentRetarget.isEmpty()) {
-        return Built::failure(tr("Choose the comment to retarget in the Comments panel."));
-      }
-      command = {{QStringLiteral("cmd"), QStringLiteral("retarget_comment")},
-                 {QStringLiteral("id"), m_commentRetarget},
-                 {QStringLiteral("target"), *target}};
-    } else {
+    QJsonObject command = *on;
+    if (!retarget) {
       const QString text = state.text(QStringLiteral("text")).trimmed();
       if (text.isEmpty()) {
-        return Built::asking(tr("Write the comment: what should change there."), QStringLiteral("text"));
+        return Built::asking(tr("Write the to-do: what should change there."), QStringLiteral("text"));
       }
-      command = withImages({{QStringLiteral("cmd"), QStringLiteral("add_comment")},
-                            {QStringLiteral("text"), text},
-                            {QStringLiteral("target"), *target},
-                            {QStringLiteral("author"), QStringLiteral("user")}},
-                           m_commentImages);
+      command.insert(QStringLiteral("text"), text);
+      command.insert(QStringLiteral("author"), QStringLiteral("user"));
+      command = withImages(command, m_commentImages);
     }
     QJsonArray commands;
     commands.append(command);
@@ -297,6 +354,148 @@ CommandDef MainWindow::commentTargetCommand(bool retarget) {
   return def;
 }
 
+bool MainWindow::startQuickTodo() {
+  // An empty design has nothing to click: its panel, with Whole Design.
+  if (m_todoPanelWanted || m_nativeUi || m_mode != Mode::Idle || m_snapshot.bodies.isEmpty()) {
+    return false; // the full panel
+  }
+  if (m_quickTodo == nullptr) {
+    auto* field = new QuickTodo(m_viewer);
+    m_quickTodo = field;
+    field->accepted = [this] { afterEventWhenIdle(*this, this, [this] { addQuickTodo(false); }); };
+    field->cancelled = [this] { afterEventWhenIdle(*this, this, [this] { endQuickTodo(); }); };
+    field->more = [this] { afterEventWhenIdle(*this, this, [this] { openTodoPanel(); }); };
+    // A card that comes with the pick (the Selection card) or a page opened.
+    connect(
+        m_viewer, &OcctViewer::coveredChanged, field, [this] { m_quickTodo->keepClear(quickTodoRoom()); },
+        Qt::QueuedConnection);
+  }
+  if (!m_quickTodoOn) {
+    m_quickTodoOn = true;
+    if (m_quickTodo->text().isEmpty()) {
+      m_quickTodoActs = m_agentUiActs; // else what is left there may be an agent's
+    }
+    // Add and share with AI (mitcad#7113), the user's alone: the window's
+    // action while the entry is on, so that an agent's keys are refused.
+    m_quickTodoShare = new QAction(tr("Add and Share with AI"), this);
+    m_quickTodoShare->setObjectName(QStringLiteral("quickTodoShareKeys"));
+    m_quickTodoShare->setShortcuts(shareCommentKeys());
+    m_quickTodoShare->setAutoRepeat(false);
+    agent::markUserOnly(m_quickTodoShare,
+                        QStringLiteral("Add and Share with AI is for the user alone: only the user reviews and "
+                                       "approves what AI assistants may read. Enter adds the to-do, which then waits "
+                                       "for the user's review."));
+    connect(m_quickTodoShare, &QAction::triggered, this, [this] {
+      afterEventWhenIdle(*this, this, [this] { addQuickTodo(true); });
+    });
+    addAction(m_quickTodoShare);
+    qDebug().noquote() << QStringLiteral("Quick to-do started");
+  }
+  followQuickTodo();
+  return true;
+}
+
+QuickTodoRoom MainWindow::quickTodoRoom() const {
+  return {m_viewer->uncoveredArea().toRect(), m_viewer->coveredRects(), m_viewer->overlayCubeArea()};
+}
+
+// What the selection is for quick entry: the command that adds a to-do on its
+// one item, still without the text; or none.
+std::optional<QJsonObject> MainWindow::quickTodoCommand() const {
+  if (m_selection.size() != 1) {
+    return std::nullopt;
+  }
+  return todoCommandOn(m_selection.first(), m_snapshot, false, QString(), nullptr);
+}
+
+void MainWindow::followQuickTodo() {
+  if (!m_quickTodoOn || m_quickTodo == nullptr) {
+    return;
+  }
+  if (m_mode != Mode::Idle) {
+    endQuickTodo();
+    return;
+  }
+  const bool there = quickTodoCommand().has_value();
+  m_quickTodoShare->setEnabled(there);
+  const QuickTodoRoom room = quickTodoRoom();
+  if (!there) {
+    m_quickTodo->waitForPick(tr("Click what the to-do is about: a face, an edge, a body or a point. Esc finishes"),
+                             room);
+    // For UI tests (MITCAD_LOG_PICKS): where a click takes each item, as a
+    // command's input logs it; the entry opens no command that would.
+    m_pickPlacesFilter =
+        idleFilter() & (SelectKind::Face | SelectKind::Edge | SelectKind::Vertex | SelectKind::Profile);
+    refreshLoggedPickPlaces();
+    return;
+  }
+  // At the click that picked it; an item chosen in the Browser or the
+  // timeline has no place clicked in the view: its middle.
+  const SelectionItem& item = m_selection.first();
+  const QPoint anchor = item.at ? m_viewer->clickPosition().toPoint() : m_viewer->rect().center();
+  m_quickTodo->openAt(anchor, pickListText(item, m_snapshot), room);
+}
+
+void MainWindow::addQuickTodo(bool share) {
+  if (!m_quickTodoOn || m_quickTodo == nullptr || !m_quickTodo->writing()) {
+    return;
+  }
+  if (share && m_quickTodo->agentJustChanged()) {
+    qInfo().noquote() << QStringLiteral("Quick to-do: share not taken, an agent just changed the window");
+    showHint(tr("An AI assistant just changed this window. Look at the to-do, then press the keys again."));
+    return;
+  }
+  const QString text = m_quickTodo->text();
+  std::optional<QJsonObject> command = quickTodoCommand();
+  if (text.isEmpty() || !command) {
+    showHint(tr("Write the to-do: what should change there."));
+    return;
+  }
+  const QString on = m_selection.first().logDescription();
+  command->insert(QStringLiteral("text"), text);
+  command->insert(QStringLiteral("author"), QStringLiteral("user"));
+  if (!runCommentCommand(*command, tr("Add To-do"), m_quickTodoActs == m_agentUiActs)) {
+    return; // it said why; what is written stays
+  }
+  qDebug().noquote() << QStringLiteral("Comment added on %1").arg(on);
+  if (share) {
+    // The to-do just added is the last; it is approved only as it was sent.
+    const QJsonArray all = agentCommentsAnswer().value(QStringLiteral("comments")).toArray();
+    if (!all.isEmpty()) {
+      shareAddedComment(*command, {{QStringLiteral("id"), all.last().toObject().value(QStringLiteral("id"))}});
+    }
+  }
+  m_quickTodo->setText(QString());
+  m_quickTodoActs = m_agentUiActs;
+  // On to the next place: without a selection the field asks for a pick.
+  setSelection({});
+}
+
+void MainWindow::openTodoPanel() {
+  if (!m_quickTodoOn || m_quickTodo == nullptr) {
+    return;
+  }
+  m_todoPanelText = m_quickTodo->text();
+  m_quickTodo->setText(QString());
+  const Selection picked = m_selection;
+  endQuickTodo();
+  startCommand(QStringLiteral("comment.add"), picked, nullptr);
+}
+
+void MainWindow::endQuickTodo() {
+  if (!m_quickTodoOn) {
+    return;
+  }
+  m_quickTodoOn = false;
+  // What was typed and not added stays in the field for the next time.
+  m_quickTodo->closeField();
+  removeAction(m_quickTodoShare);
+  m_quickTodoShare->deleteLater();
+  m_quickTodoShare = nullptr;
+  m_viewer->setFocus(Qt::OtherFocusReason);
+  qDebug().noquote() << QStringLiteral("Quick to-do finished");
+}
+
 void MainWindow::registerCommentCommands() {
   // Add Comment in the Inspect group, after Center of Mass (the view's
   // context menu offers it with Measure for a face, an edge, a body or a
@@ -307,9 +506,9 @@ void MainWindow::registerCommentCommands() {
   // View › Comments…: the Comments panel.
   CommandDef comments;
   comments.id = QStringLiteral("view.comments");
-  comments.name = tr("Comments…");
+  comments.name = tr("To-dos…");
   comments.icon = QStringLiteral("comment");
-  comments.tooltip = tr("Lists the comments for AI agents: resolve, reopen, reply to and delete them");
+  comments.tooltip = tr("Lists the design's to-dos: accept them, send them back, reply to and delete them");
   comments.kind = CommandDef::Kind::Action;
   comments.mode = CommandDef::Mode::Any;
   comments.duringCommands = true;
@@ -322,9 +521,9 @@ void MainWindow::registerCommentCommands() {
   // hidden (this computer's choice, kept in the settings).
   CommandDef pins;
   pins.id = QStringLiteral("view.comment_pins");
-  pins.name = tr("Comment Pins");
+  pins.name = tr("To-do Pins");
   pins.icon = QStringLiteral("comment-pin");
-  pins.tooltip = tr("Shows or hides the comments' pins in the view");
+  pins.tooltip = tr("Shows or hides the to-dos' pins in the view");
   pins.kind = CommandDef::Kind::Action;
   pins.mode = CommandDef::Mode::Any;
   pins.duringCommands = true;
@@ -384,16 +583,120 @@ void MainWindow::followComments() {
   if (m_controller != nullptr) {
     m_controller->setCamComments(onRows);
   }
+  showPins(comments);
+  if (auto* window = static_cast<CommentsWindow*>(m_commentsWindow.data())) {
+    window->setPages(todoPages());
+    window->setComments(comments);
+  }
+}
+
+QHash<QString, QString> MainWindow::todoPages() const {
+  QHash<QString, QString> pages;
+  for (const QJsonValue& value : m_snapshot.notebook.value(QStringLiteral("todos")).toArray()) {
+    const QJsonObject todo = value.toObject();
+    pages.insert(todo.value(QStringLiteral("id")).toString(),
+                 notebookPage(m_snapshot.notebook, todo.value(QStringLiteral("page")).toString())
+                     .value(QStringLiteral("name"))
+                     .toString());
+  }
+  return pages;
+}
+
+void MainWindow::showPins(const QVector<CommentShown>& comments) {
+  const QJsonObject& notebook = m_snapshot.notebook;
+  const auto text = [](const QJsonObject& object, const char* key) {
+    return object.value(QLatin1String(key)).toString();
+  };
+  // The components whose Notebook's eye is off, and where each to-do is.
+  QSet<QString> hidden;
+  for (const QJsonValue& component : notebook.value(QStringLiteral("hidden_pins")).toArray()) {
+    hidden.insert(component.toString());
+  }
+  QHash<QString, QString> componentOf;
+  for (const QJsonValue& value : notebook.value(QStringLiteral("todos")).toArray()) {
+    const QJsonObject todo = value.toObject();
+    componentOf.insert(text(todo, "id"), text(notebookPage(notebook, text(todo, "page")), "component"));
+  }
+  std::vector<CommentPinOverlay::Pin> pins;
+  const auto add = [&pins](CommentPinOverlay::Pin pin, const QVector<std::array<double, 3>>& places) {
+    for (const std::array<double, 3>& at : places) {
+      pin.at = gp_Pnt(at[0], at[1], at[2]);
+      pins.push_back(pin);
+    }
+  };
+  for (const QJsonValue& value : notebook.value(QStringLiteral("places")).toArray()) {
+    const QJsonObject place = value.toObject();
+    if (!place.value(QStringLiteral("visible")).toBool(true) || hidden.contains(text(place, "component"))) {
+      continue;
+    }
+    CommentPinOverlay::Pin pin;
+    pin.id = text(place, "id");
+    pin.kind = CommentPinOverlay::Kind::Place;
+    pin.look = place.value(QStringLiteral("lost")).toBool() ? CommentPinLook::Orphaned : CommentPinLook::Open;
+    pin.words = QStringList{text(place, "name")};
+    pin.tip = tr("Named Place %1").arg(text(place, "name"));
+    add(pin, placesOf(place.value(QStringLiteral("places"))));
+  }
+  for (const QJsonValue& value : notebook.value(QStringLiteral("pages")).toArray()) {
+    const QJsonObject page = value.toObject();
+    const QJsonObject placed = page.value(QStringLiteral("pin")).toObject();
+    if (placed.isEmpty() || hidden.contains(text(page, "component"))) {
+      continue;
+    }
+    CommentPinOverlay::Pin pin;
+    pin.id = text(page, "id");
+    pin.kind = CommentPinOverlay::Kind::Page;
+    pin.look = placed.value(QStringLiteral("lost")).toBool() ? CommentPinLook::Orphaned : CommentPinLook::Open;
+    const QString shows = text(placed, "shows");
+    if (shows == QLatin1String("title")) {
+      pin.words = QStringList{text(page, "name")};
+    } else if (shows == QLatin1String("first_lines")) {
+      for (const QJsonValue& line : placed.value(QStringLiteral("lines")).toArray()) {
+        pin.words << line.toString();
+      }
+      pin.ofPage = true;
+    }
+    pin.tip = tr("Page %1").arg(text(page, "name"));
+    add(pin, placesOf(placed.value(QStringLiteral("places"))));
+  }
+  // The to-dos' last, over the others.
+  for (const CommentShown& comment : comments) {
+    const CommentPinLook look = commentPinLook(comment);
+    if (look == CommentPinLook::Hidden || hidden.contains(componentOf.value(comment.id))) {
+      continue;
+    }
+    CommentPinOverlay::Pin pin;
+    pin.id = comment.id;
+    pin.number = comment.number;
+    pin.look = look;
+    pin.tip = commentTip(comment);
+    QVector<std::array<double, 3>> places = comment.places;
+    if (places.isEmpty() && comment.place) {
+      places.append(*comment.place);
+    }
+    add(pin, places);
+  }
   // The pins, once there is something to pin.
-  if (m_commentPins == nullptr && !comments.isEmpty()) {
+  if (m_commentPins == nullptr && !(pins.empty() && comments.isEmpty())) {
     auto* overlay = new CommentPinOverlay(m_viewer);
     m_commentPins = overlay;
     overlay->setPinsShown(commentPinsShown());
     // Not while a command takes picks, a sketch is edited or an
-    // annotation's pick is waited for: the view's clicks are theirs then.
-    overlay->active = [this] { return m_mode == Mode::Idle && !m_session && !m_annotationPick; };
+    // annotation's, a page's or a Named Place's pick is waited for: the
+    // view's clicks are theirs then.
+    overlay->active = [this] {
+      return m_mode == Mode::Idle && !m_session && !m_annotationPick && m_notebookPick.isEmpty();
+    };
     overlay->clicked = [this](const QString& id) {
       afterEventWhenIdle(*this, this, [this, id] {
+        if (id.startsWith(QLatin1Char('N'))) {
+          openPage(id);
+          return;
+        }
+        if (id.startsWith(QLatin1Char('P'))) {
+          showNamedPlace(id);
+          return;
+        }
         openComments();
         if (auto* window = static_cast<CommentsWindow*>(m_commentsWindow.data())) {
           window->selectComment(id);
@@ -405,23 +708,11 @@ void MainWindow::followComments() {
     };
   }
   if (auto* overlay = static_cast<CommentPinOverlay*>(m_commentPins.data())) {
-    std::vector<CommentPinOverlay::Pin> pins;
-    for (const CommentShown& comment : comments) {
-      const CommentPinLook look = commentPinLook(comment);
-      if (look == CommentPinLook::Hidden || !comment.place) {
-        continue;
-      }
-      const std::array<double, 3>& at = *comment.place;
-      pins.push_back({comment.id, comment.number, gp_Pnt(at[0], at[1], at[2]), look, commentTip(comment)});
-    }
     overlay->setPins(pins);
-  }
-  if (auto* window = static_cast<CommentsWindow*>(m_commentsWindow.data())) {
-    window->setComments(comments);
   }
 }
 
-bool MainWindow::runCommentCommand(const QJsonObject& command, const QString& what) {
+bool MainWindow::runCommentCommand(const QJsonObject& command, const QString& what, bool written) {
   // As an annotation's change: also while a command's panel is open,
   // outside its undo range.
   const bool inPanel = m_mode == Mode::Command && m_session && !windowReadOnly();
@@ -435,17 +726,20 @@ bool MainWindow::runCommentCommand(const QJsonObject& command, const QString& wh
   qDebug().noquote() << QStringLiteral("Comment command: %1").arg(loggedCommand(command));
   QJsonArray commands;
   commands.append(command);
+  // The user's own words are shared as they are saved, when they want that.
+  const std::optional<QJsonArray> before = reviewBeforeWriting(!written);
   if (!runVisibilityCommands(commands, what)) {
     qDebug().noquote() << QStringLiteral("Comment command refused: %1").arg(logname::text(lastError()));
     return false;
   }
+  shareWritten(before);
   return true;
 }
 
 std::optional<CommentImageFile> MainWindow::captureCommentImage(QWidget* parent) {
   // The view as the user sees it: its frame with the widgets over it (the
   // pins, the sketch overlay), at its resolution; no version watermark.
-  QImage frame = m_viewer->grabFramebuffer();
+  QImage frame = m_viewer->grabPicture();
   if (!frame.isNull()) {
     QPainter painter(&frame);
     for (QWidget* overlay : m_viewer->findChildren<QWidget*>(Qt::FindDirectChildrenOnly)) {
@@ -495,7 +789,7 @@ void MainWindow::addCommentOn(const QJsonObject& target, const QString& label, c
   images.capture = [this](QWidget* from) { return captureCommentImage(from); };
   bool share = false;
   const std::optional<QString> text =
-      askCommentText(parent, tr("Add Comment"), label, false, CommentEntry(), &images, QString(), &share);
+      askCommentText(parent, tr("Add To-do"), label, false, CommentEntry(), &images, QString(), &share);
   if (!text) {
     return;
   }
@@ -504,7 +798,7 @@ void MainWindow::addCommentOn(const QJsonObject& target, const QString& label, c
                                     {QStringLiteral("target"), target},
                                     {QStringLiteral("author"), QStringLiteral("user")}},
                                    images.chosen),
-                        tr("Add Comment"))) {
+                        tr("Add To-do"), true)) {
     qDebug().noquote() << QStringLiteral("Comment added on %1").arg(logged.isEmpty() ? label : logged);
     // Shared as written (mitcad#5776): the comment just added is the last.
     const QJsonArray all = agentCommentsAnswer().value(QStringLiteral("comments")).toArray();
@@ -543,7 +837,7 @@ void MainWindow::shareAddedComment(const QJsonObject& command, const QJsonObject
       break;
     }
     qInfo().noquote() << QStringLiteral("Comment %1 not shared with AI assistants: it is not as it was added").arg(id);
-    showWarning(tr("The comment was added but not shared with AI assistants. It waits for your review."));
+    showWarning(tr("The to-do was added but not shared with AI assistants. It waits for your review."));
   };
   if (modelBusy()) {
     afterEventWhenIdle(*this, this, share); // the comments cannot be read now
@@ -560,7 +854,7 @@ void MainWindow::addChatPictureToComment(const QByteArray& bytes, const QString&
     const QString problem = commentImageProblem(bytes, &image);
     if (!problem.isEmpty()) {
       qInfo().noquote() << QStringLiteral("Chat picture not added to a comment: %1").arg(logname::text(problem));
-      showWarning(tr("The picture cannot go on a comment: %1.").arg(problem));
+      showWarning(tr("The picture cannot go on a to-do: %1.").arg(problem));
       return;
     }
     image.name = name;
@@ -572,7 +866,10 @@ void MainWindow::addChatPictureToComment(const QByteArray& bytes, const QString&
         showWarning(tr("Finish or cancel the open command first, then add the picture."));
         return;
       }
-      trigger(id);
+      {
+        const QScopedValueRollback<bool> panel(m_todoPanelWanted, true);
+        trigger(id);
+      }
       if (!(m_session && m_session->def().id == id)) {
         qInfo().noquote() << QStringLiteral("Chat picture not added to a comment: Add Comment did not start");
         return;
@@ -595,15 +892,29 @@ void MainWindow::openComments() {
     m_commentsWindow = window;
     markDesignWindow(window, QStringLiteral("comments"));
     CommentsWindow::Actions actions;
-    actions.selected = [this](const QString& id) { showCommentTarget(id); };
+    actions.selected = [this](const QString& id) {
+      showCommentTarget(id);
+      // Its line too, on the page it is on; the keyboard stays in the list.
+      for (const QJsonValue& value : m_snapshot.notebook.value(QStringLiteral("todos")).toArray()) {
+        const QJsonObject todo = value.toObject();
+        if (todo.value(QStringLiteral("id")).toString() == id) {
+          afterEventWhenIdle(*this, this,
+                             [this, page = todo.value(QStringLiteral("page")).toString(),
+                              line = todo.value(QStringLiteral("line")).toInt()] { openPage(page, line, false); });
+        }
+      }
+    };
+    actions.run = [this] {
+      afterEventWhenIdle(*this, this, [this] { startPageAssistant(QStringLiteral("run"), QString()); });
+    };
     const auto simple = [this](const char* cmd, const QString& label) {
       return [this, cmd, label](const QString& id) {
         runCommentCommand({{QStringLiteral("cmd"), QString::fromLatin1(cmd)}, {QStringLiteral("id"), id}},
-                          label.arg(id));
+                          label.arg(commentNumber(id)));
       };
     };
-    actions.resolve = simple("resolve_comment", tr("Resolve %1"));
-    actions.remove = simple("delete_comment", tr("Delete Comment %1"));
+    actions.resolve = simple("resolve_comment", tr("Accept To-do %1"));
+    actions.remove = simple("delete_comment", tr("Delete To-do %1"));
     // What a reply answers (mitcad#2010): the reply selected in the panel,
     // or with the comment's row its latest reply, else the comment.
     const auto answered = [this](const QString& id, int selectedReply) {
@@ -630,14 +941,14 @@ void MainWindow::openComments() {
         images.capture = [this](QWidget* from) { return captureCommentImage(from); };
         bool share = false;
         const std::optional<QString> text =
-            askCommentText(m_commentsWindow.data(), tr("Reply to Comment %1").arg(commentNumber(id)), label, false,
+            askCommentText(m_commentsWindow.data(), tr("Reply to To-do %1").arg(commentNumber(id)), label, false,
                            answers, &images, QString(), &share);
         if (text && runCommentCommand(withImages({{QStringLiteral("cmd"), QStringLiteral("reply_comment")},
                                                   {QStringLiteral("id"), id},
                                                   {QStringLiteral("text"), *text},
                                                   {QStringLiteral("author"), QStringLiteral("user")}},
                                                  images.chosen),
-                                      tr("Reply to %1").arg(id)) &&
+                                      tr("Reply to To-do %1").arg(commentNumber(id)), true) &&
             share) {
           // Shared as written (mitcad#5776): the reply just added is the
           // comment's last.
@@ -658,7 +969,7 @@ void MainWindow::openComments() {
         const auto [label, answers] = answered(id, reply);
         // Why it is open again, for the agent: a reply, if one is given.
         const std::optional<QString> text = askCommentText(
-            m_commentsWindow.data(), tr("Reopen Comment %1").arg(commentNumber(id)), label, true, answers);
+            m_commentsWindow.data(), tr("Send Back To-do %1").arg(commentNumber(id)), label, true, answers);
         if (!text) {
           return;
         }
@@ -667,7 +978,7 @@ void MainWindow::openComments() {
           command.insert(QStringLiteral("text"), *text);
           command.insert(QStringLiteral("author"), QStringLiteral("user"));
         }
-        runCommentCommand(command, tr("Reopen %1").arg(id));
+        runCommentCommand(command, tr("Send Back To-do %1").arg(commentNumber(id)), true);
       });
     };
     // Edit… (mitcad#3549): the selected comment or reply in the composer,
@@ -687,8 +998,8 @@ void MainWindow::openComments() {
         images.capture = [this](QWidget* from) { return captureCommentImage(from); };
         images.editing = true;
         images.existing = entry.images;
-        const QString title = reply > 0 ? tr("Edit Reply %1 to Comment %2").arg(reply).arg(comment->number)
-                                        : tr("Edit Comment %1").arg(comment->number);
+        const QString title = reply > 0 ? tr("Edit Reply %1 to To-do %2").arg(reply).arg(comment->number)
+                                        : tr("Edit To-do %1").arg(comment->number);
         const std::optional<QString> text =
             askCommentText(m_commentsWindow.data(), title, comment->label, false, CommentEntry(), &images, entry.text);
         if (!text) {
@@ -716,7 +1027,9 @@ void MainWindow::openComments() {
           qDebug().noquote() << QStringLiteral("Comment edit unchanged: %1").arg(row);
           return;
         }
-        if (runCommentCommand(command, reply > 0 ? tr("Edit Reply to %1").arg(id) : tr("Edit Comment %1").arg(id))) {
+        if (runCommentCommand(command, reply > 0 ? tr("Edit Reply to To-do %1").arg(commentNumber(id))
+                                                     : tr("Edit To-do %1").arg(commentNumber(id)),
+                              true)) {
           qDebug().noquote() << QStringLiteral("Comment edited: %1").arg(row);
         }
       });
@@ -746,7 +1059,10 @@ void MainWindow::openComments() {
     });
   }
   const QVector<CommentShown> comments = commentsOf(m_commentsAnswer).comments;
+  window->setPages(todoPages());
   window->setComments(comments);
+  lookForChatAgent(); // Run says whether it can be used
+  followPageAssistant();
   showDialog(window);
   if (!nativeDialogsActive()) {
     window->raise();
@@ -763,7 +1079,7 @@ void MainWindow::retargetComment(const QString& id) {
   // A target selected already is the new one; otherwise the panel waits
   // for a pick.
   Selection preselection;
-  if (m_selection.size() == 1 && commentTargetOf(m_selection.first(), QString(), false).has_value()) {
+  if (quickTodoCommand()) {
     preselection = m_selection;
   }
   m_commentRetarget = id;
@@ -773,6 +1089,38 @@ void MainWindow::retargetComment(const QString& id) {
                               .arg(committed ? QStringLiteral("done") : QStringLiteral("cancelled"), m_commentRetarget);
     m_commentRetarget.clear();
   });
+}
+
+Selection MainWindow::commentTargetItems(const QJsonObject& target) const {
+  Selection items;
+  const QString occurrence = target.value(QStringLiteral("occurrence")).toString();
+  const QString body = target.value(QStringLiteral("body")).toString();
+  const QString sketch = target.value(QStringLiteral("sketch")).toString();
+  const QString feature = target.value(QStringLiteral("feature")).toString();
+  if (!body.isEmpty()) {
+    SelectionItem item{SelectKind::Body, body, QString(), QString(), occurrence};
+    const std::pair<const char*, SelectKind> named[] = {
+        {"face", SelectKind::Face}, {"edge", SelectKind::Edge}, {"vertex", SelectKind::Vertex}};
+    for (const auto& [key, kind] : named) {
+      if (target.contains(QLatin1String(key))) {
+        item.kind = kind;
+        item.name = target.value(QLatin1String(key)).toString();
+      }
+    }
+    items.append(item);
+  } else if (!sketch.isEmpty()) {
+    const bool curve = target.contains(QStringLiteral("curve"));
+    const QString name = target.value(curve ? QStringLiteral("curve") : QStringLiteral("point")).toString();
+    if (!name.isEmpty()) {
+      items.append(SelectionItem{curve ? SelectKind::SketchCurve : SelectKind::SketchPoint, sketch, name, QString(),
+                                 QString()});
+    }
+  } else if (!feature.isEmpty()) {
+    const DocumentSnapshot::Feature* made = m_snapshot.feature(feature);
+    items.append(SelectionItem{SelectKind::Feature, feature, QString(), QString(),
+                               made != nullptr ? m_snapshot.firstOccurrence(made->component) : QString()});
+  }
+  return items;
 }
 
 void MainWindow::showCommentTarget(const QString& id) {
@@ -787,44 +1135,22 @@ void MainWindow::showCommentTarget(const QString& id) {
   // The target as a selection, where it is still in the design.
   const QJsonObject& target = comment->target;
   Selection items;
-  if (!comment->orphaned) {
-    const QString occurrence = target.value(QStringLiteral("occurrence")).toString();
-    const QString body = target.value(QStringLiteral("body")).toString();
-    const QString sketch = target.value(QStringLiteral("sketch")).toString();
-    const QString feature = target.value(QStringLiteral("feature")).toString();
-    if (!body.isEmpty()) {
-      SelectionItem item{SelectKind::Body, body, QString(), QString(), occurrence};
-      const std::pair<const char*, SelectKind> named[] = {
-          {"face", SelectKind::Face}, {"edge", SelectKind::Edge}, {"vertex", SelectKind::Vertex}};
-      for (const auto& [key, kind] : named) {
-        if (target.contains(QLatin1String(key))) {
-          item.kind = kind;
-          item.name = target.value(QLatin1String(key)).toString();
-        }
-      }
-      items.append(item);
-    } else if (!sketch.isEmpty()) {
-      const bool curve = target.contains(QStringLiteral("curve"));
-      const QString name = target.value(curve ? QStringLiteral("curve") : QStringLiteral("point")).toString();
-      if (!name.isEmpty()) {
-        items.append(SelectionItem{curve ? SelectKind::SketchCurve : SelectKind::SketchPoint, sketch, name, QString(),
-                                   QString()});
-      }
-    } else if (!feature.isEmpty()) {
-      const DocumentSnapshot::Feature* made = m_snapshot.feature(feature);
-      items.append(SelectionItem{SelectKind::Feature, feature, QString(), QString(),
-                                 made != nullptr ? m_snapshot.firstOccurrence(made->component) : QString()});
-    }
+  const bool onComponent = !comment->component.isEmpty();
+  if (onComponent && !comment->orphaned) {
+    items.append(SelectionItem{SelectKind::Component, comment->component, QString(), QString(),
+                               m_snapshot.firstOccurrence(comment->component)});
+  } else if (!comment->orphaned) {
+    items = commentTargetItems(target);
   }
-  if (target.value(QStringLiteral("design")).toBool()) {
+  if (!onComponent && target.value(QStringLiteral("design")).toBool()) {
     // The whole design (mitcad#2010): nothing to select, no place to frame.
-    showHint(tr("Comment %1 is on the whole design.").arg(comment->number));
+    showHint(tr("To-do %1 is on the whole design.").arg(comment->number));
   } else if (target.contains(QStringLiteral("parameter"))) {
-    showHint(tr("Comment %1 is on the parameter %2 (Edit › Edit Parameters…).")
+    showHint(tr("To-do %1 is on the parameter %2 (Edit › Edit Parameters…).")
                  .arg(comment->number)
                  .arg(target.value(QStringLiteral("parameter")).toString()));
   } else if (comment->orphaned) {
-    showWarning(tr("The target of comment %1 is no longer in the design: select another and Retarget.")
+    showWarning(tr("The target of to-do %1 is no longer in the design: select another and Retarget.")
                     .arg(comment->number));
   }
   // Selected and framed only outside commands and sketches.

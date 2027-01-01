@@ -104,6 +104,13 @@ void MainWindow::openParameterTable(bool activate) {
       rememberParameterTableOpen(false);
       parameterTableClosed();
     });
+    // No longer kept visible beside another design (mitcad#8100): it goes
+    // with its tab at once.
+    connect(dialog, &ParametersDialog::keepVisibleChanged, this, [this](bool keep) {
+      if (!keep && !m_pageWindowsShown) {
+        hidePageWindows();
+      }
+    });
   }
   rememberParameterTableOpen(true);
 }

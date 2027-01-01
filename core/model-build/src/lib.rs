@@ -78,6 +78,8 @@ pub(crate) mod clearance;
 pub(crate) mod touching;
 // Ways of joining profiles as real library parts (mitcad#7472).
 pub(crate) mod connection;
+// Threads on a core bore that is as wide as their drill (mitcad#8176).
+pub(crate) mod bore_thread;
 // Where a profile's holes are, for the cut list (mitcad#7472).
 pub(crate) mod holes;
 // Placed profiles made from another part in their places (mitcad#7465).
@@ -105,6 +107,8 @@ pub(crate) mod frame_plate;
 pub(crate) mod cope;
 // All the welds of a frame at once (mitcad#7286).
 pub(crate) mod frame_welds;
+// Ends trimmed to a face (mitcad#8196).
+pub(crate) mod trim;
 
 // What the design file keeps of BUILD: the sources, the records and the
 // libraries' `build` blocks (mitcad#777).
@@ -200,6 +204,9 @@ pub use frame_welds::{
     FrameWeld, FrameWeldInput, FrameWeldPlan, FrameWeldsBuild, FrameWeldsMade, NoFrameWeld,
 };
 
+// Ends trimmed to a face (mitcad#8196).
+pub use trim::{TrimAt, TrimBuild, TrimInput, TrimNow, TrimPlan, TrimRefusal, Trimmed};
+
 // Ways of joining profiles (mitcad#7472).
 pub use connection::{ConnectionBuild, ConnectionInput, ConnectionPlan, PlannedHole};
 pub use holes::{AtEnd, EndCode, HolePlace, PartHole, code_of, hole_place, part_holes};
@@ -281,6 +288,8 @@ pub mod prelude {
     pub use super::cope::CopeBuild;
     pub use super::frame_plate::FramePlateBuild;
     pub use super::frame_welds::FrameWeldsBuild;
+    // Ends trimmed to a face (mitcad#8196).
+    pub use super::trim::TrimBuild;
 }
 
 // The Build operations and deleting several things at once (mitcad#7845).
@@ -325,4 +334,13 @@ pub mod internal {
     pub use crate::lineup::LineUp;
     // End caps (mitcad#2243).
     pub use crate::end_cap::{CapPlan, CapRefusal, plate_outline};
+    // Named by the tests of the planning alone, which are in another crate
+    // (`core/model-tests/build-timber/src/planning_tests/`): this one has no
+    // test binary (mitcad#831).
+    pub use crate::frame_plate::spaced;
+    pub use crate::mount_face::{Pose, Spots, poses};
+    pub use crate::part_swap::numeric_tail;
+    pub use crate::piping::turned;
+    pub use crate::piping_set::{screw_for, thread_for};
+    pub use crate::touching::{along_side, footprint};
 }

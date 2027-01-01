@@ -16,7 +16,7 @@ two tabs:
   group after it checks the assembly: Measure and Motion Study are its
   buttons, and Interference, Minimum Distance, Tolerance Stack,
   Manufacturing Check, Section Analysis, Physical Properties, Center of
-  Mass and Add Comment are in its menu. The **Insert** group after that
+  Mass and Add To-do are in its menu. The **Insert** group after that
   puts components in: Insert from Library, Insert Component, Place
   Component, From an Open Design…, Component from Web… and Components in
   This Design….
@@ -93,7 +93,9 @@ You can also use the keys. Select a component or a body in the view or in
 the browser and press Ctrl+C (Cmd+C on macOS), then Ctrl+V (Cmd+V).
 Ctrl+V always does Paste, not Paste New, and always pastes into the
 active component, whichever row is selected. Move/Copy opens on the copy,
-as after Paste in the menu.
+as after Paste in the menu. A copied sketch is different: it goes into the
+component of the original sketch ([Copy and Paste a
+sketch](sketches.md#copy-and-paste-a-sketch)).
 
 In the browser, the copy's row and the rows inside it are folded or open
 as those of the component you copied are when you paste.
@@ -118,9 +120,11 @@ and components in the view. Then right-click one of them and choose
 **Copy**, or press Ctrl+C. Open the other design, activate the component
 that gets the copy, right-click its row and choose **Paste**. You can also
 right-click empty space in the view and choose **Paste**, or press Ctrl+V.
-A pasted component comes
+With Paste, a component comes
 in as its visible bodies. The pasted bodies are bodies of one base
 feature: they have no link to the design you copied from and no history.
+For a copy that follows the original, and for what each kind of copy
+makes, see [Ways to copy a body](modify-features.md#ways-to-copy-a-body).
 They have their names, materials and appearances, a wood grain direction
 that you set ([Appearances](appearances-and-rendering.md)) and their [print
 orientation](outputs.md#the-print-orientation), and a painted face that
@@ -143,7 +147,30 @@ occurrence of each, and Paste New makes a new component of each
 components, Paste brings in their bodies in the same way as in another
 design. To bring in parts of a
 design with their history instead, use Insert Component with **Copy** and
-**Choose parts…** (Copy part of a design with its history, below).
+**Choose parts…** (Copy part of a design with its history, below), or Paste
+New of copied components (next).
+
+**Copy components into another design with their features.** Copy one or
+more components, and nothing else, as above. In the other design, activate
+the component that gets the copy (Root, for example), right-click its row in
+the browser and choose one of these:
+
+- **Paste New** makes new components. Each keeps the components inside it,
+  their names and places, its features and its parameters, so you can go on
+  editing it. A component that is placed several times stays one component.
+- **Paste** brings in only the visible bodies, in one base feature.
+
+The copy has no link to the design you copied from. It is as that design
+was when you chose Copy, also with changes that you had not saved, and you
+can paste it after that design is closed. Move/Copy opens on the new
+components. **OK** keeps them where you moved them, and **Cancel** takes the
+paste back. The paste and its move are one step of Undo. Ctrl+V does Paste.
+
+Joints to components that you did not copy are left out, and so are joints
+between two components that you copied side by side. The parts stay where
+they were. To keep such joints, copy the component that holds both. If a feature needs geometry of something that you did not
+copy, the component with that feature comes in as its bodies, and a message
+names it. To keep its features, copy the other component too.
 
 The features of a component made by Paste New keep their names in
 Features and the Timeline: the names you gave them and the generated
@@ -164,6 +191,16 @@ component you copied and of its bodies. This is true also for a linked
 component and for one made with Create Components from Bodies, which are
 copied as their bodies without a history. A bill of materials shows the
 same values for the copy.
+
+The copy of a linked component is not linked. The measured masses that the
+linked design gives become its own, so the copy weighs the same, and it does
+not follow later changes of that design. This is true for every copy: Paste
+New, also into another design, and a design inserted with **Copy** that has
+linked components. A mass that you entered in this design goes before the one
+of the linked design. A part of a library or a part with options can come
+without its components. A measured mass of one of these components that stands
+for some of the part's bodies together is then left out of the copy, and a
+message tells you so.
 
 **Sketches of a component placed several times.** A component has one
 set of sketches, and the view draws each of them on one of the
@@ -369,6 +406,8 @@ gets a number. These come with the copy:
 - the pieces of split bodies, with their names
 - the sketch blocks that its sketches use
 - images, decals and annotations
+- the pages of their [Notebook](notebook.md#notebook), with the to-dos on
+  them, and their Named Places
 - measured masses
 - construction sets and Timeline groups
 - the tolerance of the joins of an imported design
@@ -382,9 +421,11 @@ is not in the copy, it is left out, and a message tells you so. This can
 occur when you select **Choose parts…**.
 
 These stay in the design that you inserted: named views, Display States,
-explode views, selection sets, analyses, comments, motion and simulation
+explode views, selection sets, analyses, the to-dos of the To-dos page, motion and simulation
 studies, saved Positions, CAM, print plates, the configuration table,
 parameter groups and forms, symbols of the design and point clouds.
+If the copy has linked components that an update changed through other linked
+designs, the next update reads them again.
 The entries that show when its components were made or pasted stay there
 too: your Timeline gets one entry, for the insert.
 
@@ -454,7 +495,8 @@ cannot select itself. Insertion and Undo affect the destination only.
 MitCad reads a linked design again when you open the design that
 holds it; the message band names each linked design it took again
 ("Electronics is updated from board.mitcad"), and warns about one it could
-not read.
+not read. It also takes changes in the designs that a linked design links in
+turn.
 
 **Work with a linked design.** A linked component changes only with its own
 file. When you try to edit it (activate it, double-click its feature in
@@ -463,16 +505,63 @@ says "Electronics is linked from board.mitcad" with
 **Open Linked Design**, which opens that design in a tab of its own; just
 selecting the component shows nothing. Right-click a linked component's row
 in the browser, or the component or one of its bodies in the view, for
-**Open Linked Design**, **Update Link** (read that design's file again now)
-and **Update All Links** (every linked design's); the browser's menu has
+**Open Linked Design**, **Update Link** (read that design's file, and those it
+links in turn, again now) and **Update All Links** (every linked design's); the browser's menu has
 the entries that belong to the link itself (Update Link, Update All
-Links, Use Source Name, Choose Linked Parts…, the envelope's entries and a
-board's Board Options…) in its **Link** submenu. Each update is one step
+Links, Use Source Name, Choose Linked Parts…, Read Notebook…, the envelope's
+entries and a board's Board Options…) in its **Link** submenu. Each update is one step
 that Undo takes back. While the holder is open, MitCad watches the linked
-files: when one changes on disk, or you save it in another tab, the
+files, also those inside linked subassemblies: when one changes on disk, or you save it in another tab, the
 message band says "board.mitcad changed" with **Update**. Nothing is
 updated on its own; the message stays until you press Update or close it.
-In the Docked layout the message and its button are in the status bar.
+When several linked files have changed, one message names them all, such as
+"2 linked files changed: board.mitcad, case.mitcad", with **Update All
+Links**. In the Docked layout the message and its button are in the status
+bar.
+
+**See which linked designs are out of date.** While a linked file is newer
+than what your design shows, the component's row in the Browser has a
+warning. Rest the pointer on the row to see which file changed. The warning
+stays when you close the message, and goes when the component is updated. To take
+the change:
+
+- To update one component, right-click its row and choose **Link › Update
+  Link**.
+- To update them all in one step, right-click the top row of the Browser and
+  choose **Update All Links**. The entry is there while a linked design is out
+  of date.
+- A component inside a linked subassembly is marked too when its own file
+  changed, and so is the subassembly. Choose **Update Link** on the
+  subassembly, or **Update All Links**, to take the change.
+
+**Updates go through every level.** Suppose that a part is linked in a
+subassembly, that another subassembly links that one, and that your assembly
+links the second. Change the part and save it. When you open your assembly, or
+choose **Update Link** or **Update All Links** in it, MitCad works out the
+subassemblies again with the changed part and shows them in your assembly. In
+an open assembly this is one step that Undo takes back. You do not have to open
+and save the designs between, however many there are. The same holds for a
+design with common dimensions that several parts link.
+
+- MitCad uses the designs as they are saved. Save a design that is open in
+  another tab before you update.
+- The files of the designs between are not changed. The message
+  names those that do not have the change yet. They take it when you next open
+  or update them, and you can then save them.
+- Save your assembly to keep the result.
+- **Locate Missing File…** and **Choose Linked Parts…** read the linked design as
+  it is saved. If a design inside it is newer, the component is then marked as
+  out of date, and Update Link takes the change.
+- If MitCad cannot read a design inside a linked design, or two designs link
+  each other, the message names it. Its component stays as it was, and
+  the others are updated.
+
+A component linked from a version that is a milestone shows the name of the
+milestone after its own name, also while its file is newer (refer to
+*Milestones* in [Versions](files-and-projects.md#versions)).
+
+In a design saved by an older version of MitCad, parts inside linked
+subassemblies are checked from the next time you open it.
 
 **Open Linked Design with a key.** **Open Linked Design** is also a command
 of its own, in the command search and in Tools › Keyboard Shortcuts. It has
@@ -659,7 +748,9 @@ grain directions. A material, appearance, face appearance or grain
 direction that you set on the linked component in this design stays as you
 set it. A linked component saved by an earlier version takes the grain
 directions of its design the next time you open this design, or at the next
-Update Link. When an option of the component removes a body, for
+Update Link. The mass properties that you entered by hand in the linked
+design come along in the same way ([Physical Properties and Center of
+Mass](modify-features.md#physical-properties-and-center-of-mass)). When an option of the component removes a body, for
 example a gasket, the other bodies keep their looks, also those you set.
 Names and measured masses that you gave them, selection sets and the
 features that use them stay with them too. A feature that uses the removed
@@ -776,11 +867,19 @@ designs are between, with this assembly around the part. Save Source
 writes the part's file only. When you finish, this assembly shows the
 change at once, as one undo step. The subassembly's file is not written:
 it takes the change when you next open it, or with Update if it is open
-in a tab. Other assemblies that link the subassembly show the change after
-the subassembly is saved with it. If a design on the way cannot be
+in a tab. Other assemblies that link the subassembly take the change when you
+open or update them, also while the subassembly's file does not have it. If a design on the way cannot be
 followed (a library part, a design linked with options or shown by its
 envelope, a missing file), MitCad says which file and why, and nothing is
 opened.
+While a design is edited in place, **Edit in Place** of another linked
+component in it (also the one New Component makes with **In Its Own
+File**) asks whether to finish the current edit first. **OK** saves the
+pending changes to the current source, returns to the assembly and edits
+the component in place there. **Cancel** keeps the current edit as it is;
+a component just made stays, linked in the design. If the assembly shows
+the current design without its components, MitCad says so and offers
+**Open Linked Design** instead.
 A linked component cannot be activated in the assembly. Its browser menu
 has **Edit in Place** and then **Open Linked Design** where other rows
 have **Activate Component**; a component inside a linked subassembly has
@@ -1192,10 +1291,10 @@ of MitCad or a later one: an earlier version does not open it. To open
 the design in an earlier version, choose **Show in Full** for every
 envelope first, and save.
 
-**Save a component as a design.** Save Component as Design… on a
-component's row in the browser writes the component as a design file
-of its own. The row of the root and the rows of linked and library
-components do not have it. The new design's root holds the component:
+**Save a component as a design.** Right-click a component's row in the
+browser and choose **Save As › Save Component as Design…**. This writes
+the component as a design file of its own. The row of the root and the
+rows of linked and library components do not have it. The new design's root holds the component:
 its features and timeline, its sketches and construction geometry, the
 parameters that its expressions and the formulas of its equation curves
 use, the components in it, and its
@@ -1252,10 +1351,10 @@ project, the button is **Save into the Parts Folder and Link**, and the
 where you chose; the link to it is not followed, and the component
 keeps the bodies saved with this design. **Cancel** saves nothing.
 
-**Save an assembly as a single body.** Save as Single Body… on the
-root's row or on a component's row in the browser writes the solids
-that the design or that occurrence shows as one body of a new design
-file. Use it when an assembly is finished, to place it in a larger
+**Save an assembly as a single body.** **Save as Single Body…** on the
+root's row in the browser, or **Save As › Save as Single Body…** on a
+component's row, writes the solids that the design or that occurrence
+shows as one body of a new design file. Use it when an assembly is finished, to place it in a larger
 assembly or to make drawings of it without its components, joints and
 features. The new design's root holds one body and nothing else:
 
@@ -1430,6 +1529,29 @@ Two settings of Tools › Preferences set each of these behaviors to off:
 **Pick the active component first** on the Design page. The rendered view and Render Image show
 every body normally. Screenshots show the view as it is.
 
+**How opaque the ghosts are.** You can set this for all inactive
+components, and for one component on its own:
+
+- **Global opacity** applies to every inactive component. It is in Tools ›
+  Preferences, on the Browser and Timeline page, under Active component. It
+  goes from 5 % (nearly invisible) to 95 % (nearly opaque), and is 20 % by
+  default. **Restore Defaults** of the page sets it back to 20 %.
+- **Individual Opacity…** gives one component an opacity of its own, for
+  example to keep a component that you align to easy to see. Right-click
+  the component in the Browser and choose it under **In the View**. It
+  applies wherever the component is placed. The components in it are not
+  changed: give them an opacity of their own. **Use Global** in the same
+  dialog removes it.
+
+While the component is active, or while **Ghost inactive components** is
+off, MitCad draws it normally. Its own opacity comes back when it is
+inactive again. An individual opacity makes no Undo step, and the design
+does not save it: when you close the design, it is gone. **Edit in Place**
+keeps it: after you finish, the components of the assembly have their own
+opacity again. While you edit in place, the assembly around the design is
+at 20 %, whatever Global opacity says. You can pick and measure ghosts at any opacity. The opacity
+applies to bodies only.
+
 **A sketch on another component's face.** A sketch of the active
 component can lie on a face or a construction plane of another
 component. Use Create Sketch on the face where an occurrence shows it.
@@ -1464,7 +1586,7 @@ Browser.
 feature that changes a body goes into that body's own component. When the
 first edge, face or body that you pick for Fillet, Chamfer, Shell, Draft,
 Offset Face, Replace Face, Split Face, Split Body, Delete Face, Move Face,
-Linear Dimension, Radial Dimension, Thread, Press Pull, Hole, Dogbone or
+Linear Dimension, Radial Dimension, Fillet Radius, Thread, Press Pull, Hole, Dogbone or
 Combine's target belongs to a component that is not active, MitCad
 activates that component without a question and the command continues with
 the same pick. The panel says so: "Fillet goes into Lid (now active)." The
@@ -1577,7 +1699,8 @@ Its Own File for a component inside the assembly's own file.
 A blocked setting shows how many existing objects break it. A policy
 never changes or removes anything that exists. It only refuses new
 work, and gives the reason. A design that you save with a policy keeps
-the policy.
+the policy. On a low screen the settings scroll; **OK** and **Cancel**
+stay in sight below them.
 
 A linked component has the policy of its design. When you change the
 policy there and save the design, Update Link brings the change, and so
@@ -1725,6 +1848,12 @@ stays where it is in the design. The features that made the body stay
 in their component. The later features of the destination work on the
 body. A move of the destination takes the body along.
 
+The component that the body came from is now perhaps empty, but the
+design still needs it, because its features make the body. Delete would
+delete these features too. To take only the empty component out of the
+browser, use **Remove Component** on its row (**Remove a component and
+keep its history**, below).
+
 To continue modeling in the component that receives the move, check
 **Activate destination after move** before you click **Move**. After
 the move, that component is active, and new features go into it. For
@@ -1825,6 +1954,39 @@ or bodies that a feature connects), Move to Component opens on that
 component and lists them: select **Move** to move them all, or Cancel.
 The move is checked once more before it is made, and it is one undo
 step.
+
+**Remove a component and keep its history.** Remove Component takes a
+component out of the design from the timeline marker on, and keeps
+everything that was made before. Right-click the row of the component in
+the browser and choose **Remove Component**, beside Delete. If you select
+more component rows first, they go too.
+
+The timeline gets a step for it, for example RemoveComponent1. From that step
+on, the component and everything in it are not in the browser, in the view,
+in the Bill of Materials, in the mass or in a file that you export of the
+whole design, and you cannot select them. Show All
+does not bring them back. The component's sketches, features and parameters
+stay in the design. When you change one of its dimensions, the bodies that
+you moved into another component follow.
+
+| To | Do this |
+|---|---|
+| See the component again for a moment | Move the timeline marker to before the step |
+| Turn the removal off and on | Suppress the step, and unsuppress it |
+| Bring the component back | Delete the step, or use Undo |
+
+Remove Component takes out only the occurrence that you chose. The other
+occurrences of the same component stay, with everything in them. If you
+remove a part inside one occurrence of an assembly, the other occurrences of
+that assembly keep the part.
+
+If you remove the active component and it has no other occurrence, Root
+becomes active. You cannot remove Root, a part of a linked design, or a copy
+that a pattern makes. For a copy, suppress it in the pattern, or use **Release
+from Pattern** first.
+
+Use **Delete** when you do not need the component any more: its last
+occurrence takes its features with it, and what depends on them.
 
 **Keep a move as the placement.** When you move or turn a component with
 Move/Copy, the timeline gets a step for it, for example Move1. Deleting
@@ -2576,8 +2738,8 @@ select **Flexible** on its row; that choice stays when you save, reopen
 the design or update the link. Undoing the insert removes the placement
 with its Flexible state.
 
-A part from a component library comes in rigid, also when it can move. To
-turn the **Butt hinge** of MitCad's component library, select **Flexible**
+A component from a component library comes in rigid, also when it can
+move. To turn the **Butt hinge** of MitCad's component library, select **Flexible**
 on its row, then drag a leaf or drive its joint: it goes from folded to
 flat.
 

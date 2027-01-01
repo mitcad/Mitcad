@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! The analysis mesher against the stored reference meshes (mitcad#1335
-//! section 15, criterion 2, and section 16; mitcad#3881): another mesher
-//! (the Netgen tool of section 3, run once and again on request by
-//! `tools/mesher-reference/`) meshed the same body at the same element
+//! section 15, criterion 2, and section 16; mitcad#3881): the reference
+//! mesher (the development tool of section 3, run once and again on request
+//! by `tools/mesher-reference/`) meshed the same body at the same element
 //! size, and its mesh's statistics are kept in the private test files. A
 //! body meshed here is held to them:
 //!

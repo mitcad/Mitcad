@@ -1,0 +1,60 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo_PaveFiller::MakeSDVertices: a vertex grown to cover the crossing of an edge
+still covers it when it is merged again (W-319).
+
+The case: port test 8073 with the block 1 mm past the bars' sides, the bars first. A
+corner of two bars, 0.0001 mm one in the other, lies 2e-7 mm under a block's top. The
+bars' side edges come out of the top 0.0019 mm from the two corners, and each corner's
+vertex was grown to 0.0019 mm to cover that. The result had a second solid of 4.5e-14
+mm3, a sliver of two faces between the bar's underside and the block's top, and two
+edges on four faces.
+
+The cause: after vertices have grown, RepeatIntersection looks for their
+interferences again, and MakeSDVertices makes one vertex of the two. It encloses the
+vertices of the arguments and the merged vertices they had, all but the first of these,
+which is the one that gets the new place and tolerance: its own old ones are lost.
+The new vertex was at (0 - 0.0001 - 0.0001) / 3 = -0.000067 with 0.001933 mm and
+reached to 0.001867, not to the crossing at 0.0019 that the first one had covered.
+The crossing got no vertex of its own either, for the edge/face step is over by then,
+and the section and the edge stayed two between it and the corner.
+
+Now the new vertex also encloses the first one's old sphere, where that was grown to
+cover a crossing (myTolsBeforeCover, port patch 6899). What a vertex was grown for
+otherwise, a distance to an edge or a face, is measured again by the steps after this
+one. Its place is the same as before, and so is every vertex that covers no crossing.
+No tolerance is added.
+
+It goes after port patch 6899, which changes the same function.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8319.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_1.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_1.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_1.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_1.cxx
+@@ -163,10 +163,22 @@
+   int nV;
+   if (nSD != -1)
+   {
++    // (W-319) The old SD vertex is not in the list. Where it was grown to cover
++    // the crossing of an edge with an edge or a face, the new one covers that too.
++    double aTolNew = BRep_Tool::Tolerance(aVn);
++    if (myTolsBeforeCover.IsBound(nSD))
++    {
++      const double aTolCover =
++        BRep_Tool::Pnt(aVn).Distance(BRep_Tool::Pnt(aVSD)) + BRep_Tool::Tolerance(aVSD);
++      if (aTolNew < aTolCover)
++      {
++        aTolNew = aTolCover;
++      }
++    }
+     // update old SD vertex with new value
+     BRep_TVertex* aTVertex = static_cast<BRep_TVertex*>(aVSD.TShape().get());
+     aTVertex->Pnt(BRep_Tool::Pnt(aVn));
+-    aTVertex->Tolerance(BRep_Tool::Tolerance(aVn));
++    aTVertex->Tolerance(aTolNew);
+     aVn = aVSD;
+     nV  = nSD;
+     myTolsBeforeCover.UnBind(nV);

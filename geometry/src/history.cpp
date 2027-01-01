@@ -37,6 +37,7 @@
 #include <GProp_GProps.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <Geom_Surface.hxx>
+#include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <NCollection_List.hxx>
 #include <Poly_Triangulation.hxx>
@@ -50,10 +51,12 @@
 #include <TopExp_Explorer.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shell.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 
+#include "former_names.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry::detail {
@@ -292,6 +295,12 @@ ShapePtr working_copy(const Shape& shape, bool own_curves) {
   return shape_of_copy(shape, copy, copy.shape());
 }
 
+ShapePtr changed_copy(const Shape& shape, const std::function<void(const TopoDS_Shape&)>& change) {
+  const InputCopy copy(shape.occt());
+  change(copy.shape());
+  return shape_of_copy(shape, copy, copy.shape());
+}
+
 std::vector<ShapePtr> working_copies(const std::vector<ShapePtr>& shapes) {
   std::vector<TopoDS_Shape> inputs;
   inputs.reserve(shapes.size());
@@ -361,6 +370,7 @@ void FaceNamer::carry(BRepBuilderAPI_MakeShape& operation, const Shape& input, i
     carry_face(operation, input.face(i), input.face_names(i), source);
   }
   carry_open_edges(operation, input);
+  remember_former(input);
 }
 
 void FaceNamer::carry_open_edges(BRepBuilderAPI_MakeShape& operation, const Shape& input,
@@ -387,6 +397,7 @@ void FaceNamer::carry(BRepBuilderAPI_MakeShape& operation, const Shape& input,
     carry_face(operation, copy.of(input.face(i)), input.face_names(i), source);
   }
   carry_open_edges(operation, input, &copy);
+  remember_former(input);
 }
 
 void FaceNamer::carry(BRepBuilderAPI_MakeShape& operation, const Shape& input,
@@ -400,6 +411,7 @@ void FaceNamer::carry(BRepBuilderAPI_MakeShape& operation, const Shape& input,
   // Stand-ins describe faces only. Preserve unchanged edges or explicit
   // edge images reported for the original input; never infer a replacement.
   carry_open_edges(operation, input);
+  remember_former(input);
 }
 
 void FaceNamer::add(const TopoDS_Shape& face, const NameList& names, int source) {
@@ -430,6 +442,7 @@ void FaceNamer::adopt(const FaceNamer& other, const std::function<TopoDS_Shape(c
     m_names[to].insert(m_names[to].end(), other.m_names[from].begin(), other.m_names[from].end());
     m_sources[to].insert(other.m_sources[from].begin(), other.m_sources[from].end());
   }
+  m_formerInputs.insert(m_formerInputs.end(), other.m_formerInputs.begin(), other.m_formerInputs.end());
   for (const Shape::NamedOpenEdge& edge : other.m_openEdges) {
     // This callback promises one face image, not complete edge history.
     // Keep only unchanged edges that survive in the output; guessing a
@@ -458,6 +471,7 @@ void FaceNamer::carry_face(BRepBuilderAPI_MakeShape& operation, const TopoDS_Sha
 
 void FaceNamer::carry(const BRepTools_History& history, const Shape& input,
                       const std::vector<int>& except) {
+  remember_former(input);
   for (int i = 0; i < input.face_count(); ++i) {
     const TopoDS_Face& face = input.face(i);
     if (std::find(except.begin(), except.end(), i) != except.end()) {
@@ -769,6 +783,7 @@ ShapePtr FaceNamer::shape() const {
   if (m_valid) {
     shape->set_checked_valid(true);
   }
+  give_former_names(*shape);
   return shape;
 }
 
@@ -779,6 +794,7 @@ ShapePtr FaceNamer::shape(Shape::DerivedNames derived) const {
   if (m_valid) {
     shape->set_checked_valid(true);
   }
+  give_former_names(*shape);
   return shape;
 }
 
@@ -861,6 +877,13 @@ std::vector<FaceNamer::Piece> FaceNamer::pieces() const {
     // expensive part on large bodies.
     keyed.emplace_back(solids > 1 ? shape_key(it.Current()) : ShapeKey{}, std::move(piece));
   }
+  // Once all pieces are made: a new Shape stores its edges' curves on its
+  // planes, also in an edge that two pieces touch along, and
+  // give_former_names reads the piece, which from then on must not change
+  // (input_check.hpp).
+  for (const auto& entry : keyed) {
+    give_former_names(*entry.second.shape);
+  }
   std::stable_sort(keyed.begin(), keyed.end(),
                    [](const auto& a, const auto& b) { return a.first < b.first; });
   std::vector<Piece> result;
@@ -868,6 +891,53 @@ std::vector<FaceNamer::Piece> FaceNamer::pieces() const {
     result.push_back(std::move(entry.second));
   }
   return result;
+}
+
+bool FaceNamer::merged_across_inputs(const FaceNamer& made) const {
+  for (int i = 0; i < m_faces.Extent(); ++i) {
+    if (m_sources[static_cast<std::size_t>(i)].size() > 1 && !made.contains(m_faces(i + 1))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void FaceNamer::keep_former_names(const FaceNamer& made, const InputCopy& copy, bool tell) {
+  FaceNamer named(copy.shape());
+  named.adopt(made, [&copy](const TopoDS_Shape& face) { return copy.of(face); });
+  named.m_formerInputs.clear();
+  named.finish();
+  // (Each solid a shape of its own, as pieces() makes them: the numbers of the
+  // edges and vertices count those of one body.)
+  m_beforeMerge.clear();
+  m_tellFormer = tell;
+  for (TopExp_Explorer solid(copy.shape(), TopAbs_SOLID); solid.More(); solid.Next()) {
+    std::vector<Shape::NamedFace> own;
+    for (TopExp_Explorer f(solid.Current(), TopAbs_FACE); f.More(); f.Next()) {
+      const int index = named.m_faces.FindIndex(f.Current());
+      if (index > 0 && !named.m_names[static_cast<std::size_t>(index - 1)].empty()) {
+        own.push_back({f.Current(), named.m_names[static_cast<std::size_t>(index - 1)]});
+      }
+    }
+    m_beforeMerge.push_back(std::make_shared<Shape>(solid.Current(), own));
+  }
+}
+
+void FaceNamer::remember_former(const Shape& input) {
+  if (!input.former_names().empty()) {
+    m_formerInputs.push_back(std::make_shared<const Shape>(input));
+  }
+}
+
+void FaceNamer::give_former_names(Shape& shape) const {
+  for (const std::shared_ptr<const Shape>& input : m_formerInputs) {
+    for (const std::shared_ptr<const Shape::FormerNames>& former : input->former_names()) {
+      shape.add_former_names(names_carried(*former, *input, shape, true));
+    }
+  }
+  if (!m_beforeMerge.empty()) {
+    shape.add_former_names(names_before_merge(m_beforeMerge, shape, m_tellFormer));
+  }
 }
 
 } // namespace mitcad::geometry::detail

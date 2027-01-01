@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/MainWindowBrowserHover.cpp app/browser/BrowserPanel.cpp app/browser/BrowserController.cpp app/MainWindowNoticeHover.cpp app/framework/NoticePlaces.cpp
 # check-all sources: app/MainWindowOrigin.cpp app/OcctViewer.cpp tools/cli
+# check-all alone: each hover has a limit of 50 ms
 # The browser's hover on a large assembly (mitcad#1022): a row under the
 # pointer highlights its bodies in the view without meshing or computing
 # anything, so that moving the pointer quickly down the rows stays smooth.

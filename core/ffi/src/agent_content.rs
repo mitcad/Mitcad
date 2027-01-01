@@ -70,6 +70,7 @@ struct DesignContent {
     path: PathBuf,
     project: Option<PathBuf>,
     comments: Value,
+    notebook: Value,
 }
 
 impl DesignContent {
@@ -79,6 +80,7 @@ impl DesignContent {
             .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
         let document = crate::load_design(&path.to_string_lossy()).map_err(|e| e.to_string())?;
         let comments = answer(&document, &json!({"query": "comments"}))?;
+        let notebook = answer(&document, &json!({"query": "notebook_pieces"}))?;
         let project =
             mitcad_model::Project::find(&path).map(|project| project.root().to_path_buf());
         Ok(Self {
@@ -86,12 +88,13 @@ impl DesignContent {
             path,
             project,
             comments,
+            notebook,
         })
     }
 }
 
 /// A query's answer.
-fn answer(document: &crate::Document, query: &Value) -> Result<Value, String> {
+pub(crate) fn answer(document: &crate::Document, query: &Value) -> Result<Value, String> {
     let answer = document
         .query(&query.to_string())
         .map_err(|e| e.to_string())?;
@@ -120,11 +123,17 @@ impl agent_content_cli::Content for DesignContent {
         &self.comments
     }
 
+    fn notebook(&self) -> Option<&Value> {
+        Some(&self.notebook)
+    }
+
     fn image(&self, comment: &str, image: &str) -> Result<Vec<u8>, String> {
-        let image = answer(
-            &self.document,
-            &json!({"query": "comment_attachment", "comment": comment, "id": image}),
-        )?;
+        let asked = if comment.is_empty() {
+            json!({"query": "notebook_file", "name": image})
+        } else {
+            json!({"query": "comment_attachment", "comment": comment, "id": image})
+        };
+        let image = answer(&self.document, &asked)?;
         mitcad_model::library::decode_base64(image["data"].as_str().unwrap_or(""))
     }
 }
@@ -298,21 +307,64 @@ impl AgentApprovals {
         self.change(|store| store.rename_source(from, to))
     }
 
-    pub fn review_items(&self, disclosure: &str, comments: &str) -> String {
+    pub fn review_items(&self, disclosure: &str, comments: &str, notebook: &str) -> String {
         let Some(disclosure) = disclosure_of(disclosure) else {
             return "[]".to_owned();
         };
-        agent_content::review_items(&disclosure, parsed(comments).as_ref(), &self.store).to_string()
+        agent_content::review_items(
+            &disclosure,
+            parsed(comments).as_ref(),
+            parsed(notebook).as_ref(),
+            &self.store,
+        )
+        .to_string()
     }
 }
 
-pub fn agent_pending_counts(disclosure: &str, comments: &str) -> String {
+pub fn agent_pending_counts(disclosure: &str, comments: &str, notebook: &str) -> String {
     match disclosure_of(disclosure) {
-        Some(disclosure) => {
-            agent_content::pending_counts(&disclosure, parsed(comments).as_ref()).to_string()
-        }
+        Some(disclosure) => agent_content::pending_counts(
+            &disclosure,
+            parsed(comments).as_ref(),
+            parsed(notebook).as_ref(),
+        )
+        .to_string(),
         None => "{\"total\": 0}".to_owned(),
     }
+}
+
+/// `agent_content::own_items` of two `review_items` answers.
+pub fn agent_own_items(before: &str, after: &str) -> String {
+    let items = |text: &str| parsed(text).unwrap_or_else(|| json!([]));
+    agent_content::own_items(&items(before), &items(after)).to_string()
+}
+
+/// `agent_content::waiting_on` of a `review_items` answer, for a page (or
+/// none, empty) and these to-dos (a JSON array of ids).
+pub fn agent_waiting_on(items: &str, notebook: &str, page: &str, todos: &str) -> String {
+    let todos: Vec<String> = parsed(todos)
+        .and_then(|ids| serde_json::from_value(ids).ok())
+        .unwrap_or_default();
+    agent_content::waiting_on(
+        &parsed(items).unwrap_or_else(|| json!([])),
+        &parsed(notebook).unwrap_or(Value::Null),
+        page,
+        &todos,
+    )
+    .to_string()
+}
+
+/// Whether everything of a `notebook_pieces` answer is approved.
+pub fn agent_all_approved(notebook: &str, disclosure: &str) -> bool {
+    parsed(notebook).is_some_and(|shown| {
+        agent_content::all_approved(&shown, disclosure_of(disclosure).as_ref())
+    })
+}
+
+/// Why an assistant's export of a drawing is refused while a page on it is
+/// not approved.
+pub fn agent_drawing_withheld() -> String {
+    agent_content::DRAWING_WITHHELD.to_owned()
 }
 
 pub fn agent_filter_comments(comments: &str, disclosure: &str) -> String {

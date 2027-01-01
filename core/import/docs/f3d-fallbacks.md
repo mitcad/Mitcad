@@ -282,6 +282,42 @@ all at once, and a run's features suppressed all at once, in one
 recompute (`Document::set_suppressed_many`): one at a time, each change
 rebuilt every feature after it again (that design spent 112 s of its
 220 s import on the four features of its closed runs).
+A suppressed extrusion whose profile is faces of bodies alone, no profile of
+a sketch, is looked for the same way (W-167): a face without a point is the
+side face its first name gives, where the replay has that face in one piece
+(`whole_face_by_side_name`), and the item then counts as read as with a face
+found in a state. Where a face is not found the item stays out, its note
+`a face its profile selects was not found: no state stored in the file holds
+it, and no face built here is the one its name gives`. It does not take the
+regions of the last sketch before it, which an item with a state may try, as
+the state checks them: a reported box's lid has two suppressed extrusions of
+two different faces, and both had come in on one region of one sketch. The
+same holds for an item after the timeline marker. A later suppressed join to
+what such an item would add then stays out too, as it touches no body without
+it (W-194: that lid has one, which had come in on that region). Besides a
+side face swept from a sketch's curve, a name leads to two kinds of faces
+(W-301, `Importer::named_face`; that lid's three extrusions come in so):
+
+- The face where an extrusion starts (tag 1) or ends (tag 2), or a
+  revolution by one angle. By a distance to each of two sides and with a
+  symmetric distance tag 1 is where side two ends and tag 2 where side one
+  does (W-716), in MitCad's names `end` and `start`. Read so from the states
+  of the designs at hand, also from a start offset from the profile's plane
+  for one side by a distance and for a symmetric one (`end_role` has the
+  counts). Up to the next face, with two sides of which one is through all,
+  up to an object or not of a positive length, with a thin wall to two sides
+  and with a start on a selected face the name leads to no face: no design
+  has shown which end is which there, and a thin wall's names are on the
+  profile's plane too.
+- A side of an extrusion of a body's face: the edge of that face it was
+  swept from is given by the names of the two faces along it, which are
+  looked for in the same way. Where two sides were swept from pieces of one
+  such edge, the sides next to them have to be those the file gives, else
+  the name leads to no face.
+
+The retry with the closed runs builds only those in the item's component and in
+the components of those faces' bodies, as for a dressup's edges
+(mitcad#4929).
 A feature of the open run (the run the item is in, built on the bodies
 without the closed runs), suppressed in the file itself, that fails in
 that rebuild does not end it where no definition translated for the item

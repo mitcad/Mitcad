@@ -175,6 +175,10 @@ The panel has these values:
   height give.
 - The point where the lower left corner of the drawing goes (**Lower
   left at X** and **Lower left at Y**).
+- **Angle**, **Flip Horizontal** and **Flip Vertical**, to fit the drawing
+  to the body without moving the body. The flips come first: they mirror
+  the drawing left to right and top to bottom, in its own directions.
+  Then the angle turns it; a positive angle turns it counterclockwise.
 - If stroked paths become bands of their stroke width.
 
 To size the drawing with the mouse, drag one of the four handles at the
@@ -186,6 +190,17 @@ To move the drawing with the mouse, drag the square at the middle of its
 box. The drawing follows the pointer in the sketch plane, and Lower left
 at X and Y change with the drag. The scale stays as it is. Thus you can
 line the drawing up with another sketch on the same plane by eye.
+
+The flips and the angle act about the drawing's own lower left corner. That
+corner stays at Lower left at X and Y, also when it is no longer at the
+lower left of the drawing as you see it. For example, after Flip Horizontal
+the drawing is to the left of that point. Thus you can put the corner on a
+reference point first and then turn the drawing about it. The handles stay
+at the corners and the middle of the turned drawing. A corner that you drag
+keeps the opposite corner where it is, and the square moves the drawing
+as it is turned. Texts come in flipped and turned too, and you can still
+edit them.
+
 **OK** inserts the drawing in one undo step. **Cancel** inserts nothing.
 
 A damaged drawing can have a group that repeats itself without end. The
@@ -553,8 +568,13 @@ These are the panel's values:
 - **Opacity %** sets how much you can see through the image: 100 is
   solid and 0 is invisible. A new image is 50 % opaque.
 - **Through Bodies** shows the image on top of the bodies. When it is
-  off, bodies in front of the image hide it. Sketches are always drawn
-  on top of the image, so you can trace it.
+  off, bodies in front of the image hide it. A sketch on the image's plane
+  is always drawn on top of the image, so you can trace it.
+
+When images overlap in the view, the one closer to you covers the one
+behind it, from whichever side you look. At 100 % opacity an image hides
+what is behind it; at a lower opacity you see the image behind through it.
+Of images on the same plane, the one inserted last is on top.
 
 MitCad keeps a copy of the image in the design file, so the design does
 not need the original file. The image stays on its face when the design
@@ -1284,8 +1304,14 @@ bodies, and to the faces that the file painted on their own. An
 occurrence's appearance goes to its bodies where its component is
 placed once. A body's material becomes MitCad's material where MitCad
 has the same one (steel, aluminum and others). The report lists every
-material with its density. Texture images are not in the file. Thus an
-appearance with a texture is imported with its stored color.
+material with its density.
+
+An image of your own on an appearance (its color, roughness or normal
+map, PNG or JPEG) is in the file and is imported with the appearance, in
+the file's size and rotation. The images of the other application's
+appearance library are not in the file. An appearance with such an image
+is imported with its stored color, which is often white, and the import
+report names the missing images.
 
 A progress dialog shows which item MitCad replays. In the application
 the import has no time limit. It runs to the end, however long it

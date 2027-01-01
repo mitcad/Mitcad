@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: MIT
+about = "a definition whose name can no longer be read; one that has a short label or is not in the layout needs none"
+want = [{ line = 9, message = "The command solid.lost of the default layout has no toolbar label any more that the label test finds. Give its definition a name that tools/command-labels/command-labels.py reads, such as def.name = tr(\"…\"), or add the command to kCommandTexts in app/tests/ribbon_label_fit.cpp." }]
+
+[[args]]
+path = "app/commands/Solid.cpp"
+before = '''
+CommandDef kept() {
+  CommandDef def;
+  def.id = QStringLiteral("solid.kept");
+  def.name = QObject::tr("Kept");
+  return def;
+}
+CommandDef lost() {
+  CommandDef def;
+  def.id = QStringLiteral("solid.lost");
+  def.name = QObject::tr("Lost");
+  return def;
+}
+CommandDef short() {
+  CommandDef def;
+  def.id = QStringLiteral("solid.short");
+  def.name = QObject::tr("Short");
+  return def;
+}
+CommandDef unlisted() {
+  CommandDef def;
+  def.id = QStringLiteral("solid.unlisted");
+  def.name = QObject::tr("Unlisted");
+  return def;
+}
+'''
+text = '''
+CommandDef kept() {
+  CommandDef def;
+  def.id = QStringLiteral("solid.kept");
+  def.name = QObject::tr("Kept");
+  return def;
+}
+CommandDef lost() {
+  CommandDef def;
+  def.id = QStringLiteral("solid.lost");
+  def.name = lostName();
+  return def;
+}
+CommandDef short() {
+  CommandDef def;
+  def.id = QStringLiteral("solid.short");
+  def.name = shortName();
+  return def;
+}
+CommandDef unlisted() {
+  CommandDef def;
+  def.id = QStringLiteral("solid.unlisted");
+  def.name = unlistedName();
+  return def;
+}
+'''
+
+[host.files]
+"app/framework/RibbonLabels.cpp" = '''
+const std::pair<const char*, const char*> kShortLabels[] = {
+    {"solid.short", QT_TRANSLATE_NOOP("RibbonLabel", "Short")},
+};
+const std::pair<const char*, const char*> kEdgeNameLabels[] = {
+};
+const OwnContextLabel kOwnContextLabels[] = {
+};
+'''
+"app/tests/ribbon_label_fit.cpp" = '''
+const CommandText kCommandTexts[] = {
+    // Names made at run time.
+};
+const Text kWholeInEnglish[] = {
+};
+'''
+"app/resources/layout/default.json" = '''
+{"unplaced": ["solid.kept", "solid.lost", "solid.short"]}
+'''

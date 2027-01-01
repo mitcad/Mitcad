@@ -134,15 +134,17 @@ void check_refused(const char* name, const run_on::Body& body, const std::vector
 // The chamfer wider than the flat face beside the edge's end, which reaches
 // past the wall at x = 6: built past that face's far edge at its full size and
 // cut by the wall, still ending at the vertex. (Run on past the vertex to the
-// wall it would add 3.5739 mm^3 at the distance 2, not 3.5224.)
-void check_past_the_wall(const char* name, const run_on::Body& body, double end, double distance) {
+// wall it would add, or on the convex body take away, 3.5739 mm^3 at the
+// distance 2, not 3.5224.)
+void check_past_the_wall(const char* name, const run_on::Body& body, bool concave, double end,
+                         double distance) {
   CHECK(!body.shape.IsNull());
   if (body.shape.IsNull()) {
     return;
   }
   const ShapePtr named  = named_body(body);
   const double   before = volume_of(body.shape);
-  const double   wanted = run_on::flat_bevel_volume(end, distance);
+  const double   wanted = (concave ? 1.0 : -1.0) * run_on::flat_bevel_volume(end, distance);
   const ShapePtr result = chamfer("F2", *named, set_of(*named, {body.middle}, false, distance));
   CHECK(result != nullptr);
   if (!result) {
@@ -198,11 +200,7 @@ void test_chamfer_stops_before_a_wall() {
     for (const bool chain : {true, false}) {
       check_chamfer(name, body, {body.middle}, chain, concave, 0.5, unit, 0.15);
     }
-    if (concave) {
-      check_past_the_wall(name, body, 5.5, 2.0);
-    } else {
-      check_refused(name, body, {body.middle}, 2.0);
-    }
+    check_past_the_wall(name, body, concave, 5.5, 2.0);
   }
 }
 

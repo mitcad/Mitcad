@@ -45,6 +45,8 @@ struct GltfOptions {
   // Only what the view shows while Isolate is on (mitcad#4280,
   // PageOptions::followIsolate): File › Export's glTF types.
   bool followIsolate = false;
+  // Every visible body or an error (PageOptions::whole, mitcad#8141).
+  bool whole = false;
 };
 
 struct GltfResult {

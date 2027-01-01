@@ -85,6 +85,7 @@
 #include <gp_Elips.hxx>
 #include <gp_Lin.hxx>
 #include <gp_Pln.hxx>
+#include <gp_Quaternion.hxx>
 
 #include "history.hpp"
 #include "measured_distance.hpp"
@@ -375,21 +376,35 @@ std::optional<gp_Dir> Spine::plane_normal() const {
   return normal;
 }
 
-double Spine::nearest(const gp_Pnt& near) const {
-  // Samples, then golden-section refinement in the best sample's bracket.
+std::vector<gp_Pnt> Spine::samples() const {
   const int count = 64 * static_cast<int>(m_pieces.size());
+  const double step = m_length / count;
+  std::vector<gp_Pnt> points;
+  points.reserve(static_cast<std::size_t>(count) + 1);
+  for (int i = 0; i <= count; ++i) {
+    points.push_back(point(i * step));
+  }
+  return points;
+}
+
+std::pair<double, double> Spine::around_nearest(const gp_Pnt& near, const std::vector<gp_Pnt>& samples) const {
+  const int count = static_cast<int>(samples.size()) - 1;
   const double step = m_length / count;
   int best = 0;
   double distance = std::numeric_limits<double>::infinity();
   for (int i = 0; i <= count; ++i) {
-    const double d = point(i * step).Distance(near);
+    const double d = samples[static_cast<std::size_t>(i)].Distance(near);
     if (d < distance) {
       distance = d;
       best = i;
     }
   }
-  double a = std::max(0.0, (best - 1) * step);
-  double b = std::min(m_length, (best + 1) * step);
+  return {std::max(0.0, (best - 1) * step), std::min(m_length, (best + 1) * step)};
+}
+
+double Spine::nearest_between(const gp_Pnt& near, const std::pair<double, double>& ends) const {
+  double a = ends.first;
+  double b = ends.second;
   const double ratio = (std::sqrt(5.0) - 1.0) / 2.0;
   for (int k = 0; k < 80 && b - a > 1e-12 * std::max(1.0, m_length); ++k) {
     const double c = b - ratio * (b - a);
@@ -401,6 +416,11 @@ double Spine::nearest(const gp_Pnt& near) const {
     }
   }
   return (a + b) / 2.0;
+}
+
+double Spine::nearest(const gp_Pnt& near) const {
+  // Samples, then golden-section refinement in the best sample's bracket.
+  return nearest_between(near, around_nearest(near, samples()));
 }
 
 std::vector<double> Spine::crossings(const gp_Pln& plane, double tolerance, bool closing) const {
@@ -793,6 +813,16 @@ constexpr int kCurvatureStations = 16;
 // this small runs straight all along (OCCT takes it as a line).
 constexpr double kStraightRatio = 1.0e-6;
 
+// (mitcad#3489) Whether the spine turns no corner where its curves meet.
+bool smooth_joints(const Spine& spine) {
+  for (int i = 0; i + 1 < spine.edge_count(); ++i) {
+    if (spine.edge_tangent(i, spine.edge_length(i)).Angle(spine.edge_tangent(i + 1, 0.0)) > kCarriedKink) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // The spans of the B-spline and Bézier curves of a wire.
 int curve_spans(const TopoDS_Wire& wire) {
   int spans = 0;
@@ -831,18 +861,89 @@ bool frenet_undefined(const Spine& spine) {
   return false;
 }
 
+bool normal_turns_over(const Spine& spine) {
+  // The stations of OCCT's law along an edge, and the windows looked at: one
+  // step long, a quarter of a step apart, each at so many places inside.
+  constexpr int kLawSteps = 10;
+  constexpr int kWindows = 4 * kLawSteps;
+  constexpr int kInside = 16;
+  // Where the bend changes evenly and its normal turns by a quarter turn over
+  // a window, the bend in the middle is at most 0.71 of that at the window's
+  // ends; along a helix, whose normal turns all along, it is the same.
+  constexpr double kDip = 0.75;
+  // A turn of the normal (radians) that is a jump where it is left in an
+  // eighth of the way between two of the places inside, 1/1280 of the edge:
+  // one that turns evenly makes 160 turns along the edge then.
+  constexpr double kJump = 0.7853981633974483;
+  constexpr int kHalvings = 3;
+  if (spine.closed() || spine.plane_normal() || !smooth_joints(spine)) {
+    return false;
+  }
+  for (int i = 0; i < spine.edge_count(); ++i) {
+    const double length = spine.edge_length(i);
+    if (spine.edge_straight(i) || spine.edge_circle(i) || length <= Precision::Confusion()) {
+      continue;
+    }
+    // The curvature times the normal.
+    const auto bend_at = [&](double local) {
+      const std::optional<std::pair<double, gp_Dir>> bend = spine.edge_bend(i, local);
+      return bend ? gp_Vec(bend->second) * bend->first : gp_Vec(0.0, 0.0, 0.0);
+    };
+    // (Carried back without twisting to where the other one is.)
+    const auto bend_carried = [&](double from, double to) {
+      const gp_Quaternion back(gp_Vec(spine.edge_tangent(i, to)), gp_Vec(spine.edge_tangent(i, from)));
+      return back.Multiply(bend_at(to));
+    };
+    // How far the normal turns from one place to another (radians).
+    const auto turn_between = [&](double from, double to) {
+      const gp_Vec before = bend_at(from);
+      const gp_Vec after = bend_carried(from, to);
+      return std::atan2(before.Crossed(after).Magnitude(), before.Dot(after));
+    };
+    const double step = length / kLawSteps;
+    for (int k = 0; k <= kWindows; ++k) {
+      const double middle = length * k / kWindows;
+      const double from = std::max(0.0, middle - step / 2.0);
+      const double to = std::min(length, middle + step / 2.0);
+      const gp_Vec before = bend_at(from);
+      const gp_Vec after = bend_carried(from, to);
+      const double lesser = std::min(before.Magnitude(), after.Magnitude());
+      const double greater = std::max(before.Magnitude(), after.Magnitude());
+      if (greater * length <= kStraightRatio || before.Dot(after) > 0.0) {
+        continue;
+      }
+      for (int n = 1; n < kInside; ++n) {
+        if (bend_at(from + (to - from) * n / kInside).Magnitude() <= kDip * lesser) {
+          return true;
+        }
+      }
+      // Where the bend jumps (a fit point of a spline with a tangent of its
+      // own) the normal turns at once and the bend need not lessen: most of
+      // the turn is then still within a small part of the window, where one
+      // that turns evenly has turned next to nothing.
+      for (int n = 0; n < kInside; ++n) {
+        double low = from + (to - from) * n / kInside;
+        double high = from + (to - from) * (n + 1) / kInside;
+        for (int halved = 0; halved < kHalvings && turn_between(low, high) > kJump; ++halved) {
+          const double half = (low + high) / 2.0;
+          (turn_between(low, half) > turn_between(half, high) ? high : low) = half;
+        }
+        if (turn_between(low, high) > kJump) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
 std::optional<PipeMode> carried_mode(const Spine& spine) {
   const double length = spine.length();
   if (spine.closed() || length <= Precision::Confusion() || spine.plane_normal()) {
     return std::nullopt;
   }
   const int edges = spine.edge_count();
-  for (int i = 0; i + 1 < edges; ++i) {
-    if (spine.edge_tangent(i, spine.edge_length(i)).Angle(spine.edge_tangent(i + 1, 0.0)) > kCarriedKink) {
-      return std::nullopt;
-    }
-  }
-  if (!frenet_undefined(spine)) {
+  if (!smooth_joints(spine) || !frenet_undefined(spine)) {
     return std::nullopt;
   }
   // The greatest curvature along the curves, at about 64 points along the
@@ -1411,7 +1512,11 @@ TopoDS_Shape oriented_solid(const TopoDS_Shape& shape, const char* what) {
 void set_mode(BRepOffsetAPI_MakePipeShell& pipe, const PipeMode& mode) {
   switch (mode.kind) {
   case PipeMode::Kind::CorrectedFrenet:
-    pipe.SetMode(false);
+    if (mode.discrete) {
+      pipe.SetDiscreteMode();
+    } else {
+      pipe.SetMode(false);
+    }
     break;
   case PipeMode::Kind::Binormal:
     pipe.SetMode(mode.binormal);

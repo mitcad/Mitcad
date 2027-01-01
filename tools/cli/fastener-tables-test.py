@@ -110,13 +110,17 @@ EXPECTED = {
     "iso14579": (1127, "M2x3", "M20x200 A4-70", "M5x16"),
     # mitcad#7472.
     "din7984": (352, "M3x6", "M12x120 A4-70", "M5x20"),
+    # mitcad#8143.
+    "din6921": (565, "M5x10", "M20x200 A2-70", "M5x20"),
+    "din6921-serrated": (220, "M5x10", "M12x60 A2-70", "M5x20"),
 }
 METRIC = ["iso4762", "iso4017", "iso10642", "iso4032", "iso7089"]
 INCH = ["inch-hex-cap-screw", "inch-hex-nut", "inch-plain-washer"]
 # The screws of mitcad#6003 and mitcad#6122, after the others; the tapping
 # screws only with their sizes (ST2.2 to ST6.3).
 NEW = ["iso4029", "iso4026", "iso4027", "iso4028", "iso7380-1", "pan-head-screw", "iso7379", "iso7049", "iso7050",
-       "din464", "din653", "iso4014", "countersunk-head-screw", "iso14579", "din7984"]
+       "din464", "din653", "iso4014", "countersunk-head-screw", "iso14579", "din7984", "din6921",
+       "din6921-serrated"]
 TAPPING = ["iso7049", "iso7050"]
 
 # Each component's standards (mitcad#949), in the order of its `standard`.
@@ -144,6 +148,8 @@ STANDARDS = {
     "countersunk-head-screw": ["ISO 7046-1", "ISO 2009", "ISO 14581"],
     "iso14579": ["ISO 14579"],
     "din7984": ["DIN 7984"],
+    "din6921": ["DIN 6921"],
+    "din6921-serrated": ["DIN 6921"],
 }
 # The standards a row may name: the component's, and its fine pitch
 # standard's (mitcad#6003), last.
@@ -176,6 +182,7 @@ FORMS = {
     "pan-head-screw": (["Size", "Length", "Drive", "Material"], "{standard} {Size}x{Length}"),
     "iso7379": (["Shoulder", "Length", "Material"], "{standard} {Shoulder}x{Length}"),
     "countersunk-head-screw": (["Size", "Length", "Drive", "Material"], "{standard} {Size}x{Length}"),
+    "din6921-serrated": (["Size", "Length", "Material"], "{standard} {Size}x{Length} serrated"),
 }
 SCREW_FORM = (["Size", "Length", "Material"], "{standard} {Size}x{Length}")
 
@@ -188,6 +195,8 @@ TAPPING_MATERIALS = ["Case-hardened steel, zinc plated", "Case-hardened steel, p
 THUMB_MATERIALS = ["Steel 5.8, zinc plated", "Steel 5.8, plain", "Stainless steel A1"]
 MACHINE_MATERIALS = ["Steel 4.8, zinc plated", "Steel 4.8, plain", "Stainless steel A2-70", "Stainless steel A4-70"]
 INCH_MATERIALS = ["Steel Grade 5, zinc plated", "Steel Grade 8, zinc yellow-chromate plated", "Stainless steel 18-8"]
+FLANGE_MATERIALS = ["Steel 8.8, zinc plated", "Steel 8.8, plain", "Steel 10.9, zinc plated", "Steel 10.9, plain",
+                    "Stainless steel A2-70"]
 MATERIALS = {
     "iso4762": ["Steel 12.9, plain", "Steel 8.8, zinc plated", "Steel 8.8, plain", "Steel 10.9, zinc plated",
                 "Stainless steel A2-70", "Stainless steel A4-70", "Stainless steel A4-80", "Stainless steel 18-8"],
@@ -215,6 +224,7 @@ MATERIALS = {
     "iso14579": ["Steel 12.9, plain", "Steel 8.8, zinc plated", "Steel 8.8, plain", "Steel 10.9, zinc plated",
                  "Steel 10.9, plain", "Stainless steel A2-70", "Stainless steel A4-70"],
     "din7984": ["Steel 8.8, zinc plated", "Steel 8.8, plain", "Stainless steel A2-70", "Stainless steel A4-70"],
+    "din6921": FLANGE_MATERIALS, "din6921-serrated": FLANGE_MATERIALS,
 }
 # Each strength class's physical material: least tensile strength, yield
 # strength (MPa, None: no standard gives one), density (g/cm3).
@@ -941,6 +951,13 @@ NEW_ROWS = [
      "ISO 14581 M6x20, A2-70", {"dk": 11.3, "k": 3.3, "A": 5.6, "tt": 1.39}),
     ("iso14579", "M5x16", {"Size": "M5", "Length": "16", "Material": "Steel 12.9, plain"}, ["ISO 14579"], None,
      {"d": 5, "dk": 8.5, "k": 5, "A": 4.5, "tt": 1.65}),
+    # mitcad#8143: threaded to the head up to the lengths with a plain shank.
+    ("din6921", "M8x30", {"Size": "M8", "Length": "30", "Material": "Steel 8.8, zinc plated"}, ["DIN 6921"], None,
+     {"d": 8, "P": 1.25, "dc": 18, "c": 1.2, "k": 8.1, "s": 13, "b": 30}),
+    ("din6921", "M8x35", {"Size": "M8", "Length": "35", "Material": "Steel 8.8, zinc plated"}, ["DIN 6921"], None,
+     {"b": 22}),
+    ("din6921-serrated", "M10x25 A2-70", {"Size": "M10", "Length": "25", "Material": "Stainless steel A2-70"},
+     ["DIN 6921"], "DIN 6921 M10x25 serrated, A2-70", {"dc": 22.3, "k": 9.2, "s": 15, "hs": 0.25}),
 ]
 
 # Values checked against published sources (mitcad#6122): the generator's
@@ -984,6 +1001,9 @@ CHECKED_VALUES = [
     ("ISO14579", "M16", (24, 16, 15.7, 6.62)),
     ("DIN7984", "M6", (10, 4, 4, 3)),
     ("DIN7984", "M12", (18, 7, 8, 5)),
+    ("DIN6921", "M6", (14.2, 1.1, 6.6, 10)),
+    ("DIN6921", "M12", (26.6, 1.8, 11.5, 16)),
+    ("DIN6921_SERRATED", "M12", (26.6, 1.8, 11.5, 16, 0.25)),
 ]
 # The pitches of ISO 1478 and the C point's length of ISO 7049.
 CHECKED_TAPPING = {"ST2.2": (0.8, 2), "ST2.9": (1.1, 2.6), "ST3.5": (1.3, 3.2), "ST4.2": (1.4, 3.7),
@@ -1012,7 +1032,7 @@ CHECKED_LENGTHS = [
 # The head types' groups (mitcad#6003): category, its components.
 GROUPS = {
     "socket-head-screws": ["iso4762", "iso14579", "din7984"],
-    "hexagon-head-screws": ["iso4017", "inch-hex-cap-screw", "iso4014"],
+    "hexagon-head-screws": ["iso4017", "inch-hex-cap-screw", "iso4014", "din6921", "din6921-serrated"],
     "countersunk-screws": ["iso10642", "iso7050", "countersunk-head-screw"],
     "button-head-screws": ["iso7380-1"],
     "pan-head-screws": ["pan-head-screw", "iso7049"],
@@ -1045,6 +1065,9 @@ SEARCHES = {
     "DIN 931": ["iso4014"],
     "ISO 14581": ["countersunk-head-screw"],
     "countersunk slotted": ["countersunk-head-screw"],
+    # mitcad#8143.
+    "flange head": ["din6921", "din6921-serrated"],
+    "serrated flange": ["din6921-serrated"],
 }
 
 
@@ -1156,6 +1179,14 @@ def check_more(g, items, libraries):
                       f"{where}: no thumb screw {v}")
             elif sid == "din7984":
                 check(v["d"] < v["dk"] and v["s"] < v["dk"] and v["t"] < v["k"], f"{where}: no low head {v}")
+            elif item["profile"] == "flange":
+                # The cone ends inside the hexagon and below its top; the
+                # serrations start outside the clearance hole, beside each
+                # other, and leave the flange's edge.
+                cone = v["c"] + (v["dc"] / 2 - 0.45 * v["s"]) * math.tan(math.radians(25))
+                check(v["d"] < v["s"] < v["dc"] * math.sqrt(3) / 2 and cone < 0.9 * v["k"] and v["b"] <= v["L"]
+                      if "b" in v else 0.7 * v["dc"] > 1.13 * v["d"] and v["hs"] < v["c"] / 2 and cone < 0.9 * v["k"],
+                      f"{where}: no flange screw {v}")
             elif sid == "iso7380-1":
                 # The dome's flat top (radius 0.65 s) clear of the socket's
                 # corners and inside the head.
@@ -1244,6 +1275,7 @@ def check_materials(g, items, libraries):
                       f"{sid} {row['name']}: its row of {text}: {other}")
         check(count == len(item["rows"]), f"{sid}: {len(item['rows'])} rows, {count} of the materials offered")
         check({row_word(text) for text in item["materials"]} <= set(item["keywords"]), f"{sid}: material keywords")
+        check(len(item["keywords"]) <= 32, f"{sid}: {len(item['keywords'])} keywords, MitCad Cloud takes 32")
         # The body's material and look by the option: every value named in
         # the bindings, each material made with its class's strengths.
         commands = g.material_commands(item, ["F1.b0"])

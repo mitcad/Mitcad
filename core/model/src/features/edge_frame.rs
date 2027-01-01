@@ -52,12 +52,19 @@
 //! parameters of the feature's own, [`mitre_angle`]; mitcad#2234), which the
 //! member's derived part takes as its end's cut angle, so the cut follows
 //! when the corner's angle changes.
+//!
+//! Each end may be trimmed to a face or a plane instead (mitcad#8196, BUILD's
+//! Trim/Extend; `start_trim`, `end_trim`, [`super::end_trim`]): the end is
+//! where the face cuts the member, the `start` or `end` offset and a joint
+//! there not used, and the member's cut parallel to the face is measured with
+//! it. The other end stays where it is.
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
 use super::bound_length::InComponent;
+use super::end_trim::{EdgeTrim, lying, map_end, map_start};
 use super::geom_ref::{GeomRef, Resolver, Want};
 use super::joint::OccurrencePath;
 use super::mapping::map_params;
@@ -146,6 +153,17 @@ pub struct EdgeFrameDef<P = ParamId> {
     /// Likewise at `end` (the member's end B).
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub end_angle: Option<P>,
+    /// The member's end at `start` (its end A) is cut to a face
+    /// (mitcad#8196): neither `start` nor `start_meets` is used with it.
+    #[serde(default = "no_trim", skip_serializing_if = "Option::is_none")]
+    pub start_trim: Option<EdgeTrim<P>>,
+    /// Likewise at `end` (the member's end B).
+    #[serde(default = "no_trim", skip_serializing_if = "Option::is_none")]
+    pub end_trim: Option<EdgeTrim<P>>,
+}
+
+fn no_trim<P>() -> Option<EdgeTrim<P>> {
+    None
 }
 
 /// Where a member's end along a sketch line goes in a joint with another
@@ -200,6 +218,8 @@ impl<P> EdgeFrameDef<P> {
             end_meets: clone,
             start_angle: option,
             end_angle: option,
+            start_trim: with(map_start),
+            end_trim: with(map_end),
         }
     }
 
@@ -210,10 +230,29 @@ impl<P> EdgeFrameDef<P> {
             .into_iter()
             .filter_map(|(end, meet)| meet.as_ref().map(|m| (end, m)))
     }
+
+    /// Its ends cut to a face (`start_trim`, `end_trim`), with whether each
+    /// is at `end`.
+    pub fn trims(&self) -> impl Iterator<Item = (bool, &EdgeTrim<P>)> {
+        [(false, &self.start_trim), (true, &self.end_trim)]
+            .into_iter()
+            .filter_map(|(end, trim)| trim.as_ref().map(|t| (end, t)))
+    }
+
+    /// The same, to change.
+    pub fn trims_mut(&mut self) -> impl Iterator<Item = (bool, &mut EdgeTrim<P>)> {
+        [(false, &mut self.start_trim), (true, &mut self.end_trim)]
+            .into_iter()
+            .filter_map(|(end, trim)| trim.as_mut().map(|t| (end, t)))
+    }
 }
 
-impl FeatureInfo for EdgeFrameDef {
-    fn references(&self) -> References {
+impl EdgeFrameDef {
+    /// What it refers to on its own path, without the faces its ends are cut
+    /// to: the line or the edge, its face and the lines its ends meet. When
+    /// one of these goes, the frame goes; a face it is cut to only leaves the
+    /// end where it is.
+    pub(crate) fn line_references(&self) -> References {
         let mut references = References::default();
         self.edge.add_to(&mut references);
         if let Some(face) = &self.face {
@@ -221,6 +260,16 @@ impl FeatureInfo for EdgeFrameDef {
         }
         for (_, meet) in self.meets() {
             meet.edge.add_to(&mut references);
+        }
+        references
+    }
+}
+
+impl FeatureInfo for EdgeFrameDef {
+    fn references(&self) -> References {
+        let mut references = self.line_references();
+        for (_, trim) in self.trims() {
+            trim.geometry.add_to(&mut references);
         }
         references
     }
@@ -290,6 +339,9 @@ impl FeatureInfo for EdgeFrameDef {
                     "meets: a section is not finite".to_owned(),
                 ));
             }
+        }
+        for (_, trim) in self.trims() {
+            trim.check(ctx)?;
         }
         Ok(())
     }
@@ -636,7 +688,15 @@ pub(crate) fn settle_angles(
         }
         params.set_kind(id, crate::expr::ParamKind::Reference);
     }
-    Ok(())
+    // So is what an end's cut to a face measures (mitcad#8196).
+    super::end_trim::settle(params, trim_parameters(def), owner)
+}
+
+/// The parameters its ends' cuts to faces are measured into.
+pub(crate) fn trim_parameters(def: &EdgeFrameDef) -> Vec<ParamId> {
+    def.trims()
+        .flat_map(|(_, trim)| trim.cut.measured().into_iter().chain([trim.offset]))
+        .collect()
 }
 
 /// Works out an edge frame's frames from a straight edge and a planar face,
@@ -835,6 +895,44 @@ impl<K: Kernel> Evaluate<K> for EdgeFrameDef {
             placement = placement.after(&ctx.step_placement(&path[..k], *o));
         }
         let mut measured = Vec::new();
+        // The ends cut to faces (mitcad#8196), each on the member as it lies
+        // on the whole line.
+        let whole = EdgeOffsets {
+            start: 0.0,
+            end: 0.0,
+            ..offsets
+        };
+        let mut trimmed = [None; 2];
+        for (at_end, trim) in self.trims() {
+            let base = {
+                let mut resolver = InComponent {
+                    ctx: &mut *ctx,
+                    component: at,
+                };
+                edge_run(&mut resolver, &self.edge, self.face.as_ref(), &whole)?
+            };
+            let frame = placement.after(&base.start);
+            let member = lying(ctx, &trim.cut.member, &frame, None)?;
+            let along = dot(
+                member.at.apply_vector([0.0, 0.0, 1.0]),
+                frame.apply_vector([0.0, 0.0, 1.0]),
+            );
+            if member.held_b || along < 1.0 - 1e-9 {
+                return Err(
+                    "the profile no longer runs along its line: trim its end again".to_owned(),
+                );
+            }
+            let plane = trim.plane(ctx)?;
+            let cut = trim.cut.measure(ctx, &member.at, at_end, plane)?;
+            measured.extend(trim.cut.values(&cut));
+            let offset = if at_end {
+                base.edge_length - cut.z
+            } else {
+                cut.z
+            };
+            measured.push((trim.offset, offset));
+            trimmed[usize::from(at_end)] = Some(offset);
+        }
         let run = {
             let mut resolver = InComponent {
                 ctx: &mut *ctx,
@@ -862,7 +960,24 @@ impl<K: Kernel> Evaluate<K> for EdgeFrameDef {
                     measured.push((id, value));
                 }
             }
-            edge_run(&mut resolver, &self.edge, self.face.as_ref(), &offsets)?
+            if let Some(start) = trimmed[0] {
+                offsets.start = start;
+            }
+            if let Some(end) = trimmed[1] {
+                offsets.end = end;
+            }
+            let run = edge_run(&mut resolver, &self.edge, self.face.as_ref(), &offsets);
+            if trimmed.iter().any(Option::is_some) {
+                run.map_err(|e| {
+                    said(
+                        "the face leaves nothing of the profile: it is at or behind the \
+                         profile's other end",
+                        e,
+                    )
+                })?
+            } else {
+                run?
+            }
         };
         let mut mounts = BTreeMap::new();
         mounts.insert(START.to_owned(), placement.after(&run.start));

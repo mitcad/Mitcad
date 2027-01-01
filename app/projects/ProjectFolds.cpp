@@ -2,6 +2,7 @@
 #include "ProjectFolds.hpp"
 
 #include <algorithm>
+#include <utility>
 
 #include <QDir>
 #include <QJsonArray>
@@ -104,6 +105,27 @@ bool ProjectFolds::foldBranch(const QString& root, const QString& folder, const 
       changed = setFolded(root, each, true) || changed;
     }
   }
+  return changed;
+}
+
+bool ProjectFolds::moveBranch(const QString& root, const QString& from, const QString& to) {
+  const QString was = folderKey(from);
+  const QString now = folderKey(to);
+  const auto it = m_folded.find(projectKey(root));
+  if (it == m_folded.end() || was.isEmpty() || now.isEmpty() || was == now) {
+    return false;
+  }
+  bool changed = false;
+  QSet<QString> moved;
+  for (const QString& folder : std::as_const(*it)) {
+    if (inBranch(folder, was)) {
+      moved.insert(now + folder.mid(was.size()));
+      changed = true;
+    } else {
+      moved.insert(folder);
+    }
+  }
+  *it = moved;
   return changed;
 }
 

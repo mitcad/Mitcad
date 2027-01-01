@@ -294,28 +294,32 @@ fn a_thin_wall_and_a_narrow_slot_are_one_place_each() {
     let m = pocket_block();
     let surface = m.surface();
     // The walls round the pocket and its floor are 10 thick, one place.
-    assert!(walls::thin_walls(&surface, 9.9, &never).unwrap().is_empty());
-    let thin = walls::thin_walls(&surface, 10.5, &never).unwrap();
+    assert!(
+        walls::thin_walls(&surface, 9.9, None, &never)
+            .unwrap()
+            .is_empty()
+    );
+    let thin = walls::thin_walls(&surface, 10.5, None, &never).unwrap();
     assert_eq!(thin.len(), 1, "{thin:?}");
     assert!((thin[0].thickness - 10.0).abs() < 1e-6);
     assert!(thin[0].patch.faces.contains(&6) && thin[0].patch.faces.contains(&7));
     // The pocket is 20 wide.
     let none = |_: usize| false;
     assert!(
-        walls::narrow_slots(&surface, 19.9, &none, &never)
+        walls::narrow_slots(&surface, 19.9, &none, None, &never)
             .unwrap()
             .is_empty()
     );
-    let slots = walls::narrow_slots(&surface, 20.5, &none, &never).unwrap();
+    let slots = walls::narrow_slots(&surface, 20.5, &none, None, &never).unwrap();
     assert!((slots[0].thickness - 20.0).abs() < 1e-6, "{slots:?}");
     assert!(slots[0].patch.faces.iter().all(|f| (7..=10).contains(f)));
     let all = |_: usize| true;
     assert!(
-        walls::narrow_slots(&surface, 20.5, &all, &never)
+        walls::narrow_slots(&surface, 20.5, &all, None, &never)
             .unwrap()
             .is_empty()
     );
-    assert!(walls::thin_walls(&surface, 10.5, &|| true).is_err());
+    assert!(walls::thin_walls(&surface, 10.5, None, &|| true).is_err());
 }
 
 #[test]

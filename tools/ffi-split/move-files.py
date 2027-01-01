@@ -36,7 +36,7 @@ IMPORTERS = ("assembly_stack", "dwg_import", "exchange", "f3d_import", "f3d_refe
              "iam_import", "ifc_import", "import_3dm", "ipt_history", "ipt_import", "rvt_import", "serp_test",
              "sldprt_history", "sldprt_import", "solidcraft_import", "xt_import", "par_import")
 FILES = {"brep_import.rs": KERNEL, "memory.rs": KERNEL, **{name + ".rs": IMPORTS for name in IMPORTERS}}
-SPLIT = ("core/ffi-kernel", "core/ffi-queries", "core/ffi-commands", "core/ffi-imports")
+SPLIT = ("core/ffi-kernel", "core/ffi-queries", "core/ffi-commands", "core/ffi-parts", "core/ffi-imports")
 
 # What the crates above call, by file: a pattern of the item after
 # `pub(crate) `.

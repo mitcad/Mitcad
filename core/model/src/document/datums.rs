@@ -6,13 +6,14 @@ use std::sync::Arc;
 
 use super::Document;
 use crate::datum::{Datum, DatumAxis, DatumPlane, Vec3};
-use crate::features::SketchOutput;
 use crate::features::construction::drawn::DEFAULT_SIZE;
-use crate::features::construction::{DrawnExtent, DrawnSource};
+use crate::features::construction::{DisplaySize, DrawnExtent, DrawnSource};
 use crate::features::geom_ref::{self, GeomRef, Resolver};
+use crate::features::{Extras, SketchOutput};
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::sweeps::PathCurve;
+use mitcad_vec3::{add, scale};
 
 /// The curve of a feature that makes one (an Intersection Curve's,
 /// mitcad#1405, or any other curve feature's, see
@@ -112,41 +113,50 @@ impl<K: Kernel> Document<K> {
     /// (mitcad#1827): at its resize handles' size where they set one
     /// (mitcad#1748), about the middle of what it is made from; else over
     /// what it is made from; else the default size
-    /// ([`DEFAULT_SIZE`]) centred on its origin. None
-    /// for another datum (a point, a joint origin) or a feature without a
-    /// datum.
+    /// ([`DEFAULT_SIZE`]) centred on its origin (or on the point a plane is
+    /// made through). A plane's rectangle moved from there by its stored
+    /// shift (mitcad#8084). None for another datum (a point, a joint
+    /// origin) or a feature without a datum.
     pub fn datum_drawn(&self, uid: FeatureUid) -> Option<(DrawnExtent, DrawnSource)> {
         let entry = self.feature(uid)?;
         if !super::has_display_size(&entry.def) {
             return None;
         }
         let datum = self.datum(uid)?;
-        let fitted = self
+        let extras = self
             .feature_result(uid)
             .and_then(|result| result.output.as_deref())
-            .and_then(|output| output.extras.drawn);
-        drawn_at(&datum, fitted, self.datum_display_size(uid))
+            .map(|output| &output.extras);
+        drawn_at(
+            &datum,
+            extras,
+            self.datum_display_size(uid),
+            self.datum_display_offset(uid),
+        )
     }
 
     /// Where the previewed construction plane or axis is drawn, as
     /// [`Self::datum_drawn`] gives the finished one: an edited feature at
-    /// its own display size where it has one. `pending` is the display size
+    /// its own display size where it has one. `size` is the display size
     /// the panel's Display Size gives instead (mitcad#4634): `Some(None)`
     /// draws it fitted (the field cleared), `Some(Some(size))` at that size,
-    /// None at the edited feature's own.
+    /// None at the edited feature's own; `offset` likewise the shift of a
+    /// plane's rectangle (mitcad#8084).
     pub fn preview_drawn(
         &self,
-        pending: Option<Option<f64>>,
+        size: Option<Option<DisplaySize>>,
+        offset: Option<Option<[f64; 2]>>,
     ) -> Option<(DrawnExtent, DrawnSource)> {
         let preview = self.preview.as_ref()?;
         let datum = preview.result.datums.get(&preview.uid).map(|d| d.value)?;
-        let fitted = preview
+        let extras = preview
             .result
             .result(preview.uid)
             .and_then(|result| result.output.as_deref())
-            .and_then(|output| output.extras.drawn);
-        let stored = pending.unwrap_or_else(|| self.datum_display_size(preview.uid));
-        drawn_at(&datum, fitted, stored)
+            .map(|output| &output.extras);
+        let size = size.unwrap_or_else(|| self.datum_display_size(preview.uid));
+        let offset = offset.unwrap_or_else(|| self.datum_display_offset(preview.uid));
+        drawn_at(&datum, extras, size, offset)
     }
 
     /// Where the previewed Plane Along Path's path begins and ends as the
@@ -277,20 +287,38 @@ impl<K: Kernel> Document<K> {
 }
 
 /// Where a datum is drawn: at the stored size about the middle of its
-/// fitted extent (or its origin), else its fitted extent, else the default
-/// size about its origin (mitcad#1827).
+/// fitted extent (or its origin, or the point it is made through), else its
+/// fitted extent, else the default size there (mitcad#1827); a plane's
+/// rectangle moved from there by `offset` along the plane's x and y axes
+/// (mitcad#8084).
 fn drawn_at(
     datum: &Datum,
-    fitted: Option<DrawnExtent>,
-    stored: Option<f64>,
+    extras: Option<&Extras>,
+    stored: Option<DisplaySize>,
+    offset: Option<[f64; 2]>,
 ) -> Option<(DrawnExtent, DrawnSource)> {
     use DrawnSource as S;
-    match (fitted, stored) {
-        (Some(fitted), Some(size)) => Some((fitted.sized(size), S::DisplaySize)),
-        (None, Some(size)) => DrawnExtent::centred(datum, size).map(|e| (e, S::DisplaySize)),
-        (Some(fitted), None) => Some((fitted, S::Fitted)),
-        (None, None) => DrawnExtent::centred(datum, DEFAULT_SIZE).map(|e| (e, S::Default)),
-    }
+    let fitted = extras.and_then(|extras| extras.drawn);
+    let centred = |size: DisplaySize| {
+        let extent = DrawnExtent::centred(datum, size)?;
+        Some(match extras.and_then(|extras| extras.drawn_about) {
+            Some(point) => extent.about(point),
+            None => extent,
+        })
+    };
+    let (extent, source) = match (fitted, stored) {
+        (Some(fitted), Some(size)) => (fitted.sized(size), S::DisplaySize),
+        (None, Some(size)) => (centred(size)?, S::DisplaySize),
+        (Some(fitted), None) => (fitted, S::Fitted),
+        (None, None) => (centred(DEFAULT_SIZE.into())?, S::Default),
+    };
+    let extent = match (offset, datum) {
+        (Some([x, y]), Datum::Plane(plane)) => {
+            extent.moved(add(scale(plane.x_axis, x), scale(plane.y_axis, y)))
+        }
+        _ => extent,
+    };
+    Some((extent, source))
 }
 
 /// Resolves references at the timeline marker.

@@ -3,6 +3,7 @@
 
 #include "Navigation.hpp"
 #include "../framework/PreferencesPageLayout.hpp"
+#include "../framework/PreferencesRowLayout.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/UiSizes.hpp"
 #include "../platform/MacDialogs.hpp"
@@ -84,7 +85,7 @@ inline QString navigationInputText(const NavigationBinding& binding) {
 
 // A named preset's tooltip (mitcad#3138): what its buttons do, in one line,
 // and what of the program's left-button navigation it leaves out or takes
-// another way (Navigation.hpp has the sources).
+// another way.
 inline QString navigationPresetTip(NavigationPreset preset) {
   switch (preset) {
   case NavigationPreset::Sw:
@@ -408,8 +409,8 @@ public:
     m_table->setMinimumHeight(NavigationBindingsTable::kMinimumHeight);
     m_table->setAccessibleName(tr("Navigation bindings"));
     layout->addWidget(m_table, 1);
-    auto* reserved = new QLabel(tr("Left drags used for selection and component movement are reserved. "
-                                  "The orientation cube keeps its own gestures."));
+    m_table->setToolTip(tr("What each input does in the view; the orientation cube keeps its own gestures"));
+    auto* reserved = new QLabel(tr("Left drags that select or move components are reserved."));
     reserved->setObjectName(QStringLiteral("navigationConflicts"));
     reserved->setWordWrap(true);
     layout->addWidget(reserved);
@@ -493,8 +494,9 @@ public:
       m_settings.orbitCenter = static_cast<OrbitCenter>(orbitCenter->currentData().toInt());
       notify();
     });
-    auto* flags = new QGridLayout;
-    addFlag(flags, 0, 0, tr("Zoom about the cursor"), "navigationZoomToCursor", &NavigationSettings::zoomToCursor);
+    auto* flags = new SettingGridLayout; // fewer columns in a narrow Preferences dialog (mitcad#8166)
+    addFlag(flags, 0, 0, tr("Zoom about the cursor"), "navigationZoomToCursor", &NavigationSettings::zoomToCursor,
+            tr("Zoom keeps the point under the cursor in place; off, the middle of the view"));
     addFlag(flags, 0, 1, tr("Reverse the zoom direction"), "preferencesReverseZoom", &NavigationSettings::reverseZoom);
     // The orbit style (mitcad#5956, GitHub mitcad/Mitcad#1845) in the cell
     // Constrained orbit (Z stays up) had, which is its Turntable, so that
@@ -510,7 +512,7 @@ public:
     // Not naming the 3D mouse: Preferences search for it shows the 3D
     // Mouse tab, not this one (preferences-search.mitcad-ui). The cube's
     // own drag is the user guide's.
-    orbitStyle->setToolTip(tr("How a mouse orbit drag and the trackpad's scroll orbit turn the view"));
+    orbitStyle->setToolTip(tr("How a mouse orbit drag and the trackpad's scroll orbit turn the view; Turntable keeps Z upright"));
     connect(orbitStyle, &QComboBox::currentIndexChanged, this, [this, orbitStyle] {
       m_settings.orbitStyle = static_cast<OrbitStyle>(orbitStyle->currentData().toInt());
       notify();
@@ -544,8 +546,7 @@ public:
             &NavigationSettings::keepZoomOnFaces,
             tr("The cube's faces, edges and corners, the face views and Look At turn the view without fitting it"));
     layout->addLayout(flags);
-    m_hint = new QLabel(tr("Turntable orbit keeps Z upright. Zoom follows the cursor when enabled. "
-                           "The wheel zooms; pinch zooms, rotation rolls, and a two-finger double tap fits."));
+    m_hint = new QLabel(tr("The wheel and a pinch zoom, rotation rolls, and a two-finger double tap fits."));
     m_hint->setObjectName(QStringLiteral("navigationGuideExplanation"));
     m_hint->setWordWrap(true);
     layout->addWidget(m_hint);
@@ -1126,7 +1127,7 @@ private:
     }
     axes->setColumnStretch(0, 1);
     box->addLayout(axes);
-    auto* locks = new QGridLayout;
+    auto* locks = new SettingGridLayout;
     const auto lock = [this, locks](int row, int column, const QString& title, const char* name,
                                     bool SpaceMouseSettings::*field) {
       auto* check = new QCheckBox(title);

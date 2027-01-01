@@ -5,6 +5,7 @@
 # check-all sources: core/fea/src/surface_lines.rs core/fea/src/structural_results.rs
 # check-all sources: core/model/src/simulation core/model/src/document/simulation_glyphs.rs
 # check-all sources: core/model-api/src/simulation.rs core/model-api/src/simulation_overlays.rs
+# check-all sources: core/model-api/src/simulation_path.rs
 # check-all sources: tools/ui-scripts/simulate-overlays.mitcad-ui tools/ui-scripts/simulate-overlays.json
 # Glyphs drawn while a support's or a load's panel is open, and what is drawn
 # over the results (mitcad#6728, app/COMMANDS.md "Simulate: glyphs as they
@@ -16,7 +17,8 @@
 # Min and Max marks; Palette, Mesh Edges, Grid and Supports and Loads,
 # kept with the study and in the report's view, which is saved with a
 # standing color bar of its own and printed (mitcad#7830); the kept mesh taken off by
-# Hide Results; Shaded glyphs; New Study's bodies from the Browser and from
+# Hide Results; the chart of a result along an edge, which follows the result
+# and the load case (mitcad#8145); Shaded glyphs; New Study's bodies from the Browser and from
 # the current study. One start of the application.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).

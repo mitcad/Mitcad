@@ -3,10 +3,10 @@
 # check-all sources: app/browser app/print app/MainWindowContextMenu.cpp app/framework/TestDriver.cpp app/commands/MaterialCommands.cpp core/model core/model-commands core/model-leaves core/model-cam tools/cli app/files/FileCommands.cpp app/framework/QuickAccessGroup.cpp
 # Material ▸ of the context menus (mitcad#1046) through the real UI, on
 # three boxes of the default material (Steel) in a design with a material
-# of its own (Acme PETG) and a user library with Shop PETG:
+# of its own (Acme PETG) and a user library with Shop PETG and Shop Brass:
 #   - The view's menu on Body1: Material ▸ lists Steel (checked: what Body1
-#     is made of) and Acme PETG, then MitCad's library by group (Metals ▸
-#     first, mitcad#4924), then More…; Acme PETG assigns it with its
+#     is made of) and Acme PETG, then My Library ▸, then MitCad's library by
+#     group (Metals ▸ first, mitcad#4924), then More…; Acme PETG assigns it with its
 #     appearance, one undo step; Ctrl+Z gives Body1 back its default.
 #   - Material ▸ More… of Body3's Browser row opens the Material tool
 #     (mitcad#1059); Shop PETG of My library given there is remembered, and
@@ -21,8 +21,11 @@
 #     three Acme PETG, one undo step, the default untouched. Material ▸
 #     Default Material… starts the Material tool for the root's default.
 #   - A library material the design does not have (mitcad#4924): Body3's
-#     Material ▸ Metals ▸ Brass copies the built-in Brass in and assigns it,
-#     one undo step, without the Material tool.
+#     Material ▸ Metals ▸ Brass ▸ Brass - Polished copies the built-in Brass
+#     in and assigns it, one undo step, without the Material tool.
+#   - One of My library that is neither in the design nor recent
+#     (mitcad#8222): Material ▸ My Library ▸ Metals ▸ Shop Brass ▸ Brass -
+#     Turned gives Body3 the material and that finish, one undo step.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-material-menu-test.sh
@@ -36,8 +39,8 @@ WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-material-menu.XXXXXX") || exit 2
 FILE=$WORK/boxes.mitcad
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 
-# My library with one material of its own (an item file as Save to writes
-# it).
+# My library with two materials of its own (item files as Save to writes
+# them); Shop Brass offers two finishes.
 export MITCAD_PRINT_LIBRARY_DIR=$WORK/print-library
 mkdir -p "$MITCAD_PRINT_LIBRARY_DIR/materials"
 cat > "$MITCAD_PRINT_LIBRARY_DIR/materials/shop_petg.json" << 'EOF'
@@ -50,6 +53,21 @@ cat > "$MITCAD_PRINT_LIBRARY_DIR/materials/shop_petg.json" << 'EOF'
     "density": 1.27,
     "appearance": "plastic_black",
     "filament": {"filament_type": "PETG", "temperature": 240},
+    "version": 1
+  }
+}
+EOF
+cat > "$MITCAD_PRINT_LIBRARY_DIR/materials/shop_brass.json" << 'EOF'
+{
+  "format": "mitcad-print-item",
+  "version": 1,
+  "material": {
+    "id": "shop_brass",
+    "name": "Shop Brass",
+    "density": 8.5,
+    "class": "metal",
+    "appearance": "brass_polished",
+    "appearances": ["brass_turned"],
     "version": 1
   }
 }
@@ -104,7 +122,8 @@ ui_mark
 ui_step "right-click Body1 in the view"    ui_click_logged "Body F1.b0" 3
 ui_expect_new "Context menu: " "the view's context menu opened"
 ui_step "Material > Acme PETG"             ui_menu_choose "Material" "Acme PETG"
-ui_expect_new "Context menu Material: Steel | Acme PETG | Metals | " "the design's materials, then the library's by group"
+ui_expect_new "Context menu Material: Steel | Acme PETG | My Library | Metals | " \
+  "the design's materials, then My Library, then MitCad's by group"
 expect_menu_end "Context menu Material: " "| More…" "More… last"
 ui_expect_new "Context menu Material checked: Steel" "Steel, what Body1 is made of, is checked"
 ui_expect_new "Material assigned from menu: Acme PETG to 1 bodies" "Acme PETG assigned without a window"
@@ -151,8 +170,8 @@ ui_expect_new "Browser selected: Root/Bodies/Body1, Root/Bodies/Body2" "Body1 an
 ui_mark
 ui_step "right-click Body2"                ui_click_logged "Browser Root/Bodies/Body2" 3
 ui_step "Material > Shop PETG"             ui_menu_choose "Material" "Shop PETG"
-ui_expect_new "Context menu Material: Steel | Acme PETG | Shop PETG | Metals | " \
-  "the design's materials, then the recent one, then the library's by group"
+ui_expect_new "Context menu Material: Steel | Acme PETG | Shop PETG | My Library | Metals | " \
+  "the design's materials, then the recent one, then the libraries'"
 expect_menu_end "Context menu Material: " "| More…" "More… last"
 ui_expect_new "Context menu Material recent: Shop PETG" "Shop PETG is offered as a recent library material"
 ui_expect_new "Context menu Material checked: Steel" "both bodies are Steel: checked"
@@ -200,8 +219,8 @@ echo "--- The root's Material is for its bodies: mixed, so asked first (mitcad#3
 ui_mark
 ui_step "right-click Root"                 ui_click_logged "Browser Root" 3
 ui_step "Material > Acme PETG"             ui_menu_choose "Material" "Acme PETG"
-ui_expect_new "Context menu Material: Steel | Acme PETG | Shop PETG | Metals | " \
-  "the design's materials, then the library's by group"
+ui_expect_new "Context menu Material: Steel | Acme PETG | Shop PETG | My Library | Metals | " \
+  "the design's materials, then the libraries'"
 expect_menu_end "Context menu Material: " "| More… | Default Material…" "More… and Default Material… last"
 ui_expect_new "Context menu Material checked: none" "Shop PETG and no material: nothing checked"
 ui_expect_new "Material for component Root asks: Shop PETG (2 bodies), No material (1 body)" \
@@ -237,9 +256,9 @@ echo "--- A library material the design does not have, by group (mitcad#4924)"
 ui_step "Escape (clear the selection)"     ui_key Escape
 ui_mark
 ui_step "right-click Body3"                ui_click_logged "Browser Root/Bodies/Body3" 3
-ui_step "Material > Metals > Brass"        ui_menu_choose "Material" "Metals" "Brass"
+ui_step "Metals > Brass > Brass - Polished" ui_menu_choose "Material" "Metals" "Brass" "Brass - Polished"
 ui_expect_new "Context menu Material Metals: " "Metals lists MitCad's library metals"
-ui_expect_new "Material assigned from menu: Brass to 1 bodies" "Brass assigned without the Material tool"
+ui_expect_new "Material assigned from menu: Brass, Brass - Polished to 1 bodies" "Brass assigned without the Material tool"
 if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "Material tool for "; then
   ui_fail "the pick started the Material tool"
 fi
@@ -249,5 +268,23 @@ expect_file '.bodies[2].material' '"brass"' "Body3 is Brass"
 ui_mark
 ui_step "undo"                             ui_key ctrl+z
 ui_expect_new "Undo: Set Material of Body3" "one undo step"
+
+echo "--- A material of My library and one of its finishes (mitcad#8222)"
+ui_step "Escape (clear the selection)"     ui_key Escape
+ui_mark
+ui_step "right-click Body3"                ui_click_logged "Browser Root/Bodies/Body3" 3
+ui_step "My Library > Metals > Shop Brass" \
+  ui_menu_choose "Material" "My Library" "Metals" "Shop Brass" "Brass - Turned"
+ui_expect_new "Context menu Material My Library Metals: Shop Brass" "My Library lists it under Metals"
+ui_expect_new "Material assigned from menu: Shop Brass, Brass - Turned to 1 bodies" "the material with its finish"
+save
+expect_file '.bodies[2].material as $m | [.materials[] | select(.id == $m) | .name]' '["Shop Brass"]' \
+  "Body3's is the design's copy of Shop Brass"
+expect_file '.bodies[2].appearance' '"brass_turned"' "Body3 looks turned"
+ui_mark
+ui_step "undo"                             ui_key ctrl+z
+ui_expect_new "Undo: Set Material of Body3" "one undo step for both"
+save
+expect_file '.bodies[2] | [.material, .appearance]' '[null,null]' "Body3 has neither"
 
 ui_finish "UI Material menu"

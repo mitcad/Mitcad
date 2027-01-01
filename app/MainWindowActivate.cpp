@@ -39,6 +39,7 @@
 #include "browser/BrowserController.hpp"
 #include "browser/ComponentOrigin.hpp"
 #include "framework/CommandLayout.hpp"
+#include "framework/CommandRegistry.hpp"
 #include "mcp/LogNames.hpp"
 
 namespace mitcad {
@@ -251,6 +252,47 @@ QString MainWindow::activateForPreselection(const CommandDef& def, const Selecti
   qDebug().noquote() << QStringLiteral("Activated %1 for %2 (picked %3)")
                             .arg(activation.name, def.name, activation.picked.logDescription());
   return activatedNotice(def.name, activation.name, 0);
+}
+
+void MainWindow::openNextCommand(const CommandDef::Next& next) {
+  if (modelBusy()) {
+    // The kept analysis is being computed for the view.
+    whenIdle(this, [this, next] { openNextCommand(next); });
+    return;
+  }
+  const CommandDef* def = m_registry->find(next.command);
+  if (m_session || m_mode != Mode::Idle || def == nullptr || !isAvailable(*def)) {
+    // Another command started meanwhile, or it cannot run now.
+    qDebug().noquote() << QStringLiteral("%1 not opened after OK").arg(def != nullptr ? def->name : next.command);
+    if (!m_session) {
+      endCommandDockReveal(); // the dock as before the first panel
+    }
+    return;
+  }
+  // The feature goes into its bodies' component, as one that changes a
+  // picked body does (activateForPreselection).
+  QString notice;
+  const QString active = m_snapshot.activeComponent.isEmpty() ? QStringLiteral("C0") : m_snapshot.activeComponent;
+  if (!next.component.isEmpty() && next.component != active) {
+    const QString name = m_snapshot.componentName(next.component);
+    expectActivation(m_controller, next.component, m_snapshot.firstOccurrence(next.component));
+    if (!runModelCommand(activateCommand(next.component))) {
+      activationRefused(m_controller);
+      endCommandDockReveal();
+      return;
+    }
+    qDebug().noquote() << QStringLiteral("Activated %1 for %2").arg(name, def->name);
+    notice = activatedNotice(def->name, name, 0);
+  }
+  setSelection({}); // its inputs are the definition's
+  m_startDefinition = next.definition;
+  startFeatureCommand(*def);
+  m_startDefinition = QJsonObject();
+  if (!m_session) {
+    endCommandDockReveal();
+  } else if (!notice.isEmpty()) {
+    m_session->setActivationNotice(notice);
+  }
 }
 
 QJsonObject MainWindow::activationOffer(const CommandSession& session) const {

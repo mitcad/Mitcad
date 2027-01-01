@@ -57,7 +57,7 @@ bool MainWindow::markMissingLinks() {
   if (linked && !m_filePath.isEmpty()) {
     try {
       const QJsonObject answer = queryObject({{QStringLiteral("query"), QStringLiteral("missing_links")},
-                                              {QStringLiteral("base"), QFileInfo(m_filePath).absolutePath()}});
+                                              {QStringLiteral("base"), QFileInfo(editedDesignFile()).absolutePath()}});
       for (const MissingLink& link : missingLinks(answer)) {
         // A MitCad Cloud file the user cannot read is shown as saved
         // (mitcad#1957): nothing to locate.
@@ -104,7 +104,7 @@ void MainWindow::followMissingLinks() {
 }
 
 QString MainWindow::linkFileRefusal(const QString& component, const QString& file) {
-  const QFileInfo own(m_filePath);
+  const QFileInfo own(editedDesignFile());
   try {
     queryObject({{QStringLiteral("query"), QStringLiteral("link_path_check")},
                  {QStringLiteral("component"), component},
@@ -121,7 +121,7 @@ bool MainWindow::setLinkFiles(const QVector<QPair<QString, QString>>& files, con
   if (files.isEmpty()) {
     return false;
   }
-  const QFileInfo own(m_filePath);
+  const QFileInfo own(editedDesignFile());
   QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("set_link_path")},
                       {QStringLiteral("component"), files.first().first},
                       {QStringLiteral("path"), files.first().second},
@@ -301,7 +301,7 @@ void MainWindow::resolveMissingLinks() {
   if (!m_filePath.isEmpty()) {
     try {
       links = missingLinks(jobQuery({{QStringLiteral("query"), QStringLiteral("missing_links")},
-                                     {QStringLiteral("base"), QFileInfo(m_filePath).absolutePath()},
+                                     {QStringLiteral("base"), QFileInfo(editedDesignFile()).absolutePath()},
                                      {QStringLiteral("used_by"), true}},
                                     tr("Reading the linked designs")));
     } catch (const std::exception& e) {

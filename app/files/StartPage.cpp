@@ -44,6 +44,7 @@
 #include <QResizeEvent>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSet>
 #include <QSettings>
 #include <QShowEvent>
 #include <QSignalBlocker>
@@ -2066,6 +2067,14 @@ void StartPage::showCards(const QVector<start::Card>& cards) {
   m_empty->setVisible(cards.isEmpty());
   m_cardColumns = 0; // placed again
   layoutGrids();
+  if (m_cards->isVisible()) {
+    // In their places now, not with the event loop's next turn: a click kept
+    // back while a command ran can come before it (mitcad#8188).
+    for (const QPointer<QWidget>& widget : std::as_const(m_cardWidgets)) {
+      widget->show();
+    }
+    m_cardGrid->activate();
+  }
   showDesignTags();
   logPlaces();
 }
@@ -2461,6 +2470,56 @@ void StartPage::markRows() {
                      !adding && m_row.kind == start::Row::Kind::Cloud ? m_row.root : QString());
 }
 
+void StartPage::entryMoved(const QString& root, const QString& from, const QString& to) {
+  m_moves.append(Move{m_readsStarted, root, from, to});
+  bool listed = false;
+  for (ProjectRow& project : m_projects) {
+    listed = (sameRoot(project.root, root) && moveEntry(project, from, to)) || listed;
+  }
+  // The page at a moved folder, or in it, stays there.
+  if (m_row.kind == start::Row::Kind::Project && sameRoot(m_row.root, root) &&
+      (m_row.folder == from || m_row.folder.startsWith(from + QLatin1Char('/')))) {
+    m_row.folder = to + m_row.folder.mid(from.size());
+    start::saveRow(m_row);
+  }
+  // The tree's rows know their new folders before they are built again, so
+  // that rebuildTree finds the ones the user folded and unfolded.
+  if (!m_treeRoot.isEmpty() && sameRoot(m_treeRoot, root)) {
+    const QString key = m_keys.value(m_treeRoot);
+    for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
+      const QString folder = (*it)->data(0, kTreeFolderRole).toString();
+      if (folder == from || folder.startsWith(from + QLatin1Char('/'))) {
+        const QString now = to + folder.mid(from.size());
+        (*it)->setData(0, kTreeFolderRole, now);
+        (*it)->setData(0, kTreeKeyRole, placeKey(key, now));
+      }
+    }
+    // Renamed, the folder shown is the same place, and rebuildTree leaves the
+    // folds and the scroll position. Moved into another folder its row stands
+    // elsewhere, and rebuildTree shows it there.
+    if (m_treePlace && dirOf(from) == dirOf(to) &&
+        (*m_treePlace == from || m_treePlace->startsWith(from + QLatin1Char('/')))) {
+      m_treePlace = to + m_treePlace->mid(from.size());
+    }
+  }
+  if (listed && isVisible()) {
+    rebuildList();
+  }
+}
+
+void StartPage::applyMoves(QVector<ProjectRow>& projects, quint64 serial) const {
+  for (const Move& move : m_moves) {
+    if (serial > move.reads) {
+      continue; // begun after it
+    }
+    for (ProjectRow& project : projects) {
+      if (sameRoot(project.root, move.root)) {
+        moveEntry(project, move.from, move.to);
+      }
+    }
+  }
+}
+
 void StartPage::loadProjects() {
   // Nothing read by this page yet: the projects as earlier reads found them
   // (the Projects panel's, the project picker's, another window's,
@@ -2523,7 +2582,8 @@ void StartPage::readShownFirst(const QString& root) {
 }
 
 void StartPage::shownProjectRead(const QString& root, const QJsonObject& answer, qint64 ms, quint64 serial) {
-  const QVector<ProjectRow> read = browsableProjects(spaces::withStartNames(projectRows(answer)));
+  QVector<ProjectRow> read = browsableProjects(spaces::withStartNames(projectRows(answer)));
+  applyMoves(read, serial);
   const ProjectRow* row = findProject(read, root);
   if (row == nullptr) {
     // No project with versions there (gone, or unreadable): the whole read
@@ -2605,6 +2665,7 @@ void StartPage::projectsRead(const QJsonObject& answer, bool complete, quint64 s
   // git remote is its folder's name unless it has a display name, never
   // the remote's address or path.
   QVector<ProjectRow> projects = browsableProjects(spaces::withStartNames(projectRows(answer)));
+  applyMoves(projects, serial);
   // The project shown, chosen after this read began (a newer read follows
   // that lists it): kept as it was read, not taken away meanwhile.
   if (m_readAgain && m_row.kind == start::Row::Kind::Project && findProject(projects, m_row.root) == nullptr) {
@@ -2636,6 +2697,7 @@ void StartPage::projectsRead(const QJsonObject& answer, bool complete, quint64 s
   m_projectsRead = m_projectsRead || complete;
   if (complete) {
     m_wholeApplied = std::max(m_wholeApplied, serial);
+    m_moves.removeIf([serial](const Move& move) { return move.reads < serial; });
   }
   const QString line = start::projectsLine(m_projects);
   if (line != m_loggedProjects) {
@@ -2738,13 +2800,36 @@ void StartPage::rebuildTree(const ProjectRow& project) {
   const QString shape = QStringList{project.root, key, project.name, icon, tip.join(QLatin1Char('\n')),
                                     folders.join(QLatin1Char('\n'))}
                             .join(QChar(0x1f));
+  // The folder shown is unfolded and scrolled to when it is chosen. Any later
+  // build, such as the refresh after a rename, leaves the folds and the scroll
+  // position, for a click that waited for the command.
+  const bool sameProject = !m_treeRoot.isEmpty() && sameRoot(m_treeRoot, project.root);
+  const bool newPlace = !sameProject || !m_treePlace || *m_treePlace != m_row.folder;
+  const bool newRows = shape != m_treeShape;
+  const int scroll = m_tree->verticalScrollBar()->value();
+  QSet<QString> folded;
   m_treeBuilding = true;
-  if (shape != m_treeShape) {
+  if (newRows) {
     // As Open from Project's folders (ProjectBrowser.cpp): the project's
     // row on top, its folders under it. Also while a row is held down: the
     // press itself chose its folder (currentItemChanged) or folded it, and
     // the release does nothing more, so no click is lost (mitcad#7274).
+    // The folds stay while it is the same project.
     m_treeShape = shape;
+    QStringList unfolded;
+    if (sameProject) {
+      for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
+        if ((*it)->childCount() > 0) {
+          const QString folder = (*it)->data(0, kTreeFolderRole).toString();
+          if ((*it)->isExpanded()) {
+            unfolded << folder;
+          } else {
+            folded.insert(folder);
+          }
+        }
+      }
+    }
+    m_treeRoot = project.root;
     m_tree->clear();
     auto* top = new QTreeWidgetItem(m_tree);
     top->setText(0, project.name);
@@ -2766,27 +2851,50 @@ void StartPage::rebuildTree(const ProjectRow& project) {
       item->setData(0, kTreeKeyRole, placeKey(key, path));
       items.insert(path, item);
     }
+    for (const QString& path : std::as_const(unfolded)) {
+      if (QTreeWidgetItem* item = items.value(path); item != nullptr && item->childCount() > 0) {
+        item->setExpanded(true);
+      }
+    }
   }
-  // The folder shown unfolded and selected, with every folder above it.
+  // The folder shown selected, and when it is a new place unfolded with every
+  // folder above it. In new rows of the same place only what the user had not
+  // folded is unfolded, also a folder that has just got its first one.
   QHash<QString, QTreeWidgetItem*> items;
   for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
     items.insert((*it)->data(0, kTreeFolderRole).toString(), *it);
   }
-  if (QTreeWidgetItem* top = items.value(QString())) {
-    top->setExpanded(true);
-  }
   // Only a folder with folders under it: an unfolded leaf would make Left
   // fold it instead of going to its parent.
-  for (const QString& folder : start::openFolders(m_row.folder)) {
-    if (QTreeWidgetItem* item = items.value(folder); item != nullptr && item->childCount() > 0) {
+  const QStringList way = QStringList{QString()} + start::openFolders(m_row.folder);
+  for (const QString& folder : way) {
+    if (QTreeWidgetItem* item = items.value(folder);
+        item != nullptr && item->childCount() > 0 && (newPlace || (newRows && !folded.contains(folder)))) {
       item->setExpanded(true);
     }
   }
   if (QTreeWidgetItem* current = items.value(m_row.folder, items.value(QString()))) {
     if (m_tree->currentItem() != current) {
+      // Qt scrolls to a new current row and unfolds the rows above it.
+      const bool autoScroll = m_tree->hasAutoScroll();
+      m_tree->setAutoScroll(autoScroll && newPlace);
       m_tree->setCurrentItem(current);
+      m_tree->setAutoScroll(autoScroll);
     }
-    m_tree->scrollToItem(current);
+    if (newPlace) {
+      m_tree->scrollToItem(current);
+    }
+  }
+  if (newRows && !newPlace) {
+    m_tree->doItemsLayout(); // the scroll bar's range, before its value
+    m_tree->verticalScrollBar()->setValue(scroll);
+  }
+  if (newPlace) {
+    // In a hidden tree nobody saw it: shown again at the next build.
+    m_treePlace.reset();
+    if (m_tree->isVisible()) {
+      m_treePlace = m_row.folder;
+    }
   }
   m_treeBuilding = false;
   logPlaces();
@@ -2835,6 +2943,13 @@ void StartPage::showCardMenu(start::Card card, const QPoint& global) {
   const QString folder = start::designFolder(card);
   QAction* show = menu.addAction(tr("Show in Folder"));
   show->setEnabled(!folder.isEmpty());
+  // The design's versions without opening it (mitcad#8207), as the Projects
+  // panel's entry; off when the file is not on this computer or in no
+  // project with history.
+  QAction* history = m_host.versionHistory ? menu.addAction(tr("Version History…")) : nullptr;
+  if (history != nullptr) {
+    history->setEnabled(!folder.isEmpty() && m_host.hasVersions && m_host.hasVersions(card.path));
+  }
   // A project's design is not on the list to remove it from.
   QAction* remove = card.inProject ? nullptr : menu.addAction(tr("Remove from List"));
   // A Local or git project's design is renamed and deleted as in the
@@ -2880,6 +2995,9 @@ void StartPage::showCardMenu(start::Card card, const QPoint& global) {
   } else if (chosen == show) {
     qInfo().noquote() << QStringLiteral("Start page: show in folder %1").arg(logname::file(card.key));
     openExternalUrl(QUrl::fromLocalFile(folder));
+  } else if (chosen == history) {
+    choose(QStringLiteral("version history of %1").arg(card.name),
+           [this, path = card.path] { m_host.versionHistory(path); });
   } else if (chosen == remove) {
     removeDesign(card);
   } else if (chosen == tags) {

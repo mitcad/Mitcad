@@ -62,6 +62,7 @@ const QVector<ActivatingCommand>& activatingCommands() {
       // Wing Structure (mitcad#7196): in the component of its wing.
       {QStringLiteral("solid.wing_structure"), {QStringLiteral("source")}},
       {QStringLiteral("solid.propeller"), {QStringLiteral("at")}}, // mitcad#7254
+      {QStringLiteral("solid.fan"), {QStringLiteral("at")}}, // mitcad#8138
       // Fill Cavity (mitcad#1818): the body it fills and its seed face.
       {QStringLiteral("solid.fill_cavity"), {QStringLiteral("body"), QStringLiteral("seed")}},
       // Panelize (mitcad#2005): the faces it splits off.
@@ -73,6 +74,8 @@ const QVector<ActivatingCommand>& activatingCommands() {
       // Linear Dimension and Radial Dimension (mitcad#7919).
       {QStringLiteral("solid.linear_dimension"), {QStringLiteral("fixed"), QStringLiteral("moved")}},
       {QStringLiteral("solid.radial_dimension"), {QStringLiteral("face")}},
+      // Fillet Radius (mitcad#8202).
+      {QStringLiteral("solid.fillet_radius"), {QStringLiteral("faces")}},
   };
   return table;
 }
@@ -159,6 +162,7 @@ bool linksShafts(const QString& command) {
       QStringLiteral("solid.coil"),     QStringLiteral("solid.box"),      QStringLiteral("solid.cylinder"),
       QStringLiteral("solid.sphere"),   QStringLiteral("solid.torus"),    QStringLiteral("solid.cone"),
       QStringLiteral("solid.tube"),     QStringLiteral("solid.wing"),     QStringLiteral("solid.propeller"),
+      QStringLiteral("solid.fan"),
   };
   return parts.contains(command);
 }

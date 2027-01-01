@@ -27,6 +27,12 @@ panel's left edge to make it wider or narrower; MitCad keeps the width.
 - **Enter** sends, **Shift+Enter** starts a new line; **Selection** (on
   by default) and **View** say what goes with the message. While the
   agent works, the button is **Stop** (Esc).
+- Type **@** or **[[** in the message to name an item of the design: a list
+  offers its components, bodies, features, parameters, annotations, Named
+  Places, to-dos, pages, drawings and attached files, and typing narrows
+  it. The items named so go with the message, as in "Rework [[Rib 3]] to
+  solve the problems in [[Test results]]". Text of a page or a to-do that
+  you have not approved for AI assistants stays back.
 - Pictures of your own (a photo of a part, a scanned drawing, a hand
   sketch, a screenshot of a data sheet) go with a message too: drop a PNG,
   JPEG, WebP, SVG or PDF file on the message field, paste a picture or a
@@ -41,8 +47,8 @@ panel's left edge to make it wider or narrower; MitCad keeps the width.
   panel names the limit a picture passes. The history keeps how many
   pictures went with a message, not the pictures
   ([the chat panel](../ai-chat.md#pictures-of-your-own)). Right-click a
-  thumbnail to keep its picture in the design too: **Add Comment with
-  Picture…** opens **Add Comment** with it among the comment's images,
+  thumbnail to keep its picture in the design too: **Add To-do with
+  Picture…** opens **Add To-do** with it among the to-do's images,
   **Insert as Image Reference…** opens **Image Reference** with it as the
   image; OK adds it as one undo step, and the picture stays with your
   message.
@@ -122,3 +128,7 @@ on the Inspect group checks the same way: on many bodies the window
 keeps drawing and shows the progress with **Cancel**, and Cancel leaves
 the panel open with the check canceled until you change a body to
 check.
+
+While you work in another application, the progress of an agent's step
+shows over MitCad's window and leaves the keyboard where you type, also
+when it closes. Click into MitCad to use its **Cancel** or Esc.

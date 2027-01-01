@@ -11,7 +11,10 @@
 //   speed shows the flow in the view, here and while the study is the tab's.
 // - External Flow Results: the bodies by pressure with plain streamlines, or the
 //   streamlines by the flow's speed with plain bodies, one legend; vortices, a
-//   section through the flow, probes in it, dots moving with it.
+//   section through the flow, probes in it, dots moving with it; the lines'
+//   thickness, opacity and arrowheads, and charts of the pressure around the
+//   section and of the result along a picked path (mitcad#8145,
+//   app/command-notes/simulate-airflow-curves.md).
 // - A solve shows the flow as it develops, after a second or two and then
 //   about every five seconds, its travel and time left in the status line;
 //   Cancel Solve keeps what there is.
@@ -23,13 +26,16 @@
 #include "../framework/Json.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/TestSync.hpp"
+#include "AirflowCurves.hpp"
 #include "AirflowResults.hpp"
 #include "FlowStudy.hpp"
 #include "FlowStudyPanels.hpp"
 #include "SimulationGlyphs.hpp"
 #include "SimulationPreferences.hpp"
 #include "SimulationResults.hpp"
+#include "ColorBands.hpp"
 #include "KeptInUnit.hpp"
+#include "PickedProbes.hpp"
 #include "SimulationUnits.hpp"
 #include "mcp/LogNames.hpp"
 
@@ -457,7 +463,7 @@ CommandDef MainWindow::airflowWindCommand() {
       m_airflowWindHidResults = true;
       clearSimulationShown();
     }
-    m_viewer->setSimulationGlyphs(airflowGlyphs(study, wind));
+    drawSimulationGlyphs(airflowGlyphs(study, wind), false);
     // What a solve will take, and what its drag will be worth; what the
     // solver refuses is said, and the study may keep the flow all the same
     // (Check names it too).
@@ -614,6 +620,17 @@ CommandDef MainWindow::airflowResultsCommand() {
           .withSlider(5.0, 200.0, 0)
           .withVisible(lines)
           .withTooltip(tr("How many streamlines start ahead of the bodies")),
+      valueInput(QStringLiteral("thickness"), tr("Thickness"), ValueKind::Unitless, QStringLiteral("1.5"))
+          .withSlider(0.5, 6.0, 1)
+          .withVisible(lines)
+          .withTooltip(tr("How wide the streamlines are drawn, in pixels")),
+      valueInput(QStringLiteral("opacity"), tr("Opacity %"), ValueKind::Unitless, QStringLiteral("100"))
+          .withSlider(5.0, 100.0, 0)
+          .withVisible(lines)
+          .withTooltip(tr("How far the streamlines cover what is behind them")),
+      checkInput(QStringLiteral("arrows"), tr("Arrows"))
+          .withVisible(lines)
+          .withTooltip(tr("Draws arrowheads along the streamlines that point where the fluid goes")),
       checkInput(QStringLiteral("animate"), tr("Animate"))
           .withVisible(lines)
           .withTooltip(tr("Moves dots along the streamlines as fast as the fluid, slowed down alike")),
@@ -637,6 +654,7 @@ CommandDef MainWindow::airflowResultsCommand() {
           .withKept(keptRange)
           .withTooltip(tr("The value of the scale's last color, in the legend's unit")),
       valueInput(QStringLiteral("bands"), tr("Bands"), ValueKind::Unitless, QStringLiteral("0"))
+          .withStepMinimum(0.0)
           .withTooltip(tr("Flat color bands; 0 for smooth colors")),
       simulationColorScaleInput(),
       checkInput(QStringLiteral("markers"), tr("Min and Max"), true)
@@ -689,6 +707,31 @@ CommandDef MainWindow::airflowResultsCommand() {
                 },
                 nullptr)
           .withVisible([](const CommandState& state) { return !airProbes(state).isEmpty(); }),
+      simulate::pathInput(), // after the probes
+  };
+  // Drawn again with each picture of the view (autoTextsFollowInputs): they
+  // read what showAirflow asked for.
+  const auto chart = [](const char* id, std::function<InputNote(const CommandState&)> note) {
+    InputDef input = noteInput(QString::fromLatin1(id), std::move(note), nullptr);
+    input.withNoteEdit([](int, CommandState&, const CommandContext&) {}); // no button, only the drawing again
+    input.autoFromModel = true;
+    return input;
+  };
+  results.charts = {
+      chart("section_curve",
+            [this](const CommandState&) {
+              return simulate::curveNote(simulate::airflowSectionCurve(m_airflowCurves.section), m_airflowCurves.section);
+            })
+          .withHeading(tr("Pressure around the section"))
+          .withVisible(section),
+      chart("path_curve",
+            [this](const CommandState&) {
+              return simulate::curveNote(
+                  simulate::airflowPathCurve(m_airflowCurves.path, simulate::unitsFor(lengthUnit())),
+                  m_airflowCurves.path);
+            })
+          .withHeading(tr("Along the path"))
+          .withVisible([](const CommandState& state) { return !state.items(QStringLiteral("path")).isEmpty(); }),
   };
   results.fill = [this](CommandState& state, const QJsonObject& answer, bool opening) {
     fillAirflowResults(state, answer, opening);
@@ -696,7 +739,13 @@ CommandDef MainWindow::airflowResultsCommand() {
   results.display = [](const CommandState& state) {
     QJsonObject display{{QStringLiteral("quantity"), state.choice(QStringLiteral("quantity"))},
                         {QStringLiteral("markers"), state.checked(QStringLiteral("markers"))},
-                        {QStringLiteral("probes"), airProbes(state)}};
+                        {QStringLiteral("probes"), airProbes(state)},
+                        {QStringLiteral("thickness"), airValue(state, QStringLiteral("thickness"), 1.5)},
+                        {QStringLiteral("opacity"), airValue(state, QStringLiteral("opacity"), 100.0)},
+                        {QStringLiteral("arrows"), state.checked(QStringLiteral("arrows"))}};
+    if (const QJsonArray path = simulate::pathItems(state.items(QStringLiteral("path"))); !path.isEmpty()) {
+      display.insert(QStringLiteral("path"), path);
+    }
     const bool drawn = state.checked(QStringLiteral("streamlines"));
     display.insert(QStringLiteral("lines"),
                    drawn ? std::clamp(static_cast<int>(std::lround(airValue(state, QStringLiteral("lines"), kLines))), 1,
@@ -721,9 +770,7 @@ CommandDef MainWindow::airflowResultsCommand() {
                                 isChoice(state, "range", QStringLiteral("fixed")) && high > low},
                                {QStringLiteral("min"), low},
                                {QStringLiteral("max"), high},
-                               {QStringLiteral("bands"),
-                                std::clamp(static_cast<int>(std::lround(airValue(state, QStringLiteral("bands"), 0.0))),
-                                           0, 64)}});
+                               {QStringLiteral("bands"), simulate::bandsOf(state)}});
     return display;
   };
   results.lines = [](const QJsonObject& answer, const simulate::Units& units) {
@@ -741,6 +788,7 @@ CommandDef MainWindow::airflowResultsCommand() {
     return said;
   };
   CommandDef def = flowResultsCommand(results);
+  def.autoTextsFollowInputs = true; // the charts
   // Vortices asked for and none drawn: a steady flow turns gently, so that
   // the usual strength can be more than any of its vortices has.
   def.acceptWarning = [this] {
@@ -819,6 +867,7 @@ void MainWindow::fillAirflowResults(CommandState& state, const QJsonObject& answ
   if (!opening) {
     return;
   }
+  m_airflowCurves = AirflowCurveAnswers(); // until this study's picture asked for its own
   // What the study showed last in the session.
   const QJsonObject last = airflowDisplay(study);
   if (last.contains(QStringLiteral("quantity"))) {
@@ -832,6 +881,10 @@ void MainWindow::fillAirflowResults(CommandState& state, const QJsonObject& answ
       state.setText(QStringLiteral("lines"), QString::number(lines));
     }
     state.setChecked(QStringLiteral("animate"), last.value(QStringLiteral("animate")).toBool());
+    state.setText(QStringLiteral("thickness"), airNumber(last.value(QStringLiteral("thickness")).toDouble(1.5)));
+    state.setText(QStringLiteral("opacity"), airNumber(last.value(QStringLiteral("opacity")).toDouble(100.0)));
+    state.setChecked(QStringLiteral("arrows"), last.value(QStringLiteral("arrows")).toBool());
+    state.setItems(QStringLiteral("path"), simulate::pathPicks(last.value(QStringLiteral("path")).toArray()));
     state.setChecked(QStringLiteral("markers"), last.value(QStringLiteral("markers")).toBool(true));
     state.setChecked(QStringLiteral("vortices"), last.contains(QStringLiteral("strength")));
     if (last.contains(QStringLiteral("strength"))) {
@@ -906,6 +959,35 @@ void MainWindow::addAirflowProbe(const SelectionItem& item, CommandState& state)
   texts.insert(name, text);
   state.setObject(QStringLiteral("probe_texts"), texts);
   qInfo().noquote() << QStringLiteral("Simulation air probe picked: %1").arg(simulate::loggedText(text));
+}
+
+MainWindow::AirflowCurveAnswers MainWindow::airflowCurveAnswers(const QString& study,
+                                                                const QJsonObject& display) const {
+  const QString moment =
+      display.value(QStringLiteral("live")).toBool() ? QStringLiteral("last") : QStringLiteral("mean");
+  const auto asked = [this, &study, &moment](const char* name, QJsonObject query) {
+    query.insert(QStringLiteral("query"), QString::fromLatin1(name));
+    query.insert(QStringLiteral("study"), study);
+    query.insert(QStringLiteral("moment"), moment);
+    try {
+      return queryObject(query);
+    } catch (const std::exception& e) {
+      qInfo().noquote() << QStringLiteral("Simulation curve %1 refused: %2")
+                               .arg(QString::fromLatin1(name), logname::text(modelText(e)));
+      return QJsonObject{{QStringLiteral("refused"), errorText(e)}};
+    }
+  };
+  AirflowCurveAnswers answers;
+  if (const QJsonValue section = display.value(QStringLiteral("section")); section.isObject()) {
+    answers.section = asked("simulation_section_curve", {{QStringLiteral("section"), section}});
+  }
+  if (const QJsonArray path = display.value(QStringLiteral("path")).toArray(); !path.isEmpty()) {
+    answers.path = asked("simulation_path_curve",
+                         {{QStringLiteral("path"), path},
+                          {QStringLiteral("quantity"),
+                           str(display, "quantity") == kAirSpeed ? kAirSpeed : kPressure}});
+  }
+  return answers;
 }
 
 QString MainWindow::showAirflow(const QString& study, const QJsonObject& display) {
@@ -1016,6 +1098,9 @@ QString MainWindow::showAirflow(const QString& study, const QJsonObject& display
   mesh.max = simulate::toShown(mesh.max, unit);
   mesh.unit = unit.name;
   mesh.scene.lines = simulate::airflowSceneLines(picture->lines, speeds ? &unit : nullptr);
+  mesh.scene.look = simulate::airflowLineLook(display);
+  m_airflowCurves = airflowCurveAnswers(study, display);
+  simulate::markPath(mesh.scene, m_airflowCurves.path);
   mesh.airflow = std::move(picture);
   mesh.rigid = true;
   mesh.showMarkers = display.value(QStringLiteral("markers")).toBool(true);

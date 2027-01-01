@@ -41,13 +41,15 @@ QString dropMomentText(double seconds, double end);
 
 // A solve's time before it starts, from the `solve` of the
 // simulation_mesh_estimate query: "Solving takes about 12 min: 1.3 ms of the
-// impact in 30000 steps." Empty without one.
+// impact in 30000 steps." With `automatic` "Solving takes up to about 12 min,
+// less when the impact is over sooner: …". Empty without one.
 QString dropEstimateText(const QJsonObject& solve);
 // The status line of a running solve: "Solving DropTest1: 45%, about 3 min left".
 // `elapsed` is how long it has been solving (s), `estimate` how long it was to
 // take (s, 0: not known); the time left is of what it has taken so far once
-// that tells anything.
-QString dropSolvingText(const QString& study, double fraction, double elapsed, double estimate);
+// that tells anything. `automatic`: the solve may end before its planned time,
+// so it is "up to about 3 min left".
+QString dropSolvingText(const QString& study, double fraction, double elapsed, double estimate, bool automatic);
 
 // Whether a body yields, passes its tensile strength or breaks.
 bool dropDamages(const QJsonObject& drop);

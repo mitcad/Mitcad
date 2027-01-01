@@ -4,10 +4,16 @@
 
 #include "kept_integrals.hpp"
 
+#include <cstdint>
 #include <cstring>
-#include <deque>
+#include <iterator>
+#include <list>
+#include <memory>
 #include <mutex>
+#include <optional>
+#include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include <BRep_Tool.hxx>
 #include <Geom2d_BSplineCurve.hxx>
@@ -37,8 +43,8 @@ namespace {
 
 // The spans a face's surface has at least for its integral to be kept: with
 // fewer the integral takes little more than its key.
-constexpr int kKeptSpans = 100;
-constexpr std::size_t kMostKept = 512;
+constexpr int kKeptSpans = 16;
+constexpr std::size_t kMostKept = 4096;
 constexpr std::size_t kMostNumbers = 4000000;
 
 class Numbers {
@@ -154,26 +160,18 @@ bool put_curve(Numbers& numbers, occ::handle<Geom2d_Curve> curve) {
   return false;
 }
 
-// The kept integrals, the oldest first. Asked for by the faces of a body on
-// all cores.
+// The kept integrals, the one asked for longest ago first. Asked for by the
+// faces of a body on all cores.
 class Store {
 public:
   std::shared_ptr<const KeptIntegral> find(const FaceKey& key) {
-    std::vector<std::shared_ptr<const Entry>> alike;
-    {
-      const std::lock_guard<std::mutex> lock(mutex_);
-      for (const std::shared_ptr<const Entry>& entry : entries_) {
-        if (entry->key.hash == key.hash) {
-          alike.push_back(entry);
-        }
-      }
+    const std::lock_guard<std::mutex> lock(mutex_);
+    const auto at = position(key);
+    if (at == entries_.end()) {
+      return nullptr;
     }
-    for (const std::shared_ptr<const Entry>& entry : alike) {
-      if (entry->key.numbers == key.numbers) {
-        return entry->integral;
-      }
-    }
-    return nullptr;
+    entries_.splice(entries_.end(), entries_, at);
+    return at->integral;
   }
 
   void keep(FaceKey key, std::shared_ptr<const KeptIntegral> integral) {
@@ -181,17 +179,16 @@ public:
     if (size > kMostNumbers) {
       return;
     }
-    auto entry = std::make_shared<Entry>();
-    entry->key = std::move(key);
-    entry->integral = std::move(integral);
     const std::lock_guard<std::mutex> lock(mutex_);
-    // (Two threads can have made the same one: the second takes a place
-    // until it is the oldest.)
-    entries_.push_back(std::move(entry));
+    // (Two threads can have made the same one.)
+    if (position(key) != entries_.end()) {
+      return;
+    }
+    entries_.push_back({std::move(key), std::move(integral)});
+    by_hash_.emplace(entries_.back().key.hash, std::prev(entries_.end()));
     numbers_ += size;
     while (entries_.size() > kMostKept || numbers_ > kMostNumbers) {
-      numbers_ -= entries_.front()->key.numbers.size();
-      entries_.pop_front();
+      forget_first();
     }
   }
 
@@ -200,9 +197,34 @@ private:
     FaceKey key;
     std::shared_ptr<const KeptIntegral> integral;
   };
+  using Entries = std::list<Entry>;
+
+  // The entry of the key, the end when there is none.
+  Entries::iterator position(const FaceKey& key) {
+    const auto [first, last] = by_hash_.equal_range(key.hash);
+    for (auto it = first; it != last; ++it) {
+      if (it->second->key.numbers == key.numbers) {
+        return it->second;
+      }
+    }
+    return entries_.end();
+  }
+
+  void forget_first() {
+    const auto [first, last] = by_hash_.equal_range(entries_.front().key.hash);
+    for (auto it = first; it != last; ++it) {
+      if (it->second == entries_.begin()) {
+        by_hash_.erase(it);
+        break;
+      }
+    }
+    numbers_ -= entries_.front().key.numbers.size();
+    entries_.pop_front();
+  }
 
   std::mutex mutex_;
-  std::deque<std::shared_ptr<const Entry>> entries_;
+  Entries entries_;
+  std::unordered_multimap<std::uint64_t, Entries::iterator> by_hash_;
   std::size_t numbers_ = 0;
 };
 

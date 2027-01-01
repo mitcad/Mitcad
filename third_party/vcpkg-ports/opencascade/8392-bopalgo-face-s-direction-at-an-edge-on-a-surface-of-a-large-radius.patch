@@ -1,0 +1,50 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPTools_AlgoTools: the direction of a face at an edge is taken from the face also
+where its surface is too large for a point to be on it to 1e-12 (W-392).
+
+The case: two blocks of 42 x 14 x 20 mm, each cut by a wall and by the same end face, a
+surface of radius 4000, the edge between the two rounded with 0.95. Their common part was
+valid and empty and their union one block alone, in either order, without a warning.
+
+The faces' splits were right. A solid is put together of them by asking at each edge which
+face comes next round it (GetFaceOff). At the line where one block's rounding touches the
+end face three faces meet: the end face's two parts and the rounding, tangent to them.
+The rounding was not taken where it had to be, so the block was not split, its split was
+not the other block's, and the two had nothing in common.
+
+GetFaceDir gets a face's direction from FindPointInFace: a point on the face, a step of
+5e-4 mm from the edge, wanted on the surface to 1e-12 mm. A surface with its centre 4000
+away has no such digits: 4000 * 2.2e-16 is 9e-13, and a point is some of that off. The
+search ended without a point, and the direction was taken from the edge's curve to a
+point near the edge. The curve is the rounding's contact line, beside the surface by up to
+its tolerance of 5e-5 mm. The end face's direction was off by 0.0069 so (0.04 on a
+cylinder), while the rounding has turned away from it by 5e-4 / (2 * 0.95) = 0.00026.
+
+Now a point counts as on the face when it is off it by no more than a millionth of the
+step, which turns the direction by no more than 1e-6. GetFaceOff takes two directions
+for one up to 3.6e-4 (1e-7 of pi/2 * (1 - cos)). The search itself is as it was, so where it came
+to 1e-12 before, the direction is the same to the last digit. Where it does not come to a
+millionth of the step, the direction is taken as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8392.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools.cxx b/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools.cxx
+@@ -2234,7 +2234,10 @@
+     aDB.SetXYZ(aV.XYZ());
+   } while (aDist > aDTol && --aNbItMax);
+   //
+-  bRet = aDist < aDTol;
++  // W-392: a point on a surface of radius 4000 does not come to 1.e-12. Off the face by
++  // a millionth of the step it turns the direction by 1.e-6 at most; the caller's other
++  // way, from the edge's curve, turned it by the edge's tolerance over the step.
++  bRet = aDist < std::max(aDTol, 1.e-6 * aDt);
+   return bRet;
+ }
+ 

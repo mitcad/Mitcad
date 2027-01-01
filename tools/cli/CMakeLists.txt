@@ -1363,8 +1363,8 @@ if(BUILD_TESTING)
               "-DGROUPS=${CMAKE_CURRENT_SOURCE_DIR}/tests/timber-groups"
               "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/timber-library"
               -P "${CMAKE_CURRENT_SOURCE_DIR}/timber-library-test.cmake")
-    # The fasteners' rendered previews (mitcad#526): a socket screw and a
-    # wood screw in the generators' studio, their size, coverage and
+    # The fasteners' rendered previews (mitcad#526): a socket screw, a nut
+    # and a wood screw in the generators' studio, their size, coverage and
     # finish's colours; kept when unchanged; drawn without a render worker.
     # Skipped where the worker cannot render.
     add_test(NAME cli.library-previews
@@ -2593,14 +2593,21 @@ endif()
 # The reported nut design's two roundings that left pieces between their own
 # blend faces (mitcad#1858), found by its content id under
 # MITCAD_MITCAD_REPORTED and recomputed in a copy: both ok, no warning, each
-# under 10 s (skipped without the design).
+# under 10 s, its waits for a processor not counted (skipped without the
+# design).
+# A timed test (W-783): with one build F93 took 10.3 s by the clock beside
+# other tests on a node booked with twice its cores, and 2.5 s when it ran
+# again (K96.2, W-794). RUN_SERIAL with the label `timing` gives it a host to
+# itself, and node-only (mitcad#5268) keeps it off the machine of the runs,
+# which compiles meanwhile.
 if(BUILD_TESTING)
   add_test(NAME cli.dressup_blend_remnants_reported
     COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
             "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/dressup-blend-remnants-reported"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/dressup-blend-remnants-reported-test.cmake")
   set_tests_properties(cli.dressup_blend_remnants_reported PROPERTIES
-    SKIP_REGULAR_EXPRESSION "dressup blend remnants reported: skipped" TIMEOUT 1800)
+    SKIP_REGULAR_EXPRESSION "dressup blend remnants reported: skipped" TIMEOUT 1800
+    RUN_SERIAL TRUE LABELS "timing;node-only")
   if(WIN32)
     set_property(TEST cli.dressup_blend_remnants_reported APPEND PROPERTY ENVIRONMENT_MODIFICATION
       "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
@@ -2801,6 +2808,7 @@ endif()
 # the same sources.
 set(mitcad_cli_gltf_sources
   "${app}/framework/Command.cpp" "${app}/framework/Command.hpp"
+  "${app}/web/ComponentView.cpp" "${app}/web/ComponentView.hpp"
   "${app}/web/DocumentContext.hpp" "${app}/web/GltfExport.cpp" "${app}/web/GltfExport.hpp"
   "${app}/web/WebBodies.cpp" "${app}/web/WebGlb.cpp" "${app}/web/WebGlb.hpp" "${app}/web/WebPage.hpp")
 target_sources(mitcad-cli PRIVATE gltf.cpp gltf.hpp ${mitcad_cli_gltf_sources})
@@ -2993,7 +3001,7 @@ endif()
 # MitCad Cloud projects (mitcad#1957): mitcad-cli cloud command and the
 # stand-in service of the UI tests (cloud test-server). The client's own
 # tests are core/cloud's (cargo test, against the same stand-in).
-target_sources(mitcad-cli PRIVATE cloud.cpp cloud.hpp)
+target_sources(mitcad-cli PRIVATE cloud.cpp cloud.hpp cloud-library-views.cpp cloud-library-views.hpp)
 
 # A base view of a sheet-metal body's Flat Pattern (mitcad#2280): its blank,
 # its bend lines in their two line types with their notes, dimensions on it,
@@ -3503,7 +3511,9 @@ endif()
 # volumes and the welds query; a refusal in words; a fillet along a spline
 # edge, its length within 0.001 mm, solid, cosmetic and intermittent
 # (mitcad#2745); a fillet by its two legs and penetration, a groove by its two
-# bevel angles, and the beads' names (mitcad#6571).
+# bevel angles, and the beads' names (mitcad#6571); a fillet's bevel height
+# and gap, a groove's gap depth, both filled and empty, and convex and concave
+# faces, extruded, swept and wrapped (mitcad#8210).
 if(BUILD_TESTING)
   add_test(NAME cli.weld COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/weld.json")
 endif()
@@ -3614,7 +3624,9 @@ endif()
 # baseplate's sockets, stacked on lip notches and placed on its grid, a
 # kit exported as one 3MF with a print plate per component, a bin edited, and
 # the bin with a hinged lid opened, latched, placed and exported (mitcad#7933)
-# (gridfinity-library-test.cmake, tests/gridfinity).
+# (gridfinity-library-test.cmake, tests/gridfinity). Four designs, then four
+# parts of the scripts, run side by side (PROCESSORS books their cores;
+# mitcad#8044).
 if(BUILD_TESTING)
   find_package(Python3 COMPONENTS Interpreter QUIET)
   if(Python3_Interpreter_FOUND)
@@ -3624,7 +3636,7 @@ if(BUILD_TESTING)
               "-DSCRIPTS=${CMAKE_CURRENT_SOURCE_DIR}/tests/gridfinity"
               "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/gridfinity-library"
               -P "${CMAKE_CURRENT_SOURCE_DIR}/gridfinity-library-test.cmake")
-    set_tests_properties(cli.gridfinity_library PROPERTIES TIMEOUT 1800)
+    set_tests_properties(cli.gridfinity_library PROPERTIES TIMEOUT 1800 PROCESSORS 4)
   endif()
 endif()
 

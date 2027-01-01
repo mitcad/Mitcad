@@ -999,7 +999,8 @@ pub struct Outline {
     pub area: f64,
     pub low: Vec3,
     pub high: Vec3,
-    /// Its elements, about, and the smallest one's size.
+    /// Its elements, about, and the smallest size something asks for, none
+    /// when nothing makes the mesh finer.
     pub elements: f64,
     pub smallest: Option<f64>,
     pub material: mitcad_fea::Material,
@@ -1078,6 +1079,7 @@ pub fn estimate(study: &SimulationStudy, bodies: &[Outline]) -> Option<Estimate>
     let pieces = 8.0 * elements;
     (steps.is_finite() && pieces > 0.0).then(|| Estimate {
         end,
+        automatic: drop.time.is_none(),
         step,
         steps,
         elements: pieces,

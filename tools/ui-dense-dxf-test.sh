@@ -5,6 +5,7 @@
 # check-all sources: app/view/SketchEntityBatch.cpp app/view/SketchDashLines.cpp app/view/ViewEdges.cpp app/MainWindow.cpp core/ffi/src/lib.rs
 # check-all sources: app/browser/FeaturePresentation.hpp core/model-api/src/sketch_plane_def.rs
 # check-all sources: app/MainWindowSketchEntry.cpp app/framework/DocumentSession.cpp app/framework/SharedLoop.hpp app/view/ViewPaintLayer.cpp
+# check-all alone: its stages are timed against limits and goals
 # A dense DXF drawing in the window, each stage timed (mitcad#4966, a
 # follow-up of mitcad#4885): the generated drawing of
 # tools/cli/dense-dxf-timing-test.py (R12, closed POLYLINEs of lines and

@@ -76,8 +76,9 @@ impl DocState {
     /// still has, when the CAM changes to `new` (called in the edit that
     /// changes it, one undo step).
     pub fn comments_follow_patterns(&mut self, new: &CamState) {
-        for comment in &mut self.comments {
-            if let Some(id) = &mut comment.target.cam_pattern {
+        let targets = self.comments.iter_mut().map(|c| &mut c.target);
+        for target in targets.chain(self.notebook.targets_mut()) {
+            if let Some(id) = &mut target.cam_pattern {
                 *id = renamed_pattern(&self.cam, new, *id);
             }
         }

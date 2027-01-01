@@ -257,6 +257,9 @@ const Allowed kAllowed[] = {
      "MITCAD_DRAFT_TRACE (mitcad#6526), not a user text"},
     {"nearest_curve.cpp", "std::string point_text(",
      "point_text()'s own head: a point for the detail of placed_error() (mitcad#6977)"},
+    {"boolean.cpp", "tell(\"face \" + std::to_string(k)",
+     "trace_broken_merge(): a face that the merge broke, in the booleans' developer trace on stderr with "
+     "MITCAD_BOOLEAN_TRACE (W-367), not a user text"},
 };
 
 bool allowed(const std::string& file, const std::string& text) {

@@ -58,8 +58,7 @@
 namespace test {
 namespace {
 
-/// How many faces of `shape` bear `name` (test_main.cpp's helper is not in this
-/// program).
+/// How many faces of `shape` bear `name`.
 int faces_bearing(const mitcad::geometry::Shape& shape, const std::string& name) {
   int count = 0;
   for (int i = 0; i < shape.face_count(); ++i) {

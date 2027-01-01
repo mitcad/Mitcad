@@ -35,6 +35,7 @@ using mitcad::labelBox;
 using mitcad::LabelSide;
 using mitcad::LabelSpot;
 using mitcad::lowerLeftPlace;
+using mitcad::nearestPlace;
 using mitcad::placeLabels;
 
 const QRectF kArea(0.0, 0.0, 1000.0, 600.0);
@@ -111,6 +112,23 @@ void legendTests() {
   CHECK(lowerLeftPlace(card, free, {QRect(0, 126, 1000, 480)}, margin) == QPoint(11, 512));
 }
 
+// The color bar dragged in the view (mitcad#8158): where it is let go when it is
+// clear there, beside a card it was let go over, and in the view again when that
+// became smaller.
+void draggedTests() {
+  const QRect free(0, 126, 1028, 480);
+  const QSize card(130, 300);
+  constexpr int margin = 11;
+  const std::vector<QRect> cards = {QRect(12, 130, 160, 465), QRect(12, 560, 1000, 46)};
+  CHECK(nearestPlace(card, free, cards, margin, QPoint(500, 200)) == QPoint(500, 200));
+  const auto beside = nearestPlace(card, free, cards, margin, QPoint(100, 200));
+  CHECK(beside.has_value() && beside->x() == 172 + margin && beside->y() == 200);
+  const auto back = nearestPlace(card, free, cards, margin, QPoint(3000, 2000));
+  CHECK(back.has_value() && QRect(*back, card).right() == free.right() - margin);
+  CHECK(back.has_value() && QRect(*back, card).bottom() == 560 - 1 - margin);
+  CHECK(!nearestPlace(QSize(130, 500), free, cards, margin, QPoint(500, 200)).has_value());
+}
+
 } // namespace
 
 int viewLabelPlaceTests() {
@@ -118,6 +136,7 @@ int viewLabelPlaceTests() {
   sideTests();
   crowdedTests();
   legendTests();
+  draggedTests();
   return failures;
 }
 MITCAD_UNIT_TEST(viewLabelPlaceTests);

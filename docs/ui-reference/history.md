@@ -41,7 +41,7 @@
   and drags through the list, also in a short window.
 - **Warnings at the pointer: the one opt-in exception to Place**
   (mitcad#4510, GitHub mitcad/Mitcad#1576; `framework/PointerNotice.hpp`,
-  `MainWindowPointerNotice.cpp`). With **Preferences › Display › Warnings
+  `MainWindowPointerNotice.cpp`). With **Preferences › Appearance › Warnings
   at cursor** on (off by default; **Show for** a duration in ms, 1000 by
   default; **Position of warning** Close or Auto, Auto by default; both
   enabled only while it is on), a warning the window posts, and an action

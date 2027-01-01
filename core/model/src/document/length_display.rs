@@ -212,6 +212,72 @@ impl<'de> Deserialize<'de> for DimensionDisplay {
     }
 }
 
+/// A dimension's own choice of alternate units over its drawing's
+/// (mitcad#8119): `off`, none whatever the drawing shows, or the unit or
+/// fractional display its length is written in again. Kept as `off` or the
+/// display's name. A dimension without a choice follows its drawing
+/// (`DrawingDefaults::alternate_units`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AlternateUnits {
+    Off,
+    In(DimensionDisplay),
+}
+
+impl AlternateUnits {
+    /// The name of the choice of none.
+    pub const OFF: &'static str = "off";
+
+    /// The name the commands, queries and the file use.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Off => Self::OFF,
+            Self::In(display) => display.name(),
+        }
+    }
+
+    /// What the length is written in again; None for Off.
+    pub fn shown(self) -> Option<DimensionDisplay> {
+        match self {
+            Self::Off => None,
+            Self::In(display) => Some(display),
+        }
+    }
+}
+
+impl Serialize for AlternateUnits {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.name())
+    }
+}
+
+impl<'de> Deserialize<'de> for AlternateUnits {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        if name == Self::OFF {
+            return Ok(Self::Off);
+        }
+        DimensionDisplay::from_name(&name)
+            .map(Self::In)
+            .ok_or_else(|| {
+                serde::de::Error::custom(format!(
+                    "alternate units are off, fractional_inches, feet_inches, mm, cm, m, in or \
+                     ft, not “{name}”"
+                ))
+            })
+    }
+}
+
+/// Why lengths cannot be written again in this display, if they cannot: the
+/// decimal display has no unit of its own.
+pub fn check_alternate_units(display: DimensionDisplay) -> Result<(), String> {
+    if display == DimensionDisplay::Display(LengthDisplay::Decimal) {
+        return Err(
+            "alternate units are a unit (mm, cm, m, in, ft) or a fractional display".to_owned(),
+        );
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

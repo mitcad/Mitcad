@@ -1,0 +1,177 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo_PaveFiller: an edge that a section only touches is left alone unless sections of
+one face with two others touch it (W-770, follow-up of W-636).
+
+The case: two bent tubes across each other, 3.1e-7 mm apart, one a B-spline and the other
+a torus, with exact tolerances (geometry.port.7733). Common was right, and Fuse and Cut
+lost all of the B-spline's tube outside the other one. It came with patch 8636.
+
+Read from the code, not traced: 8636 hands an edge of the arguments over to the treatment
+of the sections (IsMetBySection) where one comes to it within the section's tolerance. It
+is meant for an edge that two sections of one face touch in one place, sections with two
+other faces, for the edge to get the vertex that these have there. But one touch was
+enough, and an edge handed over is not left as it was:
+
+- PerformEE gives a touch that is far from the vertices a vertex of its own;
+- UpdateExistingPaveBlocks tries the edge in the section's other face. Next to the place
+  where the tubes almost touch, a tube's seam is 3.1e-7 mm off the other tube.
+
+The tubes have one pair of faces that meet, so all their section's lines are of one pair.
+
+Now a touch alone is kept with the edge, the face and the section's other face (myTouches,
+new), and the edge is handed over when a section of the same face with a second other face
+touches it too. An edge that a section really meets, within Precision::Intersection(), is
+handed over as before. UniteMeetings asks for the same: two of the three edges are
+sections of different pairs of faces. Two lines of one section are not united.
+
+No tolerance is added or changed. It needs patches 8636 and 8638 (myFacesOfSections), and
+goes after them.
+
+The patch's test and what is known of it:
+third_party/vcpkg-ports/docs/patches/8770-bopalgo-touch-hands-an-edge-over-only-between-two-sections.md.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx
+@@ -149,6 +149,7 @@
+   myTolsBeforeCover.Clear();
+   myKeptEFs.Clear();
+   mySectionsOnEdges.Clear();
++  myTouches.Clear();
+ }
+ 
+ //=================================================================================================
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
+@@ -748,6 +748,9 @@
+   NCollection_DataMap<TopoDS_Shape, BOPDS_Pair, TopTools_ShapeMapHasher>
+     myFacesOfSections; //!< In the treatment of the section edges: the two faces of each (W-638)
+   NCollection_DynamicArray<EdgeOfFaces> myEdgesOfFaces; //!< and the edges of the arguments beside them
++  NCollection_DataMap<BOPDS_Pair, int>
++    myTouches; //!< Edges that a section of a face only touches, with the edge and that face for key:
++               //!  the other face of the section (W-770)
+   // clang-format on
+ };
+ 
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
+@@ -318,11 +318,15 @@
+ //           to the other the three edges are one within their tolerances.
+ //           Two meetings of the same two edges stay two. No tolerance is
+ //           changed.
++//           (W-770) Two of the three edges are sections of different pairs of
++//           faces, theFacesOfSections. Two lines of one section that end in
++//           an edge side by side have a place each.
+ //=======================================================================
+ static void UniteMeetings(
+   NCollection_DynamicArray<BOPAlgo_MeetingOfEdges>& theMeetings,
+   const double                                      theFuzz,
+   BOPDS_DS*                                         theDS,
++  const NCollection_DataMap<TopoDS_Shape, BOPDS_Pair, TopTools_ShapeMapHasher>& theFacesOfSections,
+   NCollection_IndexedDataMap<TopoDS_Shape, BOPDS_CoupleOfPaveBlocks, TopTools_ShapeMapHasher>&
+     theMVCPB)
+ {
+@@ -337,7 +341,24 @@
+     return (aBlock(theM1, 0) == aBlock(theM2, 0) && aBlock(theM1, 1) == aBlock(theM2, 1))
+            || (aBlock(theM1, 0) == aBlock(theM2, 1) && aBlock(theM1, 1) == aBlock(theM2, 0));
+   };
++  const auto areOfTwoSections = [&](const int theM1, const int theM2) {
++    const BOPDS_Pair* pFirst = nullptr;
++    for (int j = 0; j < 4; ++j)
++    {
++      const BOPDS_Pair* pFaces = theFacesOfSections.Seek(anEdge(j < 2 ? theM1 : theM2, j % 2));
++      if (pFaces && pFirst && !pFirst->IsEqual(*pFaces))
++      {
++        return true;
++      }
++      pFirst = pFirst ? pFirst : pFaces;
++    }
++    return false;
++  };
+   const auto areOne = [&](const int theM1, const int theM2) {
++    if (!areOfTwoSections(theM1, theM2))
++    {
++      return false;
++    }
+     for (int j = 0; j < 4; ++j)
+     {
+       const int j1 = j / 2, j2 = j % 2;
+@@ -1045,7 +1066,7 @@
+   //=========================================
+   if (aMeetings.Length() > 1)
+   {
+-    UniteMeetings(aMeetings, myFuzzyValue, myDS, aMVCPB);
++    UniteMeetings(aMeetings, myFuzzyValue, myDS, myFacesOfSections, aMVCPB);
+   }
+   BOPAlgo_Tools::PerformCommonBlocks(aMPBLPB, aAllocator, myDS, myContext);
+   // Update vertices of common blocks with real CB tolerances
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+@@ -5622,14 +5622,16 @@
+ // purpose : (mitcad#7169) Whether the section edge theES and the edge of the pave
+ //           block thePB meet apart from their vertices. The edge has to be split
+ //           there with the section. The section is known to its own tolerance,
+-//           and a touch within that is a meeting here (W-636): PerformEE tells
++//           and a touch within that is told by theIsTouch (W-636): PerformEE tells
+ //           whether another edge has a vertex there, for the edge to be split at.
+ //=======================================================================
+ static bool IsMetBySection(const TopoDS_Edge&                  theES,
+                            const occ::handle<BOPDS_PaveBlock>& thePB,
+                            const double                        theFuzz,
+-                           const BOPDS_DS*                     theDS)
++                           const BOPDS_DS*                     theDS,
++                           bool&                               theIsTouch)
+ {
++  theIsTouch = false;
+   if (!thePB->HasEdge())
+   {
+     return false;
+@@ -5680,7 +5682,13 @@
+                                                   BRep_Tool::Tolerance(theES),
+                                                   BRep_Tool::Tolerance(theES)))
+     {
+-      return true;
++      if (BRepAdaptor_Curve(theES).Value(aTS).Distance(BRepAdaptor_Curve(aE).Value(aT))
++          <= Precision::Intersection())
++      {
++        theIsTouch = false;
++        return true;
++      }
++      theIsTouch = true;
+     }
+   }
+   return false;
+@@ -5769,7 +5777,27 @@
+     // mitcad#7169: The edge/face step leaves out a common part that reaches back
+     // to a vertex of the edge, and keeps no distance of it. The section of the
+     // face runs along the edge there and can meet it on its way.
+-    if (isClose || IsMetBySection(theES, aPBF, myFuzzyValue, myDS))
++    bool isTouch = false;
++    bool isMet   = isClose || IsMetBySection(theES, aPBF, myFuzzyValue, myDS, isTouch);
++    // W-770: A touch alone hands the edge over only where the sections of one
++    // face with two others touch it (W-636). Otherwise there is no other edge
++    // for it to be split with, and handed over it is not left as it was: it gets
++    // a vertex where it is touched far from its own, and it is tried in nF.
++    if (isTouch)
++    {
++      const int        nFS = bInF1 ? nF1 : nF2;
++      const BOPDS_Pair aTouch(aPBF->Edge(), nF);
++      const int*       pFS = myTouches.Seek(aTouch);
++      if (!pFS)
++      {
++        myTouches.Bind(aTouch, nFS);
++      }
++      else
++      {
++        isMet = *pFS != nFS;
++      }
++    }
++    if (isMet)
+     {
+       theMPB.Add(aPBF);
+       PreparePostTreatFF(theInt, theCur, aPBF, theMSCPB, theMVI, theLPBC);

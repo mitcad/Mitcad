@@ -6,12 +6,8 @@
 // meet in the valley. The hole's wall is one face, cut open along its seam,
 // and the seam's place is of no account to the shape.
 //
-// - A flat floor of radius 20 with a cone of 3 or 6 degrees rising from its
-//   rim, the hole's axis on the rim, both edges rounded at once with 1. With
-//   the seam at 103 degrees, where the flat side's rounding begins, the body
-//   was not valid and 185 or 226 mm3 smaller; at 257 degrees, on the other
-//   side, the rounding of 6 degrees failed. It is one valid solid, its
-//   volume within 1 percent of the one with the seam at 0.
+// - A round valley, the seam where the flat side's rounding begins: the port
+//   patch's own test.
 // - A straight valley, flat on one side and rising by 3 degrees on the other,
 //   or by 1.5 on each, one edge dressed alone and the seam 45 or 90 degrees
 //   from the valley: the edge of the side without the seam took 5.74 mm3 away
@@ -46,7 +42,6 @@ namespace {
 using namespace mitcad::geometry;
 
 constexpr double kHole = 8.0;
-constexpr double kRim = 20.0;     // the flat floor's radius
 constexpr double kBottom = 12.0; // the valley's height
 
 double slope_of(double degrees) { return std::tan(degrees * kPi / 180.0); }
@@ -72,41 +67,19 @@ struct Mouth {
   ShapePtr body;
   std::function<double(double, double)> height;
   std::function<bool(double, double)> first;
-  double at = 0.0; // the hole's axis on x
 };
 
 void drill(Mouth& mouth, double seam) {
   const double turn = seam * kPi / 180.0;
   PrimitiveSpec hole;
   hole.feature = "F9";
-  hole.frame.origin = gp_Pnt(mouth.at, 0.0, -5.0);
+  hole.frame.origin = gp_Pnt(0.0, 0.0, -5.0);
   hole.frame.x_axis = gp_Dir(std::cos(turn), std::sin(turn), 0.0);
   hole.frame.y_axis = gp_Dir(-std::sin(turn), std::cos(turn), 0.0);
   hole.kind = PrimitiveKind::Cylinder;
   hole.a = kHole;
   hole.c = 60.0;
   mouth.body = cut(mouth.body, hole);
-}
-
-// The flat floor with a cone rising from its rim by `degrees`.
-Mouth in_round_valley(double degrees, double seam) {
-  const double rise = 24.0 * slope_of(degrees);
-  PrimitiveSpec cone;
-  cone.feature = "F2";
-  cone.frame.origin = gp_Pnt(0.0, 0.0, kBottom);
-  cone.kind = PrimitiveKind::Cone;
-  cone.a = kRim;
-  cone.b = 44.0;
-  cone.c = rise;
-  Mouth mouth;
-  mouth.body = cut(block(kBottom + 0.75 * rise), cone);
-  mouth.height = [degrees](double x, double y) {
-    return kBottom + std::max(std::hypot(x, y) - kRim, 0.0) * slope_of(degrees);
-  };
-  mouth.first = [](double x, double y) { return std::hypot(x, y) < kRim; };
-  mouth.at = kRim;
-  drill(mouth, seam);
-  return mouth;
 }
 
 // A floor rising by `first` degrees at y < 0, and by `second` at y > 0.
@@ -147,7 +120,7 @@ std::vector<std::string> edges_where(const Shape& body, const std::function<bool
 
 std::vector<std::string> edges_on(const Mouth& mouth, bool first) {
   return edges_where(*mouth.body, [&](const gp_Pnt& middle) {
-    return std::abs(std::hypot(middle.X() - mouth.at, middle.Y()) - kHole) < 1.0e-4 &&
+    return std::abs(std::hypot(middle.X(), middle.Y()) - kHole) < 1.0e-4 &&
            std::abs(middle.Z() - mouth.height(middle.X(), middle.Y())) < 1.0e-4 &&
            mouth.first(middle.X(), middle.Y()) == first;
   });
@@ -178,20 +151,6 @@ double both_at_once(const Mouth& mouth, bool chamfered) {
   return taken(mouth.body, edges, chamfered);
 }
 
-void test_both_edges_rounded_with_the_seam_where_a_rounding_begins() {
-  for (const double degrees : {3.0, 6.0}) {
-    const double right = both_at_once(in_round_valley(degrees, 0.0), false);
-    CHECK(right > 9.0);
-    CHECK(right < 11.0);
-    for (const double seam : {103.0, 257.0}) {
-      const double moved = both_at_once(in_round_valley(degrees, seam), false);
-      std::printf("a round valley of %g degrees, both edges rounded: %.5f mm3 taken away, %.5f with the seam at %g\n",
-                  degrees, right, moved, seam);
-      CHECK(std::abs(moved - right) <= 0.01 * right);
-    }
-  }
-}
-
 // Each edge alone, the seam away from the valley, against both at once.
 void check_each_alone(double first, double second, double seam) {
   const Mouth moved = in_straight_valley(first, second, seam);
@@ -216,8 +175,6 @@ void test_one_edge_alone_with_the_seam_away_from_the_valley() {
 } // namespace test
 
 MITCAD_BUNDLED_TEST(dressup_seam_round_a_mouth) {
-  test::guarded("test_both_edges_rounded_with_the_seam_where_a_rounding_begins",
-                test::test_both_edges_rounded_with_the_seam_where_a_rounding_begins);
   test::guarded("test_one_edge_alone_with_the_seam_away_from_the_valley",
                 test::test_one_edge_alone_with_the_seam_away_from_the_valley);
   if (test::failures != 0) {

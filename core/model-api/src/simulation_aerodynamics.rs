@@ -332,6 +332,8 @@ fn strips_json(results: &AerodynamicsResults, states: &StripStates) -> Vec<Value
                 "reynolds": row.reynolds,
                 "stall_margin": 1.0 - row.used,
                 "trusted": row.trusted,
+                "force": results.frame.design_direction(row.force),
+                "turning": results.frame.design_direction(row.turning),
             })
         })
         .collect()

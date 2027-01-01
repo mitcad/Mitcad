@@ -51,3 +51,6 @@ mod extrude_directions_7491_tests;
 // New Bodies and New Components of Extrude and Revolve: a body or a component
 // of its own for each selected area (mitcad#7513).
 mod area_operations_7513_tests;
+// An older design's extrusion of a whole face named by the first of its
+// pieces (W-847).
+mod whole_profile_faces_tests;

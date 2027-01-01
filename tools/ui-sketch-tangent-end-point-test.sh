@@ -13,7 +13,9 @@
 # a preselection (Shift+T and the Tangent command); an end Coincident holds
 # on the circle already gets only the Tangent; a standalone point, a corner
 # of two lines and an end with its own curve are refused, each with its
-# reason. The steps are tools/ui-scripts/sketch-tangent-end-point.mitcad-ui.
+# reason; a line whose end is held inside a spline gets the Tangent there
+# (mitcad#8057). In the Floating and the Docked layout. The steps are
+# tools/ui-scripts/sketch-tangent-end-point.mitcad-ui.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-tangent-end-point-test.sh
@@ -27,18 +29,22 @@ work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-tangent-end-point.XXXXXX") ||
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-tangent-end-point.mitcad-ui
-"$cli" run "$here/ui-scripts/sketch-tangent-end-point.json" --save "$work/tangent-end-point.mitcad" || exit 1
 ui_start_display
-ui_start_app --ui=qt --no-mcp --open "$work/tangent-end-point.mitcad"
-for _ in $(seq 1 900); do
-  kill -0 "$UI_RUNNER" 2> /dev/null || break
-  sleep 0.2
+for chrome in floating docked; do
+  ui_layout_pass "$chrome" || continue
+  "$cli" run "$here/ui-scripts/sketch-tangent-end-point.json" --save "$work/tangent-end-point.mitcad" || exit 1
+  ui_start_app --ui=qt --no-mcp --chrome=$chrome --open "$work/tangent-end-point.mitcad"
+  for _ in $(seq 1 900); do
+    kill -0 "$UI_RUNNER" 2> /dev/null || break
+    sleep 0.2
+  done
+  kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "tangent end point driver timed out ($chrome)"; exit 1; }
+  wait "$UI_RUNNER" || { grep -n "TestDriver\|Tangent\|Constraint\|Added constraint" "$UI_LOG" | tail -40 >&2; exit 1; }
+  UI_RUNNER=""
+  ui_expect_log 'Added constraint coincident ' "the end held on the other curve ($chrome)"
+  ui_expect_log 'Tangent would apply at p' "the glyph at the picked or hovered end ($chrome)"
+  ui_expect_log 'Tangent pick ' "the refused picks say why ($chrome)"
+  ui_expect_log ' is held on ' "an end held on the circle already gets only the tangent ($chrome)"
+  ui_expect_log 'TestDriver: done' "Tangent on a curve end point and a curve, in one undo step ($chrome)"
 done
-kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'tangent end point driver timed out'; exit 1; }
-wait "$UI_RUNNER" || { grep -n "TestDriver\|Tangent\|Constraint\|Added constraint" "$UI_LOG" | tail -40 >&2; exit 1; }
-ui_expect_log 'Added constraint coincident ' 'the end held on the other curve'
-ui_expect_log 'Tangent would apply at p' 'the glyph at the picked or hovered end'
-ui_expect_log 'Tangent pick ' 'the refused picks say why'
-ui_expect_log ' is held on ' 'an end held on the circle already gets only the tangent'
-ui_expect_log 'TestDriver: done' 'Tangent on a curve end point and a curve, in one undo step'
 ui_finish 'UI sketch Tangent on a curve end point'

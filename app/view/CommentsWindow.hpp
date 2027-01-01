@@ -8,6 +8,7 @@
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QDialog>
+#include <QHash>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -24,13 +25,14 @@ class QTreeWidgetItem;
 
 namespace mitcad {
 
-// The Comments panel (mitcad#1119, app/COMMANDS.md "Comments"), beside the
-// window as the Annotations window is, in the Docked and the Floating
-// layout alike: the design's comments as rows — number, text, author,
-// target, status and the agent's resolution — with their replies as rows
+// Open To-dos (mitcad#1119, mitcad#8137, app/COMMANDS.md "Comments"), beside
+// the window as the Annotations window is, in the Docked and the Floating
+// layout alike: the to-dos (comments) of every page as rows — number, text,
+// author, target, page, status and the agent's resolution — with their replies as rows
 // under them, filtered by Open, Addressed and Resolved (the open and
 // addressed ones at first). A click on a row selects its target and frames
-// it in the view (and rings its pin). Under the list, a details pane
+// it in the view (and rings its pin) and shows its line on its page. Run
+// gives the open ones to the chat's assistant, for the user alone. Under the list, a details pane
 // (mitcad#2010; the divider between them kept in the settings) shows the
 // selected row in full, word-wrapped, read-only and selectable: a reply's
 // row that reply, the comment's row the whole thread (the comment, its
@@ -78,6 +80,8 @@ public:
     // An image's bytes (mitcad#2011): the `comment_attachment` query's,
     // empty when it cannot be read.
     std::function<QByteArray(const QString& comment, const QString& image)> imageBytes;
+    // Run (mitcad#8137): the chat's assistant works through the open to-dos.
+    std::function<void()> run;
     // The viewer's Remove Image (mitcad#3549): that image taken off its
     // comment or reply; the viewer offers it only with this action.
     std::function<void(const QString& comment, const QString& image)> removeImage;
@@ -85,6 +89,10 @@ public:
 
   explicit CommentsWindow(QWidget* parent);
   void setActions(Actions actions) { m_actions = std::move(actions); }
+  // The name of the page each to-do is on, before setComments.
+  void setPages(const QHash<QString, QString>& pages) { m_pages = pages; }
+  // Whether Run can be used, and why not.
+  void setRunnable(bool ready, const QString& why);
   // The `comments` query's comments.
   void setComments(const QVector<CommentShown>& comments);
   // Selects a comment's row (a click on its pin), showing its status in the
@@ -112,6 +120,7 @@ private:
 
   Actions m_actions;
   QVector<CommentShown> m_comments;
+  QHash<QString, QString> m_pages;
   CommentFilter m_filter;
   QCheckBox* m_open = nullptr;
   QCheckBox* m_addressed = nullptr;
@@ -125,6 +134,7 @@ private:
   QPushButton* m_edit = nullptr;
   QPushButton* m_delete = nullptr;
   QPushButton* m_retarget = nullptr;
+  QPushButton* m_run = nullptr;
   bool m_filling = false;
   QString m_loggedRows;
   QString m_loggedShown;

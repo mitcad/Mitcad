@@ -113,3 +113,6 @@ mod tied_arc_fillet_4547_tests;
 // whole into its children brought up to date, or another earlier sketch in
 // its place, in one undo step (mitcad#4678, GitHub mitcad/Mitcad#1615).
 mod whole_sketch_again_4678_tests;
+// Project of a whole body: one record that follows the body where it is
+// placed (mitcad#8213).
+mod project_body_8213_tests;

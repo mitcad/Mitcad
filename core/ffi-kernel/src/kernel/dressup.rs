@@ -15,6 +15,14 @@ pub mod ffi {
         FullRound,
     }
 
+    /// Which edges of a set's faces it rounds (mitcad#8064).
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum FilletTopology {
+        Both,
+        Rounded,
+        Fillet,
+    }
+
     /// One edge set: `value` is the radius, the chord length, the start
     /// radius or the first distance, `value2` the end radius or the second
     /// distance; `start_vertex` empty for none; `mid` the mid radii of a
@@ -26,6 +34,7 @@ pub mod ffi {
     struct FilletSet {
         edges: Vec<String>,
         faces: Vec<String>,
+        topology: FilletTopology,
         kind: FilletKind,
         value: f64,
         value2: f64,

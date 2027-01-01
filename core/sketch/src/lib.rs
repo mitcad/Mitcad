@@ -31,6 +31,7 @@
 
 // The base modules under the names the sketch code has always used.
 use mitcad_expr as expr;
+use mitcad_model_base::tolerance::Tolerance;
 use mitcad_model_base::{
     datum, ids, kernel, occurrence, parameters, profile, topo, transform, values,
 };
@@ -337,6 +338,10 @@ mod symmetry_center_3394_tests;
 mod text_overlap;
 #[cfg(test)]
 mod text_overlap_3465_tests;
+// A letter's curves that cross again a hair beyond the corner they meet at
+// (mitcad#8065, GitHub mitcad/Mitcad#2132).
+#[cfg(test)]
+mod text_corner_crossings_8065_tests;
 // Mirror holds each point's symmetry once; Auto Fix rewrites what it wrote
 // before (mitcad#3491, GitHub mitcad/Mitcad#1180).
 pub mod mirror_holds;
@@ -2510,6 +2515,10 @@ pub struct Dimension<P> {
     /// that factor off again instead of adding another. A new value set
     /// for the dimension clears it.
     pub switched: bool,
+    /// Its own tolerance (mitcad#8219), millimetres or degrees, as an
+    /// annotation's: shown with its value and in the drawing views that
+    /// retrieve it. The solver never reads it.
+    pub tolerance: Option<Tolerance>,
 }
 
 impl<P> Dimension<P> {
@@ -2524,6 +2533,7 @@ impl<P> Dimension<P> {
             active: true,
             inactive_reason: None,
             switched: false,
+            tolerance: None,
         }
     }
 
@@ -2563,6 +2573,7 @@ impl<P> Dimension<P> {
             active: self.active,
             inactive_reason: self.inactive_reason.clone(),
             switched: self.switched,
+            tolerance: self.tolerance.clone(),
         })
     }
 }
@@ -2586,6 +2597,8 @@ struct DimensionOut<'a, P> {
     inactive_reason: Option<&'a str>,
     #[serde(skip_serializing_if = "is_false")]
     switched: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tolerance: Option<&'a Tolerance>,
 }
 
 impl<P: Serialize> Serialize for Dimension<P> {
@@ -2600,6 +2613,7 @@ impl<P: Serialize> Serialize for Dimension<P> {
             active: self.active,
             inactive_reason: inactive_reason(self.active, &self.inactive_reason),
             switched: self.switched && self.value.is_some(),
+            tolerance: self.tolerance.as_ref(),
         }
         .serialize(serializer)
     }
@@ -2621,7 +2635,16 @@ impl<'de, P: Deserialize<'de>> Deserialize<'de> for Dimension<P> {
             .transpose()?;
         let (active, inactive_reason) = take_active(&mut map)?;
         let switched = take_flag(&mut map, "switched")?;
-        let kind = serde_json::from_value(Value::Object(map)).map_err(D::Error::custom)?;
+        let tolerance = take_field(&mut map, "tolerance")
+            .map(|v| serde_json::from_value::<Tolerance>(v).map_err(D::Error::custom))
+            .transpose()?;
+        let kind: DimensionKind =
+            serde_json::from_value(Value::Object(map)).map_err(D::Error::custom)?;
+        if let Some(tolerance) = &tolerance {
+            tolerance
+                .check(!kind.is_angular())
+                .map_err(|e| D::Error::custom(format!("{id}: {e}")))?;
+        }
         match (driven, &value) {
             (true, Some(_)) => Err(D::Error::custom(format!(
                 "{id}: a driven dimension has no \"value\""
@@ -2641,6 +2664,7 @@ impl<'de, P: Deserialize<'de>> Deserialize<'de> for Dimension<P> {
                 active,
                 inactive_reason,
                 switched: switched && !driven,
+                tolerance,
             }),
         }
     }
@@ -2773,21 +2797,33 @@ pub enum ProjectionSource {
     /// its opening and a point on it, `{"free_edges": {"opening", "at"}}`
     /// with the projection's `body` ([`free_edge_source`]).
     FreeEdge(Box<free_edge_source::FreeEdgeSource>),
+    /// The whole body the projection names in its `body` (mitcad#8213), as
+    /// the outline of all it covers seen along the sketch's normal
+    /// ([`mitcad_model_base::Kernel::body_outline`]); written
+    /// `{"whole_body": true}`, in text `the whole body`.
+    Body,
 }
+
+/// [`ProjectionSource::Body`] in text, as messages say it.
+const WHOLE_BODY: &str = "the whole body";
 
 impl ProjectionSource {
     /// The model geometry's name; None for a sketch's entity.
     pub fn topo(&self) -> Option<&TopoName> {
         match self {
             Self::Topo(name) => Some(name),
-            Self::Sketch(_) | Self::Curve(_) | Self::Datum(_) | Self::FreeEdge(_) => None,
+            Self::Sketch(_) | Self::Curve(_) | Self::Datum(_) | Self::FreeEdge(_) | Self::Body => {
+                None
+            }
         }
     }
 
     /// The sketch's entity; None for model geometry.
     pub fn sketch(&self) -> Option<&SketchEntityRef> {
         match self {
-            Self::Topo(_) | Self::Curve(_) | Self::Datum(_) | Self::FreeEdge(_) => None,
+            Self::Topo(_) | Self::Curve(_) | Self::Datum(_) | Self::FreeEdge(_) | Self::Body => {
+                None
+            }
             Self::Sketch(entity) => Some(entity),
         }
     }
@@ -2797,7 +2833,9 @@ impl ProjectionSource {
     pub fn curve(&self) -> Option<crate::ids::FeatureUid> {
         match self {
             Self::Curve(feature) => Some(*feature),
-            Self::Topo(_) | Self::Sketch(_) | Self::Datum(_) | Self::FreeEdge(_) => None,
+            Self::Topo(_) | Self::Sketch(_) | Self::Datum(_) | Self::FreeEdge(_) | Self::Body => {
+                None
+            }
         }
     }
 
@@ -2806,7 +2844,9 @@ impl ProjectionSource {
     pub fn datum(&self) -> Option<datum_project::DatumSource> {
         match self {
             Self::Datum(datum) => Some(*datum),
-            Self::Topo(_) | Self::Sketch(_) | Self::Curve(_) | Self::FreeEdge(_) => None,
+            Self::Topo(_) | Self::Sketch(_) | Self::Curve(_) | Self::FreeEdge(_) | Self::Body => {
+                None
+            }
         }
     }
 
@@ -2815,7 +2855,7 @@ impl ProjectionSource {
     pub fn free_edge(&self) -> Option<&free_edge_source::FreeEdgeSource> {
         match self {
             Self::FreeEdge(free) => Some(free),
-            Self::Topo(_) | Self::Sketch(_) | Self::Curve(_) | Self::Datum(_) => None,
+            Self::Topo(_) | Self::Sketch(_) | Self::Curve(_) | Self::Datum(_) | Self::Body => None,
         }
     }
 }
@@ -2846,6 +2886,7 @@ impl fmt::Display for ProjectionSource {
             Self::Curve(feature) => write!(f, "{feature}/curve"),
             Self::Datum(datum) => write!(f, "{datum}/datum"),
             Self::FreeEdge(free) => free.fmt(f),
+            Self::Body => f.write_str(WHOLE_BODY),
         }
     }
 }
@@ -2857,6 +2898,9 @@ impl std::str::FromStr for ProjectionSource {
     /// (mitcad#1405), `F5/datum` or `xy/datum` a construction plane, axis or
     /// point (mitcad#3238), anything else a topological name.
     fn from_str(text: &str) -> Result<Self, String> {
+        if text == WHOLE_BODY {
+            return Ok(Self::Body);
+        }
         if let Some(feature) = text.strip_suffix("/curve")
             && let Ok(feature) = feature.parse::<crate::ids::FeatureUid>()
         {
@@ -2898,6 +2942,12 @@ impl Serialize for ProjectionSource {
                 map.insert("free_edges".to_owned(), free.to_value());
                 Value::Object(map).serialize(s)
             }
+            // The whole of the projection's body (mitcad#8213).
+            Self::Body => {
+                let mut map = Map::new();
+                map.insert("whole_body".to_owned(), Value::Bool(true));
+                Value::Object(map).serialize(s)
+            }
         }
     }
 }
@@ -2933,6 +2983,14 @@ impl<'de> Deserialize<'de> for ProjectionSource {
                 free_edge_source::FreeEdgeSource::from_value(free)
                     .map(|free| Self::FreeEdge(Box::new(free)))
                     .map_err(D::Error::custom)
+            }
+            // The whole of the projection's body (mitcad#8213).
+            Value::Object(map) if map.len() == 1 && map.contains_key("whole_body") => {
+                if map["whole_body"] == Value::Bool(true) {
+                    Ok(Self::Body)
+                } else {
+                    Err(D::Error::custom("\"whole_body\" is true or left out"))
+                }
             }
             other => SketchEntityRef::from_json(&other)
                 .map(Self::Sketch)

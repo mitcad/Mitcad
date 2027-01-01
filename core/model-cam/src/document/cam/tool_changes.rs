@@ -25,7 +25,7 @@ use crate::ops::*;
 use serde_json::{Map, Value, json};
 
 use super::super::Document;
-use super::patterns::{ProgramPlace, placed_box};
+use super::patterns::{ProgramPlace, placed_box, placed_mesh};
 use super::{SetupFrame, SetupRun};
 use crate::cam::engine::machine::Bounds;
 use crate::cam::engine::{
@@ -37,6 +37,9 @@ use crate::kernel::Kernel;
 
 /// The `kind` of a tool change's problem.
 pub(super) const TOOL_CHANGE: &str = "tool_change";
+
+/// How closely a round bar is meshed for the check (mm).
+const BAR_DEVIATION: f64 = 0.05;
 
 /// Why the moves are not checked in a setup without a place on the machine.
 const NO_PLACE: &str = "The tool changer's moves were not checked: set the work zero's machine \
@@ -186,6 +189,14 @@ pub(crate) trait CamToolChangesOps<K: Kernel> {
         rows: &[Value],
     ) -> Result<ChangeCheck, String>;
 
+    /// The setup's stock whole, at each of its places, and its fixtures, in
+    /// its work coordinates.
+    fn cam_setup_obstacles(
+        &self,
+        setup: &CamSetup,
+        sf: &SetupFrame,
+    ) -> Result<Vec<Obstacle>, String>;
+
     /// The program as `cam_post` writes it, with the lines of its tool
     /// changes; why it cannot be written, in words.
     fn cam_posted_lines(
@@ -196,6 +207,38 @@ pub(crate) trait CamToolChangesOps<K: Kernel> {
 }
 
 impl<K: Kernel> CamToolChangesOps<K> for Document<K> {
+    fn cam_setup_obstacles(
+        &self,
+        setup: &CamSetup,
+        sf: &SetupFrame,
+    ) -> Result<Vec<Obstacle>, String> {
+        let mut obstacles: Vec<Obstacle> = self
+            .cam_stock_places(setup, sf)?
+            .iter()
+            .map(|place| {
+                if let Some(bar) = sf.round_bar() {
+                    let mesh = placed_mesh(&bar.mesh(BAR_DEVIATION), &[*place]);
+                    return Obstacle::stock_mesh(mesh);
+                }
+                if place.turns() {
+                    return Obstacle::stock_mesh(placed_box(*place, sf.stock_min, sf.stock_max));
+                }
+                let s = place.shift;
+                let at = |p: [f64; 3]| [p[0] + s[0], p[1] + s[1], p[2]];
+                Obstacle::stock_box(Bounds {
+                    min: at(sf.stock_min),
+                    max: at(sf.stock_max),
+                })
+            })
+            .collect();
+        obstacles.extend(
+            self.cam_fixture_meshes(setup, sf)?
+                .into_iter()
+                .map(|f| Obstacle::fixture(&format!("the fixture {}", f.name), f.mesh)),
+        );
+        Ok(obstacles)
+    }
+
     fn cam_simulated_changes(
         &self,
         setup: &CamSetup,
@@ -239,26 +282,7 @@ impl<K: Kernel> CamToolChangesOps<K> for Document<K> {
             Err(why) => return Ok(ChangeCheck::not_read(&why)),
         };
         // The stock whole, at each of its places: a change runs above it.
-        let mut obstacles: Vec<Obstacle> = self
-            .cam_stock_places(setup, sf)?
-            .iter()
-            .map(|place| {
-                if place.turns() {
-                    return Obstacle::stock_mesh(placed_box(*place, sf.stock_min, sf.stock_max));
-                }
-                let s = place.shift;
-                let at = |p: [f64; 3]| [p[0] + s[0], p[1] + s[1], p[2]];
-                Obstacle::stock_box(Bounds {
-                    min: at(sf.stock_min),
-                    max: at(sf.stock_max),
-                })
-            })
-            .collect();
-        obstacles.extend(
-            self.cam_fixture_meshes(setup, sf)?
-                .into_iter()
-                .map(|f| Obstacle::fixture(&format!("the fixture {}", f.name), f.mesh)),
-        );
+        let mut obstacles = self.cam_setup_obstacles(setup, sf)?;
         obstacles.extend(Obstacle::zones(&machine.machine, &placement));
         let models = self.cam_spindle_models(machine, posted.program);
         let report = match check_tool_changes_per_operation(

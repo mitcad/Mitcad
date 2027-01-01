@@ -1,0 +1,442 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+The foot of a round wall, or the mouth of a round hole, across two ridges is rounded and
+chamfered alike wherever the wall's seam lies, also close to a ridge (mitcad#8074, after
+8045).
+
+A blend is made in two pieces at the wall's seam. Its corner at the end of a ridge lies
+where its contact on the wall crosses the next blend's, up to about the blend's width from
+the ridge, and the corner is made on the last piece alone. With the seam as near as that,
+the crossing lies on the piece before it, or beyond a last piece too short to be prolonged
+to it. Steps that join the two pieces across the seam were there; each left some of these
+ends out. The corner then failed, was filled with a small face of its own, or the seam
+stayed uncut and the body had another volume.
+
+- ChFi3d_Builder::WalkedAcrossSeamAtEnd: of a last piece that runs on past the spine's end
+  only the stretch up to that end counts for its limit of two widths, as in
+  AnalyticAcrossSeamAtEnd. A hole's slope runs on by 7 to 8 past the ridge. Its contact on
+  the slope leaves that face across the ridge; the joined walk goes on over the slope's
+  surface unbounded (not over a periodic one, which is left as it was).
+- ChFi3d_Builder::WalkedOntoSeamAtRidge: the guide is taken with the hundredth of its length
+  by which the walk that made the piece had lengthened it. A chamfer's guide ended before
+  the seam that the walk had met.
+- ChFi3d_Builder::AnalyticAcrossSeamAtEnd: the joined blend was split again four widths
+  back, measured on the longer contact. The strip's contact on the wall is prolonged round
+  it, its other one ends at both ridges: the split passed the short one's other end, or left
+  a last piece too short for its corner. Where one contact is more than twice as long as the
+  other, or the step more than half of one, the blend stays one piece. And the last piece's
+  own prolonged contact may be longer than half of the one before. Both only where a corner
+  of two blends stands at each end: an arc blended alone is as before the patch (the foot of
+  a boss beside a channel, 7925, was not valid with its two pieces joined).
+- ChFi3d_DropRunOnPastPivot, new, before the corner of two blends: a last piece without a
+  face on the pivot's side, run on along the wall alone past the end of the contact on the
+  pivot, is taken out where the piece before it, inside itself or prolonged on its analytic
+  surface, crosses the other blend's contact and both end on one pivot.
+
+Tests, cases and measurements:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8074.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -18233,6 +18233,132 @@
+                          "angle: the ball jumps at the vertex between them");
+ }
+ 
++//=======================================================================
++// function : ChFi3d_DropRunOnPastPivot
++// purpose  : Two blends meet at the vertex theVtx on a ridge, the edge there
++//            between their other faces the corner's pivot. Where the contact
++//            of one on that other face has reached the pivot, its blend may
++//            run on along the common face alone in one more piece E, without
++//            a face on the other side: up to a wall's seam beside the ridge,
++//            or from it. The corner is made on the stripe's end piece, and E
++//            has no contact on the pivot: a chamfer's corner failed there,
++//            and a rounding's was filled with a small face of its own
++//            (mitcad#8074: a hole's mouth across a ridge). E is taken out
++//            where the piece before it, P, whose contact ends on the pivot,
++//            crosses the other blend's contact on the common face, inside P
++//            or on P's own surface prolonged where that is analytic, and the
++//            other blend ends on the same pivot. Else the stripes stay.
++//=======================================================================
++
++static void ChFi3d_DropRunOnPastPivot(TopOpeBRepDS_DataStructure&                         theDStr,
++                                      const NCollection_List<occ::handle<ChFiDS_Stripe>>& theStripes,
++                                      const TopoDS_Vertex&                                theVtx)
++{
++  if (theStripes.Extent() != 2 || theStripes.First() == theStripes.Last())
++  {
++    return;
++  }
++  const occ::handle<ChFiDS_Stripe> aStripe[2] = {theStripes.First(), theStripes.Last()};
++  int                              aSens[2]   = {0, 0};
++  int                              anEnd[2]   = {0, 0}; // the stripe's end piece
++  int                              aBefore[2] = {0, 0}; // P, where the end piece is an E
++  for (int k = 0; k < 2; k++)
++  {
++    anEnd[k] = ChFi3d_IndexOfSurfData(theVtx, aStripe[k], aSens[k]);
++    const NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSeq = aStripe[k]->SetOfSurfData()->Sequence();
++    if (aStripe[k]->Spine()->IsPeriodic() || aSeq.Length() < 2)
++    {
++      continue;
++    }
++    const bool                          isFirst = aSens[k] == 1;
++    const int                           iP      = isFirst ? 2 : aSeq.Length() - 1;
++    const occ::handle<ChFiDS_SurfData>& E       = aSeq.Value(anEnd[k]);
++    const occ::handle<ChFiDS_SurfData>& P       = aSeq.Value(iP);
++    const int                           no      = E->IndexOfS1() == 0 ? 1 : 2; // the side without a face
++    const int                           nc      = 3 - no;
++    if (E->Index(no) != 0 || E->IsOnCurve1() || E->IsOnCurve2() || P->IsOnCurve1() || P->IsOnCurve2()
++        || P->Index(no) <= 0 || P->Index(nc) <= 0 || P->Index(nc) != E->Index(nc) || P->Surf() <= 0
++        || theDStr.Shape(P->Index(nc)).ShapeType() != TopAbs_FACE)
++    {
++      continue;
++    }
++    const ChFiDS_CommonPoint& aQ = P->Vertex(isFirst, no);
++    if (aQ.IsOnArc()
++        && (TopExp::FirstVertex(aQ.Arc()).IsSame(theVtx) || TopExp::LastVertex(aQ.Arc()).IsSame(theVtx)))
++    {
++      aBefore[k] = iP;
++    }
++  }
++  if (aBefore[0] == 0 && aBefore[1] == 0)
++  {
++    return;
++  }
++  // Whether the pieces of these indices make the corner.
++  const auto isCorner = [&](const int (&theI)[2]) {
++    const occ::handle<ChFiDS_SurfData> aPiece[2] = {aStripe[0]->SetOfSurfData()->Value(theI[0]),
++                                                    aStripe[1]->SetOfSurfData()->Value(theI[1])};
++    bool isAnalytic = true;
++    for (int k = 0; k < 2; k++)
++    {
++      isAnalytic = isAnalytic
++                   && (theI[k] == anEnd[k]
++                       || occ::down_cast<Geom_BSplineSurface>(theDStr.Surface(aPiece[k]->Surf()).Surface()).IsNull());
++    }
++    for (const bool isProlonged : {false, true})
++    {
++      double      p1 = 0., p2 = 0.;
++      TopoDS_Face aFace;
++      bool        isSameSide = false, isFacing = false;
++      int         j1 = 0, j2 = 0;
++      if ((isProlonged && !isAnalytic)
++          || !ChFi3d_IsInFront(theDStr,
++                               aStripe[0],
++                               aStripe[1],
++                               theI[0],
++                               theI[1],
++                               aSens[0],
++                               aSens[1],
++                               p1,
++                               p2,
++                               aFace,
++                               isSameSide,
++                               j1,
++                               j2,
++                               isFacing,
++                               theVtx,
++                               true,
++                               isProlonged))
++      {
++        continue;
++      }
++      const ChFiDS_CommonPoint& aQ1 = aPiece[0]->Vertex(aSens[0] == 1, 3 - j1);
++      const ChFiDS_CommonPoint& aQ2 = aPiece[1]->Vertex(aSens[1] == 1, 3 - j2);
++      if (aQ1.IsOnArc() && aQ2.IsOnArc() && aQ1.Arc().IsSame(aQ2.Arc()))
++      {
++        return true;
++      }
++    }
++    return false;
++  };
++  // (Both stripes' first where both have such a piece.)
++  for (const int aWhich : {3, 1, 2})
++  {
++    const int anI[2] = {(aWhich & 1) != 0 ? aBefore[0] : anEnd[0], (aWhich & 2) != 0 ? aBefore[1] : anEnd[1]};
++    if (anI[0] == 0 || anI[1] == 0 || !isCorner(anI))
++    {
++      continue;
++    }
++    for (int k = 0; k < 2; k++)
++    {
++      if (anI[k] != anEnd[k])
++      {
++        aStripe[k]->ChangeSetOfSurfData()->ChangeSequence().Remove(anEnd[k]);
++      }
++    }
++    return;
++  }
++}
++
+ //=================================================================================================
+ 
+ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+@@ -18678,6 +18804,7 @@
+           myCorner = Corner_Two;
+           if (aGoOn() && !PerformRideOnCornerAtEnd(Index) && aGoOn())
+           {
++            ChFi3d_DropRunOnPastPivot(myDS->ChangeDS(), myVDataMap(Index), Vtx);
+             PerformTwoCorner(Index);
+           }
+ #ifdef OCCT_DEBUG // perf
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -27103,6 +27103,12 @@
+ //            period: FilDS makes one face of them (no section between
+ //            them), their contacts on N meeting at the seam as P's and E's
+ //            did, and the end is cut on that one surface.
++//            An end on a ridge, where the blend runs on past the spine's end
++//            up to the face beyond (a hole's mouth across the ridge, the
++//            wall's seam beside it, mitcad#8074): only E's stretch up to the
++//            spine's end counts, and E's contact on the other face Fo, which
++//            leaves Fo across the ridge before E's end, is walked with Fo's
++//            surface unbounded.
+ //=======================================================================
+ 
+ bool ChFi3d_Builder::WalkedAcrossSeamAtEnd(const occ::handle<ChFiDS_Stripe>& Stripe, const bool isFirst)
+@@ -27166,11 +27172,20 @@
+     return false;
+   }
+   const int no = 3 - ns;
+-  // (Within reach of the end.)
++  // (Within reach of the end. A longer E whose run past the spine's end makes
++  // it so is as near: its stretch up to the spine's end counts, as in
++  // AnalyticAcrossSeamAtEnd, which keeps those behind an analytic P,
++  // mitcad#8074.)
+   const double aWidth = P->Vertex(isFirst, ns).Point().Distance(P->Vertex(isFirst, no).Point());
+   if (std::abs(E->LastSpineParam() - E->FirstSpineParam()) > 2. * aWidth)
+   {
+-    return false;
++    const double aStretch = isFirst ? E->LastSpineParam() - Spine->FirstParameter(1)
++                                    : Spine->LastParameter(Spine->NbEdges()) - E->FirstSpineParam();
++    if (aStretch > 2. * aWidth
++        || occ::down_cast<Geom_BSplineSurface>(DStr.Surface(P->Surf()).Surface()).IsNull())
++    {
++      return false;
++    }
+   }
+   const TopoDS_Face               N  = TopoDS::Face(DStr.Shape(P->Index(ns)));
+   const TopoDS_Face               Fo = TopoDS::Face(DStr.Shape(P->Index(no)));
+@@ -27259,8 +27274,29 @@
+     return false;
+   }
+   NF.Orientation(N.Orientation());
++  // (Fo's surface unbounded where E's contact on it ends on an edge before E
++  // does: the walk stopped at that edge, short of E's end, mitcad#8074. Not a
++  // periodic one: its range would have to be placed about the contact.)
++  TopoDS_Face OF = Fo;
++  if (E->Vertex(isFirst, no).IsOnArc() && std::abs(E->Interference(no).Parameter(isFirst) - WEnd) > 10. * tolesp)
++  {
++    const occ::handle<Geom_Surface> SO = BRep_Tool::Surface(Fo);
++    if (SO.IsNull() || SO->IsUPeriodic() || SO->IsVPeriodic())
++    {
++      return false;
++    }
++    double uo1 = 0., uo2 = 0., vo1 = 0., vo2 = 0.;
++    SO->Bounds(uo1, uo2, vo1, vo2);
++    BRepLib_MakeFace aMF(SO, uo1, uo2, vo1, vo2, Precision::Confusion());
++    if (!aMF.IsDone())
++    {
++      return false;
++    }
++    OF = aMF.Face();
++    OF.Orientation(Fo.Orientation());
++  }
+   occ::handle<BRepAdaptor_Surface>      HSN = new BRepAdaptor_Surface(NF);
+-  occ::handle<BRepAdaptor_Surface>      HSO = new BRepAdaptor_Surface(Fo);
++  occ::handle<BRepAdaptor_Surface>      HSO = new BRepAdaptor_Surface(OF);
+   occ::handle<BRepAdaptor_Surface>      HS1 = ns == 1 ? HSN : HSO;
+   occ::handle<BRepAdaptor_Surface>      HS2 = ns == 1 ? HSO : HSN;
+   occ::handle<BRepTopAdaptor_TopolTool> It1 = new BRepTopAdaptor_TopolTool(HS1);
+@@ -27955,12 +27991,20 @@
+   {
+     return false;
+   }
++  // (The guide with the hundredth of its length at each end by which
++  // PerformSetOfSurfOnElSpine lengthens it for the walk: the walk that made P
++  // may have met the seam on that part. A chamfer's guide, lengthened past the
++  // ridge by hardly more than its contact on Fo needs, ended before the seam,
++  // mitcad#8074.)
+   occ::handle<ChFiDS_ElSpine> HGuide;
++  const auto                  aRunOnOf = [](const occ::handle<ChFiDS_ElSpine>& G) {
++    return 0.01 * (G->LastParameter() - G->FirstParameter());
++  };
+   for (NCollection_List<occ::handle<ChFiDS_ElSpine>>::Iterator it(Spine->ChangeElSpines()); it.More(); it.Next())
+   {
+     const occ::handle<ChFiDS_ElSpine>& G = it.Value();
+-    if (!G.IsNull() && G->FirstParameter() <= std::min(W0, WJ) + tolesp
+-        && G->LastParameter() >= std::max(W0, WJ) - tolesp)
++    if (!G.IsNull() && G->FirstParameter() - aRunOnOf(G) <= std::min(W0, WJ) + tolesp
++        && G->LastParameter() + aRunOnOf(G) >= std::max(W0, WJ) - tolesp)
+     {
+       HGuide = G;
+       break;
+@@ -27970,8 +28014,11 @@
+   {
+     return false;
+   }
+-  const double WEnd = isFirst ? std::max(HGuide->FirstParameter(), WV - 3. * aWidth)
+-                              : std::min(HGuide->LastParameter(), WV + 3. * aWidth);
++  const double aGuideFirst = HGuide->FirstParameter();
++  const double aGuideLast  = HGuide->LastParameter();
++  const double aRunOn      = aRunOnOf(HGuide);
++  const double WEnd        = isFirst ? std::max(aGuideFirst - aRunOn, WV - 3. * aWidth)
++                                     : std::min(aGuideLast + aRunOn, WV + 3. * aWidth);
+   if (aSign * (WEnd - WJ) <= 10. * tolesp)
+   {
+     return false;
+@@ -28057,6 +28104,8 @@
+   bool                     walked   = false;
+   const bool               doneSave = done;
+   const ChFiDS_ErrorStatus stSave   = Spine->ErrorStatus();
++  HGuide->FirstParameter(aGuideFirst - aRunOn);
++  HGuide->LastParameter(aGuideLast + aRunOn);
+   try
+   {
+     OCC_CATCH_SIGNALS
+@@ -28068,10 +28117,14 @@
+     // (Only OCCT's reports that this cannot be computed fail this step.)
+     if (!ChFi3d_IsComputationFailure(anException))
+     {
++      HGuide->FirstParameter(aGuideFirst);
++      HGuide->LastParameter(aGuideLast);
+       throw;
+     }
+     walked = false;
+   }
++  HGuide->FirstParameter(aGuideFirst);
++  HGuide->LastParameter(aGuideLast);
+   done = doneSave;
+   Spine->SetErrorStatus(stSave);
+   if (!walked || SeqSD.Length() != 1)
+@@ -28384,6 +28437,23 @@
+     return false;
+   }
+   const double T = isU ? SN->UPeriod() : SN->VPeriod();
++  // (Whether a corner of two blends stands at each end of the spine, as on a
++  // foot or a mouth all round, across ridges. The longer reach and the piece
++  // left whole below are for those, mitcad#8074. An arc blended alone keeps
++  // the limits from before: the foot of a boss beside a channel, the seam 15
++  // degrees from the arc's one end and 19 from its other, is right with its
++  // two pieces left apart, and was not valid joined, mitcad#7925.)
++  const auto isCornerOfTwo = [&](const TopoDS_Vertex& V) {
++    for (int iv = 1; iv <= myVDataMap.Extent(); iv++)
++    {
++      if (myVDataMap.FindKey(iv).IsSame(V))
++      {
++        return myVDataMap.FindFromIndex(iv).Extent() >= 2;
++      }
++    }
++    return false;
++  };
++  const bool isBetweenCorners = isCornerOfTwo(Spine->FirstVertex()) && isCornerOfTwo(Spine->LastVertex());
+   // P's contacts carried on to E's end: the parameter on each of P's
+   // contact curves of E's end point, on past P's end at the common section
+   // (P's parameters rising towards the stripe's last end).
+@@ -28413,9 +28483,16 @@
+     {
+       return false;
+     }
+-    // (Of the projections, the nearest one past P's end, within E's length
+-    // of it.)
+-    const double aSpan = std::abs(Fp.LastParameter() - Fp.FirstParameter());
++    // (Of the projections, the nearest one past P's end, within half of P's
++    // length of it, or between two corners within E's own where E is analytic
++    // too: E's contact, prolonged past the spine's end, may be longer than P's,
++    // mitcad#8074.)
++    const ChFiDS_FaceInterference& Fr = E->Interference(s);
++    const bool   isLongReach = isBetweenCorners && E->Surf() > 0
++                             && occ::down_cast<Geom_BSplineSurface>(DStr.Surface(E->Surf()).Surface()).IsNull();
++    const double aSpan       = std::abs(Fp.LastParameter() - Fp.FirstParameter());
++    const double aReach      = std::max(0.5 * aSpan,
++                                   isLongReach ? Fr.LastParameter() - Fr.FirstParameter() + tolesp : 0.);
+     bool         found = false;
+     for (int k = 1; k <= aProj.NbPoints(); k++)
+     {
+@@ -28425,7 +28502,7 @@
+         t = ElCLib::InPeriod(t, tJ[s] - 0.5 * C->Period(), tJ[s] + 0.5 * C->Period());
+       }
+       const bool past = isFirst ? t < tJ[s] : t > tJ[s];
+-      if (!past || std::abs(t - tJ[s]) > 0.5 * aSpan || aProj.Distance(k) > 10. * tolapp3d)
++      if (!past || std::abs(t - tJ[s]) > aReach || aProj.Distance(k) > 10. * tolapp3d)
+       {
+         continue;
+       }
+@@ -28476,7 +28553,7 @@
+   }
+   const double aBack = std::min(4. * aWidth, 0.5 * std::abs(WJ - W0));
+   const double aFrac = aBack / std::abs(WJ - W0);
+-  const double WM    = isFirst ? WJ + aBack : WJ - aBack;
++  double       WM    = isFirst ? WJ + aBack : WJ - aBack;
+   double       tM[3] = {0., 0., 0.};
+   // (One section of P's surface: the same step back on both contacts, as
+   // their parameters run alike on an analytic piece.)
+@@ -28484,6 +28561,26 @@
+   {
+     tM[s] = tJ[s] + aFrac * (t0[ns] - tJ[ns]);
+   }
++  // (Between two corners no split where one contact is short and the other
++  // prolonged far past it, to more than twice its length, or where the step is
++  // more than half of one. The strip between two ridges beside a round wall,
++  // its contact on the wall prolonged once round to the seam: 6 wide, the
++  // step, 7 on the wall, passed the other end of the contact on the strip; 19
++  // wide, it left the end's piece so short that the corner, which looks for
++  // the contacts' crossing up to a twentieth of the piece past its end, did
++  // not find it. The end's piece is the whole of P then, carried on,
++  // mitcad#8074.)
++  const double aRun[3] = {0., std::abs(t0[1] - tJ[1]), std::abs(t0[2] - tJ[2])};
++  const double aShort  = std::min(aRun[1], aRun[2]);
++  const bool   isWhole = isBetweenCorners
++                       && (std::max(aRun[1], aRun[2]) > 2. * aShort + Precision::PConfusion()
++                           || aFrac * aRun[ns] > 0.5 * aShort + Precision::PConfusion());
++  if (isWhole)
++  {
++    WM    = W0;
++    tM[1] = t0[1];
++    tM[2] = t0[2];
++  }
+   const auto aShift = [&](const occ::handle<Geom2d_Curve>& C, const gp_Pnt2d& Q, const double t) {
+     const gp_Pnt2d b = C->Value(t);
+     const double   d = isU ? Q.X() - b.X() : Q.Y() - b.Y();
+@@ -28543,10 +28640,19 @@
+                     G2.PCurveOnFace()->Value(G2.FirstParameter()),
+                     G2.PCurveOnFace()->Value(G2.LastParameter()));
+   }
+-  // XP's and XE's points at the split are one point on each side.
++  // XP's and XE's points at the split are one point on each side; XE ends as P
++  // where it is the whole of it.
+   for (int s = 1; s <= 2; s++)
+   {
+-    XE->ChangeVertex(!isFirst, s) = XP->Vertex(isFirst, s);
++    XE->ChangeVertex(!isFirst, s) = isWhole ? P->Vertex(!isFirst, s) : XP->Vertex(isFirst, s);
++  }
++  if (isWhole && isFirst)
++  {
++    XE->LastExtensionValue(P->LastExtensionValue());
++  }
++  else if (isWhole)
++  {
++    XE->FirstExtensionValue(P->FirstExtensionValue());
+   }
+   // XE's contact on N crosses the seam at P's and E's common section: the
+   // part on P's side moved into N's period as P's contact lies there.
+@@ -28612,8 +28718,15 @@
+     std::fprintf(stderr, "fillet walk: analytic piece carried across the seam at the %s end: split at %.9g (contacts %.9g %.9g), end %.9g %.9g\n",
+                  isFirst ? "first" : "last", WM, tM[1], tM[2], tEnd[1], tEnd[2]);
+   }
+-  aSeq.ChangeValue(iP) = XP;
+   aSeq.ChangeValue(iE) = XE;
++  if (isWhole)
++  {
++    aSeq.Remove(iP);
++  }
++  else
++  {
++    aSeq.ChangeValue(iP) = XP;
++  }
+   return true;
+ }
+ 

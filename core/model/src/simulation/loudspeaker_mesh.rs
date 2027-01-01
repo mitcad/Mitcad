@@ -786,7 +786,75 @@ pub fn air_mesh(
     if out.tets.is_empty() {
         return Err("the box has no air to solve".to_owned());
     }
+    out.chambers = chambers_of(&geometry.air, &out);
     Ok(out)
+}
+
+/// By element of the air the place of its chamber in the box, for a box with a
+/// port between two chambers: their air is one body. That of a port whose
+/// inner end is picked lies in no chamber and counts to the nearest one.
+/// Empty of a box without such a port, whose chambers are bodies of their own.
+fn chambers_of(air: &BoxAir, mesh: &AirMesh) -> Vec<u32> {
+    /// Askew, so that it hardly ever meets the edges of a box.
+    const WAY: Vec3 = [0.36, 0.48, 0.8];
+    const NONE: u32 = u32::MAX;
+    let joins = |port: &super::loudspeaker_box::FoundPort| matches!(port.to, AirSide::Chamber(_));
+    if !air.ports.iter().any(joins) {
+        return Vec::new();
+    }
+    let surfaces: Vec<(Bvh, f64)> = air
+        .chambers
+        .iter()
+        .map(|chamber| {
+            let own = &chamber.surface;
+            let triangles = (0..own.triangles.len()).map(|t| own.corners(t));
+            (
+                Bvh::of_triangles(triangles.collect()),
+                own.enclosed_volume(),
+            )
+        })
+        .collect();
+    // Within a surface the first side met is seen from behind.
+    let holds = |(tree, volume): &(Bvh, f64), p: Vec3| {
+        let hit = tree.first_hit(p, WAY, f64::MAX, |_| true);
+        hit.and_then(|(t, _)| normal_of(*tree.triangle(t)))
+            .is_some_and(|(normal, _)| v3::dot(normal, WAY) * volume > 0.0)
+    };
+    let mut out: Vec<u32> = mesh
+        .tets
+        .iter()
+        .map(|tet| {
+            let corners = tet[..4].iter().map(|node| mesh.nodes[*node as usize]);
+            // Millimeters, and the mean of the four.
+            let middle = v3::scale(corners.fold([0.0; 3], v3::add), 1e3 / 4.0);
+            let place = surfaces.iter().position(|one| holds(one, middle));
+            place.map_or(NONE, |place| place as u32)
+        })
+        .collect();
+    // From neighbor to neighbor into the ports.
+    let mut of_node = vec![NONE; mesh.nodes.len()];
+    let mut found: Vec<usize> = (0..out.len()).filter(|tet| out[*tet] != NONE).collect();
+    while !found.is_empty() {
+        for tet in found {
+            for node in mesh.tets[tet] {
+                let own = &mut of_node[node as usize];
+                if *own == NONE {
+                    *own = out[tet];
+                }
+            }
+        }
+        found = Vec::new();
+        for (tet, own) in out.iter_mut().enumerate() {
+            let mut near = mesh.tets[tet].iter().map(|node| of_node[*node as usize]);
+            if *own == NONE
+                && let Some(chamber) = near.find(|chamber| *chamber != NONE)
+            {
+                *own = chamber;
+                found.push(tet);
+            }
+        }
+    }
+    out
 }
 
 /// The outside of the box as triangles for frequencies up to `highest` Hz,
@@ -924,6 +992,57 @@ mod tests {
         assert_eq!(front(&[down, inward]), [-1.0, 0.0, 0.0]);
         assert_eq!(looks_aside(&air, &[down], up), None);
         assert_eq!(front(&[down]), [0.0, -1.0, 0.0]);
+    }
+
+    /// The air of two chambers that a port joins is told apart at the port's
+    /// middle when its inner end is picked and its air is in neither; without
+    /// such a port nothing is told apart.
+    #[test]
+    fn the_air_of_two_joined_chambers_is_told_apart() {
+        use super::super::loudspeaker_box::{AirChamber, FoundPort};
+        // Chambers of 100 mm, a way of 80 mm between them.
+        let chamber = |from: f64| {
+            let mut surface = block([100.0; 3]);
+            surface.points.iter_mut().for_each(|p| p[0] += from);
+            AirChamber {
+                volume: 1e6,
+                damping: Vec::new(),
+                point: [from + 50.0, 50.0, 50.0],
+                surface,
+            }
+        };
+        let port = FoundPort {
+            from: AirSide::Chamber(0),
+            to: AirSide::Chamber(1),
+            length: 80.0,
+            area: 100.0,
+            mouth_area: 100.0,
+            even_length: 80.0,
+            mouth: [180.0, 50.0, 50.0],
+            out: [1.0, 0.0, 0.0],
+            wall_behind: None,
+        };
+        let mut air = BoxAir {
+            chambers: vec![chamber(0.0), chamber(180.0)],
+            ports: vec![port],
+            ..BoxAir::default()
+        };
+        // A chain of elements along x, 20 mm each, that share their ends'
+        // nodes: three nodes in the plane of every end.
+        let mut mesh = AirMesh::default();
+        for k in 0..15 {
+            let x = 0.02 * f64::from(k);
+            mesh.nodes
+                .extend([[x, 0.05, 0.05], [x, 0.053, 0.05], [x, 0.05, 0.053]]);
+        }
+        for k in 0..14u32 {
+            let [a, b, c, d] = [3 * k, 3 * k + 1, 3 * k + 2, 3 * k + 3];
+            mesh.tets.push([a, b, c, d, a, b, c, d, a, b]);
+        }
+        let wanted: Vec<u32> = (0..14).map(|k| u32::from(k >= 7)).collect();
+        assert_eq!(chambers_of(&air, &mesh), wanted);
+        air.ports[0].to = AirSide::Outside;
+        assert!(chambers_of(&air, &mesh).is_empty());
     }
 
     /// The rear of a cone drawn as a thin sheet is its own back, not the

@@ -16,9 +16,11 @@
 #include <functional>
 #include <vector>
 
+#include <QList>
 #include <QMetaObject>
 #include <QPoint>
 #include <QPointer>
+#include <QRect>
 #include <QSize>
 #include <QString>
 #include <QStringList>
@@ -39,6 +41,24 @@ bool hiddenWithDesign(const QWidget* window);
 // not come back with the design's tab.
 void closeDesignWindow(QWidget* window);
 
+// Keeps marked `window` on the screen while another design is shown in its
+// page's place, or lets it go with its page again (mitcad#8100: Keep visible
+// in the Parameters window). One hidden already stays hidden until its page
+// is shown.
+void keepDesignWindow(QWidget* window, bool keep);
+bool designWindowKept(const QWidget* window);
+
+// Where a window that would open at `window` goes so that it does not cover
+// one of `others` (mitcad#8100): its own place while it covers no more than
+// half of each, else beside, below or above one of them within `available`,
+// where it covers the least; without such a place `step` pixels down and
+// right of them (or up and left), so that their title bars stay in sight.
+// All are frames in the screen's coordinates.
+QPoint placeBeside(const QRect& window, const QList<QRect>& others, const QRect& available, int step);
+// Whether a window at `place` is `step` or more above or below each of `others`,
+// so that no title bar lies on another.
+bool titleBarsClear(const QPoint& place, const QList<QRect>& others, int step);
+
 // How a window is shown: the application's shared dispatch (showDialog).
 using PresentWindow = std::function<void(QWidget*)>;
 
@@ -48,7 +68,9 @@ void showWithoutActivating(QWidget* window, const PresentWindow& present);
 // The windows one page has hidden.
 class DesignWindows {
 public:
-  // Hides the marked windows of `page` that are open; their log names.
+  // Hides the marked windows of `page` that are open and not kept visible
+  // (keepDesignWindow); their log names. Again while the page is hidden: one
+  // no longer kept goes too, and comes back with the others.
   QStringList hide(const QWidget* page);
   // Shows again those hide() hid, at their places and sizes, except the
   // ones closed meanwhile; their log names. A window that keeps its own

@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: MIT
+about = "a source in a folder tests is not read"
+want = []
+
+[[args]]
+path = "app/cloud/tests/part.cpp"
+text = '''
+// SPDX-License-Identifier: MIT
+#include <QSettings>
+f("fresh/choice");
+'''
+
+[host.files]
+"core/cloud/src/settings/catalogue.rs" = '''
+// SPDX-License-Identifier: MIT
+const fn device(key: &'static str) -> Rule {
+}
+
+pub const RULES: &[Rule] = &[
+    secret("chat/api/"),
+    synced("view", Switch, "view/animate", "Animate (the camera)"),
+    synced(
+        "view",
+        Text,
+        "view/lights/",
+        "Lights",
+    ),
+    synced("view", Any, "view/spaceMouse*", "3D mouse"),
+    // device("commented/"),
+    device("recentFiles"),
+    device("printLibrary/hidden_*"),
+];
+'''
+
+"core/cloud/src/tests/settings_catalogue.rs" = '''
+// SPDX-License-Identifier: MIT
+const NOT_SETTINGS: &[&str] = &[
+    "image/png",
+    "mitcad/",
+    "sketch/tool", // no "stored/key"
+];
+'''

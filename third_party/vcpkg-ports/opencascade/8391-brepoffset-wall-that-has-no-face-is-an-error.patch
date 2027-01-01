@@ -1,0 +1,69 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Thickening a sheet: a wall whose face cannot be made is an error, no null face
+(W-391).
+
+The case: four sides of a box, each up to a cubic projected at a slant, offset by
+-0.5 with the intersection join, and that sheet thickened by 1 with the arc join.
+The process ended with a segmentation fault, in BRepTools::Update, called from
+BRepOffset_MakeOffset::MakeMissingWalls.
+
+Along a crease that opens to the side of the offset the arc join puts a tube. At a
+crease's end where two free edges meet, MakeMissingWalls closes the wall by a flat
+face within four edges: from the vertex to the offsets of the two free edges, and the
+tube's arc between those. The free edges of the sheet offset by -0.5 come to the
+crease at points up to 0.37 apart. The intersection join ends them in one vertex, with
+a tolerance of 0.185, halfway between. The tube starts where the crease's edge does,
+0.185 beside the vertex, so its arc and the vertex are in no plane, and
+BRepLib_MakeFace, asked for a plane, says that it is not done. Its operator
+TopoDS_Face does not look at that: it gives the null face there is. That went on into
+BRepTools::Update.
+
+The sheet does not say where its corner is to better than 0.185, so there is no exact
+end of the wall to make. MakeMissingWalls asks BRepLib_MakeFace now whether it is
+done, and where it is not the offset fails with BRepOffset_UnknownError, which both
+callers pass on. The same for the wall along a free edge, whose two faces by
+BRepLib_MakeFace were taken unasked as well. A face that was made is the same as
+before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8391.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -17244,6 +17244,13 @@
+           NewFace = BRepLib_MakeFace(theSurf, theWire);
+         }
+       }
++      if (NewFace.IsNull())
++      {
++        // (W-391) BRepLib_MakeFace is not done: its operator gives a null face and
++        // does not say so. No wall along this edge, so no solid.
++        myError = BRepOffset_UnknownError;
++        return;
++      }
+       if (!IsPlanar)
+       {
+         double          fparOE = BAcurveOE.FirstParameter();
+@@ -17360,7 +17367,16 @@
+         BB.Add(arcWire, EA2);
+         BRepLib::BuildCurves3d(arcWire, myTol);
+         arcWire.Closed(true);
+-        TopoDS_Face arcFace = BRepLib_MakeFace(arcWire, true);
++        // (W-391) In no plane where the free edges end beside V2, within its
++        // tolerance only: the tube's arc lies beside V2 too. The sheet does not say
++        // where the wall ends then.
++        BRepLib_MakeFace aMakeArcFace(arcWire, true);
++        if (!aMakeArcFace.IsDone())
++        {
++          myError = BRepOffset_UnknownError;
++          return;
++        }
++        TopoDS_Face arcFace = aMakeArcFace.Face();
+         BRepTools::Update(arcFace);
+         myWalls.Append(arcFace);
+         TopoDS_Shape       localEA2 = EA2.Oriented(TopAbs_FORWARD);

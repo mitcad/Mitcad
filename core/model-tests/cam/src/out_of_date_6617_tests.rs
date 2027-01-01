@@ -340,7 +340,7 @@ fn every_value(v: &str) -> Value {
             json!({"type": "contour", "width_of_cut": {"length": v}, "height_of_cut": {"length": v}}),
             json!({"tangential_extension": v, "contour_ramp": ramp}),
         ),
-        (json!({"type": "pocket"}), none.clone()),
+        (json!({"type": "pocket"}), json!({"slot_feedrate": v})),
         (
             json!({"type": "chamfer_2d", "width": v, "tip_offset": v, "clearance": v}),
             none.clone(),
@@ -397,8 +397,15 @@ fn every_value(v: &str) -> Value {
             none.clone(),
         ),
         (
-            json!({"type": "trace", "axial_offset": v, "line_width": v}),
+            json!({"type": "trace", "axial_offset": v, "line_width": v, "fade_in": v,
+                   "fade_out": v}),
             text,
+        ),
+        (
+            json!({"type": "texture", "min_depth": v, "max_depth": v, "min_length": v,
+                   "max_length": v, "max_overlap": v, "variation": v, "angle": v,
+                   "boundary_offset": v}),
+            none.clone(),
         ),
         (
             json!({"type": "round_finish", "stepover_radius": v, "slope": v}),

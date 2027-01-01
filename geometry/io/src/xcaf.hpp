@@ -3,6 +3,7 @@
 
 // Internal helpers shared by the XCAF based translators (STEP, IGES, OBJ).
 
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -46,6 +47,19 @@ bool stoppable_transfer(const Message_ProgressRange& range, Transfer&& transfer)
   }
   return done;
 }
+
+// Runs `read`, what a reader does with OCCT to read the file at `path`, as
+// the geometry's operation `operation` (guard.hpp, mitcad#2028): a crash or
+// an exception inside OCCT is an Error that says in words that the `format`
+// ("STEP") file could not be read, with OCCT's message only in its detail
+// (user_error.hpp), and so is an allocation that failed in it, also one that
+// OCCT caught inside and went on from without the entity (mitcad#8181). What
+// the caller holds (the exchange lock, the document) is released as it
+// unwinds. A stop (Cancelled) passes as it is. An Error thrown by `read`
+// itself would be reworded: it tells what it found by its captures instead.
+// MITCAD_TEST_OCCT_CRASH=<operation> crashes it.
+void read_operation(const char* operation, const std::string& format, const std::string& path,
+                    const std::function<void()>& read);
 
 // Adds each body as a free shape with its name and surface colour (its
 // placements are not looked at: see placed_bodies).

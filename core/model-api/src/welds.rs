@@ -58,7 +58,7 @@ pub(crate) fn with_welds<K: Kernel>(doc: &Document<K>, asked: bool, mut list: Va
 
 /// One weld: its uid and name, its kind, side, bead and process, its
 /// values (mm, the angles in degrees; a fillet's two legs, penetration and,
-/// where it is given, root gap,
+/// where it is given, root gap, bevel height and gap,
 /// a groove's two bevels and two root gaps and their sums, also where the
 /// definition leaves them out, mitcad#6571, mitcad#6702), its parts by name
 /// (one for a seam of one part), its status (and error), the joint edges and
@@ -128,6 +128,14 @@ fn weld_row<K: Kernel>(
         if let Some(gap) = value(def.root_gap) {
             row["root_gap"] = json!(gap);
         }
+        for (key, size) in [
+            ("bevel_height", def.bevel_height),
+            ("gap_height", def.gap_height),
+        ] {
+            if let Some(size) = value(size) {
+                row[key] = json!(size);
+            }
+        }
         if let Some(corner) = runs.corner {
             row["corner"] = json!(corner.to_degrees());
         }
@@ -150,6 +158,25 @@ fn weld_row<K: Kernel>(
         row["root_gap"] = json!(gap1 + gap2);
         row["root_gap1"] = json!(gap1);
         row["root_gap2"] = json!(gap2);
+    }
+    // The gap's depth and the bead's face, where the definition has them
+    // (mitcad#8210).
+    if let Some(depth) = value(def.gap_depth) {
+        row["gap_depth"] = json!(depth);
+    }
+    if !def.fill_gap {
+        row["fill_gap"] = json!(false);
+    }
+    if let Some(contour) = def.contour {
+        row["contour"] = json!(contour);
+    }
+    for (key, size) in [
+        ("contour_height", def.contour_height),
+        ("cap_overlap", def.cap_overlap),
+    ] {
+        if let Some(size) = value(size) {
+            row[key] = json!(size);
+        }
     }
     if def.length.is_some() {
         row["weld_length"] = json!(value(def.length));

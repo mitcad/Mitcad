@@ -59,7 +59,8 @@ impl SpinFrame {
         })
     }
 
-    fn local(&self, p: Vec3) -> Vec3 {
+    /// A point across the axis (x, y) and along it (z).
+    pub fn local(&self, p: Vec3) -> Vec3 {
         let d = v3::sub(p, self.origin);
         [v3::dot(d, self.x), v3::dot(d, self.y), v3::dot(d, self.z)]
     }

@@ -15,6 +15,7 @@ SnapMarker snapMarkerOf(const Snap& snap) {
   switch (snap.kind) {
   case Snap::Kind::Point:
   case Snap::Kind::Origin:
+  case Snap::Kind::Placed:            // From, Mid Between 2 Points (mitcad#8194)
   case Snap::Kind::BodyVertex:        // a body vertex looks like a point (mitcad#258)
   case Snap::Kind::BodySectionVertex: // and so does a section curve's end (mitcad#2324)
     return SnapMarker::Point;

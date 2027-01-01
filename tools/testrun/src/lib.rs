@@ -19,6 +19,7 @@ pub mod ctest;
 pub mod disk_load;
 pub mod fingerprint;
 pub mod gate;
+pub mod limit;
 pub mod macos_policy;
 pub mod objects;
 pub mod options;

@@ -2,6 +2,7 @@
 #include "BodyStencil.hpp"
 
 #include "FarGroups.hpp"
+#include "ViewportDepth.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -23,6 +24,7 @@
 #include <OpenGl_Element.hxx>
 #include <OpenGl_GlCore11Fwd.hxx>
 #include <OpenGl_GlCore15.hxx>
+#include <OpenGl_GlCore20.hxx>
 #include <OpenGl_GlCore32.hxx>
 #include <OpenGl_Group.hxx>
 #include <OpenGl_RenderFilter.hxx>
@@ -153,6 +155,30 @@
 #endif
 #ifndef GL_TEXTURE0
 #define GL_TEXTURE0 0x84C0
+#endif
+#ifndef GL_MULTISAMPLE
+#define GL_MULTISAMPLE 0x809D
+#endif
+#ifndef GL_SAMPLE_ALPHA_TO_COVERAGE
+#define GL_SAMPLE_ALPHA_TO_COVERAGE 0x809E
+#endif
+#ifndef GL_DEPTH_CLAMP
+#define GL_DEPTH_CLAMP 0x864F
+#endif
+#ifndef GL_POLYGON_MODE
+#define GL_POLYGON_MODE 0x0B40
+#endif
+#ifndef GL_CURRENT_PROGRAM
+#define GL_CURRENT_PROGRAM 0x8B8D
+#endif
+#ifndef GL_LINK_STATUS
+#define GL_LINK_STATUS 0x8B82
+#endif
+#ifndef GL_VERTEX_SHADER
+#define GL_VERTEX_SHADER 0x8B31
+#endif
+#ifndef GL_FRAGMENT_SHADER
+#define GL_FRAGMENT_SHADER 0x8B30
 #endif
 
 namespace mitcad {
@@ -288,6 +314,83 @@ private:
   bool m_highlights = false;
 };
 
+// A depth texture of `internal` (its pixels as depthTextureLayout gives them)
+// in `texture`, multisample with `samples`; `held` is the target it was first
+// bound to, which it keeps: a new one for another.
+void makeDepthTexture(const occ::handle<OpenGl_Context>& gl, unsigned int& texture, unsigned int& held, int samples,
+                      GLenum internal, int width, int height, GLenum format, GLenum type) {
+  OpenGl_GlCore11Fwd* f = gl->core11fwd;
+  const bool multisample = samples > 0;
+  const GLenum target = multisample ? GL_TEXTURE_2D_MULTISAMPLE : GL_TEXTURE_2D;
+  if (texture != 0 && target != held) {
+    f->glDeleteTextures(1, &texture);
+    texture = 0;
+  }
+  if (texture == 0) {
+    f->glGenTextures(1, &texture);
+  }
+  held = target;
+  GLint bound = 0;
+  f->glGetIntegerv(multisample ? GL_TEXTURE_BINDING_2D_MULTISAMPLE : GL_TEXTURE_BINDING_2D, &bound);
+  f->glBindTexture(target, texture);
+  if (multisample) {
+    gl->core32->glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, samples, internal, width, height, GL_TRUE);
+  } else {
+    f->glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(internal), width, height, 0, format, type, nullptr);
+    // One level, read pixel by pixel as depth values.
+    f->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    f->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    f->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    f->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    f->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE);
+  }
+  f->glBindTexture(target, static_cast<GLuint>(bound));
+}
+
+// A triangle over the whole view whose fragments write the depth kept for
+// their sample (mitcad#8086, BodyStencilFrame::drawDepth): reading
+// gl_SampleID runs them once a sample.
+constexpr const char* kDepthVertexShader = "#version 400\n"
+                                           "void main() {\n"
+                                           "  gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0,\n"
+                                           "                     gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0);\n"
+                                           "}\n";
+constexpr const char* kDepthFragmentShader = "#version 400\n"
+                                             "uniform sampler2D depthKept;\n"
+                                             "void main() {\n"
+                                             "  gl_FragDepth = texelFetch(depthKept, ivec2(gl_FragCoord.xy), 0).r;\n"
+                                             "}\n";
+constexpr const char* kDepthSamplesFragmentShader =
+    "#version 400\n"
+    "uniform sampler2DMS depthKept;\n"
+    "void main() {\n"
+    "  gl_FragDepth = texelFetch(depthKept, ivec2(gl_FragCoord.xy), gl_SampleID).r;\n"
+    "}\n";
+
+// The program of the two shaders, linked; 0 when the driver cannot make it.
+GLuint makeDepthProgram(const occ::handle<OpenGl_Context>& gl, bool multisample) {
+  OpenGl_GlCore20* g = gl->core20fwd;
+  const GLuint program = g->glCreateProgram();
+  for (const GLenum stage : {GL_VERTEX_SHADER, GL_FRAGMENT_SHADER}) {
+    const char* source = stage == GL_VERTEX_SHADER ? kDepthVertexShader
+                         : multisample             ? kDepthSamplesFragmentShader
+                                                   : kDepthFragmentShader;
+    const GLuint shader = g->glCreateShader(stage);
+    g->glShaderSource(shader, 1, &source, nullptr);
+    g->glCompileShader(shader);
+    g->glAttachShader(program, shader);
+    g->glDeleteShader(shader); // with the program
+  }
+  g->glLinkProgram(program);
+  GLint linked = GL_FALSE;
+  g->glGetProgramiv(program, GL_LINK_STATUS, &linked);
+  if (linked == GL_FALSE) {
+    g->glDeleteProgram(program);
+    return 0;
+  }
+  return program;
+}
+
 } // namespace
 
 bool BodyStencilFrame::isOpen() const {
@@ -350,11 +453,13 @@ bool BodyStencilFrame::drawLayerFaces(const occ::handle<OpenGl_Workspace>& works
   const occ::handle<OpenGl_Context>& gl = workspace->GetGlContext();
   if (gl->arbFBO == nullptr || gl->arbFBOBlit == nullptr) {
     note(QStringLiteral("with the faces' offset (the driver cannot copy a depth buffer)"));
+    m_effects.noteOcclusion(QStringLiteral("not drawn, the driver cannot copy a depth buffer"));
     return true;
   }
   const GLint framebuffer = drawnFramebuffer(gl);
   if (attachmentParameter(gl, framebuffer, true, GL_FRAMEBUFFER_ATTACHMENT_STENCIL_SIZE) <= 0) {
     note(QStringLiteral("with the faces' offset (no stencil buffer)"));
+    m_effects.noteOcclusion(QStringLiteral("not drawn, no stencil buffer"));
     return true;
   }
   m_usable = true;
@@ -368,6 +473,7 @@ bool BodyStencilFrame::drawLayerFaces(const occ::handle<OpenGl_Workspace>& works
   m_copied = copyDepth(gl, m_depth, false, GL_DEPTH_BUFFER_BIT, m_copyWhy);
   if (!m_copied) {
     noteFaces(QStringLiteral("with the faces' offset (%1)").arg(m_copyWhy));
+    m_effects.noteOcclusion(QStringLiteral("not drawn, %1").arg(m_copyWhy));
     return true;
   }
   m_faces = std::move(faces);
@@ -383,6 +489,9 @@ bool BodyStencilFrame::drawLayerFaces(const occ::handle<OpenGl_Workspace>& works
   // there (mitcad#7106); then the depth that everything after them meets.
   drawFaces(workspace, kCentreFactor, true);
   keepOwnDepth(workspace);
+  if (m_effects.wanted().ambientOcclusion) {
+    drawOcclusion(workspace); // over the faces, under all that is drawn after them (mitcad#8209)
+  }
   QString why;
   if (!copyDepth(gl, m_depth, true, GL_DEPTH_BUFFER_BIT, why)) {
     f->glClear(GL_DEPTH_BUFFER_BIT);
@@ -515,6 +624,16 @@ bool BodyStencilFrame::ownDepthForMarks(const occ::handle<OpenGl_Context>& gl, Q
                 why)) {
     return false;
   }
+  if (drawsDepthBack(gl)) {
+    // Drawn on next, so drawn and not copied (mitcad#8086).
+    const GLint drawnInto = drawnFramebuffer(gl);
+    gl->arbFBO->glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_marks.framebuffer);
+    const bool drawn = drawDepth(gl, m_ownInTexture ? m_centreDepth : m_own.texture, samples);
+    gl->arbFBO->glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(drawnInto));
+    if (drawn) {
+      return true;
+    }
+  }
   if (!blitCopy(gl, m_ownInTexture ? m_centre : m_own.framebuffer, m_marks.framebuffer, GL_DEPTH_BUFFER_BIT)) {
     m_marks.failedFormat = m_marks.format;
     why = QStringLiteral("the depth buffer could not be copied");
@@ -605,7 +724,14 @@ void BodyStencilFrame::finish(const occ::handle<OpenGl_Workspace>& workspace) {
     QString notKept;
     if (copyDepth(gl, m_kept, false, GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT, notKept)) {
       const GLint drawnInto = drawnFramebuffer(gl);
+      // Drawn on next: its depth drawn too where a copied one is not drawn on
+      // (mitcad#8086), from the highlights' own copy, which is free here.
+      QString notDrawn;
+      const bool drawsKept = drawsDepthBack(gl) && copyDepth(gl, m_highlightDepth, false, GL_DEPTH_BUFFER_BIT, notDrawn);
       gl->arbFBO->glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_kept.framebuffer);
+      if (drawsKept) {
+        drawDepth(gl, m_highlightDepth.texture, m_highlightDepth.samples);
+      }
       drawFaces(workspace, highlightFactor(m_keptLineWidth), false);
       gl->arbFBO->glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(drawnInto));
       m_keptSerial = m_serial;
@@ -676,6 +802,9 @@ bool BodyStencilFrame::copyDepth(const occ::handle<OpenGl_Context>& gl, DepthCop
     why = QStringLiteral("the depth buffer could not be put back");
     return false;
   }
+  if (back && bits == GL_DEPTH_BUFFER_BIT && drawsDepthBack(gl) && drawDepth(gl, copy.texture, copy.samples)) {
+    return true;
+  }
   if (!blitCopy(gl, back ? copy.framebuffer : static_cast<unsigned int>(draw),
                 back ? static_cast<unsigned int>(draw) : copy.framebuffer, bits)) {
     copy.failedFormat = copy.format;
@@ -704,18 +833,34 @@ bool BodyStencilFrame::makeCopy(const occ::handle<OpenGl_Context>& gl, DepthCopy
   f->glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read);
   if (copy.framebuffer == 0) {
     fbo->glGenFramebuffers(1, &copy.framebuffer);
-    fbo->glGenRenderbuffers(1, &copy.renderbuffer);
   }
   copy.width = 0;
-  GLint renderbuffer = 0;
-  f->glGetIntegerv(GL_RENDERBUFFER_BINDING, &renderbuffer);
-  fbo->glBindRenderbuffer(GL_RENDERBUFFER, copy.renderbuffer);
-  fbo->glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, format, width, height);
-  fbo->glBindRenderbuffer(GL_RENDERBUFFER, static_cast<GLuint>(renderbuffer));
+  // Where the depth is put back by drawing it (mitcad#8086) the copy is a
+  // texture, which that reads.
+  GLenum pixels = 0;
+  GLenum type = 0;
+  const bool texture = drawsDepthBack(gl) && depthTextureLayout(format, pixels, type) &&
+                       (samples == 0 || gl->core32 != nullptr);
+  if (texture) {
+    makeDepthTexture(gl, copy.texture, copy.target, samples, format, width, height, pixels, type);
+  } else {
+    if (copy.renderbuffer == 0) {
+      fbo->glGenRenderbuffers(1, &copy.renderbuffer);
+    }
+    GLint renderbuffer = 0;
+    f->glGetIntegerv(GL_RENDERBUFFER_BINDING, &renderbuffer);
+    fbo->glBindRenderbuffer(GL_RENDERBUFFER, copy.renderbuffer);
+    fbo->glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, format, width, height);
+    fbo->glBindRenderbuffer(GL_RENDERBUFFER, static_cast<GLuint>(renderbuffer));
+  }
   fbo->glBindFramebuffer(GL_FRAMEBUFFER, copy.framebuffer);
   fbo->glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, 0);
-  fbo->glFramebufferRenderbuffer(GL_FRAMEBUFFER, stencil ? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT,
-                                 GL_RENDERBUFFER, copy.renderbuffer);
+  const GLenum attachment = stencil ? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT;
+  if (texture) {
+    fbo->glFramebufferTexture2D(GL_FRAMEBUFFER, attachment, copy.target, copy.texture, 0);
+  } else {
+    fbo->glFramebufferRenderbuffer(GL_FRAMEBUFFER, attachment, GL_RENDERBUFFER, copy.renderbuffer);
+  }
   f->glDrawBuffer(GL_NONE);
   f->glReadBuffer(GL_NONE);
   const GLenum status = fbo->glCheckFramebufferStatus(GL_FRAMEBUFFER);
@@ -731,6 +876,113 @@ bool BodyStencilFrame::makeCopy(const occ::handle<OpenGl_Context>& gl, DepthCopy
   copy.samples = samples;
   copy.format = format;
   return true;
+}
+
+bool BodyStencilFrame::drawsDepthBack(const occ::handle<OpenGl_Context>& gl) {
+  if (!m_drawsDepthBack) {
+#if defined(__linux__)
+    constexpr bool onLinux = true;
+#else
+    constexpr bool onLinux = false;
+#endif
+    const QString asked = qEnvironmentVariable("MITCAD_VIEWPORT_DEPTH");
+    const auto* version = reinterpret_cast<const char*>(gl->core11fwd->glGetString(GL_VERSION));
+    const ViewportDepth way = viewportDepth(asked, QString::fromLatin1(version), onLinux);
+    // The programs read a sample by its number: OpenGL 4.0, as the test at the
+    // lines' centre.
+    m_drawsDepthBack = way.drawn && gl->core20fwd != nullptr && gl->ShaderManager()->CanTestLineFacesDepth();
+    // Every view has the same driver: once a session.
+    static bool told = false;
+    if (!told) {
+      told = true;
+      if (!way.knownValue) {
+        qWarning().noquote() << QStringLiteral("Unknown MITCAD_VIEWPORT_DEPTH; keeping the default: %1").arg(asked);
+      }
+      if (way.drawn && !*m_drawsDepthBack) {
+        qInfo().noquote() << QStringLiteral("Viewport depth put back by copying it: drawing it needs OpenGL 4.0");
+      } else if (!way.line.isEmpty()) {
+        qInfo().noquote() << way.line;
+      }
+    }
+  }
+  return *m_drawsDepthBack;
+}
+
+bool BodyStencilFrame::drawDepth(const occ::handle<OpenGl_Context>& gl, unsigned int texture, int samples) {
+  const bool multisample = samples > 0;
+  DepthProgram& way = m_depthPrograms[multisample ? 1 : 0];
+  if (texture == 0 || way.failed) {
+    return false;
+  }
+  OpenGl_GlCore11Fwd* f = gl->core11fwd;
+  OpenGl_GlCore20* g = gl->core20fwd;
+  if (way.program == 0) {
+    way.program = makeDepthProgram(gl, multisample);
+    if (way.program == 0) {
+      way.failed = true;
+      qWarning().noquote() << QStringLiteral("Viewport depth put back by copying it: the driver could not make the "
+                                             "program that draws it");
+      return false;
+    }
+    way.texture = g->glGetUniformLocation(way.program, "depthKept");
+  }
+  // Errors left from before are not this drawing's.
+  for (int i = 0; i < 8 && f->glGetError() != GL_NO_ERROR; ++i) {
+  }
+  // OpenGL's own state is set and put back here, under OCCT's record of it.
+  struct Switch {
+    GLenum name;
+    bool wanted;
+    bool before;
+  };
+  Switch switches[] = {{GL_DEPTH_TEST, true, false},           {GL_MULTISAMPLE, true, false},
+                       {GL_STENCIL_TEST, false, false},        {GL_CULL_FACE, false, false},
+                       {GL_SCISSOR_TEST, false, false},        {GL_POLYGON_OFFSET_FILL, false, false},
+                       {GL_DEPTH_CLAMP, false, false},         {GL_SAMPLE_ALPHA_TO_COVERAGE, false, false}};
+  const auto set = [f](GLenum name, bool on) { on ? f->glEnable(name) : f->glDisable(name); };
+  for (Switch& each : switches) {
+    each.before = f->glIsEnabled(each.name) == GL_TRUE;
+    set(each.name, each.wanted);
+  }
+  GLboolean depthMask = GL_TRUE;
+  f->glGetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
+  GLint depthFunc = GL_LEQUAL;
+  f->glGetIntegerv(GL_DEPTH_FUNC, &depthFunc);
+  GLint polygonMode[2] = {GL_FILL, GL_FILL};
+  f->glGetIntegerv(GL_POLYGON_MODE, polygonMode);
+  GLint program = 0;
+  f->glGetIntegerv(GL_CURRENT_PROGRAM, &program);
+  GLint active = GL_TEXTURE0;
+  f->glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
+  const GLenum target = multisample ? GL_TEXTURE_2D_MULTISAMPLE : GL_TEXTURE_2D;
+  const GLint unit = static_cast<GLint>(gl->ShaderManager()->LineFacesDepthTexUnit(multisample));
+  gl->core15fwd->glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(unit));
+  GLint bound = 0;
+  f->glGetIntegerv(multisample ? GL_TEXTURE_BINDING_2D_MULTISAMPLE : GL_TEXTURE_BINDING_2D, &bound);
+  f->glBindTexture(target, texture);
+  const bool colors = gl->SetColorMask(false);
+  f->glDepthMask(GL_TRUE);
+  f->glDepthFunc(GL_ALWAYS);
+  f->glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+  g->glUseProgram(way.program);
+  g->glUniform1i(way.texture, unit);
+  f->glDrawArrays(GL_TRIANGLES, 0, 3);
+  const bool drawn = f->glGetError() == GL_NO_ERROR;
+  g->glUseProgram(static_cast<GLuint>(program));
+  f->glPolygonMode(GL_FRONT_AND_BACK, static_cast<GLenum>(polygonMode[0]));
+  f->glDepthFunc(static_cast<GLenum>(depthFunc));
+  f->glDepthMask(depthMask);
+  gl->SetColorMask(colors);
+  f->glBindTexture(target, static_cast<GLuint>(bound));
+  gl->core15fwd->glActiveTexture(static_cast<GLenum>(active));
+  for (const Switch& each : switches) {
+    set(each.name, each.before);
+  }
+  if (!drawn) {
+    way.failed = true;
+    qWarning().noquote() << QStringLiteral("Viewport depth put back by copying it: drawing it failed");
+  }
+  return drawn;
 }
 
 bool BodyStencilFrame::blitCopy(const occ::handle<OpenGl_Context>& gl, unsigned int from, unsigned int to,
@@ -774,9 +1026,14 @@ void BodyStencilFrame::releaseCopy(OpenGl_Context* context, DepthCopy& copy) {
     if (copy.renderbuffer != 0) {
       context->arbFBO->glDeleteRenderbuffers(1, &copy.renderbuffer);
     }
+    if (copy.texture != 0) {
+      context->core11fwd->glDeleteTextures(1, &copy.texture);
+    }
   }
   copy.framebuffer = 0;
   copy.renderbuffer = 0;
+  copy.texture = 0;
+  copy.target = 0;
   copy.width = 0;
   copy.height = 0;
   copy.samples = -1;
@@ -823,32 +1080,7 @@ bool BodyStencilFrame::copyFacesDepth(const occ::handle<OpenGl_Context>& gl) {
     if (m_centre == 0) {
       fbo->glGenFramebuffers(1, &m_centre);
     }
-    // A texture keeps the target it was first bound to: a new one for
-    // another.
-    if (m_centreDepth != 0 && target != m_centreTarget) {
-      f->glDeleteTextures(1, &m_centreDepth);
-      m_centreDepth = 0;
-    }
-    if (m_centreDepth == 0) {
-      f->glGenTextures(1, &m_centreDepth);
-    }
-    m_centreTarget = target;
-    GLint bound = 0;
-    f->glGetIntegerv(multisample ? GL_TEXTURE_BINDING_2D_MULTISAMPLE : GL_TEXTURE_BINDING_2D, &bound);
-    f->glBindTexture(target, m_centreDepth);
-    if (multisample) {
-      gl->core32->glTexImage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, m_depth.samples, m_depth.format, x1, y1,
-                                         GL_TRUE);
-    } else {
-      f->glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(m_depth.format), x1, y1, 0, format, type, nullptr);
-      // One level, read pixel by pixel as depth values.
-      f->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-      f->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-      f->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-      f->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-      f->glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE);
-    }
-    f->glBindTexture(target, static_cast<GLuint>(bound));
+    makeDepthTexture(gl, m_centreDepth, m_centreTarget, m_depth.samples, m_depth.format, x1, y1, format, type);
     fbo->glBindFramebuffer(GL_FRAMEBUFFER, m_centre);
     fbo->glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, target, 0, 0);
     fbo->glFramebufferTexture2D(GL_FRAMEBUFFER, stencil ? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT, target,
@@ -893,7 +1125,8 @@ bool BodyStencilFrame::copyFacesDepth(const occ::handle<OpenGl_Context>& gl) {
   return copied;
 }
 
-bool BodyStencilFrame::testAtCentre(const occ::handle<OpenGl_Context>& gl, bool on, float steps, bool points) {
+bool BodyStencilFrame::testAtCentre(const occ::handle<OpenGl_Context>& gl, bool on, float steps, bool points,
+                                    const NCollection_Vec3<float>& reach) {
   OpenGl_GlCore11Fwd* f = gl->core11fwd;
   const occ::handle<OpenGl_ShaderManager>& shaders = gl->ShaderManager();
   const bool multisample = m_centreTarget == GL_TEXTURE_2D_MULTISAMPLE;
@@ -909,7 +1142,7 @@ bool BodyStencilFrame::testAtCentre(const occ::handle<OpenGl_Context>& gl, bool 
     // depths it compares in steps of it (see BodyStencil.hpp).
     const int samples = multisample ? m_centreSamples : 0;
     const float step = steps * depthStep(m_centreFormat);
-    shaders->SetLineFacesDepth(samples, step, points && !m_pointProgramFailed);
+    shaders->SetLineFacesDepth(samples, step, points && !m_pointProgramFailed, reach);
     // OCCT's plain line program with the test, made and bound once here:
     // where the driver cannot make it (it is not bound), the edges would
     // be drawn with no program and no test, so the test is left off.
@@ -929,7 +1162,7 @@ bool BodyStencilFrame::testAtCentre(const occ::handle<OpenGl_Context>& gl, bool 
       // As the line program, for the markers (mitcad#7897): without theirs
       // they are drawn as before, the lines still tested.
       m_pointProgramFailed = true;
-      shaders->SetLineFacesDepth(samples, step);
+      shaders->SetLineFacesDepth(samples, step, false, reach);
     }
   }
   if (!on) {
@@ -957,13 +1190,80 @@ void BodyStencilFrame::releaseCentre(OpenGl_Context* context) {
   m_centreProgramFailed = false;
 }
 
+unsigned int BodyStencilFrame::seenDepth(const occ::handle<OpenGl_Context>& gl) {
+  GLenum pixels = 0;
+  GLenum type = 0;
+  if (m_depth.width == 0 || m_depth.format == m_seen.failedFormat ||
+      !depthTextureLayout(m_depth.format, pixels, type)) {
+    return 0;
+  }
+  OpenGl_ArbFBO* fbo = gl->arbFBO;
+  if (m_seen.width != m_depth.width || m_seen.height != m_depth.height || m_seen.format != m_depth.format) {
+    makeDepthTexture(gl, m_seen.texture, m_seen.target, 0, m_depth.format, m_depth.width, m_depth.height, pixels, type);
+    GLint draw = 0;
+    GLint read = 0;
+    gl->core11fwd->glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw);
+    gl->core11fwd->glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read);
+    if (m_seen.framebuffer == 0) {
+      fbo->glGenFramebuffers(1, &m_seen.framebuffer);
+    }
+    fbo->glBindFramebuffer(GL_FRAMEBUFFER, m_seen.framebuffer);
+    fbo->glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
+    fbo->glFramebufferTexture2D(GL_FRAMEBUFFER,
+                                pixels == GL_DEPTH_STENCIL ? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT,
+                                GL_TEXTURE_2D, m_seen.texture, 0);
+    gl->core11fwd->glDrawBuffer(GL_NONE);
+    gl->core11fwd->glReadBuffer(GL_NONE);
+    const GLenum status = fbo->glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    fbo->glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(read));
+    fbo->glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(draw));
+    if (status != GL_FRAMEBUFFER_COMPLETE) {
+      m_seen.width = 0;
+      m_seen.failedFormat = m_depth.format;
+      return 0;
+    }
+    m_seen.width = m_depth.width;
+    m_seen.height = m_depth.height;
+    m_seen.samples = 0;
+    m_seen.format = m_depth.format;
+  }
+  // From a framebuffer with samples: one of each pixel's.
+  if (!blitCopy(gl, static_cast<unsigned int>(drawnFramebuffer(gl)), m_seen.framebuffer, GL_DEPTH_BUFFER_BIT)) {
+    m_seen.failedFormat = m_depth.format;
+    return 0;
+  }
+  return m_seen.texture;
+}
+
+void BodyStencilFrame::drawOcclusion(const occ::handle<OpenGl_Workspace>& workspace) {
+  if (workspace->View()->Camera()->IsStereo()) {
+    m_effects.noteOcclusion(QStringLiteral("not drawn in a stereo picture"));
+    return;
+  }
+  const unsigned int depth = seenDepth(workspace->GetGlContext());
+  if (depth == 0) {
+    m_effects.noteOcclusion(QStringLiteral("not drawn, the driver cannot copy the faces' depth"));
+    return;
+  }
+  m_effects.drawOcclusion(workspace, depth, m_seen.width, m_seen.height);
+}
+
 void BodyStencilFrame::release(OpenGl_Context* context) {
   releaseCopy(context, m_depth);
   releaseCopy(context, m_kept);
   releaseCopy(context, m_highlightDepth);
   releaseCopy(context, m_own);
   releaseCopy(context, m_marks);
+  releaseCopy(context, m_seen);
+  m_effects.release(context);
   releaseCentre(context);
+  for (DepthProgram& way : m_depthPrograms) {
+    if (context != nullptr && context->core20fwd != nullptr && way.program != 0) {
+      context->core20fwd->glDeleteProgram(way.program);
+    }
+    way = DepthProgram();
+  }
+  m_drawsDepthBack.reset();
   m_keptSerial = 0;
   m_keptView = nullptr;
   m_ownSerial = 0;
@@ -1114,7 +1414,7 @@ bool BodyStencilFrame::drawHoverLines(const occ::handle<OpenGl_Workspace>& works
     // On no body: as what it is a hover of is drawn (drawFreeLines). Not in
     // two parts by the bodies' numbers: a point's marker is hidden whole, and
     // the part of it beside the body in front of it would stay (mitcad#7897).
-    const bool centre = testAtCentre(gl, true, freeSteps(workspace, *part), true);
+    const bool centre = testAtCentre(gl, true, kPlaneSteps, true, freeReach(*workspace->View()->Camera()));
     part->renderPlain(workspace);
     if (centre) {
       testAtCentre(gl, false);
@@ -1169,9 +1469,21 @@ BodyStencilFrame::Allowance BodyStencilFrame::allowance(const occ::handle<OpenGl
   return allowed;
 }
 
-float BodyStencilFrame::freeSteps(const occ::handle<OpenGl_Workspace>& workspace, const BodyStencilPart& part) const {
-  // The shader allows one and a half of the steps it is given.
-  return kPlaneSteps + allowance(workspace, part, kLineReach * kBodyMeshDeviation).steps / 1.5f;
+NCollection_Vec3<float> BodyStencilFrame::freeReach(const Graphic3d_Camera& camera) {
+  constexpr double mm = kLineReach * kBodyMeshDeviation;
+  const double nearest = camera.ZNear();
+  const double farthest = camera.ZFar();
+  const double range = farthest - nearest;
+  if (!(range > 0.0)) {
+    return NCollection_Vec3<float>(0.0f);
+  }
+  if (camera.IsOrthographic()) {
+    return NCollection_Vec3<float>(static_cast<float>(mm / range), 0.0f, 0.0f);
+  }
+  // At the distance d the window depth z is far / range * (1 - near / d), and
+  // a millimetre changes it by near * far / (range * d * d).
+  return NCollection_Vec3<float>(0.0f, static_cast<float>(farthest / range),
+                                 static_cast<float>(mm * range / (nearest * farthest)));
 }
 
 bool BodyStencilFrame::drawFreeLines(const occ::handle<OpenGl_Workspace>& workspace, const BodyStencilPart* part) {
@@ -1186,7 +1498,7 @@ bool BodyStencilFrame::drawFreeLines(const occ::handle<OpenGl_Workspace>& worksp
     why = QStringLiteral("no test at the lines' center");
   }
   if (tested) {
-    tested = testAtCentre(gl, true, freeSteps(workspace, *part), true);
+    tested = testAtCentre(gl, true, kPlaneSteps, true, freeReach(*workspace->View()->Camera()));
     if (!tested) {
       why = QStringLiteral("no test at the lines' center");
     }

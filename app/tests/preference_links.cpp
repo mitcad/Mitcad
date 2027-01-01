@@ -39,13 +39,16 @@
 #include <QColor>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QEvent>
 #include <QFocusEvent>
 #include <QFormLayout>
+#include <QGuiApplication>
 #include <QImage>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QObject>
 #include <QPalette>
 #include <QPixmap>
 #include <QPoint>
@@ -544,6 +547,15 @@ protected:
   }
 };
 
+// Keeps a widget's focus events from it: it becomes its window's focus widget
+// and hears nothing of it.
+class EatsFocusIn : public QObject {
+protected:
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    return event->type() == QEvent::FocusIn || QObject::eventFilter(watched, event);
+  }
+};
+
 // A card's field that goes while it has the keyboard (mitcad#7660: Move/Copy's
 // X once Move Type is Point to Point): Qt hands the keyboard on in the Tab
 // order, and the button after the field (a settings button, a choice's tile)
@@ -565,7 +577,14 @@ void handedOnTests(QToolButton* button) {
   card.show();
   card.activateWindow();
   flush();
-  const auto returnIsTheCards = [&card, button] {
+  const auto returnIsTheCards = [&card, button](const char* after) {
+    if (button->hasFocus() || card.focusWidget() == button) {
+      // Which case it is, and whether the button counts as given by the user.
+      std::fprintf(stderr, "preference_links.cpp: %s after %s: focus %d, active window %d, given %d, platform %s\n",
+                   button->metaObject()->className(), after, int(button->hasFocus()),
+                   int(QApplication::activeWindow() == &card), int(button->property("mitcadKeyboardGiven").toBool()),
+                   qPrintable(QGuiApplication::platformName()));
+    }
     CHECK(!button->hasFocus());
     CHECK(card.focusWidget() != button);
     QWidget* receiver = card.focusWidget() != nullptr ? card.focusWidget() : &card;
@@ -582,14 +601,14 @@ void handedOnTests(QToolButton* button) {
   CHECK(second->hasFocus());
   second->hide();
   flush();
-  returnIsTheCards();
+  returnIsTheCards("hidden fields");
 
   field->show();
   field->setFocus(Qt::OtherFocusReason);
   CHECK(field->hasFocus());
   field->setEnabled(false);
   flush();
-  returnIsTheCards();
+  returnIsTheCards("a disabled field");
 
   // The user's Tab from a field that stays gives it the keyboard.
   field->setEnabled(true);
@@ -624,10 +643,11 @@ void handedOnTests(QToolButton* button) {
     popup.hide();
     flush();
   }
-  returnIsTheCards();
+  returnIsTheCards("a popup");
 
   // It goes while another window is the active one: Qt makes the button the
-  // card's focus widget without an event, and the card comes back.
+  // card's focus widget without an event. It lets go while that window is
+  // still the active one, and does not take it as the card comes back.
   field->setEnabled(true);
   card.activateWindow();
   field->setFocus(Qt::OtherFocusReason);
@@ -641,12 +661,30 @@ void handedOnTests(QToolButton* button) {
     CHECK(QApplication::activeWindow() == &other);
     field->setEnabled(false);
     CHECK(card.focusWidget() == button);
+    flush();
+    CHECK(QApplication::activeWindow() == &other);
+    returnIsTheCards("a field that went in a window that is not active");
     other.hide();
     card.activateWindow();
     flush();
   }
   CHECK(QApplication::activeWindow() == &card);
-  returnIsTheCards();
+  returnIsTheCards("another window");
+
+  // The button becomes the active card's focus widget and no focus event
+  // reaches it (mitcad#8133).
+  field->setEnabled(true);
+  field->setFocus(Qt::OtherFocusReason);
+  flush();
+  CHECK(field->hasFocus());
+  {
+    EatsFocusIn eater;
+    button->installEventFilter(&eater);
+    field->setEnabled(false);
+    CHECK(card.focusWidget() == button);
+    flush();
+  }
+  returnIsTheCards("a focus event that did not come");
 }
 
 // A page as Preferences builds them: a form with a label row and a check

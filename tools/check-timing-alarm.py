@@ -15,7 +15,9 @@ The rule (each a flag):
 - A test's runs: its passing rows (`ok`, `passed`) in full checks
   (`--kinds`, default `full,full-again`; a recheck runs a few tests
   under other conditions) that did not stop, fail to build or stay
-  unfinished.
+  unfinished. A UI test that left itself out, as without its private file, is
+  a `skipped` row and no run: the check script counts it as exit 77, also when
+  it ended with 0 (`ui_counted` in tools/check-all.sh).
 - Now: the median of its last `--recent` (3) runs, the last of them within
   `--fresh-days` (3) of the newest check in the history.
 - Known-good: its runs in the `--baseline-days` (14) before the first of
@@ -379,7 +381,7 @@ def profile_loads(path):
     except (OSError, ValueError) as e:
         print(f"check-timing-alarm: the profile {path} does not read: {e}", file=sys.stderr)
         return {}
-    return {name: [(r["when"], r["wall"], r["cpu"], r["load"]) for r in test.get("runs", [])
+    return {name: [(r["when"], r["wall"], r["cpu"], r["load"]) for r in test.get("runs", []) + test.get("short", [])
                    if r.get("result") == "passed" and (r.get("load") or 0) > 0]
             for name, test in tests.items()}
 

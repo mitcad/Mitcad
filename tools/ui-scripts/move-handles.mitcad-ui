@@ -29,7 +29,8 @@
 #      dragged in HandleActive, not an axis color.
 #   6. The driver's own check of a held handle (test-manipulator-feedback):
 #      also a value sent again after a preview of the value before it made
-#      the handles again is counted once (mitcad#7805).
+#      the handles again is counted once (mitcad#7805), and a press on an
+#      arrow under a parameter's label is the arrow's.
 wait-idle
 key F6
 wait-idle

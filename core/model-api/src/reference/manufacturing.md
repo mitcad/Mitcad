@@ -152,7 +152,21 @@ whose component does not own the reference.
   size along the work axes, the bodies' box centred across and its top
   `top` under the stock's top (0 when left out); refused in words when the
   bodies do not fit: "The bodies do not fit in the 90 x 70 x 12 stock: it
-  needs at least X 100."
+  needs at least X 100." In a setup without bodies the box of the sketch
+  regions, sketches, sketch curves and texts its operations pick stands for
+  the bodies' (not checked to fit); before the first pick the stock is
+  centred on the work zero point, else the design's origin, its top there.
+- `{"kind": "round", "diameter", "length", "axis", "top"}` (a mill's): a
+  round bar along a work axis, `axis` `"x"` (lying, the default), `"y"`
+  (lying) or `"z"` (upright), the bodies' box centred on the bar's axis
+  across and along it, its top `top` under the bar's highest point (0 when
+  left out). The box round the bar is `work`'s `stock_min` and `stock_max`.
+  Refused in words when the bodies themselves (not their box) do not fit:
+  "The bodies do not fit in the round bar: it needs a Diameter of at least
+  50 mm and a Length of at least 11 mm.", or with `top` for a bar that is
+  large enough: "The bodies stick out of the round bar: it needs a Top
+  Offset of at least 10 mm." A lying bar round a flat-topped body always
+  needs a `top` above 0. Without bodies as `fixed`; refused on a lathe.
 - `{"kind": "body", "body", "occurrence"}`.
 
 `bodies` empty: every body as placed in the design (a component placed
@@ -292,7 +306,7 @@ menu). Tests: `core/model-tests/cam/src/duplicate_3019_tests.rs`.
 
 | Query | Fields | Result |
 |---|---|---|
-| `cam_setups` | | `setups`: each setup's fields (`visible` always) with `operations` (each with its `state`, `tool_name`: the name of its tool in the setup's machine, left out where the machine has no such tool, `warning`: its drill is larger than its holes, in words), `work` (`{origin, x, y, z}` in model coordinates, `stock_min`, `stock_max`, `model_min`, `model_max`, `bodies_top`, `safe_z` in work coordinates; or `{error}`), `effective_dialect`, the toolpath patterns' values as they come to now and their `copies`, or `error`, and `warning` ([Toolpath patterns](#toolpath-patterns)), and, when the setup cannot be computed, its own `error`; `machines`: `[{id, name, controller, tools}]` |
+| `cam_setups` | | `setups`: each setup's fields (`visible` always) with `operations` (each with its `state`, `tool_name`: the name of its tool in the setup's machine, left out where the machine has no such tool, `warning`: its drill is larger than its holes, in words), `work` (`{origin, x, y, z}` in model coordinates, `stock_min`, `stock_max`, `model_min`, `model_max`, `bodies_top`, `safe_z` in work coordinates, with a mill's round bar `stock_bar`: `{axis, diameter, length}`, the bar in that box; or `{error}`), `effective_dialect`, the toolpath patterns' values as they come to now and their `copies`, or `error`, and `warning` ([Toolpath patterns](#toolpath-patterns)), and, when the setup cannot be computed, its own `error`; `machines`: `[{id, name, controller, tools}]` |
 | `cam_setup_work` | `setup` (id or name; a new setup when left out), `changes` (the fields of `cam_setup_add` / `cam_setup_edit`) | `work`: the work that setup would have with those fields, as `cam_setups` gives it (`{error}` where a setup kept with them cannot be machined: a bar shorter than the part, no spindle axis), or `{error, refused: true}` with the reason the fields would be refused; the design is unchanged (the setup panel draws its work zero from it and warns with the `error`); with `patterns` in the `changes` also `patterns`, the rows `cam_setups` would give them ([Toolpath patterns](#toolpath-patterns)) |
 | `cam_operations` | `setup` | `{setup, operations}` as `cam_setups` gives them |
 | `cam_toolpaths` | `setup`, `operations` (ids; all when left out), `moves` (`false`: each toolpath's number of moves in place of the list, no findings; true when left out) | `{setup, work, operations: [{id, name, state, toolpath: {moves: [{kind: rapid \| line \| arc, to, feed, center, ccw}]}, tool, spindle_rpm, cut_length, duration, bounds, work_offset, resolved_bottom, bottom_source, warnings, error}], findings, spatial_checks_skipped, checks_partial, spindle_nose}`: computed when asked, in work coordinates (`work` places them in the model); `findings` the machine check's (`{message, operation, at}`) of the operations that computed, with `checks_partial: true` when an operation failed or the program cannot be built ([the machine check](#cam-machines-and-the-machine-check)); with `"moves": false` each `toolpath` is `{moves: <their number>}`, a lathe operation has no `turn_path`, `source_moves`, `work_toolpath` or `live.path`, the checks do not run (no `findings`, no `checks_partial`), and everything else is as in the full answer; the readouts Simulate shows in [Simulate's readouts](#simulates-readouts) |
@@ -306,7 +320,8 @@ menu). Tests: `core/model-tests/cam/src/duplicate_3019_tests.rs`.
 | `cam_holes` | `setup` (a milling setup), `operation` (a drilling edited), `changes` (its fields as `cam_operation_edit` takes them; a new one's with `kind` and `tool`), `tool_search` (`{smaller, larger, skip}`: the drill for the holes) | `{holes, groups}`, with a drilling also `drilled`, with `tool_search` also `tool`; the design unchanged. Refused on a lathe setup ([the holes of a setup's bodies](#the-holes-of-a-setups-bodies)) |
 | `cam_hole_plan` | `setup` (a milling setup), `min`, `max` (the diameters taken), `tool_search`, `spot` (Spot + Drill; on when left out), `spot_diameter` (the smallest drill's when left out), `skip_groups` (group indices unticked), `tools` (`[{group, tool}]`: a group's tool chosen by its machine number), `spot_tool`, `tap` (tap the tapped groups after their drills; on when left out), `tap_clearance` (mm a tap keeps above a blind hole's bottom; left out, at least three pitches above the last of the hole's full width), `material` (the material a made tool's speeds are for when the setup has none; the setup is not changed) | `{rows, spot, tools, operations, message}`: Make Hole Operations' plan ([Make Hole Operations](#make-hole-operations)); the design is unchanged. Refused on a lathe setup ("Make Hole Operations is for a mill setup: a lathe setup drills on its axis.") |
 | `cam_setup_sheet` | `setup`, `design` (the design's name, to head the page), `version` (`{number, date}`: the design's version, named on every page) | `{title, html}`: the setup's sheet for the operator as one HTML page to print ([setup sheet](#cam-the-setup-sheet)). Refused for a setup without a machine ("Choose a machine for the setup: the tools are in its tool library.") |
-| `cam_setup_sheet_labels` | none | `{labels}`: the setup sheet's words in English, each a message the application translates as it does the model's, to send back as `cam_setup_sheet`'s `labels` ([setup sheet](#cam-the-setup-sheet)) |
+| `cam_setup_sheet_labels` | none | `{labels}`: the setup sheet's words in English, each a message the application translates as it does the model's, to send back as `cam_setup_sheet`'s `labels` ([setup sheet](#cam-the-setup-sheet)); the Sanity Check's words too |
+| `cam_sanity_check` | `setup`, `design`, `version`, `labels`, `resolution`, `max_nodes`, `leftover`, `tolerance`, `reviewed`, `posted` | `{setup, title, html, passed, flags, compare, reviewed}`: the setup's report before posting, and the saved file against the reviewed program ([Sanity Check](#cam-the-sanity-check)) |
 
 Code: `core/model/src/cam/` (types, machine library),
 `core/model-cam/src/document/cam.rs`, `core/model-api/src/cam.rs`. Tests:
@@ -357,11 +372,16 @@ Router Edge milling in [Router Edge](#router-edge-router_edge)):
   [CAM: Horizontal Finishing](#cam-horizontal-finishing).
 - `{"type": "round_finish", "pattern", "center", "outside_in",
   "stepover_radius", "slope"}`: [Round Finishing](#cam-round-finishing).
-- `{"type": "slope_finish", "areas", "slope", "overlap", "exclude_flats",
+- `{"type": "slope_finish", "areas", "slope", "overlap", "exclude_flats", "contact_only",
   "slope_from", "slope_to", "cusp", "order", "by_depth", "spiral_steep",
   "shallow", "spiral_shallow", "angle", "both_ways",
   "no_engagement_feed", "avoid_clearance"}`:
   [Slope Finishing](#cam-slope-finishing).
+- `{"type": "v_carve"}`, `{"type": "v_carve_clearance", "v_carve"}` and
+  `{"type": "inlay", "half", "pocket_depth", …}`: [V-Carve](#cam-v-carve),
+  [V-Carve Clearance](#cam-v-carve-clearance), [Inlay](#cam-inlay).
+- `{"type": "texture", "seed", "min_depth", "max_depth", …}`:
+  [Texture](#cam-texture).
 
 ### Tool and inputs
 
@@ -443,9 +463,11 @@ Router Edge milling in [Router Edge](#router-edge-router_edge)):
   for facing and a pocket face's or profile's height for the clearing
   operations (milling Contour and Drill: [Automatic
   Bottom](#automatic-bottom-in-milling); the 3-axis
-  operations: the stock's bottom). The step down is the smaller of the
-  tool's flute length and diameter (drilling: the flutes, or a diameter
-  per peck); the clearance the setup's safe height above the stock and
+  operations: the stock's bottom). The step down is the calculator's for
+  the setup's stock material and machine ([Auto values of empty
+  fields](#auto-values-of-empty-fields)), without a stock material the
+  smaller of the tool's flute length and diameter (drilling: the flutes, or
+  a diameter per peck); the clearance the setup's safe height above the stock and
   the retract 2 mm above the top. Arcs about the tool axis stay arcs
   (G2/G3).
 
@@ -675,7 +697,9 @@ sources of their empty values:
   stock's bottom (`legacy_stock_bottom`) until `changes` turns it on.
 - `step_down`, `stepover`, `helix_radius`, `helix_diameter`: `tool`, with
   `of` (`diameter`, `flutes`: the flute length, `flat`: the width the
-  tool's end cuts flat) and `share` (Pocket's and Horizontal Finishing's stepover 0.4 of the flat,
+  tool's end cuts flat, `tip`: the diameter of a tapered mill's ball tip,
+  which stands for the diameter in Raster and Round Finishing's and 3D
+  Roughing's stepover and in the helix) and `share` (Pocket's and Horizontal Finishing's stepover 0.4 of the flat,
   Facing's 0.6 of the diameter, 3D Roughing's 0.4 and Raster Finishing's
   0.1 of the diameter, the helix radius 0.25 and the helix diameter 0.5
   of the diameter), or the value given.
@@ -685,6 +709,17 @@ sources of their empty values:
   for that material itself); `of: "cutting"` with `missing_material` and
   `missing_material_name` when the setup has a stock material the tool has no
   row for. The ids and names are the design's materials'.
+- `step_down`, `spindle_rpm`, `feed` and `plunge_feed` of a Facing, Pocket,
+  Contour, Trace, Rest Machining, Adaptive Clearing, 3D Roughing or V-Carve
+  Clearance whose setup has a stock material: `calculator`, with `material`,
+  `material_name` and, when something held the value, `limit` (`power`,
+  `max_rpm`, `min_rpm`, `max_feed`, `max_feed_z` (a plunge feed), `flutes`). A speed or feed held by the
+  tool's row has the row's source above. The operation's own values are kept
+  and counted. Where these operations take the tool's own values,
+  `uncalculated` says why: `no_material`, `no_cutting_values` (the
+  material's) or `not_calculated` (the tool, or a value typed). The shop's
+  cutting data (`cam_cutting_data`) is not used, so that a design gives the
+  same program on every computer.
 - `ramp_feed`: `feed` with `share` (0.7 of the feed), `ramp_angle` where
   that would take a steep ramp or helix down faster than the plunge feed
   (the feed along it that goes down at the plunge feed), or `plunge_feed`
@@ -1919,7 +1954,7 @@ that splits a pattern's run is refused.
 - Output: shifted coordinates in the setup's work offset; with
   `work_offsets` copy k is written in G54 + k − 1 (refused past G59, and
   by posts that change no work offset: Estlcam, MillenniumOS, posts of
-  your own) with copy 1's coordinates, the post going up to the safe
+  your own without `work_offset_per_copy`) with copy 1's coordinates, the post going up to the safe
   height before each change and back to the setup's work offset at the
   end (the simulation and the checks still place the copies at their
   spacing). `cam_post`'s `copies` posts some copies only
@@ -2175,7 +2210,8 @@ refused: "Stock Contours is for pockets and adaptive clearing." A new
 operation with `fine_steps`, `deep_first` or a setting is named "3D Adaptive Clearing 1".
 
 Refused in words: a drill or V-bit (raster and waterline: "The operation
-needs a flat, ball or bull nose end mill."), a ball for roughing, a slope
+needs a flat, ball or bull nose end mill."; a tapered mill with a ball tip is
+taken, by roughing too), a ball for roughing, a slope
 outside 0 to 90 degrees, a retract height the bodies reach up to, ramp
 and helix entries on the finishing kinds, nothing to cut ("The raster
 finishing has nothing to cut within its boundary.").
@@ -2311,7 +2347,7 @@ posts: [CAM: turning on a lathe](#cam-turning-on-a-lathe).
 
 | Command | Fields | Result |
 |---|---|---|
-| `cam_machine_put` | `machine`: `{id (letters, digits, _ and -), machine: {name, controller, travel {min, max} (mm, machine coordinates), spindle {min_rpm, max_rpm, spin_up_seconds, nose_diameter, nose_length, power_kw}, max_feed, rapid_feed (mm/min), rigidity (router, small, medium, heavy: the cut sizes of the speeds and feeds calculator), zones, tool_changer, park, table (drawn in the simulation only: a `t_slot` table with slots, pitch, width; a `grid_plate` with pitch, first [x, y], hole_diameter, counterbore [diameter, depth]; or a `bed`; its size [x, y, thickness] and the position [x, y, z] of its top front left corner in machine coordinates), lathe}, tools: {tools}, origin}`. `controller` a milling dialect's id (grbl, grblhal, reprapfirmware, millenniumos, mach3, mach4, linuxcnc, carvera, carvera_air, estlcam, haas_pre_ngc, masso), on a lathe a turning dialect's ([CAM: turning on a lathe](#cam-turning-on-a-lathe)), or a post of your own `my:<id>`, taken whether or not the design keeps that post (posting refuses it then) | `{"machine": id}`; replaces the machine of its id; undo `Set CAM Machine`. Refused: a controller MitCad does not write for ("The machine Router has a controller MitCad does not write for."), a dialect of the other kind of machine ("The machine Router is a milling machine; Fanuc (turning) writes for lathes.", "The lathe Lathe needs a lathe controller; grbl writes for milling machines."), two tools of one number. A design file's machine whose controller MitCad does not write for (a design made in another build) is read and kept as it is: the design opens with its setups and toolpaths, and `cam_post` refuses in words |
+| `cam_machine_put` | `machine`: `{id (letters, digits, _ and -), machine: {name, controller, travel {min, max} (mm, machine coordinates), spindle {min_rpm, max_rpm, spin_up_seconds, nose_diameter, nose_length, power_kw}, max_feed, rapid_feed (mm/min), max_feed_z (mm/min) and acceleration_z (mm/s², the times only) of a mill or a router whose Z axis is slower (left out: as max_feed and acceleration; above zero, refused on a lathe), rigidity (router, small, medium, heavy: the cut sizes of the speeds and feeds calculator), zones, tool_changer, park, table (drawn in the simulation only: a `t_slot` table with slots, pitch, width; a `grid_plate` with pitch, first [x, y], hole_diameter, counterbore [diameter, depth]; or a `bed`; its size [x, y, thickness] and the position [x, y, z] of its top front left corner in machine coordinates), lathe}, tools: {tools}, origin}`. `controller` a milling dialect's id (grbl, grblhal, reprapfirmware, millenniumos, mach3, mach4, linuxcnc, carvera, carvera_air, estlcam, haas_pre_ngc, masso, richauto_dsp, twotrees_ttc6050, centroid), on a lathe a turning dialect's ([CAM: turning on a lathe](#cam-turning-on-a-lathe)), or a post of your own `my:<id>`, taken whether or not the design keeps that post (posting refuses it then) | `{"machine": id}`; replaces the machine of its id; undo `Set CAM Machine`. Refused: a controller MitCad does not write for ("The machine Router has a controller MitCad does not write for."), a dialect of the other kind of machine ("The machine Router is a milling machine; Fanuc (turning) writes for lathes.", "The lathe Lathe needs a lathe controller; grbl writes for milling machines."), two tools of one number. A design file's machine whose controller MitCad does not write for (a design made in another build) is read and kept as it is: the design opens with its setups and toolpaths, and `cam_post` refuses in words |
 | `cam_machines_put` | `machines` (at least one, each as `cam_machine_put` takes it: `{id, machine, tools, origin}`), `renumbered` (`[{machine, from, to}]`: tools given another number), `take_waiting` (numbers whose operations wait for a tool, none having the number, and take the tool renumbered to it) | `{machines: [ids]}`: every machine put, each replacing the one of its id, as one undo step `Set CAM Machines`, or none when one is refused. The operations of the setups on a machine that cut with a renumbered tool (`tool`, a rest machining's `from_tool`) follow it to its new number. Refused: a renumber whose new number an operation uses that does not follow ("An operation uses a number a renumbered tool would take: it would then cut with that tool. Choose other numbers."), unless that number is in `take_waiting` (the user was asked); a `to` the machine has no tool of; one tool renumbered twice; the same machine twice |
 | `cam_machine_delete` | `machine` | `{}`; undo `Delete CAM Machine`. Refused while a setup uses it |
 | `cam_tool_put` | `machine`, `tool`: `{number (1-999), name, shape, diameter, shank_diameter, flute_length (three diameters when left out), length (the stick-out; the flute length and 5 mm when left out), flutes, holder, cutting: {spindle_rpm, feed, plunge_feed} (a feed a length per minute), cutting_data ([{material, spindle_rpm, feed, plunge_feed}] in rpm and mm/min, as `cam_cutting_calculate` gives a tool's `row`; left out, the tool it replaces keeps its own), neck: {diameter, length}, tool_material ("hss" \| "cobalt" \| "carbide" \| "insert"), catalog: {vendor, part_number, notes}, insert, min_bore (the smallest bore, a diameter, a boring bar or an inside grooving or threading tool goes into; refused on other tools), offset}`, lengths and angles as values with units. A milling `shape`: `{"kind": "flat" \| "ball" \| "bull" (corner_radius) \| "drill" (point_angle) \| "chamfer" (angle, tip_diameter) \| "engraver" (angle, tip_diameter) \| "spot_drill" (point_angle) \| "countersink" (angle, tip_diameter) \| "tapered" (taper_angle, tip, tip_diameter) \| "face_mill" (corner_radius) \| "slot_mill" (corner_radius) \| "dovetail_mill" (angle) \| "lollipop" \| "tap" (pitch, left_hand, forming, tap_drill) \| "thread_mill" (angle, pitch, tip_radius, left_hand) \| "reamer" \| "counterbore" (pilot_diameter, pilot_length) \| "boring_head" (min_diameter, max_diameter) \| "probe" \| "router" (profile, radius, angle, quirk, tip_diameter, bearing, points)}` (the kinds: docs/cam.md "More milling kinds"; a router bit: [Router Edge: `router_edge`](#router-edge-router_edge)). Milling tools go on a mill, lathe tools on a lathe (their shapes, the turret station as `number`, `insert` and `offset`: [CAM: turning on a lathe](#cam-turning-on-a-lathe)). A `holder` naming a holder of the user's own brings a copy of it into the design (`cam.holders`), which the tool then uses before the library's | `{"tool"}` as kept, in mm and degrees; replaces the tool of its number; undo `Set CAM Tool` |
@@ -2347,7 +2383,7 @@ posts: [CAM: turning on a lathe](#cam-turning-on-a-lathe).
 
 | Query | Fields | Result |
 |---|---|---|
-| `cam_post` | `setup`, `dialect` (another than the setup's), `units` (`millimetres`, `inches`), `operations` (ids of the setup's operations; all when left out: [CAM: Post Process of chosen operations](#cam-post-process-of-chosen-operations)), `copies` (only these copies of the setup's toolpath patterns, numbered as Skipped Copies counts them; the others skipped for this post alone, the program named "<setup> - copy 3 only"; refused without a pattern, with none named or a number no pattern has), `check`, `write_anyway`, `resolution`, `max_nodes` ([CAM: the post gate](#cam-the-post-gate)) | `{text, extension, dialect, label, units}`: the setup's G-code, starting (after a tape mark) with four comment lines saying that MitCad CAM is highly experimental and the code is to be checked in a simulator and run with care before cutting, written even when comments are off; with a post of your own also `my_post: {name, version, base}`; `warnings` where a drill is larger than its holes (written anyway); `compare` and `record` ([CAM: a repeat post's changed lines](#cam-a-repeat-posts-changed-lines)); `selection` for some operations. Refused while an operation fails or the setup has no machine, or when MitCad does not write for the dialect (the setup's, else its machine's controller): "MitCad does not write G-code for that controller." ("lathe G-code" on a lathe); the refusals of a post of your own: [CAM: posts of your own](#cam-posts-of-your-own) |
+| `cam_post` | `setup`, `dialect` (another than the setup's), `units` (`millimetres`, `inches`), `operations` (ids of the setup's operations; all when left out: [CAM: Post Process of chosen operations](#cam-post-process-of-chosen-operations)), `after` (ids: the operations that run before them, when they are not the setup's earlier ones: [CAM: Split output by tool](#cam-split-output-by-tool)), `copies` (only these copies of the setup's toolpath patterns, numbered as Skipped Copies counts them; the others skipped for this post alone, the program named "<setup> - copy 3 only"; refused without a pattern, with none named or a number no pattern has), `check`, `write_anyway`, `resolution`, `max_nodes` ([CAM: the post gate](#cam-the-post-gate)) | `{text, extension, dialect, label, units}`: the setup's G-code, starting (after a tape mark) with four comment lines saying that MitCad CAM is highly experimental and the code is to be checked in a simulator and run with care before cutting, written even when comments are off; with a post of your own also `my_post: {name, version, base}`; `warnings` where a drill is larger than its holes (written anyway); `compare` and `record` ([CAM: a repeat post's changed lines](#cam-a-repeat-posts-changed-lines)); `selection` for some operations. Refused while an operation fails or the setup has no machine, or when MitCad does not write for the dialect (the setup's, else its machine's controller): "MitCad does not write G-code for that controller." ("lathe G-code" on a lathe); the refusals of a post of your own: [CAM: posts of your own](#cam-posts-of-your-own) |
 | `cam_dialects` | | `dialects`: `[{id, label, extension}]`: the built-in milling dialects (`probes_work_zero: true` on one that probes the work zero when the setup asks: MillenniumOS), the turning dialects with `lathe: true`, then the design's posts of your own: `{id: "my:<id>", label (its name), extension, my_post: true, version}`, a turning post with `lathe: true`, one with `probe` lines with `probes_work_zero: true`, one that cannot be read with its `problem` in words |
 | `cam_machines` | | `machines`: each with its `tools` and `used_by` (setup ids) |
 | `cam_library` | `project` | `machines`: `[{library, id, name, controller, version, tools, path, in_design}]` of the user's library, the project's, then MitCad's example machines (`library` `examples`, `path` null, `in_design` the design's copy, if any); `posts`: `[{library, id, controller, name, version, lathe, path, in_design}]`; `folders`; `problems` |
@@ -2358,14 +2394,17 @@ posts: [CAM: turning on a lathe](#cam-turning-on-a-lathe).
 | `cam_default_tools` | `library`, `project`, `file` | `{tools: [{id, version, tool, changes, edited}]}`: what MitCad's default library `file` (`mitcad-turning-metric`, …) has that the copy in the library folder has not: tools added since it was copied, or deleted from it (`changes` null), and tools of a later version than the copy's (`changes` the fields that differ, `{field, now, then, own}`; `edited` whether the user changed the copy's tool: it is none that MitCad ever gave); none for any other library |
 | `cam_crib_groups` | `library`, `project` | `{groups: [{tool, members: [{machine, machine_name, number, name, own}]}]}`: the library's cribs' tools not from a standard library (lathe tools left out) grouped by the same tool (kind and its values, diameter, shank, flute length, flutes and neck to a thousandth) of the same name (case and spaces aside), never two tools of one machine in a group; `tool` the library tool the group would make, `own` the fields a member would keep as its own |
 | `cam_design_tool_changes` | `machine` (the design's), `project` | `{machine, crib: {library, id, version} or null, tools: [{number, name, status (same, crib_changed, not_in_crib), changes, used_by: [{operation, name, setup}]}]}` |
-| `cam_cutting_calculate` | a tool's row: `tool` (as `cam_tool_put` takes it), `material`, `machine` (a design machine's id, or `{min_rpm, max_rpm, max_feed, power_kw, rigidity}`); an operation's values: `setup`, `operation` (a new one when left out), `changes` (as `cam_operation_auto` takes them), `material` (the setup's `stock_material` when left out); a `material` is `{"material": "<id>"}`, an id, or a cutting group's word | `{spindle_rpm, feed, plunge_feed, stepdown, stepover, vc, chip_load, power_kw, notes, shop (true when a shop number was used), own_numbers (true when a number of the material's own was used, in `shop`'s place), material (its cutting group), material_id, material_name, cut}`, and for a tool `row: {material, spindle_rpm, feed, plunge_feed}` (its `material` the cutting group, or with `design_row: true` the id of a material with numbers of its own: a row of `design_cutting_data`; worked out with flood coolant for a full-width cut, so safe in every operation using the tool: the table's chip load, never raised for a light stepover), for an operation `changes` (`cutting`, and where it has them `stepover` and the whole `depths` with `step_down`, as `cam_operation_edit` takes them). The shop's numbers from the cutting data (`cam_cutting_data`'s `used`) replace the table's; an operation's own `coolant` slows steel and stainless (Mist 0.9, Air or Off 0.8, said in `notes`). Nothing is changed. Refused in words: a tool kind or operation it does not work out (slot, dovetail and lollipop mills, thread mills, counterbores, boring heads, probes, lathe tools and turning), no material, no machine |
+| `cam_cutting_calculate` | a tool's row: `tool` (as `cam_tool_put` takes it), `material`, `machine` (a design machine's id, or `{min_rpm, max_rpm, max_feed, max_feed_z, power_kw, rigidity}`); an operation's values: `setup`, `operation` (a new one when left out), `changes` (as `cam_operation_auto` takes them), `material` (the setup's `stock_material` when left out); a `material` is `{"material": "<id>"}`, an id, or a cutting group's word | `{spindle_rpm, feed, plunge_feed, stepdown, stepover, vc, chip_load, power_kw, notes, shop (true when a shop number was used), own_numbers (true when a number of the material's own was used, in `shop`'s place), material (its cutting group), material_id, material_name, cut}`, and for a tool `row: {material, spindle_rpm, feed, plunge_feed}` (its `material` the cutting group, or with `design_row: true` the id of a material with numbers of its own: a row of `design_cutting_data`; worked out with flood coolant for a full-width cut, so safe in every operation using the tool: the table's chip load, never raised for a light stepover), for an operation `changes` (`cutting`, and where it has them `stepover` and the whole `depths` with `step_down`, as `cam_operation_edit` takes them). The shop's numbers from the cutting data (`cam_cutting_data`'s `used`) replace the table's; an operation's own `coolant` slows steel and stainless (Mist 0.9, Air or Off 0.8, said in `notes`). Nothing is changed. Refused in words: a tool kind or operation it does not work out (slot, dovetail and lollipop mills, thread mills, counterbores, boring heads, probes, lathe tools and turning), no material, no machine |
 | `cam_cutting_data` | `library` and `project` ([CNC library items](#cnc-library-items-and-their-places)) | The shop's cutting data, the user CAM library's `cam/cutting-data.json`: `{folder, path, version (0: no file yet), mill_materials, router_materials, shop: {<material>: {carbide_vc, carbide_fz10, hss_vc, hss_fz10, carbide_drill_vc, carbide_drill_f10, hss_drill_vc, hss_drill_f10, tap_vc}}, materials: [{material, label, design_material (the built-in material shown for the group), wood, defaults: {the same keys: MitCad's own numbers}}]}`. No file: 8 mill and 6 router materials, no shop numbers; no user library folder: the same with `folder` null. A damaged file is refused in words |
 | `cam_tools_place` | `machine` (whole, as it is now), `tools` (as the machines keep them), `reserved` (numbers not to give) | `{machine, placed: [{from, to, name}], left_out: [{number, name, reason}]}`: the tools added as they would be: a tool keeps its number when it is free, within the machine's slots (a lathe's turret stations, else 1 to 999) and not `reserved`, else takes the next free one above it; a lathe tool is left out on a milling machine ("it is a lathe tool and this machine takes milling tools only"), a milling tool on a lathe without live tools; a live tool's `mount` is dropped on a milling machine. Nothing is kept |
-| `cam_tools_read` | `path` (a tools file, a machine file, a tool library's JSON or `.tools` file; at most 64 MB) | `{kind (tools, machine, library), machine, tools, skipped: [{number, name, reason}], to_check: [{number, name, reason}]}` (`to_check`: tools read whose record does not say all of them, a thread mill's hand): a tools file's tools (`{"format": "mitcad-cam-tools", "version": 1, …, "tools"}`), a machine file's machine (as a library keeps it, under the `id` it names, else the file's name) with its tools, or a tool library's milling tools in millimetres numbered as the records number them (0: none): flat, face and slot mills as flat end mills, ball and lollipop mills, bull nose and radius mills (`RE`), chamfer and engraving mills (twice `TA`, the `tip-diameter`), drills, spot and center drills (`SIG`); the sizes `DC`, `SFDM`, `LCF`, `LB` (else `OAL`), `NOF`, the holder's description and the first preset's `n`, `v_f`, `v_f_plunge`, converted from inches. Skipped with the reason: holders, probes, lathe tools, tapered mills, a record without a cutting diameter. Refused: "The file cannot be read.", "The file is neither a tools file, a machine file nor a tool library." |
+| `cam_tools_read` | `path` (a tools file, a machine file, a tool library's JSON or `.tools` file; at most 64 MB) | `{kind (tools, machine, library), machine, tools, skipped: [{number, name, reason}], to_check: [{number, name, reason}]}` (`to_check`: tools read whose record does not say all of them, a thread mill's hand): a tools file's tools (`{"format": "mitcad-cam-tools", "version": 1, …, "tools"}`), a machine file's machine (as a library keeps it, under the `id` it names, else the file's name) with its tools, or a tool library's milling tools in millimetres numbered as the records number them (0: none): flat, face and slot mills as flat end mills, ball and lollipop mills, bull nose and radius mills (`RE`), chamfer and engraving mills (twice `TA`, the `tip-diameter`), drills, spot and center drills (`SIG`); the sizes `DC`, `SFDM`, `LCF`, `LB` (else `OAL`), `NOF`, the holder's description and the first preset's `n`, `v_f`, `v_f_plunge`, converted from inches. Skipped with the reason: holders, lathe tools, tapered mills with a corner radius, a record without a cutting diameter. Refused: "The file cannot be read.", "The file is neither a tools file, a machine file nor a tool library." |
 | `cam_tools_export` | `machine` (whole), `numbers` (the tools in this order; all when left out), `format` (`csv`, `tsv`, `tools`, `machine`), `version` (a machine file's) | `{text}`: a CSV table (CR LF lines, fields with a comma, a quote or a line break quoted) or a tab-separated one, their headings with the units (`Diameter (mm)`, `Point Angle (deg)`, `Spindle Speed (rpm)`, `Feed (mm/min)`; a lathe's `Station`, `Kind`, `Holder Size (mm)` and its insert columns after), the values as the machine keeps them; a tools file; or the machine file with its `id` |
-| `cam_my_post_template` | `dialect` (a built-in dialect's id, or `my:<id>`), `name` (the copy's name; `My <label>` when left out) | `{id, controller, lathe, post}`: a built-in dialect copied as it writes, with an id made of its name that the design does not use; a post of your own as the design keeps it. Every milling dialect is copied but `haas_pre_ngc` ("MitCad cannot yet copy the post for Haas pre-NGC into a post of your own: it writes more of its program than a post of your own holds."). Refused: an unknown dialect ("MitCad does not write G-code for that controller.") |
+| `cam_my_post_template` | `dialect` (a built-in dialect's id, or `my:<id>`), `name` (the copy's name; `My <label>` when left out) | `{id, controller, lathe, post}`: a built-in dialect copied as it writes, with an id made of its name that the design does not use; `generic` the plain post *Generic G-code* that is no controller's own; a post of your own as the design keeps it, one of revision 1 with the lines it writes its cycles by (put again unchanged, it stays as it was). Every milling dialect is copied but `haas_pre_ngc` ("MitCad cannot yet copy the post for Haas pre-NGC into a post of your own: it writes more of its program than a post of your own holds."). Refused: an unknown dialect ("MitCad does not write G-code for that controller.") |
+| `cam_my_post_read` | `path` (a post file, at most 4 MB), `lathe` (the kind of machine it is for; either when left out), `project` (the project's folder) | `{id, controller, lathe, post}` for `cam_my_post_put`: the file's post, with the file's name as its id, or the next free one (`-2`, …) where the design, the user's library or the project's has another post of that id. The design is unchanged. Refused in words: no post of your own, one a newer MitCad saved, one with settings this MitCad does not know, one of the other kind (`lathe`) |
+| `cam_my_post_export` | `dialect` (`my:<id>`) | `{text, file}`: the design's post as a library's file has it, and a name for the file. Refused for a built-in dialect ("Only a post of your own is exported: save the controller's post as My Post first.") |
+| `cam_post_split` | `setup`, `copies` (as `cam_post`) | `{setup, files: [{number, tool, operations, names, after}]}`: a program for each tool of a milling setup, in the order they run ([CAM: Split output by tool](#cam-split-output-by-tool)) |
 | `cam_timeline` | `setup`; `operations` (ids; the whole setup when left out, as `cam_post` takes them) | `{setup, work_offset ("G54"…), machine_origin ([x, y, z] or null: machine = work + it), rapid_feed, total (s), tool_changes, operator_stops, operations: [{id, name, tool: {number, name}, spindle_rpm, start, link, duration, moves: [[start, duration, kind, feed, x, y, z]]}], events: [{kind: retract (z) / tool_change (tool, name, previous, change: manual/controller/program) / spin_up (rpm) / park, start, duration}], tools: [{number, name, duration, operations}]}`, with `earlier_left_out` for a selection of operations. Seconds to the µs; move kinds `rapid`, `line`, `plunge`, `arc`; work coordinates. An operation's `duration` (its moves after the first) is `cam_generate`'s, its `link` the first rapid from where the tool was (after a tool change: from above its first point at the safe height); no acceleration, tool changes 0 s (docs/cam.md "Simulation timeline"). A lathe setup (two axes; live tools and the sub-spindle refused in words): `turning: true`, `machine_origin` null, moves at `[x radius, 0, z]` with kinds `rapid`, `line`, `arc`, `thread` and two more columns `rpm`, `per_rev` (null for a rapid), feeds per revolution timed at the spindle's speed of the move, events `reposition` (`to`, the tool change position) before each tool change and at the end, the turret's change `controller`. Refused without a machine or while an operation fails |
-| `cam_playback` | `setup`; `at` (`{done, fraction}`: the moves of the program cut and the share of the next; the end when left out); `session` (the one the caller has); `operations` (ids: some of the setup's, as `cam_post` takes them; a session of their own) and `start` (`earlier`, the default: from the stock the operations left out before the last one chosen leave, as Post takes them as cut; `raw`: from the raw stock), the first answer's `selection` `{operations, start, earlier, earlier_cut}`; `resolution`, `max_nodes`, `tolerance` as `cam_simulate` takes them; `per_mm` (a milling setup: the units a millimetre `heights` and `runs` are given in, 1 to 1000000; 1000, micrometres, when left out; `initial` is always in micrometres) | A new session (`session` left out, not the model's, or the design changed): `{session, full: true, setup, work, grid, moves, operations: [{id, name, first, moves}], initial, heights, part, remaining, rapid_cuts (with `index`, the move's in the program), loose_pieces (as `cam_simulate`'s, with `index`, the last move of the operation that frees the piece; not among `problems`, they hold no post), removed, keyframes: {count, interval, bytes}, at, tip}`; within it `{session, full: false, runs, at, tip}`, `runs` the nodes changed since its last answer (`0, -n` for unchanged). The stock is what a straight run to the place cuts, bit for bit; the session is built once (keyframes every 32 moves within 256 MB), reports progress and stops on cancel (docs/cam.md "Simulation playback"). A lathe setup (two axes, as `cam_timeline`): `turning: true`, `section` (the nodes' Z), `initial` and `heights` as `{inner, outer}` radii runs, `runs` the same way, `left`, `left_at`, `gouges`, `rapid_cuts` (`{message, operation, at}`), `zones` and `turret` per operation as `cam_simulate` gives them; the end is `cam_simulate`'s turned stock to the bit. Its `problems` are what the post gate checks ([CAM: the post gate](#cam-the-post-gate)) |
+| `cam_playback` | `setup`; `at` (`{done, fraction}`: the moves of the program cut and the share of the next; the end when left out); `session` (the one the caller has); `operations` (ids: some of the setup's, as `cam_post` takes them; a session of their own) and `start` (`earlier`, the default: from the stock the operations left out before the last one chosen leave, as Post takes them as cut; `raw`: from the raw stock), `after` (ids, as `cam_post`), the first answer's `selection` `{operations, start, earlier, earlier_cut}`; `resolution`, `max_nodes`, `tolerance` as `cam_simulate` takes them; `per_mm` (a milling setup: the units a millimetre `heights` and `runs` are given in, 1 to 1000000; 1000, micrometres, when left out; `initial` is always in micrometres) | A new session (`session` left out, not the model's, or the design changed): `{session, full: true, setup, work, grid, moves, operations: [{id, name, first, moves}], initial, heights, part, remaining, rapid_cuts (with `index`, the move's in the program), loose_pieces (as `cam_simulate`'s, with `index`, the last move of the operation that frees the piece; not among `problems`, they hold no post), removed, keyframes: {count, interval, bytes}, at, tip}`; within it `{session, full: false, runs, at, tip}`, `runs` the nodes changed since its last answer (`0, -n` for unchanged). The stock is what a straight run to the place cuts, bit for bit; the session is built once (keyframes every 32 moves within 256 MB), reports progress and stops on cancel (docs/cam.md "Simulation playback"). A lathe setup (two axes, as `cam_timeline`): `turning: true`, `section` (the nodes' Z), `initial` and `heights` as `{inner, outer}` radii runs, `runs` the same way, `left`, `left_at`, `gouges`, `rapid_cuts` (`{message, operation, at}`), `zones` and `turret` per operation as `cam_simulate` gives them; the end is `cam_simulate`'s turned stock to the bit. Its `problems` are what the post gate checks ([CAM: the post gate](#cam-the-post-gate)) |
 
 ### CAM: machines and the machine check
 
@@ -2374,7 +2413,12 @@ posts: [CAM: turning on a lathe](#cam-turning-on-a-lathe).
   `dialect` (or else the machine's `controller`) picks the post that
   writes its program.
 - **The milling machine check:** an assigned machine's spindle and feed
-  limits are checked for computed programs. With the setup's optional
+  limits are checked for computed programs. On a machine with a
+  `max_feed_z` a move that goes up or down faster is a finding too, a
+  ramp's or a helix's feed counted by its height over its length ("Contour 1:
+  a move goes up or down faster than the machine's maximum Z feed."); in
+  Simulate and Post Process it is a problem of the kind `feed`. The feeds are
+  never changed for it. With the setup's optional
   `placement` (`[x, y, z]`, the machine position of work zero in mm), the
   check also covers the travel and the keep-out zones. `cam_generate` and
   `cam_toolpaths` report `spatial_checks_skipped` for milling setups: true
@@ -2395,7 +2439,9 @@ posts: [CAM: turning on a lathe](#cam-turning-on-a-lathe).
   program with a failed operation.
 - **MitCad's example machines** (`library` `examples`, read-only):
   `haas-mini-mill-pre-ngc`, *Haas Mini Mill (pre-NGC)* on `haas_pre_ngc`,
-  version 1, no tools (`resources/cam/machines/haas-mini-mill-pre-ngc.json`).
+  version 1, no tools (`resources/cam/machines/haas-mini-mill-pre-ngc.json`),
+  `tormach-1100m`, *Tormach 1100M* on `linuxcnc`, and `twotrees-ttc6050`,
+  *TwoTrees TTC6050* on `twotrees_ttc6050`, each version 1 without tools.
   `cam_library` lists them after the user's and the project's machines,
   `cam_library_machine` gives one whole, and `cam_machine_from_library`
   copies one into the design (`as_id` as for the libraries, its `origin`
@@ -2512,6 +2558,43 @@ not in the program written as moves). Tests:
 `core/model-tests/cam/src/post_selection_2806_tests.rs`,
 `tools/ui-cam-post-operations-test.sh`.
 
+### CAM: Split output by tool
+
+`cam_post_split` plans a program of its own for each tool of a milling
+setup, for a machine whose tool is changed and its Z zero set
+between programs. It writes no G-code: each file is posted by `cam_post`
+with the `operations` and the `after` it gives.
+
+- **The answer**: `{setup, files: [{number, tool, operations, names,
+  after}]}`, the files in the order they run. `operations` are the ids of
+  the tool's operations in the setup's order, `names` their names, `after`
+  the ids of the operations in the files before it. A suppressed operation
+  is in no file and holds none back. With one tool the file has every
+  operation of the setup, so `cam_post` gives the whole program.
+- **The order**: that of each tool's first use, except that a file waits for
+  another one whose operations it depends on. No operation runs before one
+  it depends on by the rules of `cam_setup_sort_by_tool`: one that cuts
+  where it cuts, the one a rest machining follows, and nothing past manual
+  G-code or a rest machining of the previous operations.
+- **`after`** (`cam_post`, `cam_playback`; with `operations` only): the
+  operations that have run before the program, in place of the setup's
+  earlier ones. The program's name counts them and the check starts from
+  the stock they leave.
+- **Refused in words**: a lathe setup, an operation that fails, and a setup
+  for which no order works, with the operations named ("One program per
+  tool has no order that works: Small (T3) has to run after Drill 1 (T2),
+  as both cut in the same place; …").
+
+```json
+{"query": "cam_post_split", "setup": 1}
+{"query": "cam_post", "setup": 1, "operations": [3, 4], "after": [2]}
+```
+
+The app: **Split output by tool** in Post Process… (app/COMMANDS-3.md "The
+CNC group"). Code: `core/model-cam/src/document/cam/tool_split.rs`. Tests:
+`core/model-tests/cam/src/tool_split_8006_tests.rs`,
+`tools/ui-cam-post-split-test.sh`.
+
 ### CAM: the post gate
 
 `cam_post` takes `check` (true: a milling program is checked first as
@@ -2603,7 +2686,7 @@ these keys; each optional one is left out of the post when not used:
 | Field | Meaning |
 |---|---|
 | `preload` | Lines selecting the next tool ahead of its change ([CAM: the next tool selected ahead](#cam-the-next-tool-selected-ahead)): `{tool}`, `{name}`, `{name_q}`, `{length}`, `{diameter}` of the next tool. A new copy of LinuxCNC has `["T{tool}"]` and writes as the dialect; the other copies have none. A post without them writes no such line and refuses a setup's `preload_next_tool` `true` ("This post has no command for selecting the next tool ahead of its change."). The post editor's *Next tool* row (`camMyPostPreload`) |
-| `first_retract` | Lines (no values) of the move up before the first tool change: `["G53 G0 Z0"]` in a new copy of LinuxCNC (which writes no `G49`), Mach3 or Mach4. Empty or missing (the other copies): the move up to the safe height in the work offset. The post editor's *First move up* row (`camMyPostFirstRetract`) |
+| `first_retract` | Lines of the move up before the first tool change: `["G53 G0 Z0"]` in a new copy of LinuxCNC (which writes no `G49`), Mach3 or Mach4, `["G53 G0 Z{change_z}"]` in one of Centroid CNC12: the machine's `tool_change_z` (none: 0), refused on a line that does not start with `G53`. Empty or missing (the other copies): the move up to the safe height in the work offset. The post editor's *First move up* row (`camMyPostFirstRetract`) |
 | `first_retract_disabled` | `true`: no move at all before the first tool change, not even to the safe height. A post with it and `first_retract` lines is refused ("The post's first move up is disabled but has lines: clear its lines or turn Disabled off."). The post editor's *Disabled* beside *First move up* (`camMyPostFirstRetractDisabled`; the lines unavailable and not saved while it is ticked) |
 | `length_offset` | The tool length offset's lines. The post editor's *Tool length offset* (`camMyPostLengthOffset`) |
 | `offset_clearance` | A number, mm in the work offset: the height the tool length offset takes the tool to, filled into its lines as `{clearance}` in the program's units. After the first tool's length offset the program writes no move to the safe height: the first operation's first rapid goes across at that height, then down to its entry height. Later tool changes go up to the safe height. Refused: `{clearance}` in the length offset without the key ("A line of the post's tool length offset names a value in braces that this part does not have."), the key with no code line of the length offset naming `{clearance}` ("The post's length offset height is where its tool length offset takes the tool: name {clearance} in a code line of the tool length offset."), and `{clearance}` in any other part. The post editor's *Length offset height* (`camMyPostOffsetHeight`, mm; empty: none; anything but a number is refused in words before saving) |
@@ -2613,6 +2696,16 @@ these keys; each optional one is left out of the post when not used:
 | `millimeters_only` | `true`: a program in inches is refused ("This post takes programs in millimeters only: choose Millimeters as the program's units."). The post editor's *Programs in millimeters only* (`camMyPostMillimetersOnly`) |
 | `no_manual_change` | `true`: a program that needs another tool put in by hand after its start, or a tool a rack has no slot for, is refused ("This post cannot stop a program for a tool change by hand: post the operations of each tool as a program of their own."). The post editor's *No stop for a tool change by hand* (`camMyPostNoManualChange`) |
 | `flat_arcs` | `true`: an arc that also moves Z is written as short lines within the arc tolerance. The post editor's *Helix turns as short lines* (`camMyPostFlatArcs`) |
+| `no_tool_changer` | `true`: a machine whose `tool_changer` is not `manual` is refused. The post editor's *No tool changer* (`camMyPostNoToolChanger`) |
+| `no_dwell` | `true`: no dwell for the spindle's spin-up, whatever `dwell` holds, and a program with an operation that waits is refused. The post editor's *No dwell* (`camMyPostNoDwell`) |
+| `work_zero_end` | `true`: before `program_end` the tool goes across to X0 Y0 at the safe height, checked by `cam_post` ([CAM: TwoTrees TTC6050](#cam-twotrees-ttc6050)); a machine with a `park` is refused. The post editor's *End above the work zero* (`camMyPostWorkZeroEnd`) |
+| `drilling` | `{drill, dwell, peck, chip_break, ream, bore}` (G81, G82, G83, G73, G85, G89), each a list of up to two lines: the cycle at a hole (`"G83 X{x} Y{y} Z{z} R{retract} Q{peck} F{feed}"`; `{dwell}` in `dwell` and `bore`) and what a modal cycle writes at each later hole (none: its X and Y). A missing list: that cycle is written as moves. A post without the key (revision 1): MitCad's words. Refused: no `{z}`, `{feed}`, `{peck}` or `{dwell}` where the cycle has it ("The post's drilling cycle does not name {z}: without it the hole would be cut wrong."), `G80`, `G98` or `G99` (MitCad writes them), a comment. The post editor's *Drill (G81)* … *Bore with dwell (G89)* (`camMyPostDrill`, `camMyPostDrillDwell`, `camMyPostDrillPeck`, `camMyPostDrillChipBreak`, `camMyPostReam`, `camMyPostBore`) |
+| `tapping` | `{right, left, rigid_right, rigid_left, synchronised}`: the lines of a tapping by its hand, in a floating holder or with the operation's `rigid_tapping`, as `drilling`'s, with `{x}`, `{y}`, `{depth}` (the Z of the bottom), `{retract}`, `{pitch}`, `{dwell}`, `{feed}`, `{rpm}`; the word with `{dwell}` (`P{dwell}`) is left out without a dwell, and a line that joins `{dwell}` to another value or code is refused. Written in the post's `canned_cycles` style, with `none` a whole line per hole. `synchronised` `true`: rigid taps by `G33.1` (LinuxCNC), without rigid lines. A tap without lines is refused, and one that waits when its first line has no `{dwell}`. The post editor's *Tap (G84)*, *Left-hand tap (G74)*, *Rigid tap (G84)*, *Rigid left-hand tap (G74)*, *Rigid tapping by G33.1* (`camMyPostTapRight`, `camMyPostTapLeft`, `camMyPostRigidTapRight`, `camMyPostRigidTapLeft`, `camMyPostRigidTapG33`) |
+| `operation_start`, `operation_end` | Lines before an operation's first move (after its tool change, spindle and coolant) and after its last: `{operation}` (its name), `{operation_q}`, `{rpm}`, `{tool}`, `{name}`, `{name_q}`, `{length}`, `{diameter}`. A line that moves the tool (X, Y, Z, `G28`, `G30`, `G53`) is refused. The post editor's *Operation start* and *Operation end* (`camMyPostOperationStart`, `camMyPostOperationEnd`) |
+| `tapping_cycles` | `true`: a tapping `tapping` has no lines for is written as `G84`, left-hand `G74`, a rigid one with the pitch in `Q` on every hole's line. Read; a new copy has the lines, and the post editor writes them in its place (with `canned_cycles` other than `modal` the taps are then a whole line per hole, no longer one modal cycle: the same motion) |
+| `dwell_limits` | `[shortest, longest]` in seconds: a program that waits shorter or longer is refused. The post editor's *Dwell limits* (`camMyPostDwellLimits`) |
+| `offset_in_tool_numbers` | `true`: the tool length offset too is refused for a tool outside `tool_numbers`, after a change by a rack's lines as well. The post editor's *Length offset within the tool numbers* (`camMyPostOffsetInToolNumbers`) |
+| `work_offset_per_copy` | `true` (a new copy of Centroid CNC12): a pattern with `work_offsets` is written with each copy in its own work offset, as the dialect writes it. Without it such a pattern is refused ("A post of your own writes a toolpath pattern with shifted coordinates only: turn off the work offset per copy."). The post editor's *Work offset per copy* (`camMyPostWorkOffsetPerCopy`) |
 | `notices_mm`, `notices_inch` | Comment texts written before the header in a program in millimetres or in inches, even with comments off (Estlcam's units to set) |
 
 Refused in words when the post is put: a tool table or probing without its
@@ -2662,8 +2755,8 @@ back),
 `core/model-tests/cam/src/my_post_2838_tests.rs` (a mill through the api,
 the refusals with the controller kept, a design reopened
 with a newer post, the project's library),
-the Linux UI test
-`tools/ui-cam-post-compare-test.sh`.
+the Linux UI tests
+`tools/ui-cam-post-compare-test.sh` and `tools/ui-cam-post-editor-test.sh`.
 
 ### CAM: the next tool selected ahead
 
@@ -2838,6 +2931,91 @@ files `core/cam/src/post/golden/richauto_dsp-mm.cnc` and `-peck.cnc`,
 (`core/cam/src/my_post/tests.rs`),
 `core/model-tests/cam/src/richauto_6457_tests.rs` and
 `tools/ui-cam-richauto-test.sh`.
+
+### CAM: TwoTrees TTC6050
+
+The milling dialect `twotrees_ttc6050` (label *TwoTrees TTC6050
+GRBL_ESP32*, `.nc` files) writes for the TwoTrees TTC6050 router with its own
+firmware (docs/cam.md, *Post-processors*). `cam_dialects` lists it after the
+other milling dialects, and the example machine `twotrees-ttc6050` (`library`
+`examples`) has it as its `controller`:
+
+- The header `G17 G90`, `G21` or `G20`, `G54`; `M3 S`, `M5`, `M8` (flood),
+  `M9`; the tool as a comment, no `T`, `M6`, `M0` or `G4`, whatever the
+  machine's `spin_up_seconds`; no length offset, even with
+  `tool_length_offset` true (a comment says so).
+- The end: up to the safe height, `G0 X0 Y0`, `M30`.
+- `cam_post` checks that way back, with and without `check`: into the stock
+  or a fixture, or, with the setup's `placement`, out of the travel or into
+  a keep-out zone, it is refused ("The return to X0 Y0: …"), also with
+  `write_anyway`. Without `placement` the answer's `warnings` say that the
+  travel was not checked, and toolpaths that with X0 Y0 are longer than the
+  travel are refused.
+- Refused in words, with no text: a second tool (`cam_post`'s `operations`
+  posts a tool's operations), a `tool_changer` other than `manual`, an
+  operation with a dwell, a `work_offset` other than 1, a machine with a
+  `park`, a counter-clockwise spindle, mist coolant, air blast, a pattern's
+  work offset per copy, manual G-code.
+- `cam_my_post_template` copies it (*Save as My Post…*), with
+  `one_work_zero`, `no_manual_change`, `no_tool_changer`, `no_dwell` and
+  `work_zero_end` ([CAM: posts of your own](#cam-posts-of-your-own)).
+
+```json
+{"cmd": "cam_machine_from_library", "library": "examples", "id": "twotrees-ttc6050"}
+```
+
+Code: `core/cam/src/post/twotrees.rs`, `core/cam/src/post/limits.rs`,
+`core/model-cam/src/document/cam/work_zero_end.rs`. Tests:
+`core/cam/src/post/twotrees_tests.rs`,
+`core/model-tests/cam/src/twotrees_8002_tests.rs`.
+
+### CAM: Centroid CNC12
+
+The milling dialect `centroid` (label *Centroid CNC12 (Acorn)*, `.nc` files)
+writes for mills and routers on Centroid's CNC12 control (docs/cam.md,
+*Post-processors*). `cam_dialects` lists it last of the milling dialects; a
+milling machine's `controller`, a setup's `dialect` and `cam_post`'s
+`dialect` take it:
+
+- The header `G90 G94 G17 G40 G49 G80`, `G21` or `G20`, the work offset
+  (`G54` to `G59`, also per copy of a pattern); no `G91.1`; comments after a
+  semicolon; `M30` at the end.
+- `G53 G0 Z` to the machine's `tool_change_z` (none: 0) before every tool
+  change and at the end; `T M6` for a manual change and the controller's
+  changer alike, then `G43 H` unless `tool_length_offset` is false; across
+  first, then down.
+- `S M3`, `S M4`, `M5`, `M7` (mist), `M8` (flood), `M9`; `G4 P` in seconds.
+- With `canned_cycles` `G98 G81`, `G82 P`, `G83 Q`, `G73 Q` and `G80`;
+  without, the moves and `G4 P`.
+- Tapping always as `G84`, left-hand `G74`: `rigid_tapping` true with the
+  pitch in `Q` on every hole's line, false without `Q` and with the dwell in
+  `P`.
+- Refused in words: air blast; a tool numbered outside 1 to 200
+  ("Centroid CNC12 (Acorn) takes tools 1 to 200 (its tool library); give
+  *tool name* a number from 1 to 200."); a dwell outside 0.01 to 327.67
+  seconds ("*operation*: Centroid CNC12 (Acorn) waits 0.01 to 327.67 seconds
+  at a time. Change the operation's Dwelling Period.", or "… Change the
+  machine's Spin-Up Time."); a tap whose spindle turns the wrong way.
+- `cam_my_post_template` copies it (*Save as My Post…*), with
+  `first_retract` `["G53 G0 Z{change_z}"]`, `tool_numbers` `[1, 200]`,
+  `offset_in_tool_numbers`, `work_offset_per_copy`, `dwell_limits` and
+  `tapping` lines, the rigid ones
+  with `Q{pitch}` at every hole
+  ([CAM: posts of your own](#cam-posts-of-your-own)). As every post of your
+  own, the copy refuses a program with manual G-code; the dialect writes it.
+
+```json
+{"query": "cam_post", "setup": 1, "dialect": "centroid", "units": "inches"}
+```
+
+Code: `core/cam/src/post/centroid.rs` (`Centroid`), `core/cam/src/post/mod.rs`
+(`PostProcessor::rigid_tap_pitch`, `dwell_limits`),
+`core/cam/src/post/limits.rs`, `core/cam/src/my_post/mill.rs`
+(`template_of`). Tests: `core/cam/src/post/centroid_tests.rs`, the golden
+files `core/cam/src/post/golden/centroid-inch.nc` and `-peck.nc`,
+`every_copy_writes_as_its_dialect` (`core/cam/src/my_post/tests.rs`),
+`core/model-tests/cam/src/centroid_acorn_tests.rs` and
+`tools/ui-scripts/cam-machine-controllers.mitcad-ui` (the Controller list).
 
 ## CAM: turning on a lathe
 
@@ -4357,7 +4535,7 @@ after it the post's modes and work offset again (its header's lines, `G17
 G90 G94 G40 G80`, `G21`, `G64 P…`, `G54` on LinuxCNC), and the next
 operation from its tool change (`T… M6`, `G43`, the spindle, the coolant,
 the first move with every axis). Written by the LinuxCNC (LinuxCNC's
-rules), Haas, Mach3, Mach4, grbl, grblHAL, Carvera, Carvera Air and
+rules), Haas, Mach3, Mach4, Centroid CNC12, grbl, grblHAL, Carvera, Carvera Air and
 RepRapFirmware posts (Fanuc's rules); Estlcam, MillenniumOS and posts of
 your own refuse a program with blocks ("Estlcam does not write manual
 G-code here: take the manual blocks out, or post for another
@@ -6322,7 +6500,8 @@ holed prism; the input's edges get no p-curves).
 ## CAM: Trace
 
 `{"type": "trace", "sideways": "off" | "left" | "right", "axial_offset",
-"line_width", "one_way", "repeat", "preserve_order"}`, mills only: the tool
+"line_width", "one_way", "repeat", "preserve_order", "fade_in", "fade_out",
+"fade_shape": "linear" | "smooth"}`, mills only: the tool
 along lines, open or closed (docs/cam.md "Trace"). Every field may be left
 out: `sideways` is then `off` (the tool's center on the line), the others
 none and false.
@@ -6348,6 +6527,13 @@ none and false.
   `preserve_order` true: the lines in the order of the inputs.
 - `tangential_extension`: past both ends of an open line. `entry`: a plunge
   or a ramp, no helix. No `stepover`, `stock_to_leave`, `tabs` or `lead`.
+- `fade_in`, `fade_out` (lengths, 0 or more; none when left out) and
+  `fade_shape` (`linear`, the default, or `smooth`): an open line slopes from
+  `depths.top` down to its full depth over `fade_in` from the start it is
+  drawn from, and up again over `fade_out` at its end, measured along the
+  tool's way with the `tangential_extension`. Together longer than the line
+  they are made shorter by one factor; closed lines do not fade; the notes
+  tell both. `smooth` with a fade shorter than the line is deep is refused.
 - `cam_operation_auto` gives `trace_line_width`, `trace_axial_offset` and
   `trace_depth` (below the line) with the source `set` or `default`, and
   `bottom` with the source `lines`, or `lines_by_line` as `{min, max}` when
@@ -6452,8 +6638,8 @@ change and simulation (docs/cam.md "V-Carve", clearance tools).
   inside the outlines (`d tan(α/2) + t/2`) plus its `stock_to_leave`
   (the radial Allowance, 0 when left out). Its `stepover` spaces the
   loops (40 % of the end mill's flat width when left out),
-  `depths.step_down` is its Maximum Stepdown (the flutes or the diameter
-  when left out), `entry` its ramp or helix. A floor too narrow for it
+  `depths.step_down` is its Maximum Stepdown (the calculator's when left
+  out, or the flutes or the diameter without a stock material), `entry` its ramp or helix. A floor too narrow for it
   is left to the later tools and the V-bit; too narrow everywhere is
   refused ("The clearance tool is too large for every flat floor of the
   V-Carve: choose a smaller end mill, or set a deeper Flat Depth.").
@@ -6900,7 +7086,8 @@ The operation's `stepover` is a tenth of the diameter when left out,
 yet on the right of the travel), `depths.bottom` the lowest the tool goes
 where nothing is under it; `depths.step_down` is not used. Radial passes
 are all cut the same way, so the tool goes up to the retract height
-between them. The tool: a flat, ball or bull nose end mill. A center whose
+between them. The tool: a flat, ball or bull nose end mill or a tapered mill
+with a ball tip (its default stepover a tenth of the tip). A center whose
 point moves marks the toolpath out of date.
 
 ```json
@@ -7317,7 +7504,7 @@ it shares) that finishes shallow and steep surfaces in one go: loops or
 parallel passes on the shallow ones, passes of constant height round the
 steep ones.
 
-`{"type": "slope_finish", "areas", "slope", "overlap", "exclude_flats",
+`{"type": "slope_finish", "areas", "slope", "overlap", "exclude_flats", "contact_only",
 "slope_from", "slope_to", "cusp", "order", "by_depth", "spiral_steep",
 "shallow", "spiral_shallow", "angle", "both_ways",
 "no_engagement_feed", "avoid_clearance"}`:
@@ -7327,10 +7514,16 @@ steep ones.
 - `slope`: the angle between shallow and steep (degrees from the
   horizontal, 5 to 85); 30 when left out. A face at just this angle goes
   one way as a whole.
-- `overlap` (a length along the surface): how far each kind of pass runs
-  on past the border; three stepovers when left out.
+- `overlap` (a length along the surface): how far the passes run on past
+  the border; three stepovers when left out. The levels do not run on over
+  the top of a wall, but with `areas` `"steep"`.
 - `exclude_flats`: true leaves the level floors to Horizontal Finishing,
   and a note on the operation says so; left out they are cut too.
+- `contact_only`: true ends the passes at a sharp edge with nothing to cut
+  behind it: the boundary runs along the edge, or the face behind it is left
+  out (`exclude_flats`, `slope_from`, `slope_to`). The edge itself is still
+  finished. Left out the passes roll on over the edge as far as the boundary
+  and the `overlap` let them, as in designs from before.
 - `slope_from`, `slope_to`: only surfaces this steep are cut (degrees
   from the horizontal); 0 and 90 when left out. Refused unless the first
   is less than the second.
@@ -7649,3 +7842,189 @@ purpose:
   {"cmd": "cam_setup_edit", "setup": 1, "changes": {"stock_material": {"material": "aluminum_7075"}}}
 ]
 ```
+
+## CAM: Inlay
+
+`{"type": "inlay", "half": "pocket" | "piece", "pocket_depth",
+"bottom_gap", "surface_gap", "border_width", "walls": "sloping" |
+"straight", "side_clearance", "sharp_corner_angle", "tolerance",
+"flat_stepover", "preserve_order"}`, mills only ("An Inlay is cut on a
+mill."): the pocket or the piece of an inlay, both from the same closed
+outlines, each an operation in its own setup (docs/cam.md "Inlay").
+
+- Inputs: as a [V-Carve](#cam-v-carve)'s, typed text and whole sketches
+  too. The piece is cut from the outlines mirrored left to right (X) about
+  the middle of their bounds together: everything round them within those
+  bounds widened by `border_width`. It needs its areas at one height, or
+  `depths.top`.
+- `half` is `pocket` and `walls` `sloping` when left out.
+- Lengths: `pocket_depth` more than 0, needed to generate ("Set the Inlay's
+  Pocket Depth."); `bottom_gap` 0 or more and less than the Pocket Depth,
+  0.5 mm when left out; for a piece `surface_gap` more than 0, 2 mm, and
+  `border_width` more than 0, 10 mm; `side_clearance` 0 or more, 0.1 mm. A
+  pocket goes `pocket_depth` deep, a piece `pocket_depth − bottom_gap +
+  surface_gap`.
+- `sharp_corner_angle` (170 when left out), `tolerance` (0.01 mm) and
+  `flat_stepover` are the V-Carve's.
+- `depths.step_down` is the Maximum Stepdown from the material's surface.
+  A piece with sloping walls needs it ("An inlay piece is cut from solid
+  material: set its Maximum Stepdown."), a pocket is one pass without it,
+  and with straight walls it is the calculator's when left out.
+- No `depths.bottom` or `stock_to_leave` ("An Inlay has no Bottom or Stock
+  to Leave: its Pocket Depth and gaps set how deep it goes."); `stepover`
+  with straight walls only.
+- The tool: a V-Carve's with sloping walls, a flat end mill with straight
+  ones ("Straight walls of an Inlay need a flat end mill."). Straight walls
+  have every corner of both halves rounded to the tool's radius: use one
+  diameter for both.
+- Generate refuses a V-bit whose cone or flutes end before the whole depth
+  ("The V-bit's cone is 3 mm high and has to reach 3.5 mm deep: use a
+  larger V-bit or a smaller Pocket Depth or Surface Gap."), gaps narrower
+  than its flat tip, and outlines that cross, overlap or share an edge. The
+  setup then has no program, also not of its clearance tools alone.
+- A [V-Carve Clearance](#cam-v-carve-clearance) clears for an Inlay as for
+  a V-Carve: its `v_carve` is the Inlay's operation id.
+- `cam_operation_auto` gives `inlay_bottom_gap`, `inlay_surface_gap`,
+  `inlay_border_width` and `inlay_side_clearance` beside the V-Carve's
+  values.
+- A MitCad from before Inlay does not know this kind.
+
+```json
+[
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"kind": {"type": "inlay", "pocket_depth": 5}, "tool": 3, "inputs": [{"kind": "region", "sketch": "F7", "region": "r{t2}"}], "depths": {"top": 0, "step_down": 1}}},
+  {"cmd": "cam_operation_add", "setup": 2, "operation": {"kind": {"type": "inlay", "half": "piece", "pocket_depth": 5, "surface_gap": 1}, "tool": 3, "inputs": [{"kind": "region", "sketch": "F7", "region": "r{t2}"}], "depths": {"top": 0, "step_down": 1}}}
+]
+```
+
+Code: `core/cam/src/ops/inlay.rs`, `vcarve.rs` (`InlayFit`),
+`core/model-cam/src/document/cam/v_carve.rs`. Tests:
+`core/cam/src/ops/inlay_tests.rs`,
+`core/model-tests/cam/src/inlay_8015_tests.rs`.
+
+## CAM: Slot Feedrate
+
+On a Contour and a Pocket, in `cam_operation_add` and
+`cam_operation_edit`:
+
+- `slot_feedrate` (Slot Feedrate, a length per minute, more than zero: "The
+  Slot Feedrate must be more than 0."): the feed where the whole leading half
+  of the cutter is in material. Above the cutting feed it is the cutting feed.
+  Null or left out: every cut at the cutting feed, the toolpath and its
+  fingerprint as without the field.
+- `feed_reduction` (Feed Reduction): `slots_only` (left out) slows only those
+  cuts; `by_engagement` also those between: the cutting feed up to the
+  engagement of the operation's own stepover (`acos(1 - ae / r)`; a Contour,
+  which has none: of 40 % of the diameter), then down to the slot feedrate at
+  180°, in eight feeds with both ends, rounded down. Not kept without a slot
+  feedrate.
+
+The ordinary cuts and the links at the cutting feed are slowed. Plunges, ramps,
+helixes, a ramp down the contour and an explicit finish (the last of several
+finishing passes, or any wall pass with a `finish_feedrate`) keep their feeds.
+What counts as air is what is outside the setup's stock (a stock body's holes
+too) and what the operation itself has cut: not what earlier operations
+cut, nor another picked area of a Pocket. With a live tool on a lathe there is
+material everywhere the operation has not cut. The path is the same, its lines
+and arcs split where the feed changes; `cam_toolpaths`, `cam_timeline`,
+`cam_simulate`, the durations and the program have the feeds.
+
+Refused on the other operations: "Slot Feedrate is for contours and pockets."
+
+Tests: `core/model-tests/cam/src/slot_feed_8014_tests.rs`,
+`core/cam/src/ops/slot_feed_tests.rs`.
+
+## CAM: the Sanity Check
+
+`cam_sanity_check` gives a setup's report before its program is posted, as
+one HTML page with its pictures in it (docs/cam.md "Sanity Check"), and
+after posting compares the saved file with the program an earlier check
+reviewed. The design is unchanged, and no toolpath is generated.
+
+| Field | Meaning |
+|---|---|
+| `setup` | the setup |
+| `design`, `version`, `labels` | as `cam_setup_sheet`'s; `cam_setup_sheet_labels` lists the report's words too |
+| `resolution`, `max_nodes` | the stock's grid, as `cam_playback`'s |
+| `leftover`, `tolerance` | Simulate's Leftover Stock and Tolerance (mm); left out, the operations' stock to leave when they all leave the same (else 0), and 0.05 |
+| `reviewed` | the `reviewed` of an earlier answer: the program to compare with |
+| `posted` | the file saved since: `{file, text or error, dialect, label, units, operations, copies}`, `operations` and `copies` only when some were posted; `files` (how many) for a program split by tool |
+
+The answer is `{setup, title, html, passed, flags, compare, reviewed}`:
+
+- `flags`: `[{level, check, message, operation, name}]`, the gravest first.
+  `level` is `fail`, `look`, `unchecked` or `pass`; `check` is `setup`,
+  `toolpath` (one for each active operation), `program`, `coolant`,
+  `material`, `plunge`, `leftover` or `loose`; `operation` and `name` when it
+  is about one operation.
+- `passed`: every active operation is up to date and the program posts with
+  nothing the post gate holds it for. Only then it has `reviewed`, `{text,
+  setup, name, operations: [{id, name, copy}], dialect, label, units}`: the
+  exact program. The model keeps none of it; whoever asks does, and keeps
+  the one before when an answer has none.
+- `compare`: `{state}`: `not_posted`, `not_kept` (no `reviewed` given),
+  `files`, `unreadable`, `same` or `changed`; the last two with `changed`,
+  `removed`, `added`, `changes` (as `cam_post`'s `compare`), `complete` and
+  `choices` (of `dialect`, `units`, `operations`, `copies`, those that
+  differ).
+
+When an active operation is not up to date, or the setup has a problem of
+its own, what needs the whole program is `unchecked`; the coolants, the
+stock, the heights and the toolpaths that are up to date are still told. A
+turning setup has no plunges, leftover stock, loose pieces, heights or
+pictures: they are `unchecked`.
+
+Code: `core/model-cam/src/document/cam/sanity_check.rs`,
+`sanity_pictures.rs` and `sanity_compare.rs` beside it,
+`core/model-cam/src/cam/sanity_check.rs` (the query's fields). Tests:
+`core/model-tests/cam/src/setup_sheet_a9_tests.rs`,
+`core/model-tests/cam/src/sanity_check_8011_tests.rs`.
+
+## CAM: Texture
+
+`{"type": "texture", "min_depth", "max_depth", "min_length", "max_length",
+"max_overlap", "variation", "angle", "boundary_offset", "seed",
+"picked_curves", "follow_surface", "skip_air"}`, mills only ("A Texture is
+cut on a mill."): many short strokes of a ball end mill or a V-bit that
+scoop into the surface and out again (docs/cam.md "Texture"). The same
+operation gives the same moves each time and on every platform.
+
+- Inputs: level faces, regions, closed edges and curves, sketch texts and
+  whole sketches, filled with rows; none: the stock's outline. With
+  `picked_curves` the curves themselves, open or closed, each one stroke;
+  at least one is needed to generate.
+- Left out: `min_depth` 0.5 mm, `max_depth` 1.5 mm, `min_length` 10 mm,
+  `max_length` 30 mm, `max_overlap` 50 and `variation` 50 (percent),
+  `angle` 0 (degrees from the work's X), `boundary_offset` 0 mm, `seed` 1,
+  the three switches false. `stepover` is 40 % of the tool's diameter.
+- `max_overlap` is from 0 to less than 100, `variation` from 0 to 100,
+  `boundary_offset` 0 or more, `seed` a whole number from 0 to 4294967295.
+  A least value must not be more than its most, and `max_depth` at most
+  half of `min_length`.
+- `max_overlap`, `variation`, `angle`, `boundary_offset` and `stepover` are
+  the rows' and not used with `picked_curves`.
+- `follow_surface`: the depths go down from the bodies' surfaces, not from
+  `depths.top`, and faces of any shape can be inputs. It needs a body.
+- `skip_air`: strokes that would cut nothing of what the setup's earlier
+  operations left are left out; the others stay as they are.
+- No `depths.bottom` or `stock_to_leave` ("A Texture has no Bottom or Stock
+  to Leave: its Cut Depths set how deep it goes."), and no ramp or helix as
+  `entry`. `depths.step_down` is the deepest single pass, the calculator's
+  when left out: a deeper `max_depth` is refused.
+- The tool: a ball end mill, an engraving cutter or a chamfer mill.
+- `cam_operation_auto` gives each value as `texture_min_depth`,
+  `texture_max_depth`, `texture_min_length`, `texture_max_length`,
+  `texture_max_overlap`, `texture_variation`, `texture_angle` and
+  `texture_boundary_offset`.
+- A MitCad from before Texture does not know this kind.
+
+```json
+[
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"kind": {"type": "texture", "seed": 7}, "tool": 2}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"kind": {"type": "texture", "picked_curves": true, "min_depth": 1, "max_depth": 1}, "tool": 2, "inputs": [{"kind": "curves", "sketch": "F3", "curves": ["c1"]}]}}
+]
+```
+
+Code: `core/cam/src/ops/texture.rs`,
+`core/model-cam/src/document/cam/texture.rs`. Tests:
+`core/cam/src/ops/texture_tests.rs`,
+`core/model-tests/cam/src/texture_2036_tests.rs`.

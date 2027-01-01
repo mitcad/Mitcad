@@ -66,7 +66,7 @@ void crash_if_asked(const char* operation);
 
 // For tests of allocations that fail (mitcad#80): throws std::bad_alloc
 // when the environment variable MITCAD_TEST_OCCT_OUT_OF_MEMORY names this
-// operation ("extrude").
+// operation ("extrude") or step of one ("narrow face radius").
 void fail_allocation_if_asked(const char* operation);
 
 // For tests of allocations that fail inside OCCT (mitcad#132): when the
@@ -85,6 +85,25 @@ bool refusal_asked(const char* operation);
 // this thread's calls since failed_allocations_in_thread() (guard.hpp) was
 // `before`.
 void throw_if_allocation_failed(std::size_t before);
+
+// Tells what stops this thread's operations (note_failed_allocation) as it
+// ends that an allocation inside OCCT failed under this thread's calls since
+// failed_allocations_in_thread() was `before`, whichever way they ended.
+class FailedAllocationTold {
+public:
+  explicit FailedAllocationTold(std::size_t before) noexcept : m_before(before) {}
+  ~FailedAllocationTold();
+  // Counts a std::bad_alloc that ended the operation for this thread, as one of
+  // OCCT's is, where nothing failed under it was counted yet: the operation
+  // round this one then knows of it though a way round the failure catches the
+  // error (W-1027). It is not told here: this operation's error says it.
+  void count_uncounted() noexcept;
+  FailedAllocationTold(const FailedAllocationTold&) = delete;
+  FailedAllocationTold& operator=(const FailedAllocationTold&) = delete;
+
+private:
+  std::size_t m_before;
+};
 
 // An operation that catches OCCT's exceptions runs on this thread while it
 // lives: on Windows OCCT's handlers turn a fault into an exception only
@@ -134,8 +153,8 @@ void recoverable(Work& work) {
 // failed in it (the import stops on that). An allocation that
 // fails (OCCT's Standard_OutOfMemory, std::bad_alloc) is an error
 // "<operation>: out of memory" (mitcad#80; the model's
-// KernelError::OUT_OF_MEMORY): the operation's memory is freed as it
-// unwinds. So is one OCCT caught inside the operation (mitcad#132, its
+// KernelError::OUT_OF_MEMORY), counted for the thread: the operation's
+// memory is freed as it unwinds. So is one OCCT caught inside the operation (mitcad#132, its
 // checker reports the shape invalid instead), also in the jobs of OCCT's
 // thread pool the operation ran (guard.hpp's
 // failed_allocations_in_thread). With the input check on, the shapes it
@@ -146,6 +165,7 @@ auto run(const char* operation, Operation&& op) -> decltype(op()) {
   const CheckedOperation check(operation);
   const OperationScope scope;
   const std::size_t failed = failed_allocations_in_thread();
+  FailedAllocationTold told(failed);
   using Result = decltype(op());
   try {
     OCC_CATCH_SIGNALS
@@ -191,6 +211,7 @@ auto run(const char* operation, Operation&& op) -> decltype(op()) {
   } catch (const Standard_OutOfMemory&) {
     throw std::runtime_error(std::string(operation) + ": out of memory");
   } catch (const std::bad_alloc&) {
+    told.count_uncounted();
     throw std::runtime_error(std::string(operation) + ": out of memory");
   } catch (const Standard_Failure& failure) {
     if (failed_allocations_in_thread() != failed) {
@@ -200,6 +221,88 @@ auto run(const char* operation, Operation&& op) -> decltype(op()) {
     }
     throw_if_cancelled();
     throw std::runtime_error(std::string(operation) + ": " + failure.what());
+  }
+}
+
+// While it lives, the process's count of failed allocations (guard.hpp's
+// failed_allocations) stays as it was: a step runs whose own failures may be
+// taken out of it (done_without_failed_allocation). A failure of other work
+// meanwhile counts once no such step runs, and at once beside one whose thread
+// was asked to stop as it began or since (cancel_source): that one's result is
+// dropped, and its own failures may then count too (W-1035).
+class ApartFromCount {
+public:
+  ApartFromCount() noexcept;
+  ~ApartFromCount();
+  ApartFromCount(const ApartFromCount&) = delete;
+  ApartFromCount& operator=(const ApartFromCount&) = delete;
+
+  // Takes the failed allocations since failed_allocations_in_thread() was
+  // `before` out of this thread's count and the process's: no command is
+  // refused for them.
+  void forget(std::size_t before) noexcept;
+};
+
+// Runs `step`, an optional one whose caller goes on with what it had before
+// it, such as the join of faces on one surface (W-1024: a design was refused
+// because one of its joins asked for more memory than there is). False where
+// an allocation failed in it, also one that OCCT caught inside: what the step
+// made must be dropped then, as a part of it may be missing. Any other
+// failure, and a cancel, is thrown on.
+template <class Step>
+bool done_without_failed_allocation(Step&& step) {
+  ApartFromCount apart;
+  const std::size_t before = failed_allocations_in_thread();
+  const auto lost = [&apart, before] {
+    if (failed_allocations_in_thread() == before) {
+      return false;
+    }
+    apart.forget(before);
+    return true;
+  };
+  try {
+    // (A crash in the step comes back to here and not past `apart`.)
+    OCC_CATCH_SIGNALS
+    step();
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const std::bad_alloc&) {
+    lost();
+    return false;
+  } catch (...) {
+    if (lost()) {
+      return false;
+    }
+    throw;
+  }
+  return !lost();
+}
+
+// Runs `whole`, a feature's operation whose own steps lie round the kernel's
+// (each of those a run() of its own): the choice of a way, the checks of the
+// result, its warnings (W-1024). Those catch Standard_Failure as "nothing
+// found", so a failed allocation in one of them would pass for a clean
+// result: the operation fails "<operation>: out of memory" where any failed
+// under it that was not forgotten, whatever it gave or threw.
+template <class Whole>
+auto run_whole(const char* operation, Whole&& whole) -> decltype(whole()) {
+  const std::size_t before = failed_allocations_in_thread();
+  const auto out_of_memory = [operation] {
+    return std::runtime_error(std::string(operation) + ": out of memory");
+  };
+  try {
+    auto result = whole();
+    if (failed_allocations_in_thread() != before) {
+      throw out_of_memory();
+    }
+    return result;
+  } catch (const std::bad_alloc&) {
+    throw out_of_memory();
+  } catch (...) {
+    if (failed_allocations_in_thread() != before) {
+      throw out_of_memory();
+    }
+    throw;
   }
 }
 
@@ -343,6 +446,11 @@ public:
   void failed_so_far(const std::string& failure) const noexcept override {
     if (m_outer != nullptr) {
       m_outer->failed_so_far(failure);
+    }
+  }
+  void allocation_failed() const noexcept override {
+    if (m_outer != nullptr) {
+      m_outer->allocation_failed();
     }
   }
   bool outer_cancelled() const noexcept { return m_outer != nullptr && m_outer->cancel_requested(); }
@@ -628,14 +736,30 @@ struct ChecksWhereChanged {
 };
 ChecksWhereChanged checks_where_changed();
 
-// The vertices of a shape whose tolerance is inflated: above 1 mm and ten
+// Which vertices are meant, by a vertex's place and tolerance (all, when empty).
+using VertexChoice = std::function<bool(const gp_Pnt&, double)>;
+// The vertices of a shape whose tolerance is inflated: over `above` (mm) and ten
 // times what the vertex's edges need (how far the vertex lies from their
 // curves' and p-curves' ends, or the edges' own tolerances) (mitcad#235: a
 // rounding left a corner's vertex a tolerance of 481 mm where its edge ends
 // 0.12 mm from it, and OCCT's booleans then took the vertex for touching
 // most of the body). With `tighten`, each such tolerance is set to what its
-// edges need, in place: only on a shape of one's own (a working copy).
-int inflated_vertices(const TopoDS_Shape& shape, bool tighten);
+// edges need, in place: only on a shape of one's own (a working copy). A vertex
+// that stands at several places of the shape counts once and keeps what any of
+// them needs. With `only`, those it takes.
+int inflated_vertices(const TopoDS_Shape& shape, bool tighten, double above = 1.0,
+                      const VertexChoice& only = VertexChoice());
+// Whether a vertex at `at` of this tolerance reaches to within `reach` of
+// `edges`, into the band that a dressup of them changes.
+bool vertex_reaches_band(const gp_Pnt& at, double tolerance, const TopoDS_Shape& edges, double reach);
+// The width up to which a vertex hides nothing from a dressup's searches.
+inline constexpr double kWideVertex = 1.0e-3;
+// The largest tolerance of the vertices that reach into the band within `reach`
+// of `edges`, by which a dressup of them measures there: a vertex 0.4 mm wide at
+// a rib's top is no measure for the rib's foot beside the rim rounded with 1
+// (mitcad#8056). Where no vertex of the shape is wider than kWideVertex, the
+// largest of all, unmeasured.
+double widest_vertex_near(const TopoDS_Shape& shape, const TopoDS_Shape& edges, double reach);
 
 // The vertices of a shape whose tolerance is more than ten times what the
 // vertex's edges need (as inflated_vertices says) and at least as wide as a

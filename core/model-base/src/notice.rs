@@ -138,6 +138,13 @@ pub enum NoticePlace {
     Joint {
         feature: String,
     },
+    /// A straight line between two points (mitcad#8031: a side of the
+    /// outline an offset is refused for). On the wire `{"kind": "segment",
+    /// "from": [x, y, z], "to": [x, y, z]}`.
+    Segment {
+        from: [f64; 3],
+        to: [f64; 3],
+    },
 }
 
 // (Coordinates are finite numbers: a place equals itself.)
@@ -167,6 +174,11 @@ impl NoticePlace {
 
     pub fn point(at: [f64; 3]) -> Self {
         Self::Point { at }
+    }
+
+    /// The straight line from `from` to `to`.
+    pub fn segment(from: [f64; 3], to: [f64; 3]) -> Self {
+        Self::Segment { from, to }
     }
 
     /// A region of a sketch by its key, the sketch not known yet.
@@ -206,6 +218,7 @@ impl NoticePlace {
             | Self::Vertex { name, .. }
             | Self::Region { name, .. } => Some(name),
             Self::Point { .. }
+            | Self::Segment { .. }
             | Self::Box { .. }
             | Self::Occurrence { .. }
             | Self::Joint { .. } => None,
@@ -219,6 +232,7 @@ impl NoticePlace {
                 body.as_deref()
             }
             Self::Point { .. }
+            | Self::Segment { .. }
             | Self::Box { .. }
             | Self::Region { .. }
             | Self::Occurrence { .. }
@@ -254,6 +268,7 @@ impl NoticePlace {
             }
             Self::Region { sketch, .. } => sketch.is_none() && other.sketch().is_some(),
             Self::Point { .. }
+            | Self::Segment { .. }
             | Self::Box { .. }
             | Self::Occurrence { .. }
             | Self::Joint { .. } => false,
@@ -273,6 +288,7 @@ impl NoticePlace {
                 }
             }
             Self::Point { .. }
+            | Self::Segment { .. }
             | Self::Box { .. }
             | Self::Region { .. }
             | Self::Occurrence { .. }
@@ -746,7 +762,9 @@ pub fn about_place(place: NoticePlace, inner: &str) -> String {
         NoticePlace::Edge { .. } => "edge",
         NoticePlace::Vertex { .. } => "vertex",
         NoticePlace::Region { .. } => "region",
-        NoticePlace::Point { .. } | NoticePlace::Box { .. } => "place",
+        NoticePlace::Point { .. } | NoticePlace::Segment { .. } | NoticePlace::Box { .. } => {
+            "place"
+        }
         NoticePlace::Occurrence { .. } => "occurrence",
         NoticePlace::Joint { .. } => "joint",
     };
@@ -1511,6 +1529,9 @@ const AFTER_CHANGE: &str = " after a change in ";
 /// of an edge on a piece numbered otherwise (`renamed::warning`,
 /// mitcad#7261).
 const AFTER_JOINED: &str = " after an earlier change joined its pieces";
+/// [`AFTER_JOINED`] as the person reads it of an edge or a vertex
+/// ([`found_pieces_text`]), which has no pieces of its own.
+const AFTER_JOINED_FACE: &str = " after an earlier change joined the pieces of its face";
 const AFTER_RENUMBERED: &str = " after an earlier change renumbered the pieces of its face";
 const FOUND_AGAIN: &str = " found again";
 /// What follows a reference's name in the error of a tie
@@ -1540,7 +1561,10 @@ pub fn found_after(rest: &str) -> Option<(&str, FoundAfter<'_>)> {
     if let Some((found, name)) = rest.split_once(AFTER_CHANGE) {
         return Some((found, FoundAfter::Change(name)));
     }
-    if let Some(found) = rest.strip_suffix(AFTER_JOINED) {
+    if let Some(found) = rest
+        .strip_suffix(AFTER_JOINED)
+        .or_else(|| rest.strip_suffix(AFTER_JOINED_FACE))
+    {
         return Some((found, FoundAfter::Joined));
     }
     rest.strip_suffix(AFTER_RENUMBERED)
@@ -1662,9 +1686,9 @@ fn found_again_after(
     })
 }
 
-/// `count` faces whose pieces an earlier change joined, or edges on pieces
-/// an earlier change numbered otherwise (mitcad#7261): which change it was
-/// is not known, so no sketch is named. The second sentence as
+/// `count` references an earlier change joined the pieces of or numbered the
+/// pieces of otherwise (mitcad#7261, W-768): which change it was is not known,
+/// so no sketch is named. The second sentence as
 /// [`found_again_text`]'s. None for a kind that is not found so.
 fn found_pieces_text(kind: NamedKind, count: usize, after: FoundAfter<'_>) -> Option<String> {
     Some(match (kind, after, count == 1) {
@@ -1679,6 +1703,18 @@ fn found_pieces_text(kind: NamedKind, count: usize, after: FoundAfter<'_>) -> Op
         }
         (NamedKind::Edge, FoundAfter::Renumbered, false) => format!(
             "{count} edges found again after an earlier change renumbered the pieces of their faces. MitCad used the edges it found in their place; Auto Fix in the feature's context menu writes them into the feature and clears this warning"
+        ),
+        (NamedKind::Edge, FoundAfter::Joined, true) => {
+            "an edge found again after an earlier change joined the pieces of its face. MitCad used the edge it found in its place; Auto Fix in the feature's context menu writes that edge into the feature and clears this warning".to_owned()
+        }
+        (NamedKind::Edge, FoundAfter::Joined, false) => format!(
+            "{count} edges found again after an earlier change joined the pieces of their faces. MitCad used the edges it found in their place; Auto Fix in the feature's context menu writes them into the feature and clears this warning"
+        ),
+        (NamedKind::Vertex, FoundAfter::Joined, true) => {
+            "a vertex found again after an earlier change joined the pieces of its face. MitCad used the vertex it found in its place; Auto Fix in the feature's context menu writes that vertex into the feature and clears this warning".to_owned()
+        }
+        (NamedKind::Vertex, FoundAfter::Joined, false) => format!(
+            "{count} vertices found again after an earlier change joined the pieces of their faces. MitCad used the vertices it found in their place; Auto Fix in the feature's context menu writes them into the feature and clears this warning"
         ),
         _ => return None,
     })
@@ -2739,6 +2775,26 @@ mod tests {
             assert!(notice.message.ends_with(" and clears this warning"));
             assert_user_text(&notice.message);
         }
+        // Edges and vertices whose faces a join merged (W-768).
+        let joined = |kind: &str, stored: &str, found: &str| {
+            Notice::warning(format!(
+                "{kind} {stored} found as {found} after an earlier change joined its pieces"
+            ))
+            .with_target("F5")
+        };
+        let merged = merge_found_again(vec![
+            joined("edge", "E{F2:a#0|F2:b}", "E{F2:a|F2:b}#0"),
+            joined("vertex", "V{F2:a#0|F2:b|F2:c}", "V{F2:a|F2:b|F2:c}"),
+            joined("edge", "E{F2:a#1|F2:b}", "E{F2:a|F2:b}#1"),
+        ]);
+        let messages: Vec<&str> = merged.iter().map(|n| said(&n.message)).collect();
+        assert_eq!(
+            messages,
+            [
+                "2 edges found again after an earlier change joined the pieces of their faces",
+                "a vertex found again after an earlier change joined the pieces of its face",
+            ]
+        );
         // A loft's section before it stays.
         let (text, _) = plain_message(
             "section 2: face F2:side(c1)#0 found as F2:side(c1) after an earlier change joined \

@@ -88,6 +88,25 @@ pub enum GuardedWork {
 /// the memory a boolean takes between two measurements.
 pub const MEMORY_LOW: f64 = 0.85;
 
+/// Below this share of the tightest limit the memory is ample: an allocation
+/// that failed all the same was one request beyond any memory, or one the
+/// kernel made wrongly, and not the memory's end (mitcad#8181: an open was
+/// refused at 1.7 GiB of 223.0 GiB). The imports look ahead from the same
+/// share on (`mitcad-import-base`).
+pub const MEMORY_AMPLE: f64 = 0.5;
+
+/// What must be left now ([`MemoryReading::left_now`]), in bytes, for the
+/// memory to be ample where the system raises its limit while it is asked:
+/// with less, an allocation can fail while the system could still give it.
+pub const MEMORY_AMPLE_NOW: u64 = 1 << 30;
+
+/// Whether the memory at `reading` is ample ([`MEMORY_AMPLE`],
+/// [`MEMORY_AMPLE_NOW`]), so that a failed allocation says nothing of it.
+fn ample(reading: &MemoryReading) -> bool {
+    let short_now = reading.left_now.is_some_and(|now| now < MEMORY_AMPLE_NOW);
+    reading.share < MEMORY_AMPLE && !short_now
+}
+
 /// How often the guard measures the process while a command computes.
 /// A boolean of many B-spline faces (mitcad#1493: a plate and 38 flattened
 /// spheres in one join) grew by about 6 GiB a second, every thread of
@@ -135,24 +154,79 @@ pub fn refusal_ahead(reading: &MemoryReading, failed_before: u64, growth: f64) -
     refusal_for(GuardedWork::Command, reading, failed_before, growth)
 }
 
+/// The cause of a refusal for an allocation in the kernel that failed.
+const ALLOCATION_FAILED: &str = " (an allocation in the geometry kernel failed)";
+
 /// [`refusal_ahead`] in the words for `work`: a modelling command's, or a
-/// file's import's (mitcad#2032).
+/// file's import's (mitcad#2032). The count of failed allocations is the
+/// process's, and any that failed since is a reason, also with ample memory
+/// and also one of other work: nothing tells every one of the command's own,
+/// and a result that lacks something is not kept unseen (W-1032). Only those of
+/// the join of faces on one surface, whose body stands without it, are not in
+/// the count (mitcad#8181, `geometry::failed_allocations`).
 pub fn refusal_for(
     work: GuardedWork,
     reading: &MemoryReading,
     failed_before: u64,
     growth: f64,
 ) -> Option<String> {
-    let cause = if reading.failed_allocations > failed_before {
-        " (an allocation in the geometry kernel failed)"
-    } else if reading.share >= MEMORY_LOW {
+    if reading.failed_allocations > failed_before {
+        return Some(refusal_of_failed_allocation(work, reading));
+    }
+    let cause = if reading.share >= MEMORY_LOW {
         ""
     } else if grows_out(reading, growth) {
         " (growing too fast to go on)"
     } else {
         return None;
     };
-    Some(match work {
+    Some(refusal_words(work, cause, reading))
+}
+
+/// The error of a command under which a kernel operation ran out of memory
+/// at `reading`: with ample memory it says that the memory is not short, as
+/// closing designs would not help (mitcad#8181), else that it ran out.
+pub fn refusal_of_failed_allocation(work: GuardedWork, reading: &MemoryReading) -> String {
+    if !ample(reading) {
+        return refusal_words(work, ALLOCATION_FAILED, reading);
+    }
+    match work {
+        GuardedWork::Command => format!(
+            "the operation was stopped because the geometry kernel could not get the memory that \
+             one step asked for, at {}. The system is not short of memory: the step itself asked \
+             for too much. The document is as it was before the command. Send the design with \
+             Help › Send Feedback so that this can be repaired",
+            reading.text
+        ),
+        GuardedWork::Import => format!(
+            "the file could not be imported because the geometry kernel could not get the memory \
+             that one step asked for, at {}. The system is not short of memory: the step itself \
+             asked for too much. The design is as it was before the import. Send the file with \
+             Help › Send Feedback so that this can be repaired",
+            reading.text
+        ),
+        GuardedWork::Sketch => format!(
+            "the operation was stopped because the geometry kernel could not get the memory that \
+             one step asked for, at {}. The system is not short of memory: the step itself asked \
+             for too much. The sketch and the document are as they were before the command. Send \
+             the design with Help › Send Feedback so that this can be repaired",
+            reading.text
+        ),
+        GuardedWork::Open | GuardedWork::LargeOpen => format!(
+            "opening the design was stopped because the geometry kernel could not get the memory \
+             that one step of the design asked for, at {}. The system is not short of memory: \
+             the step itself asked for too much, and closing other designs does not help. The \
+             open designs are as they were. Send the design with Help › Send Feedback so that \
+             this can be repaired",
+            reading.text
+        ),
+    }
+}
+
+/// The error of `work` stopped at `reading` for `cause`, in brackets or
+/// empty.
+fn refusal_words(work: GuardedWork, cause: &str, reading: &MemoryReading) -> String {
+    match work {
         GuardedWork::Command => format!(
             "the operation ran out of memory{cause} at {} and was stopped before the system would \
              end the process; the document is as it was before the command. Do the work in \
@@ -186,7 +260,7 @@ pub fn refusal_for(
              save your work and restart MitCad, then try again",
             reading.text
         ),
-    })
+    }
 }
 
 /// The error of a command refused before it started, at `reading` taken
@@ -310,7 +384,10 @@ impl MemoryGrowth {
 /// thread of the guard's own; once the memory runs low, or grows so fast
 /// that it would within [`MEMORY_AHEAD`] ([`refusal_ahead`]), the monitor
 /// is cancelled with the reason, and `f`'s
-/// computation fails at its next check. The guard stops measuring when
+/// computation fails at its next check. One of `f`'s own kernel operations
+/// that runs out of memory cancels it at once
+/// ([`RecomputeMonitor::refuse_failed_allocations`], mitcad#8181). The guard
+/// stops measuring when
 /// `f` returns or the monitor is cancelled otherwise (by the user).
 pub fn guarded<T>(
     monitor: &Arc<RecomputeMonitor>,
@@ -341,6 +418,9 @@ pub fn guarded_for<T>(
         monitor.cancel_because(&reason);
         return f();
     }
+    // One of the command's own operations that runs out of memory stops it
+    // at once, whatever the memory is (mitcad#8181).
+    monitor.refuse_failed_allocations(Some(refusal_of_failed_allocation(work, &first)));
     let (done, finished) = mpsc::channel::<()>();
     let watched = Arc::clone(monitor);
     let mut growth = MemoryGrowth::default();
@@ -367,6 +447,8 @@ pub fn guarded_for<T>(
                 if refuse(&watched, work, &reading, failed_before, rate) {
                     break;
                 }
+                watched
+                    .refuse_failed_allocations(Some(refusal_of_failed_allocation(work, &reading)));
             }
         });
     // (Without the thread, the command runs as it did without a guard.)
@@ -375,6 +457,7 @@ pub fn guarded_for<T>(
     if let Ok(watch) = watch {
         let _ = watch.join();
     }
+    monitor.refuse_failed_allocations(None);
     result
 }
 
@@ -740,31 +823,108 @@ mod tests {
         assert!(calls.load(Ordering::SeqCst) >= 3);
     }
 
-    /// An allocation in the kernel that fails while the command computes
-    /// stops it, whatever the share.
-    #[test]
-    fn refused_after_a_failed_allocation() {
+    /// The readings of a refused open (mitcad#8181): 1.7 GiB of 223.0 GiB,
+    /// `left_now` MiB of it at once.
+    fn logged(failed_allocations: u64, left_now: u64) -> MemoryReading {
+        MemoryReading {
+            share: 1.7 / 223.0,
+            held: 1.7 / 223.0,
+            left: Some(226_611 * MIB),
+            left_now: Some(left_now * MIB),
+            text: "1.7 GiB of 223.0 GiB (memory the system can commit)".to_owned(),
+            failed_allocations,
+        }
+    }
+
+    /// Runs `f` as an open's command whose first reading is `before`, the
+    /// others `during`, once the guard has judged two of those, or stopped
+    /// it. Its reason, if it was stopped.
+    fn opened(
+        before: MemoryReading,
+        during: MemoryReading,
+        f: impl FnOnce(&Arc<RecomputeMonitor>),
+    ) -> Option<String> {
         let monitor = Arc::new(RecomputeMonitor::new());
         let calls = Arc::new(AtomicUsize::new(0));
         let counted = Arc::clone(&calls);
         let measure = move || {
-            let n = counted.fetch_add(1, Ordering::SeqCst);
-            // Two failed before the command, a third during it.
-            reading(0.1, if n >= 1 { 3 } else { 2 })
-        };
-        let stopped = guarded(&monitor, measure, || {
-            let start = Instant::now();
-            while !monitor.is_cancelled() && start.elapsed() < Duration::from_secs(30) {
-                std::thread::sleep(Duration::from_millis(5));
+            if counted.fetch_add(1, Ordering::SeqCst) == 0 {
+                before.clone()
+            } else {
+                during.clone()
             }
-            monitor.is_cancelled()
+        };
+        guarded_for(&monitor, GuardedWork::Open, measure, || {
+            let start = Instant::now();
+            while !monitor.is_cancelled()
+                && calls.load(Ordering::SeqCst) < 4
+                && start.elapsed() < Duration::from_secs(30)
+            {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            f(&monitor);
         });
-        assert!(stopped);
+        assert_eq!(monitor.is_cancelled(), monitor.cancel_reason().is_some());
+        monitor.cancel_reason()
+    }
+
+    /// An allocation that failed in the process while a command computes
+    /// (mitcad#8181: a design's open refused for one with 35.4 GiB left at
+    /// once). With ample memory any stops it all the same (W-1032), in words that
+    /// do not blame the memory; one of the command's own operations, also in a
+    /// part of its monitor, does so at once.
+    /// With little left at once, or much of the limit in use, any stops it
+    /// as low memory.
+    #[test]
+    fn a_failed_allocation_stops_the_command_in_words_for_what_is_left() {
+        const LEFT: u64 = 36_250;
+        assert_eq!(opened(logged(2, LEFT), logged(2, LEFT), |_| ()), None);
+        let any = opened(logged(2, LEFT), logged(3, LEFT), |_| ()).expect("any failure");
+
+        let own = opened(logged(2, LEFT), logged(2, LEFT), |monitor| {
+            let part = RecomputeMonitor::within(vec![Arc::clone(monitor)], None);
+            assert!(!monitor.refused_for_allocation());
+            assert!(part.allocation_failed());
+            assert!(monitor.is_cancelled() && part.refused_for_allocation());
+        })
+        .expect("the command's own");
+        assert_eq!(any, own);
         assert!(
-            monitor
-                .cancel_reason()
-                .is_some_and(|r| r.contains("an allocation in the geometry kernel failed"))
+            own.starts_with("opening the design was stopped because the geometry kernel"),
+            "{own}"
         );
+        assert!(own.contains("at 1.7 GiB of 223.0 GiB"), "{own}");
+        assert!(own.contains("The system is not short of memory"), "{own}");
+        assert!(!own.contains("in use before"), "{own}");
+
+        let half = MemoryReading {
+            left: None,
+            left_now: None,
+            ..reading(0.6, 3)
+        };
+        for (before, during) in [
+            (logged(2, 300), logged(3, 300)),
+            (
+                MemoryReading {
+                    failed_allocations: 2,
+                    ..half.clone()
+                },
+                half,
+            ),
+        ] {
+            let low = opened(before, during, |_| ()).expect("low memory");
+            assert!(
+                low.starts_with(
+                    "opening the design ran out of memory (an allocation in the geometry kernel \
+                     failed) at "
+                ),
+                "{low}"
+            );
+        }
+
+        // Outside a guard nothing is stopped.
+        let monitor = RecomputeMonitor::new();
+        assert!(!monitor.allocation_failed() && !monitor.is_cancelled());
     }
 
     /// The user's cancel takes no reason; a monitor within another has

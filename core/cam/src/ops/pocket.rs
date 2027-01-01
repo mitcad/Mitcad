@@ -17,6 +17,8 @@
 //! last one: the middle is cleared too. The walls and islands keep the
 //! tool's outside radius (and the stock to leave) whatever its end.
 
+use std::ops::Range;
+
 use cavalier_contours::core::math::Vector2;
 use cavalier_contours::polyline::{PlineSource, Polyline};
 use cavalier_contours::shape_algorithms::Shape;
@@ -26,9 +28,12 @@ use super::adaptive::{Adaptive, adaptive_pocket_in};
 use super::contour::{FinishingPasses, FinishingStepdowns, finer_levels, shape_loops};
 use super::entry::{Entry, EntrySpace, enter};
 use super::path::{self, Path};
+use super::slot_feed;
 use super::{Depths, Direction, Heights, check_mill};
 use crate::CamError;
 use crate::geom::{Contour, POS_EPS, Region};
+use crate::ops::adaptive::engagement_of_depth;
+use crate::ops::slot_feed::SlotFeed;
 use crate::tool::{Cutting, Tool, ToolShape, fmt_mm};
 use crate::toolpath::{PathBuilder, Toolpath};
 
@@ -113,6 +118,10 @@ pub struct PocketFinishing {
     /// there out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub predrill: Vec<[f64; 2]>,
+    /// Slot Feedrate and Feed Reduction of the offset loops (mitcad#8014):
+    /// slower where the cutter is buried. Adaptive clearing has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot_feed: Option<SlotFeed>,
 }
 
 fn is_zero(v: &f64) -> bool {
@@ -142,6 +151,12 @@ impl PocketFinishing {
         }
         Ok((f.passes, f.stepover))
     }
+
+    /// Whether the walls' last pass is a finish asked for, and not the last
+    /// roughing loop, whatever its feed.
+    pub(crate) fn finishes_walls(&self) -> bool {
+        self.finishing.is_some() || self.finish_feed.is_some()
+    }
 }
 
 impl PocketOp {
@@ -149,6 +164,28 @@ impl PocketOp {
     /// of the width the tool's end cuts flat.
     pub fn stepover_for(&self, tool: &Tool) -> f64 {
         self.stepover_across(tool.flat_width())
+    }
+
+    /// `path` with its moves `ordinary` slowed in slots
+    /// ([`PocketFinishing::slot_feed`]), the full feed up to the engagement
+    /// of `stepover`.
+    pub(crate) fn slowed(
+        &self,
+        path: Toolpath,
+        ordinary: &[Range<usize>],
+        tool: &Tool,
+        levels: &[f64],
+        stepover: f64,
+    ) -> Result<Toolpath, CamError> {
+        let radius = slot_feed::radius_at(tool, slot_feed::least_depth(self.depths.top, levels));
+        slot_feed::slowed(
+            path,
+            ordinary,
+            self.finish.slot_feed.as_ref(),
+            self.cutting.feed,
+            radius,
+            engagement_of_depth(stepover, radius),
+        )
     }
 
     /// The distance between loops spaced for a floor `width` wide under
@@ -677,6 +714,8 @@ pub(crate) fn pocket_in(op: &PocketOp, tool: &Tool, room: Room) -> Result<Toolpa
     };
     let mut b = PathBuilder::new();
     let mut entered = false;
+    // The cuts and links at the cutting feed that are no finish.
+    let mut ordinary = Vec::new();
     for (li, group) in steps {
         crate::stop::check()?;
         let z = levels[li];
@@ -702,7 +741,9 @@ pub(crate) fn pocket_in(op: &PocketOp, tool: &Tool, room: Room) -> Result<Toolpa
                     gap <= stepover * 2.0 + POS_EPS && link_inside(&allowed, [h[0], h[1]], start)
                 });
             if linked {
+                let from = b.len();
                 b.line([start[0], start[1], z], feed);
+                ordinary.push(from..b.len());
             } else {
                 // Up and over, then down by the entry (a straight plunge
                 // needs a center-cutting end mill; a ramp runs along the
@@ -731,7 +772,9 @@ pub(crate) fn pocket_in(op: &PocketOp, tool: &Tool, room: Room) -> Result<Toolpa
             // A wall's loop (the last finishing pass, or the last loop
             // without them) at the finish feed, twice round with Repeat
             // Finishing Pass and on past its start by the overlap.
-            if (l.offset - wall).abs() < 1e-9 {
+            let from = b.len();
+            let at_the_wall = (l.offset - wall).abs() < 1e-9;
+            if at_the_wall {
                 let f = &op.finish;
                 let at_wall = f.finish_feed.unwrap_or(feed);
                 if f.repeat_finishing || f.finishing_overlap > 1e-9 {
@@ -751,12 +794,15 @@ pub(crate) fn pocket_in(op: &PocketOp, tool: &Tool, room: Room) -> Result<Toolpa
             } else {
                 b.follow(&c, z, feed);
             }
+            if !(at_the_wall && op.finish.finishes_walls()) {
+                ordinary.push(from..b.len());
+            }
             first = false;
         }
     }
     let end = b.at().expect("the tool is placed");
     b.rapid([end[0], end[1], op.heights.clearance]);
-    Ok(b.finish())
+    op.slowed(b.finish(), &ordinary, tool, &levels, stepover)
 }
 
 /// Several pockets of one operation cut level by level (Order

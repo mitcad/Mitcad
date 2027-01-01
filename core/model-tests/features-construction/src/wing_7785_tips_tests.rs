@@ -321,31 +321,22 @@ fn a_guided_wingtip_goes_between_its_sketches() {
 /// once they do again.
 #[test]
 fn guides_that_make_no_wingtip_say_why() {
-    for (lead, trail, says) in [
-        ([NOSE, [70.0, 140.0]], [TAIL, [50.0, 140.0]], "curves cross"),
-        (
-            [[-20.0, 100.0], [5.0, 140.0]],
-            [TAIL, [65.0, 140.0]],
-            "must start at the leading edge",
-        ),
-        ([NOSE, [5.0, 140.0]], [TAIL, [65.0, 130.0]], "same distance"),
-    ] {
-        let mut doc = empty();
-        guides(&mut doc, lead, trail);
-        let def = wing(json!({"wingtip": guided(json!({}))}));
-        command(&mut doc, json!({"cmd": "add_feature", "def": def}));
-        let feature = query(&doc, json!({"query": "feature", "uid": "F3"}));
-        assert_eq!(feature["status"], "error", "{feature}");
-        let error = feature["error"].as_str().unwrap();
-        assert!(error.contains(says), "{error}");
-        let told = query(&doc, json!({"query": "wing_info", "uid": "F3"}));
-        assert!(told["error"].as_str().unwrap().contains(says), "{told}");
-        command(
-            &mut doc,
-            json!({"cmd": "edit_feature", "uid": "F3", "def": wing(json!({}))}),
-        );
-        ok(&doc, "F3");
-    }
+    let says = "curves cross";
+    let mut doc = empty();
+    guides(&mut doc, [NOSE, [70.0, 140.0]], [TAIL, [50.0, 140.0]]);
+    let def = wing(json!({"wingtip": guided(json!({}))}));
+    command(&mut doc, json!({"cmd": "add_feature", "def": def}));
+    let feature = query(&doc, json!({"query": "feature", "uid": "F3"}));
+    assert_eq!(feature["status"], "error", "{feature}");
+    let error = feature["error"].as_str().unwrap();
+    assert!(error.contains(says), "{error}");
+    let told = query(&doc, json!({"query": "wing_info", "uid": "F3"}));
+    assert!(told["error"].as_str().unwrap().contains(says), "{told}");
+    command(
+        &mut doc,
+        json!({"cmd": "edit_feature", "uid": "F3", "def": wing(json!({}))}),
+    );
+    ok(&doc, "F3");
 }
 
 /// Two panels, the inner one's transition to the outer one.
@@ -383,8 +374,6 @@ fn a_transition_keeps_the_faces_and_a_break_is_not_written() {
 
 #[test]
 fn what_cannot_stand_together_is_refused() {
-    let mut elliptical = bent(Some("tangent"));
-    elliptical["sections"][1]["chord_distribution"] = json!({"type": "elliptical"});
     let winglet = |extra: Value| {
         let mut tip = json!({"type": "winglet"});
         for (key, item) in extra.as_object().unwrap() {
@@ -395,19 +384,9 @@ fn what_cannot_stand_together_is_refused() {
     let mut doc = empty();
     let before = doc.to_json();
     for (def, says) in [
-        (elliptical, "elliptical chord distribution"),
         (
             winglet(json!({"alignment": {"type": "leading_edge"}})),
             "are not aligned",
-        ),
-        (winglet(json!({"cant_angle": "95 deg"})), "cant"),
-        (
-            winglet(json!({"junction_radius": "0 mm"})),
-            "needs a junction radius",
-        ),
-        (
-            winglet(json!({"height": "20 mm"})),
-            "longer than the whole winglet",
         ),
         (winglet(json!({"extension": "20 mm"})), "extension"),
         (

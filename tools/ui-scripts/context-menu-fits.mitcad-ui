@@ -6,13 +6,14 @@
 # right-clicked in the view, so that the menu is the body's, not its
 # face's) each open in one column inside the screen (expect-popup-fits:
 # every entry at one left edge, the menu's frame within the screen).
-# The body's analyses are in Inspect ▸, Measure and Add Comment beside it
+# The body's analyses are in Inspect ▸, Measure and Add To-do beside it
 # (Interference first: the linked design placed twice enables it,
 # mitcad#2685);
 # the component's Show All Sketches and Hide All Sketches in Sketches ▸,
 # Assembly Pose and Pose Component… in Pose ▸, Move Up and Move Down in
 # Order ▸, what the view draws and picks of it in In the View ▸
-# (mitcad#7392: Show All, Including Nested came to the top level). The menu
+# (mitcad#7392: Show All, Including Nested came to the top level), what it is
+# saved to a file as in Save As ▸ (W-864: Remove Component came). The menu
 # of a linked component (Bracket:1, mitcad#5640) fits too, its own entries
 # in Link ▸. Both have at most 36 rows (docs/ui-reference/menus.md).
 #
@@ -32,7 +33,10 @@ wait-log '^Context menu: '
 expect-log '^Context menu Sketches: Show All Sketches [|] Hide All Sketches$'
 expect-log '^Context menu Pose: Assembly Pose [|] Pose Component…$'
 expect-log '^Context menu Order: Move Up [|] Move Down$'
-expect-log '^Context menu In the View: Show When… [|] Transparent [|] Selectable [|] Hide Origins$'
+expect-log '^Context menu In the View: Show When… [|] Transparent [|] Individual Opacity… [|] Selectable [|] Hide Origins$'
+expect-log '^Context menu Save As: Save Component as Design… [|] Save as Single Body… [|] Save as Fixture…$'
+expect-log '^Context menu: .*[|] Create Drawing… [|] Save As [|]'
+expect-log '^Context menu: .*[|] Delete [|] Remove Component [|]'
 expect-log '^Context menu: .*[|] Sketches [|] Show All, Including Nested [|]'
 expect-log '^Context menu: .*[|] Pose [|]'
 expect-no-log '^Context menu: .*Show All Sketches'
@@ -49,7 +53,8 @@ expect-selection 0 0
 mark
 context-menu-logged '^Browser Root/Bracket:1 at ' keep-open
 wait-log '^Context menu: '
-expect-log '^Context menu Link: Show as Envelope… [|] Show All as Envelope… [|] Show in Full [|] Update Link [|] Update All Links [|] Choose Linked Parts…$'
+expect-log '^Context menu Link: Show as Envelope… [|] Show All as Envelope… [|] Show in Full [|] Read Notebook… [|] Update Link [|] Update All Links [|] Choose Linked Parts…$'
+expect-log '^Context menu Save As: Save as Single Body… [|] Save as Fixture…$'
 expect-log '^Context menu: .*[|] Edit Options… [|] Link [|]'
 expect-no-log '^Context menu: .*(Envelope|Show in Full|Update Link|Choose Linked Parts)'
 expect-popup-fits 36
@@ -82,7 +87,7 @@ click-logged '^Body F2[.]b0 at ' right
 wait-log '^Context menu: '
 expect-selection 1 0
 expect-log '^Context menu Inspect: Interference [|] Manufacturing Check [|] Draft Analysis [|] .*Check Geometry'
-expect-log '^Context menu: .*[|] Inspect [|] Add Comment [|]'
+expect-log '^Context menu: .*[|] Inspect [|] Add To-do [|]'
 expect-no-log '^Context menu: .*Zebra'
 expect-popup-fits
 key Escape

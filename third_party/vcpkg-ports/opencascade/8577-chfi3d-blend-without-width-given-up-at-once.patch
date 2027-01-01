@@ -1,0 +1,153 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Blends: a piece without any width is given up at once, not after millions of places on it were
+asked for a normal (W-577). No result changes.
+
+The case: a chain of edges where a tube, an end tube of the same radius and the sphere that
+closes the tube meet, rounded with 1 and 3 (cli.fillet_sharp_spot_chain_reported.simplified).
+Past the chain's ends the walk goes on where the two faces' surfaces run into one another: both
+contacts are one point there, at the same parameters on both, and the blend approximated from
+them has no width. Of the test's 72 s four such pieces took 61.
+
+The cause: ChFi3d_Builder::StoreData orients the blend by its normal against the face's, at the
+middle of its length, and where one of the two vanishes at 1/3, 1/4, 1/5, ... of it until the step
+is below the tolerance reached in 2D. With 7.4 and 1.3e-6 that is 5.6 million places, with up to
+two values of the blend, one of the contact and one of the face at each. Then the piece is given
+up, as it had to be from the first place on.
+
+Now, where the blend's normal vanishes at a place, after the first, third, seventh and so on, the
+part from the blend's start up to that place is asked whether it can have a normal at all: the
+product of the bounds of its two derivatives, from the poles, weights and knots
+(ChFi3d_DerivativeBound, ChFi3d_HasNoNormal, new). All places still to come lie in that part. If
+the product is within the limit that the normals are measured with, none of them would be taken,
+and the piece is given up there. The bound is never below the true value, so a piece that has a
+normal at any of the places is oriented by the same place as before. Where the bound does not
+tell, the next places are asked as before.
+
+No tolerance is new. A part shorter than ten times Precision::PConfusion is not looked at: the
+surface is not cut that near to its start.
+
+With the walk traced, the line that says so names the number of places asked.
+
+It needs 2228 and 0200 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/patches/8577-chfi3d-blend-without-width-given-up-at-once.md.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+@@ -2536,6 +2536,74 @@
+   return StoreData(Data, approx, lin, S1, S2, Or, false, false, false, false);
+ }
+ 
++//=======================================================================
++// function : ChFi3d_DerivativeBound
++// purpose  : (W-577) No first derivative along one parameter of the B-spline
++//            surface with these poles is longer: along U where OnU, else along V.
++//            With the weighted poles A and the weights w, S' = (A' - w' S) / w. That is
++//            a mean, by the basis functions one degree lower, of
++//            Degree / (t(i + Degree) - t(i)) * (w(i) (P(i) - P(i-1)) + (w(i) - w(i-1)) (P(i-1) - S)),
++//            divided by w, and S lies in the box round the poles.
++//=======================================================================
++static double ChFi3d_DerivativeBound(const occ::handle<Geom_BSplineSurface>& S, const bool OnU)
++{
++  const NCollection_Array2<gp_Pnt>& aPoles   = S->Poles();
++  const NCollection_Array2<double>* aWeights = S->Weights();
++  const NCollection_Array1<double>& aKnots   = OnU ? S->UKnotSequence() : S->VKnotSequence();
++  const int                         aDegree  = OnU ? S->UDegree() : S->VDegree();
++  const int                         aNb      = OnU ? S->NbUPoles() : S->NbVPoles();
++  const int                         aNbSide  = OnU ? S->NbVPoles() : S->NbUPoles();
++
++  gp_XYZ aLow = aPoles(1, 1).XYZ(), aHigh = aLow;
++  double aLeast = aWeights == nullptr ? 1. : (*aWeights)(1, 1);
++  for (int i = 1; i <= S->NbUPoles(); i++)
++  {
++    for (int j = 1; j <= S->NbVPoles(); j++)
++    {
++      for (int k = 1; k <= 3; k++)
++      {
++        aLow.SetCoord(k, std::min(aLow.Coord(k), aPoles(i, j).Coord(k)));
++        aHigh.SetCoord(k, std::max(aHigh.Coord(k), aPoles(i, j).Coord(k)));
++      }
++      if (aWeights != nullptr)
++      {
++        aLeast = std::min(aLeast, (*aWeights)(i, j));
++      }
++    }
++  }
++  const double aBox = (aHigh - aLow).Modulus();
++
++  double aMost = 0.;
++  for (int i = 2; i <= aNb; i++)
++  {
++    const double aSpan = aKnots(i + aDegree) - aKnots(i);
++    for (int j = 1; j <= aNbSide; j++)
++    {
++      const gp_Pnt& P  = OnU ? aPoles(i, j) : aPoles(j, i);
++      const gp_Pnt& P0 = OnU ? aPoles(i - 1, j) : aPoles(j, i - 1);
++      const double  w  = aWeights == nullptr ? 1. : (OnU ? (*aWeights)(i, j) : (*aWeights)(j, i));
++      const double  w0 = aWeights == nullptr ? 1. : (OnU ? (*aWeights)(i - 1, j) : (*aWeights)(j, i - 1));
++      aMost            = std::max(aMost, (w * P.Distance(P0) + std::abs(w - w0) * aBox) / aSpan);
++    }
++  }
++  return aDegree * aMost / aLeast;
++}
++
++//=======================================================================
++// function : ChFi3d_HasNoNormal
++// purpose  : (W-577) Whether the cross product of the blend's derivatives is
++//            nowhere longer than Tol from its start in V up to V: told by the
++//            bounds of the two over that part. False says nothing.
++//=======================================================================
++static bool ChFi3d_HasNoNormal(const occ::handle<Geom_BSplineSurface>& S, const double V, const double Tol)
++{
++  double aU1, aU2, aV1, aV2;
++  S->Bounds(aU1, aU2, aV1, aV2);
++  const occ::handle<Geom_BSplineSurface> aPart = occ::down_cast<Geom_BSplineSurface>(S->Copy());
++  aPart->Segment(aU1, aU2, aV1, V);
++  return ChFi3d_DerivativeBound(aPart, true) * ChFi3d_DerivativeBound(aPart, false) <= Tol;
++}
++
+ //=======================================================================
+ // function : StoreData
+ // purpose  : Copy of an approximation result in SurfData.
+@@ -2949,23 +3017,31 @@
+ 
+     if (Du1.Magnitude() <= aVanish || Du2.Magnitude() <= aVanish)
+     {
+-      aDenom++;
+-
+-      if (std::abs(aDeltav) <= tolget2d)
++      // (A blend without width, as along a line in which its two faces touch, has no
++      // normal anywhere, and all further places lie nearer to its start: where none up
++      // to here can have one, they are not asked one by one, millions of them down to
++      // tolget2d. Looked for after 1, 3, 7, ... places, W-577.)
++      const bool isNowhere = Du2.Magnitude() <= aVanish && (aDenom & (aDenom - 1)) == 0
++                             && aDeltav > 10. * Precision::PConfusion()
++                             && ChFi3d_HasNoNormal(Surf, aParam, aVanish);
++      aDenom++;
++
++      if (isNowhere || std::abs(aDeltav) <= tolget2d)
+       {
+         if (ChFi3d_TracingWalkOnFaces())
+         {
+           std::fprintf(stderr,
+                        "fillet walk: no orientation of the piece from w %.9g to %.9g: normals %.6g (face) and "
+-                       "%.6g (blend) at v %.9g within %.6g (3d %.6g, 2d %.6g)\n",
++                       "%.6g (blend) at v %.9g within %.6g (3d %.6g, 2d %.6g), %d places asked\n",
+                        lin->Point(1).Parameter(),
+                        lin->Point(lin->NbPoints()).Parameter(),
+                        Du1.Magnitude(),
+                        Du2.Magnitude(),
+                        aParam,
+                        aVanish,
+                        tolget3d,
+-                       tolget2d);
++                       tolget2d,
++                       aDenom - 2);
+         }
+         return false;
+       }

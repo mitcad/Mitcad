@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: MIT
+# The preview of a long spring whose wire takes the display meshing longer than
+# a preview waits (mitcad#8169), on closed-spring-8169.json, the limit for a
+# preview's face put at 0.05 s:
+#   1. Coil1 edited to a wider diameter: the picture before stays as it is,
+#      without a warning, until the refinement has the wire, with no input
+#      given; then the wider spring is drawn shaded.
+#   2. A diameter not seen before (none from the previews' cache) and OK at
+#      once: the wire is there too.
+# Run by tools/ui-closed-spring-8169-test.sh.
+wait-idle 120
+expect-viewport
+command view.fit
+wait-idle 60
+mark
+dblclick-logged '^Timeline Coil1 at '
+wait-log '^Editing F1 with Coil$' 30
+wait-log '^Preview Coil: ok' 120
+wait-idle 120
+capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-before.png'
+
+# 1. Waiting, with no input.
+mark
+hold-model-display true
+set-env MITCAD_TEST_DISPLAY_FACE_SECONDS 0.05
+type-in '^Panel Coil input diameter at ' '32 mm'
+wait-log '^Preview Coil: the last complete result stays until its faces are drawn$' 120
+wait-log '^Preview Coil: refining the display meshes of [0-9]+ bodies$' 30
+expect-view-image-now '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-before.png' same 2000
+expect-no-log-now '^Panel Coil message box: (warning|error): '
+hold-model-display false
+wait-log '^Preview Coil: the faces left out are drawn$' 120
+wait-idle 60
+expect-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-before.png' changed
+expect-no-log '^Panel Coil message box: (warning|error): '
+
+# 2. OK at once.
+mark
+type-in '^Panel Coil input diameter at ' '30 mm'
+wait-log '^Preview Coil: the last complete result stays until its faces are drawn$' 120
+key-now Return
+wait-log '^Edited F1$' 120
+wait-idle 120
+expect-drawn-looks 1
+mark
+command inspect.measure
+wait-log '^Pick places:' 30
+click-pick 'face F1[.]b0/F1:side0'
+wait-log ': 1 face [[]face F1:side0' 30
+wait-idle 30
+expect-no-log '^View highlight faces without a mesh left unfilled: '
+expect-never 'given up after [0-9.]+ s each [(]final tier[)]|\[hang watchdog\]|TestDriver: FAIL'

@@ -8,10 +8,10 @@
 #   2. Plane1 is a rectangle over the 200 x 10 side face, 220 x 30 with
 #      its margin, where the face is (10 mm off it); Plane2 over the small
 #      face is small, 16 x 16.
-#   3. Plane1 selected: a drag of a corner handle stores its size, which
-#      the drawing takes (a square of that size), one undo step.
-#   4. The handle's context menu, Reset Size: the fitted rectangle again,
-#      one undo step; Undo brings the size back.
+#   3. Plane1 selected: a drag of a corner handle stores its width and its
+#      height, which the drawing takes (mitcad#8084), one undo step.
+#   4. The handle's context menu, Reset Size and Position: the fitted
+#      rectangle again, one undo step; Undo brings the size back.
 # The drawn extents are read from the model's datum query (`drawn`) and
 # the view's log ("Datum F3 drawn 220 x 30 mm (fitted)").
 # Run by tools/ui-construction-size-test.sh (Linux).
@@ -54,22 +54,23 @@ wait-idle
 capture-undo-depth before_resize
 mark
 drag-from '^Datum handle F3 corner [1-4] at ' 40 30
-wait-log '^Datum handle F3 resized to [0-9.]+ mm$'
+wait-log '^Datum handle F3 resized to [0-9.]+ x [0-9.]+ mm$'
 wait-idle
-capture dragged '^Datum handle F3 resized to ([0-9.]+) mm$'
-capture-model-number stored '{"query":"datum","uid":"F3"}' display_size
-expect-near ${stored} ${dragged} 0 0.000001
-capture-model-number square '{"query":"datum","uid":"F3"}' drawn.rect.height
-expect-near ${square} ${dragged} 0 0.000001
+capture dragged_width '^Datum handle F3 resized to ([0-9.]+) x '
+capture dragged_height '^Datum handle F3 resized to [0-9.]+ x ([0-9.]+) mm$'
+capture-model-number stored '{"query":"datum","uid":"F3"}' drawn.rect.width
+expect-near ${stored} ${dragged_width} 0 0.000001
+capture-model-number stored_height '{"query":"datum","uid":"F3"}' drawn.rect.height
+expect-near ${stored_height} ${dragged_height} 0 0.000001
 wait-log '^Datum F3 drawn [0-9.e+]+ x [0-9.e+]+ mm \(display_size\)$'
 wait-log '^Datum handle F3 corner [1-4] at '
 expect-undo-depth ${before_resize} 1
 wait-idle
 
-# 4. Reset Size: fitted again.
+# 4. Reset Size and Position: fitted again.
 mark
-context-menu-logged '^Datum handle F3 corner [1-4] at ' 'Reset Size'
-wait-log '^Context menu: Reset Size$'
+context-menu-logged '^Datum handle F3 corner [1-4] at ' 'Reset Size and Position'
+wait-log '^Context menu: Reset Size and Position$'
 wait-log '^Datum handle F3 size reset$'
 wait-log '^Datum F3 drawn 220 x 30 mm \(fitted\)$'
 wait-idle
@@ -78,6 +79,6 @@ expect-near ${reset_width} 220 0 0.001
 expect-undo-depth ${before_resize} 2
 mark
 key ctrl+z
-wait-log '^Undo: Resize Plane1$'
+wait-log '^Undo: Reset Size and Position Plane1$'
 wait-log '^Datum F3 drawn [0-9.e+]+ x [0-9.e+]+ mm \(display_size\)$'
 wait-idle

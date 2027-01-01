@@ -1073,9 +1073,11 @@ impl<K: Kernel> Document<K> {
             .collect()
     }
 
-    /// The bodies at the marker without the references.
+    /// The bodies at the marker that the whole design counts: without the
+    /// references and without what a Remove Component step took out
+    /// ([`Document::live_bodies`]).
     pub fn physical_bodies(&self) -> Vec<BodyView<'_, K::Shape>> {
-        let mut bodies = self.bodies();
+        let mut bodies = self.live_bodies();
         bodies.retain(|body| !self.is_reference_body(body.uid));
         bodies
     }

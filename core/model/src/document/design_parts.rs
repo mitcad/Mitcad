@@ -126,7 +126,7 @@ pub(super) fn part_joints<K: Kernel>(
     }
     let result = document.recompute_linked(state, file)?;
     let names = super::display_names(state, &result);
-    let assembly = state.assembly.at_placements(&result.placements);
+    let assembly = state.placed_assembly(&result.placements);
     let placement = |o: OccurrenceUid| {
         result
             .placements

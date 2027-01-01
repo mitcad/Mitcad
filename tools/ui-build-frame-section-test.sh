@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/BuildCommands.cpp app/build/BuildModel.cpp app/build/BuildCatalog.cpp
+# check-all sources: app/commands/BuildCommands.cpp app/build/BuildModel.cpp app/build/BuildParts.cpp app/build/BuildCatalog.cpp
 # check-all sources: app/framework/CommandSession.cpp app/framework/Command.hpp app/OcctViewer.cpp
 # check-all sources: core/model/src/build core/model-build core/model-api/src/build.rs
 # check-all sources: tools/ui-scripts/build-frame-section.mitcad-ui tools/ui-scripts/build-frame-section.json

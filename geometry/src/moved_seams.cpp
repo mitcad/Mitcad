@@ -1259,6 +1259,7 @@ ShapePtr seams_moved_from_lone_edges(const Shape& body) {
   int found = 0;
   try {
     OCC_CATCH_SIGNALS
+    fail_occt_allocation_if_asked("seam move");
     for (int f = 0; f < body.face_count(); ++f) {
       const TopoDS_Face face = TopoDS::Face(body.face(f).Oriented(TopAbs_FORWARD));
       const std::optional<Round> round = round_of(face);

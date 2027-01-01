@@ -1,0 +1,247 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+The foot of a post, or of a wall, blended where two or more ribs lower than the
+blend run into it (W-289).
+
+A round post of radius 10 on a plate, a rib 4 wide and 1 high running into it on
+each side, the post's foot rounded or chamfered by 1.5. It was not built. With one
+rib 7963 rolls the blend on over it. With two the foot is two contours, one from
+each rib to the other.
+
+The cause: ChFi3d_JoinAcrossNotches took over a rib only the two ends of one contour
+(aOverRib). The ends of two on one face it leaves where the edges are concave (6219): a
+wall's foot chamfered over low ribs (4672) had become invalid when they were joined.
+
+Now it takes the ends of two contours too. Nothing in the join over a rib depends on
+there being one. The last join closes the ring, as with two rims round a disc (7893).
+Every contact then lies in the period of the post's face, on both contours.
+
+What made 4672's wall invalid: the contact of each stretch's chamfer on the wall runs on
+over the ribs, so the two are one blend, and RemoveCoincidentStripes drops one of them.
+A dropped stripe stays in the builder's list, and the join gave the other an end that was
+never built. The join is now told which stripes are dropped, and leaves those over a rib.
+(A rounding is not dropped there. It is joined, and was not built before.)
+
+A second fault came to light with four ribs, the post's seam between two of them: two of
+the four contours were dropped, though they lie elsewhere on the foot. sameContact takes a
+contact's range on the other's line from the smaller to the larger of its ends' parameters.
+For a contact that runs over the start of a closed line that is the rest of the line. The
+end now lies a period on there (runsOverStart). A contact that does not run over the start
+is compared as before.
+
+Limits, none new: those of 7963, for each rib. At a rib that is not lower than the blend the
+two contours end, beside other ribs that are.
+
+It needs 7963, 7893 and 8294 before it, and 8288 for chamfers.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8289.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -1358,20 +1358,39 @@
+   }
+   double       d1 = 0., d2 = 0., d3 = 0., d4 = 0.;
+   const double ua1 = projectOn(CA, A->Vertex(true, onA).Point(), d1);
+-  const double ua2 = projectOn(CA, A->Vertex(false, onA).Point(), d2);
+-  const double ub1 = projectOn(CB, B->Vertex(true, onB).Point(), d3);
+-  const double ub2 = projectOn(CB, B->Vertex(false, onB).Point(), d4);
++  double       ua2 = projectOn(CA, A->Vertex(false, onA).Point(), d2);
++  const double ub1 = projectOn(CB, B->Vertex(true, onB).Point(), d3);
++  double       ub2 = projectOn(CB, B->Vertex(false, onB).Point(), d4);
+   if (std::max(std::max(d1, d2), std::max(d3, d4)) > Tol)
+   {
+     return false;
+   }
++  // (W-289) A contact that runs over the start of its closed line ends a period
++  // on: by the parameters of its ends alone it was the rest of that line, and a
++  // blend elsewhere on the same post's foot was dropped as lying on it.
++  const auto runsOverStart = [](const occ::handle<Geom_Curve>& C, const ChFiDS_FaceInterference& I, const double u1,
++                                double& u2) {
++    const bool isUp = I.LastParameter() > I.FirstParameter();
++    if (!C->IsPeriodic() || (isUp ? u2 >= u1 - Precision::PConfusion() : u2 <= u1 + Precision::PConfusion()))
++    {
++      return false;
++    }
++    u2 += isUp ? C->Period() : -C->Period();
++    return true;
++  };
++  const bool   isOverStart = runsOverStart(CA, IA, ua1, ua2);
++  runsOverStart(CB, IB, ub1, ub2);
+   const double lo = std::min(ua1, ua2), hi = std::max(ua1, ua2);
+   const double slack = 1.e-6 * (hi - lo) + Precision::PConfusion();
+   for (int i = 0; i <= 4; i++)
+   {
+     const gp_Pnt P = CB->Value(ub1 + (ub2 - ub1) * i / 4.);
+     double       d = 0.;
+-    const double u = projectOn(CA, P, d);
++    double       u = projectOn(CA, P, d);
++    if (isOverStart)
++    {
++      u = ElCLib::InPeriod(u, lo - slack, lo - slack + CA->Period());
++    }
+     if (d > Tol || u < lo - slack || u > hi + slack)
+     {
+       return false;
+@@ -15794,7 +15813,8 @@
+   if (done)
+   {
+     // Blends of two ends meeting over a notch of their face's rim.
+-    ChFi3d_JoinAcrossNotches(DStr, myListStripe, myEFMap, tolapp3d, tol2d, &myEVIMap);
++    // (With the stripes dropped, whose blends lie on others, W-289.)
++    ChFi3d_JoinAcrossNotches(DStr, myListStripe, myEFMap, tolapp3d, tol2d, &myEVIMap, &myDroppedStripes);
+     // (The joins stop between their ends at a user break, mitcad#5376.)
+     if (aStopped())
+     {
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+@@ -841,13 +841,16 @@
+ //! ends meet there as free ends (one face where their surfaces are one).
+ //! (mitcad#5283) EVIMap, where given, gets the surfaces the join adds to
+ //! the data structure under the spine edges whose blend they carry.
++//! (W-289) Dropped, where given, are the stripes whose blends lie on others':
++//! over a rib they have no end to join.
+ void ChFi3d_JoinAcrossNotches(
+   TopOpeBRepDS_DataStructure&                                                         DStr,
+   const NCollection_List<occ::handle<ChFiDS_Stripe>>&                                 Stripes,
+   const ChFiDS_Map&                                                                   EFMap,
+   const double                                                                        tol3d,
+   const double                                                                        tol2d,
+-  NCollection_DataMap<TopoDS_Shape, NCollection_List<int>, TopTools_ShapeMapHasher>* EVIMap = nullptr);
++  NCollection_DataMap<TopoDS_Shape, NCollection_List<int>, TopTools_ShapeMapHasher>* EVIMap = nullptr,
++  const NCollection_List<occ::handle<ChFiDS_Stripe>>*                                 Dropped = nullptr);
+ 
+ //! Moves the p-curve on its face of FI by whole periods of the face's
+ //! surface where it lies wholly outside the face's parametric bounds and so
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -40429,8 +40429,13 @@
+   const ChFiDS_Map&                                                                   EFMap,
+   const double                                                                        tol3d,
+   const double                                                                        tol2d,
+-  NCollection_DataMap<TopoDS_Shape, NCollection_List<int>, TopTools_ShapeMapHasher>* EVIMap)
+-{
++  NCollection_DataMap<TopoDS_Shape, NCollection_List<int>, TopTools_ShapeMapHasher>* EVIMap,
++  const NCollection_List<occ::handle<ChFiDS_Stripe>>*                                 Dropped)
++{
++  // (W-289) Whether a stripe has been dropped, its blend lying on another's.
++  const auto isDropped = [&](const occ::handle<ChFiDS_Stripe>& S) {
++    return Dropped != nullptr && Dropped->Contains(S);
++  };
+   // (Whether an arc's faces are tangent, asked once for each arc and face:
+   // every pair of the stripes' ends asks it, mitcad#7270.)
+   using ArcTangency = NCollection_DataMap<TopoDS_Shape, bool, TopTools_ShapeMapHasher>;
+@@ -40903,8 +40908,28 @@
+             // and the blend takes material away: the spines' edges and the
+             // edges the contacts end on convex. Where a face stands on the
+             // side face between them, a bead on a wall or ribs on a plate at a
+-            // wall's foot, the blends end at it, mitcad#6219.)
+-            if (Nb.IsSame(Na) && SB != SA)
++            // wall's foot, the blends end at it, mitcad#6219, but at a rib that
++            // is lower than the blend, W-289.)
++            // (mitcad#7963) A rib on the notched face, lower than the blend,
++            // at a foot that is one contour from one side of it to the other:
++            // the ball rolls on over the rib, whose sides and top cut the
++            // blend. Whether the rib is that low is told below, by the other
++            // contact, which has to stay on its face over the rib, and by the
++            // cut. The walks that stand at the rib's foot are for this alone.
++            // (W-289) Or the ends of two contours, as where two ribs run into a
++            // post's foot: each rib has its join, the last of which closes the ring.
++            // A stripe dropped because its blend lies on another's (a wall's foot
++            // chamfered over low ribs, whose contact on the wall runs on over them,
++            // mitcad#4672) is not built and has no end to join.
++            const bool aOverRib = Na.IsSame(Nb) && aConcave(TopoDS::Edge(CPa.Arc()))
++                                  && aConcave(TopoDS::Edge(CPb.Arc()))
++                                  && aConcave(spA->Edges(aFirst ? 1 : spA->NbEdges()))
++                                  && aConcave(spB->Edges(bFirst ? 1 : spB->NbEdges()));
++            if (aOverRib && SB != SA && (isDropped(SA) || isDropped(SB)))
++            {
++              continue;
++            }
++            if (Nb.IsSame(Na) && SB != SA && !aOverRib)
+             {
+               if (!aConvex(TopoDS::Edge(CPa.Arc())) || !aConvex(TopoDS::Edge(CPb.Arc()))
+                   || !aConvex(spA->Edges(aFirst ? 1 : spA->NbEdges()))
+@@ -40913,16 +40938,6 @@
+                 continue;
+               }
+             }
+-            // (mitcad#7963) A rib on the notched face, lower than the blend,
+-            // at a foot that is one contour from one side of it to the other:
+-            // the ball rolls on over the rib, whose sides and top cut the
+-            // blend. Whether the rib is that low is told below, by the other
+-            // contact, which has to stay on its face over the rib, and by the
+-            // cut. The walks that stand at the rib's foot are for this alone.
+-            const bool aOverRib = SA == SB && Na.IsSame(Nb) && aConcave(TopoDS::Edge(CPa.Arc()))
+-                                  && aConcave(TopoDS::Edge(CPb.Arc()))
+-                                  && aConcave(spA->Edges(aFirst ? 1 : spA->NbEdges()))
+-                                  && aConcave(spB->Edges(bFirst ? 1 : spB->NbEdges()));
+             if (!aOverRib && (standsAtRib(SA, aFirst) || standsAtRib(SB, bFirst)))
+             {
+               continue;
+@@ -42396,29 +42411,37 @@
+             // ended on its side and the foot's edge has not: a post's seam
+             // under the rib parts no edge of the foot, and no piece either.
+             // Every piece's contact then lies in the period of that face.
+-            for (int i = 1; i <= aSeqA.Length() && aOverRib; i++)
+-            {
+-              const occ::handle<ChFiDS_SurfData> X  = aSeqA.Value(i);
+-              const ChFiDS_FaceInterference&     FX = X->Interference(opp);
+-              // (Not a piece that was carried across the seam: it has its crossing
+-              // (ChFiDS_SurfData::SetSeamCrossing), at which ChFi3d_FilDS parts its
+-              // contact and moves either part into the face's period. Moved here
+-              // too, that part would lie a period off, W-306.)
+-              if (X->Index(opp) != FdA->Index(opp) || X->SeamCrossingSide() == opp)
+-              {
+-                continue;
+-              }
+-              double Ws = 0.;
+-              if (ChFi3d_KPartSeamSection(DStr, spA, X, opp, FX.FirstParameter(), FX.LastParameter(),
+-                                          X->FirstSpineParam(), X->LastSpineParam(), Ws))
+-              {
+-                const occ::handle<ChFiDS_SurfData> aRest = ChFi3d_SplitPieceAtSection(DStr, spA, X, Ws, false);
+-                if (!aRest.IsNull())
+-                {
+-                  aSeqA.InsertAfter(i, aRest);
+-                }
+-              }
+-              ChFi3d_PCurveInFacePeriod(X->ChangeInterference(opp), TopoDS::Face(DStr.Shape(X->Index(opp))));
++            // (W-289: of both contours, where the rib parts two.)
++            for (int k = 0; k < (SA == SB ? 1 : 2) && aOverRib; k++)
++            {
++              const occ::handle<ChFiDS_Spine>&                    aSp = k == 0 ? spA : spB;
++              const int                                           aOn = k == 0 ? opp : oppB;
++              NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSeq =
++                (k == 0 ? SA : SB)->ChangeSetOfSurfData()->ChangeSequence();
++              for (int i = 1; i <= aSeq.Length(); i++)
++              {
++                const occ::handle<ChFiDS_SurfData> X  = aSeq.Value(i);
++                const ChFiDS_FaceInterference&     FX = X->Interference(aOn);
++                // (Not a piece that was carried across the seam: it has its crossing
++                // (ChFiDS_SurfData::SetSeamCrossing), at which ChFi3d_FilDS parts its
++                // contact and moves either part into the face's period. Moved here
++                // too, that part would lie a period off, W-306.)
++                if (X->Index(aOn) != FdA->Index(opp) || X->SeamCrossingSide() == aOn)
++                {
++                  continue;
++                }
++                double Ws = 0.;
++                if (ChFi3d_KPartSeamSection(DStr, aSp, X, aOn, FX.FirstParameter(), FX.LastParameter(),
++                                            X->FirstSpineParam(), X->LastSpineParam(), Ws))
++                {
++                  const occ::handle<ChFiDS_SurfData> aRest = ChFi3d_SplitPieceAtSection(DStr, aSp, X, Ws, false);
++                  if (!aRest.IsNull())
++                  {
++                    aSeq.InsertAfter(i, aRest);
++                  }
++                }
++                ChFi3d_PCurveInFacePeriod(X->ChangeInterference(aOn), TopoDS::Face(DStr.Shape(X->Index(aOn))));
++              }
+             }
+             spA->SetStatus(ChFiDS_FreeBoundary, aFirst);
+             spB->SetStatus(ChFiDS_FreeBoundary, bFirst);

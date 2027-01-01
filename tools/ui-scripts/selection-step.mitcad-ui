@@ -15,6 +15,13 @@
 #      selection card's arrows: Plate in O3 (not O1), Part:2, and back down.
 #   5. Another selection ends the way back.
 #   6. In Measure's panel Ctrl+Shift+wheel steps nothing.
+#   7. The whole picks of Alt (mitcad#8142): with the pointer still on Core's
+#      face, Alt highlights Core, Alt+Shift its component Inner:1 in Part:1,
+#      and the face again once the keys are up; Alt + click selects Core,
+#      Alt+Shift + click Part:2 where it is clicked, Ctrl with them adds
+#      Block and takes it out again; no menu opens as Alt goes up.
+#   8. In Shell, whose input takes faces and bodies, Alt + click gives the
+#      body, though it would take the face there too.
 # The selection filters are never changed. Run by
 # tools/ui-selection-step-test.sh (Linux).
 wait-idle 30
@@ -166,6 +173,87 @@ expect-no-log '^Select (Parent|Child): '
 mark
 key Escape
 wait-log '^Command Measure cancelled'
+wait-idle
+
+# 7. Alt and Alt+Shift: the highlight with the pointer still, then the clicks.
+# (Fitted again: the wheel zoomed in Measure.)
+key Escape
+wait-idle
+mark
+command view.iso
+command view.fit
+wait-log '^Fit: everything shown$'
+wait-idle
+idle-pick-places
+mark
+click-pick 'face F3[.]b0/F3:top in O1/O2 at '
+wait-log '^Selected: 1 face \[face F3:top of F3\.b0 in O1/O2\]$'
+wait-idle
+mark
+key-down alt
+wait-log '^Idle hover: body F3\.b0 in O1/O2$'
+mark
+key-down alt+shift
+wait-log '^Idle hover: component C[0-9]+ in O1/O2$'
+wait-log '^View component hover: O1/O2, 0 other bodies$'
+mark
+key-up alt+shift
+wait-log '^Idle hover: body F3\.b0 in O1/O2$'
+wait-log '^View component hover: none$'
+mark
+click-logged '^Pick .*face F3[.]b0/F3:top in O1/O2 at ' alt
+wait-log '^Selected: 1 body \[body F3\.b0 in O1/O2\]$'
+wait-idle
+mark
+key-up alt
+wait-log '^Idle hover: face F3:top of F3\.b0 in O1/O2$'
+wait-idle
+expect-no-log '^Menus by the keys'
+expect-no-log '^Selected: '
+mark
+click-pick 'face F2[.]b0/F2:top in O3 at ' alt+shift
+wait-log '^Selected: 1 component \[component C[0-9]+ in O3\]$'
+wait-idle
+key-up alt
+# Part:2's highlight has the body of the component nested in it too.
+mark
+key-down alt+shift
+wait-log '^Idle hover: component C[0-9]+ in O3$'
+wait-log '^View component hover: O3, 1 other body$'
+key-up alt
+mark
+click-pick 'face F1[.]b0/F1:top at ' ctrl+alt
+wait-log '^Selected: .*body F1\.b0'
+expect-log '^Selected: .*component C[0-9]+ in O3'
+wait-idle
+key-up alt
+mark
+click-pick 'face F1[.]b0/F1:top at ' ctrl+alt+shift
+wait-log '^Selected: 1 component \[component C[0-9]+ in O3\]$'
+wait-idle
+key-up alt
+mark
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^Selected: 1 face \[face F1:top of F1\.b0\]$'
+mark
+key Escape
+wait-log '^Selected: nothing$'
+wait-idle
+
+# 8. In a command's input that takes faces and bodies.
+mark
+command solid.shell
+wait-log '^Command Shell started' 30
+wait-log '^Pick places:' 20
+wait-idle
+mark
+click-pick 'face F1[.]b0/F1:top at ' alt
+wait-log '^Shell Faces/Body: 1 body \[body F1\.b0\]$' 20
+wait-idle
+key-up alt
+mark
+key Escape
+wait-log '^Command Shell cancelled' 30
 wait-idle
 expect-never '^Selection filters: (unrestricted|only )'
 expect-never 'OCCT view event failed|Recompute failed|TestDriver: FAIL'

@@ -17,7 +17,7 @@ expect-ever '^Language: fr [(]--language[)]$' 30
 wait-idle
 
 # 1. The tabs.
-expect-ribbon-labels Accueil Solide Surface Maillage 'Tôlerie et panneaux' Assemblage Construction Statique Modale Flambage Thermique Thermomécanique 'Non linéaire' Fatigue 'Essai de chute' Vibration Topologie 'Résistance imprimée' tr:Aircraft Hélice Pompe 'Écoulement externe' 'Impression 3D' Laser tr:Saw CNC Gérer
+expect-ribbon-labels Accueil Solide Surface Maillage 'Tôlerie et panneaux' Assemblage Construction Statique Modale Flambage Thermique Thermomécanique 'Non linéaire' Fatigue 'Essai de chute' Vibration Topologie 'Résistance imprimée' tr:Aircraft Hélice 'tr:Wind Turbine' tr:Fan Pompe 'Écoulement externe' 'Impression 3D' Laser tr:Saw CNC Gérer
 
 # 2. The English name in the command search; Preferences opens in French.
 command tools.search

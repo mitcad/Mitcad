@@ -22,7 +22,7 @@ Floating and Docked share visual language and keep their own panels.
   tighter at the cost of the design (a card or the toolbar panel cut
   around another control, a control moved out of its place, gaps, rows
   or margins below these chapters' values) goes behind **Compact view**
-  (Preferences › Display, a check box, off by default) and is described
+  (Preferences › Appearance, a check box, off by default) and is described
   with it here; the default layout keeps the design at every window
   size. Packing that does not harm the design needs no preference and
   belongs to the default.

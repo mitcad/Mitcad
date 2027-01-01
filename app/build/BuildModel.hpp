@@ -22,6 +22,7 @@
 #include <gp_Trsf.hxx>
 
 #include "../framework/Command.hpp"
+#include "OccurrenceComponents.hpp"
 
 namespace mitcad::build {
 
@@ -89,6 +90,12 @@ std::optional<QJsonObject> atOf(const QString& key, const CommandState& state, c
 // first part on a chosen plane): the `datum` query's, moved by the item's
 // occurrence; none for another item or when the model cannot say.
 std::optional<gp_Ax3> planeOf(const SelectionItem& item, const CommandContext& context);
+// The face, frame or plane a length to a face (mitcad#1630) or a trimmed
+// end (mitcad#8196) goes to, as `length.face` and `build_trim` take it: {occurrence (from the BUILD host), geometry}.
+// An origin or construction plane above the host (the root's planes while
+// a new design's Component1 is the host) is the fixed plane it is there.
+// None, with the reason, when it cannot be given.
+std::optional<QJsonObject> faceTargetOf(const SelectionItem& item, const CommandContext& context, QString& problem);
 // The item a reference of the model's answers stands for in the view
 // (`{"occurrence", "geometry"}`, the occurrence from the BUILD
 // host): faces, edges and bodies.
@@ -134,8 +141,23 @@ QVector<BuildPart> buildParts(const CommandContext& context);
 QVector<BuildPart> buildPartsOf(const QJsonArray& entries);
 // Whether the design has BUILD parts (false when the model cannot say).
 bool hasBuildParts(const CommandContext& context);
+// The BUILD parts of several items in one pass over an unchanged design, as a
+// context menu asks (mitcad#8052): the parts are read once, and the
+// occurrences once, only when the design has BUILD parts.
+class PartFinder {
+public:
+  explicit PartFinder(const CommandContext& context) : m_context(context), m_occurrences(context) {}
+  // As build::partOf.
+  std::optional<BuildPart> partOf(const SelectionItem& item);
+
+private:
+  const CommandContext& m_context;
+  OccurrenceComponents m_occurrences;
+  std::optional<QVector<BuildPart>> m_parts;
+  QSet<QString> m_components; // the parts'
+};
 // The BUILD part an item of the view belongs to: the component its
-// occurrence places.
+// occurrence places (for several items: PartFinder).
 std::optional<BuildPart> partOf(const SelectionItem& item, const CommandContext& context);
 // The BUILD parts of items, each once.
 QVector<BuildPart> partsOf(const Selection& items, const CommandContext& context);

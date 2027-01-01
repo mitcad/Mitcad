@@ -9,7 +9,7 @@ fork of a raised y).
 
 The plaque: a 72 x 40 block from z -4 to 2.5 (F1), a 64 x 32 recess from
 (4, 4) down to z 0 (its floor F2:bottom), a round opening of 4 mm through
-it at (8.5, 20) left of the text, and "Lyziko" in the default font (the
+it at (8.5, 20) left of the text, and "Nyvtio" in the default font (the
 bundled Droid Sans, no font given), 16 mm high, its baseline from
 (14, 12) on the floor, every letter's ink raised 2.5 mm and joined: flush
 with the plaque's top. The y has its curved tail and its fork, the i its
@@ -75,7 +75,7 @@ import test_time_scale
 TIMEOUT = test_time_scale.limit(900)
 PROTOCOL = "2025-11-25"
 
-TEXT = "Lyziko"
+TEXT = "Nyvtio"
 HEIGHT = 16.0  # mm, the text's height (its em)
 BASELINE = [14.0, 12.0]
 RECESS = ((4.0, 4.0), (68.0, 36.0))  # the recess in the plaque's x and y

@@ -43,7 +43,9 @@ struct Snap {
   // circle or arc of it (mitcad#2324; `bodyItem` the section curve, with
   // its face as source), projected as the face's section when a point is
   // placed there. Aligned: level or plumb with an acquired point, or both
-  // (mitcad#4282; `level`, `plumb`).
+  // (mitcad#4282; `level`, `plumb`). Placed: an exact place worked out from
+  // other points (mitcad#8194: From, Mid Between 2 Points), which nothing
+  // holds and no inference moves.
   enum class Kind {
     None,
     Grid,
@@ -62,6 +64,7 @@ struct Snap {
     BodySectionVertex,
     BodySectionCenter,
     Aligned,
+    Placed,
   };
 
   Kind kind = Kind::None;
@@ -100,15 +103,18 @@ struct Snap {
   // the cursor (`curve`). originPick() for an acquired origin the sketch
   // has no point for; the midpoint id (SketchModel::midpointId, `c4:mid`)
   // for an acquired midpoint of a line or an arc (mitcad#5755), which the
-  // Horizontal and Vertical of two points take as their point.
+  // Horizontal and Vertical of two points take as their point. trackPick()
+  // for a Temporary Track Point at no point of the sketch (mitcad#8194),
+  // which lies at `trackAt` and holds nothing.
   QString level;
   QString plumb;
+  V2 trackAt;
   // The keys held at a press a tool gets (mitcad#2090: Shift at the click
   // that adds a constraint replaces what blocks it); none otherwise.
   Qt::KeyboardModifiers modifiers = Qt::NoModifier;
   // Grid: the pointer's own place in the sketch before it was rounded to
   // the grid (mitcad#5638), where the drawing tools test the directions
-  // they infer.
+  // they infer. Onto a sketch axis: the place on it before that rounding.
   V2 unrounded;
 
   // On existing geometry (a new point there gets a constraint).
@@ -194,7 +200,28 @@ struct SnapSettings {
   // Shift or Alt is held).
   QStringList alignPoints;
   bool alignment = false;
+  // The object snaps that do not run, by their names in the Object snap menu
+  // (SnapChoices.hpp, mitcad#8194): left out before the ranking, so the next
+  // target near the cursor can win. The grid and the alignment guides are no
+  // object snaps.
+  QSet<QString> off;
+  // The Temporary Track Point (mitcad#8194): guides through `track` as
+  // through an acquired point, also with `alignment` off. `trackId` is the
+  // id of the point of the sketch there, as in `alignPoints`; empty: none.
+  std::optional<V2> track;
+  QString trackId;
 };
+
+// What Snap::level and Snap::plumb name for a Temporary Track Point at no
+// point of the sketch.
+QString trackPick();
+
+// Whether one of the object snaps `snap` stands for runs, `off` being those
+// that do not (SnapSettings::off). A point of the sketch is an endpoint where
+// an open curve ends, a center, the origin, or both; a point that is none of
+// them (a Point, a spline's fit point) is a node. True for a place that is
+// no object snap: free, on the grid, on a guide.
+bool snapRuns(const SketchModel& model, const Snap& snap, const QSet<QString>& off);
 
 // The snapped position for the cursor at `screen`, where `raw` is the
 // cursor's point on the sketch plane.

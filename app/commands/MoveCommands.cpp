@@ -19,6 +19,7 @@
 #include <gp_Trsf.hxx>
 
 #include "../framework/Appearances.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "CommandFactories.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "CommandSupport.hpp"
@@ -506,10 +507,17 @@ QString moveHome(const CommandState& state) {
 // The occurrence tree of the `components` query; empty when the model
 // cannot say.
 QJsonArray occurrenceTree(const CommandContext& context) {
+  if (const CommandContext::HandleFacts* facts = context.handleFacts(); facts != nullptr && facts->occurrences) {
+    return *facts->occurrences; // read for another handle (mitcad#8055)
+  }
   try {
-    return context.queryObject({{QStringLiteral("query"), QStringLiteral("components")}})
-        .value(QStringLiteral("occurrences"))
-        .toArray();
+    const QJsonArray tree = context.queryObject({{QStringLiteral("query"), QStringLiteral("components")}})
+                                .value(QStringLiteral("occurrences"))
+                                .toArray();
+    if (CommandContext::HandleFacts* facts = context.handleFacts()) {
+      facts->occurrences = tree;
+    }
+    return tree;
   } catch (const std::exception&) {
     return QJsonArray();
   }
@@ -854,24 +862,45 @@ std::optional<gp_Pnt> placedOriginOf(const QJsonArray& tree, const QString& path
 // the first picked one where its occurrence places it, as Component Origin.
 // None while nothing is picked, or when a picked occurrence is gone.
 std::optional<gp_Pnt> movedMiddleOf(const CommandState& state, const CommandContext& context) {
-  if (const auto middle = centerOf(state.items(movedKey(state)), context)) {
-    return middle;
+  const Selection moved = state.items(movedKey(state));
+  // The same for every handle and at each step of a handle's drag
+  // (CommandContext::handleFacts, mitcad#8055): a component's box is of all
+  // its bodies, found among all those shown.
+  QString items;
+  for (const SelectionItem& item : moved) {
+    items += QStringLiteral("%1|%2|%3|%4\n").arg(static_cast<int>(item.kind)).arg(item.owner, item.name, item.occurrence);
   }
-  if (!movesComponents(state)) {
-    return std::nullopt;
+  if (const CommandContext::HandleFacts* facts = context.handleFacts()) {
+    if (const auto known = facts->middles.constFind(items); known != facts->middles.constEnd()) {
+      return *known;
+    }
   }
-  const QJsonArray tree = occurrenceTree(context);
-  std::optional<gp_Pnt> first;
-  for (const QString& path : componentPaths(state)) {
-    const std::optional<gp_Pnt> origin = placedOriginOf(tree, path);
-    if (!origin) {
+  const auto found = [&]() -> std::optional<gp_Pnt> {
+    ScopedTiming timing("moved middle"); // counted by ui-move-drag-test.sh
+    if (const auto middle = centerOf(moved, context)) {
+      return middle;
+    }
+    if (!movesComponents(state)) {
       return std::nullopt;
     }
-    if (!first) {
-      first = origin;
+    const QJsonArray tree = occurrenceTree(context);
+    std::optional<gp_Pnt> first;
+    for (const QString& path : componentPaths(state)) {
+      const std::optional<gp_Pnt> origin = placedOriginOf(tree, path);
+      if (!origin) {
+        return std::nullopt;
+      }
+      if (!first) {
+        first = origin;
+      }
     }
+    return first;
+  };
+  const std::optional<gp_Pnt> middle = found();
+  if (CommandContext::HandleFacts* facts = context.handleFacts()) {
+    facts->middles.insert(items, middle);
   }
-  return first;
+  return middle;
 }
 
 // Component Origin's pivot in the design (mitcad#4926): the origin of the
@@ -2115,7 +2144,8 @@ CommandDef moveCommand(const CommandContext& context) {
   };
   def.hoverMarkerByItem = true;
   def.inputs << checkInput(QStringLiteral("copy"), QObject::tr("Create Copy"), false)
-                    .withTooltip(QObject::tr("Move copies of the bodies; the originals stay"))
+                    .withTooltip(QObject::tr("Move copies of the bodies; the originals stay. For a copy that follows "
+                                             "the original, use Clone Body"))
                     .withVisible(bodies)
              << pivotInput() << moveComponentInputs()
              << textInput(kMoveHome, QObject::tr("Active Component")).withVisible([](const CommandState&) {
@@ -2980,6 +3010,7 @@ CommandDef combineCommand(const CommandContext& context) {
     const QString storedHere =
         storedScope.value(QStringLiteral("context")).toObject().value(QStringLiteral("occurrence")).toString();
     Selection tools;
+    QVector<qsizetype> beside; // the tools stored as plain ids, by place
     for (const QJsonValue& value : feature.value(QStringLiteral("tools")).toArray()) {
       SelectionItem tool{SelectKind::Body, value.toString(), QString(), QString()};
       QJsonObject link;
@@ -3001,8 +3032,18 @@ CommandDef combineCommand(const CommandContext& context) {
         }
       } else if (!storedScope.isEmpty()) {
         tool.occurrence = storedHere;
+      } else {
+        beside.append(tools.size());
       }
       tools.append(tool);
+    }
+    // A plain id is a body of the target's component: a tool where the
+    // linked tools see the target, not at the component's first occurrence,
+    // from which OK would link it to another place (mitcad#8058).
+    if (!target.isEmpty()) {
+      for (const qsizetype index : beside) {
+        tools[index].occurrence = target.first().occurrence;
+      }
     }
     state.setItems(QStringLiteral("target"), target);
     state.setItems(QStringLiteral("tools"), tools);

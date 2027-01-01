@@ -967,6 +967,48 @@ normal, its outline (`Kernel::face_outline`,
   edges, its seam line included, with no warning. Edges, vertices and
   section curves (`"section": true`) have no outline.
 
+### Projecting a whole body
+
+`sketch.project` with a `body` and neither `source` nor `section` gives the
+outline of the whole body as it is seen along the sketch's normal, wherever
+the sketch's plane lies (`Kernel::body_outline`,
+`geometry/src/body_outline.cpp`):
+
+```json
+{"cmd": "sketch.project", "sketch": "F5", "body": "F2.b0", "linked": true}
+```
+
+- The curves are closed loops round what the body covers, and one round each
+  opening that a line along the normal passes through without meeting the
+  body. Steps, blind pockets, seams and edges between two covered places
+  give no curve. A line, circle or ellipse that other edges cut into pieces
+  is one curve, and no curve comes twice.
+- Lines, circles and ellipses are exact, also of a round edge seen edge on
+  (the line it covers) or at an angle. The outline of a curved face is the
+  one [Projecting a curved face](#projecting-a-curved-face) gives.
+- `linked`, `keep_source`, `construction`, `occurrence`, `context`,
+  `position` and `unlink_if_moved` as for a face. Link to Assembly
+  (`assembly_link`) is refused: it takes faces, edges and vertices.
+- One record in the sketch's `projections` (without a link and with
+  `keep_source`, `unlinked_projections`): `"source": {"whole_body": true}`
+  with the projection's `"body"`. Every evaluation works out the outline
+  again from the body where it is then, and each entity follows the curve
+  most like it. A curve that the outline gains later is not added: Project
+  Again adds it.
+- A surface body is taken too. Refused in words: a body that covers nothing
+  because it is a surface seen edge on, a mesh body, and an outline that does
+  not close.
+- A 3D sketch's Convert does not keep such a projection linked.
+
+How the outline is found: the edges and the outlines of curved faces that
+the hidden-line removal calls visible divide a plane at right angles to the
+normal into regions, a ray through each tells whether the body covers it,
+and the edges with a covered region on one side only are the outline.
+
+Tests: `geometry/tests/test_body_outline.cpp`, `cli.project_body`,
+`core/model-tests/sketch-refs/src/project_body_8213_tests.rs`,
+`tools/ui-sketch-intersect-picks-test.sh` (the picks in the application).
+
 ### Projected outlines and their offsets
 
 Projected geometry is joined so that an outline stays one chain, for
@@ -1217,8 +1259,9 @@ plane cuts a face (`source`, a face name; every face of a name without
   face or edge that is not before the sketch or that the plane does not cut
   (`the sketch's plane does not cut it (or nothing named so is before the
   sketch)`); a body the plane does not cut (`the sketch's plane does not
-  cut the body`); `sketch.project` without `source` and without `section`
-  (`needs a source`).
+  cut the body`); `sketch.project` without `source` and without `body`
+  (`needs a source`). A `body` without `source` and without `section` is
+  [projected whole](#projecting-a-whole-body).
 
 Tests: `core/model-tests/sketch-refs/src/sketch_projection_tests.rs`
 (`a_section_of_another_sketchs_curves_gives_where_its_plane_crosses_them`),

@@ -24,7 +24,11 @@ const LEFT_OUT: [&str; 5] = [
 
 /// Those that a save may write anew with a change of the display alone: the
 /// records an opening makes of linked designs too.
-const RECORDS: [&str; 2] = ["linked_feature_names", "linked_library_parts"];
+const RECORDS: [&str; 3] = [
+    "linked_feature_names",
+    "linked_library_parts",
+    "linked_nested_files",
+];
 
 /// Whether two design files are the same design with, at most, something
 /// else hidden or shown: what a sync asks before it asks the user. False
@@ -55,6 +59,12 @@ pub(super) fn digest_now(kept: &str, text: &str) -> String {
     } else {
         now
     }
+}
+
+/// Whether the design file `text` is the design that a link which recorded
+/// `digest` took.
+pub fn is_link_digest_of(digest: &str, text: &str) -> bool {
+    digest_now(digest, text) == digest
 }
 
 /// The top-level fields of the object `text` with their values as they are

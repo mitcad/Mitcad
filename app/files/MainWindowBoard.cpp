@@ -74,7 +74,7 @@ bool MainWindow::importBoard(const QString& path, bool interactive, QString* err
   }
   // Relative to the design's folder once it is saved, so that the link is
   // followed from there (as Insert Component's).
-  const QString base = m_filePath.isEmpty() ? QString() : QFileInfo(m_filePath).absolutePath();
+  const QString base = m_filePath.isEmpty() ? QString() : QFileInfo(editedDesignFile()).absolutePath();
   QJsonObject result;
   if (!runModelCommand(boardCommand(QFileInfo(path).absoluteFilePath(), choice, base), &result)) {
     *error = m_lastError;
@@ -113,7 +113,7 @@ void MainWindow::editBoardOptions(const QString& component, const QString& name)
   if (!chosen) {
     return;
   }
-  const QString base = m_filePath.isEmpty() ? QString() : QFileInfo(m_filePath).absolutePath();
+  const QString base = m_filePath.isEmpty() ? QString() : QFileInfo(editedDesignFile()).absolutePath();
   QJsonObject result;
   if (!runModelCommand(boardOptionsCommand(component, *chosen, base), &result)) {
     return; // the model's refusal is shown

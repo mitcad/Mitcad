@@ -119,6 +119,32 @@ pub struct EndCut<P = ParamId> {
     pub angle: P,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tilt: Option<Tilt>,
+    /// The cut leans in any direction instead of the tilt's (mitcad#8196, an
+    /// end cut to a face): its turn about the part's z axis from +y
+    /// ([`super::end_trim::turned_lean`]).
+    #[serde(default = "no_value", skip_serializing_if = "Option::is_none")]
+    pub turn_angle: Option<P>,
+    /// Where the long point is across the section, along the way the cut
+    /// leans, as it was measured; the section's own outermost edge without
+    /// it.
+    #[serde(default = "no_value", skip_serializing_if = "Option::is_none")]
+    pub low: Option<P>,
+}
+
+fn no_value<P>() -> Option<P> {
+    None
+}
+
+impl<P> EndCut<P> {
+    /// A cut about one of the section's axes.
+    pub fn about(angle: P, tilt: Option<Tilt>) -> Self {
+        Self {
+            angle,
+            tilt,
+            turn_angle: None,
+            low: None,
+        }
+    }
 }
 
 /// The cuts of a cut-to-length part's ends; a missing end is square.
@@ -252,10 +278,21 @@ impl<P> DerivedPartDef<P> {
         }
         let mut end = |key: &str, cut: &Option<EndCut<P>>| -> Result<Option<EndCut<Q>>, E> {
             match cut {
-                Some(cut) => Ok(Some(EndCut {
-                    angle: f(&format!("ends.{key}.angle"), &cut.angle)?,
-                    tilt: cut.tilt,
-                })),
+                Some(cut) => {
+                    let angle = f(&format!("ends.{key}.angle"), &cut.angle)?;
+                    let mut more = |slot: &str, value: &Option<P>| -> Result<Option<Q>, E> {
+                        value
+                            .as_ref()
+                            .map(|v| f(&format!("ends.{key}.{slot}"), v))
+                            .transpose()
+                    };
+                    Ok(Some(EndCut {
+                        angle,
+                        tilt: cut.tilt,
+                        turn_angle: more("turn_angle", &cut.turn_angle)?,
+                        low: more("low", &cut.low)?,
+                    }))
+                }
                 None => Ok(None),
             }
         };
@@ -615,7 +652,7 @@ fn evaluated_as<K: Kernel>(
     state: &DocState,
     result: &crate::recompute::Recomputed<K::Shape>,
 ) -> Result<Evaluated<K::Shape>, String> {
-    let assembly = state.assembly.at_placements(&result.placements);
+    let assembly = state.placed_assembly(&result.placements);
     let placement = |o: OccurrenceUid| {
         result
             .placements
@@ -931,6 +968,10 @@ impl<K: Kernel> Evaluate<K> for DerivedPartDef {
             values.push((name.clone(), value));
         }
         let mut angles = [0.0; 2];
+        // Ends cut to a face (mitcad#8196): which way they lean, and where
+        // their long points are.
+        let mut turns = [None; 2];
+        let mut lows = [None; 2];
         for (i, (end, cut)) in [("A", &self.ends.a), ("B", &self.ends.b)]
             .into_iter()
             .enumerate()
@@ -938,9 +979,16 @@ impl<K: Kernel> Evaluate<K> for DerivedPartDef {
             if let Some(cut) = cut {
                 angles[i] = ctx.param(cut.angle)?;
                 check_angle(end, angles[i])?;
+                turns[i] = cut.turn_angle.map(|id| ctx.param(id)).transpose()?;
+                lows[i] = cut.low.map(|id| ctx.param(id)).transpose()?;
             }
         }
         let angled = angles.map(|a| a > 1e-12);
+        for i in 0..2 {
+            if !angled[i] {
+                turns[i] = None;
+            }
+        }
         // An inward end cap's cut back (mitcad#2243).
         let mut backs = [0.0; 2];
         for (i, back) in [self.cut_back.a, self.cut_back.b].into_iter().enumerate() {
@@ -1110,6 +1158,10 @@ impl<K: Kernel> Evaluate<K> for DerivedPartDef {
             .collect();
         let tilts = [false, true].map(|end| {
             self.ends.end(end).map(|cut| {
+                // Of a cut that leans in any direction, the nearest one.
+                if let Some(turn) = turns[usize::from(end)] {
+                    return Tilt::towards(super::end_trim::turned_lean(turn)).unwrap_or_default();
+                }
                 shared_mitre_tilt(ctx, &at_length.mounts, cut.angle, end)
                     .unwrap_or_else(|| cut.tilt.unwrap_or_default())
             })
@@ -1122,6 +1174,26 @@ impl<K: Kernel> Evaluate<K> for DerivedPartDef {
         } else {
             None
         };
+        // The length is to the long point the cut was measured with: a
+        // section that has grown past it since would be cut wrong.
+        for end in 0..2 {
+            if let (true, Some(low), Some(s)) = (angled[end], lows[end], &section) {
+                let lean = turns[end].map_or_else(
+                    || tilts[end].unwrap_or_default().lean(),
+                    super::end_trim::turned_lean,
+                );
+                let section = [s.min[0], s.max[0], s.min[1], s.max[1]];
+                if super::end_trim::lowest(&section, lean) < low - 1e-6 {
+                    return Err(crate::notice::said(
+                        "its section has changed since its end was trimmed: trim the end again",
+                        format!(
+                            "End {}: the section passes the cut's long point",
+                            ["A", "B"][end]
+                        ),
+                    ));
+                }
+            }
+        }
         let uid = ctx.uid;
         let prefix = format!("{uid}:part");
         let end_name = |b: bool| FaceName::new(uid, if b { "end_b" } else { "end_a" }, None);
@@ -1149,12 +1221,14 @@ impl<K: Kernel> Evaluate<K> for DerivedPartDef {
                         continue;
                     }
                     let (mut point, normal) = if angled[end] {
-                        end_plane(
+                        let tilt = tilts[end].unwrap_or_default();
+                        turned_end_plane(
                             section.as_ref(),
                             b,
                             length,
                             angles[end],
-                            tilts[end].unwrap_or_default(),
+                            turns[end].map_or_else(|| tilt.lean(), super::end_trim::turned_lean),
+                            lows[end],
                         )
                         .ok_or("the cut has no normal")?
                     } else {
@@ -1189,6 +1263,7 @@ impl<K: Kernel> Evaluate<K> for DerivedPartDef {
             extras: Extras {
                 source_bodies: at_length.sources,
                 end_tilts: tilts,
+                end_turns: turns,
                 source_names: at_length.names,
                 source_failures,
                 wing_bodies,
@@ -1213,13 +1288,29 @@ pub fn end_plane(
     angle: f64,
     tilt: Tilt,
 ) -> Option<([f64; 3], [f64; 3])> {
+    turned_end_plane(section, b, length, angle, tilt.lean(), None)
+}
+
+/// [`end_plane`] of a cut that leans in any direction `lean` across the
+/// axis (mitcad#8196), its long point `low` along it where that is known.
+#[doc(hidden)]
+pub fn turned_end_plane(
+    section: Option<&BoundingBox>,
+    b: bool,
+    length: f64,
+    angle: f64,
+    lean: [f64; 3],
+    low: Option<f64>,
+) -> Option<([f64; 3], [f64; 3])> {
     use crate::build::{add, scale, unit};
-    let lean = tilt.lean();
     let axis = [0.0, 0.0, if b { 1.0 } else { -1.0 }];
     let normal = unit(add(scale(axis, angle.cos()), scale(lean, angle.sin())))?;
     // The least of the section along the lean: its long side.
-    let k = if lean[0] != 0.0 { 0 } else { 1 };
-    let long = section.map_or(0.0, |s| (lean[k] * s.min[k]).min(lean[k] * s.max[k]));
+    let long = low.unwrap_or_else(|| {
+        section.map_or(0.0, |s| {
+            super::end_trim::lowest(&[s.min[0], s.max[0], s.min[1], s.max[1]], lean)
+        })
+    });
     let mut point = scale(lean, long);
     point[2] = if b { length } else { 0.0 };
     Some((point, normal))

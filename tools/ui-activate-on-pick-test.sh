@@ -5,7 +5,8 @@
 # check-all sources: app/framework/CommandSessionVisibility.cpp app/framework/CommandPanel.cpp app/framework/CommandPresenter.hpp
 # check-all sources: app/commands/FilletCommands.cpp app/framework/TestDriver.cpp core/model/src/document/components.rs
 # check-all sources: tools/ui-scripts/activate-on-pick.mitcad-ui tools/ui-scripts/activate-on-pick.json tools/cli
-# check-all sources: app/commands/GearCommands.cpp app/commands/PlaceInputs.cpp
+# check-all sources: app/commands/GearCommands.cpp app/commands/PlaceInputs.cpp app/framework/CommandSessionAuto.cpp
+# check-all sources: app/framework/ShownTargets.cpp app/commands/OperationFields.cpp
 # A feature that changes the picked body activates its component
 # (mitcad#1634) through the real UI, the shared input script
 # tools/ui-scripts/activate-on-pick.mitcad-ui on a design that mitcad-cli makes
@@ -15,7 +16,8 @@
 # Esc after the activation leaves Lid active; an edge of each component gives
 # the refusal and the Activate Lid button, which keeps Lid's edge. Gear on the
 # top face of Lid's block (a part placed by a pick, mitcad#1752) activates Lid
-# as well, and OK adds the gear in Lid.
+# as well, and OK adds the gear in Lid; with Join it joins Lid's shown bodies
+# (mitcad#8054).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-activate-on-pick-test.sh

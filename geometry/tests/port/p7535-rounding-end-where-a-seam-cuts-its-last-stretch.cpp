@@ -163,11 +163,24 @@ int flat_faces_at(const TopoDS_Shape& body, double z) {
   return count;
 }
 
-void check_foot(double bottom, double degrees, bool opposite) {
+// The shape's edges shorter than `length`.
+int edges_shorter_than(const TopoDS_Shape& shape, double length) {
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> all;
+  TopExp::MapShapes(shape, TopAbs_EDGE, all);
+  int count = 0;
+  for (int i = 1; i <= all.Extent(); ++i) {
+    GProp_GProps props;
+    BRepGProp::LinearProperties(all(i), props);
+    count += props.Mass() < length ? 1 : 0;
+  }
+  return count;
+}
+
+TopoDS_Shape check_foot(double bottom, double degrees, bool opposite) {
   const TopoDS_Shape body = arm_with_boss(bottom, degrees * kPi / 180.0, opposite);
   CHECK(port::valid(body));
   if (body.IsNull()) {
-    return;
+    return body;
   }
   const double                   before = port::volume_of(body);
   const std::vector<TopoDS_Edge> foot   = port::edges_where(body, [](const gp_Pnt& p) {
@@ -178,11 +191,11 @@ void check_foot(double bottom, double degrees, bool opposite) {
   const TopoDS_Shape result = port::rounded(body, foot, kRadius);
   CHECK(port::valid(result));
   if (result.IsNull()) {
-    std::printf("bottom %g, seam at %g%s: not built\n", bottom, degrees, opposite ? ", two pieces" : "");
-    return;
+    std::printf("bottom %.7f, seam at %g%s: not built\n", bottom, degrees, opposite ? ", two pieces" : "");
+    return result;
   }
   const double added = port::volume_of(result) - before;
-  std::printf("bottom %g, seam at %g%s: %.5f mm3 added of %.5f, %d faces\n", bottom, degrees,
+  std::printf("bottom %.7f, seam at %g%s: %.5f mm3 added of %.5f, %d faces\n", bottom, degrees,
               opposite ? ", two pieces" : "", added, added_exactly(), port::count_of(result, TopAbs_FACE));
   CHECK(port::count_of(result, TopAbs_SOLID) == 1);
   CHECK(std::abs(added - added_exactly()) <= kNear);
@@ -195,6 +208,7 @@ void check_foot(double bottom, double degrees, bool opposite) {
   CHECK(flat_faces_at(result, bottom) == 1);
   // The input as it was.
   CHECK(std::abs(port::volume_of(body) - before) <= 1e-9 * before);
+  return result;
 }
 
 void test_foot_as_high_as_the_ball_reaches() {
@@ -207,6 +221,21 @@ void test_foot_of_a_deeper_boss() {
   for (const int degrees : {200, 340}) {
     check_foot(kUnderside - 5.0, degrees, false);
   }
+}
+
+// The ball's contact on the boss runs along the boss's end edge where it lies
+// within 0.00001 mm of it. Just inside that limit it was given to the edge, but
+// its point on the seam was not the edge's vertex: a stub of the seam stayed, a
+// face of no width (mitcad#7957). Just outside, a strip of the boss's side stays,
+// the seam across it the one edge that short. A boss less deep than the ball
+// reaches comes to the limit from inside: from 0.000001 mm on the ball rolls on the
+// boss's end edge, port patch 8286's test.
+void test_foot_of_a_boss_a_hair_deeper_or_less_deep() {
+  for (const double degrees : {200.0, 230.0, 340.0}) {
+    CHECK(edges_shorter_than(check_foot(kUnderside - kRadius - 9e-6, degrees, false), 2e-5) == 0);
+    CHECK(edges_shorter_than(check_foot(kUnderside - kRadius - 1.1e-5, degrees, false), 2e-5) == 1);
+  }
+  CHECK(edges_shorter_than(check_foot(kUnderside - kRadius + 1e-7, 230.0, false), 2e-5) == 0);
 }
 
 // The underside ends at 209.7348 and 330.2652 degrees. With the seam a little
@@ -284,6 +313,7 @@ void test_foot_and_rim_rounded_to_one_corner() {
 
 MITCAD_PORT_TEST("7535", test_foot_as_high_as_the_ball_reaches);
 MITCAD_PORT_TEST("7535", test_foot_of_a_deeper_boss);
+MITCAD_PORT_TEST("7535", test_foot_of_a_boss_a_hair_deeper_or_less_deep);
 MITCAD_PORT_TEST("7535", test_seam_beside_the_end_of_the_underside);
 MITCAD_PORT_TEST("7535", test_foot_with_the_seam_in_two_opposite_pieces);
 MITCAD_PORT_TEST("7535", test_foot_and_rim_rounded_to_one_corner);

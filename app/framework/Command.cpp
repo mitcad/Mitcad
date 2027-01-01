@@ -58,6 +58,37 @@ CommandContext::SketchFacts& CommandContext::sketchFacts(const QString& sketch) 
   return m_sketchFacts[sketch];
 }
 
+CommandContext::HandleFacts* CommandContext::handleFacts() const {
+  if (!m_handleFactsUsed) {
+    return nullptr;
+  }
+  const std::optional<ModelState> state = modelState();
+  if (!state) {
+    m_handleFacts.reset();
+    return nullptr;
+  }
+  if (!m_handleFacts || !m_handleFactsState || !(*m_handleFactsState == *state)) {
+    m_handleFacts.emplace();
+    m_handleFactsState = state;
+  }
+  return &*m_handleFacts;
+}
+
+CommandContext::KeptHandleFacts::KeptHandleFacts(const CommandContext& context, bool held)
+    : m_context(context), m_held(held), m_before(context.m_handleFactsUsed) {
+  if (!held) {
+    context.forgetHandleFacts();
+  }
+  context.m_handleFactsUsed = true;
+}
+
+CommandContext::KeptHandleFacts::~KeptHandleFacts() {
+  m_context.m_handleFactsUsed = m_before;
+  if (!m_held) {
+    m_context.forgetHandleFacts();
+  }
+}
+
 QString CommandContext::bodyName(const QString& uid) const {
   for (const QJsonValue& value : queryArray(QStringLiteral("bodies"))) {
     const QJsonObject body = value.toObject();

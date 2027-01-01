@@ -143,6 +143,9 @@ void airfoilTests() {
   CHECK(named("stations[s4].chord") == QStringLiteral("Station Chord"));
   CHECK(named("stations[s4].profile.thickness_ratio") == QStringLiteral("Thickness"));
   CHECK(named("tip.length") == QStringLiteral("Tip Length"));
+  // A fan's parts (mitcad#8138): not "Diameter" for each of them.
+  CHECK(named("mount.diameter") == QStringLiteral("Mount Diameter"));
+  CHECK(named("scroll.tongue_gap") == QStringLiteral("Tongue Gap"));
 }
 
 void secondSideTests() {

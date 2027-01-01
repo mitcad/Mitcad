@@ -96,6 +96,21 @@ QString spaced(const QString& text, const PropertiesUnits& units) {
   return units.plainSpaces ? withPlainSpaces(text) : text;
 }
 
+// Whether two masses entered by hand are the same.
+bool sameMass(double a, double b) { return std::abs(a - b) <= 1e-12 * std::max(1.0, std::abs(a)); }
+
+// The mass entered by hand that is a part's own weight: of the component the
+// body is, before the body's (mitcad#8185).
+std::optional<double> manualPartMass(const PropertiesBody& body) {
+  if (body.cover) {
+    return body.cover->mass;
+  }
+  return body.manualMass ? std::optional<double>(body.mass) : std::nullopt;
+}
+
+// What a body is counted in with others; empty for one that is a part.
+QString countedWithOthers(const PropertiesBody& body) { return body.cover ? QString() : body.coveredBy; }
+
 // A value entered by hand says so (mitcad#5822): "0.250 kg (manual)".
 QString manualText(const QString& text, bool manual) {
   return manual ? QObject::tr("%1 (manual)").arg(text) : text;
@@ -283,6 +298,9 @@ PropertiesReport propertiesReport(const QJsonObject& answer, const QHash<QString
     if (hasPoint(entry.value(QStringLiteral("center_of_mass")))) {
       shown.center = pointOf(entry.value(QStringLiteral("center_of_mass")));
     }
+    if (hasPoint(entry.value(QStringLiteral("principal_moments")))) {
+      shown.moments = pointOf(entry.value(QStringLiteral("principal_moments")));
+    }
     const QJsonArray manual = entry.value(QStringLiteral("manual")).toArray();
     shown.manualCenter = manual.contains(QStringLiteral("center"));
     shown.manualInertia = manual.contains(QStringLiteral("inertia"));
@@ -312,7 +330,10 @@ PropertiesReport propertiesReport(const QJsonObject& answer, const QHash<QString
     body.materialId = entry.value(QStringLiteral("material")).toString();
     body.hasMaterial = !entry.value(QStringLiteral("no_material")).toBool() && !body.materialId.isEmpty();
     if (body.hasMaterial) {
-      body.material = materialNames.value(body.materialId, body.materialId);
+      // A built-in one as the language shows it, another by the name the user
+      // gave it (mitcad#8208).
+      body.material = materialNames.value(
+          body.materialId, entry.value(QStringLiteral("material_name")).toString(body.materialId));
     } else {
       body.materialId.clear();
       body.material = QObject::tr("No material");
@@ -336,7 +357,11 @@ PropertiesReport propertiesReport(const QJsonObject& answer, const QHash<QString
     if (coveredBy.isDouble()) {
       const int index = coveredBy.toInt();
       if (index >= 0 && index < static_cast<int>(report.summary.overrides.size())) {
-        body.coveredBy = report.summary.overrides[static_cast<std::size_t>(index)].name;
+        const PropertiesOverride& covering = report.summary.overrides[static_cast<std::size_t>(index)];
+        body.coveredBy = covering.name;
+        if (covering.bodies == 1) {
+          body.cover = covering;
+        }
       }
     }
     const QJsonValue counted = entry.value(QStringLiteral("counted_mass"));
@@ -453,12 +478,14 @@ bool propertiesEqual(const PropertiesBody& a, const PropertiesBody& b) {
   if (a.hasMaterial != b.hasMaterial || a.materialId != b.materialId) {
     return false;
   }
-  // Masses entered by hand (mitcad#5822): unequal ones stay apart, and so
-  // do bodies counted by different overrides.
-  if (a.manualMass != b.manualMass || a.coveredBy != b.coveredBy) {
+  // Masses entered by hand (mitcad#5822): parts of unequal ones stay apart,
+  // and so do bodies counted with others by different overrides.
+  const std::optional<double> massA = manualPartMass(a);
+  const std::optional<double> massB = manualPartMass(b);
+  if (countedWithOthers(a) != countedWithOthers(b) || massA.has_value() != massB.has_value()) {
     return false;
   }
-  if (a.manualMass && std::abs(a.mass - b.mass) > 1e-12 * std::max(1.0, std::abs(a.mass))) {
+  if (massA && !sameMass(*massA, *massB)) {
     return false;
   }
   if (std::abs(a.volume - b.volume) > kVolumeTolerance * std::max(1.0, std::abs(a.volume))) {
@@ -486,10 +513,17 @@ QStringList propertiesRowCells(const PropertiesReport& report, int row, const Pr
       names << name;
     }
   }
-  return {QString::number(static_cast<int>(members.size())), names.join(QStringLiteral(", ")), first.material,
-          first.hasMass ? manualText(spaced(propertiesMassText(first.mass, units.mass, units.decimals), units),
-                                     first.manualMass)
-                        : QString(),
+  // What one of them weighs as a part: never its share of an override that
+  // stands for several bodies (mitcad#8185).
+  QString mass;
+  if (const QString with = countedWithOthers(first); !with.isEmpty()) {
+    mass = QObject::tr("Counted in %1").arg(with);
+  } else if (const std::optional<double> manual = manualPartMass(first)) {
+    mass = manualText(spaced(propertiesMassText(*manual, units.mass, units.decimals), units), true);
+  } else if (first.hasMass) {
+    mass = spaced(propertiesMassText(first.mass, units.mass, units.decimals), units);
+  }
+  return {QString::number(static_cast<int>(members.size())), names.join(QStringLiteral(", ")), first.material, mass,
           spaced(propertiesVolumeText(first.volume, units.system, units.decimals), units),
           first.hasBox ? spaced(propertiesSizeText(first.size, units.length), units) : QString()};
 }
@@ -535,14 +569,19 @@ PropertiesGroups propertiesGroups(const PropertiesBody& body, const PropertiesUn
     }
   }
   // A mass entered by hand says so, with the calculated one beside it
-  // (mitcad#5822).
-  if (body.hasMass) {
+  // (mitcad#5822); that of the component the body is before the body's own
+  // (mitcad#8185).
+  const std::optional<double> manual = manualPartMass(body);
+  if (manual || body.hasMass) {
     add(groups.physical, QObject::tr("Mass"),
-        manualText(spaced(propertiesMassText(body.mass, units.mass, units.decimals), units), body.manualMass));
+        manualText(spaced(propertiesMassText(manual.value_or(body.mass), units.mass, units.decimals), units),
+                   manual.has_value()));
   }
-  if (body.calculatedMass) {
+  const std::optional<double> calculated =
+      body.cover && body.hasMass && !body.manualMass ? std::optional<double>(body.mass) : body.calculatedMass;
+  if (calculated) {
     add(groups.physical, QObject::tr("Calculated mass"),
-        spaced(propertiesMassText(*body.calculatedMass, units.mass, units.decimals), units));
+        spaced(propertiesMassText(*calculated, units.mass, units.decimals), units));
   }
   if (!body.coveredBy.isEmpty()) {
     add(groups.physical, QObject::tr("Counted in"), QObject::tr("The manual mass properties of %1").arg(body.coveredBy));
@@ -553,18 +592,25 @@ PropertiesGroups propertiesGroups(const PropertiesBody& body, const PropertiesUn
       spaced(propertiesAreaText(body.area, units.system, units.decimals), units));
   // The center of the body's volume where no material gives it a mass:
   // the same point for any one density.
-  if (body.centerUnavailable) {
+  if (body.cover ? !body.cover->center : body.centerUnavailable) {
     add(groups.place, QObject::tr("Center of Mass"), QObject::tr("Unavailable: a manual mass has no center to go by"));
   } else {
+    const PropertiesPoint center = body.cover ? *body.cover->center : body.center;
     add(groups.place, QObject::tr("Center of Mass"),
-        manualText(spaced(propertiesPointText(body.center, units.length), units), body.manualCenter));
+        manualText(spaced(propertiesPointText(center, units.length), units),
+                   body.cover ? body.cover->manualCenter : body.manualCenter));
   }
   if (body.hasBox) {
     add(groups.place, QObject::tr("Bounding Box"), spaced(propertiesSizeText(body.size, units.length), units));
   }
-  if (body.moments && body.hasMass && !body.inertiaUnavailable) {
+  const std::optional<PropertiesPoint> moments =
+      body.cover                                        ? body.cover->moments
+      : body.hasMass && !body.inertiaUnavailable ? body.moments
+                                                        : std::nullopt;
+  if (moments) {
     add(groups.more, QObject::tr("Principal Moments"),
-        manualText(spaced(propertiesMomentsText(*body.moments, units.system), units), body.manualInertia));
+        manualText(spaced(propertiesMomentsText(*moments, units.system), units),
+                   body.cover ? body.cover->manualInertia : body.manualInertia));
   }
   if (body.hasCounts) {
     add(groups.more, QObject::tr("Faces / Edges / Vertices"),

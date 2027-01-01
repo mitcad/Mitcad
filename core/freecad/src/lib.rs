@@ -19,9 +19,8 @@
 //! ([`expression`]).
 //!
 //! Enumerations are stored as indices; [`version`] has the value lists of
-//! each FreeCAD version. The format was learnt from FreeCAD's documentation
-//! and from files saved by FreeCAD (`tools/freecad-export`); no FreeCAD
-//! code is used.
+//! each FreeCAD version. `tools/freecad-export` makes these lists and
+//! the reference files of each version.
 
 pub mod binary;
 pub mod document;

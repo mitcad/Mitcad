@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // The uncut stock (mitcad#2552, cam/CamStock.hpp uncutStock): a mill
 // setup's box in a translated and rotated work frame, a lathe setup's bar
-// with its diameter and ends on the spindle axis, a tube with its bore,
+// with its diameter and ends on the spindle axis, a tube with its bore, a
+// mill's round bar lying and upright,
 // every triangle wound round its normal (the box's least sides too), the
 // setups shown together, a hidden or failed setup drawing nothing, and the
 // log line.
@@ -215,6 +216,37 @@ int camUncutStockTests() {
       mitcad::cam::WorkFrame::of(latheWork(0.0)), 12);
   CHECK(!turned.empty());
   CHECK(woundRoundNormals(turned));
+
+  // A mill's round bar (GitHub #2061) in the box: 20 across and 100 long,
+  // lying along the work X (the design's Y) with its axis 10 under the work
+  // zero, and upright.
+  QJsonObject barWork = millWork();
+  barWork.insert(QStringLiteral("stock_max"), QJsonArray{100.0, 20.0, 0.0});
+  barWork.insert(QStringLiteral("stock_bar"), QJsonObject{{QStringLiteral("axis"), QStringLiteral("x")},
+                                                        {QStringLiteral("diameter"), 20.0},
+                                                        {QStringLiteral("length"), 100.0}});
+  const UncutStock lying = uncutStock(barWork, 12);
+  CHECK(lying.kinds == QStringList{QStringLiteral("bar")});
+  CHECK(lying.edgeCount() == 2 * 12);
+  CHECK(woundRoundNormals(lying.surface));
+  bool onBar = !lying.edges.empty();
+  for (std::size_t k = 0; k + 2 < lying.edges.size(); k += 3) {
+    // The work Y 10 is the design's X 90, the work Z -10 its Z 10.
+    onBar = onBar && sameAs(std::hypot(lying.edges[k] - 90.0, lying.edges[k + 2] - 10.0), 10.0) &&
+            (sameAs(lying.edges[k + 1], 50.0) || sameAs(lying.edges[k + 1], 150.0));
+  }
+  CHECK(onBar);
+  barWork.insert(QStringLiteral("stock_max"), QJsonArray{20.0, 20.0, 0.0});
+  barWork.insert(QStringLiteral("stock_bar"), QJsonObject{{QStringLiteral("axis"), QStringLiteral("z")},
+                                                        {QStringLiteral("diameter"), 20.0},
+                                                        {QStringLiteral("length"), 20.0}});
+  const UncutStock upright = uncutStock(barWork, 12);
+  onBar = !upright.edges.empty();
+  for (std::size_t k = 0; k + 2 < upright.edges.size(); k += 3) {
+    onBar = onBar && sameAs(std::hypot(upright.edges[k] - 90.0, upright.edges[k + 1] - 60.0), 10.0) &&
+            (sameAs(upright.edges[k + 2], 0.0) || sameAs(upright.edges[k + 2], 20.0));
+  }
+  CHECK(onBar);
 
   // Nothing for a setup in error, without stock or with an empty one.
   CHECK(uncutStock({{QStringLiteral("error"), QStringLiteral("The setup has no bodies.")}}).empty());

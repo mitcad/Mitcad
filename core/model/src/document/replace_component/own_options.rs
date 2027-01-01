@@ -7,20 +7,22 @@
 //! faces' names in that design before anything else, wherever the other size
 //! puts it: a linked body records them (`BaseBody::source`), and the faces of
 //! a part with options are named after them (`F7:part(F2:end)`). Its end cut
-//! to length is `F7:end_b`, for the design's end at the length. The names of
-//! a sheet's walls may be numbers that only count (`linked_faces/counted.rs`),
-//! so a wall goes by its place alone.
+//! to length is `F7:end_b`, for the design's end at the length. The name of a
+//! sheet's wall tells it too where it is a sketch curve's or a side of its
+//! feature's own (mitcad#7978). One that is a number that only counts may be
+//! the next wall's (`linked_faces/counted.rs`), so that wall goes by its place
+//! alone.
 //!
 //! One whose name the new options do not have goes by its place, but never to
 //! a face that another face of the old body is by its names, nor to one that
-//! only shares its axis or its line. Without a match it is marked as in any
+//! only shares its axis or its line, but for a wall whose name only counts. Without a match it is marked as in any
 //! replacement, and the change says so in words
 //! ([`ReplacedComponent::lost_lines`]).
 
 use super::*;
 use crate::document::HeldSides;
+use crate::document::linked_faces::Numbering;
 use crate::features::combine::face_names;
-use crate::sheet::pick::{PickedFace, parse_face};
 
 /// The role of a derived part's faces that are named after its design's.
 const PART_ROLE: &str = "part";
@@ -31,7 +33,8 @@ pub(super) struct Own {
     /// The names on the replacement of the old body's other faces.
     pub others: BTreeSet<String>,
     /// It may go to an element that only shares its axis or its line: the
-    /// threads' faces are other ones when they are modeled (mitcad#6716).
+    /// threads' faces are other ones when they are modeled (mitcad#6716), and
+    /// a wall whose name only counts has nothing but its place.
     pub loose: bool,
 }
 
@@ -47,14 +50,65 @@ pub(super) struct SameInDesign {
     /// The replacement's body and element of the same name in the design.
     pub by_name: Option<(BodyUid, Element)>,
     pub others: BTreeSet<String>,
+    /// A face of it is a sheet's wall whose name only counts: it goes by its
+    /// place alone.
+    pub counted: bool,
 }
 
-/// The names in the design that tell a face: not those of a sheet's wall.
-fn telling(names: &[String]) -> Vec<&String> {
+/// What the names of the faces of a body say of their numbers.
+fn numbering(faces: &[DesignFace]) -> Numbering {
+    Numbering::of_names(
+        (0u32..)
+            .zip(faces)
+            .map(|(number, (_, names))| (number, names.as_slice())),
+    )
+}
+
+/// The names in the design that tell a face in either options: not the
+/// number of a sheet's wall that only counts (`linked_faces/counted.rs`).
+fn telling<'a>(names: &'a [String], numbers: &[Numbering; 2]) -> Vec<&'a String> {
     names
         .iter()
-        .filter(|name| !matches!(parse_face(name), Some(PickedFace::Wall(..))))
+        .filter(|name| !numbers.iter().any(|n| n.has(name)))
         .collect()
+}
+
+/// `faces`, those of `shape`, each stored as a spline on the plane, cylinder
+/// or other surface it is, as the old component's faces are read: a sheet
+/// that a later feature rebuilt stores its walls so (mitcad#7366).
+pub(super) fn recognised<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+    mut faces: Vec<Candidate>,
+) -> Vec<Candidate> {
+    let is_other = |surface: &SurfaceGeometry| matches!(surface, SurfaceGeometry::Other { .. });
+    let stored = |face: &Candidate| matches!(&face.place, Some(Place::Surface(s)) if is_other(s));
+    if !faces.iter().any(stored) {
+        return faces;
+    }
+    let listed = kernel.face_geometries(shape).unwrap_or_default();
+    let places: Vec<usize> = (0..listed.len())
+        .filter(|i| is_other(&listed[*i].1))
+        .collect();
+    let Ok(found) = kernel.recognised_face_geometries(shape, &places) else {
+        return faces;
+    };
+    if found.len() != places.len() {
+        return faces;
+    }
+    let known: HashMap<&[String], SurfaceGeometry> = places
+        .iter()
+        .map(|i| listed[*i].0.as_slice())
+        .zip(found)
+        .collect();
+    for face in &mut faces {
+        if stored(face)
+            && let Some(surface) = known.get(face.names.as_slice())
+        {
+            face.place = Some(Place::Surface(surface.clone()));
+        }
+    }
+    faces
 }
 
 /// A face of a body here, and its names in the body's design.
@@ -82,6 +136,10 @@ impl<K: Kernel> Document<K> {
         if let FeatureDef::Base(base) = &self.state.entry(body.feature)?.def {
             let mut first = 0u32;
             for (i, listed) in (0u32..).zip(&base.bodies) {
+                // It records no names, so not how many faces it has either.
+                if listed.mesh {
+                    return None;
+                }
                 first = listed.first_face.unwrap_or(first);
                 let faces = &listed.source.as_ref()?.faces;
                 if listed.number.unwrap_or(i) == body.index {
@@ -121,8 +179,8 @@ impl<K: Kernel> Document<K> {
     }
 
     /// `element` of the old component's body `body` in the component's own
-    /// other options, whose bodies are `new_bodies`; None where its faces have
-    /// no name that tells them in the design.
+    /// other options, whose bodies are `new_bodies`; None where one of its
+    /// faces has no name in the design.
     pub(super) fn same_in_design(
         &self,
         body: BodyUid,
@@ -134,11 +192,11 @@ impl<K: Kernel> Document<K> {
             .iter()
             .find(|new| self.design_body(**new).as_ref() == Some(&key))?;
         let (olds, news) = (self.design_faces(body)?, self.design_faces(to)?);
+        let numbers = [numbering(&olds), numbering(&news)];
         let names_of = |face: &FaceName| {
             olds.iter()
-                .find(|(old, _)| old == face)
-                .map(|(_, names)| telling(names))
-                .filter(|names| !names.is_empty())
+                .find(|(old, names)| old == face && !names.is_empty())
+                .map(|(_, names)| telling(names, &numbers))
         };
         let faces: Vec<&FaceName> = match element {
             Element::Face(face) => vec![face],
@@ -148,6 +206,9 @@ impl<K: Kernel> Document<K> {
         if faces.iter().any(|face| names_of(face).is_none()) {
             return None;
         }
+        let counted = faces
+            .iter()
+            .any(|face| names_of(face).is_some_and(|names| names.is_empty()));
         // The one face there with any of the names.
         let there = |names: &[&String]| -> Option<FaceName> {
             let mut found = news
@@ -194,14 +255,17 @@ impl<K: Kernel> Document<K> {
             Element::Face(face) => olds
                 .iter()
                 .filter(|(old, _)| old != face)
-                .filter_map(|(_, names)| there(&telling(names)))
+                .filter_map(|(_, names)| there(&telling(names, &numbers)))
                 .map(|face| face.to_string())
                 .collect(),
             _ => BTreeSet::new(),
         };
         Some(SameInDesign {
-            by_name: element_now.map(|element| (to, element)),
+            by_name: element_now
+                .filter(|_| !counted)
+                .map(|element| (to, element)),
             others,
+            counted,
         })
     }
 

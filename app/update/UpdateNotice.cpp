@@ -14,6 +14,7 @@
 
 #include "framework/Icons.hpp"
 #include "framework/TestSync.hpp"
+#include "../framework/PreferencesRowLayout.hpp"
 #include "../framework/UiSizes.hpp"
 
 namespace mitcad {
@@ -31,7 +32,9 @@ UpdateNotice::UpdateNotice(QWidget* parent, Placement placement) : QWidget(paren
     auto* rows = new QVBoxLayout(this);
     rows->setContentsMargins(0, 4, 0, 0);
     textRow = new QHBoxLayout;
-    layout = new QHBoxLayout;
+    // Wraps by itself in a narrow Preferences dialog, whose reflow would
+    // replace a plain row (m_buttonRow stays this one).
+    layout = new SettingRowLayout;
     rows->addLayout(textRow);
     rows->addLayout(layout);
   } else {

@@ -671,6 +671,22 @@ double sizeOf(const Cage& cage, const Picked& picked) {
   return std::max(1.0, std::sqrt(dx * dx + dy * dy + dz * dz) / 2.0);
 }
 
+Point extentOf(const Cage& cage, const Picked& picked) {
+  Point low{};
+  Point high{};
+  bool first = true;
+  for (const qint64 id : movedVertices(cage, picked)) {
+    if (const Vertex* v = cage.vertex(id)) {
+      for (std::size_t k = 0; k < 3; ++k) {
+        low[k] = first ? v->at[k] : std::min(low[k], v->at[k]);
+        high[k] = first ? v->at[k] : std::max(high[k], v->at[k]);
+      }
+      first = false;
+    }
+  }
+  return {high[0] - low[0], high[1] - low[1], high[2] - low[2]};
+}
+
 QString pickedWords(const Picked& picked) {
   QStringList words;
   if (!picked.faces.isEmpty()) {
@@ -819,16 +835,20 @@ QJsonObject editCommand(const QString& form, const Edit& edit, const Picked& pic
     return command;
   }
   case Action::Transform: {
-    // Turned about the picks' middle (x, then y, then z), then moved, as
-    // one edit (mitcad#5529): nothing while every value is 0.
+    // Scaled about the picks' middle (mitcad#8224), turned about it (x, then
+    // y, then z), then moved, as one edit (mitcad#5529): nothing while every
+    // distance and angle is 0 and every scale 1.
     const Point& t = edit.move;
     const Point& r = edit.turn;
-    if (none || !std::isfinite(t[0] + t[1] + t[2] + r[0] + r[1] + r[2]) ||
-        (t[0] == 0.0 && t[1] == 0.0 && t[2] == 0.0 && r[0] == 0.0 && r[1] == 0.0 && r[2] == 0.0)) {
+    const Point& s = edit.scale;
+    if (none || !std::isfinite(t[0] + t[1] + t[2] + r[0] + r[1] + r[2] + s[0] + s[1] + s[2]) ||
+        !(s[0] > 0.0 && s[1] > 0.0 && s[2] > 0.0) ||
+        (t == Point{} && r == Point{} && s == Point{1, 1, 1})) {
       return {};
     }
     command.insert(QStringLiteral("cmd"), QStringLiteral("form.transform"));
     addSelection(command, picked);
+    command.insert(QStringLiteral("factors"), pointJson(s));
     command.insert(QStringLiteral("angles"), pointJson(r));
     command.insert(QStringLiteral("by"), pointJson(t));
     return command;
@@ -979,6 +999,11 @@ QJsonObject editCommand(const QString& form, const Edit& edit, const Picked& pic
 QString editRefusal(const Edit& edit, const Picked& picked) {
   switch (edit.action) {
   case Action::Transform:
+    // A scale that is no number yet says so at its field.
+    if (!picked.isEmpty() && std::any_of(edit.scale.begin(), edit.scale.end(), [](double s) { return s <= 0.0; })) {
+      return QObject::tr("X, Y and Z Scale must be more than zero.");
+    }
+    [[fallthrough]];
   case Action::Move:
   case Action::Rotate:
   case Action::Scale:

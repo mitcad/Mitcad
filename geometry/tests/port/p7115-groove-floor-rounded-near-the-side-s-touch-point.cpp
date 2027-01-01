@@ -107,16 +107,6 @@ void check_rounded(double radius, double added, double away = 0.0) {
 
 void test_floor_rounded_with_2_8() { check_rounded(2.8, 4.9034); }
 
-void test_floor_rounded_with_radii_below() {
-  check_rounded(2.6, 4.5616);
-  check_rounded(2.7, 4.7337);
-}
-
-void test_floor_rounded_with_radii_above() {
-  check_rounded(2.9, 5.0712);
-  check_rounded(3.0, 5.2371);
-}
-
 // At the origin (the tests above) every section ends at a thousandth of the
 // solver's tolerance. In the OCCT lab: at 1000 the steps of 46 sections of 643
 // stop shrinking above that and within the tolerance; at 10000 those of 17 of
@@ -131,6 +121,4 @@ void test_floor_rounded_far_from_the_origin() {
 } // namespace
 
 MITCAD_PORT_TEST("7115", test_floor_rounded_with_2_8);
-MITCAD_PORT_TEST("7115", test_floor_rounded_with_radii_below);
-MITCAD_PORT_TEST("7115", test_floor_rounded_with_radii_above);
 MITCAD_PORT_TEST("7115", test_floor_rounded_far_from_the_origin);

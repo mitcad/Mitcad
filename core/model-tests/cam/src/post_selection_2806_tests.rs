@@ -77,7 +77,7 @@ fn operations(doc: &Document<MockKernel>) -> Vec<(u64, String)> {
 /// modal word a program may write or leave out). Rapids, tool changes,
 /// spindle and mode lines are left out: those differ between a whole
 /// program and one operation's.
-fn cutting_moves(text: &str, name: &str, others: &[String]) -> Vec<String> {
+pub(crate) fn cutting_moves(text: &str, name: &str, others: &[String]) -> Vec<String> {
     let start = text
         .find(&format!("{name}\n"))
         .unwrap_or_else(|| panic!("no {name} in\n{text}"))

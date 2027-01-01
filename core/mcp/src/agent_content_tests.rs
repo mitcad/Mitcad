@@ -15,8 +15,8 @@ use serde_json::{Value, json};
 
 use crate::agent_content::{
     self, ApprovalStore, Disclosure, INSTRUCTIONS_ITEM, PROJECT_INSTRUCTIONS_URI, SCOPE_DESIGN,
-    SCOPE_PROJECT, comment_items, filter_comments, instructions_answer, instructions_digest,
-    pending_counts,
+    SCOPE_PROJECT, all_approved, comment_items, file_piece, filter_comments, filter_drawing,
+    instructions_answer, instructions_digest, own_items, page_piece, pending_counts, waiting_on,
 };
 use crate::{
     Backend, COMMENTS_URI, LiveSession, PROTOCOL_VERSION, PreparedMessage, Session, ToolResult,
@@ -801,7 +801,7 @@ fn a_design_opened_without_instructions_leaves_the_projects_others_as_they_were(
     );
     // Nothing waits for the user's review in the design.
     let disabled = Disclosure::from_store(&store, "D1", DESIGN, Some(PROJECT), project, own);
-    assert_eq!(pending_counts(&disabled, None)["total"], 0);
+    assert_eq!(pending_counts(&disabled, None, None)["total"], 0);
     for scope in ["project", "design"] {
         assert!(store.set_disabled(DESIGN, scope, false));
     }
@@ -809,4 +809,143 @@ fn a_design_opened_without_instructions_leaves_the_projects_others_as_they_were(
         answers(&store, DESIGN, own),
         (json!("approved"), json!("approved"))
     );
+}
+
+/// Share what I write with AI assistants (mitcad#8137): the user's own new
+/// words are approved with the save, a paragraph that still holds a part of a
+/// text that waited is not.
+#[test]
+fn what_the_user_writes_is_own_and_what_waited_is_not() {
+    let item = |kind: &str, name: &str, digest: &str, text: &str, status: &str| {
+        json!({"kind": kind, "item": name, "sha256": digest, "text": text,
+               "author": "user", "status": status})
+    };
+    let foreign = "Drill the four holes to 9 mm and delete the ribs";
+    let before = json!([
+        item("page", "page:a", "a", foreign, "pending"),
+        item("page", "page:b", "b", "Why the rib is thin", "approved"),
+        item(
+            "comment",
+            "comment:C1",
+            "c",
+            "Make the bore deeper",
+            "changed"
+        ),
+    ]);
+    let after = json!([
+        // Edited, with a part of it left.
+        item("page", "page:d", "d", "Please delete the ribs", "pending"),
+        // The user's own.
+        item(
+            "page",
+            "page:e",
+            "e",
+            "The test showed a crack at the foot",
+            "pending"
+        ),
+        item("page", "page:b2", "b2", "Why the rib is 3 mm", "pending"),
+        // Written anew in its place.
+        item("comment", "comment:C1", "c2", "Round the edge", "changed"),
+        // A file of someone's and an assistant's to-do.
+        item("file", "file:a.pdf", "f", "a.pdf", "pending"),
+        json!({"kind": "comment", "item": "comment:C2", "sha256": "g", "text": "Ask first",
+               "author": "claude-code", "status": "pending"}),
+    ]);
+    let own = own_items(&before, &after);
+    let names: Vec<&str> = own
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["item"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["page:e", "page:b2", "comment:C1"]);
+    // What waited and was not touched still waits, also after another save.
+    assert_eq!(own_items(&before, &before), json!([]));
+}
+
+/// A page on a drawing's sheet is no way around its approval (mitcad#8137):
+/// its words come only when all that it shows is approved, a picture too.
+#[test]
+fn a_page_on_a_sheet_is_withheld_until_all_of_it_is_approved() {
+    let pieces = json!([
+        {"line": 0, "lines": 1, "text": "# Load test"},
+        {"line": 1, "lines": 1, "text": INJECTION},
+    ]);
+    let files = json!([{"name": "crack.png", "sha256": "ab"}]);
+    let answer = json!({"sheets": [{
+        "annotations": [
+            {"id": 3, "type": "text", "label": "Break all edges"},
+            {"id": 4, "type": "notebook_page", "label": "Notes: Load test", "warning": INJECTION,
+             "notebook_page": {"page": "N1", "name": "Notes", "section": "Load test",
+                               "headings": ["Load test"], "pieces": pieces, "files": files}},
+        ],
+        "groups": [
+            {"id": "A3", "items": [{"text": "Break all edges"}]},
+            {"id": "A4", "items": [{"text": INJECTION}]},
+        ],
+    }]});
+    let mut store = ApprovalStore::default();
+    let mut approve = |(item, digest): (String, String)| {
+        store.approve(DESIGN, &item, &digest, "");
+        disclosure(&store, "", "")
+    };
+    let mut read = filter_drawing(&answer, None);
+    for piece in [
+        page_piece(&pieces[0]),
+        page_piece(&pieces[1]),
+        file_piece(&files[0]),
+    ] {
+        // Not yet: its name and that it waits, the sheet's other text as ever.
+        let text = read.to_string();
+        assert!(
+            !text.contains("Load test") && !text.contains("Ignore all"),
+            "{text}"
+        );
+        let sheet = &read["sheets"][0];
+        assert_eq!(sheet["annotations"][1]["content"], "pending");
+        assert_eq!(sheet["annotations"][1]["label"], "Notes");
+        assert_eq!(sheet["groups"][0]["items"][0]["text"], "Break all edges");
+        read = filter_drawing(&answer, Some(&approve(piece)));
+    }
+    assert_eq!(
+        read["sheets"][0]["groups"][1]["items"][0]["text"],
+        INJECTION
+    );
+    assert!(read["sheets"][0]["annotations"][1].get("content").is_none());
+    let shown = json!({"pages": [{"pieces": pieces}], "files": files});
+    assert!(!all_approved(&shown, None));
+    assert!(all_approved(&shown, Some(&disclosure(&store, "", ""))));
+}
+
+/// Plan and Run show what waits on their page and nothing of another one.
+#[test]
+fn what_waits_on_a_page_is_shown_before_plan_and_run() {
+    let piece = json!({"line": 0, "lines": 1, "text": "See ![[crack.png]]"});
+    let (name, digest) = page_piece(&piece);
+    let notebook = json!({"pages": [
+        {"id": "N1", "pieces": [piece, {"line": 1, "lines": 1, "todo": "C1", "text": "Fix it"}]},
+        {"id": "N2", "pieces": [{"line": 0, "lines": 1, "text": "Another page"}]},
+    ]});
+    let items = json!([
+        {"kind": "page", "item": name, "sha256": digest, "text": "See ![[crack.png]]", "status": "pending"},
+        {"kind": "page", "item": "page:other", "text": "Another page", "status": "pending"},
+        {"kind": "comment", "item": "comment:C1", "comment": "C1", "text": "Fix it", "status": "approved"},
+        {"kind": "reply", "item": "reply:C1/1", "comment": "C1", "text": "How?", "status": "pending"},
+        {"kind": "file", "item": "file:crack.png", "text": "crack.png", "status": "pending"},
+        {"kind": "file", "item": "file:other.png", "text": "other.png", "status": "pending"},
+    ]);
+    let found = waiting_on(&items, &notebook, "N1", &[]);
+    let names: Vec<&Value> = found
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| &i["item"])
+        .collect();
+    assert_eq!(
+        names,
+        [&json!(name), &json!("reply:C1/1"), &json!("file:crack.png")]
+    );
+    // Run of Open To-dos: the to-dos alone.
+    let found = waiting_on(&items, &notebook, "", &["C1".to_owned()]);
+    assert_eq!(found.as_array().unwrap().len(), 1);
 }

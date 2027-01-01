@@ -283,6 +283,7 @@ fn climbed(tool: &Tool) -> Toolpath {
             extension: 0.0,
             finishing: None,
             finish_feed: None,
+            slot_feed: None,
             repeat_finishing: false,
             finishing_overlap: 0.0,
             sides: Vec::new(),

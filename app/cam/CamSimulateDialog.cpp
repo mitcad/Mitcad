@@ -18,6 +18,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "CamFeedColor.hpp"
 #include "CamToolpaths.hpp"
 
 namespace mitcad {
@@ -124,8 +125,22 @@ CamSimulateDialog::CamSimulateDialog(QWidget* parent) : QDialog(parent) {
   }
   showRow->addStretch(1);
   form->addRow(tr("Show"), showRow);
+  m_colorByFeed = shown(tr("Color by feed"), "camSimulateColorByFeed",
+                        tr("Colors the toolpaths' milling cuts by their feed, with the scale below"));
+  m_colorByFeed->setChecked(false);
+  form->addRow(QString(), m_colorByFeed);
+  connect(m_colorByFeed, &QCheckBox::toggled, this, [this] {
+    qDebug().noquote() << QStringLiteral("CAM simulate color by feed: %1").arg(onOff(m_colorByFeed));
+    emit graphicsChanged();
+  });
   layout->addLayout(form);
 
+  m_feedScale = new QLabel;
+  m_feedScale->setObjectName(QStringLiteral("camSimulateFeedScale"));
+  m_feedScale->setTextFormat(Qt::RichText);
+  m_feedScale->setWordWrap(true);
+  m_feedScale->hide();
+  layout->addWidget(m_feedScale);
   m_remaining = new QLabel;
   m_remaining->setObjectName(QStringLiteral("camSimulateRemaining"));
   m_remaining->setWordWrap(true);
@@ -198,6 +213,13 @@ bool CamSimulateDialog::showsHolder() const { return m_showHolder->isChecked(); 
 bool CamSimulateDialog::showsZones() const { return m_showZones->isChecked(); }
 
 bool CamSimulateDialog::showsStock() const { return m_showStock->isChecked(); }
+
+bool CamSimulateDialog::colorsByFeed() const { return m_colorByFeed->isChecked(); }
+
+void CamSimulateDialog::setFeedScale(const QList<std::pair<QColor, QString>>& scale) {
+  m_feedScale->setText(cam::feedScaleHtml(tr("Feed"), scale));
+  m_feedScale->setVisible(!scale.isEmpty());
+}
 
 double CamSimulateDialog::playbackRate() const { return m_rate->currentData().toDouble(); }
 

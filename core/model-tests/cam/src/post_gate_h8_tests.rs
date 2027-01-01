@@ -134,3 +134,56 @@ fn some_operations_are_checked_as_they_are_posted() {
     assert_eq!(second["blocked"], json!(true), "{second}");
     assert_eq!(second["checks"][0]["kind"], json!("gouge"));
 }
+
+/// A plunge over the machine's Z feed (mitcad#8003) is a problem in Simulate
+/// and holds the program, one at it is none, wherever the work zero is.
+#[test]
+fn a_plunge_over_the_machines_z_feed_holds_the_program() {
+    let mut doc = part();
+    let mut machine = query(&doc, json!({"query": "cam_machines"}))["machines"][0].clone();
+    machine.as_object_mut().unwrap().remove("used_by");
+    machine["machine"]["max_feed_z"] = json!(400);
+    command(
+        &mut doc,
+        json!({"cmd": "cam_machine_put", "machine": machine}),
+    );
+    let first = ops(&doc)[0];
+    for placement in [Value::Null, json!([100, 100, -150])] {
+        command(
+            &mut doc,
+            json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"placement": placement}}),
+        );
+        for (plunge, held) in [(400, false), (401, true)] {
+            command(
+                &mut doc,
+                json!({"cmd": "cam_operation_edit", "operation": first,
+                       "changes": {"cutting": {"plunge_feed": plunge}}}),
+            );
+            let posted = query(
+                &doc,
+                json!({"query": "cam_post", "setup": 1, "check": true, "operations": [first]}),
+            );
+            let played = query(
+                &doc,
+                json!({"query": "cam_playback", "setup": 1, "operations": [first]}),
+            );
+            let problems = if held { 1 } else { 0 };
+            assert_eq!(
+                played["problems"].as_array().unwrap().len(),
+                problems,
+                "{played}"
+            );
+            assert_eq!(posted["blocked"] == json!(true), held, "{posted}");
+            if held {
+                let problem = &posted["checks"][0];
+                assert_eq!(problem["kind"], json!("feed"));
+                assert_eq!(
+                    problem["message"],
+                    json!(
+                        "Facing 1: a move goes up or down faster than the machine's maximum Z feed."
+                    )
+                );
+            }
+        }
+    }
+}

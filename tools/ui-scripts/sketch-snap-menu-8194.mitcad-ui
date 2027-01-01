@@ -1,0 +1,444 @@
+# SPDX-License-Identifier: MIT
+# The Object snap menu at a sketch's point prompts (mitcad#8194, cloud report
+# #2834) on sketch-snap-menu-8194.json. In Sketch1, with Grid off:
+#   1. Line, its start clicked: Shift + right-click opens the menu, Esc closes
+#      it alone, the menu key opens it too. At c8's middle the preview ends on
+#      it; Midpoint unchecked, the preview and the click end on the line beside
+#      it. No undo step for the check. Midpoint is checked again.
+#   2. The actions for the next point, each for one point: None beside a point,
+#      the next click on a point; Temporary Track Point, level with a point;
+#      From with a typed offset; Mid Between 2 Points; then a middle again.
+#   3. Esc drops From after its base point, and the chain goes on. A plain
+#      right click ends the chain, without the menu.
+#   4. Shift + right-drag pans in a navigation that has it so and opens no
+#      menu; a still click opens it there too.
+#   5. Midpoint unchecked, the sketch finished and opened again: checked.
+#   6. Mid Between 2 Points for a Text: at the middle, without a frame. From
+#      for Create Block and Insert Block: the Name and the Rotate typed before
+#      it stay. Mid Between 2 Points for Export as Symbol's base point: for one
+#      click.
+# In 3DSketch1:
+#   7. Line from p4: the menu with what a 3D sketch has; Mid Between 2 Points,
+#      From with typed offsets; Endpoint unchecked, its line's end is no
+#      endpoint; opened again, it is. Fit Point Spline: a middle whose second
+#      pick is its first point does not close it.
+# Run by tools/ui-sketch-snap-menu-8194-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+button '^Grid$' paletteGrid
+expect-widget-property paletteGrid checked false
+capture-undo-depth start
+
+# 1. The menu, and Midpoint out of the way.
+mark
+command sketch.line
+wait-log '^Sketch tool Line$'
+# On p11: a click at a free place is only as exact as the view's pixels.
+sketch-click -10 -30
+wait-idle
+mark
+sketch-click 10 5 right shift
+wait-log '^Object snap menu opened: Endpoint on, Midpoint on, Intersection on, Apparent Intersection off, Extension on, Center on, Quadrant on, Tangent on, Perpendicular on, Parallel on, Node on, Insertion off, Nearest on, Origin on$'
+key Escape
+wait-log '^Object snap menu closed$'
+wait-idle
+mark
+context-menu-key
+wait-log '^Object snap menu opened: Endpoint on, Midpoint on, '
+key Escape
+wait-log '^Object snap menu closed$'
+wait-idle
+expect-no-log '^Sketch right-click: Esc of the tool'
+expect-no-log '^Sketch tool ended'
+mark
+sketch-move -49.8 20.5
+wait-log '^Sketch pointer x -50[.]0+, y 20[.]0+ mm'
+expect-widget-property sketchField_length text '64.0312'
+mark
+sketch-click 10 5 right shift
+wait-log '^Object snap menu opened: '
+popup Midpoint
+wait-log '^Object snap menu: midpoint off$'
+wait-log '^Sketch object snap midpoint: off$'
+wait-idle
+expect-undo-depth ${start} 0
+mark
+sketch-move -49.8 20.6
+wait-log '^Sketch pointer x -50[.]0+, y 20[.][1-9][0-9]* mm'
+capture beside '^Sketch pointer x -50[.]0+, y (20[.][0-9])[0-9]* mm'
+sketch-click -49.8 20.6
+wait-log '^Added line c[0-9]+ from \(-10, -30\) to \(-50, ${beside}[0-9]*\)'
+wait-idle
+mark
+sketch-click 10 5 right shift
+wait-log '^Object snap menu opened: Endpoint on, Midpoint off, '
+popup Midpoint
+wait-log '^Object snap menu: midpoint on$'
+wait-idle
+
+# 2. The actions for the next point.
+mark
+sketch-click 10 5 right shift
+wait-log '^Object snap menu opened: Endpoint on, Midpoint on, '
+popup None
+wait-log '^Object snap menu: once non$'
+wait-log '^Sketch snap for the next point: None$'
+wait-idle
+mark
+sketch-click -9.6 35.4
+wait-log '^Added line c[0-9]+ from .* to \((?!-10, 35\))-?[0-9.]+, 35[.][0-9]+\)'
+wait-log '^Sketch snap None: point placed$'
+mark
+sketch-click 30.3 -29.7
+wait-log '^Added line c[0-9]+ from .* to \(30, -30\)'
+wait-idle
+mark
+sketch-click 10 5 right shift
+wait-log '^Object snap menu opened: '
+popup 'Temporary Track Point'
+wait-log '^Object snap menu: once tt$'
+wait-idle
+mark
+sketch-click 50.3 -9.7
+wait-log '^Sketch snap Temporary Track Point: first point at \(50, -10\), point p[0-9]+$'
+expect-no-log '^Added line '
+sketch-click 12 -10.4
+wait-log '^Added line c[0-9]+ from \(30, -30\) to \(1[12][.0-9]*, -10\)'
+wait-log '^Sketch snap Temporary Track Point: point placed$'
+wait-idle
+mark
+sketch-click 10 5 right shift
+wait-log '^Object snap menu opened: '
+popup From
+wait-log '^Object snap menu: once from$'
+wait-idle
+mark
+sketch-click 30.3 -29.7
+wait-log '^Sketch snap From: first point at \(30, -30\), point p[0-9]+$'
+wait-idle
+expect-focus-widget sketchField_once_x
+type -20
+wait-log '^Sketch value once_x: -20 = '
+key Tab
+type -5
+wait-log '^Sketch value once_y: -5 = '
+key Return
+wait-log '^Added line c[0-9]+ from .* to \(10, -35\)'
+wait-log '^Sketch snap From: point placed$'
+wait-idle
+mark
+sketch-click 10 5 right shift
+wait-log '^Object snap menu opened: '
+popup 'Mid Between 2 Points'
+wait-log '^Object snap menu: once m2p$'
+wait-idle
+mark
+sketch-click 50.3 -9.7
+wait-log '^Sketch snap Mid Between 2 Points: first point at \(50, -10\), point p[0-9]+$'
+sketch-click -9.7 -29.7
+wait-log '^Added line c[0-9]+ from \(10, -35\) to \(20, -20\)'
+wait-log '^Sketch snap Mid Between 2 Points: point placed$'
+mark
+sketch-click 20.4 20.3
+wait-log '^Added line c[0-9]+ from \(20, -20\) to \(20, 20\)'
+wait-idle
+
+# 3. An action given up; the plain right click.
+mark
+sketch-click 10 5 right shift
+wait-log '^Object snap menu opened: '
+popup From
+wait-log '^Object snap menu: once from$'
+wait-idle
+sketch-click 30.3 -29.7
+wait-log '^Sketch snap From: first point at \(30, -30\)'
+key Escape
+wait-log '^Sketch snap From: dropped \(Esc\)$'
+expect-no-log '^Added line '
+sketch-click 50.3 -9.7
+wait-log '^Added line c[0-9]+ from \(20, 20\) to \(50, -10\)'
+wait-idle
+expect-undo-depth ${start} 8
+mark
+sketch-click 10 5 right
+wait-log '^Sketch right-click: Esc of the tool$'
+wait-idle
+expect-no-log '^Object snap menu opened'
+
+# 4. A navigation that pans with Shift + right.
+view-navigation trackpad
+mark
+sketch-click -30 -35
+wait-idle
+capture-view-target before
+drag 45 45 53 51 right shift
+expect-view-pan ${before} changed
+wait-idle
+expect-no-log '^Object snap menu opened'
+expect-no-log '^Sketch right-click: Esc of the tool'
+mark
+sketch-click 10 5 right shift
+wait-log '^Object snap menu opened: Endpoint on, Midpoint on, '
+popup Midpoint
+wait-log '^Object snap menu: midpoint off$'
+wait-idle
+view-navigation middle-pan
+
+# 5. Another edit of the sketch.
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+wait-idle
+mark
+command sketch.line
+wait-log '^Sketch tool Line$'
+sketch-click 10 5 right shift
+wait-log '^Object snap menu opened: Endpoint on, Midpoint on, '
+key Escape
+wait-log '^Object snap menu closed$'
+wait-idle
+
+# 6. The actions in tools that act on the release, have fields that place
+# nothing, or commit nothing (W-996).
+key Escape
+wait-log '^Sketch tool ended: Line$'
+key F6
+wait-idle
+mark
+command sketch.text
+wait-log '^Sketch tool Text$'
+sketch-click 10 5 right shift
+wait-log '^Object snap menu opened: '
+popup 'Mid Between 2 Points'
+wait-log '^Object snap menu: once m2p$'
+wait-idle
+mark
+sketch-click 50.3 -9.7
+wait-log '^Sketch snap Mid Between 2 Points: first point at \(50, -10\), point p[0-9]+$'
+sketch-click -9.7 -29.7
+wait-log '^Sketch snap Mid Between 2 Points: point placed$'
+wait-log '^Command Text started'
+expect-focus-widget sketchField_text
+type Mid
+key Return
+wait-log '^Added text t[0-9]+ "Mid" at \(20, -20\)$'
+wait-idle
+key Escape
+wait-log '^Sketch tool ended: Text$'
+wait-idle
+mark
+sketch-click -48 -20
+expect-selection 1 0
+command sketch.create_block
+wait-log '^Sketch tool Create Block$'
+type Post
+wait-log '^Sketch value name: Post'
+sketch-click 10 5 right shift
+wait-log '^Object snap menu opened: '
+popup From
+wait-log '^Object snap menu: once from$'
+wait-idle
+mark
+sketch-click 30.3 -29.7
+wait-log '^Sketch snap From: first point at \(30, -30\), point p[0-9]+$'
+wait-idle
+expect-focus-widget sketchField_once_x
+expect-widget-property sketchField_name text Post
+type -20
+wait-log '^Sketch value once_x: -20 = '
+key Tab
+type -5
+wait-log '^Sketch value once_y: -5 = '
+key Return
+wait-log '^Created block Post of .* in Sketch1 as instance k[0-9]+, base point at \(10, -35\)$'
+wait-idle
+mark
+command sketch.insert_block
+wait-log '^Sketch tool Insert Block$'
+key Tab
+key Tab
+type 180
+wait-log '^Sketch value angle: 180 = '
+sketch-click 10 5 right shift
+wait-log '^Object snap menu opened: '
+popup From
+wait-log '^Object snap menu: once from$'
+wait-idle
+mark
+sketch-click 30.3 -29.7
+wait-log '^Sketch snap From: first point at \(30, -30\), point p[0-9]+$'
+wait-idle
+expect-focus-widget sketchField_once_x
+type -60
+wait-log '^Sketch value once_x: -60 = '
+key Tab
+type 10
+wait-log '^Sketch value once_y: 10 = '
+key Return
+wait-log '^Inserted block Post into Sketch1 as instance k[0-9]+ at \(-30, -20\), turned 180°$'
+wait-idle
+mark
+sketch-click 8 20
+expect-selection 1 0
+command sketch.export_symbol
+wait-log '^Export as Symbol card shown: 1 objects, '
+wait-idle
+# The card lies over the middle and the right of the view, p9 and p10 with it:
+# the menu and the points left of it, in both layouts.
+sketch-click -20 5 right shift
+wait-log '^Object snap menu opened: '
+popup 'Mid Between 2 Points'
+wait-log '^Object snap menu: once m2p$'
+wait-idle
+mark
+sketch-click -9.7 -29.7
+wait-log '^Sketch snap Mid Between 2 Points: first point at \(-10, -30\), point p[0-9]+$'
+sketch-click -49.7 5.3
+wait-log '^Export as Symbol base point: -30,-12[.]5$'
+wait-log '^Sketch snap Mid Between 2 Points: point placed$'
+mark
+# Another point than the first pick, whose middle with itself would be the same.
+sketch-click -49.7 34.7
+wait-log '^Export as Symbol base point: -50,35$'
+key Escape
+wait-log '^Export as Symbol card closed$'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 7. The 3D sketch.
+mark
+dblclick-logged '^Timeline 3DSketch1 at '
+wait-log '^Editing 3D sketch F2 [(]3DSketch1[)]'
+wait-log '^3D sketch entity F2/p1 at '
+wait-log '^3D sketch entity F2/p2 at '
+wait-log '^3D sketch entity F2/p4 at '
+wait-idle
+mark
+command sketch.line
+wait-log '^3D sketch tool Line: started; on the XY plane'
+wait-idle
+# The tool's card may cover a point: fitted into the room the cards leave.
+mark
+command view.fit
+wait-log '^View: fitted, scale '
+wait-idle
+mark
+click-logged '^3D sketch entity F2/p4 at '
+wait-log '^3D sketch Line: pending point 1 at [(]40[.]000, 30[.]000, 20[.]000[)] [(]Point: p4[)]'
+wait-idle
+mark
+click 50 50 right shift
+wait-log '^Object snap menu opened: Endpoint on, Midpoint on, Intersection off, Apparent Intersection off, Extension off, Center on, Quadrant off, Tangent off, Perpendicular off, Parallel off, Node on, Insertion off, Nearest on, Origin on$'
+popup 'Mid Between 2 Points'
+wait-log '^3D sketch snap for the next point: Mid Between 2 Points$'
+wait-idle
+expect-no-log '^3D sketch Line: chain ended'
+mark
+click-logged '^3D sketch entity F2/p1 at '
+wait-log '^3D sketch snap Mid Between 2 Points: first point at [(]10[.]0000, 0[.]0000, 0[.]0000[)], Point: p1$'
+click-logged '^3D sketch entity F2/p2 at '
+wait-log '^3D sketch command: .*"end":\[35,0,0\]'
+wait-log '^3D sketch snap Mid Between 2 Points: point placed$'
+wait-idle
+mark
+click 50 50 right shift
+wait-log '^Object snap menu opened: '
+popup From
+wait-log '^3D sketch snap for the next point: From$'
+wait-idle
+mark
+click-logged '^3D sketch entity F2/p1 at '
+wait-log '^3D sketch snap From: first point at [(]10[.]0000, 0[.]0000, 0[.]0000[)], Point: p1$'
+wait-log '^3D sketch field once_x at '
+wait-idle
+click-logged '^3D sketch field once_x at '
+focus-widget 'sketch3dField once_x'
+type 5
+wait-log '^3D sketch field once_x: 5$'
+key Tab
+type 5
+wait-log '^3D sketch field once_y: 5$'
+key Tab
+type 10
+wait-log '^3D sketch field once_z: 10$'
+key Return
+wait-log '^3D sketch command: .*"end":\[15,5,10\]'
+wait-log '^3D sketch snap From: point placed$'
+wait-idle
+mark
+click 50 50 right shift
+wait-log '^Object snap menu opened: '
+popup Endpoint
+wait-log '^3D sketch object snap endpoint: off$'
+wait-idle
+mark
+hover-logged '^3D sketch entity F2/p2 at '
+wait-log '^3D sketch snap: On Curve: c3 at '
+expect-no-log '^3D sketch snap: Point: p2'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+mark
+dblclick-logged '^Timeline 3DSketch1 at '
+wait-log '^Editing 3D sketch F2 [(]3DSketch1[)]'
+wait-idle
+mark
+command sketch.line
+wait-log '^3D sketch tool Line: started'
+wait-idle
+click 50 50 right shift
+wait-log '^Object snap menu opened: Endpoint on, Midpoint on, '
+key Escape
+wait-log '^Object snap menu closed$'
+wait-idle
+mark
+command sketch.spline
+wait-log '^3D sketch tool Fit Point Spline: started'
+wait-idle
+mark
+command view.fit
+wait-log '^View: fitted, scale '
+wait-idle
+mark
+click-logged '^3D sketch entity F2/p1 at '
+wait-log '^3D sketch Fit Point Spline: pending point 1 at [(]10[.]000, 0[.]000, 0[.]000[)]'
+click-logged '^3D sketch entity F2/p4 at '
+wait-log '^3D sketch Fit Point Spline: pending point 2 at [(]40[.]000, 30[.]000, 20[.]000[)]'
+click-logged '^3D sketch entity F2/p2 at '
+wait-log '^3D sketch Fit Point Spline: pending point 3 at [(]60[.]000, 0[.]000, 0[.]000[)]'
+wait-idle
+mark
+click 50 50 right shift
+wait-log '^Object snap menu opened: '
+popup 'Mid Between 2 Points'
+wait-log '^3D sketch snap for the next point: Mid Between 2 Points$'
+wait-idle
+mark
+click-logged '^3D sketch entity F2/p2 at '
+wait-log '^3D sketch snap Mid Between 2 Points: first point at [(]60[.]0000, 0[.]0000, 0[.]0000[)], Point: p2$'
+click-logged '^3D sketch entity F2/p1 at '
+wait-log '^3D sketch Fit Point Spline: pending point 4 at [(]35[.]000, 0[.]000, 0[.]000[)]'
+wait-log '^3D sketch snap Mid Between 2 Points: point placed$'
+expect-no-log '^3D sketch Fit Point Spline: made '
+mark
+key Return
+wait-log '^3D sketch Fit Point Spline: made c'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'TestDriver: FAIL|Recompute failed'

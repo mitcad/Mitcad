@@ -245,6 +245,28 @@ QWidget* ViewController::lightSourcesSection(QWidget* host, QDialog* dialog, con
     }
   });
 
+  // What the shaded view adds to the lights (mitcad#8209,
+  // view/ShadingEffects.hpp), in the view at once as a light's change.
+  const auto effect = [box, column, shown, changed](const QString& objectName, const QString& text, const QString& tip,
+                                                    bool ViewLighting::*on) {
+    auto* check = new QCheckBox(text);
+    check->setObjectName(objectName);
+    check->setToolTip(tip);
+    check->setChecked((*shown).*on);
+    column->addWidget(check);
+    connect(check, &QCheckBox::toggled, box, [shown, changed, on](bool checked) {
+      (*shown).*on = checked;
+      changed();
+    });
+  };
+  column->addSpacing(8);
+  effect(QStringLiteral("light_ground_shadows"), tr("Ground shadows"),
+         tr("A soft shadow under the lowest body shown, in the shaded styles; not seen from below"),
+         &ViewLighting::groundShadows);
+  effect(QStringLiteral("light_ambient_occlusion"), tr("Ambient occlusion"),
+         tr("Darkens recesses and places where faces lie close together, in the shaded styles"),
+         &ViewLighting::ambientOcclusion);
+
   // The Preview under the lights.
   auto* previewLabel = new QLabel(tr("Preview"));
   column->addSpacing(8);

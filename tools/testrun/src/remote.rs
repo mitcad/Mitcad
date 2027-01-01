@@ -40,8 +40,8 @@ use serde::{Deserialize, Serialize};
 use crate::backtrace::{self, Place, Reader};
 use crate::crash;
 use crate::ctest;
+use crate::limit::{self, TimeLimit};
 use crate::processor::{self, Processor};
-use crate::runner::GRACE;
 use crate::scratch::{self, Scratch};
 use crate::sys::{self, Exit, Spec, Usage};
 
@@ -50,9 +50,15 @@ pub const RESULT: &str = "mitcad-testrun-node-result ";
 /// `--on-node`'s exit status when the node was lost before the command
 /// ended (EX_TEMPFAIL): the caller runs the command elsewhere.
 pub const LOST_EXIT: u8 = 75;
+/// `--on-node`'s exit status when the command was over its time limit, as
+/// `timeout`'s.
+const LATE_EXIT: u8 = 124;
 /// After the runner closed a test's input, how long ssh gets to bring the
 /// node's answer before it is killed.
 const HARD_KILL_AFTER: Duration = Duration::from_secs(15);
+/// How long a command that is over its own time limit (`Job::time_limit`) gets
+/// to clean up after SIGTERM before it is killed.
+const COMMAND_KILL_AFTER: Duration = Duration::from_secs(30);
 /// How often the node's side polls its test.
 const POLL: Duration = Duration::from_millis(100);
 /// How long the node's side waits for the files a job needs to become
@@ -130,6 +136,15 @@ pub struct Job {
     /// `runner::GRACE` after it, so a crash's backtrace ends before that.
     #[serde(default)]
     pub timeout: Option<f64>,
+    /// The ctest it runs: the node's side keeps that test's `timeout`
+    /// (`limit::TimeLimit`, W-144). None: nobody there stops it.
+    #[serde(default)]
+    pub test: Option<String>,
+    /// The time limit of a command that is no ctest (`--on-node`'s
+    /// `--time-limit`, W-540), seconds: the node's side keeps it and ends the
+    /// command as `timeout -k 30` does.
+    #[serde(default)]
+    pub time_limit: Option<f64>,
 }
 
 impl Job {
@@ -151,6 +166,8 @@ impl Job {
             modified: Vec::new(),
             processor: false,
             timeout: None,
+            test: None,
+            time_limit: None,
         }
     }
 
@@ -208,6 +225,12 @@ pub struct Answer {
     pub tree: bool,
     /// Killed on the node because the runner closed its input.
     pub stopped: bool,
+    /// How long it waited for a processor, seconds, and whether the node
+    /// stopped it at its time limit (W-144).
+    #[serde(default)]
+    pub waited: f64,
+    #[serde(default)]
+    pub late: bool,
     #[serde(default)]
     pub error: Option<String>,
     /// The node's processor, where the job asked for it (`Job::processor`)
@@ -277,6 +300,8 @@ pub fn parse_reply(text: &str, ssh_code: Option<i32>) -> End {
                     peak: answer.peak,
                     over_memory: answer.over_memory,
                     tree: answer.tree,
+                    waited: answer.waited,
+                    late: answer.late,
                 },
             },
         },
@@ -461,7 +486,7 @@ fn run_job(job: &Job, ended: Arc<AtomicBool>) -> Answer {
     // From here, before any wait: the runner counts from about now.
     let deadline = job
         .timeout
-        .and_then(|limit| Duration::try_from_secs_f64(limit + GRACE).ok())
+        .and_then(|limit| Duration::try_from_secs_f64(limit::given_up(limit)).ok())
         .and_then(|limit| Instant::now().checked_add(limit.saturating_sub(backtrace::END_MARGIN)));
     match wait_visible(
         &job.needs,
@@ -521,8 +546,15 @@ fn run_job(job: &Job, ended: Arc<AtomicBool>) -> Answer {
     // A ctest's `Testing/` in that folder too, not in the build tree on the
     // shared file system (mitcad#5011: each run replaced its files there,
     // and the server kept an open state of each for good).
-    match ctest::own_test_dir(&spec.program, &spec.args, &job.cwd, scratch.path()) {
-        Ok(Some(args)) => spec.args = args,
+    // The test's time limit is kept here, where its wait for a processor is
+    // known (W-144).
+    let limit = job.test.as_deref().zip(job.timeout);
+    let mut time_limit = job.time_limit.map(TimeLimit::of_command);
+    match ctest::own_test_dir(&spec.program, &spec.args, &job.cwd, scratch.path(), limit) {
+        Ok(Some(args)) => {
+            spec.args = args;
+            time_limit = limit.map(|(_, seconds)| TimeLimit::new(seconds));
+        }
         Ok(None) => {}
         Err(e) => {
             return Answer::error(format!(
@@ -536,7 +568,10 @@ fn run_job(job: &Job, ended: Arc<AtomicBool>) -> Answer {
         Ok(process) => process,
         Err(e) => return Answer::error(format!("cannot start {}: {e}", job.program)),
     };
+    let started = Instant::now();
     let mut stopped = false;
+    let mut late = false;
+    let mut kill_at = None;
     let exit = loop {
         if let Some(exit) = process.poll() {
             break exit;
@@ -545,6 +580,21 @@ fn run_job(job: &Job, ended: Arc<AtomicBool>) -> Answer {
             process.kill();
             stopped = true;
         }
+        let wall = started.elapsed().as_secs_f64();
+        let over = |limit: &mut TimeLimit| limit.over(wall, process.waited(), &spec.log);
+        if !stopped && !late && time_limit.as_mut().is_some_and(over) {
+            if job.time_limit.is_some() {
+                process.terminate();
+                kill_at = Instant::now().checked_add(COMMAND_KILL_AFTER);
+            } else {
+                process.kill();
+            }
+            late = true;
+        }
+        if kill_at.is_some_and(|at| Instant::now() >= at) {
+            process.kill();
+            kill_at = None;
+        }
         thread::sleep(POLL);
     };
     let usage = process.usage();
@@ -552,6 +602,7 @@ fn run_job(job: &Job, ended: Arc<AtomicBool>) -> Answer {
     // is (mitcad#5742): before the answer, so that the runner names it.
     if !exit.success
         && !stopped
+        && (!late || job.time_limit.is_some())
         && let Some(tag) = crash::tag_of(&spec.env)
     {
         let output = fs::read(&spec.log).unwrap_or_default();
@@ -588,6 +639,8 @@ fn run_job(job: &Job, ended: Arc<AtomicBool>) -> Answer {
         over_memory: usage.over_memory,
         tree: usage.tree,
         stopped,
+        waited: usage.waited,
+        late,
         error: None,
         processor: None,
     }
@@ -695,17 +748,21 @@ fn revalidate(path: &Path, read: &mut Vec<PathBuf>) {
     }
 }
 
-/// The line `--on-node` writes into `<log>.usage`: the CPU time in seconds
-/// and the peak memory in bytes.
+/// The line `--on-node` writes into `<log>.usage`: the CPU time in seconds,
+/// the peak memory in bytes and how long the command waited for a processor,
+/// seconds (W-540).
 pub fn usage_line(usage: &Usage) -> String {
-    format!("{:.3} {}\n", usage.cpu.max(0.0), usage.peak)
+    let (cpu, waited) = (usage.cpu.max(0.0), usage.waited.max(0.0));
+    format!("{cpu:.3} {} {waited:.3}\n", usage.peak)
 }
 
 /// `--on-node ADDRESS --log FILE -- COMMAND...`: runs a command on a node
 /// (`tools/check-all.sh`'s UI tests), its output into FILE (on the shared
 /// file system), and exits with its status; `LOST_EXIT` when the node was
-/// lost before it ended (the caller runs it elsewhere).
-pub fn on_node(address: &str, log: &Path, command: &[String]) -> u8 {
+/// lost before it ended (the caller runs it elsewhere). With a `limit`
+/// (seconds) the node's side ends it when it has run that long without its wait
+/// for a processor (`limit::over`): `LATE_EXIT` then.
+pub fn on_node(address: &str, log: &Path, limit: Option<f64>, command: &[String]) -> u8 {
     let Some((program, args)) = command.split_first() else {
         eprintln!("mitcad-testrun --on-node: no command");
         return 2;
@@ -731,10 +788,12 @@ pub fn on_node(address: &str, log: &Path, command: &[String]) -> u8 {
         env: vec![(crash::TAG.to_owned(), crash::new_tag(seq))],
         cwd: None,
     };
-    let job = Job::of(&spec, cwd);
+    let mut job = Job::of(&spec, cwd);
+    job.time_limit = limit;
     let mut reply = log.clone().into_os_string();
     reply.push(".node");
     let reply = PathBuf::from(reply);
+    let started = Instant::now();
     let mut remote = match Remote::spawn(address, &job, &reply) {
         Ok(remote) => remote,
         Err(e) => {
@@ -744,7 +803,7 @@ pub fn on_node(address: &str, log: &Path, command: &[String]) -> u8 {
     };
     // What the command used, for the caller (mitcad#4803: the check script's
     // UI runs book their measured cores): `<log>.usage`, one line
-    // `CPU-SECONDS PEAK-BYTES`, emptied first so that a lost node leaves no
+    // `CPU-SECONDS PEAK-BYTES WAITED-SECONDS`, emptied first so that a lost node leaves no
     // older run's numbers.
     let mut usage_file = log.clone().into_os_string();
     usage_file.push(".usage");
@@ -756,6 +815,12 @@ pub fn on_node(address: &str, log: &Path, command: &[String]) -> u8 {
                 let _ = fs::write(&usage_file, usage_line(usage));
             }
             return match end {
+                End::Done { usage, .. } if usage.late => {
+                    let wall = started.elapsed().as_secs_f64();
+                    let note = limit::stopped_note(limit.unwrap_or(0.0), wall, usage.waited);
+                    eprintln!("mitcad-testrun --on-node {address}: {note}");
+                    LATE_EXIT
+                }
                 End::Done { exit, .. } => match exit.code {
                     Some(code) => u8::try_from(code).unwrap_or(1),
                     // Killed by a signal, as a shell reports SIGKILL.
@@ -888,6 +953,8 @@ mod tests {
             modified: vec![Some(1_764_660_000_123)],
             processor: false,
             timeout: None,
+            test: None,
+            time_limit: None,
         };
         let line = job.line();
         assert!(!line.contains('\n'), "{line}");
@@ -987,6 +1054,8 @@ mod tests {
             modified: Vec::new(),
             processor: false,
             timeout: None,
+            test: None,
+            time_limit: None,
         };
         job.need(binary.clone());
         let seen = job.modified[0].expect("the binary's time");
@@ -1056,6 +1125,8 @@ mod tests {
             modified: vec![None],
             processor: false,
             timeout: None,
+            test: None,
+            time_limit: None,
         };
         let waited = wait_visible(
             &job.needs,
@@ -1111,6 +1182,8 @@ mod tests {
             over_memory: false,
             tree: true,
             stopped: false,
+            waited: 0.0,
+            late: false,
             error: None,
             processor: None,
         };
@@ -1130,7 +1203,7 @@ mod tests {
         assert_eq!(usage.peak, 1 << 30);
         assert!(usage.tree);
         // What --on-node leaves for its caller (mitcad#4803).
-        assert_eq!(usage_line(&usage), "12.500 1073741824\n");
+        assert_eq!(usage_line(&usage), "12.500 1073741824 0.000\n");
     }
 
     #[test]
@@ -1201,6 +1274,8 @@ mod tests {
             modified: Vec::new(),
             processor: false,
             timeout: None,
+            test: None,
+            time_limit: None,
         }
     }
 

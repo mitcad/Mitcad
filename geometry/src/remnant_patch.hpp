@@ -9,6 +9,7 @@
 // surfaces tangent to each other: it ran for minutes and failed. Internal
 // to the geometry library.
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -39,9 +40,11 @@ namespace mitcad::geometry::detail {
 // names (the faces cut keep theirs on the part left). Null where a place's
 // patch cannot be built, does not meet the faces round it (1e-3 mm, 0.1
 // radians), or the result is not one valid closed solid whose volume is
-// within `contact` times the places' area of `result`'s.
+// within `contact` times the places' area of `result`'s. `step`, where
+// given, is called at the end of each step (the places cut across, split,
+// filled, sewn, checked) with words that say what it worked on, for a trace.
 ShapePtr patch_remnants(const Shape& result, const Shape& input, const std::vector<int>& pieces,
                         const std::vector<char>& made, const std::string& feature, const char* role,
-                        double contact);
+                        double contact, const std::function<void(const std::string&)>& step = {});
 
 } // namespace mitcad::geometry::detail

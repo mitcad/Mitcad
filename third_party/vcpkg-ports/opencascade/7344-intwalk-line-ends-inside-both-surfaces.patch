@@ -1,9 +1,10 @@
 MitCad's patch to OCCT 8.0.1, under OCCT's licence:
 SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
 
-IntWalk_PWalking::TestArret, after port patch 7213: a walked line ends on the
-border it reaches first also where the two surfaces' borders lie less than
-3.5e-8 apart in the parameter (mitcad#7344).
+IntWalk_PWalking::TestArret and Perform, after port patch 7213: a walked line
+ends on the border it reaches first also where the two surfaces' borders lie less
+than 3.5e-8 apart in the parameter (mitcad#7344), and both take the same for
+inside a surface (W-250).
 
 The case: two bent neighbours of a ring of woven tubes. In one order of the two
 bodies their Common held 0.0001 mm3 instead of 37.349, and Cut was not valid;
@@ -29,6 +30,13 @@ last digits of the parameters alone: on port patch 4657's huge extrusion the
 borders are 2.7e-10 apart on a range of 6418, for which the room is 1e-8. On the
 ring the least gap over 1e-11 is 1.8e-11, on a range of 6.3.
 
+Perform takes a point by the same limit, RoomInside, for each parameter by its own
+range (W-250). While it had 1e-11 for every range, a border between the two was
+kept by TestArret and refused by Perform, and the walk crept to its end as
+above, by some 200 halved steps for two straight tubes of 1000 mm. A range up to a
+full turn has the 1e-11 it had. Patch 4657's extrusion needs port patch
+8250 with this: its section was right only because the walk crept.
+
 It needs port patch 7213 of this file before it.
 
 The patch's test and its before/after proof:
@@ -38,7 +46,48 @@ diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx b/sr
 index f0dff34d..5b3291f3 100644
 --- a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
 +++ b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
-@@ -4229,11 +4229,15 @@ bool IntWalk_PWalking::TestArret(const bool                  DejaReparti,
+@@ -817,6 +817,19 @@ static bool IsTangentExtCheck(const occ::handle<Adaptor3d_Surface>& theSurf1,
+   return true;
+ }
+ 
++//=================================================================================================
++
++//! Mitcad (mitcad#7344): how far outside a surface, in a parameter with the range
++//! theRange, a point on a border may lie and still count as inside: 1e-11, and
++//! for a range longer than a full turn as much more as it is longer. TestArret
++//! leaves a line on a border by it, and Perform takes the point there by it: with
++//! two limits a border between them is kept by the one and refused by the other,
++//! and the walk goes back and halves its step, again and again (W-250).
++static double RoomInside(const double theRange)
++{
++  return 1.e-11 * std::max(1., theRange / (2. * M_PI));
++}
++
+ //=================================================================================================
+ 
+ void IntWalk_PWalking::Perform(const NCollection_Array1<double>& ParDep,
+@@ -1665,13 +1678,14 @@ void IntWalk_PWalking::Perform(const NCollection_Array1<double>& ParDep,
+                       //
+ 
+                       // xf
+-                      bool   bFlag1, bFlag2;
+-                      double aTol2D = 1.e-11;
++                      bool         bFlag1, bFlag2;
++                      const double aTolU1 = RoomInside(UM1 - Um1), aTolV1 = RoomInside(VM1 - Vm1);
++                      const double aTolU2 = RoomInside(UM2 - Um2), aTolV2 = RoomInside(VM2 - Vm2);
+                       //
+-                      bFlag1 = u1 >= Um1 - aTol2D && v1 >= Vm1 - aTol2D && u1 <= UM1 + aTol2D
+-                               && v1 <= VM1 + aTol2D;
+-                      bFlag2 = u2 >= Um2 - aTol2D && v2 >= Vm2 - aTol2D && u2 <= UM2 + aTol2D
+-                               && v2 <= VM2 + aTol2D;
++                      bFlag1 = u1 >= Um1 - aTolU1 && v1 >= Vm1 - aTolV1 && u1 <= UM1 + aTolU1
++                               && v1 <= VM1 + aTolV1;
++                      bFlag2 = u2 >= Um2 - aTolU2 && v2 >= Vm2 - aTolV2 && u2 <= UM2 + aTolU2
++                               && v2 <= VM2 + aTolV2;
+                       if (bFlag1 && bFlag2)
+                       {
+                         if (line->NbPoints() > 1)
+@@ -4229,11 +4243,13 @@ bool IntWalk_PWalking::TestArret(const bool                  DejaReparti,
        // earlier than it comes to that one, the line ends on the earlier one:
        // ended on the other it would lie outside a surface. A border the line
        // was on before the step and has not left is one it runs along: that
@@ -50,20 +99,18 @@ index f0dff34d..5b3291f3 100644
 +      // choice stays. It stays too where the surfaces end in one line, and the
 +      // shares of the step to it differ by the last digits of the parameters
 +      // alone (mitcad#4657's huge extrusion): where the line would lie outside
-+      // by no more than Perform takes for inside (aTol2D there), and for a
-+      // range longer than a full turn as much more as it is longer. With more
++      // by no more than Perform takes for inside (RoomInside). With more
 +      // room (mitcad#7344) Perform refused the point on the border that stayed,
 +      // went back and halved the step, again and again, and the line could
 +      // stop before the border.
-+      constexpr double THE_INSIDE = 1.e-11;
        double           aReached[4]; // the share of the step to the border it has passed
        double           aStep[4];    // how far the step goes
        int              aChosen = 0;
-@@ -4260,8 +4264,9 @@ bool IntWalk_PWalking::TestArret(const bool                  DejaReparti,
+@@ -4260,8 +4276,9 @@ bool IntWalk_PWalking::TestArret(const bool                  DejaReparti,
        for (i = 0; i <= 3 && !isAlong; i++)
        {
          // (a border the step comes to and does not pass is at its end)
-+        const double aRoom = THE_INSIDE * std::max(1., (Uvf[i] - Uvd[i]) / (2. * M_PI));
++        const double aRoom = RoomInside(Uvf[i] - Uvd[i]);
          if (aReached[i] < aReached[aChosen]
 -            && (std::min(1., aReached[aChosen]) - aReached[i]) * aStep[i] > THE_ON_SURFACE)
 +            && (std::min(1., aReached[aChosen]) - aReached[i]) * aStep[i] > aRoom)

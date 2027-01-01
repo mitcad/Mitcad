@@ -1,0 +1,135 @@
+# SPDX-License-Identifier: MIT
+# Texture's panel (GitHub #2036; docs/cam.md "Texture"), the input script of
+# tools/ui-cam-texture-test.sh on tools/ui-scripts/cam-texture.json (a 60 x 40
+# block 10 high; Setup 1 on a router with a 6 mm flat (1) and a 6 mm ball end
+# mill (2)), in the layout the runner chose:
+#
+#   1. a new one: the ball end mill chosen, its rows; Picked Curves hides those
+#      of the rows; nothing picked is the stock's outline; a Seed is kept;
+#   2. in a narrow window a second one that follows the block's surface: no
+#      Top; every row still reached;
+#   3. the first opened again: its values as they were; cancelled it stays,
+#      edited it changes;
+#   4. Generate: both up to date; Simulate finds no problem; the program cuts
+#      below the surface.
+wait-idle
+command view.fit
+wait-idle
+set-setting panelSections/cam_op.more true
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The stock's outline.
+mark
+command make.cam_texture
+wait-log '^Command Texture… started'
+qt-choice input_setup 'Setup 1'
+expect-choice-text tool '^2: 6 mm ball end mill$'
+expect-choice-text texture_strokes '^Rows$'
+expect-widget-property label_texture_boundary_offset text 'Boundary Offset'
+expect-widget-property label_texture_min_depth text 'Min Cut Depth'
+expect-widget-property label_texture_max_length text 'Max Cut Length'
+expect-input-text texture_seed '^1$'
+expect-no-widget input_bottom
+expect-no-widget input_direction
+reveal-widget input_texture_strokes
+qt-choice input_texture_strokes 'Picked Curves'
+wait-idle
+expect-widget-property label_geometry text 'Curves'
+expect-no-widget input_texture_max_overlap
+expect-no-widget input_texture_angle
+expect-no-widget input_stepover
+qt-choice input_texture_strokes 'Rows'
+wait-idle
+expect-widget-property label_geometry text 'Areas'
+mark
+reveal-widget input_texture_seed
+wait-idle
+type-in '^Panel Texture… input texture_seed at ' '7'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/texture-rows.png'
+# Return from Seed itself: Tab would go on to Notes, where it is a new line.
+key Return
+wait-log '^CAM operation added: Texture 1 to Setup 1$' 60
+wait-log '^CAM generate Setup 1: ' 120
+wait-idle
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.kind.type' '^texture$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.kind.seed' '^7$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.tool' '^2$'
+
+# 2. On the surface, in a narrow window.
+window-resize 900 1040
+wait-idle
+mark
+command make.cam_texture
+wait-log '^Command Texture… started'
+qt-choice input_setup 'Setup 1'
+reveal-widget input_texture_follow_surface
+wait-idle
+click-logged '^Panel Texture… input texture_follow_surface at '
+wait-idle
+expect-widget-property input_texture_follow_surface checked true
+expect-no-widget input_top
+reveal-widget input_texture_max_depth
+wait-idle
+type-in '^Panel Texture… input texture_max_depth at ' '1 mm'
+reveal-widget input_texture_angle
+wait-idle
+type-in '^Panel Texture… input texture_angle at ' '30 deg'
+key Tab
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/texture-surface-narrow.png'
+key Return
+wait-log '^CAM operation added: Texture 2 to Setup 1$' 60
+wait-log '^CAM generate Setup 1: ' 120
+wait-idle
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.1.kind.follow_surface' '^true$'
+
+# 3. The first one opened again, cancelled and edited.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Texture 1 at '
+wait-log '^Editing CAM operation Texture 1 with Texture'
+wait-idle
+expect-input-text texture_seed '^7$'
+expect-choice-text texture_strokes '^Rows$'
+reveal-widget input_texture_seed
+wait-idle
+type-in '^Panel Texture… input texture_seed at ' '8'
+key Tab
+wait-idle
+key Escape
+wait-log '^Command Texture… cancelled' 20
+wait-idle
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.kind.seed' '^7$'
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Texture 1 at '
+wait-log '^Editing CAM operation Texture 1 with Texture'
+wait-idle
+reveal-widget input_texture_seed
+wait-idle
+type-in '^Panel Texture… input texture_seed at ' '8'
+wait-idle
+key Return
+wait-log '^CAM operation edited: Texture 1 in Setup 1$' 60
+wait-idle
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.kind.seed' '^8$'
+
+# 4. Generate, simulate and the program.
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: Texture 1 up_to_date, [1-9][0-9]* moves, .*; Texture 2 up_to_date, [1-9][0-9]* moves, ' 120
+wait-idle
+mark
+command make.cam_simulate
+wait-log '^CAM problems: 0$' 60
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/texture-cut.png'
+focus-widget camPlayerSlider
+key Escape
+wait-log '^CAM simulate closed$'
+focus-main
+expect-model-text '{"query":"cam_post","setup":1}' 'text' 'Z-0[.][0-9]'
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM generate .*failed'

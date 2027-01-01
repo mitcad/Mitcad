@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! What a flow study (propeller, pump, airflow, aerodynamics) keeps of its
+//! What a flow study (propeller, wind turbine, pump, airflow, aerodynamics)
+//! and a static study keep of their
 //! results to compare them (mitcad#6123): the values of the design's
 //! parameters the study lists, its settings, and the numbers and curves of
 //! the result by name with their units, never a mesh or a flow field. Kept
@@ -19,9 +20,12 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
 use super::aerodynamics::AerodynamicsResults;
+use super::fan::FanResults;
 use super::propeller::PropellerResults;
 use super::pump::PumpResults;
+use super::wind_turbine::{WindTurbineResults, rpm};
 use super::{SimulationState, SimulationStudy, StudyKind};
+use crate::simulation::aircraft_load::FlightValue;
 
 /// The most parameters of the design a study lists.
 pub const MAX_PARAMETERS: usize = 20;
@@ -39,10 +43,13 @@ pub fn compares(kind: StudyKind) -> bool {
     matches!(
         kind,
         StudyKind::Propeller
+            | StudyKind::WindTurbine
+            | StudyKind::Fan
             | StudyKind::Pump
             | StudyKind::Airflow
             | StudyKind::Aerodynamics
             | StudyKind::Loudspeaker
+            | StudyKind::Static
     )
 }
 
@@ -368,6 +375,92 @@ impl Compared for PropellerResults {
     }
 }
 
+impl Compared for WindTurbineResults {
+    fn numbers(&self) -> Vec<KeptNumber> {
+        let at = &self.performance;
+        let best = self.curves.best;
+        let mut out = Numbers::default();
+        out.put("power", "W", at.power);
+        out.put("torque", "N·m", at.torque);
+        out.put("thrust", "N", at.thrust);
+        out.put("power_coefficient", "", at.power_coefficient);
+        out.put("thrust_coefficient", "", at.thrust_coefficient);
+        out.put("tip_speed_ratio", "", at.tip_speed_ratio);
+        out.put("starting_torque", "N·m", self.starting_torque);
+        out.put("best_rotation_speed", "rpm", best.map(|p| rpm(p.rotation)));
+        out.put("best_power", "W", best.map(|p| p.power));
+        let coefficient = best.map(|p| p.power_coefficient);
+        out.put("best_power_coefficient", "", coefficient);
+        out.put("runaway_speed", "rpm", self.curves.runaway.map(rpm));
+        out.put("stalled", "", at.stalled);
+        out.put("tip_mach", "", at.tip_mach);
+        out.put("reynolds", "", at.reynolds);
+        out.put("diameter", "mm", 2.0 * self.shape.radius);
+        out.0
+    }
+
+    fn curves(&self) -> Vec<KeptCurve> {
+        let rows = &self.curves.by_ratio;
+        let mut out = Curves::over("tip_speed_ratio", "");
+        out.put("power_coefficient", "", rows, |p| {
+            (p.tip_speed_ratio, p.power_coefficient)
+        });
+        out.put("thrust_coefficient", "", rows, |p| {
+            (p.tip_speed_ratio, p.thrust_coefficient)
+        });
+        let mut found = out.found;
+        let mut out = Curves::over("wind_speed", "m/s");
+        out.put("power", "W", &self.curves.by_wind, |p| (p.wind, p.power));
+        let rows = &self.curves.by_wind_at_best;
+        out.put("power_at_best_speed", "W", rows, |p| (p.wind, p.power));
+        out.put("best_rotation_speed", "rpm", rows, |p| {
+            (p.wind, rpm(p.rotation))
+        });
+        found.extend(out.found);
+        found
+    }
+
+    fn warnings(&self) -> Vec<String> {
+        self.warnings.clone()
+    }
+}
+
+impl Compared for FanResults {
+    fn numbers(&self) -> Vec<KeptNumber> {
+        let best = &self.best;
+        let standing = self.standing.as_ref();
+        let mut out = Numbers::default();
+        out.put("flow", "m³/h", best.flow);
+        out.put("pressure", "Pa", best.pressure);
+        out.put("shaft_power", "W", best.shaft_power);
+        out.put("torque", "N·m", best.torque);
+        out.put("efficiency", "%", best.efficiency);
+        out.put("free_flow", "m³/h", self.curve.last().map(|p| p.flow));
+        let highest = self.curve.iter().map(|p| p.pressure).reduce(f64::max);
+        out.put("highest_pressure", "Pa", highest);
+        out.put("standing_thrust", "N", standing.map(|s| s.thrust));
+        out.put("standing_power", "W", standing.map(|s| s.shaft_power));
+        out.put("figure_of_merit", "", standing.map(|s| s.figure_of_merit));
+        out.put("tip_mach", "", self.tip_mach);
+        out.put("diameter", "mm", self.shape.diameter);
+        out.put("gap", "mm", self.shape.gap);
+        out.0
+    }
+
+    fn curves(&self) -> Vec<KeptCurve> {
+        let rows = &self.curve;
+        let mut out = Curves::over("flow", "m³/h");
+        out.put("pressure", "Pa", rows, |p| (p.flow, p.pressure));
+        out.put("shaft_power", "W", rows, |p| (p.flow, p.shaft_power));
+        out.put("efficiency", "%", rows, |p| (p.flow, p.efficiency));
+        out.found
+    }
+
+    fn warnings(&self) -> Vec<String> {
+        self.warnings.clone()
+    }
+}
+
 impl Compared for PumpResults {
     fn numbers(&self) -> Vec<KeptNumber> {
         let best = &self.best;
@@ -597,6 +690,7 @@ impl Compared for super::loudspeaker_results::Whole<'_> {
 const UNITS: &[(&str, &str)] = &[
     ("rotation_speed", "rpm"),
     ("flight_speed", "m/s"),
+    ("wind_speed", "m/s"),
     ("speed", "m/s"),
     ("height", "m"),
     ("temperature", "°C"),
@@ -649,14 +743,35 @@ fn unit_of(name: &str) -> &'static str {
 /// The settings of a study a result follows besides the design's shapes:
 /// its bodies, and its kind's own values as the file has them, flattened
 /// to `list.item.value`. One that is left at "found by MitCad" or "none"
-/// is not among them.
+/// is not among them. A static study's are its supports, loads, load cases,
+/// materials and mesh, without the angle and the speed of its Aircraft Loads:
+/// those are values a range varies, as parameters are.
 pub fn settings(study: &SimulationStudy) -> Vec<KeptSetting> {
     let values = match study.kind {
         StudyKind::Propeller => serde_json::to_value(&study.propeller),
+        StudyKind::WindTurbine => serde_json::to_value(&study.wind_turbine),
+        StudyKind::Fan => serde_json::to_value(&study.fan),
         StudyKind::Pump => serde_json::to_value(&study.pump),
         StudyKind::Airflow => serde_json::to_value(&study.airflow),
         StudyKind::Aerodynamics => serde_json::to_value(&study.aerodynamics),
         StudyKind::Loudspeaker => serde_json::to_value(&study.loudspeaker),
+        // What holds and loads the bodies, and the mesh (mitcad#8144).
+        // The angle and the speed of an Aircraft Load are told as parameters.
+        StudyKind::Static => {
+            let mut loads = study.loads.clone();
+            for load in &mut loads {
+                for flight in FlightValue::ALL {
+                    flight.put(load, None);
+                }
+            }
+            serde_json::to_value(serde_json::json!({
+                "supports": study.supports,
+                "loads": loads,
+                "load_cases": study.load_cases,
+                "materials": study.materials,
+                "mesh": study.mesh,
+            }))
+        }
         _ => return Vec::new(),
     }
     .expect("a study's values always serialize");

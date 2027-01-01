@@ -29,6 +29,9 @@
 //! gets one, and the proposals of joints no longer there go; all in one
 //! undo step.
 //!
+//! A frame's plates (`plate_joints`, mitcad#8029) have joints with the
+//! members they are welded to beside those of `build_junctions`.
+//!
 //! With `from_model` (mitcad#2644) the symbols come from the model's Weld
 //! features instead (`features/weld.rs`): each weld whose first part the
 //! view shows gets the symbol its definition and its last build give, its
@@ -55,7 +58,8 @@ use mitcad_model::{Document, FeatureStatus};
 use mitcad_model_build::prelude::*;
 use mitcad_model_build::{Junction, JunctionSide};
 use mitcad_model_drawing::annotate::{
-    self, AnnotationType, FilletMeasure, ViewAnnotation, ViewPick, WeldKind, WeldSide, WeldSymbol,
+    self, AnnotationType, FilletMeasure, ViewAnnotation, ViewPick, WeldContour, WeldKind, WeldSide,
+    WeldSymbol,
 };
 use mitcad_model_drawing::{P2, Units};
 
@@ -196,7 +200,9 @@ impl<K: Kernel> DrawingWeldsOps<K> for Document<K> {
                 }
             }
         }
-        let junctions = self.build_junctions(members.as_deref());
+        let mut junctions = self.build_junctions(members.as_deref());
+        // A frame's plates and the members they are welded to (mitcad#8029).
+        junctions.extend(self.plate_joints(members.as_deref()));
         let evaluated = self.evaluate_views(&old, si);
         let view = self
             .view_at(&old, si, &evaluated, c.view)
@@ -755,7 +761,8 @@ const MODEL_WELD: &str = "weld:";
 /// where they differ, mitcad#6571), a groove's V (square at an angle of 0,
 /// a bevel where only one part is bevelled) and depth, a spot's diameter
 /// and count, a stake weld as a seam of its width; an intermittent weld's
-/// count (on the arrow's joint edge), length and pitch; on the weld's side
+/// count (on the arrow's joint edge), length and pitch; its contour where it
+/// has one (mitcad#8210; flush at a height of 0); on the weld's side
 /// or sides; all around when its joint edges close; its process as the
 /// tail. `value` gives a value in the drawing's unit.
 fn model_symbol(
@@ -787,6 +794,10 @@ fn model_symbol(
         WeldType::Stake => WeldSide::new(WeldKind::Seam),
     };
     side.size = value(Some(def.size));
+    let flat = value(def.contour_height).is_some_and(|height| height <= 0.0);
+    side.contour = def
+        .contour
+        .map(|contour| if flat { WeldContour::Flush } else { contour });
     let count = runs.pieces.iter().filter(|p| p.edge == arrow_edge).count() as u32;
     if def.kind == WeldType::Spot {
         side.count = Some(count.max(1));

@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: MIT
+# Trim's Keep (mitcad#8120, GitHub mitcad/Mitcad#2148) on trim-keep-all.json
+# (a round wall, Body1, F2.b0, trimmed by Plane1 to its lower half, Trim1,
+# F4, with one saved keep point):
+#   1. Trim1 edited: Keep shows Selected and Pieces to Keep the saved pick.
+#      Keep set to All Pieces, nothing clicked in the view: previewed, OK:
+#      the whole wall's area in the same body.
+#   2. Edited again: Keep shows All Pieces. Selected: no pick is left from
+#      before, the panel asks for one. Cancelled: the trim is unchanged.
+#   3. A new Trim starts on Selected and with no piece picked cannot be
+#      confirmed.
+# Run by tools/ui-trim-keep-all-test.sh (Linux), once in each layout.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle 30
+
+# 1. Selected to All Pieces.
+mark
+dblclick-logged '^Timeline Trim1 at '
+wait-log '^Editing F4 with Trim' 30
+wait-log '^Preview Trim: ok' 60
+wait-idle 30
+expect-choice-text pieces '^Selected$'
+click-logged '^Panel Trim input keep at '
+wait-idle 30
+expect-ever '^Panel Trim selecting keep: Selecting. [(]1 saved pick[)]$' 30
+mark
+qt-choice input_pieces 'All Pieces'
+wait-log '^Trim: Keep = All Pieces' 30
+wait-log '^Preview Trim: ok' 60
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Edited F4' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F4"}' 'status' '^ok$'
+capture-model-number whole '{"query":"properties","bodies":["F2.b0"]}' total.area
+expect-near ${whole} 1256.637 0.0001
+
+# 2. All Pieces is loaded; Selected has nothing picked.
+mark
+dblclick-logged '^Timeline Trim1 at '
+wait-log '^Editing F4 with Trim' 30
+wait-log '^Preview Trim: ok' 60
+wait-idle 30
+expect-choice-text pieces '^All Pieces$'
+mark
+qt-choice input_pieces 'Selected'
+wait-log '^Trim: Keep = Selected' 30
+wait-log '^Panel Trim selecting keep: Selecting. [(]No pieces yet[)]$' 30
+wait-log '^Preview Trim: not built: Click the surface on the pieces to keep' 60
+wait-idle 30
+mark
+button '^Cancel$'
+wait-log '^Command Trim (cancelled|ended)' 30
+wait-idle 30
+capture-model-number after '{"query":"properties","bodies":["F2.b0"]}' total.area
+expect-near ${after} 1256.637 0.0001
+
+# 3. A new Trim.
+mark
+command surface.trim
+wait-log '^Command Trim started' 30
+wait-idle 30
+expect-choice-text pieces '^Selected$'
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Trim Surface: 1 body' 30
+wait-idle 30
+click-logged '^Panel Trim input tool at '
+wait-idle 30
+mark
+click-logged '^Browser Root/Construction/Plane1 at '
+wait-log '^Trim Trimming Tool: 1 ' 30
+wait-log '^Preview Trim: not built: Click the surface on the pieces to keep' 60
+wait-idle 30
+mark
+key Return
+wait-idle 30
+expect-no-log '^Added trim'
+mark
+button '^Cancel$'
+wait-log '^Command Trim (cancelled|ended)' 30
+wait-idle 30
+expect-never 'Recompute failed|TestDriver: FAIL'

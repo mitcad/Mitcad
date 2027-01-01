@@ -262,6 +262,72 @@ fn the_preview_is_drawn_at_the_pending_display_size() {
     assert_eq!(listed_size(&doc, "F1"), json!(30000.0));
 }
 
+/// The panel's Keep Screen Size and an emptied Display Size (mitcad#8084):
+/// each in the step of its add or edit.
+#[test]
+fn an_add_and_an_edit_take_keep_screen_size_and_clear_size_and_place_in_their_step() {
+    let mut doc = Document::new(MockKernel::default());
+    let depth = doc.undo_depth();
+    command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": offset_plane(10.0), "display_size": [220, 30],
+               "screen_size": true}),
+    );
+    assert_eq!(doc.undo_depth(), depth + 1);
+    let label = doc.undo_label().unwrap().to_owned();
+    assert!(!label.contains("Screen Size"), "{label}");
+    assert_eq!(listed(&doc, "F1")["screen_size"], json!(true));
+    assert_eq!(listed_size(&doc, "F1"), json!([220.0, 30.0]));
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(features(&doc), 0);
+    command(&mut doc, json!({"cmd": "redo"}));
+    assert_eq!(listed(&doc, "F1")["screen_size"], json!(true));
+
+    // Left out, both stay; the preview is drawn as kept.
+    command(
+        &mut doc,
+        json!({"cmd": "set_datum_display_offset", "uid": "F1", "offset": [5, 6]}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "edit_feature", "uid": "F1", "def": offset_plane(12.0)}),
+    );
+    assert_eq!(listed(&doc, "F1")["screen_size"], json!(true));
+    let own = preview(
+        &mut doc,
+        json!({"cmd": "edit_feature", "uid": "F1", "def": offset_plane(12.0)}),
+    );
+    assert_eq!(
+        own["datum"]["drawn"]["rect"]["center"],
+        json!([5.0, 6.0, 12.0]),
+        "{own}"
+    );
+
+    // The field emptied and the box cleared, the definition as it is.
+    let depth = doc.undo_depth();
+    let cleared = json!({"cmd": "edit_feature", "uid": "F1", "def": offset_plane(12.0),
+                         "display_size": null, "display_offset": null, "screen_size": false});
+    let shown = preview(&mut doc, cleared.clone());
+    assert_eq!(
+        shown["datum"]["drawn"]["rect"]["center"],
+        json!([0.0, 0.0, 12.0]),
+        "{shown}"
+    );
+    command(&mut doc, cleared);
+    assert_eq!(doc.undo_depth(), depth + 1);
+    let plane = listed(&doc, "F1");
+    for gone in ["display_size", "display_offset", "screen_size"] {
+        assert!(plane.get(gone).is_none(), "{gone}: {plane}");
+    }
+
+    let error = refused(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": origin_point(), "screen_size": true}),
+    );
+    assert!(error.contains("keep a screen size"), "{error}");
+    assert_eq!(features(&doc), 1);
+}
+
 #[test]
 fn keep_screen_size_is_kept_per_plane_and_axis_with_undo_and_in_the_file() {
     let mut doc = Document::new(MockKernel::default());

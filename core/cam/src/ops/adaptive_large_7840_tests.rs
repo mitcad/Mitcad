@@ -26,7 +26,8 @@ const LEAVE: f64 = 0.3;
 const FLOOR: f64 = -2.0;
 
 /// A box `part` wide and long in the middle of a stock `side` larger all
-/// round, for a tool `d` wide.
+/// round, for a tool `d` wide; with a `part` of 0 no box but a plain pocket,
+/// `side` from its middle to each wall.
 #[derive(Clone, Copy, Debug)]
 struct Ring {
     d: f64,
@@ -72,18 +73,51 @@ impl Ring {
         }
     }
 
-    /// The ring roughed in 3D.
+    /// The ring roughed in 3D; a plain pocket as a hollow in a block with
+    /// walls 10 mm thick.
     fn roughed(&self, both_ways: bool) -> (Toolpath, Told) {
         let mut mesh = TriMesh::default();
-        cuboid(&mut mesh, [0.0, 0.0, -10.0], [self.part, self.part, 0.0]);
+        let mut op = self.roughing(both_ways);
+        if self.part > 0.0 {
+            cuboid(&mut mesh, [0.0, 0.0, -10.0], [self.part, self.part, 0.0]);
+        } else {
+            let (a, b) = (self.side, self.side + 10.0);
+            cuboid(&mut mesh, [-b, -b, -10.0], [b, b, FLOOR]);
+            for (lo, hi) in [
+                ([-b, -b], [b, -a]),
+                ([-b, a], [b, b]),
+                ([-b, -a], [-a, a]),
+                ([a, -a], [b, a]),
+            ] {
+                cuboid(&mut mesh, [lo[0], lo[1], FLOOR], [hi[0], hi[1], 0.0]);
+            }
+            op.boundary = Some(Region::new(self.outline(b), Vec::new()));
+        }
         let surface = Surface::new(&mesh).unwrap();
-        roughing_told(&self.roughing(both_ways), &surface, &self.tool()).unwrap()
+        roughing_told(&op, &surface, &self.tool()).unwrap()
     }
 
-    /// The ring as a pocket with the box as its island.
+    /// How far a place is from the box, or in a plain pocket from the
+    /// nearest wall.
+    fn off(&self, p: [f64; 2]) -> f64 {
+        if self.part > 0.0 {
+            let out = p.map(|v| (-v).max(v - self.part).max(0.0));
+            out[0].hypot(out[1])
+        } else {
+            self.side - p[0].abs().max(p[1].abs())
+        }
+    }
+
+    /// The ring as a pocket with the box, if there is one, as its island.
     fn pocket(&self) -> PocketOp {
         PocketOp {
-            region: Region::new(self.outline(self.side), vec![self.outline(0.0)]),
+            region: Region::new(
+                self.outline(self.side),
+                match self.part > 0.0 {
+                    true => vec![self.outline(0.0)],
+                    false => Vec::new(),
+                },
+            ),
             stepover: None,
             direction: Direction::Climb,
             depths: DEPTHS,
@@ -151,6 +185,7 @@ fn long_rapids(path: &Toolpath) -> usize {
 }
 
 /// What a path does to a ring's stock.
+#[derive(Debug)]
 struct Cut {
     /// The share of the length cut in which a stretch as long as the tool's
     /// radius takes more than a tenth over the load.
@@ -162,18 +197,14 @@ struct Cut {
 
 /// Runs `path` through the ring's stock, on squares of a twentieth of a
 /// millimetre: no way across through the air is lower than the retract
-/// height, and the tool keeps the stock to leave off the box.
+/// height, and the tool keeps the stock to leave off the box or the walls.
 fn cut(path: &Toolpath, ring: &Ring, near: f64) -> Cut {
     const G: f64 = 0.05;
     let r = ring.d / 2.0;
     let (lo, wide) = (-ring.side, ring.part + 2.0 * ring.side);
     let n = (wide / G).round() as usize;
     let at = |i: usize| lo + (i as f64 + 0.5) * G;
-    // How far a place is from the box.
-    let off = |p: [f64; 2]| {
-        let out = p.map(|v| (-v).max(v - ring.part).max(0.0));
-        out[0].hypot(out[1])
-    };
+    let off = |p: [f64; 2]| ring.off(p);
     let mut stock: Vec<bool> = (0..n * n)
         .map(|k| off([at(k % n), at(k / n)]) > 0.0)
         .collect();
@@ -332,6 +363,45 @@ fn large_rings_are_cut_one_side_after_the_other() {
         assert!(cut.over < 0.02, "{ring:?} {flat}: {} over", cut.over);
         assert!(cut.stands < 0.5, "{ring:?} {flat}: {}", cut.stands);
     }
+}
+
+/// A plain pocket 120 mm wide, over the finest cells' limit, in 2D and as a
+/// level of 3D Roughing: planned by the rings, no slower than before its load
+/// was measured (11.2 min; walked in the larger cells it took 34.8), and
+/// within the load (mitcad#8018).
+#[test]
+fn a_large_plain_pocket_is_cut_by_the_rings_and_no_slower_than_unmeasured() {
+    let ring = Ring {
+        d: 3.175,
+        part: 0.0,
+        side: 60.0,
+    };
+    let made = each(&[true, false], |&flat| match flat {
+        true => {
+            let op = ring.pocket();
+            assert!(!too_large_to_measure(&op, &ring.tool()));
+            (pocket(&op, &ring.tool()).unwrap(), Told::default())
+        }
+        false => ring.roughed(false),
+    });
+    let found: Vec<(f64, usize, Cut)> = made
+        .iter()
+        .map(|(path, _)| {
+            (
+                path.duration(1200.0),
+                long_rapids(path),
+                cut(path, &ring, 1.5),
+            )
+        })
+        .collect();
+    assert!(!made[1].1.unmeasured);
+    // (Both told of, with either wrong.)
+    assert!(
+        found
+            .iter()
+            .all(|(time, _, cut)| *time <= 11.2 && cut.over < 0.02 && cut.stands < 0.5),
+        "minutes, long rapids and cuts in 2D and 3D: {found:?}"
+    );
 }
 
 /// A ring too large for any cells fine enough for its tool: told, and cut

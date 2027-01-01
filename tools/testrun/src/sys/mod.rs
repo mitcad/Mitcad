@@ -5,6 +5,7 @@
 //! memory and free disk. The parsers of the system's text files are here,
 //! tested on every platform.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 #[cfg(target_os = "macos")]
@@ -63,6 +64,62 @@ pub struct Usage {
     pub over_memory: bool,
     /// The peak includes the process tree (sampled on macOS, not a hard limit).
     pub tree: bool,
+    /// How long it waited for a processor (Linux, `WAIT_FILES`), seconds; 0
+    /// where that is not known.
+    pub waited: f64,
+    /// Stopped at its time limit on the node it ran on (`limit::TimeLimit`).
+    pub late: bool,
+}
+
+/// A folder with made-up waits for the runner's own tests: a test whose log is
+/// `<name>.log` is taken to have waited what the file `<name>.log` there says,
+/// in the form of a cgroup's cpu.pressure, instead of what the system measured;
+/// without the file it is what the system measured.
+pub const WAIT_FILES: &str = "MITCAD_TESTRUN_WAIT_FILES";
+
+/// How long some task of a cgroup waited for a processor, seconds: the total of
+/// the `some` line of its cpu.pressure (`some avg10=0.00 ... total=1234`, in
+/// microseconds). None without one (a kernel without pressure information).
+pub fn pressure_seconds(text: &str) -> Option<f64> {
+    let line = text.lines().find_map(|l| l.strip_prefix("some "))?;
+    let total = line
+        .split_whitespace()
+        .find_map(|field| field.strip_prefix("total="))?;
+    Some(total.parse::<u64>().ok()? as f64 / 1e6)
+}
+
+/// How long a thread waited in a processor's run queue, seconds: the second
+/// field of /proc/<pid>/task/<tid>/schedstat (nanoseconds).
+pub fn run_delay_seconds(text: &str) -> Option<f64> {
+    let delay = text.split_whitespace().nth(1)?;
+    Some(delay.parse::<u64>().ok()? as f64 / 1e9)
+}
+
+/// How long a test without a scope waited for a processor, from samples of its
+/// threads' waits (`run_delay_seconds`). Of the time between two samples it
+/// counts the longest wait of any one thread: its threads wait at the same
+/// time, so their sum would be more than the clock. A thread that came and
+/// went between two samples is missed, so it is never too much.
+#[derive(Clone, Debug, Default)]
+pub struct QueueWait {
+    /// Each thread's whole wait at the last sample.
+    threads: BTreeMap<i32, f64>,
+    total: f64,
+}
+
+impl QueueWait {
+    /// `delays`: each thread's whole wait so far; `passed`: the seconds since
+    /// the last sample. The wait until now.
+    pub fn sample(&mut self, delays: Vec<(i32, f64)>, passed: f64) -> f64 {
+        let before = |tid: &i32| self.threads.get(tid).copied().unwrap_or(0.0);
+        let longest = delays
+            .iter()
+            .map(|(tid, delay)| delay - before(tid))
+            .fold(0.0, f64::max);
+        self.total += longest.min(passed.max(0.0));
+        self.threads = delays.into_iter().collect();
+        self.total
+    }
 }
 
 /// A wait status (waitpid) as an exit: the code of a normal exit, none
@@ -291,5 +348,21 @@ mod tests {
         assert_eq!(cgroup_cpu_seconds(cpu), Some(189.25));
         assert_eq!(cgroup_cpu_seconds("user_usec 5\n"), None);
         assert_eq!(cgroup_cpu_seconds(""), None);
+    }
+
+    #[test]
+    fn the_wait_for_a_processor_is_read_and_never_more_than_the_clock() {
+        let text = "some avg10=47.49 avg60=43.60 avg300=37.38 total=71500000\n\
+                    full avg10=0.00 avg60=0.00 avg300=0.00 total=9\n";
+        assert_eq!(pressure_seconds(text), Some(71.5));
+        assert_eq!(pressure_seconds(""), None);
+        assert_eq!(run_delay_seconds("3894203 2500000000 2\n"), Some(2.5));
+        assert_eq!(run_delay_seconds(""), None);
+        // Two threads that wait at the same time, then one that is new.
+        let mut wait = QueueWait::default();
+        assert_eq!(wait.sample(vec![(1, 0.25), (2, 0.5)], 1.0), 0.5);
+        assert_eq!(wait.sample(vec![(1, 1.0), (2, 0.5)], 1.0), 1.25);
+        assert_eq!(wait.sample(vec![(3, 9.0)], 0.5), 1.75);
+        assert_eq!(wait.sample(Vec::new(), 1.0), 1.75);
     }
 }

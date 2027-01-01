@@ -69,8 +69,10 @@ pub mod exchange {
 /// Features' helpers: derived parts, regions, found faces, mesh bodies.
 pub mod features {
     pub use crate::features::bound_length::measure_to as measure_bound_length;
+    // The plane an end is cut to (mitcad#8196).
+    pub use crate::features::bound_length::target_plane;
     pub use crate::features::derived_part::{
-        Evaluated, configured, end_plane, end_tool, evaluate_source,
+        Evaluated, configured, end_plane, end_tool, evaluate_source, turned_end_plane,
     };
     #[cfg(any(test, feature = "testing"))]
     pub use crate::features::extrude::selected_regions;
@@ -224,9 +226,7 @@ pub mod for_model_commands {
             pub use crate::document::link_copies::{LinkedCopies, designs_to_bring};
         }
         pub mod mass_overrides {
-            pub use crate::document::mass_overrides::{
-                AppliedMass, MassOverride, overridden_properties,
-            };
+            pub use crate::document::mass_overrides::{MassOverride, overridden_properties};
         }
         pub mod materials {
             pub use crate::document::materials::MaterialSource;

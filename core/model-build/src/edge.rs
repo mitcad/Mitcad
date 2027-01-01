@@ -471,6 +471,8 @@ pub(crate) fn make_along(
         end_meets: None,
         start_angle: None,
         end_angle: None,
+        start_trim: None,
+        end_trim: None,
     };
     let frames = add_feature(state, FeatureDef::EdgeFrame(def), active)?;
     move_before(state, frames, part);
@@ -783,6 +785,7 @@ impl<K: Kernel> AlongEditCrateOps<K> for Document<K> {
             return Err(refuse("the member's edge frame is gone"));
         };
         let mut changed = Vec::new();
+        let mut swap_cuts = false;
         if let Some(edit) = &input.along {
             if let Some(text) = &edit.occurrence {
                 frames.occurrence = OccurrencePath(self.path_from_host(text)?);
@@ -793,13 +796,18 @@ impl<K: Kernel> AlongEditCrateOps<K> for Document<K> {
             if let Some(face) = &edit.face {
                 frames.face = Some(face.clone());
             }
-            for (slot, value) in [
-                (&mut frames.inset, &edit.inset),
-                (&mut frames.start, &edit.start),
-                (&mut frames.end, &edit.end),
-                (&mut frames.lift, &edit.lift),
+            // (An end trimmed to a face, mitcad#8196, has no offset: one
+            // given another than 0 has ended the trim before this.)
+            let trimmed = [frames.start_trim.is_some(), frames.end_trim.is_some()];
+            for (slot, value, trimmed) in [
+                (&mut frames.inset, &edit.inset, false),
+                (&mut frames.start, &edit.start, trimmed[0]),
+                (&mut frames.end, &edit.end, trimmed[1]),
+                (&mut frames.lift, &edit.lift, false),
             ] {
-                if let Some(value) = value {
+                if let Some(value) = value
+                    && !trimmed
+                {
                     *slot = Some(value.clone());
                 }
             }
@@ -824,6 +832,30 @@ impl<K: Kernel> AlongEditCrateOps<K> for Document<K> {
         {
             frames.reversed = reversed;
             changed.push("flip".to_owned());
+            // Its ends change places: one trimmed to a face (mitcad#8196)
+            // keeps to that face, by its other name.
+            if frames.start_trim.is_some() || frames.end_trim.is_some() {
+                let cuts = info.ends();
+                let trims = [frames.start_trim.is_some(), frames.end_trim.is_some()];
+                for (end, meets) in [&frames.start_meets, &frames.end_meets]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let cut = cuts.and_then(|c| c.end(end == 1)).is_some();
+                    if !trims[end] && (cut || meets.is_some()) {
+                        return Err(refuse(format!(
+                            "End {} of {} is cut or joined, its other end trimmed to a face: \
+                             make End {} square before flipping it",
+                            ["A", "B"][end],
+                            info.name,
+                            ["A", "B"][end]
+                        )));
+                    }
+                }
+                std::mem::swap(&mut frames.start_trim, &mut frames.end_trim);
+                std::mem::swap(&mut frames.start, &mut frames.end);
+                swap_cuts = true;
+            }
         }
         if let Some((align, _, _)) = line {
             frames.align = Some(align.as_str().to_owned());
@@ -901,8 +933,11 @@ impl<K: Kernel> AlongEditCrateOps<K> for Document<K> {
             if edit_frames {
                 state.edit_feature(frames_uid, &FeatureDef::EdgeFrame(frames))?;
             }
-            if new_config.is_some() || !parameters.is_empty() || ends.is_some() {
+            if new_config.is_some() || !parameters.is_empty() || ends.is_some() || swap_cuts {
                 crate::place::edit_part(state, part, |def| {
+                    if swap_cuts {
+                        std::mem::swap(&mut def.ends.a, &mut def.ends.b);
+                    }
                     if let Some(row) = new_config {
                         def.config = Some(row);
                     }
@@ -911,10 +946,7 @@ impl<K: Kernel> AlongEditCrateOps<K> for Document<K> {
                         def.parameters.insert(name, value);
                     }
                     if let Some(ends) = ends {
-                        let cut = |c: crate::EndCutInput| EndCut {
-                            angle: c.angle,
-                            tilt: c.tilt,
-                        };
+                        let cut = |c: crate::EndCutInput| EndCut::about(c.angle, c.tilt);
                         if let Some(a) = ends.a {
                             def.ends.a = a.map(cut);
                         }

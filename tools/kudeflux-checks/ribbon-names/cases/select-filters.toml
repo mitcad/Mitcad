@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+about = "the buttons of the label test that must be whole in English"
+want = [{ line = 6, message = "The label \"Selection Filters Now\" is 97 pixels wide and has room for 75 under its icon, so the toolbar cuts it. Use a shorter word or a common abbreviation." }]
+
+[[args]]
+path = "app/tests/ribbon_label_fit.cpp"
+text = '''
+const CommandText kCommandTexts[] = {
+    // Names made at run time.
+};
+const Text kWholeInEnglish[] = {
+    {"RibbonLabel", "Filters"},
+    {"RibbonLabel", "Selection Filters Now"},
+};
+'''

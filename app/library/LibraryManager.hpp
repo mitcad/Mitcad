@@ -26,7 +26,8 @@
 //   what the Community library still needs, that the version goes to
 //   review before it is public and how that differs from Publish Design to
 //   MitCad Cloud, the curators' placement offered as an update of the
-//   manifest, the notes, and Send.
+//   manifest, the notes, and Send. It makes the components' 3D views
+//   first (mitcad#8141, LibrarySending.hpp) and names those sent without.
 //
 // The user's own libraries are remembered on this computer (the settings
 // libraries/own: the folders, and which designs were published to each).
@@ -38,7 +39,8 @@
 // Community Library: <id> <version>: added <n>, changed <n>, removed <n>,
 // missing <n>", "Submit to Community Library: placement offered for <n>
 // groups", "Submit to Community Library: sent <id> <version>, <state>" or
-// "Submit to Community Library: failed: <words>".
+// "Submit to Community Library: failed: <words>" or "Submit to Community
+// Library: canceled".
 
 #include <QDialog>
 #include <QJsonObject>
@@ -59,6 +61,7 @@ class QCheckBox;
 namespace mitcad {
 
 class CloudCommunity;
+class LibrarySending;
 
 // The folders of the user's own libraries, as remembered (those that still
 // have a manifest).
@@ -155,11 +158,15 @@ public:
                       QWidget* parent = nullptr);
   // The review of the version sent (empty until sent).
   cloudlibrary::Review sent() const { return m_sent; }
+  // Cancel: a library being sent is canceled first and the dialog stays
+  // (mitcad#8141); a version sent is not taken back.
+  void reject() override;
 
 private:
   void load();
   void showChanges(const cloudlibrary::Changes& changes);
   void send();
+  void showSent(const QJsonObject& answer);
   QString nameOf(const QString& id) const;
 
   QString m_dir;
@@ -173,6 +180,8 @@ private:
   QPlainTextEdit* m_notes = nullptr;
   QLabel* m_status = nullptr;
   QPushButton* m_send = nullptr;
+  QPushButton* m_cancel = nullptr;
+  LibrarySending* m_sending = nullptr;
   cloudlibrary::Review m_sent;
 };
 

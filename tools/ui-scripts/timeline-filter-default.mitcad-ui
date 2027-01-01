@@ -21,6 +21,7 @@ expect-ever '^Timeline Sketch3 at '
 expect-never '^Timeline filter: all components$'
 expect-widget-property timelineFilterButton checked false
 expect-widget-property timelineFilterButton toolTip 'Timeline Filter: Active Component (Root) with Subcomponents: 4 of 4 features'
+expect-widget-property timelineFilterScope visible false
 
 # 2. Activating a component updates the timeline at once.
 mark
@@ -34,6 +35,8 @@ expect-log '^Timeline Extrude1 at '
 expect-no-log '^Timeline Sketch3 at '
 expect-widget-property timelineFilterButton checked true
 expect-widget-property timelineFilterButton toolTip 'Timeline Filter: Active Component (Base) with Subcomponents: 3 of 4 features'
+expect-widget-property timelineFilterScope visible true
+expect-widget-property timelineFilterScope accessibleName 'Active Component (Base) with Subcomponents'
 mark
 click-logged '^Browser radio Root/Lid:1 at '
 wait-log '^Activated Lid$'
@@ -42,6 +45,7 @@ wait-log '^Timeline Sketch3 at '
 wait-idle
 expect-no-log '^Timeline (Sketch1|Extrude1|Sketch2) at '
 expect-widget-property timelineFilterButton checked true
+expect-widget-property timelineFilterScope accessibleName 'Active Component (Lid) with Subcomponents'
 
 # 3. One named component: this window's only, not saved.
 mark
@@ -65,4 +69,5 @@ expect-setting timeline/filter all
 expect-setting timeline/subcomponents true
 expect-widget-property timelineFilterButton checked false
 expect-widget-property timelineFilterButton toolTip 'Timeline Filter: all components'
+expect-widget-property timelineFilterScope visible false
 expect-never 'TestDriver: FAIL'

@@ -52,13 +52,21 @@ void run_operation(const char* operation, const std::function<void()>& work);
 
 // How many allocations inside OCCT have failed in the process so far, on
 // any thread (mitcad#132; OCCT's Standard_OutOfMemory, counted by patches
-// of the port): the import's memory guard takes a moved count as low
-// memory.
+// of the port), but for those of a step that stands without them
+// (detail::done_without_failed_allocation, the join of faces on one surface),
+// while which the count stays as it was, unless the step's thread was asked to
+// stop (a kernel call given up, W-1035): the memory guards refuse a command,
+// and stop an import, once it has moved.
 std::size_t failed_allocations();
+
+// The same count also while such a step runs, with the failures that the step
+// may still take out of it: for a log, never for a refusal, as it can fall.
+std::size_t failed_allocations_so_far();
 
 // How many of them failed under this thread's calls: on this thread and in
 // the jobs of OCCT's thread pool it waited for (the checker and the
-// booleans run on the pool). OCCT's checker and healing catch these
+// booleans run on the pool), with each std::bad_alloc that ended one of the
+// library's operations (util.hpp's run). OCCT's checker and healing catch these
 // failures inside and go on, so a caller compares the count before and
 // after a call to know whether memory ran out under it, not under another
 // thread's call at the same time: the operations (util.hpp's run), the

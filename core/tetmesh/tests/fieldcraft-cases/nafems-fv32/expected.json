@@ -1,7 +1,7 @@
 {
  "title": "NAFEMS FV32 cantilevered tapered membrane, free vibration (hex20 plane stress layer)",
  "kind": "benchmark",
- "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3, October 1990, test FV32 (frequencies 44.623, 130.03, 162.70, 246.05, 379.90, 391.44 Hz); as reproduced in the Abaqus 2017 Benchmarks Guide, 'FV32: Cantilevered tapered membrane'",
+ "source": "NAFEMS, The Standard NAFEMS Benchmarks, TNSB Rev. 3, October 1990, test FV32 (frequencies 44.623, 130.03, 162.70, 246.05, 379.90, 391.44 Hz); as reproduced in a later collection of benchmarks, 'FV32: Cantilevered tapered membrane'",
  "quantities": [
   {
    "id": "f1",

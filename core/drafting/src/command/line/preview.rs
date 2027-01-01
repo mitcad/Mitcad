@@ -77,7 +77,7 @@ impl CommandLine {
     /// typed pick), at a point step that takes an object too `handle` when
     /// the click would take it (mitcad#5562). Nothing changes, neither the
     /// drawing nor the command line.
-    pub fn preview(
+    pub fn preview_at(
         &self,
         drafting: &Drafting,
         space: &SpaceId,

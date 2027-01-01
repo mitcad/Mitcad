@@ -1,0 +1,58 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: two roundings that meet at a ridge or valley and end apart on it: the
+curve they meet in ends where they touch (mitcad#7956, after 6953).
+
+The case: a hole of radius 8 down through a valley of 0 and 5 degrees, both edges
+of its mouth rounded with 2. The solid was valid and of the right volume, but the
+edge between the two roundings had a tolerance of 0.026.
+
+The cause: both roundings touch the hole's wall where their contacts on it cross,
+and so each other, and a second branch of their intersection passes there.
+GeomInt's line runs past that point onto the other branch, here by 0.012. 6953
+has ChFi3d_ComputeCurves end the line at the point (ChFi3d_ReachEnds), for a
+corner of two stripes each on its own side.
+PerformTwoCornerbyInter asked for that only where the two contacts on the ridge
+end within ten times the approximation's tolerance, 0.001, of each other. The
+contacts of radius R across a slope b end about (R b)^2 / (2 (r + R)) apart on a
+wall of radius r: 0.0010 at 1.6 and 0.0015 at 2, with r = 8 and 5 degrees. There
+one rounding is cut by the other up to the ridge, by the same curve with the same
+end at the wall, and that call did not ask. Its p-curves were moved to the point,
+the curve was not, and the edge's tolerance covered the difference.
+
+Now it asks there too, on the same condition. ChFi3d_ReachEnds and
+ChFi3d_LineInCommonNormal are used as 6953 has them: what they give is taken only
+where it lies on both blends within the tolerance; otherwise the cut is as before.
+No limit is new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7956.
+
+Upstream: new.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+@@ -2573,6 +2573,11 @@
+     Parfin(2)   = UVi.Y();
+     gp_Pnt PMil = SmaHS->Value(Parfin(1), Parfin(2));
+ 
++    // (The blends touch where their contacts cross on the common face, as
++    // where they end at one point of the pivot: the line between them is
++    // ended there and not on the other branch, mitcad#7956.)
++    const bool toReachEnds = Corner1->Spine()->Status(isfirst1) == ChFiDS_OnSame
++                             && Corner2->Spine()->Status(isfirst2) == ChFiDS_OnSame;
+     double tolreached;
+     if (!ChFi3d_ComputeCurves(SmaHS,
+                               BigHS,
+@@ -2583,7 +2588,9 @@
+                               PGc2,
+                               tolapp3d,
+                               tol2d,
+-                              tolreached))
++                              tolreached,
++                              true,
++                              toReachEnds))
+     {
+ #ifdef OCCT_DEBUG
+       std::cout << "failed to calculate bevel failed interSS" << std::endl;

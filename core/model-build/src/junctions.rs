@@ -231,12 +231,19 @@ impl<K: Kernel> JunctionCutsCrateOps<K> for Document<K> {
             if angle.abs() <= 1e-12 {
                 return None;
             }
-            mitcad_model::internal::features::end_plane(
+            // One trimmed to a face leans any way (mitcad#8196).
+            let lean = match info.end_turns[usize::from(b)] {
+                Some(turn) => mitcad_model::features::end_trim::turned_lean(turn),
+                None => cut.tilt.unwrap_or_default().lean(),
+            };
+            let low = cut.low.and_then(|id| params.value(id));
+            mitcad_model::internal::features::turned_end_plane(
                 Some(&section),
                 b,
                 length,
                 angle,
-                cut.tilt.unwrap_or_default(),
+                lean,
+                low,
             )
         })
     }

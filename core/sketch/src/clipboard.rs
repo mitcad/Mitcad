@@ -345,6 +345,7 @@ pub fn copy(
             active: d.active,
             inactive_reason: d.inactive_reason.clone(),
             switched: d.switched,
+            tolerance: d.tolerance.clone(),
         });
     }
     let entities: Vec<Entity> = def
@@ -738,6 +739,9 @@ impl SketchEdit<'_> {
             {
                 made.active = false;
                 made.inactive_reason = d.inactive_reason.clone();
+            }
+            if d.tolerance.is_some() {
+                self.set_tolerance(id, d.tolerance.clone())?;
             }
             out.kept += 1;
         }

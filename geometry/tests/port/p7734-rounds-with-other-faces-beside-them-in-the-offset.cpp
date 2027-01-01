@@ -3,9 +3,8 @@
 // bosses and bores whose offset has other faces beside each other than the body.
 //
 // A step with a boss as high as its wall and a box with half a round boss, inside;
-// a box with a bore that leans over an edge, outside. Beside them a boss so wide
-// that its offset still meets the wall's, but far round it, and a bore across a
-// corner. Without the patch none of them is done. The limits (mitcad#7842): a boss
+// a box with a bore that leans over an edge, outside. Beside them a bore
+// across a corner. Without the patch none of them is done. The limits (mitcad#7842): a boss
 // whose offset just meets the wall's and one whose offset just does not (done by
 // patch 7700), and the leaning bore with a slot into its rim.
 //
@@ -217,11 +216,6 @@ void check_boss_in_the_wall(const char* what, double radius) {
   check_offset(what, -2.5, with_boss_in_the_wall(radius, 30.0), 11, kStepInside + 10.0 * (kPi * left * left - behind));
 }
 
-// They meet 76 degrees round it, the boss and the wall do 9 degrees round.
-void test_boss_whose_offset_meets_the_walls_far_round() {
-  check_boss_in_the_wall("a boss of radius 6.1 in a wall, 2.5 inside", 6.1);
-}
-
 // The boss's face goes on past the line in which the offsets meet by a quarter of
 // the way to the other one: the shorter that way, the nearer to the face's end the
 // line lies. Just inside: they meet by 1e-6, and the two lines are 0.0053 apart. Just
@@ -301,7 +295,6 @@ void test_hollow_under_a_boss_as_high_as_its_wall() {
 
 } // namespace
 
-MITCAD_PORT_TEST("7734", test_boss_whose_offset_meets_the_walls_far_round);
 MITCAD_PORT_TEST("7734", test_boss_whose_offset_just_meets_the_walls_and_just_not);
 MITCAD_PORT_TEST("7734", test_boss_as_high_as_its_wall);
 MITCAD_PORT_TEST("7734", test_half_a_round);

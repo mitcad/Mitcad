@@ -170,14 +170,17 @@ pub(super) fn bolts_html(out: &mut String, setup: &ReportSetup, units: &Units) {
     table(out, &["Bolt", "Type", "Preload", "State"], &rows);
 }
 
-/// A contact's values: its friction, a thermal study's conductance and a
-/// tolerance of its own.
+/// A contact's values: whether a body touches itself there, its friction, a
+/// thermal study's conductance and a tolerance of its own.
 pub(super) fn contact_values(
     study: &SimulationStudy,
     contact: &StudyContact,
     units: &Units,
 ) -> String {
     let mut values = Vec::new();
+    if contact.touches_itself() {
+        values.push("a body touching itself".to_owned());
+    }
     if let (ContactType::Friction, Some(friction)) = (contact.kind, contact.friction) {
         values.push(format!("coefficient of friction {}", number(friction)));
     }

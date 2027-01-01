@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A Hole on the Z axis whose preview does not end (mitcad#8156, cloud report #2820), tools/ui-hole-preview-hang-test.sh: a cylinder 20 across and 15 high from the origin up the Z axis (F1, body F1.b0, 1500 pi mm3), so that the hole, which goes along the axis from the origin, enters its bottom, and the axis is in sight above its top. The parameter spare is used by nothing: the test opens the design with spare = 2 mm, a change for Autosave to write. All geometry is synthetic."},
+  {"cmd": "add_parameter", "name": "spare", "value": "1 mm"},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "at": {"axis": "z"},
+    "diameter": 20, "height": 15, "operation": "new_body"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"body": "F1.b0", "volume": 4712.38898038469, "max": [10, 10, 15]}}
+]

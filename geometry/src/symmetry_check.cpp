@@ -55,6 +55,7 @@
 #include <Geom_TrimmedCurve.hxx>
 #include <NCollection_Array1.hxx>
 #include <OSD_Chronometer.hxx>
+#include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
 #include <TopAbs_State.hxx>
 #include <TopExp_Explorer.hxx>
@@ -79,7 +80,8 @@
 #include <gp_XYZ.hxx>
 
 #include "mitcad/geometry/cancel.hpp"
-#include "mitcad/geometry/input_check.hpp"
+#include "mitcad/geometry/guard.hpp"
+#include "util.hpp"
 
 namespace mitcad::geometry {
 namespace {
@@ -111,6 +113,14 @@ constexpr double kKnotMerge = 1e-12;
 const char* const kUndecided =
     "the check could not establish whether a face's mirror image lies within the tolerance of the body: "
     "its geometry could not be bounded closely enough";
+
+// What the check ends with where one of OCCT's failures left it undecided. One
+// OCCT made of an allocation that failed, since the thread's count of those
+// was `before`, is that failure (run() says so).
+[[noreturn]] void undecided(std::size_t before) {
+  detail::throw_if_allocation_failed(before);
+  throw std::runtime_error(kUndecided);
+}
 
 // ---------------------------------------------------------------------------
 // Convex parts of the body: the largest distance from a convex set over a
@@ -1596,87 +1606,100 @@ gp_Trsf reflection(const gp_Pnt& origin, const gp_Dir& normal) {
 
 std::vector<FaceSymmetry> symmetry_check(const Shape& body, const gp_Pnt& origin, const gp_Dir& normal,
                                          double tolerance) {
-  const CheckedOperation check("symmetry check");
-  checkTolerance(body, tolerance);
-  std::vector<FaceSymmetry> found;
-  try {
-    Checker checker(body, tolerance);
-    checker.about(reflection(origin, normal));
-    found.reserve(static_cast<std::size_t>(body.face_count()));
-    for (int f = 0; f < body.face_count(); ++f) {
-      throw_if_cancelled();
-      found.push_back(FaceSymmetry{f, checker.classify(f)});
+  // (W-1030) In run(): the steps take a Standard_Failure for "no match", so a
+  // failed allocation would pass for a class of the face.
+  return detail::run("symmetry check", [&] {
+    const std::size_t failed = failed_allocations_in_thread();
+    checkTolerance(body, tolerance);
+    std::vector<FaceSymmetry> found;
+    try {
+      Checker checker(body, tolerance);
+      checker.about(reflection(origin, normal));
+      found.reserve(static_cast<std::size_t>(body.face_count()));
+      for (int f = 0; f < body.face_count(); ++f) {
+        throw_if_cancelled();
+        found.push_back(FaceSymmetry{f, checker.classify(f)});
+      }
+    } catch (const Standard_Failure&) {
+      undecided(failed);
     }
-  } catch (const Standard_Failure&) {
-    throw std::runtime_error(kUndecided);
-  }
-  return found;
+    return found;
+  });
 }
 
 SymmetricPlane symmetric_plane(const Shape& body, const gp_Pnt& origin, const std::vector<gp_Dir>& normals,
                                double tolerance, const SymmetryLimit& limit) {
-  const CheckedOperation check("symmetry test");
-  checkTolerance(body, tolerance);
-  SymmetricPlane found;
-  WorkLimit work(limit);
-  const CancelScope scope(work);
-  // Runs a step about one plane; false when the limit stopped it.
-  const auto within = [&work](const auto& step) {
-    try {
-      step();
-      return true;
-    } catch (const Cancelled&) {
-      if (work.caller_cancelled()) {
-        throw;
-      }
-      return false;
-    }
-  };
-  try {
-    Checker checker(body, tolerance, &work);
-    // The vertices about every plane, which gives up most planes at once.
-    std::vector<std::size_t> left;
-    const VertexIndex vertices(body);
-    for (std::size_t i = 0; i < normals.size(); ++i) {
-      bool past = false;
-      checker.about(reflection(origin, normals[i]));
-      within([&] {
-        try {
-          past = checker.vertexPastTolerance(vertices);
-        } catch (const Cancelled&) {
+  // (W-1030) In run(), round the limit's scope: the steps take a
+  // Standard_Failure for "no match" or leave the plane open, so a failed
+  // allocation would pass for an answer. run() tells the caller's own source of
+  // it, which the limit does not pass on.
+  return detail::run("symmetry test", [&] {
+    const std::size_t failed = failed_allocations_in_thread();
+    checkTolerance(body, tolerance);
+    SymmetricPlane found;
+    WorkLimit work(limit);
+    const CancelScope scope(work);
+    // Runs a step about one plane; false when the limit stopped it.
+    const auto within = [&work](const auto& step) {
+      try {
+        step();
+        return true;
+      } catch (const Cancelled&) {
+        if (work.caller_cancelled()) {
           throw;
-        } catch (const std::runtime_error&) {
-          // A distance that cannot be measured decides nothing here.
         }
-      });
-      if (past) {
+        return false;
+      }
+    };
+    try {
+      // (A crash comes back to here and not to run(), which would leave the
+      // thread with the source of a scope that is gone.)
+      OCC_CATCH_SIGNALS
+      const VertexIndex vertices(body);
+      Checker checker(body, tolerance, &work);
+      // The vertices about every plane, which gives up most planes at once.
+      std::vector<std::size_t> left;
+      for (std::size_t i = 0; i < normals.size(); ++i) {
+        bool past = false;
+        checker.about(reflection(origin, normals[i]));
+        within([&] {
+          try {
+            past = checker.vertexPastTolerance(vertices);
+          } catch (const Cancelled&) {
+            throw;
+          } catch (const std::runtime_error&) {
+            // A distance that cannot be measured decides nothing here.
+          }
+        });
+        if (past) {
+          found.tested = true;
+        } else {
+          left.push_back(i);
+        }
+      }
+      for (std::size_t k = 0; k < left.size(); ++k) {
+        work.share(left.size() - k);
+        checker.about(reflection(origin, normals[left[k]]));
+        PlaneAnswer answer = PlaneAnswer::Open;
+        if (!within([&] { answer = checker.wholeSymmetric(); })) {
+          found.ran_out = true;
+          continue;
+        }
+        if (answer == PlaneAnswer::Open) {
+          continue;
+        }
         found.tested = true;
-      } else {
-        left.push_back(i);
+        if (answer == PlaneAnswer::Symmetric) {
+          found.plane = static_cast<int>(left[k]);
+          break;
+        }
       }
+    } catch (const Standard_Failure&) {
+      undecided(failed);
     }
-    for (std::size_t k = 0; k < left.size(); ++k) {
-      work.share(left.size() - k);
-      checker.about(reflection(origin, normals[left[k]]));
-      PlaneAnswer answer = PlaneAnswer::Open;
-      if (!within([&] { answer = checker.wholeSymmetric(); })) {
-        found.ran_out = true;
-        continue;
-      }
-      if (answer == PlaneAnswer::Open) {
-        continue;
-      }
-      found.tested = true;
-      if (answer == PlaneAnswer::Symmetric) {
-        found.plane = static_cast<int>(left[k]);
-        break;
-      }
-    }
-  } catch (const Standard_Failure&) {
-    throw std::runtime_error(kUndecided);
-  }
-  found.work = work.done();
-  return found;
+    found.work = work.done();
+    return found;
+  });
 }
 
 gp_Pnt faces_centroid(const Shape& body, const std::vector<int>& faces) {

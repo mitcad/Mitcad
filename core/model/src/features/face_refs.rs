@@ -290,9 +290,7 @@ pub(crate) fn resolve_split_tool<K: Kernel>(
         return Ok(resolved);
     }
     let whole = around.iter().any(|shape| {
-        ctx.kernel
-            .split_body(ctx.uid, shape, &resolved.input(), extend)
-            .is_err()
+        super::split_body::divide(ctx.kernel, ctx.uid, shape, &resolved.input(), extend).is_err()
     });
     if !whole {
         return Ok(resolved);
@@ -698,10 +696,12 @@ fn missing_face_said<K: Kernel>(
     let count = |shape: &K::Shape| ctx.kernel.count_faces(shape, face).unwrap_or(0);
     let mut existed = false;
     let mut lost_after = None;
+    let mut latest = None;
     for result in ctx.env.history {
         let Some(shape) = result.shape_set(body) else {
             continue;
         };
+        latest = Some(shape);
         let present = count(shape) > 0;
         if existed && !present {
             lost_after = Some(result.uid);
@@ -738,6 +738,18 @@ fn missing_face_said<K: Kernel>(
         return (
             said,
             format!("face {face} does not exist because {name} {state}"),
+        );
+    }
+    if let Some(whole) =
+        latest.and_then(|shape| super::renamed::whole_face_of(ctx.kernel, shape, face))
+    {
+        return (
+            "a face is only a part of a larger face after an earlier change: pick it again"
+                .to_owned(),
+            format!(
+                "the body has no face {face} of its own, only face {whole}, which it was a part \
+                 of; pick it again"
+            ),
         );
     }
     (

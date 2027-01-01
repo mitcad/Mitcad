@@ -260,16 +260,21 @@ double integral(F&& f, double a, double b) {
   return sum * h / 3.0;
 }
 
-// The material a rounding of `r` and a bevel of `d` add: the section, cut
-// off at the upper top, swept round the upper axis within the lower
-// cylinder (as geometry.fillet_stacked_cylinders works them out).
+// The material a rounding of `r` and a bevel of `d` add: the section swept
+// round the upper axis within the lower cylinder (as
+// geometry.fillet_stacked_cylinders works them out). A ball larger than the
+// upper one is high does not touch its side: it rolls on the upper top's rim,
+// its centre r above the lower top and `reach` outside the rim, as round a
+// whole boss (port patch 8286). A bevel is cut off at the upper top.
 double rounding_volume(const Layout& l, double r) {
+  const double past = std::max(0.0, r - kHeight);
+  const double reach = std::sqrt(r * r - past * past);
   return integral(
-      [&l, r](double t) {
-        const double rho = l.radius + r - r * std::cos(t);
-        return std::min(r - r * std::sin(t), kHeight) * rho * span(l, rho) * r * std::sin(t);
+      [&l, r, reach](double t) {
+        const double rho = l.radius + reach - r * std::cos(t);
+        return (r - r * std::sin(t)) * rho * span(l, rho) * r * std::sin(t);
       },
-      0.0, kPi / 2.0);
+      std::asin(past / r), kPi / 2.0);
 }
 
 double bevel_volume(const Layout& l, double d) {
@@ -476,7 +481,7 @@ void test_seam_at_the_arcs_end() {
 }
 
 // The report's body from circles: its 7 mm, and from 0.5 up to the upper
-// one's height; 12, higher than that, is cut off by the upper top.
+// one's height; 12, higher than that, rolls on the upper top's rim.
 void test_circles() {
   sizes(kReported, stacked(kReported, true), {0.5, 3.0, 7.0, 10.0, 12.0}, {2.0, 7.0, 10.0});
 }

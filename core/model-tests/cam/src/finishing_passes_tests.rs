@@ -15,14 +15,14 @@ use mitcad_model_api::DocumentApi;
 /// The region of a sketch's first rectangle.
 const R: &str = "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}";
 
-fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
+pub(crate) fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     let result = doc
         .command(&command.to_string())
         .unwrap_or_else(|e| panic!("{command}: {e}"));
     serde_json::from_str(&result).unwrap()
 }
 
-fn query(doc: &Document<MockKernel>, query: Value) -> Value {
+pub(crate) fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
         .unwrap_or_else(|e| panic!("{query}: {e}"));
@@ -41,7 +41,7 @@ fn number(value: &Value) -> f64 {
 /// with a 1 mm tip (4), and a setup whose stock's top is the block's (the
 /// work zero at its front left corner, so that work X and Y are the
 /// design's).
-fn block() -> Document<MockKernel> {
+pub(crate) fn block() -> Document<MockKernel> {
     let mut doc = Document::new(MockKernel::default());
     command(
         &mut doc,
@@ -108,7 +108,7 @@ fn left_cuts(op: &Value) -> Vec<(f64, f64)> {
         .collect()
 }
 
-fn outside(changes: Value) -> Value {
+pub(crate) fn outside(changes: Value) -> Value {
     let mut op = json!({"kind": {"type": "contour", "side": "outside"}, "tool": 1,
         "inputs": [{"kind": "region", "sketch": "F3", "region": R}],
         "depths": {"bottom": -2}});
@@ -538,8 +538,8 @@ fn stock_contours_keeps_an_open_side_with_no_way_out_as_a_wall() {
     }
 }
 
-/// The keys every field of GitHub #1109 is saved under.
-const NEW_KEYS: [&str; 7] = [
+/// The keys every field of GitHub #1109 and mitcad#8014 is saved under.
+const NEW_KEYS: [&str; 9] = [
     "finishing_stepdowns",
     "finish_only_at_final_depth",
     "order_by_depth",
@@ -547,6 +547,8 @@ const NEW_KEYS: [&str; 7] = [
     "axial_stock_to_leave",
     "stock_contours",
     "extension_method",
+    "slot_feedrate",
+    "feed_reduction",
 ];
 
 #[test]
@@ -567,7 +569,8 @@ fn every_new_field_is_saved_and_reopened_unchanged_and_left_out_unset() {
                "repeat_finishing_pass": true, "finishing_overlap": 2,
                "finishing_stepdowns": {"count": 1, "stepdown": 0.5},
                "order_by_step": true, "order_by_depth": true, "axial_stock_to_leave": 0.2,
-               "stock_contours": true, "extension_method": "closest_boundary"}),
+               "stock_contours": true, "extension_method": "closest_boundary",
+               "slot_feedrate": 450, "feed_reduction": "by_engagement"}),
         outside(json!({})),
         json!({"kind": {"type": "pocket"}, "tool": 1, "inputs": region, "depths": {"bottom": -2}}),
     ] {
@@ -602,6 +605,8 @@ fn every_new_field_is_saved_and_reopened_unchanged_and_left_out_unset() {
         ("axial_stock_to_leave", json!(0.2)),
         ("stock_contours", json!(true)),
         ("extension_method", json!("closest_boundary")),
+        ("slot_feedrate", json!(450.0)),
+        ("feed_reduction", json!("by_engagement")),
     ] {
         assert_eq!(pocket[key], want, "{key}: {pocket}");
     }
@@ -624,7 +629,8 @@ fn every_new_field_is_saved_and_reopened_unchanged_and_left_out_unset() {
         &mut doc,
         json!({"cmd": "cam_operation_edit", "operation": id, "changes": {
             "finishing_stepdowns": null, "order_by_step": false, "order_by_depth": false,
-            "axial_stock_to_leave": null, "stock_contours": false, "extension_method": null}}),
+            "axial_stock_to_leave": null, "stock_contours": false, "extension_method": null,
+            "slot_feedrate": null}}),
     );
     let file: Value = serde_json::from_str(&doc.to_json()).unwrap();
     let pocket = &file["cam"]["setups"][0]["operations"][1];

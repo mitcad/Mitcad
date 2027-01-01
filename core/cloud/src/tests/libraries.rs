@@ -28,7 +28,7 @@ fn names(answer: &Value, field: &str) -> Vec<String> {
 }
 
 /// A library of one's own on this computer: the manifest, its licence,
-/// one design and its preview.
+/// one design and its preview, one ready connection and its picture.
 fn write_library(dir: &Path, version: &str, place: &str) {
     std::fs::create_dir_all(dir.join("brackets")).expect("folder");
     std::fs::create_dir_all(dir.join("previews")).expect("folder");
@@ -37,7 +37,9 @@ fn write_library(dir: &Path, version: &str, place: &str) {
         "description": "Brackets for shelves",
         "categories": [{"id": "angles", "name": place}],
         "components": [{"id": "angle", "path": "brackets/angle.mitcad", "name": "Angle bracket",
-                        "category": "angles", "preview": "previews/angle.png"}]});
+                        "category": "angles", "preview": "previews/angle.png"}],
+        "connections": [{"id": "direct", "name": "Direct screw", "preview": "previews/direct.png",
+                         "systems": [{"type": "I", "slot": 5, "grid": 20}]}]});
     std::fs::write(dir.join("mitcad-library.json"), manifest.to_string()).expect("manifest");
     std::fs::write(dir.join("LICENSE"), "MIT\n").expect("licence");
     std::fs::write(
@@ -46,7 +48,11 @@ fn write_library(dir: &Path, version: &str, place: &str) {
     )
     .expect("design");
     std::fs::write(dir.join("previews/angle.png"), b"\x89PNG\r\n\x1a\nfake").expect("preview");
+    std::fs::write(dir.join("previews/direct.png"), DIRECT_PICTURE).expect("picture");
 }
+
+/// The picture of the connection that [`write_library`] writes.
+const DIRECT_PICTURE: &[u8] = b"\x89PNG\r\n\x1a\ndirect";
 
 #[test]
 fn the_tree_and_the_catalogue_answer_without_a_sign_in() {
@@ -162,6 +168,7 @@ fn a_library_goes_through_review_and_comes_back_placed() {
     let changes = ok(json!({"cmd": "library_changes", "service": fake.address,
                             "dir": dir.to_string_lossy()}));
     assert_eq!(changes["added"], json!(["angle"]), "{changes}");
+    assert_eq!(changes["connections"]["added"][0]["id"], "direct");
     assert_eq!(changes["published"], false);
     assert_eq!(
         changes["missing"],
@@ -260,6 +267,18 @@ fn a_library_goes_through_review_and_comes_back_placed() {
     assert_eq!(next["added"], json!([]));
     assert_eq!(next["changed"], json!([]));
     assert_eq!(next["missing"], json!([]));
+    // Only the connection's picture differs (mitcad#8177).
+    let none = json!({"added": [], "removed": [], "changed": []});
+    assert_eq!(next["connections"], none, "{next}");
+    std::fs::write(dir.join("previews/direct.png"), b"\x89PNG\r\n\x1a\nanother").expect("picture");
+    let next = ok(json!({"cmd": "library_changes", "service": fake.address,
+                         "dir": dir.to_string_lossy()}));
+    assert_eq!(next["changed"], json!([]), "{next}");
+    assert_eq!(
+        next["connections"],
+        json!({"added": [], "removed": [],
+               "changed": [{"id": "direct", "name": "Direct screw"}]})
+    );
     std::fs::write(dir.join("brackets/angle.mitcad"), "{}").expect("design");
     let next = ok(json!({"cmd": "library_changes", "service": fake.address,
                          "dir": dir.to_string_lossy()}));
@@ -286,6 +305,9 @@ fn a_library_goes_through_review_and_comes_back_placed() {
         )
         .expect("the fetched version");
     assert_eq!(repo.manifest(commit).unwrap().name, "Ada's brackets");
+    // The connection's picture, sent and fetched with the version.
+    let picture = repo.read(commit, "previews/direct.png").unwrap();
+    assert_eq!(picture.as_deref(), Some(DIRECT_PICTURE));
 }
 
 /// How many blobs the stand-in has served.

@@ -176,6 +176,35 @@ impl FieldBox {
 }
 
 impl Field {
+    /// A field of one box, `n` cells a side of size `h` about the origin,
+    /// from a velocity and a pressure by position; none: a body. For a flow
+    /// that is known without a solve.
+    pub fn sampled(n: usize, h: f64, flow: impl Fn(Vec3) -> Option<(Vec3, f64)>) -> Self {
+        let grid = VoxelGrid {
+            origin: [-0.5 * n as f64 * h; 3],
+            size: h,
+            cells: [n; 3],
+        };
+        let mean: Vec<Cell> = (0..grid.cell_count())
+            .map(|i| match flow(grid.cell_centre(grid.cell_coords(i))) {
+                Some((u, p)) => [
+                    counts(SPEED_COUNTS * u[0]),
+                    counts(SPEED_COUNTS * u[1]),
+                    counts(SPEED_COUNTS * u[2]),
+                    counts(PRESSURE_COUNTS * p),
+                ],
+                None => [0, 0, 0, SOLID],
+            })
+            .collect();
+        Self {
+            boxes: vec![FieldBox {
+                grid,
+                last: mean.clone(),
+                mean,
+            }],
+        }
+    }
+
     /// The number of cells.
     pub fn cells(&self) -> usize {
         self.boxes.iter().map(|b| b.grid.cell_count()).sum()
@@ -260,29 +289,7 @@ pub(crate) mod tests {
     /// A field of one box, `n` cells a side of size `h` about the origin,
     /// from a velocity and a pressure by position; none: a body.
     pub(crate) fn of(n: usize, h: f64, flow: impl Fn(Vec3) -> Option<(Vec3, f64)>) -> Field {
-        let grid = VoxelGrid {
-            origin: [-0.5 * n as f64 * h; 3],
-            size: h,
-            cells: [n; 3],
-        };
-        let mean: Vec<Cell> = (0..grid.cell_count())
-            .map(|i| match flow(grid.cell_centre(grid.cell_coords(i))) {
-                Some((u, p)) => [
-                    counts(SPEED_COUNTS * u[0]),
-                    counts(SPEED_COUNTS * u[1]),
-                    counts(SPEED_COUNTS * u[2]),
-                    counts(PRESSURE_COUNTS * p),
-                ],
-                None => [0, 0, 0, SOLID],
-            })
-            .collect();
-        Field {
-            boxes: vec![FieldBox {
-                grid,
-                last: mean.clone(),
-                mean,
-            }],
-        }
+        Field::sampled(n, h, flow)
     }
 
     #[test]

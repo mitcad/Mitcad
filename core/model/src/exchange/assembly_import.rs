@@ -8,7 +8,12 @@
 //! [`Kernel::read_file_structure`] gives once per part. A file without
 //! such an assembly, or the choice of one base feature, imports as
 //! [`Document::import_file`] does.
+//!
+//! An assembly has thousands of parts: they are all placed in one edit
+//! ([`Placing::place`]), as each edit copies the whole definition and keeps
+//! the state before it (mitcad#8130).
 
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::Read;
 
 use serde::{Deserialize, Serialize};
@@ -17,6 +22,8 @@ use super::{
     BaseInput, BodyKind, FileAnnotations, FileRead, ImportAssembly, ImportBody, ImportPart,
     Imported, ImportedAnnotations, ReadOptions, check_unit, file_name, invalid,
 };
+use crate::assembly::Assembly;
+use crate::document::components::check_transform;
 use crate::document::{Document, ModelError};
 use crate::features::OccurrencePath;
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
@@ -203,7 +210,127 @@ struct Placing<S> {
     made: Vec<ImportedComponent>,
     /// Each entry's part.
     made_parts: Vec<usize>,
+    /// The parts being placed, from a root down to the one whose instances
+    /// are placed now.
+    path: Vec<usize>,
+    /// Whether a component was placed again.
+    repeated: bool,
     warnings: Vec<String>,
+}
+
+impl<S> Placing<S> {
+    /// Places part `index` in `parent`: a new component the first time
+    /// (with what it places), an occurrence of that one after. The same as
+    /// [`Document::add_component`] and [`Document::add_occurrence`], in the
+    /// assembly of an edit that places them all.
+    fn place(
+        &mut self,
+        assembly: &mut Assembly,
+        names: &mut ComponentNames,
+        index: usize,
+        parent: ComponentUid,
+        transform: Transform,
+    ) -> Result<(), ModelError> {
+        let name = part_name(&self.parts[index], index);
+        if self.path.len() > MAX_DEPTH {
+            self.warnings
+                .push(format!("{name}: assemblies nested too deeply: left out"));
+            return Ok(());
+        }
+        if let Some((component, entry)) = self.components[index] {
+            if let Err(e) = check_transform(&transform) {
+                self.warnings.push(format!("{name}: {e}"));
+            } else if self.path.contains(&index) {
+                // An assembly that contains itself: a component is placed
+                // below another of this import only while that one is on the
+                // path.
+                self.warnings.push(format!(
+                    "{name}: {} cannot be placed in {}, which is in it",
+                    assembly.name(component),
+                    assembly.name(parent)
+                ));
+            } else {
+                // Its occurrences are all of this import, numbered from 1.
+                let occurrences = &mut self.made[entry].occurrences;
+                let number = u32::try_from(occurrences.len() + 1).unwrap_or(u32::MAX);
+                occurrences.push(assembly.place_numbered(component, parent, transform, number));
+                self.repeated = true;
+            }
+            return Ok(());
+        }
+        check_transform(&transform)?;
+        let free = names.free(self.parts[index].name.as_deref());
+        let component = assembly.create(Some(&free), None);
+        let occurrence = assembly.place_numbered(component, parent, transform, 1);
+        self.components[index] = Some((component, self.made.len()));
+        self.made.push(ImportedComponent {
+            component,
+            name: free,
+            occurrences: vec![occurrence],
+            feature: None,
+        });
+        self.made_parts.push(index);
+        self.path.push(index);
+        // Each part's instances are placed once, with its component.
+        for instance in std::mem::take(&mut self.parts[index].instances) {
+            if instance.part < self.parts.len() && self.filled[instance.part] {
+                self.place(
+                    assembly,
+                    names,
+                    instance.part,
+                    component,
+                    instance.transform,
+                )?;
+            }
+        }
+        self.path.pop();
+        Ok(())
+    }
+}
+
+/// Free component names for many components at once: those
+/// [`DocState::free_component_name`](crate::document::DocState::free_component_name)
+/// and [`Assembly::create`] give, without a search of every component for
+/// each.
+struct ComponentNames {
+    taken: HashSet<String>,
+    /// The next number to try after a name; under "" that of a component
+    /// without a name.
+    next: HashMap<String, u32>,
+}
+
+impl ComponentNames {
+    fn of(assembly: &Assembly) -> Self {
+        let names = assembly.components.iter().map(|c| c.name.clone());
+        ComponentNames {
+            taken: names.chain([assembly.root_name.clone()]).collect(),
+            next: HashMap::new(),
+        }
+    }
+
+    /// `name`, else `name (1)`, `name (2)`, ...; `Component<n>` without one.
+    fn free(&mut self, name: Option<&str>) -> String {
+        let name = name.filter(|n| !n.trim().is_empty());
+        if let Some(name) = name
+            && self.taken.insert(name.to_owned())
+        {
+            return name.to_owned();
+        }
+        let next = self
+            .next
+            .entry(name.unwrap_or_default().to_owned())
+            .or_insert(1);
+        loop {
+            let free = match name {
+                Some(name) => format!("{name} ({next})"),
+                None => format!("Component{next}"),
+            };
+            *next += 1;
+            if self.taken.insert(free.clone()) {
+                return free;
+            }
+        }
+    }
 }
 
 /// The deepest nesting of assemblies placed.
@@ -456,9 +583,18 @@ impl<K: Kernel> Document<K> {
                     .collect();
                 let (imported, wrapper, made_parts) = self.import_assembly(path, assembly, wrap)?;
                 let mut hosts = vec![(Vec::new(), None); kept.len()];
+                // Only the parts with annotations: the places of a component
+                // are searched for in the whole assembly (mitcad#8130).
+                let annotated: BTreeSet<usize> = annotations
+                    .annotations
+                    .iter()
+                    .map(|(part, _)| *part)
+                    .collect();
                 if let ImportedFile::Components { components, .. } = &imported {
                     for (component, part) in components.iter().zip(made_parts) {
-                        if let Some(feature) = &component.feature {
+                        if let Some(feature) = &component.feature
+                            && annotated.contains(&part)
+                        {
                             hosts[part] = self.annotation_host(feature.feature.uid, &kept[part]);
                         }
                     }
@@ -531,6 +667,8 @@ impl<K: Kernel> Document<K> {
             components: vec![None; count],
             made: Vec::new(),
             made_parts: Vec::new(),
+            path: Vec::new(),
+            repeated: false,
             warnings,
         };
         let wrapper = self.taken_back_if_failed(|doc| {
@@ -567,9 +705,26 @@ impl<K: Kernel> Document<K> {
         source: &str,
         label: &str,
     ) -> Result<(), ModelError> {
-        for root in roots {
-            self.place_part(placing, root.part, parent, root.transform, 0)?;
-        }
+        self.state().editable(parent)?;
+        // A feature that reads the assembly's structure follows the new
+        // placements, as after `add_occurrence`.
+        let reads_assembly = self.reads_assembly();
+        // All in one edit (mitcad#8130): one for each placement copied the
+        // whole definition and kept the copy as an undo step, which took
+        // memory by the square of the instances.
+        self.apply_with(|state| {
+            let mut names = ComponentNames::of(&state.assembly);
+            for root in roots {
+                placing.place(
+                    &mut state.assembly,
+                    &mut names,
+                    root.part,
+                    parent,
+                    root.transform,
+                )?;
+            }
+            Ok((label.to_owned(), (), placing.repeated && reads_assembly))
+        })?;
         let mut inputs = Vec::new();
         let mut owners = Vec::new();
         for (entry, &part) in placing.made_parts.iter().enumerate() {
@@ -588,64 +743,13 @@ impl<K: Kernel> Document<K> {
             return Ok(());
         }
         // The bodies' colours as their appearances (mitcad#2423).
-        let added = self.add_base_features_with(label, inputs, true)?;
+        let added =
+            self.in_one_undo_step(label, |doc| doc.add_base_features_with(label, inputs, true))?;
         for (entry, imported) in owners.into_iter().zip(added) {
             // What the bodies' and the faces' colours could not do
             // (mitcad#2423, mitcad#2313).
             placing.warnings.extend(imported.warnings.iter().cloned());
             placing.made[entry].feature = Some(imported);
-        }
-        Ok(())
-    }
-
-    /// Places part `index` in `parent`: a new component the first time
-    /// (with what it places), an occurrence of that one after.
-    fn place_part(
-        &mut self,
-        placing: &mut Placing<K::Shape>,
-        index: usize,
-        parent: ComponentUid,
-        transform: Transform,
-        depth: usize,
-    ) -> Result<(), ModelError> {
-        let name = part_name(&placing.parts[index], index);
-        if depth > MAX_DEPTH {
-            placing
-                .warnings
-                .push(format!("{name}: assemblies nested too deeply: left out"));
-            return Ok(());
-        }
-        if let Some((component, entry)) = placing.components[index] {
-            match self.add_occurrence(component, parent, transform) {
-                Ok(occurrence) => placing.made[entry].occurrences.push(occurrence),
-                // An assembly that contains itself.
-                Err(e) => placing.warnings.push(format!("{name}: {e}")),
-            }
-            return Ok(());
-        }
-        let file_name = placing.parts[index].name.clone();
-        let (component, occurrence) =
-            self.add_component(file_name.as_deref(), parent, transform)?;
-        let entry = placing.made.len();
-        placing.components[index] = Some((component, entry));
-        placing.made.push(ImportedComponent {
-            component,
-            name: self.assembly().name(component),
-            occurrences: vec![occurrence],
-            feature: None,
-        });
-        placing.made_parts.push(index);
-        let instances = placing.parts[index].instances.clone();
-        for instance in instances {
-            if instance.part < placing.parts.len() && placing.filled[instance.part] {
-                self.place_part(
-                    placing,
-                    instance.part,
-                    component,
-                    instance.transform,
-                    depth + 1,
-                )?;
-            }
         }
         Ok(())
     }

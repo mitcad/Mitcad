@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: MIT
+# Milestones (mitcad#8118) in the Docked layout, run by
+# tools/ui-milestones-test.sh on holder.mitcad, which links part.mitcad at
+# its version v2, in a project with versions: v1 marked as release R1 and v2
+# as a milestone in Version History, whose name the holder's linked row
+# shows; v4 marked from Save with Description. The row keeps the milestone it
+# took beside the out-of-date mark, and Update Link takes the newer one.
+wait-idle
+capture-document-window holder
+expect-model-bodies 2 1008
+context-menu-logged '^Browser Root/part:1 at ' 'Open Linked Design'
+wait-log '^Open Linked Design: .*/part[.]mitcad$'
+wait-idle
+capture-document-window part
+
+# v1 is release R1; v2, the version of the open design, a milestone.
+mark
+command file.version_history
+wait-log '^Version History releases of part[.]mitcad: none$'
+wait-log '^Version History milestones of part[.]mitcad: none$'
+focus-dialog '^Version History - part[.]mitcad$'
+focus-widget versionHistoryList
+key Down
+wait-log '^Version History selected v1 '
+button '^Mark as Release' versionHistoryMarkRelease
+focus-dialog '^Mark as Release$'
+key Return
+wait-log '^Version History releases of part[.]mitcad: R1 v1 [0-9a-f]+ \(current\)$'
+focus-dialog '^Version History - part[.]mitcad$'
+focus-widget versionHistoryList
+key Up
+wait-log '^Version History selected v2 '
+mark
+button '^Mark as Milestone' versionHistoryMarkMilestone
+wait-log '^Version History mark milestone dialog: v2 '
+focus-dialog '^Mark as Milestone$'
+type 'Before fillets'
+key Tab
+type 'Holes are final'
+button '^OK$'
+wait-log '^Milestone marked: Before fillets of part[.]mitcad v2, recorded as '
+wait-log '^Version History milestones of part[.]mitcad: Before fillets v2 [0-9a-f]+$'
+focus-dialog '^Version History - part[.]mitcad$'
+button '^Close$'
+focus-main
+focus-document-window holder
+wait-log '^Browser milestone of Root/part:1: Before fillets$'
+expect-no-log '^Browser linked file of Root/part:1: changed$'
+
+# v3 saved as ever; v4 marked while saving.
+focus-document-window part
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[30,0],"length":2,"width":2,"height":2,"operation":"new_body"}}'
+mark
+command file.save
+wait-log '^Version recorded: part[.]mitcad [0-9a-f]+ v3: '
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[40,0],"length":2,"width":2,"height":2,"operation":"new_body"}}'
+command file.save_version
+focus-dialog '^Save with Description$'
+type 'Two more pads'
+button '^Mark as milestone$' saveVersionMilestone
+type 'As tested'
+button '^Save$'
+focus-main
+wait-log '^Version recorded: part[.]mitcad [0-9a-f]+ v4: Two more pads$'
+wait-log '^Milestone marked: As tested of part[.]mitcad v4, recorded as '
+expect-no-log '^Version release of part[.]mitcad: '
+
+# The holder still has v2 and says both; Update Link takes v4.
+focus-document-window holder
+wait-log '^Browser linked file of Root/part:1: changed$'
+wait-idle
+expect-no-log '^Browser milestone of Root/part:1: '
+expect-model-bodies 2 1008
+mark
+context-menu-logged '^Browser Root/part:1 at ' 'Link/Update Link'
+wait-log '^Browser milestone of Root/part:1: As tested$'
+wait-log '^Browser linked file of Root/part:1: up to date$'
+wait-idle
+expect-model-bodies 4 1024
+mark
+command edit.undo
+wait-log '^Browser milestone of Root/part:1: Before fillets$'
+wait-log '^Browser linked file of Root/part:1: changed$'
+wait-idle
+quit

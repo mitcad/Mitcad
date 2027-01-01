@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Depths, Heights};
 use crate::CamError;
+use crate::spindle::SpindlePart;
 use crate::spindle::{PartShape, SpindleAssembly, SpindleModel};
 use crate::tool::{Cutting, Tool};
 use crate::toolpath::P3;
@@ -207,6 +208,51 @@ pub const HOP_MARGIN: f64 = 1.0;
 /// gauge line up: about an ER32 nut or a BT40 flange.
 pub const UNKNOWN_HOLDER_RADIUS: f64 = 25.0;
 
+/// How far up each of `parts` starts over the tip and how wide it is there
+/// and higher.
+fn reach_of<'a>(parts: impl IntoIterator<Item = &'a SpindlePart>) -> Vec<(f64, f64)> {
+    parts
+        .into_iter()
+        .flat_map(|part| -> Vec<(f64, f64)> {
+            match &part.shape {
+                PartShape::Revolved { sections } => sections
+                    .iter()
+                    .map(|s| (s.z0.min(s.z1), s.r0.max(s.r1) + part.margin))
+                    .collect(),
+                PartShape::Mesh { triangles } => {
+                    let low = triangles
+                        .iter()
+                        .flatten()
+                        .map(|p| p[2])
+                        .fold(f64::INFINITY, f64::min);
+                    let wide = triangles
+                        .iter()
+                        .flatten()
+                        .map(|p| p[0].hypot(p[1]))
+                        .fold(0.0, f64::max);
+                    if low.is_finite() {
+                        vec![(low, wide + part.margin)]
+                    } else {
+                        Vec::new()
+                    }
+                }
+            }
+        })
+        .collect()
+}
+
+/// The parts of `tool` in `model`'s holder that do not cut, its shank and
+/// what holds it: how far over the tip each starts and its widest radius. A
+/// holder nobody described is [`UNKNOWN_HOLDER_RADIUS`] wide.
+pub fn reach_over_flutes(model: &SpindleModel, tool: &Tool) -> Vec<(f64, f64)> {
+    let assembly = SpindleAssembly::new(model, tool);
+    let mut reach = reach_of(assembly.parts.iter().filter(|p| !p.cutting));
+    if model.parts.is_empty() {
+        reach.push((tool.length.max(0.0), UNKNOWN_HOLDER_RADIUS));
+    }
+    reach
+}
+
 /// Whether the tool may go from one hole to the next along the retract
 /// height instead of up to the clearance height (B1). The obstacles are
 /// what the tool must not meet, in work coordinates: the stock as it is
@@ -228,35 +274,7 @@ impl HopCheck {
     /// known: a holder [`UNKNOWN_HOLDER_RADIUS`] wide from the gauge line
     /// up) among `obstacles`.
     pub fn new(obstacles: Vec<[P3; 3]>, model: &SpindleModel, tool: &Tool) -> HopCheck {
-        let mut reach: Vec<(f64, f64)> = SpindleAssembly::new(model, tool)
-            .parts
-            .iter()
-            .flat_map(|part| -> Vec<(f64, f64)> {
-                match &part.shape {
-                    PartShape::Revolved { sections } => sections
-                        .iter()
-                        .map(|s| (s.z0.min(s.z1), s.r0.max(s.r1) + part.margin))
-                        .collect(),
-                    PartShape::Mesh { triangles } => {
-                        let low = triangles
-                            .iter()
-                            .flatten()
-                            .map(|p| p[2])
-                            .fold(f64::INFINITY, f64::min);
-                        let wide = triangles
-                            .iter()
-                            .flatten()
-                            .map(|p| p[0].hypot(p[1]))
-                            .fold(0.0, f64::max);
-                        if low.is_finite() {
-                            vec![(low, wide + part.margin)]
-                        } else {
-                            Vec::new()
-                        }
-                    }
-                }
-            })
-            .collect();
+        let mut reach = reach_of(&SpindleAssembly::new(model, tool).parts);
         if model.parts.is_empty() {
             reach.push((tool.length.max(0.0), UNKNOWN_HOLDER_RADIUS));
         }
@@ -278,12 +296,22 @@ impl HopCheck {
     /// Whether the tool's tip may go straight from `from` to `to` at the
     /// height `z`.
     pub fn clear(&self, from: [f64; 2], to: [f64; 2], z: f64) -> bool {
+        self.clear_by(from, to, z, HOP_MARGIN)
+    }
+
+    /// Whether nothing is in the tool's way there, however near it passes:
+    /// for a way at the clearance height, which the setup says is clear.
+    pub fn free(&self, from: [f64; 2], to: [f64; 2], z: f64) -> bool {
+        self.clear_by(from, to, z, 0.0)
+    }
+
+    fn clear_by(&self, from: [f64; 2], to: [f64; 2], z: f64, margin: f64) -> bool {
         self.obstacles.iter().all(|t| {
             let top = t[0][2].max(t[1][2]).max(t[2][2]);
-            if top <= z - HOP_MARGIN {
+            if top <= z - margin {
                 return true;
             }
-            let r = self.radius_up_to(top - z + HOP_MARGIN) + HOP_MARGIN;
+            let r = self.radius_up_to(top - z + margin) + margin;
             let lo = [
                 t[0][0].min(t[1][0]).min(t[2][0]),
                 t[0][1].min(t[1][1]).min(t[2][1]),
@@ -303,7 +331,7 @@ impl HopCheck {
 
 /// The distance in X and Y between the segment `a`-`b` and the triangle
 /// `t` seen from above (zero where they overlap).
-fn segment_triangle_distance(a: [f64; 2], b: [f64; 2], t: &[P3; 3]) -> f64 {
+pub(super) fn segment_triangle_distance(a: [f64; 2], b: [f64; 2], t: &[P3; 3]) -> f64 {
     let v = [[t[0][0], t[0][1]], [t[1][0], t[1][1]], [t[2][0], t[2][1]]];
     if inside_triangle(a, &v) || inside_triangle(b, &v) {
         return 0.0;

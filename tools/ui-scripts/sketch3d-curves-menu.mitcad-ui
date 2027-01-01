@@ -3,16 +3,17 @@
 # (mitcad#7918, GitHub mitcad/Mitcad#2100;
 # app/command-notes/3d-curves-menus.md) on sketch3d-curves-menu.json: Box1
 # (F1.b0) whose top face F1:top a 3D sketch takes, Sphere1 (F2.b0) whose
-# face it refuses. Seen from the top; the curves are drawn between them.
-#   1. Solid, Line, nothing selected: the plane is asked for in the curve's
-#      name, without the 2D and 3D choice; the sphere is refused and the
-#      pick goes on; Esc ends it. Create 3D Sketch right after it offers
+# face it refuses, Box2 (F3.b0) and Box3 (F4.b0) behind them with tops at
+# two heights, and a box in the turned component Turned. Seen from the top;
+# the curves are drawn between them.
+#   1. Solid, 3-Point Arc, nothing selected: the plane is asked for in the
+#      curve's name, without the 2D and 3D choice; the sphere is refused and
+#      the pick goes on; Esc ends it. Create 3D Sketch right after it offers
 #      the choice again and starts no tool; finished empty, it is gone.
-#   2. Line again, XY picked: the tool takes the first point at once. Esc
-#      drops the point, the next Esc the tool with its empty sketch: no
-#      sketch and no undo step stay.
-#   3. Line, XY picked: a line drawn, Finish Sketch, one undo step, undone
-#      and redone.
+#   2. Line, nothing selected: no plane is asked for (mitcad#8106), the first
+#      click is its first point. Esc drops the point, the next Esc the tool
+#      with its empty sketch: no sketch and no undo step stay.
+#   3. Line: a line drawn, Finish Sketch, one undo step, undone and redone.
 #   4. Solid, 3-Point Arc, the XY plane selected in the Browser before it:
 #      the first point at once.
 #   5. Solid, Center Point Arc, the box's top face picked.
@@ -21,7 +22,15 @@
 #   7. Surface, Tangent Arc, XY picked: nothing to continue in the new
 #      sketch, so the line first, then the arc that leaves it.
 #   8. Surface, Control Point Spline, the top face picked.
-#   9. The line's sketch edited again, then the path of a Pipe; saved for
+#   9. Surface, Line, with Box1's top face selected before it: the sketch is
+#      on XY all the same. From inside Box2's top (z 10) to inside Box3's
+#      (z 20), each point on its face, with 3 and 7 typed as extensions: one
+#      line, and the chain ends. Then a line limited to Box2's top: refused
+#      while its extension runs past the face, the point placed kept, and
+#      made once the extension is shorter.
+#  10. Line in Turned, a component turned by 90 degrees about Z: from its own
+#      box to a free place, both in the component's own coordinates.
+#  11. The line's sketch edited again, then the path of a Pipe; saved for
 #      the runner to open again.
 # The menus' entries are chosen by the keyboard's keys (popup: the arrow
 # into each submenu, then the entry).
@@ -39,10 +48,10 @@ capture-undo-depth baseline
 mark
 click-logged '^Ribbon SOLID/CREATE at '
 wait-log '^Ribbon menu SOLID/CREATE: .*[|] Curves > [[]3D Curves > [[]Line [|] 3-Point Arc [|] Center Point Arc [|] Tangent Arc [|] Fit Point Spline [|] Control Point Spline[]] [|] Intersection Curve [|] ' 20
-popup 'Curves/3D Curves/Line'
+popup 'Curves/3D Curves/3-Point Arc'
 wait-log '^Ribbon menu SOLID/CREATE/Curves/3D Curves: Line [|] ' 20
-wait-log '^3D Curves: sketch[.]line_3d waits for its plane$' 20
-wait-log '^View banner: Line: pick a plane or a planar face for its 3D sketch' 20
+wait-log '^3D Curves: sketch[.]arc_3d waits for its plane$' 20
+wait-log '^View banner: 3-Point Arc: pick a plane or a planar face for its 3D sketch' 20
 wait-log '^Pick refused face F2[.]b0/' 20
 wait-idle
 expect-no-log '^Create Sketch kind 3D at '
@@ -78,16 +87,12 @@ mark
 click-logged '^Ribbon SOLID/CREATE at '
 wait-log '^Ribbon menu SOLID/CREATE: ' 20
 popup 'Curves/3D Curves/Line'
-wait-log '^3D Curves: sketch[.]line_3d waits for its plane$' 20
-wait-log '^Datum xy at ' 20
-wait-idle
-mark
-click-logged '^Datum xy at '
 wait-log '^3D sketch started on xy' 20
 wait-log '^3D Curves: sketch[.]line_3d starts sketch[.]line$' 20
 wait-log '^3D sketch tool Line: started; on the XY plane' 20
 wait-log '^3D sketch frame at ' 20
 wait-idle
+expect-no-log ' waits for its plane$'
 mark
 click-view-point -35,-35,0
 wait-log '^3D sketch Line: pending point 1 at ' 20
@@ -110,11 +115,6 @@ mark
 click-logged '^Ribbon SOLID/CREATE at '
 wait-log '^Ribbon menu SOLID/CREATE: ' 20
 popup 'Curves/3D Curves/Line'
-wait-log '^3D Curves: sketch[.]line_3d waits for its plane$' 20
-wait-log '^Datum xy at ' 20
-wait-idle
-mark
-click-logged '^Datum xy at '
 wait-log '^3D sketch tool Line: started' 20
 wait-log '^3D sketch (F[0-9]+) [(](3DSketch[0-9]+)[)]: ' 20
 capture L '^3D sketch (F[0-9]+) [(]3DSketch[0-9]+[)]: '
@@ -249,6 +249,7 @@ wait-log '^3D sketch started on [{].*"face":"F1:top"' 20
 wait-log '^3D sketch tool Fit Point Spline: started' 20
 wait-log '^3D sketch (F[0-9]+) [(]3DSketch[0-9]+[)]: ' 20
 capture S '^3D sketch (F[0-9]+) [(]3DSketch[0-9]+[)]: '
+capture SN '^3D sketch F[0-9]+ [(](3DSketch[0-9]+)[)]: '
 wait-log '^3D sketch frame at ' 20
 wait-idle
 expect-no-log ' waits for its plane$'
@@ -328,6 +329,9 @@ wait-idle
 mark
 click-pick 'face F1[.]b0/F1:top at '
 wait-log '^3D sketch tool Control Point Spline: started' 20
+wait-log '^3D sketch F[0-9]+ [(]3DSketch[0-9]+[)]: ' 20
+capture C '^3D sketch (F[0-9]+) [(]3DSketch[0-9]+[)]: '
+capture CN '^3D sketch F[0-9]+ [(](3DSketch[0-9]+)[)]: '
 wait-log '^3D sketch frame at ' 20
 wait-idle
 mark
@@ -349,8 +353,142 @@ command sketch.finish
 wait-log '^Sketch finished' 20
 wait-idle
 expect-undo-depth ${hidden} 3
+# This sketch and 6's hidden as 5's was: 9 clicks the face with no command,
+# where the profile of a sketch on it would be picked first.
+model-command '{"cmd":"set_feature_visible","uid":"${S}","visible":false}'
+expect-feature-shown ${SN} no
+model-command '{"cmd":"set_feature_visible","uid":"${C}","visible":false}'
+expect-feature-shown ${CN} no
+wait-idle
+capture-undo-depth uncovered
 
-# 9. The line's sketch edited again, then a Pipe along it.
+# 9. A line between two faces at different heights, past both points, with a
+#    face selected before that it takes no plane from.
+mark
+idle-pick-places
+wait-log '^Pick face F1[.]b0/F1:top at ' 20
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^Selected: 1 face \[face F1:top of F1[.]b0\]$' 20
+wait-idle
+mark
+click-logged '^Ribbon SURFACE/CURVES at '
+wait-log '^Ribbon menu SURFACE/CURVES: ' 20
+popup '3D Curves/Line'
+wait-log '^3D sketch started on xy' 20
+wait-log '^3D sketch tool Line: started' 20
+wait-log '^3D sketch (F[0-9]+) [(]3DSketch[0-9]+[)]: ' 20
+capture X '^3D sketch (F[0-9]+) [(]3DSketch[0-9]+[)]: '
+wait-log '^3D sketch frame at ' 20
+wait-idle
+expect-no-log ' waits for its plane$'
+mark
+click-view-point -12,40,10
+wait-log '^3D sketch Line: pending point 1 at [(].*, 10[.]000[)] [(]On Face: face F3:top of F3[.]b0' 20
+wait-log '^3D sketch field dx at ' 20
+wait-idle
+mark
+click-logged '^3D sketch field dx at '
+key Tab
+wait-log '^3D sketch field focus: dy$' 20
+key Tab
+wait-log '^3D sketch field focus: dz$' 20
+key Tab
+wait-log '^3D sketch field focus: start_extension$' 20
+type 3
+wait-log '^3D sketch field start_extension: 3$' 20
+key Tab
+wait-log '^3D sketch field focus: end_extension$' 20
+type 7
+wait-log '^3D sketch field end_extension: 7$' 20
+key Return
+wait-idle
+expect-no-log '^3D sketch Line: made '
+mark
+click-view-point 8,54,20
+wait-log '^3D sketch Line: made c[0-9]+ from p[0-9]+ to p[0-9]+$' 20
+wait-log '^3D sketch Line: runs on past p[0-9]+ and p[0-9]+; chain ended$' 20
+wait-log '^3D sketch control Limit to Face at ' 20
+wait-idle
+expect-model-text '{"query": "sketch3d", "uid": "${X}"}' 'curves' '^(?!.*"type":"line".*"type":"line").*"type":"line"'
+expect-model-text '{"query": "sketch3d", "uid": "${X}"}' 'dimensions.end=start.measured' '^(3([.]0000[0-9]*)?|2[.]9999[0-9]*)$'
+expect-model-text '{"query": "sketch3d", "uid": "${X}"}' 'dimensions.end=end.measured' '^(7([.]0000[0-9]*)?|6[.]9999[0-9]*)$'
+expect-model-text '{"query": "sketch3d", "uid": "${X}"}' 'constraints' '"on_face".*"on_face"'
+# Limited to Box2's top; the point placed stays while the end is refused.
+mark
+click-logged '^3D sketch control Limit to Face at '
+wait-log '^3D sketch Line: picking the face it is limited to$' 20
+wait-idle
+click-view-point -22,55,10
+wait-log '^3D sketch Line: limited to face F3:top of F3[.]b0' 20
+wait-idle
+mark
+click-view-point -25,40,10
+wait-log '^3D sketch Line: pending point 1 at ' 20
+wait-log '^3D sketch field dx at ' 20
+wait-idle
+mark
+click-logged '^3D sketch field dx at '
+key shift+Tab
+wait-log '^3D sketch field focus: end_extension$' 20
+type 40
+wait-log '^3D sketch field end_extension: 40$' 20
+key Return
+wait-idle
+mark
+click-view-point -25,50,10
+wait-log '^3D sketch Line: refused: The line.s extensions run past the face' 20
+wait-log '^3D sketch field dx at |^3D sketch problem: ' 20
+wait-idle
+expect-no-log '^3D sketch Line: made '
+click-logged '^3D sketch field dx at '
+key shift+Tab
+wait-log '^3D sketch field focus: end_extension$' 20
+type 5
+wait-log '^3D sketch field end_extension: 5$' 20
+key Return
+wait-idle
+mark
+click-view-point -25,50,10
+wait-log '^3D sketch Line: made c[0-9]+ from p[0-9]+ to p[0-9]+$' 20
+wait-idle
+mark
+key Escape
+wait-log '^3D sketch tool Line: stopped$' 20
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished' 20
+wait-idle
+expect-undo-depth ${uncovered} 1
+
+# 10. In a turned component: its own XY frame for the coordinates.
+model-command '{"cmd":"activate_component","component":"Turned"}'
+wait-idle
+mark
+command sketch.line_3d
+wait-log '^3D sketch started on xy' 20
+wait-log '^3D sketch tool Line: started' 20
+wait-log '^3D sketch (F[0-9]+) [(]3DSketch[0-9]+[)]: ' 20
+capture Y '^3D sketch (F[0-9]+) [(]3DSketch[0-9]+[)]: '
+wait-log '^3D sketch frame at ' 20
+wait-idle
+mark
+click-view-point -8,-56,5
+wait-log '^3D sketch Line: pending point 1 at [(](5[.][5-9]|6[.][0-5])[0-9]*, (7[.][5-9]|8[.][0-5])[0-9]*, 5[.]000[)] [(]On Face: ' 20
+wait-idle
+click-view-point 15,-50,0
+wait-log '^3D sketch Line: made c[0-9]+ from p[0-9]+ to p[0-9]+$' 20
+wait-idle
+expect-model-text '{"query": "sketch3d", "uid": "${Y}"}' 'points.1.at.0' '^1[1-3]([.]|$)'
+mark
+command sketch.finish
+wait-log '^Sketch finished' 20
+wait-idle
+model-command '{"cmd":"activate_component","component":"Root"}'
+wait-idle
+capture-undo-depth drawn
+
+# 11. The line's sketch edited again, then a Pipe along it.
 mark
 dblclick-logged '^Timeline ${LN} at '
 wait-log '^Editing 3D sketch ${L} [(]${LN}[)]' 20
@@ -361,7 +499,7 @@ mark
 command sketch.finish
 wait-log '^Sketch finished' 20
 wait-idle
-expect-undo-depth ${hidden} 3
+expect-undo-depth ${drawn} 0
 mark
 command solid.pipe
 wait-log '^Command Pipe started' 30

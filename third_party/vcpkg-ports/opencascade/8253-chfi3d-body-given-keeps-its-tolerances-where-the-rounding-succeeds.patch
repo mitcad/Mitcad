@@ -1,0 +1,634 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A rounding or chamfer that succeeds leaves the body it was given as it was (W-253,
+found with mitcad#7968).
+
+The result shares the vertices, edges and faces the build left alone with the input, and
+the build raises the tolerances of some in place: a vertex where a contact line of a
+wider tolerance ends, a vertex or edge of a face made same-parameter. Patches 5237 and
+6246 give the input's tolerances back where the build is stopped or fails. Where it
+succeeded, the raised ones stayed in both. The next rounding of the same body then
+started from them: a round boss whose seam ends 0.0073 mm before the contact of a
+channel's rim, the rim rounded with 1.5, had the vertex at the seam's end 0.013 mm wide,
+from 1e-7. The rim and the upright edge at its end, rounded together on that body after
+it, took the contact for that vertex and came out 0.0016 mm3 too large.
+
+Now, at the end of a build that is done (ChFi3d_Builder::Compute):
+- Each vertex, edge and face of the input that has another tolerance than before is
+  copied, with what holds it in the result (ChFi3d_CopyWhereRaised): one copy for each
+  TShape, so that what was shared stays shared. The copies have the raised tolerances,
+  and the result is the same as before in all but their identity.
+- The history follows (TopOpeBRepBuild_HBuilder::ReplaceBuilt, new): the pieces, new
+  faces, edges and vertices it tells of are the ones in the result, and an input's shape
+  that was in the result itself has its copy as its image. BRepFilletAPI's Modified and
+  Generated read these lists. A shape with no raised part is in the result itself still.
+- The input gets its tolerances back. An edge whose tolerance goes back gets the curves
+  back that it holds for: BRepLib::SameParameter can have put others in their place that
+  lie farther off. So does an edge where the build fails or is stopped.
+
+There is no limit in this: a tolerance is changed or it is not.
+
+ShareRaisedShapes (new, off by default) keeps the old way, for a caller that rounds a copy
+of its own and tells the shapes left alone by their being the input's. The rounding
+inside BuildOverSlotMouths (5376) works on such a copy and sets it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8253.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_HBuilder.cxx b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_HBuilder.cxx
+--- a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_HBuilder.cxx
++++ b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_HBuilder.cxx
+@@ -14,12 +14,13 @@
+ // Alternatively, this file may be used under the terms of Open CASCADE
+ // commercial license or contractual agreement.
+ 
+ #include <Standard_NoSuchObject.hxx>
+ #include <Standard_Type.hxx>
+ #include <Standard_Integer.hxx>
++#include <NCollection_HArray1.hxx>
+ #include <NCollection_List.hxx>
+ #include <NCollection_Map.hxx>
+ #include <TopoDS.hxx>
+ #include <TopoDS_Shape.hxx>
+ #include <TopOpeBRepBuild_define.hxx>
+ #include <TopOpeBRepBuild_HBuilder.hxx>
+@@ -29,12 +30,14 @@
+ #include <TopOpeBRepDS_ListOfShapeOn1State.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
+ #include <NCollection_DataMap.hxx>
+ #include <TopOpeBRepDS_HDataStructure.hxx>
+ #include <TopOpeBRepDS_Interference.hxx>
+ #include <TopOpeBRepDS_ShapeShapeInterference.hxx>
++
++#include <initializer_list>
+ 
+ IMPLEMENT_STANDARD_RTTIEXT(TopOpeBRepBuild_HBuilder, Standard_Transient)
+ 
+ //=================================================================================================
+ 
+ TopOpeBRepBuild_HBuilder::TopOpeBRepBuild_HBuilder(const TopOpeBRepDS_BuildTool& BT)
+@@ -733,6 +736,85 @@
+ //=================================================================================================
+ 
+ TopOpeBRepBuild_Builder& TopOpeBRepBuild_HBuilder::ChangeBuilder()
+ {
+   return myBuilder;
+ }
++
++//=================================================================================================
++
++void TopOpeBRepBuild_HBuilder::ReplaceBuilt(const std::function<TopoDS_Shape(const TopoDS_Shape&)>& theImage,
++                                            const NCollection_List<TopoDS_Shape>&                   theKept)
++{
++  typedef NCollection_DataMap<TopoDS_Shape, TopOpeBRepDS_ListOfShapeOn1State, TopTools_ShapeMapHasher> StateMap;
++
++  const auto aReplace = [&theImage](NCollection_List<TopoDS_Shape>& theList) {
++    for (NCollection_List<TopoDS_Shape>::Iterator it(theList); it.More(); it.Next())
++    {
++      const TopoDS_Shape anImage = theImage(it.Value());
++      it.ChangeValue()           = anImage;
++    }
++  };
++  StateMap* const aMaps[] = {&myBuilder.mySplitIN,
++                             &myBuilder.mySplitON,
++                             &myBuilder.mySplitOUT,
++                             &myBuilder.myMergedIN,
++                             &myBuilder.myMergedON,
++                             &myBuilder.myMergedOUT};
++  for (StateMap* const aMap : aMaps)
++  {
++    for (StateMap::Iterator it(*aMap); it.More(); it.Next())
++    {
++      aReplace(it.ChangeValue().ChangeListOnState());
++    }
++  }
++  if (!myBuilder.myNewVertices.IsNull())
++  {
++    for (int i = myBuilder.myNewVertices->Lower(); i <= myBuilder.myNewVertices->Upper(); i++)
++    {
++      const TopoDS_Shape anImage                 = theImage(myBuilder.myNewVertices->Value(i));
++      myBuilder.myNewVertices->ChangeValue(i) = anImage;
++    }
++  }
++  for (NCollection_DataMap<int, NCollection_List<TopoDS_Shape>>::Iterator it(myBuilder.myNewEdges); it.More();
++       it.Next())
++  {
++    aReplace(it.ChangeValue());
++  }
++  if (!myBuilder.myNewFaces.IsNull())
++  {
++    for (int i = myBuilder.myNewFaces->Lower(); i <= myBuilder.myNewFaces->Upper(); i++)
++    {
++      aReplace(myBuilder.myNewFaces->ChangeValue(i));
++    }
++  }
++  aReplace(myBuilder.mySection);
++
++  // The shapes that were in the result themselves: their images.
++  for (const TopoDS_Shape& aKept : theKept)
++  {
++    const TopoDS_Shape anImage = theImage(aKept);
++    bool               isTold  = anImage.IsSame(aKept);
++    for (const TopAbs_State aState : {TopAbs_IN, TopAbs_OUT, TopAbs_ON})
++    {
++      if (isTold || !IsSplit(aKept, aState))
++      {
++        continue;
++      }
++      for (const TopoDS_Shape& aPart : Splits(aKept, aState))
++      {
++        isTold = isTold || aPart.IsSame(anImage);
++      }
++    }
++    if (!isTold)
++    {
++      myBuilder.MarkSplit(aKept, TopAbs_IN);
++      myBuilder.ChangeSplit(aKept, TopAbs_IN).Append(anImage);
++    }
++  }
++
++  // (Worked out again from the lists when next asked for.)
++  myMakeEdgeAncestorIsDone  = false;
++  myMakeCurveAncestorIsDone = false;
++  myMakePointAncestorIsDone = false;
++  myNewVertexDSPoint.Clear();
++}
+diff --git a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_HBuilder.hxx b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_HBuilder.hxx
+--- a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_HBuilder.hxx
++++ b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_HBuilder.hxx
+@@ -25,12 +25,15 @@
+ #include <Standard_Integer.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
+ #include <NCollection_DataMap.hxx>
+ #include <NCollection_List.hxx>
+ #include <Standard_Transient.hxx>
+ #include <TopAbs_State.hxx>
++
++#include <functional>
++
+ class TopOpeBRepDS_BuildTool;
+ class TopOpeBRepDS_HDataStructure;
+ class TopOpeBRepBuild_Builder;
+ 
+ //! The HBuilder algorithm constructs topological
+ //! objects from an existing topology and new
+@@ -160,12 +163,20 @@
+   //! Returns 0 is standard operation, != 0 if particular case
+   Standard_EXPORT int IsKPart();
+ 
+   Standard_EXPORT void MergeKPart(const TopAbs_State TB1, const TopAbs_State TB2);
+ 
+   Standard_EXPORT TopOpeBRepBuild_Builder& ChangeBuilder();
++
++  //! Puts theImage(S) in place of each shape S that was built (W-253): the pieces of split
++  //! and merged shapes, and what was made of the new points, curves and surfaces. For a
++  //! caller that copies parts of the result, so that the history tells of the copies.
++  //! theKept are shapes given that are in the result themselves: one that theImage changes
++  //! gets its image as its only piece (IsSplit, Splits, TopAbs_IN).
++  Standard_EXPORT void ReplaceBuilt(const std::function<TopoDS_Shape(const TopoDS_Shape&)>& theImage,
++                                    const NCollection_List<TopoDS_Shape>&                   theKept);
+ 
+   DEFINE_STANDARD_RTTIEXT(TopOpeBRepBuild_HBuilder, Standard_Transient)
+ 
+ protected:
+   TopOpeBRepBuild_Builder1 myBuilder;
+ 
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeChamfer.hxx b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeChamfer.hxx
+--- a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeChamfer.hxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeChamfer.hxx
+@@ -82,12 +82,15 @@
+ 
+   //! Whether the edges added afterwards may be edges whose faces meet
+   //! tangentially (the edge between a rounding and the face it runs into):
+   //! the chamfer joins a point on either face at its distance from the
+   //! edge (ChFi3d_Builder::SetTangentEdges, mitcad#3038). Off by default.
+   void SetTangentEdges(const bool theOn) { myBuilder.SetTangentEdges(theOn); }
++
++  //! As BRepFilletAPI_MakeFillet::ShareRaisedShapes (W-253).
++  void ShareRaisedShapes(const bool theOn) { myBuilder.ShareRaisedShapes(theOn); }
+ 
+   //! Adds edge E to the table of edges used by this
+   //! algorithm to build chamfers, where the parameters
+   //! of the chamfer must be set after the
+   Standard_EXPORT void Add(const TopoDS_Edge& E) override;
+ 
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.hxx b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.hxx
+--- a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.hxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.hxx
+@@ -127,12 +127,18 @@
+   //! the files the `.f3d` import reads); by default both meet on the
+   //! strip's middle line (mitcad#5622).
+   void RideOnContactLines(const bool theOnContactLines)
+   {
+     myBuilder.RideOnContactLines(theOnContactLines);
+   }
++
++  //! With true, the shape given is the caller's own copy: the result shares every vertex,
++  //! edge and face left alone with it, also those whose tolerance the build raised, which
++  //! are then raised in the shape given too. By default the result has copies of these, told
++  //! by Modified, and the shape given stays as it was (W-253).
++  void ShareRaisedShapes(const bool theOn) { myBuilder.ShareRaisedShapes(theOn); }
+ 
+   //! Whether Build itself rounds a convex and a concave contour that end at
+   //! the tip a face narrows to, where the computation reports them as
+   //! overlapping (by default, mitcad#6855): the convex one first, the concave
+   //! one on its result. With false the failure is reported, for a caller that
+   //! builds the two so itself, each pass with its own names. A setting: Reset
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet_SlotMouths.cxx b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet_SlotMouths.cxx
+--- a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet_SlotMouths.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet_SlotMouths.cxx
+@@ -631,12 +631,14 @@
+     if (!aCut.IsDone() || aCut.HasErrors())
+     {
+       return false;
+     }
+     // 2. Its rounding, with this one's parameters.
+     BRepFilletAPI_MakeFillet aInner(aCut.Shape(), myBuilder.GetFilletShape());
++    // (On the copy, whose shapes the history below knows by their being its own, W-253.)
++    aInner.ShareRaisedShapes(true);
+     {
+       double aTang, aTesp, aT2d, aTApp3d, aTolApp2d, aFleche;
+       myBuilder.Params(aTang, aTesp, aT2d, aTApp3d, aTolApp2d, aFleche);
+       aInner.SetParams(aTang, aTesp, aT2d, aTApp3d, aTolApp2d, aFleche);
+       if (myBuilder.StopsChainsAtTurns())
+       {
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -70,13 +70,19 @@
+ #include <ChFi3d_Builder.hxx>
+ #include <ChFi3d_Builder_0.hxx>
+ #include <BRepBlend_Walking.hxx>
+ #include <Message_ProgressScope.hxx>
+ #include <Message_ThreadUserBreak.hxx>
+ #include <BndLib.hxx>
+-#include <BRep_CurveRepresentation.hxx>
++#include <BRep_CurveOn2Surfaces.hxx>
++#include <BRep_CurveRepresentation.hxx>
++#include <BRep_GCurve.hxx>
++#include <BRep_PointOnCurve.hxx>
++#include <BRep_PointOnCurveOnSurface.hxx>
++#include <BRep_PointOnSurface.hxx>
++#include <BRep_PointRepresentation.hxx>
+ #include <BRep_TEdge.hxx>
+ #include <BRep_TFace.hxx>
+ #include <BRep_TVertex.hxx>
+ #include <NCollection_DataMap.hxx>
+ #include <NCollection_DynamicArray.hxx>
+ #include <ChFiDS_CommonPoint.hxx>
+@@ -13486,12 +13492,222 @@
+     }
+   }
+ }
+ 
+ //=================================================================================================
+ 
++// (W-253) What a build changes in an edge of its input beside its tolerance: its curves on
++// the faces' surfaces (BRepLib::SameParameter puts others in their place, which can lie
++// farther off) and whether they run alike.
++struct ChFi3d_EdgeBefore
++{
++  NCollection_List<occ::handle<BRep_CurveRepresentation>> Curves;
++  bool                                                    IsSameParameter = true;
++  bool                                                    IsSameRange     = true;
++};
++
++//=======================================================================
++// function : ChFi3d_NoteEdge
++// purpose  : Edge theE as it is. Its curves are changed in place: copies of
++//            what holds them are kept (the curves themselves are not
++//            changed), but for a mesh's polygons, which no build touches.
++//=======================================================================
++
++static ChFi3d_EdgeBefore ChFi3d_NoteEdge(const TopoDS_Shape& theE)
++{
++  const occ::handle<BRep_TEdge> aT = occ::down_cast<BRep_TEdge>(theE.TShape());
++  ChFi3d_EdgeBefore             aBefore;
++  for (NCollection_List<occ::handle<BRep_CurveRepresentation>>::Iterator it(aT->Curves()); it.More(); it.Next())
++  {
++    const occ::handle<BRep_CurveRepresentation>& aC = it.Value();
++    if (aC->IsKind(STANDARD_TYPE(BRep_GCurve)) || aC->IsKind(STANDARD_TYPE(BRep_CurveOn2Surfaces)))
++    {
++      aBefore.Curves.Append(aC->Copy());
++    }
++    else
++    {
++      aBefore.Curves.Append(aC);
++    }
++  }
++  aBefore.IsSameParameter = aT->SameParameter();
++  aBefore.IsSameRange     = aT->SameRange();
++  return aBefore;
++}
++
++//=======================================================================
++// function : ChFi3d_ToleranceOf
++// purpose  : The tolerance of a vertex, an edge or a face as BRep_Tool gives
++//            it, Precision::Confusion() at least: narrower ones are alike.
++//=======================================================================
++
++static double ChFi3d_ToleranceOf(const TopoDS_Shape& theS)
++{
++  return theS.ShapeType() == TopAbs_VERTEX ? BRep_Tool::Tolerance(TopoDS::Vertex(theS))
++         : theS.ShapeType() == TopAbs_EDGE ? BRep_Tool::Tolerance(TopoDS::Edge(theS))
++                                           : BRep_Tool::Tolerance(TopoDS::Face(theS));
++}
++
++//=======================================================================
++// function : ChFi3d_GiveBackEdge
++// purpose  : Edge theE's tolerance as it was, and with it, where it was
++//            changed, the curves it holds for.
++//=======================================================================
++
++static void ChFi3d_GiveBackEdge(const TopoDS_Shape& theE, const double theTolerance, const ChFi3d_EdgeBefore& theBefore)
++{
++  // (An edge that was not changed may be the result's too, with a curve on a new face.)
++  if (ChFi3d_ToleranceOf(theE) == theTolerance)
++  {
++    return;
++  }
++  const occ::handle<BRep_TEdge> aT = occ::down_cast<BRep_TEdge>(theE.TShape());
++  aT->Tolerance(theTolerance);
++  aT->ChangeCurves() = theBefore.Curves;
++  aT->SameParameter(theBefore.IsSameParameter);
++  aT->SameRange(theBefore.IsSameRange);
++}
++
++// The copies made (each at no location, forward), by the TShape copied; null for a TShape
++// that needs none.
++typedef NCollection_DataMap<occ::handle<Standard_Transient>, TopoDS_Shape> ChFi3d_CopyMap;
++
++//=======================================================================
++// function : ChFi3d_CopyWhereRaised
++// purpose  : (W-253) theS, or where it is of a TShape of theRaised or holds
++//            one, a copy of it: one for each TShape, used wherever that one
++//            is, so that what was shared stays shared. The parts that need
++//            no copy are the same in it, and so are curves and surfaces. (A
++//            mesh is not copied: a face that is has an edge or a vertex that
++//            is, or another tolerance.)
++//=======================================================================
++
++static TopoDS_Shape ChFi3d_CopyWhereRaised(const TopoDS_Shape&                                     theS,
++                                           const NCollection_Map<occ::handle<Standard_Transient>>& theRaised,
++                                           ChFi3d_CopyMap&                                         theCopies)
++{
++  if (theS.IsNull())
++  {
++    return theS;
++  }
++  const occ::handle<Standard_Transient> aT(theS.TShape());
++  if (!theCopies.IsBound(aT))
++  {
++    const TopoDS_Shape             aBare    = theS.Located(TopLoc_Location()).Oriented(TopAbs_FORWARD);
++    bool                           isCopied = theRaised.Contains(aT);
++    NCollection_List<TopoDS_Shape> aParts;
++    for (TopoDS_Iterator it(aBare, false, false); it.More(); it.Next())
++    {
++      const TopoDS_Shape aPart = ChFi3d_CopyWhereRaised(it.Value(), theRaised, theCopies);
++      isCopied                 = isCopied || !aPart.IsSame(it.Value());
++      aParts.Append(aPart);
++    }
++    TopoDS_Shape aCopy;
++    if (isCopied)
++    {
++      // (EmptyCopied leaves out a vertex's points on curves and surfaces and a face's
++      // natural restriction.)
++      aCopy = aBare.EmptyCopied();
++      if (aBare.ShapeType() == TopAbs_VERTEX)
++      {
++        const occ::handle<BRep_TVertex> aFrom = occ::down_cast<BRep_TVertex>(aBare.TShape());
++        const occ::handle<BRep_TVertex> aTo   = occ::down_cast<BRep_TVertex>(aCopy.TShape());
++        for (NCollection_List<occ::handle<BRep_PointRepresentation>>::Iterator it(aFrom->Points()); it.More();
++             it.Next())
++        {
++          const occ::handle<BRep_PointRepresentation>& aP = it.Value();
++          if (aP->IsPointOnCurve())
++          {
++            aTo->ChangePoints().Append(new BRep_PointOnCurve(aP->Parameter(), aP->Curve(), aP->Location()));
++          }
++          else if (aP->IsPointOnCurveOnSurface())
++          {
++            aTo->ChangePoints().Append(
++              new BRep_PointOnCurveOnSurface(aP->Parameter(), aP->PCurve(), aP->Surface(), aP->Location()));
++          }
++          else if (aP->IsPointOnSurface())
++          {
++            aTo->ChangePoints().Append(
++              new BRep_PointOnSurface(aP->Parameter(), aP->Parameter2(), aP->Surface(), aP->Location()));
++          }
++        }
++      }
++      else if (aBare.ShapeType() == TopAbs_FACE)
++      {
++        occ::down_cast<BRep_TFace>(aCopy.TShape())
++          ->NaturalRestriction(occ::down_cast<BRep_TFace>(aBare.TShape())->NaturalRestriction());
++      }
++      BRep_Builder aB;
++      for (const TopoDS_Shape& aPart : aParts)
++      {
++        aB.Add(aCopy, aPart);
++      }
++      aCopy.Closed(aBare.Closed());
++      aCopy.Orientable(aBare.Orientable());
++      aCopy.Infinite(aBare.Infinite());
++      aCopy.Convex(aBare.Convex());
++    }
++    theCopies.Bind(aT, aCopy);
++  }
++  TopoDS_Shape aCopy = theCopies.Find(aT);
++  if (aCopy.IsNull())
++  {
++    return theS;
++  }
++  aCopy.Location(theS.Location(), false);
++  aCopy.Orientation(theS.Orientation());
++  return aCopy;
++}
++
++//=======================================================================
++// function : ChFi3d_CopyRaised
++// purpose  : (W-253) The vertices, edges and faces of the input (theInput,
++//            with the tolerances they had) that the build gave another
++//            tolerance: theResult gets copies of them, and theCoup, which
++//            tells the history, has the copies where it had the shapes that
++//            hold them. The input's own can then have their tolerances back.
++//=======================================================================
++
++static void ChFi3d_CopyRaised(
++  const NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>& theInput,
++  TopoDS_Shape&                                                             theResult,
++  const occ::handle<TopOpeBRepBuild_HBuilder>&                              theCoup)
++{
++  NCollection_Map<occ::handle<Standard_Transient>> aRaised;
++  for (NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>::Iterator it(theInput); it.More(); it.Next())
++  {
++    if (ChFi3d_ToleranceOf(it.Key()) != it.Value())
++    {
++      const occ::handle<Standard_Transient> aT(it.Key().TShape());
++      aRaised.Add(aT);
++    }
++  }
++  if (aRaised.IsEmpty())
++  {
++    return;
++  }
++  // What the result has of the input as it was: a copy of it is its image.
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aInResult;
++  TopExp::MapShapes(theResult, aInResult);
++  NCollection_List<TopoDS_Shape> aKept;
++  for (NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>::Iterator it(theInput); it.More(); it.Next())
++  {
++    if (aInResult.Contains(it.Key()))
++    {
++      aKept.Append(it.Key());
++    }
++  }
++  ChFi3d_CopyMap aCopies;
++  const auto     anImage = [&aRaised, &aCopies](const TopoDS_Shape& theS) {
++    return ChFi3d_CopyWhereRaised(theS, aRaised, aCopies);
++  };
++  theResult = anImage(theResult);
++  theCoup->ReplaceBuilt(anImage, aKept);
++}
++
++//=================================================================================================
++
+ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+ {
+   // A user break of theRange stops the build (mitcad#5210): its walks stop
+   // before their next section (BRepBlend_Walking::UserBreak, this thread's
+   // scope while the build runs), and the build itself before each stripe,
+   // before its corners, before each corner and before the reconstruction.
+@@ -13511,42 +13727,46 @@
+   // and the corners and the reconstruction raise some).
+   Message_ProgressScope           aPS(theRange, "Computing fillets", myListStripe.Extent() + 2);
+   Message_ThreadUserBreak::Sentry aUserBreakScope(aPS);
+   // So does one that fails (mitcad#6246): the body it was made from kept the
+   // raised tolerances, and a cut of another body sharing its faces took that
+   // one for self-interfering.
+-  NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher> anInputTolerances;
++  // And one that is done (W-253): its result has copies of the shapes whose
++  // tolerance was raised, at the end below.
++  NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>            anInputTolerances;
++  NCollection_DataMap<TopoDS_Shape, ChFi3d_EdgeBefore, TopTools_ShapeMapHasher> anInputEdges;
+   for (const TopAbs_ShapeEnum aType : {TopAbs_VERTEX, TopAbs_EDGE, TopAbs_FACE})
+   {
+     for (TopExp_Explorer anExp(myShape, aType); anExp.More(); anExp.Next())
+     {
+       const TopoDS_Shape& aS = anExp.Current();
+       if (anInputTolerances.IsBound(aS))
+       {
+         continue;
+       }
+-      anInputTolerances.Bind(aS,
+-                             aType == TopAbs_VERTEX ? BRep_Tool::Tolerance(TopoDS::Vertex(aS))
+-                             : aType == TopAbs_EDGE ? BRep_Tool::Tolerance(TopoDS::Edge(aS))
+-                                                    : BRep_Tool::Tolerance(TopoDS::Face(aS)));
+-    }
+-  }
+-  const auto aGiveBack = [&anInputTolerances]() {
++      anInputTolerances.Bind(aS, ChFi3d_ToleranceOf(aS));
++      if (aType == TopAbs_EDGE)
++      {
++        anInputEdges.Bind(aS, ChFi3d_NoteEdge(aS));
++      }
++    }
++  }
++  const auto aGiveBack = [&anInputTolerances, &anInputEdges]() {
+     for (NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>::Iterator anIt(
+            anInputTolerances);
+          anIt.More();
+          anIt.Next())
+     {
+       const occ::handle<TopoDS_TShape>& aT = anIt.Key().TShape();
+       switch (anIt.Key().ShapeType())
+       {
+         case TopAbs_VERTEX:
+           occ::down_cast<BRep_TVertex>(aT)->Tolerance(anIt.Value());
+           break;
+         case TopAbs_EDGE:
+-          occ::down_cast<BRep_TEdge>(aT)->Tolerance(anIt.Value());
++          ChFi3d_GiveBackEdge(anIt.Key(), anIt.Value(), anInputEdges.Find(anIt.Key()));
+           break;
+         default:
+           occ::down_cast<BRep_TFace>(aT)->Tolerance(anIt.Value());
+           break;
+       }
+     }
+@@ -17002,12 +17222,19 @@
+             aB.UpdateVertex(TopoDS::Vertex(aV.Value()), aT.Tolerance);
+             break;
+           }
+         }
+       }
+     }
++    // The input as it was, the result with copies of its shapes that were
++    // given another tolerance (W-253). After everything that raises one.
++    if (!myShareRaised)
++    {
++      ChFi3d_CopyRaised(anInputTolerances, myShapeResult, myCoup);
++      aGiveBack();
++    }
+   }
+ }
+ 
+ //=======================================================================
+ // function : ChFi3d_IndexOfSurfDataAt
+ // purpose  : ChFi3d_IndexOfSurfData of the stripe at position thePos (from
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -156,12 +156,19 @@
+   //! one's contact line on the strip, lopsided and in the order of the
+   //! stripes (the bodies stored in the files the `.f3d` import reads are
+   //! built so). By default (false) both roll on the strip's middle line
+   //! there too (5276's ride), symmetric and alike in either order
+   //! (mitcad#5622). A builder's setting: Reset keeps it.
+   void RideOnContactLines(const bool theOnContactLines) { myContactLineRides = theOnContactLines; }
++
++  //! With true, the shape given is the caller's own copy, and the result goes on sharing
++  //! with it the vertices, edges and faces whose tolerance the build raised (they are
++  //! raised in both). By default (false) the result has copies of those, which the
++  //! history tells as their images, and the shape given stays as it was (W-253). A
++  //! builder's setting: Reset keeps it.
++  void ShareRaisedShapes(const bool theOn) { myShareRaised = theOn; }
+ 
+   //! The parameters SetParams set (mitcad#1204).
+   void Params(double& theTang,
+               double& theTesp,
+               double& theT2d,
+               double& theTApp3d,
+@@ -2144,12 +2151,14 @@
+   //! RollOnPastSliversInto: whether it was called, and its edges
+   //! (mitcad#4480).
+   bool                                                   myRollOnLimited = false;
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myRollOnInto;
+   //! RideOnContactLines: its setting (mitcad#5622).
+   bool                                                   myContactLineRides = false;
++  //! ShareRaisedShapes: its setting (W-253).
++  bool                                                   myShareRaised = false;
+   //! Lens pairs (DeferLensRoundings): the concave stripes, the convex ones
+   //! and the lenses in parallel lists; the stripes in their order before;
+   //! whether FinishLensRoundings joined them.
+   NCollection_List<occ::handle<ChFiDS_Stripe>> myLensConcave;
+   NCollection_List<occ::handle<ChFiDS_Stripe>> myLensConvex;
+   NCollection_List<TopoDS_Shape>               myLensFaces;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+@@ -503,12 +503,13 @@
+   tolapp2d           = theOther.tolapp2d;
+   fleche             = theOther.fleche;
+   myConti            = theOther.myConti;
+   tolappangle        = theOther.tolappangle;
+   myTangentEdges     = theOther.myTangentEdges;
+   myContactLineRides = theOther.myContactLineRides;
++  myShareRaised      = theOther.myShareRaised;
+   myRollOnLimited    = theOther.myRollOnLimited;
+   myRollOnInto       = anImages(theOther.myRollOnInto);
+   myStopAtTurns      = theOther.myStopAtTurns;
+   myTurnThrough      = anImages(theOther.myTurnThrough);
+   myEndStopEdges     = anImages(theOther.myEndStopEdges);
+   myVanishingEnds    = anImages(theOther.myVanishingEnds);

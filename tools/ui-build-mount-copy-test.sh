@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/BuildMountCommand.cpp app/build/BuildModel.cpp app/build/BuildCatalog.cpp
+# check-all sources: app/commands/BuildMountCommand.cpp app/build/BuildModel.cpp app/build/BuildParts.cpp app/build/BuildCatalog.cpp
 # check-all sources: app/framework/CommandSession.cpp app/framework/CommandSession.hpp app/framework/CommandPanel.cpp
 # check-all sources: app/framework/Command.hpp app/framework/CommandPresenter.hpp app/MainWindow.cpp
 # check-all sources: app/browser/BrowserController.cpp app/browser/TimelineWidget.cpp
@@ -76,6 +76,8 @@ run() {
   ui_expect_log 'TestDriver: done' "a bracket and a set of three copied to a second profile ($layout)"
 }
 
-run docked
+if ui_layout_part docked; then
+  run docked
+fi
 run floating
 ui_finish 'UI Mount Component copied from its edit'

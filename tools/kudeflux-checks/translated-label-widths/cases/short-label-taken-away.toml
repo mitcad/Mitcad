@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: MIT
+about = "without its short label a command shows its name, which is over the room"
+want = [{ line = 2, message = "The name \"Pose Component\" of assemble.pose is 81 pixels wide in English and has room for 75 under its icon, so the toolbar cuts it in most languages. Give the command a short label in app/framework/RibbonLabels.cpp." }]
+
+[[args]]
+path = "app/framework/RibbonLabels.cpp"
+before = '''
+const std::pair<const char*, const char*> kShortLabels[] = {
+    {"sketch.finish", QT_TRANSLATE_NOOP("RibbonLabel", "Finish")},
+    {"assemble.pose", QT_TRANSLATE_NOOP("RibbonLabel", "Pose")},
+};
+const std::pair<const char*, const char*> kEdgeNameLabels[] = {
+};
+'''
+text = '''
+const std::pair<const char*, const char*> kShortLabels[] = {
+    {"sketch.finish", QT_TRANSLATE_NOOP("RibbonLabel", "Finish")},
+};
+const std::pair<const char*, const char*> kEdgeNameLabels[] = {
+};
+'''
+
+[host.files]
+"app/commands/MoveCommands.cpp" = '''
+CommandDef poseCommand() {
+  CommandDef def;
+  def.id = QStringLiteral("assemble.pose");
+  def.name = QObject::tr("Pose Component");
+  return def;
+}
+'''
+"app/resources/layout/default.json" = '''
+{"unplaced": ["assemble.pose", "sketch.finish"]}
+'''

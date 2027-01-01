@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Two round surface tubes at a right angle for tools/ui-scripts/loft-rim-points.mitcad-ui (mitcad#8121, GitHub mitcad/Mitcad#2154). Body1 (F2.b0): radius 10 about the vertical through (-30, 0), z 0 to 10. Body2 (F4.b0): radius 10 about the line along X through (0, 0, 40), x 0 to 20. A Surface Loft joins Body2's rim at x = 0 to Body1's rim at z = 10. Each rim has one vertex: (0, 0, 30) and (-20, 0, 10). All geometry is synthetic."},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_circle", "sketch": "F1", "center": [-30, 0], "diameter": 20},
+  {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "operation": "new_body",
+    "curves": {"sketch": "F1", "curves": ["c1"]}, "extent": {"type": "distance", "distance": 10}}},
+  {"expect": {"feature": "F2", "status": "ok", "body": "F2.b0", "faces": 1,
+    "min": [-40, -10, 0], "max": [-20, 10, 10], "tolerance": 1e-3}},
+  {"cmd": "sketch.create", "plane": "yz"},
+  {"cmd": "sketch.add_circle", "sketch": "F3", "center": [-40, 0], "diameter": 20},
+  {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "operation": "new_body",
+    "curves": {"sketch": "F3", "curves": ["c1"]}, "extent": {"type": "distance", "distance": 20}}},
+  {"expect": {"feature": "F4", "status": "ok", "body": "F4.b0", "faces": 1,
+    "min": [0, -10, 30], "max": [20, 10, 50], "tolerance": 1e-3}}
+]

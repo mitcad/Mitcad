@@ -46,6 +46,12 @@ closed line, and its other way round lies behind the blend.
 Where the foot is nearest at one of its ends, or the far contact meets it, or
 nothing goes on beyond the wall, the end is left as it was.
 
+Limits. tolP, ten times the blend's tolerance (0.001); 0.0001 radians between the
+normals of the two walls; 0.000001 in the parameters for the seam's use at its
+vertex; a quarter of the period for the cut's place on the wall. Port patch 7965
+derives them and replaces the last three, and tolP where the blend is that near
+the foot at M (its header, 1 to 4).
+
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7758.
 Upstream: new.

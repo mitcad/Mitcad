@@ -20,7 +20,7 @@ to the curve you select. In Surface Extrude, Surface Revolve and Surface
 Sweep, sketch curves alone may come from several sketches: MitCad joins
 them end to end, and where a curve ends on another curve, it keeps that
 curve up to the join. In Surface Extrude, drag the arrows on the preview
-to set the distances, as in Extrude: in Symmetric, either of the two
+to set the distances, which start at 0, as in Extrude: in Symmetric, either of the two
 arrows sets Distance, and in Two Sides each side has its arrow. In Two
 Sides a negative distance ends that side on the other side's side, as in
 Extrude: Distance 10 and Distance 2 -4 make walls from 4 to 10 above the
@@ -54,16 +54,21 @@ follow when the sketch changes. The extents of the four features are:
 solid, for profiles and for sketch curves, open or closed. With **Type**
 set to Single Path, **Taper Angle** widens the surface along the path, or
 narrows it with a negative angle, and **Twist Angle** turns it about the
-path. Path + Guide Rail adds a **Guide Rail**: sketch curves or edges
-beside the path. The surface turns toward the rail, and **Profile
-Scaling** says if its size follows the rail. An optional **Second Rail**
+path. Round a whole closed path, a Twist Angle of a multiple of 360 degrees
+makes a twisted strip that closes on itself. Path + Guide Rail adds a
+**Guide Rail**: sketch curves or edges beside the path. The surface turns
+toward the rail, and **Profile Scaling** says if its size follows the rail. An optional **Second Rail**
 guides its other side. Path + Guide Surface turns the surface with the
 faces that the path lies on. With a Taper Angle, open curves lean away
 from their hollow side, so that a channel opens. A straight line leans
 away from the path; a line that runs through the path has no such side,
 so move it beside the path. Along a path with sharp corners, the taper
 carries on round each corner. On the inside of a corner, the walls before
-and after it meet with a small step.
+and after it meet with a small step. When the curves reach past the center
+of a bend of the path, the surface passes through itself there. The surface
+stays and the feature warns, with how far the curves reach and the radius of
+the bend; if it cannot be built, the message says the same. Give the path a
+larger radius there, or bring the curves closer to it.
 
 A sketch curve picked as a section brings the curves joined to it end to
 end, so the section is their whole chain. To take only the curves you
@@ -137,7 +142,8 @@ selected faces. Every selected face must keep a part of itself at the
 distance. An offset into a narrow face fails when the distance closes
 that face, for example a 2 mm bottom between two walls offset 1 mm or
 more toward the inside. The message gives the width of the face, and
-the face is shown in the view.
+the face is shown in the view. An offset also fails when a face is curved
+more tightly than the distance on that side.
 
 **Ruled Surface** hangs a strip off a chain of edges. The strip has
 one of three directions. It goes along the normal of the face beside
@@ -145,7 +151,8 @@ the edges. Or it continues that face. Or it goes at an angle from the
 normal of that face. At corners, the strips meet mitered or rounded.
 
 **Extend** makes a surface body longer past its open edges by a
-distance along the surface. With Natural, the surface continues. The
+distance along the surface. The Distance starts at 0: type one to see the
+preview. With Natural, the surface continues. The
 other options keep the edge tangent to the surface, or also keep its
 curvature. Extend works on a face that is bounded by the natural
 sides of its surface, that is, four sides and no holes. A flat face of
@@ -225,9 +232,17 @@ Of**: the faces whose open edges you mean. All open edges of each
 selected face are used.
 
 **Trim** cuts a surface body with a plane, a face, a body or sketch
-curves, like Split Body. Trim keeps only the pieces you click under
-**Keep**. Click the surface on each piece that you want to keep. Trim
-does not divide a solid. Use Split Body for a solid. As in Split Body,
+curves, like Split Body. **Keep** says which pieces stay. With
+**Selected**, the setting of a new trim, Trim keeps only the pieces you
+click under **Pieces to Keep**: click the surface on each piece that you
+want to keep. When you edit a trim, the row shows how many picks were
+saved with it. They count until you click pieces again. With **All
+Pieces**, Trim cuts the surface and keeps every piece, with no click on
+the surface. The pieces are separate surfaces in the same body. Faces that
+meet in an edge stay together, unless the tool cuts along that edge. The
+tool must cut at least one surface of the body apart, or Trim fails. Trim
+does not divide a solid. Use Split Body for a solid, or when each piece of
+a surface must be a body of its own. As in Split Body,
 **Extend Trimming Tool** extends a face along its surface and carries
 sketch lines and arcs on that do not reach across the surface, and the
 view then shows the extended tool as an orange, see-through surface.
@@ -243,6 +258,12 @@ of that face while **Extend Trimming Tool** (**Extend Splitting Tool**) is
 on. The curve must lie on the surface (within 0.01 mm); a curve elsewhere
 is refused with a message. When you change the curve, the trim or the
 split follows it. Split Body does not take a curve.
+
+Where Split Face divides a cylinder or a cone, each part is one face, also
+when the seam of the round face (the line where its surface closes) runs
+through it. An edge stays along the seam only where the curve itself runs
+there, or where a single line along the round face needs it to divide the
+face at all.
 
 **Untrim** gives a face its surface back. Untrim closes the holes of the
 face. With Outer Boundary, Untrim also puts the outline of the face back
@@ -483,23 +504,48 @@ do not meet, such as surfaces farther apart than the tolerance, are
 not an error. Stitch gathers them into one surface body, which a later
 Stitch can sew to other faces.
 
-**Thicken** makes surface bodies solid with a wall along the normals of
-their faces. With a negative thickness, the wall goes the other way.
-Thicken can also put half of the wall on each side. A thickness that
+**Thicken** makes faces of surface bodies solid with a wall along their
+normals. With a negative thickness, the wall goes the other way.
+Thicken can also put half of the wall on each side. **Surfaces** takes
+two kinds of picks, and its button counts them apart, for example
+“2 faces, 1 body”:
+
+- **Faces**: click a face in the view, or select it before you start
+  Thicken. Only the faces you pick get a wall, not the faces beside them.
+  Picked faces of one body that share an edge get one wall, closed at the
+  corner. The picked faces of one body make one new body.
+- **A whole surface body**: click its row in the Browser, or hold Alt
+  (Option on macOS) and click it in the view. All of its faces get a wall.
+
+You can pick faces and bodies of several surface bodies. A whole body and
+a face of the same body do not go together: remove one of them. When a
+picked face no longer exists after a change to the design, the Thicken
+fails and says so. It does not take the whole body instead.
+
+A thickness that
 closes a narrow face fails, for example a 2 mm bottom between two walls
 thickened 1 mm or more toward the inside. The message gives the width
-of the face, and the face is shown in the view. Like an extrusion,
-the result is a new body, or MitCad joins it to, cuts it from or
-intersects it with other bodies. The surfaces stay in the design, but
-MitCad hides them when you add the Thicken, so the view shows the solid.
-Undo shows them again. To show a surface again, click its eye in the
+of the face, and the face is shown in the view. A thickness also fails
+when a face is curved more tightly than the wall is thick on that side,
+for example a half cylinder of radius 40 mm with 50 mm of wall toward
+its axis.
+
+A surface's open edges can cross a sharp edge between two of its faces at
+an angle, for example a curve projected across the edges of a box. The wall
+then ends flush there: its side faces stop at the open edges, and a small
+flat face closes the outer corner at each sharp edge. If all faces are flat,
+the open edges can also run through a corner where several sharp edges end.
+
+Like an extrusion, the result is a new body, or MitCad joins it to, cuts
+it from or intersects it with other bodies. The surfaces stay in the design.
+MitCad hides a surface body when you add a Thicken of all of its faces, so
+the view shows the solid. While some of its faces are not thickened, the
+body stays as it was, so that you can use the other faces. Undo shows a hidden surface again. To show a surface again, click its eye in the
 Browser's Bodies folder. It then stays shown when you edit the Thicken,
 save the design and open it again. Another Thicken of the same surface
 hides it again. A surface whose visibility follows a condition keeps the
 condition. The bodies that Thicken joins to, cuts from or intersects
-with keep their visibility. Select the surfaces
-in the view or in the Browser. A surface of a single face, such as one
-ruled strip, is selected as a whole body in the view too.
+with keep their visibility.
 
 The faces that these features make have names that later features
 follow. A patch's face gets its name from the patch. The front, back and
@@ -728,7 +774,10 @@ field sets. These settings place it:
   away from it.
 - **Mating Body** and **Mating Face:** the body that the catch holds, and
   its flat face across from the catch. The body gets a window for each
-  catch. It must be in the same component as the snap fit.
+  catch. It must be in the same component as the snap fit. The catch must
+  reach into the face: MitCad refuses a snap fit whose catch ends before
+  the face, only touches it or passes beside it. Move the snap fit closer
+  or make **Catch Depth** larger. The clearance does not count.
 - **Window:** **As Deep as the Catch** cuts the depth of the catch and the
   clearance. **Through the Wall** cuts through the wall.
 - **Clearance:** the gap around the catch on every side of the window. At
@@ -1611,7 +1660,8 @@ The operations of Boundary Fill are:
   component.
 - **Join**, **Cut** and **Intersect** use the cells together as one tool
   on the bodies you select. When you select no bodies, the operation
-  applies to all bodies. This is the same as an extrusion. For example,
+  applies to all bodies, but a new Join or Intersect leaves hidden bodies
+  out. This is the same as an extrusion. For example,
   cut the space that two bodies share out of a third body, or add that
   space to one body.
 
@@ -1759,7 +1809,8 @@ or Z makes the Form mirror itself about a plane through its center: what
 you do on one side is done on the other. **Operation** is **New Body**,
 **Join**, **Cut**, **Intersect** or **New Component**, as for other
 bodies: for Join, Cut and Intersect, click **Objects** and pick the bodies
-it works on (none picked: every body). The preview of a Join, Cut or
+it works on (none picked: every body; a new Join or Intersect leaves
+hidden bodies out). The preview of a Join, Cut or
 Intersect shows those bodies changed. A Form whose cage is open (a Plane,
 a Face of Thickness 0) is a surface and can only be a new body. Click
 **OK**.
@@ -1796,21 +1847,30 @@ thicker, the edges behind the shape dashed.
    Insert Edge Loop, Delete Edge Loop and Fill Hole take one edge, so there a
    double-click picks only that edge.
 3. Give the values, or drag the handles in the view:
-   - **Transform**: move and turn the picks in one edit, with all the
+   - **Transform**: move, turn and scale the picks, with all the
      handles at once at the middle of the picks, as Move/Copy's Free Move
      shows them: an arrow along each axis (X, Y and Z Distance), a ring
      about each axis (X, Y and Z Angle), and a small square between each
      two arrows, in the color of the third axis, that moves the picks in
      its plane (both distances at once). A square is not shown while you
-     look at its plane edge-on. Drag them one after the other: everything
-     adds up in the preview, and Apply makes it one step. The picks turn
-     about their middle (about X, then Y, then Z) and then move;
+     look at its plane edge-on. A square knob at the end of a line, on the
+     other side of the middle from each arrow, makes the picks larger or
+     smaller along that axis (**X Scale**, **Y Scale** and **Z Scale**, 1
+     for no change). It is not shown along an axis on which the picks are
+     flat, such as Z on a level top face, because there is nothing to scale.
+     **Letting go of a handle makes the edit**, as one step, without a click
+     on Apply; the values then start again from 0 and 1. The preview shows
+     the edit while you drag. To combine a scale, turns and a move in one
+     step, type the values and click **Apply**. The picks are scaled about
+     their middle first, then turn about it (about X, then Y, then Z) and
+     then move;
    - **Move**: X, Y and Z Distance, an arrow for each axis;
    - **Rotate**: the **Axis** through the middle of the picks and the
      **Angle**, a ring;
    - **Scale**: the **Scale Factor**, 1 for no change;
    - **Extrude Faces**: the **Distance** the picked faces go out, with
-     new faces round their sides; a negative distance goes inwards;
+     new faces round their sides; a negative distance goes inwards. It
+     starts at 0, where Apply changes nothing;
    - **Slide Edge**: pick an edge, or a loop by a double-click, and drag the
      arrow or type **Slide**: 0.5 is half way to the next edges, a negative
      value goes to the other side. Each point follows its own edge of the
@@ -1838,8 +1898,10 @@ thicker, the edges behind the shape dashed.
      edges on the plane: insert an edge loop there first if it has not.
      **None** makes both halves free again.
 4. The view shows the new cage and the outline of the new surface. Click
-   **Apply** (or press Enter). Each Apply is one step that Undo takes
-   back. The panel stays open for the next edit.
+   **Apply** (or press Enter); after dragging a handle of Transform you do
+   not need to, because the edit is made when you let go. Each Apply, and
+   each such drag, is one step that Undo takes back. The panel stays open for
+   the next edit.
 
 When the smooth body and the lines over it make the picture busy, choose
 **Box** in **Display**: the Form's body is not drawn while you edit, the
@@ -2845,7 +2907,7 @@ Sheet Cut's **Type** **Straight** cuts the profiles straight along the
 sketch's normal, as an extrusion's cut, instead of square to the
 material: pick the **Profiles** of one sketch and the **Body** (the
 design's only sheet is taken for you), and set the **Extent** to **All**
-or a **Distance**; **Flip** cuts against the sketch's normal. The
+or a **Distance**, which starts at 0 until you type one; **Flip** cuts against the sketch's normal. The
 **Extent** **Symmetric** cuts through all on both sides of the sketch,
 so one sketch between the two walls of a channel, a bracket or a tube,
 in the middle or not, makes aligned holes or slots in both walls; it has
@@ -2972,8 +3034,8 @@ Not supported yet, and refused with the reason: a bead on a curved face
 or on the faces of a Lofted Flange (its sketch must lie on a flat face).
 
 **Extend** in Sheet Parts › Modify lengthens a flat face of a sheet: pick
-a straight edge of the face (or the thin side face along it) and set the
-Distance; the edge moves outward by that distance, square to it, in the
+a straight edge of the face (or the thin side face along it) and type the
+Distance, which starts at 0; the edge moves outward by that distance, square to it, in the
 face's plane. The strip it adds is part of the same sheet, so a Flange,
 Hem or Fold can go on the new edge, and the Flat Pattern includes the
 strip. Edit the feature to change the distance; flanges on the new edge
@@ -3189,7 +3251,9 @@ round bend (a cylindrical face between two flat faces, with a second
 cylinder about the same axis on its other side) stays a bend with the
 radius the body has, so the sheet keeps the part's shape, and its Flat
 Pattern develops the bends with the K-factor of the rules, with the
-holes and cut-outs of the flanges. A flange bent on from another flange
+holes and cut-outs of the flanges. A bend may be longer than the flanges
+beside it: its ends stay as they are, and the Flat Pattern shows them. A
+flange bent on from another flange
 (a channel or a Z bracket) is reached across both bends, whichever side
 of the first flange you pick. The sheet rules an import made from the
 part's style (`Sheet rules` and the style's name) have its thickness,

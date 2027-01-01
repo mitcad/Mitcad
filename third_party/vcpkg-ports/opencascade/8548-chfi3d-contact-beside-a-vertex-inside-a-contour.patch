@@ -1,0 +1,189 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a contact on a long face is not put on the vertex between two edges of its contour (W-548,
+after 8519).
+
+The case: both long edges of a thin wing's end face in one contour round the blunt tail, from 0.95 at
+the front to 0.01 at the tail. The wing is lofted over 380. On the end face the contact passes the
+tail inside the face, 0.0103 before it; on the wing's side it comes to the trailing edge 0.0098 off
+the tail's vertex, and was put on that vertex. The rounding's edges then ended 0.0098 off the
+vertex, or the blend did not go on to the other side at all.
+
+The cause: the walk takes a vertex within its tolerance in the parameters of the face, which on so
+long a loft is hundredths of a millimetre. 8519 puts such a contact back on its edge where the
+contour ends and both contacts lie on edges. Inside a contour the other contact lies in its face,
+and the vertex has already served to look for the next face.
+
+Now a contact put on a vertex that the contour passes goes back to its edge before the next face is
+looked for, where the walk ended farther from that vertex than the tolerance and than half the
+section's width, and the other contact is off the vertex too. The end of the walk's line gives up
+the vertex with it: inside a contour StoreData fills the contact from there once more, and would put
+it back. The start of the piece that goes on from there is treated alike. The blend then goes on
+across the edge, as it does on a shorter loft of the same surface.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/patches/8548-chfi3d-contact-beside-a-vertex-inside-a-contour.md.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+@@ -1590,38 +1590,46 @@
+ //            both sides of a section beside the vertex do. The way to the vertex is longer
+ //            than the tolerance theTol and the vertex's, and than half the section's width.
+ //            Not where the faces meet within the 0.1 rad that count as tangent: a blend
+ //            that thins out with their angle ends at the vertex.
++//            At a vertex between two edges of the spine (theIsJoint, W-548) the other contact
++//            may lie inside its face, but as far from the vertex as this one has to: the
++//            blend passes the vertex there, and goes on across the edge.
+ //=======================================================================
+ static bool ChFi3d_ContactOffVertex(ChFiDS_CommonPoint&                   theCP,
+                                     const ChFiDS_CommonPoint&             theOther,
+                                     const BRepBlend_Extremity&            theEnd,
+                                     const BRepBlend_Extremity&            theEndo,
+                                     const occ::handle<Adaptor3d_Surface>& theS,
+                                     const occ::handle<Adaptor3d_Surface>& theSo,
+-                                    const double                          theTol)
++                                    const double                          theTol,
++                                    const bool                            theIsJoint = false)
+ {
+-  if (!theCP.IsVertex() || !theCP.IsOnArc() || theOther.IsVertex() || !theOther.IsOnArc()
++  if (!theCP.IsVertex() || !theCP.IsOnArc() || (!theIsJoint && (theOther.IsVertex() || !theOther.IsOnArc()))
+       || theEnd.NbPointOnRst() == 0 || theS.IsNull() || theSo.IsNull())
+   {
+     return false;
+   }
+   const TopoDS_Vertex                    aV   = theCP.Vertex();
+   const BRepBlend_PointOnRst&            aPR  = theEnd.PointOnRst(1);
+   const occ::handle<BRepAdaptor_Curve2d> aArc = occ::down_cast<BRepAdaptor_Curve2d>(aPR.Arc());
+   if (aArc.IsNull() || !aArc->Edge().IsSame(theCP.Arc()))
+   {
+     return false;
+   }
+-  bool isAtV = false;
+-  for (TopExp_Explorer ex(theOther.Arc(), TopAbs_VERTEX); ex.More() && !isAtV; ex.Next())
++  const gp_Pnt anOther = theIsJoint ? theEndo.Value() : theOther.Point();
++  const double aClear  = theTol + BRep_Tool::Tolerance(aV);
++  bool         isAtV   = theIsJoint && anOther.Distance(BRep_Tool::Pnt(aV)) > aClear;
++  if (!theIsJoint)
+   {
+-    isAtV = ex.Current().IsSame(aV);
++    for (TopExp_Explorer ex(theOther.Arc(), TopAbs_VERTEX); ex.More() && !isAtV; ex.Next())
++    {
++      isAtV = ex.Current().IsSame(aV);
++    }
+   }
+   const double aWay = theEnd.Value().Distance(BRep_Tool::Pnt(aV));
+-  if (!isAtV || aWay <= theTol + BRep_Tool::Tolerance(aV)
+-      || aWay <= 0.5 * theEnd.Value().Distance(theOther.Point()))
++  if (!isAtV || aWay <= aClear || aWay <= 0.5 * theEnd.Value().Distance(anOther))
+   {
+     return false;
+   }
+   double u = 0., v = 0.;
+   gp_Pnt aP;
+@@ -4653,6 +4661,60 @@
+     }
+     return TopoDS_Face();
+   };
++  // A contact put on a vertex that the spine passes, where the walk did not come to it
++  // (ChFi3d_ContactOffVertex, W-548): back on its edge, and the end of the walk's line with it,
++  // from which StoreData fills the contact once more.
++  const auto anOffJoint = [&](const int theSide, const bool theAtStart, ChFiDS_CommonPoint& theCP) {
++    if (!theCP.IsVertex() || !theCP.IsOnArc() || Spine.IsNull() || Spine->Index(theCP.Arc()) != 0
++        || theCP.Vertex().IsSame(aVFirst) || theCP.Vertex().IsSame(aVLast))
++    {
++      return false;
++    }
++    int aNbAt = 0; // the spine's edges at the vertex
++    for (int i = 1; i <= Spine->NbEdges(); i++)
++    {
++      TopoDS_Vertex aV1, aV2;
++      TopExp::Vertices(Spine->Edges(i), aV1, aV2);
++      aNbAt += theCP.Vertex().IsSame(aV1) || theCP.Vertex().IsSame(aV2) ? 1 : 0;
++    }
++    const BRepBlend_Extremity aE1 = theAtStart ? Lin->StartPointOnFirst() : Lin->EndPointOnFirst();
++    const BRepBlend_Extremity aE2 = theAtStart ? Lin->StartPointOnSecond() : Lin->EndPointOnSecond();
++    const BRepBlend_Extremity& anE = theSide == 1 ? aE1 : aE2;
++    if (aNbAt != 2
++        || !ChFi3d_ContactOffVertex(theCP,
++                                    Data->Vertex(theAtStart, 3 - theSide),
++                                    anE,
++                                    theSide == 1 ? aE2 : aE1,
++                                    theSide == 1 ? S1 : S2,
++                                    theSide == 1 ? S2 : S1,
++                                    tolapp3d,
++                                    true))
++    {
++      return false;
++    }
++    BRepBlend_Extremity aBE;
++    double              aU = 0., aV = 0.;
++    anE.Parameters(aU, aV);
++    aBE.SetValue(anE.Value(), aU, aV, anE.ParameterOnGuide(), anE.Tolerance());
++    if (anE.HasTangent())
++    {
++      aBE.SetTangent(anE.Tangent());
++    }
++    for (int i = 1; i <= anE.NbPointOnRst(); i++)
++    {
++      const BRepBlend_PointOnRst& aPR = anE.PointOnRst(i);
++      aBE.AddArc(aPR.Arc(), aPR.ParameterOnArc(), aPR.TransitionOnLine(), aPR.TransitionOnArc());
++    }
++    if (theAtStart)
++    {
++      Lin->SetStartPoints(theSide == 1 ? aBE : aE1, theSide == 1 ? aE2 : aBE);
++    }
++    else
++    {
++      Lin->SetEndPoints(theSide == 1 ? aBE : aE1, theSide == 1 ? aE2 : aBE);
++    }
++    return true;
++  };
+   // A contact ending on the spine's own edge near the vertex where the
+   // spine goes on (ChFi3d_OwnEdgeNearVertex): taken at that vertex, its way
+   // that of the contact's last step.
+@@ -4669,7 +4731,13 @@
+     ChFiDS_CommonPoint& aCP =
+       theSide == 1 ? (theAtStart ? Data->ChangeVertexFirstOnS1() : Data->ChangeVertexLastOnS1())
+                    : (theAtStart ? Data->ChangeVertexFirstOnS2() : Data->ChangeVertexLastOnS2());
++    // (Before the next face is looked for: from the vertex there is none, or the blend's
++    // outline goes a corner round by it.)
++    if (anOffJoint(theSide, theAtStart, aCP))
++    {
++      return false;
++    }
+     // (A contact beside a seam, not along it, ends beside its vertex, mitcad#6309.)
+     const BRepBlend_Extremity& anExt =
+       theSide == 1 ? (theAtStart ? Lin->StartPointOnFirst() : Lin->EndPointOnFirst())
+                    : (theAtStart ? Lin->StartPointOnSecond() : Lin->EndPointOnSecond());
+@@ -5392,6 +5460,27 @@
+       //  modified by eap Fri Feb  8 11:45:10 2002 ___END___
+     }
+   }
++  // (An end at which the walk looks for no next face, as where it goes on from the piece
++  // before: StoreData alone fills its contacts, W-548.)
++  for (const bool atStart : {true, false})
++  {
++    for (int s = 1; s <= 2 && !(atStart ? reverse && intf : Forward && intl); s++)
++    {
++      const BRepBlend_Extremity& anE =
++        s == 1 ? (atStart ? Lin->StartPointOnFirst() : Lin->EndPointOnFirst())
++               : (atStart ? Lin->StartPointOnSecond() : Lin->EndPointOnSecond());
++      if (anE.NbPointOnRst() != 0)
++      {
++        ChFiDS_CommonPoint aCP;
++        ChFi3d_FilCommonPoint(anE,
++                              s == 1 ? Lin->TransitionOnS1() : Lin->TransitionOnS2(),
++                              atStart,
++                              aCP,
++                              tolapp3d);
++        anOffJoint(s, atStart, aCP);
++      }
++    }
++  }
+   for (const bool atStart : {true, false})
+   {
+     // (Where the walk went on for the other contact, the line's end has moved on with it.)

@@ -5,6 +5,8 @@ use mitcad_airfoil::Air;
 use mitcad_vec3::{self as v3, Vec3};
 use mitcad_voxel::IsoSurface;
 
+use crate::along::{PathPlace, Read, along};
+use crate::around::{Outline, around};
 use crate::field::{At, Field, When};
 use crate::forces::{Summary, Track};
 use crate::lines::{Line, Steps, trace};
@@ -153,6 +155,32 @@ impl Results {
             *at = self.turned(*at);
         }
         Some(cut)
+    }
+
+    /// The pressure around each body that a plane of the design cuts
+    /// ([`crate::around`]); none when the plane stands square to the flow.
+    pub fn around(&self, when: When, origin: Vec3, normal: Vec3) -> Option<Vec<Outline>> {
+        around(
+            &self.surface,
+            &self.field,
+            &self.frame,
+            when,
+            origin,
+            normal,
+        )
+    }
+
+    /// What places of the design read, each with whether it is on a body's
+    /// edge ([`crate::along`]).
+    pub fn along(&self, when: When, places: &[(Vec3, bool)]) -> Vec<Option<Read>> {
+        let places: Vec<PathPlace> = places
+            .iter()
+            .map(|(point, edge)| PathPlace {
+                point: self.frame.point(*point),
+                edge: *edge,
+            })
+            .collect();
+        along(&self.surface, &self.field, when, &places)
     }
 
     /// The surfaces of the vortices in the design, with the speed over the

@@ -205,6 +205,19 @@ fn link_changed(doc: &Document<MockKernel>, name: &str) -> bool {
     link["changed"].as_bool().unwrap()
 }
 
+/// What the `links` query says of the component `name` inside a linked
+/// design that this one links from a file of its own (mitcad#8096): whether
+/// that file changed; None when it says nothing.
+fn nested_changed(doc: &Document<MockKernel>, name: &str) -> Option<bool> {
+    let links = query(doc, json!({"query": "links"}));
+    let link = links["nested"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["name"] == json!(name))?;
+    link["changed"].as_bool()
+}
+
 /// Where the design edited in place shows the bodies of the assembly around
 /// it, which the holder has at its origin or in the subassembly: how each is
 /// moved, in the order of the mode's bodies.
@@ -279,11 +292,18 @@ fn a_part_of_a_linked_subassembly_is_edited_in_its_own_file() {
     assert_eq!(count(&top, part), 2);
     assert_eq!(top.instances().len(), 4);
     assert_eq!(top.undo_depth(), 1);
+    // The part here is its file's, though the subassembly's file has not
+    // taken it (mitcad#8096).
+    assert_eq!(nested_changed(&top, "part"), Some(false));
     top.undo();
     assert_eq!(count(&top, part), 1);
+    assert_eq!(nested_changed(&top, "part"), Some(true));
     top.redo();
     assert_eq!(count(&top, part), 2);
     assert!(!link_changed(&top, "sub"));
+    // Nor has Update All Links anything to take (mitcad#8165).
+    let again = top.update_link(None, files.top.parent()).unwrap();
+    assert_eq!(again.messages, ["Every linked design is up to date"]);
 
     // The subassembly's file is as it was, its link to the part changed.
     assert_eq!(std::fs::read_to_string(&files.sub).unwrap(), sub_file);
@@ -304,6 +324,57 @@ fn a_part_of_a_linked_subassembly_is_edited_in_its_own_file() {
     top.update_link(Some(sub), files.top.parent()).unwrap();
     assert_eq!(count(&top, part), 2);
     assert_eq!(top.instances().len(), 4);
+    let _ = std::fs::remove_dir_all(&files.dir);
+}
+
+/// A part linked inside a linked subassembly and changed there is out of
+/// date in the top (mitcad#8096), although the subassembly's file is as it
+/// was, until the subassembly has the change and the top takes that. A top
+/// saved before links recorded this takes the record when it is opened.
+#[test]
+fn a_changed_part_of_a_linked_subassembly_is_out_of_date_in_the_top() {
+    let files = nested("8096-nested");
+    let top = open(&files.top);
+    let sub = named(&top, "sub");
+    assert_eq!(nested_changed(&top, "part"), Some(false));
+    assert_eq!(nested_changed(&top, "Bracket"), None, "the sub's own");
+    let before = query(&top, json!({"query": "links"}));
+    let link = &before["nested"][0];
+    assert!(is_file(&link["file"], &files.part), "{before}");
+    assert_eq!(link["linked_in"], json!(sub), "{before}");
+
+    let mut part = open(&files.part);
+    block(&mut part, 30.0);
+    part.save_file(&files.part, FileFormat::Single).unwrap();
+    assert_eq!(nested_changed(&top, "part"), Some(true));
+    assert!(link_changed(&top, "sub"), "by what it links (mitcad#8206)");
+    // The links themselves are as they were: no file is read again.
+    let since = json!({"query": "links", "since": before["revision"]});
+    assert_eq!(query(&top, since.clone())["same"], json!(true));
+
+    // Saved by a MitCad without the record.
+    let text = std::fs::read_to_string(&files.top).unwrap();
+    let mut old: Value = serde_json::from_str(&text).unwrap();
+    let record = old.as_object_mut().unwrap().remove("linked_nested_files");
+    assert!(record.is_some());
+    let old_top = files.dir.join("old.mitcad");
+    std::fs::write(&old_top, old.to_string()).unwrap();
+    assert_eq!(nested_changed(&as_saved(&old_top), "part"), None);
+    // Opened, it takes the part too (mitcad#8206).
+    assert_eq!(nested_changed(&open(&old_top), "part"), Some(false));
+
+    // The subassembly takes the part when it is opened; saved, the top
+    // takes the subassembly.
+    let taken = open(&files.sub);
+    taken.save_file(&files.sub, FileFormat::Single).unwrap();
+    let mut top = top;
+    assert!(link_changed(&top, "sub"));
+    assert_eq!(nested_changed(&top, "part"), Some(true));
+    top.update_link(Some(sub), files.top.parent()).unwrap();
+    assert_eq!(count(&top, named(&top, "part")), 2);
+    assert_eq!(nested_changed(&top, "part"), Some(false));
+    assert!(!link_changed(&top, "sub"));
+    assert!(query(&top, since)["links"].is_array(), "another revision");
     let _ = std::fs::remove_dir_all(&files.dir);
 }
 
@@ -370,6 +441,8 @@ fn a_part_three_links_deep_is_edited_in_its_own_file() {
         );
         assert_eq!(count(&top, part), 2, "{own:?}");
         assert_eq!(top.instances().len(), shown + 1, "{own:?}");
+        let again = top.update_link(None, holder.parent()).unwrap();
+        assert_eq!(again.messages, ["Every linked design is up to date"]);
         assert_eq!(top.undo_depth(), 1, "{own:?}");
         assert!(link_changed(&as_saved(&files.sub), "part"), "{own:?}");
         let _ = std::fs::remove_dir_all(&files.dir);

@@ -12,6 +12,7 @@
 use super::geometry::{
     Curve2, Nurbs, P2, add, angle_after, cross, dist, dot, norm, perp, scale, sub, unit,
 };
+use super::intersect::intersections;
 
 /// The largest distance between a spline offset and the exact offset
 /// curve, millimetres.
@@ -1730,6 +1731,221 @@ pub struct Vanishing {
     pub whole: Vec<usize>,
 }
 
+/// Why [`exact_vanishing`] refuses an offset.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refused {
+    /// Nothing is left of the closed chain at the distance
+    /// ([`something_left`]).
+    pub nothing_left: bool,
+    /// The first thing that failed, with the names of the curves.
+    pub reason: String,
+}
+
+/// The refusal of an offset that [`trim`] cannot trim.
+fn refusal(
+    pieces: &[Piece],
+    d: f64,
+    closed: bool,
+    size: f64,
+    error: &Vanish,
+    name: &dyn Fn(usize) -> String,
+) -> Refused {
+    Refused {
+        nothing_left: closed && pieces.len() > 1 && !something_left(pieces, d, size),
+        reason: error.message(name),
+    }
+}
+
+/// The offset of a line's or an arc's piece on chain parameters `range` as a
+/// curve; None for another kind, and for an arc whose offset radius is not
+/// above zero.
+fn rim(piece: &Piece, range: (f64, f64)) -> Option<Curve2> {
+    match piece.curve {
+        Curve2::Line { .. } => Some(Curve2::Line {
+            a: piece.eval(range.0).0,
+            b: piece.eval(range.1).0,
+        }),
+        Curve2::Arc {
+            center, start, end, ..
+        } => {
+            let radius = piece.offset_radius().filter(|r| *r > 0.0)?;
+            let (from, to) = if piece.forward {
+                range
+            } else {
+                (1.0 - range.1, 1.0 - range.0)
+            };
+            let sweep = end - start;
+            Some(Curve2::Arc {
+                center,
+                radius,
+                start: start + sweep * from,
+                end: start + sweep * to,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// The arc about the corner between two neighbours whose offsets leave a gap
+/// there ([`Join::Round`]), counter-clockwise; None where it has no length.
+fn corner_rim(a: &Piece, b: &Piece, d: f64) -> Option<Curve2> {
+    let center = a.source(1.0).0;
+    let angle = |p: P2| {
+        let r = sub(p, center);
+        r[1].atan2(r[0])
+    };
+    // An offset to the right of a chain that turns left runs on
+    // counter-clockwise round the corner, one to the left clockwise.
+    let (mut start, mut end) = (angle(a.eval(1.0).0), angle(b.eval(0.0).0));
+    if d < 0.0 {
+        std::mem::swap(&mut start, &mut end);
+    }
+    let sweep = (end - start).rem_euclid(2.0 * std::f64::consts::PI);
+    (sweep > 1e-12).then_some(Curve2::Arc {
+        center,
+        radius: d.abs(),
+        start,
+        end: start + sweep,
+    })
+}
+
+/// Whether anything is left of a closed chain of lines and arcs at the
+/// distance `d`: an area no nearer any of its curves. The border of such an
+/// area is made of the curves' offsets and of the arcs about the corners
+/// between them; so it has a corner where two of these cross that lies no
+/// nearer the chain than the distance ([`clear`]), or it is one arc's whole
+/// circle. Asked a little past the distance (a hundred thousandth of the
+/// size, more than [`clear`] allows), so that an area shrunk to a point or a
+/// line counts as nothing. True for a chain with a curve of another kind,
+/// where this cannot be told.
+fn something_left(pieces: &[Piece], d: f64, size: f64) -> bool {
+    if !pieces.iter().all(|p| p.is_line() || p.is_arc()) {
+        return true;
+    }
+    let past = d + 1e-5 * size * d.signum();
+    let pieces: Vec<Piece> = pieces
+        .iter()
+        .map(|p| Piece {
+            left: p.left * past / d,
+            ..p.clone()
+        })
+        .collect();
+    let n = pieces.len();
+    let mut rims: Vec<Curve2> = pieces.iter().filter_map(|p| rim(p, (0.0, 1.0))).collect();
+    for i in 0..n {
+        let (a, b) = (&pieces[i], &pieces[(i + 1) % n]);
+        if join_kind(a, b, past, size) == Join::Round {
+            rims.extend(corner_rim(a, b, past));
+        }
+    }
+    let crossed = rims.iter().enumerate().any(|(k, a)| {
+        rims[k + 1..].iter().any(|b| {
+            intersections(a, b, 1e-9 * size)
+                .iter()
+                .any(|hit| clear(&pieces, hit.point, past, size))
+        })
+    });
+    crossed
+        || (0..n).any(|i| {
+            pieces[i].offset_radius().is_some_and(|r| r > 0.0)
+                && round_clear(&pieces, i, past, size)
+        })
+}
+
+/// The chain parameter of a line's or an arc's piece at the point `at` of
+/// its offset run on past its ends, the one nearest `near` on an arc's
+/// circle.
+fn parameter_at(piece: &Piece, at: P2, near: f64) -> f64 {
+    if let Curve2::Arc {
+        center, start, end, ..
+    } = piece.curve
+    {
+        let r = sub(at, center);
+        let own = (r[1].atan2(r[0]) - start) / (end - start);
+        let u = if piece.forward { own } else { 1.0 - own };
+        let turn = 2.0 * std::f64::consts::PI / (end - start);
+        return u + turn * ((near - u) / turn).round();
+    }
+    let (a, b) = (piece.eval(0.0).0, piece.eval(1.0).0);
+    let run = sub(b, a);
+    dot(sub(at, a), run) / dot(run, run)
+}
+
+/// Where the offsets of two neighbours cross, the nearest to the end of the
+/// first: each runs on along its line (ten times its length either way) or
+/// round its circle, as the sketch's offset makes its corners.
+fn corner_of(a: &Piece, b: &Piece, size: f64) -> Option<P2> {
+    let whole = |p: &Piece| match p.curve {
+        Curve2::Arc { center, .. } => Some(Curve2::Circle {
+            center,
+            radius: p.offset_radius().filter(|r| *r > 0.0)?,
+            start: 0.0,
+        }),
+        _ => rim(p, (-10.0, 11.0)),
+    };
+    let near = a.eval(1.0).0;
+    intersections(&whole(a)?, &whole(b)?, 1e-7 * size)
+        .into_iter()
+        .map(|hit| hit.point)
+        .min_by(|p, q| dist(*p, near).total_cmp(&dist(*q, near)))
+}
+
+/// Whether a chain of lines and arcs that [`trim`] cannot trim still has a
+/// right offset with every curve in its place: each two neighbours meet at
+/// their corner (`sharp`, else round at the outer ones), no curve is turned
+/// over between its corners, and the outline crosses itself nowhere.
+fn untrimmed_holds(pieces: &[Piece], d: f64, closed: bool, size: f64, sharp: bool) -> bool {
+    let n = pieces.len();
+    let mut range = vec![(0.0, 1.0); n];
+    let mut made: Vec<Curve2> = Vec::new();
+    for i in 0..if closed { n } else { n.saturating_sub(1) } {
+        let j = (i + 1) % n;
+        let (a, b) = (&pieces[i], &pieces[j]);
+        match join_kind(a, b, d, size) {
+            Join::Shared => {}
+            Join::Round if !sharp => made.extend(corner_rim(a, b, d)),
+            _ => {
+                let Some(at) = corner_of(a, b, size) else {
+                    return false;
+                };
+                range[i].1 = parameter_at(a, at, 1.0);
+                range[j].0 = parameter_at(b, at, 0.0);
+            }
+        }
+    }
+    for (p, &(u0, u1)) in pieces.iter().zip(&range) {
+        if u1 <= u0 || p.length(u0, u1) <= VANISH * size {
+            return false;
+        }
+        if let Curve2::Arc { start, end, .. } = p.curve
+            && (u1 - u0) * (end - start) >= 2.0 * std::f64::consts::PI
+        {
+            return false;
+        }
+        let Some(curve) = rim(p, (u0, u1)) else {
+            return false;
+        };
+        made.push(curve);
+    }
+    let ends = |c: &Curve2| {
+        let (t0, t1) = c.domain();
+        [c.point(t0), c.point(t1)]
+    };
+    made.iter().enumerate().all(|(k, a)| {
+        made[k + 1..].iter().all(|b| {
+            // Neighbours share an end, near which two that touch there
+            // may be found to cross.
+            let shared: Vec<P2> = ends(a)
+                .into_iter()
+                .filter(|p| ends(b).iter().any(|q| dist(*p, *q) <= 1e-6 * size))
+                .collect();
+            intersections(a, b, 1e-9 * size)
+                .iter()
+                .all(|hit| shared.iter().any(|p| dist(*p, hit.point) <= 1e-3 * size))
+        })
+    })
+}
+
 impl Vanishing {
     /// Nothing vanishes from a chain of `n` curves.
     pub fn none(n: usize, closed: bool) -> Self {
@@ -1761,16 +1977,16 @@ impl Vanishing {
 /// where the offsets of the curves on either side of them meet, the lines
 /// and arcs whose offsets run on along another's and how the curves left
 /// follow each other (mitcad#1244, mitcad#1246: the outline may fall into
-/// several, open ones too). Where nothing collapses (no arc's offset radius
-/// is above zero) and the offset cannot be trimmed, nothing is left out:
-/// its corners are made as they were before.
+/// several, open ones too). Where the offset cannot be trimmed it is refused
+/// (mitcad#8031), unless no arc collapses and every curve's offset is right
+/// in its place ([`untrimmed_holds`]): then nothing is left out.
 pub fn exact_vanishing(
     sources: &[(Curve2, bool)],
     d: f64,
     closed: bool,
     sharp: bool,
     name: &dyn Fn(usize) -> String,
-) -> Result<Vanishing, String> {
+) -> Result<Vanishing, Refused> {
     let pieces = pieces_of(sources, d);
     let n = pieces.len();
     let size = chain_size(&pieces);
@@ -1780,8 +1996,12 @@ pub fn exact_vanishing(
             let collapses = pieces
                 .iter()
                 .any(|p| p.offset_radius().is_some_and(|r| r <= VANISH * size));
-            if collapses {
-                return Err(error.message(name));
+            let refused = refusal(&pieces, d, closed, size, &error, name);
+            if collapses
+                || refused.nothing_left
+                || !untrimmed_holds(&pieces, d, closed, size, sharp)
+            {
+                return Err(refused);
             }
             return Ok(Vanishing::none(n, closed));
         }
@@ -2150,8 +2370,18 @@ fn computed(
         // A derived offset's sharp corners (`run_on`) keep their round
         // corner where the offsets do not cross (mitcad#4016); trim makes
         // those that cross trimmed joins itself.
-        let mut trimmed = trim(&pieces, d, closed || alone, size, sharp, run_on)
-            .map_err(|e| e.message(&named))?;
+        let mut trimmed =
+            trim(&pieces, d, closed || alone, size, sharp, run_on).map_err(|error| {
+                let refused = refusal(&pieces, d, closed || alone, size, &error, &named);
+                if refused.nothing_left {
+                    format!(
+                        "nothing is left of the outline at this distance: {}",
+                        refused.reason
+                    )
+                } else {
+                    refused.reason
+                }
+            })?;
         if sharp && !run_on {
             // The offsets at an outer corner run on to where they cross
             // (trim found it): a corner they share, as at an inner one.

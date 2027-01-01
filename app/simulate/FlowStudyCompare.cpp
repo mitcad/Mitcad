@@ -5,7 +5,8 @@
 // - Compare Results: the kept results and the present one side by side in a
 //   table, one curve of all of them in a chart, and a kept result used, given
 //   another name or deleted;
-// - Parameter Range: one or two of the design's parameters from a first to a
+// - Parameter Range: one or two of the design's parameters, or the angle and
+//   the speed of a static study's Aircraft Load (mitcad#8144), from a first to a
 //   last value in steps, solved on a copy of the design on a worker thread;
 //   how many steps and how long before the start, the steps as they finish,
 //   the best one by a number, and its values put into the design.
@@ -83,15 +84,42 @@ struct RangeKind {
 };
 const RangeKind kRangeKinds[] = {{simulate::ParameterKind::Length, ValueKind::Length, "length"},
                                  {simulate::ParameterKind::Angle, ValueKind::Angle, "angle"},
-                                 {simulate::ParameterKind::Number, ValueKind::Unitless, "number"}};
+                                 {simulate::ParameterKind::Number, ValueKind::Unitless, "number"},
+                                 // An Aircraft Load's speed (mitcad#8144).
+                                 {simulate::ParameterKind::None, ValueKind::Unitless, "speed"}};
 
 const RangeKind* rangeKindOf(const QString& unit) {
+  if (unit == QLatin1String("m/s")) {
+    return &kRangeKinds[3];
+  }
+  if (unit == QStringLiteral("°")) {
+    return &kRangeKinds[1]; // an Aircraft Load's angle, typed as every angle
+  }
+  if (simulate::parameterKind(unit) == simulate::ParameterKind::None) {
+    return nullptr;
+  }
   for (const RangeKind& kind : kRangeKinds) {
     if (simulate::parameterKind(unit) == kind.parameter) {
       return &kind;
     }
   }
   return nullptr;
+}
+
+// The values of a static study's Aircraft Loads a range takes beside the
+// design's parameters (mitcad#8144), as rows of range_parameters: `label` in
+// words, `flight` true, the angle in degrees and the speed in m/s, `value`
+// null while the aircraft study is not solved. `shown` is the unit the panel
+// has the speed in.
+QJsonObject flightRow(const QString& load, const char* word, const QString& label, const QString& unit,
+                      const QJsonValue& value, const simulate::QuantityUnit& shown) {
+  return QJsonObject{{QStringLiteral("name"), load + QLatin1Char('.') + QLatin1String(word)},
+                     {QStringLiteral("label"), QStringLiteral("%1: %2").arg(load, label)},
+                     {QStringLiteral("unit"), unit},
+                     {QStringLiteral("value"), value},
+                     {QStringLiteral("flight"), true},
+                     {QStringLiteral("shown_unit"), shown.name},
+                     {QStringLiteral("shown_size"), shown.size}};
 }
 
 QJsonObject rangeParameter(const CommandState& state, const QString& name) {
@@ -113,6 +141,26 @@ void offerRange(CommandState& state, const QString& suffix) {
   const QJsonObject parameter = rangeParameter(state, state.choice(QStringLiteral("parameter") + suffix));
   const RangeKind* kind = parameter.isEmpty() ? nullptr : rangeKindOf(str(parameter, "unit"));
   if (kind == nullptr) {
+    return;
+  }
+  // An Aircraft Load's flight (mitcad#8144): a few degrees and a fifth of the
+  // speed to both sides of the flight it has, or a usual range while the
+  // aircraft study is not solved.
+  if (parameter.value(QStringLiteral("flight")).toBool()) {
+    const bool angle = kind->kind == ValueKind::Angle;
+    const QJsonValue known = parameter.value(QStringLiteral("value"));
+    const double size = parameter.value(QStringLiteral("shown_size")).toDouble(1.0);
+    const double now = known.toDouble(angle ? 5.0 : 15.0) / size;
+    const auto put = [&](const char* which, double value) {
+      const QString key = rangeKey(which, *kind, suffix);
+      const QString number = QString::number(value, 'g', 3);
+      const QString text = angle ? number + QStringLiteral(" deg") : number;
+      state.setText(key, text);
+      state.setExpression(key, text);
+      state.setValue(key, angle ? number.toDouble() * 3.14159265358979323846 / 180.0 : number.toDouble());
+    };
+    put("first", angle ? now - 3.0 : 0.8 * now);
+    put("last", angle ? now + 3.0 : 1.2 * now);
     return;
   }
   // The model's values are in mm and radians; the fields say them in the
@@ -153,8 +201,13 @@ QJsonArray rangeOf(const CommandState& state) {
     if (kind == nullptr || !std::isfinite(steps)) {
       return QJsonArray();
     }
-    const double first = state.value(rangeKey("first", *kind, suffix));
-    const double last = state.value(rangeKey("last", *kind, suffix));
+    // An Aircraft Load's angle is in degrees and its speed in m/s.
+    const double size = !parameter.value(QStringLiteral("flight")).toBool() ? 1.0
+                        : kind->kind == ValueKind::Angle
+                            ? 180.0 / 3.14159265358979323846
+                            : parameter.value(QStringLiteral("shown_size")).toDouble(1.0);
+    const double first = size * state.value(rangeKey("first", *kind, suffix));
+    const double last = size * state.value(rangeKey("last", *kind, suffix));
     if (!std::isfinite(first) || !std::isfinite(last)) {
       return QJsonArray();
     }
@@ -363,25 +416,37 @@ CommandDef MainWindow::flowRangeCommand() {
               for (const QJsonValue& value :
                    state.object(QStringLiteral("range_parameters")).value(QStringLiteral("all")).toArray()) {
                 const QString name = str(value.toObject(), "name");
-                choices.append(qMakePair(name, name));
+                const QString label = str(value.toObject(), "label");
+                choices.append(qMakePair(name, label.isEmpty() ? name : label));
               }
               return choices;
             })
             .withOnChange([suffix](CommandState& state, const CommandContext&) { offerRange(state, suffix); })
             .withVisible(shown)
-            .withTooltip(tr("The design parameter that takes the values from first to last"));
+            .withTooltip(tr("What takes the values from first to last: a design parameter, or an Aircraft Load's angle or speed"));
     def.inputs.push_back(parameter);
     for (const RangeKind& kind : kRangeKinds) {
-      const simulate::ParameterKind parameterKind = kind.parameter;
-      const auto ofKind = [suffix, parameterKind, shown](const CommandState& state) {
+      const RangeKind* own = &kind; // of the table, which stays
+      const auto ofKind = [suffix, own, shown](const CommandState& state) {
         const QJsonObject chosen = rangeParameter(state, state.choice(QStringLiteral("parameter") + suffix));
-        return shown(state) && !chosen.isEmpty() && simulate::parameterKind(str(chosen, "unit")) == parameterKind;
+        return shown(state) && !chosen.isEmpty() && rangeKindOf(str(chosen, "unit")) == own;
+      };
+      // A speed's field says its unit, m/s or ft/s.
+      const auto labeled = [suffix](const QString& label) {
+        return [suffix, label](const CommandState& state) {
+          const QJsonObject chosen = rangeParameter(state, state.choice(QStringLiteral("parameter") + suffix));
+          return str(chosen, "unit") == QLatin1String("m/s")
+                     ? QStringLiteral("%1 (%2)").arg(label, str(chosen, "shown_unit"))
+                     : label;
+        };
       };
       def.inputs.push_back(valueInput(rangeKey("first", kind, suffix), tr("First"), kind.kind, QStringLiteral("0"))
+                               .withLabel(labeled(tr("First")))
                                .withVisible(ofKind)
                                .withoutMakeDefault()
                                .withTooltip(tr("The parameter's value in the first step")));
       def.inputs.push_back(valueInput(rangeKey("last", kind, suffix), tr("Last"), kind.kind, QStringLiteral("0"))
+                               .withLabel(labeled(tr("Last")))
                                .withVisible(ofKind)
                                .withoutMakeDefault()
                                .withTooltip(tr("The parameter's value in the last step")));
@@ -574,8 +639,12 @@ CommandDef MainWindow::flowRangeCommand() {
         InputNote note;
         const simulate::FlowComparison steps = comparison(state);
         note.chart = steps.chart(state.choice(QStringLiteral("chart")), simulate::unitsFor(lengthUnit()));
-        if (steps.rows() > simulate::FlowComparison::chartRows()) {
-          note.text = tr("The chart shows the last %1 steps.").arg(simulate::FlowComparison::chartRows());
+        if (steps.chartLines() > simulate::FlowComparison::chartRows()) {
+          const int shown = simulate::FlowComparison::chartRows();
+          //: %1 how many, %2 a parameter's name: the chart has a line for each of its values.
+          note.text = steps.overSecond().isEmpty()
+                          ? tr("The chart shows the last %1 steps.").arg(shown)
+                          : tr("The chart shows the last %1 values of %2.").arg(QString::number(shown), steps.overSecond());
         }
         return note;
       },
@@ -610,6 +679,33 @@ CommandDef MainWindow::flowRangeCommand() {
   return def;
 }
 
+QJsonArray MainWindow::aircraftLoadParameters(const QString& study) {
+  QJsonArray rows;
+  const simulate::QuantityUnit speed = simulate::flowUnit(QStringLiteral("m/s"), simulate::unitsFor(lengthUnit()));
+  const QJsonObject own = m_snapshot.simulationStudy(study);
+  if (str(own, "kind") != QLatin1String("static")) {
+    return rows;
+  }
+  dropAircraftPicture(); // the forces of an earlier solve
+  for (const QJsonValue& value : own.value(QStringLiteral("loads")).toArray()) {
+    const QJsonObject load = value.toObject();
+    if (str(load, "type") != QLatin1String("aircraft")) {
+      continue;
+    }
+    // Its own flight's values, else the solved flight's.
+    const QJsonObject solved =
+        aircraftForces(str(load, "study"), QJsonObject()).answer.value(QStringLiteral("solved")).toObject();
+    const auto now = [&load, &solved](const char* key) {
+      const QJsonValue given = load.value(QLatin1String(key));
+      return given.isDouble() ? given : solved.value(QLatin1String(key));
+    };
+    rows.append(flightRow(str(load, "name"), "angle", tr("Angle of Attack"), QStringLiteral("°"), now("angle"),
+                          {QStringLiteral("°"), 1.0}));
+    rows.append(flightRow(str(load, "name"), "speed", tr("Speed"), QStringLiteral("m/s"), now("speed"), speed));
+  }
+  return rows;
+}
+
 void MainWindow::fillFlowRange(CommandState& state, bool chosen) {
   const QString study = simulationStudy();
   if (!chosen) {
@@ -634,6 +730,12 @@ void MainWindow::fillFlowRange(CommandState& state, bool chosen) {
         other.append(value);
       }
     }
+    // The values of its Aircraft Loads: no parameters of the design, so
+    // nothing has to list them.
+    for (const QJsonValue& value : aircraftLoadParameters(study)) {
+      own.append(value);
+      listed << str(value.toObject(), "name");
+    }
     for (const QJsonValue& value : std::as_const(other)) {
       own.append(value);
     }
@@ -647,6 +749,10 @@ void MainWindow::fillFlowRange(CommandState& state, bool chosen) {
   if (!names.contains(by)) {
     by = names.contains(QStringLiteral("efficiency")) ? QStringLiteral("efficiency") : names.value(0);
     state.setChoice(QStringLiteral("best_by"), by);
+    // A static study's first number is a displacement: the smaller the better.
+    if (by.endsWith(QLatin1String(".max_displacement"))) {
+      state.setChoice(QStringLiteral("goal"), QStringLiteral("lowest"));
+    }
   }
   if (!by.isEmpty()) {
     range = flowQuery("simulation_range", study,
@@ -706,10 +812,14 @@ void MainWindow::solveFlowRange(const QString& study, const QJsonArray& paramete
        flowQuery("simulation_parameters", study).value(QStringLiteral("parameters")).toArray()) {
     names << str(value.toObject(), "name");
   }
+  QStringList flights;
+  for (const QJsonValue& value : aircraftLoadParameters(study)) {
+    flights << str(value.toObject(), "name");
+  }
   const qsizetype before = names.size();
   for (const QJsonValue& value : parameters) {
     const QString name = str(value.toObject(), "parameter");
-    if (!names.contains(name)) {
+    if (!names.contains(name) && !flights.contains(name)) {
       names << name;
     }
   }

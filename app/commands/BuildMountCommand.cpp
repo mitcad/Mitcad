@@ -284,6 +284,12 @@ bool profileMount(const CommandState& state) {
   return !shaftMount(state);
 }
 
+// The rows of the screws alone: hidden while Screws is off, so that none is
+// chosen that the mount leaves out (mitcad#8193).
+bool screwsShown(const CommandState& state) {
+  return profileMount(state) && state.checked(kScrews);
+}
+
 // On a flat face that is no profile's side (mitcad#6892).
 bool faceMount(const CommandState& state) {
   return profileMount(state) && !state.object(kFacePlace).isEmpty();
@@ -2215,10 +2221,7 @@ QString mountFeatureOfItem(const SelectionItem& item, const CommandContext& cont
   if (item.kind == SelectKind::Component && !item.owner.isEmpty()) {
     components << item.owner;
   }
-  const QStringList steps = item.occurrence.split(QLatin1Char('/'), Qt::SkipEmptyParts);
-  for (int k = 1; k <= steps.size(); ++k) {
-    components << build::componentAt(steps.mid(0, k).join(QLatin1Char('/')), context);
-  }
+  components << build::OccurrenceComponents(context).along(item.occurrence);
   for (const QJsonValue& value : mounts) {
     const QJsonObject mount = value.toObject();
     const QString joint = str(mount, "joint");
@@ -2551,7 +2554,7 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
           .withTooltip(QObject::tr("Library screws in the holes, their length chosen for the component and hole")),
       // The ISO kinds, then the component libraries' screws (mitcad#4533).
       choiceInput(kScrew, QObject::tr("Screw"), kScrewKinds, QStringLiteral("iso4762"))
-          .withVisible(profileMount)
+          .withVisible(screwsShown)
           .withChoices(screwKinds)
           // The screw chosen as a tile, the component picker behind "…"
           // (mitcad#4533, as Build's parts): a library's screw is taken in
@@ -2575,19 +2578,20 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
                       })
           .withTooltip(QObject::tr("An ISO screw, or a screw from your component libraries")),
       // The screws' size (mitcad#4533): Auto, the ISO 273 size the
-      // component's hole is a clearance of.
+      // component's hole is a clearance of. Shown without Screws too: the
+      // holes and the rivet nuts have it (mitcad#8193).
       choiceInput(kSize, QObject::tr("Size"), kSizes, kSizeAuto)
           .withVisible(profileMount)
           .withTooltip(QObject::tr("Auto: the size the component's holes clear; "
                                    "or a size for the holes and screws")),
       checkInput(kWasher, QObject::tr("Washer"), true)
-          .withVisible(profileMount)
+          .withVisible(screwsShown)
           .withTooltip(QObject::tr("A washer under each screw's head; none under a countersunk head")),
       checkInput(kNut, QObject::tr("Nut"))
-          .withVisible(profileMount)
+          .withVisible(screwsShown)
           .withTooltip(QObject::tr("A nut behind a drilled hole")),
       valueInput(kLength, QObject::tr("Screw Length"), ValueKind::Length, QStringLiteral("0 mm"))
-          .withVisible(profileMount)
+          .withVisible(screwsShown)
           .withTooltip(QObject::tr("0: the next standard length up from what the screw needs")),
   };
   // On any body's flat face (mitcad#6892), not only on a profile.
@@ -2643,8 +2647,13 @@ CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context, 
   // The view goes to a component whose face is asked for, and back
   // (mitcad#7326); it and the isolation for the setup picks end with the
   // panel.
-  def.inputsFollowed = [&host](const CommandState& state, const CommandContext& model) {
+  // The component picker of a hidden Screw closes, so that no screw is
+  // chosen there while Screws is off (mitcad#8193).
+  def.inputsFollowed = [&host, screwPicker](const CommandState& state, const CommandContext& model) {
     followMountPicks(host, state, model);
+    if (!screwsShown(state) && screwPicker.close) {
+      screwPicker.close();
+    }
   };
   def.ended = [&host](bool) {
     host.endMountView();

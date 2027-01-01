@@ -1,0 +1,1576 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A blend is joined over what stands wholly under it, with a contact that touches its foot or
+runs past it (W-483).
+
+The case: a round post of radius 10 on a plate, a round pin of radius 1 about (0, 10.5) and 1
+high at its foot, the foot chamfered by 1.5. The pin's far side and the chamfer's contact on the
+plate both reach 11.5 from the axis and touch in one point. With the post's seam over the pin the
+chamfer was not built (corners with one blend each failed), with the seam away from it the solid
+was not valid and 36.76 mm3 short. A pin that reaches a hair less was not built at all.
+
+The causes, three:
+1. The touch. ChFi3d_Builder::SplitKPart hatches the contact circle on the plate against the
+   plate's outline. The hatcher ends the circle's one domain at the point where it touches the
+   pin's foot and loses what comes after, HatchLostACrossing finds that, and no exact piece is
+   made: the whole foot is walked.
+2. The pin under the blend. There the exact pieces are made and both contacts run on past the
+   pin, on no edge of it. ChFi3d_JoinAcrossNotches joins only ends whose contact stops on an
+   edge (7963, 8289), so the two ends of the foot at the pin were left to a corner each.
+3. The hole. What stands under the blend cuts a hole in its face. Where a contact touches the
+   foot, the hole and the face's boundary meet in that vertex, all with one direction. The
+   builder put them into one wire, and whether the check of a wire finds its way through such a
+   vertex was up to rounding (as in W-281 for a rim in a base face).
+
+Now:
+- HatchPastTouch (ChFi3d_Builder_SpKP.cxx): a closed contact circle that touches a concave foot
+  edge from the side of the edge blended is taken whole, if the circle moved off that edge by
+  half the tolerance lies inside the face all round, and what stands there does not cut the other
+  contact (it is lower than the blend).
+- ChFi3d_CoveredCuts, ChFi3d_CoveredCutsInDS and joinOverCovered (ChFi3d_Builder_2.cxx): two
+  ends of one analytic surface whose contacts both run on over what stands between them are
+  joined: the one piece runs on to the other, and the faces that stand there cut the hole in it,
+  each from one crossing of an edge with the blend to the other, parted at a touch. The walks past
+  an end are dropped, also two that part at a seam. Round a circle the piece runs on along a spine
+  that goes on round it, so that its sections cut both contacts at one angle.
+- The vertex at a touch takes in where the hole's edge leaves the contact by less than 0.000001,
+  up to 0.004 mm to either side for pins of radius 1 to 3: there the two run along each other.
+- ChFi3d_TouchedRims (ChFi3d_Builder.cxx) names those touches, and FUN_HolesApart
+  (TopOpeBRepBuild_Merge.cxx) puts each loop at one into a wire of its own.
+
+What is not one hole of this kind is refused, and goes the way it went before: a face crossed at
+no point or at more than two, an edge that touches the blend, a crossing in a contact, a hole
+that reaches past the middle of an end's piece.
+
+It needs 7963, 8288, 8289, 8305 and W-281's patch before it.
+
+Tests, cases and measurements:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8483.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Merge.cxx b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Merge.cxx
+--- a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Merge.cxx
++++ b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Merge.cxx
+@@ -48,10 +48,11 @@
+ #include <TopOpeBRepDS_HDataStructure.hxx>
+ #include <TopOpeBRepDS_ListOfShapeOn1State.hxx>
+ #include <TopOpeBRepTool_ShapeExplorer.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
+ #include <NCollection_IndexedDataMap.hxx>
++#include <Geom2d_Curve.hxx>
+ 
+ // #include <DBRep.hxx>
+ #ifdef OCCT_DEBUG
+ extern bool TopOpeBRepBuild_GettraceSPS();
+ #endif
+@@ -521,10 +522,167 @@
+   }
+   return false;
+ }
+ 
+ //=======================================================================
++// function : FUN_HolesApart
++// purpose  : (W-483) A new wire W of a new surface's face F, a fillet's, that
++//            holds the face's boundary and a hole's, connected in a vertex
++//            at one of the points P (with its tolerance in T), where the
++//            blend's contact touches the foot of what stands under it: two
++//            loops that touch, with one direction there (FUN_RimsApart, whose
++//            rims are wires of the face; F has none). Each loop from such a
++//            vertex back to it, through vertices where one edge ends and one
++//            begins, goes into a wire of its own (Holes), while others are
++//            left. One that is closed only over the period of F's surface is
++//            none.
++//=======================================================================
++
++static void FUN_HolesApart(const TopoDS_Shape&                 F,
++                           const NCollection_Sequence<gp_Pnt>& P,
++                           const NCollection_Sequence<double>& T,
++                           TopoDS_Shape&                       W,
++                           NCollection_List<TopoDS_Shape>&     Holes)
++{
++  if (P.IsEmpty() || P.Length() != T.Length() || F.ShapeType() != TopAbs_FACE)
++  {
++    return;
++  }
++  const occ::handle<Geom_Surface> S = BRep_Tool::Surface(TopoDS::Face(F));
++  if (S.IsNull())
++  {
++    return;
++  }
++  // The edges, and in each vertex how many begin and end there.
++  NCollection_Sequence<TopoDS_Edge>                                    anEdges;
++  NCollection_IndexedDataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> aStarts, anEnds;
++  for (TopoDS_Iterator itE(W); itE.More(); itE.Next())
++  {
++    const TopoDS_Edge& E = TopoDS::Edge(itE.Value());
++    TopoDS_Vertex      V1, V2;
++    TopExp::Vertices(E, V1, V2, true);
++    if (V1.IsNull() || V2.IsNull() || (E.Orientation() != TopAbs_FORWARD && E.Orientation() != TopAbs_REVERSED))
++    {
++      return;
++    }
++    anEdges.Append(E);
++    for (const TopoDS_Vertex& V : {V1, V2})
++    {
++      if (!aStarts.Contains(V))
++      {
++        aStarts.Add(V, 0);
++        anEnds.Add(V, 0);
++      }
++    }
++    aStarts.ChangeFromKey(V1)++;
++    anEnds.ChangeFromKey(V2)++;
++  }
++  const auto aTouched = [&](const TopoDS_Vertex& V) {
++    for (int i = 1; i <= P.Length(); i++)
++    {
++      if (BRep_Tool::Pnt(V).Distance(P.Value(i)) <= BRep_Tool::Tolerance(V) + T.Value(i))
++      {
++        return true;
++      }
++    }
++    return false;
++  };
++  // A wire of these edges, first the one that goes farthest from V (as in
++  // FUN_RimsApart).
++  const auto aWireOf = [](const NCollection_Sequence<TopoDS_Edge>& E, const TopoDS_Vertex& V) {
++    int    aFar  = 1;
++    double aDist = -1.;
++    for (int i = 1; i <= E.Length(); i++)
++    {
++      double                        f = 0., l = 0.;
++      const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(E.Value(i), f, l);
++      const double                  d  = aC.IsNull() ? 0. : aC->Value(0.5 * (f + l)).Distance(BRep_Tool::Pnt(V));
++      if (d > aDist)
++      {
++        aDist = d;
++        aFar  = i;
++      }
++    }
++    TopoDS_Wire  aW;
++    BRep_Builder aBB;
++    aBB.MakeWire(aW);
++    for (int i = 0; i < E.Length(); i++)
++    {
++      aBB.Add(aW, E.Value((aFar - 1 + i) % E.Length() + 1));
++    }
++    return aW;
++  };
++  for (int iV = 1; iV <= aStarts.Extent(); iV++)
++  {
++    const TopoDS_Vertex V = TopoDS::Vertex(aStarts.FindKey(iV));
++    if (aStarts(iV) < 2 || aStarts(iV) != anEnds(iV) || !aTouched(V))
++    {
++      continue;
++    }
++    for (int i = 1; i <= anEdges.Length() && aStarts(iV) > 1; i++)
++    {
++      if (!TopExp::FirstVertex(anEdges.Value(i), true).IsSame(V))
++      {
++        continue;
++      }
++      // The way from V along this edge.
++      NCollection_Sequence<int> aWay;
++      gp_XY                     aMove(0., 0.);
++      bool                      isLoop = false;
++      for (int k = i; k > 0 && aWay.Length() < anEdges.Length();)
++      {
++        double                          f = 0., l = 0.;
++        const TopoDS_Edge&              E = anEdges.Value(k);
++        const occ::handle<Geom2d_Curve> C = BRep_Tool::CurveOnSurface(E, TopoDS::Face(F), f, l);
++        if (C.IsNull())
++        {
++          break;
++        }
++        aWay.Append(k);
++        aMove += (C->Value(l).XY() - C->Value(f).XY()) * (E.Orientation() == TopAbs_REVERSED ? -1. : 1.);
++        const TopoDS_Vertex aNext = TopExp::LastVertex(E, true);
++        isLoop                    = aNext.IsSame(V);
++        if (isLoop || aStarts.FindFromKey(aNext) != 1 || anEnds.FindFromKey(aNext) != 1)
++        {
++          break;
++        }
++        k = 0;
++        for (int j = 1; j <= anEdges.Length() && k == 0; j++)
++        {
++          k = TopExp::FirstVertex(anEdges.Value(j), true).IsSame(aNext) ? j : 0;
++        }
++      }
++      if (!isLoop || (S->IsUPeriodic() && std::abs(aMove.X()) > 0.5 * S->UPeriod())
++          || (S->IsVPeriodic() && std::abs(aMove.Y()) > 0.5 * S->VPeriod()))
++      {
++        continue;
++      }
++      NCollection_Sequence<TopoDS_Edge> aLoop, aRest;
++      NCollection_Map<int>              anOwn;
++      for (const int k : aWay)
++      {
++        aLoop.Append(anEdges.Value(k));
++        anOwn.Add(k);
++      }
++      for (int k = 1; k <= anEdges.Length(); k++)
++      {
++        if (!anOwn.Contains(k))
++        {
++          aRest.Append(anEdges.Value(k));
++        }
++      }
++      Holes.Append(aWireOf(aLoop, V));
++      W       = aWireOf(aRest, V);
++      anEdges = aRest;
++      aStarts.ChangeFromIndex(iV)--;
++      anEnds.ChangeFromIndex(iV)--;
++      i = 0;
++    }
++  }
++}
++
++//=======================================================================
+ // function : FUN_RimsApart
+ // purpose  : (W-281) A new wire W of face F that holds the boundary of F and
+ //            the rim of a hole in it, connected in a point where a fillet's
+ //            contact touches that rim (P, with its tolerance in T): two loops
+ //            that touch. The way through such a vertex is not told by the
+@@ -794,11 +952,13 @@
+           }
+           myBuildTool.AddWireEdge(newWire, E);
+         }
+         if (hashds)
+         {
+-          FUN_RimsApart(*this, aFace, myRimTouches, myRimTouchTolerances, newWire, aRims);
++          TopoDS_Iterator(aFace).More()
++            ? FUN_RimsApart(*this, aFace, myRimTouches, myRimTouchTolerances, newWire, aRims)
++            : FUN_HolesApart(aFace, myRimTouches, myRimTouchTolerances, newWire, aRims);
+         }
+       }
+       //----------- IFV
+       if (!isold)
+       {
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -362,10 +362,11 @@
+ //=======================================================================
+ 
+ static void ChFi3d_TouchedRims(TopOpeBRepDS_DataStructure&                         DStr,
+                                const NCollection_List<occ::handle<ChFiDS_Stripe>>& Stripes,
+                                const ChFiDS_Map&                                   EFMap,
++                               const ChFiDS_Map&                                   VFMap,
+                                NCollection_Sequence<gp_Pnt>&                       Points,
+                                NCollection_Sequence<double>&                       Tolerances)
+ {
+   // The index of the point where edge E is cut into two pieces that are both
+   // kept; 0 where there is none.
+@@ -424,10 +425,18 @@
+     }
+     for (const occ::handle<ChFiDS_SurfData>& aSD : aSt->SetOfSurfData()->Sequence())
+     {
+       for (int s = 1; s <= 2; s++)
+       {
++        // (W-483) A contact cut in a new vertex, no vertex of the shape: where it
++        // touches the foot of what stands under the blend (ChFi3d_CoveredCuts).
++        const ChFiDS_CommonPoint& aCut = aSD->Vertex(false, s);
++        if (aCut.IsVertex() && !VFMap.Contains(aCut.Vertex()))
++        {
++          Points.Append(BRep_Tool::Pnt(aCut.Vertex()));
++          Tolerances.Append(BRep_Tool::Tolerance(aCut.Vertex()));
++        }
+         const int iFace = aSD->Index(s);
+         if (iFace <= 0 || aSD->IsOnCurve(s) || DStr.Shape(iFace).ShapeType() != TopAbs_FACE)
+         {
+           continue;
+         }
+@@ -17092,11 +17101,11 @@
+       aTouchedArcs.Clear();
+       ChFi3d_TouchedArcs(DStr, myListStripe, myEFMap, aTouchedLines, aTouchedArcs);
+       // (And those touching a hole's rim, W-281.)
+       NCollection_Sequence<gp_Pnt> aRimTouches;
+       NCollection_Sequence<double> aRimTolerances;
+-      ChFi3d_TouchedRims(DStr, myListStripe, myEFMap, aRimTouches, aRimTolerances);
++      ChFi3d_TouchedRims(DStr, myListStripe, myEFMap, myVFMap, aRimTouches, aRimTolerances);
+       CompleteDS(DStr, myShape);
+       // Update tolerances on vertex to max adjacent edges or
+       // Update tolerances on degenerated edge to max of adjacent vertexes.
+       TopOpeBRepDS_CurveExplorer cex(DStr);
+       for (; cex.More(); cex.Next())
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -40959,10 +40959,566 @@
+     }
+   }
+   return true;
+ }
+ 
++// (W-483) A point of the cuts below: where edge E of what stands under the
++// blend crosses it, at its parameter wE, what stays of E beginning (Tr FORWARD)
++// or ending there; or, E null, where a contact touches the foot of what stands
++// there (V, on the blend's side Side). tO: its section on the line of side 1.
++struct ChFi3d_CoveredNode
++{
++  gp_Pnt             P;
++  gp_Pnt2d           uvS;
++  double             tO = 0.;
++  TopoDS_Edge        E;
++  double             wE = 0.;
++  TopAbs_Orientation Tr = TopAbs_FORWARD;
++  TopoDS_Vertex      V;
++  int                Side = 0;
++  double             Tol  = 0.;
++};
++
++// (W-483) A cut of the blend by the face B between two of these points (their
++// numbers), from parameter f to l of its curves; Along: it runs along the spine
++// where the blend lies on the side of contact 2.
++struct ChFi3d_CoveredCut
++{
++  TopoDS_Face               B;
++  occ::handle<Geom_Curve>   C;
++  occ::handle<Geom2d_Curve> Ps, Pc;
++  double                    f = 0., l = 0., Tol = 0.;
++  int                       N1 = 0, N2 = 0;
++  bool                      Along = true;
++};
++
++//=======================================================================
++// function : ChFi3d_CoveredCuts
++// purpose  : (W-483) What stands in the corner between the ends Va and Vb of
++//            two blends (of a concave edge) that are one analytic surface, Fd
++//            the piece at one of them, where both contacts run on over it on
++//            their faces: a low pin or a rib's stump at a post's foot, lying in
++//            the plate's and the post's face wholly under the blend, higher
++//            than it farther out or not. The faces that stand there are those
++//            along the outlines of both faces from Va to Vb and those reached
++//            from them over the edges that cross the blend between its
++//            contacts. The cuts of the blend by them close a hole in its face:
++//            from one crossing to the next on each face, parted where a contact
++//            touches the foot of what stands there (within tol3d). t0 and t1:
++//            the stretch of Fd's line of side 1 they have to lie in; h0, h1: the
++//            one they do. False where this is not so: a face with no crossing
++//            or more than two, or an edge that touches the blend or meets it at
++//            a vertex or in a contact.
++//=======================================================================
++
++static bool ChFi3d_CoveredCuts(const TopOpeBRepDS_DataStructure&         DStr,
++                               const ChFiDS_Map&                         EFMap,
++                               const TopoDS_Edge&                        SpineEdge,
++                               const TopoDS_Vertex&                      Va,
++                               const TopoDS_Vertex&                      Vb,
++                               const occ::handle<ChFiDS_SurfData>&       Fd,
++                               const double                              t0,
++                               const double                              t1,
++                               const double                              tol3d,
++                               NCollection_Sequence<ChFi3d_CoveredNode>& Nodes,
++                               NCollection_Sequence<ChFi3d_CoveredCut>&  Cuts,
++                               double&                                   h0,
++                               double&                                   h1)
++{
++  Nodes.Clear();
++  Cuts.Clear();
++  const TopoDS_Face                aN[2] = {TopoDS::Face(DStr.Shape(Fd->Index(1))),
++                                            TopoDS::Face(DStr.Shape(Fd->Index(2)))};
++  const occ::handle<Geom_Surface>& S     = DStr.Surface(Fd->Surf()).Surface();
++  const occ::handle<Geom_Curve>&   C1    = DStr.Curve(Fd->Interference(1).LineIndex()).Curve();
++  const occ::handle<Geom2d_Curve>& aPc1  = Fd->Interference(1).PCurveOnSurf();
++  const occ::handle<Geom2d_Curve>& aPc2  = Fd->Interference(2).PCurveOnSurf();
++  double                           ef = 0., el = 0.;
++  occ::handle<Geom_Curve>          aFoot = BRep_Tool::Curve(SpineEdge, ef, el);
++  if (const occ::handle<Geom_TrimmedCurve> aTrim = occ::down_cast<Geom_TrimmedCurve>(aFoot))
++  {
++    aFoot = aTrim->BasisCurve();
++  }
++  if (S.IsNull() || C1.IsNull() || aFoot.IsNull())
++  {
++    return false;
++  }
++  const gp_Pnt2d a = aPc1->Value(t0), b = aPc1->Value(t1);
++  const int      aCoord = ChFi3d_KPartAlongCoord(Fd, 1, a, b);
++  const auto     coord  = [](const gp_Pnt2d& p, const int k) { return k == 1 ? p.X() : p.Y(); };
++  const double   c1 = coord(a, 3 - aCoord), c2 = coord(aPc2->Value(Fd->Interference(2).FirstParameter()), 3 - aCoord);
++  // The section of point P: on the line of side 1, in the period about the stretch.
++  const auto sectionOf = [&](const gp_Pnt& P, double& t) {
++    GeomAPI_ProjectPointOnCurve aPr(P, C1);
++    if (aPr.NbPoints() == 0)
++    {
++      return false;
++    }
++    t = aPr.LowerDistanceParameter();
++    if (C1->IsPeriodic())
++    {
++      const double aMid = 0.5 * (t0 + t1), aHalf = 0.5 * C1->Period();
++      t = ElCLib::InPeriod(t, aMid - aHalf, aMid + aHalf);
++    }
++    return true;
++  };
++  // The point's parameters on S, along the spine in the period of side 1's
++  // p-curve there.
++  const auto inPeriod = [&](gp_Pnt2d& uv, const double t) {
++    for (const int k : {1, 2})
++    {
++      if (k == 1 ? S->IsUPeriodic() : S->IsVPeriodic())
++      {
++        const double T    = k == 1 ? S->UPeriod() : S->VPeriod();
++        const double want = k == aCoord ? coord(aPc1->Value(t), k) : 0.5 * (c1 + c2);
++        const double c    = coord(uv, k) + T * std::round((want - coord(uv, k)) / T);
++        k == 1 ? uv.SetX(c) : uv.SetY(c);
++      }
++    }
++  };
++  const auto contactsOf = [&](const double t, gp_Pnt& P1, gp_Pnt& P2) {
++    gp_Pnt2d p = aPc1->Value(t);
++    P1         = S->Value(p.X(), p.Y());
++    aCoord == 1 ? p.SetY(c2) : p.SetX(c2);
++    P2 = S->Value(p.X(), p.Y());
++  };
++  const auto otherFace = [&](const TopoDS_Edge& E, const TopoDS_Face& F) {
++    TopoDS_Face B;
++    if (EFMap.Contains(E) && EFMap(E).Extent() == 2)
++    {
++      B = TopoDS::Face(EFMap(E).First().IsSame(F) ? EFMap(E).Last() : EFMap(E).First());
++    }
++    return B;
++  };
++  // The outlines of both faces from Va to Vb, and the faces beyond them.
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aFaces;
++  NCollection_Sequence<TopoDS_Edge>                             aFootEdges[2];
++  for (int s = 0; s < 2; s++)
++  {
++    TopoDS_Vertex V = Va;
++    TopoDS_Edge   aLast;
++    for (int n = 0; !V.IsSame(Vb); n++)
++    {
++      TopoDS_Edge   aNext;
++      TopoDS_Vertex aFar;
++      TopoDS_Face   B;
++      for (TopExp_Explorer ex(aN[s], TopAbs_EDGE); ex.More(); ex.Next())
++      {
++        const TopoDS_Edge& E = TopoDS::Edge(ex.Current());
++        TopoDS_Vertex      V1, V2;
++        TopExp::Vertices(E, V1, V2);
++        if (BRep_Tool::Degenerated(E) || BRep_Tool::IsClosed(E, aN[s]) || E.IsSame(aLast)
++            || (!V.IsSame(V1) && !V.IsSame(V2)))
++        {
++          continue;
++        }
++        const TopoDS_Face Bk = otherFace(E, aN[s]);
++        if (!Bk.IsNull() && Bk.IsSame(aN[1 - s]))
++        {
++          continue; // (the edge blended)
++        }
++        if (Bk.IsNull() || !aNext.IsNull())
++        {
++          return false;
++        }
++        aNext = E;
++        aFar  = V.IsSame(V1) ? V2 : V1;
++        B     = Bk;
++      }
++      if (aNext.IsNull() || n > 100)
++      {
++        return false;
++      }
++      aFaces.Add(B);
++      aFootEdges[s].Append(aNext);
++      aLast = aNext;
++      V     = aFar;
++    }
++  }
++  // Where their edges cross the blend, and the faces beyond these.
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> anEdges;
++  for (int i = 1; i <= aFaces.Extent(); i++)
++  {
++    for (TopExp_Explorer ex(aFaces(i), TopAbs_EDGE); ex.More(); ex.Next())
++    {
++      const TopoDS_Edge E = TopoDS::Edge(ex.Current().Oriented(TopAbs_FORWARD));
++      if (BRep_Tool::Degenerated(E) || !EFMap.Contains(E) || anEdges.Contains(E) || containsSameShape(EFMap(E), aN[0])
++          || containsSameShape(EFMap(E), aN[1]))
++      {
++        continue;
++      }
++      anEdges.Add(E);
++      double                        f = 0., l = 0.;
++      const occ::handle<Geom_Curve> C = BRep_Tool::Curve(E, f, l);
++      if (C.IsNull())
++      {
++        return false;
++      }
++      GeomAPI_IntCS anInter(new Geom_TrimmedCurve(C, f, l), S);
++      if (!anInter.IsDone() || anInter.NbSegments() > 0)
++      {
++        return false;
++      }
++      for (int k = 1; k <= anInter.NbPoints(); k++)
++      {
++        ChFi3d_CoveredNode X;
++        double             u = 0., v = 0.;
++        anInter.Parameters(k, u, v, X.wE);
++        X.P = anInter.Point(k);
++        X.uvS.SetCoord(u, v);
++        if (!sectionOf(X.P, X.tO))
++        {
++          return false;
++        }
++        inPeriod(X.uvS, X.tO);
++        const double c = (coord(X.uvS, 3 - aCoord) - c1) / (c2 - c1);
++        gp_Pnt       P1, P2;
++        contactsOf(X.tO, P1, P2);
++        if (X.tO <= t0 || X.tO >= t1 || c < 0. || c > 1.)
++        {
++          continue;
++        }
++        gp_Pnt aP;
++        gp_Vec aD, aDu, aDv;
++        C->D1(X.wE, aP, aD);
++        S->D1(X.uvS.X(), X.uvS.Y(), aP, aDu, aDv);
++        const gp_Vec                aNs = aDu.Crossed(aDv);
++        GeomAPI_ProjectPointOnCurve aCorner(X.P, aFoot);
++        if (X.wE <= f + Precision::PConfusion() || X.wE >= l - Precision::PConfusion()
++            || X.P.Distance(P1) <= 10. * tol3d || X.P.Distance(P2) <= 10. * tol3d
++            || aNs.Magnitude() <= gp::Resolution() || aD.Magnitude() <= gp::Resolution() || aCorner.NbPoints() == 0
++            || std::abs(aD.Normalized().Dot(aNs.Normalized())) <= 1.e-3)
++        {
++          return false;
++        }
++        // (What stays of E lies on the other side of the blend than the corner.)
++        const bool isInto = aD.Dot(aNs) * gp_Vec(X.P, aCorner.NearestPoint()).Dot(aNs) > 0.;
++        X.Tr              = isInto ? TopAbs_REVERSED : TopAbs_FORWARD;
++        X.E               = E;
++        X.Tol             = std::max(tol3d, BRep_Tool::Tolerance(E));
++        Nodes.Append(X);
++        for (NCollection_List<TopoDS_Shape>::Iterator it(EFMap(E)); it.More(); it.Next())
++        {
++          aFaces.Add(it.Value());
++        }
++      }
++    }
++  }
++  const int aNbCrossings = Nodes.Length();
++  // Where a contact touches an outline: the point on the contact's line.
++  NCollection_Sequence<TopoDS_Face> aTouched;
++  for (int s = 0; s < 2; s++)
++  {
++    const occ::handle<Geom_Curve>& CL = DStr.Curve(Fd->Interference(s + 1).LineIndex()).Curve();
++    for (int i = 1; i <= aFootEdges[s].Length(); i++)
++    {
++      const TopoDS_Edge&            E = aFootEdges[s].Value(i);
++      double                        f = 0., l = 0.;
++      const occ::handle<Geom_Curve> C = BRep_Tool::Curve(E, f, l);
++      if (C.IsNull())
++      {
++        return false;
++      }
++      // (How far the edge's point at w lies from the contact's line.)
++      const auto off = [&](const double w) {
++        GeomAPI_ProjectPointOnCurve aPr(C->Value(w), CL);
++        return aPr.NbPoints() > 0 ? aPr.LowerDistance() : RealLast();
++      };
++      const int nb = 64;
++      for (int k = 0; k <= nb; k++)
++      {
++        const double h = (l - f) / nb, w = f + k * h, d = off(w);
++        if ((k > 0 && off(w - h) < d) || (k < nb && off(w + h) <= d))
++        {
++          continue;
++        }
++        // (How fast the edge runs across the blend at w: not at all where it touches,
++        // which gives the point as exactly as ChFi3d_SplitContactAtRims finds it.)
++        const auto across = [&](const double w1, double& aRate) {
++          gp_Pnt aP, P1, P2;
++          gp_Vec aD;
++          double aT = 0.;
++          C->D1(w1, aP, aD);
++          if (!sectionOf(aP, aT))
++          {
++            return false;
++          }
++          contactsOf(aT, P1, P2);
++          aRate = aD.Dot(gp_Vec(P1, P2));
++          return true;
++        };
++        double     lo = std::max(f, w - h), hi = std::min(l, w + h), aRlo = 0., aRhi = 0., aRm = 0.;
++        const bool isTurn = across(lo, aRlo) && across(hi, aRhi) && aRlo * aRhi < 0.;
++        for (int it = 0; it < 100 && isTurn && hi - lo > gp::Resolution(); it++)
++        {
++          const double m = 0.5 * (lo + hi);
++          if (m <= lo || m >= hi || !across(m, aRm))
++          {
++            break;
++          }
++          (aRm * aRlo > 0. ? lo : hi) = m;
++        }
++        const double wT = isTurn ? hi : w, aOff = off(wT);
++        if (aOff > tol3d)
++        {
++          continue;
++        }
++        if (!isTurn)
++        {
++          return false; // (it crosses the contact there, or ends at it)
++        }
++        ChFi3d_CoveredNode          X;
++        GeomAPI_ProjectPointOnCurve aPr(C->Value(wT), CL);
++        X.P = aPr.NearestPoint();
++        if (wT <= f + Precision::PConfusion() || wT >= l - Precision::PConfusion() || off(std::max(f, wT - h)) <= tol3d
++            || off(std::min(l, wT + h)) <= tol3d || !sectionOf(X.P, X.tO))
++        {
++          return false;
++        }
++        X.uvS = aPc1->Value(X.tO);
++        aCoord == 1 ? X.uvS.SetY(s == 0 ? c1 : c2) : X.uvS.SetX(s == 0 ? c1 : c2);
++        X.Side = s + 1;
++        X.Tol  = std::max(tol3d, aOff);
++        BRep_Builder().MakeVertex(X.V, X.P, X.Tol);
++        Nodes.Append(X);
++        aTouched.Append(otherFace(E, aN[s]));
++      }
++    }
++  }
++  // The cuts, face by face, from one crossing to the other, over a seam of the
++  // face where one is crossed.
++  h0 = RealLast();
++  h1 = RealFirst();
++  int aNbTouches = 0;
++  // (What touches a contact may go past it within the tolerance.)
++  double aBand = 0.;
++  if (!aTouched.IsEmpty())
++  {
++    gp_Pnt P1, P2;
++    contactsOf(0.5 * (t0 + t1), P1, P2);
++    aBand = tol3d * std::abs(c2 - c1) / P1.Distance(P2);
++  }
++  for (int i = 1; i <= aFaces.Extent(); i++)
++  {
++    const TopoDS_Face B  = TopoDS::Face(aFaces(i));
++    const TopoDS_Face BF = TopoDS::Face(B.Oriented(TopAbs_FORWARD));
++    int               aEnd[2] = {0, 0}, aSeam = 0, aNb = 0;
++    for (int k = 1; k <= aNbCrossings; k++)
++    {
++      if (!containsSameShape(EFMap(Nodes.Value(k).E), B))
++      {
++        continue;
++      }
++      if (BRep_Tool::IsClosed(Nodes.Value(k).E, BF))
++      {
++        if (aSeam != 0)
++        {
++          return false;
++        }
++        aSeam = k;
++      }
++      else
++      {
++        if (aNb == 2)
++        {
++          return false;
++        }
++        aEnd[aNb++] = k;
++      }
++    }
++    if (aNb != 2)
++    {
++      return false;
++    }
++    // (A cut that touches the face's border there may lie past it by its own error.)
++    const BRepAdaptor_Surface     aBS(BF, false);
++    const BRepTopAdaptor_FClass2d aClass(BF, std::min(aBS.UResolution(tol3d), aBS.VResolution(tol3d)));
++    for (int n = 0; n < (aSeam == 0 ? 1 : 2); n++)
++    {
++      const int                       k1 = aEnd[n], k2 = aSeam == 0 ? aEnd[1] : aSeam;
++      const ChFi3d_CoveredNode&       X1 = Nodes.Value(k1);
++      const ChFi3d_CoveredNode&       X2 = Nodes.Value(k2);
++      double                          f = 0., l = 0.;
++      const occ::handle<Geom2d_Curve> pc = BRep_Tool::CurveOnSurface(X1.E, BF, f, l);
++      ChFi3d_CoveredCut               K;
++      K.Tol = tol3d;
++      if (pc.IsNull()
++          || !ChFi3d_KPartCutCurve(S,
++                                   B,
++                                   X1.P,
++                                   X1.uvS,
++                                   pc->Value(X1.wE),
++                                   X2.P,
++                                   aCoord,
++                                   std::min(c1, c2) - aBand,
++                                   std::max(c1, c2) + aBand,
++                                   tol3d,
++                                   K.C,
++                                   K.Ps,
++                                   K.Pc,
++                                   K.Tol)
++          || K.C.IsNull() || K.Ps.IsNull() || K.Pc.IsNull())
++      {
++        return false;
++      }
++      K.B  = B;
++      K.f  = K.C->FirstParameter();
++      K.l  = K.C->LastParameter();
++      K.N1 = k1;
++      K.N2 = k2;
++      {
++        ChFiDS_FaceInterference FI;
++        FI.SetInterference(0, TopAbs_FORWARD, K.Pc, K.Ps);
++        FI.SetFirstParameter(K.f);
++        FI.SetLastParameter(K.l);
++        ChFi3d_PCurveInFacePeriod(FI, B);
++        K.Pc = FI.PCurveOnFace();
++      }
++      // (On the face and between the contacts all along.)
++      for (int k = 1; k < 32; k++)
++      {
++        const double   t  = K.f + (K.l - K.f) * k / 32.;
++        const gp_Pnt2d uv = K.Ps->Value(t);
++        const double   c  = (coord(uv, 3 - aCoord) - c1) / (c2 - c1);
++        double         tO = 0.;
++        if (aClass.Perform(K.Pc->Value(t)) == TopAbs_OUT || c < -1.e-3 || c > 1. + 1.e-3
++            || !sectionOf(K.C->Value(t), tO))
++        {
++          return false;
++        }
++        h0 = std::min(h0, tO);
++        h1 = std::max(h1, tO);
++      }
++      h0 = std::min(h0, std::min(X1.tO, X2.tO));
++      h1 = std::max(h1, std::max(X1.tO, X2.tO));
++      {
++        // (Which way it runs: B's outside is the blend's side of the cut.)
++        const double   t  = 0.5 * (K.f + K.l);
++        const gp_Pnt2d uv = K.Ps->Value(t), uvB = K.Pc->Value(t);
++        gp_Pnt         P, P1, P2;
++        gp_Vec         aD, aDu, aDv, aBu, aBv, anAlong;
++        double         tO = 0.;
++        K.C->D1(t, P, aD);
++        sectionOf(P, tO);
++        S->D1(uv.X(), uv.Y(), P, aDu, aDv);
++        BRep_Tool::Surface(BF)->D1(uvB.X(), uvB.Y(), P, aBu, aBv);
++        C1->D1(tO, P, anAlong);
++        contactsOf(tO, P1, P2);
++        gp_Vec aNb = aBu.Crossed(aBv);
++        if (B.Orientation() == TopAbs_REVERSED)
++        {
++          aNb.Reverse();
++        }
++        const gp_Vec aNs    = aDu.Crossed(aDv);
++        const double aTurn  = aD.Crossed(aNb).Dot(aNs), aStandard = anAlong.Crossed(gp_Vec(P1, P2)).Dot(aNs);
++        if (aTurn == 0. || aStandard == 0.)
++        {
++          return false;
++        }
++        K.Along = (aTurn > 0.) == (aStandard > 0.);
++      }
++      // (Parted where a contact touches the foot of B.)
++      for (int k = 1; k <= aTouched.Length(); k++)
++      {
++        const int kT = aNbCrossings + k;
++        if (!aTouched.Value(k).IsSame(B))
++        {
++          continue;
++        }
++        GeomAPI_ProjectPointOnCurve aPr(Nodes.Value(kT).P, K.C, K.f, K.l);
++        if (aPr.NbPoints() == 0 || aPr.LowerDistance() > 10. * tol3d)
++        {
++          continue;
++        }
++        const double      t = aPr.LowerDistanceParameter();
++        // (The cut leaves the contact slowly, along it: the vertex takes in where
++        // the two still are one within their tolerances, or the hole's edges cross
++        // the face's outline beside it.)
++        {
++          const ChFi3d_CoveredNode&      XT  = Nodes.Value(kT);
++          const occ::handle<Geom_Curve>& CL  = DStr.Curve(Fd->Interference(XT.Side).LineIndex()).Curve();
++          const double                   aBy = XT.P.Distance(K.C->Value(t)) + 10. * Precision::Confusion();
++          double                         aRoom = XT.Tol;
++          for (const double tE : {K.f, K.l})
++          {
++            double a1 = t, b1 = tE;
++            for (int it = 0; it < 60; it++)
++            {
++              const double                m = 0.5 * (a1 + b1);
++              GeomAPI_ProjectPointOnCurve aPrL(K.C->Value(m), CL);
++              (aPrL.NbPoints() > 0 && aPrL.LowerDistance() <= aBy ? a1 : b1) = m;
++            }
++            aRoom = std::max(aRoom, XT.P.Distance(K.C->Value(b1)));
++          }
++          if (aRoom > 100. * tol3d || aRoom > 0.25 * XT.P.Distance(X1.P) || aRoom > 0.25 * XT.P.Distance(X2.P))
++          {
++            return false;
++          }
++          Nodes.ChangeValue(kT).Tol = aRoom;
++          BRep_Builder().UpdateVertex(XT.V, aRoom);
++        }
++        ChFi3d_CoveredCut K1 = K;
++        K1.l                 = t;
++        K1.N2                = kT;
++        K1.C                 = occ::down_cast<Geom_Curve>(K.C->Copy());
++        K.f                  = t;
++        K.N1                 = kT;
++        Nodes.ChangeValue(kT).Tol = std::max(Nodes.Value(kT).Tol, aPr.LowerDistance());
++        Cuts.Append(K1);
++        aNbTouches++;
++      }
++      Cuts.Append(K);
++    }
++  }
++  return !Cuts.IsEmpty() && aNbTouches == aTouched.Length() && h0 > t0 && h1 < t1;
++}
++
++// (W-483) The cuts of ChFi3d_CoveredCuts put into the data structure: a hole in
++// the face of piece Fd's surface, an edge of each face that cuts it, and what
++// stays of the edges crossed. (Written like ChFi3d_FilDS's for a side of a piece
++// that such a face cuts, on side 1.)
++static void ChFi3d_CoveredCutsInDS(TopOpeBRepDS_DataStructure&                     DStr,
++                                   const occ::handle<ChFiDS_SurfData>&             Fd,
++                                   const NCollection_Sequence<ChFi3d_CoveredNode>& Nodes,
++                                   const NCollection_Sequence<ChFi3d_CoveredCut>&  Cuts)
++{
++  NCollection_Array1<int> anIndex(1, Nodes.Length());
++  for (int k = 1; k <= Nodes.Length(); k++)
++  {
++    const ChFi3d_CoveredNode& X = Nodes.Value(k);
++    anIndex(k) = X.E.IsNull() ? DStr.AddShape(X.V) : DStr.AddPoint(TopOpeBRepDS_Point(X.P, X.Tol));
++    if (!X.E.IsNull())
++    {
++      const int IE = DStr.AddShape(X.E);
++      DStr.ChangeShapeInterferences(IE).Append(ChFi3d_FilPointInDS(X.Tr, IE, anIndex(k), X.wE, false));
++    }
++  }
++  const ChFiDS_FaceInterference& F1    = Fd->Interference(1);
++  const TopAbs_Orientation       aSide = DStr.Shape(Fd->Index(1)).Orientation();
++  const TopAbs_Orientation       anOnS =
++    TopAbs::Compose(TopAbs::Reverse(F1.Transition()), TopAbs::Compose(aSide, Fd->Orientation()));
++  for (int k = 1; k <= Cuts.Length(); k++)
++  {
++    const ChFi3d_CoveredCut& K    = Cuts.Value(k);
++    TopAbs_Orientation       aOnB = TopAbs::Compose(F1.Transition(), TopAbs::Compose(aSide, K.B.Orientation()));
++    TopAbs_Orientation       aOnS = anOnS;
++    if (!K.Along)
++    {
++      aOnB = TopAbs::Reverse(aOnB);
++      aOnS = TopAbs::Reverse(aOnS);
++    }
++    const int IB = DStr.AddShape(K.B);
++    const int ic = DStr.AddCurve(TopOpeBRepDS_Curve(K.C, K.Tol));
++    DStr.ChangeCurveInterferences(ic).Append(
++      ChFi3d_FilPointInDS(TopAbs_FORWARD, ic, anIndex(K.N1), K.f, Nodes.Value(K.N1).E.IsNull()));
++    DStr.ChangeCurveInterferences(ic).Append(
++      ChFi3d_FilPointInDS(TopAbs_REVERSED, ic, anIndex(K.N2), K.l, Nodes.Value(K.N2).E.IsNull()));
++    DStr.ChangeSurfaceInterferences(Fd->Surf()).Append(ChFi3d_FilCurveInDS(ic, Fd->Surf(), K.Ps, aOnS));
++    DStr.ChangeShapeInterferences(IB).Append(ChFi3d_FilCurveInDS(ic, IB, K.Pc, aOnB));
++  }
++}
++
+ //=======================================================================
+ // function : ChFi3d_JoinAcrossNotches
+ // purpose  : Two ends of analytic blends (of two stripes, or the two ends
+ //            of one) whose contacts on one face lie on one line and whose
+ //            other contacts end on edges of two faces of one surface,
+@@ -41358,10 +41914,520 @@
+       }
+     }
+     return E;
+   };
+ 
++  // (W-483) The two ends of blends of a concave edge (of one stripe or two) that
++  // are one analytic surface, both contacts running on over what stands between
++  // them, a low pin at a post's foot that lies wholly under the blend or just
++  // touches a contact: neither contact ends on an edge there, and the corners at
++  // the ends' vertices, each with one blend alone, failed. A's end piece runs on
++  // over the gap up to a section of B's end piece past the hole that what stands
++  // there cuts in its face (ChFi3d_CoveredCuts), where the two ends meet.
++  // aHoles: how far such holes reach into the pieces that have run on so.
++  struct CoveredHole
++  {
++    occ::handle<ChFiDS_SurfData> SD;
++    double                       t;
++  };
++  NCollection_Sequence<CoveredHole> aHoles;
++  const auto joinOverCovered = [&](const occ::handle<ChFiDS_Stripe>& SA, const bool aFirst, const TopoDS_Vertex& Va) {
++    // The analytic piece at a stripe's end, the walks past the end (one, or two
++    // that part at a seam) dropped, their number in Dropped.
++    const auto coveredEnd = [&](const occ::handle<ChFiDS_Stripe>& S, const bool isFirst, int& Dropped) {
++      const NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSq = S->SetOfSurfData()->Sequence();
++      const int                                                 n   = aSq.Length();
++      occ::handle<ChFiDS_SurfData>                              P;
++      const double aHair = 1.e-3 * (S->Spine()->LastParameter(S->Spine()->NbEdges()) - S->Spine()->FirstParameter(1));
++      Dropped            = 0;
++      for (int i = 1; i <= n && P.IsNull(); i++)
++      {
++        const occ::handle<ChFiDS_SurfData>& X = aSq.Value(isFirst ? i : n + 1 - i);
++        if (analytic(X))
++        {
++          P = X;
++        }
++        else if (isFirst ? X->LastSpineParam() <= S->Spine()->FirstParameter(1) + aHair
++                         : X->FirstSpineParam() >= S->Spine()->LastParameter(S->Spine()->NbEdges()) - aHair)
++        {
++          Dropped++;
++        }
++        else
++        {
++          return occ::handle<ChFiDS_SurfData>();
++        }
++      }
++      if (P.IsNull() || !analytic(P) || !aConcave(S->Spine()->Edges(isFirst ? 1 : S->Spine()->NbEdges())))
++      {
++        return occ::handle<ChFiDS_SurfData>();
++      }
++      for (int s = 1; s <= 2; s++)
++      {
++        const ChFiDS_CommonPoint& CP = P->Vertex(isFirst, s);
++        if (CP.IsVertex() || (CP.IsOnArc() && !BRep_Tool::IsClosed(CP.Arc(), TopoDS::Face(DStr.Shape(P->Index(s))))))
++        {
++          return occ::handle<ChFiDS_SurfData>();
++        }
++      }
++      return P;
++    };
++    int                          aDroppedA = 0;
++    occ::handle<ChFiDS_SurfData> FdA       = coveredEnd(SA, aFirst, aDroppedA);
++    if (FdA.IsNull() || nbEndsAt(Va) != 1 || isDropped(SA))
++    {
++      return false;
++    }
++    // Where the piece SD at a stripe's end ends on its line of side s: at the
++    // spine's end, where it was carried on past that (over a seam there).
++    const auto endOn = [&](const occ::handle<ChFiDS_Stripe>& S, const occ::handle<ChFiDS_SurfData>& SD,
++                           const bool isFirst, const int s) {
++      const occ::handle<ChFiDS_Spine>& Sp   = S->Spine();
++      const double                     anE  = SD->Interference(s).Parameter(isFirst);
++      const double                     W    = isFirst ? Sp->FirstParameter(1) : Sp->LastParameter(Sp->NbEdges());
++      double                           t    = 0.;
++      const bool isPast = isFirst ? SD->FirstSpineParam() < W && SD->LastSpineParam() > W
++                                  : SD->LastSpineParam() > W && SD->FirstSpineParam() < W;
++      if (isPast && ChFi3d_KPartLineParam(DStr, SD, s, Sp->Value(W), t)
++          && t > std::min(anE, SD->Interference(s).Parameter(!isFirst))
++          && t < std::max(anE, SD->Interference(s).Parameter(!isFirst)))
++      {
++        return t;
++      }
++      return anE;
++    };
++    const occ::handle<ChFiDS_Spine>& spA = SA->Spine();
++    std::size_t                      iB  = 0;
++    for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itB(Stripes); itB.More(); itB.Next())
++    {
++      iB++;
++      const occ::handle<ChFiDS_Stripe>& SB  = itB.Value();
++      const occ::handle<ChFiDS_Spine>&  spB = SB->Spine();
++      if (spB.IsNull() || spB->IsPeriodic() || SB->SetOfSurfData().IsNull() || SB->SetOfSurfData()->IsEmpty()
++          || isDropped(SB))
++      {
++        continue;
++      }
++      for (const bool bFirst : {true, false})
++      {
++        const TopoDS_Vertex& Vb = bFirst ? anEndVertices[iB - 1].first : anEndVertices[iB - 1].second;
++        if ((SB == SA && bFirst == aFirst) || joined(SB, bFirst) || spB->Status(bFirst) == ChFiDS_FreeBoundary
++            || spB->Status(bFirst) == ChFiDS_Closed || Va.IsSame(Vb) || nbEndsAt(Vb) != 1)
++        {
++          continue;
++        }
++        int                          aDroppedB = 0;
++        occ::handle<ChFiDS_SurfData> FdB       = coveredEnd(SB, bFirst, aDroppedB);
++        if (FdB.IsNull() || FdA->Index(1) == FdA->Index(2)
++            || !((FdB->Index(1) == FdA->Index(1) && FdB->Index(2) == FdA->Index(2))
++                 || (FdB->Index(1) == FdA->Index(2) && FdB->Index(2) == FdA->Index(1))))
++        {
++          continue;
++        }
++        const bool aSameSides = FdB->Index(1) == FdA->Index(1);
++        const auto onB        = [&](const int s) { return aSameSides ? s : 3 - s; };
++        const auto lineOf     = [&](const occ::handle<ChFiDS_SurfData>& SD, const int s) {
++          return DStr.Curve(SD->Interference(s).LineIndex()).Curve();
++        };
++        const double aSign = aFirst ? -1. : 1.; // (the gap lies this way on A's lines)
++        // The parameter on A's line of side s of a point of B's, at the end of A's
++        // piece or past it.
++        const auto pastA = [&](const int s, const gp_Pnt& P, double& t) {
++          if (!ChFi3d_KPartLineParam(DStr, FdA, s, P, t) || lineOf(FdA, s)->Value(t).Distance(P) > 10. * tol3d)
++          {
++            return false;
++          }
++          const double tA = endOn(SA, FdA, aFirst, s);
++          if (lineOf(FdA, s)->IsPeriodic())
++          {
++            const double T = lineOf(FdA, s)->Period(), aHair = 1.e-6 * T;
++            t = tA + aSign * ElCLib::InPeriod(aSign * (t - tA), -aHair, T - aHair);
++          }
++          return true;
++        };
++        // How far into a piece the gap may reach: to the middle, or, where the two
++        // ends are those of one piece, to a quarter of it at B's end; a hole at the
++        // piece's other end left out.
++        const auto inPiece = [&](const occ::handle<ChFiDS_SurfData>& SD, const bool isFirst, const double aPart) {
++          double aFar = SD->Interference(1).Parameter(!isFirst);
++          for (const CoveredHole& H : aHoles)
++          {
++            if (H.SD == SD && (isFirst ? H.t < aFar : H.t > aFar))
++            {
++              aFar = H.t;
++            }
++          }
++          const double anEnd = endOn(SD == FdA ? SA : SB, SD, isFirst, 1);
++          return anEnd + aPart * (aFar - anEnd);
++        };
++        double       t[2] = {0., 0.}, tQ = 0.;
++        const double tInB = inPiece(FdB, bFirst, FdB == FdA ? 0.25 : 0.5), tInA = inPiece(FdA, aFirst, 0.5);
++        // (Side 1 of B's piece, on A's line of that side.)
++        const int s1 = onB(1);
++        if (!pastA(1, lineOf(FdB, onB(1))->Value(endOn(SB, FdB, bFirst, onB(1))), t[0])
++            || !pastA(2, lineOf(FdB, onB(2))->Value(endOn(SB, FdB, bFirst, onB(2))), t[1])
++            || !pastA(s1, lineOf(FdB, 1)->Value(tInB), tQ))
++        {
++          continue;
++        }
++        if (s1 == 2)
++        {
++          // (The same section on side 1.)
++          double         tOn1 = 0.;
++          const gp_Pnt2d uv   = FdA->Interference(2).PCurveOnSurf()->Value(tQ);
++          const gp_Pnt   aOn2 = DStr.Surface(FdA->Surf()).Surface()->Value(uv.X(), uv.Y());
++          GeomAPI_ProjectPointOnCurve aPr(aOn2, lineOf(FdA, 1));
++          if (aPr.NbPoints() == 0 || !pastA(1, aPr.NearestPoint(), tOn1))
++          {
++            continue;
++          }
++          tQ = tOn1;
++        }
++        const double tA0 = endOn(SA, FdA, aFirst, 1);
++        if (aSign * (tQ - t[0]) <= 0.
++            || (lineOf(FdA, 1)->IsPeriodic() && aSign * (tQ - tInA) >= lineOf(FdA, 1)->Period()))
++        {
++          continue;
++        }
++        NCollection_Sequence<ChFi3d_CoveredNode> aNodes;
++        NCollection_Sequence<ChFi3d_CoveredCut>  aCuts;
++        double                                   h0 = 0., h1 = 0.;
++        bool                                     isCovered = false;
++        try
++        {
++          OCC_CATCH_SIGNALS
++          isCovered = ChFi3d_CoveredCuts(DStr,
++                                         EFMap,
++                                         spA->Edges(aFirst ? 1 : spA->NbEdges()),
++                                         Va,
++                                         Vb,
++                                         FdA,
++                                         std::min(tInA, tQ),
++                                         std::max(tInA, tQ),
++                                         tol3d,
++                                         aNodes,
++                                         aCuts,
++                                         h0,
++                                         h1);
++        }
++        catch (Standard_Failure const& anException)
++        {
++          // (OCCT reports that a cut cannot be computed: the ends are not joined.)
++          if (!ChFi3d_IsComputationFailure(anException))
++          {
++            throw;
++          }
++        }
++        if (!isCovered)
++        {
++          continue;
++        }
++        // The section where they meet: past B's end and the hole, by the blend's
++        // width or half way to where B's piece ends for this.
++        const double anEnd  = aSign > 0. ? std::max(h1, t[0]) : std::min(h0, t[0]);
++        const double aWidth = FdA->Vertex(aFirst, 1).Point().Distance(FdA->Vertex(aFirst, 2).Point());
++        gp_Pnt       P;
++        gp_Vec       V;
++        lineOf(FdA, 1)->D1(anEnd, P, V);
++        const double tM = anEnd + aSign * std::min(0.5 * std::abs(tQ - anEnd), aWidth / V.Magnitude());
++        double       tMB = 0., WM = 0., WE = 0.;
++        if (!ChFi3d_KPartLineParam(DStr, FdB, s1, lineOf(FdA, 1)->Value(tM), tMB))
++        {
++          continue;
++        }
++        // (Searched from a hair inside B's piece first: at the ends of one that goes
++        // all round, the line's parameter may be taken a period off.)
++        bool         isOnB = false;
++        const double aHair = 1.e-3 * (FdB->LastSpineParam() - FdB->FirstSpineParam());
++        for (const double h : {aHair, 0.})
++        {
++          double tW = 0.;
++          isOnB     = isOnB
++                  || (ChFi3d_KPartSpineParamOf(DStr, spB, FdB, s1, tMB, FdB->FirstSpineParam() + h,
++                                               FdB->LastSpineParam() - h, WM)
++                      && ChFi3d_KPartLineParam(DStr, FdB, s1, spB->Value(WM), tW)
++                      && lineOf(FdB, s1)->Value(tW).Distance(lineOf(FdB, s1)->Value(tMB)) <= 10. * tol3d);
++        }
++        if (!isOnB)
++        {
++          continue;
++        }
++        // (That section on A's spine, which runs on straight past its end: over a
++        // closed line in shorter searches, as in the join over a notch.)
++        const double WA = aFirst ? std::max(FdA->FirstSpineParam(), spA->FirstParameter(1))
++                                 : std::min(FdA->LastSpineParam(), spA->LastParameter(spA->NbEdges()));
++        // (A's line over the gap alone, so that a parameter on a closed line is taken
++        // in the period about the gap's middle, not about that of A's piece.)
++        const occ::handle<ChFiDS_SurfData> aGap = new ChFiDS_SurfData();
++        aGap->Copy(FdA);
++        aGap->ChangeInterference(1).SetParameter(tM, aFirst);
++        aGap->ChangeInterference(1).SetParameter(tA0, !aFirst);
++        double aLen   = 3. * std::abs(tM - tA0) * V.Magnitude() + 10. * tol3d;
++        bool   aFound = false;
++        // (Round a circle, a spine that runs on round it, as ChFi3d_KPartSpineRound's:
++        // the sections square to the straight one cut the two contacts at two places
++        // round the axis, the farther past the end the more. Its parameters are those
++        // of A's up to the end and the rim's arc length beyond.)
++        occ::handle<ChFiDS_Spine> spG = spA;
++        const BRepAdaptor_Curve   aRim(spA->Edges(aFirst ? 1 : spA->NbEdges()));
++        const GeomAdaptor_Curve   aLine1(lineOf(FdA, 1)), aLine2(lineOf(FdA, 2));
++        if (aRim.GetType() == GeomAbs_Circle && aLine1.GetType() == GeomAbs_Circle && aLine2.GetType() == GeomAbs_Circle
++            && aRim.Circle().Axis().IsCoaxial(aLine1.Circle().Axis(), Precision::Angular(), Precision::Confusion())
++            && aRim.Circle().Axis().IsCoaxial(aLine2.Circle().Axis(), Precision::Angular(), Precision::Confusion()))
++        {
++          occ::handle<ChFiDS_Spine> aRound;
++          if (occ::down_cast<ChFiDS_ChamfSpine>(spA).IsNull())
++          {
++            aRound = new ChFiDS_FilSpine();
++          }
++          else
++          {
++            aRound = new ChFiDS_ChamfSpine();
++          }
++          for (int i = 1; i <= spA->NbEdges(); i++)
++          {
++            aRound->SetEdges(spA->Edges(i));
++          }
++          aRound->Load();
++          double     tW = 0.;
++          const auto isAt = [&](const double W, const double t) {
++            return ChFi3d_KPartLineParam(DStr, aGap, 1, aRound->Value(W), tW)
++                   && lineOf(FdA, 1)->Value(tW).Distance(lineOf(FdA, 1)->Value(t)) <= tol3d;
++          };
++          const double aW = WA + aSign * aRim.Circle().Radius() * std::abs(tM - tA0);
++          if (isAt(WA, tA0) && isAt(aW, tM))
++          {
++            spG    = aRound;
++            WE     = aW;
++            aFound = true;
++          }
++        }
++        for (int k = 0; k < 4 && !aFound; k++, aLen *= 0.5)
++        {
++          aFound = ChFi3d_KPartSpineParamOf(DStr, spA, aGap, 1, tM, WA, WA + aSign * aLen, WE);
++        }
++        if (!aFound)
++        {
++          continue;
++        }
++        // One face all round would be closed on itself with no seam: where both
++        // ends are on one surface, A's half of its piece goes on a copy of it.
++        if (FdA->Surf() == FdB->Surf())
++        {
++          // (By the spine: on a piece that goes nearly all round, the section
++          // through its middle goes through its two ends too.)
++          // (Its middle, what was carried on past the end left out.)
++          const double aMid = 0.5 * (WA + (aFirst ? FdA->LastSpineParam() : FdA->FirstSpineParam()));
++          const occ::handle<ChFiDS_SurfData> aTry = new ChFiDS_SurfData();
++          aTry->Copy(FdA);
++          const int aCopy = ChFi3d_SplitPieceAtSection(DStr, spA, aTry, aMid, false).IsNull()
++                              ? 0
++                              : copiedSurface(FdA->Surf(), FdA->Surf());
++          if (aCopy == 0)
++          {
++            continue;
++          }
++          const occ::handle<ChFiDS_SurfData> aWas  = FdA;
++          const occ::handle<ChFiDS_SurfData> aHalf = ChFi3d_KPartOuterHalf(DStr, SA, FdA, aFirst, aMid);
++          if (FdB == aWas)
++          {
++            const NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSq = SA->SetOfSurfData()->Sequence();
++            for (int i = 1; i <= aSq.Length(); i++)
++            {
++              if (aSq.Value(i) == aHalf)
++              {
++                FdB = aSq.Value(aFirst ? i + 1 : i - 1);
++                break;
++              }
++            }
++          }
++          FdA = aHalf;
++          FdA->ChangeSurf(aCopy);
++        }
++        // B's end piece cut back to that section.
++        const occ::handle<ChFiDS_SurfData> aRest = ChFi3d_SplitPieceAtSection(DStr, spB, FdB, WM, false);
++        if (aRest.IsNull())
++        {
++          throw StdFail_NotDone("JoinAcrossNotches : the piece past what stands under the blend is not split");
++        }
++        if (bFirst)
++        {
++          NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSq = SB->ChangeSetOfSurfData()->ChangeSequence();
++          for (int i = 1; i <= aSq.Length(); i++)
++          {
++            if (aSq.Value(i) == FdB)
++            {
++              aSq.ChangeValue(i) = aRest;
++            }
++          }
++          FdB = aRest;
++        }
++        // The walks past the ends taken out, the last ones first.
++        for (const bool aLast : {true, false})
++        {
++          for (int k = 0; k < 2; k++)
++          {
++            for (int i = k == 0 ? aDroppedA : aDroppedB; i > 0 && (k == 0 ? aFirst : bFirst) != aLast; i--)
++            {
++              NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSq =
++                (k == 0 ? SA : SB)->ChangeSetOfSurfData()->ChangeSequence();
++              aSq.Remove(aLast ? aSq.Length() : 1);
++            }
++          }
++        }
++        // A's end piece runs on up to it.
++        for (int s = 1; s <= 2; s++)
++        {
++          const gp_Pnt aP  = FdB->Vertex(bFirst, onB(s)).Point();
++          double       tE = 0.;
++          if (!pastA(s, aP, tE))
++          {
++            throw StdFail_NotDone("JoinAcrossNotches : the contacts over what stands there are not one line");
++          }
++          FdA->ChangeInterference(s).SetParameter(tE, aFirst);
++          ChFiDS_CommonPoint& CP     = FdA->ChangeVertex(aFirst, s);
++          const double        aParam = CP.Parameter();
++          CP.Reset();
++          CP.SetPoint(aP);
++          CP.SetParameter(aParam);
++        }
++        aFirst ? FdA->FirstSpineParam(WE) : FdA->LastSpineParam(WE);
++        aHoles.Append(CoveredHole{FdA, aFirst ? h1 : h0});
++        ChFi3d_CoveredCutsInDS(DStr, FdA, aNodes, aCuts);
++        // Cut where a contact touches what stands there, at the vertex of its foot
++        // there, and where one crosses its own face's seam (as in the join below).
++        NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSeqA = SA->ChangeSetOfSurfData()->ChangeSequence();
++        for (int k = 1; k <= aNodes.Length(); k++)
++        {
++          const ChFi3d_CoveredNode& X = aNodes.Value(k);
++          for (int i = 1; i <= aSeqA.Length() && X.E.IsNull(); i++)
++          {
++            const occ::handle<ChFiDS_SurfData> D  = aSeqA.Value(i);
++            const ChFiDS_FaceInterference&     F1 = D->Interference(1);
++            double                             Ws = 0.;
++            if (D->Surf() != FdA->Surf() || X.tO <= F1.FirstParameter() || X.tO >= F1.LastParameter()
++                || !ChFi3d_KPartSpineParamOf(DStr, spG, D, 1, X.tO, D->FirstSpineParam(), D->LastSpineParam(), Ws))
++            {
++              continue;
++            }
++            double                             tTouch = 0.;
++            const bool                         isOn   = ChFi3d_KPartLineParam(DStr, D, X.Side, X.P, tTouch);
++            const occ::handle<ChFiDS_SurfData> aNext  = ChFi3d_SplitPieceAtSection(DStr, spG, D, Ws, false);
++            if (!isOn || aNext.IsNull())
++            {
++              throw StdFail_NotDone("JoinAcrossNotches : the blend is not split where its contact touches a foot");
++            }
++            aSeqA.InsertAfter(i, aNext);
++            for (const bool isEnd : {true, false})
++            {
++              // (At the point itself: the spine runs on straight past its end, and the
++              // plane square to it there cuts the line a little beside it.)
++              const occ::handle<ChFiDS_SurfData>& Y  = isEnd ? D : aNext;
++              Y->ChangeInterference(X.Side).SetParameter(tTouch, !isEnd);
++              ChFiDS_CommonPoint& CP = Y->ChangeVertex(!isEnd, X.Side);
++              CP.Reset();
++              CP.SetVertex(X.V);
++              CP.SetPoint(X.P);
++              CP.SetTolerance(X.Tol);
++            }
++            break;
++          }
++        }
++        for (int s = 1; s <= 2; s++)
++        {
++          for (int i = 1; i <= aSeqA.Length(); i++)
++          {
++            const occ::handle<ChFiDS_SurfData> D  = aSeqA.Value(i);
++            const ChFiDS_FaceInterference&     FD = D->Interference(s);
++            if (D->Surf() != FdA->Surf() || D->SeamCrossingSide() == s)
++            {
++              continue;
++            }
++            // (In parts of the piece: a point on the seam tells before from behind
++            // only up to half way round the spine from it.)
++            double     Ws       = 0.;
++            bool       isAtSeam = false;
++            const auto partAt   = [&D](const double aPart) {
++              return D->FirstSpineParam() + aPart * (D->LastSpineParam() - D->FirstSpineParam());
++            };
++            for (int n = 1; n <= 4 && !isAtSeam; n++)
++            {
++              for (int k = 0; k < n && !isAtSeam; k++)
++              {
++                isAtSeam = ChFi3d_KPartSeamSection(DStr, spG, D, s, FD.FirstParameter(), FD.LastParameter(),
++                                                   partAt(double(k) / n), partAt(double(k + 1) / n), Ws);
++              }
++            }
++            if (isAtSeam)
++            {
++              const occ::handle<ChFiDS_SurfData> aNext = ChFi3d_SplitPieceAtSection(DStr, spG, D, Ws, false);
++              if (!aNext.IsNull())
++              {
++                aSeqA.InsertAfter(i, aNext);
++              }
++            }
++            ChFi3d_PCurveInFacePeriod(D->ChangeInterference(s), TopoDS::Face(DStr.Shape(D->Index(s))));
++          }
++        }
++        // The section where they meet, its points shared by both ends, its edge
++        // from B's point of side 1 to that of side 2 (as in the join below).
++        for (int s = 1; s <= 2; s++)
++        {
++          const int I = ChFi3d_IndexPointInDS(FdB->Vertex(bFirst, onB(s)), DStr);
++          SB->SetIndexPoint(I, bFirst, onB(s));
++          SA->SetIndexPoint(I, aFirst, s);
++        }
++        const occ::handle<ChFiDS_SurfData>& GA = aFirst ? aSeqA.First() : aSeqA.Last();
++        const auto uvAt = [](const occ::handle<ChFiDS_SurfData>& SD, const int s, const bool isFirst) {
++          return SD->Interference(s).PCurveOnSurf()->Value(SD->Interference(s).Parameter(isFirst));
++        };
++        occ::handle<Geom_Curve>   C3d;
++        occ::handle<Geom2d_Curve> PcB, PcA;
++        double                    Pardeb = 0., Parfin = 0., tolreached = tol3d, tolA = tol3d;
++        ChFi3d_ComputeArete(FdB->Vertex(bFirst, 1),
++                            uvAt(FdB, 1, bFirst),
++                            FdB->Vertex(bFirst, 2),
++                            uvAt(FdB, 2, bFirst),
++                            DStr.Surface(FdB->Surf()).Surface(),
++                            C3d,
++                            PcB,
++                            Pardeb,
++                            Parfin,
++                            tol3d,
++                            tol2d,
++                            tolreached,
++                            0);
++        ChFi3d_ComputePCurv(C3d,
++                            uvAt(GA, onB(1), aFirst),
++                            uvAt(GA, onB(2), aFirst),
++                            PcA,
++                            DStr.Surface(GA->Surf()).Surface(),
++                            Pardeb,
++                            Parfin,
++                            tol3d,
++                            tolA);
++        const int Ic = DStr.AddCurve(TopOpeBRepDS_Curve(C3d, std::max(tolreached, tolA)));
++        SB->SetCurve(Ic, bFirst);
++        SB->SetParameters(bFirst, Pardeb, Parfin);
++        SB->ChangePCurve(bFirst) = PcB;
++        SA->SetCurve(Ic, aFirst);
++        SA->SetParameters(aFirst, Pardeb, Parfin);
++        SA->ChangePCurve(aFirst) = PcA;
++        if (!aSameSides)
++        {
++          aFirst ? SA->FirstPCurveOrientation(TopAbs_REVERSED) : SA->LastPCurveOrientation(TopAbs_REVERSED);
++        }
++        spA->SetStatus(ChFiDS_FreeBoundary, aFirst);
++        spB->SetStatus(ChFiDS_FreeBoundary, bFirst);
++        aJoined[aFirst ? 0 : 1].Append(SA);
++        aJoined[bFirst ? 0 : 1].Append(SB);
++        aLinks.Append(std::make_pair(StripeEnd{SA, aFirst}, StripeEnd{SB, bFirst}));
++        return true;
++      }
++    }
++    return false;
++  };
++
+   std::size_t iA = 0; // (SA's place in the stripes' order, from 1)
+   for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itA(Stripes); itA.More(); itA.Next())
+   {
+     iA++;
+     const occ::handle<ChFiDS_Stripe>& SA  = itA.Value();
+@@ -41384,10 +42450,14 @@
+       const bool aFirst = ea == 0;
+       if (joined(SA, aFirst) || spA->Status(aFirst) == ChFiDS_FreeBoundary || spA->Status(aFirst) == ChFiDS_Closed)
+       {
+         continue;
+       }
++      if (joinOverCovered(SA, aFirst, aFirst ? anEndVertices[iA - 1].first : anEndVertices[iA - 1].second))
++      {
++        continue;
++      }
+       bool                         aDroppedA = false;
+       occ::handle<ChFiDS_SurfData> FdA       = endPiece(SA, aFirst, aDroppedA);
+       if (!analytic(FdA))
+       {
+         continue;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
+@@ -1364,10 +1364,145 @@
+   }
+   return 0;
+ }
+ 
+ //=======================================================================
++// function : HatchCutBySeamOnly
++// purpose  : (W-483) Whether the hatching iH of a contact is cut by nothing but
++//            its face's own seam. (What stands higher than the blend cuts the
++//            contact it stands before.)
++//=======================================================================
++
++static bool HatchCutBySeamOnly(const Geom2dHatch_Hatcher&                                      H,
++                               const int                                                       iH,
++                               const NCollection_DataMap<int, occ::handle<Adaptor2d_Curve2d>>& M)
++{
++  for (int i = 1; i <= H.NbDomains(iH); i++)
++  {
++    const HatchGen_Domain& aDom = H.Domain(iH, i);
++    for (const bool isFirst : {true, false})
++    {
++      if (!(isFirst ? aDom.HasFirstPoint() : aDom.HasSecondPoint()))
++      {
++        continue;
++      }
++      const HatchGen_PointOnHatching& aPH    = isFirst ? aDom.FirstPoint() : aDom.SecondPoint();
++      bool                            isSeam = false;
++      for (int k = 1; k <= aPH.NbPoints() && !isSeam; k++)
++      {
++        const occ::handle<Adaptor2d_Curve2d>*  aBound = M.Seek(aPH.Point(k).Index());
++        const occ::handle<BRepAdaptor_Curve2d> aBc =
++          aBound == nullptr ? occ::handle<BRepAdaptor_Curve2d>() : occ::down_cast<BRepAdaptor_Curve2d>(*aBound);
++        isSeam = !aBc.IsNull() && BRep_Tool::IsClosed(aBc->Edge(), aBc->Face());
++      }
++      if (!isSeam)
++      {
++        return false;
++      }
++    }
++  }
++  return H.NbDomains(iH) > 0;
++}
++
++//=======================================================================
++// function : HatchPastTouch
++// purpose  : (W-483) A closed tangency line (a contact circle) that touches the
++//            foot of what stands on its face, from the side of the edge blended:
++//            a low pin at a post's foot, its far side just as far out as the
++//            blend. The hatching ended the line's domain at that point and lost
++//            what comes after it. The line is whole there, as beside a hole it
++//            touches (HatchPastGrazedEdges): the circle moved off the edge
++//            touched, away from the edge Es blended, lies inside the face all
++//            round, and the hatching iH of H is replaced by that one. Returns 1
++//            then, else 0.
++//=======================================================================
++
++static int HatchPastTouch(Geom2dHatch_Hatcher&                                            H,
++                          int&                                                            iH,
++                          const occ::handle<Geom2d_Curve>&                                C,
++                          const NCollection_DataMap<int, occ::handle<Adaptor2d_Curve2d>>& M,
++                          const ChFiDS_Map&                                               EFMap,
++                          const TopoDS_Edge&                                              Es,
++                          const double                                                    TolMin)
++{
++  occ::handle<Geom2d_Curve> aBasis = C;
++  if (const occ::handle<Geom2d_TrimmedCurve> aTrim = occ::down_cast<Geom2d_TrimmedCurve>(C))
++  {
++    aBasis = aTrim->BasisCurve();
++  }
++  const occ::handle<Geom2d_Circle> aCircle = occ::down_cast<Geom2d_Circle>(aBasis);
++  if (aCircle.IsNull())
++  {
++    return 0;
++  }
++  // (The one end there is, on an edge. The two ends of a gap, where what stands
++  // there reaches past the line, are left as they are.)
++  int anEdge = 0, aNbEnds = 0;
++  for (int i = 1; i <= H.NbDomains(iH); i++)
++  {
++    const HatchGen_Domain& aDom = H.Domain(iH, i);
++    for (const bool isFirst : {true, false})
++    {
++      if (!(isFirst ? aDom.HasFirstPoint() : aDom.HasSecondPoint()))
++      {
++        continue;
++      }
++      const HatchGen_PointOnHatching& aPH = isFirst ? aDom.FirstPoint() : aDom.SecondPoint();
++      if (aPH.NbPoints() != 1 || !M.IsBound(aPH.Point(1).Index()))
++      {
++        return 0;
++      }
++      anEdge = aPH.Point(1).Index();
++      aNbEnds++;
++    }
++  }
++  if (aNbEnds != 1)
++  {
++    return 0;
++  }
++  const occ::handle<BRepAdaptor_Curve2d> aBc = occ::down_cast<BRepAdaptor_Curve2d>(M(anEdge));
++  if (aBc.IsNull() || !EFMap.Contains(aBc->Edge()) || EFMap(aBc->Edge()).Extent() != 2
++      || ChFi3d::DefineConnectType(aBc->Edge(),
++                                   TopoDS::Face(EFMap(aBc->Edge()).First()),
++                                   TopoDS::Face(EFMap(aBc->Edge()).Last()),
++                                   1.e-5,
++                                   false)
++           != ChFiDS_Concave)
++  {
++    return 0;
++  }
++  double                          f = 0., l = 0.;
++  const occ::handle<Geom2d_Curve> aPcs = BRep_Tool::CurveOnSurface(Es, aBc->Face(), f, l);
++  if (aPcs.IsNull())
++  {
++    return 0;
++  }
++  const double aSide  = aPcs->Value(0.5 * (f + l)).Distance(aCircle->Location()) < aCircle->Radius() ? 1. : -1.;
++  const double aShift = 0.5 * std::max(TolMin, BRep_Tool::Tolerance(aBc->Edge()));
++  if (aCircle->Radius() + aSide * aShift <= aShift)
++  {
++    return 0;
++  }
++  occ::handle<Geom2d_Curve> aCs = new Geom2d_Circle(aCircle->Circ2d().Axis(), aCircle->Radius() + aSide * aShift);
++  if (aBasis != C)
++  {
++    aCs = new Geom2d_TrimmedCurve(aCs, C->FirstParameter(), C->LastParameter());
++  }
++  Geom2dAdaptor_Curve aLs(aCs);
++  const int           iHs = H.Trim(aLs);
++  H.ComputeDomains(iHs);
++  if (!H.IsDone(iHs) || H.NbDomains(iHs) != 1 || H.Domain(iHs, 1).HasFirstPoint() || H.Domain(iHs, 1).HasSecondPoint())
++  {
++    H.RemHatching(iHs);
++    return 0;
++  }
++  H.RemHatching(iH);
++  iH = iHs;
++  return 1;
++}
++
++//=======================================================================
+ // function : LineOnBoundary
+ // purpose  : Whether a bounded tangency line lies on the boundary of its
+ //            face at several of its points.
+ //=======================================================================
+ 
+@@ -2182,10 +2317,24 @@
+ #endif
+       return false;
+     }
+   }
+ 
++  if (!C1.IsNull() && !C2.IsNull() && HatchCutBySeamOnly(H2, iH2, M2))
++  {
++    if (HatchPastTouch(H1, iH1, C1, M1, myEFMap, Spine->Edges(Iedge), tolesp) > 0)
++    {
++      Nb1 = 1;
++    }
++  }
++  if (!C1.IsNull() && !C2.IsNull() && HatchCutBySeamOnly(H1, iH1, M1))
++  {
++    if (HatchPastTouch(H2, iH2, C2, M2, myEFMap, Spine->Edges(Iedge), tolesp) > 0)
++    {
++      Nb2 = 1;
++    }
++  }
+   if ((!C1.IsNull() && HatchLostACrossing(H1, iH1, C1)) || (!C2.IsNull() && HatchLostACrossing(H2, iH2, C2)))
+   {
+     // (No split to go by: the edge's rounding is walked.)
+     return false;
+   }

@@ -8,7 +8,9 @@
 // aspect ratio kept and the opposite corner where it was, Scale and Lower
 // left at X and Y following, as typed values move it too; a square at the
 // middle of the box moves it in the sketch plane (mitcad#5901, GitHub
-// mitcad/Mitcad#1843), Lower left at X and Y following. The drawing is
+// mitcad/Mitcad#1843), Lower left at X and Y following. Flip Horizontal,
+// Flip Vertical and Angle orient it about its own lower left corner, the
+// flips first (mitcad#8204, GitHub mitcad/Mitcad#2194). The drawing is
 // drawn from the `svg_info` query's preview lines (core/sketch/src/svg.rs,
 // preview_lines): nothing of it is added to a sketch before OK. OK inserts
 // it as one undo step (a new sketch with it: `Insert logo.svg`), Cancel
@@ -30,6 +32,7 @@
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QtLogging>
+#include <QtMath>
 
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
@@ -68,7 +71,8 @@ struct SvgPlacement {
   QHash<QString, Frame> frames;
   // The drawing's box at scale 1 with its lower left at the origin (lower
   // left, upper right), and its preview lines there: at a scale k and a
-  // Lower left a, a point q of them is at a + k q in the sketch.
+  // Lower left a, a point q of them is at a + k R F q in the sketch, F the
+  // flips and R the turn by the Angle (SvgPlaced).
   std::array<double, 4> box{0.0, 0.0, 0.0, 0.0};
   std::vector<std::vector<std::array<double, 2>>> preview;
   bool previewComplete = true;
@@ -112,20 +116,75 @@ std::array<double, 2> boxCorner(const SvgPlacement& placement, int corner) {
   }
 }
 
-// Where the panel's values put the drawing: its scale and lower left, and
-// how a sketch point (mm) lies in the design.
+// Where the panel's values put the drawing: its scale, its orientation and
+// its lower left, and how a sketch point (mm) lies in the design. The same
+// placement as sketch.import_svg's (core/sketch/src/svg.rs, Placement): the
+// drawing's own lower left corner, its point (0, 0), is always at x, y.
 struct SvgPlaced {
   double scale = 1.0;
   double x = 0.0;
   double y = 0.0;
+  double cosine = 1.0; // of the Angle
+  double sine = 0.0;
+  bool flipX = false;
+  bool flipY = false;
   std::function<gp_Pnt(double, double)> place;
+  // From the drawing's lower left to a point of the drawing at scale 1, as
+  // it lies in the sketch at scale 1: flipped, then turned.
+  std::array<double, 2> oriented(const std::array<double, 2>& q) const {
+    const double u = flipX ? -q[0] : q[0];
+    const double v = flipY ? -q[1] : q[1];
+    return {cosine * u - sine * v, sine * u + cosine * v};
+  }
   // The sketch point of a point of the drawing at scale 1.
-  std::array<double, 2> at(const std::array<double, 2>& q) const { return {x + scale * q[0], y + scale * q[1]}; }
+  std::array<double, 2> at(const std::array<double, 2>& q) const {
+    const std::array<double, 2> p = oriented(q);
+    return {x + scale * p[0], y + scale * p[1]};
+  }
   gp_Pnt design(const std::array<double, 2>& q) const {
     const std::array<double, 2> p = at(q);
     return place(p[0], p[1]);
   }
 };
+
+// The panel's Angle and flips into `at` (mitcad#8204).
+void orient(SvgPlaced& at, const CommandState& state) {
+  const double angle = state.value(QStringLiteral("angle"));
+  at.cosine = std::cos(angle);
+  at.sine = std::sin(angle);
+  at.flipX = state.checked(QStringLiteral("flip_x"));
+  at.flipY = state.checked(QStringLiteral("flip_y"));
+}
+
+// The orientation's fields for sketch.import_svg, those that change it.
+void addOrientation(QJsonObject& import, const CommandState& state) {
+  const double angle = state.value(QStringLiteral("angle"));
+  if (angle != 0.0) {
+    import.insert(QStringLiteral("angle"), angle);
+  }
+  for (const QString& flip : {QStringLiteral("flip_x"), QStringLiteral("flip_y")}) {
+    if (state.checked(flip)) {
+      import.insert(flip, true);
+    }
+  }
+}
+
+// The orientation at the end of a log line: ", angle 90, flip horizontal";
+// nothing for a drawing as it is.
+QString orientationLogged(const CommandState& state) {
+  QString text;
+  const double angle = state.value(QStringLiteral("angle"));
+  if (angle != 0.0) {
+    text += QStringLiteral(", angle ") + plain(qRadiansToDegrees(angle));
+  }
+  if (state.checked(QStringLiteral("flip_x"))) {
+    text += QStringLiteral(", flip horizontal");
+  }
+  if (state.checked(QStringLiteral("flip_y"))) {
+    text += QStringLiteral(", flip vertical");
+  }
+  return text;
+}
 
 // The frame of a new sketch on `plane` in the design: the frame the model
 // places an image reference on that plane by (image_reference_outline, as
@@ -240,7 +299,9 @@ CommandDef MainWindow::svgPlacementCommand() {
     at.scale = state.value(QStringLiteral("scale"));
     at.x = state.value(QStringLiteral("x"));
     at.y = state.value(QStringLiteral("y"));
-    if (!(std::isfinite(at.scale) && at.scale > 0.0) || !std::isfinite(at.x) || !std::isfinite(at.y)) {
+    orient(at, state);
+    if (!(std::isfinite(at.scale) && at.scale > 0.0) || !std::isfinite(at.x) || !std::isfinite(at.y) ||
+        !std::isfinite(at.cosine)) {
       return std::nullopt;
     }
     if (!m_svgPlacement->sketch.isEmpty()) {
@@ -325,8 +386,9 @@ CommandDef MainWindow::svgPlacementCommand() {
             return handles;
           })
           // The opposite corner stays where it was when the drag began:
-          // Lower left moves by the opposite corner's point of the drawing
-          // times the change of the scale.
+          // Lower left moves by the opposite corner's point of the drawing,
+          // flipped and turned as the drawing is, times the change of the
+          // scale.
           .withHandleDrag([this](int corner, const CommandState& atStart, CommandState& state,
                                  const CommandContext& context) {
             const double before = atStart.value(QStringLiteral("scale"));
@@ -334,7 +396,9 @@ CommandDef MainWindow::svgPlacementCommand() {
             if (!m_svgPlacement || corner < 0 || corner > 3 || !std::isfinite(before) || !std::isfinite(now)) {
               return;
             }
-            const std::array<double, 2> kept = boxCorner(*m_svgPlacement, (corner + 2) % 4);
+            SvgPlaced start;
+            orient(start, atStart);
+            const std::array<double, 2> kept = start.oriented(boxCorner(*m_svgPlacement, (corner + 2) % 4));
             const double x = atStart.value(QStringLiteral("x")) + (before - now) * kept[0];
             const double y = atStart.value(QStringLiteral("y")) + (before - now) * kept[1];
             if (!std::isfinite(x) || !std::isfinite(y)) {
@@ -367,6 +431,16 @@ CommandDef MainWindow::svgPlacementCommand() {
       valueInput(QStringLiteral("y"), tr("Lower left at Y"), ValueKind::Length, QStringLiteral("0 mm"))
           .withTooltip(
               tr("The drawing's lower left corner along the sketch's y axis; the square at its middle drags it")),
+      // The orientation (mitcad#8204, GitHub mitcad/Mitcad#2194): the flips
+      // in the drawing's own directions, then the turn, all about its lower
+      // left corner, which stays at Lower left at X and Y.
+      valueInput(QStringLiteral("angle"), tr("Angle"), ValueKind::Angle, QStringLiteral("0 deg"))
+          .withTooltip(tr("Turns the drawing about its own lower left corner after the flips, "
+                          "counter-clockwise")),
+      checkInput(QStringLiteral("flip_x"), tr("Flip Horizontal"))
+          .withTooltip(tr("Mirrors the drawing left to right about its own lower left corner, before the Angle")),
+      checkInput(QStringLiteral("flip_y"), tr("Flip Vertical"))
+          .withTooltip(tr("Mirrors the drawing top to bottom about its own lower left corner, before the Angle")),
       checkInput(QStringLiteral("bands"), tr("Stroked paths as bands of their stroke width"))
           .withEnabled([this](const CommandState&) {
             return m_svgPlacement && m_svgPlacement->info.value(QStringLiteral("stroked")).toInt() > 0;
@@ -447,15 +521,20 @@ CommandDef MainWindow::svgPlacementCommand() {
       return Built::failure(tr("Lower left: check the values."),
                             std::isfinite(x) ? QStringLiteral("y") : QStringLiteral("x"));
     }
+    if (!std::isfinite(state.value(QStringLiteral("angle")))) {
+      return Built::failure(tr("The angle must be a number."), QStringLiteral("angle"));
+    }
     if (m_svgPlacement->sketch.isEmpty() &&
         !m_svgPlacement->frames.contains(state.choice(QStringLiteral("plane")))) {
       return Built::failure(tr("The chosen plane is not there: choose another one."), QStringLiteral("plane"));
     }
-    return Built::of({{QStringLiteral("cmd"), QStringLiteral("sketch.import_svg")},
-                      {QStringLiteral("path"), m_svgPlacement->path},
-                      {QStringLiteral("scale"), scale},
-                      {QStringLiteral("at"), QJsonArray{x, y}},
-                      {QStringLiteral("stroke_outline"), state.checked(QStringLiteral("bands"))}});
+    QJsonObject import{{QStringLiteral("cmd"), QStringLiteral("sketch.import_svg")},
+                       {QStringLiteral("path"), m_svgPlacement->path},
+                       {QStringLiteral("scale"), scale},
+                       {QStringLiteral("at"), QJsonArray{x, y}},
+                       {QStringLiteral("stroke_outline"), state.checked(QStringLiteral("bands"))}};
+    addOrientation(import, state);
+    return Built::of(import);
   };
   def.accept = [this](const CommandState& state, const CommandContext&) { return insertPlacedSvg(state); };
   // The drawing where it goes while the panel is open: its box and its
@@ -489,7 +568,8 @@ CommandDef MainWindow::svgPlacementCommand() {
                                           "upper right at (%6, %7)")
                                .arg(plain(at->scale), plain(at->x), plain(at->y),
                                     plain(size.at(0).toDouble() * at->scale), plain(size.at(1).toDouble() * at->scale),
-                                    plain(upper[0]), plain(upper[1]));
+                                    plain(upper[0]), plain(upper[1])) +
+                           orientationLogged(state);
     if (logged != placement.logged) {
       placement.logged = logged;
       qDebug().noquote() << logged;
@@ -578,7 +658,9 @@ bool MainWindow::insertPlacedSvg(const CommandState& state) {
   const double y = state.value(QStringLiteral("y"));
   const bool bands = state.checked(QStringLiteral("bands"));
   qDebug().noquote() << QStringLiteral("Insert SVG: scale %1, lower left at (%2, %3), bands %4")
-                            .arg(plain(scale), plain(x), plain(y), bands ? QStringLiteral("on") : QStringLiteral("off"));
+                                .arg(plain(scale), plain(x), plain(y),
+                                     bands ? QStringLiteral("on") : QStringLiteral("off")) +
+                            orientationLogged(state);
   QJsonObject import{{QStringLiteral("cmd"), QStringLiteral("sketch.import_svg")},
                      {QStringLiteral("path"), placement.path},
                      {QStringLiteral("scale"), scale},
@@ -586,6 +668,7 @@ bool MainWindow::insertPlacedSvg(const CommandState& state) {
   if (x != 0.0 || y != 0.0) {
     import.insert(QStringLiteral("at"), QJsonArray{x, y});
   }
+  addOrientation(import, state);
   // What came in, as Insert SVG has always logged it (mitcad#473), and its
   // size (the preview's form of the numbers).
   const auto report = [this, &name](const QJsonObject& result, const QString& uid) {

@@ -131,7 +131,7 @@ void CommandSession::exactPreviewShown(const Preview& preview, const std::vector
       basis.state = *preview.state;
       basis.structure = preview.structure;
       basis.motion = preview.motion;
-      basis.drawn = drawn;
+      basis.drawn = PoseBase<BodyDisplay>(drawn);
       basis.sides = std::move(sides);
       basis.shown = m_motionShown;
       // Where the first moved body is, for the log: read now that its job
@@ -311,7 +311,7 @@ void CommandSession::hideDragProxy(const QString& why, bool forget) {
       // The exact preview's bodies where it put them (mitcad#838); without
       // a basis the caller draws what follows.
       if (m_proxyBasis) {
-        m_proxyViewer->setBodies(m_proxyBasis->drawn);
+        m_proxyViewer->poseBodies(m_proxyBasis->drawn, {}, OcctViewer::BodiesUpdate::Design);
       }
     } else if (m_proxyViewer) {
       m_proxyViewer->setProvisional(nullptr, {});
@@ -433,9 +433,9 @@ void CommandSession::updateMotionProxy() {
       QString apart;
       const int index = m_proxyBasis->middleIndex;
       if (m_proxyShown && m_motionAt && m_proxyDrawnValue == m_proxyValue && index >= 0 &&
-          static_cast<std::size_t>(index) < m_proxyBasis->drawn.size()) {
+          static_cast<std::size_t>(index) < m_proxyBasis->drawn.bodies().size()) {
         const gp_Pnt exact = m_proxyBasis->middle.Transformed(
-            m_proxyBasis->drawn[static_cast<std::size_t>(index)].placement.Transformation());
+            m_proxyBasis->drawn.bodies()[static_cast<std::size_t>(index)].placement.Transformation());
         apart = QStringLiteral(", %1 mm from the proxy").arg(exact.Distance(*m_motionAt), 0, 'f', 6);
       }
       if (released) {
@@ -464,18 +464,19 @@ void CommandSession::updateMotionProxy() {
   QElapsedTimer timer;
   timer.start();
   // Each moved body's meshes where the dragged value puts them: the view
-  // keeps its drawn objects and only places them (no model, no meshing).
-  std::vector<BodyDisplay> bodies = m_proxyBasis->drawn;
+  // keeps its drawn objects and only places them (no model, no meshing), and
+  // after the first frame it is given the moved bodies alone (mitcad#8055).
+  const std::vector<BodyDisplay>& bodies = m_proxyBasis->drawn.bodies();
   const gp_Trsf& frame = m_proxyBasis->motion->frame;
+  OcctViewer::BodyPoses::Moved places;
   for (std::size_t i = 0; i < m_proxyBasis->sides.size() && i < bodies.size(); ++i) {
     const MotionSide side = m_proxyBasis->sides[i];
     if (side != MotionSide::None) {
-      bodies[i].placement =
-          TopLoc_Location(draggedPlacement(bodies[i].placement.Transformation(), side, *from, *to, frame));
+      places.emplace(i, TopLoc_Location(draggedPlacement(bodies[i].placement.Transformation(), side, *from, *to, frame)));
     }
   }
   OcctViewer& viewer = m_host.viewer();
-  viewer.setBodies(bodies);
+  viewer.poseBodies(m_proxyBasis->drawn, places, OcctViewer::BodiesUpdate::Design);
   m_proxyViewer = &viewer;
   m_motionDrawnFrom = m_proxyBasis->shown;
   m_proxyDrawnValue = m_proxyValue;
@@ -487,9 +488,11 @@ void CommandSession::updateMotionProxy() {
   // Where the first moved body's middle is drawn now, for UI tests.
   QString at = QStringLiteral("-");
   m_motionAt.reset();
-  if (m_proxyBasis->middleIndex >= 0 && static_cast<std::size_t>(m_proxyBasis->middleIndex) < bodies.size()) {
-    const BodyDisplay& first = bodies[static_cast<std::size_t>(m_proxyBasis->middleIndex)];
-    const gp_Pnt middle = m_proxyBasis->middle.Transformed(first.placement.Transformation());
+  if (const int index = m_proxyBasis->middleIndex; index >= 0 && static_cast<std::size_t>(index) < bodies.size()) {
+    const auto placed = places.find(static_cast<std::size_t>(index));
+    const TopLoc_Location& placement =
+        placed != places.end() ? placed->second : bodies[static_cast<std::size_t>(index)].placement;
+    const gp_Pnt middle = m_proxyBasis->middle.Transformed(placement.Transformation());
     m_motionAt = middle;
     const auto coordinate = [](double value) { return QString::number(std::abs(value) < 1e-6 ? 0.0 : value, 'f', 3); };
     at = QStringLiteral("%1,%2,%3").arg(coordinate(middle.X()), coordinate(middle.Y()), coordinate(middle.Z()));

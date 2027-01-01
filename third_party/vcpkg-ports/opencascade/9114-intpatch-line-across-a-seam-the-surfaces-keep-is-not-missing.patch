@@ -1,0 +1,129 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntPatch_Intersection (EndLinesAtCrossings): a line that goes across a seam to a crossing close
+beside it is not taken for missing where the surfaces do not part on that seam (W-1114).
+
+The case: port patch 8285's two bent tubes of radius 1 as B-spline surfaces, one turned by 45
+degrees, the seam of the other beside the point where they touch and cross. Common was empty in
+place of 7.5354 mm3, a valid shape without an error, with the seam from about 0.0018 to 0.0038 mm
+aside: at 0.0018 and 0.0022 always with the turned tube as the object, elsewhere at some places.
+
+The cause, measured: one rule of port patch 8631. A line counts there as the one along a ray
+only when it has a vertex on a border nearer than three zones (hasBorder in isCovered), and a
+seam is such a border. Beside a seam on which the surfaces part by no more than the tolerance
+(LinesCrossing::IsSeamApart is false, port patch 8285) a line is ended in the crossing beyond
+the seam on purpose, with a parameter past the range, and has no vertex on the seam. So it
+counted as missing, a second piece was made, and the face had edges it cannot use.
+
+Now that vertex is not asked for where the ray leaves the domains by such a seam (IsOnSeamKept,
+asked of each ray). On a seam on which the surfaces part it is asked for as before, and so it is
+everywhere where a border that is no seam is within three zones of the crossing too
+(IsBesideBorder): the vertex on that one tells which line goes on beyond it, and the ray ends on
+the seam in front of it. Three zones is how near this function looks for a border.
+
+The sizes: no tolerance in mm is added and none is changed. What a closed seam is, is
+IsSeamApart's limit. The ray's end is known to the last step of ReachOfRay: on the seam is
+within a thousandth of the crossing's distance to it.
+
+What stays as it was: the same tubes with the seam 0.003859 to 0.003862 mm aside, where the
+surfaces part by just the tolerance. The crossing found from one line gives a little more than it
+and the crossing found from the other a little less. That is an older cause, there without port
+patch 8631 too (W-1296).
+
+And beside a seam with a border that is no seam close by all is as before this patch: with the
+first tube closed, the second in two halves, 0.0003 to 0.0017 and 0.0009 to 0.0017 mm aside,
+Common is wrong in 67 of 576 operations with this patch and without it (W-1361). A border that
+is a trimming curve and no end of the surface's range is not seen here.
+
+It needs the port patches 7122, 7527, 8285 and 8631 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/patches/9114-intpatch-line-across-a-seam-the-surfaces-keep-is-not-missing.md.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+@@ -420,6 +420,67 @@
+   }
+ }
+ 
++//! (W-1114) Whether a border that is no seam is within three zones of the crossing, as near as
++//! EndLinesAtCrossings looks for a border.
++bool IsBesideBorder(const Adaptor3d_Surface& theS1,
++                    const Adaptor3d_Surface& theS2,
++                    const LinesCrossing&     theCrossing)
++{
++  const SurfacePoint a1(theS1, theCrossing.X[0], theCrossing.X[1]);
++  const SurfacePoint a2(theS2, theCrossing.X[2], theCrossing.X[3]);
++  const double aSpeed[4] = {a1.DU.Magnitude(), a1.DV.Magnitude(), a2.DU.Magnitude(), a2.DV.Magnitude()};
++  const double aBounds[4][2] = {{theS1.FirstUParameter(), theS1.LastUParameter()},
++                                {theS1.FirstVParameter(), theS1.LastVParameter()},
++                                {theS2.FirstUParameter(), theS2.LastUParameter()},
++                                {theS2.FirstVParameter(), theS2.LastVParameter()}};
++  for (int i = 0; i < 4; ++i)
++  {
++    double aFirst, aLast;
++    if (RangeToSeam(theS1, theS2, i, aFirst, aLast))
++    {
++      continue;
++    }
++    for (const double aBound : aBounds[i])
++    {
++      if (std::abs(theCrossing.X[i] - aBound) * aSpeed[i] <= 3. * theCrossing.Zone)
++      {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
++//! (W-1114) Whether theX, where a ray of the crossing comes to a border, is on a seam close
++//! beside the crossing on which the surfaces do not part: a line is ended in the crossing
++//! across that seam (IsAcrossSeam), and has no vertex on it. Not with a border that is no
++//! seam close by too: the vertex tells there which line goes on beyond it (W-631).
++bool IsOnSeamKept(const Adaptor3d_Surface& theS1,
++                  const Adaptor3d_Surface& theS2,
++                  const LinesCrossing&     theCrossing,
++                  const double             theX[4])
++{
++  if (IsBesideBorder(theS1, theS2, theCrossing))
++  {
++    return false;
++  }
++  for (int i = 0; i < 4; ++i)
++  {
++    double aFirst, aLast;
++    if (theCrossing.IsOnSeam[i] || theCrossing.IsSeamApart[i]
++        || !RangeToSeam(theS1, theS2, i, aFirst, aLast))
++    {
++      continue;
++    }
++    const double aSeam = theCrossing.X[i] - aFirst < aLast - theCrossing.X[i] ? aFirst : aLast;
++    if (std::abs(theX[i] - aSeam) <= 1.e-3 * std::abs(theCrossing.X[i] - aSeam))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
+ //! (W-631) The same for a border that is no seam: within theTol of it the crossing is on it.
+ void PutOnBorders(const Adaptor3d_Surface& theS1,
+                   const Adaptor3d_Surface& theS2,
+@@ -2736,10 +2797,13 @@
+       const double aNear     = 0.3 * aDist * aCrossing.Sine;
+       // (W-631) Where a border is close by, the line has a vertex on it. One without goes
+       // on beyond it, and its caller, who cuts it at the vertices, takes all of it away.
++      // (W-1114) Not so on a seam on which the surfaces do not part: lines go across it to
++      // the crossing without a vertex, and such a line is not a missing one.
+       double     aXB[4];
+       gp_Pnt     aBorderP;
+       const bool isBorderNear = !theIsQuadric && aReach < 3. * aCrossing.Zone
+-                                && PointAlongRay(*theS1, *theS2, aSide, aRay, aReach, aXB, aBorderP);
++                                && PointAlongRay(*theS1, *theS2, aSide, aRay, aReach, aXB, aBorderP)
++                                && !IsOnSeamKept(*theS1, *theS2, aCrossing, aXB);
+       const auto hasBorder = [&](const occ::handle<IntPatch_WLine>& theOne) {
+         bool isThere = !isBorderNear;
+         for (int v = 1; v <= theOne->NbVertex() && !isThere; ++v)

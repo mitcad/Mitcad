@@ -129,6 +129,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // In the window the script targets: the main window, or a modal dialog
     // (mitcad#1816: the Properties window's table).
     {"leave-widget", 1, 1, TestDriver::kInputOfTarget},
+    // Without the model-idle gate: off a panel's note row while its preview
+    // computes (mitcad#8087).
+    {"leave-widget-now", 1, 1, TestDriver::kPlain},
     {"hover-row", 2, 2, TestDriver::kInputOfTarget},
     {"click-row", 2, 2, TestDriver::kInputOfTarget},
     {"expect-timeline-hover", 1, 1, TestDriver::kIdle},
@@ -233,7 +236,7 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
     if (!strip) { fail(line, QStringLiteral("timeline strip missing")); return; }
     QEvent leave(QEvent::Leave);
     QCoreApplication::sendEvent(strip, &leave);
-  } else if (name == QLatin1String("leave-widget")) {
+  } else if (name == QLatin1String("leave-widget") || name == QLatin1String("leave-widget-now")) {
     // The pointer leaves a widget by its object name (mitcad#1327: a
     // notice's hover ends), in the main window or a panel over it.
     QWidget* widget = m_main->findChild<QWidget*>(a.at(0));

@@ -107,7 +107,7 @@ pub struct CapInfo {
 }
 
 /// The values a command gives, in millimetres (the ratio as it is).
-struct Values {
+pub(crate) struct Values {
     thickness: f64,
     inset: Option<f64>,
     ratio: Option<f64>,
@@ -133,7 +133,7 @@ pub trait EndCapBuild<K: Kernel> {
 
 /// The planning's own methods of the document (mitcad#777: an extension
 /// trait, the document being the model's).
-trait EndCapCrateOps<K: Kernel> {
+pub(crate) trait EndCapCrateOps<K: Kernel> {
     fn cap_values(&self, input: &EndCapInput) -> Result<Values, ModelError>;
     fn end_cap_on(&self, member: ComponentUid, end: CapEnd) -> Option<ComponentUid>;
     fn on_end(&self, part: FeatureUid, end: CapEnd, except: Option<FeatureUid>) -> Option<String>;
@@ -284,6 +284,15 @@ impl<K: Kernel> EndCapCrateOps<K> for Document<K> {
                 member,
                 format!(
                     "End {} of {name} is mitered: an end cap goes on a square end (square it with Ends first)",
+                    end.letter()
+                ),
+            ));
+        }
+        if crate::trim::is_trimmed(self.state(), part, end.is_b()) {
+            return Err(fail(
+                member,
+                format!(
+                    "End {} of {name} is trimmed to a face, which may cut it at an angle: an end cap goes on a square end (square it with Ends first)",
                     end.letter()
                 ),
             ));

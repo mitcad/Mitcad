@@ -162,6 +162,7 @@ void MainWindow::animateSimulationMode(const QJsonObject& field, bool swing) {
   }
   // The same mesh undeformed: the animation mixes the two.
   QJsonObject rest = field;
+  rest.remove(QStringLiteral("path")); // the shown picture has it, and where it is at rest (mitcad#8145)
   rest.insert(QStringLiteral("query"), QStringLiteral("simulation_field"));
   rest.insert(QStringLiteral("scale"), 0.0);
   QJsonObject answer;
@@ -196,6 +197,7 @@ void MainWindow::startSimulationAnimation(const simulate::ModeAnimation& animati
       }
       // A full swing in two seconds.
       m_simulationAnimationPhase = std::fmod(m_simulationAnimationPhase + 0.02, 1.0);
+      m_viewer->noteModelMoves();
       m_viewer->setSimulationResults(m_simulationAnimation.frame(m_simulationAnimationPhase));
     });
   }

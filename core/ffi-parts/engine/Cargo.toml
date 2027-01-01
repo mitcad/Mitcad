@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-ffi-engine"
+description = "The model's recompute and what follows an edit, compiled for the OCCT kernel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# No test binary, as the bridges' crate (mitcad#4433, core/ffi/Cargo.toml):
+# a program of this crate links only with the bridges' C++ side and OCCT.
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+mitcad-model.workspace = true
+mitcad-model-commands = { path = "../../model-commands" }
+mitcad-ffi-kernel = { path = "../../ffi-kernel" }
+# A design as it was in an older version (P12b).
+mitcad-vcs = { path = "../../vcs" }

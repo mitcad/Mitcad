@@ -872,6 +872,14 @@ void MainWindow::registerDrawingCommands() {
           m_drawingWorkspace->exportDrafting();
         }
       });
+  // The same as a DWG file (mitcad#8119).
+  add(QStringLiteral("drawing.export_drafting_dwg"), tr("DWG with Model and Layouts…"), QStringLiteral("export"),
+      tr("Writes the model space, and each sheet as a layout with its viewports, to edit on"),
+      QStringLiteral("drawing"), [this] {
+        if (drawingOpen()) {
+          m_drawingWorkspace->exportDrafting(drawings::DrawingWorkspace::DraftingFile::Dwg);
+        }
+      });
   // Write Block (mitcad#5223): a block, objects or the model space as a
   // drawing file of its own, the command line's steps and the save dialog.
   add(QStringLiteral("drawing.write_block"), tr("Write Block…"), QStringLiteral("export"),
@@ -938,7 +946,7 @@ void MainWindow::registerDrawingCommands() {
       });
   // A cut sheet's Add Parts… (mitcad#853), on its CUT SHEET tab.
   add(QStringLiteral("drawing.add_parts"), tr("Add Components…"), QStringLiteral("add"),
-      tr("Adds bodies as flat components, each seen along its largest planar face"),
+      drawings::DrawingWorkspace::addPartsTip(),
       QStringLiteral("cut"), [this] {
         if (drawingOpen()) {
           m_drawingWorkspace->addParts();
@@ -947,7 +955,7 @@ void MainWindow::registerDrawingCommands() {
   // The sheet's size, projection, units, template and title block, on the
   // DRAWING tab's Sheet group (mitcad#1990; the drawing's bar had it).
   add(QStringLiteral("drawing.edit_sheet"), tr("Sheet…"), QStringLiteral("settings"),
-      tr("The sheet's size, projection, units, template and title block"), QStringLiteral("drawing"), [this] {
+      tr("The sheet's size, scale, projection, units, template and title block"), QStringLiteral("drawing"), [this] {
         if (drawingOpen()) {
           m_drawingWorkspace->editSheetSettings();
         }
@@ -1310,6 +1318,10 @@ bool MainWindow::queryInJob(const QString& label, const QJsonObject& query, QObj
       });
 }
 
+bool MainWindow::stopQueryInJob(const QString& label, const QObject* context) {
+  return DocumentSession::cancelAsync(label, context);
+}
+
 QJsonArray MainWindow::selectedModelBodies() const {
   QJsonArray out;
   for (const SelectionItem& item : m_selection) {
@@ -1389,9 +1401,9 @@ void MainWindow::addDrawingsCard() {
     }
   };
   hooks.deleteItems = [this](const QString& drawing, const QString& name, const QList<int>& views,
-                             const QList<int>& annotations) {
+                             const QList<int>& annotations, const QList<std::pair<int, int>>& sketches) {
     if (m_drawingWorkspace != nullptr) {
-      m_drawingWorkspace->deleteItems(drawing, name, views, annotations);
+      m_drawingWorkspace->deleteItems(drawing, name, views, annotations, sketches);
     }
   };
   hooks.editTitleBlock = [this](int sheet) {
@@ -1429,6 +1441,9 @@ void MainWindow::addDrawingsCard() {
     if (m_drawingWorkspace != nullptr) {
       m_drawingWorkspace->setSketchHidden(drawing, view, sketch, hidden);
     }
+  };
+  hooks.sketchOpen = [this](const QString& drawing, int view, int sketch) {
+    return m_drawingWorkspace != nullptr && m_drawingWorkspace->isSketchOpen(drawing, view, sketch);
   };
   // Views dragged onto another sheet's row, or Move to Sheet (mitcad#6961).
   hooks.moveViews = [this](const QString& drawing, const QList<int>& views, int sheet) {

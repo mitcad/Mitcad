@@ -997,6 +997,43 @@ void test_properties_stopped_and_gone_on_with() {
   CHECK(near(s.volume, 6000.0 + 24.0) && near(s.area, 2200.0 + 52.0 + 100.0));
 }
 
+void test_integrals_of_a_moved_copy() {
+  // mitcad#8051: a rigid copy takes the integrals of the body it is a copy
+  // of, moved: what integrating its own faces gives, without integrating one.
+  // Two solids of curved and plane faces, one inside out, and a sheet.
+  using mitcad::analysis::BodyIntegrals;
+  using mitcad::analysis::PhysicalProperties;
+  const TopoDS_Shape sheet =
+      BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0.0, 0.0, 40.0), gp::DZ()), 0.0, 10.0, 0.0, 10.0).Face();
+  const TopoDS_Shape rod = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(70.0, 5.0, -3.0), gp::DX()), 4.0, 25.0).Shape();
+  const TopoDS_Shape body = compound_of({box(3.0, 4.0, 5.0, 30.0, 20.0, 10.0), rod.Reversed(), sheet});
+  gp_Trsf turn;
+  turn.SetRotation(gp_Ax1(gp_Pnt(1.0, 2.0, 3.0), gp_Dir(1.0, 2.0, -0.5)), 0.8);
+  gp_Trsf shift;
+  shift.SetTranslation(gp_Vec(200.0, -50.0, 10.0));
+  const gp_Trsf motion = shift * turn;
+  const TopoDS_Shape moved = body.Moved(TopLoc_Location(motion));
+
+  BodyIntegrals source(body);
+  CHECK(!source.sums());
+  source.properties(1.0);
+  const std::size_t before = mitcad::analysis::faces_integrated();
+  BodyIntegrals copy(moved, source.sums(), motion);
+  CHECK(copy.of(moved) && copy.sums());
+  const PhysicalProperties told = copy.properties(7.85);
+  CHECK(mitcad::analysis::faces_integrated() == before);
+  const PhysicalProperties own = BodyIntegrals(moved).properties(7.85);
+  CHECK(mitcad::analysis::faces_integrated() > before);
+  CHECK(near(told.volume, own.volume) && near(told.area, own.area) && near(told.mass, own.mass));
+  CHECK(near_vec(told.center_of_mass, own.center_of_mass.x, own.center_of_mass.y, own.center_of_mass.z));
+  for (std::size_t i = 0; i < 3; ++i) {
+    CHECK(near(told.principal_moments[i], own.principal_moments[i]));
+    for (std::size_t j = 0; j < 3; ++j) {
+      CHECK(near(told.inertia[i][j], own.inertia[i][j]));
+    }
+  }
+}
+
 void test_products_and_several_bodies() {
   // Two 2 mm cubes centred at (5, 5, 0) and (-5, -5, 0): Ixy = -sum x y m.
   const TopoDS_Shape c1 = box(4, 4, -1, 2, 2, 2);
@@ -2729,6 +2766,7 @@ MITCAD_BUNDLED_TEST(geometry_analysis) {
     test_closed_volume();
     test_measures_in_one_pass();
     test_properties_stopped_and_gone_on_with();
+    test_integrals_of_a_moved_copy();
     test_products_and_several_bodies();
     test_distances();
     test_nearest_points();

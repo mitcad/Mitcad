@@ -75,6 +75,11 @@ pub struct CopiedItems {
     pub sketch_blocks: Vec<u32>,
     /// The accepted overlaps of two copied bodies (mitcad#7242).
     pub accepted_overlaps: Vec<u32>,
+    /// The copied components, when pages, folders or Named Places came along
+    /// (mitcad#8137).
+    pub notebooks: Vec<ComponentUid>,
+    /// The Notebook's files this design did not have.
+    pub notebook_files: Vec<u32>,
     pub left_out: LeftOut,
 }
 
@@ -86,6 +91,9 @@ pub struct LeftOut {
     pub decals: usize,
     pub annotations: usize,
     pub mass_overrides: usize,
+    /// Those of linked parts that nothing in the copy, which has no link,
+    /// stands for alone (mitcad#8185, `linked_masses.rs`).
+    pub linked_masses: usize,
 }
 
 impl LeftOut {
@@ -95,6 +103,7 @@ impl LeftOut {
             decals: self.decals + other.decals,
             annotations: self.annotations + other.annotations,
             mass_overrides: self.mass_overrides + other.mass_overrides,
+            linked_masses: self.linked_masses + other.linked_masses,
         }
     }
 
@@ -151,6 +160,19 @@ impl LeftOut {
             _ => lines.push(format!(
                 "{plural_count} measured masses of the inserted design are left out: what they \
                  were set on is not in the copy"
+            )),
+        }
+        let plural_count = self.linked_masses;
+        match plural_count {
+            0 => {}
+            1 => lines.push(
+                "a measured mass of a linked part is left out: the copy has no component or body \
+                 of its own for it"
+                    .to_owned(),
+            ),
+            _ => lines.push(format!(
+                "{plural_count} measured masses of linked parts are left out: the copy has no \
+                 components or bodies of their own for them"
             )),
         }
         lines
@@ -813,8 +835,10 @@ impl DocState {
     /// (Paste New of a linked component or one made from bodies) keeps of
     /// them: the bodies' names with their formulas, and the mass overrides
     /// of the component and its bodies, everywhere and at the copied
-    /// placement. `bodies`: each body with its copy; `from` and `to`: the
-    /// placement copied and the copy's, from the root.
+    /// placement, there also those inside it. `bodies`: each body with its
+    /// copy; `from` and `to`: the placement copied and the copy's, from the
+    /// root; `shared`: the occurrences placed in the component, each with
+    /// the one of the same component in the copy.
     pub(in crate::document) fn keep_body_choices(
         &mut self,
         source: &DocState,
@@ -822,6 +846,7 @@ impl DocState {
         (component, copy): (ComponentUid, ComponentUid),
         from: &[OccurrenceUid],
         to: &[OccurrenceUid],
+        shared: &BTreeMap<OccurrenceUid, OccurrenceUid>,
     ) {
         let copies: BTreeMap<BodyUid, BodyUid> = bodies.iter().copied().collect();
         for (body, copied) in &copies {
@@ -835,17 +860,30 @@ impl DocState {
                 self.name_formulas.bodies.insert(*copied, formula.clone());
             }
         }
+        // A path through the copied placement, into the components both
+        // place too.
+        let led = |path: &[OccurrenceUid]| -> Option<Vec<OccurrenceUid>> {
+            let mut led = to.to_vec();
+            if let Some((first, rest)) = path.strip_prefix(from)?.split_first() {
+                led.push(*shared.get(first)?);
+                led.extend_from_slice(rest);
+            }
+            Some(led)
+        };
         for (target, value) in &source.mass_overrides {
             let copied = match target {
                 MassTarget::Component(c) if *c == component => Some(MassTarget::Component(copy)),
+                MassTarget::Component(_) => None,
                 MassTarget::Body(body) => copies.get(body).map(|b| MassTarget::Body(*b)),
-                MassTarget::BodyAt(body, path) if path.as_slice() == from => copies
-                    .get(body)
-                    .map(|b| MassTarget::body_at(*b, to.to_vec())),
-                MassTarget::Occurrence(path) if path.as_slice() == from => {
-                    Some(MassTarget::Occurrence(to.to_vec()))
-                }
-                _ => None,
+                MassTarget::BodyAt(body, path) => led(path).and_then(|led| {
+                    let body = if path.as_slice() == from {
+                        copies.get(body)?
+                    } else {
+                        body
+                    };
+                    Some(MassTarget::body_at(*body, led))
+                }),
+                MassTarget::Occurrence(path) => led(path).map(MassTarget::Occurrence),
             };
             if let Some(copied) = copied {
                 self.mass_overrides.insert(copied, *value);
@@ -934,6 +972,7 @@ impl DocState {
         });
         self.accepted_overlaps
             .retain(|o| !overlaps_gone.contains(&o.id));
+        self.drop_notebooks_of_parts_gone(items, removed);
         self.construction_sets
             .retain(|s| !(s.members.is_empty() && items.construction_sets.contains(&s.name)));
         // The blocks only their sketches used, the outer ones first.

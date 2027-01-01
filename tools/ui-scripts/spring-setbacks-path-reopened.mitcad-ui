@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: MIT
+# What spring-setbacks-path.mitcad-ui saved, opened afresh (mitcad#8169,
+# W-646): Sweep1, Coil1 and HelixCurve2 edited show the picks, the ways of
+# measuring and the values that were given.
+# Run by tools/ui-spring-setbacks-path-test.sh.
+wait-idle 60
+expect-ever '^Timeline Sweep1 at ' 60
+mark
+dblclick-logged '^Timeline Sweep1 at '
+wait-log '^Editing F8 with Sweep$' 30
+wait-log '^Sweep Path: .*\[sketch curve c3 of F1; feature F2; sketch curve c3 of F3\]$' 30
+wait-log '^Sweep Twist Angle: 10 deg' 30
+wait-log '^Preview Sweep: ok' 60
+wait-idle 60
+key Escape
+wait-log '^Command Sweep cancelled' 30
+wait-idle 60
+
+mark
+dblclick-logged '^Timeline Coil1 at '
+wait-log '^Editing F7 with Coil$' 30
+wait-log '^Panel Coil choices: .*start_setback_by=angle, end_setback_by=axial_distance' 30
+wait-log '^Coil Start Setback: 90 deg' 30
+wait-log '^Coil End Setback: 10 mm' 30
+wait-log '^Preview Coil: ok' 60
+wait-idle 60
+key Escape
+wait-log '^Command Coil cancelled' 30
+wait-idle 60
+
+mark
+dblclick-logged '^Timeline HelixCurve2 at '
+wait-log '^Editing F6 with Helix Curve$' 30
+wait-log '^Panel Helix Curve choices: .*start_setback_by=arc_length, end_setback_by=fraction' 30
+wait-log '^Helix Curve Start Setback: 20 mm' 30
+wait-log '^Helix Curve End Setback: 0[.]25' 30
+wait-log '^Preview Helix Curve: ok' 60
+wait-idle 60
+key Escape
+wait-log '^Command Helix Curve cancelled' 30
+wait-idle 60
+expect-never 'Recompute failed|\[hang watchdog\]|TestDriver: FAIL'

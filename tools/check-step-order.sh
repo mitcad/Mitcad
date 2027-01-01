@@ -678,6 +678,58 @@ step_order_self_test_crates() {
     crates_looked crates_is crates_phases crates_said crates_build_ok crates_begin
 }
 
+# The compile gates (W-312): compile_gate, cut out of the script CHECK, with
+# two made-up gates under DIR that answer --budget; nothing compiles. Part of
+# the self-test: reports by its fail.
+step_order_self_test_gate() {
+  local dir=$1/gate check=$2 row text cxx rust gone cache=/no/cache out line name given wrapper chain want
+  text=$(awk '$0 == "compile_gate() {" { on = 1 } on { print } on && $0 == "}" { exit }' "$check")
+  [ -n "$text" ] || fail "gate: check-all.sh has no function compile_gate"
+  grep -qx -e compile_gate "$check" || fail "gate: check-all.sh does not call compile_gate"
+  mkdir -p "$dir" || return 1
+  cxx=$dir/cxx-gate rust=$dir/rust-gate gone=$dir/no-such-gate
+  # Different budgets: only the first gate's counts.
+  printf '%s\n' '#!/bin/sh' '[ "$1" = --budget ] && echo 4096' > "$cxx"
+  printf '%s\n' '#!/bin/sh' '[ "$1" = --budget ] && echo 1' > "$rust"
+  chmod +x "$cxx" "$rust"
+  # Each line: the case, MITCAD_RUSTC_GATE, RUSTC_WRAPPER and
+  # MITCAD_GATE_CHAIN before ("none": not set), the two after.
+  for row in "not set|none|none|none|$cxx none" \
+    "not set, a wrapper before|none|$cache|none|$cxx $cache" \
+    "set|$rust|none|none|$rust none" \
+    "set, a wrapper before|$rust|$cache|none|$rust $cache" \
+    "set, the first gate before|$rust|$cxx|none|$rust none" \
+    "set, the Rust gate before|$rust|$rust|none|$rust none" \
+    "set, by another path|$rust|$dir/../gate/cxx-gate|none|$rust none" \
+    "set, a gate in the chain|$rust|$rust|$cxx|$rust none" \
+    "not there|$gone|none|none|$cxx none" \
+    "not there, the Rust gate before|$gone|$gone|none|$cxx none"; do
+    IFS='|' read -r name given wrapper chain want <<< "$row"
+    out=$(
+      unset MITCAD_RUSTC_GATE RUSTC_WRAPPER MITCAD_GATE_CHAIN
+      DRY=0 CARGO_BUILD_JOBS=3 MITCAD_COMPILE_GATE=$cxx
+      [ "$given" = none ] || MITCAD_RUSTC_GATE=$given
+      [ "$wrapper" = none ] || RUSTC_WRAPPER=$wrapper
+      [ "$chain" = none ] || MITCAD_GATE_CHAIN=$chain
+      eval "$text"
+      compile_gate
+      echo "$RUSTC_WRAPPER ${MITCAD_GATE_CHAIN:-none} $GATE_BUDGET_MIB $CARGO_BUILD_JOBS"
+    )
+    line=$(tail -n 1 <<< "$out")
+    [ "$line" = "$want 4096 3" ] || fail "gate, $name: \"$line\", not \"$want 4096 3\""
+    case $name in
+      "not set")
+        [ "$(head -n 1 <<< "$out")" = "== pipeline: gate: every compile takes memory from $cxx (budget 4096M; rustc through RUSTC_WRAPPER, C++ compiles and links through the configure's launchers); cargo jobs 3" ] ||
+          fail "gate, $name, the output: $out" ;;
+      "set")
+        [[ $out == *"RUSTC_WRAPPER, its own gate $rust, C++ "* ]] || fail "gate, $name, the output: $out" ;;
+      "not there")
+        [[ $out == *"MITCAD_RUSTC_GATE $gone is not an executable file; rustc goes through $cxx"* ]] ||
+          fail "gate, $name, the output: $out" ;;
+    esac
+  done
+}
+
 # step_order_self_test_dir [DIR]: where the self-test's scratch files go: the
 # folder the test runner made for this test alone (TMPDIR, mitcad-test-...: on
 # the machine the test runs on, removed after it), else DIR (default
@@ -1069,6 +1121,7 @@ step_order_self_test() {
   grep -x -A1 -e 'bg_join corpus' "$check" | grep -qx -e cargo_where ||
     fail "check-all.sh does not say where the crates' tests compiled after its groups"
   step_order_self_test_crates "$dir" "$check"
+  step_order_self_test_gate "$dir" "$check"
   local early build beside normal ui_plan_after ui_call queued with_build running defined
   early=$(line 'bg_start cargo-tests cargo_early')
   build=$(line 'step build cmake --build')

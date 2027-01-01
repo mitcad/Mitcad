@@ -739,6 +739,7 @@ std::optional<DressupSide> dressup_side(const Shape& body, const std::vector<int
   std::optional<DressupSide> side;
   try {
     OCC_CATCH_SIGNALS
+    fail_occt_allocation_if_asked("dressup side");
     for (int e = 0; e < body.edge_count() && e < static_cast<int>(owner.size()); ++e) {
       if (owner[static_cast<std::size_t>(e)] < 0) {
         continue;
@@ -773,6 +774,7 @@ DressupFinding dressup_check(const Shape& input, const Shape& result, const std:
   }
   try {
     OCC_CATCH_SIGNALS
+    fail_occt_allocation_if_asked("dressup check");
     if (!closed_solids(input.occt())) {
       return none;
     }

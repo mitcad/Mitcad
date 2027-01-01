@@ -986,7 +986,7 @@ impl<K: Kernel> Document<K> {
         own_path: &[OccurrenceUid],
         into_own: &Transform,
     ) -> Vec<HangObstacle<K::Shape>> {
-        let assembly = self.state.assembly.at_placements(&self.result.placements);
+        let assembly = self.state.placed_assembly(&self.result.placements);
         let placement = |o: OccurrenceUid| {
             self.result
                 .placements

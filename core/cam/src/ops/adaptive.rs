@@ -312,6 +312,7 @@ fn plan_time(p: &Toolpath, a: &Adaptive) -> f64 {
         Some(None) => p.duration(rapid),
         Some(Some((accel, tolerance))) => p.machine_duration(Motion {
             accel: *accel,
+            accel_z: None,
             tolerance: *tolerance,
             rapid,
         }),
@@ -1242,6 +1243,18 @@ impl<'a> Ground<'a> {
         Some((min, measure_cells(min, max, radius, coarsest)?))
     }
 
+    /// Whether it is measured in larger cells than the finest for being too
+    /// large for those ([`Ground::for_load`]): planned by the fronts' rings
+    /// alone. The walk there took three times as long to machine a plain
+    /// pocket as the rings (mitcad#8018). (Not 3D Adaptive, whose settled
+    /// walk goes by cells of any size.)
+    fn coarse(&self, radius: f64) -> bool {
+        setting("MITCAD_ADAPTIVE_BIGSIM").is_err()
+            && self
+                .cells(radius)
+                .is_some_and(|(_, (hm, _, _))| hm > radius / FINE_CELLS)
+    }
+
     /// Whether it holds something but is too large to be measured.
     fn unmeasured(&self, radius: f64) -> bool {
         Area::of_region(self.area).bounds().is_some() && self.cells(radius).is_none()
@@ -2081,6 +2094,64 @@ fn opening_spiral(m: [f64; 2], radius: f64, r: f64, e: f64, ccw: bool) -> Vec<[f
     pts
 }
 
+/// The cells along a side of a [`Tiles`]' squares.
+const TILE: usize = 32;
+
+/// The least and the greatest of a part's distances in squares of the grid's
+/// cells: a level line crosses none of the cells of a square whose nodes are
+/// all within it or all beyond it.
+struct Tiles {
+    /// The part.
+    part: usize,
+    /// The cells along a square's side.
+    size: usize,
+    /// The grid's cells in a row, and its squares in one.
+    cells: usize,
+    across: usize,
+    /// The least and the greatest at the nodes round each square's cells.
+    spans: Vec<(f64, f64)>,
+}
+
+impl Tiles {
+    /// Of the distances `d` of part `c`, `size` cells to a square's side.
+    fn of(grid: &Grid, d: &[f64], c: usize, size: usize) -> Tiles {
+        let (nx, ny) = (grid.nx, grid.ny);
+        let (across, up) = ((nx - 1).div_ceil(size), (ny - 1).div_ceil(size));
+        let mut spans = vec![(f64::INFINITY, f64::NEG_INFINITY); across * up];
+        // (A node between two squares is a corner of cells in both.)
+        let of_node = |i: usize, count: usize| i.saturating_sub(1) / size..=i.min(count - 2) / size;
+        for j in 0..ny {
+            for i in 0..nx {
+                let v = grid.reached(d, c, j * nx + i);
+                for tj in of_node(j, ny) {
+                    for ti in of_node(i, nx) {
+                        let span = &mut spans[tj * across + ti];
+                        *span = (span.0.min(v), span.1.max(v));
+                    }
+                }
+            }
+        }
+        Tiles {
+            part: c,
+            size,
+            cells: nx - 1,
+            across,
+            spans,
+        }
+    }
+
+    /// The cells of row `j`, from left to right, in the squares that the
+    /// level `rho` crosses.
+    fn crossed(&self, j: usize, rho: f64) -> impl Iterator<Item = usize> {
+        let row = j / self.size * self.across;
+        self.spans[row..row + self.across]
+            .iter()
+            .enumerate()
+            .filter(move |(_, span)| span.0 <= rho && span.1 > rho)
+            .flat_map(move |(t, _)| t * self.size..((t + 1) * self.size).min(self.cells))
+    }
+}
+
 /// A grid of nodes over an area, labelled by the parts of the area they
 /// are in.
 struct Grid {
@@ -2354,28 +2425,31 @@ impl Grid {
         (weight > 1e-12).then_some(sum / weight)
     }
 
-    /// The new stretches of the level line `rho` of part `c`'s distances
-    /// (with their nodes' `anchor`s, as [`Grid::distances`] gives them;
-    /// the grid is over `area`): its fronts, and the stretches along the
-    /// part's edge that were beyond the level `prev`. Each runs with the
+    /// The distance at node `n` of part `c`, [`BIG`] outside it.
+    fn reached(&self, d: &[f64], c: usize, n: usize) -> f64 {
+        if self.comp[n] == c && d[n].is_finite() {
+            d[n]
+        } else {
+            BIG
+        }
+    }
+
+    /// The new stretches of the level line `rho` of a part's distances
+    /// (with their nodes' `anchor`s, as [`Grid::distances`] gives them, and
+    /// their `tiles`; the grid is over `area`): its fronts, and the
+    /// stretches along the part's edge that were beyond the level `prev`. Each runs with the
     /// inside (`d <= rho`) on its left; `true` for a closed one (its last
     /// point is its first).
     fn level_runs(
         &self,
         d: &[f64],
         anchor: &[usize],
+        tiles: &Tiles,
         area: &Area,
-        c: usize,
         rho: f64,
         prev: f64,
     ) -> Vec<(Vec<[f64; 2]>, bool)> {
-        let val = |n: usize| {
-            if self.comp[n] == c && d[n].is_finite() {
-                d[n]
-            } else {
-                BIG
-            }
-        };
+        let val = |n: usize| self.reached(d, tiles.part, n);
         let nx = self.nx;
         // The point on an edge (2 n: from node n to its right, 2 n + 1:
         // to the node above) where the values pass `rho`. Where one end is
@@ -2437,7 +2511,7 @@ impl Grid {
         let mut pieces: Vec<Piece> = Vec::new();
         let mut by_from: HashMap<usize, usize> = HashMap::new();
         for j in 0..self.ny - 1 {
-            for i in 0..nx - 1 {
+            for i in tiles.crossed(j, rho) {
                 let n = j * nx + i;
                 let corners = [n, n + 1, n + 1 + nx, n + nx];
                 let edges = [2 * n, 2 * (n + 1) + 1, 2 * (n + nx), 2 * n + 1];
@@ -5833,12 +5907,13 @@ fn plan_pocket(
                     })
                 }
             };
+            let tiles = Tiles::of(&grid, &d, c, TILE);
             // The runs of the ring at `rho` (the one before at `prev`), from
             // `cur`; with where they end and whether the first still enters.
             let ring_at = |rho: f64, prev: f64, mut cur: [f64; 2], mut first: bool| {
                 let mut out: Vec<Run> = Vec::new();
                 let mut ring: Vec<(Vec<[f64; 2]>, bool)> = grid
-                    .level_runs(&d, &anchor, &area, c, rho, prev)
+                    .level_runs(&d, &anchor, &tiles, &area, rho, prev)
                     .into_iter()
                     .map(|(pts, closed)| {
                         let pts = if closed {
@@ -5923,6 +5998,15 @@ fn plan_pocket(
             let before = sim.as_mut().map(|sm| (sm.checkpoint(), pos));
             let mut prev = if grown { 0.0 } else { opened };
             let mut last_step: Option<f64> = None;
+            // A ring over the limit is made again with this share of its
+            // step, and the next may grow by this much. (On a large area in
+            // finer steps: the rings are no closer than the load needs, and
+            // they are all there is.)
+            let (closer, wider) = if ground.coarse(r) {
+                (0.9, 1.1)
+            } else {
+                (0.6, 1.5)
+            };
             for _ in 0..100_000 {
                 // From outside the fronts grow from a straight edge, not
                 // round a hole: the step is the depth.
@@ -5932,7 +6016,7 @@ fn plan_pocket(
                     ring_step(prev, r, e)
                 };
                 if let Some(l) = last_step {
-                    step = step.min(l * 1.5);
+                    step = step.min(l * wider);
                 }
                 let entered = !runs.is_empty();
                 crate::stop::check()?;
@@ -5949,7 +6033,7 @@ fn plan_pocket(
                         break (rho, ring, cur_after, first_after);
                     }
                     sm.rollback(&mark);
-                    step *= 0.6;
+                    step *= closer;
                 };
                 rings.resize(rings.len() + ring.len(), rho);
                 runs.extend(ring);
@@ -7690,7 +7774,8 @@ fn adaptive_at(
         lifts: a.lift_height > 0.0,
         // Both Ways (cutting the fronts back from their ends) is the
         // rings' (not walked yet; walked with the wave experiment).
-        walk: walk::enabled() && (!a.both_ways || walk::wave() > 0.0),
+        // Nor is an area in larger cells walked ([`Ground::coarse`]).
+        walk: walk::enabled() && !ground.coarse(r) && (!a.both_ways || walk::wave() > 0.0),
         smooth: a.transition_type == TransitionType::Smooth,
         wave: false,
         ease: &[],
@@ -7699,9 +7784,10 @@ fn adaptive_at(
     };
     // One plan, chosen by the pocket's size and never by which is the
     // quicker: by the fronts' rings in a closed pocket little wider than the
-    // tool ([`little_wider`]), where the walk wanders; by the walk in any
-    // other. The next one only where the one before cannot keep to the
-    // limit, as the walk in a slot barely wider than the tool.
+    // tool ([`little_wider`]), where the walk wanders, and in one measured in
+    // larger cells ([`Ground::coarse`]); by the walk in any other. The next
+    // one only where the one before cannot keep to the limit, as the walk in
+    // a slot barely wider than the tool.
     // (walked, along the wave): with the wave experiment on, the wave's
     // walk first (and the only walk for Both Ways).
     let mut ways: Vec<(bool, bool)> = Vec::new();
@@ -10425,6 +10511,28 @@ mod tests {
         // Never shorter than the way round, by more than a grid step.
         for n in (0..d.len()).filter(|&n| grid.comp[n] == 0) {
             assert!(d[n] >= dist2(grid.pos(n), grid.pos(s)) - 1e-9);
+        }
+    }
+
+    /// A level line comes out the same, piece for piece, whether the squares
+    /// it does not cross are passed over or every cell is looked at: in the
+    /// open, round an island and at the area's edge (mitcad#8018).
+    #[test]
+    fn a_level_line_is_the_same_with_the_squares_it_misses_passed_over() {
+        let area = Region::new(
+            Contour::rectangle([-50.0, -50.0], [50.0, 50.0]),
+            vec![Contour::circle([0.0, 0.0], 10.0)],
+        );
+        let (grid, _) = grid_of(&area, 0.5);
+        let s = node_at(&grid, [-30.0, 0.0]);
+        let (d, anchor) = grid.distances(0, &[(s, 0.0)]);
+        let area = Area::of_region(&area);
+        let [some, all] = [TILE, grid.nx.max(grid.ny)].map(|n| Tiles::of(&grid, &d, 0, n));
+        for rho in [0.3, 7.0, 19.9, 20.0, 35.0, 52.0, 70.0, 90.0] {
+            let [some, all] =
+                [&some, &all].map(|t| grid.level_runs(&d, &anchor, t, &area, rho, rho - 1.5));
+            assert!(!all.is_empty(), "{rho}");
+            assert!(some == all, "{rho}");
         }
     }
 

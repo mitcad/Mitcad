@@ -1,0 +1,80 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo_PaveFiller::MakeBlocks: a piece of an existing edge that only the end of a
+section line has cut off is asked for the faces it lies in, as a section edge is
+(mitcad#8073).
+
+The case: two neighbouring tiles of a ring, their ends 0.0001 mm one in the other,
+on a block 0.0001 mm thick. The underside of each dips 2e-7 mm under the block's
+top at the corners of its end and comes out of it 0.0015 mm along the end. The join
+passed the check, but it was three solids, two of them slivers at the block's ends,
+with 8 edges on four faces, and its faces could not be merged.
+
+The cause: the end edge of the one tile lies in the block's top from the corner to
+the place where it comes out. The edge/face step makes no vertex there: the edge
+is off the top by less than what port patch 7122 takes for noise. The place is
+found later, as the end of the section of an underside with the block's top, and
+only then, in PostTreatFF, is the edge cut there. PutSEInOtherFaces, the last
+step, asks for the section edges alone in which other faces they lie, and every
+step that asks it for existing edges is over by then. So nothing put the new piece
+into the block's top. The top got one face of four edges there, and the undersides
+two of three edges with the piece between them. Faces with different borders are
+not taken for one: both stayed, one on the other, a closed sliver at each end.
+
+Now the pieces are asked right after the section edges, by the same function
+(ForceInterfEF without new interferences), so by the same rules: a face that has
+both vertices of the piece, and the piece on it within the tolerances. Asked are
+the edges that came out of PostTreatFF in two pieces or more. One that stayed
+whole was asked as it is by the earlier steps. No tolerance or limit is added.
+
+As with section edges, a face of the piece's own argument is asked too.
+
+Not mended by this: OCCT's merge of the faces (ShapeUpgrade_UnifySameDomain) still
+gives a body that is not valid for the reported join. It did so before.
+
+It goes after the port patches of this file (the last is that of 7122 on the memory of a
+union of many).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8073.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+@@ -1343,6 +1343,6 @@
+ void BOPAlgo_PaveFiller::MakeBlocks(const Message_ProgressRange& theRange)
+ {
+-  Message_ProgressScope aPSOuter(theRange, nullptr, 4);
++  Message_ProgressScope aPSOuter(theRange, nullptr, 5);
+   if (myGlue != BOPAlgo_GlueOff)
+   {
+     return;
+@@ -2014,6 +2014,27 @@
+   // into all faces, not participated in creation of that edge, as IN edge
+ 
+   PutSEInOtherFaces(aPSOuter.Next());
++  //
++  // (mitcad#8073) The same for the pieces of existing edges that only the ends
++  // of the section lines have cut: such a piece can lie in a face whose section
++  // meets the edge just at the piece's end, and no earlier step has seen it.
++  NCollection_IndexedMap<occ::handle<BOPDS_PaveBlock>> aMPBPieces;
++  NCollection_DataMap<occ::handle<BOPDS_PaveBlock>,
++                      NCollection_List<occ::handle<BOPDS_PaveBlock>>>::Iterator anItEx(aDMExEdges);
++  for (; anItEx.More(); anItEx.Next())
++  {
++    const NCollection_List<occ::handle<BOPDS_PaveBlock>>& aLPBPieces = anItEx.Value();
++    if (aLPBPieces.Extent() < 2)
++    {
++      continue;
++    }
++    for (aItLPB.Initialize(aLPBPieces); aItLPB.More(); aItLPB.Next())
++    {
++      // The faces' lists have the real pave block of a common block
++      aMPBPieces.Add(myDS->RealPaveBlock(aItLPB.Value()));
++    }
++  }
++  ForceInterfEF(aMPBPieces, aPSOuter.Next(), false);
+ }
+ 
+ //=================================================================================================

@@ -22,7 +22,7 @@
   WriteRegStr SHCTX "Software\Classes\Mitcad.Import\shell\open\command" "" \
     '"$INSTDIR\bin\mitcad.exe" --open "%1"'
   !insertmacro MitcadImportExtensions MitcadOpenWithRegister
-  ; Explorer's thumbnails of designs (below).
+  ; Explorer's thumbnails and previews of designs (below).
   !insertmacro MitcadThumbnailsRegister
   ; MitCad links (below).
   !insertmacro MitcadLinkSchemeRegister
@@ -104,18 +104,25 @@
   !insertmacro ${OPERATION} asm
 !macroend
 
-; Explorer's thumbnails of designs (mitcad#1695): the thumbnail handler
+; Explorer's thumbnails (mitcad#1695) and previews (mitcad#7908) of designs:
+; the thumbnail handler and the preview handler of
 ; bin\mitcad-thumbnails.dll (app/thumbnails), an in-process COM server,
-; registered for .mitcad in the scope of the installation. Its CLSID is
-; the one of app/thumbnails/ThumbnailHandler.hpp (the installer test runs
+; registered for .mitcad in the scope of the installation. Their CLSIDs are
+; the ones of app/thumbnails/ThumbnailHandler.hpp (the installer test runs
 ; app/tests/thumbnail_handler_windows.cpp --registered, which checks that they
-; agree); the ShellEx key is IThumbnailProvider's interface id. The
-; installer is 32-bit and Software\Classes\CLSID is redirected for 32-bit
-; programs, so the keys are written in the 64-bit view, where Explorer
-; reads them.
+; agree); the ShellEx keys are the interface ids of IThumbnailProvider and
+; IPreviewHandler. The preview handler's AppID is Windows' own process for
+; 64-bit preview handlers (prevhost.exe), and Windows' list of preview
+; handlers names it. The installer is 32-bit and Software\Classes\CLSID is
+; redirected for 32-bit programs, so the keys are written in the 64-bit
+; view, where Explorer reads them.
 !define MITCAD_THUMBNAIL_CLSID "{3A94966B-4167-4E3A-81FA-E3F4B2233496}"
 !define MITCAD_THUMBNAIL_PROVIDER "{e357fccd-a995-4576-b01f-234630154e96}"
 !define MITCAD_THUMBNAIL_DLL "mitcad-thumbnails.dll"
+!define MITCAD_PREVIEW_CLSID "{86218075-7A76-49A0-B144-599C10A0793E}"
+!define MITCAD_PREVIEW_HANDLER "{8895b1c6-b41f-4c1c-a562-0d564250836f}"
+!define MITCAD_PREVIEW_HOST "{6d2b5079-2f0f-48dd-ab7f-97cec514d30b}"
+!define MITCAD_PREVIEW_LIST "Software\Microsoft\Windows\CurrentVersion\PreviewHandlers"
 
 !macro MitcadThumbnailsRegister
   SetRegView 64
@@ -124,31 +131,68 @@
     "$INSTDIR\bin\${MITCAD_THUMBNAIL_DLL}"
   WriteRegStr SHCTX "Software\Classes\CLSID\${MITCAD_THUMBNAIL_CLSID}\InprocServer32" "ThreadingModel" "Apartment"
   WriteRegStr SHCTX "Software\Classes\.mitcad\ShellEx\${MITCAD_THUMBNAIL_PROVIDER}" "" "${MITCAD_THUMBNAIL_CLSID}"
+  WriteRegStr SHCTX "Software\Classes\CLSID\${MITCAD_PREVIEW_CLSID}" "" "MitCad design preview"
+  WriteRegStr SHCTX "Software\Classes\CLSID\${MITCAD_PREVIEW_CLSID}" "AppID" "${MITCAD_PREVIEW_HOST}"
+  WriteRegStr SHCTX "Software\Classes\CLSID\${MITCAD_PREVIEW_CLSID}\InprocServer32" "" \
+    "$INSTDIR\bin\${MITCAD_THUMBNAIL_DLL}"
+  WriteRegStr SHCTX "Software\Classes\CLSID\${MITCAD_PREVIEW_CLSID}\InprocServer32" "ThreadingModel" "Apartment"
+  WriteRegStr SHCTX "Software\Classes\.mitcad\ShellEx\${MITCAD_PREVIEW_HANDLER}" "" "${MITCAD_PREVIEW_CLSID}"
+  WriteRegStr SHCTX "${MITCAD_PREVIEW_LIST}" "${MITCAD_PREVIEW_CLSID}" "MitCad design preview"
   SetRegView default
 !macroend
 
 !macro MitcadThumbnailsUnregister
   SetRegView 64
   DeleteRegKey SHCTX "Software\Classes\.mitcad\ShellEx\${MITCAD_THUMBNAIL_PROVIDER}"
+  DeleteRegKey SHCTX "Software\Classes\.mitcad\ShellEx\${MITCAD_PREVIEW_HANDLER}"
   DeleteRegKey /ifempty SHCTX "Software\Classes\.mitcad\ShellEx"
   DeleteRegKey SHCTX "Software\Classes\CLSID\${MITCAD_THUMBNAIL_CLSID}"
+  DeleteRegKey SHCTX "Software\Classes\CLSID\${MITCAD_PREVIEW_CLSID}"
+  DeleteRegValue SHCTX "${MITCAD_PREVIEW_LIST}" "${MITCAD_PREVIEW_CLSID}"
   SetRegView default
 !macroend
 
-; Explorer, or the process it runs thumbnail handlers in, may still hold
-; the handler of the installation (no program from bin, so the check for
-; running programs does not see it). A loaded DLL cannot be replaced or
-; deleted but can be renamed: it is moved aside to .old, deleted when no
-; longer loaded (at the next install or uninstall, or on restart where the
-; rights allow), so that the new one can be put in place.
-!macro MitcadThumbnailsMoveAside
-  Delete "$INSTDIR\bin\${MITCAD_THUMBNAIL_DLL}.old"
-  Delete "$INSTDIR\bin\${MITCAD_THUMBNAIL_DLL}"
-  ${If} ${FileExists} "$INSTDIR\bin\${MITCAD_THUMBNAIL_DLL}"
-  ${AndIfNot} ${FileExists} "$INSTDIR\bin\${MITCAD_THUMBNAIL_DLL}.old"
-    Rename "$INSTDIR\bin\${MITCAD_THUMBNAIL_DLL}" "$INSTDIR\bin\${MITCAD_THUMBNAIL_DLL}.old"
-    Delete /REBOOTOK "$INSTDIR\bin\${MITCAD_THUMBNAIL_DLL}.old"
+; Explorer, or the processes it runs the handlers in, may still hold the
+; handlers' DLL of the installation (no program from bin, so the check for
+; running programs does not see it), and with it the Visual C++ runtime that
+; DLL loads from bin. A loaded DLL cannot be replaced or deleted but can be
+; renamed: it is moved aside to .old, deleted when no longer loaded (at the
+; next install or uninstall, or on restart where the rights allow), so that
+; the new one can be put in place. An .old of an earlier update may be held
+; too: the next free name of .old1, .old2 and so on is taken then
+; (mitcad#7908). A file left in place would stop the silent installer of an
+; update after the earlier version is gone and before the file type is
+; registered again.
+!macro MitcadMoveAside FILE
+  Push $0
+  Push $1
+  Delete "$INSTDIR\bin\${FILE}.old*"
+  Delete "$INSTDIR\bin\${FILE}"
+  ${If} ${FileExists} "$INSTDIR\bin\${FILE}"
+    StrCpy $0 ""
+    StrCpy $1 0
+    ${Do}
+      ${IfNot} ${FileExists} "$INSTDIR\bin\${FILE}.old$0"
+        ClearErrors
+        Rename "$INSTDIR\bin\${FILE}" "$INSTDIR\bin\${FILE}.old$0"
+        ${IfNot} ${Errors}
+          Delete /REBOOTOK "$INSTDIR\bin\${FILE}.old$0"
+          ${Break}
+        ${EndIf}
+      ${EndIf}
+      IntOp $1 $1 + 1
+      StrCpy $0 $1
+    ${LoopUntil} $1 > 99
   ${EndIf}
+  Pop $1
+  Pop $0
+!macroend
+
+!macro MitcadThumbnailsMoveAside
+  !insertmacro MitcadMoveAside "${MITCAD_THUMBNAIL_DLL}"
+  !insertmacro MitcadMoveAside "msvcp140.dll"
+  !insertmacro MitcadMoveAside "vcruntime140.dll"
+  !insertmacro MitcadMoveAside "vcruntime140_1.dll"
 !macroend
 
 ; MitCad links (mitcad#2403): the mitcad:// scheme, which a web page's Open

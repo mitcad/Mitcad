@@ -7,9 +7,7 @@ and vertices, and the results come out per node and element. The mesher
 (`core/tetmesh`, mitcad#2630) makes the meshes of the studies in the model,
 which use this crate; its own tests build their meshes themselves.
 
-Written from textbooks and papers only (the ticket's licence rules: no
-code of other solvers is read; the impact analysis' method also follows
-FieldCraft's manual, see [Impact](#impact-mitcad6432)): Zienkiewicz, Taylor and Zhu, "The Finite
+Its textbooks are Zienkiewicz, Taylor and Zhu, "The Finite
 Element Method" (the tet10 element), Bathe, "Finite Element Procedures"
 (the Sturm sequence check), Golub and Van Loan, "Matrix Computations"
 (Jacobi's eigenvalue method). The direct solver's sparse factorisation is
@@ -108,7 +106,8 @@ mitcad#1335 section 3; mitcad#3331).
   the element's map; a point a little outside a curved face's facets is
   taken in the nearest element) and the results there: stresses, strains,
   plastic strains and heat fluxes between the averages at the element's
-  nodes, which the colors show.
+  nodes, which the colors show, or between the element's own values there
+  (`read_at`); and all of one element's nodes at once (`values_at_nodes`).
 - **VTK file** (`vtk`): the mesh and one load case as a `.vtu` file
   (quadratic tetrahedra, cell type 24; displacement, von Mises, stress and
   strain at the nodes, the body per cell; the units in a comment).
@@ -273,8 +272,8 @@ that its cross-sections bend freely (no stress), and heat combined with a pull;
 heat through bonded contacts (`contacts.rs`, mitcad#3332: two materials in
 series, on matching and non-matching meshes with both solvers, a contact
 conductance's series resistance and jump, a body determined through its
-contact). The solid cylinder generating heat on generated meshes and
-FieldCraft's modal, buckling and heat cases are `core/tetmesh`'s tests.
+contact). The solid cylinder generating heat on generated meshes and the
+modal, buckling and heat verification cases are `core/tetmesh`'s tests.
 
 ## Not yet here
 
@@ -289,7 +288,7 @@ models (phase 6), topology optimisation with its stress constraint (phase
 workspace, the studies in the model, their commands, the results cache, the
 report and `mitcad-cli simulate` use this crate (`core/model/src/simulation`,
 `reference/simulation.md`, "Simulation studies"), on meshes the analysis mesher makes
-(`core/tetmesh`, mitcad#2630). Its reference tests run FieldCraft's
+(`core/tetmesh`, mitcad#2630). Its reference tests run
 verification cases (static, modal, buckling, heat) on this solver
 (`core/tetmesh/tests/fieldcraft-cases`). The GPU was compared with the CPU on
 a Vulkan adapter (mitcad#5694; the check is `core.fea_gpu`).
@@ -672,13 +671,26 @@ displacements are large (`sliding.rs`).
   would be dead loads as large as rubber's shear modulus, under which it
   gives way by itself. The results are per deformed area. A contact with
   the same faces on both sides is a body touching itself: each side carries
-  half, the results give the whole. An overlap the bodies are drawn with is
-  let go in proportion to the load; at the start only the contacts' forces
+  half, the results give the whole. Most triangles near a point are then those
+  beside it, on a lattice hundreds: one that cannot count (too far, or all of
+  it turned the point's way) is left out before the nearest place on it is
+  looked for, and the slave faces are looked at side by side
+  (`sliding/other_side.rs`). A place that lay behind a triangle as drawn, in
+  the body's own material, does not meet it. An overlap the
+  bodies are drawn with is let go in proportion to the load; at the start only
+  the contacts' forces
   act then, and they count among the forces the residual is measured by
   (mitcad#6897). A body may be held by its contacts alone: in the first round
   of a contact that has not pressed yet its points stick, as there is no
   pressure yet to take the friction's limit from (`limit_from`), and the next
   rounds let go those past their limit.
+- **Until a body touches itself** (`Run::untouched`): when all the contacts are
+  of a body with itself and nothing has pressed yet, an increment is solved
+  without them first, a plastic body's with its own iterations
+  (`yielding.rs`). It stands when no point presses where it ends, neither of
+  the pairing it started with nor of a fresh one; else the rounds solve it from
+  its start. One that fails without having touched is halved, and goes to the
+  rounds only when it cannot be. Not for rubber, which meets itself early.
 - **Rounds that swing** (`rounds.rs`, mitcad#7034): a round's pairing stands
   still while the bodies move, so the next one answers what the last one moved.
   Between bodies that yield easily (two thin arms that press each other) the
@@ -887,8 +899,12 @@ below), in place of the envelope (skyline)
 factorisation after a reverse Cuthill–McKee ordering it had before.
 
 - **When it is used:** by the static and thermal analyses whenever its
-  memory (`SymbolicLdlt::factor_memory`) fits in the limit, or when it is
+  memory (`SymbolicLdlt::factor_memory`) fits in the limit and in 2 GiB
+  (`DIRECT_PREFERRED`; 1 GiB until mitcad#8150, where a thin tube beyond
+  it took 51 s of conjugate gradients and a slightly smaller one 1 s with
+  its factor), or when it is
   chosen; otherwise the iterative solver, when that fits; otherwise the
+  direct one, when it fits in the limit alone; otherwise the
   model is refused in words with its size. Modal and buckling analyses
   always use it (the shift-invert operator and the Sturm check need a
   factorisation) and are refused when it does not fit.
@@ -1327,7 +1343,7 @@ several levels and a voxel cantilever with a warm start solved on the CPU and
 the GPU at `1e-12`: the displacements within 1e-6 of the largest; the device
 named, cancel, the preference and the size keeping the CPU; several solves at
 once on one device), `core/tetmesh`'s
-`gpu_backend_matches_the_cpu_on_the_phase_1_cases` (FieldCraft's linear static
+`gpu_backend_matches_the_cpu_on_the_phase_1_cases` (the linear static verification
 cases: cantilever, patch, Lamé, Kirsch, NAFEMS LE1 and LE10, the same 1e-6), and
 the unit tests of the hexahedron, the matrix-free product and the Chebyshev
 polynomial. A machine without any GPU adapter skips the comparisons and says so
@@ -1525,10 +1541,7 @@ the right area).
 `topology/infill.rs`: the infill density of a printed part by place, and
 its wall loops, for the least compliance at the mass the part has with one
 density everywhere, on the topology optimisation's voxel grid and solver.
-Written from the filaSim theory manual (its method and formulas; none of
-its code, which is AGPL-3.0) and the papers the module names for what the
-manual leaves open; each step in the module's documentation cites its
-section.
+The module's documentation gives each step and the papers behind it.
 
 - `optimise_infill(problem, layout, body, settings, control, checker,
   observer)` takes a static problem of one body, the print and
@@ -1564,9 +1577,12 @@ sideways, refusals, the results file).
   motions across and along the radius, is left out.
 - **Along lines** (`LoadKind::Along`, `LoadLine`): what the air does to a
   blade or a wing, strip by strip along its length: a force at a place and
-  a moment per strip. The faces' integration points are given to the line
-  that goes most nearly toward them and to the strip at their distance (a
-  radius about an axis, or the distance along the line); each strip's part
+  a moment per strip. A load has one `AlongPart` for a propeller, one for each
+  surface of an aircraft: its lines and the faces that carry them. The faces'
+  integration points are given to a line (about an axis to the one that goes
+  most nearly toward them, else to the one with the nearest strip) and to its
+  strip at their distance (a radius about the axis, or the distance along the
+  line); each strip's part
   of the faces then gets a traction uniform for the force and linear about
   its centroid for the moment. Force and moment are kept exactly on any
   mesh; strips finer than the mesh are taken together with their neighbors.
@@ -1870,7 +1886,9 @@ Tests: `compute`'s and `memory`'s own, `a_buffer_filled_in_parts_holds_its_conte
 (`tests/solver/gpu_backend.rs`), `cancel_and_memory_limit`
 (`tests/solver/static_analysis.rs`); on the reported design
 `cli.simulation_solver_preparation_reported` and, twice a day,
-`cli.simulation_solver_preparation_first_mesh` and
+`cli.simulation_solver_preparation_first_mesh` (with the iterative solver, whose
+preparation the report names; the study's own choice takes the direct one there
+since mitcad#8150) and
 `tools/ui-simulate-solver-preparation-reported-test.sh`.
 
 ## A nonlinear study on several cores (mitcad#7009)
@@ -1927,17 +1945,28 @@ elastic limit, the speeds, gravity, the floor, the ball, supports, contacts);
 | Breaking | only when the strain at break is given: the plastic strain over it added up, none counted where the pressure is above a third of the von Mises stress; a piece that reaches 1 carries nothing more | Johnson and Cook, 1985; Bao and Wierzbicki, 2005 |
 | Waves | a viscosity of 0.06 and 1.5 against compression keeps their fronts smooth | von Neumann and Richtmyer, 1950 |
 | Floor | a node that would pass it lands on it; friction takes at most its coefficient times that change of speed | Hughes, Taylor, Sackman, Curnier and Kanoknukulchai, 1976 |
-| Ball, other bodies | pushed apart in proportion to how deep they are in each other, the stiffness from the masses and the step, so that contact never shortens the step; friction between bodies by a regularised return map, none on the ball | Wriggers, *Computational Contact Mechanics*, 2006; the stiffness as FieldCraft's manual gives it |
+| Ball, other bodies | pushed apart in proportion to how deep they are in each other, the stiffness from the masses and the step, so that contact never shortens the step; friction between bodies by a regularised return map, none on the ball | Wriggers, *Computational Contact Mechanics*, 2006; the stiffness is described below |
 | Stress shown | at a kept moment the mean of the pieces around a node by their volumes; the highest of the whole time is the most stressed piece's, as the mean of pieces pulled in different ways can lie below the yield stress where all of them yield | |
 | Bonded faces | the finer side's nodes move with the other side's triangles and give them their mass | |
 
-**Decision (mitcad#6432):** our own code. FieldCraft
-(<https://github.com/tangency-labs/fieldcraft>, MIT OR Apache-2.0; read at
-`d324cb60`, 22.12.2026) has the same method in `crates/explicit`. Taking it in
-would bring its `fem` crate, a newer `model` than the mesher's and their own
-materials, contacts and results beside ours; its hard walls are flat, so the
-ball would still be missing. Its manual's choice of the contact stiffness and
-its test cases were used, none of its code.
+**The contact's stiffness** follows from the masses and the step: a node of
+mass `m` that is a depth `d` inside is pushed out with the force
+`s m d / Δt²`, `Δt` being the step. Between bodies `d` leaves out the depth
+that the meshes already had in each other at the start, as far as it is still
+there. A heavier node or a shorter step makes the contact stiffer, and as `s`
+is at most a fixed share of what the step can carry, contact never shortens
+the step. Between bodies `s` is 0.3, half of it for the nodes of either side
+on the other's triangles, and less where many nodes press on one triangle,
+whose own nodes' masses must carry them all. On the ball `s` is 0.15, times
+the ball's mass over that of the nodes inside it when the ball is the
+lighter. Against sliding, a contact between bodies with friction has half the
+stiffness that it has across the faces.
+
+**Decision (mitcad#6432):** the solver is code of this crate. An existing one
+with the same method was looked at on 22.12.2026 and not taken in: it would
+bring a finite element library, a newer model than the mesher's and materials,
+contacts and results of its own beside ours, and its hard walls are flat, so
+the ball would still be missing.
 
 **The time solved** is found from the speed, the mass, the materials and the
 size (`estimate.rs`) and is an upper bound: the solve ends when nothing has

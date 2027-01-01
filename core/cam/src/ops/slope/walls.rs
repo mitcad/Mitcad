@@ -170,6 +170,35 @@ impl Maker<'_> {
         );
     }
 
+    /// `p` between the level `above` and the one below it, nearer to the one
+    /// above until the tool touches the wall at `z`, within `most`: halfway
+    /// between two levels is off the wall in its inside corners.
+    fn up_to_the_wall(&self, p: P2, z: f64, above: &Way, most: f64) -> P2 {
+        let free = |q: P2| self.ground.rest_by_wall(q, most).0 < z - most;
+        if !free(p) {
+            return p;
+        }
+        let to = above.at(above.nearest(p));
+        let far = dist2(p, to);
+        let at = |d: f64| {
+            let t = d / far;
+            [p[0] + (to[0] - p[0]) * t, p[1] + (to[1] - p[1]) * t]
+        };
+        if far <= most || !free(at(most)) {
+            return p;
+        }
+        let (mut off, mut on) = (most, far);
+        while on - off > most / 2.0 {
+            let middle = (off + on) / 2.0;
+            if free(at(middle)) {
+                off = middle;
+            } else {
+                on = middle;
+            }
+        }
+        at(off)
+    }
+
     /// Down all round the closed level it is on to the one below it, `way`
     /// at `z`, nowhere farther than `most` from it: where the tool is on
     /// that one then. What is left of its own level is cut first.
@@ -194,6 +223,7 @@ impl Maker<'_> {
                 ];
                 let on = (gone + dist2(before, q)) / total;
                 let line = round.z + (z - round.z) * on.min(1.0);
+                let q = self.up_to_the_wall(q, line, &round.way, most_in);
                 let (rest, wall) = self.ground.rest_by_wall(q, most_in);
                 if wall > round.z + HAIR || !self.inside(q) {
                     return None;
@@ -227,9 +257,10 @@ impl Maker<'_> {
             .max(round.left)
             .min(round.way.long() / 4.0)
             .min(way.long() / 4.0);
-        let middle = end - round.left / 2.0;
-        let land = way.nearest(round.way.at(middle)) + long / 2.0;
-        let leave = (middle - long / 2.0).max(end - round.left);
+        // As long after the first level, which is closed, as after the others:
+        // each step stands over the open end of the level it leads to.
+        let leave = (end - (round.left + long) / 2.0).max(end - round.left);
+        let land = way.nearest(round.way.at(leave + long / 2.0)) + long / 2.0;
         // The loops are drawn within the tolerance: that much into a wall
         // is no wall between them.
         let most_in = 2.0 * self.tolerance;

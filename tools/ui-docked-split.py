@@ -49,10 +49,12 @@ whole):
   makes those starts Docked. A test that sets UI_DEFAULT_CHROME is about
   the default itself and gets none. A test listed in DOCKED_ONLY (its subject is
   the Docked layout itself) gets `ui_layout_only docked` after the test
-  library: its plain run passes at once, its twin runs it.
-- Each twin, and each test whose name says "docked", gets a line in
-  tools/test-categories.tsv (twice-daily, since 2026-12-22) unless it has
-  one.
+  library: its plain run passes at once, its twin runs it. A script whose
+  author wrote that line gets its twin too, listed or not, and no pass of it
+  is split.
+- A twin, or a test whose name says "docked", gets a line in
+  tools/test-categories.tsv only where that file would give it another
+  category than twice-daily (its default is twice-daily: no line).
 
 The changes are idempotent: a second run changes nothing, and a run on a
 newer tree changes only what new tests add. Fixed work folders of a split
@@ -64,10 +66,18 @@ Usage:
                                               each pass), and with --write
                                               writes it; warnings name the
                                               places it could not judge
+  ui-docked-split.py --twins [--root DIR]     writes the twin of each script
+                                              that needs no change, and no
+                                              other file: for a build that
+                                              makes the twins itself. A
+                                              script not split yet is named
+                                              as pending with file and line
+                                              and gets no twin; a twin that
+                                              is not wanted any more is not
+                                              written (nor deleted); warnings
+                                              as without --twins
   ui-docked-split.py --check [--root DIR]     exit 1 when a run would
-                                              rewrite a twin or add a
-                                              written twin's category line
-                                              (the ctest
+                                              rewrite a twin (the ctest
                                               repo.ui-docked-split); a split
                                               not made yet (another branch's
                                               new Docked pass) is named as
@@ -79,6 +89,7 @@ Usage:
                                               and with --check the tree too
 """
 import argparse
+import importlib.util
 import os
 import re
 import shlex
@@ -168,9 +179,6 @@ LEAVE = {
     # the plain run would test another thing.
     'body-edge-look': "the Floating wireframe run checks the edge color and width the Docked run saved",
     'sketch-offset-construction': "the last Floating run starts from the check the Docked run turned off",
-    # A twice-daily test as a whole: its loop reads pictures one run of the
-    # look took in both layouts.
-    'gridfinity-review-pictures-all': "every picture of both layouts from one run of the look",
 }
 # Families whose members check-all finds by their name's start (the
 # command walk's parts, tools/ui-command-walk-*-test.sh): a twin would join
@@ -178,7 +186,9 @@ LEAVE = {
 LEAVE_FAMILIES = ('command-walk-',)
 # Scripts that choose their Docked work by the run's name themselves, with
 # the twin this tool writes: name -> what the twin runs. Not split.
-OWN_TWIN = {}
+OWN_TWIN = {
+    'keyboard-shortcuts-open': 'its first start Docked and its second Floating, the other way round than the plain run',
+}
 # A script that reads UI_LAYOUT_PASS itself made its own split, with a
 # Docked twin of its own that sets UI_LAYOUT_PASS=docked (mitcad#6063,
 # mitcad#6235): left as it is.
@@ -577,7 +587,9 @@ class Split:
         self.passes = []     # (line, layout, what)
         self.warnings = []
         self.twin = False
-        self.docked_only = name in DOCKED_ONLY
+        # Why the test is about the Docked layout alone, None when it is not.
+        self.docked_only = DOCKED_ONLY.get(name)
+        self.has_only_line = False
 
     def run(self):
         lines = Lines(self.text)
@@ -585,6 +597,13 @@ class Split:
             self.warnings.append('quotes or here-documents not closed as this tool reads them: left alone')
             return self
         sts = statements(lines)
+        # The script's own line, whoever wrote it, makes its plain run pass at
+        # once: without a twin the test would run nowhere.
+        for st in sts:
+            words = st.words() if st.text.startswith('ui_layout_only') else None
+            if words and words[:2] == ['ui_layout_only', 'docked']:
+                self.has_only_line = True
+                self.docked_only = self.docked_only or ' '.join(words[2:3]) or 'ui_layout_only docked'
         own = function_bodies(sts)
         bodies = library_functions(self.tree, self.text)
         bodies.update(own)
@@ -673,13 +692,13 @@ class Split:
                 while end < len(out) and (out[end] != 'fi' or lines.heredoc[end]):
                     end += 1
                 split_before.append((i, end))
-        if re.search(r'^ui_layout_only docked\b', self.text, re.M) and not self.docked_only:
-            self.warnings.append('ui_layout_only docked, but not in DOCKED_ONLY: left alone')
         has_docked = any(layout in ('docked', 'both') for _, layout, _ in self.passes)
         if self.docked_only:
             self.twin = True
+            # Nothing is split, so what could not be split does not matter.
             inserts, replaced, wraps = {}, {}, []
-            self.passes = [(0, 'docked', 'all of it (%s)' % DOCKED_ONLY[self.name])]
+            self.warnings = []
+            self.passes = [(0, 'docked', 'all of it (%s)' % self.docked_only)]
         elif has_docked:
             self.twin = True
         elif LIBRARY_PASSES.search(self.text) and not floating_only_language(self.tree.root, self.text):
@@ -778,6 +797,20 @@ class Split:
         return sorted(name for name in assigned
                       if re.search(r'\$\{?' + re.escape(name) + r'(?![A-Za-z0-9_])', later))
 
+    def pending(self):
+        """What a script that is not split yet needs, with its file and the
+        first line that the split changes; None when it needs nothing."""
+        if self.new_text == self.text:
+            return None
+        old, new = self.text.split('\n'), self.new_text.split('\n')
+        line = next((i for i, (a, b) in enumerate(zip(old, new), 1) if a != b), min(len(old), len(new)))
+        return 'tools/ui-%s-test.sh:%d: %s' % (self.name, line, '; '.join(
+            '%s %s' % (layout, what) for _, layout, what in self.passes))
+
+    def print_warnings(self, out):
+        for warning in self.warnings:
+            print('warning: tools/ui-%s-test.sh: %s' % (self.name, warning), file=out)
+
     def _uses_library(self):
         if 'ui-test-lib.sh' in self.text:
             return True
@@ -807,9 +840,9 @@ class Split:
             out.append(replaced.get(i, src[i]))
             i += 1
         text = '\n'.join(out)
-        if self.docked_only and 'ui_layout_only docked' not in text:
+        if self.docked_only and not self.has_only_line:
             text = re.sub(r'^((?:source|\.) [^\n]*ui-test-lib\.sh"?\n)',
-                          r'\1ui_layout_only docked "%s"\n' % DOCKED_ONLY[self.name].replace('"', "'"),
+                          r'\1ui_layout_only docked "%s"\n' % self.docked_only.replace('"', "'"),
                           text, count=1, flags=re.M)
         # Fixed work folders: one for each of the test and its twin.
         text = re.sub(r'(build/ui-' + re.escape(self.name) + r')(?![A-Za-z0-9_.${-])', r'\1${UI_PASS_SUFFIX-}', text)
@@ -897,33 +930,78 @@ def plan(tree):
     return splits, twins, sorted(set(twins) | set(docked_tests))
 
 
+def categories(text):
+    """The categories file's text as the check reads it
+    (tools/ctest-fingerprints.py beside this file, Categories)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ctest-fingerprints.py')
+    spec = importlib.util.spec_from_file_location('ctest_fingerprints', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.Categories(text)
+
+
 def category_lines(root, wanted):
+    """(the file, its text, the lines it lacks): a wanted test needs a line
+    when it has none of its own and the file's default, or the beginning of
+    names that fits it, is not CATEGORY."""
     path = os.path.join(root, 'tools', 'test-categories.tsv')
     with open(path, encoding='utf-8') as f:
         text = f.read()
-    listed = {line.split('\t')[0] for line in text.split('\n') if line and not line.startswith('#')}
-    missing = ['ui-' + name for name in wanted if 'ui-' + name not in listed]
+    listed = categories(text)
+    missing = ['ui-' + name for name in wanted
+               if 'ui-' + name not in listed.names and listed.of('ui-' + name) != CATEGORY]
     return path, text, ['%s\t%s\t%s\t%s' % (name, CATEGORY, SINCE, REASON) for name in missing]
 
 
-def run(root, write, out=sys.stdout):
+def write_twin(path, text):
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(text)
+    os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+def write_twins(root, out=sys.stdout):
+    """(written, pending): --twins. Writes the twin of each script that needs
+    no change, where it is not there already, and no other file; names the
+    scripts not split yet, which get no twin."""
+    tree = Tree(root)
+    splits, twins, _ = plan(tree)
+    pending = 0
+    for split in splits:
+        split.print_warnings(out)
+        what = split.pending()
+        if what:
+            pending += 1
+            twins.pop(split.name + '-docked', None)
+            print('pending: %s: no twin until the script has its ui_layout_pass, ui_layout_part or '
+                  'ui_layout_only, and ${UI_PASS_SUFFIX-} after a fixed build/ui-%s' % (what, split.name), file=out)
+    written = 0
+    for name, text in sorted(twins.items()):
+        path = os.path.join(root, 'tools', 'ui-%s-test.sh' % name)
+        old = tree.test_text(name)
+        if old != text or not is_executable(path):
+            write_twin(path, text)
+            written += 1
+    print('%d twins, %d written; %d scripts pending' % (len(twins), written, pending), file=out)
+    return written, pending
+
+
+def run(root, write, out=sys.stdout, with_categories=True):
     """(broken, pending): what a run changes (written with write). Broken is
-    a twin this tool wrote that is no longer its text, or has no line in the
-    categories; pending is a split not made yet (a script's Docked passes,
-    its new twin and that twin's line), which a branch that adds or changes
-    a test with Docked passes leaves to the next run of this tool."""
+    a twin this tool wrote that is no longer its text; pending is a split
+    not made yet (a script's Docked passes, its new twin and, unless
+    with_categories is false, the category lines that twins lack), which a
+    branch that adds or changes a test with Docked passes leaves to the next
+    run of this tool."""
     tree = Tree(root)
     splits, twins, wanted = plan(tree)
     broken = 0
     pending = 0
-    written_twins = set()
     for split in splits:
-        for warning in split.warnings:
-            print('warning: tools/ui-%s-test.sh: %s' % (split.name, warning), file=out)
-        if split.new_text != split.text:
+        split.print_warnings(out)
+        what = split.pending()
+        if what:
             pending += 1
-            print('tools/ui-%s-test.sh: %s' % (split.name, '; '.join(
-                '%s %s' % (layout, what) for _, layout, what in split.passes)), file=out)
+            print(what, file=out)
             if write:
                 with open(os.path.join(root, 'tools', 'ui-%s-test.sh' % split.name), 'w', encoding='utf-8') as f:
                     f.write(split.new_text)
@@ -931,8 +1009,6 @@ def run(root, write, out=sys.stdout):
         path = os.path.join(root, 'tools', 'ui-%s-test.sh' % name)
         old = tree.test_text(name)
         executable = old is not None and is_executable(path)
-        if old:
-            written_twins.add(name)
         if old != text or not executable:
             if old:
                 broken += 1
@@ -940,9 +1016,7 @@ def run(root, write, out=sys.stdout):
                 pending += 1
             print('tools/ui-%s-test.sh: %s' % (name, 'rewritten' if old else 'written'), file=out)
             if write:
-                with open(path, 'w', encoding='utf-8') as f:
-                    f.write(text)
-                os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+                write_twin(path, text)
     # A twin whose script no longer has Docked passes: retired (it skips)
     # until it is deleted.
     for name in tree.tests():
@@ -960,18 +1034,15 @@ def run(root, write, out=sys.stdout):
                 if write:
                     with open(path, 'w', encoding='utf-8') as f:
                         f.write(retired)
-    path, text, missing = category_lines(root, wanted)
+    path, text, missing = category_lines(root, wanted) if with_categories else (None, None, [])
     if missing:
         unlisted = [line.split('\t')[0][len('ui-'):] for line in missing]
-        if any(name in written_twins for name in unlisted):
-            broken += 1
-        else:
-            pending += 1
+        pending += 1
         print('tools/test-categories.tsv: %d lines added (%s)' % (len(missing), ', '.join(unlisted)), file=out)
         if write:
             with open(path, 'w', encoding='utf-8') as f:
                 f.write(text.rstrip('\n') + '\n' + '\n'.join(missing) + '\n')
-    print('%d scripts split, %d twins, %d tests of the Docked layout in the categories; %d changes%s' % (
+    print('%d scripts split, %d twins, %d tests of the Docked layout; %d changes%s' % (
         sum(1 for s in splits if s.twin), len(twins), len(wanted), broken + pending,
         ' written' if write and broken + pending else ''), file=out)
     return broken, pending
@@ -1035,8 +1106,19 @@ SELF_TEST_TESTS = {
                '[ -f "$work/x" ] || ui_fail "no x"\n'
                'echo "ok   x"\n'
                'ui_finish "checks"\n'),
+    # The line in a file the script writes is not the script's own.
     'plain': ('. "$here/ui-test-lib.sh"\n'
+              'cat > "$work/x" << \'EOF\'\n'
+              'ui_layout_only docked "text"\n'
+              'EOF\n'
               'ui_start_app --demo\n'),
+    # Docked only by its own line, not in DOCKED_ONLY, its name not the chrome's.
+    'own-line': ('. "$here/ui-test-lib.sh"\n'
+                 'ui_layout_only docked "the docks\' places"\n'
+                 'ui_start_app --demo\n'
+                 'ui_stop_app\n'
+                 'ui_start_app --chrome=docked\n'
+                 'ui_stop_app\n'),
     # The default beside a Floating start, a comment naming the layouts.
     'browser-rows': ('. "$here/ui-test-lib.sh"\n'
                      '# Docked, then Floating.\n'
@@ -1106,6 +1188,7 @@ SELF_TEST_EXPECT = {
              'ui_stop_app\n'
              'ui_start_app --demo --size "$size"\n'
              'ui_stop_app\n'),
+    'own-line': SELF_TEST_TESTS['own-line'],
     # The checks of the last Docked part's files before ui_finish stay in it.
     'checks': ('. "$here/ui-test-lib.sh"\n'
                'ui_start_app --demo\n'
@@ -1150,6 +1233,41 @@ def self_test(work):
         def write(self, s):
             self.text += s
 
+    def files():
+        """name -> (text, executable, time of the last write)."""
+        found = {}
+        for entry in os.listdir(tools):
+            path = os.path.join(tools, entry)
+            if os.path.isfile(path):
+                with open(path, encoding='utf-8') as f:
+                    found[entry] = (f.read(), is_executable(path), os.stat(path).st_mtime_ns)
+        return found
+
+    def twins_only(when, wanted):
+        """--twins writes the twins wanted and no other file, and a second
+        run writes nothing; its output."""
+        before = files()
+        sink = Sink()
+        write_twins(work, sink)
+        after = files()
+        changed = sorted(entry for entry in after if after[entry] != before.get(entry))
+        if changed != ['ui-%s-docked-test.sh' % name for name in wanted] or set(before) - set(after):
+            failures.append('--twins %s changed %s, not the twins of %s' % (when, changed, wanted))
+        for name in wanted:
+            text, executable, _ = after.get('ui-%s-docked-test.sh' % name, ('', False, 0))
+            if text != twin_text(name) or not executable:
+                failures.append('--twins %s: ui-%s-docked-test.sh is not the twin' % (when, name))
+        if write_twins(work, Sink())[0] or files() != after:
+            failures.append('a second --twins %s changes files' % when)
+        return sink.text
+
+    # Scripts not split yet are named and get no twin; a stale twin stays.
+    said = twins_only('before the split', ['browser-rows', 'own-line'])
+    named = re.findall(r'^pending: tools/ui-([a-z-]+)-test\.sh:(\d+): ', said, re.M)
+    if named != [('calls', '2'), ('checks', '4'), ('loop', '3'), ('once-themed', '3')]:
+        failures.append('--twins names as pending:\n' + said)
+    if re.findall(r'^warning: tools/ui-([a-z-]+)-test\.sh: ', said, re.M) != ['kept']:
+        failures.append('--twins does not warn of the pass left in ui-kept-test.sh alone:\n' + said)
     sink = Sink()
     run(work, True, sink)
     for name, want in SELF_TEST_EXPECT.items():
@@ -1178,12 +1296,27 @@ def self_test(work):
         lines = f.read().split('\n')
     want_lines = ['ui-%s\t%s\t%s\t%s' % (n, CATEGORY, SINCE, REASON)
                   for n in ('browser-rows-docked', 'calls-docked', 'checks-docked', 'docked-thing',
-                            'once-themed-docked')]
-    if lines[2:7] != want_lines or lines.count('ui-loop-docked\ttwice-daily\t2026-12-22\tlisted before') != 1:
+                            'once-themed-docked', 'own-line-docked')]
+    if lines[2:8] != want_lines or lines.count('ui-loop-docked\ttwice-daily\t2026-12-22\tlisted before') != 1:
         failures.append('test-categories.tsv:\n' + '\n'.join(lines))
     again = Sink()
     if sum(run(work, True, again)):
         failures.append('a second run changes:\n' + again.text)
+    # Split by now: its twin, not there, is written.
+    with open(os.path.join(tools, 'ui-loop-docked-test.sh'), 'w', encoding='utf-8') as f:
+        f.write('')
+    twins_only('after the split', ['loop'])
+    # Without lines: --check asks for none, and --write adds none where the
+    # file's default is the category.
+    categories_file = os.path.join(tools, 'test-categories.tsv')
+    with open(categories_file, 'w', encoding='utf-8') as f:
+        f.write('# header\n')
+    if any(run(work, False, Sink(), with_categories=False)) or run(work, False, Sink()) != (0, 1):
+        failures.append('--check asks for category lines, or --write adds none without a default')
+    with open(categories_file, 'w', encoding='utf-8') as f:
+        f.write('*\t%s\t2026-12-27\tthe default\n' % CATEGORY)
+    if any(run(work, True, Sink())):
+        failures.append('category lines added beside a default that is their category')
     # A twin changed by hand is broken; a script not split yet is pending.
     calls_twin = os.path.join(tools, 'ui-calls-docked-test.sh')
     with open(calls_twin, 'a', encoding='utf-8') as f:
@@ -1192,8 +1325,8 @@ def self_test(work):
         f.write(SELF_TEST_TESTS['calls'])
     sink = Sink()
     broken, pending = run(work, False, sink)
-    if broken != 1 or pending != 3:
-        failures.append('a twin changed by hand and a new script: %d broken, %d pending, not 1 and 3:\n%s' % (
+    if broken != 1 or pending != 2:
+        failures.append('a twin changed by hand and a new script: %d broken, %d pending, not 1 and 2:\n%s' % (
             broken, pending, sink.text))
     run(work, True, Sink())
     for failure in failures:
@@ -1208,19 +1341,24 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('--root', default=os.path.dirname(here))
     p.add_argument('--write', action='store_true')
+    p.add_argument('--twins', action='store_true')
     p.add_argument('--check', action='store_true')
     p.add_argument('--self-test', action='store_true')
     p.add_argument('--work', default=os.path.join(os.path.dirname(here), 'build', 'ui-docked-split-self-test'))
     args = p.parse_args(argv)
+    if args.twins and (args.write or args.check or args.self_test):
+        p.error('--twins goes alone')
     if args.self_test:
         failed = self_test(args.work)
         if failed or not args.check:
             return failed
-    broken, pending = run(args.root, args.write and not args.check)
+    if args.twins:
+        write_twins(args.root)
+        return 0
+    broken, pending = run(args.root, args.write and not args.check, with_categories=not args.check)
     if args.check and broken:
-        print('FAIL: tools/ui-docked-split.py --write would rewrite the twins above or add their lines to '
-              'tools/test-categories.tsv (mitcad#5991: a test\'s Docked pass runs as its own test '
-              'ui-<name>-docked; a twin is never changed by hand)')
+        print('FAIL: tools/ui-docked-split.py --write would rewrite the twins above (mitcad#5991: a test\'s '
+              'Docked pass runs as its own test ui-<name>-docked; a twin is never changed by hand)')
         return 1
     if args.check and pending:
         # Another branch's new or changed test: its Docked passes run in the

@@ -729,12 +729,13 @@ void FloatingLayout::layoutCards() {
     }
   }
   const int cardsBottom = floor;
-  // While no message shows, Multiple Viewports' panes leave the band's row
-  // free all the same (mitcad#7663): each tool step's hint comes and fades,
-  // and the panes would change their size under the pointer every time.
-  int panesBandRow = 0;
+  // While no message shows, Multiple Viewports' panes and the upper right
+  // cards leave the band's row free all the same (mitcad#7663, mitcad#8158):
+  // each tool step's hint comes and fades, and they would change their size
+  // under the pointer every time.
+  int bandRow = 0;
   if (m_band != nullptr && !m_band->isShown()) {
-    panesBandRow = kGap + std::max(topBottom.isValid() ? topBottom.height() : 0,
+    bandRow = kGap + std::max(topBottom.isValid() ? topBottom.height() : 0,
                                    m_band->heightForContent(m_bandContent->fullHeight()));
   }
 
@@ -1145,13 +1146,14 @@ void FloatingLayout::layoutCards() {
   int cubeRight = cubeShift; // how far the cube moves left of a tall card on the right
   for (Entry& entry : m_entries) {
     if (!visible(entry) || entry.anchor != Anchor::TopRight || (stacked && &entry == stackableRight)) {
+      entry.besideCube = false;
       continue;
     }
     // Under the cube, and its arrows; below the top bar in any case. A card
     // taller than the room under the cube scrolls there, so that the cube
     // stays at the upper right (mitcad#2872, GitHub mitcad/Mitcad#916: it
     // was pushed toward the view's middle), while it keeps at least half
-    // the room it would have from the rows down (cardBelowCube); in a
+    // the room it would have from the rows down (cardBesideCube); in a
     // shorter window it grows up to the top first, the cube moving to its
     // left, before it scrolls (mitcad#655: 3D Print's panel).
     // Within the view (the Command card grows with Text size and Icon size,
@@ -1168,11 +1170,17 @@ void FloatingLayout::layoutCards() {
     // and letters reach below the corner's square in some turns of the
     // view, the X axis's in the default one.
     int top = cubeAtDefault ? std::max(view.top() + cubeTop + cubeDepth, topLimit) : topLimit;
-    int limit = std::min(share, cardsBottom - top);
+    // Above the message band's row whether a message shows or not: a card as
+    // high as its room keeps its height and its side of the cube as hints
+    // come and fade (mitcad#8158).
+    const int steadyBottom = cardsBottom - bandRow;
+    int limit = std::min(share, steadyBottom - top);
     QSize size = sized(entry, width, limit);
-    const int tallLimit = std::min(share, cardsBottom - topLimit);
+    const int tallLimit = std::min(share, steadyBottom - topLimit);
     const QSize tall = sized(entry, width, tallLimit);
-    if (!nest && top > topLimit && tall.height() > size.height() && !cardBelowCube(limit, tallLimit)) {
+    entry.besideCube =
+        !nest && top > topLimit && cardBesideCube(tall.height(), limit, tallLimit, entry.besideCube);
+    if (entry.besideCube) {
       top = topLimit;
       limit = tallLimit;
       size = tall;
@@ -1286,6 +1294,7 @@ void FloatingLayout::layoutCards() {
   }
   covering.insets = QMargins(0, insetTop, cubeRight, overlayBottom);
   covering.cubeInsets = QMargins(0, cubeTop, cubeRight, overlayBottom);
+  covering.messageRow = bandRow;
   std::vector<QRect>& covered = covering.covered;
   for (const Entry& entry : m_entries) {
     if (visible(entry)) {
@@ -1337,7 +1346,7 @@ void FloatingLayout::layoutCards() {
       }
     }
     const QRect whole(view.left() + kMargin, topLimit, std::max(0, view.width() - 2 * kMargin),
-                      std::max(0, floor - panesBandRow - topLimit));
+                      std::max(0, floor - bandRow - topLimit));
     const QRect free(left, whole.top(), std::max(0, right - left), whole.height());
     m_panes->setPaneArea(free.translated(-view.topLeft()), whole.translated(-view.topLeft()));
   }

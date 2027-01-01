@@ -17,7 +17,7 @@
 #   2. A 20 mm cube from a sketch (Body1, F2.b0), a sphere beside it
 #      (F3.b0) and an unused square sketch (Sketch3, F4), whose square
 #      would be the newest profile:
-#      - E with nothing selected: the square is the profile; a click on
+#      - E with nothing selected: the square is the profile; 3 mm typed, a click on
 #        the cube's side is not taken beside it (mitcad#868), the status
 #        bar says what to click instead, no error in the panel;
 #      - the cube's side x = 20 selected, E: the side is the profile, not

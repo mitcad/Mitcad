@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <exception>
@@ -20,15 +21,22 @@
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <BndLib_Add3dCurve.hxx>
+#include <BndLib_AddSurface.hxx>
 #include <Bnd_Box.hxx>
 #include <Geom2dAdaptor_Curve.hxx>
 #include <Geom2d_Curve.hxx>
+#include <GeomConvert.hxx>
 #include <GeomAbs_CurveType.hxx>
 #include <GeomAbs_Shape.hxx>
 #include <GeomAbs_SurfaceType.hxx>
+#include <GeomAdaptor_Curve.hxx>
 #include <GeomAdaptor_Surface.hxx>
 #include <Geom_BSplineCurve.hxx>
+#include <Geom_BSplineSurface.hxx>
 #include <Geom_BezierCurve.hxx>
+#include <Geom_BezierSurface.hxx>
+#include <Geom_Curve.hxx>
+#include <NCollection_Array1.hxx>
 #include <OSD_Parallel.hxx>
 #include <Precision.hxx>
 #include <Standard_DomainError.hxx>
@@ -857,6 +865,8 @@ bool no_interior_extreme(const BRepAdaptor_Surface& surface, int axis) {
   }
 }
 
+std::atomic<std::size_t> boxed_faces{0}; // faces_boxed()
+
 // OCCT's box of the face, which holds it: its optimal box, which samples
 // the face's surface over the whole parameter rectangle its boundary spans.
 // Where OCCT cannot evaluate the surface somewhere on that rectangle
@@ -888,21 +898,155 @@ std::optional<Bnd_Box> occt_face_box(const TopoDS_Face& face, std::exception_ptr
 constexpr std::size_t kFewestPruned = 16;
 constexpr std::size_t kFirstMeasured = 2;
 
-// Each face's quick box (box_holds_face), a little enlarged; none where it
-// may not hold the face.
+// Two boxes tie on a side within this: a side face of a prism, a loft or a
+// thread reaches exactly as far up and down as the others, so that rounding
+// alone would tell which of them to measure.
+constexpr double kTie = 1.0e-8;
+
+// The first and the last pole of a B-spline of `count` poles, whose knots
+// repeated by their multiplicities are `flat`, that a parameter in [low,
+// high] takes; all of them where the sequence is not one of a spline with
+// open ends.
+std::pair<int, int> poles_taken(const NCollection_Array1<double>& flat, int degree, int count, double low,
+                                double high) {
+  if (flat.Length() != count + degree + 1) {
+    return {1, count};
+  }
+  int first = count;
+  int last = 1;
+  for (int i = 1; i <= count; ++i) {
+    const int at = flat.Lower() + i - 1;
+    if (flat.Value(at) <= high && flat.Value(at + degree + 1) >= low) {
+      first = std::min(first, i);
+      last = std::max(last, i);
+    }
+  }
+  return first <= last ? std::make_pair(first, last) : std::make_pair(1, count);
+}
+
+// Adds a box that holds the edge's curve in space to `box`; false where none
+// is known without measuring the curve.
+bool add_quick_edge(const TopoDS_Edge& edge, Bnd_Box& box) {
+  if (BRep_Tool::Degenerated(edge)) {
+    return true;
+  }
+  TopLoc_Location location;
+  double low = 0.0;
+  double high = 0.0;
+  const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, location, low, high);
+  if (curve.IsNull() || !(high > low) || Precision::IsInfinite(low) || Precision::IsInfinite(high)) {
+    return false;
+  }
+  const gp_Trsf place = location.Transformation();
+  const GeomAdaptor_Curve own(curve, low, high);
+  switch (own.GetType()) {
+  case GeomAbs_Line:
+    box.Add(own.Value(low).Transformed(place));
+    box.Add(own.Value(high).Transformed(place));
+    return true;
+  case GeomAbs_Circle:
+  case GeomAbs_Ellipse:
+    BndLib_Add3dCurve::Add(BRepAdaptor_Curve(edge), 0.0, box);
+    return true;
+  case GeomAbs_BezierCurve: {
+    const occ::handle<Geom_BezierCurve> bezier = own.Bezier();
+    for (int i = 1; i <= bezier->NbPoles(); ++i) {
+      box.Add(bezier->Pole(i).Transformed(place));
+    }
+    return true;
+  }
+  case GeomAbs_BSplineCurve: {
+    const occ::handle<Geom_BSplineCurve> spline = own.BSpline();
+    const std::pair<int, int> taken =
+        poles_taken(spline->KnotSequence(), spline->Degree(), spline->NbPoles(), low, high);
+    for (int i = taken.first; i <= taken.second; ++i) {
+      box.Add(spline->Pole(i).Transformed(place));
+    }
+    return true;
+  }
+  default:
+    return false;
+  }
+}
+
+// Adds a box that holds the surface over the face's parameter rectangle to
+// `box`; false where none is known without measuring the surface.
+bool add_quick_surface(const BRepAdaptor_Surface& surface, Bnd_Box& box) {
+  const double u0 = surface.FirstUParameter();
+  const double u1 = surface.LastUParameter();
+  const double v0 = surface.FirstVParameter();
+  const double v1 = surface.LastVParameter();
+  if (Precision::IsInfinite(u0) || Precision::IsInfinite(u1) || Precision::IsInfinite(v0) ||
+      Precision::IsInfinite(v1)) {
+    return false;
+  }
+  const gp_Trsf place = surface.Trsf();
+  const GeomAdaptor_Surface& own = surface.AdaptorSurfaceOriginal();
+  switch (own.GetType()) {
+  case GeomAbs_Sphere:
+  case GeomAbs_Torus:
+    BndLib_AddSurface::Add(surface, 0.0, box);
+    return true;
+  case GeomAbs_BezierSurface: {
+    const occ::handle<Geom_BezierSurface> bezier = own.Bezier();
+    for (int i = 1; i <= bezier->NbUPoles(); ++i) {
+      for (int j = 1; j <= bezier->NbVPoles(); ++j) {
+        box.Add(bezier->Pole(i, j).Transformed(place));
+      }
+    }
+    return true;
+  }
+  case GeomAbs_BSplineSurface: {
+    const occ::handle<Geom_BSplineSurface> spline = own.BSpline();
+    const std::pair<int, int> u =
+        poles_taken(spline->UKnotSequence(), spline->UDegree(), spline->NbUPoles(), u0, u1);
+    const std::pair<int, int> v =
+        poles_taken(spline->VKnotSequence(), spline->VDegree(), spline->NbVPoles(), v0, v1);
+    for (int i = u.first; i <= u.second; ++i) {
+      for (int j = v.first; j <= v.second; ++j) {
+        box.Add(spline->Pole(i, j).Transformed(place));
+      }
+    }
+    return true;
+  }
+  default:
+    return false;
+  }
+}
+
+// A box that holds the box trimmed_face_box gives the face, made without a
+// search: of its edges, and of its surface's poles unless the surface is
+// ruled (its extremes are then its edges'). Without the shape's tolerances,
+// which that box leaves out too: with them no side face of a loft lay inside
+// the box of the others (W-607: the box of a knob of 200 spline faces
+// searched each of them). None where it is not known.
+std::optional<Sides> quick_box(const TopoDS_Face& face) {
+  TopLoc_Location location;
+  if (BRep_Tool::Surface(face, location).IsNull()) {
+    return std::nullopt;
+  }
+  Bnd_Box box;
+  for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+    if (!add_quick_edge(TopoDS::Edge(it.Current()), box)) {
+      return std::nullopt;
+    }
+  }
+  if (box.IsVoid()) {
+    return std::nullopt;
+  }
+  if (!ruled(BRepAdaptor_Surface(face, false)) && !add_quick_surface(BRepAdaptor_Surface(face), box)) {
+    return std::nullopt;
+  }
+  return box.IsOpen() ? std::nullopt : std::optional<Sides>(sides_of(box));
+}
+
+// Each face's quick box.
 std::vector<std::optional<Sides>> quick_boxes(const std::vector<TopoDS_Face>& faces) {
   std::vector<std::optional<Sides>> quick(faces.size());
   OSD_Parallel::For(0, static_cast<int>(faces.size()), [&](int i) {
     const auto k = static_cast<std::size_t>(i);
     try {
-      Bnd_Box box;
-      if (box_holds_face(faces[k])) {
-        BRepBndLib::Add(faces[k], box, false);
-      }
-      if (!box.IsVoid() && !box.IsOpen()) {
-        box.Enlarge(kOpenSide);
-        quick[k] = sides_of(box);
-      }
+      quick[k] = quick_box(faces[k]);
     } catch (...) {
       // (No quick box: the face is measured.)
       quick[k].reset();
@@ -911,10 +1055,115 @@ std::vector<std::optional<Sides>> quick_boxes(const std::vector<TopoDS_Face>& fa
   return quick;
 }
 
-// Whether `outer` holds `inner`.
+// Splits each span of the spline into `pieces`, along one of its parameters:
+// its poles then follow it `pieces` squared times as closely.
+template <typename Knot, typename Insert>
+void split_spans(int knots, int degree, int pieces, Knot&& knot, Insert&& insert) {
+  if (pieces < 2 || degree < 2) {
+    return;
+  }
+  NCollection_Array1<double> values(1, (knots - 1) * (pieces - 1));
+  NCollection_Array1<int> multiplicities(1, values.Length());
+  multiplicities.Init(degree);
+  int next = 1;
+  for (int k = 1; k < knots; ++k) {
+    for (int i = 1; i < pieces; ++i) {
+      values.SetValue(next++, knot(k) + (knot(k + 1) - knot(k)) * i / pieces);
+    }
+  }
+  insert(values, multiplicities);
+}
+
+// quick_box, closer to the face and still without a search: its edges' own
+// boxes, and the poles of its spline surface cut to the face's parameter
+// rectangle and split into some eight pieces each way. The poles of a loft
+// through a few sections lie millimetres off it (W-607: 28 mm from the axis
+// where the knob's widest place is at 24).
+std::optional<Sides> close_box(const TopoDS_Face& face) {
+  constexpr int kPieces = 8;
+  Bnd_Box box;
+  for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+    if (!BRep_Tool::Degenerated(TopoDS::Edge(it.Current()))) {
+      BRepBndLib::AddOptimal(it.Current(), box, false, false);
+    }
+  }
+  if (!ruled(BRepAdaptor_Surface(face, false))) {
+    const BRepAdaptor_Surface surface(face);
+    const GeomAdaptor_Surface& own = surface.AdaptorSurfaceOriginal();
+    occ::handle<Geom_BSplineSurface> spline;
+    if (own.GetType() == GeomAbs_BSplineSurface) {
+      spline = occ::down_cast<Geom_BSplineSurface>(own.BSpline()->Copy());
+    } else if (own.GetType() == GeomAbs_BezierSurface) {
+      spline = GeomConvert::SurfaceToBSplineSurface(own.Bezier());
+    }
+    if (spline.IsNull()) {
+      if (!add_quick_surface(surface, box)) {
+        return std::nullopt;
+      }
+    } else {
+      double u0 = 0.0;
+      double u1 = 0.0;
+      double v0 = 0.0;
+      double v1 = 0.0;
+      spline->Bounds(u0, u1, v0, v1);
+      if (spline->IsUPeriodic()) {
+        u0 = surface.FirstUParameter();
+        u1 = surface.LastUParameter();
+      } else {
+        u0 = std::max(u0, surface.FirstUParameter());
+        u1 = std::min(u1, surface.LastUParameter());
+      }
+      if (spline->IsVPeriodic()) {
+        v0 = surface.FirstVParameter();
+        v1 = surface.LastVParameter();
+      } else {
+        v0 = std::max(v0, surface.FirstVParameter());
+        v1 = std::min(v1, surface.LastVParameter());
+      }
+      spline->Segment(u0, u1, v0, v1);
+      split_spans(
+          spline->NbUKnots(), spline->UDegree(), kPieces / (spline->NbUKnots() - 1),
+          [&](int k) { return spline->UKnot(k); },
+          [&](const NCollection_Array1<double>& knots, const NCollection_Array1<int>& multiplicities) {
+            spline->InsertUKnots(knots, multiplicities);
+          });
+      split_spans(
+          spline->NbVKnots(), spline->VDegree(), kPieces / (spline->NbVKnots() - 1),
+          [&](int k) { return spline->VKnot(k); },
+          [&](const NCollection_Array1<double>& knots, const NCollection_Array1<int>& multiplicities) {
+            spline->InsertVKnots(knots, multiplicities);
+          });
+      const gp_Trsf place = surface.Trsf();
+      for (int i = 1; i <= spline->NbUPoles(); ++i) {
+        for (int j = 1; j <= spline->NbVPoles(); ++j) {
+          box.Add(spline->Pole(i, j).Transformed(place));
+        }
+      }
+    }
+  }
+  return box.IsVoid() || box.IsOpen() ? std::nullopt : std::optional<Sides>(sides_of(box));
+}
+
+// The closer boxes of the faces `which`, in place of their quick ones.
+void bring_closer(const std::vector<TopoDS_Face>& faces, const std::vector<std::size_t>& which,
+                  std::vector<std::optional<Sides>>& quick) {
+  OSD_Parallel::For(0, static_cast<int>(which.size()), [&](int i) {
+    const std::size_t k = which[static_cast<std::size_t>(i)];
+    try {
+      if (const std::optional<Sides> closer = close_box(faces[k])) {
+        quick[k] = closer;
+      }
+    } catch (...) {
+      // (The quick box holds the face too.)
+      return;
+    }
+  });
+}
+
+// Whether `outer` holds `inner`, but for a tie.
 bool holds(const Sides& outer, const Sides& inner) {
   for (std::size_t k = 0; k < 3; ++k) {
-    if (inner[k] < outer[k] || inner[k + 3] > outer[k + 3]) {
+    if (inner[k] < outer[k] - kTie || inner[k + 3] > outer[k + 3] + kTie) {
       return false;
     }
   }
@@ -923,7 +1172,10 @@ bool holds(const Sides& outer, const Sides& inner) {
 
 } // namespace
 
+std::size_t faces_boxed() { return boxed_faces.load(std::memory_order_relaxed); }
+
 Bnd_Box trimmed_face_box(const TopoDS_Face& face) {
+  boxed_faces.fetch_add(1, std::memory_order_relaxed);
   std::exception_ptr failure;
   const std::optional<Bnd_Box> enclosing = occt_face_box(face, failure);
   // OCCT's box where the face's own cannot be told, and OCCT's failure
@@ -1123,7 +1375,8 @@ Bnd_Box trimmed_box(const TopoDS_Shape& shape, int* measured, const std::functio
     // it on each side are measured first, twice as many each round; those
     // whose quick box the box found so far holds are left out, for they
     // cannot widen it: the box is the one all the faces give.
-    const std::vector<std::optional<Sides>> quick = quick_boxes(faces);
+    std::vector<std::optional<Sides>> quick = quick_boxes(faces);
+    bool closer = false;
     std::vector<std::size_t> known;
     std::vector<std::size_t> unknown;
     for (const std::size_t k : left) {
@@ -1137,8 +1390,17 @@ Bnd_Box trimmed_box(const TopoDS_Shape& shape, int* measured, const std::functio
       }
       if (!box.IsVoid()) {
         const Sides found = sides_of(box);
-        left.erase(std::remove_if(left.begin(), left.end(), [&](std::size_t k) { return holds(found, *quick[k]); }),
-                   left.end());
+        const auto leave_out_held = [&] {
+          left.erase(std::remove_if(left.begin(), left.end(), [&](std::size_t k) { return holds(found, *quick[k]); }),
+                     left.end());
+        };
+        leave_out_held();
+        if (!closer) {
+          // Those left, once a box is there to hold them: with closer boxes.
+          bring_closer(faces, left, quick);
+          closer = true;
+          leave_out_held();
+        }
       }
       std::vector<char> taken(faces.size(), 0);
       for (std::size_t side = 0; side < 6; ++side) {

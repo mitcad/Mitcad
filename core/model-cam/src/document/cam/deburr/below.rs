@@ -35,7 +35,7 @@ const NODES: usize = 1_000_000;
 /// rounding.
 const CUTS: f64 = 0.05;
 
-/// How closely the stock body is meshed (mm).
+/// How closely the stock body or the round bar is meshed (mm).
 const DEVIATION: f64 = 0.01;
 
 /// The box `b` as a mesh that faces out.
@@ -173,7 +173,10 @@ impl<K: Kernel> CamDeburrBelowOps<K> for Document<K> {
             Some(stock) if sf.nest.is_none() => {
                 self.cam_work_mesh(&[self.cam_body_placed(&stock)?], sf, DEVIATION)
             }
-            _ => Ok(box_mesh(&stock_box(sf))),
+            _ => Ok(match sf.round_bar() {
+                Some(bar) => bar.mesh(DEVIATION),
+                None => box_mesh(&stock_box(sf)),
+            }),
         }
     }
 

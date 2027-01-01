@@ -129,13 +129,21 @@ void setFields(CommandState& state, const gp_Pnt& p, const CommandContext& conte
 
 // The points as kept, the last one where Point X, Y and Z put it.
 std::vector<SnapPoint> keptPoints(const CommandState& state) {
+  const QJsonObject kept = state.object(kPoints);
   std::vector<SnapPoint> points;
-  for (const QJsonValue& value : state.object(kPoints).value(QStringLiteral("list")).toArray()) {
+  for (const QJsonValue& value : kept.value(QStringLiteral("list")).toArray()) {
     points.push_back(snapPointOf(value.toObject()));
   }
   if (!points.empty()) {
     if (const std::optional<gp_Pnt> typed = fieldsPoint(state)) {
-      points.back().at = *typed;
+      // A field as `load` wrote it says the saved coordinate, which has more
+      // digits than its text.
+      const QJsonArray loaded = kept.value(QStringLiteral("loaded")).toArray();
+      for (int i = 0; i < 3; ++i) {
+        if (loaded.size() != 3 || state.text(kAxes[static_cast<std::size_t>(i)]) != loaded.at(i).toString()) {
+          points.back().at.SetCoord(i + 1, typed->Coord(i + 1));
+        }
+      }
     }
   }
   return points;
@@ -170,6 +178,17 @@ void keepPoints(CommandState& state, const std::vector<SnapPoint>& points, const
 }
 
 // --- The faces' geometry
+
+// The face a loaded definition stands on, as the model has it now: its kind
+// of surface, and the occurrence the view shows its component at, by which
+// the row's items are told apart (mitcad#8162).
+SelectionItem faceFound(const QJsonObject& ref, const CommandContext& context) {
+  SelectionItem face = itemOf(ref, context);
+  if (face.isValid()) {
+    face.occurrence = context.bodyOccurrence(face.owner);
+  }
+  return face;
+}
 
 struct Place {
   gp_Pnt point;
@@ -777,10 +796,15 @@ Built build(const CommandState& state, const QJsonObject& sizes) {
 void load(const QJsonObject& feature, CommandState& state, const CommandContext& context) {
   const auto faceItem = [&context](const QJsonValue& ref) { return itemOf(ref, context); };
   SnapPoint point;
-  point.face = faceItem(QJsonObject{{QStringLiteral("body"), feature.value(QStringLiteral("body"))},
-                                    {QStringLiteral("face"), feature.value(QStringLiteral("face"))}});
+  point.face = faceFound(QJsonObject{{QStringLiteral("body"), feature.value(QStringLiteral("body"))},
+                                     {QStringLiteral("face"), feature.value(QStringLiteral("face"))}},
+                         context);
   point.at = pointOf(feature.value(QStringLiteral("point")));
   keepPoints(state, {point}, context);
+  QJsonObject kept = state.object(kPoints);
+  kept.insert(QStringLiteral("loaded"),
+              QJsonArray{state.text(kAxes[0]), state.text(kAxes[1]), state.text(kAxes[2])});
+  state.setObject(kPoints, kept);
   state.setObject(kChosen, {{QStringLiteral("by"), true}});
   state.setObject(kKept, feature.contains(QStringLiteral("direction"))
                              ? QJsonObject{{QStringLiteral("direction"), feature.value(QStringLiteral("direction"))}}
@@ -809,6 +833,31 @@ void load(const QJsonObject& feature, CommandState& state, const CommandContext&
                                                                                       : QStringLiteral("catch"));
     loadValue(state, kClearance, feature.value(QStringLiteral("clearance")), feature, context);
   }
+  placeHandle(state, context);
+}
+
+void rolledBack(CommandState& state, const CommandContext& context) {
+  QJsonObject kept = state.object(kPoints);
+  const QJsonArray before = kept.value(QStringLiteral("list")).toArray();
+  if (!isSnapFit(state) || before.isEmpty()) {
+    return;
+  }
+  QJsonArray list;
+  Selection faces;
+  for (const QJsonValue& value : before) {
+    SnapPoint point = snapPointOf(value.toObject());
+    const SelectionItem found = faceFound(faceRef(point.face), context);
+    if (found.isValid() && !found.geometry.isEmpty()) {
+      point.face = found;
+    }
+    list.append(json(point));
+    if (!faces.contains(point.face)) {
+      faces.append(point.face);
+    }
+  }
+  kept.insert(QStringLiteral("list"), list);
+  state.setObject(kPoints, kept);
+  state.setItems(kFaces, faces);
   placeHandle(state, context);
 }
 

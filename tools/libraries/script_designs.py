@@ -10,7 +10,7 @@ the Gridfinity designs that MitCad Cloud's Community library publishes:
 
     python3 script_designs.py --cli build/dev/tools/cli/mitcad-cli --out <library folder> \\
         [--designs tools/libraries/<folder>]... [--work <folder>] [--render-worker <mitcad-render>] \\
-        [--no-render] [--no-rows]
+        [--no-render] [--no-rows] [--jobs 4]
 
 `designs.json`:
 
@@ -43,10 +43,12 @@ lists them, and copied with the design and its preview into --out; the
 threads that the script adds are modelled in the picture (mitcad#6716),
 and a design that `threaded` names as having one must have it. The
 description, the categories and the folder's sources are this file's.
-Nothing here knows what the designs are.
+Nothing here knows what the designs are. --jobs makes several
+designs at the same time, each in a folder and a library of its own.
 """
 
 import argparse
+import concurrent.futures
 import json
 import os
 import shutil
@@ -190,10 +192,73 @@ def picture_design(cli, design, entry, scratch):
     return picture
 
 
-def build(cli, folder, out, work, render_worker=None, render=True, rows=True):
-    """Builds the designs of `folder` and adds them to the library in
-    `out`, whose manifest exists. Returns the ids added and the folder's
-    sources text (empty without one)."""
+def make_design(cli, folder, out, entry, scratch, render_worker, studio, rows):
+    """Makes one design of `folder` and copies it and its picture into the
+    library's folder `out`; `scratch` is a folder of the design's own for
+    its intermediate files. (Its component in the manifest, the lines to
+    print.)"""
+    lines = []
+    cid, script = entry.get("id"), entry.get("script")
+    if not cid or not script or not entry.get("name"):
+        raise DesignError(f"{folder}/designs.json: a component needs id, script and name")
+    staging = os.path.join(scratch, "library")
+    run([cli, "library", "init", staging, "--id", "script-designs", "--name", "Script designs"],
+        "mitcad-cli library init")
+    design = os.path.join(scratch, f"{cid}.mitcad")
+    run([cli, "run", os.path.join(folder, script), "--save", design], f"the script {script}", cwd=scratch)
+    checked = check_design(cli, design, scratch, rows)
+    threads = previews.thread_commands(read_json(os.path.join(folder, script), script))
+    check_threads(entry, threads)
+    command = [cli, "library", "add", staging, design, "--id", cid]
+    for key in ADD_OPTIONS:
+        if entry.get(key):
+            command += [f"--{key}", entry[key]]
+    for keyword in entry.get("keywords") or []:
+        command += ["--keyword", keyword]
+    if studio:
+        try:
+            image, how = previews.render_preview(cli, picture_design(cli, design, entry, scratch), scratch,
+                                                 render_worker, up=(entry.get("preview") or {}).get("up"),
+                                                 threads=threads)
+            if "rendered without" in how:
+                raise DesignError(f"{cid}: its picture was {how}")
+            png = os.path.join(scratch, f"{cid}.png")
+            with open(png, "wb") as f:
+                f.write(image)
+            command += ["--preview", png]
+            lines.append(f"preview {cid}: {how}")
+        except previews.PreviewError as e:
+            lines.append(f"warning: {cid}: no preview ({e})")
+    run(command, f"mitcad-cli library add {cid}")
+    staged = read_json(os.path.join(staging, "mitcad-library.json"), "the staging manifest")
+    made = next(c for c in staged.get("components") or [] if c.get("id") == cid)
+    for key in ENTRY_FIELDS:
+        if key in entry:
+            made[key] = entry[key]
+    # The library's design and picture are kept where the new ones
+    # hold and show the same (mitcad#4270: a rewritten copy stays in
+    # the library's history, which every Fetch gets).
+    if made.get("path"):
+        target = os.path.join(out, *made["path"].split("/"))
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        if library_keep.copy_design(cli, os.path.join(staging, *made["path"].split("/")), target, scratch):
+            lines.append(f"design {cid}: kept (the same design)")
+    if made.get("preview"):
+        target = os.path.join(out, *made["preview"].split("/"))
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(os.path.join(staging, *made["preview"].split("/")), "rb") as f:
+            picture, same = library_keep.keep_picture(library_keep.read_old(target), f.read())
+        with open(target, "wb") as f:
+            f.write(picture)
+        if same:
+            lines.append(f"preview {cid}: kept, the same picture")
+    lines.append(f"made {cid} ({script}; {checked} rows checked)")
+    return made, lines
+
+def build(cli, folder, out, work, render_worker=None, render=True, rows=True, jobs=1):
+    """Builds the designs of `folder`, `jobs` of them at a time, and adds
+    them to the library in `out`, whose manifest exists. Returns the ids
+    added and the folder's sources text (empty without one)."""
     spec = read_json(os.path.join(folder, "designs.json"), f"{folder}/designs.json")
     components = spec.get("components") or []
     if not components:
@@ -207,65 +272,21 @@ def build(cli, folder, out, work, render_worker=None, render=True, rows=True):
             print(f"warning: no render worker ({reason}); the designs of {folder} have no previews")
     added = []
     with tempfile.TemporaryDirectory(prefix=".script-designs-", dir=work) as scratch:
-        staging = os.path.join(scratch, "library")
-        run([cli, "library", "init", staging, "--id", "script-designs", "--name", "Script designs"],
-            "mitcad-cli library init")
-        for entry in components:
-            cid, script = entry.get("id"), entry.get("script")
-            if not cid or not script or not entry.get("name"):
-                raise DesignError(f"{folder}/designs.json: a component needs id, script and name")
-            design = os.path.join(scratch, f"{cid}.mitcad")
-            run([cli, "run", os.path.join(folder, script), "--save", design], f"the script {script}", cwd=scratch)
-            checked = check_design(cli, design, scratch, rows)
-            threads = previews.thread_commands(read_json(os.path.join(folder, script), script))
-            check_threads(entry, threads)
-            command = [cli, "library", "add", staging, design, "--id", cid]
-            for key in ADD_OPTIONS:
-                if entry.get(key):
-                    command += [f"--{key}", entry[key]]
-            for keyword in entry.get("keywords") or []:
-                command += ["--keyword", keyword]
-            if studio:
-                try:
-                    image, how = previews.render_preview(cli, picture_design(cli, design, entry, scratch), scratch,
-                                                         render_worker, up=(entry.get("preview") or {}).get("up"),
-                                                         threads=threads)
-                    if "rendered without" in how:
-                        raise DesignError(f"{cid}: its picture was {how}")
-                    png = os.path.join(scratch, f"{cid}.png")
-                    with open(png, "wb") as f:
-                        f.write(image)
-                    command += ["--preview", png]
-                    print(f"preview {cid}: {how}")
-                except previews.PreviewError as e:
-                    print(f"warning: {cid}: no preview ({e})")
-            run(command, f"mitcad-cli library add {cid}")
-            staged = read_json(os.path.join(staging, "mitcad-library.json"), "the staging manifest")
-            made = next(c for c in staged.get("components") or [] if c.get("id") == cid)
-            for key in ENTRY_FIELDS:
-                if key in entry:
-                    made[key] = entry[key]
-            # The library's design and picture are kept where the new ones
-            # hold and show the same (mitcad#4270: a rewritten copy stays in
-            # the library's history, which every Fetch gets).
-            if made.get("path"):
-                target = os.path.join(out, *made["path"].split("/"))
-                os.makedirs(os.path.dirname(target), exist_ok=True)
-                if library_keep.copy_design(cli, os.path.join(staging, *made["path"].split("/")), target, scratch):
-                    print(f"design {cid}: kept (the same design)")
-            if made.get("preview"):
-                target = os.path.join(out, *made["preview"].split("/"))
-                os.makedirs(os.path.dirname(target), exist_ok=True)
-                with open(os.path.join(staging, *made["preview"].split("/")), "rb") as f:
-                    picture, same = library_keep.keep_picture(library_keep.read_old(target), f.read())
-                with open(target, "wb") as f:
-                    f.write(picture)
-                if same:
-                    print(f"preview {cid}: kept, the same picture")
-            components_out = [c for c in manifest.get("components") or [] if c.get("id") != cid]
-            manifest["components"] = components_out + [made]
-            added.append(cid)
-            print(f"made {cid} ({script}; {checked} rows checked)")
+        def make(numbered):
+            number, entry = numbered
+            own = os.path.join(scratch, str(number))
+            os.makedirs(own)
+            return make_design(cli, folder, out, entry, own, render_worker, studio, rows)
+
+        # The designs do not depend on each other (mitcad#8044); the manifest
+        # and the output have them in the order of designs.json.
+        with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+            for made, lines in pool.map(make, enumerate(components)):
+                print("\n".join(lines), flush=True)
+                cid = made["id"]
+                components_out = [c for c in manifest.get("components") or [] if c.get("id") != cid]
+                manifest["components"] = components_out + [made]
+                added.append(cid)
     # The folder's categories, each once, the library's own kept.
     known = {c.get("id") for c in manifest.get("categories") or []}
     for category in spec.get("categories") or []:
@@ -307,9 +328,12 @@ def main():
     parser.add_argument("--render-worker", help="mitcad-render for the previews")
     parser.add_argument("--no-render", action="store_true", help="no previews")
     parser.add_argument("--no-rows", action="store_true", help="do not build the designs in each row")
+    parser.add_argument("--jobs", type=int, default=1, help="how many designs are made at the same time (default 1)")
     parser.add_argument("--experimental", action="store_true",
                         help="run mitcad-cli with the unfinished features too, for scripts that use one")
     args = parser.parse_args()
+    if args.jobs < 1:
+        sys.exit("--jobs needs a number from 1")
     global EXPERIMENTAL
     EXPERIMENTAL = args.experimental
     out = os.path.abspath(args.out)
@@ -320,7 +344,7 @@ def main():
     try:
         chosen = [os.path.abspath(f) for f in args.designs] or folders(HERE)
         for folder in chosen:
-            added, _ = build(cli, folder, out, work, worker, not args.no_render, not args.no_rows)
+            added, _ = build(cli, folder, out, work, worker, not args.no_render, not args.no_rows, args.jobs)
             print(f"{os.path.basename(folder)}: {', '.join(added)}")
         if len(chosen) == 1:
             set_library_version(chosen[0], out)

@@ -24,9 +24,27 @@ not meet itself becomes a Geom_ToroidalSurface and is right).
    surface lies on the other side, over the face's own turn. The enlarged face ends in
    the point of the axis, as on a cone and a spindle torus (mitcad#2457).
    An offset ends sooner, where the radius of the surface it is taken from has fallen
-   to a hundredth: at the axis that surface has no normal, the intersection with the
-   next face raised Geom_UndefinedDerivative, and past it the offset lies on the other
-   side.
+   to 1.e-5: at the axis that surface has no normal, the intersection with the next
+   face raised Geom_UndefinedDerivative, and past it the offset lies on the other side.
+   The limit (mitcad#7966) is a length, as neither of its two causes knows the face's
+   own radius:
+   - The normal. Geom_OffsetSurface takes it from D1U ^ D1V where that is over 1.e-9
+     (THE_D1_MAGNITUDE_TOL); it is the radius times the speed of the meridian. At 1.e-5
+     it is over that by 10000 for a speed of 1, and by 10 for an arc of a radius of
+     0.001. This alone would allow a smaller limit.
+   - The end. EnlargeGeometry takes an end whose circle, on the surface the offset is
+     taken from, is not wider than 1.e-5 (TolApex) for a point of the axis, and the face
+     ends there in a degenerated edge. The offset has a circle there, so a face that is
+     enlarged once more must not end so. The circle at the limit is 2.e-5 wide: twice.
+   It was a hundredth of the radius at the face's end. A quarter of an ellipse of 20 x 2,
+   its lowest point on the axis, turned round and cut by a wall 1 beside the axis, was
+   right 0.989 out, where the surface is needed to 0.0109, and not done 0.991 out
+   (0.0090). With this limit it was right in a trial at 0.991, 0.999, 0.9999 and 0.99999
+   out; at 1 the wall is on the axis. A body with flat ends through the
+   axis never comes near: they move out as well, and meet a bore only while its radius is
+   over the offset, at half its first radius at the least.
+   A meridian that only touches its axis is nearer to it than the limit on a short piece,
+   shorter than the steps it is looked for with: the place is found by the slope.
 
 3. TurnedReachToPlanes, new, in ReachToPlanes (BRepOffset_Inter3d; patch 7734, there
    for cylinders alone). On half a turn the face is enlarged by a tenth of the rest of
@@ -291,7 +309,7 @@ index 3368df53..9e88336f 100644
      S->Bounds(U1, U2, V1, V2);
      SurfaceChange = true;
    }
-@@ -10889,6 +10921,144 @@ static void CutsAtPolesInU(const TopoDS_Face&               theF,
+@@ -10889,6 +10921,175 @@ static void CutsAtPolesInU(const TopoDS_Face&               theF,
    }
  }
  
@@ -372,9 +390,9 @@ index 3368df53..9e88336f 100644
 +    const gp_Vec anAlong(anAxis.Direction());
 +    return aFrom - anAlong * aFrom.Dot(anAlong);
 +  };
-+  // Where the radius of <theOf> falls to <thePart> of that at the face's end;
-+  // false where it does not on the way.
-+  const auto isMet = [&](const occ::handle<Geom_Surface>& theOf, const double thePart, double& theAt) {
++  // Where the radius of <theOf> falls to <theLeast>; false where it does not on
++  // the way.
++  const auto isMet = [&](const occ::handle<Geom_Surface>& theOf, const double theLeast, double& theAt) {
 +    gp_Vec aWay = aRadius(theOf, theVIn);
 +    if (aWay.Magnitude() <= Precision::Confusion())
 +    {
@@ -386,20 +404,49 @@ index 3368df53..9e88336f 100644
 +    {
 +      return false; // (the face itself ends there)
 +    }
++    // Whether the radius grows at <theP>, on the way from the face's end.
++    const auto isGrowing = [&](const double theP) {
++      gp_Pnt aP;
++      gp_Vec aDU, aDV;
++      theOf->D1(theU, theP, aP, aDU, aDV);
++      return aDV.Dot(aWay) * (theV - theVF) > 0.;
++    };
 +    constexpr int aNbSteps = 64;
 +    double        aKept    = theVF;
 +    for (int i = 1; i <= aNbSteps; ++i)
 +    {
 +      double aPast = theVF + (theV - theVF) * i / aNbSteps;
-+      if (aRadius(theOf, aPast).Dot(aWay) > thePart * anEnd)
++      if (aRadius(theOf, aPast).Dot(aWay) > theLeast)
 +      {
-+        aKept = aPast;
-+        continue;
++        // (a meridian that only touches the axis does so between two steps)
++        double aNearest = aPast;
++        if (theLeast > 0. && !isGrowing(aKept) && isGrowing(aPast))
++        {
++          double aFalling = aKept;
++          while (std::abs(aNearest - aFalling) > Precision::PConfusion() * 0.01)
++          {
++            const double aMiddle = 0.5 * (aFalling + aNearest);
++            if (isGrowing(aMiddle))
++            {
++              aNearest = aMiddle;
++            }
++            else
++            {
++              aFalling = aMiddle;
++            }
++          }
++        }
++        if (aRadius(theOf, aNearest).Dot(aWay) > theLeast)
++        {
++          aKept = aPast;
++          continue;
++        }
++        aPast = aNearest;
 +      }
 +      while (std::abs(aPast - aKept) > Precision::PConfusion() * 0.01)
 +      {
 +        const double aMiddle = 0.5 * (aKept + aPast);
-+        if (aRadius(theOf, aMiddle).Dot(aWay) > thePart * anEnd)
++        if (aRadius(theOf, aMiddle).Dot(aWay) > theLeast)
 +        {
 +          aKept = aMiddle;
 +        }
@@ -415,10 +462,12 @@ index 3368df53..9e88336f 100644
 +  };
 +  if (theS->Value(theU, theVF).Distance(aRevolved->Value(theU, theVF)) > Precision::Confusion())
 +  {
-+    // (an offset; to a hundredth, as the normal is none at the axis itself)
-+    constexpr double aPart = 0.01;
-+    double           aStop = theV;
-+    if (isMet(aRevolved, aPart, aStop))
++    // (mitcad#7966) An offset. The normal it is taken along is none at the axis
++    // itself, and an end no wider than 1.e-5 there (TolApex, EnlargeGeometry)
++    // would be taken for a point: a radius of that is twice as wide.
++    constexpr double aLeast = 1.e-5;
++    double           aStop  = theV;
++    if (isMet(aRevolved, aLeast, aStop))
 +    {
 +      theV = aStop;
 +    }
@@ -436,7 +485,7 @@ index 3368df53..9e88336f 100644
  //=================================================================================================
  
  bool BRepOffset_Tool::EnLargeFace(const TopoDS_Face& F,
-@@ -11093,6 +11263,13 @@ bool BRepOffset_Tool::EnLargeFace(const TopoDS_Face& F,
+@@ -11093,6 +11294,13 @@ bool BRepOffset_Tool::EnLargeFace(const TopoDS_Face& F,
        VV2 = std::min(VV2, aHi);
      }
    }

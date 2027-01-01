@@ -3,6 +3,7 @@
 # check-all sources: app/drawings app/framework/TestDriver.cpp app/framework/TestDriverSketch.cpp tools/cli
 # check-all sources: core/model-api/src/drafting_view.rs core/drafting/src/render.rs core/drafting/src/command core/drafting/src/quick_select
 # check-all sources: tools/ui-scripts/drafting-model-tab.mitcad-ui tools/ui-scripts/drafting-model-tab.json
+# check-all alone: a frame, a command's answer and a selection query have a limit of 500 ms
 # The 2D drafting Model tab and drafting view (mitcad#4737) through the
 # real UI, the shared input script tools/ui-scripts/drafting-model-tab.mitcad-ui
 # on the design that mitcad-cli makes

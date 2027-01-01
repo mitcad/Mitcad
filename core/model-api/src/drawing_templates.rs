@@ -11,7 +11,10 @@
 //! `Summary/Title` (mitcad#1088), else the component's or the design's
 //! name), `name` (that name), `drawing` (the drawing's name),
 //! `number` (the sheet's drawing number, else the part number),
-//! `part_number`, `description` (the property `Description`, else
+//! `part_number`, `part_name` and `sheet_part_number` (the name and the
+//! part number of the component the sheet's views show, mitcad#8131: empty
+//! when they show several or none; a property so named goes first),
+//! `description` (the property `Description`, else
 //! `Summary/Comments`, the component's, else the design's),
 //! `material` (the component's property, else
 //! the materials of the bodies the drawing shows), `mass` (the stored
@@ -60,7 +63,7 @@ use mitcad_model::internal::fingerprint::Fingerprint;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::{Document, MassTarget};
 use mitcad_model_drawing::compose::TitleInfo;
-use mitcad_model_drawing::def::{Drawing, DrawingSheet};
+use mitcad_model_drawing::def::{Drawing, DrawingSheet, Subject};
 use mitcad_model_drawing::template::{
     self, BlockLayout, Filled, Revision, RevisionLayout, SheetTemplate, TableFormats,
     TemplateProperty, next_revision_letter,
@@ -280,9 +283,9 @@ impl<'a> TitleContext<'a> {
 }
 
 /// The scale a sheet's title block shows: its first base view's, else its
-/// first view's, else 1:1.
+/// first view's, else the one chosen for the sheet (mitcad#8198), else 1:1.
 pub(super) fn title_scale(sheet: &DrawingSheet) -> f64 {
-    sheet.title_scale_view().map_or(1.0, |v| sheet.scale(v.id))
+    sheet.sheet_scale().unwrap_or(1.0)
 }
 
 /// The document's methods of this module used across the api, as an
@@ -588,6 +591,7 @@ impl<K: Kernel> DrawingTemplatesOps<K> for Document<K> {
             t.table_formats = formats;
         }
         if let Some(properties) = c.properties {
+            let before = t.clone();
             t.properties = properties
                 .into_iter()
                 .map(|p| TemplateProperty {
@@ -595,6 +599,13 @@ impl<K: Kernel> DrawingTemplatesOps<K> for Document<K> {
                     default_value: p.default_value.trim().to_owned(),
                 })
                 .collect();
+            // A new one has no name filled in by itself; one the template
+            // had before the name was is kept (mitcad#8131).
+            for p in &t.properties {
+                if before.property(&p.name).is_none() {
+                    template::property_name_problem(&p.name).map_err(ApiError)?;
+                }
+            }
         }
         t.check().map_err(ApiError)?;
         let (width, height) = sheet.dimensions();
@@ -613,27 +624,8 @@ impl<K: Kernel> DrawingTemplatesOps<K> for Document<K> {
         missing: &mut Vec<String>,
     ) -> String {
         let separator = sheet.units.separator;
-        // Each name worked out once (a mass measures the bodies).
-        let mut known: Vec<(String, Option<String>)> = Vec::new();
-        parameter_text::fill_names(text, &mut |named| match named {
-            // As a title block field shows it (mitcad#5434: an area or a
-            // volume with the design's decimals, grouped by three when the
-            // design says so).
-            Named::Parameter(name) => {
-                let value = self.title_parameter_text(name, separator);
-                if value.is_none() && !missing.iter().any(|m| m == name) {
-                    missing.push(name.to_owned());
-                }
-                value
-            }
-            Named::Property(key) => {
-                if let Some((_, v)) = known.iter().find(|(k, _)| k == key) {
-                    return v.clone();
-                }
-                let v = self.note_value(sheet, component, key);
-                known.push((key.to_owned(), v.clone()));
-                v
-            }
+        fill_names(self, text, separator, missing, |key| {
+            self.note_value(sheet, component, key)
         })
     }
 
@@ -654,6 +646,56 @@ impl<K: Kernel> DrawingTemplatesOps<K> for Document<K> {
         }
         missing
     }
+}
+
+/// `text` with its names in braces filled in: a parameter's value, and what
+/// `property` gives for any other name. One of nothing stays as written; the
+/// parameters the design has not are added to `missing`.
+fn fill_names<K: Kernel>(
+    doc: &Document<K>,
+    text: &str,
+    separator: DecimalSeparator,
+    missing: &mut Vec<String>,
+    property: impl Fn(&str) -> Option<String>,
+) -> String {
+    // Each name worked out once (a mass measures the bodies).
+    let mut known: Vec<(String, Option<String>)> = Vec::new();
+    parameter_text::fill_names(text, &mut |named| match named {
+        // As a title block field shows it (mitcad#5434: an area or a
+        // volume with the design's decimals, grouped by three when the
+        // design says so).
+        Named::Parameter(name) => {
+            let value = doc.title_parameter_text(name, separator);
+            if value.is_none() && !missing.iter().any(|m| m == name) {
+                missing.push(name.to_owned());
+            }
+            value
+        }
+        Named::Property(key) => {
+            if let Some((_, v)) = known.iter().find(|(k, _)| k == key) {
+                return v.clone();
+            }
+            let v = property(key);
+            known.push((key.to_owned(), v.clone()));
+            v
+        }
+    })
+}
+
+/// A note's text on the model (mitcad#8137), filled in as a drawing's is, with
+/// the properties of the `component` it is about. The names of a sheet
+/// (`{scale}`) are none here.
+pub(super) fn model_note_text<K: Kernel>(
+    doc: &Document<K>,
+    text: &str,
+    component: ComponentUid,
+    missing: &mut Vec<String>,
+) -> String {
+    let separator = DecimalSeparator::default();
+    fill_names(doc, text, separator, missing, |key| {
+        doc.title_text(Some(component), key, separator)
+            .or_else(|| doc.component_property_for_title(component, key, separator))
+    })
 }
 
 /// The document's methods used only in this module, as an
@@ -689,6 +731,14 @@ trait DrawingTemplatesLocal<K: Kernel> {
         shown: bool,
         key: &str,
     ) -> Option<String>;
+
+    /// The component every view shown on a sheet shows (mitcad#8131), each
+    /// as [`super::drawing_annotations::view_component`] tells it for the
+    /// view's texts: the drawing's component for a view of several
+    /// components. None when they show different ones, when that of one
+    /// cannot be told (a view that is not drawn, one of a linked design's
+    /// own drawing) and on a sheet without views. Hidden views do not count.
+    fn sheet_component(&self, drawing: &Drawing, si: usize) -> Option<ComponentUid>;
 
     /// The materials of the bodies a drawing's component shows, each once.
     fn shown_materials(&self, drawing: &Drawing) -> String;
@@ -778,6 +828,36 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
         // One with a value, or the design's summary's in its place
         // (mitcad#1088), as the CNC setup sheet reads it (mitcad#7224).
         let property = |key: &str| self.title_text(component, key, separator);
+        // The sheet's value (Sheet…), else the template's own default
+        // (mitcad#4505), else the component's property: the first that is
+        // not empty, empty when each of them it names is (mitcad#5145),
+        // none when none names it.
+        let custom = |key: &str| {
+            let sheet_value = block
+                .properties
+                .iter()
+                .find(|(k, _)| k.trim().eq_ignore_ascii_case(key))
+                .map(|(_, v)| v.clone());
+            let default = sheet
+                .template
+                .as_ref()
+                .and_then(|t| t.property(key))
+                .map(|p| p.default_value.clone());
+            let named = sheet_value.is_some() || default.is_some();
+            if let Some(v) = sheet_value
+                .into_iter()
+                .chain(default)
+                .find(|v| !v.trim().is_empty())
+            {
+                return Some(v);
+            }
+            match stored(key) {
+                Some(v) if !v.trim().is_empty() => Some(v),
+                Some(_) => Some(String::new()),
+                None if named => Some(String::new()),
+                None => None,
+            }
+        };
         let value = match key {
             // A component's own Title (the root's: the summary's), else
             // its name: the design's summary names the design, not each
@@ -807,12 +887,11 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
             "date" => block.date.clone().unwrap_or_else(today),
             // An architectural scale as it was chosen (mitcad#5022).
             "scale" => sheet
-                .title_scale_view()
-                .and_then(|v| sheet.scale_notation(v.id))
+                .sheet_scale_notation()
                 .filter(|_| {
                     sheet
-                        .title_scale_view()
-                        .is_some_and(|v| (sheet.scale(v.id) - c.scale).abs() <= 1e-12 * c.scale)
+                        .sheet_scale()
+                        .is_some_and(|scale| (scale - c.scale).abs() <= 1e-12 * c.scale)
                 })
                 .unwrap_or_else(|| separator.write(&scale_text(c.scale))),
             "sheet" => format!("{}/{}", c.si + 1, c.drawing.sheets.len()),
@@ -854,38 +933,55 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
                 None if shown => self.shown_mass(c.drawing, separator),
                 None => return None,
             },
-            // The sheet's value (Sheet…), else the template's own
-            // default (mitcad#4505), else the component's property: the
-            // first that is not empty, empty when each of them it names
-            // is (mitcad#5145), none when none names it.
-            other => {
-                let sheet_value = block
-                    .properties
-                    .iter()
-                    .find(|(k, _)| k.trim().eq_ignore_ascii_case(other))
-                    .map(|(_, v)| v.clone());
-                let default = sheet
-                    .template
-                    .as_ref()
-                    .and_then(|t| t.property(other))
-                    .map(|p| p.default_value.clone());
-                let named = sheet_value.is_some() || default.is_some();
-                if let Some(v) = sheet_value
-                    .into_iter()
-                    .chain(default)
-                    .find(|v| !v.trim().is_empty())
-                {
-                    return Some(v);
-                }
-                match stored(other) {
-                    Some(v) if !v.trim().is_empty() => v,
-                    Some(_) => String::new(),
-                    None if named => String::new(),
-                    None => return None,
-                }
-            }
+            // The component the sheet's views show (mitcad#8131), empty when
+            // they show several or none; a property so named, which designs
+            // and templates could have before, goes first.
+            "part_name" | "sheet_part_number" => match custom(key) {
+                Some(v) => v,
+                None => match self.sheet_component(c.drawing, c.si) {
+                    None => String::new(),
+                    Some(shown) if key == "sheet_part_number" => self
+                        .title_text(Some(shown), "Part number", separator)
+                        .unwrap_or_default(),
+                    Some(shown) if shown == c.drawing.component => {
+                        self.drawing_title(c.drawing, c.title)
+                    }
+                    Some(shown) => self.assembly().name(shown),
+                },
+            },
+            other => return custom(other),
         };
         Some(value)
+    }
+
+    fn sheet_component(&self, drawing: &Drawing, si: usize) -> Option<ComponentUid> {
+        let sheet = &drawing.sheets[si];
+        if sheet.linked.iter().any(|v| !v.hidden) {
+            return None;
+        }
+        let mut common: Option<ComponentUid> = None;
+        // Each subject once: a base view's derived views show the same.
+        let mut told: Vec<Subject> = Vec::new();
+        for view in sheet.views.iter().filter(|v| !v.hidden) {
+            let subject = sheet.subject(view.id);
+            if told.contains(&subject) {
+                continue;
+            }
+            let (shown, _) = self.subject_shown(drawing.component, &subject).ok()?;
+            let component = super::drawing_annotations::view_component(
+                self,
+                drawing,
+                sheet,
+                view.id,
+                Some(&shown),
+            )?;
+            if common.is_some_and(|c| c != component) {
+                return None;
+            }
+            common = Some(component);
+            told.push(subject);
+        }
+        common
     }
 
     fn shown_materials(&self, drawing: &Drawing) -> String {
@@ -912,7 +1008,7 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
         // The drawn component's own mass override stands for all it holds
         // (mitcad#5822).
         if !drawing.component.is_root()
-            && let Some(manual) = self.mass_override(&MassTarget::Component(drawing.component))
+            && let Some(manual) = self.mass_in_effect(&MassTarget::Component(drawing.component))
         {
             return self.mass_text(manual.mass, separator);
         }
@@ -921,16 +1017,15 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
         let mut measured = 0;
         // The overridden placements counted (mitcad#5822): a component's or
         // an occurrence's override once for the bodies it covers.
-        let mut overridden: std::collections::BTreeSet<Vec<mitcad_model::ids::OccurrenceUid>> =
-            std::collections::BTreeSet::new();
+        let mut overridden = std::collections::BTreeSet::new();
         // (Not a wing that is only its structure's reference, mitcad#7196.)
         for s in shown.iter().filter(|s| !self.is_reference_body(s.body)) {
             if let Some(manual) =
                 self.applied_mass_override_under(s.body, drawing.component, &s.path)
             {
                 let first = manual
-                    .depth
-                    .is_none_or(|depth| overridden.insert(s.path[..depth].to_vec()));
+                    .group(&s.path)
+                    .is_none_or(|group| overridden.insert(group));
                 if first {
                     kg += manual.value.mass;
                 }

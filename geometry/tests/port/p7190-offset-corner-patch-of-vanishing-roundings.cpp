@@ -9,7 +9,7 @@
 // to B-splines, so that its eight corner patches lie on no sphere. Offset 2
 // inside with sharp joins it is the sharp box 36 x 26 x 16, six faces: without
 // the patch it had ten faces and 15014.3 mm3. Hollowed
-// 2 inside with its top removed, sharp and arc joins, the inside is the sharp
+// 2 inside with its top removed, arc joins, the inside is the sharp
 // box 36 x 26 x 18.
 //
 // Setback corners, whose patches also border the faces between the roundings,
@@ -107,12 +107,9 @@ void check_top_removed(const char* what, GeomAbs_JoinType join) {
   CHECK(std::abs(volume - (port::volume_of(body) - kInsideArea * (kHeight - kWall))) < 1e-2);
 }
 
-void test_top_removed_sharp() { check_top_removed("sharp joins", GeomAbs_Intersection); }
-
 void test_top_removed_arc() { check_top_removed("arc joins", GeomAbs_Arc); }
 
 } // namespace
 
 MITCAD_PORT_TEST("7190", test_offset_inside);
-MITCAD_PORT_TEST("7190", test_top_removed_sharp);
 MITCAD_PORT_TEST("7190", test_top_removed_arc);

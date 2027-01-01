@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/BuildCommands.cpp app/build/BuildModel.cpp app/framework/CommandSession.cpp
+# check-all sources: app/commands/BuildCommands.cpp app/build/BuildModel.cpp app/build/BuildParts.cpp app/framework/CommandSession.cpp
 # check-all sources: app/framework/TestDriver.cpp core/model-build/src/line_join.rs core/model-build/src/lines.rs
 # check-all sources: core/model-build/src/conditions.rs core/model-build/src/end_meets.rs core/model-api/src/build.rs
 # check-all sources: tools/ui-build-joints-fixture.sh tools/ui-scripts/build-line-join.mitcad-ui

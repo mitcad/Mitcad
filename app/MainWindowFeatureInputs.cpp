@@ -84,7 +84,8 @@ TopoDS_Shape MainWindow::featureInputLines(const SelectionItem& item, int* edges
     return TopoDS_Shape();
   }
   const DocumentSnapshot::Feature* feature = m_snapshot.feature(item.owner);
-  if (!feature || feature->index >= m_snapshot.marker || !feature->succeeded() || feature->suppressed) {
+  if (!feature || feature->index >= m_snapshot.marker || !feature->succeeded() || feature->suppressed ||
+      !m_snapshot.isPlaced(item.owner)) {
     return TopoDS_Shape();
   }
   auto known = m_featureInputLines.constFind(item.owner);

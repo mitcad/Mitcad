@@ -285,7 +285,7 @@ pub struct EdgeNumbers {
 }
 
 impl EdgeNumbers {
-    fn of(edge: &BladeEdge) -> Self {
+    pub(super) fn of(edge: &BladeEdge) -> Self {
         Self {
             diameter: edge.diameter,
             width: edge.width,

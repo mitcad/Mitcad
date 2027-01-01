@@ -126,7 +126,7 @@ ui_expect_new "Drawing tool: selection" "no tool"
 echo "--- Edit Title Block"
 ui_mark
 ui_step "right-click the empty sheet"      sheet_click 60 200 3
-ui_expect_new "Context menu: Sheet… | Edit Title Block | Add Revision… | Add Sheet" "the sheet's menu"
+ui_expect_new "Context menu: Sheet… | Edit Title Block | Add Revision… | Add Sheet…" "the sheet's menu"
 ui_step "choose Edit Title Block"          ui_menu_choose "Edit Title Block"
 ui_expect_new "Title block editor: on, sheet 1: " "the editor on"
 ui_expect_new "Drawing hint: Click a line, field or image to select it" "its hint"
@@ -257,6 +257,10 @@ no_refusal
 echo "--- Save as Template"
 ui_mark
 ui_step "+ (a second sheet)"               ui_click_logged "Drawing Add Sheet"
+ui_expect_new "Drawing sheet dialog opened: " "the new sheet's setup"
+ui_focus_dialog '^Add Sheet$'
+ui_step "OK"                               ui_key Return
+ui_focus_main
 ui_expect_new "Drawing Sheet tab 2 at" "the second sheet's tab"
 settled "Drawing Sheet tab 1"
 ui_step "the first tab's menu"             ui_click_logged "Drawing Sheet tab 1" 3

@@ -18,6 +18,7 @@
 #include <vector>
 
 #include <QCoreApplication>
+#include <QDebug>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QKeySequence>
@@ -415,6 +416,26 @@ bool weightedTangentSize(const CommandState& row) {
          (size == QStringLiteral("constant") || size == QStringLiteral("chord_length"));
 }
 
+// Topology (mitcad#8064): which edges of a set's picked faces it rounds. The
+// inside kind's Fillet is translated here with a disambiguation: the Fillet of
+// "Choice" without one is Weld's type, a fillet weld in every language. A
+// function, because the language is installed after the lists made at start.
+Choices filletTopologies() {
+  return Choices{{QStringLiteral("both"), QStringLiteral("Rounded and Fillet")},
+                 {QStringLiteral("rounded"), QStringLiteral("Rounded")},
+                 {QStringLiteral("fillet"), QCoreApplication::translate("Choice", "Fillet", "inside edges")}};
+}
+
+// The other labels of the list above, in the panel's context (lupdate reads
+// them here; the panel translates every choice label in "Choice").
+[[maybe_unused]] const char* const kTopologyChoiceLabels[] = {
+    QT_TRANSLATE_NOOP("Choice", "Rounded and Fillet"), QT_TRANSLATE_NOOP("Choice", "Rounded")};
+
+// Whether a set rounds the edges of a picked face.
+bool pickedFaces(const CommandState& row) {
+  return !allEdges(row) && !fullRound(row) && !names(row.items(QStringLiteral("edges")), SelectKind::Face).isEmpty();
+}
+
 QString fullRoundTakesEdges() {
   return QObject::tr("Full Round takes the two edges of the face it rounds away, not the face: pick the face's "
                      "two edges.");
@@ -800,6 +821,11 @@ CommandDef filletCommand(const CommandContext& context) {
                      })
                      .withVisible(pickedEdges),
                  allEdgesBody(),
+                 choiceInput(QStringLiteral("topology"), QObject::tr("Topology"), filletTopologies(),
+                             QStringLiteral("both"))
+                     .withTooltip(QObject::tr("The picked faces' edges to round. Rounded: outside edges; Fillet: "
+                                              "inside edges"))
+                     .withVisible(pickedFaces),
                  choiceInput(QStringLiteral("size"), QObject::tr("Radius Type"), kFilletSizes,
                              QStringLiteral("constant"))
                      .withTooltip(QObject::tr("One radius, a chord length, radii along the chain or a distance "
@@ -850,8 +876,8 @@ CommandDef filletCommand(const CommandContext& context) {
                      .withVisible(sizeIs(QStringLiteral("asymmetric"))),
                  selectionInput(QStringLiteral("start_vertex"), QObject::tr("Start Vertex"),
                                 SelectKind::Vertex, 0, 1)
-                     .withTooltip(QObject::tr("The end of the chain where the radius starts; "
-                                              "none: the geometry kernel's start"))
+                     .withTooltip(QObject::tr("Where the radius starts: an end of the chain or a corner of the picked "
+                                              "face; none: automatic"))
                      .withVisible([](const CommandState& row) {
                        const QString size = row.choice(QStringLiteral("size"));
                        return size == QStringLiteral("variable") || size == QStringLiteral("spline");
@@ -1073,6 +1099,9 @@ CommandDef filletCommand(const CommandContext& context) {
       }
       set.insert(QStringLiteral("size"), sizeDef);
       addEdges(set, row);
+      if (pickedFaces(row) && row.choice(QStringLiteral("topology")) != QStringLiteral("both")) {
+        set.insert(QStringLiteral("topology"), row.choice(QStringLiteral("topology")));
+      }
       if (!chain) {
         set.insert(QStringLiteral("tangent_chain"), false);
       }
@@ -1151,6 +1180,8 @@ CommandDef filletCommand(const CommandContext& context) {
       const QJsonObject size = set.value(QStringLiteral("size")).toObject();
       const QString type = str(size, "type");
       state.setChoice(rowKey(i, "size"), type);
+      state.setChoice(rowKey(i, "topology"),
+                      set.value(QStringLiteral("topology")).toString(QStringLiteral("both")));
       loadValue(state, rowKey(i, "radius"),
                 type == QStringLiteral("chord_length") ? size.value(QStringLiteral("length"))
                 : type == QStringLiteral("variable")   ? size.value(QStringLiteral("start"))
@@ -1778,6 +1809,33 @@ bool continued(const CommandState& state) {
   return onFaces(state) && (how == QStringLiteral("straight") || how == QStringLiteral("along"));
 }
 
+// What the model answered last for a profile's tool, kept in the state: the
+// operation and the bodies it works on, as Extrude's automatic operation
+// (mitcad#289).
+const QString kProfileOperation = QStringLiteral("profile_operation");
+
+// A new body until the model has answered: that works wherever the profile
+// lies, while a Join that touches no body fails.
+QJsonObject profileOperation(const CommandState& state) {
+  const QJsonObject answered = state.object(kProfileOperation);
+  return !answered.isEmpty() ? answered
+                             : QJsonObject{{QStringLiteral("operation"), QStringLiteral("new_body")},
+                                           {QStringLiteral("objects"), QJsonArray()}};
+}
+
+// Takes the operation that a preview's report suggests; true when it is
+// another one, so that the preview is computed with it.
+bool takeProfileOperation(QJsonObject& report, CommandState& state) {
+  const QJsonObject suggested = report.value(QStringLiteral("auto_operation")).toObject();
+  if (suggested.isEmpty() || suggested == profileOperation(state)) {
+    return false;
+  }
+  state.setObject(kProfileOperation, suggested);
+  qDebug().noquote() << QStringLiteral("Press Pull: automatic operation %1")
+                            .arg(suggested.value(QStringLiteral("operation")).toString());
+  return true;
+}
+
 QJsonObject faceRun(const SelectionItem& face, const CommandContext& context) {
   try {
     return context.queryObject({{QStringLiteral("query"), QStringLiteral("face_run")},
@@ -1823,6 +1881,7 @@ std::optional<Manipulator> runHandle(const CommandState& state, const CommandCon
     Manipulator handle = arrow(centre.Transformed(place),
                                gp_Dir(vectorOf(along.value(QStringLiteral("direction")))).Transformed(place));
     handle.scale = itemsScale({items.first()}, model);
+    handle.clearOfOrigin = true; // as Offset's
     return handle;
   }
   const gp_Pnt origin = pointOf(along.value(QStringLiteral("origin")));
@@ -1902,8 +1961,10 @@ CommandDef pressPullCommand(const CommandContext& context) {
             return options;
           })
           .withVisible(onFaces),
+      // At zero, whatever is picked (mitcad#8109): the build waits for the
+      // first distance typed or dragged.
       valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length,
-                 QStringLiteral("5 mm"))
+                 QStringLiteral("0 mm"))
           .withTooltip(QObject::tr("Out of the material for faces, the radius for edges, the "
                                    "height for profiles"))
           // Preferences › General › Default distance when one is set (mitcad#3245).
@@ -1922,6 +1983,9 @@ CommandDef pressPullCommand(const CommandContext& context) {
               }
               Manipulator handle = arrow(base->first, base->second);
               handle.scale = itemsScale(items, model);
+              // At zero off what it starts from, as Extrude's (mitcad#2481):
+              // a click there still takes the pick away.
+              handle.clearOfOrigin = true;
               return handle;
             }
             if (items.first().kind == SelectKind::Face) {
@@ -1934,6 +1998,7 @@ CommandDef pressPullCommand(const CommandContext& context) {
               if (const auto at = faceNormal(items.first(), model)) {
                 Manipulator handle = arrow(at->first, at->second);
                 handle.scale = itemsScale({items.first()}, model);
+                handle.clearOfOrigin = true;
                 return handle;
               }
             }
@@ -2000,13 +2065,20 @@ CommandDef pressPullCommand(const CommandContext& context) {
       if (oneSketch(items, result, QStringLiteral("target"), context).isEmpty()) {
         return result;
       }
-      // Join, which makes a new body where it touches nothing: Press Pull
-      // picks the operation.
+      if (distanceIsZero(state)) {
+        return askDistance(true);
+      }
+      // Joined to the bodies it touches, cut from those it goes into, else a
+      // new body, as Extrude's automatic operation; the panel has no row for it.
+      const QJsonObject chosen = profileOperation(state);
       result.def = {{QStringLiteral("type"), QStringLiteral("extrude")},
                     {QStringLiteral("profiles"), refsOf(items)},
                     {QStringLiteral("extent"), QJsonObject{{QStringLiteral("type"), QStringLiteral("distance")},
                                                            {QStringLiteral("distance"), distance}}},
-                    {QStringLiteral("operation"), QStringLiteral("join")}};
+                    {QStringLiteral("operation"), chosen.value(QStringLiteral("operation"))}};
+      if (const QJsonArray objects = chosen.value(QStringLiteral("objects")).toArray(); !objects.isEmpty()) {
+        result.def.insert(QStringLiteral("participants"), objects);
+      }
       return result;
     }
     const QString how = state.choice(kContinue);
@@ -2023,6 +2095,14 @@ CommandDef pressPullCommand(const CommandContext& context) {
     const QString body = oneBody(items, result, QStringLiteral("target"));
     if (body.isEmpty()) {
       return result;
+    }
+    // Zero, as a new Press Pull starts (mitcad#8109): after the two ways to
+    // an existing feature's own edit above, which need no distance.
+    if (distanceIsZero(state)) {
+      if (kind == SelectKind::Edge) {
+        return Built::asking(QObject::tr("Type a distance: the radius of the fillet."), QStringLiteral("distance"));
+      }
+      return askDistance(true);
     }
     if (kind == SelectKind::Face && (how == QStringLiteral("straight") || how == QStringLiteral("along"))) {
       // Straight or Along the walls, tapered (mitcad#1850).
@@ -2055,6 +2135,13 @@ CommandDef pressPullCommand(const CommandContext& context) {
     }
     return result;
   };
+
+  // A profile's operation follows its tool with each preview.
+  def.asksOperation = [](const CommandState& state) {
+    const Selection& items = state.items(kTarget);
+    return !items.isEmpty() && items.first().kind == SelectKind::Profile;
+  };
+  def.previewReported = takeProfileOperation;
 
   // A press_pull's panel (mitcad#1850): its faces, how it continues, its
   // distance and taper.

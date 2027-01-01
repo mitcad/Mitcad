@@ -2,7 +2,8 @@
 # check-all sources: app/browser/PolicyDialog.cpp app/browser/BrowserController.cpp app/MainWindow.cpp
 # check-all sources: core/model/src/policy.rs core/model/src/document/policy.rs core/model-api/src/policy.rs
 # check-all sources: core/model/src/document/components.rs core/model-api/src/components.rs
-# check-all sources: app/commands/PrimitiveCommands.cpp
+# check-all sources: app/commands/PrimitiveCommands.cpp app/framework/FitToScreen.cpp
+# check-all sources: tools/ui-scripts/policy-dialog-fit.mitcad-ui
 # Input-driven Windows UI test of the design policy (mitcad#220, mitcad#421)
 # in the build VM (tools/ui-windows-lib.ps1 says how the input is posted):
 #   1. A new design has Component1 under the root, active: the first sketch and
@@ -29,6 +30,11 @@
 #      renamed with it (mitcad#291).
 #   5. Bracket (a part) active, New Component Inner: made beside it in the
 #      root, with the warning (mitcad#292).
+#   6. A second start, by the driver script
+#      tools/ui-scripts/policy-dialog-fit.mitcad-ui: the Root's Design Policy
+#      on the reported screen and a lower one lies on the screen, OK and
+#      Cancel in sight and every explanation whole; OK sets the policy
+#      (GitHub mitcad/Mitcad#2121).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-policy-test.ps1 [-App build\dev\mitcad.exe] [-Out dir] [-QtBin dir]
 param(
@@ -280,5 +286,18 @@ for ($i = 0; $i -lt 6; $i++) {
 }
 Ui-ExpectNew 'Browser radio Root/Inner:1 at' 'Inner is in the root'
 Ui-ExpectNone 'Browser radio Root/Bracket:1/Inner:1' 'not under Bracket'
+
+Write-Host '--- Design Policy on a low screen: OK in sight, the explanations whole (GitHub mitcad/Mitcad#2121)'
+$env:MITCAD_TEST_STEP_MS = '100'
+$env:MITCAD_TEST_INPUT = Join-Path $PSScriptRoot 'ui-scripts/policy-dialog-fit.mitcad-ui'
+Ui-StartApp 'policy-dialog-fit' @('--ui=qt', '--no-mcp')
+$null = $script:UiProcess.Handle
+if (-not $script:UiProcess.WaitForExit(60000)) { Ui-Fail 'the driver timed out' }
+$exitCode = $script:UiProcess.ExitCode
+if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
+  Ui-Fail "the driver failed (exit code $exitCode): $(Ui-LastLineWith 'TestDriver: FAIL' -Start)"
+}
+Ui-ExpectLog 'TestDriver: done' 'the dialog fits the screen, its texts are whole, OK sets the policy'
+Remove-Item Env:MITCAD_TEST_INPUT -ErrorAction SilentlyContinue
 
 Ui-Finish 'UI Windows policy test'

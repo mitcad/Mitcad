@@ -9,7 +9,8 @@
 #   - mitcad#1571: Option pressed during a select keeps it a window
 #     selection, Option released during an orbit keeps it an orbit and
 #     picks nothing; Ctrl released during a click, then a one-pixel move,
-#     is still a Ctrl click that adds the edge.
+#     is still a Ctrl click that adds the edge. Option + click without a drag
+#     picks the whole body and orbits nothing (mitcad#8142).
 #   - mitcad#1572: a pan or orbit scroll while the button is held leaves
 #     the press a click; a ScrollEnd with a delta lets the trackpad's button
 #     up at once; the phases Qt makes of macOS's (resting fingers, Ended

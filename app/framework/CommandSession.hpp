@@ -111,6 +111,9 @@ public:
     return modelPreviewAsync(request, name, context, std::move(completion));
   }
   virtual void clearModelPreview() = 0;
+  // A step of a command's start or end that a UI test can make fail
+  // (fail-model-step): "start", "rolled-back", "panel" or "end".
+  virtual void testStep(const QString& step) { Q_UNUSED(step); }
   // A body after the previewed command, or null; the previewed feature's
   // tool body, or null.
   virtual std::shared_ptr<geometry::Shape> previewBodyShape(const std::string& uid) const = 0;
@@ -295,14 +298,9 @@ public:
   // applied preview made from what the sketch had before it).
   virtual QSet<QString> editedSketchItems() const { return {}; }
   virtual bool editedSketchHas(const QString& /*id*/) const { return false; }
-  // As profileOccurrence (CommandContext), for a body's faces, edges and
-  // vertices: the first occurrence of the body's component (empty in the
-  // root). A loaded definition's face of a placed component was otherwise
-  // highlighted unplaced, on another part.
-  virtual QString bodyOccurrence(const QString& /*body*/) const { return QString(); }
-  // The same for a datum (a construction plane, axis or point): the first
-  // occurrence of its feature's component, where the view shows it; empty
-  // for the origin's planes, axes and point, which the view draws unplaced.
+  // As bodyOccurrence (CommandContext), for a datum (a construction plane,
+  // axis or point): the first occurrence of its feature's component, where
+  // the view shows it; empty for the origin's planes, axes and point, which the view draws unplaced.
   virtual QString datumOccurrence(const QString& /*datum*/) const { return QString(); }
   // Where the view places a datum a Construct command makes (mitcad#1029):
   // the placement of the occurrence the view shows its component at, the
@@ -460,6 +458,13 @@ public:
   // these settings (the values, choices and checks of the command's last
   // OK), its selections empty. An edit ignores them.
   void setRepeatSettings(const PanelSettings& settings) { m_repeatSettings = settings; }
+  // Opened by another command's OK (CommandDef::opensNext, mitcad#8108),
+  // before start: a new feature's panel starts from this definition. An edit
+  // ignores it.
+  void setStartDefinition(const QJsonObject& definition) { m_startDefinition = definition; }
+  // After an OK that kept an analysis: the command to open now; none after
+  // any other end.
+  const std::optional<CommandDef::Next>& opensNext() const { return m_opensNext; }
   // After a new feature's OK: its panel's settings, for a Repeat of the
   // command; none after Cancel or an edit.
   const std::optional<PanelSettings>& committedSettings() const { return m_committedSettings; }
@@ -483,6 +488,11 @@ public:
   // Whether the active input takes this item: its kind, and its test (an
   // input that takes only Intersection Curves among features, mitcad#1417).
   bool activeAccepts(const SelectionItem& item) const;
+  // What Alt (the whole body) or Alt+Shift (its component) picks in the view
+  // now (mitcad#8142): the same where the active input takes such items; None
+  // where it does not, in a sketch's command and in a command that reads Alt
+  // itself (CommandDef::readsAlt), whose clicks stay as they are.
+  WholePick wholePickOffered(WholePick whole) const;
   // Whether the active input also takes the edited sketch's axes
   // (InputDef::sketchAxes, mitcad#876).
   bool activeTakesSketchAxes() const;
@@ -928,6 +938,13 @@ private:
   // the active input takes picks (InputDef::profilesFirstOf, mitcad#5378),
   // as the state names it now; none without one.
   void applyProfilesFirstOf();
+  // The picks of every selection input, before a reaction that may set some
+  // (a choice's, a note's button); showPicksSet lists and highlights those it
+  // set, and the window follows them (mitcad#7363, mitcad#8067: Extrude's
+  // profiles left out and brought back). The user picked nothing: the input's
+  // own onChange does not run.
+  QVector<QPair<QString, Selection>> heldPicks() const;
+  void showPicksSet(const QVector<QPair<QString, Selection>>& before);
   // What the active input takes now (InputDef::filterIn, mitcad#394), and
   // whether it takes an item now.
   SelectFilter activeKinds(const InputDef* input) const;
@@ -974,6 +991,11 @@ private:
   // (InputDef::itemsText, mitcad#544), once the model is idle.
   void listItems();
   void evaluate(const QString& key);
+  // The value inputs whose text the model could not be asked for, as a job
+  // held it (mitcad#8158): no value, and no fault of the text. runPreview
+  // asks again before it judges the values.
+  QSet<QString> m_unanswered;
+  bool evaluateUnanswered();
   // The lists edited one row at a time (CommandDef::editedRows, mitcad#7196)
   // after a choice or an action: when their rows or the current one changed
   // since `revision`, the inputs shown for the current row evaluated and
@@ -1243,12 +1265,37 @@ private:
   bool takesWholeTexts(const Slot& slot) const;
   TextProfilesOf textsOf() const;
   void takeWholeTexts(const QString& key, const Selection& before);
+  // A click that the active input passes to another one (InputDef::routed,
+  // mitcad#8068; CommandSessionPicks.cpp): the input that gets the item, none
+  // when it is no such item now; the click itself, true when it was one; and
+  // the click taken back when the first preview with it failed, the model's
+  // reason in the status bar, true when it was.
+  const InputDef* routedTo(const SelectionItem& item) const;
+  bool takeRouted(const SelectionItem& item, quint64 click);
+  bool takeBackRouted(const QJsonObject& report);
+  // The tooltip of such an item under the pointer; false when there is none.
+  bool showRoutedTip(const QPoint& at, const QPoint& global);
+  // What sets the inputs back, until a preview with the click has worked, and
+  // what the click was.
+  std::function<bool(CommandState&)> m_routedBack;
+  QString m_routedKey;
+  SelectionItem m_routedItem;
+  // Why the last such click was taken back, kept in the status bar over the
+  // hints of the preview that follows, until the inputs change.
+  QString m_routedRefusal;
+  // The status bar's hint of a preview, or that reason in its place.
+  void showPreviewHint(const QString& hint);
   // The selections filled from elsewhere than clicks (the definition
   // edited, the selection before the command, `init`) in their canonical
   // form: profiles without an occurrence placed where the view shows them
   // (one given stays, mitcad#3553), each region once.
   void canonicalizeSelections();
+  // start's own work, and what takes a start that failed back.
+  bool startInputs(const Selection& preselection, QString& error);
+  void takeBackStart();
   void finish(bool committed);
+  void keepSettings(bool committed); // finish's parts, each run though another failed
+  void leaveView();
   // False when the roll-back stays (its computation was cancelled).
   // `stepFollows`: another command runs before the scene is refreshed.
   bool rollForward(bool stepFollows = false);
@@ -1521,6 +1568,16 @@ private:
   // refinement would replace (refinableShapes).
   bool previewRefinable() const;
   bool m_refining = false; // a refinement job runs
+  // The preview of m_shownKey is computed, but a face of it took the display
+  // meshing longer than a preview waits (facesLeftOut, mitcad#8169): the last
+  // complete result stays drawn, with the busy mark, until the refinement has
+  // the face or gives it up too.
+  bool m_facesAwaited = false;
+  void awaitFaces();
+  void endFacesAwaited();
+  // The refinement ended with the preview as it is: drawn, with its warning
+  // where a face is still missing.
+  void showAwaited(const Preview& preview);
   // A preview was shown in this session (showPreview): an edit's previews
   // until then are meshed in the final tier at once (mitcad#5492).
   bool m_previewShown = false;
@@ -1584,6 +1641,10 @@ private:
   // `line`: of the row's table (InputNote::lineHover, mitcad#6149); -1:
   // the row as a whole.
   void hoverNote(const QString& key, bool on, int line = -1);
+  // The row and line under the pointer while a job computes the model
+  // (mitcad#8087): the latest only, its note asked once the model is idle.
+  std::optional<std::pair<QString, int>> m_waitingNote;
+  bool m_noteHoverWaits = false; // that call is queued
   // The pick of an input's list of picks the pointer is over, and its
   // input's key (mitcad#2064, GitHub mitcad/Mitcad#473): highlighted in the
   // hover's look over the input's colour while it is still picked; none
@@ -1806,6 +1867,9 @@ private:
   // on a new feature's start.
   void applyRepeatSettings();
   std::optional<PanelSettings> m_repeatSettings;    // to start from (Repeat)
+  QJsonObject m_startDefinition;                    // to start from (setStartDefinition)
+  bool m_analysisKept = false;                      // OK added or changed the analysis
+  std::optional<CommandDef::Next> m_opensNext;      // CommandDef::opensNext's, once ended
   std::optional<PanelSettings> m_committedSettings; // the last OK's (for Repeat)
   bool m_operationRepeated = false;                 // Repeat set an operation chosen by hand
 
@@ -1814,7 +1878,9 @@ private:
   // visible sketches' dimensions and the earlier features' values are
   // labels in the view, and a click on one inserts its parameter's name
   // there. A click in the view takes the keyboard before the view sees it,
-  // so the labels stay a moment after the field loses it. The keyboard a
+  // so the labels stay a moment after the field loses it, but not when
+  // another control has it then (a click on a button of the panel); a press
+  // where a handle takes it is never a label's. The keyboard a
   // field has only because it was given (the hand-over after the picks,
   // also when it arrives later with the panel's own window, or comes back
   // from a popup) is not the user's choice of the field (mitcad#6689,
@@ -1889,11 +1955,13 @@ private:
   QStringList wordsOfPicks(const InputDef& input, const Selection& items) const;
   TopoDS_Shape shapeOfPick(const InputDef& input, const SelectionItem& item) const;
   TopoDS_Shape shapeOfItems(const Selection& items) const;
-  // The same of a whole thing under the pointer and of
-  // Inspection::takesAway, with each item logged for UI tests after `what`:
+  // The same of a whole thing under the pointer, and the shapes of
+  // Inspection::takesAway one by one (without those that have nothing to
+  // draw), with each item logged for UI tests after `what`:
   // "Hover draws: feature F12 in O1; not drawn: feature F9", "Preview takes
   // away: component O4; feature F12 (mount joint); not drawn: none".
   TopoDS_Shape shapeLogged(const Selection& items, const QString& what) const;
+  std::vector<std::pair<SelectionItem, TopoDS_Shape>> shapesLogged(const Selection& items, const QString& what) const;
   // The choice of the input that takes the picks (InputDef::takenWhile):
   // the shown input its option stands for, empty for none; the choice set
   // for an input activated otherwise.
@@ -2073,7 +2141,9 @@ private:
     // preview's motion, the bodies it drew (with the tool overlays) and
     // what a drag does to each, and the number of the preview shown.
     std::optional<DragMotion> motion;
-    std::vector<BodyDisplay> drawn;
+    // The bodies it drew, which a drag's frames place anew from where they
+    // are here (OcctViewer::poseBodies, mitcad#8055).
+    PoseBase<BodyDisplay> drawn;
     std::vector<MotionSide> sides;
     quint64 shown = 0;
     // The first moved body's middle in its shape's coordinates, and its
@@ -2157,6 +2227,17 @@ private:
   // instead of the answer's.
   bool takeAutoOperation(const QJsonObject& report);
   void autoOperationOverruled(const QString& key);
+  // The command's definition (CommandDef::build), for a preview or OK: a Join
+  // or Intersect that would leave out every body, all of them hidden, is
+  // refused in words (mitcad#8054, ShownTargets.hpp).
+  Built buildDefinition(const CommandState& state);
+  QString m_hiddenLeftOut; // the log line of what the last one left out
+  // Whether the last one was refused so: a light bulb then asks for the
+  // preview again, and the bodies shown by then are those it works on.
+  bool m_everyTargetHidden = false;
+  // The bodies that a new Join or Intersect works on read again (ShownTargets.hpp).
+  // True when they changed; the panel's row is refreshed, not the preview.
+  bool takeTargetsAgain();
   AutoOperationPolicy m_autoOperation;
   // A direction flip whose preview fails tries the model's other operation
   // (mitcad#2216, CommandSessionAuto.cpp): the tool's direction seen before

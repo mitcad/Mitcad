@@ -1,0 +1,144 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A blend whose contact ends in a vertex of the end wall's foot, where an earlier
+blend ended (W-329, after 4018, 7813 and 7965).
+
+The case: port test 7758's strip with a boss of radius 9 that reaches 1 into it,
+one rim beside the boss rounded with 1.0, then the other with 1.0. Both contacts
+touch the boss's foot in the one point M, a vertex since the first rounding. The
+second was not built or not valid, in one order at least with the boss's seam on
+its free side, in the middle of the foot, at -80 and at -100 degrees.
+
+ChFi3d_Builder::SplitKPart cuts the analytic blend at the borders of its faces.
+The contact on the wall ends on the boss. The one on the top ends in M, where the
+foot and the first blend's edge meet, and the arc noted for that point was the
+first blend's edge. The top goes on tangentially across it. So the end was taken
+for no end: the blend was cut back to the rim's end and a walk begun there, which
+went on to M over the wall's plane inside the boss. No corner closes that piece.
+The one exception, tangentOnlyPastEnd (4018), leaves out points at a vertex.
+
+Now such an end stays where it is (endsAtFootOfEndFace): the other contact ends
+on a wall C that holds the rim's end vertex, and this one in a vertex of C's foot
+on its face, past the rim's end. Whichever arc is noted there, both contacts end
+on C. ChFi3d_CapAtNarrowestFoot (7965) or C's own cut then closes the blend. Only
+for a convex edge, and where C stands on the face: down a step the blend runs on
+past its end, as before.
+
+No new limit. "Past the end" is tolesp, as in tangentOnlyPastEnd, and the angle
+from which C stands on the face 0.0001, as everywhere here. Radii 1e-9 to 1e-5
+beside 1.0 are right in both orders with the four seams.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8329.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_SpKP.cxx
+@@ -2365,8 +2365,69 @@
+       return false;
+     }
+     return Spine->GetTypeOfConcavity() == ChFiDS_Concave || endFaceClosesConvexBlend(D, 3 - s, isFirst, ed);
+   };
+ 
++  // (At an end of the spine where one contact ends on an arc of a wall C and
++  // the other, extended to the end of its domain, in a vertex of C's foot on
++  // face F (side s): the blend ends on C on both sides. The arc noted for a
++  // point at a vertex is one of those that meet there, and need not be the
++  // foot. Where a blend made before ended in that vertex, its edge on F starts
++  // there too, F goes on tangentially across it, and the end was given up for
++  // a walk beyond: beside a boss that reaches into a strip just as far as the
++  // blend, where the second of two rims comes to the point the first one ended
++  // in, W-329. Only at a convex edge, past the spine's end, and where C stands
++  // on F.)
++  const auto endsAtFootOfEndFace = [&](const occ::handle<ChFiDS_SurfData>& D,
++                                       const int                           s,
++                                       const TopoDS_Face&                  F,
++                                       const bool                          isFirst) {
++    const ChFiDS_CommonPoint& CP   = D->Vertex(isFirst, s);
++    const ChFiDS_CommonPoint& CPon = D->Vertex(isFirst, 3 - s);
++    const TopoDS_Vertex&      Vend = isFirst ? bout1 : bout2;
++    if (Spine->GetTypeOfConcavity() != ChFiDS_Convex || !CP.IsOnArc() || !CP.IsVertex() || !CPon.IsOnArc()
++        || Vend.IsNull() || CP.Vertex().IsSame(Vend) || !myVEMap.Contains(CP.Vertex()) || !myEFMap.Contains(CPon.Arc())
++        || !myVFMap.Contains(Vend))
++    {
++      return false;
++    }
++    const BRepAdaptor_Curve& ed   = Spine->CurrentElementarySpine(Iedge);
++    const double             aLen = Spine->LastParameter(Iedge) - Spine->FirstParameter(Iedge);
++    const double             aAbs = ComputeAbscissa(ed, D->Interference(s).Parameter(isFirst));
++    if (!(isFirst ? aAbs < -tolesp : aAbs > aLen + tolesp))
++    {
++      return false;
++    }
++    const TopoDS_Face& Fon = s == 1 ? F2 : F1;
++    for (NCollection_List<TopoDS_Shape>::Iterator It(myVFMap(Vend)); It.More(); It.Next())
++    {
++      const TopoDS_Face C = TopoDS::Face(It.Value());
++      bool              isWall = false;
++      for (NCollection_List<TopoDS_Shape>::Iterator ItF(myEFMap(CPon.Arc())); ItF.More() && !isWall; ItF.Next())
++      {
++        isWall = ItF.Value().IsSame(C) && !C.IsSame(Fon) && !C.IsSame(F);
++      }
++      for (NCollection_List<TopoDS_Shape>::Iterator ItE(myVEMap(CP.Vertex())); ItE.More() && isWall; ItE.Next())
++      {
++        const TopoDS_Edge& E    = TopoDS::Edge(ItE.Value());
++        bool               onF = false, onC = false;
++        if (BRep_Tool::Degenerated(E) || !myEFMap.Contains(E))
++        {
++          continue;
++        }
++        for (NCollection_List<TopoDS_Shape>::Iterator ItF(myEFMap(E)); ItF.More(); ItF.Next())
++        {
++          onF = onF || ItF.Value().IsSame(F);
++          onC = onC || ItF.Value().IsSame(C);
++        }
++        if (onF && onC && ChFi3d::DefineConnectType(E, F, C, 1.e-4, false) == ChFiDS_Concave)
++        {
++          return true;
++        }
++      }
++    }
++    return false;
++  };
++
+   // Restriction of SurfDatas by cut lines.
+   TopOpeBRepDS_DataStructure&  DStr = myDS->ChangeDS();
+   occ::handle<ChFiDS_SurfData> CD   = Data;
+@@ -2775,6 +2836,7 @@
+           if (!CP2.IsOnArc()
+               || (CP2.IsOnArc() && SearchFace(Spine, CP2, F2, FBID)
+-                  && !RunsIntoEndFace(myEFMap, CP1, F1, FBID) && !tangentOnlyPastEnd(CD2, 2, F2, true)))
++                  && !RunsIntoEndFace(myEFMap, CP1, F1, FBID) && !tangentOnlyPastEnd(CD2, 2, F2, true)
++                  && !endsAtFootOfEndFace(CD2, 2, F2, true)))
+           {
+             CP2 = sov;
+             if (Spine->FirstStatus() != ChFiDS_OnSame)
+@@ -2810,6 +2872,7 @@
+           if (!CP1.IsOnArc()
+               || (CP1.IsOnArc() && SearchFace(Spine, CP1, F1, FBID)
+-                  && !RunsIntoEndFace(myEFMap, CP2, F2, FBID) && !tangentOnlyPastEnd(CD2, 1, F1, true)))
++                  && !RunsIntoEndFace(myEFMap, CP2, F2, FBID) && !tangentOnlyPastEnd(CD2, 1, F1, true)
++                  && !endsAtFootOfEndFace(CD2, 1, F1, true)))
+           {
+             CP1 = sov;
+             if (Spine->FirstStatus() != ChFiDS_OnSame)
+@@ -2933,6 +2996,7 @@
+           if (!CP2.IsOnArc()
+               || (CP2.IsOnArc() && SearchFace(Spine, CP2, F2, FBID)
+-                  && !RunsIntoEndFace(myEFMap, CP1, F1, FBID) && !tangentOnlyPastEnd(CD4, 2, F2, false)))
++                  && !RunsIntoEndFace(myEFMap, CP1, F1, FBID) && !tangentOnlyPastEnd(CD4, 2, F2, false)
++                  && !endsAtFootOfEndFace(CD4, 2, F2, false)))
+           {
+             CP2 = sov;
+             if (Spine->LastStatus() != ChFiDS_OnSame)
+@@ -2968,6 +3032,7 @@
+           if (!CP1.IsOnArc()
+               || (CP1.IsOnArc() && SearchFace(Spine, CP1, F1, FBID)
+-                  && !RunsIntoEndFace(myEFMap, CP2, F2, FBID) && !tangentOnlyPastEnd(CD4, 1, F1, false)))
++                  && !RunsIntoEndFace(myEFMap, CP2, F2, FBID) && !tangentOnlyPastEnd(CD4, 1, F1, false)
++                  && !endsAtFootOfEndFace(CD4, 1, F1, false)))
+           {
+             CP1 = sov;
+             if (Spine->LastStatus() != ChFiDS_OnSame)

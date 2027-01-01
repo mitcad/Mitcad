@@ -34,6 +34,7 @@
 #include <V3d_ImageDumpOptions.hxx>
 
 #include "../OcctViewer.hpp"
+#include "FrameRateLine.hpp"
 #include "MeasurementDrawing.hpp"
 #include "PickCloseUpPlace.hpp"
 #include "ViewPaintLayer.hpp"
@@ -158,6 +159,7 @@ QImage OcctViewer::snapshot(const QSize& size, bool transparent, bool withMeasur
   }
   // So do the drawings over the view it draws itself (mitcad#2296): a
   // picture of the view's pixels, never in a snapshot as widgets.
+  const bool frameRate = m_frameRateLine != nullptr && m_frameRateLine->takeOut();
   std::vector<ViewPaintLayer*> layers;
   for (const QPointer<ViewPaintLayer>& layer : m_paintLayers) {
     if (layer && layer->takeOutPicture()) {
@@ -178,6 +180,7 @@ QImage OcctViewer::snapshot(const QSize& size, bool transparent, bool withMeasur
   // No card lies over the picture: a flow's lines whole (mitcad#6074). The
   // next frame cuts them again.
   clipFlowPictures(false);
+  orderImageReferences(); // for the picture's camera (mitcad#8110)
   QImage image;
   try {
     if (transparent) {
@@ -205,6 +208,9 @@ QImage OcctViewer::snapshot(const QSize& size, bool transparent, bool withMeasur
   }
   for (ViewPaintLayer* layer : layers) {
     layer->putBackPicture();
+  }
+  if (frameRate) {
+    m_frameRateLine->putBack();
   }
   m_view->Invalidate();
   current.reset();
@@ -277,6 +283,7 @@ QImage OcctViewer::camSetupPicture(const occ::handle<Graphic3d_Camera>& camera, 
   if (m_view.IsNull() || camera.IsNull()) {
     return QImage();
   }
+  const WithoutShadingEffects bare(*this); // for a printed sheet (mitcad#8209)
   // The toolpaths and Simulate's tool out of the picture, shown again as
   // they are shown (mode 0, never picked) after it.
   std::vector<occ::handle<AIS_InteractiveObject>> hidden;
@@ -340,6 +347,7 @@ QImage OcctViewer::closeUpPicture(const QRectF& source, double zoom, QRectF* dra
   if (cube) {
     m_context->Erase(m_orientationCube, false);
   }
+  const bool frameRate = m_frameRateLine != nullptr && m_frameRateLine->takeOut();
   std::vector<ViewPaintLayer*> layers;
   for (const QPointer<ViewPaintLayer>& layer : m_paintLayers) {
     if (layer && layer->takeOutPicture()) {
@@ -349,6 +357,7 @@ QImage OcctViewer::closeUpPicture(const QRectF& source, double zoom, QRectF* dra
   // The view's camera object stays (its owners keep the handle): the tile
   // is set on it for the picture and taken off again.
   const occ::handle<Graphic3d_Camera> own = new Graphic3d_Camera(m_view->Camera());
+  orderImageReferences(); // no frame may have followed the camera yet (mitcad#8110)
   QImage image;
   try {
     m_view->Camera()->SetTile(tile);
@@ -364,6 +373,9 @@ QImage OcctViewer::closeUpPicture(const QRectF& source, double zoom, QRectF* dra
   }
   for (ViewPaintLayer* layer : layers) {
     layer->putBackPicture();
+  }
+  if (frameRate) {
+    m_frameRateLine->putBack();
   }
   m_view->Invalidate();
   current.reset();

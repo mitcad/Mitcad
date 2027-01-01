@@ -4,8 +4,7 @@
 # Command panel icon size 200 %, in the Dark theme that the run before chose:
 #   3. Same as Icon size: the slider goes to Icon size's 105 % and is no
 #      longer enabled; the runner reads that the setting is gone.
-# Run by tools/ui-command-panel-icon-size-test.sh and
-# tools/ui-windows-command-panel-icon-size-test.ps1.
+# Run by tools/ui-command-panel-icon-size-test.sh.
 expect-ever '^Theme: dark [(]preference' 10
 mark
 command tools.preferences.appearance

@@ -151,6 +151,7 @@ void OcctViewer::setSheetStage(const std::shared_ptr<const sheet::StageMesh>& me
   const bool moves = shown && places == m_sheetStagePlaces && m_backgroundDark == m_sheetStageDark &&
                      m_sheetStages.size() == places.size();
   if (moves) {
+    noteModelMoves();
     for (const occ::handle<AIS_InteractiveObject>& object : m_sheetStages) {
       static_cast<SheetStageObject*>(object.get())->setMesh(mesh);
       m_context->Redisplay(object, false);

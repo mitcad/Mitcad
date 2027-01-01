@@ -81,6 +81,8 @@ commands and queries](#component-commands-and-queries).
   of a component deletes the component with its features, the feature
   that made it and what depends on them, and the components only it
   contained (a component made from bodies gives them back to its parent).
+  [`remove_component`](#remove-component-remove_component) only ends a
+  placement from the timeline marker on and keeps all of that.
   A cut that excludes the occurrence stays: its exclusion is dropped, with
   an `info` notice in the result ([Assembly scope for Extrude
   Cut](solid-features.md#assembly-scope-for-extrude-cut)).
@@ -216,8 +218,11 @@ commands and queries](#component-commands-and-queries).
 - **What stays when a joint goes.** A joint, a rigid group or a constraint
   set that goes with something else places nothing any more: with a component
   it is on (`delete_occurrence`, `build_remove`), with a feature its geometry
-  is of (`delete_feature` with `dependents`), with either in `delete_set`, or
-  with a mount (`build_mount_remove`). What it placed stays where it is.
+  is of (`delete_feature` with `dependents`), with either in `delete_set`,
+  with a mount (`build_mount_remove`), or with a member that an edit of a
+  spacing set or a timber frame takes away (`build_edit`). What it placed
+  stays where it is; the members that such an edit keeps go where it lays
+  them out.
 
   - **With what is joined to it.** So do the components that other joints,
     rigid groups, constraints and motion links join to what it placed, however
@@ -662,7 +667,11 @@ another design file, or a library's component, in the active component.
   their filament changes, nozzles and purge volumes, the configuration
   table, parameter groups and forms, property forms, the design's own
   symbols, point clouds, the drawing book, render settings, Design
-  Instructions, and the notes of an import and acknowledged warnings. The
+  Instructions, and the notes of an import and acknowledged warnings. A linked
+  component in the copy keeps its bodies and its link, but not the record of
+  what it took beyond its file: the next update of the link reads it again
+  ([Linked designs read again while
+  open](linked-designs.md#linked-designs-read-again-while-open)). The
   timeline's entries of the components made or pasted in that design
   ([When components were made and
   copied](#when-components-were-made-and-copied)) stay there too: the
@@ -908,7 +917,24 @@ when in none; a file without it has none) and restored by undo.
 | `set_occurrence_folder` | `occurrence` (uid, name or path), `folder` (a name; null or left out: in no folder) | `folder` (the occurrence's folder after it, or null); undo step `Move Rail:1 to Frame` / `Take Rail:1 out of its Folder` unless nothing changes; nothing recomputed |
 | `rename_occurrence_folder` | `component` (uid or name), `folder`, `name` | `folder` (the new name, trimmed); every occurrence of the component in the folder takes the name; undo step `Rename Frame to Profiles`, none for the same name; nothing recomputed |
 | `rename_body_folder` | `component` (uid or name), `folder`, `name` | `folder` (the new name, trimmed); the same for a folder of the component's Bodies folder: every body of the component at the marker in it takes the name (`Rename Glass to Panes`) |
+| `reorder_folder` | `component` (uid or name), `kind` (the list: `components`, the occurrences placed in it; `bodies`, `sketches` or `construction`, its Bodies, Sketches or Construction folder), `folder`, `index` (its new place among the folders of the list, counted without those moved; 0: first), `with` (other folders of the list that follow it, in this order; default none) | `index` (its place after the move), `folders` (the list's folders in their order); undo step `Reorder Frame` (several: `Reorder 2 Folders`), none when the design keeps that order already; nothing recomputed |
 
+```json
+{"cmd": "reorder_folder", "component": "C0", "kind": "bodies", "folder": "Glass", "index": 0}
+```
+
+- **The order of the folders** of a list is that of their first items until
+  `reorder_folder` gives them one. The design then keeps it by component and
+  list (`"folder_order": {"C0": {"bodies": ["Glass", "Frame"]}}` in the
+  design file, left out when no list was reordered; a build before it
+  refuses a design that has one), and the `components` query lists it on
+  the component (`"folder_order": {"bodies": ["Glass", "Frame"]}`). Folders
+  it does not name, such as new ones, come after those it names, in the
+  order of their first items. A renamed folder keeps its place; one that
+  loses its last item leaves the order. A copy of the component brings the
+  order. An exported script brings that of the folders it makes (sketches
+  and construction). Refused: a folder the list does not have, an index
+  past the end, and `components` of a component linked from another file.
 - A folder is a name: the occurrences of one parent with the same
   `folder` share it, and a folder no occurrence names is gone. Folders do
   not nest. Names are trimmed.
@@ -928,20 +954,24 @@ when in none; a file without it has none) and restored by undo.
   Frame`; Dissolve Folder on a folder's row is such an array with no
   `folder`, `Dissolve Folder Frame`).
 - The application's browser lists a component's folders among its
-  occurrences, before the occurrences in no folder, in the order of their
-  first occurrences, each with its occurrences under it in the model's
+  occurrences, before the occurrences in no folder, in the order above,
+  each with its occurrences under it in the model's
   order; a folder's eye shows whether an occurrence in it is shown and
   shows or hides them all (their light bulbs, one undo step: `Hide
   Frame`; occurrences that follow Show When stay as they are).
 
 Code: `core/model-commands/src/document/occurrence_folders.rs`
 (`Document::set_occurrence_folder`, `rename_occurrence_folder`,
-`rename_body_folder`), `core/model/src/document/reparent.rs` (`take`), the
+`rename_body_folder`), `core/model-commands/src/document/folder_order.rs`
+(`Document::reorder_folders`), `core/model/src/document/folder_order.rs`
+(`DocState::folder_order`), `core/model/src/document/reparent.rs` (`take`), the
 browser's rows in `app/browser/BrowserPanel.cpp` and
 `app/browser/BrowserOrder.cpp`. Tests: `core.model`
-(`core/model-tests/assembly/src/occurrence_folder_tests.rs`), `app.unit`
-(`browser_roles.cpp`, `browser_order.cpp`), the UI test
-`tools/ui-browser-folders-test.sh`.
+(`core/model-tests/assembly/src/occurrence_folder_tests.rs`,
+`folder_order_tests.rs`), `app.unit`
+(`browser_roles.cpp`, `browser_order.cpp`), the UI tests
+`tools/ui-browser-folders-test.sh` and
+`tools/ui-browser-folder-order-test.sh`.
 
 ### The order of sibling occurrences
 
@@ -964,8 +994,8 @@ order it lists them). A new occurrence comes last.
   parent linked from another file (its order is the file's).
 - The browser's folders keep their places: the application moves a row
   within its folder by placing the folder's occurrences together where its
-  first one is (`with`), so that the folders stay in the order of their
-  first occurrences.
+  first one is (`with`), so that folders that were never reordered
+  (`reorder_folder` above) stay in the order of their first occurrences.
 
 Code: `core/model-commands/src/document/occurrence_order.rs`
 (`Document::reorder_occurrences`, `occurrence_index`), the browser's drag
@@ -3269,7 +3299,7 @@ but no joint stays flat).
   read again does not have go with a line. Another version becomes the source the
   design keeps, configured in the same values; a value its rules do not
   allow is refused for that part. `update_library_parts` takes such parts
-  alone: change the others apart. `component_options` and `configure`
+  together with others. `component_options` and `configure`
   show its options as a linked file's.
 - **Opening** does not read it from the library: its source is the one
   the design keeps, as for a part with options made by a derived part.
@@ -7220,3 +7250,61 @@ own.
 
 Code: `core/model/src/document/pose_history.rs`. Tests:
 `core/model-tests/joints/src/pose_history_7378_tests.rs`.
+
+## Remove Component: remove_component
+
+`remove_component` ends one placement of a component at the timeline
+marker, with everything placed below it. Nothing is deleted: the component,
+its features, its other placements and the occurrence itself stay, so what
+was made from it before goes on recomputing. A component whose bodies a
+[body transfer](#body-transfers-body_transfer) moved out leaves the design so
+without taking the bodies along; `delete_occurrence` of its last occurrence
+deletes its features and what depends on them.
+
+```json
+{"cmd": "remove_component", "occurrence": "O1"}
+{"cmd": "remove_component", "occurrence": "Arm:2/Pin:1"}
+{"type": "remove_component", "occurrence": "O2/O4"}
+```
+
+| Command | Fields | Result |
+|---|---|---|
+| `remove_component` | `occurrence`: the placement's path from the root by uids or names; its uid or name alone where the design places it once | `uid`, `name` (the feature's, `RemoveComponent<n>`), `occurrence` (the path) |
+
+- **The feature** is always the root's. `occurrence` is the path from its
+  component; the path of a copied feature follows the copied occurrences.
+  It changes no body and no placement, and takes no other values.
+- **From the feature on** the placement is not in the `components` query's
+  tree and counts, `instances`, bills of materials and other counts,
+  interference and mass, what a link to the design brings, and the
+  destinations of Move to Component and `transfer_bodies`. Whether the
+  occurrence is `visible` does not matter. The bodies left in a component
+  whose every placement is ended are in no query, print plate or file of the
+  whole design (`properties`, the print checks, `export` without `bodies`);
+  one named in `bodies` is still measured or written, in the component's own
+  coordinates (`Document::removed_bodies`). An automatic cut scope passes the
+  placement over; one that names it fails as for a component not placed there yet.
+- **One path only.** `O2/O4` ends the Pin in the second Arm; the first Arm
+  keeps its own. In a bill of materials the two Arms are then rows of their
+  own.
+- **Back again.** Which placements are ended follows from the features
+  before the marker that are not suppressed: with the marker before the
+  feature, with it suppressed or deleted, and after `undo`, the placement is
+  back as it was.
+- **The active component.** Where every placement of the active component is
+  ended, the root becomes active, and `activate_component` refuses such a
+  component (`Plate is removed at this point of the timeline; …`).
+- **Refused**, changing nothing: the root; a copy that a pattern of
+  components makes (suppress it in the pattern, or release it first); an
+  occurrence in a linked component; one that is removed already.
+- **Failures.** The feature fails when its path no longer leads to a
+  placement, or to a pattern's copy not made at that point. It warns when an
+  earlier step ended the placement already.
+- **Gap.** The feature is the design's, not that of a component inside it:
+  a sub-assembly saved as a design of its own, or pasted with Paste New,
+  has the part again that was removed in one placement of it.
+
+Code: `core/model/src/features/remove_component.rs`,
+`core/model/src/ended_placements.rs`,
+`core/model/src/document/remove_component.rs`. Tests:
+`core/model-tests/assembly/src/remove_component_tests.rs`.

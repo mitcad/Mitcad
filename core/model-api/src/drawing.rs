@@ -887,6 +887,7 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                 HoleInput {
                     thread: found.map(|i| mine[i].designation.clone()),
                     thread_depth: found.and_then(|i| mine[i].depth),
+                    size_words: None,
                     hole,
                 }
             })
@@ -927,6 +928,7 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                 thread: Some(t.designation.clone()),
                 // The hole is the thread's span: its depth is the thread's.
                 thread_depth: None,
+                size_words: None,
             });
         }
         out
@@ -965,6 +967,58 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                 }
             };
             let text = |d: &mitcad_model::sketch::Dimension<_>| d.text.map(|t| frame.point(t));
+            // Across a line: a linear diameter (the diameter of a revolved
+            // body), and the distance of a line or a point from a line.
+            // Only those with a tolerance of their own; without one they
+            // are not drawn, as before.
+            let across = |dim: &mitcad_model::sketch::Dimension<_>| -> Option<SketchDimension> {
+                dim.tolerance.as_ref()?;
+                let line = |id: &mitcad_model::EntityUid| match solved.curves.get(id)? {
+                    Curve2::Line { a, b } => Some([frame.point(*a), frame.point(*b)]),
+                    _ => None,
+                };
+                let at = text(dim);
+                // The end of a line that its value is nearest.
+                let end = |[a, b]: [Vec3; 2]| {
+                    let apart = |p: Vec3, t: Vec3| dot(sub(p, t), sub(p, t));
+                    match at {
+                        Some(t) if apart(b, t) < apart(a, t) => b,
+                        _ => a,
+                    }
+                };
+                let (from, to, diameter) = match &dim.kind {
+                    DimensionKind::PointLineDistance { point, line: l } => {
+                        (position(point)?, line(l)?, false)
+                    }
+                    DimensionKind::LineDistance { a, b } => (end(line(a)?), line(b)?, false),
+                    DimensionKind::LinearDiameter { axis, entity } => {
+                        let from = match entity {
+                            mitcad_model::sketch::Ref::Curve(l) => end(line(l)?),
+                            other => position(other)?,
+                        };
+                        (from, line(axis)?, true)
+                    }
+                    _ => return None,
+                };
+                let run = unit(sub(to[1], to[0]))?;
+                let b: Vec3 = if diameter {
+                    // Its mirror image on the other side of the axis.
+                    let t = dot(sub(from, to[0]), run);
+                    std::array::from_fn(|i| 2.0 * (to[0][i] + t * run[i]) - from[i])
+                } else {
+                    end(to)
+                };
+                Some(SketchDimension::Linear {
+                    a: from,
+                    b,
+                    along: Some(cross(normal, run)),
+                    text: at,
+                    value: mitcad_model::sketch::solve::measure(&dim.kind, solved)?,
+                    diameter,
+                    normal,
+                    tolerance: dim.tolerance.clone(),
+                })
+            };
             // Not the inactive ones (mitcad#721): they hold nothing.
             for dim in def.dimensions.iter().filter(|d| def.dimension_applied(d)) {
                 let made = match &dim.kind {
@@ -975,9 +1029,11 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                                 a: pa,
                                 b: pb,
                                 along: None,
+                                diameter: false,
                                 text: text(dim),
                                 value: dot(sub(pb, pa), sub(pb, pa)).sqrt(),
                                 normal,
+                                tolerance: dim.tolerance.clone(),
                             })
                     }
                     DimensionKind::HorizontalDistance { a, b, .. }
@@ -994,9 +1050,11 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                                 a: pa,
                                 b: pb,
                                 along: Some(along),
+                                diameter: false,
                                 text: text(dim),
                                 value: dot(sub(pb, pa), along).abs(),
                                 normal,
+                                tolerance: dim.tolerance.clone(),
                             })
                     }
                     DimensionKind::Length { line } => match solved.curves.get(line) {
@@ -1006,9 +1064,11 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                                 a: pa,
                                 b: pb,
                                 along: None,
+                                diameter: false,
                                 text: text(dim),
                                 value: dot(sub(pb, pa), sub(pb, pa)).sqrt(),
                                 normal,
+                                tolerance: dim.tolerance.clone(),
                             })
                         }
                         _ => None,
@@ -1026,11 +1086,12 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                                 text: text(dim),
                                 value: if diameter { 2.0 * radius } else { *radius },
                                 normal,
+                                tolerance: dim.tolerance.clone(),
                             }),
                             _ => None,
                         }
                     }
-                    _ => None,
+                    _ => across(dim),
                 };
                 out.extend(made.map(|d| (entry.uid, d)));
             }

@@ -88,7 +88,10 @@ impl<K: Kernel> Document<K> {
                 }
                 Ok(path.to_vec())
             }
-            None => first_path(a, component, None).map_err(invalid),
+            // One still in the design first (mitcad#8216).
+            None => first_path(&self.state.live_assembly(), component, None)
+                .or_else(|_| first_path(a, component, None))
+                .map_err(invalid),
         }
     }
 
@@ -120,7 +123,8 @@ impl<K: Kernel> Document<K> {
         bodies: &[BodyUid],
     ) -> Result<Vec<TransferDestination>, ModelError> {
         let source = self.transfer_source(bodies)?;
-        let a = &self.state.assembly;
+        // Not the placements a Remove Component step ended (mitcad#8216).
+        let a = self.state.live_assembly();
         let mut out = Vec::new();
         for component in
             std::iter::once(ComponentUid::ROOT).chain(a.components.iter().map(|c| c.uid))

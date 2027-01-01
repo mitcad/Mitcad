@@ -117,6 +117,17 @@ QString graphicsOption(const QString& platformName, const QString& xcbGlIntegrat
 std::optional<GraphicsFallback> graphicsFallback(const QString& platformName, const QString& xcbGlIntegration,
                                                  bool waylandSession, const QStringList& tried);
 
+// The run's option in MITCAD_GRAPHICS_TRIED (beside the platforms' keys) that
+// says a start again was for the graphics card and not after a failure
+// (mitcad#8086): the card is looked for once in a run, and the X11 option with
+// Qt's EGL integration, which drew, is not among those that failed. So where
+// GLX fails after it, graphicsFallback gives that option again.
+inline constexpr char kGraphicsCardTried[] = "graphics_card";
+
+// The option that draws the 3D view on the graphics card while the window
+// draws on a software renderer: X11 with GLX.
+GraphicsFallback graphicsCardFallback();
+
 // What the next start is told in MITCAD_GRAPHICS_FALLBACK: `earlier` (an
 // earlier start's note), then why this start could not draw and where the
 // next one runs. Read with graphicsStartFailure() in the next start.

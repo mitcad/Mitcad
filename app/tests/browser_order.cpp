@@ -465,11 +465,69 @@ void parentTests() {
   CHECK(!browser_order::planAllows(QJsonObject{}, &problems));
 }
 
+// The order of the folders (mitcad#8211): the rows by the order given, the
+// command of a move, and where folders' rows may be dropped.
+void folderOrderTests() {
+  const QString a = QStringLiteral("A");
+  const QString b = QStringLiteral("B");
+  const QString c = QStringLiteral("C");
+  const QString h = QStringLiteral("H");
+  // Never reordered: as their first rows come; else the folders the order
+  // names (one that is gone aside), then the others.
+  CHECK(browser_order::orderedFolders({a, b, c}, {}) == QStringList({a, b, c}));
+  CHECK(browser_order::orderedFolders({a, b, c}, {c, h, a}) == QStringList({c, a, b}));
+
+  const auto moved = [](const QStringList& shown, const QStringList& kept, const QStringList& folders,
+                        const QString& anchor, bool after) {
+    const QJsonObject command = browser_order::folderReorderCommand(QStringLiteral("C1"), QStringLiteral("bodies"), shown,
+                                                                    kept, folders, anchor, after);
+    if (command.isEmpty()) {
+      return QStringList();
+    }
+    CHECK(command.value(QStringLiteral("cmd")).toString() == QStringLiteral("reorder_folder"));
+    CHECK(command.value(QStringLiteral("component")).toString() == QStringLiteral("C1"));
+    CHECK(command.value(QStringLiteral("kind")).toString() == QStringLiteral("bodies"));
+    CHECK(command.value(QStringLiteral("index")).toInt(-1) == 0);
+    QStringList order{command.value(QStringLiteral("folder")).toString()};
+    for (const QJsonValue& folder : command.value(QStringLiteral("with")).toArray()) {
+      order << folder.toString();
+    }
+    return order;
+  };
+  CHECK(moved({a, b, c}, {}, {c}, a, false) == QStringList({c, a, b}));
+  CHECK(moved({a, b, c}, {}, {a, b}, c, true) == QStringList({c, a, b}));
+  CHECK(moved({a, b, c}, {}, {b}, a, true).isEmpty()); // where it is
+  CHECK(moved({a, b, c}, {}, {b}, h, true).isEmpty());
+  // H has no row now: it keeps its place in the order.
+  CHECK(moved({a, b, c}, {a, h, b}, {c}, a, false) == QStringList({c, h, a, b}));
+
+  using Type = BrowserNode::Type;
+  BrowserDrop place = BrowserDrop::Onto;
+  for (const Type type : {Type::ComponentFolder, Type::BodyFolder, Type::SketchFolder, Type::ConstructionFolder}) {
+    const BrowserNode first = row(type, a, QString(), QStringLiteral("C0"));
+    const BrowserNode second = row(type, b, QString(), QStringLiteral("C0"));
+    const BrowserNode third = row(type, c, QString(), QStringLiteral("C0"));
+    CHECK(BrowserPanel::dropFor({third}, first, 0.1, &place) && place == BrowserDrop::Before);
+    CHECK(BrowserPanel::dropFor({second, third}, first, 0.9, &place) && place == BrowserDrop::After);
+    CHECK(!BrowserPanel::dropFor({second, third}, second, 0.1, &place));
+    // Another component's list, the other kinds' and the rows in no folder:
+    // refused with the frame.
+    const Type other = type == Type::BodyFolder ? Type::SketchFolder : Type::BodyFolder;
+    for (const BrowserNode& target :
+         {row(type, b, QStringLiteral("O1"), QStringLiteral("C1")), row(other, b, QString(), QStringLiteral("C0")),
+          row(Type::Component, QStringLiteral("C2"), QStringLiteral("O2"), QStringLiteral("C2")),
+          row(Type::Body, QStringLiteral("F1.b0"), QString(), QStringLiteral("C0"))}) {
+      CHECK(!BrowserPanel::dropFor({third}, target, 0.1, &place) && place == BrowserDrop::Onto);
+    }
+  }
+}
+
 } // namespace
 
 int browserOrderTests() {
   siblingTests();
   folderCommandTests();
+  folderOrderTests();
   dropTests();
   orderTests();
   parentTests();

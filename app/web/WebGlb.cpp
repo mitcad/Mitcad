@@ -2,6 +2,7 @@
 #include "web/WebGlb.hpp"
 
 #include "render/GrainProjection.hpp"
+#include "render/RingProjection.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -177,6 +178,8 @@ struct Projection {
   bool uv = false;
   // Along each face's grain (mitcad#2186, render/GrainProjection.hpp).
   bool grain = false;
+  // Around an axis (mitcad#8222, render/RingProjection.hpp).
+  bool rings = false;
   double width = 100.0;
   double height = 100.0;
   double rotation = 0.0;
@@ -185,7 +188,7 @@ struct Projection {
 // Texture coordinates of a point (mm, the body's own coordinates) on a
 // triangle facing `normal`: planar takes (x, y); box (y, z) where it faces
 // X most, (x, z) where it faces Y, (x, y) where it faces Z; along the grain
-// the point's grain coordinates (`grain`, mm); turned back by the rotation
+// and around an axis the point's own coordinates (`grain`, mm); turned back by the rotation
 // and divided by the size of one repeat. glTF's v grows down the image, so
 // it is negated.
 std::array<float, 2> project(const Projection& p, const float* point, const std::array<double, 3>& normal,
@@ -195,7 +198,7 @@ std::array<float, 2> project(const Projection& p, const float* point, const std:
   const double nz = std::abs(normal[2]);
   double a = point[0];
   double b = point[1];
-  if (p.grain && grain != nullptr) {
+  if ((p.grain || p.rings) && grain != nullptr) {
     a = grain[0];
     b = grain[1];
   } else if (!p.planar) {
@@ -233,6 +236,11 @@ public:
   int mesh(const render::MeshData& data, int bodyMaterial,
            const std::vector<std::pair<int, const render::FaceMaterial*>>& faces,
            const std::array<double, 2>& grainOffset, const render::GrainDirection& grainAlong);
+  // Whether a material lays its images around an axis (mitcad#8222).
+  bool aroundAxis(int material) const {
+    return material >= 0 && static_cast<std::size_t>(material) < m_projections.size() &&
+           m_projections[static_cast<std::size_t>(material)].rings;
+  }
   // Whether a material lays its images along the grain.
   bool alongGrain(int material) const {
     return material >= 0 && static_cast<std::size_t>(material) < m_projections.size() &&
@@ -457,13 +465,18 @@ int GlbWriter::material(const render::MaterialData& m) {
     projection.planar = m.texturePlanar;
     projection.uv = m.textureUv;
     projection.grain = m.textureGrain;
+    projection.rings = m.textureRings;
     projection.width = m.textureSize[0] > 0.0f ? static_cast<double>(m.textureSize[0]) : 100.0;
     projection.height = m.textureSize[1] > 0.0f ? static_cast<double>(m.textureSize[1]) : 100.0;
     projection.rotation = m.textureRotation;
   }
   const QString key = QString::fromUtf8(QJsonDocument(entry).toJson(QJsonDocument::Compact)) +
                       (textured ? QStringLiteral("|%1|%2|%3|%4")
-                                      .arg(projection.uv ? 2 : projection.grain ? 3 : projection.planar ? 1 : 0)
+                                      .arg(projection.uv       ? 2
+                                           : projection.grain  ? 3
+                                           : projection.rings  ? 4
+                                           : projection.planar ? 1
+                                                               : 0)
                                       .arg(projection.width)
                                       .arg(projection.height)
                                       .arg(projection.rotation)
@@ -480,9 +493,30 @@ int GlbWriter::material(const render::MaterialData& m) {
   return index;
 }
 
-int GlbWriter::mesh(const render::MeshData& data, int bodyMaterial,
+int GlbWriter::mesh(const render::MeshData& given, int bodyMaterial,
                     const std::vector<std::pair<int, const render::FaceMaterial*>>& faces,
                     const std::array<double, 2>& grainOffset, const render::GrainDirection& grainAlong) {
+  // Faces whose images lie around an axis are split for them (mitcad#8222,
+  // render/RingProjection.hpp).
+  const auto ringSize = [this](int material) {
+    const Projection& p = m_projections[static_cast<std::size_t>(material)];
+    return p.rings ? std::array<float, 2>{static_cast<float>(p.width), static_cast<float>(p.height)}
+                   : std::array<float, 2>{0.0f, 0.0f};
+  };
+  std::vector<std::array<float, 2>> sizes(std::max<std::size_t>(given.faceTriangles.size(), 1),
+                                          ringSize(bodyMaterial));
+  for (const auto& [material, group] : faces) {
+    for (const std::uint32_t face : group->faces) {
+      if (face < given.faceTriangles.size()) {
+        sizes[face] = ringSize(material);
+      }
+    }
+  }
+  const bool rings =
+      std::any_of(sizes.begin(), sizes.end(), [](const std::array<float, 2>& size) { return size[0] > 0.0f; });
+  const render::RingMesh ringed =
+      rings ? render::ringMeshOf(given, sizes, grainOffset, grainAlong) : render::RingMesh{};
+  const render::MeshData& data = rings ? ringed.mesh : given;
   const std::size_t triangles = data.indices.size() / 3;
   const std::size_t vertices = data.positions.size() / 3;
   // Each triangle's material: the body's, or its face's.
@@ -549,7 +583,9 @@ int GlbWriter::mesh(const render::MeshData& data, int bodyMaterial,
       // Each vertex's grain coordinates (mitcad#2186), by its face.
       // With the body's grain offset (mitcad#2605), as the views lay them.
       const render::GrainMesh grain =
-          projection.grain ? render::grainMeshOf(data, grainOffset, grainAlong) : render::GrainMesh{};
+          !projection.grain && !projection.rings ? render::GrainMesh{}
+          : rings                                ? ringed.frames
+                                                 : render::grainMeshOf(data, grainOffset, grainAlong);
       std::vector<float> points;
       std::vector<float> directions;
       std::vector<float> uv;
@@ -722,11 +758,13 @@ int bodyMesh(GlbWriter& writer, QHash<QString, int>& meshes, const PageBody& bod
   }
   const int material = writer.material(body.material);
   bool grain = writer.alongGrain(material);
+  bool rings = writer.aroundAxis(material);
   std::vector<std::pair<int, const render::FaceMaterial*>> faces;
   QString key = QStringLiteral("%1|%2").arg(reinterpret_cast<quintptr>(body.mesh.get())).arg(material);
   for (const render::FaceMaterial& group : body.faces) {
     const int own = writer.material(group.material);
     grain = grain || writer.alongGrain(own);
+    rings = rings || writer.aroundAxis(own);
     faces.emplace_back(own, &group);
     key += QStringLiteral("|%1:").arg(own);
     for (const std::uint32_t face : group.faces) {
@@ -736,16 +774,17 @@ int bodyMesh(GlbWriter& writer, QHash<QString, int>& meshes, const PageBody& bod
   const std::string grainKey = render::grainKey(body.uid.toStdString(), body.occurrence.toStdString());
   if (grain) {
     key += QStringLiteral("|grain of ") + QString::fromStdString(grainKey);
-    // Its own grain's direction (mitcad#2604).
-    if (body.grain) {
-      key += QStringLiteral(" along %1,%2,%3").arg((*body.grain)[0]).arg((*body.grain)[1]).arg((*body.grain)[2]);
-    }
+  }
+  // Its own grain's direction (mitcad#2604), the axis of images laid around
+  // one too (mitcad#8222).
+  if ((grain || rings) && body.grain) {
+    key += QStringLiteral(" along %1,%2,%3").arg((*body.grain)[0]).arg((*body.grain)[1]).arg((*body.grain)[2]);
   }
   int mesh = meshes.value(key, -2);
   if (mesh == -2) {
     mesh = writer.mesh(*body.mesh, material, faces,
                        grain ? render::grainOffset(grainKey) : std::array<double, 2>{0.0, 0.0},
-                       grain ? body.grain : render::GrainDirection{});
+                       grain || rings ? body.grain : render::GrainDirection{});
     meshes.insert(key, mesh);
   }
   return mesh;

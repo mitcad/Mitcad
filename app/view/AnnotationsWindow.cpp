@@ -640,7 +640,8 @@ void AnnotationsWindow::chooseTolerance() {
   }
   const QJsonValue current = annotation(names.front()).value(QStringLiteral("tolerance"));
   const QString what = names.size() == 1 ? names.front() : tr("%n dimension(s)", nullptr, static_cast<int>(names.size()));
-  if (const std::optional<QJsonValue> tolerance = askAnnotationTolerance(this, current, angles, what)) {
+  const QString unit = m_actions.lengthUnit ? m_actions.lengthUnit() : QString();
+  if (const std::optional<QJsonValue> tolerance = askAnnotationTolerance(this, current, angles, what, unit)) {
     m_actions.change(names, {{QStringLiteral("tolerance"), *tolerance}});
   }
 }

@@ -122,13 +122,21 @@ void wordTests() {
   CHECK(dropEstimateText(solve) ==
         united("Solving takes about 12_min: 1.3_ms of the impact in 30000 steps."));
   CHECK(dropEstimateText(QJsonObject()).isEmpty());
+  // A time that was found is the longest: the solve ends with the impact.
+  QJsonObject found = solve;
+  found.insert(QStringLiteral("automatic"), true);
+  CHECK(dropEstimateText(found) ==
+        united("Solving takes up to about 12_min, less when the impact is over sooner: "
+               "1.3_ms of the impact in 30000 steps."));
   // By the estimate at first, then by the time it has taken.
   const QString study = QStringLiteral("DropTest1");
-  CHECK(dropSolvingText(study, 0.0, 0.0, 720.0) == united("Solving DropTest1: 0%, about 12_min left"));
-  CHECK(dropSolvingText(study, 0.25, 100.0, 720.0) == united("Solving DropTest1: 25%, about 5_min left"));
-  CHECK(dropSolvingText(study, 0.001, 0.5, 0.0) == QStringLiteral("Solving DropTest1: 0%"));
+  CHECK(dropSolvingText(study, 0.0, 0.0, 720.0, false) == united("Solving DropTest1: 0%, about 12_min left"));
+  CHECK(dropSolvingText(study, 0.25, 100.0, 720.0, false) == united("Solving DropTest1: 25%, about 5_min left"));
+  CHECK(dropSolvingText(study, 0.0, 0.0, 720.0, true) == united("Solving DropTest1: 0%, up to about 12_min left"));
+  CHECK(dropSolvingText(study, 0.25, 100.0, 720.0, true) == united("Solving DropTest1: 25%, up to about 5_min left"));
+  CHECK(dropSolvingText(study, 0.001, 0.5, 0.0, true) == QStringLiteral("Solving DropTest1: 0%"));
   // Under a second: words of its own, in the estimate too.
-  CHECK(dropSolvingText(study, 0.5, 0.2, 0.8) == QStringLiteral("Solving DropTest1: 50%, less than a second left"));
+  CHECK(dropSolvingText(study, 0.5, 0.2, 0.8, true) == QStringLiteral("Solving DropTest1: 50%, less than a second left"));
   QJsonObject quick = solve;
   quick.insert(QStringLiteral("seconds"), 0.4);
   CHECK(dropEstimateText(quick) ==

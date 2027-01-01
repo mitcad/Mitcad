@@ -32,6 +32,7 @@
 //   closing point), joined: valid, the drafted prism's volume.
 // (The OCCT lab's case 3755-draft-closed-edge-and-leaning-seam: the same.)
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -194,6 +195,17 @@ Plain plain_of(double x) {
   CHECK(cut.IsDone() && !cut.HasErrors());
   if (!cut.IsDone() || cut.HasErrors()) {
     return {};
+  }
+  if (x > 1125.0) {
+    // Port patch 7168: the vertex at the seam's end had been found 500 mm off
+    // the hole's seam and stayed 5.1e-4 wide; it needs 8.9e-5.
+    double width = -1.0;
+    for (TopExp_Explorer v(cut.Shape(), TopAbs_VERTEX); v.More(); v.Next()) {
+      if (BRep_Tool::Pnt(TopoDS::Vertex(v.Current())).Distance(gp_Pnt(1200.0, 0.0, 936.0)) < 0.01) {
+        width = std::max(width, BRep_Tool::Tolerance(TopoDS::Vertex(v.Current())));
+      }
+    }
+    CHECK(width > 0.0 && width < 1.5e-4);
   }
   cut.SimplifyResult();
   const TopoDS_Shape holed = cut.Shape();

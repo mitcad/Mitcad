@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/JointCommands.cpp app/commands/BuildCommands.cpp app/framework/Selection.cpp
 # check-all sources: app/framework/CommandItemText.cpp app/framework/CommandRegistry.cpp app/framework/CommandSession.cpp
-# check-all sources: app/MainWindow.cpp app/framework/TestDriver.cpp app/build/BuildModel.cpp
+# check-all sources: app/MainWindow.cpp app/framework/TestDriver.cpp app/build/BuildModel.cpp app/build/BuildParts.cpp
 # check-all sources: core/model/src/build core/model-build core/model-api/src/build.rs core/vcs/src/library tools/cli
 # check-all sources: tools/ui-scripts/joint-placement-edit.mitcad-ui tools/ui-scripts/joint-placement-edit.json
 # check-all sources: tools/ui-scripts/joint-placement-edit-profile.json tools/ui-scripts/joint-placement-edit-library.json

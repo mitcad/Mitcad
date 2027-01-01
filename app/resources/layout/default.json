@@ -36,6 +36,7 @@
             "solid.wing_structure",
             "solid.wing_parts",
             "solid.propeller",
+            "solid.fan",
             "-",
             {
               "submenu": "Pattern",
@@ -48,7 +49,7 @@
             "-",
             {
               "submenu": "Curves",
-              "entries": [{"submenu": "3D Curves", "entries": ["sketch.line_3d", "sketch.arc_3d", "sketch.arc_center_3d", "sketch.arc_tangent_3d", "sketch.spline_3d", "sketch.spline_control_3d"]}, "solid.intersection_curve", "solid.projected_curve", "solid.helix_curve", "solid.equation_curve", "solid.isoparametric_curve", "solid.blend_curve", "solid.composite_curve", "solid.curve_through_points", {"command": "surface.curve_on_face", "repeat": true}, {"command": "surface.offset_curve", "repeat": true}, {"command": "surface.silhouette_curve", "repeat": true}]
+              "entries": [{"submenu": "3D Curves", "entries": ["sketch.line_3d", "sketch.arc_3d", "sketch.arc_center_3d", "sketch.arc_tangent_3d", "sketch.spline_3d", "sketch.spline_control_3d"]}, "solid.intersection_curve", "solid.projected_curve", "solid.helix_curve", "solid.equation_curve", "solid.isoparametric_curve", "solid.blend_curve", "solid.composite_curve", "solid.curve_through_points", {"command": "construct.point_along_path", "repeat": true}, {"command": "surface.curve_on_face", "repeat": true}, {"command": "surface.offset_curve", "repeat": true}, {"command": "surface.silhouette_curve", "repeat": true}]
             },
             "-",
             "solid.plastic",
@@ -84,6 +85,7 @@
               "entries": [
                 "solid.linear_dimension",
                 "solid.radial_dimension",
+                "solid.fillet_radius",
                 {"command": "solid.move_face", "repeat": true},
                 {"command": "solid.offset_face", "repeat": true},
                 {"command": "solid.replace_face", "repeat": true},
@@ -326,7 +328,8 @@
             {"command": "solid.helix_curve", "repeat": true},
             {"command": "solid.equation_curve", "repeat": true},
             {"command": "solid.composite_curve", "repeat": true},
-            {"command": "solid.curve_through_points", "repeat": true}
+            {"command": "solid.curve_through_points", "repeat": true},
+            {"command": "construct.point_along_path", "repeat": true}
           ]
         },
         {
@@ -686,6 +689,7 @@
           "entries": [
             {"command": "build.length", "button": true},
             {"command": "build.ends", "button": true},
+            {"command": "build.trim_extend", "button": true},
             {"command": "build.end_cap", "button": true},
             {"command": "build.flip", "button": true},
             {"command": "build.rotate", "button": true},
@@ -727,7 +731,8 @@
           "entries": [
             {"command": "simulate.new_study", "button": true},
             "simulate.edit_study",
-            {"command": "simulate.copy_study", "button": true}
+            {"command": "simulate.copy_study", "button": true},
+            {"command": "simulate.flow_parameters", "repeat": true}
           ]
         },
         {
@@ -761,6 +766,7 @@
             "-",
             "simulate.rotation",
             "simulate.propeller_load",
+            "simulate.aircraft_load",
             "-",
             "simulate.load_cases"
           ]
@@ -787,7 +793,10 @@
           "entries": [
             {"command": "simulate.check", "button": true},
             {"command": "simulate.solve", "button": true},
-            "simulate.cancel"
+            "simulate.cancel",
+            "-",
+            {"command": "simulate.flow_range", "repeat": true},
+            {"command": "simulate.cancel_range", "repeat": true}
           ]
         },
         {
@@ -795,6 +804,11 @@
           "entries": [
             {"command": "simulate.results", "button": true},
             "simulate.hide_results",
+            "simulate.mesh_edges",
+            "simulate.supports_loads",
+            "-",
+            {"command": "simulate.keep_result", "repeat": true},
+            {"command": "simulate.compare_results", "repeat": true},
             "-",
             "simulate.export_vtk",
             "simulate.report",
@@ -847,6 +861,7 @@
             "-",
             {"command": "simulate.rotation", "repeat": true},
             {"command": "simulate.propeller_load", "repeat": true},
+            {"command": "simulate.aircraft_load", "repeat": true},
             "-",
             {"command": "simulate.load_cases", "repeat": true}
           ]
@@ -879,6 +894,8 @@
           "entries": [
             {"command": "simulate.results", "button": true, "repeat": true},
             {"command": "simulate.hide_results", "repeat": true},
+            {"command": "simulate.mesh_edges", "repeat": true},
+            {"command": "simulate.supports_loads", "repeat": true},
             "-",
             {"command": "simulate.export_vtk", "repeat": true},
             {"command": "simulate.report", "repeat": true},
@@ -931,6 +948,7 @@
             "-",
             {"command": "simulate.rotation", "repeat": true},
             {"command": "simulate.propeller_load", "repeat": true},
+            {"command": "simulate.aircraft_load", "repeat": true},
             "-",
             {"command": "simulate.load_cases", "repeat": true}
           ]
@@ -963,6 +981,8 @@
           "entries": [
             {"command": "simulate.results", "button": true, "repeat": true},
             {"command": "simulate.hide_results", "repeat": true},
+            {"command": "simulate.mesh_edges", "repeat": true},
+            {"command": "simulate.supports_loads", "repeat": true},
             "-",
             {"command": "simulate.export_vtk", "repeat": true},
             {"command": "simulate.report", "repeat": true},
@@ -1030,6 +1050,8 @@
             {"command": "simulate.results", "button": true, "repeat": true},
             {"command": "simulate.temperature_history", "button": true},
             {"command": "simulate.hide_results", "repeat": true},
+            {"command": "simulate.mesh_edges", "repeat": true},
+            {"command": "simulate.supports_loads", "repeat": true},
             "-",
             {"command": "simulate.export_vtk", "repeat": true},
             {"command": "simulate.report", "repeat": true},
@@ -1081,6 +1103,7 @@
             "-",
             {"command": "simulate.rotation", "repeat": true},
             {"command": "simulate.propeller_load", "repeat": true},
+            {"command": "simulate.aircraft_load", "repeat": true},
             "-",
             {"command": "simulate.load_cases", "repeat": true}
           ]
@@ -1115,6 +1138,8 @@
           "entries": [
             {"command": "simulate.results", "button": true, "repeat": true},
             {"command": "simulate.hide_results", "repeat": true},
+            {"command": "simulate.mesh_edges", "repeat": true},
+            {"command": "simulate.supports_loads", "repeat": true},
             "-",
             {"command": "simulate.export_vtk", "repeat": true},
             {"command": "simulate.report", "repeat": true},
@@ -1168,6 +1193,7 @@
             "-",
             {"command": "simulate.rotation", "repeat": true},
             {"command": "simulate.propeller_load", "repeat": true},
+            {"command": "simulate.aircraft_load", "repeat": true},
             "-",
             {"command": "simulate.load_cases", "repeat": true}
           ]
@@ -1200,6 +1226,8 @@
           "entries": [
             {"command": "simulate.results", "button": true, "repeat": true},
             {"command": "simulate.hide_results", "repeat": true},
+            {"command": "simulate.mesh_edges", "repeat": true},
+            {"command": "simulate.supports_loads", "repeat": true},
             "simulate.convergence",
             "simulate.load_displacement",
             "-",
@@ -1303,6 +1331,8 @@
           "entries": [
             {"command": "simulate.drop_results", "button": true},
             {"command": "simulate.hide_results", "repeat": true},
+            {"command": "simulate.mesh_edges", "repeat": true},
+            {"command": "simulate.supports_loads", "repeat": true},
             "-",
             {"command": "simulate.report", "repeat": true},
             {"command": "simulate.print_report", "repeat": true},
@@ -1381,6 +1411,8 @@
           "entries": [
             {"command": "simulate.vibration_results", "button": true},
             {"command": "simulate.hide_results", "repeat": true},
+            {"command": "simulate.mesh_edges", "repeat": true},
+            {"command": "simulate.supports_loads", "repeat": true},
             "-",
             {"command": "simulate.report", "repeat": true},
             {"command": "simulate.print_report", "repeat": true},
@@ -1459,6 +1491,8 @@
           "entries": [
             {"command": "simulate.results", "button": true, "repeat": true},
             {"command": "simulate.hide_results", "repeat": true},
+            {"command": "simulate.mesh_edges", "repeat": true},
+            {"command": "simulate.supports_loads", "repeat": true},
             "simulate.topology_history",
             "simulate.topology_shape",
             {"command": "simulate.topology_body", "button": true},
@@ -1516,6 +1550,7 @@
             "-",
             {"command": "simulate.rotation", "repeat": true},
             {"command": "simulate.propeller_load", "repeat": true},
+            {"command": "simulate.aircraft_load", "repeat": true},
             "-",
             {"command": "simulate.load_cases", "repeat": true}
           ]
@@ -1548,6 +1583,8 @@
           "entries": [
             {"command": "simulate.results", "button": true, "repeat": true},
             {"command": "simulate.hide_results", "repeat": true},
+            {"command": "simulate.mesh_edges", "repeat": true},
+            {"command": "simulate.supports_loads", "repeat": true},
             "-",
             {"command": "simulate.export_vtk", "repeat": true},
             {"command": "simulate.report", "repeat": true},
@@ -1639,6 +1676,90 @@
           "group": "RESULTS",
           "entries": [
             {"command": "simulate.propeller_results", "button": true},
+            {"command": "simulate.hide_results", "repeat": true},
+            "-",
+            {"command": "simulate.keep_result", "button": true, "repeat": true},
+            {"command": "simulate.compare_results", "button": true, "repeat": true},
+            "-",
+            {"command": "simulate.report", "repeat": true},
+            {"command": "simulate.print_report", "repeat": true},
+            {"command": "simulate.add_report_view", "repeat": true},
+            {"command": "simulate.clear_report_views", "repeat": true}
+          ]
+        }
+      ]
+    },
+    {
+      "tab": "SIMULATE_WIND_TURBINE",
+      "groups": [
+        {
+          "group": "STUDY",
+          "entries": [
+            {"command": "simulate.new_study", "button": true, "repeat": true},
+            {"command": "simulate.edit_study", "repeat": true},
+            {"command": "simulate.copy_study", "repeat": true},
+            {"command": "simulate.wind_turbine_point", "button": true},
+            {"command": "simulate.flow_parameters", "button": true, "repeat": true}
+          ]
+        },
+        {
+          "group": "SOLVE",
+          "keep": true,
+          "entries": [
+            {"command": "simulate.check", "button": true, "repeat": true},
+            {"command": "simulate.solve", "button": true, "repeat": true},
+            {"command": "simulate.cancel", "repeat": true},
+            "-",
+            {"command": "simulate.flow_range", "button": true, "repeat": true},
+            {"command": "simulate.cancel_range", "repeat": true}
+          ]
+        },
+        {
+          "group": "RESULTS",
+          "entries": [
+            {"command": "simulate.wind_turbine_results", "button": true},
+            {"command": "simulate.hide_results", "repeat": true},
+            "-",
+            {"command": "simulate.keep_result", "button": true, "repeat": true},
+            {"command": "simulate.compare_results", "button": true, "repeat": true},
+            "-",
+            {"command": "simulate.report", "repeat": true},
+            {"command": "simulate.print_report", "repeat": true},
+            {"command": "simulate.add_report_view", "repeat": true},
+            {"command": "simulate.clear_report_views", "repeat": true}
+          ]
+        }
+      ]
+    },
+    {
+      "tab": "SIMULATE_FAN",
+      "groups": [
+        {
+          "group": "STUDY",
+          "entries": [
+            {"command": "simulate.new_study", "button": true, "repeat": true},
+            {"command": "simulate.edit_study", "repeat": true},
+            {"command": "simulate.copy_study", "repeat": true},
+            {"command": "simulate.fan_point", "button": true},
+            {"command": "simulate.flow_parameters", "button": true, "repeat": true}
+          ]
+        },
+        {
+          "group": "SOLVE",
+          "keep": true,
+          "entries": [
+            {"command": "simulate.check", "button": true, "repeat": true},
+            {"command": "simulate.solve", "button": true, "repeat": true},
+            {"command": "simulate.cancel", "repeat": true},
+            "-",
+            {"command": "simulate.flow_range", "button": true, "repeat": true},
+            {"command": "simulate.cancel_range", "repeat": true}
+          ]
+        },
+        {
+          "group": "RESULTS",
+          "entries": [
+            {"command": "simulate.fan_results", "button": true},
             {"command": "simulate.hide_results", "repeat": true},
             "-",
             {"command": "simulate.keep_result", "button": true, "repeat": true},
@@ -1990,6 +2111,8 @@
             "make.cam_trace",
             "make.cam_chamfer_2d",
             "make.cam_v_carve",
+            "make.cam_inlay",
+            "make.cam_texture",
             "make.cam_pocket",
             "make.cam_adaptive",
             "make.cam_rest",
@@ -2391,7 +2514,8 @@
           "entries": [
             {"command": "drawing.text", "button": true},
             {"command": "drawing.note", "button": true},
-            "drawing.hole_callout"
+            "drawing.hole_callout",
+            "drawing.notebook_page"
           ]
         },
         {
@@ -2414,6 +2538,7 @@
             "drawing.balloon",
             "drawing.inspection_balloon",
             "drawing.inspection_table",
+            "drawing.parameter_table",
             "drawing.fiducial",
             "drawing.renumber_inspection",
             "drawing.custom_table"
@@ -2427,6 +2552,7 @@
             "drawing.export_dxf",
             "drawing.export_dwg",
             "drawing.export_drafting_dxf",
+            "drawing.export_drafting_dwg",
             "drawing.write_block",
             "drawing.include_view_warnings",
             "drawing.fillable_fields",

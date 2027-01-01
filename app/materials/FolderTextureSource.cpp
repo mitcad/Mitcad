@@ -210,8 +210,18 @@ void scanFolder(const QString& root, const QString& category, QVector<FolderMate
   }
 }
 
+// Never destroyed on Windows (mitcad#7977), as sharedLoopPool()
+// (framework/SharedLoop.hpp): its destructor would wait for the pool's threads
+// under the C runtime's exit lock, which a thread takes itself to register a
+// static as it starts or reads its first image. Elsewhere the wait keeps a
+// late thumbnail from statics already gone.
 QThreadPool& thumbnailPool() {
+#ifdef Q_OS_WIN
+  static QThreadPool* const kept = new QThreadPool();
+  QThreadPool& pool = *kept;
+#else
   static QThreadPool pool;
+#endif
   pool.setMaxThreadCount(4);
   return pool;
 }

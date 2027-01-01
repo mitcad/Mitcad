@@ -340,7 +340,7 @@ fn a_chain_of_edges_whose_legs_lie_closer_than_the_section_is_refused() {
     assert!(
         error.message.starts_with(
             "the path comes within 30 mm of itself, closer than the pipe's section of 40 mm is wide, \
-             so the pipe would pass through itself there; make the section smaller than 30 mm"
+             so the pipe would pass through itself there; make Section Size smaller than 30 mm"
         ),
         "{error:?}"
     );

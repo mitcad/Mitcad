@@ -36,6 +36,7 @@ use crate::sketch::{
 };
 use crate::topo::{CurveId, FaceName, TopoName};
 use crate::transform::Transform;
+use mitcad_model_base::developed::Development;
 
 impl FeatureInfo for SketchDef {
     fn references(&self) -> References {
@@ -151,6 +152,7 @@ impl FeatureInfo for SketchDef {
             if let Some(free) = projection.source.free_edge() {
                 crate::document::free_edge_projection::check(ctx, projection, free)?;
             }
+            check_whole_body(projection)?;
             if let Some(after) = projection.after {
                 ctx.feature(after)
                     .map_err(|e| format!("projection of {topo}: {e}", topo = projection.source))?;
@@ -347,37 +349,44 @@ fn edit_solve<K: Kernel>(
 /// [`crate::sketch::offset::retrim_for_evaluation`]). What the edit would
 /// have said becomes the feature's warnings (a constraint on a curve that
 /// vanished) and information (the curves that vanish). `solved` is the
-/// evaluation's solve of `def` when it solved.
+/// evaluation's solve of `def` when it solved; `space` is where the sketch
+/// lies. An error where an offset has no right outline at its distance
+/// (mitcad#8031).
 fn retrim<K: Kernel>(
     def: &SketchDef,
     solved: Option<&Solved>,
     point_aliases: &Arc<OffsetPointAliases>,
+    space: (SketchFrame, Option<Arc<Development>>),
     ctx: &mut super::EvalContext<'_, K>,
-) -> Option<(SketchDef, Solved)> {
+) -> Result<Option<(SketchDef, Solved)>, String> {
     if def.offsets.is_empty() {
-        return None;
+        return Ok(None);
     }
     if let Some(solved) = solved {
         let mut value = |id: ParamId| ctx.param(id).ok();
         if !crate::sketch::offset::stale_in(def, solved, &mut value) {
-            return None;
+            return Ok(None);
         }
     }
     let params = ctx.env.params;
-    let made = crate::sketch::offset::retrim_for_evaluation(
+    let Some(made) = crate::sketch::offset::retrim_for_evaluation(
         def,
         params,
         ctx.uid,
         solved,
         point_aliases.clone(),
-    )?;
+        space,
+    )?
+    else {
+        return Ok(None);
+    };
     for warning in made.warnings {
         ctx.warn(warning);
     }
     for note in made.notes {
         ctx.inform(note);
     }
-    Some((made.def, made.solved))
+    Ok(Some((made.def, made.solved)))
 }
 
 /// The features a projection's source names: those of its topological
@@ -402,7 +411,31 @@ pub(crate) fn topo_features(source: &ProjectionSource) -> BTreeSet<FeatureUid> {
             .iter()
             .flat_map(FaceName::features)
             .collect(),
+        // The body itself is a reference beside this one (mitcad#8213).
+        ProjectionSource::Body => BTreeSet::new(),
     }
+}
+
+/// A whole body's projection (mitcad#8213) says which body, and has nothing
+/// that only a face's or an edge's has; its section is one of each face.
+pub(crate) fn check_whole_body(projection: &Projection) -> Result<(), String> {
+    if projection.source != ProjectionSource::Body {
+        return Ok(());
+    }
+    if projection.body.is_none() {
+        return Err("a whole body's projection names its body".to_owned());
+    }
+    if projection.section
+        || projection.outline
+        || !projection.chain.is_empty()
+        || projection.part.is_some()
+    {
+        return Err(
+            "a whole body's projection is its outline, no section and no part of a curve"
+                .to_owned(),
+        );
+    }
+    Ok(())
 }
 
 impl<K: Kernel> Evaluate<K> for SketchDef {
@@ -491,7 +524,7 @@ impl<K: Kernel> EvaluatePlaced<K> for SketchDef {
         // face's development, found again at every evaluation; its carrier
         // plane is the sketch's plane.
         let development = if self.plane.is_developed() {
-            Some(super::developed::development(&self.plane, ctx)?)
+            Some(Arc::new(super::developed::development(&self.plane, ctx)?))
         } else {
             None
         };
@@ -626,12 +659,18 @@ impl<K: Kernel> EvaluatePlaced<K> for SketchDef {
         };
         // Offsets whose curves that vanish at their distances changed with
         // a parameter set outside the sketch or a projection that followed
-        // its source are made again for this evaluation (mitcad#1234).
-        let (retrimmed, solved) =
-            match retrim(def, solving.as_ref().ok(), &offset_point_aliases, ctx) {
-                Some((retrimmed, solved)) => (Some(retrimmed), solved),
-                None => (None, solving?),
-            };
+        // its source are made again for this evaluation (mitcad#1234); one
+        // that has no right outline there fails the sketch (mitcad#8031).
+        let (retrimmed, solved) = match retrim(
+            def,
+            solving.as_ref().ok(),
+            &offset_point_aliases,
+            (frame, development.clone()),
+            ctx,
+        )? {
+            Some((retrimmed, solved)) => (Some(retrimmed), solved),
+            None => (None, solving?),
+        };
         // Rectangular patterns that Fit to Extent (mitcad#3957): their
         // quantities and pitches from the originals where this solve put
         // them, the definition made again for this evaluation when a
@@ -785,7 +824,7 @@ impl<K: Kernel> EvaluatePlaced<K> for SketchDef {
                 offset_point_aliases,
                 own: Arc::new(own),
                 retrimmed,
-                developed: development.map(Arc::new),
+                developed: development,
             }),
             ..FeatureOutput::default()
         })
@@ -1201,7 +1240,8 @@ pub fn projected_curves<K: Kernel>(
 /// The model curves of a projection's source, in the sketch's component's
 /// coordinates (moved there from another component's by its link,
 /// mitcad#100): its curves (a face's outline seen along the sketch's
-/// normal for a projection with [`Projection::outline`], mitcad#1265), or
+/// normal for a projection with [`Projection::outline`], mitcad#1265; the
+/// outline of a whole body, mitcad#8213), or
 /// for section curves where the sketch's plane (`frame`) cuts it
 /// (mitcad#389).
 pub(crate) fn source_curves<K: Kernel>(
@@ -1209,8 +1249,10 @@ pub(crate) fn source_curves<K: Kernel>(
     frame: &SketchFrame,
     ctx: &mut super::EvalContext<'_, K>,
 ) -> Result<Vec<Curve3>, String> {
-    let source = match &projection.source {
-        ProjectionSource::Topo(name) => name,
+    // None: the whole body (mitcad#8213).
+    let topo = match &projection.source {
+        ProjectionSource::Topo(name) => Some(name),
+        ProjectionSource::Body => None,
         ProjectionSource::Sketch(entity) => {
             let curves = sketch_entity_curves(entity, projection.link.as_ref(), ctx)?;
             if !projection.section {
@@ -1265,6 +1307,7 @@ pub(crate) fn source_curves<K: Kernel>(
             );
         }
     };
+    let source = &projection.source;
     let what = if projection.section {
         "section of"
     } else {
@@ -1347,17 +1390,25 @@ pub(crate) fn source_curves<K: Kernel>(
             .map_err(|e| format!("{what} {source}: {e}")),
     };
     for (uid, shape) in shapes {
-        let mut curves = curves_of(ctx.kernel, &shape, source)?;
+        // The whole body as it is seen along the sketch's normal.
+        let mut curves = match topo {
+            Some(name) => curves_of(ctx.kernel, &shape, name)?,
+            None => ctx
+                .kernel
+                .body_outline(&shape, direction)
+                .map_err(|e| format!("{what} {source}: {e}"))?,
+        };
         // A source a sketch change renamed is found again (mitcad#272; a
         // section of a face the plane misses is empty too, and the face is
         // then found as it is named).
         if curves.is_empty()
+            && let Some(name) = topo
             && let Ok(Some((found, what))) =
-                super::renamed::find_name(ctx.kernel, &shape, ctx.cut_walls_on(uid), source)
+                super::renamed::find_name(ctx.kernel, &shape, ctx.cut_walls_on(uid), name)
         {
             curves = curves_of(ctx.kernel, &shape, &found.name)?;
             if !curves.is_empty() {
-                super::renamed::taken(ctx, what, source, found);
+                super::renamed::taken(ctx, what, name, found);
             }
         }
         // The edges it continues into, joined with it into one curve; a
@@ -1872,6 +1923,17 @@ pub(crate) fn face_body<K: Kernel>(
                     return Err(several());
                 }
                 found = Some((uid, shape, Some(renamed)));
+            }
+            // A part of a larger face since a join: a plane reads the face's
+            // plane alone (W-768).
+            Err(super::renamed::Lost::Part(part)) => {
+                if found.is_some() {
+                    return Err(several());
+                }
+                if let TopoName::Face(name) = part.whole {
+                    let cause = Some(Cause::Joined);
+                    found = Some((uid, shape, Some(Again { name, cause })));
+                }
             }
             Err(super::renamed::Lost::Ambiguous(message)) => ambiguous = Some(message),
             _ => {}

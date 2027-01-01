@@ -13,10 +13,13 @@ mitcad-cli mcp opens it (nothing is saved) and the test checks:
 
 1. the setup is From Body and its material the body's Aluminum, cut as
    Aluminum 6061; generated and posted, the program turns T1 at that row's
-   9540 rpm and feeds at its 2003 mm/min, T2 at its own 4000 rpm;
-2. the body made of titanium: only the Pocket is out of date; generated
-   again it runs at the titanium row's 1270 rpm and 133 mm/min, with the
-   same points, and nothing of the aluminum's speeds is left;
+   9540 rpm and feeds at its 2003 mm/min, T2, which has no row, at the
+   calculator's 11930 rpm and 2004 mm/min (mitcad#8008), not at its plain
+   4000 rpm;
+2. the body made of titanium: both are out of date; generated again the
+   Pocket runs at the titanium row's 1270 rpm and 133 mm/min and the Outline
+   at the calculator's 1590 rpm, with the same points, and nothing of the
+   aluminum's speeds is left;
 3. the body back to aluminum by undo: the first program again, line by line.
 
   python3 cam-stock-material-test.py --cli <mitcad-cli> --script <cam_stock_material.json> --work <folder>
@@ -164,8 +167,8 @@ def main():
     design.generate()
     aluminum = design.program()
     speeds, feeds = words(aluminum, "S"), words(aluminum, "F")
-    check(9540.0 in speeds and 4000.0 in speeds and 1270.0 not in speeds, f"speeds: {speeds}")
-    check(2003.0 in feeds and 700.0 in feeds, f"feeds: {sorted(set(feeds))}")
+    check(9540.0 in speeds and 11930.0 in speeds and 4000.0 not in speeds, f"speeds: {speeds}")
+    check(2003.0 in feeds and 2004.0 in feeds, f"feeds: {sorted(set(feeds))}")
     print("ok   aluminum: 9540 rpm and 2003 mm/min from the body's material")
 
     # 2. Titanium.
@@ -173,16 +176,16 @@ def main():
     now = design.material()
     check(now.get("name") == "Titanium" and now.get("cuts_like") == "Titanium 6Al-4V",
           f"the setup's material: {now}")
-    check(design.states() == {"Pocket": "out_of_date", "Outline": "up_to_date"},
+    check(design.states() == {"Pocket": "out_of_date", "Outline": "out_of_date"},
           f"with titanium: {design.states()}")
     design.generate()
     titanium = design.program()
     speeds, feeds = words(titanium, "S"), words(titanium, "F")
-    check(1270.0 in speeds and 4000.0 in speeds and 9540.0 not in speeds, f"speeds: {speeds}")
-    check(133.0 in feeds and 700.0 in feeds and 2003.0 not in feeds, f"feeds: {sorted(set(feeds))}")
+    check(1270.0 in speeds and 1590.0 in speeds and 9540.0 not in speeds, f"speeds: {speeds}")
+    check(133.0 in feeds and 2003.0 not in feeds and 2004.0 not in feeds, f"feeds: {sorted(set(feeds))}")
     for axis in "XYZ":
         check(words(titanium, axis) == words(aluminum, axis), f"other {axis} coordinates")
-    print("ok   titanium: only the Pocket out of date, then 1270 rpm and 133 mm/min on the same path")
+    print("ok   titanium: both out of date, then 1270 and 1590 rpm on the same paths")
 
     # 3. Back: Generate Toolpaths, then the material.
     design.command({"cmd": "undo"})

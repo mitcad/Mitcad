@@ -53,10 +53,25 @@ public:
   // it in its "documents".
   QJsonObject disclosure(const AgentDocument& document) const;
   // Every piece of the document's content for the review, with its
-  // status (`approved`, `pending`, `changed`, `disabled`).
-  QJsonArray reviewItems(const QJsonObject& disclosure, const QJsonObject& comments) const;
+  // status (`approved`, `pending`, `changed`, `disabled`); `notebook` is
+  // the `notebook_pieces` answer.
+  QJsonArray reviewItems(const QJsonObject& disclosure, const QJsonObject& comments,
+                         const QJsonObject& notebook = {}) const;
 
-  static QJsonObject pendingCounts(const QJsonObject& disclosure, const QJsonObject& comments);
+  static QJsonObject pendingCounts(const QJsonObject& disclosure, const QJsonObject& comments,
+                                   const QJsonObject& notebook);
+  // Share what I write with AI assistants (mitcad#8137): of the review
+  // after a save of the user's (reviewItems) what they wrote themselves,
+  // given the review before it.
+  static QJsonArray ownItems(const QJsonArray& before, const QJsonArray& after);
+  // What of a review waits for the user on a page (empty: none) and on
+  // these to-dos, which Plan and Run show first.
+  static QJsonArray waitingOn(const QJsonArray& items, const QJsonObject& notebook, const QString& page,
+                              const QStringList& todos);
+  // Whether everything of a notebook_pieces answer is approved; why an
+  // agent's export of a drawing that shows it is refused while it is not.
+  static bool allApproved(const QJsonObject& notebook, const QJsonObject& disclosure);
+  static QString drawingWithheld();
   // A comments answer with what is not approved withheld.
   static QJsonObject filterComments(const QJsonObject& comments, const QJsonObject& disclosure);
   // The agent_instructions answer of a disclosure.

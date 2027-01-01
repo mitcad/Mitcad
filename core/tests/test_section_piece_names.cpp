@@ -4,7 +4,7 @@
 // piece of, so that a pick on the clip is one of the body's.
 //
 // The body of tools/ui-scripts/section-selected-face.json without its
-// fillet: a disc 300 mm across and 40 thick with a round groove (a torus)
+// fillet and its tapped hole: a disc 300 mm across and 40 thick with a round groove (a torus)
 // in its top. The groove meets the top in two circles, radius 48.363 and
 // 141.637, between faces of the same names, so the body's edges there are
 // numbered; every circle's own vertex is at +X.

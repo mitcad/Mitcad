@@ -126,6 +126,10 @@
         <translation>  заявка, която не може да се прочете (%1)</translation>
     </message>
     <message>
+        <source>  appearance images not in the file: %1</source>
+        <translation>  изображения на външния вид, които не са във файла: %1</translation>
+    </message>
+    <message>
         <source>  appearances: bodies %1/%2, faces %3/%4, occurrence overrides %5/%6; %7 appearances made; materials set %8/%9 (%10 materials, Mitcad&apos;s for %11); %12 body records of bodies not in the stored design</source>
         <translation>  Визии: тела %1/%2, стени %3/%4, замени в екземпляри %5/%6. Създадени визии: %7. Зададени материали: %8/%9 (%10 материала, материали на MitCad за %11). Записи за тела извън записания модел: %12</translation>
     </message>
@@ -1656,6 +1660,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 (формат SolidCraft %2): %3 операции: %4; %5 тела</translation>
     </message>
     <message>
+        <source>%1 (T%2) has to run after %3 (T%4), as %5</source>
+        <translation>%1 (T%2) трябва да се изпълни след %3 (T%4): %5</translation>
+    </message>
+    <message>
         <source>%1 (a guess: not decoded)</source>
         <translation>%1 (предположение: не е декодирано)</translation>
     </message>
@@ -1806,6 +1814,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 The path is checked only from the start to checked_to: hit, min_clearance and path cover that part, and the result is not certified. Give fewer steps, a larger limit, or fewer bodies in against.</source>
         <translation>%1 Траекторията е проверена само от началото до checked_to: hit, min_clearance и path обхващат тази част, а резултатът не е потвърден. Задайте по-малко стъпки, по-голяма граница или по-малко тела в against.</translation>
+    </message>
+    <message>
+        <source>%1 The program ends with that move at the Safe Height: change the Safe Height or the work zero, or clear the way.</source>
+        <translation>%1 Програмата завършва с това движение на безопасната височина: променете безопасната височина или работната нула или освободете пътя.</translation>
     </message>
     <message>
         <source>%1 a curve was left out of its sketch</source>
@@ -3316,6 +3328,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 няма %2: не пасва на %4 на %3</translation>
     </message>
     <message>
+        <source>%1 has no Aircraft Load %2 any more</source>
+        <translation>%1 вече няма аеродинамично натоварване %2</translation>
+    </message>
+    <message>
         <source>%1 has no Flat Pattern</source>
         <translation>%1 няма разгъвка</translation>
     </message>
@@ -3488,6 +3504,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 няма посока в края си</translation>
     </message>
     <message>
+        <source>%1 has no display position: only construction planes are moved</source>
+        <translation>%1 няма положение на показване: преместват се само помощни равнини</translation>
+    </message>
+    <message>
         <source>%1 has no display size: only construction planes and axes are resized</source>
         <translation>%1 няма размер за показване. Могат да се преоразмеряват само помощни равнини и оси</translation>
     </message>
@@ -3546,6 +3566,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 has no fastener body</source>
         <translation>%1 няма тяло на крепеж</translation>
+    </message>
+    <message>
+        <source>%1 has no field to color its bodies by: a fan study does not solve its bodies&apos; inside</source>
+        <translation>%1 няма поле, по което да оцвети телата си: изследването на вентилатор не изчислява вътрешността на телата</translation>
     </message>
     <message>
         <source>%1 has no flood or mist coolant; use air blast.</source>
@@ -3972,6 +3996,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 няма такава линия</translation>
     </message>
     <message>
+        <source>%1 has no such part: %2</source>
+        <translation>%1 няма такава част: %2</translation>
+    </message>
+    <message>
         <source>%1 has no such point or curve</source>
         <translation>%1 няма такава точка или крива</translation>
     </message>
@@ -4062,6 +4090,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 has nothing on a layer %2</source>
         <translation>%1 няма нищо в слой %2</translation>
+    </message>
+    <message>
+        <source>%1 has nothing to probe: a fan study does not solve its bodies&apos; inside</source>
+        <translation>%1 няма какво да измери със сонда: изследването на вентилатор не изчислява вътрешността на телата</translation>
     </message>
     <message>
         <source>%1 has nothing to probe: an aircraft study does not solve its bodies&apos; inside</source>
@@ -4500,6 +4532,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 е стена. Точката лежи върху нея в 3D, без проектиране</translation>
     </message>
     <message>
+        <source>%1 is a fan study</source>
+        <translation>%1 е изследване на вентилатор</translation>
+    </message>
+    <message>
+        <source>%1 is a fan study: it is calculated without a mesh</source>
+        <translation>%1 е изследване на вентилатор: изчислява се без мрежа</translation>
+    </message>
+    <message>
         <source>%1 is a fastener: it comes with its connector</source>
         <translation>%1 е крепеж и се добавя със съединителя си</translation>
     </message>
@@ -4872,6 +4912,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 вече е отделено</translation>
     </message>
     <message>
+        <source>%1 is drawn at one length: only a construction plane has a width and a height</source>
+        <translation>%1 се чертае с една дължина: само помощната равнина има ширина и височина</translation>
+    </message>
+    <message>
         <source>%1 is drawn in a PNG only: leave it out of an SVG</source>
         <translation>%1 се изчертава само във формат PNG. Пропуснете го при запис във формат SVG</translation>
     </message>
@@ -5074,6 +5118,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 is joined rigidly to %2, which cannot move</source>
         <translation>%1 е твърдо свързан с %2, който не може да се движи</translation>
+    </message>
+    <message>
+        <source>%1 is larger than %2 MB</source>
+        <translation>%1 е по-голямо от %2 MB</translation>
     </message>
     <message>
         <source>%1 is larger than %2 MiB: git hosts may warn about it, and Git LFS suits data that large</source>
@@ -6200,6 +6248,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 не е връх, помощна точка или точка от скица</translation>
     </message>
     <message>
+        <source>%1 is not a wind turbine study</source>
+        <translation>%1 не е изследване на вятърна турбина</translation>
+    </message>
+    <message>
         <source>%1 is not among the bodies written</source>
         <translation>%1 не е сред записаните тела</translation>
     </message>
@@ -7208,6 +7260,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 не съдържа предварителни настройки, които MitCad чете от папката му</translation>
     </message>
     <message>
+        <source>%1 keeps one work zero between its programs; choose G54 as the setup&apos;s work offset.</source>
+        <translation>%1 запазва една работна нула между програмите си; изберете G54 като работно отместване на настройката.</translation>
+    </message>
+    <message>
         <source>%1 keeps points on another plane</source>
         <translation>%1 задържа точки върху друга равнина</translation>
     </message>
@@ -7392,6 +7448,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 mm/min е най-бързото подаване на машината: подаването на оборот е по-малко от това в таблицата.</translation>
     </message>
     <message>
+        <source>%1 mm/min is the machine&apos;s maximum Z feed: the feed per turn is less than the table&apos;s.</source>
+        <translation>%1 mm/min е максималното подаване по Z на машината: подаването на оборот е по-малко от това в таблицата.</translation>
+    </message>
+    <message>
+        <source>%1 mm/min is the machine&apos;s maximum Z feed: the plunge feed is held to it.</source>
+        <translation>%1 mm/min е максималното подаване по Z на машината: подаването при врязване е ограничено до него.</translation>
+    </message>
+    <message>
         <source>%1 mm² %2 mm off at (%3, %4, %5)</source>
         <translation>%1 mm² на разстояние %2 mm при (%3, %4, %5)</translation>
     </message>
@@ -7474,6 +7538,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 must be a positive factor, got %2</source>
         <translation>%1 трябва да е положителен коефициент, получено е %2</translation>
+    </message>
+    <message>
+        <source>%1 must be a whole number from %2 to %3</source>
+        <translation>%1 трябва да е цяло число от %2 до %3</translation>
     </message>
     <message>
         <source>%1 must be a whole number of at least 1, got %2</source>
@@ -8288,6 +8356,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 твърди групи (детайли, поставени при импортиране и задържани като едно цяло): не се преобразуват. Детайлите остават на позициите си от файла</translation>
     </message>
     <message>
+        <source>%1 rotor blades and %2 stator blades are both divisible by %3: several blades pass stator blades at the same moment, which makes the tone louder. Numbers without a common factor are quieter.</source>
+        <translation>%1 лопатки на ротора и %2 лопатки на статора се делят и двете на %3: няколко лопатки минават едновременно покрай лопатки на статора, което усилва тона. Числа без общ делител са по-тихи.</translation>
+    </message>
+    <message>
         <source>%1 rounds a corner beside a bend: rounded through the thickness in the sheet&apos;s flat outline, as Corner Round does</source>
         <translation>%1 закръгля ъгъл до огъвка. Закръглете през дебелината по разгънатия контур на листа, както при „Закръгляне на ъгъл“</translation>
     </message>
@@ -8800,6 +8872,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 върха, %2 ръба и %3 стени, остават %4 байта</translation>
     </message>
     <message>
+        <source>%1 waits %2 to %3 seconds at a time. Change the machine&apos;s Spin-Up Time.</source>
+        <translation>%1 изчаква от %2 до %3 секунди наведнъж. Променете „Време за достигане на обороти“ на машината.</translation>
+    </message>
+    <message>
         <source>%1 was changed elsewhere since you opened it (it is at version %2, you had %3): open it again and repeat the change.</source>
         <translation>%1 е променен другаде, откакто го отворихте (той е на версия %2, а вие имахте %3): отворете го отново и повторете промяната.</translation>
     </message>
@@ -8942,6 +9018,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 works on %2, which stays in %3</source>
         <translation>%1 действа върху %2, което остава в %3</translation>
+    </message>
+    <message>
+        <source>%1 works without a tool changer: choose By hand as the machine&apos;s Tool Changer, and post the operations of each tool as a program of their own.</source>
+        <translation>%1 работи без автоматична смяна на инструментите: изберете „Ръчно“ за „Смяна на инструментите“ на машината и обработете с постпроцесора операциите на всеки инструмент като отделна програма.</translation>
     </message>
     <message>
         <source>%1 would also change material added after it (%2 mm3 more)</source>
@@ -9098,6 +9178,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1%2 would fail: %3</source>
         <translation>%1%2 би завършило с грешка: %3</translation>
+    </message>
+    <message>
+        <source>%1%2, if the whole planned time is solved</source>
+        <translation>%1%2, ако се изчисли цялото планирано време</translation>
     </message>
     <message>
         <source>%1%2: the fit codes cover sizes over 0 up to %3 mm</source>
@@ -10036,6 +10120,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1: %2: тялото не е в никой детайл. Детайлите се вмъкват без него</translation>
     </message>
     <message>
+        <source>%1: %2: the fan study has no name</source>
+        <translation>%1: %2: изследването на вентилатор няма име</translation>
+    </message>
+    <message>
         <source>%1: %2: the frame %3 is no joint origin %4%5 of the design</source>
         <translation>%1: %2: координатната рамка %3 не е начало на съединение %4%5 на модела</translation>
     </message>
@@ -10102,6 +10190,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1: %2: the slot frame %3 points out of the %4 side</source>
         <translation>%1: %2: координатната система на канал %3 сочи навън от страна %4</translation>
+    </message>
+    <message>
+        <source>%1: %2: there is no fan study %3</source>
+        <translation>%1: %2: няма изследване на вентилатор %3</translation>
     </message>
     <message>
         <source>%1: %2; it keeps the bodies saved with the design</source>
@@ -10538,6 +10630,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1: a point does not exist</source>
         <translation>%1: точка не съществува</translation>
+    </message>
+    <message>
+        <source>%1: a point is an end of a curve</source>
+        <translation>%1: точка е край на крива</translation>
     </message>
     <message>
         <source>%1: a point is attached to %2, which was not found</source>
@@ -11520,6 +11616,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1: неговият срез на %2, %3</translation>
     </message>
     <message>
+        <source>%1: its data is no base64: %2</source>
+        <translation>%1: данните му не са base64: %2</translation>
+    </message>
+    <message>
         <source>%1: its definition: %2</source>
         <translation>%1: дефиницията му: %2</translation>
     </message>
@@ -12012,6 +12112,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1: само името на модел завършва на .mitcad</translation>
     </message>
     <message>
+        <source>%1: only a fan study takes a fan&apos;s operating point</source>
+        <translation>%1: само изследване на вентилатор приема работна точка на вентилатор</translation>
+    </message>
+    <message>
         <source>%1: only a library under the MitCad Part Library Licence has components under it</source>
         <translation>%1: само библиотека с лиценз MitCad Part Library Licence има компоненти с този лиценз</translation>
     </message>
@@ -12070,6 +12174,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1: p%2 attached to %3: </source>
         <translation>%1: p%2 е прикрепена към %3: </translation>
+    </message>
+    <message>
+        <source>%1: p%2 is an end of c%3</source>
+        <translation>%1: p%2 е край на c%3</translation>
     </message>
     <message>
         <source>%1: p%2 is attached to %3, which was not found</source>
@@ -12366,6 +12474,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1: the explode view&apos;s name is empty</source>
         <translation>%1: името на разглобения изглед е празно</translation>
+    </message>
+    <message>
+        <source>%1: the extension cannot be negative, got %2</source>
+        <translation>%1: удължението не може да бъде отрицателно, получено е %2</translation>
     </message>
     <message>
         <source>%1: the eye must differ from the target, and up must not be zero</source>
@@ -13024,6 +13136,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1: няма вградено изображение за запазване</translation>
     </message>
     <message>
+        <source>%1: there is no fan study %2</source>
+        <translation>%1: няма изследване на вентилатор %2</translation>
+    </message>
+    <message>
         <source>%1: threading needs a constant spindle speed.</source>
         <translation>%1: нарязването на резба изисква постоянни обороти на шпиндела.</translation>
     </message>
@@ -13096,12 +13212,20 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1: разпознатото съдържание е импортирано. Операциите, които не могат да се прочетат, са заместени с обозначения, които посочват причината. Непознатото съдържание е пропуснато. Операциите може да се изграждат различно в по-нова версия на SolidCraft, където позната настройка може да има ново значение.</translation>
     </message>
     <message>
+        <source>%1: which face it uses on %2 could not be told for certain, as the component was not built with it before this change; it stays, marked as broken, until you edit it and pick the geometry again</source>
+        <translation>%1: не можа да се определи със сигурност коя стена използва от %2, тъй като преди тази промяна компонентът не е бил построен с нея; остава, отбелязано като повредено, докато не го редактирате и не посочите геометрията отново</translation>
+    </message>
+    <message>
         <source>%1: “%2” is no known value of %3</source>
         <translation>%1: „%2“ не е известна стойност на %3</translation>
     </message>
     <message>
         <source>%1: “%2” is not a length</source>
         <translation>%1: „%2“ не е дължина</translation>
+    </message>
+    <message>
+        <source>%1: “%2” is not a number in %3</source>
+        <translation>%1: „%2“ не е число в %3</translation>
     </message>
     <message>
         <source>%1: “%2” of %3 is no color</source>
@@ -13312,6 +13436,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>(Смяна с инструмент %1: %2, след което задайте нулата му по Z)</translation>
     </message>
     <message>
+        <source>(No tool length offset: set the Z zero with this tool before the program.)</source>
+        <translation>(Без корекция на дължината на инструмента: задайте нулата по Z с този инструмент преди програмата.)</translation>
+    </message>
+    <message>
         <source>(Probe the work zero)</source>
         <translation>(Измерване на работната нула със сонда)</translation>
     </message>
@@ -13350,6 +13478,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>(unreadable request)</source>
         <translation>(нечетлива заявка)</translation>
+    </message>
+    <message>
+        <source>*(To check)*</source>
+        <translation>*(За проверка)*</translation>
     </message>
     <message>
         <source>, %1 as transformed body copies</source>
@@ -13518,6 +13650,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>1 branch updated</source>
         <translation>обновен е 1 клон</translation>
+    </message>
+    <message>
+        <source>1 closed line of the trace has no ends to fade: it is cut at its full depth.</source>
+        <translation>1 затворена линия на операцията „Фрезоване по линия“ няма краища за плавен преход: реже се на пълната си дълбочина.</translation>
     </message>
     <message>
         <source>1 curve snapped onto the face&apos;s edges</source>
@@ -13840,6 +13976,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Кръглият прорез при огъване изисква ширина и дълбочина над 0. Задайте му размер или изберете „Тесен прорез“, който не премахва материал.</translation>
     </message>
     <message>
+        <source>A Smooth fade must be at least as long as the line is deep: one is %1 mm long, the line %2 mm deep. Make the fade longer, cut less deep or set Fade Shape to Linear.</source>
+        <translation>Плавният преход трябва да е поне толкова дълъг, колкото е дълбока линията: един е дълъг %1 mm, а линията е дълбока %2 mm. Удължете прехода, режете по-плитко или изберете „Линейно“ за „Форма на прехода“.</translation>
+    </message>
+    <message>
         <source>A Thread Milling has no Step Down or Stepover: its thread and Number of Passes set them.</source>
         <translation>„Фрезоване на резба“ няма „Стъпка по дълбочина“ или „Странична стъпка“: определят ги резбата и „Брой проходи“.</translation>
     </message>
@@ -13894,6 +14034,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>A body of the operation cannot be meshed.</source>
         <translation>Тяло от операцията не може да се преобразува в мрежа.</translation>
+    </message>
+    <message>
+        <source>A body of the setup cannot be measured against the round bar.</source>
+        <translation>Тяло от настройката не може да бъде измерено спрямо кръглия прът.</translation>
     </message>
     <message>
         <source>A body of the setup cannot be meshed for its spun target.</source>
@@ -14448,6 +14592,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Стругът има собствени оси. Ориентацията, изборът на Y и обръщанията са за фрезова машина. За да обърнете детайла на струга, използвайте „Обръщане на Z“.</translation>
     </message>
     <message>
+        <source>A lathe&apos;s stock is a bar already: choose Around the bodies and give its Bar Diameter and Bar Length, or a stock body, not a mill&apos;s Round bar.</source>
+        <translation>Заготовката на струг и без това е прът: изберете „Около телата“ и задайте „Диаметър на пръта“ и „Дължина на пръта“ или тяло за заготовка, а не „Кръгъл прът“ за фреза.</translation>
+    </message>
+    <message>
         <source>A lead at the entry position runs into the part; move the entry position or make the lead smaller.</source>
         <translation>Заход в позицията на влизане навлиза в детайла. Преместете позицията на влизане или направете захода по-малък.</translation>
     </message>
@@ -14518,6 +14666,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>A line of the post&apos;s %1 is longer than %2 characters.</source>
         <translation>Ред от %1 на постпроцесора е по-дълъг от %2 знака.</translation>
+    </message>
+    <message>
+        <source>A line of the post&apos;s %1 moves the tool (X, Y, Z, G28, G30 or G53). MitCad does not know where it would leave the tool: these lines may not move it.</source>
+        <translation>Ред от „%1“ на постпроцесора премества инструмента (X, Y, Z, G28, G30 или G53). MitCad не знае къде би го оставил: тези редове не бива да го преместват.</translation>
     </message>
     <message>
         <source>A line of the post&apos;s %1 names a value in braces that this part does not have.</source>
@@ -14812,6 +14964,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>точка: първата и последната точка нямат ъгъл за закръгляне или скосяване.</translation>
     </message>
     <message>
+        <source>A pointed V-bit leaves ridges on the flat floor, which the %1 has no room for: set a larger %2, or use a V-bit with a flat tip.</source>
+        <translation>Заострената V-фреза оставя гребени по плоското дъно, за които %1 няма място: задайте по-голяма стойност за %2 или използвайте V-фреза с плосък връх.</translation>
+    </message>
+    <message>
         <source>A points profile needs two points at least.</source>
         <translation>Профил от точки изисква поне две точки.</translation>
     </message>
@@ -15100,6 +15256,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Слабо реципрочен лиценз за хардуер: промените в елемента се споделят под същия лиценз.</translation>
     </message>
     <message>
+        <source>A wheel without a spiral housing was compared with no measured fan.</source>
+        <translation>Работно колело без спирален корпус не е сравнявано с измерен вентилатор.</translation>
+    </message>
+    <message>
         <source>A word of a line has no number.</source>
         <translation>Дума от реда няма число.</translation>
     </message>
@@ -15142,6 +15302,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Activate in %1</source>
         <translation>Активиране в %1</translation>
+    </message>
+    <message>
+        <source>Acts on</source>
+        <translation>Действа върху</translation>
     </message>
     <message>
         <source>Ada Example</source>
@@ -15472,6 +15636,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>„По оста“, „Около оста“ и „Завъртане“ преместват само профили, обвити върху цилиндрична или конична стена</translation>
     </message>
     <message>
+        <source>Along a picked curve the tool or its holder would run into a part of a body or a fixture that stands higher: move the curve, or use a longer or thinner tool.</source>
+        <translation>По посочена крива инструментът или държачът му би се сблъскал с по-висока част на тяло или приспособление: преместете кривата или използвайте по-дълъг или по-тънък инструмент.</translation>
+    </message>
+    <message>
         <source>Already the current release:</source>
         <translation>Изданието вече е текущо:</translation>
     </message>
@@ -15584,6 +15752,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Относително преместване започва от неизвестна позиция.</translation>
     </message>
     <message>
+        <source>An inlay piece is cut from solid material: set its Maximum Stepdown.</source>
+        <translation>Вложката на инкрустацията се изрязва от плътен материал: задайте „Максимална стъпка по дълбочина“.</translation>
+    </message>
+    <message>
         <source>An input of edges needs at least one edge.</source>
         <translation>Входът за ръбове изисква поне един ръб.</translation>
     </message>
@@ -15640,12 +15812,20 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Отворена верига на операцията не огражда област между краищата си. Изберете стените около отворения джоб.</translation>
     </message>
     <message>
+        <source>An open chain of the picked curves is left out, as rows fill closed areas only: close it with Join Open Ends in its sketch, or choose Picked Curves to cut along it.</source>
+        <translation>Отворена верига от посочените криви е пропусната, тъй като редовете запълват само затворени области: затворете я със „Свързване на отворени краища“ в скицата ѝ или изберете „Избрани криви“, за да режете по нея.</translation>
+    </message>
+    <message>
         <source>An operation has 0 to 100 finishing stepdowns.</source>
         <translation>Операцията има от 0 до 100 стъпки по дълбочина при довършване.</translation>
     </message>
     <message>
         <source>An operation has 1 to 100 finishing passes.</source>
         <translation>Операцията има от 1 до 100 довършителни прохода.</translation>
+    </message>
+    <message>
+        <source>An operation needs its kind: Facing, Contour, Trace, Pocket, Adaptive Clearing, Rest Machining, Drill, Helical Bore, Thread Milling, Deburr, Texture, 3D Roughing, Raster Finishing, Waterline Finishing, Horizontal Finishing, Round Finishing, or on a lathe Turn Facing, Turn Roughing, Turn Finishing, Grooving, Parting Off or Threading.</source>
+        <translation>Операцията се нуждае от вид: челно фрезоване, контур, фрезоване по линия, джоб, адаптивно грубо фрезоване, остатъчна обработка, пробиване, фрезоване по винтова линия, фрезоване на резба, притъпяване на ръбове, текстура, 3D груба обработка, растерно довършване, довършване по хоризонтални нива, хоризонтално довършване, кръгово довършване или, на струг, челно струговане, грубо струговане, довършително струговане, прорязване на канал, отрязване или нарязване на резба.</translation>
     </message>
     <message>
         <source>An operation needs its tool&apos;s number.</source>
@@ -16080,6 +16260,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Температура на платформата</translation>
     </message>
     <message>
+        <source>Below %1 m³/h the air separates from the blades (stall): the pressure is less sure there, and a real fan can run unsteadily.</source>
+        <translation>Под %1 m³/h въздухът се откъсва от лопатките (срив на потока): там налягането е по-несигурно, а истинският вентилатор може да работи неустойчиво.</translation>
+    </message>
+    <message>
         <source>Ben Example</source>
         <translation>Ben Example</translation>
     </message>
@@ -16440,6 +16624,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Път до централния модел</translation>
     </message>
     <message>
+        <source>Centroid CNC12 (Acorn)</source>
+        <translation>Centroid CNC12 (Acorn)</translation>
+    </message>
+    <message>
         <source>Chamber temperature</source>
         <translation>Температура на камерата</translation>
     </message>
@@ -16514,6 +16702,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Change to tool %1: %2</source>
         <translation>Смяна с инструмент %1: %2</translation>
+    </message>
+    <message>
+        <source>Changed by hand</source>
+        <translation>Променено ръчно</translation>
+    </message>
+    <message>
+        <source>Changed by the machine</source>
+        <translation>Променено от машината</translation>
     </message>
     <message>
         <source>Changed in the folder, not recorded as versions: %1</source>
@@ -16902,6 +17098,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Температура на студената плоча</translation>
     </message>
     <message>
+        <source>Coolant for the material</source>
+        <translation>Охлаждане за материала</translation>
+    </message>
+    <message>
         <source>Cooling before the prime tower</source>
         <translation>Охлаждане преди кулата за прочистване</translation>
     </message>
@@ -17052,6 +17252,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Countersink diameter</source>
         <translation>Диаметър на конусното зенкероване</translation>
+    </message>
+    <message>
+        <source>Courier New</source>
+        <translation>Courier New</translation>
     </message>
     <message>
         <source>Create Appearance %1</source>
@@ -17346,12 +17550,20 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Изтриване на стени</translation>
     </message>
     <message>
+        <source>Delete File</source>
+        <translation>Изтриване на файл</translation>
+    </message>
+    <message>
         <source>Delete Flat Pattern</source>
         <translation>Изтриване на разгъвката</translation>
     </message>
     <message>
         <source>Delete Flex Type %1</source>
         <translation>Изтриване на гъвкав тип %1</translation>
+    </message>
+    <message>
+        <source>Delete Folder</source>
+        <translation>Изтриване на папка</translation>
     </message>
     <message>
         <source>Delete Light %1</source>
@@ -17368,6 +17580,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Delete Nest</source>
         <translation>Изтриване на разкроя</translation>
+    </message>
+    <message>
+        <source>Delete Page</source>
+        <translation>Изтриване на страница</translation>
     </message>
     <message>
         <source>Delete Parameter %1</source>
@@ -17624,6 +17840,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Edit Offset in %1</source>
         <translation>Редактиране на отместването в %1</translation>
+    </message>
+    <message>
+        <source>Edit Page</source>
+        <translation>Редактиране на страница</translation>
     </message>
     <message>
         <source>Edit Parameter Group %1</source>
@@ -17976,6 +18196,30 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Челно струговане изисква стругарски инструмент.</translation>
     </message>
     <message>
+        <source>Fade In</source>
+        <translation>Плавно начало</translation>
+    </message>
+    <message>
+        <source>Fade In is cut %1 and Fade Out %2 long, and they meet at the full depth</source>
+        <translation>Плавното начало се реже с дължина %1, а плавният край – %2, и те се срещат на пълната дълбочина</translation>
+    </message>
+    <message>
+        <source>Fade In is cut %1 long</source>
+        <translation>Плавното начало се реже с дължина %1</translation>
+    </message>
+    <message>
+        <source>Fade Out</source>
+        <translation>Плавен край</translation>
+    </message>
+    <message>
+        <source>Fade Out is cut %1 long</source>
+        <translation>Плавният край се реже с дължина %1</translation>
+    </message>
+    <message>
+        <source>Fade Shape</source>
+        <translation>Форма на прехода</translation>
+    </message>
+    <message>
         <source>Fan below layer time</source>
         <translation>Вентилатор при по-кратко време за слой</translation>
     </message>
@@ -17990,6 +18234,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Fan start ahead time</source>
         <translation>Време за предварително пускане на вентилатора</translation>
+    </message>
+    <message>
+        <source>Fan type</source>
+        <translation>Вид вентилатор</translation>
     </message>
     <message>
         <source>Far Side</source>
@@ -18652,6 +18900,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Брой GUID %1 при %2</translation>
     </message>
     <message>
+        <source>Gap at the inlet</source>
+        <translation>Хлабина при входа</translation>
+    </message>
+    <message>
         <source>Gap fill speed</source>
         <translation>Скорост на запълване на пролуки</translation>
     </message>
@@ -18710,6 +18962,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Global monotonic line</source>
         <translation>Обща монотонна линия</translation>
+    </message>
+    <message>
+        <source>Global opacity</source>
+        <translation>Обща непрозрачност</translation>
     </message>
     <message>
         <source>Glue Flap</source>
@@ -19038,6 +19294,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Import Materials</source>
         <translation>Импортиране на материали</translation>
+    </message>
+    <message>
+        <source>Import Notebook</source>
+        <translation>Импортиране на бележник</translation>
     </message>
     <message>
         <source>Import Parameters</source>
@@ -19622,6 +19882,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
 </translation>
     </message>
     <message>
+        <source>Left out: a tower and what else stands beside the rotor, gusts, wind from the side, other turbines nearby, ducts, vertical axes, the control of the blades&apos; angle, noise, and water.</source>
+        <translation>Не са отчетени: мачтата и всичко друго до ротора, поривите, страничният вятър, други турбини наблизо, канали, вертикални оси, управлението на ъгъла на лопатите, шумът и водата.</translation>
+    </message>
+    <message>
         <source>Length Display</source>
         <translation>Показване на дължини</translation>
     </message>
@@ -20026,6 +20290,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>За „Средна повърхнина“ е нужно обемно тяло. Избраното тяло е повърхнинно</translation>
     </message>
     <message>
+        <source>Milestones of %1, the oldest first:</source>
+        <translation>Ключови етапи на %1, от най-стария нататък:</translation>
+    </message>
+    <message>
         <source>MillenniumOS has no command for a counter-clockwise spindle.</source>
         <translation>MillenniumOS няма команда за въртене на шпиндела обратно на часовниковата стрелка.</translation>
     </message>
@@ -20194,6 +20462,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 няма мрежа за записване във VTK файл: изследване на самолет се изчислява без мрежа</translation>
     </message>
     <message>
+        <source>%1 has no milestone</source>
+        <translation>%1 няма ключов етап</translation>
+    </message>
+    <message>
         <source>%1 has no permanent displacement: it is not a drop test</source>
         <translation>%1 няма остатъчно преместване: не е тест на падане</translation>
     </message>
@@ -20342,6 +20614,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Байтовете са повече, отколкото съдържа файлът.</translation>
     </message>
     <message>
+        <source>More lines differ than are shown here.</source>
+        <translation>Разликите обхващат повече редове, отколкото са показани тук.</translation>
+    </message>
+    <message>
         <source>More than one end of the cross-section lies on the edge: the section starts on the edge once and runs away from it.</source>
         <translation>Повече от един край на напречното сечение лежи върху ръба. Сечението трябва да започва от ръба веднъж и да се отдалечава от него.</translation>
     </message>
@@ -20408,6 +20684,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Moved %1 mm and turned %2°; the mesh lies within %3 mm of the target, %4 mm on average (root mean square)</source>
         <translation>Преместено с %1 mm и завъртяно с %2°. Мрежата се отклонява от целта с до %3 mm, средноквадратично %4 mm</translation>
+    </message>
+    <message>
+        <source>Moves across that do not cut never go below the Clamp Height.</source>
+        <translation>Напречните движения, които не режат, никога не слизат под „Височина на скобите“.</translation>
     </message>
     <message>
         <source>Moves against this component through joints, so it is left out; check it to cut it as well.</source>
@@ -20596,6 +20876,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Без материал</translation>
     </message>
     <message>
+        <source>No milestone has this design&apos;s content</source>
+        <translation>Никой ключов етап няма съдържанието на този модел</translation>
+    </message>
+    <message>
         <source>No part on this nest sheet has the Router Edge the operation runs: its part is on other sheets.</source>
         <translation>На този лист от разкроя няма детайл с ръба за фрезоване, по който работи операцията. Неговият детайл е на друг лист.</translation>
     </message>
@@ -20604,6 +20888,18 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
 </source>
         <translation>Няма детайли: моделът няма компоненти.
 </translation>
+    </message>
+    <message>
+        <source>No picture for a turning setup.</source>
+        <translation>Няма изображение за настройка за струг.</translation>
+    </message>
+    <message>
+        <source>No picture: the toolpath is not up to date.</source>
+        <translation>Няма изображение: траекторията на инструмента не е актуална.</translation>
+    </message>
+    <message>
+        <source>No piece is cut free, with the stock held from its sides.</source>
+        <translation>Не се отрязва свободно парче, ако заготовката се държи отстрани.</translation>
     </message>
     <message>
         <source>No printer bed is defined for this placement; build-volume fit was not checked.</source>
@@ -20656,6 +20952,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>No support under bridges</source>
         <translation>Без опори под мостовете</translation>
+    </message>
+    <message>
+        <source>No tool length offset: set the Z zero with this tool before the program.</source>
+        <translation>Без корекция на дължината на инструмента: задайте нулата по Z с този инструмент преди програмата.</translation>
     </message>
     <message>
         <source>No tool was given.</source>
@@ -20714,6 +21014,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
 </source>
         <translation>Не е изградено: %1: %2
 </translation>
+    </message>
+    <message>
+        <source>Not checked</source>
+        <translation>Не е проверено</translation>
     </message>
     <message>
         <source>Not for print services</source>
@@ -20886,6 +21190,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Един от %1 профила на модела</translation>
     </message>
     <message>
+        <source>One program per tool has no order that works: %1. Post the setup whole, or change the order or the tools of these operations.</source>
+        <translation>За отделна програма за всеки инструмент няма възможен ред: %1. Обработете настройката наведнъж или променете реда или инструментите на тези операции.</translation>
+    </message>
+    <message>
         <source>One side</source>
         <translation>Една страна</translation>
     </message>
@@ -20908,6 +21216,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Only a Manager of where it was may take it back.</source>
         <translation>Само ръководител на предишното му местоположение може да го върне.</translation>
+    </message>
+    <message>
+        <source>Only a PDF underlay is converted: select one.</source>
+        <translation>Преобразува се само PDF подложка: изберете една.</translation>
     </message>
     <message>
         <source>Only a project has a description.</source>
@@ -21000,6 +21312,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Out of date: %1</source>
         <translation>Неактуално: %1</translation>
+    </message>
+    <message>
+        <source>Out of date: the design or the operation changed after its toolpath was made. Generate it again.</source>
+        <translation>Не е актуално: моделът или операцията са променени след създаването на траекторията на инструмента. Генерирайте я отново.</translation>
     </message>
     <message>
         <source>Outer and inner</source>
@@ -21206,8 +21522,16 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Поставяне на ново %1</translation>
     </message>
     <message>
+        <source>Paste New %1 Components</source>
+        <translation>Поставяне като нови компоненти (%1)</translation>
+    </message>
+    <message>
         <source>Paste into %1</source>
         <translation>Поставяне в %1</translation>
+    </message>
+    <message>
+        <source>Pasted components</source>
+        <translation>Поставени компоненти</translation>
     </message>
     <message>
         <source>Pattern at Points refers to %1; moving its occurrences is not supported</source>
@@ -21384,6 +21708,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Pose Component moves components: pick a component, not a body</source>
         <translation>„Задаване на положение на компонента“ премества компоненти. Посочете компонент вместо тяло</translation>
+    </message>
+    <message>
+        <source>Post processor</source>
+        <translation>Постпроцесор</translation>
     </message>
     <message>
         <source>Pre-cooling temperature</source>
@@ -22130,6 +22458,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Премахване на име %1</translation>
     </message>
     <message>
+        <source>Remove Pin</source>
+        <translation>Премахване на маркер</translation>
+    </message>
+    <message>
         <source>Remove Property Form %1</source>
         <translation>Премахване на формуляр за свойства %1</translation>
     </message>
@@ -22224,6 +22556,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Rename Named View %1</source>
         <translation>Преименуване на именуван изглед %1</translation>
+    </message>
+    <message>
+        <source>Rename Page</source>
+        <translation>Преименуване на страница</translation>
     </message>
     <message>
         <source>Rename Parameter Group %1 to %2</source>
@@ -22368,6 +22704,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Reset Render Settings</source>
         <translation>Възстановяване на настройките за рендериране</translation>
+    </message>
+    <message>
+        <source>Reset Size and Position</source>
+        <translation>Нулиране на размера и положението</translation>
     </message>
     <message>
         <source>Reset hatching on %1 of %2</source>
@@ -22518,6 +22858,18 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Закръгляне в посока от нулата до нечетно цяло число</translation>
     </message>
     <message>
+        <source>Round bar along X</source>
+        <translation>Кръгъл прът по X</translation>
+    </message>
+    <message>
+        <source>Round bar along Y</source>
+        <translation>Кръгъл прът по Y</translation>
+    </message>
+    <message>
+        <source>Round bar along Z</source>
+        <translation>Кръгъл прът по Z</translation>
+    </message>
+    <message>
         <source>Round down to a whole number</source>
         <translation>Закръгляне надолу до цяло число</translation>
     </message>
@@ -22636,6 +22988,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Saved by a newer SolidCraft (format %1; this import reads SolidCraft designs up to format %2)</source>
         <translation>Записано с по-нова версия на SolidCraft (формат %1; поддържа се импортиране на модели на SolidCraft до формат %2)</translation>
+    </message>
+    <message>
+        <source>Saved file</source>
+        <translation>Записан файл</translation>
     </message>
     <message>
         <source>Saved mine as a copy: %1 (theirs: %2)</source>
@@ -22814,6 +23170,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Задаване на визия за %1 на</translation>
     </message>
     <message>
+        <source>Set Appearance of Imported Faces</source>
+        <translation>Задаване на външен вид на импортираните стени</translation>
+    </message>
+    <message>
         <source>Set CAM Holders</source>
         <translation>Задаване на CAM държачи</translation>
     </message>
@@ -22868,6 +23228,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Set Purge Volumes</source>
         <translation>Задаване на обемите за прочистване</translation>
+    </message>
+    <message>
+        <source>Set the Inlay&apos;s Pocket Depth.</source>
+        <translation>Задайте „Дълбочина на гнездото“ на инкрустацията.</translation>
     </message>
     <message>
         <source>Set the Optimal Load or the Maximum Engagement, not both.</source>
@@ -23060,6 +23424,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Shrinkage in XY</source>
         <translation>Свиване в равнината XY</translation>
+    </message>
+    <message>
+        <source>Side Clearance</source>
+        <translation>Странична хлабина</translation>
     </message>
     <message>
         <source>Sign in on the web for this.</source>
@@ -23422,6 +23790,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Разделяне в точка в %1</translation>
     </message>
     <message>
+        <source>Split output by tool is for a milling setup: post a lathe setup whole.</source>
+        <translation>„Разделяне на изхода по инструменти“ е за настройка за фреза: настройка за струг се обработва наведнъж.</translation>
+    </message>
+    <message>
         <source>Square root, retaining compatible units</source>
         <translation>Квадратен корен със запазване на съвместимите мерни единици</translation>
     </message>
@@ -23458,6 +23830,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Понижаване на температурата в режим на готовност</translation>
     </message>
     <message>
+        <source>Standing thrust</source>
+        <translation>Тяга на място</translation>
+    </message>
+    <message>
         <source>Stands in for %1</source>
         <translation>Замества %1</translation>
     </message>
@@ -23488,6 +23864,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Stored bodies</source>
         <translation>Записани тела</translation>
+    </message>
+    <message>
+        <source>Straight walls of an Inlay need a flat end mill.</source>
+        <translation>За правите стени на инкрустацията е нужна плоска палцова фреза.</translation>
     </message>
     <message>
         <source>Strain-free temperature</source>
@@ -23646,6 +24026,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Сред тях има потиснати елементи (%1). Работата по тях ще бъде загубена.</translation>
     </message>
     <message>
+        <source>Suppressed operations, not in the program:</source>
+        <translation>Потиснати операции, които не са в програмата:</translation>
+    </message>
+    <message>
         <source>Swap %1 fasteners for %2</source>
         <translation>Замяна на крепежи %1 с %2</translation>
     </message>
@@ -23734,6 +24118,22 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Линията на огъване върви по ръб на стената или извън нея: стената няма материал от подвижната страна на линията, който да се огъне. Начертайте линията през стената („Стена“, създадена от очертанието без линиите му на огъване) или огънете по този ръб с „Огъване“.</translation>
     </message>
     <message>
+        <source>The Border Width must be more than 0.</source>
+        <translation>„Ширина на ивицата“ трябва да е над 0.</translation>
+    </message>
+    <message>
+        <source>The Bottom Gap must be 0 or more.</source>
+        <translation>„Хлабина на дъното“ трябва да е 0 или повече.</translation>
+    </message>
+    <message>
+        <source>The Bottom Gap must be less than the Pocket Depth.</source>
+        <translation>„Хлабина на дъното“ трябва да е по-малка от „Дълбочина на гнездото“.</translation>
+    </message>
+    <message>
+        <source>The Boundary Offset must be 0 or more.</source>
+        <translation>„Отместване от границата“ трябва да е 0 или повече.</translation>
+    </message>
+    <message>
         <source>The air is as dense at every height as in the study. At 1000 m real air is 9 % thinner, and the aircraft flies and stalls 5 % faster.</source>
         <translation>Въздухът е еднакво плътен на всяка височина, както в изследването. На 1000 m истинският въздух е с 9 % по-рядък и самолетът лети и губи подемна сила при 5 % по-висока скорост.</translation>
     </message>
@@ -23748,6 +24148,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>The bodies stand still and stiff in a steady flow: nothing turns, bends or flutters.</source>
         <translation>Телата стоят неподвижно и кораво при постоянен поток: нищо не се върти, огъва или трепти.</translation>
+    </message>
+    <message>
+        <source>The bodies stick out of the round bar: it needs a Top Offset of at least %1 mm.</source>
+        <translation>Телата излизат извън кръглия прът: „Горно отместване“ трябва да е поне %1 mm.</translation>
+    </message>
+    <message>
+        <source>The bodies stick out of the round bar: it needs a Top Offset of at most %1 mm.</source>
+        <translation>Телата излизат извън кръглия прът: „Горно отместване“ трябва да е най-много %1 mm.</translation>
     </message>
     <message>
         <source>The bodies&apos;</source>
@@ -24146,6 +24554,10 @@ The license&apos;s text: %2
         <translation>Топологична оптимизация: най-коравата форма за целеви обем, проверена със статичен анализ</translation>
     </message>
     <message>
+        <source>Torque there</source>
+        <translation>Въртящ момент там</translation>
+    </message>
+    <message>
         <source>Wood Joint Dado</source>
         <translation>Сглобка в дърво: напречен канал</translation>
     </message>
@@ -24328,6 +24740,10 @@ The license&apos;s text: %2
         <translation>огъване: линията му – линия от скицата му; страната, която остава, посоката и мястото му спрямо линията – от стените му в записаните тела</translation>
     </message>
     <message>
+        <source>a folder cannot be moved into itself</source>
+        <translation>папка не може да се премести в самата себе си</translation>
+    </message>
+    <message>
         <source>a fraction precision is 1/2, 1/4, 1/8, 1/16, 1/32 or 1/64 inch</source>
         <translation>точността на дробите е 1/2, 1/4, 1/8, 1/16, 1/32 или 1/64 инч</translation>
     </message>
@@ -24390,6 +24806,10 @@ The license&apos;s text: %2
     <message>
         <source>a motion study is checked over all its steps: motion, occurrence, from and to go with a joint</source>
         <translation>изследването на движението се проверява във всичките му стъпки: motion, occurrence, from и to се задават със съединение</translation>
+    </message>
+    <message>
+        <source>a motor mount with struts</source>
+        <translation>стойка за двигателя със спици</translation>
     </message>
     <message>
         <source>a panel is chosen twice</source>
@@ -24938,6 +25358,18 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
 </translation>
     </message>
     <message>
+        <source>body{font-family:sans-serif;margin:1.2cm}
+table{border-collapse:collapse;margin:0 0 12px}th,td{text-align:left;vertical-align:top}
+img{max-width:100%;height:auto}
+@media print{body%1img,tr{page-break-inside:avoid}
+</source>
+        <translation>body{font-family:sans-serif;margin:1.2cm}
+table{border-collapse:collapse;margin:0 0 12px}th,td{text-align:left;vertical-align:top}
+img{max-width:100%;height:auto}
+@media print{body%1img,tr{page-break-inside:avoid}
+</translation>
+    </message>
+    <message>
         <source>c%1 cannot be trimmed</source>
         <translation>c%1 не може да се подреже</translation>
     </message>
@@ -24980,6 +25412,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>choose the bodies or components to copy</source>
         <translation>изберете тела или компоненти за копиране</translation>
+    </message>
+    <message>
+        <source>choose the components to copy</source>
+        <translation>изберете компонентите за копиране</translation>
     </message>
     <message>
         <source>conic_rhos: a curve is not a conic</source>
@@ -25228,6 +25664,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>it moves the bodies along some of the axes only and turns them, which is no one step in MitCad</source>
         <translation>премества телата само по някои от осите и ги завърта, което не е една стъпка в MitCad</translation>
+    </message>
+    <message>
+        <source>it names no aircraft study</source>
+        <translation>не посочва изследване на самолет</translation>
     </message>
     <message>
         <source>it names no bodies</source>
@@ -25586,6 +26026,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>размерът му се съставя с формула от текстове, а резбата в MitCad приема размер</translation>
     </message>
     <message>
+        <source>its size or rotation differs from the appearance&apos;s other image</source>
+        <translation>размерът или завъртането му се различава от това на другото изображение на външния вид</translation>
+    </message>
+    <message>
         <source>its sizes and options cannot be kept in the index</source>
         <translation>размерите и опциите му не могат да се запазят в указателя</translation>
     </message>
@@ -25832,6 +26276,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>split where their pieces do not meet: %1, now %2 splines</source>
         <translation>разделени там, където частите им не се срещат: %1, вече %2 сплайна</translation>
+    </message>
+    <message>
+        <source>splits of a surface body</source>
+        <translation>разделяния на повърхнинно тяло</translation>
     </message>
     <message>
         <source>steps must be from 1 to %1</source>
@@ -26186,6 +26634,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>отворът за пресования крепежен елемент е импортиран без името на елемента</translation>
     </message>
     <message>
+        <source>the hole for the motor is larger than the wheel</source>
+        <translation>отворът за двигателя е по-голям от работното колело</translation>
+    </message>
+    <message>
+        <source>the hole for the motor must be greater than zero: leave it out for none</source>
+        <translation>отворът за двигателя трябва да е по-голям от нула: не го задавайте, ако не е нужен</translation>
+    </message>
+    <message>
         <source>the hole has no wall to thread</source>
         <translation>отворът няма стена за резба</translation>
     </message>
@@ -26252,6 +26708,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the number of ribs must be two or more: those at the two ends are among them</source>
         <translation>броят на ребрата трябва да е две или повече: тези в двата края са сред тях</translation>
+    </message>
+    <message>
+        <source>the number of screw holes in the hub</source>
+        <translation>броят на отворите за винтове в главината</translation>
     </message>
     <message>
         <source>the object it runs to does not read: %1</source>
@@ -26332,6 +26792,22 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the part of the chord that %1 has must end behind its start</source>
         <translation>частта от хордата на %1 трябва да завършва след началото си</translation>
+    </message>
+    <message>
+        <source>the part of the curve that the blend&apos;s first end is on can no longer be found: pick the end again</source>
+        <translation>участъкът от кривата, на който е първият край на прехода, вече не може да бъде намерен: посочете края отново</translation>
+    </message>
+    <message>
+        <source>the part of the curve that the blend&apos;s second end is on can no longer be found: pick the end again</source>
+        <translation>участъкът от кривата, на който е вторият край на прехода, вече не може да бъде намерен: посочете края отново</translation>
+    </message>
+    <message>
+        <source>the part of the curve that the curve&apos;s end meets can no longer be found: pick it again</source>
+        <translation>участъкът от кривата, до който стига краят на кривата, вече не може да бъде намерен: посочете го отново</translation>
+    </message>
+    <message>
+        <source>the part of the curve that the curve&apos;s start meets can no longer be found: pick it again</source>
+        <translation>участъкът от кривата, до който стига началото на кривата, вече не може да бъде намерен: посочете го отново</translation>
     </message>
     <message>
         <source>the part&apos;s mitered end has no length to follow</source>
@@ -26468,6 +26944,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the rotation speed must be positive</source>
         <translation>скоростта на въртене трябва да е положителна</translation>
+    </message>
+    <message>
+        <source>the rotation speed must not be negative</source>
+        <translation>скоростта на въртене не трябва да е отрицателна</translation>
     </message>
     <message>
         <source>the roughness is over a tenth of the outlet&apos;s width</source>
@@ -26812,6 +27292,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the spacing of %1 must be greater than zero</source>
         <translation>разстоянието на %1 трябва да е по-голямо от нула</translation>
+    </message>
+    <message>
+        <source>the span of %1 turns back on itself, so its strips cannot be laid on the bodies</source>
+        <translation>размахът на %1 се връща върху себе си, затова ивиците му не могат да се положат върху телата</translation>
     </message>
     <message>
         <source>the span of the panel “%1” is zero or too short to model</source>
@@ -27306,6 +27790,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>стойността трябва да е крайно число</translation>
     </message>
     <message>
+        <source>the values of %1 cannot be used: %2</source>
+        <translation>стойностите на %1 не могат да се използват: %2</translation>
+    </message>
+    <message>
         <source>the values of %1 cannot be used: the design has no parameter %2 any more</source>
         <translation>стойностите на %1 не могат да се използват: моделът вече няма параметър %2</translation>
     </message>
@@ -27458,6 +27946,42 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>размерът на заварките трябва да е по-голям от нула</translation>
     </message>
     <message>
+        <source>the wheel has %1 blades; the calculation holds for %2 to %3</source>
+        <translation>работното колело има %1 лопатки; изчислението важи за %2 до %3</translation>
+    </message>
+    <message>
+        <source>the wheel reaches %1 mm to the front, the lid begins at %2 mm</source>
+        <translation>работното колело стига напред до %1 mm, а капакът започва на %2 mm</translation>
+    </message>
+    <message>
+        <source>the wheel touches its housing</source>
+        <translation>работното колело се допира до корпуса си</translation>
+    </message>
+    <message>
+        <source>the wheel touches its housing: make the gaps or the outlet&apos;s width larger, or the wheel narrower</source>
+        <translation>работното колело се допира до корпуса си: увеличете хлабините или ширината на изхода или стеснете колелото</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s blades could not be cut to the wheel: change their angles</source>
+        <translation>лопатките на работното колело не можаха да бъдат отрязани по него: променете ъглите им</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s blades could not be joined with its plates: change their number, angles or thickness</source>
+        <translation>лопатките на работното колело не можаха да бъдат съединени с дисковете му: променете броя, ъглите или дебелината им</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s blades have no size</source>
+        <translation>лопатките на работното колело нямат размер</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s blades lie flat along the circumference</source>
+        <translation>лопатките на работното колело лежат плоско по обиколката</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s blades run into each other: use fewer or thinner blades, or angles nearer to 90 degrees</source>
+        <translation>лопатките на работното колело се застъпват: използвайте по-малко или по-тънки лопатки или ъгли, по-близки до 90 градуса</translation>
+    </message>
+    <message>
         <source>the wind direction must be from -360 to 360 degrees</source>
         <translation>посоката на вятъра трябва да е от -360 до 360 градуса</translation>
     </message>
@@ -27468,6 +27992,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>the wind speed must be from 0 to %1 m/s</source>
         <translation>скоростта на вятъра трябва да е от 0 до %1 m/s</translation>
+    </message>
+    <message>
+        <source>the wind turbine has no body</source>
+        <translation>вятърната турбина няма тяло</translation>
+    </message>
+    <message>
+        <source>the wind turbine has no size</source>
+        <translation>вятърната турбина няма размер</translation>
     </message>
     <message>
         <source>the wind&apos;s speed must be positive</source>
@@ -28246,6 +28778,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>неизвестна величина „%1“ (displacement, displacement_x, displacement_y, displacement_z, von_mises, max_principal, mid_principal, min_principal, tresca, stress_xx, stress_yy, stress_zz, stress_xy, stress_yz, stress_zx, strain_xx, strain_yy, strain_zz, strain_xy, strain_yz, strain_zx, equivalent_strain, stretch, safety_factor, material_safety, layer_safety, print_safety, infill_density, infill_zones, plastic_strain, permanent_displacement, temperature, heat_flux, heat_flux_x, heat_flux_y, heat_flux_z, time_to_reach, contact_pressure, contact_gap, contact_sliding, contact_status, axial_force, shear_force_1, shear_force_2, torque, bending_moment_1 или bending_moment_2)</translation>
     </message>
     <message>
+        <source>unknown quantity “%1” (power_per_length or angle_of_attack)</source>
+        <translation>непозната величина „%1“ (power_per_length или angle_of_attack)</translation>
+    </message>
+    <message>
         <source>unknown quantity “%1” (stall_margin, section_lift or lift_per_span)</source>
         <translation>неизвестна величина „%1“ (stall_margin, section_lift или lift_per_span)</translation>
     </message>
@@ -28338,6 +28874,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>стените на ламарината, които се срещат без огъване между тях, се разделят от „Хлабина в ъгъла“ на едно място; всяка стена е срязана там, а съседните огъвания завършват там, докъдето им позволява разрязването</translation>
     </message>
     <message>
+        <source>walls on the exact faces</source>
+        <translation>стени по точните повърхнини</translation>
+    </message>
+    <message>
         <source>walls, floors and planes of symmetry must stand square to each other</source>
         <translation>стените, подовете и равнините на симетрия трябва да са перпендикулярни помежду си</translation>
     </message>
@@ -28404,6 +28944,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>what it scales about does not read: %1</source>
         <translation>това, спрямо което мащабира, не може да се прочете: %1</translation>
+    </message>
+    <message>
+        <source>what it shows is not in the Notebook</source>
+        <translation>това, което показва, не е в бележника</translation>
     </message>
     <message>
         <source>what it was picked from is not in the design at the timeline marker: pick it again</source>
@@ -28842,8 +29386,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1 няма случаи на натоварване, разрези или изоповърхнини: изследване на витло не решава вътрешността на телата си</translation>
     </message>
     <message>
+        <source>%1 has no load cases, sections or iso-surfaces: a wind turbine study does not solve its bodies&apos; inside</source>
+        <translation>%1 няма случаи на натоварване, сечения или изоповърхнини: изследването на вятърна турбина не изчислява вътрешността на телата</translation>
+    </message>
+    <message>
         <source>%1 has no mesh of its own: show its static study&apos;s</source>
         <translation>%1 няма собствена мрежа: покажете тази на статичното изследване</translation>
+    </message>
+    <message>
+        <source>%1 has no mesh to write to a VTK file: a fan study is calculated without one</source>
+        <translation>%1 няма мрежа за записване във файл VTK: изследването на вентилатор се изчислява без мрежа</translation>
     </message>
     <message>
         <source>%1 has no mesh to write to a VTK file: a propeller study is calculated without one</source>
@@ -28852,6 +29404,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>%1 has no mesh to write to a VTK file: a pump study is calculated without one</source>
         <translation>%1 няма мрежа за записване във VTK файл: изследване на помпа се изчислява без мрежа</translation>
+    </message>
+    <message>
+        <source>%1 has no mesh to write to a VTK file: a wind turbine study is calculated without one</source>
+        <translation>%1 няма мрежа за записване във файл VTK: изследването на вятърна турбина се изчислява без мрежа</translation>
     </message>
     <message>
         <source>%1 has no mount setup yet: pick the face it lies on and its mount holes, so that its holes are cut again</source>
@@ -28912,6 +29468,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>%1 has nothing to probe: a pump study does not solve its bodies&apos; inside</source>
         <translation>%1 няма какво да се измери със сонда: изследване на помпа не решава вътрешността на телата си</translation>
+    </message>
+    <message>
+        <source>%1 has nothing to probe: a wind turbine study does not solve its bodies&apos; inside</source>
+        <translation>%1 няма какво да измери със сонда: изследването на вятърна турбина не изчислява вътрешността на телата</translation>
     </message>
     <message>
         <source>%1 has nothing to solve</source>
@@ -29058,6 +29618,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1 не е стена: новият източник на релация „По стена“ е стена („Замяна на референция“ запазва вида)</translation>
     </message>
     <message>
+        <source>%1 is not a fan study</source>
+        <translation>%1 не е изследване на вентилатор</translation>
+    </message>
+    <message>
         <source>%1 is not a fatigue study</source>
         <translation>%1 не е изследване на умора</translation>
     </message>
@@ -29174,12 +29738,20 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>на %1 mm от оста %2</translation>
     </message>
     <message>
+        <source>%1 mm from the axis no flow can be found</source>
+        <translation>на %1 mm от оста не може да се намери течение</translation>
+    </message>
+    <message>
         <source>%1 mm from the axis the air is too fast for the blade&apos;s pitch, no flow can be found</source>
         <translation>на %1 mm от оста въздухът е твърде бърз за стъпката на лопатата и не може да се намери поток</translation>
     </message>
     <message>
         <source>%1 mm from the middle</source>
         <translation>на %1 mm от средата</translation>
+    </message>
+    <message>
+        <source>%1 mm from the shaft they are %2 mm apart, middle to middle</source>
+        <translation>на %1 mm от вала разстоянието между средите им е %2 mm</translation>
     </message>
     <message>
         <source>%1 more defects</source>
@@ -29390,6 +29962,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1: %2 долни плочи; една или две</translation>
     </message>
     <message>
+        <source>%1: %2 cannot be placed in %3, which is in it</source>
+        <translation>%1: %2 не може да се постави в %3, което се намира в него</translation>
+    </message>
+    <message>
         <source>%1: %2 cannot be solved: %3</source>
         <translation>%1: %2 не може да се реши: %3</translation>
     </message>
@@ -29412,6 +29988,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>%1: %2 top plates; one or two</source>
         <translation>%1: %2 горни плочи; една или две</translation>
+    </message>
+    <message>
+        <source>%1: %2 waits %3 to %4 seconds at a time. Change the operation&apos;s Dwelling Period.</source>
+        <translation>%1: %2 изчаква от %3 до %4 секунди наведнъж. Променете „Време на задържане“ на операцията.</translation>
     </message>
     <message>
         <source>%1: %2: the number of cycles must be above zero</source>
@@ -29774,8 +30354,24 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1: контакт %2 изисква стени от двете страни</translation>
     </message>
     <message>
+        <source>%1: contact %2 takes faces or a body that touches itself, not both</source>
+        <translation>%1: контактът %2 приема стени или тяло, което се допира до себе си, но не и двете</translation>
+    </message>
+    <message>
+        <source>%1: contact %2: a body is not one of the study&apos;s bodies</source>
+        <translation>%1: контакт %2: тяло не е сред телата на изследването</translation>
+    </message>
+    <message>
+        <source>%1: contact %2: a body that touches itself cannot be bonded; make the contact separating, frictionless or a friction contact</source>
+        <translation>%1: контакт %2: тяло, което се допира до себе си, не може да бъде свързано: направете контакта разделящ се, без триене или с триене</translation>
+    </message>
+    <message>
         <source>%1: contact %2: a friction contact needs its coefficient of friction</source>
         <translation>%1: контакт %2: контакт с триене изисква коефициент на триене</translation>
+    </message>
+    <message>
+        <source>%1: contact %2: body %3 is not one of the study&apos;s bodies</source>
+        <translation>%1: контакт %2: тялото %3 не е сред телата на изследването</translation>
     </message>
     <message>
         <source>%1: contact %2: its coefficient of friction must not be negative</source>
@@ -29960,6 +30556,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>%1: load %2: rotation and a propeller&apos;s load act on solid bodies only; make no beam or shell in this study</source>
         <translation>%1: натоварване %2: въртенето и натоварването от витло действат само върху обемни тела; не използвайте греди или черупки в това изследване</translation>
+    </message>
+    <message>
+        <source>%1: load %2: there is no aircraft study %3</source>
+        <translation>%1: натоварване %2: няма изследване на самолет %3</translation>
     </message>
     <message>
         <source>%1: load %2: there is no propeller study %3</source>
@@ -30222,6 +30822,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1: най-ниската честота на диапазона трябва да е под най-високата</translation>
     </message>
     <message>
+        <source>%1: the gap must be greater than 0</source>
+        <translation>%1: хлабината трябва да е по-голяма от 0</translation>
+    </message>
+    <message>
         <source>%1: the infill density must be from 0 to 100 %</source>
         <translation>%1: плътността на запълване трябва да е от 0 до 100 %</translation>
     </message>
@@ -30374,6 +30978,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1: напрежението достига %2 MPa, над границата на провлачване от %3 MPa. Материалът провлачва там и изчисленият живот не е надежден.</translation>
     </message>
     <message>
+        <source>%1: the study has no body of %2&apos;s wings, tailplanes or fins</source>
+        <translation>%1: изследването няма тяло от крилата, хоризонталните стабилизатори или киловете на %2</translation>
+    </message>
+    <message>
         <source>%1: the study has none of %2&apos;s bodies</source>
         <translation>%1: изследването няма нито едно от телата на %2</translation>
     </message>
@@ -30454,6 +31062,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1: изпробваните контури на стената трябва да са от по-малко към повече</translation>
     </message>
     <message>
+        <source>%1: the wind speed must be from 0 to %2 m/s</source>
+        <translation>%1: скоростта на вятъра трябва да е от 0 до %2 m/s</translation>
+    </message>
+    <message>
         <source>%1: the yield strength of a plastic body must be positive</source>
         <translation>%1: границата на провлачване на пластично тяло трябва да е положителна</translation>
     </message>
@@ -30464,6 +31076,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>%1: the zones: %2</source>
         <translation>%1: зоните: %2</translation>
+    </message>
+    <message>
+        <source>%1: there is no aircraft study %2</source>
+        <translation>%1: няма изследване на самолет %2</translation>
     </message>
     <message>
         <source>%1: there is no body</source>
@@ -30556,6 +31172,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>1 slit (rows: %1, whole: %2, shortened: %3, run out: %4)</source>
         <translation>1 прорез (редове: %1, цели: %2, скъсени: %3, излизащи през ръба: %4)</translation>
+    </message>
+    <message>
+        <source>1 stroke is left out: earlier operations have cleared the material under it.</source>
+        <translation>1 движение е пропуснато: предишни операции са премахнали материала под него.</translation>
     </message>
     <message>
         <source>1 zone of the body prints with its own infill density</source>
@@ -30740,6 +31360,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Профил е избран два пъти.</translation>
     </message>
     <message>
+        <source>A propeller that the wind drives is met only roughly: against a measured one of 1.22 m the thrust came out 17 to 37 % too low, the torque from 31 % too low to 48 % too high.</source>
+        <translation>Витло, което вятърът задвижва, се пресмята само грубо: спрямо измерено витло от 1.22 m тягата излезе с 17 до 37 % по-ниска, а въртящият момент – от 31 % по-нисък до 48 % по-висок.</translation>
+    </message>
+    <message>
         <source>A rapid move of the pocket would run through the material below its top here, so no toolpath is made: set the retract height above the top.</source>
         <translation>Бърз ход на джоба би минал тук през материала под горната му част, затова не се създава траектория: задайте височината на оттегляне над горната част.</translation>
     </message>
@@ -30816,6 +31440,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Въздух при %1 °C, на %2 m над морето</translation>
     </message>
     <message>
+        <source>Air at free delivery</source>
+        <translation>Въздух при свободно издухване</translation>
+    </message>
+    <message>
+        <source>Air at the best efficiency</source>
+        <translation>Въздух при най-добрия КПД</translation>
+    </message>
+    <message>
         <source>Air speed</source>
         <translation>Скорост на въздуха</translation>
     </message>
@@ -30836,8 +31468,28 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Вече пробити</translation>
     </message>
     <message>
+        <source>Already named</source>
+        <translation>Вече има име</translation>
+    </message>
+    <message>
         <source>Always show corners</source>
         <translation>Ъглите се показват винаги</translation>
+    </message>
+    <message>
+        <source>An Inlay has no Bottom or Stock to Leave: its Pocket Depth and gaps set how deep it goes.</source>
+        <translation>Инкрустацията няма „Долна граница“ и „Припуск за следваща обработка“: колко дълбоко отива, определят дълбочината на гнездото и хлабините ѝ.</translation>
+    </message>
+    <message>
+        <source>An Inlay is cut on a mill.</source>
+        <translation>Инкрустация се изработва на фреза.</translation>
+    </message>
+    <message>
+        <source>An Inlay with sloping walls has no Stepover: its Flat Stepover spaces the V-bit&apos;s passes.</source>
+        <translation>Инкрустацията с наклонени стени няма „Странична стъпка“: разстоянието между проходите на V-фрезата се задава със „Странична стъпка по плоското дъно“.</translation>
+    </message>
+    <message>
+        <source>An Inlay with sloping walls needs an engraving cutter or a chamfer mill (a V-bit).</source>
+        <translation>За инкрустация с наклонени стени е нужен гравиращ фрезер или фрезер за фаски (V-фреза).</translation>
     </message>
     <message>
         <source>An angle is measured between two lines: pick a line.</source>
@@ -30874,6 +31526,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>An open chain of the picked sketch curves is left out, as a V-Carve carves closed areas only: close it with Join Open Ends in its sketch.</source>
         <translation>Отворена верига от посочените криви на скица е пропусната, тъй като V-гравирането гравира само затворени области: затворете я със „Свързване на отворени краища“ в скицата ѝ.</translation>
+    </message>
+    <message>
+        <source>An open chain of the picked sketch curves is left out, as an Inlay takes closed areas only: close it with Join Open Ends in its sketch.</source>
+        <translation>Отворена верига от посочените криви на скица е пропусната, тъй като инкрустацията приема само затворени области: затворете я със „Свързване на отворени краища“ в скицата ѝ.</translation>
     </message>
     <message>
         <source>Anaglyph focal length</source>
@@ -30916,6 +31572,18 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Както е отпечатано</translation>
     </message>
     <message>
+        <source>As reviewed</source>
+        <translation>Както е прегледано</translation>
+    </message>
+    <message>
+        <source>As set, the blades turn with their rear edge ahead. Their real drag is higher than calculated, and the shaft power lower.</source>
+        <translation>Както е зададено, лопатките се въртят със задния си ръб напред. Действителното им съпротивление е по-голямо от изчисленото, а мощността на вала – по-малка.</translation>
+    </message>
+    <message>
+        <source>As set, the blades turn with their rear edge ahead. Their real drag is higher than calculated, and the shaft power with it.</source>
+        <translation>Както е зададено, лопатките се въртят със задния си ръб напред. Действителното им съпротивление е по-голямо от изчисленото, а с него и мощността на вала.</translation>
+    </message>
+    <message>
         <source>Ask to activate a component</source>
         <translation>Питане преди активиране на компонент</translation>
     </message>
@@ -30956,6 +31624,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Осово отместване</translation>
     </message>
     <message>
+        <source>Axial fans were compared with three measured rotors. On one, in its working range, the pressure came out between 3 % too low and 16 % too high and the torque between 2 % too low and 11 % too high; part of the method was chosen on it. The second came out with 16 % too much pressure and 2 % too little power, the third with 37 % too little pressure and 30 % too little power. Near free delivery the pressure can be nearly twice the measured one; that was calculated with the same equations, but not by this program.</source>
+        <translation>Осовите вентилатори са сравнени с три измерени ротора. При единия, в работния му обхват, налягането излезе между 3 % по-ниско и 16 % по-високо, а въртящият момент между 2 % по-нисък и 11 % по-висок; част от метода е избрана по него. При втория налягането излезе с 16 % по-високо, а мощността с 2 % по-ниска, при третия налягането с 37 % по-ниско, а мощността с 30 % по-ниска. Близо до свободното издухване налягането може да е почти два пъти по-високо от измереното; това е пресметнато със същите уравнения, но не с тази програма.</translation>
+    </message>
+    <message>
         <source>Background bottom color</source>
         <translation>Долен цвят на фона</translation>
     </message>
@@ -30988,6 +31660,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Начало на лопатите</translation>
     </message>
     <message>
+        <source>Blades curved forward, wheels without a spiral housing, rings at the blade tips and stators behind the rotor were compared with no measurement: none was found with all its dimensions.</source>
+        <translation>Лопатки, извити напред, работни колела без спирален корпус, пръстени при върховете на лопатките и статори зад ротора не са сравнявани с измервания: не бяха намерени такива с всички размери.</translation>
+    </message>
+    <message>
         <source>Board parts left out of the BOM</source>
         <translation>Елементи на платката извън спецификацията (BOM)</translation>
     </message>
@@ -31016,8 +31692,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Бутон Boost</translation>
     </message>
     <message>
+        <source>Border Width</source>
+        <translation>Ширина на ивицата</translation>
+    </message>
+    <message>
         <source>Both edges of the blades are alike: check which way the propeller turns.</source>
         <translation>Двата ръба на лопатите са еднакви: проверете в коя посока се върти витлото.</translation>
+    </message>
+    <message>
+        <source>Both edges of the blades are alike: check which way the wind turbine turns.</source>
+        <translation>Двата ръба на лопатите са еднакви: проверете накъде се върти вятърната турбина.</translation>
     </message>
     <message>
         <source>Bottom Margin</source>
@@ -31256,10 +31940,6 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Ширина на търсенето на команди</translation>
     </message>
     <message>
-        <source>Comment pins</source>
-        <translation>Маркери на коментарите</translation>
-    </message>
-    <message>
         <source>Compact list on the Start page</source>
         <translation>Компактен списък на началната страница</translation>
     </message>
@@ -31456,6 +32136,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Диаметър на топката</translation>
     </message>
     <message>
+        <source>Did not pass</source>
+        <translation>Неуспешно</translation>
+    </message>
+    <message>
         <source>Dihedral angles</source>
         <translation>Двустенни ъгли</translation>
     </message>
@@ -31620,6 +32304,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Височина на подаване</translation>
     </message>
     <message>
+        <source>Feed Reduction</source>
+        <translation>Намаляване на подаването</translation>
+    </message>
+    <message>
         <source>Feed per Revolution</source>
         <translation>Подаване на оборот</translation>
     </message>
@@ -31756,6 +32444,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>„Процеп“ трябва да е 0 или повече: при 0 рамото опира в ръба.</translation>
     </message>
     <message>
+        <source>Gaps between the outlines are narrower than the V-bit&apos;s flat tip, so the piece would not fit the pocket: use a V-bit with a smaller tip.</source>
+        <translation>Разстоянията между контурите са по-тесни от плоския връх на V-фрезата, затова вложката не би влязла в гнездото: използвайте V-фреза с по-малък връх.</translation>
+    </message>
+    <message>
         <source>Generate in Background</source>
         <translation>Генериране във фонов режим</translation>
     </message>
@@ -31812,6 +32504,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Височина над морето</translation>
     </message>
     <message>
+        <source>Height name</source>
+        <translation>Име на височината</translation>
+    </message>
+    <message>
         <source>Height of Cut</source>
         <translation>Височина на рязане</translation>
     </message>
@@ -31842,6 +32538,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Скриване на рамката на изгледа на пространството на модела</translation>
     </message>
     <message>
+        <source>Hide Named Place</source>
+        <translation>Скриване на именувано място</translation>
+    </message>
+    <message>
         <source>Hide construction geometry of finished sketches</source>
         <translation>Скриване на помощната геометрия на завършените скици</translation>
     </message>
@@ -31864,6 +32564,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Highest lift-to-drag ratio</source>
         <translation>Най-високо аеродинамично качество</translation>
+    </message>
+    <message>
+        <source>Highest pressure</source>
+        <translation>Най-високо налягане</translation>
     </message>
     <message>
         <source>Highest stress</source>
@@ -32056,6 +32760,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Номер на позицията</translation>
     </message>
     <message>
+        <source>Its 3D view is too large.</source>
+        <translation>3D изгледът му е твърде голям.</translation>
+    </message>
+    <message>
+        <source>Its 3D view was not uploaded.</source>
+        <translation>3D изгледът му не беше качен.</translation>
+    </message>
+    <message>
         <source>Its range</source>
         <translation>Диапазонът му</translation>
     </message>
@@ -32188,6 +32900,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Не са включени: течност, която се завърта преди работното колело, обратен поток при малък дебит, газ или твърди частици в течността, няколко степени, междинни лопатки, дифузьори с лопатки, силите върху вала и двигателят.</translation>
     </message>
     <message>
+        <source>Left out: noise, grilles and filters, what stands close to the inlet, a second inlet of a blower, several rotors behind each other, and blades that bend.</source>
+        <translation>Не са отчетени: шумът, решетките и филтрите, всичко близо до входа, втори вход на центробежен вентилатор, няколко ротора един зад друг и огъващи се лопатки.</translation>
+    </message>
+    <message>
         <source>Left out: the propeller&apos;s stream, the ground, landing gear and wires (give them as extra drag area), the flow where wing and fuselage meet, flutter.</source>
         <translation>Не са включени: струята на витлото, земята, колесникът и жиците (задайте ги като площ на допълнително съпротивление), потокът в мястото, където крилото се среща с фюзелажа, флатерът.</translation>
     </message>
@@ -32228,6 +32944,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Коефициент на подемна сила</translation>
     </message>
     <message>
+        <source>Lift of the aircraft</source>
+        <translation>Подемна сила на самолета</translation>
+    </message>
+    <message>
         <source>Lift-to-drag ratio</source>
         <translation>Аеродинамично качество</translation>
     </message>
@@ -32246,6 +32966,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Line Width</source>
         <translation>Ширина на линията</translation>
+    </message>
+    <message>
+        <source>Line number</source>
+        <translation>Номер на ред</translation>
     </message>
     <message>
         <source>Linear Lead-In Distance</source>
@@ -32324,6 +33048,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Стъпки на натоварване</translation>
     </message>
     <message>
+        <source>Loaded after</source>
+        <translation>Зареден след</translation>
+    </message>
+    <message>
+        <source>Loaded again</source>
+        <translation>Зареден отново</translation>
+    </message>
+    <message>
         <source>Loads and factors</source>
         <translation>Натоварвания и коефициенти</translation>
     </message>
@@ -32342,6 +33074,14 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Look at the sketch when it opens</source>
         <translation>Поглед към скицата при отваряне</translation>
+    </message>
+    <message>
+        <source>Look at this</source>
+        <translation>Прегледайте това</translation>
+    </message>
+    <message>
+        <source>Loose pieces</source>
+        <translation>Свободни парчета</translation>
     </message>
     <message>
         <source>Lowest layer adhesion safety factor</source>
@@ -32404,6 +33144,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Обработван материал</translation>
     </message>
     <message>
+        <source>Material not known</source>
+        <translation>Непознат материал</translation>
+    </message>
+    <message>
         <source>Material safety factor</source>
         <translation>Коефициент на сигурност на материала</translation>
     </message>
@@ -32430,6 +33174,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Mean stress</source>
         <translation>Средно напрежение</translation>
+    </message>
+    <message>
+        <source>Measured from</source>
+        <translation>Измерено от</translation>
     </message>
     <message>
         <source>Menu bar</source>
@@ -32572,6 +33320,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Неутрална точка, най-задна</translation>
     </message>
     <message>
+        <source>Never generated: it has no toolpath yet. Generate it.</source>
+        <translation>Не е генерирано: още няма траектория на инструмента. Генерирайте я.</translation>
+    </message>
+    <message>
         <source>New design preset</source>
         <translation>Предварителна настройка за нов модел</translation>
     </message>
@@ -32606,6 +33358,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Not checked at this speed and size. The real drag can be very different.</source>
         <translation>Не е проверено при тази скорост и размер. Действителното челно съпротивление може да е много различно.</translation>
+    </message>
+    <message>
+        <source>Not checked for a turning setup.</source>
+        <translation>Не се проверява за настройка за струг.</translation>
     </message>
     <message>
         <source>Notch factor</source>
@@ -32646,6 +33402,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Only a line of the section has a Measured of its own: an arc is a bend.</source>
         <translation>Само линия от сечението има собствено „Измерено“: дъгата е огъвка.</translation>
+    </message>
+    <message>
+        <source>Only a post of your own is exported: save the controller&apos;s post as My Post first.</source>
+        <translation>Експортира се само ваш собствен постпроцесор: първо запишете постпроцесора на управлението като мой постпроцесор.</translation>
     </message>
     <message>
         <source>Open designs in</source>
@@ -32734,6 +33494,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Outlines of an area of the V-Carve cross or overlap, so that area is left out and the others are carved: repair them with Merge Regions or Clean Up in their sketch.</source>
         <translation>Контури на област от V-гравирането се пресичат или застъпват, затова тази област е пропусната, а останалите са гравирани: поправете ги със „Сливане на области“ или „Почистване“ в скицата им.</translation>
+    </message>
+    <message>
+        <source>Outlines of the Inlay cross, overlap or share an edge, so neither half is cut: repair them with Merge Regions or Clean Up in their sketch.</source>
+        <translation>Контурите на инкрустацията се пресичат, застъпват или имат общ ръб, затова нито една от двете ѝ половини не се реже: поправете ги със „Сливане на области“ или „Почистване“ в скицата им.</translation>
     </message>
     <message>
         <source>Overlapping outlines of the picked sketch curves have outlines nested with them that could be holes or areas, so they are left out together: weld the overlapping ones into one with Merge Regions in their sketch.</source>
@@ -32878,6 +33642,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Pressure rise</source>
         <translation>Повишаване на налягането</translation>
+    </message>
+    <message>
+        <source>Pressure there</source>
+        <translation>Налягане там</translation>
     </message>
     <message>
         <source>Preview views while placing</source>
@@ -33032,6 +33800,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Преименуване на състояние на показване %1</translation>
     </message>
     <message>
+        <source>Rename Folder</source>
+        <translation>Преименуване на папка</translation>
+    </message>
+    <message>
+        <source>Rename Named Place</source>
+        <translation>Преименуване на именувано място</translation>
+    </message>
+    <message>
         <source>Renumber Inspection Balloons of %1</source>
         <translation>Преномериране на контролните номера на %1</translation>
     </message>
@@ -33072,6 +33848,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Обърнато мащабиране</translation>
     </message>
     <message>
+        <source>Reviewed program</source>
+        <translation>Прегледана програма</translation>
+    </message>
+    <message>
         <source>Reynolds number</source>
         <translation>Число на Рейнолдс</translation>
     </message>
@@ -33094,6 +33874,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Rotation speed</source>
         <translation>Скорост на въртене</translation>
+    </message>
+    <message>
+        <source>Rotation speed without a load</source>
+        <translation>Скорост на въртене без натоварване</translation>
     </message>
     <message>
         <source>Same Diameter takes the diameter of a picked hole: pick a hole&apos;s wall.</source>
@@ -33156,6 +33940,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Мощност на вала</translation>
     </message>
     <message>
+        <source>Shaft power standing</source>
+        <translation>Мощност на вала на място</translation>
+    </message>
+    <message>
+        <source>Shaft power there</source>
+        <translation>Мощност на вала там</translation>
+    </message>
+    <message>
         <source>Shaft power, W</source>
         <translation>Мощност на вала, W</translation>
     </message>
@@ -33196,6 +33988,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Показване на рамката на изгледа на пространството на модела</translation>
     </message>
     <message>
+        <source>Show Named Place</source>
+        <translation>Показване на именувано място</translation>
+    </message>
+    <message>
         <source>Show center points</source>
         <translation>Показване на централните точки</translation>
     </message>
@@ -33212,8 +34008,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Показване на точките на скицата</translation>
     </message>
     <message>
+        <source>Show splash screen at startup</source>
+        <translation>Показване на началния екран при стартиране</translation>
+    </message>
+    <message>
         <source>Show viewport size</source>
         <translation>Показване на размерите на областта на изгледа</translation>
+    </message>
+    <message>
+        <source>Showing results for “%1”</source>
+        <translation>Показани са резултатите за „%1“</translation>
     </message>
     <message>
         <source>Side Margin</source>
@@ -33304,6 +34108,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Наклон до</translation>
     </message>
     <message>
+        <source>Slot Feedrate</source>
+        <translation>Подаване в канал</translation>
+    </message>
+    <message>
+        <source>Slot Feedrate is for contours and pockets.</source>
+        <translation>„Подаване в канал“ е за контури и джобове.</translation>
+    </message>
+    <message>
         <source>Small circles</source>
         <translation>Малки окръжности</translation>
     </message>
@@ -33368,6 +34180,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Скорост на най-добро планиране</translation>
     </message>
     <message>
+        <source>Speed of the jet</source>
+        <translation>Скорост на струята</translation>
+    </message>
+    <message>
         <source>Speed of the results</source>
         <translation>Скорост на резултатите</translation>
     </message>
@@ -33424,6 +34240,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Начална температура</translation>
     </message>
     <message>
+        <source>Starting torque</source>
+        <translation>Пусков въртящ момент</translation>
+    </message>
+    <message>
         <source>Steady-state thermal analysis</source>
         <translation>Установен топлинен анализ</translation>
     </message>
@@ -33472,6 +34292,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Отместване на заготовката</translation>
     </message>
     <message>
+        <source>Stock and work zero</source>
+        <translation>Заготовка и работна нула</translation>
+    </message>
+    <message>
         <source>Stock to Leave</source>
         <translation>Припуск за следваща обработка</translation>
     </message>
@@ -33506,6 +34330,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Surface Bodies</source>
         <translation>Повърхнинни тела</translation>
+    </message>
+    <message>
+        <source>Surface Gap</source>
+        <translation>Хлабина на повърхността</translation>
     </message>
     <message>
         <source>Surface Speed</source>
@@ -33652,6 +34480,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>„Прибавка за огъване“ трябва да е нула или повече.</translation>
     </message>
     <message>
+        <source>The Angle must be a number.</source>
+        <translation>„Ъгъл“ трябва да е число.</translation>
+    </message>
+    <message>
         <source>The Axial (floor) Stock to Leave leaves nothing to cut: it reaches the top.</source>
         <translation>Осевият припуск по дъното достига горната граница и не оставя материал за обработка.</translation>
     </message>
@@ -33696,12 +34528,36 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Стената на %1</translation>
     </message>
     <message>
+        <source>The Fade In</source>
+        <translation>Плавното начало</translation>
+    </message>
+    <message>
+        <source>The Fade Out</source>
+        <translation>Плавният край</translation>
+    </message>
+    <message>
         <source>The Gap Tolerance is from 0 to 10 mm.</source>
         <translation>„Допуск за междини“ е от 0 до 10 mm.</translation>
     </message>
     <message>
         <source>The Helical Ramp Diameter must be more than 0.</source>
         <translation>Диаметърът на спиралната рампа трябва да е над 0.</translation>
+    </message>
+    <message>
+        <source>The Inlay goes through the stock: use a thicker stock, or a smaller Pocket Depth.</source>
+        <translation>Инкрустацията минава през заготовката: използвайте по-дебела заготовка или по-малка дълбочина на гнездото.</translation>
+    </message>
+    <message>
+        <source>The Inlay has no closed outlines to cut.</source>
+        <translation>Инкрустацията няма затворени контури за рязане.</translation>
+    </message>
+    <message>
+        <source>The Inlay has no closed outlines to cut: pick faces, sketch profiles, sketch curves or a text.</source>
+        <translation>Инкрустацията няма затворени контури за рязане: посочете стени, профили или криви от скица или текст.</translation>
+    </message>
+    <message>
+        <source>The Inlay&apos;s outlines are too fine for the end mill&apos;s radius: choose a smaller one.</source>
+        <translation>Контурите на инкрустацията са твърде фини за радиуса на палцовата фреза: изберете по-малка.</translation>
     </message>
     <message>
         <source>The Insert Tip Radius must be zero or more.</source>
@@ -33714,6 +34570,22 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The Maximum Ramp Stepdown must be more than 0.</source>
         <translation>Максималната стъпка по дълбочина при врязване под наклон трябва да е над 0.</translation>
+    </message>
+    <message>
+        <source>The Min Cut Depth must not be more than the Max Cut Depth.</source>
+        <translation>„Мин. дълбочина на рязане“ не трябва да е по-голяма от „Макс. дълбочина на рязане“.</translation>
+    </message>
+    <message>
+        <source>The Min Cut Length must not be more than the Max Cut Length.</source>
+        <translation>„Мин. дължина на рязане“ не трябва да е по-голяма от „Макс. дължина на рязане“.</translation>
+    </message>
+    <message>
+        <source>The Min and Max Cut Depth must be more than 0.</source>
+        <translation>Минималната и максималната дълбочина на рязане трябва да са над 0.</translation>
+    </message>
+    <message>
+        <source>The Min and Max Cut Length must be more than 0.</source>
+        <translation>Минималната и максималната дължина на рязане трябва да са над 0.</translation>
     </message>
     <message>
         <source>The Minimum Cutting Radius must be zero or more.</source>
@@ -33766,6 +34638,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The Stock Offset must be zero or more.</source>
         <translation>Отместването на заготовката трябва да е нула или повече.</translation>
+    </message>
+    <message>
+        <source>The Surface Gap must be more than 0.</source>
+        <translation>„Хлабина на повърхността“ трябва да е над 0.</translation>
     </message>
     <message>
         <source>The V-Carve has no closed outlines to carve: pick faces, sketch profiles, sketch curves or a text.</source>
@@ -33924,16 +34800,32 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>По-големият инструмент липсва от библиотеката с инструменти на машината.</translation>
     </message>
     <message>
+        <source>The blades are cambered the wrong way for this wind: they bulge toward it, as a propeller&apos;s do that the wind drives. A wind turbine&apos;s blades bulge away from the wind and give more power.</source>
+        <translation>Лопатите са извити в грешна посока за този вятър: изпъкнали са към него, както при витло, което вятърът задвижва. Лопатите на вятърна турбина са изпъкнали по посока на вятъра и дават повече мощност.</translation>
+    </message>
+    <message>
+        <source>The blades are curved forward: such wheels were compared with no measured fan.</source>
+        <translation>Лопатките са извити напред: такива работни колела не са сравнявани с измерен вентилатор.</translation>
+    </message>
+    <message>
         <source>The blades are taken as rigid: they do not bend or twist under their load.</source>
         <translation>Лопатите се приемат за корави: не се огъват и не се усукват под натоварването си.</translation>
     </message>
     <message>
+        <source>The blades stand straight out and there is no spiral housing: nothing tells which way the wheel turns.</source>
+        <translation>Лопатките стоят право навън и няма спирален корпус: нищо не показва накъде се върти работното колело.</translation>
+    </message>
+    <message>
         <source>The blades stand straight out at the inlet and tell no direction of rotation.</source>
-        <translation>Лопатките са прави при входа и изхода и не показват посока на въртене.</translation>
+        <translation>Лопатките са прави при входа и не показват посока на въртене.</translation>
     </message>
     <message>
         <source>The blades&apos; inlet edge runs from %1 to %2 mm in diameter; its mean is used.</source>
         <translation>Входният ръб на лопатките е с диаметър от %1 до %2 mm; използва се средната му стойност.</translation>
+    </message>
+    <message>
+        <source>The blades&apos; rear edge is thick. The edge nearer the thickest part of the blades is taken as the front one: check which way the fan turns.</source>
+        <translation>Задният ръб на лопатките е дебел. За преден се приема ръбът, който е по-близо до най-дебелата част на лопатките: проверете накъде се върти вентилаторът.</translation>
     </message>
     <message>
         <source>The bodies cannot be cut through the spindle axis.</source>
@@ -34356,6 +35248,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Операцията за пробиване няма отвори. Посочете точки, ръбове или стени на отвори.</translation>
     </message>
     <message>
+        <source>The duct is not one of the study&apos;s bodies: a plain one with a rounded inlet is taken.</source>
+        <translation>Каналът не е сред телата на изследването: приема се обикновен канал със закръглен вход.</translation>
+    </message>
+    <message>
         <source>The dwell must be zero or more seconds.</source>
         <translation>Продължителността на паузата в секунди трябва да бъде нула или по-голяма.</translation>
     </message>
@@ -34600,6 +35496,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>По плоското дъно остават гребени с височина до %1 mm между проходите на V-фрезата: обработете го с палцова фреза („Изфрезоване за V-гравиране“ преди V-гравирането) или използвайте V-фреза с плосък връх, широк колкото „Странична стъпка по плоското дъно“.</translation>
     </message>
     <message>
+        <source>The flat floor is left with ridges up to %1 mm high, more than the %2 of %3 mm: set a smaller Flat Stepover.</source>
+        <translation>По плоското дъно остават гребени до %1 mm, повече от %2 от %3 mm: задайте по-малка „Странична стъпка по плоското дъно“.</translation>
+    </message>
+    <message>
         <source>The folded sheet could not be built along this bend line.</source>
         <translation>Сгънатият лист не можа да се изгради по тази линия на огъване.</translation>
     </message>
@@ -34784,6 +35684,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Стругът %1 приема само стругарски инструменти.</translation>
     </message>
     <message>
+        <source>The lathe %1 takes no maximum Z feed or Z acceleration.</source>
+        <translation>Стругът %1 не приема максимално подаване по Z или ускорение по Z.</translation>
+    </message>
+    <message>
         <source>The lathe has no sub-spindle to turn the part&apos;s back.</source>
         <translation>Стругът няма втори шпиндел за струговане на задната страна на детайла.</translation>
     </message>
@@ -34924,8 +35828,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Машината %1 допуска само фрезови инструменти.</translation>
     </message>
     <message>
+        <source>The machine %1&apos;s Z acceleration must be above zero.</source>
+        <translation>Ускорението по Z на машината %1 трябва да е над нула.</translation>
+    </message>
+    <message>
         <source>The machine %1&apos;s feeds must be above zero.</source>
         <translation>Подаванията на машината %1 трябва да са над нулата.</translation>
+    </message>
+    <message>
+        <source>The machine %1&apos;s maximum Z feed must be above zero.</source>
+        <translation>Максималното подаване по Z на машината %1 трябва да е над нула.</translation>
     </message>
     <message>
         <source>The machine %1&apos;s spindle speeds must run from a minimum up to a maximum.</source>
@@ -34966,6 +35878,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The machine&apos;s library machine is not there to update from.</source>
         <translation>Библиотечната машина на машината я няма, за да се обнови от нея.</translation>
+    </message>
+    <message>
+        <source>The machine&apos;s maximum Z feed must be more than zero.</source>
+        <translation>Максималното подаване по Z на машината трябва да е над нула.</translation>
     </message>
     <message>
         <source>The machine&apos;s park position is not written: Estlcam has no machine coordinates.</source>
@@ -35140,6 +36056,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Операцията не е „Изфрезоване за V-гравиране“.</translation>
     </message>
     <message>
+        <source>The operation is not a V-Carve or an Inlay.</source>
+        <translation>Операцията не е V-гравиране или инкрустация.</translation>
+    </message>
+    <message>
+        <source>The operation is not an Inlay.</source>
+        <translation>Операцията не е инкрустация.</translation>
+    </message>
+    <message>
         <source>The operation needs a flat or bull nose end mill; this tool&apos;s end is not flat.</source>
         <translation>Операцията изисква палцова фреза с плоско чело или със закръглени ъгли. Челото на този инструмент не е плоско.</translation>
     </message>
@@ -35172,6 +36096,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Операцията, по която се определя остатъчната обработка, е изтрита. Изберете друга.</translation>
     </message>
     <message>
+        <source>The operation&apos;s Top</source>
+        <translation>Горната граница на операцията</translation>
+    </message>
+    <message>
         <source>The operation&apos;s bodies have no surfaces to machine.</source>
         <translation>Телата в операцията нямат повърхнини за обработка.</translation>
     </message>
@@ -35196,12 +36124,20 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Инструментът на операцията се различава от фрезера на операцията за обработка на ръб. Изберете фрезер със същия профил и размери.</translation>
     </message>
     <message>
+        <source>The operation&apos;s value must be more than zero.</source>
+        <translation>Стойността на операцията трябва да е над нула.</translation>
+    </message>
+    <message>
         <source>The operation&apos;s values cannot be read.</source>
         <translation>Стойностите на операцията не могат да се прочетат.</translation>
     </message>
     <message>
         <source>The operations cut Router Edges of the design they were copied in: there is nothing to paste here.</source>
         <translation>Операциите обработват „Фрезоване по ръб“ от модела, в който са копирани: тук няма какво да се постави.</translation>
+    </message>
+    <message>
+        <source>The operations that run before a program are others of its setup than its own.</source>
+        <translation>Операциите, които се изпълняват преди дадена програма, са други операции от нейната настройка, а не нейните собствени.</translation>
     </message>
     <message>
         <source>The organization&apos;s profile locks a setting of it.</source>
@@ -35218,6 +36154,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The outline round the edge meets another outline at a corner: pick its edges one by one.</source>
         <translation>Контурът около ръба се среща с друг контур в ъгъл. Изберете ръбовете му един по един.</translation>
+    </message>
+    <message>
+        <source>The outlines of an inlay piece lie at different heights: set its Top.</source>
+        <translation>Контурите на вложката лежат на различни височини: задайте „Горна граница“.</translation>
     </message>
     <message>
         <source>The page size is not valid.</source>
@@ -35408,8 +36348,32 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Потребителският постпроцесор, който машината използва, е за струговане. Фрезовата машина изисква постпроцесор за фрезоване.</translation>
     </message>
     <message>
+        <source>The post taps rigid with G33.1 but has lines for rigid tapping: clear its lines or turn G33.1 off.</source>
+        <translation>Постпроцесорът нарязва резба твърдо с G33.1, но има редове за твърдо нарязване: изчистете тези редове или изключете G33.1.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s %1 does not name %2: without it the hole would be cut wrong.</source>
+        <translation>В „%1“ на постпроцесора липсва %2: без него отворът би бил изработен погрешно.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s %1 has G80, G98 or G99, which MitCad writes itself around a modal cycle: take it out.</source>
+        <translation>В „%1“ на постпроцесора има G80, G98 или G99, които MitCad сам записва около модален цикъл: премахнете ги.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s %1 has an empty line, a comment or a tape mark: write only its code.</source>
+        <translation>В „%1“ на постпроцесора има празен ред, коментар или знак за лента: запишете само кода му.</translation>
+    </message>
+    <message>
         <source>The post&apos;s %1 has more than %2 lines.</source>
         <translation>%1 на постпроцесора съдържа повече от %2 реда.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s %1 has more than two lines: the cycle, and what each later hole of a modal cycle writes.</source>
+        <translation>В „%1“ на постпроцесора има повече от два реда: цикълът и това, което се записва за всеки следващ отвор на модален цикъл.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s dwell limits must run from the shortest to the longest, in seconds.</source>
+        <translation>Границите за изчакване на постпроцесора трябва да са от най-краткото до най-дългото, в секунди.</translation>
     </message>
     <message>
         <source>The post&apos;s file extension is 1 to 8 letters or digits, without the dot.</source>
@@ -35454,6 +36418,14 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The posted program is not the program being checked.</source>
         <translation>Генерираната от постпроцесора програма се различава от проверяваната.</translation>
+    </message>
+    <message>
+        <source>The power is the one at the shaft. The motor and its bearings take more.</source>
+        <translation>Мощността е тази на вала. Двигателят и лагерите му консумират повече.</translation>
+    </message>
+    <message>
+        <source>The power is the rotor&apos;s at its shaft. A generator, a gearbox and the bearings take their part of it.</source>
+        <translation>Мощността е тази на ротора на вала му. Генераторът, редукторът и лагерите отнемат част от нея.</translation>
     </message>
     <message>
         <source>The printer chosen is not sent: Cura prints with the printer chosen in Cura.</source>
@@ -35592,6 +36564,18 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Височината на оттегляне не трябва да е под горната граница.</translation>
     </message>
     <message>
+        <source>The return to X0 Y0</source>
+        <translation>Връщането до X0 Y0</translation>
+    </message>
+    <message>
+        <source>The return to X0 Y0 was not checked against the machine&apos;s travel and keep-out zones: set the work zero&apos;s machine position in the setup to check it.</source>
+        <translation>Връщането до X0 Y0 не е проверено спрямо хода и забранените зони на машината: за да се провери, задайте в настройката машинната позиция на работната нула.</translation>
+    </message>
+    <message>
+        <source>The ring at the blade tips is calculated by laws for smooth gaps and was compared with no measured fan.</source>
+        <translation>Пръстенът при върховете на лопатките се изчислява по закони за гладки процепи и не е сравняван с измерен вентилатор.</translation>
+    </message>
+    <message>
         <source>The roll</source>
         <translation>Кренът</translation>
     </message>
@@ -35656,8 +36640,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Настройката обработва друг материал, а не собствения на детайла:</translation>
     </message>
     <message>
+        <source>The setup has no active operation.</source>
+        <translation>Настройката няма активна операция.</translation>
+    </message>
+    <message>
         <source>The setup has no bodies to machine.</source>
         <translation>Настройката няма тела за обработка.</translation>
+    </message>
+    <message>
+        <source>The setup has no bodies to machine: choose Fixed size stock to machine sketch curves alone.</source>
+        <translation>Настройката няма тела за обработка: изберете „Фиксиран размер“ за заготовката, за да обработвате само криви от скица.</translation>
     </message>
     <message>
         <source>The setup has no bodies to turn.</source>
@@ -35824,6 +36816,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Страничната стъпка трябва да е над нулата.</translation>
     </message>
     <message>
+        <source>The stepover must not be more than the diameter of the tool&apos;s ball tip, %1 mm: wider passes leave ridges between them.</source>
+        <translation>Страничната стъпка не трябва да е по-голяма от диаметъра на сферичния връх на инструмента, %1 mm: по-раздалечените проходи оставят гребени помежду си.</translation>
+    </message>
+    <message>
         <source>The stepover must not be more than the flat of the tool&apos;s end, %1 mm (its diameter less twice its corner radius): wider passes leave ridges on the floor between them.</source>
         <translation>Страничната стъпка не трябва да надхвърля плоската част на челото на инструмента, %1 mm (диаметърът минус два пъти радиуса на закръгляне). По-широки проходи оставят ръбове по дъното между тях.</translation>
     </message>
@@ -35958,6 +36954,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The surface lies %1 to %2 mm from the mesh</source>
         <translation>Повърхнината е на разстояние от %1 до %2 mm от мрежата</translation>
+    </message>
+    <message>
+        <source>The surface under a picked curve is steeper than 45 degrees: a stroke is not cut there.</source>
+        <translation>Повърхността под посочена крива е по-стръмна от 45 градуса: там не се реже движение.</translation>
     </message>
     <message>
         <source>The swing from side to side</source>
@@ -36132,12 +37132,24 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Позицията в револверната глава и номерът на корекцията на инструмента трябва да са от 1 до 99, за да са съвместими с командата за смяна на инструмент на постпроцесора.</translation>
     </message>
     <message>
+        <source>The toolpath is up to date.</source>
+        <translation>Траекторията на инструмента е актуална.</translation>
+    </message>
+    <message>
         <source>The toolpath of %1 has a move that is not valid.</source>
         <translation>Траекторията на инструмента за %1 съдържа невалидно движение.</translation>
     </message>
     <message>
         <source>The toolpath of %1 must start with a rapid.</source>
         <translation>Траекторията на инструмента за %1 трябва да започва с бърз ход.</translation>
+    </message>
+    <message>
+        <source>The toolpaths</source>
+        <translation>Траекториите на инструмента</translation>
+    </message>
+    <message>
+        <source>The toolpaths and the return to X0 Y0 together are longer than the machine&apos;s travel: put the work zero nearer to the toolpaths.</source>
+        <translation>Траекториите на инструмента заедно с връщането до X0 Y0 са по-дълги от хода на машината: преместете работната нула по-близо до траекториите.</translation>
     </message>
     <message>
         <source>The tools remove no material from one of the target bodies, so it is unchanged.</source>
@@ -36260,6 +37272,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Отместването на работната нула трябва да е едно от G54 до G59.</translation>
     </message>
     <message>
+        <source>The work zero</source>
+        <translation>Работната нула</translation>
+    </message>
+    <message>
         <source>The work zero&apos;s machine position must be numbers.</source>
         <translation>Посочете числови машинни координати за работната нула.</translation>
     </message>
@@ -36334,6 +37350,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Thin Extrude follows a planar face; the selected face is not planar</source>
         <translation>„Тънкостенно екструдиране“ следва равнинна стена. Избраната стена не е равнинна.</translation>
+    </message>
+    <message>
+        <source>Thin dashed lines are rapids, thick dotted lines and rings are plunges, solid lines are cuts.</source>
+        <translation>Тънките прекъснати линии са бързи ходове, дебелите пунктирни линии и окръжности са врязвания, а плътните линии са рязане.</translation>
     </message>
     <message>
         <source>Thin walls</source>
@@ -36452,6 +37472,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Тази програма</translation>
     </message>
     <message>
+        <source>This program is kept while the design stays open. Run Sanity Check again after Post Process to compare the saved file with it.</source>
+        <translation>Тази програма се пази, докато моделът е отворен. След „Постобработка“ стартирайте отново „Проверка за изправност“, за да сравните записания файл с нея.</translation>
+    </message>
+    <message>
+        <source>This program is not kept to compare the saved file with, because the toolpaths or the program did not pass.</source>
+        <translation>Тази програма не се пази за сравнение със записания файл, защото траекториите на инструмента или програмата не преминаха проверката.</translation>
+    </message>
+    <message>
         <source>This remote does not accept MitCad&apos;s lock references</source>
         <translation>Това отдалечено хранилище не приема референциите за заключване на MitCad</translation>
     </message>
@@ -36476,8 +37504,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Това изисква %1 kW, повече от %2 % от %3 kW на шпиндела: първо пробийте по-малък отвор.</translation>
     </message>
     <message>
+        <source>This takes the stock to be held from its sides only.</source>
+        <translation>Приема се, че заготовката се държи само отстрани.</translation>
+    </message>
+    <message>
         <source>This tap needs %1 mm/min, more than the machine&apos;s fastest feed.</source>
         <translation>Този метчик изисква %1 mm/min, повече от най-бързото подаване на машината.</translation>
+    </message>
+    <message>
+        <source>This tap needs %1 mm/min, more than the machine&apos;s maximum Z feed.</source>
+        <translation>Този метчик изисква %1 mm/min, повече от максималното подаване по Z на машината.</translation>
     </message>
     <message>
         <source>This tap should run at %1 rpm, under the machine&apos;s slowest speed, %2 rpm.</source>
@@ -36550,6 +37586,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Timeline hidden</source>
         <translation>Хронологията е скрита</translation>
+    </message>
+    <message>
+        <source>Times New Roman</source>
+        <translation>Times New Roman</translation>
     </message>
     <message>
         <source>Timing steps[%1] %2: %3 ms
@@ -36646,6 +37686,26 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Инструмент %1 в %2 се различава от предходния. Задайте му отделен номер.</translation>
     </message>
     <message>
+        <source>Tool %1 is a face mill, and between its rows it would go through the stock: set the Retract Height above the stock&apos;s top.</source>
+        <translation>Инструментът %1 е челен фрезер и между редовете си би минал през заготовката: задайте „Височина на оттегляне“ над горната страна на заготовката.</translation>
+    </message>
+    <message>
+        <source>Tool %1 is a face mill, which does not cut at its center: it would come down into the stock of another copy of the toolpath pattern. Space the copies farther apart, or choose a flat or bull nose end mill.</source>
+        <translation>Инструментът %1 е челен фрезер, който не реже в центъра си: би слязъл в заготовката на друго копие от шаблона на траекторията. Раздалечете копията или изберете плоска палцова фреза или фреза със закръглени ъгли.</translation>
+    </message>
+    <message>
+        <source>Tool %1 is a face mill, which does not cut at its center: it would come down into the stock. Clear Area to face the whole stock, pick an Area that reaches the stock&apos;s edges, or choose a flat or bull nose end mill.</source>
+        <translation>Инструментът %1 е челен фрезер, който не реже в центъра си: би слязъл в заготовката. Премахнете областта, за да се обработи цялата заготовка, посочете област, която стига до ръбовете ѝ, или изберете плоска палцова фреза или фреза със закръглени ъгли.</translation>
+    </message>
+    <message>
+        <source>Tool %1 is a face mill, which does not cut at its center: round the spindle axis it has no way down clear of the stock. Choose a flat or bull nose end mill.</source>
+        <translation>Инструментът %1 е челен фрезер, който не реже в центъра си: около оста на шпиндела няма път надолу извън заготовката. Изберете плоска палцова фреза или фреза със закръглени ъгли.</translation>
+    </message>
+    <message>
+        <source>Tool %1 is a face mill: only a Facing cuts with it (it does not cut at its center).</source>
+        <translation>Инструментът %1 е челен фрезер: с него реже само „Челно фрезоване“ (в центъра си не реже).</translation>
+    </message>
+    <message>
         <source>Tool %1 is a lathe tool, not a milling tool.</source>
         <translation>Инструмент %1 е предназначен за струговане. Изберете инструмент за фрезоване.</translation>
     </message>
@@ -36692,10 +37752,6 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Tool %1 is a tap: only a drilling taps with it (Cycle Type Tapping).</source>
         <translation>Инструмент %1 е метчик: с него нарязва резба само пробиване („Тип на цикъла“ „Нарязване на резба“).</translation>
-    </message>
-    <message>
-        <source>Tool %1 is a tapered mill with a ball tip: the milling operations do not use those yet.</source>
-        <translation>Инструмент %1 е конусен фрезер със сферичен връх: фрезовите операции още не ги използват.</translation>
     </message>
     <message>
         <source>Tool %1 is a thread mill: only Thread Milling cuts with it.</source>
@@ -36788,6 +37844,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Tool %1&apos;s back angle must be from 0 to 90 degrees.</source>
         <translation>Задният ъгъл на инструмент %1 трябва да е от 0 до 90 градуса.</translation>
+    </message>
+    <message>
+        <source>Tool %1&apos;s ball tip needs a diameter, no larger than the tool&apos;s and its shank&apos;s.</source>
+        <translation>Сферичният връх на инструмента %1 се нуждае от диаметър, не по-голям от този на инструмента и на опашката му.</translation>
     </message>
     <message>
         <source>Tool %1&apos;s bar needs a diameter above zero.</source>
@@ -36974,12 +38034,20 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Държач на инструмента</translation>
     </message>
     <message>
+        <source>Tool loaded</source>
+        <translation>Зареден инструмент</translation>
+    </message>
+    <message>
         <source>Tool number</source>
         <translation>Номер на инструмента</translation>
     </message>
     <message>
         <source>Tool stick-out</source>
         <translation>Излет на инструмента</translation>
+    </message>
+    <message>
+        <source>Tool used</source>
+        <translation>Използван инструмент</translation>
     </message>
     <message>
         <source>Toolbar and menu changes</source>
@@ -36996,6 +38064,14 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Toolbars and commands</source>
         <translation>Ленти с инструменти и команди</translation>
+    </message>
+    <message>
+        <source>Toolpath from above</source>
+        <translation>Траектория на инструмента, изглед отгоре</translation>
+    </message>
+    <message>
+        <source>Toolpath from the front</source>
+        <translation>Траектория на инструмента, изглед отпред</translation>
     </message>
     <message>
         <source>Toolpath pattern</source>
@@ -37330,6 +38406,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Два инструмента на %1 са в една група: машината държи инструмент само веднъж.</translation>
     </message>
     <message>
+        <source>TwoTrees TTC6050 GRBL_ESP32</source>
+        <translation>TwoTrees TTC6050 GRBL_ESP32</translation>
+    </message>
+    <message>
         <source>Type Mark</source>
         <translation>Означение на типа</translation>
     </message>
@@ -37472,6 +38552,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Uploading saved version %1 of %2</source>
         <translation>Качване на записаната версия %1 на %2</translation>
+    </message>
+    <message>
+        <source>Uploading the 3D views</source>
+        <translation>Качване на 3D изгледите</translation>
     </message>
     <message>
         <source>Use %1 in Print Settings</source>
@@ -37720,6 +38804,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Вода при %1 °C</translation>
     </message>
     <message>
+        <source>Water in the coolant swells wood and raises its grain. Cut it dry or with an air blast.</source>
+        <translation>Водата в охлаждащата течност кара дървото да набъбва и повдига влакната му. Режете го сухо или с въздушна струя.</translation>
+    </message>
+    <message>
         <source>Waterline Finishing</source>
         <translation>Довършване по хоризонтални нива</translation>
     </message>
@@ -37756,12 +38844,24 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Какво се движи</translation>
     </message>
     <message>
+        <source>What the vanes or struts behind the rotor win back was compared with no measured fan.</source>
+        <translation>Това, което лопатките или спиците зад ротора възстановяват, не е сравнявано с измерен вентилатор.</translation>
+    </message>
+    <message>
+        <source>What was found</source>
+        <translation>Какво беше намерено</translation>
+    </message>
+    <message>
         <source>Wheel Joint</source>
         <translation>Съединение на червячното колело</translation>
     </message>
     <message>
         <source>Where new designs are saved</source>
         <translation>Място за запазване на новите модели</translation>
+    </message>
+    <message>
+        <source>Where the blades stall, as in strong wind at a held rotation speed, the power comes out far too high: against a measured rotor of 10 m by up to 65 %, and by 33 % shortly before the stall.</source>
+        <translation>Там, където потокът по лопатите се откъсва (срив), както при силен вятър и задържана скорост на въртене, мощността излиза много по-висока: спрямо измерен ротор от 10 m с до 65 %, а малко преди срива с 33 %.</translation>
     </message>
     <message>
         <source>Where the sub-spindle waits must be a machine Z of its jaws&apos; face.</source>
@@ -37830,6 +38930,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>With the work zero at the back of the part, a setup without bodies has no part to turn: put the work zero at the front of the part or of the stock.</source>
         <translation>При работна нула на задната страна на детайла настройката без тела няма детайл за струговане. Поставете работната нула на предната страна на детайла или на заготовката.</translation>
+    </message>
+    <message>
+        <source>With this Max Overlap the strokes hardly get on along their row: lower it, or raise the Min Cut Length.</source>
+        <translation>С това „Макс. застъпване“ движенията почти не напредват по реда си: намалете го или увеличете „Мин. дължина на рязане“.</translation>
     </message>
     <message>
         <source>Within %1 mm of the axis the blades have no airfoil section and are left out.</source>
@@ -38514,6 +39618,18 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>файл за 3D изглед с анимации или скелетна деформация не се обединява</translation>
     </message>
     <message>
+        <source>a 3D view is for “%1”, which is no component of the library</source>
+        <translation>3D изгледът е за „%1“, а в библиотеката няма такъв компонент</translation>
+    </message>
+    <message>
+        <source>a 3D view needs its &quot;file&quot;, or the &quot;error&quot; that left it out</source>
+        <translation>3D изгледът се нуждае от своя &quot;file&quot; или от &quot;error&quot;, заради която е пропуснат</translation>
+    </message>
+    <message>
+        <source>a 3D view&apos;s file needs an absolute path</source>
+        <translation>файлът на 3D изгледа се нуждае от абсолютен път</translation>
+    </message>
+    <message>
         <source>a 6-series or 6A-series NACA code ends in three digits, the design lift in tenths and the thickness in percent, such as 63-212 or 63A409</source>
         <translation>код NACA от серия 6 или 6A завършва с три цифри: проектната подемна сила в десети и дебелината в проценти, например 63-212 или 63A409</translation>
     </message>
@@ -38676,6 +39792,18 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a NURBS surface whose knots are not valid</source>
         <translation>NURBS повърхнина с невалидни възли</translation>
+    </message>
+    <message>
+        <source>a Named Place</source>
+        <translation>именувано място</translation>
+    </message>
+    <message>
+        <source>a Named Place is a face, an edge, a vertex or a point</source>
+        <translation>именуваното място е стена, ръб, връх или точка</translation>
+    </message>
+    <message>
+        <source>a Notebook is read from a folder</source>
+        <translation>бележникът се чете от папка</translation>
     </message>
     <message>
         <source>a PLY property comes before its element</source>
@@ -39214,6 +40342,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>формата на блока не е текст</translation>
     </message>
     <message>
+        <source>a blower needs a wheel</source>
+        <translation>центробежният вентилатор се нуждае от работно колело</translation>
+    </message>
+    <message>
+        <source>a blower&apos;s wheel has no blade stations</source>
+        <translation>работното колело на центробежен вентилатор няма сечения на лопатките</translation>
+    </message>
+    <message>
         <source>a body (from %1) belongs to %2, not to %3 where the transfer takes it from</source>
         <translation>Тяло (от %1) принадлежи на %2, а не на %3, откъдето го взема прехвърлянето</translation>
     </message>
@@ -39504,6 +40640,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a body is not placed in the design</source>
         <translation>тяло не е поставено в модела</translation>
+    </message>
+    <message>
+        <source>a body is now another piece of what %1 split it into (area %2 → %3 mm², center moved %4 mm)</source>
+        <translation>тяло вече е друга част от онова, на което %1 го раздели (площ %2 → %3 mm², центърът е преместен с %4 mm)</translation>
     </message>
     <message>
         <source>a body is now another piece of what %1 split it into (volume %2 → %3 mm³, center moved %4 mm)</source>
@@ -39870,8 +41010,8 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>релефна карта</translation>
     </message>
     <message>
-        <source>a bump or normal map</source>
-        <translation>карта на релефа или нормалите</translation>
+        <source>a bump or normal map is not held</source>
+        <translation>карта на релефа или на нормалите не се запазва</translation>
     </message>
     <message>
         <source>a cabinet has at most %1 drawers</source>
@@ -40364,6 +41504,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a component&apos;s color is one of the palette&apos;s %1, 0 to %2</source>
         <translation>цветът на компонента е един от %1 цвята в палитрата, от 0 до %2</translation>
+    </message>
+    <message>
+        <source>a component&apos;s design cannot be read</source>
+        <translation>моделът на компонент не може да бъде прочетен</translation>
     </message>
     <message>
         <source>a component&apos;s origin datum is fixed where its placement puts it now</source>
@@ -41194,6 +42338,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>извита част от траекторията по ръбове е твърде къса за огъвките в краищата ѝ: намалете напречния радиус на огъване или профила на фланеца или удължете кривата</translation>
     </message>
     <message>
+        <source>a curved plate&apos;s trailing edge is as thick as the plate, and the airfoils&apos; is sharp: choose a custom trailing edge for the propeller</source>
+        <translation>изходящият ръб на извитата пластина е дебел колкото самата пластина, а този на аеродинамичните профили е остър: изберете собствен изходящ ръб за витлото</translation>
+    </message>
+    <message>
         <source>a custom mullion without its profile</source>
         <translation>потребителски елемент на окачена фасада без профил</translation>
     </message>
@@ -41774,6 +42922,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>направлението, едната страна или обръщането се взема предвид само когато криви на скица се проектират върху стени или тела</translation>
     </message>
     <message>
+        <source>a display size is a number of millimeters or [width, height]</source>
+        <translation>размерът на показване е число в милиметри или [ширина, височина]</translation>
+    </message>
+    <message>
         <source>a display state %1 exists</source>
         <translation>състояние на показване %1 вече съществува</translation>
     </message>
@@ -42152,6 +43304,14 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a face it offsets is neither flat nor round: not translated yet</source>
         <translation>стена, която отмества, не е нито равнинна, нито кръгла: още не се преобразува</translation>
+    </message>
+    <message>
+        <source>a face its profile selects was not found on the bodies built here</source>
+        <translation>стена, избрана от профила му, не беше намерена върху построените тук тела</translation>
+    </message>
+    <message>
+        <source>a face its profile selects was not found: no state stored in the file holds it, and no face built here is the one its name gives</source>
+        <translation>стена, избрана от профила му, не беше намерена: няма я в никое състояние, запазено във файла, и никоя построена тук стена не е тази, която името ѝ посочва</translation>
     </message>
     <message>
         <source>a face joined by a bend: its bend part lists %1 items of the face&apos;s own plate, not decoded yet</source>
@@ -42560,6 +43720,14 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a family file: its metadata only; its forms and parameters are not imported yet</source>
         <translation>файл на семейство: импортират се само метаданните му. Формулярите и параметрите му още не се импортират</translation>
+    </message>
+    <message>
+        <source>a fan begins with a size from %1 to %2 mm</source>
+        <translation>вентилаторът започва с размер от %1 до %2 mm</translation>
+    </message>
+    <message>
+        <source>a fan makes bodies of its own, a new component of them at most: combine them with others afterwards</source>
+        <translation>вентилаторът създава собствени тела, най-много в свой нов компонент: обединете ги с други тела след това</translation>
     </message>
     <message>
         <source>a fastener names its library and component</source>
@@ -43064,6 +44232,14 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a folder cannot go into itself</source>
         <translation>папка не може да се вложи в себе си</translation>
+    </message>
+    <message>
+        <source>a folder has a name of its own</source>
+        <translation>папката има собствено име</translation>
+    </message>
+    <message>
+        <source>a folder needs a name</source>
+        <translation>папката се нуждае от име</translation>
     </message>
     <message>
         <source>a folder of designs (not a project)</source>
@@ -44086,6 +45262,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>дължината трябва да е крайна и по-голяма от дължината на най-късата линия</translation>
     </message>
     <message>
+        <source>a length of a line with an extension needs the axis that the line is kept along</source>
+        <translation>дължината на линия с удължение се нуждае от оста, по която линията се задържа</translation>
+    </message>
+    <message>
         <source>a level its record names</source>
         <translation>ниво, посочено в записа му</translation>
     </message>
@@ -44376,6 +45556,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a linked copy of the bodies of %1 where the assembly shows them</source>
         <translation>свързано копие на телата на %1 в позициите им в сглобената единица</translation>
+    </message>
+    <message>
+        <source>a linked curve: %1</source>
+        <translation>свързана крива: %1</translation>
     </message>
     <message>
         <source>a linked view&apos;s scale is a ratio or a number, or its own drawing&apos;s (&quot;parent&quot;)</source>
@@ -44742,6 +45926,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>диаграмата на прът няма разрез: покажете преместване или напрежение, за да разрежете резултатите</translation>
     </message>
     <message>
+        <source>a member&apos;s end cut to the shape of the members it meets, which the import does not make yet: use Cope in Ends</source>
+        <translation>край на елемент, изрязан по формата на елементите, с които се среща, какъвто импортирането още не създава: използвайте „Профилен изрез“ в „Краища“</translation>
+    </message>
+    <message>
         <source>a mesh body is matched by all its triangles: pick no faces of it</source>
         <translation>мрежовото тяло се съпоставя по всички свои триъгълници. Не избирайте негови стени</translation>
     </message>
@@ -44854,6 +46042,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>мрежа във форма %1, която четецът не разпознава</translation>
     </message>
     <message>
+        <source>a mesh of other faces than the body&apos;s</source>
+        <translation>мрежа на други стени, а не на стените на тялото</translation>
+    </message>
+    <message>
         <source>a mesh that is not in the file is left out</source>
         <translation>мрежа, която липсва във файла, е пропусната</translation>
     </message>
@@ -44916,6 +46108,18 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a midpoint of a line, an arc or an open reference curve</source>
         <translation>средна точка на линия, дъга или отворена референтна крива</translation>
+    </message>
+    <message>
+        <source>a milestone needs a name</source>
+        <translation>ключовият етап се нуждае от име</translation>
+    </message>
+    <message>
+        <source>a milestone&apos;s name is at most %1 characters long</source>
+        <translation>името на ключов етап е най-много %1 знака</translation>
+    </message>
+    <message>
+        <source>a milestone&apos;s name is one line of text</source>
+        <translation>името на ключов етап е един ред текст</translation>
     </message>
     <message>
         <source>a minimum distance is measured between bodies, faces, edges, vertices and components, not datums</source>
@@ -45088,6 +46292,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a name expected</source>
         <translation>очаква се име</translation>
+    </message>
+    <message>
+        <source>a name in the Notebook has no line breaks, square brackets or vertical bars</source>
+        <translation>име в бележника не съдържа нови редове, квадратни скоби или вертикални черти</translation>
     </message>
     <message>
         <source>a name longer than 100 characters</source>
@@ -45314,6 +46522,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>бележката остава бележка, а размерът остава размер</translation>
     </message>
     <message>
+        <source>a note&apos;s width is %1 to %2 mm</source>
+        <translation>ширината на бележка е от %1 до %2 mm</translation>
+    </message>
+    <message>
         <source>a nozzle variant is of an extruder the printer does not have</source>
         <translation>вариант на дюза принадлежи на екструдер, който принтерът няма</translation>
     </message>
@@ -45370,8 +46582,32 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Пакет от %1 байта надхвърля допустимия размер</translation>
     </message>
     <message>
+        <source>a page is on the sheet: give its `sheet`, `at` (its frame&apos;s upper left corner) and `notebook_page` with the page&apos;s id, no view, picks, points, pen or text</source>
+        <translation>страница се поставя върху листа: задайте `sheet`, `at` (горния ляв ъгъл на рамката ѝ) и `notebook_page` с идентификатора на страницата, без изглед, посочвания, точки, писалка или текст</translation>
+    </message>
+    <message>
+        <source>a page is pinned to something of the model</source>
+        <translation>страницата се закача към нещо от модела</translation>
+    </message>
+    <message>
         <source>a page offset too large</source>
         <translation>отместването на страницата е твърде голямо</translation>
+    </message>
+    <message>
+        <source>a page on a sheet shows the page as it is: edit the page itself to change its words</source>
+        <translation>страница върху лист показва страницата такава, каквато е: за да промените думите ѝ, редактирайте самата страница</translation>
+    </message>
+    <message>
+        <source>a page on the sheet has its page, a frame, a place, a text height, a style and its colors only</source>
+        <translation>страница върху листа има само своята страница, рамка, място, височина на текста, стил и цветовете си</translation>
+    </message>
+    <message>
+        <source>a page&apos;s frame is %1 mm to %2 mm wide and high</source>
+        <translation>рамката на страница е широка и висока от %1 mm до %2 mm</translation>
+    </message>
+    <message>
+        <source>a page&apos;s section is named by its heading</source>
+        <translation>разделът на страница се посочва със заглавието си</translation>
     </message>
     <message>
         <source>a pair with cycloidal teeth has no pressure angle</source>
@@ -45528,6 +46764,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a part of the face no longer meets a free edge of the sheet once the bends of the face&apos;s other parts are made; keep the parts and their bend reliefs apart along the sheet&apos;s edge</source>
         <translation>след огъването на останалите части на стената една част от нея вече не достига свободен ръб на листа. Раздалечете частите и прорезите им за огъване по ръба на листа</translation>
+    </message>
+    <message>
+        <source>a part of the fan has no outline</source>
+        <translation>част от вентилатора няма контур</translation>
     </message>
     <message>
         <source>a part of the file longer than the file</source>
@@ -46018,6 +47258,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>част за запазване вече не е намерена (%1). Останалите части са запазени. Изберете тази част отново</translation>
     </message>
     <message>
+        <source>a piece to keep is of a body, which is not split</source>
+        <translation>част за запазване е от тяло, което не е разделено</translation>
+    </message>
+    <message>
+        <source>a piece to keep is of body %1, which is not split</source>
+        <translation>част за запазване е от тялото %1, което не е разделено</translation>
+    </message>
+    <message>
         <source>a piece&apos;s faces were not read</source>
         <translation>Стените на частта не са прочетени</translation>
     </message>
@@ -46204,6 +47452,14 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a plate read as one sheet from the picked face (SolidCraft from 0.45.0 makes it the rule&apos;s thickness, and says so where the plate&apos;s differs)</source>
         <translation>Плоча, прочетена като един лист от избраната стена (от 0.45.0 SolidCraft прилага дебелината от правилото и показва съобщение, когато дебелината на плочата е различна)</translation>
+    </message>
+    <message>
+        <source>a plate that joins frame members with bolts, which the import does not make yet: use Frame Plate with the type Splice Plate</source>
+        <translation>плоча, която съединява с болтове елементи на рамка и каквато импортирането още не създава: използвайте „Плоча за рамка“ с тип „Снаждаща плоча“</translation>
+    </message>
+    <message>
+        <source>a plate with holes placed by a frame member, which the import does not make yet: use Frame Plate</source>
+        <translation>плоча с отвори, разположени по елемент на рамка, каквато импортирането още не създава: използвайте „Плоча за рамка“</translation>
     </message>
     <message>
         <source>a plate&apos;s face has no normal</source>
@@ -47510,6 +48766,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>пръстен затваря върховете на лопатите: изчисляват се само открити витла</translation>
     </message>
     <message>
+        <source>a ring closes the blades&apos; tips: only open wind turbines are calculated</source>
+        <translation>пръстен затваря върховете на лопатите: изчисляват се само отворени вятърни турбини</translation>
+    </message>
+    <message>
         <source>a ring gear and its pinion need the same hand</source>
         <translation>коронното колело с вътрешни зъби и пиньонът му трябва да имат една и съща посока на наклона на зъбите</translation>
     </message>
@@ -47634,6 +48894,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>въртене или натоварване от витло няма посока за задаване в координатна система</translation>
     </message>
     <message>
+        <source>a rotor in a housing needs a tip gap</source>
+        <translation>ротор в корпус се нуждае от хлабина при върха</translation>
+    </message>
+    <message>
         <source>a round bead is at most half as deep as it is wide: make it wider or less deep, or choose the U profile</source>
         <translation>Дълбочината на кръглото релефно ребро е най-много половината от ширината му. Увеличете ширината, намалете дълбочината или изберете U-образния профил</translation>
     </message>
@@ -47668,6 +48932,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a round section needs a bend radius</source>
         <translation>Кръгло сечение изисква радиус на огъване</translation>
+    </message>
+    <message>
+        <source>a round station is thinner than the blade&apos;s least thickness</source>
+        <translation>кръгло сечение е по-тънко от най-малката дебелина на лопатата</translation>
     </message>
     <message>
         <source>a round tube whose wall fills it</source>
@@ -47954,6 +49222,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>избран ръб не е ръб на контролната мрежа</translation>
     </message>
     <message>
+        <source>a selected edge is not straight: select two straight edges of the same flat face</source>
+        <translation>избран ръб не е прав: изберете два прави ръба на една и съща равнинна стена</translation>
+    </message>
+    <message>
         <source>a selected edge stands for several edges; select one edge at a time</source>
         <translation>избран ръб представлява няколко ръба. Избирайте ги поотделно</translation>
     </message>
@@ -48040,6 +49312,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a shared miter needs offset 0: the outer corners meet only there</source>
         <translation>общото скосяване изисква отместване 0. Външните ъгли се срещат само там</translation>
+    </message>
+    <message>
+        <source>a sharp trailing edge has no thickness: choose another trailing edge, or no least thickness</source>
+        <translation>острият изходящ ръб няма дебелина: изберете друг изходящ ръб или без най-малка дебелина</translation>
     </message>
     <message>
         <source>a sheet bend&apos;s Extend is chosen only for a double bend</source>
@@ -48536,6 +49812,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a spiral coil has no flat ends</source>
         <translation>равнинната спирала няма плоски краища</translation>
+    </message>
+    <message>
+        <source>a spiral housing</source>
+        <translation>спирален корпус</translation>
     </message>
     <message>
         <source>a spiral run of %1 risers: %2 treads%3 about its center</source>
@@ -49598,6 +50878,18 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>времето не е във формат RFC 3339 между 2020 и 2100</translation>
     </message>
     <message>
+        <source>a tip gap</source>
+        <translation>хлабина при върха</translation>
+    </message>
+    <message>
+        <source>a tip gap needs a housing round the rotor</source>
+        <translation>хлабината при върха се нуждае от корпус около ротора</translation>
+    </message>
+    <message>
+        <source>a tip ring</source>
+        <translation>пръстен при върховете</translation>
+    </message>
+    <message>
         <source>a token is no UTF-8</source>
         <translation>лексикалният елемент не е в UTF-8</translation>
     </message>
@@ -49648,6 +50940,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a topic that is not one of Mitcad&apos;s</source>
         <translation>тема, която не е сред темите на Mitcad</translation>
+    </message>
+    <message>
+        <source>a topology chooses among the edges of picked faces, and the set has no face</source>
+        <translation>топологията избира измежду ръбовете на посочени стени, а в набора няма стена</translation>
     </message>
     <message>
         <source>a toroidal surface</source>
@@ -49756,6 +51052,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a twentieth of each body&apos;s box diagonal</source>
         <translation>една двадесета от диагонала на габарита на всяко тяло</translation>
+    </message>
+    <message>
+        <source>a twist axis</source>
+        <translation>ос на усукване</translation>
     </message>
     <message>
         <source>a two-sided pattern has no third direction</source>
@@ -50044,6 +51344,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a will topic that is empty or has wildcards</source>
         <translation>темата на завещателното съобщение е празна или съдържа заместващи знаци</translation>
+    </message>
+    <message>
+        <source>a wind turbine study is calculated without a mesh</source>
+        <translation>изследването на вятърна турбина се изчислява без мрежа</translation>
     </message>
     <message>
         <source>a wing strip has no size, no direction or no section</source>
@@ -51790,8 +53094,20 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>разширение с префикс „%1“, който не е деклариран във файла</translation>
     </message>
     <message>
+        <source>an extension is measured from a point on the line that is not its end</source>
+        <translation>удължението се измерва от точка на линията, която не е нейният край</translation>
+    </message>
+    <message>
         <source>an extension of mode %1</source>
         <translation>разширение в режим %1</translation>
+    </message>
+    <message>
+        <source>an extension past an end of the line itself</source>
+        <translation>удължение отвъд край на самата линия</translation>
+    </message>
+    <message>
+        <source>an extension takes a line</source>
+        <translation>удължението се отнася за линия</translation>
     </message>
     <message>
         <source>an extent up to the next face, which is looked for</source>
@@ -52396,6 +53712,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>an open spline</source>
         <translation>отворен сплайн</translation>
+    </message>
+    <message>
+        <source>an opening for the wires</source>
+        <translation>отвор за кабелите</translation>
     </message>
     <message>
         <source>an opening in an arc wall is not built</source>
@@ -53330,6 +54650,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>битово дълго цяло число с код 3 при бит %1</translation>
     </message>
     <message>
+        <source>blade stations</source>
+        <translation>сечения на лопатата</translation>
+    </message>
+    <message>
+        <source>blades that end in a tip ring have a cylindrical tip: leave the ring or the tip&apos;s shape out</source>
+        <translation>лопатки, които завършват в пръстен при върховете, имат цилиндричен връх: махнете пръстена или формата на върха</translation>
+    </message>
+    <message>
         <source>blend surfaces</source>
         <translation>преходни повърхнини</translation>
     </message>
@@ -53822,6 +55150,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Тялото %1 не е поставено в модела</translation>
     </message>
     <message>
+        <source>body %1 is now another piece of what %2 split it into (area %3 → %4 mm², center moved %5 mm)</source>
+        <translation>тялото %1 вече е друга част от онова, на което %2 го раздели (площ %3 → %4 mm², центърът е преместен с %5 mm)</translation>
+    </message>
+    <message>
         <source>body %1 is now another piece of what %2 split it into (volume %3 → %4 mm³, center moved %5 mm)</source>
         <translation>тяло %1 вече е друга част от разделянето, направено от %2 (обем %3 → %4 mm³, изместване на центъра %5 mm)</translation>
     </message>
@@ -54026,6 +55358,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>разстъргващ прът</translation>
     </message>
     <message>
+        <source>boring cycle</source>
+        <translation>цикъл за разстъргване</translation>
+    </message>
+    <message>
         <source>boring head</source>
         <translation>разстъргваща глава</translation>
     </message>
@@ -54048,6 +55384,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>both connectors are in the same part</source>
         <translation>и двата съединителя са в един детайл</translation>
+    </message>
+    <message>
+        <source>both cut in the same place</source>
+        <translation>двата режат на едно и също място</translation>
     </message>
     <message>
         <source>both edges of a corner seam are on one wall; pick an edge of each of the two walls that meet</source>
@@ -54184,6 +55524,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>boxes of many shapes</source>
         <translation>ограничителни кутии на множество форми</translation>
+    </message>
+    <message>
+        <source>boxes of placed shapes</source>
+        <translation>ограждащи кутии на поставени форми</translation>
     </message>
     <message>
         <source>break_constraints: `command` is one command, an object with its `cmd`</source>
@@ -55114,6 +56458,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>проверка дали кривата може да бъде построена</translation>
     </message>
     <message>
+        <source>chip breaking cycle</source>
+        <translation>цикъл за пробиване с чупене на стружката</translation>
+    </message>
+    <message>
         <source>choose an insertion slot length or an exit face or plane</source>
         <translation>изберете дължина на канала за вмъкване или изходна стена или равнина</translation>
     </message>
@@ -55728,6 +57076,14 @@ ament_package()
         <translation>контакт %1 се отваря и плъзга: модел с греди или черупки приема само свързани контакти</translation>
     </message>
     <message>
+        <source>contact %1: a body that touches itself needs large displacements: turn on Large Displacements in Nonlinear Settings, or suppress the contact</source>
+        <translation>контакт %1: тяло, което се допира до себе си, изисква големи премествания: включете „Големи премествания“ в „Нелинейни настройки“ или потиснете контакта</translation>
+    </message>
+    <message>
+        <source>contact %1: a body touches itself only in a nonlinear study; suppress or delete the contact</source>
+        <translation>контакт %1: тяло се допира до себе си само в нелинейно изследване; потиснете или изтрийте контакта</translation>
+    </message>
+    <message>
         <source>contact %1: a side selects nothing in the mesh</source>
         <translation>контакт %1: едната страна не избира нищо в мрежата</translation>
     </message>
@@ -55818,6 +57174,14 @@ ament_package()
     <message>
         <source>converts a mesh body into a solid, but that mesh body did not come in</source>
         <translation>преобразува мрежесто тяло в обемно тяло, но мрежестото тяло не е внесено</translation>
+    </message>
+    <message>
+        <source>copied as bodies, without their features, which need something outside the copied components: %1</source>
+        <translation>копирани като тела, без операциите им, на които е нужно нещо извън копираните компоненти: %1</translation>
+    </message>
+    <message>
+        <source>copied components.mitcad</source>
+        <translation>копирани компоненти.mitcad</translation>
     </message>
     <message>
         <source>copies built one by one (%1): %2</source>
@@ -56856,6 +58220,14 @@ ament_package()
         <translation>пробито от стената на %1, на %2 mm от равнината на скицата, във фиксирани положения</translation>
     </message>
     <message>
+        <source>drilling cycle</source>
+        <translation>цикъл за пробиване</translation>
+    </message>
+    <message>
+        <source>drilling cycle with a dwell</source>
+        <translation>цикъл за пробиване със задържане</translation>
+    </message>
+    <message>
         <source>duration is 0 minutes</source>
         <translation>продължителността е 0 минути</translation>
     </message>
@@ -57344,6 +58716,10 @@ ament_package()
         <translation>edit_material изисква идентификатора на материала</translation>
     </message>
     <message>
+        <source>edit_page takes the page&apos;s text, find with replace, or append</source>
+        <translation>edit_page приема текста на страницата, find с replace или append</translation>
+    </message>
+    <message>
         <source>edit_print_profile needs the profile&apos;s id</source>
         <translation>edit_print_profile изисква идентификатора на профила</translation>
     </message>
@@ -57734,6 +59110,10 @@ ament_package()
     <message>
         <source>every body built</source>
         <translation>всички тела са изградени</translation>
+    </message>
+    <message>
+        <source>every body of the fan is left out: keep one</source>
+        <translation>всички тела на вентилатора са пропуснати: оставете поне едно</translation>
     </message>
     <message>
         <source>every body valid</source>
@@ -58564,6 +59944,14 @@ ament_package()
         <translation>features[%1] (%2): &quot;component&quot; трябва да е идентификатор на компонент</translation>
     </message>
     <message>
+        <source>features[%1] (%2): &quot;display_offset&quot; must be two numbers of millimeters</source>
+        <translation>features[%1] (%2): &quot;display_offset&quot; трябва да е две числа в милиметри</translation>
+    </message>
+    <message>
+        <source>features[%1] (%2): &quot;display_size&quot; must be a number of millimeters or [width, height]</source>
+        <translation>features[%1] (%2): &quot;display_size&quot; трябва да е число в милиметри или [ширина, височина]</translation>
+    </message>
+    <message>
         <source>features[%1] (%2): &quot;display_size&quot; must be greater than zero</source>
         <translation>features[%1] (%2): &quot;display_size&quot; трябва да е по-голямо от нула</translation>
     </message>
@@ -58698,6 +60086,10 @@ ament_package()
     <message>
         <source>film.exposure must be between -%1 and %2 stops, got %3</source>
         <translation>film.exposure трябва да е между -%1 и %2 стъпки на експозицията, получено е %3</translation>
+    </message>
+    <message>
+        <source>find must be on the page once; it is there %1 times</source>
+        <translation>find трябва да се среща на страницата точно веднъж; среща се %1 пъти</translation>
     </message>
     <message>
         <source>first distance</source>
@@ -59294,6 +60686,10 @@ ament_package()
     <message>
         <source>it is no sheet metal body, so its shell needs a thickness</source>
         <translation>не е ламаринено тяло, затова черупката му изисква дебелина</translation>
+    </message>
+    <message>
+        <source>it is no text in UTF-8</source>
+        <translation>това не е текст в UTF-8</translation>
     </message>
     <message>
         <source>it is not a results file</source>
@@ -60296,6 +61692,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>около оста не са открити отделни лопати: изберете оста, около която се върти витлото</translation>
     </message>
     <message>
+        <source>no separate blades were found around the axis: pick the axis the wind turbine turns about</source>
+        <translation>около оста не бяха намерени отделни лопати: посочете оста, около която се върти вятърната турбина</translation>
+    </message>
+    <message>
         <source>no slot nut of the profile&apos;s system in %1 is in the component libraries on this computer: the hole %2 gets no slot nut; name the profile&apos;s slot nut</source>
         <translation>в %1 няма нито една гайка за канал от системата на профила в библиотеките с компоненти на този компютър: отворът %2 не получава гайка за канал; посочете гайката за канал на профила</translation>
     </message>
@@ -60624,6 +62024,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>форма на твърдо тяло</translation>
     </message>
     <message>
+        <source>rigid left-hand tapping</source>
+        <translation>твърдо нарязване на лява резба с метчик</translation>
+    </message>
+    <message>
+        <source>rigid right-hand tapping</source>
+        <translation>твърдо нарязване на дясна резба с метчик</translation>
+    </message>
+    <message>
         <source>root profile: %1</source>
         <translation>коренов профил: %1</translation>
     </message>
@@ -60638,6 +62046,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>rotation acts on every body and names no entity</source>
         <translation>въртенето действа върху всяко тяло и не посочва обект</translation>
+    </message>
+    <message>
+        <source>round a whole closed path the Twist Angle must turn the profile onto itself: for this profile a multiple of %1 deg</source>
+        <translation>по цяла затворена траектория ъгълът на усукване трябва да връща профила върху самия него: за този профил кратно на %1 deg</translation>
+    </message>
+    <message>
+        <source>round a whole closed path the Twist Angle must turn the profile onto itself: for this profile and path %1 deg, or a multiple of %2 deg more or less</source>
+        <translation>по цяла затворена траектория ъгълът на усукване трябва да връща профила върху самия него: за този профил и тази траектория %1 deg или с кратно на %2 deg повече или по-малко</translation>
+    </message>
+    <message>
+        <source>round a whole closed path the Twist Angle needs a path that runs on smoothly at the profile; the path has a corner there: move the profile to another place on the path</source>
+        <translation>по цяла затворена траектория ъгълът на усукване изисква траекторията да продължава плавно при профила, а там тя има ъгъл: преместете профила на друго място по траекторията</translation>
     </message>
     <message>
         <source>screw %1 embeds %2 mm in %3: at least %4 mm</source>
@@ -60852,6 +62272,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 на крива върху стена приема `end` само с крива</translation>
     </message>
     <message>
+        <source>the %1 of a curve on a face takes `run` only with a curve feature and `end`</source>
+        <translation>%1 на крива върху стена приема `run` само с операция за крива и `end`</translation>
+    </message>
+    <message>
         <source>the %1 of the curve on the face is held but meets nothing</source>
         <translation>%1 на кривата върху стената е фиксиран, но не среща нищо</translation>
     </message>
@@ -60946,6 +62370,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the aircraft&apos;s motions could not be computed at this flight</source>
         <translation>движенията на самолета не можаха да се изчислят при този полет</translation>
+    </message>
+    <message>
+        <source>the aircraft&apos;s wings, tailplanes and fins</source>
+        <translation>крилата, хоризонталните стабилизатори и киловете на самолета</translation>
     </message>
     <message>
         <source>the airflow does not fit in memory: choose less detail</source>
@@ -61068,6 +62496,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>оста не е открита: изберете оста, около която се върти витлото</translation>
     </message>
     <message>
+        <source>the axis was not found: pick the axis the wind turbine turns about</source>
+        <translation>оста не беше намерена: посочете оста, около която се върти вятърната турбина</translation>
+    </message>
+    <message>
         <source>the background mask of %1 left out: a %2 file of %3 has none</source>
         <translation>фоновата маска на %1 е пропусната: файл %2 с версия %3 не я поддържа</translation>
     </message>
@@ -61172,6 +62604,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>лопатките са твърде къси: входният им диаметър е почти равен на изходния</translation>
     </message>
     <message>
+        <source>the blades are too short: they begin almost where they end</source>
+        <translation>лопатките са твърде къси: започват почти там, където свършват</translation>
+    </message>
+    <message>
+        <source>the blades cannot be balanced at this uneven spacing: use less of it</source>
+        <translation>лопатките не могат да бъдат балансирани при това неравномерно разположение: намалете го</translation>
+    </message>
+    <message>
         <source>the blades lean forward at the outlet (%1°); the calculation holds for blades that lean back</source>
         <translation>лопатките са наклонени напред при изхода (%1°); изчислението важи за лопатки, наклонени назад</translation>
     </message>
@@ -61184,8 +62624,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>лопатите трябва да започват в рамките на 70 % от радиуса</translation>
     </message>
     <message>
+        <source>the blades reach back to %1 mm, the stator forward to %2 mm</source>
+        <translation>лопатките стигат назад до %1 mm, а статорът напред до %2 mm</translation>
+    </message>
+    <message>
         <source>the blades stand on no plate: the calculation holds for an impeller with a hub plate behind its blades</source>
         <translation>лопатките не стоят върху диск: изчислението важи за работно колело с носещ диск зад лопатките</translation>
+    </message>
+    <message>
+        <source>the blades&apos; angles to the circle must be from %1 to %2 degrees</source>
+        <translation>ъглите на лопатките спрямо окръжността трябва да са от %1 до %2 градуса</translation>
+    </message>
+    <message>
+        <source>the blades&apos; thickness must be greater than zero</source>
+        <translation>дебелината на лопатките трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
+        <source>the blades&apos; tips are closed by more than one ring</source>
+        <translation>върховете на лопатките са затворени от повече от един пръстен</translation>
     </message>
     <message>
         <source>the bodies are not closed %1 mm from the axis</source>
@@ -61306,6 +62762,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the check that no mode was missed met an exact natural frequency: ask for another number of modes</source>
         <translation>проверката за пропусната собствена форма попадна точно на собствена честота: задайте друг брой форми</translation>
+    </message>
+    <message>
+        <source>the chord %1 mm from the axis is %2 mm</source>
+        <translation>хордата на %1 mm от оста е %2 mm</translation>
     </message>
     <message>
         <source>the chord is not a construction line</source>
@@ -61688,6 +63148,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>първата цифра на петцифрен код NACA е проектната подемна сила и не може да е 0: симетричният аеродинамичен профил има четирицифрен код, например 0012</translation>
     </message>
     <message>
+        <source>the first edge changes its length with this distance, so its midpoint does not stay: select an edge that does not touch the face that moves</source>
+        <translation>първият ръб променя дължината си при това разстояние, затова средата му не остава на място: изберете ръб, който не се допира до преместваната стена</translation>
+    </message>
+    <message>
+        <source>the first edge&apos;s midpoint is in line with the second edge: select two edges with a distance between them</source>
+        <translation>средата на първия ръб лежи на една линия с втория ръб: изберете два ръба, между които има разстояние</translation>
+    </message>
+    <message>
         <source>the first two digits of a four-digit NACA code are the camber and its place: both zero for a symmetric airfoil (0012) or neither (2412)</source>
         <translation>първите две цифри на четирицифрен код NACA са кривината и мястото ѝ: и двете са нула при симетричен аеродинамичен профил (0012) или нито една не е (2412)</translation>
     </message>
@@ -61742,6 +63210,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the folded sheet&apos;s faces do not close (closed %1, an edge %2 mm off)</source>
         <translation>стените на сгънатия лист не се затварят (затворено %1, ръб с отклонение %2 mm)</translation>
+    </message>
+    <message>
+        <source>the folder cannot be read: %1</source>
+        <translation>папката не може да бъде прочетена: %1</translation>
+    </message>
+    <message>
+        <source>the folder for the Notebook has files in it: choose a new or an empty one</source>
+        <translation>папката за бележника съдържа файлове: изберете нова или празна</translation>
     </message>
     <message>
         <source>the forces or the start of a voxel solve do not match its grid</source>
@@ -61868,6 +63344,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Гнездо: %1</translation>
     </message>
     <message>
+        <source>the housing is open beside the wheel: its lid is missing</source>
+        <translation>корпусът е отворен до работното колело: капакът му липсва</translation>
+    </message>
+    <message>
+        <source>the housing round the wheel is no spiral: its wall has no tongue</source>
+        <translation>корпусът около работното колело не е спирален: стената му няма език</translation>
+    </message>
+    <message>
         <source>the hub must be smaller than the suction opening</source>
         <translation>главината трябва да е по-малка от смукателния отвор</translation>
     </message>
@@ -61916,8 +63400,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>входният диаметър трябва да е положителен</translation>
     </message>
     <message>
+        <source>the inlet lip&apos;s radius must be greater than zero: leave it out for a sharp edge</source>
+        <translation>радиусът на устната на входа трябва да е по-голям от нула: не го задавайте, ако искате остър ръб</translation>
+    </message>
+    <message>
         <source>the inlet width must be positive</source>
         <translation>входната ширина трябва да е положителна</translation>
+    </message>
+    <message>
+        <source>the inlet&apos;s radius is larger than the frame has room for: use a smaller one</source>
+        <translation>радиусът на входа е по-голям, отколкото рамката позволява: използвайте по-малък</translation>
+    </message>
+    <message>
+        <source>the inlet&apos;s radius must be greater than zero: leave it out for a sharp edge</source>
+        <translation>радиусът на входа трябва да е по-голям от нула: не го задавайте, ако искате остър ръб</translation>
     </message>
     <message>
         <source>the inspection balloon whose number this fiducial shows is gone</source>
@@ -62352,8 +63848,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>изходният диаметър трябва да е положителен</translation>
     </message>
     <message>
+        <source>the outlet is too short: it must reach past the spiral&apos;s wall</source>
+        <translation>изходът е твърде къс: трябва да стига отвъд стената на спиралата</translation>
+    </message>
+    <message>
         <source>the outlet width must be positive</source>
         <translation>изходната ширина трябва да е положителна</translation>
+    </message>
+    <message>
+        <source>the outlet&apos;s direction must be a number</source>
+        <translation>посоката на изхода трябва да е число</translation>
+    </message>
+    <message>
+        <source>the outlet&apos;s height must be greater than zero</source>
+        <translation>височината на изхода трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
+        <source>the outlet&apos;s length must be greater than zero</source>
+        <translation>дължината на изхода трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
+        <source>the outlet&apos;s width must be greater than zero</source>
+        <translation>ширината на изхода трябва да е по-голяма от нула</translation>
     </message>
     <message>
         <source>the overhang angle must be between 0° and 90°</source>
@@ -62398,6 +63914,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the pin holds nothing</source>
         <translation>щифтът не задържа нищо</translation>
+    </message>
+    <message>
+        <source>the pin of page %1: %2</source>
+        <translation>маркерът на страницата %1: %2</translation>
+    </message>
+    <message>
+        <source>the pin&apos;s target: %1</source>
+        <translation>целта на маркера: %1</translation>
     </message>
     <message>
         <source>the place of the greatest thickness must be from 20 % to 60 % of the chord: write 30 % or 0.3 for thirty percent</source>
@@ -62684,6 +64208,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 се затварят сами в себе си</translation>
     </message>
     <message>
+        <source>%1 closed lines of the trace have no ends to fade: they are cut at their full depth.</source>
+        <translation>%1 затворени линии на операцията „Фрезоване по линия“ нямат краища за плавен преход: режат се на пълната си дълбочина.</translation>
+    </message>
+    <message>
         <source>%1 could not be joined to %2: the joined body would leave it out, as can happen where their faces touch or lie exactly on each other; move it by a small amount</source>
         <translation>%1 не можа да бъде съединено с %2: съединеното тяло би го пропуснало, както може да се случи, когато стените им се допират или лежат точно една върху друга; преместете го с малка стойност</translation>
     </message>
@@ -62778,6 +64306,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1: %2 cannot be touched: %3</source>
         <translation>%1: допиране до %2 не е възможно: %3</translation>
+    </message>
+    <message>
+        <source>%1: %2 cannot write the wait at the bottom of the hole. Set the operation&apos;s Dwelling Period to 0 or choose another cycle.</source>
+        <translation>%1: %2 не може да запише изчакването на дъното на отвора. Задайте 0 за „Време на задържане“ на операцията или изберете друг цикъл.</translation>
     </message>
     <message>
         <source>%1: %2 has no radius</source>
@@ -63342,6 +64874,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The saved designs&apos; Tear slot is no longer available for new bend reliefs. Choose Rectangular, Round or Tear (the type slit), which removes no material.</source>
         <translation>Слотът „Тесен прорез“ от запазените модели вече не е наличен за нови прорези при огъване. Изберете „Правоъгълно“, „Кръгло“ или „Тесен прорез“ (типът цепка), който не премахва материал.</translation>
+    </message>
+    <message>
+        <source>The saved file against the reviewed program</source>
+        <translation>Записаният файл в сравнение с прегледаната програма</translation>
     </message>
     <message>
         <source>The template file could not be opened.</source>
@@ -65178,6 +66714,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 е цяло число.</translation>
     </message>
     <message>
+        <source>%1 is a wind turbine study</source>
+        <translation>%1 е изследване на вятърна турбина</translation>
+    </message>
+    <message>
+        <source>%1 is a wind turbine study: it is calculated without a mesh</source>
+        <translation>%1 е изследване на вятърна турбина: изчислява се без мрежа</translation>
+    </message>
+    <message>
         <source>%1 is an external reference: edit it with Edit Reference, which saves it back into its drawing file.</source>
         <translation>%1 е външна препратка: редактирайте я с „Редактиране на препратка“, която я записва обратно във файла на чертежа ѝ.</translation>
     </message>
@@ -65228,6 +66772,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1 is no ISO metric thread</source>
         <translation>%1 не е метрична резба по ISO</translation>
+    </message>
+    <message>
+        <source>%1 is no PNG or JPEG picture</source>
+        <translation>%1 не е изображение PNG или JPEG</translation>
     </message>
     <message>
         <source>%1 is no attribute a triangle can be painted with</source>
@@ -65416,6 +66964,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1 must be a finite number</source>
         <translation>%1 трябва да е крайно число</translation>
+    </message>
+    <message>
+        <source>%1 must be above 0</source>
+        <translation>%1 трябва да е над 0</translation>
     </message>
     <message>
         <source>%1 must be above 0.</source>
@@ -65614,6 +67166,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 приема в шпиндела инструменти с номера от 1 до 100; дайте на %2 номер от 1 до 100.</translation>
     </message>
     <message>
+        <source>%1 takes tools 1 to 200 (its tool library); give %2 a number from 1 to 200.</source>
+        <translation>%1 приема инструменти от 1 до 200 (библиотеката ѝ с инструменти); задайте на %2 номер от 1 до 200.</translation>
+    </message>
+    <message>
         <source>%1 teeth close round the face, %2 mm apart across the grooves</source>
         <translation>%1 зъба се затварят около стената, на %2 mm един от друг напречно на каналите</translation>
     </message>
@@ -65806,6 +67362,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1: област на изглед в моделното пространство е основен изглед в мащаба на прозореца си</translation>
     </message>
     <message>
+        <source>%1: a move goes up or down faster than the machine&apos;s maximum Z feed.</source>
+        <translation>%1: движение нагоре или надолу е по-бързо от максималното подаване по Z на машината.</translation>
+    </message>
+    <message>
         <source>%1: a margin of %2 mm in a frame of %3 × %4 mm</source>
         <translation>%1: поле от %2 mm в рамка от %3 × %4 mm</translation>
     </message>
@@ -65880,6 +67440,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1: it needs two pieces or more and a spline</source>
         <translation>%1: изискват се две или повече части и сплайн</translation>
+    </message>
+    <message>
+        <source>%1: it shows its page, no text of its own</source>
+        <translation>%1: показва страницата си, а не собствен текст</translation>
     </message>
     <message>
         <source>%1: its checksum fails</source>
@@ -66220,6 +67784,26 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>A T-slot table has 1 to 100 slots.</source>
         <translation>Масата с T-канали има от 1 до 100 канала.</translation>
+    </message>
+    <message>
+        <source>A Texture fills areas or runs along curves: a point is neither.</source>
+        <translation>Текстурата запълва области или следва криви: точката не е нито едно от двете.</translation>
+    </message>
+    <message>
+        <source>A Texture has no Bottom or Stock to Leave: its Cut Depths set how deep it goes.</source>
+        <translation>Текстурата няма „Долна граница“ и „Припуск за следваща обработка“: колко дълбоко отива, определят дълбочините ѝ на рязане.</translation>
+    </message>
+    <message>
+        <source>A Texture is cut on a mill.</source>
+        <translation>Текстура се изработва на фреза.</translation>
+    </message>
+    <message>
+        <source>A Texture needs a ball end mill, an engraving cutter or a chamfer mill (a V-bit).</source>
+        <translation>За текстурата е нужна сферична палцова фреза, гравиращ фрезер или фрезер за фаски (V-фреза).</translation>
+    </message>
+    <message>
+        <source>A Texture needs a ball end mill, an engraving cutter or a chamfer mill: a countersink does not cut along a line.</source>
+        <translation>За текстурата е нужна сферична палцова фреза, гравиращ фрезер или фрезер за фаски: конусният зенкер не реже по линия.</translation>
     </message>
     <message>
         <source>A Trim Walls to Bend corner is for a flange with one bend on each edge; choose another shape for that corner.</source>
@@ -66962,6 +68546,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Над обект</translation>
     </message>
     <message>
+        <source>Above the stock top</source>
+        <translation>Над горната страна на заготовката</translation>
+    </message>
+    <message>
         <source>A tool body does not touch the target body, so it stays a separate body. Move it onto the target body to join it, or leave it out of the tools.</source>
         <translation>Едно инструментално тяло не докосва целевото тяло и затова остава отделно тяло. Преместете го върху целевото тяло, за да го обедините, или го изключете от инструментите.</translation>
     </message>
@@ -67454,6 +69042,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Добавяне или изтриване на мащаби</translation>
     </message>
     <message>
+        <source>Add page %1 to %2</source>
+        <translation>Добавяне на страницата %1 към %2</translation>
+    </message>
+    <message>
         <source>Add rectangle %1 to %2</source>
         <translation>Добавяне на правоъгълник %1 към %2</translation>
     </message>
@@ -67618,10 +69210,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Ъгълът на наклон е от -85 до 85 градуса.</translation>
     </message>
     <message>
-        <source>An operation needs its kind: Facing, Contour, Trace, Pocket, Adaptive Clearing, Rest Machining, Drill, Helical Bore, Thread Milling, Deburr, 3D Roughing, Raster Finishing, Waterline Finishing, Horizontal Finishing, Round Finishing, or on a lathe Turn Facing, Turn Roughing, Turn Finishing, Grooving, Parting Off or Threading.</source>
-        <translation>Задайте тип на операцията: челно фрезоване, контур, фрезоване по линия, джоб, адаптивно грубо фрезоване, остатъчна обработка, пробиване, фрезоване по винтова линия, фрезоване на резба, притъпяване на ръбове, 3D груба обработка, растерно довършване, довършване по хоризонтални нива, хоризонтално довършване, кръгово довършване или, за струг, челно струговане, грубо струговане, довършително струговане, нарязване на канал, отрязване или нарязване на резба.</translation>
-    </message>
-    <message>
         <source>An order is a whole number.</source>
         <translation>Редът е цяло число.</translation>
     </message>
@@ -67762,6 +69350,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Точка на върха на стрелката</translation>
     </message>
     <message>
+        <source>As posted</source>
+        <translation>Както е след постобработка</translation>
+    </message>
+    <message>
         <source>As set, the blades turn with their rear edge ahead. Their real drag is higher than calculated, and the shaft power with it: by about 7 % on a propeller of 250 mm and by 14 to 33 % on one of 1 m.</source>
         <translation>При тази настройка лопатите се въртят със задния си ръб напред. Действителното им челно съпротивление е по-голямо от изчисленото, а с него и мощността на вала: с около 7 % при витло от 250 mm и с 14 до 33 % при витло от 1 m.</translation>
     </message>
@@ -67772,6 +69364,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Attach External Reference</source>
         <translation>Прикрепване на външна препратка</translation>
+    </message>
+    <message>
+        <source>Attach File</source>
+        <translation>Прикачване на файл</translation>
     </message>
     <message>
         <source>Attach Image</source>
@@ -67870,6 +69466,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>До линията фрезоването по линия изисква палцова фреза с плоско чело или със закръглени ъгли: с този инструмент задайте „Странична компенсация“ на „Изключено“.</translation>
     </message>
     <message>
+        <source>Best rotation speed in this wind</source>
+        <translation>Най-добра скорост на въртене при този вятър</translation>
+    </message>
+    <message>
+        <source>Between two strokes the tool would run into the stock, a body or a fixture at the Clearance Height: raise the Clearance Height.</source>
+        <translation>Между две движения инструментът би се сблъскал със заготовката, тяло или приспособление на „Височина за свободен ход“: увеличете тази височина.</translation>
+    </message>
+    <message>
         <source>Bind the external reference %1</source>
         <translation>Вграждане на външната препратка %1</translation>
     </message>
@@ -67898,8 +69502,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Блокове, съдържащи себе си</translation>
     </message>
     <message>
+        <source>Blowers were compared with two measured wheels whose blades are curved backward. On one the pressure came out between 12 % too low and 10 % too high up to a little past the best flow and up to 38 % too high toward free delivery, and the efficiency up to 15 points too high. On the other the pressure came out 16 to 36 % too low at half to four fifths of the flow without pressure, and 38 % too low near a closed outlet.</source>
+        <translation>Центробежните вентилатори са сравнени с две измерени работни колела с лопатки, извити назад. При едното налягането излезе между 12 % по-ниско и 10 % по-високо до малко след най-добрия дебит и до 38 % по-високо към свободното издухване, а КПД – с до 15 процентни пункта по-висок. При другото налягането излезе с 16 до 36 % по-ниско при половината до четири пети от дебита без налягане и с 38 % по-ниско близо до затворен изход.</translation>
+    </message>
+    <message>
         <source>Bottom Center</source>
         <translation>Долу в средата</translation>
+    </message>
+    <message>
+        <source>Bottom Gap</source>
+        <translation>Хлабина на дъното</translation>
     </message>
     <message>
         <source>Bottom Left</source>
@@ -68914,6 +70526,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>ELLIPSE – изглед отдолу</translation>
     </message>
     <message>
+        <source>Each operation</source>
+        <translation>Всяка операция</translation>
+    </message>
+    <message>
         <source>Edit %1 entities of %2 of %3</source>
         <translation>Редактиране на %1 обекта в %2 на %3</translation>
     </message>
@@ -69292,6 +70908,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>First object (radius %1)</source>
         <translation>Първи обект (радиус %1)</translation>
+    </message>
+    <message>
+        <source>First operation</source>
+        <translation>Първа операция</translation>
     </message>
     <message>
         <source>First point</source>
@@ -69698,6 +71318,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Височина, 0 за собствената на всеки текст</translation>
     </message>
     <message>
+        <source>Heights to measure</source>
+        <translation>Височини за измерване</translation>
+    </message>
+    <message>
         <source>Hide Joints</source>
         <translation>Скриване на съединенията</translation>
     </message>
@@ -69906,6 +71530,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Няма държач, а инструментът от шаблона има: държачът не се проверява.</translation>
     </message>
     <message>
+        <source>It has no rows.</source>
+        <translation>Няма редове.</translation>
+    </message>
+    <message>
         <source>It is a length more than 0.</source>
         <translation>Дължина, по-голяма от 0.</translation>
     </message>
@@ -69932,6 +71560,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>It is not a Turn Drill.</source>
         <translation>Това не е операция „Пробиване на струг“.</translation>
+    </message>
+    <message>
+        <source>It is not in the manifest.</source>
+        <translation>Няма го в манифеста.</translation>
     </message>
     <message>
         <source>It sticks out %1 mm where the template&apos;s tool sticks out %2 mm: the holder comes closer to the part.</source>
@@ -70300,6 +71932,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Linked needs Keep Originals: a linked spline follows the original pieces, which must stay</source>
         <translation>Свързана изисква Запазване на оригиналите: свързаният сплайн следва оригиналните части, които трябва да останат</translation>
+    </message>
+    <message>
+        <source>Load factor</source>
+        <translation>Коефициент на натоварване</translation>
     </message>
     <message>
         <source>Load line types into %1</source>
@@ -70794,6 +72430,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Няма отвори за пробиване в обхвата на тази настройка.</translation>
     </message>
     <message>
+        <source>No housing stands round the wheel: it blows into free air, and the speed behind it is lost.</source>
+        <translation>Около работното колело няма корпус: то духа в свободен въздух и скоростта зад него се губи.</translation>
+    </message>
+    <message>
         <source>No kerf is set in the Sheet Rules of a component: set it there, or give the cut sheet a kerf of its own.</source>
         <translation>В правилата за листа на компонент няма зададена ширина на среза. Задайте я там или задайте собствена за листа за разкрой.</translation>
     </message>
@@ -70884,6 +72524,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Not checked: %1%2 to %3</source>
         <translation>Не е проверено: %1%2 до %3</translation>
+    </message>
+    <message>
+        <source>Not checked: every active operation needs an up-to-date toolpath first.</source>
+        <translation>Не е проверено: първо всяка активна операция трябва да има актуална траектория на инструмента.</translation>
+    </message>
+    <message>
+        <source>Not checked: the setup itself has a problem.</source>
+        <translation>Не е проверено: самата настройка има проблем.</translation>
+    </message>
+    <message>
+        <source>Not checked: the setup machines no bodies to compare the stock with.</source>
+        <translation>Не е проверено: настройката не обработва тела, с които да се сравни заготовката.</translation>
+    </message>
+    <message>
+        <source>Not compared: no program of this setup was posted since MitCad opened the design.</source>
+        <translation>Не е сравнено: откакто MitCad отвори модела, не е създавана програма от тази настройка.</translation>
     </message>
     <message>
         <source>Not flipped</source>
@@ -71136,6 +72792,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Operations in order</source>
         <translation>Операции по ред</translation>
+    </message>
+    <message>
+        <source>Operations posted</source>
+        <translation>Операции след постобработка</translation>
     </message>
     <message>
         <source>Opposite corner</source>
@@ -71402,6 +73062,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Изберете два сегмента на полилинията, които се срещат в ъгъл.</translation>
     </message>
     <message>
+        <source>Picked curves too short for a stroke are left out.</source>
+        <translation>Посочените криви, които са твърде къси за едно движение, са пропуснати.</translation>
+    </message>
+    <message>
         <source>Plot Style</source>
         <translation>Стил на печат</translation>
     </message>
@@ -71420,6 +73084,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Plunge feed</source>
         <translation>Подаване при врязване</translation>
+    </message>
+    <message>
+        <source>Plunges into stock</source>
+        <translation>Врязвания в заготовката</translation>
+    </message>
+    <message>
+        <source>Pocket Depth</source>
+        <translation>Дълбочина на гнездото</translation>
     </message>
     <message>
         <source>Point %1: the corner&apos;s chamfer (%2) does not fit on its lines.</source>
@@ -71482,6 +73154,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Състояние на постобработката</translation>
     </message>
     <message>
+        <source>Posting choice</source>
+        <translation>Избор при постобработка</translation>
+    </message>
+    <message>
         <source>Press Enter to remove the duplicates, or change a setting</source>
         <translation>Натиснете Enter, за да премахнете дубликатите, или променете настройка</translation>
     </message>
@@ -71500,6 +73176,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Program file</source>
         <translation>Файл на програмата</translation>
+    </message>
+    <message>
+        <source>Program in inches</source>
+        <translation>Програма в инчове</translation>
+    </message>
+    <message>
+        <source>Program in millimeters</source>
+        <translation>Програма в милиметри</translation>
     </message>
     <message>
         <source>Properties ignored: %1. Pick one to switch, or press Enter</source>
@@ -71626,6 +73310,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Премахване на ред от</translation>
     </message>
     <message>
+        <source>Remove milestone %1 of %2</source>
+        <translation>Премахване на ключовия етап %1 от %2</translation>
+    </message>
+    <message>
         <source>Remove the mount of %1</source>
         <translation>Премахване на монтажа на %1</translation>
     </message>
@@ -71636,6 +73324,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Rename layer state %1 of %2</source>
         <translation>Преименуване на състоянието на слоевете %1 на %2</translation>
+    </message>
+    <message>
+        <source>Rename milestone %1 of %2 to %3</source>
+        <translation>Преименуване на ключовия етап %1 от %2 на %3</translation>
     </message>
     <message>
         <source>Rename view %1 to %2</source>
@@ -72286,6 +73978,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Задаване на състояние на видимост %1</translation>
     </message>
     <message>
+        <source>Set to</source>
+        <translation>Зададено</translation>
+    </message>
+    <message>
         <source>Setup name</source>
         <translation>Име на настройката</translation>
     </message>
@@ -72466,6 +74162,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Кутия на заготовката: %1</translation>
     </message>
     <message>
+        <source>Stock from above</source>
+        <translation>Заготовка, изглед отгоре</translation>
+    </message>
+    <message>
+        <source>Stock from the front</source>
+        <translation>Заготовка, изглед отпред</translation>
+    </message>
+    <message>
         <source>Stock material</source>
         <translation>Материал на заготовката</translation>
     </message>
@@ -72484,6 +74188,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Stretch to point</source>
         <translation>Разтягане до точка</translation>
+    </message>
+    <message>
+        <source>Strokes and gaps of the outlines narrower than the end mill are left out of both halves: use a smaller end mill, or a V-bit with sloping walls.</source>
+        <translation>Щрихите и разстоянията в контурите, които са по-тесни от палцовата фреза, са пропуснати в двете половини: използвайте по-малка палцова фреза или V-фреза с наклонени стени.</translation>
     </message>
     <message>
         <source>Support Regions marks at most %1 regions, got %2</source>
@@ -72650,6 +74358,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Списъкът с материали %1 е празен: оставете поне един материал.</translation>
     </message>
     <message>
+        <source>The %1 must be zero or more.</source>
+        <translation>Стойността трябва да е нула или повече: %1.</translation>
+    </message>
+    <message>
         <source>The Axial Offset must be a number.</source>
         <translation>„Осово отместване“ трябва да е число.</translation>
     </message>
@@ -72676,6 +74388,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The Line Width must be more than 0.</source>
         <translation>„Ширина на линията“ трябва да е над 0.</translation>
+    </message>
+    <message>
+        <source>The Max Cut Depth is more than the Step Down of %1 mm, and a Texture is cut in one pass: lower the Max Cut Depth, or raise the Step Down if the tool can take it.</source>
+        <translation>„Макс. дълбочина на рязане“ е по-голяма от стъпката по дълбочина от %1 mm, а текстурата се реже с един проход: намалете „Макс. дълбочина на рязане“ или увеличете „Стъпка по дълбочина“, ако инструментът го позволява.</translation>
+    </message>
+    <message>
+        <source>The Max Cut Depth is more than the tool&apos;s flutes, which are %1 mm long: lower it, or use a tool with longer flutes.</source>
+        <translation>„Макс. дълбочина на рязане“ е по-голяма от режещата част на инструмента, дълга %1 mm: намалете я или използвайте инструмент с по-дълга режеща част.</translation>
+    </message>
+    <message>
+        <source>The Max Cut Depth must be at most half the Min Cut Length: a stroke cannot go down and out again in less.</source>
+        <translation>„Макс. дълбочина на рязане“ трябва да е най-много половината от „Мин. дължина на рязане“: за по-малко разстояние движението не може да слезе и да излезе.</translation>
+    </message>
+    <message>
+        <source>The Max Overlap must be from 0 to less than 100 %.</source>
+        <translation>„Макс. застъпване“ трябва да е от 0 до под 100 %.</translation>
     </message>
     <message>
         <source>The Minimum Edge Angle must be more than 0 and less than 180 degrees.</source>
@@ -72718,6 +74446,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>PDF страницата няма размер.</translation>
     </message>
     <message>
+        <source>The PDF page is an image, with no lines or texts to convert. The PDF is unchanged.</source>
+        <translation>Страницата на PDF е изображение, без линии или текстове за преобразуване. PDF файлът не е променен.</translation>
+    </message>
+    <message>
+        <source>The PDF underlay is not in this space.</source>
+        <translation>PDF подложката не е в това пространство.</translation>
+    </message>
+    <message>
+        <source>The PDF underlay is on a locked layer: unlock it first.</source>
+        <translation>PDF подложката е в заключен слой: първо го отключете.</translation>
+    </message>
+    <message>
+        <source>The PDF underlay shows no lines or texts that can be converted. The PDF is unchanged.</source>
+        <translation>PDF подложката не показва линии или текстове, които могат да се преобразуват. PDF файлът не е променен.</translation>
+    </message>
+    <message>
         <source>The Pass Extension must be 0 or more.</source>
         <translation>„Удължаване на прохода“ трябва да е 0 или повече.</translation>
     </message>
@@ -72746,6 +74490,38 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Ширината и разстоянието на T-каналите трябва да са над нула.</translation>
     </message>
     <message>
+        <source>The Texture has no curves: pick sketch curves, edges, a sketch or a text to cut along, or choose Rows.</source>
+        <translation>Текстурата няма криви: посочете криви от скица, ръбове, скица или текст, по които да се реже, или изберете „Редове“.</translation>
+    </message>
+    <message>
+        <source>The Texture has nothing to cut: earlier operations have already cleared the material under every stroke.</source>
+        <translation>Текстурата няма какво да реже: предишни операции вече са премахнали материала под всяко движение.</translation>
+    </message>
+    <message>
+        <source>The Texture has nothing to cut: no stroke fits inside the area. Lower the Boundary Offset, the Cut Depths or the Cut Lengths, or use a smaller tool.</source>
+        <translation>Текстурата няма какво да реже: в областта не се побира нито едно движение. Намалете „Отместване от границата“, дълбочините или дължините на рязане или използвайте по-малък инструмент.</translation>
+    </message>
+    <message>
+        <source>The Texture would cut through the stock: lower the Max Cut Depth, or use a thicker stock.</source>
+        <translation>Текстурата би прорязала заготовката докрай: намалете „Макс. дълбочина на рязане“ или използвайте по-дебела заготовка.</translation>
+    </message>
+    <message>
+        <source>The Texture would cut through the stock: lower the Max Cut Depth, raise the Top, or use a thicker stock.</source>
+        <translation>Текстурата би прорязала заготовката докрай: намалете „Макс. дълбочина на рязане“, повдигнете „Горна граница“ или използвайте по-дебела заготовка.</translation>
+    </message>
+    <message>
+        <source>The Texture would have more than 100000 strokes: raise the Stepover or the Min Cut Length, lower the Max Overlap, or pick a smaller area.</source>
+        <translation>Текстурата би имала над 100000 движения: увеличете „Странична стъпка“ или „Мин. дължина на рязане“, намалете „Макс. застъпване“ или посочете по-малка област.</translation>
+    </message>
+    <message>
+        <source>The Texture would have more than 2000000 moves: raise the Stepover or pick a smaller area.</source>
+        <translation>Текстурата би имала над 2000000 премествания: увеличете „Странична стъпка“ или посочете по-малка област.</translation>
+    </message>
+    <message>
+        <source>The Texture&apos;s tolerance must be from 0.0001 to 1 mm.</source>
+        <translation>Допускът на текстурата трябва да е от 0.0001 до 1 mm.</translation>
+    </message>
+    <message>
         <source>The Thread Depth must be more than zero.</source>
         <translation>„Дълбочина на резбата“ трябва да е над нула.</translation>
     </message>
@@ -72766,12 +74542,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Плоският връх на V-фрезата е широк %1 mm: тя не изрязва линия с ширина %2 mm. Увеличете „Ширина на линията“ или използвайте по-фина V-фреза.</translation>
     </message>
     <message>
+        <source>The V-bit&apos;s flutes are %1 mm long and have to reach %2 mm deep: use a V-bit with longer flutes or %3.</source>
+        <translation>Режещата част на V-фрезата е дълга %1 mm, а трябва да стигне на %2 mm дълбочина: използвайте V-фреза с по-дълга режеща част или %3.</translation>
+    </message>
+    <message>
+        <source>The Variation must be from 0 to 100 %.</source>
+        <translation>„Вариация“ трябва да е от 0 до 100 %.</translation>
+    </message>
+    <message>
         <source>The added material fills a relief beside a bend: the relief is cut again, so the body stays sheet metal.</source>
         <translation>Добавеният материал запълва прорез до огъвка: прорезът се изрязва отново, така че тялото остава листова част.</translation>
     </message>
     <message>
         <source>The added material runs into another wall of the sheet with no bend between them: it is ripped from that wall by the sheet&apos;s corner gap, the sheet&apos;s thickness, so the body stays sheet metal.</source>
         <translation>Добавеният материал опира в друга стена на листа без огъвка между тях: той се отделя от тази стена с ъгловия процеп на листа, дебелината на листа, така че тялото остава листова част.</translation>
+    </message>
+    <message>
+        <source>The air has separated from %1 % of the blades&apos; length (stall) even at the best flow: the pressure is less sure.</source>
+        <translation>Въздухът се е откъснал от %1 % от дължината на лопатките (срив на потока) дори при най-добрия дебит: налягането е по-несигурно.</translation>
+    </message>
+    <message>
+        <source>The air has separated from %1 % of the blades&apos; length (stall): the real power may be 40 % lower.</source>
+        <translation>Въздухът се е откъснал от %1 % от дължината на лопатите (срив на потока): действителната мощност може да е с 40 % по-ниска.</translation>
     </message>
     <message>
         <source>The allowance leaves nothing of the thread to cut: make it smaller.</source>
@@ -72812,6 +74604,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The blades&apos; rear edge is thick. The edge nearer the thickest part of the blades is taken as the front one: check which way the propeller turns.</source>
         <translation>Задният ръб на лопатите е дебел. За преден се приема ръбът, който е по-близо до най-дебелата част на лопатите: проверете накъде се върти витлото.</translation>
+    </message>
+    <message>
+        <source>The blades&apos; rear edge is thick. The edge nearer the thickest part of the blades is taken as the front one: check which way the wind turbine turns.</source>
+        <translation>Задният ръб на лопатите е дебел. За преден се приема ръбът, който е по-близо до най-дебелата част на лопатите: проверете накъде се върти вятърната турбина.</translation>
     </message>
     <message>
         <source>The block has actions MitCad does not read: only its visibility state is set.</source>
@@ -72916,6 +74712,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The bodies do not fit in the %1 x %2 x %3 stock: it needs at least %4.</source>
         <translation>Телата не се побират в заготовка %1 x %2 x %3: тя трябва да е поне %4.</translation>
+    </message>
+    <message>
+        <source>The bodies do not fit in the round bar: it needs a Diameter of at least %1 mm and a Length of at least %2 mm.</source>
+        <translation>Телата не се побират в кръглия прът: нужни са диаметър поне %1 mm и дължина поне %2 mm.</translation>
+    </message>
+    <message>
+        <source>The bodies do not fit in the round bar: it needs a Diameter of at least %1 mm.</source>
+        <translation>Телата не се побират в кръглия прът: нужен е диаметър поне %1 mm.</translation>
+    </message>
+    <message>
+        <source>The bodies do not fit in the round bar: it needs a Length of at least %1 mm.</source>
+        <translation>Телата не се побират в кръглия прът: нужна е дължина поне %1 mm.</translation>
     </message>
     <message>
         <source>The bodies have no material. Choose the stock&apos;s material.</source>
@@ -73782,6 +75590,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Броят проходи трябва да е от 1 до 50.</translation>
     </message>
     <message>
+        <source>The numbers at the sides are measured from the work zero.</source>
+        <translation>Числата отстрани са измерени от работната нула.</translation>
+    </message>
+    <message>
         <source>The object cannot be broken.</source>
         <translation>Обектът не може да бъде прекъснат.</translation>
     </message>
@@ -74082,6 +75894,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Първото движение нагоре на постпроцесора е изключено, но има редове: изчистете редовете му или махнете отметката Изключено.</translation>
     </message>
     <message>
+        <source>The post&apos;s first move up names %1, a height in machine coordinates: start that line with G53.</source>
+        <translation>Първото движение нагоре на постпроцесора съдържа %1, височина в машинни координати: започнете този ред с G53.</translation>
+    </message>
+    <message>
         <source>The post&apos;s length offset height is where its tool length offset takes the tool: name %1 in a code line of the tool length offset.</source>
         <translation>Височината на корекцията на дължината на постпроцесора е мястото, където корекцията на дължината на инструмента отвежда инструмента: посочете %1 в кодов ред на корекцията на дължината на инструмента.</translation>
     </message>
@@ -74168,6 +75984,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The rotation must be less than 89.9°.</source>
         <translation>Въртенето трябва да е по-малко от 89.9°.</translation>
+    </message>
+    <message>
+        <source>The rotor gives no power in this wind at any rotation speed with its leading edges ahead.</source>
+        <translation>Роторът не дава мощност при този вятър с атакуващите си ръбове напред, при никоя скорост на въртене.</translation>
+    </message>
+    <message>
+        <source>The rotor holds up the wind so strongly on %1 % of the blades&apos; length that the thrust there follows measurements in place of the theory: it is less sure.</source>
+        <translation>Роторът задържа вятъра толкова силно по %1 % от дължината на лопатите, че там тягата следва измервания вместо теорията: тя е по-несигурна.</translation>
+    </message>
+    <message>
+        <source>The round bar&apos;s Diameter and Length must be more than zero.</source>
+        <translation>Диаметърът и дължината на кръглия прът трябва да са над нула.</translation>
     </message>
     <message>
         <source>The safety factor does not cover %1: the material gives no yield strength.</source>
@@ -74390,6 +76218,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Началното състояние балансира скоростта и носа, но не и крена: въртящият момент на витлото бавно накланя самолета надясно. Удържайте го с елероните.</translation>
     </message>
     <message>
+        <source>The starting torque is that of the blades standing still. It was not compared with measurements, and what the bearings and the generator hold against it is not taken off.</source>
+        <translation>Пусковият въртящ момент е този на неподвижните лопати. Той не е сравняван с измервания и от него не е изваден моментът, с който лагерите и генераторът му се противопоставят.</translation>
+    </message>
+    <message>
         <source>The stock is %1, but the body is %2.</source>
         <translation>Заготовката е от %1, а тялото е от %2.</translation>
     </message>
@@ -74408,6 +76240,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The stock&apos;s material is not in the design any more. Choose the stock&apos;s material.</source>
         <translation>Материалът на заготовката вече не е в модела. Изберете материала на заготовката.</translation>
+    </message>
+    <message>
+        <source>The stock&apos;s material is not known, so its coolant cannot be judged.</source>
+        <translation>Материалът на заготовката не е известен, затова охлаждането ѝ не може да бъде оценено.</translation>
     </message>
     <message>
         <source>The stock&apos;s offset leaves the bodies sticking out of it: %1. Make the offset smaller.</source>
@@ -74854,6 +76690,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Този срез изисква около %1 kW, а мощността на шпиндела на машината не е зададена: проверете дали шпинделът я осигурява или я задайте в „Редактиране на машината“, за да се ограничи срезът до нея.</translation>
     </message>
     <message>
+        <source>This cut takes about %1 kW, more than %2 % of the spindle&apos;s %3 kW: make the step down or the feed smaller.</source>
+        <translation>Това рязане изисква около %1 kW, повече от %2 % от мощността на шпиндела от %3 kW: намалете стъпката по дълбочина или подаването.</translation>
+    </message>
+    <message>
         <source>This design&apos;s project is not public, so it is not opened without a copy.</source>
         <translation>Проектът на този модел не е публичен, затова не се отваря без копие.</translation>
     </message>
@@ -74884,6 +76724,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>This is an estimate for an open propeller in air, the wind straight along its axis. Against twelve measured model propellers of 9 in, thrust and shaft power came mostly within 30 %, at some points about 35 % off, too high or too low: leave a margin when you choose a motor.</source>
         <translation>Това е приблизителна оценка за открито витло във въздуха при вятър точно по оста му. В сравнение с дванадесет измерени моделни витла от 9 in тягата и мощността на вала бяха предимно в рамките на 30 %, а в някои точки се отклоняваха с около 35 % нагоре или надолу: оставете резерв при избора на двигател.</translation>
+    </message>
+    <message>
+        <source>This is an estimate for an open rotor in a steady wind straight along its axis. Near the best speed of a measured rotor of 0.8 m the power came out 9 to 18 % too low and the thrust 3 to 10 % too low.</source>
+        <translation>Това е оценка за открит ротор при постоянен вятър точно по оста му. Близо до най-добрата скорост на измерен ротор от 0.8 m мощността излезе с 9 до 18 % по-ниска, а тягата – с 3 до 10 % по-ниска.</translation>
+    </message>
+    <message>
+        <source>This is an estimate for one fan with nothing in front of it: the air comes in evenly and without turning, and leaves into free air.</source>
+        <translation>Това е оценка за един вентилатор, пред който няма нищо: въздухът влиза равномерно и без завъртане и излиза в свободен въздух.</translation>
     </message>
     <message>
         <source>This object cannot take constraints: pick another.</source>
@@ -74958,8 +76806,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Хлабина при върха</translation>
     </message>
     <message>
+        <source>Tip gap</source>
+        <translation>Хлабина при върха</translation>
+    </message>
+    <message>
         <source>Tip size</source>
         <translation>Размер на върха</translation>
+    </message>
+    <message>
+        <source>Tip speed ratio</source>
+        <translation>Коефициент на бързоходност</translation>
+    </message>
+    <message>
+        <source>Titanium keeps the heat at the cutting edge, and dry chips can catch fire. Cut it with flood coolant.</source>
+        <translation>Титанът задържа топлината при режещия ръб, а сухите стружки може да се запалят. Режете го с обилно охлаждане.</translation>
     </message>
     <message>
         <source>To offset 2</source>
@@ -74978,16 +76838,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Инструментът %1 има два пъти обороти за един и същ материал от модела.</translation>
     </message>
     <message>
-        <source>Tool %1 is a face mill: the milling operations do not use face mills yet (they do not cut at their center).</source>
-        <translation>Инструмент %1 е челен фрезер: фрезовите операции още не използват челни фрезери (те не режат в центъра си).</translation>
-    </message>
-    <message>
         <source>Tool %1&apos;s speeds for a material of the design: %2</source>
         <translation>Обороти на инструмента %1 за материал от модела: %2</translation>
     </message>
     <message>
         <source>Tool changes</source>
         <translation>Смени на инструмента</translation>
+    </message>
+    <message>
+        <source>Tool changes in order</source>
+        <translation>Смени на инструмента по ред</translation>
     </message>
     <message>
         <source>Tooth width</source>
@@ -75028,6 +76888,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Total length</source>
         <translation>Обща дължина</translation>
+    </message>
+    <message>
+        <source>Total pressure</source>
+        <translation>Пълно налягане</translation>
+    </message>
+    <message>
+        <source>Total time</source>
+        <translation>Общо време</translation>
     </message>
     <message>
         <source>Transparency in percent (0 to %1)</source>
@@ -75426,6 +77294,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Съвпадение с шаблон</translation>
     </message>
     <message>
+        <source>Wind direction</source>
+        <translation>Посока на вятъра</translation>
+    </message>
+    <message>
+        <source>Wind speed</source>
+        <translation>Скорост на вятъра</translation>
+    </message>
+    <message>
+        <source>Wind turbine performance: shaft power, torque and thrust of a rotor in the wind by blade element momentum theory</source>
+        <translation>Характеристики на вятърна турбина: мощност на вала, въртящ момент и тяга на ротор при вятър, по теорията на елементите на лопатата и импулса</translation>
+    </message>
+    <message>
         <source>Wing Structure</source>
         <translation>Конструкция на крилото</translation>
     </message>
@@ -75472,6 +77352,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Z follows from the X and Y axes: flip X or Y instead</source>
         <translation>Z се определя от осите X и Y: вместо това обърнете X или Y</translation>
+    </message>
+    <message>
+        <source>Z from the work zero</source>
+        <translation>Z от работната нула</translation>
     </message>
     <message>
         <source>Zero-Length Geometry</source>
@@ -75714,10 +77598,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>тяло за изрязване е в повторното изпълнение (посочени: %1)</translation>
     </message>
     <message>
-        <source>a bolted plate on members&apos; ends, which MitCad has no feature for</source>
-        <translation>закрепена с болтове плоча на краищата на елементи, за което MitCad няма операция</translation>
-    </message>
-    <message>
         <source>a boundary curve of a loop</source>
         <translation>гранична крива на контур</translation>
     </message>
@@ -75856,6 +77736,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a component of its new one is the image of several mirrored ones</source>
         <translation>компонент на новия е образ на няколко огледално отразени компонента</translation>
+    </message>
+    <message>
+        <source>a component of the assembly around the design is only shown here: open that assembly to copy it</source>
+        <translation>компонент от сглобката около модела тук само се показва: отворете тази сглобка, за да го копирате</translation>
     </message>
     <message>
         <source>a compressed stream of the file is damaged</source>
@@ -76362,10 +78246,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>водещата крива на контура не е една непрекъсната крива: частите ѝ не се свързват от край до край</translation>
     </message>
     <message>
-        <source>a gusset between frame members, which MitCad has no feature for</source>
-        <translation>косинка между елементи на рамка, за което MitCad няма операция</translation>
-    </message>
-    <message>
         <source>a hatch edge of the type %1</source>
         <translation>ръб на щриховка от тип %1</translation>
     </message>
@@ -76482,6 +78362,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>краят на линия не е в скицата</translation>
     </message>
     <message>
+        <source>a line&apos;s extension cannot be negative, got %1</source>
+        <translation>удължението на линия не може да бъде отрицателно, получено е %1</translation>
+    </message>
+    <message>
         <source>a line&apos;s width is %1 to %2 mm</source>
         <translation>дебелината на линията е от %1 до %2 mm</translation>
     </message>
@@ -76536,10 +78420,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a maximum distance</source>
         <translation>максимално разстояние</translation>
-    </message>
-    <message>
-        <source>a member&apos;s end cut to the shape of the members it meets, which MitCad has no feature for</source>
-        <translation>край на елемент, изрязан по формата на елементите, които среща, за което MitCad няма операция</translation>
     </message>
     <message>
         <source>a merged range before the table</source>
@@ -76862,14 +78742,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>плоча вече не съществува</translation>
     </message>
     <message>
-        <source>a plate that joins frame members with bolts, which MitCad has no feature for</source>
-        <translation>плоча, която съединява елементи на рамка с болтове, за което MitCad няма операция</translation>
-    </message>
-    <message>
-        <source>a plate with holes placed by a frame member, which MitCad has no feature for</source>
-        <translation>плоча с отвори, разположени от елемент на рамка, за което MitCad няма операция</translation>
-    </message>
-    <message>
         <source>a point alone measures nothing: pick a second line, circle or point</source>
         <translation>една точка не измерва нищо: изберете втора линия, окръжност или точка</translation>
     </message>
@@ -77188,6 +79060,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Check a layer to insert: each checked layer becomes a sketch.</source>
         <translation>Отбележете слой за вмъкване: всеки отметнат слой става скица.</translation>
+    </message>
+    <message>
+        <source>Check passed</source>
+        <translation>Проверката е успешна</translation>
     </message>
     <message>
         <source>Clear Appearance of %1</source>
@@ -77630,6 +79506,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 завършва в мястото на разделяне</translation>
     </message>
     <message>
+        <source>%1 ends its program above the work zero, and the machine has a park position to end at: take the park position out of the machine.</source>
+        <translation>%1 завършва програмата си над работната нула, а машината има позиция за паркиране, в която да завърши: премахнете позицията за паркиране от машината.</translation>
+    </message>
+    <message>
+        <source>%1 ends its program above the work zero, and where manual G-code leaves the tool is not known: take out the manual G-code after the last operation.</source>
+        <translation>%1 завършва програмата си над работната нула, а не е известно къде ръчният G-код оставя инструмента: премахнете ръчния G-код след последната операция.</translation>
+    </message>
+    <message>
         <source>%1 faces found again after a change in %2. MitCad used the faces it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
         <translation>%1 стени, намерени отново след промяна в %2. MitCad използва намерените стени на тяхно място; „Автоматична поправка“ в контекстното меню на операцията ги записва в операцията и премахва това предупреждение</translation>
     </message>
@@ -77764,6 +79648,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1 has no ring for a %2 mm shaft. The nearest sizes are %3 mm and %4 mm: change the shaft, select a Size or use Custom Ring Groove.</source>
         <translation>%1 няма пръстен за вал %2 mm. Най-близките размери са %3 mm и %4 mm: променете вала, изберете размер или използвайте „Потребителски канал за пръстен“.</translation>
+    </message>
+    <message>
+        <source>%1 has no runs: `run` goes with a curve feature</source>
+        <translation>%1 няма участъци: `run` се използва с операция за крива</translation>
     </message>
     <message>
         <source>%1 has no sheet rules %2</source>
@@ -77946,6 +79834,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 не е монтиран компонент: монтажът се присъединява към поредицата на монтиран компонент</translation>
     </message>
     <message>
+        <source>%1 is no name for a file</source>
+        <translation>%1 не може да бъде име на файл</translation>
+    </message>
+    <message>
         <source>%1 is no region: european or american</source>
         <translation>%1 не е регион: european или american</translation>
     </message>
@@ -77964,6 +79856,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1 is not a Bend Board feature</source>
         <translation>%1 не е операция „Огъване на дъска“</translation>
+    </message>
+    <message>
+        <source>%1 is not a Fan</source>
+        <translation>%1 не е вентилатор</translation>
     </message>
     <message>
         <source>%1 is not a Move of components; only such a Move is kept as a placement</source>
@@ -78200,6 +80096,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1 stretches to %2 times its length, and its material&apos;s data reaches %3. What the law says past that is a guess: the forces and pressures may be far off.</source>
         <translation>%1 се разтяга до %2 пъти дължината си, а данните на материала му стигат до %3. Каквото законът дава след това, е предположение: силите и наляганията може да са много неточни.</translation>
+    </message>
+    <message>
+        <source>%1 strokes are left out: earlier operations have cleared the material under them.</source>
+        <translation>Пропуснати движения: %1. Предишни операции са премахнали материала под тях.</translation>
     </message>
     <message>
         <source>%1 takes programs in millimeters only: choose Millimeters as the program&apos;s units.</source>
@@ -78594,6 +80494,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1: само изследване на вибрации приема разтърсване</translation>
     </message>
     <message>
+        <source>%1: only a wind turbine study takes a wind turbine&apos;s operating point</source>
+        <translation>%1: само изследване на вятърна турбина приема работна точка на вятърна турбина</translation>
+    </message>
+    <message>
         <source>%1: piping cannot be read: %2</source>
         <translation>%1: данните за тръбопровода не могат да се прочетат: %2</translation>
     </message>
@@ -78928,6 +80832,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>A picked boss has no thread of its own: choose the Thread, or type its Diameter and Pitch.</source>
         <translation>Избрана издатина няма собствена резба: изберете „Резба“ или въведете „Диаметър“ и „Стъпка“.</translation>
+    </message>
+    <message>
+        <source>A picked curve runs off the bodies&apos; surfaces: end it on them, or turn Follow Surface off.</source>
+        <translation>Посочена крива излиза извън повърхностите на телата: завършете я върху тях или изключете „Следване на повърхността“.</translation>
     </message>
     <message>
         <source>A picked face is not the wall of a round hole.</source>
@@ -79338,6 +81246,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Изберете операциите за поставяне.</translation>
     </message>
     <message>
+        <source>Choose the operations to post after the ones that run before them.</source>
+        <translation>Изберете операциите за постобработка след тези, които се изпълняват преди тях.</translation>
+    </message>
+    <message>
         <source>Clamp Height: %1 move%2 across lifted to Z%3 mm.</source>
         <translation>Височина на скобите: повдигане до Z%3 mm за %1 напречно преместване%2.</translation>
     </message>
@@ -79486,6 +81398,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Изтриване на изгледа на пространството на модела %1 от %2</translation>
     </message>
     <message>
+        <source>Delete Named Place</source>
+        <translation>Изтриване на именувано място</translation>
+    </message>
+    <message>
         <source>Delete Sheet Rules %1</source>
         <translation>Изтриване на правила за листа %1</translation>
     </message>
@@ -79534,6 +81450,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Разтваряне на монтажите (%1) на %2</translation>
     </message>
     <message>
+        <source>Drag of the aircraft</source>
+        <translation>Челно съпротивление на самолета</translation>
+    </message>
+    <message>
         <source>Drag the Timeline out by its edge</source>
         <translation>Изтегляне на хронологията за ръба ѝ</translation>
     </message>
@@ -79560,6 +81480,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Drop Test: the bodies fall on a hard floor or are struck by a hard ball, solved in time</source>
         <translation>Тест на падане: телата падат върху твърд под или ги удря твърда топка, решено във времето</translation>
+    </message>
+    <message>
+        <source>Ducted fans were compared with two measured ones, standing. On the large one the thrust came out 1 to 7 % too low with blades at 23 degrees and steeper, 19 % at 15 degrees and 30 % at 11 degrees, and the power 10 to 32 % too low. On the small one the duct raised the thrust by 0 to 12 %, where 20 to 37 % were measured.</source>
+        <translation>Каналните вентилатори са сравнени с два измерени, работещи на място. При големия тягата излезе с 1 до 7 % по-ниска при лопатки под ъгъл 23 градуса и повече, с 19 % при 15 градуса и с 30 % при 11 градуса, а мощността – с 10 до 32 % по-ниска. При малкия каналът увеличи тягата с 0 до 12 %, а измереното беше 20 до 37 %.</translation>
     </message>
     <message>
         <source>Each turn of the helix goes deeper than the tool&apos;s flutes are long: make the pitch smaller.</source>
@@ -79590,6 +81514,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Редактиране на изгледа на пространството на модела %1 от %2</translation>
     </message>
     <message>
+        <source>Edit Named Place</source>
+        <translation>Редактиране на именувано място</translation>
+    </message>
+    <message>
         <source>Edit Piping</source>
         <translation>Редактиране на тръбопровод</translation>
     </message>
@@ -79604,6 +81532,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Edit what view %1 of %2 hides</source>
         <translation>Редактиране на това, което изглед %1 на %2 скрива</translation>
+    </message>
+    <message>
+        <source>Efficiency there</source>
+        <translation>КПД там</translation>
     </message>
     <message>
         <source>End %1 of %2 has an end cap: it goes on a square end (remove the cap first)</source>
@@ -79654,6 +81586,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Вентилатор или вентилационен отвор</translation>
     </message>
     <message>
+        <source>Fan performance: pressure, shaft power and efficiency over the flow by blade elements in a duct or a wheel&apos;s mean line</source>
+        <translation>Характеристики на вентилатор: налягане, мощност на вала и КПД спрямо дебита, по елементи на лопатката в канал или по средната линия на работното колело</translation>
+    </message>
+    <message>
         <source>File name</source>
         <translation>Име на файла</translation>
     </message>
@@ -79676,6 +81612,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Folds on one line that hold the same walls turn together.</source>
         <translation>Сгъвките на една линия, които държат едни и същи страни, се завъртат заедно.</translation>
+    </message>
+    <message>
+        <source>Follow Surface needs a body: the setup has none to follow. Choose the setup&apos;s Bodies, or turn Follow Surface off.</source>
+        <translation>„Следване на повърхността“ се нуждае от тяло, а в настройката няма такова. Изберете „Тела“ на настройката или изключете „Следване на повърхността“.</translation>
     </message>
     <message>
         <source>Friction force</source>
@@ -79886,6 +81826,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Височината за свободен ход Z%1 mm е под височината на скобите от настройката: повдигната е до Z%2 mm.</translation>
     </message>
     <message>
+        <source>Its columns are not right.</source>
+        <translation>Колоните му не са правилни.</translation>
+    </message>
+    <message>
+        <source>Its default is none of its rows.</source>
+        <translation>Стойността му по подразбиране не е никой от редовете му.</translation>
+    </message>
+    <message>
         <source>Join Open Ends in %1</source>
         <translation>Свързване на отворени краища в %1</translation>
     </message>
@@ -79976,6 +81924,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Left uncut: %1. %2</source>
         <translation>Останало необработено: %1. %2</translation>
+    </message>
+    <message>
+        <source>Leftover stock</source>
+        <translation>Остатъчен материал</translation>
     </message>
     <message>
         <source>Lightest print</source>
@@ -80112,6 +82064,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Move Model Space View %1 of %2</source>
         <translation>Преместване на изгледа на пространството на модела %1 от %2</translation>
+    </message>
+    <message>
+        <source>Move Named Place</source>
+        <translation>Преместване на именувано място</translation>
+    </message>
+    <message>
+        <source>Move Page</source>
+        <translation>Преместване на страница</translation>
     </message>
     <message>
         <source>Move or turn the part on its plate, split it, or choose a larger printer.</source>
@@ -80362,6 +82322,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Извън работния обем</translation>
     </message>
     <message>
+        <source>Over the wind speed at each wind&apos;s best rotation speed</source>
+        <translation>Спрямо скоростта на вятъра, при най-добрата скорост на въртене за всеки вятър</translation>
+    </message>
+    <message>
+        <source>Over the wind speed at this rotation speed</source>
+        <translation>Спрямо скоростта на вятъра, при тази скорост на въртене</translation>
+    </message>
+    <message>
         <source>Overhang Angle</source>
         <translation>Ъгъл на надвеса</translation>
     </message>
@@ -80400,6 +82368,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Pieces in Pack</source>
         <translation>Бройки в опаковка</translation>
+    </message>
+    <message>
+        <source>Pin Page</source>
+        <translation>Закачане на страница</translation>
     </message>
     <message>
         <source>Place Bolts</source>
@@ -80534,6 +82506,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>„Същата резба“ взема резбата на избран отвор с резба: никой от избраните отвори няма такава (от операция „Отвор“ или „Резба“).</translation>
     </message>
     <message>
+        <source>Same coolant</source>
+        <translation>Същото охлаждане</translation>
+    </message>
+    <message>
+        <source>Sanity Check</source>
+        <translation>Проверка за изправност</translation>
+    </message>
+    <message>
         <source>Save without this 3D content</source>
         <translation>Записване без това 3D съдържание</translation>
     </message>
@@ -80664,6 +82644,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Slope Finishing</source>
         <translation>Довършване по наклон</translation>
+    </message>
+    <message>
+        <source>Slope Finishing does not cut with a tapered mill yet: use Raster Finishing and Waterline Finishing.</source>
+        <translation>„Довършване по наклон“ още не реже с конусна фреза: използвайте „Растерно довършване“ и „Довършване по хоризонтални нива“.</translation>
     </message>
     <message>
         <source>Small contact with the bed</source>
@@ -80862,12 +82846,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>„Стъпка“ трябва да е над 0.</translation>
     </message>
     <message>
+        <source>The Pocket Depth must be more than 0.</source>
+        <translation>„Дълбочина на гнездото“ трябва да е над 0.</translation>
+    </message>
+    <message>
         <source>The Ramping Angle must be more than 0 and less than 90 degrees.</source>
         <translation>„Ъгъл на врязване под наклон“ трябва да е над 0 и под 90 градуса.</translation>
     </message>
     <message>
         <source>The Sharp Corner Angle must be more than 0 and at most 180 degrees.</source>
         <translation>Ъгълът на острите ъгли трябва да е повече от 0 и най-много 180 градуса.</translation>
+    </message>
+    <message>
+        <source>The Side Clearance leaves nothing of the piece: choose a smaller one.</source>
+        <translation>„Странична хлабина“ не оставя нищо от вложката: изберете по-малка.</translation>
+    </message>
+    <message>
+        <source>The Side Clearance must be 0 or more.</source>
+        <translation>„Странична хлабина“ трябва да е 0 или повече.</translation>
+    </message>
+    <message>
+        <source>The Slot Feedrate must be more than 0.</source>
+        <translation>„Подаване в канал“ трябва да е над 0.</translation>
     </message>
     <message>
         <source>The Start Depth must be 0 or more.</source>
@@ -80878,8 +82878,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Радиусът на страничната стъпка трябва да е повече от 0.</translation>
     </message>
     <message>
+        <source>The Stepover must be more than 0.</source>
+        <translation>„Странична стъпка“ трябва да е над 0.</translation>
+    </message>
+    <message>
         <source>The Tooling Radius must be above zero.</source>
         <translation>Радиусът на оснастката трябва да е над нула.</translation>
+    </message>
+    <message>
+        <source>The Top is under the stock&apos;s top and the setup has no bodies: the stock is taken to stand all round the picked areas, and the strokes keep the tool and its holder clear of it.</source>
+        <translation>Горната граница е под горната страна на заготовката, а настройката няма тела: приема се, че посочените области са заобиколени изцяло от заготовка, и движенията държат инструмента и държача му далеч от нея.</translation>
+    </message>
+    <message>
+        <source>The Top is under the stock&apos;s top: the tool goes down to each stroke through what stands over it at the Plunge Feedrate. Clear that first, or tick Skip Strokes in Air to go by what earlier operations left.</source>
+        <translation>Горната граница е под горната страна на заготовката: инструментът слиза до всяко движение през материала над него с подаването при врязване. Първо премахнете този материал или отметнете „Пропускане на движенията във въздуха“, за да се отчита оставеното от предишните операции.</translation>
     </message>
     <message>
         <source>The V-Carve has no closed outlines to carve.</source>
@@ -80892,6 +82904,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The V-bit&apos;s angle must be more than 0 and less than 180 degrees.</source>
         <translation>Ъгълът на V-фрезата трябва да е повече от 0 и по-малко от 180 градуса.</translation>
+    </message>
+    <message>
+        <source>The V-bit&apos;s cone is %1 mm high and has to reach %2 mm deep: use a larger V-bit or %3.</source>
+        <translation>Конусът на V-фрезата е висок %1 mm, а трябва да стигне на %2 mm дълбочина: използвайте по-голяма V-фреза или %3.</translation>
     </message>
     <message>
         <source>The air&apos;s density, viscosity and conductivity are those of the surrounding air. Its lift follows its temperature.</source>
@@ -81112,6 +83128,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The file is empty</source>
         <translation>Файлът е празен</translation>
+    </message>
+    <message>
+        <source>The file is larger than 4 MB.</source>
+        <translation>Файлът е по-голям от 4 MB.</translation>
     </message>
     <message>
         <source>The file is no .dxf, .dwg or .mitcad file that is there.</source>
@@ -81402,6 +83422,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Операцията не е „Фрезоване по винтова линия“.</translation>
     </message>
     <message>
+        <source>The operation is not a Texture.</source>
+        <translation>Операцията не е текстура.</translation>
+    </message>
+    <message>
         <source>The outside end reaches the bottom of the inside thread. Give a larger Gap or use a shorter thread.</source>
         <translation>Външният край достига дъното на вътрешната резба. Задайте по-голям „Процеп“ или използвайте по-къса резба.</translation>
     </message>
@@ -81420,6 +83444,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The overlaps of these pairs of bodies could not be computed: %1. They are not known to be clear of each other.</source>
         <translation>Припокриванията на тези двойки тела не могат да се изчислят: %1. Не е известно дали между тях няма припокриване.</translation>
+    </message>
+    <message>
+        <source>The page has more than MitCad converts: its last part is left out.</source>
+        <translation>Страницата съдържа повече, отколкото MitCad преобразува: последната ѝ част е пропусната.</translation>
+    </message>
+    <message>
+        <source>The page of the PDF underlay was not read: attach its file again, then convert it.</source>
+        <translation>Страницата на PDF подложката не беше прочетена: прикачете файла ѝ отново и след това я преобразувайте.</translation>
     </message>
     <message>
         <source>The part is %1 high and stands on a point or an edge.</source>
@@ -81534,6 +83566,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Профилът на една от тези резби не е известен.</translation>
     </message>
     <message>
+        <source>The program</source>
+        <translation>Програмата</translation>
+    </message>
+    <message>
+        <source>The program can be made, and Simulate finds no problem that would hold it.</source>
+        <translation>Програмата може да бъде създадена и „Симулация“ не намира проблем, който да я спре.</translation>
+    </message>
+    <message>
+        <source>The program can be made. What Simulate looks for is not checked for a turning setup.</source>
+        <translation>Програмата може да бъде създадена. Това, което търси „Симулация“, не се проверява за настройка за струг.</translation>
+    </message>
+    <message>
         <source>The project&apos;s library has a fixture named %1: replace it, or give this one another name.</source>
         <translation>В библиотеката на проекта има приспособление с име %1: заменете го или дайте друго име на това.</translation>
     </message>
@@ -81618,6 +83662,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Избраното съдържа външна препратка, която остава в своя чертеж.</translation>
     </message>
     <message>
+        <source>The setup</source>
+        <translation>Настройката</translation>
+    </message>
+    <message>
         <source>The setup&apos;s bodies cannot be read inside a picked hole.</source>
         <translation>Телата на настройката не могат да бъдат прочетени вътре в посочен отвор.</translation>
     </message>
@@ -81640,6 +83688,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The slopes to cut go from 0 to 90 degrees, the first less than the second.</source>
         <translation>Обработваните наклони са от 0 до 90 градуса, първият по-малък от втория.</translation>
+    </message>
+    <message>
+        <source>The slot feedrate must be more than zero.</source>
+        <translation>Подаването в канал трябва да е над нула.</translation>
     </message>
     <message>
         <source>The split angle must be from 5 to 85 degrees.</source>
@@ -81680,6 +83732,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The stock to leave takes all the room beside the tool in a hole: make it smaller or choose a narrower tool.</source>
         <translation>Припускът за следваща обработка заема цялото място до инструмента в отвор: намалете го или изберете по-тесен инструмент.</translation>
+    </message>
+    <message>
+        <source>The stock top</source>
+        <translation>Горната страна на заготовката</translation>
     </message>
     <message>
         <source>The stress is the largest at %1 Hz, a natural frequency (mode %2)</source>
@@ -81818,6 +83874,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Движенията на устройството за смяна на инструменти не са проверени: задайте машинните координати на работната нула в настройката, за да се проверят.</translation>
     </message>
     <message>
+        <source>The tool changes and the total time need every toolpath up to date.</source>
+        <translation>За смените на инструмента и общото време всички траектории трябва да са актуални.</translation>
+    </message>
+    <message>
         <source>The tool cuts from below, down to Z%1. Simulate does not show a cut from below.</source>
         <translation>Инструментът реже отдолу, до Z%1. „Симулация“ не показва рязане отдолу.</translation>
     </message>
@@ -81918,8 +83978,28 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Заварените краища нямат хлабина в корена, която заваръчният шев да запълни, затова той е пропуснат.</translation>
     </message>
     <message>
+        <source>The wheel has no shroud. The air that slips over the blades is not counted, so the pressure and the efficiency come out too high.</source>
+        <translation>Работното колело няма покриващ диск. Въздухът, който се прехвърля над лопатките, не е отчетен, затова налягането и КПД излизат твърде високи.</translation>
+    </message>
+    <message>
+        <source>The wheel turns against its spiral housing.</source>
+        <translation>Работното колело се върти срещу спиралния си корпус.</translation>
+    </message>
+    <message>
         <source>The widest hole left open is %1 mm across: a Largest Hole of at least that fills it</source>
         <translation>Най-широкият незапълнен отвор е %1 mm: „Най-голям отвор“ с поне такава стойност го запълва</translation>
+    </message>
+    <message>
+        <source>The wind does not drive the rotor at this rotation speed: something else has to turn it.</source>
+        <translation>Вятърът не задвижва ротора при тази скорост на въртене: нещо друго трябва да го върти.</translation>
+    </message>
+    <message>
+        <source>The wind does not drive the rotor at this rotation speed: something else has to turn it. In this wind it gives power below %1 rpm.</source>
+        <translation>Вятърът не задвижва ротора при тази скорост на въртене: нещо друго трябва да го върти. При този вятър той дава мощност под %1 rpm.</translation>
+    </message>
+    <message>
+        <source>The wind does not start the rotor: standing still, it is not turned the way it is to turn.</source>
+        <translation>Вятърът не задвижва ротора от място: когато е неподвижен, вятърът не го тласка в посоката, в която трябва да се върти.</translation>
     </message>
     <message>
         <source>The Ø%1 shank is wider than the Ø%2 thread mill, and the thread&apos;s bottom is %3 mm deep, past the tool&apos;s %4 mm of teeth and neck: the shank would cut into the thread. Choose a thread mill with a longer neck or a thinner shank.</source>
@@ -82090,6 +84170,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Към въздуха</translation>
     </message>
     <message>
+        <source>To-do pins</source>
+        <translation>Маркери за задачи</translation>
+    </message>
+    <message>
         <source>Too little draft</source>
         <translation>Недостатъчен наклон</translation>
     </message>
@@ -82246,6 +84330,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Не е проверено дали детайлът се среща сам със себе си при огъването: %1</translation>
     </message>
     <message>
+        <source>Which check</source>
+        <translation>Коя проверка</translation>
+    </message>
+    <message>
+        <source>Which operation</source>
+        <translation>Коя операция</translation>
+    </message>
+    <message>
         <source>Widen the gap between the bodies, or print them apart.</source>
         <translation>Разширете процепа между телата или ги отпечатайте поотделно.</translation>
     </message>
@@ -82330,6 +84422,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>JPEG изображение в CMYK не може да бъде прочетено</translation>
     </message>
     <message>
+        <source>a D-shaped shaft measures more than half its diameter and less than all of it across the flat</source>
+        <translation>D-образен вал измерва през плоската страна повече от половината от диаметъра си и по-малко от целия</translation>
+    </message>
+    <message>
         <source>a Flat Pattern view has no projected views and cannot become one</source>
         <translation>изгледът на разгъвката няма проекционни изгледи и не може да стане такъв</translation>
     </message>
@@ -82390,6 +84486,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>тяло се загрява два пъти</translation>
     </message>
     <message>
+        <source>a body is left out more than once</source>
+        <translation>тяло е пропуснато повече от веднъж</translation>
+    </message>
+    <message>
         <source>a body is of rubber and cannot be plastic too</source>
         <translation>тяло е от гума и не може да бъде и пластично</translation>
     </message>
@@ -82444,6 +84544,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a body to send is not sheet metal, so it has no Flat Pattern: convert it to sheet metal first, or send it to be machined</source>
         <translation>тяло за изпращане не е ламаринено и затова няма разгъвка: първо го преобразувайте в ламаринено или го изпратете за машинна обработка</translation>
+    </message>
+    <message>
+        <source>a body touching itself</source>
+        <translation>тяло, което се допира до себе си</translation>
     </message>
     <message>
         <source>a body&apos;s heat is not a number</source>
@@ -82686,6 +84790,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>тестът на падане се решава във времето</translation>
     </message>
     <message>
+        <source>a ducted fan</source>
+        <translation>канален вентилатор</translation>
+    </message>
+    <message>
         <source>a face beside the grooves would be lost</source>
         <translation>стена до каналите би се загубила</translation>
     </message>
@@ -82768,6 +84876,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a fan or a vent needs a name</source>
         <translation>вентилатор или вентилационен отвор трябва да има име</translation>
+    </message>
+    <message>
+        <source>a fan study is calculated without a mesh</source>
+        <translation>изследването на вентилатор се изчислява без мрежа</translation>
     </message>
     <message>
         <source>a fan&apos;s curve blows faster through its face than the study can follow</source>
@@ -82902,6 +85014,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Гнездо: краят на единия елемент трябва да опира в страната на другия, а тези елементи се кръстосват</translation>
     </message>
     <message>
+        <source>a housing with an inlet in its back has no hole for the motor there: use one of the two</source>
+        <translation>корпус с вход откъм гърба няма място там за отвора на двигателя: използвайте само едното от двете</translation>
+    </message>
+    <message>
         <source>a hub&apos;s keyway takes its standard, size and angle from its mate: leave out %1</source>
         <translation>шпонковият канал на главина взема стандарта, размера и ъгъла от съответстващия шпонков канал: пропуснете %1</translation>
     </message>
@@ -82924,6 +85040,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a leaning wall folds: its curve bends too tightly or is too short for the taper; make the angle or the distance smaller, or lean the wall the other way</source>
         <translation>наклонената стена се прегъва: кривата ѝ завива твърде рязко или е твърде къса за наклона; намалете ъгъла или разстоянието или наклонете стената в другата посока</translation>
+    </message>
+    <message>
+        <source>a least thickness</source>
+        <translation>най-малка дебелина</translation>
+    </message>
+    <message>
+        <source>a least thickness cannot be held on this airfoil: its surfaces do not face each other</source>
+        <translation>при този аеродинамичен профил не може да се запази най-малка дебелина: повърхностите му не са една срещу друга</translation>
     </message>
     <message>
         <source>a library&apos;s file holds one item: use Import for a file of several</source>
@@ -83490,6 +85614,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>гайка за прорез влиза в прорез на профил от „Изработка“: тук изберете „Пробиване“ или „С нарязана резба“</translation>
     </message>
     <message>
+        <source>a smaller Pocket Depth</source>
+        <translation>по-малка дълбочина на гнездото</translation>
+    </message>
+    <message>
+        <source>a smaller Pocket Depth or Surface Gap</source>
+        <translation>по-малка дълбочина на гнездото или хлабина на повърхността</translation>
+    </message>
+    <message>
         <source>a snap fit needs the way its catch points: a direction, or a face the catch is square to</source>
         <translation>за сглобката със защракване е нужно накъде сочи зъбът ѝ: посока или стена, на която зъбът е перпендикулярен</translation>
     </message>
@@ -83946,6 +86078,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>краен раздел (trailer) не може да се прочете</translation>
     </message>
     <message>
+        <source>a trailing edge</source>
+        <translation>изходящ ръб</translation>
+    </message>
+    <message>
         <source>a trim by several planes that keeps one piece picked by its sides, which MitCad&apos;s Split Body does not take</source>
         <translation>подрязване с няколко равнини, което запазва една част, избрана по страните ѝ, което „Разделяне на тяло“ в MitCad не приема</translation>
     </message>
@@ -84012,6 +86148,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a value of a text is not a finite number</source>
         <translation>стойност на текст не е крайно число</translation>
+    </message>
+    <message>
+        <source>a value of its table</source>
+        <translation>стойност от таблицата му</translation>
     </message>
     <message>
         <source>a varying radius round whole faces: each of their edges would need an end to start from</source>
@@ -84158,6 +86298,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>алтернативните единици са мерна единица (mm, cm, m, in, ft) или дробно показване</translation>
     </message>
     <message>
+        <source>alternate units are off, fractional_inches, feet_inches, mm, cm, m, in or ft, not “%1”</source>
+        <translation>алтернативните единици са off, fractional_inches, feet_inches, mm, cm, m, in или ft, а не „%1“</translation>
+    </message>
+    <message>
         <source>an %1: not translated yet</source>
         <translation>%1: още непреведено</translation>
     </message>
@@ -84172,6 +86316,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>an aircraft study is calculated without a mesh</source>
         <translation>изследване на самолет се изчислява без мрежа</translation>
+    </message>
+    <message>
+        <source>an aircraft&apos;s load acts on its wings, tailplanes and fins and names no entity</source>
+        <translation>аеродинамичното натоварване действа върху крилата, хоризонталните стабилизатори и киловете на самолета и не посочва геометрия</translation>
+    </message>
+    <message>
+        <source>an aircraft&apos;s load has no direction to give in a coordinate system</source>
+        <translation>за аеродинамичното натоварване не се задава посока в координатна система</translation>
     </message>
     <message>
         <source>an airfoil cannot go into a block: delete it, or make it ordinary geometry first (Convert to Unlinked Sketch Geometry)</source>
@@ -84304,6 +86456,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>an auxiliary view needs the straight edge on its parent it is taken square to</source>
         <translation>допълнителният изглед се нуждае от правия ръб на родителския си изглед, към който е перпендикулярен</translation>
+    </message>
+    <message>
+        <source>an axial fan</source>
+        <translation>осов вентилатор</translation>
     </message>
     <message>
         <source>an axial shading has no axis</source>
@@ -84472,6 +86628,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>an extension line&apos;s gap is 0 to %1 mm</source>
         <translation>междината на изнасящата линия е от 0 до %1 mm</translation>
+    </message>
+    <message>
+        <source>an extension must be finite and not negative</source>
+        <translation>удължението трябва да е крайно число и да не е отрицателно</translation>
     </message>
     <message>
         <source>an extension to the bounds of the surface under the face, which MitCad&apos;s Untrim restores only whole</source>
@@ -84780,6 +86940,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>another leg of the section shows it</source>
         <translation>показва го друг сегмент на разреза</translation>
+    </message>
+    <message>
+        <source>another milestone of this design has that name</source>
+        <translation>друг ключов етап на този модел има това име</translation>
     </message>
     <message>
         <source>another quantity</source>
@@ -85136,6 +87300,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>cannot write the project&apos;s instructions</source>
         <translation>инструкциите на проекта не могат да бъдат записани</translation>
+    </message>
+    <message>
+        <source>cannot write the record of the library&apos;s 3D views</source>
+        <translation>не може да се запише описът на 3D изгледите на библиотеката</translation>
     </message>
     <message>
         <source>cap angle</source>
@@ -86266,10 +88434,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>features that change the bodies are not translated yet</source>
         <translation>операциите, които променят телата, още не се преобразуват</translation>
-    </message>
-    <message>
-        <source>features[%1] (%2): &quot;display_size&quot; must be a number of millimeters</source>
-        <translation>features[%1] (%2): &quot;display_size&quot; трябва да е число в милиметри</translation>
     </message>
     <message>
         <source>features[%1] (%2): &quot;screen_size&quot; must be true or false</source>
@@ -88500,6 +90664,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>не пасва</translation>
     </message>
     <message>
+        <source>it does not fit its frame: make the frame larger or the text smaller</source>
+        <translation>не се побира в рамката си: увеличете рамката или намалете текста</translation>
+    </message>
+    <message>
         <source>it does not follow its kind of entity</source>
         <translation>не отговаря на вида си обект</translation>
     </message>
@@ -88602,6 +90770,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>it grounds no occurrence</source>
         <translation>не фиксира неподвижно екземпляр</translation>
+    </message>
+    <message>
+        <source>it grows by %1 mm, the wall is %2 mm thick</source>
+        <translation>нараства с %1 mm, а стената е дебела %2 mm</translation>
     </message>
     <message>
         <source>it has %1 bytes instead of %2</source>
@@ -88820,6 +90992,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Това е крива: точката лежи върху референтната ѝ крива или е закрепена към началото, края или средата ѝ</translation>
     </message>
     <message>
+        <source>it is a height map, not a normal map</source>
+        <translation>това е карта на височините, а не на нормалите</translation>
+    </message>
+    <message>
         <source>it is a holder, not a cutting tool</source>
         <translation>Това е държач, а се очаква режещ инструмент</translation>
     </message>
@@ -88920,6 +91096,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Присъединено е към свое мащабирано копие (мащабирането променя дебелината на листа)</translation>
     </message>
     <message>
+        <source>it is larger than %1 MB</source>
+        <translation>по-голямо е от %1 MB</translation>
+    </message>
+    <message>
         <source>it is listed more than once</source>
         <translation>посочено е повече от веднъж</translation>
     </message>
@@ -89012,6 +91192,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>не е крайно число</translation>
     </message>
     <message>
+        <source>it is not in the folder</source>
+        <translation>не е в папката</translation>
+    </message>
+    <message>
         <source>it is not placed as an occurrence of its own</source>
         <translation>не е позиционирано като отделен екземпляр</translation>
     </message>
@@ -89072,6 +91256,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>съшива по-малко от две тела</translation>
     </message>
     <message>
+        <source>it lacks %1</source>
+        <translation>липсва му %1</translation>
+    </message>
+    <message>
+        <source>it leads out of the folder</source>
+        <translation>води извън папката</translation>
+    </message>
+    <message>
         <source>it leans by a draft: not translated yet</source>
         <translation>накланя се под ъгъл на наклон: още не се преобразува</translation>
     </message>
@@ -89090,6 +91282,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>it lists none of the sketch&apos;s regions</source>
         <translation>елементът не посочва никоя от областите на скицата</translation>
+    </message>
+    <message>
+        <source>it machines what that one leaves</source>
+        <translation>обработва това, което другата оставя</translation>
     </message>
     <message>
         <source>it made a new body</source>
@@ -89130,6 +91326,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>it moves the datum plane within itself, which an offset plane does not keep</source>
         <translation>Премества базовата равнина в самата нея, но отместената равнина не запазва това преместване</translation>
+    </message>
+    <message>
+        <source>it must be longer than %1 mm</source>
+        <translation>трябва да е по-дълго от %1 mm</translation>
     </message>
     <message>
         <source>it must start with mqtts:// or mqtt://</source>
@@ -89258,6 +91458,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>it sets the value of a joint the file does not have: left out</source>
         <translation>задава стойност на съединение, което файлът няма: пропуснато</translation>
+    </message>
+    <message>
+        <source>it shows values or pictures that are not in the design, or whose name fits more than one</source>
+        <translation>показва стойности или изображения, които не са в модела или чието име отговаря на повече от едно</translation>
     </message>
     <message>
         <source>it starts off its sketch&apos;s plane: not translated yet</source>
@@ -89632,6 +91836,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>пътят до 3D модела му използва променлива, която не е зададена на този компютър</translation>
     </message>
     <message>
+        <source>its 3D view cannot be read: %1</source>
+        <translation>3D изгледът му не може да бъде прочетен: %1</translation>
+    </message>
+    <message>
+        <source>its 3D view is larger than MitCad Cloud takes</source>
+        <translation>3D изгледът му е по-голям, отколкото MitCad Cloud приема</translation>
+    </message>
+    <message>
+        <source>its 3D view is not a binary glTF file</source>
+        <translation>3D изгледът му не е двоичен файл glTF</translation>
+    </message>
+    <message>
         <source>its B-rep data %1 is missing from the project store (%2)</source>
         <translation>данните му за B-rep %1 липсват от хранилището на проекта (%2)</translation>
     </message>
@@ -89690,6 +91906,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>its SHA-256 differs from the trial&apos;s</source>
         <translation>SHA-256 се различава от този на пробната версия</translation>
+    </message>
+    <message>
+        <source>its angle of attack is not finite</source>
+        <translation>ъгълът му на атака не е крайно число</translation>
     </message>
     <message>
         <source>its angle was not read</source>
@@ -90408,8 +92628,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>моделът му не изгражда тела (%1)</translation>
     </message>
     <message>
+        <source>its design cannot be read</source>
+        <translation>моделът му не може да бъде прочетен</translation>
+    </message>
+    <message>
         <source>its design cannot be read: %1</source>
         <translation>Моделът му не може да се прочете: %1</translation>
+    </message>
+    <message>
+        <source>its design changed while its 3D view was made</source>
+        <translation>моделът му се промени, докато се създаваше 3D изгледът</translation>
     </message>
     <message>
         <source>its design has no bodies to show</source>
@@ -90914,6 +93142,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>its flip byte is not known</source>
         <translation>байтът му за обръщане не е известен</translation>
+    </message>
+    <message>
+        <source>its folder is too deep</source>
+        <translation>папката му е вложена твърде дълбоко</translation>
     </message>
     <message>
         <source>its form properties changed</source>
@@ -92308,6 +94540,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>стъпката му не е прочетена</translation>
     </message>
     <message>
+        <source>its speed must be above 0</source>
+        <translation>скоростта му трябва да е над 0</translation>
+    </message>
+    <message>
         <source>its speeds are not given</source>
         <translation>оборотите му не са зададени</translation>
     </message>
@@ -92446,6 +94682,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>its symbol keeps no single body to take its end faces from</source>
         <translation>неговият символ не запазва едно отделно тяло, от което да се вземат крайните стени</translation>
+    </message>
+    <message>
+        <source>its table has more than %1 columns</source>
+        <translation>таблицата му има повече от %1 колони</translation>
+    </message>
+    <message>
+        <source>its table has more than %1 options</source>
+        <translation>таблицата му има повече от %1 варианта</translation>
     </message>
     <message>
         <source>its tangent line lies %1 mm from its edge: no single position (outside %2, inside %3, a bend line)</source>
@@ -92888,6 +95132,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>забранени клетки по ръбовете `%1`</translation>
     </message>
     <message>
+        <source>keep_all keeps every piece: leave out the keep points</source>
+        <translation>keep_all запазва всички части: не посочвайте точките за запазване</translation>
+    </message>
+    <message>
         <source>keeps the conversion the file records: the occurrences are placed elsewhere now than when the bodies moved</source>
         <translation>запазва преобразуването, записано във файла. Сега екземплярите са позиционирани различно, отколкото при преместването на телата</translation>
     </message>
@@ -93032,6 +95280,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>пропуснато от скицата: %1</translation>
     </message>
     <message>
+        <source>left out, as they join the copied components to each other in the assembly around them (copy that assembly to keep them): %1</source>
+        <translation>пропуснати, тъй като свързват копираните компоненти помежду им в сглобката около тях (копирайте тази сглобка, за да ги запазите): %1</translation>
+    </message>
+    <message>
+        <source>left out, as they need something outside the copied components: %1</source>
+        <translation>пропуснати, тъй като им е нужно нещо извън копираните компоненти: %1</translation>
+    </message>
+    <message>
         <source>left out: </source>
         <translation>пропуснато: </translation>
     </message>
@@ -93058,6 +95314,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>left-chamfer bevel butt with broad root face</source>
         <translation>челна заварка с едностранно скосяване и широка плоскост на корена, скосяване отляво</translation>
+    </message>
+    <message>
+        <source>left-hand floating holder</source>
+        <translation>лява резба, плаващ държач</translation>
+    </message>
+    <message>
+        <source>left-hand rigid</source>
+        <translation>лява резба, твърдо</translation>
+    </message>
+    <message>
+        <source>left-hand tapping</source>
+        <translation>нарязване на лява резба с метчик</translation>
     </message>
     <message>
         <source>length (a side of the bodies&apos; box)</source>
@@ -93500,6 +95768,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>load %1 has two phases</source>
         <translation>натоварване %1 има две фази</translation>
+    </message>
+    <message>
+        <source>load %1: a topology optimization takes no aircraft&apos;s load, as its shape changes</source>
+        <translation>натоварване %1: топологичната оптимизация не приема аеродинамично натоварване, тъй като формата ѝ се променя</translation>
     </message>
     <message>
         <source>load %1: a topology optimization takes no gravity, as its weight changes with its shape</source>
@@ -94098,6 +96370,10 @@ let gained = rho * (speeds - j * over);
         <translation>липсващи секции</translation>
     </message>
     <message>
+        <source>mitcad library view 1</source>
+        <translation>mitcad library view 1</translation>
+    </message>
+    <message>
         <source>mode %1 has two dampings</source>
         <translation>собствена форма %1 има две затихвания</translation>
     </message>
@@ -94590,6 +96866,10 @@ let gained = rho * (speeds - j * over);
         <translation>на %1 няма чертеж .dxf или .dwg</translation>
     </message>
     <message>
+        <source>no 3D view of it was given</source>
+        <translation>не е подаден негов 3D изглед</translation>
+    </message>
+    <message>
         <source>no ASM history holds state %1</source>
         <translation>в хронологията на ASM няма състояние %1</translation>
     </message>
@@ -94652,6 +96932,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>no NURBS data</source>
         <translation>няма данни за NURBS</translation>
+    </message>
+    <message>
+        <source>no Named Place ids are left</source>
+        <translation>не са останали идентификатори за именувани места</translation>
     </message>
     <message>
         <source>no On Face relation</source>
@@ -95498,12 +97782,24 @@ let gained = rho * (speeds - j * over);
         <translation>няма стени за накланяне</translation>
     </message>
     <message>
+        <source>no faces to measure walls on</source>
+        <translation>няма стени, по които да се измери дебелината</translation>
+    </message>
+    <message>
         <source>no faces to split</source>
         <translation>няма стени за разделяне</translation>
     </message>
     <message>
         <source>no fallback: %1</source>
         <translation>няма резервен вариант: %1</translation>
+    </message>
+    <message>
+        <source>no fan that can be made is being previewed</source>
+        <translation>в момента няма преглед на вентилатор, който може да бъде създаден</translation>
+    </message>
+    <message>
+        <source>no fan was found on the bodies. As an axial rotor: %1. As a blower&apos;s wheel: %2</source>
+        <translation>в телата не беше намерен вентилатор. Като осов ротор: %1. Като работно колело на центробежен вентилатор: %2</translation>
     </message>
     <message>
         <source>no feature</source>
@@ -95548,6 +97844,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>no file header data</source>
         <translation>няма данни за заглавната част на файла</translation>
+    </message>
+    <message>
+        <source>no file ids are left</source>
+        <translation>не са останали идентификатори за файлове</translation>
     </message>
     <message>
         <source>no files</source>
@@ -96122,6 +98422,10 @@ let gained = rho * (speeds - j * over);
         <translation>няма очертание</translation>
     </message>
     <message>
+        <source>no page ids are left</source>
+        <translation>не са останали идентификатори за страници</translation>
+    </message>
+    <message>
         <source>no panel boundary of the sheet lies where the copy of its boundary does</source>
         <translation>никоя граница на панел от листа не съвпада с копието на неговата граница</translation>
     </message>
@@ -96492,6 +98796,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>no semi angle</source>
         <translation>няма полуъгъл</translation>
+    </message>
+    <message>
+        <source>no separate blades were found around the axis: pick the axis the fan turns about</source>
+        <translation>около оста не бяха намерени отделни лопатки: посочете оста, около която се върти вентилаторът</translation>
     </message>
     <message>
         <source>no sheet corners selected</source>
@@ -98018,6 +100326,14 @@ let gained = rho * (speeds - j * over);
         <translation>на това разстояние от кривите не остава нищо: използвайте по-малко</translation>
     </message>
     <message>
+        <source>nothing is left of the outline at this distance</source>
+        <translation>на това разстояние от контура не остава нищо</translation>
+    </message>
+    <message>
+        <source>nothing is left of the outline at this distance: %1</source>
+        <translation>на това разстояние от контура не остава нищо: %1</translation>
+    </message>
+    <message>
         <source>nothing is left: the target mesh and the tool mesh share no volume</source>
         <translation>не остава нищо: целевата мрежа и мрежата инструмент нямат общ обем</translation>
     </message>
@@ -98052,6 +100368,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>nothing moves at the start, so the time to solve must be given</source>
         <translation>в началото нищо не се движи, затова трябва да се зададе времето за решаване</translation>
+    </message>
+    <message>
+        <source>nothing moves past a rest machining of the previous operations</source>
+        <translation>нищо не може да се премести отвъд остатъчна обработка на предишните операции</translation>
+    </message>
+    <message>
+        <source>nothing moves past manual G-code</source>
+        <translation>нищо не може да се премести отвъд ръчен G-код</translation>
     </message>
     <message>
         <source>nothing named %1 exists before the sketch</source>
@@ -99094,6 +101418,10 @@ let gained = rho * (speeds - j * over);
         <translation>само бележка сочи към крива или точка от скица</translation>
     </message>
     <message>
+        <source>only a note with a leader has a width and an alignment of its text</source>
+        <translation>само бележка с указателна линия има ширина и подравняване на текста</translation>
+    </message>
+    <message>
         <source>only a note&apos;s own pick is a sketch&apos;s curve or point</source>
         <translation>само собственият избор на бележка може да е крива или точка от скица</translation>
     </message>
@@ -99104,6 +101432,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>only a note, a text, a title block field or a table&apos;s cell has a style of its own</source>
         <translation>само бележка, текст, поле на основния надпис или клетка на таблица има собствен стил</translation>
+    </message>
+    <message>
+        <source>only a page on a sheet takes another page, section or frame</source>
+        <translation>само страница върху лист може да приеме друга страница, раздел или рамка</translation>
     </message>
     <message>
         <source>only a panel has a grain to set</source>
@@ -99314,6 +101646,10 @@ let gained = rho * (speeds - j * over);
         <translation>само ъглов размер измерва друг ъгъл на линиите си</translation>
     </message>
     <message>
+        <source>only an annotation of the type notebook_page shows a page</source>
+        <translation>само анотация от тип notebook_page показва страница</translation>
+    </message>
+    <message>
         <source>only an annotation on a view drawn from its picks is re-attached to another type or view</source>
         <translation>само анотация върху изглед, начертан по изборите ѝ, се привързва повторно към друг вид или изглед</translation>
     </message>
@@ -99368,6 +101704,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>only construction planes and axes have a display size</source>
         <translation>само помощните равнини и оси имат размер за показване</translation>
+    </message>
+    <message>
+        <source>only construction planes and axes keep a screen size</source>
+        <translation>само помощните равнини и оси запазват размер на екрана</translation>
     </message>
     <message>
         <source>only copies of features take a row&apos;s values: bodies are copied as they are</source>
@@ -99572,6 +101912,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>operation %1 is not known</source>
         <translation>операция %1 е неизвестна</translation>
+    </message>
+    <message>
+        <source>operation end</source>
+        <translation>край на операцията</translation>
+    </message>
+    <message>
+        <source>operation start</source>
+        <translation>начало на операцията</translation>
     </message>
     <message>
         <source>operation timed out</source>
@@ -99938,6 +102286,10 @@ let gained = rho * (speeds - j * over);
         <translation>package, effort и velocity са за експорт в URDF (формат urdf)</translation>
     </message>
     <message>
+        <source>page %1 has no name or is too long</source>
+        <translation>страницата %1 няма име или името ѝ е твърде дълго</translation>
+    </message>
+    <message>
         <source>page %1 is not in the page map</source>
         <translation>страница %1 не е в картата на страниците</translation>
     </message>
@@ -99952,6 +102304,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>page %1&apos;s code words</source>
         <translation>кодови думи на страница %1</translation>
+    </message>
+    <message>
+        <source>page on the sheet %1</source>
+        <translation>страница върху листа %1</translation>
     </message>
     <message>
         <source>page whose checksum fails</source>
@@ -100340,6 +102696,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>%1 has no code</source>
         <translation>%1 няма код</translation>
+    </message>
+    <message>
+        <source>%1 has no command for a counter-clockwise spindle that was tried on the machine.</source>
+        <translation>%1 няма команда за въртене на шпиндела обратно на часовниковата стрелка, която да е изпробвана на машината.</translation>
     </message>
     <message>
         <source>%1 has no cone: pick the cone&apos;s faces in Driver Data, so that MitCad knows what moves</source>
@@ -101026,6 +103386,10 @@ let gained = rho * (speeds - j * over);
         <translation>%1: %2/%3 няма конфигурация %4</translation>
     </message>
     <message>
+        <source>%1: %2: a fan takes either a curve or a fan study</source>
+        <translation>%1: %2: вентилаторът приема или крива, или изследване на вентилатор</translation>
+    </message>
+    <message>
         <source>%1: a face it uses on %2 is not there in these options; it stays, marked as broken, until the options have the face again or it is given another face</source>
         <translation>%1: използвана от него стена на %2 липсва при тези опции. Елементът остава отбелязан като прекъснат, докато опциите отново не включат стената или не му зададете друга стена</translation>
     </message>
@@ -101446,6 +103810,10 @@ let gained = rho * (speeds - j * over);
         <translation>Двете са създадени с една и съща външна форма: във въздуха са едно и също крило и се различават само по маса и баланс.</translation>
     </message>
     <message>
+        <source>Both edges of the blades are alike: check which way the fan turns.</source>
+        <translation>Двата ръба на лопатките са еднакви: проверете накъде се върти вентилаторът.</translation>
+    </message>
+    <message>
         <source>Box Response</source>
         <translation>Характеристика на кутията</translation>
     </message>
@@ -101654,6 +104022,10 @@ let gained = rho * (speeds - j * over);
         <translation>Скриване на началата на %1</translation>
     </message>
     <message>
+        <source>Hide Pins</source>
+        <translation>Скриване на маркерите</translation>
+    </message>
+    <message>
         <source>High Shelf</source>
         <translation>Висок шелф</translation>
     </message>
@@ -101722,8 +104094,16 @@ let gained = rho * (speeds - j * over);
         <translation>Най-голямата му плоска стена не може да се измери</translation>
     </message>
     <message>
+        <source>Its options are not right.</source>
+        <translation>Вариантите му не са правилни.</translation>
+    </message>
+    <message>
         <source>Its resonance</source>
         <translation>Резонансът ѝ</translation>
+    </message>
+    <message>
+        <source>Its rows are not right.</source>
+        <translation>Редовете му не са правилни.</translation>
     </message>
     <message>
         <source>Its shape cannot be measured</source>
@@ -101832,6 +104212,18 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>New Components (new_components)</source>
         <translation>Нови компоненти (new_components)</translation>
+    </message>
+    <message>
+        <source>New Folder</source>
+        <translation>Нова папка</translation>
+    </message>
+    <message>
+        <source>New Named Place</source>
+        <translation>Ново именувано място</translation>
+    </message>
+    <message>
+        <source>New Page</source>
+        <translation>Нова страница</translation>
     </message>
     <message>
         <source>No design has links to repair
@@ -101964,8 +104356,8 @@ let gained = rho * (speeds - j * over);
         <translation>Показване на началата на %1</translation>
     </message>
     <message>
-        <source>Showing results for &quot;%1&quot;</source>
-        <translation>Показани са резултатите за „%1“</translation>
+        <source>Show Pins</source>
+        <translation>Показване на маркерите</translation>
     </message>
     <message>
         <source>Slide Edge</source>
@@ -102062,6 +104454,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>The end is %1 mm off the pipe&apos;s axis (%2). A straight pipe would stand at %3° in its joints, and %4° is allowed.</source>
         <translation>Краят е на %1 mm от оста на тръбата (%2). Права тръба би стояла под %3° в съединенията си, а са разрешени %4°.</translation>
+    </message>
+    <message>
+        <source>The end mill is too large for the Inlay&apos;s outlines: choose a smaller one, or a V-bit with sloping walls.</source>
+        <translation>Палцовата фреза е твърде голяма за контурите на инкрустацията: изберете по-малка или V-фреза с наклонени стени.</translation>
     </message>
     <message>
         <source>The folder still has files of parts that the wing no longer has: %1. Remove them before you cut.</source>
@@ -102280,8 +104676,28 @@ let gained = rho * (speeds - j * over);
         <translation>лопатата изисква две или повече сечения</translation>
     </message>
     <message>
+        <source>a blade profile</source>
+        <translation>профил на лопатата</translation>
+    </message>
+    <message>
+        <source>a blade that ends in a point cannot keep a least thickness there: choose a flat, cylindrical, rounded or raked tip</source>
+        <translation>лопатка, която завършва в точка, не може да запази там най-малка дебелина: изберете плосък, цилиндричен, закръглен или скосен назад връх</translation>
+    </message>
+    <message>
+        <source>a blade tip</source>
+        <translation>връх на лопатата</translation>
+    </message>
+    <message>
+        <source>a blade with an airfoil station needs a profile</source>
+        <translation>лопата със сечение с аеродинамичен профил се нуждае от профил</translation>
+    </message>
+    <message>
         <source>a blade without a constant pitch needs a blade angle at every station that is not round</source>
         <translation>лопата без постоянна стъпка изисква ъгъл на лопатата при всяко сечение, което не е кръгло</translation>
+    </message>
+    <message>
+        <source>a blend at the hub</source>
+        <translation>преход при главината</translation>
     </message>
     <message>
         <source>a blend of %1 mm reaches %2 mm from the middle of the hub, whose half length is %3 mm</source>
@@ -102326,6 +104742,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>a bolt&apos;s head does not lie flat on the plate</source>
         <translation>главата на болт не ляга плътно върху плочата</translation>
+    </message>
+    <message>
+        <source>a bolted plate on members&apos; ends, which the import does not make yet: use Frame Plate with the type End Plate</source>
+        <translation>плоча с болтове в краищата на елементи, каквато импортирането още не създава: използвайте „Плоча за рамка“ с тип „Челна плоча“</translation>
     </message>
     <message>
         <source>a center of gravity</source>
@@ -102528,6 +104948,10 @@ let gained = rho * (speeds - j * over);
         <translation>направлявана законцовка и уинглет не се подравняват: краищата им се определят от водещите криви или от стреловидността на уинглета</translation>
     </message>
     <message>
+        <source>a gusset between frame members, which the import does not make yet: use Frame Plate with the type Gusset</source>
+        <translation>косинка между елементи на рамка, каквато импортирането още не създава: използвайте „Плоча за рамка“ с тип „Косинка“</translation>
+    </message>
+    <message>
         <source>a gusset has no holes</source>
         <translation>косинката няма отвори</translation>
     </message>
@@ -102670,6 +105094,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>a page of assembly instructions shows 1, 2, 4 or 6 steps</source>
         <translation>страница от инструкциите за сглобяване показва 1, 2, 4 или 6 стъпки</translation>
+    </message>
+    <message>
+        <source>a page of the Notebook is shown only on drawings of its own design: leave it out of the selection</source>
+        <translation>страница от бележника се показва само в чертежи на собствения си модел: изключете я от избора</translation>
     </message>
     <message>
         <source>a panel with a tangent or a smooth transition bends between its two stations, and split in two it would have another shape: set its transitions to a break, split it, then choose them again</source>
@@ -102946,6 +105374,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>a station&apos;s radius must be greater than zero</source>
         <translation>радиусът на сечение трябва да е по-голям от нула</translation>
+    </message>
+    <message>
+        <source>a station&apos;s sweep must be less than the outer radius and its lean less than the diameter</source>
+        <translation>отместването на сечение по посока на въртене трябва да е по-малко от външния радиус, а наклонът му – по-малък от диаметъра</translation>
     </message>
     <message>
         <source>a step is one of an explode view: give the view&apos;s `explode` too</source>
@@ -103664,6 +106096,10 @@ let gained = rho * (speeds - j * over);
         <translation>сред телата на изследването няма говорител: задайте на компонент данни за говорител</translation>
     </message>
     <message>
+        <source>no duct was found round the blades&apos; tips: add the housing&apos;s body to the study, or set the gap to one that is not modeled</source>
+        <translation>около върховете на лопатките не беше намерен канал: добавете тялото на корпуса към изследването или задайте немоделирана хлабина</translation>
+    </message>
+    <message>
         <source>no edge leads away from the picked edges on that side, so there is no way to slide along</source>
         <translation>от избраните ръбове от тази страна не тръгва ръб, затова няма по какво да се плъзгат</translation>
     </message>
@@ -103802,6 +106238,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>one of its values is missing</source>
         <translation>липсва една от стойностите му</translation>
+    </message>
+    <message>
+        <source>one of the path&apos;s curves is closed: a closed curve can only be a path by itself</source>
+        <translation>една от кривите на траекторията е затворена: затворена крива може да бъде траектория само самостоятелно</translation>
     </message>
     <message>
         <source>one of the selected areas cannot be made: </source>
@@ -104150,6 +106590,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>patterns of faces</source>
         <translation>масиви от стени</translation>
+    </message>
+    <message>
+        <source>peck drilling cycle</source>
+        <translation>цикъл за пробиване на стъпки</translation>
     </message>
     <message>
         <source>per kg</source>
@@ -105320,6 +107764,10 @@ let gained = rho * (speeds - j * over);
         <translation>четене на файла</translation>
     </message>
     <message>
+        <source>reaming cycle</source>
+        <translation>цикъл за райбероване</translation>
+    </message>
+    <message>
         <source>rebuilt surfaces</source>
         <translation>преизградени повърхнини</translation>
     </message>
@@ -105852,6 +108300,18 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>right-chamfer bevel butt with broad root face</source>
         <translation>челна заварка с едностранно скосяване и широка плоскост на корена, скосяване отдясно</translation>
+    </message>
+    <message>
+        <source>right-hand floating holder</source>
+        <translation>дясна резба, плаващ държач</translation>
+    </message>
+    <message>
+        <source>right-hand rigid</source>
+        <translation>дясна резба, твърдо</translation>
+    </message>
+    <message>
+        <source>right-hand tapping</source>
+        <translation>нарязване на дясна резба с метчик</translation>
     </message>
     <message>
         <source>rim is</source>
@@ -106420,6 +108880,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>select the edges the flange runs along</source>
         <translation>изберете ръбовете, по които минава фланецът</translation>
+    </message>
+    <message>
+        <source>select two parallel flat faces of one body, or two straight edges of one flat face</source>
+        <translation>изберете две успоредни равнинни стени на едно тяло или два прави ръба на една равнинна стена</translation>
     </message>
     <message>
         <source>selected sheet domain is not planar</source>
@@ -108650,12 +111114,20 @@ let gained = rho * (speeds - j * over);
         <translation>този размер от „Моята библиотека“ е засенчен от размера със същия идентификатор в „Този проект“: изберете този на проекта</translation>
     </message>
     <message>
+        <source>that version deleted the design: it has nothing to mark as a milestone</source>
+        <translation>в тази версия моделът е изтрит: няма какво да се отбележи като ключов етап</translation>
+    </message>
+    <message>
         <source>that version deleted the design: it has nothing to release</source>
         <translation>Тази версия е изтрила модела и няма какво да се издаде</translation>
     </message>
     <message>
         <source>that version is not a saved version of this design</source>
         <translation>Тази версия не е записана версия на този модел</translation>
+    </message>
+    <message>
+        <source>that version is the milestone “%1” already</source>
+        <translation>тази версия вече е ключовият етап „%1“</translation>
     </message>
     <message>
         <source>that version of the design is not there</source>
@@ -108834,6 +111306,10 @@ let gained = rho * (speeds - j * over);
         <translation>изображението %1 е с размер %2 × %3 пиксела, над допустимите %4 пиксела на страна</translation>
     </message>
     <message>
+        <source>the %1 image is in the file but not used: %2</source>
+        <translation>изображението %1 е във файла, но не се използва: %2</translation>
+    </message>
+    <message>
         <source>the %1 is a positive number</source>
         <translation>%1 е положително число</translation>
     </message>
@@ -108954,6 +111430,10 @@ let gained = rho * (speeds - j * over);
         <translation>%1 в номерата на детайлите е текст до %2 знака без начални и крайни интервали</translation>
     </message>
     <message>
+        <source>the %1 of the %2 image (%3) is not held</source>
+        <translation>%1 на изображението %2 (%3) не се запазва</translation>
+    </message>
+    <message>
         <source>the %1 offset must not be negative, got %2</source>
         <translation>Отместването на %1 не може да е отрицателно. Получено: %2</translation>
     </message>
@@ -109024,6 +111504,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the %1 profile&apos;s sketch lies on a curved face: a lofted flange&apos;s profiles lie in sketch planes</source>
         <translation>скицата на профил %1 лежи върху извита стена. Профилите на преходния фланец трябва да лежат в равнини на скици</translation>
+    </message>
+    <message>
+        <source>the %1 queries have no answer to this one</source>
+        <translation>заявките %1 нямат отговор на тази</translation>
     </message>
     <message>
         <source>the %1 removes the whole body</source>
@@ -109192,6 +111676,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the 3D view shows no bodies to make instructions of: show the design first</source>
         <translation>3D изгледът не показва тела, за които да се създадат инструкции: първо покажете модела</translation>
+    </message>
+    <message>
+        <source>the 3D views are made by mitcad-cli (cloud command) or given in &quot;views&quot;</source>
+        <translation>3D изгледите се създават от mitcad-cli (команда cloud) или се подават в &quot;views&quot;</translation>
     </message>
     <message>
         <source>the 3MF has no %1</source>
@@ -109678,6 +112166,10 @@ let gained = rho * (speeds - j * over);
         <translation>състоянието на MitCad Cloud е записано от по-нова версия на MitCad</translation>
     </message>
     <message>
+        <source>the Named Place: %1</source>
+        <translation>именуваното място: %1</translation>
+    </message>
+    <message>
         <source>the Neutral Radius unroll method is for a roll about one axis: each arc of a path has its own radius</source>
         <translation>методът за разгъване „Радиус на неутралния слой“ е за навиване около една ос: всяка дъга на траекторията има собствен радиус</translation>
     </message>
@@ -109686,12 +112178,32 @@ let gained = rho * (speeds - j * over);
         <translation>методът за разгъване „Неутрален радиус“ изисква неутрален радиус</translation>
     </message>
     <message>
+        <source>the Notebook has another file named %1 already</source>
+        <translation>бележникът вече има друг файл с име %1</translation>
+    </message>
+    <message>
+        <source>the Notebook has no file %1</source>
+        <translation>в бележника няма файл %1</translation>
+    </message>
+    <message>
+        <source>the Notebook has no folder %1</source>
+        <translation>в бележника няма папка %1</translation>
+    </message>
+    <message>
+        <source>the Notebook was not written: %1</source>
+        <translation>бележникът не беше записан: %1</translation>
+    </message>
+    <message>
         <source>the Origin folder</source>
         <translation>папката „Начало на координатите“</translation>
     </message>
     <message>
         <source>the PDF page’s %1 %2 not drawn</source>
         <translation>%1 на PDF страницата %2 неизчертани</translation>
+    </message>
+    <message>
+        <source>the PDF underlay is not in this space</source>
+        <translation>PDF подложката не е в това пространство</translation>
     </message>
     <message>
         <source>the PLY element %1 has items but no properties</source>
@@ -110058,6 +112570,10 @@ let gained = rho * (speeds - j * over);
         <translation>кръгът на търкаляне за главите на зъбите е твърде малък, за да достигне върховете. Диаметърът му трябва да е над %1 mm, а е зададено %2</translation>
     </message>
     <message>
+        <source>the air acts on the wings, tailplanes and fins only: the fuselage&apos;s own air load is left out, and the lift stays the same while the wing bends: %1</source>
+        <translation>въздухът действа само върху крилата, хоризонталните стабилизатори и киловете: собственото въздушно натоварване на фюзелажа не се отчита и подемната сила остава същата, докато крилото се огъва: %1</translation>
+    </message>
+    <message>
         <source>the air and the walls are solved up to a frequency from 50 to 5000 Hz</source>
         <translation>въздухът и стените се решават до честота от 50 до 5000 Hz</translation>
     </message>
@@ -110096,6 +112612,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the air&apos;s mesh has an element with a node that is not there</source>
         <translation>мрежата на въздуха има елемент с несъществуващ възел</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has an element without a chamber</source>
+        <translation>мрежата на въздуха има елемент без камера</translation>
     </message>
     <message>
         <source>the air&apos;s mesh has an element without a region</source>
@@ -110530,6 +113050,10 @@ let gained = rho * (speeds - j * over);
         <translation>оста не избира свободен ръб</translation>
     </message>
     <message>
+        <source>the axis was not found: pick the axis the fan turns about</source>
+        <translation>оста не беше намерена: посочете оста, около която се върти вентилаторът</translation>
+    </message>
+    <message>
         <source>the axis&apos; sketch was not imported</source>
         <translation>скицата на оста не е импортирана</translation>
     </message>
@@ -110560,6 +113084,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the back must be thinner than the cabinet is deep</source>
         <translation>дебелината на гърба трябва да е по-малка от дълбочината на шкафа</translation>
+    </message>
+    <message>
+        <source>the back plate&apos;s thickness must be greater than zero</source>
+        <translation>дебелината на задния диск трябва да е по-голяма от нула</translation>
     </message>
     <message>
         <source>the back&apos;s thickness must be greater than zero</source>
@@ -111070,6 +113598,14 @@ let gained = rho * (speeds - j * over);
         <translation>ъглите завъртат лопатата над 90 градуса между сеченията ѝ или към някой от краищата: използвайте по-малки разлики между тях</translation>
     </message>
     <message>
+        <source>the blade is too narrow for its least thickness: at most 40 % of the chord</source>
+        <translation>лопатата е твърде тясна за най-малката си дебелина: тя може да е най-много 40 % от хордата</translation>
+    </message>
+    <message>
+        <source>the blade is too narrow for its least thickness: use a longer chord there or a smaller thickness</source>
+        <translation>лопатата е твърде тясна за най-малката си дебелина: задайте там по-дълга хорда или по-малка дебелина</translation>
+    </message>
+    <message>
         <source>the blade is too wide for the propeller&apos;s diameter: use narrower chords or a larger diameter</source>
         <translation>лопатата е твърде широка за диаметъра на витлото: използвайте по-къси хорди или по-голям диаметър</translation>
     </message>
@@ -111078,8 +113614,8 @@ let gained = rho * (speeds - j * over);
         <translation>лопатата се усуква или променя твърде бързо по дължината си, за да се моделира: използвайте по-дълъг преход или по-малки разлики между сеченията</translation>
     </message>
     <message>
-        <source>the blade&apos;s last station must be an airfoil</source>
-        <translation>последното сечение на лопатата трябва да е аеродинамичен профил</translation>
+        <source>the blade&apos;s last station must be an airfoil or a curved plate</source>
+        <translation>последното сечение на лопатата трябва да е аеродинамичен профил или извита пластина</translation>
     </message>
     <message>
         <source>the blade&apos;s root is too wide for the hub: use a larger hub or a narrower root</source>
@@ -111094,8 +113630,16 @@ let gained = rho * (speeds - j * over);
         <translation>плътното тяло на лопатата не съответства на сеченията ѝ: променете усукването, хордите или профилите</translation>
     </message>
     <message>
+        <source>the blade&apos;s tip could not be cut to the diameter: change the twist or the chord near the tip</source>
+        <translation>върхът на лопатата не можа да бъде отрязан по диаметъра: променете усукването или хордата близо до върха</translation>
+    </message>
+    <message>
         <source>the blades and the hub do not make one solid: use a larger hub or a smaller root</source>
         <translation>лопатите и главината не образуват едно плътно тяло: използвайте по-голяма главина или по-малък корен</translation>
+    </message>
+    <message>
+        <source>the blades are %1 mm wide along the shaft at the ring</source>
+        <translation>лопатките са широки %1 mm по вала при пръстена</translation>
     </message>
     <message>
         <source>the blades could not be joined with the hub: use separate bodies, or change the root&apos;s section or the hub</source>
@@ -112474,6 +115018,10 @@ let gained = rho * (speeds - j * over);
         <translation>скицата %1 на гърбицата не е импортирана</translation>
     </message>
     <message>
+        <source>the camber of a curved plate must be from 0 % to 50 % of the chord, and its place from 1 % to 99 %</source>
+        <translation>кривината на извитата пластина трябва да е от 0 % до 50 % от хордата, а мястото ѝ от 1 % до 99 %</translation>
+    </message>
+    <message>
         <source>the camera&apos;s up lies along its line of sight</source>
         <translation>up на камерата лежи по линията ѝ на наблюдение</translation>
     </message>
@@ -113110,6 +115658,10 @@ let gained = rho * (speeds - j * over);
         <translation>цветът е изображение на текстура (%1), което липсва във файла. Използва се записаният цвят</translation>
     </message>
     <message>
+        <source>the color is a texture image: the stored color is used</source>
+        <translation>цветът е изображение с текстура: използва се записаният цвят</translation>
+    </message>
+    <message>
         <source>the color is written &quot;%1&quot;</source>
         <translation>цветът е записан като &quot;%1&quot;</translation>
     </message>
@@ -113136,6 +115688,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the colors of faces of body %1 were not set: %2</source>
         <translation>цветовете на стените на тяло %1 не са зададени: %2</translation>
+    </message>
+    <message>
+        <source>the colors of the imported faces: %1</source>
+        <translation>цветовете на импортираните стени: %1</translation>
     </message>
     <message>
         <source>the column %1 is there twice</source>
@@ -113302,8 +115858,16 @@ let gained = rho * (speeds - j * over);
         <translation>Компонентът не съответства на липсващ файл</translation>
     </message>
     <message>
+        <source>the component has a Named Place %1 already</source>
+        <translation>компонентът вече има именувано място %1</translation>
+    </message>
+    <message>
         <source>the component has no drawings</source>
         <translation>компонентът няма чертежи</translation>
+    </message>
+    <message>
+        <source>the component is a linked design: open that design to change its Notebook</source>
+        <translation>компонентът е свързан модел: отворете този модел, за да промените бележника му</translation>
     </message>
     <message>
         <source>the component is gone</source>
@@ -113320,6 +115884,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the component is not a gear drive, nor placed in one</source>
         <translation>компонентът не е зъбно задвижване и не е поставен в такова</translation>
+    </message>
+    <message>
+        <source>the component is not a linked design</source>
+        <translation>компонентът не е свързан модел</translation>
     </message>
     <message>
         <source>the component is not a linked design; only a design linked from a file has a file to locate</source>
@@ -113404,6 +115972,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the component&apos;s wall at the hole %1 is not found: give the screw&apos;s length</source>
         <translation>стенката на компонента при отвора %1 не е намерена: задайте дължината на винта</translation>
+    </message>
+    <message>
+        <source>the components cannot be copied with their features: %1</source>
+        <translation>компонентите не могат да бъдат копирани с операциите им: %1</translation>
+    </message>
+    <message>
+        <source>the components cannot be pasted: %1</source>
+        <translation>компонентите не могат да бъдат поставени: %1</translation>
     </message>
     <message>
         <source>the components follow a pattern of a replaced component that the replacement does not have; give them another pattern to follow</source>
@@ -113846,6 +116422,10 @@ let gained = rho * (speeds - j * over);
         <translation>краят с профилен изрез не може да се разгъне</translation>
     </message>
     <message>
+        <source>the copied components could not be read (%1): copy them again</source>
+        <translation>копираните компоненти не можаха да бъдат прочетени (%1): копирайте ги отново</translation>
+    </message>
+    <message>
         <source>the copied geometry cannot be read</source>
         <translation>Копираната геометрия не може да се прочете</translation>
     </message>
@@ -113932,6 +116512,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the copy has no axis to turn about</source>
         <translation>копието няма ос, около която да се завърти</translation>
+    </message>
+    <message>
+        <source>the copy has no components: copy the components again</source>
+        <translation>копието няма компоненти: копирайте компонентите отново</translation>
     </message>
     <message>
         <source>the copy keeps its MitCad Cloud state: %1</source>
@@ -115426,6 +118010,10 @@ let gained = rho * (speeds - j * over);
         <translation>моделът сам по себе си не се движи. Анимирайте екземплярите или телата му</translation>
     </message>
     <message>
+        <source>the design itself is not placed in it: choose components in it to copy</source>
+        <translation>самият модел не е поставен в него: изберете компоненти в него за копиране</translation>
+    </message>
+    <message>
         <source>the design kept before that taken</source>
         <translation>използван е моделът, запазен преди тази стъпка</translation>
     </message>
@@ -115508,6 +118096,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the design&apos;s Export on Save settings are damaged</source>
         <translation>настройките „Експорт при запис“ на модела са повредени</translation>
+    </message>
+    <message>
+        <source>the design&apos;s Notebook is damaged</source>
+        <translation>бележникът на модела е повреден</translation>
     </message>
     <message>
         <source>the design&apos;s SHA-256 is %1, not %2</source>
@@ -115926,6 +118518,10 @@ let gained = rho * (speeds - j * over);
         <translation>Размерът за разстояние частично повтаря останалите, но все пак отнема една степен на свобода</translation>
     </message>
     <message>
+        <source>the distance to the edge must be greater than zero</source>
+        <translation>разстоянието до ръба трябва да е по-голямо от нула</translation>
+    </message>
+    <message>
         <source>the distance to the object to pattern to is not finite</source>
         <translation>разстоянието до крайния обект за масива не е крайно число</translation>
     </message>
@@ -116206,6 +118802,10 @@ let gained = rho * (speeds - j * over);
         <translation>в чертежа не е зададена мерна единица за дължина. Използват се милиметри</translation>
     </message>
     <message>
+        <source>the drawing of %1 moves by at most %2 mm each way, got %3</source>
+        <translation>чертежът на %1 се премества най-много с %2 mm във всяка посока, получено е %3</translation>
+    </message>
+    <message>
         <source>the drawing places more than %1 bodies and occurrences (counting each occurrence&apos;s contents): the rest are not imported</source>
         <translation>чертежът поставя повече от %1 тела и екземпляра (включително съдържанието на всеки екземпляр). Останалите не се импортират</translation>
     </message>
@@ -116354,8 +118954,48 @@ let gained = rho * (speeds - j * over);
         <translation>управляващият размер би довел до свръхограничаване на скицата: той не отнема степени на свобода, тъй като останалите ограничения вече фиксират същата геометрия (може да остане справочен размер)</translation>
     </message>
     <message>
+        <source>the duct is too short behind: its nozzle or its end lies in front of the blades&apos; or the stator&apos;s rear end</source>
+        <translation>каналът е твърде къс отзад: дюзата или краят му е пред задния край на лопатките или на статора</translation>
+    </message>
+    <message>
+        <source>the duct must be wider than the rotor in it</source>
+        <translation>каналът трябва да е по-широк от ротора в него</translation>
+    </message>
+    <message>
+        <source>the duct&apos;s front must be a number</source>
+        <translation>предната граница на канала трябва да е число</translation>
+    </message>
+    <message>
+        <source>the duct&apos;s length must be greater than zero</source>
+        <translation>дължината на канала трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
+        <source>the duct&apos;s round part begins behind the front of the blades&apos; tips: make the duct longer in front or its lip smaller</source>
+        <translation>кръглата част на канала започва зад предната страна на върховете на лопатките: удължете канала отпред или намалете устната му</translation>
+    </message>
+    <message>
+        <source>the duct&apos;s wall must be greater than zero</source>
+        <translation>стената на канала трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
         <source>the dynamic blocks could not be written: %1</source>
         <translation>динамичните блокове не можаха да се запишат: %1</translation>
+    </message>
+    <message>
+        <source>the ears could not be joined with the housing: use fewer or smaller ones</source>
+        <translation>ушите не можаха да бъдат съединени с корпуса: използвайте по-малко или по-малки</translation>
+    </message>
+    <message>
+        <source>the ears need a spiral housing</source>
+        <translation>ушите се нуждаят от спирален корпус</translation>
+    </message>
+    <message>
+        <source>the ears run into each other: use fewer or smaller holes</source>
+        <translation>ушите се застъпват: използвайте по-малко или по-малки отвори</translation>
+    </message>
+    <message>
+        <source>the ears&apos; holes must be greater than zero</source>
+        <translation>отворите на ушите трябва да са по-големи от нула</translation>
     </message>
     <message>
         <source>the eccentricity must be greater than zero and less than half the module (%1 mm), where the lobes would come to points; got %2 mm</source>
@@ -116906,6 +119546,10 @@ let gained = rho * (speeds - j * over);
         <translation>краищата на %1 и %2 вече се срещат</translation>
     </message>
     <message>
+        <source>the ends of a curve&apos;s runs must be finite</source>
+        <translation>краищата на участъците на крива трябва да са крайни числа</translation>
+    </message>
+    <message>
         <source>the ends&apos; continuity (%1, %2) is left out: the loft only passes through its sections</source>
         <translation>гладкостта в краищата (%1, %2) е пропусната: преходът само минава през сеченията си</translation>
     </message>
@@ -117184,6 +119828,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the face a point lies on: %1</source>
         <translation>стената, върху която лежи точка: %1</translation>
+    </message>
+    <message>
+        <source>the face beside the second edge is not flat, so it cannot be moved to a distance: select an edge between two flat faces</source>
+        <translation>стената до втория ръб не е равнинна, затова не може да се премести на зададено разстояние: изберете ръб между две равнинни стени</translation>
     </message>
     <message>
         <source>the face cannot be laid flat yet: it is %1, and only flat, cylindrical and conical faces are developed into cutting patterns; model it of such faces</source>
@@ -117794,6 +120442,10 @@ let gained = rho * (speeds - j * over);
         <translation>стените, които се разделят от операцията, са намерени чрез хронологията</translation>
     </message>
     <message>
+        <source>the faces its profile selects were found, but no extrusion of them could be defined</source>
+        <translation>стените, избрани от профила му, бяха намерени, но не можа да се определи екструдирането им</translation>
+    </message>
+    <message>
         <source>the faces lie on one surface but stay apart: joined, the body would not be valid</source>
         <translation>стените лежат на една повърхнина, но остават разделени: ако се обединят, тялото няма да е валидно</translation>
     </message>
@@ -117940,6 +120592,30 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the fairing tolerance must be greater than zero, got %1</source>
         <translation>допускът за изглаждане трябва да е над нулата, а е зададено %1</translation>
+    </message>
+    <message>
+        <source>the fan gives no pressure at this rotation speed</source>
+        <translation>вентилаторът не създава налягане при тази скорост на въртене</translation>
+    </message>
+    <message>
+        <source>the fan has no body</source>
+        <translation>вентилаторът няма тяло</translation>
+    </message>
+    <message>
+        <source>the fan has no size</source>
+        <translation>вентилаторът няма размер</translation>
+    </message>
+    <message>
+        <source>the fan query needs the feature&apos;s uid</source>
+        <translation>заявката за вентилатора се нуждае от uid на операцията</translation>
+    </message>
+    <message>
+        <source>the fan&apos;s axis has no direction</source>
+        <translation>оста на вентилатора няма посока</translation>
+    </message>
+    <message>
+        <source>the fan&apos;s outlet has no area</source>
+        <translation>изходът на вентилатора няма площ</translation>
     </message>
     <message>
         <source>the far end would be cut by %1 degrees; the most is 89</source>
@@ -118234,6 +120910,10 @@ let gained = rho * (speeds - j * over);
         <translation>файлът задава %1, геометрията измерва %2</translation>
     </message>
     <message>
+        <source>the file gives no size for the %1 image: %2 x %3 mm is used</source>
+        <translation>файлът не дава размер за изображението %1: използва се %2 x %3 mm</translation>
+    </message>
+    <message>
         <source>the file gives no version</source>
         <translation>Файлът не указва версия</translation>
     </message>
@@ -118420,6 +121100,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the file holds the changes between two states of a model, not a model: nothing to import</source>
         <translation>файлът съдържа промените между две състояния на модел, а не модел: няма какво да се импортира</translation>
+    </message>
+    <message>
+        <source>the file inverts its colors</source>
+        <translation>файлът обръща цветовете си</translation>
     </message>
     <message>
         <source>the file is %1 MB, more than the %2 MB a point cloud is read from in memory</source>
@@ -118680,6 +121364,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the file was not found: its component is empty</source>
         <translation>Файлът не е намерен. Компонентът му е празен</translation>
+    </message>
+    <message>
+        <source>the file was not kept</source>
+        <translation>файлът не беше запазен</translation>
     </message>
     <message>
         <source>the file&apos;s</source>
@@ -119438,6 +122126,10 @@ let gained = rho * (speeds - j * over);
         <translation>потокът е твърде бавен и вискозен за изследването на външно обтичане (число на Рейнолдс %1, поне %2)</translation>
     </message>
     <message>
+        <source>the flow must be above 0</source>
+        <translation>дебитът трябва да е над 0</translation>
+    </message>
+    <message>
         <source>the flow needs %1 MiB of memory and %2 MiB may be used: choose less detail</source>
         <translation>потокът изисква %1 MiB памет, а могат да се използват %2 MiB: изберете по-малка детайлност</translation>
     </message>
@@ -119488,6 +122180,22 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the folder for the wing&apos;s parts is not there: choose one</source>
         <translation>папката за детайлите на крилото липсва: изберете папка</translation>
+    </message>
+    <message>
+        <source>the folder has a page named %1 already</source>
+        <translation>папката вече има страница с име %1</translation>
+    </message>
+    <message>
+        <source>the folder has no pages (.md files)</source>
+        <translation>в папката няма страници (файлове .md)</translation>
+    </message>
+    <message>
+        <source>the folder has too many files</source>
+        <translation>в папката има твърде много файлове</translation>
+    </message>
+    <message>
+        <source>the folder has too much in it</source>
+        <translation>съдържанието на папката е твърде голямо</translation>
     </message>
     <message>
         <source>the folder holds another MitCad Cloud project</source>
@@ -119758,16 +122466,48 @@ let gained = rho * (speeds - j * over);
         <translation>компонентът на рамката вече го няма</translation>
     </message>
     <message>
+        <source>the frame&apos;s corner radius must be greater than zero: leave it out for sharp corners</source>
+        <translation>радиусът на ъглите на рамката трябва да е по-голям от нула: не го задавайте, ако искате остри ъгли</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s corners are too round: use a smaller radius</source>
+        <translation>ъглите на рамката са твърде закръглени: използвайте по-малък радиус</translation>
+    </message>
+    <message>
         <source>the frame&apos;s definition is gone</source>
         <translation>дефиницията на координатната рамка липсва</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s depth must be greater than zero</source>
+        <translation>дълбочината на рамката трябва да е по-голяма от нула</translation>
     </message>
     <message>
         <source>the frame&apos;s features were not grouped in the timeline: %1</source>
         <translation>операциите на рамката не бяха групирани в хронологията: %1</translation>
     </message>
     <message>
+        <source>the frame&apos;s holes must be greater than zero</source>
+        <translation>отворите на рамката трябва да са по-големи от нула</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s holes need both their spacing and their diameter</source>
+        <translation>за отворите на рамката трябват и разстоянието, и диаметърът им</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s holes run into its opening: use a wider spacing or smaller holes</source>
+        <translation>отворите на рамката навлизат в отвора ѝ за ротора: увеличете разстоянието или намалете отворите</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s holes run out of its corners: use a closer spacing, smaller holes or less rounded corners</source>
+        <translation>отворите на рамката излизат извън ъглите ѝ: намалете разстоянието, отворите или закръглянето на ъглите</translation>
+    </message>
+    <message>
         <source>the frame&apos;s lines are missing</source>
         <translation>линиите на координатната рамка липсват</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s size must be greater than zero</source>
+        <translation>размерът на рамката трябва да е по-голям от нула</translation>
     </message>
     <message>
         <source>the frame&apos;s x axis must not be along its z axis</source>
@@ -119842,6 +122582,10 @@ let gained = rho * (speeds - j * over);
         <translation>междината при ръба е твърде широка за този канал; за да заварите през нея, направете хлабината в корена широка колкото междината</translation>
     </message>
     <message>
+        <source>the gap at the inlet must be positive</source>
+        <translation>хлабината при входа трябва да е положителна</translation>
+    </message>
+    <message>
         <source>the gap between the doubled ribs of %1 must not be negative</source>
         <translation>междината между двойните ребра на %1 не трябва да е отрицателна</translation>
     </message>
@@ -119850,8 +122594,24 @@ let gained = rho * (speeds - j * over);
         <translation>междината между детайлите не е равномерна по ръба</translation>
     </message>
     <message>
+        <source>the gap between the rotor and the duct is over a fifth of the blades&apos; length: that is no duct around the rotor</source>
+        <translation>хлабината между ротора и канала е над една пета от дължината на лопатките: това не е канал около ротора</translation>
+    </message>
+    <message>
+        <source>the gap between the rotor and the stator must be greater than zero</source>
+        <translation>хлабината между ротора и статора трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
         <source>the gap between the stages must be greater than zero</source>
         <translation>междината между степените трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
+        <source>the gap between the wheel and the back must be greater than zero</source>
+        <translation>хлабината между работното колело и гърба на корпуса трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
+        <source>the gap between the wheel and the tongue must be greater than zero</source>
+        <translation>хлабината между работното колело и езика трябва да е по-голяма от нула</translation>
     </message>
     <message>
         <source>the gap between them</source>
@@ -120258,14 +123018,6 @@ let gained = rho * (speeds - j * over);
         <translation>страните на косинката трябва да са по-дълги от нула</translation>
     </message>
     <message>
-        <source>the gusset&apos;s nose leaves nothing of its long edge</source>
-        <translation>отрязаният връх на косинката не оставя нищо от дългия ѝ ръб</translation>
-    </message>
-    <message>
-        <source>the gusset&apos;s nose must be greater than zero</source>
-        <translation>отрязаният връх на косинката трябва да е по-голям от нула</translation>
-    </message>
-    <message>
         <source>the gzip header at %1 is cut</source>
         <translation>gzip заглавната част при %1 е прекъсната</translation>
     </message>
@@ -120470,8 +123222,8 @@ let gained = rho * (speeds - j * over);
         <translation>оборотите на винтовата линия</translation>
     </message>
     <message>
-        <source>the helix&apos;s turns lie %1 mm apart, so a section of %2 mm makes the pipe&apos;s turns pass through each other; make the section smaller than %3 mm or the helix&apos;s pitch larger</source>
-        <translation>оборотите на спиралата са на %1 mm един от друг. При сечение %2 mm оборотите на тръбата се пресичат. Задайте сечение под %3 mm или увеличете стъпката на спиралата</translation>
+        <source>the helix&apos;s turns lie %1 mm apart, so a section of %2 mm makes the pipe&apos;s turns pass through each other; make Section Size smaller than %3 mm or the helix&apos;s pitch larger</source>
+        <translation>оборотите на спиралата са на %1 mm един от друг. При сечение %2 mm оборотите на тръбата се пресичат; задайте „Размер на сечението“ под %3 mm или увеличете стъпката на спиралата</translation>
     </message>
     <message>
         <source>the helix&apos;s turns overlap by %1 mm: at this radius it needs a rise of at least %2 mm per turn (a kerf angle of at least %3°)</source>
@@ -120592,6 +123344,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the hole in a bend</source>
         <translation>отворът в огъване</translation>
+    </message>
+    <message>
+        <source>the hole in the motor mount is larger than the mount</source>
+        <translation>отворът в стойката за двигателя е по-голям от самата стойка</translation>
     </message>
     <message>
         <source>the hole is in %1 itself: click a hole of another component</source>
@@ -120782,6 +123538,18 @@ let gained = rho * (speeds - j * over);
         <translation>хлабината на корпуса трябва да е над нулата</translation>
     </message>
     <message>
+        <source>the housing&apos;s inlet diameter must be greater than zero</source>
+        <translation>диаметърът на входа на корпуса трябва да е по-голям от нула</translation>
+    </message>
+    <message>
+        <source>the housing&apos;s inlet is larger than the wheel: use a smaller inlet</source>
+        <translation>входът на корпуса е по-голям от работното колело: използвайте по-малък вход</translation>
+    </message>
+    <message>
+        <source>the housing&apos;s wall must be greater than zero</source>
+        <translation>стената на корпуса трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
         <source>the housing&apos;s wall thickness must be greater than zero</source>
         <translation>дебелината на стената на корпуса трябва да е над нулата</translation>
     </message>
@@ -120794,12 +123562,24 @@ let gained = rho * (speeds - j * over);
         <translation>главината разрязва лопатата на части: използвайте по-голяма главина или по-малък корен</translation>
     </message>
     <message>
+        <source>the hub is as large as the wheel&apos;s inlet: use a smaller hub or a larger inlet</source>
+        <translation>главината е голяма колкото входа на работното колело: използвайте по-малка главина или по-голям вход</translation>
+    </message>
+    <message>
         <source>the hub is too short for the blade&apos;s root: use a longer hub, a smaller root or a smaller angle there</source>
         <translation>главината е твърде къса за корена на лопатата: използвайте по-дълга главина, по-малък корен или по-малък ъгъл там</translation>
     </message>
     <message>
         <source>the hub is too short for the blend at the blades&apos; roots: use a smaller blend radius, a longer hub or a smaller root</source>
         <translation>главината е твърде къса за закръглянето при корените на лопатите: използвайте по-малък радиус на закръгляне, по-дълга главина или по-малък корен</translation>
+    </message>
+    <message>
+        <source>the hub leaves no room for the blades: use a smaller hub or a larger diameter</source>
+        <translation>главината не оставя място за лопатките: използвайте по-малка главина или по-голям диаметър</translation>
+    </message>
+    <message>
+        <source>the hub must be longer than the back plate is thick</source>
+        <translation>главината трябва да е по-дълга от дебелината на задния диск</translation>
     </message>
     <message>
         <source>the hub must be smaller than the propeller&apos;s diameter</source>
@@ -120814,8 +123594,16 @@ let gained = rho * (speeds - j * over);
         <translation>диаметърът на главината трябва да е по-голям от нула</translation>
     </message>
     <message>
+        <source>the hub&apos;s holes cut the rotor apart: use smaller ones or a larger hub</source>
+        <translation>отворите в главината разрязват ротора на части: използвайте по-малки отвори или по-голяма главина</translation>
+    </message>
+    <message>
         <source>the hub&apos;s length must be greater than zero</source>
         <translation>дължината на главината трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
+        <source>the hub&apos;s screw holes run into each other: use fewer or smaller holes or a larger circle</source>
+        <translation>отворите за винтове в главината се застъпват: използвайте по-малко или по-малки отвори или по-голяма окръжност</translation>
     </message>
     <message>
         <source>the hypocycloid disc makes a pin ring of its own: a lantern gear meshes with a disc without its pair</source>
@@ -120912,6 +123700,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the image&apos;s data is no base64: %1</source>
         <translation>данните на изображението не са във формат base64: %1</translation>
+    </message>
+    <message>
+        <source>the image&apos;s offset (%1, %2 mm) is not held</source>
+        <translation>отместването на изображението (%1, %2 mm) не се запазва</translation>
     </message>
     <message>
         <source>the image&apos;s plane: %1</source>
@@ -121092,6 +123884,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the ink&apos;s level must be from 0 to 1</source>
         <translation>нивото на мастилото трябва да е от 0 до 1</translation>
+    </message>
+    <message>
+        <source>the inlet could not be rounded: use a smaller radius</source>
+        <translation>входът не можа да бъде закръглен: използвайте по-малък радиус</translation>
+    </message>
+    <message>
+        <source>the inlet cuts the lid apart: use a smaller one</source>
+        <translation>входът разрязва капака на части: използвайте по-малък</translation>
     </message>
     <message>
         <source>the inner corner cut is as long as the gusset&apos;s leg</source>
@@ -121922,6 +124722,10 @@ let gained = rho * (speeds - j * over);
         <translation>най-малкият допустим процеп е по-голям от най-големия</translation>
     </message>
     <message>
+        <source>the least thickness of the blade must be greater than zero</source>
+        <translation>най-малката дебелина на лопатата трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
         <source>the leaves of a hinge are too short for its pin: use longer leaves or a thinner pin</source>
         <translation>планките на шарнир са твърде къси за щифта му: използвайте по-дълги планки или по-тънък щифт</translation>
     </message>
@@ -121988,6 +124792,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the length of a curve other than a line or an arc</source>
         <translation>дължината на крива, различна от линия или дъга</translation>
+    </message>
+    <message>
+        <source>the length of the opening for the wires must be greater than zero</source>
+        <translation>дължината на отвора за кабелите трябва да е по-голяма от нула</translation>
     </message>
     <message>
         <source>the length of the transition at the hub must be greater than zero</source>
@@ -122214,6 +125022,10 @@ let gained = rho * (speeds - j * over);
         <translation>линията няма посока</translation>
     </message>
     <message>
+        <source>the line has no direction to extend it along</source>
+        <translation>линията няма посока, в която да бъде удължена</translation>
+    </message>
+    <message>
         <source>the line is at right angles to the reference plane</source>
         <translation>Линията е перпендикулярна на референтната равнина</translation>
     </message>
@@ -122328,6 +125140,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the lines&apos; sketch did not come in</source>
         <translation>скицата на линиите не е внесена</translation>
+    </message>
+    <message>
+        <source>the link %1 has no target that is in the design</source>
+        <translation>връзката %1 няма цел, която да е в модела</translation>
     </message>
     <message>
         <source>the link does not name a project</source>
@@ -123182,6 +125998,10 @@ let gained = rho * (speeds - j * over);
         <translation>средната повърхнина не създаде форма</translation>
     </message>
     <message>
+        <source>the milestone cannot be recorded: %1</source>
+        <translation>ключовият етап не може да бъде записан: %1</translation>
+    </message>
+    <message>
         <source>the minimum %1 is above the maximum %2</source>
         <translation>минимумът %1 е по-голям от максимума %2</translation>
     </message>
@@ -123466,6 +126286,78 @@ let gained = rho * (speeds - j * over);
         <translation>за изследването на движение е нужно име</translation>
     </message>
     <message>
+        <source>the motor cup&apos;s depth must be greater than zero</source>
+        <translation>дълбочината на чашката за двигателя трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
+        <source>the motor cup&apos;s inner diameter must be greater than zero</source>
+        <translation>вътрешният диаметър на чашката за двигателя трябва да е по-голям от нула</translation>
+    </message>
+    <message>
+        <source>the motor cup&apos;s wall must be greater than zero</source>
+        <translation>стената на чашката за двигателя трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
+        <source>the motor does not fit into its housing: make the housing larger or longer than the motor</source>
+        <translation>двигателят не се побира в корпуса си: направете корпуса по-голям или по-дълъг от двигателя</translation>
+    </message>
+    <message>
+        <source>the motor housing is larger than the duct</source>
+        <translation>корпусът на двигателя е по-голям от канала</translation>
+    </message>
+    <message>
+        <source>the motor housing is too short for the stator: use a longer housing or a shorter chord</source>
+        <translation>корпусът на двигателя е твърде къс за статора: използвайте по-дълъг корпус или по-къса хорда</translation>
+    </message>
+    <message>
+        <source>the motor housing&apos;s diameter must be greater than zero</source>
+        <translation>диаметърът на корпуса на двигателя трябва да е по-голям от нула</translation>
+    </message>
+    <message>
+        <source>the motor housing&apos;s length must be greater than zero</source>
+        <translation>дължината на корпуса на двигателя трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
+        <source>the motor mount is larger than the frame&apos;s opening</source>
+        <translation>стойката за двигателя е по-голяма от отвора на рамката</translation>
+    </message>
+    <message>
+        <source>the motor mount is thicker than the frame is deep</source>
+        <translation>стойката за двигателя е по-дебела от дълбочината на рамката</translation>
+    </message>
+    <message>
+        <source>the motor mount needs a frame that holds its struts</source>
+        <translation>стойката за двигателя се нуждае от рамка, която да държи спиците ѝ</translation>
+    </message>
+    <message>
+        <source>the motor mount&apos;s diameter must be greater than zero</source>
+        <translation>диаметърът на стойката за двигателя трябва да е по-голям от нула</translation>
+    </message>
+    <message>
+        <source>the motor mount&apos;s hole must be greater than zero: leave it out for none</source>
+        <translation>отворът на стойката за двигателя трябва да е по-голям от нула: не го задавайте, ако не е нужен</translation>
+    </message>
+    <message>
+        <source>the motor mount&apos;s thickness must be greater than zero</source>
+        <translation>дебелината на стойката за двигателя трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
+        <source>the motor needs both its diameter and its length</source>
+        <translation>за двигателя трябват и диаметърът, и дължината му</translation>
+    </message>
+    <message>
+        <source>the motor&apos;s diameter must be greater than zero</source>
+        <translation>диаметърът на двигателя трябва да е по-голям от нула</translation>
+    </message>
+    <message>
+        <source>the motor&apos;s length must be greater than zero</source>
+        <translation>дължината на двигателя трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
+        <source>the motor&apos;s room or the opening for its wires cuts the housing apart: make it smaller</source>
+        <translation>мястото за двигателя или отворът за кабелите му разрязва корпуса на части: намалете го</translation>
+    </message>
+    <message>
         <source>the mount face cannot be read: %1</source>
         <translation>стената за монтаж не може да бъде прочетена: %1</translation>
     </message>
@@ -123642,6 +126534,10 @@ let gained = rho * (speeds - j * over);
         <translation>името е празно</translation>
     </message>
     <message>
+        <source>the name is longer than %1 characters</source>
+        <translation>името е по-дълго от %1 знака</translation>
+    </message>
+    <message>
         <source>the name is not an edge&apos;s</source>
         <translation>името не е на ръб</translation>
     </message>
@@ -123658,12 +126554,20 @@ let gained = rho * (speeds - j * over);
         <translation>името на тяло</translation>
     </message>
     <message>
+        <source>the name of a column</source>
+        <translation>името на колона</translation>
+    </message>
+    <message>
         <source>the name of a drafted face was not read</source>
         <translation>името на стена с наклон не е прочетено</translation>
     </message>
     <message>
         <source>the name of a fixed edge was not read</source>
         <translation>името на фиксиран ръб не е прочетено</translation>
+    </message>
+    <message>
+        <source>the name of a size</source>
+        <translation>името на размер</translation>
     </message>
     <message>
         <source>the name of sheet rules</source>
@@ -123926,8 +126830,32 @@ let gained = rho * (speeds - j * over);
         <translation>присвояванията на дюзи на плочите (библиотеката не пази плочи: импортирайте в модела, за да ги използвате)</translation>
     </message>
     <message>
+        <source>the nozzle runs into the motor housing or its tail cone: use a longer duct, a shorter tail or a larger area</source>
+        <translation>дюзата навлиза в корпуса на двигателя или в задния му конус: използвайте по-дълъг канал, по-къс конус или по-голяма площ</translation>
+    </message>
+    <message>
+        <source>the nozzle&apos;s area must be greater than zero</source>
+        <translation>площта на дюзата трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
+        <source>the nozzle&apos;s length must be greater than zero</source>
+        <translation>дължината на дюзата трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
+        <source>the nozzle, the stator and the opening for the wires need a duct</source>
+        <translation>дюзата, статорът и отворът за кабелите се нуждаят от канал</translation>
+    </message>
+    <message>
+        <source>the number of blades</source>
+        <translation>броят на лопатките</translation>
+    </message>
+    <message>
         <source>the number of blades must be a whole number from 1 to %1</source>
         <translation>броят на лопатите трябва да е цяло число от 1 до %1</translation>
+    </message>
+    <message>
+        <source>the number of ears</source>
+        <translation>броят на ушите</translation>
     </message>
     <message>
         <source>the number of elements must be a whole number of at least %1, got %2</source>
@@ -123944,6 +126872,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the number of sections must be from 1 to %1, got %2</source>
         <translation>броят на сеченията трябва да е от 1 до %1, получено е %2</translation>
+    </message>
+    <message>
+        <source>the number of stator blades</source>
+        <translation>броят на лопатките на статора</translation>
+    </message>
+    <message>
+        <source>the number of struts</source>
+        <translation>броят на спиците</translation>
     </message>
     <message>
         <source>the number of triangles is for a die formed lofted flange laid flat by triangulation</source>
@@ -124530,6 +127466,22 @@ let gained = rho * (speeds - j * over);
         <translation>отворът за кормилна повърхност</translation>
     </message>
     <message>
+        <source>the opening for the wires cuts into the stator&apos;s blades: make it narrower or shorter, or use fewer blades</source>
+        <translation>отворът за кабелите врязва лопатките на статора: направете го по-тесен или по-къс или използвайте по-малко лопатки</translation>
+    </message>
+    <message>
+        <source>the opening for the wires is longer than the motor housing: make it shorter</source>
+        <translation>отворът за кабелите е по-дълъг от корпуса на двигателя: скъсете го</translation>
+    </message>
+    <message>
+        <source>the opening for the wires needs a stator to go through</source>
+        <translation>отворът за кабелите се нуждае от статор, през който да мине</translation>
+    </message>
+    <message>
+        <source>the opening is %1 mm wide, the frame %2 mm</source>
+        <translation>отворът е широк %1 mm, а рамката %2 mm</translation>
+    </message>
+    <message>
         <source>the opening of an open edge names the faces it runs along</source>
         <translation>отворът на отворен ръб назовава стените, покрай които минава</translation>
     </message>
@@ -124854,8 +127806,28 @@ let gained = rho * (speeds - j * over);
         <translation>опаковките за поръчка не могат да се прочетат: %1</translation>
     </message>
     <message>
+        <source>the page contains control characters</source>
+        <translation>страницата съдържа управляващи знаци</translation>
+    </message>
+    <message>
         <source>the page has more lines than an underlay keeps: the last ones are not drawn</source>
         <translation>страницата има повече линии, отколкото подложката запазва: последните не се чертаят</translation>
+    </message>
+    <message>
+        <source>the page has more than one heading %1: give them different words to show one of their sections</source>
+        <translation>страницата има повече от едно заглавие %1: дайте им различни думи, за да покажете един от разделите им</translation>
+    </message>
+    <message>
+        <source>the page has no heading %1</source>
+        <translation>страницата няма заглавие %1</translation>
+    </message>
+    <message>
+        <source>the page is longer than %1 MB</source>
+        <translation>страницата е по-дълга от %1 MB</translation>
+    </message>
+    <message>
+        <source>the page it shows is not in the design&apos;s Notebook</source>
+        <translation>страницата, която показва, не е в бележника на модела</translation>
     </message>
     <message>
         <source>the page map</source>
@@ -125306,12 +128278,12 @@ let gained = rho * (speeds - j * over);
         <translation>траекторията се доближава до себе си на %1 mm, по-малко от ширината %2 mm на сечението на тръбата, и тръбата би минала през себе си там: „Избор на верига“ взе и кривите, свързани с избраните. Изключете го, за да прекарате тръбата само по избраните криви</translation>
     </message>
     <message>
-        <source>the path comes within %1 mm of itself, closer than the pipe&apos;s section of %2 mm is wide, so the pipe would pass through itself there; make the section smaller than %3 mm or keep the parts of the curve further apart</source>
-        <translation>траекторията се доближава до себе си на %1 mm, по-малко от ширината %2 mm на сечението на тръбата. Тръбата би се самопресекла. Намалете сечението под %3 mm или отдалечете участъците на кривата</translation>
+        <source>the path comes within %1 mm of itself, closer than the pipe&apos;s section of %2 mm is wide, so the pipe would pass through itself there; make Section Size smaller than %3 mm or keep the parts of the curve further apart</source>
+        <translation>траекторията се доближава до себе си на %1 mm, по-малко от ширината %2 mm на сечението на тръбата, и тръбата би минала през себе си там; задайте „Размер на сечението“ под %3 mm или раздалечете частите на кривата</translation>
     </message>
     <message>
-        <source>the path comes within %1 mm of itself, closer than the pipe&apos;s section of %2 mm is wide, so the pipe would pass through itself there; make the section smaller than %3 mm or keep the parts of the path further apart</source>
-        <translation>траекторията се доближава до себе си на %1 mm, по-малко от ширината %2 mm на сечението на тръбата, и тръбата би минала през себе си там. Направете сечението по-малко от %3 mm или раздалечете частите на траекторията</translation>
+        <source>the path comes within %1 mm of itself, closer than the pipe&apos;s section of %2 mm is wide, so the pipe would pass through itself there; make Section Size smaller than %3 mm or keep the parts of the path further apart</source>
+        <translation>траекторията се доближава до себе си на %1 mm, по-малко от ширината %2 mm на сечението на тръбата, и тръбата би минала през себе си там; задайте „Размер на сечението“ под %3 mm или раздалечете частите на траекторията</translation>
     </message>
     <message>
         <source>the path comes within %1 mm of itself, closer than the profile&apos;s %2 mm width around the path, so the sweep would pass through itself there: Chain Selection also took the curves joined to the picked ones; turn it off to sweep along the picked curves alone</source>
@@ -128874,6 +131846,10 @@ let gained = rho * (speeds - j * over);
         <translation>за наклона на ребрата задайте ъгъл или правило за пластмаса, от което да се вземе ъгълът</translation>
     </message>
     <message>
+        <source>the ring at the blades&apos; tips has no width</source>
+        <translation>пръстенът при върховете на лопатките няма ширина</translation>
+    </message>
+    <message>
         <source>the ring gear&apos;s addendum rolling circle&apos;s diameter must be more than %1 mm and less than %2 mm, got %3</source>
         <translation>диаметърът на кръга на търкаляне за главите на вътрешните зъби на колелото трябва да е над %1 mm и под %2 mm, а е зададен %3</translation>
     </message>
@@ -129142,6 +132118,30 @@ let gained = rho * (speeds - j * over);
         <translation>оста на завъртането няма направление</translation>
     </message>
     <message>
+        <source>the rotor and its gap do not fit into the frame: use a larger frame or a smaller rotor</source>
+        <translation>роторът и хлабината му не се побират в рамката: използвайте по-голяма рамка или по-малък ротор</translation>
+    </message>
+    <message>
+        <source>the rotor is from %1 to %2 mm along the shaft, the motor mount from %3 to %4 mm</source>
+        <translation>роторът е от %1 до %2 mm по вала, а стойката за двигателя от %3 до %4 mm</translation>
+    </message>
+    <message>
+        <source>the rotor touches its housing</source>
+        <translation>роторът се допира до корпуса си</translation>
+    </message>
+    <message>
+        <source>the rotor touches its housing: move it, or make the hub, the blades or the part it touches shorter</source>
+        <translation>роторът се допира до корпуса си: преместете го или скъсете главината, лопатките или частта, до която се допира</translation>
+    </message>
+    <message>
+        <source>the rotor&apos;s diameter must be greater than zero</source>
+        <translation>диаметърът на ротора трябва да е по-голям от нула</translation>
+    </message>
+    <message>
+        <source>the rotor&apos;s inset must be a number</source>
+        <translation>вдлъбването на ротора трябва да е число</translation>
+    </message>
+    <message>
         <source>the roughness is a texture image: the stored value is used</source>
         <translation>грапавостта е зададена с изображение за текстура. Използва се записаната стойност</translation>
     </message>
@@ -129334,6 +132334,10 @@ let gained = rho * (speeds - j * over);
         <translation>съединеното с него стълбищно рамо %1 е пропуснато: %2</translation>
     </message>
     <message>
+        <source>the run picked is number %1 from 0, but the ends of %2 are given</source>
+        <translation>посоченият участък е с номер %1, броено от 0, но са зададени краищата на %2</translation>
+    </message>
+    <message>
         <source>the run-out leaves no single cutter</source>
         <translation>Изходът не оставя един общ режещ инструмент</translation>
     </message>
@@ -129352,6 +132356,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the same curve is taken more than once: remove the repeated pick</source>
         <translation>една и съща крива е включена повече от веднъж. Премахнете повторния избор</translation>
+    </message>
+    <message>
+        <source>the same edge is selected twice: select two straight edges of the same flat face</source>
+        <translation>един и същ ръб е избран два пъти: изберете два прави ръба на една и съща равнинна стена</translation>
     </message>
     <message>
         <source>the same id and version were seen with other values (%1): correct the size&apos;s id or version</source>
@@ -129468,6 +132476,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the schema has no classes</source>
         <translation>схемата няма класове</translation>
+    </message>
+    <message>
+        <source>the screw holes must lie in the hub, between its bore and its outside: change their circle or their diameter</source>
+        <translation>отворите за винтове трябва да лежат в главината, между отвора ѝ за вала и външната ѝ страна: променете окръжността или диаметъра им</translation>
+    </message>
+    <message>
+        <source>the screw holes&apos; diameter must be greater than zero</source>
+        <translation>диаметърът на отворите за винтове трябва да е по-голям от нула</translation>
     </message>
     <message>
         <source>the screw&apos;s hole goes into another plate than the slot&apos;s</source>
@@ -129588,6 +132604,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the second direction is parallel to the first</source>
         <translation>втората посока е успоредна на първата</translation>
+    </message>
+    <message>
+        <source>the second edge cannot be set to this distance: the faces around it do not let it move there</source>
+        <translation>вторият ръб не може да се постави на това разстояние: стените около него не му позволяват да се премести дотам</translation>
     </message>
     <message>
         <source>the second face: %1</source>
@@ -130348,6 +133368,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the short undercut is for tapped holes: an external thread&apos;s undercut has one form</source>
         <translation>късият подрез е за отвори с резба. За външна резба има една форма на подреза</translation>
+    </message>
+    <message>
+        <source>the shroud&apos;s thickness must be greater than zero: leave it out for none</source>
+        <translation>дебелината на покриващия диск трябва да е по-голяма от нула: не я задавайте, ако не е нужен диск</translation>
     </message>
     <message>
         <source>the side %1 of %2 does not run along its length</source>
@@ -131248,12 +134272,40 @@ let gained = rho * (speeds - j * over);
         <translation>Осевата крива %1 е тяло от друг компонент</translation>
     </message>
     <message>
+        <source>the spinner&apos;s length must be greater than zero</source>
+        <translation>дължината на обтекателя трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
         <source>the spiral angle must be at least 0 and less than %1 degrees, got %2 degrees</source>
         <translation>ъгълът на спиралата трябва да е поне 0 и под %1 градуса, а са зададени %2 градуса</translation>
     </message>
     <message>
         <source>the spiral bevel gear&apos;s teeth could not be cut to its blank</source>
         <translation>зъбите на конусното колело със спирални зъби не можаха да се изрежат до контура на заготовката</translation>
+    </message>
+    <message>
+        <source>the spiral closes on itself: it must grow by more than the wall&apos;s thickness in one turn</source>
+        <translation>спиралата се затваря върху себе си: за един оборот трябва да нарасне с повече от дебелината на стената</translation>
+    </message>
+    <message>
+        <source>the spiral does not fit around the wheel</source>
+        <translation>спиралата не се побира около работното колело</translation>
+    </message>
+    <message>
+        <source>the spiral housing falls apart: use a thicker wall or a longer outlet</source>
+        <translation>спиралният корпус се разпада на части: използвайте по-дебела стена или по-дълъг изход</translation>
+    </message>
+    <message>
+        <source>the spiral&apos;s end was not found</source>
+        <translation>краят на спиралата не беше намерен</translation>
+    </message>
+    <message>
+        <source>the spiral&apos;s growth must be greater than zero</source>
+        <translation>нарастването на спиралата трябва да е по-голямо от нула</translation>
+    </message>
+    <message>
+        <source>the spiral&apos;s tongue was not found</source>
+        <translation>езикът на спиралата не беше намерен</translation>
     </message>
     <message>
         <source>the spline (%1 mm) is thicker than the end face (%2 mm)</source>
@@ -131346,6 +134398,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the split would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
         <translation>разделянето би довело до свръхограничаване на скицата: то не отнема степени на свобода, тъй като останалите ограничения вече фиксират същата геометрия</translation>
+    </message>
+    <message>
+        <source>the splitter blades begin between the wheel&apos;s inlet and 95 % of the way out</source>
+        <translation>междинните лопатки започват между входа на работното колело и 95 % от пътя навън</translation>
     </message>
     <message>
         <source>the splitting body was not found</source>
@@ -131492,6 +134548,26 @@ let gained = rho * (speeds - j * over);
         <translation>прагът за разсейване на статистически отклоняващите се точки трябва да е по-голям от нула, получено е %1</translation>
     </message>
     <message>
+        <source>the stator could not be joined with the duct: change its angles or its number of blades</source>
+        <translation>статорът не можа да бъде съединен с канала: променете ъглите или броя на лопатките му</translation>
+    </message>
+    <message>
+        <source>the stator&apos;s angle to the shaft must be above -18 and below 90 degrees</source>
+        <translation>ъгълът на статора спрямо вала трябва да е над -18 и под 90 градуса</translation>
+    </message>
+    <message>
+        <source>the stator&apos;s blades cannot be made: change their number, chord, thickness or angles, or the motor housing</source>
+        <translation>лопатките на статора не могат да бъдат създадени: променете броя, хордата, дебелината или ъглите им или корпуса на двигателя</translation>
+    </message>
+    <message>
+        <source>the stator&apos;s chord must be greater than zero</source>
+        <translation>хордата на статора трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
+        <source>the stator&apos;s thickness must be greater than zero</source>
+        <translation>дебелината на статора трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
         <source>the step is gone from the explode view %1: the view shows the design assembled</source>
         <translation>стъпката вече липсва от разглобения изглед %1: изгледът показва сглобения модел</translation>
     </message>
@@ -131592,6 +134668,10 @@ let gained = rho * (speeds - j * over);
         <translation>правите линии на стените</translation>
     </message>
     <message>
+        <source>the straight part ends at %1 mm, they at %2 mm</source>
+        <translation>правата част свършва на %1 mm, а те на %2 mm</translation>
+    </message>
+    <message>
         <source>the strain it breaks at must be above 0</source>
         <translation>деформацията, при която се чупи, трябва да е над 0</translation>
     </message>
@@ -131676,6 +134756,26 @@ let gained = rho * (speeds - j * over);
         <translation>моделът за конструктивен анализ не се импортира</translation>
     </message>
     <message>
+        <source>the struts are too wide for the motor mount or lean too far: use a larger mount or narrower struts</source>
+        <translation>спиците са твърде широки за стойката на двигателя или са твърде наклонени: използвайте по-голяма стойка или по-тесни спици</translation>
+    </message>
+    <message>
+        <source>the struts could not be joined with the frame: change their count, width or lean</source>
+        <translation>спиците не можаха да бъдат съединени с рамката: променете броя, ширината или наклона им</translation>
+    </message>
+    <message>
+        <source>the struts do not hold the motor mount: change their width or lean</source>
+        <translation>спиците не държат стойката за двигателя: променете ширината или наклона им</translation>
+    </message>
+    <message>
+        <source>the struts lean by %1 degrees at most, either way</source>
+        <translation>спиците се накланят най-много на %1 градуса в двете посоки</translation>
+    </message>
+    <message>
+        <source>the struts&apos; width must be greater than zero</source>
+        <translation>ширината на спиците трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
         <source>the study</source>
         <translation>изследването</translation>
     </message>
@@ -131694,6 +134794,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the study has no body to cool</source>
         <translation>изследването няма тяло за охлаждане</translation>
+    </message>
+    <message>
+        <source>the study has no body with a surface</source>
+        <translation>изследването няма тяло с повърхност</translation>
     </message>
     <message>
         <source>the study has no load that swings; add a force, a pressure or a moment, or let the supports shake</source>
@@ -132022,6 +135126,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the table&apos;s walk ends at %1 of %2 bytes, not 4 before the end</source>
         <translation>обхождането на таблицата завършва при %1 от %2 байта вместо 4 байта преди края</translation>
+    </message>
+    <message>
+        <source>the tail cone&apos;s length must be greater than zero: leave it out for a flat end</source>
+        <translation>дължината на задния конус трябва да е по-голяма от нула: не я задавайте, ако искате плосък край</translation>
     </message>
     <message>
         <source>the tangent</source>
@@ -132460,6 +135568,10 @@ let gained = rho * (speeds - j * over);
         <translation>дебелината на аеродинамичен профил от серия 6 или 6A трябва да е от 1 % до 30 % от хордата: за дванадесет процента напишете 12 % или 0.12</translation>
     </message>
     <message>
+        <source>the thickness of a curved plate must be greater than zero and at most 40 % of its chord</source>
+        <translation>дебелината на извитата пластина трябва да е по-голяма от нула и най-много 40 % от хордата ѝ</translation>
+    </message>
+    <message>
         <source>the thickness of an airfoil must be from 0.1 % to less than 100 % of the chord: write 12 % or 0.12 for twelve percent</source>
         <translation>дебелината на аеродинамичен профил трябва да е от 0.1 % до по-малко от 100 % от хордата: за дванадесет процента напишете 12 % или 0.12</translation>
     </message>
@@ -132720,8 +135832,36 @@ let gained = rho * (speeds - j * over);
         <translation>времената на времевите проби са от тип %1 вместо списък с числа с двойна точност</translation>
     </message>
     <message>
+        <source>the tip gap must be greater than zero</source>
+        <translation>хлабината при върха трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
+        <source>the tip height leaves nothing of the gusset&apos;s long edge</source>
+        <translation>височината на върха не оставя нищо от дългия ръб на косинката</translation>
+    </message>
+    <message>
+        <source>the tip height must be greater than zero</source>
+        <translation>височината на върха трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
         <source>the tip leaves no blade outside the hub: make it shorter</source>
         <translation>върхът не оставя лопата извън главината: направете го по-къс</translation>
+    </message>
+    <message>
+        <source>the tip ring could not be joined with the blades: change its width or thickness</source>
+        <translation>пръстенът при върховете не можа да бъде съединен с лопатките: променете ширината или дебелината му</translation>
+    </message>
+    <message>
+        <source>the tip ring is too narrow for the blades: make it wider, or the blades flatter or narrower at the tip</source>
+        <translation>пръстенът при върховете е твърде тесен за лопатките: направете го по-широк или лопатките по-полегати или по-тесни при върха</translation>
+    </message>
+    <message>
+        <source>the tip ring&apos;s thickness must be greater than zero</source>
+        <translation>дебелината на пръстена при върховете трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
+        <source>the tip ring&apos;s width must be greater than zero</source>
+        <translation>ширината на пръстена при върховете трябва да е по-голяма от нула</translation>
     </message>
     <message>
         <source>the tip&apos;s chord reference must lie on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
@@ -132734,6 +135874,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the tip&apos;s rake angle must be at most 75 degrees either way</source>
         <translation>ъгълът на скосяване на върха трябва да е най-много 75 градуса във всяка посока</translation>
+    </message>
+    <message>
+        <source>the tips reach %1 mm in front of the middle</source>
+        <translation>върховете стигат %1 mm пред средата</translation>
     </message>
     <message>
         <source>the title block&apos;s SVG images name fonts this computer does not have (%1): the %2 file draws their text in %3</source>
@@ -133120,6 +136264,10 @@ let gained = rho * (speeds - j * over);
         <translation>двете посоки са успоредни</translation>
     </message>
     <message>
+        <source>the two edges do not belong to one flat face: select two straight edges of the same flat face</source>
+        <translation>двата ръба не принадлежат на една равнинна стена: изберете два прави ръба на една и съща равнинна стена</translation>
+    </message>
+    <message>
         <source>the two edges no longer cross where it was picked</source>
         <translation>двата ръба вече не се пресичат на избраното място</translation>
     </message>
@@ -133312,6 +136460,14 @@ let gained = rho * (speeds - j * over);
         <translation>ширината на подреза трябва да е по-голяма от нула, получено е %1</translation>
     </message>
     <message>
+        <source>the uneven spacing must be from 0 to less than half the angle between two blades</source>
+        <translation>неравномерното разположение трябва да е от 0 до под половината от ъгъла между две лопатки</translation>
+    </message>
+    <message>
+        <source>the uneven spacing puts blades onto each other: use less of it</source>
+        <translation>неравномерното разположение поставя лопатки една върху друга: намалете го</translation>
+    </message>
+    <message>
         <source>the unfold equation</source>
         <translation>уравнението за разгъване</translation>
     </message>
@@ -133434,6 +136590,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the values saved are the design&apos;s own</source>
         <translation>записаните стойности са собствените на модела</translation>
+    </message>
+    <message>
+        <source>the vanes in the duct have no size</source>
+        <translation>лопатките в канала нямат размер</translation>
     </message>
     <message>
         <source>the vector must be finite and not zero</source>
@@ -133852,6 +137012,10 @@ let gained = rho * (speeds - j * over);
         <translation>дебелината на стената и хлабината се задават за корпус, а задвижването няма корпус</translation>
     </message>
     <message>
+        <source>the wall thickness could not be measured on the body&apos;s faces everywhere</source>
+        <translation>дебелината на стените не можа да бъде измерена навсякъде по тялото</translation>
+    </message>
+    <message>
         <source>the wall thickness must be greater than zero, got %1</source>
         <translation>дебелината на стената трябва да е над нулата, а е зададено %1</translation>
     </message>
@@ -133956,8 +137120,24 @@ let gained = rho * (speeds - j * over);
         <translation>Диаметърът на отвора на колелото трябва да е положителен</translation>
     </message>
     <message>
+        <source>the wheel&apos;s diameter must be greater than zero</source>
+        <translation>диаметърът на работното колело трябва да е по-голям от нула</translation>
+    </message>
+    <message>
         <source>the wheel&apos;s face width must be less than the worm&apos;s outside diameter</source>
         <translation>Ширината на венеца на колелото трябва да е по-малка от външния диаметър на червяка</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s inlet diameter must be greater than zero</source>
+        <translation>диаметърът на входа на работното колело трябва да е по-голям от нула</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s inlet leaves no room for the blades: use a smaller inlet or a larger diameter</source>
+        <translation>входът на работното колело не оставя място за лопатките: използвайте по-малък вход или по-голям диаметър</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s inlet width must be greater than zero</source>
+        <translation>ширината на входа на работното колело трябва да е по-голяма от нула</translation>
     </message>
     <message>
         <source>the wheel&apos;s lead angle must be the worm&apos;s (%1 degrees), got %2 degrees</source>
@@ -133966,6 +137146,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the wheel&apos;s number of teeth must be whole and at least %1, got %2</source>
         <translation>броят на зъбите на колелото трябва да е цяло число, не по-малко от %1, а е зададено %2</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s outer edge moves at %1 times the speed of sound; the method holds up to %2: lower the rotation speed</source>
+        <translation>външният ръб на работното колело се движи с %1 пъти скоростта на звука; методът важи до %2: намалете скоростта на въртене</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s outlet width must be greater than zero</source>
+        <translation>ширината на изхода на работното колело трябва да е по-голяма от нула</translation>
     </message>
     <message>
         <source>the wheel&apos;s teeth must be a whole number of at least 5</source>
@@ -133998,6 +137186,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the width must be greater than zero</source>
         <translation>ширината трябва да е по-голяма от нула</translation>
+    </message>
+    <message>
+        <source>the width of the opening for the wires must be greater than zero</source>
+        <translation>ширината на отвора за кабелите трябва да е по-голяма от нула</translation>
     </message>
     <message>
         <source>the width runs past an end of the edge: from %1 to %2 mm along an edge %3 mm long</source>
@@ -134296,6 +137488,10 @@ let gained = rho * (speeds - j * over);
         <translation>има два кадъра %1</translation>
     </message>
     <message>
+        <source>there is a folder of this name already</source>
+        <translation>вече има папка с това име</translation>
+    </message>
+    <message>
         <source>there is more after its top list</source>
         <translation>след списъка от най-високо ниво има още данни</translation>
     </message>
@@ -134334,6 +137530,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>there is no LICENSE file with the license&apos;s text or a note of it</source>
         <translation>няма файл LICENSE с текста на лиценза или бележка за него</translation>
+    </message>
+    <message>
+        <source>there is no Named Place %1</source>
+        <translation>няма именувано място %1</translation>
     </message>
     <message>
         <source>there is no analysis %1</source>
@@ -134540,6 +137740,10 @@ let gained = rho * (speeds - j * over);
         <translation>няма собствен тип свойство %1</translation>
     </message>
     <message>
+        <source>there is no page %1</source>
+        <translation>няма страница %1</translation>
+    </message>
+    <message>
         <source>there is no parameter %1</source>
         <translation>няма параметър %1</translation>
     </message>
@@ -134646,6 +137850,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>there is no view of that name</source>
         <translation>няма изглед с това име</translation>
+    </message>
+    <message>
+        <source>there is no wind: the wind speed is not set</source>
+        <translation>няма вятър: скоростта на вятъра не е зададена</translation>
+    </message>
+    <message>
+        <source>there is no wind: the wind speed must be above 0</source>
+        <translation>няма вятър: скоростта на вятъра трябва да е над 0</translation>
     </message>
     <message>
         <source>there is no wood under the kerf %1 mm from the end</source>
@@ -134804,6 +138016,10 @@ let gained = rho * (speeds - j * over);
         <translation>този модел</translation>
     </message>
     <message>
+        <source>this design has no such milestone any more</source>
+        <translation>този модел вече няма такъв ключов етап</translation>
+    </message>
+    <message>
         <source>this design is edited in place in %1 already; finish there first</source>
         <translation>този проект вече се редактира на място в %1. Първо приключете там</translation>
     </message>
@@ -134922,6 +138138,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>this kind of annotation takes 1 pick</source>
         <translation>за този вид анотация се посочва 1 елемент</translation>
+    </message>
+    <message>
+        <source>this kind of fan has no option %1</source>
+        <translation>този вид вентилатор няма опция %1</translation>
     </message>
     <message>
         <source>this kind of geometric tolerance refers to a datum</source>
@@ -135780,6 +139000,14 @@ let gained = rho * (speeds - j * over);
         <translation>дълбочината на отмяна %1 е след последната стъпка (%2)</translation>
     </message>
     <message>
+        <source>uneven spacing</source>
+        <translation>неравномерно разположение</translation>
+    </message>
+    <message>
+        <source>uneven spacing needs %1 blades or more: fewer cannot be balanced</source>
+        <translation>за неравномерно разположение трябват поне %1 лопатки: по-малко не могат да бъдат балансирани</translation>
+    </message>
+    <message>
         <source>unexpected character “%1”</source>
         <translation>неочакван знак „%1“</translation>
     </message>
@@ -135874,6 +139102,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>unknown B-rep format “%1” (expected &quot;occt&quot;)</source>
         <translation>непознат формат на B-rep „%1“ (очаква се &quot;occt&quot;)</translation>
+    </message>
+    <message>
+        <source>unknown DWG version “%1” (expected r2000, r2004, r2007, r2010, r2013 or r2018)</source>
+        <translation>непозната версия на DWG „%1“ (очаква се r2000, r2004, r2007, r2010, r2013 или r2018)</translation>
     </message>
     <message>
         <source>unknown DXF version “%1” (expected r2000 or r12)</source>
@@ -136204,6 +139436,14 @@ let gained = rho * (speeds - j * over);
         <translation>неподдържана възможност на ZIP: %1</translation>
     </message>
     <message>
+        <source>unsupported: tapers, end scales and guide rails round a whole closed path</source>
+        <translation>не се поддържа: конусност, мащаб в края и водещи направляващи по цяла затворена траектория</translation>
+    </message>
+    <message>
+        <source>unsupported: twists, tapers, end scales and guide rails round a whole closed path</source>
+        <translation>не се поддържа: усукване, конусност, мащаб в края и водещи направляващи по цяла затворена траектория</translation>
+    </message>
+    <message>
         <source>untrim takes the holes away, the outer boundary out, or both</source>
         <translation>untrim премахва отворите, възстановява външната граница до пълния обхват или изпълнява и двете</translation>
     </message>
@@ -136214,6 +139454,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>up to %1 shapes is not translated</source>
         <translation>обхват до %1 форми не се преобразува</translation>
+    </message>
+    <message>
+        <source>up to about </source>
+        <translation>до около </translation>
     </message>
     <message>
         <source>up to date</source>
@@ -136884,6 +140128,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>your organization keeps reports private</source>
         <translation>организацията ви запазва сигналите поверителни</translation>
+    </message>
+    <message>
+        <source>your storage has no room for its 3D view</source>
+        <translation>в хранилището ви няма място за неговия 3D изглед</translation>
     </message>
     <message>
         <source>zebra analysis</source>
@@ -138340,6 +141588,1195 @@ let gained = rho * (speeds - j * over);
         <translation>
             <numerusform>за този вид анотация се посочва %n елемент</numerusform>
             <numerusform>за този вид анотация се посочват %n елемента</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 has no results along a path</source>
+        <translation>%1 няма резултати по траектория</translation>
+    </message>
+    <message>
+        <source>Contact Only</source>
+        <translation>Само контакт</translation>
+    </message>
+    <message>
+        <source>%1: %2 links %3 in turn, so neither is updated from the other; it keeps the bodies saved with the project</source>
+        <translation>%1: %2 на свой ред свързва %3, затова никой от двата файла не се обновява от другия. Запазва телата, записани с проекта</translation>
+    </message>
+    <message>
+        <source>%1: a design linked in %2 could not be read, so it keeps the bodies saved with the project</source>
+        <translation>%1: модел, свързан в %2, не може да се прочете, затова се запазват телата, записани с проекта</translation>
+    </message>
+    <message>
+        <source>cuts of several bodies at once</source>
+        <translation>изрязвания на няколко тела едновременно</translation>
+    </message>
+    <message>
+        <source>in %1, the linked designs could not be updated (%2); it is taken as it was saved</source>
+        <translation>в %1 свързаните модели не можаха да се обновят (%2). Файлът се използва, както е записан</translation>
+    </message>
+    <message>
+        <source>modified from %1</source>
+        <translation>променено от %1</translation>
+    </message>
+    <message>
+        <source>%1 is %2 mm long; the pipe&apos;s mitered corners need at least %3 mm there; make Section Size smaller than %4 mm</source>
+        <translation>%1 е с дължина %2 mm. За скосените ъгли на тръбата там са нужни поне %3 mm; задайте „Размер на сечението“ под %4 mm</translation>
+    </message>
+    <message>
+        <source>; make Section Size smaller</source>
+        <translation>; намалете „Размер на сечението“</translation>
+    </message>
+    <message>
+        <source>the path bends with radius %1 mm at %2; the pipe needs at least %3 mm; make Section Size smaller than %4 mm</source>
+        <translation>Траекторията е огъната с радиус %1 mm при %2. Тръбата изисква поне %3 mm; задайте „Размер на сечението“ под %4 mm</translation>
+    </message>
+    <message>
+        <source>measuring ahead</source>
+        <translation>предварително измерване</translation>
+    </message>
+    <message>
+        <source>the page has several links %1: say with line and column which one a target is for</source>
+        <translation>страницата има няколко връзки %1: посочете с ред и колона за коя е целта</translation>
+    </message>
+    <message>
+        <source>Connection “%1”: “%2” is not in the project. Upload it.</source>
+        <translation>Връзка „%1“: „%2“ не е в проекта. Качете го.</translation>
+    </message>
+    <message>
+        <source>a spiral does not rise along its axis: give its setbacks as an angle, an arc length or a ratio</source>
+        <translation>спиралата не се издига по оста си: задайте отстоянията ѝ като ъгъл, дължина на дъгата или отношение</translation>
+    </message>
+    <message>
+        <source>the end setback must be zero or more, got %1</source>
+        <translation>отстоянието в края трябва да е нула или повече, получено е %1</translation>
+    </message>
+    <message>
+        <source>the start setback must be zero or more, got %1</source>
+        <translation>отстоянието в началото трябва да е нула или повече, получено е %1</translation>
+    </message>
+    <message>
+        <source>the setbacks take away the whole winding: make them smaller, so that a part of it stays between them</source>
+        <translation>отстоянията отнемат цялата намотка: намалете ги, за да остане част от нея между тях</translation>
+    </message>
+    <message>
+        <source>{&quot;joined&quot;: [...]} is taken as a sweep&apos;s `path` only</source>
+        <translation>{&quot;joined&quot;: [...]} се приема само като `path` на изтегляне по траектория</translation>
+    </message>
+    <message>
+        <source>curves of several sources are one path for a Sweep&apos;s Path only: join them with Composite Curve, then pick that one curve</source>
+        <translation>криви от няколко източника са една траектория само за „Изтегляне по траектория“: съединете ги със „Съставна крива“ и посочете тази една крива</translation>
+    </message>
+    <message>
+        <source>the curves do not make one chain with those that Chain Selection adds to them: turn it off to take the picked curves alone</source>
+        <translation>кривите не образуват една верига с онези, които „Избор на верига“ добавя към тях: изключете го, за да вземете само посочените криви</translation>
+    </message>
+    <message>
+        <source>%1: the tapping waits at the bottom, and the post&apos;s first tapping line has no {dwell}: add it (P{dwell}), or set the operation&apos;s dwell to 0.</source>
+        <translation>%1: нарязването на резба изчаква на дъното, а в първия ред на постпроцесора за нарязване няма {dwell}: добавете го (P{dwell}) или задайте 0 за задържането на операцията.</translation>
+    </message>
+    <message>
+        <source>A line of the post&apos;s %1 joins {dwell} to another value or code: write it as a word of its own (P{dwell}), which is left out where the tapping does not wait.</source>
+        <translation>В ред от „%1“ на постпроцесора {dwell} е слято с друга стойност или код: запишете го като отделна дума (P{dwell}), която се пропуска, когато нарязването на резба не изчаква.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n closed lines of the trace have no ends to fade: they are cut at their full depth.</source>
+        <translation>
+            <numerusform>%n затворена линия на операцията „Фрезоване по линия“ няма краища за плавен преход: реже се на пълната си дълбочина.</numerusform>
+            <numerusform>%n затворени линии на операцията „Фрезоване по линия“ нямат краища за плавен преход: режат се на пълната си дълбочина.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 images are left out.</source>
+        <translation>Пропуснати изображения: %1.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n images are left out.</source>
+        <translation>
+            <numerusform>%n изображение е пропуснато.</numerusform>
+            <numerusform>%n изображения са пропуснати.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 image is left out.</source>
+        <translation>1 изображение е пропуснато.</translation>
+    </message>
+    <message>
+        <source>%1 of the trace&apos;s lines are too short for the fades: %2.</source>
+        <translation>%1 от линиите на операцията „Фрезоване по линия“ са твърде къси за плавните преходи: %2.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n of the trace&apos;s lines are too short for the fades: %1.</source>
+        <translation>
+            <numerusform>%n от линиите на операцията „Фрезоване по линия“ е твърде къса за плавните преходи: %1.</numerusform>
+            <numerusform>%n от линиите на операцията „Фрезоване по линия“ са твърде къси за плавните преходи: %1.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 of the trace&apos;s lines is too short for the fades: %1.</source>
+        <translation>1 от линиите на операцията „Фрезоване по линия“ е твърде къса за плавните преходи: %1.</translation>
+    </message>
+    <message>
+        <source>%1 of the trace&apos;s lines lie at its Top or over it and are not cut.</source>
+        <translation>%1 от линиите на операцията „Фрезоване по линия“ лежат на горната ѝ граница или над нея и не се режат.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n of the trace&apos;s lines lie at its Top or over it and are not cut.</source>
+        <translation>
+            <numerusform>%n от линиите на операцията „Фрезоване по линия“ лежи на горната ѝ граница или над нея и не се реже.</numerusform>
+            <numerusform>%n от линиите на операцията „Фрезоване по линия“ лежат на горната ѝ граница или над нея и не се режат.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 of the trace&apos;s lines lies at its Top or over it and is not cut.</source>
+        <translation>1 от линиите на операцията „Фрезоване по линия“ лежи на горната ѝ граница или над нея и не се реже.</translation>
+    </message>
+    <message>
+        <source>%1 shadings and patterns are left out.</source>
+        <translation>Пропуснати преливки и шарки: %1.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n shadings and patterns are left out.</source>
+        <translation>
+            <numerusform>%n преливка или шарка е пропусната.</numerusform>
+            <numerusform>%n преливки и шарки са пропуснати.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 shading or pattern is left out.</source>
+        <translation>1 преливка или шарка е пропусната.</translation>
+    </message>
+    <message>
+        <source>%1 texts are left out: cut by a clip, or in a font MitCad cannot read.</source>
+        <translation>Пропуснати текстове: %1. Отрязани са от изрязваща област или са с шрифт, който MitCad не може да прочете.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n texts are left out: cut by a clip, or in a font MitCad cannot read.</source>
+        <translation>
+            <numerusform>%n текст е пропуснат: отрязан е от изрязваща област или е с шрифт, който MitCad не може да прочете.</numerusform>
+            <numerusform>%n текста са пропуснати: отрязани са от изрязваща област или са с шрифт, който MitCad не може да прочете.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 text is left out: cut by a clip, or in a font MitCad cannot read.</source>
+        <translation>1 текст е пропуснат: отрязан е от изрязваща област или е с шрифт, който MitCad не може да прочете.</translation>
+    </message>
+    <message>
+        <source>%1 texts stay as outlines: cut by a clip, or the letters are not named in the file.</source>
+        <translation>Текстове, останали като контури: %1. Отрязани са от изрязваща област или буквите не са посочени във файла.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n texts stay as outlines: cut by a clip, or the letters are not named in the file.</source>
+        <translation>
+            <numerusform>%n текст остава като контури: отрязан е от изрязваща област или буквите не са посочени във файла.</numerusform>
+            <numerusform>%n текста остават като контури: отрязани са от изрязваща област или буквите не са посочени във файла.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 text stays as outlines: cut by a clip, or the letters are not named in the file.</source>
+        <translation>1 текст остава като контури: отрязан е от изрязваща област или буквите не са посочени във файла.</translation>
+    </message>
+    <message>
+        <source>One edge of the blades is round and the other cut off square. The round one is taken as the front one: check which way the fan turns.</source>
+        <translation>Единият ръб на лопатките е закръглен, а другият е отрязан право. За преден се приема закръгленият: проверете накъде се върти вентилаторът.</translation>
+    </message>
+    <message>
+        <source>One edge of the blades is round and the other cut off square. The round one is taken as the front one: check which way the propeller turns.</source>
+        <translation>Единият ръб на лопатите е закръглен, а другият е отрязан право. За преден се приема закръгленият: проверете накъде се върти витлото.</translation>
+    </message>
+    <message>
+        <source>One edge of the blades is round and the other cut off square. The round one is taken as the front one: check which way the wind turbine turns.</source>
+        <translation>Единият ръб на лопатите е закръглен, а другият е отрязан право. За преден се приема закръгленият: проверете накъде се върти вятърната турбина.</translation>
+    </message>
+    <message>
+        <source>The bodies&apos; surfaces are under the stock&apos;s top: the tool goes down to each stroke through what stands over it at the Plunge Feedrate. Clear that first, or tick Skip Strokes in Air to go by what earlier operations left.</source>
+        <translation>Повърхностите на телата са под горната страна на заготовката: инструментът слиза до всяко движение през материала над него с подаването при врязване. Първо премахнете този материал или отметнете „Пропускане на движенията във въздуха“, за да се отчита оставеното от предишните операции.</translation>
+    </message>
+    <message>
+        <source>vertices before a merge</source>
+        <translation>върхове преди сливане</translation>
+    </message>
+    <message>
+        <source>%1 has no triangles to import</source>
+        <translation>%1 няма триъгълници за импортиране</translation>
+    </message>
+    <message>
+        <source>%1 is no mesh file (.stl, .obj or .3mf)</source>
+        <translation>%1 не е файл с мрежа (.stl, .obj или .3mf)</translation>
+    </message>
+    <message>
+        <source>The weld removed %1 of the mesh&apos;s %2 triangles, which changed its shape. The mesh is %3 mm across: check the unit it was inserted with, or reduce Weld Tolerance</source>
+        <translation>Съединяването премахна %1 от общо %2 триъгълника на мрежата и промени формата ѝ. Габаритът на мрежата е %3 mm. Проверете мерната единица, с която е вмъкната, или намалете „Допуск за съединяване“</translation>
+    </message>
+    <message>
+        <source>The weld removed 1 of the mesh&apos;s %1 triangles, which changed its shape. The mesh is %2 mm across: check the unit it was inserted with, or reduce Weld Tolerance</source>
+        <translation>Съединяването премахна 1 от общо %1 триъгълника на мрежата и промени формата ѝ. Габаритът на мрежата е %2 mm. Проверете мерната единица, с която е вмъкната, или намалете „Допуск за съединяване“</translation>
+    </message>
+    <message numerus="yes">
+        <source>The weld removed %n of the mesh&apos;s %1 triangles, which changed its shape. The mesh is %2 mm across: check the unit it was inserted with, or reduce Weld Tolerance</source>
+        <translation>
+            <numerusform>Съединяването премахна %n от общо %1 триъгълника на мрежата и промени формата ѝ. Габаритът на мрежата е %2 mm. Проверете мерната единица, с която е вмъкната, или намалете „Допуск за съединяване“</numerusform>
+            <numerusform>Съединяването премахна %n от общо %1 триъгълника на мрежата и промени формата ѝ. Габаритът на мрежата е %2 mm. Проверете мерната единица, с която е вмъкната, или намалете „Допуск за съединяване“</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>a body is not a mesh body</source>
+        <translation>тялото не е мрежово</translation>
+    </message>
+    <message>
+        <source>body %1 is not a mesh body</source>
+        <translation>тялото %1 не е мрежово</translation>
+    </message>
+    <message>
+        <source> (%1 s of the wall clock)</source>
+        <translation> (реално изминало време: %1 s)</translation>
+    </message>
+    <message>
+        <source> after an earlier change joined the pieces of its face</source>
+        <translation> след като по-ранна промяна е съединила частите на стената му</translation>
+    </message>
+    <message>
+        <source>&quot;whole_body&quot; is true or left out</source>
+        <translation>&quot;whole_body&quot; е true или е пропуснато</translation>
+    </message>
+    <message>
+        <source>%1 edges found again after an earlier change joined the pieces of their faces. MitCad used the edges it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1 ръба, намерени отново, след като по-ранна промяна е съединила частите на стените им. MitCad използва намерените ръбове на тяхно място; „Автоматична поправка“ в контекстното меню на операцията ги записва в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>%1 follows from %2: the one cannot be trimmed to the other (a cycle)</source>
+        <translation>%1 зависи от %2: единият профил не може да се подреже до другия (циклична зависимост)</translation>
+    </message>
+    <message>
+        <source>%1 has no axis to measure</source>
+        <translation>%1 няма ос за измерване</translation>
+    </message>
+    <message>
+        <source>%1 has no folder %2 among its %3</source>
+        <translation>%1 няма папка %2 сред: %3</translation>
+    </message>
+    <message>
+        <source>%1 has no length to change</source>
+        <translation>%1 няма дължина за промяна</translation>
+    </message>
+    <message>
+        <source>%1 has no section to cut</source>
+        <translation>%1 няма сечение за изрязване</translation>
+    </message>
+    <message>
+        <source>%1 has no stress and strain of an element to read with this quantity</source>
+        <translation>%1 няма напрежение и деформация на елемент, които да се прочетат с тази величина</translation>
+    </message>
+    <message>
+        <source>%1 has nothing unaveraged of this quantity: only the stresses and strains of its solid bodies are kept for each element</source>
+        <translation>%1 няма неосреднени стойности за тази величина: за всеки елемент се пазят само напреженията и деформациите на обемните му тела</translation>
+    </message>
+    <message>
+        <source>%1 is a body&apos;s outline, which a 3D sketch does not keep linked (it keeps edges, vertices and sketch entities one by one)</source>
+        <translation>%1 е контур на тяло, който 3D скицата не поддържа свързан (тя поддържа ръбове, върхове и обекти от скици един по един)</translation>
+    </message>
+    <message>
+        <source>%1 is a copy that %2 makes; suppress the copy in the pattern, or release it from the pattern first</source>
+        <translation>%1 е копие, създадено от %2; потиснете копието в масива или първо го освободете от масива</translation>
+    </message>
+    <message>
+        <source>%1 is a cut sheet: its components are nested, not aligned</source>
+        <translation>%1 е лист за разкрой: компонентите му се разполагат чрез разкрой, а не чрез подравняване</translation>
+    </message>
+    <message>
+        <source>%1 is a member of a timber frame, which is laid out as a whole</source>
+        <translation>%1 е елемент от дървена рамка, която се оформя като цяло</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: only a profile&apos;s end is trimmed</source>
+        <translation>%1 не е профил, отрязан по дължина: подрязва се само край на профил</translation>
+    </message>
+    <message>
+        <source>%1 is not a Convert Mesh feature</source>
+        <translation>%1 не е операция „Преобразуване на мрежа“</translation>
+    </message>
+    <message>
+        <source>%1 is not placed in the design at this point of the timeline</source>
+        <translation>%1 не е поставено в модела в тази точка от хронологията</translation>
+    </message>
+    <message>
+        <source>%1 is not placed with an end: its length cannot be changed at one</source>
+        <translation>%1 не е поставено с край: дължината му не може да се промени в единия край</translation>
+    </message>
+    <message>
+        <source>%1 is one of a spaced set, whose members are all alike</source>
+        <translation>%1 е част от набор на равни разстояния, чиито елементи са еднакви</translation>
+    </message>
+    <message>
+        <source>%1 is placed %2 times: %3; give one of these paths</source>
+        <translation>%1 е поставено %2 пъти: %3; посочете един от тези пътища</translation>
+    </message>
+    <message>
+        <source>%1 is placed by its End %2: trim its End %3, the other one stays where it is</source>
+        <translation>%1 е поставено чрез своя край %2: подрежете край %3, другият остава на мястото си</translation>
+    </message>
+    <message>
+        <source>%1 is placed on End %2 of %3 and would move with it</source>
+        <translation>%1 е поставено върху край %2 на %3 и би се преместило с него</translation>
+    </message>
+    <message>
+        <source>%1 is placed several times: trimming it would cut every one of them</source>
+        <translation>%1 е поставено няколко пъти: подрязването би отрязало всяко от тях</translation>
+    </message>
+    <message>
+        <source>%1 is removed already</source>
+        <translation>%1 вече е премахнато</translation>
+    </message>
+    <message>
+        <source>%1 is removed at this point of the timeline; move the marker to before the Remove Component step to work in it</source>
+        <translation>%1 е премахнато в тази точка от хронологията; за да работите в него, преместете маркера преди стъпката „Премахване на компонент“</translation>
+    </message>
+    <message>
+        <source>%1 is the design itself; it cannot be removed</source>
+        <translation>%1 е самият модел и не може да се премахне</translation>
+    </message>
+    <message>
+        <source>%1 is tilted on its slot, which cuts its ends: set its tilt to 0 first</source>
+        <translation>%1 е наклонено в канала си, което реже краищата му: първо задайте наклон 0</translation>
+    </message>
+    <message>
+        <source>%1 parameter table %2 of %3</source>
+        <translation>%1: таблица с параметри %2 от %3</translation>
+    </message>
+    <message>
+        <source>%1 stands on %2, measured from its End A, and would move with it: trim End B, or flip %3 first</source>
+        <translation>%1 е върху %2, измерено от неговия край A, и би се преместило с него: подрежете край B или първо обърнете %3</translation>
+    </message>
+    <message>
+        <source>%1 takes the manual mass properties of %2</source>
+        <translation>%1 получава ръчно зададените масови характеристики на %2</translation>
+    </message>
+    <message>
+        <source>%1 vertices found again after an earlier change joined the pieces of their faces. MitCad used the vertices it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1 върха, намерени отново, след като по-ранна промяна е съединила частите на стените им. MitCad използва намерените върхове на тяхно място; „Автоматична поправка“ в контекстното меню на операцията ги записва в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>%1 was not trimmed</source>
+        <translation>%1 не е подрязано</translation>
+    </message>
+    <message>
+        <source>%1 was placed along its line in %2: activate it first</source>
+        <translation>%1 е поставено по линията си в %2: първо го активирайте</translation>
+    </message>
+    <message>
+        <source>%1 would be lost</source>
+        <translation>%1 би се изгубило</translation>
+    </message>
+    <message>
+        <source>%1 would change with the profiles that are trimmed: pick it too, or trim them apart</source>
+        <translation>%1 би се променило заедно с подрязваните профили: изберете и него или ги подрежете поотделно</translation>
+    </message>
+    <message>
+        <source>%1&apos;s joint does not say how it stands: trim a profile placed on a side, an end, a plane or a line</source>
+        <translation>Съединението на %1 не показва как е разположен профилът: подрежете профил, поставен върху страна, край, равнина или линия</translation>
+    </message>
+    <message>
+        <source>%1&apos;s length is gone</source>
+        <translation>Дължината на %1 липсва</translation>
+    </message>
+    <message>
+        <source>%1&apos;s line is gone</source>
+        <translation>Линията на %1 липсва</translation>
+    </message>
+    <message>
+        <source>%1: the face has no direction</source>
+        <translation>%1: стената няма посока</translation>
+    </message>
+    <message>
+        <source>, its thread at work for %1 s</source>
+        <translation>, нишката е работила %1 s</translation>
+    </message>
+    <message>
+        <source>Add parameter table %1 to %2</source>
+        <translation>Добавяне на таблица с параметри %1 към %2</translation>
+    </message>
+    <message>
+        <source>Align %1 items in %2 on %3</source>
+        <translation>Подравняване на %1 елемента в %3: %2</translation>
+    </message>
+    <message>
+        <source>Aluminum - Bead Blasted</source>
+        <translation>Алуминий - Струйно обработен с перли</translation>
+    </message>
+    <message>
+        <source>Aluminum - Engine Turned</source>
+        <translation>Алуминий - Кръгово полиран (перлаж)</translation>
+    </message>
+    <message>
+        <source>Apply template format to Parameter Table %1 of %2</source>
+        <translation>Прилагане на формата на шаблона към таблица с параметри %1 от %2</translation>
+    </message>
+    <message>
+        <source>Brass - Bead Blasted</source>
+        <translation>Месинг - Струйно обработен с перли</translation>
+    </message>
+    <message>
+        <source>Brass - Engine Turned</source>
+        <translation>Месинг - Кръгово полиран (перлаж)</translation>
+    </message>
+    <message>
+        <source>Change Tolerance in %1</source>
+        <translation>Промяна на допуска в %1</translation>
+    </message>
+    <message>
+        <source>Copper - Bead Blasted</source>
+        <translation>Мед - Струйно обработена с перли</translation>
+    </message>
+    <message>
+        <source>Copper - Engine Turned</source>
+        <translation>Мед - Кръгово полирана (перлаж)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 does not come to the face: nothing was changed</source>
+        <translation>Край %1 на %2 не стига до стената: нищо не е променено</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 follows the face it is trimmed to, which features of its own would not: give the end a cut of its own with Ends first</source>
+        <translation>Край %1 на %2 следва стената, до която е подрязан, а собствените му операции не биха я следвали: първо задайте на края собствен срез с „Краища“</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has an end cap: remove it before trimming</source>
+        <translation>Край %1 на %2 има крайна капачка: премахнете я преди подрязването</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is cut or joined, its other end trimmed to a face: make End %3 square before flipping it</source>
+        <translation>Край %1 на %2 е изрязан или съединен, а другият му край е подрязан до стена: направете край %3 прав, преди да го обърнете</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is trimmed to a face, which may cut it at an angle: an end cap goes on a square end (square it with Ends first)</source>
+        <translation>Край %1 на %2 е подрязан до стена, която може да го реже под ъгъл: крайната капачка се поставя на край под прав ъгъл (първо го изправете с „Краища“)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 would not stay where it is: nothing was changed</source>
+        <translation>Край %1 на %2 не би останал на мястото си: нищо не е променено</translation>
+    </message>
+    <message>
+        <source>End %1: the section passes the cut&apos;s long point</source>
+        <translation>Край %1: сечението излиза извън най-дългата точка на среза</translation>
+    </message>
+    <message>
+        <source>Fit when a sketch is created</source>
+        <translation>Побиране при създаване на скица</translation>
+    </message>
+    <message>
+        <source>Found %1 regions of the mesh; planes: %2, cylinders: %3, cones: %4, spheres: %5, tori: %6, free-form: %7</source>
+        <translation>Намерени области в мрежата: %1; равнини: %2, цилиндри: %3, конуси: %4, сфери: %5, тори: %6, със свободна форма: %7</translation>
+    </message>
+    <message>
+        <source>Found 1 region of the mesh; planes: %1, cylinders: %2, cones: %3, spheres: %4, tori: %5, free-form: %6</source>
+        <translation>Намерена е 1 област в мрежата; равнини: %1, цилиндри: %2, конуси: %3, сфери: %4, тори: %5, със свободна форма: %6</translation>
+    </message>
+    <message>
+        <source>Gap must be zero or more: an end stops at the face or short of it</source>
+        <translation>„Процеп“ трябва да е нула или повече: краят спира при стената или преди нея</translation>
+    </message>
+    <message>
+        <source>MemoryGuard: went_on=%1, %2, failed_allocations=%3 in other work, at=%4 of %5</source>
+        <translation>MemoryGuard: went_on=%1, %2, failed_allocations=%3 в друга работа, at=%4 от %5</translation>
+    </message>
+    <message>
+        <source>Move %1 items of %2</source>
+        <translation>Преместване на %1 елемента от %2</translation>
+    </message>
+    <message>
+        <source>Name of a new design</source>
+        <translation>Име на нов модел</translation>
+    </message>
+    <message>
+        <source>No round surface of the mesh was recognized within the limits, so the solid keeps the mesh&apos;s own facets. The reconstruction quality report says why for each area</source>
+        <translation>В рамките на ограниченията не е разпозната заоблена повърхнина на мрежата, затова тялото запазва фасетите на самата мрежа. Отчетът за качеството на реконструкцията посочва причината за всяка област</translation>
+    </message>
+    <message>
+        <source>Recognized %1 surfaces; planes: %2, cylinders: %3, cones: %4, spheres: %5, tori: %6, areas left as facets: %7; largest distance from the mesh: %8 mm</source>
+        <translation>Разпознати повърхнини: %1; равнини: %2, цилиндри: %3, конуси: %4, сфери: %5, тори: %6, области, оставени като фасети: %7; най-голямо разстояние от мрежата: %8 mm</translation>
+    </message>
+    <message>
+        <source>Recognized 1 surface; planes: %1, cylinders: %2, cones: %3, spheres: %4, tori: %5, areas left as facets: %6; largest distance from the mesh: %7 mm</source>
+        <translation>Разпозната е 1 повърхнина; равнини: %1, цилиндри: %2, конуси: %3, сфери: %4, тори: %5, области, оставени като фасети: %6; най-голямо разстояние от мрежата: %7 mm</translation>
+    </message>
+    <message>
+        <source>Remove alignment on %1</source>
+        <translation>Премахване на подравняването в %1</translation>
+    </message>
+    <message>
+        <source>Rounded a measured diameter of %1 mm to %2 mm</source>
+        <translation>Измерен диаметър %1 mm е закръглен на %2 mm</translation>
+    </message>
+    <message>
+        <source>Steel - Bead Blasted</source>
+        <translation>Стомана - Струйно обработена с перли</translation>
+    </message>
+    <message>
+        <source>Steel - Engine Turned</source>
+        <translation>Стомана - Кръгово полирана (перлаж)</translation>
+    </message>
+    <message>
+        <source>Trimmed ends kept anew</source>
+        <translation>Подрязаните краища са запазени отново</translation>
+    </message>
+    <message>
+        <source>a Remove Component step before the cut ended occurrence %1</source>
+        <translation>стъпка „Премахване на компонент“ преди среза е премахнала екземпляр %1</translation>
+    </message>
+    <message>
+        <source>a body and its face are both selected to thicken</source>
+        <translation>за удебеляване са избрани едновременно тяло и негова стена</translation>
+    </message>
+    <message>
+        <source>a cone&apos;s tip refers to a missing face or vertex</source>
+        <translation>върхът на конус сочи към липсваща стена или връх</translation>
+    </message>
+    <message>
+        <source>a convex or concave weld needs its contour height</source>
+        <translation>изпъкналата или вдлъбнатата заварка изисква височина на контура</translation>
+    </message>
+    <message>
+        <source>a face is only a part of a larger face after an earlier change: pick it again</source>
+        <translation>след по-ранна промяна стена е само част от по-голяма стена: изберете я отново</translation>
+    </message>
+    <message>
+        <source>a face is only a part of a larger face since an earlier join merged them: pick it again</source>
+        <translation>стена е само част от по-голяма стена, откакто по-ранно съединяване ги е сляло: изберете я отново</translation>
+    </message>
+    <message>
+        <source>a fillet weld across a root gap has no bevel height and no gap under the part</source>
+        <translation>ъгловата заварка през междина в корена няма височина на скосяването и няма междина под детайла</translation>
+    </message>
+    <message>
+        <source>a fillet weld&apos;s gap under the part needs a penetration</source>
+        <translation>междината под детайла при ъглова заварка изисква провар</translation>
+    </message>
+    <message>
+        <source>a gap depth deeper than the groove needs a root gap or a gap between the parts</source>
+        <translation>дълбочина на междината, по-голяма от тази на канала, изисква междина в корена или междина между детайлите</translation>
+    </message>
+    <message>
+        <source>a groove weld on both sides has no gap depth and no gap to leave empty</source>
+        <translation>двустранната канална заварка няма дълбочина на междината, нито междина, която да остане празна</translation>
+    </message>
+    <message>
+        <source>a groove weld&apos;s contour is flush or convex</source>
+        <translation>контурът на каналната заварка е наравно с повърхността или изпъкнал</translation>
+    </message>
+    <message>
+        <source>a move is two numbers of millimeters</source>
+        <translation>преместването се задава с две числа в милиметри</translation>
+    </message>
+    <message>
+        <source>a nut pocket about a hole that is there takes that hole&apos;s diameter: leave out `diameter_tolerance`</source>
+        <translation>гнездото за гайка около съществуващ отвор приема неговия диаметър: пропуснете `diameter_tolerance`</translation>
+    </message>
+    <message>
+        <source>a parameter table has its place, its rows, its settings, a text height and its colors only</source>
+        <translation>таблицата с параметри има само място, редове, настройки, височина на текста и цветове</translation>
+    </message>
+    <message>
+        <source>a parameter table has no tags, origin, levels or grouping</source>
+        <translation>таблицата с параметри няма етикети, начало, нива или групиране</translation>
+    </message>
+    <message>
+        <source>a parameter table is on the sheet: give its `sheet`, `at` (its upper left corner), `table` and `parameter_table`, no view, picks, points, pen or text</source>
+        <translation>таблицата с параметри е върху листа: задайте `sheet`, `at` (горния ляв ъгъл), `table` и `parameter_table`, без изглед, избрани обекти, точки, перо или текст</translation>
+    </message>
+    <message>
+        <source>a parameter table&apos;s columns are %1, not %2</source>
+        <translation>колоните на таблицата с параметри са %1, а не %2</translation>
+    </message>
+    <message>
+        <source>a press-fit hole is not round and has no tolerance on its diameter: leave out `diameter_tolerance` or `press_fit`</source>
+        <translation>отворът за пресова сглобка не е кръгъл и диаметърът му няма допуск: пропуснете `diameter_tolerance` или `press_fit`</translation>
+    </message>
+    <message>
+        <source>a profile is trimmed to a flat face or a plane: pick one</source>
+        <translation>профилът се подрязва до равнинна стена или равнина: изберете една</translation>
+    </message>
+    <message>
+        <source>a sheet&apos;s scale is &quot;1:2&quot;, &quot;2:1&quot;, an architectural scale such as 3/4&quot; = 1&apos;, a positive number, or &quot;fit&quot; on a sheet without views</source>
+        <translation>мащабът на листа е &quot;1:2&quot;, &quot;2:1&quot;, архитектурен мащаб като 3/4&quot; = 1&apos;, положително число или &quot;fit&quot; при лист без изгледи</translation>
+    </message>
+    <message>
+        <source>a sheet&apos;s scale is a positive number</source>
+        <translation>мащабът на листа е положително число</translation>
+    </message>
+    <message>
+        <source>a surface deviation, a number of segments and the recognition switches are Recognized Solid&apos;s (mode prismatic or hybrid) only</source>
+        <translation>отклонението на повърхнината, броят сегменти и превключвателите за разпознаване са само за „Разпознато тяло“ (режим prismatic или hybrid)</translation>
+    </message>
+    <message>
+        <source>a tapped hole&apos;s size is its thread&apos;s: leave out `diameter_tolerance` or `thread`</source>
+        <translation>размерът на резбования отвор е този на резбата му: пропуснете `diameter_tolerance` или `thread`</translation>
+    </message>
+    <message>
+        <source>a vertex found again after an earlier change joined the pieces of its face. MitCad used the vertex it found in its place; Auto Fix in the feature&apos;s context menu writes that vertex into the feature and clears this warning</source>
+        <translation>връх, намерен отново, след като по-ранна промяна е съединила частите на стената му. MitCad използва намерения връх на негово място; „Автоматична поправка“ в контекстното меню на операцията записва този връх в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>a whole body and a face of it are both selected to thicken</source>
+        <translation>за удебеляване са избрани едновременно цяло тяло и негова стена</translation>
+    </message>
+    <message>
+        <source>a whole body&apos;s projection is its outline, no section and no part of a curve</source>
+        <translation>проекцията на цяло тяло е неговият контур, а не сечение или част от крива</translation>
+    </message>
+    <message>
+        <source>a whole body&apos;s projection names its body</source>
+        <translation>проекцията на цяло тяло посочва тялото си</translation>
+    </message>
+    <message>
+        <source>an alignment has two items or more</source>
+        <translation>подравняването има два или повече елемента</translation>
+    </message>
+    <message>
+        <source>an angle is Faceted solid&apos;s (mode faceted) only</source>
+        <translation>ъгъл се задава само за „Фасетирано тяло“ (режим faceted)</translation>
+    </message>
+    <message>
+        <source>an edge found again after an earlier change joined the pieces of its face. MitCad used the edge it found in its place; Auto Fix in the feature&apos;s context menu writes that edge into the feature and clears this warning</source>
+        <translation>ръб, намерен отново, след като по-ранна промяна е съединила частите на стената му. MitCad използва намерения ръб на негово място; „Автоматична поправка“ в контекстното меню на операцията записва този ръб в операцията и премахва това предупреждение</translation>
+    </message>
+    <message>
+        <source>an edge is only a part of a longer edge since an earlier join merged its faces: pick it again</source>
+        <translation>ръб е само част от по-дълъг ръб, откакто по-ранно съединяване е сляло стените му: изберете го отново</translation>
+    </message>
+    <message>
+        <source>an item is in one column and one row at most</source>
+        <translation>елементът може да е най-много в една колона и един ред</translation>
+    </message>
+    <message>
+        <source>triangulations that go on past a cancel</source>
+        <translation>триангулации, които продължават след отмяна</translation>
+    </message>
+    <message>
+        <source>trim: %1 is no plane</source>
+        <translation>trim: %1 не е равнина</translation>
+    </message>
+    <message>
+        <source>trim: an end&apos;s cut is measured in parameters of the feature&apos;s own; give their first values as numbers, not “%1”</source>
+        <translation>trim: срезът на края се измерва с параметри на самата операция; задайте първоначалните им стойности като числа, а не като „%1“</translation>
+    </message>
+    <message>
+        <source>trim: the mode is to_face</source>
+        <translation>trim: режимът е to_face</translation>
+    </message>
+    <message>
+        <source>trim: the section is empty</source>
+        <translation>trim: сечението е празно</translation>
+    </message>
+    <message>
+        <source>without their tolerances: %1</source>
+        <translation>без допуските си: %1</translation>
+    </message>
+    <message>
+        <source>pick the profiles to trim or extend</source>
+        <translation>изберете профилите за подрязване или удължаване</translation>
+    </message>
+    <message>
+        <source>projection of %1: the body is not there before the sketch</source>
+        <translation>проекция на %1: тялото не съществува преди скицата</translation>
+    </message>
+    <message>
+        <source>roundings to set the radius of</source>
+        <translation>закръгления, чийто радиус да се зададе</translation>
+    </message>
+    <message>
+        <source>select a flat face, a straight edge or a vertex to measure from and a flat face of the same body to move, or two straight edges of one flat face</source>
+        <translation>изберете равнинна стена, прав ръб или връх, от който да се измерва, и равнинна стена на същото тяло за преместване, или два прави ръба на една равнинна стена</translation>
+    </message>
+    <message>
+        <source>select two items or more to align</source>
+        <translation>изберете два или повече елемента за подравняване</translation>
+    </message>
+    <message>
+        <source>selections of a surface&apos;s faces</source>
+        <translation>избор на отделни стени на повърхнина</translation>
+    </message>
+    <message>
+        <source>shells of the mesh cross each other (parts of the surface pass through one another); Convert Mesh needs shells that lie apart or wholly inside one another</source>
+        <translation>обвивки на мрежата се пресичат (части от повърхността преминават една през друга); „Преобразуване на мрежа“ изисква обвивки, които са разделени или изцяло една в друга</translation>
+    </message>
+    <message>
+        <source>sketch.project needs a source, or a body to project whole</source>
+        <translation>sketch.project изисква източник или тяло, което да се проектира цяло</translation>
+    </message>
+    <message>
+        <source>the %1 cannot be moved there and stays where it is</source>
+        <translation>елементът (%1) не може да се премести там и остава на мястото си</translation>
+    </message>
+    <message>
+        <source>the %1 faces made of the mesh do not build a closed solid (%2 left out); no geometry was converted</source>
+        <translation>%1 стени, създадени от мрежата, не образуват затворено обемно тяло (пропуснати: %2). Няма преобразувана геометрия</translation>
+    </message>
+    <message>
+        <source>the %1 faces made of the mesh do not build a closed solid (%2 left out; %3); no geometry was converted</source>
+        <translation>%1 стени, създадени от мрежата, не образуват затворено обемно тяло (пропуснати: %2; %3). Няма преобразувана геометрия</translation>
+    </message>
+    <message>
+        <source>the %1 has no place of its own to align</source>
+        <translation>елементът (%1) няма собствено място за подравняване</translation>
+    </message>
+    <message>
+        <source>the %1 is held by an offset and was not aligned</source>
+        <translation>елементът (%1) се държи от отместване и не е подравнен</translation>
+    </message>
+    <message>
+        <source>the %1 keeps in line with its parent view and was not aligned: align the parent view instead</source>
+        <translation>елементът (%1) остава на една линия с родителския си изглед и не е подравнен: вместо него подравнете родителския изглед</translation>
+    </message>
+    <message>
+        <source>the Twist Angle of a sweep must lie between -360000 and 360000 deg</source>
+        <translation>„Ъгъл на усукване“ на изтеглянето трябва да е между -360000 и 360000 deg</translation>
+    </message>
+    <message>
+        <source>the angle must be a number, got %1</source>
+        <translation>ъгълът трябва да е число, получено е %1</translation>
+    </message>
+    <message>
+        <source>the body has no %1 %2 of its own any more: an earlier join made it one of the %3 parts of %4 %5; pick it again</source>
+        <translation>тялото вече няма собствен елемент %1 %2: по-ранно съединяване го е превърнало в една от %3 части на %4 %5; изберете го отново</translation>
+    </message>
+    <message>
+        <source>the body has no face %1 of its own, only face %2, which it was a part of; pick it again</source>
+        <translation>тялото няма собствена стена %1, а само стена %2, част от която е била тя; изберете я отново</translation>
+    </message>
+    <message>
+        <source>the body has no face of its own, an only face, which it was a part of; pick it again</source>
+        <translation>тялото няма собствена стена, а само стена, част от която е била тя; изберете я отново</translation>
+    </message>
+    <message>
+        <source>the body was not copied</source>
+        <translation>тялото не е копирано</translation>
+    </message>
+    <message>
+        <source>the component is removed by an earlier step already</source>
+        <translation>компонентът вече е премахнат от по-ранна стъпка</translation>
+    </message>
+    <message>
+        <source>the component it removes is not placed at this point of the timeline</source>
+        <translation>компонентът, който премахва, не е поставен в тази точка от хронологията</translation>
+    </message>
+    <message>
+        <source>the component it removes is not placed there any more</source>
+        <translation>компонентът, който премахва, вече не е поставен там</translation>
+    </message>
+    <message>
+        <source>the conversion needs a tolerance</source>
+        <translation>преобразуването изисква допуск</translation>
+    </message>
+    <message>
+        <source>the cut&apos;s angle would be %1 degrees; it is below %2</source>
+        <translation>ъгълът на среза би бил %1 градуса, а трябва да е под %2</translation>
+    </message>
+    <message>
+        <source>the design has no parameter %1 to list in the table</source>
+        <translation>моделът няма параметър %1, който да се покаже в таблицата</translation>
+    </message>
+    <message>
+        <source>the display of the view that gives the sheet&apos;s scale is locked: unlock it first (Display Locked in its Properties)</source>
+        <translation>изгледът, който определя мащаба на листа, е заключен: първо го отключете („Заключен изглед“ в свойствата му)</translation>
+    </message>
+    <message>
+        <source>the distance label of an offset is no dimension and has no tolerance</source>
+        <translation>етикетът за разстояние на отместването не е размер и няма допуск</translation>
+    </message>
+    <message>
+        <source>the distance to the face must be greater than zero</source>
+        <translation>разстоянието до стената трябва да е по-голямо от нула</translation>
+    </message>
+    <message>
+        <source>the exact faceted conversion takes no tolerance: it joins only corners at the same place</source>
+        <translation>точното фасетирано преобразуване не приема допуск: то съединява само ъгли на едно и също място</translation>
+    </message>
+    <message>
+        <source>the face cannot be set to this distance: the faces around it do not let it move there</source>
+        <translation>стената не може да се постави на това разстояние: стените около нея не позволяват да се премести там</translation>
+    </message>
+    <message>
+        <source>the face cuts through End %1 of %2, which has to stay as it is</source>
+        <translation>стената реже през край %1 на %2, който трябва да остане непроменен</translation>
+    </message>
+    <message>
+        <source>the face has no direction</source>
+        <translation>стената няма посока</translation>
+    </message>
+    <message>
+        <source>the face is not a rounding of one radius between two faces it runs smoothly into: select the rounding of an edge</source>
+        <translation>стената не е закръгление с един радиус между две стени, в които преминава плавно: изберете закръглението на ръб</translation>
+    </message>
+    <message>
+        <source>the face is on %1 itself: a profile is trimmed to another component&apos;s face</source>
+        <translation>стената е на самото %1: профилът се подрязва до стена на друг компонент</translation>
+    </message>
+    <message>
+        <source>the face leaves nothing of %1: it is at or behind its other end</source>
+        <translation>стената не оставя нищо от %1: тя е при другия му край или зад него</translation>
+    </message>
+    <message>
+        <source>the face leaves nothing of the profile: it is at or behind the profile&apos;s other end</source>
+        <translation>стената не оставя нищо от профила: тя е при другия му край или зад него</translation>
+    </message>
+    <message>
+        <source>the face runs along the profile: it gives its end no cut. Pick a face across it</source>
+        <translation>стената върви по дължината на профила и не може да отреже края му. Изберете стена напречно на него</translation>
+    </message>
+    <message>
+        <source>the face to move is not flat: select a flat face</source>
+        <translation>стената за преместване не е равнинна: изберете равнинна стена</translation>
+    </message>
+    <message>
+        <source>the file could not be imported because the geometry kernel could not get the memory that one step asked for, at %1. The system is not short of memory: the step itself asked for too much. The design is as it was before the import. Send the file with Help › Send Feedback so that this can be repaired</source>
+        <translation>файлът не можа да се импортира, защото геометричното ядро не получи паметта, която една стъпка поиска, при %1. Системата не страда от недостиг на памет: самата стъпка поиска твърде много. Моделът е такъв, какъвто беше преди импортирането. Изпратете файла чрез „Помощ › Изпращане на обратна връзка“, за да може проблемът да се отстрани</translation>
+    </message>
+    <message>
+        <source>the geometry kernel made %1 faces of the %2 of the solid; no geometry was converted</source>
+        <translation>геометричното ядро създаде %1 стени от общо %2 на обемното тяло. Няма преобразувана геометрия</translation>
+    </message>
+    <message>
+        <source>the item the others are aligned to is one of the items</source>
+        <translation>елементът, спрямо който се подравняват другите, е един от самите елементи</translation>
+    </message>
+    <message>
+        <source>the items aligned with it stay: %1</source>
+        <translation>подравнените с него елементи остават на място: %1</translation>
+    </message>
+    <message>
+        <source>the items are on more than one sheet: give items of one sheet</source>
+        <translation>елементите са на повече от един лист: посочете елементи от един лист</translation>
+    </message>
+    <message>
+        <source>the largest surface deviation must be between 0.000001 and 1 mm, got %1</source>
+        <translation>най-голямото отклонение на повърхнината трябва да е между 0.000001 и 1 mm, получено е %1</translation>
+    </message>
+    <message>
+        <source>the length would be %1 mm</source>
+        <translation>дължината би била %1 mm</translation>
+    </message>
+    <message>
+        <source>the mesh cannot be oriented: it is a surface with one side only; Repair Mesh removes the triangles where it turns over onto its other side</source>
+        <translation>мрежата не може да се ориентира: тя е едностранна повърхнина; „Поправка на мрежа“ премахва триъгълниците, където повърхнината се обръща към другата си страна</translation>
+    </message>
+    <message>
+        <source>the mesh cannot be oriented; Repair Mesh repairs it</source>
+        <translation>мрежата не може да се ориентира; „Поправка на мрежа“ отстранява това</translation>
+    </message>
+    <message>
+        <source>the mesh has %1 triangles; Convert Mesh takes at most %2</source>
+        <translation>мрежата има %1 триъгълника. „Преобразуване на мрежа“ приема най-много %2</translation>
+    </message>
+    <message>
+        <source>the mesh needs repair first: a piece of it encloses no volume (a double layer of triangles with nothing inside); Repair Mesh removes such a piece where it is flat</source>
+        <translation>мрежата първо трябва да се поправи: част от нея не огражда обем (двоен слой от триъгълници без нищо между тях); „Поправка на мрежа“ премахва такава част, когато е плоска</translation>
+    </message>
+    <message>
+        <source>the mesh needs repair first: edges of one triangle only: %1, edges of more than two triangles: %2; this conversion joins only corners at the same place and changes nothing else. Repair Mesh closes gaps and holes, and Faceted Solid joins close corners by its Weld Tolerance</source>
+        <translation>мрежата първо трябва да се поправи: ръбове само на един триъгълник: %1, ръбове на повече от два триъгълника: %2; това преобразуване съединява само ъгли на едно и също място и не променя нищо друго. „Поправка на мрежа“ затваря процепи и отвори, а „Фасетирано тяло“ съединява близки ъгли според своя „Допуск за съединяване“</translation>
+    </message>
+    <message>
+        <source>the mesh&apos;s shells do not nest inside one another consistently; Convert Mesh needs shells that lie apart or wholly inside one another</source>
+        <translation>обвивките на мрежата не са последователно вложени една в друга; „Преобразуване на мрежа“ изисква обвивки, които са разделени или изцяло една в друга</translation>
+    </message>
+    <message>
+        <source>the mesh&apos;s triangles do not make faces with an area; no geometry was converted</source>
+        <translation>триъгълниците на мрежата не образуват стени с площ. Няма преобразувана геометрия</translation>
+    </message>
+    <message>
+        <source>the mesh_convert_report query needs the feature&apos;s uid</source>
+        <translation>заявката mesh_convert_report изисква uid на операцията</translation>
+    </message>
+    <message>
+        <source>the neighboring faces leave no room for a rounding of this radius</source>
+        <translation>съседните стени не оставят място за закръгление с този радиус</translation>
+    </message>
+    <message>
+        <source>the operation was stopped because the geometry kernel could not get the memory that one step asked for, at %1. The system is not short of memory: the step itself asked for too much. The document is as it was before the command. Send the design with Help › Send Feedback so that this can be repaired</source>
+        <translation>операцията беше спряна, защото геометричното ядро не получи паметта, която една стъпка поиска, при %1. Системата не страда от недостиг на памет: самата стъпка поиска твърде много. Документът е такъв, какъвто беше преди командата. Изпратете модела чрез „Помощ › Изпращане на обратна връзка“, за да може проблемът да се отстрани</translation>
+    </message>
+    <message>
+        <source>the operation was stopped because the geometry kernel could not get the memory that one step asked for, at %1. The system is not short of memory: the step itself asked for too much. The sketch and the document are as they were before the command. Send the design with Help › Send Feedback so that this can be repaired</source>
+        <translation>операцията беше спряна, защото геометричното ядро не получи паметта, която една стъпка поиска, при %1. Системата не страда от недостиг на памет: самата стъпка поиска твърде много. Скицата и документът са такива, каквито бяха преди командата. Изпратете модела чрез „Помощ › Изпращане на обратна връзка“, за да може проблемът да се отстрани</translation>
+    </message>
+    <message>
+        <source>the part&apos;s end is trimmed to a face</source>
+        <translation>краят на детайла е подрязан до стена</translation>
+    </message>
+    <message>
+        <source>the point to measure from lies in the plane of the face to move: select a face with a distance to it</source>
+        <translation>точката, от която се измерва, лежи в равнината на стената за преместване: изберете стена на разстояние от нея</translation>
+    </message>
+    <message>
+        <source>the profile it trims is gone</source>
+        <translation>профилът, който подрязва, липсва</translation>
+    </message>
+    <message>
+        <source>the profile no longer runs along its line: trim its end again</source>
+        <translation>профилът вече не върви по линията си: подрежете края му отново</translation>
+    </message>
+    <message>
+        <source>the profile&apos;s section has no size: trim it again</source>
+        <translation>сечението на профила няма размер: подрежете го отново</translation>
+    </message>
+    <message>
+        <source>a projection needs a source or a body</source>
+        <translation>проекцията изисква източник или тяло</translation>
+    </message>
+    <message>
+        <source>body %1 and its face %2 are both selected to thicken</source>
+        <translation>за удебеляване са избрани едновременно тяло %1 и неговата стена %2</translation>
+    </message>
+    <message>
+        <source>both ends of %1 are picked: one face is at one end of a profile</source>
+        <translation>избрани са и двата края на %1: една стена е при един край на профила</translation>
+    </message>
+    <message>
+        <source>dimensions lost their tolerances: a 3D sketch&apos;s dimensions have none</source>
+        <translation>размери загубиха допуските си: размерите в 3D скица нямат допуски</translation>
+    </message>
+    <message>
+        <source>face to move</source>
+        <translation>стена за преместване</translation>
+    </message>
+    <message>
+        <source>give the dimension a new value or a tolerance</source>
+        <translation>задайте на размера нова стойност или допуск</translation>
+    </message>
+    <message>
+        <source>give the items, views or annotations</source>
+        <translation>посочете елементите, изгледите или анотациите</translation>
+    </message>
+    <message>
+        <source>how the profile is placed has changed: trim its end again</source>
+        <translation>начинът на поставяне на профила е променен: подрежете края му отново</translation>
+    </message>
+    <message>
+        <source>index %1 is out of range: %2 has %3 folders there, so the index is from 0 to %4</source>
+        <translation>индексът %1 е извън допустимия диапазон: %2 съдържа %3 папки там, затова индексът е от 0 до %4</translation>
+    </message>
+    <message>
+        <source>it removes %1 at another placement of its parent</source>
+        <translation>премахва %1 при друго поставяне на родителския компонент</translation>
+    </message>
+    <message>
+        <source>its parameter_table format: %1</source>
+        <translation>форматът му parameter_table: %1</translation>
+    </message>
+    <message>
+        <source>its section has changed since its end was trimmed: trim the end again</source>
+        <translation>сечението му е променено, след като краят му е бил подрязан: подрежете края отново</translation>
+    </message>
+    <message>
+        <source>linked view</source>
+        <translation>свързан изглед</translation>
+    </message>
+    <message>
+        <source>no Recognized Solid is being previewed</source>
+        <translation>в момента няма визуализация на „Разпознато тяло“</translation>
+    </message>
+    <message>
+        <source>no component selected</source>
+        <translation>няма избран компонент</translation>
+    </message>
+    <message>
+        <source>no parameters</source>
+        <translation>няма параметри</translation>
+    </message>
+    <message>
+        <source>not read: %1: %2</source>
+        <translation>не е прочетено: %1: %2</translation>
+    </message>
+    <message>
+        <source>only a Bill of Materials, a Hole Table, a Bend Table, an Inspection Table or a Parameter Table has a format a template keeps</source>
+        <translation>само спецификация, таблица на отворите, таблица на огъванията, таблица за контрол или таблица с параметри има формат, който шаблонът запазва</translation>
+    </message>
+    <message>
+        <source>only a convex groove weld has a cap overlap</source>
+        <translation>само изпъкналата канална заварка има застъпване на усилването</translation>
+    </message>
+    <message>
+        <source>only a convex or concave weld has a contour height</source>
+        <translation>само изпъкналата или вдлъбнатата заварка има височина на контура</translation>
+    </message>
+    <message>
+        <source>only a fillet or groove weld has a contour</source>
+        <translation>само ъгловата или каналната заварка има контур</translation>
+    </message>
+    <message>
+        <source>only a fillet or groove weld has a gap to fill</source>
+        <translation>само ъгловата или каналната заварка има междина за запълване</translation>
+    </message>
+    <message>
+        <source>only a fillet weld has a bevel height or a gap height</source>
+        <translation>само ъгловата заварка има височина на скосяването или височина на междината</translation>
+    </message>
+    <message>
+        <source>only a parameter table takes other rows of the design&apos;s parameters</source>
+        <translation>само таблица с параметри приема други редове от параметрите на модела</translation>
+    </message>
+    <message>
+        <source>only an annotation of the type parameter_table lists parameters</source>
+        <translation>само анотация от тип parameter_table изброява параметри</translation>
+    </message>
+    <message>
+        <source>only an edge, a face or a vertex of another component&apos;s body, or the whole body, can be projected in a saved position</source>
+        <translation>в запазено положение може да се проектира само ръб, стена или връх от тялото на друг компонент или цялото тяло</translation>
+    </message>
+    <message>
+        <source>opening the design was stopped because the geometry kernel could not get the memory that one step of the design asked for, at %1. The system is not short of memory: the step itself asked for too much, and closing other designs does not help. The open designs are as they were. Send the design with Help › Send Feedback so that this can be repaired</source>
+        <translation>отварянето на модела беше спряно, защото геометричното ядро не получи паметта, която една стъпка от модела поиска, при %1. Системата не страда от недостиг на памет: самата стъпка поиска твърде много и затварянето на други модели не помага. Отворените модели не са променени. Изпратете модела чрез „Помощ › Изпращане на обратна връзка“, за да може проблемът да се отстрани</translation>
+    </message>
+    <message>
+        <source>outlines of whole bodies</source>
+        <translation>контури на цели тела</translation>
+    </message>
+    <message>
+        <source>parameter table</source>
+        <translation>таблица с параметри</translation>
+    </message>
+    <message>
+        <source>parameter table %1: %2</source>
+        <translation>таблица с параметри %1: %2</translation>
+    </message>
+    <message>
+        <source>the radius of a rounding</source>
+        <translation>радиусът на закръгление</translation>
+    </message>
+    <message>
+        <source>the results have no element %1</source>
+        <translation>резултатите не съдържат елемент %1</translation>
+    </message>
+    <message>
+        <source>the results of %1 are others now: ask for the field again</source>
+        <translation>резултатите на %1 вече са други: поискайте полето отново</translation>
+    </message>
+    <message>
+        <source>the round face runs smoothly into the faces along its sides, as a rounding or the end of a slot does, so its radius cannot change about its axis without moving them: set the radius of a rounding with Fillet Radius or in its own feature, a slot in its sketch</source>
+        <translation>заоблената стена преминава плавно в стените отстрани, както закръгление или край на прорез, затова радиусът ѝ спрямо оста не може да се промени, без те да се преместят: задайте радиуса на закръгление с „Радиус на закръгляне“ или в собствената му операция, а на прорез - в скицата му</translation>
+    </message>
+    <message>
+        <source>the rounding cannot be set to another radius: the faces beside it do not meet in an edge when it is taken away</source>
+        <translation>закръглението не може да получи друг радиус: след премахването му стените до него не се срещат в ръб</translation>
+    </message>
+    <message>
+        <source>the rounding cannot be set to this radius: the faces around it do not let it grow or shrink that far</source>
+        <translation>закръглението не може да получи този радиус: стените около него не му позволяват да нарасне или да намалее толкова</translation>
+    </message>
+    <message>
+        <source>the rounding meets other roundings, which cannot be made again with it at this radius</source>
+        <translation>закръглението се среща с други закръгления, които не могат да се създадат отново с него при този радиус</translation>
+    </message>
+    <message>
+        <source>the sheet has views already: give its scale, or fit the view it is taken from</source>
+        <translation>листът вече има изгледи: задайте мащаба му или побирането за изгледа, от който се взема</translation>
+    </message>
+    <message>
+        <source>the sheet&apos;s template keeps no format for a Parameter Table: use Save Format to Template on a formatted one first</source>
+        <translation>шаблонът на листа не съдържа формат за таблица с параметри: първо използвайте „Запис на формата в шаблона“ върху форматирана таблица</translation>
+    </message>
+    <message>
+        <source>the smallest number of segments must be between 3 and 10000, got %1</source>
+        <translation>най-малкият брой сегменти трябва да е между 3 и 10000, получено е %1</translation>
+    </message>
+    <message>
+        <source>the solid is not valid (%1); no geometry was converted</source>
+        <translation>обемното тяло е невалидно (%1). Няма преобразувана геометрия</translation>
+    </message>
+    <message>
+        <source>the solid is not valid; no geometry was converted</source>
+        <translation>обемното тяло е невалидно. Няма преобразувана геометрия</translation>
+    </message>
+    <message>
+        <source>the solid of the mesh: %1</source>
+        <translation>обемното тяло от мрежата: %1</translation>
+    </message>
+    <message>
+        <source>the solid&apos;s faces: %1</source>
+        <translation>стените на обемното тяло: %1</translation>
+    </message>
+    <message>
+        <source>the solid&apos;s volume %1 mm³ is not the mesh&apos;s %2 mm³; no geometry was converted</source>
+        <translation>обемът на тялото (%1 mm³) не съвпада с обема на мрежата (%2 mm³). Няма преобразувана геометрия</translation>
+    </message>
+    <message>
+        <source>the vertex moves with this distance, so it cannot be measured from: select a vertex away from the face that moves and the roundings beside it</source>
+        <translation>върхът се движи с това разстояние, затова от него не може да се измерва: изберете връх извън стената, която се движи, и закръгленията до нея</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s bevel height must be from 0 to its leg up the part (%1 mm), got %2</source>
+        <translation>височината на скосяването на заварката трябва да е от 0 до катета ѝ нагоре по детайла (%1 mm), получено е %2</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s cap does not end on the parts&apos; surface; make its overlap or the groove smaller</source>
+        <translation>усилването на заварката не завършва върху повърхността на детайлите; намалете застъпването му или канала</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s cap overlap must be from 0 to %1 mm, got %2</source>
+        <translation>застъпването на усилването на заварката трябва да е от 0 до %1 mm, получено е %2</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s contour height is too large: its face would run into a part or be more than half a circle</source>
+        <translation>височината на контура на заварката е твърде голяма: лицето ѝ би навлязло в детайл или би било повече от половин окръжност</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s contour height is too small: its face would not rise over the parts&apos; round surface</source>
+        <translation>височината на контура на заварката е твърде малка: лицето ѝ не би се издигнало над заоблената повърхност на детайлите</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s contour height must be from 0 to %1 mm, got %2</source>
+        <translation>височината на контура на заварката трябва да е от 0 до %1 mm, получено е %2</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s gap depth is deeper than the parts</source>
+        <translation>дълбочината на междината на заварката е по-голяма от детайлите</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s gap depth must be from its %1 (%2 mm) to %3 mm, got %4</source>
+        <translation>дълбочината на междината на заварката трябва да е от стойността „%1“ (%2 mm) до %3 mm, получено е %4</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s gap is higher than its bevel in this corner</source>
+        <translation>междината на заварката е по-висока от скосяването ѝ в този ъгъл</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s gap must be from 0 to its bevel height (%1 mm) high, got %2</source>
+        <translation>височината на междината на заварката трябва да е от 0 до височината на скосяването ѝ (%1 mm), получено е %2</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s gap reaches out of the part</source>
+        <translation>междината на заварката излиза извън детайла</translation>
+    </message>
+    <message>
+        <source>the whole body</source>
+        <translation>цялото тяло</translation>
+    </message>
+    <message numerus="yes">
+        <source>Found %n regions of the mesh; planes: %1, cylinders: %2, cones: %3, spheres: %4, tori: %5, free-form: %6</source>
+        <translation>
+            <numerusform>Намерена е %n област в мрежата; равнини: %1, цилиндри: %2, конуси: %3, сфери: %4, тори: %5, със свободна форма: %6</numerusform>
+            <numerusform>Намерени са %n области в мрежата; равнини: %1, цилиндри: %2, конуси: %3, сфери: %4, тори: %5, със свободна форма: %6</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Recognized %n surfaces; planes: %1, cylinders: %2, cones: %3, spheres: %4, tori: %5, areas left as facets: %6; largest distance from the mesh: %7 mm</source>
+        <translation>
+            <numerusform>Разпозната е %n повърхнина; равнини: %1, цилиндри: %2, конуси: %3, сфери: %4, тори: %5, области, оставени като фасети: %6; най-голямо разстояние от мрежата: %7 mm</numerusform>
+            <numerusform>Разпознати са %n повърхнини; равнини: %1, цилиндри: %2, конуси: %3, сфери: %4, тори: %5, области, оставени като фасети: %6; най-голямо разстояние от мрежата: %7 mm</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>a measured mass of a linked part is left out: the copy has no component or body of its own for it</source>
+        <translation>измерена маса на свързан детайл е пропусната: копието няма собствен компонент или тяло за нея</translation>
+    </message>
+    <message>
+        <source>%1 measured masses of linked parts are left out: the copy has no components or bodies of their own for them</source>
+        <translation>пропуснати измерени маси на свързани детайли: %1; копието няма собствени компоненти или тела за тях</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n measured masses of linked parts are left out: the copy has no components or bodies of their own for them</source>
+        <translation>
+            <numerusform>пропусната е %n измерена маса на свързан детайл: копието няма собствен компонент или тяло за нея</numerusform>
+            <numerusform>пропуснати са %n измерени маси на свързани детайли: копието няма собствени компоненти или тела за тях</numerusform>
         </translation>
     </message>
 </context>

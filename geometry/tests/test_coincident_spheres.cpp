@@ -17,14 +17,23 @@
 //   the face; the eight joints rounded with 2 mm close.
 // - Join, Cut and Intersect of two such bodies, and of one and its mirror
 //   image (a left-handed sphere), give their exact volumes.
+//
+// And balls whose poles another body's side passes by a hair (mitcad#8039,
+// detail::spheres_turned_off_passing_faces): a cylinder of half the ball's
+// radius that nearly touches it from inside, cut and intersected, as made and
+// 160 m away; and two balls intersected, valid there too.
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <exception>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -57,8 +66,11 @@
 #include "mitcad/geometry/boolean.hpp"
 #include "mitcad/geometry/boundary_fill.hpp"
 #include "mitcad/geometry/dressup.hpp"
+#include "mitcad/geometry/geometry_check.hpp"
 #include "mitcad/geometry/pattern.hpp"
+#include "mitcad/geometry/primitive.hpp"
 #include "mitcad/geometry/query.hpp"
+#include "mitcad/geometry/transform.hpp"
 
 using namespace mitcad::geometry;
 
@@ -275,11 +287,253 @@ void test_every_operation() {
   }
 }
 
+// --- A cylinder that passes beside a ball's poles (mitcad#8039) ---
+
+// Turned about an oblique axis and moved 160 m away.
+Affine far_away() {
+  gp_Trsf turn;
+  turn.SetRotation(gp_Ax1(kCentre, gp_Dir(1.0, 2.0, 3.0)), 40.0 * kPi / 180.0);
+  Affine map;
+  for (int row = 0; row < 3; ++row) {
+    for (int column = 0; column < 3; ++column) {
+      map.linear[static_cast<std::size_t>(row)][static_cast<std::size_t>(column)] = turn.Value(row + 1, column + 1);
+    }
+  }
+  map.translation = {120000.0, -90000.0, 60000.0};
+  return map;
+}
+
+// How the operands are placed: as they are made, their geometry moved far
+// away, or a location far away.
+enum class Placing { Made, Copied, Located };
+
+ShapePtr put(const ShapePtr& shape, Placing place) {
+  switch (place) {
+  case Placing::Copied:
+    return transform_shape(*shape, far_away());
+  case Placing::Located:
+    return move_shape(*shape, far_away());
+  case Placing::Made:
+    break;
+  }
+  return shape;
+}
+
+const char* place_word(Placing place) {
+  return place == Placing::Made ? "as made" : place == Placing::Copied ? "copied far away" : "located far away";
+}
+
+ShapePtr ball_of(const std::string& feature, const gp_Pnt& centre, double radius) {
+  PrimitiveSpec spec;
+  spec.feature = feature;
+  spec.kind = PrimitiveKind::Sphere;
+  spec.frame.origin = centre;
+  spec.a = radius;
+  return primitive(spec);
+}
+
+ShapePtr cylinder_of(const std::string& feature, const gp_Pnt& base, double radius, double height) {
+  PrimitiveSpec spec;
+  spec.feature = feature;
+  spec.kind = PrimitiveKind::Cylinder;
+  spec.frame.origin = base;
+  spec.a = radius;
+  spec.c = height;
+  return primitive(spec);
+}
+
+// What failed, each reason once with its cases. Told when all have run, and
+// short: only the last 2000 characters of a failed test's log are kept.
+std::vector<std::pair<std::string, std::string>>& failed_cases() {
+  static std::vector<std::pair<std::string, std::string>> all;
+  return all;
+}
+
+void failed_case(const std::string& what, const std::string& why) {
+  constexpr std::size_t kLongest = 300;
+  const std::string reason = why.substr(0, kLongest);
+  for (auto& [known, cases] : failed_cases()) {
+    if (known == reason) {
+      cases += "; " + what;
+      return;
+    }
+  }
+  failed_cases().emplace_back(reason, what);
+}
+
+// Why the boolean was refused: its error, and where a ball was turned off a
+// face beside its pole, the error with the ball so turned, which came first.
+std::string refusal(BooleanOp op, const Shape& target, const Shape& tool, const std::string& error) {
+  const std::vector<ShapePtr> turned = detail::spheres_turned_off_passing_faces({&target, &tool});
+  if (turned.empty()) {
+    return "no ball turned: " + error;
+  }
+  try {
+    boolean(op, {turned.front() ? turned.front().get() : &target}, turned.back() ? *turned.back() : tool);
+  } catch (const std::exception& first) {
+    return std::string("with the ball turned: ") + first.what();
+  }
+  return "refused, but not with the ball turned: " + error;
+}
+
+// What Check Geometry finds wrong in the case's shape, and each edge whose
+// curve lies farther from its curve on a face than the edge's tolerance, by
+// how much, at the checker's own points.
+void tell_faults(const std::string& what, const Shape& shape) {
+  constexpr int kSteps = 22; // BRepLib_ValidateEdge
+  std::string faults = "not valid or not right:";
+  double widest = 0.0;
+  for (int f = 0; f < shape.face_count(); ++f) {
+    const TopoDS_Face& face = shape.face(f);
+    for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+      if (BRep_Tool::Degenerated(edge)) {
+        continue;
+      }
+      const BRepAdaptor_Curve in_space(edge);
+      const BRepAdaptor_Curve on_face(edge, face);
+      double off = 0.0;
+      for (int k = 0; k <= kSteps; ++k) {
+        const double t = ((kSteps - k) * in_space.FirstParameter() + k * in_space.LastParameter()) / kSteps;
+        off = std::max(off, in_space.Value(t).Distance(on_face.Value(t)));
+      }
+      const double tolerance = BRep_Tool::Tolerance(edge);
+      widest = std::max(widest, tolerance);
+      if (off > tolerance) {
+        char line[160];
+        std::snprintf(line, sizeof line, " face %d, edge %d: curves %.3g apart, %.2g over the tolerance;", f,
+                      shape.edge_index(edge), off, off - tolerance);
+        faults += line;
+      }
+    }
+  }
+  for (const CheckFinding& finding : check_geometry(shape).findings) {
+    faults += std::string(" ") + check_kind_word(finding.kind) + " " + check_part_word(finding.part) + " " +
+              finding.detail + ";";
+  }
+  char line[60];
+  std::snprintf(line, sizeof line, ", the widest edge %.3g", widest);
+  failed_case(what + line, faults);
+}
+
+// The boolean's volume within a millionth of `expected`, in one valid piece
+// that keeps the ball's name.
+void check_result(BooleanOp op, const ShapePtr& target, const ShapePtr& tool, double expected,
+                  const std::string& what) {
+  try {
+    const BooleanResult result = boolean(op, {target.get()}, *tool);
+    CHECK(result.pieces.size() == 1);
+    if (result.pieces.size() != 1) {
+      failed_case(what, std::to_string(result.pieces.size()) + " pieces");
+    }
+    for (const BooleanPiece& piece : result.pieces) {
+      const double volume = volume_of(piece.shape->occt());
+      const bool valid = BRepCheck_Analyzer(piece.shape->occt()).IsValid();
+      const bool right = std::abs(volume - expected) <= 1.0e-6 * expected;
+      const bool named = test::faces_named(*piece.shape, "F1:side0") >= 1;
+      char line[100];
+      std::snprintf(line, sizeof line, ": %.10g mm3, expected %.10g%s%s", volume, expected, valid ? "" : ", not valid",
+                    named ? "" : ", without the ball's name");
+      std::printf("  %s%s\n", what.c_str(), line);
+      CHECK(valid);
+      CHECK(right);
+      CHECK(named);
+      if (!valid || !right || !named) {
+        tell_faults(what + line, *piece.shape);
+      }
+    }
+  } catch (const std::exception& error) {
+    CHECK(false);
+    failed_case(what, refusal(op, *target, *tool, error.what()));
+  }
+}
+
+// A ball of radius 10 and a cylinder of radius 5 whose side passes the ball's
+// skin at (10, 0, 0), and both its poles, by `out`; at `scale` of the size.
+// The volumes are integrals of the ball's height over the cylinder's section.
+struct Passing {
+  double scale;
+  double out;
+  BooleanOp op;
+  double volume;
+};
+
+void test_cylinder_beside_the_poles() {
+  const Passing cases[] = {
+      {1.0, 1.0e-5, BooleanOp::Intersect, 1205.504880157}, {1.0, 2.0e-5, BooleanOp::Intersect, 1205.503546784},
+      {0.01, 1.0e-2, BooleanOp::Cut, 0.00298462447258},    {0.01, 1.0e-4, BooleanOp::Cut, 0.002983297325791},
+      {1.0, 1.0e-4, BooleanOp::Cut, 2983.297325791},
+      // Wholly inside.
+      {1.0, -1.0e-4, BooleanOp::Cut, 2983.270659125},      {1.0, -1.0e-6, BooleanOp::Cut, 2983.283857949},
+      {0.01, -1.0e-3, BooleanOp::Cut, 0.002983150752521},
+  };
+  for (const Passing& one : cases) {
+    const ShapePtr ball = ball_of("F1", kCentre, kBall * one.scale);
+    const ShapePtr cylinder = cylinder_of("F2", gp_Pnt((5.0 + one.out) * one.scale, 0.0, -15.0 * one.scale),
+                                          5.0 * one.scale, 30.0 * one.scale);
+    for (const Placing place : {Placing::Made, Placing::Copied, Placing::Located}) {
+      const std::string what = std::string(one.op == BooleanOp::Cut ? "cut" : "intersect") +
+                               " x = " + std::to_string(5.0 + one.out) + " at " + std::to_string(one.scale) + ", " +
+                               place_word(place);
+      check_result(one.op, put(ball, place), put(cylinder, place), one.volume, what);
+    }
+  }
+  // The ball as the tool, and a ball that has another hole already, whose
+  // face is rebuilt round that hole.
+  const ShapePtr ball = ball_of("F1", kCentre, kBall);
+  const ShapePtr cylinder = cylinder_of("F2", gp_Pnt(5.00001, 0.0, -15.0), 5.0, 30.0);
+  check_result(BooleanOp::Intersect, cylinder, ball, 1205.504880157, "the ball as the tool");
+  PrimitiveSpec drill;
+  drill.feature = "F3";
+  drill.kind = PrimitiveKind::Cylinder;
+  drill.frame.origin = gp_Pnt(-12.0, 0.0, 0.0);
+  drill.frame.x_axis = gp_Dir(0.0, 1.0, 0.0);
+  drill.frame.y_axis = gp_Dir(0.0, 0.0, 1.0);
+  drill.a = 1.0;
+  drill.c = 7.0;
+  const BooleanResult drilled = boolean(BooleanOp::Cut, {ball.get()}, *primitive(drill));
+  CHECK(drilled.pieces.size() == 1);
+  if (drilled.pieces.size() == 1) {
+    const ShapePtr body = drilled.pieces.front().shape;
+    check_result(BooleanOp::Cut, body, cylinder, volume_of(body->occt()) - 1205.504880157, "a ball with a hole");
+  }
+}
+
+// Two balls intersected, then turned and moved far away: valid there too.
+void test_lens_of_two_balls_far_away() {
+  constexpr double kLens = 167.5516081915;
+  const ShapePtr ball = ball_of("F1", kCentre, 10.0);
+  const ShapePtr other = ball_of("F2", gp_Pnt(12.0, 0.0, 0.0), 6.0);
+  const BooleanResult lens = boolean(BooleanOp::Intersect, {ball.get()}, *other);
+  CHECK(lens.pieces.size() == 1);
+  if (lens.pieces.size() != 1) {
+    return;
+  }
+  for (const Placing place : {Placing::Made, Placing::Copied, Placing::Located}) {
+    const ShapePtr moved = put(lens.pieces.front().shape, place);
+    const bool valid = check_geometry(*moved).valid;
+    const double volume = volume_of(moved->occt());
+    std::printf("  lens %s: %.10g mm3%s\n", place_word(place), volume, valid ? "" : ", not valid");
+    CHECK(valid);
+    CHECK_NEAR_TOL(volume, kLens, 1e-6 * kLens);
+    if (!valid) {
+      tell_faults(std::string("lens ") + place_word(place), *moved);
+    }
+    check_result(BooleanOp::Intersect, put(ball, place), put(other, place), kLens,
+                 std::string("two balls ") + place_word(place));
+  }
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST(coincident_spheres) {
   test::guarded("test_pattern_of_a_ball_and_its_rod", test_pattern_of_a_ball_and_its_rod);
   test::guarded("test_every_operation", test_every_operation);
+  test::guarded("test_cylinder_beside_the_poles", test_cylinder_beside_the_poles);
+  test::guarded("test_lens_of_two_balls_far_away", test_lens_of_two_balls_far_away);
+  for (const auto& [reason, cases] : failed_cases()) {
+    std::fprintf(stderr, "check failed: %s [%s]\n", reason.c_str(), cases.c_str());
+  }
   if (test::failures == 0) {
     std::puts("test_coincident_spheres: all checks passed");
   }

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/MoveCommands.cpp app/commands/MoveDragMotion.cpp app/commands/CommandSupport.cpp
 # check-all sources: app/framework/ManipulatorOverlay.cpp app/framework/CommandSession.cpp app/framework/Command.hpp
+# check-all sources: app/framework/ParameterPicker.cpp app/framework/ParameterPicker.hpp
 # check-all sources: app/framework/TestDriver.cpp core/model/src/features/moves.rs tools/cli
 # Move/Copy's Free Move handles (mitcad#1580, mitcad#1581, mitcad#1583,
 # mitcad#1707),

@@ -159,7 +159,7 @@ std::vector<PlacedThreadRings> LinkedThreadRings::placed(const std::vector<Body>
     if (known == nullptr || !known->rings) {
       continue;
     }
-    placed.push_back({known->rings, body.placement});
+    placed.push_back({known->rings, body.placement, body.whole});
     count += known->threads;
   }
   if (threads != nullptr) {

@@ -23,6 +23,8 @@ mod elsewhere;
 mod kept;
 /// Patterns and mirrors of components in a copy (mitcad#6459).
 mod patterns;
+// Its pages and Named Places (mitcad#8137).
+mod notebook;
 /// Features outside a component made unique that reach into it
 /// (mitcad#6485).
 mod unique;
@@ -227,13 +229,20 @@ impl DocState {
     /// along too (mitcad#1748).
     #[doc(hidden)]
     pub fn copy_light_bulbs(&mut self, source: &DocState, uids: &HashMap<FeatureUid, FeatureUid>) {
-        let mut sizes: Vec<(FeatureUid, f64)> = source
+        let mut sizes: Vec<(FeatureUid, crate::features::construction::DisplaySize)> = source
             .datum_display_sizes
             .iter()
             .filter_map(|(uid, size)| uids.get(uid).map(|copy| (*copy, *size)))
             .collect();
         sizes.sort_by_key(|(uid, _)| *uid);
         self.datum_display_sizes.extend(sizes);
+        // Where a plane's drawing was moved to as well (mitcad#8084).
+        let offsets: Vec<(FeatureUid, [f64; 2])> = source
+            .datum_display_offsets
+            .iter()
+            .filter_map(|(uid, offset)| uids.get(uid).map(|copy| (*copy, *offset)))
+            .collect();
+        self.datum_display_offsets.extend(offsets);
         // Keep Screen Size comes along with them (mitcad#4634).
         let screen: Vec<FeatureUid> = source
             .datum_screen_sizes
@@ -287,6 +296,26 @@ impl DocState {
             if !eyes.is_default() {
                 self.display.folders.insert(*copy, eyes);
             }
+        }
+    }
+
+    /// What the copied components with options that do not build now were when
+    /// they last built (mitcad#7978), with their designs from another document.
+    fn copy_built_parts(
+        &mut self,
+        source: &DocState,
+        uids: &HashMap<FeatureUid, FeatureUid>,
+        same_document: bool,
+    ) {
+        for (part, built) in &source.built_parts {
+            let Some(copy) = uids.get(part) else {
+                continue;
+            };
+            let mut built = built.clone();
+            if !same_document {
+                built.source = self.bring_library_source(source, built.source);
+            }
+            self.built_parts.insert(*copy, built);
         }
     }
 
@@ -822,6 +851,9 @@ impl DocState {
         self.copy_light_bulbs(source, &uids);
         // The folders they are in (mitcad#7754).
         self.copy_feature_folders(source, &uids);
+        // And the order of the folders (mitcad#8211).
+        self.copy_folder_order(source, &copied);
+        self.copy_built_parts(source, &uids, same_document);
         // The copied components' folder eyes (mitcad#2966).
         self.copy_folder_eyes(source, &copied);
         // Import only appearances used by copied bodies/faces. Existing
@@ -961,6 +993,7 @@ impl DocState {
         self.copy_names(&part, &params, into);
         self.copy_pieces(&part);
         self.copy_sets_and_groups(&part, &mut items);
+        self.copy_notebook(&part, &mut items);
         if drawn == DrawnOn::Copied {
             self.copy_drawn_items(&part, &mut items);
         }
@@ -2218,6 +2251,8 @@ fn renamed_projection(
                 free, ids,
             )?)));
         }
+        // The projection's body is the copy's beside this (mitcad#8213).
+        ProjectionSource::Body => return Ok(ProjectionSource::Body),
         // Another sketch's entity (mitcad#904): its sketch's copy when that
         // is copied too.
         source @ (ProjectionSource::Sketch(_)

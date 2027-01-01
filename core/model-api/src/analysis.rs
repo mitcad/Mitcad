@@ -20,7 +20,7 @@ use super::measure_axes::{self, Element};
 use super::measure_sketch_picks::sketch_pick;
 use super::physical_extent::{
     BodyIdentities, ComponentArg, Counted, Extent, PhysicalExtentOps, PlacedProperties, Placement,
-    mass_override_json, resolve_masses,
+    mass_override_json, measure_ahead, resolve_masses,
 };
 use super::prelude::*;
 use super::thread_joints::{JointSide, ThreadJoint, joint_of, thread_lines};
@@ -30,7 +30,7 @@ use mitcad_model::analysis::{
     self, CompareOptions, Comparison, Measurement, PhysicalProperties, Selection, Separation,
 };
 use mitcad_model::datum::{Datum, DatumPlane, OriginDatum, SurfaceGeometry, Vec3};
-use mitcad_model::features::construction::{DrawnExtent, DrawnSource};
+use mitcad_model::features::construction::{DisplaySize, DrawnExtent, DrawnSource};
 use mitcad_model::features::geom_ref::GeomRef;
 use mitcad_model::features::sheet_edges::single_free_edge;
 use mitcad_model::features::{OccurrencePath, Opening};
@@ -672,7 +672,8 @@ pub(super) fn datum_json(datum: &Datum) -> Value {
 /// made from, `default`: nothing to measure), a plane's `rect` {`center`,
 /// `x_axis`, `y_axis`, `width`, `height`}, an axis's `segment` {`start`,
 /// `end`} and `length`; `size` too where it is drawn at a size (the square's
-/// side, the line's length) rather than fitted.
+/// side, a rectangle's `[width, height]`, the line's length) rather than
+/// fitted.
 pub(super) fn drawn_json(drawn: &DrawnExtent, source: DrawnSource) -> Value {
     let v = |v: Vec3| v.map(|x| x + 0.0);
     let (mut value, size) = match *drawn {
@@ -686,19 +687,19 @@ pub(super) fn drawn_json(drawn: &DrawnExtent, source: DrawnSource) -> Value {
         } => (
             json!({"rect": {"center": v(center), "x_axis": v(x_axis), "y_axis": v(y_axis),
                 "width": width, "height": height}}),
-            width,
+            json!(DisplaySize::Rectangle([width, height]).simplified()),
         ),
         DrawnExtent::Segment { start, end, .. } => {
             let length = mitcad_vec3::distance(start, end);
             (
                 json!({"segment": {"start": v(start), "end": v(end)}, "length": length}),
-                length,
+                json!(length),
             )
         }
     };
     value["source"] = json!(source.name());
     if source != DrawnSource::Fitted {
-        value["size"] = json!(size);
+        value["size"] = size;
     }
     value
 }
@@ -1556,6 +1557,9 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
             if let Some(size) = self.datum_display_size(view.uid) {
                 value["display_size"] = json!(size);
             }
+            if let Some(offset) = self.datum_display_offset(view.uid) {
+                value["display_offset"] = json!(offset);
+            }
             if let Some((drawn, source)) = self.datum_drawn(view.uid) {
                 value["drawn"] = drawn_json(&drawn, source);
             }
@@ -1577,6 +1581,9 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
         if let Ok(feature) = uid.parse::<FeatureUid>() {
             if let Some(size) = self.datum_display_size(feature) {
                 value["display_size"] = json!(size);
+            }
+            if let Some(offset) = self.datum_display_offset(feature) {
+                value["display_offset"] = json!(offset);
             }
             if let Some((drawn, source)) = self.datum_drawn(feature) {
                 value["drawn"] = drawn_json(&drawn, source);
@@ -1615,6 +1622,16 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
         let mut extent = Extent::default();
         let identities = BodyIdentities::new(self);
         let own = [Placement::OWN];
+        let mut placed_shapes = Vec::new();
+        for (view, placements) in &scope.bodies {
+            let placements = if placements.is_empty() {
+                &own[..]
+            } else {
+                placements.as_slice()
+            };
+            placed_shapes.extend(placements.iter().map(|p| (view.shape, p.transform)));
+        }
+        measure_ahead(self, &placed_shapes, true)?;
         for (BodyView { uid, name, shape }, placements) in &scope.bodies {
             let (uid, name, shape) = (*uid, name.as_str(), *shape);
             let placements = if placements.is_empty() {
@@ -1975,6 +1992,7 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
         add_axis_json(&mut value["a"], a.element.as_ref());
         add_torus_json(&mut value["a"], torus_of(kernel, &a));
         add_plane_json(&mut value["a"], a.element.as_ref());
+        add_line_json(&mut value["a"], a.element.as_ref());
         add_occurrence_json(&mut value["a"], a.occurrence.as_ref());
         add_click_json(&mut value["a"], query.a_at, &a.placed);
         if let Some(flat) = flat_pattern_boundary_json(self, &query.a) {
@@ -1986,6 +2004,7 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
             add_axis_json(&mut value["b"], b.element.as_ref());
             add_torus_json(&mut value["b"], torus_of(kernel, &b));
             add_plane_json(&mut value["b"], b.element.as_ref());
+            add_line_json(&mut value["b"], b.element.as_ref());
             add_occurrence_json(&mut value["b"], b.occurrence.as_ref());
             add_click_json(&mut value["b"], query.b_at, &b.placed);
             if let Some(flat) = flat_pattern_boundary_json(self, b_input) {
@@ -2684,7 +2703,7 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
 
     fn chosen_bodies(&self, uids: &[BodyUid]) -> Result<Vec<BodyView<'_, K::Shape>>, ApiError> {
         if uids.is_empty() {
-            return Ok(self.bodies());
+            return Ok(self.live_bodies());
         }
         uids.iter()
             .map(|uid| {
@@ -2758,10 +2777,12 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
         let occurrence = given.unwrap_or_else(|| {
             owner
                 .filter(|owner| !owner.is_root())
-                .and_then(|owner| match self.assembly().paths_to(owner).as_slice() {
-                    [path] => Some(OccurrencePath(path.clone())),
-                    _ => None,
-                })
+                .and_then(
+                    |owner| match self.live_assembly().paths_to(owner).as_slice() {
+                        [path] => Some(OccurrencePath(path.clone())),
+                        _ => None,
+                    },
+                )
                 .unwrap_or_default()
         });
         Ok(CheckedInstance {
@@ -3034,7 +3055,7 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
         if owner.is_root() {
             return format!("{what} is in the root: give no occurrence, or \"\"");
         }
-        let paths = self.assembly().paths_to(owner);
+        let paths = self.live_assembly().paths_to(owner);
         if paths.is_empty() {
             return format!(
                 "{what} is in {}, which is placed nowhere in the design",
@@ -3069,7 +3090,8 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
         let Some(owner) = owner.filter(|owner| !owner.is_root()) else {
             return Ok(Transform::IDENTITY);
         };
-        match self.assembly().paths_to(owner).as_slice() {
+        // (Of the placements still in the design, mitcad#8216.)
+        match self.live_assembly().paths_to(owner).as_slice() {
             [] => Ok(Transform::IDENTITY),
             [path] => Ok(self.path_transform(path)),
             paths => Err(ApiError(format!(
@@ -3106,10 +3128,12 @@ impl<K: Kernel> AnalysisLocal<K> for Document<K> {
             Some(path) => path.0.clone(),
             None => owner
                 .filter(|owner| !owner.is_root())
-                .and_then(|owner| match self.assembly().paths_to(owner).as_slice() {
-                    [path] => Some(path.clone()),
-                    _ => None,
-                })
+                .and_then(
+                    |owner| match self.live_assembly().paths_to(owner).as_slice() {
+                        [path] => Some(path.clone()),
+                        _ => None,
+                    },
+                )
                 .unwrap_or_default(),
         };
         let motion = self.explode_motion(explode, &path, body);
@@ -3948,6 +3972,19 @@ fn add_axis_json(value: &mut Value, element: Option<&Element>) {
         // + 0.0 turns -0.0 into 0.0.
         let v = |v: Vec3| v.map(|x| x + 0.0);
         value["axis"] = json!({"origin": v(origin), "direction": v(direction)});
+    }
+}
+
+/// A straight edge's `line` {`origin`, `direction`} in the measure query's
+/// answer (mitcad#8215): its start and the unit direction to its end, as
+/// `axis` is a round face's.
+fn add_line_json(value: &mut Value, element: Option<&Element>) {
+    if let Some(Element::Line { start, end }) = element
+        && let Some(direction) = mitcad_vec3::unit(mitcad_vec3::sub(*end, *start))
+    {
+        // + 0.0 turns -0.0 into 0.0.
+        let v = |v: Vec3| v.map(|x| x + 0.0);
+        value["line"] = json!({"origin": v(*start), "direction": v(direction)});
     }
 }
 

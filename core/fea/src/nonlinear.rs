@@ -1357,6 +1357,7 @@ struct Converged {
 
 /// Where an iteration starts: the free components, the elements' pressures,
 /// and at which load factor the prescribed components are.
+#[derive(Clone)]
 struct Start {
     x: Vec<f64>,
     pressures: Vec<f64>,
@@ -1389,6 +1390,8 @@ struct State {
     u: Vec<Vec3>,
     /// The contacts' multipliers there.
     known: Known,
+    /// The displacements the last iterations came to, also when they failed.
+    reached: Vec<Vec3>,
     /// The last increment's change of `x`, of the pressures and of the load
     /// factor, by which the next one starts where it was heading.
     heading: Option<(Vec<f64>, Vec<f64>, f64)>,
@@ -1770,6 +1773,11 @@ impl Run<'_> {
             return self.iterate(state, &start, live, None);
         };
         let mut known = state.known.clone();
+        if known.is_empty()
+            && let Some(ended) = self.untouched(state, touching, &start, live)?
+        {
+            return Ok(ended);
+        }
         let mut residuals = Vec::new();
         let mut iterations = 0;
         let mut rounds = Rounds::new();
@@ -1853,6 +1861,57 @@ impl Run<'_> {
             )),
             residuals,
         ))
+    }
+
+    /// The increment of a body that can only touch itself, solved as if it
+    /// could not: with the iterations of its material (`yielding.rs` for a
+    /// plastic one) and a stiffness whose pattern stays, none of which the
+    /// contacts' rounds have (mitcad#8099). None when that does not hold: a
+    /// point presses, by the pairing it started with (whose gaps follow the
+    /// surfaces) or by a fresh one where it ended. One that does not converge
+    /// and touched nothing on the way is halved like any other; the rounds try
+    /// it only when it cannot be halved again.
+    fn untouched(
+        &self,
+        state: &mut State,
+        touching: &Touching,
+        start: &Start,
+        live: &mut LoadStep,
+    ) -> Result<Option<(Outcome, Vec<f64>)>, FeaError> {
+        if !touching.only_itself() || self.model.rubber.iter().any(Option::is_some) {
+            return Ok(None);
+        }
+        let contacts = &self.problem.contacts;
+        let drawn = 1.0 - live.to;
+        let none = Known::new();
+        let u = self.system.displacements(&start.x, start.scale);
+        let ahead = touching.pair(&u, &state.u, &none, drawn, self.control)?;
+        if ahead.presses(contacts, &u) {
+            return Ok(None);
+        }
+        state.reached.clone_from(&u);
+        let (outcome, residuals) = if self.model.plastic {
+            self.iterate_yielding(state, start.clone(), live)?
+        } else {
+            self.iterate(state, start, live, None)?
+        };
+        let mut done = match outcome {
+            Outcome::Converged(done) => done,
+            failed @ Outcome::Failed(_) => {
+                let last = live.halvings >= self.settings.max_bisections;
+                let rounds = last || ahead.presses(contacts, &state.reached);
+                return Ok((!rounds).then_some((failed, residuals)));
+            }
+        };
+        if ahead.presses(contacts, &done.u) {
+            return Ok(None);
+        }
+        let there = touching.pair(&done.u, &state.u, &none, drawn, self.control)?;
+        if there.presses(contacts, &done.u) {
+            return Ok(None);
+        }
+        done.contact = Some(touching.case(&there, &done.u, 0, done.iterations));
+        Ok(Some((Outcome::Converged(done), residuals)))
     }
 
     /// Where an increment starts: with plastic bodies, rubber or contacts
@@ -2276,6 +2335,7 @@ impl Run<'_> {
                 Err(Failure::Fatal(e)) => return Err(e),
                 Err(Failure::Diverged(why)) => return Ok((Outcome::Failed(why), residuals)),
             };
+            state.reached.clone_from(&u);
             let size = norm(&r);
             let acting =
                 norm(&system.to_equations(&bases, &external)).max(total_size(&evaluation.internal));
@@ -2706,6 +2766,7 @@ impl Run<'_> {
             states: vec![[PointState::default(); 4]; mesh.elements.len()],
             u: vec![[0.0; 3]; mesh.nodes.len()],
             known: Known::new(),
+            reached: Vec::new(),
             heading: None,
             most: 0.0,
             method: Method::Direct,

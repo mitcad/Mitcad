@@ -115,7 +115,14 @@ ShapePtr stitch(const std::vector<const Shape*>& shapes, double tolerance);
 // Throws when the wall does not close up into a solid. Refused in words
 // (placed_error, the face painted; mitcad#5488): a thickness that closes a
 // face (nothing of its far side is left, its width said where it is
-// planar), a solid reaching far past the sheet (a face left untrimmed).
+// planar), a solid reaching far past the sheet (a face left untrimmed), a wall
+// past a face's center of curvature on that side (mitcad#8090), a symmetric
+// wall that does not hold the sheet or whose two sides cross (mitcad#8125).
 ShapePtr thicken(const std::string& feature, const Shape& sheet, double thickness, bool symmetric);
+// The named faces of a surface body as a sheet of their own, the body's other
+// faces left out (mitcad#8192): the faces keep their names and orientations
+// and share the edges they share in the body; an edge to a face left out is
+// a free edge of the sheet. Throws when the body has no face of a name.
+ShapePtr faces_sheet(const Shape& body, const std::vector<std::string>& faces);
 
 } // namespace mitcad::geometry

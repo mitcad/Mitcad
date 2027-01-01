@@ -473,6 +473,15 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
   // selection stays in the Constraints menu, the sketch's context menu and
   // the degrees of freedom badge.
   layout->addWidget(m_status);
+  // The two selected points' Distance (mitcad#8214) in the empty status
+  // line's place (placePair), above the solve's notices: with nothing to
+  // say there the rows below stay where they are.
+  m_pair = new QLabel;
+  m_pair->setObjectName(QStringLiteral("palettePair"));
+  m_pair->setWordWrap(true);
+  m_pair->setTextFormat(Qt::RichText);
+  m_pair->hide();
+  layout->addWidget(m_pair);
   m_solve = new QLabel;
   m_solve->setObjectName(QStringLiteral("paletteSolveNotices"));
   m_solve->setWordWrap(true);
@@ -847,7 +856,7 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
                          tr("Rest the pointer on a line to continue it along its slope beyond its ends"));
   oneRow(snapLayout, {m_grid, m_extensions});
   // Points acquired by resting the pointer on them (mitcad#4282, GitHub
-  // mitcad/Mitcad#1438), off by default and kept per user; the midpoints of
+  // mitcad/Mitcad#1438), on by default and kept per user; the midpoints of
   // lines and arcs too (mitcad#5755).
   m_alignment = checkIn(snapLayout, tr("Point Alignment"), QStringLiteral("paletteAlignment"),
                         tr("Rest the pointer on a point or a line's or arc's midpoint to follow it horizontally or "
@@ -1996,6 +2005,7 @@ void SketchPalette::refresh() {
   // still reads every state. The label stays in the layout, empty (the
   // palette keeps its height at its size hint itself: minimumSizeHint).
   m_status->setText(conflicting || !model.error.isEmpty() ? status : QString());
+  placePair(); // beside a status or in its empty place (mitcad#8214)
   // What the label shows, for UI tests (mitcad#5724: none while the badge
   // says the degrees of freedom).
   const QString statusLine = m_status->text().isEmpty() ? QStringLiteral("none") : m_status->text();
@@ -2141,6 +2151,28 @@ void SketchPalette::refresh() {
   refreshFlip();
   // Undo may have taken the tool's entities back.
   refreshAuto();
+}
+
+void SketchPalette::showPair(const QString& row, bool waiting) {
+  if (row != m_pair->text()) {
+    m_pair->setText(row);
+    placePair();
+  }
+  if (waiting) {
+    return; // the row's room alone: logged once the answer is there
+  }
+  const QString line = row.isEmpty() ? QStringLiteral("none") : QTextDocumentFragment::fromHtml(row).toPlainText();
+  if (line != m_loggedPair) {
+    m_loggedPair = line;
+    qDebug().noquote() << QStringLiteral("Sketch Palette pair: %1").arg(line);
+  }
+}
+
+void SketchPalette::placePair() {
+  const bool shown = !m_pair->text().isEmpty();
+  // The status first: both at once would make the palette a line higher.
+  m_status->setVisible(!shown || !m_status->text().isEmpty());
+  m_pair->setVisible(shown);
 }
 
 void SketchPalette::refreshConstruction() {

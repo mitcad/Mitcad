@@ -164,6 +164,7 @@ fn worked_in(drawing: &Drawing, sheet: &DrawingSheet, page: &InstructionPage, id
         || !view.local_sections.is_empty()
         || !sheet.links.is_empty()
         || !sheet.inspection.is_empty()
+        || !sheet.parameter_tables.is_empty()
         || drawing
             .views_from(id)
             .into_iter()
@@ -180,6 +181,7 @@ fn has_own(drawing: &Drawing, si: usize, page: &InstructionPage) -> bool {
         || !sheet.drawn_annotations.is_empty()
         || !sheet.links.is_empty()
         || !sheet.inspection.is_empty()
+        || !sheet.parameter_tables.is_empty()
         || drawing.paper(si).is_some_and(|paper| !paper.is_empty())
         || sheet
             .views

@@ -53,15 +53,19 @@
 #include <gp_Vec.hxx>
 #include <gp_Vec2d.hxx>
 
+#include "bend_reach.hpp"
 #include "exact_pipe_sides.hpp"
 #include "history.hpp"
 #include "leaning_sheet.hpp"
 #include "loft_corners.hpp"
 #include "loft_merge.hpp"
 #include "loft_skin.hpp"
+#include "mitcad/geometry/cancel.hpp"
+#include "mitcad/geometry/user_error.hpp"
 #include "spine.hpp"
 #include "sweep.hpp"
 #include "util.hpp"
+#include "varied_folds.hpp"
 
 namespace mitcad::geometry {
 namespace {
@@ -569,6 +573,21 @@ TopoDS_Shape pipe_of(const ChainWire& chain, const TopoDS_Wire& part, const Path
   return pipe.Shape();
 }
 
+// (mitcad#8093) Where an open chain that lies at arc length `at` of `swept`, a
+// part of the path, turns back in one of its bends as pipe_of moves it. None
+// along a lone helix, whose axis turns the chain instead.
+std::optional<detail::BendFold> curves_fold(const ChainWire& chain, const detail::Spine& swept, double at,
+                                            const gp_Pln& plane, const Path& path) {
+  if (!swept.plane_normal() && detail::perpendicular_mode(swept, path).kind == detail::PipeMode::Kind::Binormal) {
+    return std::nullopt;
+  }
+  std::vector<TopoDS_Edge> edges;
+  for (const auto& named : chain.edges) {
+    edges.push_back(named.first);
+  }
+  return detail::fold_of_curves(swept, at, edges, detail::normal_of_curves(edges, plane, swept.tangent(at)));
+}
+
 } // namespace
 
 ShapePtr open_faces(const Shape& shape, const std::string& feature, const std::vector<std::string>& roles) {
@@ -746,40 +765,70 @@ ShapePtr sweep_sheet(const std::string& feature, const std::vector<Path>& chains
   if (binormal && orientation == SweepOrientation::Parallel) {
     throw std::invalid_argument("unsupported: a fixed binormal with parallel orientation");
   }
-  return detail::run("surface sweep", [&] {
-    const detail::Spine spine(detail::path_wire(path));
-    const double length = spine.length();
-    SheetParts parts;
-    for (const Path& chain : chains) {
-      const ChainWire wire = chain_wire(chain);
-      // Where the path meets the curves' plane, nearest their start.
-      const BRepAdaptor_Curve first(wire.edges.front().first);
-      const double at = spine.locate(plane, first.Value(first.FirstParameter()));
-      // On a closed path either way may run on over the path's start
-      // (`to` past the length, `from` negative; mitcad#7001).
-      const double after = spine.closed() ? length : length - at;
-      const double before = spine.closed() ? length : at;
-      const double to = at + extent1 * after;
-      const double from = at - extent2 * before;
-      // The whole swept part, its joint at the curves too (a corner there
-      // would turn the walls either way of the curves apart).
-      if (binormal && to - from > 1.0e-9) {
+  // (mitcad#8093) Where open curves that keep their angle to the path turn back
+  // in one of its bends: a sheet that is not sound is refused with that bend,
+  // and a sound one says so.
+  std::optional<detail::BendFold> fold;
+  const auto built = [&] {
+    return detail::run("surface sweep", [&] {
+      const detail::Spine spine(detail::path_wire(path));
+      const double length = spine.length();
+      SheetParts parts;
+      for (const Path& chain : chains) {
+        const ChainWire wire = chain_wire(chain);
+        // Where the path meets the curves' plane, nearest their start.
+        const BRepAdaptor_Curve first(wire.edges.front().first);
+        const double at = spine.locate(plane, first.Value(first.FirstParameter()));
+        // On a closed path either way may run on over the path's start
+        // (`to` past the length, `from` negative; mitcad#7001).
+        const double after = spine.closed() ? length : length - at;
+        const double before = spine.closed() ? length : at;
+        const double to = at + extent1 * after;
+        const double from = at - extent2 * before;
         const double back = spine.closed() && to > length ? length : 0.0;
-        detail::require_binormal_frames(spine.part(from - back, to - back), *binormal);
+        // The whole swept part, its joint at the curves too (a corner there
+        // would turn the walls either way of the curves apart).
+        if (binormal && to - from > 1.0e-9) {
+          detail::require_binormal_frames(spine.part(from - back, to - back), *binormal);
+        }
+        if (!binormal && orientation == SweepOrientation::Perpendicular && to - from > 1.0e-9 &&
+            !BRep_Tool::IsClosed(wire.wire)) {
+          const detail::Spine swept(to - from >= length ? spine.wire() : spine.part(from - back, to - back));
+          const double place = to - from >= length ? at : at - from;
+          if (const std::optional<detail::BendFold> found = curves_fold(wire, swept, place, plane, path)) {
+            detail::note_fold(fold, *found);
+          }
+        }
+        // The path from the curves on, and back from them reversed; each
+        // pipe shell starts at the curves.
+        if (to - at > 1.0e-9) {
+          const TopoDS_Wire ahead = spine.part(at, to);
+          parts.add(pipe_of(wire, ahead, path, orientation, binormal, parts, feature));
+        }
+        if (at - from > 1.0e-9) {
+          const TopoDS_Wire behind = TopoDS::Wire(spine.part(from, at).Reversed());
+          parts.add(pipe_of(wire, behind, path, orientation, binormal, parts, feature));
+        }
       }
-      // The path from the curves on, and back from them reversed; each
-      // pipe shell starts at the curves.
-      if (to - at > 1.0e-9) {
-        const TopoDS_Wire ahead = spine.part(at, to);
-        parts.add(pipe_of(wire, ahead, path, orientation, binormal, parts, feature));
-      }
-      if (at - from > 1.0e-9) {
-        const TopoDS_Wire behind = TopoDS::Wire(spine.part(from, at).Reversed());
-        parts.add(pipe_of(wire, behind, path, orientation, binormal, parts, feature));
-      }
+      return parts.shape("surface sweep");
+    });
+  };
+  ShapePtr sheet;
+  try {
+    sheet = built();
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const std::runtime_error& error) {
+    const std::string text = error.what();
+    if (!fold || text.find("out of memory") != std::string::npos) {
+      throw;
     }
-    return parts.shape("surface sweep");
-  });
+    throw std::runtime_error(detail::fold_refusal("the sweep", "the profile", *fold, error_message(text)));
+  }
+  if (fold) {
+    detail::note_folded(*sheet, "the sweep", "the profile", *fold);
+  }
+  return sheet;
 }
 
 ShapePtr sweep_sheet(const SweepSpec& spec, const std::vector<Path>& chains) {

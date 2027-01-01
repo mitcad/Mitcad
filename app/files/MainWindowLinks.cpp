@@ -6,7 +6,9 @@
 // every linked design's (Update All Links), each one undo step; what
 // reading the linked files on opening did goes to the message band; and a
 // linked file that changes on disk, or is saved in another tab, is offered
-// in the band as "<file> changed" with Update. Nothing updates on its own.
+// in the band as "<file> changed" with Update, several in one message with
+// Update All Links, and marked in the Browser until it is taken
+// (mitcad#8096). Nothing updates on its own.
 #include "../MainWindow.hpp"
 
 #include <algorithm>
@@ -31,6 +33,7 @@
 #include <QtLogging>
 
 #include "../WindowManager.hpp"
+#include "../browser/BrowserController.hpp"
 #include "../drawings/DrawingWorkspace.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Diagnostics.hpp"
@@ -39,6 +42,7 @@
 #include "../framework/Json.hpp"
 #include "../framework/MessageBand.hpp"
 #include "BoardInsert.hpp"
+#include "ChangedLinks.hpp"
 #include "FileDialogs.hpp"
 #include "LinkLines.hpp"
 #include "LinkWatcher.hpp"
@@ -156,7 +160,7 @@ void MainWindow::showLinkedStatus(const QString& message, const QString& compone
 
 void MainWindow::showLinkedActions(const QString& message, const QString& path, const QString& owner,
                                    const QString& target, const QString& refused) {
-  const QString file = linkedFilePath(m_filePath, path);
+  const QString file = linkedFilePath(editedDesignFile(), path);
   // The component Edit in Place starts with: the one inside the linked
   // design when it is known (mitcad#3894), else the linked design.
   const QString edited = target.isEmpty() ? owner : target;
@@ -164,12 +168,11 @@ void MainWindow::showLinkedActions(const QString& message, const QString& path, 
   // docs/ui-conventions.md "The message band": the one notice with two
   // buttons) where it is available for the owner, as the context menus
   // offer it: a linked design, not a library part, readable, the window not
-  // read-only, no Edit in Place under way.
+  // read-only.
   const auto available = [this](const QString& uid) {
-    return !m_inPlaceHolder &&
-           linkedSourceCommands(m_snapshot, uid, windowReadOnly(), [this](const QString& link) {
-             return linkWithoutAccess(link);
-           }).editInPlace;
+    return linkedSourceCommands(m_snapshot, uid, windowReadOnly(), [this](const QString& link) {
+      return linkWithoutAccess(link);
+    }).editInPlace;
   };
   MessageButton edit;
   if (!owner.isEmpty() && available(owner)) {
@@ -214,7 +217,7 @@ void MainWindow::openLinkedDesign(const QString& component) {
     const QString link = owner != nullptr ? owner->link : QString();
     // A file that is not there, or that has no folder to be found from, is
     // said by openLinkedFile.
-    if (!link.isEmpty() && QFileInfo::exists(linkedFilePath(m_filePath, link))) {
+    if (!link.isEmpty() && QFileInfo::exists(linkedFilePath(editedDesignFile(), link))) {
       if (const QString file = owningDesignFile(component, link, true); !file.isEmpty()) {
         openLinkedFile(file);
       }
@@ -329,7 +332,7 @@ void MainWindow::openLibrarySource(const QString& source) {
 void MainWindow::openLinkedFile(const QString& path) { openLinkedWindow(path); }
 
 MainWindow* MainWindow::openLinkedWindow(const QString& path) {
-  const QString file = linkedFilePath(m_filePath, path);
+  const QString file = linkedFilePath(editedDesignFile(), path);
   if (file.isEmpty()) {
     showWarning(tr("%1 cannot be opened: this design is not saved yet, so its link has no folder.").arg(path));
     return nullptr;
@@ -376,7 +379,7 @@ void MainWindow::updateLink(const QString& component) {
     return;
   }
   QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("update_link")},
-                      {QStringLiteral("base"), QFileInfo(m_filePath).absolutePath()}};
+                      {QStringLiteral("base"), QFileInfo(editedDesignFile()).absolutePath()}};
   if (!component.isEmpty()) {
     command.insert(QStringLiteral("component"), component);
   }
@@ -395,7 +398,7 @@ void MainWindow::useSourceName(const QString& component) {
   QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("use_source_name")},
                       {QStringLiteral("component"), component}};
   if (!m_filePath.isEmpty()) {
-    command.insert(QStringLiteral("base"), QFileInfo(m_filePath).absolutePath());
+    command.insert(QStringLiteral("base"), QFileInfo(editedDesignFile()).absolutePath());
   }
   QJsonObject result;
   if (!runModelCommand(command, &result)) {
@@ -609,7 +612,7 @@ void MainWindow::chooseLinkedParts(const QString& component) {
     showError(changeBlockedReason());
     return;
   }
-  const QString base = m_filePath.isEmpty() ? QString() : QFileInfo(m_filePath).absolutePath();
+  const QString base = m_filePath.isEmpty() ? QString() : QFileInfo(editedDesignFile()).absolutePath();
   QJsonObject request{{QStringLiteral("query"), QStringLiteral("link_parts")},
                       {QStringLiteral("component"), component}};
   if (!base.isEmpty()) {
@@ -671,6 +674,83 @@ void MainWindow::noteLinkMessages(const QString& command, const QJsonObject& res
   }
 }
 
+QVector<ChangedLink> MainWindow::changedLinks() const {
+  QVector<ChangedLink> links;
+  // A MitCad Cloud file the user cannot read is shown as saved
+  // (mitcad#1957): nothing to update.
+  for (ChangedLink link : m_linkStates.changed) {
+    link.files.removeIf([this](const QString& file) { return linkWithoutAccess(file); });
+    if (link.files.isEmpty() || linkWithoutAccess(link.path)) {
+      continue;
+    }
+    link.file = link.files.first();
+    links.append(std::move(link));
+  }
+  return links;
+}
+
+bool MainWindow::markChangedLinks(bool readFiles) {
+  const bool linked =
+      std::any_of(m_snapshot.components.cbegin(), m_snapshot.components.cend(),
+                  [](const DocumentSnapshot::Component& c) { return c.linked && !c.library; });
+  if (!linked || m_filePath.isEmpty()) {
+    m_linkStates = LinkStates();
+  } else {
+    QJsonObject query{{QStringLiteral("query"), QStringLiteral("links")},
+                      {QStringLiteral("base"), QFileInfo(editedDesignFile()).absolutePath()}};
+    // The files are read when the links are others than those the last
+    // answer was of; what changes the files themselves is told by the
+    // watcher and by the other tabs.
+    if (!readFiles && !m_linkStates.revision.isEmpty()) {
+      query.insert(QStringLiteral("since"), m_linkStates.revision);
+    }
+    try {
+      const QJsonObject answer = queryObject(query);
+      if (!answer.value(QStringLiteral("same")).toBool()) {
+        m_linkStates = linkStates(answer);
+        m_linkStates.milestones = milestonesOfLinks(m_linkStates.taken);
+      }
+    } catch (const std::exception& e) {
+      qWarning().noquote() << QStringLiteral("Linked files not checked: %1").arg(logname::text(errorText(e)));
+      return false;
+    }
+  }
+  QHash<QString, ChangedLink> changed;
+  for (const ChangedLink& link : changedLinks()) {
+    changed.insert(link.component, link);
+  }
+  bool differs = false;
+  for (DocumentSnapshot::Component& component : m_snapshot.components) {
+    if (const QString milestone = m_linkStates.milestones.value(component.uid); component.milestone != milestone) {
+      component.milestone = milestone; // mitcad#8118
+      differs = true;
+      m_snapshot.key += QByteArrayLiteral("\nmilestone ") + component.uid.toUtf8() + ' ' + milestone.toUtf8();
+    }
+    const ChangedLink link = changed.value(component.uid);
+    if (component.changedLinkFile == link.file && component.changedLinkIn == link.linkedIn) {
+      continue;
+    }
+    component.changedLinkFile = link.file;
+    component.changedLinkIn = link.linkedIn;
+    differs = true;
+    // The Browser is built again for it.
+    m_snapshot.key += QByteArrayLiteral("\nchanged ") + component.uid.toUtf8() + ' ' + link.file.toUtf8();
+  }
+  return differs;
+}
+
+void MainWindow::followChangedLinks() {
+  if (modelBusy()) {
+    whenIdle(this, [this] { followChangedLinks(); });
+    return;
+  }
+  if (markChangedLinks(true) && m_controller != nullptr) {
+    m_controller->refresh(m_snapshot);
+  }
+  // A file that changed may link others than before (mitcad#8206).
+  refreshLinkWatch();
+}
+
 void MainWindow::checkLinkedFiles(const QString& file) {
   if (m_filePath.isEmpty()) {
     return; // no folder: no link is followed
@@ -679,64 +759,72 @@ void MainWindow::checkLinkedFiles(const QString& file) {
     whenIdle(this, [this, file] { checkLinkedFiles(file); });
     return;
   }
-  const QString folder = QFileInfo(m_filePath).absolutePath();
-  QJsonObject answer;
-  try {
-    answer = queryObject({{QStringLiteral("query"), QStringLiteral("links")}, {QStringLiteral("base"), folder}});
-  } catch (const std::exception& e) {
-    qWarning().noquote() << QStringLiteral("Linked files not checked: %1").arg(logname::text(errorText(e)));
-    return;
-  }
-  // The changed files, each with the components that link it.
+  followChangedLinks();
+  // The changed files, each with the components that take it: those that link
+  // it, or whose design links it in turn, at any depth (mitcad#8206).
   QStringList changed;
   QHash<QString, QStringList> components;
-  for (const QJsonValue& value : answer.value(QStringLiteral("links")).toArray()) {
-    const QJsonObject link = value.toObject();
-    const QString linked = link.value(QStringLiteral("file")).toString();
-    if (!link.value(QStringLiteral("changed")).toBool() || linked.isEmpty()) {
-      continue;
+  bool told = file.isEmpty();
+  for (const ChangedLink& link : changedLinks()) {
+    if (!link.linkedIn.isEmpty()) {
+      continue; // the linked design it is in has its file
     }
-    if (!file.isEmpty() && !sameFile(linked, file)) {
-      continue;
+    for (const QString& newer : link.files) {
+      if (!components.contains(newer)) {
+        changed << newer;
+        told = told || sameFile(newer, file);
+      }
+      components[newer] << link.component;
     }
-    if (!components.contains(linked)) {
-      changed << linked;
-    }
-    components[linked] << link.value(QStringLiteral("component")).toString();
   }
-  for (const QString& linked : std::as_const(changed)) {
-    const QString name = fileName(linked);
-    const QString text = tr("%1 changed").arg(name);
-    // Said once: a save seen on disk and by its tab come together.
-    if (m_messages != nullptr) {
-      const MessageEntry* full = m_messages->log().full();
-      if (full != nullptr && full->text == text && !full->action.isEmpty()) {
-        continue;
-      }
-    }
-    const QStringList uids = components.value(linked);
-    qInfo().noquote() << QStringLiteral("Linked file changed: %1 (%2); Update offered")
-                             .arg(logname::file(name), uids.join(QStringLiteral(", ")));
-    showActionStatus(text, NoticeLevel::Information, tr("Update"), [this, uids, name] {
-      if (uids.size() == 1) {
-        updateLink(uids.first());
-        return;
-      }
-      // Several components link the file: one undo step for them all.
-      // Save As may have changed the links' base since this notice.
-      const QString base = QFileInfo(m_filePath).absolutePath();
-      QJsonArray commands;
-      for (const QString& uid : uids) {
-        commands.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("update_link")},
-                                    {QStringLiteral("component"), uid},
-                                    {QStringLiteral("base"), base}});
-      }
-      if (runNamedModelCommands(commands, tr("Update Link %1").arg(name))) {
-        qInfo().noquote() << QStringLiteral("Update Link %1: %2 components").arg(logname::file(name)).arg(uids.size());
-        showStatus(tr("Updated from %1").arg(name), NoticeLevel::Information);
-      }
-    });
+  if (changed.isEmpty() || !told) {
+    return;
   }
+  // Said once: a save seen on disk and by its tab come together.
+  const auto shown = [this](const QString& text) {
+    const MessageEntry* full = m_messages != nullptr ? m_messages->log().full() : nullptr;
+    return full != nullptr && full->text == text && !full->action.isEmpty();
+  };
+  // Several: one message for them all, as another one would take its place
+  // (mitcad#8096).
+  if (changed.size() > 1) {
+    const QStringList names = fileLabels(changed, QFileInfo(editedDesignFile()).absolutePath());
+    const QString text = tr("%n linked files changed: %1", nullptr, static_cast<int>(changed.size()))
+                             .arg(names.join(QStringLiteral(", ")));
+    if (!shown(text)) {
+      qInfo().noquote() << QStringLiteral("Linked files changed: %1; Update All Links offered")
+                               .arg(logname::text(names.join(QStringLiteral(", "))));
+      showActionStatus(text, NoticeLevel::Information, tr("Update All Links"), [this] { updateLink(QString()); });
+    }
+    return;
+  }
+  const QString name = fileName(changed.first());
+  const QString text = tr("%1 changed").arg(name);
+  if (shown(text)) {
+    return;
+  }
+  const QStringList uids = components.value(changed.first());
+  qInfo().noquote() << QStringLiteral("Linked file changed: %1 (%2); Update offered")
+                           .arg(logname::file(name), uids.join(QStringLiteral(", ")));
+  showActionStatus(text, NoticeLevel::Information, tr("Update"), [this, uids, name] {
+    if (uids.size() == 1) {
+      updateLink(uids.first());
+      return;
+    }
+    // Several components link the file: one undo step for them all.
+    // Save As may have changed the links' base since this notice.
+    const QString base = QFileInfo(editedDesignFile()).absolutePath();
+    QJsonArray commands;
+    for (const QString& uid : uids) {
+      commands.append(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("update_link")},
+                                  {QStringLiteral("component"), uid},
+                                  {QStringLiteral("base"), base}});
+    }
+    if (runNamedModelCommands(commands, tr("Update Link %1").arg(name))) {
+      qInfo().noquote() << QStringLiteral("Update Link %1: %2 components").arg(logname::file(name)).arg(uids.size());
+      showStatus(tr("Updated from %1").arg(name), NoticeLevel::Information);
+    }
+  });
 }
 
 void MainWindow::linkedDesignSaved(const QString& path) {
@@ -769,12 +857,15 @@ void MainWindow::refreshLinkWatch() {
   QStringList files;
   for (const DocumentSnapshot::Component& c : std::as_const(m_snapshot.components)) {
     if (c.linked && !c.library) {
-      const QString file = linkedFilePath(m_filePath, c.link);
+      const QString file = linkedFilePath(editedDesignFile(), c.link);
       if (!file.isEmpty()) {
         files << file;
       }
     }
   }
+  // Those the linked designs link in turn, at any depth: their components'
+  // rows are marked (mitcad#8096), and Update takes them (mitcad#8206).
+  files << m_linkStates.nestedFiles;
   if (files.isEmpty() && m_linkWatcher == nullptr) {
     return;
   }
@@ -785,7 +876,10 @@ void MainWindow::refreshLinkWatch() {
       checkLinkedFiles(file);
       refreshLinkedDrawing();
     });
-    connect(m_linkWatcher, &LinkWatcher::removed, this, [this] { followMissingLinks(); });
+    connect(m_linkWatcher, &LinkWatcher::removed, this, [this] {
+      followMissingLinks();
+      followChangedLinks();
+    });
   }
   m_linkWatcher->setFiles(files);
 }

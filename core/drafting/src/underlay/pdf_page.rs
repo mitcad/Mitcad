@@ -1365,6 +1365,10 @@ impl Run<'_> {
         let mut glyph_rings: Vec<Ring> = Vec::new();
         let mut gathered: Option<Gathered> = None;
         let mut shown_text = String::new();
+        // The paths its letters are drawn with, and whether the file names
+        // every letter drawn (mitcad#8119).
+        let first_path = self.out.len() as u32;
+        let mut unnamed = false;
         for item in items {
             match item {
                 Obj::Num(adjust) => {
@@ -1379,6 +1383,13 @@ impl Run<'_> {
                         && let Some(g) = gathered.take()
                     {
                         self.gathered(g, &font, state, layer);
+                    }
+                    // A gap as wide as a space or more, for one.
+                    if outlined && !vertical && *adjust <= -180.0 && !shown_text.is_empty() {
+                        let spaces = (-adjust / 278.0).round().clamp(1.0, 64.0) as usize;
+                        if spaces > 1 || !shown_text.ends_with(' ') {
+                            shown_text.push_str(&" ".repeat(spaces));
+                        }
                     }
                 }
                 Obj::Str(bytes) => {
@@ -1398,6 +1409,7 @@ impl Run<'_> {
                                 ..
                             } = &font.kind
                             {
+                                unnamed |= chars.is_none();
                                 if let Some(proc) = font.type3_proc(code)
                                     && depth < MAX_FORMS
                                     && let Obj::Stream(d, raw) = self.file.resolve(&proc)
@@ -1413,6 +1425,7 @@ impl Run<'_> {
                                 let scale = (trm[0] * trm[3] - trm[1] * trm[2]).abs().sqrt();
                                 let tolerance = FLATNESS / MM_PER_POINT / scale.max(1e-12);
                                 if let Some(rings) = font.glyph(code, tolerance) {
+                                    unnamed |= chars.is_none() && !rings.is_empty();
                                     let shift = if vertical {
                                         let [_, vx, vy] = font.vertical_metrics(code);
                                         [-vx, -vy]
@@ -1504,7 +1517,7 @@ impl Run<'_> {
             }
         }
         // The insertion point of a text drawn as outlines.
-        if outlined && !shown_text.trim().is_empty() {
+        if outlined && (unnamed || !shown_text.trim().is_empty()) {
             let base = concat(
                 &[1.0, 0.0, 0.0, 1.0, 0.0, state.rise],
                 &concat(&start_tm, &state.ctm),
@@ -1517,6 +1530,8 @@ impl Run<'_> {
             let end = apply(&end_base, [0.0, 0.0]);
             let up = apply(&base, [0.0, size]);
             let color = if fills { state.fill } else { state.stroke };
+            let before = self.runs.len();
+            let end_path = self.out.len() as u32;
             self.add_text(
                 at,
                 end,
@@ -1528,6 +1543,10 @@ impl Run<'_> {
                 &state.clip,
                 layer,
             );
+            if let Some(run) = self.runs.get_mut(before) {
+                run.glyphs = Some([first_path, end_path]);
+                run.unnamed = unnamed;
+            }
         }
     }
 
@@ -1589,6 +1608,8 @@ impl Run<'_> {
             cap: font.cap,
             color,
             outlined,
+            glyphs: None,
+            unnamed: false,
             clip: self.clip_mm(clip),
         });
     }

@@ -5,7 +5,8 @@
 // face's, has a texture is drawn with its base colour image, as the
 // rendered view lays it (docs/rendering.md, Materials): along each face's
 // grain (render/GrainProjection.hpp; each placed body from its own part
-// of the images, its grain offset, mitcad#2605), in the body's own coordinates by
+// of the images, its grain offset, mitcad#2605), around an axis
+// (render/RingProjection.hpp, mitcad#8222), in the body's own coordinates by
 // planar or box projection, one repeat its size in mm, turned by its
 // rotation. The image is lit as the body's colour is (OCCT's shading
 // multiplies the lit white by the texture), mipmapped and repeated; the
@@ -44,6 +45,7 @@
 #include <Graphic3d_Texture2D.hxx>
 #include <Graphic3d_TextureParams.hxx>
 #include <Image_PixMap.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <Poly_Triangulation.hxx>
 #include <Prs3d_Drawer.hxx>
 #include <Prs3d_LineAspect.hxx>
@@ -53,8 +55,10 @@
 #include <Quantity_Color.hxx>
 #include <StdPrs_ShadedShape.hxx>
 #include <StdPrs_ToolTriangulatedShape.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Face.hxx>
@@ -62,9 +66,11 @@
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
 
 #include "mitcad/io/apex_mesh.hpp"
 #include "render/GrainProjection.hpp"
+#include "render/RingProjection.hpp"
 #include "view/MeshShading.hpp"
 #include "view/ViewEdges.hpp"
 
@@ -75,7 +81,7 @@ namespace mitcad {
 constexpr int kViewTextureMax = 2048;
 
 // How a texture lies on the faces (the appearance's projection).
-enum class ViewProjection { Box, Planar, Grain };
+enum class ViewProjection { Box, Planar, Grain, Rings };
 
 // The look of a group of a body's faces in the shaded view: its colour,
 // and its texture when it has one (null: the colour only) with the size of
@@ -90,6 +96,8 @@ struct ViewLook {
   // The colour the texture is lit as (mitcad#3712: the appearance's
   // tint, which multiplies the image); white: the image as it is.
   Quantity_Color tint = Quantity_Color(Quantity_NOC_WHITE);
+  // How see-through it is, 0 (opaque) to 1 (mitcad#8199).
+  double transparency = 0.0;
 };
 
 // The texture of an image file for the view, made once per file (bodies
@@ -141,7 +149,7 @@ inline occ::handle<Graphic3d_Texture2D> viewTexture(const QString& file) {
 // copy (mitcad#2852): its faces drawn from their copies, null for others.
 // `grainAlong` is the way the body's own grain runs (a Build panel's set
 // Grain, mitcad#2604; render::GrainDirection), none for the faces' longest
-// sides.
+// sides; the axis of images laid around one too, none for Z (mitcad#8222).
 class TexturedBody : public FineEdges<AIS_Shape> {
 public:
   TexturedBody(std::vector<ViewLook> looks, std::unordered_map<const TopoDS_TShape*, std::size_t> faceLook,
@@ -170,6 +178,8 @@ public:
     const ViewLook& drawn = m_looks.at(look);
     return drawn.texture.IsNull() ? drawn.color : drawn.tint;
   }
+  // How see-through a look's faces are drawn (mitcad#8199).
+  double transparency(std::size_t look) const { return m_looks.at(look).transparency; }
 
   // How many of its face groups are drawn textured (for the log).
   std::size_t texturedLooks() const {
@@ -202,9 +212,10 @@ protected:
     builder.MakeCompound(closed);
     builder.MakeCompound(opened);
     StdPrs_ShadedShape::ExploreSolids(shape, builder, closed, opened, true);
+    const FaceRings rings = faceRings(shape);
     for (const auto& [part, isClosed] : {std::pair<const TopoDS_Compound*, bool>{&closed, true}, {&opened, false}}) {
       for (std::size_t look = 0; look < m_looks.size(); ++look) {
-        addTriangles(presentation, drawer, *part, look, isClosed);
+        addTriangles(presentation, drawer, *part, look, isClosed, rings);
       }
     }
     if (drawer->FaceBoundaryDraw()) {
@@ -246,11 +257,143 @@ private:
     return found == m_faceLook.end() || found->second >= m_looks.size() ? 0 : found->second;
   }
 
-  // The triangles of the faces of `part` with the look `index`, in its
-  // colour and texture.
-  void addTriangles(const occ::handle<Prs3d_Presentation>& presentation, const occ::handle<Prs3d_Drawer>& drawer,
-                    const TopoDS_Compound& part, std::size_t index, bool isClosed) const {
+  // Whether a look's image is laid around an axis.
+  static bool ringed(const ViewLook& look) {
+    return !look.texture.IsNull() && look.projection == ViewProjection::Rings;
+  }
+
+  // Where an image around an axis lies on each face of the shape
+  // (mitcad#8222), all of them looked at together: a flat end takes the
+  // middle of the round face beside it. Empty when no look has one.
+  struct FaceRings {
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
+    std::vector<render::RingFace> rings;
+  };
+  FaceRings faceRings(const TopoDS_Shape& shape) const {
+    FaceRings result;
+    if (std::none_of(m_looks.begin(), m_looks.end(), ringed)) {
+      return result;
+    }
+    TopExp::MapShapes(shape, TopAbs_FACE, result.faces);
+    std::vector<std::vector<render::RingTriangle>> triangles;
+    for (int i = 1; i <= result.faces.Extent(); ++i) {
+      triangles.emplace_back();
+      const TopoDS_Face face = drawnFace(TopoDS::Face(result.faces.FindKey(i)));
+      TopLoc_Location location;
+      const occ::handle<Poly_Triangulation> mesh = BRep_Tool::Triangulation(face, location);
+      if (mesh.IsNull() || !mesh->HasGeometry()) {
+        continue;
+      }
+      for (int t = 1; t <= mesh->NbTriangles(); ++t) {
+        const std::array<int, 3> nodes = outwardNodes(*mesh, t, face.Orientation() == TopAbs_REVERSED);
+        render::RingTriangle corners;
+        for (std::size_t c = 0; c < 3; ++c) {
+          const gp_Pnt p = mesh->Node(nodes[c]).Transformed(location.Transformation());
+          corners[c] = {p.X(), p.Y(), p.Z()};
+        }
+        triangles.back().push_back(corners);
+      }
+    }
+    result.rings = render::ringFaces(triangles, m_grainAlong);
+    return result;
+  }
+
+  // A triangle's nodes, counter-clockwise seen from outside.
+  static std::array<int, 3> outwardNodes(const Poly_Triangulation& mesh, int triangle, bool reversed) {
+    int a = 0;
+    int b = 0;
+    int c = 0;
+    mesh.Triangle(triangle).Get(a, b, c);
+    if (reversed) {
+      std::swap(b, c);
+    }
+    return {a, b, c};
+  }
+
+  // The triangles of the faces of `part` with the look `index`, whose image
+  // lies around an axis: each split where the rings need it, with corners of
+  // its own (render/RingProjection.hpp). Null without any.
+  occ::handle<Graphic3d_ArrayOfTriangles> ringTriangles(const TopoDS_Compound& part, std::size_t index,
+                                                        const FaceRings& rings) const {
+    struct Corner {
+      gp_Pnt point;
+      gp_Dir normal;
+      gp_Pnt2d texel;
+    };
     const ViewLook& look = m_looks[index];
+    const std::array<double, 2> size{look.width, look.height};
+    const double cosine = std::cos(look.rotation);
+    const double sine = std::sin(look.rotation);
+    std::vector<Corner> drawn;
+    for (TopExp_Explorer it(part, TopAbs_FACE); it.More(); it.Next()) {
+      const TopoDS_Face& source = TopoDS::Face(it.Current());
+      const int known = rings.faces.FindIndex(source);
+      const TopoDS_Face face = drawnFace(source);
+      TopLoc_Location location;
+      const occ::handle<Poly_Triangulation> mesh = BRep_Tool::Triangulation(face, location);
+      if (lookOf(source) != index || known < 1 || mesh.IsNull() || !mesh->HasGeometry()) {
+        continue;
+      }
+      const render::RingFace& ring = rings.rings[static_cast<std::size_t>(known - 1)];
+      const gp_Trsf& trsf = location.Transformation();
+      const bool mirrored = trsf.VectorialPart().Determinant() < 0.0;
+      const bool reversed = face.Orientation() == TopAbs_REVERSED;
+      // The normals as addTriangles takes them.
+      io::set_apex_normals(face, mesh);
+      StdPrs_ToolTriangulatedShape::ComputeNormals(face, mesh);
+      for (int t = 1; t <= mesh->NbTriangles(); ++t) {
+        const std::array<int, 3> nodes = outwardNodes(*mesh, t, reversed);
+        render::RingTriangle corners;
+        std::array<gp_Vec, 3> normals;
+        for (std::size_t c = 0; c < 3; ++c) {
+          const gp_Pnt p = mesh->Node(nodes[c]).Transformed(trsf);
+          corners[c] = {p.X(), p.Y(), p.Z()};
+          gp_Dir normal = mesh->Normal(nodes[c]);
+          if (reversed != mirrored) {
+            normal.Reverse();
+          }
+          normal.Transform(trsf);
+          normals[c] = gp_Vec(normal);
+        }
+        for (const render::RingPiece& piece : ring.split(corners, size)) {
+          for (std::size_t c = 0; c < 3; ++c) {
+            const std::array<double, 3>& w = piece.weights[c];
+            gp_Pnt point(0.0, 0.0, 0.0);
+            gp_Vec normal(0.0, 0.0, 0.0);
+            for (std::size_t k = 0; k < 3; ++k) {
+              point.Translate(gp_Vec(corners[k][0], corners[k][1], corners[k][2]) * w[k]);
+              normal += normals[k] * w[k];
+            }
+            const double a = piece.points[c].at[0];
+            const double b = piece.points[c].at[1];
+            drawn.push_back({point, normal.Magnitude() > 1e-9 ? gp_Dir(normal) : gp_Dir(normals[0]),
+                             gp_Pnt2d((a * cosine + b * sine) / look.width, (-a * sine + b * cosine) / look.height)});
+          }
+        }
+      }
+    }
+    if (drawn.empty()) {
+      return {};
+    }
+    occ::handle<Graphic3d_ArrayOfTriangles> array =
+        new Graphic3d_ArrayOfTriangles(static_cast<int>(drawn.size()), 0, true, false, true);
+    for (const Corner& corner : drawn) {
+      array->AddVertex(corner.point, corner.normal, corner.texel);
+    }
+    return array;
+  }
+
+  // The triangles of the faces of `part` with the look `index`, in its
+  // colour and texture; `rings` is faceRings' of the shape.
+  void addTriangles(const occ::handle<Prs3d_Presentation>& presentation, const occ::handle<Prs3d_Drawer>& drawer,
+                    const TopoDS_Compound& part, std::size_t index, bool isClosed, const FaceRings& rings) const {
+    const ViewLook& look = m_looks[index];
+    if (ringed(look)) {
+      if (const occ::handle<Graphic3d_ArrayOfTriangles> split = ringTriangles(part, index, rings); !split.IsNull()) {
+        addGroup(presentation, drawer, look, split, isClosed);
+      }
+      return;
+    }
     const bool textured = !look.texture.IsNull();
     int nodes = 0;
     int triangles = 0;
@@ -366,6 +509,14 @@ private:
         array->AddEdges(first + a, first + b, first + c);
       }
     }
+    addGroup(presentation, drawer, look, array, isClosed);
+  }
+
+  // A look's triangles as a group of the presentation, lit in its colour or
+  // its texture's tint.
+  static void addGroup(const occ::handle<Prs3d_Presentation>& presentation, const occ::handle<Prs3d_Drawer>& drawer,
+                       const ViewLook& look, const occ::handle<Graphic3d_ArrayOfTriangles>& array, bool isClosed) {
+    const bool textured = !look.texture.IsNull();
     occ::handle<Graphic3d_AspectFillArea3d> aspect = new Graphic3d_AspectFillArea3d();
     *aspect = *drawer->ShadingAspect()->Aspect();
     // A texture is lit as a body of its tint (white without one,
@@ -375,9 +526,11 @@ private:
     aspect->SetInteriorColor(color);
     Graphic3d_MaterialAspect front = aspect->FrontMaterial();
     front.SetColor(color);
+    front.SetTransparency(static_cast<float>(look.transparency));
     aspect->SetFrontMaterial(front);
     Graphic3d_MaterialAspect back = aspect->BackMaterial();
     back.SetColor(color);
+    back.SetTransparency(static_cast<float>(look.transparency));
     aspect->SetBackMaterial(back);
     if (textured) {
       aspect->SetTextureMap(look.texture);

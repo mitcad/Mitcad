@@ -15,7 +15,7 @@
 # places it there from the projection cache in one undo step; Projected
 # View shows the right view kept in line with its parent, worked out in a
 # job once the pointer rests; Detail View at 5:1 shows the detail where it
-# goes and Esc places nothing. Then, started with Preview drawing views
+# goes and Esc places nothing; Esc stops Projected View's job. Then, started with Preview drawing views
 # while placing off in the settings (as saved before a restart),
 # tools/ui-scripts/drawing-view-preview-5931-off.mitcad-ui: nothing is
 # asked for a preview, the detail shows its quick box, the views are placed

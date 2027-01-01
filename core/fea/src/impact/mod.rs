@@ -21,15 +21,16 @@
 //! - `results.rs`: the results and their moments;
 //! - `estimate.rs`: how long to solve for, and how long that takes.
 //!
-//! **Where it comes from.** Our own code, written from the papers the
-//! modules name and from the description of the same method in FieldCraft's
-//! manual (<https://github.com/tangency-labs/fieldcraft>, MIT OR Apache-2.0,
-//! docs/manual/structural/explicit-dynamics.md and contact.md at commit
-//! `d324cb60`), whose way of choosing the contact's stiffness from the
-//! masses and the step it follows. Its solver was not taken: it stands on a
-//! model, materials and results of its own beside ours, stops at flat walls
-//! only and has no ball. This one reads the study's mesh, materials,
-//! supports and contacts, and its results are the study's own kind.
+//! **The contact's stiffness** follows from the masses and the step: a node
+//! is pushed out with at most a fixed share of its mass over the step
+//! squared for each unit of its depth, so that contact never shortens the
+//! step (`contact.rs`).
+//!
+//! **Why a solver in this crate.** An existing one with the same method was
+//! not taken: it stands on a model, materials and results of its own beside
+//! ours, stops at flat walls only and has no ball. This one reads the
+//! study's mesh, materials, supports and contacts, and its results are the
+//! study's own kind. The modules name the papers behind their parts.
 //!
 //! **What it does not do:** beams and shells, bolts, a body against itself,
 //! the air in between, heat, cracks finer than an element, and materials

@@ -2,7 +2,8 @@
 # 7902-spindle-cut-through-its-axis (mitcad#7902): the body of
 # 4316-shell-rounded-outside-whole-mirrored-body with its spindle, sharp, 4 out and in. The
 # bottom's plane has the spindle's axis in it: port patch 7902 takes that section from the
-# spindle's meridian. The volume with more digits, and the widest edge and vertex.
+# spindle's meridian. The volume with more digits, and the widest edge and vertex: 8.7 and
+# 1.2 without port patch 7991, under 0.0001 with it.
 pload MODELING
 set R 32.0
 set W 17.449568045995118

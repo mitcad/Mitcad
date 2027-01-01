@@ -20,6 +20,7 @@ use std::f64::consts::PI;
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::bore_thread::{hole_at, make_hole, put_hole};
 use crate::clearance::{self, Aside, FastenerClash};
 use crate::geometry::{
     V3, add, box_along, dot, inverse, moved_box, norm, parts, scale, sub, unit, x_axis, z_axis,
@@ -32,8 +33,8 @@ use crate::place::{
 };
 use crate::prelude::*;
 use crate::{
-    BuildItem, BuildMeta, BuildRecord, BuildRole, ConnectorMeta, FastenerMeta, LibrarySourceDef,
-    MetaValue, PartRef,
+    BoreThread, BuildItem, BuildMeta, BuildRecord, BuildRole, ConnectorMeta, FastenerMeta,
+    LibrarySourceDef, MetaValue, PartRef,
 };
 use mitcad_model::expr::Unit;
 use mitcad_model::features::bound_length::{BoundMode, BoundTo, RayDirection};
@@ -275,6 +276,9 @@ pub struct Piece {
 pub struct Hole {
     pub component: ComponentUid,
     pub def: serde_json::Value,
+    /// A thread on the core bore's wall (mitcad#8176), then `def` is a Thread
+    /// feature's; its `feature` is set once it is made.
+    pub bore: Option<BoreThread>,
 }
 
 /// The rule a connector is placed by (mitcad#1115).
@@ -525,11 +529,11 @@ fn make_connector(
         let (c, _, _) = make_piece(state, &fastener, active)?;
         adds.push(BuildItem::Component(c));
     }
+    let mut threads = Vec::new();
     for hole in holes {
-        let def: FeatureDef<ValueInput> = serde_json::from_value(hole.def.clone())
-            .map_err(|e| refuse(format!("the connector's hole: {e}")))?;
-        let uid = add_feature(state, def, hole.component)?;
+        let (uid, bore) = make_hole(state, hole)?;
         adds.push(BuildItem::Feature(uid));
+        threads.extend(bore);
     }
     if let Some(record) = state
         .assembly
@@ -537,6 +541,7 @@ fn make_connector(
         .and_then(|c| c.build.as_mut())
     {
         record.adds = adds.clone();
+        record.threads = threads;
     }
     Ok((made, occurrence, part, adds))
 }
@@ -716,10 +721,11 @@ pub(crate) fn refasten<K: Kernel>(
             apply_remove(state, plan)?;
         }
         let mut adds = make_fasteners(state, &fasteners, component, &path, part, active)?;
+        let mut threads = Vec::new();
         for hole in &holes {
-            let def: FeatureDef<ValueInput> = serde_json::from_value(hole.def.clone())
-                .map_err(|e| refuse(format!("the connector's hole: {e}")))?;
-            adds.push(BuildItem::Feature(add_feature(state, def, hole.component)?));
+            let (feature, bore) = make_hole(state, hole)?;
+            adds.push(BuildItem::Feature(feature));
+            threads.extend(bore);
         }
         // Without those that are gone, also ones removed before.
         let kept: Vec<BuildItem> = info
@@ -739,6 +745,7 @@ pub(crate) fn refasten<K: Kernel>(
         {
             record.adds = kept;
             record.adds.extend(adds);
+            record.threads.extend(threads);
         }
         Ok((label, ()))
     })?;
@@ -806,19 +813,12 @@ pub(crate) fn place_connector_again<K: Kernel>(
     if let Some((motion, value)) = &piece.slide_value {
         def.position.insert(*motion, value.clone());
     }
-    let mut hole_defs = Vec::new();
-    if holes.len() == plan.holes.len() {
-        for (uid, hole) in holes.iter().zip(&plan.holes) {
-            let hole_def: FeatureDef<ValueInput> = serde_json::from_value(hole.def.clone())
-                .map_err(|e| refuse(format!("the connector's hole: {e}")))?;
-            hole_defs.push((*uid, hole_def));
-        }
-    }
+    let whole = holes.len() == plan.holes.len();
     let label = format!("Edit {}", info.name);
     doc.apply(|state| {
         state.edit_feature(joint, &FeatureDef::Joint(def))?;
-        for (uid, hole_def) in &hole_defs {
-            state.edit_feature(*uid, hole_def)?;
+        for (uid, hole) in holes.iter().zip(&plan.holes).filter(|_| whole) {
+            put_hole(state, component, *uid, hole)?;
         }
         Ok((label, ()))
     })
@@ -2270,12 +2270,14 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
                 } else {
                     local.translation
                 };
-                if let Some(def) = hole_def(profile, &frame, point, &machining.hole) {
-                    holes.push(Hole {
-                        component: profile.component,
-                        def,
-                    });
-                }
+                holes.extend(hole_at(
+                    self,
+                    profile,
+                    &frame,
+                    point,
+                    &machining.hole,
+                    &BTreeSet::new(),
+                ));
             }
         }
         Ok(ConnectPlan {
@@ -2552,14 +2554,7 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
         if let Some((motion, value)) = &piece.slide_value {
             def.position.insert(*motion, value.clone());
         }
-        let mut hole_defs = Vec::new();
-        if holes.len() == plan.holes.len() {
-            for (uid, hole) in holes.iter().zip(&plan.holes) {
-                let hole_def: FeatureDef<ValueInput> = serde_json::from_value(hole.def.clone())
-                    .map_err(|e| refuse(format!("the connector's hole: {e}")))?;
-                hole_defs.push((*uid, hole_def));
-            }
-        }
+        let whole = holes.len() == plan.holes.len();
         let mut changed = Vec::new();
         if input.flip.is_some() {
             changed.push("flip".to_owned());
@@ -2570,8 +2565,8 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
         let label = format!("Edit {}", info.name);
         self.apply(|state| {
             state.edit_feature(joint, &FeatureDef::Joint(def.clone()))?;
-            for (uid, hole_def) in &hole_defs {
-                state.edit_feature(*uid, hole_def)?;
+            for (uid, hole) in holes.iter().zip(&plan.holes).filter(|_| whole) {
+                put_hole(state, component, *uid, hole)?;
             }
             let mut adds = Vec::new();
             if refit {

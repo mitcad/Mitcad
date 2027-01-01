@@ -199,7 +199,6 @@ pub mod testing {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
 
     use super::testing::started;
     use super::*;
@@ -235,22 +234,6 @@ mod tests {
         });
         // One that is made public is not in the list: its own rules show it.
         started(true, || assert!(!shown_by_option("extrude")));
-    }
-
-    #[test]
-    fn a_name_is_in_the_list_once() {
-        let mut names = BTreeSet::new();
-        for feature in UNFINISHED {
-            assert!(names.insert(feature.id), "{}", feature.id);
-            for list in [
-                feature.ui_commands,
-                feature.tabs,
-                feature.api_commands,
-                feature.api_queries,
-            ] {
-                assert!(list.iter().all(|name| names.insert(*name)), "{list:?}");
-            }
-        }
     }
 
     #[test]

@@ -11,11 +11,9 @@
 #      its icon, whole across the panel and over no other, no sideways
 #      scrolling (expect-text-icon-size with the panel's percent).
 #   2. Extrude, Two Sides: Extent 2's four buttons the same, To Next clicked.
-# Run by tools/ui-command-panel-icon-size-test.sh (Linux) and
-# tools/ui-windows-command-panel-icon-size-test.ps1 (Windows), which add the
-# steps of command-panel-icon-size-change.mitcad-ui or
-# command-panel-icon-size-reset.mitcad-ui after these, and by
-# tools/ui-macos-command-panel-icon-size-test.sh (macOS).
+# Run by tools/ui-command-panel-icon-size-test.sh, which adds the steps of
+# command-panel-icon-size-change.mitcad-ui or
+# command-panel-icon-size-reset.mitcad-ui after these.
 expect-ever '^Text and icon size: Text size ${MITCAD_TEST_TEXT_SIZE}%, Icon size ${MITCAD_TEST_ICON_SIZE}%, Font .*, Command panel icon size ${MITCAD_TEST_PANEL_ICONS}%$' 30
 wait-idle
 window-resize 1280 720

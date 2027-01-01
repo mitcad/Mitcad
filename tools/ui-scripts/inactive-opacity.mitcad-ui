@@ -1,0 +1,167 @@
+# SPDX-License-Identifier: MIT
+# The opacity of inactive components (mitcad#8085, GitHub
+# mitcad/Mitcad#2128) on inactive-opacity.json: Frame:1, Bracket:1,
+# Bracket:2 and Cover:1, one body each.
+#   1. Frame active: the three other bodies at the default 20 %.
+#   2. Preferences' Global opacity 10 %, Bracket's Individual Opacity 65 %:
+#      both places of Bracket show 65 %, Cover 10 %.
+#   3. Bracket's bodies are still picked, by Measure.
+#   4. Global opacity 30 %: Cover follows at once, Bracket keeps 65 %.
+#   5. Bracket active: drawn as usual, the others 30 %; Frame active again:
+#      65 % again.
+#   6. Ghost inactive components off: no ghost; on: the levels again.
+#   7. Restore Defaults of the page: Cover 20 %, Bracket keeps its own.
+#   8. Use Global: Bracket 20 % as well.
+#   9. 65 % again, the design saved, closed and opened again in the same
+#      window: Bracket's own is gone.
+# The levels are those of the presentations ("View inactive opacity").
+# Run by tools/ui-inactive-opacity-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+
+# 1. Frame active.
+mark
+click-logged '^Browser radio Root/Frame:1 at '
+wait-log '^View inactive opacity: 3 bodies at 20%$' 30
+wait-idle
+
+# 2. The global opacity, then Bracket's own.
+mark
+command tools.preferences.browser
+focus-dialog '^(Preferences|Settings)$'
+focus-widget inactiveOpacity
+invoke-widget inactiveOpacity selectAll
+type 10
+key Return
+wait-log '^Preferences: global opacity 10%$'
+wait-log '^View inactive opacity: 3 bodies at 10%$'
+focus-main
+wait-idle
+expect-setting view/inactiveOpacity 10
+mark
+context-menu-logged '^Browser Root/Bracket:1 at ' 'In the View/Individual Opacity…'
+focus-dialog '^Individual Opacity of Bracket$'
+expect-widget-property individualOpacity value 10
+expect-widget-property individualOpacityUseGlobal enabled false
+focus-widget individualOpacity
+invoke-widget individualOpacity selectAll
+type 65
+key Return
+wait-log '^Individual opacity of Bracket: 65%$'
+wait-log '^View inactive opacity: 1 body at 10%, 2 bodies at 65%$'
+focus-main
+wait-idle
+
+# 3. Measure between the two places of Bracket.
+command view.fit
+wait-idle
+mark
+command inspect.measure
+wait-log '^Command Measure started'
+click-pick 'face F2[.]b0/F2:top in O2 at '
+wait-log '^Measure Selection 1: 1 face'
+mark
+click-pick 'face F2[.]b0/F2:top in O4 at '
+wait-log '^Panel Measure result values: Distance = ' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Measure cancelled$'
+wait-idle
+
+# 4. The global opacity changed: Cover alone follows.
+mark
+command tools.preferences.browser
+focus-dialog '^(Preferences|Settings)$'
+focus-widget inactiveOpacity
+invoke-widget inactiveOpacity selectAll
+type 30
+key Return
+wait-log '^View inactive opacity: 1 body at 30%, 2 bodies at 65%$'
+focus-main
+wait-idle
+
+# 5. Bracket active, then Frame again.
+mark
+click-logged '^Browser radio Root/Bracket:1 at '
+wait-log '^View inactive opacity: 2 bodies at 30%$' 30
+wait-idle
+mark
+click-logged '^Browser radio Root/Frame:1 at '
+wait-log '^View inactive opacity: 1 body at 30%, 2 bodies at 65%$' 30
+wait-idle
+
+# 6. The ghosting off and on.
+mark
+command tools.preferences.browser
+focus-dialog '^(Preferences|Settings)$'
+button '^Ghost inactive components$' ghostInactive
+key Return
+wait-log '^View inactive opacity: none$'
+focus-main
+wait-idle
+mark
+command tools.preferences.browser
+focus-dialog '^(Preferences|Settings)$'
+button '^Ghost inactive components$' ghostInactive
+key Return
+wait-log '^View inactive opacity: 1 body at 30%, 2 bodies at 65%$'
+focus-main
+wait-idle
+
+# 7. Restore Defaults of Browser and Timeline.
+mark
+command tools.preferences.browser
+focus-dialog '^(Preferences|Settings)$'
+button '^Restore Defaults$' preferencesRestoreDefaults
+popup 'Current Group (Browser and Timeline)'
+wait-log '^Preferences restore defaults asked: '
+focus-dialog '^(Restore Defaults|Restore the defaults of the Browser and Timeline settings[?])$'
+button '^Restore Defaults$'
+wait-log '^Preferences: restore defaults, current group: browser$'
+wait-log '^View inactive opacity: 1 body at 20%, 2 bodies at 65%$'
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property inactiveOpacity value 20
+expect-setting view/inactiveOpacity 20
+key Escape
+focus-main
+wait-idle
+
+# 8. Bracket's own cleared.
+mark
+context-menu-logged '^Browser Root/Bracket:2 at ' 'In the View/Individual Opacity…'
+focus-dialog '^Individual Opacity of Bracket$'
+expect-widget-property individualOpacity value 65
+button '^Use Global$' individualOpacityUseGlobal
+wait-log '^Individual opacity of Bracket: global$'
+wait-log '^View inactive opacity: 3 bodies at 20%$'
+focus-main
+wait-idle
+
+# 9. Set again, then the design closed and opened again.
+mark
+context-menu-logged '^Browser Root/Bracket:1 at ' 'In the View/Individual Opacity…'
+focus-dialog '^Individual Opacity of Bracket$'
+focus-widget individualOpacity
+invoke-widget individualOpacity selectAll
+type 65
+key Return
+wait-log '^View inactive opacity: 1 body at 20%, 2 bodies at 65%$'
+focus-main
+wait-idle
+mark
+command file.save
+wait-log '^Saved ' 30
+wait-idle
+mark
+command file.close
+wait-log '^Last design closed: Start page$' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/inactive-opacity.mitcad'
+wait-log '^Open inactive-opacity[.]mitcad: [0-9]+ ms' 60
+wait-log '^View inactive opacity: 3 bodies at 20%$' 30
+wait-idle
+expect-never 'in another look than its own|Recompute failed|TestDriver: FAIL'
+quit

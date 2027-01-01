@@ -73,9 +73,15 @@ pub struct AirMesh {
     pub regions: Vec<u32>,
     /// Every face on the surface.
     pub faces: Vec<AirFace>,
+    /// The name of each tetrahedron's chamber, where ports join chambers and
+    /// their air is one body; such a port's own air counts to either. Empty:
+    /// each separate body of air is a chamber.
+    pub chambers: Vec<u32>,
 }
 
-/// The standing waves of the air between rigid walls.
+/// The standing waves of the air between rigid walls. [`air_modes`] has the
+/// resonances of chambers through a port between them among these,
+/// [`Cavity::standing_waves`] has not: they are tunings.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AirModes {
     /// Hz, ascending; 0 for each separate body of air.
@@ -177,9 +183,21 @@ pub struct OpenMode {
     pub frequency: f64,
     /// How fast the air moves in each mouth, the fastest 1.
     pub mouths: Vec<f64>,
-    /// Whether it is a tuning of the box: the air in the mouths swings
-    /// against the box's air as a whole, below its first standing wave.
+    /// Whether it is a tuning of the box: the air in the ports swings against
+    /// the chambers' air, whose pressure is about even in each of them. In a
+    /// standing wave it is not.
     pub tuning: bool,
+    /// The port whose air has the largest part in it.
+    pub through: Opening,
+}
+/// What a tuning's air goes through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Opening {
+    /// A port to the outside, by its place in [`CavityInput::mouths`].
+    Mouth(usize),
+    /// The ports between two chambers, by the chambers' names in
+    /// [`AirMesh::chambers`], the lower one first.
+    Chambers([u32; 2]),
 }
 
 /// What a channel does for 1 V of its source, the others' sources at 0 V.

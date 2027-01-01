@@ -7,8 +7,9 @@
 # tools/ui-scripts/face-dimensions.mitcad-ui on a design that mitcad-cli makes
 # (tools/ui-scripts/face-dimensions.json). The panels start with the picked
 # faces' size, the preview is cancelled and taken, the distance edited from the
-# timeline and undone, a radius of 0 refused, with the volumes the script works
-# out.
+# timeline and undone, a radius of 0 refused, an edge's midpoint and a vertex
+# taken as the Fixed Reference and a face by its edge, with the volumes the
+# script works out.
 #
 # Its pictures stay in build/ui-face-dimensions${UI_PASS_SUFFIX-}, overwritten by the next run.
 # Runs headless on Xvfb (see ui-test-lib.sh).

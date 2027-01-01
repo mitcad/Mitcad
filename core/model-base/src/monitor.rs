@@ -86,6 +86,12 @@ pub struct RecomputeMonitor {
     /// What the kernel call running under it has failed with one way,
     /// while it goes on with another ([`RecomputeMonitor::note_failure`]).
     failure: Mutex<Option<String>>,
+    /// What a failed allocation of the kernel's operations running under it
+    /// cancels it with; None: nothing
+    /// ([`RecomputeMonitor::refuse_failed_allocations`]).
+    allocation_refusal: Mutex<Option<String>>,
+    /// Whether one did ([`RecomputeMonitor::refused_for_allocation`]).
+    allocation_refused: AtomicBool,
 }
 
 /// The reason of a monitor cancelled because a feature that must build
@@ -161,6 +167,8 @@ impl Default for RecomputeMonitor {
             timed: AtomicBool::new(false),
             failed_must_build: Mutex::new(None),
             failure: Mutex::new(None),
+            allocation_refusal: Mutex::new(None),
+            allocation_refused: AtomicBool::new(false),
         }
     }
 }
@@ -243,6 +251,49 @@ impl RecomputeMonitor {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    /// From here on a kernel operation under it that runs out of memory
+    /// ([`RecomputeMonitor::allocation_failed`]) cancels it with `reason`;
+    /// None: it no longer does. The memory guard of a command sets it
+    /// (mitcad#8181): the command's own failures stop it at once, also
+    /// after the guard's last look at the process's count of failed
+    /// allocations, which stops it for any other (W-1034).
+    pub fn refuse_failed_allocations(&self, reason: Option<String>) {
+        *self
+            .allocation_refusal
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = reason;
+    }
+
+    /// An allocation failed in a kernel operation running under it, or
+    /// under a monitor within it: cancels it, and those it is part of, where
+    /// they refuse that ([`RecomputeMonitor::refuse_failed_allocations`]).
+    /// Whether one did.
+    pub fn allocation_failed(&self) -> bool {
+        let reason = self
+            .allocation_refusal
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let mut refused = reason.is_some();
+        if let Some(reason) = reason {
+            self.cancel_because(&reason);
+        }
+        for parent in &self.parents {
+            refused |= parent.allocation_failed();
+        }
+        if refused {
+            self.allocation_refused.store(true, Ordering::Relaxed);
+        }
+        refused
+    }
+
+    /// Whether a failed allocation cancelled it or one of its parents
+    /// ([`RecomputeMonitor::allocation_failed`]).
+    pub fn refused_for_allocation(&self) -> bool {
+        self.allocation_refused.load(Ordering::Relaxed)
+            || self.parents.iter().any(|p| p.refused_for_allocation())
     }
 
     /// Whether it was cancelled, one of its parents was, or its deadline
@@ -549,6 +600,23 @@ pub fn now() -> Instant {
     PACE.get_or_init(Pace::new).now()
 }
 
+/// The time the calling thread has run on a processor so far, without its
+/// waits for one (Linux: `/proc/thread-self/schedstat`); None where it
+/// cannot be read. For the import's trace (W-782): set beside the time on
+/// [`now`]'s clock it tells work that has grown from a machine that is full.
+pub fn thread_ran() -> Option<Duration> {
+    #[cfg(target_os = "linux")]
+    {
+        let text = std::fs::read_to_string("/proc/thread-self/schedstat").ok()?;
+        let ran = text.split_whitespace().next()?.parse::<u64>().ok()?;
+        Some(Duration::from_nanos(ran))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
+    }
+}
+
 /// For tests: [`now`] is the wall clock in the whole process from this
 /// call on, on every thread (a thread's [`pace_for_tests`] still goes
 /// first), so that a test whose outcome hangs on a time limit runs out of
@@ -601,6 +669,11 @@ pub const PACE_STEP: Duration = Duration::from_millis(100);
 /// processor at all for a while still has its limits pass in the end.
 const PACE_FLOOR: f64 = 0.02;
 
+/// The part of its share [`now`]'s clock moves at while the times it gave
+/// out are ahead of the measured time: below 1, so that this catches up,
+/// and above 0, so that the clock never stands still.
+const PACE_CATCH_UP: f64 = 0.5;
+
 /// How fast a thread runs, against a core to itself, while the other
 /// logical processor of its core is busy (and the cores are clocked down
 /// as when all are busy): a pattern of threads that took 34 s alone took
@@ -623,8 +696,13 @@ struct PaceState {
     wall: Instant,
     at: Duration,
     rate: f64,
-    /// The latest time given out: the clock never goes back.
+    /// The latest time given out, and the wall clock then: the clock never
+    /// goes back.
     given: Duration,
+    given_wall: Instant,
+    /// The least time given out at the last measurement: the clock goes on
+    /// from there at [`PACE_CATCH_UP`] of its share where it is ahead.
+    from: Duration,
     /// Each thread's time run and time waited for a processor
     /// (nanoseconds) at the last measurement.
     threads: std::collections::HashMap<u64, (u64, u64)>,
@@ -633,6 +711,36 @@ struct PaceState {
     logical: f64,
     cores: f64,
     machine: (u64, u64),
+}
+
+impl PaceState {
+    /// The process got the share `rate` of the processors from the last
+    /// measurement to `wall`.
+    fn measured(&mut self, wall: Instant, rate: f64) {
+        self.from = self.given
+            + wall
+                .saturating_duration_since(self.given_wall)
+                .mul_f64(rate * PACE_CATCH_UP);
+        self.at += wall.saturating_duration_since(self.wall).mul_f64(rate);
+        self.wall = wall;
+        self.rate = rate;
+    }
+
+    /// The clock's time at `wall`. Where the times given out since the
+    /// measurement before went ahead of what was then measured, the clock
+    /// goes on at [`PACE_CATCH_UP`] of its share until the measured time
+    /// has come up to it. (It stood still until then: an item that
+    /// started there took no time at all, whatever it did, and was tried
+    /// however short its time was.)
+    fn give(&mut self, wall: Instant) -> Duration {
+        let past = wall.saturating_duration_since(self.wall);
+        let measured = self.at + past.mul_f64(self.rate);
+        let least = self.from + past.mul_f64(self.rate * PACE_CATCH_UP);
+        // (Another thread may have read a later wall clock and come first.)
+        self.given = self.given.max(measured).max(least);
+        self.given_wall = self.given_wall.max(wall);
+        self.given
+    }
 }
 
 impl Pace {
@@ -649,6 +757,8 @@ impl Pace {
                 at: Duration::ZERO,
                 rate: 1.0,
                 given: Duration::ZERO,
+                given_wall: wall,
+                from: Duration::ZERO,
                 threads,
                 logical,
                 cores,
@@ -660,8 +770,7 @@ impl Pace {
     fn now(&self) -> Instant {
         let wall = Instant::now();
         let mut s = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        let step = wall.saturating_duration_since(s.wall);
-        if step >= PACE_STEP {
+        if wall.saturating_duration_since(s.wall) >= PACE_STEP {
             let (ran, waited) = sample_threads(&mut s.threads);
             let machine = machine_times();
             let (busy, total) = (
@@ -676,14 +785,9 @@ impl Pace {
             };
             let rate = (pace_rate(ran, waited) * core_speed(busy, s.logical, s.cores))
                 .clamp(PACE_FLOOR, 1.0);
-            s.rate = rate;
-            s.at += step.mul_f64(rate);
-            s.wall = wall;
+            s.measured(wall, rate);
         }
-        let at = s.at + wall.saturating_duration_since(s.wall).mul_f64(s.rate);
-        let at = at.max(s.given);
-        s.given = at;
-        self.base + at
+        self.base + s.give(wall)
     }
 
     /// The share the clock moves at (measured anew when [`PACE_STEP`] has
@@ -904,5 +1008,38 @@ mod tests {
             paced >= Duration::from_millis(45) && paced < Duration::from_millis(150),
             "{paced:?}"
         );
+    }
+
+    #[test]
+    fn the_import_s_clock_never_stands_still_when_the_load_grows() {
+        // The clock runs ahead at the wall clock's pace until a measurement
+        // finds that the process got less; a time limit that starts there
+        // must pass all the same.
+        let ms = Duration::from_millis;
+        let fresh = || super::Pace::new().state.into_inner().expect("no panic");
+        let mut s = fresh();
+        let start = s.wall;
+        assert_eq!(s.give(start + ms(99)), ms(99));
+        s.measured(start + ms(100), 0.5);
+        let mut last = ms(99);
+        for i in 0..1000 {
+            let given = s.give(start + ms(100) + Duration::from_micros(10 * i));
+            assert!(given > last, "{i}: {given:?} after {last:?}");
+            last = given;
+        }
+        // What it was ahead is made up for: half of 1.1 s in the end.
+        let off = s.give(start + ms(1100)).abs_diff(ms(550));
+        assert!(off < Duration::from_micros(1), "{off:?}");
+        // Asked less often than it measures, at the least share.
+        let mut s = fresh();
+        let start = s.wall;
+        let mut last = s.give(start + ms(99));
+        for i in 1..5 {
+            let wall = start + ms(99 + 150 * i);
+            s.measured(wall, super::PACE_FLOOR);
+            let given = s.give(wall);
+            assert!(given > last, "{i}: {given:?} after {last:?}");
+            last = given;
+        }
     }
 }

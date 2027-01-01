@@ -381,6 +381,7 @@ pub const RULES: &[Rule] = &[
         "view/ghostInactive",
         "Ghost inactive components",
     ),
+    synced("view", Number, "view/inactiveOpacity", "Global opacity"),
     synced(
         "view",
         Switch,
@@ -432,7 +433,7 @@ pub const RULES: &[Rule] = &[
     synced("view", Switch, "view/grid", "Grid"),
     synced("view", Number, "view/gridSpacing", "Grid spacing"),
     synced("view", Switch, "view/snapToGrid", "Snap to grid"),
-    synced("view", Switch, "view/commentPins", "Comment pins"),
+    synced("view", Switch, "view/commentPins", "To-do pins"),
     synced(
         "view",
         Switch,
@@ -652,6 +653,12 @@ pub const RULES: &[Rule] = &[
     ),
     synced(
         "units",
+        Text,
+        "documents/newDesignName",
+        "Name of a new design",
+    ),
+    synced(
+        "units",
         Switch,
         "documents/followInitialFolder",
         "Follow the initial folder",
@@ -675,6 +682,12 @@ pub const RULES: &[Rule] = &[
         "Default material for new designs",
     ),
     synced("units", Text, "documents/startAction", "At start"),
+    synced(
+        "units",
+        Switch,
+        "documents/showSplash",
+        "Show splash screen at startup",
+    ),
     synced(
         "units",
         Text,
@@ -851,6 +864,12 @@ pub const RULES: &[Rule] = &[
         Switch,
         "sketch/fitOnEdit",
         "Fit when a sketch is edited",
+    ),
+    synced(
+        "sketch",
+        Switch,
+        "sketch/fitOnCreate",
+        "Fit when a sketch is created",
     ),
     synced("sketch", Number, "sketch/fitZoom", "Fit zoom"),
     synced(
@@ -1245,6 +1264,7 @@ pub const RULES: &[Rule] = &[
     device("dockState/"),
     device("floating/"),
     device("native/"),
+    device("notebook/cardWidth"),
     device("cam/machinesDialog/"),
     device("cam/toolTable/"),
     device("chat/cardWidth"),
@@ -1305,6 +1325,9 @@ pub const RULES: &[Rule] = &[
     device("initialFolders"),
     device("initialFolders/"),
     // Folders and programs of this computer.
+    // New designs saved at once, and where (mitcad#8218).
+    device("documents/saveNewDesigns"),
+    device("documents/newDesignFolder"),
     device("textures/folders"),
     device("textures/libraryAsked"),
     device("fonts/folders"),
@@ -1409,6 +1432,12 @@ pub fn default_of(key: &str, platform: &str) -> Option<&'static str> {
     };
     of(platform).or_else(|| of(""))
 }
+
+/// The settings whose default changed after computers had synced with it, each
+/// with its earlier default as `defaults.tsv` had it, oldest first
+/// (mitcad#8066). A new row goes to the end: a computer's sync state counts
+/// the rows its base was made with (`State::defaults_known`).
+pub const CHANGED_DEFAULTS: &[(&str, &str)] = &[("sketch/pointAlignment", "false")];
 
 /// The folders of the user's library whose files are synced, with their
 /// category (`core/model-leaves/src/print_library.rs`, `core/model-drawing`'s

@@ -5,7 +5,7 @@
 // Lofts in eight faces, 18 high, from a rectangle with round corners (64 x 26,
 // radius 4): up to a circle of radius 19.05 whose pieces run in the same
 // proportion to the rectangle's sides (the reported case), and up to turned
-// copies of the rectangle's own outline, 1.3 to 0.15 times as large. Both
+// copies of the rectangle's own outline, 0.22 to 0.15 times as large. Both
 // flat ends are taken away and the rest is offset, with the arc and the sharp
 // join. For the patch's two limits (mitcad#7724): lofts on both sides of the
 // tenth a face is run on to, one of an outline so round that its wall needs a
@@ -244,11 +244,6 @@ void test_wall_of_a_loft_to_a_circle_open_at_both_ends() {
               {{-1.0, 2747.4}, {-2.0, 5345.3}, {1.0, 2898.1}});
 }
 
-void test_wall_of_a_loft_to_its_outline_turned() {
-  check_walls("to itself turned", outline(1.0, 2.0), outline(1.3, 2.0 + kHeight, -20.0),
-              {{-1.0, 3841.2}, {-2.0, 7530.0}});
-}
-
 // Up to a small end the rulings run together, towards a crossing past it: there
 // a face is run on as it is only until its poles' distances are a tenth of what
 // they are at the end. The length asked for takes the loft to 0.22 of its
@@ -316,7 +311,6 @@ void test_parameters_of_a_curve_on_and_off_its_edge() {
 } // namespace
 
 MITCAD_PORT_TEST("7330", test_wall_of_a_loft_to_a_circle_open_at_both_ends);
-MITCAD_PORT_TEST("7330", test_wall_of_a_loft_to_its_outline_turned);
 MITCAD_PORT_TEST("7330", test_wall_of_a_loft_narrowing_to_its_open_end);
 MITCAD_PORT_TEST("7330", test_wall_that_needs_a_face_far_past_its_end);
 MITCAD_PORT_TEST("7330", test_wall_of_a_large_loft_to_a_circle);

@@ -8,7 +8,6 @@
 // face's parameters (its ends at the seam a period apart) is still found,
 // and a plate of 3 600 holes of 24 edges each is checked in time.
 
-#include <chrono>
 #include <cmath>
 #include <vector>
 
@@ -142,10 +141,10 @@ void test_wire_not_closed_in_the_face_is_found() {
 void test_plate_of_three_thousand_six_hundred_holes_within_ten_seconds() {
   const TopoDS_Face plate = holed_plate(60, 24);
   CHECK(port::count_of(plate, TopAbs_EDGE) == 4 + 3600 * 24);
-  const auto               start = std::chrono::steady_clock::now();
+  const auto               start = mitcad::test_time::WorkClock::now();
   const BRepCheck_Analyzer analyzer(plate, false);
   const bool               valid   = analyzer.IsValid();
-  const double             seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  const double             seconds = (mitcad::test_time::WorkClock::now() - start).count();
   std::printf("topological check of a face of 3 600 holes: %.2f s\n", seconds);
   CHECK(valid);
   CHECK(mitcad::test_time::within(seconds, 10.0, "the topological check of a face of 3 600 holes"));

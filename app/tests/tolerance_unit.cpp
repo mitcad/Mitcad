@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <optional>
 
+#include <QJsonObject>
 #include <QString>
 
 namespace {
@@ -80,9 +81,26 @@ void unitChangeTests() {
   }
 }
 
+// A tolerance in words in the unit, as the Hole panel shows it (mitcad#8219).
+void wordsTests() {
+  const ToleranceUnit inch = toleranceUnit(QStringLiteral("in"));
+  const auto words = [&](const QJsonObject& tolerance, const ToleranceUnit& unit) {
+    return mitcad::toleranceWords(tolerance, unit);
+  };
+  CHECK(words({{QStringLiteral("type"), QStringLiteral("symmetric")}, {QStringLiteral("value"), 0.127}}, inch) ==
+        QStringLiteral("±0.005 in"));
+  CHECK(words({{QStringLiteral("type"), QStringLiteral("deviations")},
+               {QStringLiteral("upper"), 0.1},
+               {QStringLiteral("lower"), 0.0}},
+              ToleranceUnit()) == QStringLiteral("+0.1/0 mm"));
+  CHECK(words({{QStringLiteral("type"), QStringLiteral("fit")}, {QStringLiteral("code"), QStringLiteral("H7")}}, inch) ==
+        QStringLiteral("H7"));
+}
+
 } // namespace
 
 int toleranceUnitTests() {
+  wordsTests();
   inchTests();
   keptTests();
   unitChangeTests();

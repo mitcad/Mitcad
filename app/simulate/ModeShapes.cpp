@@ -82,6 +82,8 @@ ModeAnimation::ModeAnimation(const ResultsMesh& rest, const ResultsMesh& deforme
   m_deformed.glyphs.size = deformed.glyphs.symbolSize();
   // The markers stay at the deformed places: not drawn while it moves.
   m_deformed.showMarkers = false;
+  // Nor is a node read where it does not stay (mitcad#8205).
+  m_deformed.elements.clear();
   m_swing = swing;
 }
 
@@ -153,6 +155,7 @@ ResultsMesh ModeAnimation::frame(double phase) const {
     mesh.points[i] = static_cast<float>(rest + swing * (moved - rest));
   }
   mesh.glyphs = m_deformed.glyphs.between(m_restGlyphs, static_cast<float>(swing));
+  mesh.scene.movePath(swing);
   return mesh;
 }
 

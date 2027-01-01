@@ -305,6 +305,7 @@ impl Setup {
             .map_or(1.0, |t| (own as f64 / t.max(1) as f64).max(1.0));
         Estimate {
             end: self.end,
+            automatic: problem.settings.end.is_none(),
             step: self.step,
             steps,
             elements,

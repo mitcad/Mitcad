@@ -12,7 +12,8 @@ use super::components::{LookedParts, digest, file_label};
 use super::copy::{CopySource, LeftOut};
 use super::link_tree::{TreeRead, TreeUpdate};
 use super::linked_looks::SourceLook;
-use super::linked_policy::{LinkedPolicies, policy_to_take};
+use super::linked_masses::wants_masses;
+use super::linked_policy::LinkedPolicies;
 use super::mount_size::SizeChoice;
 use super::mounts::{Inserted, SourceMount};
 use super::timeline_entries::TimelineEntryKind;
@@ -92,6 +93,10 @@ pub struct PartsListRow {
     /// part numbers of its size first (mitcad#6168): those the user has
     /// now, not kept in the design.
     pub supplier_parts: Vec<SupplierPart>,
+    /// What a library part with other values than its row sets is changed
+    /// from (mitcad#8163): `designation` says it too, and the row's number,
+    /// page and articles are not given.
+    pub modified: Option<super::Modified>,
 }
 
 /// New bodies of a linked component: the component, its link (its chosen
@@ -557,6 +562,29 @@ impl<K: Kernel> Document<K> {
         } else {
             Vec::new()
         };
+        // And its mass overrides (mitcad#8185).
+        let masses = if options.link {
+            self.masses_to_link(&configured.state, &source.path, tree.is_none())?
+        } else {
+            Vec::new()
+        };
+        // A copy has them as its own: what it links is copied without the
+        // link.
+        let own = if options.link {
+            None
+        } else {
+            Some(self.unlinked_source(&configured.state, &source.path)?)
+        };
+        // What a copy's row sets, to tell a changed one without the library
+        // (mitcad#8163).
+        let row_dimensions = if options.link {
+            Vec::new()
+        } else {
+            let piping = self.library_piping(&texture_request);
+            let length = super::modified_parts::cut_length(source.build.as_ref(), piping.as_ref());
+            let row = configured.row.as_ref();
+            configured.state.row_dimensions(row, length.as_deref())
+        };
         let label = format!("Insert {wanted}");
         let mut left_out = LeftOut::default();
         let inserted = self.apply(|state| {
@@ -619,6 +647,7 @@ impl<K: Kernel> Document<K> {
                         references: None,
                         policy: true,
                         overlaps,
+                        masses,
                         failures: failures.unwrap_or_default(),
                         // By its designation.
                         naming: None,
@@ -627,7 +656,7 @@ impl<K: Kernel> Document<K> {
                 }
                 None => {
                     let (_, copy) = state.copy_component_mapped(
-                        &configured.state,
+                        own.as_ref().map_or(&configured.state, |own| &*own.state),
                         &[],
                         made,
                         None,
@@ -636,7 +665,16 @@ impl<K: Kernel> Document<K> {
                             request: &texture_request,
                         },
                     )?;
+                    if let Some(c) = state.assembly.component_mut(made) {
+                        c.row_dimensions = configured
+                            .state
+                            .copied_row_dimensions(&row_dimensions, &copy.parameters);
+                    }
                     left_out = copy.kept.left_out;
+                    if let Some(own) = &own {
+                        let root = ComponentUid::ROOT;
+                        left_out = left_out.and(own.left_out_of(root, &copy, &state.assembly));
+                    }
                     super::mounts::copied_mounts(state, made, &listed, &copy)
                 }
             };
@@ -700,18 +738,45 @@ impl<K: Kernel> Document<K> {
         let changes = &super::design_parts::with_fellow_parts(&self.state, changes);
         // Parts linked with their components and options take the version
         // as the source they keep (mitcad#2948).
-        if changes.iter().any(|c| {
+        let (trees, others): (Vec<_>, Vec<_>) = changes.iter().cloned().partition(|c| {
             super::link_tree_options::is_library_tree_with_options(&self.state, c.component)
-        }) {
-            return self.update_library_tree_options(changes);
-        }
+        });
         // Parts with options follow their sources (mitcad#801).
-        if changes
-            .iter()
-            .any(|c| self.state.options_part(c.component).is_some())
-        {
-            return self.update_options_parts(changes);
+        let (options, plain): (Vec<_>, Vec<_>) = others
+            .into_iter()
+            .partition(|c| self.state.options_part(c.component).is_some());
+        match (trees.is_empty(), options.is_empty(), plain.is_empty()) {
+            (false, true, true) => self.update_library_tree_options(&trees),
+            (true, false, true) => self.update_options_parts(&options),
+            (true, true, _) => self.update_plain_library_parts(&plain),
+            // Several kinds at once (mitcad#8203): one undo step all the
+            // same, and a refusal of one leaves all as they were.
+            _ => {
+                let depth = self.undo_depth();
+                let lines = self.as_one_step(|doc| {
+                    let mut lines = Vec::new();
+                    if !trees.is_empty() {
+                        lines.extend(doc.update_library_tree_options(&trees)?);
+                    }
+                    if !options.is_empty() {
+                        lines.extend(doc.update_options_parts(&options)?);
+                    }
+                    if !plain.is_empty() {
+                        lines.extend(doc.update_plain_library_parts(&plain)?);
+                    }
+                    Ok(lines)
+                })?;
+                self.merge_undo(depth, "Update Library Components");
+                Ok(lines)
+            }
         }
+    }
+
+    /// [`Document::update_library_parts`] of parts without options.
+    fn update_plain_library_parts(
+        &mut self,
+        changes: &[LibraryChange],
+    ) -> Result<Vec<String>, ModelError> {
         let mut planned = Vec::new();
         // The lines of what failed in the parts' designs (mitcad#7200).
         let mut failed = Vec::new();
@@ -806,12 +871,12 @@ impl<K: Kernel> Document<K> {
             // and its flow data there (mitcad#7193).
             let given = configured.state.whole_facts();
             // Its design policy at the version (mitcad#6600).
-            let policy = policy_to_take(
+            let policy = self.policy_to_take(
                 &configured.state,
                 change.component,
                 &link,
                 source.rev != old.rev,
-            );
+            )?;
             planned.push((
                 change.component,
                 link,
@@ -1023,7 +1088,7 @@ impl<K: Kernel> Document<K> {
             // Its design policy (mitcad#6600): a changed part's once it is
             // taken, below; that of an unchanged one now, for a link that
             // did not take it yet.
-            let mut policy = policy_to_take(&configured.state, uid, &link, !once);
+            let mut policy = self.policy_to_take(&configured.state, uid, &link, !once)?;
             if once && let Some(taken) = policy.take() {
                 let from = format!("{} {}", library.library, library.version_text());
                 messages.extend(self.state.taken_policy_line(&taken, &from));
@@ -1043,7 +1108,10 @@ impl<K: Kernel> Document<K> {
             // Or for the grain directions of one saved before its bodies took
             // them (mitcad#7659).
             let grain = once && super::linked_looks::wants_grain(&link, &source.text);
-            if once && (link.looks || link.envelope.is_some()) && !grain {
+            // Or for the record of its bodies that its design's mass
+            // overrides go by (mitcad#8185).
+            let masses = once && link.envelope.is_none() && wants_masses(&link, &source.text);
+            if once && (link.looks || link.envelope.is_some()) && !grain && !masses {
                 // A part placed before its components kept its design's
                 // purchased items (mitcad#2941) takes them, without its
                 // bodies read again (mitcad#2950).
@@ -1129,43 +1197,22 @@ impl<K: Kernel> Document<K> {
     /// how many times each is placed, a library part under its
     /// designation; in the order the components were made.
     pub fn parts_list(&self) -> Vec<PartsListRow> {
-        let a = &self.state.assembly;
         // Placements of each component in the design: an occurrence counts
-        // as many times as its parent is placed (the root once).
-        fn placed(
-            a: &crate::assembly::Assembly,
-            c: ComponentUid,
-            memo: &mut BTreeMap<ComponentUid, usize>,
-            depth: usize,
-        ) -> usize {
-            if c.is_root() {
-                return 1;
-            }
-            if let Some(n) = memo.get(&c) {
-                return *n;
-            }
-            let parents: Vec<ComponentUid> = a.occurrences_of(c).map(|o| o.parent).collect();
-            let n = if depth > 64 {
-                0
-            } else {
-                parents
-                    .into_iter()
-                    .map(|p| placed(a, p, memo, depth + 1))
-                    .sum()
-            };
-            memo.insert(c, n);
-            n
-        }
+        // as many times as its parent is placed (the root once), those a
+        // Remove Component step ended not (mitcad#8216). A component with
+        // none left is no part of the design at the marker.
+        let a = &*self.state.live_assembly();
         let mut memo = BTreeMap::new();
         let own_numbers = crate::part_numbers::current();
         a.components
             .iter()
+            .filter(|c| a.ended().is_empty() || !self.state.is_removed(c.uid))
             .map(|c| {
                 // A BUILD part (mitcad#375): its source's record; a part
-                // with options (mitcad#801): its combination's.
-                let build = self
-                    .build_list_entry(c.uid)
-                    .or_else(|| self.options_list_entry(c.uid));
+                // with options (mitcad#801): its combination's; a changed
+                // copy (mitcad#8163): what it is changed from.
+                let build = self.library_list_entry(c.uid);
+                let modified = build.as_ref().and_then(|b| b.modified.clone());
                 let library = build
                     .as_ref()
                     .map(|b| b.library.clone())
@@ -1189,13 +1236,17 @@ impl<K: Kernel> Document<K> {
                     }
                     None => given,
                 };
-                let supplier_parts =
-                    own_and_library_articles(&own_numbers, given.as_deref(), library.as_ref());
+                // No article is of a changed part, the user's own neither.
+                let supplier_parts = if modified.is_some() {
+                    Vec::new()
+                } else {
+                    own_and_library_articles(&own_numbers, given.as_deref(), library.as_ref())
+                };
                 PartsListRow {
                     component: c.uid,
                     name: c.name.clone(),
                     designation: given.unwrap_or_else(|| c.name.clone()),
-                    quantity: placed(a, c.uid, &mut memo, 0),
+                    quantity: super::purchased_items::placements(a, c.uid, &mut memo, 0),
                     linked: c.link.is_some(),
                     // The component's own Supplier first, then its
                     // library's (mitcad#3538); the library's stays in its
@@ -1222,6 +1273,7 @@ impl<K: Kernel> Document<K> {
                         .unwrap_or_default(),
                     supplier_parts,
                     library,
+                    modified,
                 }
             })
             .collect()
@@ -1234,9 +1286,7 @@ impl<K: Kernel> Document<K> {
     /// number.
     #[doc(hidden)]
     pub fn library_part_number(&self, component: ComponentUid) -> Option<String> {
-        let build = self
-            .build_list_entry(component)
-            .or_else(|| self.options_list_entry(component));
+        let build = self.library_list_entry(component);
         let library = build.as_ref().map(|b| b.library.clone()).or_else(|| {
             self.state
                 .assembly

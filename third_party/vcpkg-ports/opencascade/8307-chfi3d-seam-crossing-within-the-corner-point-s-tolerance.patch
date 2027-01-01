@@ -1,0 +1,72 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+ChFi3d_Builder::PerformTwoCornerbyInter: the contacts pass a seam at their end wherever
+the corner's point was taken as one on the seam (W-307).
+
+The case: port test 7160's boss of radius 8 on the rim, of radius 20, between a flat top
+and a cone of 6 degrees, both arcs of its foot chamfered by 0.5. With the boss's seam at
+101.35 degrees the two bevels' contacts on the wall cross 0.0004 mm beside the seam. The
+solid was not valid; with the seam at 101.34 and 101.36 it was right.
+
+The cause: the point where the contacts cross was grown to 0.00097 mm to cover their
+ends, and ChFi3d_CutSeamAtCorner, which is given the point's tolerance, took it as lying
+on the seam and cut the seam there. One contact passed the seam 0.0004 mm before that
+end. ChFi3d_SeamCrossingToEnd is there to take that crossing to the end, but was given
+the builder's tolerance only, 0.0001: the crossing stayed, the seam was cut twice, and an
+edge of 0.0004 mm was left with which the wire crossed itself.
+
+Now ChFi3d_SeamCrossingToEnd gets the tolerance by which the point was taken as on the
+seam, in both places: a crossing inside the point's sphere is the point. No tolerance is
+raised, and a crossing outside of it stays an edge's end of its own.
+
+It goes after port patches 7268, 8074 and 7160, which wrote the lines about it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8307.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+@@ -1479,4 +1479,6 @@
+ //! theTol of its end theIsFirst at a corner whose point lies on that seam
+ //! (ChFi3d_CutSeamAtCorner) passes it at that end: split beside it, it left
+ //! an edge shorter than the tolerance and the seam cut twice (mitcad#7268).
++//! theTol is the tolerance by which the point was taken as on the seam: a
++//! crossing inside the point's sphere is the point (W-307).
+ static void ChFi3d_SeamCrossingToEnd(const occ::handle<ChFiDS_SurfData>& theFd,
+@@ -2451,15 +2453,16 @@
+     // (The point on a seam of the common face that starts at the corner's
+     // vertex or beside it: a boss across the ridge of a roof, the seam of its cylinder at
+     // the ridge's end, its foot rounded or bevelled.)
++    const double aTolOnSeam = std::max(tolapp3d, cpco1.Tolerance());
+     if (ChFi3d_CutSeamAtCorner(DStr,
+                                FaCo,
+                                Vtx,
+                                PFaCo,
+                                Corner1->IndexPoint(isfirst1, IFaCo1),
+-                               std::max(tolapp3d, cpco1.Tolerance())))
++                               aTolOnSeam))
+     {
+-      ChFi3d_SeamCrossingToEnd(Fd1, IFaCo1, isfirst1, tolapp3d);
+-      ChFi3d_SeamCrossingToEnd(Fd2, IFaCo2, isfirst2, tolapp3d);
++      ChFi3d_SeamCrossingToEnd(Fd1, IFaCo1, isfirst1, aTolOnSeam);
++      ChFi3d_SeamCrossingToEnd(Fd2, IFaCo2, isfirst2, aTolOnSeam);
+     }
+     else if (!ChFi3d_CrossSeamAtCorner(Fd1, IFaCo1, isfirst1, aBefore1, FaCo, Vtx, tolapp3d))
+     {
+@@ -3011,10 +3014,11 @@
+ 
+     ChFi3d_SetPointTolerance(DStr, bco, SmaCD->IndexPoint(isfirstSma, IFaCoSma));
+     // (As above, where the two blends end apart on the pivot.)
+-    if (ChFi3d_CutSeamAtCorner(DStr, FaCo, Vtx, PFaCo, IpointCo, std::max(tolapp3d, psmaco.Tolerance())))
++    const double aTolOnSeam = std::max(tolapp3d, psmaco.Tolerance());
++    if (ChFi3d_CutSeamAtCorner(DStr, FaCo, Vtx, PFaCo, IpointCo, aTolOnSeam))
+     {
+-      ChFi3d_SeamCrossingToEnd(SmaFD, IFaCoSma, isfirstSma, tolapp3d);
+-      ChFi3d_SeamCrossingToEnd(BigFD, IFaCoBig, isfirstBig, tolapp3d);
++      ChFi3d_SeamCrossingToEnd(SmaFD, IFaCoSma, isfirstSma, aTolOnSeam);
++      ChFi3d_SeamCrossingToEnd(BigFD, IFaCoBig, isfirstBig, aTolOnSeam);
+     }
+     else if (!ChFi3d_CrossSeamAtCorner(SmaFD, IFaCoSma, isfirstSma, isSecondBig ? aBefore1 : aBefore2, FaCo, Vtx, tolapp3d))
+     {

@@ -83,6 +83,8 @@ void MainWindow::setSimulationStudyAside(const QString& study, qint64 identity) 
   AsideStudy aside;
   aside.name = study;
   aside.display = m_simulationDisplays.take(study);
+  m_simulationSymbolsHidden.remove(study);
+  m_simulationSymbolsOnMesh.remove(study);
   if (const auto moment = m_dropMoments.constFind(study); moment != m_dropMoments.cend()) {
     aside.moment = moment.value();
     m_dropMoments.erase(moment);

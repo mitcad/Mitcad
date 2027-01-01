@@ -4,10 +4,9 @@
 //! infill read from the body's print settings, with the safety factors of
 //! the material and of the layers' adhesion.
 //!
-//! The method is `mitcad_fea::printed`'s (after the filaSim theory manual,
-//! its sections named there). Here: the study's own print values
-//! ([`StudyPrint`]), each one the study does not set taken from the first
-//! body's print settings and the build direction from its print
+//! The method is `mitcad_fea::printed`'s. Here: the study's own print
+//! values ([`StudyPrint`]), each one the study does not set taken from the
+//! first body's print settings and the build direction from its print
 //! orientation ([`ResolvedPrint`], with where each value comes from), each
 //! body's printed material from its material ([`printed_body`]), the
 //! results key ([`printed_key`]) and the solve ([`solve_printed`]).
@@ -54,8 +53,8 @@ pub struct StudyPrint {
     pub infill_pattern: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build_direction: Option<[f64; 3]>,
-    /// The shear strength along the layers, MPa; none: 0.6 times the
-    /// tensile strength across them (the manual's §4.7 default).
+    /// The shear strength along the layers, MPa; none: 0.6 times the tensile
+    /// strength across them (an estimate).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shear_strength_z: Option<f64>,
 }
@@ -354,8 +353,7 @@ pub fn printed_material_problems(material: &Material) -> Vec<String> {
 
 /// The tensile strength a material has along the layers when it is printed
 /// (MPa): its own value from printed specimens, else its tensile strength,
-/// the raw plastic's, which is higher. The filaSim theory manual's §4.2
-/// asks for the printed part's values, not the raw plastic's.
+/// the raw plastic's, which is higher than the printed part's.
 pub fn printed_strength(material: &Material) -> Option<f64> {
     let p = &material.properties;
     p.tensile_strength_xy.or(p.tensile_strength)

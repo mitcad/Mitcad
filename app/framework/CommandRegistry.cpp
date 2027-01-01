@@ -2,6 +2,7 @@
 #include "CommandRegistry.hpp"
 
 #include <algorithm>
+#include <exception>
 #include <memory>
 #include <utility>
 
@@ -220,6 +221,38 @@ QString CommandRegistry::editRefusal(const QJsonObject& feature) const {
     }
   }
   return QString();
+}
+
+CommandRegistry::FeatureEditor
+CommandRegistry::featureEditor(const QString& uid, const std::function<QJsonObject(const QJsonObject&)>& query) const {
+  FeatureEditor found;
+  found.name = uid;
+  try {
+    const QJsonObject feature =
+        query({{QStringLiteral("query"), QStringLiteral("feature")}, {QStringLiteral("uid"), uid}});
+    found.name = feature.value(QStringLiteral("name")).toString(uid);
+    QJsonObject def = feature.value(QStringLiteral("def")).toObject();
+    if (def.value(QStringLiteral("type")).toString().isEmpty()) {
+      found.failure = QStringLiteral("the answer has no definition");
+      return found;
+    }
+    // With its uid, for a command that edits the features it made
+    // (CommandDef::editsMade, mitcad#4533).
+    def.insert(QStringLiteral("uid"), uid);
+    // (Whether a command can edit it may ask the model too.)
+    found.command = editorOf(def);
+    if (found.command == nullptr) {
+      found.refusal = editRefusal(def);
+    }
+  } catch (const std::exception& error) {
+    found.command = nullptr;
+    found.refusal.clear();
+    found.failure = QString::fromUtf8(error.what());
+    if (found.failure.isEmpty()) {
+      found.failure = QStringLiteral("unknown error");
+    }
+  }
+  return found;
 }
 
 void CommandRegistry::createActions(QWidget* owner, const std::function<void(const QString&)>& trigger) {

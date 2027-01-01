@@ -24,6 +24,7 @@ pub(super) const COMMANDS: &[&str] = &[
     "copy_occurrence",
     "paste_new",
     "delete_occurrence",
+    "remove_component",
     "reparent_occurrence",
     "set_component_parameters",
     "set_occurrence_transparent",
@@ -50,6 +51,8 @@ pub(super) const COMMANDS: &[&str] = &[
     "rename_construction_folder",
     // An occurrence's place among its siblings (mitcad#2104).
     "reorder_occurrence",
+    // A folder's place among the folders of its list (mitcad#8211).
+    "reorder_folder",
     // A library's component in its model form (mitcad#2691).
     "insert_component",
     // Values an occurrence of an inserted component keeps of its own
@@ -248,6 +251,15 @@ fn components(name: &str) -> Option<Value> {
             "required": ["occurrence"],
             "examples": [{"cmd": "delete_occurrence", "occurrence": "O2"}]
         }),
+        "remove_component" => json!({
+            "description": "Ends one placement of a component (with all placed below it) at the timeline marker, by a remove_component feature in the root: from there on it is in no tree, view, count or pick, while the component, its features and its other placements stay, so what was made from it before (a body transfer, a joint) still recomputes. delete_occurrence deletes instead. Result: uid and name (the feature's), occurrence (its path).",
+            "properties": {
+                "occurrence": path("The placement")
+            },
+            "required": ["occurrence"],
+            "examples": [{"cmd": "remove_component", "occurrence": "O1"},
+                         {"cmd": "remove_component", "occurrence": "O1/O4"}]
+        }),
         "reparent_occurrence" => json!({
             "description": "Moves an occurrence (and others of the same parent) under another parent, staying where it is in space. Result: as model_reference {\"section\": \"Moving an occurrence to another parent\"} says.",
             "properties": {
@@ -389,6 +401,19 @@ fn components(name: &str) -> Option<Value> {
             "required": ["occurrence", "index"],
             "examples": [{"cmd": "reorder_occurrence", "occurrence": "Arm:2", "index": 0},
                          {"cmd": "reorder_occurrence", "occurrence": "O3", "with": ["O4"], "index": 1}]
+        }),
+        // A folder's place among the folders of its list (mitcad#8211).
+        "reorder_folder" => json!({
+            "description": "Moves a folder of a component in the browser (with `with`, several of the same list, in that order) to a place among the folders of its list; the design keeps the order. The folders stay before the rows in no folder, and nothing in a folder changes its place. One undo step that recomputes nothing. Refused: a folder the list does not have, an index past the end, the folders of components in a component linked from another file. Result: index, folders (the list's folders in their order).",
+            "properties": {
+                "component": component(),
+                "kind": choice(&["components", "bodies", "sketches", "construction"], "The list: the components placed in it, or its Bodies, Sketches or Construction folder"),
+                "folder": text("The folder's name"),
+                "index": {"type": "integer", "minimum": 0, "description": "Its new place among the list's folders, counted without those moved (0: first)"},
+                "with": {"type": "array", "items": {"type": "string"}, "default": [], "description": "Other folders of the list that go after it, in this order"}
+            },
+            "required": ["component", "kind", "folder", "index"],
+            "examples": [{"cmd": "reorder_folder", "component": "C0", "kind": "bodies", "folder": "Glass", "index": 0}]
         }),
         "insert_component" => json!({
             "description": "Inserts a library's component into the active component, linked (read only, default) or as an editable copy, with its options set by parameters and placed by transform or on a mount frame. One undo step, Insert <name>. The installed_libraries query lists the libraries and components it can name. Result: component, occurrence, name, bodies, frames, joint and joint_name (a mount placement's), mount; with parameters also moves and refused. The configure query with library reads its options before; after it, set_component_parameters changes them and configure with component reads them.",

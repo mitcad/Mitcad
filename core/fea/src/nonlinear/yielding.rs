@@ -242,6 +242,7 @@ impl Run<'_> {
                 Err(Failure::Diverged(why)) => return Ok((Outcome::Failed(why), residuals)),
             };
             most = most.max(next.acting);
+            state.reached.clone_from(&next.u);
             residuals.push(next.relative);
             if unbounded(next.relative) {
                 return Ok((grew(), residuals));

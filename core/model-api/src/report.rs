@@ -97,6 +97,7 @@ trait ReportLocal<K: Kernel> {
 impl<K: Kernel> ReportLocal<K> for Document<K> {
     fn assembly_report(&self, text: &mut String) -> Result<(), ApiError> {
         let a = self.assembly();
+        let live = self.live_assembly();
         let _ = writeln!(
             text,
             "Components: {} (active {})",
@@ -121,7 +122,7 @@ impl<K: Kernel> ReportLocal<K> for Document<K> {
                 c.uid,
                 c.name,
                 features(c.uid),
-                a.occurrences_of(c.uid).count()
+                live.occurrences_of(c.uid).count()
             );
         }
         let instances = self.instances();

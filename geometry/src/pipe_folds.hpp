@@ -14,6 +14,8 @@
 #include <optional>
 #include <vector>
 
+#include <gp_Ax1.hxx>
+
 #include "bend_reach.hpp"
 #include "mitcad/geometry/path_sweep.hpp"
 #include "mitcad/geometry/shape.hpp"
@@ -28,6 +30,13 @@ struct SweptProfile {
   std::vector<NamedWire> loops;
   NameList first;
   NameList last;
+};
+
+// (mitcad#8169) The motion along a helix: about its axis, rising `pitch` (above 0)
+// a turn, whichever way it winds.
+struct Screw {
+  gp_Ax1 axis;
+  double pitch = 0.0;
 };
 
 // How the profiles are swept: along `spine` (the part of the path swept),
@@ -54,6 +63,9 @@ struct FoldedSweep {
   // plane of the path. (Else it is the normal of that plane, or the axis of
   // the helix the path is, mitcad#7065.)
   bool asked_binormal = false;
+  // (mitcad#8169) The path is one helix, and the mode turns the profile about its
+  // axis as it runs: the profile moves as a screw.
+  std::optional<Screw> screw = std::nullopt;
 };
 
 // What the sweep gave: the solid (unfinished names), and whether it was
@@ -97,6 +109,8 @@ inline constexpr const char* kFoldsResolved =
 // and how far the profile reaches).
 // (mitcad#7739) A path that comes back near itself is cut only so that no piece
 // does; where those pieces make no sound solid, at its corners as well.
+// (mitcad#8169) A profile in a plane through the axis of the helix it follows
+// (`screw`), no higher than the pitch, does not meet itself: one piece.
 // `retry_whole` can try a different frame where the sweep in one piece
 // fails, if there is no fold or near return or the frames are not known; it
 // tells the folds of what it gives itself.

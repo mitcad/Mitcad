@@ -11,8 +11,8 @@
 #     5, left-handed, narrowing 2 a turn (mitcad#83: MitCad's
 #     construction, so the square's mean distance from the axis counts),
 #     opens again as that.
-#   - Helix1, which the FreeCAD import made widening, keeps FreeCAD's
-#     construction when it is edited.
+#   - Helix1, which the FreeCAD import made widening, keeps its
+#     construction (`freecad`) when it is edited.
 #   - Helix2, with flat ends (mitcad#1798: 2 turns, a flat start of 180
 #     deg, transitions of 90 deg, no flat end), opens with them, keeps them
 #     when its pitch is edited, and takes a flat end of 90 deg in the
@@ -48,8 +48,9 @@ helix() { awk -v n="$1" -v r="$2" 'BEGIN { printf "%.6f", n * 2 * 3.141592653589
 
 # Four 2 mm squares on XZ, turned about Z:
 # - Sketch1 (F1), 51 mm from the axis: 3 turns of 5, widening 1 a turn,
-#   built as FreeCAD builds it (as the FreeCAD import writes it): Helix1
-#   (F2).
+#   the square following the Frenet frame of a spiral of the same pitch and
+#   growth a hundred times as far from the axis (the construction
+#   `freecad`, as the FreeCAD import writes it): Helix1 (F2).
 # - Sketch2 (F3), 11 mm from the axis: 2 turns of 10 with flat ends
 #   (mitcad#1798), a flat start of half a turn, a quarter turn of
 #   transition at each end, no flat end: Helix2 (F4). The pitch keeps the

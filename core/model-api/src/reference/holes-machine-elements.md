@@ -258,6 +258,15 @@ Each feature type, command and query of this topic has one entry here:
   `press_fit_hole_tests` (core/model-tests/features-holes),
   `test_press_fits` (geometry/tests/test_hole.cpp),
   `tools/cli/tests/press_fit_holes.json`.
+- `diameter_tolerance` (optional): the diameter's tolerance, one of an
+  annotation's ([Annotations](drawing-annotations.md#annotations)), in mm:
+  `{"type": "fit", "code": "H7"}`. The hole is cut at its `diameter`; the
+  model's and the drawings' hole callouts write it after the drill's
+  diameter ([Hole
+  callouts](drawing-annotations.md#hole-callouts-and-the-reference-look)).
+  Not with a `thread` or a `press_fit`, nor on a nut pocket for a bore
+  that is there already (`existing`): their callouts write no drill's
+  diameter of the hole's own.
 - `print_shape` (optional): how a hole printed lying is shaped, for FDM
   printing: `round` (the default), `teardrop` or `flat_roof`. A round hole
   whose axis lies parallel to the print bed prints with an unsupported
@@ -2207,7 +2216,7 @@ It also takes these fields, each of them optional:
 | `other_side` | true: the arm stands on the other side of the wall and grows away from it, against the direction; `point` stays on `face` |
 | `fit_foot` | true: the foot reaches a curved or leaning wall everywhere across the width and the thickness; without it the foot is flat, as in snap fits saved before, and a strongly curved wall leaves a gap under its ends. The application writes it where the wall is not flat, for the other side and with a direction of its own |
 | `rule` | a plastic rule before it: its clearance is the window's, and an arm (`thickness`) outside its walls is a warning |
-| `mating_face` | a flat face `{"body", "face"}` of another body of the component, facing the catch: the window the catch goes into is cut into that body |
+| `mating_face` | a flat face `{"body", "face"}` of another body of the component, facing the catch and reached by it: the window the catch goes into is cut into that body |
 | `window_through` | true: the window goes through the wall behind the face; else `catch_depth` and the clearance deep, from the face |
 | `clearance` | round the catch on every side of the window: added on both sides of `catch_length` and of `width`, and to the depth; default the rule's, else 0 |
 
@@ -2222,11 +2231,17 @@ Refused in words, the face painted where one is the cause: neither `hook`
 nor `square_to`, or both; a `square_to` face that lies across the arm; a
 wall too curved or too thin for the foot, which would come out on its
 other side; a mating face that is not flat, is of the same body, does not
-face the catch or lies where the catch does not meet it.
+face the catch or lies where the catch does not meet it. The catch itself
+must go into the face, inside the face's edges: a face parallel to the arm
+lies less than `catch_depth` from it, and on a leaning or turned face some
+part of the catch's triangle, across its `width`, passes through. A catch
+that only touches the face is refused, and neither `clearance`, the rule's
+nor `window_through` makes it longer. No body is changed then.
 
 Tests: `core/model-tests/parts/src/snap_fit_6982_tests.rs` (mock kernel),
 `foot.rs`'s own, `cli.snap_fit_6982` (`tools/cli/tests/snap_fit_6982.json`:
-analytic volumes), `tools/ui-snap-fit-test.sh`.
+analytic volumes), `cli.snap_fit_8061` (where the catch meets its mating
+face), `tools/ui-snap-fit-test.sh`.
 
 ### rest
 

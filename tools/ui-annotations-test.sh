@@ -24,6 +24,8 @@
 #     (mitcad#5853): Diameter1 hidden from its Shown column; from the Name
 #     column both hidden, as the first row was shown, then both shown; the
 #     group Shop hidden and shown again.
+#   - Each annotation's row in the Browser (mitcad#8137): Diameter1 hidden and
+#     shown by its eye, then shown by its name and by its number from its menu.
 #   - Export Snapshot of the group Inspect only.
 #   - Saved and opened again: groups, tolerances and the text's place kept;
 #     limits typed as sizes come back as exact deviations, and a colour
@@ -45,7 +47,9 @@
 #     again for Angle; Flat, a frame under Rise whose pick is the origin,
 #     shows no pick or plane row, and Placed set to On its leader shows
 #     Pick Again…; OK asks for the pick first, and the pick sends `on:
-#     null` with it in one edit; saved on its leader.
+#     null` with it in one edit; saved on its leader. That design is in
+#     inches (mitcad#8189): Rise's ± and limits typed in inches in the
+#     Annotations window's Tolerance… and in the editor, stored in mm.
 #   - 40 annotations on a block (mitcad#759): the Annotations window
 #     scrolled to its last row, a light bulb there clicked off; the list
 #     stays where it was after the refresh.
@@ -336,6 +340,34 @@ ui_expect_new "Visibility Root/Annotations: shown" "the folder shown"
 ui_expect_new "Annotations drawn: AxisDistance1 = 50.00 ±0.1 (#495057) | Diameter1 = Ø10.00 H7 (#495057)" \
   "the same two drawn again"
 
+echo "--- Each annotation's own row, its eye and how it is shown (mitcad#8137)"
+ui_browser_reveal "Browser eye Root/Annotations"
+if ! ui_place_valid "Browser eye Root/Annotations/Diameter1"; then
+  ui_step "open the Annotations folder"    ui_click_logged "Browser arrow Root/Annotations"
+fi
+ui_expect_log "Browser eye Root/Annotations/Diameter1 at" "Diameter1 has a row with an eye"
+ui_mark
+ui_step "Diameter1's eye"                  ui_click_logged "Browser eye Root/Annotations/Diameter1"
+ui_expect_new "Visibility Root/Annotations/Diameter1: hidden" "Diameter1 hidden from its row"
+ui_expect_new "Annotations drawn: AxisDistance1 = 50.00 ±0.1 (#495057)" "the other still drawn"
+ui_mark
+ui_step "its eye again"                    ui_click_logged "Browser eye Root/Annotations/Diameter1"
+ui_expect_new "| Diameter1 = Ø10.00 H7 (#495057)" "drawn again"
+ui_mark
+ui_step "right-click its row"              ui_click_logged "Browser Root/Annotations/Diameter1" 3
+ui_expect_new "Context menu Show: In Full | By Name | By Number | Hidden" "how it can be shown"
+ui_menu_choose "Show" "By Name"
+ui_expect_new "| Diameter1 = Diameter1 (#495057)" "shown by its name"
+ui_mark
+ui_step "right-click its row"              ui_click_logged "Browser Root/Annotations/Diameter1" 3
+ui_expect_new "Context menu Show: " "the menu again"
+ui_menu_choose "Show" "By Number"
+ui_expect_new "| Diameter1 = 3 (#495057)" "shown by its number"
+ui_mark
+ui_step "undo twice (Ctrl+Z)"              ui_key ctrl+z ctrl+z
+ui_expect_new "Annotations drawn: AxisDistance1 = 50.00 ±0.1 (#495057) | Diameter1 = Ø10.00 H7 (#495057)" \
+  "in full again"
+
 echo "--- A snapshot of the group Inspect"
 read -r _ _ _ _ vw vh <<< "$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)"
 [ -n "$vw" ] || ui_fail "the app did not log its view area"
@@ -596,7 +628,7 @@ echo "--- The editor's rows (mitcad#713) on a block"
 # A 20 mm block: Rise from the origin (a point) to its top face, the frame
 # Flat under it (its pick the origin, only an anchor there), and Tilt, the
 # angle between its top face and the side away from the origin (Distance
-# its other kind), drawn apart from Rise and Flat.
+# its other kind), drawn apart from Rise and Flat. The design is in inches.
 cat > "$WORK/rows.json" << EOF
 [
   {"cmd": "sketch.create"},
@@ -607,7 +639,8 @@ cat > "$WORK/rows.json" << EOF
   {"cmd": "add_annotation", "name": "Flat", "a": {"datum": "origin"}, "on": "Rise",
     "frame": {"characteristic": "flatness", "value": 0.1}},
   {"cmd": "add_annotation", "name": "Tilt", "kind": "angle", "a": {"body": "F2.b0", "face": "F2:end($R)"},
-    "b": {"body": "F2.b0", "face": "F2:side(c3[c2,c4])"}}
+    "b": {"body": "F2.b0", "face": "F2:side(c3[c2,c4])"}},
+  {"cmd": "set_units", "length": "in"}
 ]
 EOF
 "$CLI" run "$WORK/rows.json" --save "$WORK/rows.mitcad" > "$WORK/cli.log" 2>&1 ||
@@ -640,8 +673,66 @@ ui_mark
 ui_step "cancel (Escape)"                  ui_key Escape
 tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF "Edit Annotation dialog: " &&
   ui_fail "the cancelled editor changed Tilt"
+
+echo "--- Tolerances in the design's inches: the Annotations window, then the editor (mitcad#8189)"
+# Rise is 20 mm, 0.787402 in: ±0.005 in typed is stored as 0.127 mm and
+# offered as 0.005 in again; limits here are deviations.
+ui_mark
+ui_step "select Rise"                      ui_click_logged "Annotations row Rise"
+ui_expect_new "Annotations selected: Rise" "Rise selected"
+focus_window
+ui_step "Tolerance… (Alt+T)"               ui_key alt+t
+ui_expect_new "Annotation Tolerance dialog opened: Rise null, lengths in in" "its lengths in inches"
+ui_focus_dialog '^Annotation Tolerance$'
+ui_step "± (Alt+T, Down), Value (Alt+V)"   ui_key alt+t Down alt+v ctrl+a
+xdotool type --delay 40 -- "0.005"
+ui_step "OK (Enter)"                       ui_key Return
+ui_expect_new 'Annotation Tolerance dialog: {"type":"symmetric","value":0.127}' "±0.005 in stored as 0.127 mm"
+ui_expect_new "Annotations drawn: " "drawn with it"
+ui_mark
+focus_window
+ui_step "Tolerance… again (Alt+T)"         ui_key alt+t
+ui_expect_new "Annotation Tolerance dialog shows: 0.005000 in" "0.005 in offered again"
+ui_focus_dialog '^Annotation Tolerance$'
+ui_step "Limits (Alt+T, Down x2), Upper (Alt+U)" ui_key alt+t Down Down alt+u ctrl+a
+xdotool type --delay 40 -- "0.005"
+ui_step "OK (Enter)"                       ui_key Return
+ui_expect_new 'Annotation Tolerance dialog: {"lower":-0.254,"type":"limits","upper":0.127}' \
+  "the limits' deviations typed in inches"
+ui_expect_new "Annotations drawn: " "drawn with them"
 focus_window
 ui_step "close the window (Escape)"        ui_key Escape
+ui_focus_main
+
+# In the editor limits are the sizes, around the value in inches.
+ui_wait_idle
+ui_double_click_expect "Annotation label Rise" "Edit Annotation dialog opened: Rise " \
+  "a double-click on Rise's text opens its editor"
+ui_expect_new "Edit Annotation dialog shows: 0.792402 in, 0.777402 in" "its limits as sizes in inches"
+ui_mark
+ui_focus_dialog '^Edit Annotation$'
+ui_step "Upper limit (Alt+U)"              ui_key alt+u ctrl+a
+xdotool type --delay 40 -- "0.797402"
+ui_step "OK (Enter)"                       ui_key Return
+ui_focus_main
+ui_expect_new 'Edit Annotation dialog: {"tolerance":{"lower":-0.254,"type":"limits","upper":0.254}}' \
+  "the typed limit stored in mm, the other as it was"
+ui_expect_new "Annotations drawn: " "drawn with it"
+ui_wait_idle
+ui_double_click_expect "Annotation label Rise" "Edit Annotation dialog opened: Rise " "its editor again"
+ui_mark
+ui_focus_dialog '^Edit Annotation$'
+ui_step "± (Alt+T, Up x2), Value (Alt+V)"  ui_key alt+t Up Up alt+v ctrl+a
+xdotool type --delay 40 -- "0.005"
+ui_step "OK (Enter)"                       ui_key Return
+ui_focus_main
+ui_expect_new 'Edit Annotation dialog: {"tolerance":{"type":"symmetric","value":0.127}}' "±0.005 in stored as 0.127 mm"
+ui_expect_new "Annotations drawn: " "drawn with it"
+ui_wait_idle
+ui_double_click_expect "Annotation label Rise" "Edit Annotation dialog opened: Rise " "its editor once more"
+ui_expect_new "Edit Annotation dialog shows: 0.005000 in" "0.005 in offered again"
+ui_focus_dialog '^Edit Annotation$'
+ui_step "cancel (Escape)"                  ui_key Escape
 ui_focus_main
 
 echo "--- Flat taken from under Rise onto a leader"

@@ -212,6 +212,10 @@ void noteFacesLeftOut(QJsonObject& answer, const DisplayMeshing& meshing);
 // whether it did.
 bool dropFacesLeftOut(QJsonObject& report, const DisplayShapes& drawn);
 
+// Whether a preview's report has that notice: the feature is computed, only
+// its picture is not whole yet (mitcad#8169).
+bool facesLeftOut(const QJsonObject& report);
+
 // Whether a preview's tool or removed material can be drawn shaded without
 // being meshed by the view: not a stand-in without any triangulation, left so
 // by a cancel (mitcad#7825).

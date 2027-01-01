@@ -442,8 +442,13 @@ mod tests {
                 assert!(!set.note.is_empty(), "{}", set.appearance);
             }
         }
-        // Every wood, plywood and panel and every metal has one.
+        // Every wood, plywood and panel and every metal has one, but for
+        // the metals' finishes, which have MitCad's own images
+        // (mitcad#8222).
         for look in library() {
+            if super::super::metal_finishes::is_finish(&look.id) {
+                continue;
+            }
             let class = look.material_class();
             if matches!(class, MaterialClass::Wood | MaterialClass::Metal) {
                 assert!(online_texture(&look.id).is_some(), "{}", look.id);

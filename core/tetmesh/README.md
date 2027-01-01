@@ -14,9 +14,7 @@ the volume mesher is FieldCraft's (`third_party/fieldcraft`, vendored at a
 pinned commit, MIT OR Apache-2.0 used under MIT), on a surface MitCad makes
 from today's OCCT bodies. This replaces mitcad#1335's decision (a) of
 19.11.2026 (our own surface mesher through new `Kernel` queries, after the
-own kernel) for phase 1. No Netgen, TetGen, CalculiX or Code_Aster source is
-read (mitcad#1335 section 3); FieldCraft's code is read and used under its
-licence.
+own kernel) for phase 1. FieldCraft's code is read and used under its licence.
 
 ## The pipeline
 
@@ -101,7 +99,7 @@ sources and licence texts are the upstream commit's unchanged, their git
 trees and blobs recomputed from the files against those
 `third_party/fieldcraft/README.md` names.
 
-`tests/mesher/verification.rs`: FieldCraft's verification cases (linear
+`tests/mesher/verification.rs`: the verification cases (linear
 static, and since mitcad#3332 modal, buckling, heat and thermal stress) as
 reference tests of our solver (`tests/fieldcraft-cases/README.md`: which
 are run, which pass, and why the others are not).
@@ -113,7 +111,7 @@ cannot be meshed; `cli.simulate_cantilever` solves the cantilever of
 
 ## Against the stored reference meshes (mitcad#3881)
 
-mitcad#1335 section 16 (criterion 2): another mesher's statistics of the
+mitcad#1335 section 16 (criterion 2): the statistics of reference meshes of the
 same bodies at the same element size are kept in the private test files
 (`MITCAD_MESHER_REFERENCE`, written by
 `tools/mesher-reference/netgen-reference.py`; `tools/mesher-reference/README.md`).
@@ -157,7 +155,9 @@ face's long edges, and the refinement divides one whose circumscribed sphere's
 radius is over twice its shortest edge, unless that radius is under half of the
 field's size. The estimate therefore takes the larger of twice the width and
 half of the field's size there (`narrow_faces`), graded from the face as the
-field is; the mesher's own field stays as it was. A frame with walls of 2 mm and
+field is; the mesher's own field stays as it was. `smallest` is the smallest
+size a source asks for or such a face makes, none when nothing makes the mesh
+finer; a drop study's step is estimated from it (mitcad#8063). A frame with walls of 2 mm and
 ledges of 1 mm meshed at 3.9 mm was 48 % low without it.
 `elements_of_size` is the number known at once, without sizing the surface: the
 larger of the volume's count at the largest size and 1.5 for each triangle the
@@ -896,6 +896,25 @@ Tests, each against the vendored function or a plain loop in order:
 `ui-simulate-meshing-reported-whole` meshes the lattice to its end and prints
 the stages.
 
+
+### The skin's index by the faces' own size (mitcad#8150)
+
+FieldCraft keeps an index of the mesh's boundary faces by place, asked before
+every point that is put in, moved or taken back near the boundary. Its cells
+are the faces' median size, but never under an eighth of the size it is given,
+which was the study's largest element. On a thin tube with 500 mm typed there,
+whose elements the curvature sets, a cell is 62 mm at the least and
+holds every face of that much of the tube: of the 48 s that 62 424 elements took, the improvement's insertions
+took 32 s, against 6.8 s on the lattice above with twelve times the elements:
+both try 2 000 elements a pass at the most, in ten passes at the most. `smoothing::index_skin` gives it
+twice the faces' median size instead, or as much as keeps all but a hundredth
+of the faces in 512 cells or fewer, and makes the index again after the
+coarsening and before the improvement. The cells set only the work, so the
+mesh is the same.
+
+Test: `improving/tests.rs` (`the_improvement_is_fieldcrafts`, the two indexed
+by cells of other sizes); how long it takes is seen in the stages that
+`cli.simulation_solver_preparation_first_mesh` prints.
 ## The nodes beside a narrow tip's corner are level (mitcad#5949)
 
 Where two curves of a face meet at less than 45°, one triangle often fills the

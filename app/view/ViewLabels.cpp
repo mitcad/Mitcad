@@ -86,7 +86,8 @@ void ViewLabels::setLegend(const QRectF& legend) {
 std::vector<ViewLabel> ViewLabels::shownBesideResults() const {
   std::vector<ViewLabel> labels;
   for (std::size_t group = 0; group < kGroups; ++group) {
-    if (!m_shown[group] || group == static_cast<std::size_t>(Group::Results)) {
+    if (!m_shown[group] || group == static_cast<std::size_t>(Group::Results) ||
+        group == static_cast<std::size_t>(Group::Reading)) {
       continue;
     }
     for (const Entry& entry : m_entries[group]) {
@@ -120,8 +121,14 @@ void ViewLabels::follow() {
 void ViewLabels::paint(Entry& entry) {
   const QFont font = m_viewer->font();
   const QFontMetrics metrics(font);
-  entry.size = QSizeF(std::ceil(metrics.horizontalAdvance(entry.label.text) + 2.0 * kPaddingX) + 2.0,
-                      std::ceil(metrics.height() + 2.0 * kPaddingY) + 2.0);
+  const QStringList lines = entry.label.text.split(QLatin1Char('\n'));
+  int widest = 0;
+  for (const QString& line : lines) {
+    widest = std::max(widest, metrics.horizontalAdvance(line));
+  }
+  const auto rows = static_cast<int>(lines.size());
+  entry.size = QSizeF(std::ceil(widest + 2.0 * kPaddingX) + 2.0,
+                      std::ceil(metrics.height() + (rows - 1) * metrics.lineSpacing() + 2.0 * kPaddingY) + 2.0);
   QImage image = viewCardImage(entry.size, m_ratio);
   QPainter painter(&image);
   painter.setRenderHint(QPainter::Antialiasing);
@@ -130,7 +137,9 @@ void ViewLabels::paint(Entry& entry) {
   drawViewCard(painter, card, m_viewer->palette());
   painter.setFont(font);
   painter.setPen(m_viewer->palette().color(QPalette::WindowText));
-  painter.drawText(card, Qt::AlignCenter, entry.label.text);
+  // Lines under each other begin at one place.
+  painter.drawText(rows > 1 ? card.adjusted(kPaddingX, 0.0, 0.0, 0.0) : card,
+                   rows > 1 ? Qt::AlignLeft | Qt::AlignVCenter : Qt::AlignCenter, entry.label.text);
   painter.end();
   if (entry.card.IsNull()) {
     entry.card = new ViewCard();
@@ -216,7 +225,8 @@ bool ViewLabels::lay() {
   QStringList said;
   for (std::size_t i = 0; i < shown.size(); ++i) {
     Entry& entry = *shown[i];
-    said << QStringLiteral("%1 %2").arg(entry.label.text, labelSideName(sides[i]));
+    said << QStringLiteral("%1 %2").arg(QString(entry.label.text).replace(QLatin1Char('\n'), QStringLiteral(", ")),
+                                        labelSideName(sides[i]));
     if (entry.placed && entry.side == sides[i] && m_context->IsDisplayed(entry.card)) {
       continue;
     }

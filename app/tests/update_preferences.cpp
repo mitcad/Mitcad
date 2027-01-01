@@ -14,6 +14,7 @@
 // (UpdateSettings.cpp needs the application's version and keys): no other
 // test of test_app may add update/UpdateSettings.cpp.
 #include "UnitTests.hpp"
+#include "framework/PreferencesRowLayout.hpp"
 #include "update/UpdateNotice.hpp"
 #include "update/UpdatePreferences.hpp"
 #include "update/UpdateRow.hpp"
@@ -123,6 +124,8 @@ int updatePreferencesTests() {
     if (button == nullptr || notice == nullptr) {
       return failures;
     }
+    // As the Preferences dialog does with its pages.
+    mitcad::reflowPreferencesPage(box.get());
     // The existing Help action's caption, a secondary button: Return keeps
     // pressing the dialog's OK.
     CHECK(button->text() == QStringLiteral("Check for Updates…"));
@@ -155,10 +158,12 @@ int updatePreferencesTests() {
     CHECK(!box->chosen().automatic);
 
     // An offer: Install on the page acts as the bars' Install does.
-    row.showOffer(QStringLiteral("<b>MitCad 1.2.0</b> is available (this is 1.1.0)."), true, true);
+    row.showOffer(QStringLiteral("<b>MitCad 1.2.0</b> is available (this is 1.1.0)."), true, true,
+                  {{QStringLiteral("sign-in"), QStringLiteral("Sign In…"), QString()}});
     CHECK(notice->text() == QStringLiteral("MitCad 1.2.0 is available (this is 1.1.0)."));
     CHECK(noticeButtonShown(notice, "updateNoticeInstall"));
     CHECK(noticeButtonShown(notice, "updateNoticeReleaseNotes"));
+    CHECK(noticeButtonShown(notice, "updateNoticeAction-sign-in"));
     auto* install = notice->findChild<QPushButton*>(QStringLiteral("updateNoticeInstall"));
     if (install != nullptr) {
       install->click();

@@ -497,6 +497,22 @@ fn a_failed_computation_is_said_by_the_query_and_the_analysis() {
     );
     assert!(answer.get("error").is_none(), "{answer}");
     assert!(analyses(&doc)[0].get("error").is_none());
+
+    // For lack of memory: said, and not kept as the body's answer (W-1030).
+    let asked = json!({"query": "symmetry_check", "bodies": ["F2.b0"], "references": ["yz"],
+        "tolerance": 0.03});
+    doc.kernel()
+        .out_of_memory
+        .borrow_mut()
+        .insert("symmetry_faces");
+    let answer = query(&doc, asked.clone());
+    assert!(
+        answer["error"].as_str().unwrap().contains("out of memory"),
+        "{answer}"
+    );
+    doc.kernel().out_of_memory.borrow_mut().clear();
+    let answer = query(&doc, asked);
+    assert!(answer.get("error").is_none(), "{answer}");
 }
 
 #[test]

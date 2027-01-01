@@ -29,7 +29,7 @@ command solid.press_pull
 expect-log '^Command Press Pull started'
 wait-log '^Pick places:' 20
 click-pick 'face F2[.]b0/F2:end'
-wait-log '^Preview Press Pull: ok' 30
+wait-log '^Preview Press Pull: not built: Type a distance or drag the arrow[.]$' 30
 wait-idle
 mark
 qt-choice input_continue 'Edit Revolve1 Instead'
@@ -50,10 +50,13 @@ command solid.press_pull
 expect-log '^Command Press Pull started'
 wait-log '^Pick places:' 20
 click-pick 'face F2[.]b0/F2:end'
-wait-log '^Preview Press Pull: ok' 30
+wait-log '^Preview Press Pull: not built: Type a distance or drag the arrow[.]$' 30
 wait-idle
 mark
 qt-choice input_continue 'Along the Walls (Face Turns)'
+wait-log '^Preview Press Pull: not built: Type a distance or drag the arrow[.]$' 30
+wait-idle
+type-in '^Panel Press Pull input distance at ' '5'
 wait-log '^Preview Press Pull: ok' 30
 wait-idle
 # Seen along the bend's axis (Y), the ring face-on: its knob below the
@@ -97,11 +100,11 @@ command solid.press_pull
 expect-log '^Command Press Pull started'
 wait-log '^Pick places:' 20
 click-pick 'face F3[.]b0/F3:top'
-wait-log '^Preview Press Pull: ok' 30
+wait-log '^Preview Press Pull: not built: Type a distance or drag the arrow[.]$' 30
 wait-idle
 mark
 qt-choice input_continue 'Straight'
-wait-log '^Preview Press Pull: ok' 30
+wait-log '^Preview Press Pull: not built: Type a distance or drag the arrow[.]$' 30
 wait-idle
 mark
 type-in '^Panel Press Pull input distance at ' '10'

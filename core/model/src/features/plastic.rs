@@ -47,8 +47,9 @@
 //!   (`other_side`) and its foot reach a curved or leaning wall everywhere
 //!   (`fit_foot`, [`foot`]); with a `mating_face` of another body the
 //!   feature also cuts the window the catch goes into there, wider all
-//!   round by the clearance (`clearance`, or the rule's). A snap fit saved
-//!   before them has none and is built as it was.
+//!   round by the clearance (`clearance`, or the rule's); it is refused
+//!   where the catch itself does not reach into that face (mitcad#8061). A
+//!   snap fit saved before them has none and is built as it was.
 //! - A **Rest** is a pad on a face, round (`width` the diameter) or a
 //!   rectangle (`length` along `along`, `width` across it), `height` high,
 //!   narrowing by its draft, solid or a wall of `thickness`.
@@ -87,6 +88,7 @@ use super::{
     BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureDef, FeatureInfo,
     FeatureOutput, References, ToolUse, is_false,
 };
+use crate::analysis::Selection;
 use crate::ids::{BodyUid, EntityUid, FeatureUid};
 use crate::kernel::{
     BooleanOp, Curve3, ExtrudeFeatureSpec, ExtrudeSide, ExtrudeSpec, ExtrudeStart, FilletSet,
@@ -96,7 +98,7 @@ use crate::parameters::ParamId;
 use crate::profile::{ProfileLoop, ProfileRegion, ProfileSegment, SegmentGeometry, SketchFrame};
 use crate::recompute::{FeatureStatus, Read};
 use crate::sweeps::{PathCurve, RibSpec, ThicknessLocation};
-use crate::topo::{EdgeName, FaceName, RegionKey, SegmentKey};
+use crate::topo::{EdgeName, FaceName, RegionKey, SegmentKey, TopoName};
 use mitcad_vec3::{cross, dot};
 
 mod foot;
@@ -1127,6 +1129,7 @@ impl<K: Kernel> Evaluate<K> for BossDef {
                     &[FilletSet {
                         edges: &edges,
                         faces: &[],
+                        topology: Default::default(),
                         size: FilletSize::Constant {
                             radius: sizes.fillet,
                         },
@@ -1800,6 +1803,64 @@ struct SnapSizes {
     catch_length: f64,
 }
 
+/// A catch that goes less than this (mm) into a face only touches it.
+const CONTACT: f64 = 1e-6;
+
+/// Where a plane crosses a snap fit's catch, [`CONTACT`] inside the catch's
+/// sides: a convex polygon of places [across the arm, up it], or None where
+/// the plane misses the catch or only touches it. `away` is the plane's
+/// distance from the arm's face along the catch's way.
+fn catch_section(sizes: SnapSizes, away: &dyn Fn([f64; 2]) -> f64) -> Option<Vec<[f64; 2]>> {
+    let (depth, long) = (sizes.catch_depth, sizes.catch_length);
+    let (low, high) = (sizes.length - long, sizes.length);
+    let half = sizes.width / 2.0;
+    // On the arm's face itself the whole catch lies beyond the plane.
+    let flush = [[-half, low], [half, low], [half, high], [-half, high]]
+        .into_iter()
+        .all(|at| away(at).abs() <= CONTACT);
+    let back = if flush { -2.0 * CONTACT } else { CONTACT };
+    let (side, foot) = (half - CONTACT, low + CONTACT);
+    if side <= 0.0 || foot >= high {
+        return None;
+    }
+    let slope = long.hypot(depth);
+    let corners = [[-side, foot], [side, foot], [side, high], [-side, high]];
+    let before_arm = clipped(&corners, &|at| away(at) - back);
+    let mut section = clipped(&before_arm, &|at| {
+        (long * (depth - away(at)) - depth * (at[1] - low)) / slope - CONTACT
+    });
+    let gap = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
+    section.dedup_by(|a, b| gap(*a, *b) <= CONTACT);
+    while section.len() > 1 && gap(section[0], section[section.len() - 1]) <= CONTACT {
+        section.pop();
+    }
+    let (mut area, mut round) = (0.0, 0.0);
+    for (i, a) in section.iter().enumerate() {
+        let b = section[(i + 1) % section.len()];
+        area += (a[0] * b[1] - b[0] * a[1]) / 2.0;
+        round += gap(*a, b);
+    }
+    (section.len() > 2 && area > CONTACT * round).then_some(section)
+}
+
+/// The part of a convex polygon where `inside`, linear over the plane, is
+/// not negative.
+fn clipped(polygon: &[[f64; 2]], inside: &dyn Fn([f64; 2]) -> f64) -> Vec<[f64; 2]> {
+    let mut kept = Vec::with_capacity(polygon.len() + 1);
+    for (i, a) in polygon.iter().enumerate() {
+        let b = polygon[(i + 1) % polygon.len()];
+        let (at_a, at_b) = (inside(*a), inside(b));
+        if at_a >= 0.0 {
+            kept.push(*a);
+        }
+        if (at_a >= 0.0) != (at_b >= 0.0) {
+            let t = at_a / (at_a - at_b);
+            kept.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+    }
+    kept
+}
+
 /// Where a snap fit's arm stands: its foot's point, the way it grows, the
 /// way its catch sticks out and the way across both (z × hook).
 struct Arm {
@@ -1987,6 +2048,60 @@ impl SnapFitDef {
         Ok(wall.sag + bite.min(room))
     }
 
+    /// Whether the catch reaches into the mating face (mitcad#8061), and
+    /// does not only touch it ([`catch_section`]): `away` is how far along
+    /// the catch's way the face's plane lies from the arm's face, at a place
+    /// across the arm and up it. The catch is the arm's own, without the
+    /// window's clearance, and the face ends at its edges.
+    fn catch_meets<K: Kernel>(
+        ctx: &EvalContext<'_, K>,
+        shape: &K::Shape,
+        face: &FaceName,
+        arm: &Arm,
+        sizes: SnapSizes,
+        away: &dyn Fn([f64; 2]) -> f64,
+    ) -> Result<bool, String> {
+        let Some(section) = catch_section(sizes, away) else {
+            return Ok(false);
+        };
+        // A column along the catch's way over the section crosses the plane
+        // in the section alone, so it meets the face where the catch does.
+        let reach = section.iter().map(|at| away(*at));
+        let start = reach.clone().fold(f64::INFINITY, f64::min) - 1.0;
+        let end = reach.fold(f64::NEG_INFINITY, f64::max) + 1.0;
+        let column = ctx
+            .kernel
+            .extrude(&ExtrudeSpec {
+                feature: ctx.uid,
+                frame: SketchFrame {
+                    origin: arm.origin,
+                    x_axis: arm.y,
+                    y_axis: arm.z,
+                },
+                regions: &[region(vec![polygon_loop(31, &section)])],
+                direction: arm.hook,
+                start,
+                end,
+            })
+            .map_err(kernel_error)?;
+        let between = ctx
+            .kernel
+            .measure_between(
+                &Selection {
+                    shape: &column,
+                    name: None,
+                },
+                &Selection {
+                    shape,
+                    name: Some(&TopoName::Face(face.clone())),
+                },
+            )
+            .map_err(kernel_error)?;
+        // (The section stays CONTACT inside the catch: a face that only
+        // touches the catch is that far from the column.)
+        Ok(between.distance <= CONTACT / 2.0)
+    }
+
     /// The window the catch goes into, cut into the mating face: the
     /// catch's length and width and the clearance on every side of them,
     /// as deep below the face as the catch and the clearance, or through
@@ -2029,8 +2144,9 @@ impl SnapFitDef {
         ];
         let nearest = corners.into_iter().fold(f64::INFINITY, f64::min);
         let farthest = corners.into_iter().fold(f64::NEG_INFINITY, f64::max);
-        if farthest < 0.0 {
-            // The face lies behind the arm, on its other side.
+        if !Self::catch_meets(ctx, &shape, &face, arm, sizes, &|[across, up]| {
+            away(across, up)
+        })? {
             return Err(at_face(mating, MISSED));
         }
         let deep = sizes.catch_depth + clearance;

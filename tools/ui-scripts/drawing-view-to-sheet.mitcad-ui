@@ -123,7 +123,11 @@ expect-no-log '^Drawing command refused'
 # 6. With a third sheet, the submenu. The blank sheet's menu where the
 #    section was.
 mark
-drawing-sheet-context-menu 250 120 'Add Sheet'
+drawing-sheet-context-menu 250 120 'Add Sheet…'
+wait-log '^Drawing sheet dialog opened: '
+focus-dialog '^Add Sheet$'
+button '^OK$'
+focus-main
 wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2 [|] Sheet3; current 3 Sheet3; canvas Sheet3, views none$'
 wait-idle
 mark

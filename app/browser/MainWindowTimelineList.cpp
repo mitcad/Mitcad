@@ -53,7 +53,10 @@ void MainWindow::followTimelinePresentation() {
     // queued, after the drag's end is handled (BrowserController follows
     // markerDragFinished queued), unless another drag began meanwhile. A
     // click on a row holds it for a double-click's second press
-    // (mitcad#7652).
+    // (mitcad#7652). Let go by a watched timer, not a queued connection: the
+    // tests' sync took the places for settled between the end of the click's
+    // hold and the queued call, and a click went to where the list had been
+    // (W-838).
     TimelineWidget* timeline = m_controller->timeline();
     connect(timeline, &TimelineWidget::listMarkerHeld, m_floating, [floating = m_floating](bool held) {
       if (held) {
@@ -63,11 +66,15 @@ void MainWindow::followTimelinePresentation() {
     connect(
         timeline, &TimelineWidget::listMarkerHeld, m_floating,
         [floating = m_floating, list = QPointer<TimelineWidget>(timeline)](bool held) {
-          if (!held && (list == nullptr || !list->listMarkerDragging())) {
-            floating->holdLeftColumn(false);
+          if (held) {
+            return;
           }
-        },
-        Qt::QueuedConnection);
+          TestSync::singleShot(0, floating, [floating, list] {
+            if (list == nullptr || !list->listMarkerDragging()) {
+              floating->holdLeftColumn(false);
+            }
+          });
+        });
     applyTimelinePresentation();
     return;
   }

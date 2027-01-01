@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: MIT
+# Milestones (mitcad#8118) in the Floating layout, run by
+# tools/ui-milestones-test.sh on part.mitcad as milestones.mitcad-ui left it:
+# versions v1 (release R1), v2 (milestone Before fillets), v3 and v4
+# (milestone As tested). Milestones only lists v4 and v2; with it on, a
+# milestone is renamed, removed, compared, copied, restored and opened as any
+# version is.
+wait-idle
+mark
+command file.version_history
+wait-log '^Version History milestones of part[.]mitcad: Before fillets v2 [0-9a-f]+ [|] As tested v4 [0-9a-f]+$'
+wait-log '^Version History releases of part[.]mitcad: R1 v1 [0-9a-f]+ \(current\)$'
+focus-dialog '^Version History - part[.]mitcad$'
+mark
+button '^Milestones only$' versionHistoryMilestonesOnly
+wait-log '^Version History milestones only: v4 v2$'
+
+focus-widget versionHistoryList
+context-menu-key
+popup 'Rename Milestone…'
+focus-dialog '^Rename Milestone$'
+key ctrl+a
+type 'Tested'
+button '^OK$'
+wait-log '^Version History milestones of part[.]mitcad: Before fillets v2 [0-9a-f]+ [|] Tested v4 [0-9a-f]+$'
+focus-dialog '^Version History - part[.]mitcad$'
+mark
+focus-widget versionHistoryList
+key Down
+wait-log '^Version History selected v2 '
+wait-log '^Version History compare v2 with v1: '
+button '^Compare Geometry$'
+wait-log '^Version History geometry v2 with v1: Summary: .*volume 1000 mm\^3 -> 1008 mm\^3' 20
+focus-widget versionHistoryList
+key Up
+wait-log '^Version History selected v4 '
+mark
+context-menu-key
+popup 'Remove Milestone'
+focus-dialog '^Remove Milestone$|^Remove the milestone Tested '
+button '^Yes$'
+wait-log '^Milestone removed: Tested of part[.]mitcad v4, recorded as '
+wait-log '^Version History milestones only: v2$'
+wait-log '^Version History selected v2 '
+focus-dialog '^Version History - part[.]mitcad$'
+mark
+button '^Save Copy As'
+wait-log '^Project picker target .*/part v2[.]mitcad: free$'
+focus-dialog '^Save a Copy in a Project$'
+button '^Save$'
+wait-log '^Saved a copy of part[.]mitcad v2 '
+wait-log '^Version recorded: part v2[.]mitcad '
+focus-dialog '^Version History - part[.]mitcad$'
+button '^Restore'
+focus-dialog '^Restore Version$|^Restore v2 '
+key Return
+focus-main
+wait-log '^Version restored: part[.]mitcad v2 \([0-9a-f]+\) as v5 '
+wait-idle
+expect-model-bodies 2 1008
+
+mark
+command file.version_history
+wait-log '^Version History milestones of part[.]mitcad: Before fillets v2 [0-9a-f]+$'
+wait-log '^Version History releases of part[.]mitcad: R1 v1 [0-9a-f]+ \(current\)$'
+focus-dialog '^Version History - part[.]mitcad$'
+button '^Milestones only$' versionHistoryMilestonesOnly
+wait-log '^Version History selected v2 '
+button '^Open$'
+focus-main
+wait-log '^Opened version v2 \([0-9a-f]+\) of part[.]mitcad as part v2$'
+wait-idle
+expect-model-bodies 2 1008
+quit

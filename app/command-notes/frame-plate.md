@@ -50,7 +50,7 @@ Plates, and End Cap Plates while the design has end caps alone.
 Tests: `tools/ui-build-frame-plate-test.sh` (Linux;
 `tools/ui-windows-build-frame-plate-test.ps1`, ctest
 `app.ui-windows-build-frame-plate`; `tools/ui-macos-build-frame-plate-test.sh`,
-ctest `app.ui-macos-build-frame-plate`), the panel's rows and pictures in each
-type, layout and theme `tools/ui-frame-plate-panel-looks-test.sh`; the model's
+ctest `app.ui-macos-build-frame-plate`), the panel's rows in each
+type `tools/ui-frame-plate-panel-looks-test.sh`; the model's
 `core/model-tests/build-frames/src/frame_plate_tests.rs` and
 `cli.build_frame_plates`.

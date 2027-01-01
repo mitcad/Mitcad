@@ -45,7 +45,7 @@
 namespace {
 
 using test::kPi;
-using Clock = std::chrono::steady_clock;
+using Clock = mitcad::test_time::WorkClock;
 
 // The break is asked for this long after the build starts (seconds): well
 // inside the walks of its stripes.

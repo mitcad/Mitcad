@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# Exit while Generate's card leaves the view free (ViewWait.hpp), as File ›
+# Exit of another window reaches this one: the close cancels the job and
+# MitCad quits once it is back. On the design of cam-generate-beside.json.
+# Run by tools/ui-cam-generate-beside-test.sh.
+expect-ever 'View area'
+wait-idle
+mark
+command make.cam_generate
+wait-log '^Progress card shown: ' 20
+command-now file.exit
+wait-log '^Close while computing: cancelling$' 10
+wait-log '^Document windows closed: empty process registry$' 30
+sleep 10000

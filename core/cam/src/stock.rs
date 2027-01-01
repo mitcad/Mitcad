@@ -13,8 +13,8 @@
 //!   a slope.
 //! - **The tool** ([`Cutter`]) is its cutting end as a height above the tip
 //!   at each distance from its axis: flat, a ball, a bull nose's rounded
-//!   corner, a drill's point and a V-bit's cone (with its flat tip). Every
-//!   such profile is convex and rises outwards, so the lowest the tool
+//!   corner, a drill's point, a V-bit's cone (with its flat tip) and a
+//!   tapered mill's ball with the cone on it. Every such profile is convex and rises outwards, so the lowest the tool
 //!   reaches over a node along a straight move is found exactly: at an end
 //!   of the stretch where the node is under the tool (flat ends), at the
 //!   point of the move nearest the node (level moves), else by a golden
@@ -51,7 +51,7 @@ use serde::{Deserialize, Serialize};
 use crate::collision::TriMesh;
 use crate::machine::Bounds;
 use crate::program::Program;
-use crate::tool::{Tool, ToolShape, Undercut};
+use crate::tool::{Tool, ToolShape, Undercut, taper_start};
 use crate::toolpath::{Move, P3, move_points};
 
 /// The most nodes a grid has by default.
@@ -161,6 +161,11 @@ impl Grid {
         self.step[0] * self.step[1]
     }
 
+    /// How far the lines that an arc is cut by here may be inside it (mm).
+    pub fn chord_tolerance(&self) -> f64 {
+        (self.step[0].min(self.step[1]) / 4.0).clamp(1e-4, 0.05)
+    }
+
     /// The nodes from `lo` to `hi` along X (`axis` 0) or Y (1), both
     /// included; none there.
     pub fn span(&self, axis: usize, lo: f64, hi: f64) -> Option<(usize, usize)> {
@@ -190,12 +195,12 @@ impl Grid {
 }
 
 /// The finest step for a program's tools: an eighth of the smallest
-/// tool's diameter.
+/// tool's diameter (of a tapered mill's ball tip).
 pub fn finest_step(program: &Program) -> f64 {
     let smallest = program
         .operations
         .iter()
-        .map(|op| op.tool.diameter)
+        .map(|op| op.tool.end_diameter())
         .filter(|d| d.is_finite() && *d > 0.0)
         .fold(f64::INFINITY, f64::min);
     if smallest.is_finite() {
@@ -219,6 +224,13 @@ enum Profile {
     /// Flat to `tip` from the axis, then rising `slope` mm per mm.
     Cone {
         tip: f64,
+        slope: f64,
+    },
+    /// A ball of radius `ball` as far out as `start` (from the axis and
+    /// over the tip), then rising `slope` mm per mm.
+    TaperedBall {
+        ball: f64,
+        start: [f64; 2],
         slope: f64,
     },
     /// A router bit seen from below (mitcad#2604): its sampled heights.
@@ -268,6 +280,18 @@ impl Cutter {
                 tip_diameter,
             } => cone(tip_diameter / 2.0, angle),
             ToolShape::Router { below } => Profile::Router { below },
+            ToolShape::TaperedBall {
+                tip_diameter,
+                taper_angle,
+            } => {
+                let ball = (tip_diameter / 2.0).clamp(0.0, radius);
+                let taper = taper_angle.clamp(0.5, 89.0).to_radians();
+                Profile::TaperedBall {
+                    ball,
+                    start: taper_start(ball, taper),
+                    slope: 1.0 / taper.tan(),
+                }
+            }
             ToolShape::Lollipop { .. } => Profile::Ball,
             ToolShape::Dovetail { .. } => Profile::Flat,
         };
@@ -303,6 +327,17 @@ impl Cutter {
                 }
             }
             Profile::Cone { tip, slope } => (r - tip).max(0.0) * slope,
+            Profile::TaperedBall {
+                ball,
+                start: [from, over],
+                slope,
+            } => {
+                if r < from {
+                    ball - (ball * ball - r * r).max(0.0).sqrt()
+                } else {
+                    over + (r - from) * slope
+                }
+            }
             Profile::Router { below } => crate::router::height_below(&below, self.radius, r),
         }
     }
@@ -414,11 +449,11 @@ impl Stretch {
             || self.u[2].abs() <= 1e-12
             || matches!(
                 cutter.profile,
-                Profile::Bull { .. } | Profile::Router { .. }
+                Profile::Bull { .. } | Profile::TaperedBall { .. } | Profile::Router { .. }
             )
         {
-            // A router bit's sampled profile has no worked-out places: the
-            // exact search, as a bull nose.
+            // A router bit's sampled profile and a ball with a cone on it
+            // have no worked-out places: the exact search, as a bull nose.
             return self.lowest(cutter, q, t0, t1);
         }
         // Along the stretch the end's height over the node is convex; its
@@ -465,7 +500,10 @@ impl Stretch {
                     places[5] = tc + w;
                 }
             }
-            Profile::Flat | Profile::Bull { .. } | Profile::Router { .. } => {}
+            Profile::Flat
+            | Profile::Bull { .. }
+            | Profile::TaperedBall { .. }
+            | Profile::Router { .. } => {}
         }
         places
             .into_iter()
@@ -958,7 +996,7 @@ pub fn cut_move_rows<R: NodeRows>(
             .collect(),
         Move::Line { to, .. } => vec![cut_line_rows(search, grid, bottom, rows, cutter, from, to)],
         Move::Arc { .. } => {
-            let tolerance = (grid.step[0].min(grid.step[1]) / 4.0).clamp(1e-4, 0.05);
+            let tolerance = grid.chord_tolerance();
             let points = move_points(from, m, tolerance);
             let n = points.len().max(1) as f64;
             let mut out = Removal::default();
@@ -1460,6 +1498,7 @@ impl MaxPyramid {
     }
 }
 
+pub mod bar;
 pub mod compare;
 pub mod loose;
 pub mod tiles;

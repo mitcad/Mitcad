@@ -40,6 +40,7 @@ use crate::ids::{BodyUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::sketch::Ref;
 use crate::topo::{EdgeName, FaceName, VertexName};
+pub use mitcad_model_base::tolerance::Tolerance;
 
 /// The colour a new annotation takes (mitcad#894): no colour of its own,
 /// the neutral annotation colour that follows the view's background tone
@@ -137,6 +138,15 @@ pub struct Annotation {
     /// instead of a leader to its pick.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<String>,
+    /// Its number in the design (mitcad#8137), not given again; 0 until the
+    /// command that makes it is done. A design file keeps it and `shows`
+    /// apart (`Notebook::annotations`), so that a version without them reads
+    /// the annotation.
+    #[serde(skip)]
+    pub number: u32,
+    /// How it is drawn on the model.
+    #[serde(skip)]
+    pub shows: crate::notebook::AnnotationShows,
 }
 
 /// A geometric characteristic of ISO 1101 and its symbol.
@@ -807,10 +817,10 @@ pub struct AnnotationFormat {
     pub fraction_precision: Option<u8>,
     /// Display alternate units (mitcad#5022): its length written again
     /// after its own, in a unit or a fractional display (`12 mm / .47 in`,
-    /// `12 mm / 1/2"`). Not the decimal display, which has no unit of its
-    /// own.
+    /// `12 mm / 1/2"`), or `off`. Not the decimal display, which has no unit
+    /// of its own. Left out, its drawing's (mitcad#8119); none on the model.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub alternate_units: Option<super::DimensionDisplay>,
+    pub alternate_units: Option<super::AlternateUnits>,
 }
 
 impl AnnotationFormat {
@@ -822,94 +832,14 @@ impl AnnotationFormat {
         if let Some(precision) = self.fraction_precision {
             super::check_fraction_precision(precision)?;
         }
-        if self.alternate_units
-            == Some(super::DimensionDisplay::Display(
-                super::LengthDisplay::Decimal,
-            ))
-        {
-            return Err(
-                "alternate units are a unit (mm, cm, m, in, ft) or a fractional display".to_owned(),
-            );
+        if let Some(display) = self.alternate_units.and_then(super::AlternateUnits::shown) {
+            super::check_alternate_units(display)?;
         }
         match self.decimals {
             Some(d) if d > MAX_DECIMALS => {
                 Err(format!("a dimension shows at most {MAX_DECIMALS} decimals"))
             }
             _ => Ok(()),
-        }
-    }
-}
-
-/// A dimension's tolerance, in millimetres for lengths and degrees for
-/// angles: `symmetric` ±`value`; `deviations` from the value, `upper` over
-/// `lower` (signed); `limits`, the same deviations shown as the largest
-/// and the smallest size; an ISO 286 `fit` code (`H7` a hole's, `g6` a
-/// shaft's) on a length, with its deviations shown in brackets when
-/// `deviations` is set.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-pub enum Tolerance {
-    Symmetric {
-        value: f64,
-    },
-    Deviations {
-        upper: f64,
-        lower: f64,
-    },
-    Limits {
-        upper: f64,
-        lower: f64,
-    },
-    Fit {
-        code: String,
-        #[serde(default, skip_serializing_if = "is_false")]
-        deviations: bool,
-    },
-}
-
-impl Tolerance {
-    /// Its name in commands and files.
-    pub fn key(&self) -> &'static str {
-        match self {
-            Self::Symmetric { .. } => "symmetric",
-            Self::Deviations { .. } => "deviations",
-            Self::Limits { .. } => "limits",
-            Self::Fit { .. } => "fit",
-        }
-    }
-
-    fn check(&self, kind: MeasureKind) -> Result<(), String> {
-        let finite = |v: f64| {
-            if v.is_finite() {
-                Ok(())
-            } else {
-                Err("a tolerance is a number".to_owned())
-            }
-        };
-        match self {
-            Self::Symmetric { value } => {
-                finite(*value)?;
-                if *value > 0.0 {
-                    Ok(())
-                } else {
-                    Err("a symmetric tolerance is more than 0".to_owned())
-                }
-            }
-            Self::Deviations { upper, lower } | Self::Limits { upper, lower } => {
-                finite(*upper)?;
-                finite(*lower)?;
-                if upper > lower {
-                    Ok(())
-                } else {
-                    Err("the upper deviation is more than the lower".to_owned())
-                }
-            }
-            Self::Fit { code, .. } => {
-                if !kind.is_length() {
-                    return Err("a fit code is a length's tolerance".to_owned());
-                }
-                crate::iso286::FitCode::parse(code).map(|_| ())
-            }
         }
     }
 }
@@ -922,7 +852,7 @@ pub(crate) fn check_format(format: &AnnotationFormat) -> Result<(), String> {
 
 /// Why a tolerance cannot be kept on a dimension of this kind.
 pub(crate) fn check_tolerance(tolerance: &Tolerance, kind: MeasureKind) -> Result<(), String> {
-    tolerance.check(kind)
+    tolerance.check(kind.is_length())
 }
 
 /// Why a feature control frame's tolerance cannot be kept.
@@ -1005,6 +935,8 @@ impl Annotation {
             letter: None,
             frame: None,
             on: None,
+            number: 0,
+            shows: Default::default(),
         }
     }
 
@@ -1226,7 +1158,7 @@ impl Annotation {
             }
             self.format.check()?;
             if let Some(tolerance) = &self.tolerance {
-                tolerance.check(self.kind)?;
+                check_tolerance(tolerance, self.kind)?;
             }
         }
         Ok(())
@@ -1380,11 +1312,13 @@ impl<K: Kernel> Document<K> {
         // (mitcad#5780): hidden with it, its own light bulb kept. The
         // application shows it too while the sketch is edited, as it shows
         // the sketch.
-        if picks
-            .iter()
-            .filter_map(|pick| pick.sketch)
-            .any(|sketch| self.feature_shown(sketch) == Some(false))
-        {
+        if picks.iter().filter_map(|pick| pick.sketch).any(|sketch| {
+            self.feature_shown(sketch) == Some(false)
+                || self
+                    .state
+                    .entry(sketch)
+                    .is_some_and(|entry| self.state.is_removed(entry.component))
+        }) {
             return false;
         }
         if picks.iter().all(|pick| pick.body.is_none()) {

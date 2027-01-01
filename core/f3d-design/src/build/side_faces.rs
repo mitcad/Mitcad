@@ -32,6 +32,24 @@
 //! swept from several curves has another value than 1 in the third word;
 //! it is left out.)
 //!
+//! An extrusion of a body's face has no sketch to name a curve of (W-301).
+//! Its list gives each edge of the face a tag first, by an entry that refers
+//! to an edge's recipe ([`recipe`]: the names of the faces along it), and a
+//! side face's key names the edge by that tag, the secondary id 0. After the
+//! ids follow the edges at the face's ends:
+//!
+//! ```text
+//! u32 1 | u32 1 | u32 1 | u64 0 | 2 × (u32 1 | u64 tag)
+//! ```
+//!
+//! Two faces can be swept from pieces of one edge (a recipe names the faces
+//! along it, which meet twice): the edges at their ends tell which is which.
+//!
+//! The faces at an extrusion's ends have no entry: 1 is the one where it
+//! starts, 2 the one where it ends; with two sides or a symmetric extent 1 is
+//! where side two ends and 2 where side one does (the importer's `end_role`
+//! has where that was checked).
+//!
 //! A feature manager's operation table ([`OPERATION_TABLE`]) numbers the
 //! operations of the items of its component as those names give them:
 //!
@@ -49,6 +67,8 @@ use std::collections::HashMap;
 use serde_json::{Value, json};
 
 use super::super::classes::*;
+use super::super::ir::EntityName;
+use super::super::recipe;
 use super::super::stream::{Segment, u32_at, u64_at};
 use super::{Builder, inputs_of, source_sketch};
 
@@ -124,6 +144,29 @@ pub(crate) fn parse_side_face_key(d: &[u8], start: usize) -> Option<(u32, u64, u
     Some((tag, u64_at(d, start + 16)?, u64_at(d, start + 24)?))
 }
 
+/// The curves at the two ends of a side face's profile curve, from its key
+/// object's data after its root part (`start`), as the names of an
+/// extrusion of a body's face give them: the tags of two of the face's
+/// edges. `None` for another layout.
+fn parse_side_face_ends(d: &[u8], start: usize) -> Option<[u64; 2]> {
+    let p = start + 32;
+    let ones = [p, p + 4, p + 8, p + 20, p + 32];
+    if ones.iter().any(|&at| u32_at(d, at) != Some(1)) || u64_at(d, p + 12)? != 0 {
+        return None;
+    }
+    Some([u64_at(d, p + 24)?, u64_at(d, p + 36)?])
+}
+
+/// The two faces along the edge a recipe names, each by its names: its
+/// first two entities, after the edge itself where that comes first (a
+/// negative tag, [`recipe`]).
+fn faces_along(entities: Vec<Vec<EntityName>>) -> Option<[Vec<EntityName>; 2]> {
+    let mut faces = entities
+        .into_iter()
+        .skip_while(|names| names.first().is_some_and(|n| n.tag.starts_with('-')));
+    Some([faces.next()?, faces.next()?])
+}
+
 /// The entries of a health object: each entry's object and the tag it
 /// names (`None` unless the list reads).
 fn health_entries(seg: &Segment, health: u64) -> Option<Vec<(u64, u64)>> {
@@ -180,9 +223,11 @@ impl Builder<'_> {
     /// The side faces an extrusion's or revolution's operation named
     /// (`_f3d_side_faces`): each face's `tag` (as the names give it) and
     /// the sketch-local `id` of the profile curve it was swept from, with
-    /// its sketch's `sketch_timeline_index`. Faces whose curve is not in
-    /// exactly one of the item's profile sketches are left out; `None`
-    /// when no face is left.
+    /// its sketch's `sketch_timeline_index`; without a profile sketch, the
+    /// edge of a body's face it was swept from
+    /// ([`Builder::sides_of_faces`]). Faces whose curve is not in exactly
+    /// one of the item's profile sketches are left out; `None` when no face
+    /// is left.
     pub(super) fn side_faces(&self, fid: u64) -> Option<Value> {
         let seg = self.seg;
         let o = seg.object(fid)?;
@@ -192,6 +237,7 @@ impl Builder<'_> {
             .rev()
             .find(|(_, r)| seg.guid_of(r.id) == Some(HEALTH))
             .map(|(_, r)| r.id)?;
+        let entries = health_entries(seg, health)?;
         let mut sketches: Vec<u64> = Vec::new();
         for src in inputs_of(seg, fid, PROFILE_SOURCE) {
             if let Some(s) = source_sketch(seg, src)
@@ -200,21 +246,14 @@ impl Builder<'_> {
                 sketches.push(s);
             }
         }
+        if sketches.is_empty() {
+            return self.sides_of_faces(&entries);
+        }
         let mut out = Vec::new();
-        for (entry, tag) in health_entries(seg, health)? {
-            if seg.guid_of(entry) != Some(SIDE_FACE_ENTRY) {
-                continue;
-            }
-            let Some(key) = inputs_of(seg, entry, SIDE_FACE_KEY).first().copied() else {
-                continue;
-            };
-            let Some(ko) = seg.object(key) else {
-                continue;
-            };
-            let kd = seg.data(ko);
-            let Some((_, primary, secondary)) = seg
-                .root_part(kd)
-                .and_then(|root| parse_side_face_key(kd, root.end))
+        for (entry, tag) in entries {
+            let Some((_, primary, secondary)) = self
+                .side_face_key(entry)
+                .and_then(|(kd, start)| parse_side_face_key(kd, start))
             else {
                 continue;
             };
@@ -234,6 +273,56 @@ impl Builder<'_> {
                             "sketch_timeline_index": self.pos(f)}));
         }
         (!out.is_empty()).then_some(Value::Array(out))
+    }
+
+    /// The side faces an extrusion of bodies' faces named (W-301), from its
+    /// health object's `entries`: each face's `tag`, the `edge` of the
+    /// profile's face it was swept from (the names of the two faces along
+    /// it) and, where the record gives them, the edges at that edge's `ends`
+    /// in the same way, which tell pieces of one edge apart. An entry whose
+    /// recipe is an edge's gives that edge a tag, and a side face's key names
+    /// the edge by it in place of a sketch curve's id.
+    fn sides_of_faces(&self, entries: &[(u64, u64)]) -> Option<Value> {
+        let seg = self.seg;
+        let edges: HashMap<u64, [Vec<EntityName>; 2]> = entries
+            .iter()
+            .filter_map(|&(entry, tag)| {
+                let recipe = recipe::of_input(seg, entry).filter(|r| r.kind == "edge")?;
+                Some((tag, faces_along(recipe.entities)?))
+            })
+            .collect();
+        let mut out = Vec::new();
+        for &(entry, tag) in entries {
+            let Some((kd, start)) = self.side_face_key(entry) else {
+                continue;
+            };
+            let Some((_, edge, 0)) = parse_side_face_key(kd, start) else {
+                continue;
+            };
+            let Some(edge) = edges.get(&edge) else {
+                continue;
+            };
+            let mut side = json!({"tag": tag.to_string(), "edge": edge});
+            if let Some([a, b]) = parse_side_face_ends(kd, start)
+                && let (Some(a), Some(b)) = (edges.get(&a), edges.get(&b))
+            {
+                side["ends"] = json!([a, b]);
+            }
+            out.push(side);
+        }
+        (!out.is_empty()).then_some(Value::Array(out))
+    }
+
+    /// The key object's data of a health object's entry for a side face, and
+    /// where they go on after the root part.
+    fn side_face_key(&self, entry: u64) -> Option<(&[u8], usize)> {
+        let seg = self.seg;
+        if seg.guid_of(entry) != Some(SIDE_FACE_ENTRY) {
+            return None;
+        }
+        let key = inputs_of(seg, entry, SIDE_FACE_KEY).first().copied()?;
+        let kd = seg.data(seg.object(key)?);
+        Some((kd, seg.root_part(kd)?.end))
     }
 }
 
@@ -325,5 +414,50 @@ mod tests {
         assert_eq!(parse_side_face_key(&key(3, 3), 5), None);
         assert_eq!(parse_side_face_key(&key(1, 7), 5), None);
         assert_eq!(parse_side_face_key(&key(1, 3)[..30], 5), None);
+    }
+
+    /// An extrusion of a body's face (W-301): two of its sides are swept
+    /// from pieces of one edge, which only the edges at their ends tell
+    /// apart.
+    #[test]
+    fn a_side_face_key_names_the_edges_at_its_ends() {
+        let mut d = vec![0u8; 5];
+        for w in [1, 0, 1, 3] {
+            d.extend(u32s(w));
+        }
+        d.extend(u64s(5));
+        d.extend(u64s(0));
+        for w in [1, 1, 1] {
+            d.extend(u32s(w));
+        }
+        d.extend(u64s(0));
+        for end in [9, 8] {
+            d.extend(u32s(1));
+            d.extend(u64s(end));
+        }
+        assert_eq!(parse_side_face_key(&d, 5), Some((3, 5, 0)));
+        assert_eq!(parse_side_face_ends(&d, 5), Some([9, 8]));
+        // Cut short, and with two curves at an end.
+        assert_eq!(parse_side_face_ends(&d[..d.len() - 1], 5), None);
+        d[5 + 32 + 20] = 2;
+        assert_eq!(parse_side_face_ends(&d, 5), None);
+    }
+
+    #[test]
+    fn an_edges_faces_follow_the_edge_itself() {
+        let names = |tag: &str| {
+            vec![EntityName {
+                tag: tag.to_owned(),
+                kind: 0,
+                ops: vec![317],
+            }]
+        };
+        let faces = Some([names("2"), names("4")]);
+        assert_eq!(faces_along(vec![names("2"), names("4"), names("9")]), faces);
+        assert_eq!(
+            faces_along(vec![names("-376"), names("2"), names("4")]),
+            faces
+        );
+        assert_eq!(faces_along(vec![names("-376"), names("2")]), None);
     }
 }

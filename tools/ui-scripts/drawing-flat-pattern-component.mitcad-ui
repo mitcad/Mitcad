@@ -20,7 +20,11 @@ wait-idle
 
 # 1. The second sheet.
 mark
-drawing-sheet-context-menu 250 120 'Add Sheet'
+drawing-sheet-context-menu 250 120 'Add Sheet…'
+wait-log '^Drawing sheet dialog opened: '
+focus-dialog '^Add Sheet$'
+button '^OK$'
+focus-main
 wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; canvas Sheet2, views none$'
 wait-idle
 

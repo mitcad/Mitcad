@@ -3,7 +3,8 @@
 // tells apart Sketch's Finish (ending the sketch) and Drawing's Finish (a
 // surface finish), the Fillet command (an edge rounding) and a fillet weld,
 // the sheet-metal Bead and a weld's bead, a thread's Pitch and a roof's
-// (mitcad#7614); the lookups that show them use their own contexts
+// (mitcad#7614), Weld's type Fillet and the inside edges of Fillet's
+// Topology; the lookups that show them use their own contexts
 // (RibbonLabels, the welds list) or a disambiguation. The catalogues keep
 // the numbers of the point, feed and tolerance limits and the licence
 // identifiers exactly. In Hungarian, the reported case: the cut sheet is
@@ -56,6 +57,7 @@ const std::pair<Text, Text> kTwoMeanings[] = {
     {{"QObject", "Fillet"}, {"DrawingTools", "Fillet"}},
     {{"QObject", "Bead"}, {"WeldLabel", "Bead"}},
     {{"QObject", "Pitch"}, {"QObject", "Pitch", "a roof's slope"}},
+    {{"Choice", "Fillet"}, {"Choice", "Fillet", "inside edges"}},
 };
 
 // Texts with limits: each number of the English is in the translation.

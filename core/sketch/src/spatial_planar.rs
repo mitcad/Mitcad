@@ -59,6 +59,7 @@ use crate::{
 };
 // Refusals in words, the ids for agents (mitcad#1644).
 use mitcad_model_base::notice::{said_after, said_at};
+use mitcad_solver::SPATIAL_MIN_SEGMENT;
 
 /// How far from the sketch plane (local `z`) a point or a curve may be and
 /// still lie in it, millimetres: the project's geometric baseline.
@@ -1592,6 +1593,23 @@ fn flatten<P: Clone>(
                     segment: *segment,
                     to: *to,
                     reverse: false,
+                }
+            }
+            // A planar distance between the point and the line's end, which is
+            // longer than nothing (mitcad#8106).
+            SpatialDimensionKind::Extension { line, end, point } => {
+                let long = def
+                    .measure(&d.kind)
+                    .is_some_and(|v| v > SPATIAL_MIN_SEGMENT);
+                match def.curve(*line).and_then(|c| c.as_line()) {
+                    Some(ends) if long => DimensionKind::Distance {
+                        a: Ref::Point(*point),
+                        b: Ref::Point(ends[end.index()]),
+                    },
+                    _ => {
+                        flat.dropped.push(d.id);
+                        continue;
+                    }
                 }
             }
             SpatialDimensionKind::Offset { a, b, axis } => match axis {

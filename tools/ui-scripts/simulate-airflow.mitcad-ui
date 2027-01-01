@@ -3,7 +3,8 @@
 # "The Simulate workspace: External Flow"), the input script of
 # tools/ui-simulate-airflow-test.sh, run in the Floating layout on
 # tools/ui-scripts/simulate-airflow.json (a round bar 20 mm across and 20 mm
-# long), solved on the processor (what the Docked layout places of it:
+# long, and a block behind it that is not in the study), solved on the
+# processor (what the Docked layout places of it:
 # simulate-airflow-docked.mitcad-ui):
 #
 #   1. the External Flow tab; New Study of the bar: ExternalFlow1, its flow's arrow in
@@ -15,8 +16,11 @@
 #   3. Check ready, Solve: the drag in the status line, the pressure on the
 #      bar with plain streamlines;
 #   4. Results: Flow speed on the lines, the bar plain; vortices, moving dots,
-#      a section and a probe in the flow, kept with the study by OK; Hide
-#      Results takes them all off; Command Search finds the commands by
+#      a section and a probe in the flow, kept with the study by OK; the lines
+#      thicker, see-through and with arrowheads, the pressure around the
+#      section as Position moves it, a curve along two edges of a block behind
+#      the bar, all there again when the panel is opened again (mitcad#8145);
+#      Hide Results takes them all off; Command Search finds the commands by
 #      "external flow", "airflow", "wind" and "wind tunnel"; before Hide
 #      Results, the study deleted in the Browser and made again under its
 #      name, which shows nothing of it, and Undo (mitcad#7414);
@@ -155,9 +159,39 @@ mark
 click-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top'
 wait-log '^Simulation air probe picked: P1: [0-9.e-]+ m/s, [-0-9.e]+ Pa$'
 wait-log '^Simulation probes: ExternalFlow1 P1 [0-9.e-]+ m/s$'
+# The lines' look (mitcad#8145): thicker, see-through, with arrowheads.
+mark
+type-in '^Panel External Flow Results input thickness at ' '3'
+key Tab
+wait-log '^Simulation scene: ExternalFlow1 .* lines, 0 marks, width 3$'
+type-in '^Panel External Flow Results input opacity at ' '40'
+key Tab
+wait-log '^Simulation scene: ExternalFlow1 .* lines, 0 marks, width 3, opacity 40 %$'
+click-logged '^Panel External Flow Results input arrows at '
+wait-log '^Simulation scene: ExternalFlow1 .*, opacity 40 %, arrowheads$'
+wait-log '^Simulation arrowheads: ExternalFlow1 [1-9][0-9]*, [1-9][0-9]* px apart$'
+wait-idle
 mark
 click-logged '^Panel External Flow Results input section at '
 wait-log '^Simulation section: ExternalFlow1 [1-9][0-9]* cut triangles$'
+# The pressure around it, and it follows Position.
+wait-log '^Panel External Flow Results chart section_curve: Place along the flow / Pressure coefficient: curves Upper side, Lower side; [0-9]+ points, x [0-9.]+ to '
+wait-idle
+mark
+type-in '^Panel External Flow Results input section_at at ' '30'
+key Tab
+wait-log '^Panel External Flow Results chart section_curve: Place along the flow / Pressure coefficient: curves Upper side, Lower side; [0-9]+ points, x [0-9.]+ to '
+wait-idle
+# A path of two edges, of the block behind the bar.
+mark
+click-logged '^Panel External Flow Results input path at '
+wait-idle
+click-pick 'edge F2[.]b0/E[{](?=[^ ]*F2:side0[|}])(?=[^ ]*F2:top[|}])[^ |]*[|][^ |]*[}] at '
+wait-log '^Panel External Flow Results chart path_curve: Distance along the path [(]mm[)] / Flow speed [(]m/s[)]: [0-9]+ points, x 0 to 6, '
+wait-idle
+click-pick 'edge F2[.]b0/E[{](?=[^ ]*F2:side1[|}])(?=[^ ]*F2:top[|}])[^ |]*[|][^ |]*[}] at '
+wait-log '^Panel External Flow Results chart path_curve: Distance along the path [(]mm[)] / Flow speed [(]m/s[)]: [0-9]+ points, x 0 to 12, '
+wait-log '^Simulation scene: ExternalFlow1 .*, 1 marks [[]Start[]], width 3, opacity 40 %, arrowheads, path of [0-9]+ points$'
 wait-idle
 mark
 qt-choice input_colors 'Traffic Palette'
@@ -166,6 +200,26 @@ wait-idle
 mark
 button '^OK$'
 wait-log '^Simulation probes of ExternalFlow1: 1 kept$'
+wait-log '^Simulation results kept in the view: ExternalFlow1$'
+wait-idle
+# Closed and opened again: all of it is there (mitcad#8145).
+mark
+command simulate.hide_results
+wait-log '^Simulation scene: none$'
+wait-log '^Simulation arrowheads: none$'
+wait-idle
+mark
+command simulate.airflow_results
+wait-log '^Simulation results panel: ExternalFlow1, solved$'
+wait-log '^Simulation scene: ExternalFlow1 .*, 1 marks [[]Start[]], width 3, opacity 40 %, arrowheads, path of [0-9]+ points$'
+wait-log '^Panel External Flow Results chart section_curve: Place along the flow / Pressure coefficient: curves Upper side, Lower side; '
+wait-log '^Panel External Flow Results chart path_curve: .*, x 0 to 12, '
+wait-idle
+expect-input-text thickness '^3$'
+expect-input-text opacity '^40$'
+expect-input-text section_at '^30$'
+mark
+button '^OK$'
 wait-log '^Simulation results kept in the view: ExternalFlow1$'
 wait-idle
 expect-model-text '{"query":"simulation_results","study":"ExternalFlow1"}' current '^true$'
@@ -243,4 +297,4 @@ wait-log '^Simulation airflow so far of ExternalFlow1: travel [0-9.]+$' 180
 command simulate.cancel
 wait-log '^Simulation (airflow of ExternalFlow1: stopped, |solve ExternalFlow1 stopped: .*cancell?ed$)' 120
 wait-idle
-expect-never 'TestDriver: FAIL|Simulation study refused|Simulation wind refused|Simulation wind estimate of ExternalFlow1 refused|Simulation probes refused|Simulation airflow so far not read|(Panel|Preview) (Incoming Flow|External Flow Results)[: ].*(?<!simulate[.])\b[Ww]ind\b|Simulation probe [^ ]+ not read|Simulation solve [^ ]+ refused'
+expect-never 'TestDriver: FAIL|Simulation study refused|Simulation wind refused|Simulation wind estimate of ExternalFlow1 refused|Simulation probes refused|Simulation airflow so far not read|(Panel|Preview) (Incoming Flow|External Flow Results)[: ].*(?<!simulate[.])\b[Ww]ind\b|Simulation probe [^ ]+ not read|Simulation curve [^ ]+ refused|Simulation solve [^ ]+ refused'

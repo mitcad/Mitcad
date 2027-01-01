@@ -46,8 +46,10 @@ if(BUILD_TESTING AND TARGET mitcad AND TARGET mitcad-cli)
     if(selection_ui_platform STREQUAL "linux")
       # Without WAYLAND_DISPLAY: the app picks Wayland in a Wayland session
       # (mitcad#2031, DisplayPlatform.cpp) and would open on the desktop
-      # instead of xvfb-run's display.
-      set(selection_ui_prefix env -u WAYLAND_DISPLAY "${MITCAD_XVFB_RUN_EXECUTABLE}" -a -n ${display}
+      # instead of xvfb-run's display. LIBGL_ALWAYS_SOFTWARE: Mesa's software
+      # renderer also on a machine with a graphics card, on which the app
+      # would else start again (mitcad#8086), as in tools/ui-test-lib.sh.
+      set(selection_ui_prefix env -u WAYLAND_DISPLAY LIBGL_ALWAYS_SOFTWARE=1 "${MITCAD_XVFB_RUN_EXECUTABLE}" -a -n ${display}
           -s "-screen 0 1600x1000x24" PARENT_SCOPE)
     else()
       set(selection_ui_prefix "" PARENT_SCOPE)

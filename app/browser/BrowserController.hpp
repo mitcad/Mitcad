@@ -397,6 +397,10 @@ public:
   // and joint origins hidden or shown for it alone, in every occurrence;
   // one undo step, also in a read-only window, as the light bulbs.
   void setOriginsShown(const QString& component, bool show);
+  // Individual Opacity… of a component (mitcad#8085, IndividualOpacity.cpp):
+  // asks how opaque it is drawn while it is inactive; OK sets it, Use Global
+  // clears it.
+  void editIndividualOpacity(const QString& component);
   // Hide/Show (`view.toggle_visibility`, key V; mitcad#2356, GitHub
   // mitcad/Mitcad#612): the light bulbs of what the items are, each once:
   // the bodies of the faces, edges, vertices and bodies, the occurrences of
@@ -409,6 +413,9 @@ public:
   // Browser row's Hide/Show (on the rows selected with it) and the view's
   // Hide submenu (hideBodies, hideOccurrences, hideJointOrigins) run the
   // same.
+  // Any other row with an eye that is selected (a joint, an analysis, an image
+  // reference, a folder, a study) goes with them by its own eye's commands
+  // (mitcad#8158).
   bool toggleItemsVisibility(const Selection& items);
   // Isolate and Unisolate (`view.isolate`, `view.unisolate`; mitcad#2482,
   // GitHub mitcad/Mitcad#613), the Browser row menu's entries as commands
@@ -461,6 +468,12 @@ public:
   bool offersScreenSize(const QString& uid) const;
   bool datumScreenSized(const QString& uid) const;
   void setDatumScreenSize(const QString& uid, bool on);
+  // Reset Size and Position (mitcad#8084), offered as Keep Screen Size is:
+  // why a construction plane or axis has nothing to reset (no size and no
+  // shift of its own), empty when it has; and clearing both, one undo step,
+  // logged "Size and position of Plane1 reset".
+  QString datumResetBlocked(const QString& uid) const;
+  void resetDatumDrawing(const QString& uid);
   // Selectable in the view's context menu (mitcad#3292), the rows'
   // Selectable (mitcad#3244) for the selection: each body of the faces,
   // edges, vertices and bodies in the occurrence it was picked in, and the
@@ -526,11 +539,18 @@ public:
   // takes them; one occurrence alone is also Paste's and Paste New's
   // occurrence in this design, as before (mitcad#3658). offersCopy: the
   // items have a body or an occurrence. offersPaste: Paste has something
-  // here (copied bodies, or an occurrence copied in this design);
-  // pasteHere pastes it into the active component (the view's menu over
-  // empty space), as the active component's Browser row's Paste does.
+  // here (copied bodies, or an occurrence or a sketch copied in this
+  // design); pasteHere pastes it into the active component (the view's menu
+  // over empty space), as the active component's Browser row's Paste does,
+  // and a sketch into its source's component.
   static bool offersCopy(const Selection& items);
   void copyItems(const Selection& items);
+  // The planar sketch that the items are, for copySketch; empty when they
+  // are anything else, a 3D sketch or several sketches.
+  QString sketchToCopy(const Selection& items) const;
+  // Copy of a planar sketch as a sketch of its own (mitcad#2904): keeps the
+  // sketch for Paste (pasteSketch).
+  void copySketch(const QString& uid);
   bool offersPaste() const { return pasteKind() != PasteKind::None; }
   void pasteHere();
   // Find in Design (mitcad#350): the window that finds components and
@@ -665,6 +685,9 @@ private:
   // selected component rows placed where the row's occurrence is, when the
   // row is one of them, else the row's alone.
   QStringList menuOccurrences(const BrowserNode& node) const;
+  // Remove Component (mitcad#8216): ends the placement of the row, and of the
+  // component rows selected with it, at the timeline's marker.
+  void removeComponents(const BrowserNode& node);
   // Occurrences (paths, of one parent) moved into `folder` of their
   // parent's occurrences, or out of their folders with an empty one; bodies
   // (uids, of `component`) into a folder of its Bodies folder or out. One
@@ -718,7 +741,7 @@ private:
   QHash<QString, QString> bodyFoldersOf(const QString& component) const;
   // Sketches and construction geometry (mitcad#7754): every sketch's or
   // construction feature's folder in the component, by uid, and those
-  // folders in the order of their first features, also of features after
+  // folders in the Browser's order, also of features after
   // the timeline marker or in a construction set, which keep theirs; what a
   // folder's row lists; and what a row's Move to Folder is for, the
   // selected rows of its kind and component when the row is one of them,
@@ -778,6 +801,11 @@ private:
   // of a component's row: before the row above it in its group, after the
   // one below.
   void reorderOccurrences(const QStringList& paths, const QString& folder, const QString& anchor, bool after);
+  // Folders' rows of one list (mitcad#8211) put before the folder's row
+  // `anchor` of that list, or after it with `after`: one undo step
+  // (`Reorder Frame`, `Reorder 2 Folders`), logged "Reordered Frame before
+  // Rails"; a drop, and Move Up and Move Down of a folder's row.
+  void reorderFolders(const QVector<BrowserNode>& folders, const BrowserNode& anchor, bool after);
   void timelineMenu(const QString& uid, const QPoint& at);
   // A feature's menu, the same in the timeline and on its rows under
   // sketches in the browser (mitcad#177): `row` is the browser's row, or
@@ -891,6 +919,8 @@ private:
   VisibilityTarget occurrenceTarget(const QString& path) const;
   VisibilityTarget featureTarget(const QString& uid) const;
   QVector<VisibilityTarget> visibilityTargets(const Selection& items) const;
+  QVector<BrowserNode> selectedEyeRows(const Selection& items) const;
+  void toggleEyeRows(const QVector<VisibilityTarget>& targets, const QVector<BrowserNode>& rows);
   // The targets' light bulbs set to `show`, one undo step named `label`
   // when it has several commands. One target loses its Show When condition
   // (the model's rule, the status bar says so); of several, those with a
@@ -1065,12 +1095,25 @@ private:
   // placed again (or as a new component) where its original is, Move/Copy
   // on all of them, one undo step.
   void pasteOccurrences(bool asNew);
+  // Move/Copy on pasted components, by their occurrences' uids and names:
+  // OK makes the paste (the undo steps after `depth`, `steps` of them) and
+  // their places one step `label`, Cancel takes the paste back.
+  void placePasted(int depth, int steps, const QStringList& uids, const QStringList& names, const QString& label);
+  // The components copied in another design with their history, on the
+  // system clipboard (mitcad#8101): `copied`, or `refused` with the reason;
+  // empty when there are none or a sketch was copied here since.
+  // offersPasteComponents: whether there are, without reading them.
+  QJsonObject componentClip() const;
+  bool offersPasteComponents() const;
+  // Paste New of them into the active component; `target` as paste's.
+  void pasteComponents(const QString& target, const QString& targetName);
   // What Paste takes (mitcad#4094): the occurrence copied in this design
   // (m_clipboard, Paste and Paste New as before; several, mitcad#4355:
   // m_clipboardOccurrences) while the clipboard holds this window's own
   // copy of them, or nothing of ours (text copied since); copied bodies of
   // this or another design otherwise.
-  enum class PasteKind { None, Occurrence, Bodies };
+  // Sketch: a copied sketch, unless bodies were copied after it.
+  enum class PasteKind { None, Occurrence, Bodies, Sketch };
   PasteKind pasteKind() const;
   // The bodies on the system clipboard (`copy_bodies`' answer with the
   // design and the copy it came from); empty when there are none.
@@ -1082,9 +1125,8 @@ private:
   // The occurrence path the active component is shown through (empty for
   // the root): where pasted bodies are selected for Move/Copy.
   QString activeOccurrencePath() const;
-  // Copy and Paste of a planar sketch as a sketch of its own (mitcad#2904):
-  // Copy keeps the sketch, Paste adds its copy at the marker.
-  void copySketch(const QString& uid);
+  // Paste of the sketch that copySketch keeps: its copy at the marker.
+  // sketchToPaste: it is there and is what was copied last.
   bool sketchToPaste() const;
   void pasteSketch();
   // `say`: its error or warning on the status line too.
@@ -1145,8 +1187,9 @@ private:
   QToolButton* m_failures = nullptr;
   QToolButton* m_warnings = nullptr;
   bool m_compactBadges = false;
-  // The windows below that are shown read the design again.
-  void refreshOpenWindows();
+  // The windows below that are shown read the design again; without
+  // `parameters` not the Parameters window.
+  void refreshOpenWindows(bool parameters = true);
   bool m_windowsHidden = false; // with the design's tab (mitcad#6691)
   bool m_refreshMissed = false; // a refresh came while they were
   QPointer<ParametersDialog> m_parameters;
@@ -1211,6 +1254,9 @@ private:
   QString m_clipboardName;
   QString m_sketchClipboard; // a copied sketch's uid (mitcad#2904)
   QString m_sketchClipboardName;
+  // The id of the copied bodies (another window's) that were on the system
+  // clipboard when the sketch was copied; empty: none.
+  QString m_sketchClipboardOver;
   // The id of this window's last Copy put on the system clipboard
   // (mitcad#4094): its own copy there is told from another window's.
   QString m_ownCopy;

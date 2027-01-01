@@ -78,6 +78,10 @@ public:
   // Sketch1". refreshName shows it again.
   void setNaming(SketchNaming naming) { m_naming = std::move(naming); }
   void refreshName();
+  // The Distance of the sketch's two selected points (mitcad#8214), as
+  // SketchPalette::showPair; logged "3D Sketch Palette pair: Distance: 13 mm"
+  // ("none") when it changes.
+  void showPair(const QString& row, bool waiting);
   // The status line as text, for live MCP's ui_state.
   QString statusText() const;
   // The lists' rows for live MCP's ui_state (mitcad#1652): each relation,
@@ -174,6 +178,8 @@ private:
   QLabel* m_status = nullptr;
   QLabel* m_details = nullptr;
   QLabel* m_selection = nullptr;
+  QLabel* m_pair = nullptr; // showPair, and its line last logged
+  QString m_loggedPair = QStringLiteral("none");
   QLabel* m_hover = nullptr;
   QLabel* m_tools = nullptr;
   QToolButton* m_finish = nullptr;
@@ -194,6 +200,9 @@ private:
   QWidget* m_normalRow = nullptr; // a Center Point Arc's normal
   QWidget* m_extendRow = nullptr;  // Extend's Extend To (mitcad#6979)
   QWidget* m_cornersRow = nullptr; // Offset's Corners
+  QWidget* m_limitRow = nullptr; // a Line's Limit to Face (mitcad#8106)
+  QCheckBox* m_limitToFace = nullptr;
+  QLabel* m_limitText = nullptr;
   QCheckBox* m_chainSelection = nullptr;
   QLabel* m_normalText = nullptr;
   QWidget* m_planeRow = nullptr; // the temporary plane and the placement:

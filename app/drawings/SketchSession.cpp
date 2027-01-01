@@ -48,10 +48,12 @@ bool leavesNoStep(const QString& cmd) {
       QStringLiteral("export_flat_pattern_dxf"),
       QStringLiteral("export_bend_table"),
       QStringLiteral("export_script"),
+      QStringLiteral("export_notebook"),
       QStringLiteral("export_quote_package"),
       QStringLiteral("export_wing_production"),
       QStringLiteral("post_cut_sheet"),
       QStringLiteral("drafting_export_dxf"),
+      QStringLiteral("drafting_export_dwg"),
       QStringLiteral("save_drawing_template"),
       // Poses of the session.
       QStringLiteral("pose_occurrence"),

@@ -9,14 +9,16 @@
 //! `update_link` reads it again as one undo step (Update Link) or every
 //! linked design (Update All Links).
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde_json::{Value, json};
 
-use mitcad_model::features::SketchPlane;
+use mitcad_model::features::{SketchPlane, ValueInput};
 use mitcad_model::ids::ComponentUid;
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
+use mitcad_model::transform::Transform;
 use mitcad_model::{Document, FileFormat, InsertOptions};
 use mitcad_model_api::DocumentApi;
 
@@ -280,4 +282,183 @@ fn update_link_refuses_what_is_no_linked_design_and_keeps_an_unreadable_one() {
     assert_eq!(doc.component_bodies(pair.electronics).len(), 1);
     assert_eq!(doc.undo_depth(), 0);
     let _ = std::fs::remove_dir_all(&pair.dir);
+}
+
+/// `part.mitcad`, linked into `asm1`, that into `asm2` and that into `asm3`
+/// (mitcad#8206), each saved once in a folder of its own; `asm1` has a
+/// component of its own too. With `options`, `asm1` is linked with a value of
+/// its parameter.
+struct Chain {
+    dir: std::path::PathBuf,
+    part: std::path::PathBuf,
+    asm1: std::path::PathBuf,
+    asm2: std::path::PathBuf,
+    asm3: std::path::PathBuf,
+}
+
+fn chain(name: &str, options: bool) -> Chain {
+    let dir = mitcad_model::testing::unique_temp_path(name);
+    let project = dir.join("project");
+    mitcad_model::Project::init(&project).unwrap();
+    let file = |name: &str| {
+        let folder = project.join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        folder.join(format!("{name}.mitcad"))
+    };
+    let files = Chain {
+        part: file("part"),
+        asm1: file("asm1"),
+        asm2: file("asm2"),
+        asm3: file("asm3"),
+        dir,
+    };
+    design(1)
+        .save_file(&files.part, FileFormat::Project)
+        .unwrap();
+    let mut asm1 = Document::new(MockKernel::default());
+    command(
+        &mut asm1,
+        json!({"cmd": "add_parameter", "name": "Depth", "expression": "5 mm"}),
+    )
+    .unwrap();
+    asm1.create_component(Some("Frame"), Transform::IDENTITY, true)
+        .unwrap();
+    block(&mut asm1, 50.0);
+    asm1.activate_component(ComponentUid::ROOT).unwrap();
+    link(&mut asm1, &files.asm1, &files.part, false);
+    let mut asm2 = Document::new(MockKernel::default());
+    let linked = link(&mut asm2, &files.asm2, &files.asm1, options);
+    let tree = asm2.assembly().component(linked).unwrap().link.clone();
+    let tree = tree.unwrap().tree.expect("linked with its components");
+    assert_eq!(tree.options.is_some(), options);
+    link(
+        &mut Document::new(MockKernel::default()),
+        &files.asm3,
+        &files.asm2,
+        false,
+    );
+    files
+}
+
+/// Links `inner` into `doc`, which is then saved at `file`.
+fn link(doc: &mut Document<MockKernel>, file: &Path, inner: &Path, options: bool) -> ComponentUid {
+    let options = InsertOptions {
+        base: file.parent().map(Path::to_path_buf),
+        parameters: options
+            .then(|| BTreeMap::from([("Depth".to_owned(), ValueInput::Name("8 mm".to_owned()))])),
+        ..InsertOptions::default()
+    };
+    let (component, _) = doc
+        .insert_component(inner.to_str().unwrap(), &options)
+        .unwrap();
+    doc.save_file(file, FileFormat::Project).unwrap();
+    component
+}
+
+/// The reported case: only the part is changed and saved; the assembly at the
+/// top is told of it and takes it, by Update Link, Update All Links and being
+/// opened, through assemblies whose files stay as they are.
+#[test]
+fn a_part_saved_alone_reaches_the_top_through_every_assembly_between() {
+    for options in [false, true] {
+        let files = chain("8206-chain", options);
+        let (mut top, messages) = open(&files.asm3);
+        assert!(messages.is_empty(), "{messages:?}");
+        assert_eq!(top.instances().len(), 2, "the part and Frame");
+        let asm2 = top.link_states(None)[0].component;
+        assert!(!top.link_states(None)[0].changed);
+
+        design(2)
+            .save_file(&files.part, FileFormat::Project)
+            .unwrap();
+        let between = || [&files.asm1, &files.asm2].map(|f| std::fs::read(f).unwrap());
+        let saved = between();
+        let links = query(&top, json!({"query": "links"}));
+        let part = json!(files.part.to_string_lossy());
+        assert_eq!(links["links"][0]["changed"], json!(true), "{links}");
+        assert_eq!(links["links"][0]["changed_files"], json!([part]), "{links}");
+        let below = links["files_below"].as_array().unwrap();
+        assert_eq!(below.len(), 2, "asm1 and the part: {links}");
+        assert!(below.contains(&part), "{links}");
+
+        for component in [Some(asm2), None] {
+            let preview = top.link_update_preview(component, None).unwrap();
+            assert_eq!(top.instances().len(), 2);
+            let done = top.update_link(component, None).unwrap();
+            assert_eq!(done, preview);
+            assert_eq!(done.updated, [asm2], "{done:?}");
+            assert_eq!(top.instances().len(), 3, "options {options}: {done:?}");
+            assert_eq!(top.undo_depth(), 1);
+            // Another revision, or a caller with the last would not ask.
+            let now = query(&top, json!({"query": "links", "since": links["revision"]}));
+            assert_eq!(now["links"][0]["changed"], json!(false), "{now}");
+            let again = top.update_link(component, None).unwrap();
+            assert!(again.updated.is_empty(), "{again:?}");
+            assert_eq!(top.undo_depth(), 1);
+            top.undo();
+            assert_eq!(top.instances().len(), 2);
+            assert!(top.link_states(None)[0].changed);
+        }
+
+        let (opened, messages) = open(&files.asm3);
+        assert_eq!(
+            opened.instances().len(),
+            3,
+            "options {options}: {messages:?}"
+        );
+        assert_eq!(opened.undo_depth(), 0);
+        assert!(
+            messages.contains(&"asm2 is updated from ../asm2/asm2.mitcad".to_owned()),
+            "{messages:?}"
+        );
+        assert_eq!(between(), saved, "no file between is written");
+        // Saved, it has the change and nothing more to take.
+        opened.save_file(&files.asm3, FileFormat::Project).unwrap();
+        let (opened, messages) = open(&files.asm3);
+        assert_eq!(opened.instances().len(), 3);
+        assert!(messages.is_empty(), "{messages:?}");
+        let _ = std::fs::remove_dir_all(&files.dir);
+    }
+}
+
+/// Opening an assembly whose linked designs link a file that is gone, or link
+/// one another, ends, keeps what was saved there and names the design.
+#[test]
+fn opening_names_a_link_below_that_is_gone_or_goes_round() {
+    let files = chain("8206-gone", false);
+    std::fs::remove_file(&files.part).unwrap();
+    let (mut top, messages) = open(&files.asm3);
+    assert_eq!(top.instances().len(), 2);
+    let line = messages
+        .iter()
+        .find(|m| m.starts_with("in asm1.mitcad, part: cannot read ../part/part.mitcad"))
+        .unwrap_or_else(|| panic!("{messages:?}"));
+    let asm2 = top.link_states(None)[0].component;
+    let done = top.update_link(Some(asm2), None).unwrap();
+    assert!(done.updated.is_empty(), "{done:?}");
+    let unread = &done.unread_files;
+    assert_eq!((&unread[0].message, &unread[0].path), (line, &files.part));
+    assert!(!top.link_states(None)[0].changed);
+
+    let ring = |name: &str| files.part.with_file_name(name);
+    let (a, b) = (ring("a.mitcad"), ring("b.mitcad"));
+    let mut first = design(1);
+    first.save_file(&a, FileFormat::Project).unwrap();
+    link(&mut Document::new(MockKernel::default()), &b, &a, false);
+    link(&mut first, &a, &b, false);
+    // b gets a block of its own, its link to a not read again.
+    let text = std::fs::read_to_string(&b).unwrap();
+    let mut second = Document::from_json_at(&text, &b, MockKernel::default()).unwrap();
+    second.recompute();
+    block(&mut second, 40.0);
+    second.save_file(&b, FileFormat::Project).unwrap();
+    let (opened, messages) = open(&a);
+    assert_eq!(opened.instances().len(), 3, "{messages:?}");
+    assert!(
+        messages
+            .iter()
+            .any(|m| m.starts_with("in b.mitcad, a: ") && m.contains("links b.mitcad in turn")),
+        "{messages:?}"
+    );
+    let _ = std::fs::remove_dir_all(&files.dir);
 }

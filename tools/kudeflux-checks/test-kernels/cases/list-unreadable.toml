@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+about = "LISTED in a form that the check cannot read"
+want = [
+  { line = 1, message = '''The check test-kernels of Kudeflux reads LISTED here and does not find it as LISTED = {, lines "<file>": {"<type>", ...}, and }. Keep this form, or change tools/kudeflux-checks/test-kernels too.''' },
+]
+
+[[args]]
+path = "tools/light-checks/test-kernels.py"
+text = '''
+LISTED = dict(load())
+'''

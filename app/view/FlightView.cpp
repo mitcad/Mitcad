@@ -303,6 +303,9 @@ void OcctViewer::showFlight(const simulate::GroundPlace& ground, const simulate:
   if (!m_flight.on) {
     return;
   }
+  if (camera != nullptr) {
+    noteModelMoves(); // a flight under way, not its first picture
+  }
   occ::handle<Graphic3d_Camera> next = new Graphic3d_Camera(m_view->Camera());
   simulate::FlightCamera seen;
   if (camera != nullptr) {

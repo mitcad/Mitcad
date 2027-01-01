@@ -22,6 +22,7 @@
 
 #include "OcctViewer.hpp"
 #include "framework/CommandSession.hpp"
+#include "framework/EndingStep.hpp"
 
 namespace mitcad {
 
@@ -69,6 +70,9 @@ void MainWindow::openOverCommand(const CommandDef& def) {
   m_mode = Mode::Idle;
   qDebug().noquote() << QStringLiteral("%1 opens over %2, which waits set aside").arg(def.name, name);
   startFeatureCommand(def);
+  if (!m_overSession) {
+    return; // its panel failed and closed again: the command's is back already (mitcad#8175)
+  }
   if (!m_session || m_session.data() == held.data()) {
     // It did not open (its reason is shown): the command's panel at once.
     m_commandSketches = sketches;
@@ -109,7 +113,7 @@ void MainWindow::returnToOverCommand(const QString& closed) {
   }
   // The bodies as the command shows them (an explode view Measure kept
   // goes), then its preview, highlights and picks.
-  refreshScene();
+  endingStep(QStringLiteral("back after %1, the scene").arg(closed), [this] { refreshScene(); });
   held->resume(true);
   updateActions();
   m_viewer->setFocus();

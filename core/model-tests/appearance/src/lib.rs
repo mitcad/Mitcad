@@ -77,3 +77,5 @@ mod copied_properties_6735_tests;
 mod start_material_6570_tests;
 // What a material cuts like and its own cutting numbers (mitcad#7215).
 mod material_machining_7215_tests;
+// The standard finishes of the library's metals (mitcad#8222).
+mod metal_finishes_8222_tests;

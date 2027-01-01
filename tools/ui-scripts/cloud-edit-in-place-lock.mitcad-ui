@@ -14,6 +14,10 @@
 #   5. The service out of reach: the mode starts. Back again, the save in
 #      place is uploaded, the lock its upload took is the mode's, and Finish
 #      releases it.
+#   6. New Component Z, In Its Own File and Edit in Place checked, while the
+#      service holds back its answer to the upload of Z.mitcad: the mode
+#      starts without the lock, which is the mode's once the upload ends,
+#      until Finish.
 # A screenshot in ${MITCAD_TEST_WORK} tells the runner that a step is done,
 # a file there that the runner is.
 # Run by tools/ui-cloud-edit-in-place-lock-test.sh. All geometry is synthetic.
@@ -118,6 +122,38 @@ mark
 command assemble.finish_edit_in_place
 wait-log '^Finish Edit in Place C[0-9]+: changed, saved; ' 60
 wait-log '^Cloud: released the edit lock of shaft[.]mitcad taken for Edit in Place$' 30
+wait-idle
+screenshot ${MITCAD_TEST_WORK}/saved.png
+expect-file '${MITCAD_TEST_WORK}/upload-held' 60
+
+# 6. A new component's file, uploaded while it is edited in place.
+mark
+command solid.new_component
+wait-log '^Panel New Component input own_file at ' 20
+wait-idle
+type-in '^Panel New Component input name at ' 'Z'
+wait-idle
+click-logged '^Panel New Component input own_file at '
+wait-log '^New Component: In Its Own File = on$' 20
+wait-idle
+button '^OK$'
+focus-dialog '^Save Design File$' 30
+key Return
+focus-main
+wait-log '^Cloud: saved Z[.]mitcad, 1 waiting$' 30
+wait-log '^Edit in Place C[0-9]+: Z[.]mitcad read, ' 60
+wait-idle
+expect-no-log '^Cloud: upload: '
+screenshot ${MITCAD_TEST_WORK}/new-edited.png
+wait-log '^Cloud: upload: 1 sent, 0 held, done$' 60
+wait-log '^Cloud: holds the edit lock of Z[.]mitcad for Edit in Place$' 30
+expect-no-log '^Cloud: released the edit lock of Z[.]mitcad'
+screenshot ${MITCAD_TEST_WORK}/new-held.png
+expect-file '${MITCAD_TEST_WORK}/new-looked-at' 60
+mark
+command assemble.finish_edit_in_place
+wait-log '^Finish Edit in Place C[0-9]+: ' 60
+wait-log '^Cloud: released the edit lock of Z[.]mitcad taken for Edit in Place$' 30
 wait-idle
 expect-never 'TestDriver: FAIL'
 quit

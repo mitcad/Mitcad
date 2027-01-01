@@ -233,7 +233,8 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         | D::Cone(_)
         | D::Tube(_)
         | D::Wing(_)
-        | D::Propeller(_) => Links::At(Places {
+        | D::Propeller(_)
+        | D::Fan(_) => Links::At(Places {
             bodies: LINKS,
             ..Places::default()
         }),
@@ -305,7 +306,8 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
             ..Places::default()
         }),
         // A cut scope's places; a pattern's points; the whole definition's
-        // path (an edge frame's, an envelope's source).
+        // path (an edge frame's, with one beside each face its ends are cut
+        // to; an envelope's source).
         D::Hole(_) | D::PatternAtPoints(_) | D::EdgeFrame(_) | D::Envelope(_) => {
             Links::At(Places {
                 own: OCCURRENCE,
@@ -389,6 +391,7 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         | D::CapturePosition(_)
         | D::JointOrigin(_)
         | D::RigidGroup(_)
+        | D::RemoveComponent(_)
         | D::Placeholder(_)
         | D::SheetRules(_)
         | D::SheetFlange(_)
@@ -552,6 +555,9 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         // Linear Dimension's and Radial Dimension's body and faces are their
         // component's (mitcad#7919).
         D::LinearDimension(_) | D::RadialDimension(_) => Links::None,
+        // A Fillet Radius's body and roundings are its component's
+        // (mitcad#8202).
+        D::RoundingRadius(_) => Links::None,
     }
 }
 

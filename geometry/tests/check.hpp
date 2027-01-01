@@ -4,7 +4,8 @@
 // The helpers of the tests of MitCad's geometry: check_core.hpp's checks,
 // regions, bodies and names. It brings the headers its own declarations use
 // (profile.hpp, shape.hpp and naming.hpp); a test includes the headers of
-// the operations it tests itself. Not mitcad/geometry/geometry.hpp here: a
+// the operations it tests itself. check.cpp defines the helpers, and every
+// test program and bundle of the geometry links it. Not mitcad/geometry/geometry.hpp here: a
 // change in any header of the geometry would compile every test again
 // (mitcad#6631; tools/geometry-test-includes.py adds a test's includes).
 

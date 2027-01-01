@@ -36,8 +36,10 @@ wait-idle
 mark
 click-logged '^Sketch entity F1/c1 at '
 wait-log '^Surface Extrude Profiles: 1 sketch curve \[sketch curve c1 of F1\]' 30
+type-in '^Panel Surface Extrude input distance at ' '10'
 wait-log '^Preview Surface Extrude: ok' 60
 wait-idle 60
+focus-main
 mark
 key Escape
 wait-log '^Command Surface Extrude cancelled' 20
@@ -57,8 +59,10 @@ wait-idle
 mark
 click-logged '^Sketch entity F2/c1 at '
 wait-log '^Surface Extrude Profiles: 1 sketch curve \[sketch curve c1 of F2\]' 30
+type-in '^Panel Surface Extrude input distance at ' '10'
 wait-log '^Preview Surface Extrude: ok' 60
 wait-idle 60
+focus-main
 mark
 key Escape
 wait-log '^Command Surface Extrude cancelled' 20
@@ -78,8 +82,10 @@ wait-idle
 mark
 click-logged '^Sketch entity F3/c1 at '
 wait-log '^Surface Extrude Profiles: 1 sketch curve \[sketch curve c1 of F3\]' 30
+type-in '^Panel Surface Extrude input distance at ' '10'
 wait-log '^Preview Surface Extrude: ok' 60
 wait-idle 60
+focus-main
 mark
 key Escape
 wait-log '^Command Surface Extrude cancelled' 20
@@ -99,8 +105,10 @@ wait-idle
 mark
 click-logged '^Sketch entity F4/c9 at '
 wait-log '^Surface Extrude Profiles: 1 sketch curve \[sketch curve c9 of F4\]' 30
+type-in '^Panel Surface Extrude input distance at ' '10'
 wait-log '^Preview Surface Extrude: ok' 60
 wait-idle 60
+focus-main
 mark
 key Escape
 wait-log '^Command Surface Extrude cancelled' 20
@@ -120,8 +128,10 @@ wait-idle
 mark
 click-logged '^Sketch entity F5/c5 at '
 wait-log '^Surface Extrude Profiles: 1 sketch curve \[sketch curve c5 of F5\]' 30
+type-in '^Panel Surface Extrude input distance at ' '10'
 wait-log '^Preview Surface Extrude: ok' 60
 wait-idle 60
+focus-main
 mark
 key Escape
 wait-log '^Command Surface Extrude cancelled' 20

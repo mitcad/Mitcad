@@ -38,9 +38,10 @@ pub const USAGE: &str = "  mitcad-cli ai-content <file.mitcad>
       item with its status; show prints one; approve prints it and asks at
       the terminal before it is shared (never from a script); revoke prints
       it and takes the approval back. ITEM is a name the list gives:
-      project-instructions, design-instructions, comment:C1, reply:C1/2 or
-      resolution:C1. An item with images is approved with --images: they
-      are written into DIR to be looked at first.
+      project-instructions, design-instructions, comment:C1, reply:C1/2,
+      resolution:C1, page:… (a piece of a page) or file:NAME. An item with
+      images is approved with --images: they are written into DIR to be
+      looked at first.
 ";
 
 /// What to do with a design's content.
@@ -104,7 +105,12 @@ pub trait Content {
     fn disclosure(&self, store: &ApprovalStore) -> Disclosure;
     /// The `comments` query's answer, every status.
     fn comments(&self) -> &Value;
-    /// The bytes of an image of a comment or of its replies.
+    /// The `notebook_pieces` query's answer (mitcad#8137), when there is one.
+    fn notebook(&self) -> Option<&Value> {
+        None
+    }
+    /// The bytes of an image of a comment or of its replies, or with no
+    /// comment of a picture of the Notebook.
     fn image(&self, comment: &str, image: &str) -> Result<Vec<u8>, String>;
 }
 
@@ -155,9 +161,15 @@ fn terminal_word(text: &str) -> String {
         .replace('\t', "<U+0009>")
 }
 
+/// How much of a page's piece's digest its name in the list has.
+const PIECE_NAME: usize = "page:".len() + 12;
+
 /// An item's name in the list and the arguments.
 fn name_of(item: &Value) -> String {
     let name = item["item"].as_str().unwrap_or("");
+    if item["kind"] == "page" {
+        return name.chars().take(PIECE_NAME).collect();
+    }
     if name != INSTRUCTIONS_ITEM {
         return name.to_owned();
     }
@@ -201,7 +213,12 @@ pub fn run(
     let path = store_path.ok_or("no folder for the approvals is known on this computer")?;
     let store = ApprovalStore::load(path)?;
     let disclosure = content.disclosure(&store);
-    let items = review_items(&disclosure, Some(content.comments()), &store);
+    let items = review_items(
+        &disclosure,
+        Some(content.comments()),
+        content.notebook(),
+        &store,
+    );
     let items = items.as_array().map_or(&[][..], Vec::as_slice);
     if request.action == Action::List {
         list(&content.title(), items, terminal)?;
@@ -301,7 +318,7 @@ fn list(title: &str, items: &[Value], terminal: &mut Terminal) -> Result<(), Str
     let title = terminal_word(title);
     if items.is_empty() {
         return terminal.line(&format!(
-            "{title} has no instructions or comments for AI assistants."
+            "{title} has no instructions, comments or pages for AI assistants."
         ));
     }
     let shared = items
@@ -318,10 +335,16 @@ fn list(title: &str, items: &[Value], terminal: &mut Terminal) -> Result<(), Str
     ))?;
     for item in items {
         let images = images_of(item).len();
+        let page = item["page"].as_str().unwrap_or("");
         terminal.line(&format!(
-            "  {:<22}{}{}",
-            name_of(item),
+            "  {:<22}{}{}{}",
+            terminal_word(&name_of(item)),
             status_text(item["status"].as_str().unwrap_or("")),
+            if page.is_empty() {
+                String::new()
+            } else {
+                format!(", on {}", terminal_word(page))
+            },
             if images > 0 {
                 format!(", {}", image_count(images))
             } else {
@@ -348,7 +371,8 @@ fn show(
     terminal: &mut Terminal,
 ) -> Result<(), String> {
     let status = item["status"].as_str().unwrap_or("");
-    terminal.line(&format!("{}: {}", name_of(item), status_text(status)))?;
+    let name = terminal_word(&name_of(item));
+    terminal.line(&format!("{name}: {}", status_text(status)))?;
     let author = item["author"].as_str().unwrap_or("");
     if !author.is_empty() {
         terminal.line(&format!(
@@ -385,10 +409,16 @@ fn write_image(
     folder: &Path,
 ) -> Result<PathBuf, String> {
     let id = image["id"].as_str().unwrap_or("");
+    // A picture of the Notebook is of no comment.
+    let comment = if comment.is_empty() {
+        "Notebook"
+    } else {
+        comment
+    };
     if !plain_id(comment) || !plain_id(id) {
         return Err("an image of the item cannot be read".to_owned());
     }
-    let bytes = content.image(comment, id)?;
+    let bytes = content.image(if comment == "Notebook" { "" } else { comment }, id)?;
     let digest: String = Sha256::digest(&bytes)
         .iter()
         .map(|byte| format!("{byte:02x}"))

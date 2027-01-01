@@ -246,8 +246,8 @@ not finished yet.
   - `lock release --force` removes them
 - `ai-content part.mitcad` lists what AI assistants may read of a design
   and what waits for your review: its instructions and its project's,
-  comments, replies and resolutions ([Work with an agent through
-  comments](work-with-an-agent-through-comments.md)). With an item of the
+  to-dos, replies and notes ([Work with an agent through
+  to-dos](work-with-an-agent-through-comments.md)). With an item of the
   list, such as `comment:C1`:
   - `show comment:C1` shows it
   - `approve comment:C1` shows it, then asks you to type `approve`. It

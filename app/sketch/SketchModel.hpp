@@ -172,6 +172,12 @@ struct DimensionData {
   // 0 the label (SketchModel::drawnDimensions).
   QString offsetLabel;
   int offsetRank = 0;
+  // Its own tolerance in words, in the design's unit, as the model's
+  // annotations write it ("±0.1", "h6", limits as the two sizes;
+  // mitcad#8219, the `tolerance_text` of the `sketch` query); empty
+  // without one. `json` has the `tolerance` itself.
+  QString toleranceText;
+  bool toleranceLimits = false; // the text stands in the value's place
 
   // The distance label of an offset of an ellipse, a spline or another such
   // offset (mitcad#7206, the `derived_offset_labels` of the `sketch` query):
@@ -180,6 +186,12 @@ struct DimensionData {
   // picked and edited as an offset's label; nothing of it can be deleted,
   // deactivated, made driven or placed elsewhere.
   bool isDerivedOffset() const { return type == QStringLiteral("derived_offset"); }
+  // Its value is an angle (an arc's sweep, mitcad#3389, a spline handle's,
+  // mitcad#3619, and a control polygon segment's, mitcad#4706, too).
+  bool isAngle() const {
+    return type == QStringLiteral("angle") || type == QStringLiteral("arc_angle") ||
+           type == QStringLiteral("handle_angle") || type == QStringLiteral("segment_angle");
+  }
   bool isAxisDistance() const {
     return type == QStringLiteral("horizontal_distance") || type == QStringLiteral("vertical_distance");
   }
@@ -381,7 +393,7 @@ struct ProjectionData {
   QString body;        // empty: any body
   QString occurrence;  // its link's source: where another component's geometry was picked
   bool linked = false; // it has a link (geometry of another component)
-  // Its source is a body's edge, face or vertex (not another sketch's
+  // Its source is a body's edge, face or vertex or a whole body (not another sketch's
   // geometry, a construction item or an intersection curve): with a link
   // from another component it can be seen in a saved Position
   // (mitcad#3705, `set_projection_position`).

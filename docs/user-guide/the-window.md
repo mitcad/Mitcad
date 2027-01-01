@@ -135,7 +135,11 @@ covers the view:
   **Remove** (below the warning icon), which takes it off the list.
   Right-click a card to open, pin or remove it, or choose **Show in
   Folder** to open the folder that holds the design in your file manager
-  (off when the file is not on this computer). Elsewhere on the Start
+  (off when the file is not on this computer). **Version History…** lists
+  the [versions](files-and-projects.md#versions) of the design without
+  opening it, so you can open an earlier version of a large design at once;
+  it is off when the file is not on this computer or in no project with
+  versions. Elsewhere on the Start
   page a right click shows no menu; the 3D view's menu is there again
   once a design is shown.
 - Click a project to browse it: the path at the top (the project, then
@@ -144,7 +148,7 @@ covers the view:
   preview, name, folder and when they last changed. Click a card to open the design; it then
   shows under Recent too. In a project on this computer or in a Git
   repository, right-click a design's card for **Open**, **Pin**, **Show
-  in Folder**, **Rename…**, **Move to Project…** and **Delete**. Rename… asks the new name; a name that
+  in Folder**, **Version History…**, **Rename…**, **Move to Project…** and **Delete**. Rename… asks the new name; a name that
   cannot be used (it is taken, or holds a character a file name cannot
   have) is told in the same dialog, so you can type another. Delete asks
   first. Move to Project… moves the design to [another
@@ -294,6 +298,13 @@ not found), you cancel the file dialog, or the file cannot be opened (its
 usual message says why). A file or a link MitCad starts with, and the
 question about unsaved designs after a crash, come first: the start
 action does not run then.
+
+When MitCad's last start took longer than a second, and at the first start
+after you install it, a small splash screen says **Starting MitCad…** until
+the window shows. **Show splash screen at startup**, under Start action, turns
+it off. If you start MitCad from its icon again while it is still starting,
+no second MitCad opens: the one that is starting comes to the front. Once its
+window shows, starting MitCad again opens another one.
 
 ### Layouts
 
@@ -453,7 +464,7 @@ of Windows and Linux has the same title bar row and toolbar panel):
   **Simulate**, right after Design, has a tab for each study type,
   **Static · Modal · Buckling · Thermal · Thermal Stress · Nonlinear ·
   Fatigue · Drop Test · Vibration · Topology · Print Strength · Aircraft ·
-  Propeller · Pump · External Flow**, each with everything its type needs from a new study to the
+  Propeller · Wind Turbine · Fan · Pump · External Flow**, each with everything its type needs from a new study to the
   report ([Simulation](simulation.md#simulation)); it opens on Static, or on the study
   type you used last. **Make** has a
   tab for each manufacturing method, **3D Print · Laser · Saw · CNC**, each
@@ -487,8 +498,8 @@ of Windows and Linux has the same title bar row and toolbar panel):
   (upper right, only while it has content to show) and the Timeline
   (along the bottom) float over the 3D view. The Projects panel, when
   shown, is a card above the Browser, and the Configuration panel, while
-  the design has options, a card between them. View › Browser, View ›
-  Timeline and View › Projects show and hide them. The navigation bar
+  the design has options, a card between them. View › Panels ›
+  Browser, Timeline and Projects show and hide them. The navigation bar
   (Look At, Fit, Visual Style, Layout Grid, Snap to Grid; see
   [View and navigation](#view-and-navigation)) is a small card at the
   bottom center, above the Timeline. Fit and Home put the
@@ -577,7 +588,7 @@ pointer is over the row), or right-click a dock's title row and clear the
 dock's name in the menu. A right-click on an empty part of the toolbar
 panel opens the tabs' menu with the same panels after it. To show it again, choose it in the View menu's
 Panels submenu: View › Panels › Browser, Timeline, Projects, Command or
-Chat (Comments… is there too). When you start a command with a panel
+Chat (To-dos… is there too). When you start a command with a panel
 (Extrude, for example) while the Command panel is hidden, it shows again
 for the command and hides again when you click OK or Cancel; if you show
 or hide it yourself while the command is open, it stays as you left it.
@@ -738,7 +749,7 @@ The quick-access group holds one-click buttons for the commands you use
 most. It stays on every tab, in sketch mode and while a drawing is open.
 The tooltip of a button names the command and its shortcut. A command
 that you cannot use now is shown dimmed, and its tooltip tells why. For
-example, Save is dimmed while the design has no unsaved changes.
+example, Save is dimmed while the design has nothing to save.
 
 **On Windows and Linux** (the Floating and the Docked layout) the group
 is the group of buttons at the left end of the title bar row, before the
@@ -1532,6 +1543,11 @@ When you change it, MitCad draws the open designs again with the new
 choice. It changes only what the view shows: exported meshes (STL, 3MF,
 OBJ, Send to Slicer) and the model itself stay the same.
 
+A curved face that MitCad cannot mesh as finely as the view asks is drawn
+a little coarser instead of being left out. Only the view does this: an
+STL, OBJ, 3MF or USDZ export stops and says that a face could not be
+triangulated, and the web page and glTF give a warning.
+
 The **File menu** keeps designs, projects and sharing apart:
 
 - **New Design…** (Ctrl+N), **New Project…** (its Storage: Local, Git or
@@ -1596,7 +1612,7 @@ The **View menu** has the standard views, **Multiple Viewports** for a 3D
 sketch (see [3D sketches](sketches.md#3d-sketches)), Look At, Fit, the camera, the
 display styles, the background, Grid and Snaps, and the named views. Its
 **Panels** submenu shows and hides the panels: Projects, Browser,
-Timeline, Command (Docked), Chat and Comments…. A snapshot of the view and
+Timeline, Command (Docked), Chat and To-dos…. A snapshot of the view and
 a turntable ([Turntable animation](appearances-and-rendering.md#turntable-animation)) are types of
 File › Export….
 The display styles are Shaded, Shaded with Visible Edges Only, Shaded
@@ -1644,7 +1660,12 @@ and gaps are 15% longer or shorter than the normal ones at the same zoom,
 or **Solid Line**, a continuous line in a muted indigo that stands apart
 from the edges in sight and from the faces in front of it (lighter in
 Wireframe with Hidden Edges on a dark background). A change shows at once
-in every open window; drawings' hidden lines do not follow it. Named
+in every open window; drawings' hidden lines do not follow it. The
+construction curves, such as a Curve on Face or an Offset Curve, are drawn
+behind faces in the same way, moved ones too; a cosmetic weld's lines show
+only in sight. While a curve is selected and **View › Selection Through
+Bodies** is on, the selection's own line shows it behind the faces instead.
+Named
 views are stored in the design. MitCad
 remembers the settings.
 
@@ -2173,7 +2194,7 @@ work as before; sketch mode has its own setting. Refer to
 
 **Tooltips in the 3D view** never stand in the way of a click. The
 tooltip of a sketch dimension or constraint, of a shown dimension, of a
-measurement's value, of a comment pin, of the Center of Mass marker, of a
+measurement's value, of a to-do's pin, of the Center of Mass marker, of a
 3D print check's colors and of a handle's arrow closes as soon as the
 pointer leaves the item it belongs to. A click where a tooltip is still
 shown goes to the view under it: one click selects the geometry there.
@@ -2224,6 +2245,39 @@ in the command search, with no key of their own: give them keys in
 **Tools › Keyboard Shortcuts**. They work outside commands and sketches;
 a command's inputs and sketch mode keep their selection as it is, and the
 selection filters stay as they are set.
+
+**To pick a whole body or its component at once**, hold **Alt** (Option on
+macOS) and click: the click selects the whole body under the pointer. Hold
+**Alt+Shift** (Option+Shift) and it selects the component that holds the
+body, in the placement you click; of components inside each other it takes
+the innermost, and the wheel with Ctrl and Shift goes on up from there. A
+body of the design itself, in no component, is selected as a body with both.
+The highlight changes as soon as you press or release a key, also while the
+pointer rests, and always shows what the click takes. With Ctrl (Command on
+macOS) held as well, the click adds the body or component to the selection
+or takes it out; Shift does not add here, it only chooses the component.
+
+While Alt is held, MitCad looks for bodies only: a sketch curve or a plane
+in front of a body is not in the way, and the selection filters are not
+asked. A hidden body, and one whose **Selectable** is off, stays out of
+reach. Only a click selects: where your mouse mapping orbits or pans with
+Alt or Alt+Shift and the left button, a drag still does that. In **Move
+without a click**, moving the pointer with Alt held still orbits, and a
+click takes what is under the pointer then. After a click or a move with Alt
+over the view, releasing Alt opens no menu; Alt pressed and released alone
+still does.
+
+The keys work in a command too: where the input that takes the clicks takes
+bodies, Alt + click gives it the whole body, also when it would take the
+face there, and where it takes components, Alt+Shift + click gives it the
+component. In an input that does not take them, and in Flex, which has its
+own use of Alt, a click is as without this. Sketch mode and drawings keep
+their own meaning of Alt.
+
+On Windows with several keyboard languages installed, Alt+Shift by itself
+changes the language. MitCad refuses that change after an Alt+Shift + click
+in the 3D view. If your language still changes, turn that shortcut off in
+the Windows settings for the keyboard's input language hot keys.
 
 MitCad highlights under the pointer what a click would select. A face
 shows see-through in light blue, with its boundary drawn, so that its
@@ -2501,7 +2555,10 @@ for the bodies it acts on: **Local Bodies** in Extrude and Revolve,
 **Objects** in Sweep, Loft, the primitives, Rib, Web, Emboss and the
 other solid commands, **Objects to Cut** in Hole. With no body picked
 the button says `All eligible bodies`: the operation takes every body it
-can, as the command decides. Click the button and pick bodies in the
+can, as the command decides. While a body is hidden, a new Join or
+Intersect takes only the bodies that were shown when you opened the panel,
+and the button says `All shown bodies` (Rib, Web and Emboss take hidden
+bodies too). Click the button and pick bodies in the
 view to limit the operation to them; the button then counts them (`1
 selected`). The arrow (▸) beside it opens a list under this row only,
 which names the picked bodies or, with none picked, says `All eligible
@@ -2561,6 +2618,10 @@ parameter change, Undo or Redo leaves the design as it was.
 
 A command's panel stays open, and OK tries again. While the progress
 dialog shows, the window takes no other input.
+
+**Generate** and **Simulate** on the Make tabs show a small card instead
+of the dialog: the view still turns, pans and zooms, and everything else,
+also in the design's other windows, waits ([CNC machining](make.md#cnc-machining)).
 
 A fillet, chamfer, shell, offset, thicken, sweep, pipe, coil, loft or
 Delete Face that the geometry kernel cannot finish stops too: Cancel

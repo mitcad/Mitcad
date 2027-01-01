@@ -22,18 +22,20 @@
 // 100, the second 0.003 above and below the first in waves of 10, so that
 // they lie within 0.003 of each other everywhere and cross along some twenty
 // lines. The search for their section starts from thousands of points. A
-// break asked for kBreakAfter seconds after the boolean began is answered
-// within kReach, on one thread and on all: no result, and the faces as they
-// were.
+// break asked for in that search ends the boolean, on one thread and on all: no
+// result, and the faces as they were.
 //
-// The times are written for a plain build; they are multiplied by
-// MITCAD_TEST_TIME_SCALE.
+// The break comes at a question, not at a time (W-268): half a second after the
+// start was before the pair on one thread, and on all threads its answer took as
+// long as a full machine kept them waiting. What follows the break is counted
+// in questions and held against the time that the same boolean took up to it.
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <mutex>
 #include <string>
 
 #include <BOPAlgo_Alerts.hxx>
@@ -60,39 +62,60 @@
 namespace {
 
 using test::kPi;
-using Clock = std::chrono::steady_clock;
+using Clock = mitcad::test_time::WorkClock;
 
-// The break is asked for this long after the boolean began (seconds): inside
-// its only pair of faces.
-constexpr double kBreakAfter = 0.5;
-// The boolean returns within this of the break (seconds, times the time
-// scale).
-constexpr double kReach = 0.5;
+// The break is asked for at this question. The steps before the pair of faces
+// ask 535; the search inside it some 55 000 more, and then one for each curve.
+// Without the patch the pair asks none, and the boolean goes on to its end.
+constexpr long long kBreakAt = 2000;
+// The questions that may follow the break, as the loops of the pair close (up to
+// 29 were seen).
+constexpr long long kMoreQuestions = 200;
+// The time from the break to the boolean's return, as a share of the time
+// before the break: 0.002 s of over a second were seen.
+constexpr double kReach = 0.1;
+// The longest time without a question up to the break, as a share of the time
+// before it: a user's break waits that long. Up to 0.19 s of over three were
+// seen on one thread.
+constexpr double kSilence = 0.2;
 
 double seconds_since(Clock::time_point start) {
   return std::chrono::duration<double>(Clock::now() - start).count();
 }
 
-// A progress indicator that asks for a break `after` seconds after it was
-// made (never when `after` is negative) and counts the questions; asked from
-// the boolean's worker threads too.
-class BreakAfter final : public Message_ProgressIndicator {
+// A progress indicator that asks for a break from its question `at` on and
+// keeps the longest time without a question up to there; asked from the
+// boolean's worker threads too.
+class BreakAt final : public Message_ProgressIndicator {
 public:
-  explicit BreakAfter(double after) : m_start(Clock::now()), m_after(after) {}
+  explicit BreakAt(long long at) : m_at(at) {}
 
   bool UserBreak() override {
+    const std::lock_guard<std::mutex> lock(m_mutex);
     ++m_asked;
-    return m_after >= 0.0 && seconds_since(m_start) >= m_after;
+    if (m_asked <= m_at) {
+      const Clock::time_point now = Clock::now();
+      m_silence = std::max(m_silence, (now - m_last).count());
+      m_last = now;
+    }
+    return m_asked >= m_at;
   }
   void Show(const Message_ProgressScope&, const bool) override {}
 
-  long long asked() const { return m_asked.load(); }
+  // Read once the boolean has returned.
+  long long asked() const { return m_asked; }
+  double silence() const { return m_silence; }
   Clock::time_point start() const { return m_start; }
+  // When the break was asked for; the last question's time where it never was.
+  Clock::time_point broken() const { return m_last; }
 
 private:
-  Clock::time_point m_start;
-  double m_after;
-  std::atomic<long long> m_asked{0};
+  std::mutex m_mutex;
+  long long m_at;
+  long long m_asked = 0;
+  Clock::time_point m_start = Clock::now();
+  Clock::time_point m_last = m_start;
+  double m_silence = 0.0;
 };
 
 // A cubic B-spline face over 0..size in x and y with poles x poles poles at
@@ -129,16 +152,23 @@ void check_stopped(const TopoDS_Face& first, const TopoDS_Face& second, bool par
   common.SetOperation(BOPAlgo_COMMON);
   common.SetNonDestructive(true);
   common.SetRunParallel(parallel);
-  const occ::handle<BreakAfter> breaker = new BreakAfter(kBreakAfter);
+  const occ::handle<BreakAt> breaker = new BreakAt(kBreakAt);
   common.Perform(breaker->Start());
-  const double took = seconds_since(breaker->start());
+  const double after = seconds_since(breaker->broken());
+  const double before = (breaker->broken() - breaker->start()).count();
   const bool stopped =
       common.HasErrors() && common.GetReport()->HasAlert(STANDARD_TYPE(BOPAlgo_AlertUserBreak), Message_Fail);
-  std::printf("%s: %s after %.3f s, a break asked for at %.1f s, %lld questions\n", what.c_str(),
-              stopped ? "stopped" : (common.HasErrors() ? "failed" : "built"), took, kBreakAfter, breaker->asked());
+  std::printf("%s: %s after %lld questions, a break asked for at question %lld; %.3f s before it, at most %.3f s "
+              "without a question, and %.3f s after it\n",
+              what.c_str(), stopped ? "stopped" : (common.HasErrors() ? "failed" : "built"), breaker->asked(),
+              kBreakAt, before, breaker->silence(), after);
   CHECK(stopped);
-  CHECK(took >= kBreakAfter);
-  CHECK(mitcad::test_time::within(took - kBreakAfter, kReach, "the boolean " + what + " after the break"));
+  CHECK(breaker->asked() >= kBreakAt);
+  CHECK(breaker->asked() - kBreakAt <= kMoreQuestions);
+  CHECK(after <= kReach * before);
+  // On all threads a full machine keeps the one waiting that the others wait
+  // for; on one the clock counts the work alone.
+  CHECK(parallel || breaker->silence() <= kSilence * before);
   CHECK(port::valid(first));
   CHECK(port::valid(second));
   CHECK(std::max(port::max_tolerance(first), port::max_tolerance(second)) == tolerance);

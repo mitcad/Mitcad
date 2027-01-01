@@ -1,0 +1,158 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+ShapeUpgrade_UnifySameDomain::UnifyEdges: a face whose edges were merged keeps its holes
+where they are inside its border (W-251).
+
+The case: two pieces of a tube end to end, open along a slit, and a window in their
+joined side. The side runs from 1 to 7 rad about the axis, the window lies at 6.4. The
+faces are merged right, with the window inside the border. Then the border's straight
+edges are merged too, and the body is not valid: the window's wire is at 0.12 rad in the
+2D space, outside the border, which is still at 1 to 7.
+
+The cause: every face with a merged edge is repaired by ShapeFix_Face. Its
+ShapeFix_Wire::FixShifted looks at one wire at a time. A wire whose middle lies outside
+the first period of a closed surface is moved into it by whole periods, whatever the
+face's other wires do. A border from 1 to 7 has its middle at 4 and stays; a hole in it
+past 2 pi is moved. The other way round, a border can be moved away from its holes
+(the ring round a branch's foot of mitcad#7449). It writes on the edges themselves,
+which the shape given to the merge may share.
+
+Now that step is left out where the wires stand right as they are: each closed in the 2D
+space, its edges' ends less than half a period apart, and the middles of the other
+wires' edges not outside the outer one (AreWiresInPlace). Any other face is repaired as
+before, so what the step mended it still mends. No tolerance is added.
+
+The faces of a surface that is not closed, and those with one wire, are as before: the
+step does nothing on the first, and the second have nothing to be parted from.
+
+It goes after the port patches of this file.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8251.
+
+diff --git a/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx b/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
+--- a/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
++++ b/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
+@@ -3839,6 +3839,108 @@
+   aFixWire->ModifyRemoveLoopMode()                = 0;
+   aFixWire->FixGapsByRangesMode()                 = false;
+   aFixWire->FixSmallMode()                        = 0;
++}
++
++//=================================================================================================
++
++// Whether the wires of a face on a closed surface stand right to each other in the 2D
++// space as they are: each closed there, and the others inside the outer one (MitCad,
++// W-251). Only then may the repair of a face leave them where they are.
++static bool AreWiresInPlace(const TopoDS_Face& theFace)
++{
++  const TopoDS_Face               aFace = TopoDS::Face(theFace.Oriented(TopAbs_FORWARD));
++  TopLoc_Location                 aLoc;
++  const occ::handle<Geom_Surface> aSurf = BRep_Tool::Surface(aFace, aLoc);
++  if (aSurf.IsNull() || (!aSurf->IsUClosed() && !aSurf->IsVClosed()))
++  {
++    return false;
++  }
++  double aUMin, aUMax, aVMin, aVMax;
++  aSurf->Bounds(aUMin, aUMax, aVMin, aVMax);
++  const double aHalfU = aSurf->IsUClosed() ? 0.5 * (aUMax - aUMin) : RealLast();
++  const double aHalfV = aSurf->IsVClosed() ? 0.5 * (aVMax - aVMin) : RealLast();
++
++  const TopoDS_Wire              anOuter = BRepTools::OuterWire(aFace);
++  NCollection_Sequence<gp_Pnt2d> anInner; // the middles of the other wires' edges
++  int                            aNbWires = 0;
++  for (TopoDS_Iterator anItW(aFace); anItW.More(); anItW.Next())
++  {
++    const TopoDS_Shape& aWire = anItW.Value();
++    if (aWire.ShapeType() != TopAbs_WIRE || aWire.Orientation() == TopAbs_INTERNAL
++        || aWire.Orientation() == TopAbs_EXTERNAL)
++    {
++      continue;
++    }
++    ++aNbWires;
++    // Where the edges start and end, each at its vertex
++    NCollection_DataMap<TopoDS_Shape, NCollection_List<gp_Pnt2d>, TopTools_ShapeMapHasher> aStarts;
++    NCollection_Sequence<TopoDS_Shape>                                                     anEndsAt;
++    NCollection_Sequence<gp_Pnt2d>                                                         anEnds;
++    for (TopoDS_Iterator anItE(aWire); anItE.More(); anItE.Next())
++    {
++      const TopoDS_Edge& anEdge = TopoDS::Edge(anItE.Value());
++      if (anEdge.Orientation() != TopAbs_FORWARD && anEdge.Orientation() != TopAbs_REVERSED)
++      {
++        continue;
++      }
++      double                          aFirst, aLast;
++      const occ::handle<Geom2d_Curve> aPCurve =
++        BRep_Tool::CurveOnSurface(anEdge, aFace, aFirst, aLast);
++      TopoDS_Vertex aV1, aV2;
++      TopExp::Vertices(anEdge, aV1, aV2, true);
++      if (aPCurve.IsNull() || aV1.IsNull() || aV2.IsNull())
++      {
++        return false;
++      }
++      const bool isForward = anEdge.Orientation() == TopAbs_FORWARD;
++      if (!aStarts.IsBound(aV1))
++      {
++        aStarts.Bind(aV1, NCollection_List<gp_Pnt2d>());
++      }
++      aStarts(aV1).Append(aPCurve->Value(isForward ? aFirst : aLast));
++      anEndsAt.Append(aV2);
++      anEnds.Append(aPCurve->Value(isForward ? aLast : aFirst));
++      if (!aWire.IsSame(anOuter))
++      {
++        anInner.Append(aPCurve->Value(0.5 * (aFirst + aLast)));
++      }
++    }
++    for (int i = 1; i <= anEnds.Length(); ++i)
++    {
++      bool isMet = false;
++      if (aStarts.IsBound(anEndsAt(i)))
++      {
++        for (const gp_Pnt2d& aStart : aStarts(anEndsAt(i)))
++        {
++          isMet = isMet
++                  || (std::abs(aStart.X() - anEnds(i).X()) < aHalfU
++                      && std::abs(aStart.Y() - anEnds(i).Y()) < aHalfV);
++        }
++      }
++      if (!isMet)
++      {
++        return false;
++      }
++    }
++  }
++  if (aNbWires < 2 || anInner.IsEmpty())
++  {
++    return false;
++  }
++
++  BRep_Builder aBB;
++  TopoDS_Face  anOuterFace;
++  aBB.MakeFace(anOuterFace, aSurf, aLoc, BRep_Tool::Tolerance(aFace));
++  aBB.Add(anOuterFace, anOuter);
++  BRepTopAdaptor_FClass2d aClassifier(anOuterFace, Precision::PConfusion());
++  for (const gp_Pnt2d& aPoint : anInner)
++  {
++    if (aClassifier.Perform(aPoint, false) == TopAbs_OUT)
++    {
++      return false;
++    }
++  }
++  return true;
+ }
+ 
+ //=======================================================================
+@@ -5410,6 +5512,12 @@
+     sff.FixSplitFaceMode()           = 0;
+     sff.FixPeriodicDegeneratedMode() = 0;
+     SetFixWireModes(sff);
++    // The repair moves each wire by itself to the first period of the surface: a
++    // hole whose middle lies past it left the border that stays (MitCad, W-251).
++    if (AreWiresInPlace(aFace))
++    {
++      sff.FixWireTool()->FixShiftedMode() = 0;
++    }
+     sff.Perform();
+     TopoDS_Shape aNewFace = sff.Face();
+     myContext->Replace(aFace, aNewFace);

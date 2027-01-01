@@ -245,20 +245,30 @@ std::vector<Body> read_iges(const std::string& path, const Message_ProgressRange
   reader.SetColorMode(true);
   reader.SetNameMode(true);
   reader.SetLayerMode(false);
-  // Parsed, which cannot be stopped, then transferred within `range`
-  // (mitcad#2032), as a STEP file.
-  if (reader.ReadFile(path.c_str()) != IFSelect_RetDone ||
-      !detail::stoppable_transfer(
-          range, [&](const Message_ProgressRange& transfer) { return reader.Transfer(document, transfer); })) {
-    throw Error("cannot read IGES file " + path);
-  }
+  // One of the geometry's operations, as a STEP file's read
+  // (detail::read_operation): the transfer and the sewing catch OCCT's
+  // failures entity by entity and go on without the face or the curve, also
+  // for an allocation that failed (mitcad#8181). First parsed, which cannot
+  // be stopped, then transferred within `range` (mitcad#2032).
   std::vector<Body> bodies;
-  std::vector<Body> loose;
-  for (Body& body : detail::document_bodies(document)) {
-    (has_solid(body.shape) ? bodies : loose).push_back(std::move(body));
-  }
-  if (!loose.empty()) {
-    sew(loose, bodies);
+  bool done = false;
+  detail::read_operation("iges", "IGES", path, [&] {
+    if (reader.ReadFile(path.c_str()) != IFSelect_RetDone ||
+        !detail::stoppable_transfer(
+            range, [&](const Message_ProgressRange& transfer) { return reader.Transfer(document, transfer); })) {
+      return;
+    }
+    done = true;
+    std::vector<Body> loose;
+    for (Body& body : detail::document_bodies(document)) {
+      (has_solid(body.shape) ? bodies : loose).push_back(std::move(body));
+    }
+    if (!loose.empty()) {
+      sew(loose, bodies);
+    }
+  });
+  if (!done) {
+    throw Error("cannot read IGES file " + path);
   }
   if (bodies.empty()) {
     throw Error("IGES file " + path + " has no shapes");

@@ -28,11 +28,6 @@ namespace mitcad {
 // renamed: …"), to be shown once, as information.
 QStringList applyOwnDesignPresets();
 
-// Checks `presets` with the model (names, settings), then saves them and
-// hands them to the model. False with the reason in words, nothing changed,
-// when they are refused.
-bool storeOwnDesignPresets(const QList<OwnDesignPreset>& presets, QString* error);
-
 // The design policy of the project in folder `root` (its project_settings);
 // none when it has none or cannot be read.
 ProjectDesignPolicy projectDesignPolicyAt(const QString& root);

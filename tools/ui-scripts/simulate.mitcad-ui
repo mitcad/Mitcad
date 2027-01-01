@@ -14,8 +14,9 @@
 #   5. Mesh Settings: the element size typed;
 #   6. Solve: the block meshed and solved;
 #   7. Results: the panel has the results; Escape; again with the lowest
-#      and highest values marked and the deformed shape animated
-#      (mitcad#3352); again with a section across the block and a probe
+#      and highest values marked, the pointer over the block reading a node
+#      averaged and unaveraged without a probe (mitcad#8205), and the deformed
+#      shape animated (mitcad#3352); again with a section across the block and a probe
 #      picked on its top, kept with the study (mitcad#3881); Mesh Edges and
 #      Hide Results in the view's context menu, there only while results are
 #      shown, and Add View to Report's Include checks, remembered, their
@@ -119,6 +120,22 @@ mark
 command simulate.results
 wait-log '^Simulation results panel: Static1, solved$'
 wait-log '^Simulation markers: Static1 min [-0-9.e+]+ MPa, max [-0-9.e+]+ MPa$'
+# The pointer reads the nearest node (mitcad#8205), on both sides of
+# Averaging; the reading goes with the pointer and adds no probe.
+mark
+move-view-point 20,10,10
+wait-log '^Simulation reading: Static1 von_mises at [-0-9.,]+: Von Mises stress: [0-9.e+-]+ MPa, Equivalent strain: [0-9.e+-]+, Displacement: [0-9.e+-]+ mm$'
+mark
+qt-choice input_averaging 'Unaveraged'
+wait-log '^Simulation view options: Static1 .*unaveraged'
+move-view-point 24,10,10
+wait-log '^Simulation reading: Static1 von_mises unaveraged at [-0-9.,]+: Von Mises stress: [0-9.e+-]+ MPa, Equivalent strain: [0-9.e+-]+, Displacement: [0-9.e+-]+ mm$'
+mark
+leave-widget modelView
+wait-log '^Simulation reading: none$'
+expect-no-log '^Simulation probe picked'
+qt-choice input_averaging 'Averaged'
+wait-idle
 mark
 click-logged '^Panel Results input animate at '
 wait-log '^Simulation animation: Static1 .*, [0-9]+ vertices$'
@@ -338,4 +355,4 @@ command simulate.copy_study
 wait-log '^Simulation study copied: Static2 to Static2 Copy$'
 wait-log '^Browser simulation: .*Static2 Copy \[Pin1 pin, Bearing1 bearing, Remote1 remote\] '
 wait-idle
-expect-never 'TestDriver: FAIL|Simulation study refused|Simulation support refused|Simulation load refused|Simulation material refused|Simulation mesh settings refused|Simulation probes refused|Simulation glyphs not read|Simulation solve [^ ]+ (refused|stopped)|Simulation report (refused|not saved)'
+expect-never 'TestDriver: FAIL|Simulation study refused|Simulation support refused|Simulation load refused|Simulation material refused|Simulation mesh settings refused|Simulation probes refused|Simulation reading refused|Simulation glyphs not read|Simulation solve [^ ]+ (refused|stopped)|Simulation report (refused|not saved)'

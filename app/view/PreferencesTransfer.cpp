@@ -84,6 +84,7 @@
 #include "PlaneAndConstructionColors.hpp"
 #include "ShadedBrightnessPreference.hpp"
 #include "ViewLighting.hpp"
+#include "FrameRateLine.hpp"
 #include "VersionWatermark.hpp"
 #include "../framework/MessageBandHints.hpp"
 #include "../framework/MessageBandTime.hpp"
@@ -517,6 +518,9 @@ QStringList ViewController::applyImportedSettings(const SettingsBeforeImport& wa
     // Those the windows follow as Preferences saves them.
     through<bool>(before, {QStringLiteral("view/showVersion")}, [] { return versionWatermarkShown(); },
                   [](const bool& shown) { setVersionWatermarkShown(shown); });
+    // The frame rate line in every open view (mitcad#7962).
+    through<bool>(before, {QStringLiteral("diagnostics/showFrameRate")}, [] { return frameRateShown(); },
+                  [](const bool& shown) { setFrameRateShown(shown); });
     through<bool>(before, {QStringLiteral("browser/consumeSketches")}, [] { return browserConsumeSketches(); },
                   [](const bool& on) { setBrowserConsumeSketches(on); });
     // The sketch buttons on feature rows and their click (mitcad#3199).
@@ -755,6 +759,9 @@ QStringList ViewController::applyImportedSettings(const SettingsBeforeImport& wa
     // Palette's box as imported.
     emit sketch::SketchPreferenceNotifier::instance().bodyReferenceConstructionChanged(
         sketch::projectBodyReferencesAsConstruction());
+    // Point Alignment (mitcad#8066): every window's Sketch Palette as
+    // imported or synced.
+    emit sketch::SketchPreferenceNotifier::instance().pointAlignmentChanged(sketch::snapToPointAlignment());
     if (generalChanged) {
       generalChanged();
     }

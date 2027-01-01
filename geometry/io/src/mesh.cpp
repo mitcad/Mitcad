@@ -74,6 +74,8 @@
 #include <Message_ProgressScope.hxx>
 #include <OSD_Parallel.hxx>
 #include <Poly_PolygonOnTriangulation.hxx>
+#include <Poly_Triangle.hxx>
+#include <Poly_TriangulationParameters.hxx>
 #include <Precision.hxx>
 #include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
@@ -1019,6 +1021,26 @@ struct MeshShared {
   bool timed = false;        // each face's time into `times`
   std::vector<MeshReport::FaceTime> times;
   std::atomic<std::size_t> redone{0}; // CheckedPlaneAlgo
+  // The faces triangulated by the other base algorithm after their own
+  // failed (OtherBaseAlgo, mitcad#8122), under `mutex`.
+  std::set<const IMeshData_Face*> other_base;
+  struct Coarser {
+    double deviation = 0.0;
+    double angle = 0.0;
+    double min_size = 0.0;
+  };
+  // The faces triangulated more coarsely than asked after both base
+  // algorithms failed (CoarserFaceAlgo, mitcad#8122), under `mutex`, with what
+  // they were made at (BoundedContext::recordCoarser).
+  std::map<const IMeshData_Face*, Coarser> coarser;
+  // Whether the meshing was stopped, or gave up the faces still under way.
+  bool ended(const Message_ProgressRange& range) {
+    if (range.UserBreak() || stop.load()) {
+      return true;
+    }
+    const std::lock_guard<std::mutex> lock(mutex);
+    return abandoned;
+  }
   std::atomic<bool> stop{false};      // the meshing's range was stopped
   // An allocation failed in a face's triangulation (FaceWork, mitcad#936):
   // the meshing throws "out of memory" once it ends (BoundedMesh).
@@ -1566,6 +1588,13 @@ occ::handle<IMeshTools_MeshAlgoFactory> fast_plane_algorithms() {
   return new BRepMesh_DelabellaMeshAlgoFactory();
 }
 
+// Whether CSF_MeshAlgo makes Delabella's the default base triangulation.
+bool delabella_by_default() {
+  TCollection_AsciiString algorithm = OSD_Environment("CSF_MeshAlgo").Value();
+  algorithm.LowerCase();
+  return algorithm == "delabella" || algorithm == "1";
+}
+
 occ::handle<IMeshTools_MeshAlgoFactory> default_algorithms() {
   {
     const std::lock_guard<std::mutex> lock(g_fastPlanesMutex);
@@ -1573,12 +1602,27 @@ occ::handle<IMeshTools_MeshAlgoFactory> default_algorithms() {
       return g_facesForTests;
     }
   }
-  TCollection_AsciiString algorithm = OSD_Environment("CSF_MeshAlgo").Value();
-  algorithm.LowerCase();
-  if (algorithm == "delabella" || algorithm == "1") {
+  if (delabella_by_default()) {
     return new BRepMesh_DelabellaMeshAlgoFactory();
   }
   return new BRepMesh_MeshAlgoFactory();
+}
+
+// The base algorithm a face that is not a plane is triangulated by when its
+// own fails (OtherBaseAlgo): the default insertion where that was
+// Delabella's (the tori, or CSF_MeshAlgo), else Delabella's;
+// use_face_algorithms_for_tests' when it gives some.
+occ::handle<IMeshTools_MeshAlgoFactory> other_algorithms(bool tori) {
+  {
+    const std::lock_guard<std::mutex> lock(g_fastPlanesMutex);
+    if (!g_facesForTests.IsNull()) {
+      return g_facesForTests;
+    }
+  }
+  if (tori || delabella_by_default()) {
+    return new BRepMesh_MeshAlgoFactory();
+  }
+  return new BRepMesh_DelabellaMeshAlgoFactory();
 }
 
 // The tori's algorithms (mitcad#1624): Delabella's base triangulation of the
@@ -1608,11 +1652,371 @@ occ::handle<IMeshTools_MeshAlgoFactory> torus_algorithms() {
   return new BRepMesh_DelabellaMeshAlgoFactory();
 }
 
-// The faces' algorithms: BRepMesh_Context's default (CSF_MeshAlgo), with
-// planes through Delabella's base triangulation when `fast_planes`
+// A triangulation's points, placed as the face is, and its triangles, with
+// the surface's parameters at the points when `parameters` (it must have
+// them).
+FaceTriangles placed_triangles(const Poly_Triangulation& triangulation, const TopLoc_Location& location,
+                               bool parameters) {
+  const gp_Trsf placement = location.Transformation();
+  FaceTriangles own;
+  own.points.reserve(static_cast<std::size_t>(triangulation.NbNodes()));
+  for (int i = 1; i <= triangulation.NbNodes(); ++i) {
+    gp_Pnt p = triangulation.Node(i);
+    if (!location.IsIdentity()) {
+      p.Transform(placement);
+    }
+    own.points.push_back(p);
+    if (parameters) {
+      own.parameters.push_back(triangulation.UVNode(i));
+    }
+  }
+  own.triangles.reserve(static_cast<std::size_t>(triangulation.NbTriangles()));
+  for (int t = 1; t <= triangulation.NbTriangles(); ++t) {
+    std::array<int, 3> corners{};
+    triangulation.Triangle(t).Get(corners[0], corners[1], corners[2]);
+    own.triangles.push_back({corners[0] - 1, corners[1] - 1, corners[2] - 1});
+  }
+  return own;
+}
+
+// A free-form face's triangulation kept on its surface (mitcad#8095). OCCT's
+// mesher can end with triangles straight across a face: a pipe of 2.6 mm
+// along a Projected Curve, whose spline has a knot at least every 0.25 mm,
+// came out pinched to 0.07 mm at the Medium preset, 1.2 mm off where 0.03 mm
+// was asked for, and right at Low and High. Where some of the surface lies
+// more than twice the face's deviation from the triangles (surface_left), they
+// are split onto it at that deviation (hold_deviation), to about `most`
+// triangles. Every other triangulation stays as OCCT made it. The points there
+// were keep their numbers, which the edges' polygons go by. The face and its
+// triangulation then record the deviation asked for, or how far off the
+// triangles still are when `most` ended the splitting.
+class OnSurfaceAlgo : public IMeshTools_MeshAlgo {
+public:
+  OnSurfaceAlgo(occ::handle<IMeshTools_MeshAlgo> inner, std::size_t most) : m_inner(std::move(inner)), m_most(most) {}
+
+  void Perform(const IMeshData::IFaceHandle& face, const IMeshTools_Parameters& parameters,
+               const Message_ProgressRange& range) override {
+    // (Taken before, as HeldFaceAlgo does.)
+    const double asked = face->GetDeflection();
+    m_inner->Perform(face, parameters, range);
+    if (!(asked > 0.0) || face->IsSet(IMeshData_Failure) || range.UserBreak()) {
+      return;
+    }
+    TopLoc_Location location;
+    const occ::handle<Poly_Triangulation> made = BRep_Tool::Triangulation(face->GetFace(), location);
+    if (made.IsNull() || !made->HasUVNodes()) {
+      return;
+    }
+    FaceTriangles mesh = placed_triangles(*made, location, true);
+    double off = asked;
+    try {
+      if (!surface_left(face->GetFace(), mesh, 2.0 * asked) ||
+          hold_deviation(face->GetFace(), mesh, asked, m_most) == 0) {
+        return;
+      }
+      off = std::max(asked, triangles_deviation(face->GetFace(), mesh));
+    } catch (const Standard_Failure&) {
+      return; // a surface that cannot be evaluated: as OCCT made it
+    }
+    const int before = made->NbNodes();
+    const int nodes = static_cast<int>(mesh.points.size());
+    const int triangles = static_cast<int>(mesh.triangles.size());
+    const gp_Trsf back = location.Transformation().Inverted();
+    const occ::handle<Poly_Triangulation> held = new Poly_Triangulation(nodes, triangles, true, false);
+    for (int i = 1; i <= nodes; ++i) {
+      const auto index = static_cast<std::size_t>(i - 1);
+      held->SetNode(i, i <= before ? made->Node(i) : mesh.points[index].Transformed(back));
+      held->SetUVNode(i, mesh.parameters[index]);
+    }
+    for (int i = 1; i <= triangles; ++i) {
+      const std::array<int, 3>& t = mesh.triangles[static_cast<std::size_t>(i - 1)];
+      held->SetTriangle(i, Poly_Triangle(t[0] + 1, t[1] + 1, t[2] + 1));
+    }
+    held->Deflection(off);
+    held->Parameters(made->Parameters());
+    BRep_Builder().UpdateFace(face->GetFace(), held);
+    face->SetDeflection(off);
+    if (mesh_tracing()) {
+      std::fprintf(stderr, "mesh-trace: %s face split onto its surface at %.3g mm: %d -> %d triangles, now %.3g off\n",
+                   surface_name(face->GetSurface()->GetType()), asked, made->NbTriangles(), triangles, off);
+    }
+  }
+
+private:
+  occ::handle<IMeshTools_MeshAlgo> m_inner;
+  std::size_t m_most;
+};
+
+// The algorithms of `inner`, those of free-form faces with their triangles
+// kept on the surface (OnSurfaceAlgo). Planes, cylinders, cones, spheres and
+// tori are left to OCCT and to torus_algorithms.
+class OnSurfaceFactory : public IMeshTools_MeshAlgoFactory {
+public:
+  OnSurfaceFactory(occ::handle<IMeshTools_MeshAlgoFactory> inner, std::size_t most)
+      : m_inner(std::move(inner)), m_most(most) {}
+
+  occ::handle<IMeshTools_MeshAlgo> GetAlgo(const GeomAbs_SurfaceType type,
+                                           const IMeshTools_Parameters& parameters) const override {
+    occ::handle<IMeshTools_MeshAlgo> algorithm = m_inner->GetAlgo(type, parameters);
+    const bool own = type == GeomAbs_Plane || type == GeomAbs_Cylinder || type == GeomAbs_Cone ||
+                     type == GeomAbs_Sphere || type == GeomAbs_Torus;
+    if (!own && !algorithm.IsNull()) {
+      algorithm = new OnSurfaceAlgo(algorithm, m_most);
+    }
+    return algorithm;
+  }
+
+private:
+  occ::handle<IMeshTools_MeshAlgoFactory> m_inner;
+  std::size_t m_most;
+};
+
+// How many triangles OnSurfaceAlgo may split a face to under `options`: where
+// the face bound is held, one more than it, so that HeldFaceAlgo sees the face
+// over it and takes a larger deviation; with the bound only estimated (the
+// exports' presets) four times it; else hold_deviation's own most. 0, no
+// splitting, for a body meshed by its section (MeshOptions::section), whose
+// parameters are kept apart on purpose.
+std::size_t most_on_surface(const MeshOptions& options) {
+  if (options.section > 0.0) {
+    return 0;
+  }
+  if (options.face_triangles == 0) {
+    return kMostHeldTriangles;
+  }
+  return options.hold_face_triangles ? options.face_triangles + 1 : 4 * options.face_triangles;
+}
+
+// `algorithms` with free-form faces kept on their surface unless `most` is 0.
+occ::handle<IMeshTools_MeshAlgoFactory> on_surface_algorithms(occ::handle<IMeshTools_MeshAlgoFactory> algorithms,
+                                                              std::size_t most) {
+  if (most > 0) {
+    algorithms = new OnSurfaceFactory(algorithms, most);
+  }
+  return algorithms;
+}
+
+// What is wrong with a face's new triangulation, null when it is right: it
+// covers the parameters its boundary encloses (within kPlaneAreaRelative, a
+// fold counting as too much), and no triangle lies more than twice `asked`,
+// the face's deviation, off the surface (surface_left, as OnSurfaceAlgo).
+const char* triangulation_fault(const IMeshData::IFaceHandle& face, double asked) {
+  TopLoc_Location location;
+  const occ::handle<Poly_Triangulation> made = BRep_Tool::Triangulation(face->GetFace(), location);
+  if (face->IsSet(IMeshData_Failure) || made.IsNull() || made->NbTriangles() < 1) {
+    return "failed";
+  }
+  if (!made->HasUVNodes()) {
+    return "has no parameters to check";
+  }
+  const double boundary = boundary_area(face);
+  if (!(boundary > 0.0) || !(std::abs(covered_area(*made) - boundary) <= kPlaneAreaRelative * boundary)) {
+    return "does not cover the face";
+  }
+  try {
+    if (!(asked > 0.0) || surface_left(face->GetFace(), placed_triangles(*made, location, true), 2.0 * asked)) {
+      return "is off the surface";
+    }
+  } catch (const Standard_Failure&) {
+    return "cannot be measured";
+  }
+  return nullptr;
+}
+
+// A face that is not a plane, whose base triangulation failed, triangulated
+// by the other base algorithm (mitcad#8122): the same boundary, deviation and
+// angles. The result is kept only when it is right (triangulation_fault);
+// else the face is left failed, as before. The parameters are not raised here:
+// a face coarser than asked would pass for one that is not (the view's
+// coarser attempts are CoarserFaceAlgo's). A face given up for its time or a stopped meshing is not tried
+// again, and an exception goes on to FaceWork::process. A face the healer
+// marked failed (wires that cross) never comes here: no algorithm runs on it
+// (trace_faces_failed_before).
+class OtherBaseAlgo : public IMeshTools_MeshAlgo {
+public:
+  OtherBaseAlgo(occ::handle<IMeshTools_MeshAlgo> first, occ::handle<IMeshTools_MeshAlgoFactory> other,
+                MeshSharedPtr shared)
+      : m_first(std::move(first)), m_other(std::move(other)), m_shared(std::move(shared)) {}
+
+  void Perform(const IMeshData::IFaceHandle& face, const IMeshTools_Parameters& parameters,
+               const Message_ProgressRange& range) override {
+    // (Taken before, as HeldFaceAlgo does.)
+    const double asked = face->GetDeflection();
+    m_first->Perform(face, parameters, range);
+    if ((!face->IsSet(IMeshData_Failure) && triangles_of(face->GetFace()) > 0) || ended(range)) {
+      return;
+    }
+    const occ::handle<IMeshTools_MeshAlgo> other = m_other->GetAlgo(face->GetSurface()->GetType(), parameters);
+    if (other.IsNull()) {
+      return;
+    }
+    BRepMesh_ShapeTool::NullifyFace(face->GetFace());
+    face->UnsetStatus(IMeshData_Failure);
+    face->SetDeflection(asked);
+    other->Perform(face, parameters, range);
+    if (ended(range)) {
+      return;
+    }
+    const char* const fault = triangulation_fault(face, asked);
+    if (mesh_tracing()) {
+      std::fprintf(stderr,
+                   "mesh-trace: %s face failed at deviation %.3g, angles %.3g and %.3g: the other base algorithm's "
+                   "triangulation %s (%d triangles)\n",
+                   surface_name(face->GetSurface()->GetType()), asked, parameters.Angle, parameters.AngleInterior,
+                   fault == nullptr ? "is kept" : fault, triangles_of(face->GetFace()));
+    }
+    if (fault != nullptr) {
+      BRepMesh_ShapeTool::NullifyFace(face->GetFace());
+      face->SetStatus(IMeshData_Failure);
+      return;
+    }
+    const std::lock_guard<std::mutex> lock(m_shared->mutex);
+    m_shared->other_base.insert(face.get());
+  }
+
+private:
+  // Whether the meshing was stopped, or gave this face up for its time.
+  bool ended(const Message_ProgressRange& range) const {
+    return m_shared->ended(range);
+  }
+
+  occ::handle<IMeshTools_MeshAlgo> m_first;
+  occ::handle<IMeshTools_MeshAlgoFactory> m_other;
+  MeshSharedPtr m_shared;
+};
+
+// The algorithms of `first`, each followed by `other`'s where it fails
+// (OtherBaseAlgo).
+class OtherBaseFactory : public IMeshTools_MeshAlgoFactory {
+public:
+  OtherBaseFactory(occ::handle<IMeshTools_MeshAlgoFactory> first, occ::handle<IMeshTools_MeshAlgoFactory> other,
+                   MeshSharedPtr shared)
+      : m_first(std::move(first)), m_other(std::move(other)), m_shared(std::move(shared)) {}
+
+  occ::handle<IMeshTools_MeshAlgo> GetAlgo(const GeomAbs_SurfaceType type,
+                                           const IMeshTools_Parameters& parameters) const override {
+    occ::handle<IMeshTools_MeshAlgo> algorithm = m_first->GetAlgo(type, parameters);
+    if (!algorithm.IsNull()) {
+      algorithm = new OtherBaseAlgo(algorithm, m_other, m_shared);
+    }
+    return algorithm;
+  }
+
+private:
+  occ::handle<IMeshTools_MeshAlgoFactory> m_first;
+  occ::handle<IMeshTools_MeshAlgoFactory> m_other;
+  MeshSharedPtr m_shared;
+};
+
+// How a curved face that no base algorithm triangulates as asked is tried
+// again for the view (CoarserFaceAlgo): at most this many times, each with
+// the deviation raised by the step and the angles by its square root, the
+// angles to at most kHoldLargestAngle.
+constexpr int kCoarserAttempts = 3;
+constexpr double kCoarserStep = 2.0;
+
+// A face that is not a plane and that neither base algorithm triangulated at
+// the deviation and angles asked for, triangulated more coarsely
+// (MeshOptions::coarser_on_failure, mitcad#8122): the view's only, whose
+// other choice is a hole. The points on the face's edges stay as they are, so
+// it still meets its neighbours. Each attempt is one of `again` (both base
+// algorithms) and is kept only when it covers the face and lies within twice
+// its own deviation of the surface (triangulation_fault). The triangulation
+// records what it was made at (BoundedContext::recordCoarser), never what was
+// asked for: a later meshing in place that asks for the finer one does not
+// take it for that. A face given up for its time or a stopped meshing is not tried again.
+class CoarserFaceAlgo : public IMeshTools_MeshAlgo {
+public:
+  CoarserFaceAlgo(occ::handle<IMeshTools_MeshAlgo> first, occ::handle<IMeshTools_MeshAlgoFactory> again,
+                  MeshSharedPtr shared)
+      : m_first(std::move(first)), m_again(std::move(again)), m_shared(std::move(shared)) {}
+
+  void Perform(const IMeshData::IFaceHandle& face, const IMeshTools_Parameters& parameters,
+               const Message_ProgressRange& range) override {
+    // (Taken before, as HeldFaceAlgo does.)
+    const double asked = face->GetDeflection();
+    if (triangulated(*m_first, face, parameters, range) || m_shared->ended(range)) {
+      return;
+    }
+    double deviation = asked;
+    IMeshTools_Parameters coarser = parameters;
+    const auto wider = [](double angle) {
+      return std::max(angle, std::min(kHoldLargestAngle, angle * std::sqrt(kCoarserStep)));
+    };
+    for (int attempt = 1; attempt <= kCoarserAttempts; ++attempt) {
+      deviation *= kCoarserStep;
+      coarser.Angle = wider(coarser.Angle);
+      coarser.AngleInterior = wider(coarser.AngleInterior);
+      // (With the deviation, as HeldFaceAlgo does.)
+      coarser.MinSize *= kCoarserStep;
+      coarser.Deflection = std::max(coarser.Deflection, deviation);
+      coarser.DeflectionInterior = std::max(coarser.DeflectionInterior, deviation);
+      const occ::handle<IMeshTools_MeshAlgo> algorithm = m_again->GetAlgo(face->GetSurface()->GetType(), coarser);
+      if (algorithm.IsNull()) {
+        break;
+      }
+      BRepMesh_ShapeTool::NullifyFace(face->GetFace());
+      face->UnsetStatus(IMeshData_Failure);
+      face->SetDeflection(deviation);
+      triangulated(*algorithm, face, coarser, range);
+      if (m_shared->ended(range)) {
+        // Not checked: left as a face the meshing did not reach.
+        BRepMesh_ShapeTool::NullifyFace(face->GetFace());
+        face->SetStatus(IMeshData_UserBreak);
+        return;
+      }
+      const char* const fault = triangulation_fault(face, deviation);
+      if (mesh_tracing()) {
+        std::fprintf(stderr,
+                     "mesh-trace: %s face not triangulated at deviation %.3g: attempt %d at %.3g, angles %.3g and %.3g, "
+                     "%s (%d triangles)\n",
+                     surface_name(face->GetSurface()->GetType()), asked, attempt, deviation, coarser.Angle,
+                     coarser.AngleInterior, fault == nullptr ? "is kept" : fault, triangles_of(face->GetFace()));
+      }
+      if (fault == nullptr) {
+        const std::lock_guard<std::mutex> lock(m_shared->mutex);
+        // (Not one at the deviation asked for, whichever algorithm made it.)
+        m_shared->other_base.erase(face.get());
+        m_shared->coarser[face.get()] = MeshShared::Coarser{deviation, coarser.Angle, coarser.MinSize};
+        return;
+      }
+    }
+    BRepMesh_ShapeTool::NullifyFace(face->GetFace());
+    face->SetStatus(IMeshData_Failure);
+    face->SetDeflection(asked);
+  }
+
+private:
+  // Whether `algorithm` left the face a triangulation. An exception is a
+  // failure like another, except an allocation's, which the meshing reports
+  // (FaceWork::process).
+  static bool triangulated(IMeshTools_MeshAlgo& algorithm, const IMeshData::IFaceHandle& face,
+                           const IMeshTools_Parameters& parameters, const Message_ProgressRange& range) {
+    try {
+      algorithm.Perform(face, parameters, range);
+    } catch (const Standard_OutOfMemory&) {
+      throw;
+    } catch (const Standard_Failure&) {
+      face->SetStatus(IMeshData_Failure);
+    }
+    return !face->IsSet(IMeshData_Failure) && triangles_of(face->GetFace()) > 0;
+  }
+
+  occ::handle<IMeshTools_MeshAlgo> m_first;
+  occ::handle<IMeshTools_MeshAlgoFactory> m_again;
+  MeshSharedPtr m_shared;
+};
+
+// The faces' algorithms: BRepMesh_Context's default (CSF_MeshAlgo), its
+// free-form faces kept on their surface when `on_surface` is not 0
+// (OnSurfaceAlgo, mitcad#8095: inside the bound's hold, which then counts the
+// triangles split), with planes through Delabella's base triangulation when `fast_planes`
 // (MeshOptions::fast_planes), checked and made again by the default when
 // `check_planes` too (CheckedPlaneAlgo, counted in the shared `redone`),
 // tori through Delabella's base triangulation always (torus_algorithms),
+// a face that is not a plane through the other base algorithm when its own
+// fails (OtherBaseAlgo, mitcad#8122), and with `coarser` more coarsely when
+// that fails too (CoarserFaceAlgo, MeshOptions::coarser_on_failure),
 // the other faces held within `held` triangles when that is not 0
 // (HeldFaceAlgo, MeshOptions::hold_face_triangles), each on a private copy
 // of its face (PrivateFaceAlgo), cones, tori and spheres with their angles
@@ -1622,15 +2026,19 @@ occ::handle<IMeshTools_MeshAlgoFactory> torus_algorithms() {
 // (BoundaryFaceAlgo, mitcad#4726), each timed when the meshing is.
 class FaceAlgoFactory : public IMeshTools_MeshAlgoFactory {
 public:
-  FaceAlgoFactory(bool fast_planes, bool check_planes, std::size_t held, int small_circles, MeshSharedPtr shared)
-      : m_default(default_algorithms()), m_tori(torus_algorithms()), m_check(fast_planes && check_planes),
-        m_held(held), m_smallCircles(small_circles), m_shared(std::move(shared)) {
+  FaceAlgoFactory(bool fast_planes, bool check_planes, std::size_t held, std::size_t on_surface, int small_circles,
+                  bool coarser, MeshSharedPtr shared)
+      : m_default(on_surface_algorithms(default_algorithms(), on_surface)),
+        m_curved(new OtherBaseFactory(m_default, on_surface_algorithms(other_algorithms(false), on_surface), shared)),
+        m_tori(new OtherBaseFactory(torus_algorithms(), other_algorithms(true), shared)),
+        m_check(fast_planes && check_planes), m_held(held), m_smallCircles(small_circles),
+        m_coarser(coarser), m_shared(std::move(shared)) {
     m_planes = fast_planes ? fast_plane_algorithms() : m_default;
   }
 
   occ::handle<IMeshTools_MeshAlgo> GetAlgo(const GeomAbs_SurfaceType type,
                                            const IMeshTools_Parameters& parameters) const override {
-    const occ::handle<IMeshTools_MeshAlgoFactory>& own = type == GeomAbs_Torus ? m_tori : m_default;
+    const occ::handle<IMeshTools_MeshAlgoFactory>& own = type == GeomAbs_Torus ? m_tori : m_curved;
     occ::handle<IMeshTools_MeshAlgo> algorithm = (type == GeomAbs_Plane ? m_planes : own)->GetAlgo(type, parameters);
     if (algorithm.IsNull()) {
       return algorithm;
@@ -1640,6 +2048,9 @@ public:
     }
     if (m_held > 0 && type != GeomAbs_Plane) {
       algorithm = new HeldFaceAlgo(algorithm, own, m_held);
+    }
+    if (m_coarser && type != GeomAbs_Plane) {
+      algorithm = new CoarserFaceAlgo(algorithm, own, m_shared);
     }
     algorithm = new PrivateFaceAlgo(algorithm, m_shared);
     if (m_held > 0 && m_smallCircles > 0 && type != GeomAbs_Plane) {
@@ -1655,12 +2066,14 @@ public:
   }
 
 private:
-  occ::handle<IMeshTools_MeshAlgoFactory> m_default;
+  occ::handle<IMeshTools_MeshAlgoFactory> m_default; // the planes' second, too
+  occ::handle<IMeshTools_MeshAlgoFactory> m_curved;
   occ::handle<IMeshTools_MeshAlgoFactory> m_tori;
   occ::handle<IMeshTools_MeshAlgoFactory> m_planes;
   bool m_check;
   std::size_t m_held;
   int m_smallCircles;
+  bool m_coarser;
   MeshSharedPtr m_shared;
 };
 
@@ -2024,6 +2437,33 @@ std::size_t outdate_torn_faces(const occ::handle<IMeshData_Model>& model, const 
   return static_cast<std::size_t>(std::count(torn.begin(), torn.end(), 1));
 }
 
+// Under MITCAD_MESH_TRACE, a line for each face that is failed before any
+// algorithm triangulates it (mitcad#8122): BRepMesh's healer marks a face so
+// whose wires' polygons still cross after it cut their edges more finely, and
+// FaceWork::process then passes over it.
+void trace_faces_failed_before(const occ::handle<IMeshData_Model>& model) {
+  if (!mesh_tracing() || model.IsNull()) {
+    return;
+  }
+  for (int i = 0; i < model->FacesNb(); ++i) {
+    const IMeshData::IFaceHandle& face = model->GetFace(i);
+    if (!face->IsSet(IMeshData_Failure)) {
+      continue;
+    }
+    int points = 0;
+    for (int w = 0; w < face->WiresNb(); ++w) {
+      const IMeshData::IWireHandle& wire = face->GetWire(w);
+      for (int e = 0; e < wire->EdgesNb(); ++e) {
+        points += std::max(0, wire->GetEdge(e)->GetCurve()->ParametersNb() - 1);
+      }
+    }
+    std::fprintf(stderr, "mesh-trace: %s face %d failed before its triangulation (%s): %d wires, %d points, deviation %.3g\n",
+                 surface_name(face->GetSurface()->GetType()), i,
+                 face->IsSet(IMeshData_SelfIntersectingWire) ? "its wires cross" : "not healed", face->WiresNb(), points,
+                 face->GetDeflection());
+  }
+}
+
 // BRepMesh's own context, with small circles' edges cut by their size when
 // the options say so (widen_small_circle_edges, mitcad#879), the edges of
 // large cylinders and cones discretized at their faces' floor
@@ -2057,7 +2497,8 @@ public:
     m_shared->face_seconds = options.face_seconds;
     m_shared->abandon_seconds = options.abandon_seconds;
     SetFaceDiscret(new StoppableFaceDiscret(
-        new FaceAlgoFactory(options.fast_planes, options.check_planes, m_heldTriangles, m_smallCircles, m_shared),
+        new FaceAlgoFactory(options.fast_planes, options.check_planes, m_heldTriangles, most_on_surface(options),
+                            m_smallCircles, options.coarser_on_failure, m_shared),
         m_shared));
   }
 
@@ -2086,6 +2527,7 @@ public:
       return false;
     }
     const occ::handle<IMeshData_Model>& model = GetModel();
+    trace_faces_failed_before(model);
     separate_close_wires(model, GetParameters());
     // (Every edge is cut as it will be: the faces kept must meet them.)
     const std::size_t torn = outdate_torn_faces(model, GetParameters());
@@ -2142,6 +2584,7 @@ public:
     const Clock::time_point start = Clock::now();
     const bool done = BRepMesh_Context::PostProcessModel();
     recordAsked();
+    recordCoarser();
     add(&MeshReport::write, start);
     count();
     return done;
@@ -2168,7 +2611,8 @@ private:
 
   // The deviation asked for (MeshOptions::linear_deflection) in the
   // triangulations this meshing made with the view's options (by size or
-  // held), except those of the faces a floor raised: the shape's deviation
+  // held), except those of the faces a floor raised or
+  // that failed as asked and are coarser (CoarserFaceAlgo): the shape's deviation
   // by its size, the hold and BRepMesh's own raises (tolerances) are the
   // view's meshing of what was asked. Their edges' polygons keep the
   // deviation they were cut at.
@@ -2177,17 +2621,46 @@ private:
     if (!m_record || model.IsNull() || GetParameters().Relative) {
       return;
     }
+    const std::lock_guard<std::mutex> lock(m_shared->mutex);
     for (int i = 0; i < model->FacesNb(); ++i) {
       const IMeshData::IFaceHandle& face = model->GetFace(i);
       const auto index = static_cast<std::size_t>(i);
       if (face->IsSet(IMeshData_Reused) || face->IsSet(IMeshData_Failure) ||
-          (index < m_floored.size() && m_floored[index] != 0)) {
+          (index < m_floored.size() && m_floored[index] != 0) || m_shared->coarser.count(face.get()) != 0) {
         continue;
       }
       TopLoc_Location location;
       const occ::handle<Poly_Triangulation>& made = BRep_Tool::Triangulation(face->GetFace(), location);
       if (!made.IsNull() && made->Deflection() > m_asked) {
         made->Deflection(m_asked);
+      }
+    }
+  }
+
+  // The deviation, angle and least size that the coarser faces
+  // (CoarserFaceAlgo) were made at, in their triangulations. Written here and
+  // not by the algorithm: BRepMesh's post-processing sets every
+  // triangulation's deviation to what it measures and its parameters to the
+  // meshing's own, so a later meshing at those kept the coarser face as one
+  // made as asked (mitcad#8122).
+  void recordCoarser() {
+    const std::lock_guard<std::mutex> lock(m_shared->mutex);
+    const occ::handle<IMeshData_Model>& model = GetModel();
+    if (model.IsNull() || m_shared->coarser.empty()) {
+      return;
+    }
+    for (int i = 0; i < model->FacesNb(); ++i) {
+      const IMeshData::IFaceHandle& face = model->GetFace(i);
+      const auto found = m_shared->coarser.find(face.get());
+      if (found == m_shared->coarser.end()) {
+        continue;
+      }
+      TopLoc_Location location;
+      const occ::handle<Poly_Triangulation>& made = BRep_Tool::Triangulation(face->GetFace(), location);
+      if (!made.IsNull()) {
+        const MeshShared::Coarser& used = found->second;
+        made->Deflection(std::max(made->Deflection(), used.deviation));
+        made->Parameters(new Poly_TriangulationParameters(used.deviation, used.angle, used.min_size));
       }
     }
   }
@@ -2228,6 +2701,8 @@ private:
     }
     m_report->planes_redone += m_shared->redone.load();
     const std::lock_guard<std::mutex> lock(m_shared->mutex);
+    m_report->faces_redone += m_shared->other_base.size();
+    m_report->faces_coarser += m_shared->coarser.size();
     const std::vector<MeshReport::FaceTime>& times = m_shared->times;
     if (m_report->every_face) {
       m_report->every_face_time.insert(m_report->every_face_time.end(), times.begin(), times.end());
@@ -2460,6 +2935,12 @@ std::string MeshReport::line() const {
   }
   if (planes_redone > 0) {
     out += "; planes redone " + std::to_string(planes_redone);
+  }
+  if (faces_redone > 0) {
+    out += "; faces redone " + std::to_string(faces_redone);
+  }
+  if (faces_coarser > 0) {
+    out += "; faces coarser " + std::to_string(faces_coarser);
   }
   if (abandoned > 0) {
     out += "; abandoned " + std::to_string(abandoned);
@@ -3428,25 +3909,9 @@ IndexedMesh indexed_mesh(const TopoDS_Shape& shape, const MeshOptions& options, 
       throw untriangulated_face(meshed, face);
     }
     const gp_Trsf placement = location.Transformation();
-    FaceTriangles own;
-    own.points.reserve(static_cast<std::size_t>(triangulation->NbNodes()));
-    for (int i = 1; i <= triangulation->NbNodes(); ++i) {
-      gp_Pnt p = triangulation->Node(i);
-      if (!location.IsIdentity()) {
-        p.Transform(placement);
-      }
-      own.points.push_back(p);
-    }
-    own.triangles.reserve(static_cast<std::size_t>(triangulation->NbTriangles()));
-    for (int t = 1; t <= triangulation->NbTriangles(); ++t) {
-      std::array<int, 3> corners{};
-      triangulation->Triangle(t).Get(corners[0], corners[1], corners[2]);
-      own.triangles.push_back({corners[0] - 1, corners[1] - 1, corners[2] - 1});
-    }
-    if (options.measured && triangulation->HasUVNodes() && has_surface(face)) {
-      for (int i = 1; i <= triangulation->NbNodes(); ++i) {
-        own.parameters.push_back(triangulation->UVNode(i));
-      }
+    const bool measured = options.measured && triangulation->HasUVNodes() && has_surface(face);
+    FaceTriangles own = placed_triangles(*triangulation, location, measured);
+    if (measured) {
       const std::size_t added = hold_deviation(face, own, options.linear_deflection);
       if (added > 0 && mesh_tracing()) {
         std::fprintf(stderr, "mesh-trace: face %u held to %.4g mm: %zu points added to %d\n", index,

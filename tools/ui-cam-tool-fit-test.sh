@@ -11,7 +11,8 @@
 # a saved pocket's ball end mill flagged and replaced; Pocket, Contour,
 # Facing starting with the flat end mill and generating, Adaptive Clearing
 # starting with it; Contour on the line taking the engraving cutter; a setup
-# whose machine has no end mill refused at Tool.
+# whose machine has no end mill refused at Tool; Facing with a face mill
+# where that is what the machine has (mitcad#8001).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cam-tool-fit-test.sh

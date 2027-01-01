@@ -74,5 +74,10 @@ bool boundsNoProfile(const SelectionItem& item, const CommandContext& context);
 // Whether Extrude's Profiles take a sketch curve while Type is Extrude
 // (mitcad#2594): one that walls can grow from and that bounds no profile.
 bool openCurveTakes(const SelectionItem& item, const CommandContext& context);
+// Whether a curve of a 2D sketch has an end that meets nothing (mitcad#8067:
+// the note about an open curve clicked beside profiles), as Open Ends in the
+// Sketch Palette marks it. False for a 3D sketch's and when the model cannot
+// say.
+bool hasOpenEnd(const SelectionItem& item, const CommandContext& context);
 
 } // namespace mitcad::cmd

@@ -17,6 +17,12 @@
 //! lists both, and `/fake/library-votes` (`refuse`: `email_unverified` or
 //! `account_too_new`, "" none) refuses votes as the service does.
 //!
+//! A version's `components` (mitcad#8141): each component's table of sizes
+//! and 3D view, refused where the service refuses them (its limits, a view
+//! that is no blob of the project's space), given back on the component's
+//! page (`configuration`, `sizes`, `viewer_url`, the file at `.../viewer`)
+//! and listed in `/fake/libraries`.
+//!
 //! The catalogue comes in pages (`limit`, at most 48, and `cursor`, the
 //! answer's `next_cursor`), at most 480 components deep, as the service's.
 //!
@@ -98,6 +104,64 @@ pub struct VersionFile {
     pub refs: Vec<(String, u64)>,
 }
 
+/// What the app read and made for a component of a version (mitcad#8141):
+/// its table of sizes and its 3D view's blob (hash, size).
+#[derive(Clone, Default)]
+pub struct ComponentInput {
+    pub configuration: Option<Value>,
+    pub viewer: Option<(String, u64)>,
+}
+
+/// The largest 3D view the service takes (`libraries.max_viewer_bytes`).
+const MAX_VIEWER_BYTES: u64 = 8_000_000;
+
+/// What is wrong with a component's table (`ConfigTable`); None for a right
+/// one.
+fn table_problem(table: &Value) -> Option<&'static str> {
+    let text = |value: &Value, most: usize| {
+        value
+            .as_str()
+            .is_some_and(|text| text.chars().count() <= most)
+    };
+    let names = |value: &Value, most: usize| {
+        value
+            .as_array()
+            .is_some_and(|names| names.len() <= most && names.iter().all(|name| text(name, 60)))
+    };
+    if !names(&table["options"], 16) {
+        return Some("Its options are not right.");
+    }
+    if !table["columns"].is_null() && !names(&table["columns"], 64) {
+        return Some("Its columns are not right.");
+    }
+    let known = |name: &str| {
+        [&table["options"], &table["columns"]]
+            .into_iter()
+            .filter_map(Value::as_array)
+            .flatten()
+            .any(|column| column == name)
+    };
+    let Some(rows) = table["rows"].as_array() else {
+        return Some("It has no rows.");
+    };
+    let right = rows.iter().all(|row| {
+        text(&row["name"], 120)
+            && row["values"].as_object().is_some_and(|values| {
+                values
+                    .iter()
+                    .all(|(column, value)| known(column) && text(value, 200))
+            })
+    });
+    if !right {
+        return Some("Its rows are not right.");
+    }
+    let default = &table["default"];
+    if !default.is_null() && !rows.iter().any(|row| row["name"] == *default) {
+        return Some("Its default is none of its rows.");
+    }
+    None
+}
+
 /// A version sent.
 pub struct LibraryVersionRow {
     pub version: String,
@@ -113,6 +177,8 @@ pub struct LibraryVersionRow {
     pub reviewed: Option<u64>,
     /// Who fetches it (mitcad#6093): `everyone`, `pro` or `enterprise`.
     pub access: String,
+    /// What came with it for its components, by their ids (mitcad#8141).
+    pub inputs: BTreeMap<String, ComponentInput>,
 }
 
 /// A placed category: the manifest's id and path, its group, the version
@@ -297,6 +363,11 @@ fn file_blob<'a>(version: &'a LibraryVersionRow, path: &str) -> Option<&'a str> 
 /// Where a component's preview is served, as the service names it.
 fn preview_url(library: &str, component: &str) -> String {
     format!("/api/v1/libraries/{library}/components/{component}/preview")
+}
+
+/// Where a component's 3D view is served (mitcad#8141).
+fn viewer_url(library: &str, component: &str) -> String {
+    format!("/api/v1/libraries/{library}/components/{component}/viewer")
 }
 
 /// The manifest's paths of a component's categories, its home first.
@@ -681,6 +752,21 @@ impl World {
                 // A preview when the version has the component's picture.
                 let preview = file_blob(current, &component.preview)
                     .map(|_| preview_url(&library.key, &component.id));
+                let input = current
+                    .inputs
+                    .get(&component.id)
+                    .cloned()
+                    .unwrap_or_default();
+                let sizes = input
+                    .configuration
+                    .as_ref()
+                    .and_then(|t| t["rows"].as_array());
+                // Shown to those who may fetch the version.
+                let viewer = input
+                    .viewer
+                    .as_ref()
+                    .filter(|_| self.fetches(me, index, current))
+                    .map(|_| viewer_url(&library.key, &component.id));
                 let votes = self.libraries.vote_state(me, &library.key, &component.id);
                 let mut card = json!({
                     "library": {"key": library.key, "name": manifest.name,
@@ -693,12 +779,12 @@ impl World {
                     "group": group.as_deref().map(|g| self.group_ref(g)),
                     "licence": manifest.license_of(component).unwrap_or_default(),
                     "tags": component.keywords,
-                    "rows": 0, "ups": votes["ups"], "downs": votes["downs"],
+                    "rows": sizes.map_or(0, Vec::len), "ups": votes["ups"], "downs": votes["downs"],
                     "score": votes["score"], "my_vote": votes["my_vote"],
                     "verified": false,
                     "open_reports": self.libraries.open_reports(&library.key, &component.id),
                     "used_in": 0,
-                    "preview_url": preview, "viewer_url": null,
+                    "preview_url": preview, "viewer_url": viewer,
                     "updated_at": utc_text(current.reviewed.unwrap_or(current.created)),
                 });
                 let more = self.libraries.card_fields.get(&component.id);
@@ -994,6 +1080,15 @@ impl World {
                     });
                 }
                 let manifest = manifest_of(row);
+                let viewers: Vec<Value> = row
+                    .inputs
+                    .iter()
+                    .filter_map(|(id, input)| {
+                        let (sha, size) = input.viewer.as_ref()?;
+                        Some(json!({"component": id, "sha256": sha, "size": size,
+                                    "url": viewer_url(&library.key, id)}))
+                    })
+                    .collect();
                 let files: Vec<Value> = row
                     .files
                     .iter()
@@ -1013,7 +1108,7 @@ impl World {
                     &json!({"library": library.key, "name": manifest.name,
                             "licence": manifest.license.clone().unwrap_or_default(),
                             "version": Self::library_version_json(row), "manifest": row.manifest,
-                            "files": files, "viewers": [],
+                            "files": files, "viewers": viewers,
                             "blob_url": format!("/api/v1/libraries/{}/versions/{}/blobs/{{sha256}}",
                                                 library.key, row.version)}),
                 )
@@ -1041,9 +1136,54 @@ impl World {
                     page["description"] = json!(found.description);
                     page["path"] = json!(found.path);
                 }
+                let table = library
+                    .current()
+                    .and_then(|current| current.inputs.get(*component))
+                    .and_then(|input| input.configuration.as_ref());
+                if let Some(table) = table {
+                    let sizes: Vec<&Value> = table["rows"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|row| &row["name"])
+                        .collect();
+                    page["sizes"] = json!(sizes);
+                    page["configuration"] = table.clone();
+                }
                 page["removed"] = json!(false);
                 page["hidden"] = json!(false);
                 Response::json(200, &page)
+            }
+            // A component's 3D view (mitcad#8141): of a closed version only
+            // for those who may fetch it.
+            ("GET", ["libraries", key, "components", component, "viewer"]) => {
+                let Some(index) = self.library_index(key) else {
+                    return Some(not_found());
+                };
+                let library = &self.libraries.libraries[index];
+                let Some(current) = library.current() else {
+                    return Some(not_found());
+                };
+                if !self.fetches(me, index, current) {
+                    return Some(if self.libraries.closed_exist() {
+                        subscription_required(&current.access, me.is_some())
+                    } else {
+                        not_found()
+                    });
+                }
+                let view = current
+                    .inputs
+                    .get(*component)
+                    .and_then(|input| input.viewer.as_ref())
+                    .and_then(|(sha, _)| self.blobs.get(&(library.space.clone(), sha.clone())));
+                match view {
+                    Some(data) => Response {
+                        status: 200,
+                        headers: vec![("Content-Type".to_owned(), "model/gltf-binary".to_owned())],
+                        body: data.clone(),
+                    },
+                    None => not_found(),
+                }
             }
             // A report of a component (mitcad#1962): no account needed.
             ("POST", ["reports"]) => self.report_component(me, &request.json()),
@@ -1154,6 +1294,52 @@ impl World {
             .collect()
     }
 
+    /// The `components` of a version sent to a library of `space`, checked as
+    /// the service checks them: a component of the manifest each, a right
+    /// table, and a 3D view that was uploaded and is not too large. `Err`:
+    /// the refusal of the whole version.
+    fn component_inputs(
+        &self,
+        space: &str,
+        manifest: &Manifest,
+        body: &Value,
+    ) -> Result<BTreeMap<String, ComponentInput>, Response> {
+        let mut inputs = BTreeMap::new();
+        for sent in body["components"].as_array().into_iter().flatten() {
+            let id = sent["id"].as_str().unwrap_or_default();
+            let refuse = |words: &str| {
+                let message = format!("Component “{id}”: {words}");
+                Response::error(400, "bad_request", &message, None)
+            };
+            if manifest.component(id).is_none() {
+                return Err(refuse("It is not in the manifest."));
+            }
+            let mut input = ComponentInput::default();
+            let table = &sent["configuration"];
+            if !table.is_null() {
+                if let Some(problem) = table_problem(table) {
+                    return Err(refuse(problem));
+                }
+                input.configuration = Some(table.clone());
+            }
+            let viewer = &sent["viewer"];
+            if !viewer.is_null() {
+                let sha256 = viewer["sha256"].as_str().unwrap_or_default().to_owned();
+                let size = viewer["size"].as_u64().unwrap_or_default();
+                if size > MAX_VIEWER_BYTES {
+                    return Err(refuse("Its 3D view is too large."));
+                }
+                let stored = self.blobs.get(&(space.to_owned(), sha256.clone()));
+                if stored.map(|data| data.len() as u64) != Some(size) {
+                    return Err(refuse("Its 3D view was not uploaded."));
+                }
+                input.viewer = Some((sha256, size));
+            }
+            inputs.insert(id.to_owned(), input);
+        }
+        Ok(inputs)
+    }
+
     /// `POST /projects/{id}/library-versions`: the project's files as a
     /// new version of its library, in review.
     pub(super) fn publish_library_version(
@@ -1238,9 +1424,24 @@ impl World {
                 ));
             }
         }
+        // The pictures of its ready connections (the service's
+        // mitcad-cloud#229).
+        for connection in &manifest.connections {
+            let preview = connection["preview"].as_str().unwrap_or_default();
+            if !preview.is_empty() && !files.iter().any(|f| f.path == preview) {
+                problems.push(format!(
+                    "Connection “{}”: “{preview}” is not in the project. Upload it.",
+                    connection["name"].as_str().unwrap_or_default()
+                ));
+            }
+        }
         if !problems.is_empty() {
             return check(problems);
         }
+        let inputs = match self.component_inputs(&space, &manifest, body) {
+            Ok(inputs) => inputs,
+            Err(refusal) => return refusal,
+        };
         let index = match self.library_index(&manifest.id) {
             Some(index) if self.libraries.libraries[index].project != project => {
                 return Response::error(
@@ -1288,6 +1489,7 @@ impl World {
             created: now(),
             reviewed: None,
             access: "everyone".to_owned(),
+            inputs,
         });
         match self.library_json(Some(me), index) {
             Some(page) => Response::json(201, &page),
@@ -1706,7 +1908,21 @@ impl World {
                 let versions: Vec<Value> = l
                     .versions
                     .iter()
-                    .map(|v| json!({"version": v.version, "state": v.state, "notes": v.notes}))
+                    .map(|v| {
+                        // What came with it for its components (mitcad#8141).
+                        let components: serde_json::Map<String, Value> = v
+                            .inputs
+                            .iter()
+                            .map(|(id, input)| {
+                                let viewer = input.viewer.as_ref().map(|(_, size)| size);
+                                let kept = json!({"configuration": input.configuration,
+                                                  "viewer": viewer});
+                                (id.clone(), kept)
+                            })
+                            .collect();
+                        json!({"version": v.version, "state": v.state, "notes": v.notes,
+                               "components": components})
+                    })
                     .collect();
                 json!({"key": l.key, "versions": versions,
                        "placement": l.placement.iter().map(|p| json!({"category": p.category,
@@ -1811,6 +2027,7 @@ impl World {
                 created: now(),
                 reviewed: Some(now()),
                 access: "everyone".to_owned(),
+                inputs: BTreeMap::new(),
             });
         true
     }
@@ -1874,6 +2091,7 @@ impl World {
                 created: now(),
                 reviewed: Some(now()),
                 access: "everyone".to_owned(),
+                inputs: BTreeMap::new(),
             }],
             placement,
         });

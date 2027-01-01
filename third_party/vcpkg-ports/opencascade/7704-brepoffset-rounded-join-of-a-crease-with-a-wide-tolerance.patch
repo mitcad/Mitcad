@@ -35,12 +35,28 @@ whose offsets are extended up to each other. (Without that condition a channel
 that meets a groove lost its Sharp walls, and a drafted boss got another volume.)
 No edge's tolerance is changed, and nothing is intersected again.
 
-The limit: a section is on a border within ten times its own tolerance (that of
-the curve, at least the confusion), as SectionBetweenTouches and
-SectionWithoutVertex take two curves for one. Measured: 0 for the sections on a
-border, and 0.0697 and more beside one, with a curve's tolerance of 1.5e-7 to
-2.2e-6. The border's own tolerance is no measure of it: with edges known to 0.075
-the section 0.0697 beside the border is built too.
+The limits, e the section's own tolerance (that of the curve, at least the
+confusion) and w the offset:
+- A section is on a border within 10 e, as SectionBetweenTouches and
+  SectionWithoutVertex take two curves for one. A border that is the section lies
+  on the one offset and within e of the other, and the two cross at the angle a of
+  the faces: it is within e / sin a of the curve found. The analysis gives an edge
+  a kind only where its faces are more than a tenth of a radian apart somewhere
+  along it (ChFi3d::IsTangentFaces), and 1 / sin 0.1 is 10. (An edge under that
+  which patch 7605 gives a kind has its section found along it.) Beside a border
+  the section is w tan(a / 2) away, a twentieth of w at the least. The two meet
+  where w is 200 e, under half a micron with the widest e measured: no wall is so
+  thin, and no body has a case at the limit. Measured: 0 for the sections on a
+  border, and 0.0697 and more beside one, with an e of 1.5e-7 to 2.2e-6. The
+  nearest cases are on either side of the tenth of a radian: a front that leans by
+  0.102, and one by 0.097, whose section is found along the crease.
+  The border's own tolerance is no measure of it: with edges known to 0.075 the
+  section 0.0697 beside the border is built too.
+- A curve whose ends are within 2 e of each other is no section: the vertices it
+  would get, e wide each, are one. No body has such a crease here: the filler takes
+  a section for a border only where the border's vertices reach it, and as patch
+  7243's code reads they do so within twice the edges' tolerance, which is w / 40
+  then at the least. A crease 2 e long would lie inside its own vertices.
 
 It has no handler of exceptions.
 

@@ -79,9 +79,11 @@ public:
     QString title;          // the design's name
     QJsonObject disclosure; // AgentContent::disclosure
     QJsonObject comments;   // the comments query's answer, every status
+    QJsonObject notebook;   // the notebook_pieces query's answer
   };
   // The bytes of an image (`A2`) of a comment (`C1`) or of its replies, as
-  // the design holds them; empty when they cannot be read.
+  // the design holds them, or with no comment of a picture of the Notebook
+  // (`F3`); empty when they cannot be read.
   using ImageBytes = std::function<QByteArray(const QString& comment, const QString& image)>;
   AgentContentReview(QWidget* parent, std::function<State()> state, ImageBytes imageBytes);
   // The label of a status (approved, pending, changed, disabled, none) as

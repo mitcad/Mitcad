@@ -13,6 +13,9 @@
 #   - Hide/Show rebound to F8 in Keyboard Shortcuts: V no longer hides, F8
 #     does, and F8 again shows.
 #   - The command search finds Hide/Show and runs it on the selection.
+#   - The Origin row, which is no item of the view, by its own eye, twice; in
+#     the timeline an extrusion, which stands for the body it made, and a
+#     fillet and a suppressed one: why they have no visibility (mitcad#8158).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-hide-show-key-test.sh
@@ -29,7 +32,7 @@ trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 R='r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
 # Sketch1 (F1) 30 x 20, Extrude1 (F2) 10 up: Body1 (F2.b0) in the root.
 # Extrude2 (F3) 4 down as a new component: Component1:1 (O1, F3.b0), moved
-# 40 mm along X.
+# 40 mm along X. Fillet1 (F4) and Fillet2 (F5, suppressed) round Body1.
 cat > "$WORK/model.json" << EOF
 [
   {"cmd": "sketch.create"},
@@ -38,7 +41,12 @@ cat > "$WORK/model.json" << EOF
     "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
   {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "$R"}],
     "extent": {"type": "distance", "distance": -4}, "operation": "new_component"}},
-  {"cmd": "set_occurrence_transform", "occurrence": "Component1:1", "transform": {"translation": [40, 0, 0]}}
+  {"cmd": "set_occurrence_transform", "occurrence": "Component1:1", "transform": {"translation": [40, 0, 0]}},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F2.b0",
+    "edges": ["E{F2:side(c1[c4,c2])|F2:side(c2[c1,c3])}"], "radius": 2}},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F2.b0",
+    "edges": ["E{F2:side(c2[c1,c3])|F2:side(c3[c2,c4])}"], "radius": 2}},
+  {"cmd": "suppress_feature", "uid": "F5", "suppressed": true}
 ]
 EOF
 "$CLI" run "$WORK/model.json" --save "$FILE" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
@@ -169,6 +177,30 @@ ui_mark
 ui_step "Hide/Show by the command search"  ui_command "Hide/Show"
 expect_both hidden "the command search's Hide/Show hid both"
 ui_expect_new "Bodies shown: none" "nothing shown"
+
+echo "--- Another row with an eye, and a step of the history (mitcad#8158)"
+ui_mark
+ui_step "click Origin's row"               ui_click_logged "Browser Root/Origin"
+ui_step "F8"                               ui_key F8
+ui_expect_new "Visibility Root/Origin: " "F8 is the Origin row's eye"
+first=$(grep "^Visibility Root/Origin: " "$UI_LOG" | tail -1)
+ui_sync
+ui_mark
+ui_step "F8 again"                         ui_key F8
+ui_expect_new "Visibility Root/Origin: " "its row stayed selected"
+[ "$(grep "^Visibility Root/Origin: " "$UI_LOG" | tail -1)" != "$first" ] || ui_fail "F8 again did not turn it back: $first"
+ui_mark
+ui_step "click Extrude1 in the timeline"   ui_click_logged "Timeline Extrude1"
+ui_step "F8"                               ui_key F8
+ui_expect_new "Visibility Root/Bodies/Body1: shown" "F8 shows the body it made"
+ui_sync
+for fillet in Fillet1 Fillet2; do
+  ui_mark
+  ui_step "click $fillet in the timeline"  ui_click_logged "Timeline $fillet"
+  ui_step "F8"                             ui_key F8
+  ui_expect_new "$fillet is a step in the history and is not drawn by itself" "why there is nothing to hide"
+  expect_none_since "Visibility " "and nothing hidden"
+done
 
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_finish "UI Hide/Show key"

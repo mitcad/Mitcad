@@ -717,11 +717,8 @@ pub(super) fn ramp_down(
     let descent = Descent {
         walls,
         inner: SurfaceCutter {
-            shank: cutter.shank.map(|[r, over]| [r + walls.lift - slack, over]),
-            ..SurfaceCutter::bull(
-                (cutter.radius + walls.lift - slack).max(cutter.radius / 2.0),
-                (cutter.corner + walls.lift - slack).max(0.0),
-            )
+            radius: (cutter.radius + walls.lift - slack).max(cutter.radius / 2.0),
+            ..cutter.grown(walls.lift - slack)
         },
         inner_lift: walls.lift - slack,
         slack,

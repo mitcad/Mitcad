@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/BuildMountCommand.cpp app/commands/PlaceInputs.cpp app/build/BuildModel.cpp app/framework/CommandSession.cpp app/framework/TestDriver.cpp core/model-build/src/mount.rs core/model-build/src/mount_face.rs core/model-api/src/build.rs tools/cli tools/ui-scripts/build-mount-face.mitcad-ui tools/ui-scripts/build-mount-face.json tools/ui-scripts/build-mount-face-base.json
+# check-all sources: app/commands/BuildMountCommand.cpp app/commands/PlaceInputs.cpp app/build/BuildModel.cpp app/build/BuildParts.cpp app/framework/CommandSession.cpp app/framework/TestDriver.cpp core/model-build/src/mount.rs core/model-build/src/mount_face.rs core/model-api/src/build.rs tools/cli tools/ui-scripts/build-mount-face.mitcad-ui tools/ui-scripts/build-mount-face.json tools/ui-scripts/build-mount-face-base.json
 # Mount Component on a flat face of any body (mitcad#6892) in the build VM,
 # as tools/ui-build-mount-face-test.sh on Linux: the shared steps
 # tools/ui-scripts/build-mount-face.mitcad-ui on a design and a linked plate

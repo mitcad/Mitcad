@@ -61,8 +61,8 @@ struct MeasureReadoutRow {
 };
 
 struct MeasureCallout {
-  // Which callout it is ("distance", "dx", "dy", "dz", "axis", "pick1",
-  // "pick2"): its place on the screen is kept by it while the measurement
+  // Which callout it is ("distance", "dx", "dy", "dz", "axis", "along",
+  // "pick1", "pick2"): its place on the screen is kept by it while the measurement
   // is shown.
   QString key;
   // Where its leader points, in the design.
@@ -89,6 +89,11 @@ struct MeasureReadout {
   // coincide.
   std::optional<gp_Pnt> first;
   std::optional<gp_Pnt> second;
+  // The main distance's first and second point, which its components run
+  // between, also where they coincide (addDistanceReadout); none without a
+  // distance.
+  std::optional<gp_Pnt> from;
+  std::optional<gp_Pnt> to;
   bool empty() const { return segments.empty() && callouts.empty() && !first && !second; }
 };
 
@@ -129,6 +134,25 @@ void addDistanceReadout(MeasureReadout& readout, const gp_Pnt& p, const gp_Pnt& 
 // Show Δx Δy Δz in the View does not hide it. Added beside the main
 // distance's callouts, which stay the main value.
 void addAxisReadout(MeasureReadout& readout, const gp_Pnt& p, const gp_Pnt& q, const MeasureReadoutRow& axis);
+
+// The main distance's component along a direction picked (mitcad#8215,
+// Measure's Direction): how far `q` lies from `p` along it, never negative,
+// as a direction picked has no way round of its own. `direction` need not be
+// a unit vector; none without a length.
+struct MeasureAlong {
+  double millimetres = 0.0;
+  QString value;         // componentLengthInUnit's text
+  gp_Vec direction;      // the unit direction
+  gp_Pnt foot;           // of q's projection on the line from p along it
+  bool retained = false; // at least kComponentTolerance
+};
+std::optional<MeasureAlong> measureAlong(const gp_Pnt& p, const gp_Pnt& q, const gp_Vec& direction,
+                                         const LengthFormat& unit);
+
+// Adds the callout of the distance along the direction picked (mitcad#8215),
+// keyed "along", as the Axis distance's: on a leader to the middle of its
+// dashed segment from `p` to `foot`; never a component.
+void addAlongReadout(MeasureReadout& readout, const gp_Pnt& p, const gp_Pnt& foot, const MeasureReadoutRow& along);
 
 // Placing the callouts on the screen (MeasureReadoutOverlay): each box
 // near its anchor, inside `view` and clear of the boxes placed before it,

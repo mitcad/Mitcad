@@ -16,6 +16,7 @@ use super::hatch_def::{HATCH_SPACING_MAX, HATCH_SPACING_MIN, HatchAngle};
 use super::tables_def::TableSettings;
 // Bold, Italic and Underline, and custom tables of the sheet (mitcad#5430).
 pub use super::custom_table_def::CustomTable;
+use super::notebook_page_def::PlacedPage;
 pub use super::text_style::TextStyle;
 use crate::document::{AnnotationFormat, GeometricTolerance, MeasureKind, Tolerance, datum_letter};
 use crate::features::OccurrencePath;
@@ -1870,6 +1871,16 @@ pub struct ViewAnnotation {
     /// drawing's inspection balloons. False (older files): none.
     #[serde(default, skip_serializing_if = "is_false")]
     pub inspection_outline: bool,
+    /// A note's Width (mitcad#8119), paper mm: its typed lines are broken
+    /// between words to fit it, its height growing with them. None (older
+    /// files): as wide as its widest typed line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_width: Option<f64>,
+    /// A note's Alignment (mitcad#8119): its lines at the left, in the
+    /// middle or at the right of its text's box. None (Auto, older files):
+    /// at the leader's end, left right of its arrow and right left of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_align: Option<super::tables_def::CellAlign>,
 }
 
 impl ViewAnnotation {
@@ -2000,6 +2011,14 @@ pub const HOLE_CIRCLE_TAKEN: &str =
 
 /// Why an annotation has no inspection outline (mitcad#7749): its type.
 pub const OUTLINE_TAKEN: &str = "only a dimension has an inspection outline around its value";
+
+/// What takes a width and an alignment of its text (mitcad#8119).
+pub const NOTE_BOX_TAKEN: &str =
+    "only a note with a leader has a width and an alignment of its text";
+/// The narrowest and the widest a note's text is made, paper mm
+/// (mitcad#8119).
+pub const MIN_NOTE_WIDTH: f64 = 5.0;
+pub const MAX_NOTE_WIDTH: f64 = 1500.0;
 
 /// Where a dimension's arrows are drawn (mitcad#4120): inside, between its
 /// extension lines or a circle's rim, pointing out, or outside them,
@@ -2234,6 +2253,10 @@ pub struct SheetNote {
     /// `at`, its cells' letters `height` high; no text of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub table: Option<CustomTable>,
+    /// A page of the Notebook on the sheet (mitcad#8137): its frame's upper
+    /// left corner at `at`; no text of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notebook_page: Option<PlacedPage>,
     /// Its own color (mitcad#5680): a text's letters, a surface finish
     /// symbol's lines, a table's grid; its texts too while `text_color`
     /// is Same as Color. None (Auto, older files): the sheet's ink.
@@ -2257,6 +2280,7 @@ impl SheetNote {
             finish: None,
             style: TextStyle::NORMAL,
             table: None,
+            notebook_page: None,
             color: None,
             text_color: None,
         }
@@ -2264,7 +2288,13 @@ impl SheetNote {
 
     pub fn check(&self) -> Result<(), String> {
         let at = format!("note {}", self.id);
-        if let Some(table) = &self.table {
+        if let Some(page) = &self.notebook_page {
+            let at = format!("page on the sheet {}", self.id);
+            if !self.text.is_empty() || self.finish.is_some() || self.table.is_some() {
+                return Err(format!("{at}: it shows its page, no text of its own"));
+            }
+            page.check().map_err(|e| format!("{at}: {e}"))?;
+        } else if let Some(table) = &self.table {
             let at = format!("table {}", self.id);
             if !self.text.is_empty() || self.finish.is_some() || !self.style.is_normal() {
                 return Err(format!(
@@ -2350,6 +2380,8 @@ impl ViewAnnotation {
             pitch_circle: false,
             angular_spacing: false,
             inspection_outline: false,
+            text_width: None,
+            text_align: None,
         }
     }
 
@@ -2497,6 +2529,18 @@ impl ViewAnnotation {
         // An outline around its value (mitcad#7749).
         if self.inspection_outline && !kind.is_dimension() {
             return Err(OUTLINE_TAKEN.to_owned());
+        }
+        // A note's width and alignment (mitcad#8119).
+        if (self.text_width.is_some() || self.text_align.is_some()) && kind != AnnotationType::Note
+        {
+            return Err(NOTE_BOX_TAKEN.to_owned());
+        }
+        if let Some(width) = self.text_width
+            && !(MIN_NOTE_WIDTH..=MAX_NOTE_WIDTH).contains(&width)
+        {
+            return Err(format!(
+                "a note's width is {MIN_NOTE_WIDTH} to {MAX_NOTE_WIDTH} mm"
+            ));
         }
         // An angle's sector (mitcad#4500).
         if (self.reverse_a || self.reverse_b) && kind != AnnotationType::Angle {

@@ -52,6 +52,7 @@ every letter of a text picked, taken as the text`.
 Tests: app.unit `profile_picks.cpp` (`completeTextTests`: the starts, two
 texts, a plate around, a split stroke, a part, an opening, letters out and
 in, occurrences, saved letters), the UI test `ui-whole-text-picks` (the
-reported steps in the Floating and the Docked layout, and a frame in Support
-Regions), `ui-sheet-perforate` (letter by letter into Perforate's Outline),
-and the model's and the real kernel's named in the API reference.
+reported steps in the Floating and the Docked layout, a click on the text's
+outline, and a frame in Support Regions), `ui-sheet-perforate` (letter by
+letter into Perforate's Outline), and the model's and the real kernel's
+named in the API reference.

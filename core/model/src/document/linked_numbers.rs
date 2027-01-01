@@ -26,7 +26,7 @@
 //! (`<feature>:import(<j>)`) are then followed by their names in the
 //! design (`linked_faces.rs`). While the numbers are the places, none is
 //! recorded, as a link always had. Bodies that record nothing of where
-//! they come from (a link saved before mitcad#3643, a mesh body) keep the
+//! they come from (a link saved before mitcad#3643, a mesh body before mitcad#8185) keep the
 //! numbers of the bodies before them that record nothing either, in their
 //! order; a link none of whose bodies record anything is numbered by its
 //! places as before. Chosen parts (mitcad#2130) number their bodies
@@ -124,7 +124,10 @@ pub(super) fn keep_source_numbers<L>(
                 Some(wanted) => old
                     .iter()
                     .find(|(n, f)| *f == Some(wanted) && !taken.contains(n))
-                    .map(|(n, _)| *n),
+                    .map(|(n, _)| *n)
+                    // A mesh body of a link saved before those recorded
+                    // which they are (mitcad#8185).
+                    .or_else(|| body.mesh.then(|| unrecorded.next()).flatten()),
                 None => unrecorded.next(),
             };
             if let Some(n) = number {

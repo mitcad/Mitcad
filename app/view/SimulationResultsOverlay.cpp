@@ -18,11 +18,15 @@
 #include <cstddef>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <utility>
 #include <vector>
 
+#include <QCursor>
+#include <QEvent>
 #include <QImage>
 #include <QMargins>
+#include <QMouseEvent>
 #include <QObject>
 #include <QPainter>
 #include <QPalette>
@@ -61,6 +65,7 @@
 #include <gp_XYZ.hxx>
 
 #include "../OcctViewer.hpp"
+#include "../framework/Diagnostics.hpp"
 #include "../framework/Theme.hpp"
 #include "../simulate/ReportPicture.hpp"
 #include "../simulate/SimulationResults.hpp"
@@ -282,6 +287,7 @@ std::vector<ViewLabel> resultsLabels(const simulate::ResultsMesh& mesh, bool dar
 }
 
 constexpr double kLegendShare = 0.6; // of the view's free height, for a bar that stands
+constexpr int kLegendDragStart = 4; // pixels before a press on it is a drag
 constexpr int kLegendMargin = 11; // from the view's edges and the cards over it, with its border's pixel
 
 // The legend of `mesh` as the view draws it (simulate/ReportPicture.hpp).
@@ -318,6 +324,11 @@ public:
     connect(viewer, &OcctViewer::viewChanged, this, [this] { follow(); });
     connect(viewer, &OcctViewer::coveredChanged, this, [this] { follow(); });
     connect(viewer, &OcctViewer::overlayInsetsChanged, this, [this] { follow(); });
+    viewer->installEventFilter(this); // a drag of the card
+  }
+
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    return (watched == m_viewer && mouse(event)) || QObject::eventFilter(watched, event);
   }
 
   void setMesh(const simulate::ResultsMesh& mesh, bool dark) {
@@ -351,8 +362,8 @@ private:
       }
       return places;
     };
-    return was.title == now.title && was.low == now.low && was.high == now.high && was.footer == now.footer &&
-           was.zones == now.zones && was.scene == now.scene && was.notice == now.notice &&
+    return was.title == now.title && was.heading == now.heading && was.low == now.low && was.high == now.high &&
+           was.footer == now.footer && was.zones == now.zones && was.scene == now.scene && was.notice == now.notice &&
            m_mesh.bands == mesh.bands && m_mesh.colorScale == mesh.colorScale &&
            m_mesh.verticalBar == mesh.verticalBar &&
            (!mesh.verticalBar ||
@@ -365,7 +376,8 @@ private:
       return;
     }
     // A bar that stands is as high as the view has room for (mitcad#7830).
-    const bool resized = m_mesh.verticalBar && freeHeight() != m_room;
+    // Clear of the cards, which may leave it no place as high as before.
+    const bool resized = stands() && (freeHeight() != m_room || obstacles() != m_cards);
     if (m_viewer->devicePixelRatioF() != m_ratio || m_viewer->palette().cacheKey() != m_paletteKey || resized) {
       paint();
       m_changed();
@@ -375,7 +387,7 @@ private:
   }
 
   // The height between the cards over the view.
-  int freeHeight() const { return m_viewer->rect().marginsRemoved(m_viewer->overlayInsets()).height(); }
+  int freeHeight() const { return room().height(); }
 
   void paint() {
     m_ratio = m_viewer->devicePixelRatioF();
@@ -384,7 +396,8 @@ private:
     if (shown) {
       simulate::LegendLook look = legendLook(m_mesh, m_dark, *m_viewer);
       m_room = freeHeight();
-      simulate::fitLegend(look, m_room * kLegendShare);
+      m_cards = obstacles();
+      fit(look);
       const simulate::LegendText& text = look.text;
       const QSizeF size = simulate::legendSize(look);
       QImage image = viewCardImage(size, m_ratio);
@@ -426,13 +439,13 @@ private:
 
   // Whether the card moved.
   bool place() {
-    const QMargins insets = m_viewer->overlayInsets();
-    const QRect free = m_viewer->rect().marginsRemoved(insets);
-    std::vector<QRect> obstacles = m_viewer->coveredRects();
-    if (m_viewer->badgeWidth() > 0) {
-      obstacles.emplace_back(0, 0, m_viewer->badgeWidth(), m_viewer->height()); // a sketch's badge
+    const QRect free = room();
+    const std::vector<QRect> cards = obstacles();
+    std::optional<QPoint> dragged;
+    if (m_wanted && stands()) {
+      dragged = nearestPlace(m_size, free, cards, kLegendMargin, *m_wanted);
     }
-    const QRect at(lowerLeftPlace(m_size, free, obstacles, kLegendMargin), m_size);
+    const QRect at(dragged ? *dragged : lowerLeftPlace(m_size, free, cards, kLegendMargin), m_size);
     if (at == m_at && m_viewer->height() == m_height) {
       return false;
     }
@@ -447,7 +460,124 @@ private:
                               .arg(at.top())
                               .arg(at.width())
                               .arg(at.height());
+    if (stands() && uiPlacesLogged()) {
+      const QPoint middle = m_viewer->mapTo(m_viewer->window(), at.center());
+      qDebug().noquote() << QStringLiteral("Simulation color bar at %1,%2").arg(middle.x()).arg(middle.y());
+    }
     return true;
+  }
+
+  bool stands() const { return m_mesh.verticalBar && m_mesh.hasScale(); }
+
+  // The view between the cards over it, above the message band's row whether a
+  // message shows or not: the card stays where it is as hints come and fade
+  // (mitcad#8158).
+  QRect room() const {
+    return m_viewer->rect().marginsRemoved(m_viewer->overlayInsets()).adjusted(0, 0, 0, -m_viewer->messageRow());
+  }
+
+  std::vector<QRect> obstacles() const {
+    std::vector<QRect> cards = m_viewer->coveredRects();
+    if (m_viewer->badgeWidth() > 0) {
+      cards.emplace_back(0, 0, m_viewer->badgeWidth(), m_viewer->height()); // a sketch's badge
+    }
+    // Only those in the room: the message band under it comes and goes.
+    const QRect free = room();
+    cards.erase(std::remove_if(cards.begin(), cards.end(), [&free](const QRect& card) { return !card.intersects(free); }),
+                cards.end());
+    return cards;
+  }
+
+  // The look of a bar that stands made as high as there is a place for it
+  // clear of the cards: kLegendShare of the room, or less of it.
+  void fit(simulate::LegendLook& look) const {
+    const QRect free = room();
+    const std::vector<QRect> cards = obstacles();
+    for (const double share : {kLegendShare, 0.45, 0.3}) {
+      simulate::fitLegend(look, free.height() * share);
+      if (!stands() || nearestPlace(simulate::legendSize(look).toSize(), free, cards, kLegendMargin, free.bottomLeft())) {
+        return;
+      }
+    }
+  }
+
+  // A bar that stands follows a left drag (mitcad#8158); every other press
+  // and a bar that lies are the view's, as before.
+  bool mouse(QEvent* event) {
+    if (!stands()) {
+      letGo();
+      return false;
+    }
+    switch (event->type()) {
+    case QEvent::MouseButtonPress:
+    case QEvent::MouseButtonDblClick: {
+      const auto* press = static_cast<QMouseEvent*>(event);
+      if (press->button() != Qt::LeftButton || press->modifiers() != Qt::NoModifier ||
+          !m_at.contains(press->position().toPoint())) {
+        return false;
+      }
+      m_grab = press->position().toPoint() - m_at.topLeft();
+      m_pressAt = press->position().toPoint();
+      m_dragging = false;
+      return true;
+    }
+    case QEvent::MouseMove: {
+      const auto* move = static_cast<QMouseEvent*>(event);
+      const QPoint at = move->position().toPoint();
+      if (!m_grab) {
+        const bool over = move->buttons() == Qt::NoButton && m_at.contains(at);
+        if (over != m_hand) {
+          m_hand = over;
+          if (over) {
+            m_viewer->setCursor(Qt::OpenHandCursor);
+          } else {
+            m_viewer->restoreCursor();
+          }
+        }
+        return false; // the view still sees the move
+      }
+      if (!m_dragging && (at - m_pressAt).manhattanLength() >= kLegendDragStart) {
+        m_dragging = true;
+        m_viewer->setCursor(Qt::ClosedHandCursor);
+      }
+      if (m_dragging) {
+        m_wanted = at - *m_grab;
+        if (place()) {
+          m_changed();
+        }
+      }
+      return true;
+    }
+    case QEvent::MouseButtonRelease: {
+      if (!m_grab || static_cast<QMouseEvent*>(event)->button() != Qt::LeftButton) {
+        return false;
+      }
+      if (m_dragging) {
+        // Where it lies, not where the pointer went past the edge.
+        m_wanted = m_at.topLeft();
+        qDebug().noquote() << QStringLiteral("Simulation legend dragged to %1,%2").arg(m_at.left()).arg(m_at.top());
+      }
+      letGo();
+      return true;
+    }
+    case QEvent::Leave:
+      if (!m_grab) {
+        letGo();
+      }
+      return false;
+    default:
+      return false;
+    }
+  }
+
+  void letGo() {
+    const bool hand = m_hand || m_dragging;
+    m_grab.reset();
+    m_dragging = false;
+    m_hand = false;
+    if (hand) {
+      m_viewer->restoreCursor();
+    }
   }
 
   OcctViewer* m_viewer;
@@ -463,6 +593,14 @@ private:
   QRect m_at;   // where it lies
   int m_height = 0;
   int m_room = 0; // the free height a bar that stands was made for
+  std::vector<QRect> m_cards; // and the cards over the view then
+  // Where the user put a bar that stands, for as long as the view is open; the
+  // nearest place there is when the room changes.
+  std::optional<QPoint> m_wanted;
+  std::optional<QPoint> m_grab; // the pointer on the card while it is pressed
+  QPoint m_pressAt;
+  bool m_dragging = false;
+  bool m_hand = false; // the pointer is over it
   QString m_logged;
   QStringList m_loggedColors;
 };
@@ -477,6 +615,7 @@ ViewLabels& OcctViewer::simulationLabels() {
 }
 
 void OcctViewer::setSimulationResults(const simulate::ResultsMesh& mesh) {
+  dropSimulationReading();
   if (!m_simulationResults.IsNull()) {
     m_context->Remove(m_simulationResults, false);
     m_simulationResults.Nullify();
@@ -553,6 +692,7 @@ simulate::ReportPicture OcctViewer::simulationReportPicture(const simulate::Resu
   if (m_view.IsNull() || mesh.empty() || size.isEmpty()) {
     return picture;
   }
+  const WithoutShadingEffects plainLook(*this); // the results' colors alone (mitcad#8209)
   // The camera as snapshot() has it for a picture of that shape.
   const occ::handle<Graphic3d_Camera> camera = new Graphic3d_Camera(m_view->Camera());
   camera->SetAspect(static_cast<double>(size.width()) / size.height());
@@ -608,7 +748,8 @@ simulate::ReportPicture OcctViewer::simulationReportPicture(const simulate::Resu
     // What else is drawn over the bodies: before the faces it goes over their
     // drawing, an image cleared elsewhere.
     std::vector<occ::handle<AIS_InteractiveObject>> beside;
-    for (const occ::handle<AIS_InteractiveObject>& object : {m_simulationResultGlyphs, m_simulationGlyphs, m_flowScene}) {
+    for (const occ::handle<AIS_InteractiveObject>& object : 
+         {m_simulationResultGlyphs, m_simulationGlyphs, m_flowScene, m_flowRest}) {
       if (!object.IsNull() && m_context->IsDisplayed(object)) {
         beside.push_back(object);
       }
@@ -622,7 +763,8 @@ simulate::ReportPicture OcctViewer::simulationReportPicture(const simulate::Resu
       }
       picture.before = simulate::whatDiffers(whole, rendered(bare));
       for (const occ::handle<AIS_InteractiveObject>& object : beside) {
-        const Graphic3d_ZLayerId layer = object == m_flowScene ? Graphic3d_ZLayerId_Topmost : m_simulationGlyphLayer;
+        const bool flow = object == m_flowScene || object == m_flowRest;
+        const Graphic3d_ZLayerId layer = flow ? Graphic3d_ZLayerId_Topmost : m_simulationGlyphLayer;
         m_context->Display(object, 0, -1, false);
         m_context->SetZLayer(object, layer);
       }

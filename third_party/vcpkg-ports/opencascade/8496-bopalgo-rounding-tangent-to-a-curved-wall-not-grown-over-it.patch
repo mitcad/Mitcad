@@ -1,0 +1,143 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A rounding is not grown over a curved wall that it is tangent to, and two faces
+of one ring are grown on a surface each (W-496).
+
+The case: a cylinder or a cone cut by a slanting plane, the whole rim rounded, and a
+notch cut through the rounding. The notch taken away, the defeaturing said for most of
+them that it cannot, or gave a body that is not valid, with a tolerance of 8.4 mm.
+
+SidesToGrow (mitcad#5018) does not grow a face over a side along which it runs on
+tangentially into a face that stays. It asked BRepLib::ContinuityOfFaces, which compares
+the derivatives of the two surfaces square to the edge's curve in (u, v). On a cylinder
+or a cone u is an angle and v a length: where the edge runs along neither, what is square
+to it in (u, v) is not square to it in space, nor along the direction that is so on the
+other face. The rim's rounding and its wall, whose normals are 7e-6 rad apart at the most,
+came out as C0, those derivatives 1.7 to 2 rad apart instead of pi, and the rounding
+was grown over the wall.
+RunsOnTangentially asks for the outward normals' angle at 21 points of the edge, within
+the same 1e-3 rad. A side that ContinuityOfFaces takes for tangent is so as before, and
+ContinuityOfFaces is left as it is: the merging of faces and the regularity of edges are
+told by it.
+
+The notch on the side away from the line where the ring closes leaves two faces of the
+ring, with that line their common edge. Both were grown on the ring's one surface (8494),
+on which the edge has a curve at each end, and the notch between them was not closed.
+A face that grows within a closed spline gets a copy of the surface, as a face taken a
+period up has in the same function (mitcad#6423).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/patches/8496-bopalgo-rounding-tangent-to-a-curved-wall-not-grown-over-it.md.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_RemoveFeatures.cxx
+@@ -61,6 +61,7 @@
+ #include <Geom_Line.hxx>
+ #include <GeomLib.hxx>
+ #include <GeomAPI_ProjectPointOnCurve.hxx>
++#include <GeomLProp_SLProps.hxx>
+ #include <GC_MakeArcOfCircle.hxx>
+ #include <ShapeFix_Edge.hxx>
+ #include <BRepBuilderAPI_MakeEdge.hxx>
+@@ -198,6 +199,67 @@
+                       TopoDS_Shape&                                              theSolOut);
+ 
+ //=======================================================================
++// function: RunsOnTangentially
++// purpose: Whether the face theF runs on tangentially, not folded back, in
++//          theNext along the edge theE they share (W-496): at 21 points of
++//          the edge the angle of the faces' outward normals is within
++//          theTolAng. BRepLib::ContinuityOfFaces compares instead the
++//          derivatives square to the edge's curve in each surface's own
++//          (u, v): beside a cylinder or a cone, whose u is an angle and
++//          whose v a length, that direction runs along the edge as well as
++//          across it wherever the edge is not along u or v. It gives C0 for
++//          the rounding of a slanting rim, whose normals are 7e-6 rad apart
++//          at the most from those of the cylinder it is tangent to.
++//=======================================================================
++static bool RunsOnTangentially(const TopoDS_Edge& theE,
++                               const TopoDS_Face& theF,
++                               const TopoDS_Face& theNext,
++                               const double       theTolAng)
++{
++  const TopoDS_Face         aFaces[2] = {theF, theNext};
++  occ::handle<Geom_Surface> aSurf[2];
++  occ::handle<Geom2d_Curve> aCurve[2];
++  TopLoc_Location           aLoc[2];
++  double                    aT1 = 0.0, aT2 = 0.0;
++  for (int i = 0; i < 2; ++i)
++  {
++    aSurf[i]  = BRep_Tool::Surface(aFaces[i], aLoc[i]);
++    aCurve[i] = BRep_Tool::CurveOnSurface(theE, aFaces[i], aT1, aT2);
++    if (aSurf[i].IsNull() || aCurve[i].IsNull())
++    {
++      return false;
++    }
++  }
++  BRep_Tool::Range(theE, aT1, aT2);
++  // (Not at the ends, where a face may be pointed)
++  constexpr int aNbSteps = 20;
++  for (int k = 0; k <= aNbSteps; ++k)
++  {
++    const double aT = aT1 + (aT2 - aT1) * (0.01 + 0.98 * k / aNbSteps);
++    gp_Dir       aNormal[2];
++    for (int i = 0; i < 2; ++i)
++    {
++      const gp_Pnt2d    aP = aCurve[i]->Value(aT);
++      GeomLProp_SLProps aProps(aSurf[i], aP.X(), aP.Y(), 1, Precision::Confusion());
++      if (!aProps.IsNormalDefined())
++      {
++        return false;
++      }
++      aNormal[i] = aProps.Normal().Transformed(aLoc[i].Transformation());
++      if (aFaces[i].Orientation() == TopAbs_REVERSED)
++      {
++        aNormal[i].Reverse();
++      }
++    }
++    if (aNormal[0].Angle(aNormal[1]) > theTolAng)
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
++//=======================================================================
+ // function: SidesToGrow
+ // purpose: Of the four sides of a face's parameter range (UMin, UMax,
+ //          VMin, VMax), those across which BRepLib::ExtendFace grows the
+@@ -344,7 +406,8 @@
+         continue;
+       }
+       isTangent = !theRemoved.Contains(aN)
+-                  && BRepLib::ContinuityOfFaces(aE, theF, TopoDS::Face(aN), aTolAng) >= GeomAbs_G1;
++                  && (BRepLib::ContinuityOfFaces(aE, theF, TopoDS::Face(aN), aTolAng) >= GeomAbs_G1
++                      || RunsOnTangentially(aE, theF, TopoDS::Face(aN), aTolAng));
+     }
+     aKept[aSide] = isTangent;
+   }
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepLib/BRepLib.cxx
+@@ -3495,6 +3495,16 @@
+       {
+         growWithin(aFVMin, aFVMax, theExtVMin, theExtVMax, aSVMin, aSVMax, aBAS.VResolution(theExtVal));
+       }
++      // (W-496) Its surface is then one of its own, as that of a face taken a
++      // period up above: on the face's own surface, two faces of one ring (a
++      // notch between them, the ring's closing line their common edge) were
++      // grown over each other on one surface, on which that edge has a curve
++      // at each end, and the notch between them was not closed.
++      if ((isUClosed && !aS->IsUPeriodic() && (theExtUMin || theExtUMax))
++          || (isVClosed && !aS->IsVPeriodic() && (theExtVMin || theExtVMax)))
++      {
++        aS = occ::down_cast<Geom_Surface>(aS->Copy());
++      }
+     }
+ 
+     // A direction in which the spline is periodic (swept round a closed

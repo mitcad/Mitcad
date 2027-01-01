@@ -27,6 +27,7 @@
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepGProp_Face.hxx>
 #include <BRepLib.hxx>
@@ -34,6 +35,7 @@
 #include <BRepOffset_MakeOffset.hxx>
 #include <BRepTools.hxx>
 #include <BRepTools_History.hxx>
+#include <BRepTopAdaptor_FClass2d.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
@@ -65,6 +67,9 @@
 #include <gp_Vec2d.hxx>
 #include <gp_Vec.hxx>
 
+#include "mitcad/geometry/query.hpp"
+
+#include "crease_ends.hpp"
 #include "face_select.hpp"
 #include "free_loops.hpp"
 #include "history.hpp"
@@ -581,10 +586,39 @@ std::vector<TopoDS_Shape> images_of(const BRepTools_History& history, const Topo
   return images;
 }
 
+// Refuses a wall (or half-way offset) `wall` from the sheet whose reach passes
+// a face's center of curvature, naming the first such face (mitcad#8090);
+// returns when every face is flatter than that. `behind` is how far the sheet
+// lies behind the one that is thickened (the half-way sheet of a symmetric
+// Thicken): the radius and the reach are said from the latter.
+void refuse_curved_wall(const Shape& sheet, double wall, double behind = 0.0) {
+  for (int i = 0; i < sheet.face_count(); ++i) {
+    if (const std::optional<double> radius = detail::tight_radius(sheet.face(i), wall)) {
+      detail::refuse_tight_face(sheet, i, std::max(0.0, *radius - behind), std::abs(wall) - behind, "thicken",
+                                "thickness");
+    }
+  }
+}
+
+// Refuses a wall whose far sides `images` (a face of the sheet and an image of
+// it) keep a place past the face's center of curvature: a sound solid can be
+// built on such a mirrored face (mitcad#8090). `behind` as refuse_curved_wall's.
+void refuse_folded_images(const Shape& sheet, const std::vector<std::pair<int, TopoDS_Shape>>& images, double wall,
+                          double tolerance, double behind = 0.0) {
+  for (const auto& [i, image] : images) {
+    if (detail::keeps_folded(sheet.face(i), TopoDS::Face(image), wall, tolerance)) {
+      const double radius = detail::tight_radius(sheet.face(i), wall).value_or(std::abs(wall));
+      detail::refuse_tight_face(sheet, i, std::max(0.0, radius - behind), std::abs(wall) - behind, "thicken",
+                                "thickness");
+    }
+  }
+}
+
 // The sheet's faces offset by `distance` along their normals (the faces'
 // orientations applied): a sheet whose faces keep the names of the faces
 // they come from, joined with `join` where they meet at an angle. Throws
-// when OCCT cannot offset it.
+// when OCCT cannot offset it, and for a distance past a face's center of
+// curvature (mitcad#8090).
 ShapePtr offset_sheet(const Shape& sheet, double distance, GeomAbs_JoinType join) {
   const double side_tolerance = 1.0e-3 + 1.0e-3 * std::abs(distance);
   // The side OCCT took is checked on the first face; the offset is made
@@ -602,6 +636,7 @@ ShapePtr offset_sheet(const Shape& sheet, double distance, GeomAbs_JoinType join
         throw std::runtime_error(detail::creased_offset_error(
             sheet, {}, "thicken failed; the surface could not be offset by half the thickness", "thicken"));
       }
+      refuse_curved_wall(sheet, distance);
       throw std::runtime_error("thicken failed; the surface could not be offset by half the thickness");
     }
     const TopoDS_Shape result = maker.Shape();
@@ -611,12 +646,14 @@ ShapePtr offset_sheet(const Shape& sheet, double distance, GeomAbs_JoinType join
     detail::FaceNamer namer(result);
     bool checked = false;
     bool right_side = true;
+    std::vector<std::pair<int, TopoDS_Shape>> images;
     for (int i = 0; i < copy->face_count(); ++i) {
       const TopoDS_Face& original = copy->face(i);
       for (const TopoDS_Shape& image : images_of(history, original, namer)) {
         if (!namer.contains(image)) {
           continue;
         }
+        images.emplace_back(i, image);
         if (!checked) {
           checked = true;
           right_side = along_normal(original, image, distance, side_tolerance);
@@ -627,6 +664,7 @@ ShapePtr offset_sheet(const Shape& sheet, double distance, GeomAbs_JoinType join
       }
     }
     if (right_side) {
+      refuse_folded_images(sheet, images, distance, side_tolerance);
       if (!maker.IsDone()) {
         break;
       }
@@ -634,6 +672,7 @@ ShapePtr offset_sheet(const Shape& sheet, double distance, GeomAbs_JoinType join
       return namer.shape();
     }
   }
+  refuse_curved_wall(sheet, distance);
   throw std::runtime_error("thicken failed; the surface could not be offset by half the thickness");
 }
 
@@ -1248,8 +1287,14 @@ bool sound_solid(const BRepOffset_MakeOffset& maker, const char* what) {
 // nothing of the face's far side is left (a strip between two walls the
 // thickness brings together, as the 2 mm bottom of a U thickened 1 mm or
 // more toward its inside). The width is said where it can be measured (a
-// planar face).
-[[noreturn]] void refuse_closed_wall(const Shape& sheet, int index, double wall) {
+// planar face). A face the wall passes the center of curvature of is closed by
+// its own bend, not by its neighbours, and refused for that (mitcad#8090;
+// `behind` as refuse_curved_wall's).
+[[noreturn]] void refuse_closed_wall(const Shape& sheet, int index, double wall, double behind) {
+  if (const std::optional<double> radius = detail::tight_radius(sheet.face(index), wall)) {
+    detail::refuse_tight_face(sheet, index, std::max(0.0, *radius - behind), std::abs(wall) - behind, "thicken",
+                              "thickness");
+  }
   const std::string face = detail::primary_name(sheet, index);
   const double width = detail::planar_face_width(sheet.face(index));
   const std::string wide = width > 0.0 ? detail::offset_length_text(width) + " wide" : std::string();
@@ -1324,11 +1369,13 @@ int closing_face(const Shape& sheet, double wall) {
 }
 
 // Refuses a thick offset that failed (`why`): naming the face the
-// thickness closes where it closes one (mitcad#5488), else with `why`.
+// thickness closes where it closes one (mitcad#5488) or whose center of
+// curvature it passes (mitcad#8090, `behind` as refuse_curved_wall's), else
+// with `why`.
 // Without `search` (a sheet with creases that run out into tangencies at
 // both ends, whose intersection-join offset closing_face() makes ran into
 // the kernel's time limit, mitcad#5672) only with `why`.
-[[noreturn]] void refuse_wall(const Shape& sheet, double wall, const std::string& why, bool search = true) {
+[[noreturn]] void refuse_wall(const Shape& sheet, double wall, const std::string& why, bool search, double behind) {
   if (!search) {
     throw std::runtime_error(why);
   }
@@ -1336,8 +1383,9 @@ int closing_face(const Shape& sheet, double wall) {
   const detail::FailureSoFar so_far(why);
   const int closed = closing_face(sheet, wall);
   if (closed >= 0) {
-    refuse_closed_wall(sheet, closed, wall);
+    refuse_closed_wall(sheet, closed, wall, behind);
   }
+  refuse_curved_wall(sheet, wall, behind);
   throw std::runtime_error(why);
 }
 
@@ -1352,9 +1400,121 @@ bool has_face_over(const TopoDS_Shape& result, const TopoDS_Face& original, doub
   return false;
 }
 
+// What a Thicken knows of the walls where the sheet's free edges cross its
+// sharp creases (mitcad#8161, crease_ends.hpp).
+struct CreaseWalls {
+  detail::WallSurfaces surfaces; // of the walls on both sides of the sheet
+  bool exact = false;            // whether the last wall made has its ends there made exactly
+  ShapePtr sheet;                // the copy of the sheet that wall stands on
+  ShapePtr solid;                // and the wall
+};
+
+// The name without the number of a piece.
+std::string unnumbered(std::string name) {
+  const std::size_t mark = name.find_last_not_of("0123456789");
+  if (mark != std::string::npos && mark + 1 < name.size() && name[mark] == '#') {
+    name.resize(mark);
+  }
+  return name;
+}
+
+NameList unnumbered(const NameList& names) {
+  NameList bare;
+  for (const std::string& name : names) {
+    bare.push_back(unnumbered(name));
+  }
+  return bare;
+}
+
+// The kernel's thickened solid `thick` of the sheet, joined by intersection,
+// with its walls' ends at the sheet's creases made exactly; `thick` itself
+// where no free edge crosses a crease at an angle.
+ShapePtr with_exact_ends(const std::string& feature, const Shape& sheet, const ShapePtr& thick, double wall,
+                         CreaseWalls& walls) {
+  const std::vector<detail::CreaseCrossing> crossings = detail::crease_crossings(sheet.occt());
+  if (!detail::crosses_obliquely(crossings)) {
+    return thick;
+  }
+  const ThickenStep step("the walls' ends across the sheet's creases");
+  std::string why;
+  const std::optional<detail::CreaseEnds> ends =
+      detail::with_crease_ends(sheet.occt(), thick->occt(), wall, crossings, walls.surfaces, why);
+  if (!ends) {
+    if (tracing_thicken()) {
+      thicken_line("the walls' ends stay the kernel's: %s", why.c_str());
+    }
+    return thick;
+  }
+  walls.exact = true;
+  if (ends->replaced.empty()) {
+    return thick;
+  }
+  detail::FaceNamer namer(ends->solid);
+  const auto carry = [&](const TopoDS_Face& from, const TopoDS_Face& to) {
+    if (namer.contains(to)) {
+      namer.add(to, unnumbered(thick->names_of_face(from)), -1);
+    }
+  };
+  for (int i = 0; i < thick->face_count(); ++i) {
+    carry(thick->face(i), thick->face(i));
+  }
+  for (const auto& [old, fresh] : ends->replaced) {
+    carry(old, fresh);
+  }
+  for (const TopoDS_Face& end : ends->added) {
+    namer.add(end, face_name(feature, "wall"));
+  }
+  namer.finish();
+  return namer.shape();
+}
+
+// The wall over a sheet of flat faces with a corner of its boundary where
+// several creases end, made face by face and named as thicken() says; null for
+// any other sheet and where the corners cannot be made exactly (the kernel's
+// offset then has its try).
+ShapePtr flat_solid(const std::string& feature, const Shape& sheet, double wall, CreaseWalls& walls) {
+  if (!detail::ends_creases_at_a_corner(sheet.occt())) {
+    return nullptr;
+  }
+  const ThickenStep step("the wall over flat faces, face by face");
+  const ShapePtr copy = detail::working_copy(sheet);
+  std::string why;
+  const std::optional<detail::FlatWall> made = detail::flat_wall(copy->occt(), wall, walls.surfaces, why);
+  if (!made) {
+    if (tracing_thicken()) {
+      thicken_line("the wall is left to the kernel's offset: %s", why.c_str());
+    }
+    return nullptr;
+  }
+  detail::FaceNamer namer(made->solid);
+  const auto name = [&](const TopoDS_Face& face, const char* role, const TopoDS_Face& of) {
+    const std::string from = detail::primary_name(*copy, copy->face_index(of));
+    namer.add(face, from.empty() ? face_name(feature, "wall") : face_name(feature, role, from));
+  };
+  for (const auto& [face, offset] : made->offsets) {
+    name(face, wall > 0 ? "back" : "front", face);
+    name(offset, wall > 0 ? "front" : "back", face);
+  }
+  for (const auto& [face, on_edge] : made->walls) {
+    name(on_edge, "wall", face);
+  }
+  for (const TopoDS_Face& end : made->ends) {
+    namer.add(end, face_name(feature, "wall"));
+  }
+  namer.finish();
+  walls.exact = true;
+  walls.sheet = copy;
+  return namer.shape();
+}
+
 // The solid between the sheet and its offset by `wall` along the faces'
-// normals (against them when negative), named as thicken() says.
-ShapePtr thick_solid(const std::string& feature, const Shape& sheet, double wall) {
+// normals (against them when negative), named as thicken() says. `behind` is
+// how far the sheet lies behind the one that is thickened (a symmetric
+// Thicken's half-way sheet), for what a refusal says of a face's curvature.
+// `walls` is what both sides of one sheet share, and hears whether the ends of
+// the walls at the sheet's creases are exact.
+ShapePtr thick_solid(const std::string& feature, const Shape& sheet, double wall, double behind = 0.0,
+                     CreaseWalls* walls = nullptr) {
   const double tolerance = std::min(1.0e-4, std::abs(wall) / 4);
   const double side_tolerance = 1.0e-3 + 1.0e-3 * std::abs(wall);
   const std::string near_role = wall > 0 ? "back" : "front";
@@ -1370,6 +1530,14 @@ ShapePtr thick_solid(const std::string& feature, const Shape& sheet, double wall
     creased = creases_tangent_at_ends(sheet);
   }
   const bool search = !creased;
+  CreaseWalls own_walls;
+  // Several creases that end at one corner of the sheet's outline: the kernel's
+  // offset gives no sound solid there (W-676).
+  if (!creased) {
+    if (const ShapePtr flat = flat_solid(feature, sheet, wall, walls != nullptr ? *walls : own_walls)) {
+      return flat;
+    }
+  }
   // The side OCCT took is checked on the first far face found; the wall
   // is made the other way when it took the other.
   for (const double d : {wall, -wall}) {
@@ -1377,6 +1545,7 @@ ShapePtr thick_solid(const std::string& feature, const Shape& sheet, double wall
     ShapePtr copy = detail::working_copy(sheet);
     std::unique_ptr<BRepOffset_MakeOffset> maker =
         traced_offset(*copy, d, creased ? GeomAbs_Arc : GeomAbs_Intersection);
+    bool by_arcs = creased;
     // (An offset with faces left untrimmed, not done, still tells the side
     // the kernel took: made the other way when that is the wrong one, else
     // refused below, mitcad#6514.)
@@ -1392,10 +1561,10 @@ ShapePtr thick_solid(const std::string& feature, const Shape& sheet, double wall
                           : std::string("thicken failed; the surface could not be thickened (a face may be "
                                         "more tightly curved than the thickness, or the faces meet at an "
                                         "inside corner the wall crosses)"),
-                  search);
+                  search, behind);
     }
     if (creased && !sound_solid(*maker, "the arc join's solid")) {
-      refuse_wall(sheet, wall, kCreaseRefusal, search);
+      refuse_wall(sheet, wall, kCreaseRefusal, search, behind);
     }
     // Faces meeting at a crease that fades into a tangency along their
     // edge (a die formed transition's bands, sharp at a rectangle's corner
@@ -1409,12 +1578,13 @@ ShapePtr thick_solid(const std::string& feature, const Shape& sheet, double wall
       if (sound_solid(*arc, "the arc join's solid")) {
         maker = std::move(arc);
         copy = arc_copy;
+        by_arcs = true;
       }
     }
     const ThickenStep naming("the naming and checks of the thickened solid");
     const TopoDS_Shape result = maker->Shape();
     if (!TopExp_Explorer(result, TopAbs_SOLID).More()) {
-      refuse_wall(sheet, wall, "thicken failed; the thickened surface does not close", search);
+      refuse_wall(sheet, wall, "thicken failed; the thickened surface does not close", search, behind);
     }
     NCollection_List<TopoDS_Shape> arguments;
     arguments.Append(copy->occt());
@@ -1422,6 +1592,7 @@ ShapePtr thick_solid(const std::string& feature, const Shape& sheet, double wall
     detail::FaceNamer namer(result);
     bool checked = false;
     bool right_side = true;
+    std::vector<std::pair<int, TopoDS_Shape>> far_images;
     // Which faces of the sheet the history gives a far side (mitcad#5488).
     std::vector<bool> far_side(static_cast<std::size_t>(copy->face_count()), false);
     // A face's images: on its surface its near side, else its far side.
@@ -1435,6 +1606,7 @@ ShapePtr thick_solid(const std::string& feature, const Shape& sheet, double wall
         const bool near_side = lies_on(TopoDS::Face(image), original, tolerance);
         if (!near_side) {
           far_side[static_cast<std::size_t>(i)] = true;
+          far_images.emplace_back(i, image);
         }
         if (!near_side && !checked) {
           checked = true;
@@ -1509,6 +1681,7 @@ ShapePtr thick_solid(const std::string& feature, const Shape& sheet, double wall
             checked = true;
             right_side = along_normal(copy->face(i), image, wall, side_tolerance);
           }
+          far_images.emplace_back(i, image);
           name = face_name(feature, far_role, face);
           break;
         }
@@ -1528,13 +1701,16 @@ ShapePtr thick_solid(const std::string& feature, const Shape& sheet, double wall
     if (!right_side) {
       continue;
     }
+    // No far side is a face folded over its center of curvature (mitcad#8090):
+    // the solid built on it can be sound all the same.
+    refuse_folded_images(sheet, far_images, wall, side_tolerance, behind);
     // Every face of the sheet keeps its far side, the solid stays near the
     // sheet and is sound (mitcad#5488, as Offset Surface's checks,
     // mitcad#5408): a thickness that closes a face is refused naming it,
     // not returned as a solid that crosses itself or of untrimmed faces.
     for (int i = 0; i < copy->face_count(); ++i) {
       if (!far_side[static_cast<std::size_t>(i)] && !has_face_over(result, copy->face(i), wall, side_tolerance)) {
-        refuse_closed_wall(*copy, i, wall);
+        refuse_closed_wall(*copy, i, wall, behind);
       }
     }
     Bnd_Box reach = detail::exact_box(copy->occt());
@@ -1543,7 +1719,7 @@ ShapePtr thick_solid(const std::string& feature, const Shape& sheet, double wall
       const std::string said = "thicken: the wall is left untrimmed, far larger than the surface: the offsets "
                                "of its faces do not meet at this thickness";
       refuse_wall(sheet, wall, placed_error(said, said + " (the solid reaches far past the surface's box)"),
-                  search);
+                  search, behind);
     }
     namer.finish();
     ShapePtr thick = namer.shape();
@@ -1568,14 +1744,18 @@ ShapePtr thick_solid(const std::string& feature, const Shape& sheet, double wall
         const detail::FailureSoFar so_far(invalid);
         const int closed = closing_face(sheet, wall);
         if (closed >= 0) {
-          refuse_closed_wall(sheet, closed, wall);
+          refuse_closed_wall(sheet, closed, wall, behind);
         }
+        refuse_curved_wall(sheet, wall, behind);
       }
       detail::require_valid(thick->occt(), "thicken");
     }
-    return thick;
+    // The arc join ends its walls on the normals at the free edges' ends.
+    CreaseWalls& known = walls != nullptr ? *walls : own_walls;
+    known.sheet = copy;
+    return by_arcs ? thick : with_exact_ends(feature, *copy, thick, wall, known);
   }
-  refuse_wall(sheet, wall, "thicken failed; the wall could not be put on the side asked for", search);
+  refuse_wall(sheet, wall, "thicken failed; the wall could not be put on the side asked for", search, behind);
 }
 
 // The sheet's parts whose faces are joined through edges, each a shell of
@@ -1628,30 +1808,246 @@ std::vector<ShapePtr> connected_parts(const Shape& sheet) {
   return parts;
 }
 
+// Refuses a symmetric Thicken's solid that does not hold the sheet it is made
+// from, `half` of the wall to each side (mitcad#8090): the wall is built from
+// the half-way sheet, so its own checks do not see the sheet. Of each face a
+// point near its middle lies in the solid, and the sheet's box in the solid's,
+// but for a tenth of `half`: where a crease ends at a curved free edge, the
+// half-way sheet's corner is not exactly behind the sheet's.
+void require_sheet_within(const Shape& sheet, const Shape& thick, double half) {
+  const ThickenStep step("the check of the solid against the sheet");
+  const double tolerance = 1.0e-3 + 1.0e-3 * half;
+  std::vector<std::pair<std::unique_ptr<BRepClass3d_SolidClassifier>, bool>> solids;
+  for (TopExp_Explorer it(thick.occt(), TopAbs_SOLID); it.More(); it.Next()) {
+    auto classifier = std::make_unique<BRepClass3d_SolidClassifier>(it.Current());
+    classifier->PerformInfinitePoint(Precision::Confusion());
+    const bool inside_out = classifier->State() == TopAbs_IN;
+    solids.emplace_back(std::move(classifier), inside_out);
+  }
+  const auto held = [&](const gp_Pnt& p) {
+    for (const auto& [classifier, inside_out] : solids) {
+      classifier->Perform(p, tolerance);
+      const TopAbs_State state = classifier->State();
+      if (state == TopAbs_ON || state == (inside_out ? TopAbs_OUT : TopAbs_IN)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const auto refuse = [&](int index) {
+    const std::string face = index < 0 ? std::string() : detail::primary_name(sheet, index);
+    std::vector<ErrorPlace> places;
+    if (!face.empty()) {
+      places.push_back(face_place(face));
+    }
+    const std::string said = "thicken: the wall does not lie around the surface at this thickness";
+    throw std::runtime_error(placed_error(
+        said,
+        said + (face.empty() ? std::string(" (the surface's box reaches out of the solid's)")
+                             : " (face " + face + " lies outside the solid)"),
+        places));
+  };
+  for (int i = 0; i < sheet.face_count(); ++i) {
+    const TopoDS_Face& face = sheet.face(i);
+    double u1 = 0, u2 = 0, v1 = 0, v2 = 0;
+    BRepTools::UVBounds(face, u1, u2, v1, v2);
+    const BRepAdaptor_Surface surface(face, false);
+    BRepTopAdaptor_FClass2d inside(face, Precision::PConfusion());
+    bool asked = false;
+    bool found = false;
+    for (const auto& [s, t] : {std::pair{0.5, 0.5}, {0.3, 0.7}, {0.7, 0.3}, {0.3, 0.3}, {0.7, 0.7}}) {
+      const gp_Pnt2d uv(u1 + (u2 - u1) * s, v1 + (v2 - v1) * t);
+      if (inside.Perform(uv) != TopAbs_IN) {
+        continue;
+      }
+      asked = true;
+      found = held(surface.Value(uv.X(), uv.Y()));
+      if (found) {
+        break;
+      }
+    }
+    if (asked && !found) {
+      refuse(i);
+    }
+  }
+  Bnd_Box room = detail::exact_box(thick.occt());
+  room.Enlarge(tolerance + 0.1 * half);
+  if (!detail::box_inside(detail::exact_box(sheet.occt()), room)) {
+    refuse(-1);
+  }
+}
+
+// Whether a face of the sheet lies on a surface that is only C0 continuous,
+// which the kernel's offset refuses (BRepOffset_C0Geometry).
+bool has_c0_face(const Shape& sheet) {
+  for (int i = 0; i < sheet.face_count(); ++i) {
+    const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(sheet.face(i));
+    if (!surface.IsNull() && surface->Continuity() == GeomAbs_C0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+ShapePtr joined_solids(const std::vector<ShapePtr>& solids);
+
+// Whether a wall joined from those on the sheet's two sides is one solid that
+// holds all of both: where they cross it is smaller than the two, or not one.
+bool is_sum_of(const Shape& joined, const Shape& front, const Shape& back) {
+  int solids = 0;
+  for (TopExp_Explorer it(joined.occt(), TopAbs_SOLID); it.More(); it.Next()) {
+    ++solids;
+  }
+  // The integrals of the volumes agree within a few hundred-thousandths.
+  constexpr double kSameVolume = 1.0e-4;
+  const double apart = volume(front) + volume(back);
+  const double together = volume(joined);
+  if (tracing_thicken()) {
+    thicken_line("the walls on both sides: %d solids joined, %.9g mm3 of %.9g mm3", solids, together, apart);
+  }
+  return solids == 1 && together >= apart * (1.0 - kSameVolume);
+}
+
+// A symmetric Thicken's solid built from the sheet itself: the wall `half`
+// thick on each side of it, the two joined along the sheet (mitcad#8125).
+// The same solid as from the half-way sheet, without that sheet's surfaces:
+// a loft from a trimmed edge is only C1 across the edge's knots, so its
+// half-way offset is C0 there, and where two such faces meet at an angle (the
+// loft and its mirrored copy) the kernel lengthens them to their meeting line
+// with one more knot, on the face's boundary or just beside it, where the face
+// cannot be cut. The faces of a free edge's wall come in two, one to a side.
+// Refused where the walls cross: the joined solid is then smaller than the
+// two, or not one.
+ShapePtr thick_from_the_middle(const std::string& feature, const Shape& sheet, double half) {
+  const ThickenStep step("the walls on both sides of the sheet, joined");
+  const ShapePtr front = thick_solid(feature, sheet, half);
+  const ShapePtr back = thick_solid(feature, sheet, -half);
+  ShapePtr joined = joined_solids({front, back});
+  if (!is_sum_of(*joined, *front, *back)) {
+    std::string names;
+    std::vector<ErrorPlace> places;
+    for (int i = 0; i < sheet.face_count(); ++i) {
+      const std::string face = detail::primary_name(sheet, i);
+      if (!face.empty()) {
+        names += (names.empty() ? "" : ", ") + face;
+        places.push_back(face_place(face));
+      }
+    }
+    const std::string said = "thicken: the walls on the two sides of the surface cross at this thickness";
+    throw std::runtime_error(placed_error(said, said + " (faces " + names + ")", places));
+  }
+  return joined;
+}
+
+// The walls of a sheet to both sides joined along it, the two parts of a
+// wall on one surface made one face; null where they do not join.
+ShapePtr joined_along(const CreaseWalls& front, const CreaseWalls& back) {
+  const ThickenStep step("the two sides joined along the sheet");
+  std::string why;
+  const std::optional<detail::JoinedSides> joined = detail::joined_sides(
+      {front.sheet->occt(), front.solid->occt()}, {back.sheet->occt(), back.solid->occt()}, why);
+  if (!joined) {
+    if (tracing_thicken()) {
+      thicken_line("the two sides are not joined: %s", why.c_str());
+    }
+    return nullptr;
+  }
+  detail::FaceNamer namer(joined->solid);
+  for (const detail::JoinedSides::Face& face : joined->faces) {
+    const Shape& side = face.side == 0 ? *front.solid : *back.solid;
+    namer.add(face.face, unnumbered(side.names_of_face(face.from)), -1);
+  }
+  namer.finish();
+  return namer.shape();
+}
+
+// A symmetric Thicken's solid over a sheet whose free edges cross its sharp
+// creases at an angle (mitcad#8161): made from the sheet to each side, where
+// the walls' ends are known exactly. The free edges of the half-way sheet
+// already end apart at its creases, and the wall from there kept those steps.
+// So is one with a corner of its outline where several creases end (W-676).
+// Null where a side has no exact ends or the sides do not join: then the
+// half-way sheet's wall says what is wrong.
+ShapePtr thick_across_creases(const std::string& feature, const Shape& sheet, double half) {
+  if ((!detail::crosses_obliquely(detail::crease_crossings(sheet.occt())) &&
+       !detail::ends_creases_at_a_corner(sheet.occt())) ||
+      creases_tangent_at_ends(sheet)) {
+    return nullptr;
+  }
+  const ThickenStep step("the walls on both sides of the creased sheet, joined");
+  try {
+    CreaseWalls front;
+    front.solid = thick_solid(feature, sheet, half, 0.0, &front);
+    if (!front.exact) {
+      return nullptr;
+    }
+    CreaseWalls back;
+    back.surfaces = front.surfaces;
+    back.solid = thick_solid(feature, sheet, -half, 0.0, &back);
+    if (!back.exact) {
+      return nullptr;
+    }
+    ShapePtr whole = joined_along(front, back);
+    if (!whole || !is_sum_of(*whole, *front.solid, *back.solid)) {
+      return nullptr;
+    }
+    return whole;
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const std::exception& error) {
+    if (tracing_thicken()) {
+      thicken_line("the walls on both sides of the creased sheet: %s", error.what());
+    }
+    return nullptr;
+  }
+}
+
 // One connected part of a sheet thickened (thicken() says how).
 ShapePtr thick_part(const std::string& feature, const Shape& sheet, double thickness, bool symmetric) {
   trace_sheet(sheet, "the sheet");
+  // Faces C0 by their knots alone made smooth (mitcad#2584); the kernel's
+  // offset refuses C0 faces, the half-way one of a symmetric wall too
+  // (mitcad#8125).
+  ShapePtr ready;
+  {
+    const ThickenStep step("the faces on their own ranges");
+    ready = on_own_ranges(sheet, true);
+  }
+  if (ready) {
+    trace_sheet(*ready, "the sheet on its faces' own ranges");
+  }
+  const Shape& start = ready ? *ready : sheet;
   if (!symmetric) {
-    // Faces C0 by their knots alone made smooth (mitcad#2584); the
-    // offset refuses C0 faces.
-    ShapePtr smooth;
-    {
-      const ThickenStep step("the faces on their own ranges");
-      smooth = on_own_ranges(sheet, true);
+    return thick_solid(feature, start, thickness);
+  }
+  const double half = std::abs(thickness) / 2;
+  if (const ShapePtr thick = thick_across_creases(feature, start, half)) {
+    require_sheet_within(sheet, *thick, half);
+    return thick;
+  }
+  // The half-way sheet of one whose free edges cross its creases at an angle
+  // has a step at each of them, over which the kernel's arc join crashed
+  // (mitcad#8161): the sides themselves come first there too.
+  if (detail::crosses_obliquely(detail::crease_crossings(start.occt()))) {
+    try {
+      const ShapePtr thick = thick_from_the_middle(feature, start, half);
+      require_sheet_within(sheet, *thick, half);
+      return thick;
+    } catch (const Cancelled&) {
+      throw;
+    } catch (const std::exception& error) {
+      if (tracing_thicken()) {
+        thicken_line("the walls on both sides of the creased sheet: %s", error.what());
+      }
     }
-    if (smooth) {
-      trace_sheet(*smooth, "the sheet on its faces' own ranges");
-    }
-    return thick_solid(feature, smooth ? *smooth : sheet, thickness);
   }
   // Half the wall behind the faces, then the whole wall from there.
-  const double half = std::abs(thickness) / 2;
   // Over creases that run out into tangencies at both ends the half-way
   // offset too is joined by arcs (mitcad#5672; thick_solid says why).
   ShapePtr back;
   {
     const ThickenStep step("the offset of the sheet by half the thickness");
-    back = offset_sheet(sheet, -half, creases_tangent_at_ends(sheet) ? GeomAbs_Arc : GeomAbs_Intersection);
+    back = offset_sheet(start, -half, creases_tangent_at_ends(start) ? GeomAbs_Arc : GeomAbs_Intersection);
   }
   ShapePtr smooth;
   ShapePtr lowered;
@@ -1667,8 +2063,31 @@ ShapePtr thick_part(const std::string& feature, const Shape& sheet, double thick
     pieces = split_at_creases(lowered ? *lowered : *back);
   }
   const Shape& ranged = lowered ? *lowered : *back;
-  trace_sheet(pieces ? *pieces : ranged, "the half-way sheet");
-  return thick_solid(feature, pieces ? *pieces : ranged, 2 * half);
+  const Shape& half_way = pieces ? *pieces : ranged;
+  trace_sheet(half_way, "the half-way sheet");
+  // The kernel refuses a half-way sheet that is still C0 somewhere, though
+  // the sheet itself is not (mitcad#8125): the wall is made from the sheet.
+  if (!has_c0_face(half_way)) {
+    try {
+      const ShapePtr thick = thick_solid(feature, half_way, 2 * half, half);
+      require_sheet_within(sheet, *thick, half);
+      return thick;
+    } catch (const Cancelled&) {
+      throw;
+    } catch (const std::exception& error) {
+      // A half-way sheet that was not cut says what is wrong with the wall.
+      // One that was can fail for its cuts alone.
+      if (!pieces) {
+        throw;
+      }
+      if (tracing_thicken()) {
+        thicken_line("the wall from the half-way sheet's pieces: %s", error.what());
+      }
+    }
+  }
+  const ShapePtr thick = thick_from_the_middle(feature, start, half);
+  require_sheet_within(sheet, *thick, half);
+  return thick;
 }
 
 // The solids of a sheet's parts joined into one body, their faces keeping
@@ -1974,6 +2393,19 @@ ShapePtr stitch(const std::vector<const Shape*>& shapes, double tolerance) {
     namer.finish();
     return namer.shape();
   });
+}
+
+ShapePtr faces_sheet(const Shape& body, const std::vector<std::string>& faces) {
+  detail::require_surfaces(body.occt(), "thicken");
+  BRep_Builder builder;
+  TopoDS_Shell shell;
+  builder.MakeShell(shell);
+  std::vector<Shape::NamedFace> named;
+  for (const int f : detail::resolve_faces(body, faces)) {
+    builder.Add(shell, body.face(f));
+    named.push_back({body.face(f), body.face_names(f)});
+  }
+  return std::make_shared<Shape>(shell, named);
 }
 
 ShapePtr thicken(const std::string& feature, const Shape& sheet, double thickness, bool symmetric) {

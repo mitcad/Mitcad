@@ -19,10 +19,15 @@
 #      saved with a color bar that stands in files of its own, kept when the
 #      question to replace them is answered No and written with Yes, and
 #      printed (mitcad#7830);
-#      the choices kept for the study when Results opens again;
+#      the choices kept for the study when Results opens again; its card where
+#      it was after a message, a wrong number of bands said and put right, the
+#      standing color bar dragged and in the view after a resize (mitcad#8158);
 #   6. Show Mesh kept with OK, taken off by Hide Results;
-#   7. Preferences: Simulation Glyphs Shaded and Lines;
-#   8. New Study again: the current study's body in Bodies, the cube added
+#   7. with two load cases, a path along an edge of the block: its chart in
+#      Results follows another Result and another load case, comes back when
+#      Results opens again and is in the report (mitcad#8145);
+#   8. Preferences: Simulation Glyphs Shaded and Lines;
+#   9. New Study again: the current study's body in Bodies, the cube added
 #      from the Browser.
 expect-ever 'View area' 30
 window-resize 1280 800
@@ -257,6 +262,35 @@ command simulate.results
 wait-log '^Simulation results panel: Static1, solved$'
 wait-log '^Simulation view options: Static1 mesh edges [1-9][0-9]+, grid ${fives}, 1 supports, 1 loads, colors green_to_red$'
 expect-input-text grid_size '^5 mm$'
+# Opened again, its Bands are read and OK is there (mitcad#8158).
+expect-widget-property commandOk enabled true
+# A message that comes and goes leaves the panel's card where it is.
+capture card '^Floating cards: .*; (commandDock -?[0-9]+,-?[0-9]+ [0-9]+x[0-9]+)'
+mark
+test-status-message hint 'A hint beside the results'
+wait-log '^Message band full: hint A hint beside the results$'
+wait-log '^Message band freed: hint A hint beside the results [(]faded[)]$' 15
+wait-idle
+expect-no-log '^Floating cards: (?!.*${card:re})'
+# A number of bands no legend has, an expression with a mistake, and both put
+# right again.
+mark
+type-in '^Panel Results input bands at ' '-1'
+wait-log '^Panel Results .*error: .*number of bands from 0 to 64'
+expect-widget-property commandOk enabled false
+mark
+type-in '^Panel Results input bands at ' '8'
+wait-log '^Simulation view options: Static1 .*8 bands'
+wait-idle
+expect-widget-property commandOk enabled true
+type-in '^Panel Results input bands at ' '8 +'
+wait-idle
+expect-widget-property commandOk enabled false
+mark
+type-in '^Panel Results input bands at ' '0'
+wait-log '^Simulation view options: Static1 (?!.*bands)'
+wait-idle
+expect-widget-property commandOk enabled true
 mark
 qt-choice input_colors 'Thermal'
 wait-log '^Simulation legend: .*palette: Thermal'
@@ -266,18 +300,39 @@ qt-choice input_orientation 'Vertical'
 wait-log '^Simulation view options: Static1 .*colors thermal, vertical color bar$'
 wait-idle
 screenshot '${MITCAD_TEST_WORK}/simulate-overlays-vertical-bar.png'
+# Dragged, it stays there, and in the view when that becomes smaller.
+mark
+drag-from '^Simulation color bar at ' 250 -60
+wait-log '^Simulation legend dragged to [0-9]+,[0-9]+$'
+capture dragged '^Simulation legend dragged to ([0-9]+,[0-9]+)$'
+expect-log '^Simulation legend at ${dragged:re} '
+wait-idle
+mark
+drag-from '^Simulation color bar at ' 3000 0
+wait-log '^Simulation legend dragged to [0-9]{1,4},[0-9]+$'
+wait-idle
+mark
+window-resize 1100 760
+wait-log '^Simulation legend at [0-9]{1,4},[0-9]+ '
+wait-idle
+capture right '^Simulation color bar at ([0-9]+),'
+expect-less ${right} 1100
+window-resize 1280 800
+wait-idle
 # They move with the shape, and no mark is shown while they do.
 mark
 click-logged '^Panel Results input animate at '
 wait-log '^Simulation animation: Static1 .*, [0-9]+ vertices$'
 sleep 400
 expect-no-log '^Simulation markers: Static1 |^Simulation view options: '
-# Nothing was kept, so Escape leaves no results for Hide Results to take off.
+# Nothing was kept, so Escape leaves no results in the view: the command shows
+# them again.
 key Escape
 wait-log '^Simulation animation: stopped$'
 wait-log '^Simulation results overlay: none$'
 wait-idle
-expect-command-enabled simulate.hide_results false
+expect-command-enabled simulate.hide_results true
+expect-command-tooltip simulate.hide_results '^Show Results'
 
 # 6. The mesh kept in the view, taken off by Hide Results.
 mark
@@ -295,7 +350,66 @@ command simulate.hide_results
 wait-log '^Simulation results overlay: none$'
 wait-idle
 
-# 7. Shaded glyphs, and lines again.
+# 7. A result along an edge of the block, whose second load case pulls twice as
+# hard as the first one presses (mitcad#8145).
+mark
+model-command '{"cmd":"edit_simulation_study","name":"Static1","load_cases":[{"name":"Down","loads":[["Force1",1]]},{"name":"Up","loads":[["Force1",-2]]}]}'
+wait-idle
+mark
+command simulate.solve
+wait-log '^Simulation solved Static1: ' 180
+wait-idle
+mark
+command simulate.results
+wait-log '^Simulation results panel: Static1, solved$'
+wait-idle
+mark
+click-logged '^Panel Results input path at '
+wait-idle
+click-pick 'edge F1[.]b0/E[{](?=[^ ]*F1:side0[|}])(?=[^ ]*F1:top[|}])[^ |]*[|][^ |]*[}] at '
+wait-log '^Panel Results chart path_curve: Distance along the path [(]mm[)] / Von Mises stress [(]MPa[)]: 601 points, x 0 to 100, y [0-9.e-]+ to [0-9.e-]+$'
+wait-log '^Simulation scene: Static1 0 arrows, 0 lines, 1 marks [[]Start[]], path of 601 points$'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-overlays-path.png'
+# Another result, with its sign: the top goes down, and up in the other case.
+mark
+qt-choice input_quantity 'Displacement Z'
+wait-log '^Panel Results chart path_curve: Distance along the path [(]mm[)] / Displacement Z [(]mm[)]: 601 points, x 0 to 100, y -[0-9.e-]+ to '
+wait-idle
+mark
+qt-choice input_load_case 'Up'
+wait-log '^Panel Results chart path_curve: Distance along the path [(]mm[)] / Displacement Z [(]mm[)]: 601 points, x 0 to 100, y .* to [0-9][0-9.e-]*$'
+wait-idle
+button '^OK$'
+wait-log '^Simulation results kept: Simulation results overlay: Static1 Up displacement_z, '
+wait-idle
+# In the report, and there again when Results opens again.
+mark
+command simulate.report
+focus-dialog '^Save Report$'
+qt-choice fileTypeCombo 'PDF document, and each view as PDF and SVG (*.pdf)'
+focus-widget fileNameEdit
+key Ctrl+A
+type '${MITCAD_TEST_WORK}/path.pdf'
+key Return
+focus-main
+wait-log '^Simulation report chart of Static1: Distance along the path [(]mm[)] / Displacement Z [(]mm[)]: 601 points, ' 30
+wait-log '^Simulation report saved: Static1, pdf, 2 picture[(]s[)]$' 30
+wait-idle
+mark
+command simulate.hide_results
+wait-log '^Simulation scene: none$'
+wait-idle
+mark
+command simulate.results
+wait-log '^Simulation scene: Static1 0 arrows, 0 lines, 1 marks [[]Start[]], path of 601 points$'
+wait-log '^Panel Results chart path_curve: .* / Displacement Z [(]mm[)]: 601 points, '
+wait-idle
+key Escape
+wait-log '^Simulation scene: none$'
+wait-idle
+
+# 8. Shaded glyphs, and lines again.
 mark
 command tools.preferences.graphics
 focus-dialog '^(Preferences|Settings)$'
@@ -320,7 +434,7 @@ focus-main
 wait-log '^Simulation glyphs drawn: lines$'
 wait-idle
 
-# 8. The next study starts with this one's body; a Browser row adds another.
+# 9. The next study starts with this one's body; a Browser row adds another.
 mark
 command simulate.new_study
 wait-log '^Command New Study started'

@@ -20,6 +20,7 @@
 #include <QLineF>
 #include <QMouseEvent>
 #include <QPolygonF>
+#include <QScopeGuard>
 #include <QWidget>
 #include <QtLogging>
 
@@ -391,6 +392,12 @@ QString Sketch3dController::fieldLabel(const QString& id) {
   if (id == QStringLiteral("arc_length")) {
     return tr("Arc Length");
   }
+  if (id == QStringLiteral("start_extension")) {
+    return tr("Start Extension");
+  }
+  if (id == QStringLiteral("end_extension")) {
+    return tr("End Extension");
+  }
   if (id == QStringLiteral("diameter")) {
     return tr("Diameter");
   }
@@ -421,7 +428,30 @@ QString Sketch3dController::fieldLabel(const QString& id) {
   if (id == QStringLiteral("distance")) {
     return tr("Distance");
   }
+  // From's offsets from its base point (mitcad#8194).
+  if (id == QStringLiteral("once_x")) {
+    return tr("Offset X");
+  }
+  if (id == QStringLiteral("once_y")) {
+    return tr("Offset Y");
+  }
+  if (id == QStringLiteral("once_z")) {
+    return tr("Offset Z");
+  }
   return id;
+}
+
+QString Sketch3dController::fieldTip(const QString& id) {
+  if (id == QStringLiteral("start_extension")) {
+    return tr("How far the line runs on past its first point; empty, it starts there");
+  }
+  if (id == QStringLiteral("end_extension")) {
+    return tr("How far the line runs on past its second point; empty, it ends there");
+  }
+  if (id.startsWith(QStringLiteral("once_"))) {
+    return tr("How far the next point is from the base point; empty, the pointer places it");
+  }
+  return tr("Type a value or an expression to make it driving; empty, it shows the measurement");
 }
 
 // ---------------------------------------------------------------------------
@@ -439,11 +469,14 @@ void Sketch3dController::startTool(Sketch3dTool tool, const QStringList& curves)
   m_chainPoint.clear();
   m_chainCurve.clear();
   resetInput();
+  m_once = Once(); // mitcad#8194
   m_splineDegreeNote.clear();
   if (tool != Sketch3dTool::Line) {
     m_input.mode = SegmentInput::Mode::Offsets; // Axis and Length is the Line's
   }
   m_pickingNormal = false;
+  m_pickingFaceLimit = false;
+  m_faceLimit.reset();
   m_arcNormal.reset();
   m_arcNormalWhat.clear();
   m_arcNormalWords.clear();
@@ -502,10 +535,13 @@ void Sketch3dController::stopTool() {
   // A Pick Normal under way ends with its tool, or the next 3D sketch
   // would open with its pick filter (mitcad#1835).
   m_pickingNormal = false;
+  m_pickingFaceLimit = false;
+  m_faceLimit.reset();
   m_pending.clear();
   m_chainPoint.clear();
   m_chainCurve.clear();
   resetInput();
+  m_once = Once(); // mitcad#8194
   dropFillet();
   m_filletHover.reset();
   m_filletHoverLine.clear();
@@ -543,6 +579,7 @@ void Sketch3dController::detachFromView() {
   m_chainPoint.clear();
   m_chainCurve.clear();
   m_focusField.clear();
+  m_once = Once(); // mitcad#8194
   m_hoverText.clear();
   m_hoverPoint.clear();
   m_hasPointer = false;
@@ -622,9 +659,23 @@ bool Sketch3dController::cancel() {
     focusView();
     return true;
   }
+  // The Object snap menu's action for the next point (mitcad#8194): the
+  // tool keeps its points.
+  if (dropSnapOnce(QStringLiteral("Esc"))) {
+    updateHover();
+    emit toolStateChanged();
+    return true;
+  }
   if (m_pickingNormal) {
     m_pickingNormal = false;
     toolLog(QStringLiteral("3D sketch Esc: %1 picks no normal").arg(logName(m_tool)));
+    emit toolChanged(); // the pick filter goes back
+    updateHover();
+    return true;
+  }
+  if (m_pickingFaceLimit) {
+    m_pickingFaceLimit = false;
+    toolLog(QStringLiteral("3D sketch Esc: %1 picks no face").arg(logName(m_tool)));
     emit toolChanged(); // the pick filter goes back
     updateHover();
     return true;
@@ -656,8 +707,31 @@ bool Sketch3dController::confirm() {
   if (!toolActive()) {
     return false;
   }
+  const bool extension =
+      m_focusField == QStringLiteral("start_extension") || m_focusField == QStringLiteral("end_extension");
   m_focusField.clear();
   updateHover();
+  if (m_pickingFaceLimit) {
+    return false; // the face is clicked
+  }
+  if (snapOncePicks() ||
+      (snapOnceOffsets() && std::none_of(m_once.offsets.begin(), m_once.offsets.end(),
+                                         [](const TypedValue& value) { return value.edited; }))) {
+    m_host.showHint(toolHint()); // the point is clicked (mitcad#8194)
+    focusView();
+    return true;
+  }
+  if (snapOnceOffsets() && m_hoverAt) {
+    place();
+    return true;
+  }
+  if (extension && !m_input.anyEdited()) {
+    // An extension places no point: Enter takes it, and the line's end is
+    // clicked in the view (mitcad#8106).
+    m_host.showHint(m_problem.isEmpty() ? toolHint() : m_problem);
+    focusView();
+    return true;
+  }
   if (m_tool == Sketch3dTool::Fillet) {
     return confirmFillet(); // the picked corner with its radius
   }
@@ -713,6 +787,7 @@ void Sketch3dController::clearPending() {
   resetInput();
   dropFillet(); // its lines may go with the undo
   dropCut();
+  dropSnapOnce(QStringLiteral("before the undo")); // mitcad#8194
   m_hoverAt.reset();
   emit toolStateChanged();
   updateOverlay();
@@ -1230,12 +1305,16 @@ std::optional<Xyz> Sketch3dController::localDirection(const gp_Vec& design) cons
 
 QStringList Sketch3dController::fieldIds() const {
   const QStringList offsets{QStringLiteral("dx"), QStringLiteral("dy"), QStringLiteral("dz")};
+  if (snapOnceOffsets()) {
+    return {QStringLiteral("once_x"), QStringLiteral("once_y"), QStringLiteral("once_z")}; // mitcad#8194
+  }
   switch (m_tool) {
   case Sketch3dTool::Line:
     if (m_pending.empty() && m_chainPoint.isEmpty()) {
       return {}; // the start is clicked
     }
-    return m_input.mode == SegmentInput::Mode::AxisLength ? QStringList{QStringLiteral("length")} : offsets;
+    return (m_input.mode == SegmentInput::Mode::AxisLength ? QStringList{QStringLiteral("length")} : offsets) +
+           QStringList{QStringLiteral("start_extension"), QStringLiteral("end_extension")};
   case Sketch3dTool::ArcCenter:
     return offsets + QStringList{QStringLiteral("radius"), QStringLiteral("arc_length")};
   case Sketch3dTool::ArcTangent:
@@ -1291,6 +1370,12 @@ const TypedValue& Sketch3dController::field(const QString& id) const {
   if (id == QStringLiteral("length")) {
     return m_input.length;
   }
+  if (id == QStringLiteral("start_extension")) {
+    return m_input.extensions[0];
+  }
+  if (id == QStringLiteral("end_extension")) {
+    return m_input.extensions[1];
+  }
   if (id == QStringLiteral("radius")) {
     return m_radius;
   }
@@ -1317,6 +1402,15 @@ const TypedValue& Sketch3dController::field(const QString& id) const {
   }
   if (id == QStringLiteral("distance")) {
     return m_offsetField;
+  }
+  if (id == QStringLiteral("once_x")) {
+    return m_once.offsets[0];
+  }
+  if (id == QStringLiteral("once_y")) {
+    return m_once.offsets[1];
+  }
+  if (id == QStringLiteral("once_z")) {
+    return m_once.offsets[2];
   }
   return noField();
 }
@@ -1379,6 +1473,10 @@ void Sketch3dController::setField(const QString& id, const QString& text) {
       value.valid = std::isfinite(value.value);
       if (!value.valid) {
         value.problem = tr("not a finite value");
+      } else if (value.value < 0.0 &&
+                 (id == QStringLiteral("start_extension") || id == QStringLiteral("end_extension"))) {
+        value.valid = false;
+        value.problem = tr("an extension is zero or more");
       }
     } catch (const std::exception& e) {
       value.problem = userText(QString::fromUtf8(e.what()));
@@ -1401,8 +1499,15 @@ int Sketch3dController::splineDegree() const {
 }
 
 QString Sketch3dController::measured(const QString& id) const {
+  if (id.startsWith(QStringLiteral("once_"))) {
+    const std::size_t axis = id.endsWith(QLatin1Char('x')) ? 0 : id.endsWith(QLatin1Char('y')) ? 1 : 2;
+    return m_hoverAt ? formatLength(m_once.offset[axis], millimetres(), lengthStyle()) : QString(); // mitcad#8194
+  }
   if (id == QStringLiteral("degree")) {
     return QString::number(splineDegree()); // mitcad#4358
+  }
+  if (id == QStringLiteral("start_extension") || id == QStringLiteral("end_extension")) {
+    return formatLength(0.0, millimetres(), lengthStyle()); // the line ends at the point
   }
   if (m_tool == Sketch3dTool::Fillet) {
     // The radius the pointer drags at the picked corner.
@@ -1568,7 +1673,11 @@ void Sketch3dController::updateHover() {
   // point's snap there fixed the place and the typed offsets gave way to
   // it, a segment of no length. Typed offsets are frame differences from
   // the start on every placement plane (typedEnd).
-  if (!m_pending.empty() || !m_chainPoint.isEmpty()) {
+  // Nor so for a point the Object snap menu's action picks (mitcad#8194),
+  // which is no point of the tool's.
+  const bool picking = snapOncePicks();
+  const bool worksOut = picking || (m_once.first && m_once.action != SnapOnce::Track);
+  if (!worksOut && (!m_pending.empty() || !m_chainPoint.isEmpty())) {
     candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
                                     [&from](const SnapTarget& t) { return snapsOntoStart(t, from.at); }),
                      candidates.end());
@@ -1576,11 +1685,18 @@ void Sketch3dController::updateHover() {
   // A shape's typed size puts its next point (shapeHover). A point, curve,
   // edge or face snap could add a relation at a different position. Keep
   // the guide axes, which can give a direction without adding a relation.
-  if (isShapeTool(m_tool) && shapeSizeTyped()) {
+  if (!worksOut && isShapeTool(m_tool) && shapeSizeTyped()) {
     candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
                                     [](const SnapTarget& t) { return t.kind != SnapKind::Guide; }),
                      candidates.end());
   }
+  if (asksPoint()) {
+    dropUncheckedSnaps(candidates);
+  }
+  if (snapOnceOffsets()) {
+    candidates.clear(); // an offset from the base point, whatever is there
+  }
+  addTrackCandidates(ray, candidates);
   const std::optional<SnapTarget> snap = chooseSnap(candidates, kSnapPixels);
   m_hoverSnap = snap.value_or(SnapTarget());
   std::optional<Xyz> at;
@@ -1589,11 +1705,15 @@ void Sketch3dController::updateHover() {
   } else if (m_placed) {
     at = m_placed;
   }
+  applySnapOnce(ray, at);
+  if (m_hoverSnap.kind == SnapKind::Placed && isShapeTool(m_tool) && shapeSizeTyped()) {
+    m_hoverSnap = SnapTarget(); // the place gives the direction, the typed size how far
+  }
   // Where several curves end at a Tangent Arc's clicked start, it
   // continues the one leaving nearest the pointer's way (mitcad#6010),
   // chosen again as the pointer moves: the preview, the typed sizes and
   // the commit all use m_chainCurve.
-  if (at && m_tool == Sketch3dTool::ArcTangent && !m_chainPoint.isEmpty() && m_chainChoices.size() > 1 &&
+  if (at && !picking && m_tool == Sketch3dTool::ArcTangent && !m_chainPoint.isEmpty() && m_chainChoices.size() > 1 &&
       m_chainChoices.contains(m_chainCurve)) {
     const QString chosen = continuedCurve(m_model, m_chainChoices, m_chainPoint, *at);
     if (!chosen.isEmpty() && chosen != m_chainCurve) {
@@ -1601,7 +1721,7 @@ void Sketch3dController::updateHover() {
       toolLog(QStringLiteral("3D sketch Tangent Arc: continues %1 at %2").arg(m_chainCurve, m_chainPoint));
     }
   }
-  if (at && !m_hoverSnap.fixesPlace()) {
+  if (at && !picking && !m_hoverSnap.fixesPlace()) {
     // The typed values along the manipulator's axes (a rotated plane's
     // too, mitcad#1661).
     if (usesOffsets() && m_input.anyEdited()) {
@@ -1655,8 +1775,8 @@ void Sketch3dController::updateHover() {
     }
   }
   m_hoverAt = at;
-  m_problem = computeProblem();
-  m_viewer.setSketchSnapping(snap.has_value() && snap->kind != SnapKind::Guide);
+  m_problem = picking ? QString() : computeProblem();
+  m_viewer.setSketchSnapping(m_hoverSnap.kind != SnapKind::Free && m_hoverSnap.kind != SnapKind::Guide);
   // The badge says it in words; the log names it with its ids, and the
   // view paints its source (mitcad#1653).
   const QString badge = snapBadge(m_hoverSnap);
@@ -1672,7 +1792,7 @@ void Sketch3dController::updateHover() {
       }
     }
   }
-  paintSnap(snap.has_value() ? m_hoverSnap : SnapTarget());
+  paintSnap(snap.value_or(SnapTarget()));
   if (m_problem != m_loggedProblem) {
     m_loggedProblem = m_problem;
     if (!m_problem.isEmpty()) {
@@ -1787,8 +1907,9 @@ QString Sketch3dController::computeProblem() {
   case Sketch3dTool::PolygonEdge:
   case Sketch3dTool::Text:
     return shapeProblem(at);
-  case Sketch3dTool::Point:
   case Sketch3dTool::Line:
+    return faceLimitProblem(at);
+  case Sketch3dTool::Point:
   case Sketch3dTool::Fillet:
   case Sketch3dTool::Trim:
   case Sketch3dTool::Extend:
@@ -1802,6 +1923,9 @@ QString Sketch3dController::computeProblem() {
 }
 
 QString Sketch3dController::toolHint() const {
+  if (const QString once = snapOnceHint(); !once.isEmpty()) {
+    return once + QLatin1Char(' ') + escHint(); // mitcad#8194
+  }
   QString hint;
   const std::size_t placed = m_pending.size();
   switch (m_tool) {
@@ -1809,6 +1933,10 @@ QString Sketch3dController::toolHint() const {
     hint = tr("Point: click where it goes, or type Delta X, Y and Z from the anchor and press Enter.");
     break;
   case Sketch3dTool::Line:
+    if (m_pickingFaceLimit) {
+      hint = tr("Line: click the face that the line must stay on.");
+      break;
+    }
     hint = placed == 0 && m_chainPoint.isEmpty()
                ? tr("Line: click its start. A point of the sketch, the origin, a vertex or an edge snaps.")
                : tr("Line: click its end, or type the values and press Enter. A double-click ends the chain.");
@@ -1905,8 +2033,14 @@ QString Sketch3dController::escHint() const {
   // What each Esc before the last one takes back, in cancel()'s order (a
   // handle's drag is left out: it ends with the pointer's release).
   QStringList steps;
+  if (m_once.action != SnapOnce::Off) {
+    steps << tr("drops the one-time snap"); // mitcad#8194
+  }
   if (m_pickingNormal) {
     steps << tr("stops picking the normal");
+  }
+  if (m_pickingFaceLimit) {
+    steps << tr("stops picking the face");
   }
   if (m_tool == Sketch3dTool::Fillet) {
     if (m_filletCorner) {
@@ -1951,6 +2085,10 @@ void Sketch3dController::place() {
     pickNormal(); // the click picks the arc's normal, it places nothing
     return;
   }
+  if (m_pickingFaceLimit) {
+    pickFaceLimit(); // the click picks the face, it places nothing
+    return;
+  }
   if (m_tool == Sketch3dTool::Fillet) {
     filletRelease(true); // a corner or a line, no point
     return;
@@ -1967,6 +2105,9 @@ void Sketch3dController::place() {
                 .arg(m_unstable ? QStringLiteral("unstable") : QStringLiteral("no ray")));
     return;
   }
+  if (takeSnapOncePick()) {
+    return; // the first point of the menu's action (mitcad#8194)
+  }
   if (!m_problem.isEmpty()) {
     m_host.showError(m_problem);
     // With where it would go and the snap, for agents and the log.
@@ -1976,6 +2117,16 @@ void Sketch3dController::place() {
                      placementText(m_place), snap.isEmpty() ? QStringLiteral("none") : snap));
     return;
   }
+  // The Object snap menu's action ends with the point the tool takes, by
+  // whichever way below (mitcad#8194).
+  const bool once = m_once.action != SnapOnce::Off;
+  const OnceProgress before =
+      once ? OnceProgress{m_pending.size(), m_chainPoint, undoDepth()} : OnceProgress();
+  const auto settle = qScopeGuard([this, once, &before] {
+    if (once) {
+      settleSnapOnce(before);
+    }
+  });
   PlacedPoint point;
   point.at = *m_hoverAt;
   point.snap = m_hoverSnap;
@@ -2057,8 +2208,10 @@ void Sketch3dController::place() {
     break;
   case Sketch3dTool::SplineFit:
   case Sketch3dTool::SplineControl:
+    // A place worked out from picks lies away from the pointer (W-996).
     if (m_tool == Sketch3dTool::SplineFit && m_pending.size() >= 3 &&
-        QLineF(onScreen(m_pending.front().at), m_pointer).length() <= kSnapPixels) {
+        QLineF(onScreen(m_pending.front().at), point.snap.kind == SnapKind::Placed ? onScreen(point.at) : m_pointer)
+                .length() <= kSnapPixels) {
       commitSpline(true); // a click on its first point closes it
       return;
     }
@@ -2205,9 +2358,15 @@ void Sketch3dController::commitLine(const PlacedPoint& start, const PlacedPoint&
   if (!commitSteps(
           cmd,
           [&](const QJsonObject& made) {
-            return followUps(m_uid, {start, end},
-                             {made.value(QStringLiteral("start")).toString(), made.value(QStringLiteral("end")).toString()},
-                             QString(), false);
+            // The points placed: the line's ends, or points on it where it
+            // runs on past them (mitcad#8106).
+            const QJsonArray through = made.value(QStringLiteral("through")).toArray();
+            const QStringList placed =
+                through.size() == 2
+                    ? QStringList{through.at(0).toString(), through.at(1).toString()}
+                    : QStringList{made.value(QStringLiteral("start")).toString(),
+                                  made.value(QStringLiteral("end")).toString()};
+            return followUps(m_uid, {start, end}, placed, QString(), false);
           },
           QStringLiteral("Add Line in %1").arg(m_model.name), &result)) {
     return;
@@ -2219,6 +2378,12 @@ void Sketch3dController::commitLine(const PlacedPoint& start, const PlacedPoint&
   // The next segment starts at this end, shared.
   m_pending.clear();
   m_chainPoint = endId;
+  if (const QJsonArray through = result.value(QStringLiteral("through")).toArray(); !through.isEmpty()) {
+    // An extended line ends the chain: its end is past the point clicked.
+    m_chainPoint.clear();
+    toolLog(QStringLiteral("3D sketch Line: runs on past %1 and %2; chain ended")
+                .arg(through.first().toString(), through.last().toString()));
+  }
   if (m_tool == Sketch3dTool::ArcTangent) {
     // The line a Tangent Arc drew first: the arc continues it (mitcad#7918).
     m_chainCurve = madeId(result);
@@ -2496,6 +2661,10 @@ bool Sketch3dController::toolMouse(QEvent* event) {
       return false;
     }
     m_leftPressed = false;
+    // Nor the second point of the Object snap menu's action (mitcad#8194).
+    if (m_once.action != SnapOnce::Off) {
+      return true;
+    }
     // The first click placed the point; the double-click ends the chain or
     // the spline.
     if (isSpline(m_tool)) {
@@ -2592,6 +2761,7 @@ Sketch3dPreview Sketch3dController::preview(const Sketch3dPane* pane) const {
   if (!m_chainPoint.isEmpty()) {
     out.placed.push_back(from.at);
   }
+  addSnapOncePreview(out); // mitcad#8194
   out.hover = m_hoverAt;
   out.snapped = m_hoverSnap.kind != SnapKind::Free && m_hoverSnap.kind != SnapKind::Guide;
   out.badge = snapBadge(m_hoverSnap);
@@ -2613,7 +2783,8 @@ Sketch3dPreview Sketch3dController::preview(const Sketch3dPane* pane) const {
   switch (m_tool) {
   case Sketch3dTool::Line:
     if (!m_pending.empty() || !m_chainPoint.isEmpty()) {
-      path({from.at, at}, draw);
+      const std::array<Xyz, 2> ends = extendedLine(from.at, at, m_input);
+      path({ends[0], ends[1]}, draw);
     }
     break;
   case Sketch3dTool::ArcThreePoint:

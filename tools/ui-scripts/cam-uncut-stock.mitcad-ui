@@ -24,6 +24,9 @@
 #      background), the uncut stock set aside; closing Simulate brings it
 #      back as before.
 #   4. The block picked through its stock.
+#   5. Setup 1's stock changed to Fixed size and to a Round bar (GitHub
+#      #2061): the fields filled, for each Axis too, and the model's stock
+#      as they say; the bar drawn, and the fields on Edit.
 #
 # The model points (mm): over the box alone (20,35,15), beside it on the
 # screen (47.5,62.5,15); over the tube alone, through its bore below the
@@ -249,4 +252,53 @@ idle-pick-places
 wait-log '^Pick face F1[.]b0/F1:top at ' 20
 click-pick 'face F1[.]b0/F1:top at '
 wait-log '^Selected: 1 [a-z]+ .*F1[.]b0'
+# 5. Fixed size, then Round bar (GitHub #2061), on Setup 1. The work zero is
+#    at the stock's top corner, so its line tells which sizes the model has
+#    got, not only which ones the fields show. Fixed size starts as the box
+#    round the block, and the work zero stays. Round bar starts as the
+#    smallest bar that holds the block (40 x 30 x 10) lying along X, and
+#    another Axis fills it again, along Y and upright; kept, it is drawn as a
+#    bar in place of the box, and the setup's panel has it again.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1 at '
+wait-log '^Editing CAM setup Setup 1 with New Setup'
+wait-log '^CAM work zeros: .*Setup 1 at \(-10, -10, 15\)$' 10
+wait-idle
+mark
+qt-choice input_stock 'Fixed size'
+wait-log '^CAM fixed stock from around the bodies: 60 mm x 50 mm x 20 mm$' 10
+wait-idle
+expect-input-text stock_top_offset '^5 mm$'
+expect-no-log '^CAM work zeros: '
+mark
+qt-choice input_stock 'Round bar'
+wait-log '^CAM round bar stock from the bodies: 31[.]63 mm x 40 mm along x, top offset 10[.]815 mm$' 10
+wait-log '^CAM work zeros: .*Setup 1 at \(0, -0[.]815, 20[.]815\)$' 10
+wait-idle
+expect-input-text bar_diameter '^31[.]63 mm$'
+expect-input-text bar_length '^40 mm$'
+expect-input-text bar_top_offset '^10[.]815 mm$'
+qt-choice input_bar_axis 'Along Y'
+wait-log '^CAM round bar stock from the bodies: 41[.]24 mm x 30 mm along y, top offset 15[.]62 mm$' 10
+wait-log '^CAM work zeros: .*Setup 1 at \(-0[.]62, 0, 25[.]62\)$' 10
+wait-idle
+qt-choice input_bar_axis 'Along Z (upright)'
+wait-log '^CAM round bar stock from the bodies: 50 mm x 10 mm along z, top offset 0 mm$' 10
+wait-log '^CAM work zeros: .*Setup 1 at \(-5, -10, 10\)$' 10
+wait-idle
+mark
+key Return
+wait-log '^CAM uncut stock: 2 setup\(s\): bar, tube; 910 vertices, 896 triangles, 384 edge\(s\)$' 30
+wait-idle
+expect-model-text '{"query":"cam_setups"}' 'setups.0.stock.kind' '^round$'
+expect-model-text '{"query":"cam_setups"}' 'setups.0.stock.axis' '^z$'
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1 at '
+wait-log '^Editing CAM setup Setup 1 with New Setup'
+wait-idle
+expect-choice-text stock '^Round bar$'
+expect-choice-text bar_axis '^Along Z [(]upright[)]$'
+expect-input-text bar_diameter '^50 mm$'
+key Escape
+wait-log '^Command New Setup cancelled'
 expect-never 'TestDriver: FAIL|CAM operation refused|CAM setup refused|OCCT view event failed'

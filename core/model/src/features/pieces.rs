@@ -48,6 +48,9 @@
 //! removed, a kept side changed) or a remembered centre on the plane keep
 //! the matching above.
 //!
+//! A split surface body's pieces (Split Body's, mitcad#8127) are remembered
+//! and matched by their areas and centres of area in place of volumes.
+//!
 //! A body left whole that never was in pieces is not remembered, and
 //! pieces the kernel cannot measure come in geometric order. What a
 //! feature remembers is an input of its evaluation, as a parameter is
@@ -63,6 +66,7 @@ use serde::{Deserialize, Serialize};
 use mitcad_vec3::distance;
 
 use super::{EvalContext, is_false};
+use crate::exchange::BodyKind;
 use crate::fingerprint::Fingerprint;
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{BoundingBox, Kernel};
@@ -73,8 +77,11 @@ use crate::recompute::Read;
 #[serde(deny_unknown_fields)]
 pub struct PieceMark {
     pub body: BodyUid,
-    /// Its volume (mm³).
+    /// Its volume (mm³); 0 of a sheet.
     pub volume: f64,
+    /// The area (mm²) of a sheet, which has no volume (mitcad#8127).
+    #[serde(default, skip_serializing_if = "is_solid")]
+    pub area: f64,
     /// Its centre of mass (mm), in its component's coordinates.
     pub centre: [f64; 3],
     /// The last evaluation made no such piece.
@@ -100,6 +107,11 @@ pub struct PieceGroup {
 
 fn is_zero(value: &u32) -> bool {
     *value == 0
+}
+
+/// Whether a piece with this area as a sheet is a solid: it has none.
+fn is_solid(area: &f64) -> bool {
+    *area == 0.0
 }
 
 /// What every feature remembers, by feature.
@@ -179,25 +191,37 @@ pub(crate) fn fingerprint(groups: Option<&Arc<Vec<PieceGroup>>>) -> u128 {
                 .f64(piece.centre[1])
                 .f64(piece.centre[2])
                 .bool(piece.gone);
+            if !is_solid(&piece.area) {
+                fingerprint.f64(piece.area);
+            }
         }
     }
     fingerprint.finish()
 }
 
-/// A piece measured: volume, centre of mass and bounding box.
+/// A piece measured: volume or area, centre of mass and bounding box.
 struct Measured {
     volume: f64,
+    /// Of a sheet, whose volume is 0.
+    area: f64,
     centre: [f64; 3],
     bounds: BoundingBox,
 }
 
+/// (A sheet by its area, its volume 0, mitcad#8127.)
 fn measure<K: Kernel>(kernel: &K, shape: &K::Shape) -> Option<Measured> {
     let mass = kernel.mass_properties(shape).ok()?;
     let bounds = kernel.bounding_box(shape).ok()??;
-    let volume = mass.volume.abs();
-    (volume.is_finite() && volume > 0.0 && mass.center.iter().all(|c| c.is_finite())).then_some(
+    let (volume, area) = if matches!(kernel.body_kind(shape), Ok(BodyKind::Sheet)) {
+        (0.0, mass.area.abs())
+    } else {
+        (mass.volume.abs(), 0.0)
+    };
+    let amount = volume + area;
+    (amount.is_finite() && amount > 0.0 && mass.center.iter().all(|c| c.is_finite())).then_some(
         Measured {
             volume,
+            area,
             centre: mass.center,
             bounds,
         },
@@ -430,9 +454,24 @@ impl<K: Kernel> EvalContext<'_, K> {
             .map(|m| m.bounds)
             .reduce(|a, b| a.union(&b))
             .map_or(0.0, |b| distance(b.min, b.max));
-        let marks: &[PieceMark] = remembered.as_ref().map_or(&[], |g| &g.pieces);
+        // A sheet's pieces are compared by their areas, a solid's by their
+        // volumes, never one with the other (mitcad#8127).
+        let sheets = measured.iter().all(|m| m.area > 0.0);
+        let amount_of = |volume: f64, area: f64| if sheets { area } else { volume };
+        let remembered_marks: &[PieceMark] = remembered.as_ref().map_or(&[], |g| &g.pieces);
+        let compared: Vec<PieceMark> = remembered_marks
+            .iter()
+            .map(|m| PieceMark {
+                volume: amount_of(m.volume, m.area),
+                ..m.clone()
+            })
+            .collect();
+        let marks = &compared[..];
         let scale = remembered.as_ref().map_or(size, |g| g.size.max(size));
-        let found: Vec<(f64, [f64; 3])> = measured.iter().map(|m| (m.volume, m.centre)).collect();
+        let found: Vec<(f64, [f64; 3])> = measured
+            .iter()
+            .map(|m| (amount_of(m.volume, m.area), m.centre))
+            .collect();
         let mut taken = matches(marks, &found, scale);
         // A split by a single plane: each piece alone on its side continues
         // the remembered piece on that side (mitcad#3846).
@@ -473,15 +512,22 @@ impl<K: Kernel> EvalContext<'_, K> {
             if let Some(mark) = own {
                 let name = self.feature_name(self.uid);
                 let piece = &measured[taken];
+                let before = amount(mark.volume);
+                let after = amount(amount_of(piece.volume, piece.area));
+                let moved = amount(distance(mark.centre, piece.centre));
                 self.pieces.changed.push((
                     body,
-                    format!(
-                        "body {body} is now another piece of what {name} split it into \
-                         (volume {} → {} mm³, center moved {} mm)",
-                        amount(mark.volume),
-                        amount(piece.volume),
-                        amount(distance(mark.centre, piece.centre)),
-                    ),
+                    if sheets {
+                        format!(
+                            "body {body} is now another piece of what {name} split it into \
+                             (area {before} → {after} mm², center moved {moved} mm)"
+                        )
+                    } else {
+                        format!(
+                            "body {body} is now another piece of what {name} split it into \
+                             (volume {before} → {after} mm³, center moved {moved} mm)"
+                        )
+                    },
                 ));
             }
         }
@@ -497,12 +543,13 @@ impl<K: Kernel> EvalContext<'_, K> {
             .map(|(id, m)| PieceMark {
                 body: *id,
                 volume: m.volume,
+                area: m.area,
                 centre: m.centre,
                 gone: false,
             })
             .collect();
         kept.extend(
-            marks
+            remembered_marks
                 .iter()
                 .filter(|m| !ids.contains(&m.body))
                 .map(|m| PieceMark {
@@ -604,6 +651,7 @@ mod tests {
         PieceMark {
             body: BodyUid::new(FeatureUid(7), index),
             volume,
+            area: 0.0,
             centre,
             gone: false,
         }
@@ -654,6 +702,7 @@ mod tests {
                 BodyUid::new(FeatureUid(3), index)
             },
             volume,
+            area: 0.0,
             centre: [0.0, 0.0, z],
             gone,
         }

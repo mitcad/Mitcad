@@ -14,11 +14,13 @@
 //! parts.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::f64::consts::FRAC_PI_2;
 
 use serde::Deserialize;
 
 use crate::BuildRole;
 use crate::conditions::{Box3, box_placed, overlap};
+use crate::junctions::{Junction, JunctionSide};
 use crate::place::{add_feature, refuse};
 use crate::prelude::*;
 use mitcad_model::expr::Unit;
@@ -112,6 +114,12 @@ pub trait FrameWeldsBuild<K: Kernel> {
 
     /// Welds a frame (`build_weld_frame`), one undo step.
     fn build_weld_frame(&mut self, input: &FrameWeldInput) -> Result<FrameWeldsMade, ModelError>;
+
+    /// Where a frame's plates meet the members they are welded to, as joints
+    /// of the kind `plate` (of `only` when given); a bolted plate's joint
+    /// with what it is bolted to is none. `build_junctions` has profiles
+    /// alone, which connectors join.
+    fn plate_joints(&self, only: Option<&[ComponentUid]>) -> Vec<Junction>;
 }
 
 /// A component of the frame as the welds see it.
@@ -288,6 +296,73 @@ impl<K: Kernel> FrameWeldsCrateOps<K> for Document<K> {
 }
 
 impl<K: Kernel> FrameWeldsBuild<K> for Document<K> {
+    fn plate_joints(&self, only: Option<&[ComponentUid]>) -> Vec<Junction> {
+        let plates = self.frame_plates();
+        let bolted = bolted_pairs(&plates, &|c| self.frame_plate_lead(c));
+        let active = self.host_placement();
+        let side = |component: ComponentUid, at: &str| -> Option<JunctionSide> {
+            let occurrence = self.placed_in_host(component)?;
+            Some(JunctionSide {
+                component,
+                frame: active.after(&self.path_transform(&occurrence)),
+                occurrence,
+                at: at.to_owned(),
+            })
+        };
+        let mut out = Vec::new();
+        for plate in &plates {
+            let lead = self.frame_plate_lead(plate.component);
+            // The second of two end plates that face each other.
+            let second = plates
+                .iter()
+                .filter(|p| {
+                    p.component > plate.component && self.frame_plate_lead(p.component) == lead
+                })
+                .map(|p| (p.component, "plate"));
+            let met = std::iter::once(plate.member)
+                .chain(plate.other)
+                .map(|m| (m, "member"))
+                .chain(second);
+            for (other, at) in met {
+                let pair = (plate.component.min(other), plate.component.max(other));
+                if bolted.contains(&pair)
+                    || only.is_some_and(|only| {
+                        !only.contains(&plate.component) && !only.contains(&other)
+                    })
+                {
+                    continue;
+                }
+                let (Some(p), Some(q)) = (self.weld_piece(plate.component), self.weld_piece(other))
+                else {
+                    continue;
+                };
+                if !overlap(&p.shell, &q.shell) {
+                    continue;
+                }
+                let (Some(p), Some(q)) = (side(plate.component, "plate"), side(other, at)) else {
+                    continue;
+                };
+                // The member's end stands on a base or an end plate; a splice
+                // plate and a gusset stand on the members.
+                let on_end = matches!(plate.def.kind, PlateKind::Base | PlateKind::End)
+                    && other == plate.member;
+                let (a, b) = if on_end { (q, p) } else { (p, q) };
+                out.push(Junction {
+                    id: format!("{}:{}|{}:{}", a.component, a.at, b.component, b.at),
+                    kind: "plate",
+                    a,
+                    b,
+                    angle: FRAC_PI_2,
+                    systems: [None, None],
+                    space: [0.0; 3],
+                    connectors: Vec::new(),
+                    b_axis: [0.0, 0.0, 1.0],
+                });
+            }
+        }
+        out
+    }
+
     fn plan_frame_welds(&self, input: &FrameWeldInput) -> Result<FrameWeldPlan, ModelError> {
         if input.members.is_empty() {
             return Err(refuse("pick a frame, or its members"));
@@ -496,6 +571,13 @@ impl<K: Kernel> FrameWeldsBuild<K> for Document<K> {
                     root_gap: None,
                     root_gap1: None,
                     root_gap2: None,
+                    bevel_height: None,
+                    gap_height: None,
+                    gap_depth: None,
+                    fill_gap: true,
+                    contour: None,
+                    contour_height: None,
+                    cap_overlap: None,
                     length: input.length.clone(),
                     pitch: input.pitch.clone(),
                     side: WeldSides::Arrow,

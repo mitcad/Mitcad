@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The frame of the Trim/Extend UI test (mitcad#8196; tools/ui-build-trim-test.sh): Sketch1 (F1) the section of a square tube 40 x 40 x 3, Sketch2 (F2) the lines in space. A beam along X, x 0 to 600, its top side at z = 20; an upright over x = 100 from z = 60 to 300, 40 mm short of the beam; a brace from the beam's axis at (250, 0, 0) at 45 degrees up to (450, 0, 200), into the beam. All geometry is synthetic."},
+  {"cmd": "add_feature", "name": "Sketch1", "def": {"type": "sketch", "plane": "xy", "entities": [
+    {"id": "p1", "type": "point", "at": [-20, -20]}, {"id": "p2", "type": "point", "at": [20, -20]},
+    {"id": "p3", "type": "point", "at": [20, 20]}, {"id": "p4", "type": "point", "at": [-20, 20]},
+    {"id": "c5", "type": "line", "start": "p1", "end": "p2"}, {"id": "c6", "type": "line", "start": "p2", "end": "p3"},
+    {"id": "c7", "type": "line", "start": "p3", "end": "p4"}, {"id": "c8", "type": "line", "start": "p4", "end": "p1"},
+    {"id": "p9", "type": "point", "at": [-17, -17]}, {"id": "p10", "type": "point", "at": [17, -17]},
+    {"id": "p11", "type": "point", "at": [17, 17]}, {"id": "p12", "type": "point", "at": [-17, 17]},
+    {"id": "c13", "type": "line", "start": "p9", "end": "p10"}, {"id": "c14", "type": "line", "start": "p10", "end": "p11"},
+    {"id": "c15", "type": "line", "start": "p11", "end": "p12"}, {"id": "c16", "type": "line", "start": "p12", "end": "p9"}]}},
+  {"expect": {"feature": "F1", "status": "ok"}},
+  {"cmd": "sketch3d.create"},
+  {"cmd": "sketch3d.add_line", "sketch": "F2", "start": [0, 0, 0], "end": [600, 0, 0]},
+  {"cmd": "sketch3d.add_line", "sketch": "F2", "start": [100, 0, 60], "end": [100, 0, 300]},
+  {"cmd": "sketch3d.add_line", "sketch": "F2", "start": [250, 0, 0], "end": [450, 0, 200]},
+  {"cmd": "build_place", "part": {"section": {"sketch": "F1", "region": "r{c5[c8,c6],c6[c5,c7],c7[c6,c8],c8[c7,c5]}"}},
+   "lines": {"curves": [{"sketch": "F2"}], "corners": "none"}},
+  {"expect": {"instances": 3}}
+]

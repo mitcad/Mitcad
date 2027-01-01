@@ -291,7 +291,8 @@ with an embedded XPC service and leased IOSurfaces instead; see
   render's batch mode is another way to run it, with its own events
   ([Final render](#final-render)). Commands: `device` (the first
   command, which the application sends once it has read `hello`: the
-  render device, `{"id": "auto" | "cpu" | <a device's id>}`; the renderer
+  render device, `{"id": "auto" | "cpu" | <a device's id>}`, and
+  `skip_gpu_types`, those whose driver did not answer before; the renderer
   starts then, on `auto` when the first command is another one;
   [Devices](#devices)), `memory`
   (the new frame memory's id; on Windows also its name), `scene` (a scene
@@ -307,7 +308,7 @@ with an embedded XPC service and leased IOSurfaces instead; see
   [Far from the origin](#far-from-the-origin)), `samples`
   (`count`, and `previews`: sample counts of full-resolution previews,
   [Previews](#previews)), `stop`. Events: `ready` (renderer, `device`
-  and the `devices` found), `device` (the CPU took over: the device now
+  and the `devices` and `gpu_types` found), `device` (the CPU took over: the device now
   and the `message` why),
   `scene` (what a scene update changed), `frame` (memory id, slot, view
   sequence, size, samples, `denoised`; whether it has the ground's
@@ -655,8 +656,10 @@ no per-object colour mask, and an object blended with an alpha of 0
 it on Mesa. The image's texture is new for each frame (OCCT does not
 upload a new revision of an aspect's texture again) and repeats (with
 clamping OCCT sampled only its corner). A see-through body (opacity
-below 1) hides what is behind it like an opaque one, as in the shaded
-view, which draws appearances opaque.
+below 1) hides what is behind it like an opaque one: while the mode is on,
+the shaded view draws the clear appearances opaque, which it else draws
+see-through (mitcad#8199, `app/command-notes/clear-appearances.md`), as a
+see-through body writes no depth.
 
 ## Previews
 
@@ -736,8 +739,9 @@ metalness and an occlusion map (mitcad#313, reference/app-and-agents.md "Texture
 sets"); single faces can have appearances of their own, which override
 the body's (mitcad#53). The rendered view, Render Image and `mitcad-cli
 render` use all of it (mitcad#314), the shaded view the base colours of
-the body and of its faces and their textures' base colour images
-(mitcad#2186, "Textures in the shaded view" below).
+the body and of its faces, their textures' base colour images
+(mitcad#2186, "Textures in the shaded view" below) and their opacity and
+transmission (mitcad#8199, `app/command-notes/clear-appearances.md`).
 
 - **Application:** `MainWindow::modelBodies` gives each shown body its
   appearance from the `appearances` query (`BodyDisplay::appearance`); a
@@ -863,6 +867,17 @@ the body and of its faces and their textures' base colour images
   group's lies along the grain, so occurrences of one mesh in a grain
   look are not instanced; other looks share their Cycles meshes as
   before.
+- **Around an axis** (mitcad#8222, `MaterialData::textureRings`,
+  reference/app-and-agents.md "Built-in metal finishes"): the turned
+  metals' marks round the body's grain direction, else its Z. The rule is
+  `app/render/RingProjection.hpp`, the model's `appearance::ring_faces`
+  followed exactly. Circles cannot be read in a straight line across an
+  end face's large triangles, so `ringMeshOf` splits the triangles of such
+  faces where they need it, in the worker (`geometryOf`), the shaded view
+  (`TexturedBody::ringTriangles`) and the web export. The coordinates and
+  directions go into the same three attributes as the grain's and through
+  the same nodes. There is no offset, so occurrences still share a mesh;
+  `lookKey` adds the body's direction.
 - **Textures in the shaded view** (mitcad#2186,
   `app/view/TexturedBody.hpp`): a body whose appearance or a face's has a
   texture with a found base colour image (not by the mesh's own texture
@@ -1070,6 +1085,9 @@ the body and of its faces and their textures' base colour images
   values for the same keys, far apart for two boards side by side, shift
   every coordinate of a mesh by the same amount without changing its
   directions, and give a body along the grain a look key of its own.
+- `app.unit` `ringProjectionTests` (`app/tests/ring_projection.cpp`,
+  mitcad#8222): marks round the given direction or Z on a cylinder's side,
+  circles on its end, a mesh's split faces, and the look keys.
 
 Decisions and limits:
 
@@ -1209,8 +1227,8 @@ application, which applies them when it shows a frame.
 - **Film** (`render::displayImage`, `RenderImage.cpp`): the exposure scales
   the light by 2^EV; the view transform maps it per pixel, on its colour
   without the premultiplied alpha, so shadows over the background stay as
-  they are: `standard` clips at 1; `filmic` is the filmic curve of John
-  Hable's GDC 2010 talk per channel (white at 20, an exposure bias of 3.2
+  they are: `standard` clips at 1; `filmic` is John Hable's filmic curve
+  (2010), a toe and a shoulder, per channel (white at 20, an exposure bias of 3.2
   that keeps mid grey 0.18 at 0.175; light above 6.25 is white);
   `neutral` is the Khronos PBR Neutral tone mapper (colours up to 0.76
   keep their values apart from a small offset in the darks; brighter ones
@@ -1565,9 +1583,10 @@ device renders on the CPU, as before.
   on it. Cycles loads the GPU drivers at run time (`libcuda.so.1` through
   cuew, HIP through hipew), so a GPU build starts on a machine without a
   GPU or its driver and lists the CPU only. `mitcad-render
-  --list-devices` prints them as JSON; `ready` lists them too.
-- **The build's GPU types** (mitcad#5527, `cyclesGpuTypes`,
-  `CyclesRenderer.cpp`): `--list-devices` also prints `gpu_types`, the GPU
+  --list-devices` prints them as JSON; `ready` lists them too (for a
+  render on the CPU, the CPU only).
+- **The build's GPU types** (mitcad#5527, `cyclesGpuTypes` and
+  `cyclesGpuType`, `CyclesRenderer.cpp`): `--list-devices` also prints `gpu_types`, the GPU
   types this build of Cycles was compiled with (its `WITH_*` device
   definitions: the prefix's `MITCAD_CYCLES_DEVICES` without the CPU) in
   the automatic choice's order, `[{"type":"CUDA","missing":"driver"}]`.
@@ -1614,6 +1633,40 @@ device renders on the CPU, as before.
   **GPU where available** names the device in use once the worker is
   ready (`RenderClient::deviceChoiceText`, updated by `ready` and a
   `device` event).
+- **A driver that crashes or hangs while it lists its devices**
+  (mitcad#8167, `app/render/DeviceProbe.cpp`; Linux and Windows): Cycles
+  initialises a GPU type's runtime to find its devices, and code of the
+  installed driver runs then, which can end the process (a report: the
+  Level Zero loader of an Intel driver beside an NVIDIA GPU). So the worker
+  never lists GPUs itself. `listDevices` starts one child of its own
+  executable per GPU type of the build, all at once
+  (`mitcad-render --probe-gpu-type ONEAPI`), and reads the type's devices
+  and its `missing` from a line of JSON. A child that crashes, or has not
+  answered after 15 s, costs only its own type, which is skipped: `missing`
+  is then `crashed`, `timeout` or `probe` (the child did not start). The
+  child installs no crash handler and leaves no core dump, so that MitCad
+  does not offer a report for it, and it ends itself after 20 s when its
+  worker is gone.
+  The worker then initialises only the runtime of the device it renders on
+  (`cyclesDevices` and `findCyclesDevice` pass Cycles the mask of that
+  type), and for the choice `cpu`, also after `restartsOnCpu`, none:
+  `devicesFor` starts no child then, and `ready` lists the CPU only. Open
+  Image Denoise looks for devices through the same runtimes, so its modules
+  of the other types are switched off in the worker and the children with
+  its variables `OIDN_DEVICE_CUDA`, `OIDN_DEVICE_HIP` and
+  `OIDN_DEVICE_SYCL` (`keepDenoisers`).
+  `--list-devices` and `ready` give the skipped types in `gpu_types`.
+  Preferences' note says "Intel oneAPI GPUs were skipped: their driver
+  stopped while MitCad looked for devices.", also beside a listed GPU
+  (`RenderDeviceList::skippedReason`); `mitcad-cli render --list-devices`
+  warns with the same words; Send Feedback's `Rendered view:` line has
+  `ONEAPI (skipped: its driver stopped while MitCad looked for devices)`,
+  and a crash report what the last worker of the run skipped. Every start
+  of a worker looks again, so an updated driver is found at once; only a
+  type that did not answer is not waited for again in the same run of the
+  application (`skip_gpu_types` in the `device` command and in a final
+  render's job, `unansweredGpuTypes`). On macOS Metal is listed in the
+  worker, as before.
 - **The choice** (`chooseDevice`, `RenderDevices.cpp`): `auto` (the
   default) is the first GPU of CUDA, HIP, Metal and oneAPI, else
   the CPU; `cpu` the CPU; else a device's id, or a type (`cuda`). A
@@ -1633,8 +1686,8 @@ device renders on the CPU, as before.
   which worker that is ([Building an OptiX worker
   yourself](#building-an-optix-worker-yourself)). A note under the two
   (`renderUseNote`, mitcad#6956) says that they are for the Rendered view
-  and Render Image, not for the shaded 3D view, Section Analysis or
-  sketches; logged as `Preferences: render settings note "…"`.
+  and Render Image only; Render worker's tooltip names what never uses it
+  (the shaded 3D view, Section Analysis, sketches). Logged as `Preferences: render settings note "…"`.
 - **Fallback** (`makeDeviceRenderer`, `RenderDevices.cpp`): a renderer on
   the chosen device that hands over to the CPU when the device cannot
   start (its driver or kernels are missing, it is not there) or fails
@@ -3534,6 +3587,7 @@ about 3 s.
 | `MITCAD_RENDER_PREVIEWS` | Sample counts of full-resolution denoised previews, e.g. `4,16` (default none; [Previews](#previews)). |
 | `MITCAD_RENDER_TEST_SCENE=1` | The rendered view shows the fixed test scene instead of the document. |
 | `MITCAD_RENDER_TEST_DEVICE_FAILURE` | The worker's first render device fails with this message after its first frame (tests of the CPU's fallback, mitcad#50). |
+| `MITCAD_RENDER_TEST_GPU_LISTING` | `<type>:crash` or `<type>:hang`, e.g. `ONEAPI:crash`: listing that GPU type's devices crashes or hangs in whichever process does it, also in a build without the type (tests, mitcad#8167; not on macOS). |
 | `MITCAD_RENDER_TEST_DENOISER` | Test-only OIDN selection: `cpu` or `metal`, independently of the render device. Automatic selection remains the product behaviour. |
 | `MITCAD_RENDER_TEST_COMPARE_DENOISER` | Test-only OIDN selection for the second run of the worker's `--compare` benchmark. |
 | `MITCAD_RENDER_TEST_DENOISER_FAILURE` | Inject a denoiser error after its first successful denoise; the CPU retry ignores this hook and any Metal override. |

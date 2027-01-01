@@ -68,6 +68,7 @@
 #include <HLRBRep_PolyAlgo.hxx>
 #include <HLRBRep_PolyHLRToShape.hxx>
 #include <HLRBRep_ShapeBounds.hxx>
+#include <IMeshTools_Parameters.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_IndexedMap.hxx>
@@ -100,9 +101,12 @@
 #include "drawing_outline.hpp"
 #include "drawing_section_path.hpp"
 #include "hlr_short_parts.hpp"
+#include "mesh_shadow.hpp"
 #include "mitcad/geometry/trimmed_box.hpp"
 #include "mitcad/geometry/smooth_seams.hpp"
 #include "proximity.hpp"
+#include "mitcad/geometry/cancel.hpp"
+#include "thread_break.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry {
@@ -180,14 +184,21 @@ using Clock = std::chrono::steady_clock;
 // view of hundreds of parts boxed or meshed one part after another took
 // seconds on one core); once all have run, the first failure in the order
 // of k is thrown as it was, so that a projection falls back as it did
-// when its parts were taken in turn. Each job works on parts of its own.
+// when its parts were taken in turn. Each job works on parts of its own, and
+// asks for the caller's cancel request (mitcad#8169).
 template <class Job> void for_each_part(std::size_t count, const Job& job) {
   std::vector<std::exception_ptr> errors(count);
+  const CancelSource* const source = cancel_source();
   OSD_Parallel::For(
       0, static_cast<int>(count),
       [&](int i) {
         const auto k = static_cast<std::size_t>(i);
         try {
+          std::optional<CancelScope> scope;
+          if (source != nullptr) {
+            scope.emplace(*source);
+          }
+          throw_if_cancelled();
           job(k);
         } catch (...) {
           errors[k] = std::current_exception();
@@ -1417,6 +1428,7 @@ Overlaps overlapping_edges(const std::vector<TopoDS_Shape>& parts, const ViewFra
   // Swept along the view's x: only lines whose boxes overlap are compared.
   std::sort(all.begin(), all.end(), [](const ViewCurve& a, const ViewCurve& b) { return a.box.x0 < b.box.x0; });
   for (std::size_t i = 0; i < all.size(); ++i) {
+    throw_if_cancelled();
     const ViewCurve& a = all[i];
     for (std::size_t j = i + 1; j < all.size() && all[j].box.x0 <= a.box.x1; ++j) {
       const ViewCurve& b = all[j];
@@ -1516,8 +1528,11 @@ template <class T> std::vector<T> picked(const std::vector<T>& items, const std:
 // 2.2 of the view's 2.3 seconds.
 class OuterSpace {
 public:
-  OuterSpace(const std::vector<TopoDS_Shape>& shapes, const gp_Dir& toward_eye, const gp_Dir& x_axis)
-      : eye_(toward_eye), x_(x_axis), y_(toward_eye.Crossed(x_axis)) {
+  // `deviation`: how far the shapes' triangulation deviates from their faces, 0
+  // where it is not to be used (covered).
+  OuterSpace(const std::vector<TopoDS_Shape>& shapes, const gp_Dir& toward_eye, const gp_Dir& x_axis,
+             double deviation = 0.0)
+      : eye_(toward_eye), x_(x_axis), y_(toward_eye.Crossed(x_axis)), deviation_(deviation) {
     double nearest = -1e300;
     double farthest = 1e300;
     for (std::size_t i = 0; i < shapes.size(); ++i) {
@@ -1557,6 +1572,30 @@ public:
   }
 
   bool outside(const Point2& p) { return clear(p, front_ - depth_); }
+
+  // Whether the point surely lies on a shape in the view, by the shapes'
+  // triangles (detail::MeshShadow, mitcad#8169), which costs no line: then
+  // outside() is false. False says nothing. A shape's triangles are laid out
+  // once kLinesFirst lines have asked it: a view with few such points is done
+  // before.
+  bool covered(const Point2& p) {
+    if (!(deviation_ > 0.0)) {
+      return false;
+    }
+    for (Part& part : parts_) {
+      if (part.mesh || part.lines < kLinesFirst || p[0] < part.x0 || p[0] > part.x1 || p[1] < part.y0 ||
+          p[1] > part.y1) {
+        continue;
+      }
+      if (!part.shadow) {
+        part.shadow = std::make_unique<detail::MeshShadow>(part.shape, x_, y_, deviation_);
+      }
+      if (part.shadow->covers(p[0], p[1])) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   // What a line along the view met first in front of a point (the trace).
   struct Met {
@@ -1698,6 +1737,7 @@ private:
         const gp_Lin line(origin, eye_.Reversed());
         if (!bounded && own == nullptr && met == nullptr) {
           // Any face met will do: those behind the first are not asked.
+          ++part.lines;
           part.rays->PerformNearest(line, 0.0, front_ - depth);
           if (!part.rays->IsDone() || part.rays->NbPnt() > 0) {
             return false;
@@ -1781,12 +1821,16 @@ private:
     double y1 = -1e300;
     double w1 = -1e300; // the depth of its box's corner nearest the eye
     std::unique_ptr<detail::BoundaryRays> rays;
+    int lines = 0; // cast at it by outside()
+    std::unique_ptr<detail::MeshShadow> shadow;
   };
+  static constexpr int kLinesFirst = 16;
   gp_Dir eye_;
   gp_Dir x_;
   gp_Dir y_;
   double front_ = 0.0; // a depth in front of every shape
   double depth_ = 0.0; // from there through all of them
+  double deviation_ = 0.0;
   std::vector<Part> parts_;
   std::map<std::pair<const void*, int>, std::unique_ptr<BRepTopAdaptor_FClass2d>> within_;
 };
@@ -2903,6 +2947,7 @@ int see_outer_contour(std::vector<PolygonalLines>& all, OuterSpace& space, doubl
   }
   int count = 0;
   for (std::size_t h = 0; h < hidden.size(); ++h) {
+    throw_if_cancelled();
     const auto e = ends.find(root(h));
     if (e == ends.end() || e->second.first != 2 || e->second.second != 2) {
       continue;
@@ -2921,11 +2966,14 @@ int see_outer_contour(std::vector<PolygonalLines>& all, OuterSpace& space, doubl
     // tube's outline from where it touches it) is no part of it.
     bool on_contour = false;
     for (const double side : {1.0, -1.0}) {
-      bool free = true;
-      for (const Point2& p : {s[0], middle, s[1]}) {
-        free = free && space.outside({p[0] + side * across[0], p[1] + side * across[1]});
+      std::array<Point2, 3> beside{s[0], middle, s[1]};
+      for (Point2& p : beside) {
+        p = {p[0] + side * across[0], p[1] + side * across[1]};
       }
-      on_contour = on_contour || free;
+      // (One of them surely on a shape is enough, before any line is cast.)
+      on_contour = on_contour ||
+                   (std::none_of(beside.begin(), beside.end(), [&](const Point2& p) { return space.covered(p); }) &&
+                    std::all_of(beside.begin(), beside.end(), [&](const Point2& p) { return space.outside(p); }));
     }
     if (on_contour) {
       moved[hidden[h].lines][hidden[h].index] = true;
@@ -3767,6 +3815,7 @@ int see_open_outline_ends(std::vector<PolygonalLines>& all, OuterSpace& space, O
     ++count;
   };
   for (const Start& start : starts) {
+    throw_if_cancelled();
     if (!in_open(start)) {
       continue;
     }
@@ -3997,6 +4046,7 @@ void collect(Output& out, const std::vector<TopoDS_Shape>& loaded, const std::ve
         continue;
       }
       const std::size_t before = view.curves.size();
+      throw_if_cancelled();
       add_polygonal_lines(l.lines, l.visible, l.kind, spec.deflection, tolerance, curves, view);
       for (std::size_t c = before; c < view.curves.size(); ++c) {
         view.curves[c].source = l.source;
@@ -4790,6 +4840,7 @@ int hide_inside_others(HLRBRep_Algo& algo, const std::vector<TopoDS_Shape>& load
     int f2 = 0;
     algo.ShapeBounds(s).Bounds(v1, v2, e1, e2, f1, f2);
     for (int e = std::max(e1, 1); e <= e2 && e <= data->NbEdges(); ++e) {
+      throw_if_cancelled();
       HLRBRep_EdgeData& ed = data->EDataArray().ChangeValue(e);
       HLRAlgo_EdgeStatus& status = ed.Status();
       if (ed.Vertical() || status.AllHidden()) {
@@ -4881,10 +4932,17 @@ void project_exact(const std::vector<TopoDS_Shape>& parts, const std::vector<std
   }
   algo->Projector(projector);
   trace.mark("load");
-  algo->Update();
-  trace.mark("update");
-  flag_missed_outlines(*algo, spec.toward_eye);
-  algo->Hide();
+  {
+    // (Left early by a cancel, the algorithm has no data or unfinished ones:
+    // nothing of it is read.)
+    const detail::BreakOnThisThread stops;
+    algo->Update();
+    throw_if_cancelled();
+    trace.mark("update");
+    flag_missed_outlines(*algo, spec.toward_eye);
+    algo->Hide();
+    throw_if_cancelled();
+  }
   trace.mark("hide");
   int tested = 0;
   const int inside = hide_inside_others(*algo, loaded, spec.toward_eye, spec.x_axis, tested);
@@ -4899,7 +4957,9 @@ void project_exact(const std::vector<TopoDS_Shape>& parts, const std::vector<std
     trace.note("short-parts-joined=" + std::to_string(joined));
   }
   flag_missed_outlines(*algo, spec.toward_eye, true);
+  throw_if_cancelled();
   keep_true_outlines(*algo, spec.toward_eye);
+  throw_if_cancelled();
   if (trace_mode().edges) {
     trace_hlr_edges(*algo);
   }
@@ -5223,7 +5283,14 @@ void project_polygonal(const std::vector<TopoDS_Shape>& parts, const std::vector
     TopoDS_Shape copy = BRepBuilderAPI_Copy(part, true, mesh).Shape();
     if (!mesh) {
       encode_regularity(copy);
-      BRepMesh_IncrementalMesh mesher(copy, deflection, false, angle, true);
+      IMeshTools_Parameters parameters;
+      parameters.Deflection = deflection;
+      parameters.Angle = angle;
+      parameters.Relative = false;
+      parameters.InParallel = true;
+      detail::Interrupt interrupt;
+      const BRepMesh_IncrementalMesh mesher(copy, parameters, interrupt.range());
+      throw_if_cancelled();
     }
     loaded[i] = copy;
   });
@@ -5232,7 +5299,11 @@ void project_polygonal(const std::vector<TopoDS_Shape>& parts, const std::vector
   }
   trace.mark("mesh");
   algo->Projector(projector);
-  algo->Update();
+  {
+    const detail::BreakOnThisThread stops;
+    algo->Update();
+  }
+  throw_if_cancelled();
   trace.mark("update");
   const OutlineFlags flags = detail::polygonal_true_outlines()
                                  ? keep_true_polygonal_outlines(*algo, loaded, spec.toward_eye, angle, deflection)
@@ -5243,11 +5314,16 @@ void project_polygonal(const std::vector<TopoDS_Shape>& parts, const std::vector
                " outline-chords-set=" + std::to_string(flags.set));
   }
   HLRBRep_PolyHLRToShape out;
-  out.Update(algo);
+  {
+    const detail::BreakOnThisThread stops;
+    out.Update(algo);
+  }
+  throw_if_cancelled();
   trace.mark("hide");
   // The round edges' chords, to draw their runs as the edges' own curves
   // (mitcad#4961).
   EdgeCurves curves(*algo, loaded, spec.deflection, deflection);
+  throw_if_cancelled();
   trace.mark("edges");
   // The outer contour's hidden pieces drawn seen (mitcad#2612), tested by
   // lines along the view kContourShift times the triangulation's deviation
@@ -5258,7 +5334,7 @@ void project_polygonal(const std::vector<TopoDS_Shape>& parts, const std::vector
   // (mitcad#5633), tested by lines along the view from the points of the
   // true outline on their faces.
   if (detail::polygonal_true_outlines()) {
-    OuterSpace outer(loaded, spec.toward_eye, spec.x_axis);
+    OuterSpace outer(loaded, spec.toward_eye, spec.x_axis, deflection);
     OutlinePoints points(*algo, loaded, spec.toward_eye, spec.x_axis, kContourShift * deflection, deflection);
     collect(out, loaded, sources, spec, view, trace, kFitted * deflection, &outer, kContourShift * deflection,
             &curves, &points);
@@ -5736,6 +5812,7 @@ DrawnView project_view(const std::vector<ShapePtr>& shapes, const DrawingViewSpe
       }
     }
     for (std::size_t i = 0; i < shapes.size(); ++i) {
+      throw_if_cancelled();
       const ShapePtr& shape = shapes[i];
       if (!shape) {
         continue;

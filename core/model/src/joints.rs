@@ -1190,10 +1190,8 @@ pub(crate) fn check_components(
             else {
                 return Some(Ok(()));
             };
-            let away = entry
-                .def
-                .info()
-                .references()
+            let away = frame
+                .line_references()
                 .features
                 .into_iter()
                 .filter_map(|uid| features.iter().find(|f| f.uid == uid))
@@ -1212,7 +1210,11 @@ pub(crate) fn check_components(
                         assembly.name(component)
                     ),
                 )),
-                None => Ok(()),
+                // The faces its ends are cut to, each on its own path
+                // (mitcad#8196).
+                None => frame
+                    .trims()
+                    .try_for_each(|(_, trim)| check_origin("trim", &trim.origin())),
             }
         }
         // A Measured Parameter's picks (mitcad#4708).
@@ -1351,6 +1353,8 @@ pub(crate) fn occurrences_used(def: &FeatureDef) -> Vec<OccurrenceUid> {
             .collect(),
         // An edge frame's edge and face (mitcad#1814).
         FeatureDef::EdgeFrame(e) => e.occurrence.0.clone(),
+        // The placement a Remove Component step ends (mitcad#8216).
+        FeatureDef::RemoveComponent(r) => r.occurrence.0.clone(),
         // Motion links' picked geometry (mitcad#466) and the flexible
         // occurrences whose joints they couple (mitcad#1793).
         FeatureDef::MotionLink(link) => link
@@ -1394,6 +1398,12 @@ pub(crate) fn referenced_occurrences_but_links(def: &FeatureDef) -> Vec<Occurren
         FeatureDef::Joint(joint) => {
             if let Some(aim) = &joint.aim {
                 out.extend(&aim.to.occurrence.0);
+            }
+        }
+        // Likewise the faces an edge frame's ends are cut to (mitcad#8196).
+        FeatureDef::EdgeFrame(frames) => {
+            for (_, trim) in frames.trims() {
+                out.extend(&trim.occurrence.0);
             }
         }
         FeatureDef::PocketInsert(pocket) => {
@@ -1498,7 +1508,12 @@ pub(crate) fn remap_occurrences(
                 path(&mut p.occurrence.0);
             }
         }
-        FeatureDef::EdgeFrame(e) => path(&mut e.occurrence.0),
+        FeatureDef::EdgeFrame(e) => {
+            path(&mut e.occurrence.0);
+            for (_, trim) in e.trims_mut() {
+                path(&mut trim.occurrence.0);
+            }
+        }
         FeatureDef::ConstraintSet(set) => {
             for row in &mut set.rows {
                 for origin in [&mut row.a, &mut row.b]
@@ -1522,6 +1537,8 @@ pub(crate) fn remap_occurrences(
         }
         // An Envelope's source (mitcad#1276).
         FeatureDef::Envelope(e) => path(&mut e.occurrence.0),
+        // The placement a Remove Component step ends (mitcad#8216).
+        FeatureDef::RemoveComponent(r) => path(&mut r.occurrence.0),
         // A wood joint's or a mortise and tenon's parts (mitcad#2825).
         FeatureDef::WoodJoint(w) => {
             for p in w.paths_mut() {
@@ -1588,6 +1605,7 @@ pub(crate) fn leads_through(def: &FeatureDef, through: &BTreeSet<OccurrenceUid>)
             | FeatureDef::WoodJoint(_)
             | FeatureDef::MortiseTenon(_)
             | FeatureDef::PocketInsert(_)
+            | FeatureDef::RemoveComponent(_)
     ) && !crate::features::component_pattern::repeats_components(def)
     {
         return false;
@@ -1796,6 +1814,10 @@ fn follow(
                 f.origin(origin);
             }
         }
+        // The placement a Remove Component step ends (mitcad#8216).
+        FeatureDef::RemoveComponent(r) => {
+            f.path(&mut r.occurrence.0);
+        }
         FeatureDef::BoundLength(b) => {
             if f.path(&mut b.from.occurrence.0) {
                 f.geometry(&mut b.from.geometry);
@@ -1813,6 +1835,11 @@ fn follow(
                 // The lines its ends meet (mitcad#7778).
                 for meet in [&mut e.start_meets, &mut e.end_meets].into_iter().flatten() {
                     f.geometry(&mut meet.edge);
+                }
+            }
+            for (_, trim) in e.trims_mut() {
+                if f.path(&mut trim.occurrence.0) {
+                    f.geometry(&mut trim.geometry);
                 }
             }
         }

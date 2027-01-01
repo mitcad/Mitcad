@@ -14,6 +14,7 @@ use mitcad_fea::{
 
 use super::conditions::{self, ElasticDirection};
 use super::{AxisSpec, Entities, LoadSpec, SimulationStudy, SolverMethod, SupportSpec};
+use crate::ids::BodyUid;
 use crate::topo::{EdgeName, FaceName, VertexName};
 
 /// A body's mesh with the names of what its tags stand for: boundary face
@@ -248,6 +249,17 @@ impl JoinedMeshes {
             }
         }
         faces.into_iter().collect()
+    }
+
+    /// [`Self::body_faces`] of a study body in every placement the study has
+    /// it in.
+    pub(super) fn faces_of_body(&self, study: &SimulationStudy, body: BodyUid) -> Vec<u32> {
+        let placed = study.bodies.iter().enumerate();
+        let indices: Vec<usize> = placed
+            .filter(|(_, studied)| studied.body == body)
+            .map(|(index, _)| index)
+            .collect();
+        self.body_faces(&indices)
     }
 }
 
@@ -485,8 +497,25 @@ fn problem_parts(
                     .as_ref()
                     .ok_or_else(|| format!("{owner}: {study} is not solved"))?;
                 LoadKind::Along {
-                    faces: joined.body_faces(&applied.bodies),
-                    lines: applied.lines.clone(),
+                    parts: vec![mitcad_fea::AlongPart {
+                        faces: joined.body_faces(&applied.bodies),
+                        lines: applied.lines.clone(),
+                    }],
+                }
+            }
+            LoadSpec::Aircraft { study, applied, .. } => {
+                let applied = applied
+                    .as_ref()
+                    .ok_or_else(|| format!("{owner}: {study} is not solved"))?;
+                LoadKind::Along {
+                    parts: applied
+                        .surfaces
+                        .iter()
+                        .map(|surface| mitcad_fea::AlongPart {
+                            faces: joined.body_faces(&surface.bodies),
+                            lines: surface.lines.clone(),
+                        })
+                        .collect(),
                 }
             }
             LoadSpec::PointMass {
@@ -523,11 +552,13 @@ fn problem_parts(
             loads: factors,
         });
     }
-    // Contacts between the bodies (mitcad#3283), picked before the joined
-    // meshes are taken apart.
-    let contacts = super::contacts::solver_contacts(study, |owner, at| {
-        selection(owner, at).map(|picked| picked.faces)
-    })?;
+    // Contacts between the bodies (mitcad#3283) and of a body with itself
+    // (mitcad#8099), picked before the joined meshes are taken apart.
+    let contacts = super::contacts::solver_contacts(
+        study,
+        |owner, at| selection(owner, at).map(|picked| picked.faces),
+        |body| joined.faces_of_body(study, body),
+    )?;
     // Bolts (mitcad#3278): a connector's faces picked likewise.
     let bolts = if with_bolts {
         let bolts = super::bolts::solver_bolts(study, |owner, at| {

@@ -16,8 +16,10 @@ results, and a nonlinear solve showed nothing until its last load step.
   (`followSimulationSteps`, `showStepsSoFar`). It takes at most about a tenth
   of the time for that, however fast the steps come.
 - **The queries** ask for the steps with `so_far` (`withStepsSoFar`,
-  `simulation.md`, "Simulation studies: the load steps kept so far"), only
-  for the nonlinear study being solved. Report and Export VTK do not ask.
+  [Simulation: the load steps kept so
+  far](../../core/model-api/src/reference/simulation.md#simulation-the-load-steps-kept-so-far)),
+  only for the nonlinear study being solved. Report and Export VTK do not
+  ask.
 - **The legend** ends with "load 30 % of the full load, still solving", the
   share the shown step carries (`ResultsMesh::soFar`).
 - **Results** works from the first kept step on (`SimulationNeed::ToShow`). A

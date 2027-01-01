@@ -8,6 +8,7 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 use std::sync::Arc;
 
 use gix::ObjectId;
@@ -18,7 +19,7 @@ use super::flow::IndexedFlow;
 use super::index::{DesignRead, IndexedThreads};
 use super::kept_designs::Designs;
 use super::manifest::{
-    ACCEPTED_LICENSES, Manifest, ManifestComponent, PART_LIBRARY_LICENSE,
+    ACCEPTED_LICENSES, LIBRARY_MANIFEST, Manifest, ManifestComponent, PART_LIBRARY_LICENSE,
     PART_LIBRARY_LICENSE_NAME, PART_LIBRARY_LICENSE_URL, PART_LIBRARY_NOTE, license_note,
 };
 use super::needs::{NeedsMitcad, UsedVersion, needs_json, newer_json};
@@ -742,7 +743,7 @@ fn lengthened_state(
 
 /// A component's design as its options are read: with the length option of
 /// a part cut to length ([`lengthened_state`]), else as it is.
-fn options_state<'a>(
+pub(super) fn options_state<'a>(
     state: &'a mitcad_model::DocState,
     component: &ManifestComponent,
 ) -> Cow<'a, mitcad_model::DocState> {
@@ -1004,6 +1005,7 @@ fn show(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
         "url": repo.url(),
         "rev": commit.to_string(),
         "labels": repo.labels(commit)?,
+        "time": repo.version(commit, "", false)?.time,
         "versions": versions_json(Some(&repo), &versions),
     });
     let mut value = base;
@@ -1559,9 +1561,10 @@ fn search_libraries(cache: &LibraryCache, command: &Value) -> Result<Value, VcsE
 /// libraries (at their newest versions) that fit a junction of two
 /// profiles (a connector's `junctions`, `systems` and `space` against the
 /// junction's), or a picker's `role`, `system`, `kind` and `size`; best first, and apart
-/// the parts that nearly fit with the reason, for greyed rows. For a
+/// the parts that nearly fit with the reason. For a
 /// junction also the ways of joining profiles the libraries list
-/// (mitcad#7472), `connections` and `refused_connections`.
+/// (mitcad#7472), `connections` and `refused_connections`. A clone that
+/// cannot be read is in `unread` with why.
 fn build_candidates(cache: &LibraryCache, command: &Value) -> Result<Value, VcsError> {
     let junction = command.get("junction").filter(|j| j.is_object());
     let picker = picker_fields(command)?;
@@ -1589,22 +1592,23 @@ fn build_candidates(cache: &LibraryCache, command: &Value) -> Result<Value, VcsE
     // One clone per repository, removed sources' left out (mitcad#1436).
     let clones = cache.clones_read(sources_of(command).as_deref().unwrap_or(&[]));
     let clones_read = clones_json(&clones);
+    // One that cannot be read hides nothing of the others, and is told.
+    let mut unread: Vec<Value> = clones
+        .unread
+        .iter()
+        .map(|clone| unread_json(&clone.dir, &clone.url, &clone.reason))
+        .collect();
     for repo in clones.read {
-        let Ok(Some(head)) = repo.head() else {
-            continue;
-        };
-        if repo.kind(head) != RepoKind::Library {
-            continue;
-        }
-        let Some(used) = repo.used()? else {
-            continue;
+        let (used, commit, manifest) = match read_library(&repo) {
+            Ok(Some(library)) => library,
+            Ok(None) => continue,
+            Err(why) => {
+                unread.push(why);
+                continue;
+            }
         };
         let version = &used.version;
-        let commit = repo.resolve(&version.rev)?;
         add_note(&mut notes, &repo, commit);
-        let Ok(manifest) = repo.manifest(commit) else {
-            continue;
-        };
         let url = repo.url().unwrap_or_default();
         let access = repo.access_of(&version.label, manifest.license.as_deref());
         if only
@@ -1649,7 +1653,11 @@ fn build_candidates(cache: &LibraryCache, command: &Value) -> Result<Value, VcsE
                     continue;
                 }
                 let mut fit = super::connections::fit(entry, junction);
-                if let (Fit::Fits(_), Some(needs)) = (&fit, &used.needs) {
+                let needs = match fit {
+                    Fit::Fits(_) => used.needs.as_ref(),
+                    _ => None,
+                };
+                if let Some(needs) = needs {
                     fit = Fit::Near(needs.reason());
                 }
                 let mut item = json!({
@@ -1670,6 +1678,9 @@ fn build_candidates(cache: &LibraryCache, command: &Value) -> Result<Value, VcsE
                     Fit::Fits(_) => joining.push(item),
                     Fit::Near(reason) => {
                         item["reason"] = json!(reason);
+                        if let Some(needs) = needs {
+                            item["needs_mitcad"] = needs.json();
+                        }
                         refused_joining.push(item);
                     }
                     Fit::No => {}
@@ -1760,7 +1771,56 @@ fn build_candidates(cache: &LibraryCache, command: &Value) -> Result<Value, VcsE
         "hidden": hidden,
         "clones": clones_read,
         "notes": notes,
+        "unread": unread,
     }))
+}
+
+/// [`read_library`]'s answer: the version used, its commit and manifest.
+type LibraryRead = Result<Option<(UsedVersion, ObjectId, Arc<KeptManifest>)>, Value>;
+
+/// The library in a clone, at the version it is used at; None for a clone
+/// of something else. The error is the clone's entry in the `unread` of
+/// `library_build_candidates`.
+fn read_library(repo: &LibraryRepo) -> LibraryRead {
+    let unread = |reason: &str| unread_json(repo.dir(), &repo.url().unwrap_or_default(), reason);
+    let failed = |e: VcsError| unread(&e.to_string());
+    let Some(head) = repo.head().map_err(failed)? else {
+        return Ok(None);
+    };
+    // Not `kind`: it takes a commit that cannot be read for one of something
+    // else.
+    if repo
+        .blob_id(head, LIBRARY_MANIFEST)
+        .map_err(failed)?
+        .is_none()
+    {
+        return Ok(None);
+    }
+    let Some(used) = repo.used().map_err(failed)? else {
+        return Ok(None);
+    };
+    let commit = repo.resolve(&used.version.rev).map_err(failed)?;
+    let error = match repo.manifest(commit) {
+        Ok(manifest) => return Ok(Some((used, commit, manifest))),
+        Err(e) => e,
+    };
+    let Some(needs) = &used.needs else {
+        return Err(failed(error));
+    };
+    // Written for a newer MitCad (mitcad#7272): that is why.
+    let mut entry = unread(&needs.reason());
+    entry["needs_mitcad"] = needs.json();
+    Err(entry)
+}
+
+/// A clone that could not be read, for the user: `url` ("" when not even
+/// that is known), `dir` and the `reason`.
+fn unread_json(dir: &Path, url: &str, reason: &str) -> Value {
+    json!({
+        "url": crate::remote::redact(url),
+        "dir": dir.to_string_lossy(),
+        "reason": reason,
+    })
 }
 
 /// The Build parts of `role` made for `system` in the fetched libraries
@@ -2180,7 +2240,7 @@ pub fn describe(command: &str, answer: &str) -> Result<String, VcsError> {
                 }
             };
             if let Some(text) = answer["corrected"]["text"].as_str() {
-                let _ = writeln!(out, "Showing results for \"{text}\"");
+                let _ = writeln!(out, "Showing results for “{text}”");
             }
             for c in answer["components"].as_array().into_iter().flatten() {
                 let _ = writeln!(
@@ -2211,6 +2271,12 @@ pub fn describe(command: &str, answer: &str) -> Result<String, VcsError> {
                     s(&c["name"]),
                     s(&c["reason"])
                 );
+            }
+            // Clones that cannot be read, by their address or folder.
+            for l in answer["unread"].as_array().into_iter().flatten() {
+                let (url, dir) = (s(&l["url"]), s(&l["dir"]));
+                let name = if url.is_empty() { dir } else { url };
+                let _ = writeln!(out, "not read: {name}: {}", s(&l["reason"]));
             }
             // Clones of a source's repository under another id (mitcad#949).
             for l in answer["left_out"].as_array().into_iter().flatten() {

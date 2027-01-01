@@ -353,6 +353,8 @@ void test_old_stored_shapes_need_no_open_provenance() {
     at = metadata;
   }
   bytes[4] = 3;
+  // (Format 5's names before a merge end the bytes: a count of none here.)
+  bytes.resize(bytes.size() - 4);
   const ShapePtr legacy = deserialize_shape(bytes);
   CHECK(!legacy->has_open_edge_names());
   CHECK_NEAR(volume(*legacy), 500);

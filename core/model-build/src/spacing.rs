@@ -20,7 +20,7 @@ use crate::prelude::*;
 use mitcad_model::expr::Unit;
 use mitcad_model::features::derived_part::PartCut;
 use mitcad_model::features::{FeatureDef, ValueInput};
-use mitcad_model::ids::ComponentUid;
+use mitcad_model::ids::{ComponentUid, OccurrenceUid};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::{DocState, Document, ModelError};
 
@@ -613,6 +613,13 @@ impl<K: Kernel> SpacingCrateOps<K> for Document<K> {
         }
         let active = self.build_host();
         self.state().editable(active)?;
+        // What is joined on to the members that go stays where it is
+        // (mitcad#7954); those that stay go where the set has them now.
+        let stay: BTreeSet<OccurrenceUid> = members[..keep]
+            .iter()
+            .filter_map(|c| member_occurrence(self.state(), *c, active))
+            .collect();
+        let held = self.held_sides().without(&stay);
         let count = set.plans.len();
         let def = SetDef {
             spacing,
@@ -642,9 +649,11 @@ impl<K: Kernel> SpacingCrateOps<K> for Document<K> {
                         all.push(made.component.expect("made"));
                     }
                 }
+                let mut gone = Vec::new();
                 for removal in &removals {
-                    crate::connect::apply_remove(state, removal)?;
+                    gone.extend(crate::connect::apply_remove(state, removal)?.features);
                 }
+                state.hold_sides(gone, &BTreeSet::new(), &held);
                 mark_set(state, &all, all[0], &def)?;
                 if let (Some(rip), Some(last)) = (&set.rip, all.last()) {
                     add_rip(state, *last, rip.clone())?;
@@ -706,6 +715,21 @@ fn add_rip(
     edit_part(state, part, |def| def.cuts.push(rip))
 }
 
+/// The occurrence of a member in the component `host` that its set or frame
+/// is laid out in: the one that [`replace_member`] places.
+pub(crate) fn member_occurrence(
+    state: &DocState,
+    member: ComponentUid,
+    host: ComponentUid,
+) -> Option<OccurrenceUid> {
+    state
+        .assembly
+        .occurrences
+        .iter()
+        .find(|o| o.component == member && o.parent == host)
+        .map(|o| o.uid)
+}
+
 /// Places an existing member anew as a plan says (a set laid out again):
 /// its bound lengths detached and made again, its joint edited (or made
 /// anew when its kind changes), its derived part's row, values, ends and
@@ -725,12 +749,7 @@ pub(crate) fn replace_member(
     let part = record
         .part
         .ok_or_else(|| refuse("a member of the set has no derived part"))?;
-    let occurrence = state
-        .assembly
-        .occurrences
-        .iter()
-        .find(|o| o.component == component && o.parent == active)
-        .map(|o| o.uid)
+    let occurrence = member_occurrence(state, component, active)
         .ok_or_else(|| refuse("a member of the set is not placed in the BUILD host"))?;
     for bound in current_bounds(state, component) {
         detach(state, component, bound, part)?;

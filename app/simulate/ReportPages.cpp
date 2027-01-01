@@ -30,6 +30,7 @@
 #include <QTextFrameFormat>
 #include <QTextLayout>
 #include <QTextLine>
+#include <QTextOption>
 #include <QTextTable>
 #include <QTextTableCell>
 #include <QTextTableFormat>
@@ -44,7 +45,9 @@ constexpr double kSmallestLetter = 7.5; // points, in a picture
 constexpr double kPageNumber = 9.0;     // points
 constexpr double kLetters = 10.0;       // points, the page's own
 constexpr int kLongName = 12;           // letters a table never parts
-constexpr double kNarrower[] = {0.85, 0.7}; // the letters of a table too wide
+constexpr double kNarrower[] = {0.85, 0.7, 0.6}; // the letters of a table too wide
+constexpr char16_t kBreak = 0x200B;     // a line may end here, seen by nobody
+constexpr char16_t kNoBreak = 0x2060;   // and here it may not
 constexpr double kPdfMargin = 15.0;     // mm
 
 double dotsOf(const QPaintDevice& device, double points) { return points * device.logicalDpiY() / 72.0; }
@@ -80,6 +83,18 @@ std::vector<int> partings(const QString& text) {
     }
   }
   std::reverse(found.begin(), found.end());
+  return found;
+}
+
+// Before what follows a number's decimal point: the layout would end a line
+// there. Positions in the text, from its end.
+std::vector<int> decimalPoints(const QString& text) {
+  std::vector<int> found;
+  for (int i = static_cast<int>(text.size()) - 2; i > 0; --i) {
+    if (text.at(i) == QLatin1Char('.') && text.at(i - 1).isDigit() && text.at(i + 1).isDigit()) {
+      found.push_back(i + 1);
+    }
+  }
   return found;
 }
 
@@ -141,6 +156,7 @@ void ReportPages::layOut(QPaintDevice& device, const QSizeF& room) {
   m_document->documentLayout()->setPaintDevice(&device);
   m_document->setUndoRedoEnabled(false);
   m_document->setDocumentMargin(0.0);
+  breakWords(false);
   m_document->setHtml(m_html);
   QTextFrameFormat whole = m_document->rootFrame()->frameFormat();
   whole.setMargin(0.0);
@@ -205,6 +221,10 @@ double ReportPages::widestTable() const {
   return widest;
 }
 
+// Every table within the page's width: numbers whole, long names parted, the
+// letters smaller step by step, and words broken anywhere only when nothing
+// else helps. Leaves the document laid out to its end, which keepTogether
+// needs: a change in one laid out in part loses what comes after it.
 void ReportPages::fitTables() {
   const auto tooWide = [this](QTextTable* table) {
     return m_document->documentLayout()->frameBoundingRect(table).width() > m_body.width() + 1.0;
@@ -221,17 +241,38 @@ void ReportPages::fitTables() {
       }
     }
   };
-  for (QTextTable* table : tables()) {
+  const auto put = [this](const QTextBlock& block, const std::vector<int>& places, char16_t what) {
+    QTextCursor cursor(m_document.get());
+    for (const int at : places) {
+      cursor.setPosition(block.position() + at);
+      cursor.insertText(QString(QChar(what)));
+    }
+  };
+  // The changes to a table as one: else each lays the document out again.
+  const auto asOne = [this](const auto& change) {
+    QTextCursor cursor(m_document.get());
+    cursor.beginEditBlock();
+    change();
+    cursor.endEditBlock();
+  };
+  const std::vector<QTextTable*> all = tables();
+  // Laid out to its end first: the layout is made in steps, and a change before
+  // its last one left what comes after without lines, and out of the pages.
+  static_cast<void>(m_document->documentLayout()->documentSize());
+  // A column is then as wide as its widest number (mitcad#8158).
+  asOne([&] {
+    for (QTextTable* table : all) {
+      eachBlock(table, [&put](const QTextBlock& block) { put(block, decimalPoints(block.text()), kNoBreak); });
+    }
+  });
+  bool fits = true;
+  for (QTextTable* table : all) {
     if (!tooWide(table)) {
       continue;
     }
     // Long names first, which else hold a column as wide as they are.
-    eachBlock(table, [this](const QTextBlock& block) {
-      QTextCursor cursor(m_document.get());
-      for (const int at : partings(block.text())) {
-        cursor.setPosition(block.position() + at);
-        cursor.insertText(QString(QChar(0x200B))); // a place for a line's end
-      }
+    asOne([&] {
+      eachBlock(table, [&put](const QTextBlock& block) { put(block, partings(block.text()), kBreak); });
     });
     double now = 1.0;
     for (const double share : kNarrower) {
@@ -240,19 +281,45 @@ void ReportPages::fitTables() {
       }
       const double times = share / now;
       now = share;
-      eachBlock(table, [this, times](const QTextBlock& block) {
-        if (block.begin().atEnd()) {
-          return; // an empty cell
-        }
-        const double points = block.begin().fragment().charFormat().fontPointSize();
-        QTextCharFormat smaller;
-        smaller.setFontPointSize((points > 0.0 ? points : kLetters) * times);
-        QTextCursor cursor(block);
-        cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
-        cursor.mergeCharFormat(smaller);
+      asOne([&] {
+        eachBlock(table, [times](const QTextBlock& block) {
+          if (block.begin().atEnd()) {
+            return; // an empty cell
+          }
+          const double points = block.begin().fragment().charFormat().fontPointSize();
+          QTextCharFormat smaller;
+          smaller.setFontPointSize((points > 0.0 ? points : kLetters) * times);
+          QTextCursor cursor(block);
+          cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+          cursor.mergeCharFormat(smaller);
+        });
       });
     }
+    fits = fits && !tooWide(table);
   }
+  // A long name in a heading or a line of text.
+  for (QTextBlock block = m_document->begin(); block.isValid(); block = block.next()) {
+    m_document->documentLayout()->blockBoundingRect(block); // laid out up to here
+    const QTextLayout* layout = block.layout();
+    for (int line = 0; line < layout->lineCount(); ++line) {
+      if (layout->lineAt(line).naturalTextWidth() > m_body.width()) {
+        put(block, partings(block.text()), kBreak);
+        break;
+      }
+    }
+  }
+  if (!fits) {
+    breakWords(true); // rather than lose a column at the paper's edge
+    static_cast<void>(m_document->documentLayout()->documentSize()); // begun anew by that: to its end, as above
+  }
+}
+
+// Whether a word may be broken anywhere when its line has no room for it. The
+// layout else breaks headings and values before it lets a table grow.
+void ReportPages::breakWords(bool anywhere) {
+  QTextOption option = m_document->defaultTextOption();
+  option.setWrapMode(anywhere ? QTextOption::WrapAtWordBoundaryOrAnywhere : QTextOption::WordWrap);
+  m_document->setDefaultTextOption(option);
 }
 
 double ReportPages::lineTop(const QTextBlock& block, int line) const {

@@ -12,7 +12,7 @@
 # stays usable, with its note; a new scale shows the old lines scaled while the
 # command projects; a base view's placing cancelled adds nothing, placed again
 # it is projected once inside its command; a model change draws the sheet in a
-# job.
+# job; closing the drawing during another stops that job.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drawing-large-view-test.sh

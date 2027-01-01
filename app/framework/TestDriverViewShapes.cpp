@@ -386,7 +386,7 @@ void TestDriver::runViewShapeStep(const QString& name, const QStringList& a, int
           OcctViewer& view = window->viewer();
           const OcctViewer::OriginDrawing drawing = view.originDrawing();
           view.settleCamera();
-          const QImage frame = view.grabFramebuffer();
+          const QImage frame = view.grabInFull();
           if (frame.isNull()) {
             m_waitDetail = QStringLiteral("no frame");
             return false;

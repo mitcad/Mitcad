@@ -40,7 +40,6 @@
 //   gives, within kOtherSeconds each.
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <exception>
@@ -83,6 +82,7 @@
 #include "mitcad/geometry/naming.hpp"
 #include "mitcad/geometry/surfaces.hpp"
 #include "bundled_test.hpp"
+#include "test_time_scale.hpp"
 
 namespace test {
 namespace {
@@ -383,14 +383,14 @@ constexpr double kOtherSeconds = 150.0;
 // error in `refusal`.
 g::ShapePtr timed(const std::string& what, const std::function<g::ShapePtr()>& build, double seconds,
                   std::string& refusal) {
-  const auto started = std::chrono::steady_clock::now();
+  const auto started = mitcad::test_time::WorkClock::now();
   g::ShapePtr result;
   try {
     result = build();
   } catch (const std::exception& error) {
     refusal = error.what();
   }
-  const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+  const double took = (mitcad::test_time::WorkClock::now() - started).count();
   std::printf("%s: %s in %.1f s\n", what.c_str(), result ? "built" : ("refused: " + refusal).c_str(), took);
   CHECK(took < seconds);
   return result;

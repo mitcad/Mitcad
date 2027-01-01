@@ -759,6 +759,61 @@ void blockPickTests() {
   CHECK((moved == QList<int>{2, 3}));
 }
 
+// A page of the Notebook in its frame (mitcad#8137): picked anywhere in it,
+// resized by its right and lower edge and their corner while it is selected
+// alone, its upper left corner kept, else moved; and its place told as one
+// kept out of agents' pictures.
+void pageFrameTests() {
+  using mitcad::drawings::DrawingSheetView;
+  QJsonObject drawn = sheetOf(297.0, 210.0);
+  drawn.insert(QStringLiteral("annotations"),
+               QJsonArray{QJsonObject{{QStringLiteral("id"), 7},
+                                      {QStringLiteral("type"), QStringLiteral("notebook_page")},
+                                      {QStringLiteral("overflows"), true},
+                                      {QStringLiteral("warning"), QStringLiteral("it does not fit its frame")},
+                                      {QStringLiteral("box"), QJsonArray{xy(150.0, 60.0), xy(240.0, 120.0)}}}});
+  DrawingSheetView sheet;
+  sheet.resize(800, 600);
+  sheet.show();
+  sheet.setSheet(drawn);
+  int moved = 0;
+  QVector<QSizeF> sizes;
+  QObject::connect(&sheet, &DrawingSheetView::annotationMoved, [&moved](int, QPointF) { ++moved; });
+  QObject::connect(&sheet, &DrawingSheetView::pageFrameDragged, [&sizes](int id, QSizeF size) {
+    CHECK(id == 7);
+    sizes.append(size);
+  });
+  const auto drag = [&sheet](const QPointF& from, const QPointF& to) {
+    mouse(sheet, QEvent::MouseButtonPress, sheet.toWidget(from), Qt::LeftButton, Qt::LeftButton);
+    mouse(sheet, QEvent::MouseMove, sheet.toWidget(to), Qt::NoButton, Qt::LeftButton);
+    mouse(sheet, QEvent::MouseButtonRelease, sheet.toWidget(to), Qt::LeftButton, Qt::NoButton);
+  };
+  const auto sized = [&sizes](double width, double height) {
+    return !sizes.isEmpty() && std::abs(sizes.last().width() - width) < 0.5 &&
+           std::abs(sizes.last().height() - height) < 0.5;
+  };
+  // Its middle selects and moves it; an edge resizes it only from then on.
+  CHECK(sheet.annotationAt(QPointF(195.0, 90.0)) == 7);
+  drag(QPointF(195.0, 90.0), QPointF(205.0, 95.0));
+  CHECK(sheet.selectedAnnotation() == 7 && moved == 1 && sizes.isEmpty());
+  drag(QPointF(240.0, 90.0), QPointF(260.0, 100.0));
+  CHECK(sizes.size() == 1 && sized(110.0, 60.0));
+  drag(QPointF(195.0, 60.0), QPointF(205.0, 40.0));
+  CHECK(sizes.size() == 2 && sized(90.0, 80.0));
+  drag(QPointF(240.0, 60.0), QPointF(230.0, 50.0));
+  CHECK(sizes.size() == 3 && sized(80.0, 70.0));
+  // Never smaller than a frame may be.
+  drag(QPointF(240.0, 60.0), QPointF(100.0, 200.0));
+  CHECK(sizes.size() == 4 && sized(10.0, 10.0));
+  CHECK(moved == 1);
+
+  // Painted, its mark on the paper only as an overlay, and its area told.
+  CHECK(!sheet.grab().isNull());
+  const QVariantList areas = sheet.property("mitcadPrivateAreas").toList();
+  CHECK(areas.size() == 1 && areas.first().toRect().contains(sheet.toWidget(QPointF(151.0, 61.0)).toPoint()) &&
+        areas.first().toRect().contains(sheet.toWidget(QPointF(239.0, 119.0)).toPoint()));
+}
+
 } // namespace
 
 int drawingSheetViewTests() {
@@ -1146,6 +1201,7 @@ int drawingSheetViewTests() {
   shadeLayerTests();
   balloonDragTests();
   blockPickTests();
+  pageFrameTests();
   return failures;
 }
 MITCAD_UNIT_TEST(drawingSheetViewTests);

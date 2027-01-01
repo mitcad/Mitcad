@@ -191,6 +191,28 @@ fn the_setup_sheet_tells_heights_post_state_stops_and_copies() {
     );
     assert!(shown.contains("<h2>Werkzeuge</h2>"), "{shown}");
     assert!(shown.contains("<th>Safe Height</th>"), "{shown}");
+
+    // The Sanity Check of the same setup (mitcad#8011): never generated,
+    // then up to date, drilling told apart from plunges, both copies in one
+    // picture; its page is whole.
+    let ask = json!({"query": "cam_sanity_check", "setup": 1, "design": "Plate"});
+    let level = |answer: &Value, check: &str| {
+        let flags = answer["flags"].as_array().unwrap();
+        let found = flags.iter().find(|f| f["check"] == check).unwrap();
+        found["level"].as_str().unwrap().to_owned()
+    };
+    assert_eq!(level(&query(&doc, ask.clone()), "toolpath"), "fail");
+    command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
+    let answer = query(&doc, ask);
+    assert_eq!(level(&answer, "toolpath"), "pass");
+    assert_ne!(level(&answer, "plunge"), "fail");
+    let html = answer["html"].as_str().unwrap();
+    assert!(
+        html.contains("<h1>Plate - Setup 1 - Sanity Check</h1>"),
+        "{html}"
+    );
+    assert!(html.contains("<th>Pattern copies</th><td>2</td>"), "{html}");
+    assert_eq!(well_formed(html), Ok(()));
 }
 
 /// The setup's notes (SS2): on the sheet under the title and a comment

@@ -401,3 +401,116 @@ fn a_stored_solid_no_body_record_names_is_hidden() {
     );
     assert!(doc.body_attributes(uids[1]).folder.is_none());
 }
+
+// Images of the user's own in the file (mitcad#8092).
+
+/// A texture's image that the package holds under the path the texture
+/// names is embedded in the appearance, as its colour and as its roughness
+/// and normal maps; an offset is noted. The library's images, which are in
+/// no file, stay a note, and the readable report names them.
+#[test]
+fn an_image_the_file_holds_comes_in_with_its_appearance() {
+    use mitcad_f3d_design::protein::{OWN_IMAGE, Package, paged_stream};
+
+    const OPAQUE: &str = r#"<AssetSchema><UID val="PrismOpaqueSchema"/><Color id="opaque_albedo" allowconnectedassets="single"/><Reference id="surface_normal" allowconnectedassets="single"/><Float id="surface_roughness" allowconnectedassets="single"/></AssetSchema>"#;
+    const BITMAP: &str = r#"<AssetSchema><UID val="UnifiedBitmapSchema"/><Distance id="texture_RealWorldOffsetX" unit="Inch"/><Distance id="texture_RealWorldOffsetY" unit="Inch"/><Distance id="texture_RealWorldScaleX" unit="Inch"/><Distance id="texture_RealWorldScaleY" unit="Inch"/><Float id="texture_WAngle"/><TextureURI id="unifiedbitmap_Bitmap" allowmultiplevalues="true"/></AssetSchema>"#;
+    const ENTRY: &str = "F725A87A/Resources/977F1376/unifiedbitmap_Bitmap/0/stripes_png";
+    let png = b"\x89PNG\r\n\x1a\nstripes".to_vec();
+    let str32 = |s: &str| {
+        let mut out = (s.len() as u32).to_le_bytes().to_vec();
+        out.extend_from_slice(s.as_bytes());
+        out
+    };
+    let header = |schema: &str, guid: &str, name: &str| -> Vec<u8> {
+        [schema, guid, name, "LIB"].map(str32).concat()
+    };
+    // The block with the appearance, whose colour (and other maps, `maps`)
+    // is `image`, offset by `offset` inches.
+    let import = |image: &str, offset: f64, maps: bool| {
+        let connection = |on: bool| {
+            if on {
+                [vec![1, 1], 1u32.to_le_bytes().to_vec(), str32("T")].concat()
+            } else {
+                vec![0]
+            }
+        };
+        let mut opaque = header("PrismOpaqueSchema", "A", "Stripes");
+        for c in [0.5f64, 0.5, 0.5, 1.0] {
+            opaque.extend(c.to_le_bytes());
+        }
+        opaque.extend(connection(true));
+        opaque.extend(connection(maps));
+        opaque.extend(0.25f64.to_le_bytes());
+        opaque.extend(connection(maps));
+        let mut bitmap = header("UnifiedBitmapSchema", "T", "Stripes_bitmap");
+        for inches in [offset, 0.0, 12.0, 12.0] {
+            bitmap.extend(0x2016u32.to_le_bytes());
+            bitmap.extend(inches.to_le_bytes());
+        }
+        bitmap.extend(0.0f64.to_le_bytes());
+        bitmap.push(1);
+        bitmap.extend(str32(image));
+        let package = Package::read(mitcad_zip::stored_zip(&[
+            ("F/Schemas/PrismOpaqueSchema.xml", OPAQUE.as_bytes()),
+            ("F/Schemas/UnifiedBitmapSchema.xml", BITMAP.as_bytes()),
+            (
+                "F/AssetData/InstanceProperties.bin",
+                &paged_stream(&[opaque, bitmap]),
+            ),
+            (ENTRY, &png),
+        ]))
+        .unwrap();
+        assert!(package.errors.is_empty(), "{:?}", package.errors);
+        let assets = mitcad_f3d_design::appearance::assets_of(&package, vec!["A".to_owned()]);
+        let mut data = serde_json::to_value(assets).unwrap();
+        data["bodies"] = json!([{"entity": 300, "blob": "BREP.test.smbh", "selector": 0,
+                                 "record": 7, "appearance": {"asset": "A"}}]);
+        let (items, geometry) = block_history(Vec::new());
+        let mut source = serde_json::to_value(timeline_dump(items)).unwrap();
+        source["_f3d"] = json!({"appearance": data});
+        let mut doc = Document::new(MockKernel {
+            face_listing: true,
+            ..replay_kernel()
+        });
+        let mut geometry = BlobGeometry(geometry);
+        let report = import_design(&mut doc, &dump(source), &mut geometry, &Options::default());
+        let a = &report.appearances;
+        assert_eq!((a.bodies_set, a.bodies), (1, 1), "{}", report.text());
+        assert_eq!(a.appearances[0].base_color, [0.5; 3]);
+        let texture = doc.appearance("f3d_stripes").unwrap().texture.clone();
+        (texture, a.appearances[0].notes.clone(), report.text())
+    };
+    let own = format!("{OWN_IMAGE}{ENTRY}");
+
+    let (texture, notes, text) = import(&own, 0.0, false);
+    let texture = texture.expect("a texture");
+    assert_eq!(texture.path, "stripes.png");
+    assert_eq!(texture.data.as_ref().unwrap().bytes().unwrap(), png);
+    assert!(texture.size.iter().all(|s| (s - 304.8).abs() < 1e-9));
+    assert_eq!(texture.rotation, 0.0);
+    assert!(texture.roughness.is_none() && texture.normal.is_none());
+    assert!(notes.is_empty(), "{notes:?}");
+    assert!(!text.contains("images not in the file"), "{text}");
+
+    let (texture, notes, _) = import(&own, 0.5, true);
+    let texture = texture.expect("a texture");
+    for map in ["base_color", "roughness", "normal"] {
+        let image = texture.image_data(map).expect(map);
+        assert_eq!(image.bytes().unwrap(), png, "{map}");
+    }
+    assert_eq!(notes, ["the image's offset (12.7, 0 mm) is not held"]);
+
+    let (texture, notes, text) = import("wood_walnut_color.jpg", 0.0, false);
+    assert!(texture.is_none());
+    assert_eq!(
+        notes,
+        [
+            "the color is a texture image (wood_walnut_color.jpg), which the file does not hold: \
+          the stored color is used"
+        ]
+    );
+    assert!(
+        text.contains("appearance images not in the file: Stripes (wood_walnut_color.jpg)"),
+        "{text}"
+    );
+}

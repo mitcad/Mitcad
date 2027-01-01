@@ -220,6 +220,11 @@ mod v_carve_5834_tests;
 // V-Carve of text and whole sketches: letters named, typed text, Edit as
 // Sketch (mitcad#5836).
 mod v_carve_5836_tests;
+// Inlay: the pocket and the piece of one sketch, each in its setup
+// (mitcad#8015).
+mod inlay_8015_tests;
+// Texture: seeded strokes over an area or along picked curves (GitHub #2036).
+mod texture_2036_tests;
 // Waterline Finishing's Ramp down a block with a draft angle, through
 // Generate, the post and Simulate (mitcad#6016).
 mod waterline_ramp_6016_tests;
@@ -236,6 +241,12 @@ mod slope_finish_tests;
 mod v_carve_font_file_6177_tests;
 // RichAuto's DSP hand controllers as a milling post (mitcad#6457).
 mod richauto_6457_tests;
+// MitCad's TwoTrees TTC6050 with its post: a tool at a time, and the way back
+// to the work zero checked (mitcad#8002).
+mod twotrees_8002_tests;
+// Centroid's CNC12 control as a milling post, and its copy as a post of your
+// own (GitHub #1976, #2027).
+mod centroid_acorn_tests;
 // A nest's copies stay on their sheets when their body goes into an
 // existing component placed otherwise (mitcad#6512).
 mod nest_moved_6512_tests;
@@ -307,3 +318,17 @@ mod nest_lengths_7222_tests;
 // Adaptive clearings of areas too large for their load to be measured say so,
 // once (mitcad#7840).
 mod adaptive_large_7840_tests;
+// A fixed-size stock without bodies: 2D milling from a sketch alone
+// (mitcad#8005).
+mod sketch_stock_8005_tests;
+// A round bar as a mill's stock, upright or lying (GitHub #2061).
+mod round_bar_2061_tests;
+// A Facing with a face mill, its ways down clear of the stock (mitcad#8001).
+mod facing_face_mill_8001_tests;
+// A setup's Sanity Check before posting, and the saved file against the
+// program it reviewed (mitcad#8011).
+mod sanity_check_8011_tests;
+
+// Slot Feedrate and Feed Reduction (mitcad#8014).
+#[cfg(test)]
+mod slot_feed_8014_tests;

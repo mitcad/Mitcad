@@ -78,6 +78,16 @@ QJsonArray names(const Selection& items, SelectKind kind);
 QString oneSketch(const Selection& items, Built& error, const QString& input, const CommandContext& context);
 // The body of faces, edges or vertices, which must all be of one body.
 QString oneBody(const Selection& items, Built& error, const QString& input);
+
+// --- Distances that start at zero (mitcad#8109)
+
+// Whether the length `key` is zero: a new distance starts so, and the
+// command waits for one instead of asking the model for a result of no
+// length, which the model refuses. Not for a value that is none yet.
+bool distanceIsZero(const CommandState& state, const QString& key = QStringLiteral("distance"));
+// What such a command waits for, as a hint about `key`: a typed distance,
+// or with `arrow` the drag of its arrow too.
+Built askDistance(bool arrow, const QString& key = QStringLiteral("distance"));
 // An item for a reference of the model's JSON (reference/core.md, "References to
 // geometry"): a datum, a face, edge or vertex, a body, a profile, a sketch
 // curve or point; invalid for fixed geometry, which no input shows.

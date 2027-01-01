@@ -1,0 +1,116 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers and roundings: a blend whose edge is short on both sides of a wall's seam is carried
+across the seam in one piece (W-506, after 3433, 3616 and 8074).
+
+The case: the end of a splined shaft, radius 3.8 with six grooves, its whole outline chamfered
+by 0.6. The lands are 1.21 wide, and the cylinder's seam runs in the middle of one. The chamfer
+failed: "StripeEdgeInter : fillets have too big radiuses".
+
+The cause: the land's bevel is made in two pieces, 0.605 long each, that meet at the seam.
+ChFi3d_Builder::AnalyticAcrossSeamAtEnd carries the piece P over the last piece E, so that the
+corner at E's end has its contacts on one piece, and splits P again four widths back from the
+seam, at most halfway: 0.302 from it here. The corner at P's other end lies where the bevel's
+contact on the end face crosses the next bevel's, 0.45 from that end, so on the far side of the
+split: the piece left there does not hold it. The contacts were not cut at their crossing, and the check
+for blends that cross each other found them.
+
+Until 8074 E was carried over only where it was shorter than half of P, and these two pieces
+stayed apart, each with its own corner. 8074 takes a longer E between two corners.
+
+- Where P is the piece at the spine's other end, that end is a corner of two blends as well,
+  and the split would leave less of P up to it than the corner there reaches back, the blend
+  stays one piece, as 8074 has it where one contact is much shorter than the other.
+- The corner's reach: two blends of width w whose edges leave the vertex at an angle g have
+  their contacts cross about w / tan(g / 2) from it. The land's edges meet at 114 degrees: 0.55
+  for the bevel's width of 0.85, and 0.302 is left. The arcs of a foot across a slight ridge
+  (8074, 7160) go almost straight on, their corners reach back by hardly anything, and they
+  are split as before.
+
+Test, cases and measurements:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8506.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -29373,20 +29373,75 @@
+   {
+     tM[s] = tJ[s] + aFrac * (t0[ns] - tJ[ns]);
+   }
++  // (How far back from the spine's other end the corner there reaches, where P is
++  // the piece at that end: two blends of width w whose edges leave its vertex at an
++  // angle g have their contacts cross about w / tan(g / 2) from it. W-506: the end
++  // of a splined shaft of 3.8, chamfered 0.6 all round, the cylinder's seam in the
++  // middle of a land 1.21 long: P 0.605 long, split 0.302 from the seam, the
++  // contacts crossing 0.45 back from its other end, so not on the piece left
++  // there, and the bevels were found to cross each other.)
++  double aCornerReach = 0.;
++  if (isBetweenCorners && nSD == 2)
++  {
++    const TopoDS_Vertex Vo      = isFirst ? Spine->LastVertex() : Spine->FirstVertex();
++    const TopoDS_Edge   Eo      = Spine->Edges(isFirst ? Spine->NbEdges() : 1);
++    const auto          aLeaves = [&Vo](const TopoDS_Edge& Ed, gp_Vec& D) {
++      if (!TopExp::FirstVertex(Ed).IsSame(Vo) && !TopExp::LastVertex(Ed).IsSame(Vo))
++      {
++        return false;
++      }
++      const BRepAdaptor_Curve C(Ed);
++      const double            t = BRep_Tool::Parameter(Vo, Ed);
++      gp_Pnt                  Q;
++      C.D1(t, Q, D);
++      if (t - C.FirstParameter() > C.LastParameter() - t)
++      {
++        D.Reverse();
++      }
++      return D.Magnitude() > gp::Resolution();
++    };
++    gp_Vec aDo, aDk;
++    for (int iv = 1; iv <= myVDataMap.Extent() && aLeaves(Eo, aDo); iv++)
++    {
++      if (!myVDataMap.FindKey(iv).IsSame(Vo))
++      {
++        continue;
++      }
++      for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator it(myVDataMap.FindFromIndex(iv)); it.More(); it.Next())
++      {
++        const occ::handle<ChFiDS_Spine>& aSpk = it.Value()->Spine();
++        if (it.Value() == Stripe || aSpk.IsNull())
++        {
++          continue;
++        }
++        for (const int ie : {1, aSpk->NbEdges()})
++        {
++          if (aLeaves(aSpk->Edges(ie), aDk))
++          {
++            const double anAngle = std::max(aDo.Angle(aDk), Precision::Angular());
++            aCornerReach         = std::max(aCornerReach, aWidth / std::tan(0.5 * anAngle));
++          }
++        }
++      }
++      break;
++    }
++  }
+   // (Between two corners no split where one contact is short and the other
+   // prolonged far past it, to more than twice its length, or where the step is
+   // more than half of one. The strip between two ridges beside a round wall,
+   // its contact on the wall prolonged once round to the seam: 6 wide, the
+   // step, 7 on the wall, passed the other end of the contact on the strip; 19
+   // wide, it left the end's piece so short that the corner, which looks for
+   // the contacts' crossing up to a twentieth of the piece past its end, did
+   // not find it. The end's piece is the whole of P then, carried on,
+-  // mitcad#8074.)
++  // mitcad#8074. So too where the split would leave P less than the corner at its
++  // other end reaches back, W-506.)
+   const double aRun[3] = {0., std::abs(t0[1] - tJ[1]), std::abs(t0[2] - tJ[2])};
+   const double aShort  = std::min(aRun[1], aRun[2]);
+   const bool   isWhole = isBetweenCorners
+                        && (std::max(aRun[1], aRun[2]) > 2. * aShort + Precision::PConfusion()
+-                           || aFrac * aRun[ns] > 0.5 * aShort + Precision::PConfusion());
++                           || aFrac * aRun[ns] > 0.5 * aShort + Precision::PConfusion()
++                           || aOnSpine - aBack < aCornerReach);
+   if (isWhole)
+   {
+     WM    = W0;

@@ -23,6 +23,8 @@ struct GraphicsCard {
   QString vendor;      // "NVIDIA", "Intel", "AMD", or "vendor 0x1234"
   QString driver;      // the kernel driver ("nvidia", "i915"); empty: none named
   bool bootDisplay = false; // the card the firmware started the display on
+  QString address{};        // its PCI address, "0000:01:00.0"; empty: not PCI
+  QString ids{};            // its PCI vendor and device, "10DE:1C8D"
 };
 
 struct GraphicsEnvironment {
@@ -40,7 +42,8 @@ struct GraphicsEnvironment {
 // as on many ARM boards, has only its driver), in the order of their
 // numbers.
 // The vendor comes from device/vendor (or device/uevent's PCI_ID), the
-// driver from device/uevent's DRIVER, the boot display from
+// driver, the PCI address and the PCI ids from device/uevent's DRIVER,
+// PCI_SLOT_NAME and PCI_ID, the boot display from
 // device/boot_vga. Nothing when the folder does not exist (not Linux).
 std::vector<GraphicsCard> graphicsCards(const QString& drmRoot);
 

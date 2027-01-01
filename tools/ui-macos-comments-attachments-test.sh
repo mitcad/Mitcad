@@ -7,7 +7,7 @@
 # Images on comments and replies (mitcad#2011) on macOS, the same shared
 # script as the Linux and Windows tests'
 # (tools/ui-scripts/comments-attachments.mitcad-ui on the block of
-# comments-attachments.json): Capture and Annotate… from Add Comment's panel (a
+# comments-attachments.json): Capture and Annotate… from Add To-do's panel (a
 # rectangle over the view, a line, an arc and a rectangle, one undone,
 # attached), Reply… with Attach Image…, the thumbnails and the viewer;
 # the saved file has the images.
@@ -36,7 +36,7 @@ ui_expect_log 'TestDriver: done' 'the shared steps'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'
 ui_expect_log '^Markup attached: capture[.]png ' 'the capture marked up and attached'
 ui_expect_log '^Comment C1 reply 1 image A2: photo[.]png, image/png, 128 x 128$' 'the reply with its image'
-ui_expect_log '^Comment image viewer opened: Comment 1: capture[.]png' 'the viewer opened from a thumbnail'
+ui_expect_log '^Comment image viewer opened: To-do 1: capture[.]png' 'the viewer opened from a thumbnail'
 if grep -q '"comment_attachments"' "$design" && grep -q '"name": "photo.png"' "$design"; then
   ui_pass 'saved: the images in comment_attachments'
 else

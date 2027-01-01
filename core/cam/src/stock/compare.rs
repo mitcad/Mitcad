@@ -848,6 +848,59 @@ pub fn accuracy(grid: &Grid) -> f64 {
     0.5 * grid.step[0].max(grid.step[1])
 }
 
+/// What the stock leaves over the part itself ([`left_over_part`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PartLeft {
+    /// The thickest beyond the leftover's tolerance (its reading) and where.
+    pub worst: Option<Thickness>,
+    /// The area of the part with more than that left (mm²).
+    pub area_left: f64,
+    /// The area of the part over an undercut, which cannot be judged from
+    /// above (mm²).
+    pub area_not_judged: f64,
+    /// The worst is at the reach: at least that thick.
+    pub beyond_reach: bool,
+}
+
+/// The material left over the part, read as [`PartDistance::reading`] does,
+/// so that stock left on a wall or a slope has its true thickness; the waste
+/// beside the part, and the tabs in it, are not asked about.
+pub fn left_over_part(
+    part: &PartDistance,
+    stock: &HeightMap,
+    leftover: f64,
+    tolerance: f64,
+) -> PartLeft {
+    let reach = REACH.max(2.0 * leftover + tolerance + 1.0);
+    let nodes = stock.z.len().min(part.columns.len());
+    let readings = on_threads(nodes, 4096, &|some| {
+        some.map(|k| {
+            let column = &part.columns[k];
+            let over = column.over && column.judged && stock.z[k] > column.top + tolerance;
+            over.then(|| part.reading_at_node(k, stock.z[k], stock.bottom, reach))
+                .flatten()
+                .filter(|d| *d > leftover + tolerance)
+        })
+        .collect()
+    });
+    let g = part.grid;
+    let mut out = PartLeft::default();
+    let hidden = part.columns.iter().filter(|c| c.over && !c.judged).count();
+    out.area_not_judged = hidden as f64 * g.cell_area();
+    for (k, d) in readings.into_iter().enumerate() {
+        let Some(d) = d else { continue };
+        out.area_left += g.cell_area();
+        if out.worst.as_ref().is_none_or(|w| d > w.thickness) {
+            out.worst = Some(Thickness {
+                at: [g.x(k % g.nx), g.y(k / g.nx), stock.z[k]],
+                thickness: d,
+            });
+            out.beyond_reach = d >= reach - 1e-9;
+        }
+    }
+    out
+}
+
 fn sub(a: P3, b: P3) -> P3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }

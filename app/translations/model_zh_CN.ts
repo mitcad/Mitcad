@@ -116,6 +116,10 @@
         <translation>  无法读取的请求 (%1)</translation>
     </message>
     <message>
+        <source>  appearance images not in the file: %1</source>
+        <translation>  文件中没有的外观图像：%1</translation>
+    </message>
+    <message>
         <source>  appearances: bodies %1/%2, faces %3/%4, occurrence overrides %5/%6; %7 appearances made; materials set %8/%9 (%10 materials, Mitcad&apos;s for %11); %12 body records of bodies not in the stored design</source>
         <translation>  外观：实体 %1/%2，面 %3/%4，实例覆盖 %5/%6；创建了 %7 种外观；已设置材料 %8/%9（%10 种材料，%11 个使用 Mitcad 的材料）；%12 条实体记录所对应的实体不在存储的设计中</translation>
     </message>
@@ -1039,6 +1043,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <source>%1 %2 leads to %3, not to %4</source>
         <translation>%1 %2 指向 %3，而不是 %4</translation>
     </message>
+
     <message>
         <source>%1 %2 states before %3</source>
         <translation>%1 %2 在 %3 之前声明</translation>
@@ -1288,6 +1293,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 (SolidCraft format %2): %3 features: %4; %5 bodies</source>
         <translation>%1（SolidCraft 格式 %2）：%3 个特征：%4；%5 个实体</translation>
+    </message>
+    <message>
+        <source>%1 (T%2) has to run after %3 (T%4), as %5</source>
+        <translation>%1 (T%2) 必须在 %3 (T%4) 之后运行：%5</translation>
     </message>
     <message>
         <source>%1 (a guess: not decoded)</source>
@@ -2298,6 +2307,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 没有 %2，因为它与 %3 的 %4 不匹配</translation>
     </message>
     <message>
+        <source>%1 has no Aircraft Load %2 any more</source>
+        <translation>%1 已没有飞机载荷 %2</translation>
+    </message>
+    <message>
         <source>%1 has no Flat Pattern</source>
         <translation>%1 没有展开图</translation>
     </message>
@@ -2462,6 +2475,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 没有紧固件实体</translation>
     </message>
     <message>
+        <source>%1 has no field to color its bodies by: a fan study does not solve its bodies&apos; inside</source>
+        <translation>%1 没有可用于为实体着色的场：风扇算例不求解实体内部</translation>
+    </message>
+    <message>
         <source>%1 has no frame %2</source>
         <translation>%1 没有坐标系 %2</translation>
     </message>
@@ -2540,6 +2557,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 has no mesh to write to a VTK file: an aircraft study is calculated without one</source>
         <translation>%1 没有可写入 VTK 文件的网格：飞机算例无需网格即可计算</translation>
+    </message>
+    <message>
+        <source>%1 has no milestone</source>
+        <translation>%1 没有里程碑</translation>
     </message>
     <message>
         <source>%1 has no modeled features to move</source>
@@ -2762,6 +2783,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 没有此类直线</translation>
     </message>
     <message>
+        <source>%1 has no such part: %2</source>
+        <translation>%1 没有这样的部分：%2</translation>
+    </message>
+    <message>
         <source>%1 has no such point or curve</source>
         <translation>%1 没有此类点或曲线</translation>
     </message>
@@ -2820,6 +2845,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 has nothing on a layer %2</source>
         <translation>%1 在图层 %2 上没有内容</translation>
+    </message>
+    <message>
+        <source>%1 has nothing to probe: a fan study does not solve its bodies&apos; inside</source>
+        <translation>%1 没有可探测的数值：风扇算例不求解实体内部</translation>
     </message>
     <message>
         <source>%1 has nothing to probe: an aircraft study does not solve its bodies&apos; inside</source>
@@ -3100,6 +3129,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 is a face: a point lies on it in true 3D, not projected</source>
         <translation>%1 是面；点须实际位于三维面上，而非投影到该面上</translation>
+    </message>
+    <message>
+        <source>%1 is a fan study</source>
+        <translation>%1 是风扇算例</translation>
+    </message>
+    <message>
+        <source>%1 is a fan study: it is calculated without a mesh</source>
+        <translation>%1 是风扇算例：不用网格计算</translation>
     </message>
     <message>
         <source>%1 is a fastener: it comes with its connector</source>
@@ -4838,6 +4875,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 的文件夹中没有 MitCad 可读取的预设</translation>
     </message>
     <message>
+        <source>%1 keeps one work zero between its programs; choose G54 as the setup&apos;s work offset.</source>
+        <translation>%1 在其各程序之间保持同一个工件零点；请选择 G54 作为装夹的工件坐标系。</translation>
+    </message>
+    <message>
         <source>%1 knots for %2 control points of degree %3</source>
         <translation>%3 次样条曲线有 %2 个控制点和 %1 个节点</translation>
     </message>
@@ -5012,6 +5053,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 must be a positive factor, got %2</source>
         <translation>%1 必须是正系数，但得到 %2</translation>
+    </message>
+    <message>
+        <source>%1 must be a whole number from %2 to %3</source>
+        <translation>%1 必须是 %2 至 %3 的整数</translation>
     </message>
     <message>
         <source>%1 must be a whole number of at least 1, got %2</source>
@@ -5550,6 +5595,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 个刚性组（导入时放置并作为整体保持的零件）：未映射；零件保持在文件放置的位置</translation>
     </message>
     <message>
+        <source>%1 rotor blades and %2 stator blades are both divisible by %3: several blades pass stator blades at the same moment, which makes the tone louder. Numbers without a common factor are quieter.</source>
+        <translation>%1 个转子叶片和 %2 个静子叶片都能被 %3 整除：多个叶片同时经过静子叶片，使音调更响。没有公因数的数目更安静。</translation>
+    </message>
+    <message>
         <source>%1 s (%2 s of the wall clock)</source>
         <translation>%1 s（实际耗时 %2 s）</translation>
     </message>
@@ -5946,6 +5995,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 作用于 %2，而后者保留在 %3 中</translation>
     </message>
     <message>
+        <source>%1 works without a tool changer: choose By hand as the machine&apos;s Tool Changer, and post the operations of each tool as a program of their own.</source>
+        <translation>%1 不使用换刀装置：请将机床的“换刀装置”选为“手动”，并将每把刀具的工序作为单独的程序进行后处理。</translation>
+    </message>
+    <message>
         <source>%1 would also change material added after it (%2 mm3 more)</source>
         <translation>%1 还会改变其后添加的材料（多出 %2 mm3）</translation>
     </message>
@@ -6052,6 +6105,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1%2 would fail: %3</source>
         <translation>%1%2 将失败：%3</translation>
+    </message>
+    <message>
+        <source>%1%2, if the whole planned time is solved</source>
+        <translation>若求解全部计划时间，则为%1%2</translation>
     </message>
     <message>
         <source>%1%2: the fit codes cover sizes over 0 up to %3 mm</source>
@@ -6774,6 +6831,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1：%2：槽坐标系 %3 指向 %4 侧之外</translation>
     </message>
     <message>
+        <source>%1: %2: there is no fan study %3</source>
+        <translation>%1：%2：没有风扇算例 %3</translation>
+    </message>
+    <message>
         <source>%1: %2; it keeps the bodies saved with the design</source>
         <translation>%1：%2；它保留与设计一起保存的实体</translation>
     </message>
@@ -7076,6 +7137,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1: a point does not exist</source>
         <translation>%1：点不存在</translation>
+    </message>
+    <message>
+        <source>%1: a point is an end of a curve</source>
+        <translation>%1：某个点是曲线的端点</translation>
     </message>
     <message>
         <source>%1: a point is attached to %2, which was not found</source>
@@ -7818,6 +7883,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1：其对 %2 的切割，%3</translation>
     </message>
     <message>
+        <source>%1: its data is no base64: %2</source>
+        <translation>%1：其数据不是 base64：%2</translation>
+    </message>
+    <message>
         <source>%1: its exclusion of %2 was dropped; it is no longer in the design</source>
         <translation>%1：已取消对 %2 的排除，因为该对象已不在设计中</translation>
     </message>
@@ -8184,6 +8253,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1: only a design&apos;s name ends with .mitcad</source>
         <translation>%1：只有设计的名称可用 .mitcad 结尾</translation>
+    </message>
+    <message>
+        <source>%1: only a fan study takes a fan&apos;s operating point</source>
+        <translation>%1：只有风扇算例接受风扇的工作点</translation>
     </message>
     <message>
         <source>%1: only a plane can be offset, not %2</source>
@@ -8802,6 +8875,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1：没有可保留的嵌入图像</translation>
     </message>
     <message>
+        <source>%1: there is no fan study %2</source>
+        <translation>%1：没有风扇算例 %2</translation>
+    </message>
+    <message>
         <source>%1: threading needs a constant spindle speed.</source>
         <translation>%1：车削螺纹需要恒定的主轴转速。</translation>
     </message>
@@ -8860,6 +8937,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1: “%2” is no known value of %3</source>
         <translation>%1：“%2”不是 %3 的已知取值</translation>
+    </message>
+    <message>
+        <source>%1: “%2” is not a number in %3</source>
+        <translation>%1：%3 中的“%2”不是数字</translation>
     </message>
     <message>
         <source>%1: “%2” of %3 is no color</source>
@@ -9062,6 +9143,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>（无法读取请求）</translation>
     </message>
     <message>
+        <source>*(To check)*</source>
+        <translation>*（待检查）*</translation>
+    </message>
+    <message>
         <source>, %1 captured positions inside them placed</source>
         <translation>, 已放置它们内部的 %1 个捕获位置</translation>
     </message>
@@ -9168,6 +9253,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>1 branch updated</source>
         <translation>已更新 1 个分支</translation>
+    </message>
+    <message>
+        <source>1 closed line of the trace has no ends to fade: it is cut at its full depth.</source>
+        <translation>描摹中有 1 条闭合线没有可渐变的端点：按全深切削。</translation>
     </message>
     <message>
         <source>1 design stays in the folder</source>
@@ -9398,8 +9487,16 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1：点 p%2 已附着于 %3： </translation>
     </message>
     <message>
+        <source>%1: p%2 is an end of c%3</source>
+        <translation>%1：p%2 是 c%3 的端点</translation>
+    </message>
+    <message>
         <source>A body of the operation cannot be meshed.</source>
         <translation>无法对工序的一个实体划分网格。</translation>
+    </message>
+    <message>
+        <source>A body of the setup cannot be measured against the round bar.</source>
+        <translation>无法将装夹中的某个实体与圆棒对照测量。</translation>
     </message>
     <message>
         <source>A body of the setup cannot be meshed for the simulation.</source>
@@ -9616,6 +9713,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1：已导入可读取的内容。无法读取的特征已用占位对象代替，并注明原因。无法识别的内容已省略。较新版本的 SolidCraft 可能会改变已知选项的含义，导致特征生成结果不同。</translation>
     </message>
     <message>
+        <source>%1: which face it uses on %2 could not be told for certain, as the component was not built with it before this change; it stays, marked as broken, until you edit it and pick the geometry again</source>
+        <translation>%1：无法确定它使用 %2 上的哪个面，因为在此更改之前零部件并未用它生成；它会保留并标记为已损坏，直到您编辑它并重新拾取几何</translation>
+    </message>
+    <message>
         <source>%1: the skipped instance %2 is no instance or is listed twice</source>
         <translation>%1：要跳过的实例 %2 无效或被重复列出</translation>
     </message>
@@ -9806,6 +9907,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>A weakly reciprocal hardware license: changes to it are shared under the same license.</source>
         <translation>弱互惠硬件许可证：对其所做的更改将在相同许可证下共享。</translation>
+    </message>
+    <message>
+        <source>A wheel without a spiral housing was compared with no measured fan.</source>
+        <translation>没有蜗壳的叶轮未与任何实测风扇比较过。</translation>
     </message>
     <message>
         <source>A word of a line has no number.</source>
@@ -10068,6 +10173,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>“沿轴”“环绕”和“旋转”只能移动包覆在圆柱面或圆锥面上的轮廓</translation>
     </message>
     <message>
+        <source>Along a picked curve the tool or its holder would run into a part of a body or a fixture that stands higher: move the curve, or use a longer or thinner tool.</source>
+        <translation>沿某条所选曲线，刀具或其刀柄会撞上实体或夹具中较高的部分：请移动曲线，或使用更长或更细的刀具。</translation>
+    </message>
+    <message>
         <source>Alternate extra wall</source>
         <translation>交替增加壁线</translation>
     </message>
@@ -10122,6 +10231,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>An incremental move starts where the position is not known.</source>
         <translation>增量移动的起点位置未知。</translation>
+    </message>
+    <message>
+        <source>An inlay piece is cut from solid material: set its Maximum Stepdown.</source>
+        <translation>镶嵌件从实心材料中切出：请设置其“最大每层切深”。</translation>
     </message>
     <message>
         <source>Angle from two coordinates</source>
@@ -10340,6 +10453,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>打印平台温度</translation>
     </message>
     <message>
+        <source>Below %1 m³/h the air separates from the blades (stall): the pressure is less sure there, and a real fan can run unsteadily.</source>
+        <translation>低于 %1 m³/h 时，气流与叶片分离（失速）：该处压力的可靠性较低，实际风扇可能运转不稳。</translation>
+    </message>
+    <message>
         <source>Bend radius</source>
         <translation>折弯半径</translation>
     </message>
@@ -10510,6 +10627,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Central Model Path</source>
         <translation>中心模型路径</translation>
+    </message>
+    <message>
+        <source>Centroid CNC12 (Acorn)</source>
+        <translation>Centroid CNC12 (Acorn)</translation>
     </message>
     <message>
         <source>Chamber temperature</source>
@@ -10800,6 +10921,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>低温打印板温度</translation>
     </message>
     <message>
+        <source>Coolant for the material</source>
+        <translation>适合材料的冷却方式</translation>
+    </message>
+    <message>
         <source>Cooling before the prime tower</source>
         <translation>进入擦拭塔前的降温幅度</translation>
     </message>
@@ -10878,6 +11003,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Countersink diameter</source>
         <translation>埋头孔直径</translation>
+    </message>
+    <message>
+        <source>Courier New</source>
+        <translation>Courier New</translation>
     </message>
     <message>
         <source>Create Appearance %1</source>
@@ -11192,6 +11321,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>编辑 %1 中的偏移</translation>
     </message>
     <message>
+        <source>Edit Page</source>
+        <translation>编辑页面</translation>
+    </message>
+    <message>
         <source>Edit Pattern in %1</source>
         <translation>编辑 %1 中的阵列</translation>
     </message>
@@ -11374,6 +11507,30 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>车端面需要车刀。</translation>
     </message>
     <message>
+        <source>Fade In</source>
+        <translation>渐入</translation>
+    </message>
+    <message>
+        <source>Fade In is cut %1 and Fade Out %2 long, and they meet at the full depth</source>
+        <translation>“渐入”的切削长度为 %1，“渐出”为 %2，两者在全深处相接</translation>
+    </message>
+    <message>
+        <source>Fade In is cut %1 long</source>
+        <translation>“渐入”的切削长度为 %1</translation>
+    </message>
+    <message>
+        <source>Fade Out</source>
+        <translation>渐出</translation>
+    </message>
+    <message>
+        <source>Fade Out is cut %1 long</source>
+        <translation>“渐出”的切削长度为 %1</translation>
+    </message>
+    <message>
+        <source>Fade Shape</source>
+        <translation>渐变形状</translation>
+    </message>
+    <message>
         <source>Fan below layer time</source>
         <translation>层打印时间低于此值时启用风扇</translation>
     </message>
@@ -11388,6 +11545,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Fan start ahead time</source>
         <translation>风扇提前启动时间</translation>
+    </message>
+    <message>
+        <source>Fan type</source>
+        <translation>风扇类型</translation>
     </message>
     <message>
         <source>Fast flush temperature</source>
@@ -11818,6 +11979,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%2 处的 GUID 数量为 %1</translation>
     </message>
     <message>
+        <source>Gap at the inlet</source>
+        <translation>进口间隙</translation>
+    </message>
+    <message>
         <source>Gap fill speed</source>
         <translation>间隙填充速度</translation>
     </message>
@@ -11836,6 +12001,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Global monotonic line</source>
         <translation>全局单调线</translation>
+    </message>
+    <message>
+        <source>Global opacity</source>
+        <translation>全局不透明度</translation>
     </message>
     <message>
         <source>Glue Flap</source>
@@ -12024,6 +12193,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Import Materials</source>
         <translation>导入材料</translation>
+    </message>
+    <message>
+        <source>Import Notebook</source>
+        <translation>导入笔记本</translation>
     </message>
     <message>
         <source>Import Parameters</source>
@@ -12460,6 +12633,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
 </source>
         <translation>已省略：%1 %2 (%3)
 </translation>
+    </message>
+    <message>
+        <source>Left out: a tower and what else stands beside the rotor, gusts, wind from the side, other turbines nearby, ducts, vertical axes, the control of the blades&apos; angle, noise, and water.</source>
+        <translation>未考虑：塔架及转子旁的其他物体、阵风、侧风、附近的其他风力机、涵道、垂直轴、叶片角度的控制、噪声和水。</translation>
     </message>
     <message>
         <source>Libraries in %1:</source>
@@ -12972,6 +13149,18 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
 </translation>
     </message>
     <message>
+        <source>No picture for a turning setup.</source>
+        <translation>车削装夹没有图片。</translation>
+    </message>
+    <message>
+        <source>No picture: the toolpath is not up to date.</source>
+        <translation>没有图片：刀具路径不是最新的。</translation>
+    </message>
+    <message>
+        <source>No piece is cut free, with the stock held from its sides.</source>
+        <translation>在毛坯从侧面夹持的情况下，没有被切断脱落的碎块。</translation>
+    </message>
+    <message>
         <source>No printer bed is defined for this placement; build-volume fit was not checked.</source>
         <translation>此放置未定义打印平台；未检查是否适合打印体积。</translation>
     </message>
@@ -13012,6 +13201,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>桥接下方不加支撑</translation>
     </message>
     <message>
+        <source>No tool length offset: set the Z zero with this tool before the program.</source>
+        <translation>无刀具长度补偿：请在运行程序前用此刀具设置 Z 零点。</translation>
+    </message>
+    <message>
         <source>No version recorded: %1</source>
         <translation>未记录版本：%1</translation>
     </message>
@@ -13044,6 +13237,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
 </source>
         <translation>未构建：%1：%2
 </translation>
+    </message>
+    <message>
+        <source>Not checked</source>
+        <translation>未检查</translation>
     </message>
     <message>
         <source>Not pushed: %1 larger than %2 MiB, which git hosts refuse (GitHub allows 100 MiB per file): %3. B-rep data that large needs Git LFS.</source>
@@ -13116,6 +13313,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>One of the design&apos;s %1 profiles</source>
         <translation>设计的 %1 个轮廓之一</translation>
+    </message>
+    <message>
+        <source>One program per tool has no order that works: %1. Post the setup whole, or change the order or the tools of these operations.</source>
+        <translation>按每把刀具一个程序，没有可行的顺序：%1。请对整个装夹进行后处理，或更改这些工序的顺序或刀具。</translation>
     </message>
     <message>
         <source>One side</source>
@@ -13354,8 +13555,16 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>粘贴为新的 %1</translation>
     </message>
     <message>
+        <source>Paste New %1 Components</source>
+        <translation>粘贴 %1 个新零部件</translation>
+    </message>
+    <message>
         <source>Paste into %1</source>
         <translation>粘贴到 %1</translation>
+    </message>
+    <message>
+        <source>Pasted components</source>
+        <translation>已粘贴的零部件</translation>
     </message>
     <message>
         <source>Pattern at Points refers to %1; moving its occurrences is not supported</source>
@@ -13922,6 +14131,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>删除名称 %1</translation>
     </message>
     <message>
+        <source>Remove Pin</source>
+        <translation>移除图钉</translation>
+    </message>
+    <message>
         <source>Remove Region</source>
         <translation>删除区域</translation>
     </message>
@@ -13992,6 +14205,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Rename Named View %1</source>
         <translation>重命名命名视图 %1</translation>
+    </message>
+    <message>
+        <source>Rename Page</source>
+        <translation>重命名页面</translation>
     </message>
     <message>
         <source>Rename Shot %1 to %2</source>
@@ -14086,6 +14303,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>重置渲染设置</translation>
     </message>
     <message>
+        <source>Reset Size and Position</source>
+        <translation>重置大小和位置</translation>
+    </message>
+    <message>
         <source>Reset line in view %1 of %2</source>
         <translation>在 %2 的视图 %1 中重置线</translation>
     </message>
@@ -14174,6 +14395,18 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>远离零取整到奇整数</translation>
     </message>
     <message>
+        <source>Round bar along X</source>
+        <translation>沿 X 的圆棒</translation>
+    </message>
+    <message>
+        <source>Round bar along Y</source>
+        <translation>沿 Y 的圆棒</translation>
+    </message>
+    <message>
+        <source>Round bar along Z</source>
+        <translation>沿 Z 的圆棒</translation>
+    </message>
+    <message>
         <source>Round down to a whole number</source>
         <translation>向下取整到整数</translation>
     </message>
@@ -14220,6 +14453,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Saved by a newer SolidCraft (format %1; this import reads SolidCraft designs up to format %2)</source>
         <translation>由较新版本的 SolidCraft 保存（格式 %1；此导入最多读取格式 %2 的 SolidCraft 设计）</translation>
+    </message>
+    <message>
+        <source>Saved file</source>
+        <translation>已保存的文件</translation>
     </message>
     <message>
         <source>Saved mine as a copy: %1 (theirs: %2)</source>
@@ -14374,6 +14611,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>设置 %1 的外观</translation>
     </message>
     <message>
+        <source>Set Appearance of Imported Faces</source>
+        <translation>设置导入面的外观</translation>
+    </message>
+    <message>
         <source>Set Default Material of %1</source>
         <translation>设置 %1 的默认材料</translation>
     </message>
@@ -14396,6 +14637,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Set Purge Volumes</source>
         <translation>设置冲刷体积</translation>
+    </message>
+    <message>
+        <source>Set the Inlay&apos;s Pocket Depth.</source>
+        <translation>请设置镶嵌的“型腔深度”。</translation>
     </message>
     <message>
         <source>Setting the upstream of %1</source>
@@ -14496,6 +14741,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Shrinkage in XY</source>
         <translation>XY 向收缩</translation>
+    </message>
+    <message>
+        <source>Side Clearance</source>
+        <translation>侧面间隙</translation>
     </message>
     <message>
         <source>Sign: minus one, zero or one</source>
@@ -14798,6 +15047,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>待机温降</translation>
     </message>
     <message>
+        <source>Standing thrust</source>
+        <translation>静推力</translation>
+    </message>
+    <message>
         <source>Stands in for %1</source>
         <translation>代替 %1</translation>
     </message>
@@ -14816,6 +15069,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Stored bodies</source>
         <translation>存储的实体</translation>
+    </message>
+    <message>
+        <source>Straight walls of an Inlay need a flat end mill.</source>
+        <translation>镶嵌的直壁需要平底立铣刀。</translation>
     </message>
     <message>
         <source>Sum of values, also of a table column</source>
@@ -15094,6 +15351,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>车床 %1 只接受车削刀具。</translation>
     </message>
     <message>
+        <source>The lathe %1 takes no maximum Z feed or Z acceleration.</source>
+        <translation>车床 %1 不接受最大 Z 进给或 Z 加速度。</translation>
+    </message>
+    <message>
         <source>The materials chosen are not sent: each body gets its extruder number, and Cura prints with the materials loaded there.</source>
         <translation>所选材料不会发送：每个实体获得其挤出机编号，Cura 将使用那里装载的材料打印。</translation>
     </message>
@@ -15354,6 +15615,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 没有末端的方向</translation>
     </message>
     <message>
+        <source>%1 has no display position: only construction planes are moved</source>
+        <translation>%1 没有显示位置：只能移动构造平面</translation>
+    </message>
+    <message>
         <source>%1 has no end to blend from: pick an open curve</source>
         <translation>%1 没有可用于混合的端点，请拾取未闭合的曲线</translation>
     </message>
@@ -15556,6 +15821,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 The path is checked only from the start to checked_to: hit, min_clearance and path cover that part, and the result is not certified. Give fewer steps, a larger limit, or fewer bodies in against.</source>
         <translation>%1 路径仅检查从起点到 checked_to 的部分。hit、min_clearance 和 path 仅涵盖该部分，结果未获认证。请减少步数、提高上限，或减少 against 中的实体数。</translation>
+    </message>
+    <message>
+        <source>%1 The program ends with that move at the Safe Height: change the Safe Height or the work zero, or clear the way.</source>
+        <translation>%1 程序以该移动在“安全高度”处结束：请更改“安全高度”或工件零点，或清除路径上的障碍。</translation>
     </message>
     <message>
         <source>%1 and %2 do not meet in a corner</source>
@@ -16816,6 +17085,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 是整数。</translation>
     </message>
     <message>
+        <source>%1 is a wind turbine study</source>
+        <translation>%1 是风力机算例</translation>
+    </message>
+    <message>
+        <source>%1 is a wind turbine study: it is calculated without a mesh</source>
+        <translation>%1 是风力机算例：不用网格计算</translation>
+    </message>
+    <message>
         <source>%1 is an external reference: edit it with Edit Reference, which saves it back into its drawing file.</source>
         <translation>%1 是外部参照：用“编辑参照”编辑，修改会保存回其图形文件。</translation>
     </message>
@@ -16842,6 +17119,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 is detached already</source>
         <translation>%1 已分离</translation>
+    </message>
+    <message>
+        <source>%1 is drawn at one length: only a construction plane has a width and a height</source>
+        <translation>%1 仅以一个长度绘制：只有构造平面才有宽度和高度</translation>
     </message>
     <message>
         <source>%1 is driven</source>
@@ -16926,6 +17207,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 is no ISO metric thread</source>
         <translation>%1 不是 ISO 公制螺纹</translation>
+    </message>
+    <message>
+        <source>%1 is no PNG or JPEG picture</source>
+        <translation>%1 不是 PNG 或 JPEG 图片</translation>
     </message>
     <message>
         <source>%1 is no attribute a triangle can be painted with</source>
@@ -17150,6 +17435,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 is not a vertex, a construction point or a sketch point</source>
         <translation>%1 不是顶点、构造点或草图点</translation>
+    </message>
+    <message>
+        <source>%1 is not a wind turbine study</source>
+        <translation>%1 不是风力机算例</translation>
     </message>
     <message>
         <source>%1 is not an insert shape letter.</source>
@@ -17438,6 +17727,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 must be a finite number</source>
         <translation>%1 必须是有限数值</translation>
+    </message>
+    <message>
+        <source>%1 must be above 0</source>
+        <translation>%1 必须大于 0</translation>
     </message>
     <message>
         <source>%1 must be above 0.</source>
@@ -17788,6 +18081,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 的主轴只接受 1 到 100 号刀具；请为 %2 指定 1 到 100 之间的编号。</translation>
     </message>
     <message>
+        <source>%1 takes tools 1 to 200 (its tool library); give %2 a number from 1 to 200.</source>
+        <translation>%1 接受 1 至 200 号刀具（其刀具库）；请为 %2 指定 1 至 200 的编号。</translation>
+    </message>
+    <message>
         <source>%1 teeth close round the face, %2 mm apart across the grooves</source>
         <translation>%1 个齿绕面一周闭合，垂直于沟槽方向的间距为 %2 mm</translation>
     </message>
@@ -18016,6 +18313,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1：无法触及 %2：%3</translation>
     </message>
     <message>
+        <source>%1: %2 cannot write the wait at the bottom of the hole. Set the operation&apos;s Dwelling Period to 0 or choose another cycle.</source>
+        <translation>%1：%2 无法写出孔底的等待。请将工序的“停留时间”设为 0，或选择其他循环。</translation>
+    </message>
+    <message>
         <source>%1: %2 comes within %3 mm of %4.</source>
         <translation>%1：%2 与 %4 的距离在 %3 mm 以内。</translation>
     </message>
@@ -18242,6 +18543,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1: a model space viewport is a base view at its window&apos;s scale</source>
         <translation>%1：模型空间视口是按其窗口比例生成的基础视图</translation>
+    </message>
+    <message>
+        <source>%1: a move goes up or down faster than the machine&apos;s maximum Z feed.</source>
+        <translation>%1：有一段移动的升降速度超过机床的最大 Z 进给。</translation>
     </message>
     <message>
         <source>%1: a margin of %2 mm in a frame of %3 × %4 mm</source>
@@ -18526,8 +18831,16 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 没有载荷工况、剖切或等值面：螺旋桨算例不求解实体内部</translation>
     </message>
     <message>
+        <source>%1 has no load cases, sections or iso-surfaces: a wind turbine study does not solve its bodies&apos; inside</source>
+        <translation>%1 没有载荷工况、截面或等值面：风力机算例不求解实体内部</translation>
+    </message>
+    <message>
         <source>%1 has no mesh of its own: show its static study&apos;s</source>
         <translation>%1 没有自己的网格：请显示其静力算例的网格</translation>
+    </message>
+    <message>
+        <source>%1 has no mesh to write to a VTK file: a fan study is calculated without one</source>
+        <translation>%1 没有可写入 VTK 文件的网格：风扇算例不用网格计算</translation>
     </message>
     <message>
         <source>%1 has no mesh to write to a VTK file: a propeller study is calculated without one</source>
@@ -18536,6 +18849,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 has no mesh to write to a VTK file: a pump study is calculated without one</source>
         <translation>%1 没有可写入 VTK 文件的网格：泵算例的计算不使用网格</translation>
+    </message>
+    <message>
+        <source>%1 has no mesh to write to a VTK file: a wind turbine study is calculated without one</source>
+        <translation>%1 没有可写入 VTK 文件的网格：风力机算例不用网格计算</translation>
     </message>
     <message>
         <source>%1 has no part numbers of this supplier</source>
@@ -18588,6 +18905,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 has nothing to probe: a pump study does not solve its bodies&apos; inside</source>
         <translation>%1 没有可探测的内容：泵算例不求解实体内部</translation>
+    </message>
+    <message>
+        <source>%1 has nothing to probe: a wind turbine study does not solve its bodies&apos; inside</source>
+        <translation>%1 没有可探测的数值：风力机算例不求解实体内部</translation>
     </message>
     <message>
         <source>%1 has nothing to solve</source>
@@ -18802,12 +19123,20 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>距轴 %2 %1 mm</translation>
     </message>
     <message>
+        <source>%1 mm from the axis no flow can be found</source>
+        <translation>距轴 %1 mm 处求不出流动</translation>
+    </message>
+    <message>
         <source>%1 mm from the axis the air is too fast for the blade&apos;s pitch, no flow can be found</source>
         <translation>距轴 %1 mm 处，空气速度相对桨叶桨距过快，无法求得流动</translation>
     </message>
     <message>
         <source>%1 mm from the middle</source>
         <translation>距中间 %1 mm</translation>
+    </message>
+    <message>
+        <source>%1 mm from the shaft they are %2 mm apart, middle to middle</source>
+        <translation>距轴 %1 mm 处，它们的中心间距为 %2 mm</translation>
     </message>
     <message>
         <source>%1 more defects</source>
@@ -19588,6 +19917,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 在分割位置结束</translation>
     </message>
     <message>
+        <source>%1 ends its program above the work zero, and the machine has a park position to end at: take the park position out of the machine.</source>
+        <translation>%1 在工件零点上方结束程序，而机床设有用于结束的停放位置：请从机床中去掉停放位置。</translation>
+    </message>
+    <message>
+        <source>%1 ends its program above the work zero, and where manual G-code leaves the tool is not known: take out the manual G-code after the last operation.</source>
+        <translation>%1 在工件零点上方结束程序，而手动 G-code 会将刀具停在何处未知：请去掉最后一道工序之后的手动 G-code。</translation>
+    </message>
+    <message>
         <source>%1 faces found again after an earlier change joined their pieces. MitCad used the faces it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
         <translation>较早的更改合并其各部分后，重新找到了 %1 个面。MitCad 使用了在其位置找到的面；特征右键菜单中的“自动修复”会将它们写入特征并清除此警告</translation>
     </message>
@@ -19766,6 +20103,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 has no ring for a %2 mm shaft. The nearest sizes are %3 mm and %4 mm: change the shaft, select a Size or use Custom Ring Groove.</source>
         <translation>%1 没有适用于 %2 mm 轴的挡圈。最接近的尺寸是 %3 mm 和 %4 mm：请更改轴、选择“尺寸”或使用“自定义挡圈槽”。</translation>
+    </message>
+    <message>
+        <source>%1 has no runs: `run` goes with a curve feature</source>
+        <translation>%1 没有分段：`run` 与曲线特征配合使用</translation>
     </message>
     <message>
         <source>%1 has no section to cut to</source>
@@ -20088,6 +20429,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 不是已安装的零部件：安装须加入已安装零部件的系列</translation>
     </message>
     <message>
+        <source>%1 is no name for a file</source>
+        <translation>%1 不能用作文件名</translation>
+    </message>
+    <message>
         <source>%1 is no option of the %2 file a save writes: %3</source>
         <translation>%1 不是保存时写入的 %2 文件的选项：%3</translation>
     </message>
@@ -20114,6 +20459,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 is not a Bend Board feature</source>
         <translation>%1 不是弯曲板材特征</translation>
+    </message>
+    <message>
+        <source>%1 is not a Fan</source>
+        <translation>%1 不是风扇</translation>
     </message>
     <message>
         <source>%1 is not a Move of components; only such a Move is kept as a placement</source>
@@ -20506,6 +20855,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 stretches to %2 times its length, and its material&apos;s data reaches %3. What the law says past that is a guess: the forces and pressures may be far off.</source>
         <translation>%1 伸长至原长的 %2 倍，而其材料数据仅到 %3。超出部分的本构结果只是推测：力和压力可能相差很大。</translation>
+    </message>
+    <message>
+        <source>%1 strokes are left out: earlier operations have cleared the material under them.</source>
+        <translation>已省略 %1 条刀痕：先前的工序已清除其下方的材料。</translation>
     </message>
     <message>
         <source>%1 takes programs in millimeters only: choose Millimeters as the program&apos;s units.</source>
@@ -21156,8 +21509,24 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1：接触 %2 的两侧都需要面</translation>
     </message>
     <message>
+        <source>%1: contact %2 takes faces or a body that touches itself, not both</source>
+        <translation>%1：接触 %2 接受面或与自身接触的实体，不能两者都有</translation>
+    </message>
+    <message>
+        <source>%1: contact %2: a body is not one of the study&apos;s bodies</source>
+        <translation>%1：接触 %2：某个实体不是该算例的实体</translation>
+    </message>
+    <message>
+        <source>%1: contact %2: a body that touches itself cannot be bonded; make the contact separating, frictionless or a friction contact</source>
+        <translation>%1：接触 %2：与自身接触的实体不能绑定；请将接触设为可分离、无摩擦或摩擦接触</translation>
+    </message>
+    <message>
         <source>%1: contact %2: a friction contact needs its coefficient of friction</source>
         <translation>%1：接触 %2：摩擦接触需要摩擦系数</translation>
+    </message>
+    <message>
+        <source>%1: contact %2: body %3 is not one of the study&apos;s bodies</source>
+        <translation>%1：接触 %2：实体 %3 不是该算例的实体</translation>
     </message>
     <message>
         <source>%1: contact %2: its coefficient of friction must not be negative</source>
@@ -21270,6 +21639,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1: it needs two pieces or more and a spline</source>
         <translation>%1：需要两个或更多部分以及一条样条</translation>
+    </message>
+    <message>
+        <source>%1: it shows its page, no text of its own</source>
+        <translation>%1：它显示其页面，没有自己的文字</translation>
     </message>
     <message>
         <source>%1: it stands %2° from the wing&apos;s shape in the design. The calculation starts from the wing&apos;s shape.</source>
@@ -21608,6 +21981,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1：载荷 %2：旋转和螺旋桨载荷仅作用于实心实体；请勿在此算例中使用梁或壳</translation>
     </message>
     <message>
+        <source>%1: load %2: there is no aircraft study %3</source>
+        <translation>%1：载荷 %2：没有飞机算例 %3</translation>
+    </message>
+    <message>
         <source>%1: load %2: there is no propeller study %3</source>
         <translation>%1：载荷 %2：没有螺旋桨算例 %3</translation>
     </message>
@@ -21830,6 +22207,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1: only a vibration study takes a shaking</source>
         <translation>%1：只有振动算例可以使用激励</translation>
+    </message>
+    <message>
+        <source>%1: only a wind turbine study takes a wind turbine&apos;s operating point</source>
+        <translation>%1：只有风力机算例接受风力机的工作点</translation>
     </message>
     <message>
         <source>%1: only an assembly links other files</source>
@@ -22076,6 +22457,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1：爆炸视图名称为空</translation>
     </message>
     <message>
+        <source>%1: the extension cannot be negative, got %2</source>
+        <translation>%1：延长量不得为负，实际为 %2</translation>
+    </message>
+    <message>
         <source>%1: the faces of a body cannot be listed: %2</source>
         <translation>%1：无法列出某实体的面：%2</translation>
     </message>
@@ -22134,6 +22519,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1: the frequency range&apos;s lowest frequency must be below its highest</source>
         <translation>%1：频率范围的最低频率必须低于最高频率</translation>
+    </message>
+    <message>
+        <source>%1: the gap must be greater than 0</source>
+        <translation>%1：间隙必须大于 0</translation>
     </message>
     <message>
         <source>%1: the geometry it uses on %2 may be on another body of the linked design now, and which one could not be told for certain; it stays, marked as broken, until you edit it and pick the geometry again</source>
@@ -22448,6 +22837,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1：应力达到 %2 MPa，超过屈服强度 %3 MPa。材料在该处屈服，所得寿命不可信。</translation>
     </message>
     <message>
+        <source>%1: the study has no body of %2&apos;s wings, tailplanes or fins</source>
+        <translation>%1：算例中没有 %2 的机翼、水平尾翼或垂直安定面的实体</translation>
+    </message>
+    <message>
         <source>%1: the study has none of %2&apos;s bodies</source>
         <translation>%1：算例中没有 %2 的任何实体</translation>
     </message>
@@ -22568,6 +22961,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1：要尝试的壁线圈数必须由少到多</translation>
     </message>
     <message>
+        <source>%1: the wind speed must be from 0 to %2 m/s</source>
+        <translation>%1：风速必须为 0 至 %2 m/s</translation>
+    </message>
+    <message>
         <source>%1: the wing %2 is linked to has no control surface of this name: it needs its two ends and its hinge</source>
         <translation>%1：%2 所链接的机翼没有此名称的操纵面：需要给出其两端和铰链</translation>
     </message>
@@ -22602,6 +22999,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1: the Ø%2 drill is over the tap drill Ø%3 of its %4 holes: the thread would be shallow.</source>
         <translation>%1：Ø%2 钻头大于其 %4 个孔的攻丝底孔 Ø%3：螺纹会偏浅。</translation>
+    </message>
+    <message>
+        <source>%1: there is no aircraft study %2</source>
+        <translation>%1：没有飞机算例 %2</translation>
     </message>
     <message>
         <source>%1: there is no body</source>
@@ -22754,6 +23155,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>(Change to tool %1: %2, then set its Z zero)</source>
         <translation>(Change to tool %1: %2, then set its Z zero)</translation>
+    </message>
+    <message>
+        <source>(No tool length offset: set the Z zero with this tool before the program.)</source>
+        <translation>（无刀具长度补偿：请在运行程序前用此刀具设置 Z 零点。）</translation>
     </message>
     <message>
         <source>(Probe the work zero)</source>
@@ -22938,6 +23343,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>1 slit (rows: %1, whole: %2, shortened: %3, run out: %4)</source>
         <translation>1 条割缝（行：%1，完整：%2，缩短：%3，穿出：%4）</translation>
+    </message>
+    <message>
+        <source>1 stroke is left out: earlier operations have cleared the material under it.</source>
+        <translation>已省略 1 条刀痕：先前的工序已清除其下方的材料。</translation>
     </message>
     <message>
         <source>1 zone of the body prints with its own infill density</source>
@@ -23150,6 +23559,26 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>A T-slot table has 1 to 100 slots.</source>
         <translation>T 型槽工作台有 1 至 100 个槽。</translation>
+    </message>
+    <message>
+        <source>A Texture fills areas or runs along curves: a point is neither.</source>
+        <translation>纹理填充区域或沿曲线走刀：点两者都不是。</translation>
+    </message>
+    <message>
+        <source>A Texture has no Bottom or Stock to Leave: its Cut Depths set how deep it goes.</source>
+        <translation>纹理没有“底面”或“预留余量”：其深度由切削深度决定。</translation>
+    </message>
+    <message>
+        <source>A Texture is cut on a mill.</source>
+        <translation>纹理在铣床上切削。</translation>
+    </message>
+    <message>
+        <source>A Texture needs a ball end mill, an engraving cutter or a chamfer mill (a V-bit).</source>
+        <translation>纹理需要球头立铣刀、雕刻刀或倒角铣刀（V 形刀）。</translation>
+    </message>
+    <message>
+        <source>A Texture needs a ball end mill, an engraving cutter or a chamfer mill: a countersink does not cut along a line.</source>
+        <translation>纹理需要球头立铣刀、雕刻刀或倒角铣刀：锥形锪钻不能沿线切削。</translation>
     </message>
     <message>
         <source>A Trim Walls to Bend corner is for a flange with one bend on each edge; choose another shape for that corner.</source>
@@ -24008,6 +24437,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>后处理器的 %1 中有一行超过 %2 个字符。</translation>
     </message>
     <message>
+        <source>A line of the post&apos;s %1 moves the tool (X, Y, Z, G28, G30 or G53). MitCad does not know where it would leave the tool: these lines may not move it.</source>
+        <translation>后处理器的 %1 中有一行会移动刀具（X、Y、Z、G28、G30 或 G53）。MitCad 不知道它会将刀具停在何处：这些行不得移动刀具。</translation>
+    </message>
+    <message>
         <source>A line of the post&apos;s %1 names a value in braces that this part does not have.</source>
         <translation>后处理器的 %1 中有一行引用了此部分没有的花括号值。</translation>
     </message>
@@ -24824,6 +25257,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>在图元上方</translation>
     </message>
     <message>
+        <source>Above the stock top</source>
+        <translation>毛坯顶面以上</translation>
+    </message>
+    <message>
         <source>Acceleration density</source>
         <translation>加速度密度</translation>
     </message>
@@ -25040,6 +25477,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>添加或删除比例</translation>
     </message>
     <message>
+        <source>Add page %1 to %2</source>
+        <translation>将页面 %1 添加到 %2</translation>
+    </message>
+    <message>
         <source>Add rectangle %1 to %2</source>
         <translation>将矩形 %1 添加到 %2</translation>
     </message>
@@ -25096,6 +25537,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 °C 的空气，海拔 %2 m</translation>
     </message>
     <message>
+        <source>Air at free delivery</source>
+        <translation>自由出风时的风量</translation>
+    </message>
+    <message>
+        <source>Air at the best efficiency</source>
+        <translation>最高效率时的风量</translation>
+    </message>
+    <message>
         <source>Air blast, no coolant: the cutting speed is 0.8 of flood&apos;s in steel.</source>
         <translation>吹气，无冷却：钢材的切削速度为浇注冷却的 0.8 倍。</translation>
     </message>
@@ -25148,12 +25597,32 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>已钻孔</translation>
     </message>
     <message>
+        <source>Already named</source>
+        <translation>已命名</translation>
+    </message>
+    <message>
         <source>Already the current release:</source>
         <translation>已是当前发布版：</translation>
     </message>
     <message>
         <source>Always show corners</source>
         <translation>始终显示角点</translation>
+    </message>
+    <message>
+        <source>An Inlay has no Bottom or Stock to Leave: its Pocket Depth and gaps set how deep it goes.</source>
+        <translation>镶嵌没有“底面”或“预留余量”：其深度由“型腔深度”和间隙决定。</translation>
+    </message>
+    <message>
+        <source>An Inlay is cut on a mill.</source>
+        <translation>镶嵌在铣床上切削。</translation>
+    </message>
+    <message>
+        <source>An Inlay with sloping walls has no Stepover: its Flat Stepover spaces the V-bit&apos;s passes.</source>
+        <translation>斜壁镶嵌没有“步距”：由“平底步距”决定 V 形刀各次走刀的间距。</translation>
+    </message>
+    <message>
+        <source>An Inlay with sloping walls needs an engraving cutter or a chamfer mill (a V-bit).</source>
+        <translation>斜壁镶嵌需要雕刻刀或倒角铣刀（V 形刀）。</translation>
     </message>
     <message>
         <source>An angle needs end points apart from its vertex.</source>
@@ -25432,12 +25901,20 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>工序的开放链在其两端之间未围成区域：请拾取开放型腔周围的壁。</translation>
     </message>
     <message>
+        <source>An open chain of the picked curves is left out, as rows fill closed areas only: close it with Join Open Ends in its sketch, or choose Picked Curves to cut along it.</source>
+        <translation>所选曲线中有一条开放链已省略，因为成排刀痕只填充闭合区域：请在其草图中用“连接开放端点”将其闭合，或选择“所选曲线”以沿其切削。</translation>
+    </message>
+    <message>
         <source>An operation has 0 to 100 finishing stepdowns.</source>
         <translation>工序的精加工切深层数为 0 到 100。</translation>
     </message>
     <message>
         <source>An operation has 1 to 100 finishing passes.</source>
         <translation>工序的精加工走刀次数为 1 到 100。</translation>
+    </message>
+    <message>
+        <source>An operation needs its kind: Facing, Contour, Trace, Pocket, Adaptive Clearing, Rest Machining, Drill, Helical Bore, Thread Milling, Deburr, Texture, 3D Roughing, Raster Finishing, Waterline Finishing, Horizontal Finishing, Round Finishing, or on a lathe Turn Facing, Turn Roughing, Turn Finishing, Grooving, Parting Off or Threading.</source>
+        <translation>工序需要指定种类：端面铣、轮廓、描摹、型腔、自适应清除、残料加工、钻孔、螺旋铣孔、铣螺纹、去毛刺、纹理、3D 粗加工、平行精加工、等高精加工、水平面精加工、圆形精加工，或在车床上为车端面、粗车、精车、切槽、切断或车螺纹。</translation>
     </message>
     <message>
         <source>An operation to post is not one of the setup&apos;s: post the operations of each setup from that setup.</source>
@@ -25644,8 +26121,24 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>箭头点</translation>
     </message>
     <message>
+        <source>As posted</source>
+        <translation>后处理输出时</translation>
+    </message>
+    <message>
         <source>As printed</source>
         <translation>打印状态</translation>
+    </message>
+    <message>
+        <source>As reviewed</source>
+        <translation>审核时</translation>
+    </message>
+    <message>
+        <source>As set, the blades turn with their rear edge ahead. Their real drag is higher than calculated, and the shaft power lower.</source>
+        <translation>按当前设置，叶片以后缘在前旋转。其实际阻力高于计算值，轴功率则更低。</translation>
+    </message>
+    <message>
+        <source>As set, the blades turn with their rear edge ahead. Their real drag is higher than calculated, and the shaft power with it.</source>
+        <translation>按当前设置，叶片以后缘在前旋转。其实际阻力高于计算值，轴功率也随之更高。</translation>
     </message>
     <message>
         <source>Ask to activate a component</source>
@@ -25698,6 +26191,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Attach External Reference</source>
         <translation>附加外部参照</translation>
+    </message>
+    <message>
+        <source>Attach File</source>
+        <translation>附加文件</translation>
     </message>
     <message>
         <source>Attach Image</source>
@@ -25810,6 +26307,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Axial Offset</source>
         <translation>轴向偏移</translation>
+    </message>
+    <message>
+        <source>Axial fans were compared with three measured rotors. On one, in its working range, the pressure came out between 3 % too low and 16 % too high and the torque between 2 % too low and 11 % too high; part of the method was chosen on it. The second came out with 16 % too much pressure and 2 % too little power, the third with 37 % too little pressure and 30 % too little power. Near free delivery the pressure can be nearly twice the measured one; that was calculated with the same equations, but not by this program.</source>
+        <translation>轴流风扇与三台实测转子作了比较。其中一台在其工作范围内，压力从偏低 3 % 到偏高 16 %，扭矩从偏低 2 % 到偏高 11 %；该方法的一部分是依据它选定的。第二台压力偏高 16 %，功率偏低 2 %；第三台压力偏低 37 %，功率偏低 30 %。接近自由出风时，压力可能接近实测值的两倍；该结果用相同的方程算得，但不是由本程序计算的。</translation>
     </message>
     <message>
         <source>Axis endpoint</source>
@@ -26004,6 +26505,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>桨叶起点</translation>
     </message>
     <message>
+        <source>Blades curved forward, wheels without a spiral housing, rings at the blade tips and stators behind the rotor were compared with no measurement: none was found with all its dimensions.</source>
+        <translation>前弯叶片、无蜗壳的叶轮、叶尖环以及转子后方的静子均未与实测比较：没有找到给出全部尺寸的实测资料。</translation>
+    </message>
+    <message>
         <source>Blank too large</source>
         <translation>坯料过大</translation>
     </message>
@@ -26022,6 +26527,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Blocks holding themselves</source>
         <translation>自引用的块</translation>
+    </message>
+    <message>
+        <source>Blowers were compared with two measured wheels whose blades are curved backward. On one the pressure came out between 12 % too low and 10 % too high up to a little past the best flow and up to 38 % too high toward free delivery, and the efficiency up to 15 points too high. On the other the pressure came out 16 to 36 % too low at half to four fifths of the flow without pressure, and 38 % too low near a closed outlet.</source>
+        <translation>鼓风机与两台叶片后弯的实测叶轮作了比较。其中一台在略超过最佳流量之前，压力从偏低 12 % 到偏高 10 %，趋向自由出风时最多偏高 38 %，效率最多偏高 15 个百分点。另一台在无压力流量的二分之一至五分之四处，压力偏低 16 至 36 %，在出口接近关闭时偏低 38 %。</translation>
     </message>
     <message>
         <source>Blows into its face</source>
@@ -26080,12 +26589,24 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Boost 按钮</translation>
     </message>
     <message>
+        <source>Border Width</source>
+        <translation>边框宽度</translation>
+    </message>
+    <message>
         <source>Both are made to the same outer shape: in the air they are the same wing, and only their mass and balance differ.</source>
         <translation>两者按相同的外形制成：在空中它们是同一个机翼，只有质量和平衡不同。</translation>
     </message>
     <message>
+        <source>Both edges of the blades are alike: check which way the fan turns.</source>
+        <translation>叶片的两条边缘相同：请检查风扇的旋转方向。</translation>
+    </message>
+    <message>
         <source>Both edges of the blades are alike: check which way the propeller turns.</source>
         <translation>桨叶的两侧边缘相似：请检查螺旋桨的旋转方向。</translation>
+    </message>
+    <message>
+        <source>Both edges of the blades are alike: check which way the wind turbine turns.</source>
+        <translation>叶片的两条边缘相同：请检查风力机的旋转方向。</translation>
     </message>
     <message>
         <source>Both ends go into a fitting. Put a coupling or another fitting between them.</source>
@@ -26098,6 +26619,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Bottom Center</source>
         <translation>下中</translation>
+    </message>
+    <message>
+        <source>Bottom Gap</source>
+        <translation>底部间隙</translation>
     </message>
     <message>
         <source>Bottom Groove</source>
@@ -26608,6 +27133,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>勾选要插入的图层：每个勾选的图层成为一个草图。</translation>
     </message>
     <message>
+        <source>Check passed</source>
+        <translation>检查通过</translation>
+    </message>
+    <message>
         <source>Check the values against the supplier&apos;s data.</source>
         <translation>请对照供应商的数据检查这些数值。</translation>
     </message>
@@ -26822,6 +27351,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Choose the operations to paste.</source>
         <translation>请选择要粘贴的工序。</translation>
+    </message>
+    <message>
+        <source>Choose the operations to post after the ones that run before them.</source>
+        <translation>请选择在其前置工序之后要进行后处理的工序。</translation>
     </message>
     <message>
         <source>Choose the operations to post: none were chosen.</source>
@@ -27110,10 +27643,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Command search width</source>
         <translation>命令搜索宽度</translation>
-    </message>
-    <message>
-        <source>Comment pins</source>
-        <translation>评论图钉</translation>
     </message>
     <message>
         <source>Comments on this report are closed.</source>
@@ -27664,8 +28193,16 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>删除 %2 的模型空间视图 %1</translation>
     </message>
     <message>
+        <source>Delete Named Place</source>
+        <translation>删除命名位置</translation>
+    </message>
+    <message>
         <source>Delete Nest</source>
         <translation>删除排样</translation>
+    </message>
+    <message>
+        <source>Delete Page</source>
+        <translation>删除页面</translation>
     </message>
     <message>
         <source>Delete Parameter Group %1</source>
@@ -27836,6 +28373,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>球的直径</translation>
     </message>
     <message>
+        <source>Did not pass</source>
+        <translation>未通过</translation>
+    </message>
+    <message>
         <source>Dihedral angles</source>
         <translation>二面角</translation>
     </message>
@@ -27992,6 +28533,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>阻力系数</translation>
     </message>
     <message>
+        <source>Drag of the aircraft</source>
+        <translation>飞机的阻力</translation>
+    </message>
+    <message>
         <source>Drag the Timeline out by its edge</source>
         <translation>拖动边缘拉出时间轴</translation>
     </message>
@@ -28088,6 +28633,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>从下方看到的 ELLIPSE</translation>
     </message>
     <message>
+        <source>Each operation</source>
+        <translation>各工序</translation>
+    </message>
+    <message>
         <source>Each strain and stress of the stress–strain curve must be a number</source>
         <translation>应力–应变曲线的每个应变和应力都必须是数字</translation>
     </message>
@@ -28178,6 +28727,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Edit Model Space View %1 of %2</source>
         <translation>编辑 %2 的模型空间视图 %1</translation>
+    </message>
+    <message>
+        <source>Edit Named Place</source>
+        <translation>编辑命名位置</translation>
     </message>
     <message>
         <source>Edit Pattern</source>
@@ -28322,6 +28875,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Edit what view %1 of %2 hides</source>
         <translation>编辑 %2 的视图 %1 所隐藏的内容</translation>
+    </message>
+    <message>
+        <source>Efficiency there</source>
+        <translation>该点效率</translation>
     </message>
     <message>
         <source>Element size</source>
@@ -28808,6 +29365,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>风扇或通风口</translation>
     </message>
     <message>
+        <source>Fan performance: pressure, shaft power and efficiency over the flow by blade elements in a duct or a wheel&apos;s mean line</source>
+        <translation>风扇性能：按涵道内叶素法或叶轮平均流线法计算压力、轴功率和效率随流量的变化</translation>
+    </message>
+    <message>
         <source>Far Side</source>
         <translation>远侧</translation>
     </message>
@@ -28850,6 +29411,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Feed Height</source>
         <translation>进给高度</translation>
+    </message>
+    <message>
+        <source>Feed Reduction</source>
+        <translation>进给降低</translation>
     </message>
     <message>
         <source>Feed per Revolution</source>
@@ -29002,6 +29567,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>First object (radius %1)</source>
         <translation>第一个对象（半径 %1）</translation>
+    </message>
+    <message>
+        <source>First operation</source>
+        <translation>首道工序</translation>
     </message>
     <message>
         <source>First point</source>
@@ -29162,6 +29731,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Folds on one line that hold the same walls turn together.</source>
         <translation>位于同一条线上且带有相同壁的折叠一起转动。</translation>
+    </message>
+    <message>
+        <source>Follow Surface needs a body: the setup has none to follow. Choose the setup&apos;s Bodies, or turn Follow Surface off.</source>
+        <translation>“跟随曲面”需要实体，而装夹中没有可跟随的实体：请选择装夹的“实体”，或关闭“跟随曲面”。</translation>
     </message>
     <message>
         <source>Follow the initial folder</source>
@@ -29792,6 +30365,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>海拔高度</translation>
     </message>
     <message>
+        <source>Height name</source>
+        <translation>高度名称</translation>
+    </message>
+    <message>
         <source>Height of Cut</source>
         <translation>切削高度</translation>
     </message>
@@ -29802,6 +30379,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Height, 0 for each text&apos;s own</source>
         <translation>高度，0 表示各文字自身的高度</translation>
+    </message>
+    <message>
+        <source>Heights to measure</source>
+        <translation>要测量的高度</translation>
     </message>
     <message>
         <source>Held at %1</source>
@@ -29848,12 +30429,20 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>隐藏模型空间视图边框</translation>
     </message>
     <message>
+        <source>Hide Named Place</source>
+        <translation>隐藏命名位置</translation>
+    </message>
+    <message>
         <source>Hide Origin of %1</source>
         <translation>隐藏 %1 的原点</translation>
     </message>
     <message>
         <source>Hide Origins of %1</source>
         <translation>隐藏 %1 的所有原点</translation>
+    </message>
+    <message>
+        <source>Hide Pins</source>
+        <translation>隐藏图钉</translation>
     </message>
     <message>
         <source>Hide all</source>
@@ -29914,6 +30503,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Highest lift-to-drag ratio</source>
         <translation>最大升阻比</translation>
+    </message>
+    <message>
+        <source>Highest pressure</source>
+        <translation>最高压力</translation>
     </message>
     <message>
         <source>Highest stress</source>
@@ -30510,6 +31103,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>条目编号</translation>
     </message>
     <message>
+        <source>Its 3D view is too large.</source>
+        <translation>其 3D 视图过大。</translation>
+    </message>
+    <message>
+        <source>Its 3D view was not uploaded.</source>
+        <translation>其 3D 视图未上传。</translation>
+    </message>
+    <message>
         <source>Its edges have curved faces that are not checked</source>
         <translation>其边缘有未经检查的曲面</translation>
     </message>
@@ -30522,12 +31123,20 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>无法测量其最大的平坦面</translation>
     </message>
     <message>
+        <source>Its options are not right.</source>
+        <translation>其选项不正确。</translation>
+    </message>
+    <message>
         <source>Its range</source>
         <translation>其范围</translation>
     </message>
     <message>
         <source>Its resonance</source>
         <translation>其谐振</translation>
+    </message>
+    <message>
+        <source>Its rows are not right.</source>
+        <translation>其行不正确。</translation>
     </message>
     <message>
         <source>Its shape cannot be measured</source>
@@ -30994,6 +31603,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>未考虑：液体在进入叶轮前的旋转、小流量时的回流、液体中的气体或固体、多级、分流叶片、带叶片的扩压器、轴上的力以及电机。</translation>
     </message>
     <message>
+        <source>Left out: noise, grilles and filters, what stands close to the inlet, a second inlet of a blower, several rotors behind each other, and blades that bend.</source>
+        <translation>未考虑：噪声、格栅和过滤器、靠近进口的物体、鼓风机的第二进口、前后排列的多个转子，以及会弯曲的叶片。</translation>
+    </message>
+    <message>
         <source>Left out: the propeller&apos;s stream, the ground, landing gear and wires (give them as extra drag area), the flow where wing and fuselage meet, flutter.</source>
         <translation>未考虑：螺旋桨滑流、地面、起落架和拉线（请作为附加阻力面积输入）、机翼与机身交接处的流动、颤振。</translation>
     </message>
@@ -31012,6 +31625,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Left uncut: %1. %2</source>
         <translation>未切削：%1。%2</translation>
+    </message>
+    <message>
+        <source>Leftover stock</source>
+        <translation>残留毛坯</translation>
     </message>
     <message>
         <source>Length Display</source>
@@ -31126,6 +31743,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>升力系数</translation>
     </message>
     <message>
+        <source>Lift of the aircraft</source>
+        <translation>飞机的升力</translation>
+    </message>
+    <message>
         <source>Lift-to-drag ratio</source>
         <translation>升阻比</translation>
     </message>
@@ -31204,6 +31825,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Line Width</source>
         <translation>线宽</translation>
+    </message>
+    <message>
+        <source>Line number</source>
+        <translation>行号</translation>
     </message>
     <message>
         <source>Line spacing</source>
@@ -31346,6 +31971,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>载荷工况</translation>
     </message>
     <message>
+        <source>Load factor</source>
+        <translation>过载系数</translation>
+    </message>
+    <message>
         <source>Load line types into %1</source>
         <translation>将线型加载到 %1</translation>
     </message>
@@ -31360,6 +31989,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Load steps</source>
         <translation>载荷步</translation>
+    </message>
+    <message>
+        <source>Loaded after</source>
+        <translation>装刀时刻</translation>
+    </message>
+    <message>
+        <source>Loaded again</source>
+        <translation>再次装入</translation>
     </message>
     <message>
         <source>Loads and factors</source>
@@ -31388,6 +32025,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Look at the sketch when it opens</source>
         <translation>打开草图时正视草图</translation>
+    </message>
+    <message>
+        <source>Look at this</source>
+        <translation>请查看</translation>
+    </message>
+    <message>
+        <source>Loose pieces</source>
+        <translation>松脱的碎块</translation>
     </message>
     <message>
         <source>Loss factor</source>
@@ -31658,6 +32303,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>加工材料</translation>
     </message>
     <message>
+        <source>Material not known</source>
+        <translation>材料未知</translation>
+    </message>
+    <message>
         <source>Material safety factor</source>
         <translation>材料安全系数</translation>
     </message>
@@ -31700,6 +32349,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Mean stress</source>
         <translation>平均应力</translation>
+    </message>
+    <message>
+        <source>Measured from</source>
+        <translation>测量起点</translation>
     </message>
     <message>
         <source>Measured impedance</source>
@@ -31994,6 +32647,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>移动 %2 的模型空间视图 %1</translation>
     </message>
     <message>
+        <source>Move Named Place</source>
+        <translation>移动命名位置</translation>
+    </message>
+    <message>
+        <source>Move Page</source>
+        <translation>移动页面</translation>
+    </message>
+    <message>
         <source>Move control point</source>
         <translation>移动控制点</translation>
     </message>
@@ -32056,6 +32717,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Moved %1 mm and turned %2°; the mesh lies within %3 mm of the target, %4 mm on average (root mean square)</source>
         <translation>移动了 %1 mm 并旋转了 %2°；网格与目标的距离最大为 %3 mm，均方根为 %4 mm</translation>
+    </message>
+    <message>
+        <source>Moves across that do not cut never go below the Clamp Height.</source>
+        <translation>不切削的横向移动绝不会低于“压板高度”。</translation>
     </message>
     <message>
         <source>Moving mass (Mms)</source>
@@ -32262,6 +32927,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>中性点，最靠后</translation>
     </message>
     <message>
+        <source>Never generated: it has no toolpath yet. Generate it.</source>
+        <translation>从未生成：还没有刀具路径。请生成。</translation>
+    </message>
+    <message>
         <source>New Bodies (new_bodies)</source>
         <translation>新建多个实体 (new_bodies)</translation>
     </message>
@@ -32276,6 +32945,18 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>New Components (new_components)</source>
         <translation>新建多个零部件 (new_components)</translation>
+    </message>
+    <message>
+        <source>New Folder</source>
+        <translation>新建文件夹</translation>
+    </message>
+    <message>
+        <source>New Named Place</source>
+        <translation>新建命名位置</translation>
+    </message>
+    <message>
+        <source>New Page</source>
+        <translation>新建页面</translation>
     </message>
     <message>
         <source>New Sheet Rules %1</source>
@@ -32516,6 +33197,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>该装夹范围内没有要钻的孔。</translation>
     </message>
     <message>
+        <source>No housing stands round the wheel: it blows into free air, and the speed behind it is lost.</source>
+        <translation>叶轮周围没有壳体：它向自由空气吹出，其后的速度损失掉。</translation>
+    </message>
+    <message>
         <source>No kerf is set in the Sheet Rules of a component: set it there, or give the cut sheet a kerf of its own.</source>
         <translation>某个零部件的板材规则中未设置切缝：请在规则中设置，或为下料图设置其自身的切缝。</translation>
     </message>
@@ -32712,8 +33397,28 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>未在此速度和尺寸下验证。实际阻力可能相差很大。</translation>
     </message>
     <message>
+        <source>Not checked for a turning setup.</source>
+        <translation>车削装夹不作此检查。</translation>
+    </message>
+    <message>
         <source>Not checked: %1%2 to %3</source>
         <translation>未检查：%1%2 至 %3</translation>
+    </message>
+    <message>
+        <source>Not checked: every active operation needs an up-to-date toolpath first.</source>
+        <translation>未检查：每道激活的工序需先有最新的刀具路径。</translation>
+    </message>
+    <message>
+        <source>Not checked: the setup itself has a problem.</source>
+        <translation>未检查：装夹本身有问题。</translation>
+    </message>
+    <message>
+        <source>Not checked: the setup machines no bodies to compare the stock with.</source>
+        <translation>未检查：装夹没有加工可与毛坯比较的实体。</translation>
+    </message>
+    <message>
+        <source>Not compared: no program of this setup was posted since MitCad opened the design.</source>
+        <translation>未比较：自 MitCad 打开设计以来，未对此装夹的程序进行过后处理。</translation>
     </message>
     <message>
         <source>Not flipped</source>
@@ -33052,6 +33757,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>只有截面中的直线可以有单独的“实测”设置：圆弧就是折弯。</translation>
     </message>
     <message>
+        <source>Only a post of your own is exported: save the controller&apos;s post as My Post first.</source>
+        <translation>只能导出您自己的后处理器：请先将控制器的后处理器另存为“我的后处理器”。</translation>
+    </message>
+    <message>
         <source>Only an adaptive pocket takes what earlier operations left.</source>
         <translation>只有自适应型腔才会清除较早工序留下的材料。</translation>
     </message>
@@ -33240,6 +33949,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>已过期：%1</translation>
     </message>
     <message>
+        <source>Out of date: the design or the operation changed after its toolpath was made. Generate it again.</source>
+        <translation>已过期：刀具路径生成后，设计或工序有更改。请重新生成。</translation>
+    </message>
+    <message>
         <source>Outer end angle (deg)</source>
         <translation>外端角度（度）</translation>
     </message>
@@ -33258,6 +33971,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Outside the build volume</source>
         <translation>超出成型空间</translation>
+    </message>
+    <message>
+        <source>Over the wind speed at each wind&apos;s best rotation speed</source>
+        <translation>随风速变化，按各风速的最佳转速</translation>
+    </message>
+    <message>
+        <source>Over the wind speed at this rotation speed</source>
+        <translation>随风速变化，按此转速</translation>
     </message>
     <message>
         <source>Overall Scale</source>
@@ -33660,8 +34381,16 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>拾取多段线在拐角处相接的两个线段。</translation>
     </message>
     <message>
+        <source>Picked curves too short for a stroke are left out.</source>
+        <translation>所选曲线中过短而无法形成刀痕的已省略。</translation>
+    </message>
+    <message>
         <source>Pieces in Pack</source>
         <translation>每包件数</translation>
+    </message>
+    <message>
+        <source>Pin Page</source>
+        <translation>固定页面</translation>
     </message>
     <message>
         <source>Pinion Joint</source>
@@ -33832,6 +34561,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>“摆放零部件”移动的是零部件：请选择零部件，而不是实体</translation>
     </message>
     <message>
+        <source>Post processor</source>
+        <translation>后处理器</translation>
+    </message>
+    <message>
         <source>Power coefficient</source>
         <translation>功率系数</translation>
     </message>
@@ -33866,6 +34599,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Pressure rise</source>
         <translation>压升</translation>
+    </message>
+    <message>
+        <source>Pressure there</source>
+        <translation>该点压力</translation>
     </message>
     <message>
         <source>Preview views while placing</source>
@@ -34376,6 +35113,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>移除一行自</translation>
     </message>
     <message>
+        <source>Remove milestone %1 of %2</source>
+        <translation>移除 %2 的里程碑 %1</translation>
+    </message>
+    <message>
         <source>Remove the %1 mounts of %2</source>
         <translation>移除 %2 的 %1 个安装</translation>
     </message>
@@ -34420,6 +35161,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>重命名显示状态 %1</translation>
     </message>
     <message>
+        <source>Rename Folder</source>
+        <translation>重命名文件夹</translation>
+    </message>
+    <message>
+        <source>Rename Named Place</source>
+        <translation>重命名命名位置</translation>
+    </message>
+    <message>
         <source>Rename Parameter Group %1 to %2</source>
         <translation>将参数组 %1 重命名为 %2</translation>
     </message>
@@ -34434,6 +35183,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Rename layer state %1 of %2</source>
         <translation>重命名 %2 的图层状态 %1</translation>
+    </message>
+    <message>
+        <source>Rename milestone %1 of %2 to %3</source>
+        <translation>将 %2 的里程碑 %1 重命名为 %3</translation>
     </message>
     <message>
         <source>Rename one symbol at a time.</source>
@@ -34608,6 +35361,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>反转缩放</translation>
     </message>
     <message>
+        <source>Reviewed program</source>
+        <translation>已审核的程序</translation>
+    </message>
+    <message>
         <source>Revision Cloud</source>
         <translation>修订云线</translation>
     </message>
@@ -34690,6 +35447,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Rotation speed</source>
         <translation>转速</translation>
+    </message>
+    <message>
+        <source>Rotation speed without a load</source>
+        <translation>空载转速</translation>
     </message>
     <message>
         <source>Round Finishing</source>
@@ -35488,6 +36249,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>设置可见性状态 %1</translation>
     </message>
     <message>
+        <source>Set to</source>
+        <translation>设定为</translation>
+    </message>
+    <message>
         <source>Setups needed</source>
         <translation>所需装夹</translation>
     </message>
@@ -35502,6 +36267,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Shaft power</source>
         <translation>轴功率</translation>
+    </message>
+    <message>
+        <source>Shaft power standing</source>
+        <translation>静止时的轴功率</translation>
+    </message>
+    <message>
+        <source>Shaft power there</source>
+        <translation>该点轴功率</translation>
     </message>
     <message>
         <source>Shaft power, W</source>
@@ -35608,12 +36381,20 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>显示模型空间视图边框</translation>
     </message>
     <message>
+        <source>Show Named Place</source>
+        <translation>显示命名位置</translation>
+    </message>
+    <message>
         <source>Show Origin of %1</source>
         <translation>显示 %1 的原点</translation>
     </message>
     <message>
         <source>Show Origins of %1</source>
         <translation>显示 %1 的所有原点</translation>
+    </message>
+    <message>
+        <source>Show Pins</source>
+        <translation>显示图钉</translation>
     </message>
     <message>
         <source>Show all</source>
@@ -35656,6 +36437,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>显示草图点</translation>
     </message>
     <message>
+        <source>Show splash screen at startup</source>
+        <translation>启动时显示启动画面</translation>
+    </message>
+    <message>
         <source>Show the PDF layer %1</source>
         <translation>显示 PDF 图层 %1</translation>
     </message>
@@ -35668,8 +36453,8 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>显示视口尺寸</translation>
     </message>
     <message>
-        <source>Showing results for &quot;%1&quot;</source>
-        <translation>正在显示“%1”的结果</translation>
+        <source>Showing results for “%1”</source>
+        <translation>显示“%1”的结果</translation>
     </message>
     <message>
         <source>Side Margin</source>
@@ -35824,12 +36609,24 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>按坡度精加工</translation>
     </message>
     <message>
+        <source>Slope Finishing does not cut with a tapered mill yet: use Raster Finishing and Waterline Finishing.</source>
+        <translation>“按坡度精加工”尚不能使用锥度铣刀：请使用“平行精加工”和“等高精加工”。</translation>
+    </message>
+    <message>
         <source>Slope From</source>
         <translation>起始坡度</translation>
     </message>
     <message>
         <source>Slope To</source>
         <translation>终止坡度</translation>
+    </message>
+    <message>
+        <source>Slot Feedrate</source>
+        <translation>槽加工进给速度</translation>
+    </message>
+    <message>
+        <source>Slot Feedrate is for contours and pockets.</source>
+        <translation>“槽加工进给速度”用于轮廓和型腔加工。</translation>
     </message>
     <message>
         <source>Slot length</source>
@@ -36012,6 +36809,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>最佳滑翔速度</translation>
     </message>
     <message>
+        <source>Speed of the jet</source>
+        <translation>射流速度</translation>
+    </message>
+    <message>
         <source>Speed of the results</source>
         <translation>结果对应的速度</translation>
     </message>
@@ -36062,6 +36863,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Split at Point in %1</source>
         <translation>在 %1 中于指定点拆分</translation>
+    </message>
+    <message>
+        <source>Split output by tool is for a milling setup: post a lathe setup whole.</source>
+        <translation>按刀具拆分输出仅用于铣削装夹：车床装夹请整体后处理。</translation>
     </message>
     <message>
         <source>Split the body into %1 closed pieces; the smallest holds %2 mm³</source>
@@ -36152,6 +36957,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>起始温度</translation>
     </message>
     <message>
+        <source>Starting torque</source>
+        <translation>启动扭矩</translation>
+    </message>
+    <message>
         <source>Starting width</source>
         <translation>起始宽度</translation>
     </message>
@@ -36224,8 +37033,20 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>毛坯偏移</translation>
     </message>
     <message>
+        <source>Stock and work zero</source>
+        <translation>毛坯和工件零点</translation>
+    </message>
+    <message>
         <source>Stock box: %1</source>
         <translation>毛坯包围盒：%1</translation>
+    </message>
+    <message>
+        <source>Stock from above</source>
+        <translation>毛坯俯视</translation>
+    </message>
+    <message>
+        <source>Stock from the front</source>
+        <translation>毛坯前视</translation>
     </message>
     <message>
         <source>Stock that no operation of this setup has cut before it stands over %1 of its path, higher than the break is deep: the tool goes into it at the full feed. Clear the faces beside the edges first, or choose the part as it is now as the setup&apos;s stock.</source>
@@ -36270,6 +37091,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Stretch to point</source>
         <translation>拉伸到点</translation>
+    </message>
+    <message>
+        <source>Strokes and gaps of the outlines narrower than the end mill are left out of both halves: use a smaller end mill, or a V-bit with sloping walls.</source>
+        <translation>轮廓中比立铣刀窄的笔画和间隙在两半中均被省略：请使用更小的立铣刀，或采用斜壁并使用 V 形刀。</translation>
     </message>
     <message>
         <source>Strokes of the letter “%1” of the text %2 mm high are narrower than the V-bit&apos;s flat tip: they are not cut there. Use a V-bit with a smaller tip or a larger text.</source>
@@ -36328,8 +37153,16 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>其中已抑制的 (%1)：该工作将丢失。</translation>
     </message>
     <message>
+        <source>Suppressed operations, not in the program:</source>
+        <translation>已抑制的工序，不在程序中：</translation>
+    </message>
+    <message>
         <source>Surface Bodies</source>
         <translation>曲面实体</translation>
+    </message>
+    <message>
+        <source>Surface Gap</source>
+        <translation>表面间隙</translation>
     </message>
     <message>
         <source>Surface Leaf</source>
@@ -36592,6 +37425,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 材料列表为空：请至少保留一种材料。</translation>
     </message>
     <message>
+        <source>The %1 must be zero or more.</source>
+        <translation>%1：该值必须大于或等于零。</translation>
+    </message>
+    <message>
         <source>The %1 of %2 cannot be read: %3.</source>
         <translation>无法读取 %2 的 %1：%3。</translation>
     </message>
@@ -36700,6 +37537,22 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>“螺旋下刀直径”必须大于 0。</translation>
     </message>
     <message>
+        <source>The Inlay goes through the stock: use a thicker stock, or a smaller Pocket Depth.</source>
+        <translation>镶嵌穿透了毛坯：请使用更厚的毛坯或更小的“型腔深度”。</translation>
+    </message>
+    <message>
+        <source>The Inlay has no closed outlines to cut.</source>
+        <translation>镶嵌没有可切削的闭合轮廓。</translation>
+    </message>
+    <message>
+        <source>The Inlay has no closed outlines to cut: pick faces, sketch profiles, sketch curves or a text.</source>
+        <translation>镶嵌没有可切削的闭合轮廓：请拾取面、草图轮廓、草图曲线或文字。</translation>
+    </message>
+    <message>
+        <source>The Inlay&apos;s outlines are too fine for the end mill&apos;s radius: choose a smaller one.</source>
+        <translation>镶嵌的轮廓对立铣刀的半径来说过细：请选择更小的立铣刀。</translation>
+    </message>
+    <message>
         <source>The Insert Tip Radius must be zero or more.</source>
         <translation>“刀片刀尖半径”不得小于零。</translation>
     </message>
@@ -36718,6 +37571,22 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>The Maximum Ramp Stepdown must be more than 0.</source>
         <translation>“斜坡最大切深”必须大于 0。</translation>
+    </message>
+    <message>
+        <source>The Min Cut Depth must not be more than the Max Cut Depth.</source>
+        <translation>“最小切削深度”不得大于“最大切削深度”。</translation>
+    </message>
+    <message>
+        <source>The Min Cut Length must not be more than the Max Cut Length.</source>
+        <translation>“最小切削长度”不得大于“最大切削长度”。</translation>
+    </message>
+    <message>
+        <source>The Min and Max Cut Depth must be more than 0.</source>
+        <translation>“最小切削深度”和“最大切削深度”必须大于 0。</translation>
+    </message>
+    <message>
+        <source>The Min and Max Cut Length must be more than 0.</source>
+        <translation>“最小切削长度”和“最大切削长度”必须大于 0。</translation>
     </message>
     <message>
         <source>The Minimum Cutting Radius must be zero or more.</source>
@@ -36788,8 +37657,28 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>PDF 页面没有大小。</translation>
     </message>
     <message>
+        <source>The PDF page is an image, with no lines or texts to convert. The PDF is unchanged.</source>
+        <translation>该 PDF 页面是图像，没有可转换的线条或文字。PDF 未更改。</translation>
+    </message>
+    <message>
+        <source>The PDF underlay is not in this space.</source>
+        <translation>PDF 参考底图不在此空间中。</translation>
+    </message>
+    <message>
+        <source>The PDF underlay is on a locked layer: unlock it first.</source>
+        <translation>PDF 参考底图位于锁定的图层上：请先解锁该图层。</translation>
+    </message>
+    <message>
+        <source>The PDF underlay shows no lines or texts that can be converted. The PDF is unchanged.</source>
+        <translation>PDF 参考底图没有显示可转换的线条或文字。PDF 未更改。</translation>
+    </message>
+    <message>
         <source>The Pitch must be more than 0.</source>
         <translation>“螺距”必须大于 0。</translation>
+    </message>
+    <message>
+        <source>The Pocket Depth must be more than 0.</source>
+        <translation>“型腔深度”必须大于 0。</translation>
     </message>
     <message>
         <source>The Ramp Clearance Height must be zero or more.</source>
@@ -36820,6 +37709,18 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>尖角角度必须大于 0 且不超过 180 度。</translation>
     </message>
     <message>
+        <source>The Side Clearance leaves nothing of the piece: choose a smaller one.</source>
+        <translation>“侧面间隙”使镶嵌件完全消失：请选择更小的值。</translation>
+    </message>
+    <message>
+        <source>The Side Clearance must be 0 or more.</source>
+        <translation>“侧面间隙”必须大于或等于 0。</translation>
+    </message>
+    <message>
+        <source>The Slot Feedrate must be more than 0.</source>
+        <translation>“槽加工进给速度”必须大于 0。</translation>
+    </message>
+    <message>
         <source>The Spot is left out: T%1 has %2 mm of flute, the spot needs %3 mm from the stock top. Choose a spot tool with longer flutes.</source>
         <translation>定心已省略:T%1 的刃长为 %2 mm,定心需要距毛坯顶面 %3 mm。请选择刃长更长的定心刀具。</translation>
     </message>
@@ -36836,8 +37737,16 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>步距半径必须大于 0。</translation>
     </message>
     <message>
+        <source>The Stepover must be more than 0.</source>
+        <translation>“步距”必须大于 0。</translation>
+    </message>
+    <message>
         <source>The Stock Offset must be zero or more.</source>
         <translation>“毛坯偏移”不得小于零。</translation>
+    </message>
+    <message>
+        <source>The Surface Gap must be more than 0.</source>
+        <translation>“表面间隙”必须大于 0。</translation>
     </message>
     <message>
         <source>The T-slots do not fit on the table&apos;s depth.</source>
@@ -36852,8 +37761,48 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>T 型槽的宽度和间距必须大于零。</translation>
     </message>
     <message>
+        <source>The Texture has no curves: pick sketch curves, edges, a sketch or a text to cut along, or choose Rows.</source>
+        <translation>纹理没有曲线：请拾取要沿其切削的草图曲线、边、草图或文字，或选择“成排”。</translation>
+    </message>
+    <message>
+        <source>The Texture has nothing to cut: earlier operations have already cleared the material under every stroke.</source>
+        <translation>纹理没有可切削之处：先前的工序已清除每条刀痕下的材料。</translation>
+    </message>
+    <message>
+        <source>The Texture has nothing to cut: no stroke fits inside the area. Lower the Boundary Offset, the Cut Depths or the Cut Lengths, or use a smaller tool.</source>
+        <translation>纹理没有可切削之处：区域内放不下任何刀痕。请减小“边界偏移”、切削深度或切削长度，或使用更小的刀具。</translation>
+    </message>
+    <message>
+        <source>The Texture would cut through the stock: lower the Max Cut Depth, or use a thicker stock.</source>
+        <translation>纹理会切穿毛坯：请减小“最大切削深度”，或使用更厚的毛坯。</translation>
+    </message>
+    <message>
+        <source>The Texture would cut through the stock: lower the Max Cut Depth, raise the Top, or use a thicker stock.</source>
+        <translation>纹理会切穿毛坯：请减小“最大切削深度”、抬高“顶面”，或使用更厚的毛坯。</translation>
+    </message>
+    <message>
+        <source>The Texture would have more than 100000 strokes: raise the Stepover or the Min Cut Length, lower the Max Overlap, or pick a smaller area.</source>
+        <translation>纹理的刀痕将超过 100000 条：请加大“步距”或“最小切削长度”，减小“最大重叠”，或拾取更小的区域。</translation>
+    </message>
+    <message>
+        <source>The Texture would have more than 2000000 moves: raise the Stepover or pick a smaller area.</source>
+        <translation>纹理的移动将超过 2000000 个：请加大“步距”或拾取更小的区域。</translation>
+    </message>
+    <message>
+        <source>The Texture&apos;s tolerance must be from 0.0001 to 1 mm.</source>
+        <translation>纹理的容差必须为 0.0001 至 1 mm。</translation>
+    </message>
+    <message>
         <source>The Tooling Radius must be above zero.</source>
         <translation>模具半径必须大于零。</translation>
+    </message>
+    <message>
+        <source>The Top is under the stock&apos;s top and the setup has no bodies: the stock is taken to stand all round the picked areas, and the strokes keep the tool and its holder clear of it.</source>
+        <translation>“顶面”低于毛坯顶面，且装夹没有实体：视为毛坯立在所拾取区域的四周，刀痕会使刀具及其刀柄避开毛坯。</translation>
+    </message>
+    <message>
+        <source>The Top is under the stock&apos;s top: the tool goes down to each stroke through what stands over it at the Plunge Feedrate. Clear that first, or tick Skip Strokes in Air to go by what earlier operations left.</source>
+        <translation>“顶面”低于毛坯顶面：刀具以下刀进给穿过其上方的材料，下到每条刀痕。请先清除这些材料，或勾选“跳过空切刀痕”，以按先前工序留下的材料处理。</translation>
     </message>
     <message>
         <source>The V-Carve has no closed outlines to carve.</source>
@@ -36866,6 +37815,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>The V-bit&apos;s angle must be more than 0 and less than 180 degrees.</source>
         <translation>V 形刀的角度必须大于 0 且小于 180 度。</translation>
+    </message>
+    <message>
+        <source>The V-bit&apos;s cone is %1 mm high and has to reach %2 mm deep: use a larger V-bit or %3.</source>
+        <translation>V 形刀的锥高为 %1 mm，却须达到 %2 mm 深：请使用更大的 V 形刀或%3。</translation>
     </message>
     <message>
         <source>The X limit is at or outside the stock&apos;s diameter: facing has nothing to cut.</source>
@@ -36882,6 +37835,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>The added material runs into another wall of the sheet with no bend between them: it is ripped from that wall by the sheet&apos;s corner gap, the sheet&apos;s thickness, so the body stays sheet metal.</source>
         <translation>添加的材料与板材的另一壁相接，两者之间没有折弯：它与该壁之间以板材的拐角间隙（即板厚）断开，因此实体仍为钣金件。</translation>
+    </message>
+    <message>
+        <source>The air has separated from %1 % of the blades&apos; length (stall) even at the best flow: the pressure is less sure.</source>
+        <translation>即使在最佳流量下，叶片长度的 %1 % 处气流已分离（失速）：压力的可靠性较低。</translation>
+    </message>
+    <message>
+        <source>The air has separated from %1 % of the blades&apos; length (stall): the real power may be 40 % lower.</source>
+        <translation>叶片长度的 %1 % 处气流已分离（失速）：实际功率可能低 40 %。</translation>
     </message>
     <message>
         <source>The air has separated from %1 % of the blades&apos; length (stall): the thrust is less sure there.</source>
@@ -37044,12 +38005,20 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>桨叶按刚性处理：在载荷下不弯曲也不扭转。</translation>
     </message>
     <message>
+        <source>The blades stand straight out and there is no spiral housing: nothing tells which way the wheel turns.</source>
+        <translation>叶片径直向外，且没有蜗壳：无从判断叶轮的旋转方向。</translation>
+    </message>
+    <message>
         <source>The blades stand straight out at the inlet and tell no direction of rotation.</source>
         <translation>叶片在进口处沿径向伸出，无法指示旋转方向。</translation>
     </message>
     <message>
         <source>The blades&apos; inlet edge runs from %1 to %2 mm in diameter; its mean is used.</source>
         <translation>叶片进口边的直径从 %1 mm 到 %2 mm；采用其平均值。</translation>
+    </message>
+    <message>
+        <source>The blades&apos; rear edge is thick. The edge nearer the thickest part of the blades is taken as the front one: check which way the fan turns.</source>
+        <translation>叶片的后缘较厚。将更靠近叶片最厚处的边缘视为前缘：请检查风扇的旋转方向。</translation>
     </message>
     <message>
         <source>The blank is %1 by %2; the largest sheet is %3 by %4.</source>
@@ -37178,6 +38147,18 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>The bodies do not fit in the %1 x %2 x %3 stock: it needs at least %4.</source>
         <translation>实体放不进 %1 × %2 × %3 的毛坯：至少需要 %4。</translation>
+    </message>
+    <message>
+        <source>The bodies do not fit in the round bar: it needs a Diameter of at least %1 mm and a Length of at least %2 mm.</source>
+        <translation>实体放不进圆棒：其“直径”至少需要 %1 mm，“长度”至少需要 %2 mm。</translation>
+    </message>
+    <message>
+        <source>The bodies do not fit in the round bar: it needs a Diameter of at least %1 mm.</source>
+        <translation>实体放不进圆棒：其“直径”至少需要 %1 mm。</translation>
+    </message>
+    <message>
+        <source>The bodies do not fit in the round bar: it needs a Length of at least %1 mm.</source>
+        <translation>实体放不进圆棒：其“长度”至少需要 %1 mm。</translation>
     </message>
     <message>
         <source>The bodies do not touch, so the join changes no geometry: the separate solids are now in one body.</source>
@@ -38128,6 +39109,10 @@ The license&apos;s text: %2
         <translation>端部偏离管道轴线 %1 mm（%2）。直管在连接处会倾斜 %3°，而允许值为 %4°。</translation>
     </message>
     <message>
+        <source>The end mill is too large for the Inlay&apos;s outlines: choose a smaller one, or a V-bit with sloping walls.</source>
+        <translation>立铣刀对镶嵌的轮廓来说太大：请选择更小的立铣刀，或采用斜壁并使用 V 形刀。</translation>
+    </message>
+    <message>
         <source>The end point gives no direction from the center.</source>
         <translation>终点没有给出相对圆心的方向。</translation>
     </message>
@@ -38346,6 +39331,10 @@ The license&apos;s text: %2
     <message>
         <source>The file is empty</source>
         <translation>文件为空</translation>
+    </message>
+    <message>
+        <source>The file is larger than 4 MB.</source>
+        <translation>文件超过 4 MB。</translation>
     </message>
     <message>
         <source>The file is larger than 64 MB.</source>
@@ -38992,6 +39981,10 @@ The license&apos;s text: %2
         <translation>机床 %1 只支持铣削刀具。</translation>
     </message>
     <message>
+        <source>The machine %1&apos;s Z acceleration must be above zero.</source>
+        <translation>机床 %1 的 Z 加速度必须大于零。</translation>
+    </message>
+    <message>
         <source>The machine file cannot be removed: %1</source>
         <translation>无法删除机床文件：%1</translation>
     </message>
@@ -39014,6 +40007,10 @@ The license&apos;s text: %2
     <message>
         <source>The machine&apos;s library machine is not there to update from.</source>
         <translation>机床的库机床不存在，无法据以更新。</translation>
+    </message>
+    <message>
+        <source>The machine&apos;s maximum Z feed must be more than zero.</source>
+        <translation>机床的最大 Z 进给必须大于零。</translation>
     </message>
     <message>
         <source>The machine&apos;s park position is not written: Estlcam has no machine coordinates.</source>
@@ -39276,8 +40273,20 @@ The license&apos;s text: %2
         <translation>该工序不是螺旋铣孔。</translation>
     </message>
     <message>
+        <source>The operation is not a Texture.</source>
+        <translation>该工序不是纹理。</translation>
+    </message>
+    <message>
         <source>The operation is not a V-Carve Clearance.</source>
         <translation>该工序不是 V 形雕刻清底。</translation>
+    </message>
+    <message>
+        <source>The operation is not a V-Carve or an Inlay.</source>
+        <translation>该工序不是 V 形雕刻或镶嵌。</translation>
+    </message>
+    <message>
+        <source>The operation is not an Inlay.</source>
+        <translation>该工序不是镶嵌。</translation>
     </message>
     <message>
         <source>The operation needs %1.</source>
@@ -39308,6 +40317,10 @@ The license&apos;s text: %2
         <translation>残料加工所依据的工序已被删除：请选择其他工序。</translation>
     </message>
     <message>
+        <source>The operation&apos;s Top</source>
+        <translation>工序的“顶面”</translation>
+    </message>
+    <message>
         <source>The operation&apos;s limits leave none of the part&apos;s profile between them.</source>
         <translation>工序的限位之间没有任何零件轮廓。</translation>
     </message>
@@ -39318,6 +40331,10 @@ The license&apos;s text: %2
     <message>
         <source>The operations cut Router Edges of the design they were copied in: there is nothing to paste here.</source>
         <translation>这些工序加工的是其复制来源设计的修边铣削：此处没有可粘贴的内容。</translation>
+    </message>
+    <message>
+        <source>The operations that run before a program are others of its setup than its own.</source>
+        <translation>在某个程序之前运行的工序，是其装夹中不属于该程序的其他工序。</translation>
     </message>
     <message>
         <source>The order cannot be raised: the spline&apos;s knots do not allow it.</source>
@@ -39348,6 +40365,10 @@ The license&apos;s text: %2
         <translation>该边所在的轮廓在一个角点与另一轮廓相交：请逐条拾取其边。</translation>
     </message>
     <message>
+        <source>The outlines of an inlay piece lie at different heights: set its Top.</source>
+        <translation>镶嵌件的轮廓位于不同高度：请设置其“顶面”。</translation>
+    </message>
+    <message>
         <source>The outside diameter must be larger than the inside one.</source>
         <translation>外径必须大于内径。</translation>
     </message>
@@ -39370,6 +40391,14 @@ The license&apos;s text: %2
     <message>
         <source>The overlaps of these pairs of bodies could not be computed: %1. They are not known to be clear of each other.</source>
         <translation>无法计算以下各对实体的重叠：%1。无法确定它们是否彼此分离。</translation>
+    </message>
+    <message>
+        <source>The page has more than MitCad converts: its last part is left out.</source>
+        <translation>页面内容超过 MitCad 可转换的量：其最后部分已省略。</translation>
+    </message>
+    <message>
+        <source>The page of the PDF underlay was not read: attach its file again, then convert it.</source>
+        <translation>未能读取 PDF 参考底图的页面：请重新附加其文件，然后再转换。</translation>
     </message>
     <message>
         <source>The pages are numbered from 1.</source>
@@ -39684,8 +40713,32 @@ The license&apos;s text: %2
         <translation>机床所用的自定义后处理器是车削后处理器：铣床需要铣削后处理器。</translation>
     </message>
     <message>
+        <source>The post taps rigid with G33.1 but has lines for rigid tapping: clear its lines or turn G33.1 off.</source>
+        <translation>后处理器用 G33.1 进行刚性攻丝，但又有刚性攻丝的行：请清空这些行或关闭 G33.1。</translation>
+    </message>
+    <message>
+        <source>The post&apos;s %1 does not name %2: without it the hole would be cut wrong.</source>
+        <translation>后处理器的 %1 中没有 %2：缺少它，孔会加工错误。</translation>
+    </message>
+    <message>
+        <source>The post&apos;s %1 has G80, G98 or G99, which MitCad writes itself around a modal cycle: take it out.</source>
+        <translation>后处理器的 %1 中有 G80、G98 或 G99，这些由 MitCad 在模态循环前后自行写出：请将其去掉。</translation>
+    </message>
+    <message>
+        <source>The post&apos;s %1 has an empty line, a comment or a tape mark: write only its code.</source>
+        <translation>后处理器的 %1 中有空行、注释或纸带标记：请只写代码。</translation>
+    </message>
+    <message>
         <source>The post&apos;s %1 has more than %2 lines.</source>
         <translation>后处理器的 %1 超过 %2 行。</translation>
+    </message>
+    <message>
+        <source>The post&apos;s %1 has more than two lines: the cycle, and what each later hole of a modal cycle writes.</source>
+        <translation>后处理器的 %1 超过两行：只应有循环本身，以及模态循环中后续每个孔所写的内容。</translation>
+    </message>
+    <message>
+        <source>The post&apos;s dwell limits must run from the shortest to the longest, in seconds.</source>
+        <translation>后处理器的停留时间限值必须由最短到最长，以秒为单位。</translation>
     </message>
     <message>
         <source>The post&apos;s file extension is 1 to 8 letters or digits, without the dot.</source>
@@ -39694,6 +40747,10 @@ The license&apos;s text: %2
     <message>
         <source>The post&apos;s first move up is disabled but has lines: clear its lines or turn Disabled off.</source>
         <translation>后处理器的首次上移已禁用但仍有行：请清除其行或取消勾选“已禁用”。</translation>
+    </message>
+    <message>
+        <source>The post&apos;s first move up names %1, a height in machine coordinates: start that line with G53.</source>
+        <translation>后处理器的首次抬刀移动给出了 %1，这是机床坐标系中的高度：请让该行以 G53 开头。</translation>
     </message>
     <message>
         <source>The post&apos;s header has more than %1 lines.</source>
@@ -39758,6 +40815,18 @@ The license&apos;s text: %2
     <message>
         <source>The profile of one of these threads is not known.</source>
         <translation>其中一个螺纹的轮廓未知。</translation>
+    </message>
+    <message>
+        <source>The program</source>
+        <translation>程序</translation>
+    </message>
+    <message>
+        <source>The program can be made, and Simulate finds no problem that would hold it.</source>
+        <translation>可以生成程序，且“仿真”未发现会阻止它的问题。</translation>
+    </message>
+    <message>
+        <source>The program can be made. What Simulate looks for is not checked for a turning setup.</source>
+        <translation>可以生成程序。对于车削装夹，不检查“仿真”所查找的问题。</translation>
     </message>
     <message>
         <source>The program ends in polar or cylindrical interpolation.</source>
@@ -39936,6 +41005,18 @@ The license&apos;s text: %2
         <translation>旋转角度必须小于 89.9°。</translation>
     </message>
     <message>
+        <source>The rotor gives no power in this wind at any rotation speed with its leading edges ahead.</source>
+        <translation>在此风况下，转子以前缘在前旋转时，在任何转速下都不输出功率。</translation>
+    </message>
+    <message>
+        <source>The rotor holds up the wind so strongly on %1 % of the blades&apos; length that the thrust there follows measurements in place of the theory: it is less sure.</source>
+        <translation>在叶片长度的 %1 % 上，转子对风的阻滞很强，该处推力按实测规律而非理论计算：其可靠性较低。</translation>
+    </message>
+    <message>
+        <source>The round bar&apos;s Diameter and Length must be more than zero.</source>
+        <translation>圆棒的“直径”和“长度”必须大于零。</translation>
+    </message>
+    <message>
         <source>The round finishing has nothing to cut within its boundary.</source>
         <translation>圆形精加工的边界内没有可切削的材料。</translation>
     </message>
@@ -40080,12 +41161,20 @@ The license&apos;s text: %2
         <translation>所选内容包含外部参照，它保留在其工程图中。</translation>
     </message>
     <message>
+        <source>The setup</source>
+        <translation>装夹</translation>
+    </message>
+    <message>
         <source>The setup %1 has no operation %2.</source>
         <translation>装夹 %1 没有工序 %2。</translation>
     </message>
     <message>
         <source>The setup cuts another material than the part&apos;s own:</source>
         <translation>该装夹加工的材料与零件自身的不同：</translation>
+    </message>
+    <message>
+        <source>The setup has no active operation.</source>
+        <translation>装夹中没有激活的工序。</translation>
     </message>
     <message>
         <source>The setup has no machine.</source>
@@ -40178,6 +41267,10 @@ The license&apos;s text: %2
     <message>
         <source>The slopes to cut go from 0 to 90 degrees, the first less than the second.</source>
         <translation>要切削的坡度范围为 0 到 90 度，第一个值小于第二个值。</translation>
+    </message>
+    <message>
+        <source>The slot feedrate must be more than zero.</source>
+        <translation>槽加工进给速度必须大于零。</translation>
     </message>
     <message>
         <source>The slow pitching motion</source>
@@ -40348,6 +41441,10 @@ The license&apos;s text: %2
         <translation>预留余量占满了孔中刀具旁的全部空间：请减小余量或选择更窄的刀具。</translation>
     </message>
     <message>
+        <source>The stock top</source>
+        <translation>毛坯顶面</translation>
+    </message>
+    <message>
         <source>The stock&apos;s Top Offset must be 0 or more: the bodies stand under its top.</source>
         <translation>毛坯的顶部偏移必须为 0 或更大：实体位于其顶面之下。</translation>
     </message>
@@ -40462,6 +41559,10 @@ The license&apos;s text: %2
     <message>
         <source>The surface lies %1 to %2 mm from the mesh</source>
         <translation>曲面与网格相距 %1 至 %2 mm</translation>
+    </message>
+    <message>
+        <source>The surface under a picked curve is steeper than 45 degrees: a stroke is not cut there.</source>
+        <translation>所选曲线下方的表面陡于 45 度：该处不切削刀痕。</translation>
     </message>
     <message>
         <source>The surroundings, such as walls and a table, have the air&apos;s temperature, and nothing stands near the bodies but what the study has.</source>
@@ -40708,6 +41809,10 @@ The license&apos;s text: %2
         <translation>未检查换刀装置的移动：请在装夹中设置工件零点的机床位置以进行检查。</translation>
     </message>
     <message>
+        <source>The tool changes and the total time need every toolpath up to date.</source>
+        <translation>换刀和总时间要求所有刀具路径均为最新。</translation>
+    </message>
+    <message>
         <source>The tool cuts from below, down to Z%1. Simulate does not show a cut from below.</source>
         <translation>刀具从下方切削，向下至 Z%1。仿真不显示从下方的切削。</translation>
     </message>
@@ -40782,6 +41887,10 @@ The license&apos;s text: %2
     <message>
         <source>The tool&apos;s turret station and offset number must each be from 1 to 99 to fit this post&apos;s tool change.</source>
         <translation>刀具的刀塔刀位和刀补号都必须在 1 到 99 之间，才能适用于此后处理器的换刀。</translation>
+    </message>
+    <message>
+        <source>The toolpath is up to date.</source>
+        <translation>刀具路径是最新的。</translation>
     </message>
     <message>
         <source>The tools remove no material from one of the target bodies, so it is unchanged.</source>
@@ -40992,12 +42101,32 @@ The license&apos;s text: %2
         <translation>焊接端部没有供焊缝填充的根部间隙，因此已略去焊缝。</translation>
     </message>
     <message>
+        <source>The wheel has no shroud. The air that slips over the blades is not counted, so the pressure and the efficiency come out too high.</source>
+        <translation>叶轮没有前盘。未计入越过叶片泄漏的空气，因此压力和效率偏高。</translation>
+    </message>
+    <message>
+        <source>The wheel turns against its spiral housing.</source>
+        <translation>叶轮的旋转方向与其蜗壳相反。</translation>
+    </message>
+    <message>
         <source>The whole sheet is one component: %1.</source>
         <translation>整张板材就是一个零部件：%1。</translation>
     </message>
     <message>
         <source>The widest hole left open is %1 mm across: a Largest Hole of at least that fills it</source>
         <translation>保持开放的最宽孔洞宽 %1 mm：将“最大孔洞”设为不小于此值即可填充</translation>
+    </message>
+    <message>
+        <source>The wind does not drive the rotor at this rotation speed: something else has to turn it.</source>
+        <translation>在此转速下风不驱动转子：需要由其他动力带动。</translation>
+    </message>
+    <message>
+        <source>The wind does not drive the rotor at this rotation speed: something else has to turn it. In this wind it gives power below %1 rpm.</source>
+        <translation>在此转速下风不驱动转子：需要由其他动力带动。在此风况下，低于 %1 rpm 时它输出功率。</translation>
+    </message>
+    <message>
+        <source>The wind does not start the rotor: standing still, it is not turned the way it is to turn.</source>
+        <translation>风无法启动转子：静止时，风不会使其朝应有的方向转动。</translation>
     </message>
     <message>
         <source>The window crosses no entity: give another corner.</source>
@@ -41218,6 +42347,10 @@ The license&apos;s text: %2
     <message>
         <source>Thin Extrude follows a planar face; the selected face is not planar</source>
         <translation>薄壁拉伸沿平面进行；所选面不是平面</translation>
+    </message>
+    <message>
+        <source>Thin dashed lines are rapids, thick dotted lines and rings are plunges, solid lines are cuts.</source>
+        <translation>细虚线为快速移动，粗点线和圆环为垂直下刀，实线为切削。</translation>
     </message>
     <message>
         <source>Thin walls</source>
@@ -41456,6 +42589,14 @@ The license&apos;s text: %2
         <translation>此程序</translation>
     </message>
     <message>
+        <source>This program is kept while the design stays open. Run Sanity Check again after Post Process to compare the saved file with it.</source>
+        <translation>设计打开期间会保留此程序。请在“后处理”之后再次运行“合理性检查”，将已保存的文件与其比较。</translation>
+    </message>
+    <message>
+        <source>This program is not kept to compare the saved file with, because the toolpaths or the program did not pass.</source>
+        <translation>由于刀具路径或程序未通过检查，不保留此程序用于与已保存的文件比较。</translation>
+    </message>
+    <message>
         <source>This project</source>
         <translation>此项目</translation>
     </message>
@@ -41508,8 +42649,16 @@ The license&apos;s text: %2
         <translation>这需要 %1 kW，超过主轴 %3 kW 的 %2 %：请先钻一个更小的孔。</translation>
     </message>
     <message>
+        <source>This takes the stock to be held from its sides only.</source>
+        <translation>此处假定毛坯仅从侧面夹持。</translation>
+    </message>
+    <message>
         <source>This tap needs %1 mm/min, more than the machine&apos;s fastest feed.</source>
         <translation>此丝锥需要 %1 mm/min，超过了机床的最大进给。</translation>
+    </message>
+    <message>
+        <source>This tap needs %1 mm/min, more than the machine&apos;s maximum Z feed.</source>
+        <translation>此丝锥需要 %1 mm/min，超过机床的最大 Z 进给。</translation>
     </message>
     <message>
         <source>This tap should run at %1 rpm, under the machine&apos;s slowest speed, %2 rpm.</source>
@@ -41672,6 +42821,10 @@ The license&apos;s text: %2
         <translation>时间轴已隐藏</translation>
     </message>
     <message>
+        <source>Times New Roman</source>
+        <translation>Times New Roman</translation>
+    </message>
+    <message>
         <source>Timing steps[%1] %2: %3 ms
 </source>
         <translation>步骤计时[%1] %2：%3 ms
@@ -41698,8 +42851,20 @@ The license&apos;s text: %2
         <translation>齿顶间隙</translation>
     </message>
     <message>
+        <source>Tip gap</source>
+        <translation>叶尖间隙</translation>
+    </message>
+    <message>
         <source>Tip size</source>
         <translation>齿顶尺寸</translation>
+    </message>
+    <message>
+        <source>Tip speed ratio</source>
+        <translation>叶尖速比</translation>
+    </message>
+    <message>
+        <source>Titanium keeps the heat at the cutting edge, and dry chips can catch fire. Cut it with flood coolant.</source>
+        <translation>钛会使热量集中在切削刃上，干切屑可能起火。请用浇注冷却切削。</translation>
     </message>
     <message>
         <source>To Next finds no body ahead of the profile in the extrusion direction; flip the direction or choose another extent</source>
@@ -41732,6 +42897,10 @@ The license&apos;s text: %2
     <message>
         <source>To the air</source>
         <translation>传给空气</translation>
+    </message>
+    <message>
+        <source>To-do pins</source>
+        <translation>待办事项图钉</translation>
     </message>
     <message>
         <source>Too little draft</source>
@@ -41842,10 +43011,6 @@ The license&apos;s text: %2
         <translation>刀具 %1 是丝锥：只有钻孔工序能用它攻丝（周期类型“攻丝”）。</translation>
     </message>
     <message>
-        <source>Tool %1 is a tapered mill with a ball tip: the milling operations do not use those yet.</source>
-        <translation>刀具 %1 是带球头的锥度铣刀：铣削工序目前不使用此类刀具。</translation>
-    </message>
-    <message>
         <source>Tool %1 is a thread mill: only Thread Milling cuts with it.</source>
         <translation>刀具 %1 是螺纹铣刀：只有铣螺纹使用它切削。</translation>
     </message>
@@ -41916,6 +43081,10 @@ The license&apos;s text: %2
     <message>
         <source>Tool %1&apos;s back angle must be from 0 to 90 degrees.</source>
         <translation>刀具 %1 的后角必须为 0 至 90 度。</translation>
+    </message>
+    <message>
+        <source>Tool %1&apos;s ball tip needs a diameter, no larger than the tool&apos;s and its shank&apos;s.</source>
+        <translation>刀具 %1 的球头需要直径，且不得大于刀具及其刀杆的直径。</translation>
     </message>
     <message>
         <source>Tool %1&apos;s bar needs a diameter above zero.</source>
@@ -42090,6 +43259,10 @@ The license&apos;s text: %2
         <translation>换刀</translation>
     </message>
     <message>
+        <source>Tool changes in order</source>
+        <translation>按顺序的换刀</translation>
+    </message>
+    <message>
         <source>Tool description</source>
         <translation>刀具说明</translation>
     </message>
@@ -42102,12 +43275,20 @@ The license&apos;s text: %2
         <translation>刀柄</translation>
     </message>
     <message>
+        <source>Tool loaded</source>
+        <translation>装入的刀具</translation>
+    </message>
+    <message>
         <source>Tool number</source>
         <translation>刀具编号</translation>
     </message>
     <message>
         <source>Tool stick-out</source>
         <translation>刀具伸出长度</translation>
+    </message>
+    <message>
+        <source>Tool used</source>
+        <translation>所用刀具</translation>
     </message>
     <message>
         <source>Toolbar and menu changes</source>
@@ -42124,6 +43305,14 @@ The license&apos;s text: %2
     <message>
         <source>Toolbars and commands</source>
         <translation>工具栏和命令</translation>
+    </message>
+    <message>
+        <source>Toolpath from above</source>
+        <translation>刀具路径俯视</translation>
+    </message>
+    <message>
+        <source>Toolpath from the front</source>
+        <translation>刀具路径前视</translation>
     </message>
     <message>
         <source>Toolpath pattern</source>
@@ -42280,6 +43469,14 @@ The license&apos;s text: %2
     <message>
         <source>Total length</source>
         <translation>总长度</translation>
+    </message>
+    <message>
+        <source>Total pressure</source>
+        <translation>全压</translation>
+    </message>
+    <message>
+        <source>Total time</source>
+        <translation>总时间</translation>
     </message>
     <message>
         <source>Total: mass %1 kg, volume %2 mm3, center of mass %3</source>
@@ -42548,6 +43745,10 @@ The license&apos;s text: %2
     <message>
         <source>Two tools of %1 are in one group: a machine holds a tool once.</source>
         <translation>%1 的两把刀具在同一组中：一台机床只能容纳同一刀具一次。</translation>
+    </message>
+    <message>
+        <source>TwoTrees TTC6050 GRBL_ESP32</source>
+        <translation>TwoTrees TTC6050 GRBL_ESP32</translation>
     </message>
     <message>
         <source>Type Mark</source>
@@ -43306,6 +44507,10 @@ The license&apos;s text: %2
         <translation>%1 °C 的水</translation>
     </message>
     <message>
+        <source>Water in the coolant swells wood and raises its grain. Cut it dry or with an air blast.</source>
+        <translation>冷却液中的水会使木材膨胀并起毛。请干切或用吹气切削。</translation>
+    </message>
+    <message>
         <source>Way down</source>
         <translation>向下方向</translation>
     </message>
@@ -43346,6 +44551,14 @@ The license&apos;s text: %2
         <translation>运动对象</translation>
     </message>
     <message>
+        <source>What the vanes or struts behind the rotor win back was compared with no measured fan.</source>
+        <translation>转子后方的导叶或支撑筋所回收的部分未与任何实测风扇比较过。</translation>
+    </message>
+    <message>
+        <source>What was found</source>
+        <translation>检查结果</translation>
+    </message>
+    <message>
         <source>Wheel Joint</source>
         <translation>蜗轮联接</translation>
     </message>
@@ -43358,6 +44571,10 @@ The license&apos;s text: %2
         <translation>新设计的保存位置</translation>
     </message>
     <message>
+        <source>Where the blades stall, as in strong wind at a held rotation speed, the power comes out far too high: against a measured rotor of 10 m by up to 65 %, and by 33 % shortly before the stall.</source>
+        <translation>叶片失速时（例如转速保持不变而风很强），功率会严重偏高：与一台 10 m 实测转子相比最多偏高 65 %，临近失速时偏高 33 %。</translation>
+    </message>
+    <message>
         <source>Where the sub-spindle waits must be a machine Z of its jaws&apos; face.</source>
         <translation>副主轴的等待位置必须用夹爪端面的机床 Z 坐标表示。</translation>
     </message>
@@ -43368,6 +44585,14 @@ The license&apos;s text: %2
     <message>
         <source>Whether the part meets itself while it is bent is not checked: %1</source>
         <translation>未检查零件折弯时是否与自身相碰：%1</translation>
+    </message>
+    <message>
+        <source>Which check</source>
+        <translation>检查项</translation>
+    </message>
+    <message>
+        <source>Which operation</source>
+        <translation>所在工序</translation>
     </message>
     <message>
         <source>Whole aircraft were not compared with measurements; the balance of wing and tail follows the textbook formula.</source>
@@ -43434,6 +44659,18 @@ The license&apos;s text: %2
         <translation>通配符匹配</translation>
     </message>
     <message>
+        <source>Wind direction</source>
+        <translation>风向</translation>
+    </message>
+    <message>
+        <source>Wind speed</source>
+        <translation>风速</translation>
+    </message>
+    <message>
+        <source>Wind turbine performance: shaft power, torque and thrust of a rotor in the wind by blade element momentum theory</source>
+        <translation>风力机性能：按叶素动量理论计算风中转子的轴功率、扭矩和推力</translation>
+    </message>
+    <message>
         <source>Wing Leaf</source>
         <translation>机翼页片</translation>
     </message>
@@ -43468,6 +44705,10 @@ The license&apos;s text: %2
     <message>
         <source>With the work zero at the back of the part, a setup without bodies has no part to turn: put the work zero at the front of the part or of the stock.</source>
         <translation>工件零点位于工件背面时，没有实体的装夹无工件可车削：请将工件零点置于工件或毛坯的前端。</translation>
+    </message>
+    <message>
+        <source>With this Max Overlap the strokes hardly get on along their row: lower it, or raise the Min Cut Length.</source>
+        <translation>在此最大重叠量下，刀痕沿行几乎无法推进：请将其减小，或加大“最小切削长度”。</translation>
     </message>
     <message>
         <source>Within %1 mm of the axis the blades have no airfoil section and are left out.</source>
@@ -43686,6 +44927,10 @@ The license&apos;s text: %2
     <message>
         <source>Z follows from the X and Y axes: flip X or Y instead</source>
         <translation>Z 由 X 轴和 Y 轴确定：请改为翻转 X 或 Y</translation>
+    </message>
+    <message>
+        <source>Z from the work zero</source>
+        <translation>相对工件零点的 Z</translation>
     </message>
     <message>
         <source>Z hop only above</source>
@@ -44282,6 +45527,10 @@ The license&apos;s text: %2
         <translation>无法读取 CMYK 格式的 JPEG 图像</translation>
     </message>
     <message>
+        <source>a D-shaped shaft measures more than half its diameter and less than all of it across the flat</source>
+        <translation>D 形轴跨扁平面的尺寸大于直径的一半且小于整个直径</translation>
+    </message>
+    <message>
         <source>a Face&apos;s own rules must be sheet_rules</source>
         <translation>面自身的规则必须为 sheet_rules</translation>
     </message>
@@ -44870,8 +46119,28 @@ The license&apos;s text: %2
         <translation>桨叶需要两个或更多站位</translation>
     </message>
     <message>
+        <source>a blade profile</source>
+        <translation>叶片轮廓</translation>
+    </message>
+    <message>
+        <source>a blade that ends in a point cannot keep a least thickness there: choose a flat, cylindrical, rounded or raked tip</source>
+        <translation>以尖点结束的叶片在该处无法保持最小厚度：请选择平的、圆柱形、圆角或斜切的叶尖</translation>
+    </message>
+    <message>
+        <source>a blade tip</source>
+        <translation>叶尖</translation>
+    </message>
+    <message>
+        <source>a blade with an airfoil station needs a profile</source>
+        <translation>带翼型站位的叶片需要翼型轮廓</translation>
+    </message>
+    <message>
         <source>a blade without a constant pitch needs a blade angle at every station that is not round</source>
         <translation>没有恒定螺距的桨叶在每个非圆形站位都需要桨叶角</translation>
+    </message>
+    <message>
+        <source>a blend at the hub</source>
+        <translation>轮毂处的过渡</translation>
     </message>
     <message>
         <source>a blend bulge of %1 (MitCad&apos;s go down to -0.9)</source>
@@ -45250,6 +46519,10 @@ The license&apos;s text: %2
         <translation>某实体被加热了两次</translation>
     </message>
     <message>
+        <source>a body is left out more than once</source>
+        <translation>某个实体被多次省略</translation>
+    </message>
+    <message>
         <source>a body is linked but neither the path&apos;s nor a guide surface&apos;s</source>
         <translation>实体已链接，但既不属于路径，也不属于导向曲面</translation>
     </message>
@@ -45316,6 +46589,10 @@ The license&apos;s text: %2
     <message>
         <source>a body is not placed in the design</source>
         <translation>实体未放置在设计中</translation>
+    </message>
+    <message>
+        <source>a body is now another piece of what %1 split it into (area %2 → %3 mm², center moved %4 mm)</source>
+        <translation>某个实体现在是 %1 分割出的另一块（面积 %2 → %3 mm²，中心移动 %4 mm）</translation>
     </message>
     <message>
         <source>a body is now another piece of what %1 split it into (volume %2 → %3 mm³, center moved %4 mm)</source>
@@ -45494,6 +46771,10 @@ The license&apos;s text: %2
         <translation>要发送的实体不是钣金，因此没有展开图：请先将其转换为钣金，或改为发送机加工</translation>
     </message>
     <message>
+        <source>a body touching itself</source>
+        <translation>与自身接触的实体</translation>
+    </message>
+    <message>
         <source>a body transfer converts by a rotation and a translation only</source>
         <translation>实体转移只通过旋转和平移进行转换</translation>
     </message>
@@ -45600,6 +46881,10 @@ The license&apos;s text: %2
     <message>
         <source>a bolt&apos;s head does not lie flat on the plate</source>
         <translation>某个螺栓的头部未平贴在板上</translation>
+    </message>
+    <message>
+        <source>a bolted plate on members&apos; ends, which the import does not make yet: use Frame Plate with the type End Plate</source>
+        <translation>构件端部的螺栓连接板，导入尚不能生成：请使用“框架板”，类型选“端板”</translation>
     </message>
     <message>
         <source>a boolean not prepared</source>
@@ -45802,8 +47087,8 @@ The license&apos;s text: %2
         <translation>凹凸贴图</translation>
     </message>
     <message>
-        <source>a bump or normal map</source>
-        <translation>凹凸贴图或法线贴图</translation>
+        <source>a bump or normal map is not held</source>
+        <translation>凹凸贴图或法线贴图不会保留</translation>
     </message>
     <message>
         <source>a butt weld&apos;s or a flange&apos;s end has no side: the two ends stand against each other</source>
@@ -46446,6 +47731,10 @@ The license&apos;s text: %2
         <translation>其新对象中的一个零部件是多个镜像零部件的映像</translation>
     </message>
     <message>
+        <source>a component of the assembly around the design is only shown here: open that assembly to copy it</source>
+        <translation>设计外层装配中的零部件在此仅作显示：要复制请打开该装配</translation>
+    </message>
+    <message>
         <source>a component or a feature like &quot;C5&quot; or &quot;F12&quot;</source>
         <translation>零部件或特征，如 “C5” 或 “F12”</translation>
     </message>
@@ -46484,6 +47773,10 @@ The license&apos;s text: %2
     <message>
         <source>a component&apos;s color is one of the palette&apos;s %1, 0 to %2</source>
         <translation>零部件的颜色为调色板中 %1 种颜色之一，取值 0 至 %2</translation>
+    </message>
+    <message>
+        <source>a component&apos;s design cannot be read</source>
+        <translation>无法读取某个零部件的设计</translation>
     </message>
     <message>
         <source>a component&apos;s origin datum is fixed where its placement puts it now</source>
@@ -47598,6 +48891,10 @@ The license&apos;s text: %2
         <translation>边路径的一段曲线部分太短，容不下其两端的折弯：请减小横向折弯半径或法兰轮廓，或加长该曲线</translation>
     </message>
     <message>
+        <source>a curved plate&apos;s trailing edge is as thick as the plate, and the airfoils&apos; is sharp: choose a custom trailing edge for the propeller</source>
+        <translation>弧形板的尾缘与板等厚，而翼型的尾缘是尖的：请为螺旋桨选择自定义尾缘</translation>
+    </message>
+    <message>
         <source>a custom mullion without its profile</source>
         <translation>缺少轮廓的自定义竖梃</translation>
     </message>
@@ -48222,6 +49519,10 @@ The license&apos;s text: %2
         <translation>仅当草图曲线投影到面或实体上时，才会使用方向、单侧或反向设置</translation>
     </message>
     <message>
+        <source>a display size is a number of millimeters or [width, height]</source>
+        <translation>显示尺寸是毫米数或 [width, height]</translation>
+    </message>
+    <message>
         <source>a display state %1 exists</source>
         <translation>显示状态 %1 已存在</translation>
     </message>
@@ -48666,6 +49967,14 @@ The license&apos;s text: %2
         <translation>其作用的某个面不是平面：暂无法转换</translation>
     </message>
     <message>
+        <source>a face its profile selects was not found on the bodies built here</source>
+        <translation>在此处生成的实体上未找到其轮廓所选的某个面</translation>
+    </message>
+    <message>
+        <source>a face its profile selects was not found: no state stored in the file holds it, and no face built here is the one its name gives</source>
+        <translation>未找到其轮廓所选的某个面：文件中存储的任何状态都不包含它，此处生成的面中也没有与其名称对应的面</translation>
+    </message>
+    <message>
         <source>a face joined by a bend: its bend part lists %1 items of the face&apos;s own plate, not decoded yet</source>
         <translation>通过折弯相连的面：其折弯部分列出此面所属板材的 %1 个对象，尚未解析</translation>
     </message>
@@ -49078,6 +50387,14 @@ The license&apos;s text: %2
         <translation>族文件：仅导入元数据，尚未导入其形体和参数</translation>
     </message>
     <message>
+        <source>a fan begins with a size from %1 to %2 mm</source>
+        <translation>风扇以 %1 至 %2 mm 的尺寸开始</translation>
+    </message>
+    <message>
+        <source>a fan makes bodies of its own, a new component of them at most: combine them with others afterwards</source>
+        <translation>风扇生成自己的实体，最多放入一个新零部件：请之后再与其他实体组合</translation>
+    </message>
+    <message>
         <source>a fan or a vent is smaller than the cells, so they do not see it: choose more detail</source>
         <translation>某个风扇或通风口小于单元格，因此无法体现：请选择更高的精细度</translation>
     </message>
@@ -49092,6 +50409,10 @@ The license&apos;s text: %2
     <message>
         <source>a fan or a vent needs a name</source>
         <translation>风扇或通风口需要名称</translation>
+    </message>
+    <message>
+        <source>a fan study is calculated without a mesh</source>
+        <translation>风扇算例不用网格计算</translation>
     </message>
     <message>
         <source>a fan&apos;s curve blows faster through its face than the study can follow</source>
@@ -50130,6 +51451,10 @@ The license&apos;s text: %2
         <translation>引导式翼尖和翼梢小翼不使用对齐：其末端位置由引导曲线或翼梢小翼的后掠角确定</translation>
     </message>
     <message>
+        <source>a gusset between frame members, which the import does not make yet: use Frame Plate with the type Gusset</source>
+        <translation>框架构件之间的角撑板，导入尚不能生成：请使用“框架板”，类型选“角撑板”</translation>
+    </message>
+    <message>
         <source>a gusset has no holes</source>
         <translation>角撑板没有孔</translation>
     </message>
@@ -50822,12 +52147,24 @@ The license&apos;s text: %2
         <translation>倾斜壁发生折叠：曲线弯曲过急，或相对于拔模过短；请减小角度或距离，或使壁向另一侧倾斜</translation>
     </message>
     <message>
+        <source>a least thickness</source>
+        <translation>最小厚度</translation>
+    </message>
+    <message>
+        <source>a least thickness cannot be held on this airfoil: its surfaces do not face each other</source>
+        <translation>此翼型无法保持最小厚度：其两侧表面不相对</translation>
+    </message>
+    <message>
         <source>a length dimension takes a line</source>
         <translation>长度标注需要一条直线</translation>
     </message>
     <message>
         <source>a length must be finite and longer than the shortest line</source>
         <translation>长度必须是有限值，且大于直线的最小允许长度</translation>
+    </message>
+    <message>
+        <source>a length of a line with an extension needs the axis that the line is kept along</source>
+        <translation>带延长的直线的长度需要该直线所保持的轴</translation>
     </message>
     <message>
         <source>a level its record names</source>
@@ -51234,6 +52571,10 @@ The license&apos;s text: %2
         <translation>%1 的实体链接副本，位于装配体中显示的位置</translation>
     </message>
     <message>
+        <source>a linked curve: %1</source>
+        <translation>链接的曲线：%1</translation>
+    </message>
+    <message>
         <source>a linked leader on the sheet: %1</source>
         <translation>图纸上的链接引线：%1</translation>
     </message>
@@ -51638,6 +52979,10 @@ The license&apos;s text: %2
         <translation>构件内力图没有剖切：请显示位移或应力以剖切结果</translation>
     </message>
     <message>
+        <source>a member&apos;s end cut to the shape of the members it meets, which the import does not make yet: use Cope in Ends</source>
+        <translation>按相接构件的形状切割的构件端部，导入尚不能生成：请在“端部”中使用“相贯口”</translation>
+    </message>
+    <message>
         <source>a merged range before the table</source>
         <translation>表格之前的一个合并区域</translation>
     </message>
@@ -51792,6 +53137,18 @@ The license&apos;s text: %2
     <message>
         <source>a midpoint of a line, an arc or an open reference curve</source>
         <translation>直线、圆弧或开放参考曲线的中点</translation>
+    </message>
+    <message>
+        <source>a milestone needs a name</source>
+        <translation>里程碑需要名称</translation>
+    </message>
+    <message>
+        <source>a milestone&apos;s name is at most %1 characters long</source>
+        <translation>里程碑名称最多 %1 个字符</translation>
+    </message>
+    <message>
+        <source>a milestone&apos;s name is one line of text</source>
+        <translation>里程碑名称为单行文字</translation>
     </message>
     <message>
         <source>a minimum distance</source>
@@ -52090,6 +53447,10 @@ The license&apos;s text: %2
         <translation>缺少名称</translation>
     </message>
     <message>
+        <source>a name in the Notebook has no line breaks, square brackets or vertical bars</source>
+        <translation>笔记本中的名称不能包含换行符、方括号或竖线</translation>
+    </message>
+    <message>
         <source>a name longer than 100 characters</source>
         <translation>名称超过 100 个字符</translation>
     </message>
@@ -52358,6 +53719,10 @@ The license&apos;s text: %2
         <translation>注释仍为注释，尺寸仍为尺寸</translation>
     </message>
     <message>
+        <source>a note&apos;s width is %1 to %2 mm</source>
+        <translation>注释的宽度为 %1 至 %2 mm</translation>
+    </message>
+    <message>
         <source>a nozzle assignment names no material</source>
         <translation>某个喷嘴分配未指定材料</translation>
     </message>
@@ -52438,12 +53803,40 @@ The license&apos;s text: %2
         <translation>数据包大小为 %1 字节，超过允许上限</translation>
     </message>
     <message>
+        <source>a page is on the sheet: give its `sheet`, `at` (its frame&apos;s upper left corner) and `notebook_page` with the page&apos;s id, no view, picks, points, pen or text</source>
+        <translation>页面位于图纸上：请给出其 `sheet`、`at`（图框左上角）和含页面 ID 的 `notebook_page`，不要给出视图、拾取、点、笔或文字</translation>
+    </message>
+    <message>
+        <source>a page is pinned to something of the model</source>
+        <translation>页面固定到模型中的某个对象</translation>
+    </message>
+    <message>
         <source>a page of assembly instructions shows 1, 2, 4 or 6 steps</source>
         <translation>装配说明的一页显示 1、2、4 或 6 个步骤</translation>
     </message>
     <message>
+        <source>a page of the Notebook is shown only on drawings of its own design: leave it out of the selection</source>
+        <translation>笔记本页面仅显示在其所属设计的工程图上：请将其从选择中去掉</translation>
+    </message>
+    <message>
         <source>a page offset too large</source>
         <translation>页偏移量过大</translation>
+    </message>
+    <message>
+        <source>a page on a sheet shows the page as it is: edit the page itself to change its words</source>
+        <translation>图纸上的页面按原样显示该页面：要更改文字请编辑页面本身</translation>
+    </message>
+    <message>
+        <source>a page on the sheet has its page, a frame, a place, a text height, a style and its colors only</source>
+        <translation>图纸上的页面只有其页面、图框、位置、文字高度、样式和颜色</translation>
+    </message>
+    <message>
+        <source>a page&apos;s frame is %1 mm to %2 mm wide and high</source>
+        <translation>页面图框的宽度和高度为 %1 mm 至 %2 mm</translation>
+    </message>
+    <message>
+        <source>a page&apos;s section is named by its heading</source>
+        <translation>页面的一节以其标题指定</translation>
     </message>
     <message>
         <source>a pair with cycloidal teeth has no pressure angle</source>
@@ -52632,6 +54025,10 @@ The license&apos;s text: %2
     <message>
         <source>a part of the face no longer meets a free edge of the sheet once the bends of the face&apos;s other parts are made; keep the parts and their bend reliefs apart along the sheet&apos;s edge</source>
         <translation>生成面的其他部分的折弯后，面的某一部分不再接触板材的自由边；请沿板材的边使各部分及其折弯止裂槽保持分开</translation>
+    </message>
+    <message>
+        <source>a part of the fan has no outline</source>
+        <translation>风扇的某个部分没有轮廓</translation>
     </message>
     <message>
         <source>a part of the joint is in a component placed more than once, and the joint would change every placement of it</source>
@@ -53234,6 +54631,14 @@ The license&apos;s text: %2
         <translation>找不到要保留的某个分割块 (%1)：其他分割块已保留；请重新拾取该分割块</translation>
     </message>
     <message>
+        <source>a piece to keep is of a body, which is not split</source>
+        <translation>要保留的一块属于未被分割的实体</translation>
+    </message>
+    <message>
+        <source>a piece to keep is of body %1, which is not split</source>
+        <translation>要保留的一块属于实体 %1，而该实体未被分割</translation>
+    </message>
+    <message>
         <source>a pin of %1</source>
         <translation>%1 的销</translation>
     </message>
@@ -53496,6 +54901,14 @@ The license&apos;s text: %2
     <message>
         <source>a plate read as one sheet from the picked face (SolidCraft from 0.45.0 makes it the rule&apos;s thickness, and says so where the plate&apos;s differs)</source>
         <translation>根据所选面将板件读取为一张板材（自 0.45.0 起，SolidCraft 使用规则厚度，并指出板厚不同的位置）</translation>
+    </message>
+    <message>
+        <source>a plate that joins frame members with bolts, which the import does not make yet: use Frame Plate with the type Splice Plate</source>
+        <translation>用螺栓连接框架构件的板，导入尚不能生成：请使用“框架板”，类型选“拼接板”</translation>
+    </message>
+    <message>
+        <source>a plate with holes placed by a frame member, which the import does not make yet: use Frame Plate</source>
+        <translation>孔按框架构件定位的板，导入尚不能生成：请使用“框架板”</translation>
     </message>
     <message>
         <source>a plate&apos;s face has no normal</source>
@@ -55014,6 +56427,10 @@ The license&apos;s text: %2
         <translation>圆环封闭了桨尖：只计算开放式螺旋桨</translation>
     </message>
     <message>
+        <source>a ring closes the blades&apos; tips: only open wind turbines are calculated</source>
+        <translation>有环封闭叶尖：只计算开放式风力机</translation>
+    </message>
+    <message>
         <source>a ring edge on an open curve</source>
         <translation>位于开放曲线上的环形边</translation>
     </message>
@@ -55108,6 +56525,10 @@ The license&apos;s text: %2
     <message>
         <source>a rotation or a propeller&apos;s load has no direction to give in a coordinate system</source>
         <translation>旋转或螺旋桨载荷没有可在坐标系中给定的方向</translation>
+    </message>
+    <message>
+        <source>a rotor in a housing needs a tip gap</source>
+        <translation>壳体中的转子需要叶尖间隙</translation>
     </message>
     <message>
         <source>a rough estimate from Shore A %1 (%2)</source>
@@ -55674,6 +57095,10 @@ The license&apos;s text: %2
         <translation>共享斜接要求偏移量为 0，只有此时外角才能相接</translation>
     </message>
     <message>
+        <source>a sharp trailing edge has no thickness: choose another trailing edge, or no least thickness</source>
+        <translation>尖尾缘没有厚度：请选择其他尾缘，或不设最小厚度</translation>
+    </message>
+    <message>
         <source>a sheet bend&apos;s Extend is chosen only for a double bend</source>
         <translation>钣金折弯的“延伸”只能用于双折弯</translation>
     </message>
@@ -56170,6 +57595,14 @@ The license&apos;s text: %2
         <translation>T 型槽螺母应装入建造型材的槽中：请在此处选择“钻孔”或“螺纹孔”</translation>
     </message>
     <message>
+        <source>a smaller Pocket Depth</source>
+        <translation>更小的“型腔深度”</translation>
+    </message>
+    <message>
+        <source>a smaller Pocket Depth or Surface Gap</source>
+        <translation>更小的“型腔深度”或“表面间隙”</translation>
+    </message>
+    <message>
         <source>a smooth closed loft needs three or more sections</source>
         <translation>平滑闭合放样至少需要三个截面</translation>
     </message>
@@ -56268,6 +57701,10 @@ The license&apos;s text: %2
     <message>
         <source>a spiral coil has no flat ends</source>
         <translation>平面螺旋没有平直端</translation>
+    </message>
+    <message>
+        <source>a spiral housing</source>
+        <translation>蜗壳</translation>
     </message>
     <message>
         <source>a spiral run of %1 risers: %2 treads%3 about its center</source>
@@ -56528,6 +57965,10 @@ The license&apos;s text: %2
     <message>
         <source>a station&apos;s radius must be greater than zero</source>
         <translation>站位的半径必须大于零</translation>
+    </message>
+    <message>
+        <source>a station&apos;s sweep must be less than the outer radius and its lean less than the diameter</source>
+        <translation>站位的后掠必须小于外半径，其倾斜必须小于直径</translation>
     </message>
     <message>
         <source>a step is one of an explode view: give the view&apos;s `explode` too</source>
@@ -57678,6 +59119,18 @@ The license&apos;s text: %2
         <translation>不是 2020 到 2100 年之间的 RFC 3339 时间</translation>
     </message>
     <message>
+        <source>a tip gap</source>
+        <translation>叶尖间隙</translation>
+    </message>
+    <message>
+        <source>a tip gap needs a housing round the rotor</source>
+        <translation>叶尖间隙需要转子周围有壳体</translation>
+    </message>
+    <message>
+        <source>a tip ring</source>
+        <translation>叶尖环</translation>
+    </message>
+    <message>
         <source>a title block&apos;s line is four numbers: %1</source>
         <translation>标题栏的线是四个数：%1</translation>
     </message>
@@ -57758,6 +59211,10 @@ The license&apos;s text: %2
         <translation>不属于 MitCad 的主题</translation>
     </message>
     <message>
+        <source>a topology chooses among the edges of picked faces, and the set has no face</source>
+        <translation>拓扑在所拾取面的边中进行选取，而该组中没有面</translation>
+    </message>
+    <message>
         <source>a toroidal surface</source>
         <translation>环面</translation>
     </message>
@@ -57796,6 +59253,10 @@ The license&apos;s text: %2
     <message>
         <source>a trailer does not read</source>
         <translation>无法读取 trailer</translation>
+    </message>
+    <message>
+        <source>a trailing edge</source>
+        <translation>尾缘</translation>
     </message>
     <message>
         <source>a transform is three or four rows of four numbers</source>
@@ -57904,6 +59365,10 @@ The license&apos;s text: %2
     <message>
         <source>a twentieth of each body&apos;s box diagonal</source>
         <translation>各实体包围盒对角线的二十分之一</translation>
+    </message>
+    <message>
+        <source>a twist axis</source>
+        <translation>扭转轴</translation>
     </message>
     <message>
         <source>a twist is saved with the view&apos;s window: give the window</source>
@@ -58288,6 +59753,10 @@ The license&apos;s text: %2
     <message>
         <source>a will topic that is empty or has wildcards</source>
         <translation>为空或含通配符的遗嘱主题</translation>
+    </message>
+    <message>
+        <source>a wind turbine study is calculated without a mesh</source>
+        <translation>风力机算例不用网格计算</translation>
     </message>
     <message>
         <source>a window needs `corners`, two points</source>
@@ -58764,6 +60233,14 @@ The license&apos;s text: %2
     <message>
         <source>an added mass needs a name</source>
         <translation>附加质量需要名称</translation>
+    </message>
+    <message>
+        <source>an aircraft&apos;s load acts on its wings, tailplanes and fins and names no entity</source>
+        <translation>飞机载荷作用于其机翼、水平尾翼和垂直安定面，不指定任何对象</translation>
+    </message>
+    <message>
+        <source>an aircraft&apos;s load has no direction to give in a coordinate system</source>
+        <translation>飞机载荷没有可在坐标系中给出的方向</translation>
     </message>
     <message>
         <source>an airfoil cannot go into a block: delete it, or make it ordinary geometry first (Convert to Unlinked Sketch Geometry)</source>
@@ -60202,12 +61679,28 @@ The license&apos;s text: %2
         <translation>使用前缀“%1”的扩展，但文件未声明该前缀</translation>
     </message>
     <message>
+        <source>an extension is measured from a point on the line that is not its end</source>
+        <translation>延长量从直线上非端点的点量起</translation>
+    </message>
+    <message>
         <source>an extension line&apos;s gap is 0 to %1 mm</source>
         <translation>尺寸界线间隙为 0 到 %1 mm</translation>
     </message>
     <message>
+        <source>an extension must be finite and not negative</source>
+        <translation>延长量必须是有限值且不为负</translation>
+    </message>
+    <message>
         <source>an extension of mode %1</source>
         <translation>模式为 %1 的延伸</translation>
+    </message>
+    <message>
+        <source>an extension past an end of the line itself</source>
+        <translation>超出直线自身端点的延长</translation>
+    </message>
+    <message>
+        <source>an extension takes a line</source>
+        <translation>延长需要一条直线</translation>
     </message>
     <message>
         <source>an extent up to the next face, which is looked for</source>
@@ -60878,6 +62371,10 @@ The license&apos;s text: %2
         <translation>未闭合的样条曲线</translation>
     </message>
     <message>
+        <source>an opening for the wires</source>
+        <translation>出线口</translation>
+    </message>
+    <message>
         <source>an opening in an arc wall is not built</source>
         <translation>未在弧形墙上创建洞口</translation>
     </message>
@@ -61268,6 +62765,10 @@ The license&apos;s text: %2
     <message>
         <source>another leg of the section shows it</source>
         <translation>由剖切的另一段显示</translation>
+    </message>
+    <message>
+        <source>another milestone of this design has that name</source>
+        <translation>此设计的另一个里程碑已使用该名称</translation>
     </message>
     <message>
         <source>another one</source>
@@ -61778,6 +63279,14 @@ The license&apos;s text: %2
         <translation>位 %1 处的位编码长整型数使用了代码 3</translation>
     </message>
     <message>
+        <source>blade stations</source>
+        <translation>叶片站位</translation>
+    </message>
+    <message>
+        <source>blades that end in a tip ring have a cylindrical tip: leave the ring or the tip&apos;s shape out</source>
+        <translation>以叶尖环结束的叶片其叶尖为圆柱形：请省略叶尖环或叶尖形状</translation>
+    </message>
+    <message>
         <source>blend surfaces</source>
         <translation>混合曲面</translation>
     </message>
@@ -62222,6 +63731,10 @@ The license&apos;s text: %2
         <translation>实体 %1 未放置在设计中</translation>
     </message>
     <message>
+        <source>body %1 is now another piece of what %2 split it into (area %3 → %4 mm², center moved %5 mm)</source>
+        <translation>实体 %1 现在是 %2 分割出的另一块（面积 %3 → %4 mm²，中心移动 %5 mm）</translation>
+    </message>
+    <message>
         <source>body %1 is now another piece of what %2 split it into (volume %3 → %4 mm³, center moved %5 mm)</source>
         <translation>实体 %1 已对应到 %2 分出的另一块（体积由 %3 变为 %4 mm³，中心移动了 %5 mm）</translation>
     </message>
@@ -62338,6 +63851,10 @@ The license&apos;s text: %2
         <translation>镗杆</translation>
     </message>
     <message>
+        <source>boring cycle</source>
+        <translation>镗孔循环</translation>
+    </message>
+    <message>
         <source>boring head</source>
         <translation>镗头</translation>
     </message>
@@ -62360,6 +63877,10 @@ The license&apos;s text: %2
     <message>
         <source>both connectors are in the same part</source>
         <translation>两个连接器位于同一零件中</translation>
+    </message>
+    <message>
+        <source>both cut in the same place</source>
+        <translation>两者在同一处切削</translation>
     </message>
     <message>
         <source>both edges of a corner seam are on one wall; pick an edge of each of the two walls that meet</source>
@@ -62480,6 +64001,10 @@ The license&apos;s text: %2
     <message>
         <source>boxes of many shapes</source>
         <translation>形状各异的盒体</translation>
+    </message>
+    <message>
+        <source>boxes of placed shapes</source>
+        <translation>已放置形状的包围盒</translation>
     </message>
     <message>
         <source>brep reference</source>
@@ -62944,6 +64469,14 @@ The license&apos;s text: %2
     <message>
         <source>converts a mesh body into a solid, but that mesh body did not come in</source>
         <translation>将网格实体转换为实心体，但该网格实体未导入</translation>
+    </message>
+    <message>
+        <source>copied as bodies, without their features, which need something outside the copied components: %1</source>
+        <translation>已作为实体复制，不含其特征，因为这些特征需要所复制零部件之外的内容：%1</translation>
+    </message>
+    <message>
+        <source>copied components.mitcad</source>
+        <translation>copied components.mitcad</translation>
     </message>
     <message>
         <source>copies built one by one (%1): %2</source>
@@ -63682,6 +65215,10 @@ The license&apos;s text: %2
         <translation>不适配</translation>
     </message>
     <message>
+        <source>it does not fit its frame: make the frame larger or the text smaller</source>
+        <translation>放不进其图框：请加大图框或减小文字</translation>
+    </message>
+    <message>
         <source>it does not hold where the file places the occurrences: the axes are %1 mm apart there</source>
         <translation>在文件放置实例的位置上它不成立：此处两条轴线相距 %1 mm</translation>
     </message>
@@ -63772,6 +65309,14 @@ The license&apos;s text: %2
     <message>
         <source>it knits fewer than two bodies</source>
         <translation>它缝合的实体少于两个</translation>
+    </message>
+    <message>
+        <source>it lacks %1</source>
+        <translation>缺少 %1</translation>
+    </message>
+    <message>
+        <source>it leads out of the folder</source>
+        <translation>指向文件夹之外</translation>
     </message>
     <message>
         <source>it mirrors occurrences of several components</source>
@@ -64728,6 +66273,10 @@ The license&apos;s text: %2
     <message>
         <source>no outline</source>
         <translation>无轮廓</translation>
+    </message>
+    <message>
+        <source>no page ids are left</source>
+        <translation>没有可用的页面 ID</translation>
     </message>
     <message>
         <source>no plane</source>
@@ -65862,6 +67411,14 @@ The license&apos;s text: %2
         <translation>实体在稳定的流动中静止且为刚性：没有任何转动、弯曲或颤振。</translation>
     </message>
     <message>
+        <source>The bodies stick out of the round bar: it needs a Top Offset of at least %1 mm.</source>
+        <translation>实体伸出圆棒：其“顶部偏移”至少需要 %1 mm。</translation>
+    </message>
+    <message>
+        <source>The bodies stick out of the round bar: it needs a Top Offset of at most %1 mm.</source>
+        <translation>实体伸出圆棒：其“顶部偏移”最多为 %1 mm。</translation>
+    </message>
+    <message>
         <source>The bodies&apos;</source>
         <translation>实体的温度</translation>
     </message>
@@ -65930,6 +67487,10 @@ The license&apos;s text: %2
         <translation>拓扑优化：目标体积下刚度最大的形状，并通过静力分析校核</translation>
     </message>
     <message>
+        <source>Torque there</source>
+        <translation>该点扭矩</translation>
+    </message>
+    <message>
         <source>Yields at</source>
         <translation>屈服应力</translation>
     </message>
@@ -65952,6 +67513,10 @@ The license&apos;s text: %2
     <message>
         <source>a drop test solves in time</source>
         <translation>跌落测试随时间求解</translation>
+    </message>
+    <message>
+        <source>a ducted fan</source>
+        <translation>涵道风扇</translation>
     </message>
     <message>
         <source>a topology optimization</source>
@@ -66114,6 +67679,10 @@ The license&apos;s text: %2
         <translation>该版本不是此设计已保存的版本</translation>
     </message>
     <message>
+        <source>that version is the milestone “%1” already</source>
+        <translation>该版本已是里程碑“%1”</translation>
+    </message>
+    <message>
         <source>the %1 a point is %2 mm off its support %3</source>
         <translation>%1 的点偏离其支撑面 %3 达 %2 mm</translation>
     </message>
@@ -66130,8 +67699,16 @@ The license&apos;s text: %2
         <translation>面上曲线的%1仅在带有曲线时接受 `end`</translation>
     </message>
     <message>
+        <source>the %1 of a curve on a face takes `run` only with a curve feature and `end`</source>
+        <translation>面上曲线的 %1 仅在同时给出曲线特征和 `end` 时接受 `run`</translation>
+    </message>
+    <message>
         <source>the %1 of part numbers is text of at most %2 characters without spaces around it</source>
         <translation>零件编号的 %1 是最多 %2 个字符的文本，首尾不能有空格</translation>
+    </message>
+    <message>
+        <source>the %1 of the %2 image (%3) is not held</source>
+        <translation>%2 图像的 %1 (%3) 不会保留</translation>
     </message>
     <message>
         <source>the %1 of the curve on the face is held but meets nothing</source>
@@ -66248,6 +67825,22 @@ The license&apos;s text: %2
     <message>
         <source>the Neutral Radius unroll method needs the neutral radius</source>
         <translation>“中性层半径”展开方法需要中性层半径</translation>
+    </message>
+    <message>
+        <source>the Notebook has another file named %1 already</source>
+        <translation>笔记本中已有另一个名为 %1 的文件</translation>
+    </message>
+    <message>
+        <source>the Notebook has no file %1</source>
+        <translation>笔记本中没有文件 %1</translation>
+    </message>
+    <message>
+        <source>the Notebook has no folder %1</source>
+        <translation>笔记本中没有文件夹 %1</translation>
+    </message>
+    <message>
+        <source>the Notebook was not written: %1</source>
+        <translation>笔记本未写入：%1</translation>
     </message>
     <message>
         <source>the Parallel partly repeats the others; it still removes %1 degrees of freedom</source>
@@ -66428,6 +68021,10 @@ The license&apos;s text: %2
     <message>
         <source>the back must be thinner than the cabinet is deep</source>
         <translation>背板厚度必须小于柜体深度</translation>
+    </message>
+    <message>
+        <source>the back plate&apos;s thickness must be greater than zero</source>
+        <translation>后盘厚度必须大于零</translation>
     </message>
     <message>
         <source>the back&apos;s thickness must be greater than zero</source>
@@ -66986,12 +68583,20 @@ The license&apos;s text: %2
         <translation>实体 %1 的面颜色未设置：%2</translation>
     </message>
     <message>
+        <source>the colors of the imported faces: %1</source>
+        <translation>导入面的颜色：%1</translation>
+    </message>
+    <message>
         <source>the component</source>
         <translation>该零部件</translation>
     </message>
     <message>
         <source>the component has no drawings</source>
         <translation>该零部件没有工程图</translation>
+    </message>
+    <message>
+        <source>the component is a linked design: open that design to change its Notebook</source>
+        <translation>该零部件是链接的设计：请打开该设计以更改其笔记本</translation>
     </message>
     <message>
         <source>the component is not in the design any more</source>
@@ -67550,6 +69155,10 @@ The license&apos;s text: %2
         <translation>距离与其他项部分重复，仍会消除一个自由度</translation>
     </message>
     <message>
+        <source>the distance to the edge must be greater than zero</source>
+        <translation>到边的距离必须大于零</translation>
+    </message>
+    <message>
         <source>the distance to the object to pattern to is not finite</source>
         <translation>到阵列到达对象的距离不是有限值</translation>
     </message>
@@ -67608,6 +69217,30 @@ The license&apos;s text: %2
     <message>
         <source>the driving dimension would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains (it can stay a driven dimension)</source>
         <translation>驱动尺寸会使草图过约束。其他约束已经固定它所约束的内容，因此它不会消除任何自由度。它可以保留为从动尺寸</translation>
+    </message>
+    <message>
+        <source>the duct is too short behind: its nozzle or its end lies in front of the blades&apos; or the stator&apos;s rear end</source>
+        <translation>涵道后部太短：其喷口或末端位于叶片或静子后端之前</translation>
+    </message>
+    <message>
+        <source>the duct must be wider than the rotor in it</source>
+        <translation>涵道必须比其中的转子宽</translation>
+    </message>
+    <message>
+        <source>the duct&apos;s front must be a number</source>
+        <translation>涵道前端必须是数字</translation>
+    </message>
+    <message>
+        <source>the duct&apos;s length must be greater than zero</source>
+        <translation>涵道长度必须大于零</translation>
+    </message>
+    <message>
+        <source>the duct&apos;s round part begins behind the front of the blades&apos; tips: make the duct longer in front or its lip smaller</source>
+        <translation>涵道的圆形段始于叶尖前端之后：请加长涵道前部或减小其唇口</translation>
+    </message>
+    <message>
+        <source>the duct&apos;s wall must be greater than zero</source>
+        <translation>涵道壁厚必须大于零</translation>
     </message>
     <message>
         <source>the eccentricity must be greater than zero and less than half the module (%1 mm), where the lobes would come to points; got %2 mm</source>
@@ -68130,6 +69763,10 @@ The license&apos;s text: %2
         <translation>对于外流场算例，流动过慢且过于粘稠（雷诺数 %1，至少需 %2）</translation>
     </message>
     <message>
+        <source>the flow must be above 0</source>
+        <translation>流量必须大于 0</translation>
+    </message>
+    <message>
         <source>the flow needs %1 MiB of memory and %2 MiB may be used: choose less detail</source>
         <translation>流动需要 %1 MiB 内存，而可用 %2 MiB：请选择较低的精细度</translation>
     </message>
@@ -68374,14 +70011,6 @@ The license&apos;s text: %2
         <translation>角撑板的直角边必须大于零</translation>
     </message>
     <message>
-        <source>the gusset&apos;s nose leaves nothing of its long edge</source>
-        <translation>角撑板的尖角高度使其长边没有任何剩余</translation>
-    </message>
-    <message>
-        <source>the gusset&apos;s nose must be greater than zero</source>
-        <translation>角撑板的尖角高度必须大于零</translation>
-    </message>
-    <message>
         <source>the half-lap cut does not meet the component</source>
         <translation>半搭接：切割未与零部件相交</translation>
     </message>
@@ -68434,6 +70063,10 @@ The license&apos;s text: %2
         <translation>折弯中的孔</translation>
     </message>
     <message>
+        <source>the hole in the motor mount is larger than the mount</source>
+        <translation>电机安装座的孔大于安装座</translation>
+    </message>
+    <message>
         <source>the holes need a diameter</source>
         <translation>孔需要指定直径</translation>
     </message>
@@ -68460,6 +70093,18 @@ The license&apos;s text: %2
     <message>
         <source>the housing&apos;s clearance must be greater than zero</source>
         <translation>壳体的间隙必须大于零</translation>
+    </message>
+    <message>
+        <source>the housing&apos;s inlet diameter must be greater than zero</source>
+        <translation>壳体进口直径必须大于零</translation>
+    </message>
+    <message>
+        <source>the housing&apos;s inlet is larger than the wheel: use a smaller inlet</source>
+        <translation>壳体进口大于叶轮：请使用更小的进口</translation>
+    </message>
+    <message>
+        <source>the housing&apos;s wall must be greater than zero</source>
+        <translation>壳体壁厚必须大于零</translation>
     </message>
     <message>
         <source>the housing&apos;s wall thickness must be greater than zero</source>
@@ -69458,8 +71103,8 @@ The license&apos;s text: %2
         <translation>零件明细表的视图已隐藏：请重新显示该视图，以便在其上添加零件序号</translation>
     </message>
     <message>
-        <source>the path comes within %1 mm of itself, closer than the pipe&apos;s section of %2 mm is wide, so the pipe would pass through itself there; make the section smaller than %3 mm or keep the parts of the curve further apart</source>
-        <translation>路径与自身的距离近至 %1 mm，小于管材截面的宽度 %2 mm，因此管材会在该处穿过自身；请使截面小于 %3 mm，或让曲线的各部分彼此离得更远</translation>
+        <source>the path comes within %1 mm of itself, closer than the pipe&apos;s section of %2 mm is wide, so the pipe would pass through itself there; make Section Size smaller than %3 mm or keep the parts of the curve further apart</source>
+        <translation>路径与自身接近到 %1 mm，比管道截面的宽度 %2 mm 还近，因此管道会在该处穿过自身；请将截面尺寸减小至 %3 mm 以下，或让曲线的各部分彼此离得更远</translation>
     </message>
     <message>
         <source>the path comes within %1 mm of itself, closer than the profile&apos;s %2 mm width around the path, so the sweep would pass through itself there; keep the parts of the curve further apart or make the profile narrower around the path</source>
@@ -70294,6 +71939,10 @@ The license&apos;s text: %2
         <translation>同一条曲线被重复使用：请删除重复的拾取</translation>
     </message>
     <message>
+        <source>the same edge is selected twice: select two straight edges of the same flat face</source>
+        <translation>同一条边被选择了两次：请选择同一平面的两条直边</translation>
+    </message>
+    <message>
         <source>the same face is selected twice: select two parallel flat faces</source>
         <translation>同一个面被选择了两次：选择两个平行平坦面</translation>
     </message>
@@ -70516,6 +72165,10 @@ The license&apos;s text: %2
     <message>
         <source>the short undercut is for tapped holes: an external thread&apos;s undercut has one form</source>
         <translation>短型退刀槽用于螺纹孔：外螺纹的退刀槽只有一种形式</translation>
+    </message>
+    <message>
+        <source>the shroud&apos;s thickness must be greater than zero: leave it out for none</source>
+        <translation>前盘厚度必须大于零：若不需要请省略</translation>
     </message>
     <message>
         <source>the side it grows to lies on the line of its curves&apos; ends</source>
@@ -70746,6 +72399,30 @@ The license&apos;s text: %2
         <translation>无法在坯料上切出螺旋锥齿轮的齿</translation>
     </message>
     <message>
+        <source>the spiral closes on itself: it must grow by more than the wall&apos;s thickness in one turn</source>
+        <translation>螺旋线自行闭合：每转一圈的增长量必须大于壁厚</translation>
+    </message>
+    <message>
+        <source>the spiral does not fit around the wheel</source>
+        <translation>蜗壳螺旋线无法围住叶轮</translation>
+    </message>
+    <message>
+        <source>the spiral housing falls apart: use a thicker wall or a longer outlet</source>
+        <translation>蜗壳断开成几部分：请使用更厚的壁或更长的出口</translation>
+    </message>
+    <message>
+        <source>the spiral&apos;s end was not found</source>
+        <translation>未找到螺旋线的末端</translation>
+    </message>
+    <message>
+        <source>the spiral&apos;s growth must be greater than zero</source>
+        <translation>螺旋线的增长必须大于零</translation>
+    </message>
+    <message>
+        <source>the spiral&apos;s tongue was not found</source>
+        <translation>未找到蜗舌</translation>
+    </message>
+    <message>
         <source>the spline has no tangent direction at a fit point</source>
         <translation>样条曲线在某个拟合点处没有切线方向</translation>
     </message>
@@ -70768,6 +72445,10 @@ The license&apos;s text: %2
     <message>
         <source>the split would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
         <translation>分割会使草图过约束。其他约束已经固定它所约束的内容，因此它不会消除任何自由度</translation>
+    </message>
+    <message>
+        <source>the splitter blades begin between the wheel&apos;s inlet and 95 % of the way out</source>
+        <translation>分流叶片的起点位于叶轮进口与向外 95 % 处之间</translation>
     </message>
     <message>
         <source>the splitting plane does not cross the body: choose a plane through it</source>
@@ -70832,6 +72513,10 @@ The license&apos;s text: %2
     <message>
         <source>the straight lines of faces</source>
         <translation>面的直线</translation>
+    </message>
+    <message>
+        <source>the straight part ends at %1 mm, they at %2 mm</source>
+        <translation>直段止于 %1 mm，而叶片或静子的后端止于 %2 mm</translation>
     </message>
     <message>
         <source>the study has no body in the flow</source>
@@ -71278,6 +72963,14 @@ The license&apos;s text: %2
         <translation>退刀槽宽度必须大于零，实际为 %1</translation>
     </message>
     <message>
+        <source>the uneven spacing must be from 0 to less than half the angle between two blades</source>
+        <translation>不等间距必须大于或等于 0，且小于两叶片夹角的一半</translation>
+    </message>
+    <message>
+        <source>the uneven spacing puts blades onto each other: use less of it</source>
+        <translation>不等间距使叶片相互重叠：请减小不等程度</translation>
+    </message>
+    <message>
         <source>the union of target %1 and tools %2 lost %3: %4</source>
         <translation>目标 %1 与工具 %2 的并集丢失了 %3：%4</translation>
     </message>
@@ -71354,6 +73047,10 @@ The license&apos;s text: %2
         <translation>壁厚和间隙属于壳体：该传动没有壳体</translation>
     </message>
     <message>
+        <source>the wall thickness could not be measured on the body&apos;s faces everywhere</source>
+        <translation>未能在实体各面的所有位置测得壁厚</translation>
+    </message>
+    <message>
         <source>the walls cannot move: the material of a body has no %1. Choose a material that has it, or turn off The Walls Move in the study&apos;s settings</source>
         <translation>箱壁无法运动：某个实体的材料没有 %1。请选择具有该属性的材料，或在算例设置中关闭“箱壁可动”</translation>
     </message>
@@ -71398,12 +73095,64 @@ The license&apos;s text: %2
         <translation>焊缝的尺寸必须大于零</translation>
     </message>
     <message>
+        <source>the wheel has %1 blades; the calculation holds for %2 to %3</source>
+        <translation>叶轮有 %1 个叶片；该计算适用于 %2 至 %3 个</translation>
+    </message>
+    <message>
+        <source>the wheel reaches %1 mm to the front, the lid begins at %2 mm</source>
+        <translation>叶轮向前到 %1 mm，盖板始于 %2 mm</translation>
+    </message>
+    <message>
+        <source>the wheel touches its housing</source>
+        <translation>叶轮碰到其壳体</translation>
+    </message>
+    <message>
+        <source>the wheel touches its housing: make the gaps or the outlet&apos;s width larger, or the wheel narrower</source>
+        <translation>叶轮碰到其壳体：请加大间隙或出口宽度，或将叶轮改窄</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s blades could not be cut to the wheel: change their angles</source>
+        <translation>无法将叶片修剪到叶轮：请更改其角度</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s blades could not be joined with its plates: change their number, angles or thickness</source>
+        <translation>无法将叶轮叶片与其盘合并：请更改其数量、角度或厚度</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s blades have no size</source>
+        <translation>叶轮叶片没有尺寸</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s blades lie flat along the circumference</source>
+        <translation>叶轮叶片沿圆周方向平贴</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s blades run into each other: use fewer or thinner blades, or angles nearer to 90 degrees</source>
+        <translation>叶轮叶片相互重叠：请使用更少或更薄的叶片，或更接近 90 度的角度</translation>
+    </message>
+    <message>
         <source>the wheel&apos;s bore must be greater than zero</source>
         <translation>蜗轮的轴孔直径必须大于零</translation>
     </message>
     <message>
+        <source>the wheel&apos;s diameter must be greater than zero</source>
+        <translation>叶轮直径必须大于零</translation>
+    </message>
+    <message>
         <source>the wheel&apos;s face width must be less than the worm&apos;s outside diameter</source>
         <translation>蜗轮的齿宽必须小于蜗杆的外径</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s inlet diameter must be greater than zero</source>
+        <translation>叶轮进口直径必须大于零</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s inlet leaves no room for the blades: use a smaller inlet or a larger diameter</source>
+        <translation>叶轮进口没有为叶片留出空间：请使用更小的进口或更大的直径</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s inlet width must be greater than zero</source>
+        <translation>叶轮进口宽度必须大于零</translation>
     </message>
     <message>
         <source>the wheel&apos;s teeth must be a whole number of at least 5</source>
@@ -71412,6 +73161,10 @@ The license&apos;s text: %2
     <message>
         <source>the width must be greater than zero</source>
         <translation>宽度必须大于零</translation>
+    </message>
+    <message>
+        <source>the width of the opening for the wires must be greater than zero</source>
+        <translation>出线口宽度必须大于零</translation>
     </message>
     <message>
         <source>the width runs past an end of the edge: from %1 to %2 mm along an edge %3 mm long</source>
@@ -72090,6 +73843,10 @@ The license&apos;s text: %2
         <translation>此类注解需要 1 个拾取项</translation>
     </message>
     <message>
+        <source>this kind of fan has no option %1</source>
+        <translation>此类风扇没有选项 %1</translation>
+    </message>
+    <message>
         <source>this kind of geometric tolerance refers to a datum</source>
         <translation>此类几何公差引用一个基准</translation>
     </message>
@@ -72502,6 +74259,10 @@ The license&apos;s text: %2
         <translation>未知的量“%1”（可用：displacement、displacement_x、displacement_y、displacement_z、von_mises、max_principal、mid_principal、min_principal、tresca、stress_xx、stress_yy、stress_zz、stress_xy、stress_yz、stress_zx、strain_xx、strain_yy、strain_zz、strain_xy、strain_yz、strain_zx、equivalent_strain、stretch、safety_factor、material_safety、layer_safety、print_safety、infill_density、infill_zones、plastic_strain、permanent_displacement、temperature、heat_flux、heat_flux_x、heat_flux_y、heat_flux_z、time_to_reach、contact_pressure、contact_gap、contact_sliding、contact_status、axial_force、shear_force_1、shear_force_2、torque、bending_moment_1 或 bending_moment_2）</translation>
     </message>
     <message>
+        <source>unknown quantity “%1” (power_per_length or angle_of_attack)</source>
+        <translation>未知的量“%1”（power_per_length 或 angle_of_attack）</translation>
+    </message>
+    <message>
         <source>unknown quantity “%1” (stall_margin, section_lift or lift_per_span)</source>
         <translation>未知的量“%1”（可用：stall_margin、section_lift 或 lift_per_span）</translation>
     </message>
@@ -72652,6 +74413,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>what it scales about does not read: %1</source>
         <translation>无法读取其缩放中心：%1</translation>
+    </message>
+    <message>
+        <source>what it shows is not in the Notebook</source>
+        <translation>其显示的内容不在笔记本中</translation>
     </message>
     <message>
         <source>what it was picked from is not in the design at the timeline marker: pick it again</source>
@@ -73262,6 +75027,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>第二个方向与第一个方向平行</translation>
     </message>
     <message>
+        <source>the second edge cannot be set to this distance: the faces around it do not let it move there</source>
+        <translation>无法将第二条边设为此距离：其周围的面不允许它移到该处</translation>
+    </message>
+    <message>
         <source>the section `%1`, which this import cannot read</source>
         <translation>此导入功能无法读取的区段 `%1`</translation>
     </message>
@@ -73654,6 +75423,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>毛坯材料已不在设计中。请选择毛坯材料。</translation>
     </message>
     <message>
+        <source>The stock&apos;s material is not known, so its coolant cannot be judged.</source>
+        <translation>毛坯的材料未知，因此无法判断其冷却方式。</translation>
+    </message>
+    <message>
         <source>The time for the check was over</source>
         <translation>检查时间已用尽</translation>
     </message>
@@ -73676,10 +75449,6 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Tool %1 has speeds for the same material of the design twice.</source>
         <translation>刀具 %1 有两组针对设计中同一材料的转速。</translation>
-    </message>
-    <message>
-        <source>Tool %1 is a face mill: the milling operations do not use face mills yet (they do not cut at their center).</source>
-        <translation>刀具 %1 是面铣刀：铣削工序目前不使用面铣刀（它们在中心不切削）。</translation>
     </message>
     <message>
         <source>Tool %1&apos;s speeds for a material of the design: %2</source>
@@ -73792,6 +75561,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a motion study is checked over all its steps: motion, occurrence, from and to go with a joint</source>
         <translation>运动研究按其所有步骤进行检查：motion、occurrence、from 和 to 须与联接一起使用</translation>
+    </message>
+    <message>
+        <source>a motor mount with struts</source>
+        <translation>带支撑筋的电机安装座</translation>
     </message>
     <message>
         <source>a panel is chosen twice</source>
@@ -75538,6 +77311,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>从 %1 的面在固定位置钻孔，该面距草图平面 %2 mm</translation>
     </message>
     <message>
+        <source>drilling cycle</source>
+        <translation>钻孔循环</translation>
+    </message>
+    <message>
+        <source>drilling cycle with a dwell</source>
+        <translation>带停留的钻孔循环</translation>
+    </message>
+    <message>
         <source>each behind the tread below it</source>
         <translation>每个都位于下方踏面的后方</translation>
     </message>
@@ -75820,6 +77601,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>edit_material needs the material&apos;s id</source>
         <translation>edit_material 需要材料的 ID</translation>
+    </message>
+    <message>
+        <source>edit_page takes the page&apos;s text, find with replace, or append</source>
+        <translation>edit_page 接受页面的文字、find 与 replace，或 append</translation>
     </message>
     <message>
         <source>edit_print_profile needs the profile&apos;s id</source>
@@ -76124,6 +77909,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>every body built</source>
         <translation>已生成所有实体</translation>
+    </message>
+    <message>
+        <source>every body of the fan is left out: keep one</source>
+        <translation>风扇的所有实体都被省略：请保留一个</translation>
     </message>
     <message>
         <source>every body valid</source>
@@ -76638,8 +78427,12 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>features[%1] (%2)：“component”必须是零部件 ID</translation>
     </message>
     <message>
-        <source>features[%1] (%2): &quot;display_size&quot; must be a number of millimeters</source>
-        <translation>features[%1] (%2)：&quot;display_size&quot; 必须为以毫米为单位的数值</translation>
+        <source>features[%1] (%2): &quot;display_offset&quot; must be two numbers of millimeters</source>
+        <translation>features[%1] (%2)：“display_offset”必须是两个以毫米为单位的数字</translation>
+    </message>
+    <message>
+        <source>features[%1] (%2): &quot;display_size&quot; must be a number of millimeters or [width, height]</source>
+        <translation>features[%1] (%2)：“display_size”必须是毫米数或 [width, height]</translation>
     </message>
     <message>
         <source>features[%1] (%2): &quot;import_note&quot; must be a string</source>
@@ -76748,6 +78541,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>film.exposure must be between -%1 and %2 stops, got %3</source>
         <translation>film.exposure 必须介于 -%1 和 %2 档之间，实际为 %3</translation>
+    </message>
+    <message>
+        <source>find must be on the page once; it is there %1 times</source>
+        <translation>find 在页面上必须只出现一次；现在出现了 %1 次</translation>
     </message>
     <message>
         <source>first distance</source>
@@ -77998,6 +79795,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>它没有固定任何实例</translation>
     </message>
     <message>
+        <source>it grows by %1 mm, the wall is %2 mm thick</source>
+        <translation>增长 %1 mm，壁厚为 %2 mm</translation>
+    </message>
+    <message>
         <source>it has %1 bytes instead of %2</source>
         <translation>实际有 %1 字节，应为 %2 字节</translation>
     </message>
@@ -78082,6 +79883,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>这是曲线。点可位于其参考曲线上，也可附着到曲线的起点、终点或中点</translation>
     </message>
     <message>
+        <source>it is a height map, not a normal map</source>
+        <translation>这是高度图，不是法线贴图</translation>
+    </message>
+    <message>
         <source>it is a point: a reference curve&apos;s source is a curve</source>
         <translation>这是点，而参考曲线的来源必须是曲线</translation>
     </message>
@@ -78112,6 +79917,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>it is joined to a scaled copy of it (scaling changes the sheet&apos;s thickness)</source>
         <translation>它与自身的缩放副本相连，缩放会改变板材厚度</translation>
+    </message>
+    <message>
+        <source>it is larger than %1 MB</source>
+        <translation>超过 %1 MB</translation>
     </message>
     <message>
         <source>it is listed more than once</source>
@@ -78428,6 +80237,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>the lines&apos; sketch did not come in</source>
         <translation>未导入这些直线所属的草图</translation>
+    </message>
+    <message>
+        <source>the link %1 has no target that is in the design</source>
+        <translation>链接 %1 的目标不在设计中</translation>
     </message>
     <message>
         <source>the mate is in another component: pick the shaft&apos;s spline in its occurrence</source>
@@ -79150,6 +80963,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1 与无法移动的 %2 刚性联接</translation>
     </message>
     <message>
+        <source>%1 is larger than %2 MB</source>
+        <translation>%1 超过 %2 MB</translation>
+    </message>
+    <message>
         <source>%1 is missing</source>
         <translation>缺少 %1</translation>
     </message>
@@ -79280,6 +81097,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Delete Flex Type %1</source>
         <translation>删除柔性构件类型 %1</translation>
+    </message>
+    <message>
+        <source>Delete Folder</source>
+        <translation>删除文件夹</translation>
     </message>
     <message>
         <source>Edit Flex Type %1</source>
@@ -79490,6 +81311,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>更换为刀具 %1：%2</translation>
     </message>
     <message>
+        <source>Changed by hand</source>
+        <translation>手动更换</translation>
+    </message>
+    <message>
+        <source>Changed by the machine</source>
+        <translation>由机床更换</translation>
+    </message>
+    <message>
         <source>Choose a machine for the setup: the tools are in its tool library.</source>
         <translation>请为装夹选择机床；可从该机床的刀具库中选择刀具。</translation>
     </message>
@@ -79688,6 +81517,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>机床的刀具库没有该较大刀具。</translation>
     </message>
     <message>
+        <source>The blades are cambered the wrong way for this wind: they bulge toward it, as a propeller&apos;s do that the wind drives. A wind turbine&apos;s blades bulge away from the wind and give more power.</source>
+        <translation>叶片的弯度方向与此风向相反：它们朝风凸起，如同被风驱动的螺旋桨。风力机的叶片背风凸起，输出功率更大。</translation>
+    </message>
+    <message>
+        <source>The blades are curved forward: such wheels were compared with no measured fan.</source>
+        <translation>叶片前弯：此类叶轮未与任何实测风扇比较过。</translation>
+    </message>
+    <message>
         <source>The bodies reach up to the retract height: raise it above them.</source>
         <translation>实体已达到退刀高度，请将退刀高度设在实体上方。</translation>
     </message>
@@ -79744,6 +81581,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>钻孔操作未指定任何孔，请选择点、孔边或孔面。</translation>
     </message>
     <message>
+        <source>The duct is not one of the study&apos;s bodies: a plain one with a rounded inlet is taken.</source>
+        <translation>涵道不是算例中的实体：按进口带圆角的简单涵道处理。</translation>
+    </message>
+    <message>
         <source>The face cannot be cleared within the maximum engagement; allow more engagement.</source>
         <translation>在当前最大啮合量下无法清除该面的材料，请增大允许的啮合量。</translation>
     </message>
@@ -79794,6 +81635,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The machine %1&apos;s feeds must be above zero.</source>
         <translation>机床 %1 的进给速度必须大于零。</translation>
+    </message>
+    <message>
+        <source>The machine %1&apos;s maximum Z feed must be above zero.</source>
+        <translation>机床 %1 的最大 Z 进给必须大于零。</translation>
     </message>
     <message>
         <source>The machine %1&apos;s spindle speeds must run from a minimum up to a maximum.</source>
@@ -79860,6 +81705,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>后处理生成的程序与正在核对的程序不同。</translation>
     </message>
     <message>
+        <source>The power is the one at the shaft. The motor and its bearings take more.</source>
+        <translation>该功率为轴上的功率。电机及其轴承消耗的更多。</translation>
+    </message>
+    <message>
+        <source>The power is the rotor&apos;s at its shaft. A generator, a gearbox and the bearings take their part of it.</source>
+        <translation>该功率为转子轴上的功率。发电机、齿轮箱和轴承会消耗其中一部分。</translation>
+    </message>
+    <message>
         <source>The ramp angle must be more than 0 and less than 90 degrees.</source>
         <translation>斜坡进刀角必须大于 0 度且小于 90 度。</translation>
     </message>
@@ -79874,6 +81727,18 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The retract height must not be below the top.</source>
         <translation>退刀高度不得低于顶部高度。</translation>
+    </message>
+    <message>
+        <source>The return to X0 Y0</source>
+        <translation>返回 X0 Y0</translation>
+    </message>
+    <message>
+        <source>The return to X0 Y0 was not checked against the machine&apos;s travel and keep-out zones: set the work zero&apos;s machine position in the setup to check it.</source>
+        <translation>未针对机床行程和禁入区检查返回 X0 Y0 的移动：要检查，请在装夹中设置工件零点的机床位置。</translation>
+    </message>
+    <message>
+        <source>The ring at the blade tips is calculated by laws for smooth gaps and was compared with no measured fan.</source>
+        <translation>叶尖环按光滑间隙的规律计算，未与任何实测风扇比较过。</translation>
     </message>
     <message>
         <source>The runs are longer than the grid.</source>
@@ -79894,6 +81759,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The setup has no bodies to machine.</source>
         <translation>装夹中没有可加工的实体。</translation>
+    </message>
+    <message>
+        <source>The setup has no bodies to machine: choose Fixed size stock to machine sketch curves alone.</source>
+        <translation>装夹没有要加工的实体：若只加工草图曲线，请选择“固定尺寸”毛坯。</translation>
     </message>
     <message>
         <source>The setup has no operations to write.</source>
@@ -79994,6 +81863,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>横向步距必须大于零。</translation>
     </message>
     <message>
+        <source>The stepover must not be more than the diameter of the tool&apos;s ball tip, %1 mm: wider passes leave ridges between them.</source>
+        <translation>步距不得大于刀具球头的直径 %1 mm：间隔更宽的走刀之间会留下凸棱。</translation>
+    </message>
+    <message>
         <source>The stepover must not be more than the tool&apos;s diameter.</source>
         <translation>横向步距不得大于刀具直径。</translation>
     </message>
@@ -80066,6 +81939,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1 的刀具路径必须以快速定位开始。</translation>
     </message>
     <message>
+        <source>The toolpaths</source>
+        <translation>刀具路径</translation>
+    </message>
+    <message>
+        <source>The toolpaths and the return to X0 Y0 together are longer than the machine&apos;s travel: put the work zero nearer to the toolpaths.</source>
+        <translation>刀具路径加上返回 X0 Y0 的移动超出机床行程：请将工件零点移近刀具路径。</translation>
+    </message>
+    <message>
         <source>The waterline finishing has nothing to cut between its top and bottom.</source>
         <translation>等高精加工的顶部与底部之间没有可切削的材料。</translation>
     </message>
@@ -80080,6 +81961,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The work offset must be one of G54 to G59.</source>
         <translation>工件坐标偏置必须为 G54 至 G59 之一。</translation>
+    </message>
+    <message>
+        <source>The work zero</source>
+        <translation>工件零点</translation>
     </message>
     <message>
         <source>The work zero&apos;s machine position must be numbers.</source>
@@ -80112,6 +81997,26 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Tool %1 is a different tool in %2 than before; give it its own number.</source>
         <translation>%2 中编号为 %1 的刀具与先前的刀具不同，请为它指定独立编号。</translation>
+    </message>
+    <message>
+        <source>Tool %1 is a face mill, and between its rows it would go through the stock: set the Retract Height above the stock&apos;s top.</source>
+        <translation>刀具 %1 是面铣刀，在各行之间移动时会穿过毛坯：请将“退刀高度”设在毛坯顶面之上。</translation>
+    </message>
+    <message>
+        <source>Tool %1 is a face mill, which does not cut at its center: it would come down into the stock of another copy of the toolpath pattern. Space the copies farther apart, or choose a flat or bull nose end mill.</source>
+        <translation>刀具 %1 是面铣刀，中心不切削：它会下到刀具路径阵列另一副本的毛坯中。请加大副本间距，或选择平底或圆鼻立铣刀。</translation>
+    </message>
+    <message>
+        <source>Tool %1 is a face mill, which does not cut at its center: it would come down into the stock. Clear Area to face the whole stock, pick an Area that reaches the stock&apos;s edges, or choose a flat or bull nose end mill.</source>
+        <translation>刀具 %1 是面铣刀，中心不切削：它会下到毛坯中。请用“清除区域”铣削整个毛坯顶面，拾取延伸到毛坯边缘的“区域”，或选择平底或圆鼻立铣刀。</translation>
+    </message>
+    <message>
+        <source>Tool %1 is a face mill, which does not cut at its center: round the spindle axis it has no way down clear of the stock. Choose a flat or bull nose end mill.</source>
+        <translation>刀具 %1 是面铣刀，中心不切削：在主轴轴线周围没有避开毛坯的下刀路线。请选择平底或圆鼻立铣刀。</translation>
+    </message>
+    <message>
+        <source>Tool %1 is a face mill: only a Facing cuts with it (it does not cut at its center).</source>
+        <translation>刀具 %1 是面铣刀：只有“端面铣”可使用它（其中心不切削）。</translation>
     </message>
     <message>
         <source>Tool %1 must have 1 to 16 flutes.</source>
@@ -80222,6 +82127,18 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a NURBS surface whose knots are not valid</source>
         <translation>节点无效的 NURBS 曲面</translation>
+    </message>
+    <message>
+        <source>a Named Place</source>
+        <translation>命名位置</translation>
+    </message>
+    <message>
+        <source>a Named Place is a face, an edge, a vertex or a point</source>
+        <translation>命名位置是面、边、顶点或点</translation>
+    </message>
+    <message>
+        <source>a Notebook is read from a folder</source>
+        <translation>笔记本从文件夹读取</translation>
     </message>
     <message>
         <source>a block definition</source>
@@ -80354,6 +82271,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a round section needs a bend radius</source>
         <translation>圆形截面必须指定弯曲半径</translation>
+    </message>
+    <message>
+        <source>a round station is thinner than the blade&apos;s least thickness</source>
+        <translation>某个圆形站位比叶片的最小厚度薄</translation>
     </message>
     <message>
         <source>a part on the spindle</source>
@@ -80988,6 +82909,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1 个顶点，%2 条边和 %3 个面，剩余 %4 字节</translation>
     </message>
     <message>
+        <source>%1 waits %2 to %3 seconds at a time. Change the machine&apos;s Spin-Up Time.</source>
+        <translation>%1 每次等待 %2 至 %3 秒。请更改机床的“主轴加速时间”。</translation>
+    </message>
+    <message>
         <source>, not built</source>
         <translation>，未构建</translation>
     </message>
@@ -80998,6 +82923,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Delete Faces</source>
         <translation>删除面</translation>
+    </message>
+    <message>
+        <source>Delete File</source>
+        <translation>删除文件</translation>
     </message>
     <message>
         <source>Edit Cage</source>
@@ -81036,6 +82965,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>No material</source>
         <translation>无材料</translation>
+    </message>
+    <message>
+        <source>No milestone has this design&apos;s content</source>
+        <translation>没有里程碑与此设计的内容相同</translation>
     </message>
     <message>
         <source>Take %1 out of its Folder</source>
@@ -81184,6 +83117,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a selected edge is not an edge of the cage</source>
         <translation>所选的边不属于控制网格</translation>
+    </message>
+    <message>
+        <source>a selected edge is not straight: select two straight edges of the same flat face</source>
+        <translation>所选的某条边不是直边：请选择同一平面的两条直边</translation>
     </message>
     <message>
         <source>a selected face is not in the cage</source>
@@ -81666,6 +83603,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>块的形状不是文本</translation>
     </message>
     <message>
+        <source>a blower needs a wheel</source>
+        <translation>鼓风机需要叶轮</translation>
+    </message>
+    <message>
+        <source>a blower&apos;s wheel has no blade stations</source>
+        <translation>鼓风机的叶轮没有叶片站位</translation>
+    </message>
+    <message>
         <source>a bound length</source>
         <translation>约束长度</translation>
     </message>
@@ -81748,6 +83693,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a mesh of form %1, which this reader does not know</source>
         <translation>读取器无法识别类型为 %1 的网格</translation>
+    </message>
+    <message>
+        <source>a mesh of other faces than the body&apos;s</source>
+        <translation>不属于该实体的面的网格</translation>
     </message>
     <message>
         <source>a mesh that is not in the file is left out</source>
@@ -82330,6 +84279,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>中面需要实心实体；所拾取的实体是曲面实体</translation>
     </message>
     <message>
+        <source>Milestones of %1, the oldest first:</source>
+        <translation>%1 的里程碑，最早的在前：</translation>
+    </message>
+    <message>
         <source>Missing File of %1</source>
         <translation>%1 的缺失文件</translation>
     </message>
@@ -82768,6 +84721,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>它在基准平面内移动该平面，偏移平面不保留这种移动</translation>
     </message>
     <message>
+        <source>it must be longer than %1 mm</source>
+        <translation>必须长于 %1 mm</translation>
+    </message>
+    <message>
         <source>it must start with mqtts:// or mqtt://</source>
         <translation>必须以 mqtts:// 或 mqtt:// 开头</translation>
     </message>
@@ -82998,6 +84955,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>its SHA-256 differs from the release&apos;s</source>
         <translation>其 SHA-256 与发行版中的不同</translation>
+    </message>
+    <message>
+        <source>its angle of attack is not finite</source>
+        <translation>其迎角不是有限值</translation>
     </message>
     <message>
         <source>its angle was not read</source>
@@ -83376,8 +85337,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>其设计未生成任何实体 (%1)</translation>
     </message>
     <message>
+        <source>its design cannot be read</source>
+        <translation>无法读取其设计</translation>
+    </message>
+    <message>
         <source>its design cannot be read: %1</source>
         <translation>无法读取其设计：%1</translation>
+    </message>
+    <message>
+        <source>its design changed while its 3D view was made</source>
+        <translation>在生成其 3D 视图期间，其设计发生了更改</translation>
     </message>
     <message>
         <source>its design has no bodies to show</source>
@@ -84544,6 +86513,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>其符号没有单一实体可用于获取其端面</translation>
     </message>
     <message>
+        <source>its table has more than %1 columns</source>
+        <translation>其表格超过 %1 列</translation>
+    </message>
+    <message>
+        <source>its table has more than %1 options</source>
+        <translation>其表格超过 %1 个选项</translation>
+    </message>
+    <message>
         <source>its tangent line lies %1 mm from its edge: no single position (outside %2, inside %3, a bend line)</source>
         <translation>其切线距其边 %1 mm：没有唯一位置（外侧 %2，内侧 %3，折弯线）</translation>
     </message>
@@ -84832,6 +86809,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>从草图中略去：%1</translation>
     </message>
     <message>
+        <source>left out, as they join the copied components to each other in the assembly around them (copy that assembly to keep them): %1</source>
+        <translation>已省略，因为它们在外层装配中将所复制的零部件相互连接（要保留请复制该装配）：%1</translation>
+    </message>
+    <message>
+        <source>left out, as they need something outside the copied components: %1</source>
+        <translation>已省略，因为它们需要所复制零部件之外的内容：%1</translation>
+    </message>
+    <message>
         <source>left out: </source>
         <translation>已略去： </translation>
     </message>
@@ -85086,6 +87071,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>live updates&apos; mode is project, off or broker, not “%1”</source>
         <translation>实时更新的模式为 project、off 或 broker，而不是“%1”</translation>
+    </message>
+    <message>
+        <source>load %1: a topology optimization takes no aircraft&apos;s load, as its shape changes</source>
+        <translation>载荷 %1：拓扑优化不接受飞机载荷，因为其形状会改变</translation>
     </message>
     <message>
         <source>load %1: a topology optimization takes no gravity, as its weight changes with its shape</source>
@@ -85740,6 +87729,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>没有 NURBS 数据</translation>
     </message>
     <message>
+        <source>no Named Place ids are left</source>
+        <translation>没有可用的命名位置 ID</translation>
+    </message>
+    <message>
         <source>no On Face relation</source>
         <translation>没有在面上关系</translation>
     </message>
@@ -86340,12 +88333,24 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>没有要拔模的面</translation>
     </message>
     <message>
+        <source>no faces to measure walls on</source>
+        <translation>没有可用于测量壁厚的面</translation>
+    </message>
+    <message>
         <source>no faces to split</source>
         <translation>没有要分割的面</translation>
     </message>
     <message>
         <source>no fallback: %1</source>
         <translation>没有备选方案：%1</translation>
+    </message>
+    <message>
+        <source>no fan that can be made is being previewed</source>
+        <translation>当前没有正在预览的可创建风扇</translation>
+    </message>
+    <message>
+        <source>no fan was found on the bodies. As an axial rotor: %1. As a blower&apos;s wheel: %2</source>
+        <translation>未在实体上找到风扇。作为轴流转子：%1。作为鼓风机叶轮：%2</translation>
     </message>
     <message>
         <source>no feature</source>
@@ -86370,6 +88375,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>no file header data</source>
         <translation>没有文件头数据</translation>
+    </message>
+    <message>
+        <source>no file ids are left</source>
+        <translation>没有可用的文件 ID</translation>
     </message>
     <message>
         <source>no first direction</source>
@@ -87022,6 +89031,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>no semi angle</source>
         <translation>没有半角</translation>
+    </message>
+    <message>
+        <source>no separate blades were found around the axis: pick the axis the fan turns about</source>
+        <translation>未在轴周围找到独立的叶片：请拾取风扇旋转所绕的轴</translation>
     </message>
     <message>
         <source>no sheet corners selected</source>
@@ -88572,6 +90585,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>未知的操作 %1</translation>
     </message>
     <message>
+        <source>operation end</source>
+        <translation>工序结束</translation>
+    </message>
+    <message>
+        <source>operation start</source>
+        <translation>工序开始</translation>
+    </message>
+    <message>
         <source>operation timed out</source>
         <translation>操作超时</translation>
     </message>
@@ -89044,6 +91065,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1 自身闭合</translation>
     </message>
     <message>
+        <source>%1 closed lines of the trace have no ends to fade: they are cut at their full depth.</source>
+        <translation>描摹中有 %1 条闭合线没有可渐变的端点：按全深切削。</translation>
+    </message>
+    <message>
         <source>%1 closes a loop, which URDF cannot hold (it holds a tree): left out</source>
         <translation>%1 形成闭环，而 URDF 只支持树形结构，因此已省略</translation>
     </message>
@@ -89302,6 +91327,14 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>%1 mm/min is the machine&apos;s fastest feed: the feed per turn is less than the table&apos;s.</source>
         <translation>%1 mm/min 是机床的最大进给：每转进给小于表中的值。</translation>
+    </message>
+    <message>
+        <source>%1 mm/min is the machine&apos;s maximum Z feed: the feed per turn is less than the table&apos;s.</source>
+        <translation>%1 mm/min 是机床的最大 Z 进给：每转进给小于表中的值。</translation>
+    </message>
+    <message>
+        <source>%1 mm/min is the machine&apos;s maximum Z feed: the plunge feed is held to it.</source>
+        <translation>%1 mm/min 是机床的最大 Z 进给：下刀进给以此为限。</translation>
     </message>
     <message>
         <source>%1 needs %2, which comes after the profiles in the timeline: pick a section that does not need it</source>
@@ -89792,6 +91825,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>车床的轴是其自身的：方向、Y 的选取和翻转用于铣床；“反转 Z”使车床的工件掉头。</translation>
     </message>
     <message>
+        <source>A lathe&apos;s stock is a bar already: choose Around the bodies and give its Bar Diameter and Bar Length, or a stock body, not a mill&apos;s Round bar.</source>
+        <translation>车床的毛坯本身就是棒料：请选择“实体周围”并给出其“棒料直径”和“棒料长度”，或选择毛坯实体，而不要选择铣床的“圆棒”。</translation>
+    </message>
+    <message>
         <source>A lead at the entry position runs into the part; move the entry position or make the lead smaller.</source>
         <translation>进刀位置处的引线会撞入零件；请移动进刀位置或减小引线。</translation>
     </message>
@@ -89868,6 +91905,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>某个轮廓被选择了两次。</translation>
     </message>
     <message>
+        <source>A propeller that the wind drives is met only roughly: against a measured one of 1.22 m the thrust came out 17 to 37 % too low, the torque from 31 % too low to 48 % too high.</source>
+        <translation>对由风驱动的螺旋桨，计算只能大致吻合：与一台 1.22 m 实测螺旋桨相比，推力偏低 17 至 37 %，扭矩从偏低 31 % 到偏高 48 %。</translation>
+    </message>
+    <message>
         <source>A publication has one 3D view file.</source>
         <translation>作品只有一个 3D 视图文件。</translation>
     </message>
@@ -89932,6 +91973,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>带通风口和卡扣的小型单板计算机两件式外壳。</translation>
     </message>
     <message>
+        <source>Acts on</source>
+        <translation>作用于</translation>
+    </message>
+    <message>
         <source>Ada Example</source>
         <translation>Ada Example</translation>
     </message>
@@ -89986,6 +92031,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>An open chain of the picked sketch curves is left out, as a V-Carve carves closed areas only: close it with Join Open Ends in its sketch.</source>
         <translation>所拾取草图曲线中的一条开放链已被略去，因为 V 形雕刻只雕刻闭合区域：请在其草图中用“连接开放端点”将其闭合。</translation>
+    </message>
+    <message>
+        <source>An open chain of the picked sketch curves is left out, as an Inlay takes closed areas only: close it with Join Open Ends in its sketch.</source>
+        <translation>所选草图曲线中有一条开放链已省略，因为镶嵌只接受闭合区域：请在其草图中用“连接开放端点”将其闭合。</translation>
     </message>
     <message>
         <source>Another project publishes a library with this id.</source>
@@ -90624,6 +92673,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>字节数超过文件的大小。</translation>
     </message>
     <message>
+        <source>More lines differ than are shown here.</source>
+        <translation>不同的行多于此处所示。</translation>
+    </message>
+    <message>
         <source>Name at most %1 authors.</source>
         <translation>最多列出 %1 位作者。</translation>
     </message>
@@ -90704,6 +92757,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>只有其原位置的管理者可以将其取回。</translation>
     </message>
     <message>
+        <source>Only a PDF underlay is converted: select one.</source>
+        <translation>只能转换 PDF 参考底图：请选择一个。</translation>
+    </message>
+    <message>
         <source>Only a project has a description.</source>
         <translation>只有项目才有描述。</translation>
     </message>
@@ -90754,6 +92811,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Outlines of an area of the V-Carve cross or overlap, so that area is left out and the others are carved: repair them with Merge Regions or Clean Up in their sketch.</source>
         <translation>V 形雕刻某个区域的外轮廓交叉或重叠，因此该区域被略去，其余区域照常雕刻：请在其草图中用“合并区域”或“清理”修复。</translation>
+    </message>
+    <message>
+        <source>Outlines of the Inlay cross, overlap or share an edge, so neither half is cut: repair them with Merge Regions or Clean Up in their sketch.</source>
+        <translation>镶嵌的轮廓相交、重叠或共用一条边，因此两半都不切削：请在其草图中用“合并区域”或“清理”修复。</translation>
     </message>
     <message>
         <source>Overlapping outlines of the picked sketch curves have outlines nested with them that could be holes or areas, so they are left out together: weld the overlapping ones into one with Merge Regions in their sketch.</source>
@@ -90972,8 +93033,20 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>余量必须大于或等于零。</translation>
     </message>
     <message>
+        <source>The Angle must be a number.</source>
+        <translation>“角度”必须是数字。</translation>
+    </message>
+    <message>
         <source>The Face of %1</source>
         <translation>%1 的面</translation>
+    </message>
+    <message>
+        <source>The Fade In</source>
+        <translation>“渐入”</translation>
+    </message>
+    <message>
+        <source>The Fade Out</source>
+        <translation>“渐出”</translation>
     </message>
     <message>
         <source>The Gap Tolerance is from 0 to 10 mm.</source>
@@ -91198,6 +93271,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The flat floor is left with ridges up to %1 mm high between the V-bit&apos;s passes: clear it with an end mill (a V-Carve Clearance before the V-Carve), or use a V-bit with a flat tip as wide as the Flat Stepover.</source>
         <translation>V 形刀的各次走刀之间，平底上会留下最高 %1 mm 的残脊：请用立铣刀清除（在 V 形雕刻之前执行 V 形雕刻清底），或使用平头宽度等于平底步距的 V 形刀。</translation>
+    </message>
+    <message>
+        <source>The flat floor is left with ridges up to %1 mm high, more than the %2 of %3 mm: set a smaller Flat Stepover.</source>
+        <translation>平底上会留下最高 %1 mm 的凸棱，超过 %3 mm 的 %2：请设置更小的“平底步距”。</translation>
     </message>
     <message>
         <source>The folder does not exist, or you cannot see it.</source>
@@ -91448,6 +93525,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>正在上传 %2 的已保存版本 %1</translation>
     </message>
     <message>
+        <source>Uploading the 3D views</source>
+        <translation>正在上传 3D 视图</translation>
+    </message>
+    <message>
         <source>Vise jaw pads</source>
         <translation>钳口垫</translation>
     </message>
@@ -91554,6 +93635,18 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a 3D view file with animations or skins is not joined</source>
         <translation>带动画或蒙皮的 3D 视图文件不会合并</translation>
+    </message>
+    <message>
+        <source>a 3D view is for “%1”, which is no component of the library</source>
+        <translation>有一个 3D 视图属于“%1”，但它不是库中的零部件</translation>
+    </message>
+    <message>
+        <source>a 3D view needs its &quot;file&quot;, or the &quot;error&quot; that left it out</source>
+        <translation>3D 视图需要其“file”，或说明其被省略原因的“error”</translation>
+    </message>
+    <message>
+        <source>a 3D view&apos;s file needs an absolute path</source>
+        <translation>3D 视图的文件需要绝对路径</translation>
     </message>
     <message>
         <source>a B-rep file from MitCad Cloud is not complete zlib data</source>
@@ -91740,8 +93833,20 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>折叠：其直线取自草图中的直线，保留的一侧、方向及相对于直线的位置取自存储的实体上的面</translation>
     </message>
     <message>
+        <source>a folder cannot be moved into itself</source>
+        <translation>无法将文件夹移到其自身之内</translation>
+    </message>
+    <message>
         <source>a folder cannot go into itself</source>
         <translation>文件夹不能移入其自身</translation>
+    </message>
+    <message>
+        <source>a folder has a name of its own</source>
+        <translation>文件夹有自己的名称</translation>
+    </message>
+    <message>
+        <source>a folder needs a name</source>
+        <translation>文件夹需要名称</translation>
     </message>
     <message>
         <source>a foot covers at most %1 cells each way, got %2</source>
@@ -92030,6 +94135,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>an auxiliary view needs the straight edge on its parent it is taken square to</source>
         <translation>辅助视图需要其父视图上的直边，并垂直于该边生成</translation>
+    </message>
+    <message>
+        <source>an axial fan</source>
+        <translation>轴流风扇</translation>
     </message>
     <message>
         <source>an equation curve: %1</source>
@@ -92456,6 +94565,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>无法写入项目指令</translation>
     </message>
     <message>
+        <source>cannot write the record of the library&apos;s 3D views</source>
+        <translation>无法写入库的 3D 视图记录</translation>
+    </message>
+    <message>
         <source>cannot write the version</source>
         <translation>无法写入版本</translation>
     </message>
@@ -92468,8 +94581,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>正在检查曲线能否构建</translation>
     </message>
     <message>
+        <source>chip breaking cycle</source>
+        <translation>断屑循环</translation>
+    </message>
+    <message>
         <source>choose the bodies or components to copy</source>
         <translation>请选择要复制的实体或零部件</translation>
+    </message>
+    <message>
+        <source>choose the components to copy</source>
+        <translation>请选择要复制的零部件</translation>
     </message>
     <message>
         <source>choose the static study whose loads repeat</source>
@@ -92580,6 +94701,14 @@ ament_package()
     <message>
         <source>contact %1 opens and slides: a model with beams or shells takes bonded contacts only</source>
         <translation>接触 %1 可分离并滑动：含有梁或壳的模型只能使用绑定接触</translation>
+    </message>
+    <message>
+        <source>contact %1: a body that touches itself needs large displacements: turn on Large Displacements in Nonlinear Settings, or suppress the contact</source>
+        <translation>接触 %1：与自身接触的实体需要大位移：请在“非线性设置”中打开“大位移”，或抑制该接触</translation>
+    </message>
+    <message>
+        <source>contact %1: a body touches itself only in a nonlinear study; suppress or delete the contact</source>
+        <translation>接触 %1：实体仅在非线性算例中可与自身接触；请抑制或删除该接触</translation>
     </message>
     <message>
         <source>contact %1: a side selects nothing in the mesh</source>
@@ -93390,6 +95519,10 @@ ament_package()
         <translation>它不是钣金实体，因此其壳需要厚度</translation>
     </message>
     <message>
+        <source>it is no text in UTF-8</source>
+        <translation>不是 UTF-8 文本</translation>
+    </message>
+    <message>
         <source>it is not a design</source>
         <translation>不是设计</translation>
     </message>
@@ -93420,6 +95553,10 @@ ament_package()
     <message>
         <source>it is not finite</source>
         <translation>它不是有限值</translation>
+    </message>
+    <message>
+        <source>it is not in the folder</source>
+        <translation>不在文件夹中</translation>
     </message>
     <message>
         <source>it is not of a format this MitCad reads</source>
@@ -93456,6 +95593,10 @@ ament_package()
     <message>
         <source>it lists none of the sketch&apos;s regions</source>
         <translation>未列出草图的任何区域</translation>
+    </message>
+    <message>
+        <source>it machines what that one leaves</source>
+        <translation>它加工另一工序留下的部分</translation>
     </message>
     <message>
         <source>it names a body that is not in the study</source>
@@ -93560,6 +95701,18 @@ ament_package()
     <message>
         <source>its 3D model&apos;s path uses a variable that is not set on this computer</source>
         <translation>其 3D 模型路径使用了本计算机上未设置的变量</translation>
+    </message>
+    <message>
+        <source>its 3D view cannot be read: %1</source>
+        <translation>无法读取其 3D 视图：%1</translation>
+    </message>
+    <message>
+        <source>its 3D view is larger than MitCad Cloud takes</source>
+        <translation>其 3D 视图超过 MitCad Cloud 可接受的大小</translation>
+    </message>
+    <message>
+        <source>its 3D view is not a binary glTF file</source>
+        <translation>其 3D 视图不是二进制 glTF 文件</translation>
     </message>
     <message>
         <source>its CAM could not be read (%1): open it and save it, which drops the CAM, or save it in the MitCad that wrote it first</source>
@@ -93916,6 +96069,10 @@ ament_package()
         <translation>%1 没有代码</translation>
     </message>
     <message>
+        <source>%1 has no command for a counter-clockwise spindle that was tried on the machine.</source>
+        <translation>%1 没有在机床上试验过的主轴逆时针旋转命令。</translation>
+    </message>
+    <message>
         <source>%1 has no core bore for %2</source>
         <translation>%1 没有供 %2 使用的芯孔</translation>
     </message>
@@ -94104,6 +96261,10 @@ ament_package()
         <translation>%1：%2/%3 没有配置 %4</translation>
     </message>
     <message>
+        <source>%1: %2: a fan takes either a curve or a fan study</source>
+        <translation>%1：%2：风扇只能采用曲线或风扇算例之一</translation>
+    </message>
+    <message>
         <source>%1: a hole across the profile has either its distance from the end (hole.from_end) or from where the connector bears (from_seat)</source>
         <translation>%1：横穿型材的孔应给出距端部的距离 (hole.from_end) 或距连接件支承处的距离 (from_seat)，二者取一</translation>
     </message>
@@ -94122,6 +96283,10 @@ ament_package()
     <message>
         <source>Drop Test: the bodies fall on a hard floor or are struck by a hard ball, solved in time</source>
         <translation>跌落测试：实体跌落到坚硬地面或受坚硬的球撞击，随时间求解</translation>
+    </message>
+    <message>
+        <source>Ducted fans were compared with two measured ones, standing. On the large one the thrust came out 1 to 7 % too low with blades at 23 degrees and steeper, 19 % at 15 degrees and 30 % at 11 degrees, and the power 10 to 32 % too low. On the small one the duct raised the thrust by 0 to 12 %, where 20 to 37 % were measured.</source>
+        <translation>涵道风扇与两台静止状态下实测的风扇作了比较。大的一台在叶片角为 23 度及以上时推力偏低 1 至 7 %，15 度时偏低 19 %，11 度时偏低 30 %，功率偏低 10 至 32 %。小的一台，计算中涵道使推力增加 0 至 12 %，而实测为 20 至 37 %。</translation>
     </message>
     <message>
         <source>The tool goes straight down into the material at X%1 Y%2 and %3 more places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
@@ -94275,6 +96440,18 @@ section.paged{break-before:page;margin-top:1.2cm;border-top:2px solid #000;paddi
 td.code-cell{font-family:monospace;font-size:11pt}td.text.warn{font-weight:bold}p.warn{font-weight:bold;border:2px solid #000;padding:4px 8px}
 div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margin:0 0 .4cm;font-size:11pt}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
 @media print{body%18}
+</translation>
+    </message>
+    <message>
+        <source>body{font-family:sans-serif;margin:1.2cm}
+table{border-collapse:collapse;margin:0 0 12px}th,td{text-align:left;vertical-align:top}
+img{max-width:100%;height:auto}
+@media print{body%1img,tr{page-break-inside:avoid}
+</source>
+        <translation>body{font-family:sans-serif;margin:1.2cm}
+table{border-collapse:collapse;margin:0 0 12px}th,td{text-align:left;vertical-align:top}
+img{max-width:100%;height:auto}
+@media print{body%1img,tr{page-break-inside:avoid}
 </translation>
     </message>
     <message>
@@ -94856,6 +97033,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>keep-out edge cells `%1`</source>
         <translation>禁入轮廓边缘单元 `%1`</translation>
+    </message>
+    <message>
+        <source>keep_all keeps every piece: leave out the keep points</source>
+        <translation>keep_all 会保留每一块：请省略 keep 点</translation>
     </message>
     <message>
         <source>keeping the opening needs an open loft without rails or a center line</source>
@@ -95478,6 +97659,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>算例的实体中没有驱动单元：请为某个零部件设置驱动单元数据</translation>
     </message>
     <message>
+        <source>no duct was found round the blades&apos; tips: add the housing&apos;s body to the study, or set the gap to one that is not modeled</source>
+        <translation>未在叶尖周围找到涵道：请将壳体的实体加入算例，或设置到未建模涵道的间隙</translation>
+    </message>
+    <message>
         <source>no edge of the body has its name</source>
         <translation>实体没有使用该名称的边</translation>
     </message>
@@ -95604,6 +97789,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no separate blades were found around the axis: pick the axis the propeller turns about</source>
         <translation>在轴周围未找到彼此分开的桨叶：请拾取螺旋桨旋转所绕的轴</translation>
+    </message>
+    <message>
+        <source>no separate blades were found around the axis: pick the axis the wind turbine turns about</source>
+        <translation>未在轴周围找到独立的叶片：请拾取风力机旋转所绕的轴</translation>
     </message>
     <message>
         <source>no size of %1 fits the hole, which is %2 mm in diameter</source>
@@ -96226,8 +98415,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>package、effort 和 velocity 用于 URDF 导出（格式 urdf）</translation>
     </message>
     <message>
+        <source>page %1 has no name or is too long</source>
+        <translation>页面 %1 没有名称或过长</translation>
+    </message>
+    <message>
         <source>page %1&apos;s code words</source>
         <translation>页 %1 的码字</translation>
+    </message>
+    <message>
+        <source>page on the sheet %1</source>
+        <translation>图纸 %1 上的页面</translation>
     </message>
     <message>
         <source>parameter %1 is %2, in the design %3</source>
@@ -96364,6 +98561,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>patterns of faces</source>
         <translation>面阵列</translation>
+    </message>
+    <message>
+        <source>peck drilling cycle</source>
+        <translation>啄钻循环</translation>
     </message>
     <message>
         <source>per kg</source>
@@ -97086,6 +99287,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>读取文件</translation>
     </message>
     <message>
+        <source>reaming cycle</source>
+        <translation>铰孔循环</translation>
+    </message>
+    <message>
         <source>record %1 at %2 runs past the stream</source>
         <translation>位于 %2 的记录 %1 超出了数据流末尾</translation>
     </message>
@@ -97460,6 +99665,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>刚体模态</translation>
     </message>
     <message>
+        <source>rigid left-hand tapping</source>
+        <translation>左旋刚性攻丝</translation>
+    </message>
+    <message>
+        <source>rigid right-hand tapping</source>
+        <translation>右旋刚性攻丝</translation>
+    </message>
+    <message>
         <source>rim joist</source>
         <translation>边搁栅</translation>
     </message>
@@ -97510,6 +99723,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>rotation acts on every body and names no entity</source>
         <translation>旋转作用于所有实体，不引用任何对象</translation>
+    </message>
+    <message>
+        <source>round a whole closed path the Twist Angle must turn the profile onto itself: for this profile a multiple of %1 deg</source>
+        <translation>绕整条闭合路径时，“扭转角”必须使轮廓转回与自身重合：对此轮廓为 %1 deg 的倍数</translation>
+    </message>
+    <message>
+        <source>round a whole closed path the Twist Angle must turn the profile onto itself: for this profile and path %1 deg, or a multiple of %2 deg more or less</source>
+        <translation>绕整条闭合路径时，“扭转角”必须使轮廓转回与自身重合：对此轮廓和路径为 %1 deg，或再加减 %2 deg 的倍数</translation>
+    </message>
+    <message>
+        <source>round a whole closed path the Twist Angle needs a path that runs on smoothly at the profile; the path has a corner there: move the profile to another place on the path</source>
+        <translation>绕整条闭合路径时，“扭转角”要求路径在轮廓处平滑延续；该处路径有拐角：请将轮廓移到路径的其他位置</translation>
     </message>
     <message>
         <source>round holes</source>
@@ -98708,6 +100933,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>在其各段不相接处拆分：%1，现为 %2 条样条曲线</translation>
     </message>
     <message>
+        <source>splits of a surface body</source>
+        <translation>曲面实体的分割</translation>
+    </message>
+    <message>
         <source>splitting tool %1: %2</source>
         <translation>分割工具 %1：%2</translation>
     </message>
@@ -99588,6 +101817,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 图像为 %2 × %3 像素，有一边超过 %4</translation>
     </message>
     <message>
+        <source>the %1 image is in the file but not used: %2</source>
+        <translation>%1 图像在文件中但未使用：%2</translation>
+    </message>
+    <message>
         <source>the %1 is not a finite value</source>
         <translation>%1 不是有限值</translation>
     </message>
@@ -100128,6 +102361,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>MitCad Cloud 状态由较新版本的 MitCad 写入</translation>
     </message>
     <message>
+        <source>the Named Place: %1</source>
+        <translation>命名位置：%1</translation>
+    </message>
+    <message>
         <source>the PLY element %1 has no count</source>
         <translation>PLY 元素 %1 未指定数量</translation>
     </message>
@@ -100312,6 +102549,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>约定的算例没有得出结果</translation>
     </message>
     <message>
+        <source>the air acts on the wings, tailplanes and fins only: the fuselage&apos;s own air load is left out, and the lift stays the same while the wing bends: %1</source>
+        <translation>空气仅作用于机翼、水平尾翼和垂直安定面：不计机身自身的气动载荷，且机翼弯曲时升力保持不变：%1</translation>
+    </message>
+    <message>
         <source>the air and the walls are solved up to a frequency from 50 to 5000 Hz</source>
         <translation>空气与箱壁的求解频率上限须为 50 至 5000 Hz</translation>
     </message>
@@ -100350,6 +102591,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the air&apos;s mesh has an element with a node that is not there</source>
         <translation>空气网格中有一个单元的节点不存在</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has an element without a chamber</source>
+        <translation>空气网格中有一个单元不属于任何腔室</translation>
     </message>
     <message>
         <source>the air&apos;s mesh has an element without a region</source>
@@ -100410,6 +102655,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the aircraft&apos;s motions could not be computed at this flight</source>
         <translation>无法计算飞机在此飞行状态下的运动</translation>
+    </message>
+    <message>
+        <source>the aircraft&apos;s wings, tailplanes and fins</source>
+        <translation>飞机的机翼、水平尾翼和垂直安定面</translation>
     </message>
     <message>
         <source>the airflow does not fit in memory: choose less detail</source>
@@ -100662,6 +102911,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the axis was not found: pick the axis the propeller turns about</source>
         <translation>未找到轴：请拾取螺旋桨旋转所绕的轴</translation>
+    </message>
+    <message>
+        <source>the axis was not found: pick the axis the wind turbine turns about</source>
+        <translation>未找到轴：请拾取风力机旋转所绕的轴</translation>
     </message>
     <message>
         <source>the axis&apos; sketch was not imported</source>
@@ -100960,6 +103213,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>叶片过短：其进口直径几乎等于出口直径</translation>
     </message>
     <message>
+        <source>the blades are too short: they begin almost where they end</source>
+        <translation>叶片太短：起点几乎就是终点</translation>
+    </message>
+    <message>
+        <source>the blades cannot be balanced at this uneven spacing: use less of it</source>
+        <translation>在此不等间距下叶片无法平衡：请减小不等程度</translation>
+    </message>
+    <message>
         <source>the blades lean forward at the outlet (%1°); the calculation holds for blades that lean back</source>
         <translation>叶片在出口处前弯 (%1°)；该计算适用于后弯叶片</translation>
     </message>
@@ -100972,8 +103233,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>桨叶必须在半径的 70 % 以内开始</translation>
     </message>
     <message>
+        <source>the blades reach back to %1 mm, the stator forward to %2 mm</source>
+        <translation>叶片向后到 %1 mm，静子向前到 %2 mm</translation>
+    </message>
+    <message>
         <source>the blades stand on no plate: the calculation holds for an impeller with a hub plate behind its blades</source>
         <translation>叶片未立在任何盘上：该计算适用于叶片后方带有后盖板的叶轮</translation>
+    </message>
+    <message>
+        <source>the blades&apos; angles to the circle must be from %1 to %2 degrees</source>
+        <translation>叶片与圆周的夹角必须为 %1 至 %2 度</translation>
+    </message>
+    <message>
+        <source>the blades&apos; thickness must be greater than zero</source>
+        <translation>叶片厚度必须大于零</translation>
+    </message>
+    <message>
+        <source>the blades&apos; tips are closed by more than one ring</source>
+        <translation>叶尖被不止一个环封闭</translation>
     </message>
     <message>
         <source>the blend is sewn into %1, which keeps its name and takes in %2</source>
@@ -101656,6 +103933,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>未导入凸轮草图 %1</translation>
     </message>
     <message>
+        <source>the camber of a curved plate must be from 0 % to 50 % of the chord, and its place from 1 % to 99 %</source>
+        <translation>弧形板的弯度必须为弦长的 0 % 至 50 %，其位置必须为 1 % 至 99 %</translation>
+    </message>
+    <message>
         <source>the camera&apos;s up lies along its line of sight</source>
         <translation>相机的向上方向与视线平行</translation>
     </message>
@@ -101832,6 +104113,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>对是否遗漏模态的检查遇到了精确的固有频率：请改用其他模态数</translation>
     </message>
     <message>
+        <source>the chord %1 mm from the axis is %2 mm</source>
+        <translation>距轴 %1 mm 处的弦长为 %2 mm</translation>
+    </message>
+    <message>
         <source>the chord length must be greater than zero, got %1</source>
         <translation>弦长必须大于零，实际为 %1</translation>
     </message>
@@ -101984,6 +104269,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>颜色使用纹理图像 (%1)，但文件未包含该图像；已改用保存的颜色值</translation>
     </message>
     <message>
+        <source>the color is a texture image: the stored color is used</source>
+        <translation>颜色是纹理图像：使用存储的颜色</translation>
+    </message>
+    <message>
         <source>the color is written &quot;%1&quot;</source>
         <translation>颜色用 &quot;%1&quot; 表示</translation>
     </message>
@@ -102118,6 +104407,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the component does not stand for a missing file</source>
         <translation>该零部件不代表缺失的文件</translation>
+    </message>
+    <message>
+        <source>the component has a Named Place %1 already</source>
+        <translation>零部件已有命名位置 %1</translation>
     </message>
     <message>
         <source>the component is not empty any more, so the file cannot fill it</source>
@@ -102370,6 +104663,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the coped end cannot be unrolled</source>
         <translation>相贯口端部无法展开</translation>
+    </message>
+    <message>
+        <source>the copied components could not be read (%1): copy them again</source>
+        <translation>无法读取已复制的零部件 (%1)：请重新复制</translation>
     </message>
     <message>
         <source>the copied geometry cannot be read</source>
@@ -103104,6 +105401,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>设计本身不会移动；请对其中的实例或实体制作动画</translation>
     </message>
     <message>
+        <source>the design itself is not placed in it: choose components in it to copy</source>
+        <translation>设计本身并未放置在其中：请选择其中的零部件进行复制</translation>
+    </message>
+    <message>
         <source>the design links other files; a library&apos;s designs hold their parts (insert them as copies)</source>
         <translation>设计链接了其他文件；库设计必须包含自己的零件，请以副本方式插入这些零件</translation>
     </message>
@@ -103530,6 +105831,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the drawing names no length unit: millimeters assumed</source>
         <translation>工程图未指定长度单位，已按毫米处理</translation>
+    </message>
+    <message>
+        <source>the drawing of %1 moves by at most %2 mm each way, got %3</source>
+        <translation>%1 的图形在每个方向上最多移动 %2 mm，实际为 %3</translation>
     </message>
     <message>
         <source>the drawing places more than %1 bodies and occurrences (counting each occurrence&apos;s contents): the rest are not imported</source>
@@ -104054,6 +106359,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the face a point lies on: %1</source>
         <translation>点所在的面：%1</translation>
+    </message>
+    <message>
+        <source>the face beside the second edge is not flat, so it cannot be moved to a distance: select an edge between two flat faces</source>
+        <translation>第二条边旁的面不是平面，无法移动到指定距离：请选择两个平面之间的边</translation>
     </message>
     <message>
         <source>the face cannot be laid flat yet: it is %1, and only flat, cylindrical and conical faces are developed into cutting patterns; model it of such faces</source>
@@ -104958,6 +107267,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 不是面：“在面上”关系的新源必须是面（“替换参考”保持种类不变）</translation>
     </message>
     <message>
+        <source>%1 is not a fan study</source>
+        <translation>%1 不是风扇算例</translation>
+    </message>
+    <message>
         <source>%1 is not a fillet, chamfer, thread or draft</source>
         <translation>%1 不是圆角、倒角、螺纹或拔模</translation>
     </message>
@@ -105186,6 +107499,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1：有 %2 根底梁；应为一根或两根</translation>
     </message>
     <message>
+        <source>%1: %2 cannot be placed in %3, which is in it</source>
+        <translation>%1：无法将 %2 放入 %3，因为后者就在前者之中</translation>
+    </message>
+    <message>
         <source>%1: %2 is a round corner of an offset</source>
         <translation>%1：%2 是偏移的圆角</translation>
     </message>
@@ -105208,6 +107525,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1: %2 top plates; one or two</source>
         <translation>%1：有 %2 根顶梁；应为一根或两根</translation>
+    </message>
+    <message>
+        <source>%1: %2 waits %3 to %4 seconds at a time. Change the operation&apos;s Dwelling Period.</source>
+        <translation>%1：%2 每次等待 %3 至 %4 秒。请更改工序的“停留时间”。</translation>
     </message>
     <message>
         <source>%1: %2, and it has no courtyard, fabrication or silkscreen outline or pads to make a box of, so it has no body</source>
@@ -105240,6 +107561,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1: %2: the body is in no part; the parts are inserted without it</source>
         <translation>%1：%2：该实体不属于任何部件；插入部件时不含该实体</translation>
+    </message>
+    <message>
+        <source>%1: %2: the fan study has no name</source>
+        <translation>%1：%2：风扇算例没有名称</translation>
     </message>
     <message>
         <source>%1: %2: the mount frame %3 can be of the systems %4 in the manifest and %5 in the design</source>
@@ -105466,6 +107791,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>“圆形”折弯止裂槽需要大于 0 的宽度和深度。请指定尺寸，或选择不去除材料的止裂槽“撕裂”。</translation>
     </message>
     <message>
+        <source>A Smooth fade must be at least as long as the line is deep: one is %1 mm long, the line %2 mm deep. Make the fade longer, cut less deep or set Fade Shape to Linear.</source>
+        <translation>“平滑”渐变的长度必须不小于线的深度：有一处长 %1 mm，而线深 %2 mm。请加长渐变、减小切深，或将“渐变形状”设为“线性”。</translation>
+    </message>
+    <message>
         <source>A Weld Gap corner needs a Corner Gap above 0; at 0 the walls would touch along a line.</source>
         <translation>“焊接间隙”拐角需要大于 0 的“角间隙”；为 0 时侧壁将沿一条线接触。</translation>
     </message>
@@ -105608,6 +107937,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>A point: the first and last points have no corner to round or cut off.</source>
         <translation>点：首点和末点没有可倒圆或倒角的转角。</translation>
+    </message>
+    <message>
+        <source>A pointed V-bit leaves ridges on the flat floor, which the %1 has no room for: set a larger %2, or use a V-bit with a flat tip.</source>
+        <translation>尖头 V 形刀会在平底上留下凸棱，而 %1 没有容纳它们的空间：请设置更大的 %2，或使用平头 V 形刀。</translation>
     </message>
     <message>
         <source>A points profile needs two points at least.</source>
@@ -105882,6 +108215,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>折弯线沿面的一条边或位于面之外：该面在线的活动侧没有可折弯的材料。请将线画过该面（由不含折弯线的外轮廓创建的面），或使用“折弯”沿该边折弯。</translation>
     </message>
     <message>
+        <source>The Border Width must be more than 0.</source>
+        <translation>“边框宽度”必须大于 0。</translation>
+    </message>
+    <message>
+        <source>The Bottom Gap must be 0 or more.</source>
+        <translation>“底部间隙”必须大于或等于 0。</translation>
+    </message>
+    <message>
+        <source>The Bottom Gap must be less than the Pocket Depth.</source>
+        <translation>“底部间隙”必须小于“型腔深度”。</translation>
+    </message>
+    <message>
+        <source>The Boundary Offset must be 0 or more.</source>
+        <translation>“边界偏移”必须大于或等于 0。</translation>
+    </message>
+    <message>
         <source>The Router Edge has nothing to cut.</source>
         <translation>修边铣削没有可切削的部分。</translation>
     </message>
@@ -105990,6 +108339,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>工序的刀具不是其修边铣削切削所用的铣刀：请选择轮廓和尺寸相同的铣刀。</translation>
     </message>
     <message>
+        <source>The operation&apos;s value must be more than zero.</source>
+        <translation>工序的数值必须大于零。</translation>
+    </message>
+    <message>
         <source>The pierce delay must be from 0 to 60 seconds.</source>
         <translation>穿孔延时必须在 0 到 60 秒之间。</translation>
     </message>
@@ -106012,6 +108365,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The saved designs&apos; Tear slot is no longer available for new bend reliefs. Choose Rectangular, Round or Tear (the type slit), which removes no material.</source>
         <translation>已保存设计中的“撕裂”槽不再用于新的折弯止裂槽。请选择“矩形”“圆形”或“撕裂”（类型为切缝），切缝不去除材料。</translation>
+    </message>
+    <message>
+        <source>The saved file against the reviewed program</source>
+        <translation>已保存的文件与已审核程序的对比</translation>
     </message>
     <message>
         <source>The setup has no bodies to turn: choose a points profile as the operation&apos;s geometry.</source>
@@ -106962,6 +109319,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>文字的某个值不是有限数</translation>
     </message>
     <message>
+        <source>a value of its table</source>
+        <translation>其表格中的一个值</translation>
+    </message>
+    <message>
         <source>a vertex is listed twice in the setbacks</source>
         <translation>设置后退的顶点重复列出</translation>
     </message>
@@ -107008,6 +109369,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>alternate units are a unit (mm, cm, m, in, ft) or a fractional display</source>
         <translation>备用单位应为单位（mm、cm、m、in、ft）或分数显示</translation>
+    </message>
+    <message>
+        <source>alternate units are off, fractional_inches, feet_inches, mm, cm, m, in or ft, not “%1”</source>
+        <translation>备用单位为 off、fractional_inches、feet_inches、mm、cm、m、in 或 ft，不能是“%1”</translation>
     </message>
     <message>
         <source>an %1 spline needs %2</source>
@@ -108212,6 +110577,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>它设置了文件中没有的联接的值：已省略</translation>
     </message>
     <message>
+        <source>it shows values or pictures that are not in the design, or whose name fits more than one</source>
+        <translation>其显示的数值或图片不在设计中，或其名称与多个项匹配</translation>
+    </message>
+    <message>
         <source>it uses a body of a replaced component that the replacement does not have; give it another body</source>
         <translation>它使用了被替换零部件中的一个实体，而替换件中没有该实体；请为其指定另一个实体</translation>
     </message>
@@ -108398,6 +110767,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>its flip byte is not known</source>
         <translation>其翻转字节未知</translation>
+    </message>
+    <message>
+        <source>its folder is too deep</source>
+        <translation>其文件夹层级过深</translation>
     </message>
     <message>
         <source>its geometry is gone or gives no direction</source>
@@ -108692,6 +111065,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>宽钝边单边 V 形焊缝，左侧坡口</translation>
     </message>
     <message>
+        <source>left-hand floating holder</source>
+        <translation>左旋，浮动刀柄</translation>
+    </message>
+    <message>
+        <source>left-hand rigid</source>
+        <translation>左旋，刚性</translation>
+    </message>
+    <message>
+        <source>left-hand tapping</source>
+        <translation>左旋攻丝</translation>
+    </message>
+    <message>
         <source>level &quot;%1&quot; is not one of %2</source>
         <translation>级别“%1”不是 %2 之一</translation>
     </message>
@@ -108812,6 +111197,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>缺少的节</translation>
     </message>
     <message>
+        <source>mitcad library view 1</source>
+        <translation>mitcad library view 1</translation>
+    </message>
+    <message>
         <source>model space</source>
         <translation>模型空间</translation>
     </message>
@@ -108902,6 +111291,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no .dxf or .dwg drawing file is at %1</source>
         <translation>%1 处没有 .dxf 或 .dwg 图形文件</translation>
+    </message>
+    <message>
+        <source>no 3D view of it was given</source>
+        <translation>未提供其 3D 视图</translation>
     </message>
     <message>
         <source>no BMP file</source>
@@ -109460,6 +111853,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>只有注释、文本、标题栏字段或表格单元格有自己的样式</translation>
     </message>
     <message>
+        <source>only a page on a sheet takes another page, section or frame</source>
+        <translation>只有图纸上的页面才能更换页面、章节或图框</translation>
+    </message>
+    <message>
         <source>only a planar face has a center</source>
         <translation>只有平坦的面才有中心</translation>
     </message>
@@ -109520,6 +111917,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>只有角度尺寸才测量其直线的另一个角</translation>
     </message>
     <message>
+        <source>only an annotation of the type notebook_page shows a page</source>
+        <translation>只有 notebook_page 类型的注解才显示页面</translation>
+    </message>
+    <message>
         <source>only an annotation on a view drawn from its picks is re-attached to another type or view</source>
         <translation>只有由拾取绘制的视图上的注释才能重新附着到其他类型或视图</translation>
     </message>
@@ -109534,6 +111935,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>only construction planes and axes have a display size</source>
         <translation>只有构造平面和构造轴才有显示尺寸</translation>
+    </message>
+    <message>
+        <source>only construction planes and axes keep a screen size</source>
+        <translation>只有构造平面和构造轴才保持屏幕尺寸</translation>
     </message>
     <message>
         <source>only copies of features take parameter steps: bodies and faces are copied as they are</source>
@@ -109920,6 +112325,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>宽钝边单边 V 形焊缝，右侧坡口</translation>
     </message>
     <message>
+        <source>right-hand floating holder</source>
+        <translation>右旋，浮动刀柄</translation>
+    </message>
+    <message>
+        <source>right-hand rigid</source>
+        <translation>右旋，刚性</translation>
+    </message>
+    <message>
+        <source>right-hand tapping</source>
+        <translation>右旋攻丝</translation>
+    </message>
+    <message>
         <source>rip edge %1 lies where no two walls of the sheet meet without a bend between them</source>
         <translation>切口边 %1 所在位置，板材上没有两个壁在无折弯隔开的情况下相接</translation>
     </message>
@@ -110260,6 +112677,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>“我的库”中的该规格被“此项目”中相同 ID 的规格遮蔽：请选择项目中的规格</translation>
     </message>
     <message>
+        <source>that version deleted the design: it has nothing to mark as a milestone</source>
+        <translation>该版本删除了设计：其中没有可标记为里程碑的内容</translation>
+    </message>
+    <message>
         <source>the %1 between a control polygon segment and %2</source>
         <translation>控制多边形线段与 %2 之间的 %1</translation>
     </message>
@@ -110354,6 +112775,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the %1 profile&apos;s sketch lies on a curved face: a lofted flange&apos;s profiles lie in sketch planes</source>
         <translation>%1 轮廓的草图位于曲面上：放样法兰的轮廓位于草图平面中</translation>
+    </message>
+    <message>
+        <source>the %1 queries have no answer to this one</source>
+        <translation>%1 查询对此没有结果</translation>
     </message>
     <message>
         <source>the %1 rolling circle&apos;s diameter must be greater than zero, got %2</source>
@@ -110454,6 +112879,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the PDF page’s %1 %2 not drawn</source>
         <translation>PDF 页面的 %1 %2未绘制</translation>
+    </message>
+    <message>
+        <source>the PDF underlay is not in this space</source>
+        <translation>PDF 参考底图不在此空间中</translation>
     </message>
     <message>
         <source>the PLY element %1 has items but no properties</source>
@@ -110662,6 +113091,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the axis picks no free edge</source>
         <translation>轴未拾取任何自由边</translation>
+    </message>
+    <message>
+        <source>the axis was not found: pick the axis the fan turns about</source>
+        <translation>未找到轴：请拾取风扇旋转所绕的轴</translation>
     </message>
     <message>
         <source>the axis&apos;s openings pick more than one free edge: pick a single straight one</source>
@@ -111188,6 +113621,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>该零部件既不是齿轮传动机构，也未放置在齿轮传动机构内</translation>
     </message>
     <message>
+        <source>the component is not a linked design</source>
+        <translation>该零部件不是链接的设计</translation>
+    </message>
+    <message>
         <source>the component itself is not an occurrence it can move</source>
         <translation>该零部件本身不是可由此操作移动的实例</translation>
     </message>
@@ -111202,6 +113639,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the component&apos;s wall at the hole %1 is not found: give the screw&apos;s length</source>
         <translation>找不到零部件在孔 %1 处的壁：请给出螺钉的长度</translation>
+    </message>
+    <message>
+        <source>the components cannot be copied with their features: %1</source>
+        <translation>无法连同特征一起复制零部件：%1</translation>
+    </message>
+    <message>
+        <source>the components cannot be pasted: %1</source>
+        <translation>无法粘贴零部件：%1</translation>
     </message>
     <message>
         <source>the cone&apos;s face could not be opened at its seam</source>
@@ -111274,6 +113719,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the copy has no axis to turn about</source>
         <translation>副本没有可绕其旋转的轴</translation>
+    </message>
+    <message>
+        <source>the copy has no components: copy the components again</source>
+        <translation>副本中没有零部件：请重新复制零部件</translation>
     </message>
     <message>
         <source>the copy of %1 at element %2 has no place</source>
@@ -111832,6 +114281,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>无法写入动态块：%1</translation>
     </message>
     <message>
+        <source>the ears could not be joined with the housing: use fewer or smaller ones</source>
+        <translation>无法将安装耳与壳体合并：请减少数量或使用更小的安装耳</translation>
+    </message>
+    <message>
+        <source>the ears need a spiral housing</source>
+        <translation>安装耳需要蜗壳</translation>
+    </message>
+    <message>
+        <source>the ears run into each other: use fewer or smaller holes</source>
+        <translation>安装耳相互重叠：请减少孔数或使用更小的孔</translation>
+    </message>
+    <message>
+        <source>the ears&apos; holes must be greater than zero</source>
+        <translation>安装耳的孔必须大于零</translation>
+    </message>
+    <message>
         <source>the edge chosen as the sketch&apos;s origin is not found: %1</source>
         <translation>未找到选作草图原点的边：%1</translation>
     </message>
@@ -111954,6 +114419,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the ends of %1 and %2 already meet</source>
         <translation>%1 和 %2 的端点已经相接</translation>
+    </message>
+    <message>
+        <source>the ends of a curve&apos;s runs must be finite</source>
+        <translation>曲线各段的端点必须是有限值</translation>
     </message>
     <message>
         <source>the entity %1</source>
@@ -112504,6 +114973,30 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>光顺容差必须大于零，实际值为 %1</translation>
     </message>
     <message>
+        <source>the fan gives no pressure at this rotation speed</source>
+        <translation>在此转速下风扇不产生压力</translation>
+    </message>
+    <message>
+        <source>the fan has no body</source>
+        <translation>风扇没有实体</translation>
+    </message>
+    <message>
+        <source>the fan has no size</source>
+        <translation>风扇没有尺寸</translation>
+    </message>
+    <message>
+        <source>the fan query needs the feature&apos;s uid</source>
+        <translation>风扇查询需要特征的 uid</translation>
+    </message>
+    <message>
+        <source>the fan&apos;s axis has no direction</source>
+        <translation>风扇的轴没有方向</translation>
+    </message>
+    <message>
+        <source>the fan&apos;s outlet has no area</source>
+        <translation>风扇出口没有面积</translation>
+    </message>
+    <message>
         <source>the far end would be cut by %1 degrees; the most is 89</source>
         <translation>远端的切割角度将为 %1 度，最大允许角度为 89 度</translation>
     </message>
@@ -113042,6 +115535,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the file was not found: its component is empty</source>
         <translation>找不到文件，其零部件为空</translation>
+    </message>
+    <message>
+        <source>the file was not kept</source>
+        <translation>该文件未保留</translation>
     </message>
     <message>
         <source>the file&apos;s</source>
@@ -113604,8 +116101,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>框架的定义已不存在</translation>
     </message>
     <message>
+        <source>the frame&apos;s depth must be greater than zero</source>
+        <translation>框架深度必须大于零</translation>
+    </message>
+    <message>
         <source>the frame&apos;s lines are missing</source>
         <translation>缺少框架的直线</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s size must be greater than zero</source>
+        <translation>框架尺寸必须大于零</translation>
     </message>
     <message>
         <source>the frame&apos;s x axis must not be along its z axis</source>
@@ -113638,6 +116143,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the gap between the stages must be greater than zero</source>
         <translation>各级之间的间隙必须大于零</translation>
+    </message>
+    <message>
+        <source>the gap between the wheel and the back must be greater than zero</source>
+        <translation>叶轮与后壁之间的间隙必须大于零</translation>
+    </message>
+    <message>
+        <source>the gap between the wheel and the tongue must be greater than zero</source>
+        <translation>叶轮与蜗舌之间的间隙必须大于零</translation>
     </message>
     <message>
         <source>the gap must be at least zero and less than the face width, got %1</source>
@@ -113996,8 +116509,8 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>螺旋线的半径必须大于零</translation>
     </message>
     <message>
-        <source>the helix&apos;s turns lie %1 mm apart, so a section of %2 mm makes the pipe&apos;s turns pass through each other; make the section smaller than %3 mm or the helix&apos;s pitch larger</source>
-        <translation>螺旋线相邻圈之间相距 %1 mm，%2 mm 的截面会使管段相互穿插。请将截面尺寸减小至 %3 mm 以下，或增大螺旋线的螺距</translation>
+        <source>the helix&apos;s turns lie %1 mm apart, so a section of %2 mm makes the pipe&apos;s turns pass through each other; make Section Size smaller than %3 mm or the helix&apos;s pitch larger</source>
+        <translation>螺旋线相邻圈之间相距 %1 mm，%2 mm 的截面会使管段相互穿插；请将截面尺寸减小至 %3 mm 以下，或增大螺旋线的螺距</translation>
     </message>
     <message>
         <source>the helix&apos;s x axis runs along its axis</source>
@@ -114280,6 +116793,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>图像数据未采用 base64 编码：%1</translation>
     </message>
     <message>
+        <source>the image&apos;s offset (%1, %2 mm) is not held</source>
+        <translation>图像的偏移（%1，%2 mm）不会保留</translation>
+    </message>
+    <message>
         <source>the image&apos;s plane: %1</source>
         <translation>图像的平面：%1</translation>
     </message>
@@ -114386,6 +116903,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the ink&apos;s level must be from 0 to 1</source>
         <translation>墨迹阈值必须在 0 到 1 之间</translation>
+    </message>
+    <message>
+        <source>the inlet could not be rounded: use a smaller radius</source>
+        <translation>无法对进口倒圆：请使用更小的半径</translation>
+    </message>
+    <message>
+        <source>the inlet cuts the lid apart: use a smaller one</source>
+        <translation>进口将盖板切断：请使用更小的进口</translation>
     </message>
     <message>
         <source>the inner race&apos;s bore must be smaller than the bore it runs in</source>
@@ -114884,6 +117409,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>非直线且非圆弧的曲线长度</translation>
     </message>
     <message>
+        <source>the length of the opening for the wires must be greater than zero</source>
+        <translation>出线口的长度必须大于零</translation>
+    </message>
+    <message>
         <source>the length parameter is missing</source>
         <translation>缺少长度参数</translation>
     </message>
@@ -115026,6 +117555,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the line has no direction</source>
         <translation>直线没有方向</translation>
+    </message>
+    <message>
+        <source>the line has no direction to extend it along</source>
+        <translation>该直线没有可沿其延长的方向</translation>
     </message>
     <message>
         <source>the line is at right angles to the reference plane</source>
@@ -115560,6 +118093,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>所拾取的某个凸台没有自己的螺纹：请选择“螺纹”，或输入其“直径”和“螺距”。</translation>
     </message>
     <message>
+        <source>A picked curve runs off the bodies&apos; surfaces: end it on them, or turn Follow Surface off.</source>
+        <translation>某条所选曲线超出实体的表面：请使其终止于表面上，或关闭“跟随曲面”。</translation>
+    </message>
+    <message>
         <source>A picked hole has no thread of its own: choose the Thread, or type its Diameter and Pitch.</source>
         <translation>拾取的某个孔没有自身的螺纹：请选择螺纹，或输入其直径和螺距。</translation>
     </message>
@@ -115692,10 +118229,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>V 形雕刻的一个区域太大，无法雕刻：宽度最多 %1 mm。</translation>
     </message>
     <message>
-        <source>An operation needs its kind: Facing, Contour, Trace, Pocket, Adaptive Clearing, Rest Machining, Drill, Helical Bore, Thread Milling, Deburr, 3D Roughing, Raster Finishing, Waterline Finishing, Horizontal Finishing, Round Finishing, or on a lathe Turn Facing, Turn Roughing, Turn Finishing, Grooving, Parting Off or Threading.</source>
-        <translation>工序需要指定类型：端面铣、轮廓、描摹、型腔、自适应清除、残料加工、钻孔、螺旋铣孔、铣螺纹、去毛刺、3D 粗加工、平行精加工、等高精加工、水平面精加工、圆形精加工，或在车床上为车端面、粗车、精车、切槽、切断或车螺纹。</translation>
-    </message>
-    <message>
         <source>As set, the blades turn with their rear edge ahead. Their real drag is higher than calculated, and the shaft power with it: by about 7 % on a propeller of 250 mm and by 14 to 33 % on one of 1 m.</source>
         <translation>按当前设置，桨叶以后缘在前的方式旋转。其实际阻力高于计算值，轴功率也随之增大：直径 250 mm 的螺旋桨约高 7 %，直径 1 m 的高 14 至 33 %。</translation>
     </message>
@@ -115706,6 +118239,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Beside the line a trace needs a flat or bull nose end mill: with this tool set Sideways Compensation to Off.</source>
         <translation>在线条旁边描摹需要平底或圆鼻立铣刀：使用此刀具时，请将侧向补偿设为关闭。</translation>
+    </message>
+    <message>
+        <source>Best rotation speed in this wind</source>
+        <translation>此风况下的最佳转速</translation>
+    </message>
+    <message>
+        <source>Between two strokes the tool would run into the stock, a body or a fixture at the Clearance Height: raise the Clearance Height.</source>
+        <translation>在两条刀痕之间，刀具在“间隙高度”处会撞上毛坯、实体或夹具：请提高“间隙高度”。</translation>
     </message>
     <message>
         <source>Blades swept back in their plane are calculated as straight ones. With tips swept by 45 degrees the real thrust is about 5 % lower than told, by 60 degrees about 10 %.</source>
@@ -115884,6 +118425,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>“间隙”必须大于或等于 0：为 0 时台肩紧贴孔口边缘。</translation>
     </message>
     <message>
+        <source>Gaps between the outlines are narrower than the V-bit&apos;s flat tip, so the piece would not fit the pocket: use a V-bit with a smaller tip.</source>
+        <translation>轮廓之间的间隙比 V 形刀的平头窄，镶嵌件将无法装入型腔：请使用刀尖更小的 V 形刀。</translation>
+    </message>
+    <message>
         <source>Gauge length</source>
         <translation>测量长度</translation>
     </message>
@@ -115936,6 +118481,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>模板的刀具有刀柄，而此刀具没有：不会检查刀柄。</translation>
     </message>
     <message>
+        <source>It has no rows.</source>
+        <translation>它没有行。</translation>
+    </message>
+    <message>
         <source>It is another kind of tool than the template&apos;s.</source>
         <translation>它与模板的刀具类型不同。</translation>
     </message>
@@ -115952,6 +118501,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>它不是车床钻孔工序。</translation>
     </message>
     <message>
+        <source>It is not in the manifest.</source>
+        <translation>它不在清单中。</translation>
+    </message>
+    <message>
         <source>It sticks out %1 mm where the template&apos;s tool sticks out %2 mm: the holder comes closer to the part.</source>
         <translation>它伸出 %1 mm，而模板的刀具伸出 %2 mm：刀柄会更靠近工件。</translation>
     </message>
@@ -115962,6 +118515,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Its Clearance Height Z%1 mm is below the setup&apos;s Clamp Height: raised to Z%2 mm.</source>
         <translation>其间隙高度 Z%1 mm 低于装夹的“压板高度”：已抬高到 Z%2 mm。</translation>
+    </message>
+    <message>
+        <source>Its columns are not right.</source>
+        <translation>其列不正确。</translation>
+    </message>
+    <message>
+        <source>Its default is none of its rows.</source>
+        <translation>其默认值不是其任何一行。</translation>
     </message>
     <message>
         <source>Its diameter is %1 mm where the template&apos;s is %2 mm: the toolpath changes.</source>
@@ -116116,6 +118677,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>工序顺序</translation>
     </message>
     <message>
+        <source>Operations posted</source>
+        <translation>已后处理的工序</translation>
+    </message>
+    <message>
         <source>Optional stop (M1)</source>
         <translation>选择性停止 (M1)</translation>
     </message>
@@ -116132,8 +118697,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>下刀进给</translation>
     </message>
     <message>
+        <source>Plunges into stock</source>
+        <translation>垂直下刀切入毛坯</translation>
+    </message>
+    <message>
+        <source>Pocket Depth</source>
+        <translation>型腔深度</translation>
+    </message>
+    <message>
         <source>Post status</source>
         <translation>后处理状态</translation>
+    </message>
+    <message>
+        <source>Posting choice</source>
+        <translation>后处理选项</translation>
     </message>
     <message>
         <source>Program code</source>
@@ -116142,6 +118719,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Program file</source>
         <translation>程序文件</translation>
+    </message>
+    <message>
+        <source>Program in inches</source>
+        <translation>英寸制程序</translation>
+    </message>
+    <message>
+        <source>Program in millimeters</source>
+        <translation>毫米制程序</translation>
     </message>
     <message>
         <source>Range in X</source>
@@ -116186,6 +118771,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Same Thread takes the thread of a picked tapped hole: no picked hole has one (a Hole feature&apos;s or a Thread&apos;s).</source>
         <translation>“相同螺纹”采用所拾取螺纹孔的螺纹：所拾取的孔都没有螺纹（来自孔特征或螺纹特征）。</translation>
+    </message>
+    <message>
+        <source>Same coolant</source>
+        <translation>冷却方式一致</translation>
+    </message>
+    <message>
+        <source>Sanity Check</source>
+        <translation>合理性检查</translation>
     </message>
     <message>
         <source>Seen from above</source>
@@ -116328,6 +118921,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>线宽必须大于 0。</translation>
     </message>
     <message>
+        <source>The Max Cut Depth is more than the Step Down of %1 mm, and a Texture is cut in one pass: lower the Max Cut Depth, or raise the Step Down if the tool can take it.</source>
+        <translation>“最大切削深度”大于 %1 mm 的“每层切深”，而纹理是一刀切成的：请减小“最大切削深度”，或在刀具能承受时加大“每层切深”。</translation>
+    </message>
+    <message>
+        <source>The Max Cut Depth is more than the tool&apos;s flutes, which are %1 mm long: lower it, or use a tool with longer flutes.</source>
+        <translation>“最大切削深度”大于刀具的刃长 %1 mm：请将其减小，或使用刃更长的刀具。</translation>
+    </message>
+    <message>
+        <source>The Max Cut Depth must be at most half the Min Cut Length: a stroke cannot go down and out again in less.</source>
+        <translation>“最大切削深度”最多为“最小切削长度”的一半：更短的距离内刀痕无法下切后再抬出。</translation>
+    </message>
+    <message>
+        <source>The Max Overlap must be from 0 to less than 100 %.</source>
+        <translation>“最大重叠”必须大于或等于 0 且小于 100 %。</translation>
+    </message>
+    <message>
         <source>The Minimum Cutting Radius leaves no way to keep the load in places: %1 mm is used there.</source>
         <translation>“最小切削半径”使某些位置无法保持负载：该处使用 %1 mm。</translation>
     </message>
@@ -116372,6 +118981,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>V 形刀的平刀尖宽 %1 mm：无法切出宽 %2 mm 的线条。请增大线宽或使用更细的 V 形刀。</translation>
     </message>
     <message>
+        <source>The V-bit&apos;s flutes are %1 mm long and have to reach %2 mm deep: use a V-bit with longer flutes or %3.</source>
+        <translation>V 形刀的刃长为 %1 mm，却须达到 %2 mm 深：请使用刃更长的 V 形刀或%3。</translation>
+    </message>
+    <message>
+        <source>The Variation must be from 0 to 100 %.</source>
+        <translation>变化量必须为 0 至 100 %。</translation>
+    </message>
+    <message>
         <source>The allowance leaves nothing of the thread to cut: make it smaller.</source>
         <translation>余量使螺纹没有可切削的部分：请减小余量。</translation>
     </message>
@@ -116386,6 +119003,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The blades&apos; rear edge is thick. The edge nearer the thickest part of the blades is taken as the front one: check which way the propeller turns.</source>
         <translation>桨叶的后缘较厚。靠近桨叶最厚处的边被视为前缘：请检查螺旋桨的旋转方向。</translation>
+    </message>
+    <message>
+        <source>The blades&apos; rear edge is thick. The edge nearer the thickest part of the blades is taken as the front one: check which way the wind turbine turns.</source>
+        <translation>叶片的后缘较厚。将更靠近叶片最厚处的边缘视为前缘：请检查风力机的旋转方向。</translation>
     </message>
     <message>
         <source>The bottom must be below the retract height.</source>
@@ -116556,6 +119177,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>走刀次数必须为 1 到 50。</translation>
     </message>
     <message>
+        <source>The numbers at the sides are measured from the work zero.</source>
+        <translation>两侧的数字从工件零点量起。</translation>
+    </message>
+    <message>
         <source>The operation is not a Deburr.</source>
         <translation>该工序不是去毛刺。</translation>
     </message>
@@ -116686,6 +119311,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The start balances the speed and the nose, not the roll: the propeller&apos;s torque slowly rolls the aircraft to the right. Hold it with the ailerons.</source>
         <translation>起始状态平衡了速度和俯仰，但未平衡滚转：螺旋桨的扭矩会使飞机缓慢向右滚转。请用副翼保持。</translation>
+    </message>
+    <message>
+        <source>The starting torque is that of the blades standing still. It was not compared with measurements, and what the bearings and the generator hold against it is not taken off.</source>
+        <translation>启动扭矩为叶片静止时的扭矩。未与实测比较，且未扣除轴承和发电机的阻力矩。</translation>
     </message>
     <message>
         <source>The stock the component fits on has run out.</source>
@@ -116888,8 +119517,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>此切削约需 %1 kW，但未给出机床的主轴功率：请确认主轴能提供该功率，或在“编辑机床”中给出其功率，以便将切削限制在该功率之内。</translation>
     </message>
     <message>
+        <source>This cut takes about %1 kW, more than %2 % of the spindle&apos;s %3 kW: make the step down or the feed smaller.</source>
+        <translation>此切削约需 %1 kW，超过主轴 %3 kW 的 %2 %：请减小每层切深或进给。</translation>
+    </message>
+    <message>
         <source>This is an estimate for an open propeller in air, the wind straight along its axis. Against twelve measured model propellers of 9 in, thrust and shaft power came mostly within 30 %, at some points about 35 % off, too high or too low: leave a margin when you choose a motor.</source>
         <translation>这是对空气中无涵道螺旋桨的估算，来流沿其轴线方向。与十二个 9 in 模型螺旋桨的实测数据相比，推力和轴功率的偏差大多在 30 % 以内，个别点约为 35 %，偏高或偏低：选择电机时请留出余量。</translation>
+    </message>
+    <message>
+        <source>This is an estimate for an open rotor in a steady wind straight along its axis. Near the best speed of a measured rotor of 0.8 m the power came out 9 to 18 % too low and the thrust 3 to 10 % too low.</source>
+        <translation>这是对稳定风沿轴向正吹时开放式转子的估算。在一台 0.8 m 实测转子的最佳转速附近，功率偏低 9 至 18 %，推力偏低 3 至 10 %。</translation>
+    </message>
+    <message>
+        <source>This is an estimate for one fan with nothing in front of it: the air comes in evenly and without turning, and leaves into free air.</source>
+        <translation>这是对单台、前方无遮挡的风扇的估算：空气均匀且无旋地进入，并排入自由空气。</translation>
     </message>
     <message>
         <source>Tool %1 would cut into undrilled material: the stock there is at Z%2 mm, it goes to Z%3 mm. %4</source>
@@ -116950,10 +119591,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a body it works on is gone</source>
         <translation>其作用的某个实体已不存在</translation>
-    </message>
-    <message>
-        <source>a bolted plate on members&apos; ends, which MitCad has no feature for</source>
-        <translation>构件端部用螺栓固定的板，MitCad 没有对应的特征</translation>
     </message>
     <message>
         <source>a cable&apos;s body along a saved route, which MitCad has no feature for</source>
@@ -117092,12 +119729,12 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>全圆角需要一个侧面、要倒圆的端面以及对侧面</translation>
     </message>
     <message>
-        <source>a gusset between frame members, which MitCad has no feature for</source>
-        <translation>框架构件之间的角撑板，MitCad 没有对应的特征</translation>
-    </message>
-    <message>
         <source>a housing takes an end on a side: these members cross</source>
         <translation>嵌槽：需要一个构件的端部与另一构件的侧面相接，而这些构件相互交叉</translation>
+    </message>
+    <message>
+        <source>a housing with an inlet in its back has no hole for the motor there: use one of the two</source>
+        <translation>后壁带进口的壳体在该处没有电机孔：两者只能选其一</translation>
     </message>
     <message>
         <source>a jog: two bends a short wall apart in one step, which MitCad has no feature for</source>
@@ -117120,6 +119757,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>某条直线的端点不在草图中</translation>
     </message>
     <message>
+        <source>a line&apos;s extension cannot be negative, got %1</source>
+        <translation>直线的延长量不得为负，实际为 %1</translation>
+    </message>
+    <message>
         <source>a loft section of curves is one closed profile of them</source>
         <translation>由曲线构成的放样截面必须是这些曲线围成的一个闭合轮廓</translation>
     </message>
@@ -117130,10 +119771,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a mass, which MitCad&apos;s parameters have no unit for</source>
         <translation>质量，MitCad 的参数没有对应的单位</translation>
-    </message>
-    <message>
-        <source>a member&apos;s end cut to the shape of the members it meets, which MitCad has no feature for</source>
-        <translation>按所接构件的形状切割的构件端部，MitCad 没有对应的特征</translation>
     </message>
     <message>
         <source>a mesh reduced to fewer triangles: MitCad&apos;s Decimate keeps other triangles than SolidCraft, so it would be another mesh</source>
@@ -117174,14 +119811,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a plate is gone</source>
         <translation>某块板已不存在</translation>
-    </message>
-    <message>
-        <source>a plate that joins frame members with bolts, which MitCad has no feature for</source>
-        <translation>用螺栓连接框架构件的板，MitCad 没有对应的特征</translation>
-    </message>
-    <message>
-        <source>a plate with holes placed by a frame member, which MitCad has no feature for</source>
-        <translation>孔按框架构件定位的板，MitCad 没有对应的特征</translation>
     </message>
     <message>
         <source>a profile picked by its sides lists no curve, or a curve twice</source>
@@ -118740,6 +121369,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>它引用了未复制的实体</translation>
     </message>
     <message>
+        <source>it names no aircraft study</source>
+        <translation>未指明飞机算例</translation>
+    </message>
+    <message>
         <source>it names no bodies</source>
         <translation>它未指定实体</translation>
     </message>
@@ -119448,6 +122081,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>其规格由文字公式拼接而成，而 MitCad 的螺纹使用一个规格</translation>
     </message>
     <message>
+        <source>its size or rotation differs from the appearance&apos;s other image</source>
+        <translation>其尺寸或旋转与该外观的另一张图像不同</translation>
+    </message>
+    <message>
         <source>its sketch has no result to freeze</source>
         <translation>其草图没有可冻结的结果</translation>
     </message>
@@ -119462,6 +122099,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>its spacing is the straight distance from copy to copy, where MitCad&apos;s is measured along the path</source>
         <translation>其间距是副本之间的直线距离，而 MitCad 沿路径测量</translation>
+    </message>
+    <message>
+        <source>its speed must be above 0</source>
+        <translation>其速度必须大于 0</translation>
     </message>
     <message>
         <source>its speeds are not given</source>
@@ -120086,8 +122727,24 @@ let gained = rho * (speeds - j * over);
         <translation>在此距离处，曲线已无剩余部分：请使用更小的距离</translation>
     </message>
     <message>
+        <source>nothing is left of the outline at this distance</source>
+        <translation>在此距离下轮廓完全消失</translation>
+    </message>
+    <message>
+        <source>nothing is left of the outline at this distance: %1</source>
+        <translation>在此距离下轮廓完全消失：%1</translation>
+    </message>
+    <message>
         <source>nothing moves at the start, so the time to solve must be given</source>
         <translation>开始时没有任何物体运动，因此必须指定求解的时间</translation>
+    </message>
+    <message>
+        <source>nothing moves past a rest machining of the previous operations</source>
+        <translation>任何工序都不能移到对先前工序的残料加工另一侧</translation>
+    </message>
+    <message>
+        <source>nothing moves past manual G-code</source>
+        <translation>任何工序都不能移到手动 G-code 另一侧</translation>
     </message>
     <message>
         <source>nothing shakes the bodies: every force is on a supported place</source>
@@ -120176,6 +122833,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>one of its values is missing</source>
         <translation>缺少其中一个值</translation>
+    </message>
+    <message>
+        <source>one of the path&apos;s curves is closed: a closed curve can only be a path by itself</source>
+        <translation>路径中有一条曲线是闭合的：闭合曲线只能单独作为路径</translation>
     </message>
     <message>
         <source>one of the selected areas cannot be made: </source>
@@ -120280,6 +122941,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>only a note points at a sketch&apos;s curve or point</source>
         <translation>只有注释可以指向草图的曲线或点</translation>
+    </message>
+    <message>
+        <source>only a note with a leader has a width and an alignment of its text</source>
+        <translation>只有带引线的注释才有文字的宽度和对齐方式</translation>
     </message>
     <message>
         <source>only a note&apos;s own pick is a sketch&apos;s curve or point</source>
@@ -120706,6 +123371,10 @@ let gained = rho * (speeds - j * over);
         <translation>请选择法兰所沿的边</translation>
     </message>
     <message>
+        <source>select two parallel flat faces of one body, or two straight edges of one flat face</source>
+        <translation>请选择同一实体的两个平行平面，或同一平面的两条直边</translation>
+    </message>
+    <message>
         <source>separate hub and blade bodies are new bodies: join the one solid or a single blade with other bodies instead</source>
         <translation>独立的轮毂和桨叶实体是新实体：请改为将合并的实心体或单个桨叶与其他实体合并</translation>
     </message>
@@ -121006,6 +123675,10 @@ let gained = rho * (speeds - j * over);
         <translation>3D 视图未显示可用于创建装配说明的实体：请先显示设计</translation>
     </message>
     <message>
+        <source>the 3D views are made by mitcad-cli (cloud command) or given in &quot;views&quot;</source>
+        <translation>3D 视图由 mitcad-cli（cloud 命令）生成，或在“views”中给出</translation>
+    </message>
+    <message>
         <source>the 6-series airfoils are the families 63, 64, 65 and 66, such as 63-212</source>
         <translation>6 系列翼型包括 63、64、65 和 66 族，例如 63-212</translation>
     </message>
@@ -121214,6 +123887,14 @@ let gained = rho * (speeds - j * over);
         <translation>桨叶角使桨叶在站位之间或朝一端转过 90 度：请减小站位之间的变化</translation>
     </message>
     <message>
+        <source>the blade is too narrow for its least thickness: at most 40 % of the chord</source>
+        <translation>叶片相对其最小厚度太窄：最小厚度最多为弦长的 40 %</translation>
+    </message>
+    <message>
+        <source>the blade is too narrow for its least thickness: use a longer chord there or a smaller thickness</source>
+        <translation>叶片相对其最小厚度太窄：请在该处使用更大的弦长或更小的厚度</translation>
+    </message>
+    <message>
         <source>the blade is too wide for the propeller&apos;s diameter: use narrower chords or a larger diameter</source>
         <translation>桨叶相对于螺旋桨的直径过宽：请使用更小的弦长或更大的直径</translation>
     </message>
@@ -121222,8 +123903,8 @@ let gained = rho * (speeds - j * over);
         <translation>桨叶沿长度方向扭转或变化过快，无法建模：请使用更长的过渡，或减小站位之间的变化</translation>
     </message>
     <message>
-        <source>the blade&apos;s last station must be an airfoil</source>
-        <translation>桨叶的最后一个站位必须是翼型</translation>
+        <source>the blade&apos;s last station must be an airfoil or a curved plate</source>
+        <translation>叶片的最后一个站位必须是翼型或弧形板</translation>
     </message>
     <message>
         <source>the blade&apos;s root is too wide for the hub: use a larger hub or a narrower root</source>
@@ -121238,8 +123919,16 @@ let gained = rho * (speeds - j * over);
         <translation>桨叶的实体与其截面不符：请更改扭转、弦长或翼型</translation>
     </message>
     <message>
+        <source>the blade&apos;s tip could not be cut to the diameter: change the twist or the chord near the tip</source>
+        <translation>无法将叶尖修剪到直径：请更改叶尖附近的扭转或弦长</translation>
+    </message>
+    <message>
         <source>the blades and the hub do not make one solid: use a larger hub or a smaller root</source>
         <translation>桨叶与轮毂未构成一个实心体：请使用更大的轮毂或更小的根部</translation>
+    </message>
+    <message>
+        <source>the blades are %1 mm wide along the shaft at the ring</source>
+        <translation>叶片在叶尖环处沿轴向宽 %1 mm</translation>
     </message>
     <message>
         <source>the blades could not be joined with the hub: use separate bodies, or change the root&apos;s section or the hub</source>
@@ -122034,6 +124723,10 @@ let gained = rho * (speeds - j * over);
         <translation>该设计的“保存时导出”设置已损坏</translation>
     </message>
     <message>
+        <source>the design&apos;s Notebook is damaged</source>
+        <translation>设计的笔记本已损坏</translation>
+    </message>
+    <message>
         <source>the design&apos;s flow data are damaged</source>
         <translation>设计的流动数据已损坏</translation>
     </message>
@@ -122334,6 +125027,10 @@ let gained = rho * (speeds - j * over);
         <translation>通过历史查找其移除的面：%1</translation>
     </message>
     <message>
+        <source>the faces its profile selects were found, but no extrusion of them could be defined</source>
+        <translation>已找到其轮廓所选的面，但无法定义它们的拉伸</translation>
+    </message>
+    <message>
         <source>the faces lie on one surface but stay apart: joined, the body would not be valid</source>
         <translation>这些面位于同一曲面上但保持分开：合并后实体将无效</translation>
     </message>
@@ -122426,6 +125123,10 @@ let gained = rho * (speeds - j * over);
         <translation>文件存储的是模型两个状态之间的更改，而不是模型：没有可导入的内容</translation>
     </message>
     <message>
+        <source>the file inverts its colors</source>
+        <translation>该文件反转其颜色</translation>
+    </message>
+    <message>
         <source>the file is damaged or cut short</source>
         <translation>该文件已损坏或不完整</translation>
     </message>
@@ -122512,6 +125213,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the first digit of a five-digit NACA code is the design lift and cannot be 0: a symmetric airfoil has a four-digit code, such as 0012</source>
         <translation>五位数字 NACA 代号的第一位数字表示设计升力系数，不能为 0：对称翼型使用四位数字代号，例如 0012</translation>
+    </message>
+    <message>
+        <source>the first edge changes its length with this distance, so its midpoint does not stay: select an edge that does not touch the face that moves</source>
+        <translation>第一条边的长度会随此距离变化，因此其中点不会保持不动：请选择不与移动面相接的边</translation>
+    </message>
+    <message>
+        <source>the first edge&apos;s midpoint is in line with the second edge: select two edges with a distance between them</source>
+        <translation>第一条边的中点与第二条边共线：请选择两条之间有距离的边</translation>
     </message>
     <message>
         <source>the first kerf runs %1 mm out through the end of the board: trim the end or move the bend in</source>
@@ -122662,8 +125371,32 @@ let gained = rho * (speeds - j * over);
         <translation>折叠后的板材各面未闭合（闭合 %1，一条边偏离 %2 mm）</translation>
     </message>
     <message>
+        <source>the folder cannot be read: %1</source>
+        <translation>无法读取文件夹：%1</translation>
+    </message>
+    <message>
+        <source>the folder for the Notebook has files in it: choose a new or an empty one</source>
+        <translation>用于笔记本的文件夹中已有文件：请选择新文件夹或空文件夹</translation>
+    </message>
+    <message>
         <source>the folder for the wing&apos;s parts is not there: choose one</source>
         <translation>机翼零件的文件夹不存在：请选择一个</translation>
+    </message>
+    <message>
+        <source>the folder has a page named %1 already</source>
+        <translation>文件夹中已有名为 %1 的页面</translation>
+    </message>
+    <message>
+        <source>the folder has no pages (.md files)</source>
+        <translation>文件夹中没有页面（.md 文件）</translation>
+    </message>
+    <message>
+        <source>the folder has too many files</source>
+        <translation>文件夹中的文件过多</translation>
+    </message>
+    <message>
+        <source>the folder has too much in it</source>
+        <translation>文件夹的内容过多</translation>
     </message>
     <message>
         <source>the folder&apos;s name is not readable as text</source>
@@ -122702,8 +125435,32 @@ let gained = rho * (speeds - j * over);
         <translation>框架的零部件已不存在</translation>
     </message>
     <message>
+        <source>the frame&apos;s corner radius must be greater than zero: leave it out for sharp corners</source>
+        <translation>框架的转角半径必须大于零：若要尖角请省略</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s corners are too round: use a smaller radius</source>
+        <translation>框架的转角过圆：请使用更小的半径</translation>
+    </message>
+    <message>
         <source>the frame&apos;s features were not grouped in the timeline: %1</source>
         <translation>框架的特征未在时间轴中分组：%1</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s holes must be greater than zero</source>
+        <translation>框架的孔必须大于零</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s holes need both their spacing and their diameter</source>
+        <translation>框架的孔需要同时给出间距和直径</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s holes run into its opening: use a wider spacing or smaller holes</source>
+        <translation>框架的孔伸入其开口：请加大间距或减小孔</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s holes run out of its corners: use a closer spacing, smaller holes or less rounded corners</source>
+        <translation>框架的孔超出其转角：请减小间距、减小孔或减小转角圆度</translation>
     </message>
     <message>
         <source>the frequency is outside the range of %1</source>
@@ -122738,8 +125495,20 @@ let gained = rho * (speeds - j * over);
         <translation>该边处的间隙对此坡口来说过宽；要跨间隙焊接，请将根部间隙设为与该间隙同宽</translation>
     </message>
     <message>
+        <source>the gap at the inlet must be positive</source>
+        <translation>进口处的间隙必须为正</translation>
+    </message>
+    <message>
         <source>the gap between the parts is not even along the edge</source>
         <translation>零件之间的间隙沿边不均匀</translation>
+    </message>
+    <message>
+        <source>the gap between the rotor and the duct is over a fifth of the blades&apos; length: that is no duct around the rotor</source>
+        <translation>转子与涵道之间的间隙超过叶片长度的五分之一：这不是环绕转子的涵道</translation>
+    </message>
+    <message>
+        <source>the gap between the rotor and the stator must be greater than zero</source>
+        <translation>转子与静子之间的间隙必须大于零</translation>
     </message>
     <message>
         <source>the gap between them</source>
@@ -122974,6 +125743,14 @@ let gained = rho * (speeds - j * over);
         <translation>其压入式五金件的孔已导入，但不含五金件名称</translation>
     </message>
     <message>
+        <source>the hole for the motor is larger than the wheel</source>
+        <translation>电机孔大于叶轮</translation>
+    </message>
+    <message>
+        <source>the hole for the motor must be greater than zero: leave it out for none</source>
+        <translation>电机孔必须大于零：若不需要请省略</translation>
+    </message>
+    <message>
         <source>the hole has no wall to thread</source>
         <translation>该孔没有可加工螺纹的壁</translation>
     </message>
@@ -123026,8 +125803,20 @@ let gained = rho * (speeds - j * over);
         <translation>嵌槽：%1</translation>
     </message>
     <message>
+        <source>the housing is open beside the wheel: its lid is missing</source>
+        <translation>壳体在叶轮侧面敞开：缺少盖板</translation>
+    </message>
+    <message>
+        <source>the housing round the wheel is no spiral: its wall has no tongue</source>
+        <translation>叶轮周围的壳体不是蜗壳：其壁没有蜗舌</translation>
+    </message>
+    <message>
         <source>the hub cuts the blade apart: use a larger hub or a smaller root</source>
         <translation>轮毂将桨叶切断：请使用更大的轮毂或更小的根部</translation>
+    </message>
+    <message>
+        <source>the hub is as large as the wheel&apos;s inlet: use a smaller hub or a larger inlet</source>
+        <translation>轮毂与叶轮进口一样大：请使用更小的轮毂或更大的进口</translation>
     </message>
     <message>
         <source>the hub is too short for the blade&apos;s root: use a longer hub, a smaller root or a smaller angle there</source>
@@ -123036,6 +125825,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the hub is too short for the blend at the blades&apos; roots: use a smaller blend radius, a longer hub or a smaller root</source>
         <translation>轮毂对于桨叶根部的圆角来说太短：请使用更小的圆角半径、更长的轮毂或更小的根部</translation>
+    </message>
+    <message>
+        <source>the hub leaves no room for the blades: use a smaller hub or a larger diameter</source>
+        <translation>轮毂没有为叶片留出空间：请使用更小的轮毂或更大的直径</translation>
+    </message>
+    <message>
+        <source>the hub must be longer than the back plate is thick</source>
+        <translation>轮毂长度必须大于后盘厚度</translation>
     </message>
     <message>
         <source>the hub must be smaller than the propeller&apos;s diameter</source>
@@ -123050,8 +125847,16 @@ let gained = rho * (speeds - j * over);
         <translation>轮毂的直径必须大于零</translation>
     </message>
     <message>
+        <source>the hub&apos;s holes cut the rotor apart: use smaller ones or a larger hub</source>
+        <translation>轮毂的孔将转子切断：请使用更小的孔或更大的轮毂</translation>
+    </message>
+    <message>
         <source>the hub&apos;s length must be greater than zero</source>
         <translation>轮毂的长度必须大于零</translation>
+    </message>
+    <message>
+        <source>the hub&apos;s screw holes run into each other: use fewer or smaller holes or a larger circle</source>
+        <translation>轮毂的螺钉孔相互重叠：请减少孔数、减小孔或加大分布圆</translation>
     </message>
     <message>
         <source>the id given is of no step the view has</source>
@@ -123162,8 +125967,20 @@ let gained = rho * (speeds - j * over);
         <translation>进口直径必须为正值</translation>
     </message>
     <message>
+        <source>the inlet lip&apos;s radius must be greater than zero: leave it out for a sharp edge</source>
+        <translation>入口唇口的半径必须大于零：若要锐边请省略</translation>
+    </message>
+    <message>
         <source>the inlet width must be positive</source>
         <translation>进口宽度必须为正值</translation>
+    </message>
+    <message>
+        <source>the inlet&apos;s radius is larger than the frame has room for: use a smaller one</source>
+        <translation>进口半径超出框架可容纳的范围：请使用更小的半径</translation>
+    </message>
+    <message>
+        <source>the inlet&apos;s radius must be greater than zero: leave it out for a sharp edge</source>
+        <translation>进口半径必须大于零：若要锐边请省略</translation>
     </message>
     <message>
         <source>the inside of the wall runs past %1 faces, which are too small or too tightly curved for it to follow</source>
@@ -123376,6 +126193,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the least gap allowed is more than the largest</source>
         <translation>允许的最小间隙大于最大间隙</translation>
+    </message>
+    <message>
+        <source>the least thickness of the blade must be greater than zero</source>
+        <translation>叶片的最小厚度必须大于零</translation>
     </message>
     <message>
         <source>the leaves of a hinge are too short for its pin: use longer leaves or a thinner pin</source>
@@ -124382,6 +127203,10 @@ let gained = rho * (speeds - j * over);
         <translation>中面未生成任何形状</translation>
     </message>
     <message>
+        <source>the milestone cannot be recorded: %1</source>
+        <translation>无法记录里程碑：%1</translation>
+    </message>
+    <message>
         <source>the minimum %1 is above the maximum %2</source>
         <translation>最小值 %1 大于最大值 %2</translation>
     </message>
@@ -124618,6 +127443,78 @@ let gained = rho * (speeds - j * over);
         <translation>运动研究需要名称</translation>
     </message>
     <message>
+        <source>the motor cup&apos;s depth must be greater than zero</source>
+        <translation>电机杯的深度必须大于零</translation>
+    </message>
+    <message>
+        <source>the motor cup&apos;s inner diameter must be greater than zero</source>
+        <translation>电机杯的内径必须大于零</translation>
+    </message>
+    <message>
+        <source>the motor cup&apos;s wall must be greater than zero</source>
+        <translation>电机杯的壁厚必须大于零</translation>
+    </message>
+    <message>
+        <source>the motor does not fit into its housing: make the housing larger or longer than the motor</source>
+        <translation>电机装不进其壳体：请使壳体比电机更大或更长</translation>
+    </message>
+    <message>
+        <source>the motor housing is larger than the duct</source>
+        <translation>电机壳体大于涵道</translation>
+    </message>
+    <message>
+        <source>the motor housing is too short for the stator: use a longer housing or a shorter chord</source>
+        <translation>电机壳体相对静子太短：请使用更长的壳体或更小的弦长</translation>
+    </message>
+    <message>
+        <source>the motor housing&apos;s diameter must be greater than zero</source>
+        <translation>电机壳体的直径必须大于零</translation>
+    </message>
+    <message>
+        <source>the motor housing&apos;s length must be greater than zero</source>
+        <translation>电机壳体的长度必须大于零</translation>
+    </message>
+    <message>
+        <source>the motor mount is larger than the frame&apos;s opening</source>
+        <translation>电机安装座大于框架开口</translation>
+    </message>
+    <message>
+        <source>the motor mount is thicker than the frame is deep</source>
+        <translation>电机安装座的厚度大于框架深度</translation>
+    </message>
+    <message>
+        <source>the motor mount needs a frame that holds its struts</source>
+        <translation>电机安装座需要能固定其支撑筋的框架</translation>
+    </message>
+    <message>
+        <source>the motor mount&apos;s diameter must be greater than zero</source>
+        <translation>电机安装座的直径必须大于零</translation>
+    </message>
+    <message>
+        <source>the motor mount&apos;s hole must be greater than zero: leave it out for none</source>
+        <translation>电机安装座的孔必须大于零：若不需要请省略</translation>
+    </message>
+    <message>
+        <source>the motor mount&apos;s thickness must be greater than zero</source>
+        <translation>电机安装座的厚度必须大于零</translation>
+    </message>
+    <message>
+        <source>the motor needs both its diameter and its length</source>
+        <translation>电机需要同时给出直径和长度</translation>
+    </message>
+    <message>
+        <source>the motor&apos;s diameter must be greater than zero</source>
+        <translation>电机直径必须大于零</translation>
+    </message>
+    <message>
+        <source>the motor&apos;s length must be greater than zero</source>
+        <translation>电机长度必须大于零</translation>
+    </message>
+    <message>
+        <source>the motor&apos;s room or the opening for its wires cuts the housing apart: make it smaller</source>
+        <translation>电机空间或出线口将壳体切断：请将其减小</translation>
+    </message>
+    <message>
         <source>the mount face cannot be read: %1</source>
         <translation>无法读取安装面：%1</translation>
     </message>
@@ -124766,6 +127663,10 @@ let gained = rho * (speeds - j * over);
         <translation>名称为空</translation>
     </message>
     <message>
+        <source>the name is longer than %1 characters</source>
+        <translation>名称超过 %1 个字符</translation>
+    </message>
+    <message>
         <source>the name is not an edge&apos;s</source>
         <translation>该名称不属于任何边</translation>
     </message>
@@ -124782,12 +127683,20 @@ let gained = rho * (speeds - j * over);
         <translation>实体的名称</translation>
     </message>
     <message>
+        <source>the name of a column</source>
+        <translation>列的名称</translation>
+    </message>
+    <message>
         <source>the name of a drafted face was not read</source>
         <translation>某个拔模面的名称未读取</translation>
     </message>
     <message>
         <source>the name of a fixed edge was not read</source>
         <translation>某条固定边的名称未读取</translation>
+    </message>
+    <message>
+        <source>the name of a size</source>
+        <translation>尺寸的名称</translation>
     </message>
     <message>
         <source>the name of sheet rules</source>
@@ -125002,8 +127911,32 @@ let gained = rho * (speeds - j * over);
         <translation>打印板的喷嘴分配（库不保留打印板：请导入到设计中以使用它们）</translation>
     </message>
     <message>
+        <source>the nozzle runs into the motor housing or its tail cone: use a longer duct, a shorter tail or a larger area</source>
+        <translation>喷口伸入电机壳体或其尾锥：请使用更长的涵道、更短的尾锥或更大的面积</translation>
+    </message>
+    <message>
+        <source>the nozzle&apos;s area must be greater than zero</source>
+        <translation>喷口面积必须大于零</translation>
+    </message>
+    <message>
+        <source>the nozzle&apos;s length must be greater than zero</source>
+        <translation>喷口长度必须大于零</translation>
+    </message>
+    <message>
+        <source>the nozzle, the stator and the opening for the wires need a duct</source>
+        <translation>喷口、静子和出线口需要涵道</translation>
+    </message>
+    <message>
+        <source>the number of blades</source>
+        <translation>叶片数</translation>
+    </message>
+    <message>
         <source>the number of blades must be a whole number from 1 to %1</source>
         <translation>桨叶数必须为 1 至 %1 之间的整数</translation>
+    </message>
+    <message>
+        <source>the number of ears</source>
+        <translation>安装耳数</translation>
     </message>
     <message>
         <source>the number of elements must be a whole number of at least %1, got %2</source>
@@ -125024,6 +127957,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the number of sections must be from 1 to %1, got %2</source>
         <translation>截面数量必须为 1 至 %1，实际为 %2</translation>
+    </message>
+    <message>
+        <source>the number of stator blades</source>
+        <translation>静子叶片数</translation>
+    </message>
+    <message>
+        <source>the number of struts</source>
+        <translation>支撑筋数</translation>
     </message>
     <message>
         <source>the number of triangles is for a die formed lofted flange laid flat by triangulation</source>
@@ -125430,6 +128371,22 @@ let gained = rho * (speeds - j * over);
         <translation>操纵面的开口</translation>
     </message>
     <message>
+        <source>the opening for the wires cuts into the stator&apos;s blades: make it narrower or shorter, or use fewer blades</source>
+        <translation>出线口切入静子叶片：请将其改窄或缩短，或减少叶片数</translation>
+    </message>
+    <message>
+        <source>the opening for the wires is longer than the motor housing: make it shorter</source>
+        <translation>出线口比电机壳体长：请将其缩短</translation>
+    </message>
+    <message>
+        <source>the opening for the wires needs a stator to go through</source>
+        <translation>出线口需要有可穿过的静子</translation>
+    </message>
+    <message>
+        <source>the opening is %1 mm wide, the frame %2 mm</source>
+        <translation>开口宽 %1 mm，框架宽 %2 mm</translation>
+    </message>
+    <message>
         <source>the opening of the patch runs along no named face</source>
         <translation>修补曲面的开口未沿任何已命名的面延伸</translation>
     </message>
@@ -125558,8 +128515,28 @@ let gained = rho * (speeds - j * over);
         <translation>出口直径必须为正值</translation>
     </message>
     <message>
+        <source>the outlet is too short: it must reach past the spiral&apos;s wall</source>
+        <translation>出口太短：必须伸出蜗壳壁之外</translation>
+    </message>
+    <message>
         <source>the outlet width must be positive</source>
         <translation>出口宽度必须为正值</translation>
+    </message>
+    <message>
+        <source>the outlet&apos;s direction must be a number</source>
+        <translation>出口方向必须是数字</translation>
+    </message>
+    <message>
+        <source>the outlet&apos;s height must be greater than zero</source>
+        <translation>出口高度必须大于零</translation>
+    </message>
+    <message>
+        <source>the outlet&apos;s length must be greater than zero</source>
+        <translation>出口长度必须大于零</translation>
+    </message>
+    <message>
+        <source>the outlet&apos;s width must be greater than zero</source>
+        <translation>出口宽度必须大于零</translation>
     </message>
     <message>
         <source>the outliers by radius must use from 1 to %1 neighbors, got %2</source>
@@ -125710,8 +128687,28 @@ let gained = rho * (speeds - j * over);
         <translation>无法读取要订购的包数：%1</translation>
     </message>
     <message>
+        <source>the page contains control characters</source>
+        <translation>页面包含控制字符</translation>
+    </message>
+    <message>
         <source>the page has more lines than an underlay keeps: the last ones are not drawn</source>
         <translation>页面的行数超过参考底图所能保留的数量：最后的几行未绘制</translation>
+    </message>
+    <message>
+        <source>the page has more than one heading %1: give them different words to show one of their sections</source>
+        <translation>页面有多个标题 %1：请使用不同的文字，以便显示其中一节</translation>
+    </message>
+    <message>
+        <source>the page has no heading %1</source>
+        <translation>页面没有标题 %1</translation>
+    </message>
+    <message>
+        <source>the page is longer than %1 MB</source>
+        <translation>页面超过 %1 MB</translation>
+    </message>
+    <message>
+        <source>the page it shows is not in the design&apos;s Notebook</source>
+        <translation>其显示的页面不在设计的笔记本中</translation>
     </message>
     <message>
         <source>the page map</source>
@@ -126094,8 +129091,8 @@ let gained = rho * (speeds - j * over);
         <translation>路径与自身接近到 %1 mm，比管道截面的宽度 %2 mm 还近，因此管道会在该处穿过自身：链选也选取了与所选曲线相连的曲线；关闭链选可使管道仅沿所选曲线布置</translation>
     </message>
     <message>
-        <source>the path comes within %1 mm of itself, closer than the pipe&apos;s section of %2 mm is wide, so the pipe would pass through itself there; make the section smaller than %3 mm or keep the parts of the path further apart</source>
-        <translation>路径与自身接近到 %1 mm，比管道截面的宽度 %2 mm 还近，因此管道会在该处穿过自身；请使截面小于 %3 mm，或让路径各部分相距更远</translation>
+        <source>the path comes within %1 mm of itself, closer than the pipe&apos;s section of %2 mm is wide, so the pipe would pass through itself there; make Section Size smaller than %3 mm or keep the parts of the path further apart</source>
+        <translation>路径与自身接近到 %1 mm，比管道截面的宽度 %2 mm 还近，因此管道会在该处穿过自身；请将截面尺寸减小至 %3 mm 以下，或让路径的各部分彼此离得更远</translation>
     </message>
     <message>
         <source>the path comes within %1 mm of itself, closer than the profile&apos;s %2 mm width around the path, so the sweep would pass through itself there: Chain Selection also took the curves joined to the picked ones; turn it off to sweep along the picked curves alone</source>
@@ -126612,6 +129609,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the pin holds nothing</source>
         <translation>销未约束任何内容</translation>
+    </message>
+    <message>
+        <source>the pin of page %1: %2</source>
+        <translation>页面 %1 的图钉：%2</translation>
+    </message>
+    <message>
+        <source>the pin&apos;s target: %1</source>
+        <translation>图钉的目标：%1</translation>
     </message>
     <message>
         <source>the pinion&apos;s bore reaches its tooth roots: make it smaller</source>
@@ -129018,6 +132023,10 @@ let gained = rho * (speeds - j * over);
         <translation>筋的拔模需要拔模角，或一个可从中获取拔模角的塑料规则</translation>
     </message>
     <message>
+        <source>the ring at the blades&apos; tips has no width</source>
+        <translation>叶尖处的环没有宽度</translation>
+    </message>
+    <message>
         <source>the ring gap is over a twentieth of the ring&apos;s diameter: that is no narrow gap</source>
         <translation>密封环间隙超过密封环直径的二十分之一：这不是狭窄间隙</translation>
     </message>
@@ -129202,6 +132211,10 @@ let gained = rho * (speeds - j * over);
         <translation>转速必须为正值</translation>
     </message>
     <message>
+        <source>the rotation speed must not be negative</source>
+        <translation>转速不得为负</translation>
+    </message>
+    <message>
         <source>the rotation turned %1 constraints off the sketch&apos;s axes: their lines held parallel or perpendicular to the first line instead</source>
         <translation>旋转使 %1 个约束偏离了草图的坐标轴：改为保持其直线与第一条直线平行或垂直</translation>
     </message>
@@ -129228,6 +132241,30 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the rotation&apos;s axis has no direction</source>
         <translation>旋转的轴没有方向</translation>
+    </message>
+    <message>
+        <source>the rotor and its gap do not fit into the frame: use a larger frame or a smaller rotor</source>
+        <translation>转子及其间隙装不进框架：请使用更大的框架或更小的转子</translation>
+    </message>
+    <message>
+        <source>the rotor is from %1 to %2 mm along the shaft, the motor mount from %3 to %4 mm</source>
+        <translation>沿轴向，转子位于 %1 至 %2 mm，电机安装座位于 %3 至 %4 mm</translation>
+    </message>
+    <message>
+        <source>the rotor touches its housing</source>
+        <translation>转子碰到其壳体</translation>
+    </message>
+    <message>
+        <source>the rotor touches its housing: move it, or make the hub, the blades or the part it touches shorter</source>
+        <translation>转子碰到其壳体：请移动转子，或缩短轮毂、叶片或其碰到的部分</translation>
+    </message>
+    <message>
+        <source>the rotor&apos;s diameter must be greater than zero</source>
+        <translation>转子直径必须大于零</translation>
+    </message>
+    <message>
+        <source>the rotor&apos;s inset must be a number</source>
+        <translation>转子的内缩量必须是数字</translation>
     </message>
     <message>
         <source>the roughness is a texture image: the stored value is used</source>
@@ -129386,6 +132423,10 @@ let gained = rho * (speeds - j * over);
         <translation>与其相连的段 %1 被省略：%2</translation>
     </message>
     <message>
+        <source>the run picked is number %1 from 0, but the ends of %2 are given</source>
+        <translation>拾取的段编号为 %1（从 0 起计），但给出的端点只属于 %2 段</translation>
+    </message>
+    <message>
         <source>the run-out leaves no single cutter</source>
         <translation>收尾无法由单一刀具完成</translation>
     </message>
@@ -129476,6 +132517,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the schema has no classes</source>
         <translation>模式中没有类</translation>
+    </message>
+    <message>
+        <source>the screw holes must lie in the hub, between its bore and its outside: change their circle or their diameter</source>
+        <translation>螺钉孔必须位于轮毂的轴孔与外圆之间：请更改其分布圆或直径</translation>
+    </message>
+    <message>
+        <source>the screw holes&apos; diameter must be greater than zero</source>
+        <translation>螺钉孔直径必须大于零</translation>
     </message>
     <message>
         <source>the screw&apos;s hole goes into another plate than the slot&apos;s</source>
@@ -131112,6 +134161,10 @@ let gained = rho * (speeds - j * over);
         <translation>路径 %1 是另一个零部件的实体</translation>
     </message>
     <message>
+        <source>the spinner&apos;s length must be greater than zero</source>
+        <translation>桨毂罩长度必须大于零</translation>
+    </message>
+    <message>
         <source>the spline (%1 mm) is thicker than the end face (%2 mm)</source>
         <translation>嵌片厚 %1 mm，大于端面的厚度 (%2 mm)</translation>
     </message>
@@ -131326,6 +134379,26 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the statistical outliers&apos; spread must be greater than zero, got %1</source>
         <translation>统计离群点筛选的离散度阈值必须大于零，实际为 %1</translation>
+    </message>
+    <message>
+        <source>the stator could not be joined with the duct: change its angles or its number of blades</source>
+        <translation>无法将静子与涵道合并：请更改其角度或叶片数</translation>
+    </message>
+    <message>
+        <source>the stator&apos;s angle to the shaft must be above -18 and below 90 degrees</source>
+        <translation>静子与轴的夹角必须大于 -18 度且小于 90 度</translation>
+    </message>
+    <message>
+        <source>the stator&apos;s blades cannot be made: change their number, chord, thickness or angles, or the motor housing</source>
+        <translation>无法生成静子叶片：请更改其数量、弦长、厚度或角度，或更改电机壳体</translation>
+    </message>
+    <message>
+        <source>the stator&apos;s chord must be greater than zero</source>
+        <translation>静子弦长必须大于零</translation>
+    </message>
+    <message>
+        <source>the stator&apos;s thickness must be greater than zero</source>
+        <translation>静子厚度必须大于零</translation>
     </message>
     <message>
         <source>the step is gone from the explode view %1: the view shows the design assembled</source>
@@ -131564,6 +134637,26 @@ let gained = rho * (speeds - j * over);
         <translation>结构分析模型未导入</translation>
     </message>
     <message>
+        <source>the struts are too wide for the motor mount or lean too far: use a larger mount or narrower struts</source>
+        <translation>支撑筋对电机安装座来说太宽或倾斜过大：请使用更大的安装座或更窄的支撑筋</translation>
+    </message>
+    <message>
+        <source>the struts could not be joined with the frame: change their count, width or lean</source>
+        <translation>无法将支撑筋与框架合并：请更改其数量、宽度或倾斜</translation>
+    </message>
+    <message>
+        <source>the struts do not hold the motor mount: change their width or lean</source>
+        <translation>支撑筋未能固定电机安装座：请更改其宽度或倾斜</translation>
+    </message>
+    <message>
+        <source>the struts lean by %1 degrees at most, either way</source>
+        <translation>支撑筋向任一侧最多倾斜 %1 度</translation>
+    </message>
+    <message>
+        <source>the struts&apos; width must be greater than zero</source>
+        <translation>支撑筋宽度必须大于零</translation>
+    </message>
+    <message>
         <source>the study</source>
         <translation>算例</translation>
     </message>
@@ -131578,6 +134671,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the study has no body to cool</source>
         <translation>该算例没有要冷却的实体</translation>
+    </message>
+    <message>
+        <source>the study has no body with a surface</source>
+        <translation>算例中没有带表面的实体</translation>
     </message>
     <message>
         <source>the study has no fixed temperature, convection or radiation</source>
@@ -131922,6 +135019,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the table&apos;s walk ends at %1 of %2 bytes, not 4 before the end</source>
         <translation>遍历表格时在总长 %2 字节中的第 %1 字节结束，预期在距末尾 4 字节处结束</translation>
+    </message>
+    <message>
+        <source>the tail cone&apos;s length must be greater than zero: leave it out for a flat end</source>
+        <translation>尾锥长度必须大于零：若要平端请省略</translation>
     </message>
     <message>
         <source>the tangent</source>
@@ -132348,6 +135449,10 @@ let gained = rho * (speeds - j * over);
         <translation>6 系列或 6A 系列翼型的厚度必须在弦长的 1 % 到 30 % 之间：百分之十二请写成 12 % 或 0.12</translation>
     </message>
     <message>
+        <source>the thickness of a curved plate must be greater than zero and at most 40 % of its chord</source>
+        <translation>弧形板的厚度必须大于零且最多为其弦长的 40 %</translation>
+    </message>
+    <message>
         <source>the thickness of an airfoil must be from 0.1 % to less than 100 % of the chord: write 12 % or 0.12 for twelve percent</source>
         <translation>翼型的厚度必须不小于弦长的 0.1 % 且小于 100 %：百分之十二请写成 12 % 或 0.12</translation>
     </message>
@@ -132584,8 +135689,36 @@ let gained = rho * (speeds - j * over);
         <translation>时间样本的时间数据为 %1 类型，预期为双精度数列表</translation>
     </message>
     <message>
+        <source>the tip gap must be greater than zero</source>
+        <translation>叶尖间隙必须大于零</translation>
+    </message>
+    <message>
+        <source>the tip height leaves nothing of the gusset&apos;s long edge</source>
+        <translation>尖角高度使角撑板的长边完全消失</translation>
+    </message>
+    <message>
+        <source>the tip height must be greater than zero</source>
+        <translation>尖角高度必须大于零</translation>
+    </message>
+    <message>
         <source>the tip leaves no blade outside the hub: make it shorter</source>
         <translation>桨尖使轮毂之外没有剩余桨叶：请缩短桨尖</translation>
+    </message>
+    <message>
+        <source>the tip ring could not be joined with the blades: change its width or thickness</source>
+        <translation>无法将叶尖环与叶片合并：请更改其宽度或厚度</translation>
+    </message>
+    <message>
+        <source>the tip ring is too narrow for the blades: make it wider, or the blades flatter or narrower at the tip</source>
+        <translation>叶尖环对叶片来说太窄：请将其加宽，或使叶尖处的叶片更平或更窄</translation>
+    </message>
+    <message>
+        <source>the tip ring&apos;s thickness must be greater than zero</source>
+        <translation>叶尖环厚度必须大于零</translation>
+    </message>
+    <message>
+        <source>the tip ring&apos;s width must be greater than zero</source>
+        <translation>叶尖环宽度必须大于零</translation>
     </message>
     <message>
         <source>the tip&apos;s chord reference must lie on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
@@ -132598,6 +135731,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the tip&apos;s rake angle must be at most 75 degrees either way</source>
         <translation>桨尖的后掠角向任一方向最多为 75 度</translation>
+    </message>
+    <message>
+        <source>the tips reach %1 mm in front of the middle</source>
+        <translation>叶尖伸到中部前方 %1 mm 处</translation>
     </message>
     <message>
         <source>the title block&apos;s SVG images name fonts this computer does not have (%1): the %2 file draws their text in %3</source>
@@ -132916,6 +136053,10 @@ let gained = rho * (speeds - j * over);
         <translation>两个方向平行</translation>
     </message>
     <message>
+        <source>the two edges do not belong to one flat face: select two straight edges of the same flat face</source>
+        <translation>这两条边不属于同一个平面：请选择同一平面的两条直边</translation>
+    </message>
+    <message>
         <source>the two edges no longer cross where it was picked</source>
         <translation>两条边在拾取的位置不再相交</translation>
     </message>
@@ -133128,6 +136269,10 @@ let gained = rho * (speeds - j * over);
         <translation>这些值必须为有限值</translation>
     </message>
     <message>
+        <source>the values of %1 cannot be used: %2</source>
+        <translation>无法使用 %1 的数值：%2</translation>
+    </message>
+    <message>
         <source>the values of %1 cannot be used: the design has no parameter %2 any more</source>
         <translation>无法使用 %1 的值：设计中已没有参数 %2</translation>
     </message>
@@ -133138,6 +136283,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the values saved are the design&apos;s own</source>
         <translation>保存的值是设计自有的值</translation>
+    </message>
+    <message>
+        <source>the vanes in the duct have no size</source>
+        <translation>涵道中的导叶没有尺寸</translation>
     </message>
     <message>
         <source>the vector must be finite and not zero</source>
@@ -133684,6 +136833,14 @@ let gained = rho * (speeds - j * over);
         <translation>蜗轮的齿数必须为整数且至少为 %1，实际为 %2</translation>
     </message>
     <message>
+        <source>the wheel&apos;s outer edge moves at %1 times the speed of sound; the method holds up to %2: lower the rotation speed</source>
+        <translation>叶轮外缘的速度为音速的 %1 倍；该方法适用至 %2 倍：请降低转速</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s outlet width must be greater than zero</source>
+        <translation>叶轮出口宽度必须大于零</translation>
+    </message>
+    <message>
         <source>the whole body, faces or edges</source>
         <translation>整个实体、面或边</translation>
     </message>
@@ -133722,6 +136879,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the wind speed must be from 0 to %1 m/s</source>
         <translation>风速必须介于 0 和 %1 m/s 之间</translation>
+    </message>
+    <message>
+        <source>the wind turbine has no body</source>
+        <translation>风力机没有实体</translation>
+    </message>
+    <message>
+        <source>the wind turbine has no size</source>
+        <translation>风力机没有尺寸</translation>
     </message>
     <message>
         <source>the wind&apos;s speed must be positive</source>
@@ -134000,6 +137165,10 @@ let gained = rho * (speeds - j * over);
         <translation>文件给出 %1，几何图形的测量值为 %2</translation>
     </message>
     <message>
+        <source>the file gives no size for the %1 image: %2 x %3 mm is used</source>
+        <translation>文件未给出 %1 图像的尺寸：使用 %2 x %3 mm</translation>
+    </message>
+    <message>
         <source>the flight was canceled</source>
         <translation>飞行已取消</translation>
     </message>
@@ -134076,6 +137245,10 @@ let gained = rho * (speeds - j * over);
         <translation>翼肋数量必须为两个或更多：两端的翼肋包括在内</translation>
     </message>
     <message>
+        <source>the number of screw holes in the hub</source>
+        <translation>轮毂的螺钉孔数</translation>
+    </message>
+    <message>
         <source>the offsets from the ends leave no room for the ribs</source>
         <translation>两端的偏移没有为翼肋留出空间</translation>
     </message>
@@ -134138,6 +137311,22 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the part of the chord that %1 has must end behind its start</source>
         <translation>%1 所占的弦向部分的终点必须在其起点之后</translation>
+    </message>
+    <message>
+        <source>the part of the curve that the blend&apos;s first end is on can no longer be found: pick the end again</source>
+        <translation>找不到混合曲线第一端所在的曲线段：请重新拾取该端</translation>
+    </message>
+    <message>
+        <source>the part of the curve that the blend&apos;s second end is on can no longer be found: pick the end again</source>
+        <translation>找不到混合曲线第二端所在的曲线段：请重新拾取该端</translation>
+    </message>
+    <message>
+        <source>the part of the curve that the curve&apos;s end meets can no longer be found: pick it again</source>
+        <translation>找不到曲线终点所接的曲线段：请重新拾取</translation>
+    </message>
+    <message>
+        <source>the part of the curve that the curve&apos;s start meets can no longer be found: pick it again</source>
+        <translation>找不到曲线起点所接的曲线段：请重新拾取</translation>
     </message>
     <message>
         <source>the part&apos;s mitered end has no length to follow</source>
@@ -134230,6 +137419,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the spacing of %1 must be greater than zero</source>
         <translation>%1 的间距必须大于零</translation>
+    </message>
+    <message>
+        <source>the span of %1 turns back on itself, so its strips cannot be laid on the bodies</source>
+        <translation>%1 的展向自身折返，无法将其条带布置到实体上</translation>
     </message>
     <message>
         <source>the span of the panel “%1” is zero or too short to model</source>
@@ -134540,6 +137733,10 @@ let gained = rho * (speeds - j * over);
         <translation>有两个名为 %1 的镜头</translation>
     </message>
     <message>
+        <source>there is a folder of this name already</source>
+        <translation>已有同名文件夹</translation>
+    </message>
+    <message>
         <source>there is more after its top list</source>
         <translation>其顶层列表之后还有内容</translation>
     </message>
@@ -134574,6 +137771,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>there is no LICENSE file with the license&apos;s text or a note of it</source>
         <translation>缺少包含许可证文本或其说明的 LICENSE 文件</translation>
+    </message>
+    <message>
+        <source>there is no Named Place %1</source>
+        <translation>没有命名位置 %1</translation>
     </message>
     <message>
         <source>there is no analysis %1</source>
@@ -134732,6 +137933,10 @@ let gained = rho * (speeds - j * over);
         <translation>不存在自定义属性类型 %1</translation>
     </message>
     <message>
+        <source>there is no page %1</source>
+        <translation>没有页面 %1</translation>
+    </message>
+    <message>
         <source>there is no parameter %1</source>
         <translation>不存在参数 %1</translation>
     </message>
@@ -134814,6 +138019,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>there is no view of that name</source>
         <translation>没有该名称的视图</translation>
+    </message>
+    <message>
+        <source>there is no wind: the wind speed is not set</source>
+        <translation>没有风：未设置风速</translation>
+    </message>
+    <message>
+        <source>there is no wind: the wind speed must be above 0</source>
+        <translation>没有风：风速必须大于 0</translation>
     </message>
     <message>
         <source>there is not enough memory to write the 3MF file of %1; choose a coarser refinement or export fewer bodies</source>
@@ -134938,6 +138151,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>this design</source>
         <translation>此设计</translation>
+    </message>
+    <message>
+        <source>this design has no such milestone any more</source>
+        <translation>此设计已没有该里程碑</translation>
     </message>
     <message>
         <source>this design is edited in place in %1 already; finish there first</source>
@@ -135724,6 +138941,14 @@ let gained = rho * (speeds - j * over);
         <translation>撤销深度 %1 超过最后一步 (%2)</translation>
     </message>
     <message>
+        <source>uneven spacing</source>
+        <translation>不等间距</translation>
+    </message>
+    <message>
+        <source>uneven spacing needs %1 blades or more: fewer cannot be balanced</source>
+        <translation>不等间距至少需要 %1 个叶片：更少则无法平衡</translation>
+    </message>
+    <message>
         <source>unexpected character “%1”</source>
         <translation>意外字符“%1”</translation>
     </message>
@@ -135814,6 +139039,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>unknown B-rep format “%1” (expected &quot;occt&quot;)</source>
         <translation>无法识别 B-rep 格式“%1”（应为 &quot;occt&quot;）</translation>
+    </message>
+    <message>
+        <source>unknown DWG version “%1” (expected r2000, r2004, r2007, r2010, r2013 or r2018)</source>
+        <translation>未知的 DWG 版本“%1”（应为 r2000、r2004、r2007、r2010、r2013 或 r2018）</translation>
     </message>
     <message>
         <source>unknown DXF version “%1” (expected r2000 or r12)</source>
@@ -136140,6 +139369,14 @@ let gained = rho * (speeds - j * over);
         <translation>不支持的 ZIP 特性：%1</translation>
     </message>
     <message>
+        <source>unsupported: tapers, end scales and guide rails round a whole closed path</source>
+        <translation>不支持：绕整条闭合路径的锥度、末端缩放和导轨</translation>
+    </message>
+    <message>
+        <source>unsupported: twists, tapers, end scales and guide rails round a whole closed path</source>
+        <translation>不支持：绕整条闭合路径的扭转、锥度、末端缩放和导轨</translation>
+    </message>
+    <message>
         <source>untrim takes the holes away, the outer boundary out, or both</source>
         <translation>untrim 可移除孔洞、外边界，或同时移除两者</translation>
     </message>
@@ -136150,6 +139387,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>up to %1 shapes is not translated</source>
         <translation>未转换终止于 %1 个形状的设置</translation>
+    </message>
+    <message>
+        <source>up to about </source>
+        <translation>最高约 </translation>
     </message>
     <message>
         <source>up to date</source>
@@ -136524,6 +139765,10 @@ let gained = rho * (speeds - j * over);
         <translation>无折弯相接的板材壁在一处被“角间隙”分开，每个壁在该处被切断，旁边的折弯止于切缝允许的位置</translation>
     </message>
     <message>
+        <source>walls on the exact faces</source>
+        <translation>精确面上的壁</translation>
+    </message>
+    <message>
         <source>warning: %1 links %2 (component %3), outside the project: other copies of the project do not have it</source>
         <translation>警告：%1 链接到项目外部的 %2（零部件 %3），其他项目副本不包含该文件</translation>
     </message>
@@ -136816,6 +140061,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>your organization keeps reports private</source>
         <translation>您的组织将报告设为私有</translation>
+    </message>
+    <message>
+        <source>your storage has no room for its 3D view</source>
+        <translation>您的存储空间不足以存放其 3D 视图</translation>
     </message>
     <message>
         <source>zebra analysis</source>
@@ -138209,6 +141458,1184 @@ let gained = rho * (speeds - j * over);
         <source>this kind of annotation takes %n picks</source>
         <translation>
             <numerusform>此类注解需要 %n 个拾取项</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 has no results along a path</source>
+        <translation>%1 没有沿路径的结果</translation>
+    </message>
+    <message>
+        <source>Contact Only</source>
+        <translation>仅接触</translation>
+    </message>
+    <message>
+        <source>%1: %2 links %3 in turn, so neither is updated from the other; it keeps the bodies saved with the project</source>
+        <translation>%1：%2 又链接了 %3，因此两者都不会根据对方更新；保留随项目保存的实体</translation>
+    </message>
+    <message>
+        <source>%1: a design linked in %2 could not be read, so it keeps the bodies saved with the project</source>
+        <translation>%1：无法读取 %2 中链接的一个设计，因此保留随项目保存的实体</translation>
+    </message>
+    <message>
+        <source>cuts of several bodies at once</source>
+        <translation>同时切割多个实体</translation>
+    </message>
+    <message>
+        <source>in %1, the linked designs could not be updated (%2); it is taken as it was saved</source>
+        <translation>在 %1 中，无法更新链接的设计（%2）；按保存时的状态使用该文件</translation>
+    </message>
+    <message>
+        <source>modified from %1</source>
+        <translation>由 %1 修改而来</translation>
+    </message>
+    <message>
+        <source>%1 is %2 mm long; the pipe&apos;s mitered corners need at least %3 mm there; make Section Size smaller than %4 mm</source>
+        <translation>%1 的长度为 %2 mm；管件的斜接拐角在此处至少需要 %3 mm；请将截面尺寸减小至 %4 mm 以下</translation>
+    </message>
+    <message>
+        <source>; make Section Size smaller</source>
+        <translation>；请减小截面尺寸</translation>
+    </message>
+    <message>
+        <source>the path bends with radius %1 mm at %2; the pipe needs at least %3 mm; make Section Size smaller than %4 mm</source>
+        <translation>路径在 %2 处的折弯半径为 %1 mm，管件至少需要 %3 mm；请将截面尺寸减小至 %4 mm 以下</translation>
+    </message>
+    <message>
+        <source>measuring ahead</source>
+        <translation>提前测量</translation>
+    </message>
+    <message>
+        <source>the curves do not make one chain with those that Chain Selection adds to them: turn it off to take the picked curves alone</source>
+        <translation>这些曲线与“链选”添加的曲线不能构成一条链：请将其关闭，以仅使用拾取的曲线</translation>
+    </message>
+    <message>
+        <source>the end setback must be zero or more, got %1</source>
+        <translation>终止后退量必须大于或等于零，实际为 %1</translation>
+    </message>
+    <message>
+        <source>the page has several links %1: say with line and column which one a target is for</source>
+        <translation>页面有多个链接 %1：请用行和列说明目标属于哪一个</translation>
+    </message>
+    <message>
+        <source>the setbacks take away the whole winding: make them smaller, so that a part of it stays between them</source>
+        <translation>后退量去掉了整个缠绕部分：请减小后退量，使中间保留一部分</translation>
+    </message>
+    <message>
+        <source>the start setback must be zero or more, got %1</source>
+        <translation>起始后退量必须大于或等于零，实际为 %1</translation>
+    </message>
+    <message>
+        <source>{&quot;joined&quot;: [...]} is taken as a sweep&apos;s `path` only</source>
+        <translation>{&quot;joined&quot;: [...]} 只能用作扫掠的 `path`</translation>
+    </message>
+    <message>
+        <source>curves of several sources are one path for a Sweep&apos;s Path only: join them with Composite Curve, then pick that one curve</source>
+        <translation>来自多个源的曲线仅对扫掠的“路径”算作一条路径：请用“复合曲线”将它们连接，再拾取该曲线</translation>
+    </message>
+    <message>
+        <source>a spiral does not rise along its axis: give its setbacks as an angle, an arc length or a ratio</source>
+        <translation>平面螺旋不沿其轴上升：请以角度、弧长或比例给出后退量</translation>
+    </message>
+    <message>
+        <source>The bodies&apos; surfaces are under the stock&apos;s top: the tool goes down to each stroke through what stands over it at the Plunge Feedrate. Clear that first, or tick Skip Strokes in Air to go by what earlier operations left.</source>
+        <translation>实体的表面低于毛坯顶面：刀具以下刀进给穿过其上方的材料，下到每条刀痕。请先清除这些材料，或勾选“跳过空切刀痕”，以按先前工序留下的材料处理。</translation>
+    </message>
+    <message>
+        <source>%1 images are left out.</source>
+        <translation>已省略 %1 个图像。</translation>
+    </message>
+    <message>
+        <source>%1 of the trace&apos;s lines are too short for the fades: %2.</source>
+        <translation>描摹中有 %1 条线过短，无法渐变：%2。</translation>
+    </message>
+    <message>
+        <source>%1 of the trace&apos;s lines lie at its Top or over it and are not cut.</source>
+        <translation>描摹中有 %1 条线位于其“顶面”或更高处，不切削。</translation>
+    </message>
+    <message>
+        <source>%1 shadings and patterns are left out.</source>
+        <translation>已省略 %1 个底纹和图案。</translation>
+    </message>
+    <message>
+        <source>%1 texts are left out: cut by a clip, or in a font MitCad cannot read.</source>
+        <translation>已省略 %1 个文字：被裁剪截断，或其字体 MitCad 无法读取。</translation>
+    </message>
+    <message>
+        <source>%1 texts stay as outlines: cut by a clip, or the letters are not named in the file.</source>
+        <translation>%1 个文字保留为轮廓：被裁剪截断，或文件中未标明其字母。</translation>
+    </message>
+    <message>
+        <source>%1: the tapping waits at the bottom, and the post&apos;s first tapping line has no {dwell}: add it (P{dwell}), or set the operation&apos;s dwell to 0.</source>
+        <translation>%1：攻丝在孔底等待，而后处理器的第一行攻丝代码中没有 {dwell}：请将其加入 (P{dwell})，或将工序的“停留时间”设为 0。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n closed lines of the trace have no ends to fade: they are cut at their full depth.</source>
+        <translation>
+            <numerusform>描摹中有 %n 条闭合线没有可渐变的端点：按全深切削。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n images are left out.</source>
+        <translation>
+            <numerusform>已省略 %n 个图像。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n of the trace&apos;s lines are too short for the fades: %1.</source>
+        <translation>
+            <numerusform>描摹中有 %n 条线过短，无法渐变：%1。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n of the trace&apos;s lines lie at its Top or over it and are not cut.</source>
+        <translation>
+            <numerusform>描摹中有 %n 条线位于其“顶面”或更高处，不切削。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n shadings and patterns are left out.</source>
+        <translation>
+            <numerusform>已省略 %n 个底纹和图案。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n texts are left out: cut by a clip, or in a font MitCad cannot read.</source>
+        <translation>
+            <numerusform>已省略 %n 个文字：被裁剪截断，或其字体 MitCad 无法读取。</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n texts stay as outlines: cut by a clip, or the letters are not named in the file.</source>
+        <translation>
+            <numerusform>%n 个文字保留为轮廓：被裁剪截断，或文件中未标明其字母。</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 image is left out.</source>
+        <translation>已省略 1 个图像。</translation>
+    </message>
+    <message>
+        <source>1 of the trace&apos;s lines is too short for the fades: %1.</source>
+        <translation>描摹中有 1 条线过短，无法渐变：%1。</translation>
+    </message>
+    <message>
+        <source>1 of the trace&apos;s lines lies at its Top or over it and is not cut.</source>
+        <translation>描摹中有 1 条线位于其“顶面”或更高处，不切削。</translation>
+    </message>
+    <message>
+        <source>1 shading or pattern is left out.</source>
+        <translation>已省略 1 个底纹或图案。</translation>
+    </message>
+    <message>
+        <source>1 text is left out: cut by a clip, or in a font MitCad cannot read.</source>
+        <translation>已省略 1 个文字：被裁剪截断，或其字体 MitCad 无法读取。</translation>
+    </message>
+    <message>
+        <source>1 text stays as outlines: cut by a clip, or the letters are not named in the file.</source>
+        <translation>1 个文字保留为轮廓：被裁剪截断，或文件中未标明其字母。</translation>
+    </message>
+    <message>
+        <source>A line of the post&apos;s %1 joins {dwell} to another value or code: write it as a word of its own (P{dwell}), which is left out where the tapping does not wait.</source>
+        <translation>后处理器的 %1 中有一行将 {dwell} 与其他值或代码连在一起：请将其写成单独的字 (P{dwell})，攻丝不等待时该字会被省略。</translation>
+    </message>
+    <message>
+        <source>Connection “%1”: “%2” is not in the project. Upload it.</source>
+        <translation>连接“%1”：“%2”不在项目中。请将其上传。</translation>
+    </message>
+    <message>
+        <source>One edge of the blades is round and the other cut off square. The round one is taken as the front one: check which way the fan turns.</source>
+        <translation>叶片的一条边缘为圆形，另一条被平直切断。将圆形的一条视为前缘：请检查风扇的旋转方向。</translation>
+    </message>
+    <message>
+        <source>One edge of the blades is round and the other cut off square. The round one is taken as the front one: check which way the propeller turns.</source>
+        <translation>桨叶的一条边缘为圆形，另一条被平直切断。将圆形的一条视为前缘：请检查螺旋桨的旋转方向。</translation>
+    </message>
+    <message>
+        <source>One edge of the blades is round and the other cut off square. The round one is taken as the front one: check which way the wind turbine turns.</source>
+        <translation>叶片的一条边缘为圆形，另一条被平直切断。将圆形的一条视为前缘：请检查风力机的旋转方向。</translation>
+    </message>
+    <message>
+        <source>vertices before a merge</source>
+        <translation>合并前的顶点</translation>
+    </message>
+    <message>
+        <source>%1 has no triangles to import</source>
+        <translation>%1 没有可导入的三角形</translation>
+    </message>
+    <message>
+        <source>%1 is no mesh file (.stl, .obj or .3mf)</source>
+        <translation>%1 不是网格文件（.stl、.obj 或 .3mf）</translation>
+    </message>
+    <message>
+        <source>The weld removed %1 of the mesh&apos;s %2 triangles, which changed its shape. The mesh is %3 mm across: check the unit it was inserted with, or reduce Weld Tolerance</source>
+        <translation>合并操作移除了网格 %2 个三角形中的 %1 个，改变了网格的形状。网格的总体尺寸为 %3 mm：请检查插入时所用的单位，或减小“合并容差”</translation>
+    </message>
+    <message>
+        <source>The weld removed 1 of the mesh&apos;s %1 triangles, which changed its shape. The mesh is %2 mm across: check the unit it was inserted with, or reduce Weld Tolerance</source>
+        <translation>合并操作移除了网格 %1 个三角形中的 1 个，改变了网格的形状。网格的总体尺寸为 %2 mm：请检查插入时所用的单位，或减小“合并容差”</translation>
+    </message>
+    <message>
+        <source>a body is not a mesh body</source>
+        <translation>实体不是网格实体</translation>
+    </message>
+    <message>
+        <source>body %1 is not a mesh body</source>
+        <translation>实体 %1 不是网格实体</translation>
+    </message>
+    <message numerus="yes">
+        <source>The weld removed %n of the mesh&apos;s %1 triangles, which changed its shape. The mesh is %2 mm across: check the unit it was inserted with, or reduce Weld Tolerance</source>
+        <translation>
+            <numerusform>合并操作移除了网格 %1 个三角形中的 %n 个，改变了网格的形状。网格的总体尺寸为 %2 mm：请检查插入时所用的单位，或减小“合并容差”</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source> (%1 s of the wall clock)</source>
+        <translation> （实际耗时 %1 s）</translation>
+    </message>
+    <message>
+        <source> after an earlier change joined the pieces of its face</source>
+        <translation> 在较早的更改合并其面的各部分之后</translation>
+    </message>
+    <message>
+        <source>&quot;whole_body&quot; is true or left out</source>
+        <translation>&quot;whole_body&quot; 只能为 true 或省略</translation>
+    </message>
+    <message>
+        <source>%1 edges found again after an earlier change joined the pieces of their faces. MitCad used the edges it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>较早的更改合并其面的各部分后，重新找到了 %1 条边。MitCad 使用了在其位置找到的边；特征右键菜单中的“自动修复”会将它们写入特征并清除此警告</translation>
+    </message>
+    <message>
+        <source>%1 follows from %2: the one cannot be trimmed to the other (a cycle)</source>
+        <translation>%1 取决于 %2：无法将前者修剪到后者（循环依赖）</translation>
+    </message>
+    <message>
+        <source>%1 has no axis to measure</source>
+        <translation>%1 没有可供测量的轴</translation>
+    </message>
+    <message>
+        <source>%1 has no folder %2 among its %3</source>
+        <translation>%1 的 %3 中没有文件夹 %2</translation>
+    </message>
+    <message>
+        <source>%1 has no length to change</source>
+        <translation>%1 没有可更改的长度</translation>
+    </message>
+    <message>
+        <source>%1 has no section to cut</source>
+        <translation>%1 没有可切割的截面</translation>
+    </message>
+    <message>
+        <source>%1 has no stress and strain of an element to read with this quantity</source>
+        <translation>%1 没有可按此物理量读取的单元应力和应变</translation>
+    </message>
+    <message>
+        <source>%1 has nothing unaveraged of this quantity: only the stresses and strains of its solid bodies are kept for each element</source>
+        <translation>%1 没有此物理量的未平均值：每个单元只保留其实心实体的应力和应变</translation>
+    </message>
+    <message>
+        <source>%1 is a body&apos;s outline, which a 3D sketch does not keep linked (it keeps edges, vertices and sketch entities one by one)</source>
+        <translation>%1 是实体的外轮廓，3D 草图无法与其保持链接（只能与单条边、单个顶点和单个草图图元保持链接）</translation>
+    </message>
+    <message>
+        <source>%1 is a copy that %2 makes; suppress the copy in the pattern, or release it from the pattern first</source>
+        <translation>%1 是由 %2 生成的副本；请在阵列中抑制该副本，或先将其从阵列中释放</translation>
+    </message>
+    <message>
+        <source>%1 is a cut sheet: its components are nested, not aligned</source>
+        <translation>%1 是下料图：其零部件采用排样，不进行对齐</translation>
+    </message>
+    <message>
+        <source>%1 is a member of a timber frame, which is laid out as a whole</source>
+        <translation>%1 是木框架的构件，木框架作为整体布置</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: only a profile&apos;s end is trimmed</source>
+        <translation>%1 不是定长切割的型材：只能修剪型材的端部</translation>
+    </message>
+    <message>
+        <source>%1 is not a Convert Mesh feature</source>
+        <translation>%1 不是“转换网格”特征</translation>
+    </message>
+    <message>
+        <source>%1 is not placed in the design at this point of the timeline</source>
+        <translation>%1 在时间轴的此位置未放置在设计中</translation>
+    </message>
+    <message>
+        <source>%1 is not placed with an end: its length cannot be changed at one</source>
+        <translation>%1 不是以端部放置的：无法在某一端更改其长度</translation>
+    </message>
+    <message>
+        <source>%1 is one of a spaced set, whose members are all alike</source>
+        <translation>%1 属于一组等距构件，组内构件完全相同</translation>
+    </message>
+    <message>
+        <source>%1 is placed %2 times: %3; give one of these paths</source>
+        <translation>%1 放置了 %2 次：%3；请给出其中一条路径</translation>
+    </message>
+    <message>
+        <source>%1 is placed by its End %2: trim its End %3, the other one stays where it is</source>
+        <translation>%1 以其端部 %2 放置：请修剪其端部 %3，另一端保持不动</translation>
+    </message>
+    <message>
+        <source>%1 is placed on End %2 of %3 and would move with it</source>
+        <translation>%1 放置在 %3 的端部 %2 上，会随之移动</translation>
+    </message>
+    <message>
+        <source>%1 is placed several times: trimming it would cut every one of them</source>
+        <translation>%1 放置了多次：修剪会切割其每一处放置</translation>
+    </message>
+    <message>
+        <source>%1 is removed already</source>
+        <translation>%1 已被移除</translation>
+    </message>
+    <message>
+        <source>%1 is removed at this point of the timeline; move the marker to before the Remove Component step to work in it</source>
+        <translation>%1 在时间轴的此位置已被移除；要在其中工作，请将标记移到“移除零部件”步骤之前</translation>
+    </message>
+    <message>
+        <source>%1 is the design itself; it cannot be removed</source>
+        <translation>%1 就是设计本身，无法移除</translation>
+    </message>
+    <message>
+        <source>%1 is tilted on its slot, which cuts its ends: set its tilt to 0 first</source>
+        <translation>%1 在其槽口上倾斜，端部因此被斜切：请先将其“倾斜”设为 0</translation>
+    </message>
+    <message>
+        <source>%1 parameter table %2 of %3</source>
+        <translation>%1：%3 的参数表 %2</translation>
+    </message>
+    <message>
+        <source>%1 stands on %2, measured from its End A, and would move with it: trim End B, or flip %3 first</source>
+        <translation>%1 以 %2 的端部 A 为测量起点立在其上，会随之移动：请修剪端部 B，或先翻转 %3</translation>
+    </message>
+    <message>
+        <source>%1 takes the manual mass properties of %2</source>
+        <translation>%1 采用 %2 的手动质量属性</translation>
+    </message>
+    <message>
+        <source>%1 vertices found again after an earlier change joined the pieces of their faces. MitCad used the vertices it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>较早的更改合并其面的各部分后，重新找到了 %1 个顶点。MitCad 使用了在其位置找到的顶点；特征右键菜单中的“自动修复”会将它们写入特征并清除此警告</translation>
+    </message>
+    <message>
+        <source>%1 was not trimmed</source>
+        <translation>%1 未被修剪</translation>
+    </message>
+    <message>
+        <source>%1 was placed along its line in %2: activate it first</source>
+        <translation>%1 是沿直线放置在 %2 中的：请先激活该零部件</translation>
+    </message>
+    <message>
+        <source>%1 would be lost</source>
+        <translation>%1 将会丢失</translation>
+    </message>
+    <message>
+        <source>%1 would change with the profiles that are trimmed: pick it too, or trim them apart</source>
+        <translation>%1 会随被修剪的型材一起改变：请将其一并拾取，或分开修剪</translation>
+    </message>
+    <message>
+        <source>%1&apos;s joint does not say how it stands: trim a profile placed on a side, an end, a plane or a line</source>
+        <translation>%1 的联接未说明其放置方式：请修剪放置在侧面、端部、平面或直线上的型材</translation>
+    </message>
+    <message>
+        <source>%1&apos;s length is gone</source>
+        <translation>%1 的长度已不存在</translation>
+    </message>
+    <message>
+        <source>%1&apos;s line is gone</source>
+        <translation>%1 的直线已不存在</translation>
+    </message>
+    <message>
+        <source>%1: the face has no direction</source>
+        <translation>%1：该面没有方向</translation>
+    </message>
+    <message>
+        <source>, its thread at work for %1 s</source>
+        <translation>，其线程工作了 %1 s</translation>
+    </message>
+    <message>
+        <source>Add parameter table %1 to %2</source>
+        <translation>向 %2 添加参数表 %1</translation>
+    </message>
+    <message>
+        <source>Align %1 items in %2 on %3</source>
+        <translation>在 %3 上将 %1 个对象对齐为 %2</translation>
+    </message>
+    <message>
+        <source>Aluminum - Bead Blasted</source>
+        <translation>铝 - 喷珠</translation>
+    </message>
+    <message>
+        <source>Aluminum - Engine Turned</source>
+        <translation>铝 - 鱼鳞纹</translation>
+    </message>
+    <message>
+        <source>Apply template format to Parameter Table %1 of %2</source>
+        <translation>将模板格式应用于 %2 的参数表 %1</translation>
+    </message>
+    <message>
+        <source>Brass - Bead Blasted</source>
+        <translation>黄铜 - 喷珠</translation>
+    </message>
+    <message>
+        <source>Brass - Engine Turned</source>
+        <translation>黄铜 - 鱼鳞纹</translation>
+    </message>
+    <message>
+        <source>Change Tolerance in %1</source>
+        <translation>更改 %1 中的公差</translation>
+    </message>
+    <message>
+        <source>Copper - Bead Blasted</source>
+        <translation>铜 - 喷珠</translation>
+    </message>
+    <message>
+        <source>Copper - Engine Turned</source>
+        <translation>铜 - 鱼鳞纹</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 does not come to the face: nothing was changed</source>
+        <translation>%2 的端部 %1 够不到该面：未作任何更改</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 follows the face it is trimmed to, which features of its own would not: give the end a cut of its own with Ends first</source>
+        <translation>%2 的端部 %1 跟随其修剪到的面，而它自己的特征不会跟随：请先用“端部”为该端指定单独的切割</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has an end cap: remove it before trimming</source>
+        <translation>%2 的端部 %1 已有端盖：修剪前请先移除</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is cut or joined, its other end trimmed to a face: make End %3 square before flipping it</source>
+        <translation>%2 的端部 %1 已被切割或连接，其另一端已修剪到面：翻转前请先将端部 %3 改为直切</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is trimmed to a face, which may cut it at an angle: an end cap goes on a square end (square it with Ends first)</source>
+        <translation>%2 的端部 %1 已修剪到面，切口可能带有角度：端盖只能装在直切端（请先用“端部”将其改为直切）</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 would not stay where it is: nothing was changed</source>
+        <translation>%2 的端部 %1 无法保持在原处：未作任何更改</translation>
+    </message>
+    <message>
+        <source>End %1: the section passes the cut&apos;s long point</source>
+        <translation>端部 %1：截面超出了切口的最长点</translation>
+    </message>
+    <message>
+        <source>Fit when a sketch is created</source>
+        <translation>创建草图时适配视图</translation>
+    </message>
+    <message>
+        <source>Found %1 regions of the mesh; planes: %2, cylinders: %3, cones: %4, spheres: %5, tori: %6, free-form: %7</source>
+        <translation>找到的网格区域：%1；平面：%2，圆柱：%3，圆锥：%4，球体：%5，圆环体：%6，自由曲面：%7</translation>
+    </message>
+    <message>
+        <source>Found 1 region of the mesh; planes: %1, cylinders: %2, cones: %3, spheres: %4, tori: %5, free-form: %6</source>
+        <translation>找到网格的 1 个区域；平面：%1，圆柱：%2，圆锥：%3，球体：%4，圆环体：%5，自由曲面：%6</translation>
+    </message>
+    <message>
+        <source>Gap must be zero or more: an end stops at the face or short of it</source>
+        <translation>间隙必须大于或等于零：端部止于该面或在其之前</translation>
+    </message>
+    <message>
+        <source>MemoryGuard: went_on=%1, %2, failed_allocations=%3 in other work, at=%4 of %5</source>
+        <translation>MemoryGuard: went_on=%1, %2, failed_allocations=%3（其他工作中）, at=%4，共 %5</translation>
+    </message>
+    <message>
+        <source>Move %1 items of %2</source>
+        <translation>移动 %2 中的 %1 个对象</translation>
+    </message>
+    <message>
+        <source>Name of a new design</source>
+        <translation>新设计的名称</translation>
+    </message>
+    <message>
+        <source>No round surface of the mesh was recognized within the limits, so the solid keeps the mesh&apos;s own facets. The reconstruction quality report says why for each area</source>
+        <translation>在限定范围内未识别出网格的任何回转面，因此实心体保留网格本身的小平面。重建质量报告说明了每个区域的原因</translation>
+    </message>
+    <message>
+        <source>Recognized %1 surfaces; planes: %2, cylinders: %3, cones: %4, spheres: %5, tori: %6, areas left as facets: %7; largest distance from the mesh: %8 mm</source>
+        <translation>识别出的曲面：%1；平面：%2，圆柱：%3，圆锥：%4，球体：%5，圆环体：%6，保留为小平面的区域：%7；与网格的最大距离：%8 mm</translation>
+    </message>
+    <message>
+        <source>Recognized 1 surface; planes: %1, cylinders: %2, cones: %3, spheres: %4, tori: %5, areas left as facets: %6; largest distance from the mesh: %7 mm</source>
+        <translation>识别出 1 个曲面；平面：%1，圆柱：%2，圆锥：%3，球体：%4，圆环体：%5，保留为小平面的区域：%6；与网格的最大距离：%7 mm</translation>
+    </message>
+    <message>
+        <source>Remove alignment on %1</source>
+        <translation>移除 %1 上的对齐</translation>
+    </message>
+    <message>
+        <source>Rounded a measured diameter of %1 mm to %2 mm</source>
+        <translation>已将测得的直径 %1 mm 取整为 %2 mm</translation>
+    </message>
+    <message>
+        <source>Steel - Bead Blasted</source>
+        <translation>钢 - 喷珠</translation>
+    </message>
+    <message>
+        <source>Steel - Engine Turned</source>
+        <translation>钢 - 鱼鳞纹</translation>
+    </message>
+    <message>
+        <source>Trimmed ends kept anew</source>
+        <translation>已重新保存修剪的端部</translation>
+    </message>
+    <message>
+        <source>a Remove Component step before the cut ended occurrence %1</source>
+        <translation>切割之前的“移除零部件”步骤终止了实例 %1</translation>
+    </message>
+    <message>
+        <source>a body and its face are both selected to thicken</source>
+        <translation>加厚时同时选择了一个实体及其面</translation>
+    </message>
+    <message>
+        <source>a cone&apos;s tip refers to a missing face or vertex</source>
+        <translation>圆锥的锥顶引用了缺失的面或顶点</translation>
+    </message>
+    <message>
+        <source>a convex or concave weld needs its contour height</source>
+        <translation>凸面或凹面焊缝需要指定表面形状高度</translation>
+    </message>
+    <message>
+        <source>a face is only a part of a larger face after an earlier change: pick it again</source>
+        <translation>较早的更改之后，某个面只是一个较大面的一部分：请重新拾取</translation>
+    </message>
+    <message>
+        <source>a face is only a part of a larger face since an earlier join merged them: pick it again</source>
+        <translation>较早的合并将面合为一体后，某个面只是较大面的一部分：请重新拾取</translation>
+    </message>
+    <message>
+        <source>a fillet weld across a root gap has no bevel height and no gap under the part</source>
+        <translation>跨越根部间隙的角焊缝没有坡口高度，零件下方也没有间隙</translation>
+    </message>
+    <message>
+        <source>a fillet weld&apos;s gap under the part needs a penetration</source>
+        <translation>角焊缝在零件下方的间隙需要熔深</translation>
+    </message>
+    <message>
+        <source>a gap depth deeper than the groove needs a root gap or a gap between the parts</source>
+        <translation>间隙深度大于坡口深度时，需要根部间隙或零件之间的间隙</translation>
+    </message>
+    <message>
+        <source>a groove weld on both sides has no gap depth and no gap to leave empty</source>
+        <translation>双面坡口焊缝没有间隙深度，也没有可留空的间隙</translation>
+    </message>
+    <message>
+        <source>a groove weld&apos;s contour is flush or convex</source>
+        <translation>坡口焊缝的表面形状为平齐或凸面</translation>
+    </message>
+    <message>
+        <source>a move is two numbers of millimeters</source>
+        <translation>移动量应为两个以毫米为单位的数值</translation>
+    </message>
+    <message>
+        <source>a nut pocket about a hole that is there takes that hole&apos;s diameter: leave out `diameter_tolerance`</source>
+        <translation>围绕已有孔的螺母槽采用该孔的直径：请省略 `diameter_tolerance`</translation>
+    </message>
+    <message>
+        <source>a parameter table has its place, its rows, its settings, a text height and its colors only</source>
+        <translation>参数表只有位置、行、设置、文字高度和颜色</translation>
+    </message>
+    <message>
+        <source>a parameter table has no tags, origin, levels or grouping</source>
+        <translation>参数表没有标记、原点、层级或分组</translation>
+    </message>
+    <message>
+        <source>a parameter table is on the sheet: give its `sheet`, `at` (its upper left corner), `table` and `parameter_table`, no view, picks, points, pen or text</source>
+        <translation>参数表位于图纸上：请给出其 `sheet`、`at`（左上角）、`table` 和 `parameter_table`，不要给出视图、拾取、点、画笔或文字</translation>
+    </message>
+    <message>
+        <source>a parameter table&apos;s columns are %1, not %2</source>
+        <translation>参数表的列为 %1，而不是 %2</translation>
+    </message>
+    <message>
+        <source>a press-fit hole is not round and has no tolerance on its diameter: leave out `diameter_tolerance` or `press_fit`</source>
+        <translation>过盈配合孔不是圆形，其直径没有公差：请省略 `diameter_tolerance` 或 `press_fit`</translation>
+    </message>
+    <message>
+        <source>a profile is trimmed to a flat face or a plane: pick one</source>
+        <translation>型材只能修剪到平坦的面或平面：请拾取其中一个</translation>
+    </message>
+    <message>
+        <source>a sheet&apos;s scale is &quot;1:2&quot;, &quot;2:1&quot;, an architectural scale such as 3/4&quot; = 1&apos;, a positive number, or &quot;fit&quot; on a sheet without views</source>
+        <translation>图纸比例应为“1:2”、“2:1”、类似 3/4&quot; = 1&apos; 的建筑比例、正数，或在没有视图的图纸上为“fit”</translation>
+    </message>
+    <message>
+        <source>a sheet&apos;s scale is a positive number</source>
+        <translation>图纸比例必须为正数</translation>
+    </message>
+    <message>
+        <source>a surface deviation, a number of segments and the recognition switches are Recognized Solid&apos;s (mode prismatic or hybrid) only</source>
+        <translation>曲面偏差、段数和识别开关仅适用于“识别实心体”（模式 prismatic 或 hybrid）</translation>
+    </message>
+    <message>
+        <source>a tapped hole&apos;s size is its thread&apos;s: leave out `diameter_tolerance` or `thread`</source>
+        <translation>螺纹孔的尺寸由其螺纹决定：请省略 `diameter_tolerance` 或 `thread`</translation>
+    </message>
+    <message>
+        <source>a vertex found again after an earlier change joined the pieces of its face. MitCad used the vertex it found in its place; Auto Fix in the feature&apos;s context menu writes that vertex into the feature and clears this warning</source>
+        <translation>较早的更改合并其面的各部分后，重新找到了一个顶点。MitCad 使用了在其位置找到的顶点；特征右键菜单中的“自动修复”会将该顶点写入特征并清除此警告</translation>
+    </message>
+    <message>
+        <source>a whole body and a face of it are both selected to thicken</source>
+        <translation>加厚时同时选择了整个实体及其面</translation>
+    </message>
+    <message>
+        <source>a whole body&apos;s projection is its outline, no section and no part of a curve</source>
+        <translation>整个实体的投影是其外轮廓，不是截面，也不是曲线的一部分</translation>
+    </message>
+    <message>
+        <source>a whole body&apos;s projection names its body</source>
+        <translation>整个实体的投影必须指明其实体</translation>
+    </message>
+    <message>
+        <source>an alignment has two items or more</source>
+        <translation>对齐需要两个或更多对象</translation>
+    </message>
+    <message>
+        <source>an angle is Faceted solid&apos;s (mode faceted) only</source>
+        <translation>角度仅适用于小平面实心体（模式 faceted）</translation>
+    </message>
+    <message>
+        <source>an edge found again after an earlier change joined the pieces of its face. MitCad used the edge it found in its place; Auto Fix in the feature&apos;s context menu writes that edge into the feature and clears this warning</source>
+        <translation>较早的更改合并其面的各部分后，重新找到了一条边。MitCad 使用了在其位置找到的边；特征右键菜单中的“自动修复”会将该边写入特征并清除此警告</translation>
+    </message>
+    <message>
+        <source>an edge is only a part of a longer edge since an earlier join merged its faces: pick it again</source>
+        <translation>较早的合并将其面合为一体后，某条边只是较长边的一部分：请重新拾取</translation>
+    </message>
+    <message>
+        <source>an item is in one column and one row at most</source>
+        <translation>一个对象最多属于一列和一行</translation>
+    </message>
+    <message>
+        <source>triangulations that go on past a cancel</source>
+        <translation>取消后仍继续的三角剖分</translation>
+    </message>
+    <message>
+        <source>trim: %1 is no plane</source>
+        <translation>修剪：%1 不是平面</translation>
+    </message>
+    <message>
+        <source>trim: an end&apos;s cut is measured in parameters of the feature&apos;s own; give their first values as numbers, not “%1”</source>
+        <translation>修剪：端部切割以该特征自身的参数计量；请以数值给出这些参数的初始值，而不是“%1”</translation>
+    </message>
+    <message>
+        <source>trim: the mode is to_face</source>
+        <translation>修剪：模式为 to_face</translation>
+    </message>
+    <message>
+        <source>trim: the section is empty</source>
+        <translation>修剪：截面为空</translation>
+    </message>
+    <message>
+        <source>without their tolerances: %1</source>
+        <translation>未保留公差：%1</translation>
+    </message>
+    <message>
+        <source>pick the profiles to trim or extend</source>
+        <translation>请拾取要修剪或延伸的型材</translation>
+    </message>
+    <message>
+        <source>projection of %1: the body is not there before the sketch</source>
+        <translation>%1 的投影：该实体在草图之前不存在</translation>
+    </message>
+    <message>
+        <source>roundings to set the radius of</source>
+        <translation>要设置半径的圆角</translation>
+    </message>
+    <message>
+        <source>select a flat face, a straight edge or a vertex to measure from and a flat face of the same body to move, or two straight edges of one flat face</source>
+        <translation>请选择作为测量起点的平坦的面、直边或顶点，以及同一实体上要移动的平坦的面；或选择同一平坦的面的两条直边</translation>
+    </message>
+    <message>
+        <source>select two items or more to align</source>
+        <translation>请选择两个或更多要对齐的对象</translation>
+    </message>
+    <message>
+        <source>selections of a surface&apos;s faces</source>
+        <translation>曲面的面选择</translation>
+    </message>
+    <message>
+        <source>shells of the mesh cross each other (parts of the surface pass through one another); Convert Mesh needs shells that lie apart or wholly inside one another</source>
+        <translation>网格的壳相互交叉（曲面的某些部分彼此穿过）；“转换网格”要求各壳彼此分离，或一个完全位于另一个内部</translation>
+    </message>
+    <message>
+        <source>sketch.project needs a source, or a body to project whole</source>
+        <translation>sketch.project 需要一个源，或一个要整体投影的实体</translation>
+    </message>
+    <message>
+        <source>the %1 cannot be moved there and stays where it is</source>
+        <translation>无法将 %1 移到该处，它保持在原位</translation>
+    </message>
+    <message>
+        <source>the %1 faces made of the mesh do not build a closed solid (%2 left out); no geometry was converted</source>
+        <translation>由网格生成的 %1 个面未能构成封闭实心体（有 %2 个面未纳入）；未转换任何几何体</translation>
+    </message>
+    <message>
+        <source>the %1 faces made of the mesh do not build a closed solid (%2 left out; %3); no geometry was converted</source>
+        <translation>由网格生成的 %1 个面未能构成封闭实心体（有 %2 个面未纳入；%3）；未转换任何几何体</translation>
+    </message>
+    <message>
+        <source>the %1 has no place of its own to align</source>
+        <translation>%1 没有可对齐的自身位置</translation>
+    </message>
+    <message>
+        <source>the %1 is held by an offset and was not aligned</source>
+        <translation>%1 由偏移固定，未对齐</translation>
+    </message>
+    <message>
+        <source>the %1 keeps in line with its parent view and was not aligned: align the parent view instead</source>
+        <translation>%1 与其父视图保持对齐，因此未对齐：请改为对齐父视图</translation>
+    </message>
+    <message>
+        <source>the Twist Angle of a sweep must lie between -360000 and 360000 deg</source>
+        <translation>扫掠的“扭转角”必须在 -360000 到 360000 deg 之间</translation>
+    </message>
+    <message>
+        <source>the angle must be a number, got %1</source>
+        <translation>角度必须为数值，实际为 %1</translation>
+    </message>
+    <message>
+        <source>the body has no %1 %2 of its own any more: an earlier join made it one of the %3 parts of %4 %5; pick it again</source>
+        <translation>该实体不再有自己的 %1 %2：较早的合并使其成为 %4 %5 的 %3 个部分之一；请重新拾取</translation>
+    </message>
+    <message>
+        <source>the body has no face %1 of its own, only face %2, which it was a part of; pick it again</source>
+        <translation>该实体没有自己的面 %1，只有包含它的面 %2；请重新拾取</translation>
+    </message>
+    <message>
+        <source>the body has no face of its own, an only face, which it was a part of; pick it again</source>
+        <translation>该实体没有自己的面，只有包含它的面；请重新拾取</translation>
+    </message>
+    <message>
+        <source>the body was not copied</source>
+        <translation>未复制该实体</translation>
+    </message>
+    <message>
+        <source>the component is removed by an earlier step already</source>
+        <translation>该零部件已被较早的步骤移除</translation>
+    </message>
+    <message>
+        <source>the component it removes is not placed at this point of the timeline</source>
+        <translation>要移除的零部件在时间轴的此位置未放置</translation>
+    </message>
+    <message>
+        <source>the component it removes is not placed there any more</source>
+        <translation>要移除的零部件已不再放置于该处</translation>
+    </message>
+    <message>
+        <source>the conversion needs a tolerance</source>
+        <translation>转换需要容差</translation>
+    </message>
+    <message>
+        <source>the cut&apos;s angle would be %1 degrees; it is below %2</source>
+        <translation>切割角度将为 %1 度；必须小于 %2</translation>
+    </message>
+    <message>
+        <source>the design has no parameter %1 to list in the table</source>
+        <translation>设计中没有可在表格中列出的参数 %1</translation>
+    </message>
+    <message>
+        <source>the display of the view that gives the sheet&apos;s scale is locked: unlock it first (Display Locked in its Properties)</source>
+        <translation>决定图纸比例的视图的显示已锁定：请先解锁（在其属性中取消“显示锁定”）</translation>
+    </message>
+    <message>
+        <source>the distance label of an offset is no dimension and has no tolerance</source>
+        <translation>偏移的距离标签不是尺寸，没有公差</translation>
+    </message>
+    <message>
+        <source>the distance to the face must be greater than zero</source>
+        <translation>到该面的距离必须大于零</translation>
+    </message>
+    <message>
+        <source>the exact faceted conversion takes no tolerance: it joins only corners at the same place</source>
+        <translation>精确的小平面转换不接受容差：它只合并位于同一位置的角点</translation>
+    </message>
+    <message>
+        <source>the face cannot be set to this distance: the faces around it do not let it move there</source>
+        <translation>无法将该面设为此距离：其周围的面不允许它移到该处</translation>
+    </message>
+    <message>
+        <source>the face cuts through End %1 of %2, which has to stay as it is</source>
+        <translation>该面切穿了 %2 的端部 %1，而该端必须保持原样</translation>
+    </message>
+    <message>
+        <source>the face has no direction</source>
+        <translation>该面没有方向</translation>
+    </message>
+    <message>
+        <source>the face is not a rounding of one radius between two faces it runs smoothly into: select the rounding of an edge</source>
+        <translation>该面不是在两个与其平滑相接的面之间具有单一半径的圆角：请选择一条边的圆角</translation>
+    </message>
+    <message>
+        <source>the face is on %1 itself: a profile is trimmed to another component&apos;s face</source>
+        <translation>该面位于 %1 自身上：型材只能修剪到其他零部件的面</translation>
+    </message>
+    <message>
+        <source>the face leaves nothing of %1: it is at or behind its other end</source>
+        <translation>该面不会留下 %1 的任何部分：它位于其另一端或更远处</translation>
+    </message>
+    <message>
+        <source>the face leaves nothing of the profile: it is at or behind the profile&apos;s other end</source>
+        <translation>该面不会留下型材的任何部分：它位于型材的另一端或更远处</translation>
+    </message>
+    <message>
+        <source>the face runs along the profile: it gives its end no cut. Pick a face across it</source>
+        <translation>该面沿型材方向延伸，无法切割其端部。请拾取与型材相交的面</translation>
+    </message>
+    <message>
+        <source>the face to move is not flat: select a flat face</source>
+        <translation>要移动的面不平坦：请选择平坦的面</translation>
+    </message>
+    <message>
+        <source>the file could not be imported because the geometry kernel could not get the memory that one step asked for, at %1. The system is not short of memory: the step itself asked for too much. The design is as it was before the import. Send the file with Help › Send Feedback so that this can be repaired</source>
+        <translation>无法导入该文件，因为几何内核未能获得某一步骤所请求的内存，当时内存用量为 %1。系统并不缺少内存：是该步骤本身请求的内存过多。设计仍保持导入前的状态。请通过“帮助 › 发送反馈”发送该文件，以便修复此问题</translation>
+    </message>
+    <message>
+        <source>the geometry kernel made %1 faces of the %2 of the solid; no geometry was converted</source>
+        <translation>几何内核仅生成了实心体 %2 个面中的 %1 个；未转换任何几何体</translation>
+    </message>
+    <message>
+        <source>the item the others are aligned to is one of the items</source>
+        <translation>作为对齐基准的对象是要对齐的对象之一</translation>
+    </message>
+    <message>
+        <source>the items aligned with it stay: %1</source>
+        <translation>与其对齐的对象保持在原位：%1</translation>
+    </message>
+    <message>
+        <source>the items are on more than one sheet: give items of one sheet</source>
+        <translation>这些对象位于多张图纸上：请给出同一张图纸上的对象</translation>
+    </message>
+    <message>
+        <source>the largest surface deviation must be between 0.000001 and 1 mm, got %1</source>
+        <translation>最大曲面偏差必须在 0.000001 到 1 mm 之间，实际为 %1</translation>
+    </message>
+    <message>
+        <source>the length would be %1 mm</source>
+        <translation>长度将为 %1 mm</translation>
+    </message>
+    <message>
+        <source>the mesh cannot be oriented: it is a surface with one side only; Repair Mesh removes the triangles where it turns over onto its other side</source>
+        <translation>无法确定网格的朝向：它是单侧曲面；“修复网格”会移除曲面翻转到另一侧处的三角形</translation>
+    </message>
+    <message>
+        <source>the mesh cannot be oriented; Repair Mesh repairs it</source>
+        <translation>无法确定网格的朝向；可用“修复网格”修复</translation>
+    </message>
+    <message>
+        <source>the mesh has %1 triangles; Convert Mesh takes at most %2</source>
+        <translation>网格有 %1 个三角形；“转换网格”最多接受 %2 个</translation>
+    </message>
+    <message>
+        <source>the mesh needs repair first: a piece of it encloses no volume (a double layer of triangles with nothing inside); Repair Mesh removes such a piece where it is flat</source>
+        <translation>网格需要先修复：其中一个部分未围成体积（中间没有内容的双层三角形）；如果该部分是平坦的，“修复网格”会将其移除</translation>
+    </message>
+    <message>
+        <source>the mesh needs repair first: edges of one triangle only: %1, edges of more than two triangles: %2; this conversion joins only corners at the same place and changes nothing else. Repair Mesh closes gaps and holes, and Faceted Solid joins close corners by its Weld Tolerance</source>
+        <translation>网格需要先修复：仅属于一个三角形的边：%1，属于两个以上三角形的边：%2；此转换只合并位于同一位置的角点，不作其他更改。“修复网格”可封闭间隙和孔洞，“小平面实心体”按其“合并容差”合并相近的角点</translation>
+    </message>
+    <message>
+        <source>the mesh&apos;s shells do not nest inside one another consistently; Convert Mesh needs shells that lie apart or wholly inside one another</source>
+        <translation>网格的壳之间嵌套关系不一致；“转换网格”要求各壳彼此分离，或一个完全位于另一个内部</translation>
+    </message>
+    <message>
+        <source>the mesh&apos;s triangles do not make faces with an area; no geometry was converted</source>
+        <translation>网格的三角形无法构成有面积的面；未转换任何几何体</translation>
+    </message>
+    <message>
+        <source>the mesh_convert_report query needs the feature&apos;s uid</source>
+        <translation>mesh_convert_report 查询需要特征的 uid</translation>
+    </message>
+    <message>
+        <source>the neighboring faces leave no room for a rounding of this radius</source>
+        <translation>相邻的面没有为此半径的圆角留出空间</translation>
+    </message>
+    <message>
+        <source>the operation was stopped because the geometry kernel could not get the memory that one step asked for, at %1. The system is not short of memory: the step itself asked for too much. The document is as it was before the command. Send the design with Help › Send Feedback so that this can be repaired</source>
+        <translation>操作已停止，因为几何内核未能获得某一步骤所请求的内存，当时内存用量为 %1。系统并不缺少内存：是该步骤本身请求的内存过多。文档仍保持执行命令前的状态。请通过“帮助 › 发送反馈”发送该设计，以便修复此问题</translation>
+    </message>
+    <message>
+        <source>the operation was stopped because the geometry kernel could not get the memory that one step asked for, at %1. The system is not short of memory: the step itself asked for too much. The sketch and the document are as they were before the command. Send the design with Help › Send Feedback so that this can be repaired</source>
+        <translation>操作已停止，因为几何内核未能获得某一步骤所请求的内存，当时内存用量为 %1。系统并不缺少内存：是该步骤本身请求的内存过多。草图和文档仍保持执行命令前的状态。请通过“帮助 › 发送反馈”发送该设计，以便修复此问题</translation>
+    </message>
+    <message>
+        <source>the part&apos;s end is trimmed to a face</source>
+        <translation>零件的端部已修剪到面</translation>
+    </message>
+    <message>
+        <source>the point to measure from lies in the plane of the face to move: select a face with a distance to it</source>
+        <translation>作为测量起点的点位于要移动的面所在的平面内：请选择与该点有距离的面</translation>
+    </message>
+    <message>
+        <source>the profile it trims is gone</source>
+        <translation>其修剪的型材已不存在</translation>
+    </message>
+    <message>
+        <source>the profile no longer runs along its line: trim its end again</source>
+        <translation>型材不再沿其直线延伸：请重新修剪其端部</translation>
+    </message>
+    <message>
+        <source>the profile&apos;s section has no size: trim it again</source>
+        <translation>型材的截面没有尺寸：请重新修剪</translation>
+    </message>
+    <message>
+        <source>a projection needs a source or a body</source>
+        <translation>投影需要一个源或一个实体</translation>
+    </message>
+    <message>
+        <source>body %1 and its face %2 are both selected to thicken</source>
+        <translation>加厚时同时选择了实体 %1 及其面 %2</translation>
+    </message>
+    <message>
+        <source>both ends of %1 are picked: one face is at one end of a profile</source>
+        <translation>同时拾取了 %1 的两端：一个面只对应型材的一端</translation>
+    </message>
+    <message>
+        <source>dimensions lost their tolerances: a 3D sketch&apos;s dimensions have none</source>
+        <translation>尺寸失去了公差：3D 草图的尺寸没有公差</translation>
+    </message>
+    <message>
+        <source>face to move</source>
+        <translation>要移动的面</translation>
+    </message>
+    <message>
+        <source>give the dimension a new value or a tolerance</source>
+        <translation>请为尺寸给出新值或公差</translation>
+    </message>
+    <message>
+        <source>give the items, views or annotations</source>
+        <translation>请给出对象，即视图或注解</translation>
+    </message>
+    <message>
+        <source>how the profile is placed has changed: trim its end again</source>
+        <translation>型材的放置方式已更改：请重新修剪其端部</translation>
+    </message>
+    <message>
+        <source>index %1 is out of range: %2 has %3 folders there, so the index is from 0 to %4</source>
+        <translation>索引 %1 超出范围：%2 在该处有 %3 个文件夹，允许的索引范围为 0 至 %4</translation>
+    </message>
+    <message>
+        <source>it removes %1 at another placement of its parent</source>
+        <translation>它移除的是 %1 在其父零部件另一处放置中的实例</translation>
+    </message>
+    <message>
+        <source>its parameter_table format: %1</source>
+        <translation>其 parameter_table 格式：%1</translation>
+    </message>
+    <message>
+        <source>its section has changed since its end was trimmed: trim the end again</source>
+        <translation>修剪端部后其截面已更改：请重新修剪该端部</translation>
+    </message>
+    <message>
+        <source>linked view</source>
+        <translation>链接视图</translation>
+    </message>
+    <message>
+        <source>no Recognized Solid is being previewed</source>
+        <translation>当前没有正在预览的识别实心体</translation>
+    </message>
+    <message>
+        <source>no component selected</source>
+        <translation>未选择零部件</translation>
+    </message>
+    <message>
+        <source>no parameters</source>
+        <translation>没有参数</translation>
+    </message>
+    <message>
+        <source>not read: %1: %2</source>
+        <translation>未读取：%1：%2</translation>
+    </message>
+    <message>
+        <source>only a Bill of Materials, a Hole Table, a Bend Table, an Inspection Table or a Parameter Table has a format a template keeps</source>
+        <translation>只有物料清单、孔表、折弯表、检验表或参数表具有可由模板保存的格式</translation>
+    </message>
+    <message>
+        <source>only a convex groove weld has a cap overlap</source>
+        <translation>只有凸面坡口焊缝有盖面搭接量</translation>
+    </message>
+    <message>
+        <source>only a convex or concave weld has a contour height</source>
+        <translation>只有凸面或凹面焊缝有表面形状高度</translation>
+    </message>
+    <message>
+        <source>only a fillet or groove weld has a contour</source>
+        <translation>只有角焊缝或坡口焊缝有表面形状</translation>
+    </message>
+    <message>
+        <source>only a fillet or groove weld has a gap to fill</source>
+        <translation>只有角焊缝或坡口焊缝有可填充的间隙</translation>
+    </message>
+    <message>
+        <source>only a fillet weld has a bevel height or a gap height</source>
+        <translation>只有角焊缝有坡口高度或间隙高度</translation>
+    </message>
+    <message>
+        <source>only a parameter table takes other rows of the design&apos;s parameters</source>
+        <translation>只有参数表可以采用设计参数的其他行</translation>
+    </message>
+    <message>
+        <source>only an annotation of the type parameter_table lists parameters</source>
+        <translation>只有类型为 parameter_table 的注解才列出参数</translation>
+    </message>
+    <message>
+        <source>only an edge, a face or a vertex of another component&apos;s body, or the whole body, can be projected in a saved position</source>
+        <translation>在已保存的位置中只能投影另一零部件实体的边、面或顶点，或整个实体</translation>
+    </message>
+    <message>
+        <source>opening the design was stopped because the geometry kernel could not get the memory that one step of the design asked for, at %1. The system is not short of memory: the step itself asked for too much, and closing other designs does not help. The open designs are as they were. Send the design with Help › Send Feedback so that this can be repaired</source>
+        <translation>已停止打开设计，因为几何内核未能获得设计中某一步骤所请求的内存，当时内存用量为 %1。系统并不缺少内存：是该步骤本身请求的内存过多，关闭其他设计也无济于事。已打开的设计保持不变。请通过“帮助 › 发送反馈”发送该设计，以便修复此问题</translation>
+    </message>
+    <message>
+        <source>outlines of whole bodies</source>
+        <translation>整个实体的外轮廓</translation>
+    </message>
+    <message>
+        <source>parameter table</source>
+        <translation>参数表</translation>
+    </message>
+    <message>
+        <source>parameter table %1: %2</source>
+        <translation>参数表 %1：%2</translation>
+    </message>
+    <message>
+        <source>the radius of a rounding</source>
+        <translation>圆角的半径</translation>
+    </message>
+    <message>
+        <source>the results have no element %1</source>
+        <translation>结果中没有单元 %1</translation>
+    </message>
+    <message>
+        <source>the results of %1 are others now: ask for the field again</source>
+        <translation>%1 的结果现已改变：请重新请求该场</translation>
+    </message>
+    <message>
+        <source>the round face runs smoothly into the faces along its sides, as a rounding or the end of a slot does, so its radius cannot change about its axis without moving them: set the radius of a rounding with Fillet Radius or in its own feature, a slot in its sketch</source>
+        <translation>该回转面与其两侧的面平滑相接（如圆角或槽口的端部），因此无法在不移动这些面的情况下更改其绕轴的半径：圆角的半径请用“圆角半径”或在其自身特征中设置，槽口请在其草图中设置</translation>
+    </message>
+    <message>
+        <source>the rounding cannot be set to another radius: the faces beside it do not meet in an edge when it is taken away</source>
+        <translation>无法为该圆角设置其他半径：去除圆角后，其两侧的面不相交于一条边</translation>
+    </message>
+    <message>
+        <source>the rounding cannot be set to this radius: the faces around it do not let it grow or shrink that far</source>
+        <translation>无法为该圆角设置此半径：其周围的面不允许它增大或缩小这么多</translation>
+    </message>
+    <message>
+        <source>the rounding meets other roundings, which cannot be made again with it at this radius</source>
+        <translation>该圆角与其他圆角相接，在此半径下无法将它们与其一起重新生成</translation>
+    </message>
+    <message>
+        <source>the sheet has views already: give its scale, or fit the view it is taken from</source>
+        <translation>图纸上已有视图：请给出图纸比例，或适配决定该比例的视图</translation>
+    </message>
+    <message>
+        <source>the sheet&apos;s template keeps no format for a Parameter Table: use Save Format to Template on a formatted one first</source>
+        <translation>图纸模板中没有参数表的格式：请先对已设置格式的参数表使用“将格式保存到模板”</translation>
+    </message>
+    <message>
+        <source>the smallest number of segments must be between 3 and 10000, got %1</source>
+        <translation>最小段数必须在 3 到 10000 之间，实际为 %1</translation>
+    </message>
+    <message>
+        <source>the solid is not valid (%1); no geometry was converted</source>
+        <translation>实心体无效 (%1)；未转换任何几何体</translation>
+    </message>
+    <message>
+        <source>the solid is not valid; no geometry was converted</source>
+        <translation>实心体无效；未转换任何几何体</translation>
+    </message>
+    <message>
+        <source>the solid of the mesh: %1</source>
+        <translation>由网格生成的实心体：%1</translation>
+    </message>
+    <message>
+        <source>the solid&apos;s faces: %1</source>
+        <translation>实心体的面：%1</translation>
+    </message>
+    <message>
+        <source>the solid&apos;s volume %1 mm³ is not the mesh&apos;s %2 mm³; no geometry was converted</source>
+        <translation>实心体的体积为 %1 mm³，与网格的体积 %2 mm³ 不符；未转换任何几何体</translation>
+    </message>
+    <message>
+        <source>the vertex moves with this distance, so it cannot be measured from: select a vertex away from the face that moves and the roundings beside it</source>
+        <translation>该顶点会随此距离移动，因此不能作为测量起点：请选择远离移动面及其旁边圆角的顶点</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s bevel height must be from 0 to its leg up the part (%1 mm), got %2</source>
+        <translation>焊缝的坡口高度必须在 0 到其沿零件向上的焊脚 (%1 mm) 之间，实际为 %2</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s cap does not end on the parts&apos; surface; make its overlap or the groove smaller</source>
+        <translation>焊缝的盖面未止于零件表面；请减小其搭接量或坡口</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s cap overlap must be from 0 to %1 mm, got %2</source>
+        <translation>焊缝的盖面搭接量必须在 0 到 %1 mm 之间，实际为 %2</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s contour height is too large: its face would run into a part or be more than half a circle</source>
+        <translation>焊缝的表面形状高度过大：其表面会伸入零件，或超过半圆</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s contour height is too small: its face would not rise over the parts&apos; round surface</source>
+        <translation>焊缝的表面形状高度过小：其表面不会高出零件的圆形表面</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s contour height must be from 0 to %1 mm, got %2</source>
+        <translation>焊缝的表面形状高度必须在 0 到 %1 mm 之间，实际为 %2</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s gap depth is deeper than the parts</source>
+        <translation>焊缝的间隙深度大于零件的深度</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s gap depth must be from its %1 (%2 mm) to %3 mm, got %4</source>
+        <translation>焊缝的间隙深度必须在其 %1 (%2 mm) 到 %3 mm 之间，实际为 %4</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s gap is higher than its bevel in this corner</source>
+        <translation>在此角处，焊缝的间隙高于其坡口</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s gap must be from 0 to its bevel height (%1 mm) high, got %2</source>
+        <translation>焊缝的间隙高度必须在 0 到其坡口高度 (%1 mm) 之间，实际为 %2</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s gap reaches out of the part</source>
+        <translation>焊缝的间隙伸出零件之外</translation>
+    </message>
+    <message>
+        <source>the whole body</source>
+        <translation>整个实体</translation>
+    </message>
+    <message numerus="yes">
+        <source>Found %n regions of the mesh; planes: %1, cylinders: %2, cones: %3, spheres: %4, tori: %5, free-form: %6</source>
+        <translation>
+            <numerusform>找到网格的 %n 个区域；平面：%1，圆柱：%2，圆锥：%3，球体：%4，圆环体：%5，自由曲面：%6</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Recognized %n surfaces; planes: %1, cylinders: %2, cones: %3, spheres: %4, tori: %5, areas left as facets: %6; largest distance from the mesh: %7 mm</source>
+        <translation>
+            <numerusform>识别出 %n 个曲面；平面：%1，圆柱：%2，圆锥：%3，球体：%4，圆环体：%5，保留为小平面的区域：%6；与网格的最大距离：%7 mm</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>a measured mass of a linked part is left out: the copy has no component or body of its own for it</source>
+        <translation>已略去链接零部件的一个实测质量：副本中没有与其对应的自有零部件或实体</translation>
+    </message>
+    <message>
+        <source>%1 measured masses of linked parts are left out: the copy has no components or bodies of their own for them</source>
+        <translation>已略去链接零部件的 %1 个实测质量：副本中没有与其对应的自有零部件或实体</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n measured masses of linked parts are left out: the copy has no components or bodies of their own for them</source>
+        <translation>
+            <numerusform>已略去链接零部件的 %n 个实测质量：副本中没有与其对应的自有零部件或实体</numerusform>
         </translation>
     </message>
 </context>

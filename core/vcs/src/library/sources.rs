@@ -92,7 +92,8 @@ pub fn is_removed(dir: &Path) -> bool {
 pub struct CloneLeftOut {
     pub dir: PathBuf,
     pub url: String,
-    /// `its source was removed`, or `same repository as <url>`.
+    /// `its source was removed`, `same repository as <url>`, or why it
+    /// cannot be opened.
     pub reason: String,
 }
 
@@ -102,6 +103,8 @@ pub struct ClonesRead {
     /// One per repository, in the cache's order.
     pub read: Vec<LibraryRepo>,
     pub left_out: Vec<CloneLeftOut>,
+    /// Those that are no repository that can be opened; their `url` is empty.
+    pub unread: Vec<CloneLeftOut>,
 }
 
 impl LibraryCache {
@@ -114,9 +117,20 @@ impl LibraryCache {
         let wanted: Vec<String> = sources.iter().map(String::as_str).map(normal_url).collect();
         let mut groups: Vec<(String, Vec<LibraryRepo>)> = Vec::new();
         let mut left_out = Vec::new();
+        let mut unread = Vec::new();
         for dir in self.repos() {
-            let Ok(repo) = LibraryRepo::open(&dir) else {
-                continue;
+            let repo = match LibraryRepo::open(&dir) {
+                Ok(repo) => repo,
+                Err(e) => {
+                    if !is_removed(&dir) {
+                        unread.push(CloneLeftOut {
+                            dir,
+                            url: String::new(),
+                            reason: e.to_string(),
+                        });
+                    }
+                    continue;
+                }
             };
             let url = repo.url().unwrap_or_default();
             if is_removed(&dir) {
@@ -156,7 +170,11 @@ impl LibraryCache {
             }
             read.push(chosen);
         }
-        ClonesRead { read, left_out }
+        ClonesRead {
+            read,
+            left_out,
+            unread,
+        }
     }
 
     /// The clone in the cache's own folder of the repository `url` names

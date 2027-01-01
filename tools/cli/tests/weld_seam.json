@@ -40,6 +40,18 @@
   {"expect": {"body": "F6.b0", "volume": 1719.6152422706632, "tolerance": 1e-6}},
   {"expect": {"query": {"query": "welds"}, "result": {"length": 100, "welds": [{"joints": 1}]}}},
 
+  {"comment": "The gap filled on down to t = 3.5 (2 mm2 more), and a cap 1 high over the lips' edges, its toes on the round face 1 beyond the groove (mitcad#8210): the area under the arc through (4.73205081, 69.83987182), (0, 70.97142274) and the other toe, over the groove and the tube's face beside it, 25.37450212 mm2 along 100. The tube as without them."},
+  {"cmd": "edit_feature", "uid": "F6", "def": {"type": "weld", "kind": "groove", "body": "F1.b0", "other": "F1.b0", "size": 3,
+    "gap_depth": 3.5, "contour": "convex", "contour_height": 1, "cap_overlap": 1}},
+  {"expect": {"feature": "Weld1", "status": "ok"}},
+  {"expect": {"bodies": 2}},
+  {"expect": {"body": "F6.b0", "volume": 2537.4502118, "tolerance": 1e-5}},
+  {"expect": {"body": "F1.b0", "volume": 168793.565790, "tolerance": 1e-6}},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F1.b0", "F6.b0"], "intersections": false},
+    "result": {"bodies": [{"valid": true}, {"valid": true}]}}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F1.b0", "F6.b0"], "min_volume": 0.01},
+    "result": {"bodies": 2, "pairs": []}}},
+
   {"comment": "Both Sides, each 2.2 deep: a double V, its two halves meeting inside the 4 mm wall; in the bore the mouth raised 0.0523 to where the flanks come out of the round face: together 21.89331568 mm2, of which 5.54917227 beyond the slot. No metal left over the bead."},
   {"cmd": "edit_feature", "uid": "F6", "def": {"type": "weld", "kind": "groove", "body": "F1.b0", "other": "F1.b0", "size": 2.2,
     "side": "both"}},

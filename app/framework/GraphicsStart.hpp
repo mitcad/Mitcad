@@ -22,6 +22,10 @@
 //   EGL context (ViewEglContext below), which the check makes too; native
 //   Wayland last, in a Wayland session only. Where nothing is left the
 //   window and its panels draw and the 3D view says why it cannot.
+// - Where the window draws on X11 with EGL, but on a software renderer that
+//   the launch did not ask for, while an EGL device of a graphics card gives
+//   a context, the program starts again on X11 with GLX too, once: the 3D
+//   view then draws on the card (graphicsCardFound, mitcad#8086).
 //
 // Each attempt and Qt's warnings during it (they name the EGL call that
 // failed and its error) go to the log as "Graphics check: " lines. Qt's
@@ -33,10 +37,12 @@
 // back to EGL_DEFAULT_DISPLAY, which has no X11 windows, when
 // eglInitialize fails for EGL_PLATFORM_X11_KHR) and whether
 // eglCreatePlatformWindowSurfaceEXT succeeds on the window when called
-// here with its id as a 64-bit Window (Qt passes a 32-bit one).
+// here with its id as a 64-bit Window (Qt passes a 32-bit one). A launch with
+// a render offload has its id widened (framework/X11WindowSurface.hpp).
 #pragma once
 
 #include "framework/DisplayPlatform.hpp"
+#include "framework/ViewRendererChoice.hpp"
 
 #include <QList>
 #include <QString>
@@ -49,6 +55,12 @@
 #include <vector>
 
 namespace mitcad {
+
+// The render offload that this start's variables ask for, as the user set
+// them (mitcad#8180): the 3D view draws on that graphics card, with Qt's EGL
+// integration through the window's surface (framework/X11WindowSurface.hpp),
+// with GLX in its own EGL context below.
+RenderOffload launchRenderOffload();
 
 // The 3D view's own EGL context where Qt composes the window with GLX
 // (mitcad#2292): OCCT's port draws through EGL only (no Xlib), and a GLX
@@ -64,7 +76,9 @@ namespace mitcad {
 // device, Mesa's surfaceless platform. A context on a graphics card wins
 // over one on a software renderer (llvmpipe, softpipe; mitcad#3052,
 // ViewRendererChoice.hpp): the first graphics card ends the search, and
-// where none answers the first software renderer draws. The startup check
+// where none answers the first software renderer draws. With a render offload
+// (launchRenderOffload) the graphics card it asks for ends the search, and the
+// first one draws only where that one does not answer. The startup check
 // and the viewport choose the same way, so they name the same renderer.
 // The context has the viewport's version and profile, else the driver's
 // highest compatibility version. Under
@@ -93,14 +107,20 @@ public:
   // "...(EGL device 1 of 2, without a surface); chosen over the software
   // renderer of the default display: llvmpipe (...)", and for a software
   // renderer "...; a software renderer, as no other EGL display gave a
-  // graphics card (...what each other one gave...)".
+  // graphics card (...what each other one gave...)". With a render offload
+  // "...; chosen by the launch's render offload (DRI_PRIME=1) over the default
+  // display: Mesa Intel(R) ...", or "...; no EGL display gave the graphics card
+  // of the launch's render offload, DRI_PRIME=1 (...)".
   const QString& description() const { return m_description; }
+  // Whether it draws on a software renderer (no display gave a graphics card).
+  bool software() const { return m_software; }
 
 private:
   ViewEglContext() = default;
   void* m_display = nullptr;
   void* m_context = nullptr;
   void* m_surface = nullptr;
+  bool m_software = false;
   QString m_description;
 };
 
@@ -112,6 +132,9 @@ struct GraphicsStart {
   QString failure;
   // "Graphics check: " lines for the log.
   QStringList log;
+  // GL_RENDERER of a window that draws through Qt's EGL integration on X11;
+  // empty for any other (GraphicsCardStart, mitcad#8086).
+  QString windowRenderer;
 };
 
 // Checks `formats` in order on the running platform, after the application
@@ -138,5 +161,13 @@ QString startAgainWithGraphicsFallback(std::vector<std::string> arguments, const
 // Qt's shared context; empty where Qt does not draw through EGL (GLX) or
 // has no shared context. For keepsDocumentWindows (mitcad#4344).
 QString qtEglVendor();
+
+// Where the window's software renderer is not the user's choice
+// (looksForGraphicsCard, mitcad#8086): what the 3D view would draw on in its
+// own EGL context with Qt on GLX, when that is a graphics card, as the reason
+// to start again there; empty otherwise, with a "Graphics check: " line in
+// `log` where a card was looked for and none answered. No context may be
+// current.
+QString graphicsCardFound(const GraphicsCardStart& start, const QSurfaceFormat& format, QStringList& log);
 
 } // namespace mitcad

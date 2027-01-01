@@ -43,8 +43,11 @@ public:
   // project's folders) at or below it folded; the others keep their state.
   // True when that changed what is kept.
   bool foldBranch(const QString& root, const QString& folder, const QStringList& folders);
+  // A folder renamed or moved by MitCad (relative paths): its fold and those
+  // of the folders in it go along. True when that changed what is kept.
+  bool moveBranch(const QString& root, const QString& from, const QString& to);
   // The project's folders as read (`folders`): folds of folders that are no
-  // longer there (deleted, renamed, moved) are dropped, so that a folder
+  // longer there (deleted, or renamed or moved outside MitCad) are dropped, so that a folder
   // made again by that name starts open. True when that changed what is
   // kept.
   bool keepOnly(const QString& root, const QStringList& folders);

@@ -52,6 +52,7 @@ std::shared_ptr<geometry::Shape> trim_surface(const geometry::Shape& body, const
                                               rust::Slice<const SweepCurve> curves, const TrimData& data) {
   geometry::TrimInput input;
   input.extend = data.extend;
+  input.keep_all = data.keep_all;
   if (data.by_curves) {
     input.chains = chains_of(curves, data.chains);
     input.direction = gp_Dir(data.direction[0], data.direction[1], data.direction[2]);

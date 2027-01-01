@@ -29,4 +29,8 @@ rust::Vec<OutlineCurve> face_silhouettes(const geometry::Shape& shape, rust::Str
 rust::Vec<OutlineCurve> isoclines(const geometry::Shape& shape, rust::Slice<const rust::String> faces,
                                   std::array<double, 3> direction, double angle);
 
+// The outline of the whole body seen along `direction`
+// (geometry::body_outline; mitcad#8213: Project of a body).
+rust::Vec<OutlineCurve> body_outline(const geometry::Shape& shape, std::array<double, 3> direction);
+
 } // namespace mitcad::bridge

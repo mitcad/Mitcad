@@ -360,6 +360,8 @@ void MainWindow::beginDropSolve(const QString& study) {
   m_dropSolve = DropSolve();
   m_dropSolve.run = run;
   m_dropSolve.study = study;
+  m_dropSolve.automatic =
+      !m_snapshot.simulationStudy(study).value(QStringLiteral("drop")).toObject().contains(QStringLiteral("time"));
   ++m_dropEstimateAsked; // a check's estimate says nothing more
   if (!m_simulationResultsOn) {
     m_simulationResultsOn = true;
@@ -398,15 +400,21 @@ bool MainWindow::dropSolving(const QString& study, const QJsonObject& progress) 
   if (meshing) {
     QString said = simulate::solveMeshingText(study, progress.value(QStringLiteral("meshing")).toObject());
     if (m_dropSolve.seconds >= 1.0) {
-      //: After the line of the meshing; %1 a time of the clock ("12 min").
-      said += QLatin1Char(' ') + tr("Solving then takes about %1.").arg(simulate::durationText(m_dropSolve.seconds));
+      const QString takes = simulate::durationText(m_dropSolve.seconds);
+      if (m_dropSolve.automatic) {
+        //: After the line of the meshing; %1 a time of the clock ("12 min").
+        said += QLatin1Char(' ') + tr("Solving then takes up to about %1.").arg(takes);
+      } else {
+        //: After the line of the meshing; %1 a time of the clock ("12 min").
+        said += QLatin1Char(' ') + tr("Solving then takes about %1.").arg(takes);
+      }
     }
     showSimulationProgress(said, SimulationWork::Solve); // with Cancel beside it (mitcad#6426)
     return true;
   }
   showSimulationProgress(simulate::dropSolvingText(study, progress.value(QStringLiteral("fraction")).toDouble(),
                                                    static_cast<double>(m_dropSolve.clock.elapsed()) / 1000.0,
-                                                   m_dropSolve.seconds),
+                                                   m_dropSolve.seconds, m_dropSolve.automatic),
                          SimulationWork::Solve);
   return true;
 }
@@ -472,6 +480,7 @@ simulate::ResultsMesh MainWindow::dropPicture(int moment) {
   if (motion.quantity == kHighest) {
     fields = QJsonObject{{kQuantity, kStress}, {QStringLiteral("load_case"), QStringLiteral("Highest stress")}};
   }
+  fields.insert(QStringLiteral("elements"), true); // read under the pointer (mitcad#8205)
   double time = 0.0;
   if (moment >= 0 && static_cast<std::size_t>(moment) < motion.times.size()) {
     time = motion.times[static_cast<std::size_t>(moment)];

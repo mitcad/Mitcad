@@ -121,7 +121,8 @@ struct Guess {
 
 /// Where the pitching moment changes sign over the angle of attack, each
 /// angle at the speed that carries the weight: the stable crossing (the
-/// moment falls with the angle) when there is one.
+/// moment falls with the angle) when there is one. An angle at which a part
+/// is stalled or the air does not come to rest tells nothing of the balance.
 fn hands_off_guess(aircraft: &mut Aircraft, throttle: f64) -> Result<Guess, FlightError> {
     let controls = Controls {
         throttle,
@@ -131,6 +132,9 @@ fn hands_off_guess(aircraft: &mut Aircraft, throttle: f64) -> Result<Guess, Flig
     let mut found: Option<(bool, Guess)> = None;
     let mut speed = 10.0;
     let mut nose = [false; 2];
+    let mut lifts = false;
+    // Whether another center of gravity would balance it, and steadily.
+    let mut movable = false;
     for degrees in FIRST_ANGLE..=LAST_ANGLE {
         let alpha = f64::from(degrees).to_radians();
         let Some(carrying) = carrying_speed(aircraft, alpha, &controls, speed) else {
@@ -138,46 +142,62 @@ fn hands_off_guess(aircraft: &mut Aircraft, throttle: f64) -> Result<Guess, Flig
             continue;
         };
         speed = carrying;
+        lifts = true;
         let flow = flow_at(aircraft, speed, alpha, alpha);
-        aircraft.air.settle(&flow, &controls);
-        // A wing that begins to stall drops the nose, which would balance
-        // any aircraft: a stalled glide is not the flight looked for.
-        if before.is_some() && aircraft.air.stalled(&flow, &controls) > 0.0 {
-            break;
+        let rests = aircraft.air.settle(&flow, &controls);
+        if aircraft.air.stalled(&flow, &controls) > 0.0 {
+            // A wing that begins to stall drops the nose, which would balance
+            // any aircraft: a stalled glide is not the flight looked for.
+            if nose != [false; 2] {
+                break;
+            }
+            // A tail may be stalled at the first angles and not later.
+            continue;
+        }
+        if !rests {
+            before = None;
+            continue;
         }
         // Per dynamic pressure, so that the slow and the fast compare.
-        let moment = settled_load(aircraft, &flow, &controls).moment[1] / (speed * speed);
+        let moment = aircraft.load(&flow, &controls).moment[1] / (speed * speed);
         nose[usize::from(moment > 0.0)] = true;
-        if let Some((alpha0, speed0, moment0)) = before
-            && (moment0 > 0.0) != (moment > 0.0)
-        {
-            let share = moment0 / (moment0 - moment);
-            let stable = moment < moment0;
-            if found.as_ref().is_none_or(|(was, _)| stable && !was) {
-                found = Some((
-                    stable,
-                    Guess {
-                        alpha: alpha0 + share * (alpha - alpha0),
-                        speed: speed0 + share * (speed - speed0),
-                        elevator: 0.0,
-                    },
-                ));
+        if let Some((alpha0, speed0, moment0)) = before {
+            // The lift is the weight at each angle, so the center of gravity
+            // that balances one is off by the moment over the weight. There
+            // the balance is stable when that way falls with the angle.
+            movable |= moment * speed * speed < moment0 * speed0 * speed0;
+            if (moment0 > 0.0) != (moment > 0.0) {
+                let share = moment0 / (moment0 - moment);
+                let stable = moment < moment0;
+                if found.as_ref().is_none_or(|(was, _)| stable && !was) {
+                    found = Some((
+                        stable,
+                        Guess {
+                            alpha: alpha0 + share * (alpha - alpha0),
+                            speed: speed0 + share * (speed - speed0),
+                            elevator: 0.0,
+                        },
+                    ));
+                }
             }
         }
         before = Some((alpha, speed, moment));
     }
-    match (found, nose) {
-        (Some((_, guess)), _) => Ok(guess),
-        (None, [false, false]) => Err(FlightError::NoTrim(
+    match (found, nose, movable) {
+        (Some((_, guess)), ..) => Ok(guess),
+        _ if !lifts => Err(FlightError::NoTrim(
             "the wings lift at no angle: check the direction of flight".to_owned(),
         )),
-        (None, [_, true]) => Err(FlightError::NoTrim(
+        (None, [false, true], true) => Err(FlightError::NoTrim(
             "hands off, the nose rises at every speed: move the center of gravity forward, or give a speed to start from"
                 .to_owned(),
         )),
-        (None, _) => Err(FlightError::NoTrim(
+        (None, [true, false], true) => Err(FlightError::NoTrim(
             "hands off, the nose drops at every speed: move the center of gravity back, or give a speed to start from"
                 .to_owned(),
+        )),
+        _ => Err(FlightError::NoTrim(
+            "no steady flight was found: give a speed to start from".to_owned(),
         )),
     }
 }

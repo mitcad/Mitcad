@@ -275,6 +275,52 @@ void materialGroupTests() {
   CHECK(!withSteel.isEmpty() && withSteel.first().items == QVector<int>{5});
 }
 
+// Material ▸ My Library ▸ (mitcad#8222): all of My library's materials by
+// group, one neither in the design nor assigned lately too; a pick of one
+// of its appearances is one command per body, material and appearance
+// together, so one undo step.
+void myLibraryTests() {
+  const auto mine = [](const char* key, bool inDesign, const char* group) {
+    MaterialChoice result = choice(key, inDesign);
+    result.group = QString::fromLatin1(group);
+    result.mine = result.key.startsWith(QStringLiteral("user/"));
+    result.grouped = result.key.startsWith(QStringLiteral("mitcad/"));
+    return result;
+  };
+  const QVector<MaterialChoice> list{
+      mine("mitcad/steel", true, "metals"),         // 0
+      mine("mitcad/brass", false, "metals"),        // 1
+      mine("user/bench_pla", true, "fdm_plastics"), // 2: in the design too
+      mine("user/shop_brass", false, "metals"),     // 3: neither there nor recent
+      mine("project/shop_asa", false, "fdm_plastics")}; // 4: the project's
+  const QStringList groups{QStringLiteral("metals"), QStringLiteral("plastics"), QStringLiteral("fdm_plastics"),
+                           QStringLiteral("other")};
+  const MaterialMenuRows rows = mitcad::materialMenuRows(list, {}, {});
+  CHECK(!rows.design.contains(3) && !rows.recent.contains(3));
+  const QVector<mitcad::MaterialGroupRows> result = mitcad::myLibraryGroups(list, groups);
+  CHECK(result.size() == 2);
+  if (result.size() == 2) {
+    CHECK(result[0].group == QStringLiteral("metals"));
+    CHECK(result[0].items == QVector<int>{3});
+    CHECK(result[1].group == QStringLiteral("fdm_plastics"));
+    CHECK(result[1].items == QVector<int>{2});
+  }
+  // MitCad's groups are as before, without My library's.
+  const QVector<mitcad::MaterialGroupRows> library = mitcad::materialLibraryGroups(list, rows, groups);
+  CHECK(library.size() == 1 && library.first().items == QVector<int>{1});
+  CHECK(mitcad::myLibraryGroups({list[0], list[4]}, groups).isEmpty());
+
+  const QJsonObject named{{QStringLiteral("material"), QStringLiteral("shop_brass")},
+                          {QStringLiteral("library"), QStringLiteral("user")}};
+  const QJsonArray commands =
+      mitcad::materialLookCommands({QStringLiteral("F1.b0")}, named, QStringLiteral("brass_turned"));
+  CHECK(commands == (QJsonArray{QJsonObject{{QStringLiteral("cmd"), QStringLiteral("set_body_material")},
+                                            {QStringLiteral("uid"), QStringLiteral("F1.b0")},
+                                            {QStringLiteral("material"), QStringLiteral("shop_brass")},
+                                            {QStringLiteral("library"), QStringLiteral("user")},
+                                            {QStringLiteral("appearance_id"), QStringLiteral("brass_turned")}}}));
+}
+
 // Appearance ▸'s Clear Face Appearances (mitcad#5475): a body target with
 // faces of their own loses them all; a face target only its own, by the
 // name it was picked by; a body without any adds nothing, and
@@ -367,6 +413,7 @@ int materialMenuTests() {
   replaceAppearanceTests();
   appearanceRowTests();
   materialGroupTests();
+  myLibraryTests();
   clearFaceAppearanceTests();
   // The settings in a folder of the test's own, never the user's.
   QTemporaryDir directory;

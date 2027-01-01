@@ -1,0 +1,49 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BSplCLib::LocateParameter: the span found is never past the last one asked for (W-780).
+
+The case: a round post joined to a drum whose side is a periodic B-spline, trimmed to a whole
+turn that starts five last digits past a knot. The face merge after the operation boxes the
+side's borders (ShapeAnalysis_Surface::ComputeBoxes), which cuts a copy of each to that turn
+(Geom_BSplineCurve::Segment). valgrind: BSplCLib_Cache::BuildCache reads the number just past
+the cut curve's flat knots.
+
+The origin: the turn starts further from the knot than Segment's tolerance, so both stay, and
+the knot comes again at the turn's end, one last digit before it: the cut curve's last span is
+one last digit long. That is a right curve. LocateParameter steps over spans that are no longer
+than a last digit, to the next one that is, and has done so to the end of the whole array: at
+the last knot but one it went on over the last span and all the repetitions of the last knot.
+Of 16 flat knots the last span begins at the 12th, and it returned 16. BSplCLib_CacheParams
+takes the span's length from the knot after that, which is not there. The points of the curve
+there were calculated with whatever number followed in memory, and with a 0 they were none.
+
+Now it stops at the last span that begins before the end asked for, ToK2 - 1. That is what
+the function's declaration says of parameters at the end and beyond it (Index = K2 - 1), and
+what it does already where the search itself ends there. Spans of a last digit with a longer
+one after them are stepped over as before. The range that callers hand in ends with a longer
+span nearly always; nothing changes for those.
+
+It is OCCT's own code, not a patch's. 7741, which it needs before it, made the cut at such a
+start whole.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/patches/8780-bsplclib-span-found-is-not-past-the-last.md.
+
+Upstream: new.
+
+diff --git a/src/FoundationClasses/TKMath/BSplCLib/BSplCLib.cxx b/src/FoundationClasses/TKMath/BSplCLib/BSplCLib.cxx
+--- a/src/FoundationClasses/TKMath/BSplCLib/BSplCLib.cxx
++++ b/src/FoundationClasses/TKMath/BSplCLib/BSplCLib.cxx
+@@ -361,7 +361,10 @@
+       val = -val;
+     }
+ 
+-    while (val <= Eps)
++    // (W-780) Not past Last1: where the last span itself is no longer than Eps, there is no
++    // longer one after it, only the repetitions of the last knot. The index came out as the
++    // array's end, and the callers read the span's end behind it.
++    while (val <= Eps && KnotIndex < Last1)
+     {
+       KnotIndex++;
+ 

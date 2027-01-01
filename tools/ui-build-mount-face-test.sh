@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/BuildMountCommand.cpp app/commands/PlaceInputs.cpp app/build/BuildModel.cpp
+# check-all sources: app/commands/BuildMountCommand.cpp app/commands/PlaceInputs.cpp app/build/BuildModel.cpp app/build/BuildParts.cpp
 # check-all sources: app/framework/CommandSession.cpp app/framework/TestDriver.cpp app/MainWindowNoticeHover.cpp
 # check-all sources: core/model-build/src/mount.rs core/model-build/src/mount_face.rs core/model/src/face_outline.rs
 # check-all sources: core/model/src/document/target_face.rs core/model-api/src/build.rs tools/cli

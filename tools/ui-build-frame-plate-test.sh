@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/BuildFramePlateCommand.cpp app/commands/BuildCommands.cpp app/commands/WeldCommands.cpp
-# check-all sources: app/build/BuildModel.cpp app/build/BuildLists.cpp app/build/CutListTables.cpp
+# check-all sources: app/build/BuildModel.cpp app/build/BuildParts.cpp app/build/BuildLists.cpp app/build/CutListTables.cpp
 # check-all sources: app/drawings/DrawingWorkspace.cpp app/framework/CommandSession.cpp app/framework/Selection.cpp
 # check-all sources: app/framework/TestDriver.cpp app/MainWindow.cpp
 # check-all sources: core/model/src/features/frame_plate.rs core/model/src/features/frame_plate/shape.rs

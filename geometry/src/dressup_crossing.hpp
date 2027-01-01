@@ -32,8 +32,10 @@ namespace mitcad::geometry::detail {
 // plane where the centre lies on the face's side): the farthest a line on
 // the face parallel to the edge may lie from it without crossing itself.
 // None where the face is not a plane, the edge is straight or bends only
-// away from the face, or the edge is not on the face once (a seam).
-std::optional<double> inward_bend_radius(const TopoDS_Edge& edge, const TopoDS_Face& face);
+// away from the face, or the edge is not on the face once (a seam). With
+// `swept` also on a face extruded along a line, its bend measured within the
+// surface: for the words of a rounding that failed, not to refuse one before.
+std::optional<double> inward_bend_radius(const TopoDS_Edge& edge, const TopoDS_Face& face, bool swept = false);
 
 // Where a dressup's line crosses itself: the body's edge, the flat face
 // beside it the line lies on, the edge's other face (the rounded corner),
@@ -53,8 +55,9 @@ struct CrossingBend {
 // goes past the radius the edge bends towards that face with
 // (inward_bend_radius), the most of all (the smallest radius over reach).
 // None where every reach fits (equal to the radius included: the line
-// ends in a point there, it does not cross itself).
+// ends in a point there, it does not cross itself). `swept`: as for
+// inward_bend_radius.
 std::optional<CrossingBend> crossing_bend(const Shape& body, const std::vector<int>& chain,
-                                          const std::function<double(int, int)>& reach);
+                                          const std::function<double(int, int)>& reach, bool swept = false);
 
 } // namespace mitcad::geometry::detail

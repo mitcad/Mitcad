@@ -13,11 +13,14 @@
 //! The overlaps a design accepts among its bodies (mitcad#7242,
 //! `accepted_overlaps.rs`) come with its policy, whenever it is taken, and
 //! so does its Component name (mitcad#7917, `linked_component_names.rs`),
-//! for a component whose name follows it.
+//! for a component whose name follows it. So do the mass overrides in effect
+//! in it (mitcad#8185, `linked_masses.rs`); a link saved before it kept them
+//! takes those of its unchanged file once, without the rest.
 
 use super::link_tree::{single_component, top_now};
 use super::linked_component_names::design_name;
-use super::{AcceptedOverlap, DocState, Document};
+use super::linked_masses::{LinkedMass, wants_masses};
+use super::{AcceptedOverlap, DocState, Document, ModelError};
 use crate::assembly::ExternalLink;
 use crate::build::SourceId;
 use crate::features::FeatureDef;
@@ -29,9 +32,13 @@ use crate::policy::Policy;
 #[derive(Debug, Clone)]
 pub(super) struct TakenPolicy {
     component: ComponentUid,
+    /// All of it; else the mass overrides alone.
+    whole: bool,
     policy: Policy,
     /// The overlaps the design accepts (mitcad#7242).
     overlaps: Vec<AcceptedOverlap>,
+    /// The mass overrides in effect in the design (mitcad#8185).
+    masses: Vec<LinkedMass>,
     /// The design's Component name (mitcad#7917); None when it has none.
     name: Option<String>,
 }
@@ -44,6 +51,19 @@ impl TakenPolicy {
             ..self.clone()
         }
     }
+}
+
+/// Whether `policies` give `component` mass overrides that its `link` has
+/// none of yet: its bodies then record which of the design's they are.
+pub(super) fn first_masses(
+    policies: &[TakenPolicy],
+    component: ComponentUid,
+    link: Option<&ExternalLink>,
+) -> bool {
+    link.is_some_and(|link| link.masses.is_empty())
+        && policies
+            .iter()
+            .any(|taken| taken.component == component && !taken.masses.is_empty())
 }
 
 /// The policies linked components take from their designs, by component.
@@ -76,26 +96,6 @@ fn design_policy(source: &DocState, link: &ExternalLink) -> Policy {
     }
 }
 
-/// The policy `component` takes now that `source`, the design `link`
-/// names, was read. None: the policy it has stays, as the design is the one
-/// it took its policy from (not `changed` since).
-pub(super) fn policy_to_take(
-    source: &DocState,
-    component: ComponentUid,
-    link: &ExternalLink,
-    changed: bool,
-) -> Option<TakenPolicy> {
-    if link.board.is_some() || (link.policy && !changed) {
-        return None;
-    }
-    Some(TakenPolicy {
-        component,
-        policy: design_policy(source, link),
-        overlaps: source.overlaps_for_links(),
-        name: design_name(source),
-    })
-}
-
 impl DocState {
     /// The linked components take the policies of their designs, and their
     /// links record it; one no longer there or no longer linked takes none.
@@ -104,21 +104,26 @@ impl DocState {
     pub(super) fn take_linked_policies(&mut self, policies: impl IntoIterator<Item = TakenPolicy>) {
         let mut names = Vec::new();
         for taken in policies {
-            names.push((taken.component, taken.name));
+            if taken.whole {
+                names.push((taken.component, taken.name));
+            }
             let Some(c) = self.assembly.component_mut(taken.component) else {
                 continue;
             };
             if let Some(link) = c.link.as_mut() {
-                link.policy = true;
-                link.overlaps = taken.overlaps;
-                c.policy = taken.policy;
+                link.masses = taken.masses;
+                if taken.whole {
+                    link.policy = true;
+                    link.overlaps = taken.overlaps;
+                    c.policy = taken.policy;
+                }
             }
         }
         self.follow_source_names(&names);
     }
 
-    /// The components whose policy, whose design's accepted overlaps, or
-    /// whose name after their design, the `policies` change.
+    /// The components whose policy, whose design's accepted overlaps or mass
+    /// overrides, or whose name after their design, the `policies` change.
     pub(super) fn policies_changing(&self, policies: &[TakenPolicy]) -> Vec<ComponentUid> {
         policies
             .iter()
@@ -127,23 +132,33 @@ impl DocState {
                     .assembly
                     .component(taken.component)
                     .and_then(|c| c.link.as_ref());
-                self.assembly.policy(taken.component) != taken.policy
-                    || link.is_some_and(|link| link.overlaps != taken.overlaps)
-                    || self.source_name_changes(taken.component, taken.name.as_ref())
+                link.is_some_and(|link| link.masses != taken.masses)
+                    || (taken.whole
+                        && (self.assembly.policy(taken.component) != taken.policy
+                            || link.is_some_and(|link| link.overlaps != taken.overlaps)
+                            || self.source_name_changes(taken.component, taken.name.as_ref())))
             })
             .map(|taken| taken.component)
             .collect()
     }
 
-    /// The line of a component that takes the policy of its unchanged
-    /// design `from`, when it has another.
-    pub(super) fn taken_policy_line(&self, taken: &TakenPolicy, from: &str) -> Option<String> {
-        (self.assembly.policy(taken.component) != taken.policy).then(|| {
-            format!(
-                "{} takes the design policy of {from}",
-                self.assembly.name(taken.component)
-            )
-        })
+    /// The lines of a component that takes the policy of its unchanged
+    /// design `from`, when it has another, and the design's mass overrides
+    /// (mitcad#8185), when its link has none.
+    pub(super) fn taken_policy_line(&self, taken: &TakenPolicy, from: &str) -> Vec<String> {
+        let name = self.assembly.name(taken.component);
+        let mut lines = Vec::new();
+        if taken.whole && self.assembly.policy(taken.component) != taken.policy {
+            lines.push(format!("{name} takes the design policy of {from}"));
+        }
+        let link = self
+            .assembly
+            .component(taken.component)
+            .and_then(|c| c.link.as_ref());
+        if !taken.masses.is_empty() && link.is_some_and(|link| link.masses.is_empty()) {
+            lines.push(format!("{name} takes the manual mass properties of {from}"));
+        }
+        lines
     }
 
     /// The source a library part linked with options is made from (a
@@ -164,33 +179,68 @@ impl DocState {
 }
 
 impl<K: Kernel> Document<K> {
+    /// The policy `component` takes now that `source`, the design `link`
+    /// names, was read. None: the policy it has stays, as the design is the one
+    /// it took its policy from (not `changed` since). A link that keeps none of
+    /// the mass overrides that unchanged design has (mitcad#8185) takes those
+    /// alone.
+    pub(super) fn policy_to_take(
+        &self,
+        source: &DocState,
+        component: ComponentUid,
+        link: &ExternalLink,
+        changed: bool,
+    ) -> Result<Option<TakenPolicy>, ModelError> {
+        let whole = !link.policy || changed;
+        if link.board.is_some() || (!whole && !link.masses.is_empty()) {
+            return Ok(None);
+        }
+        let masses = self.masses_taken(source, component, link)?;
+        if !whole && masses.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(TakenPolicy {
+            component,
+            whole,
+            policy: design_policy(source, link),
+            overlaps: source.overlaps_for_links(),
+            masses,
+            name: design_name(source),
+        }))
+    }
+
     /// Library parts with options linked before they took their design's
     /// policy (part of `update_links`): each takes that of the source the
     /// design keeps for it, once. The other library parts are read from
     /// their libraries (`library_link_updates`).
-    pub(super) fn options_library_policies(&self, messages: &mut Vec<String>) -> LinkedPolicies {
+    pub(super) fn options_library_policies(
+        &self,
+        messages: &mut Vec<String>,
+    ) -> Result<LinkedPolicies, ModelError> {
         let mut policies = Vec::new();
         for c in &self.state.assembly.components {
             let (Some(link), Some(library), None) = (&c.link, &c.library, &c.build) else {
                 continue;
             };
-            if link.policy {
-                continue;
-            }
-            let Some(design) = self
+            let kept = self
                 .state
                 .library_options_source(c.uid, link)
-                .and_then(|id| self.state.library_sources.get(id))
-                .and_then(|source| source.state().ok())
-            else {
+                .and_then(|id| self.state.library_sources.get(id));
+            let Some(source) = kept else {
                 continue;
             };
-            if let Some(taken) = policy_to_take(&design, c.uid, link, false) {
+            if link.policy && !wants_masses(link, source.design.text().unwrap_or_default()) {
+                continue;
+            }
+            let Ok(design) = source.state() else {
+                continue;
+            };
+            if let Some(taken) = self.policy_to_take(&design, c.uid, link, false)? {
                 let from = format!("{} {}", library.library, library.version_text());
                 messages.extend(self.state.taken_policy_line(&taken, &from));
                 policies.push(taken);
             }
         }
-        policies
+        Ok(policies)
     }
 }

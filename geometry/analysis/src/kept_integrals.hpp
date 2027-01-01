@@ -10,7 +10,9 @@
 // A face's integral is kept under everything it is made of (FaceKey): the
 // numbers of its surface and of its curves, their order and their shared
 // vertices, compared one by one. Not its address: a face changed in place is
-// another face here, and a copied one the same. The sums are taken about a
+// another face here, and a copied one the same. A face that a rigid motion took
+// from its surface is asked for where the surface lies (face_sums in
+// face_integral.cpp, mitcad#8151). The sums are taken about a
 // point of the face's own and moved to the point asked for (FaceSums::normal
 // holds what that takes), so that a face measures the same, to the last bit,
 // whether its integral was kept or is made anew.
@@ -94,8 +96,8 @@ std::optional<FaceKey> face_key(const TopoDS_Face& face);
 // The integral kept under the key, null when there is none.
 std::shared_ptr<const KeptIntegral> kept_integral(const FaceKey& key);
 
-// Keeps the integral. The oldest ones go when there are many (a few hundred
-// faces, 32 MB of keys).
+// Keeps the integral. Those not asked for the longest go when there are many
+// (a few thousand faces, 32 MB of keys).
 void keep_integral(FaceKey key, std::shared_ptr<const KeptIntegral> integral);
 
 } // namespace mitcad::analysis::detail

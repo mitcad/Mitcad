@@ -5,7 +5,8 @@
 //
 // Publishing a design: the project's and the design's instructions go only
 // when the publisher checks them, each on its own (both unchecked at
-// first), after seeing exactly what goes (PublishInstructionsChoice); the
+// first), after seeing exactly what goes (PublishInstructionsChoice), and
+// so does the design's Notebook (mitcad#8137); the
 // copy has none of what was left out, the source stays as it is, and no
 // approval is ever published (approvals live in the user's own store).
 //
@@ -41,6 +42,10 @@ struct FoundInstructions {
 QString projectInstructionsAt(const QString& root);
 // The design instructions stored in the design file `design` ("" none).
 QString designInstructionsIn(const QString& design);
+// The Notebook of a design file's fields as Markdown, to be seen before it is
+// published (mitcad#8137): each page under its name, without the to-dos'
+// markers, then the names of its Named Places and files; "" for none.
+QString notebookPreview(const QJsonObject& design);
 // What the project at `root` holds: its instructions, and those of
 // `design` when given, else of the designs in the project (at most a few
 // hundred files looked at).
@@ -80,19 +85,19 @@ QStringList designsWithoutInstructions(const QString& root, const QString& desig
 QString withoutScopeText(const QString& design, bool someOpen);
 
 // The Publish Design form's choice (StartAddCard): Include the project's
-// instructions and Include the design's instructions, unchecked, shown only
-// when there are some, with Preview… showing exactly what goes.
+// instructions, Include the design's instructions and Include the design's
+// Notebook, unchecked, each shown only when there is one, with Preview… showing exactly what goes.
 class PublishInstructionsChoice : public QWidget {
   Q_OBJECT
 
 public:
   explicit PublishInstructionsChoice(QWidget* parent = nullptr);
   // Reads the saved design file `design` and its project; hidden when they
-  // hold no instructions. Both choices unchecked.
+  // hold no instructions and no Notebook. Every choice unchecked.
   void setDesign(const QString& design);
   void clear();
-  // The create_project fields: "design_instructions" (bool) and
-  // "project_instructions" (the text shown), only those chosen.
+  // The create_project fields: "design_instructions" (bool), "notebook"
+  // (bool) and "project_instructions" (the text shown), only those chosen.
   QJsonObject fields() const;
 
 private:
@@ -102,9 +107,11 @@ private:
   QString m_project;
   QString m_design;
   QString m_designName; // the design file's name
+  QString m_notebook;   // notebookPreview of the design
   QLabel* m_intro = nullptr;
   QCheckBox* m_includeProject = nullptr;
   QCheckBox* m_includeDesign = nullptr;
+  QCheckBox* m_includeNotebook = nullptr;
   QPushButton* m_preview = nullptr;
 };
 

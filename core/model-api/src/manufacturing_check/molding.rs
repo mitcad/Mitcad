@@ -14,7 +14,7 @@ use super::super::ApiError;
 use super::super::print::{PrintLocal, print_tolerance};
 use super::super::print_checks::{asked, has_thin_wall, wall_request};
 use super::limits::{FromDesign, Limits};
-use super::{Checked, Finding, Level, Measure, Part, Solid, stopped};
+use super::{Checked, Finding, Level, Measure, Part, Solid, stopped, unmeasured};
 use mitcad_model::features::FeatureDef;
 use mitcad_model::features::plastic::PlasticValues;
 use mitcad_model::ids::ComponentUid;
@@ -187,7 +187,9 @@ fn body<K: Kernel>(
         return Err(ApiError(error.to_owned()));
     }
     if has_thin_wall(&answer) {
-        for wall in walls::thin_walls(&surface, least, &cancelled).map_err(stopped)? {
+        let exact = solid.exact(part.doc.kernel(), part.bodies[index].shape, false)?;
+        let found = walls::thin_walls(&surface, least, Some(&exact), &cancelled);
+        for wall in found.map_err(unmeasured)? {
             findings.push(
                 Finding::new(
                     "thin_wall",

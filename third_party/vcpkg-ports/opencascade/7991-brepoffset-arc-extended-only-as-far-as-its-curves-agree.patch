@@ -1,0 +1,66 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offsets: an edge on a circle is extended only as far as its curves agree, too
+(mitcad#7991, after 3527, 4423 and 7333).
+
+The case: two faces touch along an arc of a circle, and one of them is that
+circle revolved about an axis that crosses it (a spindle; as revolved it is a
+surface of revolution, not a torus). Offset 4 outside with sharp joins the body
+passed the checker, with an edge and the corners at its ends 8.66 mm wide; 2.1
+to 2.5 times the offset at others from -2 to 4.
+
+The cause: BRepOffset_Inter2d::ExtentEdge lengthens the image of the arc before
+it is cut at its neighbours. An edge whose 3D curve is periodic gets 95 % of what
+is left of the circle. The spindle's meridian passes the axis on the way; there
+the normal of the surface of revolution turns over, and with it the side its
+offset lies on. The edge's curve on that offset leaves the circle by twice the
+offset. BRepLib::SameParameter gave the edge that distance as its tolerance,
+and the vertices the crossings put on it got it as well. The corners themselves
+were right within 0.00005.
+
+Now the extension beyond the edge's own range is halved until the edge's curves
+lie together over it, or else dropped, as patch 3527 does where the edge has no 3D
+curve (CurvesApart). An edge whose curves agree over the whole extension is
+extended as before.
+
+The limit is patch 3527's: 5 % of the offset or ten times the edge's tolerance.
+It parts two cases that lie far from it: curves on one circle are apart by
+rounding only, and past the axis by twice the offset, 40 times the limit. Its least
+value is 0.00001, for offsets under 0.0002.
+
+No exception handler is added.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7991.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+@@ -2389,6 +2389,24 @@
+           aRep->PCurve(aProj);
+         }
+       }
++      // (mitcad#7991) This extension too only as far as the edge's curves agree
++      // (mitcad#3527, below). An arc is extended to nearly its whole circle, and
++      // the offset of a face revolved about an axis that crosses the circle
++      // changes its side there: the edge's curve on it lay twice the offset off
++      // the circle, and that became the tolerance of the edge and its corners.
++      if (!Precision::IsInfinite(f) && !Precision::IsInfinite(l))
++      {
++        const double aTolExt =
++          std::max(std::max(0.05 * std::abs(theOffset), 10. * BRep_Tool::Tolerance(E)), 1.e-5);
++        for (int aTry = 0; (f < anEf - Precision::PConfusion() || l > anEl + Precision::PConfusion())
++                           && CurvesApart(NE, f, l) > aTolExt;
++             ++aTry)
++        {
++          // (after 20 halvings the edge's own range)
++          f = f < anEf ? (aTry == 20 ? anEf : anEf - 0.5 * (anEf - f)) : f;
++          l = l > anEl ? (aTry == 20 ? anEl : anEl + 0.5 * (l - anEl)) : l;
++        }
++      }
+       BB.Range(NE, f, l);
+       if (!Precision::IsInfinite(f) && !Precision::IsInfinite(l))
+       {

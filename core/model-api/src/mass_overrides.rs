@@ -12,7 +12,9 @@ use serde_json::{Value, json};
 
 use super::ApiError;
 use super::dispatch::named_enum;
-use super::physical_extent::{ComponentScopeOps, mass_target_json, mass_values_json};
+use super::physical_extent::{
+    ComponentScopeOps, inherited_from_json, mass_target_json, mass_values_json,
+};
 use mitcad_model::ids::BodyUid;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::{
@@ -243,7 +245,9 @@ pub(crate) fn run<K: Kernel>(
 
 /// The `mass_overrides` query: every override, `target` (with `name`) and
 /// `stored`, in the targets' order (bodies, bodies at a placement,
-/// components, occurrences).
+/// components, occurrences); `inherited`, when there are any, those that
+/// linked designs give targets without one here (mitcad#8185), each with the
+/// linked component (`from`).
 pub(crate) fn overrides_json<K: Kernel>(doc: &Document<K>) -> Value {
     let overrides: Vec<Value> = doc
         .mass_overrides()
@@ -252,5 +256,21 @@ pub(crate) fn overrides_json<K: Kernel>(doc: &Document<K>) -> Value {
             json!({"target": mass_target_json(doc, target), "stored": mass_values_json(value)})
         })
         .collect();
-    json!({"overrides": overrides})
+    let inherited: Vec<Value> = doc
+        .inherited_mass_overrides()
+        .into_iter()
+        .map(|(from, target, bodies, value)| {
+            let mut target = mass_target_json(doc, &target);
+            if !bodies.is_empty() {
+                target["bodies"] = json!(bodies);
+            }
+            json!({"target": target, "stored": mass_values_json(&value),
+                   "from": inherited_from_json(doc, from)})
+        })
+        .collect();
+    let mut answer = json!({"overrides": overrides});
+    if !inherited.is_empty() {
+        answer["inherited"] = Value::Array(inherited);
+    }
+    answer
 }

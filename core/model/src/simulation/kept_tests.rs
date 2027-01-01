@@ -16,6 +16,7 @@ use mitcad_aero::{AeroResults, Mass, Reference};
 use serde_json::json;
 
 use super::aerodynamics::AerodynamicsResults;
+use super::aircraft_load::FlightValue;
 use super::kept::*;
 use super::light_results::SessionResults;
 use super::propeller::PropellerResults;
@@ -216,6 +217,7 @@ fn checks_refuse_in_words() {
         "Propeller1: kept result A: its curve thrust has 2 places and 1 values"
     );
     let mut other = super::tests::study();
+    other.kind = StudyKind::Modal;
     other.parameters = vec!["Pitch".to_owned()];
     assert!(
         other
@@ -223,6 +225,32 @@ fn checks_refuse_in_words() {
             .unwrap_err()
             .contains("a study of this type does not list the design's parameters")
     );
+}
+
+/// A static study's values that are parameters or settings (mitcad#8144): the
+/// flight of its Aircraft Load is told as parameters by the load's name, so a
+/// step over the angle has the settings of the one before.
+#[test]
+fn a_static_studys_settings_leave_its_flight_out() {
+    let mut study = super::tests::study();
+    let mut air: StudyLoad = serde_json::from_value(json!({
+        "name": "Wing.Air", "type": "aircraft", "study": "Glider", "angle": 2.0
+    }))
+    .unwrap();
+    study.loads = vec![air.clone()];
+    let before = settings(&study);
+    let named = |name: &str| before.iter().any(|s| s.name == name);
+    assert!(named("loads.Wing.Air.study") && !named("loads.Wing.Air.angle"));
+    // The value's name follows the load's last point.
+    let (place, value) = study.flight_value("Wing.Air.angle").expect("a value");
+    assert_eq!((place, value), (0, FlightValue::Angle));
+    assert_eq!(study.flight_value("Wing.angle"), None);
+    assert_eq!(study.flight_value("Wing.Air.sideslip"), None);
+    value.put(&mut air, Some(6.5));
+    study.loads = vec![air];
+    assert_eq!(settings(&study), before);
+    assert_eq!(value.text(6.5), "6.5°");
+    assert_eq!(FlightValue::Speed.text(12.0), "12 m/s");
 }
 
 /// A block whose length is the parameter `Pitch`, and a propeller study of
@@ -466,11 +494,16 @@ fn values_the_design_does_not_take_are_refused() {
         doc.simulation_parameter_problem("Pitch").unwrap(),
         "there is no parameter Pitch"
     );
-    // Another kind of study keeps nothing of it.
-    let mut other = doc.simulation_study("Propeller1").unwrap().clone();
-    other.kind = StudyKind::Static;
-    other.propeller = propeller::StudyPropeller::default();
-    doc.edit_simulation_study("Propeller1", other).unwrap();
-    let other = doc.simulation_study("Propeller1").unwrap();
-    assert!(other.kept_results.is_empty() && other.parameters.is_empty());
+    // Another kind of study has other numbers: a static study keeps the list
+    // of parameters and none of the results (mitcad#8144), one that compares
+    // nothing keeps neither.
+    for (kind, parameters) in [(StudyKind::Static, 1), (StudyKind::Modal, 0)] {
+        let mut other = doc.simulation_study("Propeller1").unwrap().clone();
+        other.kind = kind;
+        other.propeller = propeller::StudyPropeller::default();
+        doc.edit_simulation_study("Propeller1", other).unwrap();
+        let other = doc.simulation_study("Propeller1").unwrap();
+        assert!(other.kept_results.is_empty());
+        assert_eq!(other.parameters.len(), parameters);
+    }
 }

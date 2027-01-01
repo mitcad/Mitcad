@@ -29,7 +29,10 @@ use super::simulation_airflow;
 // Cooling studies (mitcad#6431).
 use super::simulation_cooling;
 use super::simulation_propeller as propeller;
+// Wind turbine studies' parts (mitcad#8139).
+use super::simulation_wind_turbine as wind_turbine;
 // Pump studies' parts (mitcad#6075).
+use super::simulation_fan as fan;
 use super::simulation_pump as pump;
 // Loudspeaker studies' parts (mitcad#7998).
 use super::simulation_loudspeaker as loudspeaker;
@@ -441,6 +444,9 @@ fn applied_to(item: &Value) -> String {
             format!("a part of {}", parts.join(" and "))
         };
     }
+    if item["type"] == "aircraft" {
+        return "the aircraft's wings, tailplanes and fins".to_owned();
+    }
     if parts.is_empty() {
         "every body".to_owned()
     } else {
@@ -590,6 +596,15 @@ fn values_text(item: &Value, units: &Units) -> String {
             "pressure" => Some(units.stress),
             "moment" => Some(units.moment),
             "acceleration" => Some(units.acceleration),
+            // An Aircraft Load's own flight (mitcad#8144).
+            "speed" if item["type"] == "aircraft" => Some(Unit {
+                name: "m/s",
+                size: 1.0,
+            }),
+            "angle" => Some(Unit {
+                name: "°",
+                size: 1.0,
+            }),
             // A rotation load's (mitcad#6074).
             "speed" => Some(Unit {
                 name: "rpm",
@@ -767,8 +782,11 @@ fn optimised_infill(out: &mut String, found: &Value, units: &Units) {
             escape(note.as_str().unwrap_or_default())
         );
     }
-    out.push_str("<p class=\"note\">The infill's density is optimized for the largest stiffness at the mass of the study's print, then rounded into levels and zones (after the filaSim theory manual); every wall loop count is tried. The zones are estimates of a linear analysis, made for stiffness: the strength is read from the safety factors.</p>\n");
+    out.push_str("<p class=\"note\">The infill's density is optimized for the largest stiffness at the mass of the study's print, then rounded into levels and zones; every wall loop count is tried. The zones are estimates of a linear analysis, made for stiffness: the strength is read from the safety factors.</p>\n");
 }
+
+/// A word of more letters than this may be parted in a table's cell.
+const LONG_WORD: usize = 20;
 
 /// A table: its header cells and rows of cells (already escaped).
 pub(super) fn table(out: &mut String, header: &[&str], rows: &[Vec<String>]) {
@@ -782,7 +800,13 @@ pub(super) fn table(out: &mut String, header: &[&str], rows: &[Vec<String>]) {
     for row in rows {
         out.push_str("<tr>");
         for cell in row {
-            let _ = write!(out, "<td>{cell}</td>");
+            // Only a long name may be parted anywhere: a value or a word is
+            // whole, so that its column is as wide as it (mitcad#8158).
+            let long = cell
+                .split([' ', '\u{a0}', '<', '>'])
+                .any(|word| word.chars().count() > LONG_WORD);
+            let class = if long { " class=\"long\"" } else { "" };
+            let _ = write!(out, "<td{class}>{cell}</td>");
         }
         out.push_str("</tr>\n");
     }
@@ -804,7 +828,7 @@ const UNITS: [&str; 53] = [
 pub(super) fn keep_units(html: &str) -> String {
     let mut out = String::with_capacity(html.len() + html.len() / 64);
     let mut rest = html;
-    while let Some(start) = rest.find("<td>") {
+    while let Some(start) = rest.find("<td") {
         let cell = &rest[start..];
         let end = cell.find("</td>").unwrap_or(cell.len());
         out.push_str(&rest[..start]);
@@ -852,6 +876,14 @@ fn kind_words(kind: StudyKind) -> &'static str {
         StudyKind::Propeller => {
             "Propeller performance: thrust, torque and shaft power by blade element momentum theory"
         }
+        // mitcad#8139.
+        StudyKind::WindTurbine => {
+            "Wind turbine performance: shaft power, torque and thrust of a rotor in the wind by blade element momentum theory"
+        }
+        // mitcad#8138.
+        StudyKind::Fan => {
+            "Fan performance: pressure, shaft power and efficiency over the flow by blade elements in a duct or a wheel's mean line"
+        }
         // mitcad#6076.
         StudyKind::Airflow => "External Flow: the drag, the lift and the flow around the bodies",
         // mitcad#6075.
@@ -895,7 +927,7 @@ th,td{border-width:1px;border-style:solid;border-color:#a0a0a0;padding-top:2px;\
 padding-bottom:2px;padding-left:6px;padding-right:6px;text-align:left;vertical-align:top;}\
 th{background-color:#e8e8e8;}.note{font-style:normal;color:#505050;}\
 .warning{font-weight:bold;color:#8a4b00;}\
-td{overflow-wrap:anywhere;}tr{break-inside:avoid;}h1,h2,h3{break-after:avoid;}\
+.long{overflow-wrap:anywhere;}tr{break-inside:avoid;}h1,h2,h3{break-after:avoid;}\
 figure{margin-top:1em;margin-bottom:1em;break-inside:avoid;}img{max-width:100%;height:auto;}";
 
 /// The report of a study: its set-up, and with `results` (the
@@ -964,6 +996,10 @@ pub(crate) fn report_html(
         simulation_cooling::setup_html(&mut out, setup, &units);
     } else if study.kind == StudyKind::Pump {
         pump::setup_html(&mut out, setup, &units);
+    } else if study.kind == StudyKind::WindTurbine {
+        wind_turbine::setup_html(&mut out, study, &units);
+    } else if study.kind == StudyKind::Fan {
+        fan::setup_html(&mut out, study, &units);
     } else if study.kind == StudyKind::Loudspeaker {
         loudspeaker::setup_html(&mut out, setup, &units);
     } else if study.kind == StudyKind::Fatigue {
@@ -986,6 +1022,10 @@ pub(crate) fn report_html(
             simulation_cooling::probes_html(&mut out, probes);
         } else if study.kind == StudyKind::Pump {
             pump::results_html(&mut out, results, &units);
+        } else if study.kind == StudyKind::WindTurbine {
+            wind_turbine::results_html(&mut out, results, &units);
+        } else if study.kind == StudyKind::Fan {
+            fan::results_html(&mut out, results, &units);
         } else if study.kind == StudyKind::Loudspeaker {
             loudspeaker::results_html(&mut out, results, setup, &units);
         } else if study.kind == StudyKind::Fatigue {
@@ -1346,11 +1386,11 @@ fn mesh_html(out: &mut String, results: &Value, units: &Units) {
     let Some(bodies) = mesh["bodies"].as_array() else {
         return;
     };
-    let rows: Vec<Vec<String>> = bodies
+    // Two tables with the body in both: eleven columns have no room beside
+    // each other on a page (mitcad#8158).
+    let sizes: Vec<Vec<String>> = bodies
         .iter()
         .map(|body| {
-            let q = &body["quality"];
-            let float = |v: &Value| v.as_f64().map_or_else(|| "–".to_owned(), number);
             vec![
                 escape(body["body"].as_str().unwrap_or_default()),
                 body["nodes"].as_u64().unwrap_or(0).to_string(),
@@ -1364,6 +1404,16 @@ fn mesh_html(out: &mut String, results: &Value, units: &Units) {
                 body["node_distance"]
                     .as_f64()
                     .map_or_else(|| "–".to_owned(), |v| units.length.text(v)),
+            ]
+        })
+        .collect();
+    let qualities: Vec<Vec<String>> = bodies
+        .iter()
+        .map(|body| {
+            let q = &body["quality"];
+            let float = |v: &Value| v.as_f64().map_or_else(|| "–".to_owned(), number);
+            vec![
+                escape(body["body"].as_str().unwrap_or_default()),
                 format!(
                     "{}° to {}°",
                     float(&q["min_dihedral"]),
@@ -1383,6 +1433,7 @@ fn mesh_html(out: &mut String, results: &Value, units: &Units) {
             ]
         })
         .collect();
+    out.push_str("<h3>Mesh size</h3>\n");
     table(
         out,
         &[
@@ -1392,13 +1443,21 @@ fn mesh_html(out: &mut String, results: &Value, units: &Units) {
             "Largest element",
             "Volume against the body's",
             "Largest node distance",
+        ],
+        &sizes,
+    );
+    out.push_str("<h3>Mesh quality</h3>\n");
+    table(
+        out,
+        &[
+            "Body",
             "Dihedral angles",
             "Smallest radius ratio",
             "Slivers",
             "Faces left out",
             "Meshing time",
         ],
-        &rows,
+        &qualities,
     );
 }
 
@@ -1466,6 +1525,50 @@ fn idealised_html(out: &mut String, results: &Value, units: &Units) {
     out.push_str("<p class=\"note\">A beam's stress is its largest normal and shear stress combined as the von Mises stress, a shell's the von Mises stress on its two faces.</p>\n");
 }
 
+/// The flights of a study's Aircraft Loads (mitcad#8144).
+fn air_loads_html(out: &mut String, results: &Value, units: &Units) {
+    let Some(loads) = results["air_loads"].as_array().filter(|l| !l.is_empty()) else {
+        return;
+    };
+    out.push_str("<h3>Aircraft loads</h3>\n");
+    let value = |load: &Value, key: &str| load[key].as_f64().unwrap_or(0.0);
+    let rows: Vec<Vec<String>> = loads
+        .iter()
+        .map(|load| {
+            let surfaces: Vec<&str> = load["surfaces"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
+            vec![
+                escape(load["load"].as_str().unwrap_or_default()),
+                escape(&surfaces.join(", ")),
+                format!("{} m/s", number(value(load, "speed"))),
+                format!("{}°", number(value(load, "angle"))),
+                units.force.text(value(load, "lift")),
+                units.force.text(value(load, "drag")),
+                load["load_factor"]
+                    .as_f64()
+                    .map_or_else(|| "–".to_owned(), number),
+            ]
+        })
+        .collect();
+    table(
+        out,
+        &[
+            "Load",
+            "Acts on",
+            "Speed",
+            "Angle of attack",
+            "Lift of the aircraft",
+            "Drag of the aircraft",
+            "Load factor",
+        ],
+        &rows,
+    );
+}
+
 fn results_html(out: &mut String, results: &Value, units: &Units) {
     let empty = Vec::new();
     for warning in results["warnings"].as_array().unwrap_or(&empty) {
@@ -1474,6 +1577,7 @@ fn results_html(out: &mut String, results: &Value, units: &Units) {
     }
     let cases = results["cases"].as_array().unwrap_or(&empty);
     let modes = results["modes"].as_array();
+    air_loads_html(out, results, units);
     // What the numbers below assume of the materials and what the supports,
     // bolts and conditions leave out of them, before them.
     let assumed = ["material_notes", "method_notes"]
@@ -1691,7 +1795,7 @@ fn results_html(out: &mut String, results: &Value, units: &Units) {
                 ],
             ];
             table(out, &["Value", "As printed"], &rows);
-            out.push_str("<p class=\"note\">The material's safety factor is the tensile strength over the von Mises stress, the layer adhesion's combines the tension across the layers and the shear along them; both are scaled by the infill where the part is not shell and are at most 10 (after the filaSim theory manual). A linear, advisory estimate: no residual stresses, warping or print defects.</p>\n");
+            out.push_str("<p class=\"note\">The material's safety factor is the tensile strength over the von Mises stress, the layer adhesion's combines the tension across the layers and the shear along them; both are scaled by the infill where the part is not shell and are at most 10. A linear, advisory estimate: no residual stresses, warping or print defects.</p>\n");
             // What they assume: a short load, a mesh as fine as the shell.
             for note in printed["notes"].as_array().into_iter().flatten() {
                 let mut rest = note.as_str().unwrap_or_default().chars();
@@ -2052,6 +2156,16 @@ mod tests {
         assert!(html.contains("<td>12.5° to 151°</td><td>0.31 (mean 0.82)</td>"));
         // The body's meshing time (mitcad#5178).
         assert!(html.contains("<td>0</td><td>0.25 s</td>"));
+        // In two tables that each name the body, no value to be parted
+        // (mitcad#8158).
+        for group in [
+            "<h3>Mesh size</h3>\n<table>\n<thead><tr><th>Body</th>",
+            "<h3>Mesh quality</h3>\n<table>\n<thead><tr><th>Body</th>",
+        ] {
+            assert!(html.contains(group), "{group}");
+        }
+        assert_eq!(html.matches("<td>Body1</td><td>1").count(), 2);
+        assert!(!STYLE.contains("td{overflow-wrap"));
         // The results with their places, the safety factor, the reactions.
         assert!(html.contains("<td>Service</td><td>0.192 mm at (100, 5, 10) mm</td><td>61.8 MPa at (0, 5, 10) mm</td><td>3.8</td>"));
         assert!(html.contains("<h3>Reactions: Service</h3>"));
@@ -2351,6 +2465,17 @@ mod tests {
             keep_units("<p>5 mm</p><td>2 faces, 0.1 W/m² at 3 s; 4 in</td>"),
             "<p>5 mm</p><td>2 faces, 0.1\u{a0}W/m² at 3\u{a0}s; 4\u{a0}in</td>"
         );
+        // Only a cell with a long name may be parted anywhere (mitcad#8158).
+        let name = "Bracket_left_with_ribs_and_bosses";
+        let mut long = String::new();
+        table(
+            &mut long,
+            &["Body", "Size"],
+            &[vec![name.to_owned(), "7.161e-15 mm".to_owned()]],
+        );
+        assert!(keep_units(&long).contains(&format!(
+            "<td class=\"long\">{name}</td><td>7.161e-15\u{a0}mm</td>"
+        )));
     }
 
     #[test]

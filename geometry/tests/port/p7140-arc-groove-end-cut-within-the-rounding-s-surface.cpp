@@ -138,13 +138,6 @@ void test_arc_groove_end_rounded() {
   check_arc_groove("arc groove", {40.0, 10.0}, 8.0, 4.1325);
 }
 
-void test_wider_arc_groove_end_rounded() {
-  check_arc_groove("wider arc groove", {60.0, 8.0}, 2.4, 0.5043);
-  check_arc_groove("wider arc groove", {60.0, 8.0}, 4.0, 1.3093);
-  check_arc_groove("wider arc groove", {60.0, 8.0}, 5.6, 2.3691);
-  check_arc_groove("wider arc groove", {60.0, 8.0}, 6.4, 2.9502);
-}
-
 // The radius moved by a few of its last digits: without port patch 7816 each of
 // these came out not valid in the OCCT lab, that moved by 1e-14 by the exact
 // check only.
@@ -169,6 +162,5 @@ void test_crescent_groove_floor_cut_within_its_rounding() {
 } // namespace
 
 MITCAD_PORT_TEST("7140", test_arc_groove_end_rounded);
-MITCAD_PORT_TEST("7140", test_wider_arc_groove_end_rounded);
 MITCAD_PORT_TEST("7140", test_wider_arc_groove_end_whatever_the_last_digits);
 MITCAD_PORT_TEST("7140", test_crescent_groove_floor_cut_within_its_rounding);

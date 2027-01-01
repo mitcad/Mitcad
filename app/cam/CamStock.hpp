@@ -196,7 +196,8 @@ StockMesh solidStockMesh(const QJsonObject& solid);
 // see-through round the part from its `work` (the `cam_setups` query, the
 // stock CAM computes with), with or without toolpaths. A mill setup's
 // box from `stock_min` to `stock_max` in its work frame (six faces, twelve
-// edges); a lathe setup's bar about the spindle axis (`turning`: the part's
+// edges), or its round bar in that box (`stock_bar`: the work `axis` it lies
+// along, its `diameter` and `length`); a lathe setup's bar about the spindle axis (`turning`: the part's
 // `stock_radius`, `stock_inner_radius` and `stock_face`, and `stock_back`)
 // from its back to its face, a tube when it has a bore, with a circle at
 // each end of the outside and of the bore. Its surface (plain shades, every

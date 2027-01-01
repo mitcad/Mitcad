@@ -1,0 +1,77 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+The last step of a blend, past a face's edge, may fail in the approximation of its
+surface as it may in its walk (W-305).
+
+The case: a round post of radius 10 on a plate, a round pin of radius 2 and 1 high at its
+foot, the foot chamfered by 1.5, the post's seam away from the pin, so that the foot is two
+edges in line. It was not built (Failure_Stripe).
+
+The cause: past each end of the foot the blend is walked on, with the contact on the plate
+on the plate's plane prolonged under the pin. The two walks are each other's mirror image,
+22 points each. At the foot's start the surface through them is approximated. At its end
+AppDef's approximation is not done, and ChFi3d_ChBuilder::PerformSurf throws 'Fail of
+approximation!'. A walk that fails there is allowed for
+(ChFi3d_Builder::PerformSetOfSurfOnElSpine: a failure in a part of extension is not serious,
+the blend ends where the step started), and so is the exception where the step lies wholly past
+the spine's end (CallPerformSurf). This one starts 0.07 before the end: the pin's round side
+cuts the plate's contact off a little earlier than the foot ends. So the exception failed the
+stripe.
+
+Now such an exception is a failed step there too, where
+- a contact lies on the surface of a face prolonged past it, on no edge (the condition that a
+  failed walk is allowed for by),
+- the step is the last one towards an end of an open spine, no analytic piece after it, and
+- the exception is a failure of a computation (ChFi3d_IsComputationFailure).
+The step's surface is not used: it lies past the foot's end and is taken out again where it is
+made (ChFi3d_Purge, ChFi3d_JoinAcrossNotches). The join then rolls the chamfer on over the pin
+from the one exact piece to the other (7963, 8289).
+
+A stripe that was built before never came here: the exception failed it.
+
+It needs 7963, 8288 and 8289 before it.
+
+Tests, cases and measurements:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8305.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -10328,10 +10328,34 @@
+                           aUsedHS1,
+                           aUsedHS2);
+         };
+         if (aTry == 1)
+         {
+-          aWalk();
++          // (W-305) The last step towards an end of the spine, with a contact
++          // on a face's surface prolonged past the face: where its surface
++          // cannot be approximated the step fails, as one whose walk fails, and
++          // the blend ends where the step started, below. The analytic piece
++          // before it may end inside the spine, 0.07 before a post's foot ends
++          // at a low round pin, so that this step is not wholly past the end
++          // (aBeyond in CallPerformSurf).
++          const bool isExtension = !Simul && !Spine->IsPeriodic() && !ref.IsNull()
++                                   && ((!Ok1 && !obstacleon1) || (!Ok2 && !obstacleon2))
++                                   && (forward ? HGuide->Next() : HGuide->Previous()).IsNull();
++          try
++          {
++            OCC_CATCH_SIGNALS
++            aWalk();
++          }
++          catch (Standard_Failure const& anException)
++          {
++            if (!isExtension || !ChFi3d_IsComputationFailure(anException))
++            {
++              throw;
++            }
++            done  = false;
++            First = aFirst0;
++            Last  = aLast0;
++          }
+         }
+         else
+         {
+           try

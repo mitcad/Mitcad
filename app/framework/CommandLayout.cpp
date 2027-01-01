@@ -846,7 +846,7 @@ LayoutUserLayer LayoutUserLayer::fromJson(const QJsonObject& json, QString* erro
     for (const char* tab : {"SIMULATE_STATIC", "SIMULATE_MODAL", "SIMULATE_BUCKLING", "SIMULATE_THERMAL",
                             "SIMULATE_THERMAL_STRESS", "SIMULATE_NONLINEAR", "SIMULATE_TOPOLOGY",
                             "SIMULATE_PRINT_STRENGTH", "SIMULATE_AERODYNAMICS", "SIMULATE_PROPELLER",
-                            "SIMULATE_PUMP", "SIMULATE_AIRFLOW", "SIMULATE_FATIGUE", "SIMULATE_DROP",
+                            "SIMULATE_WIND_TURBINE", "SIMULATE_FAN", "SIMULATE_PUMP", "SIMULATE_AIRFLOW", "SIMULATE_FATIGUE", "SIMULATE_DROP",
                             "SIMULATE_VIBRATION", "SIMULATE_LOUDSPEAKER"}) {
       const QString key = QString::fromLatin1(tab);
       if (!layer.hiddenTabs.contains(key)) {

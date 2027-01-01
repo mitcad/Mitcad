@@ -31,7 +31,7 @@ use std::collections::BTreeMap;
 
 use super::{BaseInput, FaceColor};
 use crate::appearance::{Appearance, AppearanceChange};
-use crate::document::{Document, ModelError};
+use crate::document::{BodyLooks, Document, ModelError};
 use crate::features::Operation;
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
@@ -172,62 +172,85 @@ impl<K: Kernel> Document<K> {
     }
 
     /// Gives the faces of imported bodies coloured on their own the
-    /// appearances of their colours (see the module documentation): each
-    /// body's faces of one colour in one change. Each change is an undo
-    /// step of its own; the import merges them into its step. Returns what
-    /// could not be done, in words.
-    pub(crate) fn paint_imported_faces(&mut self, bodies: &[FaceInput]) -> Vec<String> {
-        let mut warnings = Vec::new();
+    /// appearances of their colours (see the module documentation), the
+    /// bodies of each feature a list of `features`. The faces are all set in
+    /// one change: one for each body and colour copied the whole definition
+    /// each time (mitcad#8130). That change and each appearance made are
+    /// undo steps of their own; the import merges them into its step.
+    /// Returns what could not be done, in words, by feature.
+    pub(crate) fn paint_imported_faces(&mut self, features: &[Vec<FaceInput>]) -> Vec<Vec<String>> {
+        let mut said = vec![Vec::new(); features.len()];
         let mut made = BTreeMap::new();
-        for input in bodies {
-            let Some(shape) = self.body_shape(input.body) else {
-                continue;
-            };
-            let label = self.body_name(input.body);
-            // Face i's name: an imported body's face has one,
-            // `<feature>:import(<first_face + i>)`.
-            let names: Vec<Option<String>> = match self.kernel().faces(shape) {
-                Ok(faces) => faces
-                    .into_iter()
-                    .map(|f| f.names.into_iter().next())
-                    .collect(),
-                Err(e) => {
-                    warnings.push(format!("{label}: the colors of its faces: {e}"));
-                    continue;
-                }
-            };
-            let body_key = input.color.map(bytes);
-            let mut groups: BTreeMap<[u8; 3], ([f64; 3], Vec<String>)> = BTreeMap::new();
-            let mut lost = 0usize;
-            for face in &input.faces {
-                let key = bytes(face.color);
-                if Some(key) == body_key {
-                    continue;
-                }
-                match names.get(face.face).cloned().flatten() {
-                    Some(name) => groups
-                        .entry(key)
-                        .or_insert_with(|| (face.color, Vec::new()))
-                        .1
-                        .push(name),
-                    None => lost += 1,
-                }
-            }
-            for (color, faces) in groups.into_values() {
-                let set = self
-                    .color_appearance(color, &mut made)
-                    .and_then(|id| self.set_face_appearance(input.body, &faces, Some(&id)));
-                if let Err(e) = set {
-                    warnings.push(format!("{label}: the colors of its faces: {e}"));
-                }
-            }
-            if lost > 0 {
-                warnings.push(format!(
-                    "{label}: {lost} faces of their own color not found in the body: left in the body's color"
-                ));
+        let mut looks = BodyLooks::default();
+        for (bodies, warnings) in features.iter().zip(&mut said) {
+            for input in bodies {
+                self.collect_face_colors(input, &mut made, &mut looks, warnings);
             }
         }
-        warnings
+        if let Err(e) = self.set_body_looks("Set Appearance of Imported Faces", looks)
+            && let Some(at) = features.iter().position(|bodies| !bodies.is_empty())
+        {
+            said[at].push(format!("the colors of the imported faces: {e}"));
+        }
+        said
+    }
+
+    /// One body's part of [`Document::paint_imported_faces`]: the
+    /// appearances of its faces' colours made, the faces' looks added to
+    /// `looks`.
+    fn collect_face_colors(
+        &mut self,
+        input: &FaceInput,
+        made: &mut BTreeMap<[u8; 3], String>,
+        looks: &mut BodyLooks,
+        warnings: &mut Vec<String>,
+    ) {
+        let Some(shape) = self.body_shape(input.body) else {
+            return;
+        };
+        let label = self.body_name(input.body);
+        // Face i's name: an imported body's face has one,
+        // `<feature>:import(<first_face + i>)`.
+        let names: Vec<Option<String>> = match self.kernel().faces(shape) {
+            Ok(faces) => faces
+                .into_iter()
+                .map(|f| f.names.into_iter().next())
+                .collect(),
+            Err(e) => {
+                warnings.push(format!("{label}: the colors of its faces: {e}"));
+                return;
+            }
+        };
+        let body_key = input.color.map(bytes);
+        let mut groups: BTreeMap<[u8; 3], ([f64; 3], Vec<String>)> = BTreeMap::new();
+        let mut lost = 0usize;
+        for face in &input.faces {
+            let key = bytes(face.color);
+            if Some(key) == body_key {
+                continue;
+            }
+            match names.get(face.face).cloned().flatten() {
+                Some(name) => groups
+                    .entry(key)
+                    .or_insert_with(|| (face.color, Vec::new()))
+                    .1
+                    .push(name),
+                None => lost += 1,
+            }
+        }
+        for (color, faces) in groups.into_values() {
+            let set = self
+                .color_appearance(color, made)
+                .and_then(|id| looks.set_face_appearance(self, input.body, &faces, &id));
+            if let Err(e) = set {
+                warnings.push(format!("{label}: the colors of its faces: {e}"));
+            }
+        }
+        if lost > 0 {
+            warnings.push(format!(
+                "{label}: {lost} faces of their own color not found in the body: left in the body's color"
+            ));
+        }
     }
 
     /// The appearances of the colours of the new bodies of base features an

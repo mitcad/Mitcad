@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: MIT
+about = "a definition that another file has now is not lost"
+want = []
+
+[[args]]
+path = "app/commands/Old.cpp"
+before = '''
+CommandDef kept() {
+  CommandDef def;
+  def.id = QStringLiteral("solid.kept");
+  def.name = QObject::tr("Kept");
+  return def;
+}
+int left() { return 0; }
+'''
+text = '''
+int left() { return 0; }
+'''
+
+[host.files]
+"app/commands/Solid.cpp" = '''
+CommandDef kept() {
+  CommandDef def;
+  def.id = QStringLiteral("solid.kept");
+  def.name = QObject::tr("Kept");
+  return def;
+}
+'''
+"app/framework/RibbonLabels.cpp" = '''
+const std::pair<const char*, const char*> kShortLabels[] = {
+};
+const std::pair<const char*, const char*> kEdgeNameLabels[] = {
+};
+const OwnContextLabel kOwnContextLabels[] = {
+};
+'''
+"app/tests/ribbon_label_fit.cpp" = '''
+const CommandText kCommandTexts[] = {
+    // Names made at run time.
+};
+const Text kWholeInEnglish[] = {
+};
+'''
+"app/resources/layout/default.json" = '''
+{"unplaced": ["solid.kept"]}
+'''

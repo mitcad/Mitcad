@@ -41,7 +41,8 @@ InputDef loftMatchingInput(std::function<bool(const CommandState&)> shown) {
                         // A match kept as saved gives way to points picked.
                         .withOnChange(replacingKept(kPoints, kMatching, nullptr))},
                    QObject::tr("Add Match"), QObject::tr("Match %1"), 0)
-      .withTooltip(QObject::tr("Which point of each section meets which point of the next"))
+      .withTooltip(QObject::tr("Which points of the sections meet; for more points, use Point Along Path before you "
+                               "start the loft"))
       .withCompleteRowsPreviewed()
       .withVisible(std::move(shown));
 }

@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use mitcad_model::Document;
 use mitcad_model::FeatureStatus;
 use mitcad_model::exchange::*;
-use mitcad_model::features::Operation;
+use mitcad_model::features::{Brep, Operation};
 use mitcad_model::ids::{BodyUid, FeatureUid};
 use mitcad_model::internal::exchange::sketch_drawing;
 use mitcad_model::kernel::Kernel;
@@ -208,6 +208,40 @@ fn base_features_round_trip_through_design_files() {
         message.contains("features[0] (Base1)") && message.contains("B-rep data has 5 bytes"),
         "{message}"
     );
+}
+
+/// mitcad#8062: the tooltip of an imported body's timeline cell had the
+/// body's whole stored geometry written out.
+#[test]
+fn a_brief_base_definition_has_no_geometry_data_and_keeps_the_rest() {
+    let brep = |data: &str| serde_json::to_value(Brep::new(data.as_bytes().to_vec())).unwrap();
+    let mut doc = Document::new(MockKernel::default());
+    let base = def(json!({"type": "base", "source": "case.f3d", "bodies": [
+        {"name": "Lid", "color": [0.8, 0.1, 0.25], "brep": brep("6 lid"),
+         "cage": {"degree": 3,
+                  "vertices": [{"position": [0.0, 0.0, 0.0]}, {"position": [10.0, 0.0, 0.0]},
+                               {"position": [0.0, 10.0, 0.0]}],
+                  "faces": [[0, 1, 2]]}},
+        {"name": "Scan", "mesh": true, "brep": brep("1 mesh triangles"), "number": 2, "first_face": 12},
+    ]}));
+    doc.add_feature(&base, None).unwrap();
+    let ask = |query: Value| -> Value {
+        serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
+    };
+    let whole = ask(json!({"query": "feature", "uid": "F1"}));
+    let brief = ask(json!({"query": "feature", "uid": "F1", "brief": true}));
+
+    // The whole one has the data and the cage; without them it is the
+    // brief one, with the rest of the answer.
+    let mut expected = whole;
+    for body in expected["def"]["bodies"].as_array_mut().unwrap() {
+        let data = body["brep"].as_object_mut().unwrap().remove("data");
+        assert!(data.is_some_and(|data| data.is_string()), "{body}");
+    }
+    let lid = expected["def"]["bodies"][0].as_object_mut().unwrap();
+    assert!(lid.remove("cage").is_some_and(|cage| cage.is_object()));
+    assert_eq!(brief, expected);
+    assert_eq!(brief["def"]["bodies"][0]["brep"]["size"], 5);
 }
 
 #[test]

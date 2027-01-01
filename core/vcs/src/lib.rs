@@ -47,6 +47,8 @@
 //! - **Releases** ([`releases`], mitcad#3548): a saved version of a design
 //!   marked as a release, one file per release in `.mitcad/releases/`,
 //!   the design's current release the one marked last.
+//! - **Milestones** ([`milestones`], mitcad#8118): a saved version named as
+//!   a point to find again, one file per milestone in `.mitcad/milestones/`.
 //!
 //! The JSON commands for the application and `mitcad-cli` are in [`api`]
 //! (`core/model-api/src/reference/documents.md`, "Version history" and "Remote
@@ -79,6 +81,8 @@ mod tree;
 pub mod projects;
 // Releases of designs (mitcad#3548).
 pub mod releases;
+// Milestones of designs (mitcad#8118).
+pub mod milestones;
 
 pub use commit::CommitOutcome;
 pub use history::{Change, ChangeKind, FileStatus, Version};
@@ -275,6 +279,10 @@ pub struct ProjectRepo {
     /// another push first).
     #[cfg(test)]
     sync_hook: RefCell<Option<SyncHook>>,
+    /// The designs that moves and link repairs read whole (tests: only those
+    /// whose links may change).
+    #[cfg(test)]
+    whole_reads: std::cell::Cell<usize>,
 }
 
 /// A test's hook at the stages of a sync.
@@ -346,6 +354,8 @@ impl ProjectRepo {
             race: RefCell::default(),
             #[cfg(test)]
             sync_hook: RefCell::default(),
+            #[cfg(test)]
+            whole_reads: std::cell::Cell::default(),
         }
     }
 

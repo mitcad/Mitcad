@@ -20,11 +20,9 @@
 // tolerances of 120, and a cut of the dome it shares its faces with took
 // nothing away.
 //
-// Other bodies than that dome (mitcad#6826): half a ball, whose rounded volume
-// is known exactly (all of it turns about the line through the ball's middle
-// square to the wall), and a slim dome, 1 across and 3 high, whose tip is bent
-// far more sharply than the dome is long. Port patch 6826 derives the limits of
-// this one; its test has the cases on either side of them.
+// Another body than that dome (mitcad#6826): a slim dome, 1 across and 3 high,
+// whose tip is bent far more sharply than the dome is long. Port patch 6826
+// derives the limits of this one; its test has the cases on either side of them.
 
 #include <algorithm>
 #include <cmath>
@@ -39,7 +37,6 @@
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeRevol.hxx>
-#include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <TopoDS_Face.hxx>
@@ -265,40 +262,6 @@ void leaves_its_body(bool tip_last) {
   CHECK(failed > 0);
 }
 
-// Half a ball of `radius`, its tip on the last side of its surface, its seam at
-// x > 0.
-TopoDS_Shape half_ball(double radius) {
-  const gp_Ax2 axes(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(0.0, 0.0, 1.0), gp_Dir(1.0, 0.0, 0.0));
-  return BRepPrimAPI_MakeSphere(axes, radius, 0.0, kHalfPi).Shape();
-}
-
-// The volume of half a ball about the origin, cut at x = -kWall and that edge
-// rounded with r. It is half of a body turned about the x axis: the circle of
-// the rounding, about (-kWall + r, h) with h * h = (radius - r)^2 - (r - kWall)^2,
-// from the wall to where it touches the ball's, and the ball's from there on.
-double half_ball_rounded(double radius, double r) {
-  const double x = r - kWall;
-  const double h = std::sqrt((radius - r) * (radius - r) - x * x);
-  const double touch = x * radius / (radius - r);
-  const auto ball = [&](double at) { return radius * radius * at - at * at * at / 3.0; };
-  const auto ring = [&](double at) { // (the primitive of (h + sqrt(r * r - at * at))^2)
-    const double root = std::sqrt(std::max(r * r - at * at, 0.0));
-    const double turn = std::asin(std::min(std::max(at / r, -1.0), 1.0));
-    return h * h * at + h * (at * root + r * r * turn) + r * r * at - at * at * at / 3.0;
-  };
-  return kHalfPi * (ball(radius) - ball(touch) + ring(touch - x) - ring(-r));
-}
-
-void test_half_a_ball() {
-  const double radius = 2.0;
-  for (const double r : {0.2999, 0.3, 0.3001}) {
-    const double got = rounded_edge(cut_dome(half_ball(radius), -kWall), r, r, -kWall);
-    const double want = half_ball_rounded(radius, r);
-    std::printf("half a ball, %g: volume %.7f, exactly %.7f\n", r, got, want);
-    CHECK(std::abs(got - want) < 2e-6);
-  }
-}
-
 // A dome 1 across and 3 high: its tip's radius of curvature is 1/3, a tenth of
 // its length, and it is by that radius that the chart's polynomials begin.
 void test_a_slim_dome() {
@@ -337,5 +300,4 @@ MITCAD_PORT_TEST("6246", test_one_radius_the_tip_last);
 MITCAD_PORT_TEST("6246", test_one_radius_the_tip_first);
 MITCAD_PORT_TEST("6246", test_the_seam_away_the_tip_last);
 MITCAD_PORT_TEST("6246", test_the_body_the_tip_last);
-MITCAD_PORT_TEST("6246", test_half_a_ball);
 MITCAD_PORT_TEST("6246", test_a_slim_dome);

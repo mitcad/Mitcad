@@ -60,6 +60,11 @@ pub mod ffi {
             direction: [f64; 3],
             angle: f64,
         ) -> Result<Vec<OutlineCurve>>;
+
+        /// The outline of the whole body seen along `direction`: closed
+        /// loops round what it covers and round the openings through it
+        /// (mitcad#8213, `geometry::body_outline`).
+        fn body_outline(shape: &Shape, direction: [f64; 3]) -> Result<Vec<OutlineCurve>>;
     }
 }
 

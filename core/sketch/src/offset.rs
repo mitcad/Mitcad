@@ -134,7 +134,7 @@ pub use mitcad_geom2d::offset::{
     Computed, Join, Made, Structure, TOLERANCE, compute, compute_derived, compute_sharp,
     made_curve, spline_nurbs,
 };
-pub(crate) use mitcad_geom2d::offset::{Vanishing, exact_vanishing, linked, listed};
+pub(crate) use mitcad_geom2d::offset::{Refused, Vanishing, exact_vanishing, linked, listed};
 use mitcad_geom2d::offset::{chain_size, join_kind, pieces_of};
 
 /// A seeded offset corner where a line and a circle, or two circles, come
@@ -584,18 +584,37 @@ pub enum OffsetSides {
 
 /// A failure of one side of a Two Sides or Symmetric offset (mitcad#3215),
 /// saying which: the first (the side of its first distance) or the second.
+/// Its places stay (mitcad#8031).
 pub(crate) fn on_side(second: bool, error: String) -> String {
     let inner = mitcad_model_base::notice::FeatureError::from_text(&error);
-    if second {
-        crate::said(
+    let (message, detail) = if second {
+        (
             format!("the second side cannot be offset: {}", inner.message),
             format!("the second side cannot be offset: {}", inner.agent_text()),
         )
     } else {
-        crate::said(
+        (
             format!("the first side cannot be offset: {}", inner.message),
             format!("the first side cannot be offset: {}", inner.agent_text()),
         )
+    };
+    mitcad_model_base::notice::said_at(message, detail, inner.places)
+}
+
+/// What is said of an offset made by constraints that is refused
+/// (mitcad#8031): that nothing is left, in words, or why it cannot be made;
+/// agents read the reason with the curves' names in both cases.
+pub(crate) fn refused_text(refused: &Refused) -> String {
+    if refused.nothing_left {
+        crate::said(
+            "nothing is left of the outline at this distance",
+            format!(
+                "nothing is left of the outline at this distance: {}",
+                refused.reason
+            ),
+        )
+    } else {
+        refused.reason.clone()
     }
 }
 
@@ -2272,15 +2291,19 @@ pub fn constraints_of<P>(
 /// The source curves of an offset that vanish at the signed distance `d`
 /// with the sources' geometry `curves` (mitcad#1234), or None when that
 /// cannot be told (a result the user deleted, a chain that does not offset
-/// now: the solve says why).
+/// now: the solve says why). An error where an offset made by constraints
+/// has no right outline at the distance (mitcad#8031): its curves would
+/// solve to one that is turned over. Of an offset whose user deleted a
+/// result that is told only where nothing at all is left.
 fn vanishing_at(
     offset: &SketchOffset<ParamId>,
     entities: &[Entity],
     curves: &std::collections::BTreeMap<EntityUid, Curve2>,
     d: f64,
-) -> Option<Vec<EntityUid>> {
-    if !offset.whole() {
-        return None;
+) -> Result<Option<Vec<EntityUid>>, String> {
+    let whole = offset.whole();
+    if !whole && offset.derived {
+        return Ok(None);
     }
     let index = EntityIndex::new(entities);
     // A chain joined at coincident ends rather than shared points (an
@@ -2293,32 +2316,42 @@ fn vanishing_at(
             .is_some_and(|((a, b), (c, d))| a == c || a == d || b == c || b == d)
     });
     let (chain, closed) = if joined {
-        sources(offset, &index, curves).ok()?
+        match sources(offset, &index, curves) {
+            Ok(found) => found,
+            Err(_) => return Ok(None),
+        }
     } else {
         let listed: Option<Vec<(Curve2, bool)>> = offset
             .curves
             .iter()
             .map(|id| curves.get(id).map(|c| (c.clone(), true)))
             .collect();
-        joined_by_ends(&listed?)
+        match listed {
+            Some(listed) => joined_by_ends(&listed),
+            None => return Ok(None),
+        }
     };
     let dropped = if offset.derived {
-        let computed =
-            compute_derived(&chain, d, closed, None, offset.sharp, &offset.namer()).ok()?;
-        computed.dropped
+        match compute_derived(&chain, d, closed, None, offset.sharp, &offset.namer()) {
+            Ok(computed) => computed.dropped,
+            Err(_) => return Ok(None),
+        }
     } else if chain.len() > 1 {
-        exact_vanishing(&chain, d, closed, !offset.round, &offset.namer())
-            .ok()?
-            .dropped
+        match exact_vanishing(&chain, d, closed, !offset.round, &offset.namer()) {
+            Ok(vanishing) => vanishing.dropped,
+            Err(refused) if whole || refused.nothing_left => return Err(refused_text(&refused)),
+            Err(_) => return Ok(None),
+        }
     } else {
         Vec::new()
     };
-    Some(dropped.iter().map(|i| offset.curves[*i]).collect())
+    Ok(whole.then(|| dropped.iter().map(|i| offset.curves[*i]).collect()))
 }
 
 /// Whether an offset of `def` no longer has the curves that vanish at its
 /// distance, with the geometry `solved` (mitcad#1234): a parameter set
-/// outside the sketch, or a linked projection that followed its source.
+/// outside the sketch, or a linked projection that followed its source; or
+/// has no right outline at it (mitcad#8031).
 /// `value` gives a parameter's value.
 pub fn stale_in(
     def: &crate::def::SketchDef,
@@ -2330,7 +2363,10 @@ pub fn stale_in(
             return false;
         };
         let d = if o.left { -d } else { d };
-        vanishing_at(o, &def.entities, &solved.curves, d).is_some_and(|now| now != o.dropped)
+        match vanishing_at(o, &def.entities, &solved.curves, d) {
+            Ok(now) => now.is_some_and(|now| now != o.dropped),
+            Err(_) => true,
+        }
     })
 }
 
@@ -2354,41 +2390,63 @@ pub struct Retrimmed {
 /// last edit made them until the sketch is edited, which starts from this
 /// one. `solved` is the evaluation's solve of `def` when it solved, else the
 /// sources are solved without the offsets' curves; `params` are the values
-/// it used (copied: nothing is made in them). None when no offset is to be
-/// made again, or it cannot be (the evaluation's own error stands).
+/// it used (copied: nothing is made in them). `space` is where the sketch
+/// lies, for the places of an error. None when no offset is to be made
+/// again, or it cannot be and the evaluation's own error stands. An error
+/// where an offset has no right outline at its distance (mitcad#8031), or
+/// where the sketch solved and an offset of it cannot be made again: its
+/// curves as solved are no right outline.
 pub fn retrim_for_evaluation(
     def: &crate::def::SketchDef,
     params: &crate::parameters::Parameters,
     owner: crate::ids::FeatureUid,
     solved: Option<&Solved>,
     point_aliases: std::sync::Arc<crate::OffsetPointAliases>,
-) -> Option<Retrimmed> {
+    space: (
+        crate::profile::SketchFrame,
+        Option<std::sync::Arc<mitcad_model_base::developed::Development>>,
+    ),
+) -> Result<Option<Retrimmed>, String> {
     if def.offsets.is_empty() {
-        return None;
+        return Ok(None);
     }
     let mut params = params.clone();
     let mut edit = SketchEdit::new(def.clone(), &mut params, owner, "");
     edit.set_offset_point_aliases(point_aliases);
+    edit.set_space(space.0, space.1);
     let sources = match solved {
         Some(solved) => solved.clone(),
-        None => match edit.sources_solved(false) {
+        None => match edit
+            .sources_solved(false)
+            .or_else(|_| edit.sources_solved(true))
+        {
             Ok(solved) => solved,
-            Err(_) => edit.sources_solved(true).ok()?,
+            Err(_) => return Ok(None),
         },
     };
-    if !edit.retrim_offsets(&sources).ok()? {
-        return None;
+    if solved.is_none() {
+        edit.stale_offsets(&sources)?;
     }
-    edit.refit_offsets(&sources).ok()?;
-    let solved = edit.solved().ok()?;
+    match edit.retrim_offsets(&sources) {
+        Ok(true) => {}
+        Ok(false) => return Ok(None),
+        Err(error) if solved.is_some() => return Err(error),
+        Err(_) => return Ok(None),
+    }
+    if edit.refit_offsets(&sources).is_err() {
+        return Ok(None);
+    }
+    let Ok(solved) = edit.solved() else {
+        return Ok(None);
+    };
     let mut def = edit.def;
     solved.store(&mut def.entities);
-    Some(Retrimmed {
+    Ok(Some(Retrimmed {
         def,
         solved,
         warnings: edit.report.warnings,
         notes: edit.report.notes,
-    })
+    }))
 }
 
 /// Whether every entity `refs` names is in the sketch.
@@ -2677,7 +2735,8 @@ impl SketchEdit<'_> {
             sources.push((c, *forward));
         }
         let name = |i: usize| format!("c{}", chain[i].0.0);
-        let computed = compute_derived(&sources, d, closed, None, sharp, &name)?;
+        let computed = compute_derived(&sources, d, closed, None, sharp, &name)
+            .map_err(|e| self.outlined(&e, sources.iter().map(|(c, _)| c)))?;
         // The curves that do not vanish (mitcad#1234).
         let kept: Vec<(EntityUid, bool)> = chain
             .iter()
@@ -3065,7 +3124,9 @@ impl SketchEdit<'_> {
             let offset = self.def.offsets[i].clone();
             let stale = self
                 .stored_sources(&offset)
-                .and_then(|curves| self.vanishing(&offset, &curves))
+                // Refused only by the sources as the edit's solve leaves them
+                // (settle_offsets).
+                .and_then(|curves| self.vanishing(&offset, &curves).ok().flatten())
                 .is_some_and(|now| now != offset.dropped);
             if stale {
                 self.remake_offset(id, false, true)?;
@@ -3357,11 +3418,12 @@ impl SketchEdit<'_> {
 
     /// Makes again each offset whose curves that vanish at its distance are
     /// no longer those it has, by the sources in `solved` (mitcad#1234).
-    /// Whether any was.
+    /// Whether any was. An error where one has no right outline at its
+    /// distance (mitcad#8031).
     fn retrim_offsets(&mut self, solved: &Solved) -> Result<bool, String> {
         let completed = self.with_offset_sources(solved);
         let solved = completed.as_ref().unwrap_or(solved);
-        let stale = self.stale_offsets(solved);
+        let stale = self.stale_offsets(solved)?;
         if stale.is_empty() {
             return Ok(false);
         }
@@ -3422,35 +3484,91 @@ impl SketchEdit<'_> {
     }
 
     /// The offsets whose curves that vanish at their distance are no longer
-    /// those they have, by the sources in `solved`.
-    fn stale_offsets(&self, solved: &Solved) -> Vec<ConstraintUid> {
-        self.def
-            .offsets
-            .iter()
-            .filter(|o| {
-                self.vanishing(o, &solved.curves)
-                    .is_some_and(|now| now != o.dropped)
-            })
-            .map(|o| o.id)
-            .collect()
+    /// those they have, by the sources in `solved`. An error where one has no
+    /// right outline at its distance (mitcad#8031).
+    fn stale_offsets(&self, solved: &Solved) -> Result<Vec<ConstraintUid>, String> {
+        let mut stale = Vec::new();
+        for offset in &self.def.offsets {
+            match self.vanishing(offset, &solved.curves) {
+                Ok(Some(now)) if now != offset.dropped => stale.push(offset.id),
+                Ok(_) => {}
+                Err(error) => return Err(self.refused_offset(offset, &error, solved)),
+            }
+        }
+        Ok(stale)
     }
 
     /// Whether an offset is to be made again for the geometry `solved`
-    /// (mitcad#1234).
+    /// (mitcad#1234), or has no right outline there (mitcad#8031).
     pub(crate) fn offsets_stale(&self, solved: &Solved) -> bool {
-        !self.def.offsets.is_empty() && !self.stale_offsets(solved).is_empty()
+        !self.def.offsets.is_empty()
+            && self
+                .stale_offsets(solved)
+                .map_or(true, |stale| !stale.is_empty())
     }
 
     /// The source curves of an offset that vanish at its distance with the
-    /// sources' geometry `curves` ([`vanishing_at`]).
+    /// sources' geometry `curves`, None when that cannot be told, an error
+    /// when it has no right outline there ([`vanishing_at`]).
     fn vanishing(
         &self,
         offset: &SketchOffset<ParamId>,
         curves: &std::collections::BTreeMap<EntityUid, Curve2>,
-    ) -> Option<Vec<EntityUid>> {
-        let d = self.params.value(offset.distance)?;
+    ) -> Result<Option<Vec<EntityUid>>, String> {
+        let Some(d) = self.params.value(offset.distance) else {
+            return Ok(None);
+        };
         let d = if offset.left { -d } else { d };
         vanishing_at(offset, &self.def.entities, curves, d)
+    }
+
+    /// The failure `error` of an offset with its outline, the source curves
+    /// `chain`, as its places (mitcad#8031), painted while the pointer is
+    /// over the message: straight pieces, an arc's (and on a curved face a
+    /// line's too) short enough to look like it.
+    pub(crate) fn outlined<'c>(
+        &self,
+        error: &str,
+        chain: impl IntoIterator<Item = &'c Curve2>,
+    ) -> String {
+        let curved = self.on_curved_face();
+        let mut places = Vec::new();
+        for curve in chain {
+            let (t0, t1) = curve.domain();
+            let steps: u32 = match curve {
+                Curve2::Line { .. } if !curved => 1,
+                Curve2::Line { .. } => 8,
+                _ => 24,
+            };
+            let at = |k: u32| {
+                self.space_point(curve.point(t0 + (t1 - t0) * f64::from(k) / f64::from(steps)))
+            };
+            places.extend(
+                (0..steps)
+                    .map(|k| mitcad_model_base::notice::NoticePlace::segment(at(k), at(k + 1))),
+            );
+        }
+        mitcad_model_base::notice::FeatureError::from_text(error)
+            .with_places(places)
+            .text()
+    }
+
+    /// The refusal `error` of `offset` ([`SketchEdit::vanishing`]), with its
+    /// source outline in `solved` as its places and, of a pair, its side.
+    fn refused_offset(
+        &self,
+        offset: &SketchOffset<ParamId>,
+        error: &str,
+        solved: &Solved,
+    ) -> String {
+        let chain = offset.curves.iter().filter_map(|c| solved.curves.get(c));
+        let text = self.outlined(error, chain);
+        // The side made first has the lower number (mitcad#3215).
+        let text = match offset.pair {
+            Some(other) => on_side(other < offset.id, text),
+            None => text,
+        };
+        mitcad_model_base::notice::said_after("", &format!("offset {}: ", offset.id), &text)
     }
 
     /// The source curves of an offset made by constraints where their

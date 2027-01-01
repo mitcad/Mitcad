@@ -200,7 +200,9 @@ int MainWindow::placeExploded(const QJsonObject& explode, std::vector<BodyDispla
         continue;
       }
     }
-    body.placement = isIdentity(at.value()) ? TopLoc_Location() : TopLoc_Location(trsfOf(at.value()));
+    const TopLoc_Location place = isIdentity(at.value()) ? TopLoc_Location() : TopLoc_Location(trsfOf(at.value()));
+    body.exploded = !sameTransformation(place.Transformation(), body.placement.Transformation());
+    body.placement = place;
     ++moved;
   }
   lines.clear();

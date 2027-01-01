@@ -4,10 +4,13 @@
 // chosen first. Each entry starts Create 3D Sketch's own path (startSketch,
 // createSpatialSketch) on the plane or planar face selected, or asks for
 // one, and then the sketch tool of its name (trigger, Sketch3dController::
-// toolForCommand), which takes the first point at once.
+// toolForCommand), which takes the first point at once. Line asks for no
+// plane (mitcad#8106): its sketch has the active component's XY frame, for
+// coordinates only.
 
 #include "MainWindow.hpp"
 
+#include <algorithm>
 #include <array>
 #include <utility>
 
@@ -27,11 +30,12 @@ struct SketchCurve {
   const char* id;
   const char* tool;
   const char* tooltip;
+  bool needsPlane = true;
 };
 
 constexpr std::array<SketchCurve, 6> kSketchCurves{{
     {"sketch.line_3d", "sketch.line",
-     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Draws lines end to end in a new 3D sketch")},
+     QT_TRANSLATE_NOOP("mitcad::MainWindow", "Draws a line between any two points in space, in a new 3D sketch"), false},
     {"sketch.arc_3d", "sketch.arc",
      QT_TRANSLATE_NOOP("mitcad::MainWindow", "Draws arcs through three points in a new 3D sketch")},
     {"sketch.arc_center_3d", "sketch.arc_center",
@@ -75,6 +79,18 @@ void MainWindow::startSketchCurve(const QString& id) {
     return;
   }
   setSketchKind(true); // forgets a curve chosen before
+  const auto curve = std::find_if(kSketchCurves.begin(), kSketchCurves.end(),
+                                  [&id](const SketchCurve& c) { return id == QLatin1String(c.id); });
+  if (curve != kSketchCurves.end() && !curve->needsPlane) {
+    // The active component's own XY plane, no link to what is selected.
+    if (sketchMayStart()) {
+      m_sketchCurve = id;
+      createSpatialSketch({{QStringLiteral("plane"), QStringLiteral("xy")}});
+      drawSketchCurve();
+      m_sketchCurve.clear(); // refused: nothing waits
+    }
+    return;
+  }
   m_sketchCurve = id;
   startSketch();
   if (m_mode != Mode::PickPlane) {

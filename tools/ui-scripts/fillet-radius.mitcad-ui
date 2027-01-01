@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: MIT
+# Fillet Radius (mitcad#8202, GitHub #2190; app/command-notes/fillet-radius.md),
+# on fillet-radius.json: a block with one upright edge rounded 6, and a cylinder
+# whose wall is split beside its axis.
+#   1. Radial Dimension does not take the rounding and names Fillet Radius; it
+#      takes the front piece of the cylinder's split wall, which turns less
+#      than half round (W-1000).
+#   2. Fillet Radius: the rounding picked, the field takes its radius, 6 mm.
+#      9 mm with OK takes (1 - pi/4) (81 - 36) 20 more from the block.
+#   3. Edited from the timeline: it opens with the 9 mm it was given and the
+#      rounding; 3 mm; Undo.
+# Run by tools/ui-fillet-radius-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.iso
+command view.fit
+wait-idle
+
+# 1. Radial Dimension on the rounding.
+mark
+command solid.radial_dimension
+wait-log '^Command Radial Dimension started' 30
+wait-log '^Pick refused face F1[.]b0/F2:fillet[(]' 30
+wait-idle
+click-logged '^Pick refused face F1[.]b0/F2:fillet[(]'
+wait-log '^Radial Dimension Round Face: .* not taken: .*Fillet Radius' 30
+mark
+click-pick 'face F3[.]b0/F3:side0#0 at'
+wait-log '^Radial Dimension Round Face: 1 ' 30
+wait-log '^Preview Radial Dimension: ok' 60
+wait-idle
+expect-input-text radius '^10( mm)?$'
+mark
+button '^Cancel$'
+wait-idle 60
+
+# 2. The radius from the pick, and OK.
+mark
+command solid.fillet_radius
+wait-log '^Command Fillet Radius started' 30
+wait-idle
+mark
+click-pick 'face F1[.]b0/F2:fillet[(]E[{]F1:side0[|]F1:side1[}][)] at'
+wait-log '^Fillet Radius Rounding: 1 ' 30
+wait-log '^Preview Fillet Radius: ok' 60
+wait-idle
+expect-input-text radius '^6( mm)?$'
+mark
+type-in '^Panel Fillet Radius input radius at ' '9 mm'
+wait-log '^Preview Fillet Radius: ok' 60
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/fillet-radius-preview.png'
+mark
+button '^OK$'
+wait-log '^Added rounding radius, radius 9$' 60
+wait-idle 60
+capture rounder 'Body \S+ [(]F1[.]b0[)]: volume [0-9.]+ -> ([0-9.]+) mm3' 30
+expect-near ${rounder} 23652.345025 1e-6 0.01
+wait-log '^Timeline FilletRadius1 at ' 30
+
+# 3. Edited: the target is the feature's.
+mark
+context-menu-logged '^Timeline FilletRadius1 at ' 'Edit Feature'
+wait-log '^Preview Fillet Radius: ok' 60
+wait-idle
+expect-input-text radius '^9( mm)?$'
+mark
+type-in '^Panel Fillet Radius input radius at ' '3 mm'
+wait-log '^Preview Fillet Radius: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F5' 60
+wait-idle 60
+expect-model-text '{"query":"measure","a":{"body":"F1.b0"}}' 'a.volume' '^23961[.]37'
+mark
+command edit.undo
+wait-idle 60
+expect-model-text '{"query":"measure","a":{"body":"F1.b0"}}' 'a.volume' '^23652[.]34'

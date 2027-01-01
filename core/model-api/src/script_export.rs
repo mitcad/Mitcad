@@ -34,7 +34,7 @@ use mitcad_model::expr::{ParamKind, value_to_expression};
 use mitcad_model::features::FeatureDef;
 use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::Kernel;
-use mitcad_model::{FeatureFolderKind, ParamId, Parameter, Transform};
+use mitcad_model::{FeatureFolderKind, FolderListKind, ParamId, Parameter, Transform};
 
 named_enum! {
     /// Scripts: the timeline as a script, and a script run as one undo
@@ -445,6 +445,12 @@ pub fn export_script<K: Kernel>(
             script.push(json!({"cmd": "set_datum_display_size", "uid": uid, "size": size}));
         }
     }
+    // Where a plane's drawing was moved to (mitcad#8084).
+    for (uid, offset) in &state.datum_display_offsets {
+        if kept.contains(uid) {
+            script.push(json!({"cmd": "set_datum_display_offset", "uid": uid, "offset": offset}));
+        }
+    }
     // Keep Screen Size (mitcad#4634).
     for uid in &state.datum_screen_sizes {
         if kept.contains(uid) {
@@ -460,6 +466,28 @@ pub fn export_script<K: Kernel>(
         };
         if let Some(folder) = state.feature_folder(entry) {
             script.push(json!({"cmd": cmd, "uid": entry.uid, "folder": folder}));
+        }
+    }
+    // And their order (mitcad#8211), of the folders set above.
+    for (component, lists) in &state.folder_order {
+        for (kind, order) in lists {
+            let set: Vec<&String> = order
+                .iter()
+                .filter(|folder| {
+                    features.iter().any(|f| {
+                        kept.contains(&f.uid)
+                            && f.component == *component
+                            && FeatureFolderKind::of(&f.def).map(FolderListKind::from)
+                                == Some(*kind)
+                            && state.feature_folder(f) == Some(folder.as_str())
+                    })
+                })
+                .collect();
+            if let Some((first, rest)) = set.split_first() {
+                script.push(json!({"cmd": "reorder_folder",
+                                   "component": component.to_string(), "kind": kind,
+                                   "folder": first, "with": rest, "index": 0}));
+            }
         }
     }
     for o in &assembly.occurrences {
@@ -576,6 +604,8 @@ fn study_steps<K: Kernel>(
             )
             .chain(Some(study.fatigue.study.as_str()).filter(|name| !name.is_empty()))
             .chain(study.propeller_studies().map(|(_, name)| name))
+            .chain(study.aircraft_studies().map(|(_, name)| name))
+            .chain(study.cooling.fan_studies().map(|(_, name)| name))
             .find(|name| !added.iter().any(|known| known == name));
         let step = if !whole {
             Err("not every feature is in the script".to_owned())

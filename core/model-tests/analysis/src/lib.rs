@@ -23,6 +23,8 @@ mod body_note_tests;
 mod physical_properties_tests;
 // Comments pinned to the model for an AI agent (mitcad#1119).
 mod comment_tests;
+// The Notebook: its pages, their to-dos and links (mitcad#8137).
+mod notebook_tests;
 // Section Analysis through a pick: a round face, a circular or straight
 // edge (mitcad#1769).
 mod section_pick_tests;
@@ -175,3 +177,14 @@ mod accepted_overlaps_7242_tests;
 mod threads_in_scaled_bodies_7416_tests;
 // The measure query stopped by its job's cancel (mitcad#7910).
 mod measure_stopped_7910_tests;
+// Silhouette Curve from a Draft Analysis' bodies and pull (mitcad#8108).
+mod draft_silhouette_8108_tests;
+// A result along a path in studies with results on their bodies' mesh
+// (mitcad#8145).
+mod simulation_path_8145_tests;
+// One solve shown averaged and by element, and an element's nodes read
+// (mitcad#8205).
+mod simulation_averaging_8205_tests;
+// Which bodies a simulation study's glyphs are worked out from, and how often
+// (mitcad#8221).
+mod simulation_glyphs_8221_tests;

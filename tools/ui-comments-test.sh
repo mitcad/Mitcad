@@ -7,26 +7,27 @@
 # Comments for AI agents (mitcad#1119) through the real UI, on a design
 # mitcad-cli makes: Body1 (F2.b0), a 30 x 20 x 10 block on XY. In the
 # Docked layout:
-#   - Add Comment (Shift+N) on Body1's top face, its text typed in the
-#     panel: comment C1 open, by the user, on the face; its numbered pin
-#     drawn in the view.
+#   - Add To-do (Shift+N): Body1's top face clicked, a line typed and Enter,
+#     then a side face the same way, with no panel between (mitcad#8137): C1
+#     and C2 open, by the user, their numbered pins in the view, their two
+#     lines on the To-dos page of the Notebook.
 #   - A click on the pin opens the Comments panel with C1's row selected.
 #   - An agent addresses C1 through the live MCP bridge (mitcad-cli mcp
 #     --connect, model_command address_comment with a resolution): C1
 #     addressed, its resolution in its row, its pin dimmed.
 #   - Resolve in the panel: C1 resolved, its pin gone, its row left out of
 #     the default filter and listed again under Resolved; undo makes it
-#     addressed again.
-#   - Comment Pins in the navigation bar hides and shows the pins.
+#     addressed again. Send Back opens it with the reason as a reply.
+#   - To-do Pins in the navigation bar hides and shows the pins.
 # Then saved, and opened again in the Floating layout: C1 addressed, its
 # pin in the view, its row in the panel after a click on the pin.
 # Then (mitcad#2010) the shared steps tools/ui-scripts/comments-thread.
 # mitcad-ui on an empty design (also run by app.ui-windows-comments-thread):
-# Add Comment with Whole Design and the browser root row's Add Comment…, an
+# Add To-do with Whole Design and the browser root row's Add To-do…, an
 # agent's long reply of several lines shown in full in the details pane, the
 # comment's row showing the whole thread, "Open, waiting for your answer" until
 # the user answers, and Reply… showing the reply it answers. The same steps
-# check Add Comment's hint without a text and its OK and Share with AI
+# check Add To-do's hint without a text and its OK and Share with AI
 # (mitcad#7113).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -129,25 +130,50 @@ ui_step "fit (F6)"                       ui_key F6
 ui_expect_log "Bodies shown: F2.b0" "Body1 shown"
 ui_expect_log "Comments: none" "no comments yet"
 
-echo "--- Add Comment on Body1's top face"
+echo "--- Quick entry (Shift+N): two to-dos, one after the other, with no panel between"
 ui_mark
-ui_step "Add Comment (Shift+N)"          ui_key shift+n
-ui_expect_new "Command Add Comment started" "Add Comment's panel"
-ui_expect_new "Panel Add Comment input text at" "its Comment field"
+ui_step "Add To-do (Shift+N)"            ui_key shift+n
+ui_expect_new "To-do field waits for a pick" "nothing selected: it asks for a pick"
 ui_step "pick Body1's top face"          ui_click_pick "face F2.b0/F2:end("
-ui_expect_new "Add Comment On: 1 face" "the top face picked"
-ui_step "type the comment"               ui_type_in "Panel Add Comment input text" "make this face 2 mm thicker"
-ui_mark
-ui_step "OK (Enter)"                     ui_key Return
-ui_expect_new "Done Add Comment" "added"
+ui_expect_new "To-do field at " "one line at the face clicked"
+ui_step "type the to-do"                 xdotool type --delay 40 -- "make this face 2 mm thicker"
+ui_step "add it (Enter)"                 ui_key Return
 ui_expect_new "Comment added on face F2:end(" "on the top face"
 ui_expect_new "Comment C1: open, user, " "C1 open, by the user"
 ui_expect_new ": make this face 2 mm thicker" "with its text"
 ui_expect_new "Comment C1 pin: open at " "its place worked out"
-ui_expect_new "Comments open: 1" "one open comment"
+ui_expect_new "Comments open: 1" "one open to-do"
 ui_expect_new "Comment pins drawn: C1 open" "its pin drawn"
 ui_expect_new "Comment pin C1 at " "the pin's place in the view"
+ui_expect_new "To-do field waits for a pick" "the entry stays on"
+ui_mark
+ui_step "pick a side face"               ui_click_pick "face F2.b0/F2:side(c1"
+ui_expect_new "To-do field at " "the line at the next place"
+ui_step "type the next to-do"            xdotool type --delay 40 -- "add a hole here"
+ui_step "add it (Enter)"                 ui_key Return
+ui_expect_new "Comment added on face F2:side(c1" "on the side face"
+ui_expect_new "Comments open: 2" "two open to-dos"
+ui_expect_new "Comment pins drawn: C1 open | C2 open" "two pins"
+ui_step "finish (Esc)"                   ui_key Escape
+ui_expect_new "Quick to-do finished" "Esc ends it"
+grep -q "Command Add To-do started" "$UI_LOG" && ui_fail "a panel opened between the to-dos"
 [ -z "$SHOT" ] || { ui_capture "$SHOT"; echo "ok   screenshot $SHOT"; }
+bridge_open
+mcp_request initialize '{"protocolVersion": "2025-11-25", "capabilities": {},
+  "clientInfo": {"name": "mitcad-comments-test", "version": "1"}}'
+jq -e '.result.protocolVersion' "$WORK/answer.json" > /dev/null || ui_fail "initialize failed"
+mcp_send '{"jsonrpc": "2.0", "method": "notifications/initialized"}'
+mcp_tool document_list '{}'
+DOC=$(jq -r '.documents[0].document' "$WORK/result.json")
+[ -n "$DOC" ] && [ "$DOC" != null ] || ui_fail "no document from document_list: $(cat "$WORK/result.json")"
+mcp_tool model_query "$(jq -cn --arg d "$DOC" '{document: $d, query: {query: "notebook"}}')"
+jq -e '.result | (.pages | length) == 1 and .pages[0].name == "To-dos" and .pages[0].open == 2
+  and ([.todos[].id] == ["C1", "C2"])' "$WORK/result.json" > /dev/null ||
+  ui_fail "the To-dos page has not the two lines: $(head -c 2000 "$WORK/result.json")"
+echo "ok   two lines on the To-dos page"
+ui_mark
+ui_step "undo (Ctrl+Z)"                  ui_key ctrl+z
+ui_expect_new "Comments open: 1" "one undo step takes the second away"
 
 echo "--- A click on the pin opens the Comments panel"
 ui_mark
@@ -159,14 +185,6 @@ ui_expect_new "Comments selected: C1" "C1's row selected"
 ui_expect_new "Comments shown rows: C1" "listed by the default filter"
 
 echo "--- An agent addresses C1 through the live MCP bridge"
-bridge_open
-mcp_request initialize '{"protocolVersion": "2025-11-25", "capabilities": {},
-  "clientInfo": {"name": "mitcad-comments-test", "version": "1"}}'
-jq -e '.result.protocolVersion' "$WORK/answer.json" > /dev/null || ui_fail "initialize failed"
-mcp_send '{"jsonrpc": "2.0", "method": "notifications/initialized"}'
-mcp_tool document_list '{}'
-DOC=$(jq -r '.documents[0].document' "$WORK/result.json")
-[ -n "$DOC" ] && [ "$DOC" != null ] || ui_fail "no document from document_list: $(cat "$WORK/result.json")"
 ui_mark
 mcp_tool model_command "$(jq -cn --arg d "$DOC" '{document: $d, command: {cmd: "address_comment", id: "C1",
   resolution: "Made the face 2 mm thicker"}}')"
@@ -201,14 +219,29 @@ ui_step "undo (Ctrl+Z)"                  ui_key ctrl+z
 ui_expect_new "Comment C1: addressed" "undo: C1 addressed again"
 ui_expect_new "Comment pins drawn: C1 dimmed" "its pin back, dimmed"
 
-echo "--- Comment Pins in the navigation bar"
+echo "--- Send Back with a reason"
+ui_step "click C1's row"                 ui_click_logged "Comments row C1"
+wait_enabled "Comments Reopen"
 ui_mark
-ui_step "Comment Pins (bar)"             ui_click_logged "Navigation bar Comment Pins"
+ui_step "Send Back"                      ui_click_logged "Comments Reopen"
+ui_expect_new "Comment dialog opened: Send Back To-do 1" "it asks for a reason"
+ui_step "type the reason"                xdotool type --delay 40 -- "still too thin"
+ui_step "OK (Enter)"                     ui_key Return
+ui_expect_new "Comment C1: open, " "C1 open again"
+ui_expect_new "Comment C1 reply 1: user: still too thin" "with the reason as a reply"
+ui_mark
+ui_focus_main
+ui_step "undo (Ctrl+Z)"                  ui_key ctrl+z
+ui_expect_new "Comment C1: addressed" "undo: C1 to check again"
+
+echo "--- To-do Pins in the navigation bar"
+ui_mark
+ui_step "To-do Pins (bar)"             ui_click_logged "Navigation bar To-do Pins"
 ui_expect_new "Comment pins hidden" "the pins turned off"
 ui_expect_new "Comment pins drawn: hidden (1)" "C1's pin not drawn"
-ui_expect_new "Comment Pins off (View menu off)" "the bar's button and the View menu unchecked"
+ui_expect_new "To-do Pins off (View menu off)" "the bar's button and the View menu unchecked"
 ui_mark
-ui_step "Comment Pins (bar)"             ui_click_logged "Navigation bar Comment Pins"
+ui_step "To-do Pins (bar)"             ui_click_logged "Navigation bar To-do Pins"
 ui_expect_new "Comment pins shown" "the pins on again"
 ui_expect_new "Comment pins drawn: C1 dimmed" "C1's pin drawn again"
 
@@ -246,8 +279,8 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "the comment thread's driver timed out"
 wait "$UI_RUNNER" || { tail -n 80 "$UI_LOG" >&2; ui_fail "the comment thread's steps failed"; }
 unset MITCAD_TEST_INPUT
-ui_expect_log "Comment C1: open, user, Design: Plan a wall bracket" "Add Comment with Whole Design in an empty design"
-ui_expect_log "Comment C2: open, user, Design: Name the bodies" "Add Comment... on the browser's root row"
+ui_expect_log "Comment C1: open, user, Design: Plan a wall bracket" "Add To-do with Whole Design in an empty design"
+ui_expect_log "Comment C2: open, user, Design: Name the bodies" "Add To-do... on the browser's root row"
 ui_expect_log "Comments status C1: Open, waiting for your answer" "waiting for your answer after the agent's question"
 ui_expect_log "Comments details: C1 reply 1: On Design, Open, waiting for your answer / Reply 1 by claude-code, " \
   "the agent's reply in the details pane"

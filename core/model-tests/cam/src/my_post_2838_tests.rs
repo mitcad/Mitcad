@@ -242,7 +242,7 @@ fn a_missing_newer_or_other_kind_of_post_is_refused_and_the_controller_kept() {
     // file brings it.
     let (controller, post) = save_as_my_post(&mut doc, "grbl", "Shop grbl");
     let mut newer = post.clone();
-    newer["revision"] = json!(2);
+    newer["revision"] = json!(99);
     let newer_message = "This post was saved by a newer MitCad, which writes programs in ways \
                          this MitCad does not know: it refuses to post with it rather than \
                          write the program differently.";
@@ -260,7 +260,7 @@ fn a_missing_newer_or_other_kind_of_post_is_refused_and_the_controller_kept() {
     let mut file: Value = serde_json::from_str(&doc.to_json()).unwrap();
     let posts = file["cam"]["posts"].as_array_mut().unwrap();
     let stored = posts.iter_mut().find(|p| p["id"] == "shop-grbl").unwrap();
-    stored["post"]["revision"] = json!(2);
+    stored["post"]["revision"] = json!(99);
     let mut reopened = Document::from_json(&file.to_string(), MockKernel::default())
         .unwrap_or_else(|e| panic!("the design does not open: {e}"));
     reopened.recompute();
@@ -447,4 +447,120 @@ fn a_post_goes_to_the_project_library_and_comes_with_its_machine() {
     );
     assert_eq!(copied["controller"], json!("my:shop-grbl"));
     remove_temp(&project);
+}
+
+/// Import and Export Post (GitHub #1977): the exported file is the library's
+/// text and comes back as the same post; another post of its name gets an id
+/// of its own; a file that is no post, a newer one, one with a setting this
+/// MitCad does not know and one of the other kind are refused in words. An
+/// older post opened and kept as it was stays as it is.
+#[test]
+fn a_post_file_is_exported_and_imported_or_refused() {
+    let folder = unique_temp_dir("cam-my-post-file");
+    let mut doc = milled();
+    let (controller, post) = save_as_my_post(&mut doc, "generic", "Shop mill");
+    assert_eq!(post["base"], json!("generic"));
+    let exported = query(
+        &doc,
+        json!({"query": "cam_my_post_export", "dialect": controller}),
+    );
+    assert_eq!(exported["file"], json!("shop-mill.json"));
+    let path = folder.join("shop-mill.json");
+    let saved = command(
+        &mut doc,
+        json!({"cmd": "cam_my_post_to_library", "id": "shop-mill", "library": "project",
+               "project": folder.display().to_string()}),
+    );
+    let of_library = std::fs::read_to_string(saved["path"].as_str().unwrap()).unwrap();
+    assert_eq!(text(&exported), of_library);
+    std::fs::write(&path, &of_library).unwrap();
+    let read = |doc: &Document<MockKernel>, lathe: bool| {
+        doc.query(
+            &json!({"query": "cam_my_post_read", "path": path.display().to_string(),
+                    "lathe": lathe})
+            .to_string(),
+        )
+        .map(|answer| serde_json::from_str::<Value>(&answer).unwrap())
+        .map_err(|e| e.to_string())
+    };
+    // The same post again: its own id; in another design kept and posted.
+    assert_eq!(read(&doc, false).unwrap()["id"], json!("shop-mill"));
+    let mut other = milled();
+    let found = read(&other, false).unwrap();
+    assert_eq!(found["controller"], json!("my:shop-mill"));
+    command(
+        &mut other,
+        json!({"cmd": "cam_my_post_put", "id": found["id"], "post": found["post"]}),
+    );
+    let program = query(
+        &other,
+        json!({"query": "cam_post", "setup": 1, "dialect": "my:shop-mill"}),
+    );
+    assert!(text(&program).contains("\nT2 M6\n"), "{program}");
+    // The design's post of that name is another one now.
+    let mut edited = post.clone();
+    edited["milling"]["program_end"] = json!(["M2"]);
+    command(
+        &mut doc,
+        json!({"cmd": "cam_my_post_put", "id": "shop-mill", "post": edited}),
+    );
+    assert_eq!(read(&doc, false).unwrap()["id"], json!("shop-mill-2"));
+    // Refused, with nothing kept.
+    assert_eq!(
+        read(&doc, true).unwrap_err(),
+        "The post of your own the lathe writes with is a milling post: a lathe needs a turning \
+         post."
+    );
+    let mut newer = post.clone();
+    newer["revision"] = json!(99);
+    let mut unknown = post.clone();
+    unknown["milling"]["probe_cycle"] = json!("G38.2");
+    for (file, why) in [
+        (newer.to_string(), "saved by a newer MitCad"),
+        (
+            unknown.to_string(),
+            "holds settings this MitCad does not know",
+        ),
+        (
+            "{\"format\": \"mitcad-cam-tools\"}".to_owned(),
+            "not a post of your own",
+        ),
+        ("G21\nM30\n".to_owned(), "not readable JSON"),
+    ] {
+        std::fs::write(&path, file).unwrap();
+        let e = read(&doc, false).unwrap_err();
+        assert!(e.contains(why), "{e}");
+    }
+    assert!(
+        query_refused(
+            &doc,
+            json!({"query": "cam_my_post_export", "dialect": "grbl"})
+        )
+        .contains("save the controller's post as My Post first")
+    );
+    // A post saved before the cycles had lines: shown with them, and kept
+    // as it is while nothing is changed.
+    let mut older = post.clone();
+    older["revision"] = json!(1);
+    older["milling"].as_object_mut().unwrap().remove("drilling");
+    let kept = command(
+        &mut doc,
+        json!({"cmd": "cam_my_post_put", "id": "old", "post": older}),
+    );
+    let ask = json!({"query": "cam_my_post_template", "dialect": "my:old"});
+    let shown = query(&doc, ask)["post"].clone();
+    assert_eq!(
+        shown["milling"]["drilling"]["drill"],
+        json!(["G81 X{x} Y{y} Z{z} R{retract} F{feed}"])
+    );
+    let again = command(
+        &mut doc,
+        json!({"cmd": "cam_my_post_put", "id": "old", "post": shown}),
+    );
+    assert_eq!(again["version"], kept["version"]);
+    let file: Value = serde_json::from_str(&doc.to_json()).unwrap();
+    let posts = file["cam"]["posts"].as_array().unwrap();
+    let old = posts.iter().find(|p| p["id"] == "old").unwrap();
+    assert_eq!(old["post"]["revision"], json!(1));
+    remove_temp(&folder);
 }

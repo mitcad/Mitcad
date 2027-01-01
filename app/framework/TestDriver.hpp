@@ -347,6 +347,9 @@
 //   timeline-leave             leave the timeline and clear its preview
 //   leave-widget <objectName>  the pointer leaves that widget (its viewport
 //                              too): a notice's hover ends (mitcad#1327)
+//   leave-widget-now <objectName>  the same without waiting for the model: a
+//                              panel's note row while its preview computes
+//                              (mitcad#8087)
 //   hover-row <objectName> <row>  the pointer over a row (from 0) of a list
 //                              by its object name: a move to the row's middle
 //                              sent to the list's viewport itself (a choice's
@@ -373,6 +376,12 @@
 //                              compositor's place of it (mitcad#6192)
 //   capture-view-image <path>  save only the OCCT framebuffer
 //   expect-view-image <path> same|changed  compare the actual framebuffer
+//                           (a failure keeps, with
+//                           MITCAD_TEST_FAILURE_PICTURE, both pictures and the
+//                           changed pixels in red: fail-<line>.expected.png,
+//                           .view.png and .changed.png, W-224)
+//   expect-view-image-now <path> same|changed  the same without waiting for
+//                           the app to be idle (mitcad#8169)
 //   capture-view-pixel <var> <regex>  the OCCT framebuffer's colour
 //                           (#rrggbb) where the newest "Pick places:" logs
 //                           the place the regex matches, into ${var}
@@ -827,7 +836,9 @@
 //                           alone puts it (0 0: no cue shows)
 //   sketch-pointer press|move|release <x> <y> [mods]  separate held left-drag
 //                           events; mods (shift, alt, ...) held on that event
-//                           only, e.g. Shift during a drag (mitcad#1538)
+//                           only, e.g. Shift during a drag (mitcad#1538);
+//                           a press waits for the view's places, as
+//                           sketch-click
 //   input-on-job <label> release <x> <y>|escape  the next job <label>
 //                           gets the left button's release at a sketch point
 //                           (mm), or Esc, inside the event loop of its wait
@@ -917,10 +928,15 @@
 //                           "command_<id>": "sketch.create", "file.export")
 //   command-now <id>        the same at once, also while a job computes the
 //                           model, as a key or a menu entry (mitcad#4673)
+//   commands-now <id> <id>...  trigger the commands in one action, so that
+//                           no timer of the first runs before the last
+//                           (mitcad#8197)
 //   capture-document-window <name> remember the active document's actual window
 //   expect-document-frame-tabs <count> actual visible tab bar and document stack
 //   expect-document-frame-order <capture>... actual stack order after tab input
 //   document-tab-click <index> [left|middle] actual QTabBar press/release
+//   document-tab-click-now <index> [left|middle] the same at once, also
+//                           while a job computes the model
 //   document-tab-drag <from> <to> real held pointer events to reorder tabs
 //   document-tab-context <index> real context event; follow with popup <entry>
 //   document-tab-drop <capture> <destination capture> <index> real Qt drag/drop
@@ -928,6 +944,11 @@
 //   expect-document-hidden-quiet <capture> <seconds> observe no actual GL
 //                           frameSwapped events for a hidden retained document
 //                           (indices above are zero-based)
+//   expect-document-frame-synced <index> panel|none <yes|no>... that design
+//                           is the tab, the page, the drawing view, the
+//                           active window and the title, a command's panel
+//                           shows in it or none, and each tab's design is
+//                           modified or not, in its mark too (mitcad#8175)
 //   observe-document-frame-close-all observe actual accepted closes of every
 //                           document and log the empty registry before natural exit
 //   expect-document-frame-tab-name-whole <index>   the design's tab as wide
@@ -1249,6 +1270,15 @@
 //   view-context-menu-logged <regex> cancel|item right click a logged position
 //   view-pointer press|move|release <x%> <y%> none|left|right|middle [mods]
 //                           separate events can simulate a release lost to menus
+//   pointer-frames orbit|move|drag <x1> <y1> <x2> <y2> [entity]
+//                           1200 pointer moves in as many milliseconds, there and
+//                           half the way back, with the orbit's keys (places in %
+//                           of the view), no button or the left one (sketch mm);
+//                           fails when a presented frame shows older moves than
+//                           it could, or the view rests elsewhere (or sketch mode
+//                           hovers another entity) than the last move asks for
+//                           (mitcad#8159; MITCAD_TEST_FRAME_HOLD_MS slows the frames);
+//                           logs the median time between presented frames
 //   pointer-logged press|move|release <regex> none|left|right|middle [dx dy]
 //                           the same at a logged place, dx, dy pixels off it:
 //                           a drag held between steps (a screenshot of it under way).
@@ -1393,6 +1423,14 @@
 //                           a menu entry, a key or a queued call then
 //                           meets a busy model, with nothing to give way
 //                           (mitcad#2500)
+//                           deaf: held through a cancel too
+//   fail-model-step start|rolled-back|panel|panel-busy|end|idle the next such
+//                           step throws as a read of the busy model does:
+//                           an edit's inputs loaded, the same once the
+//                           timeline is rolled back, a panel being built
+//                           (panel-busy: hold-model-job deaf begins there),
+//                           a command's view given back, a call that
+//                           waits for the idle point (mitcad#8175)
 //   hold-model-query true|false hold the reads off the UI thread (the
 //                           sketch's body geometry, DocumentSession::
 //                           queryAsync) before the model's work until
@@ -1414,7 +1452,8 @@
 //   expect-native-history-wheel  mouse/trackpad history scrolling reaches
 //                           both endpoints without leaving the history strip
 //   test-manipulator-feedback check actual subpixel length/angle overlay
-//                           events at two zooms, placements and cancellation
+//                           events at two zooms, placements and cancellation,
+//                           and a press on an arrow under a parameter label
 //   menu-now <menu path> invoke the actual menu action without waiting for
 //                           an active worker, to test document transitions
 //   cancel-model-job <command name> cancel its running preview through the
@@ -1687,6 +1726,9 @@
 //                           of the main window, the window the steps go to,
 //                           the open popup or the main window cut to a
 //                           widget; nothing without that folder
+//   save-view-picture <png>   the view's picture as an assistant or a
+//                           thumbnail gets it: its frame without the frame
+//                           rate line (OcctViewer::grabPicture, mitcad#7962)
 //   color-scheme light|dark   ask the platform for that colour scheme, as
 //                           when the desktop's setting changes while Mitcad
 //                           runs (MITCAD_TEST_COLOR_SCHEME at a step of the
@@ -2183,6 +2225,8 @@ private:
   static const StepArea kWalkSteps;          // TestDriverWalk.cpp
   static const StepArea kOrbitCenterSteps;   // TestDriverOrbitCenter.cpp
   static const StepArea kNativeWindowSteps;  // TestDriverNativeWindows.cpp
+  static const StepArea kPointerFrameSteps;  // TestDriverPointerFrames.cpp
+  void runPointerFrameStep(const QString& name, const QStringList& args, int line);
 
   bool m_active = false;
   QTimer* m_timer = nullptr;

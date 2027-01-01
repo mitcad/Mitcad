@@ -133,6 +133,10 @@ class Fixture:
             with open(os.path.join(work, name), "w", encoding="utf-8") as out:
                 out.write(text)
         self.con = sqlite3.connect(self.db)
+        # Closed after the last test: one left open is freed by the garbage
+        # collector at any time, and from Python 3.13 on its ResourceWarning
+        # then stands in the error output that a later alarm() returns.
+        unittest.addModuleCleanup(self.con.close)
         self.con.executescript(SCHEMA)
         self.names = {}
         self.checks = 0

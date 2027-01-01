@@ -373,7 +373,7 @@ PreferencePageButton::PreferencePageButton(const QString& page, const char* page
   }
   applyTexts();
   connect(this, &QToolButton::clicked, this, [this] { PreferenceLinks::openPage(m_page, this); });
-  keyboardstop::watch();
+  keyboardstop::watch(this);
 }
 
 void PreferencePageButton::focusInEvent(QFocusEvent* event) {
@@ -423,7 +423,7 @@ PreferenceLinkButton::PreferenceLinkButton(const PreferenceLink& link, QWidget* 
   setFocusPolicy(Qt::TabFocus);
   applyTexts();
   connect(this, &QToolButton::clicked, this, [this] { PreferenceLinks::open(m_id, this); });
-  keyboardstop::watch();
+  keyboardstop::watch(this);
 }
 
 PreferenceLinkButton* PreferenceLinkButton::create(const QString& id, QWidget* parent) {

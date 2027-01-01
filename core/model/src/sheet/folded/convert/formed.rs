@@ -36,6 +36,10 @@
 //!   pieces meeting on its middle, as a blank's two edges meeting on a bend
 //!   line fold, or cut across at a mitred corner), its strip is its front
 //!   cylinder's faces as the kernel develops them, exactly ([`body_strip`]);
+//! - where the body's bend runs on past the end of a flat face beside it, on
+//!   one side or on both (mitcad#8124), its strip does too: the cylinder's
+//!   edge along the tangent line is free there, and the panel ends where the
+//!   face does. The seam is only where the two meet;
 //! - coaxial pieces of a front cylinder between the same two flat faces
 //!   (a hole or cut-out across the whole bend splits it) are one bend, a
 //!   stretch of its tangent lines for each piece (mitcad#4514), its strip
@@ -478,17 +482,45 @@ const STRIP_ENDS: u32 = 4_000_000;
 /// (mitcad#224), within which approximated curves meet.
 const JOIN: f64 = 0.01;
 
+/// The two sides of one stretch of a formed bend: the axial intervals along
+/// its stationary and along its moving tangent line.
+type StretchSides = ([f64; 2], [f64; 2]);
+
+/// The stretches of its tangent line that the panel `patch` meets a bend
+/// along (mitcad#8124): the axial intervals of its straight boundary edges
+/// on the line, in the bend's coordinates (`to_axial`, the line at 0).
+fn joints(patch: &SheetPatch, to_axial: Isometry2) -> Vec<[f64; 2]> {
+    patch
+        .regions
+        .iter()
+        .flat_map(|r| &r.loops)
+        .flat_map(|l| &l.edges)
+        .filter_map(|e| {
+            let (a, b) = line(e).ok()?;
+            let (a, b) = (to_axial.point(a), to_axial.point(b));
+            (a[0].abs() <= JOIN && b[0].abs() <= JOIN).then(|| [a[1].min(b[1]), a[1].max(b[1])])
+        })
+        .collect()
+}
+
 /// The strip of formed bend `n` as the body has it (mitcad#4514): the
 /// faces of `shape` on its front cylinder (`cylinder` the bend's chart,
 /// `radius` the front's, `width` the strip's developed width) as the
 /// kernel develops them into the chart, exactly (no curve sampled or
-/// approximated). For each stretch of its tangent lines (`ends`: the
-/// stationary and the moving side's axial interval, one pair per piece of a
-/// bend split by a hole or cut-out across it), the region between the two
+/// approximated). For each stretch of its tangent lines (`ends`: a
+/// [`StretchSides`] per piece of a bend split by a hole or cut-out across
+/// it), the region between the two
 /// tangent lines and the faces' edges from the lower ends of the two to
 /// each other and from the upper ends to each other: the ends of the body's
 /// bend, however they run (in oblique pieces, or cut on a plane across the
-/// bend, as two flanges' bends at a mitred corner are). Its sides are the
+/// bend, as two flanges' bends at a mitred corner are). A bend that runs on
+/// past the end of a flat face (mitcad#8124) has the edge of its cylinder
+/// along the tangent line there free: it belongs to the strip's end, not to
+/// its side. Such a piece is a line exactly on the tangent line, however the
+/// body stores it ([`runs_on`]). It is told from the side by where the panels meet the
+/// line (`joints`: [`joints`] on the stationary and on the moving line); one
+/// that a panel meets outside `ends` is no free edge, and the walk stops
+/// there. Its sides are the
 /// strip's curves `43 + 100 n` (stationary) and `41 + 100 n` (moving), the
 /// k-th stretch their piece k, its ends the curves `40 + 100 n` and `42 +
 /// 100 n` and from `STRIP_ENDS + 100 n` on. The edges' ends are moved onto
@@ -505,7 +537,7 @@ fn body_strip<K: Kernel>(
     shape: &K::Shape,
     (cylinder, radius, width): (&CylinderEmbedding, f64, f64),
     n: usize,
-    ends: &[([f64; 2], [f64; 2])],
+    (ends, joints): (&[StretchSides], &[Vec<[f64; 2]>; 2]),
 ) -> Option<Vec<MaterialRegion>> {
     use crate::sheet::{BoundedCurve2Ext, MaterialRegionExt};
     use crate::sketch::geometry::dist;
@@ -544,10 +576,28 @@ fn body_strip<K: Kernel>(
         }
     }
     let on = |q: [f64; 2], u: f64| (q[0] - u).abs() <= JOIN;
-    // The edges along the tangent lines are the strip's sides.
+    // The edges along the tangent lines: which line (0 the stationary one,
+    // 1 the moving one).
+    let along: Vec<Option<usize>> = edges
+        .iter()
+        .map(|(_, a, b)| [0.0, width].iter().position(|&u| on(*a, u) && on(*b, u)))
+        .collect();
+    // Those a panel meets are the strip's sides. The others are free, where
+    // the bend runs on past the panel's end (mitcad#8124): parts of its ends.
+    let shared = |line: usize, a: f64, b: f64| {
+        let (low, high) = (a.min(b), a.max(b));
+        joints[line]
+            .iter()
+            .any(|j| high.min(j[1]) - low.max(j[0]) > JOIN)
+            || ends.iter().any(|(s, m)| {
+                let side = if line == 0 { s } else { m };
+                low >= side[0] - JOIN && high <= side[1] + JOIN
+            })
+    };
     let mut used: Vec<bool> = edges
         .iter()
-        .map(|(_, a, b)| (on(*a, 0.0) && on(*b, 0.0)) || (on(*a, width) && on(*b, width)))
+        .zip(&along)
+        .map(|((_, a, b), line)| line.is_some_and(|line| shared(line, a[1], b[1])))
         .collect();
     // The edges from `from` to `to` end to end, each with whether it runs
     // from its end to its start.
@@ -628,11 +678,34 @@ fn body_strip<K: Kernel>(
                 points.push([(end[0] + start[0]) / 2.0, (end[1] + start[1]) / 2.0]);
             }
             points.push(to);
+            // A free piece of a tangent line lies on that line: both its ends
+            // exactly, so that the bend's record finds it there
+            // (`bend_strip`).
+            let free: Vec<Option<f64>> = chain
+                .iter()
+                .map(|(k, _)| {
+                    along[*k]
+                        .map(|line| [0.0, width][line])
+                        .filter(|u| runs_on(&edges[*k].0, *u))
+                })
+                .collect();
+            for (i, u) in free.iter().enumerate() {
+                if let Some(u) = u {
+                    points[i][0] = *u;
+                    points[i + 1][0] = *u;
+                }
+            }
+            // The end's own curve is the first across the bend, after a free
+            // piece of the tangent line.
+            let across = chain
+                .iter()
+                .position(|(k, _)| along[*k].is_none())
+                .unwrap_or(0);
             for (i, (k, reversed)) in chain.iter().enumerate() {
                 let (a, b) = (points[i], points[i + 1]);
                 let (start, end) = if *reversed { (b, a) } else { (a, b) };
-                let slot = match (i, first) {
-                    (0, Some(slot)) => slot,
+                let slot = match first {
+                    Some(slot) if i == across => slot,
                     _ => {
                         next += 1;
                         if next >= STRIP_ENDS + base + 100 {
@@ -641,9 +714,14 @@ fn body_strip<K: Kernel>(
                         next
                     }
                 };
+                let geometry = if free[i].is_some() {
+                    SegmentGeometry::Line { start, end }
+                } else {
+                    snapped(&edges[*k].0, start, end)?
+                };
                 segments.push(SheetSegment {
                     id: id(slot),
-                    geometry: snapped(&edges[*k].0, start, end)?,
+                    geometry,
                 });
             }
             Some(())
@@ -722,6 +800,18 @@ fn snapped(geometry: &SegmentGeometry, start: [f64; 2], end: [f64; 2]) -> Option
         _ => (dist(a, start) <= crate::sheet::TOLERANCE / 2.0
             && dist(b, end) <= crate::sheet::TOLERANCE / 2.0)
             .then(|| geometry.clone()),
+    }
+}
+
+/// Whether an edge of a bend's face whose ends lie on the tangent line at `u`
+/// runs along it (within [`JOIN`]), in whatever form the body stores it: a
+/// line, or a spline whose poles, and so all of it, keep to the line (a
+/// round's edge may have such a parameter curve, mitcad#8124).
+fn runs_on(geometry: &SegmentGeometry, u: f64) -> bool {
+    match geometry {
+        SegmentGeometry::Line { .. } => true,
+        SegmentGeometry::BSpline { poles, .. } => poles.iter().all(|p| (p[0] - u).abs() <= JOIN),
+        _ => false,
     }
 }
 
@@ -1162,7 +1252,7 @@ pub(super) fn convert<K: Kernel>(
         // across it splits it, the strip is the body's own: its front
         // cylinder's faces as the kernel develops them, exactly.
         let a = p.metrics.allowance;
-        let ends: Vec<([f64; 2], [f64; 2])> = stationary
+        let ends: Vec<StretchSides> = stationary
             .iter()
             .zip(&moving)
             .map(|(x, y)| (coverage(x), coverage(y)))
@@ -1170,7 +1260,17 @@ pub(super) fn convert<K: Kernel>(
         let body_strip = if limited {
             None
         } else {
-            body_strip(ctx, shape, (&p.cylinder, bend.radius, a), n, &ends)
+            let joints = [
+                joints(chart(&state, p.from)?, p.port.to_operation),
+                joints(chart(&state, p.to)?, Isometry2::IDENTITY),
+            ];
+            body_strip(
+                ctx,
+                shape,
+                (&p.cylinder, bend.radius, a),
+                n,
+                (&ends, &joints),
+            )
         };
         let length = match &body_strip {
             Some(regions) => {

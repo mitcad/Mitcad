@@ -39,7 +39,7 @@ namespace {
 
 using namespace mitcad::geometry;
 
-/// How many faces have `name` (this program does not link test_main's count).
+/// How many faces have `name`.
 int faces_called(const Shape& shape, const std::string& name) {
   int count = 0;
   for (int i = 0; i < shape.face_count(); ++i) {

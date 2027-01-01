@@ -26,8 +26,8 @@
 #      driving, named; no Make Distance Signed since mitcad#5804), the
 #      driven k2, the inactive k3, the radius k4 and the diameter k5, whose
 #      value lies on a line: only its own entries (Delete, Activate or
-#      Deactivate, Edit Dimension, Make Diameter or Make Radius, Make Driven
-#      or Make Driving, Move … to User Parameters, Remove Name, Where
+#      Deactivate, Edit Dimension, Tolerance…, Make Diameter or Make Radius,
+#      Make Driven or Make Driving, Move … to User Parameters, Remove Name, Where
 #      Used…), no Repeat Sketch Dimension; Make Driving, Activate and Make
 #      Diameter each work, and Undo takes each back.
 #   8. Sort menus on: k1's menu sorted, one column.
@@ -219,7 +219,7 @@ mark
 click-logged '^Dimension k1 text at ' right
 wait-log '^Context menu for dimension k1 alone$'
 wait-log '^Repeat Sketch Dimension left out: it does not apply to k1 alone$'
-wait-log '^Context menu: Delete [|] Deactivate [|] Edit Dimension [|] Make Driven [|] Move span to User Parameters [|] Remove Name span( [|] Where Used…)?$'
+wait-log '^Context menu: Delete [|] Deactivate [|] Edit Dimension [|] Tolerance… [|] Make Driven [|] Move span to User Parameters [|] Remove Name span( [|] Where Used…)?$'
 expect-popup-fits 36
 # No Make Distance Signed or Unsigned (mitcad#5804).
 key Escape
@@ -228,7 +228,7 @@ wait-idle
 mark
 click-logged '^Dimension k2 text at ' right
 wait-log '^Context menu for dimension k2 alone$'
-wait-log '^Context menu: Delete [|] Deactivate [|] Edit Dimension [|] Make Driving( [|] Where Used…)?$'
+wait-log '^Context menu: Delete [|] Deactivate [|] Edit Dimension [|] Tolerance… [|] Make Driving( [|] Where Used…)?$'
 expect-popup-fits 36
 popup 'Make Driving'
 wait-log '^Dimension k2 made driving: '
@@ -241,7 +241,7 @@ wait-idle
 mark
 click-logged '^Dimension k3 text at ' right
 wait-log '^Context menu for dimension k3 alone$'
-wait-log '^Context menu: Delete [|] Activate [|] Edit Dimension [|] Make Driven [|] Move d[0-9]+ to User Parameters( [|] Where Used…)?$'
+wait-log '^Context menu: Delete [|] Activate [|] Edit Dimension [|] Tolerance… [|] Make Driven [|] Move d[0-9]+ to User Parameters( [|] Where Used…)?$'
 expect-popup-fits 36
 popup 'Activate'
 wait-log '^Sketch items activated: k3$'
@@ -254,7 +254,7 @@ wait-idle
 mark
 click-logged '^Dimension k4 text at ' right
 wait-log '^Context menu for dimension k4 alone$'
-wait-log '^Context menu: Delete [|] Deactivate [|] Edit Dimension [|] Make Diameter [|] Make Driven [|] Move d[0-9]+ to User Parameters( [|] Where Used…)?$'
+wait-log '^Context menu: Delete [|] Deactivate [|] Edit Dimension [|] Tolerance… [|] Make Diameter [|] Make Driven [|] Move d[0-9]+ to User Parameters( [|] Where Used…)?$'
 expect-popup-fits 36
 popup 'Make Diameter'
 wait-log '^Dimension k4 made diameter: '
@@ -267,7 +267,7 @@ wait-idle
 mark
 click-logged '^Dimension k5 text at ' right
 wait-log '^Context menu for dimension k5 alone$'
-wait-log '^Context menu: Delete [|] Deactivate [|] Edit Dimension [|] Make Radius [|] Make Driven [|] Move d[0-9]+ to User Parameters( [|] Where Used…)?$'
+wait-log '^Context menu: Delete [|] Deactivate [|] Edit Dimension [|] Tolerance… [|] Make Radius [|] Make Driven [|] Move d[0-9]+ to User Parameters( [|] Where Used…)?$'
 expect-no-log '^Context menu for line '
 expect-popup-fits 36
 key Escape
@@ -279,7 +279,7 @@ mark
 click-logged '^Dimension k1 text at ' right
 wait-log '^Context menu for dimension k1 alone$'
 wait-log '^Menu sorted context menu: '
-expect-popup-entries '^Deactivate [|] Delete [|] Edit Dimension [|] Make Driven [|] Move span to User Parameters [|] Remove Name span( [|] Where Used…?)?$'
+expect-popup-entries '^Deactivate [|] Delete [|] Edit Dimension [|] Make Driven [|] Move span to User Parameters [|] Remove Name span [|] Tolerance…?( [|] Where Used…?)?$'
 expect-popup-fits 36
 key Escape
 wait-idle

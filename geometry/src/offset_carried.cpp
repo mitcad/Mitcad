@@ -213,20 +213,18 @@ std::optional<gp_Cylinder> cylinder_under(const TopoDS_Face& face) {
   return surface.Cylinder();
 }
 
-// Whether two faces' cylinders are one, whichever way their axes point: a
-// file may store a bore's wall as two halves.
-bool one_cylinder(const gp_Cylinder& a, const gp_Cylinder& b) {
-  constexpr double kSameLength = 1.0e-5; // mm
-  return parallel(a.Axis().Direction(), b.Axis().Direction()) &&
-         gp_Lin(a.Axis()).Distance(b.Axis().Location()) <= kSameLength &&
-         std::abs(a.Radius() - b.Radius()) <= kSameLength;
-}
-
 } // namespace
 
 void detail::offset_carried_trace(const std::string& line) { trace(line); }
 
 bool detail::offset_carried_traced() { return trace_on(); }
+
+bool detail::one_cylinder(const gp_Cylinder& a, const gp_Cylinder& b) {
+  constexpr double kSameLength = 1.0e-5; // mm
+  return parallel(a.Axis().Direction(), b.Axis().Direction()) &&
+         gp_Lin(a.Axis()).Distance(b.Axis().Location()) <= kSameLength &&
+         std::abs(a.Radius() - b.Radius()) <= kSameLength;
+}
 
 ShapePtr offset_faces_carrying_tangent(const std::string& feature, const Shape& body,
                                        const std::vector<std::string>& faces, double distance) {
@@ -280,7 +278,7 @@ ShapePtr offset_faces_keeping_rounds(const std::string& feature, const Shape& bo
     return detail::chain_and_rounds_along(body, chosen, [&](const TopoDS_Face& face) {
       const std::optional<gp_Cylinder> own = cylinder_under(face);
       return own && std::any_of(cylinders.begin(), cylinders.end(),
-                                [&](const gp_Cylinder& cylinder) { return one_cylinder(cylinder, *own); });
+                                [&](const gp_Cylinder& cylinder) { return detail::one_cylinder(cylinder, *own); });
     });
   });
   bool flat_beside = false;
@@ -290,7 +288,8 @@ ShapePtr offset_faces_keeping_rounds(const std::string& feature, const Shape& bo
       if (runs_along(beside, cylinder.Axis().Direction())) {
         throw std::invalid_argument(
             "the round face runs smoothly into the faces along its sides, as a rounding or the end of a slot does, "
-            "so its radius cannot change about its axis without moving them");
+            "so its radius cannot change about its axis without moving them: set the radius of a rounding with Fillet "
+            "Radius or in its own feature, a slot in its sketch");
       }
     }
     flat_beside = flat_beside || BRepAdaptor_Surface(beside, false).GetType() == GeomAbs_Plane;

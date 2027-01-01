@@ -17,6 +17,7 @@
 #      the sheet after it from the cache.
 #   4. The bodies made higher (a model change): the sheet drawn in a job,
 #      no progress dialog.
+#   5. Changed again and the drawing closed at once: the sheet's job stopped.
 # Run by tools/ui-drawing-large-view-test.sh (Linux).
 wait-idle
 # The 36 bodies' rows do not fit, so the browser opens with its folders
@@ -101,4 +102,22 @@ wait-log '^Drawing sheet drawn in [0-9]+ ms in a job$' 75
 wait-log '^Drawing note: none$'
 expect-no-log '^Progress dialog shown: drawing sheet'
 wait-idle
+
+# 5. Close Drawing while the sheet is drawn in its job: the job is stopped, not
+#    waited for (3 s for each view), and the next command starts with nothing
+#    drawn late (W-646).
+mark
+model-command '{"cmd":"set_parameter","name":"height","value":35}'
+wait-log '^Drawing sheet drawn in a job: D1 sheet 1$'
+command-now drawing.close
+wait-log '^Computing drawing sheet: cancel requested after [0-9]+ ms$' 10
+wait-log '^Computing drawing sheet cancelled after ' 10
+wait-log '^Drawing closed' 10
+expect-no-log '^Drawing sheet drawn in [0-9]+ ms in a job$'
+mark
+command solid.box
+wait-log '^Command Box started$'
+key Escape
+wait-idle
+expect-no-log '^Drawing sheet drawn in |^Drawing projection of view '
 expect-never 'TestDriver: FAIL'

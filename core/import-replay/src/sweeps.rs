@@ -932,6 +932,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         crate::InputProvenance::Unknown
                     },
                     first: false,
+                    along_vectors: false,
                 };
                 candidates.push((k + s, candidate));
             }

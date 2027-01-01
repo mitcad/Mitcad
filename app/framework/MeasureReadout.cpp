@@ -47,6 +47,17 @@ MeasureReadoutRow componentRow(const MeasureComponent& component) {
   return row;
 }
 
+// A callout of one row, keyed `key`, on a leader to the middle of the dashed
+// segment from `p` to `q`; the middle of coincident points is the one point.
+void addSegmentCallout(MeasureReadout& readout, const QString& key, const gp_Pnt& p, const gp_Pnt& q,
+                       const MeasureReadoutRow& row) {
+  MeasureCallout callout;
+  callout.key = key;
+  callout.anchor = middle(p, q);
+  callout.rows.push_back(row);
+  readout.callouts.push_back(callout);
+}
+
 double overlap(const QRectF& a, const QRectF& b) {
   const QRectF both = a.adjusted(-kBoxGap, -kBoxGap, kBoxGap, kBoxGap).intersected(b);
   return both.isEmpty() ? 0.0 : both.width() * both.height();
@@ -213,6 +224,8 @@ int retainedComponents(const std::array<MeasureComponent, 3>& components) {
 
 void addDistanceReadout(MeasureReadout& readout, const gp_Pnt& p, const gp_Pnt& q, const MeasureReadoutRow& distance,
                         const std::array<MeasureComponent, 3>& components) {
+  readout.from = p;
+  readout.to = q;
   const int retained = retainedComponents(components);
   MeasureCallout main;
   main.key = QStringLiteral("distance");
@@ -259,12 +272,30 @@ void addDistanceReadout(MeasureReadout& readout, const gp_Pnt& p, const gp_Pnt& 
 }
 
 void addAxisReadout(MeasureReadout& readout, const gp_Pnt& p, const gp_Pnt& q, const MeasureReadoutRow& axis) {
-  MeasureCallout callout;
-  callout.key = QStringLiteral("axis");
-  // The middle of coincident points is the one point.
-  callout.anchor = middle(p, q);
-  callout.rows.push_back(axis);
-  readout.callouts.push_back(callout);
+  addSegmentCallout(readout, QStringLiteral("axis"), p, q, axis);
+}
+
+std::optional<MeasureAlong> measureAlong(const gp_Pnt& p, const gp_Pnt& q, const gp_Vec& direction,
+                                         const LengthFormat& unit) {
+  const double length = direction.Magnitude();
+  if (!std::isfinite(length) || length < 1e-12) {
+    return std::nullopt;
+  }
+  MeasureAlong along;
+  along.direction = direction / length;
+  const double component = gp_Vec(p, q).Dot(along.direction);
+  if (!std::isfinite(component)) {
+    return std::nullopt;
+  }
+  along.millimetres = std::abs(component);
+  along.value = componentLengthInUnit(along.millimetres, unit, kComponentTolerance);
+  along.foot = p.Translated(along.direction * component);
+  along.retained = along.millimetres >= kComponentTolerance;
+  return along;
+}
+
+void addAlongReadout(MeasureReadout& readout, const gp_Pnt& p, const gp_Pnt& foot, const MeasureReadoutRow& along) {
+  addSegmentCallout(readout, QStringLiteral("along"), p, foot, along);
 }
 
 std::vector<QRectF> placeCallouts(const std::vector<CalloutBox>& boxes, const QRectF& view, const QPointF& away,

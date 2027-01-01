@@ -78,6 +78,9 @@ public:
   // The words of the two above again, in another unit (mitcad#6636): the
   // legend stays.
   void setStockWords(const QString& text);
+  // Color by Feed's scale (mitcad#8014): each color with its feed in the
+  // program's units, the slowest first; none hides it.
+  void setFeedScale(const QList<std::pair<QColor, QString>>& scale);
   // Leftover Stock and Tolerance (S6): shown with Comparison on a milling
   // setup that has a part; the leftover as Simulate begins (the
   // operations' Stock to Leave when they agree: `agreed`), the tolerance
@@ -142,6 +145,7 @@ public:
     bool table = true;
     bool fixtures = true;
     bool fixturesSeeThrough = false;
+    bool colorByFeed = false; // the toolpaths (mitcad#8014)
   };
   Display display() const;
   // How fine Simulate's stock is (simulation S4c), kept per user: Coarse
@@ -219,6 +223,7 @@ private:
   QAction* m_seeThroughFixtures = nullptr;
   QAction* m_seeThrough = nullptr;
   QAction* m_point = nullptr;
+  QAction* m_colorByFeed = nullptr;
   QLabel* m_timeLabel = nullptr;
   QLabel* m_work = nullptr;
   QLabel* m_machine = nullptr;
@@ -251,6 +256,7 @@ private:
   void placeSection(double at);
   QLabel* m_remaining = nullptr;
   QLabel* m_legend = nullptr;
+  QLabel* m_feedScale = nullptr;
   QHash<int, QToolButton*> m_keyButtons; // the slider's keys
   QTimer m_timer;
   QElapsedTimer m_clock;

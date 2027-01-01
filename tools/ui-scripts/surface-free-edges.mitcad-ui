@@ -33,6 +33,8 @@ mark
 command surface.extend
 wait-log '^Extend Edges: 1 edge [[]edge [{]"faces":\["F13:offset' 20
 expect-no-log ' not taken: '
+wait-idle 60
+type-in '^Panel Extend input distance at ' '5'
 wait-log '^Preview Extend: ok' 60
 # The preview's meshes are refined a moment after it, which wait-idle alone
 # can return before: that job takes a hover away (mitcad#7805).

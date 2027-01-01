@@ -31,7 +31,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <functional>
 #include <vector>
@@ -307,9 +306,9 @@ std::vector<TopoDS_Edge> end_face_edges(const TopoDS_Shape& body, double z) {
 TopoDS_Shape timed_rounding(const TopoDS_Shape& body, double z, const char* what) {
   const std::vector<TopoDS_Edge> edges = end_face_edges(body, z);
   CHECK(edges.size() == 119);
-  const auto         start   = std::chrono::steady_clock::now();
+  const auto         start   = mitcad::test_time::WorkClock::now();
   const TopoDS_Shape result  = rounded_as_mitcad(body, edges, kRadius);
-  const double       seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  const double       seconds = (mitcad::test_time::WorkClock::now() - start).count();
   std::printf("%s rounded in %.2f s\n", what, seconds);
   CHECK(mitcad::test_time::within(seconds, 60.0, what));
   return result;

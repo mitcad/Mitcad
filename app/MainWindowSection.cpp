@@ -30,12 +30,18 @@
 // passed plane too (mitcad#7137): it is held until that answer, drawn when
 // the answer leaves the plane as it is or fails, and dropped when it moves
 // the plane.
+//
+// A cut that is late has a stand-in (mitcad#8164, showSectionStandIn): the
+// bodies drawn, clipped by the graphics card at the section's plane, without
+// caps, until the round lands. It follows every newer plane at once, so the
+// passed planes' rounds of the drag it follows are not drawn.
 #include "MainWindow.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <optional>
 #include <thread>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -48,13 +54,20 @@
 #include <QPointer>
 #include <QStringList>
 #include <QThread>
+#include <QTimer>
 #include <QtLogging>
 
 #include <Message_ProgressIndicator.hxx>
 #include <Message_ProgressScope.hxx>
 #include <OSD_Parallel.hxx>
 #include <Standard_Failure.hxx>
+#include <TopAbs_ShapeEnum.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopoDS_Shape.hxx>
+#include <gp_Dir.hxx>
+#include <gp_Pln.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Vec.hxx>
 
 #include "browser/BrowserController.hpp"
 #include "browser/BrowserPanel.hpp"
@@ -81,6 +94,32 @@ namespace {
 int testSectionDelay() {
   static const int delay = qEnvironmentVariableIntValue("MITCAD_TEST_SECTION_DELAY_MS");
   return delay;
+}
+
+// How long the view waits for a cut before it shows a stand-in for it
+// (mitcad#8164), in ms: with the panel's own delay before a plane comes,
+// something moves within a quarter of a second. Longer while a handle is
+// dragged, whose planes come at once and whose frames are worth waiting for
+// when they are quick. MITCAD_TEST_SECTION_STAND_IN_MS sets both, for UI
+// tests that hold the rounds back to look at the frames of a drag.
+qint64 sectionStandInDelay(bool dragged) {
+  static const int forced = [] {
+    bool set = false;
+    const int ms = qEnvironmentVariableIntValue("MITCAD_TEST_SECTION_STAND_IN_MS", &set);
+    return set ? ms : -1;
+  }();
+  return forced >= 0 ? forced : dragged ? 200 : 80;
+}
+
+// Whether all that the section at `plane` keeps is kept at `before` too: the
+// same normal, no farther along it.
+bool planeKeepsWithin(const QJsonValue& plane, const QJsonValue& before) {
+  gp_Pnt at;
+  gp_Pnt from;
+  gp_Dir normal;
+  gp_Dir old;
+  return cutPlaneOf(plane, at, normal) && cutPlaneOf(before, from, old) &&
+         (normal.XYZ() - old.XYZ()).Modulus() < 1.0e-12 && gp_Vec(from, at).Dot(gp_Vec(old)) <= 1.0e-9;
 }
 
 // A round's stop as OCCT's user break (asked from BRepMesh's threads).
@@ -238,6 +277,9 @@ void clipForView(Round& round, const QJsonValue& plane, const geometry::CancelSo
   round.prepared.reset();
   std::vector<TopoDS_Shape> fresh;
   std::vector<std::shared_ptr<geometry::Shape>> freshShapes;
+  std::unordered_set<const geometry::Shape*> seen;
+  std::size_t news = 0;  // bodies with a new shape
+  std::size_t empty = 0; // new shapes without a face
   for (std::size_t i = 0; i < round.sources.size(); ++i) {
     const QString uid = round.uids.value(static_cast<qsizetype>(i));
     std::shared_ptr<geometry::Shape> shape = i < results->count() ? results->shape(i) : nullptr;
@@ -252,11 +294,20 @@ void clipForView(Round& round, const QJsonValue& plane, const geometry::CancelSo
     round.clipped.push_back(shape);
     round.errors << error;
     if (shape && round.sources[i] && !shape->occt().IsSame(round.sources[i]->occt())) {
-      fresh.push_back(shape->occt());
-      freshShapes.push_back(shape);
+      ++news;
+      // Placements cut alike share their clip (mitcad#8164): meshed once.
+      // One taken away whole has nothing to mesh.
+      if (seen.insert(shape.get()).second) {
+        freshShapes.push_back(shape);
+        if (TopExp_Explorer(shape->occt(), TopAbs_FACE).More()) {
+          fresh.push_back(shape->occt());
+        } else {
+          ++empty;
+        }
+      }
     }
   }
-  timing.setDetail(QStringLiteral("%1 bodies, %2 new").arg(round.sources.size()).arg(fresh.size()));
+  timing.setDetail(QStringLiteral("%1 bodies, %2 new").arg(round.sources.size()).arg(news));
   timing.finish();
   if (stop.cancel_requested()) {
     return;
@@ -280,8 +331,8 @@ void clipForView(Round& round, const QJsonValue& plane, const geometry::CancelSo
                             .arg(what, QString::fromUtf8(compactJson(QJsonObject{{QStringLiteral("plane"), plane}})),
                                  threadOfWork())
                             .arg(round.sources.size())
-                            .arg(fresh.size())
-                            .arg(static_cast<qulonglong>(meshed))
+                            .arg(news)
+                            .arg(static_cast<qulonglong>(meshed + empty))
                             .arg(clock.elapsed());
   // The caps of each body cut, their area and hatch (mitcad#3086), from the
   // new shapes as they are now meshed: the view only draws them.
@@ -568,6 +619,97 @@ void MainWindow::drawSectionFrame(const QJsonValue& plane, const std::function<v
   }
 }
 
+bool MainWindow::sectionLate() const {
+  return m_sectionWorker != nullptr && !m_section.isNull() && cutPlane() == m_section &&
+         m_sectionState.plane != m_section &&
+         (m_sectionWorker->busyWith(SectionWorker::Kind::View) || m_sectionState.held);
+}
+
+void MainWindow::followSectionStandIn() {
+  SectionState& state = m_sectionState;
+  if (!state.standIn) {
+    awaitSectionStandIn();
+    return;
+  }
+  if (sectionLate()) {
+    moveSectionStandIn();
+    return;
+  }
+  if (state.plane != m_section) {
+    return; // no round now: whoever starts one or shows the bodies goes on
+  }
+  // Back at the plane of the kept clips: they show it at once.
+  if (modelBusy()) {
+    m_documentSession->whenIdle(this, [this] { followSectionStandIn(); });
+    return;
+  }
+  state.standIn = false;
+  state.standInWhole = false;
+  showBodies();
+}
+
+void MainWindow::awaitSectionStandIn() {
+  SectionState& state = m_sectionState;
+  if (state.standIn || state.standInAsked || !sectionLate()) {
+    return;
+  }
+  const qint64 left = sectionStandInDelay(state.following) - (state.late.isValid() ? state.late.elapsed() : 0);
+  if (left <= 0) {
+    moveSectionStandIn();
+    return;
+  }
+  state.standInAsked = true;
+  QTimer::singleShot(static_cast<int>(left), this, [this] {
+    m_sectionState.standInAsked = false;
+    awaitSectionStandIn();
+  });
+}
+
+void MainWindow::moveSectionStandIn() {
+  // Not where the view shows the bodies in other places than the section
+  // cuts them.
+  if (explodeDisplayed() || !m_motionPose.isEmpty()) {
+    return;
+  }
+  SectionState& state = m_sectionState;
+  const bool overClips = state.fromRounds && !state.clips.isEmpty() && !state.standInWhole;
+  if (overClips && !planeKeepsWithin(m_section, state.plane)) {
+    if (modelBusy()) {
+      return; // the bodies cannot be shown now: the last cut stays
+    }
+    state.standIn = true;
+    state.standInWhole = true;
+    showBodies(); // whole (useClips), then clipped by showSectionStandIn
+    return;
+  }
+  state.standIn = true;
+  showSectionStandIn();
+}
+
+void MainWindow::showSectionStandIn() {
+  SectionState& state = m_sectionState;
+  if (!state.standIn) {
+    return;
+  }
+  gp_Pnt origin;
+  gp_Dir normal;
+  if (!sectionLate() || !cutPlaneOf(m_section, origin, normal)) {
+    state.standIn = false;
+    state.standInWhole = false;
+    m_viewer->setSectionStandIn(std::nullopt);
+    return;
+  }
+  // The section keeps what lies against its normal.
+  m_viewer->setSectionStandIn(gp_Pln(origin, normal.Reversed()));
+  // For the UI tests: since the plane changed, and what is clipped.
+  qDebug().noquote() << QStringLiteral("Section stand-in at %1: shown in %2 ms, over %3")
+                            .arg(planeText(m_section))
+                            .arg(state.planeChanged.isValid() ? state.planeChanged.elapsed() : state.late.elapsed())
+                            .arg(state.standInWhole || !state.fromRounds || state.clips.isEmpty()
+                                     ? QStringLiteral("the bodies whole")
+                                     : QStringLiteral("the last cut"));
+}
+
 void MainWindow::showSectionRound(const std::shared_ptr<const SectionRound>& landed, const QJsonValue& plane,
                                   const QString& error) {
   if (m_section.isNull() || cutPlane() != m_section) {
@@ -582,6 +724,15 @@ void MainWindow::showSectionRound(const std::shared_ptr<const SectionRound>& lan
   if (passed && m_sectionState.plane == m_section) {
     catchUpSection();
     measureIfWaiting();
+    return;
+  }
+  // Nor over the stand-in that follows the drag (mitcad#8164): it shows the
+  // newest plane already, and each frame of an older one between would jump
+  // back. The newest plane's round lands where the handle rests.
+  if (passed && m_sectionState.standIn && m_sectionState.following) {
+    qDebug().noquote() << QStringLiteral("Section round view at %1 not drawn: the stand-in follows the drag")
+                              .arg(planeText(plane));
+    cutDraggedToPlane();
     return;
   }
   // Nor once the drag has ended, or before the panel's answer for the plane
@@ -651,11 +802,17 @@ void MainWindow::showSectionRound(const std::shared_ptr<const SectionRound>& lan
     // the round's bodies and caps: none, as the round meshed them
     // (mitcad#4530; for the UI tests and a session's log).
     const std::size_t meshedBefore = io::presentation_faces_meshed();
+    m_sectionState.standIn = false; // the cut itself now (mitcad#8164)
+    m_sectionState.standInWhole = false;
     showBodies();
     qDebug().noquote() << QStringLiteral("Section round view drawn at %1: %2 faces meshed on the UI thread")
                               .arg(planeText(plane))
                               .arg(static_cast<qulonglong>(io::presentation_faces_meshed() - meshedBefore));
     shown();
+    if (sectionLate()) {
+      m_sectionState.late.start(); // from this frame on
+      awaitSectionStandIn();
+    }
   };
   drawSectionFrame(plane, draw);
 }
@@ -721,7 +878,10 @@ void MainWindow::catchUpSection() {
     });
     return;
   }
-  startSectionRound();
+  if (startSectionRound() && sectionLate()) {
+    state.late.start(); // a section shown again, or opened with the design
+    followSectionStandIn();
+  }
 }
 
 QString MainWindow::shownSectionName() const {

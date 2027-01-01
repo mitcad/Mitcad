@@ -43,6 +43,10 @@ std::shared_ptr<geometry::Shape> replace_faces(rust::Str feature, const geometry
 std::unique_ptr<ShapeList> split_body(rust::Str feature, const geometry::Shape& body,
                                       const ToolSpec& tool, const ShapeList& tool_shapes,
                                       const Frame& frame, rust::Slice<const Region> regions);
+// The same of a surface body (mitcad#8127).
+std::unique_ptr<ShapeList> split_sheet(const geometry::Shape& body, const ToolSpec& tool,
+                                       const ShapeList& tool_shapes, const Frame& frame,
+                                       rust::Slice<const Region> regions);
 std::shared_ptr<geometry::Shape> split_faces(rust::Str feature, const geometry::Shape& body,
                                              rust::Slice<const rust::String> faces,
                                              const ToolSpec& tool, const ShapeList& tool_shapes,

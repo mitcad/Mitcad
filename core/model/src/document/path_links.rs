@@ -55,7 +55,7 @@ const NOT_FIXED: &str = "a fixed path cannot hold one of its curves";
 fn picks_beside_paths(def: &FeatureDef, feature: FeatureUid) -> bool {
     let mut rest = def.clone();
     for path in rest.linked_paths_mut() {
-        if path.linkable_feature() == Some(feature) {
+        if path.links_feature(feature) {
             *path = CurvePath::Path(PathRef::Fixed(Vec::new()));
         }
     }
@@ -114,7 +114,7 @@ impl<K: Kernel> Document<K> {
             // rail may run along other curves of one sketch.
             let mut left: Option<&'static str> = None;
             for path in def.linked_paths_mut() {
-                if path.linkable_feature() != Some(feature) {
+                if !path.links_feature(feature) {
                     continue;
                 }
                 match self.frozen_path(feature, path, &transform) {
@@ -148,6 +148,8 @@ impl<K: Kernel> Document<K> {
             CurvePath::Path(PathRef::FeatureCurve(_)) => {
                 self.feature_curve(feature).ok_or(NO_RESULT)?.to_vec()
             }
+            // Only part of it runs along the feature's curves (mitcad#8169).
+            CurvePath::Joined(_) => return Err(NOT_FIXED),
             path => {
                 let entry = self.state.entry(feature).ok_or(NO_RESULT)?;
                 let sketch = SketchResult {

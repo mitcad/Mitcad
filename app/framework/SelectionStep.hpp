@@ -3,7 +3,8 @@
 // Select Parent and Select Child (mitcad#5212; app/COMMANDS.md "Select
 // Parent and Select Child"): the rule that steps a selected item up to what
 // holds it, the stack that steps back down, and the wheel's notches of the
-// Ctrl+Shift+wheel gesture. Header-only, Qt Core: MainWindowSelectionStep.cpp
+// Ctrl+Shift+wheel gesture; and what a click with Alt or Alt+Shift takes by
+// the same rule (mitcad#8142). Header-only, Qt Core: MainWindowSelectionStep.cpp
 // and OcctViewer use it, the app.unit test selection_step checks it.
 
 #include <functional>
@@ -216,5 +217,49 @@ private:
   int m_pending = 0;
   qint64 m_last = -1;
 };
+
+// What a click in the 3D view takes while Alt is held (mitcad#8142,
+// app/command-notes/whole-picks.md): the whole body under the pointer, with
+// Shift too the component occurrence that holds it. Ctrl (Command on macOS)
+// adds or removes as with any click and changes nothing here.
+enum class WholePick { None, Body, Component };
+
+inline WholePick wholePickOf(Qt::KeyboardModifiers keys) {
+  if (!keys.testFlag(Qt::AltModifier) || keys.testFlag(Qt::MetaModifier)) {
+    return WholePick::None;
+  }
+  return keys.testFlag(Qt::ShiftModifier) ? WholePick::Component : WholePick::Body;
+}
+
+// The keys of a click as the selection reads them: with Alt held Shift names
+// the component, so it neither adds nor means "at once".
+inline Qt::KeyboardModifiers wholePickSelectionKeys(Qt::KeyboardModifiers keys) {
+  return keys.testFlag(Qt::AltModifier) ? keys & ~Qt::KeyboardModifiers(Qt::ShiftModifier) : keys;
+}
+
+// What such a click takes of a picked body, face, edge or vertex, by Select
+// Parent's rule: its body, or the innermost occurrence that places the body;
+// a body in no component is taken itself. It keeps where the click hit
+// (SelectionItem::at: in that same component's coordinates). None for an
+// item that is no body's.
+inline std::optional<SelectionItem> wholePickItem(const SelectionItem& item, WholePick whole,
+                                                  const SelectionStepLookup& lookup) {
+  if (whole == WholePick::None) {
+    return item;
+  }
+  std::optional<SelectionItem> taken;
+  if (item.kind == SelectKind::Body) {
+    taken = item;
+  } else if (item.kind == SelectKind::Face || item.kind == SelectKind::Edge || item.kind == SelectKind::Vertex) {
+    taken = selectionParent(item, lookup);
+  }
+  if (taken && whole == WholePick::Component) {
+    taken = selectionParent(*taken, lookup).value_or(*taken);
+  }
+  if (taken) {
+    taken->at = item.at;
+  }
+  return taken;
+}
 
 } // namespace mitcad

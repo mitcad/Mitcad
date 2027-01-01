@@ -1,0 +1,573 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A blend that ends on the wall of a hole that is two faces, the hole's seam under
+the blend (W-358).
+
+The closed spline outline of 3972, extruded 25, with a hole of 1.6 that breaks its
+top rim, the rim rounded narrower than the hole reaches into the face (with 1.0,
+1.75, 2.4), so that its two ends stay apart on the hole's rim. Where the hole's seam
+lies inside the body its wall is two faces. With the seam between the corner's vertex
+and the contact on the top the solid was not valid, up to its whole volume wrong, or
+was not built. So was the rim chamfered with 1.0 at the outline's closing point. Two
+causes, each traced on the case:
+
+- The walk: a contact that comes to the hole's rim beyond the seam before the other
+  one is at its edge was taken for one on an obstacle, since the face beyond that arc
+  does not hold the end's vertex (ChFi3d_ObstacleBeforeEnd). The piece ended there
+  and another, some 0.002 long, was put behind it. That face is the other half of the
+  wall at the vertex: the contact is at the end, and the walk goes on as with a wall
+  of one face.
+- The corner: no face holds both contacts' arcs, and the general corner cut the blend
+  with each half by itself, from the seam's point to a contact, on lines that ran
+  round the hole; or it took the rim between the seam and the contact for an arc
+  tangent to the blend (3375). Now ChFi3d_Builder::PerformEndOnSplitWall cuts it once,
+  with the whole wall, from contact to contact, and parts the cut where it crosses
+  the edge between the halves. That edge ends there.
+
+Conditions: one walked blend ends at the vertex. One contact is on the wall's edge at
+the vertex, the other on the rim's arc of the other half. The halves share an edge at
+that arc's end, a line along which one of the wall's parameters stands still, and lie
+on one surface, checked along both edges within their tolerance; they may have
+surfaces of their own with other axes and seams. The one cut runs from contact to
+contact and crosses that edge once. Elsewhere all is as before. The cut's ends and
+the crossing may lie off their points by tolapp3d, the contacts' own tolerance; no
+tolerance is new. The wall's own seam is turned to the side away from the cut, since
+a line stopped at the seam 0.004 before the contact.
+
+It needs 3426, 6582 and 6797 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 9358.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -19115,6 +19115,11 @@
+             // on past it, cuts the blend's last two pieces, mitcad#6582.)
+             myCorner = Corner_End;
+           }
++          else if (aGoOn() && PerformEndOnSplitWall(Index))
++          {
++            // (The blend cut once by a wall in two faces, W-358.)
++            myCorner = Corner_End;
++          }
+           else if (aGoOn() && (PerformEndOnEarlierBall(Index) || PerformEndCutPastTip(Index)))
+           {
+             // (The ball become that of an earlier rounding, which takes the
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -1844,6 +1844,14 @@
+   //! Returns false, changing nothing, where the end is not such.
+   Standard_EXPORT bool PerformEndCutPastTip(const int Index);
+ 
++  //! The end of a walked blend at a wall that is two faces of one surface with
++  //! an edge between them (a hole's wall split at its seam), where one contact
++  //! ends on the half at the vertex and the other past that edge on the other
++  //! half: the whole wall cuts the blend from contact to contact, and the cut is
++  //! parted where it crosses that edge, which ends there (W-358). Returns
++  //! false, changing nothing, where the end is not such.
++  Standard_EXPORT bool PerformEndOnSplitWall(const int Index);
++
+   //! Contours of constant radius R whose tangent chain runs round a wall's
+   //! convex corner rounded with less than R (an edge between a plane U and
+   //! a cylinder K of radius below R, between two lines of the chain whose
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -13602,6 +13602,134 @@
+   return Pro.Magnitude() >= 1.e-4 && T.Dot(Pro) > 0.;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_SplitWallAt
++// purpose  : (W-358) The face beyond the arc Ab of face Fb, which does not
++//            hold the corner's vertex Vtx, goes on from the wall at Vtx: Ab's
++//            vertex U is the end of Fb's edge Et with that wall from Vtx, the
++//            two faces share an edge Es at U and lie on one surface (its
++//            parameters the same but for a shift and their senses, checked
++//            along Ab and Es).
++//=======================================================================
++
++bool ChFi3d_SplitWallAt(const TopoDS_Edge&   Ab,
++                        const TopoDS_Face&   Fb,
++                        const TopoDS_Vertex& Vtx,
++                        const ChFiDS_Map&    EFMap,
++                        ChFi3d_SplitWall&    Wall)
++{
++  const auto holds = [](const TopoDS_Shape& S, const TopoDS_Shape& X, const TopAbs_ShapeEnum T) {
++    for (TopExp_Explorer ex(S, T); ex.More(); ex.Next())
++    {
++      if (ex.Current().IsSame(X))
++      {
++        return true;
++      }
++    }
++    return false;
++  };
++  Wall = ChFi3d_SplitWall();
++  if (Ab.IsNull() || !EFMap.Contains(Ab) || holds(Ab, Vtx, TopAbs_VERTEX))
++  {
++    return false;
++  }
++  for (const TopoDS_Shape& aFace : EFMap.FindFromKey(Ab))
++  {
++    if (aFace.IsSame(Fb))
++    {
++      continue;
++    }
++    if (!Wall.Beyond.IsNull() && !Wall.Beyond.IsSame(aFace))
++    {
++      return false;
++    }
++    Wall.Beyond = TopoDS::Face(aFace);
++  }
++  if (Wall.Beyond.IsNull() || holds(Wall.Beyond, Vtx, TopAbs_VERTEX))
++  {
++    return false;
++  }
++  TopoDS_Vertex V[2];
++  TopExp::Vertices(Ab, V[0], V[1]);
++  for (TopExp_Explorer exE(Fb, TopAbs_EDGE); exE.More() && Wall.Et.IsNull(); exE.Next())
++  {
++    const TopoDS_Edge& E = TopoDS::Edge(exE.Current());
++    if (E.IsSame(Ab) || BRep_Tool::Degenerated(E) || !EFMap.Contains(E) || !holds(E, Vtx, TopAbs_VERTEX))
++    {
++      continue;
++    }
++    for (int k = 0; k < 2 && Wall.Et.IsNull(); k++)
++    {
++      if (V[k].IsNull() || !holds(E, V[k], TopAbs_VERTEX))
++      {
++        continue;
++      }
++      for (const TopoDS_Shape& aFace : EFMap.FindFromKey(E))
++      {
++        if (aFace.IsSame(Fb) || aFace.IsSame(Wall.Beyond))
++        {
++          continue;
++        }
++        for (TopExp_Explorer exS(aFace, TopAbs_EDGE); exS.More() && Wall.Et.IsNull(); exS.Next())
++        {
++          if (!exS.Current().IsSame(E) && holds(exS.Current(), V[k], TopAbs_VERTEX)
++              && holds(Wall.Beyond, exS.Current(), TopAbs_EDGE))
++          {
++            Wall.AtVtx = TopoDS::Face(aFace);
++            Wall.Et    = E;
++            Wall.Es    = TopoDS::Edge(exS.Current());
++            Wall.U     = V[k];
++          }
++        }
++      }
++    }
++  }
++  if (Wall.Et.IsNull())
++  {
++    return false;
++  }
++  // One surface.
++  const TopoDS_Face               F1 = TopoDS::Face(Wall.AtVtx.Oriented(TopAbs_FORWARD));
++  const TopoDS_Face               F2 = TopoDS::Face(Wall.Beyond.Oriented(TopAbs_FORWARD));
++  const occ::handle<Geom_Surface> S1 = BRep_Tool::Surface(F1);
++  const occ::handle<Geom_Surface> S2 = BRep_Tool::Surface(F2);
++  double                          f = 0., l = 0.;
++  const occ::handle<Geom2d_Curve> C1 = BRep_Tool::CurveOnSurface(Wall.Et, F1, f, l);
++  const occ::handle<Geom2d_Curve> C2 = BRep_Tool::CurveOnSurface(Ab, F2, f, l);
++  if (S1.IsNull() || S2.IsNull() || C1.IsNull() || C2.IsNull())
++  {
++    return false;
++  }
++  Wall.UVAtVtx  = C1->Value(BRep_Tool::Parameter(Wall.U, Wall.Et));
++  Wall.UVBeyond = C2->Value(BRep_Tool::Parameter(Wall.U, Ab));
++  gp_Pnt P;
++  gp_Vec DU1, DV1, DU2, DV2;
++  S1->D1(Wall.UVAtVtx.X(), Wall.UVAtVtx.Y(), P, DU1, DV1);
++  S2->D1(Wall.UVBeyond.X(), Wall.UVBeyond.Y(), P, DU2, DV2);
++  Wall.SignU = DU1.Dot(DU2) < 0. ? -1. : 1.;
++  Wall.SignV = DV1.Dot(DV2) < 0. ? -1. : 1.;
++  const TopoDS_Edge anEdges[2] = {Ab, Wall.Es};
++  for (const TopoDS_Edge& E : anEdges)
++  {
++    const occ::handle<Geom2d_Curve> C    = BRep_Tool::CurveOnSurface(E, F2, f, l);
++    const double                    aTol = BRep_Tool::Tolerance(E) + Precision::Confusion();
++    if (C.IsNull())
++    {
++      return false;
++    }
++    for (int i = 0; i <= 4; i++)
++    {
++      const gp_Pnt2d aUV2 = C->Value(f + (l - f) * i / 4.);
++      const gp_Pnt2d aUV1 = Wall.OnAtVtx(aUV2);
++      if (S1->Value(aUV1.X(), aUV1.Y()).Distance(S2->Value(aUV2.X(), aUV2.Y())) > aTol)
++      {
++        return false;
++      }
++    }
++  }
++  return true;
++}
++
+ //=======================================================================
+ // function : ChFi3d_ObstacleBeforeEnd
+ // purpose  : A contact that left its face F across a convex edge E more
+@@ -13682,6 +13810,13 @@
+       return false;
+     }
+   }
++  // (Nor where the face beyond is the other half of a wall at the end vertex
++  // that is two faces: the contact is at the end, W-358.)
++  ChFi3d_SplitWall aWall;
++  if (ChFi3d_SplitWallAt(E, Fin, Vend, EFMap, aWall))
++  {
++    return false;
++  }
+   return ChFi3d_ConvexEdgeAt(E, Fin, Fbeyond, CP.ParameterOnArc());
+ }
+ 
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+@@ -876,6 +876,34 @@
+                               const ChFiDS_Map&                VFMap,
+                               const occ::handle<ChFiDS_Spine>& Sp = occ::handle<ChFiDS_Spine>());
+ 
++//! (W-358) A wall that is two faces of one surface with an edge between them:
++//! a hole's, split at its seam line inside the body.
++struct ChFi3d_SplitWall
++{
++  TopoDS_Face   AtVtx;             //!< the half at the corner's vertex
++  TopoDS_Face   Beyond;            //!< the other half
++  TopoDS_Edge   Et;                //!< the edge of AtVtx with the arc's face, from the vertex to U
++  TopoDS_Edge   Es;                //!< the edge between the halves, from U
++  TopoDS_Vertex U;                 //!< the arc's end between the halves
++  gp_Pnt2d      UVAtVtx, UVBeyond; //!< U in the parameters of each half
++  double        SignU = 1.;        //!< the parameters of the one surface against the other's
++  double        SignV = 1.;
++
++  //! A point of Beyond's surface in the parameters of AtVtx, run on from U.
++  gp_Pnt2d OnAtVtx(const gp_Pnt2d& theUV) const
++  {
++    return gp_Pnt2d(UVAtVtx.X() + SignU * (theUV.X() - UVBeyond.X()), UVAtVtx.Y() + SignV * (theUV.Y() - UVBeyond.Y()));
++  }
++};
++
++//! Whether the face beyond the arc Ab of face Fb, Ab not at the corner's
++//! vertex Vtx, is the other half of the wall at Vtx (W-358).
++bool ChFi3d_SplitWallAt(const TopoDS_Edge&   Ab,
++                        const TopoDS_Face&   Fb,
++                        const TopoDS_Vertex& Vtx,
++                        const ChFiDS_Map&    EFMap,
++                        ChFi3d_SplitWall&    Wall);
++
+ //! Edge E of face F holds the spine's end vertex Vend and is convex at its
+ //! parameter W between F and the face beyond (Fbeyond), which holds Vend
+ //! too: a face at the end.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -31613,6 +31613,303 @@
+   return true;
+ }
+ 
++//=======================================================================
++// function : PerformEndOnSplitWall
++// purpose  : (W-358) See the header.
++//=======================================================================
++
++bool ChFi3d_Builder::PerformEndOnSplitWall(const int Index)
++{
++  if (myVDataMap(Index).Extent() != 1)
++  {
++    return false;
++  }
++  TopOpeBRepDS_DataStructure&        DStr    = myDS->ChangeDS();
++  const TopoDS_Vertex&               Vtx     = myVDataMap.FindKey(Index);
++  const occ::handle<ChFiDS_Stripe>   stripe  = myVDataMap(Index).First();
++  int                                sens    = 0;
++  const int                          num     = ChFi3d_IndexOfSurfData(Vtx, stripe, sens);
++  const bool                         isfirst = (sens == 1);
++  const occ::handle<ChFiDS_SurfData> Fd      = stripe->SetOfSurfData()->Sequence().Value(num);
++  if (Fd->IndexOfS1() <= 0 || Fd->IndexOfS2() <= 0 || Fd->Surf() <= 0)
++  {
++    return false;
++  }
++  const TopoDS_Face         F[2]  = {TopoDS::Face(DStr.Shape(Fd->IndexOfS1())), TopoDS::Face(DStr.Shape(Fd->IndexOfS2()))};
++  const ChFiDS_CommonPoint* CV[2] = {&Fd->Vertex(isfirst, 1), &Fd->Vertex(isfirst, 2)};
++  if (F[0].IsSame(F[1]) || !CV[0]->IsOnArc() || !CV[1]->IsOnArc())
++  {
++    return false;
++  }
++  // Contact b ends on the arc Ab of the wall's other half.
++  ChFi3d_SplitWall aWall;
++  int              kb = -1;
++  for (int k = 0; k < 2 && kb < 0; k++)
++  {
++    if (!CV[k]->IsVertex() && ChFi3d_SplitWallAt(CV[k]->Arc(), F[k], Vtx, myEFMap, aWall))
++    {
++      kb = k;
++    }
++  }
++  if (kb < 0)
++  {
++    return false;
++  }
++  const bool isTraced = std::getenv("MITCAD_TRACE_FILLET_WALK") != nullptr;
++  const auto notTaken = [isTraced](const char* theWhy) {
++    if (isTraced)
++    {
++      std::fprintf(stderr, "fillet end on a wall in two faces: not taken, %s\n", theWhy);
++    }
++    return false;
++  };
++  const auto holds = [](const TopoDS_Shape& S, const TopoDS_Shape& X, const TopAbs_ShapeEnum T) {
++    for (TopExp_Explorer ex(S, T); ex.More(); ex.Next())
++    {
++      if (ex.Current().IsSame(X))
++      {
++        return true;
++      }
++    }
++    return false;
++  };
++  // Contact a ends on the arc Aa of the half at the vertex.
++  const int         ka = 1 - kb;
++  const TopoDS_Edge Aa = CV[ka]->Arc();
++  const TopoDS_Edge Ab = CV[kb]->Arc();
++  if (!holds(Aa, Vtx, TopAbs_VERTEX) || !holds(aWall.AtVtx, Aa, TopAbs_EDGE) || !holds(F[ka], Aa, TopAbs_EDGE))
++  {
++    return notTaken("the other contact is not on the wall's edge at the vertex");
++  }
++  const occ::handle<Geom_Surface> aSurf = DStr.Surface(Fd->Surf()).Surface();
++  if (occ::down_cast<Geom_BSplineSurface>(aSurf).IsNull())
++  {
++    return notTaken("the blend is no walked one");
++  }
++  // The edge between the halves: a line along which one parameter of the
++  // wall stands still.
++  const TopoDS_Face               F1 = TopoDS::Face(aWall.AtVtx.Oriented(TopAbs_FORWARD));
++  const TopoDS_Face               F2 = TopoDS::Face(aWall.Beyond.Oriented(TopAbs_FORWARD));
++  double                          f = 0., l = 0., ef = 0., el = 0.;
++  const occ::handle<Geom2d_Curve> aPcAa = BRep_Tool::CurveOnSurface(Aa, F1, f, l);
++  const occ::handle<Geom2d_Curve> aPcAb = BRep_Tool::CurveOnSurface(Ab, F2, f, l);
++  const occ::handle<Geom2d_Curve> aPcEs = BRep_Tool::CurveOnSurface(aWall.Es, F1, ef, el);
++  const BRepAdaptor_Curve         anEs(aWall.Es);
++  if (aPcAa.IsNull() || aPcAb.IsNull() || aPcEs.IsNull() || anEs.GetType() != GeomAbs_Line)
++  {
++    return notTaken("the edge between the wall's faces is no line");
++  }
++  const gp_Pnt2d e0 = aPcEs->Value(ef), e1 = aPcEs->Value(el);
++  const bool     isU = std::abs(e0.X() - e1.X()) <= Precision::PConfusion();
++  if (isU == (std::abs(e0.Y() - e1.Y()) <= Precision::PConfusion()))
++  {
++    return notTaken("the edge between the wall's faces is no parameter line");
++  }
++  const auto     across = [isU, &aWall](const gp_Pnt2d& P) {
++    return isU ? P.X() - aWall.UVAtVtx.X() : P.Y() - aWall.UVAtVtx.Y();
++  };
++  const gp_Pnt2d gA = aPcAa->Value(CV[ka]->ParameterOnArc());
++  const gp_Pnt2d gB = aWall.OnAtVtx(aPcAb->Value(CV[kb]->ParameterOnArc()));
++  if (across(gA) * across(gB) >= 0.)
++  {
++    return notTaken("the contacts are not on the two sides of the edge between the wall's faces");
++  }
++  gp_Pnt2d sQ[2];
++  for (int k = 0; k < 2; k++)
++  {
++    const ChFiDS_FaceInterference& FI = Fd->Interference(k + 1);
++    if (FI.PCurveOnSurf().IsNull())
++    {
++      return false;
++    }
++    sQ[k] = FI.PCurveOnSurf()->Value(FI.Parameter(isfirst));
++  }
++  // The whole wall, its own seam turned to the side away from the cut: the
++  // cut is one line then, however near that seam a contact lies.
++  occ::handle<Geom_Surface>                aWhole = BRep_Tool::Surface(F1);
++  double                                   aTurn  = 0.;
++  const occ::handle<Geom_ElementarySurface> anElem = occ::down_cast<Geom_ElementarySurface>(aWhole);
++  if (!anElem.IsNull() && anElem->IsUPeriodic())
++  {
++    aTurn = 0.5 * (gA.X() + gB.X()) - M_PI;
++    gp_Trsf aRot;
++    aRot.SetRotation(anElem->Axis(), anElem->Position().Direct() ? aTurn : -aTurn);
++    aWhole = occ::down_cast<Geom_Surface>(aWhole->Transformed(aRot));
++  }
++  // One cut, from contact a to contact b.
++  occ::handle<Geom_Curve>   C;
++  occ::handle<Geom2d_Curve> aPcS, aPcW;
++  double                    aTolC   = tolapp3d;
++  bool                      isFound = false;
++  {
++    double u1 = 0., u2 = 0., v1 = 0., v2 = 0.;
++    aSurf->Bounds(u1, u2, v1, v2);
++    const occ::handle<GeomAdaptor_Surface> HS = new GeomAdaptor_Surface(aSurf, u1, u2, v1, v2);
++    const occ::handle<GeomAdaptor_Surface> HW = new GeomAdaptor_Surface(aWhole);
++    const gp_Pnt2d                         hA(gA.X() - aTurn, gA.Y()), hB(gB.X() - aTurn, gB.Y());
++    ChFi3d_Boite(hA, hB, u1, u2, v1, v2);
++    ChFi3d_BoundSrf(*HW, u1, u2, v1, v2);
++    NCollection_Array1<double> Pd(1, 4), Pf(1, 4);
++    Pd(1) = sQ[ka].X();
++    Pd(2) = sQ[ka].Y();
++    Pd(3) = hA.X();
++    Pd(4) = hA.Y();
++    Pf(1) = sQ[kb].X();
++    Pf(2) = sQ[kb].Y();
++    Pf(3) = hB.X();
++    Pf(4) = hB.Y();
++    isFound = ChFi3d_Computed(
++      [&]() { return ChFi3d_ComputeCurves(HS, HW, Pd, Pf, C, aPcS, aPcW, tolapp3d, tol2d, aTolC); },
++      false);
++  }
++  if (!isFound || C.IsNull() || aPcS.IsNull() || aPcW.IsNull())
++  {
++    return notTaken("no cut with the whole wall");
++  }
++  const double t0 = C->FirstParameter(), t1 = C->LastParameter();
++  aTolC = std::max({aTolC, C->Value(t0).Distance(CV[ka]->Point()), C->Value(t1).Distance(CV[kb]->Point())});
++  if (aTolC > tolapp3d)
++  {
++    return notTaken("the cut does not run from the one contact to the other");
++  }
++  aPcW = occ::down_cast<Geom2d_Curve>(aPcW->Translated(gp_Vec2d(aTurn, 0.)));
++  if (across(aPcW->Value(t0)) * across(gA) <= 0. || across(aPcW->Value(t1)) * across(gB) <= 0.)
++  {
++    return notTaken("the cut runs round the wall's other side");
++  }
++  // P: where it crosses the edge between the halves, short of that edge's
++  // other end.
++  const int aNb        = 64;
++  int       nbCrossing = 0;
++  double    tLo = t0, tHi = t1;
++  for (int i = 0; i < aNb; i++)
++  {
++    const double a = t0 + (t1 - t0) * i / aNb, b = t0 + (t1 - t0) * (i + 1) / aNb;
++    if ((across(aPcW->Value(a)) > 0.) != (across(aPcW->Value(b)) > 0.))
++    {
++      nbCrossing++;
++      tLo = a;
++      tHi = b;
++    }
++  }
++  if (nbCrossing != 1)
++  {
++    return notTaken("the cut does not cross the edge between the wall's faces once");
++  }
++  const bool isLoPlus = across(aPcW->Value(tLo)) > 0.;
++  for (int i = 0; i < 60; i++)
++  {
++    const double m = 0.5 * (tLo + tHi);
++    ((across(aPcW->Value(m)) > 0.) == isLoPlus ? tLo : tHi) = m;
++  }
++  const double  tP = 0.5 * (tLo + tHi);
++  const gp_Pnt  P  = C->Value(tP);
++  const double  wP = ElCLib::Parameter(anEs.Line(), P);
++  const double  wU = BRep_Tool::Parameter(aWall.U, aWall.Es);
++  TopoDS_Vertex aVs1, aVs2;
++  TopExp::Vertices(aWall.Es, aVs1, aVs2);
++  const double wO   = BRep_Tool::Parameter(aVs1.IsSame(aWall.U) ? aVs2 : aVs1, aWall.Es);
++  const double aOff = anEs.Line().Distance(P);
++  if ((wP - wU) * (wP - wO) >= 0. || aOff > tolapp3d)
++  {
++    return notTaken("the cut crosses the wall beside the edge between its faces");
++  }
++  // Orientations in the faces taken FORWARD: the wire of the half at the
++  // vertex goes on from Aa into the cut in the direction Aa had towards the
++  // vertex; the other half's from the cut into Ab, away from U.
++  const auto leaves = [](const TopoDS_Face& G, const TopoDS_Edge& E, const TopoDS_Vertex& V) {
++    for (TopExp_Explorer ex(G, TopAbs_EDGE); ex.More(); ex.Next())
++    {
++      if (ex.Current().IsSame(E))
++      {
++        return (ex.Current().Orientation() == TopAbs_FORWARD) == TopExp::FirstVertex(E).IsSame(V);
++      }
++    }
++    return false;
++  };
++  const TopAbs_Orientation et1 = leaves(F1, Aa, Vtx) ? TopAbs_REVERSED : TopAbs_FORWARD;
++  const TopAbs_Orientation et2 = leaves(F2, Ab, aWall.U) ? TopAbs_FORWARD : TopAbs_REVERSED;
++  const auto onBlend = [&Fd](const TopAbs_Orientation Et, const TopoDS_Face& G) {
++    return TopAbs::Reverse(TopAbs::Compose(TopAbs::Compose(Et, G.Orientation()), Fd->Orientation()));
++  };
++  const TopAbs_Orientation etS = onBlend(et1, aWall.AtVtx);
++  if (etS != onBlend(et2, aWall.Beyond))
++  {
++    return notTaken("the wall's faces are turned against each other");
++  }
++  // The cut in the other half's own parameters.
++  gp_Trsf2d aToU, aSigns, aFromU;
++  aToU.SetTranslation(gp_Vec2d(aWall.UVAtVtx, gp_Pnt2d(0., 0.)));
++  aFromU.SetTranslation(gp_Vec2d(gp_Pnt2d(0., 0.), aWall.UVBeyond));
++  if (aWall.SignU < 0. && aWall.SignV < 0.)
++  {
++    aSigns.SetMirror(gp_Pnt2d(0., 0.));
++  }
++  else if (aWall.SignU < 0.)
++  {
++    aSigns.SetMirror(gp_Ax2d(gp_Pnt2d(0., 0.), gp_Dir2d(0., 1.)));
++  }
++  else if (aWall.SignV < 0.)
++  {
++    aSigns.SetMirror(gp_Ax2d(gp_Pnt2d(0., 0.), gp_Dir2d(1., 0.)));
++  }
++  const occ::handle<Geom2d_Curve> aPcW2 = occ::down_cast<Geom2d_Curve>(aPcW->Transformed(aFromU * aSigns * aToU));
++
++  // Into the data structure.
++  for (int k = 1; k <= 2; k++)
++  {
++    stripe->SetIndexPoint(ChFi3d_IndexPointInDS(Fd->Vertex(isfirst, k), DStr), isfirst, k);
++  }
++  stripe->InDS(isfirst);
++  const int Isurf = Fd->Surf();
++  const int iQa   = stripe->IndexPoint(isfirst, ka + 1);
++  const int iQb   = stripe->IndexPoint(isfirst, kb + 1);
++  const int iP    = DStr.AddPoint(TopOpeBRepDS_Point(P, std::max(aTolC, aOff)));
++  const int IF1   = DStr.AddShape(aWall.AtVtx);
++  const int IF2   = DStr.AddShape(aWall.Beyond);
++  // The cut on the half at the vertex, from the contact on Aa to P.
++  {
++    const int Ic = DStr.AddCurve(TopOpeBRepDS_Curve(new Geom_TrimmedCurve(C, t0, tP), aTolC));
++    DStr.ChangeCurveInterferences(Ic).Append(ChFi3d_FilPointInDS(TopAbs_FORWARD, Ic, iQa, t0, CV[ka]->IsVertex()));
++    DStr.ChangeCurveInterferences(Ic).Append(ChFi3d_FilPointInDS(TopAbs_REVERSED, Ic, iP, tP));
++    DStr.ChangeShapeInterferences(IF1).Append(ChFi3d_FilCurveInDS(Ic, IF1, aPcW, et1));
++    DStr.ChangeSurfaceInterferences(Isurf).Append(ChFi3d_FilCurveInDS(Ic, Isurf, aPcS, etS));
++  }
++  // On the other half, from P to the contact on Ab.
++  {
++    const int Ic = DStr.AddCurve(TopOpeBRepDS_Curve(new Geom_TrimmedCurve(C, tP, t1), aTolC));
++    DStr.ChangeCurveInterferences(Ic).Append(ChFi3d_FilPointInDS(TopAbs_FORWARD, Ic, iP, tP));
++    DStr.ChangeCurveInterferences(Ic).Append(ChFi3d_FilPointInDS(TopAbs_REVERSED, Ic, iQb, t1));
++    DStr.ChangeShapeInterferences(IF2).Append(ChFi3d_FilCurveInDS(Ic, IF2, aPcW2, et2));
++    DStr.ChangeSurfaceInterferences(Isurf).Append(ChFi3d_FilCurveInDS(Ic, Isurf, aPcS, etS));
++  }
++  // The edge between the halves ends at P.
++  const int iEs = DStr.AddShape(aWall.Es);
++  DStr.ChangeShapeInterferences(iEs).Append(
++    ChFi3d_FilPointInDS(wU < wO ? TopAbs_FORWARD : TopAbs_REVERSED, iEs, iP, wP));
++  // The rim from the vertex to U goes, cut at its vertices.
++  const TopoDS_Edge Et  = TopoDS::Edge(aWall.Et.Oriented(TopAbs_FORWARD));
++  const int         iEt = DStr.AddShape(Et);
++  for (TopExp_Explorer ex(Et, TopAbs_VERTEX); ex.More(); ex.Next())
++  {
++    const TopoDS_Vertex& V = TopoDS::Vertex(ex.Current());
++    DStr.ChangeShapeInterferences(iEt).Append(ChFi3d_FilVertexInDS(TopAbs::Reverse(V.Orientation()),
++                                                                   iEt,
++                                                                   DStr.AddShape(V),
++                                                                   BRep_Tool::Parameter(V, Et)));
++  }
++  if (isTraced)
++  {
++    std::fprintf(stderr,
++                 "fillet end on a wall in two faces: the cut crosses the edge between them at (%.6f %.6f %.6f), tolerance %.3g\n",
++                 P.X(),
++                 P.Y(),
++                 P.Z(),
++                 aTolC);
++  }
++  return true;
++}
++
+ //=======================================================================
+ // function : PerformEndCutPastTip
+ // purpose  : (mitcad#6797) See the header.

@@ -64,6 +64,11 @@ private:
 // after the Shape was read, the input check counts that as a change of it
 // outside operations (mitcad#5043).
 ShapePtr working_copy(const Shape& shape, bool own_curves = false);
+// A working copy whose data `change` edits in place (its vertices' tolerances)
+// before the copy is a Shape, for the same reason as `own_curves`: the input
+// check takes a Shape as it was first read. `change` keeps the sub-shapes, their
+// number and order.
+ShapePtr changed_copy(const Shape& shape, const std::function<void(const TopoDS_Shape&)>& change);
 // The same of several shapes copied together (InputCopy of several): the
 // sub-shapes they share stay shared.
 std::vector<ShapePtr> working_copies(const std::vector<ShapePtr>& shapes);
@@ -180,6 +185,18 @@ public:
   };
   std::vector<Piece> pieces() const;
 
+  // Whether a face of the result was made of faces of several inputs that
+  // `made`, the namer of the same operation's result before its faces were
+  // merged, still has apart (by the tags of the inputs).
+  bool merged_across_inputs(const FaceNamer& made) const;
+  // Keeps with the shapes this makes the names that the faces, edges and
+  // vertices had before the merge (Shape::former_names, mitcad#8151, W-768).
+  // `made` as above, not finished; `copy` holds a copy of its result taken
+  // before the merge, which writes into the edges it shares with it: the pieces
+  // are measured on the copy. `tell` prints the vertices at merged faces on
+  // standard error. (The names an input has kept go on by themselves: carry.)
+  void keep_former_names(const FaceNamer& made, const InputCopy& copy, bool tell);
+
 private:
   std::vector<Shape::NamedFace> named_faces() const;
   void carry_face(BRepBuilderAPI_MakeShape& operation, const TopoDS_Shape& face,
@@ -195,6 +212,13 @@ private:
   WholeNames m_whole;
   bool m_unified = false;
   bool m_valid = false;
+  // Shape::former_names: the inputs that have them, and keep_former_names()'s
+  // solids as they were before the merge.
+  void remember_former(const Shape& input);
+  void give_former_names(Shape& shape) const;
+  std::vector<std::shared_ptr<const Shape>> m_formerInputs;
+  std::vector<ShapePtr> m_beforeMerge;
+  bool m_tellFormer = false;
 };
 
 } // namespace mitcad::geometry::detail

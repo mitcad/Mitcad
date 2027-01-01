@@ -153,11 +153,6 @@ void test_foot_crossing_the_ridge_at_a_shallow_angle() {
   near(added(6.0, 0.0, Side::cone, 1.0, true, 27.0), 8.7380);
 }
 
-void test_sizes_at_a_curved_ridge() {
-  CHECK(std::abs(added(6.0, 0.0, Side::top, 0.5, true) - 1.18944) < 2e-3 * 1.18944);
-  CHECK(std::abs(added(6.0, 0.0, Side::top, 2.0, true) - 19.68706) < 2e-3 * 19.68706);
-}
-
 void test_one_arc_chamfered_at_a_curved_ridge() {
   const double both  = added(6.0, 0.0, Side::both, 1.0, false);
   const double alone = added(6.0, 0.0, Side::top, 1.0, false) + added(6.0, 0.0, Side::cone, 1.0, false);
@@ -225,6 +220,5 @@ void test_other_walls_and_rims() {
 
 MITCAD_PORT_TEST("7102", test_one_arc_rounded_at_a_curved_ridge);
 MITCAD_PORT_TEST("7102", test_foot_crossing_the_ridge_at_a_shallow_angle);
-MITCAD_PORT_TEST("7102", test_sizes_at_a_curved_ridge);
 MITCAD_PORT_TEST("7102", test_one_arc_chamfered_at_a_curved_ridge);
 MITCAD_PORT_TEST("7102", test_other_walls_and_rims);

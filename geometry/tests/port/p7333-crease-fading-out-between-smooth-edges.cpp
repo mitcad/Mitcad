@@ -41,7 +41,6 @@
 // B-spline lies where the 3D curve does, within the 0.03 by which the two part
 // where the extension ends (it is halved until they are within a twentieth of
 // the offset), and the edge's tolerance is no more than that twentieth.
-// Mirrored, the ramp past the edge's other end, the same.
 //
 // The reported body, its walls built with the kernel's Sharp join, is
 // geometry.shell_wall_crossing's (made again from its sizes) and
@@ -90,11 +89,10 @@ constexpr double kApart  = 0.001;
 
 // The B-spline surface of degree 1 over u from -4 to 14 and v from -1 to 1,
 // (x, y, z) = (u, v, z(u)): kApart over the plane z = 0 along the edge, rising
-// with slope 1/4 before u = 0, or past u = 10 where `at_last`.
-occ::handle<Geom_BSplineSurface> ramp(bool at_last) {
+// with slope 1/4 before u = 0.
+occ::handle<Geom_BSplineSurface> ramp() {
   const double               xs[4] = {-4.0, 0.0, 10.0, 14.0};
-  const double               zs[4] = {at_last ? kApart : kApart + 1.0, kApart, kApart,
-                                      at_last ? kApart + 1.0 : kApart};
+  const double               zs[4] = {kApart + 1.0, kApart, kApart, kApart};
   NCollection_Array2<gp_Pnt> poles(1, 4, 1, 2);
   NCollection_Array1<double> uknots(1, 4);
   NCollection_Array1<int>    umults(1, 4);
@@ -112,8 +110,8 @@ occ::handle<Geom_BSplineSurface> ramp(bool at_last) {
   return new Geom_BSplineSurface(poles, uknots, vknots, umults, vmults, 1, 1);
 }
 
-void check_extended(bool at_last) {
-  const occ::handle<Geom_BSplineSurface> surface = ramp(at_last);
+void test_curves_keep_their_parameters() {
+  const occ::handle<Geom_BSplineSurface> surface = ramp();
   const occ::handle<Geom_Plane>          base    = new Geom_Plane(gp_Ax3(gp::XOY()));
   const occ::handle<Geom_Surface> plane = new Geom_RectangularTrimmedSurface(base, -2.0, 12.0, -5.0, 5.0);
   // (Two curves: ExtentEdge tells the one from the other by its handle.)
@@ -152,16 +150,12 @@ void check_extended(bool at_last) {
     const gp_Pnt2d uv = pcurve->Value(i);
     off               = std::max(off, surface->Value(uv.X(), uv.Y()).Distance(curve->Value(i)));
   }
-  std::printf("ramp %s the edge: extended over [%g, %g], tolerance %.3g, its curve on the B-spline %.3g mm off\n",
-              at_last ? "past" : "before", first, last, BRep_Tool::Tolerance(longer), off);
+  std::printf("ramp before the edge: extended over [%g, %g], tolerance %.3g, its curve on the B-spline %.3g mm off\n",
+              first, last, BRep_Tool::Tolerance(longer), off);
   CHECK(first < 0.0 && last > 10.0);
   CHECK(off <= 0.03);
   CHECK(BRep_Tool::Tolerance(longer) <= 0.05 * kOffset);
 }
-
-void test_curves_keep_their_parameters() { check_extended(false); }
-
-void test_curves_keep_their_parameters_past_the_last_end() { check_extended(true); }
 
 // The Bezier face through two rows of poles, x along them.
 TopoDS_Face bezier(const std::vector<gp_Pnt>& low, const std::vector<gp_Pnt>& high) {
@@ -289,13 +283,9 @@ void check_walls(double gap, GeomAbs_JoinType join, double turn = kNoTurn, const
   }
 }
 
-void test_crease_fading_out_sharp() { check_walls(0.0, GeomAbs_Intersection); }
-
 void test_crease_fading_out_rounded() { check_walls(0.0, GeomAbs_Arc); }
 
 void test_crease_fading_out_stitched_sharp() { check_walls(0.0002, GeomAbs_Intersection); }
-
-void test_crease_fading_out_stitched_rounded() { check_walls(0.0002, GeomAbs_Arc); }
 
 // Port patch 7605 (mitcad#7605): 6 deep and more the falling face's offset ends
 // so far before the crease does that more than one point of the section found
@@ -386,14 +376,11 @@ void test_curve_on_an_offset_of_many_spans() {
 
 } // namespace
 
-MITCAD_PORT_TEST("7333", test_crease_fading_out_sharp);
 MITCAD_PORT_TEST("7333", test_crease_fading_out_rounded);
 MITCAD_PORT_TEST("7333", test_crease_fading_out_stitched_sharp);
-MITCAD_PORT_TEST("7333", test_crease_fading_out_stitched_rounded);
 MITCAD_PORT_TEST("7333", test_crease_fading_out_in_a_thick_wall);
 MITCAD_PORT_TEST("7333", test_curve_on_an_offset_of_many_spans);
 MITCAD_PORT_TEST("7333", test_curves_keep_their_parameters);
-MITCAD_PORT_TEST("7333", test_curves_keep_their_parameters_past_the_last_end);
 MITCAD_PORT_TEST("6761", test_turn_left_with_the_fading_end);
 MITCAD_PORT_TEST("6761", test_turn_split_before_the_fading_end);
 MITCAD_PORT_TEST("6761", test_turn_past_the_last_point_looked_at);

@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <functional>
 #include <limits>
+#include <new>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -336,6 +337,8 @@ Handle(Geom_BSplineSurface) approximated_in_pieces(const Handle(Approx_SweepFunc
     try {
       parts.push_back(approximated(function, a, b));
       return;
+    } catch (const std::bad_alloc&) {
+      throw;
     } catch (const std::exception&) {
       const double middle = 0.5 * (a + b);
       double best = std::numeric_limits<double>::quiet_NaN();
@@ -1189,6 +1192,8 @@ Handle(Geom_Surface) rolling_ball_surface(const BlendSupport& first, const Blend
     }
   } catch (const Standard_Failure& e) {
     throw std::runtime_error(std::string("rolling-ball blend: OCCT: ") + e.what() + context);
+  } catch (const std::bad_alloc&) {
+    throw;
   } catch (const std::exception& e) {
     throw std::runtime_error(e.what() + context);
   }

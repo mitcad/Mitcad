@@ -133,6 +133,10 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"simulate.compare_results", QT_TRANSLATE_NOOP("RibbonLabel", "Compare")},
     {"simulate.propeller_point", QT_TRANSLATE_NOOP("RibbonLabel", "Operation")},
     {"simulate.propeller_results", QT_TRANSLATE_NOOP("RibbonLabel", "Results")},
+    {"simulate.wind_turbine_point", QT_TRANSLATE_NOOP("RibbonLabel", "Operation")},
+    {"simulate.wind_turbine_results", QT_TRANSLATE_NOOP("RibbonLabel", "Results")},
+    {"simulate.fan_point", QT_TRANSLATE_NOOP("RibbonLabel", "Operation")},
+    {"simulate.fan_results", QT_TRANSLATE_NOOP("RibbonLabel", "Results")},
     {"simulate.pump_point", QT_TRANSLATE_NOOP("RibbonLabel", "Operation")},
     {"simulate.pump_results", QT_TRANSLATE_NOOP("RibbonLabel", "Results")},
     {"simulate.airflow_results", QT_TRANSLATE_NOOP("RibbonLabel", "Results")},
@@ -228,7 +232,8 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"build.placement", QT_TRANSLATE_NOOP("RibbonLabel", "Placement")},
     {"build.swap_fastener", QT_TRANSLATE_NOOP("RibbonLabel", "Swap Fastener")},
     {"cloud.rights", QT_TRANSLATE_NOOP("RibbonLabel", "Rights")},
-    {"comment.add", QT_TRANSLATE_NOOP("RibbonLabel", "Add Comment")},
+    {"comment.add", QT_TRANSLATE_NOOP("RibbonLabel", "Add To-do")},
+    {"comment.retarget", QT_TRANSLATE_NOOP("RibbonLabel", "Retarget To-do")},
     {"construct.point_vertex", QT_TRANSLATE_NOOP("RibbonLabel", "Point at Vertex")},
     {"construct.tangent_plane", QT_TRANSLATE_NOOP("RibbonLabel", "Tangent Plane")},
     {"drawing.add_revision", QT_TRANSLATE_NOOP("RibbonLabel", "Add Revision")},
@@ -248,6 +253,10 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"drawing.inspection_balloon", QT_TRANSLATE_NOOP("RibbonLabel", "Inspection")},
     //: The caption of Inspection Table under its toolbar icon, beside Hole Table, Bend Table and Custom Table.
     {"drawing.inspection_table", QT_TRANSLATE_NOOP("RibbonLabel", "Table")},
+    //: The caption of Notebook Page under its toolbar icon, on the Drawing tab: a page of the design's Notebook.
+    {"drawing.notebook_page", QT_TRANSLATE_NOOP("RibbonLabel", "Page")},
+    //: The caption of Parameter Table under its toolbar icon, on the Drawing tab, beside Hole Table, Bend Table and Custom Table: a table of the design's parameters.
+    {"drawing.parameter_table", QT_TRANSLATE_NOOP("RibbonLabel", "Parameters")},
     {"drawing.ordinate", QT_TRANSLATE_NOOP("RibbonLabel", "Ordinate")},
     {"drawing.snap_grid", QT_TRANSLATE_NOOP("RibbonLabel", "Snap to Grid")},
     {"edit.invert_selection", QT_TRANSLATE_NOOP("RibbonLabel", "Invert Selection")},
@@ -317,6 +326,8 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"make.cam_turn_part_off", QT_TRANSLATE_NOOP("RibbonLabel", "Parting Off")},
     {"make.cam_turn_thread", QT_TRANSLATE_NOOP("RibbonLabel", "Threading")},
     {"make.cam_v_carve", QT_TRANSLATE_NOOP("RibbonLabel", "V-Carve")},
+    {"make.cam_inlay", QT_TRANSLATE_NOOP("RibbonLabel", "Inlay")},
+    {"make.cam_texture", QT_TRANSLATE_NOOP("RibbonLabel", "Texture")},
     {"make.datum_label", QT_TRANSLATE_NOOP("RibbonLabel", "Datum Label")},
     {"make.hole_callout", QT_TRANSLATE_NOOP("RibbonLabel", "Hole Callout")},
     {"make.material_note", QT_TRANSLATE_NOOP("RibbonLabel", "Material Note")},
@@ -406,6 +417,7 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"solid.emboss", QT_TRANSLATE_NOOP("RibbonLabel", "Emboss")},
     {"solid.envelope", QT_TRANSLATE_NOOP("RibbonLabel", "Envelope")},
     {"solid.fill_cavity", QT_TRANSLATE_NOOP("RibbonLabel", "Fill Cavity")},
+    {"solid.fillet_radius", QT_TRANSLATE_NOOP("RibbonLabel", "Fillet Radius")},
     {"solid.flatten_board", QT_TRANSLATE_NOOP("RibbonLabel", "Flatten Board")},
     {"solid.flex", QT_TRANSLATE_NOOP("RibbonLabel", "Flex")},
     {"solid.form_bridge", QT_TRANSLATE_NOOP("RibbonLabel", "Bridge")},
@@ -415,7 +427,6 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"solid.gear_pair", QT_TRANSLATE_NOOP("RibbonLabel", "Gear Pair")},
     {"solid.helix_curve", QT_TRANSLATE_NOOP("RibbonLabel", "Helix Curve")},
     {"solid.kerf_cuts", QT_TRANSLATE_NOOP("RibbonLabel", "Kerf Cuts")},
-    {"solid.linear_dimension", QT_TRANSLATE_NOOP("RibbonLabel", "Face Distance")},
     {"solid.living_hinge", QT_TRANSLATE_NOOP("RibbonLabel", "Living Hinge")},
     {"solid.loft", QT_TRANSLATE_NOOP("RibbonLabel", "Loft")},
     {"solid.mesh_align", QT_TRANSLATE_NOOP("RibbonLabel", "Align Mesh")},
@@ -439,7 +450,7 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"solid.path_pattern", QT_TRANSLATE_NOOP("RibbonLabel", "Pattern on Path")},
     {"solid.plastic", QT_TRANSLATE_NOOP("RibbonLabel", "Plastic Feature")},
     {"solid.pulley", QT_TRANSLATE_NOOP("RibbonLabel", "Pulley")},
-    {"solid.radial_dimension", QT_TRANSLATE_NOOP("RibbonLabel", "Face Radius")},
+    {"solid.radial_dimension", QT_TRANSLATE_NOOP("RibbonLabel", "Radial")},
     {"solid.replace_face", QT_TRANSLATE_NOOP("RibbonLabel", "Replace Face")},
     {"solid.rib", QT_TRANSLATE_NOOP("RibbonLabel", "Rib")},
     {"solid.router_edge", QT_TRANSLATE_NOOP("RibbonLabel", "Router Edge")},
@@ -479,7 +490,7 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"view.back", QT_TRANSLATE_NOOP("RibbonLabel", "Back View")},
     {"view.body_cycle_highlight", QT_TRANSLATE_NOOP("RibbonLabel", "Highlight Only")},
     {"view.bottom", QT_TRANSLATE_NOOP("RibbonLabel", "Bottom View")},
-    {"view.comment_pins", QT_TRANSLATE_NOOP("RibbonLabel", "Comment Pins")},
+    {"view.comment_pins", QT_TRANSLATE_NOOP("RibbonLabel", "To-do Pins")},
     {"view.cycle_bodies", QT_TRANSLATE_NOOP("RibbonLabel", "Cycle Bodies")},
     {"view.end_body_cycle", QT_TRANSLATE_NOOP("RibbonLabel", "End Cycle")},
     {"view.find_in_design", QT_TRANSLATE_NOOP("RibbonLabel", "Find in Design")},
@@ -613,6 +624,7 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"simulate.elastic", QT_TRANSLATE_NOOP("RibbonLabel", "Elastic Support")},
     {"simulate.point_mass", QT_TRANSLATE_NOOP("RibbonLabel", "Point Mass")},
     {"simulate.propeller_load", QT_TRANSLATE_NOOP("RibbonLabel", "Propeller Load")},
+    {"simulate.aircraft_load", QT_TRANSLATE_NOOP("RibbonLabel", "Aircraft Load")},
     {"simulate.cancel_range", QT_TRANSLATE_NOOP("RibbonLabel", "Cancel Range")},
     {"make.infill_zones", QT_TRANSLATE_NOOP("RibbonLabel", "Infill Zones")},
     // The Simulate workspace's buttons whose names are over the room in
@@ -646,6 +658,31 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"window.workspace_make", QT_TRANSLATE_NOOP("RibbonLabel", "Make")},
     {"window.workspace_render", QT_TRANSLATE_NOOP("RibbonLabel", "Render")},
     {"window.workspace_drawing", QT_TRANSLATE_NOOP("RibbonLabel", "Drawing")},
+    // Build's Trim/Extend (mitcad#8196): the whole name is too wide.
+    {"build.trim_extend", QT_TRANSLATE_NOOP("RibbonLabel", "Trim")},
+    // Names wider than the room in English too, their commands on no button
+    // by default but pinnable: a word or two of each name, no other button's
+    // on its tabs (Align is Align's and Sketch is Create Sketch's on Solid,
+    // Rectangle the sketch's own). Freeze Projection's is among
+    // kOwnContextLabels.
+    //: The caption of Pose Component under its toolbar icon: the verb, to put a component into another pose for a while.
+    {"assemble.pose", QT_TRANSLATE_NOOP("RibbonLabel", "Pose")},
+    //: The caption of Align Point Cloud under its toolbar icon: the cloud is a scan's point cloud, not a cloud service.
+    {"insert.align_point_cloud", QT_TRANSLATE_NOOP("RibbonLabel", "Align Cloud")},
+    //: The caption of Filter Point Cloud under its toolbar icon: the cloud is a scan's point cloud, not a cloud service.
+    {"insert.filter_point_cloud", QT_TRANSLATE_NOOP("RibbonLabel", "Filter Cloud")},
+    //: The caption of Move Point Cloud under its toolbar icon: the cloud is a scan's point cloud, not a cloud service.
+    {"insert.move_point_cloud", QT_TRANSLATE_NOOP("RibbonLabel", "Move Cloud")},
+    //: The caption of Composite Curve under its toolbar icon: a curve joined of several.
+    {"solid.composite_curve", QT_TRANSLATE_NOOP("RibbonLabel", "Composite")},
+    {"sketch.create_3d", QT_TRANSLATE_NOOP("RibbonLabel", "3D Sketch")},
+    //: The caption of Select Only Faces under its toolbar icon: a click selects only faces.
+    {"view.selection_filter_only_faces", QT_TRANSLATE_NOOP("RibbonLabel", "Only Faces")},
+    //: The caption of 3-Point Rectangle under its toolbar icon, beside Rectangle and Center Rectangle.
+    {"sketch.rectangle_3pt", QT_TRANSLATE_NOOP("RibbonLabel", "3-Point Rect.")},
+    //: The caption of Thickness Analysis under its toolbar icon: the noun, apart from the command Thicken.
+    {"inspect.thickness_analysis", QT_TRANSLATE_NOOP("RibbonLabel", "Thickness")},
+    {"construct.coordinate_system", QT_TRANSLATE_NOOP("RibbonLabel", "Coord. System")},
 };
 
 // Names at the edge of the room in English: whole under an icon in one
@@ -699,7 +736,9 @@ const std::pair<const char*, const char*> kEdgeNameLabels[] = {
     {"simulate.new_study", QT_TRANSLATE_NOOP("RibbonLabel", "New Study")},
     {"simulate.study_settings", QT_TRANSLATE_NOOP("RibbonLabel", "Study Settings")},
     {"simulate.cancel", QT_TRANSLATE_NOOP("RibbonLabel", "Cancel Solve")},
-    {"simulate.hide_results", QT_TRANSLATE_NOOP("RibbonLabel", "Hide Results")},
+    {"simulate.hide_results", QT_TRANSLATE_NOOP("RibbonLabel", "Show Results")},
+    {"simulate.mesh_edges", QT_TRANSLATE_NOOP("RibbonLabel", "Mesh Edges")},
+    {"simulate.supports_loads", QT_TRANSLATE_NOOP("RibbonLabel", "Supports and Loads")},
     {"simulate.export_vtk", QT_TRANSLATE_NOOP("RibbonLabel", "Export VTK")},
     {"simulate.find_bolts", QT_TRANSLATE_NOOP("RibbonLabel", "Find Bolts")},
     {"simulate.show_mesh", QT_TRANSLATE_NOOP("RibbonLabel", "Show Mesh")},
@@ -726,7 +765,9 @@ const std::pair<const char*, const char*> kEdgeNameLabels[] = {
 // The short labels whose English word means another thing on another
 // button, each in a context of its own so that a language can tell them
 // apart (mitcad#4598): Drawing's Finish is a surface finish, Sketch's
-// Finish ends the sketch.
+// Finish ends the sketch. Linear Dimension's Linear is a dimension, Build's
+// Linear a component (mitcad#7970). Freeze Projection's Freeze keeps a
+// sketch's projection as it is, Drafting's freezes a layer.
 struct OwnContextLabel {
   const char* command;
   const char* context;
@@ -735,6 +776,9 @@ struct OwnContextLabel {
 
 const OwnContextLabel kOwnContextLabels[] = {
     {"drawing.finish", "DrawingRibbonLabel", QT_TRANSLATE_NOOP("DrawingRibbonLabel", "Finish")},
+    {"solid.linear_dimension", "DimensionRibbonLabel", QT_TRANSLATE_NOOP("DimensionRibbonLabel", "Linear")},
+    //: The caption of Freeze Projection under its toolbar icon: the projected geometry no longer follows its source; the word of the command's name.
+    {"sketch.freeze_projection", "SketchRibbonLabel", QT_TRANSLATE_NOOP("SketchRibbonLabel", "Freeze")},
 };
 
 } // namespace

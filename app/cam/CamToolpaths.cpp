@@ -195,15 +195,94 @@ PathLines pathLines(const QJsonArray& moves, const WorkFrame& frame, std::option
       ++lines.feedMoves;
       break;
     }
+    std::vector<float>* const rates = style == MoveStyle::Rapid   ? nullptr
+                                      : style == MoveStyle::Entry ? &lines.entryRates
+                                      : style == MoveStyle::Ramp  ? &lines.rampRates
+                                                                  : &lines.feedRates;
+    const auto rate = static_cast<float>(move.value(QStringLiteral("feed")).toDouble());
     Point3 previous = frame.toModel(from);
     for (const Point3& point : movePoints(move, from, to)) {
       const Point3 here = frame.toModel(point);
       addSegment(out, previous, here);
+      if (rates != nullptr) {
+        rates->push_back(rate);
+      }
       previous = here;
     }
     at = to;
   }
   return lines;
+}
+
+FeedScale FeedScale::of(std::vector<double> rates) {
+  // Nearer than any readout tells apart: one feed.
+  constexpr double kSame = 0.01;
+  std::sort(rates.begin(), rates.end());
+  FeedScale scale;
+  for (const double rate : rates) {
+    if (scale.feeds.empty() || rate - scale.feeds.back() > kSame) {
+      scale.feeds.push_back(rate);
+    }
+  }
+  if (scale.feeds.size() > kColors) {
+    const double low = scale.feeds.front();
+    const double high = scale.feeds.back();
+    scale.feeds.clear();
+    for (std::size_t k = 0; k < kColors; ++k) {
+      scale.feeds.push_back(low + (high - low) * static_cast<double>(k) / static_cast<double>(kColors - 1));
+    }
+  }
+  return scale;
+}
+
+std::size_t FeedScale::stepOf(double rate) const {
+  const auto above = std::lower_bound(feeds.begin(), feeds.end(), rate);
+  if (above == feeds.begin()) {
+    return 0;
+  }
+  const auto step = static_cast<std::size_t>(above - feeds.begin());
+  return above == feeds.end() || rate - feeds.at(step - 1) < *above - rate ? step - 1 : step;
+}
+
+double FeedScale::share(std::size_t step) const {
+  // One feed alone is the fastest.
+  const double range = feeds.empty() ? 0.0 : feeds.back() - feeds.front();
+  return range > 0.0 ? (feeds.at(step) - feeds.front()) / range : 1.0;
+}
+
+void addRates(const PathLines& lines, std::vector<double>& rates) {
+  for (const std::vector<float>* from : {&lines.feedRates, &lines.entryRates, &lines.rampRates}) {
+    std::vector<float> each = *from;
+    std::sort(each.begin(), each.end());
+    each.erase(std::unique(each.begin(), each.end()), each.end());
+    rates.insert(rates.end(), each.begin(), each.end());
+  }
+}
+
+std::vector<ToolpathScene::Group> groupsByFeed(const std::vector<const PathLines*>& lines, const FeedScale& scale) {
+  std::vector<ToolpathScene::Group> groups;
+  if (scale.feeds.empty()) {
+    return groups;
+  }
+  for (std::size_t step = 0; step < scale.feeds.size(); ++step) {
+    groups.push_back({ToolpathScene::Look::ByFeed, {}, scale.share(step)});
+  }
+  const auto add = [&](const std::vector<float>& segments, const std::vector<float>& rates) {
+    for (std::size_t s = 0; s < rates.size() && (s + 1) * 6 <= segments.size(); ++s) {
+      std::vector<float>& to = groups.at(scale.stepOf(static_cast<double>(rates[s]))).segments;
+      const auto from = segments.begin() + static_cast<std::ptrdiff_t>(s * 6);
+      to.insert(to.end(), from, from + 6);
+    }
+  };
+  for (const PathLines* path : lines) {
+    add(path->feeds, path->feedRates);
+    add(path->entries, path->entryRates);
+    add(path->ramps, path->rampRates);
+  }
+  groups.erase(std::remove_if(groups.begin(), groups.end(),
+                              [](const ToolpathScene::Group& group) { return group.segments.empty(); }),
+               groups.end());
+  return groups;
 }
 
 void appendPlayback(const QJsonArray& moves, const WorkFrame& frame, int operation, std::optional<Point3>& at,
@@ -378,6 +457,7 @@ QString ToolpathScene::log() const {
   int entry = 0;
   int stale = 0;
   int profile = 0;
+  int byFeed = 0;
   int shown = 0;
   for (const Group& group : groups) {
     const int count = static_cast<int>(group.segments.size() / 6);
@@ -407,6 +487,10 @@ QString ToolpathScene::log() const {
     case Look::Profile:
       profile += count;
       break;
+    case Look::ByFeed:
+      feed += count;
+      ++byFeed;
+      break;
     }
   }
   QString line = QStringLiteral("CAM toolpath overlay: %1 groups, %2 segments (rapid %3, feed %4, entry %5, stale %6)")
@@ -418,6 +502,9 @@ QString ToolpathScene::log() const {
                      .arg(stale);
   if (profile > 0) {
     line += QStringLiteral("; profile %1").arg(profile);
+  }
+  if (byFeed > 0) {
+    line += QStringLiteral("; by feed in %1 colors").arg(byFeed);
   }
   if (tool) {
     line += QStringLiteral("; tool at %1, %2, %3")

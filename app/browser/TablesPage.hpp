@@ -8,6 +8,8 @@
 #include <QString>
 #include <QWidget>
 
+#include "EditSight.hpp"
+
 class QEvent;
 class QLabel;
 class QLineEdit;
@@ -38,7 +40,12 @@ class TablesPage : public QWidget {
   Q_OBJECT
 
 public:
-  explicit TablesPage(DocumentHost& host, QWidget* parent = nullptr);
+  // `sight`: the Parameters window's, which goes before the page's widgets
+  // do: that window calls detach() first.
+  TablesPage(DocumentHost& host, const EditSight& sight, QWidget* parent = nullptr);
+  // The fields' and the grid's edits no longer reach the page, as the
+  // Parameters window goes before it: a field left then still commits.
+  void detach();
 
   // Shows the tables as the model has them now.
   void refresh();
@@ -72,14 +79,15 @@ private:
 
   // A model command: in a sketch or a panel as the parameters' commands
   // run there (DocumentHost::runParameterCommand); false with `problem`.
-  bool run(const QJsonObject& command, QJsonObject* result, QString* problem);
+  // `show` is from the edit when that was before; else from now.
+  bool run(const QJsonObject& command, QJsonObject* result, QString* problem, ShowDesign show = {});
   // `set_table` of the selected table with these columns and rows, after
   // the grid's own handling (a cell's editor is still closing); `key` is
   // the refused cell's or header's key, `what` the log's words, `shown` the
   // message's (when they differ), `done` what the status bar says after it.
   void submitTable(const QJsonArray& columns, const QJsonArray& rows, const QString& comment, const QString& key,
                    const QString& typed, const QString& what, const QString& shown = QString(),
-                   const QString& done = QString());
+                   const QString& done = QString(), ShowDesign show = {});
 
   void newTable();
   void renameTable();
@@ -88,8 +96,8 @@ private:
   void exportCsv();
   void cellEdited(QTableWidgetItem* item);
   void commentEdited();
-  void renameColumn(int column, const QString& name);
-  void changeUnit(int column, const QString& unit);
+  void renameColumn(int column, const QString& name, const ShowDesign& show);
+  void changeUnit(int column, const QString& unit, const ShowDesign& show);
   void addRow();
   void removeRow();
   void moveRow(int by);
@@ -98,6 +106,7 @@ private:
   void moveColumn(int by);
 
   DocumentHost& m_host;
+  const EditSight& m_sight;
   QListWidget* m_list = nullptr;
   QPushButton* m_new = nullptr;
   QPushButton* m_rename = nullptr;

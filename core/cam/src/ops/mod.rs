@@ -21,8 +21,14 @@ pub use chamfer::{
 };
 pub use contour::{ContourOp, Side, contour};
 pub use drill::{DrillOp, HopCheck, drill, drill_with};
-pub use face::{FaceOp, face};
+pub use face::{FaceOp, StockOutline, check_ways_down, face};
 pub use pocket::{PocketOp, pocket, pockets_by_depth};
+
+// Slot Feedrate: a Pocket's and a Contour's cuts slowed where the cutter is
+// buried (mitcad#8014).
+pub mod slot_feed;
+
+pub use slot_feed::{FeedReduction, SlotFeed};
 
 // Entries, tabs, leads, adaptive clearing and rest clean-up (phase 2 of
 // mitcad#1013).
@@ -91,6 +97,13 @@ pub mod vcarve;
 pub use vcarve::{VCarveArea, VCarveLetter, VCarveOp, VCarveStats, VCarved, vcarve};
 // Its clearance tools (VC4, mitcad#5834).
 pub use vcarve::{ClearedBy, VCarveClearOp, vcarve_clearance};
+// Inlay: the pocket and the piece of an inlay (mitcad#8015).
+pub mod inlay;
+
+pub use inlay::{
+    InlayFit, InlayHalf, InlayShape, InlaySizes, InlayStraightOp, InlayWallKind, InlayWalls,
+    inlay_shape, inlay_straight,
+};
 // Round finishing: a spiral or radii round a center over the bodies'
 // surfaces (mitcad#6017).
 pub mod round;
@@ -106,8 +119,8 @@ pub use helical_bore::{BoreFinish, BoreHole, HelicalBoreOp, helical_bore};
 pub mod trace;
 
 pub use trace::{
-    Hop, Sideways, TraceLine, TraceOp, line_depth, single_strokes, specks_on_strokes, trace,
-    trace_with,
+    FadeShape, Fades, FadesTold, Hop, Sideways, TraceLine, TraceOp, line_depth, single_strokes,
+    specks_on_strokes, trace, trace_sweep, trace_told, trace_with,
 };
 
 // Thread Milling: a thread mill round holes and bosses on the thread's
@@ -123,6 +136,12 @@ pub use deburr::{
     DeburrHolder, DeburrOnly, DeburrOp, DeburrPart, Deburred, Left, Way, Why, deburr,
     deburr_uncovered,
 };
+
+// Texture: short strokes that scoop in and out, in seeded rows over an area
+// or along picked curves (GitHub #2036).
+pub mod texture;
+
+pub use texture::{TextureOp, TextureSite, TextureStroke, Textured, texture};
 
 /// The depths an operation cuts between: from `top` down to `bottom` in
 /// passes of at most `step_down`.

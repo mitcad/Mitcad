@@ -322,7 +322,10 @@ def main():
         cases += [(f"{label} cylinders {radius:g} mm", curve, radius, None, TUBES_ADDED[radius])
                   for radius in TUBE_RADII]
     steps = [step for _, picked, radius, _, _ in cases for step in rounding(picked, radius)]
-    answers = run(args.cli, work, f"{label} rounded".replace(" ", "-"), design, steps, answers=True)[2]
+    # (The fillets' tries are printed with their times, W-577: this test took twice its time from one
+    # snapshot to the next, and nothing said in which of them.)
+    answers = run(args.cli, work, f"{label} rounded".replace(" ", "-"), design, steps, answers=True,
+                  env={"MITCAD_DRESSUP_TRIES": "1"}, echo=("dressup-tries",))[2]
     each = len(steps) // len(cases)
     for k, (case, picked, radius, expected, added) in enumerate(cases):
         rounded(case, answers[k * each:(k + 1) * each], picked, radius, before, expected, added,

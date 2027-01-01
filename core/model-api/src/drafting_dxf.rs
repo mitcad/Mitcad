@@ -850,12 +850,63 @@ fn with_detail_marks<K: Kernel>(
 }
 
 /// A version's name read (mitcad#5131).
-fn dxf_version(name: &str) -> Result<DxfVersion, ApiError> {
+pub(crate) fn dxf_version(name: &str) -> Result<DxfVersion, ApiError> {
     DxfVersion::named(name).ok_or_else(|| {
         ApiError(format!(
             "unknown DXF version “{name}” (expected r2000, r2004, r2007, r2010, r2013 or r2018)"
         ))
     })
+}
+
+/// A drawing and its drafting as a file gets them: with the layer of the
+/// hidden frames, the marks of its details (`whole`: the sheets go with it)
+/// and the view the Model tab shows. The drawing itself does not change.
+fn for_a_file<K: Kernel>(
+    doc: &Document<K>,
+    drawing: &str,
+    whole: bool,
+    active: Option<ViewWindow>,
+) -> Result<(Drawing, Drafting), ApiError> {
+    let drawing = doc.find_drawing(drawing)?;
+    if drawing.drafting.is_unread() {
+        // What to do about it, as an edit's refusal (mitcad#5929).
+        return Err(ApiError(
+            "this drawing's 2D drafting could not be read when the design was opened, so it \
+             cannot be exported: open the design from its project's folder with the project's \
+             files in place, or open a saved version of the design from Version History"
+                .to_owned(),
+        ));
+    }
+    // A hidden frame's layer, Defpoints, added to what is written when the
+    // drawing has none (mitcad#5813).
+    let mut out = with_defpoints(drawing)?.unwrap_or_else(|| drawing.clone());
+    // The circles, letters and labels of the details of its model space
+    // views (mitcad#6960), in the whole drawing's layouts.
+    if whole && let Some(marked) = with_detail_marks(doc, &out)? {
+        out = marked;
+    }
+    let mut drafting = match out.drafting.get() {
+        Some(d) => d.clone(),
+        None => Drafting::new_in(out.drafting.units(), Handle(1)),
+    };
+    // The view the Model tab shows written as the active view (mitcad#5226).
+    if active.is_some() && drafting.tables.active_view != active {
+        drafting.set_active_view(active);
+    }
+    Ok((out, drafting))
+}
+
+/// A drawing's drafting and its sheets as the layouts of a DWG file
+/// (mitcad#8119), with the view the Model tab shows.
+pub(crate) fn for_a_dwg<K: Kernel>(
+    doc: &Document<K>,
+    drawing: &str,
+    active: Option<[[f64; 2]; 2]>,
+) -> Result<(Drafting, WriteOptions), ApiError> {
+    let active = active.and_then(|[a, b]| ViewWindow::of_corners(a, b));
+    let (drawing, drafting) = for_a_file(doc, drawing, true, active)?;
+    let options = write_options(&drawing, &drafting);
+    Ok((drafting, options))
 }
 
 /// Runs `drafting_export_dxf`: the drawing, or one of its blocks, written
@@ -869,48 +920,8 @@ fn export<K: Kernel>(
     active: Option<ViewWindow>,
 ) -> Result<Value, ApiError> {
     let chosen = version.map(dxf_version).transpose()?;
-    let drawing = doc.find_drawing(drawing)?;
-    if drawing.drafting.is_unread() {
-        // What to do about it, as an edit's refusal (mitcad#5929).
-        return Err(ApiError(
-            "this drawing's 2D drafting could not be read when the design was opened, so it \
-             cannot be exported: open the design from its project's folder with the project's \
-             files in place, or open a saved version of the design from Version History"
-                .to_owned(),
-        ));
-    }
-    // A hidden frame's layer, Defpoints, added to what is written when the
-    // drawing has none (mitcad#5813).
-    let defpoints = with_defpoints(drawing)?;
-    let drawing: &Drawing = defpoints.as_ref().unwrap_or(drawing);
-    // The circles, letters and labels of the details of its model space
-    // views (mitcad#6960), in the whole drawing's layouts.
-    let marked = if part.is_whole() {
-        with_detail_marks(doc, drawing)?
-    } else {
-        None
-    };
-    let drawing: &Drawing = marked.as_ref().unwrap_or(drawing);
-    let empty;
-    let d: &Drafting = match drawing.drafting.get() {
-        Some(d) => d,
-        None => {
-            empty = Drafting::new_in(drawing.drafting.units(), Handle(1));
-            &empty
-        }
-    };
-    // The view the Model tab shows written as the active view (mitcad#5226);
-    // the drawing itself does not change.
-    let shown;
-    let d: &Drafting = match active {
-        Some(view) if d.tables.active_view != Some(view) => {
-            let mut with_view = d.clone();
-            with_view.set_active_view(Some(view));
-            shown = with_view;
-            &shown
-        }
-        _ => d,
-    };
+    let (drawing, drafting) = for_a_file(doc, drawing, part.is_whole(), active)?;
+    let (drawing, d) = (&drawing, &drafting);
     // The drawing's constraints go in MitCad's own records, those holding
     // an entity no longer there counted as not written; the file's own
     // constraint objects go back as they were read (mitcad#5117). A block

@@ -138,11 +138,16 @@ fn machine_for(id: &str) -> Option<Machine> {
 }
 
 /// The shared program for a dialect: air blast instead of flood coolant
-/// on the machines that have only air (the Carvera and the Carvera Air).
+/// on the machines that have only air (the Carvera and the Carvera Air), and
+/// one tool for both operations on the TwoTrees TTC6050, whose programs have
+/// one (mitcad#8002).
 fn program_for(id: &str) -> Program {
     let mut p = program();
     if id.starts_with("carvera") {
         p.operations[1].coolant = Coolant::Air;
+    }
+    if id == "twotrees_ttc6050" {
+        p.operations[1].tool = p.operations[0].tool.clone();
     }
     p
 }
@@ -588,6 +593,8 @@ fn machine(changer: ToolChanger) -> Machine {
         tool_change_z: None,
         acceleration: None,
         corner_tolerance: None,
+        max_feed_z: None,
+        acceleration_z: None,
     }
 }
 
@@ -765,6 +772,14 @@ fn golden(id: &str) -> (&'static str, &'static str) {
         "richauto_dsp" => (
             include_str!("golden/richauto_dsp-mm.cnc"),
             include_str!("golden/richauto_dsp-peck.cnc"),
+        ),
+        "twotrees_ttc6050" => (
+            include_str!("golden/twotrees_ttc6050-inch.nc"),
+            include_str!("golden/twotrees_ttc6050-peck.nc"),
+        ),
+        "centroid" => (
+            include_str!("golden/centroid-inch.nc"),
+            include_str!("golden/centroid-peck.nc"),
         ),
         _ => panic!("no golden files for {id}"),
     }

@@ -612,7 +612,7 @@ void CommandSession::clickedAt(const QPointF& position, Qt::KeyboardModifiers mo
   // input did not take it (mitcad#6235: Flex's second node lost with
   // "select Route").
   if (input != nullptr && items.isEmpty()) {
-    if (const std::optional<SelectionItem> item = m_host.viewer().itemAt(position);
+    if (const std::optional<SelectionItem> item = m_host.viewer().itemAtKeys(position, modifiers);
         item && item->at && acceptsNow(input, *item)) {
       qDebug().noquote() << QStringLiteral("%1: the click on %2 is its pick").arg(m_def.name, item->logDescription());
       m_clickTaken = click;
@@ -654,7 +654,7 @@ void CommandSession::clickedAt(const QPointF& position, Qt::KeyboardModifiers mo
   // Shift + click: the point and OK in one, as on a pick input that places
   // (InputDef::shiftClickApplies, mitcad#451). Not where Shift is the live
   // light preview's (CommandDef::lightPreviewLive, Flex: owner 14.11.2026).
-  if (modifiers.testFlag(Qt::ShiftModifier) && !modifiers.testFlag(Qt::ControlModifier) && !m_done &&
+  if (wholePickSelectionKeys(modifiers).testFlag(Qt::ShiftModifier) && !modifiers.testFlag(Qt::ControlModifier) && !m_done &&
       !m_def.lightPreviewLive) {
     qDebug().noquote() << QStringLiteral("%1: Shift+click on the plane places at once").arg(m_def.name);
     commit();

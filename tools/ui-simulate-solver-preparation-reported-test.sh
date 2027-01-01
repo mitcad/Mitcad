@@ -64,6 +64,8 @@ JSON
 
 export MITCAD_TEST_WORK=$work MITCAD_SIMULATION_CACHE=$work/simulation-cache
 export MITCAD_TEST_INPUT=$here/ui-scripts/simulate-solver-preparation-reported.mitcad-ui
+# How long each part of the meshing and of the solves took.
+export MITCAD_MESH_STAGES=1 MITCAD_SOLVE_STAGES=1
 ui_start_display
 ui_start_app --ui=qt --no-mcp --open "$work/reported.mitcad"
 # The script waits up to 1500 s for the first mesh.
@@ -73,6 +75,7 @@ while kill -0 "$UI_RUNNER" 2> /dev/null && [ "$SECONDS" -lt "$deadline" ]; do
 done
 # What was solved, printed also of a run that failed.
 grep '^Simulation system of ' "$UI_LOG" 2> /dev/null || echo 'Simulation system: none was logged'
+grep -E '^(mesh|solve) stage: ' "$UI_LOG" 2> /dev/null || echo 'mesh stage: none was printed'
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'the replay driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; ui_fail 'the replay driver failed'; exit 1; }
 UI_RUNNER=""

@@ -4,10 +4,12 @@
 //! and the result line ctest prints for it.
 
 use std::fs;
-use std::io;
+use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 
 use serde_json::Value;
+
+use crate::limit;
 
 /// One test of the build tree, with the properties the scheduler needs.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -432,6 +434,10 @@ pub fn is_ctest(program: &str) -> bool {
 ///   default `TimeOut:` of tests without a TIMEOUT) as they are;
 /// - a `CTestCustom.cmake` that includes the build tree's, if it has one.
 ///
+/// With `limit`, a test and its time limit in seconds that the caller keeps
+/// itself, that test's TIMEOUT there is raised above what the caller allows
+/// (`limit::of_ctest`, W-144); the build tree's own stays.
+///
 /// It answers the arguments with `--test-dir` pointing there (None for
 /// other commands); ctest's `Testing/` is then made there and goes with the
 /// test's temporary folder. Nothing reads those files: the runner takes
@@ -442,6 +448,7 @@ pub fn own_test_dir(
     args: &[String],
     cwd: &Path,
     dir: &Path,
+    limit: Option<(&str, f64)>,
 ) -> io::Result<Option<Vec<String>>> {
     if !is_ctest(program) {
         return Ok(None);
@@ -456,13 +463,18 @@ pub fn own_test_dir(
     let here = dir.join(OWN_TEST_DIR);
     fs::create_dir_all(&here)?;
     let here_text = here.to_string_lossy().into_owned();
-    fs::write(
-        here.join("CTestTestfile.cmake"),
-        format!(
-            "# The build tree's tests, read from there (mitcad-testrun, mitcad#5011).\nsubdirs({})\n",
-            bracket(&build.to_string_lossy())
-        ),
-    )?;
+    let mut tests = format!(
+        "# The build tree's tests, read from there (mitcad-testrun, mitcad#5011).\nsubdirs({})\n",
+        bracket(&build.to_string_lossy())
+    );
+    if let Some((name, seconds)) = limit {
+        tests.push_str(&format!(
+            "# The runner keeps its time limit (W-144).\nset_tests_properties({} PROPERTIES TIMEOUT {:.0})\n",
+            bracket(name),
+            limit::of_ctest(seconds).ceil()
+        ));
+    }
+    fs::write(here.join("CTestTestfile.cmake"), tests)?;
     for name in CONFIGURATIONS {
         match fs::read_to_string(build.join(name)) {
             Ok(text) => {
@@ -551,6 +563,18 @@ pub fn read_log(path: &Path) -> String {
         Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
         Err(_) => String::new(),
     }
+}
+
+/// Whether ctest's output (`run_args`, `-V`) says that it has started the test:
+/// its `    Start 12: name` line, which it writes once it has read the build
+/// tree.
+pub fn has_started(log: &Path) -> bool {
+    let mut head = Vec::new();
+    let read = fs::File::open(log).and_then(|file| file.take(1 << 16).read_to_end(&mut head));
+    read.is_ok()
+        && String::from_utf8_lossy(&head)
+            .lines()
+            .any(|line| line.trim_start().starts_with("Start "))
 }
 
 /// The result line of the test in ctest's output, e.g.
@@ -1073,7 +1097,7 @@ mod tests {
         fs::write(build.join("CTestCustom.cmake"), "set(X 1)\n").unwrap();
 
         let args = run_args("./build/dev", Some("Debug"), "x.y");
-        let changed = own_test_dir("/usr/bin/ctest", &args, &work, &scratch)
+        let changed = own_test_dir("/usr/bin/ctest", &args, &work, &scratch, None)
             .unwrap()
             .expect("a ctest run of a test folder");
         let here = scratch.join(OWN_TEST_DIR);
@@ -1117,7 +1141,7 @@ mod tests {
         fs::create_dir_all(&bare).unwrap();
         let other = root.join("other");
         fs::create_dir_all(&other).unwrap();
-        let changed = own_test_dir("ctest", &run_args("bare", None, "t"), &work, &other)
+        let changed = own_test_dir("ctest", &run_args("bare", None, "t"), &work, &other, None)
             .unwrap()
             .unwrap();
         assert_eq!(changed[1], other.join(OWN_TEST_DIR).to_string_lossy());
@@ -1130,13 +1154,13 @@ mod tests {
 
         // Other commands are left alone.
         assert_eq!(
-            own_test_dir("sh", &args, &work, &scratch).unwrap(),
+            own_test_dir("sh", &args, &work, &scratch, None).unwrap(),
             None,
             "not a ctest"
         );
         let listing = ["--show-only".to_owned()];
         assert_eq!(
-            own_test_dir("ctest", &listing, &work, &scratch).unwrap(),
+            own_test_dir("ctest", &listing, &work, &scratch, None).unwrap(),
             None
         );
         fs::remove_dir_all(root).unwrap();

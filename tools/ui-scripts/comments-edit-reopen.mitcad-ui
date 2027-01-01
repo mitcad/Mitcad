@@ -14,7 +14,7 @@ expect-ever '^Comment C2: addressed, claude-code, [^:]+: Check the wall thicknes
 
 mark
 command view.comments
-focus-dialog '^Comments$'
+focus-dialog '^Open To-dos$'
 wait-log '^Comments row C1 at '
 dialog-click-logged '^Comments row C1 at '
 wait-log '^Comments selected: C1$'
@@ -24,7 +24,7 @@ dialog-click-logged '^Comments row C1 reply 1 at '
 wait-log '^Comments selected: C1 reply 1$'
 dialog-click-logged '^Comments Edit at -?[0-9]+,-?[0-9]+$'
 wait-log '^Comments Edit clicked: C1$'
-focus-dialog '^Edit Reply 1 to Comment 1$'
+focus-dialog '^Edit Reply 1 to To-do 1$'
 wait-log '^Comment dialog image rows: A3 third[.]png$'
 expect-dialog-fits
 mark
@@ -35,7 +35,7 @@ key Ctrl+a
 type "${MITCAD_TEST_WORK}/photo.png"
 key Return
 wait-log '^Comment image chosen: photo[.]png, 256 x 256$'
-focus-dialog '^Edit Reply 1 to Comment 1$'
+focus-dialog '^Edit Reply 1 to To-do 1$'
 wait-log '^Comment dialog image rows: A3 third[.]png, new photo[.]png$'
 mark
 button '^Remove Image$' commentRemoveImage_new1
@@ -48,7 +48,7 @@ mark
 key Return
 wait-log '^Comment edited: C1 reply 1$'
 wait-log '^Comment C1 reply 1: user: Like this one$'
-focus-dialog '^Comments$'
+focus-dialog '^Open To-dos$'
 expect-ever '^Comments details images: C1 reply 1: A3 third[.]png$' 10
 button '^Close$' commentsClose
 focus-main

@@ -74,6 +74,23 @@ pub struct Shares {
     /// runs there. The long entries (`schedule::LONG_WALL`) keep one
     /// whatever this says.
     pub whole_core_from: f64,
+    /// The tests at once and the CPU gate set for the nodes (W-133).
+    pub overcommit: Overcommit,
+}
+
+/// What the cluster's folder sets for its nodes past what their processors
+/// give (W-133, `SHARES`): the processor may be booked beyond what it runs
+/// at full speed while a node's memory holds more tests. None each: the
+/// node's own numbers hold (`cluster::node_limits`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Overcommit {
+    /// The tests at once for each of a node's threads, also above 1.
+    pub tests_per_thread: Option<f64>,
+    /// A node's CPU gate in place of each client's `--cpu-gate`, as a share
+    /// of what the node runs at full speed. Above 1 the running tests'
+    /// predicted cores may be more than that, and the measured load, which
+    /// is 1 at most, holds nothing back.
+    pub cpu_gate: Option<f64>,
 }
 
 impl Default for Shares {
@@ -90,6 +107,7 @@ impl Default for Shares {
             second_thread: 0.25,
             efficiency_core: 0.5,
             whole_core_from: crate::cluster::NODE_WALL,
+            overcommit: Overcommit::default(),
         }
     }
 }
@@ -105,7 +123,8 @@ pub fn read_shares(dir: &Path) -> Shares {
 
 /// `read_shares`'s file. Its line `whole-core-from 240` (in seconds, from
 /// 1 s on) sets `Shares::whole_core_from`; a value below 1 s or one that
-/// does not parse keeps the default.
+/// does not parse keeps the default. Its lines `tests-per-thread 1.5` and
+/// `cpu-gate 2` (each above 0) set `Shares::overcommit`.
 pub fn parse_shares(text: &str) -> Shares {
     let mut shares = Shares::default();
     for line in text.lines() {
@@ -122,6 +141,8 @@ pub fn parse_shares(text: &str) -> Shares {
             "second-thread" if share => shares.second_thread = value,
             "efficiency-core" if share => shares.efficiency_core = value,
             "whole-core-from" if value >= 1.0 => shares.whole_core_from = value,
+            "tests-per-thread" if value > 0.0 => shares.overcommit.tests_per_thread = Some(value),
+            "cpu-gate" if value > 0.0 => shares.overcommit.cpu_gate = Some(value),
             _ => {}
         }
     }
@@ -542,6 +563,15 @@ mod tests {
         // share.
         let both = parse_shares("whole-core-from 120\nsecond-thread 0.5\n");
         assert_eq!((both.whole_core_from, both.second_thread), (120.0, 0.5));
+        // W-133: the tests at once for each thread and the nodes' CPU gate,
+        // both also above 1; without a line, or with one that is no number
+        // above 0, the node's own numbers hold.
+        let set = parse_shares("tests-per-thread 1.5\ncpu-gate 2 # booked twice\n").overcommit;
+        assert_eq!((set.tests_per_thread, set.cpu_gate), (Some(1.5), Some(2.0)));
+        assert_eq!(
+            parse_shares("tests-per-thread 0\ncpu-gate -1\ncpu-gate x\n"),
+            Shares::default()
+        );
     }
 
     #[test]

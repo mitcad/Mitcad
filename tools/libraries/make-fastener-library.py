@@ -74,6 +74,10 @@ thread (ISO 4014, fine pitch ISO 8765), a countersunk head screw whose
 option Drive is Phillips (ISO 7046-1), Slotted (ISO 2009) or Torx (ISO
 14581), and the hexalobular socket head cap screw (ISO 14579).
 
+The hexagon flange screws (mitcad#8143): the head of DIN 6921 with a smooth
+(din6921) and with a serrated underside (din6921-serrated), both with their
+mount frame on the bearing plane.
+
 The option Material (mitcad#6242): every metric fastener's last option is
 the material, strength class and surface that it is sold in (`Steel 8.8,
 zinc plated`, `Stainless steel A2-70`), with rows of each; the rows of
@@ -110,9 +114,9 @@ import library_manifest  # noqa: E402
 import mcmaster_articles  # noqa: E402
 
 LIBRARY_ID = "mitcad-parts"
-LIBRARY_NAME = "Mitcad parts"
-LIBRARY_DESCRIPTION = ("Mitcad's parts: ISO and DIN metric screws (socket, hexagon, countersunk, button and pan head, "
-                       "set, shoulder, tapping and thumb screws), nuts and washers, inch hex cap screws, nuts and "
+LIBRARY_NAME = "MitCad parts"
+LIBRARY_DESCRIPTION = ("MitCad's parts: ISO and DIN metric screws (socket, hexagon, flange, countersunk, button and pan "
+                       "head, set, shoulder, tapping and thumb screws), nuts and washers, inch hex cap screws, nuts and "
                        "washers, blind rivet nuts, and slot profiles, connectors, nuts, caps, panels and linear parts for the BUILD "
                        "tab.")
 # The suppliers whose articles the fasteners' rows list (mitcad#949; the
@@ -659,6 +663,46 @@ FLAT_HEAD_SCREW = "countersunk-head-screw"
 FLAT_DRIVES = [("Phillips", "ISO 7046-1", ISO7046, None, {}, {}), ("Slotted", "ISO 2009", ISO2009, None, {}, {}),
                ("Torx", "ISO 14581", ISO14581, None, {}, {})]
 
+# Hexagon screws with a flange (mitcad#8143), the head of DIN 6921: flange
+# diameter dc (maximum), flange thickness c at its edge (minimum), head
+# height k with the flange (maximum), width across flats s; the lengths.
+# Compared in four published tables (fasten.it, a bolt maker's and two
+# dealers'). EN 1665, which replaced DIN 6921, has other heads from M10 on,
+# in one table read: not made.
+#
+# The smooth ones' lengths: the shortest that DIN 6921's table of weights and
+# a dealer's list both have, the longest EN 1665's. No table read has an M20
+# shorter than 65.
+FLANGE_HEAD = {"M5": (11.8, 1, 5.4, 8), "M6": (14.2, 1.1, 6.6, 10), "M8": (18, 1.2, 8.1, 13),
+               "M10": (22.3, 1.5, 9.2, 15), "M12": (26.6, 1.8, 11.5, 16), "M14": (30.5, 2.1, 12.8, 18),
+               "M16": (35, 2.4, 14.4, 21), "M20": (43, 3, 17.1, 27)}
+DIN6921 = {size: FLANGE_HEAD[size] + (within([10] + BOLT_LENGTHS, limits),) for size, limits in {
+    "M5": (10, 50), "M6": (12, 60), "M8": (12, 80), "M10": (12, 100), "M12": (20, 120), "M14": (30, 140),
+    "M16": (35, 160), "M20": (65, 200)}.items()}
+# The shortest length with a plain shank below the head (EN 1665's table);
+# the thread of a longer one is bolt_thread_length's, a shorter one is
+# threaded to the head.
+FLANGE_SHANK_FROM = {"M5": 25, "M6": 30, "M8": 35, "M10": 40, "M12": 45, "M14": 50, "M16": 55, "M20": 65}
+# The serrated ones: the same head, threaded to the head, in the sizes and
+# lengths that a dealer lists; SERRATIONS teeth on the flange's underside,
+# their height hs by size (fasten.it's table of screws with a knurled
+# underhead, whose heads are others; no M14 and no M20 in it). No M16: the
+# serrated ones published have another head (dc 31, k 11.2, s 22 in that table
+# and at a dealer; dc 32, k 16, s 22 at a maker), none DIN 6921's.
+SERRATIONS = 24
+SERRATION_HEIGHT = {"M5": 0.15, "M6": 0.17, "M8": 0.2, "M10": 0.25, "M12": 0.25}
+DIN6921_SERRATED = {size: FLANGE_HEAD[size] + (SERRATION_HEIGHT[size], lengths) for size, lengths in {
+    "M5": [10, 12, 16, 20, 25, 30],
+    "M6": [12, 16, 20, 25, 30, 35, 40, 45, 50, 60],
+    "M8": [12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60],
+    "M10": [16, 20, 25, 30, 35, 40, 45, 50, 60],
+    "M12": [20, 25, 30, 35, 40, 45, 50, 60]}.items()}
+
+
+def flange_thread_length(size, length):
+    """The thread length b of a smooth flange screw of a size and length."""
+    return length if length < FLANGE_SHANK_FROM[size] else bolt_thread_length(DIAMETER[size], length)
+
 # The option Material of the metric fasteners (mitcad#6242), the last one:
 # the material, strength class and surface sold together. Each value: its
 # physical material (PHYSICAL_MATERIALS), the word that names its rows and
@@ -781,6 +825,7 @@ OWN_MATERIAL = {
     "din653": "Steel 5.8, zinc plated", "iso4014": "Steel 8.8, zinc plated",
     FLAT_HEAD_SCREW: "Steel 4.8, zinc plated", "iso14579": "Steel 12.9, plain",
     "din7984": "Steel 8.8, zinc plated",
+    "din6921": "Steel 8.8, zinc plated", "din6921-serrated": "Steel 8.8, zinc plated",
     "inch-hex-cap-screw": "Steel Grade 5, zinc plated", "inch-hex-nut": "Steel Grade 5, zinc plated",
     "inch-plain-washer": "Steel Grade 5, zinc plated",
 }
@@ -812,6 +857,7 @@ STANDARD_MATERIALS = {
                       "Torx": SOFT_STEEL + STAINLESS_70},
     "iso14579": HIGH_TENSILE + ["Steel 12.9, plain"] + STAINLESS_70,
     "din7984": HIGH_TENSILE[:2] + STAINLESS_70,
+    "din6921": HIGH_TENSILE + STAINLESS_70[:1], "din6921-serrated": HIGH_TENSILE + STAINLESS_70[:1],
     "inch-hex-cap-screw": INCH_MATERIALS, "inch-hex-nut": INCH_MATERIALS, "inch-plain-washer": INCH_MATERIALS,
 }
 
@@ -836,12 +882,14 @@ HEAD_GROUPS = {
     PAN_HEAD: ["pan-head-screws"], "iso7379": ["shoulder-screws"], "iso7049": ["tapping-screws", "pan-head-screws"],
     "iso7050": ["tapping-screws", "countersunk-screws"], "din464": ["thumb-screws"], "din653": ["thumb-screws"],
     "iso4014": ["hexagon-head-screws"], FLAT_HEAD_SCREW: ["countersunk-screws"], "iso14579": ["socket-head-screws"],
-    "din7984": ["socket-head-screws"],
+    "din7984": ["socket-head-screws"], "din6921": ["hexagon-head-screws"],
+    "din6921-serrated": ["hexagon-head-screws"],
 }
-# The components of mitcad#6003, mitcad#6122 and mitcad#7472, in the
+# The components of mitcad#6003, mitcad#6122, mitcad#7472 and mitcad#8143, in the
 # library's order after the others.
 NEW_SCREWS = ["iso4029", "iso4026", "iso4027", "iso4028", "iso7380-1", PAN_HEAD, "iso7379", "iso7049", "iso7050",
-              "din464", "din653", "iso4014", FLAT_HEAD_SCREW, "iso14579", "din7984"]
+              "din464", "din653", "iso4014", FLAT_HEAD_SCREW, "iso14579", "din7984", "din6921",
+              "din6921-serrated"]
 
 
 def category_ids(component):
@@ -974,7 +1022,7 @@ HEXAGON ="r{c1[c6,c2],c2[c1,c3],c3[c2,c4],c4[c3,c5],c5[c4,c6],c6[c5,c1]}"
 MOUNT_NAME = "seat"
 MOUNT_KIND = {"socket": "shaft", "hex": "shaft", "countersunk": "shaft", "nut": "hole", "washer": "hole",
               "rivet_nut": "shaft", "set": "shaft", "button": "shaft", "pan": "shaft", "shoulder": "shaft",
-              "thumb": "shaft", "flat": "shaft"}
+              "thumb": "shaft", "flat": "shaft", "flange": "shaft"}
 
 
 def mount_frame(item):
@@ -1071,6 +1119,9 @@ COMMENTS = {
     "ds": "Shoulder diameter (DIN 464: collar diameter)",
     "b": "Thread length",
     "c": "Collar height",
+    # mitcad#8143
+    "dc": "Flange diameter",
+    "hs": "Serration height",
 }
 
 
@@ -1387,6 +1438,55 @@ def thumb_screw(collar):
             commands.append(cylinder_on("Head", on, "dk", "k - c", "join"))
         else:
             commands.append(cylinder("Head", "dk", "k", "new_body"))
+        commands.append(cylinder("Shank", "d", "-L", "join"))
+        return commands
+    return build
+
+# The outline of a groove between two serrations: its three lines, in the ids
+# that `sketch.add_line` gives them in an empty sketch (WING).
+GROOVE = "r{c1[c7,c5],c5[c1,c7],c7[c5,c1]}"
+FLANGE_COMMENTS = dict(COMMENTS, c="Flange thickness at its edge", k="Head height with the flange")
+
+
+def flange_head(serrated):
+    """A hexagon flange screw's builder (mitcad#8143): the flange on the XY
+    plane, the bearing plane, its edge c high; above it a cone of 25 degrees
+    into the hexagon, which goes up to k; the shank down. The cone ends
+    inside the hexagon (0.45 s), so that it meets the flats, never touches
+    them.
+
+    `serrated`: SERRATIONS grooves hs deep cut up into the flange's
+    underside, so that the teeth between them end on the bearing plane, where
+    the smooth flange lies. They run from 0.35 dc, past the clearance hole,
+    out through the edge. Each has a wall along the radius and a ramp: the
+    walls face the way the screw turns when it comes loose (right-hand
+    thread), the ramps the way it is tightened."""
+    def build(first, comments=None):
+        commands = parameters(first, comments or COMMENTS)
+        commands.append(cylinder("Flange", "dc", "c", "new_body"))
+        top = next_uid(commands)
+        commands.append(plane("Flange top", "c"))
+        commands.append(cone("Flange cone", top, "dc / 2", "0.45 * s", "(dc / 2 - 0.45 * s) * tan(25 deg)", "join"))
+        sketch = next_uid(commands)
+        commands.append({"cmd": "sketch.create", "plane": top, "name": "Head sketch"})
+        commands.extend(hexagon(sketch, "s"))
+        commands.append(extrude("Head", sketch, "k - c", "join"))
+        if serrated:
+            # On YZ, down is +x and y is y (tapered_recess): the wall on the
+            # radius y = 0, the ramp up from 0.07 dc beside it; both go on
+            # below the underside, so that the cut has no face in it.
+            sketch = next_uid(commands)
+            commands.append({"cmd": "sketch.create", "plane": "yz", "name": "Serration sketch"})
+            for start, end in ((["hs", "0"], ["hs", "0.14 * dc"]), ("p3", ["-hs", "0"]), ("p6", "p2")):
+                commands.append({"cmd": "sketch.add_line", "sketch": sketch, "start": start, "end": end})
+            groove = next_uid(commands)
+            commands.append({"cmd": "add_feature", "name": "Serration", "def": {
+                "type": "extrude", "profiles": [{"sketch": sketch, "region": GROOVE}],
+                "start": {"type": "offset", "offset": "0.35 * dc"},
+                "extent": {"type": "distance", "distance": "0.2 * dc"}, "operation": "cut"}})
+            commands.append({"cmd": "add_feature", "name": "Serrations", "def": {
+                "type": "circular_pattern", "objects": {"type": "features", "features": [groove]}, "axis": "z",
+                "quantity": SERRATIONS, "angle": 2 * math.pi}})
         commands.append(cylinder("Shank", "d", "-L", "join"))
         return commands
     return build
@@ -1794,7 +1894,7 @@ def standards(sizes):
         }, **more))
 
     def screw(sid, table, din, din_heads, name, keywords, values, build, folder, profile, iso_name=None, fine=None,
-              default_size=None, default_length=None, **more):
+              default_size=None, default_length=None, designation="{standard} {Size}x{Length}", **more):
         sizes_here = [s for s in sizes if s in table]
         if not sizes_here:
             # None of the sizes asked for (--sizes) is the standard's.
@@ -1802,8 +1902,8 @@ def standards(sizes):
         rows, default = screw_rows(sid, sizes_here, table, din, values, din_heads, iso_name, fine, default_size,
                                    default_length)
         standard = " / ".join([iso_name or f"ISO {sid[3:]}"] + ([din[0]] if din else []))
-        add(sid, rows, default, name, standard, keywords, "{standard} {Size}x{Length}", build, folder, profile,
-            ["Size", "Length"], **more)
+        add(sid, rows, default, name, standard, keywords, designation, build, folder, profile, ["Size", "Length"],
+            **more)
 
     screw("iso4762", ISO4762, ("DIN 912", DIN912_LENGTHS), {}, "Hexagon socket head cap screw",
           ["socket head", "cap screw", "SHCS", "DIN 912", "allen"],
@@ -1942,14 +2042,32 @@ def standards(sizes):
           ["socket head", "cap screw", "low head", "low profile", "hex socket", "DIN 7984"],
           lambda size, e: {"d": DIAMETER[size], "P": PITCH[size], "dk": e[0], "k": e[1], "s": e[2], "t": e[3]},
           socket_head, "screws", "socket", iso_name="DIN 7984")
+    # The flange screws (mitcad#8143): two components of one standard, told
+    # apart by their names and by the designation's last word.
+    screw("din6921", DIN6921, None, {}, "Hexagon flange screw",
+          ["flange head", "flange screw", "flange bolt", "hex flange", "hex head", "DIN 6921", "smooth"],
+          lambda size, e: {"d": DIAMETER[size], "P": PITCH[size], "dc": e[0], "c": e[1], "k": e[2], "s": e[3],
+                           "b": lambda length, size=size: flange_thread_length(size, length)},
+          flange_head(False), "screws", "flange", iso_name="DIN 6921", comments=FLANGE_COMMENTS, thread_length="b")
+    screw("din6921-serrated", DIN6921_SERRATED, None, {}, "Hexagon flange screw, serrated",
+          ["flange head", "flange screw", "flange bolt", "hex flange", "hex head", "DIN 6921", "serrated flange",
+           "serrations", "locking"],
+          lambda size, e: {"d": DIAMETER[size], "P": PITCH[size], "dc": e[0], "c": e[1], "k": e[2], "s": e[3],
+                           "hs": e[4]},
+          flange_head(True), "screws", "flange", iso_name="DIN 6921",
+          designation="{standard} {Size}x{Length} serrated", comments=FLANGE_COMMENTS,
+          # Its picture stands on its head: the serrations are seen.
+          preview_up=[0, 0, -1])
 
     for item in out:
         # The thread sizes as keywords, so that a search for `torx M5`
         # finds the M5 pan head screws (mitcad#6003); the materials. The
         # inch fasteners keep the keywords they have beside the materials.
+        # The fine pitch sizes are found by their rows' names and are no
+        # keywords: MitCad Cloud takes at most 32 of a component.
         if item["id"] not in INCH_STANDARD:
             words = [size for size in dict.fromkeys(row["select"].get("Size") for row in item["rows"])
-                     if size and " " not in size]
+                     if size and " " not in size and size not in FINE_SIZES]
             item["keywords"] = list(dict.fromkeys(item["keywords"] + words))
         add_shop_articles(item)
         with_materials(item)
@@ -2170,6 +2288,19 @@ def preview(item):
         head = v["s"] * 2 / math.sqrt(3) if kind == "hex" else v["dk"]
         shapes.append(([(-head / 2, 0), (head / 2, 0), (head / 2, v["k"]), (-head / 2, v["k"])], 0.75))
         shapes.append(([(-v["d"] / 2, -v["L"]), (v["d"] / 2, -v["L"]), (v["d"] / 2, 0), (-v["d"] / 2, 0)], 0.6))
+    elif kind == "flange":
+        # The flange's edge and cone, the hexagon above, the shank
+        # (mitcad#8143). The serrations are drawn half the edge high: their
+        # own height would be a pixel.
+        half, across = v["dc"] / 2, v["s"] / math.sqrt(3)
+        cone_top = v["c"] + (half - across) * math.tan(math.radians(25))
+        under = [(-half, 0), (half, 0)]
+        if "hs" in v:
+            steps = [-half + v["dc"] * i / 12 for i in range(13)]
+            under = [point for left, right in zip(steps, steps[1:]) for point in ((left, 0), (right, v["c"] / 2))]
+        shapes.append(([(-across, v["c"]), (across, v["c"]), (across, v["k"]), (-across, v["k"])], 0.75))
+        shapes.append((under + [(half, v["c"]), (across, cone_top), (-across, cone_top), (-half, v["c"])], 0.7))
+        shapes.append(([(-v["d"] / 2, -v["L"]), (v["d"] / 2, -v["L"]), (v["d"] / 2, 0), (-v["d"] / 2, 0)], 0.6))
     elif kind == "set":
         # The shank down to its point (mitcad#6003).
         tip = v["L"] - v["lp"]
@@ -2288,6 +2419,7 @@ DRESS = {
     "countersunk": {"curve": "circle", "length": lambda v: math.pi * v["dk"], "name": "", "fillet": "0.03 * dk"},
     # The six edges of the hexagon's top face, chamfered.
     "hex": {"curve": "line", "length": lambda v: v["s"] / math.sqrt(3), "name": ":end(", "chamfer": "0.06 * s"},
+    "flange": {"curve": "line", "length": lambda v: v["s"] / math.sqrt(3), "name": ":end(", "chamfer": "0.06 * s"},
     # A button head's dome: a sphere through its rim, 0.1 k high, and its
     # flat top, whose radius of 0.65 s clears the socket's corners
     # (mitcad#7472: a slot's floor slopes up beside the head). mitcad#6003:
@@ -2304,7 +2436,8 @@ DRESS = {
 # down to its point, a shoulder screw's below its shoulder; so is the
 # countersunk head screw of mitcad#6122. ISO 4014's length is its own.
 THREAD_LENGTH = {"socket": "min(L, 2 * d + 12 mm)", "countersunk": "min(L - k, 2 * d + 12 mm)", "hex": None,
-                 "set": None, "button": None, "pan": None, "shoulder": None, "thumb": None, "flat": None}
+                 "set": None, "button": None, "pan": None, "shoulder": None, "thumb": None, "flat": None,
+                 "flange": None}
 # The parts with an inside thread (mitcad#6716): the feature whose bore it is
 # in, over all of it.
 INSIDE = {"nut": "Hole", "rivet_nut": "Bore"}
@@ -2537,6 +2670,13 @@ copied):
   names for its connectors, are in no table: non-standard.
 - DIN 7984, hexagon socket head cap screws with a low head: head diameter
   and height, socket size and depth (nominal), lengths.
+- DIN 6921, hexagon flange screws, smooth and serrated: flange diameter and
+  head height (maximum), the flange's edge (minimum), width across flats;
+  the flange's cone drawn at 25 degrees. EN 1665, which replaced DIN 6921,
+  has other heads from M10 on and is not made. The serrated ones, M5 to
+  M12, have the same head: 24 teeth and their height by size, ratchet teeth
+  simplified to flat ramps. There is no serrated M16: those published have
+  another head (flange 31 or 32 mm, 22 mm across flats), not DIN 6921's.
 - ISO 1580 (DIN 85), ISO 7045 (DIN 7985) and ISO 14583, pan head screws
   slotted, with cross recess H and with hexalobular socket: head diameter
   and height, the slot's width and depth, the recess's diameter and
@@ -2616,6 +2756,15 @@ manufacturers and dealers. Not confirmed by two sources:
   list, and the dealers differ;
 - the diameter of DIN 7982's cross recess (one source) and its depth (no
   source: worked out from the recess's shape);
+- the height of the flange screws' 24 serrations (one source, whose
+  serrated screws have other heads than the library's: M5 flange 11.2 and
+  height 4.3 mm, M6 height 5.5, M8 18.2 and 7, M10 21 and 7.9, M12 24 and
+  8.7 with 17 mm across flats), and their profile (no source: a wall and a
+  ramp); their lengths, and that they are threaded to the head, are those
+  that dealers list;
+- the head of the serrated flange screws M5 and M10: it is the smooth
+  one's, not read for a serrated screw. Dealers' serrated screws M6, M8
+  and M12 have it;
 - the recess of DIN 7985 at the sizes whose head is ISO 7045's: the rows
   have ISO 7045's recess, DIN 7985's reference diameter differs a little.
 
@@ -2638,17 +2787,17 @@ diameter, the screws' heads' top edges rounded or chamfered, no other
 chamfers, fillets or under-head radii. Check critical dimensions against
 the standard you work to.
 
-The generator: tools/libraries/make-fastener-library.py in Mitcad's
+The generator: tools/libraries/make-fastener-library.py in MitCad's
 repository.
 """
 
 
-LICENSE_TEXT = f"""Mitcad parts: licences
+LICENSE_TEXT = f"""MitCad parts: licences
 
 The library as a whole, and every part without a licence of its own, is
 licensed under the MIT licence:
 
-Copyright (c) 2026 Mitcad contributors
+Copyright (c) 2026 MitCad contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -2785,7 +2934,7 @@ def make_part(args, item, out, scratch, worker, render):
     if render:
         try:
             image, how = previews.render_preview(
-                args.cli, target, scratch, worker, up=[0, 0, 1],
+                args.cli, target, scratch, worker, up=item.get("preview_up", [0, 0, 1]),
                 old=old_preview, force=args.rerender,
                 threads=threads)
         except previews.PreviewError as e:
@@ -2908,7 +3057,8 @@ def main():
                "ASME B18.2.1", "ASME B18.2.2", "ASME B18.22.1", "ASME B1.1",
                "ISO 12474", "ISO 8676", "ISO 8673", "ISO 4026", "ISO 4027", "ISO 4028", "ISO 4029",
                "ISO 7380-1", "ISO 1580", "ISO 7045", "ISO 14583", "ISO 7379", "ISO 7049", "ISO 7050", "ISO 1478",
-               "DIN 464", "DIN 653", "ISO 4014", "ISO 8765", "ISO 7046-1", "ISO 2009", "ISO 14581", "ISO 14579",
+               "DIN 464", "DIN 653", "DIN 6921", "ISO 4014", "ISO 8765", "ISO 7046-1", "ISO 2009", "ISO 14581",
+               "ISO 14579",
                "Tabulated for this library; see SOURCES.md"]
     if args.merge:
         # The library's other parts stay: those of the manifest there that
@@ -2917,7 +3067,7 @@ def main():
     manifest = {
         "format": "mitcad-library", "version": 1, "id": LIBRARY_ID,
         "name": LIBRARY_NAME, "description": LIBRARY_DESCRIPTION,
-        "library_version": args.version, "license": LIBRARY_LICENSE, "authors": ["Mitcad contributors"],
+        "library_version": args.version, "license": LIBRARY_LICENSE, "authors": ["MitCad contributors"],
         "sources": sources, "units": "mm", "categories": categories, "components": components,
     }
     # The suppliers the rows' articles name (mitcad#949), when the tables
@@ -2941,10 +3091,10 @@ def main():
     write(os.path.join(out, "SOURCES.md"), SOURCES)
     write(os.path.join(out, "README.md"),
           f"# {LIBRARY_NAME}\n\n"
-          "ISO metric screws (socket, hexagon, countersunk, button and pan head, set, shoulder, tapping\n"
+          "ISO metric screws (socket, hexagon, flange, countersunk, button and pan head, set, shoulder, tapping\n"
           "and thumb screws), nuts and washers, inch hex cap screws, hex nuts and plain washers\n"
-          "(UNC and UNF), and blind rivet nuts, for Mitcad's assemblies: each standard is one design\n"
-          "with a table of its sizes. In Mitcad: Libraries, add this repository's URL, Fetch, then\n"
+          "(UNC and UNF), and blind rivet nuts, for MitCad's assemblies: each standard is one design\n"
+          "with a table of its sizes. In MitCad: Libraries, add this repository's URL, Fetch, then\n"
           "Insert Component from Library. Designs record the version they use.\n\n"
           f"Licence: {LIBRARY_LICENSE}, the fasteners {LICENSE} (LICENSE). Sources of the dimensions: "
           "SOURCES.md.\n")

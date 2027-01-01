@@ -228,9 +228,9 @@ ui_step "the text's menu again (Menu key)" ui_key Menu
 ui_expect_new "Insert Parameter menu: noteText" "its menu with Insert Property"
 ui_step "Insert Property (O)"              ui_key o
 # The component's 9 values (File name after Kind, mitcad#6006), then the
-# title block's 19 names (mitcad#5145; the ISO template declares no own
+# title block's 21 names (mitcad#5145; the ISO template declares no own
 # properties).
-ui_expect_new "Insert Property dialog opened: 28 names" "the values a note shows listed"
+ui_expect_new "Insert Property dialog opened: 30 names" "the values a note shows listed"
 ui_focus_dialog '^Insert Property$'
 ui_step "Mass, the first (Enter)"          ui_key Return
 ui_expect_new "Insert Property dialog: Mass" "Mass chosen"

@@ -192,3 +192,5 @@ mod standards_region_7938_tests;
 mod cope_tests;
 mod frame_plate_tests;
 mod frame_weld_tests;
+// Ends of several profiles trimmed to one face (mitcad#8196).
+mod trim_tests;

@@ -620,6 +620,31 @@ void test_cut_misses_or_removes() {
   CHECK(body->face_count() == 6);
 }
 
+void test_cut_of_several_bodies_at_once() {
+  // (mitcad#8151) The bodies a cut reaches are cut beside each other: what
+  // each becomes is told of that body, in the order of the bodies. One lies
+  // away from the tool, one is split, one only touches the tool's side, one
+  // loses a strip and one lies wholly inside the tool.
+  const ShapePtr tool = extrude("F4", {rectangle(5, 0, 15, 200, 10)}, 0, 20);
+  const std::vector<ShapePtr> bodies{extrude("F2", {rectangle(1, 0, 100, 60, 40)}, 0, 20), block(),
+                                     extrude("F2", {rectangle(1, 70, 25, 30, 10)}, 0, 20),
+                                     extrude("F2", {rectangle(1, 110, 10, 20, 10)}, 0, 20),
+                                     extrude("F2", {rectangle(1, 140, 17, 10, 5)}, 5, 15)};
+  const BooleanResult result = run(BooleanOp::Cut, bodies, tool);
+  CHECK((result.touched == std::vector<bool>{false, true, false, true, true}));
+  CHECK(result.pieces.size() == 3);
+  if (result.pieces.size() != 3) {
+    return;
+  }
+  CHECK(result.pieces[0].sources == std::vector<std::size_t>{1});
+  CHECK(result.pieces[1].sources == std::vector<std::size_t>{1});
+  CHECK(result.pieces[2].sources == std::vector<std::size_t>{3});
+  CHECK(near(volume(*result.pieces[0].shape), 60.0 * 15.0 * 20.0));
+  CHECK(near(volume(*result.pieces[1].shape), 60.0 * 15.0 * 20.0));
+  CHECK(near(volume(*result.pieces[2].shape), 20.0 * 5.0 * 20.0));
+  CHECK(faces_named(*result.pieces[2].shape, side("F4", 5, 0)) == 1);
+}
+
 void test_intersect() {
   const ShapePtr post = extrude("F4", {circle(5, 30, 20, 5)}, 10, 30);
   const BooleanResult result = run(BooleanOp::Intersect, {block()}, post);
@@ -801,8 +826,8 @@ void test_join_of_a_pad_flush_with_tangent_walls() {
   // (mitcad#964) A reported model's pad, flush with two walls of its body
   // that meet tangentially (the rim and a concave wall, merged faces of
   // the body's earlier joins and cuts), over a pocket below it: the pad
-  // adds what FreeCAD's adds, 134.754 mm3. OCCT's exact union took the
-  // pad's overlap with the body away until port patch 6608 (pieces of the
+  // adds 134.754 mm3, a value measured outside MitCad. OCCT's exact union took
+  // the pad's overlap with the body away until port patch 6608 (pieces of the
   // wall's arc of radius 25 got straight p-curves on the rim's cylinder of
   // 10, which it touches from outside, 50 mm off), and the join, which
   // finds that a result lost volume, was retried with a fuzzy value of
@@ -824,7 +849,7 @@ void test_join_of_a_pad_flush_with_tangent_walls() {
     return;
   }
   const double before = volume(*body);
-  const double added = 134.75405463195966; // FreeCAD's result less its body before the pad
+  const double added = 134.75405463195966; // measured outside MitCad: the result less the body before the pad
   // OCCT's exact union adds that by itself (on the inputs as they are:
   // non-destructive, as the join's own); 59 mm3 less before the patch.
   const double exact = [&] {
@@ -1094,6 +1119,7 @@ void boolean_tests() {
   test_cut_splitting_a_face_numbers_the_pieces();
   test_cut_splitting_the_body();
   test_cut_misses_or_removes();
+  test_cut_of_several_bodies_at_once();
   test_intersect();
   // Joins within a tolerance (mitcad#298).
   test_join_within_a_tolerance_reaches_a_tool_micrometres_away();

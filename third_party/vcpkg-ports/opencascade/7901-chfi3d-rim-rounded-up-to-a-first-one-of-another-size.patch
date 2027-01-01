@@ -11,7 +11,14 @@ another radius the second has no section in common with the first, and
 ChFi3d_CapAtNarrowestFoot left the end as it was, to PerformIntersectionAtEnd.
 That ends it on the flat face, right where the boss's side has no seam on the
 way there. With the seam on the foot the body passed the check and had lost
-2050 to 2130 mm3 too much.
+2050 to 2130 mm3 too much. The step that loses it is PerformIntersectionAtEnd's
+cut of the boss's side: it splits that face at a seam only where the seam starts at
+the end's own vertex (ChFi3d_CoutureOnVertex, isSeamOnEndFace). This one starts
+elsewhere on the foot; the cut runs across it as one curve, the seam is not taken
+down to it, and the wire of the boss's side above, with the seam and the upper
+circle, stays open and is dropped, and the boss's top with it. These ends do not go
+there any more. Ends that still do, with a wall turned beyond the boss, have a
+ticket of their own.
 
 ChFi3d_CapAtNarrowestFoot now ends the second blend there too. The foot leads
 to the corner of the flat face, as in 7813, and the two sections lie in that
@@ -44,8 +51,34 @@ comes back below that contact as far as the end point lies above it: 70.5
 degrees for a rounding of 1.5 over a foot 1 deep, but 53.1 for one of 2.5. That
 line lay in the strip whole, both ways led to the end point, and the first one
 found was taken: 13.9 mm3 too much, valid all the same, for some places of the
-wall's seam. The strip now reaches past that contact no farther than a quarter
-of the way from it to the end point.
+wall's seam. The strip now reaches past that contact by a hundredth of its own
+width only.
+
+The limits (tol is the blend's tolerance, 0.0001, and tolP ten times that):
+- A hundredth of the strip past the contact on the rim's wall, or a quarter of the
+  way from there to the end point where that is less. The cut's own end lies on the
+  contact, so the strip has to hold it by tol: a hundredth of a quarter turn does
+  from a radius of 0.0064 on. The line comes back as far below the contact as the end
+  point lies above it at an upright wall, but nearer at a wall that leans over the
+  blend. A quarter of the way, as it was first, reached it there: at a boss whose
+  radius of 9 shrinks by 0.5 for each mm down, below a rounding of 1.5, by 17 degrees
+  against 15, and the body was valid and 1.7 mm3 off. The hundredth, 0.9 degrees,
+  reaches it only at a wall within 0.016 of the contact itself. (Port test: 0.46, 0.5
+  and 0.55 for each mm.)
+- The wall stands on the contact's face from a sine of 0.0001 on. One within 0.01
+  radians goes on from that face smoothly for the edges' chain, and the rim has no
+  end at it: a hundred times the limit, no body comes near.
+- Two points within twice tol, or within twice the vertex's tolerance, are one
+  vertex. Since 7965 the flat face's sides have to be longer than tolP, which is
+  more unless the vertex is wider than 0.0005; the cases beside that limit are its.
+- The new blend's end has to lie farther than tolP under the foot, as in 7758: the
+  flat face's side from there to the foot has two points of tolerance tol at its
+  ends. The second radius after one of 1.5 decides: 1.0465 (0.00103 deep) is right,
+  1.044 (0.00093) refused where the wall's seam lies on the foot. (Port test: both.)
+- The earlier section may lie off the new end's plane by tolP, the width an edge may
+  have. Both ends lie across the rim at the same place of the foot, so their planes are
+  one where the two rims lie in one line, or in one circle about the axis of both.
+  Turned against each other by 0.0003 radians the ends are refused.
 
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7901.
@@ -356,11 +389,11 @@ index f455ced6..0b018f7f 100644
      {
        about(b[1], S->VPeriod(), v1, v2);
      }
-+    // (Past the contact on Fs no farther than a quarter of the way from it to
-+    // Q. C's line round a tube comes back under that contact as far as Q lies
-+    // above it: under a blend that reaches far past the foot the closed line
-+    // lay in the strip whole, and the cut could go the long way round to Q,
-+    // mitcad#7901.)
++    // (Past the contact on Fs by a hundredth of the strip, for the cut's own end
++    // on its border. C's line round a tube comes back under that contact, as far
++    // as Q lies above it where C is upright and nearer where C leans over the
++    // blend: with the closed line in the strip whole the cut could go the long
++    // way round to Q, mitcad#7901 and mitcad#8026.)
 +    if (!isPlane)
 +    {
 +      GeomAPI_ProjectPointOnSurf aPrQ(PQ, S);
@@ -393,17 +426,17 @@ index f455ced6..0b018f7f 100644
 +        }
 +        if (std::abs(c1 - b[d][0]) <= Precision::PConfusion())
 +        {
-+          aLow = std::max(aLow, c1 - 0.25 * aWay);
++          aLow = std::max(aLow, c1 - std::min(0.25 * aWay, 0.01 * (b[d][1] - b[d][0])));
 +        }
 +        else if (std::abs(c1 - b[d][1]) <= Precision::PConfusion())
 +        {
-+          aHigh = std::min(aHigh, c1 + 0.25 * aWay);
++          aHigh = std::min(aHigh, c1 + std::min(0.25 * aWay, 0.01 * (b[d][1] - b[d][0])));
 +        }
 +      }
 +    }
      if (isPlane)
      {
-       // (A quarter of the strip's own size on each side.)
+       // (With Q in it, and a hundredth of its size on each side for the cut's own
 @@ -15529,9 +15682,10 @@ static occ::handle<ChFiDS_Stripe> ChFi3d_CapAtNarrowestFoot(TopOpeBRepDS_DataStr
    double                        aDevSec = 0.;
    occ::handle<Geom_Curve>       Csec;

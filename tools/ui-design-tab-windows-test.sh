@@ -3,10 +3,12 @@
 # check-all sources: app/framework/DesignWindows.cpp app/framework/DesignWindows.hpp app/ViewerVisibility.cpp
 # check-all sources: app/DocumentFrame.cpp app/WindowManager.cpp app/WindowManager.hpp app/MainWindowParameterEdits.cpp
 # check-all sources: app/browser/BrowserController.cpp app/browser/ParametersDialog.cpp app/print/MaterialsDialog.cpp
+# check-all sources: app/browser/EditSight.cpp app/browser/EditSight.hpp app/browser/TablesPage.cpp
 # check-all sources: app/framework/TestDriverDocuments.cpp app/framework/TestDriverWidgets.cpp tools/cli
 # check-all sources: app/framework/TestDriver.cpp app/framework/WindowStyle.cpp app/framework/DesignTags.cpp
 # check-all sources: app/MainWindowPanelLayouts.cpp app/framework/TestDriver.cpp app/framework/WindowStyle.cpp
 # check-all sources: tools/ui-scripts/design-tab-windows.mitcad-ui tools/ui-scripts/parameters-window-place.json
+# check-all sources: tools/ui-scripts/parameter-tabs.json app/browser/TablesPage.hpp
 # A design's modeless windows go and come with its tab, and an open
 # Parameters window shows the design in sight (mitcad#6691, GitHub
 # mitcad/Mitcad#1932), by the shared driver script
@@ -29,6 +31,9 @@ trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 "$cli" run "$here/ui-scripts/parameters-window-place.json" --save "$work/bracket.mitcad" > "$work/cli.log" 2>&1 ||
   { cat "$work/cli.log"; ui_fail "mitcad-cli: the design"; exit 1; }
+# A design with a table, closed in the script.
+"$cli" run "$here/ui-scripts/parameter-tabs.json" --save "$work/screws.mitcad" > "$work/cli.log" 2>&1 ||
+  { cat "$work/cli.log"; ui_fail "mitcad-cli: the design with a table"; exit 1; }
 export MITCAD_PROJECTS_DIR=$work/projects
 mkdir -p "$MITCAD_PROJECTS_DIR"
 export MITCAD_START_PAGE=1

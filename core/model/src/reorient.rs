@@ -616,7 +616,8 @@ fn turn_fields(
             // The points that keep pieces (mitcad#2504); a side of the
             // plane turns with the plane.
             for keep in &mut split.keep {
-                if let crate::features::split_body::KeepPiece::Point(p) = keep {
+                use crate::features::split_body::KeepPiece;
+                if let KeepPiece::Point(p) | KeepPiece::On { point: p, .. } = keep {
                     v(p);
                 }
             }
@@ -689,6 +690,7 @@ fn turn_fields(
         // linked component, which turns unless it is linked from another
         // file (as an Isoparametric Curve's point).
         FeatureDef::CurveOnFace(curve) => {
+            let own = turn;
             let link = match &curve.face {
                 GeomRef::Face { body, .. } => curve.links.get(body),
                 _ => None,
@@ -700,6 +702,20 @@ fn turn_fields(
             for point in &mut curve.points {
                 *point = turn.vector(*point);
             }
+            // The run a held end is on (mitcad#8128), in the coordinates of
+            // its curve feature's component.
+            for end in [&mut curve.start, &mut curve.end] {
+                let Some(feature) = end.run_feature() else {
+                    continue;
+                };
+                let turn = match curve.datum_links.get(&feature) {
+                    Some(link) => ctx.of(link.source_component(ctx.assembly)?),
+                    None => own,
+                };
+                for point in end.run.iter_mut().flat_map(|run| run.points_mut()) {
+                    *point = turn.vector(*point);
+                }
+            }
         }
         // The point that keeps one run of an Intersection or Projected Curve
         // (mitcad#6788).
@@ -708,6 +724,11 @@ fn turn_fields(
         // in the coordinates of the edge's body, as a Curve on Face's.
         FeatureDef::BlendCurve(blend) => {
             for end in [&mut blend.first, &mut blend.second] {
+                // The run an end is on (mitcad#8128), in the feature's
+                // component.
+                for point in end.run.iter_mut().flat_map(|run| run.points_mut()) {
+                    *point = turn.vector(*point);
+                }
                 let crate::features::EndCurve::FreeEdge { body, free_edges } = &mut end.curve
                 else {
                     continue;
@@ -1195,6 +1216,27 @@ pub(crate) fn turn_comment(comment: &mut crate::document::Comment, ctx: &Turned<
         *at = ctx.of(component).vector(*at);
     }
     if let Some(place) = &mut comment.place {
+        *place = ctx.of(ComponentUid::ROOT).vector(*place);
+    }
+}
+
+/// The free points and last known places of the Notebook's pins, links and
+/// Named Places (mitcad#8137), as a comment's.
+pub(crate) fn turn_notebook(notebook: &mut crate::notebook::Notebook, ctx: &Turned<'_>) {
+    for target in notebook.targets_mut() {
+        if let Some(at) = &mut target.at {
+            let component = target.component.unwrap_or(ComponentUid::ROOT);
+            *at = ctx.of(component).vector(*at);
+        }
+    }
+    let places = notebook.places.iter_mut().map(|p| &mut p.place);
+    let pins = notebook
+        .pages
+        .iter_mut()
+        .filter(|p| p.pin.is_some())
+        .filter_map(|p| std::sync::Arc::make_mut(p).pin.as_mut())
+        .map(|p| &mut p.place);
+    for place in places.chain(pins).flatten() {
         *place = ctx.of(ComponentUid::ROOT).vector(*place);
     }
 }

@@ -570,6 +570,8 @@ CommandDef plasticCommand(const CommandContext& context) {
     state.setChoice(QStringLiteral("rule"), feature.value(QStringLiteral("rule")).toString());
   };
 
+  def.rolledBack = snapfit::rolledBack;
+
   // What the panel cannot hold: a boss's or a rest's direction of its own, a
   // direction across the face or a hook that is not along an axis, a face it
   // cannot show.

@@ -88,7 +88,7 @@ impl<S: Clone> ContactPairs<S> {
         if active.is_empty() {
             return out;
         }
-        let assembly = state.assembly.at_placements(&result.placements);
+        let assembly = state.placed_assembly(&result.placements);
         let placement = |o: OccurrenceUid| {
             result
                 .placements

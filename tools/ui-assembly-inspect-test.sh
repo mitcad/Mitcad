@@ -27,6 +27,7 @@ file=$work/ui-assembly-inspect.mitcad
 export MITCAD_TEST_INPUT=$here/ui-scripts/assembly-inspect.mitcad-ui
 ui_start_display
 for chrome in floating docked; do
+  ui_layout_pass "$chrome" || continue
   echo "--- $chrome"
   ui_start_app --ui=qt --no-mcp "--chrome=$chrome" --open "$file"
   for _ in $(seq 1 600); do

@@ -15,7 +15,9 @@ it differs in what it shows or holds:
   library's (same_picture: few squares of SAME_BLOCK pixels whose mean
   colour moved, none far) keeps the library's bytes.
 - keep_design: a design whose new file is the library's apart from the
-  stored bodies' data, whose bodies have the same size of data and the
+  picture every save draws into the file (its `preview`, mitcad#5009; one
+  file may have it and the other not) and the stored bodies' data, whose
+  bodies have the same size of data and the
   same physical properties (`mitcad-cli info --json --properties`: each
   body's volume, centre, bounds, mass and inertia within SAME_RELATIVE),
   keeps the library's bytes.
@@ -166,15 +168,19 @@ def _properties(cli, design):
 
 def same_design(cli, old, new, scratch):
     """Whether two design files (bytes) hold the same design: the same
-    JSON apart from the stored bodies' data, each body's data of the same
+    JSON apart from the file's own picture (`preview`, drawn from the
+    design at each save) and the stored bodies' data, each body's data of the same
     size and, where the data differ, the same properties of the bodies
     (mitcad-cli, both read from files of the same name in `scratch`)."""
     if old == new:
         return True
     try:
         old_breps, new_breps = [], []
-        old_json = _without_bodies_data(json.loads(old.decode("utf-8")), old_breps)
-        new_json = _without_bodies_data(json.loads(new.decode("utf-8")), new_breps)
+        old_json, new_json = json.loads(old.decode("utf-8")), json.loads(new.decode("utf-8"))
+        for document in (old_json, new_json):
+            document.pop("preview", None)
+        old_json = _without_bodies_data(old_json, old_breps)
+        new_json = _without_bodies_data(new_json, new_breps)
         if old_json != new_json:
             return False
         differ = False
@@ -183,7 +189,7 @@ def same_design(cli, old, new, scratch):
             if len(x) != len(y):
                 return False
             differ = differ or x != y
-    except (ValueError, UnicodeDecodeError, zlib.error, KeyError, TypeError):
+    except (ValueError, UnicodeDecodeError, zlib.error, KeyError, TypeError, AttributeError):
         return False
     if not differ:
         return True

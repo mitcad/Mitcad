@@ -440,6 +440,7 @@ def drafting_2d(pdf):
     # Sheet2: Model Space View at 1:2. The + shows the sheet it adds; its
     # tab and the canvas say so ("Drawing sheet 2 shown" is a chosen tab's).
     lines += ["wait-idle", "mark", "click-logged '^Drawing Add Sheet at '",
+              "wait-log '^Drawing sheet dialog opened'", "focus-dialog '^Add Sheet$'", "button '^OK$'", "focus-main",
               "wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; canvas Sheet2, views none$'",
               "wait-idle",
               "mark", "command drawing.model_space_view",

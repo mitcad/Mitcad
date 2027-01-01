@@ -87,4 +87,17 @@ inline bool cardBelowCube(int roomBelow, int roomFromRows) {
   return roomFromRows <= 0 || 2 * roomBelow >= roomFromRows;
 }
 
+// Whether such a card stands beside the cube, up at the rows, rather than below
+// it (mitcad#8158, GitHub mitcad/Mitcad#2162): it does when `wanted`, its height
+// with all its content, has no room below the cube and cardBelowCube leaves it
+// too little there. A card that stands there already (`beside`) goes back only
+// once it fits below with a quarter of that room to spare: a line that a preview
+// or the pointer adds or takes away moves it neither way.
+inline bool cardBesideCube(int wanted, int roomBelow, int roomFromRows, bool beside) {
+  if (cardBelowCube(roomBelow, roomFromRows)) {
+    return false;
+  }
+  return wanted > (beside ? roomBelow - roomBelow / 4 : roomBelow);
+}
+
 } // namespace mitcad

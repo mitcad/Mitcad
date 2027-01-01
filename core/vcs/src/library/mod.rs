@@ -95,6 +95,8 @@ pub mod units;
 pub mod regions;
 // How a search finds components and which it puts first (mitcad#7929).
 mod search;
+// A component's sizes as MitCad Cloud lists them (mitcad#8141).
+pub mod size_table;
 // The words of a search in the user's own language (mitcad#7930).
 pub(crate) mod own_words;
 

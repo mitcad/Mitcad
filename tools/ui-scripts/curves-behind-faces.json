@@ -1,0 +1,17 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#8053, tools/ui-curves-behind-faces-test.sh, as reported: Cylinder1 (F1, F1.b0), 85 mm across and 100 high on XY about the Z axis, its side F1:side0; Cylinder2 (F2), a hole 30 mm across through it along Y at z 50; CurveOnFace1 (F3) round the side from 20 to 340 degrees at z 20; OffsetCurve1 (F4), the top's rim offset 10 mm down the side, the circle at z 90. All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 85, "height": 100, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"origin": [0, 0, 50], "normal": [0, 1, 0], "x_axis": [1, 0, 0]},
+    "center": [0, 0], "diameter": 30, "height": 100, "symmetric": true, "operation": "cut", "participants": ["F1.b0"]}},
+  {"expect": {"feature": "Cylinder2", "status": "ok"}},
+  {"expect": {"body": "F1.b0", "has_face": "F1:side0"}},
+  {"cmd": "add_feature", "def": {"type": "curve_on_face", "face": {"body": "F1.b0", "face": "F1:side0"},
+    "points": [[39.936936383, 14.535856091, 20], [21.25, 36.806079661, 20], [-7.380047551, 41.854329503, 20],
+      [-32.556888833, 27.318473412, 20], [-42.5, 0, 20], [-32.556888833, -27.318473412, 20],
+      [-7.380047551, -41.854329503, 20], [21.25, -36.806079661, 20], [39.936936383, -14.535856091, 20]]}},
+  {"expect": {"feature": "CurveOnFace1", "status": "ok"}},
+  {"cmd": "add_feature", "def": {"type": "offset_curve", "source": {"body": "F1.b0", "edges": ["E{F1:side0|F1:top}"]},
+    "face": {"body": "F1.b0", "face": "F1:side0"}, "distance": -10}},
+  {"expect": {"feature": "OffsetCurve1", "status": "ok"}}
+]

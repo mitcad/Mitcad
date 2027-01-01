@@ -1,0 +1,234 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Blends: an edge that is a circle and keeps clear of a blend is not crossed with the blend's
+whole torus (W-661). No result changes.
+
+The case: a ring wall with windows, both edges of each window's floor and ceiling rounded
+(geometry.fillet_consumed_strip). Nine tenths of the fillet's time went into looking for joins of
+two rims over the pillar between them (ChFi3d_JoinAcrossNotches), which are not there. 8373 is in
+effect in it: each end is tried with the next one across the pillar only.
+
+The cause: for such a pair ChFi3d_KPartCutChain looks for a chain of faces round the pillar, and
+crosses each edge of those faces, and its prolongations, with the blend's torus. The arcs of the
+pillars' feet and the floors' own edges lie in the plane that touches the torus all round, so
+each such crossing (IntCurveSurface_HInter, by samples of the whole torus) took 10 to 45 ms, and
+the same few arcs were crossed for every pair. What it found was then left out, as it lay outside
+the gap or not between the contacts.
+
+Now ChFi3d_KPartEdgeCrossingOn asks first whether the arc comes near that part of the torus at
+all: between the two contacts, over the gap (ChFi3d_KPartMissedByCircle and
+ChFi3d_ArcMissesTorusPatch, new). Over an arc of a circle the height along the torus's axis, the
+square of the distance from its centre and the distances across the part are each
+A + B cos(t) + C sin(t), whose range is exact. Where one of them, or the distance from the tube's
+middle circle that follows from them, keeps the arc and the part apart by more than 1e-4, there is
+no crossing that would be taken. All else is crossed as before: an arc nearer than that, an edge
+that is no circle, a blend that is no torus, a contact that is not a whole circle about the
+torus's axis.
+
+The limit, 1e-4, is the builder's tolerance. A crossing lies on the edge and on the torus within
+the intersection's tolerance, 1e-7, and is taken up to 1e-7 of the gap past its ends, so a wider
+limit costs time only and a result never.
+
+It needs 8373 and 7959 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/patches/8661-chfi3d-circle-clear-of-a-blend-not-crossed-with-its-torus.md.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -177,6 +177,7 @@
+ #include <IntAna2d_AnaIntersection.hxx>
+ #include <IntAna2d_IntPoint.hxx>
+ #include <gp_Ax2d.hxx>
++#include <gp_Circ.hxx>
+ #include <gp_Circ2d.hxx>
+ #include <gp_Lin2d.hxx>
+ #include <gp_Torus.hxx>
+@@ -14185,6 +14186,171 @@
+   return true;
+ }
+ 
++// The range from theLow to theHigh of A + B cos(t) + C sin(t) for t from T1 to T2.
++static void ChFi3d_SinusoidRange(const double A,
++                                 const double B,
++                                 const double C,
++                                 const double T1,
++                                 const double T2,
++                                 double&      theLow,
++                                 double&      theHigh)
++{
++  const double v1 = A + B * std::cos(T1) + C * std::sin(T1);
++  const double v2 = A + B * std::cos(T2) + C * std::sin(T2);
++  theLow          = std::min(v1, v2);
++  theHigh         = std::max(v1, v2);
++  const double anAmplitude = std::sqrt(B * B + C * C);
++  if (anAmplitude <= gp::Resolution())
++  {
++    return;
++  }
++  const double aTop = std::atan2(C, B);
++  if (ElCLib::InPeriod(aTop, T1, T1 + 2. * M_PI) <= T2)
++  {
++    theHigh = A + anAmplitude;
++  }
++  if (ElCLib::InPeriod(aTop + M_PI, T1, T1 + 2. * M_PI) <= T2)
++  {
++    theLow = A - anAmplitude;
++  }
++}
++
++//=======================================================================
++// function : ChFi3d_ArcMissesTorusPatch
++// purpose  : (W-661) Whether the arc from T1 to T2 of circle C has no point
++//            within Tol of the part [U1, U2] x [V1, V2] of the torus T: told
++//            by the exact ranges, over the arc and over the part, of the height
++//            along the torus's axis, of the distance from that axis, of that
++//            from the circle in the tube's middle, and of the distances from
++//            the axis along and across the part's middle section. Where one of
++//            them has the two apart by more than Tol, so are the arc and the
++//            part. False says nothing.
++//=======================================================================
++
++static bool ChFi3d_ArcMissesTorusPatch(const gp_Circ&  C,
++                                       const double    T1,
++                                       const double    T2,
++                                       const gp_Torus& T,
++                                       const double    U1,
++                                       const double    U2,
++                                       const double    V1,
++                                       const double    V2,
++                                       const double    Tol)
++{
++  double aRLow = 0., aRHigh = 0., aZLow = 0., aZHigh = 0.;
++  ChFi3d_SinusoidRange(T.MajorRadius(), T.MinorRadius(), 0., V1, V2, aRLow, aRHigh);
++  ChFi3d_SinusoidRange(0., 0., T.MinorRadius(), V1, V2, aZLow, aZHigh);
++  if (aRLow <= Tol)
++  {
++    return false; // (at the axis, or on the inner sheet of a torus that crosses itself)
++  }
++  const gp_Ax3& aPos = T.Position();
++  const gp_XYZ  aD   = C.Location().XYZ() - aPos.Location().XYZ();
++  const gp_XYZ  aX   = C.Position().XDirection().XYZ() * C.Radius();
++  const gp_XYZ  aY   = C.Position().YDirection().XYZ() * C.Radius();
++  double        aLow = 0., aHigh = 0.;
++  const auto    isApart = [&](const gp_XYZ& theDir, const double theLow, const double theHigh) {
++    ChFi3d_SinusoidRange(aD.Dot(theDir), aX.Dot(theDir), aY.Dot(theDir), T1, T2, aLow, aHigh);
++    return aHigh < theLow - Tol || aLow > theHigh + Tol;
++  };
++  if (isApart(aPos.Direction().XYZ(), aZLow, aZHigh))
++  {
++    return true;
++  }
++  // The distance from the axis: that from the torus's centre without the height.
++  // (Of an arc square to the axis, of one height, it is the exact range.)
++  const double aZ2Low  = aLow * aHigh <= 0. ? 0. : std::min(aLow * aLow, aHigh * aHigh);
++  const double aZ2High = std::max(aLow * aLow, aHigh * aHigh);
++  double       aQLow = 0., aQHigh = 0.; // (of the square of the distance from the centre)
++  ChFi3d_SinusoidRange(aD.SquareModulus() + C.Radius() * C.Radius(),
++                       2. * aD.Dot(aX),
++                       2. * aD.Dot(aY),
++                       T1,
++                       T2,
++                       aQLow,
++                       aQHigh);
++  const double aDLow  = std::sqrt(std::max(0., aQLow - aZ2High));
++  const double aDHigh = std::sqrt(std::max(0., aQHigh - aZ2Low));
++  if (aDHigh < aRLow - Tol || aDLow > aRHigh + Tol)
++  {
++    return true;
++  }
++  // The distance from the tube's middle circle, on the torus its minor radius.
++  const double R      = T.MajorRadius();
++  const double aOff   = std::max(0., std::max(aDLow - R, R - aDHigh));
++  const double aFar   = std::max(std::abs(aDLow - R), std::abs(aDHigh - R));
++  if (std::sqrt(aOff * aOff + aZ2Low) > T.MinorRadius() + Tol || std::sqrt(aFar * aFar + aZ2High) < T.MinorRadius() - Tol)
++  {
++    return true;
++  }
++  const double aMid  = 0.5 * (U1 + U2);
++  const double aHalf = std::min(0.5 * (U2 - U1), M_PI);
++  const gp_XYZ aXDir = aPos.XDirection().XYZ(), aYDir = aPos.YDirection().XYZ();
++  const double aCos = std::cos(aHalf);
++  const double aSide = aHalf < 0.5 * M_PI ? aRHigh * std::sin(aHalf) : aRHigh;
++  return isApart(aXDir * std::cos(aMid) + aYDir * std::sin(aMid), (aCos > 0. ? aRLow : aRHigh) * aCos, aRHigh)
++         || isApart(aYDir * std::cos(aMid) - aXDir * std::sin(aMid), -aSide, aSide);
++}
++
++// (W-661) Whether theCurve is a circle that misses the part of the torus S in which the
++// blend Full can be crossed: between its contacts, over the stretch of the one on theLine
++// whose ends on the torus are a1 and a2. Told only where both contacts run round the torus
++// and theLine is a whole circle about its axis, on which a point's foot has the point's own
++// angle.
++static bool ChFi3d_KPartMissedByCircle(const Adaptor3d_Curve&              theCurve,
++                                       const GeomAdaptor_Surface&          S,
++                                       const occ::handle<ChFiDS_SurfData>& Full,
++                                       const occ::handle<Geom_Curve>&      theLine,
++                                       const gp_Pnt2d&                     a1,
++                                       const gp_Pnt2d&                     a2)
++{
++  if (S.GetType() != GeomAbs_Torus || theCurve.GetType() != GeomAbs_Circle || theLine.IsNull() || !theLine->IsPeriodic())
++  {
++    return false;
++  }
++  const gp_Torus          aTorus = S.Torus();
++  const GeomAdaptor_Curve aLine(theLine);
++  // (The two axes may point against each other, as at a ceiling's edge.)
++  if (aLine.GetType() != GeomAbs_Circle
++      || !aLine.Circle().Axis().Direction().IsParallel(aTorus.Axis().Direction(), Precision::Angular())
++      || gp_Lin(aTorus.Axis()).Distance(aLine.Circle().Location()) > Precision::Confusion())
++  {
++    return false;
++  }
++  double aV[2] = {0., 0.};
++  for (int s = 1; s <= 2; s++)
++  {
++    const Geom2dAdaptor_Curve aPC(Full->Interference(s).PCurveOnSurf());
++    if (aPC.GetType() != GeomAbs_Line || std::abs(aPC.Line().Direction().Y()) > Precision::Angular())
++    {
++      return false;
++    }
++    aV[s - 1] = Full->Interference(s).PCurveOnSurf()->Value(Full->Interference(s).FirstParameter()).Y();
++  }
++  // (The builder's tolerance, 1e-4, about the part: a crossing found lies on both
++  // within the intersection's, far below that. An arc as near as that is crossed as before.
++  // In sixteen pieces, whose ranges are narrow: an arc that ends on the part's corner, as a
++  // pillar's foot does, comes near the torus elsewhere only beside the part.)
++  const gp_Circ aCircle = theCurve.Circle();
++  const double  aFirst = theCurve.FirstParameter(), aStep = (theCurve.LastParameter() - aFirst) / 16.;
++  for (int i = 0; i < 16; i++)
++  {
++    if (!ChFi3d_ArcMissesTorusPatch(aCircle,
++                                    aFirst + i * aStep,
++                                    aFirst + (i + 1) * aStep,
++                                    aTorus,
++                                    std::min(a1.X(), a2.X()),
++                                    std::max(a1.X(), a2.X()),
++                                    std::min(aV[0], aV[1]),
++                                    std::max(aV[0], aV[1]),
++                                    1.e-4))
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
+ static bool ChFi3d_KPartEdgeCrossingOn(const TopOpeBRepDS_DataStructure&   DStr,
+                                        const occ::handle<ChFiDS_Spine>&    Spine,
+                                        const occ::handle<ChFiDS_SurfData>& Full,
+@@ -14226,6 +14392,12 @@
+   const int      along  = std::abs(a2.X() - a1.X()) >= std::abs(a2.Y() - a1.Y()) ? 1 : 2;
+   const int      across = 3 - along;
+   occ::handle<GeomAdaptor_Surface> aS = new GeomAdaptor_Surface(S);
++  // (W-661) A circle that keeps clear of the blend there is not crossed with the whole
++  // torus, which takes hundredths of a second where the circle runs close along it.
++  if (ChFi3d_KPartMissedByCircle(*aC, *aS, Full, aCO, a1, a2))
++  {
++    return false;
++  }
+   IntCurveSurface_HInter           anInter;
+   anInter.Perform(aC, aS);
+   if (!anInter.IsDone())

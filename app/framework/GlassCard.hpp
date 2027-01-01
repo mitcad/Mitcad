@@ -26,6 +26,11 @@ class CardWidthGrip;
 // highlight on hover and press (the buttons in a card).
 void setFlatCardButton(QToolButton* button);
 
+// A small flat button of a card's header, with an icon of `iconSize` (the
+// close mark 16, a header's other buttons 18); `tip` is its accessible name
+// too. The caller gives it to GlassCard::addHeaderWidget.
+QToolButton* cardHeaderButton(const QString& name, const QString& icon, int iconSize, const QString& tip);
+
 // A capsule button for a card (Look At, Finish Sketch in the sketch palette):
 // a rounded outline with a subtle fill, or, prominent, filled with the accent
 // colour and white text like the title bar's. The default action (if any)

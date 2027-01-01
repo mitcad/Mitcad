@@ -717,10 +717,9 @@ fn source_of(sources: &[Option<usize>], slot: usize) -> Option<usize> {
 /// entries, or `preset` (those of the slicer's own preset of the printer,
 /// mitcad#2207) when it has more: a printer named only by its preset
 /// keeps one nozzle diameter, and the slicer loads the preset's
-/// extruders. The family's loaders (read 21.11.2026: Bambu Studio,
+/// extruders. The family's loaders (as of 21.11.2026: Bambu Studio,
 /// OrcaSlicer and QIDI Studio alike) keep the multiplier as a list per
-/// extruder and count the matrix's tables by its length
-/// (`PresetBundle::update_multi_material_filament_presets`); a list
+/// extruder and count the matrix's tables by its length; a list
 /// shorter than the extruders crashes Bambu Studio 2.9's slicing of a
 /// two-extruder printer.
 fn write_purge(
@@ -833,11 +832,10 @@ const DEFAULT_DIAMETER: &str = "1.75";
 
 /// Writes `filament_diameter` with an entry per filament slot (mitcad#1596)
 /// when no slot set it: OrcaSlicer (and the family) count a project's
-/// filaments by that list (`ToolOrdering`: `num_filaments =
-/// filament_diameter.size()`; `emit_custom_gcode_per_print_z`: a print
-/// of one filament when it has one entry), and a project of one entry
+/// filaments by that list's length (a print of one filament when it has
+/// one entry), and a project of one entry
 /// takes a filament change at a height as a colour change, whose G-code
-/// the family's export leaves out ("inserting color gcode is removed"):
+/// the family's export leaves out:
 /// the change went missing. A list of another length is fitted (its
 /// first entry for the slots it lacks).
 fn filament_count_written(config: &mut Map<String, Value>, slots: usize) {
@@ -865,7 +863,7 @@ const CHANGE_GCODE: &str = "change_filament_gcode";
 /// (mitcad#1596): M600, the filament change of Marlin and of PrusaSlicer's
 /// default colour change, but not at the first filament of the print (the
 /// family's slicers run this G-code there too, with `previous_extruder`
-/// -1 in their `GCode::set_extruder`).
+/// -1).
 const MANUAL_CHANGE_GCODE: &str =
     "{if previous_extruder > -1}{if previous_extruder != next_extruder}M600{endif}{endif}";
 
@@ -921,7 +919,7 @@ const RESET_E: &str = "G92 E0";
 
 /// Whether a G-code text has a line that resets the extruder's position,
 /// as OrcaSlicer's and PrusaSlicer's check of a printer's layer G-code
-/// reads one (`Print::validate`, the expression
+/// reads one (the expression
 /// `^[ \t]*[gG]92[ \t]*[eE](0(\.0*)?|\.0+)[ \t]*(;.*)?$` on each line):
 /// `G92 E0`, `g92 e0.0`, `G92 E.0 ; reset`.
 fn resets_e(gcode: &str) -> bool {
@@ -959,7 +957,7 @@ fn resets_e(gcode: &str) -> bool {
 /// does not say), the slicers ask the printer's layer G-code to reset the
 /// extruder's position at each layer, so that the position does not lose
 /// floating point accuracy, and OrcaSlicer refuses a project without
-/// (`Print::validate`: "Add G92 E0 to layer_gcode"). When neither the
+/// ("Add G92 E0 to layer_gcode"). When neither the
 /// before nor the after layer change G-code resets it, the export writes
 /// `G92 E0` as the last line of `before_layer_change_gcode`, where the
 /// family's own printer profiles keep it, and says relative extrusion is

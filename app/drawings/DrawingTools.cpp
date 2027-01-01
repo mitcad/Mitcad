@@ -583,6 +583,26 @@ QJsonObject customTable(const QString& drawing, int sheet, const ToolPicks& pick
           {QStringLiteral("at"), point(picks.points.first())}};
 }
 
+// A page of the Notebook, or one section of it (mitcad#8137): on the sheet,
+// its frame's upper left corner where the click was, its size the model's.
+QJsonObject notebookPageAt(const QString& drawing, int sheet, const ToolPicks& picks,
+                           const QHash<QString, QString>& options) {
+  const QString page = toolOption("drawing.notebook_page", options, "page");
+  if (picks.points.isEmpty() || page.isEmpty()) {
+    return {};
+  }
+  QJsonObject shown{{QStringLiteral("page"), page}};
+  if (const QString section = toolOption("drawing.notebook_page", options, "section"); !section.isEmpty()) {
+    shown.insert(QStringLiteral("section"), section);
+  }
+  return {{QStringLiteral("cmd"), QStringLiteral("add_drawing_annotation")},
+          {QStringLiteral("drawing"), drawing},
+          {QStringLiteral("sheet"), sheet},
+          {QStringLiteral("type"), QStringLiteral("notebook_page")},
+          {QStringLiteral("at"), point(picks.points.first())},
+          {QStringLiteral("notebook_page"), shown}};
+}
+
 QJsonObject sketchLine(const QString& drawing, int sheet, const ToolPicks& picks,
                        const QHash<QString, QString>& options) {
   if (picks.points.size() < 2) {
@@ -1007,6 +1027,29 @@ QJsonObject inspectionTable(const QString& drawing, int sheet, const ToolPicks& 
           {QStringLiteral("at"), point(picks.points.first())}};
 }
 
+// The design's parameters in a table (mitcad#8220), its upper left corner
+// where the click was: Rows' choice, and with Chosen the names checked, one
+// a line in the option.
+QJsonObject parameterTable(const QString& drawing, int sheet, const ToolPicks& picks,
+                           const QHash<QString, QString>& options) {
+  if (picks.points.isEmpty()) {
+    return {};
+  }
+  const QString rows = toolOption("drawing.parameter_table", options, "rows");
+  QJsonObject shown{{QStringLiteral("rows"), rows}};
+  if (rows == QStringLiteral("chosen")) {
+    shown.insert(QStringLiteral("parameters"),
+                 QJsonArray::fromStringList(options.value(QStringLiteral("parameters"))
+                                                .split(QLatin1Char('\n'), Qt::SkipEmptyParts)));
+  }
+  return {{QStringLiteral("cmd"), QStringLiteral("add_drawing_annotation")},
+          {QStringLiteral("drawing"), drawing},
+          {QStringLiteral("sheet"), sheet},
+          {QStringLiteral("type"), QStringLiteral("parameter_table")},
+          {QStringLiteral("at"), point(picks.points.first())},
+          {QStringLiteral("parameter_table"), shown}};
+}
+
 // The chosen item's number at the click, on the view under it.
 QJsonObject fiducialAt(const QString& drawing, int sheet, const ToolPicks& picks,
                        const QHash<QString, QString>& options) {
@@ -1073,6 +1116,13 @@ void addTableTools(QVector<DrawingToolDef>& tools) {
                 Text::tr("Lists the drawing's inspection balloons with cells to fill in"), SheetPick::Point,
                 Text::tr("Click where the table's upper left corner goes"), {}, &inspectionTable, false, QString(),
                 nullptr, nullptr, true});
+  // The design's parameters and their values (mitcad#8220); with Chosen the
+  // panel lists the parameters under Rows (DrawingParameterTable.cpp).
+  tools.append({QStringLiteral("drawing.parameter_table"), Text::tr("Parameter Table"),
+                QStringLiteral("drawing-parameter-table"), Text::tr("Lists the design's parameters with their values"),
+                SheetPick::Point, Text::tr("Click where the table's upper left corner goes"),
+                {choice(QStringLiteral("rows"), Text::tr("Rows"), parameterRowChoices(), QStringLiteral("user"))},
+                &parameterTable, false, QString(), nullptr, nullptr, true});
   tools.append({QStringLiteral("drawing.fiducial"), Text::tr("Fiducial"), QStringLiteral("drawing-fiducial"),
                 Text::tr("Marks a place with an inspection item's number in a triangle"), SheetPick::InspectionItem,
                 Text::tr("Click an inspection balloon or its row in the inspection table"),
@@ -1237,6 +1287,15 @@ void addAnnotationTools(QVector<DrawingToolDef>& tools) {
                 Text::tr("Writes a hole's size, depth or thread on a leader to it"), SheetPick::Picks,
                 Text::tr("Click a hole: its circle, or its round face seen from the side"), {}, &holeCallout, true,
                 Text::tr("Click where the callout's text goes"), &onePick, &holeCalloutType, true});
+  // A page of the Notebook on the sheet (mitcad#8137), the TEXT group's last;
+  // its pages and their sections follow these choices in the panel.
+  tools.append({QStringLiteral("drawing.notebook_page"), Text::tr("Notebook Page"), QStringLiteral("notebook-page"),
+                Text::tr("Shows a page of the Notebook, or a section of it, on the sheet"), SheetPick::Point,
+                Text::tr("Click where the page's upper left corner goes"),
+                {choice(QStringLiteral("page"), Text::tr("Page"), {}, QString()),
+                 choice(QStringLiteral("section"), Text::tr("Section"), {{QString(), Text::tr("Whole Page")}},
+                        QString())},
+                &notebookPageAt, false, QString(), nullptr, nullptr, true});
   tools.append({QStringLiteral("drawing.datum"), Text::tr("Datum Label"), QStringLiteral("drawing-datum"),
                 Text::tr("Labels a face or an axis as a datum"), SheetPick::Picks,
                 Text::tr("Click the edge of the face, the round face, or inside a face seen face on, that is the datum"),
@@ -1598,7 +1657,7 @@ int toolGroup(const DrawingToolDef& tool) {
     return 2;
   }
   if (id == QStringLiteral("drawing.text") || id == QStringLiteral("drawing.note") ||
-      id == QStringLiteral("drawing.hole_callout")) {
+      id == QStringLiteral("drawing.hole_callout") || id == QStringLiteral("drawing.notebook_page")) {
     return 3;
   }
   if (id == QStringLiteral("drawing.datum") || id == QStringLiteral("drawing.frame") ||
@@ -1609,7 +1668,8 @@ int toolGroup(const DrawingToolDef& tool) {
   if (id == QStringLiteral("drawing.hole_table") || id == QStringLiteral("drawing.parts_list") ||
       id == QStringLiteral("drawing.bend_table") || id == QStringLiteral("drawing.balloon") ||
       id == QStringLiteral("drawing.custom_table") || id == QStringLiteral("drawing.inspection_balloon") ||
-      id == QStringLiteral("drawing.inspection_table") || id == QStringLiteral("drawing.fiducial")) {
+      id == QStringLiteral("drawing.inspection_table") || id == QStringLiteral("drawing.fiducial") ||
+      id == QStringLiteral("drawing.parameter_table")) {
     return 5;
   }
   return 0;
@@ -1713,10 +1773,18 @@ QStringList toolKeywords(const QString& id) {
     // mitcad#5430.
     out << QStringLiteral("table") << QStringLiteral("general notes") << QStringLiteral("revision history")
         << QStringLiteral("specifications") << QStringLiteral("cells") << QStringLiteral("grid");
+  } else if (id == QStringLiteral("drawing.parameter_table")) {
+    // mitcad#8220.
+    out << QStringLiteral("table") << QStringLiteral("user parameters") << QStringLiteral("variables")
+        << QStringLiteral("values") << QStringLiteral("published");
   } else if (id == QStringLiteral("drawing.inspection_balloon") || id == QStringLiteral("drawing.inspection_table")) {
     // mitcad#6963.
     out << QStringLiteral("first article") << QStringLiteral("quality") << QStringLiteral("report")
         << QStringLiteral("item number") << QStringLiteral("characteristic");
+  } else if (id == QStringLiteral("drawing.notebook_page")) {
+    // mitcad#8137.
+    out << QStringLiteral("notes") << QStringLiteral("documentation") << QStringLiteral("instructions")
+        << QStringLiteral("section") << QStringLiteral("to-dos");
   } else if (id == QStringLiteral("drawing.fiducial")) {
     out << QStringLiteral("inspection") << QStringLiteral("triangle") << QStringLiteral("mark");
   }
@@ -2627,12 +2695,13 @@ QJsonObject annotationEdit(const QString& drawing, int annotation, const QString
     command.insert(field, yes(value));
   } else if (field == QStringLiteral("length_display") || field == QStringLiteral("alternate_units")) {
     // A length's own Length Display and its alternate units (mitcad#5022);
-    // empty: the drawing's, none.
+    // empty: the drawing's; "off": no alternate units (mitcad#8119).
     const QString choice = value.trimmed();
     const auto offered = dimensionDisplayChoices(field == QStringLiteral("length_display"));
     const bool known = std::any_of(offered.cbegin(), offered.cend(),
                                    [&choice](const QPair<QString, QString>& c) { return c.first == choice; });
-    if (!choice.isEmpty() && !known) {
+    const bool off = field == QStringLiteral("alternate_units") && choice == QStringLiteral("off");
+    if (!choice.isEmpty() && !known && !off) {
       return {};
     }
     command.insert(QStringLiteral("format"),
@@ -2700,6 +2769,25 @@ QJsonObject annotationEdit(const QString& drawing, int annotation, const QString
       return {};
     }
     command.insert(field, height);
+  } else if (field == QStringLiteral("text_width")) {
+    // A note's width, paper mm (mitcad#8119); empty: as wide as its text.
+    if (value.trimmed().isEmpty()) {
+      command.insert(field, QJsonValue(QJsonValue::Null));
+      return command;
+    }
+    bool number = false;
+    const double width = value.trimmed().toDouble(&number);
+    if (!number || !(width >= kNoteWidthLeast) || width > kNoteWidthMost) {
+      return {};
+    }
+    command.insert(field, width);
+  } else if (field == QStringLiteral("text_align")) {
+    // A note's alignment (mitcad#8119); empty: Auto.
+    static const QStringList aligns{QStringLiteral("left"), QStringLiteral("center"), QStringLiteral("right")};
+    if (!value.isEmpty() && !aligns.contains(value)) {
+      return {};
+    }
+    command.insert(field, value.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(value));
   } else if (field == QStringLiteral("pen") || field == QStringLiteral("width") || field == QStringLiteral("pattern") ||
              field == QStringLiteral("terminator")) {
     // A line's pen, its width or its pattern (mitcad#1447); a datum
@@ -2802,10 +2890,32 @@ QJsonObject customTableEdit(const QString& drawing, int annotation, const QJsonO
           {QStringLiteral("custom_table_edit"), edit}};
 }
 
+QJsonObject notebookPageEdit(const QString& drawing, int annotation, const QJsonObject& edit) {
+  return {{QStringLiteral("cmd"), QStringLiteral("edit_drawing_annotation")},
+          {QStringLiteral("drawing"), drawing},
+          {QStringLiteral("annotation"), annotation},
+          {QStringLiteral("notebook_page"), edit}};
+}
+
+QJsonObject parameterTableEdit(const QString& drawing, int annotation, const QJsonObject& edit) {
+  return {{QStringLiteral("cmd"), QStringLiteral("edit_drawing_annotation")},
+          {QStringLiteral("drawing"), drawing},
+          {QStringLiteral("annotation"), annotation},
+          {QStringLiteral("parameter_table"), edit}};
+}
+
+QList<QPair<QString, QString>> parameterRowChoices() {
+  return {{QStringLiteral("user"), Text::tr("User Parameters")},
+          {QStringLiteral("published"), Text::tr("Published")},
+          {QStringLiteral("all"), Text::tr("All Parameters")},
+          {QStringLiteral("chosen"), Text::tr("Chosen")}};
+}
+
 bool takesInspectionBalloon(const QString& type) {
   return !type.isEmpty() && type != QStringLiteral("line") && type != QStringLiteral("arc") &&
          type != QStringLiteral("hatch") && type != QStringLiteral("inspection_balloon") &&
-         type != QStringLiteral("fiducial") && type != QStringLiteral("inspection_table");
+         type != QStringLiteral("fiducial") && type != QStringLiteral("inspection_table") &&
+         type != QStringLiteral("notebook_page");
 }
 
 QJsonObject inspectionTableEdit(const QString& drawing, int annotation, const QJsonObject& edit) {
@@ -2859,6 +2969,9 @@ QString annotationName(const QString& type) {
   if (type == QStringLiteral("text")) {
     return Text::tr("Text");
   }
+  if (type == QStringLiteral("notebook_page")) {
+    return Text::tr("Notebook Page");
+  }
   if (type == QStringLiteral("datum")) {
     return Text::tr("Datum Label");
   }
@@ -2885,6 +2998,9 @@ QString annotationName(const QString& type) {
   }
   if (type == QStringLiteral("inspection_table")) {
     return Text::tr("Inspection Table");
+  }
+  if (type == QStringLiteral("parameter_table")) {
+    return Text::tr("Parameter Table");
   }
   if (type == QStringLiteral("fiducial")) {
     return Text::tr("Fiducial");
@@ -3088,6 +3204,18 @@ QJsonObject drawingDefaultsEdit(const QString& drawing, const QString& field, co
       return {};
     }
     command.insert(field, precision);
+    return command;
+  }
+  // Alternate Units (mitcad#8119): a unit or a fractional display; empty
+  // for off.
+  if (field == QStringLiteral("alternate_units")) {
+    const auto offered = dimensionDisplayChoices(false);
+    const bool known = std::any_of(offered.cbegin(), offered.cend(),
+                                   [&text](const QPair<QString, QString>& c) { return c.first == text; });
+    if (!text.isEmpty() && !known) {
+      return {};
+    }
+    command.insert(field, text.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(text));
     return command;
   }
   // Line Widths (mitcad#4683): ISO 128, ASME Y14.2 or the drawing's own.

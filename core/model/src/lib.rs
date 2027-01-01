@@ -20,6 +20,7 @@ pub use mitcad_model_base::exact_body;
 use mitcad_model_base::internal::base64;
 mod document;
 pub mod exchange;
+pub mod notebook;
 // Parameter expressions with units: the crate mitcad-expr (mitcad#777).
 pub use mitcad_expr as expr;
 pub mod features;
@@ -37,6 +38,10 @@ use mitcad_model_leaves::print_fits;
 // (mitcad#777).
 pub use mitcad_model_base::profile;
 pub use mitcad_print_keys as print_keys;
+// The functions that every command needs, called through a table (W-156).
+pub use mitcad_model_base::instances;
+mod model_table;
+pub use model_table::ModelTable;
 mod recompute;
 // Features found by uid without a search (mitcad#841).
 mod feature_index;
@@ -380,9 +385,16 @@ pub use document::{
     CommentFound, CommentReply, CommentSketchItem, CommentStatus, CommentTarget, CommentTargetKind,
     MAX_COMMENT_IMAGE, attachment_number, cam_target_name, comment_number,
 };
+// The Notebook's pages, links and files (mitcad#8137).
+pub use document::{
+    ChosenLink, ImportedPage, ImportedTodo, LinkItem, LinkNow, LinkedNotebook, LinkedPage, NewFile,
+    PageAuthor, PageContent, todo_name,
+};
 
 // Read-only BOM grouping (mitcad#1176).
 pub use document::{BomNeed, BomRow, EqualPart, EqualParts, PartSignature};
+// Library parts with other values than their row sets (mitcad#8163).
+pub use document::{Modified, ModifiedValues, RowDimension, same_modification};
 
 // Print plates: bodies and occurrences on plates with counts, plate-level
 // print settings, 3MF files of several plates (mitcad#1050).
@@ -403,7 +415,9 @@ pub use document::{REPEATED_PARTS_TOLERANCE, RepeatedPart, RepeatedParts};
 // rows' part numbers (mitcad#950).
 pub use mitcad_model_leaves::supplier_shops;
 // Linked designs' files: which changed, and read again (mitcad#1416).
-pub use document::{BoardLayersLeftOut, BrokenByLink, LinkState, LinksUpdated, UnreadLinkFile};
+pub use document::{
+    BoardLayersLeftOut, BrokenByLink, LinkState, LinksUpdated, NestedLinkState, UnreadLinkFile,
+};
 pub use document::{LinkPathChange, LinkPathCheck, LinkPathsSet, MissingLink};
 // Preview images of the design without a GPU or a display, the MCP tool
 // model_render (mitcad#1486).
@@ -575,8 +589,13 @@ pub use document::{
 };
 // Propeller studies (mitcad#6074), calculated by the crate mitcad-propeller.
 pub use document::{
-    PreparedPropeller, PropellerLoadSource, PropellerReport, PropellerSession, PropellerSolveJob,
+    PreparedPropeller, PreparedRotor, PropellerLoadSource, PropellerReport, PropellerSession,
+    PropellerSolveJob, RotorReport, RotorSolveJob,
 };
+// Wind turbine studies (mitcad#8139), calculated by the same crate.
+pub use document::{PreparedWindTurbine, WindTurbineReport, WindTurbineSolveJob};
+// Fan studies (mitcad#8138), calculated by it and by the crate mitcad-pump.
+pub use document::{FanReport, FanSolveJob, PreparedFan};
 // Pump studies (mitcad#6075), calculated by the crate mitcad-pump.
 pub use document::{PreparedPump, PumpReport, PumpSession, PumpSolveJob};
 // Aerodynamics studies (mitcad#6073), calculated by the crate mitcad-aero.
@@ -628,8 +647,8 @@ pub use document::LengthDisplay;
 // Drawings write lengths as fractions too, and a dimension may show its own
 // display and alternate units (mitcad#5022).
 pub use document::{
-    DEFAULT_FRACTION_PRECISION, DIMENSION_UNITS, DimensionDisplay, FRACTION_PRECISIONS,
-    check_fraction_precision, fractional_length_text,
+    AlternateUnits, DEFAULT_FRACTION_PRECISION, DIMENSION_UNITS, DimensionDisplay,
+    FRACTION_PRECISIONS, check_alternate_units, check_fraction_precision, fractional_length_text,
 };
 // Save as Single Body (mitcad#3421).
 pub use document::{SavedSingleBody, SingleBodyPlan};
@@ -659,6 +678,8 @@ pub use document::{
 pub use document::{FlexRoute, HolderReach, linked_owner};
 // Copy and Paste of bodies between designs (mitcad#4094).
 pub use document::{CopiedBodies, CopiedBody, CopiedFaceMaterial, PastedBodies};
+// Copy of components with their history for another design (mitcad#8101).
+pub use document::{CopiedComponents, PastedComponents};
 // Mount setup of any component (mitcad#4345).
 pub use document::{
     MOUNT_FACE, MOUNT_HOLE, MOUNT_TOLERANCE, MountFace, MountHole, MountSetupDone, MountSetupInput,
@@ -941,3 +962,8 @@ pub mod driver_data;
 pub use mitcad_appinfo::unfinished;
 pub mod driver_values;
 pub use document::{ConePick, DriverData};
+// The order of a component's folders in the browser (mitcad#8211).
+pub use document::{FolderListKind, FolderOrder};
+
+// The placements Remove Component steps have ended (mitcad#8216).
+pub mod ended_placements;

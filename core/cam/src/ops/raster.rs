@@ -49,7 +49,7 @@ pub struct RasterOp {
     #[serde(default)]
     pub angle: f64,
     /// The distance between passes (mm), at most the tool's diameter;
-    /// `None`: a tenth of the diameter.
+    /// `None`: a tenth of the diameter, of a tapered mill's ball tip.
     #[serde(default)]
     pub stepover: Option<f64>,
     /// Cut only where the surface is at most this steep (degrees from
@@ -73,7 +73,7 @@ pub struct RasterOp {
 impl RasterOp {
     pub fn stepover_for(&self, tool: &Tool) -> f64 {
         self.stepover
-            .unwrap_or(tool.diameter * DEFAULT_STEPOVER_SHARE)
+            .unwrap_or(tool.end_diameter() * DEFAULT_STEPOVER_SHARE)
     }
 }
 
@@ -378,7 +378,7 @@ pub fn raster(op: &RasterOp, surface: &Surface, tool: &Tool) -> Result<Toolpath,
         max_slope: op.max_slope,
         within: None,
         tolerance,
-        spacing: (cutter.radius / 4.0).clamp(1e-3, 1.0),
+        spacing: (cutter.end_radius() / 4.0).clamp(1e-3, 1.0),
     };
     let mut linker = Linker::new(&probe, &area, op.heights, &op.cutting, stepover);
     for k in 0..=passes {

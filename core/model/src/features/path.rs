@@ -14,6 +14,7 @@
 //! | `{"start": [x, y, z], "end": [x, y, z]}` | a fixed line ([`PathRef`]) |
 //! | `{"feature": "F5"}` | the curve of an Intersection Curve (mitcad#1405, [`PathRef`]) |
 //! | `{"spatial_sketch": "F3", "curves": ["c3", "c6"], "reversed": false}` | curves of a 3D sketch (mitcad#1523, [`SpatialPath`]) |
+//! | `{"joined": [{"sketch": "F1", "curve": "c8"}, {"feature": "F3"}]}` | connected curves of several sources, a Sweep's path only (mitcad#8169, [`JoinedPath`]) |
 //!
 //! Evaluation gives the curves in model space in order along the path,
 //! each running along it ([`PathCurve`]). The path starts at the free end
@@ -35,6 +36,7 @@ use serde_json::Value;
 use mitcad_vec3::distance;
 
 // The curves' plain geometry, below the model (mitcad#777).
+use super::composite_curve::{CompositePick, JoinedPath};
 use super::geom_ref::PathRef;
 use super::sheet_edges::OpeningEdgesRef;
 use super::spatial_path::SpatialPath;
@@ -78,6 +80,9 @@ pub enum CurvePath {
     Path(PathRef),
     /// Curves of a 3D sketch (mitcad#1523).
     Spatial(SpatialPath),
+    /// Connected curves of several sources: a Sweep's path only
+    /// (mitcad#8169).
+    Joined(JoinedPath),
 }
 
 impl<'de> Deserialize<'de> for CurvePath {
@@ -87,6 +92,10 @@ impl<'de> Deserialize<'de> for CurvePath {
         if value.get("spatial_sketch").is_some() {
             serde_json::from_value(value)
                 .map(Self::Spatial)
+                .map_err(D::Error::custom)
+        } else if value.get("joined").is_some() {
+            serde_json::from_value(value)
+                .map(Self::Joined)
                 .map_err(D::Error::custom)
         } else if value.get("curves").is_some() || value.get("chain").is_some() {
             serde_json::from_value(value)
@@ -595,7 +604,7 @@ impl CurvePath {
                 PathRef::SketchCurve { sketch, .. } | PathRef::SketchCurves { sketch, .. },
             ) => format!("a curve of {}", ctx.feature_name(*sketch)),
             Self::Path(PathRef::Edges { .. }) => "an edge of the path".to_owned(),
-            Self::Path(_) => "a piece of the path".to_owned(),
+            Self::Path(_) | Self::Joined(_) => "a piece of the path".to_owned(),
         }
     }
 
@@ -604,6 +613,7 @@ impl CurvePath {
             Self::Sketch(curves) => curves.add_references(references),
             Self::Path(path) => path.add_to(references),
             Self::Spatial(path) => path.add_references(references),
+            Self::Joined(path) => path.add_references(references),
         }
     }
 
@@ -627,6 +637,12 @@ impl CurvePath {
             Self::Sketch(curves) => curves.check(ctx),
             Self::Path(path) => path.check(ctx),
             Self::Spatial(path) => path.check(ctx),
+            // (A Sweep checks its own path of them.)
+            Self::Joined(_) => Err(crate::notice::said(
+                "curves of several sources are one path for a Sweep's Path only: join them with \
+                 Composite Curve, then pick that one curve",
+                "{\"joined\": [...]} is taken as a sweep's `path` only",
+            )),
         }
     }
 
@@ -646,7 +662,7 @@ impl CurvePath {
                 PathRef::SketchCurve { sketch, .. } | PathRef::SketchCurves { sketch, .. },
             ) => Some(*sketch),
             Self::Spatial(path) | Self::Path(PathRef::Spatial(path)) => Some(path.sketch),
-            Self::Path(_) => None,
+            Self::Path(_) | Self::Joined(_) => None,
         }
     }
 
@@ -659,6 +675,16 @@ impl CurvePath {
         match self {
             Self::Path(PathRef::FeatureCurve(feature)) => Some(*feature),
             path => path.curve_sketch(),
+        }
+    }
+
+    /// Whether `datum_links` may link `feature` for this path:
+    /// [`Self::linkable_feature`], or one of the several a path of several
+    /// sources takes curves of (mitcad#8169).
+    pub fn links_feature(&self, feature: FeatureUid) -> bool {
+        match self {
+            Self::Joined(path) => path.features().contains(&feature),
+            path => path.linkable_feature() == Some(feature),
         }
     }
 
@@ -700,6 +726,8 @@ impl CurvePath {
         let pieces = match self {
             // In order along it already, by the sketch's joints.
             Self::Spatial(path) => return path.resolve(ctx),
+            // Joined and moved by their links already.
+            Self::Joined(path) => return path.resolve(ctx, &mut |ctx, body| ctx.body(body)),
             Self::Sketch(curves) => curves.curves(ctx)?.1,
             Self::Path(PathRef::Edges {
                 body,
@@ -822,7 +850,9 @@ impl CurvePath {
                 },
                 *reversed,
             ),
-            Self::Path(_) => return Err("the path runs along no sketch's curves".to_owned()),
+            Self::Path(_) | Self::Joined(_) => {
+                return Err("the path runs along no sketch's curves".to_owned());
+            }
         };
         // As `SketchCurves::curves` takes them.
         let pieces = match sketch.def {
@@ -946,11 +976,11 @@ pub(crate) fn check_path_links<'a>(
     links: &std::collections::BTreeMap<FeatureUid, crate::links::OccurrenceLink>,
     paths: impl IntoIterator<Item = &'a CurvePath>,
 ) -> Result<(), String> {
-    let used: BTreeSet<FeatureUid> = paths
-        .into_iter()
-        .filter_map(CurvePath::linkable_feature)
-        .collect();
-    if links.keys().any(|feature| !used.contains(feature)) {
+    let paths: Vec<&CurvePath> = paths.into_iter().collect();
+    if links
+        .keys()
+        .any(|feature| !paths.iter().any(|path| path.links_feature(*feature)))
+    {
         return Err(
             "the feature links a sketch or curve of another component that none of its paths \
              runs along"
@@ -1190,6 +1220,22 @@ pub fn take_fillet_arcs(
             HeldPath::Curves(CurvePath::Spatial(path))
             | HeldPath::Curves(CurvePath::Path(PathRef::Spatial(path)))
             | HeldPath::Ref(PathRef::Spatial(path)) => path,
+            HeldPath::Curves(CurvePath::Joined(path)) if !path.chain => {
+                let pick = |curve: &EntityUid| CompositePick::SketchCurve {
+                    sketch,
+                    curve: *curve,
+                };
+                for ([a, b], arc) in rounded {
+                    if path.joined.contains(&pick(a))
+                        && path.joined.contains(&pick(b))
+                        && !path.joined.contains(&pick(arc))
+                    {
+                        path.joined.push(pick(arc));
+                        changed = true;
+                    }
+                }
+                return Ok(());
+            }
             _ => return Ok(()),
         };
         if path.sketch == sketch && !path.chain {
@@ -1926,22 +1972,28 @@ pub(crate) fn equation_sources<K: Kernel>(
             PathRef::SketchCurve { sketch, .. }
             | PathRef::SketchCurves { sketch, .. }
             | PathRef::Spatial(SpatialPath { sketch, .. }),
-        ) => {
-            let projections = match ctx.env.feature(*sketch).map(|entry| &entry.def) {
-                Some(FeatureDef::Sketch(def)) => &def.projections,
-                Some(FeatureDef::SpatialSketch(def)) => &def.planar.projections,
-                _ => return none(),
-            };
-            if !projections.iter().any(|p| p.source.curve().is_some()) {
-                return none();
-            }
-            pieces
-                .iter()
-                .map(|piece| projected_source(ctx, projections, &piece.name))
-                .collect()
-        }
+        ) => pieces
+            .iter()
+            .map(|piece| projected_equation(ctx, *sketch, &piece.name))
+            .collect(),
+        CurvePath::Joined(path) => path.equations(ctx, pieces),
         _ => none(),
     }
+}
+
+/// The 3D Equation Curve the curve `name` (`c3`) of the planar or 3D sketch
+/// `sketch` is projected from ([`projected_source`]).
+pub(crate) fn projected_equation<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    sketch: FeatureUid,
+    name: &str,
+) -> Option<EquationSource> {
+    let projections = match ctx.env.feature(sketch).map(|entry| &entry.def)? {
+        FeatureDef::Sketch(def) => &def.projections,
+        FeatureDef::SpatialSketch(def) => &def.planar.projections,
+        _ => return None,
+    };
+    projected_source(ctx, projections, name)
 }
 
 /// A path along a 3D Equation Curve that crosses or touches itself

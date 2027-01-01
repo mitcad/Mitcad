@@ -98,12 +98,12 @@ public:
   // Dimensions and constraints are separate rows (GitHub #388), so that a
   // window can take only the one or the other.
   static SelectionScope sketch();
-  // Project's source rows: visible edges cross, occluded edges empty, faces
-  // and vertices square, other sketches' curves and points cross
+  // Project's source rows: visible edges cross, occluded edges empty, faces,
+  // vertices and bodies (a body's outline, mitcad#8213) square, other sketches' curves and points cross
   // (mitcad#904).
   static SelectionScope project();
-  // Intersect's (mitcad#1031): as Project's without vertices, with bodies
-  // square (a body is cut whole), other sketches' curves and points cross.
+  // Intersect's (mitcad#1031): as Project's without vertices (a body is
+  // cut whole), other sketches' curves and points cross.
   static SelectionScope intersect();
 
   const QString& name() const { return m_name; }

@@ -57,7 +57,7 @@
 namespace {
 
 using test::kPi;
-using Clock = std::chrono::steady_clock;
+using Clock = mitcad::test_time::WorkClock;
 
 // The break is asked for this long after the build reaches the stretch
 // (seconds): inside the first corner's pivot try, inside the coding of the

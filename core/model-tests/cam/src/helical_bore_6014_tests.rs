@@ -11,6 +11,10 @@ use mitcad_model::kernel::Curve3;
 
 use super::*;
 
+// Split output by tool, on this plate (mitcad#8006).
+#[path = "tool_split_8006_tests.rs"]
+mod tool_split_8006_tests;
+
 const BLIND: [f64; 2] = [15.0, 15.0];
 const THROUGH: [f64; 2] = [60.0, 15.0];
 const WIDE: [f64; 2] = [40.0, 40.0];

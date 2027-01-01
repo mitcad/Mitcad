@@ -22,7 +22,7 @@ writes a color literal (see [The checks](checks.md#5-the-checks)).
    curves keep their dashes and use `SketchFixed` or the active custom
    constrained-curve style.
    A user's own color overrides two of these defaults (mitcad#4680):
-   Preferences › Display › Plane color fills origin and construction
+   Preferences › 3D View › Plane color fills origin and construction
    planes (their outline drawn from it, a middle lightness of its hue that
    reads on light and dark backgrounds), and Preferences › Sketch ›
    Construction curve color draws free construction curves, their

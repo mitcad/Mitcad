@@ -58,7 +58,7 @@ fn a_symbol_is_turned_placed_and_ready_again_until_enter() {
     assert_eq!(r.prompt.unwrap().ask, Ask::Point);
 
     // The pointer shows it before the click, with its tag's default.
-    let shown = cl.preview(&d, &SpaceId::Model, [5.0, 5.0], None);
+    let shown = cl.preview_at(&d, &SpaceId::Model, [5.0, 5.0], None);
     assert_eq!((shown.added.len(), d.model.len()), (1, 0));
 
     // Turned by the option, placed at typed coordinates, its tag asked.

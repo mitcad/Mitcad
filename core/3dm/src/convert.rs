@@ -7,7 +7,8 @@
 //!   parameters (lines by length, arcs by angle, NURBS as they are). A
 //!   trim's direction is relative to the face's normal (as the neutral
 //!   model has it), the trim curves are left to OCCT. Singular trims (at
-//!   the poles of a surface) have no edge and are left out of their loops.
+//!   the poles of a surface) have no edge and are left out of their loops;
+//!   a pole between the two sides of a seam is a point loop of its face.
 //! - Surfaces: NURBS (clamped), planes, surfaces of revolution (a curve
 //!   turned about an axis), sum surfaces (as the exact B-spline).
 //! - An extrusion is built as its B-rep would be: a side face per
@@ -365,6 +366,91 @@ fn covers_its_surface(b: &Brep, f: &geom::BrepFace) -> bool {
     trims > 0
 }
 
+/// The poles that a face runs to between the two sides of its seam (a
+/// cone's apex, a dome's top): the vertex of each singular trim between two
+/// trims of one edge, out and back. With the singular trim left out, that
+/// seam bounds nothing in its loop and is left out too ([`tidy_loop`]); the
+/// face keeps the pole as a point loop, and the builder makes its seam and
+/// its degenerated edge from it, as for a cone's apex of the other formats.
+fn seam_poles(b: &Brep, f: &geom::BrepFace) -> Vec<usize> {
+    let mut poles = Vec::new();
+    for &li in &f.loops {
+        let Some(lp) = usize::try_from(li).ok().and_then(|i| b.loops.get(i)) else {
+            continue;
+        };
+        // The trims along edges, each with whether a pole lies before it.
+        let mut along: Vec<(&geom::BrepTrim, bool)> = Vec::with_capacity(lp.trims.len());
+        let mut pole = false;
+        for &ti in &lp.trims {
+            let Some(trim) = usize::try_from(ti).ok().and_then(|i| b.trims.get(i)) else {
+                continue;
+            };
+            if trim.kind == TrimType::Singular {
+                pole = true;
+            } else {
+                along.push((trim, pole));
+                pole = false;
+            }
+        }
+        if pole && let Some(first) = along.first_mut() {
+            first.1 = true;
+        }
+        for k in 0..along.len() {
+            let (after, pole) = along[k];
+            let before = along[(k + along.len() - 1) % along.len()].0;
+            if pole
+                && before.edge == after.edge
+                && before.reversed_3d != after.reversed_3d
+                && let Some(edge) = usize::try_from(before.edge)
+                    .ok()
+                    .and_then(|e| b.edges.get(e))
+                && let Ok(v) = usize::try_from(edge.vertices[usize::from(!before.reversed_3d)])
+                && v < b.vertices.len()
+            {
+                poles.push(v);
+            }
+        }
+    }
+    poles.sort_unstable();
+    poles.dedup();
+    poles
+}
+
+/// The surface of a face that runs to a pole ([`seam_poles`]), and whether
+/// its normal is against the file's: as [`surface`] makes it, but an arc
+/// turned about the axis as its exact B-spline ([`whole_surface`]): the
+/// arc's whole circle meets the axis a second time and covers the surface
+/// twice. A B-spline that closes on itself says so, for the seam that the
+/// builder puts in.
+fn surface_to_pole(srf: &Surface, s: f64) -> Result<(brep::Surface, bool), String> {
+    let (mut neutral, flip) = match srf {
+        Surface::Revolution { curve, .. } if matches!(**curve, Curve::Arc { .. }) => {
+            whole_surface(srf, s)?
+        }
+        _ => surface(srf, s)?,
+    };
+    if let brep::Surface::BSpline(n) = &mut neutral {
+        let [u, v] = closed_ways(n);
+        n.u_closed = u;
+        n.v_closed = v;
+    }
+    Ok((neutral, flip))
+}
+
+/// Whether a clamped B-spline surface closes on itself in u and in v: its
+/// first and last poles, and their weights, the same.
+fn closed_ways(n: &brep::BSplineSurface) -> [bool; 2] {
+    let same = |a: usize, z: usize| {
+        let weight = |i: usize| n.weights.as_ref().map_or(1.0, |w| w[i]);
+        distance(n.poles[a], n.poles[z]) <= 1e-7
+            && (weight(a) - weight(z)).abs() <= 1e-9 * weight(a).abs()
+    };
+    [
+        (0..n.nv).all(|j| same(j, (n.nu - 1) * n.nv + j)),
+        (0..n.nu).all(|i| same(i * n.nv, i * n.nv + n.nv - 1)),
+    ]
+}
+
 fn finite_tolerance(t: f64, s: f64) -> f64 {
     if t.is_finite() && t > 0.0 && t < 1e10 {
         t * s
@@ -481,7 +567,21 @@ pub fn brep_body(b: &Brep, s: f64) -> Converted {
             }
             continue;
         }
+        // A face that runs to a pole has a surface of its own.
+        let poles = seam_poles(b, f);
         let (surface, flip) = match si {
+            Some(si) if !poles.is_empty() => {
+                let made = match &b.surfaces[si] {
+                    Some(srf) => surface_to_pole(srf, s),
+                    None => Err("no surface".to_owned()),
+                };
+                let (neutral, flip) = made.unwrap_or_else(|why| {
+                    out.issues.push(format!("face {fi}: {why}"));
+                    (brep::Surface::Unknown(why), false)
+                });
+                body.surfaces.push(neutral);
+                (body.surfaces.len() - 1, flip)
+            }
             Some(si) => match surfaces[si] {
                 Some(done) => done,
                 None => {
@@ -563,7 +663,7 @@ pub fn brep_body(b: &Brep, s: f64) -> Converted {
             reversed: face_rev ^ flip,
             double_sided: false,
             loops,
-            point_loops: Vec::new(),
+            point_loops: poles,
         });
         faces.push(body.faces.len() - 1);
     }

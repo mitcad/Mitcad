@@ -28,7 +28,7 @@
     "notes": ["calculated without breaking: Body1. No strain at break is given",
               "the speed of straining, which makes most materials stronger, is left out: Body1"]}}},
   {"expect": {"query": {"query": "simulation_mesh_estimate", "study": "DropTest1"},
-    "result": {"study": "DropTest1", "fits": true, "solve": {}}}},
+    "result": {"study": "DropTest1", "fits": true, "solve": {"automatic": true}}}},
   {"cmd": "solve_simulation_study", "name": "DropTest1"},
   {"expect": {"query": {"query": "simulation_results", "study": "DropTest1"}, "tolerance": 0.001,
     "result": {"solved": true, "current": true, "analysis": "drop", "solver": {"method": "explicit"},

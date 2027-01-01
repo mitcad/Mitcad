@@ -63,6 +63,14 @@ public:
 
   // The arc length of the wire's point nearest to `near`.
   double nearest(const gp_Pnt& near) const;
+  // (mitcad#8169) The same in its steps, for many points: a point at an arc
+  // length is measured along the whole of its edge, tenths of a millisecond on a
+  // helix of many turns, and `nearest` takes hundreds of them. Points evenly
+  // along the wire, once for all; between which arc lengths the nearest lies, by
+  // these; and where it lies between them.
+  std::vector<gp_Pnt> samples() const;
+  std::pair<double, double> around_nearest(const gp_Pnt& near, const std::vector<gp_Pnt>& samples) const;
+  double nearest_between(const gp_Pnt& near, const std::pair<double, double>& ends) const;
 
   // The arc lengths where the wire crosses the plane, in order along it
   // (mitcad#469). An end of an open wire within `tolerance` of the plane
@@ -171,7 +179,9 @@ inline constexpr const char* kNotSwept = "the profile could not be swept along t
 // last of them however far off it is, and says the pipe is done. `place`
 // (mitcad#7887): the vertex of the spine the section lies at, wherever its
 // plane is; none: where the spine crosses the section's plane nearest to it,
-// as OCCT finds it.
+// as OCCT finds it. `discrete` (mitcad#8094), of `CorrectedFrenet`: the frame
+// carried from point to point along the spine instead (OCCT's discrete
+// trihedron), which needs no normal of the spine (`normal_turns_over`).
 struct PipeMode {
   enum class Kind { CorrectedFrenet, Binormal, Fixed, Support, Auxiliary, Frenet, ClosedCircularFrenet, Carried };
   Kind kind = Kind::CorrectedFrenet;
@@ -184,6 +194,7 @@ struct PipeMode {
   bool check_fit = false;
   double fit_within = 0.0;
   TopoDS_Vertex place;
+  bool discrete = false;
 };
 
 // (mitcad#7887) What a helix with more turns than its sides can follow is
@@ -290,6 +301,20 @@ PipeMode perpendicular_mode(const Spine& spine, const Path& path);
 // vanishes) is turned from the frame just beside it, so the corrected
 // Frenet frame jumps and the swept surfaces cannot be approximated.
 bool frenet_undefined(const Spine& spine);
+
+// (mitcad#8094) Whether an open, smooth spine in no plane has a curve (not a
+// line or a circle) that bends the other way at a place where it hardly bends
+// at all, or whose bend jumps (at a fit point with a tangent of its own), so
+// fast that its normal turns by a quarter turn or more within a tenth of the
+// curve. OCCT makes the corrected Frenet frame by a law of the angle
+// through stations that far apart, which knows nothing of a turn between two:
+// the frame ripples there or stays turned, and the swept surface is cut into
+// spans of some 0.001 mm, or is wrong although it checks valid. A section that
+// is a circle about the spine sweeps the same solid in any frame and is swept
+// with `PipeMode::discrete` there. One that is not round keeps its frame: the
+// law's steps turn it by some 0.01 rad along such a path against frames
+// carried without twisting, and saved designs hold it so.
+bool normal_turns_over(const Spine& spine);
 
 // (mitcad#3489) The mode that keeps a section at its angle to an open,
 // smooth spine in no plane whose Frenet frame is not defined somewhere

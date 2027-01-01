@@ -45,6 +45,7 @@ fn deviating_roundings(
         FilletSet {
             edges: std::slice::from_ref(edge),
             faces: &[],
+            topology: Default::default(),
             size: FilletSize::Constant { radius: 2.0 },
             tangent_chain: true,
             curvature: false,
@@ -426,6 +427,7 @@ fn carried_rounding(second: f64) -> (DesignReport, Document<MockKernel>, f64) {
         FilletSet {
             edges: std::slice::from_ref(edge),
             faces: &[],
+            topology: Default::default(),
             size: FilletSize::Constant { radius: 2.0 },
             tangent_chain: true,
             curvature: false,

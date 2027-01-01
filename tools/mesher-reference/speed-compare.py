@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""The analysis mesher's speed against Netgen's (mitcad#1335 section 15,
+"""The analysis mesher's speed against the reference mesher's (mitcad#1335 section 15,
 criterion 3, and section 16; mitcad#5180): the same bodies meshed at the
 same element size by both, one after the other on one machine, and the
-ratio of MitCad's time to Netgen's printed against the 1.5 limit. Run on
+ratio of MitCad's time to the other's printed against the 1.5 limit. Run on
 request only (on the reference machine), never in every check.
 
-Netgen is a development tool here only (LGPL-2.1, never linked into MitCad,
+The reference mesher is a development tool here only (LGPL-2.1, never linked into MitCad,
 never packaged; section 3): its Python package is run as a program, from a
 virtual environment of its own, as for netgen-reference.py.
 
@@ -14,7 +14,7 @@ virtual environment of its own, as for netgen-reference.py.
 
 The list is netgen-reference.py's (a name, the STEP file relative to the
 list, the element size in mm, and the body's name in a STEP with several).
-Each body is meshed by Netgen (its GenerateMesh, timed in this process) and
+Each body is meshed by the reference mesher (its GenerateMesh, timed in this process) and
 by MitCad's analysis mesher through the command line (the
 simulation_mesh_body query; its `seconds`: the body's surface from the
 kernel and its volume mesh, the command line's start and the STEP import
@@ -98,13 +98,14 @@ def main(argv):
             ours_total += ours
             theirs_total += theirs
             ratio = ours / theirs if theirs > 0 else float("inf")
-            print(f"{name} at {size} mm: MitCad {ours:.3f} s, Netgen {theirs:.3f} s, ratio {ratio:.2f}")
+            print(f"{name} at {size} mm: MitCad {ours:.3f} s, the reference mesher {theirs:.3f} s, "
+                  f"ratio {ratio:.2f}")
     if theirs_total <= 0:
         print("no bodies meshed")
         return 2
     ratio = ours_total / theirs_total
     verdict = "within" if ratio <= LIMIT else "over"
-    print(f"total: MitCad {ours_total:.3f} s, Netgen {theirs_total:.3f} s, "
+    print(f"total: MitCad {ours_total:.3f} s, the reference mesher {theirs_total:.3f} s, "
           f"ratio {ratio:.2f}, {verdict} the {LIMIT} limit")
     return 0 if ratio <= LIMIT else 1
 

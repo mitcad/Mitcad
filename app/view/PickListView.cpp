@@ -109,6 +109,7 @@ std::vector<OcctViewer::PickListEntry> OcctViewer::pickListAt(const QPointF& pos
       continue;
     }
     item->at = pickedPoint(owner);
+    *item = wholeItem(*item); // held with Alt: bodies or components (mitcad#8142)
     const auto found = depths.find(owner.get());
     const double depth = found != depths.end() ? found->second : 0.0;
     // Each item once, where it is nearest (a selected item's highlight

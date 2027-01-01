@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "cut_surface_8126.json's design opened again: the same opening on the same body and face; both walls again after an edit, and Undo."},
+  {"expect": {"body": "F2.b0", "area": 18441.751630193812, "tolerance": 1e-06, "faces": 1, "edges": 7, "has_face": "F2:side(c1)"}},
+  {"expect": {"body": "F2.b0", "bbox": {"min": [-30, -30, -50], "max": [30, 30, 50]}, "tolerance": 1e-05}},
+  {"cmd": "edit_feature", "uid": "F4", "def": {"type": "extrude", "profiles": [{"sketch": "F3", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "symmetric", "distance": 154, "full_length": true}, "operation": "cut", "participants": ["F2.b0"]}},
+  {"expect": {"body": "F2.b0", "area": 18033.947338848866, "tolerance": 1e-06, "faces": 1, "edges": 11, "has_face": "F2:side(c1)"}},
+  {"cmd": "undo"},
+  {"expect": {"body": "F2.b0", "area": 18441.751630193812, "tolerance": 1e-06, "faces": 1, "edges": 7, "has_face": "F2:side(c1)"}}
+]

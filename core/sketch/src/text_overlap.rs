@@ -18,15 +18,19 @@
 //!    another, the ends of stretches where they lie on each other. Pieces
 //!    of one contour that share an end (neighbours, or the pieces on either
 //!    side of one of no length) meet there as the contour runs, which is
-//!    no contact.
+//!    no contact. Where they cross again beyond that end, however near it
+//!    (a corner whose curves double back, mitcad#8065), is one, found from
+//!    the end itself ([`crossings_past_shared_ends`]).
 //! 2. Without any such contact the contours are the font's own, each kept
 //!    as it is, unless the area is ink on both sides of it or on neither (a
 //!    contour inside another drawn the same way round).
 //! 3. Otherwise the pieces are cut at the contacts, exactly (de Casteljau),
 //!    and cut points within ten tolerances are one vertex. Cut pieces
-//!    between the same vertices that lie on each other are one. A cut
-//!    piece stays when the area is ink on one side of it and not on the
-//!    other: the winding numbers of two points just beside its middle,
+//!    between the same vertices that lie on each other are one, and two with
+//!    only a speck between them ([`SPECK`]: the loop from a corner to the
+//!    crossing beside it) and the same on both sides of the pair go. Another
+//!    cut piece stays when the area is ink on one
+//!    side of it and not on the other: the winding numbers of two points just beside its middle,
 //!    summed exactly over the glyph's pieces (a piece whose control points
 //!    the point lies outside of sweeps the angle of its chord, others are
 //!    halved until they do).
@@ -34,7 +38,8 @@
 //!    vertex a loop goes on along the contour it came on where that is
 //!    kept, else along the piece that turns most to the left. Pieces of
 //!    one font piece that follow each other are one again; a loop runs the
-//!    way the font's contours ran.
+//!    way the font's contours ran. A cut loop round no more than a speck is
+//!    left out.
 //! 5. A loop that is a contour of the font, whole, keeps that contour as it
 //!    was: its id, its pieces, its start. Another loop is named after the
 //!    first contour it has pieces of, the largest such loop first; the
@@ -84,6 +89,14 @@ struct Step {
     to: usize,
 }
 
+/// A speck: less area than this times the square of the glyph's size. The
+/// points of a font lie on a grid of 1,000 to 2,048 units to the em, on which
+/// the smallest triangle has half a square unit, 1e-7 em² and more; what
+/// crossing curves close in less is how their points were rounded, and
+/// nothing that was drawn (mitcad#8065: the loop between a corner and the
+/// crossing beside it).
+const SPECK: f64 = 5e-8;
+
 /// The glyph's contours with its strokes merged; None when they stay as
 /// the font gives them. `count` is the number of the glyph's contours (the
 /// dropped ones included), from which new contours are numbered.
@@ -112,6 +125,11 @@ pub(crate) fn merge(contours: &[PlacedContour], count: u32) -> Option<Vec<Placed
     }
     let tol = (1e-8 * size).max(1e-12);
     let near = 10.0 * tol;
+    let largest = [lo[0], lo[1], hi[0], hi[1]]
+        .iter()
+        .fold(0.0_f64, |m, x| m.max(x.abs()));
+    let rounding = (1e-12 * size).max(8.0 * f64::EPSILON * largest);
+    let speck = SPECK * size * size;
     let curves: Vec<Curve2> = pieces
         .iter()
         .map(|p| piece(&p.ctrl))
@@ -126,9 +144,16 @@ pub(crate) fn merge(contours: &[PlacedContour], count: u32) -> Option<Vec<Placed
             if !boxes_meet(boxes[a], boxes[b], near) {
                 continue;
             }
-            let shared = shared_ends(&pieces, a, b, near);
+            let mut known = shared_ends(&pieces, a, b, near);
+            for (ta, tb) in crossings_past_shared_ends(&pieces[a], &pieces[b], near, tol, rounding)
+            {
+                contact = true;
+                cuts[a].push(ta);
+                cuts[b].push(tb);
+                known.push(point_at(&pieces[a].ctrl, ta));
+            }
             for hit in intersections(&curves[a], &curves[b], tol) {
-                if shared.iter().any(|s| dist(*s, hit.point) <= near) {
+                if known.iter().any(|s| dist(*s, hit.point) <= near) {
                     continue;
                 }
                 contact = true;
@@ -238,9 +263,40 @@ pub(crate) fn merge(contours: &[PlacedContour], count: u32) -> Option<Vec<Placed
             reps.push(i);
         }
     }
+    // Two with only a speck between them, and ink on both sides of the pair or
+    // on neither, bound nothing. Each side is seen from the piece on it, by the
+    // same small step as everywhere: a wider one may cross the letter's own
+    // edge, which runs close by in a crotch.
+    let mut idle = vec![false; pieces_cut.len()];
+    for list in groups.values() {
+        for (n, &a) in list.iter().enumerate() {
+            for &b in &list[n + 1..] {
+                let (one, two) = (&pieces_cut[a], &pieces_cut[b]);
+                if idle[a] || idle[b] || one.v0 == one.v1 {
+                    continue;
+                }
+                let area = area_between(one, two, &pieces);
+                if area.abs() >= speck {
+                    continue;
+                }
+                let ink_beyond = |cut: &Cut, speck_on_left: bool| {
+                    let (left, right) = probe(&pieces[cut.piece].ctrl, cut.t0, cut.t1);
+                    (if speck_on_left { right } else { left }) != 0
+                };
+                let back = two.v0 == one.v1;
+                if ink_beyond(one, area > 0.0) == ink_beyond(two, (area > 0.0) == back) {
+                    idle[a] = true;
+                    idle[b] = true;
+                }
+            }
+        }
+    }
     // The cut pieces on the ink's boundary, ink on their left.
     let mut steps: Vec<Step> = Vec::new();
     for &r in &reps {
+        if idle[r] {
+            continue;
+        }
         let cut = pieces_cut[r];
         let sides = probe(&pieces[cut.piece].ctrl, cut.t0, cut.t1);
         if !ink_boundary(sides) {
@@ -283,9 +339,15 @@ pub(crate) fn merge(contours: &[PlacedContour], count: u32) -> Option<Vec<Placed
     };
     let mut out: Vec<PlacedContour> = Vec::new();
     let mut fresh: Vec<(usize, f64, Vec<Step>)> = Vec::new();
+    let mut specks = false;
     for l in loops {
         if let Some(c) = whole(&l) {
             out.push(contours[c].clone());
+            continue;
+        }
+        let area = loop_area(&l, &pieces);
+        if area.abs() < speck {
+            specks = true;
             continue;
         }
         let back = l.iter().filter(|s| !s.forward).count();
@@ -301,10 +363,9 @@ pub(crate) fn merge(contours: &[PlacedContour], count: u32) -> Option<Vec<Placed
             .unwrap_or(0);
         l.rotate_left(first);
         let owner = l.iter().map(|s| pieces[s.piece].contour).min().unwrap_or(0);
-        let area = loop_area(&l, &pieces);
         fresh.push((owner, area.abs(), l));
     }
-    if fresh.is_empty() && out.len() == contours.len() {
+    if fresh.is_empty() && (out.len() == contours.len() || (specks && out.is_empty())) {
         return None;
     }
     fresh.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)));
@@ -393,6 +454,152 @@ fn shared_ends(pieces: &[Piece], a: usize, b: usize, near: f64) -> Vec<P2> {
         .into_iter()
         .filter(|e| ends(pb).iter().any(|f| dist(*e, *f) <= near))
         .collect()
+}
+
+/// Where pieces `a` and `b` of one contour cross again beyond an end they
+/// share (parameters on each): a letter's corner whose curves double back
+/// (the crotch of an h or an r, mitcad#8065) may have them cross a second
+/// time a hair from where they meet. The area between the two points is then
+/// narrower than [`intersections`] tells from the curves touching once, so
+/// it is looked for here from the shared end, whatever its width.
+fn crossings_past_shared_ends(
+    a: &Piece,
+    b: &Piece,
+    near: f64,
+    tol: f64,
+    rounding: f64,
+) -> Vec<(f64, f64)> {
+    let mut found = Vec::new();
+    if a.contour != b.contour {
+        return found;
+    }
+    let leaving = |p: &Piece, back: bool| -> Vec<P2> {
+        let mut ctrl = p.ctrl.clone();
+        if back {
+            ctrl.reverse();
+        }
+        ctrl
+    };
+    let along = |t: f64, back: bool| if back { 1.0 - t } else { t };
+    for a_back in [false, true] {
+        let from_a = leaving(a, a_back);
+        for b_back in [false, true] {
+            let from_b = leaving(b, b_back);
+            if dist(from_a[0], from_b[0]) > near {
+                continue;
+            }
+            for (u, v) in crossings_from_corner(&from_a, &from_b, near, rounding) {
+                let (ta, tb) = (along(u, a_back), along(v, b_back));
+                if dist(point_at(&a.ctrl, ta), point_at(&b.ctrl, tb)) <= tol {
+                    found.push((ta, tb));
+                }
+            }
+        }
+    }
+    found
+}
+
+/// Where two Bézier pieces that leave one point cross again farther than
+/// `near` from it, while both get away from it. At one distance from the
+/// corner the points of the two lie on two directions; where the order of
+/// these changes, the pieces cross. The directions come from the pieces with
+/// their common point divided out ([`directions`]), so they are exact however
+/// near the corner they are; pieces less than `rounding` apart are on each
+/// other there and tell no order.
+fn crossings_from_corner(a: &[P2], b: &[P2], near: f64, rounding: f64) -> Vec<(f64, f64)> {
+    let (a, b) = (directions(a), directions(b));
+    if directions_apart(&a, &b) {
+        return Vec::new();
+    }
+    let away = |d: &[P2], t: f64| t * norm(point_at(d, t));
+    // Parameters by steps of the square root of two, from `near` on to where
+    // the piece turns back to the corner, each with its distance from it.
+    let steps = |d: &[P2]| -> Vec<(f64, f64)> {
+        let mut steps: Vec<(f64, f64)> = (0..200)
+            .map(|k| 0.5_f64.powf(f64::from(k) / 2.0))
+            .map(|t| (t, away(d, t)))
+            .take_while(|&(_, r)| r > near)
+            .collect();
+        steps.reverse();
+        let rising = steps.windows(2).take_while(|w| w[1].1 > w[0].1).count();
+        steps.truncate(rising + 1);
+        steps
+    };
+    let (on_a, on_b) = (steps(&a), steps(&b));
+    // The parameter on `b` at the distance `r` from the corner.
+    let at = |r: f64| -> Option<f64> {
+        let i = on_b.iter().position(|&(_, far)| far >= r)?;
+        let (mut lo, mut hi) = (if i == 0 { 0.0 } else { on_b[i - 1].0 }, on_b[i].0);
+        for _ in 0..60 {
+            let mid = 0.5 * (lo + hi);
+            if away(&b, mid) < r {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        Some(0.5 * (lo + hi))
+    };
+    // How far `b` lies to the left of `a`'s direction at `u`, as far from
+    // the corner; None where it is not on that side of the corner.
+    let beside = |u: f64| -> Option<f64> {
+        let v = at(away(&a, u))?;
+        let (da, db) = (point_at(&a, u), point_at(&b, v));
+        (dot(da, db) > 0.0).then(|| v * cross(unit(da), db))
+    };
+    let mut found = Vec::new();
+    let mut last: Option<(f64, bool)> = None;
+    for &(u, _) in &on_a {
+        let Some(offset) = beside(u) else {
+            last = None;
+            continue;
+        };
+        if offset.abs() <= rounding {
+            continue;
+        }
+        let left = offset > 0.0;
+        if let Some((before, was_left)) = last
+            && was_left != left
+        {
+            let (mut lo, mut hi) = (before, u);
+            for _ in 0..60 {
+                let mid = 0.5 * (lo + hi);
+                if beside(mid).is_some_and(|o| (o > 0.0) == was_left) {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            let u = 0.5 * (lo + hi);
+            if let Some(v) = at(away(&a, u)) {
+                found.push((u, v));
+            }
+        }
+        last = Some((u, left));
+    }
+    found
+}
+
+/// The control points of `D` with `B(t) = B(0) + t D(t)`: the direction from
+/// the piece's start to each of its points, one degree lower than the piece.
+fn directions(ctrl: &[P2]) -> Vec<P2> {
+    let degree = (ctrl.len() - 1) as f64;
+    ctrl[1..]
+        .iter()
+        .enumerate()
+        .map(|(j, p)| scale(sub(*p, ctrl[0]), degree / (j + 1) as f64))
+        .collect()
+}
+
+/// Whether a line through the origin has all of `a` on one side and all of
+/// `b` on the other: the pieces with these [`directions`] then meet nowhere
+/// but at their start.
+fn directions_apart(a: &[P2], b: &[P2]) -> bool {
+    a.iter().chain(b).filter(|d| norm(**d) > 0.0).any(|d| {
+        [perp(*d), scale(perp(*d), -1.0)]
+            .iter()
+            .any(|n| a.iter().all(|p| dot(*n, *p) >= 0.0) && b.iter().all(|p| dot(*n, *p) <= 0.0))
+    })
 }
 
 /// The loops of the steps (indices), each closed. None when a loop does
@@ -550,10 +757,39 @@ fn loop_area(l: &[Step], pieces: &[Piece]) -> f64 {
         points.extend(along);
     }
     let n = points.len();
+    // From a point of the loop: a small one far from the origin keeps its
+    // digits.
     (0..n)
-        .map(|i| cross(points[i], points[(i + 1) % n]))
+        .map(|i| {
+            cross(
+                sub(points[i], points[0]),
+                sub(points[(i + 1) % n], points[0]),
+            )
+        })
         .sum::<f64>()
         / 2.0
+}
+
+/// The area between two cut pieces that run between the same two vertices,
+/// positive where it lies on the left of `a`.
+fn area_between(a: &Cut, b: &Cut, pieces: &[Piece]) -> f64 {
+    let there = Step {
+        piece: a.piece,
+        t0: a.t0,
+        t1: a.t1,
+        forward: true,
+        from: a.v0,
+        to: a.v1,
+    };
+    let back = Step {
+        piece: b.piece,
+        t0: b.t0,
+        t1: b.t1,
+        forward: b.v0 == a.v1,
+        from: a.v1,
+        to: a.v0,
+    };
+    loop_area(&[there, back], pieces)
 }
 
 /// How many times the pieces (closed contours together) wind round `p`,

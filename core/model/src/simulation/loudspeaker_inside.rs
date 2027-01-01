@@ -11,7 +11,7 @@ use std::io;
 
 use mitcad_acoustics::{
     Absorber, Cavity, CavityChannel, CavityDriver, CavityInput, CavityRadiator, Complex, Control,
-    Mouth, PortEnd, Walls,
+    Mouth, Opening, PortEnd, Walls,
 };
 use mitcad_vec3::{self as v3, Vec3};
 use serde::{Deserialize, Serialize};
@@ -91,7 +91,8 @@ pub struct StandingRow {
 pub struct OpenRow {
     /// Hz.
     pub frequency: f64,
-    /// The port whose air moves the most.
+    /// The port whose air has the largest part in it, one between two chambers
+    /// too.
     pub port: String,
     /// Whether it is a tuning of the box.
     pub tuning: bool,
@@ -414,6 +415,13 @@ pub fn solve_inside(input: InsideInput<'_>, control: &Control) -> Result<InsideR
             .and_then(|port| values.ports.get(*port))
             .map_or_else(String::new, |port| port.name.clone())
     };
+    let between = |chambers: [u32; 2]| {
+        let own = chambers.map(|chamber| AirSide::Chamber(chamber as usize));
+        let mut ports = geometry.air.ports.iter().zip(&values.ports);
+        ports
+            .find(|(port, _)| own == [port.from, port.to] || own == [port.to, port.from])
+            .map_or_else(String::new, |(_, port)| port.name.clone())
+    };
     let strongest_of = |shares: &[f64]| {
         let shares = shares.iter().map(|share| share.abs()).enumerate();
         shares.max_by(|a, b| a.1.total_cmp(&b.1))
@@ -442,16 +450,14 @@ pub fn solve_inside(input: InsideInput<'_>, control: &Control) -> Result<InsideR
     let open = cavity
         .open_modes()
         .iter()
-        .filter(|mode| mode.frequency <= values.air_and_walls.highest && !mode.mouths.is_empty())
+        .filter(|mode| mode.frequency <= values.air_and_walls.highest)
         .take(LISTED)
         .map(|mode| OpenRow {
             frequency: mode.frequency,
-            port: mode
-                .mouths
-                .iter()
-                .enumerate()
-                .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()))
-                .map_or_else(String::new, |(mouth, _)| port_name(mouth)),
+            port: match mode.through {
+                Opening::Mouth(mouth) => port_name(mouth),
+                Opening::Chambers(chambers) => between(chambers),
+            },
             tuning: mode.tuning,
         })
         .collect();

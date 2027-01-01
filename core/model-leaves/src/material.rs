@@ -1246,7 +1246,9 @@ pub fn give_class_appearance(
 /// material's, steel.
 pub use analysis::DEFAULT_MATERIAL;
 
-/// The built-in materials' appearances and filament types, by id.
+/// The built-in materials' default appearances and filament types, by id.
+/// One that looks like a metal of the library offers that metal's other
+/// finishes too (mitcad#8222, `appearance::other_finishes`).
 const BUILT_IN_LOOKS: &[(&str, Option<&str>, Option<&str>)] = &[
     ("steel", Some("steel_satin"), None),
     ("stainless_steel", Some("steel_polished"), None),
@@ -1350,7 +1352,9 @@ pub fn built_in() -> &'static [Material] {
                     slicer: BTreeMap::new(),
                     variants: Vec::new(),
                     user_presets: Default::default(),
-                    appearances: Vec::new(),
+                    appearances: appearance
+                        .map(crate::appearance::other_finishes)
+                        .unwrap_or_default(),
                     based_on: None,
                     // The others' classes follow from their ids and print
                     // settings ([`material_class`]).

@@ -27,6 +27,7 @@ pub(super) const COMMANDS: &[&str] = &[
     "merge_undo",
     "set_feature_visible",
     "set_datum_display_size",
+    "set_datum_display_offset",
     "set_datum_screen_size",
     "acknowledge_warnings",
     "add_named_view",
@@ -658,13 +659,23 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "set_feature_visible", "uid": "F1", "visible": false}]
         }),
         "set_datum_display_size" => json!({
-            "description": "How large a construction plane (its square's side) or axis (its line) is drawn; only the drawing changes.",
+            "description": "How large a construction plane (its square's side, or its width and height) or axis (its line) is drawn; only the drawing changes.",
             "properties": {
                 "uid": feature_uid("The construction plane or axis"),
-                "size": {"type": ["number", "null"], "exclusiveMinimum": 0, "description": "mm; null or left out: the default size"}
+                "size": {"type": ["number", "array", "null"], "exclusiveMinimum": 0, "items": {"type": "number", "exclusiveMinimum": 0}, "minItems": 2, "maxItems": 2, "description": "mm; a plane's also [width, height]; null or left out: the default size"},
+                "offset": {"type": ["array", "null"], "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "A plane's drawing moved in the same undo step, as set_datum_display_offset; null: back to where it is fitted; left out: as it is"}
             },
             "required": ["uid"],
-            "examples": [{"cmd": "set_datum_display_size", "uid": "F3", "size": 80}]
+            "examples": [{"cmd": "set_datum_display_size", "uid": "F3", "size": 80}, {"cmd": "set_datum_display_size", "uid": "F3", "size": [220, 30]}]
+        }),
+        "set_datum_display_offset" => json!({
+            "description": "Moves a construction plane's drawing within its plane; only the drawing changes. It keeps the shift when what the plane is made from moves.",
+            "properties": {
+                "uid": feature_uid("The construction plane"),
+                "offset": {"type": ["array", "null"], "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "mm along the plane's x and y axes from where it is fitted; null or left out: back there"}
+            },
+            "required": ["uid"],
+            "examples": [{"cmd": "set_datum_display_offset", "uid": "F3", "offset": [40, -10]}]
         }),
         "set_datum_screen_size" => json!({
             "description": "Draws a construction plane or axis at a size on the screen whatever the zoom (on), or in millimeters again (off); only the drawing changes, its display size is kept.",

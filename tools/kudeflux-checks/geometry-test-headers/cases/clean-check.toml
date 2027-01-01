@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT
+about = "check.hpp may bring a header of MitCad: no core header includes it"
+want = []
+
+[[args]]
+path = "geometry/tests/check.hpp"
+text = '''
+#pragma once
+#include "check_core.hpp"
+#include "mitcad/geometry/shape.hpp"
+'''
+
+[host.files]
+"geometry/tests/check_core.hpp" = '''
+#pragma once
+#include <string>
+'''
+
+"geometry/tests/port/port_test.hpp" = '''
+#pragma once
+#include <TopoDS_Shape.hxx>
+#include "../check_core.hpp"
+'''

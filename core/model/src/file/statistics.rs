@@ -82,6 +82,22 @@ impl DesignStatistics {
             Some(version) => version < since,
         }
     }
+
+    /// Whether every program that had the design is known to be of `since`
+    /// (major, minor) or later: the one that saved it last by its version, and
+    /// those before by the day the design was made, `day` (UTC, when one of
+    /// `since` was out) or later. False where the statistics do not tell, also
+    /// for a build of the development branch, which calls itself 0.48.0.
+    pub(super) fn only_since(&self, since: (u64, u64), day: &str) -> bool {
+        self.created
+            .as_deref()
+            .is_some_and(|created| created >= day)
+            && self
+                .last_saved_with
+                .as_deref()
+                .and_then(version_of)
+                .is_some_and(|version| version != DEVELOPMENT && version >= since)
+    }
 }
 
 /// What builds of the development branch call themselves.

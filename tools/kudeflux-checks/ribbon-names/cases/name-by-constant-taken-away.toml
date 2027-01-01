@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: MIT
+about = "the id is given by a constant, of the same file far above or of another file"
+want = [{ line = 1, message = "The command solid.lost of the default layout has no toolbar label any more that the label test finds. Give its definition a name that tools/command-labels/command-labels.py reads, such as def.name = tr(\"…\"), or add the command to kCommandTexts in app/tests/ribbon_label_fit.cpp." }, { line = 8, message = "The command solid.far of the default layout has no toolbar label any more that the label test finds. Give its definition a name that tools/command-labels/command-labels.py reads, such as def.name = tr(\"…\"), or add the command to kCommandTexts in app/tests/ribbon_label_fit.cpp." }]
+
+[[args]]
+path = "app/commands/Solid.cpp"
+before = '''
+const char* const kLostId = "solid.lost";
+int between() {
+  return 0;
+}
+CommandDef lost() {
+  CommandDef def;
+  def.id = kLostId;
+  def.name = QObject::tr("Lost");
+  return def;
+}
+int after() {
+  return 0;
+}
+CommandDef far() {
+  CommandDef def;
+  def.id = kFarId;
+  def.name = QObject::tr("Far");
+  return def;
+}
+'''
+text = '''
+const char* const kLostId = "solid.lost";
+int between() {
+  return 0;
+}
+CommandDef lost() {
+  CommandDef def;
+  def.id = kLostId;
+  def.name = lostName();
+  return def;
+}
+int after() {
+  return 0;
+}
+CommandDef far() {
+  CommandDef def;
+  def.id = kFarId;
+  def.name = farName();
+  return def;
+}
+'''
+
+[host.files]
+"app/commands/Ids.hpp" = '''
+const char* const kFarId = "solid.far";
+'''
+"app/framework/RibbonLabels.cpp" = '''
+const std::pair<const char*, const char*> kShortLabels[] = {
+};
+const std::pair<const char*, const char*> kEdgeNameLabels[] = {
+};
+const OwnContextLabel kOwnContextLabels[] = {
+};
+'''
+"app/tests/ribbon_label_fit.cpp" = '''
+const CommandText kCommandTexts[] = {
+    // Names made at run time.
+};
+const Text kWholeInEnglish[] = {
+};
+'''
+"app/resources/layout/default.json" = '''
+{"unplaced": ["solid.lost", "solid.far"]}
+'''

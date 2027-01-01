@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <initializer_list>
+#include <utility>
 
 #include <QByteArray>
 #include <QCoreApplication>
@@ -144,6 +145,7 @@ void shippedDefaultTests() {
                              QStringLiteral("SIMULATE_TOPOLOGY"),
                              QStringLiteral("SIMULATE_PRINT_STRENGTH"),
                              QStringLiteral("SIMULATE_AERODYNAMICS"), QStringLiteral("SIMULATE_PROPELLER"),
+                             QStringLiteral("SIMULATE_WIND_TURBINE"), QStringLiteral("SIMULATE_FAN"),
                              QStringLiteral("SIMULATE_PUMP"), QStringLiteral("SIMULATE_AIRFLOW"),
                              QStringLiteral("SIMULATE_LOUDSPEAKER"),
                              QStringLiteral("MAKE_PRINT"), QStringLiteral("MAKE_LASER"), QStringLiteral("MAKE_SAW"),
@@ -343,6 +345,12 @@ void shippedDefaultTests() {
   CHECK(home("assemble.joint") == QStringLiteral("ASSEMBLY/ASSEMBLE"));
   CHECK(home("assemble.explode") == QStringLiteral("ASSEMBLY/ASSEMBLE"));
   CHECK(home("surface.thicken") == QStringLiteral("SURFACE/MODIFY"));
+  // Point Along Path (mitcad#8121): at home in Solid › Construct, again in
+  // both Curves menus.
+  CHECK(home("construct.point_along_path") == QStringLiteral("SOLID/CONSTRUCT"));
+  const QStringList alongPath = layout.placesOf(QStringLiteral("construct.point_along_path"));
+  CHECK(alongPath.contains(QStringLiteral("SURFACE/CURVES")));
+  CHECK(!alongPath.filter(QStringLiteral("SOLID/CREATE/")).isEmpty());
   // Boundary Fill (mitcad#2149): at home in Solid › Create, again in
   // Surface › Modify after Thicken.
   CHECK(home("solid.boundary_fill") == QStringLiteral("SOLID/CREATE"));
@@ -420,6 +428,21 @@ void shippedDefaultTests() {
       groups << group.key;
     }
     CHECK(groups.indexOf(QStringLiteral("SHARE")) == groups.indexOf(QStringLiteral("LIBRARIES")) + 1);
+  }
+  // A static study compares its results (mitcad#8144): the flow studies'
+  // commands in the same groups, rows of their menus, so that the Static tab
+  // keeps fitting a 1024 px window; Aircraft Load beside Propeller Load.
+  for (const auto& [group, id] : {std::pair{"STUDY", "simulate.flow_parameters"}, std::pair{"SOLVE", "simulate.flow_range"},
+                                  std::pair{"SOLVE", "simulate.cancel_range"}, std::pair{"RESULTS", "simulate.keep_result"},
+                                  std::pair{"RESULTS", "simulate.compare_results"}}) {
+    const QString command = QString::fromLatin1(id);
+    CHECK(home(id) == QStringLiteral("SIMULATE_AERODYNAMICS/") + QLatin1String(group));
+    CHECK(idsOf(layout.entries(QStringLiteral("SIMULATE_STATIC/") + QLatin1String(group))).contains(command));
+  }
+  for (const QString& place : layout.placesOf(QStringLiteral("simulate.propeller_load"))) {
+    const QStringList loads = idsOf(layout.entries(place));
+    CHECK(loads.indexOf(QStringLiteral("simulate.aircraft_load")) ==
+          loads.indexOf(QStringLiteral("simulate.propeller_load")) + 1);
   }
   // Manage › Output after Share (mitcad#3336): BUILD's Output group
   // repeated, Bill of Materials its button and Cut List and Welds rows of

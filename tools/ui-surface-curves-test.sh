@@ -52,7 +52,7 @@ for layout in floating docked; do
   ui_expect_log 'Ribbon group SURFACE/CURVES buttons: surface.curve_on_face, solid.blend_curve, solid.intersection_curve, surface.offset_curve' \
     "the Curves group's buttons ($layout)"
   ui_expect_log 'Ribbon menu SURFACE/CURVES: ' "the Curves group's menu ($layout)"
-  ui_expect_log 'Curve Through Points | Curve on Face | Offset Curve | Silhouette Curve]' \
+  ui_expect_log 'Curve Through Points | Point Along Path | Curve on Face | Offset Curve | Silhouette Curve]' \
     "Solid > Create > Curves holds the same curve commands ($layout)"
   cp -f "$UI_LOG" "$work/$layout.log"
 done

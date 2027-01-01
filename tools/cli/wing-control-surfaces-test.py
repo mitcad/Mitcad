@@ -20,8 +20,9 @@ import argparse
 import math
 
 from reported_designs import check
-from wing_parts import (CONTROL, RIBS, SPARS, WHOLE, ask_inside, bodies_of, boxes, check_clean, check_inside, kinds,
-                        overlaps, part, refused, rib, set_value, structure_definition, volumes, wing, wing_definition)
+from wing_parts import (CONTROL, EDGE, RIBS, SKIN, SPARS, WHOLE, ask_inside, bodies_of, boxes, check_clean,
+                        check_inside, kinds, overlaps, part, refused, rib, set_value, structure_definition, volumes,
+                        wing, wing_definition)
 from wing_shapes import Steps, again, check_near, check_sound, run_cases
 
 HINGES = {"count": 2, "width": 12, "leaf": 8, "thickness": 0.6, "pin_diameter": 1, "clearance": 0.15}
@@ -75,66 +76,90 @@ def lowered(shape, line, z, degrees):
 
 
 def surfaces(cli, work):
+    # Where the hinge lines are and how the sides go does not depend on
+    # hinges, stock and skins, which take most of an evaluation's time: a bare
+    # structure tells it, and the whole one, opened in one run only, is
+    # checked to tell the same.
+    s = Steps()
+    s.add(wing_definition(symmetry="both"))
+    s.add(structure_definition(controls=[
+        {k: v for k, v in one.items() if k not in ("hinges", "hinge_material")} for one in (AILERON, FLAP)]))
+    s.query("info", "wing_structure_info", uid="F2")
+    set_value(s, "Neutral", "5 deg")
+    s.query("drooped", "bodies", bbox=True)
+    bare = s.run(cli, work, "bare")
+
+    def main_of(info, control, uid):
+        return next(m for one in info["controls"] if one["id"] == control for m in one["members"] if m["uid"] == uid)
+
+    moving, leaves = {}, []
+    for key, number, panel in (("c1", 1, 2), ("c2", 2, 1)):
+        for mirrored in (False, True):
+            turns, stays = with_leaves(number, panel, mirrored)
+            moving[key, mirrored] = (turns, main_of(bare["info"], key, turns[0]))
+            leaves += stays
+    ratios = {key: main["motion"]["ratio"] for key, (_, main) in moving.items()}
+    check(ratios == {("c1", False): 1.0, ("c1", True): -1.0, ("c2", False): 1.0, ("c2", True): 1.0},
+          f"how the sides go: {ratios}")
+
+    mains = [turns[0] for turns, _ in moving.values()]
+    everything = [uid for turns, _ in moving.values() for uid in turns]
+    frame = [uid for uid in bodies_of(bare["info"]) if uid not in mains] + leaves
+    stock, skins = ([part(kind, 1, panel, piece, mirrored) for panel in (1, 2) for mirrored in (False, True)]
+                    for kind, piece in ((EDGE, 0), (SKIN, 1)))
+    # What a turned surface can come near: not the main spar, and not the ribs
+    # an inch and more beside one.
+    away = {number + half for half in (0, 500000)
+            for number in (*SPARS["s1"], *(RIBS[key] for key in ("root", "p1.3", "p1", "tip")))}
+    beside = [uid for uid in frame if int(uid.split(".b")[1]) not in away]
+    check(len(beside) == len(frame) - 11, f"beside the surfaces: {sorted(beside)}")
+
     s = Steps()
     s.add(wing_definition(symmetry="both"))
     s.add(structure_definition(controls=[AILERON, FLAP], **STOCK))
     s.good("F2")
     s.query("info", "wing_structure_info", uid="F2")
     s.query("bodies", "bodies", volumes=True, bbox=True)
-    first = s.run(cli, work, "surfaces", save="surfaces.mitcad")
-    info, box = first["info"], boxes(first["bodies"])
-    check_clean(info, "an aileron and a flap")
-    known, volume = bodies_of(info), volumes(first["bodies"])
-    check(set(known) == set(volume) - {"F1.b0"}, f"bodies nobody tells of: {set(known) ^ set(volume)}")
-    told = {one["id"]: one for one in info["controls"]}
-    check([len(told[c]["members"]) for c in ("c1", "c2")] == [14, 14], "a surface has two hinges on each half")
-
-    # A rib in front of the aileron ends the gap before the hinge line; one
-    # beside it goes on to the stock.
-    check_near(box[rib("p2.1")]["max"][0], 0.5 * 220 - 1, 0.3, "the rib in front of the aileron")
-    check(box[rib("tip")]["max"][0] > 0.75 * 180 - 30, "the rib beside the aileron is cut")
-
-    moving, still = {}, set(known)
-    for key, number, panel in (("c1", 1, 2), ("c2", 2, 1)):
-        for mirrored in (False, True):
-            turns, stays = with_leaves(number, panel, mirrored)
-            check(set(turns + stays) <= set(known), f"{key}: the bodies of its hinges")
-            main = next(m for m in told[key]["members"] if m["uid"] == turns[0])
-            moving[key, mirrored] = (turns, main)
-            still -= set(turns)
-    ratios = {key: main["motion"]["ratio"] for key, (_, main) in moving.items()}
-    check(ratios == {("c1", False): 1.0, ("c1", True): -1.0, ("c2", False): 1.0, ("c2", True): 1.0},
-          f"how the sides go: {ratios}")
-
-    # What a turned surface can come near: not the main spar, and not the ribs
-    # an inch and more beside one.
-    away = {number + half for half in (0, 500000)
-            for number in (*SPARS["s1"], *(RIBS[key] for key in ("root", "p1.3", "p1", "tip")))}
-    beside = [uid for uid in still if int(uid.split(".b")[1]) not in away]
-    check(len(beside) == len(still) - 11, f"beside the surfaces: {sorted(beside)}")
-    s = Steps()
-    s.query("neutral", "interference", bodies=list(known))
-    mains = [turns[0] for turns, _ in moving.values()]
+    s.query("neutral", "interference", bodies=[*everything, *frame, *stock, *skins])
     ask_inside(s, "surface", mains)
     s.sound("sound", [*mains, *moving["c1", False][0][1:], part(CONTROL, 1, 2, 1), rib("p2.1"), rib("p1.2")])
+    # Two bodies that stay are where `neutral` has compared them. A rib and
+    # the skin on it are one surface made twice, the slowest pairs of all, so
+    # what stays is asked for in lists without such pairs.
+    near = {"frame": beside, "stock": stock, "skins": skins}
     for share in (-1.0, -0.5, 0.5, 1.0):
-        everything = []
         for turns, main in moving.values():
             motion = main["motion"]
             given = share * motion["ratio"]
             down = 57.29577951308232 * (given * motion["down_angle"] if given > 0 else given * motion["up_angle"])
             turned(s, turns, main["hinge_line"], round(down, 6))
-            everything += turns
-        s.query(f"turned {share}", "interference", bodies=[*everything, *beside])
+        for name, bodies in near.items():
+            s.query(f"turned {share} {name}", "interference", bodies=[*everything, *bodies])
         s.query(f"boxes {share}", "bodies", bbox=True)
         s.undo(len(moving))
-    set_value(s, "Neutral", "5 deg")
-    s.query("drooped", "bodies", bbox=True)
-    s.undo()
     set_value(s, "HingePlace", "0.70")
     s.query("deeper", "bodies", bbox=True, volumes=True)
     s.query("deeper info", "wing_structure_info", uid="F2")
-    a = s.run(cli, work, "motion", design="surfaces.mitcad")
+    a = s.run(cli, work, "surfaces")
+
+    info, box, volume = a["info"], boxes(a["bodies"]), volumes(a["bodies"])
+    check_clean(info, "an aileron and a flap")
+    known = set(bodies_of(info))
+    check(known == set(volume) - {"F1.b0"}, f"bodies nobody tells of: {known ^ set(volume)}")
+    asked = {*everything, *frame, *stock, *skins}
+    check(known == asked, f"bodies that are not compared, or not there: {known ^ asked}")
+    told = {one["id"]: one for one in info["controls"]}
+    check([len(told[c]["members"]) for c in ("c1", "c2")] == [14, 14], "a surface has two hinges on each half")
+    for (key, _), (turns, main) in moving.items():
+        whole = main_of(info, key, turns[0])
+        off = max(abs(p - q) for one, other in zip(whole["hinge_line"], main["hinge_line"]) for p, q in zip(one, other))
+        check(off < 1e-6 and whole["motion"] == main["motion"],
+              f"{turns[0]} turns otherwise with hinges, stock and skins: {whole['hinge_line']}, {whole['motion']}")
+
+    # A rib in front of the aileron ends the gap before the hinge line; one
+    # beside it goes on to the stock.
+    check_near(box[rib("p2.1")]["max"][0], 0.5 * 220 - 1, 0.3, "the rib in front of the aileron")
+    check(box[rib("tip")]["max"][0] > 0.75 * 180 - 30, "the rib beside the aileron is cut")
     check(overlaps(a["neutral"]) == {}, f"overlaps: {overlaps(a['neutral'])}")
     check_inside(work, "surface", mains, wing())
     check_sound(a["sound"], 9, "the surfaces, leaves and ribs")
@@ -142,9 +167,10 @@ def surfaces(cli, work):
     def lowest(key, answer):
         return boxes(answer)[moving[key][0][0]]["min"][1]
     for share in (-1.0, -0.5, 0.5, 1.0):
-        found = overlaps(a[f"turned {share}"])
-        check(found == {}, f"at {share} of the travel: {found}")
-        sides = [lowest(key, a[f"boxes {share}"]) - lowest(key, first["bodies"]) for key in moving]
+        for name in near:
+            found = overlaps(a[f"turned {share} {name}"])
+            check(found == {}, f"at {share} of the travel, {name}: {found}")
+        sides = [lowest(key, a[f"boxes {share}"]) - lowest(key, a["bodies"]) for key in moving]
         # Aileron left and right, flap left and right.
         wanted = [share, -share, share, share]
         check(all((d < -1.0) == (w > 0) for d, w in zip(sides, wanted)),
@@ -152,11 +178,10 @@ def surfaces(cli, work):
     # Its lowest place is where the trailing edge goes at the inner end, 5
     # degrees down; undrooped it is the corner under the hinge line.
     turns, main = moving["c1", False]
-    inner = boxes(first["bodies"])[turns[0]]["min"][2]
-    wanted = lowered(wing(), main["hinge_line"], inner, 5.0)
+    wanted = lowered(wing(), main["hinge_line"], box[turns[0]]["min"][2], 5.0)
     for mirrored in (False, True):
-        check_near(lowest(("c1", mirrored), a["drooped"]), wanted, 0.05, "the drooped aileron's trailing edge")
-    front = [boxes(answer)[rib("p2.1")]["max"][0] for answer in (first["bodies"], a["deeper"])]
+        check_near(lowest(("c1", mirrored), bare["drooped"]), wanted, 0.05, "the drooped aileron's trailing edge")
+    front = [boxes(answer)[rib("p2.1")]["max"][0] for answer in (a["bodies"], a["deeper"])]
     check_near(front[0] - front[1], 0.05 * 220, 0.1, "the rib in front of a hinge line 5 % farther forward")
     check(volumes(a["deeper"])[mains[0]] > 1.2 * volume[mains[0]], "a hinge line farther forward gives no deeper aileron")
     check_clean(a["deeper info"], "the hinge line moved")

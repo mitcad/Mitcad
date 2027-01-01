@@ -16,7 +16,7 @@
 #include <V3d_View.hxx>
 #include <gp_XYZ.hxx>
 
-#include "PictureRows.hpp"
+#include "PictureTiles.hpp"
 #include "ReplacedPictures.hpp"
 
 class QEvent;
@@ -57,17 +57,21 @@ struct PaintLayerProbe;
 // 'sketch overlay' drawn by the view: …"), a slow upload or draw, and every
 // GL error with the step it followed.
 //
-// Changed rows alone (mitcad#2997): a paint that changed only some rows of
-// the picture (a sketch tool's preview following the pointer, the
-// pointer's place over the badge) converts and uploads only those rows into
-// the same texture (glTexSubImage2D of the rows, in OCCT's frame just
-// before the quad), instead of the whole picture of the view's size at each
-// pointer move; the layer keeps its canvas and the one painted before it to
-// find them (PictureRows.hpp). A paint that changed nothing uploads nothing.
-// When most rows changed (a camera move) the whole picture goes up as
-// before. The rows are written into the picture only where the conversion
+// Changed parts alone (mitcad#2997, mitcad#8170): a paint clears, converts and
+// uploads only the tiles of the picture that it or the paint before it drew
+// on and that differ (glTexSubImage2D of their areas into the same texture,
+// in OCCT's frame just before the quad), at a pointer move and at a step of
+// the camera alike, so that this part of a paint's cost follows what is drawn
+// and not the view's size; the layer keeps its canvas and the one painted
+// before it to find them (PictureTiles.hpp). What still follows the view's size
+// is that search: it reads the canvas once at each such paint (inkedTiles;
+// 0.4 to 0.7 ms at 2400 x 1300 and about 2 ms at 3840 x 2160 as measured, of
+// the 6.94 ms of a frame at 144 Hz). A paint that changed nothing uploads
+// nothing.
+// The whole picture goes up when the layer is shown and at a new size. The
+// tiles are written into the picture only where the conversion
 // gave an image and the picture's pixels are its own and the ones OCCT
-// reads (writeRows, mitcad#4675); otherwise the whole picture goes up. A
+// reads (writeTiles, mitcad#4675); otherwise the whole picture goes up. A
 // canvas or whole picture that cannot be allocated keeps the picture drawn
 // before and paints again, whole, in a later frame (noMemory).
 // MITCAD_VIEWPORT_LAYER_UPLOAD=whole (a diagnostic override)
@@ -221,17 +225,17 @@ private:
   qreal m_ratio = 0.0;
   Pose m_pose;
   // The canvas it paints in and the one it painted before (premultiplied,
-  // the view's size), kept while it is shown, to find the rows a paint
-  // changed (mitcad#2997, PictureRows.hpp; the one painted before kept
+  // the view's size), kept while it is shown, to find the tiles a paint
+  // changed (mitcad#2997, PictureTiles.hpp; the one painted before kept
   // across a new canvas, mitcad#4322).
   PictureCanvases m_canvases;
   // The whole picture goes up at the next paint.
   bool m_wholeNext = false;
   // A paint that found no memory was logged (noMemory, mitcad#4675).
   bool m_noMemoryLogged = false;
-  // Why the texture took no changed rows on their own ("" while it does):
+  // Why the texture took no changed tiles on their own ("" while it does):
   // the whole picture goes up at each change for the rest of the session.
-  QString m_rowsRefused;
+  QString m_tilesRefused;
 };
 
 } // namespace mitcad

@@ -24,10 +24,13 @@ class DocumentHost;
 // The component picker for Mount Component's Screw (mitcad#4533), as the
 // Build commands open it: `ask` shows `parts` with `current` chosen, the
 // choice going into the input `screw`; `thumbnail` is the library's picture
-// of a part. Either may be empty (no picker, no picture).
+// of a part; `close` closes the picker opened by `ask`, also a pinned one,
+// when Screw is hidden (mitcad#8193). Each may be empty (no picker, no
+// picture).
 struct MountScrewPicker {
   std::function<void(const QVector<build::Part>& parts, const QString& current)> ask;
   std::function<QImage(const build::Part&)> thumbnail;
+  std::function<void()> close;
 };
 
 CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context,

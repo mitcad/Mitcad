@@ -93,7 +93,7 @@ space a move needs, Download a Copy, Move to MitCad Cloud as a project per
 folder). The stand-in answers as the service v0.7 does (mitcad#2386,
 reference/documents.md "MitCad Cloud: tags and the trash"); it still takes a new public project without a licence, which the
 service refuses (`licence_required`). Each test's files go to a folder of
-its own under `build/test-scratch/cloud` (`scratch()` in `src/tests.rs`),
+its own under `tmp/cloud` of the target folder (`scratch()` in `src/tests.rs`),
 removed by its guard when the test ends, also when it fails; a test's
 start removes its name's folders older than a day, left by a killed run.
 `MITCAD_KEEP_TEST_SCRATCH=1` keeps a failed test's folder for debugging
@@ -154,7 +154,11 @@ scenario `libraries` and its controls `/fake/library-review` and
 `/fake/libraries`; the scenario `library-versions` (mitcad#4192) has the
 library approved at two versions, for a newer version of a library got
 once. A component's preview carries its picture's hash as its `ETag` and
-answers `If-None-Match` with it by `304`, as the service does; the control
+answers `If-None-Match` with it by `304`, as the service does. The 3D view
+and the table of sizes sent with each component (mitcad#8141):
+`src/library_views.rs` with `src/tests/library_views_8141.rs`; the stand-in
+refuses what the service refuses, gives them back on the component's page and
+lists them in `/fake/libraries`. The control
 `/fake/library-previews` (`library`) renders the current version's pictures
 again without a new version (160 x 120, a new `ETag`), for Update in Insert
 from Library fetching a changed picture (mitcad#4684); with `too_many` it
@@ -233,7 +237,9 @@ what each synced setting is while none is stored (mitcad#6355): a setting
 stored at its default is no change (`settings/values.rs`, `Likeness`), and a
 new synced setting with a default of its own needs a row; a single one with
 neither a row nor a reason in `NO_DEFAULT` of
-`src/tests/settings_catalogue.rs` fails there (mitcad#6438). The stand-in's
+`src/tests/settings_catalogue.rs` fails there (mitcad#6438). A default that
+changes gets a row with its earlier value in `CHANGED_DEFAULTS`
+(`src/settings/catalogue.rs`, mitcad#8066). The stand-in's
 part is `src/fake/world/sync.rs`; `cloud test-server --scenario sync` serves
 it to `tools/ui-settings-sync-test.sh`
 (`tools/ui-scripts/settings-sync.mitcad-ui`), `--scenario sync-second` to the

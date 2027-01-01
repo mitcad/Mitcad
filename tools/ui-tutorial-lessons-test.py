@@ -250,6 +250,7 @@ def drafting_in_its_drawing():
     lines += ["mark", "click-logged '^Drawing Sheet tab 1 at '",
               "wait-log '^Drawing model space left for sheet 1$'"] + lesson_beside_drawing()
     lines += ["mark", "click-logged '^Drawing Add Sheet at '",
+              "wait-log '^Drawing sheet dialog opened'", "focus-dialog '^Add Sheet$'", "button '^OK$'", "focus-main",
               "wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; '"] + lesson_beside_drawing()
     lines += ["mark", "fit-main-frame 820 760 least"] + lesson_beside_drawing()
     # Design again: the lesson goes on where it was.

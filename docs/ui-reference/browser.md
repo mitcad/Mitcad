@@ -8,13 +8,14 @@ name (elided with "…" when the room ends, in full in its tooltip), then,
 for a component, the **Activate** radio button and its design policy's
 badge (mitcad#4042: Hybrid, Component, Assembly or Custom, told apart by
 shape as well as word: solid, outlined, faintly filled, dashed; Preferences
-› General › Show design policy in the Browser, off by default), for a board
-that Bend Board bent its **Flat** or **Bent** badge (below), and after
+› Browser and Timeline › Show design policy in the Browser, off by
+default), for a board that Bend Board bent its **Flat** or **Bent**
+badge (below), and after
 them the Make tab's marker, the geometry link marker and the fx badge of a
 row with expressions. Two
-preferences under Display move the two controls: **Browser Activate
-button** and **Browser Show eye**, each **Classic** (the places above, the
-default in every layout and background) or **Right**: one column at the
+preferences under Browser and Timeline move the two controls: **Browser
+Activate button** and **Browser Show eye**, each **Classic** (the places above,
+the default in every layout and background) or **Right**: one column at the
 right edge of the visible row, 8 px in from it, the same x on every row
 whatever its depth or name, also with a horizontal scroll bar. When both
 are on the right, the eye is left of the radio button, and every row keeps

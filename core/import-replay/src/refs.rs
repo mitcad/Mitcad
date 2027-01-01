@@ -5832,6 +5832,7 @@ mod gone_edge_tests {
 
     impl Kernel for Planes {
         type Shape = MockShape;
+        type Instances = mitcad_model::instances::Here;
 
         fn extrude(&self, _: &mitcad_model::ExtrudeSpec<'_>) -> Result<MockShape, KernelError> {
             Err(KernelError::Unsupported("extrude"))
@@ -6059,6 +6060,7 @@ mod trace_cut_tests {
 
     impl Kernel for Cuts {
         type Shape = MockShape;
+        type Instances = mitcad_model::instances::Here;
 
         fn extrude(&self, _: &mitcad_model::ExtrudeSpec<'_>) -> Result<MockShape, KernelError> {
             Err(KernelError::Unsupported("extrude"))

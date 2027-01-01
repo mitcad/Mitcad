@@ -30,6 +30,8 @@ namespace {
 
 constexpr double kKnob = 9.0;  // a handle's side (a plane's) or diameter (an axis's), pixels
 constexpr double kReach = 8.0; // how far from its middle a press takes a handle, pixels
+constexpr double kMoveKnob = 13.0; // the move handle's diameter, pixels
+constexpr int kMoveHandle = 4; // its index, after a plane's four corners
 constexpr double kDragStart = 3.0; // pixels the pointer moves before a press drags
 
 bool same(const gp_Pnt& a, const gp_Pnt& b) { return a.SquareDistance(b) <= 1e-18; }
@@ -39,7 +41,13 @@ bool same(const gp_Dir& a, const gp_Dir& b) { return a.IsEqual(b, 1e-12); }
 
 bool DatumHandles::Target::operator==(const Target& other) const {
   return uid == other.uid && plane == other.plane && same(centre, other.centre) && same(xAxis, other.xAxis) &&
-         same(yAxis, other.yAxis) && size == other.size && height == other.height && stored == other.stored;
+         same(yAxis, other.yAxis) && size == other.size && height == other.height && same(planeX, other.planeX) &&
+         same(planeY, other.planeY) && offsetX == other.offsetX && offsetY == other.offsetY && stored == other.stored;
+}
+
+bool DatumHandles::Shape::operator==(const Shape& other) const {
+  return same(centre, other.centre) && width == other.width && height == other.height && offsetX == other.offsetX &&
+         offsetY == other.offsetY;
 }
 
 DatumHandles::DatumHandles(OcctViewer& viewer) : QWidget(&viewer), m_viewer(viewer) {
@@ -94,23 +102,52 @@ void DatumHandles::setTarget(const std::optional<Target>& target) {
   publish();
 }
 
-std::vector<gp_Pnt> DatumHandles::handlePoints(double width, double height) const {
+DatumHandles::Shape DatumHandles::drawnShape() const {
+  Shape shape;
+  if (m_target) {
+    shape.centre = m_target->centre;
+    shape.width = m_target->size;
+    shape.height = m_target->height;
+    shape.offsetX = m_target->offsetX;
+    shape.offsetY = m_target->offsetY;
+  }
+  return shape;
+}
+
+std::vector<gp_Pnt> DatumHandles::handlePoints(const Shape& shape) const {
   std::vector<gp_Pnt> points;
   if (!m_target) {
     return points;
   }
-  const gp_Vec x = gp_Vec(m_target->xAxis) * (width / 2.0);
+  const gp_Vec x = gp_Vec(m_target->xAxis) * (shape.width / 2.0);
   if (!m_target->plane) {
-    points.push_back(m_target->centre.Translated(-x));
-    points.push_back(m_target->centre.Translated(x));
+    points.push_back(shape.centre.Translated(-x));
+    points.push_back(shape.centre.Translated(x));
     return points;
   }
-  const gp_Vec y = gp_Vec(m_target->yAxis) * (height / 2.0);
+  const gp_Vec y = gp_Vec(m_target->yAxis) * (shape.height / 2.0);
   // Around the rectangle: (+x, +y), (-x, +y), (-x, -y), (+x, -y).
-  points.push_back(m_target->centre.Translated(x + y));
-  points.push_back(m_target->centre.Translated(y - x));
-  points.push_back(m_target->centre.Translated(-x - y));
-  points.push_back(m_target->centre.Translated(x - y));
+  points.push_back(shape.centre.Translated(x + y));
+  points.push_back(shape.centre.Translated(y - x));
+  points.push_back(shape.centre.Translated(-x - y));
+  points.push_back(shape.centre.Translated(x - y));
+  return points;
+}
+
+std::vector<QPointF> DatumHandles::places(const Shape& shape) const {
+  std::vector<QPointF> points;
+  for (const gp_Pnt& point : handlePoints(shape)) {
+    points.push_back(m_viewer.toWidgetF(point));
+  }
+  if (!m_target || !m_target->plane) {
+    return points;
+  }
+  const QPointF middle = m_viewer.toWidgetF(shape.centre);
+  if (std::all_of(points.begin(), points.end(), [&middle](const QPointF& corner) {
+        return std::hypot(corner.x() - middle.x(), corner.y() - middle.y()) > 2.0 * kReach;
+      })) {
+    points.push_back(middle);
+  }
   return points;
 }
 
@@ -118,11 +155,11 @@ int DatumHandles::handleAt(const QPointF& position) const {
   if (!m_target || isHidden()) {
     return -1;
   }
-  const std::vector<gp_Pnt> points = handlePoints(m_target->size, m_target->height);
+  const std::vector<QPointF> points = places(drawnShape());
   int best = -1;
   double bestDistance = kReach;
   for (std::size_t i = 0; i < points.size(); ++i) {
-    const QPointF at = m_viewer.toWidgetF(points[i]);
+    const QPointF at = points[i];
     const double distance = std::hypot(at.x() - position.x(), at.y() - position.y());
     if (distance <= bestDistance) {
       best = static_cast<int>(i);
@@ -132,22 +169,17 @@ int DatumHandles::handleAt(const QPointF& position) const {
   return best;
 }
 
-std::optional<double> DatumHandles::sizeAt(int index, const QPointF& position) const {
+std::optional<DatumHandles::Shape> DatumHandles::draggedTo(int index, const QPointF& position) const {
   if (!m_target || index < 0) {
     return std::nullopt;
   }
-  double size = 0.0;
-  if (m_target->plane) {
-    // Where the pointer's ray meets the plane: the square, centred where
-    // the plane is drawn, reaches it with its farther side.
-    const gp_Ax3 frame(m_target->centre, m_target->xAxis.Crossed(m_target->yAxis), m_target->xAxis);
-    const std::optional<gp_Pnt> at = m_viewer.planePoint(position, frame);
-    if (!at) {
-      return std::nullopt;
-    }
-    const gp_Vec offset(m_target->centre, *at);
-    size = 2.0 * std::max(std::abs(offset.Dot(gp_Vec(m_target->xAxis))), std::abs(offset.Dot(gp_Vec(m_target->yAxis))));
-  } else {
+  Shape shape = drawnShape();
+  // Rounded to a step that fits the zoom: a power of ten no finer than
+  // about two pixels; a size never less than one step.
+  const double perPixel = m_viewer.modelPerPixel(m_target->centre);
+  const double step = std::pow(10.0, std::ceil(std::log10(std::max(perPixel * 2.0, 1e-6))));
+  const auto rounded = [step](double value) { return std::round(value / step) * step; };
+  if (!m_target->plane) {
     // The axis's point nearest to the pointer's ray: the line, centred
     // where the axis is drawn, reaches it.
     const auto ray = m_viewer.pointerRay(position);
@@ -163,13 +195,43 @@ std::optional<double> DatumHandles::sizeAt(int index, const QPointF& position) c
       return std::nullopt; // looking along the axis
     }
     const double t = (cosine * look.Dot(apart) - along.Dot(apart)) / denominator;
-    size = 2.0 * std::abs(t);
+    shape.width = std::max(step, rounded(2.0 * std::abs(t)));
+    shape.height = shape.width;
+    return shape;
   }
-  // Rounded to a step that fits the zoom: a power of ten no finer than
-  // about two pixels; never less than one step.
-  const double perPixel = m_viewer.modelPerPixel(m_target->centre);
-  const double step = std::pow(10.0, std::ceil(std::log10(std::max(perPixel * 2.0, 1e-6))));
-  return std::max(step, std::round(size / step) * step);
+  // Where the pointer's ray meets the plane.
+  const gp_Ax3 frame(m_target->centre, m_target->xAxis.Crossed(m_target->yAxis), m_target->xAxis);
+  const std::optional<gp_Pnt> at = m_viewer.planePoint(position, frame);
+  if (!at) {
+    return std::nullopt;
+  }
+  const gp_Vec planeX(m_target->planeX);
+  const gp_Vec planeY(m_target->planeY);
+  if (index == kMoveHandle) {
+    // As far as the pointer went in the plane since the press.
+    const std::optional<gp_Pnt> from = m_viewer.planePoint(m_pressAt, frame);
+    if (!from) {
+      return std::nullopt;
+    }
+    const gp_Vec by(*from, *at);
+    shape.offsetX = rounded(m_target->offsetX + by.Dot(planeX));
+    shape.offsetY = rounded(m_target->offsetY + by.Dot(planeY));
+    shape.centre = m_target->centre.Translated(planeX * (shape.offsetX - m_target->offsetX) +
+                                               planeY * (shape.offsetY - m_target->offsetY));
+    return shape;
+  }
+  // The corner there, the opposite one where it is (handlePoints' order).
+  const gp_Vec x = gp_Vec(m_target->xAxis) * (index == 0 || index == 3 ? 1.0 : -1.0);
+  const gp_Vec y = gp_Vec(m_target->yAxis) * (index < 2 ? 1.0 : -1.0);
+  const gp_Pnt opposite = m_target->centre.Translated(x * (-shape.width / 2.0) + y * (-shape.height / 2.0));
+  const gp_Vec reach(opposite, *at);
+  shape.width = std::max(step, rounded(reach.Dot(x)));
+  shape.height = std::max(step, rounded(reach.Dot(y)));
+  shape.centre = opposite.Translated(x * (shape.width / 2.0) + y * (shape.height / 2.0));
+  const gp_Vec by(m_target->centre, shape.centre);
+  shape.offsetX = m_target->offsetX + by.Dot(planeX);
+  shape.offsetY = m_target->offsetY + by.Dot(planeY);
+  return shape;
 }
 
 void DatumHandles::publish() {
@@ -177,7 +239,7 @@ void DatumHandles::publish() {
     m_viewer.clearHandleAreas(this);
     return;
   }
-  const std::vector<gp_Pnt> points = handlePoints(m_target->size, m_target->height);
+  const std::vector<QPointF> points = places(drawnShape());
   std::vector<OcctViewer::HandleArea> areas;
   QStringList lines;
   const QString kind = m_target->plane ? QStringLiteral("corner") : QStringLiteral("end");
@@ -187,7 +249,7 @@ void DatumHandles::publish() {
   m_viewer.clearHandleAreas(this);
   const QRectF inside(m_viewer.rect());
   for (std::size_t i = 0; i < points.size(); ++i) {
-    const QPointF at = m_viewer.toWidgetF(points[i]);
+    const QPointF at = points[i];
     if (!inside.contains(at) || m_viewer.isCovered(at)) {
       continue;
     }
@@ -196,6 +258,10 @@ void DatumHandles::publish() {
     area.reach = kReach;
     areas.push_back(area);
     const QPoint place = m_viewer.mapTo(m_viewer.window(), at.toPoint());
+    if (m_target->plane && static_cast<int>(i) == kMoveHandle) {
+      lines << QStringLiteral("Datum handle %1 move at %2,%3").arg(m_target->uid).arg(place.x()).arg(place.y());
+      continue;
+    }
     lines << QStringLiteral("Datum handle %1 %2 %3 at %4,%5")
                  .arg(m_target->uid, kind)
                  .arg(static_cast<int>(i) + 1)
@@ -225,10 +291,11 @@ void DatumHandles::paintEvent(QPaintEvent*) {
   const QColor handle = viewColor(ColorRole::Handle, false);
   const QColor active = viewColor(ColorRole::Select, false);
   const QColor ink = viewColor(ColorRole::ViewInk, false);
-  // While a drag lasts, the new outline: the square or the line at the
-  // size the release gives.
+  // While a drag lasts, the new outline: the rectangle or the line as the
+  // release gives it.
+  const Shape shape = m_drag >= 0 ? m_dragged : drawnShape();
   if (m_drag >= 0) {
-    const std::vector<gp_Pnt> outline = handlePoints(m_dragSize, m_dragSize);
+    const std::vector<gp_Pnt> outline = handlePoints(shape);
     QPolygonF shown;
     for (const gp_Pnt& point : outline) {
       shown << m_viewer.toWidgetF(point);
@@ -242,13 +309,20 @@ void DatumHandles::paintEvent(QPaintEvent*) {
       painter.drawLine(shown.at(0), shown.at(1));
     }
   }
-  const std::vector<gp_Pnt> points =
-      m_drag >= 0 ? handlePoints(m_dragSize, m_dragSize) : handlePoints(m_target->size, m_target->height);
+  const std::vector<QPointF> points = places(shape);
   for (std::size_t i = 0; i < points.size(); ++i) {
-    const QPointF at = m_viewer.toWidgetF(points[i]);
+    const QPointF at = points[i];
     const bool lit = static_cast<int>(i) == m_hover || static_cast<int>(i) == m_drag;
     painter.setPen(QPen(ink, 1.0));
     painter.setBrush(lit ? active : handle);
+    if (m_target->plane && static_cast<int>(i) == kMoveHandle) {
+      // Round, with a cross: it goes every way within the plane.
+      painter.drawEllipse(at, kMoveKnob / 2.0, kMoveKnob / 2.0);
+      const double arm = kMoveKnob / 2.0 - 2.5;
+      painter.drawLine(at - QPointF(arm, 0.0), at + QPointF(arm, 0.0));
+      painter.drawLine(at - QPointF(0.0, arm), at + QPointF(0.0, arm));
+      continue;
+    }
     const QRectF knob(at.x() - kKnob / 2.0, at.y() - kKnob / 2.0, kKnob, kKnob);
     if (m_target->plane) {
       painter.drawRect(knob);
@@ -264,9 +338,10 @@ void DatumHandles::showMenu(const QPoint& globalPosition) {
   }
   const QString uid = m_target->uid;
   QMenu menu(this);
-  QAction* reset = menu.addAction(tr("Reset Size"));
-  // Only a size of its own can be cleared: without one it is drawn fitted
-  // to what it is made from already.
+  // The entry of its Browser row's and the view's menus (mitcad#8084).
+  QAction* reset = menu.addAction(tr("Reset Size and Position"));
+  // Only a size or a shift of its own can be cleared: without them it is
+  // drawn fitted to what it is made from already.
   reset->setEnabled(m_target->stored);
   qDebug().noquote() << QStringLiteral("Context menu: %1%2")
                             .arg(reset->text(), m_target->stored ? QString() : QStringLiteral(" (disabled)"));
@@ -339,12 +414,12 @@ bool DatumHandles::viewerEvent(QEvent* event) {
         return true;
       }
       m_drag = m_pressed;
-      m_dragSize = m_target->size;
+      m_dragged = drawnShape();
     }
     if (m_drag >= 0) {
-      if (const std::optional<double> size = sizeAt(m_drag, e->position())) {
-        if (*size != m_dragSize) {
-          m_dragSize = *size;
+      if (const std::optional<Shape> shape = draggedTo(m_drag, e->position())) {
+        if (*shape != m_dragged) {
+          m_dragged = *shape;
           update();
         }
       }
@@ -366,15 +441,29 @@ bool DatumHandles::viewerEvent(QEvent* event) {
     if (e->button() != Qt::LeftButton || (m_pressed < 0 && m_drag < 0)) {
       return false;
     }
-    const bool dragged = m_drag >= 0;
+    const int dragged = m_drag;
     m_pressed = -1;
     m_drag = -1;
     update();
-    if (dragged && m_target && (m_dragSize != m_target->size || m_dragSize != m_target->height)) {
+    if (dragged >= 0 && m_target && m_dragged != drawnShape()) {
       const QString uid = m_target->uid;
-      const double size = m_dragSize;
-      qDebug().noquote() << QStringLiteral("Datum handle %1 resized to %2 mm").arg(uid).arg(size, 0, 'g', 10);
-      emit resized(uid, size);
+      const Shape shape = m_dragged;
+      if (!m_target->plane) {
+        qDebug().noquote() << QStringLiteral("Datum handle %1 resized to %2 mm").arg(uid).arg(shape.width, 0, 'g', 10);
+        emit resized(uid, shape.width);
+      } else if (dragged == kMoveHandle) {
+        qDebug().noquote() << QStringLiteral("Datum handle %1 moved to %2, %3 mm")
+                                  .arg(uid)
+                                  .arg(shape.offsetX, 0, 'g', 10)
+                                  .arg(shape.offsetY, 0, 'g', 10);
+        emit moved(uid, shape.offsetX, shape.offsetY);
+      } else {
+        qDebug().noquote() << QStringLiteral("Datum handle %1 resized to %2 x %3 mm")
+                                  .arg(uid)
+                                  .arg(shape.width, 0, 'g', 10)
+                                  .arg(shape.height, 0, 'g', 10);
+        emit reshaped(uid, shape.width, shape.height, shape.offsetX, shape.offsetY);
+      }
     }
     return true;
   }

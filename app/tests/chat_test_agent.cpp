@@ -20,6 +20,9 @@
 //              builds a 10 mm box in it without a handle and reads both
 //              designs again; chat-new-design.jsonl records it (mitcad#1266)
 //   "undo"     model_command undo (a step from before the message)
+//   "Plan the work of the page" writes two to-dos into the page of the
+//              Notebook the context names; "Work through the open to-dos"
+//              addresses each open one with a note (mitcad#8137)
 //   "wait"     streams a line, then waits for its turn to be stopped
 //   "account failure" (or the work folder's account-blocked file) an
 //              account error; with "slowly" it waits for account-go.png;
@@ -111,6 +114,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QStringList>
 #include <QUuid>
 
@@ -474,6 +478,13 @@ QJsonObject box(const QString& document, int x, int length, int width, int heigh
                                                            {QStringLiteral("operation"), QStringLiteral("new_body")}}}}}};
 }
 
+// The page of the Notebook that a message of Plan or Run is about: its
+// context says "the page N1 of the design's Notebook".
+QString pageOf(const QString& context) {
+  static const QRegularExpression named(QStringLiteral("the page (N[0-9]+) of"));
+  return named.match(context).captured(1);
+}
+
 // model_query's arguments: one query of a document.
 QJsonObject query(const QString& document, const QString& name) {
   QJsonObject inner;
@@ -588,6 +599,50 @@ int printMode(const QStringList& args) {
                 {QStringLiteral("error"), QStringLiteral("authentication_failed")},
                 {QStringLiteral("message"), QJsonObject{{QStringLiteral("content"), content}}}});
       conversation.end(true, QStringLiteral("error_during_execution"), accountFailure());
+    } else if (text.startsWith(QStringLiteral("Plan the work of the page"))) {
+      // The Notebook's Plan (mitcad#8137): the page read, two to-dos written.
+      const QString page = pageOf(context);
+      const QString document = conversation.document();
+      conversation.call(QStringLiteral("model_query"),
+                        {{QStringLiteral("document"), document},
+                         {QStringLiteral("query"), QJsonObject{{QStringLiteral("query"), QStringLiteral("notebook_page")},
+                                                               {QStringLiteral("id"), page}}}},
+                        &error);
+      conversation.call(QStringLiteral("model_command"),
+                        {{QStringLiteral("document"), document},
+                         {QStringLiteral("command"),
+                          QJsonObject{{QStringLiteral("cmd"), QStringLiteral("edit_page")},
+                                      {QStringLiteral("id"), page},
+                                      {QStringLiteral("append"),
+                                       QStringLiteral("\n## Plan\n\n- [ ] Make the rib 4 mm thick\n- [ ] Move the hole")}}}},
+                        &error);
+      conversation.answer(error ? QStringLiteral("The plan was not written.") : QStringLiteral("Two to-dos planned."));
+      conversation.end(error, error ? QStringLiteral("error_during_execution") : QStringLiteral("success"), QString());
+    } else if (text.startsWith(QStringLiteral("Work through the open to-dos"))) {
+      // Its Run: each open to-do of the page made To check, with a note.
+      const QString document = conversation.document();
+      const QJsonObject read = conversation.call(
+          QStringLiteral("model_query"),
+          {{QStringLiteral("document"), document},
+           {QStringLiteral("query"), QJsonObject{{QStringLiteral("query"), QStringLiteral("notebook_page")},
+                                                 {QStringLiteral("id"), pageOf(context)}}}},
+          &error);
+      const QJsonArray todos = read.value(QStringLiteral("result")).toObject().value(QStringLiteral("todos")).toArray();
+      for (const QJsonValue& value : todos) {
+        const QJsonObject todo = value.toObject();
+        if (error || todo.value(QStringLiteral("status")).toString() != QStringLiteral("open")) {
+          continue;
+        }
+        const QString note = QStringLiteral("Done: ") + todo.value(QStringLiteral("text")).toString();
+        conversation.call(QStringLiteral("model_command"),
+                          {{QStringLiteral("document"), document},
+                           {QStringLiteral("command"), QJsonObject{{QStringLiteral("cmd"), QStringLiteral("address_comment")},
+                                                                   {QStringLiteral("id"), todo.value(QStringLiteral("id"))},
+                                                                   {QStringLiteral("resolution"), note}}}},
+                          &error);
+      }
+      conversation.answer(error ? QStringLiteral("A to-do was not done.") : QStringLiteral("The to-dos are to be checked."));
+      conversation.end(error, error ? QStringLiteral("error_during_execution") : QStringLiteral("success"), QString());
     } else if (text.contains(QStringLiteral("new design"))) {
       // A design from a design (mitcad#1266): read the open one, make a
       // new one beside it, build in it without a handle (the call goes to

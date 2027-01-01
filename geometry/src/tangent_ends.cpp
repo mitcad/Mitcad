@@ -808,6 +808,8 @@ std::optional<TangentEnds> fill_tangent_ends(const Shape& body, const std::vecto
       why += std::string(": ") + failure.what();
     }
     return std::nullopt;
+  } catch (const std::bad_alloc&) {
+    throw;
   } catch (const std::exception& error) {
     if (!why.empty()) {
       why += std::string(": ") + error.what();

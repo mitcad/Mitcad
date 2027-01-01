@@ -37,6 +37,7 @@ use crate::placed_references::{About, PlacedReference};
 use crate::simulation::aerodynamics::{StudyAerodynamics, StudySurface, StudyWing};
 use crate::simulation::axis_reference::AxisReference;
 use crate::simulation::bolts::BoltSpec;
+use crate::simulation::contacts::{StudyContact, free_name};
 use crate::simulation::cooling::{CoolingFan, CoolingHeat, CoolingVent, StudyCooling};
 use crate::simulation::drop::{DropBall, StudyDrop};
 use crate::simulation::load_direction::LoadDirection;
@@ -638,6 +639,8 @@ impl Following<'_> {
             print: _,
             infill: _,
             propeller: _,
+            wind_turbine: _,
+            fan: _,
             airflow: _,
             pump: _,
             aerodynamics,
@@ -670,10 +673,25 @@ impl Following<'_> {
             self.entities(&mut condition.at);
             self.uids(&mut condition.bodies);
         }
-        for contact in contacts {
+        // A body touching itself (mitcad#8099) is each body it is now, every
+        // one in a contact of its own.
+        let mut more = Vec::new();
+        for contact in contacts.iter_mut() {
             for side in &mut contact.sides {
                 self.faces(side);
             }
+            if let Some(body) = contact.itself {
+                let mut now = self.everywhere(body).into_iter();
+                contact.itself = now.next();
+                more.extend(now.map(|body| StudyContact {
+                    itself: Some(body),
+                    ..contact.clone()
+                }));
+            }
+        }
+        for mut contact in more {
+            contact.name = free_name(contacts);
+            contacts.push(contact);
         }
         for bolt in bolts {
             self.bolt(&mut bolt.kind);
@@ -851,6 +869,7 @@ impl Following<'_> {
             face,
             occurrence,
             curve: _,
+            study: _,
             inward: _,
         } in fans
         {

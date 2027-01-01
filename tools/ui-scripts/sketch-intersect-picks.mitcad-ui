@@ -17,6 +17,11 @@
 #      take-back back and make it again, one step each.
 #   5. Intersect with Options… previews the top side's face and adds it on
 #      OK, one undo step; nothing is added before OK.
+#   6. Project: Body1 on its Browser row, its outline along the sketch's
+#      normal added at once; picked again it goes, picked once more it comes
+#      back, and Undo after Esc takes it out (mitcad#8213).
+#   7. Project with Options… previews Body1's outline; Cancel leaves
+#      nothing of it, OK adds it as one undo step.
 # Run by tools/ui-sketch-intersect-picks-test.sh.
 wait-idle
 dblclick-logged '^Timeline Sketch2 at '
@@ -102,4 +107,62 @@ wait-idle
 expect-undo-depth ${options} 1
 capture-sketch F4 '${MITCAD_TEST_WORK}/options.json'
 screenshot '${MITCAD_TEST_WORK}/intersect-picks-end.png'
+
+# 6. Project takes the whole body: its outline, not a section (mitcad#8213).
+capture-undo-depth project
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-idle
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Project Geometry: body F2[.]b0 applied$' 30
+wait-idle
+expect-undo-depth ${project} 1
+capture-sketch F4 '${MITCAD_TEST_WORK}/outline.json'
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Project Geometry: body F2[.]b0 taken back$' 30
+wait-idle
+expect-no-log ' not taken back: '
+capture-sketch F4 '${MITCAD_TEST_WORK}/outline-taken-back.json'
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Project Geometry: body F2[.]b0 applied$' 30
+wait-idle
+focus-widget modelView
+key Escape
+wait-log '^Closed Project after ' 10
+wait-idle
+command edit.undo
+wait-idle
+capture-sketch F4 '${MITCAD_TEST_WORK}/outline-undone.json'
+
+# 7. Project with Options…: previewed, cancelled without a trace, then OK.
+capture-undo-depth outline
+mark
+command sketch.project_with_options
+wait-log '^Command Project with Options… started' 10
+wait-idle
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Preview Project with Options…: ok' 30
+wait-idle
+focus-widget modelView
+key Escape
+wait-log '^Command Project with Options… cancelled' 20
+wait-idle
+expect-undo-depth ${outline} 0
+capture-sketch F4 '${MITCAD_TEST_WORK}/outline-cancelled.json'
+mark
+command sketch.project_with_options
+wait-log '^Command Project with Options… started' 10
+wait-idle
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Preview Project with Options…: ok' 30
+wait-idle
+focus-widget modelView
+key Return
+wait-log '^Projected 1 item\(s\)$' 30
+wait-idle
+expect-undo-depth ${outline} 1
+capture-sketch F4 '${MITCAD_TEST_WORK}/outline-options.json'
 expect-never 'OCCT view event failed|Recompute failed'

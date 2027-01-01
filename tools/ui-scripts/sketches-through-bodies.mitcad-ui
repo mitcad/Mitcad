@@ -6,7 +6,10 @@
 # hides the profile but for a strip at its top.
 #   1. Sketch1 finished and shown: its curves, points and its profile are
 #      drawn through the block (View › Sketches Through Bodies is on by
-#      default); the log names the profile's region.
+#      default); the log names the profile's region. The profile's shading
+#      through the block's selected front face is even, and the same color
+#      with four samples and with Preferences' Anti-aliasing Off
+#      (mitcad#7964), which the rest of the script keeps.
 #   2. Extrude: a click on the profile where the block hides it picks the
 #      profile, not the face in front; Join (the automatic operation cuts)
 #      takes the block as its body and OK adds the Join.
@@ -29,6 +32,39 @@ wait-log '^Sketches shown: F2$'
 wait-log '^Sketches through the bodies: F2 4 curve\(s\), [0-9]+ point\(s\), 1 profile\(s\) \[r\{c1\[c4,c2\],c2\[c1,c3\],c3\[c2,c4\],c4\[c3,c1\]\}\]; dimmed, curves dashed, profiles faint$'
 expect-never '^Sketches through the bodies: off$'
 screenshot '${MITCAD_TEST_WORK}/sketches-through-bodies.png'
+# The profile's shading through the block's front face, that face selected
+# (mitcad#7964): even, about a fifth of the way to the fill's color, and the
+# same with four samples and with none. With four it was a pattern of single
+# pixels at a twentieth. The pointer rests above the block.
+expect-ever '^Viewport MSAA 4 samples \(default\)$'
+view-scale 0.15 0,0,0
+wait-idle
+mark
+click-view-point -15,-20,-4
+wait-log '^Selected: 1 face \[face F1:' 20
+move-view-point 15,0,18
+wait-idle
+capture-view-point-pixel face -15,-20,-4
+capture-view-point-pixel shaded 5,0,-4
+expect-view-area near '${shaded}' 6 2,0,-6 8,0,-6 8,0,-2 2,0,-2
+expect-view-point-pixel 5,0,-4 share '${face}' ProfileFill 0.12 0.35
+mark
+command tools.preferences.graphics
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesViewportAntialiasing 'Off'
+wait-log '^Viewport MSAA off \(Preferences\)$'
+key Return
+wait-log '^Preferences: anti-aliasing off$'
+focus-main
+move-view-point 15,0,18
+wait-idle
+expect-selection 1 0
+expect-view-area near '${shaded}' 9 2,0,-6 8,0,-6 8,0,-2 2,0,-2
+mark
+key Escape
+wait-log '^Selected: nothing' 20
+command view.fit
+wait-idle
 
 # 2. Extrude takes the profile where the block hides it, and joins it.
 mark

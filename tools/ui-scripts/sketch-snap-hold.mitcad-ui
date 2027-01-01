@@ -132,8 +132,6 @@ key F6
 wait-idle
 mark
 command sketch.text
-# Waits for the places of the fitted view, which sketch-pointer does not.
-sketch-move -25 15
 sketch-pointer press -25 15
 sketch-pointer move -18 18
 sketch-pointer move -10 22

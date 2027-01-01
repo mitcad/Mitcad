@@ -60,14 +60,21 @@ endif()
 
 # Runs mitcad-cli run with ARGN, its features' and script steps' times of 1 s
 # or more printed (slow-steps.cmake) and its whole standard error and output
-# in WORK/steps-<name>.log.
+# in WORK/steps-<name>.log. Of the unions of the beads' lofts the steps of half a
+# second or more are printed, each between the lines it ran between.
 function(timed_run name)
   mitcad_slow_steps_env(traced)
+  set(ENV{MITCAD_UNION_TRACE} 1)
   set(log "${WORK}/steps-${name}.log")
   execute_process(COMMAND ${traced} "${CLI}" run ${ARGN} --timings
                   RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
   file(WRITE "${log}" "${err}\n${out}")
   mitcad_slow_steps("weld offset branches reported: ${name}" "${log}")
+  string(REPLACE ";" "," unions "${err}")
+  string(REGEX MATCHALL "[^\n]*\nunion-trace: [0-9.]+ s since the line before\n[^\n]*" unions "${unions}")
+  foreach(step IN LISTS unions)
+    message("weld offset branches reported: ${name}: slow step of a union:\n${step}")
+  endforeach()
   if(NOT status EQUAL 0)
     mitcad_log_tail(tail "${err}")
     message(FATAL_ERROR "${name} failed (${status}):\n${out}${tail}\n(whole log: ${log})")

@@ -1,0 +1,146 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntPatch_ImpPrmIntersection::Perform: a walk does not start from a point beside the
+section, where the search inside the surface was stopped by the edge of its own box
+(W-319).
+
+The case: port test 8073. The round underside of a bar leans by 1e-4 against the top
+of a block and dips 2e-7 mm under it at a corner. Their section cuts that corner off
+in one line, from (0, 0.0013) to (-0.002, 0). A second line came with it, from
+(-0.002, 0) to (-0.0067, 0.0013), where the underside is 6.7e-7 mm over the top. The
+bars joined with the block were not valid: 0.045 mm3 instead of 9.958, or -9.869.
+
+The cause: IntStart_SearchInside looks for start points inside a box that is smaller
+than the surface's domain, by 0.02 of a sample's width on each side. Where the
+section lies between the box and the border, the solver stops in the box's corner, as
+near as it can come. The point is taken when the surface's distance from the plane
+there is below the function's tolerance, 1e-6 mm for a plane. Surfaces that lean by
+1e-4 are that near to each other for 0.01 mm: the point was 0.004 mm beside the
+section. The walk went from it to the section's end on the border, and that was the
+second line.
+
+Now a start point is asked how far it is from the section: the function's value over
+its slope. If that is more than the solver's own tolerance (Precision::Confusion() on
+the surface, by which it stops when it does converge), the solver goes on from there
+in the whole domain. What it finds decides:
+
+- a point of the section inside the domain: the walk starts there;
+- a point on the domain's border: no start, for the points on the border are found by
+  their own search (IntPatch_TheSOnBounds) and are starts already;
+- no point of the section, and the nearest place is farther from the other surface
+  than the faces' tolerance (TolTang): no start, there is no section there;
+- the same place again, or one within the faces' tolerance: the surfaces touch, or
+  nearly, without crossing. The start stays as it was.
+
+No tolerance is added. A start that is on the section, as nearly all are, is
+left as it is.
+
+It goes after port patches 4260, 7883 and 7894, which change the same file.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8319.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.cxx
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.cxx
+@@ -670,6 +670,83 @@
+   return aLocalStep;
+ }
+ 
++//=======================================================================
++// function : IsBesideSection
++// purpose  : (W-319) Whether the point (theU, theV) of the surface is farther
++//            from the zero of the function than theTolU and theTolV, the
++//            solver's tolerances: its value over its slope.
++//=======================================================================
++static bool IsBesideSection(IntPatch_TheSurfFunction& theFunc,
++                            const double              theU,
++                            const double              theV,
++                            const double              theTolU,
++                            const double              theTolV,
++                            double&                   theValue)
++{
++  double      aUV[2] = {}, aF[1] = {}, aD[1][2] = {};
++  math_Vector UV(aUV, 1, 2), F(aF, 1, 1);
++  math_Matrix D(aD, 1, 1, 1, 2);
++  UV(1) = theU;
++  UV(2) = theV;
++  theFunc.Values(UV, F, D);
++  theValue              = std::abs(F(1));
++  const double aChangeU = D(1, 1) * theTolU;
++  const double aChangeV = D(1, 2) * theTolV;
++  return theValue > std::sqrt(aChangeU * aChangeU + aChangeV * aChangeV);
++}
++
++//=======================================================================
++// function : PutStartOnSection
++// purpose  : (W-319) The search inside the surface keeps off the borders, and
++//            where the section lies between them and its box, the solver stops
++//            at the box. Such a point is within the function's tolerance and
++//            yet far beside the section where the surfaces lean little against
++//            each other. It is solved again in the whole domain. False: the
++//            walk has nothing to start from there.
++//=======================================================================
++static bool PutStartOnSection(IntPatch_TheSurfFunction&             theFunc,
++                              const occ::handle<Adaptor3d_Surface>& theSurf,
++                              const double                          theTolTang,
++                              IntSurf_InteriorPoint&                thePoint)
++{
++  const double aTolU  = theSurf->UResolution(Precision::Confusion());
++  const double aTolV  = theSurf->VResolution(Precision::Confusion());
++  const double aU     = thePoint.UParameter();
++  const double aV     = thePoint.VParameter();
++  double       aValue = 0.;
++  if (!IsBesideSection(theFunc, aU, aV, aTolU, aTolV, aValue))
++  {
++    return true;
++  }
++  IntPatch_TheSearchInside aWhole;
++  aWhole.Perform(theFunc, theSurf, aU, aV);
++  if (!aWhole.IsDone() || aWhole.NbPoints() == 0)
++  {
++    return true;
++  }
++  const IntSurf_InteriorPoint aSolved = aWhole.Value(1);
++  const double                aUS     = aSolved.UParameter();
++  const double                aVS     = aSolved.VParameter();
++  if (std::abs(aUS - aU) <= aTolU && std::abs(aVS - aV) <= aTolV)
++  {
++    // Nowhere nearer: the surfaces touch there
++    return true;
++  }
++  if (IsBesideSection(theFunc, aUS, aVS, aTolU, aTolV, aValue))
++  {
++    // No section up to the borders; within the faces' tolerance they touch
++    return aValue <= theTolTang;
++  }
++  if (aUS - theSurf->FirstUParameter() <= aTolU || theSurf->LastUParameter() - aUS <= aTolU
++      || aVS - theSurf->FirstVParameter() <= aTolV || theSurf->LastVParameter() - aVS <= aTolV)
++  {
++    // The points on the borders have been found by their own search
++    return false;
++  }
++  thePoint = aSolved;
++  return true;
++}
++
+ //=================================================================================================
+ 
+ void IntPatch_ImpPrmIntersection::Perform(const occ::handle<Adaptor3d_Surface>&   Surf1,
+@@ -896,8 +973,14 @@
+     NbPointIns = solins.NbPoints();
+     for (int i = 1; i <= NbPointIns; i++)
+     {
+-      seqpins.Append(solins.Value(i));
++      // (W-319) Not from a point beside the section
++      IntSurf_InteriorPoint aStart = solins.Value(i);
++      if (PutStartOnSection(Func, reversed ? Surf1 : Surf2, TolTang, aStart))
++      {
++        seqpins.Append(aStart);
++      }
+     }
++    NbPointIns = seqpins.Length();
+   }
+   // (mitcad#4260) The points given where the intersection is known to
+   // pass (a face's edges crossing the other face): a small closed loop on

@@ -41,7 +41,7 @@ use crate::transform::Transform;
 /// The ending of the results files.
 pub const RESULTS_SUFFIX: &str = "aero.json";
 /// The form of the results file; part of every key.
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 /// The fastest flight taken, m/s: the method's limit in the air at the
 /// ground.
 pub const MOST_SPEED: f64 = 100.0;

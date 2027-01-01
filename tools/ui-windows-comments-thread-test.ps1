@@ -4,11 +4,11 @@
 # A comment thread with an agent (mitcad#2010) in the build VM, as the
 # second part of tools/ui-comments-test.sh on Linux: the shared steps
 # tools/ui-scripts/comments-thread.mitcad-ui on an empty design
-# (tools/ui-scripts/comments-empty.json): Add Comment with Whole Design
-# and the browser root row's Add Comment..., an agent's long reply shown in
+# (tools/ui-scripts/comments-empty.json): Add To-do with Whole Design
+# and the browser root row's Add To-do..., an agent's long reply shown in
 # full in the Comments panel's details pane, the comment's row showing
 # the whole thread, "Open, waiting for your answer" until the user
-# answers, and Reply... showing the reply it answers; Add Comment's hint
+# answers, and Reply... showing the reply it answers; Add To-do's hint
 # without a text and its OK and Share with AI (mitcad#7113).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-comments-thread-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
@@ -36,7 +36,7 @@ $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "the comment thread driver failed (exit code $exitCode)"
 }
-Ui-ExpectLog 'Comment C1: open, user, Design: Plan a wall bracket' 'Add Comment with Whole Design in an empty design'
+Ui-ExpectLog 'Comment C1: open, user, Design: Plan a wall bracket' 'Add To-do with Whole Design in an empty design'
 Ui-ExpectLog 'Comments status C1: Open, waiting for your answer' 'waiting for your answer after the agent''s question'
 Ui-ExpectLog 'Comment dialog answers: Reply 1 by claude-code, ' 'Reply... shows the reply it answers'
 Ui-ExpectLog 'Comment C3 shared with AI assistants as added' 'OK and Share with AI approved its comment'

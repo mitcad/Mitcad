@@ -26,6 +26,7 @@ use super::ConstraintUid;
 use crate::edit::{KeptParameter, resolve_dimension_value};
 use crate::ids::{EntityUid, FeatureUid};
 use crate::parameters::{ParamId, Parameters};
+use crate::spatial::SpatialCurveEnd;
 use crate::spatial::{
     SpatialAxis, SpatialConstraintDef, SpatialConstraintKind, SpatialCurve, SpatialCurveKind,
     SpatialDimension, SpatialDimensionKind, SpatialDirection, SpatialFrame, SpatialPlane,
@@ -103,6 +104,11 @@ pub struct SegmentRequest {
     pub start_source: Option<SpatialSource>,
     /// Attach the end to a source.
     pub end_source: Option<SpatialSource>,
+    /// How far the line runs on past `start` and past `end`, along it
+    /// (mitcad#8106): the points given then lie on the line, with their
+    /// sources, axis and offsets, and the line's ends are points of their
+    /// own.
+    pub extensions: [Option<ValueInput>; 2],
 }
 
 impl SegmentRequest {
@@ -117,6 +123,7 @@ impl SegmentRequest {
             offsets: [None, None, None],
             start_source: None,
             end_source: None,
+            extensions: [None, None],
         }
     }
 }
@@ -125,8 +132,12 @@ impl SegmentRequest {
 #[derive(Debug, Clone, PartialEq)]
 pub struct SegmentMade {
     pub line: EntityUid,
+    /// The line's ends.
     pub start: EntityUid,
     pub end: EntityUid,
+    /// The points of the request's `start` and `end`: the line's ends, or
+    /// points on it where it runs on past them.
+    pub through: [EntityUid; 2],
     pub constraints: Vec<ConstraintUid>,
     pub dimensions: Vec<ConstraintUid>,
 }
@@ -1365,6 +1376,7 @@ impl<'a> SpatialEdit<'a> {
             line: EntityUid(0),
             start,
             end: start,
+            through: [start; 2],
             constraints: Vec::new(),
             dimensions: Vec::new(),
         };
@@ -1379,12 +1391,9 @@ impl<'a> SpatialEdit<'a> {
             }
         };
         made.end = end;
-        made.line = self.add_line(
-            SpatialPointInput::Existing(start),
-            SpatialPointInput::Existing(end),
-            request.construction,
-        )?;
-        if matches!(request.end, SpatialPointInput::At(_))
+        made.through = [start, end];
+        let extended = request.extensions.iter().any(Option::is_some);
+        if (extended || matches!(request.end, SpatialPointInput::At(_)))
             && mitcad_vec3::distance(self.position(start)?, self.position(end)?)
                 <= SPATIAL_MIN_SEGMENT
         {
@@ -1392,6 +1401,32 @@ impl<'a> SpatialEdit<'a> {
                 "the segment would have no length: its end is at most {SPATIAL_MIN_SEGMENT} mm \
                  from its start"
             ));
+        }
+        if extended {
+            [made.start, made.end] = self.extended_ends([start, end], &request.extensions)?;
+        }
+        made.line = self.add_line(
+            SpatialPointInput::Existing(made.start),
+            SpatialPointInput::Existing(made.end),
+            request.construction,
+        )?;
+        for (k, value) in request.extensions.iter().enumerate() {
+            let Some(value) = value else { continue };
+            let point = made.through[k];
+            made.constraints.push(self.point_on(point, made.line)?);
+            made.dimensions.push(self.add_dimension(
+                SpatialDimensionKind::Extension {
+                    line: made.line,
+                    end: if k == 0 {
+                        SpatialCurveEnd::Start
+                    } else {
+                        SpatialCurveEnd::End
+                    },
+                    point,
+                },
+                Some(value),
+                false,
+            )?);
         }
         if let Some(source) = &request.end_source {
             made.constraints.push(self.attach(end, source.clone())?);
@@ -1411,11 +1446,34 @@ impl<'a> SpatialEdit<'a> {
             (None, _) => {}
         }
         if let Some(length) = &request.length {
-            made.dimensions.push(self.add_dimension(
-                SpatialDimensionKind::Length { line: made.line },
-                Some(length),
-                false,
-            )?);
+            let kind = match request.axis {
+                _ if !extended => SpatialDimensionKind::Length { line: made.line },
+                // Between the points given, which the line runs on past: along
+                // the axis it is kept on, in its sense (mitcad#8106).
+                Some((axis, sense)) => {
+                    let (a, b) = match sense {
+                        SpatialSense::Positive => (start, end),
+                        SpatialSense::Negative => (end, start),
+                    };
+                    match frame {
+                        None => SpatialDimensionKind::Offset { a, b, axis },
+                        Some(frame) => SpatialDimensionKind::OffsetAlong {
+                            a,
+                            b,
+                            direction: frame.axis(axis),
+                        },
+                    }
+                }
+                None => {
+                    return Err(
+                        "a length of a line with an extension needs the axis that the line is \
+                         kept along"
+                            .to_owned(),
+                    );
+                }
+            };
+            made.dimensions
+                .push(self.add_dimension(kind, Some(length), false)?);
         }
         for (k, offset) in request.offsets.iter().enumerate() {
             let (Some(offset), Some(axis)) = (offset, SpatialAxis::of_index(k)) else {
@@ -1437,6 +1495,39 @@ impl<'a> SpatialEdit<'a> {
                 .push(self.add_dimension(kind, Some(offset), false)?);
         }
         Ok(made)
+    }
+
+    /// The ends of a line that runs on past the points `through` by
+    /// `extensions` (mitcad#8106): a new point where one is given, starting
+    /// at its distance when that is known, else the point itself.
+    fn extended_ends(
+        &mut self,
+        through: [EntityUid; 2],
+        extensions: &[Option<ValueInput>; 2],
+    ) -> Result<[EntityUid; 2], String> {
+        let at = [self.position(through[0])?, self.position(through[1])?];
+        let along =
+            unit(sub(at[1], at[0])).ok_or("the line has no direction to extend it along")?;
+        let mut ends = through;
+        for k in 0..2 {
+            let Some(value) = &extensions[k] else {
+                continue;
+            };
+            let by = match value {
+                ValueInput::Number(v) => *v,
+                ValueInput::Name(name) => self
+                    .params
+                    .find(name)
+                    .and_then(|id| self.params.value(id))
+                    .unwrap_or(0.0),
+            };
+            if !by.is_finite() || by < 0.0 {
+                return Err(format!("a line's extension cannot be negative, got {by}"));
+            }
+            let outward = if k == 0 { -by } else { by };
+            ends[k] = self.add_point(add_scaled(at[k], along, outward))?;
+        }
+        Ok(ends)
     }
 
     /// Where a segment's new end starts: `at`, moved onto the requested
@@ -2739,7 +2830,8 @@ impl<'a> SpatialEdit<'a> {
         let [start, end] = self.require_line(line)?;
         let full = self.add_curve(SpatialCurveKind::Line { start, end }, true)?;
         for d in &mut self.def.dimensions {
-            if let SpatialDimensionKind::Length { line: l } = &mut d.kind
+            if let SpatialDimensionKind::Length { line: l }
+            | SpatialDimensionKind::Extension { line: l, .. } = &mut d.kind
                 && *l == line
             {
                 *l = full;

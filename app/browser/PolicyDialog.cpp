@@ -6,27 +6,44 @@
 #include <exception>
 #include <utility>
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QDialogButtonBox>
+#include <QEvent>
+#include <QFrame>
 #include <QGridLayout>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QJsonValue>
 #include <QLabel>
+#include <QMargins>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QRect>
+#include <QResizeEvent>
+#include <QScopedValueRollback>
+#include <QScrollBar>
+#include <QShowEvent>
 #include <QStringList>
 #include <QVBoxLayout>
+#include <QWidget>
 #include <QtLogging>
 
-#include "../files/OwnDesignPresets.hpp"
+#include "../files/NewDesignPreset.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/Dialogs.hpp"
+#include "../framework/FitToScreen.hpp"
+#include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "../mcp/LogNames.hpp"
 
 namespace mitcad {
 namespace {
+
+// The dialog's least width.
+constexpr int kMinimumWidth = 520;
 
 QString countText(int count) {
   return count == 1 ? QObject::tr("1 violation") : QObject::tr("%1 violations").arg(count);
@@ -101,7 +118,32 @@ PolicyDialog::PolicyDialog(Query query, const QString& component, QWidget* paren
   m_initial.remove(QStringLiteral("own_preset")); // mitcad#4973
   setWindowTitle(tr("Design Policy of %1").arg(m_name));
 
-  auto* layout = new QVBoxLayout(this);
+  auto* outer = new QVBoxLayout(this);
+  // The settings scroll on a screen too low for them; OK and Cancel stay
+  // below them, always in sight (GitHub mitcad/Mitcad#2121).
+  m_form = new FittingScrollArea(this);
+  m_form->setObjectName(QStringLiteral("policySettings"));
+  m_form->setWidgetResizable(true);
+  m_form->setFrameShape(QFrame::NoFrame);
+  m_form->setFocusPolicy(Qt::NoFocus); // no Tab stop of its own
+  auto* form = new QWidget;
+  auto* layout = new QVBoxLayout(form);
+  layout->setContentsMargins(0, 0, 0, 0);
+  m_form->setWidget(form);
+  // The dialog's own background under the settings (setWidget turns the
+  // filling on).
+  form->setAutoFillBackground(false);
+  m_form->viewport()->setAutoFillBackground(false);
+  outer->addWidget(m_form, 1);
+  // The control the keyboard comes to is in sight, however it came there: Tab
+  // scrolls by itself, a mnemonic (Alt+F) does not. Not a click, which must
+  // not move what it presses, nor the window becoming active.
+  connect(qApp, &QApplication::focusChanged, m_form, [this](QWidget* from, QWidget* to) {
+    if (from != nullptr && to != nullptr && isVisible() && QGuiApplication::mouseButtons() == Qt::NoButton &&
+        m_form->widget()->isAncestorOf(to)) {
+      m_form->ensureWidgetVisible(to);
+    }
+  });
   auto* intro = new QLabel(
       tr("What %1 may hold directly, and which links between its geometry and other components' it "
          "allows. Each component and the root has its own settings; they are not inherited.")
@@ -331,6 +373,7 @@ PolicyDialog::PolicyDialog(Query query, const QString& component, QWidget* paren
   note->setWordWrap(true);
   layout->addWidget(note);
   m_message = new QLabel(this);
+  m_message->setObjectName(QStringLiteral("policyMessage"));
   m_message->setWordWrap(true);
   setErrorStyleSheet(m_message, QStringLiteral("QLabel { color: %1; }"));
   m_message->hide();
@@ -339,10 +382,106 @@ PolicyDialog::PolicyDialog(Query query, const QString& component, QWidget* paren
   m_ok = buttons->button(QDialogButtonBox::Ok);
   connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-  layout->addWidget(buttons);
-  setMinimumWidth(520);
+  outer->addWidget(buttons);
   listOwnPresets();
   refresh();
+  // The size before it is shown, where it is centered over the window.
+  fitForm(FitMode::Fit);
+}
+
+void PolicyDialog::setFormWidth() {
+  const QMargins margins = layout()->contentsMargins();
+  const int sides = margins.left() + margins.right();
+  int width = std::max(kMinimumWidth - sides, m_form->widget()->minimumSizeHint().width());
+  // While the settings scroll, the bar gets its width beside them.
+  if (m_scrolls) {
+    width += m_form->verticalScrollBar()->sizeHint().width();
+  }
+  // Wider than the screen (large text): sideways too, the window on it.
+  const QRect room = screenRoomOf(this);
+  if (room.isValid()) {
+    width = std::min(width, room.width() - typicalWindowFrame().width() - sides);
+  }
+  m_form->setMinimumWidth(width);
+}
+
+void PolicyDialog::fitForm(FitMode mode) {
+  if (m_fitting || testAttribute(Qt::WA_DontShowOnScreen)) {
+    return;
+  }
+  const QScopedValueRollback<bool> fitting(m_fitting, true);
+  // Twice at most: once more when the settings start or stop scrolling, for
+  // the scroll bar's width.
+  for (int pass = 0; pass < 2; ++pass) {
+    setFormWidth();
+    fitWindowToContents(this, mode);
+    const bool scrolls = height() < sizeHint().height();
+    if (scrolls == m_scrolls) {
+      break;
+    }
+    m_scrolls = scrolls;
+  }
+  m_fittedForm = m_form->sizeHint();
+}
+
+bool PolicyDialog::event(QEvent* event) {
+  const bool handled = QDialog::event(event);
+  // A message or an explanation shown or of another length: a window that
+  // showed everything grows with it; one that scrolls (a low screen, or made
+  // low by the user) keeps its size.
+  if (event->type() == QEvent::LayoutRequest && m_form != nullptr && !m_fitting && isVisible()) {
+    const QSize wanted = m_form->sizeHint();
+    if (wanted != m_fittedForm) {
+      const bool showedAll = m_form->height() >= m_fittedForm.height();
+      m_fittedForm = wanted;
+      if (showedAll) {
+        fitForm(FitMode::GrowOnly);
+      }
+    }
+  }
+  return handled;
+}
+
+void PolicyDialog::resizeEvent(QResizeEvent* event) {
+  QDialog::resizeEvent(event);
+  // The settings are laid out in the new size already.
+  if (m_fitting || !isVisible()) {
+    return;
+  }
+  const bool scrolls = m_form->verticalScrollBar()->maximum() > 0;
+  if (scrolls != m_scrolls) {
+    m_scrolls = scrolls;
+    setFormWidth();
+  }
+}
+
+void PolicyDialog::showEvent(QShowEvent* event) {
+  QDialog::showEvent(event);
+  if (testAttribute(Qt::WA_DontShowOnScreen)) {
+    return;
+  }
+  // The window frame is known once shown, on some systems only a moment
+  // later: its real size is taken off the screen.
+  fitForm(FitMode::Fit);
+  keepWindowOnScreen(this);
+  TestSync::singleShot(100, this, [this] { capWindowToScreen(this); });
+}
+
+void PolicyDialog::showMessage(const QString& text) {
+  const bool fresh = m_message->isHidden() || m_message->text() != text;
+  m_message->setText(text);
+  m_message->show();
+  if (!fresh || !isVisible()) {
+    return;
+  }
+  // A new message is brought into sight where the settings scroll, once the
+  // click or key that led to it is over.
+  TestSync::singleShot(0, this, [this] {
+    if (!m_message->isHidden()) {
+      QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+      m_form->ensureWidgetVisible(m_message);
+    }
+  });
 }
 
 void PolicyDialog::listOwnPresets(const QString& current) {
@@ -537,8 +676,7 @@ void PolicyDialog::applyPreset(const QString& preset) {
                  .value(QStringLiteral("policy"))
                  .toObject();
   } catch (const std::exception& e) {
-    m_message->setText(mitcad::modelMessage(e.what()));
-    m_message->show();
+    showMessage(mitcad::modelMessage(e.what()));
     return;
   }
   m_building = true;
@@ -556,10 +694,8 @@ void PolicyDialog::refresh() {
     report = m_query({{QStringLiteral("query"), QStringLiteral("policy")},
                       {QStringLiteral("component"), m_component},
                       {QStringLiteral("policy"), policy()}});
-    m_message->hide();
   } catch (const std::exception& e) {
-    m_message->setText(mitcad::modelMessage(e.what()));
-    m_message->show();
+    showMessage(mitcad::modelMessage(e.what()));
     return;
   }
   const QString preset = report.value(QStringLiteral("policy")).toObject().value(QStringLiteral("preset")).toString();
@@ -571,9 +707,10 @@ void PolicyDialog::refresh() {
   // settings it would refuse say why, and OK waits.
   const QString refusal =
       report.value(QStringLiteral("project_policy")).toObject().value(QStringLiteral("refusal")).toString();
-  if (!refusal.isEmpty()) {
-    m_message->setText(mitcad::modelMessage(refusal));
-    m_message->show();
+  if (refusal.isEmpty()) {
+    m_message->hide();
+  } else {
+    showMessage(mitcad::modelMessage(refusal));
   }
   if (m_ok != nullptr) {
     m_ok->setEnabled(refusal.isEmpty());

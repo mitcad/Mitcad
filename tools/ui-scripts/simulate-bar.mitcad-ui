@@ -126,7 +126,7 @@ ribbon-tab SIMULATE_TOPOLOGY
 wait-log '^Ribbon tab shown: SIMULATE_TOPOLOGY$'
 wait-log '^Ribbon button simulate[.]solve at '
 wait-idle
-# Fifteen tabs in 1024 px (mitcad#6074, mitcad#6150, mitcad#7011, mitcad#6852): the last ones are in the »
+# Sixteen tabs in 1024 px (mitcad#6074, mitcad#6150, mitcad#7011, mitcad#6852, mitcad#8139): the last ones are in the »
 # after the tabs in sight; the one chosen there is shown and comes into sight.
 expect-ever '^Ribbon tab SIMULATE_AIRFLOW folded$' 30
 mark
@@ -154,7 +154,7 @@ expect-command-tooltip simulate.copy_study '^Copy Study: make a study first with
 expect-command-enabled simulate.results false
 expect-command-tooltip simulate.results '^Results: make a study first with New Study$'
 expect-command-enabled simulate.hide_results false
-expect-command-tooltip simulate.hide_results '^Hide Results: no results are shown$'
+expect-command-tooltip simulate.hide_results '^Show Results: make a study first with New Study$'
 
 # 4. New Study on the Static tab: Static1 offered, no Type choice.
 mark

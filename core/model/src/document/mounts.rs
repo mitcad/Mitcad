@@ -524,7 +524,7 @@ fn shown_boxes<K: Kernel>(
             .unwrap_or(Transform::IDENTITY)
     };
     let owned = |c: ComponentUid| result.bodies_of(c);
-    let a = state.assembly.at_placements(&result.placements);
+    let a = state.placed_assembly(&result.placements);
     let mut out = Vec::new();
     for instance in a.instances(&placement, &owned) {
         let shown = state

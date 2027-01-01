@@ -74,6 +74,15 @@ struct GlyphSet {
   GlyphSet between(const GlyphSet& rest, float share) const;
 };
 
+// What the window wants drawn (mitcad#8221): the `simulation_glyphs` query,
+// whether the glyphs go over results or a mesh, and the name of the open
+// panel's support or load, empty without one.
+struct GlyphsWanted {
+  QJsonObject request;
+  bool over = false;
+  QString draft;
+};
+
 // The lines that draw the glyphs, six numbers per segment: the supports'
 // symbols, and the loads' arrows with the pressures' and areas' hatching, a
 // point mass' mark and its lines to the faces that carry it.

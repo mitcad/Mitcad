@@ -1,0 +1,259 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntWalk_PWalking and IntPatch_Intersection: a line of a section that comes to a seam ends
+there, also where another line meets the seam, or both cross, close beside it (W-285).
+
+The case: two bent tubes of radius 1 as B-spline surfaces that touch and cross on top and
+below, one turned by 45 degrees, the seam of the other 0.01 mm beside the point on top. The
+seam meets both section lines there, 0.03 mm apart. Common held 19.522 mm3 or nothing, a
+valid shape each time; right is 7.535. It was reported with a parameter round the tubes
+stretched to a range of 804 and is the same with one of 2 pi.
+
+The cause, traced: the boolean gives the section the points in which an edge meets the
+other face, and the walks start there. A walk from the seam goes both ways. One way leads
+out over the seam at once. The walk is put on the border then and the other parameters are
+solved for; near a point where two lines cross, that solution was the other line's place
+on the seam. It was refused only where it turns back from the way between the walk's last two
+points, and at its start a walk has one point. So the line got a piece along the seam, from
+its own end to the other line's. Port patch 7711 looks at steps that start inside the
+border only. The line then ended in the touching point, across the seam, and the short
+pieces between the seam and that point were not made.
+
+Now:
+- IntWalk_PWalking::Perform ends the line in its last point when all of this holds
+  (EndsOnBorderBesideAnotherLine): that point is on a border, the next point found is
+  beyond it, the solution is on the same border, and halfway between the two along the
+  border the surfaces part by more than the walk's tolerance. The other half of the line is
+  still walked.
+- IntPatch_Intersection, AppendEndedAt (port patch 7122): a line does not come to a crossing
+  that lies on the other side of a seam (LinesCrossing::IsAcrossSeam), however near it is,
+  when the surfaces part on that seam, halfway between the two lines, by more than the
+  tolerance (GapOnSeam). It keeps its end on the seam, and the piece from there to the
+  crossing is made as it is where the seam is farther away. The line was ended in the
+  crossing, with a parameter beyond the surface's range, and the piece was missing. Mostly
+  both lines' pieces were, and the boolean closed the hair between them. With the walks
+  right, one was missing and the other there where the seam passes 0.0039 to 0.0042 mm
+  beside the point, and Cut had an edge of four faces.
+
+No new tolerance, and one limit for both parts: port patch 7711's second, the walk's own
+tolerance halfway between the two lines. Nearer than that a piece along the seam is within
+it of both surfaces, and all stays as it was. Without the limit the second part gave Cut of
+two tubes at a right angle (test 7527, the seam 0.001 mm aside) an edge of four faces.
+
+It needs the port patches 7122, 7527 and 7711 before it, and goes after 7344 and 8116.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8285.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+@@ -152,9 +152,27 @@
+   //! on itself next to the crossing; 0 where it does not.
+   double Turn[4]     = {0., 0., 0., 0.};
+   bool   IsOnSeam[4] = {false, false, false, false}; //!< X is its lower border there
++  //! (W-285) X is beside the seam, and halfway between the two lines the surfaces part
++  //! on it by more than the tolerance.
++  bool IsSeamApart[4] = {false, false, false, false};
+   bool   HasBranches = false; //!< (mitcad#7733) the surfaces part by a gap there
+   SectionBranches Branches;
+ 
++  //! (W-285) Whether theX, a point near by, lies on the other side of a seam on which
++  //! the surfaces part: a line with that point ends on the seam and does not come to the
++  //! crossing.
++  bool IsAcrossSeam(const double theX[4]) const
++  {
++    for (int i = 0; i < 4; ++i)
++    {
++      if (IsSeamApart[i] && std::round((theX[i] - X[i]) / Turn[i]) != 0.)
++      {
++        return true;
++      }
++    }
++    return false;
++  }
++
+   //! The parameters of the crossing nearest to theX: a point on a seam has
+   //! two, one for the lines on each side of it.
+   void ParametersNear(const double theX[4], double theNear[4]) const
+@@ -320,28 +338,59 @@
+   return IsInside(theD1, theD2, aX);
+ }
+ 
++//! (W-285) How far the surfaces part on a seam theToSeam of the parameter theI from the
++//! crossing, halfway between the points where the two lines come to it. Their distance is
++//! the root of the product of the curvatures along Apex and Run, times the distances from
++//! both lines, over the sine of the angle between these.
++double GapOnSeam(const SurfacePoint&  theOn,
++                 const LinesCrossing& theCrossing,
++                 const int            theI,
++                 const double         theToSeam)
++{
++  double aGap =
++    0.25 * theCrossing.Sine * std::sqrt(theCrossing.ApexCurvature * theCrossing.RunCurvature);
++  for (const int aRay : {0, 2})
++  {
++    double aD[2];
++    if (!ParametersAlong(theOn, theCrossing.Rays[aRay], aD[0], aD[1]))
++    {
++      return 0.;
++    }
++    const double aSpeed = std::abs(aD[theI % 2]);
++    if (aSpeed <= gp::Resolution())
++    {
++      return Precision::Infinite(); // the line runs along the seam
++    }
++    aGap *= theToSeam / aSpeed;
++  }
++  return aGap;
++}
++
+ //! (mitcad#7527) Brings the crossing's parameters into the domains where a
+ //! surface closes on itself. Within theTol of the seam the crossing is on it.
+ void PutOnSeams(const Adaptor3d_Surface& theS1,
+                 const Adaptor3d_Surface& theS2,
+                 const double             theTol,
+                 LinesCrossing&           theCrossing)
+ {
+   const SurfacePoint a1(theS1, theCrossing.X[0], theCrossing.X[1]);
+   const SurfacePoint a2(theS2, theCrossing.X[2], theCrossing.X[3]);
+   const double aSpeed[4] = {a1.DU.Magnitude(), a1.DV.Magnitude(), a2.DU.Magnitude(), a2.DV.Magnitude()};
+   for (int i = 0; i < 4; ++i)
+   {
+     double aFirst, aLast;
+     if (!RangeToSeam(theS1, theS2, i, aFirst, aLast))
+     {
+       continue;
+     }
+     double&      aX         = theCrossing.X[i];
+     const double aTurn      = aLast - aFirst;
+     theCrossing.Turn[i]     = aTurn;
+     theCrossing.IsOnSeam[i] = std::abs(std::remainder(aX - aFirst, aTurn)) * aSpeed[i] <= theTol;
+     aX = theCrossing.IsOnSeam[i] ? aFirst : aX - aTurn * std::floor((aX - aFirst) / aTurn);
++    theCrossing.IsSeamApart[i] =
++      !theCrossing.IsOnSeam[i]
++      && GapOnSeam(i < 2 ? a1 : a2, theCrossing, i, std::min(aX - aFirst, aLast - aX)) > theTol;
+   }
+ }
+ 
+@@ -842,6 +891,8 @@
+ 
+ //! Appends the line to theLines, ended at the crossing or split there where
+ //! it reaches it; what of it lies in the crossing's zone goes.
++//! (W-285) A line does not reach a crossing on the other side of a seam on which the
++//! surfaces part: it keeps its end on the seam.
+ //! theKeepsEnded (mitcad#7212): a line that ends within the tolerance of the
+ //! crossing already stays as it was walked. The points of a walk on a quadric
+ //! are exact in the zone too, and without them the line's first step from the
+@@ -884,7 +935,10 @@
+   for (int i = 1; i <= aNb; ++i)
+   {
+     const gp_Pnt& aP = theLine->Point(i).Value();
+-    if (aP.Distance(theCrossing.P) <= theCrossing.Zone)
++    double        aX[4];
++    theLine->Point(i).Parameters(aX[0], aX[1], aX[2], aX[3]);
++    const bool isAcross = theCrossing.IsAcrossSeam(aX);
++    if (!isAcross && aP.Distance(theCrossing.P) <= theCrossing.Zone)
+     {
+       isChanged = true;
+       if (aFrom > 0)
+@@ -894,7 +948,7 @@
+       isFromCross = true;
+       continue;
+     }
+-    if (aFrom > 0 && PassesBetween(theLine, theCrossing, i))
++    if (aFrom > 0 && !isAcross && PassesBetween(theLine, theCrossing, i))
+     {
+       isChanged = true;
+       endPiece(i - 1, true);
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
+@@ -883,6 +883,55 @@
+   theSolver = aFirst;
+ }
+ 
++//! (W-285) Whether the walk has come to its end in theLast, on a border: the line
++//! leaves the surface there, for theNext, the point found after it, is beyond that
++//! border, and theOther, the solution on the border, is on another line. Between the
++//! two along the border the surfaces part by more than theTolTang.
++static bool EndsOnBorderBesideAnotherLine(const IntSurf_PntOn2S&   theLast,
++                                          const IntSurf_PntOn2S&   theNext,
++                                          const IntSurf_PntOn2S&   theOther,
++                                          const Adaptor3d_Surface& theSurf1,
++                                          const Adaptor3d_Surface& theSurf2,
++                                          const double             theMin[4],
++                                          const double             theMax[4],
++                                          const double             theReso[4],
++                                          const double             theTolTang)
++{
++  double aFrom[4], aTo[4], aSolved[4], aMiddle[4];
++  theLast.Parameters(aFrom[0], aFrom[1], aFrom[2], aFrom[3]);
++  theNext.Parameters(aTo[0], aTo[1], aTo[2], aTo[3]);
++  theOther.Parameters(aSolved[0], aSolved[1], aSolved[2], aSolved[3]);
++  for (int i = 0; i < 4; ++i)
++  {
++    aMiddle[i] = 0.5 * (aFrom[i] + aSolved[i]);
++  }
++  for (int i = 0; i < 4; ++i)
++  {
++    const bool isBelow = aTo[i] < theMin[i] - theReso[i];
++    if (!isBelow && aTo[i] <= theMax[i] + theReso[i])
++    {
++      continue;
++    }
++    const double aLimit = isBelow ? theMin[i] : theMax[i];
++    if (std::abs(aFrom[i] - aLimit) > theReso[i] || std::abs(aSolved[i] - aLimit) > theReso[i])
++    {
++      continue;
++    }
++    const int    aOn      = i < 2 ? 0 : 2; // the border's surface
++    const gp_Pnt aBetween = (aOn == 0 ? theSurf1 : theSurf2).Value(aMiddle[aOn], aMiddle[aOn + 1]);
++    const double aSqDist  = SQDistPointSurface(aBetween,
++                                              aOn == 0 ? theSurf2 : theSurf1,
++                                              aMiddle[2 - aOn],
++                                              aMiddle[3 - aOn]);
++    // (RealLast() is no distance: the nearest point was not found.)
++    if (aSqDist > theTolTang * theTolTang && aSqDist < RealLast())
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
+ //==================================================================================
+ // function : IsTangentExtCheck
+ // purpose  : Additional check if the surfaces are tangent.
+@@ -1833,5 +1882,30 @@
+                       if (bFlag1 && bFlag2)
+                       {
++                        // W-285: Where the line leaves the surface from a point
++                        // on the border, as where the walk starts on a seam,
++                        // the solution on the border can be on another line that
++                        // meets it close by. This one ends in its last point.
++                        if (EndsOnBorderBesideAnotherLine(previousPointSave,
++                                                          aNext,
++                                                          previousPoint,
++                                                          *Caro1,
++                                                          *Caro2,
++                                                          aBorderMin,
++                                                          aBorderMax,
++                                                          aReso,
++                                                          myTolTang))
++                        {
++                          previousPoint = previousPointSave;
++                          previoustg    = previoustgSave;
++                          previousd     = previousdSave;
++                          previousd1    = previousd1Save;
++                          previousd2    = previousd2Save;
++                          Arrive        = true;
++                          RepartirOuDiviser(DejaReparti, ChoixIso, Arrive);
++                          LevelOfIterWithoutAppend = 0;
++                          continue;
++                        }
++
+                         if (line->NbPoints() > 1)
+                         {
+                           IntSurf_PntOn2S prevprevPoint = line->Value(line->NbPoints() - 1);

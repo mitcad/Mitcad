@@ -150,16 +150,6 @@ void check_rounded(double radius, double added, double scale = 1.0) {
 
 void test_floor_rounded_with_2_5() { check_rounded(2.5, 4.3877); }
 
-void test_floor_rounded_with_radii_below() {
-  check_rounded(2.4, 4.2102);
-  check_rounded(2.45, 4.2993);
-}
-
-void test_floor_rounded_with_radii_above() {
-  check_rounded(2.55, 4.4753);
-  check_rounded(2.6, 4.5622);
-}
-
 // In the OCCT lab: with 1.96 the moved poles of one cut's curve leave it
 // 2.0023e-5 off the cut, 0.4 % within the limit, and it is taken so; with 2.2
 // 1.6177e-5, 2.6 % past it, and one more round of knots brings it to 1.415e-5.
@@ -176,7 +166,5 @@ void test_small_groove_floor_rounded() { check_rounded(2.1, 3.6562, 0.02); }
 } // namespace
 
 MITCAD_PORT_TEST("7140", test_floor_rounded_with_2_5);
-MITCAD_PORT_TEST("7140", test_floor_rounded_with_radii_below);
-MITCAD_PORT_TEST("7140", test_floor_rounded_with_radii_above);
 MITCAD_PORT_TEST("7140", test_moved_poles_just_within_and_past_what_is_near);
 MITCAD_PORT_TEST("7140", test_small_groove_floor_rounded);

@@ -11,8 +11,8 @@
 # mitcad#5696) the curve where its two cylinders meet is built at 1 and 3 mm
 # too, with the volume it adds: the rounding vanishes along the end
 # cylinder's rim, which the other passes within its tolerance once the end's
-# narrow pieces are sewn (port patch 5696; no synthetic body holds that
-# case yet).
+# narrow pieces are sewn (port patch 5696; geometry.port.5696 has a
+# synthetic body of that case).
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_test(NAME cli.fillet_sharp_spot_chain_reported.cleaned

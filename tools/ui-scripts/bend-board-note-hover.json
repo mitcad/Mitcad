@@ -1,0 +1,5 @@
+[
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 761.339, "width": 40, "height": 6, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "kerf_cuts", "body": "F1.b0", "face": "F1:top", "from_face": "F1:side3", "extent": "end_to_end", "specify_by": "radius", "radius": 80, "kerf_angle": "7.972 deg", "kerf_width": 1, "min_thickness": 1.5}},
+  {"cmd": "add_feature", "def": {"type": "bend_board", "bends": [{"kerf_cuts": "F2", "amount": 100}]}}
+]

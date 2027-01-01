@@ -359,8 +359,8 @@ void TestDriver::runWidgetStep(const QString& name, const QStringList& a, int li
       QWidget* window = m_main.data();
       const auto* input = window ? window->findChild<QLineEdit*>(id) : nullptr;
       if (input == nullptr && window != nullptr) {
-        // A text field with a button beside it (InputDef::onButton): the
-        // row's name is on the line holding both (mitcad#5836).
+        // A field with a slider before it (InputDef::withSlider): the
+        // row's name is on the line holding both.
         if (const auto* line = window->findChild<QWidget*>(id)) {
           input = line->findChild<QLineEdit*>();
         }

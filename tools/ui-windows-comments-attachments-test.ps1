@@ -3,7 +3,7 @@
 # Images on comments and replies (mitcad#2011) in the build VM: the shared
 # steps tools/ui-scripts/comments-attachments.mitcad-ui on the block mitcad-cli
 # makes (tools/ui-scripts/comments-attachments.json). Capture and Annotate...
-# from Add Comment's panel (a rectangle over the view, a line, an arc and a
+# from Add To-do's panel (a rectangle over the view, a line, an arc and a
 # rectangle, one undone, attached), Reply... with Attach Image..., the
 # thumbnails and the viewer; the saved file has the images. A design opened
 # again with its images: comments-edit's second start.
@@ -36,7 +36,7 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
 Ui-ExpectLog 'TestDriver: done' 'the shared steps'
 Ui-ExpectLog 'Markup attached: capture.png' 'the capture marked up and attached'
 Ui-ExpectLog 'Comment C1 reply 1 image A2: photo.png, image/png, 128 x 128' 'the reply with its image'
-Ui-ExpectLog 'Comment image viewer opened: Comment 1: capture.png' 'the viewer opened from a thumbnail'
+Ui-ExpectLog 'Comment image viewer opened: To-do 1: capture.png' 'the viewer opened from a thumbnail'
 Ui-StopApp
 $saved = Get-Content -Raw -Encoding UTF8 $design | ConvertFrom-Json
 $images = @($saved.comment_attachments)

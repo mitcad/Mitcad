@@ -11,8 +11,10 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use mitcad_model::features::SketchPlane;
-use mitcad_model::ids::ComponentUid;
+use mitcad_model::features::thread::ThreadEnd;
+use mitcad_model::features::{FeatureDef, SketchPlane};
+use mitcad_model::ids::{BodyUid, ComponentUid};
+use mitcad_model::kernel::{Axis, Cylinder};
 use mitcad_model::library::{LibraryConnection, LibraryRequest, LibrarySource, LinkResolver};
 use mitcad_model::test_support::def;
 use mitcad_model::testing::MockKernel;
@@ -117,6 +119,17 @@ fn body(name: &str, t: &str) -> Part {
         name: name.to_owned(),
         designation: String::new(),
     }
+}
+
+/// The plate with a screw of its own, and a thread for it in the end.
+fn tapped() -> Part {
+    let mut plate = body("Tapped plate", "1 mm");
+    let connector = &mut plate.build.as_mut().unwrap()["connector"];
+    connector["fasteners"] = json!([{"frame": "mount_b",
+        "screw": {"library": LIBRARY, "component": "button5", "config": "M5x12"}}]);
+    connector["machining"] = json!([{"on": "a", "frame": "end",
+        "hole": {"diameter": "4.2 mm", "depth": "15 mm", "thread": "M5"}}]);
+    plate
 }
 
 /// A 20 x 20 profile I 5 with a core bore `bore` wide and slots on the
@@ -262,6 +275,7 @@ pub(super) fn design() -> Document<MockKernel> {
         ("wide5", screw(12.0)),
         ("plate5", body("Plate", "1 mm")),
         ("barrel5", body("Barrel", "2 mm")),
+        ("tapped5", tapped()),
     ] {
         parts.insert((id.to_owned(), V1.to_owned()), part);
     }
@@ -1099,5 +1113,174 @@ fn a_connector_delivered_mounted_is_in_the_profile_s_code_and_not_ordered_again(
         assert_eq!(end["own"], work, "{row}");
         let lead = *leads(&doc).last().unwrap();
         assert_eq!(doc.bom_structure(lead, None), structure);
+    }
+}
+
+/// Makes two sides of a profile's body the wall of its core bore, `width`
+/// wide and `length` long from end A: pieces, one of them off the centre as
+/// far as a supplier draws it.
+fn bored(doc: &Document<MockKernel>, profile: &Value, width: f64, length: f64) {
+    let body = BodyUid::new(derived(doc, component(profile)), 0);
+    let walls: Vec<String> = doc
+        .body_shape(body)
+        .unwrap()
+        .faces
+        .iter()
+        .map(ToString::to_string)
+        .filter(|name| name.contains("side"))
+        .take(2)
+        .collect();
+    let kernel = doc.kernel();
+    for (wall, beside) in walls.into_iter().zip([0.0, 0.02]) {
+        kernel
+            .listed_surfaces
+            .borrow_mut()
+            .insert(wall.clone(), "cylinder".to_owned());
+        kernel.face_cylinders.borrow_mut().insert(
+            wall,
+            Cylinder {
+                axis: Axis {
+                    origin: [beside, 0.0, 0.0],
+                    direction: Z,
+                },
+                radius: width / 2.0,
+                length,
+                internal: true,
+            },
+        );
+    }
+}
+
+/// The Thread features of a profile, with their depth and the end of the
+/// bore they are measured from.
+fn wall_threads(doc: &Document<MockKernel>, profile: &Value) -> Vec<(f64, ThreadEnd)> {
+    doc.features()
+        .filter(|f| f.component == component(profile))
+        .filter_map(|f| match &f.def {
+            FeatureDef::Thread(t) => {
+                assert_eq!(t.faces.len(), 2, "on both pieces of the bore");
+                let length = t.length.and_then(|l| doc.parameters().value(l));
+                Some((length.unwrap(), t.location))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// A core bore as wide as M5's drill leaves a Hole feature nothing to cut
+/// (mitcad#8176): the thread is on its wall, and is planned, listed, moved
+/// and taken away as the drilled hole.
+#[test]
+fn a_core_as_wide_as_the_drill_takes_the_thread_on_its_wall() {
+    // M5 is bored 4.134 wide. The profile lists 4.3 for its core, and the
+    // drawn one may be wider, up to the thread.
+    for (width, on_wall) in [(4.0, false), (4.2, true), (4.6, true), (5.1, false)] {
+        let mut doc = design();
+        let t = post(&mut doc, 0.0);
+        // On its end B: its length moves the end away from its origin.
+        let p = bar(&mut doc, &t, "slot_x+_1", 100.0, json!({"flip": true}));
+        let bare = doc.to_json();
+        let at = junction(&doc, &p, &t);
+        let end = [10.0, 0.0, 110.0];
+        // Made with a hole, as designs saved before have it, and the same
+        // connection chosen again.
+        connect(&mut doc, &at, json!({"connection": way("direct")})).unwrap();
+        assert!(wall_threads(&doc, &p).is_empty(), "{width}");
+        bored(&doc, &p, width, 200.0);
+        let again = json!({"connection": way("direct"), "replace": true});
+        connect(&mut doc, &at, again).unwrap();
+        all_ok(&doc);
+        let wanted = if on_wall {
+            vec![(15.0, ThreadEnd::HighEnd)]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(wall_threads(&doc, &p), wanted, "{width}");
+        assert_holes("the thread", &doc, &p, &[threaded(end, X)]);
+        let list = query(&doc, json!({"query": "build_cut_list"}));
+        let rows = list["rows"].as_array().unwrap();
+        let row = rows
+            .iter()
+            .find(|r| r["components"] == json!([p["component"]]))
+            .unwrap_or_else(|| panic!("no row of its own: {list}"));
+        assert_eq!(row["codes"]["b"]["code"], json!("M5"), "{row}");
+        assert_eq!(row["features"], json!(0), "{row}");
+        // Longer: the bore's end B moves, the thread with it.
+        bored(&doc, &p, width, 260.0);
+        let longer = json!({"cmd": "build_edit", "component": p["component"], "length": 260});
+        command(&mut doc, longer).unwrap();
+        assert_eq!(wall_threads(&doc, &p), wanted, "{width}");
+        assert_holes("longer", &doc, &p, &[threaded(end, X)]);
+        command(&mut doc, json!({"cmd": "undo"})).unwrap();
+        connect(&mut doc, &at, json!({"disconnect": true})).unwrap();
+        assert_holes("none", &doc, &p, &[]);
+        assert!(wall_threads(&doc, &p).is_empty(), "{width}");
+        for _ in 0..3 {
+            command(&mut doc, json!({"cmd": "undo"})).unwrap();
+        }
+        assert_eq!(doc.to_json(), bare);
+        // The profile's own end machining, at both ends.
+        bored(&doc, &p, width, 200.0);
+        let tapped = |end: &str| json!({"end": end, "hole": {"diameter": 4.2, "depth": 12.0, "thread": "M5"}});
+        let mut machine = |fields: Value| {
+            let mut edit = json!({"cmd": "build_edit", "component": p["component"]});
+            for (name, value) in fields.as_object().unwrap() {
+                edit[name.as_str()] = value.clone();
+            }
+            command(&mut doc, edit).unwrap();
+            let parts = query(&doc, json!({"query": "build_parts"}));
+            let part = parts["parts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|part| part["component"] == p["component"])
+                .unwrap();
+            (part["machining"].clone(), wall_threads(&doc, &p))
+        };
+        let both = json!([tapped("a"), tapped("b")]);
+        let (listed, made) = machine(json!({"machining": both}));
+        assert_eq!(listed, both, "{width}");
+        let wanted = if on_wall {
+            vec![(12.0, ThreadEnd::LowEnd), (12.0, ThreadEnd::HighEnd)]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(made, wanted, "{width}");
+        let (listed, made) = machine(json!({"machining": []}));
+        assert_eq!((listed, made), (json!([]), Vec::new()), "{width}");
+    }
+}
+
+/// A connector placed without its end machining gets its thread with its
+/// fasteners: the cut list tells one on the bore's wall as a drilled one.
+#[test]
+fn a_connector_s_thread_made_with_its_fasteners_is_listed() {
+    for (width, on_wall) in [(4.0, false), (4.2, true)] {
+        let mut doc = design();
+        let t = post(&mut doc, 0.0);
+        let p = bar(&mut doc, &t, "slot_x+_1", 100.0, json!({"flip": true}));
+        bored(&doc, &p, width, 200.0);
+        let at = junction(&doc, &p, &t);
+        let bare = json!({"part": part("tapped5"), "fasteners": false, "machining": false});
+        let plate = component(&connect(&mut doc, &at, bare).unwrap());
+        assert_holes("without", &doc, &p, &[]);
+        // Again: the thread that it has stays the only one.
+        for what in ["fasteners on", "on again"] {
+            let edit =
+                json!({"cmd": "build_edit", "component": plate.to_string(), "fasteners": true});
+            command(&mut doc, edit).unwrap();
+            all_ok(&doc);
+            assert_eq!(wall_threads(&doc, &p).len(), usize::from(on_wall), "{what}");
+            assert_holes(what, &doc, &p, &[threaded([10.0, 0.0, 110.0], X)]);
+            let list = query(&doc, json!({"query": "build_cut_list"}));
+            let row = list["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["components"] == json!([p["component"]]))
+                .unwrap_or_else(|| panic!("no row of its own: {list}"));
+            assert_eq!(row["codes"]["b"]["code"], json!("M5"), "{width}: {row}");
+            assert_eq!(row["features"], json!(0), "{width}: {row}");
+        }
     }
 }

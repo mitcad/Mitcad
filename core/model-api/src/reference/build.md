@@ -252,7 +252,8 @@ feature's point of the timeline:
   - `through`: to its far side;
   - `to_face`: to the plane of a face picked anywhere, not
     only one in the ray's way (*Length to a face* below); `to` may then
-    also be an origin or construction plane;
+    also be an origin or construction plane; with `trim` the part's end is
+    cut parallel to it ([Ends trimmed to a face](#ends-trimmed-to-a-face));
   - `to_origin`: to the origin of the frame, straight from the start wherever
     the frame is, without `direction`: a pipe laid between two ends ([Piping](#piping)).
 
@@ -839,7 +840,7 @@ radians, as joints have them.
 | Query | Fields | Result |
 |---|---|---|
 | `build_preview` | `build_place`'s, `build_panel`'s or `build_connect`'s fields; a frame's with `frame` | what the command would do, without changing anything. A placing: `frame` (the new part's own axes at its end A, z running from A to B), `axis`, `lifted` and `note` ([What a placing answers of the part](#what-a-placing-answers-of-the-part)), `place` (`side`, `end`, `frame`, `geometry`, `grounded`, `points`, `edge`, `lines` or `parallel`, as `auto` decided), `length` (`value`: the length given, else what the part's ray gives in `mode`, else the source's default; `default`; `target`: what the ray meets first, `{occurrence, geometry}` with a frame of another BUILD part facing it, or the `bind` given, null when nothing; and `mode`), `ends` (`a`, `b`: `{angle, tilt}` or null; `target`: the target's end cut), `tilt` (radians), `snaps` (on a side: `{kind, offset, point}` for each place a click snaps to: `kind` `end_a`, `end_b`, `middle`, `gap`, `grid`, `inline` or `flush_face` (with `with`: `{component, occurrence, name}`, the profile it lines up with), `offset` the new part's near face from end A, `point` where its middle then stands on the slot, in the design), `side` (on a side: `{kind, from, offset, point, width, gap, with, across}`: the snap the click took (`end_a`, `end_b`, `middle`, `gap`, `grid`, `inline`, `flush_face`; `with` the profile of a line-up, else null), null between snaps, or `clamped` when the placement was kept within the target; the reference and the offset from it the click resolved to, or the typed ones, as `at.from` and `at.offset` take them; where the part stands; its width along the slot; `across`, how it stands across a side with several slots (`middle`, `slot`; null on a side with one slot); `foot`, where the part's frame meets the slot, a tilted part's foot long point, in the design; null elsewhere), `end` (on an end: `{zone, direction, turns, offset, mitre}`: `zone` `straight` or `edge` (what the click chose) or `given` (`at.direction`); `direction` the new part's axis in the host's coordinates; `turns` the four unit vectors square to the target in the host's coordinates, +x, +y, -x, -y of its end frame; `offset` a corner's offset, null when straight; `mitre` `{cut, angle}` the placement will use, the default resolved (`cut` `none`, `new`, `existing` or `shared`, `angle` in radians or null); null elsewhere), `closing` ([Frames of members](#frames-of-members)), `points` ([Members by two points](#members-by-two-points)), `spacing` ([Spacing sets](#spacing-sets)), `lines` ([Along sketch lines](#along-sketch-lines)), `parallel` ([Profiles in parallel](#profiles-in-parallel)), `host` (as `build_host` answers), `designation`, `warnings`. A panel: `frame`, `fits`, `reason`, `width`, `height`, `bound`. A connector: `frame`, `junction`, `fasteners` (`{frame, at}`), `fastener_parts`, `machining` (`{component, at, point, diameter, depth, thread}`), and a slot connector's `flip`, `flipped`, `flips`, `slot`, `slots`, `slot_frame`, `leans` and `frames` ([A connector's side and slot: Flip and Slot](#a-connectors-side-and-slot-flip-and-slot)); wood fasteners' `size` ([Wood fasteners](#wood-fasteners)); joinery's `cuts` ([Joinery](#joinery)). A frame: [BUILD: timber frames](#build-timber-frames), *Preview*. All: `body` (`"see analysis_shape"`) and `problems` (the refusal the command would give, then nothing else) |
-| `build_parts` | | `parts`: for each BUILD component, `component`, `name`, `role`, `source`, `part`, `joint`, `designation`, `supplier`, `part_number`, `config`, `length`, `ends`, `bound` (`{feature, parameter, to: {occurrence, geometry}, mode, add}`, `add` the value in mm, a length to a face's offset; or null), `flip`, `rotate`, `tilt` (radians, 0 square), `machining` (its own, as `build_edit` takes it), `added_by`, `adds`, `junction`, `from` (a part on a side or a rail: `a`, `b`, `middle` or `gap`, else null), `gap` (from `gap`: the two profiles it is centred between, `[a, b]`, null for an end; else null), `offset` (a part on a side or a rail: its offset from `from` in mm, as `build_edit`'s `at.offset` takes it; a part that slides with no `from` recorded, a bearing on a shaft: from end A; a part on a plane or a face: its offset along the normal; else null), `from_ends` (a part whose `from` is set: `{a, b}`, where the axis of the part it is on meets its end A and its end B, in the design, `b` null when that has no length; else null), `ground` (true for a part on a plane or a face), `slides` (true for a part that slides on another by its joint, a carriage on its rail), `limits` (such a part on a part cut to length: `{min, max, default_min, default_max}` in mm from the target's end A to the part's frame, `min` and `max` the joint's, null when its joint has none; else null); and by what the part is: `along` ([Members along an edge](#members-along-an-edge), [Along sketch lines](#along-sketch-lines)), `parallel` ([Profiles in parallel](#profiles-in-parallel)), `kind`, `grade`, `set`, `spacing`, `cuts` and `board` ([Lists](#lists)), `seating` ([Wood fasteners](#wood-fasteners)), `frame`, `member`, `framing` and `frame_component` ([BUILD: timber frames](#build-timber-frames)), `frame_name` and `frame_kind` ([A frame along sketch lines](#a-frame-along-sketch-lines)), `end_cap`, `end_caps`, `cut_back` and `slotted` ([End caps](#end-caps)), `grain` ([Panels in the cut list and wood grain](#panels-in-the-cut-list-and-wood-grain)), `edge_banding` ([A panel's grain in the view and edge banding](#a-panels-grain-in-the-view-and-edge-banding)), `section` (`{sketch, region}` for a profile whose section is a sketch's region, else null, [A sketch's region as a profile's section](#a-sketchs-region-as-a-profiles-section)) |
+| `build_parts` | | `parts`: for each BUILD component, `component`, `name`, `role`, `source`, `part`, `joint`, `designation`, `supplier`, `part_number`, `config`, `length`, `ends`, `bound` (`{feature, parameter, to: {occurrence, geometry}, mode, add}`, `add` the value in mm, a length to a face's offset; or null), `flip`, `rotate`, `tilt` (radians, 0 square), `machining` (its own, as `build_edit` takes it), `added_by`, `adds`, `junction`, `from` (a part on a side or a rail: `a`, `b`, `middle` or `gap`, else null), `gap` (from `gap`: the two profiles it is centred between, `[a, b]`, null for an end; else null), `offset` (a part on a side or a rail: its offset from `from` in mm, as `build_edit`'s `at.offset` takes it; a part that slides with no `from` recorded, a bearing on a shaft: from end A; a part on a plane or a face: its offset along the normal; else null), `from_ends` (a part whose `from` is set: `{a, b}`, where the axis of the part it is on meets its end A and its end B, in the design, `b` null when that has no length; else null), `ground` (true for a part on a plane or a face), `slides` (true for a part that slides on another by its joint, a carriage on its rail), `limits` (such a part on a part cut to length: `{min, max, default_min, default_max}` in mm from the target's end A to the part's frame, `min` and `max` the joint's, null when its joint has none; else null); and by what the part is: `along` ([Members along an edge](#members-along-an-edge), [Along sketch lines](#along-sketch-lines)), `parallel` ([Profiles in parallel](#profiles-in-parallel)), `kind`, `grade`, `set`, `spacing`, `cuts` and `board` ([Lists](#lists)), `seating` ([Wood fasteners](#wood-fasteners)), `frame`, `member`, `framing` and `frame_component` ([BUILD: timber frames](#build-timber-frames)), `frame_name` and `frame_kind` ([A frame along sketch lines](#a-frame-along-sketch-lines)), `end_cap`, `end_caps`, `cut_back` and `slotted` ([End caps](#end-caps)), `trims` ([Ends trimmed to a face](#ends-trimmed-to-a-face)), `grain` ([Panels in the cut list and wood grain](#panels-in-the-cut-list-and-wood-grain)), `edge_banding` ([A panel's grain in the view and edge banding](#a-panels-grain-in-the-view-and-edge-banding)), `section` (`{sketch, region}` for a profile whose section is a sketch's region, else null, [A sketch's region as a profile's section](#a-sketchs-region-as-a-profiles-section)) |
 | `build_junctions` | `components` (optional: only the junctions of these) | `junctions`: `id` (`<a's component>:<a's at>\|<b's component>:<b's at>`, stable while the two parts and their meeting stay), `kind` (`L`, `T`, `cross`, `inline`), `a` and `b` (`component`, `occurrence`, `at` (`end_a`, `end_b`, the slot frame, or `side` on a closed side), `frame` (the part's own axes at its end A), `at_frame` (the `at` frame)), `angle` (between the axes), `systems` (`B8/30`), `space` (the free room in the inner corner: `{"x", "y", "z"}`: along a, along b to its farther end, across), `connectors` (components already there), `connection` (what connects them, or null) and `alike` ([Connections](#connections)), `wood` (two timber members, [Lists](#lists)); *How junctions are found* below |
 | `build_end_meets` | `component` (optional: the ends it meets of this part only), `meets` (false: where the ends are only, none met; default true) | `ends`: each end of a profile cut to length: `component`, `occurrence`, `end` (`a`, `b`), `point` (where its axis ends), `out` (its axis out of the part), `leans` (`x`, `-x`, `y`, `-y`: where each tilt leans the cut's outward normal), `meets` (null, or the end it meets in a corner: `component`, `occurrence`, `end`, `angle` (each end's cut, half the corner), `lengthen` and `other_lengthen` (how far each end moves out for the outer corners to meet, negative in), `tilt` and `other_tilt` (the shared miter's, each leaning towards the other part), `away`, `across` (this end's other tilts: away from the other part, across the corner one way and the other), `problem` (why `shared_mitre` would be refused, in words, else null)), `why` (why it meets none, in words), `joint` (null, or the joint it is in: `kind` (`L` or `T`), `component` (the other profile), `end` (an L's other end, a T's null), `condition` (`mitre`, `butt`, `square`, `near_side`, `far_side`), `through` (a butt's profile that runs through, else null), `problem` (why the condition cannot be kept and changed, in words, else null), `warning` (stored member sections that are out of date, in words, else null); *Joint conditions*); `near` (the gap still taken, mm). *Ends that meet* |
 | `build_cut_list` | `kerf` (optional, default 3 mm), `allowance`, `prices` and `welds` ([The cut list](#the-cut-list)) | `rows`, one per group of identical results (source, row, length, ends, machining and own features the same): `source`, `designation`, `supplier`, `part_number`, `config`, `length` (the part's length, its long point: the body's length on the long side of its angled ends), `ends` (`a`, `b`: `{angle, tilt}` or null), `machining` (`{at, diameter, depth, thread, connector}`: holes from connectors, and the part's own, `connector` null; a hole's `place` and `own`, [Connections](#connections)), `codes` (how the ends are ordered with their holes, [Connections](#connections)), `features` (how many own features the part has: holes, cuts), `quantity`, `mass` (each, kg; a section of a typed size: the value of its build block's `area_parameter`, the source's parameter of its area in the part's combination, times the density and the length), `components`, and for a section of a typed size, or a part of a source with text options ([Text options of a placed part](#text-options-of-a-placed-part)), `size` (its options' values but the length, `B 76.2, T 4.8`: its rows and stock apart from its source's other sizes). `stock`: per source and row (and typed size, whose `designation` is the source's name with its `size` in parentheses), cut from its longest stock length, `{"source", "designation", "stock_length", "pieces": [lengths in cutting order], "bars" (where each stock piece's cuts end in `pieces`), "needed", "offcut", "too_long"}`, longest pieces first into the first stock piece they fit (a kerf after each). `kerf`. `sheets` and `sheet_totals` (the panels), `plates` (end caps' plates), and with timber, profiled boards, `allowance`, `prices` or `welds` the fields of [The cut list](#the-cut-list). `other`: the parts list's rows of everything not in `rows`, `sheets` or `plates`. `left_out`: each profile or panel it cannot list, empty when it lists them all, `{component, reason}`, the reason in words ([The source of a Build part](#the-source-of-a-build-part)) |
@@ -1048,8 +1049,9 @@ the refusals), `cut_list_tests.rs`, `timber_tests.rs`.
 - `build_edit` is otherwise class `model`; with `frame` (a timber frame laid
   out again drives its fasteners from a library), with a `spacing.fastener`
   or with `fasteners` true it is class `remote`.
-- `build_remove`, `build_upgrade`, `build_end_cap`, `build_panel_joint`,
-  `add_casework`, `set_body_grain` and the queries are class `model`.
+- `build_remove`, `build_upgrade`, `build_end_cap`, `build_trim`,
+  `build_panel_joint`, `add_casework`, `set_body_grain` and the queries are
+  class `model`.
 
 ### Length to a face
 
@@ -2236,6 +2238,9 @@ feature stays and fails, saying so.
   one is given its first value as a number; a parameter of another
   feature or a user parameter is refused. At an end that is not `corner`
   it is not measured and keeps its last value.
+- `start_trim` and `end_trim`: that end is where a face cuts the member; its
+  offset and its joint are not used then
+  ([Ends trimmed to a face](#ends-trimmed-to-a-face)).
 
 ### Spacing sets
 
@@ -2300,7 +2305,8 @@ cladding (a board row: a gap).
   first `min(old, new)` members keep their components (their joints,
   bound lengths and lengths are made anew; connectors and junctions on
   them stay), new ones are added after them, extra ones removed as by
-  `build_remove`. `changed` has `spacing` (and `config`); the answer adds
+  `build_remove` (what is joined to them stays where it is, with what is
+  joined to that). `changed` has `spacing` (and `config`); the answer adds
   `set` and `count`.
 - `build_remove` with `"set": true` removes every member of the set;
   without it one member goes and the set keeps the others (laying it out
@@ -3029,7 +3035,8 @@ row) through any member: the frame laid out again with these fields over
 its definition, in one undo step `Edit Wall 1`. A wall's `length` moves
 its end along it. The members whose place stays keep their components
 (placed anew, their length, row and cuts; connectors on them stay), new
-places are made, the others removed as by `build_remove`; the frame's
+places are made, the others removed as by `build_remove` (what is joined
+to them stays where it is, with what is joined to that); the frame's
 fasteners are taken away and driven anew. The frames that depend on it
 are laid out again too: the walls it joins and those that join it
 (before and after the edit), and the roofs on any of these walls; one
@@ -3506,8 +3513,8 @@ Joinery, Area, Volume, Board Feet, Mass Each), copied and saved with the
 other tables. Tests: `core/model-tests/build-timber/src/panel_joint_tests.rs`
 (`the_cut_list_lists_the_panels_as_cut_with_their_grain`: a panel grown
 into a dado listed at its grown size, its grain turned and back,
-refusals), `cut_list_tests.rs` (a slot panel's row), `wood_list.rs`'s unit
-tests (board feet, the default grain).
+refusals), `cut_list_tests.rs` (a slot panel's row),
+`planning_tests/wood_list.rs` (board feet, the default grain).
 
 ### A panel's grain in the view and edge banding
 
@@ -3578,7 +3585,8 @@ its Grain and Edge Banding". Tests:
 (`a_bodys_own_grain_comes_before_its_panels`,
 `edge_banding_gives_the_size_to_cut_and_the_bands_length`),
 `grain.rs`'s `a_panels_own_grain_runs_its_way_on_the_faces_along_it`,
-`wood_list.rs`'s `edge_banding_gives_the_size_to_cut_and_the_bands_length`,
+`planning_tests/wood_list.rs`'s
+`edge_banding_gives_the_size_to_cut_and_the_bands_length`,
 `cli.build_panel_grain`, `app.unit`'s `grainProjectionTests`.
 
 ## A body's grain direction
@@ -4334,7 +4342,10 @@ the tool's faces lie on the body's within micrometres, split the body
 there and took the material inside the tool for a solid of its own. Such
 a cut counts as one that lost a section (as one with unused faces or new
 internal edges does): it is tried again with fuzzy values, and where none
-helps, the exact result stands.
+helps, the exact result stands. A solid so thin that no point can be proved
+to lie inside it is not judged. A thin ring that stands round the tool (a
+ball of radius 10 bored through with radius 9.999) is not inside it and
+stays.
 
 In a design with a join tolerance (`Kernel::cut_within`), the fuzzy value
 taken is the smallest that gives a valid result of all its faces and
@@ -5067,7 +5078,9 @@ is), `core/model-build/src/piping_choice.rs` (the choices),
 `core/model/src/fasteners.rs` (what a bolt, a nut and a washer is),
 `core/model-api/src/piping.rs`. Tests:
 `core/model-tests/build-frames/src/piping_7161_tests.rs` and
-`piping_7429_tests.rs`, `piping_7645_tests.rs`, `cli.piping`, `app.ui-build-piping`.
+`piping_7429_tests.rs`, `piping_7645_tests.rs`,
+`core/model-tests/build-timber/src/planning_tests/` (the choices, the angles,
+the bolt's length), `cli.piping`, `app.ui-build-piping`.
 
 ## Connections
 
@@ -5125,7 +5138,8 @@ says: from one side, one hole would go through the other.
   same text for the junctions of one kind between profiles of the same two
   systems, which *All Similar Junctions* connects together.
 - **`library_build_candidates`** with such a `junction` answers `connections`
-  and `refused_connections` (with the `reason`) beside the components, and
+  and `refused_connections` (with the `reason`, and `needs_mitcad` when only a
+  newer MitCad is missing) beside the components, and
   **`library_preview`** gives a connection's picture by its `id` as
   `component`.
 
@@ -5143,8 +5157,35 @@ slot of the other profile. The screw is on the bore's axis and the connector's
 body is held in the slot. The holes are Hole features of the two profiles and
 follow their parts: one into an end or across the profile stands on that end's
 mount frame; one through the other profile stands on the screw's axis. The
+thread into an end can be a Thread feature instead ("A thread on the core
+bore", below). The
 leading component's record keeps the connection's definition and the holes. A
 hole that two connections share stays until both are gone.
+
+**A thread on the core bore**. A core bore as wide as a tapped
+hole of the size is bored (its basic minor diameter: 4.134 mm for M5) leaves
+a Hole feature nothing to cut. Where the profile's body has such a bore on
+the hole's axis, open at the end and narrower than the thread, the thread is a
+cosmetic Thread feature on the bore's own wall, `depth` long from the end; the
+bore keeps its diameter. The bore's size must be within 0.35 mm of the hole's
+`diameter`: the `diameter` that the profile lists for its bore frame, else the
+drawn one. (The drawn bore can be wider than the listed one.) A core that its
+grooves leave in pieces, all within 0.05 mm of one centre, has the thread on
+every piece, and the `threads` query lists one for each. A narrower bore is
+drilled and threaded by a Hole feature. The same holds for a part's own end
+machining (`build_edit`'s `machining`) and for the machining of a connector
+component. A hole with a counterbore or a countersink stays a Hole feature.
+The answers (`holes`, `machining`, the cut list and its codes) give such a
+thread as the drilled hole it stands for, with the drill's `diameter`: the
+record of the component that brought it keeps that in `threads`
+(`{feature, end, point, diameter}`). When the profile gets another part,
+length or end cut, the hole or the thread is made anew as the bore then
+needs it.
+
+A design saved before with the failed Hole feature keeps it when it is only
+recomputed. Its connection chosen again (`build_connect` with `replace`, or
+`disconnect` and connect) makes the thread, and so does a `build_edit` of one
+of its profiles; an end machining, when `machining` is set again.
 
 **Refused in words** when a profile cannot take it: it has no core bore for
 the thread, its core bore is not the size the thread needs, the end is not
@@ -5184,12 +5225,14 @@ and a warning says so.
 (`{code, name, pieces}`) for the machining of all its pieces.
 
 Code: `core/model-build/src/connection.rs` (planning, making, taking away,
-warnings), `holes.rs` (the holes of a profile and their places),
+warnings), `bore_thread.rs` (threads on a core bore's wall), `holes.rs` (the
+holes of a profile and their places),
 `cut_list.rs` (`end_codes`), `core/model-api/src/build_connections.rs` (the
 answers and the preview on a copy), `core/vcs/src/library/connections.rs` (the
 manifest's entries, what fits). Tests:
 `core/model-tests/build-frames/src/connection_7472_tests.rs` (mock kernel),
-ctests `cli.build_connections` (OCCT, the library's own profiles),
+ctests `cli.build_connections` (OCCT, the library's own profiles, the
+timeline after each connection),
 `cli.build_saved_connectors` (a design saved before) and
 `cli.library_connections`, and the UI test
 `tools/ui-scripts/build-connections.mitcad-ui`.
@@ -5402,7 +5445,7 @@ before anything changes, and `delete_set` deletes the set in one undo step.
 | `weld` | a weld feature | the parts |
 | `end_cap` | an end cap or the cover of a connector | the member |
 | `frame_plate` | a base, end or splice plate or a gusset, with the second one of its place, its bolts and its holes | the members, as long as before |
-| `ends` | a cut end, or the two ends of a corner (`detail`: `mitre`, `butt`, `near_side`, `far_side`, `cope`, `cut`) | the members with square ends |
+| `ends` | a cut end, or the two ends of a corner (`detail`: `mitre`, `butt`, `near_side`, `far_side`, `cope`, `trim`, `cut`) | the members with square ends |
 | `end_holes` | the holes of a part's own ends | the part |
 | `spacing_set`, `line_frame`, `timber_frame` | every member with its fasteners and caps | what they were placed on |
 | `casework` | the panels, joints and hardware of a cabinet, box or drawer and its parameters that nothing else uses | |
@@ -5715,6 +5758,110 @@ no `face` and no marks. It follows the cope.
 Code: `core/model/src/features/cope.rs`, `core/model-build/src/cope.rs`,
 `core/model-api/src/cut_sheets.rs`; tests
 `core/model-tests/build-frames/src/cope_tests.rs` and `cli.build_cope`.
+
+## Ends trimmed to a face
+
+`build_trim` (the app's Trim/Extend) cuts the ends of several profiles to
+one flat face or plane, whatever angle each meets it at. A profile that
+passes the face gets shorter, one that ends before it longer, from either
+side of it; its other end stays where it is.
+
+```json
+{"cmd": "build_trim",
+ "to": {"occurrence": "O1", "geometry": {"body": "F2.b0", "face": "F2:side(c7)"}},
+ "members": [{"component": "C3"}, {"component": "C4", "end": "a"}],
+ "gap": "2 mm"}
+```
+
+- `to`: a flat face of a component, a profile's end frame, or a plane, named
+  as a length to a face names it ([Length to a face](#length-to-a-face)).
+- `members`: profiles cut to length, each with its `end`. Left out, it is the
+  end whose cut changes the length less, of those that can be cut.
+- `gap`: the room left between the ends and the face, square to it, zero or
+  more; left out, 0. Beside a component it is what the gap of a
+  [cope](#copes) is.
+
+The answer has `ends` (`component`, `name`, `end`, `from_length`, `length`,
+`angle` from square, `from` and `point`: where the profile's axis ended and
+ends, `outline`: the four corners of its section's box on the cut, `coped`:
+a cope of the end is taken off), `count` and, when a connection could not
+follow, `warnings`. One undo step, `Trim/Extend <name>` or `Trim/Extend
+x<n>`: when one profile cannot be trimmed, none is.
+
+**The query `build_trims`** gives the design's trimmed ends as `trims`
+(`component`, `end`, `to`, `gap`). With `to`, `members` and `gap` it also
+says what `build_trim` would do and changes nothing: `ends` as above, and
+`problems` (`component`, `problem` in words; `component` null when it is
+about the face or the gap).
+
+**It follows.** The cut is measured at every evaluation, from the face as it
+is then and from how the profile lies: when the face moves or turns, the
+profile's line moves, or the profile is turned or moved, the end is on the
+face again, or its gap off it. The length, the angle and the direction of the
+cut follow with it, and so do the cut list and the profile's connections.
+
+- A profile along a sketch line or an edge is trimmed at either end. Its
+  [edge_frame](#edge_frame) keeps `start_trim` (end A) or `end_trim` (end B).
+  A joint condition of that end is taken off.
+- Any other profile is trimmed at the end its joint does not hold, one
+  without a joint at its end B. Its length becomes a
+  [bound_length](#bound_length) to the face, with `trim`.
+- What a trim follows comes before it in the timeline: a profile placed before
+  the component with the face moves to after it, with what reads the profile.
+
+**What ends it.** The end then stays as it was cut last, until it is changed:
+
+- `build_edit` with that end's `ends`, a joint's condition, a shared miter or
+  a cope for it, or for a profile that is not along a line its `length`;
+- deleting the face, or the component it is of.
+
+`build_edit`'s `flip` of a profile along a line keeps the trim, at the end
+that now has the other letter. Deleting the operation (`kind` `ends`,
+`detail` `trim`, [Deleting Build operations](#deleting-build-operations))
+leaves a square end.
+
+**Refused, in words:** a face that is not flat; a face the profile runs along,
+or meets at more than 89 degrees from square; a face at or behind the other
+end, or one that cuts through that end; a face of the profile itself, or one
+that follows from it (a cycle); a length the profile is not made in; the end
+the profile is placed by; an end with an end cap, a plate or another
+component on it; a profile with others standing on it at its End A, whose
+places are measured from there; a tilted profile, one of a spacing set, one
+placed several times, and a timber frame's member.
+
+**The features.** An end's trim is the face and the cut:
+
+```json
+{"type": "edge_frame", "edge": {"sketch": "F3", "curve": "c4"},
+ "end_trim": {"occurrence": "O1", "geometry": {"body": "F2.b0", "face": "F2:side(c7)"},
+              "cut": {"member": {"section": [-20, 20, -20, 20], "mount": {"linear": [[1, 0, 0], [0, 1, 0], [0, 0, 1]], "translation": [0, 0, 0]}},
+                      "gap": 2, "angle": 0.6435, "turn_angle": 0, "low": -20},
+              "offset": 35}}
+```
+
+- `member`: the box of the profile's uncut section in its own coordinates
+  (`[x min, x max, y min, y max]`, mm) and the frame it is placed by.
+- `angle` (from square), `turn_angle` and `low` are reference parameters the
+  feature measures. The cut leans in the section's direction +y turned by
+  `turn_angle` about the profile's z; `low` is where its long point is along
+  that direction. The profile's `derived_part` names the three in its `ends`
+  (`{"angle", "turn_angle", "low"}`), in place of a `tilt`.
+- `offset`: where the long point is, measured from the line's end as `start`
+  and `end` are. `start` or `end` keeps that value when the trim ends.
+- A `bound_length` with `mode` `to_face` takes the cut alone as `trim`; its
+  `add` is not used then.
+
+`build_parts` gives a profile with a trimmed end `trims` (`{"a", "b"}`: `to`
+and `gap`, or null). `ends` there and in `build_cut_list` have `turn_angle`
+(radians, about the profile's z from its +X tilt) for a cut that leans along
+neither side of the section; `tilt` is then the nearest of the four. The cut
+list's `length` of such a profile is the one to saw: its longest side.
+
+Code: `core/model/src/features/end_trim.rs`,
+`core/model/src/document/end_trims.rs`, `core/model-build/src/trim.rs`,
+`core/model-api/src/build_trims.rs`; tests
+`core/model-tests/build-frames/src/trim_tests.rs`, `cli.build_trim` and
+`cli.build_trim_reported`.
 
 ## All welds of a frame
 

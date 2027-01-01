@@ -64,7 +64,8 @@ and drags are as they were.
   off).
 - **Tests**: `tools/ui-start-page-projects-test.sh`
   (`tools/ui-scripts/start-page-projects.mitcad-ui`: the project's and the
-  folder's entries and a card's move, with the versions in git),
+  folder's entries, a folded folder renamed in Tree, and a card's move,
+  with the versions in git),
   `tools/ui-projects-move-test.sh`
   (`tools/ui-scripts/projects-move.mitcad-ui`: drags between two open
   projects, a linked design brought along, the open design closed), the

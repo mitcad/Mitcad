@@ -94,6 +94,7 @@ use crate::assembly::{
     LinkedFeature, LinkedOccurrence,
 };
 use crate::constraints::GeoKind;
+use crate::ended_placements::EndedBelow;
 use crate::exchange::ImportBody;
 use crate::features::{
     BaseBody, BaseDef, FeatureDef, GeomRef, JointOrigin, OccurrencePath, References, ValueInput,
@@ -177,6 +178,8 @@ pub(super) struct ReadComponent {
     pub given: super::given_facts::GivenFacts,
     /// The design has it from a library (mitcad#7679).
     library: bool,
+    /// The file the design links it from in turn (mitcad#8096).
+    nested: Option<crate::assembly::NestedLink>,
 }
 
 /// An occurrence of the design: where the design places it at its marker.
@@ -575,6 +578,9 @@ struct SelectionKey {
     previous: Option<ComponentUid>,
     /// None when this component and all its descendants are selected.
     parts: Option<Vec<Vec<OccurrenceUid>>>,
+    /// What Remove Component steps of the source took out of this
+    /// placement of it (mitcad#8216).
+    ended: EndedBelow,
 }
 
 struct SelectedComponent {
@@ -632,6 +638,9 @@ impl TreeSelection {
         });
         self.known.insert(key.clone(), variant);
         for child in assembly.children(key.source) {
+            let Some(ended) = key.ended.through(assembly, child.uid, child.component) else {
+                continue;
+            };
             let parts = if let Some(selected) = &key.parts {
                 let tails: Vec<_> = selected
                     .iter()
@@ -664,7 +673,7 @@ impl TreeSelection {
                 SelectionKey {
                     source: child.component,
                     previous: old.map(|(_, c)| c).or(opened).or_else(|| {
-                        if parts.is_none() {
+                        if parts.is_none() && ended.is_empty() {
                             previous
                                 .unique_components
                                 .get(&child.component)
@@ -675,6 +684,7 @@ impl TreeSelection {
                         }
                     }),
                     parts,
+                    ended,
                 },
                 child_path,
             );
@@ -755,13 +765,22 @@ fn tree_selection(
         }
     }
     let mut selection = TreeSelection::default();
+    let source = top.map_or(ComponentUid::ROOT, |t| t.component);
+    let ended = EndedBelow::of(assembly, ComponentUid::ROOT);
+    let ended = match top {
+        Some(top) => ended
+            .through(assembly, top.occurrence, source)
+            .unwrap_or_default(),
+        None => ended,
+    };
     selection.visit(
         assembly,
         &previous,
         SelectionKey {
-            source: top.map_or(ComponentUid::ROOT, |t| t.component),
+            source,
             previous: existing.map(|(component, _)| component),
             parts: selected,
+            ended,
         },
         top.map(|t| vec![t.occurrence]).unwrap_or_default(),
     );
@@ -1190,7 +1209,7 @@ impl<K: Kernel> Document<K> {
         // And the materials its Wing Structures give (mitcad#7196).
         let with_materials = super::wing_structures::with_materials(source, &result);
         let source: &DocState = &with_materials;
-        let a = source.assembly.at_placements(&result.placements);
+        let a = source.placed_assembly(&result.placements);
         let root_bodies: Vec<_> = result
             .owners
             .iter()
@@ -1370,6 +1389,7 @@ impl<K: Kernel> Document<K> {
         let (root, root_looks) = own(&selection.components[Variant::ROOT.0])?;
         let mut components = Vec::with_capacity(selection.components.len().saturating_sub(1));
         let from_library = source.library_components();
+        let nested = super::nested_links::nested_links(source);
         for c in &a.components {
             for &variant in by_source.get(&c.uid).into_iter().flatten() {
                 // The one component read as the root (mitcad#2429).
@@ -1389,6 +1409,7 @@ impl<K: Kernel> Document<K> {
                     properties: board_properties(source, c.uid),
                     given: source.facts_of(c.uid),
                     library: from_library.contains(&c.uid),
+                    nested: nested.get(&c.uid).cloned(),
                 });
             }
         }
@@ -1820,6 +1841,7 @@ impl DocState {
             feature: added.uid,
             gone: false,
             library: Some(c.library),
+            nested: Some(c.nested.clone()),
         })
     }
 
@@ -2096,6 +2118,7 @@ impl DocState {
             feature: old,
             gone: false,
             library: Some(c.library),
+            nested: Some(c.nested.clone()),
         });
         // The update keeps them as what was made for it.
         read.components[at_c].previous = Some(component);
@@ -2365,6 +2388,12 @@ impl DocState {
                     changed |= deepen(&mut b.from.occurrence, &b.from.geometry);
                     changed |= deepen(&mut b.to.occurrence, &b.to.geometry);
                 }
+                // The faces an edge frame's ends are cut to (mitcad#8196).
+                FeatureDef::EdgeFrame(e) => {
+                    for (_, trim) in e.trims_mut() {
+                        changed |= deepen(&mut trim.occurrence, &trim.geometry);
+                    }
+                }
                 // A Measured Parameter's picks (mitcad#4708).
                 FeatureDef::MeasuredParameter(m) => {
                     for p in m.all_picks_mut() {
@@ -2417,6 +2446,9 @@ impl DocState {
         let Some(mut tree) = link.tree.clone() else {
             return Ok(());
         };
+        // It has the file; what the design links in turn is recorded after
+        // (mitcad#8165).
+        self.linked_through.remove(&made);
         // Linked with options (mitcad#2695): the options it is read in, its
         // source kept in the design.
         if let Some(options) = options {
@@ -2497,6 +2529,7 @@ impl DocState {
                     tree.components[i].name = c.name.clone();
                     tree.components[i].gone = false;
                     tree.components[i].library = Some(c.library);
+                    tree.components[i].nested = Some(c.nested.clone());
                     placed.components.insert(c.variant, component);
                 }
                 None => {

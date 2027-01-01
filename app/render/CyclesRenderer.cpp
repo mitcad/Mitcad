@@ -3,6 +3,7 @@
 // so this file is compiled on its own (mitcad_cycles_renderer) and nothing
 // else includes them.
 #include "render/GrainProjection.hpp"
+#include "render/RingProjection.hpp"
 #include "render/RenderCamera.hpp"
 #include "render/RenderDevices.hpp"
 #include "render/Renderer.hpp"
@@ -299,8 +300,8 @@ constexpr float kOutdoorGround = 0.12f;
 // Devices (mitcad#50): Cycles' paths and the devices it finds; defined
 // below.
 void initCycles(const std::string& kernelFolder);
-bool findCyclesDevice(const std::string& id, ccl::DeviceInfo& found);
-ccl::vector<ccl::DeviceInfo> allCyclesDevices();
+bool findCyclesDevice(const DeviceInfo& device, ccl::DeviceInfo& found);
+ccl::vector<ccl::DeviceInfo> listCyclesDevices(const std::vector<std::string>& gpuTypes);
 DeviceInfo deviceInfoOf(const ccl::DeviceInfo& info);
 std::string probeOidn(const ccl::DeviceInfo& info);
 
@@ -324,7 +325,7 @@ public:
 
   bool start(std::string& error) {
     initCycles(m_options.kernelFolder);
-    if (!findCyclesDevice(m_options.device.id, m_params.device)) {
+    if (!findCyclesDevice(m_options.device, m_params.device)) {
       error = m_options.device.id.empty() ? "Cycles found no CPU device"
                                           : "Cycles has no device " + m_options.device.id;
       return false;
@@ -346,7 +347,7 @@ public:
     }
     if (!m_options.cpuDenoisingFallback && denoising != "cpu") {
       if (denoising == "metal") {
-        for (const ccl::DeviceInfo& candidate : allCyclesDevices()) {
+        for (const ccl::DeviceInfo& candidate : listCyclesDevices({std::string("METAL")})) {
           if (candidate.type == ccl::DEVICE_METAL && (candidate.denoisers & ccl::DENOISER_OPENIMAGEDENOISE) != 0) {
             m_params.denoise_device = candidate;
             break;
@@ -937,7 +938,13 @@ private:
     if (entry.mesh != nullptr) {
       return entry.mesh;
     }
-    const MeshData& data = *m_meshes.at(body.mesh).data;
+    // Faces whose images lie around an axis are split for them (mitcad#8222,
+    // RingProjection.hpp).
+    const MeshData& given = *m_meshes.at(body.mesh).data;
+    const std::vector<std::array<float, 2>> rings = ringSizes(body, given);
+    const RingMesh ringed =
+        rings.empty() ? RingMesh{} : ringMeshOf(given, rings, grainOffset(body.id), body.grain);
+    const MeshData& data = rings.empty() ? given : ringed.mesh;
     const auto vertices = static_cast<int>(data.positions.size() / 3);
     const auto triangles = static_cast<int>(data.indices.size() / 3);
     ccl::Mesh* mesh = scene.create_node<ccl::Mesh>();
@@ -1010,7 +1017,7 @@ private:
         corners[i] = ccl::make_float2(data.uvs[v * 2], data.uvs[v * 2 + 1]);
       }
     }
-    if (alongGrain(body)) {
+    if (alongGrain(body) || !rings.empty()) {
       // Along the grain (mitcad#2186, GrainProjection.hpp): each corner's
       // grain coordinates (mm) as a UV map of their own, and its face's
       // grain directions, the tangent frame of a normal map. A vector
@@ -1018,8 +1025,9 @@ private:
       // not float3: written as float3 they overran their buffers. The
       // coordinates carry the body's grain offset (mitcad#2605, by its id,
       // the shaded view's key), which every map of the set reads; the
-      // mesh is the body's own (lookKey names the body).
-      const GrainMesh frames = grainMeshOf(data, grainOffset(body.id), body.grain);
+      // mesh is the body's own (lookKey names the body). Images around an
+      // axis read the same attributes (mitcad#8222).
+      const GrainMesh frames = rings.empty() ? grainMeshOf(data, grainOffset(body.id), body.grain) : ringed.frames;
       auto* coordinates =
           mesh->attributes.add(ccl::ustring(kGrainUvAttribute), ccl::TypeFloat2, ccl::ATTR_ELEMENT_CORNER)
               ->data_for_write<ccl::float2>();
@@ -1367,8 +1375,9 @@ private:
       projection.planes = {plane("X", "Y", x, y)};
       return projection;
     }
-    if (m.textureGrain) {
-      // Along the grain (mitcad#2186): the grain coordinates (mm) through
+    if (m.textureGrain || m.textureRings) {
+      // Along the grain (mitcad#2186) or around an axis (mitcad#8222): the
+      // coordinates (mm) geometryOf gave the mesh through
       // the same texture mapping, turned by the rotation and divided by
       // the repeat; the tangent frame the face's directions, turned.
       auto* grainMap = graph.create_node<ccl::UVMapNode>();
@@ -2656,12 +2665,38 @@ std::vector<std::string> hipGpusWithoutKernel() {
 }
 #endif
 
-// Every device of the devices this build has, without Cycles' combined
+// The GPU types Cycles may have, in the automatic choice's order
+// (automaticGpuIndex).
+struct CyclesGpuType {
+  ccl::DeviceType type;
+  ccl::DeviceTypeMask mask;
+};
+constexpr CyclesGpuType kCyclesGpuTypes[] = {{ccl::DEVICE_OPTIX, ccl::DEVICE_MASK_OPTIX},
+                                             {ccl::DEVICE_CUDA, ccl::DEVICE_MASK_CUDA},
+                                             {ccl::DEVICE_HIP, ccl::DEVICE_MASK_HIP},
+                                             {ccl::DEVICE_METAL, ccl::DEVICE_MASK_METAL},
+                                             {ccl::DEVICE_ONEAPI, ccl::DEVICE_MASK_ONEAPI}};
+
+void (*s_gpuListingHook)(const char* type) = nullptr;
+
+// The CPU and every device of these GPU types, without Cycles' combined
 // ones (several GPUs as one, which Mitcad does not offer) and without AMD
-// GPUs that have no kernel here.
-ccl::vector<ccl::DeviceInfo> allCyclesDevices() {
+// GPUs that have no kernel here. Only these types' runtimes are initialised
+// (mitcad#8167): a driver may crash there, and with it the process.
+ccl::vector<ccl::DeviceInfo> listCyclesDevices(const std::vector<std::string>& gpuTypes) {
+  auto mask = static_cast<ccl::uint>(ccl::DEVICE_MASK_CPU);
+  for (const std::string& name : gpuTypes) {
+    if (s_gpuListingHook != nullptr) {
+      s_gpuListingHook(name.c_str());
+    }
+    for (const CyclesGpuType& gpu : kCyclesGpuTypes) {
+      if (name == ccl::Device::string_from_type(gpu.type)) {
+        mask |= static_cast<ccl::uint>(gpu.mask);
+      }
+    }
+  }
   ccl::vector<ccl::DeviceInfo> devices;
-  for (const ccl::DeviceInfo& info : ccl::Device::available_devices(static_cast<ccl::uint>(ccl::DEVICE_MASK_ALL))) {
+  for (const ccl::DeviceInfo& info : ccl::Device::available_devices(mask)) {
     if (info.type == ccl::DEVICE_MULTI || info.type == ccl::DEVICE_DUMMY || info.type == ccl::DEVICE_NONE) {
       continue;
     }
@@ -2678,10 +2713,13 @@ ccl::vector<ccl::DeviceInfo> allCyclesDevices() {
   return devices;
 }
 
-// The device of the id; an empty id is the CPU.
-bool findCyclesDevice(const std::string& id, ccl::DeviceInfo& found) {
-  for (const ccl::DeviceInfo& info : allCyclesDevices()) {
-    if (id.empty() ? info.type == ccl::DEVICE_CPU : info.id == id) {
+// Cycles' device for one of cyclesDevices(); an empty id is the CPU, found
+// without a look at any GPU.
+bool findCyclesDevice(const DeviceInfo& device, ccl::DeviceInfo& found) {
+  const bool cpu = device.id.empty() || device.type == "CPU";
+  for (const ccl::DeviceInfo& info :
+       listCyclesDevices(cpu ? std::vector<std::string>() : std::vector<std::string>(1, device.type))) {
+    if (cpu ? info.type == ccl::DEVICE_CPU : info.id == device.id) {
       found = info;
       return true;
     }
@@ -2756,16 +2794,18 @@ DeviceInfo deviceInfoOf(const ccl::DeviceInfo& info) {
 
 } // namespace
 
-std::vector<DeviceInfo> cyclesDevices(const std::string& kernelFolder) {
+void setGpuListingHook(void (*hook)(const char* type)) { s_gpuListingHook = hook; }
+
+std::vector<DeviceInfo> cyclesDevices(const std::string& kernelFolder, const std::vector<std::string>& gpuTypes) {
   initCycles(kernelFolder);
   std::vector<DeviceInfo> devices;
-  for (const ccl::DeviceInfo& info : allCyclesDevices()) {
+  for (const ccl::DeviceInfo& info : listCyclesDevices(gpuTypes)) {
     devices.push_back(deviceInfoOf(info));
   }
   return devices;
 }
 
-std::vector<std::string> probeDenoisers(const std::string& kernelFolder) {
+std::vector<std::string> probeDenoisers(const std::string& kernelFolder, const std::vector<std::string>& gpuTypes) {
   initCycles(kernelFolder);
   std::vector<std::string> lines;
 #ifdef WITH_OPENIMAGEDENOISE
@@ -2786,7 +2826,7 @@ std::vector<std::string> probeDenoisers(const std::string& kernelFolder) {
   }
   lines.push_back(count == 0 ? physical + " no devices" : physical);
 #endif
-  for (const ccl::DeviceInfo& info : allCyclesDevices()) {
+  for (const ccl::DeviceInfo& info : listCyclesDevices(gpuTypes)) {
     if (info.type != ccl::DEVICE_CPU) {
       lines.push_back(info.description + " (" + ccl::Device::string_from_type(info.type) + "): " + probeOidn(info));
     }
@@ -2802,55 +2842,73 @@ std::unique_ptr<Renderer> makeCyclesRenderer(FrameSink& sink, const RendererOpti
   return renderer;
 }
 
-// The GPU types this build of Cycles was compiled with (its WITH_* device
-// definitions, the prefix's MITCAD_CYCLES_DEVICES without the CPU) in the
-// automatic choice's order, and why this machine lists no device of a type
-// (mitcad#5527). Cycles' device_*_init, which available_devices calls too,
-// loads the type's driver library (CUDA and OptiX: the NVIDIA driver's
-// libcuda through cuew; HIP: the HIP runtime through hipew) and then looks
-// for the kernels' folder (<kernelFolder>/lib); it is false when either is
-// missing, and the folder tells which. Metal and oneAPI have no such step:
-// no device of theirs is "device". A HIP driver whose GPUs all lack a
-// kernel is "unsupported", with their names (mitcad#7165).
-std::vector<GpuTypeInfo> cyclesGpuTypes(const std::string& kernelFolder) {
-  initCycles(kernelFolder);
-  const ccl::vector<ccl::DeviceInfo> devices = allCyclesDevices();
-  std::vector<GpuTypeInfo> types;
-  const auto add = [&devices, &types](ccl::DeviceType type, bool initialised) {
-    GpuTypeInfo info;
-    info.type = ccl::Device::string_from_type(type);
-    const bool listed = std::any_of(devices.begin(), devices.end(),
-                                    [type](const ccl::DeviceInfo& device) { return device.type == type; });
-    if (!listed) {
-      info.missing = initialised                                ? kGpuMissingDevice
-                     : ccl::path_exists(ccl::path_get("lib")) ? kGpuMissingDriver
-                                                                : kGpuMissingKernels;
-    }
-    types.push_back(info);
-  };
+std::vector<std::string> cyclesGpuTypes() {
+  std::vector<std::string> types;
 #ifdef WITH_OPTIX
-  add(ccl::DEVICE_OPTIX, ccl::device_optix_init());
+  types.push_back(ccl::Device::string_from_type(ccl::DEVICE_OPTIX));
 #endif
 #ifdef WITH_CUDA
-  add(ccl::DEVICE_CUDA, ccl::device_cuda_init());
+  types.push_back(ccl::Device::string_from_type(ccl::DEVICE_CUDA));
 #endif
 #ifdef WITH_HIP
-  add(ccl::DEVICE_HIP, ccl::device_hip_init());
-  if (types.back().missing == kGpuMissingDevice) {
-    types.back().unsupported = hipGpusWithoutKernel();
-    if (!types.back().unsupported.empty()) {
-      types.back().missing = kGpuMissingSupport;
+  types.push_back(ccl::Device::string_from_type(ccl::DEVICE_HIP));
+#endif
+#ifdef WITH_METAL
+  types.push_back(ccl::Device::string_from_type(ccl::DEVICE_METAL));
+#endif
+#ifdef WITH_ONEAPI
+  types.push_back(ccl::Device::string_from_type(ccl::DEVICE_ONEAPI));
+#endif
+  return types;
+}
+
+// Why this machine lists no device of the type (mitcad#5527). Cycles'
+// device_*_init, which available_devices calls too, loads the type's driver
+// library (CUDA and OptiX: the NVIDIA driver's libcuda through cuew; HIP:
+// the HIP runtime through hipew) and then looks for the kernels' folder
+// (<kernelFolder>/lib); it is false when either is missing, and the folder
+// tells which. Metal and oneAPI have no such step: no device of theirs is
+// "device". A HIP driver whose GPUs all lack a kernel is "unsupported", with
+// their names (mitcad#7165).
+GpuTypeInfo cyclesGpuType(const std::string& kernelFolder, const std::string& type) {
+  initCycles(kernelFolder);
+  GpuTypeInfo info;
+  info.type = type;
+  const ccl::vector<ccl::DeviceInfo> devices = listCyclesDevices(std::vector<std::string>(1, type));
+  if (std::any_of(devices.begin(), devices.end(), [&type](const ccl::DeviceInfo& device) {
+        return type == ccl::Device::string_from_type(device.type);
+      })) {
+    return info;
+  }
+  bool initialised = true;
+#ifdef WITH_OPTIX
+  if (type == ccl::Device::string_from_type(ccl::DEVICE_OPTIX)) {
+    initialised = ccl::device_optix_init();
+  }
+#endif
+#ifdef WITH_CUDA
+  if (type == ccl::Device::string_from_type(ccl::DEVICE_CUDA)) {
+    initialised = ccl::device_cuda_init();
+  }
+#endif
+#ifdef WITH_HIP
+  if (type == ccl::Device::string_from_type(ccl::DEVICE_HIP)) {
+    initialised = ccl::device_hip_init();
+    if (initialised) {
+      info.unsupported = hipGpusWithoutKernel();
     }
   }
 #endif
-#ifdef WITH_METAL
-  add(ccl::DEVICE_METAL, true);
-#endif
 #ifdef WITH_ONEAPI
-  add(ccl::DEVICE_ONEAPI, ccl::device_oneapi_init());
+  if (type == ccl::Device::string_from_type(ccl::DEVICE_ONEAPI)) {
+    initialised = ccl::device_oneapi_init();
+  }
 #endif
-  (void)add; // a build with the CPU only
-  return types;
+  info.missing = !info.unsupported.empty()                  ? kGpuMissingSupport
+                 : initialised                              ? kGpuMissingDevice
+                 : ccl::path_exists(ccl::path_get("lib")) ? kGpuMissingDriver
+                                                            : kGpuMissingKernels;
+  return info;
 }
 
 } // namespace mitcad::render

@@ -157,6 +157,10 @@ pub(crate) struct Done<K: Kernel> {
     /// the wall clock (for the trace), and when it ended (the import's).
     ran: f64,
     wall: Duration,
+    /// What its thread ran on a processor meanwhile, in words for the
+    /// trace, empty where that is not known (the kernel's own threads are
+    /// not counted).
+    at_work: String,
     ended: Instant,
     /// Which of its deadlines had passed when it ended: the item's, its
     /// own ([`candidate_seconds`]).
@@ -354,6 +358,7 @@ fn evaluate_on<K: Kernel>(
     let _ticking = Ticking::new(progress.clone());
     let clock = crate::now();
     let wall = Instant::now();
+    let ran_before = mitcad_model::monitor::thread_ran();
     let deadline = [item_deadline, own].into_iter().flatten().min();
     let adding = Adding {
         component,
@@ -371,12 +376,20 @@ fn evaluate_on<K: Kernel>(
         Vec::new()
     };
     let ended = crate::now();
+    let at_work = ran_before
+        .zip(mitcad_model::monitor::thread_ran())
+        .map(|(before, after)| {
+            let ran = after.saturating_sub(before).as_secs_f64();
+            format!(", its thread at work for {ran:.2} s")
+        })
+        .unwrap_or_default();
     let past = |d: Option<Instant>| d.is_some_and(|d| ended >= d);
     Done {
         added,
         bodies,
         ran: ended.saturating_duration_since(clock).as_secs_f64(),
         wall: wall.elapsed(),
+        at_work,
         ended,
         past_item: past(item_deadline),
         past_own: past(own),
@@ -434,6 +447,12 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         ahead.next = ahead.next.max(k + 1);
         while !ahead.off && ahead.next < until.min(candidates.len()) && self.worker_free() {
             let j = ahead.next;
+            // (Not beside the same pattern along the entities: once that one
+            // has failed, it is evaluated when the import comes to it, W-782.)
+            if candidates[j].along_vectors {
+                ahead.next += 1;
+                continue;
+            }
             if !self.launch_one(ahead, candidates, j, name) {
                 break;
             }
@@ -502,11 +521,12 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             );
             if worker_gave_way.load(Ordering::SeqCst) {
                 trace!(
-                    "{}: definition {} gave way and has ended on its worker {}, after {}",
+                    "{}: definition {} gave way and has ended on its worker {}, after {}{}",
                     owned_name.as_deref().unwrap_or("?"),
                     j + 1,
                     done.outcome(),
-                    crate::paced(Duration::from_secs_f64(done.ran), done.wall)
+                    crate::paced(Duration::from_secs_f64(done.ran), done.wall),
+                    done.at_work
                 );
             }
             // (Nobody waits once the importer has moved on.)
@@ -784,10 +804,11 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         };
         crate::dressups::evaluated(done.dressups);
         trace!(
-            "{}: definition {} evaluated ahead in {}",
+            "{}: definition {} evaluated ahead in {}{}",
             name.unwrap_or("?"),
             k + 1,
-            crate::paced(Duration::from_secs_f64(done.ran), done.wall)
+            crate::paced(Duration::from_secs_f64(done.ran), done.wall),
+            done.at_work
         );
         if let Ok(uids) = &result {
             // As the document would keep them in its cache.

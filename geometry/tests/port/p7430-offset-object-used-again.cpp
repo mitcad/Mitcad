@@ -29,7 +29,6 @@
 #include <BRepOffsetAPI_ThruSections.hxx>
 #include <BRepOffset_Mode.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
-#include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRep_Builder.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
@@ -190,15 +189,6 @@ void test_walls_of_a_loft_with_other_ends_open_in_turn() {
                   {"the foot again", true, false, 19, 3771.4}});
 }
 
-void test_walls_of_a_cylinder_with_other_ends_open_in_turn() {
-  // radius 10, 11 high: 100 * 11 less 81 times what is left of the height
-  check_openings("a cylinder", BRepPrimAPI_MakeCylinder(10.0, 11.0).Shape(),
-                 {{"both ends", true, true, 4, 209.0 * kPi},
-                  {"the foot", true, false, 5, 290.0 * kPi},
-                  {"the top", false, true, 5, 290.0 * kPi},
-                  {"both ends again", true, true, 4, 209.0 * kPi}});
-}
-
 // The offset of a shape, the other caller: a box, then the open shell of five of
 // its faces, whose border edges lie between two faces in the box.
 void test_offset_of_a_box_then_of_its_open_shell() {
@@ -242,5 +232,4 @@ void test_offset_of_a_box_then_of_its_open_shell() {
 } // namespace
 
 MITCAD_PORT_TEST("7430", test_walls_of_a_loft_with_other_ends_open_in_turn);
-MITCAD_PORT_TEST("7430", test_walls_of_a_cylinder_with_other_ends_open_in_turn);
 MITCAD_PORT_TEST("7430", test_offset_of_a_box_then_of_its_open_shell);

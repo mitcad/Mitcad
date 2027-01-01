@@ -66,6 +66,8 @@ pub use collision::{
 };
 pub use gcode::{GMove, GcodeError, GcodeReader, ToolWord};
 pub use post::ChangeLines;
+// The way back to the work zero of a post that ends there (mitcad#8002).
+pub use post::work_zero_return;
 // Turning on a 2-axis lathe (mitcad#1869).
 pub mod turning;
 pub use turning::{Lathe, TurnPath, TurningProgram, TurningTool, turning_dialect, turning_post};
@@ -221,6 +223,7 @@ mod tests {
             extension: 0.0,
             finishing: None,
             finish_feed: None,
+            slot_feed: None,
             repeat_finishing: false,
             finishing_overlap: 0.0,
             sides: Vec::new(),
@@ -278,6 +281,8 @@ mod tests {
             tool_change_z: None,
             acceleration: None,
             corner_tolerance: None,
+            max_feed_z: None,
+            acceleration_z: None,
         };
         // The stock's corner at (100, 100), its top 100 mm down: the clamp
         // is 20 mm off the stock's left side and 20 mm above its top,

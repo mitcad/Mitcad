@@ -33,6 +33,7 @@ QImage OcctViewer::libraryPreview() {
   if (m_view.IsNull() || m_view->Window().IsNull()) {
     return QImage();
   }
+  const WithoutShadingEffects bare(*this); // the part alone (mitcad#8209)
   settleCamera(); // a glide or a pending fit made first: the view's direction as it shows
   // Without components absurdly far from the rest, as Fit (mitcad#7847).
   const Bnd_Box box = framedBodiesBox();
@@ -87,6 +88,7 @@ QImage OcctViewer::libraryPreview() {
     keep(object);
   }
   keep(m_threads);
+  keep(m_wholeThreads);
   keep(m_bodyStencilFinisher);
   keep(m_highlightStencilFinisher);
   keep(m_orientationCube);

@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Measure's Direction (mitcad#8215, GitHub mitcad/Mitcad#2200), the design of tools/ui-measure-direction-test.sh. All geometry is synthetic. Bracket (C1, occurrence O1), turned 30 degrees about Z in the root, holds the box F1 (F1.b0, 40 x 20 x 30 from its origin): side0 is its front along the length, side1 its right end, side2 its back, side3 its left end. The root's Sketch1 (F2) on XY, shown, right of the box, holds the line c3 from p1 (60, 60) to p2 (100, 90), 50 mm long; it also makes the fitted view wide enough for empty space away from the box's labels."},
+  {"cmd": "create_component", "name": "Bracket", "transform": {"translation": [0, 0, 0],
+    "rotation": {"axis": [0, 0, 1], "angle": 0.5235987755982988}}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 40, "width": 20, "height": 30, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy", "entities": [
+    {"id": "p1", "type": "point", "at": [60, 60], "fixed": true},
+    {"id": "p2", "type": "point", "at": [100, 90], "fixed": true},
+    {"id": "c3", "type": "line", "start": "p1", "end": "p2"}]}},
+  {"cmd": "set_feature_visible", "uid": "F2", "visible": true},
+  {"expect": {"feature": "F1", "status": "ok", "body": "F1.b0", "volume": 24000}},
+  {"expect": {"feature": "F2", "status": "ok"}}
+]

@@ -257,16 +257,8 @@ impl<K: Kernel> Document<K> {
         {
             return problems;
         }
-        let bodies: Vec<_> = study
-            .bodies
-            .iter()
-            .map(|body| {
-                self.simulation_body_shape(body)
-                    .and_then(Result::ok)
-                    .and_then(|shape| self.glyph_body(&shape, &[]))
-                    .unwrap_or_default()
-            })
-            .collect();
+        // (Nothing cancels them here: what this answers may be kept.)
+        let bodies = self.area_surfaces(study, false).unwrap_or_default();
         for load in &mut study.loads {
             let Some(area) = load.area.as_ref().and_then(|a| a.applied.as_ref()) else {
                 continue;
@@ -274,7 +266,7 @@ impl<K: Kernel> Document<K> {
             let mut found: Vec<FaceName> = Vec::new();
             let mut on_bodies = 0;
             let mut unnamed = false;
-            for body in &bodies {
+            for body in bodies.iter().flatten() {
                 let mut faces: Vec<u32> = body
                     .triangles
                     .iter()

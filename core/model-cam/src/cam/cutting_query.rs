@@ -25,6 +25,8 @@ pub struct MachineLimits {
     pub max_rpm: f64,
     pub max_feed: f64,
     #[serde(default)]
+    pub max_feed_z: Option<f64>,
+    #[serde(default)]
     pub power_kw: Option<f64>,
     #[serde(default)]
     pub rigidity: Option<Rigidity>,

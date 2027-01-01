@@ -70,3 +70,5 @@ mod wing_7785_tips_tests;
 // Propeller: a hub and equal blades from stations along the radius
 // (mitcad#7254).
 mod propeller_7254_tests;
+// Fan: axial, ducted and radial, each with its housing (mitcad#8138).
+mod fan_8138_tests;

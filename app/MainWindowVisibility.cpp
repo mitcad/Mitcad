@@ -14,6 +14,7 @@
 
 #include "OcctViewer.hpp"
 #include "browser/BrowserController.hpp"
+#include "browser/TimelineWidget.hpp"
 #include "drawings/DrawingSketchEditor.hpp"
 #include "framework/CommandPanel.hpp"
 #include "framework/CommandRegistry.hpp"
@@ -547,20 +548,21 @@ void MainWindow::registerViewShowCommands() {
   toggle.id = QStringLiteral("view.toggle_visibility");
   toggle.name = tr("Hide/Show");
   toggle.icon = QStringLiteral("eye-off");
-  toggle.tooltip = tr("Hides or shows the selected bodies, components, sketches and joint origins");
+  toggle.tooltip = tr("Hides or shows what is selected, as its eye in the Browser does");
   toggle.kind = CommandDef::Kind::Action;
   toggle.mode = CommandDef::Mode::Model;
   toggle.shortcut = QKeySequence(Qt::Key_V);
   toggle.keywords = {QStringLiteral("hide"),       QStringLiteral("show"),   QStringLiteral("visibility"),
                      QStringLiteral("light bulb"), QStringLiteral("eye"),    QStringLiteral("toggle"),
                      QStringLiteral("body"),       QStringLiteral("component"),
-                     QStringLiteral("joint origin")};
+                     QStringLiteral("joint origin"), QStringLiteral("joint"),  QStringLiteral("image"),
+                     QStringLiteral("section"),    QStringLiteral("study")};
   toggle.run = [this] {
     if (m_controller == nullptr) {
       return;
     }
     if (!m_controller->toggleItemsVisibility(m_selection)) {
-      const QString message = tr("Select a body, component, sketch, construction geometry or joint origin to hide or show it");
+      const QString message = visibilityUnavailable();
       showStatus(message, NoticeLevel::Information);
       qDebug().noquote() << QStringLiteral("Hide/Show: nothing to hide or show in %1 item(s)").arg(m_selection.size());
     }
@@ -673,6 +675,32 @@ void MainWindow::registerViewShowCommands() {
     }
   };
   m_registry->add(invert);
+}
+
+// Why Hide/Show has nothing to do for the selection (mitcad#8158).
+QString MainWindow::visibilityUnavailable() const {
+  const auto step = [](const DocumentSnapshot::Feature& feature) {
+    return tr("%1 is a step in the history and is not drawn by itself: hide or show its bodies").arg(feature.name);
+  };
+  for (const SelectionItem& item : m_selection) {
+    const DocumentSnapshot::Feature* feature = m_snapshot.feature(item.owner);
+    if (item.kind == SelectKind::Feature && feature != nullptr) {
+      return step(*feature);
+    }
+    if (kConstructionGeometry.testFlag(item.kind) && feature == nullptr) {
+      return tr("The origin's planes, axes and point are shown together: select Origin in the Browser");
+    }
+  }
+  // A step without faces now (suppressed, rolled back) is no item of the
+  // selection (pickItems): the timeline still has it selected.
+  if (m_selection.isEmpty() && m_controller != nullptr) {
+    for (const QString& uid : m_controller->timeline()->selectedFeatures()) {
+      if (const DocumentSnapshot::Feature* feature = m_snapshot.feature(uid)) {
+        return step(*feature);
+      }
+    }
+  }
+  return tr("Select something with an eye in the Browser, such as a body, a sketch or a joint, to hide or show it");
 }
 
 void MainWindow::toggleViewShow(const QString& kind) {
@@ -789,7 +817,9 @@ bool MainWindow::sketchShown(const QString& sketch) const {
   const bool drawn = m_snapshot.isShown(sketch) &&
                      (feature == nullptr ? !m_snapshot.kindHidden(sketch)
                                          : !m_snapshot.kindHidden(*feature, placingOccurrence(sketch)));
-  return m_commandSketches.shows(sketch, drawn);
+  // Not for a command either while its component is placed nowhere
+  // (mitcad#8216): there is no place to draw it at.
+  return m_commandSketches.shows(sketch, drawn) && m_snapshot.isPlaced(sketch);
 }
 
 } // namespace mitcad

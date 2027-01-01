@@ -59,6 +59,19 @@ public:
   // Why the feature command of a definition's type cannot edit it, in words
   // (CommandDef::editRefusal, mitcad#1885); empty when none says.
   QString editRefusal(const QJsonObject& def) const;
+  // The editor of a feature in the design, its definition read with `query`
+  // (a `feature` query of the model, which throws when it is refused).
+  struct FeatureEditor {
+    // The command whose panel edits it; null when none does, or `failure`.
+    const CommandDef* command = nullptr;
+    QString name;    // the feature's
+    QString refusal; // editRefusal, where no command edits it
+    // Why the definition could not be read, in the words of the error, for
+    // the log; empty when it was read. A feature that could not be read is
+    // not one without a panel.
+    QString failure;
+  };
+  FeatureEditor featureEditor(const QString& uid, const std::function<QJsonObject(const QJsonObject&)>& query) const;
 
   // Makes an action per command, with window-wide shortcuts on `owner`;
   // triggering one calls `trigger` with the command's id.

@@ -513,3 +513,114 @@ fn a_wing_tip_or_the_belly_touches_the_ground_first() {
         "the belly under the center",
     );
 }
+
+/// A glider of 1 m span with a tapered wing raised by 5° and a flat tailplane,
+/// its strips as many as usual where a fin stands on the tailplane. `fin`:
+/// the heights of its root and its tip over the tailplane and how far it is
+/// ahead of it (m).
+fn hands_off_glider(fin: Option<[f64; 3]>, incidence: f64, tail: f64, center: f64) -> Model {
+    let rise = 0.5 * 5.0_f64.to_radians().tan();
+    let wing = surface(
+        "Wing",
+        Role::Wing,
+        [[-0.03, 0.0, 0.0], [-0.01, 0.5, rise]],
+        [0.12, 0.08],
+        incidence.to_radians(),
+    );
+    let ends = [[0.41, 0.0, 0.0], [0.41, 0.17, 0.0]];
+    let twist = tail.to_radians();
+    let tail = surface("Tailplane", Role::Tailplane, ends, [0.075; 2], twist);
+    let mut surfaces = vec![wing, tail];
+    if let Some([root, tip, ahead]) = fin {
+        let ends = [root, tip].map(|z| [0.41 - ahead, 0.0, z]);
+        surfaces.push(surface("Fin", Role::Fin, ends, [0.075; 2], 0.0));
+    }
+    let aircraft = StudyAircraft {
+        surfaces,
+        controls: Vec::new(),
+        sections: vec![
+            Box::new(TestSection {
+                zero_lift: -3.0_f64.to_radians(),
+                moment: -0.07,
+                drag: 0.02,
+                ..TestSection::default()
+            }),
+            Box::new(TestSection {
+                drag: 0.02,
+                ..TestSection::default()
+            }),
+        ],
+        fuselage: None,
+        mass: Some(StudyMass {
+            mass: 0.3,
+            center: [center, 0.0, 0.0],
+            inertia: [[0.01, 0.0, 0.0], [0.0, 0.008, 0.0], [0.0, 0.0, 0.018]],
+        }),
+        extra_drag_area: 0.0,
+        air: AIR,
+    };
+    let division = |s: &Surface| Division {
+        strips: match s.role {
+            Role::Wing => 20,
+            role => Division::of(role).strips,
+        },
+        panels: 4,
+    };
+    Model::divided(aircraft, &division, &Control::none()).expect("a study")
+}
+
+/// Without a speed it flies as the study says it does by itself, wherever the
+/// fin is (mitcad#8089): on the tailplane, a little over it, under it, and
+/// away from it. The lowest strip of a fin on the tailplane is 0.8 mm from
+/// it, or 0.1 mm with a short fin.
+#[test]
+fn hands_off_a_fin_on_the_tailplane_changes_no_balance() {
+    let up = |root: f64, span: f64| Some([root, root + span, 0.0]);
+    let mut cases = vec![(None, 3.0), (None, 0.5), (Some([0.0, 0.13, 0.1]), 3.0)];
+    cases.extend([0.0, 0.001, 0.003, 0.005, 0.01, 0.02].map(|gap| (up(gap, 0.13), 3.0)));
+    cases.extend([0.0, 0.003].map(|gap| (up(gap, 0.02), 3.0)));
+    cases.extend([(up(0.0, 0.06), 3.0), (up(0.0, -0.13), 3.0)]);
+    cases.extend([0.0, 0.5, 1.0, 2.0].map(|incidence| (up(0.0, 0.13), incidence)));
+    for (fin, incidence) in cases {
+        let what = format!("fin {fin:?}, wing at {incidence}°");
+        let model = hands_off_glider(fin, incidence, 0.0, 0.01);
+        let want = model
+            .by_itself(&Control::none())
+            .expect("a study")
+            .expect("a balance");
+        let mut aircraft = from_aerodynamics(model).expect("an aircraft");
+        let trim = find_trim(&mut aircraft, TrimWanted::HandsOff { throttle: 0.0 })
+            .unwrap_or_else(|e| panic!("{what}: {e}"));
+        let angle = trim.angle_of_attack.to_degrees();
+        let (speed, study) = (want.speed(), want.alpha().to_degrees());
+        println!(
+            "{what}: {:.3} m/s at {angle:.3}°, the study {speed:.3} at {study:.3}°",
+            trim.speed
+        );
+        near(angle, study, 0.5, &what);
+        near(trim.speed, speed, 0.3, &what);
+        assert!(trim.neutral_point_behind > 0.0, "{what}: {trim:?}");
+        assert_eq!((trim.elevator, trim.stalled), (0.0, 0.0), "{what}");
+    }
+}
+
+/// A center of gravity is advised only where it helps, and on the right side
+/// also with a fin that points down: too far back the nose rises. With a
+/// tailplane that lifts the nose drops, and further back it would balance
+/// but not steadily.
+#[test]
+fn advice_on_the_center_of_gravity_follows_the_moments() {
+    let refused = |fin, tail, center| {
+        let model = hands_off_glider(fin, 3.0, tail, center);
+        let mut aircraft = from_aerodynamics(model).expect("an aircraft");
+        find_trim(&mut aircraft, TrimWanted::HandsOff { throttle: 0.0 })
+            .expect_err("no balance")
+            .to_string()
+    };
+    for fin in [None, Some([0.0, 0.13, 0.0]), Some([0.0, -0.13, 0.0])] {
+        let text = refused(fin, 0.0, 0.14);
+        assert!(text.contains("the nose rises"), "{fin:?}: {text}");
+        let text = refused(fin, 6.0, 0.01);
+        assert!(!text.contains("center of gravity"), "{fin:?}: {text}");
+    }
+}

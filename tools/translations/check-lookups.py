@@ -69,7 +69,7 @@ QT_CONTEXTS = frozenset((
     # Asked by Qt in the command walk in English (mitcad#2755), where the
     # start test's list does not leave them out: a tab's close button,
     # file and image errors, a socket's.
-    "CloseButton", "QIODevice", "QImageWriter", "QLocalSocket", "QNativeSocketEngine",
+    "CloseButton", "QIODevice", "QImageWriter", "QLocalSocket", "QNativeSocketEngine", "QTgaFile",
 ))
 # A library's own contexts (the keychain's, QtKeychain, mitcad#3145): its
 # texts are not MitCad's, as in the language start test.

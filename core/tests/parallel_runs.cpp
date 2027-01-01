@@ -476,6 +476,7 @@ class Runner {
     child.outcome.output = std::move(output);
     child.outcome.exit_code = exit_code;
     child.outcome.failure = failure;
+    child.outcome.at_deadline = child.ended_by_deadline;
     child.outcome.peak_memory = peak;
     child.outcome.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - child.start).count();
     child.done = true;
@@ -487,6 +488,49 @@ class Runner {
 };
 
 }  // namespace
+
+void DeadlineClock::advance(double seconds, double waited) {
+  wall_ += seconds;
+  counted_ += seconds - std::min(std::max(waited, 0.0), seconds);
+}
+
+double longest_wait(const std::vector<long>& processes, std::map<long, std::uint64_t>& seen) {
+#ifdef __linux__
+  std::map<long, std::uint64_t> read;
+  std::uint64_t longest = 0;
+  std::vector<long> left = processes;
+  while (!left.empty()) {
+    const fs::path tasks = fs::path("/proc") / std::to_string(left.back()) / "task";
+    left.pop_back();
+    std::error_code ec;
+    fs::directory_iterator task(tasks, ec);
+    for (; !ec && task != fs::directory_iterator(); task.increment(ec)) {
+      // The time the thread ran and the time it waited to run, nanoseconds.
+      std::ifstream times(task->path() / "schedstat");
+      std::uint64_t ran = 0;
+      std::uint64_t waited = 0;
+      if (times >> ran >> waited) {
+        const long thread = std::strtol(task->path().filename().c_str(), nullptr, 10);
+        const auto before = seen.find(thread);
+        const std::uint64_t earlier = before == seen.end() ? 0 : before->second;
+        longest = std::max(longest, waited > earlier ? waited - earlier : 0);
+        read[thread] = waited;
+      }
+      std::ifstream children(task->path() / "children");
+      long child = 0;
+      while (children >> child) {
+        left.push_back(child);
+      }
+    }
+  }
+  seen = std::move(read);
+  return static_cast<double>(longest) / 1e9;
+#else
+  (void)processes;
+  (void)seen;
+  return 0.0;
+#endif
+}
 
 std::uint64_t parse_size(const std::string& text) {
   if (text == "none" || text == "0") {
@@ -858,13 +902,32 @@ void run_all(const std::vector<Command>& commands, const Settings& settings,
   // The run's deadline (mitcad#5073): when it comes, every child still
   // running is ended and those not started yet are not started, so that a
   // caller under a time limit of its own (an f3d.corpus_designs part under
-  // its ctest TIMEOUT) still gets every child's result, each named.
-  const auto run_start = std::chrono::steady_clock::now();
+  // its ctest TIMEOUT) still gets every child's result, each named. It is
+  // read at least every half second, on a clock that leaves out the time
+  // the children wait for a processor (W-145).
+  DeadlineClock deadline_clock;
+  auto deadline_read = std::chrono::steady_clock::now();
+  std::map<long, std::uint64_t> waits;
+  const auto deadline_came = [&]() {
+    std::vector<long> processes;
+#ifndef _WIN32
+    for (std::size_t i = reported; i < commands.size(); ++i) {
+      const Child* child = children[i].get();
+      if (child != nullptr && child->started && !child->exited) {
+        processes.push_back(static_cast<long>(child->pid));
+      }
+    }
+#endif
+    const double waited = longest_wait(processes, waits);
+    const auto now = std::chrono::steady_clock::now();
+    deadline_clock.advance(std::chrono::duration<double>(now - deadline_read).count(), waited);
+    deadline_read = now;
+    return deadline_clock.over(settings.deadline);
+  };
   bool past_deadline = false;
   std::unique_lock<std::mutex> lock(runner.mutex);
   while (reported < commands.size()) {
-    if (!past_deadline && settings.deadline > 0.0 &&
-        std::chrono::duration<double>(std::chrono::steady_clock::now() - run_start).count() >= settings.deadline) {
+    if (!past_deadline && settings.deadline > 0.0 && deadline_came()) {
       past_deadline = true;
       int ended = 0;
       for (std::size_t i = reported; i < commands.size(); ++i) {
@@ -879,12 +942,15 @@ void run_all(const std::vector<Command>& commands, const Settings& settings,
         const std::size_t index = order[next++];
         children[index] = std::make_unique<Child>();
         children[index]->outcome.failure = "was not started: the run's deadline (--deadline) came first";
+        children[index]->outcome.at_deadline = true;
         children[index]->done = true;
         // No row in the record: it did not run.
         recorded[index] = true;
       }
-      std::fprintf(stderr, "parallel run: the run's deadline of %.0f s came: %d running ended, %zu not started\n",
-                   settings.deadline, ended, not_started);
+      std::fprintf(stderr,
+                   "parallel run: the run's deadline of %.0f s came after %.0f s on the wall clock (the wait for a "
+                   "processor not counted): %d running ended, %zu not started\n",
+                   settings.deadline, deadline_clock.wall(), ended, not_started);
       std::fflush(stderr);
     }
     while (runner.running < jobs && next < commands.size()) {

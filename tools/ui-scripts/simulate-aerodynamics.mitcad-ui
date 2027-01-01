@@ -18,7 +18,11 @@
 #      ground with the nose held down and says so, Reset; "30 m" with an
 #      ordinary space pasted into Height (the wrapper writes it to
 #      ${MITCAD_TEST_WORK}/height.txt), Play, Escape.
-#   6. New Study on the tab: Aircraft2, beside the design's Aircraft1.
+#   6. New Study on the tab: Aircraft2, beside the design's Aircraft1;
+#   7. an Aircraft Load in the strength study Spar1 of the wing's spar
+#      (mitcad#8144): the flight's lift and the arrows before OK, in the solved
+#      flight and in one of its own; Solve; Parameter Range over its angle by
+#      the spar's height, whose table has the displacement and the lift.
 expect-ever 'View area' 30
 window-resize 1024 768
 wait-idle
@@ -113,7 +117,7 @@ command simulate.flight_modes
 wait-log '^Command Flight Modes started'
 wait-log '^Flight modes panel: Aircraft1, [1-9] motion[(]s[)]$'
 wait-log '^Flight view on: watched, ground cells 2 m$'
-wait-log '^Flight view mirror images: 1$'
+wait-log '^Flight view mirror images: 2$'
 wait-log '^Flight mode: [a-z_]+ of Aircraft1, '
 wait-log '^Panel Flight Modes note experimental:  [(]info: Experimental: check these results[)]$'
 screenshot '${MITCAD_TEST_WORK}/simulate-aerodynamics-${MITCAD_TEST_LAYOUT}-mode.png'
@@ -125,7 +129,7 @@ wait-idle
 mark
 command simulate.test_flight
 wait-log '^Flight view on: flown, ground cells 2 m$'
-wait-log '^Flight view mirror images: 1$'
+wait-log '^Flight view mirror images: 2$'
 wait-log '^Test flight ready: Aircraft1, height 3[.,]0 m, speed 8[.,]0 m/s$'
 # The warning that simulation is experimental.
 expect-widget-property testFlightExperimental visible true
@@ -183,4 +187,52 @@ key Return
 wait-log '^Simulation study added: Aircraft2$'
 wait-log '^Simulation study type of Aircraft2: aerodynamics$'
 wait-idle
-expect-never 'TestDriver: FAIL|Test flight of Aircraft1 refused|Aircraft of Aircraft1 not read|Aircraft forces of Aircraft1 refused|Flight modes of Aircraft1 refused|Simulation solve [^ ]+ (refused|stopped)'
+
+# 7. The air of Aircraft1 on the wing's spar.
+mark
+ribbon-tab SIMULATE_STATIC
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-idle
+mark
+command simulate.aircraft_load
+wait-log '^Command Aircraft Load started'
+mark
+qt-choice input_aircraft_study 'Aircraft1'
+wait-log '^Simulation glyph preview: Aircraft1 aircraft, 0 symbols, [1-9][0-9]* arrows of [1-9][0-9.]* mm$'
+expect-ever '^Panel Aircraft Load note flight_note: Lift [0-9.,]+.N, drag [0-9.,]+.N, ' 30
+mark
+qt-choice input_flight 'Own Flight'
+type-in '^Panel Aircraft Load input angle at ' '4'
+key Tab
+wait-log '^Panel Aircraft Load note flight_note: Lift [0-9.,]+.N, drag [0-9.,]+.N, '
+wait-log '^Simulation glyph preview: Aircraft1 aircraft, 0 symbols, [1-9][0-9]* arrows of [1-9][0-9.]* mm$'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-aerodynamics-${MITCAD_TEST_LAYOUT}-load.png'
+mark
+button '^OK$'
+wait-log '^Simulation load added in Spar1: Aircraft1 aircraft$'
+wait-idle
+mark
+command simulate.solve
+wait-log '^Simulation solved Spar1: ' 60
+wait-idle
+mark
+command simulate.flow_range
+wait-log '^Flow study range panel: Spar1$'
+type-in '^Panel Parameter Range input steps at ' '2'
+key Tab
+click-logged '^Panel Parameter Range input second at '
+qt-choice input_parameter2 'SparHeight'
+type-in '^Panel Parameter Range input steps2 at ' '2'
+key Tab
+wait-log '^Panel Parameter Range note solve: 4 step.*adds SparHeight to the study'
+mark
+click-logged '^Panel Parameter Range action solve[.]0 at '
+wait-log '^Flow study Spar1 range started: .*"Aircraft1[.]angle"'
+wait-log '^Flow study Spar1 range done: 4 step[(]s[)]$' 90
+wait-log '^Panel Parameter Range table table: .*Aircraft1: Angle of attack: .*Largest displacement: [0-9].*Aircraft1: Lift: [0-9]'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/simulate-aerodynamics-${MITCAD_TEST_LAYOUT}-range.png'
+button '^Close$'
+wait-idle
+expect-never 'TestDriver: FAIL|Test flight of Aircraft1 refused|Aircraft of Aircraft1 not read|Aircraft forces of Aircraft1 refused|Flight modes of Aircraft1 refused|Simulation solve [^ ]+ (refused|stopped)|Simulation load refused|Simulation glyphs not read|Flow study [^ ]+ (parameters refused|range (refused|stopped))'

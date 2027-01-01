@@ -63,6 +63,10 @@ fn half() -> f64 {
     0.5
 }
 
+fn unscaled() -> [f64; 3] {
+    [1.0; 3]
+}
+
 fn preview_levels() -> usize {
     PREVIEW_LEVELS
 }
@@ -331,8 +335,8 @@ named_enum! {
             #[serde(default)]
             preview: bool,
         },
-        // Edit Form's Transform (mitcad#5529): a turn and a move as one
-        // edit.
+        // Edit Form's Transform (mitcad#5529, mitcad#8224): a scale, a turn
+        // and a move as one edit.
         "form.transform" => Transform {
             form: FeatureUid,
             #[serde(default)]
@@ -341,6 +345,10 @@ named_enum! {
             edges: Vec<[i64; 2]>,
             #[serde(default)]
             faces: Vec<i64>,
+            /// Along x, y and z about `origin`, else the selection's
+            /// centre, before the turn.
+            #[serde(default = "unscaled")]
+            factors: [f64; 3],
             /// Radians about x, then y, then z, right-handed, through
             /// `origin`, else the selection's centre.
             #[serde(default)]
@@ -722,6 +730,7 @@ pub(super) fn run_form_command<K: Kernel>(
             vertices,
             edges,
             faces,
+            factors,
             angles,
             by,
             origin,
@@ -732,7 +741,12 @@ pub(super) fn run_form_command<K: Kernel>(
                 edges,
                 faces,
             };
-            let motion = Motion::Turn { origin, angles, by };
+            let motion = Motion::Turn {
+                origin,
+                factors,
+                angles,
+                by,
+            };
             edit_cage(doc, form, "Transform", preview, move |cage| {
                 edit::transform(cage, &selection, motion).map(|moved| json!({"moved": moved}))
             })

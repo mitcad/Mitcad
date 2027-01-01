@@ -9,11 +9,14 @@
 //! Auto and the texts' height (mitcad#894); hole callouts written from
 //! their holes' features, a frame under one (mitcad#902); previews of
 //! `add_annotation` (mitcad#1097); rolled back with the features their
-//! picks are on, not broken (mitcad#1756).
+//! picks are on, not broken (mitcad#1756); how each is shown and its number,
+//! and the properties a note fills in (mitcad#8137).
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
+use mitcad_model::drawing::DecimalSeparator;
+use mitcad_model::ids::ComponentUid;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
 
@@ -627,6 +630,113 @@ fn fit_codes_give_their_deviations() {
             .contains("500 mm")
     );
     assert!(offset.get("deviations").is_none());
+}
+
+#[test]
+fn how_an_annotation_is_shown_and_its_number_are_saved() {
+    let mut doc = block();
+    for new in [
+        json!({"cmd": "add_annotation", "a": top(), "b": bottom()}),
+        json!({"cmd": "add_annotation", "a": top(), "b": side()}),
+        json!({"cmd": "add_annotation", "a": top(), "text": "Deburr", "at": [3, 4, 20]}),
+        json!({"cmd": "add_annotation", "a": top(), "text": "Polish", "at": [8, 4, 20]}),
+    ] {
+        command(&mut doc, new);
+    }
+    // In full and numbered in order: a file says nothing of it.
+    let plain: Value = serde_json::from_str(&doc.to_json()).unwrap();
+    assert!(plain.get("notebook").is_none(), "{plain}");
+    let labels = |doc: &Document<MockKernel>| -> Vec<Value> {
+        ["Offset1", "Angle1", "Note1", "Note2"]
+            .map(|name| measured(doc, name)["label"].clone())
+            .to_vec()
+    };
+    let in_full = labels(&doc);
+    for (name, shows) in [("Offset1", "name"), ("Angle1", "number")] {
+        command(
+            &mut doc,
+            json!({"cmd": "edit_annotation", "name": name, "shows": shows}),
+        );
+    }
+    command(
+        &mut doc,
+        json!({"cmd": "edit_annotation", "name": "Note1", "visible": false}),
+    );
+    let shown = |doc: &Document<MockKernel>| -> Vec<Value> {
+        annotations(doc)
+            .iter()
+            .map(|a| json!([a["name"], a["number"], a["shows"], a["visible"]]))
+            .collect()
+    };
+    let expected = [
+        json!(["Offset1", 1, "name", true]),
+        json!(["Angle1", 2, "number", true]),
+        json!(["Note1", 3, "full", false]),
+        json!(["Note2", 4, "full", true]),
+    ];
+    assert_eq!(shown(&doc), expected);
+    // What a drawing and a STEP file get is the whole annotation.
+    assert_eq!(labels(&doc), in_full);
+
+    let saved = doc.to_json();
+    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
+    loaded.kernel().measures_selections.set(true);
+    loaded.recompute();
+    assert_eq!(shown(&loaded), expected);
+    assert_eq!(loaded.to_json(), saved);
+    // A deleted one's number is not given again, in the next session neither.
+    command(
+        &mut loaded,
+        json!({"cmd": "delete_annotation", "name": "Note2"}),
+    );
+    let mut later = Document::from_json(&loaded.to_json(), MockKernel::default()).unwrap();
+    later.kernel().measures_selections.set(true);
+    later.recompute();
+    command(
+        &mut later,
+        json!({"cmd": "add_annotation", "a": top(), "text": "Paint", "at": [3, 4, 20]}),
+    );
+    assert_eq!(annotation(&later, "Note2")["number"], 5);
+}
+
+#[test]
+fn a_note_on_the_model_fills_in_the_properties_of_its_component() {
+    let mut doc = block();
+    doc.kernel().measures.set(true);
+    doc.kernel().physical.set(true);
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "set_component_material", "component": "C0", "material": "steel"},
+            {"cmd": "set_property", "owner": "C0", "set": "Identity", "key": "Part Number",
+             "value": "P-7"},
+            {"cmd": "add_annotation", "a": top(), "at": [3, 4, 20],
+             "text": "{Mass}\n{Part Number}, {param:height} high {No such property}"},
+        ]),
+    );
+    let mass = |doc: &Document<MockKernel>| {
+        doc.component_property_for_title(ComponentUid::ROOT, "Mass", DecimalSeparator::Point)
+            .expect("a mass")
+    };
+    let light = mass(&doc);
+    let note = annotation(&doc, "Note1");
+    assert_eq!(
+        note["label"]["lines"],
+        json!([light, "P-7, 20 mm high {No such property}"]),
+        "{note}"
+    );
+    assert_eq!(
+        note["text"], "{Mass}\n{Part Number}, {param:height} high {No such property}",
+        "kept as written"
+    );
+    // It is the mass of now.
+    command(
+        &mut doc,
+        json!({"cmd": "set_parameter", "name": "height", "value": 25}),
+    );
+    let heavy = mass(&doc);
+    assert_ne!(light, heavy);
+    assert_eq!(annotation(&doc, "Note1")["label"]["lines"][0], json!(heavy));
 }
 
 #[test]

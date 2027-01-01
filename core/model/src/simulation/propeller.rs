@@ -15,7 +15,7 @@ use std::sync::Arc;
 use mitcad_airfoil::Air;
 use mitcad_fea::{LineStrip, LoadLine};
 use mitcad_propeller::{
-    Axis, BladeLoad, BladeReading, Control, Operation, Performance, ReadOptions, Sweep,
+    Axis, BladeLoad, BladeReading, Control, Operation, Performance, ReadOptions, RotorUse, Sweep,
     blade_loads, read_blades, rotor, sweep,
 };
 use mitcad_vec3::{self as v3, Vec3};
@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 use super::blades::BladeSurface;
 use super::cache::SOURCE;
 use super::light_results::LightResults;
+use super::rotor_study::RotorStudy;
 use super::{AxisSpec, SimulationStudy, StudyKind};
 use crate::fingerprint::Fingerprint;
 use crate::transform::Transform;
@@ -75,11 +76,11 @@ pub struct StudyPropeller {
     pub temperature: f64,
 }
 
-fn is_no(value: &bool) -> bool {
+pub(super) fn is_no(value: &bool) -> bool {
     !*value
 }
 
-fn mild() -> f64 {
+pub(super) fn mild() -> f64 {
     15.0
 }
 
@@ -95,6 +96,24 @@ impl Default for StudyPropeller {
             temperature: mild(),
         }
     }
+}
+
+/// Why a study cannot keep what its user set about the blades, if it cannot;
+/// a wind turbine study's too (mitcad#8139).
+pub(super) fn check_blades(
+    name: &str,
+    axis: Option<&AxisSpec>,
+    blade_start: Option<f64>,
+) -> Result<(), String> {
+    if let Some(axis) = axis {
+        axis.check().map_err(|e| format!("{name}: {e}"))?;
+    }
+    if blade_start.is_some_and(|start| !(start.is_finite() && start > 0.0)) {
+        return Err(format!(
+            "{name}: the blades must begin at a distance above 0"
+        ));
+    }
+    Ok(())
 }
 
 impl StudyPropeller {
@@ -114,17 +133,7 @@ impl StudyPropeller {
                 ))
             };
         }
-        if let Some(axis) = &self.axis {
-            axis.check().map_err(|e| format!("{name}: {e}"))?;
-        }
-        if self
-            .blade_start
-            .is_some_and(|start| !(start.is_finite() && start > 0.0))
-        {
-            return Err(format!(
-                "{name}: the blades must begin at a distance above 0"
-            ));
-        }
+        check_blades(name, self.axis.as_ref(), self.blade_start)?;
         let within = |value: f64, most: f64| value.is_finite() && (0.0..=most).contains(&value);
         if !within(self.rotation_speed, MOST_ROTATION) {
             return Err(format!(
@@ -310,6 +319,16 @@ pub fn read_study_blades(
     surface: &BladeSurface,
     control: &Control,
 ) -> Result<BladeReading, String> {
+    read_blades_as(RotorUse::Propeller, values, surface, control)
+}
+
+/// The same for a study that has its words for them.
+pub(super) fn read_blades_as(
+    used_as: RotorUse,
+    values: &StudyPropeller,
+    surface: &BladeSurface,
+    control: &Control,
+) -> Result<BladeReading, String> {
     let options = ReadOptions {
         axis: values.axis.map(|axis| Axis {
             origin: axis.origin,
@@ -318,6 +337,7 @@ pub fn read_study_blades(
         candidates: surface.axes.clone(),
         reverse: values.reverse,
         blade_start: values.blade_start,
+        used_as,
     };
     read_blades(&surface.points, &surface.triangles, &options, control).map_err(|e| e.to_string())
 }
@@ -352,20 +372,68 @@ pub fn solve_propeller(
     })
 }
 
+/// The ring of the blades about `axis` a place of the design lies in: none
+/// in the hub, the last one beyond the tip. `ends` gives a ring's inner and
+/// outer radius in meters.
+pub(super) fn ring_at<'a, R>(
+    axis: &Axis,
+    place: Vec3,
+    rings: &'a [R],
+    ends: impl Fn(&R) -> (f64, f64),
+) -> Option<&'a R> {
+    let from = v3::sub(place, axis.origin);
+    let radius = v3::norm(v3::cross(from, axis.direction)) / 1000.0;
+    if radius < ends(rings.first()?).0 {
+        return None;
+    }
+    let beyond = rings.partition_point(|ring| ends(ring).1 <= radius);
+    rings.get(beyond.min(rings.len() - 1))
+}
+
 impl PropellerResults {
-    /// The ring of the blades a place of the design lies in: none in the
-    /// hub, the last one beyond the tip.
+    /// The ring of the blades a place of the design lies in.
     pub fn ring_at(&self, place: Vec3) -> Option<&mitcad_propeller::RingLoad> {
-        let from = v3::sub(place, self.shape.axis.origin);
-        let axis = self.shape.axis.direction;
-        // Meters, as the rings are.
-        let radius = v3::norm(v3::cross(from, axis)) / 1000.0;
-        let rings = &self.performance.rings;
-        if radius < rings.first()?.from {
-            return None;
-        }
-        let beyond = rings.partition_point(|ring| ring.to <= radius);
-        rings.get(beyond.min(rings.len() - 1))
+        ring_at(&self.shape.axis, place, &self.performance.rings, |ring| {
+            (ring.from, ring.to)
+        })
+    }
+}
+
+impl RotorStudy for StudyPropeller {
+    type Reading = BladeReading;
+    type Results = PropellerResults;
+
+    fn of(study: &SimulationStudy) -> Option<&Self> {
+        (study.kind == StudyKind::Propeller).then_some(&study.propeller)
+    }
+
+    fn other_kind(name: &str) -> String {
+        format!("{name} is not a propeller study")
+    }
+
+    fn problems(&self) -> Vec<String> {
+        self.problems()
+    }
+
+    fn key(&self, bodies: &[(u128, Transform)]) -> String {
+        propeller_key(self, bodies)
+    }
+
+    fn blade_key(&self, bodies: &[(u128, Transform)]) -> String {
+        blade_key(self, bodies)
+    }
+
+    fn read(&self, surface: &BladeSurface, control: &Control) -> Result<BladeReading, String> {
+        read_study_blades(self, surface, control)
+    }
+
+    fn solve(
+        &self,
+        key: String,
+        blades: &BladeReading,
+        control: &Control,
+    ) -> Result<PropellerResults, String> {
+        solve_propeller(self, key, blades, control)
     }
 }
 

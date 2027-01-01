@@ -33,7 +33,8 @@
 //!   intersecting wires once never returned, mitcad#495);
 //! - drawings' views: OCCT's hidden-line removal (`HLRBRep_Algo`,
 //!   `HLRBRep_PolyAlgo`) has no range, and a large view's ran for over a
-//!   minute (mitcad#1997);
+//!   minute (mitcad#1997). A call given up on a cancel ends soon after: the
+//!   projection asks for it at its steps (port patch 8169);
 //! - tapered extrusions (`extrude_feature` and `extrude_face` when a side
 //!   leans): the profile offset in its plane where the leaned walls meet or
 //!   vanish (`BRepOffsetAPI_MakeOffset::Perform`), the draft and the sewing
@@ -52,6 +53,16 @@
 //!   faces up to 0.006 mm apart ran 110 s where it was to stop after 4 s.
 //!   They are given up on a cancel only, never at the time limit: one of
 //!   large bodies takes minutes and still computes;
+//! - Move Face ([`abandonable_on_cancel`], mitcad#8153): the faces' rebuild
+//!   (`BRepTools_Modifier`, SameParameter), the checker and the
+//!   intersections of its other ways have no range, and a preview in Edit in
+//!   Place held its Cancel for 14 minutes. Given up on a cancel only, never
+//!   at the time limit: a large body's move still computes. Its geometry
+//!   asks for the cancel between its ways, so that a call given up starts no
+//!   further one;
+//! - a Hole's tool ([`abandonable_on_cancel`], mitcad#8156): its revolution,
+//!   how far it runs through the bodies and the booleans of its pockets and
+//!   bridges do not all ask; on a cancel only, as the booleans;
 //! - Check Geometry ([`abandonable_on_cancel`], mitcad#7139): a body's check
 //!   and the gaps between bodies. Its Cancel answers at once so, and the
 //!   call given up ends soon after: OCCT's checker (`BRepCheck_Analyzer`),
@@ -67,11 +78,15 @@
 //! (`IntTools_FaceFace::Perform`) takes no progress range, so one slow face
 //! held each edit for that face's whole time; the section now goes on on a
 //! thread of its own, over a detached copy of the body, and the next read
-//! of the same body and plane takes its result.
+//! of the same body and plane takes its result. The triangulation of a body
+//! for the glyphs of a simulation study ([`continued_triangles`],
+//! mitcad#8221) goes on so too: OCCT's mesher asks for the cancel between its
+//! steps, not inside a face's, and a heavy body's takes seconds.
 
 use std::sync::Arc;
 
 use mitcad_model::abandon::{ContinuedCall, ContinuedCalls, ContinuedKey, KernelCalls};
+use mitcad_model::exchange::FacedTriangleMesh;
 use mitcad_model::{KernelError, RecomputeMonitor, SectionCurve};
 
 use super::cancel;
@@ -124,8 +139,8 @@ pub fn abandonable<T: Send + 'static>(
 
 /// As [`abandonable`], but given up on a cancel only, never at the
 /// kernel's time limit (`mitcad_model::abandon::abandonable_on_cancel`):
-/// for the tapered extrusions, whose valid runs take longer than the limit
-/// (mitcad#2881, mitcad#4673).
+/// for the calls whose valid runs can take longer than the limit (the
+/// tapered extrusions, mitcad#2881, mitcad#4673; Move Face, mitcad#8153).
 pub fn abandonable_on_cancel<T: Send + 'static>(
     call: impl FnOnce() -> Result<T, KernelError> + Send + 'static,
 ) -> Result<T, KernelError> {
@@ -158,6 +173,21 @@ pub fn continued_section(
 ) -> Result<Vec<SectionCurve>, KernelError> {
     let monitor = cancel::current().map(|(monitor, _)| monitor);
     mitcad_model::abandon::continued(Occt, &SECTIONS, key, monitor, prepare)
+}
+
+/// The triangulations left running by reads of a simulation study's glyphs
+/// that a cancel stopped, or returned and not taken yet, of every document
+/// (as [`SECTIONS`]).
+static TRIANGLES: ContinuedCalls<FacedTriangleMesh> = ContinuedCalls::new();
+
+/// As [`continued_section`], for the triangulation of a body for the glyphs
+/// of a simulation study (mitcad#8221).
+pub fn continued_triangles(
+    key: ContinuedKey,
+    prepare: impl FnOnce() -> Result<ContinuedCall<FacedTriangleMesh>, KernelError>,
+) -> Result<FacedTriangleMesh, KernelError> {
+    let monitor = cancel::current().map(|(monitor, _)| monitor);
+    mitcad_model::abandon::continued(Occt, &TRIANGLES, key, monitor, prepare)
 }
 
 /// The settings for C++ (`mitcad_bridge/lib.h`), in seconds, 0 for none.

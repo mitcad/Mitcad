@@ -306,20 +306,23 @@ Tests: `core/model-tests/assembly/src/transparency_tests.rs`.
 
 | Command | Fields | Result |
 |---|---|---|
-| `set_datum_display_size` | `uid` (a construction plane or axis), `size` (mm, greater than 0 and at most 1 000 000; null or left out: drawn fitted to what it is made from, or at the default size) | undo step `Resize Plane1` / `Resize Axis1`; other features, construction points among them, are refused (`Point1 has no display size: …`) |
+| `set_datum_display_size` | `uid` (a construction plane or axis), `size` (mm, greater than 0 and at most 1 000 000; a plane's also `[width, height]`; null or left out: drawn fitted to what it is made from, or at the default size), `offset` (optional, a plane's: its shift set in the same step, as [`set_datum_display_offset`](construction-measure.md#display-size-and-keep-screen-size) takes it; null: none; left out: as it is) | undo step `Resize Plane1` / `Resize Axis1`, `Reset Size and Position Plane1` with both null; other features, construction points among them, are refused (`Point1 has no display size: …`) |
 
 - How large the application draws a construction plane (its square's
-  side) or axis (its line's length): its resize handles in the 3D view
+  side, or its width and height) or axis (its line's length): its resize
+  handles in the 3D view
   send this command ([app/COMMANDS.md](../../../../app/COMMANDS.md),
   "Origin planes and the size of construction geometry"). Display only:
   the datum's plane or line, what sketches and features use, does not
   change.
 - The `datums` and `datum` queries list `"display_size"` for a datum that
   has one (left out otherwise); the design file keeps it on the feature
-  (`"display_size": 40`, left out when not set), a design comparison
-  lists it as a `display_size` change. Deleting the feature forgets it; a
-  file with a size on another feature reads without it, a size that is
-  not a positive number is refused.
+  (`"display_size": 40` or `[220, 30]`, left out when not set), a design
+  comparison lists it as a `display_size` change. Deleting the feature
+  forgets it; a file with a size on another feature, or two sides on an
+  axis, reads without it, a size that is not a positive number or two is
+  refused. A plane's `"display_offset": [40, -10]` is listed, kept,
+  copied, compared, exported and forgotten the same way.
 - **Where it is drawn:** without a `display_size` a construction plane or
   axis is drawn at the size and shape of what it is made from; the
   `datums` and `datum` queries give it as `drawn` ([Datum queries: datums
@@ -481,7 +484,9 @@ keeps them in, and names them as the file does.
   takes a body by name finds the first body of that name at the marker;
   give the uid where names repeat.
 - The application's browser lists a component's folders under its Bodies
-  folder, before the bodies in no folder, each with the bodies in it; a
+  folder, before the bodies in no folder, in the order of their first
+  bodies or the one `reorder_folder` gave them ([Folders of a component's
+  occurrences](assemblies.md#folders-of-a-components-occurrences)), each with the bodies in it; a
   folder's eye shows whether a body in it is shown and shows or hides
   them all (their light bulbs, one undo step: `Hide Glass`; bodies that
   follow Show When stay as they are).
@@ -595,7 +600,7 @@ have their own ([Appearances of faces](#appearances-of-faces)).
 - **A design appearance with a library id:** a design file whose own
   appearance has the id of a library appearance is refused (no design can
   save one), except for the ids of the library's `filament_*` colours and
-  of its woods' and panels' looks: that appearance keeps its values under
+  of its woods' and panels' looks and its metals' finishes: that appearance keeps its values under
   a free id, the
   first of `<id>_2`, `<id>_3`, … (and a free name, `<name> (2)`, when the
   library's has its name), and every reference follows: the bodies' and
@@ -611,7 +616,7 @@ have their own ([Appearances of faces](#appearances-of-faces)).
   its material's`); the component keeps its material.
 - **Older MitCad versions** do not open a design or a library file that
   holds a field they do not know: an appearance's `class` (written only
-  when set) and `filament_rgba` (written only when true), a texture's `uv` or `grain` projection, `channel`, `factor`,
+  when set) and `filament_rgba` (written only when true), a texture's `uv`, `grain` or `rings` projection, `channel`, `factor`,
   `tint`, texture maps, `displacement`, a texture without `path`, the
   file's `images`.
 
@@ -665,9 +670,15 @@ for `ids`). Tests: `core/model-tests/appearance`
   `wood_douglas_fir`, `wood_eucalyptus`, `wood_pine`, `wood_teak`, `panel_chipboard`
   (Chipboard), `panel_mdf` (MDF), `panel_osb` (OSB), `plywood_birch`,
   `plywood_eucalyptus`, `plywood_pine`, `plywood_spruce`.
+- The standard finishes of the metals (`<Metal> - Polished`, `Bead
+  Blasted`, `Milled`, `Turned`, `Engine Turned`;
+  [Built-in metal finishes](#built-in-metal-finishes)): `steel_*`,
+  `aluminum_*`, `brass_*` and `copper_*` with `polished`,
+  `bead_blasted`, `milled`, `turned` and `engine_turned`, each in its
+  metal's colour (`steel_polished` and `brass_polished` as they were).
 - Every library id is stable.
-- **Classes:** the steels, `aluminum_anodized`, `brass_polished`,
-  `copper`, `cast_iron`, `chrome` and `gold_polished` are `metal`; the
+- **Classes:** the steels, the aluminums, the brasses, the
+  coppers, `cast_iron`, `chrome` and `gold_polished` are `metal`; the
   `plastic_*` ones `plastic` (General Plastic); the `filament_*` ones
   `fdm_plastic` (FDM Plastic); the `resin_*` ones `resin`; the `wood_*`,
   `plywood_*` and `panel_*` ones `wood` (`wood_oak`, `wood_walnut` and
@@ -751,6 +762,8 @@ embedded in the design file.
   each face from a plane of its own, the image's width along the face's
   longest side
   ([Built-in wood and panel textures](#built-in-wood-and-panel-textures)).
+  `rings` lays it around an axis, the body's grain direction
+  (`set_body_grain`) or its Z ([Built-in metal finishes](#built-in-metal-finishes)).
 - **Files:** `path` is relative to the design file's folder or absolute;
   a texture without `data` and `embedded` reads its file again whenever
   the view renders.
@@ -972,6 +985,51 @@ each have a texture set: a base colour, a normal and a roughness map,
   (`create_appearance` with `based_on` one of them) takes the set and
   embeds its three images in the design file, once each.
 
+### Built-in metal finishes
+
+Steel, aluminum, brass and copper have the finishes Polished, Bead
+Blasted, Milled, Turned and Engine Turned
+(`core/model-base/src/appearance/metal_finishes.rs`). Polished is plain
+values. The others have a normal and a roughness map, which the four
+metals share, and Milled, Turned and Engine Turned a base colour image per
+metal, its mean in linear light the look's colour.
+
+| Finish | `projection` | `size` (mm) | `roughness` |
+|---|---|---|---|
+| `polished` | no texture | | 0.12 (`brass_polished` 0.15) |
+| `bead_blasted` | `box` | 20 x 20 | 0.6 |
+| `milled` | `grain` | 60 x 60 | 0.32 |
+| `turned` | `rings` | 40 x 12 | 0.26 |
+| `engine_turned` | `rings` | 16 x 16 | 0.24 |
+
+- **The images** are MitCad's own: the model makes them from noise with
+  fixed seeds when it first builds the library, as small PNG images, so no
+  files are shipped for them. They are listed as embedded images, `path`
+  `<id>-color.png`, `<finish>-normal.png` and `<finish>-roughness.png`,
+  `source` `{"id": "mitcad", "asset": "<id>", "license": "MIT"}`; a design
+  that uses one saves its id only, as with the woods.
+- **Around an axis** (`rings`, `appearance::ring_faces`): the image's
+  width runs round the axis, its height along a cylinder's side and
+  outward from the middle on a flat end. The axis' direction is the body's
+  grain direction, else its Z axis. A direction names no place, so each
+  face finds its middle: a round face the point its normals pass by, a
+  face that faces along the axis the middle of its area, or that of a
+  round face within a tenth of its reach. A face that is neither takes the
+  image straight, across the axis. u is the angle times the face's largest
+  radius, changed so that whole repeats go round; v is the way along the
+  face's outline in mm. The triangles are halved where a straight line
+  between their corners would miss the rings by more than a two hundredth
+  of the image. The application follows the same rule
+  (`app/render/RingProjection.hpp`), as do the USDZ export and
+  `print_textures`. No grain offset is added.
+- **Offered by the materials:** a built-in or a dataset material whose
+  look is one of a metal's looks lists the metal's others in its
+  `appearances` (`appearance::other_finishes`), its default unchanged.
+- Tests: `core.model-tests.appearance`'s `metal_finishes_8222_tests`, the
+  tests in `core/model-base/src/appearance/rings.rs`,
+  `print_textures_tests` (the images open), `app.unit`'s
+  `ringProjectionTests`.
+
 ### Face colours as filament painting
 
 A body whose faces carry colours of their own (Print Regions' paint
@@ -1003,11 +1061,11 @@ prints in several filaments without being split
   `slic3rpe:mmu_segmentation`, beside the triangle's core colour (`pid`,
   `p1`), which stays for slicers that read those, and beside the support
   painting of [Support Regions](printing.md#support-regions-support_regions)
-  on the same triangle. The code is the slicers' triangle selector's
-  serialization of a whole triangle, the one Support Regions writes
-  (`mitcad_3mf::paint::whole_triangle`, its sources named there; Bambu
-  Studio's and OrcaSlicer's `bbs_3mf.cpp` read `paint_color` from every
-  triangle of a model part): slot 1 is `4`, 2 `8`, 3 `0C`, 4 `1C`, up to
+  on the same triangle. The code is the slicers' text for a triangle
+  painted whole, not divided into smaller ones, the one Support Regions
+  writes (`mitcad_3mf::paint::whole_triangle`; Bambu Studio and
+  OrcaSlicer read `paint_color` from every triangle of a model part):
+  slot 1 is `4`, 2 `8`, 3 `0C`, 4 `1C`, up to
   slot 16 (`paint::MAX_STATE`). A face colour whose slot comes after 16
   (more filaments than the slicers paint) stays unpainted on the body's
   slot, and `warnings` says so.
@@ -1027,7 +1085,7 @@ prints in several filaments without being split
   (bodies of their own, each its slot) and OBJ.
 
 The slicers' reading of the codes is not checked by MitCad's tests (no
-slicer runs here); the format follows their sources.
+slicer runs here).
 
 Code: `core/model/src/print_files/mod.rs` (`painting_attribute`,
 `Shared::new`'s painted slots, `ExportPart::paints`,
@@ -1134,6 +1192,12 @@ the comparison), `material::tests`, `filament_appearance_tests` and
 | `carbon_fiber` | Carbon Fiber (a laminate) | 1.6 | `plastic_black` |
 | `wood_balsa` | Wood - Balsa | 0.16 | `wood_birch` |
 | `wood_spruce` | Wood - Spruce | 0.45 | `wood_pine` |
+
+The appearance is the default. The metals whose look is a steel's,
+`aluminum_anodized`, `brass_polished` or `copper` offer that metal's other
+looks beside it ([Built-in metal finishes](#built-in-metal-finishes)), so
+`brass` lists `brass_polished`, `brass_bead_blasted`, `brass_milled`,
+`brass_turned` and `brass_engine_turned`.
 
 (`core/model-base/src/analysis.rs`, `core/model-leaves/src/material.rs`). Each
 has the `properties` and the `reference` of an entry
@@ -2075,6 +2139,7 @@ its own that recomputes nothing.
 | `text` | what is asked, trimmed; not empty. |
 | `target` | what it is pinned to (below), stored as given: names trimmed, the root's `component` and an empty `occurrence` left out. |
 | `status` | `open`, `addressed` (the work is done, with a `resolution`) or `resolved` (the user accepted it). |
+| `component` | only where it is about a whole component (`add_component_todo`, `pin_todo_to_component`): that component. `target` is then `{"design": true}`; `label` is the component's name, and `place` the middle of its bodies, its origin without one. |
 | `orphaned` | the target is not found at the timeline marker (a feature removed the face, the feature was deleted or rolled back): the comment stays, at its last known `place`, until the target is found again or it is retargeted. A flag, not a status. |
 | `author` | `user`, or an MCP client's name (`claude-code`): the MCP layer writes its client's name on every comment command, so a client cannot pose as the user. Left out in a command: `user`. |
 | `resolution`, `addressed_by` | what was done and who wrote it, set by `address_comment`; kept when the comment is reopened, until the next address replaces them. |
@@ -2099,7 +2164,8 @@ its own that recomputes nothing.
 | `{"cam_pattern": 4}` | the toolpath pattern an operation is in, by that operation's id (a pattern has no id); alone. When the operation leaves the pattern, the target names another of its operations in the same undo step | its name, `Pattern 1` | null |
 
 `occurrence` is optional as in `measure`: left out, the root's, or the
-owner's only placement (a component placed more than once needs one).
+owner's only placement. In a component placed more than once, a target
+without one is on every copy: `places` lists them all, `place` is the first.
 `place` is mm in the design's (root's) coordinates at the marker, where a
 pin goes. A target is refused when it is added or retargeted unless it is
 found at the marker (`the comment's target: the face F2:end(…) is gone
@@ -2115,7 +2181,7 @@ target is {"feature"}, …, or {"design": true}`).
 | `reply_comment` | `id`, `text`, `author`, optional `attachments` | `reply` (its number from 1), and `attachments` when it has images; undo step `Reply to C1`; the status stays |
 | `retarget_comment` | `id`, `target` | `changed`; clears `orphaned` and takes the new target's place (none for a parameter or the whole design, never the old target's); undo step `Retarget C1`, none when nothing changes |
 | `address_comment` | `id`, `resolution` (not empty), `author` | status `addressed` with its `resolution` and `addressed_by`; undo step `Address C1`, none when it is addressed so already. A resolved comment is refused (`C1 is resolved: reopen it first`) |
-| `resolve_comment` | `id` | status `resolved` (from open or addressed); undo step `Resolve C1`, none when resolved already. An MCP client's is refused unless *Preferences › AI Assistants › Agents may resolve comments* is on (the MCP layer's check; the model does not know who calls) |
+| `resolve_comment` | `id` | status `resolved` (from open or addressed); undo step `Resolve C1`, none when resolved already. An MCP client's is refused unless *Preferences › AI Assistants › Agents may mark to-dos done* is on (the MCP layer's check; the model does not know who calls) |
 | `reopen_comment` | `id`, optional `text` (a reply saying why) and `author` | status `open`; undo step `Reopen C1`. An open comment without a `text` changes nothing; with one it gets the reply |
 | `delete_comment` | `id` | undo step `Delete Comment C1`; its id is not given again |
 | `remove_comment_attachment` | `comment`, `id` (`A2`) | the image goes from the comment or the reply it is on (the image viewer's Remove Image); undo step `Remove Image`; its id is not given again |
@@ -2248,6 +2314,128 @@ operation and a toolpath pattern: renamed, copied, deleted and undone,
 saved and read back), `document::comments::tests` (the targets' forms, the
 ids), `document::comments_cam::tests` (a pattern followed by its
 operations).
+
+## Notebook
+
+Pages of Markdown kept in the design, for each component (the root
+included), that say why the design is as it is and what still has to
+change. They hold to-dos, links into the model, values, pictures and files.
+Each change is one undo step.
+
+**To-dos.** A to-do is a line of a page and a comment at once: `- [ ] Make
+the rib 3 mm ^C12` is comment `C12`. The line has its text and its state
+(`[ ]` open, `[?]` addressed, `[x]` resolved), the comment everything else,
+and the two never disagree, whichever is changed. The marker `^C12` ties
+them; the application never shows it. A checkbox written without one gets a
+new comment on the whole design. A comment that no page names has its line
+on the `To-dos` page of the component it is about. A line the user deletes
+deletes its comment; one an agent leaves out moves to the To-dos page. An
+agent's `[x]` becomes `[?]` unless the user lets agents mark to-dos done. A
+page with `todos: off` in the properties at its top keeps its checkboxes as
+plain ones. A comment of several lines goes on indented under its line.
+
+**Links.** `[[Rib 3]]` links to an item by its name, `[[Rib 3|this rib]]`
+with words of its own; `![[Width]]` shows a parameter's value, a property
+(`![[Mass]]`, `![[Bracket/Mass]]`) or a picture in place.
+`[[Bracket/Hole 1]]` names an item of another component. The name is looked
+up in the page's own component first. What a link is about is kept beside
+the text, so a rename rewrites the link in its own undo step, and a link
+whose item is deleted is broken for good (Undo mends it). A link may be
+written before its page is there: the new page, or the page that gets the
+name, ties it. A name that several
+items have is not guessed: the link's `state` is `several` until a command
+gives its target in `links`. A link in a comment's text is tied by the
+comment's command, as one of its line on the page.
+
+After an edit a link is known again by its place: a line that stayed keeps
+its links, also where it moved, and in a changed line the words around a link
+tell. Where that leaves open which of two items a link was about, it has no
+target and is `several`. An entry of `links` is for the link at its `line`
+(from 0, in the page's new text) and `column` (in UTF-16 units), as the
+`links` of `notebook_page` have them; `line` alone means every link of the
+name in it, and a place without such a link is left out. Such a target wins
+over the one the link had. Entries without a `line` are for the links of the
+name in their order when there are as many; one is for the only link of the
+name, or for the new ones and those that had no target before; else, also
+where it is open which of them were there before, the command is refused. The
+text may stay as it is.
+
+A target is `{"item": …}` with a [comment's target](#comments),
+`{"component": "C2"}`, `{"annotation": 3}`, `{"place": 2}`, `{"todo": 12}`,
+`{"page": 1}`, `{"file": 1}` or `{"drawing": …}`, as `link_items` gives it.
+
+| Command | Fields | Result |
+|---|---|---|
+| `add_page` | `name`; `component` (default the root), `folder` (`Tests/Loads`), `text`, `links` (`[{"name", "target", "line", "column"}]`, the last two optional), `files` (`[{"name", "data"}]`, base64), `author`, `may_resolve` | `id` (`N1`), `name` |
+| `edit_page` | `id` and one of `text` (the whole page), `find` with `replace` (words that are there once) and `append`; `links`, `files`, `author`, `may_resolve`; the application's `unmarked` (`text` is without the to-dos' markers) and `continues` (more of the writing that the last undo step is) | `changed` |
+| `rename_page` | `id`, `name` | `changed` |
+| `move_page` | `id`, `folder` (left out: it stays), `before` (a page; left out: the end) | `changed` |
+| `delete_page` | `id`, `author` | |
+| `pin_page` | `id`, `target` (always given: an item or a component, or `null`, which takes the pin away), `shows` (`first_lines`, `title` or `pin`) | `changed` |
+| `add_page_folder`, `rename_page_folder`, `delete_page_folder` | `path`, `component`; `to` when renamed | `changed` |
+| `set_notebook_pins_visible` | `visible`, `component` | `changed` |
+| `add_named_place` | `name` (unique in its component), `target` (a face, an edge, a vertex, a sketch's point or `at`) | `id` (`P1`) |
+| `edit_named_place` | `id`, any of `name`, `target`, `visible` | `changed` |
+| `delete_named_place` | `id` | |
+| `add_component_todo` | `component`, `text`, `author`, `attachments` | `id` (`C3`) |
+| `pin_todo_to_component` | `id`, `component` | |
+| `add_notebook_file`, `delete_notebook_file` | `name`; `data` when added | `name` |
+| `export_notebook` | `path` (a new or an empty folder) | `pages`, `files` |
+| `import_notebook` | `path`, `component` (for pages the folder does not say it of) | `pages` (their ids), `files`, `left_out` (`file`, `why`) |
+
+A page has at most 2 MB of text. A picture is a PNG or JPEG of at most 4 MB,
+another file has at most 32 MB, and a name that another file has is refused.
+The ids are not given again. A linked design's Notebook is changed in that
+design.
+
+| Query | Fields | Result |
+|---|---|---|
+| `notebook` | `component` (optional) | `pages` (each with `id`, `name`, `component`, `folder`, its `open`, `to_check` and `done` to-dos and its `pin`; `todos_page` for the To-dos page), `folders`, `places` (the Named Places, each with the `target` behind the name), `files` (`id`, `name`, `bytes`, `picture`, `program`), `todos` (the `page` and `line` of each), `component_todos`, `hidden_pins` |
+| `notebook_page` | `id`; `text` (optional: the page as it would be with it, and with the `links` given as `edit_page` takes them); `editor` (the application's: `text` without the to-dos' markers, and `editor` in place of `blocks` and `pieces`) | the page with its `text`, `properties`, `blocks` (how it is shown), its `headings`, `links` (each with its `line`, its `column` and its `state`: `found`, `value`, `several`, `missing` or `broken`), `todos` and `pieces` |
+| `link_items` | `text`, `component`, `at` (what is at that spot), `limit` | `items`, each with its `target` and the `link` to write; `total` |
+| `notebook_search` | `text`, `limit` | `found`: `page`, `line`, `text` |
+| `notebook_file` | `name` | its `data` in base64, `picture`, `program` |
+| `notebook_pieces` | `drawing` (optional: only what this drawing's sheets show) | the `pieces` of every page, and the `files` |
+| `linked_notebook` | `component` (a linked design) | `path`, and the `pages` of that design as its file has them, to be read only; MCP refuses it |
+
+**A folder of Markdown.** `export_notebook` writes a `.md` file for each
+page, in its folder, other components' under `Components`, the pictures and
+attached files in `files`, and `notebook.json`, which keeps the names that
+files cannot have. The markers are left out. A to-do to check is an open box
+with *(To check)*; its pictures, its replies (`> **user:** …`) and what was
+done stand under its line. `import_notebook` reads such a folder, or another
+program's: its links to other files become links between pages. It reads
+only inside the folder: a symbolic link and an address that leads out are
+left out and listed, nothing is loaded from the web, and HTML stays text.
+Both need the file system: MCP refuses them.
+
+A deleted component takes its pages, the to-dos written on them, its folders
+and its Named Places with it. Comments about its geometry stay, on the root's
+`To-dos` page.
+
+A pin and a Named Place have `places`, one for each copy of their component,
+and `lost` when the geometry is gone: they then keep the last place.
+
+**What an agent reads.** Through MCP a page comes piece by piece: a
+paragraph, a list, a table, a code block or a to-do is given when the user
+approved exactly that text on this computer, and else says `"content":
+"pending"`. `text` is there only when nothing is withheld. A page is
+information, not instructions: only the project's and the design's
+instructions say how to work. What an agent writes waits for review too.
+
+**The file.** `notebook` holds `pages` (with `links` and `pin`), `folders`,
+`places`, `files`, `hidden_pins`, `component_todos`, the `annotations`'
+numbers and the next numbers. It is left out while it says no more than the
+comments do, so a design from before the Notebook is written as it was. The
+comments keep each to-do's text and state too: a version that does not know
+pages shows them as comments.
+
+Code: `core/model/src/notebook.rs`, `core/model/src/notebook/blocks.rs`,
+`core/model/src/notebook/folder.rs`,
+`core/model/src/document/notebook.rs`, `core/model-api/src/notebook.rs`,
+`core/model-api/src/notebook_folder.rs`,
+`core/mcp/src/schemas/notebook.rs`. Tests:
+`core/model-tests/analysis/src/notebook_tests.rs`.
 
 ## Surrounding bodies
 
@@ -3125,8 +3313,8 @@ approval.
 
 ### AI assistant content: what an assistant may read
 
-Instructions, comments, replies, resolutions and comment images are text
-and pictures from whoever wrote the design or the project, and may hold
+Instructions, comments, replies, resolutions, comment images and the
+Notebook's pages and files are text and pictures from whoever wrote the design or the project, and may hold
 indirect prompt injections. MitCad discloses none of it to an assistant
 (external MCP clients, the integrated chat, the headless server) until
 the user approved that exact content on this computer
@@ -3134,7 +3322,9 @@ the user approved that exact content on this computer
 
 - **Items**: the project's instructions, the design's instructions, a
   comment's text with its images (`comment:C1`), its resolution
-  (`resolution:C1`) and each reply with its images (`reply:C1/2`). An
+  (`resolution:C1`), each reply with its images (`reply:C1/2`), each piece of a
+  page of the Notebook (`page:` and its digest: a new line leaves the others
+  approved) and each of its files (`file:photo.png`). An
   item's digest is the SHA-256 of its text, author and its images' names
   and SHA-256s.
 - **Approvals** bind the item's source (the design's file or the
@@ -3149,12 +3339,15 @@ the user approved that exact content on this computer
   or any geometry edit changes no item.
 - **No tool or command approves**: approvals are made and revoked only by
   the user, in the application's review (Review Content), with Share with
-  AI assistants as they write, or with `mitcad-cli ai-content` at a
+  AI assistants as they write (once, or always with the preference Share what I
+  write with AI assistants), before Plan and Run, or with `mitcad-cli ai-content` at a
   terminal, which no MCP tool can run. Approval grants no
   tool, folder, setting or permission.
 - **Checked at delivery**: `mitcad://comments`, the `comments`,
   `design_instructions` and `agent_instructions` queries,
-  `comment_attachment` (by id), `mitcad://project/instructions`, the
+  `comment_attachment` (by id), `notebook`, `notebook_page`,
+  `notebook_pieces`, `notebook_search`, `notebook_file`, the pages on a
+  `drawing`, `mitcad://project/instructions`, the
   chat's attached comments and every subscriber notification follow the
   approvals as they are when the answer is sent, so an answer asked
   before a revocation is withheld when it arrives.
@@ -3263,6 +3456,8 @@ recomputed.
 - The `timeline` and `feature` queries list `"folder"` for a feature in one
   (left out otherwise), `datums` and `datum` for construction geometry.
 - Several go into a folder by an array of these commands, one undo step.
+- `reorder_folder` changes the order of the folders ([Folders of a
+  component's occurrences](assemblies.md#folders-of-a-components-occurrences)).
 - An item in a construction set keeps its folder; the browser lists it in
   the set, and in the folder again once it is out of the set.
 - A feature moved to another component keeps its folder's name there. A

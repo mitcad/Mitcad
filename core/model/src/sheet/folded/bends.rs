@@ -792,10 +792,25 @@ fn bend_strip<K: Kernel>(
     // The axial interval the strip's material covers: `[0, width]` unless a
     // fold's strip ends on edges oblique to its line or runs on to the
     // outline (mitcad#1424).
+    // It may also run on past the panels' ends, its tangent lines free there
+    // (mitcad#8124).
+    let along = strip
+        .regions
+        .iter()
+        .flat_map(|r| &r.loops)
+        .flat_map(|l| &l.edges)
+        .filter_map(|e| line(e).ok())
+        .filter(|(a, b)| {
+            [0.0, metrics.allowance]
+                .iter()
+                .any(|u| (a[0] - u).abs() <= TOLERANCE && (b[0] - u).abs() <= TOLERANCE)
+        })
+        .map(|(a, b)| [a[1].min(b[1]), a[1].max(b[1])]);
     let hull = left
         .iter()
         .chain(&right)
         .map(coverage)
+        .chain(along)
         .fold([f64::INFINITY, f64::NEG_INFINITY], |h, c| {
             [h[0].min(c[0]), h[1].max(c[1])]
         });

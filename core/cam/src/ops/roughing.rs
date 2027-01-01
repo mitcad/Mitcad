@@ -26,6 +26,9 @@
 //!   area was closed and those opened to the center). The material the
 //!   pocket clears, which adaptive clearing measures, is the area grown by
 //!   the tool's radius.
+//! - **A tapered mill with a ball tip** keeps off the bodies as the cylinder
+//!   of its widest radius, which holds it, so more stock stays beside walls;
+//!   its passes are those of a flat end mill as wide as its tip.
 //! - **Stock to leave:** the same on the walls and the floors, unless the
 //!   floors have their own (`floor_stock`): the cylinder grows by the
 //!   walls' and its end is raised by the floors'.
@@ -55,7 +58,7 @@ use super::{Depths, Direction, Heights, check_mill};
 use crate::CamError;
 use crate::geom::{Contour, Region, Segment, Vertex};
 use crate::stock::Cutter;
-use crate::tool::{Cutting, Tool};
+use crate::tool::{Cutting, Tool, ToolShape, fmt_mm};
 use crate::toolpath::{Motion, Move, PathBuilder, Toolpath, move_length, move_points};
 
 /// A 3D roughing operation.
@@ -65,7 +68,8 @@ pub struct Roughing3dOp {
     /// round the bodies grown by the tool's radius when none.
     #[serde(default)]
     pub boundary: Option<Region>,
-    /// The pockets' stepover; 40 % of the diameter when none.
+    /// The pockets' stepover; 40 % of the diameter when none, of a tapered
+    /// mill's ball tip (which it is not more than).
     #[serde(default)]
     pub stepover: Option<f64>,
     #[serde(default)]
@@ -1592,6 +1596,28 @@ fn with_one_radius<T>(
     }
 }
 
+/// The tool a level is cleared with: a tapered mill with a ball tip clears
+/// what a flat end mill as wide as its tip does (but for the tip's ridges, as
+/// a bull nose's), not what the top of its taper covers. Passes for that
+/// would leave walls between them that the next way down runs into.
+fn clearing(tool: &Tool, op: &Roughing3dOp) -> Result<Tool, CamError> {
+    let ToolShape::TaperedBall { tip_diameter, .. } = tool.shape else {
+        return Ok(tool.clone());
+    };
+    tool.validate().map_err(CamError::new)?;
+    if op.adaptive.is_none() && op.stepover.is_some_and(|s| s > tip_diameter + 1e-9) {
+        return Err(CamError::new(format!(
+            "The stepover must not be more than the diameter of the tool's ball tip, {} mm: wider passes leave ridges between them.",
+            fmt_mm(tip_diameter)
+        )));
+    }
+    Ok(Tool {
+        shape: ToolShape::FlatEndMill,
+        diameter: tip_diameter,
+        ..tool.clone()
+    })
+}
+
 /// [`roughing_after`] with the Minimum Cutting Radius given on every level
 /// that keeps its load with it.
 fn roughing_once(
@@ -1601,6 +1627,9 @@ fn roughing_once(
     before: &[EarlierCut],
 ) -> Result<(Toolpath, Told), CamError> {
     let resting = !before.is_empty();
+    // The whole tool keeps off the bodies, its end clears.
+    let whole = tool;
+    let tool = &clearing(whole, op)?;
     if resting && op.adaptive.is_none() {
         return Err(CamError::new(
             "Only an adaptive roughing takes what earlier operations left.",
@@ -1650,12 +1679,12 @@ fn roughing_once(
     // a stock of the floors' own, what the cylinder leaves to the side and
     // below, more on a slope.
     let envelope = if op.fine_step_down.is_some() && op.adaptive.is_some() && lift == side {
-        SurfaceCutter::flat(tool.radius())
-            .under_shank_of(tool)
+        SurfaceCutter::flat(whole.radius())
+            .under_shank_of(whole)
             .grown(lift)
     } else {
-        SurfaceCutter::flat(tool.radius())
-            .under_shank_of(tool)
+        SurfaceCutter::flat(whole.radius())
+            .under_shank_of(whole)
             .wider(side)
     };
     let (smin, smax) = surface.bounds();
@@ -1695,14 +1724,14 @@ fn roughing_once(
         (None, Some([lo, hi]), Some(a)) => {
             // (As far out as the widest load needs to come in.)
             let a = op.adaptive_at(0.0, tool).unwrap_or(*a);
-            let by = room_outside(&a, tool.radius(), [lo, hi], 0.0) + 1.5 * tolerance;
+            let by = room_outside(&a, whole.radius(), [lo, hi], 0.0) + 1.5 * tolerance;
             Region::new(
                 Contour::rectangle([lo[0] - by, lo[1] - by], [hi[0] + by, hi[1] + by]),
                 Vec::new(),
             )
         }
         _ => {
-            let r = tool.radius();
+            let r = whole.radius();
             Region::new(
                 Contour::rectangle([smin[0] - r, smin[1] - r], [smax[0] + r, smax[1] + r]),
                 Vec::new(),
@@ -2192,6 +2221,42 @@ mod tests {
         let mut bull = tool.clone();
         bull.shape = crate::tool::ToolShape::BullNose { corner_radius: 3.0 };
         assert_eq!(roughing(&op, &surface, &bull).unwrap(), path);
+        // A tapered mill with a ball tip keeps its widest part off the block
+        // and clears the shelf with its tip (mitcad#8012).
+        let mut tapered = tool.clone();
+        tapered.shape = ToolShape::TaperedBall {
+            tip_diameter: 2.0,
+            taper_angle: 8.0,
+        };
+        let path = roughing(&op, &surface, &tapered).unwrap();
+        let points = cut_points(&path);
+        for p in &points {
+            for (lo, hi) in [base, step] {
+                let c = clearance(*p, 3.0, lo, hi);
+                assert!(c >= stock - 1e-6, "{c} from the block at {p:?}");
+            }
+        }
+        let floor: Vec<[f64; 2]> = points
+            .iter()
+            .filter(|p| (p[2] - (-12.0 + stock)).abs() < 1e-9)
+            .map(|p| [p[0], p[1]])
+            .collect();
+        for i in 0..=11 {
+            for j in 0..=15 {
+                let at = [25.0 + f64::from(i), f64::from(j) * 2.0];
+                let near = floor
+                    .iter()
+                    .map(|p| dist2(*p, at))
+                    .fold(f64::INFINITY, f64::min);
+                assert!(near < 1.0, "the tip passes {near} from {at:?}");
+            }
+        }
+        let wide = Roughing3dOp {
+            stepover: Some(2.4),
+            ..op.clone()
+        };
+        let why = roughing(&wide, &surface, &tapered).unwrap_err().message;
+        assert!(why.contains("ball tip, 2 mm"), "{why}");
     }
 
     /// A roughing inside `boundary` from 0 down to `bottom` in

@@ -151,6 +151,9 @@ std::optional<Point> normalOf(const Cage& cage, const Picked& picked);
 // Half the diagonal of the box round the moved vertices, else of the whole
 // cage; at least 1 mm. The size the handles' scale and Scale's arrow use.
 double sizeOf(const Cage& cage, const Picked& picked);
+// The size of the box round the moved vertices along x, y and z; zeros
+// without any.
+Point extentOf(const Cage& cage, const Picked& picked);
 
 // The picks in words for the panel (mitcad#1327: no ids): "2 faces",
 // "1 edge", "3 vertices", joined by commas; empty when nothing is picked.
@@ -196,6 +199,9 @@ struct Edit {
   // Transform (mitcad#5529): about the axes x, then y, then z through the
   // picks' middle, before the move.
   Point turn{};
+  // Transform (mitcad#8224): along x, y and z about the picks' middle, before
+  // the turn.
+  Point scale{1, 1, 1};
   int axis = 2;      // Rotate: about x (0), y (1) or z (2) through the picks' middle
   double angle = 0;  // Rotate
   double factor = 1; // Scale: every axis, about the picks' middle
@@ -240,7 +246,7 @@ std::optional<SlideWay> slideWay(const Cage& cage, const Picked& picked);
 // The `form.*` command of an edit of Form `form` on the picks (with
 // `preview`: the model answers with the edited cage and its limit mesh and
 // changes nothing); an empty object when the edit would do nothing (a Move
-// of 0, a Scale of 1, nothing picked that it takes).
+// of 0, a Scale of 1, a Transform of both, nothing picked that it takes).
 QJsonObject editCommand(const QString& form, const Edit& edit, const Picked& picked, bool preview);
 // Why the edit cannot be applied to the picks, in words for the panel; empty
 // when it can.

@@ -8,7 +8,6 @@
 // first), and a polygon of 6 000 edges
 // fixed in time.
 
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <utility>
@@ -83,9 +82,9 @@ Fixed fixed(const std::vector<gp_Pnt>& points) {
   result.wire = new ShapeExtend_WireData(wire);
   const occ::handle<ShapeBuild_ReShape> context(new ShapeBuild_ReShape());
   const ShapeFix_IntersectionTool       tool(context, 1e-7, 1.0);
-  const auto                            start = std::chrono::steady_clock::now();
+  const auto                            start = mitcad::test_time::WorkClock::now();
   result.done    = tool.FixSelfIntersectWire(result.wire, face, result.split, result.cut, result.removed);
-  result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  result.seconds = (mitcad::test_time::WorkClock::now() - start).count();
   return result;
 }
 

@@ -36,6 +36,12 @@ pub const PARTS_DEFAULT: [&str; 5] = ["item", "quantity", "name", "description",
 /// number in the bend order, its direction, angle and inside radius.
 pub const BEND_COLUMNS: [&str; 4] = ["order", "direction", "angle", "radius"];
 
+/// The columns of a table of the design's parameters (mitcad#8220), in
+/// their order.
+pub const PARAMETER_COLUMNS: [&str; 5] = ["name", "value", "expression", "unit", "comment"];
+/// A parameter table's columns when it names none.
+pub const PARAMETER_DEFAULT: [&str; 3] = ["name", "value", "comment"];
+
 fn is_false(value: &bool) -> bool {
     !*value
 }
@@ -584,5 +590,37 @@ impl TableSettings {
             return Err("a bend table has no levels or grouping".to_owned());
         }
         self.check_formats(|c| BEND_COLUMNS.contains(&c))
+    }
+
+    /// Why a parameter table's settings (mitcad#8220) cannot be kept, if
+    /// they cannot.
+    pub fn check_parameters(&self) -> Result<(), String> {
+        if !self.place.iter().all(|v| v.is_finite()) {
+            return Err("a table's place is a point".to_owned());
+        }
+        for (i, column) in self.columns.iter().enumerate() {
+            if !PARAMETER_COLUMNS.contains(&column.as_str()) {
+                return Err(format!(
+                    "a parameter table's columns are {}, not {column}",
+                    PARAMETER_COLUMNS.join(", ")
+                ));
+            }
+            if self.columns[..i].contains(column) {
+                return Err(format!("the column {column} is there twice"));
+            }
+        }
+        if let Some(sort) = &self.sort
+            && !PARAMETER_COLUMNS.contains(&sort.as_str())
+        {
+            return Err(format!("the table has no column {sort} to sort by"));
+        }
+        if self.tags != TagStyle::default()
+            || self.origin != TableOrigin::default()
+            || self.levels != Levels::default()
+            || self.group_identical
+        {
+            return Err("a parameter table has no tags, origin, levels or grouping".to_owned());
+        }
+        self.check_formats(|c| PARAMETER_COLUMNS.contains(&c))
     }
 }

@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: MIT
 # Comments as a conversation with an agent (mitcad#2010, GitHub
 # mitcad/Mitcad#401), on an empty design (comments-empty.json):
-#   1. Add Comment with Whole Design: On hidden, nothing to pick; without
+#   1. Add To-do with Whole Design: On hidden, nothing to pick; without
 #      a text only a hint, OK and OK and Share with AI off (mitcad#7113);
 #      C1 on the whole design, without a pin; OK shares nothing.
-#   2. The browser's root row: Add Comment… on the whole design, C2.
+#   2. The browser's root row: Add To-do… on the whole design, C2.
 #   3. An agent asks back on C1 with a long reply of several lines (as
 #      MCP's reply_comment does): C1 open, waiting for your answer.
 #   4. The Comments panel: the reply's row shows the reply in full in the
@@ -21,29 +21,29 @@
 wait-idle
 expect-ever '^Comments: none$' 30
 
-# 1. Add Comment with Whole Design, in a design without geometry.
+# 1. Add To-do with Whole Design, in a design without geometry.
 mark
 command comment.add
-wait-log '^Command Add Comment started'
-wait-log '^Panel Add Comment input whole_design at '
-click-logged '^Panel Add Comment input whole_design at '
-wait-log '^Panel Add Comment input target at .*[(]hidden[)]$'
+wait-log '^Command Add To-do started'
+wait-log '^Panel Add To-do input whole_design at '
+click-logged '^Panel Add To-do input whole_design at '
+wait-log '^Panel Add To-do input target at .*[(]hidden[)]$'
 # Nothing written yet: the grey hint, no error box (mitcad#7113).
-wait-log '^Panel Add Comment message: hint: Write the comment: what should change in the design[.]$'
+wait-log '^Panel Add To-do message: hint: Write the to-do: what should change in the design[.]$'
 wait-idle
-expect-no-log '^Panel Add Comment (error|message box): '
+expect-no-log '^Panel Add To-do (error|message box): '
 expect-widget-property commandOk enabled false
 expect-widget-property commandOkThen enabled false
-type-in '^Panel Add Comment input text at ' 'Plan a wall bracket for a 40 mm pipe'
-wait-log '^Panel Add Comment message hidden, panel width '
+type-in '^Panel Add To-do input text at ' 'Plan a wall bracket for a 40 mm pipe'
+wait-log '^Panel Add To-do message hidden, panel width '
 expect-widget-property commandOk enabled true
 expect-widget-property commandOkThen enabled true
 expect-widget-property commandOkThen text 'OK and Share with AI'
-wait-log '^Panel Add Comment third button at '
-expect-no-log '^Panel Add Comment inputs clipped: .*command(Ok|OkThen|Cancel) '
+wait-log '^Panel Add To-do third button at '
+expect-no-log '^Panel Add To-do inputs clipped: .*command(Ok|OkThen|Cancel) '
 mark
 key Return
-wait-log '^Done Add Comment$'
+wait-log '^Done Add To-do$'
 wait-log '^Comment added on the whole design$'
 wait-log '^Comment C1: open, user, Design: Plan a wall bracket for a 40 mm pipe$'
 wait-log '^Comment C1 pin: none$'
@@ -52,11 +52,11 @@ wait-log '^Comments open: 1$'
 wait-log '^AI assistant content: 1 item[(]s[)] waiting for review$'
 expect-no-log '^AI assistant content: approved one item$'
 
-# 2. The browser's root row: Add Comment… on the whole design.
+# 2. The browser's root row: Add To-do… on the whole design.
 mark
-context-menu-logged '^Browser Root at ' 'Add Comment…'
-focus-dialog '^Add Comment$'
-wait-log '^Comment dialog opened: Add Comment: Whole design$'
+context-menu-logged '^Browser Root at ' 'Add To-do…'
+focus-dialog '^Add To-do$'
+wait-log '^Comment dialog opened: Add To-do: Whole design$'
 focus-widget commentText
 type 'Name the bodies after their use'
 key Return
@@ -73,7 +73,7 @@ wait-log '^Comment C1 reply 1: claude-code: Before I start, two questions: / 1[.
 # 4. The Comments panel: the status, the reply in full, the whole thread.
 mark
 command view.comments
-focus-dialog '^Comments$'
+focus-dialog '^Open To-dos$'
 wait-log '^Comments status C1: Open, waiting for your answer$'
 wait-log '^Comments status C2: Open$'
 wait-log '^Comments row C1 reply 1 at '
@@ -87,7 +87,7 @@ expect-widget-property commentsDetails readOnly true
 mark
 dialog-click-logged '^Comments row C1 at '
 wait-log '^Comments selected: C1$'
-wait-log '^Comments details: C1: On Design, Open, waiting for your answer / Comment 1 by user, .* / Plan a wall bracket for a 40 mm pipe / Reply 1 by claude-code, .* / Before I start, two questions: / .*Tell me if any of that should change[.]$'
+wait-log '^Comments details: C1: On Design, Open, waiting for your answer / To-do 1 by user, .* / Plan a wall bracket for a 40 mm pipe / Reply 1 by claude-code, .* / Before I start, two questions: / .*Tell me if any of that should change[.]$'
 
 # 5. Reply… on the agent's reply: that reply whole above the text box.
 mark
@@ -95,15 +95,15 @@ dialog-click-logged '^Comments row C1 reply 1 at '
 wait-log '^Comments selected: C1 reply 1$'
 mark
 dialog-click-logged '^Comments Reply at '
-focus-dialog '^Reply to Comment 1$'
+focus-dialog '^Reply to To-do 1$'
 wait-log '^Comment dialog answers: Reply 1 by claude-code, .*: Before I start, two questions: / .*Tell me if any of that should change[.]$'
-wait-log '^Comment dialog opened: Reply to Comment 1: Design$'
+wait-log '^Comment dialog opened: Reply to To-do 1: Design$'
 expect-widget-property commentAnswering readOnly true
 focus-widget commentText
 type 'Concrete wall, M6 screws. The rest is fine.'
 key Return
 wait-log '^Comment C1 reply 2: user: Concrete wall, M6 screws[.] The rest is fine[.]$'
-focus-dialog '^Comments$'
+focus-dialog '^Open To-dos$'
 wait-log '^Comments status C1: Open$'
 
 # Reply… on the comment's row answers its latest reply, the user's; Esc
@@ -111,34 +111,34 @@ wait-log '^Comments status C1: Open$'
 mark
 dialog-click-logged '^Comments row C1 at '
 wait-log '^Comments selected: C1$'
-wait-log '^Comments details: C1: On Design, Open / Comment 1 by user, .* / Reply 2 by user, .* / Concrete wall, M6 screws[.] The rest is fine[.]$'
+wait-log '^Comments details: C1: On Design, Open / To-do 1 by user, .* / Reply 2 by user, .* / Concrete wall, M6 screws[.] The rest is fine[.]$'
 mark
 dialog-click-logged '^Comments Reply at '
-focus-dialog '^Reply to Comment 1$'
+focus-dialog '^Reply to To-do 1$'
 wait-log '^Comment dialog answers: Reply 2 by user, .*: Concrete wall, M6 screws[.] The rest is fine[.]$'
 focus-widget commentText
 key Escape
-wait-log '^Comment dialog cancelled: Reply to Comment 1$'
-focus-dialog '^Comments$'
+wait-log '^Comment dialog cancelled: Reply to To-do 1$'
+focus-dialog '^Open To-dos$'
 button '^Close$' commentsClose
 focus-main
 
 # 6. OK and Share with AI: added as with OK, and approved.
 mark
 command comment.add
-wait-log '^Command Add Comment started'
-wait-log '^Panel Add Comment input whole_design at '
-click-logged '^Panel Add Comment input whole_design at '
-wait-log '^Panel Add Comment message: hint: Write the comment: '
-type-in '^Panel Add Comment input text at ' 'Round every outer corner'
-wait-log '^Panel Add Comment message hidden, panel width '
+wait-log '^Command Add To-do started'
+wait-log '^Panel Add To-do input whole_design at '
+click-logged '^Panel Add To-do input whole_design at '
+wait-log '^Panel Add To-do message: hint: Write the to-do: '
+type-in '^Panel Add To-do input text at ' 'Round every outer corner'
+wait-log '^Panel Add To-do message hidden, panel width '
 expect-widget-property commandOkThen enabled true
 mark
-click-logged '^Panel Add Comment third button at '
-wait-log '^Add Comment: OK and Share with AI pressed$'
+click-logged '^Panel Add To-do third button at '
+wait-log '^Add To-do: OK and Share with AI pressed$'
 wait-log '^Comment C3 shared with AI assistants as added$'
 wait-log '^AI assistant content: approved one item$'
-wait-log '^Done Add Comment$'
+wait-log '^Done Add To-do$'
 wait-log '^Comment C3: open, user, Design: Round every outer corner$'
 wait-log '^Comments open: 3$'
 mark

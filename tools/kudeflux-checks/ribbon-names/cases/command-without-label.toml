@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: MIT
+about = "a new command of the layout without a label that the label test finds, beside every way to have one"
+want = [{ line = 5, message = "The command solid.unread has no toolbar label that the label test finds. Give its definition a name that tools/command-labels/command-labels.py reads, such as def.name = tr(\"…\"), or add the command to kCommandTexts in app/tests/ribbon_label_fit.cpp." }, { line = 10, message = "The command solid.nowhere has no toolbar label that the label test finds. Give its definition a name that tools/command-labels/command-labels.py reads, such as def.name = tr(\"…\"), or add the command to kCommandTexts in app/tests/ribbon_label_fit.cpp." }]
+
+[[args]]
+path = "app/resources/layout/default.json"
+before = '''
+{
+  "tabs": [{"tab": "SOLID", "groups": [{"group": "CREATE", "entries": [
+    "solid.old_without"
+  ]}]}]
+}
+'''
+text = '''
+{
+  "tabs": [{"tab": "SOLID", "groups": [{"group": "CREATE", "entries": [
+    "solid.old_without", "-",
+    {"command": "solid.named", "button": true},
+    {"submenu": "More", "entries": ["solid.unread", "solid.in_a_table"]}
+  ]}]}],
+  "menus": [{"menu": "File", "entries": ["file.short", "file.own", "file.edge"]}],
+  "unplaced": ["solid.by_constant", "solid.in_test_table", "test.driver_only"],
+  "optional": [
+    "solid.nowhere"
+  ]
+}
+'''
+
+[host.files]
+"app/commands/Solid.cpp" = '''
+#include <QCoreApplication>
+CommandDef named() {
+  CommandDef def;
+  def.id = QStringLiteral("solid.named");
+  def.name = QObject::tr("Named");
+  return def;
+}
+CommandDef unread() {
+  CommandDef def;
+  def.id = QStringLiteral("solid.unread");
+  def.name = nameOf(def.id);
+  return def;
+}
+CommandDef byConstant() {
+  CommandDef def;
+  def.id = kConstantId;
+  def.name = QObject::tr("By Constant");
+  return def;
+}
+const Entry entries[] = {{"solid.in_a_table", QT_TRANSLATE_NOOP("View", "In a Table")}};
+'''
+"app/commands/Ids.hpp" = '''
+const char* const kConstantId = "solid.by_constant";
+'''
+"app/framework/TestDriverSteps.cpp" = '''
+void steps() {
+  add("solid.nowhere", QObject::tr("Nowhere"));
+}
+'''
+"app/framework/RibbonLabels.cpp" = '''
+const std::pair<const char*, const char*> kShortLabels[] = {
+    {"file.short", QT_TRANSLATE_NOOP("RibbonLabel", "Short")},
+};
+const std::pair<const char*, const char*> kEdgeNameLabels[] = {
+    {"file.edge", QT_TRANSLATE_NOOP("RibbonLabel", "Edge")},
+};
+const OwnContextLabel kOwnContextLabels[] = {
+    {"file.own", "DrawingRibbonLabel", QT_TRANSLATE_NOOP("DrawingRibbonLabel", "Own")},
+};
+'''
+"app/tests/ribbon_label_fit.cpp" = '''
+const CommandText kCommandTexts[] = {
+    // Names made at run time.
+    {"solid.in_test_table", {"RibbonLabel", "In Table"}, {}},
+};
+const Text kWholeInEnglish[] = {
+};
+'''

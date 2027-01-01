@@ -259,48 +259,41 @@ inline OrbitStyle orbitStyleFromId(const QString& id, OrbitStyle fallback = Orbi
 
 // The named presets (mitcad#3138, GitHub mitcad/Mitcad#987 and #1061): the
 // default mouse navigation of six programs, named by their abbreviation
-// only, each as that program's public documentation describes it (the
-// pages below). A preset is a scheme and what a middle click does: one that
-// equals an earlier scheme uses it (SW, I), the others have schemes of
-// their own. None binds a left drag without a key: where a program
-// navigates with the left button, the preset takes its documented
-// alternative or leaves the gesture out, and its tooltip says so
-// (navigationPresetTip in NavigationPreferences.hpp). No page states which
-// way the wheel zooms by default, so every preset keeps the wheel as
-// Reverse the zoom direction sets it; a drag zoom comes closer as it goes
-// up, as the pages that say it describe it.
+// only, each as that program's public documentation describes it. A preset
+// is a scheme and what a middle click does: one that equals an earlier
+// scheme uses it (SW, I), the others have schemes of their own. None binds
+// a left drag without a key: where a program navigates with the left button,
+// the preset takes its other way to do it or leaves the gesture out, and its
+// tooltip says so
+// (navigationPresetTip in NavigationPreferences.hpp). The documentation read
+// for the presets does not state which way the wheel zooms by default, so
+// every preset keeps the wheel as Reverse the zoom direction sets it; a drag
+// zoom comes closer as it goes up, as where the documentation gives a
+// direction.
 //
-// SW: the vendor's help page r_Middle_Mouse_Button.htm (2021, English),
-//   its pages t_roll_view.htm and t_zoom_in_out.htm: middle drag orbits,
-//   Ctrl + middle pans, Shift + middle zooms; a middle click on a vertex, an
-//   edge or a face, then a middle drag, turns about it. The roll with Alt +
+// SW (as of 2021): middle drag orbits, Ctrl + middle pans, Shift + middle
+//   zooms; a middle click on a vertex, an edge or a face, then a middle drag,
+//   turns about it. The roll with Alt +
 //   middle is left out: MitCad has no roll drag.
-// I: the vendor's help pages GUID-5D371AC3-EBC4-4B8D-9A9B-4B9B2B290D8B,
-//   GUID-08AFE9FE-E8BD-4648-B52C-F25CEE881FB6 and
-//   GUID-DEEB0723-DFC7-4B28-95F4-099CC1E1EBF8 (2025, 2026): middle pans,
+// I (as of 2025 and 2026): middle pans,
 //   Shift + middle orbits, F4 orbits (with the left button). F2 and F3 with
 //   the left button (pan, zoom) are left out: MitCad's bindings have F4
 //   only.
-// F: the vendor's preferences reference
-//   GUID-878489CD-3A23-4303-8450-C2F4F8E410B1 and its step-by-step guide
-//   211004_SBS_M4-01_Navigation-and-display-settings.pdf: middle pans,
+// F: middle pans,
 //   Shift + middle orbits, Ctrl + Shift + middle zooms; a middle
-//   double-click fits everything ("Zoom Extents").
-// FC: https://wiki.freecad.org/Mouse_navigation (the default style):
+//   double-click fits everything.
+// FC (its default style):
 //   middle pans; middle and then left or right held orbit (the left one
 //   left out: it selects); a middle click re-centers the view on the
 //   pointer. Its one-click modes with Ctrl, Shift and the right button are
 //   left out.
-// BL: https://docs.blender.org/manual/en/latest/editors/3dview/navigate/navigation.html:
-//   middle orbits, Shift + middle pans, Ctrl + middle zooms. Shift + the
+// BL: middle orbits, Shift + middle pans, Ctrl + middle zooms. Shift + the
 //   wheel's pan is left out: the wheel zooms in every scheme.
-// CA: http://catiadoc.free.fr/online/basug_C2/basugbt1201.htm and
-//   basugbt1802.htm (a copy of the vendor's user's guide), the drag direction from
-//   https://www.3ds.com/fileadmin/3dxml/dircopy_official/PlrUserMap/plr-t-Player-CurrentViewTransform.htm:
-//   middle pans; middle and then right held orbit (the left one left out);
+// CA: middle pans; middle and then right held orbit (the left one left out);
 //   with the middle held, a click of the right one and a drag up zooms in,
 //   down out; a middle click centers the view there and sets the center of
-//   rotation. The guide says the wheel does not zoom; here it still does.
+//   rotation. By its documentation the wheel does not zoom; here it still
+//   does.
 //   A middle double-click begun on empty space fits everything, one begun
 //   on the model shows the home view (a user's request, mitcad#3397).
 enum class NavigationPreset { None, Sw, I, F, Fc, Bl, Ca };

@@ -27,6 +27,8 @@ struct MaterialChoice {
   // and whether it is offered there (MitCad's library's, not hidden).
   QString group = QString();
   bool grouped = false;
+  // My library's, offered under My Library ▸ (mitcad#8222).
+  bool mine = false;
 };
 
 // The submenu's rows, as indices into the items: the design's materials
@@ -127,6 +129,16 @@ struct MaterialGroupRows {
 };
 QVector<MaterialGroupRows> materialLibraryGroups(const QVector<MaterialChoice>& items, const MaterialMenuRows& rows,
                                                  const QStringList& groups);
+
+// Material ▸ My Library ▸ (mitcad#8222): all of My library's materials
+// (`mine`), also those the design has or that were assigned last, by group
+// as materialLibraryGroups lists MitCad's; empty when My library has none.
+QVector<MaterialGroupRows> myLibraryGroups(const QVector<MaterialChoice>& items, const QStringList& groups);
+
+// A pick of a material's appearance: for each body one command that gives
+// it both, `material` the fields that name the material (nameItem). One
+// body's is an undo step as it is; several run together as one.
+QJsonArray materialLookCommands(const QStringList& bodies, const QJsonObject& material, const QString& appearance);
 
 // Appearance ▸'s Clear Face Appearances (mitcad#5475): what it takes away
 // for the menu's targets, from the `bodies` query's rows. A body target

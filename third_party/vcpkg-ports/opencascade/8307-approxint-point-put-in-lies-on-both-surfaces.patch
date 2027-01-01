@@ -1,0 +1,87 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+ApproxInt_ImpPrmSvSurfaces::Compute: a point put in between two points of a section
+line lies on both surfaces (W-307).
+
+The case: port test 7160's boss of radius 8 on the rim, of radius 20, between a flat
+top and a cone of 3 degrees. With the boss's seam at 98.585 to 98.6025 degrees, just
+before the place where the foot crosses the rim, both arcs of the foot chamfered by 1
+were not built; at 98.58 and 98.61 they were.
+
+The cause is in the body, not in the chamfer. The boolean had made the foot's edge from
+the seam to the rim 4.2e-4 mm off the wall, with that tolerance. The chamfer's guide
+follows that edge and bent at its end, the cone's bevel ended at 102.99 degrees on the
+rim for 103.00, and the corner took the ends of the two bevels for apart.
+
+The points of the section, of the cylinder with the cone, are exact. Where the fit finds
+too few of them it puts more in between (ApproxInt_MultiLine::MakeMLBetween), and
+Compute finds these: it takes parameters interpolated between the two neighbours on both
+surfaces and solves those on the parametric one, so that its point lies on the quadric.
+The parameters on the quadric stayed the interpolated ones. The point returned is the
+middle of the two surfaces' points, and it was off by half of what the interpolation is.
+
+Now the quadric's parameters are taken from the solved point, as SeekPoint in the same
+file takes them, where those given lie farther from it than Precision::Confusion() and
+the new ones lie nearer. A point of the line itself, whose parameters are right, stays as
+it was, bit for bit. No tolerance is added.
+
+It reaches every section of a quadric with another surface that is approximated:
+booleans (GeomInt_WLApprox) and BRepApprox_Approx.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8307.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/ApproxInt/ApproxInt_ImpPrmSvSurfaces.gxx b/src/ModelingAlgorithms/TKGeomAlgo/ApproxInt/ApproxInt_ImpPrmSvSurfaces.gxx
+--- a/src/ModelingAlgorithms/TKGeomAlgo/ApproxInt/ApproxInt_ImpPrmSvSurfaces.gxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/ApproxInt/ApproxInt_ImpPrmSvSurfaces.gxx
+@@ -322,6 +322,36 @@
+ }
+ 
+ //=================================================================================================
++// function : QuadricParameters
++// purpose  : (W-307) The parameters theU, theV on the quadric of the solved point theP,
++//            where those given lie farther from it than Precision::Confusion(): of a
++//            point looked for between two points of the line only the parameters on the
++//            parametric surface are solved, and those on the quadric are the ones
++//            interpolated between the two.
++//=================================================================================================
++
++static void QuadricParameters(const TheISurface& theQuadric,
++                              const gp_Pnt&      theP,
++                              double&            theU,
++                              double&            theV)
++{
++  const double aSqDist = theQuadric.Value(theU, theV).SquareDistance(theP);
++  if (aSqDist <= Precision::SquareConfusion())
++  {
++    return;
++  }
++
++  // (On a periodic quadric the caller brings theU back to the turn of the one given.)
++  double aU = 0., aV = 0.;
++  theQuadric.Parameters(theP, aU, aV);
++  if (theQuadric.Value(aU, aV).SquareDistance(theP) < aSqDist)
++  {
++    theU = aU;
++    theV = aV;
++  }
++}
++
++//=================================================================================================
+ 
+ ApproxInt_ImpPrmSvSurfaces::ApproxInt_ImpPrmSvSurfaces(const TheISurface& ISurf,
+                                                        const ThePSurface& PSurf)
+@@ -564,5 +594,12 @@
+     double DistAvantApresV = std::abs(PourTesterV - X(2));
+ 
+     MyPnt = P = ThePSurfaceTool::Value(aPSurf, X(1), X(2));
++    if (GetUseSolver())
++    {
++      QuadricParameters(aQSurf,
++                        MyPnt,
++                        MyImplicitFirst ? u1 : u2,
++                        MyImplicitFirst ? v1 : v2);
++    }
+ 
+     if ((DistAvantApresV <= 0.001) && (DistAvantApresU <= 0.001))

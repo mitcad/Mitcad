@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: MIT
+# Edit in Place asked for while another design is edited in place
+# (mitcad#8060, GitHub mitcad/Mitcad#2122): top.mitcad holds a plate of its
+# own and links parts/sub.mitcad with its components (Bracket, and
+# part.mitcad linked beside it). The folders differ on purpose: the links of
+# the design edited in place are followed and written from its own folder.
+#   1. sub edited in place; New Component Z, In Its Own File and Edit in
+#      Place checked: after OK the question, and its OK saves and finishes
+#      sub and edits Z.mitcad in place in top.
+#   2. sub again: Edit in Place of Z in the Browser, Cancel: sub stays.
+#   3. Open Linked Design of Z meanwhile: its tab can be edited.
+#   4. The same with Z's lock held on another computer: the tab says why,
+#      with Take Over, which makes it editable.
+# Run by tools/ui-edit-in-place-next-test.sh. All geometry is synthetic.
+wait-idle
+capture-document-window top
+expect-model-bodies 3 10000
+
+# 1. New Component in its own file while sub is edited in place.
+mark
+context-menu-logged '^Browser Root/sub:1 at ' 'Edit in Place'
+wait-log '^Edit in Place C[0-9]+: sub[.]mitcad read, 1 bodies of the assembly$'
+wait-idle
+mark
+command solid.new_component
+wait-log '^Panel New Component input own_file at ' 20
+wait-idle
+type-in '^Panel New Component input name at ' 'Z'
+wait-idle
+click-logged '^Panel New Component input own_file at '
+wait-log '^New Component: In Its Own File = on$' 20
+wait-idle
+button '^OK$'
+focus-dialog '^Save Design File$'
+key Return
+focus-main
+wait-log '^New Component in Its Own File: Z [(]C[0-9]+[)] written to .*/parts/Z[.]mitcad with the part preset and linked$'
+focus-dialog '^Edit in Place$|^Finish Edit in Place of sub and edit Z in place'
+button '^OK$'
+focus-main
+wait-log '^Edit in Place: saved .*/parts/sub[.]mitcad$'
+wait-log '^Finish Edit in Place C[0-9]+: changed, saved; Edit in Place sub$'
+wait-log '^Edit in Place C[0-9]+: Z[.]mitcad read, 3 bodies of the assembly$'
+wait-idle
+expect-model-bodies 3 10000
+expect-command-enabled sketch.create true
+screenshot '${MITCAD_TEST_WORK}/next-in-place.png'
+mark
+command assemble.finish_edit_in_place
+wait-log '^Finish Edit in Place C[0-9]+: unchanged, saved; no undo step$'
+wait-idle
+
+# 2. From the Browser, canceled: sub is edited on.
+mark
+context-menu-logged '^Browser Root/sub:1 at ' 'Edit in Place'
+wait-log '^Edit in Place C[0-9]+: sub[.]mitcad read, 1 bodies of the assembly$'
+wait-log '^Browser Root/Z:1 at ' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root/Z:1 at ' 'Edit in Place'
+focus-dialog '^Edit in Place$|^Finish Edit in Place of sub and edit Z in place'
+button '^Cancel$'
+focus-main
+wait-log '^Edit in Place of C[0-9]+: the current one goes on$'
+wait-idle
+expect-no-log '^Finish Edit in Place '
+expect-command-enabled assemble.finish_edit_in_place true
+
+# 3. Z in a tab of its own: editable, as it is not the file edited in place.
+mark
+context-menu-logged '^Browser Root/Z:1 at ' 'Open Linked Design'
+wait-log '^Open Linked Design: .*/parts/Z[.]mitcad$'
+wait-log '^Design lock taken: Z[.]mitcad$'
+wait-idle
+expect-document-windows 2
+expect-command-enabled sketch.create true
+expect-command-enabled solid.new_component true
+expect-no-log '^Read-only: on '
+command file.close
+wait-idle
+expect-document-windows 1
+expect-files '${MITCAD_TEST_WORK}/parts' '.Z.mitcad.mitcad-lock' 0 20
+
+# 4. Its lock held elsewhere: why, and the way to edit.
+replace-file '${MITCAD_TEST_WORK}/parts/.Z.mitcad.mitcad-lock' '${MITCAD_TEST_WORK}/other-owner.json'
+focus-document-window top
+wait-idle
+mark
+context-menu-logged '^Browser Root/Z:1 at ' 'Open Linked Design'
+focus-dialog '^Edit Lock$|^Z[.]mitcad is being edited by Sam on OFFICE-PC ' 30
+button '^Continue Read-Only$'
+focus-main
+wait-log '^Lock banner: Read-only: Sam on OFFICE-PC is .* \[Take Over\]$'
+wait-idle
+expect-command-enabled sketch.create false
+mark
+button '^Take Over$'
+wait-log '^Read-only: off$'
+wait-idle
+expect-command-enabled sketch.create true
+quit

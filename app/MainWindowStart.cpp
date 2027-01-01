@@ -50,6 +50,7 @@
 #include "framework/Dialogs.hpp"
 #include "framework/Diagnostics.hpp"
 #include "framework/FloatingLayout.hpp"
+#include "framework/InputTurn.hpp"
 #include "framework/MessageBand.hpp"
 #include "framework/ModelMessages.hpp"
 #include "framework/PaintWatch.hpp"
@@ -173,6 +174,12 @@ void MainWindow::createStartPage() {
     // (mitcad#3565; New Design is its command's line).
     if (m_reports != nullptr) {
       m_reports->noteAction(QStringLiteral("start page open design"));
+    }
+    if (!QFileInfo::exists(path)) {
+      // Gone since the page read it: the open below says so, and the
+      // projects are read again (mitcad#8188).
+      qInfo().noquote() << QStringLiteral("Start page: the file of a card is gone, reading again");
+      m_startPage->reloadProjects();
     }
     openPath(path);
   };
@@ -369,6 +376,14 @@ void MainWindow::createStartPage() {
   host.moveDesign = [this](const QString& root, const QString& path, std::function<void(const QString&)> moved) {
     moveDesignToProject(root, path, QString(), QString(), moved);
   };
+  // Its Version History… (mitcad#8207): the design is not opened.
+  host.versionHistory = [this](const QString& path) {
+    if (!QFileInfo::exists(path)) {
+      m_startPage->reloadProjects(); // gone since the page read it: said below
+    }
+    onceReadable(*this, this, [this, path] { showVersionHistory(path); })();
+  };
+  host.hasVersions = [this](const QString& path) { return versionedProject(path).has_value(); };
   host.renameFolder = [this](const QString& root, const QString& from, const QString& to, QString* nameRefused) {
     return moveInProject(root, from, to, true, nameRefused);
   };
@@ -377,7 +392,12 @@ void MainWindow::createStartPage() {
   };
   // A project's other files (mitcad#7844): the panel's Open, Delete and Add
   // Files….
-  host.openFile = [this](const QString& path) { openProjectFile(path); };
+  host.openFile = [this](const QString& path) {
+    if (!QFileInfo::exists(path)) {
+      m_startPage->reloadProjects(); // gone since the page read it: said below
+    }
+    openProjectFile(path);
+  };
   host.deleteFile = [this](const ProjectRow& project, const QString& path) {
     return deleteInProject(project.root, path, false, &project);
   };
@@ -498,6 +518,9 @@ void MainWindow::updateStartPage(const QString& tab) {
     // New or Open installed, or the untitled one that waited under the page.
     if (m_noDesign) {
       m_noDesign = false;
+      if (m_newDesignFileDue && emptyUntitledDesign()) {
+        nameNewDesign(); // made now, for the user (mitcad#8218)
+      }
       beginWorkTime(); // the design that waited under the page (mitcad#6378)
       updateWindowTitle();
       qInfo().noquote() << QStringLiteral("Design shown from the Start page");
@@ -1126,7 +1149,9 @@ void MainWindow::runStartActionAtLaunch(const QString& before) {
   // that fails says so as it always does; the page stays under it.
   switch (step.run) {
   case StartAction::NewDesign:
+    m_startActionNewDesign = true;
     trigger(QStringLiteral("file.new_design"));
+    m_startActionNewDesign = false;
     // MitCad's own design at launch, not one the user asked for just now:
     // the first design opened takes its window (mitcad#6295).
     m_madeWithNewDesign = false;
@@ -1170,11 +1195,14 @@ void MainWindow::newDesignUnitsChanged() {
     // Where it was: under the Start page while that shows. One made with
     // New Design stays the user's (mitcad#6295).
     const bool madeWithNewDesign = window->m_madeWithNewDesign;
+    const DocumentSession::State::ProposedName proposed = window->m_proposed;
     window->m_keepStartPage = true;
     const bool restarted = window->installEmptyDocument(window->m_documentName);
     window->m_keepStartPage = false;
     if (restarted) {
       window->m_madeWithNewDesign = madeWithNewDesign;
+      window->m_proposed = proposed; // the same design to the user
+      window->updateWindowTitle();
       qInfo().noquote() << QStringLiteral("The untitled design starts again in %1").arg(units);
     }
   }
@@ -1199,7 +1227,7 @@ QImage MainWindow::designPreviewImage() const {
   }
   // The view as it is now, as a version's preview (saveVersionThumbnail);
   // the Start page over it is not in the view's frame.
-  const QImage frame = m_viewer->grabFramebuffer();
+  const QImage frame = m_viewer->grabPicture();
   if (frame.isNull()) {
     return {};
   }

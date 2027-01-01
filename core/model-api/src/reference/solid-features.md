@@ -539,6 +539,17 @@ distance).
   walls](#thin-extrude-walls)); with `profile_offset`, the face's area offset in
   its plane ([Profile offsets of a solid Extrude and
   Revolve](#profile-offsets-of-a-solid-extrusion-or-revolution)).
+- In a design saved before MitCad kept the list, a face can be named by the
+  first of its pieces (`…#0`, `…#0#0`) though it was one face. An extrusion of
+  it takes the whole face where a join made that of such pieces, with the
+  warning that an earlier change joined the pieces: only in a design made since
+  2026-11-30 and last saved by MitCad 0.78 or later, whose joins made one face
+  of the pieces (with a Combine, a pattern or a mirror in between, since
+  2026-12-12 and by 0.89). In any other the piece can have been a face of its
+  own, and the feature fails: pick the face again. `whole_profile_face`
+  (`true` or left out) says so; it stays through edits that keep the face, and
+  the file lists these extrusions (`whole_profile_faces`, `["F130"]`). Without
+  it a piece that is gone fails the feature.
 - Two sides built apart (a taper or a target) leave no face between them
   (`mid(<face>)` only where their shapes differ).
 - A face that is gone, not planar without a `direction` (`face F3:side0
@@ -924,6 +935,18 @@ means these rules).
   needle left where the tool's wall lies almost on a wall of the body)
   stays in that piece's body as a lump. A participant (or lump) lying
   wholly inside the tool of an intersection is kept whole, with its names.
+- **A surface body cut by a solid tool** loses the parts of
+  its faces inside the tool and stays a surface: no caps, no thickness.
+  The tool is the solid as the feature makes it, with its start, extent,
+  taper and holes. The faces keep their names, and the cut's edges are open
+  edges of the body. Every part outside the tool stays; parts that no
+  longer hang together are pieces as a solid's are (above), told apart by
+  area, and sheets that lay apart in the body before stay in it, as lumps
+  do. A face on the tool's boundary stays. A tool that only touches the
+  surface or misses it does not reach it; a surface wholly inside the tool
+  is removed, as a solid is. Where the kernel cannot tell which part lies
+  inside, the feature fails with the reason and the body stays as it was.
+  A preview's `removed_material` gives the area taken as the `amount`.
 - A join, cut or intersection that reaches no participant fails.
 - **Bodies of several lumps** (disjoint solids, as a combine of bodies
   apart makes it) are worked lump by lump. A cut keeps the first piece of
@@ -991,7 +1014,9 @@ retained preview are the ordinary `def` preview, including its stored
 participants or assembly Cut scope, even when the suggestion differs.
 Computing the suggestion changes no stored definition, marker, body result,
 revision or undo/redo step; a cancelled computation clears the preview and
-leaves the document unchanged. The test is cheap enough to follow a
+leaves the document unchanged, and so does a contact test that runs out of
+memory: the preview is refused with `tool contacts: out of memory` instead
+of suggesting an operation without that test's answer. The test is cheap enough to follow a
 dragged distance. Only extrusion previews answer it; other feature types
 return their normal preview without `auto_operation`.
 
@@ -1000,7 +1025,9 @@ follow it, and the stored definition is always the one explicitly
 committed. The application asks it only for a new extrusion: while it
 follows the suggestion, and, after the user chose the operation, with the
 preview of a direction flip, whose failure then tries the suggested
-operation. An edited extrusion keeps its stored operation, so the
+operation. Press Pull on a profile, whose panel has no Operation row, asks
+it with every preview and takes the answer. An edited extrusion keeps its
+stored operation, so the
 application sends no `auto_operation` with an `edit_feature`; the model
 still answers one that does (`app/COMMANDS.md`, *Extrude*).
 
@@ -3425,7 +3452,8 @@ is symmetric about its Z mid-plane only, and mirrored in XY it moves
 down, in YZ it turns half a turn about Y, in XZ about X, as a Mirror of
 its bodies would read. A component symmetric about none of its planes,
 one without bodies, or one the kernel cannot test about any of them (the
-test never fails the feature) is reflected in the plane of step 1 and
+test fails the feature only where it runs out of memory, which says
+nothing of the contents) is reflected in the plane of step 1 and
 comes out turned, not mirrored, unless the mirror has `mirror_images`:
 then a component the kernel tested about at least one of its planes and
 found symmetric about none gets a mirrored component of its own, its
@@ -4419,6 +4447,45 @@ the volume against the largest body applies too.
   Join names the bodies its union lost](#a-join-names-the-bodies-its-union-lost)),
   keeping the target and the tools.
 
+Three more checks find what the two points miss:
+
+- **A body left out beside a wall**. The two deepest points of a pipe that
+  runs along a thin wall lie on the pipe's axis, which can lie on the wall's
+  own face: the wall alone holds them. So points a little below each body's
+  faces, all round it, are asked too: a body with at least two such points
+  that lie in none of the other bodies, none of them in the union, is
+  missing.
+- **A part of a body lost**. A union that loses one of twelve
+  ribs joined to a rail, or all of a rib but its stub in the rail, still holds
+  the points above. So points below the faces that the union changed are asked
+  too, at least four of each such face: a union holds every point inside each
+  of its bodies, and a body with two such points farther than 0.001 mm from
+  the union (or the fuzzy value, or twice the body's own tolerance, where that
+  is more) counts as one the union misses. The union with its faces merged is
+  asked the same, and where only that one lost a part the union as made is
+  taken.
+- **Bodies left apart though they overlap**. Two solids of the union that
+  hold material in common (a ball inside both, [How joins and cuts are
+  checked](#how-joins-and-cuts-are-checked)) and are of different bodies make
+  it wrong. Where no fuzzy value mends it, Combine fails and names the
+  bodies: `Body2 could not be joined to Body1: no joined body could be made
+  of them, …`.
+
+A union also has no face inside itself. Where the exact one has an edge of
+other than two faces, or a face twice, the points right beside those faces
+(1e-5 to 1e-3 mm from them) are asked: a face with material of the joined
+bodies on both sides bounds nothing. Such faces are taken away, and all others
+stay as they are; where what is left is closed and valid, that is the union.
+Where it is not, the union is wrong: it is made again with the fuzzy values
+from 1e-4 mm up to 1e-3 mm (or the join tolerance), each checked the same way,
+and where none gives a sound union, the exact one stands as made. Bodies that
+touch along an edge have such an edge too, but no material on both sides of a
+face, and their union is right. So is that of bodies whose faces are tangent
+along a line: the kernel may keep the band where they are nearer than its
+tolerance as a face they share, but a slit opens on both sides beside it, and
+the band is no face inside the union. No fuzzy value is tried for it, which
+would close the slits and join the bodies.
+
 ##### A join that does not reach as far as its bodies
 
 A join of a tool with the bodies it touches (a Combine's join, a mirror's
@@ -4596,6 +4663,32 @@ Combine's, an extrusion's, a pattern's, a mirror's), in every design:
   fails before it changes a body: the target and its tools stay, whatever
   Keep Tools says. Bodies that only touch or lie apart are left alone, and
   a cut within an import's join tolerance keeps its own retries.
+- **A join holds its tool, and leaves no overlap**. The pieces
+  of a join are looked at as a union: two of them that hold material in
+  common (the ball inside both, as above) were left apart by a kernel that
+  did not find where their faces cross, and a solid of the tool of which no
+  piece holds a point (points a little below its faces all round, at least
+  two that lie in none of the targets) was left out. So was a part of such a
+  solid where two of the points below its faces lie in no piece and no target,
+  and farther from them than the largest fuzzy value tried (all of a pipe but
+  its stub in the wall). In each case the join is
+  made again, first exactly with every long B-spline face (more than eight
+  times as long as wide: a spring's side over all its turns) in short parts near
+  the other body, where the kernel had looked for the crossing at too few points
+  of it; the merge after the join makes them one face again. Else it is made
+  with the smallest fuzzy value from 0.0001 mm to 0.001 mm (or the
+  join tolerance) whose pieces have neither fault, lose no volume, reach or
+  section and leave nothing unused. Where none does, the feature fails and
+  changes no body: `the join leaves the bodies apart though they overlap:
+  the geometry kernel did not find where their faces cross; move, turn or
+  resize the joined shape a little and try again`, or `the join leaves out a
+  part of the joined shape: the geometry kernel did not find where its faces
+  meet the body's; move, turn or resize the joined shape a little and try
+  again`. So the warning of [a part that became a body of its
+  own](#extrudes-operations) is only given for one that touches the bodies
+  at most along an edge or at a point, or lies away from them. A Combine's
+  join is checked the same way ([A union holds every body it
+  joins](#a-union-holds-every-body-it-joins)).
 - **A cut that leaves nothing of a body** is taken as the body cut away
   completely only where the tool encloses the body: its volume no larger
   than the tool's and a point inside each of its solids inside the tool.
@@ -4609,6 +4702,38 @@ Combine's, an extrusion's, a pattern's, a mirror's), in every design:
   together; move, turn or resize the cutting shape a little and try again`,
   and the body stays as it was. Parts of a body that met only along an edge
   or at a point before the cut may come apart.
+- **A join far from the origin.** A join of bodies more than 10 m from the
+  origin that would be refused is made once more with the same bodies moved to
+  the origin, where the kernel's coordinates are finer, and moved back. It is
+  checked in the same way; where it fails there too, the first refusal is
+  reported.
+- **A body inside another goes into it.** A join of two bodies of which one
+  lies wholly inside the other is the outer body alone, also where the inner
+  one comes as near to the outer one's side as you like, or touches it from
+  inside. Where the kernel keeps both, or its union does not reach as far as
+  they do, whether one lies in the other is asked of the bodies themselves: a
+  point classifier must put points inside the inner one, its vertices and
+  points along its edges and across its faces all in or on the outer one
+  (within 1e-6 mm), and no vertex of the outer one and no point asked along its
+  edges and across its faces may lie inside the inner one (deeper than 1e-6 mm
+  and the tolerance of that vertex, edge or face). A bore, a pocket or a
+  hollow of the outer body that runs into the inner one is filled there by
+  the join, so the outer body as it was is not the result: the kernel's join
+  is taken where it passes the checks above, else the join fails and says so.
+  A piece of a join of several bodies that lies inside
+  another piece goes into that one the same way. Of a tool of several bodies
+  those that lie wholly inside a target may be left out of the join: the target
+  holds them, and the others are joined to it. Nothing is varied for this,
+  and bodies that do not lie in one another are joined as before.
+- **A thin wall or ring that a cut leaves stays**, down to the distance
+  within which two shapes touch (0.000001 mm and the tolerances of the
+  wall's two faces, together 0.0000012 mm for bodies made in MitCad): a
+  floor 0.00002 mm thick under a hole, or the ring a bore of radius 9.999
+  leaves of a ball of radius 10. Two faces nearer than that are a wall of no
+  thickness, such as the skin a tool leaves whose face lies 0.000001 mm from
+  the body's; a cut that keeps such a wall, also one that is so thin at one
+  edge and opens to no more than 0.0000024 mm, is made again with a fuzzy
+  value, which removes it.
 - **A body of negative volume is never a result:** a cut, join or
   intersection that would give one fails with `the result would be a body
   turned inside out (only the walls of its hollow): the geometry kernel
@@ -4754,7 +4879,8 @@ that is not a valid sheet leaves the join to that rebuild.
   `encloses_negative_volume`, `run_operation`, `detail::shapes_overlap`),
   `geometry/src/moved_seams.cpp` (`seams_moved_from`),
   `geometry/src/sphere_poles.cpp` (`coincident_spheres_on_one_axis`:
-  balls that lie on each other). Joins elsewhere:
+  balls that lie on each other; `spheres_turned_off_passing_faces`: a ball
+  whose poles a side of the other body passes by a hair). Joins elsewhere:
   `Kernel::enclosing_box`, `Kernel::tool_contacts`.
 - OCCT port patches behind these booleans
   ([notes](../../../../third_party/vcpkg-ports/docs/booleans-and-face-merge.md)):
@@ -5425,6 +5551,11 @@ stake weld, its bead a solid body or cosmetic curves.
  "edges": ["E{F2:side1|F2:top}"], "angle": "60 deg", "root_gap": 2}
 {"type": "weld", "kind": "groove", "body": "F2.b0", "other": "F1.b0", "size": 8,
  "edges": ["E{F2:side1|F2:top}"], "bevel1": "30 deg", "bevel2": "15 deg", "root_gap1": 1, "root_gap2": 2}
+{"type": "weld", "kind": "fillet", "body": "F2.b0", "other": "F1.b0", "size": 6, "leg2": 4, "penetration": 2,
+ "bevel_height": 4, "gap_height": 1, "gap_depth": 4, "contour": "convex", "contour_height": 1}
+{"type": "weld", "kind": "groove", "body": "F2.b0", "other": "F1.b0", "size": 6,
+ "edges": ["E{F2:side1|F2:top}"], "bevel1": "30 deg", "bevel2": "15 deg", "root_gap1": 1, "root_gap2": 2,
+ "gap_depth": 8, "fill_gap": false, "contour": "convex", "contour_height": 1, "cap_overlap": 1}
 {"type": "weld", "kind": "spot", "body": "F2.b0", "other": "F1.b0", "size": 5, "pitch": 25}
 {"type": "weld", "kind": "stake", "body": "F2.b0", "other": "F1.b0", "size": 3, "bead": "cosmetic"}
 {"type": "weld", "kind": "fillet", "body": "F5.b0", "other": "F3.b0", "size": 4,
@@ -5482,6 +5613,13 @@ stake weld, its bead a solid body or cosmetic curves.
   tan(bevel1)` into the first part at the surface, `root_gap2 + size ·
   tan(bevel2)` into the second. A `root_gap` of 2 is the same groove as 1 and
   1.
+- `bevel_height` (mm, `fillet` only, 0 to `size`; left out: `size`), `gap_height`
+  (mm, `fillet` only, 0 to `bevel_height`, default 0), `gap_depth` (mm,
+  `fillet` and `groove`, up to 1000; left out: `penetration`, a groove's
+  `size`), `fill_gap` (default `true`), `contour` (`flush`, `convex`,
+  `concave`), `contour_height` (mm, 0 to 1000) and `cap_overlap` (mm, `groove`
+  only, 0 to 1000, default 0): [Gap, bevel height and contour of a
+  weld](#gap-bevel-height-and-contour-of-a-weld).
 - `bead`: `solid` (default) makes the bead a new body of the feature (the
   pieces of a weld united); `cosmetic` makes no body and changes no part:
   the weld's runs (a spot's circle) are the feature's curves, drawn in the
@@ -5553,7 +5691,8 @@ in degrees between the parts' faces the bead lies in, at the middle of its
 first joint edge.
 
 **Face names:** weld piece `k` (from 0) has the curves `10 k + 1` on
-(`side(c1)` …); a corner's wrap after the pieces likewise. Where a bead
+(`side(c1)` …), in a fillet with a bevel height below its leg or a gap
+`20 k + 1`; a corner's wrap after the pieces likewise. Where a bead
 follows curved faces, the face of a leg that lies on a part's face `n` is
 `leg(n)` (`F4:leg(F1:side0)`; [Fillet welds round curved
 faces](#fillet-welds-round-curved-faces)).
@@ -5596,6 +5735,54 @@ The application's command is Weld in the Build tab's Connect group
 ([app/COMMANDS-2.md](../../../../app/COMMANDS-2.md#notes-on-particular-commands));
 the Welds list in the Output group lists the welds.
 
+#### Gap, bevel height and contour of a weld
+
+A weld without these keys is a triangle or a V with a flat face.
+
+- **A fillet's bevel.** The bevel in the first part goes from the
+  `penetration`'s end (s) up to `bevel_height` (c) on the side face; from
+  there to the top of `size` the bead lies on the side face. At 0 nothing is
+  cut out of the first part.
+- **A fillet's gap**, `gap_height` (g) high along the second part's face,
+  goes from the bevel to `gap_depth` (t) under the first part, at least the
+  `penetration`. With t as deep as the penetration there is no gap. A
+  solid bead cuts bevel and gap out of the first part. The gap needs a
+  `penetration`; neither bevel height nor gap goes with a fillet's `root_gap`.
+- **A groove's gap** goes on from the root, as wide as that is, down to
+  `gap_depth` (t) below the surface, at least `size`, and is cut out of both
+  parts. Along a seam, and between parts that stand apart, the gap there is the
+  one that is filled. It needs a root gap or a gap between the parts, and does
+  not go with `side` `both`.
+- **`fill_gap`**: the bead fills the gap; `false` leaves it empty, cut out of
+  the parts all the same.
+- **`contour`**: the bead's face is an arc through both its toes,
+  `contour_height` (h) out of the straight line between them (`convex`) or into
+  the bead (`concave`, `fillet` only). `convex` and `concave` need
+  `contour_height`, the others have none. A groove's cap has its toes on the
+  parts' surface `cap_overlap` (c) beyond the groove's edges and stands h over
+  the surface at the joint; beside round faces, such as a rolled tube's, it
+  ends on them. The arc is in the bead however it is made: extruded, revolved,
+  swept, lofted, wrapped round a corner or drawn as a cosmetic bead's outline.
+  Left out, the face is flat and the [weld's symbol](drawing-annotations.md#propose_drawing_welds)
+  has no contour; `flush` is as flat and is written into the symbol.
+
+The section and the volume of the [`welds`](#welds) query have the filled gap
+and the contour in them. A cosmetic bead changes no part here either.
+
+Refused in words: a field for another kind ("only a fillet weld has a bevel
+height or a gap height", "only a fillet or groove weld has a contour", "a
+groove weld's contour is flush or convex", "only a convex groove weld has a cap
+overlap"), fields that do not go together ("a fillet weld's gap under the part
+needs a penetration", "a fillet weld across a root gap has no bevel height and
+no gap under the part", "a groove weld on both sides has no gap depth and no
+gap to leave empty", "a convex or concave weld needs its contour height"), a
+value out of its range (named with the range), a gap that is higher than its
+bevel in a slanted corner or reaches out of the part, "the weld's gap depth is
+deeper than the parts", "a gap depth deeper than the groove needs a root gap or
+a gap between the parts", an arc of more than half a circle or one that would
+run into a part, and a cap whose toes find no surface ("the weld's cap does not
+end on the parts' surface; make its overlap or the groove smaller").
+
 #### Weld symbols from the model's welds
 
 The symbols proposed from the model's Weld features (`propose_drawing_welds`
@@ -5609,7 +5796,8 @@ welds that are not built or not in the design; all in one undo step.
 
 `core/model/src/features/weld.rs` (the joint edges, sections, pieces,
 corner wraps and `WeldRuns`; `MAX_SIZE`, `MAX_PIECES`, `MAX_ANGLE`,
-`ON_PART`), `core/model-api/src/welds.rs` (the `welds` query and the lists'
+`ON_PART`), `weld/contour.rs` beside it (the arc, a fillet's bevel and gap, a
+groove's gap and cap), `core/model-api/src/welds.rs` (the `welds` query and the lists'
 `welds`), `core/model-api/src/drawing_welds.rs` (`from_model`),
 `app/commands/WeldCommands.cpp`, `app/build/BuildLists.cpp` (the Welds
 tab). Tests: `core.model` (`weld.rs`'s unit tests: sections, pieces, loops,
@@ -5618,7 +5806,8 @@ a corner's wrap, the fields per kind), `core/model-tests/parts`
 the mock kernel, the `welds` query and the lists, a cosmetic bead,
 refusals, an edit followed), `core/model-tests/drawing-views`
 (`model_weld_symbol_tests.rs`: a symbol from the model's weld), `cli.weld`
-(volumes with OCCT), the UI tests `app.ui-weld` and `app.ui-weld-figure`
+(volumes with OCCT, also of beads and parts with a gap and a contour), the UI
+tests `app.ui-weld` and `app.ui-weld-figure`
 (the panel's figure, two legs, penetration and bevels, the beads' names), and
 `app.ui-windows-weld` and `app.ui-macos-weld`.
 
@@ -5857,7 +6046,9 @@ the active component.
   ([app/COMMANDS.md](../../../../app/COMMANDS.md), "Copy and Paste of
   bodies between designs"). A copy of chosen parts with their history is
   `insert_component` with `link: false` and `parts` ([A copy of chosen
-  parts of a design](#a-copy-of-chosen-parts-of-a-design)).
+  parts of a design](#a-copy-of-chosen-parts-of-a-design)); components with
+  their history go with
+  [`paste_components`](#components-copied-into-another-design).
 
 #### Implementation of the body copy and paste
 
@@ -5983,10 +6174,13 @@ fillet that leaves places of its joint out
 each its `length` along the edge (mm) and its middle `at`; they are in no
 length, volume or mass. A fillet's row has its
 second leg `leg2` and its `penetration` (also where the definition leaves
-them out), its `root_gap` where it has one and, when built, the `corner` it lies in (degrees between the
+them out), its `root_gap` where it has one, its `bevel_height` and
+`gap_height` where the definition has them and, when built, the `corner` it lies in (degrees between the
 parts' faces); a groove's its bevel angles `bevel1` and `bevel2`, their sum
 `angle` (degrees), its root gaps `root_gap1` and `root_gap2` on the two
-sides of the joint and their sum `root_gap` (mm), an intermittent weld's
+sides of the joint and their sum `root_gap` (mm) and its `cap_overlap` where
+the definition has it. Either has `gap_depth`, `contour` and `contour_height`
+where the definition has them, and `fill_gap` when it is `false`. An intermittent weld has
 its `weld_length`
 and `pitch`, a spot weld's its `pitch`.
 
@@ -6157,7 +6351,9 @@ nor inside a chosen one, nor holds one is deleted as Delete on its row does
 (its joints go with it, what they placed stays where it is); the root's
 bodies not chosen are taken out by a [`remove_body`](#remove_body) feature
 at the end of the copy's timeline. The chosen parts keep the features that
-make them. A copy has a component's contents once for all its placements,
+make them. The [Notebook](app-and-agents.md#notebook) of a component left
+out goes with it, its pages' to-dos and Named Places too; a page of a chosen
+part that is pinned to one left out comes without the pin. A copy has a component's contents once for all its placements,
 so a component placed more than once whose placements are ticked
 differently is refused before anything changes: `a component placed more
 than once in the design is ticked differently in its places; a copy has
@@ -6532,8 +6728,11 @@ to another piece:
   id again.
 - A body left whole that never was in pieces is not remembered: when a
   later edit splits it, its pieces come in geometric order as the first
-  time. Pieces the geometry kernel cannot measure (no volume) also come in
-  geometric order.
+  time. Pieces the geometry kernel cannot measure also come in geometric
+  order.
+- The pieces of a surface body (`split_body`'s) are compared by their areas
+  in place of volumes, never with a solid's; the warning then says `(area
+  400 → 80 mm², center moved 0 mm)`.
 - Sheet-metal cuts (`sheet_cut`) keep the geometric order.
 - A `split_body` by a single plane also matches the pieces by their sides
   of the plane ([Split Body's pieces by
@@ -6551,7 +6750,8 @@ opens with the ids it was saved with:
 
 `body` is the body split (`pass` numbers the splits of one body when the
 feature splits it more than once, as a pattern's copies do), `size` the
-diagonal of the pieces' bounding box (mm), each piece's `volume` (mm³) and
+diagonal of the pieces' bounding box (mm), each piece's `volume` (mm³; 0 of
+a sheet, which has its `area` in mm² beside it) and
 `centre` (mm, in its component's coordinates), and `gone` for a piece the
 last evaluation did not make. A file without `split_pieces` opens in
 geometric order and takes it on its first recompute. The document takes
@@ -7032,7 +7232,10 @@ pipe welded round its seam on a main pipe, follows the faces themselves:
   volume is exact. Joined with a part, it is one solid of both volumes; cut
   by a part, or a part by it, both stay as they were. With a `penetration`
   the other part alone is cut from the bead, and the bead from the first
-  part. A place where the slanted face would leave a toe along the part's
+  part; with a bevel height below the leg, or a gap, tools laid on the faces
+  the same way cut bevel and gap out of the first part before that part is cut
+  from the bead. A convex or concave face goes on round its circle beyond both
+  toes. A place where the slanted face would leave a toe along the part's
   face instead of out of it refuses the weld ("the fillet weld's section
   cannot be laid in the corner at the edge").
 - **Cosmetic and the totals.** A cosmetic bead draws the two toes through
@@ -7050,7 +7253,8 @@ pipe welded round its seam on a main pipe, follows the faces themselves:
 Code: `Part::face_toward`, `Part::walk`, `Part::bears`, `laid_sections`,
 `wedge`, `fitted`, `along_of`, `drift`, `laid_bead`, `laid_volume` and
 `laid_outline`
-(`core/model/src/features/weld.rs`). Tests: `weld.rs`'s unit tests (a
+(`core/model/src/features/weld.rs`), `WedgeCorner` and `LaidLegs`
+(`weld/reach.rs`). Tests: `weld.rs`'s unit tests (a
 section's drift from the faces, how far its bead reaches into the parts, a
 laid fillet's volume, outline and
 section), `cli.weld_pipe_branch` (the real kernel: a round branch on a
@@ -7363,7 +7567,9 @@ needs a yes or no per plane, not the class of every face that the
   `test_yes_or_no_of_a_bearing`: seven bodies in one compound, a cap on
   the work of the answer no, the limit, a cancel request);
   `component_pattern_3111_tests.rs`
-  (`a_source_too_detailed_to_test_gets_a_mirrored_component_and_says_so`).
+  (`a_source_too_detailed_to_test_gets_a_mirrored_component_and_says_so`,
+  `a_symmetry_test_out_of_memory_fails_the_mirror_instead_of_guessing_its_plane`);
+  `core.open_failed_allocation` (the command refused under the memory guard).
 
 ## Edges circular copies leave alone
 
@@ -7452,7 +7658,9 @@ of two parts set apart by their root gap, or of one part named as both
   side faces rise beside the seam (the bore, plates out of line) the mouth is
   raised to where the flanks come out of them, so that no metal is left over
   the bead. The bead is filled to `size` and no deeper: `size` the wall's
-  thickness fills the seam right through.
+  thickness fills the seam right through. With a
+  [`gap_depth`](#gap-bevel-height-and-contour-of-a-weld) it goes on down the
+  gap to there, at least as wide as the lips are apart at that depth.
 - **The preparation** is cut out of both lips. A square groove (`angle` 0)
   needs no root gap across a gap, of one part or of two: it is then as wide
   as the gap is, also after the parts have moved, fills it and cuts nothing.
@@ -8765,6 +8973,7 @@ a generated one or [a file's](sketch-geometry.md#an-airfoil-from-a-file).
 | `plane`, `center`, `at`, `links` | | where the **middle of the hub** lies, as a [cylinder's](#box-cylinder-cone-sphere-torus) base center. The plane is the plane of rotation, its normal the shaft's axis, which points the way the propeller **pulls** |
 | `start_angle` | angle | the first blade from the plane's x axis, about the normal; left out: 0 |
 | `rotation` | | `clockwise` (left out) or `counterclockwise`, [seen from behind](#the-propellers-axes-and-signs) |
+| `used_as` | | `propeller` (left out) or `wind_turbine`, [turned by the wind](#a-wind-turbine-from-propeller) |
 | `diameter` | length | the circle the blades sweep, **their tips included** |
 | `count` | whole number | the blades, 1 to 60 |
 | `hub_diameter`, `hub_length` | length | the hub, a cylinder, half its length on either side of the plane |
@@ -8775,6 +8984,7 @@ a generated one or [a file's](sketch-geometry.md#an-airfoil-from-a-file).
 | `twist_axis_ratio` | share of the chord | the point of every airfoil on the blade's axis, about which the blade is twisted, 0 the leading edge, 1 the trailing edge; left out: 0.25 |
 | `trailing_edge` | | of every airfoil: `standard` (left out), `sharp`, or `custom` with `thickness`, the same at every station |
 | `tip` | | how the blade ends; left out: `flat` |
+| `least_thickness` | length | the blade is nowhere thinner, its trailing edge and its tip included, but in its round nose (for a printed blade); left out: as thin as its sections |
 | `transition` | | the blade growing towards the hub: `length` from the hub's surface, `growth_ratio` 1 to 3 the size there |
 | `blend_radius` | length | rounds the edges between the hub and the blades of one joined solid; with half the root's height along the shaft it must be less than half the hub's length |
 | `output` | | `joined` (left out), `separate` or `single_blade` |
@@ -8787,10 +8997,13 @@ A **station**:
 | `id` | | `s1`, `s2`, …: what the station's parameters are named after (`stations[s4].chord`). It stays through every edit; a station sent without one gets the next free number |
 | `name` | | what messages and the panel call it |
 | `radius` or `radius_ratio` | length, or share of the outer radius | from the shaft's axis: one of the two. A share moves with the diameter, a radius stays |
-| `section` | | `circle` with `diameter`; `ellipse` with `chord` and `thickness`; `airfoil` with `chord` and optionally a `profile` of its own |
+| `section` | | `circle` with `diameter`; `ellipse` with `chord` and `thickness`; `airfoil` with `chord` and optionally a `profile` of its own; `plate` with `chord`, `thickness` and optionally `camber_ratio` (left out: flat) at `camber_position_ratio` of the chord (left out: 0.5) |
 | `blade_angle` | angle | without a `pitch`, of every station that is not a circle; less than 90° either way |
+| `sweep` | length | how far the section lies behind the blade's straight axis in the plane of rotation, against the way the blade moves; negative: ahead. Left out: 0 |
+| `lean` | length | how far it lies along the shaft, the way the propeller pulls; negative: the other way. Left out: 0 |
 
-Circles come first, at the root, and the last station is an airfoil. The
+Circles come first, at the root, and the last station is an airfoil or a
+plate. The
 station with the longest chord may be anywhere, with narrower ones outside
 it. Every number is a value (a number, an expression or a parameter) and
 becomes a dimension of the feature, the count and the ratios too, which also
@@ -8813,6 +9026,19 @@ Drawn in the user guide,
   shaft's axis through the middle of each round section and through each
   airfoil at `twist_axis_ratio`.
 
+### A wind turbine from Propeller
+
+`"used_as": "wind_turbine"` makes the rotor that the wind turns from the same
+values. The wind comes from where the plane's normal points to and blows
+against it, for both rotations; `rotation` is seen from behind, looking into
+the wind. A positive blade angle, and a `pitch`, turn the leading edge into the
+wind, as on every wind turbine: about 0 to 5° at the tip and 20 to 30° near the
+hub. Only the airfoils' and plates' camber is turned over, so that the blades
+bulge away from the wind; a profile is given as for a propeller, with its
+camber positive. The faces keep their names, `blade<n>_upper` on the normal's
+side, so what stands on them stays when the choice changes. A [wind turbine
+study](simulation.md#simulation-wind-turbine-performance) calculates it.
+
 ### The blade along the radius
 
 | Of the section at the radius `r` | Value |
@@ -8821,6 +9047,7 @@ Drawn in the user guide,
 | its blade angle with a `pitch` P | `atan(P / (2 π r))` |
 | its blade angle without one | the same kind of cubic through the stations' angles |
 | its angle in a round shank | constant up to the last circle, then turning steadily more until the first station that is not round, where it follows the line above |
+| its `sweep` and its `lean` | the same kind of cubic through the stations' values, 0 at a station without; inside the first and outside the last station straight on |
 | its shape | from one station's section to the next one's by `3 t² − 2 t³` over the way `t` between them, on a chord of 1, leading edge to leading edge and trailing edge to trailing edge |
 
 A circle and an ellipse have their upper and lower surfaces meet in the
@@ -8831,11 +9058,24 @@ equal circles stays a round cylinder. The round shank, out to the last of the
 circles and ellipses the stations begin with, has faces of its own, which run
 smoothly into the airfoils' ones.
 
+**A plate** is as thick all along and between two stations of the same
+thickness, whatever their chords are; its nose is round and its trailing edge
+cut off square, so it takes no `sharp` trailing edge beside it. It is at most
+40 % of its chord thick, and its `camber_ratio` goes up to 0.5.
+
+**A least thickness** adds a plate of that thickness to every airfoil, along
+its mean line: half the thickness is `(a⁴ + b⁴)^¼` of the airfoil's `a` and
+the plate's `b`, so an airfoil twice as thick gets 1.5 % thicker, and one that
+is thinner becomes the plate. It is refused with a sharp trailing edge, with a
+tip that ends in a point, with a thinner round station and where the chord is
+less than 2.5 times as long.
+
 **The tip** is part of the blade within the diameter, not a station:
 
 | `tip` | Shape |
 |---|---|
 | `flat` | square to the blade's axis |
+| `cylindrical` | on the cylinder of the diameter about the shaft's axis: the gap to a round duct is the same along the whole tip |
 | `rounded`, `length` | square with rounded corners, less than half the chord there |
 | `elliptical`, `length` | half an ellipse, to a point |
 | `raked`, `length`, `rake_angle`, `end_chord_ratio` | turning back towards the trailing edge, by the angle at its end (at most 75°), with 5 to 100 % of the chord left |
@@ -8857,7 +9097,7 @@ The last station must lie inside the tip.
 - **Faces**: `<feature>:hub`, `hub_front` (the side it pulls to), `hub_back`,
   `bore`, and of the blade `n` `blade<n>_upper`, `blade<n>_lower`,
   `blade<n>_trailing_edge` (none when it is sharp), `blade<n>_tip` (none when
-  it ends in a point) and, of a separate blade, `blade<n>_root`. Those of its
+  it ends in a point; round when it is `cylindrical`) and, of a separate blade, `blade<n>_root`. Those of its
   round shank are `blade<n>_shank_upper`, `blade<n>_shank_lower` and
   `blade<n>_shank_trailing_edge`; there are none when the stations begin with
   an airfoil.
@@ -8893,9 +9133,10 @@ whose preview report has the same as `propeller`.
 | Field | Meaning |
 |---|---|
 | `blades`, `rotation`, `diameter`, `hub_diameter`, `hub_length`, `bore_diameter`, `spacing_deg` | as defined (mm), the angle between two blades |
-| `center`, `axis`, `blade_direction`, `motion` | the middle of the hub, the way it pulls, along the first blade, and the way that blade moves |
+| `used_as`, `wind_direction` | only of a wind turbine: that it is one, and where the wind blows to |
+| `center`, `axis`, `blade_direction`, `motion` | the middle of the hub, the way it pulls (of a wind turbine: where the wind comes from), along the first blade, and the way that blade moves |
 | `root`, `tip`, `tip_start_radius` | where the first blade's axis leaves the hub and ends, and where its tip starts |
-| `widest`, `sections` | a section: `radius`, `radius_ratio`, `chord`, `thickness`, `blade_angle_deg`; the longest chord's, and those at `radii` |
+| `widest`, `sections` | a section: `radius`, `radius_ratio`, `chord`, `thickness`, `blade_angle_deg`, and `sweep` and `lean` where they are not 0; the longest chord's, and those at `radii` |
 | `stations` | the same of each station with its `id`, `name`, `center`, `leading_edge`, `trailing_edge` and `outline`, points in the component's coordinates |
 | `uid`, `name`, `status`, `error` | the feature |
 
@@ -8914,8 +9155,8 @@ by the stations' ids.
 
 | Command | Fields | Result |
 |---|---|---|
-| `add_propeller_station` | `station` as in the definition; what it leaves out of `section` and `blade_angle` is what the blade has at its radius, or what the station `like` has, as values of its own | `station` (its id), `index`, `parameters` |
-| `edit_propeller_station` | `station` (an id), `changes`: `name`, `radius` or `radius_ratio` (one takes the other's place), `section` (its fields that change, or a whole one of another type), `blade_angle`; null takes a field away | `parameters` |
+| `add_propeller_station` | `station` as in the definition; what it leaves out of `section` (with its `sweep` and `lean`) and `blade_angle` is what the blade has at its radius, or what the station `like` has, as values of its own | `station` (its id), `index`, `parameters` |
+| `edit_propeller_station` | `station` (an id), `changes`: `name`, `radius` or `radius_ratio` (one takes the other's place), `section` (its fields that change, or a whole one of another type), `blade_angle`, `sweep`, `lean`; null takes a field away | `parameters` |
 | `remove_propeller_stations` | `stations`, ids | `parameters` |
 
 ### A propeller in a propeller study
@@ -8989,3 +9230,296 @@ pointed ends), and with OCCT `cli.propeller_generator`,
 `cli.propeller_validation`, `cli.propeller_study_geometry`,
 `mcp.propeller_generator` (which runs this section's examples), and the UI
 tests `propeller-generator`.
+
+## Components copied into another design
+
+Paste New of components from another design: the query
+`copy_components` takes them with their history, the command
+`paste_components` makes independent copies of them. The visible bodies
+alone: [`copy_bodies`](#copy_bodies) and [`paste_bodies`](#paste_bodies).
+
+### copy_components
+
+| Query | Fields | Result |
+| --- | --- | --- |
+| `copy_components` | `occurrences` (occurrence paths, uids or names; one inside another chosen one comes with that one only) | `design` (the chosen components as a design file's text), `folder` (the folder of the design copied from; left out for one never saved), `names` (the chosen occurrences' names), `notes` (what the copy does not have, a line each; left out when there is nothing to say) |
+
+```json
+{"query": "copy_components", "occurrences": ["O1"]}
+```
+
+- **What it takes.** The components as they are at the timeline marker,
+  edits that are not saved included: with everything placed in them, their
+  features before the marker, the parameters these use, names, properties,
+  materials, appearances and what is drawn or written on them. A component
+  placed more than once stays one component. The design does not change, and
+  nothing in the answer refers back to it.
+- **Placements.** Each chosen occurrence is where it is in the design now.
+  A joint outside the chosen components does not come along; what it placed
+  stays where it is, as after Delete. A joint inside them comes along; one
+  between two chosen ones is in the assembly around them and does not, which
+  `notes` says.
+- **The feature that made a chosen component** (New Component of an Extrude
+  in the root) comes along with the sketches and construction geometry it
+  uses, into the active component.
+- **What needs something outside.** A component with a feature on geometry
+  outside the chosen components, or that a feature outside changes, comes as
+  its bodies (one [base](#base) feature); so does one whose maker uses
+  bodies. Another feature that needs something outside, such as a sketch or
+  a joint, is left out. `notes` names both.
+- **Refused** in words: nothing chosen, an occurrence the design does not
+  have, and a component of the assembly shown around a design that is edited
+  in place.
+
+### paste_components
+
+| Command | Fields | Result |
+| --- | --- | --- |
+| `paste_components` | `copied` (the answer of `copy_components`, unchanged) | `components` (each `component`, `occurrence`, `name`), `component` (the active one), `link_messages` (the copy's `notes`, and what else was left out); undo step `Paste New Slide` or `Paste New 2 Components` |
+
+```json
+{"cmd": "paste_components", "copied": {"design": "…", "names": ["Slide:1"]}}
+```
+
+- **What it makes.** The components in the active component at the timeline
+  marker, placed in its coordinates as they were in the copied design's, and
+  neither grounded nor hidden. They are no links. Names, parameters,
+  materials and appearances come in as with `insert_component` and
+  `link: false`: a name in use gets the next free one. One undo step.
+- **Refused** in words, nothing changed: an active component that cannot
+  change, a policy that does not allow the components there, and a copy that
+  cannot be read. A cancel changes nothing either.
+
+### Implementation of the component copy and paste
+
+<!-- mcp: internal -->
+
+`core/model/src/document/component_paste.rs`
+(`Document::copy_components`, `Document::paste_components`),
+`core/model-api/src/body_paste.rs`. The copy is a clone of the design's
+state with the chosen occurrences placed in the root and the rest removed;
+the paste copies it into a component of its own with
+`DocState::copy_component_mapped`, as an insert does, takes the components
+out of that one (`reparent::follow_moved_down`) and deletes it. Tests:
+`core/model-tests/assembly/src/component_paste_8101_tests.rs`, the Linux UI
+test ui-body-paste.
+
+## Fan: axial, ducted and blower
+
+A fan from one definition: a rotor and the housing it turns in, as separate
+solids. An `axial` fan has a square frame with a motor mount on struts, a
+`ducted` one a duct with an inlet lip, a stator round the motor and a nozzle,
+a `blower` a radial wheel in a spiral housing with a lid. The blades of the
+first two are [a propeller's](#propeller-a-hub-and-equal-blades): the same
+stations, sections, laws and faces.
+
+The shortest way to a definition is to ask for one, by [`fan_start`](#a-definition-to-begin-with),
+and to add it with a plane.
+
+```json
+{"type": "fan", "kind": "axial", "plane": "xy", "diameter": "Rotor = 113 mm", "count": 7,
+ "hub": {"type": "cup", "inner_diameter": "41 mm", "depth": "18 mm", "wall": "2 mm", "open": "back"},
+ "bore": {"diameter": "4 mm"},
+ "stations": [
+   {"radius_ratio": "42 %", "blade_angle": "42 deg",
+    "section": {"type": "plate", "chord": "19 mm", "thickness": "1.5 mm", "camber_ratio": "7 %"}},
+   {"radius_ratio": "100 %", "blade_angle": "22 deg",
+    "section": {"type": "plate", "chord": "28 mm", "thickness": "1.5 mm", "camber_ratio": "7 %"}}],
+ "twist_axis_ratio": "50 %", "least_thickness": "1.5 mm", "tip_gap": "1 mm",
+ "frame": {"size": "120 mm", "depth": "25 mm", "inset": "1 mm", "hole_spacing": "105 mm",
+           "hole_diameter": "4.3 mm", "corner_radius": "4.8 mm", "inlet_radius": "1.4 mm"},
+ "mount": {"diameter": "45 mm", "thickness": "2.5 mm", "struts": 4, "strut_width": "3.6 mm",
+           "strut_angle": "15 deg", "side": "back"},
+ "operation": "new_body"}
+{"type": "fan", "kind": "ducted", "plane": "xy", "diameter": "70 mm", "count": 6,
+ "hub": {"type": "spinner", "diameter": "32 mm", "length": "21 mm", "nose_length": "24 mm"},
+ "bore": {"diameter": "4 mm", "across_flat": "3.5 mm"},
+ "profile": {"type": "naca_four_digit", "camber_ratio": "4 %",
+             "camber_position_ratio": "40 %", "thickness_ratio": "9 %"},
+ "stations": [
+   {"radius_ratio": "50 %", "blade_angle": "50 deg", "section": {"type": "airfoil", "chord": "17 mm"}},
+   {"radius_ratio": "100 %", "blade_angle": "29 deg", "section": {"type": "airfoil", "chord": "15 mm"}}],
+ "twist_axis_ratio": "40 %", "least_thickness": "0.7 mm", "tip_gap": "0.4 mm",
+ "duct": {"wall": "1.5 mm", "front": "17 mm", "length": "80 mm", "lip_radius": "5 mm"},
+ "nozzle": {"length": "17 mm", "area_ratio": "90 %"},
+ "stator": {"count": 5, "chord": "20 mm", "thickness": "1.4 mm", "camber_ratio": "8 %",
+            "hub_angle": "22 deg", "tip_angle": "14 deg", "gap": "4 mm",
+            "housing_diameter": "32 mm", "housing_length": "35 mm", "tail_length": "28 mm",
+            "motor_diameter": "28 mm", "motor_length": "29 mm"},
+ "operation": "new_body"}
+{"type": "fan", "kind": "blower", "plane": "xy", "diameter": "80 mm", "count": 9,
+ "hub": {"type": "plain", "diameter": "22 mm", "length": "19 mm"}, "bore": {"diameter": "3 mm"},
+ "wheel": {"inlet_diameter": "40 mm", "inlet_width": "20 mm", "outlet_width": "14 mm",
+           "inlet_angle": "30 deg", "outlet_angle": "45 deg", "blade_thickness": "1.2 mm",
+           "back_plate": "1.6 mm", "shroud": "1.2 mm"},
+ "scroll": {"tongue_gap": "5 mm", "growth": "34 mm", "outlet_width": "28 mm",
+            "outlet_height": "32 mm", "outlet_length": "48 mm", "wall": "2 mm",
+            "floor_gap": "1.6 mm", "inlet_diameter": "40 mm", "motor_hole_diameter": "12 mm"},
+ "ears": {"count": 4, "hole_diameter": "4 mm"},
+ "operation": "new_body"}
+```
+
+| Field | Unit | Meaning |
+|---|---|---|
+| `kind` | | `axial`, `ducted` or `blower`; a part of another kind is refused |
+| `plane`, `center`, `at`, `links` | | where the **middle of the hub** lies, of a blower the wheel's back, as a [cylinder's](#box-cylinder-cone-sphere-torus) base center. The plane's normal is the shaft and points to **where the air comes from**, the front |
+| `start_angle` | angle | the first blade from the plane's x axis. The housing keeps to the plane's axes |
+| `rotation` | | `clockwise` (left out) or `counterclockwise`, seen from behind as [a propeller's](#the-propellers-axes-and-signs) |
+| `diameter` | length | the rotor's outermost circle, a tip ring included; of a blower the wheel's |
+| `count` | whole number | the blades, 1 to 60 |
+| `hub` | | `plain` with `diameter`, `length`; `cup` round a motor, with `inner_diameter`, `depth`, `wall`, `open` (`front` or `back`); `spinner` with `diameter`, `length`, `nose_length` and `nose` (`elliptical`, left out; `parabolic`; `conical`) |
+| `bore` | length | the shaft's hole: `diameter`, and for a D-shaped shaft `across_flat`, from the flat to the round side |
+| `screws` | | holes in the hub: `count` (1 to 24), `circle_diameter`, `diameter` |
+| `spacing_angle` | angle | unevenly spaced blades: how far the one that is moved most stands from its even place; four blades or more. Left out: evenly spaced |
+| `profile`, `stations`, `pitch`, `twist_axis_ratio`, `trailing_edge`, `least_thickness`, `blend_radius` | | the blades of an axial or a ducted fan, as a propeller's. `radius_ratio` is a share of half the `diameter`. `profile` only where an airfoil station has none of its own |
+| `tip` | | as a propeller's; left out: `cylindrical`, along the opening |
+| `ring` | length | a ring that joins the tips: `width` along the shaft, `thickness` inward from the `diameter` |
+| `tip_gap` | length | between the rotor and the opening of its housing. The opening follows `diameter` and this |
+| `frame`, `mount` | | [an axial fan's housing](#a-fans-housing) |
+| `duct`, `nozzle`, `stator`, `wires` | | a ducted fan's |
+| `wheel`, `scroll`, `ears` | | a blower's |
+| `leave_out` | | bodies that are not made: `rotor`, `housing`, `lid` |
+| `operation` | | `new_body` or `new_component` |
+
+Every number is a value and becomes a dimension of the feature, counts and
+ratios too.
+
+### A fan's housing
+
+Without `frame`, `duct` or `scroll` the rotor is alone.
+
+| Part | Field | Meaning |
+|---|---|---|
+| `frame` | `size`, `depth` | the square's side and its length along the shaft |
+| | `inset` | from the frame's front back to the hub's cylinder |
+| | `hole_spacing`, `hole_diameter` | the four screw holes, both or neither |
+| | `corner_radius`, `inlet_radius` | rounds the corners and the edge the air comes in over; left out: sharp |
+| `mount` | `diameter`, `thickness` | the disk the motor sits on, at the front or the back of the frame (`side`) |
+| | `struts`, `strut_width`, `strut_angle` | 1 to 24 struts; they lean from the radius the way the rotor turns, by 75° at most |
+| | `bore_diameter` | a hole in the disk; left out: none |
+| `duct` | `wall`, `front`, `length` | `front` is from the hub's middle to the duct's front, `length` its whole length |
+| | `lip_radius` | the round of the inlet's edge; larger than `wall` it turns outward; left out: sharp |
+| `nozzle` | `length`, `area_ratio` | the duct's end narrowing or widening to an outlet whose free area is this share of the area the blades sweep |
+| `stator` | `count`, `chord`, `thickness`, `camber_ratio` | the blades that stand behind the rotor, plates; left out `camber_ratio`: flat |
+| | `hub_angle`, `tip_angle` | theirs to the shaft at the motor housing and at the duct, the front edges turned against the rotation; above -18° and below 90° |
+| | `gap` | from the hub's cylinder back to the motor housing |
+| | `housing_diameter`, `housing_length`, `tail_length` | the motor housing and the cone behind it; left out `tail_length`: a flat end |
+| | `motor_diameter`, `motor_length` | the motor's room, open to the rotor, both or neither |
+| `wires` | `width`, `length` | an opening through the duct and the motor housing, midway between the first two stator blades |
+| `wheel` | `inlet_diameter` | where the blades begin |
+| | `inlet_width`, `outlet_width` | the blades' width along the shaft there and at the `diameter` |
+| | `inlet_angle`, `outlet_angle` | between a blade and the circle about the shaft, 5 to 175°: under 90° curved **backward**, 90° straight, over it **forward**; evenly changing with the radius between |
+| | `blade_thickness`, `back_plate`, `shroud` | thicknesses; left out `shroud`: open at the front |
+| | `splitter_ratio` | a shorter blade between every two, beginning at this share of the way out; left out: none |
+| `scroll` | `tongue_gap`, `growth` | from the wheel to where the spiral begins, and how much farther out it is after one turn, more than `wall` |
+| | `outlet_width`, `outlet_height`, `outlet_length` | inside: along the shaft (the whole housing's), across it at the outlet's end, and from the tongue to that end |
+| | `outlet_angle` | the way the outlet blows, from the plane's x axis; left out: 0 |
+| | `wall`, `floor_gap` | of the spiral, the back and the lid; and from the wheel to the back |
+| | `inlet_diameter`, `both_inlets` | the hole in the lid, and with `true` one in the back too |
+| | `motor_hole_diameter` | a hole in the back, not with `both_inlets` |
+| `ears` | `count`, `hole_diameter` | 1 to 12 ears round the spiral and its lid, each with a hole |
+
+The square frames' usual hole spacings, which `fan_start` gives: 32 mm for a
+40 mm frame, 50 for 60, 71.5 for 80, 82.5 for 92, 105 for 120 and 124.5 for
+140.
+
+### A fan's bodies and faces
+
+- **Bodies**: the rotor is always the feature's body 0 (`F1.b0`), the housing
+  (the frame with its struts, the duct with its stator, the spiral with its
+  back) its body 1 and a blower's lid its body 2, also where one of them is
+  left out. Until they are renamed they are `Rotor`, `Housing` and `Lid`.
+- **Faces of a rotor**: `hub`, `hub_front`, `hub_back`, `spinner`,
+  `cup_inside`, `cup_floor`, `bore`, `bore_flat`, `screw_hole<n>`, the blades'
+  as a propeller's (`blade<n>_upper`, …; under a ring they have no `_tip`), and
+  `ring_outside`, `ring_inside`, `ring_front`, `ring_back`.
+- **Of a wheel**: `wheel_back`, `wheel_rim`, `back_plate`, `shroud`,
+  `shroud_inside`, `shroud_rim`, `shroud_inlet`, and of each blade
+  `blade<n>_ahead` (the side it pushes with), `_behind`, `_inner`, `_outer`,
+  `_front`, the same of each `splitter<n>`.
+- **Of a frame**: `frame_front`, `frame_back`, `frame_side1` to `4`,
+  `frame_corner1` to `4`, `frame_hole1` to `4`, `duct`, `inlet`, `mount`,
+  `mount_front`, `mount_back`, `mount_bore`, `strut<n>_side1`, `_side2`,
+  `_front`, `_back`.
+- **Of a duct**: `duct`, `lip`, `lip_outside`, `lip_edge`, `duct_front`,
+  `duct_outside`, `nozzle`, `nozzle_outside`, `duct_back`, `vane<n>_upper`,
+  `_lower`, `_trailing_edge`, `motor_housing`, `motor_housing_front`,
+  `motor_housing_back`, `tail`, `motor_room`, `motor_floor`, `wires_side1`,
+  `wires_side2`, `wires_front`, `wires_back`.
+- **Of a spiral**: `scroll`, `tongue`, `outlet_top`, `outlet_bottom`,
+  `housing_floor`, `housing_front`, `housing_back`, `housing_outside`,
+  `housing_outlet_end`, `inlet_back`, `motor_hole`, `ear<n>_round`,
+  `ear<n>_hole`; of its lid `lid_inside`, `lid_outside`, `lid_inlet`,
+  `lid_ear<n>_hole`.
+
+Refused in words, and a parameter changed into one of these fails the
+feature with the same words while the definition stays: a bore or screw holes
+the hub has no room for, blades that run into each other, a rotor that does
+not fit its frame or touches the mount, the stator or a spiral's lid, a motor
+that does not fit its housing, a gap or a wall of 0 or less, a duct that does
+not reach over the blades, a nozzle that runs into the motor housing, a
+spiral that closes on itself, an outlet that ends inside it, and a fan all of
+whose bodies are left out.
+
+### A fan in numbers
+
+```json
+{"query": "fan", "uid": "F1"}
+```
+
+With `"preview": true` instead of `uid` it is of the previewed definition,
+whose preview report has the same as `fan`. The blades' sections come from
+[`propeller_blade`](#the-blade-in-numbers), and the [station
+commands](#station-commands) work on an axial and a ducted fan too.
+
+| Field | Meaning |
+|---|---|
+| `kind`, `rotation`, `parts`, `diameter`, `blades`, `hub_diameter`, `hub_length`, `tip_ring`, `stator_blades` | as defined (mm), and the bodies it makes |
+| `blade_angles_deg`, `evenly_spaced` | where each blade stands from the first one. Uneven ones are balanced: the blades' center of mass lies on the shaft |
+| `opening_diameter`, `tip_gap` | the opening the rotor turns in |
+| `swept_area`, `outlet_area` | mm²: between the hub and the diameter, and the free area at the end of a duct or a spiral's outlet |
+| `wheel`, `scroll` | a blower's sizes; `scroll.start_radius` and `end_radius` are the spiral's inside at the tongue and after its turn, `outlet` the middle of the outlet's end |
+| `center`, `axis`, `blade_direction`, `motion`, `back`, `front` | the middle of the hub, the way to where the air comes from, along the first blade, the way it moves, and the rotor's ends on the shaft, a spinner's as its whole tip even where the bore cuts it off |
+| `flow` | the way the air leaves; not there of a wheel without a housing |
+| `notes` | what is worth knowing and no error: rotor and stator blade counts with a common factor, which makes the tone louder |
+| `uid`, `name`, `status`, `error` | the feature |
+
+### A definition to begin with
+
+```json
+{"query": "fan_start", "kind": "axial", "size": "120 mm"}
+{"query": "fan_start", "kind": "blower", "size": 60, "blades": "forward",
+ "with": ["shroud"], "without": ["ears"], "keep": {"count": 30, "scroll.wall": "2 mm"}}
+```
+
+| Field | Meaning |
+|---|---|
+| `kind` | `axial`, `ducted` or `blower` |
+| `size` | the side of an axial fan's frame (without `housing` its rotor's diameter), or the diameter of a ducted fan's rotor or of a wheel, 25 to 2000 mm; left out: 120, 70 and 80 mm |
+| `hub` | `plain`, `cup` or `spinner`; left out: a cup, a spinner and a plain hub by the kind |
+| `blades` | a wheel's: `backward` (left out), `straight` or `forward` |
+| `with`, `without` | parts put in and left out: `bore`, `flat`, `screws`, `uneven_spacing`, `least_thickness`, `blend`, `ring`, `housing`; of an axial fan `holes`, `corners`, `inlet`, `mount`, `mount_bore`; of a ducted one `lip`, `nozzle`, `stator`, `tail`, `motor`, `wires`; of a blower `shroud`, `splitters`, `motor_hole`, `ears` |
+| `keep` | values that stay, by their slots (`count`, `frame.depth`, `stations[s1].chord`), numbers in mm, radians and fractions or expressions |
+
+The answer: `definition`, ready for `add_feature` with a `plane`, `full`, the
+same with every part the kind may have, `values`, the values of that by their
+slots, `options`, the parts in the definition, `size`, `hub`, and `dropped`: the
+kept values that no fan of this size has together with the others, by their
+slots, each with what is wrong with it. They have the size's values instead.
+Nothing in the design changes.
+
+### Implementation of the fan
+
+<!-- mcp: internal -->
+
+`core/model/src/features/fan.rs` (`FanDef`, `Plan`: every value held against
+the others before the kernel makes anything). `fan/definition.rs`: the parts.
+`fan/rotor.rs`: every hub, and the propeller's blades (`propeller/blade.rs`,
+`bodies.rs`) on it. `fan/spacing.rs`: the uneven, balanced blades.
+`fan/housing.rs`: the frame and the duct; the stator's blades are a
+propeller's too, turned the other way (`Blade::vanes`). `fan/blower.rs`: the
+wheel, the spiral and the lid. `fan/solids.rs`: prisms, revolutions and
+Booleans with named faces. `fan/start.rs`, `fan/report.rs` with
+`core/model/src/document/fans.rs` and `core/model-api/src/fans.rs`: the
+queries. `tools/cli/fan-test.py` makes the examples with the real kernel and
+holds their bodies against volumes worked out apart.

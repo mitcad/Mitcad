@@ -356,7 +356,7 @@ bool CommandSession::restoreInputs(const QHash<QString, QString>& choices,
       continue;
     }
     const Selection items = selections.value(slot.key);
-    if (!items.isEmpty() && isShown(slot)) {
+    if (!items.isEmpty() && isShown(slot) && !slot.def->standingReference) {
       last = slot.key;
     }
     // The same items where they were clicked: a point on a face is where

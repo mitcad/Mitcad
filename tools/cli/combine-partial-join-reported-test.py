@@ -55,7 +55,8 @@ kernel refused a feature, the design is opened once more with the operands
 of each boolean kept as BREP files in the work folder's `boolean-dump/`,
 each boolean's trace line printed, its retries and the stretched vertex's
 place and tolerance. A saved piece that is not there fails with the
-Combine's status, after a trace of each edge a sketch projects: whether its
+Combine's status, after the trace of its unions (which one was taken, and why
+the exact one was not) and of each edge a sketch projects: whether its
 body still has it after each feature from the one that makes the body to
 the sketch, with the edges on its faces where it is first lost.
 
@@ -89,6 +90,7 @@ UNPICKED_RIB = 0.8 * 150.35  # its triangle's corner a little lower
 VOLUME = 0.01  # mm3
 CONTACT = 1e-3  # mm: touching
 TRACE_LINES = 60  # a traced run's kernel lines printed
+UNION_LINES = 80  # lines of the Combine's unions printed when a piece is missing
 COMMON = 1e-6  # mm3: material in common
 NOTHING_LOST = 1e-4  # relative
 
@@ -237,23 +239,24 @@ def edge_faces(name):
 
 
 def opened(cli, work, design):
-    """The opened design, with MITCAD_BOOLEAN_TRACE on: the answers of its
-    timeline and its bodies, its bodies without the Combine, and the trace
-    lines."""
+    """The opened design, with MITCAD_BOOLEAN_TRACE and MITCAD_UNION_TRACE on:
+    the answers of its timeline and its bodies, its bodies without the
+    Combine, the boolean's trace lines and the whole standard error."""
     steps = [{"comment": "mitcad#5717: the opened design."}, {"query": TIMELINE}, {"query": BODIES},
              {"cmd": "delete_feature", "uid": COMBINE}, {"query": BODIES}]
     script = os.path.join(work, "opened-script.json")
     with open(script, "w", encoding="utf-8") as f:
         json.dump(steps, f, indent=1)
     answers = os.path.join(work, "opened-answers.json")
-    env = dict(os.environ, MITCAD_BOOLEAN_TRACE="1")
+    env = dict(os.environ, MITCAD_BOOLEAN_TRACE="1", MITCAD_UNION_TRACE="1")
     done = timed_run("opened", [cli, "run", script, "--open", design, "--answers", answers], env=env)
     traced = [line.strip() for line in (done.stderr or "").splitlines() if line.startswith("boolean-trace:")]
     if done.returncode != 0:
-        said = [line for line in (done.stdout + done.stderr).splitlines() if not line.startswith("boolean-trace:")]
+        said = [line for line in (done.stdout + done.stderr).splitlines()
+                if not line.startswith(("boolean-trace:", "union-trace:"))]
         fail(f"opened: mitcad-cli run failed ({done.returncode}):\n" + "\n".join(said[-20:]))
     _, timeline, saved, _, before = load(answers)
-    return timeline, saved, before, traced
+    return timeline, saved, before, traced, done.timing
 
 
 def print_opened(timeline, found):
@@ -329,6 +332,23 @@ def trace_projections(cli, work, design):
                   f"{f' and {len(near) - 8} more' if len(near) > 8 else ''}")
 
 
+def print_combine_unions(said):
+    """What the unions of the Combine's evaluations came to (W-505): the lines
+    of MITCAD_UNION_TRACE among them, the exact union's verdict and that of
+    each fuzzy value. When a fuzzy union within the join tolerance is taken,
+    it closes the slits beside the ribs and joins them to the wall."""
+    inside, traced = False, []
+    for line in said.splitlines():
+        if line.startswith("Timing evaluate "):
+            inside = line.startswith(f"Timing evaluate {COMBINE} ") and line.rstrip().endswith(": started")
+        elif inside and line.startswith("union-trace: "):
+            traced.append(line.strip())
+    for line in traced[:UNION_LINES]:
+        print(f"trace {line[:300]}")
+    if len(traced) > UNION_LINES:
+        print(f"trace union-trace: ... {len(traced) - UNION_LINES} more lines")
+
+
 def trace_kernel_refusal(cli, work, design, timeline):
     """The boolean trace of the design's first feature the geometry kernel
     refused (mitcad#5717: Extrude1's join of the spout onto the loft's
@@ -388,13 +408,14 @@ def main():
     # What the opened design's features say and its bodies, before anything
     # that needs the Combine's pieces; where the edges Sketch5 projects are
     # lost when one is missing (mitcad#5717).
-    timeline, listed, before_listed, traced = opened(cli, work, design)
+    timeline, listed, before_listed, traced, said = opened(cli, work, design)
     timeline = print_opened(timeline, listed)
     trace_kernel_refusal(cli, work, design, timeline)
     saved = [TARGET, UNPICKED] + PIECES
     bodies = bodies_of("saved", listed)
     missing = [uid for uid in saved if uid not in bodies]
     if missing:
+        print_combine_unions(said)
         trace_projections(cli, work, design)
         combine = timeline.get(COMBINE) or {}
         error = f", error {combine.get('error')}" if combine.get("error") else ""

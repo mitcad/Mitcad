@@ -231,6 +231,15 @@ pub(crate) trait CamPatternsOps<K: Kernel> {
     fn cam_stock_places(&self, setup: &CamSetup, sf: &SetupFrame)
     -> Result<Vec<CopyPlace>, String>;
 
+    /// Where the copy `place` of a pattern's operation is; the operation's
+    /// own place for one without a copy.
+    fn cam_place_of(
+        &self,
+        setup: &CamSetup,
+        sf: &SetupFrame,
+        place: &ProgramPlace,
+    ) -> Result<CopyPlace, String>;
+
     /// The setup's stock before the cut as the simulation starts from it
     /// (S4, LK0, the player): [`Self::cam_stock_map`] with a copy of the
     /// stock at every copy of its patterns, on a grid over them all.
@@ -478,6 +487,29 @@ impl<K: Kernel> CamPatternsOps<K> for Document<K> {
         })
     }
 
+    fn cam_place_of(
+        &self,
+        setup: &CamSetup,
+        sf: &SetupFrame,
+        place: &ProgramPlace,
+    ) -> Result<CopyPlace, String> {
+        let Some(number) = place.copy else {
+            return Ok(CopyPlace::default());
+        };
+        let pattern = setup
+            .pattern_of(place.id)
+            .map(|p| &setup.patterns[p])
+            .ok_or_else(String::new)?;
+        Ok(self
+            .cam_engine_pattern(setup, pattern, Some(sf))?
+            .copies()
+            .map_err(|e| e.message)?
+            .iter()
+            .find(|c| c.number == number)
+            .ok_or_else(String::new)?
+            .place())
+    }
+
     fn cam_pattern_count(&self, setup: &CamSetup, pattern: &CamPattern) -> Result<u32, String> {
         self.cam_engine_pattern(setup, pattern, None)
             .and_then(|p| p.validate().map(|()| p.count()).map_err(|e| e.message))
@@ -558,7 +590,17 @@ impl<K: Kernel> CamPatternsOps<K> for Document<K> {
         // Copies closer than the stock's size: their stock overlaps (a
         // warning, not refused).
         let corner = |p: [f64; 3]| [p[0], p[1]];
-        if engine::pattern::stock_overlaps(&copies, corner(sf.stock_min), corner(sf.stock_max)) {
+        let (lo, hi) = (corner(sf.stock_min), corner(sf.stock_max));
+        let overlaps = match sf.round_bar() {
+            // An upright bar's box overlaps before the bar does.
+            Some(bar) if bar.axis == 2 => engine::pattern::round_stock_overlaps(
+                &copies,
+                [0, 1].map(|k| f64::midpoint(lo[k], hi[k])),
+                2.0 * bar.radius(),
+            ),
+            _ => engine::pattern::stock_overlaps(&copies, lo, hi),
+        };
+        if overlaps {
             row["warning"] = json!(warning);
         }
         row["copies"] = json!(copies);
@@ -586,7 +628,7 @@ impl<K: Kernel> CamPatternsOps<K> for Document<K> {
             OperationKind::Drill { .. } => {
                 sf.clamp_z.is_none()
                     && (fixtures
-                        || matches!(setup.stock, Stock::Body { .. })
+                        || matches!(setup.stock, Stock::Body { .. } | Stock::Round { .. })
                         || !self.cam_outlines(op, sf).is_ok_and(|found| {
                             found.points.iter().all(|p| {
                                 (0..2).all(|k| (sf.stock_min[k]..=sf.stock_max[k]).contains(&p[k]))
@@ -594,12 +636,22 @@ impl<K: Kernel> CamPatternsOps<K> for Document<K> {
                         }))
             }
             OperationKind::Trace { .. } => fixtures,
+            OperationKind::Texture { .. } => true,
             _ => false,
         };
         let clears = fixtures && matches!(op.kind, OperationKind::Deburr { .. });
-        if hops || clears {
+        // A face mill comes down clear of the stock at every copy
+        // (mitcad#8001).
+        let face_mill = matches!(op.kind, OperationKind::Facing { .. })
+            && setup
+                .machine
+                .as_deref()
+                .and_then(|m| self.state().cam.machine(m))
+                .and_then(|m| m.tools.get(op.tool))
+                .is_some_and(|t| matches!(t.shape, crate::cam::ToolKind::FaceMill { .. }));
+        if hops || clears || face_mill {
             let own = self.cam_own_places(setup, sf, op);
-            let stock = hops.then(|| self.cam_stock_places(setup, sf));
+            let stock = (hops || face_mill).then(|| self.cam_stock_places(setup, sf));
             let _ = serde_json::to_writer(f, &(own, stock));
         }
     }
@@ -710,6 +762,10 @@ impl<K: Kernel> CamPatternsOps<K> for Document<K> {
                 })?;
                 let mesh = self.cam_part_mesh(&[placed], sf, mesh_deviation(&grid))?;
                 HeightMap::top_of_mesh(grid, lo[2], &placed_mesh(&mesh, &places))
+            }
+            Stock::Round { .. } => {
+                let bar = sf.round_bar().ok_or(super::turning::ROUND_ON_LATHE)?;
+                HeightMap::of_bar(grid, &bar, &places)
             }
             _ => {
                 // A box at every copy.

@@ -46,6 +46,7 @@
 #include "framework/ComputeProgress.hpp"
 #include "framework/Dialogs.hpp"
 #include "framework/Icons.hpp"
+#include "framework/JobDialogFocus.hpp"
 #include "framework/MenuSort.hpp"
 #include "framework/MessageBand.hpp"
 #include "framework/QuickAccess.hpp"
@@ -781,8 +782,9 @@ void MainWindow::createNativeWindow() {
       if (ModelJob* job = m_documentSession->activeJob()) {
         m_nativeProgress->showProgress(stage, job->control().progress(), 400);
       }
-      showDialog(m_nativeProgress);
-      qDebug().noquote() << QStringLiteral("Progress dialog shown: %1").arg(label);
+      JobDialogFocus focus;
+      focus.show(m_nativeProgress);
+      qDebug().noquote() << QStringLiteral("Progress dialog shown: %1%2").arg(label, focus.logNote());
     });
   });
   connect(m_documentSession, &DocumentSession::jobProgress, this,

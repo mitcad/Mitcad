@@ -11,6 +11,10 @@
 #   3. With the square taken out again, a click on the top face where no
 #      region is under the cursor still picks the face, which the input
 #      takes as a profile.
+#   4. In a new Extrude the picked region's highlight is drawn over another
+#      sketch's region shown after it.
+#   5. With no command, a click where a region lies in front of the selected
+#      one takes the one in front.
 # Run by tools/ui-region-pick-inside-body-test.sh (Linux).
 wait-idle
 command view.top
@@ -53,6 +57,51 @@ mark
 key Escape
 expect-log 'Command Extrude cancelled'
 wait-log '^View profiles first: off$'
+wait-idle
+
+# 4. A picked region over the regions shown after it (W-266). A new Extrude
+# takes the square of Sketch2 (F4), beside the block; Sketch3 (F5), half a
+# millimetre in front of it, is shown while the input takes profiles. The
+# picked region's highlight stays over the new region in their layer: where the
+# two overlap it has the colour it has alone, but for what shows through it
+# (about 20 off, the sum of the channels; under the new region about 80).
+mark
+command solid.extrude
+wait-log '^Extrude Profiles: 1 profile [[]profile .* of F4[]]' 30
+wait-idle 30
+command view.top
+command view.fit
+view-pointer move 2 97 none
+wait-idle
+mark
+command view.show_all_sketches
+wait-log '^Sketches shown: .*F5' 20
+wait-idle 30
+capture-view-point-pixel pickedAlone 33.3,7.3,0
+capture-view-point-pixel pickedUnder 46.7,7.3,0.5
+expect-view-point-pixel 56.7,7.3,0.5 nearer ProfileFill '${pickedAlone}'
+expect-colors-near '${pickedAlone}' '${pickedUnder}' 45
+focus-main
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+
+# 5. With no command, a click takes the region in front, not the selected one
+# behind it, whose highlight is drawn over it: the nearer one within the pick's
+# depth tolerance too, whatever the highlight's display priority.
+mark
+click-view-point 33.3,7.3,0
+wait-log '^Selected: 1 profile [[]profile .* of F4' 20
+wait-idle
+mark
+click-view-point 46.7,7.3,0.5
+wait-log '^Selected: 1 profile [[]profile .* of F5' 20
+wait-idle
+focus-main
+mark
+key Escape
+wait-log '^Selected: nothing$' 20
 wait-idle
 expect-model-bodies 1 31000
 expect-never 'OCCT view event failed|Recompute failed'

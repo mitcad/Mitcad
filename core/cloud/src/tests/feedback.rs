@@ -16,6 +16,9 @@ use crate::fake::{FakeService, seeded};
 
 /// One of the fake's test controls (`/fake/<what>`).
 pub(super) fn control(fake: &FakeService, what: &str, body: &Value) -> Value {
+    // The test's own client needs the provider the crate's client installs;
+    // this is often a test's first request.
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let text = reqwest::blocking::Client::new()
         .post(format!("{}/fake/{what}", fake.address))
         .header("Content-Type", "application/json")

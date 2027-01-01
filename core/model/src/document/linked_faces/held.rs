@@ -44,7 +44,7 @@ impl<K: Kernel> Document<K> {
     /// Evaluates the design as it is when nothing of it is evaluated yet, so
     /// that an update can tell where its joints placed the occurrences and
     /// what its components were. The definition stays as it is.
-    pub(super) fn evaluate_as_read(&mut self) -> Result<(), ModelError> {
+    pub(in crate::document) fn evaluate_as_read(&mut self) -> Result<(), ModelError> {
         if self.recomputes > 0 {
             return Ok(());
         }

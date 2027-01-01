@@ -201,6 +201,8 @@ pub(crate) fn outside_in(
     let (feed, plunge) = (op.cutting.feed, op.cutting.plunge_feed);
     let mut b = PathBuilder::new();
     let mut entered = false;
+    // The cuts and links at the cutting feed that are no finish.
+    let mut ordinary = Vec::new();
     for (li, group) in steps {
         let z = levels[li];
         let top = if li == 0 {
@@ -238,6 +240,7 @@ pub(crate) fn outside_in(
             let Some(start) = path.start() else {
                 continue;
             };
+            let from_move = b.len();
             let here = b.at();
             let level = !first && here.is_some_and(|h| (h[2] - z).abs() < 1e-9);
             let from = here.map(|h| [h[0], h[1]]).unwrap_or(start);
@@ -320,7 +323,11 @@ pub(crate) fn outside_in(
                 );
                 entered = true;
             }
-            if (piece.offset - wall).abs() < 1e-9 {
+            let at_the_wall = (piece.offset - wall).abs() < 1e-9;
+            // The links before it (the way down is straight).
+            ordinary.push(from_move..b.len());
+            let from_move = b.len();
+            if at_the_wall {
                 let f = &op.finish;
                 let at_wall = f.finish_feed.unwrap_or(feed);
                 let mut cut = path.clone();
@@ -337,12 +344,15 @@ pub(crate) fn outside_in(
             } else {
                 path.cut(&mut b, z, z, feed);
             }
+            if !(at_the_wall && op.finish.finishes_walls()) {
+                ordinary.push(from_move..b.len());
+            }
             first = false;
         }
     }
     let end = b.at().expect("the tool is placed");
     b.rapid([end[0], end[1], op.heights.clearance]);
-    Ok(b.finish())
+    op.slowed(b.finish(), &ordinary, tool, &levels, stepover)
 }
 
 /// The distance from the outlines at the nodes of a grid over the box.

@@ -36,14 +36,15 @@ const BESIDES_ELEMENTS: f64 = 1.2;
 const MORE_STEPS: f64 = 1.1;
 /// The smallest element's step beside that of one of the mean size.
 const SMALLEST_SHARE: f64 = 0.35;
-/// A badly shaped element's step beside a regular one's of its size.
-const BADLY_SHAPED: f64 = 0.6;
 
 /// What a solve will be.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Estimate {
     /// The time it solves for, at most.
     pub end: f64,
+    /// That time was found, not given: the solve ends sooner when the impact
+    /// is over, and all below is for the whole of it.
+    pub automatic: bool,
     /// Its step at the start.
     pub step: f64,
     pub steps: f64,
@@ -123,7 +124,11 @@ pub fn automatic_end<'a>(
 
 /// The step the elements allow in a mesh of `elements` quadratic
 /// tetrahedra over `volume` of `material`, about: before there is a mesh.
-/// `smallest` is the side of the smallest one, when it is known.
+/// `smallest` is the smallest size that something asks for there, such as a
+/// local size or a curved face, and none where all are of the mean size. It
+/// is never only the least size the mesher may use: a mesh that nothing
+/// refines has no such element, and its steps came out twenty times too
+/// short (mitcad#8063).
 pub fn expected_step(
     volume: f64,
     elements: f64,
@@ -133,10 +138,11 @@ pub fn expected_step(
     let law = Law::of(material, &BodyLaw::default()).ok()?;
     let density = material.density.filter(|d| *d > 0.0)?;
     // The edge of a regular tetrahedron of the mean volume.
-    let edge = (6.0 * 2.0_f64.sqrt() * volume / (PIECES as f64 * elements)).cbrt();
-    // A piece has half the sides of its element, some a worse shape.
-    let own = smallest.map_or(f64::INFINITY, |side| BADLY_SHAPED * 0.5 * side);
-    let edge = (SMALLEST_SHARE * edge).min(own);
+    let mean = (6.0 * 2.0_f64.sqrt() * volume / (PIECES as f64 * elements)).cbrt();
+    // A piece has half the sides of its element. Where the mesh is finer its
+    // shapes vary as they do elsewhere.
+    let finest = smallest.map_or(f64::INFINITY, |side| 0.5 * side);
+    let edge = SMALLEST_SHARE * mean.min(finest);
     let step = edge * (density / (2.0 * 3.0 * law.bulk)).sqrt();
     (step.is_finite() && step > 0.0).then_some(step)
 }

@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Saved by the UI after the folders were reordered (mitcad#8211): Steel before Glass and Wood, Panels before Rails and Posts; the components in the order they had."},
+  {"expect": {"query": {"query": "components"}, "at": "components",
+    "some": {"uid": "C0", "folder_order": {"bodies": ["Steel", "Glass", "Wood"],
+                                           "components": ["Panels", "Rails", "Posts"]}}}},
+  {"expect": {"query": {"query": "components"},
+    "result": {"occurrences": [{"name": "Rail:1", "folder": "Rails"}, {"name": "Post:1", "folder": "Posts"},
+                               {"name": "Panel:1", "folder": "Panels"}]}}}
+]

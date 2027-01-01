@@ -83,7 +83,8 @@ private:
 // Runs `work` on a thread of its own while this thread waits for it, its
 // timers and painting going on but no user input taken (mitcad#1895). Takes
 // about as long as `work`; `name` goes into the log when it took longer
-// than 100 ms.
+// than 100 ms. For tests, MITCAD_TEST_VERSION_DELAY_MS=<name>=<ms> makes the
+// command <name> take that much longer ("move=1500").
 void runAside(const QString& name, const std::function<void()>& work);
 
 // How long closing MitCad waits for a running push or sync before it

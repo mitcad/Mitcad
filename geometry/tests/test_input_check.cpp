@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <exception>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -322,6 +323,24 @@ void test_input_check_reports() {
     CHECK(box->occt().ShapeType() == TopAbs_SOLID);
   }
   CHECK(input_changes().empty());
+  // A shape made at the address of one that the operation read and that is
+  // gone since (std::optional makes both in one place) is read anew.
+  clear_input_changes();
+  {
+    const TopoDS_Shape first = block()->occt();
+    const TopoDS_Shape second = block()->occt();
+    std::optional<Shape> place;
+    const CheckedOperation operation("test address");
+    place.emplace(first);
+    CHECK(place->edge(0).ShapeType() == TopAbs_EDGE);
+    place.emplace(second);
+    add_foreign_pcurve(place->edge(0));
+  }
+  changes = input_changes();
+  CHECK(changes.size() == 1);
+  if (!changes.empty()) {
+    CHECK(changes[0].find("test address changed an input") == 0);
+  }
   clear_input_changes();
 }
 

@@ -2267,10 +2267,36 @@ QString nearestEnd(const SketchModel& model, const QStringList& ends, const std:
   return best;
 }
 
+// Declared here for endsInsideSpline, defined with Tangent's end point picks.
+bool heldOn(const SketchModel& model, const QString& point, const QString& entity);
+
+// The ends of a line or arc that a Coincident holds on the spline `spline`,
+// or that are fit points of it, and the spline's ends a Coincident holds on
+// `other` (mitcad#8057): where a tangent of the two holds. None unless one
+// is inside the spline: its own ends are chosen by the click as before.
+QStringList endsInsideSpline(const SketchModel& model, const CurveData& spline, const CurveData& other) {
+  QStringList ends;
+  for (const QString& p : curveEnds(other)) {
+    if (heldOn(model, p, spline.id) ||
+        (spline.type == QStringLiteral("fitted_spline") && spline.points.contains(p))) {
+      ends << p;
+    }
+  }
+  if (!ends.isEmpty()) {
+    for (const QString& p : curveEnds(spline)) {
+      if (heldOn(model, p, other.id)) {
+        ends << p;
+      }
+    }
+  }
+  return ends;
+}
+
 // Where a tangent or curvature constraint applies (mitcad#783): the end the
-// two curves share nearest the clicks on them, else a spline's end nearest
-// its click; empty when neither says (older designs' meaning: where the
-// curves meet). Without clicks only a spline joined to itself has one.
+// two curves share nearest the clicks on them, else the end of a line or arc
+// held inside the spline nearest them (mitcad#8057), else a spline's end
+// nearest its click; empty when neither says (older designs' meaning: where
+// the curves meet). Without clicks only a spline joined to itself has one.
 QString tangentPoint(const SketchModel& model, const QStringList& picks, const std::vector<V2>& clicks) {
   const CurveData* a = model.curve(picks[0]);
   const CurveData* b = model.curve(picks[1]);
@@ -2294,6 +2320,13 @@ QString tangentPoint(const SketchModel& model, const QStringList& picks, const s
   }
   if (!shared.isEmpty()) {
     return nearest(shared, clicks);
+  }
+  // An end the other curve has inside the spline already (mitcad#8057).
+  if (a->isSpline() != b->isSpline()) {
+    const QStringList inside = a->isSpline() ? endsInsideSpline(model, *a, *b) : endsInsideSpline(model, *b, *a);
+    if (!inside.isEmpty()) {
+      return nearest(inside, clicks);
+    }
   }
   if ((a->isSpline() || a->isConic()) && !curveEnds(*a).isEmpty()) {
     return nearest(curveEnds(*a), {clicks[0]});

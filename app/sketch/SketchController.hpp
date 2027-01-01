@@ -40,12 +40,14 @@
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/ValueStep.hpp"
 #include "AutoConstraint.hpp"
+#include "CurveContact.hpp"
 #include "HoverReveal.hpp"
 #include "SketchConflict.hpp"
 #include "SketchLengthText.hpp"
 #include "SketchModel.hpp"
 #include "SketchSnap.hpp"
 #include "SketchView.hpp"
+#include "SnapChoices.hpp"
 #include "SymbolFilter.hpp"
 #include "TextCommands.hpp"
 #include "ToolTurn.hpp"
@@ -236,7 +238,14 @@ struct FieldSpec {
   FieldSpec(QString fieldId, QString fieldLabel, Kind fieldKind = Kind::Length,
             double minimum = -std::numeric_limits<double>::infinity(), bool aboveMinimum = false)
       : id(std::move(fieldId)), label(std::move(fieldLabel)), kind(fieldKind), stepMinimum(minimum),
-        stepAboveMinimum(aboveMinimum) {}
+        stepAboveMinimum(aboveMinimum), placesPoint(fieldKind == Kind::Length || fieldKind == Kind::Angle) {}
+  // The same for a length or an angle that places nothing (Insert Block's
+  // Rotate).
+  FieldSpec placingNothing() const {
+    FieldSpec spec = *this;
+    spec.placesPoint = false;
+    return spec;
+  }
   QString id;
   QString label;
   Kind kind = Kind::Length;
@@ -245,6 +254,10 @@ struct FieldSpec {
   // stepAboveMinimum (a circle's diameter above 0).
   double stepMinimum = -std::numeric_limits<double>::infinity();
   bool stepAboveMinimum = false;
+  // What is typed says where the next point goes (X, a line's Length): From's
+  // place replaces it (W-996). The others stay in view and count while From
+  // asks for its offset.
+  bool placesPoint = true;
 };
 
 // A press that moves further than this many pixels starts a drag; a
@@ -666,6 +679,9 @@ public:
   // uses its parameter keeps its value. Edit Dimension's R/Ø switch does the
   // same when its value is taken.
   void setDimensionDiameter(const QString& id, bool diameter);
+  // Tolerance… of a placed dimension (mitcad#8219): the annotations'
+  // tolerance dialog in the design's length unit, one undo step.
+  void editDimensionTolerance(const QString& id);
   // "Dimension k5 made diameter: …", for UI tests.
   void logSizeSwitch(const QString& id, bool diameter) const;
   // The parameter of dimension `id` when it is the sketch's own (a driving
@@ -802,6 +818,29 @@ public:
   // `only`: empty too when any other curve uses the point.
   QString splineOfPoint(const QString& point, bool only = false) const;
 
+  // --- The Object snap menu at a point prompt (mitcad#8194,
+  // SketchSnapChoices.cpp, MainWindowSketchSnapMenu.cpp)
+  // What the menu shows at the prompt now: a drawing tool's, or a command
+  // input's that picks points with the sketch's snaps. None without one (a
+  // tool that picks geometry, a value editor or a drag, a sketch of the
+  // Drawing Workspace, which has its own menu).
+  std::optional<SnapPrompt> snapPrompt() const;
+  // The snap `kind` ("midpoint") checked or not, until this edit of the
+  // sketch ends; nothing of the design or of Preferences changes.
+  void setObjectSnap(const QString& kind, bool on);
+  // Whether the snap runs for the next point: checked, and no None chosen.
+  // The tools ask it for the directions they infer ("tangent").
+  bool objectSnapRuns(const QString& kind) const;
+  // The action for the next point: it ends once the tool took a point; Esc
+  // drops it.
+  void startSnapOnce(SnapOnce action);
+  // The snap, the preview and the value fields as the choices give them for
+  // the pointer's place now, after the menu closed.
+  void resnap();
+  // What the action picked so far, for the overlay's markers: its first
+  // point, then what the pointer is on for the second.
+  std::vector<Snap> snapOnceMarks() const;
+
   // --- Options of the sketch palette
   bool construction() const { return m_construction; }
   void setConstruction(bool on);
@@ -818,8 +857,8 @@ public:
   // Snap to point alignment (mitcad#4282, GitHub mitcad/Mitcad#1438): a
   // drawing tool acquires a point the pointer rests on and snaps level or
   // plumb with it; a point placed so gets Horizontal or Vertical with it.
-  // Off by default, kept per user (`sketch/pointAlignment`). Off, nothing
-  // is acquired (and what was is released).
+  // On by default (mitcad#8066), kept per user (`sketch/pointAlignment`).
+  // Off, nothing is acquired (and what was is released).
   bool pointAlignment() const { return m_pointAlignment; }
   void setPointAlignment(bool on);
   // The points acquired by resting the pointer on them, oldest first (at
@@ -907,6 +946,9 @@ public:
   }
   // Filled regions are rebuilt after a geometry drag, while curves stay live.
   bool draggingGeometry() const { return m_dragging && m_dragDimension.isEmpty(); }
+  // Where the dragged circle or arc touches another one (mitcad#8098), for
+  // the overlay's Tangent symbol; none elsewhere.
+  const std::optional<CurveContact>& dragContactShown() const { return m_dragContact; }
   // The button is down on this sketch's geometry: before such a drag starts
   // (or none does) too.
   bool holdingGeometry() const { return m_pressed || draggingGeometry(); }
@@ -1502,6 +1544,9 @@ signals:
   void changed();
   // The option toggles changed.
   void optionsChanged();
+  // The keyboard's menu key in a value field of a point prompt with nothing
+  // typed in it: the Object snap menu is asked for at `global` (mitcad#8194).
+  void snapMenuAsked(const QPoint& global);
   // The Construction (X) mode for new geometry changed (after
   // optionsChanged): a running Project previews again (mitcad#2786).
   void constructionModeChanged();
@@ -1524,6 +1569,9 @@ private:
   // preference set it, without logging it again: this window's view and
   // palette follow (mitcad#1764, mitcad#3625).
   void applyShowPoints(bool on);
+  // Point Alignment as the palette, an import or the settings sync set it,
+  // without storing it (mitcad#8066).
+  void followPointAlignment(bool on);
   // Show axes as another window's palette (or this one's) set it, without
   // logging it again (mitcad#4352).
   void applyShowAxes(bool on);
@@ -1632,6 +1680,14 @@ private:
   void selectAnnotation(const QString& kind, const QString& id, Qt::KeyboardModifiers modifiers);
   void startDrag();
   void applyDrag();
+  bool holdsMove(const QMouseEvent& move);
+  void giveHeldMove();
+  // The waiting move and drag step, worked out right before the window paints.
+  void watchFrames();
+  void stopWatchingFrames();
+  void beforeFrame();
+  // The view has shown its last frame (SketchViewSignals::framePresented).
+  void framePresented();
   void endDrag();
   // The selected points and curves of this sketch when `entity` is one of
   // several of them (mitcad#837): a press on it drags them together.
@@ -1659,6 +1715,19 @@ private:
   // step of its own that endDrag merges into the drag's; false when the
   // model refused it (the action's notice says why), with nothing projected.
   bool holdAtDrop(const QString& point, const Snap& snap);
+  // A circle's rim or an arc dragged (mitcad#8098): the circle or arc that
+  // `drawn`, the dragged curve as the pointer (none: the model) puts it, comes
+  // to touch, of `only` when given. None with Shift or Alt held and with Add
+  // constraints while drawing off.
+  std::optional<CurveContact> dragContact(const Curve2& drawn, const V2* pointer,
+                                          const QString& only = QString()) const;
+  // The dragged curve brought to touch `other` exactly, where its
+  // constraints took it off the place asked for; into m_dragContact. False
+  // when they keep it from touching.
+  bool settleDragContact(const QString& other);
+  // The dropped curve's Tangent where the drag showed it, when it is safe
+  // (SketchOp::addAuto), in an undo step that endDrag merges into the drag's.
+  bool holdDragContact(const QString& curve, const CurveContact& contact);
   // A modal dialog took the input mid-drag (a long computation's progress,
   // P7), and with it the release: the drag ends when the model is free.
   void interruptDrag();
@@ -1715,8 +1784,9 @@ private:
   bool commandPointerEvent(QEvent* event);
   // The snap for a command at the view position `screen` (`raw` its place
   // on the sketch plane), as the drawing tools snap, away from `moves`
-  // (entities and their points).
-  Snap commandSnap(const V2& raw, const QPointF& screen, const QStringList& moves);
+  // (entities and their points). `prompt`: for a point the command asks for,
+  // which the Object snap menu's checks apply to (mitcad#8194).
+  Snap commandSnap(const V2& raw, const QPointF& screen, const QStringList& moves, bool prompt = false);
   // The handle's part under a view position: 'x', 'y', 'b' or 0.
   char handlePartAt(const QPointF& screen) const;
   // The handle dragged to the view position `screen` with `modifiers`
@@ -1882,7 +1952,7 @@ private:
   void releaseAcquired(const QString& why);
   // Points acquired for their alignment guides (mitcad#4282), by the same
   // dwell, at most two.
-  bool m_pointAlignment = false;
+  bool m_pointAlignment = true;
   QStringList m_alignPoints;
   // Every acquired point released, for `why` (the log's reason).
   void releaseAlignPoints(const QString& why);
@@ -1899,6 +1969,11 @@ private:
   };
   int m_actionsCommitted = 0;
   ToolProgress toolProgress() const;
+  // Whether the tool took a point since `before`: one more held, or an
+  // action committed (the shape's last point, the Point tool's, a line of a
+  // chain). A shape given up at its last click (the model refused it) holds
+  // fewer and committed nothing.
+  bool pointTaken(const ToolProgress& before) const;
   // After a click or Enter: when the tool took a point (it holds more
   // points of its shape, or an action was committed), the acquired points
   // are released, `onGuide` saying whether the point went onto one of
@@ -1907,6 +1982,71 @@ private:
   // The acquired points whose source the sketch no longer has (a deleted
   // point or curve, an undo) released after a reload.
   void releaseGoneAlignPoints();
+
+  // The Object snap menu at a point prompt (mitcad#8194,
+  // SketchSnapChoices.cpp, SnapChoices.hpp). The kinds checked until this
+  // edit of the sketch ends: what of the sketch they do not name (the grid,
+  // the alignment guides) stays as its own switch has it.
+  SnapChoices m_snapChoices;
+  // The action for the next point: the place picked first (Temporary Track
+  // Point's, From's base, Mid Between 2 Points' first) and what the pointer
+  // is on for the second; the place they give, From's offset, and the tool's
+  // value fields while From's two offsets take their place.
+  struct Once {
+    SnapOnce action = SnapOnce::Off;
+    std::optional<Snap> first;
+    std::optional<Snap> pick;
+    V2 place;
+    V2 offset;
+    bool ownFields = false;
+    QVector<FieldSpec> fields;
+    QHash<QString, QString> typed; // what was typed in those that place its point, by field
+    bool hinted = false;           // its prompt stands in the hint line
+  };
+  Once m_once;
+  QString m_toolPrompt; // the tool's last hint(), shown again after an action
+  // Whether the menu shows `kind` checked (objectSnapRuns without None).
+  bool objectSnapChecked(const QString& kind) const;
+  // Whether the next click picks the action's first point.
+  bool snapOncePicks() const;
+  void showSnapOnceHint();
+  // The track point as the snapper takes it.
+  void trackSnapOnce(SnapSettings& settings) const;
+  // m_snap as the action puts it (Placed) for the pointer's place `raw`.
+  void applySnapOnce(const V2& raw, double gridStep);
+  // From's place from its offset, the typed values first.
+  void placeSnapOnceOffset();
+  // A press that picks the action's first point; false: the tool's press.
+  bool takeSnapOncePick();
+  // Whether a typed offset that is no length holds the click back (said).
+  bool snapOnceRefused();
+  // From's two offsets in place of the tool's fields that place its point;
+  // those that place nothing (FieldSpec::placesPoint) stay behind them.
+  void showSnapOnceFields();
+  // The texts of the fields that place nothing, as they are in `before`, into
+  // the same fields of m_fields.
+  void keepFields(const QVector<Field>& before);
+  // The tool's own fields again. What was typed in those that place its point
+  // comes back `withTyped` only, in the others always.
+  void restoreToolFields(bool withTyped);
+  // Enter while From asks for its offset: the point placed there.
+  bool confirmSnapOnce();
+  // After a click or Enter: the action ends when the tool took a point.
+  void settleSnapOnce(const ToolProgress& before);
+  // The action given up, for `why` (the log's reason, the program's own
+  // fixed words); false without one.
+  bool dropSnapOnce(QLatin1String why);
+  void endSnapOnce();
+
+  // The place of a press that the action worked out (a Placed snap), until its
+  // release, and where the pointer was: the action has ended by then, and the
+  // pointer lies on the second pick (W-996).
+  std::optional<Snap> m_placedPress;
+  QPointF m_placedPressAt;
+  // m_snap at that place again, unless the pointer at `position` was dragged
+  // away from the press.
+  void holdPlacedPress(const QPointF& position);
+
   // The constraints drawn highlighted after a click aligned a point, until
   // m_flashTimer (500 ms) ends it.
   QStringList m_flashed;
@@ -2016,6 +2156,18 @@ private:
   QSet<QString> m_dragSkipCurves;
   BodyGeometry m_dragBody; // takeDragBodies()
   Snap m_dropSnap;
+  // A circle's rim or an arc dragged against another (mitcad#8098): the
+  // contact shown, the curves left out (those related to it already and those
+  // it could not be brought to touch), whether Shift or Alt is held, whether
+  // the drag was released, and the contact last logged.
+  std::optional<CurveContact> m_dragContact;
+  // How far the contact holds a dragged arc's center from where the pointer
+  // alone would have it (W-484): the next step starts without it.
+  V2 m_dragContactShift;
+  QSet<QString> m_dragContactSkip;
+  bool m_dragFreely = false;
+  bool m_dropContact = false;
+  QString m_loggedDragContact;
   QString m_loggedDragSnap;
   // A text dragged (mitcad#1911): its anchor at the press and where the
   // last step put it; the anchor snaps as a dragged point does, and each
@@ -2025,6 +2177,17 @@ private:
   V2 m_dragAnchorLast;
   std::optional<std::pair<QString, V2>> m_textOverride;
   QTimer m_dragTimer;
+  // The sketch work of pointer moves goes no faster than the view shows it
+  // (mitcad#8159): a drag's step whose picture no frame has shown yet keeps
+  // the next one waiting, and once the moves since the last frame took longer
+  // than kMoveBudgetMs, of the moves waiting in the queue only the newest is
+  // worked out. Any other input, and the window's next paint, takes a waiting
+  // move first.
+  bool m_dragStepUnshown = false;
+  double m_moveMs = 0.0;
+  std::unique_ptr<QMouseEvent> m_heldMove;
+  QTimer m_moveTimer;
+  QPointer<QWidget> m_frameWindow; // whose paints beforeFrame precedes
   // The edits waiting for a job to end (waitForModel, mitcad#2500).
   QSet<QString> m_waitingEdits;
   // The presses waiting for one (mitcad#6114).
@@ -2061,6 +2224,10 @@ private:
   // dimension's switch was applied when its value was taken.
   QPointer<QWidget> m_editorSize;
   QPointer<QToolButton> m_editorDiameter;
+  // Its ± button, a placed dimension's Tolerance… (mitcad#8219).
+  QPointer<QToolButton> m_editorTolerance;
+  void addEditorTolerance();
+  void editorTolerance();
   QString m_editorSizeText;
   bool m_editorSizeApplied = false;
   QString m_tooltipDimension;      // the dimension or constraint whose tooltip is shown

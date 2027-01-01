@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""The 3MF of a Gridfinity Lidded Bin shown For Printing (mitcad#7933), read
+"""The 3MF of a Gridfinity Lidded Bin shown For printing (mitcad#7933), read
 back: tests/gridfinity/lidded-export.json writes it from a 2x1x6 bin that
 lies on its side in the design, cli.gridfinity_library
 (gridfinity-library-test.cmake) runs this script on it.

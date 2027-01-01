@@ -38,7 +38,7 @@ fn appearance_id<K: Kernel>(
         return id.clone();
     }
     let assets = data.assets.as_deref().unwrap_or(&[]);
-    let mut l = look(a, assets);
+    let mut l = look(a, assets, data.images.as_ref());
     let base = id_of(&l.name);
     let mut out = None;
     for k in 1..1000 {
@@ -84,6 +84,7 @@ fn appearance_id<K: Kernel>(
             notes: l.notes.clone(),
             texture: l.texture.clone(),
             maps: l.maps.clone(),
+            missing_images: l.missing_images.clone(),
         });
     }
     made.insert(key, out.clone());

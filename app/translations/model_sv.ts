@@ -126,6 +126,10 @@
         <translation>  en begäran som inte kan läsas (%1)</translation>
     </message>
     <message>
+        <source>  appearance images not in the file: %1</source>
+        <translation>  utseendebilder som inte finns i filen: %1</translation>
+    </message>
+    <message>
         <source>  appearances: bodies %1/%2, faces %3/%4, occurrence overrides %5/%6; %7 appearances made; materials set %8/%9 (%10 materials, Mitcad&apos;s for %11); %12 body records of bodies not in the stored design</source>
         <translation>  utseenden: kroppar %1/%2, ytor %3/%4, åsidosättningar per instans %5/%6. %7 utseenden skapade, material tilldelat för %8/%9 (%10 material, MitCads material för %11). %12 kroppsposter utanför den sparade konstruktionen</translation>
     </message>
@@ -1640,6 +1644,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1 (SolidCraft format %2): %3 funktioner: %4; %5 kroppar</translation>
     </message>
     <message>
+        <source>%1 (T%2) has to run after %3 (T%4), as %5</source>
+        <translation>%1 (T%2) måste köras efter %3 (T%4), eftersom %5</translation>
+    </message>
+    <message>
         <source>%1 (a guess: not decoded)</source>
         <translation>%1 (en gissning: inte avkodad)</translation>
     </message>
@@ -1786,6 +1794,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1 The path is checked only from the start to checked_to: hit, min_clearance and path cover that part, and the result is not certified. Give fewer steps, a larger limit, or fewer bodies in against.</source>
         <translation>%1 Sökvägen kontrolleras endast från början till checked_to: hit, min_clearance och path täcker den delen, och resultatet är inte certifierat.Ge färre steg, en större gräns eller färre kroppar i motsatt riktning.</translation>
+    </message>
+    <message>
+        <source>%1 The program ends with that move at the Safe Height: change the Safe Height or the work zero, or clear the way.</source>
+        <translation>%1 Programmet slutar med den rörelsen på ”Säker höjd”: ändra ”Säker höjd” eller arbetsnollpunkten, eller gör vägen fri.</translation>
     </message>
     <message>
         <source>%1 a curve was left out of its sketch</source>
@@ -3276,6 +3288,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1 har ingen %2: den passar inte %3:s %4</translation>
     </message>
     <message>
+        <source>%1 has no Aircraft Load %2 any more</source>
+        <translation>%1 har inte längre flygplanslasten %2</translation>
+    </message>
+    <message>
         <source>%1 has no Flat Pattern</source>
         <translation>%1 har inget platt mönster</translation>
     </message>
@@ -3448,6 +3464,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1 har ingen riktning i slutet</translation>
     </message>
     <message>
+        <source>%1 has no display position: only construction planes are moved</source>
+        <translation>%1 har ingen visningsposition: endast hjälpplan flyttas</translation>
+    </message>
+    <message>
         <source>%1 has no display size: only construction planes and axes are resized</source>
         <translation>%1 har ingen visningsstorlek: endast hjälpplan och hjälpaxlar ändrar storlek</translation>
     </message>
@@ -3506,6 +3526,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1 has no fastener body</source>
         <translation>%1 har ingen fästkropp</translation>
+    </message>
+    <message>
+        <source>%1 has no field to color its bodies by: a fan study does not solve its bodies&apos; inside</source>
+        <translation>%1 har inget fält att färglägga kropparna efter: en fläktstudie löser inte sina kroppars inre</translation>
     </message>
     <message>
         <source>%1 has no flood or mist coolant; use air blast.</source>
@@ -3646,6 +3670,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1 has no mesh to write to a VTK file: an aircraft study is calculated without one</source>
         <translation>%1 har inget nät att skriva till en VTK-fil: en flygplansstudie beräknas utan nät</translation>
+    </message>
+    <message>
+        <source>%1 has no milestone</source>
+        <translation>%1 har ingen milstolpe</translation>
     </message>
     <message>
         <source>%1 has no min and no max; give values</source>
@@ -3940,6 +3968,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1 har ingen sådan linje</translation>
     </message>
     <message>
+        <source>%1 has no such part: %2</source>
+        <translation>%1 har ingen sådan del: %2</translation>
+    </message>
+    <message>
         <source>%1 has no such point or curve</source>
         <translation>%1 har ingen sådan punkt eller kurva</translation>
     </message>
@@ -4034,6 +4066,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1 has nothing on a layer %2</source>
         <translation>%1 har ingenting på ett lager %2</translation>
+    </message>
+    <message>
+        <source>%1 has nothing to probe: a fan study does not solve its bodies&apos; inside</source>
+        <translation>%1 har inget att mäta: en fläktstudie löser inte sina kroppars inre</translation>
     </message>
     <message>
         <source>%1 has nothing to probe: an aircraft study does not solve its bodies&apos; inside</source>
@@ -4468,6 +4504,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1 är en yta: en punkt ligger på det i sann 3D, inte projicerat</translation>
     </message>
     <message>
+        <source>%1 is a fan study</source>
+        <translation>%1 är en fläktstudie</translation>
+    </message>
+    <message>
+        <source>%1 is a fan study: it is calculated without a mesh</source>
+        <translation>%1 är en fläktstudie: den beräknas utan nät</translation>
+    </message>
+    <message>
         <source>%1 is a fastener: it comes with its connector</source>
         <translation>%1 är ett fästelement: det kommer med sin kontakt</translation>
     </message>
@@ -4828,6 +4872,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1 är redan fristående</translation>
     </message>
     <message>
+        <source>%1 is drawn at one length: only a construction plane has a width and a height</source>
+        <translation>%1 ritas med en enda längd: endast ett hjälpplan har bredd och höjd</translation>
+    </message>
+    <message>
         <source>%1 is drawn in a PNG only: leave it out of an SVG</source>
         <translation>%1 ritas endast i en PNG: lämna den utanför en SVG</translation>
     </message>
@@ -5030,6 +5078,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1 is joined rigidly to %2, which cannot move</source>
         <translation>%1 är fast förbunden med %2, som inte kan röra sig</translation>
+    </message>
+    <message>
+        <source>%1 is larger than %2 MB</source>
+        <translation>%1 är större än %2 MB</translation>
     </message>
     <message>
         <source>%1 is larger than %2 MiB: git hosts may warn about it, and Git LFS suits data that large</source>
@@ -6144,6 +6196,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1 är inte en hörnpunkt, en hjälppunkt eller en skisspunkt</translation>
     </message>
     <message>
+        <source>%1 is not a wind turbine study</source>
+        <translation>%1 är inte en vindturbinstudie</translation>
+    </message>
+    <message>
         <source>%1 is not among the bodies written</source>
         <translation>%1 är inte bland de organ som skrivits</translation>
     </message>
@@ -7140,6 +7196,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1 behåller inga förinställningar MitCad läser från sin mapp</translation>
     </message>
     <message>
+        <source>%1 keeps one work zero between its programs; choose G54 as the setup&apos;s work offset.</source>
+        <translation>%1 behåller en och samma arbetsnollpunkt mellan sina program; välj G54 som uppspänningens nollpunktsförskjutning.</translation>
+    </message>
+    <message>
         <source>%1 keeps points on another plane</source>
         <translation>%1 behåller poäng på ett annat plan</translation>
     </message>
@@ -7312,6 +7372,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1 mm/min är maskinens snabbaste matning: matningen per varv är mindre än bordets.</translation>
     </message>
     <message>
+        <source>%1 mm/min is the machine&apos;s maximum Z feed: the feed per turn is less than the table&apos;s.</source>
+        <translation>%1 mm/min är maskinens högsta Z-matning: matningen per varv är lägre än tabellens.</translation>
+    </message>
+    <message>
+        <source>%1 mm/min is the machine&apos;s maximum Z feed: the plunge feed is held to it.</source>
+        <translation>%1 mm/min är maskinens högsta Z-matning: dykmatningen begränsas till den.</translation>
+    </message>
+    <message>
         <source>%1 mm² %2 mm off at (%3, %4, %5)</source>
         <translation>%1 mm² med avvikelsen %2 mm vid (%3, %4, %5)</translation>
     </message>
@@ -7394,6 +7462,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1 must be a positive factor, got %2</source>
         <translation>%1 måste vara en positiv faktor, fick %2</translation>
+    </message>
+    <message>
+        <source>%1 must be a whole number from %2 to %3</source>
+        <translation>%1 måste vara ett heltal från %2 till %3</translation>
     </message>
     <message>
         <source>%1 must be a whole number of at least 1, got %2</source>
@@ -8172,6 +8244,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1 styva grupper (delar en import placeras, hålls som en): inte mappad; delarna stannar där filen placerar dem</translation>
     </message>
     <message>
+        <source>%1 rotor blades and %2 stator blades are both divisible by %3: several blades pass stator blades at the same moment, which makes the tone louder. Numbers without a common factor are quieter.</source>
+        <translation>%1 rotorblad och %2 statorblad är båda delbara med %3: flera blad passerar statorblad samtidigt, vilket gör tonen starkare. Tal utan gemensam faktor är tystare.</translation>
+    </message>
+    <message>
         <source>%1 rounds a corner beside a bend: rounded through the thickness in the sheet&apos;s flat outline, as Corner Round does</source>
         <translation>%1 rundar ett hörn bredvid en böjning: avrundad genom tjockleken i arkets platta konturer, som Corner Round gör</translation>
     </message>
@@ -8680,6 +8756,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1 hörn, %2 kanter och %3 ytor, %4 byte kvar</translation>
     </message>
     <message>
+        <source>%1 waits %2 to %3 seconds at a time. Change the machine&apos;s Spin-Up Time.</source>
+        <translation>%1 väntar %2 till %3 sekunder åt gången. Ändra maskinens ”Spin-up tid”.</translation>
+    </message>
+    <message>
         <source>%1 was changed elsewhere since you opened it (it is at version %2, you had %3): open it again and repeat the change.</source>
         <translation>%1 har ändrats någon annanstans sedan du öppnade den (den är i version %2, du hade %3): öppna den igen och upprepa ändringen.</translation>
     </message>
@@ -8818,6 +8898,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1 works on %2, which stays in %3</source>
         <translation>%1 fungerar på %2, som stannar i %3</translation>
+    </message>
+    <message>
+        <source>%1 works without a tool changer: choose By hand as the machine&apos;s Tool Changer, and post the operations of each tool as a program of their own.</source>
+        <translation>%1 arbetar utan verktygsväxlare: välj ”För hand” som maskinens ”Verktygsväxlare” och postprocessa varje verktygs operationer som ett eget program.</translation>
     </message>
     <message>
         <source>%1 would also change material added after it (%2 mm3 more)</source>
@@ -8974,6 +9058,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1%2 would fail: %3</source>
         <translation>%1%2 skulle misslyckas: %3</translation>
+    </message>
+    <message>
+        <source>%1%2, if the whole planned time is solved</source>
+        <translation>%1%2, om hela den planerade tiden löses</translation>
     </message>
     <message>
         <source>%1%2: the fit codes cover sizes over 0 up to %3 mm</source>
@@ -9524,6 +9612,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1: %2 kan inte röras: %3</translation>
     </message>
     <message>
+        <source>%1: %2 cannot write the wait at the bottom of the hole. Set the operation&apos;s Dwelling Period to 0 or choose another cycle.</source>
+        <translation>%1: %2 kan inte skriva väntan i hålets botten. Sätt operationens ”Uppehållstid” till 0 eller välj en annan cykel.</translation>
+    </message>
+    <message>
         <source>%1: %2 components, no errors</source>
         <translation>%1: %2 komponenter, inga fel</translation>
     </message>
@@ -9900,6 +9992,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1: %2: kroppen är i ingen del; delarna sätts in utan det</translation>
     </message>
     <message>
+        <source>%1: %2: the fan study has no name</source>
+        <translation>%1: %2: fläktstudien har inget namn</translation>
+    </message>
+    <message>
         <source>%1: %2: the frame %3 is no joint origin %4%5 of the design</source>
         <translation>%1: %2: ramen %3 är inget gemensamt ursprung %4%5 av designen</translation>
     </message>
@@ -9970,6 +10066,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1: %2: the slot frame %3 points out of the %4 side</source>
         <translation>%1: %2: slot ram %3 poäng ut ur den %4 sidan</translation>
+    </message>
+    <message>
+        <source>%1: %2: there is no fan study %3</source>
+        <translation>%1: %2: det finns ingen fläktstudie %3</translation>
     </message>
     <message>
         <source>%1: %2; it keeps the bodies saved with the design</source>
@@ -10350,6 +10450,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1: a point does not exist</source>
         <translation>%1: en punkt finns inte</translation>
+    </message>
+    <message>
+        <source>%1: a point is an end of a curve</source>
+        <translation>%1: en punkt är en ände på en kurva</translation>
     </message>
     <message>
         <source>%1: a point is attached to %2, which was not found</source>
@@ -11292,6 +11396,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1: dess skärning av %2, %3</translation>
     </message>
     <message>
+        <source>%1: its data is no base64: %2</source>
+        <translation>%1: dess data är inte base64: %2</translation>
+    </message>
+    <message>
         <source>%1: its definition: %2</source>
         <translation>%1: dess definition: %2</translation>
     </message>
@@ -11812,6 +11920,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1: endast en design namn slutar med .mitcad</translation>
     </message>
     <message>
+        <source>%1: only a fan study takes a fan&apos;s operating point</source>
+        <translation>%1: endast en fläktstudie tar en fläkts driftpunkt</translation>
+    </message>
+    <message>
         <source>%1: only a plane can be offset, not %2</source>
         <translation>%1: endast ett plan kan förskjutas, inte %2</translation>
     </message>
@@ -11870,6 +11982,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1: p%2 attached to %3: </source>
         <translation>%1: p%2 fäst vid %3: </translation>
+    </message>
+    <message>
+        <source>%1: p%2 is an end of c%3</source>
+        <translation>%1: p%2 är en ände på c%3</translation>
     </message>
     <message>
         <source>%1: p%2 is attached to %3, which was not found</source>
@@ -12154,6 +12270,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1: the explode view&apos;s name is empty</source>
         <translation>%1: explodera vyns namn är tomt</translation>
+    </message>
+    <message>
+        <source>%1: the extension cannot be negative, got %2</source>
+        <translation>%1: förlängningen kan inte vara negativ, fick %2</translation>
     </message>
     <message>
         <source>%1: the eye must differ from the target, and up must not be zero</source>
@@ -13066,6 +13186,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1 är ett heltal.</translation>
     </message>
     <message>
+        <source>%1 is a wind turbine study</source>
+        <translation>%1 är en vindturbinstudie</translation>
+    </message>
+    <message>
+        <source>%1 is a wind turbine study: it is calculated without a mesh</source>
+        <translation>%1 är en vindturbinstudie: den beräknas utan nät</translation>
+    </message>
+    <message>
         <source>%1 is an external reference: edit it with Edit Reference, which saves it back into its drawing file.</source>
         <translation>%1 är en extern referens: redigera den med Redigera referens, som sparar den tillbaka i sin ritningsfil.</translation>
     </message>
@@ -13126,6 +13254,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1 är ingen metrisk ISO-gänga</translation>
     </message>
     <message>
+        <source>%1 is no PNG or JPEG picture</source>
+        <translation>%1 är ingen PNG- eller JPEG-bild</translation>
+    </message>
+    <message>
         <source>%1 is no attribute a triangle can be painted with</source>
         <translation>%1 är inget attribut som en triangel kan målas med</translation>
     </message>
@@ -13180,6 +13312,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1 is not a face: an On Face relation&apos;s new source is a face (Replace Reference keeps the kind)</source>
         <translation>%1 är inte en yta: den nya källan för en På yta-relation är en yta (Ersätt referens behåller sorten)</translation>
+    </message>
+    <message>
+        <source>%1 is not a fan study</source>
+        <translation>%1 är inte en fläktstudie</translation>
     </message>
     <message>
         <source>%1 is not a joint whose frames can be shown</source>
@@ -13344,6 +13480,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1 must be a finite number</source>
         <translation>%1 måste vara ett ändligt tal</translation>
+    </message>
+    <message>
+        <source>%1 must be above 0</source>
+        <translation>%1 måste vara över 0</translation>
     </message>
     <message>
         <source>%1 must be above 0.</source>
@@ -13572,6 +13712,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1 takes tools 1 to 100 in its spindle; give %2 a number from 1 to 100.</source>
         <translation>%1 tar verktyg 1 till 100 i spindeln; ge %2 ett nummer från 1 till 100.</translation>
+    </message>
+    <message>
+        <source>%1 takes tools 1 to 200 (its tool library); give %2 a number from 1 to 200.</source>
+        <translation>%1 tar verktyg 1 till 200 (sitt verktygsbibliotek); ge %2 ett nummer från 1 till 200.</translation>
     </message>
     <message>
         <source>%1 teeth close round the face, %2 mm apart across the grooves</source>
@@ -13804,6 +13948,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1: a model space viewport is a base view at its window&apos;s scale</source>
         <translation>%1: ett vyfönster i modellrymden är en basvy i fönstrets skala</translation>
+    </message>
+    <message>
+        <source>%1: a move goes up or down faster than the machine&apos;s maximum Z feed.</source>
+        <translation>%1: en rörelse går upp eller ned snabbare än maskinens högsta Z-matning.</translation>
     </message>
     <message>
         <source>%1: a margin of %2 mm in a frame of %3 × %4 mm</source>
@@ -14100,8 +14248,16 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1 har inga lastfall, snitt eller isoytor: en propellerstudie löser inte sina kroppars inre</translation>
     </message>
     <message>
+        <source>%1 has no load cases, sections or iso-surfaces: a wind turbine study does not solve its bodies&apos; inside</source>
+        <translation>%1 har inga lastfall, snitt eller isoytor: en vindturbinstudie löser inte sina kroppars inre</translation>
+    </message>
+    <message>
         <source>%1 has no mesh of its own: show its static study&apos;s</source>
         <translation>%1 har inget eget nät: visa dess statiska studies</translation>
+    </message>
+    <message>
+        <source>%1 has no mesh to write to a VTK file: a fan study is calculated without one</source>
+        <translation>%1 har inget nät att skriva till en VTK-fil: en fläktstudie beräknas utan nät</translation>
     </message>
     <message>
         <source>%1 has no mesh to write to a VTK file: a propeller study is calculated without one</source>
@@ -14110,6 +14266,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1 has no mesh to write to a VTK file: a pump study is calculated without one</source>
         <translation>%1 har inget nät att skriva till en VTK-fil: en pumpstudie beräknas utan nät</translation>
+    </message>
+    <message>
+        <source>%1 has no mesh to write to a VTK file: a wind turbine study is calculated without one</source>
+        <translation>%1 har inget nät att skriva till en VTK-fil: en vindturbinstudie beräknas utan nät</translation>
     </message>
     <message>
         <source>%1 has no mount frame %2</source>
@@ -14166,6 +14326,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1 has nothing to probe: a pump study does not solve its bodies&apos; inside</source>
         <translation>%1 har inget att mäta: en pumpstudie löser inte sina kroppars inre</translation>
+    </message>
+    <message>
+        <source>%1 has nothing to probe: a wind turbine study does not solve its bodies&apos; inside</source>
+        <translation>%1 har inget att mäta: en vindturbinstudie löser inte sina kroppars inre</translation>
     </message>
     <message>
         <source>%1 has nothing to solve</source>
@@ -14384,12 +14548,20 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1 mm från axeln %2</translation>
     </message>
     <message>
+        <source>%1 mm from the axis no flow can be found</source>
+        <translation>%1 mm från axeln går det inte att hitta någon strömning</translation>
+    </message>
+    <message>
         <source>%1 mm from the axis the air is too fast for the blade&apos;s pitch, no flow can be found</source>
         <translation>%1 mm från axeln är luften för snabb för bladets stigning, ingen strömning kan hittas</translation>
     </message>
     <message>
         <source>%1 mm from the middle</source>
         <translation>%1 mm från mitten</translation>
+    </message>
+    <message>
+        <source>%1 mm from the shaft they are %2 mm apart, middle to middle</source>
+        <translation>%1 mm från axeln är avståndet mellan dem %2 mm, från mitt till mitt</translation>
     </message>
     <message>
         <source>%1 more defects</source>
@@ -15040,8 +15212,24 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1: kontakten %2 behöver ytor på båda sidor</translation>
     </message>
     <message>
+        <source>%1: contact %2 takes faces or a body that touches itself, not both</source>
+        <translation>%1: kontakten %2 tar ytor eller en kropp som rör vid sig själv, inte båda</translation>
+    </message>
+    <message>
+        <source>%1: contact %2: a body is not one of the study&apos;s bodies</source>
+        <translation>%1: kontakt %2: en kropp är inte en av studiens kroppar</translation>
+    </message>
+    <message>
+        <source>%1: contact %2: a body that touches itself cannot be bonded; make the contact separating, frictionless or a friction contact</source>
+        <translation>%1: kontakt %2: en kropp som rör vid sig själv kan inte vara sammanfogad; gör kontakten separerande, friktionsfri eller till en friktionskontakt</translation>
+    </message>
+    <message>
         <source>%1: contact %2: a friction contact needs its coefficient of friction</source>
         <translation>%1: kontakten %2: en friktionskontakt behöver sin friktionskoefficient</translation>
+    </message>
+    <message>
+        <source>%1: contact %2: body %3 is not one of the study&apos;s bodies</source>
+        <translation>%1: kontakt %2: kroppen %3 är inte en av studiens kroppar</translation>
     </message>
     <message>
         <source>%1: contact %2: its coefficient of friction must not be negative</source>
@@ -15114,6 +15302,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1: it needs two pieces or more and a spline</source>
         <translation>%1: den behöver två delar eller fler och en spline</translation>
+    </message>
+    <message>
+        <source>%1: it shows its page, no text of its own</source>
+        <translation>%1: visar sin sida, ingen egen text</translation>
     </message>
     <message>
         <source>%1: its area is not in the design</source>
@@ -15250,6 +15442,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1: load %2: rotation and a propeller&apos;s load act on solid bodies only; make no beam or shell in this study</source>
         <translation>%1: lasten %2: rotation och en propellers last verkar endast på solida kroppar; gör ingen balk och inget skal i den här studien</translation>
+    </message>
+    <message>
+        <source>%1: load %2: there is no aircraft study %3</source>
+        <translation>%1: lasten %2: det finns ingen flygplansstudie %3</translation>
     </message>
     <message>
         <source>%1: load %2: there is no propeller study %3</source>
@@ -15582,6 +15778,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1: the frequency range&apos;s lowest frequency must be below its highest</source>
         <translation>%1: frekvensområdets lägsta frekvens måste vara under dess högsta</translation>
+    </message>
+    <message>
+        <source>%1: the gap must be greater than 0</source>
+        <translation>%1: spalten måste vara större än 0</translation>
     </message>
     <message>
         <source>%1: the index of %2 written, %3 KB</source>
@@ -16068,6 +16268,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1: studsen där en annan vägg möter den vid %2 mm är i öppningens inramning: utelämnad</translation>
     </message>
     <message>
+        <source>%1: the study has no body of %2&apos;s wings, tailplanes or fins</source>
+        <translation>%1: studien har ingen kropp från vingarna, stabilisatorerna eller fenorna i %2</translation>
+    </message>
+    <message>
         <source>%1: the study has none of %2&apos;s bodies</source>
         <translation>%1: studien har ingen av kropparna i %2</translation>
     </message>
@@ -16288,6 +16492,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1: väggvarven att prova måste gå från färre till fler</translation>
     </message>
     <message>
+        <source>%1: the wind speed must be from 0 to %2 m/s</source>
+        <translation>%1: vindhastigheten måste vara från 0 till %2 m/s</translation>
+    </message>
+    <message>
         <source>%1: the yield strength of a plastic body must be positive</source>
         <translation>%1: sträckgränsen för en plastisk kropp måste vara positiv</translation>
     </message>
@@ -16304,6 +16512,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1: Ø%2-borret är över kärnhålet Ø%3 för dess %4-hål: gängan skulle bli grund.</translation>
     </message>
     <message>
+        <source>%1: there is no aircraft study %2</source>
+        <translation>%1: det finns ingen flygplansstudie %2</translation>
+    </message>
+    <message>
         <source>%1: there is no body</source>
         <translation>%1: det finns ingen kropp</translation>
     </message>
@@ -16318,6 +16530,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1: there is no embedded image to keep</source>
         <translation>%1: det finns ingen inbäddad bild att behålla</translation>
+    </message>
+    <message>
+        <source>%1: there is no fan study %2</source>
+        <translation>%1: det finns ingen fläktstudie %2</translation>
     </message>
     <message>
         <source>%1: there is no load case %2</source>
@@ -16456,6 +16672,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>%1: vad denna import läser kom in, funktioner som den inte kan läsa är platshållare med orsaken, och det den inte vet utelämnas.Funktioner kan byggas annorlunda från nyare SolidCraft, vilket kan ge ett känt alternativ en ny betydelse.</translation>
     </message>
     <message>
+        <source>%1: which face it uses on %2 could not be told for certain, as the component was not built with it before this change; it stays, marked as broken, until you edit it and pick the geometry again</source>
+        <translation>%1: det gick inte att säkert avgöra vilken yta på %2 den använder, eftersom komponenten inte var byggd med den före ändringen; den finns kvar, markerad som trasig, tills du redigerar den och väljer geometrin igen</translation>
+    </message>
+    <message>
         <source>%1: width scale %2 percent</source>
         <translation>%1: breddskala %2 procent</translation>
     </message>
@@ -16470,6 +16690,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>%1: “%2” is not a length</source>
         <translation>%1: “%2” är inte en längd</translation>
+    </message>
+    <message>
+        <source>%1: “%2” is not a number in %3</source>
+        <translation>%1: ”%2” är inte ett tal i %3</translation>
     </message>
     <message>
         <source>%1: “%2” of %3 is no color</source>
@@ -16688,6 +16912,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>(Byt till verktyg %1: %2, sätt sedan dess Z noll)</translation>
     </message>
     <message>
+        <source>(No tool length offset: set the Z zero with this tool before the program.)</source>
+        <translation>(Ingen verktygslängdskorrigering: ställ in Z-nollpunkten med det här verktyget före programmet.)</translation>
+    </message>
+    <message>
         <source>(Probe the work zero)</source>
         <translation>(Probe arbetet noll)</translation>
     </message>
@@ -16726,6 +16954,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>(unreadable request)</source>
         <translation>(oläslig begäran)</translation>
+    </message>
+    <message>
+        <source>*(To check)*</source>
+        <translation>*(Att kontrollera)*</translation>
     </message>
     <message>
         <source>, %1 as transformed body copies</source>
@@ -16946,6 +17178,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>1 branch updated</source>
         <translation>1 gren uppdaterad</translation>
+    </message>
+    <message>
+        <source>1 closed line of the trace has no ends to fade: it is cut at its full depth.</source>
+        <translation>1 sluten linje i linjefräsningen har inga ändar att tona: den skärs på fullt djup.</translation>
     </message>
     <message>
         <source>1 constraint deleted.</source>
@@ -17392,8 +17628,32 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>En Rund böjavlastning behöver en bredd och ett djup över 0. Ange en storlek, eller välj Reva för en avlastning som inte tar bort något material.</translation>
     </message>
     <message>
+        <source>A Smooth fade must be at least as long as the line is deep: one is %1 mm long, the line %2 mm deep. Make the fade longer, cut less deep or set Fade Shape to Linear.</source>
+        <translation>En jämn övergång måste vara minst lika lång som linjen är djup: en är %1 mm lång, linjen %2 mm djup. Gör övergången längre, skär grundare eller sätt ”Övergångens form” till ”Linjär”.</translation>
+    </message>
+    <message>
         <source>A T-slot table has 1 to 100 slots.</source>
         <translation>Ett T-spårsbord har 1 till 100 spår.</translation>
+    </message>
+    <message>
+        <source>A Texture fills areas or runs along curves: a point is neither.</source>
+        <translation>En Textur fyller områden eller löper längs kurvor: en punkt är ingetdera.</translation>
+    </message>
+    <message>
+        <source>A Texture has no Bottom or Stock to Leave: its Cut Depths set how deep it goes.</source>
+        <translation>En Textur har varken ”Botten” eller ”Arbetsmån”: dess skärdjup bestämmer hur djupt den går.</translation>
+    </message>
+    <message>
+        <source>A Texture is cut on a mill.</source>
+        <translation>En Textur skärs i en fräsmaskin.</translation>
+    </message>
+    <message>
+        <source>A Texture needs a ball end mill, an engraving cutter or a chamfer mill (a V-bit).</source>
+        <translation>En Textur kräver en kulformig ändfräs, en gravyrfräs eller en fasfräs (en V-fräs).</translation>
+    </message>
+    <message>
+        <source>A Texture needs a ball end mill, an engraving cutter or a chamfer mill: a countersink does not cut along a line.</source>
+        <translation>En Textur kräver en kulformig ändfräs, en gravyrfräs eller en fasfräs: en försänkare skär inte längs en linje.</translation>
     </message>
     <message>
         <source>A Trim Walls to Bend corner is for a flange with one bend on each edge; choose another shape for that corner.</source>
@@ -17514,6 +17774,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>A body of the operation cannot be meshed.</source>
         <translation>En kropp av operationen kan inte nätas.</translation>
+    </message>
+    <message>
+        <source>A body of the setup cannot be measured against the round bar.</source>
+        <translation>En av uppspänningens kroppar kan inte mätas mot rundstången.</translation>
     </message>
     <message>
         <source>A body of the setup cannot be meshed for its spun target.</source>
@@ -18404,6 +18668,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>En svarvs axlar är dess egna: orienteringen, en Y-plockning och vändningarna är en kvarns; Reverse Z vänder en svarvdel runt.</translation>
     </message>
     <message>
+        <source>A lathe&apos;s stock is a bar already: choose Around the bodies and give its Bar Diameter and Bar Length, or a stock body, not a mill&apos;s Round bar.</source>
+        <translation>En svarvs ämne är redan en stång: välj ”Runt kropparna” och ange ”Stångdiameter” och ”Stånglängd”, eller välj en ämneskropp, inte fräsmaskinens ”Rundstång”.</translation>
+    </message>
+    <message>
         <source>A lathe&apos;s stock is a bar: give its diameter and length, or a stock body, not a fixed-size box.</source>
         <translation>En svarvs ämne är en stång: ange dess diameter och längd, eller en ämneskropp, inte en låda med fast storlek.</translation>
     </message>
@@ -18570,6 +18838,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>A line of the post&apos;s %1 is longer than %2 characters.</source>
         <translation>En rad av inläggets %1 är längre än %2 tecken.</translation>
+    </message>
+    <message>
+        <source>A line of the post&apos;s %1 moves the tool (X, Y, Z, G28, G30 or G53). MitCad does not know where it would leave the tool: these lines may not move it.</source>
+        <translation>En rad i postprocessorns %1 flyttar verktyget (X, Y, Z, G28, G30 eller G53). MitCad vet inte var den skulle lämna verktyget: de här raderna får inte flytta det.</translation>
     </message>
     <message>
         <source>A line of the post&apos;s %1 names a value in braces that this part does not have.</source>
@@ -18950,6 +19222,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>A point: the first and last points have no corner to round or cut off.</source>
         <translation>En punkt: den första och sista punkten har inget hörn att runda av eller skära av.</translation>
+    </message>
+    <message>
+        <source>A pointed V-bit leaves ridges on the flat floor, which the %1 has no room for: set a larger %2, or use a V-bit with a flat tip.</source>
+        <translation>En spetsig V-fräs lämnar åsar på den plana botten, som inte får plats: %1. Ange ett större värde: %2, eller använd en V-fräs med plan spets.</translation>
     </message>
     <message>
         <source>A points profile needs two points at least.</source>
@@ -19496,6 +19772,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>En svagt ömsesidig hårdvarulicens: ändringar i den delas under samma licens.</translation>
     </message>
     <message>
+        <source>A wheel without a spiral housing was compared with no measured fan.</source>
+        <translation>Ett hjul utan spiralhus har inte jämförts med någon uppmätt fläkt.</translation>
+    </message>
+    <message>
         <source>A width cannot be negative.</source>
         <translation>En bredd kan inte vara negativ.</translation>
     </message>
@@ -19568,6 +19848,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Ovanför en entitet</translation>
     </message>
     <message>
+        <source>Above the stock top</source>
+        <translation>Ovanför ämnets ovansida</translation>
+    </message>
+    <message>
         <source>Absolute value</source>
         <translation>Absolut värde</translation>
     </message>
@@ -19586,6 +19870,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Activate the design&apos;s root to insert a fixture: the active component is not placed once.</source>
         <translation>Aktivera konstruktionens rot för att infoga en fixtur: den aktiva komponenten placeras inte en gång.</translation>
+    </message>
+    <message>
+        <source>Acts on</source>
+        <translation>Verkar på</translation>
     </message>
     <message>
         <source>Ada Example</source>
@@ -19900,6 +20188,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Lägg till eller ta bort skalor</translation>
     </message>
     <message>
+        <source>Add page %1 to %2</source>
+        <translation>Lägg till sidan %1 i %2</translation>
+    </message>
+    <message>
         <source>Add component %1 to %2</source>
         <translation>Lägg till komponent %1 till %2</translation>
     </message>
@@ -19974,6 +20266,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Air at %1 °C, %2 m above the sea</source>
         <translation>Luft vid %1 °C, %2 m över havet</translation>
+    </message>
+    <message>
+        <source>Air at free delivery</source>
+        <translation>Luft vid fritt utblås</translation>
+    </message>
+    <message>
+        <source>Air at the best efficiency</source>
+        <translation>Luft vid bästa verkningsgrad</translation>
     </message>
     <message>
         <source>Air blast, no coolant: the cutting speed is 0.8 of flood&apos;s in steel.</source>
@@ -20052,6 +20352,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Längs axel, runt och rotation flytta endast profiler som är lindade på en cylindrisk eller konisk yta</translation>
     </message>
     <message>
+        <source>Along a picked curve the tool or its holder would run into a part of a body or a fixture that stands higher: move the curve, or use a longer or thinner tool.</source>
+        <translation>Längs en vald kurva skulle verktyget eller dess hållare köra in i en del av en kropp eller en fixtur som står högre: flytta kurvan eller använd ett längre eller smalare verktyg.</translation>
+    </message>
+    <message>
         <source>Already the current release:</source>
         <translation>Redan den aktuella versionen:</translation>
     </message>
@@ -20062,6 +20366,22 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Always show corners</source>
         <translation>Visa alltid hörn</translation>
+    </message>
+    <message>
+        <source>An Inlay has no Bottom or Stock to Leave: its Pocket Depth and gaps set how deep it goes.</source>
+        <translation>En Inläggning har varken ”Botten” eller ”Arbetsmån”: dess ”Djup på ficka” och spalter bestämmer hur djupt den går.</translation>
+    </message>
+    <message>
+        <source>An Inlay is cut on a mill.</source>
+        <translation>En Inläggning skärs i en fräsmaskin.</translation>
+    </message>
+    <message>
+        <source>An Inlay with sloping walls has no Stepover: its Flat Stepover spaces the V-bit&apos;s passes.</source>
+        <translation>En Inläggning med sluttande väggar har inget ”Sidosteg”: ”Sidosteg för plan botten” bestämmer avståndet mellan V-fräsens pass.</translation>
+    </message>
+    <message>
+        <source>An Inlay with sloping walls needs an engraving cutter or a chamfer mill (a V-bit).</source>
+        <translation>En Inläggning med sluttande väggar kräver en gravyrfräs eller en fasfräs (en V-fräs).</translation>
     </message>
     <message>
         <source>An angle needs end points apart from its vertex.</source>
@@ -20296,6 +20616,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Ett stegvis drag börjar där positionen inte är känd.</translation>
     </message>
     <message>
+        <source>An inlay piece is cut from solid material: set its Maximum Stepdown.</source>
+        <translation>En inläggningsbit skärs ur solitt material: ange ”Maximalt stegdjup”.</translation>
+    </message>
+    <message>
         <source>An input of edges needs at least one edge.</source>
         <translation>En inmatning av kanter behöver minst en kant.</translation>
     </message>
@@ -20380,12 +20704,20 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>En öppen kedja av operationen omsluter inget område mellan dess ändar: plocka väggarna runt den öppna fickan.</translation>
     </message>
     <message>
+        <source>An open chain of the picked curves is left out, as rows fill closed areas only: close it with Join Open Ends in its sketch, or choose Picked Curves to cut along it.</source>
+        <translation>En öppen kedja av de valda kurvorna utelämnas, eftersom rader bara fyller slutna områden: slut den med ”Förena öppna ändar” i dess skiss, eller välj ”Valda kurvor” för att skära längs den.</translation>
+    </message>
+    <message>
         <source>An operation has 0 to 100 finishing stepdowns.</source>
         <translation>En operation har 0 till 100 avslutande steg.</translation>
     </message>
     <message>
         <source>An operation has 1 to 100 finishing passes.</source>
         <translation>En operation har 1 till 100 efterbearbetningspass.</translation>
+    </message>
+    <message>
+        <source>An operation needs its kind: Facing, Contour, Trace, Pocket, Adaptive Clearing, Rest Machining, Drill, Helical Bore, Thread Milling, Deburr, Texture, 3D Roughing, Raster Finishing, Waterline Finishing, Horizontal Finishing, Round Finishing, or on a lathe Turn Facing, Turn Roughing, Turn Finishing, Grooving, Parting Off or Threading.</source>
+        <translation>En operation måste ha en typ: Planfräsning, Kontur, Linjefräsning, Ficka, Adaptiv urfräsning, Restbearbetning, Borra, Helixfräsning, Gängfräsning, Gradning, Textur, 3D-grovbearbetning, Rasterfinbearbetning, Vattenlinjefinbearbetning, Horisontell finbearbetning, Rundfinbearbetning eller i en svarv Plansvarvning, Grovsvarvning, Finsvarvning, Spårstickning, Avstickning eller Gängsvarvning.</translation>
     </message>
     <message>
         <source>An operation needs its tool&apos;s number.</source>
@@ -20664,8 +20996,24 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Pilspetsens punkt</translation>
     </message>
     <message>
+        <source>As posted</source>
+        <translation>Som postprocessat</translation>
+    </message>
+    <message>
         <source>As printed</source>
         <translation>Som utskriven</translation>
+    </message>
+    <message>
+        <source>As reviewed</source>
+        <translation>Som granskat</translation>
+    </message>
+    <message>
+        <source>As set, the blades turn with their rear edge ahead. Their real drag is higher than calculated, and the shaft power lower.</source>
+        <translation>Som det är inställt roterar bladen med bakkanten först. Deras verkliga motstånd är högre än beräknat och axeleffekten lägre.</translation>
+    </message>
+    <message>
+        <source>As set, the blades turn with their rear edge ahead. Their real drag is higher than calculated, and the shaft power with it.</source>
+        <translation>Som det är inställt roterar bladen med bakkanten först. Deras verkliga motstånd är högre än beräknat, och därmed även axeleffekten.</translation>
     </message>
     <message>
         <source>Ask Before a Hybrid Assembly</source>
@@ -20766,6 +21114,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Attach External Reference</source>
         <translation>Bifoga extern referens</translation>
+    </message>
+    <message>
+        <source>Attach File</source>
+        <translation>Bifoga fil</translation>
     </message>
     <message>
         <source>Attach Image</source>
@@ -21112,6 +21464,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Bäddtemperatur</translation>
     </message>
     <message>
+        <source>Below %1 m³/h the air separates from the blades (stall): the pressure is less sure there, and a real fan can run unsteadily.</source>
+        <translation>Under %1 m³/h avlöses luften från bladen (överstegring): trycket är mindre säkert där, och en verklig fläkt kan gå ojämnt.</translation>
+    </message>
+    <message>
         <source>Below a Reynolds number of 60,000 the drag and the stall are uncertain.</source>
         <translation>Under ett Reynolds tal på 60 000 är motståndet och överstegringen osäkra.</translation>
     </message>
@@ -21192,6 +21548,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Bladen börjar</translation>
     </message>
     <message>
+        <source>Blades curved forward, wheels without a spiral housing, rings at the blade tips and stators behind the rotor were compared with no measurement: none was found with all its dimensions.</source>
+        <translation>Framåtböjda blad, hjul utan spiralhus, ringar vid bladspetsarna och statorer bakom rotorn har inte jämförts med någon mätning: ingen hittades med alla mått angivna.</translation>
+    </message>
+    <message>
         <source>Blend Curve in %1</source>
         <translation>Blandningskurva i %1</translation>
     </message>
@@ -21210,6 +21570,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Blocks holding themselves</source>
         <translation>Block som innehåller sig själva</translation>
+    </message>
+    <message>
+        <source>Blowers were compared with two measured wheels whose blades are curved backward. On one the pressure came out between 12 % too low and 10 % too high up to a little past the best flow and up to 38 % too high toward free delivery, and the efficiency up to 15 points too high. On the other the pressure came out 16 to 36 % too low at half to four fifths of the flow without pressure, and 38 % too low near a closed outlet.</source>
+        <translation>Radialfläktar jämfördes med två uppmätta hjul med bakåtböjda blad. För det ena blev trycket mellan 12 % för lågt och 10 % för högt upp till strax över det bästa flödet och upp till 38 % för högt mot fritt utblås, och verkningsgraden upp till 15 procentenheter för hög. För det andra blev trycket 16 till 36 % för lågt vid hälften till fyra femtedelar av flödet utan tryck och 38 % för lågt nära stängt utlopp.</translation>
     </message>
     <message>
         <source>Board Options of %1</source>
@@ -21260,8 +21624,16 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Boost-knapp</translation>
     </message>
     <message>
+        <source>Border Width</source>
+        <translation>Kantbredd</translation>
+    </message>
+    <message>
         <source>Both edges of the blades are alike: check which way the propeller turns.</source>
         <translation>Bladens båda kanter är lika: kontrollera åt vilket håll propellern roterar.</translation>
+    </message>
+    <message>
+        <source>Both edges of the blades are alike: check which way the wind turbine turns.</source>
+        <translation>Bladens båda kanter är lika: kontrollera åt vilket håll vindturbinen roterar.</translation>
     </message>
     <message>
         <source>Both sides of the fold line are also joined elsewhere, so the fold cannot turn one side and keep the other.</source>
@@ -21270,6 +21642,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Bottom Center</source>
         <translation>Nedre mitten</translation>
+    </message>
+    <message>
+        <source>Bottom Gap</source>
+        <translation>Spalt i botten</translation>
     </message>
     <message>
         <source>Bottom Groove</source>
@@ -21732,6 +22108,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Central modellbana</translation>
     </message>
     <message>
+        <source>Centroid CNC12 (Acorn)</source>
+        <translation>Centroid CNC12 (Acorn)</translation>
+    </message>
+    <message>
         <source>Chamber temperature</source>
         <translation>Kammartemperatur</translation>
     </message>
@@ -21872,6 +22252,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Byt till verktyg %1: %2</translation>
     </message>
     <message>
+        <source>Changed by hand</source>
+        <translation>Byts för hand</translation>
+    </message>
+    <message>
+        <source>Changed by the machine</source>
+        <translation>Byts av maskinen</translation>
+    </message>
+    <message>
         <source>Changed in the folder, not recorded as versions: %1</source>
         <translation>Ändrade i mappen, inte registrerade som versioner: %1</translation>
     </message>
@@ -21910,6 +22298,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Check a layer to insert: each checked layer becomes a sketch.</source>
         <translation>Markera ett lager att infoga: varje markerat lager blir en skiss.</translation>
+    </message>
+    <message>
+        <source>Check passed</source>
+        <translation>Kontrollen godkänd</translation>
     </message>
     <message>
         <source>Check that the feature still uses the intended area; select its profiles again, or use auto_fix to keep the regions found.</source>
@@ -22584,10 +22976,6 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Kommandosökningens bredd</translation>
     </message>
     <message>
-        <source>Comment pins</source>
-        <translation>Kommentarsnålar</translation>
-    </message>
-    <message>
         <source>Community library version %1
 </source>
         <translation>Version %1 av gemenskapsbiblioteket
@@ -22858,6 +23246,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Kall platta temperatur</translation>
     </message>
     <message>
+        <source>Coolant for the material</source>
+        <translation>Kylvätska för materialet</translation>
+    </message>
+    <message>
         <source>Cooling before the prime tower</source>
         <translation>Kylning före primetornet</translation>
     </message>
@@ -23040,6 +23432,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Countersink diameter</source>
         <translation>Försänkning diameter</translation>
+    </message>
+    <message>
+        <source>Courier New</source>
+        <translation>Courier New</translation>
     </message>
     <message>
         <source>Cracks after about %1 cycles, before the %2 asked for</source>
@@ -23462,12 +23858,20 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Ta bort ytor</translation>
     </message>
     <message>
+        <source>Delete File</source>
+        <translation>Ta bort fil</translation>
+    </message>
+    <message>
         <source>Delete Flat Pattern</source>
         <translation>Radera platt mönster</translation>
     </message>
     <message>
         <source>Delete Flex Type %1</source>
         <translation>Ta bort Flex typ %1</translation>
+    </message>
+    <message>
+        <source>Delete Folder</source>
+        <translation>Ta bort mapp</translation>
     </message>
     <message>
         <source>Delete Light %1</source>
@@ -23482,12 +23886,20 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Ta bort modellrymdsvy %1 av %2</translation>
     </message>
     <message>
+        <source>Delete Named Place</source>
+        <translation>Ta bort namngiven plats</translation>
+    </message>
+    <message>
         <source>Delete Named View %1</source>
         <translation>Ta bort namngiven vy %1</translation>
     </message>
     <message>
         <source>Delete Nest</source>
         <translation>Ta bort näste</translation>
+    </message>
+    <message>
+        <source>Delete Page</source>
+        <translation>Ta bort sida</translation>
     </message>
     <message>
         <source>Delete Parameter %1</source>
@@ -23954,6 +24366,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>ELLIPS sedd underifrån</translation>
     </message>
     <message>
+        <source>Each operation</source>
+        <translation>Varje operation</translation>
+    </message>
+    <message>
         <source>Each strain and stress of the stress–strain curve must be a number</source>
         <translation>Varje töjning och spänning i spännings-töjningskurvan måste vara ett tal</translation>
     </message>
@@ -24090,8 +24506,16 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Redigera modellrymdsvy %1 av %2</translation>
     </message>
     <message>
+        <source>Edit Named Place</source>
+        <translation>Redigera namngiven plats</translation>
+    </message>
+    <message>
         <source>Edit Offset in %1</source>
         <translation>Redigera Offset i %1</translation>
+    </message>
+    <message>
+        <source>Edit Page</source>
+        <translation>Redigera sida</translation>
     </message>
     <message>
         <source>Edit Parameter Group %1</source>
@@ -24296,6 +24720,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Edit what view %1 of %2 hides</source>
         <translation>Redigera vad vy %1 i %2 döljer</translation>
+    </message>
+    <message>
+        <source>Efficiency there</source>
+        <translation>Verkningsgrad där</translation>
     </message>
     <message>
         <source>Element size</source>
@@ -24752,6 +25180,30 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Facing behöver ett svarvverktyg.</translation>
     </message>
     <message>
+        <source>Fade In</source>
+        <translation>Tona in</translation>
+    </message>
+    <message>
+        <source>Fade In is cut %1 and Fade Out %2 long, and they meet at the full depth</source>
+        <translation>”Tona in” skärs %1 lång och ”Tona ut” %2 lång, och de möts på fullt djup</translation>
+    </message>
+    <message>
+        <source>Fade In is cut %1 long</source>
+        <translation>”Tona in” skärs %1 lång</translation>
+    </message>
+    <message>
+        <source>Fade Out</source>
+        <translation>Tona ut</translation>
+    </message>
+    <message>
+        <source>Fade Out is cut %1 long</source>
+        <translation>”Tona ut” skärs %1 lång</translation>
+    </message>
+    <message>
+        <source>Fade Shape</source>
+        <translation>Övergångens form</translation>
+    </message>
+    <message>
         <source>Fade bodies</source>
         <translation>Tona ned kroppar</translation>
     </message>
@@ -24770,6 +25222,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Fan start ahead time</source>
         <translation>Fläktstart i förväg</translation>
+    </message>
+    <message>
+        <source>Fan type</source>
+        <translation>Fläkttyp</translation>
     </message>
     <message>
         <source>Far Side</source>
@@ -25104,6 +25560,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>First object (radius %1)</source>
         <translation>Första objektet (radie %1)</translation>
+    </message>
+    <message>
+        <source>First operation</source>
+        <translation>Första operationen</translation>
     </message>
     <message>
         <source>First point</source>
@@ -25692,6 +26152,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>GUID-antal %1 vid %2</translation>
     </message>
     <message>
+        <source>Gap at the inlet</source>
+        <translation>Spalt vid inloppet</translation>
+    </message>
+    <message>
         <source>Gap fill speed</source>
         <translation>Gap fyllningshastighet</translation>
     </message>
@@ -25996,6 +26460,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Global monoton linje</translation>
     </message>
     <message>
+        <source>Global opacity</source>
+        <translation>Global opacitet</translation>
+    </message>
+    <message>
         <source>Glue Flap</source>
         <translation>Limflik</translation>
     </message>
@@ -26128,8 +26596,16 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Höjd över havet</translation>
     </message>
     <message>
+        <source>Height name</source>
+        <translation>Höjdens namn</translation>
+    </message>
+    <message>
         <source>Height, 0 for each text&apos;s own</source>
         <translation>Höjd, 0 för varje texts egen</translation>
+    </message>
+    <message>
+        <source>Heights to measure</source>
+        <translation>Höjder att mäta</translation>
     </message>
     <message>
         <source>Hex bolt</source>
@@ -26178,6 +26654,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Hide Model Space View Frame</source>
         <translation>Dölj modellrymdsvyns ram</translation>
+    </message>
+    <message>
+        <source>Hide Named Place</source>
+        <translation>Dölj namngiven plats</translation>
     </message>
     <message>
         <source>Hide Origin</source>
@@ -26262,6 +26742,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Highest lift-to-drag ratio</source>
         <translation>Högsta glidtal</translation>
+    </message>
+    <message>
+        <source>Highest pressure</source>
+        <translation>Högsta tryck</translation>
     </message>
     <message>
         <source>Highest recommended nozzle temperature</source>
@@ -26622,6 +27106,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Import Materials</source>
         <translation>Importera material</translation>
+    </message>
+    <message>
+        <source>Import Notebook</source>
+        <translation>Importera anteckningsbok</translation>
     </message>
     <message>
         <source>Import Parameters</source>
@@ -27638,6 +28126,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
 </translation>
     </message>
     <message>
+        <source>Left out: a tower and what else stands beside the rotor, gusts, wind from the side, other turbines nearby, ducts, vertical axes, the control of the blades&apos; angle, noise, and water.</source>
+        <translation>Inte medräknat: ett torn och annat som står intill rotorn, byar, sidvind, andra turbiner i närheten, kanaler, vertikala axlar, styrning av bladvinkeln, buller och vatten.</translation>
+    </message>
+    <message>
         <source>Left out: ducts, propellers behind each other, wind from the side, descent into the propeller&apos;s own wake, noise, and water.</source>
         <translation>Utelämnat: kanaler, propellrar bakom varandra, vind från sidan, nedstigning i propellerns egen vak, buller och vatten.</translation>
     </message>
@@ -27648,6 +28140,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Left out: liquid that turns before the impeller, backflow at low flow, gas or solids in the liquid, several stages, splitter blades, vaned diffusers, the forces on the shaft, and the motor.</source>
         <translation>Utelämnat: vätska som roterar före pumphjulet, återströmning vid lågt flöde, gas eller partiklar i vätskan, flera steg, mellanblad, ledskenor, krafterna på axeln och motorn.</translation>
+    </message>
+    <message>
+        <source>Left out: noise, grilles and filters, what stands close to the inlet, a second inlet of a blower, several rotors behind each other, and blades that bend.</source>
+        <translation>Inte medräknat: buller, galler och filter, det som står nära inloppet, ett andra inlopp i en radialfläkt, flera rotorer efter varandra och blad som böjs.</translation>
     </message>
     <message>
         <source>Left out: the propeller&apos;s stream, the ground, landing gear and wires (give them as extra drag area), the flow where wing and fuselage meet, flutter.</source>
@@ -27744,6 +28240,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Lift coefficient</source>
         <translation>Lyftkraftskoefficient</translation>
+    </message>
+    <message>
+        <source>Lift of the aircraft</source>
+        <translation>Flygplanets lyftkraft</translation>
     </message>
     <message>
         <source>Lift-to-drag ratio</source>
@@ -27966,6 +28466,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Lastfall</translation>
     </message>
     <message>
+        <source>Load factor</source>
+        <translation>Lastfaktor</translation>
+    </message>
+    <message>
         <source>Load line types into %1</source>
         <translation>Läs in linjetyper i %1</translation>
     </message>
@@ -27980,6 +28484,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Load steps</source>
         <translation>Laststeg</translation>
+    </message>
+    <message>
+        <source>Loaded after</source>
+        <translation>Laddas efter</translation>
+    </message>
+    <message>
+        <source>Loaded again</source>
+        <translation>Laddas igen</translation>
     </message>
     <message>
         <source>Loading and ramming</source>
@@ -28068,6 +28580,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Look at the sketch when it opens</source>
         <translation>Titta rakt på skissen när den öppnas</translation>
+    </message>
+    <message>
+        <source>Look at this</source>
+        <translation>Titta på detta</translation>
+    </message>
+    <message>
+        <source>Loose pieces</source>
+        <translation>Lösa bitar</translation>
     </message>
     <message>
         <source>Lowest chamber temperature</source>
@@ -28322,6 +28842,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Medelspänning</translation>
     </message>
     <message>
+        <source>Measured from</source>
+        <translation>Mäts från</translation>
+    </message>
+    <message>
         <source>Megabytes read</source>
         <translation>Lästa megabyte</translation>
     </message>
@@ -28452,6 +28976,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Midsurface needs a solid body; the body picked is a surface body</source>
         <translation>Midsurface behöver en solid kropp; kroppen som plockas är en ytkropp</translation>
+    </message>
+    <message>
+        <source>Milestones of %1, the oldest first:</source>
+        <translation>Milstolpar i %1, de äldsta först:</translation>
     </message>
     <message>
         <source>MillenniumOS has no command for a counter-clockwise spindle.</source>
@@ -29082,6 +29610,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>1 slits (rader: %1, hela: %2, förkortade: %3, utdragna genom kanten: %4)</translation>
     </message>
     <message>
+        <source>1 stroke is left out: earlier operations have cleared the material under it.</source>
+        <translation>1 drag utelämnas: tidigare operationer har tagit bort materialet under det.</translation>
+    </message>
+    <message>
         <source>3 numbers in millimeters</source>
         <translation>3 tal i millimeter</translation>
     </message>
@@ -29256,6 +29788,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Redan borrat</translation>
     </message>
     <message>
+        <source>Already named</source>
+        <translation>Redan namngiven</translation>
+    </message>
+    <message>
         <source>An annotation without a name</source>
         <translation>En annotering utan namn</translation>
     </message>
@@ -29290,6 +29826,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Axial Offset</source>
         <translation>Axiell förskjutning</translation>
+    </message>
+    <message>
+        <source>Axial fans were compared with three measured rotors. On one, in its working range, the pressure came out between 3 % too low and 16 % too high and the torque between 2 % too low and 11 % too high; part of the method was chosen on it. The second came out with 16 % too much pressure and 2 % too little power, the third with 37 % too little pressure and 30 % too little power. Near free delivery the pressure can be nearly twice the measured one; that was calculated with the same equations, but not by this program.</source>
+        <translation>Axialfläktar jämfördes med tre uppmätta rotorer. För en av dem blev trycket i arbetsområdet mellan 3 % för lågt och 16 % för högt och vridmomentet mellan 2 % för lågt och 11 % för högt; en del av metoden valdes efter den. Den andra gav 16 % för högt tryck och 2 % för låg effekt, den tredje 37 % för lågt tryck och 30 % för låg effekt. Nära fritt utblås kan trycket vara nästan dubbelt så högt som det uppmätta; det beräknades med samma ekvationer, men inte av det här programmet.</translation>
     </message>
     <message>
         <source>Bar Diameter</source>
@@ -29504,6 +30044,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Kulans diameter</translation>
     </message>
     <message>
+        <source>Did not pass</source>
+        <translation>Underkänt</translation>
+    </message>
+    <message>
         <source>Drag, lift and side force are means over time. Behind many bodies the force swings about them: for strength or vibration use the largest force across the flow.</source>
         <translation>Motstånd, lyftkraft och sidkraft är medelvärden över tid. Bakom många kroppar svänger kraften runt dem: använd den största kraften tvärs strömningen för hållfasthet eller vibration.</translation>
     </message>
@@ -29572,6 +30116,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Matningshöjd</translation>
     </message>
     <message>
+        <source>Feed Reduction</source>
+        <translation>Matningsreducering</translation>
+    </message>
+    <message>
         <source>Feed per Revolution</source>
         <translation>Matning per varv</translation>
     </message>
@@ -29638,6 +30186,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Gap must be 0 or more: at 0 the shoulder stands against the rim.</source>
         <translation>Spalt måste vara 0 eller mer: vid 0 ligger skuldran an mot kanten.</translation>
+    </message>
+    <message>
+        <source>Gaps between the outlines are narrower than the V-bit&apos;s flat tip, so the piece would not fit the pocket: use a V-bit with a smaller tip.</source>
+        <translation>Mellanrummen mellan konturerna är smalare än V-fräsens plana spets, så biten skulle inte passa i fickan: använd en V-fräs med mindre spets.</translation>
     </message>
     <message>
         <source>Generate in Background</source>
@@ -29728,8 +30280,24 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Postens nummer</translation>
     </message>
     <message>
+        <source>Its 3D view is too large.</source>
+        <translation>Dess 3D-vy är för stor.</translation>
+    </message>
+    <message>
+        <source>Its 3D view was not uploaded.</source>
+        <translation>Dess 3D-vy laddades inte upp.</translation>
+    </message>
+    <message>
         <source>Its Clearance Height Z%1 mm is below the setup&apos;s Clamp Height: raised to Z%2 mm.</source>
         <translation>Dess Frigångshöjd Z%1 mm ligger under uppspänningens Spännjärnshöjd: höjd till Z%2 mm.</translation>
+    </message>
+    <message>
+        <source>Its columns are not right.</source>
+        <translation>Dess kolumner är inte rätt.</translation>
+    </message>
+    <message>
+        <source>Its default is none of its rows.</source>
+        <translation>Dess standardvärde är ingen av dess rader.</translation>
     </message>
     <message>
         <source>Largest Hole Diameter</source>
@@ -29796,6 +30364,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Linjebredd</translation>
     </message>
     <message>
+        <source>Line number</source>
+        <translation>Radnummer</translation>
+    </message>
+    <message>
         <source>Linear Lead-In Distance</source>
         <translation>Linjär inkörningssträcka</translation>
     </message>
@@ -29854,6 +30426,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Material cut</source>
         <translation>Material som bearbetas</translation>
+    </message>
+    <message>
+        <source>Material not known</source>
+        <translation>Okänt material</translation>
     </message>
     <message>
         <source>Maximum Diameter</source>
@@ -30056,6 +30632,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Fler byte än filen har.</translation>
     </message>
     <message>
+        <source>More lines differ than are shown here.</source>
+        <translation>Fler rader skiljer sig än vad som visas här.</translation>
+    </message>
+    <message>
         <source>More than one end of the cross-section lies on the edge: the section starts on the edge once and runs away from it.</source>
         <translation>Mer än en ände av tvärsnittet ligger på kanten: sektionen börjar på kanten en gång och löper bort från den.</translation>
     </message>
@@ -30132,6 +30712,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Flytta modellrymdsvy %1 av %2</translation>
     </message>
     <message>
+        <source>Move Named Place</source>
+        <translation>Flytta namngiven plats</translation>
+    </message>
+    <message>
+        <source>Move Page</source>
+        <translation>Flytta sida</translation>
+    </message>
+    <message>
         <source>Move Timeline Marker</source>
         <translation>Flytta tidslinjemarkör</translation>
     </message>
@@ -30198,6 +30786,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Moved %1 mm and turned %2°; the mesh lies within %3 mm of the target, %4 mm on average (root mean square)</source>
         <translation>Flyttades %1 mm och vändes %2°; nätet ligger inom %3 mm från målet, %4 mm i genomsnitt (medelvärde)</translation>
+    </message>
+    <message>
+        <source>Moves across that do not cut never go below the Clamp Height.</source>
+        <translation>Förflyttningar i sidled utan skärning går aldrig under ”Spännjärnshöjd”.</translation>
     </message>
     <message>
         <source>Moves against this component through joints, so it is left out; check it to cut it as well.</source>
@@ -30426,6 +31018,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Neutral point, rearmost</source>
         <translation>Neutralpunkt, bakersta</translation>
+    </message>
+    <message>
+        <source>Never generated: it has no toolpath yet. Generate it.</source>
+        <translation>Aldrig genererad: den har ingen verktygsbana ännu. Generera den.</translation>
     </message>
     <message>
         <source>New Component</source>
@@ -30726,6 +31322,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Inga hål att borra inom den här inställningens område.</translation>
     </message>
     <message>
+        <source>No housing stands round the wheel: it blows into free air, and the speed behind it is lost.</source>
+        <translation>Det finns inget hus runt hjulet: det blåser ut i fri luft, och hastigheten bakom det går förlorad.</translation>
+    </message>
+    <message>
         <source>No interface filament against the part</source>
         <translation>Ingen gränssnittsfilament mot delen</translation>
     </message>
@@ -30778,6 +31378,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Inget material</translation>
     </message>
     <message>
+        <source>No milestone has this design&apos;s content</source>
+        <translation>Ingen milstolpe har den här konstruktionens innehåll</translation>
+    </message>
+    <message>
         <source>No object is there: pick one.</source>
         <translation>Det finns inget objekt: välj ett.</translation>
     </message>
@@ -30790,6 +31394,18 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
 </source>
         <translation>Inga delar: konstruktionen saknar komponenter.
 </translation>
+    </message>
+    <message>
+        <source>No picture for a turning setup.</source>
+        <translation>Ingen bild för en svarvuppspänning.</translation>
+    </message>
+    <message>
+        <source>No picture: the toolpath is not up to date.</source>
+        <translation>Ingen bild: verktygsbanan är inte aktuell.</translation>
+    </message>
+    <message>
+        <source>No piece is cut free, with the stock held from its sides.</source>
+        <translation>Ingen bit skärs loss när ämnet hålls från sidorna.</translation>
     </message>
     <message>
         <source>No printer bed is defined for this placement; build-volume fit was not checked.</source>
@@ -30862,6 +31478,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>No support under bridges</source>
         <translation>Inget stöd under broar</translation>
+    </message>
+    <message>
+        <source>No tool length offset: set the Z zero with this tool before the program.</source>
+        <translation>Ingen verktygslängdskorrigering: ställ in Z-nollpunkten med det här verktyget före programmet.</translation>
     </message>
     <message>
         <source>No tool was given.</source>
@@ -30966,12 +31586,36 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
 </translation>
     </message>
     <message>
+        <source>Not checked</source>
+        <translation>Inte kontrollerat</translation>
+    </message>
+    <message>
         <source>Not checked at this speed and size. The real drag can be very different.</source>
         <translation>Inte kontrollerat vid denna hastighet och storlek. Det verkliga motståndet kan vara mycket annorlunda.</translation>
     </message>
     <message>
+        <source>Not checked for a turning setup.</source>
+        <translation>Kontrolleras inte för en svarvuppspänning.</translation>
+    </message>
+    <message>
         <source>Not checked: %1%2 to %3</source>
         <translation>Inte kontrollerat: %1%2 till %3</translation>
+    </message>
+    <message>
+        <source>Not checked: every active operation needs an up-to-date toolpath first.</source>
+        <translation>Inte kontrollerat: varje aktiv operation behöver först en aktuell verktygsbana.</translation>
+    </message>
+    <message>
+        <source>Not checked: the setup itself has a problem.</source>
+        <translation>Inte kontrollerat: själva uppspänningen har ett problem.</translation>
+    </message>
+    <message>
+        <source>Not checked: the setup machines no bodies to compare the stock with.</source>
+        <translation>Inte kontrollerat: uppspänningen bearbetar inga kroppar att jämföra ämnet med.</translation>
+    </message>
+    <message>
+        <source>Not compared: no program of this setup was posted since MitCad opened the design.</source>
+        <translation>Inte jämfört: inget program för den här uppspänningen har postprocessats sedan MitCad öppnade konstruktionen.</translation>
     </message>
     <message>
         <source>Not flipped</source>
@@ -31328,6 +31972,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>En av designens %1 profiler</translation>
     </message>
     <message>
+        <source>One program per tool has no order that works: %1. Post the setup whole, or change the order or the tools of these operations.</source>
+        <translation>Ett program per verktyg har ingen ordning som fungerar: %1. Postprocessa hela uppspänningen, eller ändra ordningen eller verktygen för de här operationerna.</translation>
+    </message>
+    <message>
         <source>One side</source>
         <translation>På ena sidan</translation>
     </message>
@@ -31380,6 +32028,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Endast en Manager där det var kan ta tillbaka den.</translation>
     </message>
     <message>
+        <source>Only a PDF underlay is converted: select one.</source>
+        <translation>Endast ett PDF-underlägg konverteras: välj ett.</translation>
+    </message>
+    <message>
         <source>Only a block reference has attributes.</source>
         <translation>Bara en blockreferens har attribut.</translation>
     </message>
@@ -31406,6 +32058,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Only a line of the section has a Measured of its own: an arc is a bend.</source>
         <translation>Bara en linje i snittet har ett eget Uppmätt: en båge är en bockning.</translation>
+    </message>
+    <message>
+        <source>Only a post of your own is exported: save the controller&apos;s post as My Post first.</source>
+        <translation>Endast en egen postprocessor exporteras: använd först ”Spara som egen postprocessor” på styrsystemets postprocessor.</translation>
     </message>
     <message>
         <source>Only a project has a description.</source>
@@ -31638,6 +32294,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Out of date: %1</source>
         <translation>Föråldrad: %1</translation>
+    </message>
+    <message>
+        <source>Out of date: the design or the operation changed after its toolpath was made. Generate it again.</source>
+        <translation>Inaktuell: konstruktionen eller operationen ändrades efter att verktygsbanan skapades. Generera den igen.</translation>
     </message>
     <message>
         <source>Outer and inner</source>
@@ -32008,12 +32668,20 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Klistra in ny %1</translation>
     </message>
     <message>
+        <source>Paste New %1 Components</source>
+        <translation>Klistra in %1 nya komponenter</translation>
+    </message>
+    <message>
         <source>Paste an entity into %1 of %2</source>
         <translation>Klistra in ett objekt i %1 av %2</translation>
     </message>
     <message>
         <source>Paste into %1</source>
         <translation>Klistra in i %1</translation>
+    </message>
+    <message>
+        <source>Pasted components</source>
+        <translation>Inklistrade komponenter</translation>
     </message>
     <message>
         <source>Pattern Name</source>
@@ -32244,12 +32912,20 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Välj två segment på polylinjen som möts i ett hörn.</translation>
     </message>
     <message>
+        <source>Picked curves too short for a stroke are left out.</source>
+        <translation>Valda kurvor som är för korta för ett drag utelämnas.</translation>
+    </message>
+    <message>
         <source>Pieces %1 are alike: a print plate prints %2 copies of piece %3.</source>
         <translation>Delar %1 är lika: en tryckplatta trycker %2 kopior av del %3.</translation>
     </message>
     <message>
         <source>Pieces in Pack</source>
         <translation>Antal per förpackning</translation>
+    </message>
+    <message>
+        <source>Pin Page</source>
+        <translation>Fäst sida</translation>
     </message>
     <message>
         <source>Pinion Joint</source>
@@ -32496,6 +33172,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Pose Komponent flyttar komponenter: plocka en komponent, inte en kropp</translation>
     </message>
     <message>
+        <source>Post processor</source>
+        <translation>Postprocessor</translation>
+    </message>
+    <message>
         <source>Power coefficient</source>
         <translation>Effektkoefficient</translation>
     </message>
@@ -32534,6 +33214,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Pressure rise</source>
         <translation>Tryckökning</translation>
+    </message>
+    <message>
+        <source>Pressure there</source>
+        <translation>Tryck där</translation>
     </message>
     <message>
         <source>Preview views while placing</source>
@@ -33548,6 +34232,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Ta bort namn %1</translation>
     </message>
     <message>
+        <source>Remove Pin</source>
+        <translation>Ta bort nål</translation>
+    </message>
+    <message>
         <source>Remove Property Form %1</source>
         <translation>Ta bort Fastighetsformulär %1</translation>
     </message>
@@ -33582,6 +34270,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Remove a row of</source>
         <translation>Ta bort en rad i</translation>
+    </message>
+    <message>
+        <source>Remove milestone %1 of %2</source>
+        <translation>Ta bort milstolpen %1 i %2</translation>
     </message>
     <message>
         <source>Remove the MitCad project</source>
@@ -33684,8 +34376,20 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Byt namn på visningsläge %1</translation>
     </message>
     <message>
+        <source>Rename Folder</source>
+        <translation>Byt namn på mapp</translation>
+    </message>
+    <message>
+        <source>Rename Named Place</source>
+        <translation>Byt namn på namngiven plats</translation>
+    </message>
+    <message>
         <source>Rename Named View %1</source>
         <translation>Byt namn på namngiven vy %1</translation>
+    </message>
+    <message>
+        <source>Rename Page</source>
+        <translation>Byt namn på sida</translation>
     </message>
     <message>
         <source>Rename Parameter Group %1 to %2</source>
@@ -33710,6 +34414,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Rename layer state %1 of %2</source>
         <translation>Byt namn på lagertillstånd %1 för %2</translation>
+    </message>
+    <message>
+        <source>Rename milestone %1 of %2 to %3</source>
+        <translation>Byt namn på milstolpen %1 i %2 till %3</translation>
     </message>
     <message>
         <source>Rename one symbol at a time.</source>
@@ -33884,6 +34592,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Återställ renderinställningar</translation>
     </message>
     <message>
+        <source>Reset Size and Position</source>
+        <translation>Återställ storlek och läge</translation>
+    </message>
+    <message>
         <source>Reset hatching on %1 of %2</source>
         <translation>Visar %1 av %2 objekt</translation>
     </message>
@@ -33970,6 +34682,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Reverse zoom</source>
         <translation>Omvänd zoom</translation>
+    </message>
+    <message>
+        <source>Reviewed program</source>
+        <translation>Granskat program</translation>
     </message>
     <message>
         <source>Revision Cloud</source>
@@ -34084,6 +34800,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Varvtal</translation>
     </message>
     <message>
+        <source>Rotation speed without a load</source>
+        <translation>Varvtal utan belastning</translation>
+    </message>
+    <message>
         <source>Roughing needs a depth of cut, a retract, a clearance and a feed above zero.</source>
         <translation>Grovbearbetning kräver ett skärdjup, en indragning, ett spel och en matning över noll.</translation>
     </message>
@@ -34122,6 +34842,18 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Round away from zero to an odd whole number</source>
         <translation>Avrunda bort från noll till ett udda heltal</translation>
+    </message>
+    <message>
+        <source>Round bar along X</source>
+        <translation>Rundstång längs X</translation>
+    </message>
+    <message>
+        <source>Round bar along Y</source>
+        <translation>Rundstång längs Y</translation>
+    </message>
+    <message>
+        <source>Round bar along Z</source>
+        <translation>Rundstång längs Z</translation>
     </message>
     <message>
         <source>Round down to a whole number</source>
@@ -34298,6 +35030,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Saved by a newer SolidCraft (format %1; this import reads SolidCraft designs up to format %2)</source>
         <translation>Sparas av en nyare SolidCraft (format %1; denna import läser SolidCraft-konstruktioner upp till format %2)</translation>
+    </message>
+    <message>
+        <source>Saved file</source>
+        <translation>Sparad fil</translation>
     </message>
     <message>
         <source>Saved layer state “%1”.</source>
@@ -35044,6 +35780,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Set Utseende av %1 av</translation>
     </message>
     <message>
+        <source>Set Appearance of Imported Faces</source>
+        <translation>Ange utseende för importerade ytor</translation>
+    </message>
+    <message>
         <source>Set CAM Holders</source>
         <translation>Set med CAM hållare</translation>
     </message>
@@ -35104,6 +35844,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Ställ in rensningsvolymer</translation>
     </message>
     <message>
+        <source>Set the Inlay&apos;s Pocket Depth.</source>
+        <translation>Ange Inläggningens ”Djup på ficka”.</translation>
+    </message>
+    <message>
         <source>Set the Optimal Load or the Maximum Engagement, not both.</source>
         <translation>Ställ in Optimal Load eller Maximal Engagement, inte båda.</translation>
     </message>
@@ -35144,12 +35888,24 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Ange synlighetstillståndet %1</translation>
     </message>
     <message>
+        <source>Set to</source>
+        <translation>Inställd på</translation>
+    </message>
+    <message>
         <source>Setting the upstream of %1</source>
         <translation>Ställa in uppströms av %1</translation>
     </message>
     <message>
         <source>Shaft power</source>
         <translation>Axeleffekt</translation>
+    </message>
+    <message>
+        <source>Shaft power standing</source>
+        <translation>Axeleffekt stillastående</translation>
+    </message>
+    <message>
+        <source>Shaft power there</source>
+        <translation>Axeleffekt där</translation>
     </message>
     <message>
         <source>Shaft power, W</source>
@@ -35332,6 +36088,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Visa modellrymdsvyns ram</translation>
     </message>
     <message>
+        <source>Show Named Place</source>
+        <translation>Visa namngiven plats</translation>
+    </message>
+    <message>
         <source>Show Origin</source>
         <translation>Visa ursprung</translation>
     </message>
@@ -35380,6 +36140,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Visa skisspunkter</translation>
     </message>
     <message>
+        <source>Show splash screen at startup</source>
+        <translation>Visa startbild vid start</translation>
+    </message>
+    <message>
         <source>Show the PDF layer %1</source>
         <translation>Visa PDF-lagret %1</translation>
     </message>
@@ -35392,12 +36156,20 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Visa visningsfönstrets storlek</translation>
     </message>
     <message>
+        <source>Showing results for “%1”</source>
+        <translation>Visar resultat för ”%1”</translation>
+    </message>
+    <message>
         <source>Shrinkage compensation in Z</source>
         <translation>Krympningskompensation i Z</translation>
     </message>
     <message>
         <source>Shrinkage in XY</source>
         <translation>Krympning i XY</translation>
+    </message>
+    <message>
+        <source>Side Clearance</source>
+        <translation>Sidospel</translation>
     </message>
     <message>
         <source>Side Margin</source>
@@ -35638,6 +36410,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Slope To</source>
         <translation>Lutning till</translation>
+    </message>
+    <message>
+        <source>Slot Feedrate</source>
+        <translation>Matning i spår</translation>
+    </message>
+    <message>
+        <source>Slot Feedrate is for contours and pockets.</source>
+        <translation>”Matning i spår” är till för konturer och fickor.</translation>
     </message>
     <message>
         <source>Slow down below layer time</source>
@@ -35944,6 +36724,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Hastighet för bästa glid</translation>
     </message>
     <message>
+        <source>Speed of the jet</source>
+        <translation>Strålens hastighet</translation>
+    </message>
+    <message>
         <source>Speed of the results</source>
         <translation>Resultatens hastighet</translation>
     </message>
@@ -36010,6 +36794,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Split at Point in %1</source>
         <translation>Split vid Point i %1</translation>
+    </message>
+    <message>
+        <source>Split output by tool is for a milling setup: post a lathe setup whole.</source>
+        <translation>”Dela upp utdata per verktyg” är till för en fräsuppspänning: postprocessa en svarvuppspänning i sin helhet.</translation>
     </message>
     <message>
         <source>Split the body into %1 closed pieces; the smallest holds %2 mm³</source>
@@ -36080,6 +36868,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Standby temperaturfall</translation>
     </message>
     <message>
+        <source>Standing thrust</source>
+        <translation>Stillastående dragkraft</translation>
+    </message>
+    <message>
         <source>Stands in for %1</source>
         <translation>Stå för %1</translation>
     </message>
@@ -36122,6 +36914,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Starting temperature</source>
         <translation>Starttemperatur</translation>
+    </message>
+    <message>
+        <source>Starting torque</source>
+        <translation>Startmoment</translation>
     </message>
     <message>
         <source>Starting width</source>
@@ -36200,8 +36996,20 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Ämnesförskjutning</translation>
     </message>
     <message>
+        <source>Stock and work zero</source>
+        <translation>Ämne och arbetsnollpunkt</translation>
+    </message>
+    <message>
         <source>Stock box: %1</source>
         <translation>Ämnesruta: %1</translation>
+    </message>
+    <message>
+        <source>Stock from above</source>
+        <translation>Ämnet uppifrån</translation>
+    </message>
+    <message>
+        <source>Stock from the front</source>
+        <translation>Ämnet framifrån</translation>
     </message>
     <message>
         <source>Stock to Leave</source>
@@ -36218,6 +37026,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Stored bodies</source>
         <translation>Lagrade kroppar</translation>
+    </message>
+    <message>
+        <source>Straight walls of an Inlay need a flat end mill.</source>
+        <translation>Raka väggar i en Inläggning kräver en flat ändfräs.</translation>
     </message>
     <message>
         <source>Strain-free temperature</source>
@@ -36238,6 +37050,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Stretch to point</source>
         <translation>Sträck till punkt</translation>
+    </message>
+    <message>
+        <source>Strokes and gaps of the outlines narrower than the end mill are left out of both halves: use a smaller end mill, or a V-bit with sloping walls.</source>
+        <translation>Streck och mellanrum i konturerna som är smalare än ändfräsen utelämnas ur båda halvorna: använd en mindre ändfräs eller en V-fräs med sluttande väggar.</translation>
     </message>
     <message>
         <source>Strokes of the letter “%1” of the text %2 mm high are narrower than the V-bit&apos;s flat tip: they are not cut there. Use a V-bit with a smaller tip or a larger text.</source>
@@ -36420,8 +37236,16 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Undertryckt bland dem (%1): att arbetet kommer att gå förlorat.</translation>
     </message>
     <message>
+        <source>Suppressed operations, not in the program:</source>
+        <translation>Undertryckta operationer, inte med i programmet:</translation>
+    </message>
+    <message>
         <source>Surface Bodies</source>
         <translation>Ytkroppar</translation>
+    </message>
+    <message>
+        <source>Surface Gap</source>
+        <translation>Spalt vid ytan</translation>
     </message>
     <message>
         <source>Surface Speed</source>
@@ -36752,6 +37576,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Materiallistan för %1 är tom: behåll minst ett material.</translation>
     </message>
     <message>
+        <source>The %1 must be zero or more.</source>
+        <translation>%1 måste vara noll eller mer.</translation>
+    </message>
+    <message>
         <source>The %1 of %2 cannot be read: %3.</source>
         <translation>Den %1 av %2 kan inte läsas: %3.</translation>
     </message>
@@ -36808,6 +37636,22 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Böjlinjen löper längs en kant på ytan eller utanför den: ytan har inget material på linjens rörliga sida som kan vikas. Rita linjen tvärs över ytan (en yta gjord av konturen utan dess böjlinjer), eller böj längs den kanten med Bocka.</translation>
     </message>
     <message>
+        <source>The Border Width must be more than 0.</source>
+        <translation>”Kantbredd” måste vara större än 0.</translation>
+    </message>
+    <message>
+        <source>The Bottom Gap must be 0 or more.</source>
+        <translation>”Spalt i botten” måste vara 0 eller mer.</translation>
+    </message>
+    <message>
+        <source>The Bottom Gap must be less than the Pocket Depth.</source>
+        <translation>”Spalt i botten” måste vara mindre än ”Djup på ficka”.</translation>
+    </message>
+    <message>
+        <source>The Boundary Offset must be 0 or more.</source>
+        <translation>”Avstånd från kanten” måste vara 0 eller mer.</translation>
+    </message>
+    <message>
         <source>The C axis needs one to eight blocks that switch it off.</source>
         <translation>C-axeln behöver ett till åtta block som stänger av den.</translation>
     </message>
@@ -36860,6 +37704,22 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Den spiralformade rampens diameter måste vara större än 0.</translation>
     </message>
     <message>
+        <source>The Inlay goes through the stock: use a thicker stock, or a smaller Pocket Depth.</source>
+        <translation>Inläggningen går igenom ämnet: använd ett tjockare ämne eller ett mindre ”Djup på ficka”.</translation>
+    </message>
+    <message>
+        <source>The Inlay has no closed outlines to cut.</source>
+        <translation>Inläggningen har inga slutna konturer att skära.</translation>
+    </message>
+    <message>
+        <source>The Inlay has no closed outlines to cut: pick faces, sketch profiles, sketch curves or a text.</source>
+        <translation>Inläggningen har inga slutna konturer att skära: välj ytor, skissprofiler, skisskurvor eller en text.</translation>
+    </message>
+    <message>
+        <source>The Inlay&apos;s outlines are too fine for the end mill&apos;s radius: choose a smaller one.</source>
+        <translation>Inläggningens konturer är för fina för ändfräsens radie: välj en mindre.</translation>
+    </message>
+    <message>
         <source>The Insert Tip Radius must be zero or more.</source>
         <translation>Insatsspetsradien måste vara noll eller mer.</translation>
     </message>
@@ -36878,6 +37738,22 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>The Maximum Ramp Stepdown must be more than 0.</source>
         <translation>Maximal ramp Stepdown måste vara större än 0.</translation>
+    </message>
+    <message>
+        <source>The Min Cut Depth must not be more than the Max Cut Depth.</source>
+        <translation>”Min. skärdjup” får inte vara större än ”Max. skärdjup”.</translation>
+    </message>
+    <message>
+        <source>The Min Cut Length must not be more than the Max Cut Length.</source>
+        <translation>”Min. skärlängd” får inte vara större än ”Max. skärlängd”.</translation>
+    </message>
+    <message>
+        <source>The Min and Max Cut Depth must be more than 0.</source>
+        <translation>”Min. skärdjup” och ”Max. skärdjup” måste vara större än 0.</translation>
+    </message>
+    <message>
+        <source>The Min and Max Cut Length must be more than 0.</source>
+        <translation>”Min. skärlängd” och ”Max. skärlängd” måste vara större än 0.</translation>
     </message>
     <message>
         <source>The Minimum Cutting Radius must be zero or more.</source>
@@ -36948,6 +37824,22 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>PDF-sidan har ingen storlek.</translation>
     </message>
     <message>
+        <source>The PDF page is an image, with no lines or texts to convert. The PDF is unchanged.</source>
+        <translation>PDF-sidan är en bild, utan linjer eller texter att konvertera. PDF:en är oförändrad.</translation>
+    </message>
+    <message>
+        <source>The PDF underlay is not in this space.</source>
+        <translation>PDF-underlägget finns inte i det här utrymmet.</translation>
+    </message>
+    <message>
+        <source>The PDF underlay is on a locked layer: unlock it first.</source>
+        <translation>PDF-underlägget ligger på ett låst lager: lås upp det först.</translation>
+    </message>
+    <message>
+        <source>The PDF underlay shows no lines or texts that can be converted. The PDF is unchanged.</source>
+        <translation>PDF-underlägget visar inga linjer eller texter som kan konverteras. PDF:en är oförändrad.</translation>
+    </message>
+    <message>
         <source>The Ramp Clearance Height must be zero or more.</source>
         <translation>Rampens fria höjd måste vara noll eller mer.</translation>
     </message>
@@ -36984,6 +37876,18 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Vinkel för skarpa hörn måste vara över 0 och högst 180 grader.</translation>
     </message>
     <message>
+        <source>The Side Clearance leaves nothing of the piece: choose a smaller one.</source>
+        <translation>”Sidospel” lämnar inget kvar av biten: välj ett mindre.</translation>
+    </message>
+    <message>
+        <source>The Side Clearance must be 0 or more.</source>
+        <translation>”Sidospel” måste vara 0 eller mer.</translation>
+    </message>
+    <message>
+        <source>The Slot Feedrate must be more than 0.</source>
+        <translation>”Matning i spår” måste vara större än 0.</translation>
+    </message>
+    <message>
         <source>The Spot is left out: T%1 has %2 mm of flute, the spot needs %3 mm from the stock top. Choose a spot tool with longer flutes.</source>
         <translation>Centreringen utelämnas: T%1 har %2 mm skär, centreringen behöver %3 mm från ämnets topp. Välj ett centreringsverktyg med längre skär.</translation>
     </message>
@@ -37000,8 +37904,16 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Sidostegets radie måste vara större än 0.</translation>
     </message>
     <message>
+        <source>The Stepover must be more than 0.</source>
+        <translation>”Sidosteg” måste vara större än 0.</translation>
+    </message>
+    <message>
         <source>The Stock Offset must be zero or more.</source>
         <translation>Ämnesförskjutningen måste vara noll eller mer.</translation>
+    </message>
+    <message>
+        <source>The Surface Gap must be more than 0.</source>
+        <translation>”Spalt vid ytan” måste vara större än 0.</translation>
     </message>
     <message>
         <source>The T-slots do not fit on the table&apos;s depth.</source>
@@ -37016,8 +37928,48 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>T-spårens bredd och avstånd måste vara över noll.</translation>
     </message>
     <message>
+        <source>The Texture has no curves: pick sketch curves, edges, a sketch or a text to cut along, or choose Rows.</source>
+        <translation>Texturen har inga kurvor: välj skisskurvor, kanter, en skiss eller en text att skära längs, eller välj ”Rader”.</translation>
+    </message>
+    <message>
+        <source>The Texture has nothing to cut: earlier operations have already cleared the material under every stroke.</source>
+        <translation>Texturen har inget att skära: tidigare operationer har redan tagit bort materialet under varje drag.</translation>
+    </message>
+    <message>
+        <source>The Texture has nothing to cut: no stroke fits inside the area. Lower the Boundary Offset, the Cut Depths or the Cut Lengths, or use a smaller tool.</source>
+        <translation>Texturen har inget att skära: inget drag får plats i området. Minska ”Avstånd från kanten”, skärdjupen eller skärlängderna, eller använd ett mindre verktyg.</translation>
+    </message>
+    <message>
+        <source>The Texture would cut through the stock: lower the Max Cut Depth, or use a thicker stock.</source>
+        <translation>Texturen skulle skära igenom ämnet: minska ”Max. skärdjup” eller använd ett tjockare ämne.</translation>
+    </message>
+    <message>
+        <source>The Texture would cut through the stock: lower the Max Cut Depth, raise the Top, or use a thicker stock.</source>
+        <translation>Texturen skulle skära igenom ämnet: minska ”Max. skärdjup”, höj ”Topp” eller använd ett tjockare ämne.</translation>
+    </message>
+    <message>
+        <source>The Texture would have more than 100000 strokes: raise the Stepover or the Min Cut Length, lower the Max Overlap, or pick a smaller area.</source>
+        <translation>Texturen skulle få fler än 100000 drag: öka ”Sidosteg” eller ”Min. skärlängd”, minska ”Max. överlapp” eller välj ett mindre område.</translation>
+    </message>
+    <message>
+        <source>The Texture would have more than 2000000 moves: raise the Stepover or pick a smaller area.</source>
+        <translation>Texturen skulle få fler än 2000000 rörelser: öka ”Sidosteg” eller välj ett mindre område.</translation>
+    </message>
+    <message>
+        <source>The Texture&apos;s tolerance must be from 0.0001 to 1 mm.</source>
+        <translation>Texturens tolerans måste vara från 0,0001 till 1 mm.</translation>
+    </message>
+    <message>
         <source>The Tooling Radius must be above zero.</source>
         <translation>Verktygsradie måste vara över noll.</translation>
+    </message>
+    <message>
+        <source>The Top is under the stock&apos;s top and the setup has no bodies: the stock is taken to stand all round the picked areas, and the strokes keep the tool and its holder clear of it.</source>
+        <translation>”Topp” ligger under ämnets ovansida och uppspänningen har inga kroppar: ämnet antas stå runt om de valda områdena, och dragen håller verktyget och dess hållare fria från det.</translation>
+    </message>
+    <message>
+        <source>The Top is under the stock&apos;s top: the tool goes down to each stroke through what stands over it at the Plunge Feedrate. Clear that first, or tick Skip Strokes in Air to go by what earlier operations left.</source>
+        <translation>”Topp” ligger under ämnets ovansida: verktyget går ned till varje drag genom det som står över det, med dykmatningen. Fräs bort det först, eller markera ”Hoppa över drag i luften” för att utgå från det som tidigare operationer lämnade.</translation>
     </message>
     <message>
         <source>The V-Carve has no closed outlines to carve.</source>
@@ -37030,6 +37982,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>The V-bit&apos;s angle must be more than 0 and less than 180 degrees.</source>
         <translation>V-fräsens vinkel måste vara över 0 och under 180 grader.</translation>
+    </message>
+    <message>
+        <source>The V-bit&apos;s cone is %1 mm high and has to reach %2 mm deep: use a larger V-bit or %3.</source>
+        <translation>V-fräsens kon är %1 mm hög och måste nå %2 mm djupt: använd en större V-fräs eller %3.</translation>
     </message>
     <message>
         <source>The X limit is at or outside the stock&apos;s diameter: facing has nothing to cut.</source>
@@ -37046,6 +38002,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>The added material runs into another wall of the sheet with no bend between them: it is ripped from that wall by the sheet&apos;s corner gap, the sheet&apos;s thickness, so the body stays sheet metal.</source>
         <translation>Det tillsatta materialet stöter mot en annan vägg i plåten utan böjning emellan: det rivs loss från den väggen med plåtens hörnspalt, plåtens tjocklek, så kroppen förblir en plåtdel.</translation>
+    </message>
+    <message>
+        <source>The air has separated from %1 % of the blades&apos; length (stall) even at the best flow: the pressure is less sure.</source>
+        <translation>Luften har avlösts från %1 % av bladens längd (överstegring) även vid det bästa flödet: trycket är mindre säkert.</translation>
+    </message>
+    <message>
+        <source>The air has separated from %1 % of the blades&apos; length (stall): the real power may be 40 % lower.</source>
+        <translation>Luften har avlösts från %1 % av bladens längd (överstegring): den verkliga effekten kan vara 40 % lägre.</translation>
     </message>
     <message>
         <source>The air has separated from %1 % of the blades&apos; length (stall): the thrust is less sure there.</source>
@@ -37204,8 +38168,20 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Det större verktyget finns inte i maskinens verktygsbibliotek.</translation>
     </message>
     <message>
+        <source>The blades are cambered the wrong way for this wind: they bulge toward it, as a propeller&apos;s do that the wind drives. A wind turbine&apos;s blades bulge away from the wind and give more power.</source>
+        <translation>Bladen är välvda åt fel håll för den här vinden: de buktar mot den, som på en propeller som vinden driver. En vindturbins blad buktar bort från vinden och ger mer effekt.</translation>
+    </message>
+    <message>
+        <source>The blades are curved forward: such wheels were compared with no measured fan.</source>
+        <translation>Bladen är framåtböjda: sådana hjul har inte jämförts med någon uppmätt fläkt.</translation>
+    </message>
+    <message>
         <source>The blades are taken as rigid: they do not bend or twist under their load.</source>
         <translation>Bladen antas vara styva: de böjs eller vrids inte under sin last.</translation>
+    </message>
+    <message>
+        <source>The blades stand straight out and there is no spiral housing: nothing tells which way the wheel turns.</source>
+        <translation>Bladen står rakt ut och det finns inget spiralhus: inget visar åt vilket håll hjulet roterar.</translation>
     </message>
     <message>
         <source>The blades stand straight out at the inlet and tell no direction of rotation.</source>
@@ -37214,6 +38190,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>The blades&apos; inlet edge runs from %1 to %2 mm in diameter; its mean is used.</source>
         <translation>Bladens inloppskant går från %1 till %2 mm i diameter; dess medelvärde används.</translation>
+    </message>
+    <message>
+        <source>The blades&apos; rear edge is thick. The edge nearer the thickest part of the blades is taken as the front one: check which way the fan turns.</source>
+        <translation>Bladens bakre kant är tjock. Kanten närmast bladens tjockaste del räknas som den främre: kontrollera åt vilket håll fläkten roterar.</translation>
     </message>
     <message>
         <source>The block could not be copied.</source>
@@ -37330,6 +38310,18 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>The bodies do not fit in the %1 x %2 x %3 stock: it needs at least %4.</source>
         <translation>Kropparna ryms inte i ämnet på %1 x %2 x %3: det behöver minst %4.</translation>
+    </message>
+    <message>
+        <source>The bodies do not fit in the round bar: it needs a Diameter of at least %1 mm and a Length of at least %2 mm.</source>
+        <translation>Kropparna får inte plats i rundstången: den behöver en diameter på minst %1 mm och en längd på minst %2 mm.</translation>
+    </message>
+    <message>
+        <source>The bodies do not fit in the round bar: it needs a Diameter of at least %1 mm.</source>
+        <translation>Kropparna får inte plats i rundstången: den behöver en diameter på minst %1 mm.</translation>
+    </message>
+    <message>
+        <source>The bodies do not fit in the round bar: it needs a Length of at least %1 mm.</source>
+        <translation>Kropparna får inte plats i rundstången: den behöver en längd på minst %1 mm.</translation>
     </message>
     <message>
         <source>The bodies do not reach the spindle axis&apos;s plane: pick the axis they turn about.</source>
@@ -38260,6 +39252,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Borrningen har inga hål: pickpunkter, hålkanter eller hålytor.</translation>
     </message>
     <message>
+        <source>The duct is not one of the study&apos;s bodies: a plain one with a rounded inlet is taken.</source>
+        <translation>Kanalen är inte en av studiens kroppar: en enkel kanal med rundat inlopp antas.</translation>
+    </message>
+    <message>
         <source>The dwell must be zero or more seconds.</source>
         <translation>Pausens varaktighet i sekunder måste vara noll eller större.</translation>
     </message>
@@ -38582,6 +39578,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>The file is empty</source>
         <translation>Filen är tom</translation>
+    </message>
+    <message>
+        <source>The file is larger than 4 MB.</source>
+        <translation>Filen är större än 4 MB.</translation>
     </message>
     <message>
         <source>The file is larger than 64 MB.</source>
@@ -39072,6 +40072,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Svarven %1 tar endast svarvverktyg.</translation>
     </message>
     <message>
+        <source>The lathe %1 takes no maximum Z feed or Z acceleration.</source>
+        <translation>Svarven %1 tar ingen högsta Z-matning eller Z-acceleration.</translation>
+    </message>
+    <message>
         <source>The lathe has no sub-spindle to turn the part&apos;s back.</source>
         <translation>Svarven har ingen underspindel för att vända delens baksida.</translation>
     </message>
@@ -39276,8 +40280,16 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Maskinen %1 tar endast fräsverktyg.</translation>
     </message>
     <message>
+        <source>The machine %1&apos;s Z acceleration must be above zero.</source>
+        <translation>Maskinen %1:s Z-acceleration måste vara över noll.</translation>
+    </message>
+    <message>
         <source>The machine %1&apos;s feeds must be above zero.</source>
         <translation>Maskinen %1:s matningar måste vara över noll.</translation>
+    </message>
+    <message>
+        <source>The machine %1&apos;s maximum Z feed must be above zero.</source>
+        <translation>Maskinen %1:s högsta Z-matning måste vara över noll.</translation>
     </message>
     <message>
         <source>The machine %1&apos;s spindle speeds must run from a minimum up to a maximum.</source>
@@ -39318,6 +40330,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>The machine&apos;s library machine is not there to update from.</source>
         <translation>Maskinens biblioteksmaskin är inte där för att uppdatera från.</translation>
+    </message>
+    <message>
+        <source>The machine&apos;s maximum Z feed must be more than zero.</source>
+        <translation>Maskinens högsta Z-matning måste vara större än noll.</translation>
     </message>
     <message>
         <source>The machine&apos;s park position is not written: Estlcam has no machine coordinates.</source>
@@ -39624,6 +40640,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Operationen som resten av bearbetningen följer har tagits bort: välj en annan.</translation>
     </message>
     <message>
+        <source>The operation&apos;s Top</source>
+        <translation>Operationens topp</translation>
+    </message>
+    <message>
         <source>The operation&apos;s bodies have no surfaces to machine.</source>
         <translation>Operationens kroppar har inga ytor att bearbeta.</translation>
     </message>
@@ -39648,12 +40668,20 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Verktyget för operationen är inte fräsen som Router Edge sågar med: välj en fräs av samma profil och storlek.</translation>
     </message>
     <message>
+        <source>The operation&apos;s value must be more than zero.</source>
+        <translation>Operationens värde måste vara större än noll.</translation>
+    </message>
+    <message>
         <source>The operation&apos;s values cannot be read.</source>
         <translation>Åtgärdens värden kan inte läsas.</translation>
     </message>
     <message>
         <source>The operations cut Router Edges of the design they were copied in: there is nothing to paste here.</source>
         <translation>Operationerna skär frästa kanter i konstruktionen de kopierades i: det finns inget att klistra in här.</translation>
+    </message>
+    <message>
+        <source>The operations that run before a program are others of its setup than its own.</source>
+        <translation>Operationerna som körs före ett program är andra i dess uppspänning än dess egna.</translation>
     </message>
     <message>
         <source>The order cannot be raised: the spline&apos;s knots do not allow it.</source>
@@ -39682,6 +40710,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>The outline round the edge meets another outline at a corner: pick its edges one by one.</source>
         <translation>Konturen runt kanten möter en annan kontur i ett hörn: plocka dess kanter en efter en.</translation>
+    </message>
+    <message>
+        <source>The outlines of an inlay piece lie at different heights: set its Top.</source>
+        <translation>En inläggningsbits konturer ligger på olika höjder: ange dess ”Topp”.</translation>
     </message>
     <message>
         <source>The outside diameter must be larger than the inside one.</source>
@@ -39996,8 +41028,32 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Posten av din egen maskin skriver med är en svarv post: en fräsmaskin behöver en fräs post.</translation>
     </message>
     <message>
+        <source>The post taps rigid with G33.1 but has lines for rigid tapping: clear its lines or turn G33.1 off.</source>
+        <translation>Postprocessorn gängar stelt med G33.1 men har rader för stel gängning: töm raderna eller stäng av G33.1.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s %1 does not name %2: without it the hole would be cut wrong.</source>
+        <translation>Postprocessorns %1 anger inte %2: utan det skulle hålet skäras fel.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s %1 has G80, G98 or G99, which MitCad writes itself around a modal cycle: take it out.</source>
+        <translation>Postprocessorns %1 har G80, G98 eller G99, som MitCad själv skriver runt en modal cykel: ta bort det.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s %1 has an empty line, a comment or a tape mark: write only its code.</source>
+        <translation>Postprocessorns %1 har en tom rad, en kommentar eller ett bandmärke: skriv bara dess kod.</translation>
+    </message>
+    <message>
         <source>The post&apos;s %1 has more than %2 lines.</source>
         <translation>Inläggets %1 har mer än %2 rader.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s %1 has more than two lines: the cycle, and what each later hole of a modal cycle writes.</source>
+        <translation>Postprocessorns %1 har fler än två rader: cykeln och det som varje senare hål i en modal cykel skriver.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s dwell limits must run from the shortest to the longest, in seconds.</source>
+        <translation>Postprocessorns gränser för uppehåll måste gå från det kortaste till det längsta, i sekunder.</translation>
     </message>
     <message>
         <source>The post&apos;s file extension is 1 to 8 letters or digits, without the dot.</source>
@@ -40006,6 +41062,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>The post&apos;s first move up is disabled but has lines: clear its lines or turn Disabled off.</source>
         <translation>Postprocessorns första rörelse uppåt är inaktiverad men har rader: rensa dess rader eller stäng av Inaktiverad.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s first move up names %1, a height in machine coordinates: start that line with G53.</source>
+        <translation>Postprocessorns första rörelse uppåt anger %1, en höjd i maskinkoordinater: börja den raden med G53.</translation>
     </message>
     <message>
         <source>The post&apos;s header has more than %1 lines.</source>
@@ -40054,6 +41114,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>The posted program is not the program being checked.</source>
         <translation>Det publicerade programmet är inte det program som kontrolleras.</translation>
+    </message>
+    <message>
+        <source>The power is the one at the shaft. The motor and its bearings take more.</source>
+        <translation>Effekten är den vid axeln. Motorn och dess lager drar mer.</translation>
+    </message>
+    <message>
+        <source>The power is the rotor&apos;s at its shaft. A generator, a gearbox and the bearings take their part of it.</source>
+        <translation>Effekten är rotorns vid dess axel. En generator, en växellåda och lagren tar sin del av den.</translation>
     </message>
     <message>
         <source>The previous content of %1 could not be kept beside it: nothing was written.</source>
@@ -40260,6 +41328,18 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Indragningshöjden får inte vara lägre än toppen.</translation>
     </message>
     <message>
+        <source>The return to X0 Y0</source>
+        <translation>Återgången till X0 Y0</translation>
+    </message>
+    <message>
+        <source>The return to X0 Y0 was not checked against the machine&apos;s travel and keep-out zones: set the work zero&apos;s machine position in the setup to check it.</source>
+        <translation>Återgången till X0 Y0 kontrollerades inte mot maskinens rörelseområde och förbjudna zoner: ange arbetsnollpunktens maskinposition i uppspänningen för att kontrollera den.</translation>
+    </message>
+    <message>
+        <source>The ring at the blade tips is calculated by laws for smooth gaps and was compared with no measured fan.</source>
+        <translation>Ringen vid bladspetsarna beräknas med lagar för släta spalter och har inte jämförts med någon uppmätt fläkt.</translation>
+    </message>
+    <message>
         <source>The roll</source>
         <translation>Rollen</translation>
     </message>
@@ -40270,6 +41350,18 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>The rotation must be less than 89.9°.</source>
         <translation>Rotationen måste vara mindre än 89,9°.</translation>
+    </message>
+    <message>
+        <source>The rotor gives no power in this wind at any rotation speed with its leading edges ahead.</source>
+        <translation>Rotorn ger ingen effekt i den här vinden vid något varvtal med framkanterna först.</translation>
+    </message>
+    <message>
+        <source>The rotor holds up the wind so strongly on %1 % of the blades&apos; length that the thrust there follows measurements in place of the theory: it is less sure.</source>
+        <translation>Rotorn bromsar vinden så kraftigt på %1 % av bladens längd att dragkraften där följer mätningar i stället för teorin: den är mindre säker.</translation>
+    </message>
+    <message>
+        <source>The round bar&apos;s Diameter and Length must be more than zero.</source>
+        <translation>Rundstångens diameter och längd måste vara större än noll.</translation>
     </message>
     <message>
         <source>The round finishing has nothing to cut within its boundary.</source>
@@ -40428,6 +41520,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Valet innehåller en extern referens, som stannar i sin ritning.</translation>
     </message>
     <message>
+        <source>The setup</source>
+        <translation>Uppspänningen</translation>
+    </message>
+    <message>
         <source>The setup %1 has no operation %2.</source>
         <translation>Inställningen %1 har ingen operation %2.</translation>
     </message>
@@ -40436,8 +41532,16 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Uppspänningen bearbetar ett annat material än detaljens eget:</translation>
     </message>
     <message>
+        <source>The setup has no active operation.</source>
+        <translation>Uppspänningen har ingen aktiv operation.</translation>
+    </message>
+    <message>
         <source>The setup has no bodies to machine.</source>
         <translation>Uppsättningen har inga kroppar att bearbeta.</translation>
+    </message>
+    <message>
+        <source>The setup has no bodies to machine: choose Fixed size stock to machine sketch curves alone.</source>
+        <translation>Uppspänningen har inga kroppar att bearbeta: välj ett ämne med fast storlek för att bearbeta enbart skisskurvor.</translation>
     </message>
     <message>
         <source>The setup has no bodies to turn.</source>
@@ -40704,6 +41808,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Övergången måste vara större än noll.</translation>
     </message>
     <message>
+        <source>The stepover must not be more than the diameter of the tool&apos;s ball tip, %1 mm: wider passes leave ridges between them.</source>
+        <translation>Sidosteget får inte vara större än diametern på verktygets kulspets, %1 mm: bredare pass lämnar åsar mellan sig.</translation>
+    </message>
+    <message>
         <source>The stepover must not be more than the flat of the tool&apos;s end, %1 mm (its diameter less twice its corner radius): wider passes leave ridges on the floor between them.</source>
         <translation>Övergången får inte vara mer än den platta av verktygets ände, %1 mm (dess diameter minus två gånger dess hörnradie): bredare passerar lämnar åsar på golvet mellan dem.</translation>
     </message>
@@ -40858,6 +41966,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>The surface lies %1 to %2 mm from the mesh</source>
         <translation>Ytan ligger %1 till %2 mm från nätet</translation>
+    </message>
+    <message>
+        <source>The surface under a picked curve is steeper than 45 degrees: a stroke is not cut there.</source>
+        <translation>Ytan under en vald kurva är brantare än 45 grader: där skärs inget drag.</translation>
     </message>
     <message>
         <source>The swing from side to side</source>
@@ -41132,12 +42244,24 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Verktygets revolverstation och offsetnummer måste vara från 1 till 99 för att passa denna postens verktygsbyte.</translation>
     </message>
     <message>
+        <source>The toolpath is up to date.</source>
+        <translation>Verktygsbanan är aktuell.</translation>
+    </message>
+    <message>
         <source>The toolpath of %1 has a move that is not valid.</source>
         <translation>Verktygsbanan för %1 har ett drag som inte är giltigt.</translation>
     </message>
     <message>
         <source>The toolpath of %1 must start with a rapid.</source>
         <translation>Verktygsbanan för %1 måste börja med en snabb.</translation>
+    </message>
+    <message>
+        <source>The toolpaths</source>
+        <translation>Verktygsbanorna</translation>
+    </message>
+    <message>
+        <source>The toolpaths and the return to X0 Y0 together are longer than the machine&apos;s travel: put the work zero nearer to the toolpaths.</source>
+        <translation>Verktygsbanorna och återgången till X0 Y0 är tillsammans längre än maskinens rörelseområde: lägg arbetsnollpunkten närmare verktygsbanorna.</translation>
     </message>
     <message>
         <source>The tools remove no material from one of the target bodies, so it is unchanged.</source>
@@ -41324,6 +42448,18 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Det bredaste hålet som lämnades öppet är %1 mm brett: Det största hålet med minst det värdet fyller det</translation>
     </message>
     <message>
+        <source>The wind does not drive the rotor at this rotation speed: something else has to turn it.</source>
+        <translation>Vinden driver inte rotorn vid det här varvtalet: något annat måste vrida runt den.</translation>
+    </message>
+    <message>
+        <source>The wind does not drive the rotor at this rotation speed: something else has to turn it. In this wind it gives power below %1 rpm.</source>
+        <translation>Vinden driver inte rotorn vid det här varvtalet: något annat måste vrida runt den. I den här vinden ger den effekt under %1 rpm.</translation>
+    </message>
+    <message>
+        <source>The wind does not start the rotor: standing still, it is not turned the way it is to turn.</source>
+        <translation>Vinden startar inte rotorn: när den står stilla vrids den inte åt det håll den ska rotera.</translation>
+    </message>
+    <message>
         <source>The window crosses no entity: give another corner.</source>
         <translation>Fönstret korsar inget objekt: ange ett annat hörn.</translation>
     </message>
@@ -41362,6 +42498,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>The work offset must be one of G54 to G59.</source>
         <translation>Arbetsförskjutningen måste vara en av G54 till G59.</translation>
+    </message>
+    <message>
+        <source>The work zero</source>
+        <translation>Arbetsnollpunkten</translation>
     </message>
     <message>
         <source>The work zero&apos;s machine position must be numbers.</source>
@@ -41526,6 +42666,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Thin Extrude follows a planar face; the selected face is not planar</source>
         <translation>Tunn extrudering följer en plan yta; den markerade ytan är inte plan</translation>
+    </message>
+    <message>
+        <source>Thin dashed lines are rapids, thick dotted lines and rings are plunges, solid lines are cuts.</source>
+        <translation>Tunna streckade linjer är snabbförflyttningar, tjocka prickade linjer och ringar är dykningar, heldragna linjer är skär.</translation>
     </message>
     <message>
         <source>Thin walls</source>
@@ -41808,8 +42952,16 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Detta kräver %1 kW, mer än %2 % av spindelns %3 kW: borra ett mindre hål först.</translation>
     </message>
     <message>
+        <source>This takes the stock to be held from its sides only.</source>
+        <translation>Här antas ämnet hållas enbart från sidorna.</translation>
+    </message>
+    <message>
         <source>This tap needs %1 mm/min, more than the machine&apos;s fastest feed.</source>
         <translation>Denna gängtapp behöver %1 mm/min, mer än maskinens snabbaste matning.</translation>
+    </message>
+    <message>
+        <source>This tap needs %1 mm/min, more than the machine&apos;s maximum Z feed.</source>
+        <translation>Den här gängtappen kräver %1 mm/min, mer än maskinens högsta Z-matning.</translation>
     </message>
     <message>
         <source>This tap should run at %1 rpm, under the machine&apos;s slowest speed, %2 rpm.</source>
@@ -41908,6 +43060,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Tidslinjen dold</translation>
     </message>
     <message>
+        <source>Times New Roman</source>
+        <translation>Times New Roman</translation>
+    </message>
+    <message>
         <source>Timing steps[%1] %2: %3 ms
 </source>
         <translation>Tidsmätning steg[%1] %2: %3 ms
@@ -41994,6 +43150,26 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Verktyg %1 är ett annat verktyg i %2 än tidigare; ge det ett eget nummer.</translation>
     </message>
     <message>
+        <source>Tool %1 is a face mill, and between its rows it would go through the stock: set the Retract Height above the stock&apos;s top.</source>
+        <translation>Verktyg %1 är en planfräs och skulle mellan sina rader gå genom ämnet: ställ in ”Returhöjd” ovanför ämnets ovansida.</translation>
+    </message>
+    <message>
+        <source>Tool %1 is a face mill, which does not cut at its center: it would come down into the stock of another copy of the toolpath pattern. Space the copies farther apart, or choose a flat or bull nose end mill.</source>
+        <translation>Verktyg %1 är en planfräs, som inte skär i centrum: den skulle gå ned i ämnet för en annan kopia av verktygsbanemönstret. Placera kopiorna längre isär eller välj en flat ändfräs eller en med hörnradie.</translation>
+    </message>
+    <message>
+        <source>Tool %1 is a face mill, which does not cut at its center: it would come down into the stock. Clear Area to face the whole stock, pick an Area that reaches the stock&apos;s edges, or choose a flat or bull nose end mill.</source>
+        <translation>Verktyg %1 är en planfräs, som inte skär i centrum: den skulle gå ned i ämnet. Använd ”Rensa område” för att planfräsa hela ämnet, välj ett område som når ämnets kanter, eller välj en flat ändfräs eller en med hörnradie.</translation>
+    </message>
+    <message>
+        <source>Tool %1 is a face mill, which does not cut at its center: round the spindle axis it has no way down clear of the stock. Choose a flat or bull nose end mill.</source>
+        <translation>Verktyg %1 är en planfräs, som inte skär i centrum: runt spindelaxeln har den ingen väg ned fri från ämnet. Välj en flat ändfräs eller en med hörnradie.</translation>
+    </message>
+    <message>
+        <source>Tool %1 is a face mill: only a Facing cuts with it (it does not cut at its center).</source>
+        <translation>Verktyg %1 är en planfräs: endast Planfräsning skär med den (den skär inte i centrum).</translation>
+    </message>
+    <message>
         <source>Tool %1 is a lathe tool, not a milling tool.</source>
         <translation>Tool %1 är ett svarvverktyg, inte ett fräsverktyg.</translation>
     </message>
@@ -42032,10 +43208,6 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Tool %1 is a shaped router bit, which only Router Edge milling cuts with.</source>
         <translation>Verktyg %1 är en formad fräsbit, som endast Router Edge Fräsning skär med.</translation>
-    </message>
-    <message>
-        <source>Tool %1 is a tapered mill with a ball tip: the milling operations do not use those yet.</source>
-        <translation>Verktyg %1 är en konisk fräs med kulspets: Fräsoperationerna använder inte dessa ännu.</translation>
     </message>
     <message>
         <source>Tool %1 is not a lathe tool: only lathe tools take an offset number.</source>
@@ -42116,6 +43288,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Tool %1&apos;s back angle must be from 0 to 90 degrees.</source>
         <translation>Verktyg %1:s bakre vinkel måste vara från 0 till 90 grader.</translation>
+    </message>
+    <message>
+        <source>Tool %1&apos;s ball tip needs a diameter, no larger than the tool&apos;s and its shank&apos;s.</source>
+        <translation>Kulspetsen på verktyg %1 behöver en diameter, inte större än verktygets och skaftets.</translation>
     </message>
     <message>
         <source>Tool %1&apos;s bar needs a diameter above zero.</source>
@@ -42258,6 +43434,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Verktygsbyten</translation>
     </message>
     <message>
+        <source>Tool changes in order</source>
+        <translation>Verktygsbyten i ordning</translation>
+    </message>
+    <message>
         <source>Toolbar and menu changes</source>
         <translation>Ändringar i verktygsfält och menyer</translation>
     </message>
@@ -42272,6 +43452,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Toolbars and commands</source>
         <translation>Verktygsfält och kommandon</translation>
+    </message>
+    <message>
+        <source>Toolpath from above</source>
+        <translation>Verktygsbanan uppifrån</translation>
+    </message>
+    <message>
+        <source>Toolpath from the front</source>
+        <translation>Verktygsbanan framifrån</translation>
     </message>
     <message>
         <source>Toolpath pattern</source>
@@ -42408,6 +43596,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Total length</source>
         <translation>Total längd</translation>
+    </message>
+    <message>
+        <source>Total pressure</source>
+        <translation>Totaltryck</translation>
+    </message>
+    <message>
+        <source>Total time</source>
+        <translation>Total tid</translation>
     </message>
     <message>
         <source>Total: mass %1 kg, volume %2 mm3, center of mass %3</source>
@@ -42668,6 +43864,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Two tools of %1 are in one group: a machine holds a tool once.</source>
         <translation>Två verktyg av %1 är i en grupp: en maskin håller ett verktyg en gång.</translation>
+    </message>
+    <message>
+        <source>TwoTrees TTC6050 GRBL_ESP32</source>
+        <translation>TwoTrees TTC6050 GRBL_ESP32</translation>
     </message>
     <message>
         <source>Type Mark</source>
@@ -43086,6 +44286,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Laddar upp sparad version %1 av %2</translation>
     </message>
     <message>
+        <source>Uploading the 3D views</source>
+        <translation>Laddar upp 3D-vyerna</translation>
+    </message>
+    <message>
         <source>Use %1 in Print Settings</source>
         <translation>Använd %1 i utskriftsinställningar</translation>
     </message>
@@ -43400,6 +44604,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Vatten vid %1 °C</translation>
     </message>
     <message>
+        <source>Water in the coolant swells wood and raises its grain. Cut it dry or with an air blast.</source>
+        <translation>Vattnet i kylvätskan får trä att svälla och reser fibrerna. Skär det torrt eller med tryckluft.</translation>
+    </message>
+    <message>
         <source>Waterline Finishing</source>
         <translation>Efterbehandling av vattenlinjen</translation>
     </message>
@@ -43444,6 +44652,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Vad som rör sig</translation>
     </message>
     <message>
+        <source>What the vanes or struts behind the rotor win back was compared with no measured fan.</source>
+        <translation>Det som ledskenorna eller stagen bakom rotorn återvinner har inte jämförts med någon uppmätt fläkt.</translation>
+    </message>
+    <message>
+        <source>What was found</source>
+        <translation>Vad som hittades</translation>
+    </message>
+    <message>
         <source>Wheel Joint</source>
         <translation>Hjulförband</translation>
     </message>
@@ -43454,6 +44670,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Where new designs are saved</source>
         <translation>Var nya konstruktioner sparas</translation>
+    </message>
+    <message>
+        <source>Where the blades stall, as in strong wind at a held rotation speed, the power comes out far too high: against a measured rotor of 10 m by up to 65 %, and by 33 % shortly before the stall.</source>
+        <translation>Där bladen överstegras, som i stark vind vid ett fasthållet varvtal, blir effekten alldeles för hög: jämfört med en uppmätt rotor på 10 m med upp till 65 %, och med 33 % strax före överstegringen.</translation>
     </message>
     <message>
         <source>Where the sub-spindle waits must be a machine Z of its jaws&apos; face.</source>
@@ -43520,6 +44740,18 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Matchning med jokertecken</translation>
     </message>
     <message>
+        <source>Wind direction</source>
+        <translation>Vindriktning</translation>
+    </message>
+    <message>
+        <source>Wind speed</source>
+        <translation>Vindhastighet</translation>
+    </message>
+    <message>
+        <source>Wind turbine performance: shaft power, torque and thrust of a rotor in the wind by blade element momentum theory</source>
+        <translation>Vindturbinens prestanda: axeleffekt, vridmoment och dragkraft för en rotor i vinden med bladelementteori och rörelsemängdsteori</translation>
+    </message>
+    <message>
         <source>Wipe distance</source>
         <translation>Torka avstånd</translation>
     </message>
@@ -43538,6 +44770,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>With the work zero at the back of the part, a setup without bodies has no part to turn: put the work zero at the front of the part or of the stock.</source>
         <translation>Med arbetsnollpunkten på delens baksida har en uppspänning utan kroppar ingen del att svarva: placera arbetsnollpunkten på delens eller ämnets framsida.</translation>
+    </message>
+    <message>
+        <source>With this Max Overlap the strokes hardly get on along their row: lower it, or raise the Min Cut Length.</source>
+        <translation>Med det här värdet på ”Max. överlapp” kommer dragen knappt framåt längs sin rad: minska det eller öka ”Min. skärlängd”.</translation>
     </message>
     <message>
         <source>Within %1 mm of the axis the blades have no airfoil section and are left out.</source>
@@ -43740,6 +44976,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Z follows from the X and Y axes: flip X or Y instead</source>
         <translation>Z följer av X- och Y-axlarna: vänd X eller Y i stället</translation>
+    </message>
+    <message>
+        <source>Z from the work zero</source>
+        <translation>Z från arbetsnollpunkten</translation>
     </message>
     <message>
         <source>Z hop only above</source>
@@ -44340,6 +45580,18 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>en 3D-vyfil med animationer eller skins är inte sammanfogad</translation>
     </message>
     <message>
+        <source>a 3D view is for “%1”, which is no component of the library</source>
+        <translation>en 3D-vy är för ”%1”, som inte är någon komponent i biblioteket</translation>
+    </message>
+    <message>
+        <source>a 3D view needs its &quot;file&quot;, or the &quot;error&quot; that left it out</source>
+        <translation>en 3D-vy behöver sin &quot;file&quot; eller det &quot;error&quot; som gjorde att den utelämnades</translation>
+    </message>
+    <message>
+        <source>a 3D view&apos;s file needs an absolute path</source>
+        <translation>en 3D-vys fil behöver en absolut sökväg</translation>
+    </message>
+    <message>
         <source>a 6-series or 6A-series NACA code ends in three digits, the design lift in tenths and the thickness in percent, such as 63-212 or 63A409</source>
         <translation>en NACA-kod i 6-serien eller 6A-serien slutar med tre siffror, den dimensionerande lyftkoefficienten i tiondelar och tjockleken i procent, till exempel 63-212 eller 63A409</translation>
     </message>
@@ -44582,6 +45834,18 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>a NURBS surface whose knots are not valid</source>
         <translation>en NURBS-yta vars noder inte är giltiga</translation>
+    </message>
+    <message>
+        <source>a Named Place</source>
+        <translation>en namngiven plats</translation>
+    </message>
+    <message>
+        <source>a Named Place is a face, an edge, a vertex or a point</source>
+        <translation>en namngiven plats är en yta, en kant, ett hörn eller en punkt</translation>
+    </message>
+    <message>
+        <source>a Notebook is read from a folder</source>
+        <translation>en anteckningsbok läses från en mapp</translation>
     </message>
     <message>
         <source>a PDF underlay’s page could not be read (%1): it is drawn as a frame</source>
@@ -45220,6 +46484,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>ett blocks form är inte text</translation>
     </message>
     <message>
+        <source>a blower needs a wheel</source>
+        <translation>en radialfläkt behöver ett hjul</translation>
+    </message>
+    <message>
+        <source>a blower&apos;s wheel has no blade stations</source>
+        <translation>en radialfläkts hjul har inga bladstationer</translation>
+    </message>
+    <message>
         <source>a body (from %1) belongs to %2, not to %3 where the transfer takes it from</source>
         <translation>en kropp (från %1) tillhör %2, inte %3 där överföringen tar den från</translation>
     </message>
@@ -45536,6 +46808,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>en kropp är inte placerad i designen</translation>
     </message>
     <message>
+        <source>a body is now another piece of what %1 split it into (area %2 → %3 mm², center moved %4 mm)</source>
+        <translation>en kropp är nu en annan bit av det som %1 delade den i (area %2 → %3 mm², centrum flyttat %4 mm)</translation>
+    </message>
+    <message>
         <source>a body is now another piece of what %1 split it into (volume %2 → %3 mm³, center moved %4 mm)</source>
         <translation>en kropp är nu en annan bit av vad %1 delade den i (volym %2 → %3 mm³, centrum flyttade %4 mm)</translation>
     </message>
@@ -45674,6 +46950,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>a body to send is not sheet metal, so it has no Flat Pattern: convert it to sheet metal first, or send it to be machined</source>
         <translation>en kropp som ska skickas är inte plåt och har därför ingen utbredning: konvertera den till plåt först, eller skicka den för bearbetning</translation>
+    </message>
+    <message>
+        <source>a body touching itself</source>
+        <translation>en kropp som rör vid sig själv</translation>
     </message>
     <message>
         <source>a body transfer converts by a rotation and a translation only</source>
@@ -45980,8 +47260,8 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>en bumpkarta</translation>
     </message>
     <message>
-        <source>a bump or normal map</source>
-        <translation>en bump eller normal karta</translation>
+        <source>a bump or normal map is not held</source>
+        <translation>en bump- eller normalkarta behålls inte</translation>
     </message>
     <message>
         <source>a cabinet has at most %1 drawers</source>
@@ -46624,6 +47904,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>en komponent i dess nya är avbilden av flera speglade komponenter</translation>
     </message>
     <message>
+        <source>a component of the assembly around the design is only shown here: open that assembly to copy it</source>
+        <translation>en komponent i sammanställningen runt konstruktionen visas bara här: öppna den sammanställningen för att kopiera den</translation>
+    </message>
+    <message>
         <source>a component or a feature like &quot;C5&quot; or &quot;F12&quot;</source>
         <translation>en komponent eller funktion som &quot;C5&quot; eller &quot;F12&quot;</translation>
     </message>
@@ -46666,6 +47950,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>a component&apos;s color is one of the palette&apos;s %1, 0 to %2</source>
         <translation>en komponents färg är en av palettens %1, 0 till %2</translation>
+    </message>
+    <message>
+        <source>a component&apos;s design cannot be read</source>
+        <translation>en komponents konstruktion kan inte läsas</translation>
     </message>
     <message>
         <source>a component&apos;s origin datum is fixed where its placement puts it now</source>
@@ -47772,6 +49060,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>en krökt del av kantbanan är för kort för bockningarna i dess ändar: gör den tvärgående bockningsradien eller flänsprofilen mindre, eller kurvan längre</translation>
     </message>
     <message>
+        <source>a curved plate&apos;s trailing edge is as thick as the plate, and the airfoils&apos; is sharp: choose a custom trailing edge for the propeller</source>
+        <translation>en böjd plattas bakkant är lika tjock som plattan, och vingprofilernas är skarp: välj en egen bakkant för propellern</translation>
+    </message>
+    <message>
         <source>a custom mullion without its profile</source>
         <translation>en anpassad stolpe utan dess profil</translation>
     </message>
@@ -48432,6 +49724,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>en riktning, bara en sida eller en vändning används bara när skisskurvor projiceras på ytor eller kroppar</translation>
     </message>
     <message>
+        <source>a display size is a number of millimeters or [width, height]</source>
+        <translation>en visningsstorlek är ett antal millimeter eller [width, height]</translation>
+    </message>
+    <message>
         <source>a display state %1 exists</source>
         <translation>ett visningsläge %1 finns</translation>
     </message>
@@ -48894,6 +50190,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>a face it works on is not planar: not translated yet</source>
         <translation>en yta som den bearbetar är inte plan: översätts inte ännu</translation>
+    </message>
+    <message>
+        <source>a face its profile selects was not found on the bodies built here</source>
+        <translation>en yta som dess profil väljer hittades inte på kropparna som byggts här</translation>
+    </message>
+    <message>
+        <source>a face its profile selects was not found: no state stored in the file holds it, and no face built here is the one its name gives</source>
+        <translation>en yta som dess profil väljer hittades inte: inget tillstånd som sparats i filen har den, och ingen yta som byggts här är den som dess namn anger</translation>
     </message>
     <message>
         <source>a face joined by a bend: its bend part lists %1 items of the face&apos;s own plate, not decoded yet</source>
@@ -49370,6 +50674,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>a family file: its metadata only; its forms and parameters are not imported yet</source>
         <translation>en familjefil: endast dess metadata; dess formulär och parametrar importeras inte ännu</translation>
+    </message>
+    <message>
+        <source>a fan begins with a size from %1 to %2 mm</source>
+        <translation>en fläkt börjar med en storlek från %1 till %2 mm</translation>
+    </message>
+    <message>
+        <source>a fan makes bodies of its own, a new component of them at most: combine them with others afterwards</source>
+        <translation>en fläkt skapar egna kroppar, på sin höjd en ny komponent av dem: kombinera dem med andra efteråt</translation>
     </message>
     <message>
         <source>a fastener names its library and component</source>
@@ -49946,6 +51258,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>a folder cannot go into itself</source>
         <translation>en mapp kan inte gå in i sig själv</translation>
+    </message>
+    <message>
+        <source>a folder has a name of its own</source>
+        <translation>en mapp har ett eget namn</translation>
+    </message>
+    <message>
+        <source>a folder needs a name</source>
+        <translation>en mapp behöver ett namn</translation>
     </message>
     <message>
         <source>a folder of designs (not a project)</source>
@@ -51088,6 +52408,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>en längd måste vara ändlig och längre än den kortaste linjen</translation>
     </message>
     <message>
+        <source>a length of a line with an extension needs the axis that the line is kept along</source>
+        <translation>längden på en linje med förlängning behöver axeln som linjen hålls längs</translation>
+    </message>
+    <message>
         <source>a level its record names</source>
         <translation>en nivå och dess postnamn</translation>
     </message>
@@ -51496,6 +52820,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>en länkad kopia av kropparna i %1 där församlingen visar dem</translation>
     </message>
     <message>
+        <source>a linked curve: %1</source>
+        <translation>en länkad kurva: %1</translation>
+    </message>
+    <message>
         <source>a linked leader on the sheet: %1</source>
         <translation>en länkad hänvisning på bladet: %1</translation>
     </message>
@@ -51900,6 +53228,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>en stångs diagram har inget snitt: visa en förskjutning eller en spänning för att skära resultaten</translation>
     </message>
     <message>
+        <source>a member&apos;s end cut to the shape of the members it meets, which the import does not make yet: use Cope in Ends</source>
+        <translation>en balkände skuren efter formen på balkarna den möter, som importen inte gör ännu: använd ”Konturkapning” i ”Ändar”</translation>
+    </message>
+    <message>
         <source>a merged range before the table</source>
         <translation>ett sammanslaget område före tabellen</translation>
     </message>
@@ -52020,6 +53352,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>ett nät av form %1, som denna läsare inte vet</translation>
     </message>
     <message>
+        <source>a mesh of other faces than the body&apos;s</source>
+        <translation>ett nät av andra ytor än kroppens</translation>
+    </message>
+    <message>
         <source>a mesh shading has no data</source>
         <translation>en nätskuggning saknar data</translation>
     </message>
@@ -52094,6 +53430,18 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>a midpoint of a line, an arc or an open reference curve</source>
         <translation>en mittpunkt på en linje, båge eller öppen referenskurva</translation>
+    </message>
+    <message>
+        <source>a milestone needs a name</source>
+        <translation>en milstolpe behöver ett namn</translation>
+    </message>
+    <message>
+        <source>a milestone&apos;s name is at most %1 characters long</source>
+        <translation>en milstolpes namn är högst %1 tecken långt</translation>
+    </message>
+    <message>
+        <source>a milestone&apos;s name is one line of text</source>
+        <translation>en milstolpes namn är en enda textrad</translation>
     </message>
     <message>
         <source>a minimum distance</source>
@@ -52358,6 +53706,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>a name expected</source>
         <translation>ett namn förväntas</translation>
+    </message>
+    <message>
+        <source>a name in the Notebook has no line breaks, square brackets or vertical bars</source>
+        <translation>ett namn i anteckningsboken har inga radbrytningar, hakparenteser eller lodstreck</translation>
     </message>
     <message>
         <source>a name longer than 100 characters</source>
@@ -52636,6 +53988,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>en ton förblir en ton, en dimension en dimension</translation>
     </message>
     <message>
+        <source>a note&apos;s width is %1 to %2 mm</source>
+        <translation>en anmärknings bredd är %1 till %2 mm</translation>
+    </message>
+    <message>
         <source>a nozzle variant is of an extruder the printer does not have</source>
         <translation>en munstycksvariant hör till en extruder som skrivaren inte har</translation>
     </message>
@@ -52704,8 +54060,32 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>ett paket på %1 byte är större än tillåtet</translation>
     </message>
     <message>
+        <source>a page is on the sheet: give its `sheet`, `at` (its frame&apos;s upper left corner) and `notebook_page` with the page&apos;s id, no view, picks, points, pen or text</source>
+        <translation>en sida ligger på bladet: ange `sheet`, `at` (ramens övre vänstra hörn) och `notebook_page` med sidans id, ingen vy, inga val, inga punkter, ingen penna och ingen text</translation>
+    </message>
+    <message>
+        <source>a page is pinned to something of the model</source>
+        <translation>en sida fästs vid något i modellen</translation>
+    </message>
+    <message>
         <source>a page offset too large</source>
         <translation>en sidförskjutning som är för stor</translation>
+    </message>
+    <message>
+        <source>a page on a sheet shows the page as it is: edit the page itself to change its words</source>
+        <translation>en sida på ett blad visar sidan som den är: redigera själva sidan för att ändra dess ord</translation>
+    </message>
+    <message>
+        <source>a page on the sheet has its page, a frame, a place, a text height, a style and its colors only</source>
+        <translation>en sida på bladet har bara sin sida, en ram, en plats, en texthöjd, en stil och sina färger</translation>
+    </message>
+    <message>
+        <source>a page&apos;s frame is %1 mm to %2 mm wide and high</source>
+        <translation>en sidas ram är %1 mm till %2 mm bred och hög</translation>
+    </message>
+    <message>
+        <source>a page&apos;s section is named by its heading</source>
+        <translation>ett avsnitt på en sida anges med sin rubrik</translation>
     </message>
     <message>
         <source>a pair with cycloidal teeth has no pressure angle</source>
@@ -52870,6 +54250,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>a part of the face no longer meets a free edge of the sheet once the bends of the face&apos;s other parts are made; keep the parts and their bend reliefs apart along the sheet&apos;s edge</source>
         <translation>en del av ytan möter inte längre en fri kant på arket när böjningarna av andra delar av ytan är gjorda; håll delarna och deras böjningslättnader åtskilda längs kanten av arket</translation>
+    </message>
+    <message>
+        <source>a part of the fan has no outline</source>
+        <translation>en del av fläkten har ingen kontur</translation>
     </message>
     <message>
         <source>a part of the file longer than the file</source>
@@ -53388,6 +54772,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>en bit att behålla inte längre finns (%1): de andra bitarna behålls; plocka den biten igen</translation>
     </message>
     <message>
+        <source>a piece to keep is of a body, which is not split</source>
+        <translation>en bit att behålla hör till en kropp som inte delas</translation>
+    </message>
+    <message>
+        <source>a piece to keep is of body %1, which is not split</source>
+        <translation>en bit att behålla hör till kroppen %1, som inte delas</translation>
+    </message>
+    <message>
         <source>a piece&apos;s faces were not read</source>
         <translation>en pjäs ytor lästes inte</translation>
     </message>
@@ -53614,6 +55006,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>a plate read as one sheet from the picked face (SolidCraft from 0.45.0 makes it the rule&apos;s thickness, and says so where the plate&apos;s differs)</source>
         <translation>en platta läses som ett ark från den valda ytan (SolidCraft från 0.45.0 gör det till linjens tjocklek, och säger så där plattan skiljer sig)</translation>
+    </message>
+    <message>
+        <source>a plate that joins frame members with bolts, which the import does not make yet: use Frame Plate with the type Splice Plate</source>
+        <translation>en platta som förbinder rambalkar med skruvar, som importen inte gör ännu: använd ”Ramplatta” med typen ”Skarvplatta”</translation>
+    </message>
+    <message>
+        <source>a plate with holes placed by a frame member, which the import does not make yet: use Frame Plate</source>
+        <translation>en platta med hål som placeras av en rambalk, som importen inte gör ännu: använd ”Ramplatta”</translation>
     </message>
     <message>
         <source>a plate&apos;s face has no normal</source>
@@ -55224,6 +56624,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>en ring sluter bladens spetsar: endast öppna propellrar beräknas</translation>
     </message>
     <message>
+        <source>a ring closes the blades&apos; tips: only open wind turbines are calculated</source>
+        <translation>en ring sluter bladens spetsar: endast öppna vindturbiner beräknas</translation>
+    </message>
+    <message>
         <source>a ring edge on an open curve</source>
         <translation>en ringkant på en öppen kurva</translation>
     </message>
@@ -55368,6 +56772,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>en rotation eller en propellers last har ingen riktning att ange i ett koordinatsystem</translation>
     </message>
     <message>
+        <source>a rotor in a housing needs a tip gap</source>
+        <translation>en rotor i ett hus behöver ett spetsspel</translation>
+    </message>
+    <message>
         <source>a round bead is at most half as deep as it is wide: make it wider or less deep, or choose the U profile</source>
         <translation>en rund pärla är högst hälften så djup som bred: gör den bredare eller mindre djup, eller välj U-profilen</translation>
     </message>
@@ -55402,6 +56810,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>a round section needs a bend radius</source>
         <translation>en rund sektion behöver en böjradie</translation>
+    </message>
+    <message>
+        <source>a round station is thinner than the blade&apos;s least thickness</source>
+        <translation>en rund station är tunnare än bladets minsta tjocklek</translation>
     </message>
     <message>
         <source>a round tube whose wall fills it</source>
@@ -55776,6 +57188,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>en vald kant är inte en kant av buren</translation>
     </message>
     <message>
+        <source>a selected edge is not straight: select two straight edges of the same flat face</source>
+        <translation>en vald kant är inte rak: välj två raka kanter på samma plana yta</translation>
+    </message>
+    <message>
         <source>a selected edge stands for several edges; select one edge at a time</source>
         <translation>en vald kant står för flera kanter; välj en kant i taget</translation>
     </message>
@@ -55926,6 +57342,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>a shared miter needs offset 0: the outer corners meet only there</source>
         <translation>en gemensam geringslinje behöver offset 0: de yttre hörnen möts bara där</translation>
+    </message>
+    <message>
+        <source>a sharp trailing edge has no thickness: choose another trailing edge, or no least thickness</source>
+        <translation>en skarp bakkant har ingen tjocklek: välj en annan bakkant eller ingen minsta tjocklek</translation>
     </message>
     <message>
         <source>a sheet bend&apos;s Extend is chosen only for a double bend</source>
@@ -56506,6 +57926,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>a spiral coil has no flat ends</source>
         <translation>en spiralspole har inga platta ändar</translation>
+    </message>
+    <message>
+        <source>a spiral housing</source>
+        <translation>ett spiralhus</translation>
     </message>
     <message>
         <source>a spiral run of %1 risers: %2 treads%3 about its center</source>
@@ -57876,6 +59300,18 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>en tid som inte är RFC 3339 mellan 2020 och 2100</translation>
     </message>
     <message>
+        <source>a tip gap</source>
+        <translation>ett spetsspel</translation>
+    </message>
+    <message>
+        <source>a tip gap needs a housing round the rotor</source>
+        <translation>ett spetsspel kräver ett hus runt rotorn</translation>
+    </message>
+    <message>
+        <source>a tip ring</source>
+        <translation>en spetsring</translation>
+    </message>
+    <message>
         <source>a title block&apos;s line is four numbers: %1</source>
         <translation>en linje i titelblocket är fyra tal: %1</translation>
     </message>
@@ -57944,6 +59380,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>ett ämne som inte är en av Mitcads</translation>
     </message>
     <message>
+        <source>a topology chooses among the edges of picked faces, and the set has no face</source>
+        <translation>en topologi väljer bland de valda ytornas kanter, och uppsättningen har ingen yta</translation>
+    </message>
+    <message>
         <source>a toroidal surface</source>
         <translation>en toroidal yta</translation>
     </message>
@@ -57982,6 +59422,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>a trailer does not read</source>
         <translation>en avslutning läses inte</translation>
+    </message>
+    <message>
+        <source>a trailing edge</source>
+        <translation>en bakkant</translation>
     </message>
     <message>
         <source>a transform is three or four rows of four numbers</source>
@@ -58082,6 +59526,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>a twentieth of each body&apos;s box diagonal</source>
         <translation>en tjugondel av varje kropps lådas diagonal</translation>
+    </message>
+    <message>
+        <source>a twist axis</source>
+        <translation>en vridningsaxel</translation>
     </message>
     <message>
         <source>a twist is saved with the view&apos;s window: give the window</source>
@@ -58450,6 +59898,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>a will topic that is empty or has wildcards</source>
         <translation>ett ämne som är tomt eller har jokertecken</translation>
+    </message>
+    <message>
+        <source>a wind turbine study is calculated without a mesh</source>
+        <translation>en vindturbinstudie beräknas utan nät</translation>
     </message>
     <message>
         <source>a window needs `corners`, two points</source>
@@ -60468,12 +61920,28 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>ett tillägg med prefixet ”%1”, som filen inte deklarerar</translation>
     </message>
     <message>
+        <source>an extension is measured from a point on the line that is not its end</source>
+        <translation>en förlängning mäts från en punkt på linjen som inte är dess ände</translation>
+    </message>
+    <message>
         <source>an extension line&apos;s gap is 0 to %1 mm</source>
         <translation>en hjälplinjes avstånd är 0 till %1 mm</translation>
     </message>
     <message>
+        <source>an extension must be finite and not negative</source>
+        <translation>en förlängning måste vara ändlig och inte negativ</translation>
+    </message>
+    <message>
         <source>an extension of mode %1</source>
         <translation>en förlängning av mode %1</translation>
+    </message>
+    <message>
+        <source>an extension past an end of the line itself</source>
+        <translation>en förlängning förbi en ände på själva linjen</translation>
+    </message>
+    <message>
+        <source>an extension takes a line</source>
+        <translation>en förlängning tar en linje</translation>
     </message>
     <message>
         <source>an extent up to the next face, which is looked for</source>
@@ -61216,6 +62684,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>en öppen spline</translation>
     </message>
     <message>
+        <source>an opening for the wires</source>
+        <translation>en öppning för kablarna</translation>
+    </message>
+    <message>
         <source>an opening in an arc wall is not built</source>
         <translation>en öppning i en bågvägg är inte byggd</translation>
     </message>
@@ -61614,6 +63086,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>another leg of the section shows it</source>
         <translation>ett annat ben av snittet visar den</translation>
+    </message>
+    <message>
+        <source>another milestone of this design has that name</source>
+        <translation>en annan milstolpe i den här konstruktionen har det namnet</translation>
     </message>
     <message>
         <source>another program held the file open for more than %1 seconds (%2)</source>
@@ -62360,6 +63836,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>Dess resonans</translation>
     </message>
     <message>
+        <source>Its rows are not right.</source>
+        <translation>Dess rader är inte rätt.</translation>
+    </message>
+    <message>
         <source>Largest excursion (Xmax)</source>
         <translation>Största konutslag (Xmax)</translation>
     </message>
@@ -62510,10 +63990,6 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>Set Flow Data of %1</source>
         <translation>Ange flödesdata för %1</translation>
-    </message>
-    <message>
-        <source>Showing results for &quot;%1&quot;</source>
-        <translation>Visar resultat för ”%1”</translation>
     </message>
     <message>
         <source>Sound power, dB</source>
@@ -62924,6 +64400,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>ett bulthuvud ligger inte plant mot plattan</translation>
     </message>
     <message>
+        <source>a bolted plate on members&apos; ends, which the import does not make yet: use Frame Plate with the type End Plate</source>
+        <translation>en skruvad platta på balkarnas ändar, som importen inte gör ännu: använd ”Ramplatta” med typen ”Ändplatta”</translation>
+    </message>
+    <message>
         <source>a chamber has no air in it</source>
         <translation>en kammare har ingen luft i sig</translation>
     </message>
@@ -63076,6 +64556,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>en vikning: dess linje som en linje i dess skiss, sidan som ligger kvar, dess riktning och dess läge mot linjen från dess ytor på de lagrade kropparna</translation>
     </message>
     <message>
+        <source>a folder cannot be moved into itself</source>
+        <translation>en mapp kan inte flyttas in i sig själv</translation>
+    </message>
+    <message>
         <source>a frame plate&apos;s mount frames are its seat, bolt1, nut1 and so on, one pair for each hole</source>
         <translation>en ramplattas monteringsramar är seat, bolt1, nut1 och så vidare, ett par för varje hål</translation>
     </message>
@@ -63146,6 +64630,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>a housing takes an end on a side: these members cross</source>
         <translation>Infällning: änden på den ena delen måste möta sidan på den andra, men de här delarna korsar varandra</translation>
+    </message>
+    <message>
+        <source>a housing with an inlet in its back has no hole for the motor there: use one of the two</source>
+        <translation>ett hus med ett inlopp i baksidan har inget hål för motorn där: använd det ena av de två</translation>
     </message>
     <message>
         <source>a later feature, such as a joint, moves the picked geometry relative to the sketch&apos;s component, so a linked projection would not stay where the geometry is shown: project it without Projection Link</source>
@@ -63368,6 +64856,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>en T-spårmutter går i ett spår i en profil från fliken Build: välj Borra eller Tappat här</translation>
     </message>
     <message>
+        <source>a smaller Pocket Depth</source>
+        <translation>ett mindre ”Djup på ficka”</translation>
+    </message>
+    <message>
+        <source>a smaller Pocket Depth or Surface Gap</source>
+        <translation>ett mindre ”Djup på ficka” eller ”Spalt vid ytan”</translation>
+    </message>
+    <message>
         <source>a solid %1 takes profiles, not the curve of %2 (%3): only a surface %4 sweeps a curve feature&apos;s curve</source>
         <translation>en solid %1 tar profiler, inte kurvan för %2 (%3): bara en yta %4 sveper en kurvfunktions kurva</translation>
     </message>
@@ -63522,6 +65018,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
     <message>
         <source>an auxiliary view needs the straight edge on its parent it is taken square to</source>
         <translation>en hjälpvy behöver den raka kant i sin överordnade vy som den tas vinkelrätt mot</translation>
+    </message>
+    <message>
+        <source>an axial fan</source>
+        <translation>en axialfläkt</translation>
     </message>
     <message>
         <source>an edge found again after a change in %1. MitCad used the edge it found in its place; Auto Fix in the feature&apos;s context menu writes that edge into the feature and clears this warning</source>
@@ -64232,6 +65732,14 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>bit lång med kod 3 vid bit %1</translation>
     </message>
     <message>
+        <source>blade stations</source>
+        <translation>bladstationer</translation>
+    </message>
+    <message>
+        <source>blades that end in a tip ring have a cylindrical tip: leave the ring or the tip&apos;s shape out</source>
+        <translation>blad som slutar i en spetsring har en cylindrisk spets: utelämna ringen eller spetsens form</translation>
+    </message>
+    <message>
         <source>blend surfaces</source>
         <translation>blanda ytor</translation>
     </message>
@@ -64756,6 +66264,10 @@ Ett komponentbibliotek för MitCad (%2). Hämta det med Bibliotek &gt; Lägg til
         <translation>kropp %1 är inte placerad i designen</translation>
     </message>
     <message>
+        <source>body %1 is now another piece of what %2 split it into (area %3 → %4 mm², center moved %5 mm)</source>
+        <translation>kroppen %1 är nu en annan bit av det som %2 delade den i (area %3 → %4 mm², centrum flyttat %5 mm)</translation>
+    </message>
+    <message>
         <source>body %1 is now another piece of what %2 split it into (volume %3 → %4 mm³, center moved %5 mm)</source>
         <translation>kropp %1 är nu en annan bit av vad %2 delade den i (volym %3 → %4 mm³, centrum flyttade %5 mm)</translation>
     </message>
@@ -64930,6 +66442,18 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
 </translation>
     </message>
     <message>
+        <source>body{font-family:sans-serif;margin:1.2cm}
+table{border-collapse:collapse;margin:0 0 12px}th,td{text-align:left;vertical-align:top}
+img{max-width:100%;height:auto}
+@media print{body%1img,tr{page-break-inside:avoid}
+</source>
+        <translation>body{font-family:sans-serif;margin:1.2cm}
+table{border-collapse:collapse;margin:0 0 12px}th,td{text-align:left;vertical-align:top}
+img{max-width:100%;height:auto}
+@media print{body%1img,tr{page-break-inside:avoid}
+</translation>
+    </message>
+    <message>
         <source>bolt %1 is listed more than once</source>
         <translation>bulten %1 anges mer än en gång</translation>
     </message>
@@ -64986,6 +66510,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>borrhålsstång</translation>
     </message>
     <message>
+        <source>boring cycle</source>
+        <translation>uppborrningscykel</translation>
+    </message>
+    <message>
         <source>boring head</source>
         <translation>borrning huvud</translation>
     </message>
@@ -65008,6 +66536,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>both connectors are in the same part</source>
         <translation>båda kontakterna är i samma del</translation>
+    </message>
+    <message>
+        <source>both cut in the same place</source>
+        <translation>båda skär på samma ställe</translation>
     </message>
     <message>
         <source>both edges of a corner seam are on one wall; pick an edge of each of the two walls that meet</source>
@@ -65148,6 +66680,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>boxes of many shapes</source>
         <translation>lådor av många former</translation>
+    </message>
+    <message>
+        <source>boxes of placed shapes</source>
+        <translation>begränsningsboxar för placerade former</translation>
     </message>
     <message>
         <source>break_constraints: `command` is one command, an object with its `cmd`</source>
@@ -66098,6 +67634,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>kontrollerar att en kurva kan byggas</translation>
     </message>
     <message>
+        <source>chip breaking cycle</source>
+        <translation>spånbrytningscykel</translation>
+    </message>
+    <message>
         <source>choose an insertion slot length or an exit face or plane</source>
         <translation>välj en insättningsspårlängd eller en utgångsyta eller ett plan</translation>
     </message>
@@ -66108,6 +67648,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>choose the bodies or components to copy</source>
         <translation>välj de kroppar eller komponenter som ska kopieras</translation>
+    </message>
+    <message>
+        <source>choose the components to copy</source>
+        <translation>välj komponenterna som ska kopieras</translation>
     </message>
     <message>
         <source>choose the static study whose loads repeat</source>
@@ -66756,6 +68300,14 @@ ament_package()
         <translation>kontakten %1 öppnas och glider: en modell med balkar eller skal tar endast sammanfogade kontakter</translation>
     </message>
     <message>
+        <source>contact %1: a body that touches itself needs large displacements: turn on Large Displacements in Nonlinear Settings, or suppress the contact</source>
+        <translation>kontakt %1: en kropp som rör vid sig själv kräver stora förskjutningar: slå på ”Stora förskjutningar” i ”Icke-linjära inställningar”, eller undertryck kontakten</translation>
+    </message>
+    <message>
+        <source>contact %1: a body touches itself only in a nonlinear study; suppress or delete the contact</source>
+        <translation>kontakt %1: en kropp rör vid sig själv endast i en icke-linjär studie; undertryck eller ta bort kontakten</translation>
+    </message>
+    <message>
         <source>contact %1: a side selects nothing in the mesh</source>
         <translation>kontakten %1: en sida väljer inget i nätet</translation>
     </message>
@@ -66850,6 +68402,14 @@ ament_package()
     <message>
         <source>converts a mesh body into a solid, but that mesh body did not come in</source>
         <translation>konverterar en nätkropps till en solid, men den nätkroppen kom inte in</translation>
+    </message>
+    <message>
+        <source>copied as bodies, without their features, which need something outside the copied components: %1</source>
+        <translation>kopierade som kroppar, utan sina funktioner, som behöver något utanför de kopierade komponenterna: %1</translation>
+    </message>
+    <message>
+        <source>copied components.mitcad</source>
+        <translation>copied components.mitcad</translation>
     </message>
     <message>
         <source>copies built one by one (%1): %2</source>
@@ -67988,6 +69548,14 @@ ament_package()
         <translation>borrad från %1:s yta %2 mm från dess skissplan, på fasta platser</translation>
     </message>
     <message>
+        <source>drilling cycle</source>
+        <translation>borrcykel</translation>
+    </message>
+    <message>
+        <source>drilling cycle with a dwell</source>
+        <translation>borrcykel med uppehåll</translation>
+    </message>
+    <message>
         <source>driver data</source>
         <translation>elementdata</translation>
     </message>
@@ -68528,6 +70096,10 @@ ament_package()
         <translation>edit_material behöver materialets id</translation>
     </message>
     <message>
+        <source>edit_page takes the page&apos;s text, find with replace, or append</source>
+        <translation>edit_page tar sidans text, find med replace eller append</translation>
+    </message>
+    <message>
         <source>edit_print_profile needs the profile&apos;s id</source>
         <translation>edit_print_profile behöver profilens id</translation>
     </message>
@@ -68930,6 +70502,10 @@ ament_package()
     <message>
         <source>every body built</source>
         <translation>varje kropp byggd</translation>
+    </message>
+    <message>
+        <source>every body of the fan is left out: keep one</source>
+        <translation>alla fläktens kroppar är utelämnade: behåll en</translation>
     </message>
     <message>
         <source>every body valid</source>
@@ -69844,6 +71420,14 @@ ament_package()
         <translation>features[%1] (%2): &quot;komponent&quot; måste vara en komponent id</translation>
     </message>
     <message>
+        <source>features[%1] (%2): &quot;display_offset&quot; must be two numbers of millimeters</source>
+        <translation>features[%1] (%2): &quot;display_offset&quot; måste vara två tal i millimeter</translation>
+    </message>
+    <message>
+        <source>features[%1] (%2): &quot;display_size&quot; must be a number of millimeters or [width, height]</source>
+        <translation>features[%1] (%2): &quot;display_size&quot; måste vara ett antal millimeter eller [width, height]</translation>
+    </message>
+    <message>
         <source>features[%1] (%2): &quot;display_size&quot; must be greater than zero</source>
         <translation>features[%1] (%2): &quot;display_size&quot; måste vara större än noll</translation>
     </message>
@@ -69982,6 +71566,10 @@ ament_package()
     <message>
         <source>film.exposure must be between -%1 and %2 stops, got %3</source>
         <translation>film.exposure måste vara mellan -%1 och %2 stopp, fick %3</translation>
+    </message>
+    <message>
+        <source>find must be on the page once; it is there %1 times</source>
+        <translation>texten i find måste finnas en gång på sidan; den finns där %1 gånger</translation>
     </message>
     <message>
         <source>first angle</source>
@@ -72220,6 +73808,10 @@ ament_package()
         <translation>det passar inte</translation>
     </message>
     <message>
+        <source>it does not fit its frame: make the frame larger or the text smaller</source>
+        <translation>det får inte plats i sin ram: gör ramen större eller texten mindre</translation>
+    </message>
+    <message>
         <source>it does not hold where the file places the occurrences: side one is %1 from side two%2</source>
         <translation>det håller inte var filen placerar förekomsterna: sida ett är %1 från sida två%2</translation>
     </message>
@@ -72322,6 +73914,10 @@ ament_package()
     <message>
         <source>it grounds no occurrence</source>
         <translation>det grundar ingen förekomst</translation>
+    </message>
+    <message>
+        <source>it grows by %1 mm, the wall is %2 mm thick</source>
+        <translation>den växer med %1 mm, väggen är %2 mm tjock</translation>
     </message>
     <message>
         <source>it has %1 bytes instead of %2</source>
@@ -72572,6 +74168,10 @@ ament_package()
         <translation>det är en kurva: en punkt ligger på sin referenskurva, eller är ansluten till dess början, slut eller mitten</translation>
     </message>
     <message>
+        <source>it is a height map, not a normal map</source>
+        <translation>det är en höjdkarta, inte en normalkarta</translation>
+    </message>
+    <message>
         <source>it is a holder, not a cutting tool</source>
         <translation>det är en hållare, inte ett skärverktyg</translation>
     </message>
@@ -72660,6 +74260,10 @@ ament_package()
         <translation>det är anslutet till en skalad kopia av den (skalning ändrar arkets tjocklek)</translation>
     </message>
     <message>
+        <source>it is larger than %1 MB</source>
+        <translation>den är större än %1 MB</translation>
+    </message>
+    <message>
         <source>it is listed more than once</source>
         <translation>det listas mer än en gång</translation>
     </message>
@@ -72678,6 +74282,10 @@ ament_package()
     <message>
         <source>it is no sheet metal body, so its shell needs a thickness</source>
         <translation>den är ingen plåtkropp, så dess skal behöver en tjocklek</translation>
+    </message>
+    <message>
+        <source>it is no text in UTF-8</source>
+        <translation>det är ingen text i UTF-8</translation>
     </message>
     <message>
         <source>it is not a curve</source>
@@ -72828,6 +74436,14 @@ ament_package()
         <translation>den syr ihop färre än två kroppar</translation>
     </message>
     <message>
+        <source>it lacks %1</source>
+        <translation>det saknar %1</translation>
+    </message>
+    <message>
+        <source>it leads out of the folder</source>
+        <translation>den leder ut ur mappen</translation>
+    </message>
+    <message>
         <source>it links %1, which has no geometry to place</source>
         <translation>det länkar %1, som inte har någon geometri att placera</translation>
     </message>
@@ -72878,6 +74494,10 @@ ament_package()
     <message>
         <source>it moves the datum plane within itself, which an offset plane does not keep</source>
         <translation>det flyttar datumplanet inom sig själv, som ett offsetplan inte håller</translation>
+    </message>
+    <message>
+        <source>it must be longer than %1 mm</source>
+        <translation>den måste vara längre än %1 mm</translation>
     </message>
     <message>
         <source>it must start with mqtts:// or mqtt://</source>
@@ -73312,6 +74932,18 @@ ament_package()
         <translation>3D-modellens sökväg använder en variabel som inte är inställd på denna dator</translation>
     </message>
     <message>
+        <source>its 3D view cannot be read: %1</source>
+        <translation>dess 3D-vy kan inte läsas: %1</translation>
+    </message>
+    <message>
+        <source>its 3D view is larger than MitCad Cloud takes</source>
+        <translation>dess 3D-vy är större än MitCad Cloud tar emot</translation>
+    </message>
+    <message>
+        <source>its 3D view is not a binary glTF file</source>
+        <translation>dess 3D-vy är inte en binär glTF-fil</translation>
+    </message>
+    <message>
         <source>its B-rep data %1 is missing from the project store (%2)</source>
         <translation>dess B-rep data %1 saknas från projektbutiken (%2)</translation>
     </message>
@@ -73378,6 +75010,10 @@ ament_package()
     <message>
         <source>its ambient temperature must not be below absolute zero</source>
         <translation>dess omgivningstemperatur får inte vara under absoluta nollpunkten</translation>
+    </message>
+    <message>
+        <source>its angle of attack is not finite</source>
+        <translation>dess anfallsvinkel är inte ändlig</translation>
     </message>
     <message>
         <source>its angle was not read</source>
@@ -74096,8 +75732,16 @@ ament_package()
         <translation>dess design bygger inga kroppar (%1)</translation>
     </message>
     <message>
+        <source>its design cannot be read</source>
+        <translation>dess konstruktion kan inte läsas</translation>
+    </message>
+    <message>
         <source>its design cannot be read: %1</source>
         <translation>dess design kan inte läsas: %1</translation>
+    </message>
+    <message>
+        <source>its design changed while its 3D view was made</source>
+        <translation>dess konstruktion ändrades medan 3D-vyn skapades</translation>
     </message>
     <message>
         <source>its design has no bodies to show</source>
@@ -76076,6 +77720,14 @@ ament_package()
         <translation>dess symbol håller ingen enda kropp att ta sina ändytor från</translation>
     </message>
     <message>
+        <source>its table has more than %1 columns</source>
+        <translation>dess tabell har fler än %1 kolumner</translation>
+    </message>
+    <message>
+        <source>its table has more than %1 options</source>
+        <translation>dess tabell har fler än %1 alternativ</translation>
+    </message>
+    <message>
         <source>its table over time has more than %1 rows</source>
         <translation>dess tabell över tid har fler än %1 rader</translation>
     </message>
@@ -76614,6 +78266,14 @@ ament_package()
     <message>
         <source>left out of the sketch: %1</source>
         <translation>kvar i skissen: %1</translation>
+    </message>
+    <message>
+        <source>left out, as they join the copied components to each other in the assembly around them (copy that assembly to keep them): %1</source>
+        <translation>utelämnade, eftersom de förbinder de kopierade komponenterna med varandra i sammanställningen runt dem (kopiera den sammanställningen för att behålla dem): %1</translation>
+    </message>
+    <message>
+        <source>left out, as they need something outside the copied components: %1</source>
+        <translation>utelämnade, eftersom de behöver något utanför de kopierade komponenterna: %1</translation>
     </message>
     <message>
         <source>left out: </source>
@@ -78248,6 +79908,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>inga NURBS-data</translation>
     </message>
     <message>
+        <source>no Named Place ids are left</source>
+        <translation>det finns inga id:n kvar för namngivna platser</translation>
+    </message>
+    <message>
         <source>no On Face relation</source>
         <translation>ingen On Face relation</translation>
     </message>
@@ -78860,6 +80524,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>inget högtalarelement finns bland studiens kroppar: ge en komponent dess elementdata</translation>
     </message>
     <message>
+        <source>no duct was found round the blades&apos; tips: add the housing&apos;s body to the study, or set the gap to one that is not modeled</source>
+        <translation>ingen kanal hittades runt bladens spetsar: lägg till husets kropp i studien, eller ange spelet som ett som inte är modellerat</translation>
+    </message>
+    <message>
         <source>no edge at %1 (the nearest is %2 mm away)</source>
         <translation>ingen kant vid %1 (den närmaste är %2 mm bort)</translation>
     </message>
@@ -79080,12 +80748,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>inga ytor att ge släppning</translation>
     </message>
     <message>
+        <source>no faces to measure walls on</source>
+        <translation>det finns inga ytor att mäta väggar på</translation>
+    </message>
+    <message>
         <source>no faces to split</source>
         <translation>Inga ytor att dela</translation>
     </message>
     <message>
         <source>no fallback: %1</source>
         <translation>ingen fallback: %1</translation>
+    </message>
+    <message>
+        <source>no fan that can be made is being previewed</source>
+        <translation>ingen fläkt som kan skapas förhandsvisas</translation>
+    </message>
+    <message>
+        <source>no fan was found on the bodies. As an axial rotor: %1. As a blower&apos;s wheel: %2</source>
+        <translation>ingen fläkt hittades på kropparna. Som axialrotor: %1. Som en radialfläkts hjul: %2</translation>
     </message>
     <message>
         <source>no feature</source>
@@ -79126,6 +80806,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no file header data</source>
         <translation>ingen filhuvuddata</translation>
+    </message>
+    <message>
+        <source>no file ids are left</source>
+        <translation>det finns inga fil-id:n kvar</translation>
     </message>
     <message>
         <source>no files</source>
@@ -79668,6 +81352,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>ingen kontur</translation>
     </message>
     <message>
+        <source>no page ids are left</source>
+        <translation>det finns inga sid-id:n kvar</translation>
+    </message>
+    <message>
         <source>no panel boundary of the sheet lies where the copy of its boundary does</source>
         <translation>ingen panelgräns för arket ligger där kopian av dess gräns gör</translation>
     </message>
@@ -79972,8 +81660,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>ingen halvvinkel</translation>
     </message>
     <message>
+        <source>no separate blades were found around the axis: pick the axis the fan turns about</source>
+        <translation>inga separata blad hittades runt axeln: välj axeln som fläkten roterar kring</translation>
+    </message>
+    <message>
         <source>no separate blades were found around the axis: pick the axis the propeller turns about</source>
         <translation>inga åtskilda blad hittades runt axeln: välj axeln som propellern roterar kring</translation>
+    </message>
+    <message>
+        <source>no separate blades were found around the axis: pick the axis the wind turbine turns about</source>
+        <translation>inga separata blad hittades runt axeln: välj axeln som vindturbinen roterar kring</translation>
     </message>
     <message>
         <source>no sheet corners selected</source>
@@ -81120,6 +82816,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>endast en anmärkning pekar på en kurva eller punkt i en skiss</translation>
     </message>
     <message>
+        <source>only a note with a leader has a width and an alignment of its text</source>
+        <translation>endast en anmärkning med hänvisning har en bredd och en justering av sin text</translation>
+    </message>
+    <message>
         <source>only a note&apos;s own pick is a sketch&apos;s curve or point</source>
         <translation>endast en anmärknings eget val är en kurva eller punkt i en skiss</translation>
     </message>
@@ -81416,6 +83116,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>stelkroppsmod</translation>
     </message>
     <message>
+        <source>rigid left-hand tapping</source>
+        <translation>stel vänstergängning</translation>
+    </message>
+    <message>
+        <source>rigid right-hand tapping</source>
+        <translation>stel högergängning</translation>
+    </message>
+    <message>
         <source>rip edge %1 lies where no two walls of the sheet meet without a bend between them</source>
         <translation>rivkant %1 ligger där inga två väggar i arket möts utan en böjning mellan dem</translation>
     </message>
@@ -81430,6 +83138,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>rotation acts on every body and names no entity</source>
         <translation>rotation verkar på varje kropp och anger inget objekt</translation>
+    </message>
+    <message>
+        <source>round a whole closed path the Twist Angle must turn the profile onto itself: for this profile a multiple of %1 deg</source>
+        <translation>runt en hel sluten bana måste ”Vridningsvinkel” föra profilen tillbaka till sig själv: för den här profilen en multipel av %1 deg</translation>
+    </message>
+    <message>
+        <source>round a whole closed path the Twist Angle must turn the profile onto itself: for this profile and path %1 deg, or a multiple of %2 deg more or less</source>
+        <translation>runt en hel sluten bana måste ”Vridningsvinkel” föra profilen tillbaka till sig själv: för den här profilen och banan %1 deg, eller en multipel av %2 deg mer eller mindre</translation>
+    </message>
+    <message>
+        <source>round a whole closed path the Twist Angle needs a path that runs on smoothly at the profile; the path has a corner there: move the profile to another place on the path</source>
+        <translation>runt en hel sluten bana kräver ”Vridningsvinkel” en bana som löper mjukt vidare vid profilen; banan har ett hörn där: flytta profilen till en annan plats på banan</translation>
     </message>
     <message>
         <source>screw %1 embeds %2 mm in %3: at least %4 mm</source>
@@ -81632,6 +83352,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 hos en kurva på en yta tar `end` bara med en kurva</translation>
     </message>
     <message>
+        <source>the %1 of a curve on a face takes `run` only with a curve feature and `end`</source>
+        <translation>%1 för en kurva på en yta tar `run` endast med en kurvfunktion och `end`</translation>
+    </message>
+    <message>
         <source>the %1 of the curve on the face is held but meets nothing</source>
         <translation>%1 hos kurvan på ytan är låst men möter ingenting</translation>
     </message>
@@ -81702,6 +83426,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the colors of faces of body %1 were not set: %2</source>
         <translation>färgerna för ytorna på kropp %1 har inte ställts in: %2</translation>
+    </message>
+    <message>
+        <source>the colors of the imported faces: %1</source>
+        <translation>de importerade ytornas färger: %1</translation>
     </message>
     <message>
         <source>the configuration taken keeps no bodies: the file was saved without that configuration&apos;s geometry</source>
@@ -82248,6 +83976,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>ytornas raka linjer</translation>
     </message>
     <message>
+        <source>the straight part ends at %1 mm, they at %2 mm</source>
+        <translation>den raka delen slutar vid %1 mm, de vid %2 mm</translation>
+    </message>
+    <message>
         <source>the support has no normal at the end</source>
         <translation>stödet har ingen normal vid änden</translation>
     </message>
@@ -82412,6 +84144,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 sluter sig själva</translation>
     </message>
     <message>
+        <source>%1 closed lines of the trace have no ends to fade: they are cut at their full depth.</source>
+        <translation>%1 slutna linjer i linjefräsningen har inga ändar att tona: de skärs på fullt djup.</translation>
+    </message>
+    <message>
         <source>%1 has more than one end condition</source>
         <translation>%1 har fler än ett ändvillkor</translation>
     </message>
@@ -82454,6 +84190,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The saved designs&apos; Tear slot is no longer available for new bend reliefs. Choose Rectangular, Round or Tear (the type slit), which removes no material.</source>
         <translation>Sparade konstruktioners Reva-spår finns inte längre för nya böjavlastningar. Välj Rektangulär, Rund eller Reva (typen spalt), som inte tar bort något material.</translation>
+    </message>
+    <message>
+        <source>The saved file against the reviewed program</source>
+        <translation>Den sparade filen jämförd med det granskade programmet</translation>
     </message>
     <message>
         <source>This saved Tear bend relief cuts a rectangular slot. Choose Rectangular, Round or Tear to replace it.</source>
@@ -82580,6 +84320,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1: %2 bottenplattor; en eller två</translation>
     </message>
     <message>
+        <source>%1: %2 cannot be placed in %3, which is in it</source>
+        <translation>%1: %2 kan inte placeras i %3, som finns i den</translation>
+    </message>
+    <message>
         <source>%1: %2 instances; at most %3</source>
         <translation>%1: %2 instanser; högst %3</translation>
     </message>
@@ -82598,6 +84342,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1: %2 top plates; one or two</source>
         <translation>%1: %2 toppplattor; en eller två</translation>
+    </message>
+    <message>
+        <source>%1: %2 waits %3 to %4 seconds at a time. Change the operation&apos;s Dwelling Period.</source>
+        <translation>%1: %2 väntar %3 till %4 sekunder åt gången. Ändra operationens ”Uppehållstid”.</translation>
     </message>
     <message>
         <source>%1: a balloon&apos;s number is not blank</source>
@@ -83228,6 +84976,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>ett värde i en text är inte ett ändligt tal</translation>
     </message>
     <message>
+        <source>a value of its table</source>
+        <translation>ett värde i dess tabell</translation>
+    </message>
+    <message>
         <source>a view label&apos;s letters are %1 to %2 mm high</source>
         <translation>en vyetiketts bokstäver är %1 till %2 mm höga</translation>
     </message>
@@ -83238,6 +84990,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>alternate units are a unit (mm, cm, m, in, ft) or a fractional display</source>
         <translation>alternativa enheter är en enhet (mm, cm, m, in, ft) eller en bråkvisning</translation>
+    </message>
+    <message>
+        <source>alternate units are off, fractional_inches, feet_inches, mm, cm, m, in or ft, not “%1”</source>
+        <translation>alternativa enheter är off, fractional_inches, feet_inches, mm, cm, m, in eller ft, inte ”%1”</translation>
     </message>
     <message>
         <source>an align row takes two planes, two points, two axes, a point and a plane or an axis, or an axis and a plane</source>
@@ -84162,6 +85918,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>det anger inget av skissens områden</translation>
     </message>
     <message>
+        <source>it machines what that one leaves</source>
+        <translation>den bearbetar det som den andra lämnar</translation>
+    </message>
+    <message>
         <source>direction %1: both, parents or children</source>
         <translation>riktning %1: both, parents eller children</translation>
     </message>
@@ -84400,6 +86160,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 slutar på delningsplatsen</translation>
     </message>
     <message>
+        <source>%1 ends its program above the work zero, and the machine has a park position to end at: take the park position out of the machine.</source>
+        <translation>%1 avslutar sitt program ovanför arbetsnollpunkten, och maskinen har en parkeringsposition att sluta i: ta bort parkeringspositionen från maskinen.</translation>
+    </message>
+    <message>
+        <source>%1 ends its program above the work zero, and where manual G-code leaves the tool is not known: take out the manual G-code after the last operation.</source>
+        <translation>%1 avslutar sitt program ovanför arbetsnollpunkten, och det är inte känt var den manuella G-koden lämnar verktyget: ta bort den manuella G-koden efter den sista operationen.</translation>
+    </message>
+    <message>
         <source>%1 entities of the drawing (hatches, dimensions and the like) are no curves of a sketch and were left out</source>
         <translation>%1 objekt i ritningen (skrafferingar, mått och liknande) är inga skisskurvor och utelämnades</translation>
     </message>
@@ -84498,6 +86266,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1 has no ring for a %2 mm shaft. The nearest sizes are %3 mm and %4 mm: change the shaft, select a Size or use Custom Ring Groove.</source>
         <translation>%1 har ingen ring för en axel på %2 mm. Närmaste storlekar är %3 mm och %4 mm: ändra axeln, välj en Storlek eller använd Anpassat ringspår.</translation>
+    </message>
+    <message>
+        <source>%1 has no runs: `run` goes with a curve feature</source>
+        <translation>%1 har inga delsträckor: `run` hör ihop med en kurvfunktion</translation>
     </message>
     <message>
         <source>%1 has no sheet rules %2</source>
@@ -84668,6 +86440,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 är ingen monterad komponent: en montering ansluter till serien för en monterad</translation>
     </message>
     <message>
+        <source>%1 is no name for a file</source>
+        <translation>%1 kan inte vara namnet på en fil</translation>
+    </message>
+    <message>
         <source>%1 is no region: european or american</source>
         <translation>%1 är ingen region: european eller american</translation>
     </message>
@@ -84682,6 +86458,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1 is not a Bend Board feature</source>
         <translation>%1 är inte en funktion av typen Böj bräda</translation>
+    </message>
+    <message>
+        <source>%1 is not a Fan</source>
+        <translation>%1 är inte en fläkt</translation>
     </message>
     <message>
         <source>%1 is not a Move of components; only such a Move is kept as a placement</source>
@@ -84954,6 +86734,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1 stretches to %2 times its length, and its material&apos;s data reaches %3. What the law says past that is a guess: the forces and pressures may be far off.</source>
         <translation>%1 sträcks till %2 gånger sin längd, och materialets data når %3. Det lagen säger bortom det är en gissning: krafterna och trycken kan vara långt ifrån rätt.</translation>
+    </message>
+    <message>
+        <source>%1 strokes are left out: earlier operations have cleared the material under them.</source>
+        <translation>%1 drag utelämnas: tidigare operationer har tagit bort materialet under dem.</translation>
     </message>
     <message>
         <source>%1 takes programs in millimeters only: choose Millimeters as the program&apos;s units.</source>
@@ -85316,6 +87100,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1: bara en vibrationsstudie tar en skakning</translation>
     </message>
     <message>
+        <source>%1: only a wind turbine study takes a wind turbine&apos;s operating point</source>
+        <translation>%1: endast en vindturbinstudie tar en vindturbins driftpunkt</translation>
+    </message>
+    <message>
         <source>%1: piping cannot be read: %2</source>
         <translation>%1: piping kan inte läsas: %2</translation>
     </message>
@@ -85672,6 +87460,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>En vald upphöjning har ingen egen gänga: välj Gänga eller ange dess Diameter och Stigning.</translation>
     </message>
     <message>
+        <source>A picked curve runs off the bodies&apos; surfaces: end it on them, or turn Follow Surface off.</source>
+        <translation>En vald kurva löper ut från kropparnas ytor: avsluta den på dem eller stäng av ”Följ yta”.</translation>
+    </message>
+    <message>
         <source>A picked face is not the wall of a round hole.</source>
         <translation>En vald yta är inte väggen i ett runt hål.</translation>
     </message>
@@ -85714,6 +87506,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>A profile is chosen twice.</source>
         <translation>En profil är vald två gånger.</translation>
+    </message>
+    <message>
+        <source>A propeller that the wind drives is met only roughly: against a measured one of 1.22 m the thrust came out 17 to 37 % too low, the torque from 31 % too low to 48 % too high.</source>
+        <translation>En propeller som vinden driver träffas bara ungefärligt: jämfört med en uppmätt på 1,22 m blev dragkraften 17 till 37 % för låg och vridmomentet från 31 % för lågt till 48 % för högt.</translation>
     </message>
     <message>
         <source>A reamer or a boring bar goes in and out in one go: no pecks.</source>
@@ -85968,8 +87764,8 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>En öppen kedja av de valda skisskurvorna utelämnas, eftersom en V-Carve bara graverar slutna områden: stäng den med Förena öppna ändar i dess skiss.</translation>
     </message>
     <message>
-        <source>An operation needs its kind: Facing, Contour, Trace, Pocket, Adaptive Clearing, Rest Machining, Drill, Helical Bore, Thread Milling, Deburr, 3D Roughing, Raster Finishing, Waterline Finishing, Horizontal Finishing, Round Finishing, or on a lathe Turn Facing, Turn Roughing, Turn Finishing, Grooving, Parting Off or Threading.</source>
-        <translation>En operation behöver sin typ: Planfräsning, Kontur, Linjefräsning, Ficka, Adaptiv urfräsning, Restbearbetning, Borra, Helixfräsning, Gängfräsning, Gradning, 3D-grovbearbetning, Rasterfinbearbetning, Vattenlinjefinbearbetning, Horisontell finbearbetning, Rundfinbearbetning eller i en svarv Plansvarvning, Grovsvarvning, Finsvarvning, Spårstickning, Avstickning eller Gängsvarvning.</translation>
+        <source>An open chain of the picked sketch curves is left out, as an Inlay takes closed areas only: close it with Join Open Ends in its sketch.</source>
+        <translation>En öppen kedja av de valda skisskurvorna utelämnas, eftersom en Inläggning bara tar slutna områden: slut den med ”Förena öppna ändar” i dess skiss.</translation>
     </message>
     <message>
         <source>As set, the blades turn with their rear edge ahead. Their real drag is higher than calculated, and the shaft power with it: by about 7 % on a propeller of 250 mm and by 14 to 33 % on one of 1 m.</source>
@@ -86054,6 +87850,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Beside the line a trace needs a flat or bull nose end mill: with this tool set Sideways Compensation to Off.</source>
         <translation>Bredvid linjen kräver en linjefräsning en flat ändfräs eller en med hörnradie: ställ in Sidokompensering på Av med detta verktyg.</translation>
+    </message>
+    <message>
+        <source>Best rotation speed in this wind</source>
+        <translation>Bästa varvtal i den här vinden</translation>
+    </message>
+    <message>
+        <source>Between two strokes the tool would run into the stock, a body or a fixture at the Clearance Height: raise the Clearance Height.</source>
+        <translation>Mellan två drag skulle verktyget köra in i ämnet, en kropp eller en fixtur på ”Frigångshöjd”: höj ”Frigångshöjd”.</translation>
     </message>
     <message>
         <source>Bit Diameter</source>
@@ -86146,6 +87950,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Choose the operations to paste.</source>
         <translation>Välj operationerna att klistra in.</translation>
+    </message>
+    <message>
+        <source>Choose the operations to post after the ones that run before them.</source>
+        <translation>Välj operationerna som ska postprocessas efter dem som körs före dem.</translation>
     </message>
     <message>
         <source>Choose the operations to save as a template.</source>
@@ -86360,6 +88168,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Lös upp de %1 monteringarna av %2</translation>
     </message>
     <message>
+        <source>Drag of the aircraft</source>
+        <translation>Flygplanets luftmotstånd</translation>
+    </message>
+    <message>
         <source>Drag the Timeline out by its edge</source>
         <translation>Dra ut tidslinjen i dess kant</translation>
     </message>
@@ -86382,6 +88194,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Drop Test: the bodies fall on a hard floor or are struck by a hard ball, solved in time</source>
         <translation>Falltest: kropparna faller på ett hårt golv eller träffas av en hård kula, löst i tiden</translation>
+    </message>
+    <message>
+        <source>Ducted fans were compared with two measured ones, standing. On the large one the thrust came out 1 to 7 % too low with blades at 23 degrees and steeper, 19 % at 15 degrees and 30 % at 11 degrees, and the power 10 to 32 % too low. On the small one the duct raised the thrust by 0 to 12 %, where 20 to 37 % were measured.</source>
+        <translation>Kanalfläktar jämfördes med två uppmätta, stillastående. För den stora blev dragkraften 1 till 7 % för låg med blad vid 23 grader och brantare, 19 % vid 15 grader och 30 % vid 11 grader, och effekten 10 till 32 % för låg. För den lilla ökade kanalen dragkraften med 0 till 12 %, där 20 till 37 % uppmättes.</translation>
     </message>
     <message>
         <source>Each turn of the helix goes deeper than the tool&apos;s flutes are long: make the pitch smaller.</source>
@@ -86464,6 +88280,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Fläkt eller ventilationsöppning</translation>
     </message>
     <message>
+        <source>Fan performance: pressure, shaft power and efficiency over the flow by blade elements in a duct or a wheel&apos;s mean line</source>
+        <translation>Fläktprestanda: tryck, axeleffekt och verkningsgrad över flödet med bladelement i en kanal eller ett hjuls medellinje</translation>
+    </message>
+    <message>
         <source>Far counterbore depth</source>
         <translation>Bortre planförsänkningens djup</translation>
     </message>
@@ -86526,6 +88346,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Folds on one line that hold the same walls turn together.</source>
         <translation>Vikningar på samma linje som håller samma väggar vrids tillsammans.</translation>
+    </message>
+    <message>
+        <source>Follow Surface needs a body: the setup has none to follow. Choose the setup&apos;s Bodies, or turn Follow Surface off.</source>
+        <translation>”Följ yta” kräver en kropp: uppspänningen har ingen att följa. Välj uppspänningens ”Kroppar” eller stäng av ”Följ yta”.</translation>
     </message>
     <message>
         <source>Form clearance</source>
@@ -86780,6 +88604,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Det har ingen hållare där mallens verktyg har en: hållaren kontrolleras inte.</translation>
     </message>
     <message>
+        <source>It has no rows.</source>
+        <translation>Den har inga rader.</translation>
+    </message>
+    <message>
         <source>It is another kind of tool than the template&apos;s.</source>
         <translation>Det är en annan sorts verktyg än mallens.</translation>
     </message>
@@ -86794,6 +88622,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>It is not a Turn Drill.</source>
         <translation>Det är ingen Svarvborrning.</translation>
+    </message>
+    <message>
+        <source>It is not in the manifest.</source>
+        <translation>Den finns inte i manifestet.</translation>
     </message>
     <message>
         <source>It sticks out %1 mm where the template&apos;s tool sticks out %2 mm: the holder comes closer to the part.</source>
@@ -86898,6 +88730,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Left uncut: %1. %2</source>
         <translation>Lämnat ofräst: %1. %2</translation>
+    </message>
+    <message>
+        <source>Leftover stock</source>
+        <translation>Bearbetningsmån</translation>
     </message>
     <message>
         <source>Letters %1 mm high run together with lines %2 mm wide: use a finer tool, less depth or larger letters.</source>
@@ -87312,6 +89148,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Operationer i ordning</translation>
     </message>
     <message>
+        <source>Operations posted</source>
+        <translation>Postprocessade operationer</translation>
+    </message>
+    <message>
         <source>Optional stop (M1)</source>
         <translation>Valfritt stopp (M1)</translation>
     </message>
@@ -87324,8 +89164,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Konturer i ett område av V-Carve korsar eller överlappar varandra, så det området utelämnas och de andra graveras: reparera dem med Sammanfoga områden eller Städa upp i deras skiss.</translation>
     </message>
     <message>
+        <source>Outlines of the Inlay cross, overlap or share an edge, so neither half is cut: repair them with Merge Regions or Clean Up in their sketch.</source>
+        <translation>Inläggningens konturer korsar varandra, överlappar eller delar en kant, så ingen av halvorna skärs: laga dem med ”Sammanfoga områden” eller ”Städa upp” i deras skiss.</translation>
+    </message>
+    <message>
         <source>Outside the build volume</source>
         <translation>Utanför byggvolymen</translation>
+    </message>
+    <message>
+        <source>Over the wind speed at each wind&apos;s best rotation speed</source>
+        <translation>Över vindhastigheten vid varje vinds bästa varvtal</translation>
+    </message>
+    <message>
+        <source>Over the wind speed at this rotation speed</source>
+        <translation>Över vindhastigheten vid det här varvtalet</translation>
     </message>
     <message>
         <source>Overhang Angle</source>
@@ -87368,8 +89220,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Dykmatning</translation>
     </message>
     <message>
+        <source>Plunges into stock</source>
+        <translation>Dykningar i ämnet</translation>
+    </message>
+    <message>
+        <source>Pocket Depth</source>
+        <translation>Djup på ficka</translation>
+    </message>
+    <message>
         <source>Post status</source>
         <translation>Postprocesstatus</translation>
+    </message>
+    <message>
+        <source>Posting choice</source>
+        <translation>Postprocessval</translation>
     </message>
     <message>
         <source>Predrill Positions are for Adaptive Clearing.</source>
@@ -87398,6 +89262,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Program file</source>
         <translation>Programfil</translation>
+    </message>
+    <message>
+        <source>Program in inches</source>
+        <translation>Program i tum</translation>
+    </message>
+    <message>
+        <source>Program in millimeters</source>
+        <translation>Program i millimeter</translation>
     </message>
     <message>
         <source>RMS acceleration</source>
@@ -87502,6 +89374,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Same Thread takes the thread of a picked tapped hole: no picked hole has one (a Hole feature&apos;s or a Thread&apos;s).</source>
         <translation>Samma gänga tar gängan i ett valt gängat hål: inget valt hål har någon (från funktionen Hål eller Gänga).</translation>
+    </message>
+    <message>
+        <source>Same coolant</source>
+        <translation>Samma kylvätska</translation>
+    </message>
+    <message>
+        <source>Sanity Check</source>
+        <translation>Rimlighetskontroll</translation>
     </message>
     <message>
         <source>Save without this 3D content</source>
@@ -87654,6 +89534,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Slope Finishing</source>
         <translation>Brant/flack finbearbetning</translation>
+    </message>
+    <message>
+        <source>Slope Finishing does not cut with a tapered mill yet: use Raster Finishing and Waterline Finishing.</source>
+        <translation>Brant/flack finbearbetning skär ännu inte med en konisk fräs: använd Rasterfinbearbetning och Vattenlinjefinbearbetning.</translation>
     </message>
     <message>
         <source>Slot length</source>
@@ -87848,6 +89732,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Tillägget måste vara noll eller mer.</translation>
     </message>
     <message>
+        <source>The Angle must be a number.</source>
+        <translation>”Vinkel” måste vara ett tal.</translation>
+    </message>
+    <message>
         <source>The Avoid Clearance must be 0 or more.</source>
         <translation>Undvikandeavståndet måste vara 0 eller mer.</translation>
     </message>
@@ -87884,6 +89772,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Ytan för %1</translation>
     </message>
     <message>
+        <source>The Fade In</source>
+        <translation>”Tona in”</translation>
+    </message>
+    <message>
+        <source>The Fade Out</source>
+        <translation>”Tona ut”</translation>
+    </message>
+    <message>
         <source>The Fine Stepdown gives more than 500 levels: set a larger one.</source>
         <translation>Det Fina stegdjupet ger mer än 500 nivåer: ange ett större.</translation>
     </message>
@@ -87912,6 +89808,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Linjebredden måste vara mer än 0.</translation>
     </message>
     <message>
+        <source>The Max Cut Depth is more than the Step Down of %1 mm, and a Texture is cut in one pass: lower the Max Cut Depth, or raise the Step Down if the tool can take it.</source>
+        <translation>”Max. skärdjup” är större än ”Stegdjup” på %1 mm, och en Textur skärs i ett enda pass: minska ”Max. skärdjup” eller öka ”Stegdjup” om verktyget klarar det.</translation>
+    </message>
+    <message>
+        <source>The Max Cut Depth is more than the tool&apos;s flutes, which are %1 mm long: lower it, or use a tool with longer flutes.</source>
+        <translation>”Max. skärdjup” är större än verktygets skärlängd, som är %1 mm: minska det eller använd ett verktyg med längre skär.</translation>
+    </message>
+    <message>
+        <source>The Max Cut Depth must be at most half the Min Cut Length: a stroke cannot go down and out again in less.</source>
+        <translation>”Max. skärdjup” får vara högst hälften av ”Min. skärlängd”: ett drag kan inte gå ned och ut igen på mindre.</translation>
+    </message>
+    <message>
+        <source>The Max Overlap must be from 0 to less than 100 %.</source>
+        <translation>”Max. överlapp” måste vara från 0 till under 100 %.</translation>
+    </message>
+    <message>
         <source>The Minimum Cutting Radius leaves no way to keep the load in places: %1 mm is used there.</source>
         <translation>Minsta skärradie gör att belastningen inte kan hållas överallt: där används %1 mm.</translation>
     </message>
@@ -87930,6 +89842,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The Pitch must be more than 0.</source>
         <translation>Stigning måste vara större än 0.</translation>
+    </message>
+    <message>
+        <source>The Pocket Depth must be more than 0.</source>
+        <translation>”Djup på ficka” måste vara större än 0.</translation>
     </message>
     <message>
         <source>The Ramping Angle must be more than 0 and less than 90 degrees.</source>
@@ -87980,6 +89896,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>V-fräsens plana spets är %1 mm bred: den skär ingen linje som är %2 mm bred. Gör Linjebredd större eller använd en finare V-fräs.</translation>
     </message>
     <message>
+        <source>The V-bit&apos;s flutes are %1 mm long and have to reach %2 mm deep: use a V-bit with longer flutes or %3.</source>
+        <translation>V-fräsens skär är %1 mm långa och måste nå %2 mm djupt: använd en V-fräs med längre skär eller %3.</translation>
+    </message>
+    <message>
+        <source>The Variation must be from 0 to 100 %.</source>
+        <translation>”Variation” måste vara från 0 till 100 %.</translation>
+    </message>
+    <message>
         <source>The air&apos;s density, viscosity and conductivity are those of the surrounding air. Its lift follows its temperature.</source>
         <translation>Luftens densitet, viskositet och värmeledningsförmåga är den omgivande luftens. Dess lyftkraft följer dess temperatur.</translation>
     </message>
@@ -88010,6 +89934,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The blades&apos; rear edge is thick. The edge nearer the thickest part of the blades is taken as the front one: check which way the propeller turns.</source>
         <translation>Bladens bakkant är tjock. Den kant som är närmast bladens tjockaste del tas som framkant: kontrollera åt vilket håll propellern roterar.</translation>
+    </message>
+    <message>
+        <source>The blades&apos; rear edge is thick. The edge nearer the thickest part of the blades is taken as the front one: check which way the wind turbine turns.</source>
+        <translation>Bladens bakre kant är tjock. Kanten närmast bladens tjockaste del räknas som den främre: kontrollera åt vilket håll vindturbinen roterar.</translation>
     </message>
     <message>
         <source>The blank is %1 by %2; the largest sheet is %3 by %4.</source>
@@ -88252,6 +90180,10 @@ Licensens text: %2
         <translation>Den plana botten får åsar upp till %1 mm höga mellan V-fräsens pass: fräs ur den med en pinnfräs (en Urfräsning för V-gravering före V-graveringen) eller använd en V-fräs med en plan spets lika bred som Sidosteg för plan botten.</translation>
     </message>
     <message>
+        <source>The flat floor is left with ridges up to %1 mm high, more than the %2 of %3 mm: set a smaller Flat Stepover.</source>
+        <translation>Den plana botten får åsar som är upp till %1 mm höga, mer än %3 mm (%2): ange ett mindre ”Sidosteg för plan botten”.</translation>
+    </message>
+    <message>
         <source>The flat pattern cannot be made: %1</source>
         <translation>Utbredningen kan inte skapas: %1</translation>
     </message>
@@ -88460,6 +90392,10 @@ Licensens text: %2
         <translation>Antalet pass måste vara från 1 till 50.</translation>
     </message>
     <message>
+        <source>The numbers at the sides are measured from the work zero.</source>
+        <translation>Talen vid sidorna mäts från arbetsnollpunkten.</translation>
+    </message>
+    <message>
         <source>The offset is too small for the step&apos;s two bends: the least that fits is %1 mm. A smaller angle or bend radius needs less.</source>
         <translation>Förskjutningen är för liten för stegets två bockningar: den minsta som får plats är %1 mm. En mindre vinkel eller bockningsradie kräver mindre.</translation>
     </message>
@@ -88492,6 +90428,10 @@ Licensens text: %2
         <translation>Operationen är inte en Helixfräsning.</translation>
     </message>
     <message>
+        <source>The operation is not a Texture.</source>
+        <translation>Operationen är inte en Textur.</translation>
+    </message>
+    <message>
         <source>The operation is not a Thread Milling.</source>
         <translation>Operationen är inte en Gängfräsning.</translation>
     </message>
@@ -88502,6 +90442,14 @@ Licensens text: %2
     <message>
         <source>The operation is not a V-Carve Clearance.</source>
         <translation>Operationen är ingen Urfräsning för V-gravering.</translation>
+    </message>
+    <message>
+        <source>The operation is not a V-Carve or an Inlay.</source>
+        <translation>Operationen är varken en V-gravering eller en Inläggning.</translation>
+    </message>
+    <message>
+        <source>The operation is not an Inlay.</source>
+        <translation>Operationen är inte en Inläggning.</translation>
     </message>
     <message>
         <source>The operation&apos;s heights cannot be read.</source>
@@ -88534,6 +90482,14 @@ Licensens text: %2
     <message>
         <source>The overlaps of these pairs of bodies could not be computed: %1. They are not known to be clear of each other.</source>
         <translation>Överlappningarna mellan dessa par av kroppar kunde inte beräknas: %1. Det är inte känt om de går fria från varandra.</translation>
+    </message>
+    <message>
+        <source>The page has more than MitCad converts: its last part is left out.</source>
+        <translation>Sidan innehåller mer än MitCad konverterar: dess sista del utelämnas.</translation>
+    </message>
+    <message>
+        <source>The page of the PDF underlay was not read: attach its file again, then convert it.</source>
+        <translation>PDF-underläggets sida lästes inte: bifoga filen igen och konvertera det sedan.</translation>
     </message>
     <message>
         <source>The part has no bore to drill for: give the hole&apos;s depth.</source>
@@ -88696,6 +90652,18 @@ Licensens text: %2
         <translation>Profilen för en av dessa gängor är inte känd.</translation>
     </message>
     <message>
+        <source>The program</source>
+        <translation>Programmet</translation>
+    </message>
+    <message>
+        <source>The program can be made, and Simulate finds no problem that would hold it.</source>
+        <translation>Programmet kan skapas, och ”Simulera” hittar inget problem som skulle stoppa det.</translation>
+    </message>
+    <message>
+        <source>The program can be made. What Simulate looks for is not checked for a turning setup.</source>
+        <translation>Programmet kan skapas. Det som ”Simulera” letar efter kontrolleras inte för en svarvuppspänning.</translation>
+    </message>
+    <message>
         <source>The program probes the work zero first</source>
         <translation>Programmet mäter först upp arbetsnollpunkten</translation>
     </message>
@@ -88800,6 +90768,10 @@ Licensens text: %2
         <translation>Lutningarna som ska bearbetas går från 0 till 90 grader, den första mindre än den andra.</translation>
     </message>
     <message>
+        <source>The slot feedrate must be more than zero.</source>
+        <translation>Matningen i spår måste vara större än noll.</translation>
+    </message>
+    <message>
         <source>The smallest rounded faces of %1 have fewer elements than Elements per 90° asks for. A peak stress there may read too low. Give those faces a local size.</source>
         <translation>De minsta rundade ytorna på %1 har färre element än vad Element per 90° begär. En spänningstopp där kan visas för låg. Ge de ytorna en lokal storlek.</translation>
     </message>
@@ -88852,6 +90824,10 @@ Licensens text: %2
         <translation>Starten balanserar hastigheten och nosen, inte rollen: propellerns vridmoment rollar långsamt flygplanet åt höger. Håll emot med skevrodren.</translation>
     </message>
     <message>
+        <source>The starting torque is that of the blades standing still. It was not compared with measurements, and what the bearings and the generator hold against it is not taken off.</source>
+        <translation>Startmomentet gäller för stillastående blad. Det har inte jämförts med mätningar, och motståndet från lagren och generatorn är inte avdraget.</translation>
+    </message>
+    <message>
         <source>The step down is too small for the depth: set a larger one.</source>
         <translation>Stegdjupet är för litet för djupet: ange ett större.</translation>
     </message>
@@ -88892,8 +90868,16 @@ Licensens text: %2
         <translation>Arbetsmånen tar upp allt utrymme bredvid verktyget i ett hål: gör den mindre eller välj ett smalare verktyg.</translation>
     </message>
     <message>
+        <source>The stock top</source>
+        <translation>Ämnets ovansida</translation>
+    </message>
+    <message>
         <source>The stock&apos;s material is not in the design any more. Choose the stock&apos;s material.</source>
         <translation>Ämnets material finns inte längre i konstruktionen. Välj ämnets material.</translation>
+    </message>
+    <message>
+        <source>The stock&apos;s material is not known, so its coolant cannot be judged.</source>
+        <translation>Ämnets material är inte känt, så dess kylvätska kan inte bedömas.</translation>
     </message>
     <message>
         <source>The stress is the largest at %1 Hz, a natural frequency (mode %2)</source>
@@ -89140,6 +91124,10 @@ Licensens text: %2
         <translation>Verktygsväxlarens rörelser kontrollerades inte: ange arbetsnollpunktens maskinposition i uppspänningen för att kontrollera dem.</translation>
     </message>
     <message>
+        <source>The tool changes and the total time need every toolpath up to date.</source>
+        <translation>Verktygsbytena och den totala tiden kräver att alla verktygsbanor är aktuella.</translation>
+    </message>
+    <message>
         <source>The tool comes out at the rapid with the spindle turning, which can mark the bore&apos;s wall. Boring comes out at the feed.</source>
         <translation>Verktyget går ut med snabbtransport medan spindeln roterar, vilket kan ge märken i hålväggen. Utborrning går ut med matning.</translation>
     </message>
@@ -89248,6 +91236,14 @@ Licensens text: %2
         <translation>De svetsade ändarna har ingen rotspalt för en svets att fylla, så den utelämnas.</translation>
     </message>
     <message>
+        <source>The wheel has no shroud. The air that slips over the blades is not counted, so the pressure and the efficiency come out too high.</source>
+        <translation>Hjulet har ingen främre täckring. Luften som slinker över bladen räknas inte med, så trycket och verkningsgraden blir för höga.</translation>
+    </message>
+    <message>
+        <source>The wheel turns against its spiral housing.</source>
+        <translation>Hjulet roterar åt fel håll i förhållande till sitt spiralhus.</translation>
+    </message>
+    <message>
         <source>The wing is swept and has no tailplane. A real one balances at less lift than told here, so it flies up to about 30 % faster or needs its elevator turned up: test it with elevator travel to spare.</source>
         <translation>Vingen är svept och har ingen stabilisator. En verklig balanserar vid mindre lyftkraft än vad som anges här, så den flyger upp till ungefär 30 % fortare eller behöver ha sitt höjdroder uppåtställt: testa den med höjdroderutslag i reserv.</translation>
     </message>
@@ -89340,8 +91336,20 @@ Licensens text: %2
         <translation>Det här skäret kräver cirka %1 kW och maskinens spindeleffekt är inte angiven: kontrollera att din spindel klarar det, eller ange effekten i Redigera maskin så att skäret begränsas till den.</translation>
     </message>
     <message>
+        <source>This cut takes about %1 kW, more than %2 % of the spindle&apos;s %3 kW: make the step down or the feed smaller.</source>
+        <translation>Det här skäret kräver ungefär %1 kW, mer än %2 % av spindelns %3 kW: minska stegdjupet eller matningen.</translation>
+    </message>
+    <message>
         <source>This is an estimate for an open propeller in air, the wind straight along its axis. Against twelve measured model propellers of 9 in, thrust and shaft power came mostly within 30 %, at some points about 35 % off, too high or too low: leave a margin when you choose a motor.</source>
         <translation>Det här är en uppskattning för en öppen propeller i luft, med vinden rakt längs dess axel. Jämfört med tolv uppmätta modellpropellrar på 9 in hamnade dragkraften och axeleffekten oftast inom 30 %, i några punkter ungefär 35 % fel, för högt eller för lågt: lämna en marginal när du väljer motor.</translation>
+    </message>
+    <message>
+        <source>This is an estimate for an open rotor in a steady wind straight along its axis. Near the best speed of a measured rotor of 0.8 m the power came out 9 to 18 % too low and the thrust 3 to 10 % too low.</source>
+        <translation>Det här är en uppskattning för en öppen rotor i jämn vind rakt längs dess axel. Nära det bästa varvtalet för en uppmätt rotor på 0,8 m blev effekten 9 till 18 % för låg och dragkraften 3 till 10 % för låg.</translation>
+    </message>
+    <message>
+        <source>This is an estimate for one fan with nothing in front of it: the air comes in evenly and without turning, and leaves into free air.</source>
+        <translation>Det här är en uppskattning för en enda fläkt med inget framför sig: luften kommer in jämnt och utan rotation och strömmar ut i fri luft.</translation>
     </message>
     <message>
         <source>This library is for MitCad %1 subscribers: its pictures and details are public, but fetching it needs %2.</source>
@@ -89370,6 +91378,14 @@ Licensens text: %2
     <message>
         <source>This program</source>
         <translation>Det här programmet</translation>
+    </message>
+    <message>
+        <source>This program is kept while the design stays open. Run Sanity Check again after Post Process to compare the saved file with it.</source>
+        <translation>Det här programmet behålls så länge konstruktionen är öppen. Kör ”Rimlighetskontroll” igen efter ”Postprocessa” för att jämföra den sparade filen med det.</translation>
+    </message>
+    <message>
+        <source>This program is not kept to compare the saved file with, because the toolpaths or the program did not pass.</source>
+        <translation>Det här programmet behålls inte för jämförelse med den sparade filen, eftersom verktygsbanorna eller programmet inte godkändes.</translation>
     </message>
     <message>
         <source>This was placed after the pipe. Place the pipe again to make it run there.</source>
@@ -89460,8 +91476,20 @@ Licensens text: %2
         <translation>Toppspel</translation>
     </message>
     <message>
+        <source>Tip gap</source>
+        <translation>Spetsspel</translation>
+    </message>
+    <message>
         <source>Tip size</source>
         <translation>Toppstorlek</translation>
+    </message>
+    <message>
+        <source>Tip speed ratio</source>
+        <translation>Löptal</translation>
+    </message>
+    <message>
+        <source>Titanium keeps the heat at the cutting edge, and dry chips can catch fire. Cut it with flood coolant.</source>
+        <translation>Titan håller kvar värmen vid skäreggen, och torra spånor kan fatta eld. Skär det med spolande kylvätska.</translation>
     </message>
     <message>
         <source>To offset 2</source>
@@ -89474,6 +91502,10 @@ Licensens text: %2
     <message>
         <source>To the air</source>
         <translation>Till luften</translation>
+    </message>
+    <message>
+        <source>To-do pins</source>
+        <translation>Uppgiftsnålar</translation>
     </message>
     <message>
         <source>Too little draft</source>
@@ -89514,10 +91546,6 @@ Licensens text: %2
     <message>
         <source>Tool %1 is a boring head: only a drilling bores with it (Cycle Type Boring).</source>
         <translation>Verktyg %1 är ett uppborrningshuvud: bara en borrning kan borra ut med det (Typ av cykel: Utborrning).</translation>
-    </message>
-    <message>
-        <source>Tool %1 is a face mill: the milling operations do not use face mills yet (they do not cut at their center).</source>
-        <translation>Verktyg %1 är en planfräs: Fräsoperationerna använder ännu inte planfräsar (de skär inte i sin mitt).</translation>
     </message>
     <message>
         <source>Tool %1 is a reamer: only a drilling reams with it (Cycle Type Reaming).</source>
@@ -89616,12 +91644,20 @@ Licensens text: %2
         <translation>Verktygshållare</translation>
     </message>
     <message>
+        <source>Tool loaded</source>
+        <translation>Verktyg som laddas</translation>
+    </message>
+    <message>
         <source>Tool number</source>
         <translation>Verktygsnummer</translation>
     </message>
     <message>
         <source>Tool stick-out</source>
         <translation>Verktygets utstick</translation>
+    </message>
+    <message>
+        <source>Tool used</source>
+        <translation>Använt verktyg</translation>
     </message>
     <message>
         <source>Tools in the job</source>
@@ -89740,6 +91776,14 @@ Licensens text: %2
         <translation>Om detaljen möter sig själv när den bockas kontrolleras inte: %1</translation>
     </message>
     <message>
+        <source>Which check</source>
+        <translation>Vilken kontroll</translation>
+    </message>
+    <message>
+        <source>Which operation</source>
+        <translation>Vilken operation</translation>
+    </message>
+    <message>
         <source>Widen the gap between the bodies, or print them apart.</source>
         <translation>Gör spalten mellan kropparna bredare, eller skriv ut dem var för sig.</translation>
     </message>
@@ -89848,6 +91892,10 @@ Licensens text: %2
         <translation>en JPEG-bild i CMYK kan inte läsas</translation>
     </message>
     <message>
+        <source>a D-shaped shaft measures more than half its diameter and less than all of it across the flat</source>
+        <translation>en D-formad axel mäter mer än halva sin diameter och mindre än hela över den plana sidan</translation>
+    </message>
+    <message>
         <source>a Flat Pattern view has no projected views and cannot become one</source>
         <translation>en utbredningsvy har inga projicerade vyer och kan inte bli en</translation>
     </message>
@@ -89932,6 +91980,10 @@ Licensens text: %2
         <translation>en kropp värms två gånger</translation>
     </message>
     <message>
+        <source>a body is left out more than once</source>
+        <translation>en kropp utelämnas mer än en gång</translation>
+    </message>
+    <message>
         <source>a body is of rubber and cannot be plastic too</source>
         <translation>en kropp är av gummi och kan inte också vara plastisk</translation>
     </message>
@@ -89998,10 +92050,6 @@ Licensens text: %2
     <message>
         <source>a body: the strains of the stress–strain curve look like percent, as the first one is far beyond what its stress gives; give them as fractions (0.002 for 0.2 %)</source>
         <translation>en kropp: töjningarna i spännings-töjningskurvan ser ut som procent, eftersom den första är långt större än vad dess spänning ger; ange dem som bråkdelar (0.002 för 0.2 %)</translation>
-    </message>
-    <message>
-        <source>a bolted plate on members&apos; ends, which MitCad has no feature for</source>
-        <translation>en bultad platta på balkars ändar, som MitCad saknar funktion för</translation>
     </message>
     <message>
         <source>a bore&apos;s keyway runs open to its ends: only a shaft&apos;s keyway has round or square ends</source>
@@ -90244,6 +92292,10 @@ Licensens text: %2
         <translation>ett falltest löses i tiden</translation>
     </message>
     <message>
+        <source>a ducted fan</source>
+        <translation>en kanalfläkt</translation>
+    </message>
+    <message>
         <source>a face found again after an earlier change joined its pieces. MitCad used the face it found in its place; Auto Fix in the feature&apos;s context menu writes that face into the feature and clears this warning</source>
         <translation>en yta återfunnen efter att en tidigare ändring fogat ihop dess delar. MitCad använde den hittade ytan i stället; Autofix i funktionens snabbmeny skriver den ytan till funktionen och tar bort den här varningen</translation>
     </message>
@@ -90318,6 +92370,10 @@ Licensens text: %2
     <message>
         <source>a fan or a vent needs a name</source>
         <translation>en fläkt eller en ventilationsöppning behöver ett namn</translation>
+    </message>
+    <message>
+        <source>a fan study is calculated without a mesh</source>
+        <translation>en fläktstudie beräknas utan nät</translation>
     </message>
     <message>
         <source>a fan&apos;s curve blows faster through its face than the study can follow</source>
@@ -90436,10 +92492,6 @@ Licensens text: %2
         <translation>ett spår ställer självt in parametern för %1: utelämna %2</translation>
     </message>
     <message>
-        <source>a gusset between frame members, which MitCad has no feature for</source>
-        <translation>en knutplåt mellan rambalkar, som MitCad saknar funktion för</translation>
-    </message>
-    <message>
         <source>a heat names a body that is not in the study</source>
         <translation>en värme anger en kropp som inte finns i studien</translation>
     </message>
@@ -90512,6 +92564,14 @@ Licensens text: %2
         <translation>en lutande vägg viker sig: dess kurva böjer för tvärt eller är för kort för avsmalningen; gör vinkeln eller avståndet mindre, eller luta väggen åt andra hållet</translation>
     </message>
     <message>
+        <source>a least thickness</source>
+        <translation>en minsta tjocklek</translation>
+    </message>
+    <message>
+        <source>a least thickness cannot be held on this airfoil: its surfaces do not face each other</source>
+        <translation>en minsta tjocklek kan inte hållas på den här vingprofilen: dess ytor är inte vända mot varandra</translation>
+    </message>
+    <message>
         <source>a letter&apos;s place is two numbers of millimeters</source>
         <translation>en bokstavs plats är två tal i millimeter</translation>
     </message>
@@ -90530,6 +92590,10 @@ Licensens text: %2
     <message>
         <source>a line&apos;s end is not in the sketch</source>
         <translation>en linjes ände finns inte i skissen</translation>
+    </message>
+    <message>
+        <source>a line&apos;s extension cannot be negative, got %1</source>
+        <translation>en linjes förlängning kan inte vara negativ, fick %1</translation>
     </message>
     <message>
         <source>a little more</source>
@@ -90564,10 +92628,6 @@ Licensens text: %2
         <translation>en massa, som MitCads parametrar inte har någon enhet för</translation>
     </message>
     <message>
-        <source>a member&apos;s end cut to the shape of the members it meets, which MitCad has no feature for</source>
-        <translation>en balkände skuren efter formen på balkarna den möter, som MitCad saknar funktion för</translation>
-    </message>
-    <message>
         <source>a mesh reduced to fewer triangles: MitCad&apos;s Decimate keeps other triangles than SolidCraft, so it would be another mesh</source>
         <translation>ett nät reducerat till färre trianglar: MitCads Decimera behåller andra trianglar än SolidCraft, så det skulle bli ett annat nät</translation>
     </message>
@@ -90590,6 +92650,10 @@ Licensens text: %2
     <message>
         <source>a motion study is checked over all its steps: motion, occurrence, from and to go with a joint</source>
         <translation>en rörelsestudie kontrolleras över alla dess steg: motion, occurrence, from och to hör ihop med en led</translation>
+    </message>
+    <message>
+        <source>a motor mount with struts</source>
+        <translation>ett motorfäste med stag</translation>
     </message>
     <message>
         <source>a negative modeler text length</source>
@@ -90730,14 +92794,6 @@ Licensens text: %2
     <message>
         <source>a plate is gone</source>
         <translation>en platta är borta</translation>
-    </message>
-    <message>
-        <source>a plate that joins frame members with bolts, which MitCad has no feature for</source>
-        <translation>en platta som fogar ihop rambalkar med bultar, som MitCad saknar funktion för</translation>
-    </message>
-    <message>
-        <source>a plate with holes placed by a frame member, which MitCad has no feature for</source>
-        <translation>en platta med hål placerade efter en rambalk, som MitCad saknar funktion för</translation>
     </message>
     <message>
         <source>a point cloud&apos;s coloring, filters and segments: not mapped (MitCad keeps the points and their colors)</source>
@@ -91472,6 +93528,14 @@ Licensens text: %2
         <translation>en flygplansstudie beräknas utan nät</translation>
     </message>
     <message>
+        <source>an aircraft&apos;s load acts on its wings, tailplanes and fins and names no entity</source>
+        <translation>ett flygplans last verkar på dess vingar, stabilisatorer och fenor och anger ingen entitet</translation>
+    </message>
+    <message>
+        <source>an aircraft&apos;s load has no direction to give in a coordinate system</source>
+        <translation>ett flygplans last har ingen riktning att ange i ett koordinatsystem</translation>
+    </message>
+    <message>
         <source>an airfoil cannot go into a block: delete it, or make it ordinary geometry first (Convert to Unlinked Sketch Geometry)</source>
         <translation>en vingprofil kan inte ingå i ett block: ta bort den, eller gör den först till vanlig geometri (Konvertera till olänkad skissgeometri)</translation>
     </message>
@@ -91940,6 +94004,10 @@ Licensens text: %2
         <translation>kan inte skriva projektets instruktioner</translation>
     </message>
     <message>
+        <source>cannot write the record of the library&apos;s 3D views</source>
+        <translation>det går inte att skriva förteckningen över bibliotekets 3D-vyer</translation>
+    </message>
+    <message>
         <source>captured positions place it along the timeline</source>
         <translation>fångade positioner placerar den längs tidslinjen</translation>
     </message>
@@ -92294,10 +94362,6 @@ Licensens text: %2
     <message>
         <source>features before %1 use where %2 is: %3. They would change without %4, so it stays in the timeline</source>
         <translation>funktioner före %1 använder läget för %2: %3. De skulle ändras utan %4, så den stannar på tidslinjen</translation>
-    </message>
-    <message>
-        <source>features[%1] (%2): &quot;display_size&quot; must be a number of millimeters</source>
-        <translation>features[%1] (%2): &quot;display_size&quot; måste vara ett antal millimeter</translation>
     </message>
     <message>
         <source>fewer than two cuts on %1</source>
@@ -92836,6 +94900,10 @@ Licensens text: %2
         <translation>den är inte ändlig</translation>
     </message>
     <message>
+        <source>it is not in the folder</source>
+        <translation>den finns inte i mappen</translation>
+    </message>
+    <message>
         <source>it is outside the area</source>
         <translation>den ligger utanför området</translation>
     </message>
@@ -92910,6 +94978,10 @@ Licensens text: %2
     <message>
         <source>it must yield before it breaks or grows stronger with speed: give it a tangent modulus or a stress–strain curve</source>
         <translation>den måste plasticera innan den brister eller blir starkare med hastigheten: ge den en tangentmodul eller en spännings-töjningskurva</translation>
+    </message>
+    <message>
+        <source>it names no aircraft study</source>
+        <translation>den anger ingen flygplansstudie</translation>
     </message>
     <message>
         <source>it names no bodies</source>
@@ -92994,6 +95066,10 @@ Licensens text: %2
     <message>
         <source>it sets the value of a joint the file does not have: left out</source>
         <translation>den sätter värdet på en led som filen inte har: utelämnas</translation>
+    </message>
+    <message>
+        <source>it shows values or pictures that are not in the design, or whose name fits more than one</source>
+        <translation>den visar värden eller bilder som inte finns i konstruktionen, eller vars namn passar på fler än en</translation>
     </message>
     <message>
         <source>it splits along the short lines its curves are drawn with, not along the curves</source>
@@ -93460,6 +95536,10 @@ Licensens text: %2
         <translation>dess vändbyte är inte känd</translation>
     </message>
     <message>
+        <source>its folder is too deep</source>
+        <translation>dess mapp ligger för djupt</translation>
+    </message>
+    <message>
         <source>its gas is taken at the pressure it was filled to</source>
         <translation>dess gas räknas vid det tryck den fylldes till</translation>
     </message>
@@ -93824,6 +95904,10 @@ Licensens text: %2
         <translation>dess storlek sätts ihop av en formel med texter, medan MitCads gänga tar en storlek</translation>
     </message>
     <message>
+        <source>its size or rotation differs from the appearance&apos;s other image</source>
+        <translation>dess storlek eller rotation skiljer sig från utseendets andra bild</translation>
+    </message>
+    <message>
         <source>its sizes must be a list</source>
         <translation>dess storlekar måste vara en lista</translation>
     </message>
@@ -93846,6 +95930,10 @@ Licensens text: %2
     <message>
         <source>its spacing is the straight distance from copy to copy, where MitCad&apos;s is measured along the path</source>
         <translation>dess avstånd är det raka avståndet från kopia till kopia, medan MitCads mäts längs banan</translation>
+    </message>
+    <message>
+        <source>its speed must be above 0</source>
+        <translation>dess hastighet måste vara över 0</translation>
     </message>
     <message>
         <source>its speeds are not given</source>
@@ -94008,6 +96096,10 @@ Licensens text: %2
         <translation>spärrzonernas kantceller `%1`</translation>
     </message>
     <message>
+        <source>keep_all keeps every piece: leave out the keep points</source>
+        <translation>keep_all behåller varje bit: utelämna keep-punkterna</translation>
+    </message>
+    <message>
         <source>kerf angle</source>
         <translation>skårvinkel</translation>
     </message>
@@ -94050,6 +96142,18 @@ Licensens text: %2
     <message>
         <source>left-chamfer bevel butt with broad root face</source>
         <translation>fasad stumfog med bred rotyta, vänster fasning</translation>
+    </message>
+    <message>
+        <source>left-hand floating holder</source>
+        <translation>vänstergänga, gängchuck med längdutjämning</translation>
+    </message>
+    <message>
+        <source>left-hand rigid</source>
+        <translation>vänstergänga, stel</translation>
+    </message>
+    <message>
+        <source>left-hand tapping</source>
+        <translation>vänstergängning</translation>
     </message>
     <message>
         <source>less than a second</source>
@@ -94172,6 +96276,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>load %1 has two phases</source>
         <translation>last %1 har två faser</translation>
+    </message>
+    <message>
+        <source>load %1: a topology optimization takes no aircraft&apos;s load, as its shape changes</source>
+        <translation>last %1: en topologioptimering tar ingen flygplanslast, eftersom dess form ändras</translation>
     </message>
     <message>
         <source>load %1: a topology optimization takes no gravity, as its weight changes with its shape</source>
@@ -94314,6 +96422,10 @@ let gained = rho * (speeds - j * over);
         <translation>saknade sektioner</translation>
     </message>
     <message>
+        <source>mitcad library view 1</source>
+        <translation>mitcad library view 1</translation>
+    </message>
+    <message>
         <source>mode %1 has two dampings</source>
         <translation>egenmod %1 har två dämpningar</translation>
     </message>
@@ -94408,6 +96520,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>no .dxf or .dwg drawing file is at %1</source>
         <translation>ingen .dxf- eller .dwg-ritningsfil finns på %1</translation>
+    </message>
+    <message>
+        <source>no 3D view of it was given</source>
+        <translation>ingen 3D-vy av den angavs</translation>
     </message>
     <message>
         <source>no BMP file</source>
@@ -95266,6 +97382,14 @@ let gained = rho * (speeds - j * over);
         <translation>inget återstår av kurvorna på det här avståndet: använd ett mindre</translation>
     </message>
     <message>
+        <source>nothing is left of the outline at this distance</source>
+        <translation>det finns inget kvar av konturen på det här avståndet</translation>
+    </message>
+    <message>
+        <source>nothing is left of the outline at this distance: %1</source>
+        <translation>det finns inget kvar av konturen på det här avståndet: %1</translation>
+    </message>
+    <message>
         <source>nothing is left: the target mesh and the tool mesh share no volume</source>
         <translation>inget är kvar: målnätet och verktygsnätet delar ingen volym</translation>
     </message>
@@ -95300,6 +97424,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>nothing moves at the start, so the time to solve must be given</source>
         <translation>ingenting rör sig i början, så tiden att lösa måste anges</translation>
+    </message>
+    <message>
+        <source>nothing moves past a rest machining of the previous operations</source>
+        <translation>inget flyttas förbi en restbearbetning av de föregående operationerna</translation>
+    </message>
+    <message>
+        <source>nothing moves past manual G-code</source>
+        <translation>inget flyttas förbi manuell G-kod</translation>
     </message>
     <message>
         <source>nothing named %1 exists before the sketch</source>
@@ -96334,6 +98466,10 @@ let gained = rho * (speeds - j * over);
         <translation>bara en anteckning, en text, ett fält i titelrutan eller en tabellcell har en egen stil</translation>
     </message>
     <message>
+        <source>only a page on a sheet takes another page, section or frame</source>
+        <translation>endast en sida på ett blad tar en annan sida, ett annat avsnitt eller en annan ram</translation>
+    </message>
+    <message>
         <source>only a panel has a grain to set</source>
         <translation>bara en panel har ett korn att ställa in</translation>
     </message>
@@ -96538,6 +98674,10 @@ let gained = rho * (speeds - j * over);
         <translation>bara ett vinkelmått mäter en annan vinkel av sina linjer</translation>
     </message>
     <message>
+        <source>only an annotation of the type notebook_page shows a page</source>
+        <translation>endast en annotering av typen notebook_page visar en sida</translation>
+    </message>
+    <message>
         <source>only an annotation on a view drawn from its picks is re-attached to another type or view</source>
         <translation>bara en anteckning på en vy som ritats från sina val fästs på nytt vid en annan typ eller vy</translation>
     </message>
@@ -96600,6 +98740,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>only construction planes and axes have a display size</source>
         <translation>bara hjälpplan och hjälpaxlar har en visningsstorlek</translation>
+    </message>
+    <message>
+        <source>only construction planes and axes keep a screen size</source>
+        <translation>endast hjälpplan och hjälpaxlar behåller en skärmstorlek</translation>
     </message>
     <message>
         <source>only copies of features take a row&apos;s values: bodies are copied as they are</source>
@@ -96808,6 +98952,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>operation %1 is not known</source>
         <translation>operation %1 är inte känd</translation>
+    </message>
+    <message>
+        <source>operation end</source>
+        <translation>operationens slut</translation>
+    </message>
+    <message>
+        <source>operation start</source>
+        <translation>operationens början</translation>
     </message>
     <message>
         <source>operation timed out</source>
@@ -97162,6 +99314,10 @@ let gained = rho * (speeds - j * over);
         <translation>paket, ansträngning och hastighet är för URDF export (format urdf)</translation>
     </message>
     <message>
+        <source>page %1 has no name or is too long</source>
+        <translation>sidan %1 har inget namn eller är för lång</translation>
+    </message>
+    <message>
         <source>page %1 is not in the page map</source>
         <translation>sida %1 finns inte i sidkartan</translation>
     </message>
@@ -97176,6 +99332,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>page %1&apos;s code words</source>
         <translation>kodorden på sida %1</translation>
+    </message>
+    <message>
+        <source>page on the sheet %1</source>
+        <translation>sida på bladet %1</translation>
     </message>
     <message>
         <source>page whose checksum fails</source>
@@ -97592,6 +99752,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>%1 has no code</source>
         <translation>%1 har ingen kod</translation>
+    </message>
+    <message>
+        <source>%1 has no command for a counter-clockwise spindle that was tried on the machine.</source>
+        <translation>%1 har inget kommando för moturs spindelrotation som har provats på maskinen.</translation>
     </message>
     <message>
         <source>%1 has no core bore for %2</source>
@@ -98058,6 +100222,10 @@ let gained = rho * (speeds - j * over);
         <translation>%1: %2/%3 har ingen konfiguration %4</translation>
     </message>
     <message>
+        <source>%1: %2: a fan takes either a curve or a fan study</source>
+        <translation>%1: %2: en fläkt tar antingen en kurva eller en fläktstudie</translation>
+    </message>
+    <message>
         <source>%1: a hole across the profile has either its distance from the end (hole.from_end) or from where the connector bears (from_seat)</source>
         <translation>%1: ett hål tvärs genom profilen har antingen sitt avstånd från änden (hole.from_end) eller från där förbandet ligger an (from_seat)</translation>
     </message>
@@ -98374,6 +100542,10 @@ let gained = rho * (speeds - j * over);
         <translation>Båda görs med samma yttre form: i luften är de samma vinge, och bara deras massa och balans skiljer sig.</translation>
     </message>
     <message>
+        <source>Both edges of the blades are alike: check which way the fan turns.</source>
+        <translation>Bladens båda kanter är lika: kontrollera åt vilket håll fläkten roterar.</translation>
+    </message>
+    <message>
         <source>Center of Mass</source>
         <translation>Tyngdpunkt</translation>
     </message>
@@ -98478,6 +100650,10 @@ let gained = rho * (speeds - j * over);
         <translation>Dölj origon för %1</translation>
     </message>
     <message>
+        <source>Hide Pins</source>
+        <translation>Dölj nålar</translation>
+    </message>
+    <message>
         <source>If these %1 components come from other material, this sheet is not needed.</source>
         <translation>Om dessa %1 komponenter tas ur annat material behövs inte det här arket.</translation>
     </message>
@@ -98526,6 +100702,10 @@ let gained = rho * (speeds - j * over);
         <translation>Dess största plana yta kan inte mätas</translation>
     </message>
     <message>
+        <source>Its options are not right.</source>
+        <translation>Dess alternativ är inte rätt.</translation>
+    </message>
+    <message>
         <source>Its shape cannot be measured</source>
         <translation>Dess form kan inte mätas</translation>
     </message>
@@ -98560,6 +100740,18 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>New Components (new_components)</source>
         <translation>Nya komponenter (new_components)</translation>
+    </message>
+    <message>
+        <source>New Folder</source>
+        <translation>Ny mapp</translation>
+    </message>
+    <message>
+        <source>New Named Place</source>
+        <translation>Ny namngiven plats</translation>
+    </message>
+    <message>
+        <source>New Page</source>
+        <translation>Ny sida</translation>
     </message>
     <message>
         <source>No design has links to repair
@@ -98644,6 +100836,10 @@ let gained = rho * (speeds - j * over);
         <translation>Visa origon för %1</translation>
     </message>
     <message>
+        <source>Show Pins</source>
+        <translation>Visa nålar</translation>
+    </message>
+    <message>
         <source>Slide Edge</source>
         <translation>Skjut kant</translation>
     </message>
@@ -98698,6 +100894,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>The end is %1 mm off the pipe&apos;s axis (%2). A straight pipe would stand at %3° in its joints, and %4° is allowed.</source>
         <translation>Änden ligger %1 mm från rörets axel (%2). Ett rakt rör skulle stå i %3° i sina fogar, och %4° är tillåtet.</translation>
+    </message>
+    <message>
+        <source>The end mill is too large for the Inlay&apos;s outlines: choose a smaller one, or a V-bit with sloping walls.</source>
+        <translation>Ändfräsen är för stor för Inläggningens konturer: välj en mindre, eller en V-fräs med sluttande väggar.</translation>
     </message>
     <message>
         <source>The folder still has files of parts that the wing no longer has: %1. Remove them before you cut.</source>
@@ -98840,8 +101040,28 @@ let gained = rho * (speeds - j * over);
         <translation>ett blad behöver minst två stationer</translation>
     </message>
     <message>
+        <source>a blade profile</source>
+        <translation>en bladprofil</translation>
+    </message>
+    <message>
+        <source>a blade that ends in a point cannot keep a least thickness there: choose a flat, cylindrical, rounded or raked tip</source>
+        <translation>ett blad som slutar i en spets kan inte hålla en minsta tjocklek där: välj en plan, cylindrisk, rundad eller bakåtsvept bladspets</translation>
+    </message>
+    <message>
+        <source>a blade tip</source>
+        <translation>en bladspets</translation>
+    </message>
+    <message>
+        <source>a blade with an airfoil station needs a profile</source>
+        <translation>ett blad med en vingprofilstation behöver en profil</translation>
+    </message>
+    <message>
         <source>a blade without a constant pitch needs a blade angle at every station that is not round</source>
         <translation>ett blad utan konstant stigning behöver en bladvinkel vid varje station som inte är rund</translation>
+    </message>
+    <message>
+        <source>a blend at the hub</source>
+        <translation>en avrundning vid navet</translation>
     </message>
     <message>
         <source>a blend of %1 mm reaches %2 mm from the middle of the hub, whose half length is %3 mm</source>
@@ -98960,6 +101180,10 @@ let gained = rho * (speeds - j * over);
         <translation>en styrd vingspets och en winglet riktas inte in: styrkurvorna eller wingletens pilvinkel placerar deras ändar</translation>
     </message>
     <message>
+        <source>a gusset between frame members, which the import does not make yet: use Frame Plate with the type Gusset</source>
+        <translation>en knutplåt mellan rambalkar, som importen inte gör ännu: använd ”Ramplatta” med typen ”Knutplåt”</translation>
+    </message>
+    <message>
         <source>a hinge of a control surface has no direction</source>
         <translation>ett gångjärn i en roderyta har ingen riktning</translation>
     </message>
@@ -99042,6 +101266,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>a page of assembly instructions shows 1, 2, 4 or 6 steps</source>
         <translation>en sida i en monteringsanvisning visar 1, 2, 4 eller 6 steg</translation>
+    </message>
+    <message>
+        <source>a page of the Notebook is shown only on drawings of its own design: leave it out of the selection</source>
+        <translation>en sida i anteckningsboken visas bara på ritningar av sin egen konstruktion: ta inte med den i markeringen</translation>
     </message>
     <message>
         <source>a panel with a tangent or a smooth transition bends between its two stations, and split in two it would have another shape: set its transitions to a break, split it, then choose them again</source>
@@ -99250,6 +101478,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>a station&apos;s radius must be greater than zero</source>
         <translation>en stations radie måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>a station&apos;s sweep must be less than the outer radius and its lean less than the diameter</source>
+        <translation>en stations bakåtsvep måste vara mindre än ytterradien och dess lutning mindre än diametern</translation>
     </message>
     <message>
         <source>a step is one of an explode view: give the view&apos;s `explode` too</source>
@@ -99888,6 +102120,10 @@ let gained = rho * (speeds - j * over);
         <translation>ett av dess värden saknas</translation>
     </message>
     <message>
+        <source>one of the path&apos;s curves is closed: a closed curve can only be a path by itself</source>
+        <translation>en av banans kurvor är sluten: en sluten kurva kan bara vara en bana på egen hand</translation>
+    </message>
+    <message>
         <source>one of the selected areas cannot be made: </source>
         <translation>ett av de valda områdena kan inte göras: </translation>
     </message>
@@ -100202,6 +102438,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>patterns of faces</source>
         <translation>mönster av ytor</translation>
+    </message>
+    <message>
+        <source>peck drilling cycle</source>
+        <translation>stegborrningscykel</translation>
     </message>
     <message>
         <source>per kg</source>
@@ -101320,6 +103560,10 @@ let gained = rho * (speeds - j * over);
         <translation>läsning av filen</translation>
     </message>
     <message>
+        <source>reaming cycle</source>
+        <translation>brotschningscykel</translation>
+    </message>
+    <message>
         <source>rebuilt surfaces</source>
         <translation>ombyggda ytor</translation>
     </message>
@@ -101860,6 +104104,18 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>right-chamfer bevel butt with broad root face</source>
         <translation>fasad stumfog med bred rotyta, höger fasning</translation>
+    </message>
+    <message>
+        <source>right-hand floating holder</source>
+        <translation>högergänga, gängchuck med längdutjämning</translation>
+    </message>
+    <message>
+        <source>right-hand rigid</source>
+        <translation>högergänga, stel</translation>
+    </message>
+    <message>
+        <source>right-hand tapping</source>
+        <translation>högergängning</translation>
     </message>
     <message>
         <source>rim is</source>
@@ -102428,6 +104684,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>select the edges the flange runs along</source>
         <translation>välj kanterna som flänsen löper längs</translation>
+    </message>
+    <message>
+        <source>select two parallel flat faces of one body, or two straight edges of one flat face</source>
+        <translation>välj två parallella plana ytor på en kropp, eller två raka kanter på en plan yta</translation>
     </message>
     <message>
         <source>selected sheet domain is not planar</source>
@@ -103662,6 +105922,10 @@ let gained = rho * (speeds - j * over);
         <translation>delade där deras delar inte möts: %1, nu %2 splines</translation>
     </message>
     <message>
+        <source>splits of a surface body</source>
+        <translation>delningar av en ytkropp</translation>
+    </message>
+    <message>
         <source>splitting faces along curves on them</source>
         <translation>delar ytor längs kurvor på dem</translation>
     </message>
@@ -104734,12 +106998,20 @@ let gained = rho * (speeds - j * over);
         <translation>den storleken i Mitt bibliotek skyms av storleken med samma id i Det här projektet: välj projektets</translation>
     </message>
     <message>
+        <source>that version deleted the design: it has nothing to mark as a milestone</source>
+        <translation>den versionen tog bort konstruktionen: den har inget att markera som milstolpe</translation>
+    </message>
+    <message>
         <source>that version deleted the design: it has nothing to release</source>
         <translation>den versionen tog bort designen: det har inget att släppa</translation>
     </message>
     <message>
         <source>that version is not a saved version of this design</source>
         <translation>den versionen är inte en sparad version av denna design</translation>
+    </message>
+    <message>
+        <source>that version is the milestone “%1” already</source>
+        <translation>den versionen är redan milstolpen ”%1”</translation>
     </message>
     <message>
         <source>that version of the design is not there</source>
@@ -104918,6 +107190,10 @@ let gained = rho * (speeds - j * over);
         <translation>%1-bilden är %2 × %3 pixlar, mer än %4 på en sida</translation>
     </message>
     <message>
+        <source>the %1 image is in the file but not used: %2</source>
+        <translation>bilden (%1) finns i filen men används inte: %2</translation>
+    </message>
+    <message>
         <source>the %1 is a positive number</source>
         <translation>%1 är ett positivt tal</translation>
     </message>
@@ -105038,6 +107314,10 @@ let gained = rho * (speeds - j * over);
         <translation>den %1 av artikelnummer är text på högst %2 tecken utan mellanslag runt det</translation>
     </message>
     <message>
+        <source>the %1 of the %2 image (%3) is not held</source>
+        <translation>behålls inte från bilden (%2): %1 (%3)</translation>
+    </message>
+    <message>
         <source>the %1 offset must not be negative, got %2</source>
         <translation>%1 offset får inte vara negativ, fick %2</translation>
     </message>
@@ -105104,6 +107384,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the %1 profile&apos;s sketch lies on a curved face: a lofted flange&apos;s profiles lie in sketch planes</source>
         <translation>%1-profilens skiss ligger på en böjd yta: en upphöjd fläns profiler ligger i skissplan</translation>
+    </message>
+    <message>
+        <source>the %1 queries have no answer to this one</source>
+        <translation>frågorna för %1 har inget svar på den här</translation>
     </message>
     <message>
         <source>the %1 removes the whole body</source>
@@ -105276,6 +107560,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the 3D view shows no bodies to make instructions of: show the design first</source>
         <translation>3D-vyn visar inga kroppar att göra en anvisning av: visa konstruktionen först</translation>
+    </message>
+    <message>
+        <source>the 3D views are made by mitcad-cli (cloud command) or given in &quot;views&quot;</source>
+        <translation>3D-vyerna skapas av mitcad-cli (kommandot cloud) eller anges i &quot;views&quot;</translation>
     </message>
     <message>
         <source>the 3MF has no %1</source>
@@ -105774,6 +108062,10 @@ let gained = rho * (speeds - j * over);
         <translation>MitCad Cloud staten skrevs av en nyare MitCad</translation>
     </message>
     <message>
+        <source>the Named Place: %1</source>
+        <translation>den namngivna platsen: %1</translation>
+    </message>
+    <message>
         <source>the Neutral Radius unroll method is for a roll about one axis: each arc of a path has its own radius</source>
         <translation>utrullningsmetoden Neutral radie gäller en valsning runt en axel: varje båge i en bana har sin egen radie</translation>
     </message>
@@ -105782,12 +108074,32 @@ let gained = rho * (speeds - j * over);
         <translation>Neutral Radius unroll-metoden behöver neutral radie</translation>
     </message>
     <message>
+        <source>the Notebook has another file named %1 already</source>
+        <translation>anteckningsboken har redan en annan fil med namnet %1</translation>
+    </message>
+    <message>
+        <source>the Notebook has no file %1</source>
+        <translation>anteckningsboken har ingen fil %1</translation>
+    </message>
+    <message>
+        <source>the Notebook has no folder %1</source>
+        <translation>anteckningsboken har ingen mapp %1</translation>
+    </message>
+    <message>
+        <source>the Notebook was not written: %1</source>
+        <translation>anteckningsboken skrevs inte: %1</translation>
+    </message>
+    <message>
         <source>the Origin folder</source>
         <translation>mappen Origo</translation>
     </message>
     <message>
         <source>the PDF page’s %1 %2 not drawn</source>
         <translation>PDF-sidans %1 %2 inte ritade</translation>
+    </message>
+    <message>
+        <source>the PDF underlay is not in this space</source>
+        <translation>PDF-underlägget finns inte i det här utrymmet</translation>
     </message>
     <message>
         <source>the PLY element %1 has items but no properties</source>
@@ -106220,6 +108532,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the aircraft&apos;s motions could not be computed at this flight</source>
         <translation>flygplanets rörelser kunde inte beräknas vid den här flygningen</translation>
+    </message>
+    <message>
+        <source>the aircraft&apos;s wings, tailplanes and fins</source>
+        <translation>flygplanets vingar, stabilisatorer och fenor</translation>
     </message>
     <message>
         <source>the airflow does not fit in memory: choose less detail</source>
@@ -106758,8 +109074,16 @@ let gained = rho * (speeds - j * over);
         <translation>axeln plockar ingen fri kant</translation>
     </message>
     <message>
+        <source>the axis was not found: pick the axis the fan turns about</source>
+        <translation>axeln hittades inte: välj axeln som fläkten roterar kring</translation>
+    </message>
+    <message>
         <source>the axis was not found: pick the axis the propeller turns about</source>
         <translation>axeln hittades inte: välj axeln som propellern roterar kring</translation>
+    </message>
+    <message>
+        <source>the axis was not found: pick the axis the wind turbine turns about</source>
+        <translation>axeln hittades inte: välj axeln som vindturbinen roterar kring</translation>
     </message>
     <message>
         <source>the axis&apos; sketch was not imported</source>
@@ -106792,6 +109116,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the back must be thinner than the cabinet is deep</source>
         <translation>baksidan måste vara tunnare än skåpet är djupt</translation>
+    </message>
+    <message>
+        <source>the back plate&apos;s thickness must be greater than zero</source>
+        <translation>bakplattans tjocklek måste vara större än noll</translation>
     </message>
     <message>
         <source>the back&apos;s thickness must be greater than zero</source>
@@ -107298,6 +109626,10 @@ let gained = rho * (speeds - j * over);
         <translation>STL-filen är på %1 MB: slicerprogram i Windows och andra program som inte kan läsa STL-filer över %2 MB kan meddela att den inte har någon geometri; välj en grövre förfining eller exportera färre kroppar</translation>
     </message>
     <message>
+        <source>the air acts on the wings, tailplanes and fins only: the fuselage&apos;s own air load is left out, and the lift stays the same while the wing bends: %1</source>
+        <translation>luften verkar endast på vingarna, stabilisatorerna och fenorna: flygkroppens egen luftlast är inte med, och lyftkraften är oförändrad medan vingen böjs: %1</translation>
+    </message>
+    <message>
         <source>the air and the walls are solved up to a frequency from 50 to 5000 Hz</source>
         <translation>luften och väggarna löses upp till en frekvens från 50 till 5000 Hz</translation>
     </message>
@@ -107336,6 +109668,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the air&apos;s mesh has an element with a node that is not there</source>
         <translation>luftens nät har ett element med en nod som inte finns</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has an element without a chamber</source>
+        <translation>luftens nät har ett element utan kammare</translation>
     </message>
     <message>
         <source>the air&apos;s mesh has an element without a region</source>
@@ -107402,6 +109738,14 @@ let gained = rho * (speeds - j * over);
         <translation>bladvinklarna vrider bladet mer än 90 grader mellan dess stationer eller mot en ände: använd mindre steg mellan dem</translation>
     </message>
     <message>
+        <source>the blade is too narrow for its least thickness: at most 40 % of the chord</source>
+        <translation>bladet är för smalt för sin minsta tjocklek: högst 40 % av kordan</translation>
+    </message>
+    <message>
+        <source>the blade is too narrow for its least thickness: use a longer chord there or a smaller thickness</source>
+        <translation>bladet är för smalt för sin minsta tjocklek: använd en längre korda där eller en mindre tjocklek</translation>
+    </message>
+    <message>
         <source>the blade is too thick for an airfoil</source>
         <translation>bladet är för tjockt för en vingprofil</translation>
     </message>
@@ -107434,8 +109778,8 @@ let gained = rho * (speeds - j * over);
         <translation>bladet vrids eller ändras för snabbt längs sin längd för att modelleras: använd en längre övergång eller mindre steg mellan stationerna</translation>
     </message>
     <message>
-        <source>the blade&apos;s last station must be an airfoil</source>
-        <translation>bladets sista station måste vara en vingprofil</translation>
+        <source>the blade&apos;s last station must be an airfoil or a curved plate</source>
+        <translation>bladets sista station måste vara en vingprofil eller en böjd platta</translation>
     </message>
     <message>
         <source>the blade&apos;s root is too wide for the hub: use a larger hub or a narrower root</source>
@@ -107450,8 +109794,16 @@ let gained = rho * (speeds - j * over);
         <translation>bladets solid stämmer inte med dess tvärsnitt: ändra vridningen, kordorna eller profilerna</translation>
     </message>
     <message>
+        <source>the blade&apos;s tip could not be cut to the diameter: change the twist or the chord near the tip</source>
+        <translation>bladets spets kunde inte skäras till diametern: ändra vridningen eller kordan nära spetsen</translation>
+    </message>
+    <message>
         <source>the blades and the hub do not make one solid: use a larger hub or a smaller root</source>
         <translation>bladen och navet bildar inte en enda solid: använd ett större nav eller en mindre rot</translation>
+    </message>
+    <message>
+        <source>the blades are %1 mm wide along the shaft at the ring</source>
+        <translation>bladen är %1 mm breda längs axeln vid ringen</translation>
     </message>
     <message>
         <source>the blades are cut into other pieces %1 mm from the axis than at 75 % of the radius</source>
@@ -107494,6 +109846,14 @@ let gained = rho * (speeds - j * over);
         <translation>bladen är för korta: deras inloppsdiameter är nästan deras utloppsdiameter</translation>
     </message>
     <message>
+        <source>the blades are too short: they begin almost where they end</source>
+        <translation>bladen är för korta: de börjar nästan där de slutar</translation>
+    </message>
+    <message>
+        <source>the blades cannot be balanced at this uneven spacing: use less of it</source>
+        <translation>bladen kan inte balanseras vid den här ojämna delningen: använd mindre av den</translation>
+    </message>
+    <message>
         <source>the blades could not be joined with the hub: use separate bodies, or change the root&apos;s section or the hub</source>
         <translation>bladen kunde inte förenas med navet: använd separata kroppar, eller ändra rotens tvärsnitt eller navet</translation>
     </message>
@@ -107510,12 +109870,28 @@ let gained = rho * (speeds - j * over);
         <translation>bladen måste börja inom 70 % av radien</translation>
     </message>
     <message>
+        <source>the blades reach back to %1 mm, the stator forward to %2 mm</source>
+        <translation>bladen når bakåt till %1 mm, statorn framåt till %2 mm</translation>
+    </message>
+    <message>
         <source>the blades run into each other: use fewer or narrower blades, a larger hub or a steeper angle</source>
         <translation>bladen går in i varandra: använd färre eller smalare blad, ett större nav eller en brantare vinkel</translation>
     </message>
     <message>
         <source>the blades stand on no plate: the calculation holds for an impeller with a hub plate behind its blades</source>
         <translation>bladen står inte på någon skiva: beräkningen gäller för ett pumphjul med en navskiva bakom bladen</translation>
+    </message>
+    <message>
+        <source>the blades&apos; angles to the circle must be from %1 to %2 degrees</source>
+        <translation>bladens vinklar mot cirkeln måste vara från %1 till %2 grader</translation>
+    </message>
+    <message>
+        <source>the blades&apos; thickness must be greater than zero</source>
+        <translation>bladens tjocklek måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the blades&apos; tips are closed by more than one ring</source>
+        <translation>bladens spetsar sluts av mer än en ring</translation>
     </message>
     <message>
         <source>the blank drawing template is missing</source>
@@ -108942,6 +111318,10 @@ let gained = rho * (speeds - j * over);
         <translation>kammens skiss %1 kom inte in</translation>
     </message>
     <message>
+        <source>the camber of a curved plate must be from 0 % to 50 % of the chord, and its place from 1 % to 99 %</source>
+        <translation>välvningen hos en böjd platta måste vara från 0 % till 50 % av kordan och dess läge från 1 % till 99 %</translation>
+    </message>
+    <message>
         <source>the camber of an airfoil must be from 0 % to 50 % of the chord: write 2 % or 0.02 for two percent</source>
         <translation>välvningen hos en vingprofil måste vara från 0 % till 50 % av kordan: skriv 2 % eller 0.02 för två procent</translation>
     </message>
@@ -109362,6 +111742,10 @@ let gained = rho * (speeds - j * over);
         <translation>kontrollen av att ingen egenmod har missats träffade en exakt egenfrekvens: begär ett annat antal egenmoder</translation>
     </message>
     <message>
+        <source>the chord %1 mm from the axis is %2 mm</source>
+        <translation>kordan %1 mm från axeln är %2 mm</translation>
+    </message>
+    <message>
         <source>the chord at the winglet&apos;s tip is zero or too short to model</source>
         <translation>kordan vid wingletens spets är noll eller för kort för att modelleras</translation>
     </message>
@@ -109686,6 +112070,10 @@ let gained = rho * (speeds - j * over);
         <translation>färgen är en texturbild (%1), som filen inte innehåller: den lagrade färgen används</translation>
     </message>
     <message>
+        <source>the color is a texture image: the stored color is used</source>
+        <translation>färgen är en texturbild: den lagrade färgen används</translation>
+    </message>
+    <message>
         <source>the color is written &quot;%1&quot;</source>
         <translation>färgen är skriven &quot;%1&quot;</translation>
     </message>
@@ -109866,8 +112254,16 @@ let gained = rho * (speeds - j * over);
         <translation>komponenten står inte för en saknad fil</translation>
     </message>
     <message>
+        <source>the component has a Named Place %1 already</source>
+        <translation>komponenten har redan en namngiven plats %1</translation>
+    </message>
+    <message>
         <source>the component has no drawings</source>
         <translation>komponenten har inga ritningar</translation>
+    </message>
+    <message>
+        <source>the component is a linked design: open that design to change its Notebook</source>
+        <translation>komponenten är en länkad konstruktion: öppna den konstruktionen för att ändra dess anteckningsbok</translation>
     </message>
     <message>
         <source>the component is gone</source>
@@ -109884,6 +112280,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the component is not a gear drive, nor placed in one</source>
         <translation>komponenten inte är en växellåda, eller placerad i ett</translation>
+    </message>
+    <message>
+        <source>the component is not a linked design</source>
+        <translation>komponenten är inte en länkad konstruktion</translation>
     </message>
     <message>
         <source>the component is not a linked design; only a design linked from a file has a file to locate</source>
@@ -109968,6 +112368,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the component&apos;s wall at the hole %1 is not found: give the screw&apos;s length</source>
         <translation>komponentens vägg vid hålet %1 hittas inte: ange skruvens längd</translation>
+    </message>
+    <message>
+        <source>the components cannot be copied with their features: %1</source>
+        <translation>komponenterna kan inte kopieras med sina funktioner: %1</translation>
+    </message>
+    <message>
+        <source>the components cannot be pasted: %1</source>
+        <translation>komponenterna kan inte klistras in: %1</translation>
     </message>
     <message>
         <source>the components follow a pattern of a replaced component that the replacement does not have; give them another pattern to follow</source>
@@ -110458,6 +112866,10 @@ let gained = rho * (speeds - j * over);
         <translation>den konturkapade änden kan inte rullas ut</translation>
     </message>
     <message>
+        <source>the copied components could not be read (%1): copy them again</source>
+        <translation>de kopierade komponenterna kunde inte läsas (%1): kopiera dem igen</translation>
+    </message>
+    <message>
         <source>the copied geometry cannot be read</source>
         <translation>den kopierade geometrin kan inte läsas</translation>
     </message>
@@ -110544,6 +112956,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the copy has no axis to turn about</source>
         <translation>kopian har ingen axel att vridas kring</translation>
+    </message>
+    <message>
+        <source>the copy has no components: copy the components again</source>
+        <translation>kopian har inga komponenter: kopiera komponenterna igen</translation>
     </message>
     <message>
         <source>the copy keeps its MitCad Cloud state: %1</source>
@@ -112086,6 +114502,10 @@ let gained = rho * (speeds - j * over);
         <translation>designen själv rör sig inte: animera dess förekomster eller kroppar</translation>
     </message>
     <message>
+        <source>the design itself is not placed in it: choose components in it to copy</source>
+        <translation>själva konstruktionen är inte placerad i sig själv: välj komponenter i den att kopiera</translation>
+    </message>
+    <message>
         <source>the design kept before that taken</source>
         <translation>designen som sparades före det steget togs</translation>
     </message>
@@ -112184,6 +114604,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the design&apos;s Export on Save settings are damaged</source>
         <translation>konstruktionens inställningar för Exportera vid sparning är skadade</translation>
+    </message>
+    <message>
+        <source>the design&apos;s Notebook is damaged</source>
+        <translation>konstruktionens anteckningsbok är skadad</translation>
     </message>
     <message>
         <source>the design&apos;s SHA-256 is %1, not %2</source>
@@ -112626,6 +115050,10 @@ let gained = rho * (speeds - j * over);
         <translation>avståndet delvis upprepar de andra; det tar fortfarande bort en grad av frihet</translation>
     </message>
     <message>
+        <source>the distance to the edge must be greater than zero</source>
+        <translation>avståndet till kanten måste vara större än noll</translation>
+    </message>
+    <message>
         <source>the distance to the object to pattern to is not finite</source>
         <translation>avståndet till objektet att mönstra till är inte ändligt</translation>
     </message>
@@ -112906,6 +115334,10 @@ let gained = rho * (speeds - j * over);
         <translation>ritningen namnger ingen längdenhet: millimeter antas</translation>
     </message>
     <message>
+        <source>the drawing of %1 moves by at most %2 mm each way, got %3</source>
+        <translation>visningen av %1 flyttas högst %2 mm åt varje håll, fick %3</translation>
+    </message>
+    <message>
         <source>the drawing places more than %1 bodies and occurrences (counting each occurrence&apos;s contents): the rest are not imported</source>
         <translation>ritningen placerar mer än %1 kroppar och förekomster (räknar varje förekomsts innehåll): resten importeras inte</translation>
     </message>
@@ -113054,8 +115486,48 @@ let gained = rho * (speeds - j * over);
         <translation>den drivande dimensionen skulle överbegränsa skissen: det tar ingen frihet bort, de andra redan fixar allt det begränsar (det kan förbli en driven dimension)</translation>
     </message>
     <message>
+        <source>the duct is too short behind: its nozzle or its end lies in front of the blades&apos; or the stator&apos;s rear end</source>
+        <translation>kanalen är för kort baktill: dess munstycke eller ände ligger framför bladens eller statorns bakre ände</translation>
+    </message>
+    <message>
+        <source>the duct must be wider than the rotor in it</source>
+        <translation>kanalen måste vara bredare än rotorn i den</translation>
+    </message>
+    <message>
+        <source>the duct&apos;s front must be a number</source>
+        <translation>kanalens front måste vara ett tal</translation>
+    </message>
+    <message>
+        <source>the duct&apos;s length must be greater than zero</source>
+        <translation>kanalens längd måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the duct&apos;s round part begins behind the front of the blades&apos; tips: make the duct longer in front or its lip smaller</source>
+        <translation>kanalens runda del börjar bakom bladspetsarnas framkant: gör kanalen längre framtill eller dess läpp mindre</translation>
+    </message>
+    <message>
+        <source>the duct&apos;s wall must be greater than zero</source>
+        <translation>kanalens vägg måste vara större än noll</translation>
+    </message>
+    <message>
         <source>the dynamic blocks could not be written: %1</source>
         <translation>de dynamiska blocken kunde inte skrivas: %1</translation>
+    </message>
+    <message>
+        <source>the ears could not be joined with the housing: use fewer or smaller ones</source>
+        <translation>öronen kunde inte förenas med huset: använd färre eller mindre</translation>
+    </message>
+    <message>
+        <source>the ears need a spiral housing</source>
+        <translation>öronen kräver ett spiralhus</translation>
+    </message>
+    <message>
+        <source>the ears run into each other: use fewer or smaller holes</source>
+        <translation>öronen går in i varandra: använd färre eller mindre hål</translation>
+    </message>
+    <message>
+        <source>the ears&apos; holes must be greater than zero</source>
+        <translation>öronens hål måste vara större än noll</translation>
     </message>
     <message>
         <source>the eccentricity must be greater than zero and less than half the module (%1 mm), where the lobes would come to points; got %2 mm</source>
@@ -113642,6 +116114,10 @@ let gained = rho * (speeds - j * over);
         <translation>ändarna av %1 och %2 redan möts</translation>
     </message>
     <message>
+        <source>the ends of a curve&apos;s runs must be finite</source>
+        <translation>ändarna på en kurvas delsträckor måste vara ändliga</translation>
+    </message>
+    <message>
         <source>the ends&apos; continuity (%1, %2) is left out: the loft only passes through its sections</source>
         <translation>ändarnas kontinuitet (%1, %2) utelämnas: loftet passerar bara genom dess sektioner</translation>
     </message>
@@ -113944,6 +116420,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the face a point lies on: %1</source>
         <translation>ytan en punkt ligger på: %1</translation>
+    </message>
+    <message>
+        <source>the face beside the second edge is not flat, so it cannot be moved to a distance: select an edge between two flat faces</source>
+        <translation>ytan intill den andra kanten är inte plan, så den kan inte flyttas till ett avstånd: välj en kant mellan två plana ytor</translation>
     </message>
     <message>
         <source>the face cannot be laid flat yet: it is %1, and only flat, cylindrical and conical faces are developed into cutting patterns; model it of such faces</source>
@@ -114546,6 +117026,10 @@ let gained = rho * (speeds - j * over);
         <translation>ytorna som den splittrar återfinns med historien</translation>
     </message>
     <message>
+        <source>the faces its profile selects were found, but no extrusion of them could be defined</source>
+        <translation>ytorna som dess profil väljer hittades, men ingen extrudering av dem kunde definieras</translation>
+    </message>
+    <message>
         <source>the faces lie on one surface but stay apart: joined, the body would not be valid</source>
         <translation>ytorna ligger på en och samma bärande yta men förblir åtskilda: sammanfogade skulle kroppen inte vara giltig</translation>
     </message>
@@ -114704,6 +117188,30 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the fairing tolerance must be greater than zero, got %1</source>
         <translation>kåpan tolerans måste vara större än noll, fick %1</translation>
+    </message>
+    <message>
+        <source>the fan gives no pressure at this rotation speed</source>
+        <translation>fläkten ger inget tryck vid det här varvtalet</translation>
+    </message>
+    <message>
+        <source>the fan has no body</source>
+        <translation>fläkten har ingen kropp</translation>
+    </message>
+    <message>
+        <source>the fan has no size</source>
+        <translation>fläkten har ingen storlek</translation>
+    </message>
+    <message>
+        <source>the fan query needs the feature&apos;s uid</source>
+        <translation>frågan fan behöver funktionens uid</translation>
+    </message>
+    <message>
+        <source>the fan&apos;s axis has no direction</source>
+        <translation>fläktens axel har ingen riktning</translation>
+    </message>
+    <message>
+        <source>the fan&apos;s outlet has no area</source>
+        <translation>fläktens utlopp har ingen area</translation>
     </message>
     <message>
         <source>the far end would be cut by %1 degrees; the most is 89</source>
@@ -115182,6 +117690,10 @@ let gained = rho * (speeds - j * over);
         <translation>filen innehåller ändringarna mellan två tillstånd av en modell, inte en modell: inget att importera</translation>
     </message>
     <message>
+        <source>the file inverts its colors</source>
+        <translation>filen inverterar dess färger</translation>
+    </message>
+    <message>
         <source>the file is %1 MB, more than the %2 MB a point cloud is read from in memory</source>
         <translation>filen är %1 MB, mer än de %2 MB ett punktmoln läses från i minnet</translation>
     </message>
@@ -115432,6 +117944,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the file was not found: its component is empty</source>
         <translation>Filen hittades inte: dess komponent är tom</translation>
+    </message>
+    <message>
+        <source>the file was not kept</source>
+        <translation>filen behölls inte</translation>
     </message>
     <message>
         <source>the file&apos;s</source>
@@ -115736,6 +118252,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the first digit of a five-digit NACA code is the design lift and cannot be 0: a symmetric airfoil has a four-digit code, such as 0012</source>
         <translation>den första siffran i en femsiffrig NACA-kod är den dimensionerande lyftkoefficienten och kan inte vara 0: en symmetrisk vingprofil har en fyrsiffrig kod, till exempel 0012</translation>
+    </message>
+    <message>
+        <source>the first edge changes its length with this distance, so its midpoint does not stay: select an edge that does not touch the face that moves</source>
+        <translation>den första kanten ändrar längd med det här avståndet, så dess mittpunkt ligger inte kvar: välj en kant som inte rör vid ytan som flyttas</translation>
+    </message>
+    <message>
+        <source>the first edge&apos;s midpoint is in line with the second edge: select two edges with a distance between them</source>
+        <translation>den första kantens mittpunkt ligger i linje med den andra kanten: välj två kanter med ett avstånd mellan sig</translation>
     </message>
     <message>
         <source>the first face: %1</source>
@@ -116226,6 +118750,14 @@ let gained = rho * (speeds - j * over);
         <translation>det vikta arkets ytor sluts inte (slutet %1, en kant avviker %2 mm)</translation>
     </message>
     <message>
+        <source>the folder cannot be read: %1</source>
+        <translation>mappen kan inte läsas: %1</translation>
+    </message>
+    <message>
+        <source>the folder for the Notebook has files in it: choose a new or an empty one</source>
+        <translation>mappen för anteckningsboken innehåller filer: välj en ny eller tom</translation>
+    </message>
+    <message>
         <source>the folder for the copy is not empty</source>
         <translation>mappen för kopian är inte tom</translation>
     </message>
@@ -116244,6 +118776,22 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the folder for the wing&apos;s parts is not there: choose one</source>
         <translation>mappen för vingens delar finns inte: välj en</translation>
+    </message>
+    <message>
+        <source>the folder has a page named %1 already</source>
+        <translation>mappen har redan en sida med namnet %1</translation>
+    </message>
+    <message>
+        <source>the folder has no pages (.md files)</source>
+        <translation>mappen har inga sidor (.md-filer)</translation>
+    </message>
+    <message>
+        <source>the folder has too many files</source>
+        <translation>mappen har för många filer</translation>
+    </message>
+    <message>
+        <source>the folder has too much in it</source>
+        <translation>mappen har för mycket i sig</translation>
     </message>
     <message>
         <source>the folder holds another MitCad Cloud project</source>
@@ -116510,16 +119058,48 @@ let gained = rho * (speeds - j * over);
         <translation>ramens komponent finns inte längre</translation>
     </message>
     <message>
+        <source>the frame&apos;s corner radius must be greater than zero: leave it out for sharp corners</source>
+        <translation>ramens hörnradie måste vara större än noll: utelämna den för skarpa hörn</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s corners are too round: use a smaller radius</source>
+        <translation>ramens hörn är för runda: använd en mindre radie</translation>
+    </message>
+    <message>
         <source>the frame&apos;s definition is gone</source>
         <translation>ramens definition är borta</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s depth must be greater than zero</source>
+        <translation>ramens djup måste vara större än noll</translation>
     </message>
     <message>
         <source>the frame&apos;s features were not grouped in the timeline: %1</source>
         <translation>ramens funktioner grupperades inte i tidslinjen: %1</translation>
     </message>
     <message>
+        <source>the frame&apos;s holes must be greater than zero</source>
+        <translation>ramens hål måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s holes need both their spacing and their diameter</source>
+        <translation>ramens hål behöver både avstånd och diameter</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s holes run into its opening: use a wider spacing or smaller holes</source>
+        <translation>ramens hål går in i dess öppning: använd ett större avstånd eller mindre hål</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s holes run out of its corners: use a closer spacing, smaller holes or less rounded corners</source>
+        <translation>ramens hål går ut ur dess hörn: använd ett mindre avstånd, mindre hål eller mindre rundade hörn</translation>
+    </message>
+    <message>
         <source>the frame&apos;s lines are missing</source>
         <translation>ramens linjer saknas</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s size must be greater than zero</source>
+        <translation>ramens storlek måste vara större än noll</translation>
     </message>
     <message>
         <source>the frame&apos;s x axis must not be along its z axis</source>
@@ -116610,6 +119190,10 @@ let gained = rho * (speeds - j * over);
         <translation>spalten vid kanten är för bred för detta spår; gör rotspalten lika bred som spalten för att svetsa över den</translation>
     </message>
     <message>
+        <source>the gap at the inlet must be positive</source>
+        <translation>spalten vid inloppet måste vara positiv</translation>
+    </message>
+    <message>
         <source>the gap between the doubled ribs of %1 must not be negative</source>
         <translation>spalten mellan de dubbla spryglarna i %1 får inte vara negativ</translation>
     </message>
@@ -116618,8 +119202,24 @@ let gained = rho * (speeds - j * over);
         <translation>spalten mellan delarna är inte jämn längs kanten</translation>
     </message>
     <message>
+        <source>the gap between the rotor and the duct is over a fifth of the blades&apos; length: that is no duct around the rotor</source>
+        <translation>spalten mellan rotorn och kanalen är över en femtedel av bladens längd: det är ingen kanal runt rotorn</translation>
+    </message>
+    <message>
+        <source>the gap between the rotor and the stator must be greater than zero</source>
+        <translation>avståndet mellan rotorn och statorn måste vara större än noll</translation>
+    </message>
+    <message>
         <source>the gap between the stages must be greater than zero</source>
         <translation>gapet mellan stegen måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the gap between the wheel and the back must be greater than zero</source>
+        <translation>avståndet mellan hjulet och baksidan måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the gap between the wheel and the tongue must be greater than zero</source>
+        <translation>avståndet mellan hjulet och tungan måste vara större än noll</translation>
     </message>
     <message>
         <source>the gap between them</source>
@@ -117046,14 +119646,6 @@ let gained = rho * (speeds - j * over);
         <translation>knutplåtens ben måste vara längre än noll</translation>
     </message>
     <message>
-        <source>the gusset&apos;s nose leaves nothing of its long edge</source>
-        <translation>knutplåtens spets lämnar ingenting kvar av dess långa kant</translation>
-    </message>
-    <message>
-        <source>the gusset&apos;s nose must be greater than zero</source>
-        <translation>knutplåtens spets måste vara större än noll</translation>
-    </message>
-    <message>
         <source>the gzip header at %1 is cut</source>
         <translation>gzip-huvudet vid %1 är avskuret</translation>
     </message>
@@ -117286,8 +119878,8 @@ let gained = rho * (speeds - j * over);
         <translation>helixens varv</translation>
     </message>
     <message>
-        <source>the helix&apos;s turns lie %1 mm apart, so a section of %2 mm makes the pipe&apos;s turns pass through each other; make the section smaller than %3 mm or the helix&apos;s pitch larger</source>
-        <translation>spiralens varv ligger %1 mm från varandra, så en sektion på %2 mm gör att röret svänger genom varandra; gör sektionen mindre än %3 mm eller spiralens stigning större</translation>
+        <source>the helix&apos;s turns lie %1 mm apart, so a section of %2 mm makes the pipe&apos;s turns pass through each other; make Section Size smaller than %3 mm or the helix&apos;s pitch larger</source>
+        <translation>spiralens varv ligger %1 mm från varandra, så med en sektion på %2 mm går rörets varv genom varandra; gör Storlek på sektion mindre än %3 mm eller spiralens stigning större</translation>
     </message>
     <message>
         <source>the helix&apos;s turns overlap by %1 mm: at this radius it needs a rise of at least %2 mm per turn (a kerf angle of at least %3°)</source>
@@ -117404,6 +119996,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the hole in a bend</source>
         <translation>hålet i en böjning</translation>
+    </message>
+    <message>
+        <source>the hole in the motor mount is larger than the mount</source>
+        <translation>hålet i motorfästet är större än fästet</translation>
     </message>
     <message>
         <source>the hole is in %1 itself: click a hole of another component</source>
@@ -117598,12 +120194,32 @@ let gained = rho * (speeds - j * over);
         <translation>Infällning: %1</translation>
     </message>
     <message>
+        <source>the housing is open beside the wheel: its lid is missing</source>
+        <translation>huset är öppet bredvid hjulet: dess lock saknas</translation>
+    </message>
+    <message>
+        <source>the housing round the wheel is no spiral: its wall has no tongue</source>
+        <translation>huset runt hjulet är ingen spiral: dess vägg har ingen tunga</translation>
+    </message>
+    <message>
         <source>the housing was made in no component of its own</source>
         <translation>huset gjordes i ingen komponent av sig själv</translation>
     </message>
     <message>
         <source>the housing&apos;s clearance must be greater than zero</source>
         <translation>husets frigång måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the housing&apos;s inlet diameter must be greater than zero</source>
+        <translation>husets inloppsdiameter måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the housing&apos;s inlet is larger than the wheel: use a smaller inlet</source>
+        <translation>husets inlopp är större än hjulet: använd ett mindre inlopp</translation>
+    </message>
+    <message>
+        <source>the housing&apos;s wall must be greater than zero</source>
+        <translation>husets vägg måste vara större än noll</translation>
     </message>
     <message>
         <source>the housing&apos;s wall thickness must be greater than zero</source>
@@ -117618,12 +120234,24 @@ let gained = rho * (speeds - j * over);
         <translation>navet delar bladet: använd ett större nav eller en mindre rot</translation>
     </message>
     <message>
+        <source>the hub is as large as the wheel&apos;s inlet: use a smaller hub or a larger inlet</source>
+        <translation>navet är lika stort som hjulets inlopp: använd ett mindre nav eller ett större inlopp</translation>
+    </message>
+    <message>
         <source>the hub is too short for the blade&apos;s root: use a longer hub, a smaller root or a smaller angle there</source>
         <translation>navet är för kort för bladets rot: använd ett längre nav, en mindre rot eller en mindre vinkel där</translation>
     </message>
     <message>
         <source>the hub is too short for the blend at the blades&apos; roots: use a smaller blend radius, a longer hub or a smaller root</source>
         <translation>navet är för kort för avrundningen vid bladens rötter: använd en mindre avrundningsradie, ett längre nav eller en mindre rot</translation>
+    </message>
+    <message>
+        <source>the hub leaves no room for the blades: use a smaller hub or a larger diameter</source>
+        <translation>navet lämnar ingen plats för bladen: använd ett mindre nav eller en större diameter</translation>
+    </message>
+    <message>
+        <source>the hub must be longer than the back plate is thick</source>
+        <translation>navet måste vara längre än bakplattan är tjock</translation>
     </message>
     <message>
         <source>the hub must be smaller than the propeller&apos;s diameter</source>
@@ -117642,8 +120270,16 @@ let gained = rho * (speeds - j * over);
         <translation>navets diameter måste vara större än noll</translation>
     </message>
     <message>
+        <source>the hub&apos;s holes cut the rotor apart: use smaller ones or a larger hub</source>
+        <translation>navets hål skär isär rotorn: använd mindre hål eller ett större nav</translation>
+    </message>
+    <message>
         <source>the hub&apos;s length must be greater than zero</source>
         <translation>navets längd måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the hub&apos;s screw holes run into each other: use fewer or smaller holes or a larger circle</source>
+        <translation>navets skruvhål går in i varandra: använd färre eller mindre hål eller en större cirkel</translation>
     </message>
     <message>
         <source>the hypocycloid disc makes a pin ring of its own: a lantern gear meshes with a disc without its pair</source>
@@ -117740,6 +120376,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the image&apos;s data is no base64: %1</source>
         <translation>bildens data är ingen base64: %1</translation>
+    </message>
+    <message>
+        <source>the image&apos;s offset (%1, %2 mm) is not held</source>
+        <translation>bildens förskjutning (%1, %2 mm) behålls inte</translation>
     </message>
     <message>
         <source>the image&apos;s plane: %1</source>
@@ -117950,12 +120590,32 @@ let gained = rho * (speeds - j * over);
         <translation>bläcknivån måste vara från 0 till 1</translation>
     </message>
     <message>
+        <source>the inlet could not be rounded: use a smaller radius</source>
+        <translation>inloppet kunde inte rundas: använd en mindre radie</translation>
+    </message>
+    <message>
+        <source>the inlet cuts the lid apart: use a smaller one</source>
+        <translation>inloppet skär isär locket: använd ett mindre</translation>
+    </message>
+    <message>
         <source>the inlet diameter must be positive</source>
         <translation>inloppsdiametern måste vara positiv</translation>
     </message>
     <message>
+        <source>the inlet lip&apos;s radius must be greater than zero: leave it out for a sharp edge</source>
+        <translation>inloppsläppens radie måste vara större än noll: utelämna den för en skarp kant</translation>
+    </message>
+    <message>
         <source>the inlet width must be positive</source>
         <translation>inloppsbredden måste vara positiv</translation>
+    </message>
+    <message>
+        <source>the inlet&apos;s radius is larger than the frame has room for: use a smaller one</source>
+        <translation>inloppets radie är större än ramen har plats för: använd en mindre</translation>
+    </message>
+    <message>
+        <source>the inlet&apos;s radius must be greater than zero: leave it out for a sharp edge</source>
+        <translation>inloppets radie måste vara större än noll: utelämna den för en skarp kant</translation>
     </message>
     <message>
         <source>the inner race&apos;s bore must be smaller than the bore it runs in</source>
@@ -118814,6 +121474,10 @@ let gained = rho * (speeds - j * over);
         <translation>den minsta tillåtna spalten är större än den största</translation>
     </message>
     <message>
+        <source>the least thickness of the blade must be greater than zero</source>
+        <translation>bladets minsta tjocklek måste vara större än noll</translation>
+    </message>
+    <message>
         <source>the leaves of a hinge are too short for its pin: use longer leaves or a thinner pin</source>
         <translation>bladen i ett gångjärn är för korta för dess stift: använd längre blad eller ett tunnare stift</translation>
     </message>
@@ -118868,6 +121532,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the length of a curve other than a line or an arc</source>
         <translation>längden på en kurva som inte är en linje eller båge</translation>
+    </message>
+    <message>
+        <source>the length of the opening for the wires must be greater than zero</source>
+        <translation>längden på öppningen för kablarna måste vara större än noll</translation>
     </message>
     <message>
         <source>the length of the transition at the hub must be greater than zero</source>
@@ -119118,6 +121786,10 @@ let gained = rho * (speeds - j * over);
         <translation>linjen har ingen riktning</translation>
     </message>
     <message>
+        <source>the line has no direction to extend it along</source>
+        <translation>linjen har ingen riktning att förlängas i</translation>
+    </message>
+    <message>
         <source>the line is at right angles to the reference plane</source>
         <translation>linjen är vinkelrät mot referensplanet</translation>
     </message>
@@ -119244,6 +121916,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the lines&apos; sketch did not come in</source>
         <translation>linjernas skiss kom inte in</translation>
+    </message>
+    <message>
+        <source>the link %1 has no target that is in the design</source>
+        <translation>länken %1 har inget mål som finns i konstruktionen</translation>
     </message>
     <message>
         <source>the link does not name a project</source>
@@ -120158,6 +122834,10 @@ let gained = rho * (speeds - j * over);
         <translation>mellanytan gjorde ingen form</translation>
     </message>
     <message>
+        <source>the milestone cannot be recorded: %1</source>
+        <translation>milstolpen kan inte registreras: %1</translation>
+    </message>
+    <message>
         <source>the minimum %1 is above the maximum %2</source>
         <translation>minimum %1 är över max %2</translation>
     </message>
@@ -120446,6 +123126,78 @@ let gained = rho * (speeds - j * over);
         <translation>rörelsestudien behöver ett namn</translation>
     </message>
     <message>
+        <source>the motor cup&apos;s depth must be greater than zero</source>
+        <translation>motorkoppens djup måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the motor cup&apos;s inner diameter must be greater than zero</source>
+        <translation>motorkoppens innerdiameter måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the motor cup&apos;s wall must be greater than zero</source>
+        <translation>motorkoppens vägg måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the motor does not fit into its housing: make the housing larger or longer than the motor</source>
+        <translation>motorn får inte plats i sitt hus: gör huset större eller längre än motorn</translation>
+    </message>
+    <message>
+        <source>the motor housing is larger than the duct</source>
+        <translation>motorhuset är större än kanalen</translation>
+    </message>
+    <message>
+        <source>the motor housing is too short for the stator: use a longer housing or a shorter chord</source>
+        <translation>motorhuset är för kort för statorn: använd ett längre hus eller en kortare korda</translation>
+    </message>
+    <message>
+        <source>the motor housing&apos;s diameter must be greater than zero</source>
+        <translation>motorhusets diameter måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the motor housing&apos;s length must be greater than zero</source>
+        <translation>motorhusets längd måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the motor mount is larger than the frame&apos;s opening</source>
+        <translation>motorfästet är större än ramens öppning</translation>
+    </message>
+    <message>
+        <source>the motor mount is thicker than the frame is deep</source>
+        <translation>motorfästet är tjockare än ramen är djup</translation>
+    </message>
+    <message>
+        <source>the motor mount needs a frame that holds its struts</source>
+        <translation>motorfästet behöver en ram som håller dess stag</translation>
+    </message>
+    <message>
+        <source>the motor mount&apos;s diameter must be greater than zero</source>
+        <translation>motorfästets diameter måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the motor mount&apos;s hole must be greater than zero: leave it out for none</source>
+        <translation>motorfästets hål måste vara större än noll: utelämna det om inget hål ska finnas</translation>
+    </message>
+    <message>
+        <source>the motor mount&apos;s thickness must be greater than zero</source>
+        <translation>motorfästets tjocklek måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the motor needs both its diameter and its length</source>
+        <translation>motorn behöver både diameter och längd</translation>
+    </message>
+    <message>
+        <source>the motor&apos;s diameter must be greater than zero</source>
+        <translation>motorns diameter måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the motor&apos;s length must be greater than zero</source>
+        <translation>motorns längd måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the motor&apos;s room or the opening for its wires cuts the housing apart: make it smaller</source>
+        <translation>motorns utrymme eller öppningen för dess kablar skär isär huset: gör det mindre</translation>
+    </message>
+    <message>
         <source>the mount face cannot be read: %1</source>
         <translation>monteringsytan kan inte läsas: %1</translation>
     </message>
@@ -120618,6 +123370,10 @@ let gained = rho * (speeds - j * over);
         <translation>Namnet är tomt</translation>
     </message>
     <message>
+        <source>the name is longer than %1 characters</source>
+        <translation>namnet är längre än %1 tecken</translation>
+    </message>
+    <message>
         <source>the name is not an edge&apos;s</source>
         <translation>Namnet är inte en kant</translation>
     </message>
@@ -120634,12 +123390,20 @@ let gained = rho * (speeds - j * over);
         <translation>namnet på en kropp</translation>
     </message>
     <message>
+        <source>the name of a column</source>
+        <translation>namnet på en kolumn</translation>
+    </message>
+    <message>
         <source>the name of a drafted face was not read</source>
         <translation>namnet på ett utkast yta lästes inte</translation>
     </message>
     <message>
         <source>the name of a fixed edge was not read</source>
         <translation>namnet på en fast kant lästes inte</translation>
+    </message>
+    <message>
+        <source>the name of a size</source>
+        <translation>namnet på en storlek</translation>
     </message>
     <message>
         <source>the name of sheet rules</source>
@@ -120930,8 +123694,32 @@ let gained = rho * (speeds - j * over);
         <translation>munstyckstilldelningarna för plattorna (ett bibliotek behåller inga plattor: importera till konstruktionen för att använda dem)</translation>
     </message>
     <message>
+        <source>the nozzle runs into the motor housing or its tail cone: use a longer duct, a shorter tail or a larger area</source>
+        <translation>munstycket går in i motorhuset eller dess bakre kon: använd en längre kanal, en kortare kon eller en större area</translation>
+    </message>
+    <message>
+        <source>the nozzle&apos;s area must be greater than zero</source>
+        <translation>munstyckets area måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the nozzle&apos;s length must be greater than zero</source>
+        <translation>munstyckets längd måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the nozzle, the stator and the opening for the wires need a duct</source>
+        <translation>munstycket, statorn och öppningen för kablarna kräver en kanal</translation>
+    </message>
+    <message>
+        <source>the number of blades</source>
+        <translation>antalet blad</translation>
+    </message>
+    <message>
         <source>the number of blades must be a whole number from 1 to %1</source>
         <translation>antalet blad måste vara ett heltal från 1 till %1</translation>
+    </message>
+    <message>
+        <source>the number of ears</source>
+        <translation>antalet öron</translation>
     </message>
     <message>
         <source>the number of elements must be a whole number of at least %1, got %2</source>
@@ -120956,6 +123744,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the number of sections must be from 1 to %1, got %2</source>
         <translation>antalet sektioner måste vara från 1 till %1, fick %2</translation>
+    </message>
+    <message>
+        <source>the number of stator blades</source>
+        <translation>antalet statorblad</translation>
+    </message>
+    <message>
+        <source>the number of struts</source>
+        <translation>antalet stag</translation>
     </message>
     <message>
         <source>the number of triangles is for a die formed lofted flange laid flat by triangulation</source>
@@ -121550,6 +124346,22 @@ let gained = rho * (speeds - j * over);
         <translation>öppningen för en roderyta</translation>
     </message>
     <message>
+        <source>the opening for the wires cuts into the stator&apos;s blades: make it narrower or shorter, or use fewer blades</source>
+        <translation>öppningen för kablarna skär in i statorns blad: gör den smalare eller kortare, eller använd färre blad</translation>
+    </message>
+    <message>
+        <source>the opening for the wires is longer than the motor housing: make it shorter</source>
+        <translation>öppningen för kablarna är längre än motorhuset: gör den kortare</translation>
+    </message>
+    <message>
+        <source>the opening for the wires needs a stator to go through</source>
+        <translation>öppningen för kablarna behöver en stator att gå igenom</translation>
+    </message>
+    <message>
+        <source>the opening is %1 mm wide, the frame %2 mm</source>
+        <translation>öppningen är %1 mm bred, ramen %2 mm</translation>
+    </message>
+    <message>
         <source>the opening of the patch runs along no named face</source>
         <translation>öppningen av patch löper längs ingen namngiven yta</translation>
     </message>
@@ -121694,8 +124506,28 @@ let gained = rho * (speeds - j * over);
         <translation>utloppsdiametern måste vara positiv</translation>
     </message>
     <message>
+        <source>the outlet is too short: it must reach past the spiral&apos;s wall</source>
+        <translation>utloppet är för kort: det måste nå förbi spiralens vägg</translation>
+    </message>
+    <message>
         <source>the outlet width must be positive</source>
         <translation>utloppsbredden måste vara positiv</translation>
+    </message>
+    <message>
+        <source>the outlet&apos;s direction must be a number</source>
+        <translation>utloppets riktning måste vara ett tal</translation>
+    </message>
+    <message>
+        <source>the outlet&apos;s height must be greater than zero</source>
+        <translation>utloppets höjd måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the outlet&apos;s length must be greater than zero</source>
+        <translation>utloppets längd måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the outlet&apos;s width must be greater than zero</source>
+        <translation>utloppets bredd måste vara större än noll</translation>
     </message>
     <message>
         <source>the outliers by radius must use from 1 to %1 neighbors, got %2</source>
@@ -121862,8 +124694,28 @@ let gained = rho * (speeds - j * over);
         <translation>antalet förpackningar att beställa kan inte läsas: %1</translation>
     </message>
     <message>
+        <source>the page contains control characters</source>
+        <translation>sidan innehåller styrtecken</translation>
+    </message>
+    <message>
         <source>the page has more lines than an underlay keeps: the last ones are not drawn</source>
         <translation>sidan har fler linjer än en underlägg behåller: de sista ritas inte</translation>
+    </message>
+    <message>
+        <source>the page has more than one heading %1: give them different words to show one of their sections</source>
+        <translation>sidan har mer än en rubrik %1: ge dem olika ord för att visa ett av deras avsnitt</translation>
+    </message>
+    <message>
+        <source>the page has no heading %1</source>
+        <translation>sidan har ingen rubrik %1</translation>
+    </message>
+    <message>
+        <source>the page is longer than %1 MB</source>
+        <translation>sidan är längre än %1 MB</translation>
+    </message>
+    <message>
+        <source>the page it shows is not in the design&apos;s Notebook</source>
+        <translation>sidan den visar finns inte i konstruktionens anteckningsbok</translation>
     </message>
     <message>
         <source>the page map</source>
@@ -122322,12 +125174,12 @@ let gained = rho * (speeds - j * over);
         <translation>banan kommer inom %1 mm från sig själv, närmare än rörets sektion på %2 mm är bred, så röret skulle gå igenom sig självt där: Val av kedja tog även med kurvorna som är anslutna till de valda; stäng av det för att dra röret längs enbart de valda kurvorna</translation>
     </message>
     <message>
-        <source>the path comes within %1 mm of itself, closer than the pipe&apos;s section of %2 mm is wide, so the pipe would pass through itself there; make the section smaller than %3 mm or keep the parts of the curve further apart</source>
-        <translation>banan kommer inom %1 mm av sig själv, närmare än röret sektion på %2 mm är bred, så att röret skulle passera genom sig själv där; göra sektionen mindre än %3 mm eller hålla delarna av kurvan längre isär</translation>
+        <source>the path comes within %1 mm of itself, closer than the pipe&apos;s section of %2 mm is wide, so the pipe would pass through itself there; make Section Size smaller than %3 mm or keep the parts of the curve further apart</source>
+        <translation>banan kommer inom %1 mm från sig själv, närmare än rörets sektion på %2 mm är bred, så röret skulle gå igenom sig självt där; gör Storlek på sektion mindre än %3 mm eller håll kurvans delar längre isär</translation>
     </message>
     <message>
-        <source>the path comes within %1 mm of itself, closer than the pipe&apos;s section of %2 mm is wide, so the pipe would pass through itself there; make the section smaller than %3 mm or keep the parts of the path further apart</source>
-        <translation>banan kommer inom %1 mm från sig själv, närmare än rörets sektion på %2 mm är bred, så röret skulle gå igenom sig självt där; gör sektionen mindre än %3 mm eller håll banans delar längre isär</translation>
+        <source>the path comes within %1 mm of itself, closer than the pipe&apos;s section of %2 mm is wide, so the pipe would pass through itself there; make Section Size smaller than %3 mm or keep the parts of the path further apart</source>
+        <translation>banan kommer inom %1 mm från sig själv, närmare än rörets sektion på %2 mm är bred, så röret skulle gå igenom sig självt där; gör Storlek på sektion mindre än %3 mm eller håll banans delar längre isär</translation>
     </message>
     <message>
         <source>the path comes within %1 mm of itself, closer than the profile&apos;s %2 mm width around the path, so the sweep would pass through itself there: Chain Selection also took the curves joined to the picked ones; turn it off to sweep along the picked curves alone</source>
@@ -122964,6 +125816,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the pin holds nothing</source>
         <translation>tappstödet håller ingenting</translation>
+    </message>
+    <message>
+        <source>the pin of page %1: %2</source>
+        <translation>nålen för sidan %1: %2</translation>
+    </message>
+    <message>
+        <source>the pin&apos;s target: %1</source>
+        <translation>nålens mål: %1</translation>
     </message>
     <message>
         <source>the pinion&apos;s axis lies behind the crown gear&apos;s back: pick the crown gear&apos;s axis so that it points towards the pinion</source>
@@ -125954,6 +128814,10 @@ let gained = rho * (speeds - j * over);
         <translation>ribbornas utkast behöver en utkastvinkel, eller en plastlinjal för att ta det från</translation>
     </message>
     <message>
+        <source>the ring at the blades&apos; tips has no width</source>
+        <translation>ringen vid bladens spetsar har ingen bredd</translation>
+    </message>
+    <message>
         <source>the ring gap is over a twentieth of the ring&apos;s diameter: that is no narrow gap</source>
         <translation>ringspalten är över en tjugondel av ringens diameter: det är ingen smal spalt</translation>
     </message>
@@ -126494,6 +129358,10 @@ let gained = rho * (speeds - j * over);
         <translation>varvtalet måste vara positivt</translation>
     </message>
     <message>
+        <source>the rotation speed must not be negative</source>
+        <translation>varvtalet får inte vara negativt</translation>
+    </message>
+    <message>
         <source>the rotation turned %1 constraints off the sketch&apos;s axes: their lines held parallel or perpendicular to the first line instead</source>
         <translation>rotationen vände %1 begränsningar från skissens axlar: deras linjer hölls parallellt eller vinkelrätt mot den första linjen istället</translation>
     </message>
@@ -126520,6 +129388,30 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the rotation&apos;s axis has no direction</source>
         <translation>rotationsaxeln har ingen riktning</translation>
+    </message>
+    <message>
+        <source>the rotor and its gap do not fit into the frame: use a larger frame or a smaller rotor</source>
+        <translation>rotorn och dess spel får inte plats i ramen: använd en större ram eller en mindre rotor</translation>
+    </message>
+    <message>
+        <source>the rotor is from %1 to %2 mm along the shaft, the motor mount from %3 to %4 mm</source>
+        <translation>längs axeln ligger rotorn från %1 till %2 mm, motorfästet från %3 till %4 mm</translation>
+    </message>
+    <message>
+        <source>the rotor touches its housing</source>
+        <translation>rotorn rör vid sitt hus</translation>
+    </message>
+    <message>
+        <source>the rotor touches its housing: move it, or make the hub, the blades or the part it touches shorter</source>
+        <translation>rotorn rör vid sitt hus: flytta den, eller gör navet, bladen eller delen som den rör vid kortare</translation>
+    </message>
+    <message>
+        <source>the rotor&apos;s diameter must be greater than zero</source>
+        <translation>rotorns diameter måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the rotor&apos;s inset must be a number</source>
+        <translation>rotorns indrag måste vara ett tal</translation>
     </message>
     <message>
         <source>the roughness is a texture image: the stored value is used</source>
@@ -126726,6 +129618,10 @@ let gained = rho * (speeds - j * over);
         <translation>körningen %1 som är ansluten till den utelämnas: %2</translation>
     </message>
     <message>
+        <source>the run picked is number %1 from 0, but the ends of %2 are given</source>
+        <translation>den valda delsträckan är nummer %1 räknat från 0, men antalet delsträckor med angivna ändar är %2</translation>
+    </message>
+    <message>
         <source>the run-out leaves no single cutter</source>
         <translation>utgången lämnar ingen enskild skärare</translation>
     </message>
@@ -126744,6 +129640,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the same curve is taken more than once: remove the repeated pick</source>
         <translation>samma kurva tas mer än en gång: ta bort det upprepade valet</translation>
+    </message>
+    <message>
+        <source>the same edge is selected twice: select two straight edges of the same flat face</source>
+        <translation>samma kant är vald två gånger: välj två raka kanter på samma plana yta</translation>
     </message>
     <message>
         <source>the same face is selected twice: select two parallel flat faces</source>
@@ -126868,6 +129768,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the schema has no classes</source>
         <translation>Schemat har inga klasser</translation>
+    </message>
+    <message>
+        <source>the screw holes must lie in the hub, between its bore and its outside: change their circle or their diameter</source>
+        <translation>skruvhålen måste ligga i navet, mellan dess borrning och utsida: ändra deras cirkel eller diameter</translation>
+    </message>
+    <message>
+        <source>the screw holes&apos; diameter must be greater than zero</source>
+        <translation>skruvhålens diameter måste vara större än noll</translation>
     </message>
     <message>
         <source>the screw&apos;s hole goes into another plate than the slot&apos;s</source>
@@ -127020,6 +129928,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the second direction is parallel to the first</source>
         <translation>den andra riktningen är parallell med den första</translation>
+    </message>
+    <message>
+        <source>the second edge cannot be set to this distance: the faces around it do not let it move there</source>
+        <translation>den andra kanten kan inte ställas på det här avståndet: ytorna runt den låter den inte flyttas dit</translation>
     </message>
     <message>
         <source>the second face: %1</source>
@@ -127900,6 +130812,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the short undercut is for tapped holes: an external thread&apos;s undercut has one form</source>
         <translation>den korta underskärningen är för gängade hål: en utvändig gängas underskärning har en form</translation>
+    </message>
+    <message>
+        <source>the shroud&apos;s thickness must be greater than zero: leave it out for none</source>
+        <translation>täckringens tjocklek måste vara större än noll: utelämna den om ingen täckring ska finnas</translation>
     </message>
     <message>
         <source>the side %1 of %2 does not run along its length</source>
@@ -128892,12 +131808,40 @@ let gained = rho * (speeds - j * over);
         <translation>ryggraden %1 är en annan komponents kropp</translation>
     </message>
     <message>
+        <source>the spinner&apos;s length must be greater than zero</source>
+        <translation>navkonens längd måste vara större än noll</translation>
+    </message>
+    <message>
         <source>the spiral angle must be at least 0 and less than %1 degrees, got %2 degrees</source>
         <translation>spiralvinkeln måste vara minst 0 och mindre än %1 grader, fick %2 grader</translation>
     </message>
     <message>
         <source>the spiral bevel gear&apos;s teeth could not be cut to its blank</source>
         <translation>spiralkonväxelns tänder kunde inte skäras till sin blank</translation>
+    </message>
+    <message>
+        <source>the spiral closes on itself: it must grow by more than the wall&apos;s thickness in one turn</source>
+        <translation>spiralen sluter sig mot sig själv: den måste växa med mer än väggens tjocklek på ett varv</translation>
+    </message>
+    <message>
+        <source>the spiral does not fit around the wheel</source>
+        <translation>spiralen får inte plats runt hjulet</translation>
+    </message>
+    <message>
+        <source>the spiral housing falls apart: use a thicker wall or a longer outlet</source>
+        <translation>spiralhuset faller isär: använd en tjockare vägg eller ett längre utlopp</translation>
+    </message>
+    <message>
+        <source>the spiral&apos;s end was not found</source>
+        <translation>spiralens slut hittades inte</translation>
+    </message>
+    <message>
+        <source>the spiral&apos;s growth must be greater than zero</source>
+        <translation>spiralens tillväxt måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the spiral&apos;s tongue was not found</source>
+        <translation>spiralens tunga hittades inte</translation>
     </message>
     <message>
         <source>the spline (%1 mm) is thicker than the end face (%2 mm)</source>
@@ -128990,6 +131934,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the split would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
         <translation>splittringen skulle överbegränsa skissen: den tar inte bort någon frihet, de andra fixar redan allt det begränsar</translation>
+    </message>
+    <message>
+        <source>the splitter blades begin between the wheel&apos;s inlet and 95 % of the way out</source>
+        <translation>mellanbladen börjar mellan hjulets inlopp och 95 % av vägen ut</translation>
     </message>
     <message>
         <source>the splitting body was not found</source>
@@ -129190,6 +132138,26 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the statistical outliers&apos; spread must be greater than zero, got %1</source>
         <translation>den statistiska outliers spridningen måste vara större än noll, fick %1</translation>
+    </message>
+    <message>
+        <source>the stator could not be joined with the duct: change its angles or its number of blades</source>
+        <translation>statorn kunde inte förenas med kanalen: ändra dess vinklar eller antal blad</translation>
+    </message>
+    <message>
+        <source>the stator&apos;s angle to the shaft must be above -18 and below 90 degrees</source>
+        <translation>statorns vinkel mot axeln måste vara över -18 och under 90 grader</translation>
+    </message>
+    <message>
+        <source>the stator&apos;s blades cannot be made: change their number, chord, thickness or angles, or the motor housing</source>
+        <translation>statorns blad kan inte skapas: ändra deras antal, korda, tjocklek eller vinklar, eller motorhuset</translation>
+    </message>
+    <message>
+        <source>the stator&apos;s chord must be greater than zero</source>
+        <translation>statorns korda måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the stator&apos;s thickness must be greater than zero</source>
+        <translation>statorns tjocklek måste vara större än noll</translation>
     </message>
     <message>
         <source>the step is gone from the explode view %1: the view shows the design assembled</source>
@@ -129436,6 +132404,26 @@ let gained = rho * (speeds - j * over);
         <translation>den strukturella analysmodellen importeras inte</translation>
     </message>
     <message>
+        <source>the struts are too wide for the motor mount or lean too far: use a larger mount or narrower struts</source>
+        <translation>stagen är för breda för motorfästet eller lutar för mycket: använd ett större fäste eller smalare stag</translation>
+    </message>
+    <message>
+        <source>the struts could not be joined with the frame: change their count, width or lean</source>
+        <translation>stagen kunde inte förenas med ramen: ändra deras antal, bredd eller lutning</translation>
+    </message>
+    <message>
+        <source>the struts do not hold the motor mount: change their width or lean</source>
+        <translation>stagen håller inte motorfästet: ändra deras bredd eller lutning</translation>
+    </message>
+    <message>
+        <source>the struts lean by %1 degrees at most, either way</source>
+        <translation>stagen lutar högst %1 grader åt vardera hållet</translation>
+    </message>
+    <message>
+        <source>the struts&apos; width must be greater than zero</source>
+        <translation>stagens bredd måste vara större än noll</translation>
+    </message>
+    <message>
         <source>the study</source>
         <translation>studien</translation>
     </message>
@@ -129450,6 +132438,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the study has no body to cool</source>
         <translation>studien har ingen kropp att kyla</translation>
+    </message>
+    <message>
+        <source>the study has no body with a surface</source>
+        <translation>studien har ingen kropp med en yta</translation>
     </message>
     <message>
         <source>the study has no fixed temperature, convection or radiation</source>
@@ -129854,6 +132846,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the table&apos;s walk ends at %1 of %2 bytes, not 4 before the end</source>
         <translation>tabellens promenad slutar vid %1 av %2 byte, inte 4 före slutet</translation>
+    </message>
+    <message>
+        <source>the tail cone&apos;s length must be greater than zero: leave it out for a flat end</source>
+        <translation>den bakre konens längd måste vara större än noll: utelämna den för en plan ände</translation>
     </message>
     <message>
         <source>the tangent</source>
@@ -130368,6 +133364,10 @@ let gained = rho * (speeds - j * over);
         <translation>tjockleken hos en vingprofil i 6-serien eller 6A-serien måste vara från 1 % till 30 % av kordan: skriv 12 % eller 0.12 för tolv procent</translation>
     </message>
     <message>
+        <source>the thickness of a curved plate must be greater than zero and at most 40 % of its chord</source>
+        <translation>tjockleken hos en böjd platta måste vara större än noll och högst 40 % av dess korda</translation>
+    </message>
+    <message>
         <source>the thickness of an airfoil must be from 0.1 % to less than 100 % of the chord: write 12 % or 0.12 for twelve percent</source>
         <translation>tjockleken hos en vingprofil måste vara från 0.1 % till mindre än 100 % av kordan: skriv 12 % eller 0.12 för tolv procent</translation>
     </message>
@@ -130672,8 +133672,36 @@ let gained = rho * (speeds - j * over);
         <translation>tiderna på tidprover är av typ %1, inte en lista över dubblar</translation>
     </message>
     <message>
+        <source>the tip gap must be greater than zero</source>
+        <translation>spetsspelet måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the tip height leaves nothing of the gusset&apos;s long edge</source>
+        <translation>spetshöjden lämnar inget kvar av knutplåtens långa kant</translation>
+    </message>
+    <message>
+        <source>the tip height must be greater than zero</source>
+        <translation>spetshöjden måste vara större än noll</translation>
+    </message>
+    <message>
         <source>the tip leaves no blade outside the hub: make it shorter</source>
         <translation>spetsen lämnar inget blad utanför navet: gör den kortare</translation>
+    </message>
+    <message>
+        <source>the tip ring could not be joined with the blades: change its width or thickness</source>
+        <translation>spetsringen kunde inte förenas med bladen: ändra dess bredd eller tjocklek</translation>
+    </message>
+    <message>
+        <source>the tip ring is too narrow for the blades: make it wider, or the blades flatter or narrower at the tip</source>
+        <translation>spetsringen är för smal för bladen: gör den bredare, eller bladen flackare eller smalare vid spetsen</translation>
+    </message>
+    <message>
+        <source>the tip ring&apos;s thickness must be greater than zero</source>
+        <translation>spetsringens tjocklek måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the tip ring&apos;s width must be greater than zero</source>
+        <translation>spetsringens bredd måste vara större än noll</translation>
     </message>
     <message>
         <source>the tip&apos;s chord reference must lie on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
@@ -130686,6 +133714,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the tip&apos;s rake angle must be at most 75 degrees either way</source>
         <translation>spetsens svepvinkel får vara högst 75 grader åt vardera hållet</translation>
+    </message>
+    <message>
+        <source>the tips reach %1 mm in front of the middle</source>
+        <translation>spetsarna når %1 mm framför mitten</translation>
     </message>
     <message>
         <source>the title block&apos;s SVG images name fonts this computer does not have (%1): the %2 file draws their text in %3</source>
@@ -131072,6 +134104,10 @@ let gained = rho * (speeds - j * over);
         <translation>de två riktningarna är parallella</translation>
     </message>
     <message>
+        <source>the two edges do not belong to one flat face: select two straight edges of the same flat face</source>
+        <translation>de två kanterna hör inte till en och samma plana yta: välj två raka kanter på samma plana yta</translation>
+    </message>
+    <message>
         <source>the two edges no longer cross where it was picked</source>
         <translation>de två kanterna korsar inte längre varandra där den valdes</translation>
     </message>
@@ -131276,6 +134312,14 @@ let gained = rho * (speeds - j * over);
         <translation>undersnittets bredd måste vara större än noll, fick %1</translation>
     </message>
     <message>
+        <source>the uneven spacing must be from 0 to less than half the angle between two blades</source>
+        <translation>den ojämna delningen måste vara från 0 till mindre än halva vinkeln mellan två blad</translation>
+    </message>
+    <message>
+        <source>the uneven spacing puts blades onto each other: use less of it</source>
+        <translation>den ojämna delningen lägger blad på varandra: använd mindre av den</translation>
+    </message>
+    <message>
         <source>the unfold equation</source>
         <translation>Utvecklingsekvationen</translation>
     </message>
@@ -131388,6 +134432,10 @@ let gained = rho * (speeds - j * over);
         <translation>värdena måste vara ändliga</translation>
     </message>
     <message>
+        <source>the values of %1 cannot be used: %2</source>
+        <translation>värdena för %1 kan inte användas: %2</translation>
+    </message>
+    <message>
         <source>the values of %1 cannot be used: the design has no parameter %2 any more</source>
         <translation>värdena för %1 kan inte användas: konstruktionen har inte längre någon parameter %2</translation>
     </message>
@@ -131398,6 +134446,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the values saved are the design&apos;s own</source>
         <translation>de sparade värdena är konstruktionens egna</translation>
+    </message>
+    <message>
+        <source>the vanes in the duct have no size</source>
+        <translation>ledskenorna i kanalen har ingen storlek</translation>
     </message>
     <message>
         <source>the vector must be finite and not zero</source>
@@ -131880,6 +134932,10 @@ let gained = rho * (speeds - j * over);
         <translation>väggtjockleken och frigången är ett hus: drivningen har inget hus</translation>
     </message>
     <message>
+        <source>the wall thickness could not be measured on the body&apos;s faces everywhere</source>
+        <translation>väggtjockleken kunde inte mätas överallt på kroppens ytor</translation>
+    </message>
+    <message>
         <source>the wall thickness must be greater than zero, got %1</source>
         <translation>väggtjockleken måste vara större än noll, fick %1</translation>
     </message>
@@ -132028,12 +135084,64 @@ let gained = rho * (speeds - j * over);
         <translation>svetsarnas storlek måste vara större än noll</translation>
     </message>
     <message>
+        <source>the wheel has %1 blades; the calculation holds for %2 to %3</source>
+        <translation>hjulet har %1 blad; beräkningen gäller för %2 till %3</translation>
+    </message>
+    <message>
+        <source>the wheel reaches %1 mm to the front, the lid begins at %2 mm</source>
+        <translation>hjulet når %1 mm framåt, locket börjar vid %2 mm</translation>
+    </message>
+    <message>
+        <source>the wheel touches its housing</source>
+        <translation>hjulet rör vid sitt hus</translation>
+    </message>
+    <message>
+        <source>the wheel touches its housing: make the gaps or the outlet&apos;s width larger, or the wheel narrower</source>
+        <translation>hjulet rör vid sitt hus: gör avstånden eller utloppets bredd större, eller hjulet smalare</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s blades could not be cut to the wheel: change their angles</source>
+        <translation>hjulets blad kunde inte skäras efter hjulet: ändra deras vinklar</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s blades could not be joined with its plates: change their number, angles or thickness</source>
+        <translation>hjulets blad kunde inte förenas med dess plattor: ändra deras antal, vinklar eller tjocklek</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s blades have no size</source>
+        <translation>hjulets blad har ingen storlek</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s blades lie flat along the circumference</source>
+        <translation>hjulets blad ligger platt längs omkretsen</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s blades run into each other: use fewer or thinner blades, or angles nearer to 90 degrees</source>
+        <translation>hjulets blad går in i varandra: använd färre eller tunnare blad, eller vinklar närmare 90 grader</translation>
+    </message>
+    <message>
         <source>the wheel&apos;s bore must be greater than zero</source>
         <translation>hjulets borrhål måste vara större än noll</translation>
     </message>
     <message>
+        <source>the wheel&apos;s diameter must be greater than zero</source>
+        <translation>hjulets diameter måste vara större än noll</translation>
+    </message>
+    <message>
         <source>the wheel&apos;s face width must be less than the worm&apos;s outside diameter</source>
         <translation>hjulets ansiktsbredd måste vara mindre än snäckans ytterdiameter</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s inlet diameter must be greater than zero</source>
+        <translation>hjulets inloppsdiameter måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s inlet leaves no room for the blades: use a smaller inlet or a larger diameter</source>
+        <translation>hjulets inlopp lämnar ingen plats för bladen: använd ett mindre inlopp eller en större diameter</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s inlet width must be greater than zero</source>
+        <translation>hjulets inloppsbredd måste vara större än noll</translation>
     </message>
     <message>
         <source>the wheel&apos;s lead angle must be the worm&apos;s (%1 degrees), got %2 degrees</source>
@@ -132042,6 +135150,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the wheel&apos;s number of teeth must be whole and at least %1, got %2</source>
         <translation>hjulets antal tänder måste vara hela och minst %1, fick %2</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s outer edge moves at %1 times the speed of sound; the method holds up to %2: lower the rotation speed</source>
+        <translation>hjulets ytterkant rör sig med %1 gånger ljudets hastighet; metoden gäller upp till %2: sänk varvtalet</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s outlet width must be greater than zero</source>
+        <translation>hjulets utloppsbredd måste vara större än noll</translation>
     </message>
     <message>
         <source>the wheel&apos;s teeth must be a whole number of at least 5</source>
@@ -132076,6 +135192,10 @@ let gained = rho * (speeds - j * over);
         <translation>bredden måste vara större än noll</translation>
     </message>
     <message>
+        <source>the width of the opening for the wires must be greater than zero</source>
+        <translation>bredden på öppningen för kablarna måste vara större än noll</translation>
+    </message>
+    <message>
         <source>the width runs past an end of the edge: from %1 to %2 mm along an edge %3 mm long</source>
         <translation>bredden går förbi en kant: från %1 till %2 mm längs en kant som är %3 mm lång</translation>
     </message>
@@ -132094,6 +135214,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the wind speed must be from 0 to %1 m/s</source>
         <translation>vindhastigheten måste vara från 0 till %1 m/s</translation>
+    </message>
+    <message>
+        <source>the wind turbine has no body</source>
+        <translation>vindturbinen har ingen kropp</translation>
+    </message>
+    <message>
+        <source>the wind turbine has no size</source>
+        <translation>vindturbinen har ingen storlek</translation>
     </message>
     <message>
         <source>the wind&apos;s speed must be positive</source>
@@ -132134,6 +135262,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>The bodies stand still and stiff in a steady flow: nothing turns, bends or flutters.</source>
         <translation>Kropparna står stilla och styva i en jämn strömning: inget vrids, böjs eller fladdrar.</translation>
+    </message>
+    <message>
+        <source>The bodies stick out of the round bar: it needs a Top Offset of at least %1 mm.</source>
+        <translation>Kropparna sticker ut ur rundstången: den behöver ”Toppförskjutning” på minst %1 mm.</translation>
+    </message>
+    <message>
+        <source>The bodies stick out of the round bar: it needs a Top Offset of at most %1 mm.</source>
+        <translation>Kropparna sticker ut ur rundstången: den behöver ”Toppförskjutning” på högst %1 mm.</translation>
     </message>
     <message>
         <source>The bodies&apos;</source>
@@ -132202,6 +135338,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>Topology Optimization: the stiffest shape for a target volume, checked by a static analysis</source>
         <translation>Topologioptimering: den styvaste formen för en målvolym, kontrollerad med en statisk analys</translation>
+    </message>
+    <message>
+        <source>Torque there</source>
+        <translation>Vridmoment där</translation>
     </message>
     <message>
         <source>Yields at</source>
@@ -132520,6 +135660,10 @@ let gained = rho * (speeds - j * over);
         <translation>filen anger %1, geometrin mäter %2</translation>
     </message>
     <message>
+        <source>the file gives no size for the %1 image: %2 x %3 mm is used</source>
+        <translation>filen anger ingen storlek för bilden (%1): %2 x %3 mm används</translation>
+    </message>
+    <message>
         <source>the file keeps the panel at a picked point in place instead</source>
         <translation>filen håller i stället panelen vid en vald punkt på plats</translation>
     </message>
@@ -132558,6 +135702,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the flow is too slow and sticky for the external flow study (Reynolds number %1, at least %2)</source>
         <translation>strömningen är för långsam och trögflytande för studien av yttre strömning (Reynolds tal %1, minst %2)</translation>
+    </message>
+    <message>
+        <source>the flow must be above 0</source>
+        <translation>flödet måste vara över 0</translation>
     </message>
     <message>
         <source>the flow needs %1 MiB of memory and %2 MiB may be used: choose less detail</source>
@@ -132614,6 +135762,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the hole for its press-in hardware comes in without the hardware&apos;s name</source>
         <translation>hålet för dess inpressade beslag kommer in utan beslagets namn</translation>
+    </message>
+    <message>
+        <source>the hole for the motor is larger than the wheel</source>
+        <translation>hålet för motorn är större än hjulet</translation>
+    </message>
+    <message>
+        <source>the hole for the motor must be greater than zero: leave it out for none</source>
+        <translation>hålet för motorn måste vara större än noll: utelämna det om inget hål ska finnas</translation>
     </message>
     <message>
         <source>the hole has no wall to thread</source>
@@ -132720,6 +135876,10 @@ let gained = rho * (speeds - j * over);
         <translation>antalet spryglar måste vara två eller fler: de i de två ändarna ingår</translation>
     </message>
     <message>
+        <source>the number of screw holes in the hub</source>
+        <translation>antalet skruvhål i navet</translation>
+    </message>
+    <message>
         <source>the offsets from the ends leave no room for the ribs</source>
         <translation>förskjutningarna från ändarna lämnar ingen plats för spryglarna</translation>
     </message>
@@ -132794,6 +135954,22 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the part of the chord that %1 has must end behind its start</source>
         <translation>den del av kordan som %1 har måste sluta bakom sin början</translation>
+    </message>
+    <message>
+        <source>the part of the curve that the blend&apos;s first end is on can no longer be found: pick the end again</source>
+        <translation>den del av kurvan som övergångens första ände ligger på går inte längre att hitta: välj änden igen</translation>
+    </message>
+    <message>
+        <source>the part of the curve that the blend&apos;s second end is on can no longer be found: pick the end again</source>
+        <translation>den del av kurvan som övergångens andra ände ligger på går inte längre att hitta: välj änden igen</translation>
+    </message>
+    <message>
+        <source>the part of the curve that the curve&apos;s end meets can no longer be found: pick it again</source>
+        <translation>den del av kurvan som kurvans slut möter går inte längre att hitta: välj den igen</translation>
+    </message>
+    <message>
+        <source>the part of the curve that the curve&apos;s start meets can no longer be found: pick it again</source>
+        <translation>den del av kurvan som kurvans början möter går inte längre att hitta: välj den igen</translation>
     </message>
     <message>
         <source>the part&apos;s mitered end has no length to follow</source>
@@ -132902,6 +136078,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the spacing of %1 must be greater than zero</source>
         <translation>avståndet för %1 måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the span of %1 turns back on itself, so its strips cannot be laid on the bodies</source>
+        <translation>spännvidden för %1 viker tillbaka över sig själv, så dess remsor kan inte läggas på kropparna</translation>
     </message>
     <message>
         <source>the span of the panel “%1” is zero or too short to model</source>
@@ -133548,6 +136728,10 @@ let gained = rho * (speeds - j * over);
         <translation>det finns två kameravinklar %1</translation>
     </message>
     <message>
+        <source>there is a folder of this name already</source>
+        <translation>det finns redan en mapp med det namnet</translation>
+    </message>
+    <message>
         <source>there is more after its top list</source>
         <translation>det finns mer efter sin topplista</translation>
     </message>
@@ -133586,6 +136770,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>there is no LICENSE file with the license&apos;s text or a note of it</source>
         <translation>det finns ingen LICENSE-fil med licenstexten eller en anteckning om den</translation>
+    </message>
+    <message>
+        <source>there is no Named Place %1</source>
+        <translation>det finns ingen namngiven plats %1</translation>
     </message>
     <message>
         <source>there is no analysis %1</source>
@@ -133800,6 +136988,10 @@ let gained = rho * (speeds - j * over);
         <translation>Det finns ingen egen objektstyp %1</translation>
     </message>
     <message>
+        <source>there is no page %1</source>
+        <translation>det finns ingen sida %1</translation>
+    </message>
+    <message>
         <source>there is no parameter %1</source>
         <translation>det finns ingen parameter %1</translation>
     </message>
@@ -133966,6 +137158,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>there is no view of that name</source>
         <translation>det finns ingen vy med det namnet</translation>
+    </message>
+    <message>
+        <source>there is no wind: the wind speed is not set</source>
+        <translation>det finns ingen vind: vindhastigheten är inte angiven</translation>
+    </message>
+    <message>
+        <source>there is no wind: the wind speed must be above 0</source>
+        <translation>det finns ingen vind: vindhastigheten måste vara över 0</translation>
     </message>
     <message>
         <source>there is no wood under the kerf %1 mm from the end</source>
@@ -134204,6 +137404,10 @@ let gained = rho * (speeds - j * over);
         <translation>Visa denna design</translation>
     </message>
     <message>
+        <source>this design has no such milestone any more</source>
+        <translation>den här konstruktionen har inte längre någon sådan milstolpe</translation>
+    </message>
+    <message>
         <source>this design is edited in place in %1 already; finish there first</source>
         <translation>denna design är redigerat på plats i %1 redan; avsluta där först</translation>
     </message>
@@ -134378,6 +137582,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>this kind of annotation takes 1 pick</source>
         <translation>denna typ av anteckning tar 1 val</translation>
+    </message>
+    <message>
+        <source>this kind of fan has no option %1</source>
+        <translation>den här typen av fläkt har inget alternativ %1</translation>
     </message>
     <message>
         <source>this kind of geometric tolerance refers to a datum</source>
@@ -135468,6 +138676,14 @@ let gained = rho * (speeds - j * over);
         <translation>undo depth %1 är förbi det sista steget (%2)</translation>
     </message>
     <message>
+        <source>uneven spacing</source>
+        <translation>ojämn delning</translation>
+    </message>
+    <message>
+        <source>uneven spacing needs %1 blades or more: fewer cannot be balanced</source>
+        <translation>ojämn delning kräver %1 blad eller fler: färre kan inte balanseras</translation>
+    </message>
+    <message>
         <source>unexpected character “%1”</source>
         <translation>oväntat tecken ”%1”</translation>
     </message>
@@ -135570,6 +138786,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>unknown B-rep format “%1” (expected &quot;occt&quot;)</source>
         <translation>okänd B-rep format “%1” (förväntad &quot;okt&quot;)</translation>
+    </message>
+    <message>
+        <source>unknown DWG version “%1” (expected r2000, r2004, r2007, r2010, r2013 or r2018)</source>
+        <translation>okänd DWG-version ”%1” (r2000, r2004, r2007, r2010, r2013 eller r2018 förväntas)</translation>
     </message>
     <message>
         <source>unknown DXF version “%1” (expected r2000 or r12)</source>
@@ -135780,6 +139000,10 @@ let gained = rho * (speeds - j * over);
         <translation>okänd storhet ”%1” (displacement, displacement_x, displacement_y, displacement_z, von_mises, max_principal, mid_principal, min_principal, tresca, stress_xx, stress_yy, stress_zz, stress_xy, stress_yz, stress_zx, strain_xx, strain_yy, strain_zz, strain_xy, strain_yz, strain_zx, equivalent_strain, stretch, safety_factor, material_safety, layer_safety, print_safety, infill_density, infill_zones, plastic_strain, permanent_displacement, temperature, heat_flux, heat_flux_x, heat_flux_y, heat_flux_z, time_to_reach, contact_pressure, contact_gap, contact_sliding, contact_status, axial_force, shear_force_1, shear_force_2, torque, bending_moment_1 eller bending_moment_2)</translation>
     </message>
     <message>
+        <source>unknown quantity “%1” (power_per_length or angle_of_attack)</source>
+        <translation>okänd storhet ”%1” (power_per_length eller angle_of_attack)</translation>
+    </message>
+    <message>
         <source>unknown quantity “%1” (stall_margin, section_lift or lift_per_span)</source>
         <translation>okänd storhet ”%1” (stall_margin, section_lift eller lift_per_span)</translation>
     </message>
@@ -135932,6 +139156,14 @@ let gained = rho * (speeds - j * over);
         <translation>zip-funktion som inte stöds: %1</translation>
     </message>
     <message>
+        <source>unsupported: tapers, end scales and guide rails round a whole closed path</source>
+        <translation>stöds inte: koniciteter, slutskalor och styrskenor runt en hel sluten bana</translation>
+    </message>
+    <message>
+        <source>unsupported: twists, tapers, end scales and guide rails round a whole closed path</source>
+        <translation>stöds inte: vridningar, koniciteter, slutskalor och styrskenor runt en hel sluten bana</translation>
+    </message>
+    <message>
         <source>untrim takes the holes away, the outer boundary out, or both</source>
         <translation>untrim tar bort hålen, den yttre gränsen ut, eller båda</translation>
     </message>
@@ -135942,6 +139174,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>up to %1 shapes is not translated</source>
         <translation>upp till %1 former är inte översatt</translation>
+    </message>
+    <message>
+        <source>up to about </source>
+        <translation>upp till ungefär </translation>
     </message>
     <message>
         <source>up to date</source>
@@ -136376,6 +139612,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>väggar i arket som möts utan en böjning mellan dem rivs isär av Hörnspalten på ett ställe, varje vägg skärs där och böjningarna bredvid slutar där rivningen tillåter</translation>
     </message>
     <message>
+        <source>walls on the exact faces</source>
+        <translation>väggar på de exakta ytorna</translation>
+    </message>
+    <message>
         <source>walls, floors and planes of symmetry must stand square to each other</source>
         <translation>väggar, golv och symmetriplan måste stå vinkelrätt mot varandra</translation>
     </message>
@@ -136498,6 +139738,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>what it scales about does not read: %1</source>
         <translation>det som den skalas kring kan inte läsas: %1</translation>
+    </message>
+    <message>
+        <source>what it shows is not in the Notebook</source>
+        <translation>det som den visar finns inte i anteckningsboken</translation>
     </message>
     <message>
         <source>what it was picked from is not in the design at the timeline marker: pick it again</source>
@@ -136864,6 +140108,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>your organization keeps reports private</source>
         <translation>organisationen håller rapporterna privata</translation>
+    </message>
+    <message>
+        <source>your storage has no room for its 3D view</source>
+        <translation>ditt lagringsutrymme har inte plats för dess 3D-vy</translation>
     </message>
     <message>
         <source>zebra analysis</source>
@@ -138340,6 +141588,1195 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>
             <numerusform>den här typen av annotering kräver %n val</numerusform>
             <numerusform>den här typen av annotering kräver %n val</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 has no results along a path</source>
+        <translation>%1 har inga resultat längs en bana</translation>
+    </message>
+    <message>
+        <source>Contact Only</source>
+        <translation>Endast kontakt</translation>
+    </message>
+    <message>
+        <source>%1: %2 links %3 in turn, so neither is updated from the other; it keeps the bodies saved with the project</source>
+        <translation>%1: %2 länkar i sin tur %3, så ingen av dem uppdateras från den andra; kropparna som sparats med projektet behålls</translation>
+    </message>
+    <message>
+        <source>%1: a design linked in %2 could not be read, so it keeps the bodies saved with the project</source>
+        <translation>%1: en design som är länkad i %2 kunde inte läsas, så kropparna som sparats med projektet behålls</translation>
+    </message>
+    <message>
+        <source>cuts of several bodies at once</source>
+        <translation>skärningar av flera kroppar på en gång</translation>
+    </message>
+    <message>
+        <source>in %1, the linked designs could not be updated (%2); it is taken as it was saved</source>
+        <translation>i %1 kunde de länkade designerna inte uppdateras (%2); filen används som den sparades</translation>
+    </message>
+    <message>
+        <source>modified from %1</source>
+        <translation>ändrad från %1</translation>
+    </message>
+    <message>
+        <source>%1 is %2 mm long; the pipe&apos;s mitered corners need at least %3 mm there; make Section Size smaller than %4 mm</source>
+        <translation>%1 är %2 mm långt; rörets geringshörn behöver minst %3 mm där; gör Storlek på sektion mindre än %4 mm</translation>
+    </message>
+    <message>
+        <source>; make Section Size smaller</source>
+        <translation>; gör Storlek på sektion mindre</translation>
+    </message>
+    <message>
+        <source>the path bends with radius %1 mm at %2; the pipe needs at least %3 mm; make Section Size smaller than %4 mm</source>
+        <translation>banan böjer med radie %1 mm vid %2; röret behöver minst %3 mm; gör Storlek på sektion mindre än %4 mm</translation>
+    </message>
+    <message>
+        <source>measuring ahead</source>
+        <translation>mätning i förväg</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n images are left out.</source>
+        <translation>
+            <numerusform>%n bild utelämnas.</numerusform>
+            <numerusform>%n bilder utelämnas.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>vertices before a merge</source>
+        <translation>hörn före en sammanfogning</translation>
+    </message>
+    <message>
+        <source>%1 images are left out.</source>
+        <translation>%1 bilder utelämnas.</translation>
+    </message>
+    <message>
+        <source>%1 of the trace&apos;s lines are too short for the fades: %2.</source>
+        <translation>%1 av linjefräsningens linjer är för korta för toningarna: %2.</translation>
+    </message>
+    <message>
+        <source>%1 of the trace&apos;s lines lie at its Top or over it and are not cut.</source>
+        <translation>%1 av linjefräsningens linjer ligger vid dess topp eller över den och skärs inte.</translation>
+    </message>
+    <message>
+        <source>%1 shadings and patterns are left out.</source>
+        <translation>%1 toningar och mönster utelämnas.</translation>
+    </message>
+    <message>
+        <source>%1 texts are left out: cut by a clip, or in a font MitCad cannot read.</source>
+        <translation>%1 texter utelämnas: de skärs av ett urklipp eller har ett teckensnitt som MitCad inte kan läsa.</translation>
+    </message>
+    <message>
+        <source>%1 texts stay as outlines: cut by a clip, or the letters are not named in the file.</source>
+        <translation>%1 texter förblir konturer: de skärs av ett urklipp, eller så anges inte bokstäverna i filen.</translation>
+    </message>
+    <message>
+        <source>%1: the tapping waits at the bottom, and the post&apos;s first tapping line has no {dwell}: add it (P{dwell}), or set the operation&apos;s dwell to 0.</source>
+        <translation>%1: gängningen väntar i botten, och postprocessorns första gängningsrad saknar {dwell}: lägg till det (P{dwell}) eller sätt operationens uppehåll till 0.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n closed lines of the trace have no ends to fade: they are cut at their full depth.</source>
+        <translation>
+            <numerusform>%n sluten linje i linjefräsningen har inga ändar att tona: den skärs på fullt djup.</numerusform>
+            <numerusform>%n slutna linjer i linjefräsningen har inga ändar att tona: de skärs på fullt djup.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n of the trace&apos;s lines are too short for the fades: %1.</source>
+        <translation>
+            <numerusform>%n av linjefräsningens linjer är för kort för toningarna: %1.</numerusform>
+            <numerusform>%n av linjefräsningens linjer är för korta för toningarna: %1.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n of the trace&apos;s lines lie at its Top or over it and are not cut.</source>
+        <translation>
+            <numerusform>%n av linjefräsningens linjer ligger vid dess topp eller över den och skärs inte.</numerusform>
+            <numerusform>%n av linjefräsningens linjer ligger vid dess topp eller över den och skärs inte.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n shadings and patterns are left out.</source>
+        <translation>
+            <numerusform>%n toning eller mönster utelämnas.</numerusform>
+            <numerusform>%n toningar och mönster utelämnas.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n texts are left out: cut by a clip, or in a font MitCad cannot read.</source>
+        <translation>
+            <numerusform>%n text utelämnas: den skärs av ett urklipp eller har ett teckensnitt som MitCad inte kan läsa.</numerusform>
+            <numerusform>%n texter utelämnas: de skärs av ett urklipp eller har ett teckensnitt som MitCad inte kan läsa.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n texts stay as outlines: cut by a clip, or the letters are not named in the file.</source>
+        <translation>
+            <numerusform>%n text förblir konturer: den skärs av ett urklipp, eller så anges inte bokstäverna i filen.</numerusform>
+            <numerusform>%n texter förblir konturer: de skärs av ett urklipp, eller så anges inte bokstäverna i filen.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 image is left out.</source>
+        <translation>1 bild utelämnas.</translation>
+    </message>
+    <message>
+        <source>1 of the trace&apos;s lines is too short for the fades: %1.</source>
+        <translation>1 av linjefräsningens linjer är för kort för toningarna: %1.</translation>
+    </message>
+    <message>
+        <source>1 of the trace&apos;s lines lies at its Top or over it and is not cut.</source>
+        <translation>1 av linjefräsningens linjer ligger vid dess topp eller över den och skärs inte.</translation>
+    </message>
+    <message>
+        <source>1 shading or pattern is left out.</source>
+        <translation>1 toning eller mönster utelämnas.</translation>
+    </message>
+    <message>
+        <source>1 text is left out: cut by a clip, or in a font MitCad cannot read.</source>
+        <translation>1 text utelämnas: den skärs av ett urklipp eller har ett teckensnitt som MitCad inte kan läsa.</translation>
+    </message>
+    <message>
+        <source>1 text stays as outlines: cut by a clip, or the letters are not named in the file.</source>
+        <translation>1 text förblir konturer: den skärs av ett urklipp, eller så anges inte bokstäverna i filen.</translation>
+    </message>
+    <message>
+        <source>A line of the post&apos;s %1 joins {dwell} to another value or code: write it as a word of its own (P{dwell}), which is left out where the tapping does not wait.</source>
+        <translation>En rad i postprocessorns %1 slår ihop {dwell} med ett annat värde eller en annan kod: skriv det som ett eget ord (P{dwell}), som utelämnas när gängningen inte väntar.</translation>
+    </message>
+    <message>
+        <source>Connection “%1”: “%2” is not in the project. Upload it.</source>
+        <translation>Anslutning ”%1”: ”%2” finns inte i projektet. Ladda upp den.</translation>
+    </message>
+    <message>
+        <source>One edge of the blades is round and the other cut off square. The round one is taken as the front one: check which way the fan turns.</source>
+        <translation>Bladens ena kant är rund och den andra tvärt avskuren. Den runda räknas som den främre: kontrollera åt vilket håll fläkten roterar.</translation>
+    </message>
+    <message>
+        <source>One edge of the blades is round and the other cut off square. The round one is taken as the front one: check which way the propeller turns.</source>
+        <translation>Bladens ena kant är rund och den andra tvärt avskuren. Den runda räknas som den främre: kontrollera åt vilket håll propellern roterar.</translation>
+    </message>
+    <message>
+        <source>One edge of the blades is round and the other cut off square. The round one is taken as the front one: check which way the wind turbine turns.</source>
+        <translation>Bladens ena kant är rund och den andra tvärt avskuren. Den runda räknas som den främre: kontrollera åt vilket håll vindturbinen roterar.</translation>
+    </message>
+    <message>
+        <source>The bodies&apos; surfaces are under the stock&apos;s top: the tool goes down to each stroke through what stands over it at the Plunge Feedrate. Clear that first, or tick Skip Strokes in Air to go by what earlier operations left.</source>
+        <translation>Kropparnas ytor ligger under ämnets ovansida: verktyget går ned till varje drag genom det som står över det, med dykmatningen. Fräs bort det först, eller markera ”Hoppa över drag i luften” för att utgå från det som tidigare operationer lämnade.</translation>
+    </message>
+    <message>
+        <source>a spiral does not rise along its axis: give its setbacks as an angle, an arc length or a ratio</source>
+        <translation>en spiral stiger inte längs sin axel: ange dess tillbakadragningar som en vinkel, en båglängd eller ett förhållande</translation>
+    </message>
+    <message>
+        <source>curves of several sources are one path for a Sweep&apos;s Path only: join them with Composite Curve, then pick that one curve</source>
+        <translation>kurvor från flera källor är en enda bana endast för banan i ett Svep: förena dem med ”Sammansatt kurva” och välj sedan den kurvan</translation>
+    </message>
+    <message>
+        <source>the curves do not make one chain with those that Chain Selection adds to them: turn it off to take the picked curves alone</source>
+        <translation>kurvorna bildar inte en enda kedja med dem som ”Val av kedja” lägger till: stäng av det för att bara ta de valda kurvorna</translation>
+    </message>
+    <message>
+        <source>the end setback must be zero or more, got %1</source>
+        <translation>tillbakadragningen i slutet måste vara noll eller mer, fick %1</translation>
+    </message>
+    <message>
+        <source>the page has several links %1: say with line and column which one a target is for</source>
+        <translation>sidan har flera länkar %1: ange med rad och kolumn vilken av dem ett mål är för</translation>
+    </message>
+    <message>
+        <source>the setbacks take away the whole winding: make them smaller, so that a part of it stays between them</source>
+        <translation>tillbakadragningarna tar bort hela lindningen: gör dem mindre så att en del av den blir kvar mellan dem</translation>
+    </message>
+    <message>
+        <source>the start setback must be zero or more, got %1</source>
+        <translation>tillbakadragningen i början måste vara noll eller mer, fick %1</translation>
+    </message>
+    <message>
+        <source>{&quot;joined&quot;: [...]} is taken as a sweep&apos;s `path` only</source>
+        <translation>{&quot;joined&quot;: [...]} tas endast emot som `path` för ett svep</translation>
+    </message>
+    <message>
+        <source>%1 has no triangles to import</source>
+        <translation>%1 har inga trianglar att importera</translation>
+    </message>
+    <message>
+        <source>%1 is no mesh file (.stl, .obj or .3mf)</source>
+        <translation>%1 är ingen nätfil (.stl, .obj eller .3mf)</translation>
+    </message>
+    <message>
+        <source>The weld removed %1 of the mesh&apos;s %2 triangles, which changed its shape. The mesh is %3 mm across: check the unit it was inserted with, or reduce Weld Tolerance</source>
+        <translation>Sammansvetsningen tog bort %1 av nätets %2 trianglar, vilket ändrade dess form. Nätet är %3 mm tvärs över: kontrollera enheten det infogades med, eller minska Svetstolerans</translation>
+    </message>
+    <message>
+        <source>The weld removed 1 of the mesh&apos;s %1 triangles, which changed its shape. The mesh is %2 mm across: check the unit it was inserted with, or reduce Weld Tolerance</source>
+        <translation>Sammansvetsningen tog bort 1 av nätets %1 trianglar, vilket ändrade dess form. Nätet är %2 mm tvärs över: kontrollera enheten det infogades med, eller minska Svetstolerans</translation>
+    </message>
+    <message>
+        <source>a body is not a mesh body</source>
+        <translation>en kropp är inte en nätkropp</translation>
+    </message>
+    <message>
+        <source>body %1 is not a mesh body</source>
+        <translation>kropp %1 är inte en nätkropp</translation>
+    </message>
+    <message numerus="yes">
+        <source>The weld removed %n of the mesh&apos;s %1 triangles, which changed its shape. The mesh is %2 mm across: check the unit it was inserted with, or reduce Weld Tolerance</source>
+        <translation>
+            <numerusform>Sammansvetsningen tog bort %n av nätets %1 trianglar, vilket ändrade dess form. Nätet är %2 mm tvärs över: kontrollera enheten det infogades med, eller minska Svetstolerans</numerusform>
+            <numerusform>Sammansvetsningen tog bort %n av nätets %1 trianglar, vilket ändrade dess form. Nätet är %2 mm tvärs över: kontrollera enheten det infogades med, eller minska Svetstolerans</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source> (%1 s of the wall clock)</source>
+        <translation> (%1 s verklig tid)</translation>
+    </message>
+    <message>
+        <source> after an earlier change joined the pieces of its face</source>
+        <translation> efter att en tidigare ändring fogat ihop delarna av dess yta</translation>
+    </message>
+    <message>
+        <source>&quot;whole_body&quot; is true or left out</source>
+        <translation>&quot;whole_body&quot; är true eller utelämnas</translation>
+    </message>
+    <message>
+        <source>%1 edges found again after an earlier change joined the pieces of their faces. MitCad used the edges it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1 kanter återfunna efter att en tidigare ändring fogat ihop delarna av deras ytor. MitCad använde de hittade kanterna i stället; Autofix i funktionens snabbmeny skriver dem till funktionen och tar bort den här varningen</translation>
+    </message>
+    <message>
+        <source>%1 follows from %2: the one cannot be trimmed to the other (a cycle)</source>
+        <translation>%1 följer av %2: den ena kan inte trimmas mot den andra (en cykel)</translation>
+    </message>
+    <message>
+        <source>%1 has no axis to measure</source>
+        <translation>%1 har ingen axel att mäta</translation>
+    </message>
+    <message>
+        <source>%1 has no folder %2 among its %3</source>
+        <translation>%1 har ingen mapp %2 bland följande: %3</translation>
+    </message>
+    <message>
+        <source>%1 has no length to change</source>
+        <translation>%1 har ingen längd att ändra</translation>
+    </message>
+    <message>
+        <source>%1 has no section to cut</source>
+        <translation>%1 har inget tvärsnitt att kapa</translation>
+    </message>
+    <message>
+        <source>%1 has no stress and strain of an element to read with this quantity</source>
+        <translation>%1 har ingen spänning och töjning för ett element att läsa med den här storheten</translation>
+    </message>
+    <message>
+        <source>%1 has nothing unaveraged of this quantity: only the stresses and strains of its solid bodies are kept for each element</source>
+        <translation>%1 har inga värden utan medelvärdesbildning för den här storheten: bara spänningarna och töjningarna i dess solida kroppar sparas för varje element</translation>
+    </message>
+    <message>
+        <source>%1 is a body&apos;s outline, which a 3D sketch does not keep linked (it keeps edges, vertices and sketch entities one by one)</source>
+        <translation>%1 är en kropps kontur, som en 3D-skiss inte håller länkad (den håller kanter, hörnpunkter och skissobjekt ett och ett)</translation>
+    </message>
+    <message>
+        <source>%1 is a copy that %2 makes; suppress the copy in the pattern, or release it from the pattern first</source>
+        <translation>%1 är en kopia som %2 gör; undertryck kopian i mönstret eller släpp den från mönstret först</translation>
+    </message>
+    <message>
+        <source>%1 is a cut sheet: its components are nested, not aligned</source>
+        <translation>%1 är en skärmall: dess komponenter är nestade, inte justerade</translation>
+    </message>
+    <message>
+        <source>%1 is a member of a timber frame, which is laid out as a whole</source>
+        <translation>%1 är en del av en trästomme, som läggs ut som en helhet</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: only a profile&apos;s end is trimmed</source>
+        <translation>%1 är ingen profil som kapas till längd: bara en profils ände trimmas</translation>
+    </message>
+    <message>
+        <source>%1 is not a Convert Mesh feature</source>
+        <translation>%1 är inte en Konvertera nät-funktion</translation>
+    </message>
+    <message>
+        <source>%1 is not placed in the design at this point of the timeline</source>
+        <translation>%1 är inte placerad i konstruktionen vid den här punkten på tidslinjen</translation>
+    </message>
+    <message>
+        <source>%1 is not placed with an end: its length cannot be changed at one</source>
+        <translation>%1 är inte placerad med en ände: dess längd kan inte ändras vid en av dem</translation>
+    </message>
+    <message>
+        <source>%1 is one of a spaced set, whose members are all alike</source>
+        <translation>%1 ingår i en uppsättning med jämna avstånd, där alla delar är likadana</translation>
+    </message>
+    <message>
+        <source>%1 is placed %2 times: %3; give one of these paths</source>
+        <translation>%1 är placerad %2 gånger: %3; ange en av de här sökvägarna</translation>
+    </message>
+    <message>
+        <source>%1 is placed by its End %2: trim its End %3, the other one stays where it is</source>
+        <translation>%1 är placerad med sin Ände %2: trimma dess Ände %3, den andra stannar där den är</translation>
+    </message>
+    <message>
+        <source>%1 is placed on End %2 of %3 and would move with it</source>
+        <translation>%1 är placerad på Ände %2 av %3 och skulle flyttas med den</translation>
+    </message>
+    <message>
+        <source>%1 is placed several times: trimming it would cut every one of them</source>
+        <translation>%1 är placerad flera gånger: trimning skulle kapa alla</translation>
+    </message>
+    <message>
+        <source>%1 is removed already</source>
+        <translation>%1 är redan borttagen</translation>
+    </message>
+    <message>
+        <source>%1 is removed at this point of the timeline; move the marker to before the Remove Component step to work in it</source>
+        <translation>%1 är borttagen vid den här punkten på tidslinjen; flytta markören till före steget Ta bort komponent för att arbeta i den</translation>
+    </message>
+    <message>
+        <source>%1 is the design itself; it cannot be removed</source>
+        <translation>%1 är själva konstruktionen; den kan inte tas bort</translation>
+    </message>
+    <message>
+        <source>%1 is tilted on its slot, which cuts its ends: set its tilt to 0 first</source>
+        <translation>%1 lutar i sitt spår, vilket kapar dess ändar: sätt lutningen till 0 först</translation>
+    </message>
+    <message>
+        <source>%1 parameter table %2 of %3</source>
+        <translation>%1 parametertabell %2 i %3</translation>
+    </message>
+    <message>
+        <source>%1 stands on %2, measured from its End A, and would move with it: trim End B, or flip %3 first</source>
+        <translation>%1 står på %2, mätt från dess Ände A, och skulle flyttas med den: trimma Ände B, eller vänd %3 först</translation>
+    </message>
+    <message>
+        <source>%1 takes the manual mass properties of %2</source>
+        <translation>%1 använder de manuella massegenskaperna från %2</translation>
+    </message>
+    <message>
+        <source>%1 vertices found again after an earlier change joined the pieces of their faces. MitCad used the vertices it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1 hörnpunkter återfunna efter att en tidigare ändring fogat ihop delarna av deras ytor. MitCad använde de hittade hörnpunkterna i stället; Autofix i funktionens snabbmeny skriver dem till funktionen och tar bort den här varningen</translation>
+    </message>
+    <message>
+        <source>%1 was not trimmed</source>
+        <translation>%1 trimmades inte</translation>
+    </message>
+    <message>
+        <source>%1 was placed along its line in %2: activate it first</source>
+        <translation>%1 placerades längs sin linje i %2: aktivera den först</translation>
+    </message>
+    <message>
+        <source>%1 would be lost</source>
+        <translation>%1 skulle gå förlorad</translation>
+    </message>
+    <message>
+        <source>%1 would change with the profiles that are trimmed: pick it too, or trim them apart</source>
+        <translation>%1 skulle ändras med profilerna som trimmas: välj den också, eller trimma dem var för sig</translation>
+    </message>
+    <message>
+        <source>%1&apos;s joint does not say how it stands: trim a profile placed on a side, an end, a plane or a line</source>
+        <translation>leden för %1 anger inte hur den står: trimma en profil som är placerad på en sida, en ände, ett plan eller en linje</translation>
+    </message>
+    <message>
+        <source>%1&apos;s length is gone</source>
+        <translation>längden för %1 finns inte längre</translation>
+    </message>
+    <message>
+        <source>%1&apos;s line is gone</source>
+        <translation>linjen för %1 finns inte längre</translation>
+    </message>
+    <message>
+        <source>%1: the face has no direction</source>
+        <translation>%1: ytan har ingen riktning</translation>
+    </message>
+    <message>
+        <source>, its thread at work for %1 s</source>
+        <translation>, dess tråd i arbete i %1 s</translation>
+    </message>
+    <message>
+        <source>Add parameter table %1 to %2</source>
+        <translation>Lägg till parametertabell %1 i %2</translation>
+    </message>
+    <message>
+        <source>Align %1 items in %2 on %3</source>
+        <translation>Justera %1 objekt i %2 mot %3</translation>
+    </message>
+    <message>
+        <source>Aluminum - Bead Blasted</source>
+        <translation>Aluminium - glasblästrat</translation>
+    </message>
+    <message>
+        <source>Aluminum - Engine Turned</source>
+        <translation>Aluminium - cirkelslipat</translation>
+    </message>
+    <message>
+        <source>Apply template format to Parameter Table %1 of %2</source>
+        <translation>Tillämpa mallens format på parametertabell %1 i %2</translation>
+    </message>
+    <message>
+        <source>Brass - Bead Blasted</source>
+        <translation>Mässing - glasblästrad</translation>
+    </message>
+    <message>
+        <source>Brass - Engine Turned</source>
+        <translation>Mässing - cirkelslipad</translation>
+    </message>
+    <message>
+        <source>Change Tolerance in %1</source>
+        <translation>Ändra tolerans i %1</translation>
+    </message>
+    <message>
+        <source>Copper - Bead Blasted</source>
+        <translation>Koppar - glasblästrad</translation>
+    </message>
+    <message>
+        <source>Copper - Engine Turned</source>
+        <translation>Koppar - cirkelslipad</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 does not come to the face: nothing was changed</source>
+        <translation>Ände %1 av %2 når inte fram till ytan: inget ändrades</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 follows the face it is trimmed to, which features of its own would not: give the end a cut of its own with Ends first</source>
+        <translation>Ände %1 av %2 följer ytan den är trimmad mot, vilket egna funktioner inte skulle göra: ge änden ett eget snitt med Ändar först</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has an end cap: remove it before trimming</source>
+        <translation>Ände %1 av %2 har ett ändlock: ta bort det före trimning</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is cut or joined, its other end trimmed to a face: make End %3 square before flipping it</source>
+        <translation>Ände %1 av %2 är kapad eller sammanfogad och dess andra ände är trimmad mot en yta: gör Ände %3 vinkelrät innan du vänder den</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is trimmed to a face, which may cut it at an angle: an end cap goes on a square end (square it with Ends first)</source>
+        <translation>Ände %1 av %2 är trimmad mot en yta, som kan kapa den snett: ett ändlock sitter på en vinkelrät ände (gör den vinkelrät med Ändar först)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 would not stay where it is: nothing was changed</source>
+        <translation>Ände %1 av %2 skulle inte stanna där den är: inget ändrades</translation>
+    </message>
+    <message>
+        <source>End %1: the section passes the cut&apos;s long point</source>
+        <translation>Ände %1: tvärsnittet går förbi snittets längsta punkt</translation>
+    </message>
+    <message>
+        <source>Fit when a sketch is created</source>
+        <translation>Anpassa till vyn när en skiss skapas</translation>
+    </message>
+    <message>
+        <source>Found %1 regions of the mesh; planes: %2, cylinders: %3, cones: %4, spheres: %5, tori: %6, free-form: %7</source>
+        <translation>Hittade %1 områden i nätet; plan: %2, cylindrar: %3, koner: %4, sfärer: %5, torusar: %6, friformsytor: %7</translation>
+    </message>
+    <message>
+        <source>Found 1 region of the mesh; planes: %1, cylinders: %2, cones: %3, spheres: %4, tori: %5, free-form: %6</source>
+        <translation>Hittade 1 område i nätet; plan: %1, cylindrar: %2, koner: %3, sfärer: %4, torusar: %5, friformsytor: %6</translation>
+    </message>
+    <message>
+        <source>Gap must be zero or more: an end stops at the face or short of it</source>
+        <translation>Spalten måste vara noll eller mer: en ände slutar vid ytan eller före den</translation>
+    </message>
+    <message>
+        <source>MemoryGuard: went_on=%1, %2, failed_allocations=%3 in other work, at=%4 of %5</source>
+        <translation>MemoryGuard: went_on=%1, %2, failed_allocations=%3 i annat arbete, at=%4 av %5</translation>
+    </message>
+    <message>
+        <source>Move %1 items of %2</source>
+        <translation>Flytta %1 objekt i %2</translation>
+    </message>
+    <message>
+        <source>Name of a new design</source>
+        <translation>Namn på en ny konstruktion</translation>
+    </message>
+    <message>
+        <source>No round surface of the mesh was recognized within the limits, so the solid keeps the mesh&apos;s own facets. The reconstruction quality report says why for each area</source>
+        <translation>Ingen rund yta i nätet kändes igen inom gränserna, så soliden behåller nätets egna facetter. Rapporten om rekonstruktionens kvalitet anger varför för varje område</translation>
+    </message>
+    <message>
+        <source>Recognized %1 surfaces; planes: %2, cylinders: %3, cones: %4, spheres: %5, tori: %6, areas left as facets: %7; largest distance from the mesh: %8 mm</source>
+        <translation>Kände igen %1 ytor; plan: %2, cylindrar: %3, koner: %4, sfärer: %5, torusar: %6, områden kvar som facetter: %7; största avstånd från nätet: %8 mm</translation>
+    </message>
+    <message>
+        <source>Recognized 1 surface; planes: %1, cylinders: %2, cones: %3, spheres: %4, tori: %5, areas left as facets: %6; largest distance from the mesh: %7 mm</source>
+        <translation>Kände igen 1 yta; plan: %1, cylindrar: %2, koner: %3, sfärer: %4, torusar: %5, områden kvar som facetter: %6; största avstånd från nätet: %7 mm</translation>
+    </message>
+    <message>
+        <source>Remove alignment on %1</source>
+        <translation>Ta bort justering i %1</translation>
+    </message>
+    <message>
+        <source>Rounded a measured diameter of %1 mm to %2 mm</source>
+        <translation>Avrundade en uppmätt diameter på %1 mm till %2 mm</translation>
+    </message>
+    <message>
+        <source>Steel - Bead Blasted</source>
+        <translation>Stål - glasblästrat</translation>
+    </message>
+    <message>
+        <source>Steel - Engine Turned</source>
+        <translation>Stål - cirkelslipat</translation>
+    </message>
+    <message>
+        <source>Trimmed ends kept anew</source>
+        <translation>Trimmade ändar uppdaterade</translation>
+    </message>
+    <message>
+        <source>a Remove Component step before the cut ended occurrence %1</source>
+        <translation>ett steg Ta bort komponent före snittet avslutade instansen %1</translation>
+    </message>
+    <message>
+        <source>a body and its face are both selected to thicken</source>
+        <translation>en kropp och dess yta är båda valda för förtjockning</translation>
+    </message>
+    <message>
+        <source>a cone&apos;s tip refers to a missing face or vertex</source>
+        <translation>en kons spets hänvisar till en yta eller hörnpunkt som saknas</translation>
+    </message>
+    <message>
+        <source>a convex or concave weld needs its contour height</source>
+        <translation>en konvex eller konkav svets behöver sin konturhöjd</translation>
+    </message>
+    <message>
+        <source>a face is only a part of a larger face after an earlier change: pick it again</source>
+        <translation>en yta är bara en del av en större yta efter en tidigare ändring: välj den igen</translation>
+    </message>
+    <message>
+        <source>a face is only a part of a larger face since an earlier join merged them: pick it again</source>
+        <translation>en yta är bara en del av en större yta sedan en tidigare sammanfogning slog ihop dem: välj den igen</translation>
+    </message>
+    <message>
+        <source>a fillet weld across a root gap has no bevel height and no gap under the part</source>
+        <translation>en kälsvets över en rotspalt har ingen fashöjd och ingen spalt under delen</translation>
+    </message>
+    <message>
+        <source>a fillet weld&apos;s gap under the part needs a penetration</source>
+        <translation>en kälsvets spalt under delen kräver en inträngning</translation>
+    </message>
+    <message>
+        <source>a gap depth deeper than the groove needs a root gap or a gap between the parts</source>
+        <translation>ett spaltdjup som är djupare än fogen kräver en rotspalt eller en spalt mellan delarna</translation>
+    </message>
+    <message>
+        <source>a groove weld on both sides has no gap depth and no gap to leave empty</source>
+        <translation>en spårsvets på båda sidor har inget spaltdjup och ingen spalt att lämna tom</translation>
+    </message>
+    <message>
+        <source>a groove weld&apos;s contour is flush or convex</source>
+        <translation>en spårsvets kontur är plan eller konvex</translation>
+    </message>
+    <message>
+        <source>a move is two numbers of millimeters</source>
+        <translation>en flytt är två tal i millimeter</translation>
+    </message>
+    <message>
+        <source>a nut pocket about a hole that is there takes that hole&apos;s diameter: leave out `diameter_tolerance`</source>
+        <translation>en mutterficka kring ett hål som redan finns får det hålets diameter: utelämna `diameter_tolerance`</translation>
+    </message>
+    <message>
+        <source>a parameter table has its place, its rows, its settings, a text height and its colors only</source>
+        <translation>en parametertabell har bara sin plats, sina rader, sina inställningar, en texthöjd och sina färger</translation>
+    </message>
+    <message>
+        <source>a parameter table has no tags, origin, levels or grouping</source>
+        <translation>en parametertabell har inga taggar, origo, nivåer eller gruppering</translation>
+    </message>
+    <message>
+        <source>a parameter table is on the sheet: give its `sheet`, `at` (its upper left corner), `table` and `parameter_table`, no view, picks, points, pen or text</source>
+        <translation>en parametertabell ligger på bladet: ange dess `sheet`, `at` (dess övre vänstra hörn), `table` och `parameter_table`, ingen vy, inga val, punkter, penna eller text</translation>
+    </message>
+    <message>
+        <source>a parameter table&apos;s columns are %1, not %2</source>
+        <translation>en parametertabells kolumner är %1, inte %2</translation>
+    </message>
+    <message>
+        <source>a press-fit hole is not round and has no tolerance on its diameter: leave out `diameter_tolerance` or `press_fit`</source>
+        <translation>ett presshål är inte runt och har ingen tolerans på diametern: utelämna `diameter_tolerance` eller `press_fit`</translation>
+    </message>
+    <message>
+        <source>a profile is trimmed to a flat face or a plane: pick one</source>
+        <translation>en profil trimmas mot en plan yta eller ett plan: välj en av dem</translation>
+    </message>
+    <message>
+        <source>a sheet&apos;s scale is &quot;1:2&quot;, &quot;2:1&quot;, an architectural scale such as 3/4&quot; = 1&apos;, a positive number, or &quot;fit&quot; on a sheet without views</source>
+        <translation>ett blads skala är &quot;1:2&quot;, &quot;2:1&quot;, en arkitektskala som 3/4&quot; = 1&apos;, ett positivt tal, eller &quot;fit&quot; på ett blad utan vyer</translation>
+    </message>
+    <message>
+        <source>a sheet&apos;s scale is a positive number</source>
+        <translation>ett blads skala är ett positivt tal</translation>
+    </message>
+    <message>
+        <source>a surface deviation, a number of segments and the recognition switches are Recognized Solid&apos;s (mode prismatic or hybrid) only</source>
+        <translation>ytavvikelse, antal segment och igenkänningens val gäller bara Igenkänd solid (läge prismatic eller hybrid)</translation>
+    </message>
+    <message>
+        <source>a tapped hole&apos;s size is its thread&apos;s: leave out `diameter_tolerance` or `thread`</source>
+        <translation>ett gängat håls storlek är gängans: utelämna `diameter_tolerance` eller `thread`</translation>
+    </message>
+    <message>
+        <source>a vertex found again after an earlier change joined the pieces of its face. MitCad used the vertex it found in its place; Auto Fix in the feature&apos;s context menu writes that vertex into the feature and clears this warning</source>
+        <translation>en hörnpunkt återfunnen efter att en tidigare ändring fogat ihop delarna av dess yta. MitCad använde den hittade hörnpunkten i stället; Autofix i funktionens snabbmeny skriver den till funktionen och tar bort den här varningen</translation>
+    </message>
+    <message>
+        <source>a whole body and a face of it are both selected to thicken</source>
+        <translation>en hel kropp och en yta på den är båda valda för förtjockning</translation>
+    </message>
+    <message>
+        <source>a whole body&apos;s projection is its outline, no section and no part of a curve</source>
+        <translation>en hel kropps projektion är dess kontur, inget snitt och ingen del av en kurva</translation>
+    </message>
+    <message>
+        <source>a whole body&apos;s projection names its body</source>
+        <translation>en hel kropps projektion anger sin kropp</translation>
+    </message>
+    <message>
+        <source>an alignment has two items or more</source>
+        <translation>en justering har två objekt eller fler</translation>
+    </message>
+    <message>
+        <source>an angle is Faceted solid&apos;s (mode faceted) only</source>
+        <translation>en vinkel gäller bara Facetterad solid (läge faceted)</translation>
+    </message>
+    <message>
+        <source>an edge found again after an earlier change joined the pieces of its face. MitCad used the edge it found in its place; Auto Fix in the feature&apos;s context menu writes that edge into the feature and clears this warning</source>
+        <translation>en kant återfunnen efter att en tidigare ändring fogat ihop delarna av dess yta. MitCad använde den hittade kanten i stället; Autofix i funktionens snabbmeny skriver den till funktionen och tar bort den här varningen</translation>
+    </message>
+    <message>
+        <source>an edge is only a part of a longer edge since an earlier join merged its faces: pick it again</source>
+        <translation>en kant är bara en del av en längre kant sedan en tidigare sammanfogning slog ihop dess ytor: välj den igen</translation>
+    </message>
+    <message>
+        <source>an item is in one column and one row at most</source>
+        <translation>ett objekt ligger i högst en kolumn och en rad</translation>
+    </message>
+    <message>
+        <source>triangulations that go on past a cancel</source>
+        <translation>trianguleringar som fortsätter efter ett avbrott</translation>
+    </message>
+    <message>
+        <source>trim: %1 is no plane</source>
+        <translation>trimning: %1 är inget plan</translation>
+    </message>
+    <message>
+        <source>trim: an end&apos;s cut is measured in parameters of the feature&apos;s own; give their first values as numbers, not “%1”</source>
+        <translation>trimning: en ändes snitt mäts i funktionens egna parametrar; ange deras första värden som tal, inte “%1”</translation>
+    </message>
+    <message>
+        <source>trim: the mode is to_face</source>
+        <translation>trimning: läget är to_face</translation>
+    </message>
+    <message>
+        <source>trim: the section is empty</source>
+        <translation>trimning: tvärsnittet är tomt</translation>
+    </message>
+    <message>
+        <source>without their tolerances: %1</source>
+        <translation>utan sina toleranser: %1</translation>
+    </message>
+    <message>
+        <source>pick the profiles to trim or extend</source>
+        <translation>välj profilerna som ska trimmas eller förlängas</translation>
+    </message>
+    <message>
+        <source>projection of %1: the body is not there before the sketch</source>
+        <translation>projektion av %1: kroppen finns inte före skissen</translation>
+    </message>
+    <message>
+        <source>roundings to set the radius of</source>
+        <translation>avrundningar att ange radien för</translation>
+    </message>
+    <message>
+        <source>select a flat face, a straight edge or a vertex to measure from and a flat face of the same body to move, or two straight edges of one flat face</source>
+        <translation>välj en plan yta, en rak kant eller en hörnpunkt att mäta från och en plan yta på samma kropp att flytta, eller två raka kanter på en plan yta</translation>
+    </message>
+    <message>
+        <source>select two items or more to align</source>
+        <translation>välj två objekt eller fler att justera</translation>
+    </message>
+    <message>
+        <source>selections of a surface&apos;s faces</source>
+        <translation>val av en ytas delytor</translation>
+    </message>
+    <message>
+        <source>shells of the mesh cross each other (parts of the surface pass through one another); Convert Mesh needs shells that lie apart or wholly inside one another</source>
+        <translation>nätets skal korsar varandra (delar av ytan går genom varandra); Konvertera nät kräver skal som ligger åtskilda eller helt inuti varandra</translation>
+    </message>
+    <message>
+        <source>sketch.project needs a source, or a body to project whole</source>
+        <translation>sketch.project behöver en källa, eller en kropp att projicera hel</translation>
+    </message>
+    <message>
+        <source>the %1 cannot be moved there and stays where it is</source>
+        <translation>objektet %1 kan inte flyttas dit och stannar där det är</translation>
+    </message>
+    <message>
+        <source>the %1 faces made of the mesh do not build a closed solid (%2 left out); no geometry was converted</source>
+        <translation>de %1 ytorna som gjorts av nätet bildar ingen sluten solid (%2 utelämnade); ingen geometri konverterades</translation>
+    </message>
+    <message>
+        <source>the %1 faces made of the mesh do not build a closed solid (%2 left out; %3); no geometry was converted</source>
+        <translation>de %1 ytorna som gjorts av nätet bildar ingen sluten solid (%2 utelämnade; %3); ingen geometri konverterades</translation>
+    </message>
+    <message>
+        <source>the %1 has no place of its own to align</source>
+        <translation>objektet %1 har ingen egen plats att justera</translation>
+    </message>
+    <message>
+        <source>the %1 is held by an offset and was not aligned</source>
+        <translation>objektet %1 hålls av en förskjutning och justerades inte</translation>
+    </message>
+    <message>
+        <source>the %1 keeps in line with its parent view and was not aligned: align the parent view instead</source>
+        <translation>objektet %1 håller sig i linje med sin överordnade vy och justerades inte: justera den överordnade vyn i stället</translation>
+    </message>
+    <message>
+        <source>the Twist Angle of a sweep must lie between -360000 and 360000 deg</source>
+        <translation>ett sveps Vridningsvinkel måste ligga mellan -360000 och 360000 deg</translation>
+    </message>
+    <message>
+        <source>the angle must be a number, got %1</source>
+        <translation>vinkeln måste vara ett tal, fick %1</translation>
+    </message>
+    <message>
+        <source>the body has no %1 %2 of its own any more: an earlier join made it one of the %3 parts of %4 %5; pick it again</source>
+        <translation>kroppen har inte längre kvar för sig %1 %2: en tidigare sammanfogning gjorde det till en av de %3 delarna av %4 %5; välj igen</translation>
+    </message>
+    <message>
+        <source>the body has no face %1 of its own, only face %2, which it was a part of; pick it again</source>
+        <translation>kroppen har inte ytan %1 för sig, bara ytan %2, som den var en del av; välj den igen</translation>
+    </message>
+    <message>
+        <source>the body has no face of its own, an only face, which it was a part of; pick it again</source>
+        <translation>kroppen har inte en yta för sig, bara en yta som den var en del av; välj den igen</translation>
+    </message>
+    <message>
+        <source>the body was not copied</source>
+        <translation>kroppen kopierades inte</translation>
+    </message>
+    <message>
+        <source>the component is removed by an earlier step already</source>
+        <translation>komponenten tas redan bort av ett tidigare steg</translation>
+    </message>
+    <message>
+        <source>the component it removes is not placed at this point of the timeline</source>
+        <translation>komponenten som det tar bort är inte placerad vid den här punkten på tidslinjen</translation>
+    </message>
+    <message>
+        <source>the component it removes is not placed there any more</source>
+        <translation>komponenten som det tar bort är inte längre placerad där</translation>
+    </message>
+    <message>
+        <source>the conversion needs a tolerance</source>
+        <translation>konverteringen behöver en tolerans</translation>
+    </message>
+    <message>
+        <source>the cut&apos;s angle would be %1 degrees; it is below %2</source>
+        <translation>snittets vinkel skulle bli %1 grader; den är under %2</translation>
+    </message>
+    <message>
+        <source>the design has no parameter %1 to list in the table</source>
+        <translation>konstruktionen har ingen parameter %1 att visa i tabellen</translation>
+    </message>
+    <message>
+        <source>the display of the view that gives the sheet&apos;s scale is locked: unlock it first (Display Locked in its Properties)</source>
+        <translation>visningen av vyn som ger bladets skala är låst: lås upp den först (Visning låst i dess Egenskaper)</translation>
+    </message>
+    <message>
+        <source>the distance label of an offset is no dimension and has no tolerance</source>
+        <translation>avståndsetiketten för en förskjutning är inget mått och har ingen tolerans</translation>
+    </message>
+    <message>
+        <source>the distance to the face must be greater than zero</source>
+        <translation>avståndet till ytan måste vara större än noll</translation>
+    </message>
+    <message>
+        <source>the exact faceted conversion takes no tolerance: it joins only corners at the same place</source>
+        <translation>den exakta facetterade konverteringen tar ingen tolerans: den fogar bara ihop hörn på samma plats</translation>
+    </message>
+    <message>
+        <source>the face cannot be set to this distance: the faces around it do not let it move there</source>
+        <translation>ytan kan inte ställas på det här avståndet: ytorna runt den låter den inte flyttas dit</translation>
+    </message>
+    <message>
+        <source>the face cuts through End %1 of %2, which has to stay as it is</source>
+        <translation>ytan skär genom Ände %1 av %2, som måste förbli som den är</translation>
+    </message>
+    <message>
+        <source>the face has no direction</source>
+        <translation>ytan har ingen riktning</translation>
+    </message>
+    <message>
+        <source>the face is not a rounding of one radius between two faces it runs smoothly into: select the rounding of an edge</source>
+        <translation>ytan är inte en avrundning med en enda radie mellan två ytor som den löper mjukt in i: välj avrundningen av en kant</translation>
+    </message>
+    <message>
+        <source>the face is on %1 itself: a profile is trimmed to another component&apos;s face</source>
+        <translation>ytan ligger på själva %1: en profil trimmas mot en annan komponents yta</translation>
+    </message>
+    <message>
+        <source>the face leaves nothing of %1: it is at or behind its other end</source>
+        <translation>ytan lämnar inget kvar av %1: den ligger vid eller bakom dess andra ände</translation>
+    </message>
+    <message>
+        <source>the face leaves nothing of the profile: it is at or behind the profile&apos;s other end</source>
+        <translation>ytan lämnar inget kvar av profilen: den ligger vid eller bakom profilens andra ände</translation>
+    </message>
+    <message>
+        <source>the face runs along the profile: it gives its end no cut. Pick a face across it</source>
+        <translation>ytan löper längs profilen: den ger dess ände inget snitt. Välj en yta tvärs över den</translation>
+    </message>
+    <message>
+        <source>the face to move is not flat: select a flat face</source>
+        <translation>ytan att flytta är inte plan: välj en plan yta</translation>
+    </message>
+    <message>
+        <source>the file could not be imported because the geometry kernel could not get the memory that one step asked for, at %1. The system is not short of memory: the step itself asked for too much. The design is as it was before the import. Send the file with Help › Send Feedback so that this can be repaired</source>
+        <translation>filen kunde inte importeras eftersom geometrikärnan inte fick det minne som ett steg begärde, vid %1. Systemet har inte ont om minne: steget självt begärde för mycket. Konstruktionen är som den var före importen. Skicka filen med Hjälp › Skicka feedback så att detta kan åtgärdas</translation>
+    </message>
+    <message>
+        <source>the geometry kernel made %1 faces of the %2 of the solid; no geometry was converted</source>
+        <translation>geometrikärnan gjorde %1 av solidens %2 ytor; ingen geometri konverterades</translation>
+    </message>
+    <message>
+        <source>the item the others are aligned to is one of the items</source>
+        <translation>objektet som de andra justeras mot är ett av objekten</translation>
+    </message>
+    <message>
+        <source>the items aligned with it stay: %1</source>
+        <translation>objekten som är justerade mot det stannar: %1</translation>
+    </message>
+    <message>
+        <source>the items are on more than one sheet: give items of one sheet</source>
+        <translation>objekten ligger på mer än ett blad: ange objekt på ett blad</translation>
+    </message>
+    <message>
+        <source>the largest surface deviation must be between 0.000001 and 1 mm, got %1</source>
+        <translation>den största ytavvikelsen måste vara mellan 0.000001 och 1 mm, fick %1</translation>
+    </message>
+    <message>
+        <source>the length would be %1 mm</source>
+        <translation>längden skulle bli %1 mm</translation>
+    </message>
+    <message>
+        <source>the mesh cannot be oriented: it is a surface with one side only; Repair Mesh removes the triangles where it turns over onto its other side</source>
+        <translation>nätet kan inte orienteras: det är en yta med bara en sida; Reparera nät tar bort trianglarna där det vänder sig till sin andra sida</translation>
+    </message>
+    <message>
+        <source>the mesh cannot be oriented; Repair Mesh repairs it</source>
+        <translation>nätet kan inte orienteras; Reparera nät åtgärdar det</translation>
+    </message>
+    <message>
+        <source>the mesh has %1 triangles; Convert Mesh takes at most %2</source>
+        <translation>nätet har %1 trianglar; Konvertera nät tar högst %2</translation>
+    </message>
+    <message>
+        <source>the mesh needs repair first: a piece of it encloses no volume (a double layer of triangles with nothing inside); Repair Mesh removes such a piece where it is flat</source>
+        <translation>nätet måste repareras först: en del av det omsluter ingen volym (ett dubbelt lager av trianglar med ingenting inuti); Reparera nät tar bort en sådan del där den är platt</translation>
+    </message>
+    <message>
+        <source>the mesh needs repair first: edges of one triangle only: %1, edges of more than two triangles: %2; this conversion joins only corners at the same place and changes nothing else. Repair Mesh closes gaps and holes, and Faceted Solid joins close corners by its Weld Tolerance</source>
+        <translation>nätet måste repareras först: kanter med bara en triangel: %1, kanter med fler än två trianglar: %2; den här konverteringen fogar bara ihop hörn på samma plats och ändrar inget annat. Reparera nät stänger spalter och hål, och Facetterad solid fogar ihop närliggande hörn med sin Svetstolerans</translation>
+    </message>
+    <message>
+        <source>the mesh&apos;s shells do not nest inside one another consistently; Convert Mesh needs shells that lie apart or wholly inside one another</source>
+        <translation>nätets skal ligger inte konsekvent inuti varandra; Konvertera nät kräver skal som ligger åtskilda eller helt inuti varandra</translation>
+    </message>
+    <message>
+        <source>the mesh&apos;s triangles do not make faces with an area; no geometry was converted</source>
+        <translation>nätets trianglar bildar inga ytor med en area; ingen geometri konverterades</translation>
+    </message>
+    <message>
+        <source>the mesh_convert_report query needs the feature&apos;s uid</source>
+        <translation>frågan mesh_convert_report behöver funktionens uid</translation>
+    </message>
+    <message>
+        <source>the neighboring faces leave no room for a rounding of this radius</source>
+        <translation>de angränsande ytorna lämnar inget utrymme för en avrundning med den här radien</translation>
+    </message>
+    <message>
+        <source>the operation was stopped because the geometry kernel could not get the memory that one step asked for, at %1. The system is not short of memory: the step itself asked for too much. The document is as it was before the command. Send the design with Help › Send Feedback so that this can be repaired</source>
+        <translation>åtgärden stoppades eftersom geometrikärnan inte fick det minne som ett steg begärde, vid %1. Systemet har inte ont om minne: steget självt begärde för mycket. Dokumentet är som det var före kommandot. Skicka konstruktionen med Hjälp › Skicka feedback så att detta kan åtgärdas</translation>
+    </message>
+    <message>
+        <source>the operation was stopped because the geometry kernel could not get the memory that one step asked for, at %1. The system is not short of memory: the step itself asked for too much. The sketch and the document are as they were before the command. Send the design with Help › Send Feedback so that this can be repaired</source>
+        <translation>åtgärden stoppades eftersom geometrikärnan inte fick det minne som ett steg begärde, vid %1. Systemet har inte ont om minne: steget självt begärde för mycket. Skissen och dokumentet är som de var före kommandot. Skicka konstruktionen med Hjälp › Skicka feedback så att detta kan åtgärdas</translation>
+    </message>
+    <message>
+        <source>the part&apos;s end is trimmed to a face</source>
+        <translation>delens ände är trimmad mot en yta</translation>
+    </message>
+    <message>
+        <source>the point to measure from lies in the plane of the face to move: select a face with a distance to it</source>
+        <translation>punkten att mäta från ligger i planet för ytan som ska flyttas: välj en yta med ett avstånd till den</translation>
+    </message>
+    <message>
+        <source>the profile it trims is gone</source>
+        <translation>profilen som den trimmar finns inte längre</translation>
+    </message>
+    <message>
+        <source>the profile no longer runs along its line: trim its end again</source>
+        <translation>profilen löper inte längre längs sin linje: trimma dess ände igen</translation>
+    </message>
+    <message>
+        <source>the profile&apos;s section has no size: trim it again</source>
+        <translation>profilens tvärsnitt har ingen storlek: trimma den igen</translation>
+    </message>
+    <message>
+        <source>a projection needs a source or a body</source>
+        <translation>en projektion behöver en källa eller en kropp</translation>
+    </message>
+    <message>
+        <source>body %1 and its face %2 are both selected to thicken</source>
+        <translation>kroppen %1 och dess yta %2 är båda valda för förtjockning</translation>
+    </message>
+    <message>
+        <source>both ends of %1 are picked: one face is at one end of a profile</source>
+        <translation>båda ändarna av %1 är valda: en yta är vid en ände av en profil</translation>
+    </message>
+    <message>
+        <source>dimensions lost their tolerances: a 3D sketch&apos;s dimensions have none</source>
+        <translation>mått förlorade sina toleranser: måtten i en 3D-skiss har inga</translation>
+    </message>
+    <message>
+        <source>face to move</source>
+        <translation>yta att flytta</translation>
+    </message>
+    <message>
+        <source>give the dimension a new value or a tolerance</source>
+        <translation>ge måttet ett nytt värde eller en tolerans</translation>
+    </message>
+    <message>
+        <source>give the items, views or annotations</source>
+        <translation>ange objekten, vyerna eller annoteringarna</translation>
+    </message>
+    <message>
+        <source>how the profile is placed has changed: trim its end again</source>
+        <translation>profilens placering har ändrats: trimma dess ände igen</translation>
+    </message>
+    <message>
+        <source>index %1 is out of range: %2 has %3 folders there, so the index is from 0 to %4</source>
+        <translation>index %1 är utanför intervallet: %2 har %3 mappar där, så index går från 0 till %4</translation>
+    </message>
+    <message>
+        <source>it removes %1 at another placement of its parent</source>
+        <translation>det tar bort %1 vid en annan placering av dess överordnade komponent</translation>
+    </message>
+    <message>
+        <source>its parameter_table format: %1</source>
+        <translation>dess parameter_table-format: %1</translation>
+    </message>
+    <message>
+        <source>its section has changed since its end was trimmed: trim the end again</source>
+        <translation>dess tvärsnitt har ändrats sedan änden trimmades: trimma änden igen</translation>
+    </message>
+    <message>
+        <source>linked view</source>
+        <translation>länkad vy</translation>
+    </message>
+    <message>
+        <source>no Recognized Solid is being previewed</source>
+        <translation>ingen Igenkänd solid förhandsgranskas</translation>
+    </message>
+    <message>
+        <source>no component selected</source>
+        <translation>ingen komponent vald</translation>
+    </message>
+    <message>
+        <source>no parameters</source>
+        <translation>inga parametrar</translation>
+    </message>
+    <message>
+        <source>not read: %1: %2</source>
+        <translation>inte läst: %1: %2</translation>
+    </message>
+    <message>
+        <source>only a Bill of Materials, a Hole Table, a Bend Table, an Inspection Table or a Parameter Table has a format a template keeps</source>
+        <translation>bara en Stycklista, en Håltabell, en Bocktabell, en Inspektionstabell eller en Parametertabell har ett format som en mall behåller</translation>
+    </message>
+    <message>
+        <source>only a convex groove weld has a cap overlap</source>
+        <translation>bara en konvex spårsvets har ett överlapp för rågen</translation>
+    </message>
+    <message>
+        <source>only a convex or concave weld has a contour height</source>
+        <translation>bara en konvex eller konkav svets har en konturhöjd</translation>
+    </message>
+    <message>
+        <source>only a fillet or groove weld has a contour</source>
+        <translation>bara en kälsvets eller spårsvets har en kontur</translation>
+    </message>
+    <message>
+        <source>only a fillet or groove weld has a gap to fill</source>
+        <translation>bara en kälsvets eller spårsvets har en spalt att fylla</translation>
+    </message>
+    <message>
+        <source>only a fillet weld has a bevel height or a gap height</source>
+        <translation>bara en kälsvets har en fashöjd eller en spalthöjd</translation>
+    </message>
+    <message>
+        <source>only a parameter table takes other rows of the design&apos;s parameters</source>
+        <translation>bara en parametertabell tar andra rader av konstruktionens parametrar</translation>
+    </message>
+    <message>
+        <source>only an annotation of the type parameter_table lists parameters</source>
+        <translation>bara en annotering av typen parameter_table listar parametrar</translation>
+    </message>
+    <message>
+        <source>only an edge, a face or a vertex of another component&apos;s body, or the whole body, can be projected in a saved position</source>
+        <translation>bara en kant, en yta eller en hörnpunkt på en annan komponents kropp, eller hela kroppen, kan projiceras i en sparad position</translation>
+    </message>
+    <message>
+        <source>opening the design was stopped because the geometry kernel could not get the memory that one step of the design asked for, at %1. The system is not short of memory: the step itself asked for too much, and closing other designs does not help. The open designs are as they were. Send the design with Help › Send Feedback so that this can be repaired</source>
+        <translation>öppnandet av konstruktionen stoppades eftersom geometrikärnan inte fick det minne som ett steg i konstruktionen begärde, vid %1. Systemet har inte ont om minne: steget självt begärde för mycket, och det hjälper inte att stänga andra konstruktioner. De öppna konstruktionerna är som de var. Skicka konstruktionen med Hjälp › Skicka feedback så att detta kan åtgärdas</translation>
+    </message>
+    <message>
+        <source>outlines of whole bodies</source>
+        <translation>konturer av hela kroppar</translation>
+    </message>
+    <message>
+        <source>parameter table</source>
+        <translation>parametertabell</translation>
+    </message>
+    <message>
+        <source>parameter table %1: %2</source>
+        <translation>parametertabell %1: %2</translation>
+    </message>
+    <message>
+        <source>the radius of a rounding</source>
+        <translation>radien för en avrundning</translation>
+    </message>
+    <message>
+        <source>the results have no element %1</source>
+        <translation>resultaten har inget element %1</translation>
+    </message>
+    <message>
+        <source>the results of %1 are others now: ask for the field again</source>
+        <translation>resultaten för %1 är andra nu: begär fältet igen</translation>
+    </message>
+    <message>
+        <source>the round face runs smoothly into the faces along its sides, as a rounding or the end of a slot does, so its radius cannot change about its axis without moving them: set the radius of a rounding with Fillet Radius or in its own feature, a slot in its sketch</source>
+        <translation>den runda ytan löper mjukt in i ytorna längs sina sidor, som en avrundning eller änden av ett spår gör, så dess radie kan inte ändras kring axeln utan att flytta dem: ange radien för en avrundning med Avrundningsradie eller i dess egen funktion, och ett spår i dess skiss</translation>
+    </message>
+    <message>
+        <source>the rounding cannot be set to another radius: the faces beside it do not meet in an edge when it is taken away</source>
+        <translation>avrundningen kan inte få en annan radie: ytorna bredvid den möts inte i en kant när den tas bort</translation>
+    </message>
+    <message>
+        <source>the rounding cannot be set to this radius: the faces around it do not let it grow or shrink that far</source>
+        <translation>avrundningen kan inte få den här radien: ytorna runt den låter den inte växa eller krympa så mycket</translation>
+    </message>
+    <message>
+        <source>the rounding meets other roundings, which cannot be made again with it at this radius</source>
+        <translation>avrundningen möter andra avrundningar, som inte kan göras om med den vid den här radien</translation>
+    </message>
+    <message>
+        <source>the sheet has views already: give its scale, or fit the view it is taken from</source>
+        <translation>bladet har redan vyer: ange dess skala, eller anpassa vyn som den tas från</translation>
+    </message>
+    <message>
+        <source>the sheet&apos;s template keeps no format for a Parameter Table: use Save Format to Template on a formatted one first</source>
+        <translation>bladets mall har inget format för en Parametertabell: använd Spara format i mallen på en formaterad tabell först</translation>
+    </message>
+    <message>
+        <source>the smallest number of segments must be between 3 and 10000, got %1</source>
+        <translation>det minsta antalet segment måste vara mellan 3 och 10000, fick %1</translation>
+    </message>
+    <message>
+        <source>the solid is not valid (%1); no geometry was converted</source>
+        <translation>soliden är inte giltig (%1); ingen geometri konverterades</translation>
+    </message>
+    <message>
+        <source>the solid is not valid; no geometry was converted</source>
+        <translation>soliden är inte giltig; ingen geometri konverterades</translation>
+    </message>
+    <message>
+        <source>the solid of the mesh: %1</source>
+        <translation>nätets solid: %1</translation>
+    </message>
+    <message>
+        <source>the solid&apos;s faces: %1</source>
+        <translation>solidens ytor: %1</translation>
+    </message>
+    <message>
+        <source>the solid&apos;s volume %1 mm³ is not the mesh&apos;s %2 mm³; no geometry was converted</source>
+        <translation>solidens volym %1 mm³ är inte nätets %2 mm³; ingen geometri konverterades</translation>
+    </message>
+    <message>
+        <source>the vertex moves with this distance, so it cannot be measured from: select a vertex away from the face that moves and the roundings beside it</source>
+        <translation>hörnpunkten flyttas med det här avståndet, så det går inte att mäta från den: välj en hörnpunkt en bit från ytan som flyttas och avrundningarna bredvid den</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s bevel height must be from 0 to its leg up the part (%1 mm), got %2</source>
+        <translation>svetsens fashöjd måste vara från 0 till dess z-mått upp längs delen (%1 mm), fick %2</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s cap does not end on the parts&apos; surface; make its overlap or the groove smaller</source>
+        <translation>svetsrågen slutar inte på delarnas yta; gör dess överlapp eller fogen mindre</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s cap overlap must be from 0 to %1 mm, got %2</source>
+        <translation>svetsrågens överlapp måste vara från 0 till %1 mm, fick %2</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s contour height is too large: its face would run into a part or be more than half a circle</source>
+        <translation>svetsens konturhöjd är för stor: dess yta skulle gå in i en del eller bli mer än en halvcirkel</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s contour height is too small: its face would not rise over the parts&apos; round surface</source>
+        <translation>svetsens konturhöjd är för liten: dess yta skulle inte höja sig över delarnas runda yta</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s contour height must be from 0 to %1 mm, got %2</source>
+        <translation>svetsens konturhöjd måste vara från 0 till %1 mm, fick %2</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s gap depth is deeper than the parts</source>
+        <translation>svetsens spaltdjup är djupare än delarna</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s gap depth must be from its %1 (%2 mm) to %3 mm, got %4</source>
+        <translation>svetsens spaltdjup måste vara från %1 (%2 mm) till %3 mm, fick %4</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s gap is higher than its bevel in this corner</source>
+        <translation>svetsens spalt är högre än dess fas i det här hörnet</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s gap must be from 0 to its bevel height (%1 mm) high, got %2</source>
+        <translation>svetsens spalt måste vara från 0 till fashöjden (%1 mm) hög, fick %2</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s gap reaches out of the part</source>
+        <translation>svetsens spalt når ut ur delen</translation>
+    </message>
+    <message>
+        <source>the whole body</source>
+        <translation>hela kroppen</translation>
+    </message>
+    <message numerus="yes">
+        <source>Found %n regions of the mesh; planes: %1, cylinders: %2, cones: %3, spheres: %4, tori: %5, free-form: %6</source>
+        <translation>
+            <numerusform>Hittade %n område i nätet; plan: %1, cylindrar: %2, koner: %3, sfärer: %4, torusar: %5, friformsytor: %6</numerusform>
+            <numerusform>Hittade %n områden i nätet; plan: %1, cylindrar: %2, koner: %3, sfärer: %4, torusar: %5, friformsytor: %6</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Recognized %n surfaces; planes: %1, cylinders: %2, cones: %3, spheres: %4, tori: %5, areas left as facets: %6; largest distance from the mesh: %7 mm</source>
+        <translation>
+            <numerusform>Kände igen %n yta; plan: %1, cylindrar: %2, koner: %3, sfärer: %4, torusar: %5, områden kvar som facetter: %6; största avstånd från nätet: %7 mm</numerusform>
+            <numerusform>Kände igen %n ytor; plan: %1, cylindrar: %2, koner: %3, sfärer: %4, torusar: %5, områden kvar som facetter: %6; största avstånd från nätet: %7 mm</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>a measured mass of a linked part is left out: the copy has no component or body of its own for it</source>
+        <translation>en uppmätt massa för en länkad del utelämnas: kopian har ingen egen komponent eller kropp för den</translation>
+    </message>
+    <message>
+        <source>%1 measured masses of linked parts are left out: the copy has no components or bodies of their own for them</source>
+        <translation>%1 uppmätta massor för länkade delar utelämnas: kopian har inga egna komponenter eller kroppar för dem</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n measured masses of linked parts are left out: the copy has no components or bodies of their own for them</source>
+        <translation>
+            <numerusform>%n uppmätt massa för en länkad del utelämnas: kopian har ingen egen komponent eller kropp för den</numerusform>
+            <numerusform>%n uppmätta massor för länkade delar utelämnas: kopian har inga egna komponenter eller kroppar för dem</numerusform>
         </translation>
     </message>
 </context>

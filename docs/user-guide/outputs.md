@@ -494,7 +494,9 @@ that the view shows, as **Send to Slicer** does. These are the options:
 
 The panel shows the overhang area for each body, and its share of the
 area. It shows the thinnest wall and the number of thin regions. Click
-the thinnest wall to zoom to it. The estimate looks like
+the thinnest wall to zoom to it. The thinnest wall is measured on the exact
+faces of the body, also when they are round, and a wall that is exactly as
+thick as **Minimum wall** is not thin. The estimate looks like
 `41.5 g · 13.9 m · 1.04 €`. It is only an estimate: the slicer decides.
 The narrow gaps show the two bodies and their distance; click the
 distance to zoom to the gap.
@@ -1018,13 +1020,14 @@ block on that sheet: its **Frame** and **Title block** options draw them
 or leave them out (gray rows in the list).
 
 **Managing sheets from the list.** Right-click a sheet in the Drawings
-card for the same menu as its tab above the sheet, plus Add Sheet:
+card for the same menu as its tab above the sheet, plus Add Sheet…:
 **Rename…** renames that sheet, **Renumber Sheets** numbers the
 drawing's default sheet names in their order, **Duplicate Sheet** adds a
 copy of that sheet after it, **Delete Sheet** deletes that sheet and
 what is on it (not for a drawing's only sheet; Undo brings it back),
 **Edit Title Block** edits its title block, **Save as Template…** saves
-its template, and **Add Sheet** adds a sheet after it. They act on that
+its template, and **Add Sheet…** asks for a new sheet's size,
+orientation and scale (*Sheets* below) and adds it after that one. They act on that
 sheet alone, also in a drawing that is not open: the drawing open stays
 open with its sheet shown, and when the sheet shown is deleted, the next
 one shows (the one before when it was the last). Renaming or deleting a
@@ -1302,8 +1305,8 @@ sheet metal bodies (`Plate Flat Pattern`) and of each one in the
 components inside it, at any depth (`Bracket:1/Plate Flat Pattern`, see
 *Flat Pattern views* below). A base view
 also has its orientation, its scale
-(*The Sheet's* on a sheet that already has a base view, *Fit the Sheet*
-on another, unless you choose one), and whether it shows hidden
+(*The Sheet's* on a sheet that has a base view or a scale of its own,
+*Fit the Sheet* on another, unless you choose one), and whether it shows hidden
 edges, tangent edges and shaded faces. On a sheet metal body, the short
 edges across the thickness where a cut crosses a bend's tangent line count
 as tangent edges: they are left out with *Tangent Edges* off and drawn as
@@ -1401,8 +1404,8 @@ There are two ways to make one:
   component's drawing, the component's own), then those of the bodies in
   the components inside it. With one sheet metal body it is chosen at
   once, with several the first is, and you can choose another. Choose a
-  scale (it starts at *The Sheet's* on a sheet that already has a base
-  view, at *Fit the Sheet* on another) and click where the view
+  scale (it starts at *The Sheet's* on a sheet that has a base view or a
+  scale of its own, at *Fit the Sheet* on another) and click where the view
   goes. Without a sheet metal body the command is disabled, and its
   tooltip says why.
 - From the model, **Create Drawing of Flat Pattern…** in the menu of the
@@ -1779,8 +1782,8 @@ such as *an occurrence is gone (49 times)*:
   the field, a detail's label and the title block's SCALE write
   `5/8" = 1'-0"`, not 1:19.2. Choosing a ratio again writes the ratio.
   *The Sheet's* keeps the view at the sheet's scale: the first base
-  view's, which the title block's SCALE gives. Change that view's scale
-  and every view at The Sheet's is drawn again at the new one. The first
+  view's, which the title block's SCALE gives. Change that view's scale,
+  or the Scale in **Sheet…**, and every view at The Sheet's is drawn again at the new one. The first
   base view does not offer it, because the scale is its own; if you
   delete that view, a base view at The Sheet's that takes its place keeps
   the scale it had.
@@ -1882,7 +1885,7 @@ Edges, Shaded, Edges (a shaded view's), Center Marks (and a section's Hatching) 
 panel; Convert to Base View or Convert to Projected View…, Hide View and
 Delete View. Right-click an annotation for Edit Text… (a note or
 a text), Tolerance… (a dimension or a frame) and Delete; the sheet
-itself for Sheet…, Add Revision… and Add Sheet. Copy ends the menu of
+itself for Sheet…, Add Revision… and Add Sheet…. Copy ends the menu of
 what is selected, Paste the blank sheet's. Double-click a note or a text
 to change its text.
 
@@ -1985,6 +1988,7 @@ tools, as icons:
 | Text | Text on the sheet, or in the view clicked (*Drawn*). Click where it goes. |
 | Note | Text on a leader. Click the edge or point it points at, then where the text goes. |
 | Hole Callout | A hole's sizes on a leader: its count (with a pattern's copies), Ø or thread, THRU or depth, and its counterbore or countersink (`4x Ø6.6 ↧ 20`, `⌴ Ø11 ↧ 6.8`). Click the hole's rim where the view looks into it, or its wall seen from the side, then where the text goes. The lines follow the hole when you change it. See *Hole callouts* below. |
+| Notebook Page | A page of the Notebook, or one section of it, in a frame on the sheet. Click where its upper left corner goes. See *A page of the Notebook on a sheet* under [Tables and balloons](#tables-and-balloons). |
 | Datum Label | A datum label (A, B, …) on a face or an axis. The letters of the design's datum labels and the drawings' are one set: a new label takes the first letter no other has. |
 | Feature Control Frame | A geometric tolerance on a face or an axis. A dialog asks for it; its datums are the letters of the design's and the drawings' datum labels. |
 | Surface Finish | A surface finish symbol on a face, with its requirement (`Ra 1.6`), square to its edge; or, clicked on the sheet away from the views, a general symbol of the sheet. On a round face seen from the side (a bore in a section) it sits on the outline you click, and it stays on that outline when the design changes. A datum label, a feature control frame and a weld symbol point at that outline too, wherever their label goes. |
@@ -2257,15 +2261,25 @@ Inches*, *Feet and Fractional Inches*, or one of mm, cm, m, in and ft
 for decimals in that unit. A dimension set to mm on a fractional inch
 sheet writes `12` while the others stay fractional. **Fraction
 Precision**, shown while the dimension writes a fraction, rounds its
-fractions to 1/2 to 1/64 inch (*Drawing's* by default). **Display
-alternate units** writes the length a second time after its own, in the
-unit or fractional display chosen under **Alternate Units** (shown while
-the box is on; in on a metric sheet and mm on an inch or foot sheet at
-first): `12 mm / .47 in` (the alternate value with up to
+fractions to 1/2 to 1/64 inch (*Drawing's* by default). **Alternate
+Units** writes the length a second time after its own: *Drawing's* (the
+default) follows the drawing's **Display alternate units** (see *Drawing
+settings* below), *Off* shows one value whatever the drawing shows, and a
+unit or fractional display is this dimension's own:
+`12 mm / .47 in` (the alternate value with up to
 two decimals; under ASME an inch value drops its leading zero) or
 `12 mm / 1/2"` at 1/2 precision. Both values then name their unit. A
 value replaced by your own text (*Replace Value*) and a thread's
-designation have no alternate value.
+designation have no alternate value, and neither has an angle.
+
+**A note's box.** A note you added with a leader is as wide as its text
+until you give it a **Width** in its panel, or drag the outer edge of its
+text on the sheet (select the note first). Its lines then break between
+words to fit, your own line breaks stay, and the text grows upward; the
+arrow and where it points do not move. Empty the field to make the note as
+wide as its text again. **Alignment** sets the lines to the *Left*,
+*Center* or *Right* of the box; *Auto* starts them at the leader's side.
+The sheet, print, PDF, SVG, DXF and DWG show the same lines.
 
 **Dimension text on several lines.** A dimension's *Text Before*, *Text
 After* and *Replace Value* are boxes of a few lines: press **Enter** to
@@ -2336,7 +2350,8 @@ type ±0.005 in, and the dialog offers 0.005 in when you open it again.
 The size is kept, not the number: change the sheet's Units and the same
 tolerance shows in the new unit. Opening the dialog and pressing OK
 without a change keeps the tolerance exactly as it was. Angles are
-typed in degrees, and annotations in the 3D view in mm, as before.
+typed in degrees. A tolerance of an annotation in the 3D view is typed in
+the design's length unit.
 
 **The drawing's decimals and text height.** With nothing selected, the
 panel shows the sheet with the drawing's **Decimals** and **Text
@@ -2344,7 +2359,7 @@ Height** (mm). They are for every dimension, note, symbol, table and
 text of the drawing that has none of its own: change them once and the
 whole drawing follows. A dimension's own decimals and an annotation's
 own text height win over them; clear an annotation's text height to
-take the drawing's again. *Automatic* decimals write as many as the
+take the drawing's again (the empty field shows it, *Drawing's (3.5)*). *Automatic* decimals write as many as the
 value needs, up to three; the text height is 3.5 mm unless you set one.
 The dimensions a view retrieves from the sketches take the drawing's
 decimals too.
@@ -2372,6 +2387,13 @@ with it, and print and export as shown:
   decimals instead of three on the whole drawing, choose 2 in Decimals;
   to give one dimension other decimals, select it and use its
   *Decimals…*; *Automatic* there takes the drawing's again.
+- **Display alternate units** and **Alternate Units**: write every length
+  on the drawing a second time in another unit, `25.4 mm / 1 in`: linear,
+  aligned, ordinate, radius and diameter dimensions, the ones you have and
+  new ones, on every sheet. Fractions use the drawing's **Fraction
+  Precision**. Off unless you turn it on. A dimension can have its own
+  **Alternate Units** or *Off*; choose *Drawing's* there to follow the
+  drawing again.
 - **Center Line Pattern**: the pattern of the center marks and
   centerlines you add, unless they have their own.
 - **Center Line Reach (mm)**: how much further every end of those center
@@ -2734,7 +2756,9 @@ joint the view shows gets a fillet weld symbol on an edge where the
 members meet, all around when the meeting member's section closes round
 its end (a tube's end on another's side). Members crossing side by
 side, which share no edge, get the fillet where they touch, all around
-when the edges along the contact close round it. A joint that gets no
+when the edges along the contact close round it. A frame's plates count
+too: click a base plate or a gusset, or its member, for the welds between
+them; a joint that a plate's bolts hold gets none. A joint that gets no
 weld is named in the answer with the reason (its members touch along no
 edge, or the view shows none of its edges). *Size* and *Tail* go to every
 new one. Use it again after the frame changes: the welds you edited
@@ -3091,6 +3115,13 @@ while you work in another design's window.
 the whole sketch on the sheet or shows it again. Prints and exported PDF,
 SVG, DXF and DWG files have the sketches that the sheet shows.
 
+**Deleting one.** Right-click the sketch in the Drawings card and choose
+**Delete**, or click it there and press Delete. Its view stays, and **Undo**
+brings the sketch back. With Ctrl+click or Shift+click (Command+click on
+macOS) you can select it with views, annotations and other sketches and
+delete them together in one step. The sketch you are editing cannot be
+deleted: choose **Finish Sketch** or **Cancel Sketch** first.
+
 #### Tables and balloons
 
 The Tables group has the tables' tools:
@@ -3103,6 +3134,7 @@ The Tables group has the tables' tools:
 | Balloon | A component's number from the bill of materials, in a circle on a leader. Click an edge of the component on a view, then where the balloon goes. |
 | Inspection Balloon | An item number in a hexagon beside a dimension or another annotation, for an inspection report. See *Inspection balloons and the inspection table* below. |
 | Inspection Table | A table of the drawing's inspection balloons with their values and tolerances and cells to fill in. |
+| Parameter Table | A table of the design's parameters with their values. Click where its upper left corner goes. See *A table of the design's parameters* below. |
 | Fiducial | An inspection item's number in a triangle, wherever you click. |
 | Custom Table | A table you fill in yourself. Click where its upper left corner goes: it starts with 2 x 2 empty cells. See *Custom tables* below. |
 
@@ -3139,7 +3171,7 @@ where it is on the sheet. Type the table's own title again to get it back.
 
 Format a table to fit its sheet and your company's standard in the same
 panel (any table: bill of materials, hole table, bend table, inspection
-table):
+table, parameter table):
 
 - **Column Order** lists the shown columns in their order on the sheet.
   Select one and click **Move Up** or **Move Down**. Switching a column
@@ -3199,8 +3231,8 @@ show the table as the sheet does. A table you have not formatted looks as
 it always did.
 
 **Docking a table to the frame or the title block.** Drag a Bill of
-Materials, a Hole Table, a Bend Table or an Inspection Table near the drawing frame or the
-title block and it snaps flush onto it once its edge comes within 3 mm:
+Materials, a Hole Table, a Bend Table, an Inspection Table or a Parameter
+Table near the drawing frame or the title block and it snaps flush onto it once its edge comes within 3 mm:
 onto the frame's corners and sides (inside the frame; under a revision
 table in the frame's upper right corner), or onto the title
 block's top edge (above the room kept for the revision table, so a later
@@ -3217,7 +3249,7 @@ Shift (or Alt) while dragging to place it anywhere, also near the frame.
 The snap to the frame and the title block goes before Snap to Grid.
 
 **A table's format in the sheet's template.** Once a Bill of Materials
-(or a Hole Table, a Bend Table, an Inspection Table) looks the way your drawings want it
+(or a Hole Table, a Bend Table, an Inspection Table, a Parameter Table) looks the way your drawings want it
 (your own column headers, for example in Portuguese, the columns' order
 and widths, their alignment, Row Height, Header Row, Header Style, the
 split, the text height, and its dock when it is docked), right-click it
@@ -3278,6 +3310,48 @@ Lines of text in a cell are written one under another, centered in the
 cell's height; a text wider than its cell is not shrunk. Each change is
 one Undo step and is saved with the drawing; the print and the PDF, SVG,
 DXF and DWG exports show the table as the sheet does, with thin lines.
+
+**A page of the Notebook on a sheet.** Notebook Page, in the Text group,
+shows what you wrote in the design's Notebook on the sheet: general notes, a
+test's results, how to assemble. Choose the **Page** and the **Section** (the
+whole page, or one heading with what is under it), then click where the upper
+left corner goes.
+
+- **It follows the page.** Change the text in the Notebook and the sheet
+  changes too; a value on the page is always the one of now. Double-click the
+  frame, or **Open Page**, opens the page.
+- **It looks like the drawing.** The text has the drawing's font and height.
+  Links are written as their names and to-dos have boxes; tables, pictures
+  and code blocks are drawn.
+- **Its frame** is resized by its right edge, its lower edge or the corner
+  between them, or by **Frame Width** and **Frame Height**. Dragging anywhere
+  else moves it.
+- **When the text does not fit,** the frame is dashed on the screen with a
+  warning under it. Make the frame larger, choose a section, or make the
+  text smaller. Prints and exports have no such mark, and leave out what does
+  not fit.
+
+You can place a page on an Assembly Instructions drawing too.
+
+**A table of the design's parameters.** **Parameter Table** lists
+parameters of the design with their values, for example the main sizes of a
+part made in several sizes. Click where its upper left corner goes; no view
+is needed. **Rows**, in the tool's options and in the panel of a table on
+the sheet, says which parameters it lists:
+
+- **User Parameters** (the default): the ones you made in Edit Parameters.
+- **Published**: the ones with a star in Edit Parameters.
+- **All Parameters**: the model's own dimensions too, such as `d1`.
+- **Chosen**: the ones you check in the list under Rows.
+
+The table follows the design: change a parameter and its value changes on
+the sheet, rename it and the table shows the new name, delete it and its
+row goes. Its columns are Name, Value and Comment; switch on **Expression**
+and **Unit** under Columns if you need them. It is sorted by name until you
+choose another column under **Sort By**, and its title is PARAMETERS until
+you type another or clear it. Everything else is as in every table: column
+order, headers and widths, the split, docking and Save Format to Template,
+which keeps the table's look but not which parameters it lists.
 
 **Inspection balloons and the inspection table.** For an inspection
 report, number the dimensions and notes to check, list them in a table with
@@ -3341,14 +3415,26 @@ DXF and DWG files show the cells empty.
 #### Sheets
 
 The tabs over the sheet are the drawing's sheets: click a tab to show
-its sheet. **+** adds a sheet. The context menu of a tab renames or
-deletes it. **Sheet…** sets the sheet's template, size (A4 to A0, ANSI
+its sheet. **+** adds a sheet at the end, and so does **Add Sheet…** in the
+blank sheet's menu. Both first ask for the new sheet's setup, the same
+fields as Sheet…, which start as the last sheet has them; Cancel adds
+nothing. The context menu of a tab renames or
+deletes it. **Sheet…**, above the sheet and in the panel beside it while
+nothing is selected, sets the sheet's template, size (A4 to A0, ANSI
 A to E, or **Custom**: a width and a height of your own in millimeters,
 10 to 10 000 each; such a sheet lies as you give it, so its orientation
-is off), landscape or portrait, the projection method, the units of its
+is off), landscape or portrait, its scale, the projection method, the units of its
 dimensions and tables (the design's, or millimeters, inches and others),
 and the title block's title, drawing number, author and date. Without a drawing number, the title block names the bodies.
 Without a date, it shows the date of the day.
+
+**Scale** is a ratio from the list or one you type, such as 2:3. A sheet
+without views keeps it, its title block says it, and the first base view
+or Flat Pattern view you place starts at it. With *Fit the Sheet* the
+sheet has none, and its first view takes a scale that fits. On a sheet with
+views, Scale is that of the first base view: change it, and that view and
+the views at *The Sheet's* scale are drawn at the new one, while a view with
+a scale of its own keeps it.
 
 The Drawing tab's **Export** menu writes the drawing as PDF (all sheets), SVG, DXF or DWG (a file
 per sheet). In a saved design the file name it suggests is the design's,
@@ -3423,6 +3509,8 @@ in Edit Title Block lists them):
 | `drawing` | the drawing's name | |
 | `number` | the sheet's Drawing Number (Sheet…) | the property `Part number`, else empty |
 | `part_number` | the property `Part number` | empty |
+| `part_name` | the name of the component this sheet's views show (see *The component on the sheet* below) | empty |
+| `sheet_part_number` | the property `Part number` of the component this sheet's views show | empty |
 | `description` | the property `Description` | the Comments of File › Design Properties…, else empty |
 | `author` | the sheet's Drawn By (Sheet…) | the property `Author`, else the Author of File › Design Properties…, else empty |
 | `date` | the sheet's Date (Sheet…) | today's date |
@@ -3439,6 +3527,26 @@ in Edit Title Block lists them):
 | `mass` | the property `Mass` | worked out from the bodies and their materials |
 | `param:Name` | the value of the design's parameter `Name` | `{param:Name}` as written when the design has no such parameter |
 | any other name | the sheet's value of the template's own property of that name (Sheet…) | the property's default in the template, else the component's property of that name, else empty |
+
+**The component on the sheet.** In a drawing of an assembly with a sheet
+for each component, `{title}`, `{name}` and `{part_number}` show the
+assembly's on every sheet. Write `{part_name}` and `{sheet_part_number}` in the
+title block's fields instead, and each sheet shows the name and the Part
+number of the component on it, without typing a title per sheet:
+
+- views of one component, also several of them, of more than one of its
+  occurrences, their projected, section and detail views, or its Flat
+  Pattern: that component;
+- a view of the whole assembly, or of several components together: the
+  assembly;
+- views of different components on one sheet, a view that cannot be drawn,
+  a view placed from a linked design's drawing, or no view: both are empty.
+  Hidden views do not count.
+
+A component without a Part number leaves `{sheet_part_number}` empty;
+MitCad never puts the assembly's in its place. When your template, the
+sheet or the drawing's component already has a property of its own called
+`part_name` or `sheet_part_number`, the field keeps showing that one.
 
 `{File name}` works as any property: the computed **File name** of the
 drawing's component, the design file's name without `.mitcad` (a linked
@@ -5143,6 +5251,9 @@ was: the file's layers, styles and other tables, other programs' data,
 and the objects MitCad does not use. **DXF…** writes the sheets as they
 are drawn instead, as before.
 
+**DWG with Model and Layouts…** beside it writes the same as a `.dwg` file,
+in the drawing's own version. **DWG…** writes the sheet as it is drawn.
+
 The save dialog's file types are the DXF versions the file can be
 written in, from **DXF R2018** to **DXF R2000**; the drawing's own
 version comes first and is chosen. Choose an older one for a program
@@ -5706,6 +5817,22 @@ plan someone sent you. Type the commands on the drawing's command line:
   nothing selected, or with a dash (`-imageadjust`, `-pdfadjust`), they
   ask their values on the command line. `transparency` leaves a
   picture's background out.
+- **Convert PDF…**: select one PDF page, then choose Convert PDF… beside
+  PDF Adjust… in the right-click menu or the Properties panel. The page
+  becomes lines, polylines, solid fills and texts you can edit, in the same
+  place, size and rotation. MitCad first says how many there will be and
+  what is left out; **Cancel** leaves the PDF as it is, and Undo brings it
+  back later. Hidden layers and what is clipped away are not converted.
+  Other copies of the page in the drawing stay, and the PDF file does not
+  change. The new objects are kept in the drawing and written to DXF and
+  DWG without the PDF.
+  - Pictures are left out, and a scanned page has nothing to convert: MitCad
+    does not trace pictures.
+  - Curves become polylines, and each dash of a dashed line becomes a line.
+  - A text becomes a text when the file names its letters; otherwise it
+    stays as outlines. Bold and italic are not kept.
+  - In a page you attached with an older MitCad, texts drawn in the PDF's
+    own fonts stay as outlines. Attach the page again to get them as texts.
 - `imageframe`: 0 hides the pictures' frames, 1 shows and plots them, 2
   shows them but does not plot them. `pdfosnap` 1 lets the object snaps
   find the ends, middles and centers of a page's lines, and the
@@ -5807,8 +5934,8 @@ frame is as large as the area at that scale.
 click two corners of the frame, and the whole drawing is fitted into it.
 With a scale chosen, the whole drawing is shown at that scale in a frame
 of its size, centered between the two corners; to show only part of it,
-drag the frame's handles afterwards. On a sheet that already has a base
-view the command starts at *The Sheet's* scale, which the view then
+drag the frame's handles afterwards. On a sheet that has a base
+view or a scale of its own the command starts at *The Sheet's* scale, which the view then
 follows; choose *Fit to the Frame* to fill the frame instead.
 
 Either way the view is one undo step, and Esc before the last click

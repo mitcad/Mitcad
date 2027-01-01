@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: MIT
+# The order of the Browser's folders (mitcad#8211), on the design of
+# browser-folder-order.json: the root's bodies in the folders Glass, Wood and
+# Steel of its Bodies folder, its components in Rails, Posts and Panels.
+#   1. Steel dragged onto Glass's row near its top edge: before it, one undo
+#      step; Undo and Redo. Its menu has no Move Up now, Wood's no Move Down.
+#   2. Order > Move Up on Panels, twice: the first of the components' folders.
+#   3. Rails dragged onto a folder of the Bodies folder: refused, saying why.
+#   4. Saved (the wrapper opens the file again and checks the order with
+#      browser-folder-order-check.json).
+# Of three folders, the first has no Move Up and the last no Move Down, which
+# tells the order of the rows.
+# Run by tools/ui-browser-folder-order-test.sh (Linux).
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^Browser opened (folded|expanded): ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Bodies at '
+wait-log '^Browser Root/Bodies/Steel at ' 30
+wait-idle
+capture-undo-depth start
+
+# 1. The third body folder before the first.
+mark
+drag-logged '^Browser Root/Bodies/Steel at ' '^Browser Root/Bodies/Glass at ' 0 -7
+wait-log '^Browser drop aim before Root/Bodies/Glass: allowed$'
+wait-log '^Browser drop: Steel before Root/Bodies/Glass$'
+wait-log '^Reordered Steel before Glass$'
+wait-idle
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Undo: Reorder Steel$'
+wait-idle
+mark
+context-menu-logged '^Browser Root/Bodies/Glass at ' cancel
+wait-log '^Context menu: .*Dissolve Folder [|] Order'
+expect-log '^Context menu disabled: Move Up$'
+wait-idle
+command edit.redo
+wait-idle
+expect-undo-depth ${start} 1
+mark
+context-menu-logged '^Browser Root/Bodies/Steel at ' cancel
+wait-log '^Context menu: .*Dissolve Folder [|] Order'
+expect-log '^Context menu disabled: Move Up$'
+wait-idle
+mark
+context-menu-logged '^Browser Root/Bodies/Wood at ' cancel
+wait-log '^Context menu: .*Dissolve Folder [|] Order'
+expect-log '^Context menu disabled: Move Down$'
+wait-idle
+
+# 2. Move Up on the last of the components' folders, twice.
+mark
+context-menu-logged '^Browser Root/Panels at ' 'Order/Move Up'
+wait-log '^Context menu Order: Move Up [|] Move Down$'
+wait-log '^Reordered Panels before Posts$'
+wait-idle
+mark
+context-menu-logged '^Browser Root/Panels at ' 'Order/Move Up'
+wait-log '^Reordered Panels before Rails$'
+wait-idle
+expect-undo-depth ${start} 3
+mark
+context-menu-logged '^Browser Root/Panels at ' cancel
+wait-log '^Context menu: .*Dissolve Folder [|] Order'
+expect-log '^Context menu disabled: Move Up$'
+wait-idle
+
+# 3. A folder of components among the bodies' folders: refused.
+mark
+drag-logged '^Browser Root/Rails at ' '^Browser Root/Bodies/Glass at '
+wait-log '^Browser drop aim onto Root/Bodies/Glass: refused$'
+wait-log '^Browser drop note: A folder goes before or after another folder of the same list$'
+wait-log '^Browser drop refused: Rails onto Root/Bodies/Glass$'
+wait-idle
+expect-no-log '^Reordered '
+expect-undo-depth ${start} 3
+
+# 4. Saved.
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|TestDriver: FAIL'

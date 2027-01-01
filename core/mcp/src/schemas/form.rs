@@ -295,15 +295,16 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "form.set_cage", "form": "F1", "cage": tetrahedron()}]
         }),
         "form.transform" => json!({
-            "description": "Turns cage vertices, edges and faces about x, then y, then z through a point, then moves them, as one edit (Edit Form's Transform). Result: moved; undo step Transform in <Form>.",
+            "description": "Scales cage vertices, edges and faces along x, y and z about a point, then turns them about x, then y, then z through it, then moves them, as one edit (Edit Form's Transform). Result: moved; undo step Transform in <Form>.",
             "properties": {
                 "form": form(),
                 "vertices": vertices("Vertices"),
                 "edges": edges("Edges"),
                 "faces": faces("Faces"),
+                "factors": vec3("The scale along x, y and z before the turn; not 0; default 1 each"),
                 "angles": vec3("Radians about x, then y, then z, right-handed; default none"),
                 "by": vec3("The move after the turn [x, y, z], mm; default none"),
-                "origin": vec3("The point the turns are about; left out: the selection's center"),
+                "origin": vec3("The point the scale and the turns are about; left out: the selection's center"),
                 "preview": preview()
             },
             "required": ["form"],

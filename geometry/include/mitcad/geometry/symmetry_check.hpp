@@ -84,7 +84,8 @@ constexpr double kSymmetryMinTolerance = 1e-4;
 // plane through `origin` with `normal`. Throws std::invalid_argument for a
 // tolerance the check cannot take (not positive and finite, finer than
 // kSymmetryMinTolerance or than the body's own accuracy), and
-// std::runtime_error when a face's class cannot be established (in words).
+// std::runtime_error when a face's class cannot be established (in words) or
+// an allocation failed ("symmetry check: out of memory", W-1030).
 // The body is not modified. Cancellable (cancel.hpp).
 std::vector<FaceSymmetry> symmetry_check(const Shape& body, const gp_Pnt& origin, const gp_Dir& normal,
                                          double tolerance);
@@ -123,7 +124,9 @@ struct SymmetricPlane {
 // last. A face whose image cannot be bounded leaves its plane open unless
 // another face decides it. The planes left share the limit evenly, what one
 // does not use going to the next. Throws std::invalid_argument for a
-// tolerance as symmetry_check does. The body is not modified. Cancellable.
+// tolerance as symmetry_check does, and std::runtime_error ("symmetry test:
+// out of memory") where an allocation failed, which leaves no plane open
+// (W-1030). The body is not modified. Cancellable.
 SymmetricPlane symmetric_plane(const Shape& body, const gp_Pnt& origin, const std::vector<gp_Dir>& normals,
                                double tolerance, const SymmetryLimit& limit = {});
 

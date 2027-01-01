@@ -22,7 +22,9 @@
 #     found". In the same start the worker of one's own below.
 #   - A device that fails while it renders (the worker's test hook
 #     MITCAD_RENDER_TEST_DEVICE_FAILURE): the CPU takes over, the view says
-#     so, and the render finishes.
+#     so, and the render finishes. In the same start a GPU type whose
+#     driver crashes while devices are listed (mitcad#8167,
+#     MITCAD_RENDER_TEST_GPU_LISTING): it is skipped, and Preferences says so.
 #   - A render worker of one's own (mitcad#1332), picked in Preferences
 #     (render/worker; here the shipped one under another name, as a user's
 #     own OptiX worker is): it starts and renders, and Preferences shows it.
@@ -138,7 +140,7 @@ if [ -n "$NOTE" ] && grep -E '^OpenGL renderer: ' "$UI_LOG" | tail -1 | grep -qE
     NOTE_LOGGED="note \""
   fi
 fi
-ui_expect_new "Preferences: render settings note \"Render device and Render worker are for the Rendered view (View › Visual Style › Rendered) and Render Image." \
+ui_expect_new "Preferences: render settings note \"Both are for the Rendered view and Render Image only." \
   "a note says what the render device and worker are for"
 ui_expect_new "Preferences: render device automatic item \"$AUTOMATIC\"; $NOTE_LOGGED" \
   "the Automatic item names ${GPU:-the CPU}${NOTE:+, and the note says why no GPU is listed}"
@@ -219,8 +221,14 @@ text = re.sub(r"(?m)^worker=.*\n", "", text) # the shipped worker again
 open(path, "w").write(text)
 EOF
 export MITCAD_RENDER_TEST_DEVICE_FAILURE="a test's device failure"
+# And a GPU type, not the one that renders, whose driver crashes while the
+# worker looks for devices.
+SKIPPED=ONEAPI
+SKIPPED_KIND="Intel oneAPI GPUs"
+[[ $GPU == *"(ONEAPI)" ]] && { SKIPPED=HIP; SKIPPED_KIND="AMD HIP GPUs"; }
+export MITCAD_RENDER_TEST_GPU_LISTING="$SKIPPED:crash"
 ui_start_app --open "$WORK/block.mitcad"
-unset MITCAD_RENDER_TEST_DEVICE_FAILURE
+unset MITCAD_RENDER_TEST_DEVICE_FAILURE MITCAD_RENDER_TEST_GPU_LISTING
 ui_expect_log "Opened $WORK/block.mitcad" "the block is open a third time"
 ui_mark
 ui_step "View > Rendered" ui_command "Rendered"
@@ -228,6 +236,17 @@ ui_expect_new "Render device fallback: Rendering on the CPU: ${GPU:-$CPU} failed
   "the CPU takes over from the failed device" 30
 ui_expect_new "View message: Rendering on the CPU: ${GPU:-$CPU} failed" "the view says so"
 expect_rendered "the CPU renders the same scene"
+# Its driver's crash while devices are listed (mitcad#8167): the type is
+# skipped, the view rendered as before, and Preferences says so.
+ui_expect_new "Render GPU types skipped: $SKIPPED (skipped: its driver stopped while MitCad looked for devices)" \
+  "the worker skipped the GPU type whose driver crashed"
+ui_mark
+ui_step "preferences, Graphics (search)" ui_command "Preferences: Graphics"
+ui_expect_new "$SKIPPED_KIND were skipped: their driver stopped while MitCad looked for devices." \
+  "Preferences' note says that the GPU type was skipped" 30
+ui_focus_dialog '^Preferences$'
+ui_key Escape
+ui_focus_main
 ui_stop_app
 
 echo "--- A picked worker of another protocol version"

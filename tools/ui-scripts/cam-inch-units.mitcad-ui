@@ -146,6 +146,25 @@ focus-widget camMachineCornerTolerance
 key ctrl+a
 key Backspace
 expect-widget-property camMachineCornerTolerance text ''
+# A slower Z axis (mitcad#8003): empty at first, a zero refused, inches typed.
+expect-widget-property camMachineMaxFeedZ text ''
+expect-widget-property camMachineAccelerationZ text ''
+focus-widget camMachineAccelerationZ
+type '0'
+button '^OK$'
+focus-dialog '^Edit Machine$'
+expect-widget-property camMachineMessage text 'The Z acceleration must be a number of mm/s² above zero, or empty.'
+focus-widget camMachineAccelerationZ
+key ctrl+a
+type '200'
+focus-widget camMachineMaxFeedZ
+type '0'
+button '^OK$'
+focus-dialog '^Edit Machine$'
+expect-widget-property camMachineMessage text 'The Maximum Z feed per minute must be a length above zero, or empty.'
+focus-widget camMachineMaxFeedZ
+key ctrl+a
+type '40'
 focus-widget camMachineTravelX
 key ctrl+a
 type '20'
@@ -168,6 +187,8 @@ expect-model-text '{"query":"cam_machines"}' 'machines.0.machine.travel.max.0' '
 expect-model-text '{"query":"cam_machines"}' 'machines.0.machine.travel.max.1' '^400$'
 expect-model-text '{"query":"cam_machines"}' 'machines.0.machine.max_feed' '^5000$'
 expect-model-text '{"query":"cam_machines"}' 'machines.0.machine.rapid_feed' '^6000$'
+expect-model-text '{"query":"cam_machines"}' 'machines.0.machine.max_feed_z' '^(1016|1015[.]9999)'
+expect-model-text '{"query":"cam_machines"}' 'machines.0.machine.acceleration_z' '^200$'
 focus-dialog '^CNC Libraries$'
 key Escape
 wait-log '^CAM machines dialog closed$'
@@ -389,6 +410,8 @@ focus-dialog '^Edit Machine$'
 expect-widget-property camMachineTravelX text '508 mm'
 expect-widget-property camMachineTravelY text '400 mm'
 expect-widget-property camMachineMaxFeed text '5000 mm'
+expect-widget-property camMachineMaxFeedZ text '1016 mm'
+expect-widget-property camMachineAccelerationZ text '200'
 expect-widget-property camMachineCornerTolerance placeholderText '0.01${nbsp}mm'
 expect-widget-property camMachineCornerTolerance toolTip 'How far a corner may be rounded to keep speed (G64 P), for the machine time; empty: 0.01${nbsp}mm'
 focus-widget camMachineCornerTolerance

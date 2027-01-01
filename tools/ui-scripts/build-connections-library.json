@@ -29,6 +29,13 @@
        "frames": [{"name": "seat", "kind": "end"}, {"name": "mount_b", "kind": "slot"}],
        "connector": {"junctions": ["L", "T"], "space": "end",
                      "mates": [{"frame": "seat", "to": "end"}, {"frame": "mount_b", "to": "slot"}],
+                     "fasteners": [], "machining": []}}},
+    {"id": "plate-other-slot", "path": "connectors/plate-test.mitcad", "name": "Plate for another slot test",
+     "category": "connectors", "part_number": "PL-B",
+     "build": {"role": "connector", "systems": [{"type": "B", "slot": 8, "grid": 30}],
+       "frames": [{"name": "seat", "kind": "end"}, {"name": "mount_b", "kind": "slot"}],
+       "connector": {"junctions": ["L", "T"], "space": "end",
+                     "mates": [{"frame": "seat", "to": "end"}, {"frame": "mount_b", "to": "slot"}],
                      "fasteners": [], "machining": []}}}
   ],
   "connections": [
@@ -44,6 +51,13 @@
      "part": {"library": "test-profiles", "component": "plate-test"}, "frame": "seat", "along": "mount_b",
      "screws": [{"screw": {"library": "test-profiles", "component": "screw-test", "config": "M5x12"}, "seat": "lip",
                  "under": "1 mm"}],
+     "machining": [
+       {"on": "a", "frame": "end", "hole": {"diameter": "4.2 mm", "depth": "15 mm", "thread": "M5"}},
+       {"on": "b", "frame": "slot", "hole": {"diameter": "4.5 mm", "through": true}}],
+     "source": "Synthetic, of this test."},
+    {"id": "other-slot", "name": "Other Slot", "description": "Direct, for another slot system.",
+     "systems": [{"type": "B", "slot": 8, "grid": 30}], "junctions": ["L", "T"],
+     "screws": [{"screw": {"library": "test-profiles", "component": "screw-test", "config": "M5x12"}, "seat": "lip"}],
      "machining": [
        {"on": "a", "frame": "end", "hole": {"diameter": "4.2 mm", "depth": "15 mm", "thread": "M5"}},
        {"on": "b", "frame": "slot", "hole": {"diameter": "4.5 mm", "through": true}}],

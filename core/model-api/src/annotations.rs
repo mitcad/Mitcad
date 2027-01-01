@@ -26,20 +26,23 @@ use serde_json::{Map, Value, json};
 use super::ApiError;
 use super::analysis::{MeasureCache, MeasuredPicks};
 use super::annotation_sketch_picks::{NOTE_ONLY, placed_sketch_pick};
-use super::drawing_annotations::add_annotation_notice;
+use super::drawing_annotations::{add_annotation_notice, missing_parameters_message};
+use super::drawing_templates::model_note_text;
 use super::measure_axes::Element;
 use super::measurements::{
     Drawn, Found, across, add_drawn, check_kind, default_kind, no_single_value, values_of,
 };
 use super::prelude::*;
 use mitcad_model::datum::Vec3;
+use mitcad_model::ids::ComponentUid;
 use mitcad_model::internal::document::normalized_color;
 use mitcad_model::kernel::Kernel;
+use mitcad_model::notebook::AnnotationShows;
 use mitcad_model::transform::Transform;
 use mitcad_model::{
-    Annotation, AnnotationFormat, AnnotationPlane, Characteristic, DatumNeed, DimensionDisplay,
-    Document, GeometricTolerance, LengthDisplay, MeasureKind, MeasurePick, ShownBodies,
-    TEXT_HEIGHTS, Tolerance, automatic_text_height, fractional_length_text,
+    AlternateUnits, Annotation, AnnotationFormat, AnnotationPlane, Characteristic, DatumNeed,
+    DimensionDisplay, Document, GeometricTolerance, LengthDisplay, MeasureKind, MeasurePick,
+    ShownBodies, TEXT_HEIGHTS, Tolerance, automatic_text_height, fractional_length_text,
 };
 
 const X: Vec3 = [1.0, 0.0, 0.0];
@@ -187,6 +190,9 @@ pub(super) struct AnnotationEdit {
     group: Option<Option<String>>,
     #[serde(default)]
     visible: Option<bool>,
+    /// How it is shown on the model: `full`, `name` or `number`.
+    #[serde(default)]
+    shows: Option<AnnotationShows>,
     #[serde(default)]
     a: Option<MeasurePick>,
     #[serde(default, deserialize_with = "present")]
@@ -228,13 +234,14 @@ pub(super) struct FormatEdit {
     #[serde(default, deserialize_with = "present")]
     replace: Option<Option<String>>,
     /// Its own Length Display, Fraction Precision and alternate units
-    /// (mitcad#5022); `null`: its sheet's, its drawing's, none.
+    /// (mitcad#5022); `null`: its sheet's, its drawing's, its drawing's
+    /// (mitcad#8119; `off`: none).
     #[serde(default, deserialize_with = "present")]
     length_display: Option<Option<DimensionDisplay>>,
     #[serde(default, deserialize_with = "present")]
     fraction_precision: Option<Option<u8>>,
     #[serde(default, deserialize_with = "present")]
-    alternate_units: Option<Option<DimensionDisplay>>,
+    alternate_units: Option<Option<AlternateUnits>>,
 }
 
 impl FormatEdit {
@@ -1006,6 +1013,7 @@ impl<K: Kernel> AnnotationsOps<K> for Document<K> {
             color,
             group,
             visible,
+            shows,
             a,
             b,
             plane,
@@ -1168,6 +1176,9 @@ impl<K: Kernel> AnnotationsOps<K> for Document<K> {
             }
             if let Some(visible) = visible {
                 annotation.visible = visible;
+            }
+            if let Some(shows) = shows {
+                annotation.shows = shows;
             }
             if let Some(a) = &a {
                 annotation.a = a.clone();
@@ -1653,12 +1664,33 @@ impl<K: Kernel> AnnotationsLocal<K> for Document<K> {
     ) -> Value {
         let mut value = serde_json::to_value(annotation).expect("annotations serialize");
         value["visible"] = json!(annotation.visible);
+        // Its own number, and how it is shown on the model: `full`, `name` or
+        // `number` (mitcad#8137).
+        value["number"] = json!(annotation.number);
+        value["shows"] = json!(annotation.shows);
         if annotation.kind.is_leader() {
             // A frame may refer to the drawings' datum labels too: the
             // model's and the drawings' letters are one set (mitcad#745).
             let letters = self.all_datum_letters();
             let datums: Vec<&str> = letters.iter().map(String::as_str).collect();
-            value["label"] = leader_label(annotation, units, &datums).to_json();
+            let mut filled = None;
+            let mut missing = Vec::new();
+            if let Some(text) = annotation.text.as_deref().filter(|t| t.contains('{')) {
+                let mut note = annotation.clone();
+                note.text = Some(model_note_text(
+                    self,
+                    text,
+                    pick_component(self, &annotation.a),
+                    &mut missing,
+                ));
+                filled = Some(note);
+            }
+            let shown = filled.as_ref().unwrap_or(annotation);
+            let mut label = leader_label(shown, units, &datums);
+            if !missing.is_empty() {
+                label.warning = Some(missing_parameters_message(&missing));
+            }
+            value["label"] = label.to_json();
         }
         // A material or process note's words, written from its body as the
         // design is now (mitcad#1049); a pick that is no body's breaks it.
@@ -1934,7 +1966,8 @@ impl<K: Kernel> AnnotationsLocal<K> for Document<K> {
     fn annotation_preview(&self, annotation: Annotation) -> Result<Value, ApiError> {
         // As add_annotation stores it (its name, colour, group, frame), so
         // that what is shown is what is added.
-        let annotation = self.annotation_to_add(annotation)?;
+        let mut annotation = self.annotation_to_add(annotation)?;
+        annotation.number = self.notebook().next_annotation;
         let unit = self.parameters().context().default_length_unit;
         let units = Units::new(unit.symbol(), unit.millimetres());
         // As the `annotations` query holds them once it is added.
@@ -3363,6 +3396,7 @@ fn dimension_label_as(
     // own, `12 mm / 1/2"`; not after a thread's designation.
     let alternate = format
         .alternate_units
+        .and_then(AlternateUnits::shown)
         .filter(|_| !angle && thread.is_none())
         .map(|alternate| alternate_text(value, alternate, units));
     let millimetres = if units.millimetres > 0.0 {
@@ -3780,6 +3814,15 @@ pub(super) fn geometric_characteristics_json() -> Value {
             })
             .collect(),
     )
+}
+
+/// The component a note is about: its body's or its sketch's.
+fn pick_component<K: Kernel>(doc: &Document<K>, pick: &MeasurePick) -> ComponentUid {
+    let sketch = || Some(doc.feature(pick.sketch?)?.component);
+    pick.body
+        .and_then(|body| doc.body_component(body))
+        .or_else(sketch)
+        .unwrap_or(ComponentUid::ROOT)
 }
 
 /// A note's text: its lines, and all of them on one line.

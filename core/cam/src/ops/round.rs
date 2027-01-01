@@ -96,7 +96,8 @@ pub struct RoundOp {
     #[serde(default)]
     pub boundary: Option<Region>,
     /// The distance between turns or radii (mm), at most the tool's
-    /// diameter; `None`: a tenth of the diameter.
+    /// diameter; `None`: a tenth of the diameter, of a tapered mill's ball
+    /// tip.
     #[serde(default)]
     pub stepover: Option<f64>,
     /// How far from the center the radii are the stepover apart; the
@@ -128,7 +129,7 @@ pub struct RoundOp {
 impl RoundOp {
     pub fn stepover_for(&self, tool: &Tool) -> f64 {
         self.stepover
-            .unwrap_or(tool.diameter * DEFAULT_STEPOVER_SHARE)
+            .unwrap_or(tool.end_diameter() * DEFAULT_STEPOVER_SHARE)
     }
 }
 
@@ -563,7 +564,7 @@ pub fn round_finish(op: &RoundOp, surface: &Surface, tool: &Tool) -> Result<Tool
         max_slope: op.max_slope,
         within: None,
         tolerance,
-        spacing: (cutter.radius / 4.0).clamp(1e-3, 1.0),
+        spacing: (cutter.end_radius() / 4.0).clamp(1e-3, 1.0),
     };
     let mut linker = Linker::new(&probe, &area, op.heights, &op.cutting, stepover);
     match op.pattern {

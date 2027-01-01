@@ -353,6 +353,7 @@ impl<S> Copied<S> {
             Read::PrintBed(..)
             | Read::Condition(..)
             | Read::WallFlange(..)
+            | Read::Placing(..)
             | Read::CornerReliefs(..) => {
                 return Err("it reads a definition outside its own".to_owned());
             }

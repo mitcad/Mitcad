@@ -60,9 +60,7 @@ namespace {
 
 namespace g = mitcad::geometry;
 
-// The bodies and names this test needs, of its own: the shared helpers of
-// check.hpp are defined in test_main.cpp, which only test_geometry links,
-// not this bundle.
+// The bodies and names this test needs, of its own.
 
 // Line i of a rectangle whose lines are c<first>..c<first + 3>, keyed as
 // the sketch keys it: its own curve, then the curves before and after it.

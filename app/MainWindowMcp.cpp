@@ -5,6 +5,7 @@
 // ...) are in MainWindowMcpUi.cpp (mitcad#265). document_new is the one
 // tool that makes another window's document (mitcad#1266).
 #include "MainWindow.hpp"
+#include "notebook/PagePanel.hpp"
 #include "WindowManager.hpp"
 #include "framework/CommandRegistry.hpp"
 
@@ -21,6 +22,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSet>
 #include <QJsonValue>
 #include <QLabel>
 #include <QList>
@@ -31,6 +33,7 @@
 #include <QThread>
 #include <QTimer>
 
+#include "agent/AgentContent.hpp"
 #include "agent/ChatController.hpp"
 #include "browser/BrowserController.hpp"
 #include "drawings/DrawingWorkspace.hpp"
@@ -47,6 +50,7 @@
 #include "mcp/ModalGuard.hpp"
 #include "sketch/Sketch3dController.hpp"
 #include "mcp/LogNames.hpp"
+#include "view/QuickTodo.hpp"
 #ifdef MITCAD_MACOS_NATIVE_UI
 #include "platform/NativeDialogs.hpp"
 #include "platform/NativeMacWindow.hpp"
@@ -698,6 +702,17 @@ QJsonObject MainWindow::mcpExport(const QJsonObject& arguments) {
   }
   const QScopedValueRollback<bool> active(m_mcpRequestActive, true);
   QJsonObject result;
+  // A page of the Notebook on it that waits for the user's review is not
+  // written to a file (mitcad#8137).
+  if (const QString drawing = command.value(QStringLiteral("drawing")).toString();
+      plan.value(QStringLiteral("drawing")).toBool() && !drawing.isEmpty()) {
+    const QJsonObject shown = query({{QStringLiteral("query"), QStringLiteral("notebook_pieces")},
+                                     {QStringLiteral("drawing"), drawing}})
+                                  .toObject();
+    if (!agent::AgentContent::allApproved(shown, agentDisclosure())) {
+      refuse(agent::AgentContent::drawingWithheld());
+    }
+  }
   if (plan.value(QStringLiteral("drawing")).toBool()) {
     // A drawing checks each sheet's file before it writes any.
     try {
@@ -736,7 +751,7 @@ QJsonObject MainWindow::mcpInsertBoard(const QJsonObject& arguments) {
                       {QStringLiteral("path"), path},
                       {QStringLiteral("model_folders"), QJsonArray::fromStringList(mcp::agentFolders())}};
   if (!m_filePath.isEmpty()) {
-    command.insert(QStringLiteral("base"), QFileInfo(m_filePath).absolutePath());
+    command.insert(QStringLiteral("base"), QFileInfo(editedDesignFile()).absolutePath());
   }
   for (const QString& field : {QStringLiteral("holes"), QStringLiteral("copper"), QStringLiteral("silkscreen"),
                                QStringLiteral("stand_ins"), QStringLiteral("bom_excluded"), QStringLiteral("name")}) {
@@ -1264,12 +1279,33 @@ bool leavesWindow(const QString& name, const QJsonObject& arguments) {
 
 QJsonObject MainWindow::mcpTool(const QString& name, const QJsonObject& arguments) {
   const QPointer<MainWindow> window(this);
+  // What is written in the window while an agent uses its keyboard and mouse
+  // is not the user's alone (mitcad#8137): it waits for the review, whatever
+  // Share what I write with AI assistants says. Before the call, as its keys
+  // arrive during it, and after it, as they may arrive later.
+  static const QSet<QString> input{QStringLiteral("ui_click"), QStringLiteral("ui_type"), QStringLiteral("ui_dialog"),
+                                   QStringLiteral("ui_command")};
+  const auto noteInput = [this] {
+    ++m_agentUiActs;
+    if (m_page != nullptr) {
+      m_page->text()->noteAgentChange();
+    }
+  };
+  if (input.contains(name)) {
+    noteInput();
+  }
   const QJsonObject answer = runMcpTool(name, arguments);
+  if (window && input.contains(name)) {
+    noteInput();
+  }
   // Whatever else an agent did may have changed an open panel or moved its
   // buttons (mitcad#7113). A refused call did not, but for a ui_command that
   // filled some inputs before the refusal: scriptInputs notes it itself.
   if (window && m_session && !leavesWindow(name, arguments)) {
     m_session->noteAgentChange();
+  }
+  if (window && m_quickTodo != nullptr && !leavesWindow(name, arguments)) {
+    m_quickTodo->noteAgentChange();
   }
   return answer;
 }

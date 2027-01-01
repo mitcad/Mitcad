@@ -4615,6 +4615,9 @@ Built buildSweptCut(const CommandState& state, const CommandContext& context) {
   }
   QJsonObject extent{{QStringLiteral("type"), QStringLiteral("through_all")}};
   if (sweptByDistance(state)) {
+    if (distanceIsZero(state)) {
+      return askDistance(false); // as the extent Distance starts (mitcad#8109)
+    }
     extent = {{QStringLiteral("type"), QStringLiteral("distance")},
               {QStringLiteral("distance"), state.expression(QStringLiteral("distance"))}};
   } else if (sweptSymmetric(state)) {
@@ -4729,7 +4732,7 @@ CommandDef sheetCutCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("How far the cut reaches along the sketch's normal; Symmetric: through all "
                                    "on both sides"))
           .withVisible(cutSwept),
-      valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("10 mm"))
+      valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("0 mm"))
           .withStepMinimum(0.0, true)
           .withTooltip(QObject::tr("How far the cut reaches from the sketch along its normal"))
           .withDefaultDistance() // mitcad#3245
@@ -6228,7 +6231,7 @@ CommandDef sheetExtendCommand(const CommandContext& context) {
       selectionInput(QStringLiteral("edge"), QObject::tr("Edge"), SelectKind::Edge | SelectKind::Face, 1, 1)
           .withTooltip(QObject::tr("A straight free edge, or its side face, of a flat face of the sheet"))
           .withAccepts(takesSheetWalls(context)),
-      valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("10 mm"))
+      valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("0 mm"))
           .withStepMinimum(0.0, true)
           .withTooltip(QObject::tr("How far the edge moves outward, square to it in the face's plane"))
           .withDefaultDistance(), // mitcad#3245
@@ -6249,6 +6252,9 @@ CommandDef sheetExtendCommand(const CommandContext& context) {
     }
     if (!pick.value(QStringLiteral("straight")).toBool()) {
       return Built::failure(QObject::tr("Only a straight edge can be extended."), QStringLiteral("edge"));
+    }
+    if (distanceIsZero(state)) {
+      return askDistance(false); // as a new Extend starts (mitcad#8109)
     }
     result.def = {{QStringLiteral("type"), QStringLiteral("sheet_extend")},
                   {QStringLiteral("body"), item.owner},

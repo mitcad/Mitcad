@@ -90,6 +90,14 @@ fn touched_in_children<K: Kernel>(ctx: &mut EvalContext<'_, K>, tool: &K::Shape)
         // A kernel without boxes tests every body.
         Err(_) => None,
     };
+    // Not what a Remove Component step before ended (mitcad#8216).
+    let ended = ctx.env.ended();
+    if !ended.is_empty() {
+        ctx.reads.push(crate::recompute::Read::Structure(
+            super::extrude_scope::structure_key(&ctx.env),
+        ));
+        paths.retain(|path| !ended.ends(path));
+    }
     let mut candidates: Vec<(Touched, K::Shape)> = Vec::new();
     for path in paths {
         let Some(last) = path.last().copied() else {

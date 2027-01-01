@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/BuildMountCommand.cpp app/commands/BuildCommands.cpp app/build/BuildModel.cpp
+# check-all sources: app/commands/BuildMountCommand.cpp app/commands/BuildCommands.cpp app/build/BuildModel.cpp app/build/BuildParts.cpp
 # check-all sources: app/build/MainWindowMountView.cpp app/view/PickFaceView.cpp app/view/PickFaceView.hpp
 # check-all sources: app/view/PickFaceGlide.cpp app/OcctViewer.cpp app/webbrowser/MainWindowComponentWeb.cpp
 # check-all sources: app/framework/CommandSession.cpp app/framework/Selection.cpp app/browser/BrowserController.cpp

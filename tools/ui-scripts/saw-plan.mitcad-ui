@@ -9,8 +9,7 @@
 #      again.
 #   4. Find Savings…: the sheets each depth takes.
 #   5. The pages as a PDF.
-# Run by tools/ui-saw-plan-test.sh (Linux), tools/ui-windows-saw-plan-test.ps1
-# and tools/ui-macos-saw-plan-test.sh, which give MITCAD_TEST_WORK.
+# Run by tools/ui-saw-plan-test.sh, which gives MITCAD_TEST_WORK.
 expect-ever 'View area'
 wait-idle
 

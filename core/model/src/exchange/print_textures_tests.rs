@@ -125,6 +125,61 @@ fn two_pixels(dark: u8, bright: u8) -> Texture {
     }
 }
 
+/// The images of the metals' finishes (mitcad#8222) are made by the program
+/// itself: every reader opens them, their mean is the look's colour and
+/// roughness, and their normals point out of the surface.
+#[test]
+fn the_metals_finishes_images_open_and_keep_the_looks_values() {
+    use crate::appearance::{ImageData, library_appearance, other_finishes, srgb_to_linear};
+    let mut images = 0;
+    for metal in [
+        "steel_satin",
+        "aluminum_anodized",
+        "brass_polished",
+        "copper",
+    ] {
+        for id in other_finishes(metal) {
+            let look = library_appearance(&id).unwrap();
+            let Some(texture) = &look.texture else {
+                continue;
+            };
+            let read = |data: Option<&ImageData>, path: &str| {
+                let (bytes, format) = super::super::usdz::image_file(data, path, None).unwrap();
+                assert_eq!(format, "png", "{id}");
+                let image = image_trace::decode_rgba("png", &bytes).unwrap();
+                assert_eq!(image.pixels.len(), image.width * image.height);
+                image.pixels
+            };
+            let mean = |pixels: &[[u8; 4]], k: usize, value: fn(f64) -> f64| {
+                let sum: f64 = pixels
+                    .iter()
+                    .map(|pixel| value(f64::from(pixel[k]) / 255.0))
+                    .sum();
+                sum / pixels.len() as f64
+            };
+            if texture.data.is_some() {
+                let pixels = read(texture.data.as_ref(), &texture.path);
+                for k in 0..3 {
+                    let colour = srgb_to_linear(look.base_color[k]);
+                    let found = mean(&pixels, k, srgb_to_linear);
+                    assert!((found - colour).abs() < 0.01, "{id}: {found} for {colour}");
+                }
+                images += 1;
+            }
+            let rough = texture.roughness.as_ref().unwrap();
+            let found = mean(&read(rough.data.as_ref(), &rough.path), 0, |v| v);
+            assert!((found - look.roughness).abs() < 0.01, "{id}: {found}");
+            let normal = texture.normal.as_ref().unwrap();
+            let pixels = read(normal.data.as_ref(), &normal.path);
+            assert!((mean(&pixels, 0, |v| v) - 0.5).abs() < 0.01, "{id}");
+            assert!((mean(&pixels, 1, |v| v) - 0.5).abs() < 0.01, "{id}");
+            assert!(mean(&pixels, 2, |v| v) > 0.95, "{id}");
+        }
+    }
+    // Milled, turned and engine turned of each metal.
+    assert_eq!(images, 12);
+}
+
 #[test]
 fn the_relief_is_as_deep_as_asked_whatever_the_images_range() {
     let image = heights(&two_pixels(250, 253), None, 0.4).unwrap().unwrap();

@@ -8,7 +8,14 @@
 
 #include <gp_Pnt.hxx>
 
+#include "../framework/Selection.hpp"
+
 namespace mitcad::cmd {
+
+// Whether a click on `item` only chooses its face for Curve on Face and
+// places no point (mitcad#8105): none of `chosen`, the faces in the Face
+// input before the click, is of the item's body as seen at its occurrence.
+bool picksFaceOnly(const Selection& chosen, const SelectionItem& item);
 
 // Curve on Face's insert (mitcad#4145, mitcad#4183): a click on the curve
 // between two of its fit points adds a point there, in the order the curve

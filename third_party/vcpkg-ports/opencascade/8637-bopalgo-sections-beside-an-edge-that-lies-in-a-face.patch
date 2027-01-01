@@ -1,0 +1,97 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo_PaveFiller::PostTreatFF: the sections a face makes with two others beside
+their common edge stay two also where that edge lies in one of the two (W-637,
+follow-up of mitcad#7446).
+
+The case: a ring's sector, its outer edge at z = 10 an arc of radius 20 between a
+cylinder and a cone, with the tolerance 0.002, split at once by the plane z = 10 and
+by a cone that crosses the arc 3 and 27 mm from its start. The split was valid and had
+only the 818 mm3 above the plane. The 2356 mm3 below were gone.
+
+The origin: the splitting cone makes two sections between the two crossings, one in
+the plane, 0.0047 mm outside the arc, and one on the cylinder, 0.0078 mm below it. The
+two are 0.0091 mm apart, each known to 5e-6 mm, and the arc between them has the same
+two vertices. ForceInterfEE took them for one edge by the reach of those vertices. The
+cylinder's lower piece then ended on the common edge, in the plane outside the body,
+and the plane's piece on the arc: the lower part did not close, its faces were left
+out, and the part above made a valid result alone.
+
+Port patch 7446 keeps such sections apart, but only where the edge between them is on
+the boundary (PaveBlocksOn) of both other faces. Here it is on the cylinder's and lies
+in the plane (PaveBlocksIn), as wherever a body is cut by a face through an edge of
+its own. HasEdgeBetween now takes the edge as the two faces' also where it lies in
+one of them. It is the same geometry: both faces go through the edge, and what the two
+sections bound lies between it and the third face. That the edge is not on the third
+face, nor in it, is asked as before.
+
+No tolerance is added or changed: the two sections are compared by their own
+tolerances and the fuzzy value, as patch 7446 does. It needs that patch, and goes after
+8362, the last of this file.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/patches/8637-bopalgo-sections-beside-an-edge-that-lies-in-a-face.md.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+@@ -2965,7 +2965,9 @@
+ //=======================================================================
+ // function: HasEdgeBetween
+ // purpose : (mitcad#7446) Whether the faces nA and nB meet in an edge between
+-//           the vertices of thePair that is not on the face nT
++//           the vertices of thePair that is not on the face nT. The edge is
++//           on the boundary of both, or of one of them and lies in the other
++//           (W-637), as where a plane goes through an edge of a body.
+ //=======================================================================
+ static bool HasEdgeBetween(BOPDS_DS*         theDS,
+                            const int         nA,
+@@ -2977,26 +2979,30 @@
+   {
+     return false;
+   }
+-  const NCollection_IndexedMap<occ::handle<BOPDS_PaveBlock>>& aMOnA =
+-    theDS->FaceInfo(nA).PaveBlocksOn();
+-  const NCollection_IndexedMap<occ::handle<BOPDS_PaveBlock>>& aMOnB =
+-    theDS->FaceInfo(nB).PaveBlocksOn();
++  const BOPDS_FaceInfo& aFIA = theDS->FaceInfo(nA);
++  const BOPDS_FaceInfo& aFIB = theDS->FaceInfo(nB);
+   const BOPDS_FaceInfo& aFIT = theDS->FaceInfo(nT);
+-  for (int i = 1; i <= aMOnA.Extent(); ++i)
++  //
++  const NCollection_IndexedMap<occ::handle<BOPDS_PaveBlock>>* aMOfA[2] = {&aFIA.PaveBlocksOn(),
++                                                                          &aFIA.PaveBlocksIn()};
++  for (int k = 0; k < 2; ++k)
+   {
+-    const occ::handle<BOPDS_PaveBlock>& aPB = aMOnA(i);
+-    if (!aMOnB.Contains(aPB) || aFIT.PaveBlocksOn().Contains(aPB)
+-        || aFIT.PaveBlocksIn().Contains(aPB))
++    for (int i = 1; i <= aMOfA[k]->Extent(); ++i)
+     {
+-      continue;
+-    }
+-    int nV1, nV2;
+-    aPB->Indices(nV1, nV2);
+-    theDS->HasShapeSD(nV1, nV1);
+-    theDS->HasShapeSD(nV2, nV2);
+-    if (BOPDS_Pair(nV1, nV2).IsEqual(thePair))
+-    {
+-      return true;
++      const occ::handle<BOPDS_PaveBlock>& aPB = (*aMOfA[k])(i);
++      if ((!aFIB.PaveBlocksOn().Contains(aPB) && !aFIB.PaveBlocksIn().Contains(aPB))
++          || aFIT.PaveBlocksOn().Contains(aPB) || aFIT.PaveBlocksIn().Contains(aPB))
++      {
++        continue;
++      }
++      int nV1, nV2;
++      aPB->Indices(nV1, nV2);
++      theDS->HasShapeSD(nV1, nV1);
++      theDS->HasShapeSD(nV2, nV2);
++      if (BOPDS_Pair(nV1, nV2).IsEqual(thePair))
++      {
++        return true;
++      }
+     }
+   }
+   return false;

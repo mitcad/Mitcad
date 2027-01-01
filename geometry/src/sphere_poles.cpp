@@ -10,19 +10,25 @@
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
+#include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
+#include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRepTools.hxx>
 #include <BRepTools_History.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
+#include <Bnd_Box.hxx>
 #include <ElSLib.hxx>
 #include <GC_MakeArcOfCircle.hxx>
 #include <GProp_GProps.hxx>
+#include <GeomAbs_SurfaceType.hxx>
 #include <Geom2d_Curve.hxx>
 #include <GeomProjLib.hxx>
 #include <Geom_Curve.hxx>
@@ -46,15 +52,22 @@
 #include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <TopoDS_Wire.hxx>
+#include <gp_Ax1.hxx>
+#include <gp_Ax2.hxx>
 #include <gp_Ax3.hxx>
+#include <gp_Cone.hxx>
+#include <gp_Cylinder.hxx>
 #include <gp_Dir.hxx>
+#include <gp_Lin.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Sphere.hxx>
+#include <gp_Torus.hxx>
 #include <gp_Vec.hxx>
 #include <gp_Vec2d.hxx>
 
@@ -677,6 +690,208 @@ std::optional<TopoDS_Face> rebuilt_round(const TopoDS_Face& face, const SeamPlac
   return made;
 }
 
+// --- A ball's poles away from the other bodies (mitcad#8039) ---
+
+// A surface of another body that comes this near a pole (in radii) without
+// going through it passes beside the pole. The section curves were off with
+// the surface 1e-6 to 1e-3 radii from the pole; ten times the farthest.
+constexpr double kBesidePole = 0.01;
+
+// The new axes looked at: this many square to the old axis, spread over half
+// a turn, and as many leaning halfway to it, spread over a whole one; and
+// the places of the seam round each.
+constexpr int kBallAxes = 8;
+constexpr int kBallSeams = 8;
+
+// How many of the axes, those whose poles lie farthest off the other bodies
+// first, have their seams looked at.
+constexpr std::size_t kBallAxesLookedAt = 6;
+
+// The poles in the face.
+std::vector<gp_Pnt> poles_of(const TopoDS_Face& face) {
+  std::vector<gp_Pnt> out;
+  for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+    if (!BRep_Tool::Degenerated(edge)) {
+      continue;
+    }
+    if (const TopoDS_Vertex vertex = TopExp::FirstVertex(edge); !vertex.IsNull()) {
+      out.push_back(BRep_Tool::Pnt(vertex));
+    }
+  }
+  return out;
+}
+
+// Whether the kernel follows the section of the sphere and the face's surface
+// point by point: not a plane or another sphere, nor a surface round an axis
+// through the centre, whose sections are circles.
+bool section_is_walked(const TopoDS_Face& face, const gp_Pnt& centre) {
+  TopLoc_Location place;
+  if (BRep_Tool::Surface(face, place).IsNull()) {
+    return false;
+  }
+  const BRepAdaptor_Surface surface(face, false);
+  const auto round_centre = [&centre](const gp_Ax1& axis) { return gp_Lin(axis).Distance(centre) <= kOneSphere; };
+  switch (surface.GetType()) {
+  case GeomAbs_Plane:
+  case GeomAbs_Sphere:
+    return false;
+  case GeomAbs_Cylinder:
+    return !round_centre(surface.Cylinder().Axis());
+  case GeomAbs_Cone:
+    return !round_centre(surface.Cone().Axis());
+  case GeomAbs_Torus:
+    return !round_centre(surface.Torus().Axis());
+  case GeomAbs_SurfaceOfRevolution:
+    return !round_centre(surface.AxeOfRevolution());
+  default:
+    return true;
+  }
+}
+
+// The distance between the two shapes; none where the kernel finds none.
+std::optional<double> distance_between(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+  BRepExtrema_DistShapeShape distance(a, b);
+  if (!distance.IsDone() || distance.NbSolution() == 0) {
+    return std::nullopt;
+  }
+  return distance.Value();
+}
+
+TopoDS_Shape vertex_at(const gp_Pnt& point) { return BRepBuilderAPI_MakeVertex(point).Vertex(); }
+
+// Whether a face of the body, whose box is `body_box`, passes beside one of
+// the sphere's poles.
+bool passes_beside(const Shape& body, const Bnd_Box& body_box, const std::vector<gp_Pnt>& poles,
+                   const gp_Sphere& sphere) {
+  const double margin = kBesidePole * sphere.Radius();
+  const auto reaches = [margin](Bnd_Box box, const gp_Pnt& pole) {
+    if (box.IsVoid()) {
+      return false;
+    }
+    box.Enlarge(margin);
+    return !box.IsOut(pole);
+  };
+  std::vector<gp_Pnt> within;
+  for (const gp_Pnt& pole : poles) {
+    if (reaches(body_box, pole)) {
+      within.push_back(pole);
+    }
+  }
+  if (within.empty()) {
+    return false;
+  }
+  for (int f = 0; f < body.face_count(); ++f) {
+    const TopoDS_Face& face = body.face(f);
+    if (!section_is_walked(face, sphere.Location())) {
+      continue;
+    }
+    Bnd_Box box;
+    BRepBndLib::Add(face, box);
+    for (const gp_Pnt& pole : within) {
+      if (!reaches(box, pole)) {
+        continue;
+      }
+      const std::optional<double> distance = distance_between(vertex_at(pole), face);
+      if (distance && *distance > Precision::Confusion() && *distance < margin) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// The place for the sphere's seam from which the other bodies' faces
+// (`others`) are farthest: both poles at least kClearance radii off them, the
+// seam inside the sphere's face and kClearance off its edges
+// (`edges`, their directions from the centre). The places are given by the
+// sphere's own frame, so that a design turned as a whole gets the same ones.
+std::optional<SeamPlace> seam_away_from(const SphereFace& on, const TopoDS_Shape& others,
+                                        const std::vector<gp_Vec>& edges) {
+  const gp_Pnt centre = on.sphere.Location();
+  const double radius = on.sphere.Radius();
+  const gp_Vec z(on.sphere.Position().Direction());
+  const gp_Vec x(on.sphere.Position().XDirection());
+  const gp_Vec y = z.Crossed(x);
+  // (Alike to the last digits is alike: every platform takes the same one.)
+  const auto rounded = [radius](double distance) { return std::floor(distance / radius * 1.0e6 + 0.5); };
+  std::vector<std::pair<double, gp_Dir>> axes;
+  for (const bool leaning : {false, true}) {
+    for (int k = 0; k < kBallAxes; ++k) {
+      const double angle = (leaning ? 2.0 : 1.0) * kHalfTurn * k / kBallAxes;
+      gp_Vec axis = x * std::cos(angle) + y * std::sin(angle);
+      if (leaning) {
+        axis += z;
+      }
+      const gp_Dir direction(axis);
+      double least = 2.0 * radius;
+      for (const double side : {-radius, radius}) {
+        const gp_Pnt pole = centre.Translated(gp_Vec(direction) * side);
+        least = std::min(least, distance_between(vertex_at(pole), others).value_or(0.0));
+      }
+      if (least >= kClearance * radius) {
+        axes.emplace_back(rounded(least), direction);
+      }
+    }
+  }
+  std::stable_sort(axes.begin(), axes.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+  std::optional<SeamPlace> best;
+  double farthest = 0.0;
+  for (std::size_t a = 0; a < axes.size() && a < kBallAxesLookedAt; ++a) {
+    const gp_Dir& axis = axes[a].second;
+    const gp_Dir across(z.Crossed(gp_Vec(axis)));
+    const gp_Dir along = axis.Crossed(across);
+    for (int k = 0; k < kBallSeams; ++k) {
+      const double angle = 2.0 * kHalfTurn * k / kBallSeams;
+      const SeamPlace seam{axis, gp_Dir(gp_Vec(across) * std::cos(angle) + gp_Vec(along) * std::sin(angle))};
+      if (clearance_of(seam, edges) < kClearance || !holds_seam(on, seam)) {
+        continue;
+      }
+      const gp_Pnt middle = centre.Translated(gp_Vec(seam.middle) * radius);
+      const GC_MakeArcOfCircle arc(centre.Translated(gp_Vec(axis) * radius), middle,
+                                   centre.Translated(gp_Vec(axis) * -radius));
+      if (!arc.IsDone()) {
+        continue;
+      }
+      // The whole seam first; where its poles are what is nearest, or every
+      // seam crosses the other bodies, its middle.
+      const std::optional<double> whole = distance_between(BRepBuilderAPI_MakeEdge(arc.Value()).Edge(), others);
+      const std::optional<double> half = distance_between(vertex_at(middle), others);
+      if (!whole || !half) {
+        continue;
+      }
+      if (const double distance = rounded(*whole + *half) + 1.0; distance > farthest) {
+        farthest = distance;
+        best = seam;
+      }
+    }
+  }
+  return best;
+}
+
+// A whole ball made anew with its seam at `seam`, its face's names and the
+// body's notes kept; null where the body is no such ball.
+ShapePtr ball_made_anew(const Shape& body, const SphereFace& on, const SeamPlace& seam) {
+  if (body.face_count() != 1 || !TopExp_Explorer(body.occt(), TopAbs_SOLID).More()) {
+    return nullptr;
+  }
+  const TopoDS_Shape made =
+      BRepPrimAPI_MakeSphere(gp_Ax2(on.sphere.Location(), seam.axis, seam.middle), on.sphere.Radius()).Shape();
+  GProp_GProps before;
+  GProp_GProps after;
+  BRepGProp::VolumeProperties(body.occt(), before);
+  BRepGProp::VolumeProperties(made, after);
+  if (std::abs(after.Mass() - before.Mass()) > kSameArea * after.Mass() || !BRepCheck_Analyzer(made).IsValid()) {
+    return nullptr;
+  }
+  const TopExp_Explorer face(made, TopAbs_FACE);
+  ShapePtr out =
+      std::make_shared<Shape>(made, std::vector<Shape::NamedFace>{{face.Current(), body.face_names(0)}});
+  out->set_unified(body.unified());
+  out->copy_notes(body);
+  return out;
+}
+
 } // namespace
 
 ShapePtr spheres_turned_off_poles(const Shape& body) {
@@ -834,6 +1049,122 @@ std::vector<ShapePtr> coincident_spheres_on_one_axis(const std::vector<const Sha
       out[s]->set_checked_valid(true);
     }
     return out;
+  } catch (const Standard_Failure&) {
+    return {};
+  }
+}
+
+std::vector<ShapePtr> spheres_turned_off_passing_faces(const std::vector<const Shape*>& shapes) {
+  std::vector<SphereFace> all;
+  bool closes = false;
+  for (std::size_t s = 0; s < shapes.size(); ++s) {
+    for (int f = 0; shapes[s] != nullptr && f < shapes[s]->face_count(); ++f) {
+      const TopoDS_Face& face = shapes[s]->face(f);
+      if (!on_sphere(face)) {
+        continue;
+      }
+      if (const occ::handle<Geom_SphericalSurface> sphere = sphere_of(face); !sphere.IsNull()) {
+        all.push_back({s, f, face, sphere->Sphere(), holds_pole_or_seam(face)});
+        closes = closes || all.back().closes;
+      }
+    }
+  }
+  if (!closes) {
+    return {};
+  }
+  try {
+    OCC_CATCH_SIGNALS
+    std::vector<std::optional<Bnd_Box>> boxes(shapes.size());
+    const auto box_of_body = [&](std::size_t s) -> const Bnd_Box& {
+      if (!boxes[s]) {
+        boxes[s].emplace();
+        BRepBndLib::Add(shapes[s]->occt(), *boxes[s]);
+      }
+      return *boxes[s];
+    };
+    std::vector<ShapePtr> out(shapes.size());
+    std::vector<ShapePtr> copies(shapes.size());
+    std::vector<occ::handle<ShapeBuild_ReShape>> reshapes(shapes.size());
+    std::vector<NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>> freed(shapes.size());
+    bool any = false;
+    for (const SphereFace& on : all) {
+      // (The names of a surface body's open edges are not carried over.)
+      if (!on.closes || shapes[on.shape]->has_open_edge_names()) {
+        continue;
+      }
+      const std::vector<gp_Pnt> poles = poles_of(on.face);
+      if (poles.empty()) {
+        continue;
+      }
+      bool beside = false;
+      for (std::size_t s = 0; s < shapes.size() && !beside; ++s) {
+        beside = shapes[s] != nullptr && s != on.shape && passes_beside(*shapes[s], box_of_body(s), poles, on.sphere);
+      }
+      // (A sphere that another body has too keeps the axis the two have:
+      // coincident_spheres_on_one_axis.)
+      if (!beside || std::any_of(all.begin(), all.end(), [&on](const SphereFace& other) {
+            return other.shape != on.shape &&
+                   other.sphere.Location().Distance(on.sphere.Location()) <= kOneSphere &&
+                   std::abs(other.sphere.Radius() - on.sphere.Radius()) <= kOneSphere;
+          })) {
+        continue;
+      }
+      // The other bodies' faces that come near the ball.
+      Bnd_Box ball;
+      ball.Add(on.sphere.Location());
+      ball.Enlarge(1.5 * on.sphere.Radius());
+      BRep_Builder builder;
+      TopoDS_Compound others;
+      builder.MakeCompound(others);
+      for (std::size_t s = 0; s < shapes.size(); ++s) {
+        if (shapes[s] == nullptr || s == on.shape || box_of_body(s).IsOut(ball)) {
+          continue;
+        }
+        for (int f = 0; f < shapes[s]->face_count(); ++f) {
+          const TopoDS_Face& face = shapes[s]->face(f);
+          TopLoc_Location place;
+          Bnd_Box box;
+          BRepBndLib::Add(face, box);
+          if (!BRep_Tool::Surface(face, place).IsNull() && !box.IsVoid() && !box.IsOut(ball)) {
+            builder.Add(others, face);
+          }
+        }
+      }
+      const std::vector<gp_Vec> edges = edge_directions({on});
+      const std::optional<SeamPlace> seam = seam_away_from(on, others, edges);
+      if (!seam) {
+        continue;
+      }
+      if (edges.empty()) {
+        if (ShapePtr anew = ball_made_anew(*shapes[on.shape], on, *seam)) {
+          anew->set_checked_valid(true);
+          out[on.shape] = std::move(anew);
+          any = true;
+          continue;
+        }
+      }
+      if (!copies[on.shape]) {
+        copies[on.shape] = working_copy(*shapes[on.shape]);
+        reshapes[on.shape] = new ShapeBuild_ReShape;
+      }
+      const TopoDS_Face& old = copies[on.shape]->face(on.index);
+      if (const std::optional<TopoDS_Face> made = rebuilt_round(old, *seam)) {
+        free_seam_vertices(old, freed[on.shape]);
+        reshapes[on.shape]->Replace(old.Oriented(TopAbs_FORWARD), *made);
+      }
+    }
+    for (std::size_t s = 0; s < shapes.size(); ++s) {
+      if (freed[s].IsEmpty()) {
+        continue;
+      }
+      out[s] = with_faces_replaced(*copies[s], reshapes[s], freed[s]);
+      if (out[s]) {
+        // (OCCT's checker found it valid, with_faces_replaced.)
+        out[s]->set_checked_valid(true);
+        any = true;
+      }
+    }
+    return any ? out : std::vector<ShapePtr>();
   } catch (const Standard_Failure&) {
     return {};
   }

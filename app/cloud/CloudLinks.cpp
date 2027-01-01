@@ -107,13 +107,14 @@ bool LinkReceiver::listen() {
   // Only this user may connect (the file's or pipe's access).
   m_server->setSocketOptions(QLocalServer::UserAccessOption);
   m_server->setMaxPendingConnections(4);
+  // Before listen(), which on Windows tells of its first clients itself.
+  connect(m_server, &QLocalServer::newConnection, this, &LinkReceiver::accept);
   if (!m_server->listen(name)) {
     qWarning().noquote() << QStringLiteral("Links: not listening: %1").arg(m_server->errorString());
     delete m_server;
     m_server = nullptr;
     return false;
   }
-  connect(m_server, &QLocalServer::newConnection, this, &LinkReceiver::accept);
   qInfo().noquote() << QStringLiteral("Links: listening for the links of later starts");
   return true;
 }
@@ -257,14 +258,13 @@ LinkPreferencesBox::LinkPreferencesBox(QWidget* parent) : QGroupBox(tr("Links"),
   auto* layout = new QVBoxLayout(this);
   m_open = new QCheckBox(tr("&Open MitCad Cloud links"));
   m_open->setObjectName(QStringLiteral("preferencesLinksCloud"));
-  m_open->setToolTip(tr("Opens the projects and designs that Open in MitCad links on MitCad Cloud name"));
+  m_open->setToolTip(tr("Opens the projects and designs that links name; a link never changes a setting or runs a command"));
   layout->addWidget(m_open);
   m_ask = new QCheckBox(tr("&Ask before opening a MitCad Cloud link"));
   m_ask->setObjectName(QStringLiteral("preferencesLinksAsk"));
   m_ask->setToolTip(tr("Asks before anything a link names is fetched"));
   layout->addWidget(m_ask);
-  auto* note = new QLabel(tr("A link opens only while MitCad Cloud is on, and only from the MitCad Cloud service "
-                             "set in Preferences › MitCad Cloud. It never changes a setting or runs a command."));
+  auto* note = new QLabel(tr("Links open only while MitCad Cloud is on, and only from the service set there."));
   note->setWordWrap(true);
   // A platform's placeholder text can be under 4.5:1 (mitcad#6413).
   setRoleStyleSheet(note, ColorRole::TextSecondary);

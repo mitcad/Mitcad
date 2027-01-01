@@ -3,16 +3,23 @@
 """Before/after proof of the OCCT port patches' regression tests (mitcad#1986).
 
 Each patch in third_party/vcpkg-ports/opencascade/ has its regression test
-named in its section of third_party/vcpkg-ports/docs/opencascade-patch-tests.md
-(`## <number>`, then a `Test:` paragraph naming ctests such as
-geometry.port.0011 or geometry.suite.fillet_overflow); the patch's header
-only points there, so that a test note or a proof result does not change
+named on its page, third_party/vcpkg-ports/docs/patches/<the patch file's name
+without .patch>.md, or, where it has no page, in its section (`## <number>`)
+of third_party/vcpkg-ports/docs/opencascade-patch-tests.md: a `Test:`
+paragraph naming ctests such as geometry.port.0011 or
+geometry.suite.fillet_overflow. A patch given that has neither is an error;
+--all and --unproven name it and go on. A patch is given by its number, or,
+where several patches share the number, by its file's name without .patch:
+each is run alone and has its own result. The shared number itself is an
+error that names them. A section that several patches without a page share
+gets the result of all of them as one group only. The patch's header only
+points there, so that a test note or a proof result does not change
 the port and rebuild OCCT (mitcad#2133). This tool shows, for each patch
 given, that the named ctests pass with the whole port and fail with that
 one patch reverted:
 
   1. OCCT 8.0.1 with every port patch as one commit each, in portfile order
-     (tags p-<number>, tip), in <work>/history.
+     (tags p-<number> or p-<name>, tip), in <work>/history.
   2. The port's tip built (modelling modules, Release, shared) in <work>/tip;
      the named ctests run "with" from the MitCad build <repo>/build/<preset>
      against those libraries (LD_LIBRARY_PATH).
@@ -30,7 +37,7 @@ the conflicting lines (git blame of each conflict), as few as make the
 revert apply, at most --max-extra; the table names them. Where OCCT then
 does not build, an #include the reverted patch added is kept, and a later
 patch using a function or variable it added is reverted too. A group can
-also be given as 0130+0140.
+also be given as 0130+0140; its sentence says that they went together.
 
 The programs a ctest's command hands on (an argument, or a -D<name>=<path>
 value, that the MitCad build makes: the mitcad-cli of a cli test run
@@ -42,7 +49,7 @@ function the patch's Test paragraph names (test_...); where the output does not
 place the failure, each named function runs alone (MITCAD_TEST_ONLY).
 
     tools/occt-port-proof.py [options] NNNN [NNNN+MMMM ...]
-    tools/occt-port-proof.py --unproven        # sections that say "still to be shown"
+    tools/occt-port-proof.py --unproven        # pages and sections that say "still to be shown"
                                                # or "The before/after proof (...) is still to run."
     tools/occt-port-proof.py --all             # every patch naming a ctest
     tools/occt-port-proof.py --list            # the patches and their named ctests only
@@ -51,9 +58,10 @@ place the failure, each named function runs alone (MITCAD_TEST_ONLY).
                                                # results (all, or the patches given)
 
 --update-tests (also spelled --update-headers, its name before mitcad#2133)
-writes the test document and the table, never a .patch file. --tests-doc
-reads and writes another copy of the test document. A patch header that has
-a `Test:` paragraph again is reported: its test belongs in the document.
+writes the pages, the test document and the table, never a .patch file.
+--tests-doc reads and writes another copy of the test document, with the
+pages in patches/ beside it. A patch header that has a `Test:` paragraph
+again is reported: its test belongs on the page.
 
 In the chain (--in-chain, mitcad#2121) a patch is shown at its own place
 instead of at the tip: OCCT with the patches before it (*before*) and with
@@ -100,8 +108,8 @@ patches again).
 
 (the second takes the patches whose verdict at the tip in the table starts
 so). The table gets three columns for the chain, and --update-tests
-writes the chain's result into the test document's sections of the
-patches the tip did not prove.
+writes the chain's result onto the pages, or into the test document's
+sections, of the patches the tip did not prove.
 
 Run it in a login shell (corpus variables) with the MitCad build of the
 preset configured (cmake --preset dev); --list without that build lists
@@ -159,6 +167,15 @@ def log(msg: str) -> None:
     print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
 
 
+def log_file(folder: Path, *parts: str) -> Path:
+    """The log of a run named by its parts. Patches called by their files' names
+    can make it longer than a file's name may be: then its end is a hash."""
+    name = "-".join(parts)
+    if len(name) > 200:
+        name = name[:180] + "-" + hashlib.sha256(name.encode()).hexdigest()[:16]
+    return folder / (name + ".log")
+
+
 def run(cmd, cwd=None, env=None, check=True, out=None) -> subprocess.CompletedProcess:
     """Runs a command; its output goes to the file `out` (appended) or is captured."""
     if out is not None:
@@ -194,6 +211,54 @@ def number(patch_file: str) -> str:
     return patch_file.split("-", 1)[0]
 
 
+_numbered: dict[Path, dict[str, list[str]]] = {}
+
+
+def numbered(n: str) -> list[str]:
+    """The port's patch files with number n, in order."""
+    if PORT not in _numbered:
+        files: dict[str, list[str]] = {}
+        for f in patch_order():
+            files.setdefault(number(f), []).append(f)
+        _numbered[PORT] = files
+    return _numbered[PORT].get(n, [])
+
+
+def name_of(patch_file: str) -> str:
+    """What a patch is called by in the tags, items, results and the table: its
+    number, or, where several patches of the port share the number, its file's
+    name without .patch, so that a result is the one patch's that was tried."""
+    n = number(patch_file)
+    return patch_file.removesuffix(".patch") if len(numbered(n)) > 1 else n
+
+
+def shared_number(item: str) -> bool:
+    """Whether an item names a patch by a number that several patches share."""
+    return any(len(numbered(n)) > 1 for n in item.split("+"))
+
+
+def called(patch: str) -> str:
+    """The name_of a patch given by its number or its file's name; one that is
+    not in the port stays as it is. A number that several patches share says
+    not which is meant: an error that names them."""
+    stem = patch.removesuffix(".patch")
+    files = numbered(stem)
+    if len(files) > 1:
+        raise SystemExit(f"{stem} is the number of {len(files)} patches; name the one that is meant: "
+                         + ", ".join(name_of(f) for f in files))
+    return name_of(stem + ".patch") if stem + ".patch" in numbered(number(stem)) else stem
+
+
+def asked(item: str) -> str:
+    """An item of the command line with its patches as name_of calls them."""
+    names = [called(p) for p in item.split("+")]
+    known = {name_of(f) for f in patch_order()}
+    for n in names:
+        if n not in known:
+            raise SystemExit(f"no patch {n} in portfile.cmake")
+    return "+".join(names)
+
+
 def header(patch_file: str) -> str:
     text = (PORT / patch_file).read_text(encoding="utf-8", errors="replace")
     m = re.search(r"^(diff --git |--- a/|Index: )", text, re.M)
@@ -205,7 +270,7 @@ def header(patch_file: str) -> str:
 # "The before/after proof (`tools/occt-port-proof.py 4265`) is still to run."
 # --unproven takes such a section and --update-tests rewrites the sentence.
 STILL_TO_RUN = re.compile(
-    r"The\s+before/after\s+proof\s+\(`tools/occt-port-proof\.py\s+[\d+ ]+`\)\s+is\s+still\s+to\s+run\.")
+    r"The\s+before/after\s+proof\s+\(`tools/occt-port-proof\.py\s+[\w.+ -]+`\)\s+is\s+still\s+to\s+run\.")
 
 
 def other_paragraphs(text: str) -> list[tuple[int, int]]:
@@ -234,10 +299,12 @@ def test_paragraphs(text: str) -> list[tuple[int, int]]:
 # ---------------------------------------------------------------- the test document
 
 # The patches' tests and proof sentences live outside the port folder, whose
-# every file vcpkg hashes (mitcad#2133): one section per patch, headed
-# "## <number>", holding its Test paragraph.
+# every file vcpkg hashes (mitcad#2133): a patch has a page of its own,
+# patches/<the patch file's name without .patch>.md beside the test document,
+# or, from before the pages (W-502), a section in that document, headed
+# "## <number>". Either holds its Test paragraph.
 TESTS_DOC = PORT.parent / "docs" / "opencascade-patch-tests.md"
-SECTION = re.compile(r"^## (\d{4})[ \t]*\n(.*?)(?=^## |\Z)", re.M | re.S)
+SECTION = re.compile(r"^## (\d{4}[a-z]?)[ \t]*\n(.*?)(?=^## |\Z)", re.M | re.S)
 _doc: dict = {}
 
 
@@ -250,23 +317,53 @@ def set_tests_doc(path: str) -> None:
     _doc["path"] = path
 
 
-def test_sections() -> dict[str, str]:
+def pages_dir() -> Path:
+    return tests_doc().parent / "patches"
+
+
+def page_of(patch_file: str) -> Path:
+    """Where the page of a patch is, whether it has one or not."""
+    return pages_dir() / (patch_file.removesuffix(".patch") + ".md")
+
+
+def old_sections() -> dict[str, str]:
     """Patch number -> the text of its section in the test document."""
-    if "sections" not in _doc:
+    if "old" not in _doc:
         p = tests_doc()
         text = p.read_text(encoding="utf-8") if p.exists() else ""
-        _doc["sections"] = {m.group(1): m.group(2) for m in SECTION.finditer(text)}
+        _doc["old"] = {m.group(1): m.group(2) for m in SECTION.finditer(text)}
+    return _doc["old"]
+
+
+def undescribed(order: list[str]) -> list[str]:
+    """The patch files with neither a page nor a section."""
+    return [f for f in order if not page_of(f).is_file() and not old_sections().get(number(f), "").strip()]
+
+
+def test_sections() -> dict[str, str]:
+    """Patch (name_of) -> the text on its tests: its page, or the section of its
+    number in the test document where it has no page. A section whose number no
+    patch has stands under the number."""
+    if "sections" not in _doc:
+        old = old_sections()
+        sections = {n: text for n, text in old.items() if not numbered(n)}
+        for f in patch_order():
+            if page_of(f).is_file():
+                sections[name_of(f)] = page_of(f).read_text(encoding="utf-8")
+            elif number(f) in old:
+                sections[name_of(f)] = old[number(f)]
+        _doc["sections"] = sections
     return _doc["sections"]
 
 
 def tests_of(n: str) -> str:
-    """The section of patch `n` in the test document ('' without one)."""
+    """The text on the tests of patch `n`: its page or its section ('' without either)."""
     return test_sections().get(n, "")
 
 
 def stray_test_paragraphs(order: list[str]) -> list[str]:
     """The patches whose header has a Test paragraph (it belongs in the document)."""
-    return [number(f) for f in order if test_paragraphs(header(f))]
+    return [name_of(f) for f in order if test_paragraphs(header(f))]
 
 
 def named_ctests(text: str, known: set[str] | None) -> list[str]:
@@ -302,7 +399,7 @@ def unproven(text: str) -> bool:
 
 # A placeholder worded otherwise ("is still to run: it builds ...") is neither
 # taken by --unproven nor rewritten by --update-tests (mitcad#5559).
-NEAR_STILL_TO_RUN = re.compile(r"proof\s+\(`tools/occt-port-proof\.py\s+[\d+ ]+`\)\s+is\s+still\s+to\s+run")
+NEAR_STILL_TO_RUN = re.compile(r"proof\s+\(`tools/occt-port-proof\.py\s+[\w.+ -]+`\)\s+is\s+still\s+to\s+run")
 
 
 def misworded_placeholders() -> list[str]:
@@ -317,7 +414,7 @@ def unread_own_port_tests() -> list[str]:
     not start a Test paragraph, so the proof would run without that test (mitcad#5726)."""
     out = []
     for n, text in test_sections().items():
-        own = f"geometry.port.{n}"
+        own = f"geometry.port.{number(n)}"
         mentioned = {m.group(1).rstrip(".") for m in CTEST_NAME.finditer(re.sub(r"\s+", " ", text))}
         if own in mentioned and own not in named_ctests(text, None):
             out.append(n)
@@ -355,9 +452,11 @@ def port_stamp(order: list[str]) -> str:
 
 
 def make_history(work: Path, tarball: Path, order: list[str]) -> Path:
-    """OCCT 8.0.1 plus each patch as a commit (tags base, p-<number>, tip)."""
+    """OCCT 8.0.1 plus each patch as a commit (tags base, p-<name_of>, tip)."""
     hist = work / "history"
-    stamp = port_stamp(order)
+    # With the way the tags are named: a history from before each patch of a
+    # shared number had its own tag (W-647) is made again.
+    stamp = f"{port_stamp(order)} a tag a patch"
     stamp_file = work / "history.stamp"
     if stamp_file.exists() and stamp_file.read_text().strip() == stamp:
         return hist
@@ -379,7 +478,7 @@ def make_history(work: Path, tarball: Path, order: list[str]) -> Path:
             raise SystemExit(f"history: {f} does not apply:\n{p.stderr}")
         git(hist, "add", "-A")
         git(hist, "commit", "-q", "--allow-empty", "-m", f)
-        git(hist, "tag", "-f", f"p-{number(f)}")
+        git(hist, "tag", "-f", f"p-{name_of(f)}")
     git(hist, "tag", "-f", "tip")
     stamp_file.write_text(stamp + "\n")
     return hist
@@ -624,11 +723,11 @@ class Reverter:
 
     def __init__(self, tree: Path, order: list[str]):
         self.tree = tree
-        self.order = [number(f) for f in order]
+        self.order = [name_of(f) for f in order]
         self.files: dict[str, set[str]] = {}
         self.added: dict[str, str] = {}
         log_lines = git(tree, "log", "--format=%H %s", "base..tip").stdout.splitlines()
-        self.patch_of = {sha: number(subject) for sha, _, subject in (ln.partition(" ") for ln in log_lines)}
+        self.patch_of = {sha: name_of(subject) for sha, _, subject in (ln.partition(" ") for ln in log_lines)}
 
     def files_of(self, n: str) -> set[str]:
         if n not in self.files:
@@ -920,7 +1019,7 @@ def worker(args, wid: int) -> None:
                                 continue
                             base = with_runs.get(name, {}).get("seconds", 60)
                             limit = min(args.max_timeout, max(args.min_timeout, args.timeout_factor * base))
-                            lf = logs / f"without-{item}-{name}.log"
+                            lf = log_file(logs, "without", item, name)
                             r = run_ctest(tests[name], libdir, lf, limit)
                             named = named_functions(item)
                             if r["status"] in ("failed", "timeout") and named:
@@ -930,7 +1029,7 @@ def worker(args, wid: int) -> None:
                                     # MITCAD_TEST_ONLY), to see whether it is one that fails.
                                     r["only"] = {}
                                     for fn in sorted(named):
-                                        lo = logs / f"without-{item}-{name}-{fn}.log"
+                                        lo = log_file(logs, "without", item, name, fn)
                                         o = run_ctest(tests[name], libdir, lo, limit,
                                                       {"MITCAD_TEST_ONLY": only_selector(fn)})
                                         r["only"][fn] = {"status": o["status"], "log": o["log"]}
@@ -958,7 +1057,7 @@ _functions_cache: dict[str, set[str]] = {}
 def named_functions(item: str) -> set[str]:
     """The test functions (test_...) the Test paragraphs of the item's patches name."""
     if item not in _functions_cache:
-        files = {number(f): f for f in patch_order()}
+        files = {name_of(f) for f in patch_order()}
         names: set[str] = set()
         for n in item.split("+"):
             if n in files:
@@ -1141,6 +1240,16 @@ def verdict(rec: dict, with_runs: dict) -> tuple[str, dict]:
     return "not shown: no test ran", per
 
 
+def of_one_patch(results: dict, source: Path) -> dict:
+    """The results without those under a number that several patches share now:
+    they do not say which of the patches was tried."""
+    old = [item for item in results if shared_number(item)]
+    if old:
+        log(f"{source}: the results of {' '.join(old)} are left out: several patches have that number; "
+            "run each again by its name")
+    return {item: rec for item, rec in results.items() if item not in old}
+
+
 def load_results(work: Path) -> dict:
     res = {}
     p = work / "results.jsonl"
@@ -1149,7 +1258,7 @@ def load_results(work: Path) -> dict:
             if line.strip():
                 rec = json.loads(line)
                 res[rec["item"]] = rec
-    return res
+    return of_one_patch(res, p)
 
 
 def parse_table(path: Path) -> dict:
@@ -1249,12 +1358,15 @@ def table_entries(args, plan: dict, results: dict) -> dict:
         # (mitcad#3043).
         if item not in results and e["verdict"].endswith(" (OCCT lab)"):
             e["verdict"] = e["verdict"][: -len(" (OCCT lab)")]
-    # A patch whose section in the test document says "Test: none,
-    # because ..." has no test to run: an earlier row of its test is no
-    # longer its proof (mitcad#2121, the section since mitcad#2133).
+    # A patch whose page or section says "Test: none, because ..." has no
+    # test to run: an earlier row of its test is no longer its proof
+    # (mitcad#2121, the section since mitcad#2133).
     for f in patch_order():
-        if re.search(r"^Tests?:\s*none\b", tests_of(number(f)), re.M):
-            entries[number(f)] = {**json.loads(json.dumps(blank)), "verdict": "Test: none (its section says why)",
+        text = tests_of(name_of(f))
+        paras = [text[start:end] for start, end in test_paragraphs(text)]
+        if paras and all(re.match(r"Tests?:\s*none\b", para) for para in paras):
+            says = "page" if page_of(f).is_file() else "section"
+            entries[name_of(f)] = {**json.loads(json.dumps(blank)), "verdict": f"Test: none (its {says} says why)",
                                   "tests": ["-"]}
     return entries
 
@@ -1300,7 +1412,8 @@ def write_table(args, plan: dict, results: dict) -> Path:
         "column; an `#include` it added that later patches rely on is kept",
         "(*kept*). Only the changed OCCT libraries, and the MitCad tests that",
         "include a changed OCCT header, are rebuilt; the ctests the patch's",
-        "`Test:` paragraph in [opencascade-patch-tests.md](opencascade-patch-tests.md)",
+        "`Test:` paragraph, on its page in `patches/` or in its section of",
+        "[opencascade-patch-tests.md](opencascade-patch-tests.md),",
         "names run against them. A failure counts for the",
         "patch when it lies in a test function the paragraph names (run alone",
         "where the output does not place it); with more than "
@@ -1371,15 +1484,39 @@ SENTENCE = re.compile(
     r"|" + STILL_TO_RUN.pattern, re.S)
 
 
+def with_proof(text: str, new: str) -> str | None:
+    """A page's or section's text with `new` as its proof sentence, None where
+    it has no such sentence to rewrite."""
+    # The Test paragraphs first; the placeholder of a patch written before its
+    # proof ran may stand in the paragraph after them.
+    for start, end in [*reversed(test_paragraphs(text)), *reversed(other_paragraphs(text))]:
+        para = text[start:end]
+        m = SENTENCE.search(para)
+        if not m:
+            continue
+        # The lines before the sentence's line stay; from there to the
+        # paragraph's end the text is wrapped again.
+        line = para.rfind("\n", 0, m.start()) + 1
+        body = para.rstrip()
+        tail = para[len(body):]
+        rest = body[line:m.start()] + new + body[m.end():]
+        flat = re.sub(r"\s+", " ", rest).strip()
+        wrapped = "\n".join(textwrap.wrap(flat, width=74, break_long_words=False, break_on_hyphens=False))
+        return text[:start] + para[:line] + wrapped + tail + text[end:]
+    return None
+
+
 def update_tests(args, plan: dict, results: dict) -> list[str]:
     """Rewrites the proof sentences of the results' patches (of those given,
-    where patches are given) in the test document; no .patch file changes."""
+    where patches are given) on their pages, or in their sections of the test
+    document; no .patch file changes."""
     date = plan.get("date", datetime.date.today().isoformat())
     chain = load_chain_results(Path(args.work))
     entries = table_entries(args, plan, results)
     wanted = {n for p in args.patches for n in p.split("+")}
+    order = patch_order()
     doc = tests_doc()
-    text = doc.read_text(encoding="utf-8")
+    before = text = doc.read_text(encoding="utf-8")
     changed = []
     for item in sorted(set(results) | set(chain)):
         if wanted and not wanted & set(item.split("+")):
@@ -1392,39 +1529,37 @@ def update_tests(args, plan: dict, results: dict) -> list[str]:
         if new is None:
             continue
         for n in item.split("+"):
-            sec_m = next((m for m in SECTION.finditer(text) if m.group(1) == n), None)
-            if sec_m is None:
-                log(f"{n}: no section in {doc}: its proof sentence is not written")
-                continue
-            sec = sec_m.group(2)
-            # The Test paragraphs first; the placeholder of a patch written
-            # before its proof ran may stand in the paragraph after them.
-            spans = list(reversed(test_paragraphs(sec))) + list(reversed(other_paragraphs(sec)))
-            done = False
-            for start, end in spans:
-                para = sec[start:end]
-                m = SENTENCE.search(para)
-                if not m:
+            f = next((f for f in order if name_of(f) == n), None)
+            page = page_of(f) if f else None
+            if page and page.is_file():
+                body = with_proof(page.read_text(encoding="utf-8"), new)
+                if body is not None:
+                    page.write_text(body, encoding="utf-8")
+            else:
+                num = number(f) if f else n
+                sec_m = next((m for m in SECTION.finditer(text) if m.group(1) == num), None)
+                if sec_m is None:
+                    log(f"{n}: no page in {pages_dir()} and no section in {doc}: its proof sentence is not written")
                     continue
-                # The lines before the sentence's line stay; from there to the
-                # paragraph's end the text is wrapped again.
-                line = para.rfind("\n", 0, m.start()) + 1
-                body = para.rstrip()
-                tail = para[len(body):]
-                rest = body[line:m.start()] + new + body[m.end():]
-                flat = re.sub(r"\s+", " ", rest).strip()
-                wrapped = "\n".join(textwrap.wrap(flat, width=74, break_long_words=False, break_on_hyphens=False))
-                sec = sec[:start] + para[:line] + wrapped + tail + sec[end:]
-                done = True
-                break
-            if done:
-                text = text[:sec_m.start(2)] + sec + text[sec_m.end(2):]
+                # The patches of one number without a page share its section:
+                # a result of some of them would read there as that of all.
+                others = [name_of(g) for g in numbered(num)
+                          if not page_of(g).is_file() and name_of(g) not in item.split("+")]
+                if others:
+                    log(f"{n}: section {num} of {doc} is that of {', '.join(others)} too: its result stands in the "
+                        f"table only; a page of its own ({page}) would take it")
+                    continue
+                body = with_proof(sec_m.group(2), new)
+                if body is not None:
+                    text = text[:sec_m.start(2)] + body + text[sec_m.end(2):]
+            if body is not None:
                 changed.append(n)
             else:
-                log(f"{n}: no proof sentence in its section of {doc} to rewrite (the placeholder must read "
-                    f"exactly as the document's introduction says): its result is not written")
-    if changed:
+                log(f"{n}: no proof sentence on its page or in its section of {doc} to rewrite (the placeholder "
+                    f"must read exactly as the document's introduction says): its result is not written")
+    if text != before:
         doc.write_text(text, encoding="utf-8")
+    if changed:
         set_tests_doc(str(doc))
     return changed
 
@@ -1434,6 +1569,8 @@ def chain_sentence(rec: dict) -> str | None:
     v, _ = chain_verdict(rec)
     date = rec.get("date", datetime.date.today().isoformat())
     how = f"shown {date} by {TOOL} --in-chain"
+    if "+" in rec["item"]:
+        how += f", {' and '.join(rec['item'].split('+'))} taken together"
     # No parentheses inside: the sentence ends at its first ")." (SENTENCE).
     if rec.get("needed"):
         how += f", with {', '.join(rec['needed'])} carried in both states, which the test needs"
@@ -1478,6 +1615,8 @@ def tip_sentence(item: str, rec: dict, plan: dict, date: str) -> str | None:
     v, _ = verdict(rec, plan["with"])
     others = [n for n in rec.get("reverted", []) if n not in item.split("+")]
     how = f"shown {date} by {TOOL}"
+    if "+" in item:
+        how += f", {' and '.join(item.split('+'))} reverted together"
     many = len(others) > SINGLE_OUT
     if many:
         how += f", reverted together with {len(others)} later patches that change the same lines"
@@ -1518,7 +1657,7 @@ def tip_sentence(item: str, rec: dict, plan: dict, date: str) -> str | None:
 
 # Raised when the way a state is built or judged changes, so that cached
 # states and results of an older tool are not reused.
-CHAIN_VERSION = 18
+CHAIN_VERSION = 19
 HEADER_GLOBS = ["*.hxx", "*.lxx", "*.gxx", "*.h"]
 SOURCE_GLOBS = ["*.cxx", "*.cpp", "*.c"]
 # Words an error message quotes that are no API a patch adds.
@@ -1673,7 +1812,8 @@ def stub_names(log: str | None) -> set[str]:
 # The later patches a Test paragraph says its test needs too ("The test needs
 # the later patch 1659 too", "the later patches 1641 and 1642"): the chain
 # carries them whole in both states (mitcad#2310).
-NEEDS_LATER = re.compile(r"needs\s+the\s+later\s+patch(?:es)?\s+(\d{4}(?:(?:,\s+|,?\s+and\s+)\d{4})*)\s+too")
+NEEDS_LATER = re.compile(r"needs\s+the\s+later\s+patch(?:es)?\s+"
+                         r"(\d{4}(?:-[\w-]+)?(?:(?:,\s+|,?\s+and\s+)\d{4}(?:-[\w-]+)?)*)\s+too")
 
 
 def later_needs(item: str) -> list[str]:
@@ -1681,7 +1821,8 @@ def later_needs(item: str) -> list[str]:
     out: list[str] = []
     for n in item.split("+"):
         for m in NEEDS_LATER.finditer(re.sub(r"\s+", " ", tests_of(n))):
-            out += [k for k in re.findall(r"\d{4}", m.group(1)) if k not in out and k not in item.split("+")]
+            later = [called(k) for k in re.findall(r"\d{4}(?:-[\w-]+)?", m.group(1))]
+            out += [k for k in later if k not in out and k not in item.split("+")]
     return out
 
 
@@ -1776,14 +1917,16 @@ def own_sources(test: dict) -> set[str] | None:
     """The sources (relative to the target's folder) a suite part's run needs
     of its executable; None where the executable has no parts. A test of a
     bundle needs its own file and the bundle's main (outside the folder:
-    CMake's object path has __ for ..); the other tests' files register
-    themselves, so the bundle links without them."""
+    CMake's object path has __ for ..), one of the geometry also check.cpp,
+    check.hpp's helpers; the other tests' files register themselves, so the
+    bundle links without them."""
     cmd = test["command"]
     exe = Path(cmd[0]).name
     for prefix, folder in BUNDLE_FOLDERS.items():
         if exe.startswith(prefix) and len(cmd) > 1:
             src = bundled_source(folder, cmd[1])
-            return {src, "__/tools/test-bundle/bundle_main.cpp"} if src else None
+            shared = {"tests/check.cpp"} if folder == "geometry" else set()
+            return {src, "__/tools/test-bundle/bundle_main.cpp", *shared} if src else None
     if "--part" not in cmd or cmd.index("--part") + 1 >= len(cmd):
         return None
     part = cmd[cmd.index("--part") + 1]
@@ -1794,7 +1937,7 @@ def own_sources(test: dict) -> set[str] | None:
             return None
         for src in sorted((REPO / "geometry" / "tests").glob("*.cpp")):
             if re.search(rf"\bvoid\s+{m.group(1)}\s*\(\s*\)\s*\{{", src.read_text(encoding="utf-8", errors="replace")):
-                return {"tests/test_main.cpp", f"tests/{src.name}"}
+                return {"tests/test_main.cpp", "tests/check.cpp", f"tests/{src.name}"}
         return None
     if exe == "test_port_patches":
         files = sorted((REPO / "geometry" / "tests" / "port").glob(f"p{part}-*.cpp"))
@@ -2000,7 +2143,7 @@ def load_chain_results(work: Path) -> dict:
             if line.strip():
                 rec = json.loads(line)
                 res[rec["item"]] = rec
-    return res
+    return of_one_patch(res, p)
 
 
 class ChainCache:
@@ -2052,7 +2195,7 @@ class ChainWorker:
         self.args = args
         self.work = Path(args.work)
         self.plan = json.loads((self.work / "chain-plan.json").read_text())
-        self.nums = [number(f) for f in self.plan["order"]]
+        self.nums = [name_of(f) for f in self.plan["order"]]
         self.hist = self.work / "history"
         self.wdir = self.work / f"c{wid}"
         self.wdir.mkdir(parents=True, exist_ok=True)
@@ -2420,7 +2563,7 @@ class ChainWorker:
         lo, hi = base_idx, self.nums.index(pick)
         for sha in owners:
             subject = git(self.tree, "log", "-1", "--format=%s", sha, check=False).stdout.strip()
-            n = number(subject) if subject.endswith(".patch") else None
+            n = name_of(subject) if subject.endswith(".patch") else None
             if n in self.nums and lo < self.nums.index(n) < hi:
                 out.add(n)
         return out
@@ -2470,7 +2613,7 @@ class ChainWorker:
             path = self.headers.get(h)
             subj = git(self.tree, "log", "--reverse", "--diff-filter=A", "--format=%s", "base..tip", "--",
                        path, check=False).stdout.split() if path else []
-            n = number(subj[0]) if subj else None
+            n = name_of(subj[0]) if subj else None
             if n in self.nums and self.nums.index(n) > base_idx:
                 needs.add(n)
             else:
@@ -2544,7 +2687,7 @@ class ChainWorker:
             r = self.cache.run(key, n)
             fresh = r is None
             if fresh:
-                r = run_ctest(self.command(n, ti), libdir, self.logs / f"{key}-{n}.log", self.limit(n))
+                r = run_ctest(self.command(n, ti), libdir, log_file(self.logs, key, n), self.limit(n))
                 if ti["build"] == "partial":
                     r["partial"] = True
                     if r["status"] != "passed" and STUB_CALLED in Path(r["log"]).read_text(errors="replace"):
@@ -2553,7 +2696,7 @@ class ChainWorker:
                 # Each named test alone (MITCAD_TEST_ONLY), to see whether it is one that fails.
                 r.setdefault("only", {})
                 for fn in sorted(named - set(r["only"])):
-                    lo = self.logs / f"{key}-{n}-{fn}.log"
+                    lo = log_file(self.logs, key, n, fn)
                     o = run_ctest(self.command(n, ti), libdir, lo, self.limit(n),
                                   {"MITCAD_TEST_ONLY": only_selector(fn)})
                     if o["status"] != "passed" and STUB_CALLED in Path(o["log"]).read_text(errors="replace"):
@@ -2831,7 +2974,9 @@ def table_items(table: Path, prefixes: list[str]) -> list[str]:
 
 def chain_main(args, items: list[str], plan_tests: dict, order: list[str]) -> None:
     work = Path(args.work)
-    nums = [number(f) for f in order]
+    nums = [name_of(f) for f in order]
+    for item in items:
+        later_needs(item)  # a shared number in a Test paragraph ends the run here, not in a worker
     hist = make_history(work, find_tarball(args.tarball), order)
     log(f"history: {hist}")
     with_file = work / "with.json"
@@ -2876,13 +3021,15 @@ def chain_main(args, items: list[str], plan_tests: dict, order: list[str]) -> No
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("patches", nargs="*", help="patch numbers, or groups such as 0130+0140")
+    ap.add_argument("patches", nargs="*", help="patch numbers, or groups such as 0130+0140; a patch that shares its number "
+                         "with others by its file's name without .patch")
     ap.add_argument("--unproven", action="store_true",
-                    help="every patch whose section in the test document says 'still to be shown' "
+                    help="every patch whose page or section in the test document says 'still to be shown' "
                          "or that its before/after proof is still to run")
     ap.add_argument("--all", action="store_true", help="every patch whose Test paragraph names a ctest")
     ap.add_argument("--tests-doc", default=str(TESTS_DOC),
-                    help="the test document: a section '## <number>' with a Test paragraph per patch")
+                    help="the test document: a section '## <number>' with a Test paragraph per old patch; "
+                         "the pages of the others are in patches/ beside it")
     ap.add_argument("--work", default=str(REPO / "build" / "occt-proof"))
     ap.add_argument("--tarball", help=f"the OCCT source archive ({TARBALL})")
     ap.add_argument("--preset", default="dev", help="the MitCad configure preset (build/<preset>)")
@@ -2898,7 +3045,7 @@ def main() -> None:
     # Documents stay out of the port's own folder (the public gate's rule).
     ap.add_argument("--table", default=str(PORT.parent / "docs" / "opencascade-before-after.md"))
     ap.add_argument("--update-tests", "--update-headers", dest="update_tests", action="store_true",
-                    help="rewrite the proof sentences in the test document from the last results "
+                    help="rewrite the proof sentences on the patches' pages and in the test document from the last results "
                          "(of the patches given, or all); no .patch file changes")
     ap.add_argument("--list", action="store_true", help="only list the patches and their named ctests")
     ap.add_argument("--worker", type=int, help=argparse.SUPPRESS)
@@ -2923,6 +3070,7 @@ def main() -> None:
     if args.chain_worker is not None:
         chain_worker(args, args.chain_worker)
         return
+    args.patches = [asked(item) for item in args.patches]
     work = Path(args.work)
     plan_file = work / "plan.json"
 
@@ -2932,25 +3080,32 @@ def main() -> None:
                 else {"order": patch_order(), "with": {}, "date": datetime.date.today().isoformat()})
         results = load_results(work)
         changed = update_tests(args, plan, results)
-        log(f"proof sentences rewritten in {tests_doc()}: {len(changed)} ({' '.join(changed)})")
+        log(f"proof sentences rewritten in {pages_dir()} and {tests_doc()}: {len(changed)} ({' '.join(changed)})")
         log(f"table: {write_table(args, plan, results)}")
         return
 
     order = patch_order()
     stray = stray_test_paragraphs(order)
     if stray:
-        log(f"a Test paragraph in the header of {' '.join(stray)}: it belongs in {tests_doc()} "
+        log(f"a Test paragraph in the header of {' '.join(stray)}: it belongs on the page in {pages_dir()} "
             "(a header change rebuilds OCCT); this tool does not read it")
     misworded = misworded_placeholders()
     if misworded:
-        log(f"a proof placeholder not in the document's wording in the section of {' '.join(misworded)} "
-            f"in {tests_doc()}: --unproven does not take it and --update-tests does not rewrite it")
+        log(f"a proof placeholder not in the document's wording on the page or in the section of {' '.join(misworded)} "
+            f"({pages_dir()}, {tests_doc()}): --unproven does not take it and --update-tests does not rewrite it")
     unread = unread_own_port_tests()
     if unread:
-        log(f"the section of {' '.join(unread)} in {tests_doc()} names its own geometry.port test outside "
+        log(f"the page or section of {' '.join(unread)} ({pages_dir()}, {tests_doc()}) names its own geometry.port test outside "
             "every Test paragraph (a 'Test:' inside a line is not read): the proof does not run that test")
     if not tests_doc().exists():
         raise SystemExit(f"no test document {tests_doc()}")
+    bare = undescribed(order)
+    if bare:
+        log(f"no page in {pages_dir()} and no section in {tests_doc()} for {' '.join(bare)}")
+    given = {n for item in args.patches for n in item.split("+")}
+    if any(name_of(f) in given for f in bare):
+        raise SystemExit("neither a page nor a section says which tests to run; write "
+                         + ", ".join(str(page_of(f)) for f in bare if name_of(f) in given))
     if not args.list:
         work.mkdir(parents=True, exist_ok=True)
     devbuild = REPO / "build" / args.preset
@@ -2968,28 +3123,27 @@ def main() -> None:
         log(f"{devbuild} is not configured: every ctest name a Test paragraph mentions is listed, unchecked")
     else:
         raise SystemExit(f"{devbuild} is not configured (cmake --preset {args.preset})")
-    by_number = {number(f): f for f in order}
-    no_section = [number(f) for f in order if not tests_of(number(f))]
-    if no_section:
-        log(f"no section in {tests_doc()} for {' '.join(no_section)}")
+    known_names = {name_of(f) for f in order}
 
     items: list[str] = list(args.patches)
     for item in table_items(Path(args.table), args.table_verdict):
-        if item not in items:
+        if shared_number(item):
+            log(f"the table's row {item} is passed over: several patches have that number")
+        elif item not in items:
             items.append(item)
     if args.all or args.unproven:
         for f in order:
-            text = tests_of(number(f))
+            text = tests_of(name_of(f))
             if named_ctests(text, known) and (args.all or unproven(text)):
-                if number(f) not in items:
-                    items.append(number(f))
+                if name_of(f) not in items:
+                    items.append(name_of(f))
     if not items:
         raise SystemExit("no patches given (numbers, --unproven, --all or --table-verdict)")
     plan_tests = {}
     for item in items:
         names: list[str] = []
         for n in item.split("+"):
-            if n not in by_number:
+            if n not in known_names:
                 raise SystemExit(f"no patch {n} in portfile.cmake")
             for t in named_ctests(tests_of(n), known):
                 if t not in names:
@@ -2997,7 +3151,7 @@ def main() -> None:
         plan_tests[item] = names
     no_test = [i for i, t in plan_tests.items() if not t]
     if no_test:
-        log(f"no ctest named in the section of {' '.join(no_test)} in {tests_doc()}: left out")
+        log(f"no ctest named on the page or in the section of {' '.join(no_test)}: left out")
         for i in no_test:
             items.remove(i)
             del plan_tests[i]

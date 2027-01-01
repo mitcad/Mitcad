@@ -734,6 +734,7 @@ fn piece_of(old: &SpaceCurve, t0: f64, t1: f64) -> Option<SpaceCurve> {
 }
 
 /// What becomes of a relation or dimension of a curve that was cut.
+#[derive(PartialEq)]
 enum Fate {
     Stays,
     /// To this piece.
@@ -1282,6 +1283,17 @@ impl SpatialEdit<'_> {
                     let end = if end.index() == 0 { lo } else { hi };
                     piece_at(end)
                 }
+                // Past a point to an end of the curve (mitcad#8106): a piece's
+                // that has both, and not one that ends at the point.
+                D::Extension { end, point, .. } => {
+                    let to = piece_at(if end.index() == 0 { lo } else { hi });
+                    let ends_there = pieces.iter().any(|q| q.start == *point || q.end == *point);
+                    if ends_there || by_point(&self.def, *point) != to {
+                        Fate::Goes
+                    } else {
+                        to
+                    }
+                }
                 D::InPlane { dimension, .. } => match dimension {
                     DimensionKind::Length { line } if *line == id => Fate::Whole,
                     DimensionKind::ArcLength { arc } | DimensionKind::ArcAngle { arc }
@@ -1419,7 +1431,8 @@ impl SpatialEdit<'_> {
             }
         }
         if let Some(d) = self.def.dimensions.iter_mut().find(|d| d.id == relation)
-            && let SpatialDimensionKind::TangentMagnitude { curve, .. } = &mut d.kind
+            && let SpatialDimensionKind::TangentMagnitude { curve, .. }
+            | SpatialDimensionKind::Extension { line: curve, .. } = &mut d.kind
         {
             swap(curve);
         }
@@ -1862,14 +1875,15 @@ impl SpatialEdit<'_> {
             }
         };
         self.set_kind(id, kind)?;
-        // What measured the curve goes, and the tangent's size at the end
-        // that moved.
+        // What measured the curve goes, and the tangent's size or the
+        // extension at the end that moved.
         let sizes: Vec<ConstraintUid> = self
             .def
             .dimensions
             .iter()
             .filter(|d| {
                 matches!(d.kind, SpatialDimensionKind::TangentMagnitude { curve, end }
+                    | SpatialDimensionKind::Extension { line: curve, end, .. }
                     if curve == id && end.index() == extension.end)
             })
             .map(|d| d.id)

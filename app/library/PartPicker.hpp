@@ -153,9 +153,10 @@ PickerPart pickerPart(const build::Part& part);
 // BUILD pickers' parts with their categories, licences and pictures from
 // one `library_search`.
 QList<PickerPart> pickerParts(const QVector<build::Part>& parts);
-// `library_build_candidates` with these fields (`role` with `system`, or
-// `junction`; reference/linked-designs.md, "Library commands"), as the picker's parts.
-QList<PickerPart> buildCandidates(const QJsonObject& fields);
+// Where profiles meet (an entry of `build_junctions` or `build_preview`'s
+// `meets`), what fits but whose library needs a newer MitCad, greyed with that
+// reason (`library_build_candidates`, JunctionParts.hpp; mitcad#8172).
+QList<PickerPart> waitingAtJunction(const QJsonObject& junction);
 
 // The grid's tiles: the parts the group and filters leave, in order.
 class PartGridModel : public QAbstractListModel {
@@ -252,6 +253,13 @@ public:
   // themselves, those groups stay with "(…)" for their number until their
   // components are read, unless it is known how many those show.
   void setMoreInGroups(const QList<PartGroupMore>& more) { m_more = more; }
+  // What the grid says when the parts set next have no component of a library
+  // among them (None may be there); empty: the grid's own words. `problem`:
+  // the libraries' error, said in its place.
+  void setNothing(const QString& nothing, const QString& problem) {
+    m_nothing = nothing;
+    m_problem = problem;
+  }
   const QList<PartGroupMore>& moreInGroups() const { return m_more; }
   // How many of them the group shown has, under the Units and Standards
   // filters when that is known.
@@ -333,6 +341,8 @@ public:
   // it itself. Gone when tiles are listed, and with clearEmpty.
   EmptyText sayEmpty(EmptyFacts facts);
   void clearEmpty();
+  // The words below the tiles that are shown all the same (None).
+  void placeEmpty();
   // Stars the current part, or turns its star off. Only the star changes
   // (mitcad#517): the tiles and the groups stay where they are, the
   // starred-first order applies the next time the list is made again.
@@ -490,6 +500,8 @@ private:
 
   QList<PickerPart> m_parts;
   QList<PartGroupMore> m_more; // setMoreInGroups
+  QString m_nothing;           // setNothing
+  QString m_problem;           // setNothing
   QJsonArray m_matchItems;  // the parts as library_match reads them, made at the first search
   QList<Match> m_matches;   // by m_parts' order; none without a search
   QString m_correctedTo;
@@ -566,6 +578,10 @@ struct PickerRequest {
   // caller can list them again (mitcad#576: new library versions that came
   // in the background); empty when it cannot.
   QString role;
+  // What the picker says when `parts` has no component (PartGrid::setNothing).
+  QString nothing;
+  // Why a library could not be read, said in place of `nothing`; else empty.
+  QString problem;
 };
 
 class PartPicker : public QDialog {
@@ -582,6 +598,9 @@ public:
   void ask(const PickerRequest& request);
   // New parts for the same command (after a placement, another system).
   void setParts(const QList<PickerPart>& parts, const QString& current = QString());
+  // What it says when the parts set next have no component: `nothing`, or
+  // the libraries' error `problem` in its place (PickerRequest).
+  void setNothing(const QString& nothing, const QString& problem);
   // The same parts read again (a library was updated): the part chosen,
   // the group and the filters stay.
   void refreshParts(const QList<PickerPart>& parts);
@@ -591,6 +610,9 @@ public:
   void setCurrent(const QString& key);
   // The command ended: the picker closes unless it is pinned.
   void commandEnded(const QString& command);
+  // The command hides the input the choice goes into: the picker closes,
+  // also a pinned one (mitcad#8193).
+  void inputHidden(const QString& command, const QString& input);
   QString command() const { return m_request.command; }
   // The input the choice goes into (PickerRequest::input; empty: the part).
   QString input() const { return m_request.input; }

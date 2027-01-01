@@ -447,6 +447,59 @@ fn build_candidates_fit_junctions_and_pickers() {
     let answer = run(json!({"cmd": "library_build_candidates", "role": "linear", "kind": "rail"}));
     assert_eq!(ids(&answer, "components"), Vec::<String>::new());
     assert!(api::command(r#"{"cmd": "library_build_candidates"}"#, &cache, None, None).is_err());
+
+    // Clones that cannot be read are told, each with why, and hide nothing
+    // of the library that can: a manifest that is no JSON (its fetch fails,
+    // its clone stays), one whose HEAD names a commit that is not there, one
+    // written for a newer MitCad and a folder that is no repository.
+    let fetch = |name: &str, manifest: &str| {
+        let dir = scratch.join(name);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("mitcad-library.json"), manifest).unwrap();
+        git(&dir, &["init", "-q"]).unwrap();
+        git(&dir, &["add", "-A"]).unwrap();
+        git(&dir, &["commit", "-q", "-m", "1.0"]).unwrap();
+        let command = json!({"cmd": "library_fetch", "url": slashes(&dir)});
+        api::command(&command.to_string(), &cache, Some(&cli), None)
+    };
+    let empty = r#"{"format": "mitcad-library", "version": 1, "id": "no-head",
+                    "name": "No head", "license": "MIT", "components": []}"#;
+    let newer = r#"{"format": "mitcad-library", "version": 1, "id": "newer", "name": "Newer",
+                    "license": "MIT", "min_mitcad": "999.0.0", "components": "elsewhere"}"#;
+    let _ = fetch("no-json", "{");
+    let no_head: Value = serde_json::from_str(&fetch("no-head", empty).unwrap()).unwrap();
+    let no_head = Path::new(no_head["dir"].as_str().unwrap()).join("HEAD");
+    fs::write(no_head, format!("{}\n", "1".repeat(40))).unwrap();
+    fetch("newer", newer).unwrap();
+    fs::create_dir(scratch.join("cache").join("no-repository.git")).unwrap();
+    let answer = run(json!({"cmd": "library_build_candidates", "junction": corner}));
+    assert_eq!(ids(&answer, "components"), ["bracket-b8"], "{answer}");
+    let unread = answer["unread"].as_array().unwrap();
+    assert_eq!(unread.len(), 4, "{answer}");
+    let why = |name: &str| {
+        unread
+            .iter()
+            .find(|clone| {
+                clone["url"].as_str().unwrap().ends_with(name)
+                    || clone["dir"].as_str().unwrap().ends_with(name)
+            })
+            .unwrap_or_else(|| panic!("{name}: {answer}"))
+    };
+    let reason = |name: &str| why(name)["reason"].as_str().unwrap().to_owned();
+    assert!(
+        reason("no-json").contains("mitcad-library.json"),
+        "{answer}"
+    );
+    assert!(!reason("no-head").is_empty(), "{answer}");
+    assert_eq!(
+        why("newer")["needs_mitcad"]["mitcad"],
+        "999.0.0",
+        "{answer}"
+    );
+    assert!(
+        reason("no-repository.git").contains("is not a git repository"),
+        "{answer}"
+    );
 }
 
 // ---------------------------------------------------------------------

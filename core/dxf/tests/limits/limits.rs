@@ -8,7 +8,7 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use mitcad_dxf::{Drawing, Geometry, MAX_ARRAY_CELLS, Point2, READ_BUDGET, read_str};
 
@@ -70,9 +70,9 @@ static SERIAL: Mutex<()> = Mutex::new(());
 fn measured(read: impl FnOnce() -> Drawing) -> (Drawing, usize, Duration) {
     let base = CURRENT.load(Ordering::Relaxed);
     PEAK.store(base, Ordering::Relaxed);
-    let start = Instant::now();
+    let start = mitcad_test_time::ThreadClock::start();
     let drawing = read();
-    let elapsed = start.elapsed();
+    let elapsed = start.took();
     let peak = PEAK.load(Ordering::Relaxed).saturating_sub(base);
     (drawing, peak, elapsed)
 }

@@ -326,7 +326,8 @@ fn a_paste_keeps_expressions_where_their_parameters_exist() {
     command(
         &mut d,
         json!({"cmd": "sketch.add_dimension", "sketch": "F1", "value": "width * 2",
-               "dimension": {"type": "length", "line": line}}),
+               "dimension": {"type": "length", "line": line},
+               "tolerance": {"type": "fit", "code": "h6"}}),
     );
     let fragment = copy(&d, "F1", &[&line])["fragment"].clone();
     let value = &fragment["dimensions"][0]["value"];
@@ -344,6 +345,8 @@ fn a_paste_keeps_expressions_where_their_parameters_exist() {
     let length = dimension(&sketch(&d, "F2"), "length");
     let expression = length["expression"].as_str().unwrap();
     assert!(expression.contains("width"), "{length}");
+    // And its own tolerance (mitcad#8219).
+    assert_eq!(length["tolerance"]["code"], "h6", "{length}");
     command(
         &mut d,
         json!({"cmd": "set_parameter", "name": "width", "expression": "20 mm"}),

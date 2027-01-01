@@ -242,6 +242,7 @@ void MainWindow::openAnnotations() {
         }
       });
     };
+    actions.lengthUnit = [this] { return lengthUnit(); };
     window->setActions(std::move(actions));
     // Nothing highlighted once it closes.
     connect(window, &QDialog::finished, this, [this] { highlightAnnotations({}); });
@@ -287,6 +288,7 @@ void MainWindow::editAnnotationNamed(const QString& name, bool fromView) {
     }
   }
   context.describe = [this](const QJsonValue& pick) { return describeAnnotationPick(pick); };
+  context.lengthUnit = lengthUnit();
   context.canPick = m_mode == Mode::Idle && !m_session;
   QWidget* parent = m_annotationsWindow && m_annotationsWindow->isVisible() ? m_annotationsWindow.data()
                                                                             : static_cast<QWidget*>(this);

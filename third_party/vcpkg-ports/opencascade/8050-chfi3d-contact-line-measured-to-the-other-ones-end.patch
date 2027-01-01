@@ -1,0 +1,304 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: two roundings that meet on a long line are joined on it (mitcad#8050).
+
+The case: a bar of 4 x 10 swept round an axis, both edges of its crest rounded
+with the radius that takes the crest away. The two roundings touch along the
+crest's middle, and 0153 joins them there: ApplyRides puts the one's contact
+line on the other's surface and takes both contacts off the crest. Three
+quarters of a turn and one and a half were built so; six turns were not, "the
+roundings of two contours intersect" (Failure_Intersecting).
+
+ApplyRides asks GeomProjLib::Curve2d for the line's curve on the other's
+surface. On a B-spline surface that follows the line by 61 points, whatever its
+length, and gives no curve where one of them is not found within 1e-5 of the
+surface. The ride was then left out without a word, both contacts stayed on the
+crest, and ChFi3d_StripeEdgeInter took them for a clash.
+
+- rideLineOnOwnContact: where the projection gives nothing, the line's curve is
+  taken along the rider's own contact, whose curve on its surface is known. The
+  contacts are one line within the tolerance that the ride was found with
+  already (10 * tolapp3d); each of the line's points gets its foot on the
+  contact, and the curve through them is checked between the points. No
+  tolerance is changed. The line's edge holds the gap measured.
+- traceContactPair, for MITCAD_TRACE_FILLET_WALK (2141's trace of the walks): the
+  values by which the search for rides and ApplyRides judge a pair of contacts,
+  lines that begin with "fillet ride pair:".
+
+What the projection gives is used as before.
+
+Tests, cases and measurements:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8050.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -12185,9 +12185,209 @@
+   }
+ }
+ 
++// For the trace (mitcad#8050): what the search for rides asks of the contacts
++// of two stripes on face F. How many SurfData each has there and whether F is a
++// strip between their edges; for the first of each, how far its points lie from
++// the other's line, by the nearest foot of a perpendicular and by the line's
++// nearer end, and whether each contact lies on the other (sameContact).
++static void traceContactPair(const TopOpeBRepDS_DataStructure&   DStr,
++                             const occ::handle<ChFiDS_Stripe>&   A,
++                             const occ::handle<ChFiDS_Stripe>&   B,
++                             const TopoDS_Face&                  F,
++                             const double                        Tol,
++                             const char*                         theWhen)
++{
++  if (OSD_Environment("MITCAD_TRACE_FILLET_WALK").Value().IsEmpty())
++  {
++    return;
++  }
++  NCollection_Sequence<occ::handle<ChFiDS_SurfData>> aSDs[2];
++  NCollection_Sequence<int>                          aOns[2];
++  const int nA = surfDatasOn(DStr, A, F, aSDs[0], aOns[0]);
++  const int nB = surfDatasOn(DStr, B, F, aSDs[1], aOns[1]);
++  if (nA == 0 || nB == 0)
++  {
++    std::fprintf(stderr, "fillet ride pair: %s: %d and %d pieces on the face\n", theWhen, nA, nB);
++    return;
++  }
++  const bool aStrip = isStripBetween(F, spineEdgeOf(A->Spine(), F), spineEdgeOf(B->Spine(), F));
++  const occ::handle<ChFiDS_SurfData>& SA  = aSDs[0](1);
++  const occ::handle<ChFiDS_SurfData>& SB  = aSDs[1](1);
++  const int                           onA = aOns[0](1), onB = aOns[1](1);
++  std::fprintf(stderr,
++               "fillet ride pair: %s: %d and %d pieces on the face, strip %d, on curves %d %d, starts %.3g apart, ends "
++               "%.3g, lies on the other %d %d within %.3g\n",
++               theWhen, nA, nB, aStrip ? 1 : 0, SA->IsOnCurve(onA) ? 1 : 0, SB->IsOnCurve(onB) ? 1 : 0,
++               SA->Vertex(true, onA).Point().Distance(SB->Vertex(true, onB).Point()),
++               SA->Vertex(false, onA).Point().Distance(SB->Vertex(false, onB).Point()),
++               sameContact(DStr, SA, onA, SB, onB, Tol) ? 1 : 0, sameContact(DStr, SB, onB, SA, onA, Tol) ? 1 : 0,
++               Tol);
++  for (int k = 0; k < 2; k++)
++  {
++    const occ::handle<ChFiDS_SurfData>& S  = aSDs[k](1);
++    const occ::handle<ChFiDS_SurfData>& O  = aSDs[1 - k](1);
++    const ChFiDS_FaceInterference&      IS = S->Interference(aOns[k](1));
++    const ChFiDS_FaceInterference&      IO = O->Interference(aOns[1 - k](1));
++    const occ::handle<Geom_Curve>       CS =
++      IS.LineIndex() > 0 ? DStr.Curve(IS.LineIndex()).Curve() : occ::handle<Geom_Curve>();
++    const occ::handle<Geom_Curve> CO =
++      IO.LineIndex() > 0 ? DStr.Curve(IO.LineIndex()).Curve() : occ::handle<Geom_Curve>();
++    if (CS.IsNull() || CO.IsNull())
++    {
++      std::fprintf(stderr, "fillet ride pair:   %d: no line\n", k + 1);
++      continue;
++    }
++    const double u1 = IS.FirstParameter(), u2 = IS.LastParameter();
++    std::fprintf(stderr, "fillet ride pair:   %d: arcs %d %d, line %.6g to %.6g, used %.6g to %.6g; foot/end", k + 1,
++                 S->Vertex(true, aOns[k](1)).IsOnArc() ? 1 : 0, S->Vertex(false, aOns[k](1)).IsOnArc() ? 1 : 0,
++                 CS->FirstParameter(), CS->LastParameter(), u1, u2);
++    for (int i = -1; i <= 5; i++)
++    {
++      // (The contact's first point, five of its line, its last point.)
++      const gp_Pnt P = i == -1  ? S->Vertex(true, aOns[k](1)).Point()
++                       : i == 5 ? S->Vertex(false, aOns[k](1)).Point()
++                                : CS->Value(u1 + (u2 - u1) * i / 4.);
++      GeomAPI_ProjectPointOnCurve aProj(P, CO);
++      double                      anEnd = RealLast();
++      for (const double u : {CO->FirstParameter(), CO->LastParameter()})
++      {
++        anEnd = Precision::IsInfinite(u) ? anEnd : std::min(anEnd, P.Distance(CO->Value(u)));
++      }
++      std::fprintf(stderr, " %.3g/%.3g", aProj.NbPoints() > 0 ? aProj.LowerDistance() : -1., anEnd);
++    }
++    std::fprintf(stderr, "\n");
++  }
++}
++
++// The parameter of the foot of P on curve C near W, by Newton's method from W,
++// and its distance. False where the steps do not settle.
++static bool footNear(const occ::handle<Geom_Curve>& C, const gp_Pnt& P, double& W, double& Dist)
++{
++  for (int i = 0; i < 20; i++)
++  {
++    gp_Pnt Q;
++    gp_Vec D1, D2;
++    C->D2(W, Q, D1, D2);
++    const gp_Vec aGap(P, Q);
++    const double aSlope = D1.SquareMagnitude() + aGap.Dot(D2);
++    if (aSlope <= gp::Resolution())
++    {
++      return false;
++    }
++    const double aStep = aGap.Dot(D1) / aSlope;
++    W -= aStep;
++    if (std::abs(aStep) <= Precision::PConfusion())
++    {
++      Dist = P.Distance(C->Value(W));
++      return true;
++    }
++  }
++  return false;
++}
++
++// The line C of a ride, from T1 to T2, on the rider's surface, taken along the
++// rider's own contact there (mitcad#8050): SB's side onB has a curve on SB's
++// surface already, and C is the same line within Tol. The feet of C's points
++// on that contact, followed from its start (its end, where it runs against C),
++// give the curve's points at C's parameters. More points until, between them,
++// the curve is no farther from C than the contact is, but for Slip. Gap: how
++// far C lies from the contact at most. Null where a foot is lost or farther
++// than Tol, or where the points do not suffice.
++static occ::handle<Geom2d_Curve> rideLineOnOwnContact(const TopOpeBRepDS_DataStructure&   DStr,
++                                                      const occ::handle<ChFiDS_SurfData>& SB,
++                                                      const int                           onB,
++                                                      const occ::handle<Geom_Curve>&      C,
++                                                      const double                        T1,
++                                                      const double                        T2,
++                                                      const bool                          against,
++                                                      const double                        Tol,
++                                                      const double                        Slip,
++                                                      double&                             Gap)
++{
++  const ChFiDS_FaceInterference& FIB = SB->Interference(onB);
++  if (FIB.LineIndex() <= 0 || FIB.PCurveOnSurf().IsNull())
++  {
++    return occ::handle<Geom2d_Curve>();
++  }
++  const occ::handle<Geom_Curve>    CB = DStr.Curve(FIB.LineIndex()).Curve();
++  const occ::handle<Geom2d_Curve>  PB = FIB.PCurveOnSurf();
++  const occ::handle<Geom_Surface>& S  = DStr.Surface(SB->Surf()).Surface();
++  if (CB.IsNull() || S.IsNull())
++  {
++    return occ::handle<Geom2d_Curve>();
++  }
++  for (int nb = 64; nb <= 4096; nb *= 2)
++  {
++    occ::handle<NCollection_HArray1<gp_Pnt2d>> aPnts = new NCollection_HArray1<gp_Pnt2d>(1, nb + 1);
++    occ::handle<NCollection_HArray1<double>>   aPars = new NCollection_HArray1<double>(1, nb + 1);
++    std::vector<double>                        aFeet(nb + 1, 0.);
++    double w = against ? FIB.LastParameter() : FIB.FirstParameter();
++    bool   isGood = true;
++    Gap           = 0.;
++    for (int i = 0; i <= nb && isGood; i++)
++    {
++      const double t = i == nb ? T2 : T1 + (T2 - T1) * i / nb;
++      if (i > 0)
++      {
++        // (As far on along the contact as C runs from the point before.)
++        const double aBefore = aPars->Value(i);
++        gp_Pnt       aP;
++        gp_Vec       aDC, aDB;
++        C->D1(aBefore, aP, aDC);
++        CB->D1(w, aP, aDB);
++        if (aDB.SquareMagnitude() <= gp::Resolution())
++        {
++          isGood = false;
++          break;
++        }
++        w += (t - aBefore) * aDC.Dot(aDB) / aDB.SquareMagnitude();
++      }
++      double d = 0.;
++      isGood   = footNear(CB, C->Value(t), w, d) && d <= Tol;
++      Gap      = std::max(Gap, d);
++      aFeet[i] = w;
++      aPars->SetValue(i + 1, t);
++      aPnts->SetValue(i + 1, PB->Value(w));
++    }
++    if (!isGood)
++    {
++      continue;
++    }
++    Geom2dAPI_Interpolate anInterp(aPnts, aPars, false, Precision::PConfusion());
++    anInterp.Perform();
++    if (!anInterp.IsDone())
++    {
++      continue;
++    }
++    const occ::handle<Geom2d_Curve> aLine(anInterp.Curve().get());
++    for (int i = 0; i < nb && isGood; i++)
++    {
++      for (const double aFrac : {1. / 3., 2. / 3.})
++      {
++        const double   t  = aPars->Value(i + 1) + aFrac * (aPars->Value(i + 2) - aPars->Value(i + 1));
++        const gp_Pnt   aP = C->Value(t);
++        const gp_Pnt2d aQ = aLine->Value(t);
++        double         v = aFeet[i] + aFrac * (aFeet[i + 1] - aFeet[i]), d = 0.;
++        isGood = isGood && footNear(CB, aP, v, d) && d <= Tol && aP.Distance(S->Value(aQ.X(), aQ.Y())) <= d + Slip;
++        Gap    = std::max(Gap, d);
++      }
++    }
++    if (isGood)
++    {
++      return aLine;
++    }
++  }
++  return occ::handle<Geom2d_Curve>();
++}
++
+ void ChFi3d_Builder::ApplyRides()
+ {
+   TopOpeBRepDS_DataStructure&                            DStr = myDS->ChangeDS();
++  if (!OSD_Environment("MITCAD_TRACE_FILLET_WALK").Value().IsEmpty())
++  {
++    std::fprintf(stderr, "fillet ride pair: %d to apply, %d stripes dropped\n",
++                 static_cast<int>(myRideStripes.Extent()), static_cast<int>(myDroppedStripes.Extent()));
++  }
+   NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itB(myRideStripes), itA(myRideOn);
+   NCollection_List<TopoDS_Shape>::Iterator               itF(myRideFaces), itS(myRideSupports);
+   for (; itB.More(); itB.Next(), itA.Next(), itF.Next(), itS.Next())
+@@ -12221,6 +12421,7 @@
+     }
+     const occ::handle<ChFiDS_Stripe>& A = itA.Value();
+     const occ::handle<ChFiDS_Stripe>& B = itB.Value();
++    traceContactPair(DStr, A, B, TopoDS::Face(itF.Value()), 10. * tolapp3d, "to apply");
+     // (B's SurfData on the support: one, or several where B's contact runs
+     // over F's seam, each riding on its own piece of A's line.)
+     NCollection_Sequence<occ::handle<ChFiDS_SurfData>> aSBs;
+@@ -12402,14 +12603,37 @@
+       // The two blends meet on A's contact line: both sides hold that line,
+       // each on its own surface, and lie on no face (F, between the line and
+       // B's edge, has no contact line left and vanishes).
+-      const occ::handle<Geom2d_Curve> PCB = GeomProjLib::Curve2d(new Geom_TrimmedCurve(C, t1, t2),
+-                                                                 t1,
+-                                                                 t2,
+-                                                                 DStr.Surface(SB->Surf()).Surface());
++      occ::handle<Geom2d_Curve> PCB = GeomProjLib::Curve2d(new Geom_TrimmedCurve(C, t1, t2),
++                                                           t1,
++                                                           t2,
++                                                           DStr.Surface(SB->Surf()).Surface());
++      // (That projection follows the line by 61 points, whatever its length,
++      // each to lie within 1e-5 of the surface, and gives nothing where one
++      // does not: along the crest of a helix of six turns. The ride was then
++      // left out, and the two roundings found to intersect. B's own contact is
++      // that line within the tolerance above, and its curve on B's surface is
++      // known, mitcad#8050.)
++      double     aRideGap  = 0.;
++      const bool isByOwn   = PCB.IsNull();
++      if (isByOwn)
++      {
++        PCB = rideLineOnOwnContact(DStr, SB, onB, C, t1, t2, against, 10. * tolapp3d, 0.1 * tolapp3d, aRideGap);
++      }
++      if (!OSD_Environment("MITCAD_TRACE_FILLET_WALK").Value().IsEmpty())
++      {
++        std::fprintf(stderr, "fillet ride pair: the line on the rider's surface: %s, %.3g off\n",
++                     PCB.IsNull() ? "none" : (isByOwn ? "along its own contact" : "projected"), aRideGap);
++      }
+       if (PCB.IsNull())
+       {
+         continue;
+       }
++      if (isByOwn)
++      {
++        // (The line's edge lies on both surfaces within its tolerance.)
++        TopOpeBRepDS_Curve& aLine = DStr.ChangeCurve(FI.LineIndex());
++        aLine.Tolerance(std::max(aLine.Tolerance(), aRideGap + 0.1 * tolapp3d));
++      }
+       ChFiDS_FaceInterference& aFIB = SB->ChangeInterference(onB);
+       // (The line's curve on B's surface in the period of B's own contact
+       // there: on a periodic surface (an analytic blend's cylinder or torus)
+@@ -14716,6 +14940,7 @@
+             const TopoDS_Face            F = TopoDS::Face(DStr.Shape(a->Index(ka)));
+             occ::handle<ChFiDS_SurfData> SA, SB;
+             int                          onA = 0, onB = 0;
++            traceContactPair(DStr, A, B, F, tolc, "search");
+             if (!findRideSurfData(DStr, A, F, SA, onA) || !findRideSurfData(DStr, B, F, SB, onB)
+                 || SB->IsOnCurve(onB))
+             {

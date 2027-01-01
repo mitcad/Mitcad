@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/view/LiveResize.hpp app/view/NavigationTiming.hpp
+# check-all sources: app/view/FrameGpuTimer.hpp
 # check-all sources: app/framework/TestDriverDocumentWindows.cpp app/framework/TestDriverViewPixels.cpp
 # check-all sources: tools/ui-scripts/view-resize-redraw.mitcad-ui
 # The 3D view drawn again in full after each window resize and still
@@ -17,7 +18,8 @@
 # resize), four by default elsewhere; every "View resize:" line says so. The
 # orbit's and the pan's "View navigation timing:" lines are printed: on a
 # computer with the affected graphics they are the pan and orbit timing the
-# ticket asks to record.
+# ticket asks to record. Their "View navigation cost:" lines follow, with the
+# graphics card's time or why it is not known (W-760).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-view-resize-redraw-test.ps1 -App build\dev\mitcad.exe [-Out dir] [-QtBin dir]
 param(
@@ -71,6 +73,13 @@ foreach ($layout in @('floating', 'docked')) {
   if (@($timing | Where-Object { $_ -match '^View navigation timing: orbit, ' }).Count -lt 1 -or
       @($timing | Where-Object { $_ -match '^View navigation timing: pan, ' }).Count -lt 1) {
     Ui-Fail "$($layout): the empty view's orbit and pan were not both timed"
+  }
+  # Where their frames' time went, with the graphics card's part or why it is
+  # not known (W-760).
+  $cost = @($log | Where-Object { $_ -match '^View navigation cost: ' })
+  $cost | ForEach-Object { Write-Host "     $_" }
+  if (@($cost | Where-Object { $_ -match '; GPU ([0-9]|unknown: )' }).Count -lt 1) {
+    Ui-Fail "$($layout): no cost line tells the graphics card's time or why it is not known"
   }
   Write-Host "ok   $($layout): the empty view orbited and panned after the resizes"
   Ui-StopApp

@@ -238,6 +238,12 @@ fn a_weld_saved_with_one_leg_or_an_included_angle_reads_as_before() {
         "bevel2",
         "root_gap1",
         "root_gap2",
+        "bevel_height",
+        "gap_height",
+        "gap_depth",
+        "fill_gap",
+        "contour",
+        "cap_overlap",
     ] {
         assert!(!feature.to_string().contains(key), "{key}: {feature}");
     }
@@ -522,6 +528,20 @@ fn a_cosmetic_bead_is_its_runs_drawn_and_no_body() {
             .any(|l| near(l[0][0], -5.0) && near(l[0][1], -5.0)),
         "{toes:?}"
     );
+    // A convex face 1 high: its highest place too along each joint edge,
+    // 1 out of the middle between the toes (mitcad#8210).
+    let mut doc = tee();
+    let convex = json!({"bead": "cosmetic", "contour": "convex", "contour_height": 1});
+    let uid = add(&mut doc, weld("fillet", 5.0, convex)).unwrap();
+    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
+    let runs = doc.feature_inputs(uid).unwrap().weld.clone().unwrap();
+    assert_eq!(runs.bead.len(), 10, "{:?}", runs.bead);
+    let out = std::f64::consts::FRAC_1_SQRT_2;
+    let crowns = runs
+        .bead
+        .iter()
+        .filter(|l| l.len() == 2 && near(l[0][0], -2.5 - out) && near(l[0][1].abs(), 7.5 + out));
+    assert_eq!(crowns.count(), 2, "{:?}", runs.bead);
 }
 
 #[test]
@@ -555,8 +575,77 @@ fn welds_that_do_not_fit_are_refused_in_words() {
         error(&apart, uid),
         "no edge of the part lies on the other part where this weld fits"
     );
+    // A groove's gap under its root (mitcad#8210): nothing to run down in,
+    // and through the plates, 10 thick.
+    for (more, words) in [
+        (
+            json!({"gap_depth": 8}),
+            "a gap depth deeper than the groove needs a root gap or a gap between the parts",
+        ),
+        (
+            json!({"gap_depth": 12, "root_gap": 2}),
+            "the weld's gap depth is deeper than the parts",
+        ),
+    ] {
+        let mut plates = boxes(&[
+            ([0.0, -50.0], [100.0, 100.0, 10.0]),
+            ([-100.0, -50.0], [100.0, 100.0, 10.0]),
+        ]);
+        let mut groove = weld("groove", 6.0, more);
+        groove["edges"] = json!(["E{F2:side1|F2:top}"]);
+        let uid = add(&mut plates, groove).unwrap();
+        assert_eq!(error(&plates, uid), words);
+    }
     // Definitions refused before they are added.
     for (bad, words) in [
+        (
+            weld("fillet", 6.0, json!({"penetration": 2, "bevel_height": 7})),
+            "the weld's bevel height must be from 0 to its leg up the part (6 mm), got 7",
+        ),
+        (
+            weld(
+                "fillet",
+                6.0,
+                json!({"penetration": 2, "gap_height": 1, "gap_depth": 1}),
+            ),
+            "the weld's gap depth must be from its penetration (2 mm) to 1000 mm, got 1",
+        ),
+        (
+            weld(
+                "fillet",
+                6.0,
+                json!({"penetration": 2, "bevel_height": 3, "gap_height": 4, "gap_depth": 5}),
+            ),
+            "the weld's gap must be from 0 to its bevel height (3 mm) high, got 4",
+        ),
+        (
+            weld("fillet", 6.0, json!({"gap_height": 1, "gap_depth": 3})),
+            "a fillet weld's gap under the part needs a penetration",
+        ),
+        (
+            weld("fillet", 6.0, json!({"root_gap": 1, "bevel_height": 3})),
+            "a fillet weld across a root gap has no bevel height and no gap under the part",
+        ),
+        (
+            weld("groove", 6.0, json!({"root_gap": 2, "gap_depth": 5})),
+            "the weld's gap depth must be from its depth (6 mm) to 1000 mm, got 5",
+        ),
+        (
+            weld(
+                "groove",
+                4.0,
+                json!({"root_gap": 2, "gap_depth": 5, "side": "both"}),
+            ),
+            "a groove weld on both sides has no gap depth and no gap to leave empty",
+        ),
+        (
+            weld(
+                "groove",
+                4.0,
+                json!({"contour": "concave", "contour_height": 1}),
+            ),
+            "a groove weld's contour is flush or convex",
+        ),
         (
             weld("fillet", 0.0, json!({})),
             "the weld's size must be greater than zero",

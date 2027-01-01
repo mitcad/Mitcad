@@ -56,6 +56,10 @@
 #                   other UI test, and none joins it there; through the
 #                   queue a node is held for it while it waits, and only
 #                   without a node it runs here (mitcad#2965). A test with
+#                   the header line "# check-all alone: <why>" (W-141: its
+#                   pass depends on times it measures) has a room of 0
+#                   whatever its runs taught, and through the queue nothing
+#                   else at all runs on its host meanwhile. A test with
 #                   the header line "# check-all here only: <why>" runs
 #                   only here, never on a node (mitcad#5171: a graphics
 #                   card's driver and a compositor only this machine has);
@@ -455,6 +459,12 @@
 #                         compile and link launchers (CMakeLists.txt); cargo
 #                         then runs half the cores' jobs, the gate keeps the
 #                         memory
+#   MITCAD_RUSTC_GATE     a gate for Rust only: RUSTC_WRAPPER is this one
+#                         instead, while MITCAD_COMPILE_GATE answers; the
+#                         budget and the C++ launchers stay that one's, so no
+#                         C++ step of a warm build folder starts again. Not
+#                         an executable file: rustc goes through
+#                         MITCAD_COMPILE_GATE, and a line says so
 #   MITCAD_PIPELINE_PHASE the phase file (default check-logs/pipeline.phase),
 #                         a line "<MITCAD_PIPELINE_ID> <phase>" each:
 #                         links-done (the build step passed), rust-done (the
@@ -994,26 +1004,53 @@ cargo_jobs_default() {
 # runs as many jobs as the cores allow and the gate decides how many
 # compile at once (by memory counted ahead, not by MemAvailable at the
 # start, which two checks or a lab beside saw as the same free memory).
-GATE_BUDGET_MIB=""
-if [ -n "${MITCAD_COMPILE_GATE:-}" ] && [ -x "$MITCAD_COMPILE_GATE" ] && [ "$DRY" = 0 ]; then
-  GATE_BUDGET_MIB=$("$MITCAD_COMPILE_GATE" --budget 2> /dev/null) || GATE_BUDGET_MIB=""
-  [[ $GATE_BUDGET_MIB =~ ^[0-9]+$ ]] || GATE_BUDGET_MIB=""
-fi
-if [ -n "$GATE_BUDGET_MIB" ]; then
-  if [ -n "${RUSTC_WRAPPER:-}" ] && [ "$RUSTC_WRAPPER" != "$MITCAD_COMPILE_GATE" ]; then
-    export MITCAD_GATE_CHAIN=$RUSTC_WRAPPER
+# Rust alone may have a gate of its own (MITCAD_RUSTC_GATE, W-312): then
+# RUSTC_WRAPPER names that one, while the budget and the C++ launchers stay
+# MITCAD_COMPILE_GATE's, so that no C++ command of a warm build folder
+# changes. Neither gate goes behind the other as MITCAD_GATE_CHAIN: a unit
+# would take its memory twice. Tested by repo.check-step-order.
+compile_gate() {
+  local rust=${MITCAD_COMPILE_GATE:-} given=${MITCAD_RUSTC_GATE:-} other=""
+  # a_gate PATH: whether it is one of the two gates, by another path too.
+  a_gate() {
+    [ "$1" = "$MITCAD_COMPILE_GATE" ] && return 0
+    [ -n "$given" ] || return 1
+    [ "$1" = "$given" ] || [ "$1" -ef "$given" ] || [ "$1" -ef "$MITCAD_COMPILE_GATE" ]
+  }
+  GATE_BUDGET_MIB=""
+  if [ -n "${MITCAD_COMPILE_GATE:-}" ] && [ -x "$MITCAD_COMPILE_GATE" ] && [ "$DRY" = 0 ]; then
+    GATE_BUDGET_MIB=$("$MITCAD_COMPILE_GATE" --budget 2> /dev/null) || GATE_BUDGET_MIB=""
+    [[ $GATE_BUDGET_MIB =~ ^[0-9]+$ ]] || GATE_BUDGET_MIB=""
   fi
-  export RUSTC_WRAPPER=$MITCAD_COMPILE_GATE
-  if [ -z "${CARGO_BUILD_JOBS:-}" ]; then
-    CARGO_BUILD_JOBS=$(($(nproc) / 2))
-    [ "$CARGO_BUILD_JOBS" -ge 1 ] || CARGO_BUILD_JOBS=1
+  if [ -n "$GATE_BUDGET_MIB" ]; then
+    if [ -n "$given" ]; then
+      if [ -f "$given" ] && [ -x "$given" ]; then
+        rust=$given
+        [ "$given" = "$MITCAD_COMPILE_GATE" ] || other=$given
+      else
+        echo "== pipeline: gate: MITCAD_RUSTC_GATE $given is not an executable file; rustc goes through $MITCAD_COMPILE_GATE"
+      fi
+      # One that the caller's own check left there.
+      if [ -n "${MITCAD_GATE_CHAIN:-}" ] && a_gate "$MITCAD_GATE_CHAIN"; then
+        unset MITCAD_GATE_CHAIN
+      fi
+    fi
+    if [ -n "${RUSTC_WRAPPER:-}" ] && ! a_gate "$RUSTC_WRAPPER"; then
+      export MITCAD_GATE_CHAIN=$RUSTC_WRAPPER
+    fi
+    export RUSTC_WRAPPER=$rust
+    if [ -z "${CARGO_BUILD_JOBS:-}" ]; then
+      CARGO_BUILD_JOBS=$(($(nproc) / 2))
+      [ "$CARGO_BUILD_JOBS" -ge 1 ] || CARGO_BUILD_JOBS=1
+    fi
+    echo "== pipeline: gate: every compile takes memory from $MITCAD_COMPILE_GATE (budget ${GATE_BUDGET_MIB}M;" \
+      "rustc through RUSTC_WRAPPER${other:+, its own gate $other}${MITCAD_GATE_CHAIN:+ before $MITCAD_GATE_CHAIN}, C++ compiles and links through" \
+      "the configure's launchers); cargo jobs $CARGO_BUILD_JOBS"
+  elif [ -n "${MITCAD_COMPILE_GATE:-}" ] && [ "$DRY" = 0 ]; then
+    echo "== pipeline: gate: $MITCAD_COMPILE_GATE does not answer; cargo's jobs by the memory available as before"
   fi
-  echo "== pipeline: gate: every compile takes memory from $MITCAD_COMPILE_GATE (budget ${GATE_BUDGET_MIB}M;" \
-    "rustc through RUSTC_WRAPPER${MITCAD_GATE_CHAIN:+ before $MITCAD_GATE_CHAIN}, C++ compiles and links through" \
-    "the configure's launchers); cargo jobs $CARGO_BUILD_JOBS"
-elif [ -n "${MITCAD_COMPILE_GATE:-}" ] && [ "$DRY" = 0 ]; then
-  echo "== pipeline: gate: $MITCAD_COMPILE_GATE does not answer; cargo's jobs by the memory available as before"
-fi
+}
+compile_gate
 if [ -z "${CARGO_BUILD_JOBS:-}" ]; then
   CARGO_BUILD_JOBS=$(cargo_jobs_default)
   echo "== cargo jobs $CARGO_BUILD_JOBS (by the cores and the memory available)"
@@ -3578,21 +3615,22 @@ lint() {
   if wanted fmt; then
     step fmt cargo fmt --manifest-path core/Cargo.toml --all --check
   fi
+  # The places of all crates in one run, red at any lint: tools/clippy-all.py
+  # (tested by repo.check-clippy-all).
+  local clippy=(env CARGO_TARGET_DIR="$CLIPPY_DIR" python3 -I "$PIPE/tools/clippy-all.py" core/Cargo.toml)
   if wanted clippy && [ -n "${MITCAD_NODE_STEP:-}" ] && [ -f "$MITCAD_NODE_STEP" ]; then
     # On a cluster node (2.12.2026, check pipeline plan D2): clippy was a
     # third compile of mitcad-model on this machine (7.7 GB) beside the next
     # check's build; with no node free, here under the compile gate.
     local clippy_cmd
-    clippy_cmd="cd $(printf %q "$ROOT") && CARGO_TARGET_DIR=$(printf %q "$CLIPPY_DIR")"
-    clippy_cmd+=" cargo clippy --manifest-path core/Cargo.toml --all-targets -- -D warnings"
+    clippy_cmd="cd $(printf %q "$ROOT") && $(printf '%q ' "${clippy[@]}")"
     echo "== pipeline: clippy on a cluster node (MITCAD_NODE_STEP; here under the gate when no node takes it)"
     step clippy bash "$MITCAD_NODE_STEP" --tree "$ROOT" --wait-min 10 --gate-mib 8192 \
       --fallback "$clippy_cmd" "$clippy_cmd"
   elif wanted clippy; then
     # Without MITCAD_NODE_STEP: on a cluster node when one takes it
     # (mitcad#2995, node_step), else here.
-    node_step clippy env CARGO_TARGET_DIR="$CLIPPY_DIR" \
-      cargo clippy --manifest-path core/Cargo.toml --all-targets -- -D warnings
+    node_step clippy "${clippy[@]}"
   fi
   if wanted deps; then
     step deps tools/check-dependencies.sh
@@ -3847,6 +3885,22 @@ walk_lookups() {
   esac
 }
 
+# ui_counted name status: the exit status that a UI test's run counts with. A
+# test that left itself out and still ended with 0 says so in its log
+# ("skipped: ..." or "SKIP: ...", else "PASS: ... (skipped)" or "PASS: ... (not
+# run here)") and counts as one that exits 77. As a pass its second or so stood
+# in the check history as a run, and the first real run looked like a slowdown
+# (mitcad#8083); the pass was also kept for its sources, so it did not run once
+# its file was there. A test that leaves out a part says "skip the ...".
+ui_counted() {
+  if [ "$2" = 0 ] &&
+    grep -qsE '^(skipped|SKIP): |^PASS: .*\((skipped|not run here)\)$' "$LOGS/ui-$1.log"; then
+    echo 77
+  else
+    echo "$2"
+  fi
+}
+
 # run_ui name: one UI test, with its exit status and time in <log>.status.
 # The logs of a run that failed (the test's, and the application's that a
 # failed test keeps, ui_keep_log) are kept as ui-<name>.failed.log and
@@ -3855,11 +3909,12 @@ walk_lookups() {
 # ui-<name>.cpu (mitcad#4803): on a node the runner's --on-node leaves it in
 # <log>.usage, here bash's time gives it for the processes the test waited
 # for. ui_run_line hands it to the runner, whose queue then books the test's
-# measured cores on its host instead of one.
+# measured cores on its host instead of one. How long the test waited for a
+# processor on a node goes to ui-<name>.waited (W-540; empty when not known).
 # Each run, the one on a node that was lost too, leaves its row in
 # check-logs/ui-starts.tsv (ui_starts_row).
 run_ui() {
-  local start at status kept host=${UI_HOST[$1]:-local} cpu="" TIMEFORMAT='%3U %3S'
+  local start at status kept host=${UI_HOST[$1]:-local} cpu="" waited="" limit options script TIMEFORMAT='%3U %3S'
   if [ -f "$LOGS/ui-$1.status" ] && [ "$(cut -d' ' -f1 "$LOGS/ui-$1.status")" != 0 ]; then
     mv -f "$LOGS/ui-$1.log" "$LOGS/ui-$1.failed.log" 2> /dev/null
     for kept in "$LOGS/ui-$1".app.log "$LOGS/ui-$1".*.app.log; do
@@ -3878,12 +3933,21 @@ run_ui() {
   if [ "$host" != local ]; then
     # On a cluster node (mitcad#2843), in this folder with this environment,
     # its output into the same log; 75: the node was lost, so the test runs
-    # again here, once, and the node takes no more.
-    MITCAD_UI_LOG_DIR=$LOGS "$TESTRUN_BIN" --on-node "$host" --log "$LOGS/ui-$1.log" -- \
-      timeout -k 30 "$(ui_limit "$1")" bash "tools/ui-$1-test.sh" 2> "$LOGS/ui-$1.node.log" 9>&-
-    status=$?
+    # again here, once, and the node takes no more. The node's side keeps the
+    # time limit: it alone knows how long the test waited for a processor
+    # there, which does not count (W-540); an older runner has only the clock.
+    limit=$(ui_limit "$1")
+    options=(--on-node "$host" --log "$LOGS/ui-$1.log")
+    script=(bash "tools/ui-$1-test.sh")
+    if [ "$UI_NODE_LIMITS" = 1 ]; then
+      options+=(--time-limit "$limit")
+    else
+      script=(timeout -k 30 "$limit" "${script[@]}")
+    fi
+    MITCAD_UI_LOG_DIR=$LOGS "$TESTRUN_BIN" "${options[@]}" -- "${script[@]}" 2> "$LOGS/ui-$1.node.log" 9>&-
+    status=$(ui_counted "$1" $?)
     if [ "$status" != 75 ] && [ -s "$LOGS/ui-$1.log.usage" ]; then
-      read -r cpu _ < "$LOGS/ui-$1.log.usage" || cpu=""
+      read -r cpu _ waited < "$LOGS/ui-$1.log.usage" || cpu="" waited=""
     fi
     ui_starts_row "$1" "$host" "$at" "$status"
     if [ "$status" = 75 ]; then
@@ -3896,12 +3960,13 @@ run_ui() {
   fi
   if [ "$host" = local ]; then
     { time MITCAD_UI_LOG_DIR=$LOGS run_ui_script "$1" > "$LOGS/ui-$1.log" 2>&1 9>&-; } 2> "$LOGS/ui-$1.time"
-    status=$?
+    status=$(ui_counted "$1" $?)
     cpu=$(awk 'NF == 2 { printf "%.3f", $1 + $2 }' "$LOGS/ui-$1.time" 2> /dev/null)
     ui_starts_row "$1" local "$at" "$status"
   fi
   echo "$status $(seconds_since "$start")" > "$LOGS/ui-$1.status"
   echo "$cpu" > "$LOGS/ui-$1.cpu"
+  echo "$waited" > "$LOGS/ui-$1.waited"
 }
 
 # epoch_now: the time now, epoch seconds with a decimal point in any locale.
@@ -3945,6 +4010,10 @@ ui_nodes() {
   UI_NODES_ASKED=1
   : > "$LOGS/ui-nodes-lost.txt"
   [ "$TESTRUN" != off ] && [ -x "$TESTRUN_BIN" ] || return 0
+  # Whether the runner keeps a UI test's time limit on the node (run_ui); a
+  # pinned or stale one may be older.
+  UI_NODE_LIMITS=0
+  [[ $("$TESTRUN_BIN" --help 2> /dev/null) != *--time-limit* ]] || UI_NODE_LIMITS=1
   # The probe runs xdotool --version on each node (the UI tests need it).
   while IFS=$'\t' read -r address name; do
     [ -n "$address" ] || continue
@@ -4046,12 +4115,49 @@ ui_host_suits() {
   [ "$UI_RETRYING" = 0 ] && [ "${UI_ROOM[$1]:-}" = 0 ] && return 0
   ! step_order_local_only "${UI_ROOM[$1]:-}" "$UI_JOBS" "$UI_RETRYING"
 }
-# ui_here_only name: the test runs only on this machine, never on a cluster
-# node, by its header line "# check-all here only: <why>" (mitcad#5171): what
-# it needs is on this machine only (a graphics card's driver, a compositor),
-# and on a node it would only skip.
+# UI_HERE_ONLY: the tests that run only on this machine, never on a cluster
+# node, by their header line "# check-all here only: <why>" (mitcad#5171):
+# what such a test needs is on this machine only (a graphics card's driver, a
+# compositor), and on a node it would only skip.
+declare -A UI_HERE_ONLY
+# ui_here_read: fills UI_HERE_ONLY, once before the first round and with one
+# grep for all the tests: a grep for each waiting test, at each of the
+# queue's requests, took seconds with a thousand waiting.
+ui_here_read() {
+  local test
+  UI_HERE_ONLY=()
+  while IFS= read -r test; do
+    test=${test#tools/ui-}
+    UI_HERE_ONLY[${test%-test.sh}]=1
+  done < <(grep -l '^# check-all here only:' tools/ui-*-test.sh 2> /dev/null)
+}
+# ui_here_only name: the test is in UI_HERE_ONLY.
 ui_here_only() {
-  grep -q '^# check-all here only:' "tools/ui-$1-test.sh" 2> /dev/null
+  [ -n "${UI_HERE_ONLY[$1]:-}" ]
+}
+
+# UI_ALONE: the tests that run with nothing beside them on their host, by
+# their header line "# check-all alone: <why>" (W-141): what such a test
+# measures (frame times, the time of an answer) other tests there change. A
+# test's Docked twin ("# check-all docked pass of: <name>") has its mark.
+declare -A UI_ALONE
+# ui_alone_read: fills UI_ALONE, once and with one grep, as ui_here_read.
+ui_alone_read() {
+  local line test twin twins=()
+  UI_ALONE=()
+  while IFS= read -r line; do
+    test=${line%%:*}
+    test=${test#tools/ui-}
+    test=${test%-test.sh}
+    if [[ $line =~ docked\ pass\ of:\ *([A-Za-z0-9_-]+) ]]; then
+      twins+=("$test ${BASH_REMATCH[1]}")
+    else
+      UI_ALONE[$test]=1
+    fi
+  done < <(grep -HE '^# check-all (alone|docked pass of):' tools/ui-*-test.sh 2> /dev/null)
+  for twin in ${twins[@]+"${twins[@]}"}; do
+    [ -z "${UI_ALONE[${twin#* }]:-}" ] || UI_ALONE[${twin%% *}]=1
+  done
 }
 # ui_local_waker: ends when this machine opens for the UI tests, so that a
 # UI round's wait (reap_ui's wait -n) wakes then even while no UI test ends.
@@ -4111,13 +4217,16 @@ ui_admits() {
 }
 # ui_run_line name status seconds: one run for the test runner's --record-ui,
 # with the host it ran on last (local: this machine, else the node's address;
-# for the check history's per-test hosts, mitcad_private#353) and its CPU
-# time (run_ui's ui-<name>.cpu, empty when not measured; mitcad#4803).
+# for the check history's per-test hosts, mitcad_private#353), its CPU
+# time (run_ui's ui-<name>.cpu, empty when not measured; mitcad#4803) and, in
+# a seventh column only where a node told it, how long it waited for a
+# processor (ui-<name>.waited, W-540): an older runner refuses that column.
 ui_run_line() {
-  local cpu=""
+  local cpu="" waited=""
   [ -s "$LOGS/ui-$1.cpu" ] && read -r cpu < "$LOGS/ui-$1.cpu"
-  printf 'ui-%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "${UI_BESIDE[$1]:-0}" "${UI_HOST[$1]:-local}" \
-    "$cpu" >> "$LOGS/ui-runs.tsv"
+  [ -s "$LOGS/ui-$1.waited" ] && read -r waited < "$LOGS/ui-$1.waited"
+  printf 'ui-%s\t%s\t%s\t%s\t%s\t%s%s\n' "$1" "$2" "$3" "${UI_BESIDE[$1]:-0}" "${UI_HOST[$1]:-local}" \
+    "$cpu" "${waited:+$'\t'$waited}" >> "$LOGS/ui-runs.tsv"
 }
 # reap_ui: waits for a background job to end, then records every UI test
 # that has ended (ui_ended), not only the job the wait returned
@@ -4179,8 +4288,8 @@ ui_ended() {
   read -r status seconds < "$LOGS/ui-$name.status"
   case $status in
     0) ;;
-    # Exit 77: the test could not run here and says why in its last line
-    # (mitcad#5171: no compositor installed); a skip, not a pass, so that
+    # Exit 77, or 0 with a line that says so (ui_counted): the test could not
+    # run here and says why (mitcad#5171: no compositor installed); a skip, not a pass, so that
     # it runs again next time.
     77) result=skipped ;;
     124 | 137) result=TIMEOUT ;;
@@ -4192,15 +4301,19 @@ ui_ended() {
   fi
   ui_run_line "$name" "$status" "$seconds"
   # A test stopped by its own limit (mitcad#4802) names the limit and the
-  # part it was in (its log's last "---" line).
+  # part it was in (its log's last "---" line); on a node in the runner's
+  # words, which tell the wait for a processor too (W-540).
   if [ "$result" = TIMEOUT ]; then
-    echo "   ui-$name: stopped at its time limit of $(ui_limit "$name") s, in:" \
+    reason=""
+    [ "${UI_HOST[$name]:-local}" = local ] ||
+      reason=$(sed -n 's/^mitcad-testrun --on-node .*: \(stopped at .*\)$/\1/p' "$LOGS/ui-$name.node.log" 2> /dev/null | tail -n 1)
+    echo "   ui-$name: ${reason:-stopped at its time limit of $(ui_limit "$name") s}, in:" \
       "$(grep -E '^--- ' "$LOGS/ui-$name.log" 2> /dev/null | tail -n 1 | cut -c5-)"
   fi
   if [ "$result" = skipped ]; then
-    # Its reason: its last "skipped: …" line (the test library prints the
-    # kept application log's path after it), else its last line.
-    reason=$(grep '^skipped: ' "$LOGS/ui-$name.log" 2> /dev/null | tail -n 1)
+    # Its reason: its last "skipped: …" or "SKIP: …" line (the test library
+    # prints the kept application log's path after it), else its last line.
+    reason=$(grep -E '^(skipped|SKIP): ' "$LOGS/ui-$name.log" 2> /dev/null | tail -n 1)
     [ -n "$reason" ] || reason=$(grep -v '^slow step ' "$LOGS/ui-$name.log" 2> /dev/null | tail -n 1)
     echo "   skipped ui-$name ($seconds s): $reason"
     record "ui-$name" "$seconds" skipped
@@ -4396,23 +4509,26 @@ ui_start() {
 # ui_queue_state name...: the UI tests for the cluster's test queue
 # (mitcad-testrun --queue-ui, mitcad#2906), a line each: those waiting
 # (their last time, their room, 1 when only this machine takes them: a
-# test that runs again after failing among the others) and those running
-# (their host). A test whose room is below the cap goes to a node too since
+# test that runs again after failing among the others, 1 when marked alone,
+# UI_ALONE) and those running (their host, and the same mark). A test whose room is below the cap goes to a node too since
 # mitcad#2953, when the node then holds at most its room of UI tests, itself
 # counted (the queue's rule); a room of 0 first, to a node without UI tests,
 # a node held for it while it waits, this machine only without a node
-# (mitcad#2965).
+# (mitcad#2965). It is written at each of the queue's requests, with every
+# waiting test: nothing here may start a process for a test.
 ui_queue_state() {
-  local name here pid
+  local name here again=0 pid
+  step_order_local_only "" "$UI_JOBS" "$UI_RETRYING" && again=1
   for name in "$@"; do
-    here=0
-    step_order_local_only "" "$UI_JOBS" "$UI_RETRYING" && here=1
+    here=$again
     ui_here_only "$name" && here=1
-    printf 'ready\t%s\t%s\t%s\t%s\t0\n' "$name" "${LAST[ui-$name]:-}" "${UI_ROOM[$name]:-}" "$here"
+    printf 'ready\t%s\t%s\t%s\t%s\t0\t%s\n' "$name" "${LAST[ui-$name]:-}" "${UI_ROOM[$name]:-}" "$here" \
+      "${UI_ALONE[$name]:-0}"
   done
   for pid in "${!UI_PIDS[@]}"; do
     name=${UI_PIDS[$pid]}
-    printf 'running\t%s\t%s\t%s\t0\n' "$name" "${UI_HOST[$name]:-local}" "${UI_ROOM[$name]:-}"
+    printf 'running\t%s\t%s\t%s\t0\t%s\n' "$name" "${UI_HOST[$name]:-local}" "${UI_ROOM[$name]:-}" \
+      "${UI_ALONE[$name]:-0}"
   done
 }
 
@@ -4599,7 +4715,7 @@ ui_plan() {
 # again, which run alone as before. The "ui (all)" row is the UI tests'
 # time without that wait (its own row, "wait for ctest-corpus").
 ui_step() {
-  local rooms test room start waited=0 joined name first limit again=() lonely key
+  local rooms test room start waited=0 joined name first limit again=() lonely alone="" key
   if [ "$DRY" = 1 ]; then
     echo "== UI tests that would run: ${UI_TESTS[*]}"
     return 0
@@ -4636,6 +4752,8 @@ ui_step() {
     [ ! -f "$test" ] || : > "$LOGS/ui-${name%-test.sh}.lookups.tsv"
   done
   ui_nodes
+  ui_here_read
+  ui_alone_read
   echo "== UI tests, $UI_JOBS at once${rooms:+; rooms (the most other UI tests beside):${rooms%,}}"
   if [ -n "$UI_LOCAL_AFTER" ]; then
     echo "== UI tests beside the ctest step (mitcad#2886): on ${UI_BESIDE_NODES[*]} now (the test runner leaves" \
@@ -4647,6 +4765,14 @@ ui_step() {
     echo "== UI tests through the cluster's test queue beside the ctest and corpus steps (mitcad#2906): on" \
       "any host the queue gives, a test with a room below the cap on a node only within its room"
   fi
+  # A test marked alone has a room of 0 whatever its runs taught, and the
+  # queue keeps every other test off its host too (W-141).
+  for name in "${UI_TESTS[@]}"; do
+    [ -n "${UI_ALONE[$name]:-}" ] || continue
+    UI_ROOM[$name]=0
+    alone+=" ui-$name"
+  done
+  [ -z "$alone" ] || echo "== UI tests that run alone on their host (their header line \"# check-all alone:\"):$alone"
   # The tests with a room of 0 run first, each alone among the UI tests on
   # a node (mitcad#2965); without nodes here, where no other UI test runs.
   lonely=""

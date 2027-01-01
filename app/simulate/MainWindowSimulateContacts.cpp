@@ -3,7 +3,7 @@
 // (mitcad#3278; app/COMMANDS.md "The Simulate workspace: contacts that open and
 // slide, bolt preload"; core/model-api/src/reference/simulation.md "Simulation: sliding
 // contacts, bolt preload"): the Contact panel (a
-// contact's two sides, its type, its coefficient of friction and tolerance,
+// contact's two sides or the body that touches itself, its type, its coefficient of friction and tolerance,
 // the study's load steps) and the Bolt Preload panel (a bolt body, or a
 // bolt connector between the faces under a head and a nut, preloaded by a
 // force or a shortening). Each OK is one edit_simulation_study.
@@ -13,6 +13,7 @@
 #include "../framework/Json.hpp"
 #include "../mcp/LogNames.hpp"
 #include "KeptInUnit.hpp"
+#include "SelfContact.hpp"
 #include "SimulationUnits.hpp"
 
 #include <cmath>
@@ -99,6 +100,39 @@ const QString kBoltSteel = QStringLiteral(":steel");
 const QString kBonded = QStringLiteral("bonded");
 const QString kFriction = QStringLiteral("friction");
 
+const QString kSides = QStringLiteral("sides");
+const QString kTwoBodies = QStringLiteral("two_bodies");
+const QString kItself = QStringLiteral("itself");
+const QString kItsBody = QStringLiteral("itself_body");
+
+// The study the Contact panel works on is a nonlinear one, in which a body
+// can touch itself (mitcad#8099).
+bool nonlinearContact(const CommandState& state) {
+  return str(state.object(QStringLiteral("study")), "kind") == QStringLiteral("nonlinear");
+}
+
+bool selfContact(const CommandState& state) { return nonlinearContact(state) && state.choice(kSides) == kItself; }
+
+bool twoBodyContact(const CommandState& state) { return !selfContact(state); }
+
+// A body cannot be bonded to itself: such a contact starts frictionless.
+void unbondItself(CommandState& state) {
+  if (selfContact(state) && state.choice(QStringLiteral("type")) == kBonded) {
+    state.setChoice(QStringLiteral("type"), QStringLiteral("frictionless"));
+  }
+}
+
+// The whole bodies among the picks, by their uids.
+QStringList bodiesOf(const Selection& items) {
+  QStringList bodies;
+  for (const SelectionItem& item : items) {
+    if (item.kind == SelectKind::Body && !bodies.contains(item.owner)) {
+      bodies << item.owner;
+    }
+  }
+  return bodies;
+}
+
 bool frictionContact(const CommandState& state) { return state.choice(QStringLiteral("type")) == kFriction; }
 
 bool opensAndSlides(const CommandState& state) { return state.choice(QStringLiteral("type")) != kBonded; }
@@ -118,6 +152,7 @@ bool thermalContact(const CommandState& state) {
 // The contact types' and the bolts' choices, given in English to the
 // panels, which translate them in the "Choice" context.
 [[maybe_unused]] const char* const kContactChoiceLabels[] = {
+    QT_TRANSLATE_NOOP("Choice", "Two bodies"),   QT_TRANSLATE_NOOP("Choice", "Body touching itself"),
     QT_TRANSLATE_NOOP("Choice", "Bonded"),       QT_TRANSLATE_NOOP("Choice", "Separating"),
     QT_TRANSLATE_NOOP("Choice", "Frictionless"), QT_TRANSLATE_NOOP("Choice", "Friction"),
     QT_TRANSLATE_NOOP("Choice", "Bolt body"),    QT_TRANSLATE_NOOP("Choice", "Connector"),
@@ -149,22 +184,46 @@ CommandDef MainWindow::simulationContactCommand() {
   def.id = QStringLiteral("simulate.contact");
   def.name = tr("Contact");
   def.icon = QStringLiteral("contact-set");
-  def.tooltip = tr("Joins faces of two bodies: bonded, separating, frictionless or with friction");
+  def.tooltip = tr("Joins faces of two bodies, bonded or opening and sliding, or one body to itself");
   def.keywords = {QStringLiteral("simulation"), QStringLiteral("contact"), QStringLiteral("friction"),
-                  QStringLiteral("separation"), QStringLiteral("gap"), QStringLiteral("nonlinear")};
+                  QStringLiteral("separation"), QStringLiteral("gap"), QStringLiteral("nonlinear"),
+                  QStringLiteral("self-contact"), QStringLiteral("self contact")};
   def.editedKind = QStringLiteral("simulation contact");
   def.inputs = {
       textInput(QStringLiteral("name"), tr("Name")).withTooltip(tr("Empty: Contact and a number")),
+      // A body of a nonlinear study can touch itself (mitcad#8099).
+      choiceInput(kSides, tr("Sides"),
+                  {{kTwoBodies, QStringLiteral("Two bodies")}, {kItself, QStringLiteral("Body touching itself")}},
+                  kTwoBodies)
+          .withOnChange([](CommandState& state, const CommandContext&) { unbondItself(state); })
+          .withTooltip(tr("Faces of two bodies, or one body that bends until its own faces meet"))
+          .withVisible(nonlinearContact),
       selectionInput(QStringLiteral("side1"), tr("First Side"), SelectKind::Face, 1, 0)
-          .withTooltip(tr("Faces of one body")),
+          .withTooltip(tr("Faces of one body"))
+          .withVisible(twoBodyContact),
       selectionInput(QStringLiteral("side2"), tr("Second Side"), SelectKind::Face, 1, 0)
-          .withTooltip(tr("The faces of another body they touch or face")),
+          .withTooltip(tr("The faces of another body they touch or face"))
+          .withVisible(twoBodyContact),
+      // After the sides: faces selected before the command go to the first
+      // input that takes them, shown or not.
+      selectionInput(kItsBody, tr("Body"), SelectKind::Body | SelectKind::Face, 1, 0)
+          .withTooltip(tr("The body that touches itself with all its outer faces, or only those of them that can meet"))
+          .withVisible(selfContact),
       choiceInput(QStringLiteral("type"), tr("Type"),
                   {{kBonded, QStringLiteral("Bonded")},
                    {QStringLiteral("separating"), QStringLiteral("Separating")},
                    {QStringLiteral("frictionless"), QStringLiteral("Frictionless")},
                    {kFriction, QStringLiteral("Friction")}},
                   kBonded)
+          .withChoices([](const CommandState& state) {
+            QVector<QPair<QString, QString>> types{{QStringLiteral("separating"), QStringLiteral("Separating")},
+                                                   {QStringLiteral("frictionless"), QStringLiteral("Frictionless")},
+                                                   {kFriction, QStringLiteral("Friction")}};
+            if (!selfContact(state)) {
+              types.prepend(qMakePair(kBonded, QStringLiteral("Bonded")));
+            }
+            return types;
+          })
           .withTooltip(tr("How the faces join: glued, or opening and sliding freely or with friction")),
       valueInput(QStringLiteral("friction"), tr("Coefficient of Friction"), ValueKind::Unitless,
                  QStringLiteral("0.2"))
@@ -202,9 +261,31 @@ CommandDef MainWindow::simulationContactCommand() {
     }
   };
   def.init = [this, showSteps](CommandState& state, const CommandContext&) {
-    if (state.object(QStringLiteral("edited")).isEmpty()) {
-      showSteps(state, m_snapshot.simulationStudy(simulationStudy()));
+    if (!state.object(QStringLiteral("edited")).isEmpty()) {
+      return;
     }
+    const QJsonObject study = m_snapshot.simulationStudy(simulationStudy());
+    showSteps(state, study);
+    if (!nonlinearContact(state)) {
+      return;
+    }
+    // The one body of a study can only touch itself, and a body selected
+    // before the command does: with faces selected, there.
+    Selection own = state.items(kItsBody);
+    if (study.value(QStringLiteral("bodies")).toArray().size() < 2) {
+      if (own.isEmpty()) {
+        own = state.items(QStringLiteral("side1"));
+        state.setItems(QStringLiteral("side1"), Selection());
+      }
+      if (own.isEmpty()) {
+        own.append(SelectionItem{SelectKind::Body, firstBody(study), QString(), QString()});
+      }
+      state.setItems(kItsBody, own);
+    }
+    if (!own.isEmpty()) {
+      state.setChoice(kSides, kItself);
+    }
+    unbondItself(state);
   };
   def.load = [this, showSteps](const QJsonObject& item, CommandState& state, const CommandContext&) {
     state.setObject(QStringLiteral("edited"), item);
@@ -213,8 +294,16 @@ CommandDef MainWindow::simulationContactCommand() {
     state.setText(QStringLiteral("name"), str(item, "name"));
     const QJsonArray sides = item.value(QStringLiteral("sides")).toArray();
     const QString body = firstBody(study);
-    state.setItems(QStringLiteral("side1"), faceItems(sides.at(0).toArray(), body));
-    state.setItems(QStringLiteral("side2"), faceItems(sides.at(1).toArray(), body));
+    const QString own = str(item, "itself");
+    if (nonlinearContact(state) && simulate::touchesItself(item)) {
+      state.setChoice(kSides, kItself);
+      Selection whole;
+      whole.append(SelectionItem{SelectKind::Body, own, QString(), QString()});
+      state.setItems(kItsBody, own.isEmpty() ? faceItems(sides.at(0).toArray(), body) : whole);
+    } else {
+      state.setItems(QStringLiteral("side1"), faceItems(sides.at(0).toArray(), body));
+      state.setItems(QStringLiteral("side2"), faceItems(sides.at(1).toArray(), body));
+    }
     const QString type = str(item, "type");
     state.setChoice(QStringLiteral("type"), type.isEmpty() ? kBonded : type);
     if (item.contains(QStringLiteral("friction"))) {
@@ -231,6 +320,17 @@ CommandDef MainWindow::simulationContactCommand() {
     }
   };
   def.build = [](const CommandState& state, const CommandContext&) -> Built {
+    if (selfContact(state)) {
+      const Selection picked = state.items(kItsBody);
+      const qsizetype bodies = bodiesOf(picked).size();
+      if (bodies > 1) {
+        return Built::failure(MainWindow::tr("Pick one body. Each body that touches itself takes a contact of its own."),
+                              kItsBody);
+      }
+      if (bodies == 1 && !facesOf(picked).isEmpty()) {
+        return Built::failure(MainWindow::tr("Pick the whole body or some of its faces, not both."), kItsBody);
+      }
+    }
     if (frictionContact(state) && !(typed(state, QStringLiteral("friction")) &&
                                     state.value(QStringLiteral("friction")) >= 0.0)) {
       return Built::failure(MainWindow::tr("Give the coefficient of friction, 0 or more."),
@@ -262,8 +362,18 @@ CommandDef MainWindow::simulationContactCommand() {
     if (name.isEmpty()) {
       name = replaced.isEmpty() ? nextName(current, QStringLiteral("contacts"), QStringLiteral("Contact")) : replaced;
     }
-    const QJsonArray sides{facesOf(state.items(QStringLiteral("side1"))),
-                           facesOf(state.items(QStringLiteral("side2")))};
+    // A body touching itself: the whole body by its name, so that the faces
+    // it has when the study is solved count, or the same faces on both sides.
+    const bool self = selfContact(state);
+    const Selection own = self ? state.items(kItsBody) : Selection();
+    const QString ownBody = bodiesOf(own).value(0);
+    const QJsonArray sides = self ? QJsonArray{facesOf(own), facesOf(own)}
+                                  : QJsonArray{facesOf(state.items(QStringLiteral("side1"))),
+                                               facesOf(state.items(QStringLiteral("side2")))};
+    contact.remove(QStringLiteral("itself"));
+    if (!ownBody.isEmpty()) {
+      contact.insert(QStringLiteral("itself"), ownBody);
+    }
     // Faces changed by hand: no longer the detection's row.
     if (contact.value(QStringLiteral("sides")).toArray() != sides) {
       contact.remove(QStringLiteral("automatic"));
@@ -304,9 +414,9 @@ CommandDef MainWindow::simulationContactCommand() {
       return false;
     }
     setSimulationStudy(study);
-    qInfo().noquote() << QStringLiteral("Simulation contact %1 in %2: %3 %4")
+    qInfo().noquote() << QStringLiteral("Simulation contact %1 in %2: %3 %4%5")
                              .arg(replaced.isEmpty() ? QStringLiteral("added") : QStringLiteral("edited"), study,
-                                  name, state.choice(QStringLiteral("type")));
+                                  name, state.choice(QStringLiteral("type")), self ? QStringLiteral(" self") : QString());
     if (contact.contains(QStringLiteral("conductance"))) {
       qInfo().noquote() << QStringLiteral("Simulation contact %1 conductance: %2")
                                .arg(name, number(contact.value(QStringLiteral("conductance")).toDouble()));

@@ -459,6 +459,10 @@ void test_comparison_that_does_not_return(const fs::path& dir) {
   }
   CHECK(error.empty());
   CHECK(!contains(report, "did not return"));
+  if (contains(report, "did not return")) {
+    // Which step the watchdog took for a hang.
+    std::fprintf(stderr, "test_f3d_import: a comparison that does not return: %s\n", report.c_str());
+  }
   CHECK(numbers_of(report, "file_volume").size() == 2);
   CHECK(numbers_of(report, "max_deviation").empty());
   CHECK(contains(std::string(document->query(R"({"query": "document"})")), "\"bodies\":2"));

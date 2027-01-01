@@ -54,8 +54,59 @@ link).
 
 | Query | Fields | Result |
 |---|---|---|
-| `links` | `base` (optional) | `links`: per linked design (not library parts), in the order of the components, `component`, `name`, `path` (as the design saves it), `file` (the file it is followed to; null when not followed), `options` (linked with options, also a design linked with its components and options), `changed` (the file is not the design the component last took; what is hidden or shown in it, its statistics and its preview do not count), `problem` (why it is not followed or cannot be read, in words; for a file outside the project with the way out: "the file is outside the project, so the link is not followed; to follow it, move the file into the project, or make the folder that holds both a project (File › New Project…), then Update Link"; null), `missing` (the file is followed, but not there; [A linked file that is not there](#a-linked-file-that-is-not-there)) |
+| `links` | `base` (optional), `since` (optional: the `revision` of an earlier answer; while the links record the same as then, the answer is `revision` and `same`: true alone, and no linked file is read) | `revision`; `nested`: the components inside linked designs that those link from files of their own (below, "Files linked inside a linked design"); `files_below`: the files that the linked designs link in turn, at any depth and however they are linked, absolute, also those that are not there; `links`: per linked design (not library parts), in the order of the components, `component`, `name`, `path` (as the design saves it), `file` (the file it is followed to; null when not followed), `options` (linked with options, also a design linked with its components and options), `changed` (`update_link` has something to take: the file, or one that its design links in turn at any depth, is not the design the component last took; what is hidden or shown in it, its statistics and its preview do not count), `changed_files` (those files, absolute, the link's own first; `[]`), `digest` (of the design the component last took, which `milestone_of` of the [version history](documents.md#milestones-of-designs) takes), `problem` (why it is not followed or cannot be read, in words; for a file outside the project with the way out: "the file is outside the project, so the link is not followed; to follow it, move the file into the project, or make the folder that holds both a project (File › New Project…), then Update Link"; null), `missing` (the file is followed, but not there; [A linked file that is not there](#a-linked-file-that-is-not-there)) |
 
+- **Files linked inside a linked design**. When a linked subassembly links a part from a
+  file of its own, a change of the part leaves the subassembly's file as it was;
+  the subassembly's `changed` is true, with the part's file in
+  `changed_files`. `nested` has such components, at any depth, in
+  the order of the components: `component` (here), `name`, `linked_in` (the
+  linked design's component here), `file` (absolute), `changed` (the file
+  is not the design the bodies here are from) and `digest` (of that design). Library parts, and files that
+  are outside the project of the design that links them, not there or not
+  readable, are left out. `update_link` takes such a
+  change through the subassembly (below, "Every linked design, all the way
+  down"). Edit in Place of the part takes it at once.
+  `changed` is false after each.
+  The design file has what each component's bodies are from at its top level,
+  `linked_nested_files` (`{"C5": {"path": "parts/pin.mitcad", "digest":
+  "…"}, "C6": null}`, by the component made here; the path from the linked
+  design's folder). A link saved before this takes it when the design is next
+  opened, and a subassembly saved before it does not say what its own linked
+  designs link until it is saved again. Code:
+  `core/model/src/document/nested_links.rs`.
+- **Every linked design, all the way down**. `update_link`, its
+  `link_update_preview` and `update_links` on opening follow the saved links
+  from linked design to linked design, with `component` those below that one. A design whose own links are behind is
+  taken with them updated, the deepest first, as opening and saving each by
+  hand would give it: a skeleton that was saved alone changes the parts that
+  link it, the subassemblies that link those and the design here.
+  - It works from the saved files, in memory. It writes no file, makes no
+    version and does not read or change what another tab has unsaved. For each
+    design that is behind, `messages` ends with "<file> takes the change when
+    it is next opened or updated".
+  - Each file is read once, so designs that share one take the same. Each
+    link is followed from its own design's folder and in that design's
+    project.
+  - A linked design inside another that is gone, not readable or outside the
+    project of the design that links it is named with that design ("in
+    Roof.mitcad, Top: cannot read …") in `messages` and `unread_files`; so are,
+    in `messages`, two designs that link each other ("in B.mitcad, A: A.mitcad
+    links B.mitcad in turn, so neither is updated from the other; …"). What
+    that design's file has stays, and the others are taken. A component that
+    took a change through such a link before keeps its bodies.
+  - What a relationship inside a linked design loses by it is said in a line
+    with that design's name. `broken` and `held` are about this design's items.
+  - What a component took beyond its design's file is in the design file at
+    its top level, `linked_through` (`{"C52": {"C6": "…", "C6/C1": "…"}}`: by the
+    component here, the links from its design on and the digests of the
+    designs they took), so that a second update has nothing to do and
+    `changed` is false.
+  - `set_link_paths`, `set_link_parts` and an insert read the linked file as
+    it is saved: `changed` is then true while a design below it is newer.
+  - Code: `core/model/src/document/link_rebuilds.rs`; tests:
+    `core/model-tests/links/src/update_all_links_8165_tests.rs`,
+    `core/model-tests/assembly/src/link_update_tests.rs`.
 - **One undo step.** `update_link` takes the changed files' bodies (a
   design linked with options its design) as one undo step, `Update Link
   <component>` or `Update All Links`; their links take the files' new
@@ -167,8 +218,8 @@ link).
   saved, so that the preview, the `links` query (`"changed": true`) and a
   held `update_link` see the pending update.
 - The application's Open Linked Design, Update Link, Update All Links and
-  its "<file> changed" notice with Update (`app/COMMANDS.md`, "Linked
-  designs").
+  its "<file> changed" notice with Update, the notice of several changed
+  files and the Browser's marks (`app/COMMANDS.md`, "Linked designs").
 
 ```json
 {"query": "links", "base": "/projects/lamp/assembly"}
@@ -180,7 +231,8 @@ Tests: `core/model-tests/assembly/src/link_update_tests.rs` (a holder and
 its linked designs saved in a project, opened, changed while open, Update
 Link and Update All Links undone),
 `core/model-tests/assembly/src/empty_link_update_6191_tests.rs` (a link
-that holds no bodies yet read again).
+that holds no bodies yet read again),
+`core/model-tests/api/src/nested_link_edit_7205_tests.rs` (`nested`).
 
 ## Linked faces followed on a reread
 
@@ -209,7 +261,8 @@ new ones as follows.
   reference renames pass over it. The names are read alone
   (`Kernel::face_name_lists`), without the areas and surfaces of the faces,
   which take long on spline faces; a kernel without that call gives them
-  through `Kernel::faces`. A mesh body records none; a kernel that
+  through `Kernel::faces`. A mesh body records no names, only
+  which body of the design it is; a kernel that
   cannot list faces' names records a body without faces. `threads` beside
   them has the body's threads, cosmetic and modelled, as the design gives
   them (their size, their span in this body's coordinates, how far they
@@ -324,10 +377,28 @@ design that a value uses, its file read again), what uses them follows:
   ([Which components have options](parameters.md#which-components-have-options)).
   What uses its faces, edges and vertices goes by their names in the design,
   wherever the other size has them, then by their place, never to a face that
-  is another one by its names. What is left without geometry is marked, and
+  is another one by its names. The wall of a sheet that a sketch curve or its
+  feature's own scheme names is told by that name too; one whose name is a
+  number that only counts goes by its place alone. What is left without geometry is marked, and
   the answer's `link_messages` say so: `Joint1: geometry it uses on Stand is
   not there in these options; it stays, marked as broken, until it is given
   other geometry`.
+
+**A component that does not build.** When a version, a row or values leave a
+component with options without bodies, what uses its faces fails and keeps
+their names, and the design keeps what the component was when it last built:
+its source, row and values (`last_built_parts` at the design file's top level,
+the source in `library_sources`). When it builds again, after any number of
+such changes and also after a save, that is evaluated once more and the faces
+are followed from it as above, and the record goes. Back in the version and
+options it last built in, every name is as it was. Where nothing was kept (a
+design saved in that state by an older MitCad), a name of the design that tells
+its face stays when the component has it, and the rest is marked, also a name
+by a number (`F7:part(F1:import(4))`), which another face may have now:
+`Joint1: which face it uses on Stand could not be told for certain, as the
+component was not built with it before this change; it stays, marked as broken,
+until you edit it and pick the geometry again`. So is such a name of a face that
+the options left out, when another version has it.
 
 **What a broken joint placed stays.** A joint left broken by any of these (a
 linked file read again by `update_link`, `update_links` or Edit in Place
@@ -344,7 +415,8 @@ Code: `core/model/src/document/linked_faces.rs` (`linked_source`,
 `found_by_name`, `claimed`, `proposal`, `Document::link_lacks_face_names`),
 `linked_faces/counted.rs` (`Numbering`, `number_tells`: the walls named by a
 number), `linked_faces/parts.rs` (`Document::follow_part_faces`: components
-with options), `replace_component/own_options.rs` (the first change of
+with options), `linked_faces/built.rs` (`BuiltPart`: a component as it last
+built), `replace_component/own_options.rs` (the first change of
 options), `linked_faces/held.rs` (`Document::hold_left`: what a broken joint
 placed; `DocState::hold_sides` in `delete_set.rs` and, for what is joined to
 what, `joined.rs`), `features/base.rs` (`LinkedSource`). Tests: `core.model`
@@ -374,7 +446,10 @@ to it stay), `cli.library_part_faces` (a
 library part of two bodies, linked in its row and with options, in a version
 that numbers its faces otherwise, one without a face, a higher size and a row
 without that face; a cap joined to a peg on that face and a ring grouped with
-the peg go and stay with it), `cli.link_face_names_reported`
+the peg go and stay with it), `cli.library_wall_faces` (a sheet metal library
+part: joints on a wall that a wider size moves, and on the rims of two holes
+over a version that does not build, then one that counts its walls
+otherwise), `cli.link_face_names_reported`
 (a reported board: five drawing dimensions and two joints kept with the
 new values and places after an edit of its sketch, by Update Link, by the
 opening and for a link without a record).
@@ -1946,7 +2021,8 @@ A bound length may end at a joint origin as it ends at a part's frame
 (`to`: the plane through its origin across its z axis; `centre` and
 `through` measure the bodies of its component). The names of the part's
 bodies with the formulas they follow, their attributes, properties and
-flat patterns, their mass overrides (at one placement too) and their
+flat patterns, their mass overrides (at one placement too; else the ones
+the part's design gives them) and their
 places in selection sets go to the bodies that took their place.
 
 A step of an [explode view](assemblies.md#explode-view-steps) that moves a
@@ -2463,7 +2539,8 @@ inserted components](#origins-of-inserted-components)).
   (another row)}] changes linked parts as one undo step (`Update <name>
   to v1.1.0, M5x20` or `Update Library Components`) and returns `changes`
   (`ISO 4762 M5x16: version v1.0.0 (3f9a2c1) -> v1.1.0 (7d0e5b2)`, `...
-  size M5x16 -> M6x20`). A part named after its designation, and its
+  size M5x16 -> M6x20`). Parts with and without options can be in one
+  command; when one is refused, none changes. A part named after its designation, and its
   body, take the new designation. What is on the part (joints, sketches,
   other picks of its faces, edges and vertices, drawings, annotations)
   follows its faces as Update Link's does, by their names in the design,
@@ -2505,7 +2582,11 @@ inserted components](#origins-of-inserted-components)).
   components and joints makes one at every insert): the same library,
   version, component, row and designation. An option or a typed value that
   the designation does not name, a joint's position and Modeled Threads
-  leave them one row. A `Part number`, `Supplier` or `Description` of the
+  leave them one row. A parameter that the row itself sets, with another
+  value, makes a changed part with a row of its own, `modified from ISO 4017
+  M5x20`, and the field `modified` ([Options of inserted
+  components](parameters.md#options-of-inserted-components), "A changed
+  dimension of the row"). A `Part number`, `Supplier` or `Description` of the
   component's own, another BOM Structure, material or cut length makes a
   row of its own. The parts that BUILD places keep a row each. The row is
   the first component's, with `owners` in place of `owner` and `edit`; what
@@ -2913,6 +2994,12 @@ parts list and looks are those of the source:
   file) takes them likewise, once, when its unchanged source gives any, with
   the line `<component> takes the grain directions of <file>`. Tests:
   `core/model-tests/links/src/linked_grain_7659_tests.rs`.
+- **Manual masses.** A link takes the [mass
+  overrides](construction-measure.md#mass-property-overrides) of its
+  design with every changed file, and one saved before links kept them
+  takes its unchanged source's once, with the line `<component> takes the
+  manual mass properties of <file>`. Tests:
+  `core/model-tests/links/src/linked_masses_8185_tests.rs`.
 
 ### Library rows' standards, suppliers
 
@@ -3091,7 +3178,7 @@ with `error` (`class`, `message`, `detail`, as the remote commands') and
 |---|---|---|
 | `library_fetch` | `url` (https, ssh, a file:// URL or a folder; never with credentials), `use_git` (default false: every address through the installed git program; off, https:// and http:// are fetched without git, folders and file:// with git, and an SSH address is `unsupported`, "needs the installed git program") | `kind` (`library`, `tutorials`), `id`, `name`, `url`, `dir`, `cloned`, `head`, `versions`, `problems` (`errors`, `warnings`), `transport` (`built_in` or `git`), `error`, `log`: a bare clone into the cache (as `git clone --bare` makes it), or new branches and tags fetched into it; a repository that is neither a library nor a tutorials repository, or larger than 500 MB, is refused and leaves nothing (a git community index, `mitcad-index.json`, is refused as `not_a_project`: MitCad Cloud's Community library takes its place). An update that would make the clone larger than 500 MB is `too_large` and is not taken: its references (fetched to `refs/incoming/` first) and new object files are removed, the versions fetched before stay |
 | `library_list` | | `root`, `libraries`: `dir`, `url`, `kind`, `versions`, `removed`, and a library's `id`, `name`, `description`, `license`, `access` (its newest version's, [Libraries for subscribers](#libraries-for-subscribers)), `authors`, `components` (count), `problems`; a clone that is no library or tutorials repository (an old community index's) has `kind` `unknown` |
-| `library_show` | `url` or `id`, `rev` (default: the newest version), `component` (optional, an id: `components` has only that one and only its design is read; none for an id the version does not have, so that `""` asks for the library and its versions alone, for which no design is read), `manifest_components` (default true; false leaves the list `components` out of `manifest`), `read_designs` (default true; false reads no design: a component whose design is neither kept nor in the index comes as `library_search` gives it) | `dir`, `url`, `rev`, `labels`, `versions`; a library's `access` (that version's, [Libraries for subscribers](#libraries-for-subscribers)), `manifest`, `problems` and `components` (`id`, `name`, `path`, `category` (its home category), `categories` (every one, the home first), `groups` (per category `{"category", "path", "order"}`: the group's names from the top and each name's place in the manifest's list, [Groups](../../../../docs/libraries.md#groups); of a library got from MitCad Cloud the curated groups, each `order` 100000, by the placement kept beside its clone, a category it lacks as the manifest has it, while `category` and `categories` stay the manifest's), `standard`, `description`, `keywords`, `license`, `license_note`, `preview`, `designation`, `supplier`, `part_number`, `supplier_url`, `build` (as the manifest has it, or null), `mounts` (likewise), `parts` (a design of several parts: each part with its `frames`), `non_printable`, `threads` and `modeled_threads` ([Modeled Threads of a library component](#modeled-threads-of-a-library-component)), `flow` ([Flow data of components](#flow-data-of-components)), `configurations`: `selectors`, `selector_values`, `default`, `rows` with `name`, `select` and, when the row has them, its own `part_number`, `supplier_url` and `designation`) |
+| `library_show` | `url` or `id`, `rev` (default: the newest version), `component` (optional, an id: `components` has only that one and only its design is read; none for an id the version does not have, so that `""` asks for the library and its versions alone, for which no design is read), `manifest_components` (default true; false leaves the list `components` out of `manifest`), `read_designs` (default true; false reads no design: a component whose design is neither kept nor in the index comes as `library_search` gives it) | `dir`, `url`, `rev`, `labels`, `time` (when that version was committed, in seconds, as each of `versions` has it; also for a commit without a tag, which `versions` does not list), `versions`; a library's `access` (that version's, [Libraries for subscribers](#libraries-for-subscribers)), `manifest`, `problems` and `components` (`id`, `name`, `path`, `category` (its home category), `categories` (every one, the home first), `groups` (per category `{"category", "path", "order"}`: the group's names from the top and each name's place in the manifest's list, [Groups](../../../../docs/libraries.md#groups); of a library got from MitCad Cloud the curated groups, each `order` 100000, by the placement kept beside its clone, a category it lacks as the manifest has it, while `category` and `categories` stay the manifest's), `standard`, `description`, `keywords`, `license`, `license_note`, `preview`, `designation`, `supplier`, `part_number`, `supplier_url`, `build` (as the manifest has it, or null), `mounts` (likewise), `parts` (a design of several parts: each part with its `frames`), `non_printable`, `threads` and `modeled_threads` ([Modeled Threads of a library component](#modeled-threads-of-a-library-component)), `flow` ([Flow data of components](#flow-data-of-components)), `configurations`: `selectors`, `selector_values`, `default`, `rows` with `name`, `select` and, when the row has them, its own `part_number`, `supplier_url` and `designation`) |
 | `library_search` | `text` (words that must all match, [Searching components](#searching-components)), `correct` (default true: a word that no component has is taken for the nearest known one), `language` (an interface language's code: the words may be of it too; left out: English only), `role` and `system` (BUILD parts only, [BUILD parts](../../../../docs/libraries.md#build-components): the role, and the slot system as `{"type", "slot", "grid"}` or text `B/8/30`, a series left out matching any; a linear part's `kind` and `size`), `supplier` (the same, without case), `part_number` (the component's or a row's own, without case), `licenses` (SPDX ids an item may have; left out: any), `unlicensed` (default false: items without a licence are hidden), `category` (any of a component's categories), `libraries` (ids or URLs), `sources`, `read_designs` (default true; false: `supplier` and `part_number` are answered from the indexes and the designs already kept, and no design is read) | `components` (of fetched libraries at their newest versions: as `library_show`'s with `library`, `library_name`, `url`, `rev`, `version`, `authors`), `hidden` (left out for their licence), `left_out`, `clones`; with `text` the best match first, and the fields of [Searching components](#searching-components); with `read_designs` false `designs_unread`: true when a design that was not read could change the answer |
 | `library_preview` | `url` or `id`, `rev`, `component` (or a [connection](build.md#connections)'s id), `config` (a row: its own preview when it has one, `row_previews`); or `pictures`, a list of `{"component", "config"}` of that version, read with one opening of the repository | `png` (base64) or null; for `pictures` the list `pictures` in the same order, each with its `component`, `config` and `png` (null also for one that cannot be read) |
 | `library_diff` | `id`, `url`, `from`, `to`, `parts` ([{`component`, `config`}]) | `from`, `to` (commits), `from_labels`, `to_labels`, `library` (licence and version changes), `parts`: `changed`, `missing` (the component or row is not in `to`), `lines` (the row's value changes), `text`, `design` (the comparison of the design without its table) |
@@ -3099,7 +3186,7 @@ with `error` (`class`, `message`, `detail`, as the remote commands') and
 | `library_init` | `dir`, `id`, `name`, `description`, `license`, `authors`, `homepage` | `dir`, `id`, `written`: the manifest, a `LICENSE` note naming the licence, a README, and a MitCad project with a git repository (no version yet) |
 | `library_add` | `dir`, `text` (a single-file design), `id`, `name`, `place` (a path of group names, the group picker's: the category that has it, else a new one made for it; comes before `category`), `category` (an id, or a list of them, the first its home; `categories` adds more), `category_name` and `category_parent` (a new home category's name, which may be a path, `Wood/Boards`, and its parent's id; the other new categories are named by their ids), `standard`, `description`, `keywords`, `license`, `designation`, `preview` (a PNG, base64), `path` (default `<category>/<id>.mitcad`), `supplier`, `part_number`, `supplier_url`, `build` (left out: those of the component it replaces), `mounts` (left out: the design's mount frames for a part without `build`, [Mount frames](#mount-frames)), `parts` | `component`, `written`, `errors`, `warnings` (a check of the folder); a component of the same id is replaced |
 | `licenses` | | `licenses`: the licences MitCad knows, each with its `id` (SPDX), `name` for people, `note` for users and `offered`: true for those it accepts for shared libraries, false for the MitCad Part Library Licence (last, with the `url` of its text), which only MitCad's own libraries have ([Libraries for subscribers](#libraries-for-subscribers)) |
-| `library_build_candidates` | `junction` (one of the `build_junctions` query's: `kind`, `systems` of its profiles, `space`), or `role` with `system` (for Profile, Panel and Linear Component pickers; a part made for no system fits any) with a linear part's `kind` and `size` (a carriage for a rail's size; a part without a size fits any), `text`, `language` (as `library_search`), `libraries`, `licenses`, `unlicensed`, `sources` | `components` (as `library_search`'s, with `build`, `supplier`, `part_number`, `supplier_url`, and its `configurations` as `library_show` gives them, each row with `preview: true` when it has a picture of its own: every row a part of the pickers) that fit, best first: a connector's `junctions`, `systems` and `space` against the junction's ([BUILD](build.md#build-profile-assemblies)); `refused` (those that nearly fit, one thing wrong, for the picker's dimmed rows: each `{"id", "name", "library", "reason"}`), for a junction `connections` and `refused_connections` (the libraries' [connections](build.md#connections), alike), `hidden`, `clones`. A connector fits more closely when it names the profiles' series and goes on one junction kind only; a connector with an `envelope` needs that room in the junction's inner corner |
+| `library_build_candidates` | `junction` (one of the `build_junctions` query's: `kind`, `systems` of its profiles, `space`), or `role` with `system` (for Profile, Panel and Linear Component pickers; a part made for no system fits any) with a linear part's `kind` and `size` (a carriage for a rail's size; a part without a size fits any), `text`, `language` (as `library_search`), `libraries`, `licenses`, `unlicensed`, `sources` | `components` (as `library_search`'s, with `build`, `supplier`, `part_number`, `supplier_url`, and its `configurations` as `library_show` gives them, each row with `preview: true` when it has a picture of its own: every row a part of the pickers) that fit, best first: a connector's `junctions`, `systems` and `space` against the junction's ([BUILD](build.md#build-profile-assemblies)); `refused` (those that nearly fit, one thing wrong: each `{"id", "name", "library", "reason"}`; MitCad's Connection and Connector pickers list only those with `needs_mitcad` of them), for a junction `connections` and `refused_connections` (the libraries' [connections](build.md#connections), alike), `hidden`, `clones`, `unread` (the clones that could not be read, which hide nothing of the others: each `{"url", "dir", "reason"}`, `url` empty when not even that is known, with `needs_mitcad` when the manifest is written for a newer MitCad). A connector fits more closely when it names the profiles' series and goes on one junction kind only; a connector with an `envelope` needs that room in the junction's inner corner |
 
 `mitcad-cli library fetch|list|show|search|candidates|diff|init|add|index|check`
 and `mitcad-cli parts <file>` (the parts list); inserting and updating
@@ -3235,9 +3322,45 @@ is sent).
 | `library_info` | `service`, `library` (its id), `cache` (optional: the library cache's folder, [Libraries for a newer MitCad](#libraries-for-a-newer-mitcad)) | `library` (the service's `Library`, its `versions` newest first with their review `state`, `access`, `licence` and `can_fetch`: whether this account may download it now, null when not known), `review` (the newest version sent: `version`, `state` `in_review`, `approved` or `rejected`, `reason` the curator's words, `rejected` the components a rejection names with their `reason`), `approved` (the newest approved version, "" none), `offered` (the version that this MitCad would get) and `needs_mitcad`, `newer_needs_mitcad` and `notes` ([Libraries for a newer MitCad](#libraries-for-a-newer-mitcad)). `not_found` for a library nobody may see yet |
 | `my_libraries` | `service` | the service's `MyLibraryList`: the account's libraries with `version` (approved), `newest_version`, `newest_state`, `newest_reason` |
 | `library_placement` | `service`, `library`, `cache` (optional: the library cache's folder) | `library`, `version`, `items` (each `category`, `path`, `group` (`id`, `name`, `path`), `version`, `updated_at`): where the curators put the library's categories; empty for a library never approved. With `cache` it is also kept beside the library's clone there, when the library is there, for the `groups` of `library_show`, `library_search` and `library_build_candidates`, also offline; `changed`: whether it differs from the one kept before. A failed reading, or an answer without a `version`, leaves the one kept |
-| `library_changes` | `service`, `dir` | against the last approved version: `added`, `removed`, `changed` (component ids; changed: its manifest entry or a file of its own), `fields` (`name`, `description`, `licence`, `homepage`, `authors`), `base_version` ("" none); `missing` (as `library_manifest`'s, and a version sent before); `version`, `library`, `review` (as `library_info`'s, null for a library not sent), `published` |
-| `library_submit` | `service`, `dir`, `stage` (the folder of the library's MitCad Cloud project on this computer), `notes` (optional, at most 4000 characters), `parent_id` (optional: a space root or folder for a new project; default the personal space) | `library` (the service's `Library`), `review` (the version sent, `in_review`), `project_id`, `root`, `queued`, `uploaded`. The library's files (the manifest, its LICENSE, each component's design and previews, a B-rep store when it has one) are copied into the working copy `stage` (made the first time: a public project named and licensed as the library), uploaded, and the project's files sent as a version (`POST /projects/{id}/library-versions`). Refused before anything is sent: `invalid` with the first of `missing` (all in `detail.missing`); by the service in its own words: the library check, a version sent before, an id another project publishes |
+| `library_changes` | `service`, `dir` | against the last approved version: `added`, `removed`, `changed` (component ids; changed: its manifest entry or a file of its own), `connections` (the library's ready connections of slot profiles: `added`, `removed`, `changed`, each a list of `id` and `name`; changed: its manifest entry or its picture), `fields` (`name`, `description`, `licence`, `homepage`, `authors`), `base_version` ("" none); `missing` (as `library_manifest`'s, and a version sent before); `version`, `library`, `review` (as `library_info`'s, null for a library not sent), `published` |
+| `library_submit` | `service`, `dir`, `stage` (the folder of the library's MitCad Cloud project on this computer), `notes` (optional, at most 4000 characters), `parent_id` (optional: a space root or folder for a new project; default the personal space), `views` (optional: the components' 3D views, each `component`, the absolute path of its `file`, a binary glTF file, or the `error` that left it out, in words, and `key`, `library_views`'s), `make_views` (`mitcad-cli cloud command` only: true makes the views that are needed and are not in `views`; elsewhere `invalid`) | `library` (the service's `Library`), `review` (the version sent, `in_review`), `project_id`, `root`, `queued`, `uploaded`, `views` (`sent`, `uploaded`: how many the service did not have, `without`: each `component`, `name` and the `reason` in words), `tables` (`sent`, `without` likewise); [What is sent of each component](#what-is-sent-of-each-component). The library's files (the manifest, its LICENSE, each component's design and previews, each connection's preview, a B-rep store when it has one) are copied into the working copy `stage` (made the first time: a public project named and licensed as the library), uploaded, and the project's files sent as a version (`POST /projects/{id}/library-versions`). Refused before anything is sent: `invalid` with the first of `missing` (all in `detail.missing`); by the service in its own words: the library check, a version sent before, an id another project publishes |
+| `library_views` | `service`, `dir`, `stage` (as `library_submit`'s) | what to make before `library_submit`: `needed` (each `component`, `name`, `design`, the absolute path of its design, and `key`, which stands for the design as it is), `kept` (how many views the service has already), `max_bytes` (the largest view it takes, 8000000). Components of one design are named once. Refused as `library_submit` is before anything is sent |
 | `community_library_fetch` | `service`, `library`, `version` (optional, default the newest that this MitCad can use, [Libraries for a newer MitCad](#libraries-for-a-newer-mitcad)), `cache` (the library cache's folder) | `library`, `name`, `licence`, `version`, `access`, `url` (`<service>/libraries/<id>`), `rev` (the version's commit), `tag` (`v<version>`), `files`, `cached`, `placed` (whether the library's placement was read and kept with it, as `library_placement` with `cache` keeps it): the version's snapshot and its blobs fetched and kept as a commit of the cache's clone of `url` (`LibraryCache::keep_snapshot`: no parent, a fixed author, the version's time, so the same commit on every computer), so `insert_component` with `library` `{id, url, rev, component}` reads it as any library component. A version whose tag the cache already has is answered from the cache without downloading a file (`cached` true; `LibraryCache::kept_snapshot`); without `version` the library's page is asked for its current version first. One fetch of a library at a time: a second one waits and finds the version kept; a cancelled one keeps nothing. Refused with `subscription_required` before any file is downloaded when the version needs a subscription the account does not have ([Libraries for subscribers](#libraries-for-subscribers)) |
+
+#### What is sent of each component
+
+With a version, `library_submit` sends two things of each component that
+the service cannot read in its design (`components` of the service's
+`LibraryVersionCreate`), for its page on MitCad Cloud:
+
+- **The table of sizes** (`configuration`): the options, the columns, the
+  default row and the rows with the values as Insert from Library shows
+  them, in their units and with formulas computed. It is read from the
+  design at each submit; the caller gives nothing. A component of one size,
+  or whose options are chosen freely with no rows, has none. A table that is
+  larger than the service takes (16 options, 64 columns, names of 60
+  characters, values of 200) is left out and named in `tables.without`.
+- **The 3D view** (`viewer`): the component as Insert from Library places it
+  by default, in its default size, with its appearances and only the bodies
+  shown, as a binary glTF file of at most `max_bytes`; a larger one is made
+  with a coarser mesh. The geometry is not computed by MitCad Cloud's client,
+  so the caller makes the views: the application's dialogs do, and
+  `mitcad-cli cloud command` with `make_views`. Any other caller asks
+  `library_views` and gives the files in `views`, each with its `key`: a view
+  whose design changed meanwhile is then left out.
+
+A view is made again only when its design, or a design it links, has
+changed since the library was last sent, or when the service no longer has
+it. The views sent are recorded in `stage`
+(`.mitcad/local/library-views.json`). A component without a view does not
+stop the library: it is sent without it and named in `views.without`. The
+library's access level changes nothing here.
+
+```
+mitcad-cli cloud command '[{"cmd": "resume", "service": "https://…", "refresh_token": "…"},
+  {"cmd": "library_submit", "service": "https://…", "dir": "/…/my-parts",
+   "stage": "/…/my-parts-project", "make_views": true}]'
+```
 
 The stand-in (`fake`, `cloud test-server --scenario libraries`): the
 seeded world with the curated tree Fasteners (synonym hardware),
@@ -3261,7 +3384,10 @@ publisher does. Its control `/fake/library-review` is the curator
 `components`, `groups`: a manifest path → the group it goes to, else the
 group of the same path, made when missing), which also puts a
 `library_review` entry in the publisher's activity; `/fake/libraries`
-lists the libraries' versions and states and the tree;
+lists the libraries' versions and states, of each version's `components`
+the `configuration` and the size of the `viewer` sent with it (null: none),
+and the tree. The stand-in checks both as the service does and gives them
+back on the component's page (`configuration`, `sizes`, `viewer_url`);
 `/fake/library-group-move` (`from`, `to`, paths) moves a group of the tree
 with its subgroups, the placements following, and with `former_paths` false
 the groups' answer leaves that field out; `/fake/library-add`
@@ -6143,7 +6269,7 @@ answers say so in two fields, each null when there is nothing to say:
 | `library_list`, `library_fetch`, `installed_libraries` | both fields of each library, for the version used here (`rev`) |
 | `library_show` | both, for the version shown: `rev` when given, else the one used here |
 | `library_search` | both on each component; the components of a library without a version that works are listed with `needs_mitcad` |
-| `library_build_candidates` | components come only from versions that work; one that would fit, of a library without such a version, is in `refused` with the `reason` and `needs_mitcad` |
+| `library_build_candidates` | components come only from versions that work; one that would fit, of a library without such a version, is in `refused` (a connection in `refused_connections`) with the `reason` and `needs_mitcad` |
 | `library_configure` | `needs_mitcad` of the version read |
 | every `versions` list, `link_target`'s too | `needs_mitcad` on each version from the newest down to the first that works; the older ones are not looked at and have null |
 | `library_info` | both for the library, `needs_mitcad` on its `versions`, and `offered`: the newest approved version that this MitCad can use and the account may download, "" for none (`approved` stays the newest approved of all) |
@@ -6946,7 +7072,7 @@ the order is as before and none of these fields is there.
 ```
 
 `mitcad-cli library search` lists the components in this order and says
-`Showing results for "screw M5 x 20"` first.
+`Showing results for “screw M5 x 20”` first.
 
 **In another language.** `library_search`, `library_match` and `library_build_candidates` take a `language`:
 an interface language's code (`fi`, `pt_BR`; `fi-FI` is `fi`). The words

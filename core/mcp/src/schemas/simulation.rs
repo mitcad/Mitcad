@@ -176,7 +176,7 @@ fn parts() -> Map<String, Value> {
     entities(&mut load);
     load.insert(
         "type".to_owned(),
-        json!({"type": "string", "enum": ["force", "pressure", "moment", "gravity", "remote", "bearing", "rotation", "propeller", "point_mass"], "description": "force: a total force (N) over faces by area, edges by length or vertices equally; pressure (MPa, positive pushing in) on faces; moment (N·mm) about axis over faces; gravity: acceleration (mm/s², default [0, 0, -9806.65]) on the bodies' mass, no entities; remote: force and moment at point, carried onto the faces by a distributing coupling; bearing: force (perpendicular to axis) as a cosine pressure over a cylindrical face's loaded half; rotation: every body turning steadily about axis at speed (rpm), its centrifugal force, no entities; propeller: what the air does to the blades at the operating point of the propeller study named in study, on the bodies the two studies share, no entities; that study is solved first when it is not; point_mass: a mass (kg) at point carried by the faces as a remote load is: it weighs under gravity, pulls under rotation and counts in a modal study, in every load case without being listed"}),
+        json!({"type": "string", "enum": ["force", "pressure", "moment", "gravity", "remote", "bearing", "rotation", "propeller", "aircraft", "point_mass"], "description": "force: a total force (N) over faces by area, edges by length or vertices equally; pressure (MPa, positive pushing in) on faces; moment (N·mm) about axis over faces; gravity: acceleration (mm/s², default [0, 0, -9806.65]) on the bodies' mass, no entities; remote: force and moment at point, carried onto the faces by a distributing coupling; bearing: force (perpendicular to axis) as a cosine pressure over a cylindrical face's loaded half; rotation: every body turning steadily about axis at speed (rpm), its centrifugal force, no entities; propeller: what the air does to the blades at the operating point of the propeller study named in study, on the bodies the two studies share, no entities; that study is solved first when it is not; aircraft: what the air does to the wings, tailplanes and fins of the aircraft study (kind aerodynamics) named in study, strip by strip, on the bodies the two studies share, no entities; that study is solved first when it is not, and speed and angle give the load a flight of its own; point_mass: a mass (kg) at point carried by the faces as a remote load is: it weighs under gravity, pulls under rotation and counts in a modal study, in every load case without being listed"}),
     );
     for (field, value) in [
         ("force", point("force, remote, bearing: the force (N)")),
@@ -197,8 +197,20 @@ fn parts() -> Map<String, Value> {
             point("remote: the point of application; point_mass: where its center is (mm)"),
         ),
         // mitcad#6074.
-        ("speed", number("rotation: the rotation speed (rpm)")),
-        ("study", text("propeller: the propeller study")),
+        (
+            "speed",
+            number(
+                "rotation: the rotation speed (rpm); aircraft: the flight speed (m/s), left out: the solved flight's",
+            ),
+        ),
+        (
+            "angle",
+            number("aircraft: the angle of attack (degrees), left out: the solved flight's"),
+        ),
+        (
+            "study",
+            text("propeller: the propeller study; aircraft: the aircraft study"),
+        ),
         // mitcad#6151.
         ("mass", number("point_mass: the mass (kg), positive")),
         (
@@ -347,13 +359,14 @@ fn parts() -> Map<String, Value> {
             "properties": {
                 "name": text("The contact's name, unique in the study"),
                 "type": {"type": "string", "enum": ["bonded", "separating", "frictionless", "friction"], "default": "bonded", "description": "bonded: the sides move together; separating: they may open, and do not slide while touching; frictionless: they may open and slide freely; friction: they may open, and slide once the friction (friction times the pressure) gives way (mitcad#3278)"},
-                "sides": {"type": "array", "description": "The faces of each side by their topological names, each side on one body", "items": {"type": "array", "items": {"type": "string"}}, "minItems": 2, "maxItems": 2},
+                "sides": {"type": "array", "description": "The faces of each side by their topological names, each side on one body; the same faces on both sides of a nonlinear study's contact: the body touches itself there; left out with itself", "items": {"type": "array", "items": {"type": "string"}}, "minItems": 2, "maxItems": 2},
+                "itself": text("In a nonlinear study, instead of sides: the uid of a study body that touches itself with every outer face it has when the study is solved; not bonded"),
                 "automatic": {"type": "boolean", "default": false, "description": "Found by the detection"},
                 "suppressed": {"type": "boolean", "default": false, "description": "Kept as a row, not used in the solve"},
                 "tolerance": number("mm; left out: the study's contact_tolerance"),
                 "friction": number("A friction contact's coefficient of friction (not negative)")
             },
-            "required": ["name", "sides"], "additionalProperties": false}}),
+            "required": ["name"], "additionalProperties": false}}),
     );
     parts.insert(
         "auto_contacts".to_owned(),
@@ -541,6 +554,32 @@ fn parts() -> Map<String, Value> {
             "blade_start": {"type": "number", "exclusiveMinimum": 0, "description": "Where the blades begin (mm from the axis); left out: found"},
             "rotation_speed": {"type": "number", "minimum": 0, "maximum": 200000, "description": "The rotation speed (rpm); needed to solve"},
             "flight_speed": {"type": "number", "minimum": 0, "maximum": 240, "default": 0, "description": "The flight speed along the axis (m/s); 0: standing still"},
+            "height": {"type": "number", "minimum": -500, "maximum": 20000, "default": 0, "description": "The height above the sea (m)"},
+            "temperature": {"type": "number", "minimum": -90, "maximum": 60, "default": 15, "description": "The air's temperature there (°C)"}
+        }, "additionalProperties": false}),
+    );
+    // A wind turbine study's operating point (mitcad#8139).
+    parts.insert(
+        "wind_turbine".to_owned(),
+        json!({"type": "object", "description": "A wind turbine study's operating point and what may be set right about the rotor found; the whole object replaces the study's", "properties": {
+            "axis": axis(),
+            "reverse": {"type": "boolean", "default": false, "description": "It turns the other way than its blades' edges tell"},
+            "blade_start": {"type": "number", "exclusiveMinimum": 0, "description": "Where the blades begin (mm from the axis); left out: found"},
+            "wind_from_other_side": {"type": "boolean", "default": false, "description": "The wind comes from the other side than the one from which it gives the rotor more power"},
+            "wind_speed": {"type": "number", "minimum": 0, "maximum": 100, "description": "The wind along the axis (m/s); needed to solve"},
+            "rotation_speed": {"type": "number", "minimum": 0, "maximum": 200000, "description": "The rotation speed (rpm); needed to solve; the results name the best one"},
+            "height": {"type": "number", "minimum": -500, "maximum": 20000, "default": 0, "description": "The height above the sea (m)"},
+            "temperature": {"type": "number", "minimum": -90, "maximum": 60, "default": 15, "description": "The air's temperature there (°C)"}
+        }, "additionalProperties": false}),
+    );
+    // A fan study's operating point (mitcad#8138).
+    parts.insert(
+        "fan".to_owned(),
+        json!({"type": "object", "description": "A fan study's operating point and what may be set right about the fan found; the whole object replaces the study's. The study needs the rotor and its housing, a blower's lid too", "properties": {
+            "axis": axis(),
+            "reverse": {"type": "boolean", "default": false, "description": "It turns the other way than found"},
+            "gap": {"type": "number", "exclusiveMinimum": 0, "description": "The gap (mm) round an axial rotor's tips, or at the inlet of a blower's wheel; left out: read off the housing"},
+            "rotation_speed": {"type": "number", "minimum": 0, "maximum": 200000, "description": "The rotation speed (rpm); needed to solve"},
             "height": {"type": "number", "minimum": -500, "maximum": 20000, "default": 0, "description": "The height above the sea (m)"},
             "temperature": {"type": "number", "minimum": -90, "maximum": 60, "default": 15, "description": "The air's temperature there (°C)"}
         }, "additionalProperties": false}),
@@ -794,7 +833,8 @@ fn cooling() -> Value {
     };
     let mut fan =
         place("The flat face it blows through, by name; what lies behind it in its body is opened");
-    fan["curve"] = json!({"type": "array", "minItems": 2, "items": {"type": "array", "items": {"type": "number", "minimum": 0}, "minItems": 2, "maxItems": 2}, "description": "Its curve: rows of a flow (m³/h) and the pressure there (Pa), the flow rising, the pressure not"});
+    fan["curve"] = json!({"type": "array", "minItems": 2, "items": {"type": "array", "items": {"type": "number", "minimum": 0}, "minItems": 2, "maxItems": 2}, "description": "Its curve: rows of a flow (m³/h) and the pressure there (Pa), the flow rising, the pressure not; or study in its place"});
+    fan["study"] = text("The fan study that gives the curve, in place of curve");
     fan["inward"] = json!({"type": "boolean", "default": false, "description": "It blows into the face, not out of it"});
     let mut vent =
         place("The flat face with the holes, by name; what lies behind it in its body is opened");
@@ -817,7 +857,7 @@ fn cooling() -> Value {
             "body": text("The body, by uid or name"),
             "emissivity": {"type": "number", "minimum": 0, "maximum": 1, "description": "Bare metal 0.05 to 0.3, anodized or painted 0.8 to 0.95"}
         }, "required": ["body", "emissivity"], "additionalProperties": false}},
-        "fans": {"type": "array", "items": {"type": "object", "properties": fan, "required": ["name", "face", "curve"], "additionalProperties": false}},
+        "fans": {"type": "array", "items": {"type": "object", "properties": fan, "required": ["name", "face"], "additionalProperties": false}},
         "vents": {"type": "array", "items": {"type": "object", "properties": vent, "required": ["name", "face", "open"], "additionalProperties": false}},
         "detail": {"type": "string", "enum": ["quick", "normal", "fine"], "default": "normal", "description": "The cells across the bodies' middle dimension: 40, 64 or 100"},
         "cell_size": number("The cells' size at the bodies (mm) in place of the detail's; a gap between fins needs four")
@@ -838,6 +878,8 @@ fn kind(description: &str) -> Value {
         "topology",
         "print_strength",
         "propeller",
+        "wind_turbine",
+        "fan",
         "airflow",
         "pump",
         "aerodynamics",
@@ -881,7 +923,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             );
             properties.insert(
                 "kind".to_owned(),
-                kind("The analysis (default static): linear static, modal, buckling, thermal, thermal stress, nonlinear, topology (Topology Optimization in the app), print strength, a propeller's performance, airflow: the flow of air, water or another fluid around the bodies (External Flow in the app), a pump impeller's performance, how a fixed-wing aircraft flies (aerodynamics; Aircraft in the app), the fatigue of a static study's bodies under repeated loads, the vibration of the bodies over a range of frequencies (a harmonic response or a random vibration), a drop (Drop Test in the app): the bodies fall on a floor or are struck by a ball, or the temperatures of bodies cooled by still or moving air"),
+                kind("The analysis (default static): linear static, modal, buckling, thermal, thermal stress, nonlinear, topology (Topology Optimization in the app), print strength, a propeller's performance, what a wind turbine's rotor takes from the wind, a fan's pressure over its flow (axial, ducted or a blower, with its housing), airflow: the flow of air, water or another fluid around the bodies (External Flow in the app), a pump impeller's performance, how a fixed-wing aircraft flies (aerodynamics; Aircraft in the app), the fatigue of a static study's bodies under repeated loads, the vibration of the bodies over a range of frequencies (a harmonic response or a random vibration), a drop (Drop Test in the app): the bodies fall on a floor or are struck by a ball, or the temperatures of bodies cooled by still or moving air"),
             );
             if !unfinished::is_hidden("loudspeaker") {
                 let text = properties["kind"]["description"]

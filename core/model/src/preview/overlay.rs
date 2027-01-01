@@ -29,6 +29,7 @@
 //! it (the walls once, moved to each placement). Nothing here changes the
 //! document.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -45,10 +46,12 @@ use crate::document::{
 };
 // Thickness Analysis (mitcad#2639).
 use crate::document::{ThicknessAnalysis, ThicknessScale, check_thickness_limits};
-use crate::exchange::{MeshTolerance, Refinement, TriangleMesh};
+use crate::exchange::{FacedTriangleMesh, MeshTolerance, Refinement, TriangleMesh};
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
-use crate::print_analysis::{self, Bed, ThicknessMap, drafts};
+use crate::print_analysis::{
+    self, Bed, ExactFaces, ThicknessMap, WallError, drafts, settled_at_maximum,
+};
 use crate::recompute::Read;
 use crate::transform::Transform;
 
@@ -69,8 +72,8 @@ struct Analysed {
     version: u128,
     /// Where Print Analysis prints it from.
     placement: Transform,
-    /// Its mesh in its own coordinates.
-    mesh: Arc<TriangleMesh>,
+    /// Its mesh in its own coordinates, with each triangle's face.
+    mesh: Arc<FacedTriangleMesh>,
     /// The picture's mesh deviation of it (mm).
     deviation: f64,
 }
@@ -188,7 +191,7 @@ impl<K: Kernel> Document<K> {
             None => {
                 let mesh = self
                     .kernel()
-                    .triangle_mesh(shape, tolerance)
+                    .triangle_mesh_faces(shape, tolerance)
                     .map_err(|e| format!("{name}: {e}"))?;
                 let mesh = Arc::new(mesh);
                 self.print_cache().keep_mesh(key, Arc::clone(&mesh));
@@ -225,12 +228,44 @@ impl<K: Kernel> Document<K> {
         match self.analysed(uid, tolerance) {
             Ok(body) => Some(body),
             Err(error) => {
-                let name = self.body_name(uid);
-                warnings.push(format!("the overlay leaves out {name} ({uid}): {error}"));
-                results.push(json!({"body": uid, "name": name, "error": error}));
+                self.note_left_out(uid, &error, results, warnings);
                 None
             }
         }
+    }
+
+    /// Why the overlay has no such body: its entry in the summary and a
+    /// warning.
+    fn note_left_out(
+        &self,
+        uid: BodyUid,
+        error: &str,
+        results: &mut Vec<Value>,
+        warnings: &mut Vec<String>,
+    ) {
+        let name = self.body_name(uid);
+        warnings.push(format!("the overlay leaves out {name} ({uid}): {error}"));
+        results.push(json!({"body": uid, "name": name, "error": error}));
+    }
+
+    /// The exact faces behind a body's mesh, for its walls (mitcad#8036).
+    fn exact_faces<'a>(
+        &self,
+        uid: BodyUid,
+        body: &'a Analysed,
+        tolerance: &MeshTolerance,
+    ) -> Result<ExactFaces<'a>, WallError> {
+        let shape = self.body_shape(uid).ok_or_else(|| {
+            WallError::Unmeasured(format!("body {uid} does not exist at the timeline marker"))
+        })?;
+        Ok(ExactFaces::of(
+            self.kernel(),
+            shape,
+            &body.mesh,
+            tolerance.deviation,
+            &body.placement,
+            false,
+        )?)
     }
 
     fn overhang_overlay(
@@ -292,7 +327,7 @@ impl<K: Kernel> Document<K> {
                 }
             };
             // Where Print Analysis prints it from: its numbers.
-            let printed = print_analysis::placed(&body.mesh, &body.placement);
+            let printed = print_analysis::placed(&body.mesh.mesh, &body.placement);
             let (down, bed) = orient(&body.placement);
             let found = print_analysis::overhangs(&printed, down, angle, bed, on_bed);
             area += found.area;
@@ -313,7 +348,7 @@ impl<K: Kernel> Document<K> {
                 if t == body.placement {
                     triangles.extend(found.triangles.iter().map(|&i| corners(&printed, i)));
                 } else {
-                    let placed = print_analysis::placed(&body.mesh, &t);
+                    let placed = print_analysis::placed(&body.mesh.mesh, &t);
                     let (down, bed) = orient(&t);
                     let here = print_analysis::overhangs(&placed, down, angle, bed, on_bed);
                     triangles.extend(here.triangles.iter().map(|&i| corners(&placed, i)));
@@ -371,9 +406,18 @@ impl<K: Kernel> Document<K> {
             let value = match self.print_cache().result(key) {
                 Some(value) => value,
                 None => {
-                    let printed = print_analysis::placed(&body.mesh, &body.placement);
-                    let found = print_analysis::thickness(&printed, minimum, &cancelled)
-                        .map_err(|_| ModelError::Cancelled)?;
+                    let printed = print_analysis::placed(&body.mesh.mesh, &body.placement);
+                    let found = self.exact_faces(uid, &body, &tolerance).and_then(|exact| {
+                        print_analysis::thickness_on(&printed, minimum, Some(&exact), &cancelled)
+                    });
+                    let found = match found {
+                        Ok(found) => found,
+                        Err(WallError::Cancelled) => return Err(ModelError::Cancelled),
+                        Err(WallError::Unmeasured(error)) => {
+                            self.note_left_out(uid, &error, &mut results, warnings);
+                            continue;
+                        }
+                    };
                     let value = Arc::new(print_analysis::thickness_value(&found));
                     self.print_cache().keep_result(key, Arc::clone(&value));
                     value
@@ -454,7 +498,7 @@ impl<K: Kernel> Document<K> {
             let Some(body) = self.analysed_or_noted(uid, &tolerance, &mut results, warnings) else {
                 continue;
             };
-            let printed = print_analysis::placed(&body.mesh, &body.placement);
+            let printed = print_analysis::placed(&body.mesh.mesh, &body.placement);
             let found = drafts(&printed, pull, angle);
             area += found.area;
             under_area += found.under_area;
@@ -477,7 +521,7 @@ impl<K: Kernel> Document<K> {
                 if t == body.placement {
                     triangles.extend(found.under.iter().map(|&i| corners(&printed, i)));
                 } else {
-                    let placed = print_analysis::placed(&body.mesh, &t);
+                    let placed = print_analysis::placed(&body.mesh.mesh, &t);
                     let here = drafts(&placed, pull, angle);
                     triangles.extend(here.under.iter().map(|&i| corners(&placed, i)));
                 }
@@ -558,7 +602,7 @@ impl<K: Kernel> Document<K> {
             };
             let mut triangles = Vec::new();
             for t in placements(drawn, uid) {
-                let placed = print_analysis::placed(&body.mesh, &t);
+                let placed = print_analysis::placed(&body.mesh.mesh, &t);
                 triangles.extend((0..placed.triangles.len()).map(|i| corners(&placed, i)));
             }
             meshes.push(OverlayMesh {
@@ -621,7 +665,7 @@ impl<K: Kernel> Document<K> {
             let Some(body) = self.analysed_or_noted(uid, &tolerance, &mut results, warnings) else {
                 continue;
             };
-            let printed = print_analysis::placed(&body.mesh, &body.placement);
+            let printed = print_analysis::placed(&body.mesh.mesh, &body.placement);
             let key = print_analysis::result_key(
                 print_analysis::THICKNESS_MAP_TAG,
                 uid,
@@ -630,14 +674,37 @@ impl<K: Kernel> Document<K> {
                 &tolerance,
                 &settings,
             );
-            let map = match self.print_cache().map(key) {
-                Some(map) => map,
-                None => {
-                    let map = print_analysis::thickness_map(&printed, limits.minimum, &cancelled)
-                        .map_err(|_| ModelError::Cancelled)?;
-                    let map = Arc::new(map);
-                    self.print_cache().keep_map(key, Arc::clone(&map));
-                    map
+            let walls = || -> Result<Arc<ThicknessMap>, WallError> {
+                let exact = self.exact_faces(uid, &body, &tolerance)?;
+                let map = match self.print_cache().map(key) {
+                    Some(map) => map,
+                    None => {
+                        let map = Arc::new(print_analysis::thickness_map_on(
+                            &printed,
+                            limits.minimum,
+                            Some(&exact),
+                            false,
+                            &cancelled,
+                        )?);
+                        self.print_cache().keep_map(key, Arc::clone(&map));
+                        map
+                    }
+                };
+                let Some(maximum) = limits.maximum else {
+                    return Ok(map);
+                };
+                let settled = match settled_at_maximum(&map, maximum, &exact, &cancelled)? {
+                    Cow::Borrowed(_) => None,
+                    Cow::Owned(settled) => Some(Arc::new(settled)),
+                };
+                Ok(settled.unwrap_or(map))
+            };
+            let map = match walls() {
+                Ok(map) => map,
+                Err(WallError::Cancelled) => return Err(ModelError::Cancelled),
+                Err(WallError::Unmeasured(error)) => {
+                    self.note_left_out(uid, &error, &mut results, warnings);
+                    continue;
                 }
             };
             maps.push((uid, body, map, printed));

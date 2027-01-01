@@ -250,6 +250,10 @@ bool SketchModel::load(const QJsonObject& sketch) {
     } else if (source.isObject() && source.toObject().contains(QStringLiteral("feature"))) {
       // An Intersection Curve's curve (mitcad#1405): "F5/curve".
       projection.source = source.toObject().value(QStringLiteral("feature")).toString() + QStringLiteral("/curve");
+    } else if (source.isObject() && flag(source.toObject(), "whole_body")) {
+      // A whole body's outline (mitcad#8213), as the model's messages name it.
+      projection.source = QStringLiteral("the whole body");
+      projection.topo = true;
     } else if (source.isObject()) {
       // Another sketch's curve or point (mitcad#904): "F5/c3", as the
       // model's messages name it; no body item matches it.
@@ -476,6 +480,10 @@ bool SketchModel::load(const QJsonObject& sketch) {
     const QJsonObject offsetLabel = k.value(QStringLiteral("offset_label")).toObject();
     d.offsetLabel = offsetLabel.value(QStringLiteral("offset")).toString();
     d.offsetRank = offsetLabel.value(QStringLiteral("rank")).toInt();
+    // Its own tolerance (mitcad#8219).
+    d.toleranceText = k.value(QStringLiteral("tolerance_text")).toString();
+    d.toleranceLimits = k.value(QStringLiteral("tolerance")).toObject().value(QStringLiteral("type")).toString() ==
+                        QStringLiteral("limits");
     d.measured = number(k, "measured");
     if (k.value(QStringLiteral("text")).isArray()) {
       d.text = v2(k.value(QStringLiteral("text")));

@@ -70,7 +70,7 @@ const WRITTEN: &[&str] = &["user", "project"];
 /// The ways a texture is put onto a body, as the model writes its
 /// `Projection` (`core/model-base/src/appearance.rs`; mitcad#5361: every
 /// one it takes, `grain` too).
-const PROJECTIONS: &[&str] = &["box", "planar", "uv", "grain"];
+const PROJECTIONS: &[&str] = &["box", "planar", "uv", "grain", "rings"];
 
 fn project() -> Value {
     text("The project's folder, when the design is in one (the project library's place)")
@@ -102,7 +102,7 @@ fn texture() -> Value {
             "data": text("The image's bytes as base64 (embedded: no file is read)"),
             "size": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}, "description": "One repeat of the image on the body, [width, height] in mm"},
             "rotation": number("The image's rotation, radians"),
-            "projection": choice(PROJECTIONS, "How it is put onto a body: box (from the three axes, the default), planar (along Z), uv (the body's own texture coordinates), grain (along each face's grain: each face from a plane of its own, the image's width along the face's longest side, as the built-in woods and panels lay it)"),
+            "projection": choice(PROJECTIONS, "How it is put onto a body: box (from the three axes, the default), planar (along Z), uv (the body's own texture coordinates), grain (along each face's grain: each face from a plane of its own, the image's width along the face's longest side, as the built-in woods and panels lay it), rings (around the body's grain direction, set_body_grain, else its Z axis: the image's width round the axis, its height along a cylinder's side and outward on its ends, as the built-in turned metals lay it)"),
             "normal": object("The normal map"),
             "roughness": object("The roughness map"),
             "metalness": object("The metalness map"),
@@ -533,6 +533,7 @@ mod tests {
             Projection::Planar,
             Projection::Uv,
             Projection::Grain,
+            Projection::Rings,
         ];
         for (index, projection) in all.iter().enumerate() {
             let listed_at = match projection {
@@ -540,6 +541,7 @@ mod tests {
                 Projection::Planar => 1,
                 Projection::Uv => 2,
                 Projection::Grain => 3,
+                Projection::Rings => 4,
             };
             assert_eq!(listed_at, index, "{projection:?}");
         }

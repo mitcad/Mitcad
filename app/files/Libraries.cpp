@@ -90,6 +90,16 @@ bool anyLibraryFetched() {
                      [&fetched](const QString& url) { return fetched.contains(repositoryKey(url)); });
 }
 
+bool anyLibraryRead() {
+  const QJsonArray listed =
+      libraryCommand({{QStringLiteral("cmd"), QStringLiteral("library_list")}}).value(QStringLiteral("libraries")).toArray();
+  return std::any_of(listed.cbegin(), listed.cend(), [](const QJsonValue& value) {
+    const QJsonObject library = value.toObject();
+    return library.value(QStringLiteral("kind")).toString() == QLatin1String("library") &&
+           !library.value(QStringLiteral("removed")).toBool();
+  });
+}
+
 void logLibraryNotes(const QJsonObject& answer) {
   // The commands run on the BUILD catalogue's thread too.
   static std::mutex mutex;

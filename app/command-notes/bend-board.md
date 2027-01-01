@@ -56,4 +56,6 @@ and `hinge`. It bends a board that Kerf Cuts cut around each kerf. Its icon
   `other_way`, editing loads it, the board picked again keeps the rows, a
   second Bend Board lists nothing, and with the marker rolled back the Kerf
   Cuts after it is not listed) and the Solid tab's
-  `tools/ui-solid-menus-test.sh`. No Windows or macOS UI test of its own.
+  `tools/ui-solid-menus-test.sh`; `tools/ui-bend-board-note-hover-test.sh`
+  has the pointer over the result note while the preview computes
+  (mitcad#8087). No Windows or macOS UI test of its own.

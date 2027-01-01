@@ -1,0 +1,242 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the line two roundings meet in goes straight to the wall where they touch
+(W-365, after 6953, 7268 and 7956).
+
+The case: a hole of radius 8 down through a valley of 0 and 0.58 degrees, its axis 3
+beside the valley, both edges of its mouth rounded with 3: an edge with a tolerance of
+0.017. With the axis 2 beside it the body was not valid, and with it over the valley a
+rounding of 1 had a vertex of 0.004.
+
+The cause: both roundings touch the wall where their contacts on it cross, and so each
+other. They part from there so slowly that GeomInt's line lies beside its place by many
+times the blends' own error. 6953 ends the line at that point (ChFi3d_ReachEnds), but
+
+- only where it misses the point by more than the tolerance. A line that goes sideways,
+  past the wall, and back to the point was kept: the blend's border crossed itself, by
+  0.001 at radius 1. 7268 drops such hooks (ChFi3d_DropHooksAtTouch) from the walked line
+  alone, which is made where GeomInt gives none;
+- and only for two stripes that both end OnSame. Beside the axis the contours end in
+  another way, and the blends touch at the wall all the same.
+
+Now PerformTwoCornerbyInter asks for the ends wherever the blends touch at the crossing
+of their contacts (ChFi3d_BlendsTouchAt; not for two pieces of one surface), and ChFi3d_ReachEnds is run once more for the
+hooks. A hook is cut off, and the line ended by a parabola in its own direction, as 6953
+does it where the line runs past. The line is taken only where it lies on both blends
+within the tolerance; otherwise it is as before.
+
+So too the line that ChFi3d_JoinedCut (mitcad#4508) puts together where GeomInt gives it in
+pieces (W-385): it was returned as joined. With the axis over the valley of 0.58 degrees and
+a rounding of 1 one of the two lines comes so, past the wall by 0.0018 or 0.0029, and the
+vertex had a tolerance of 0.0027 or 0.0043.
+
+The limits.
+
+- Blends touch where their normals lie within 0.02 rad, as in 7268. Measured at the wall:
+  0.00001 and less.
+- A hook starts where the line's direction is more than 0.5 rad off the way to its end,
+  within a twentieth of its length, 7268's reach. A round line of that length turns by less
+  than 0.05 rad on it.
+- It is cut from twice as far on, and further back until the line heads for its end within
+  0.1 rad, 6953's limit.
+
+Not changed: a line that runs on the other branch for longer than that. The mouth of 0.4
+and 0.4 degrees rounded with 1 is not valid from one of its two edges: the line lies up to
+0.07 beside its place there, and no short end cures that.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8365.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -9080,6 +9080,28 @@
+   Pc1 = aTrace1.Curve();
+   Pc2 = aTrace2.Curve();
+   return true;
++}
++
++//=======================================================================
++// function : ChFi3d_BlendsTouchAt
++// purpose  : Whether two blends touch at <thePar>, the parameters of one point on
++//            <S1> and on <S2>: the point is one within tol3d, and the normals there
++//            lie within 0.02 rad, as ChFi3d_DropHooksAtTouch has it.
++//=======================================================================
++
++bool ChFi3d_BlendsTouchAt(const occ::handle<Adaptor3d_Surface>& S1,
++                          const occ::handle<Adaptor3d_Surface>& S2,
++                          const NCollection_Array1<double>&     thePar,
++                          const double                          tol3d)
++{
++  gp_Pnt aP1, aP2;
++  gp_Vec aU1, aV1, aU2, aV2;
++  S1->D1(thePar(1), thePar(2), aP1, aU1, aV1);
++  S2->D1(thePar(3), thePar(4), aP2, aU2, aV2);
++  const gp_Vec aN1 = aU1.Crossed(aV1), aN2 = aU2.Crossed(aV2);
++  const double aSize = aN1.Magnitude() * aN2.Magnitude();
++  return aP1.Distance(aP2) <= tol3d && aSize > gp::Resolution()
++         && aN1.Crossed(aN2).Magnitude() <= 0.02 * aSize;
+ }
+ 
+ //=======================================================================
+@@ -9100,6 +9122,13 @@
+ //            the ends are reached already, a line does not head for its end
+ //            or is no B-spline, or the line so ended is not on both blends
+ //            within tol3d.
++//            theHooked: only at an end where the blends touch, and also where the
++//            line reaches it. The blends part so slowly there that the line can lie
++//            beside its place by many times the blends' own error: within a
++//            twentieth of its length it goes sideways, past the end, and turns back
++//            to it (0.001 at radius 1, W-365). The hook starts at the last place, seen
++//            from the end, where the line's direction is more than 0.5 rad off the way
++//            to the end; it is cut off from twice as far on.
+ //=======================================================================
+ 
+ static bool ChFi3d_ReachEnds(const occ::handle<Adaptor3d_Surface>& S1,
+@@ -9109,7 +9138,8 @@
+                              const double                          tol3d,
+                              occ::handle<Geom_Curve>&              C3d,
+                              occ::handle<Geom2d_Curve>&            Pc1,
+-                             occ::handle<Geom2d_Curve>&            Pc2)
++                             occ::handle<Geom2d_Curve>&            Pc2,
++                             const bool                            theHooked)
+ {
+   occ::handle<Geom_BSplineCurve> aC =
+     ChFi3d_BSplinePiece<Geom_BSplineCurve, Geom_TrimmedCurve, Geom_Curve>(C3d);
+@@ -9130,6 +9160,7 @@
+   }
+   const occ::handle<Adaptor3d_Surface>* aS[2] = {&S1, &S2};
+   bool                                  isMoved = false;
++  const double aNear = 0.05 * aC->StartPoint().Distance(aC->EndPoint());
+   for (const bool isAtStart : {true, false})
+   {
+     const NCollection_Array1<double>& aPar = isAtStart ? Pardeb : Parfin;
+@@ -9147,11 +9178,12 @@
+     gp_Pnt       aFrom;
+     gp_Vec       aV;
+     aC->D1(aW, aFrom, aV);
+-    if (aFrom.Distance(anEnd) <= tol3d)
++    if (theHooked ? !ChFi3d_BlendsTouchAt(S1, S2, aPar, tol3d) : aFrom.Distance(anEnd) <= tol3d)
+     {
+       continue;
+     }
+     const double aPast = aFrom.Distance(anEnd);
++    double       aStep = aPast;
+     const double aLast = aW;
+     // (The parameter a length back along the line. Not by the line's speed at
+     // the end: where it turns off there the speed is several times less, and
+@@ -9161,7 +9193,27 @@
+       const GCPnts_AbscissaPoint aPoint(aLine, -aSign * theLength, theW);
+       return aPoint.IsDone() ? aPoint.Parameter() : (isAtStart ? l : f);
+     };
+-    if (gp_Vec(aFrom, anEnd).Dot(aSign * aV) < 0.)
++    if (theHooked)
++    {
++      double aHook = 0.;
++      for (double aBack = aNear; aBack >= 0.5 * tol3d && aHook == 0.; aBack /= 1.1)
++      {
++        aC->D1(aBackFrom(aLast, aBack), aFrom, aV);
++        const gp_Vec aWay(aFrom, anEnd);
++        if (aWay.Magnitude() > gp::Resolution() && aV.Magnitude() > gp::Resolution()
++            && aWay.Angle(aSign * aV) > 0.5)
++        {
++          aHook = aBack;
++        }
++      }
++      if (aHook == 0.)
++      {
++        continue;
++      }
++      aW    = aBackFrom(aLast, 2. * aHook);
++      aStep = 0.5 * aHook;
++    }
++    else if (gp_Vec(aFrom, anEnd).Dot(aSign * aV) < 0.)
+     {
+       // The line passes the end.
+       GeomAPI_ProjectPointOnCurve aProj(anEnd, aC);
+@@ -9174,7 +9226,7 @@
+     // The line may turn off earlier than that, or stop short of the end beside
+     // it: where the walk leaves its branch hangs on the last digits of the
+     // input. It is cut where it last heads for the end, back from there.
+-    for (;; aW = aBackFrom(aW, aPast))
++    for (;; aW = aBackFrom(aW, aStep))
+     {
+       if (aW != aLast && (aW - f <= Precision::PConfusion() || l - aW <= Precision::PConfusion()))
+       {
+@@ -9732,7 +9784,11 @@
+               Ul = C3d->LastParameter();
+               ChFi3d_ReparamPcurv(Uf, Ul, Pc1);
+               ChFi3d_ReparamPcurv(Uf, Ul, Pc2);
+-              if (toReachEnds && ChFi3d_ReachEnds(S1, S2, Pardeb, Parfin, tol3d, C3d, Pc1, Pc2))
++              if (toReachEnds && ChFi3d_ReachEnds(S1, S2, Pardeb, Parfin, tol3d, C3d, Pc1, Pc2, false))
++              {
++                Uf = C3d->FirstParameter();
++              }
++              if (toReachEnds && ChFi3d_ReachEnds(S1, S2, Pardeb, Parfin, tol3d, C3d, Pc1, Pc2, true))
+               {
+                 Uf = C3d->FirstParameter();
+               }
+@@ -9760,6 +9816,14 @@
+         // mitcad#4508.)
+         if (ChFi3d_JoinedCut(inter, S1, S2, pdeb, pfin, distref, wholeCurv, C3d, Pc1, Pc2))
+         {
++          // (The joined line passes the ends, and has hooks there, as one line
++          // does: 0.0018 to 0.0029 past the wall at a mouth of radius 8 rounded by
++          // 1 over a valley of 0.58 degrees, W-385.)
++          if (toReachEnds)
++          {
++            ChFi3d_ReachEnds(S1, S2, Pardeb, Parfin, tol3d, C3d, Pc1, Pc2, false);
++            ChFi3d_ReachEnds(S1, S2, Pardeb, Parfin, tol3d, C3d, Pc1, Pc2, true);
++          }
+           double x, y;
+           Pc1->Value(Pc1->FirstParameter()).Coord(x, y);
+           x = Pardeb(1) - x;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+@@ -104,6 +104,12 @@
+ #include <StdFail_NotDone.hxx>
+ #include <NCollection_DataMap.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
++
++// (ChFi3d_Builder_0.cxx: whether two blends touch at a point of both.)
++bool ChFi3d_BlendsTouchAt(const occ::handle<Adaptor3d_Surface>& S1,
++                          const occ::handle<Adaptor3d_Surface>& S2,
++                          const NCollection_Array1<double>&     thePar,
++                          const double                          tol3d);
+ 
+ //=======================================================================
+ // function : ChFi3d_CutAcrossSeam
+@@ -2327,9 +2333,12 @@
+     double tolreached = tolapp3d;
+     // (Two stripes that go on along one common face, their contacts crossing
+     // on it: the blends touch each other there, and the line between them
+-    // goes past the crossing onto another branch, mitcad#6953.)
+-    const bool toReachEnds = Corner1->Spine()->Status(isfirst1) == ChFiDS_OnSame
+-                             && Corner2->Spine()->Status(isfirst2) == ChFiDS_OnSame;
++    // goes past the crossing onto another branch, mitcad#6953. So wherever they
++    // touch, their ends of another kind: a hole across a valley beside its axis,
++    // W-365.)
++    const bool toReachEnds = (Corner1->Spine()->Status(isfirst1) == ChFiDS_OnSame
++                              && Corner2->Spine()->Status(isfirst2) == ChFiDS_OnSame)
++                             || (Fd1->Surf() != Fd2->Surf() && ChFi3d_BlendsTouchAt(HS1, HS2, Pardeb, tolapp3d));
+     if (IFaCo1 == 1
+         && !ChFi3d_ComputeCurves(HS1,
+                                  HS2,
+@@ -2661,9 +2670,10 @@
+ 
+     // (The blends touch where their contacts cross on the common face, as
+     // where they end at one point of the pivot: the line between them is
+-    // ended there and not on the other branch, mitcad#7956.)
+-    const bool toReachEnds = Corner1->Spine()->Status(isfirst1) == ChFiDS_OnSame
+-                             && Corner2->Spine()->Status(isfirst2) == ChFiDS_OnSame;
++    // ended there and not on the other branch, mitcad#7956, W-365.)
++    const bool toReachEnds = (Corner1->Spine()->Status(isfirst1) == ChFiDS_OnSame
++                              && Corner2->Spine()->Status(isfirst2) == ChFiDS_OnSame)
++                             || (Fd1->Surf() != Fd2->Surf() && ChFi3d_BlendsTouchAt(SmaHS, BigHS, Pardeb, tolapp3d));
+     double tolreached;
+     if (!ChFi3d_ComputeCurves(SmaHS,
+                               BigHS,

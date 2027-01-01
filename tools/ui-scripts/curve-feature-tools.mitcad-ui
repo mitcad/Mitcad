@@ -160,7 +160,7 @@ click-logged '^Panel Trim input keep at '
 wait-idle 30
 mark
 click-view-point 45,40,5
-wait-log '^Trim Keep: 1 face' 20
+wait-log '^Trim Pieces to Keep: 1 face' 20
 wait-log '^Preview Trim: ok' 60
 wait-idle 30
 focus-main

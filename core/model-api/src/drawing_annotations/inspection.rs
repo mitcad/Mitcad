@@ -40,10 +40,10 @@ use mitcad_model_drawing::inspection_def::{
 };
 use mitcad_model_drawing::sheet::Group;
 use mitcad_model_drawing::tables::{
-    HeaderRow, TAG_TEXT, TableData, check_fit, lay_out_table, place_keeping_corner, table_cells,
-    title_room,
+    HeaderRow, TAG_TEXT, TableData, TableSettings, check_fit, lay_out_table, place_keeping_corner,
+    table_cells, title_room,
 };
-use mitcad_model_drawing::template::InspectionTableFormat;
+use mitcad_model_drawing::template::{InspectionTableFormat, TableFormats};
 use mitcad_model_drawing::{P2, Units};
 
 /// Why an item is broken: its annotation was deleted.
@@ -157,6 +157,7 @@ pub(super) fn write_entry(
     {
         let mut format = annotation.format.clone();
         format.decimals = format.decimals.or(defaults.decimals);
+        format.alternate_units = defaults.alternate_units(format.alternate_units);
         let (words, _) = value_text_as(kind, &format, None, value, units, thread);
         dimension = Some(words.text.replace('\n', " "));
         tolerance = annotation
@@ -900,7 +901,7 @@ pub(crate) fn add_table<K: Kernel>(
 impl EditAnnotationCommand {
     /// Whether it gives what no inspection item has: only its place, its
     /// letters' height, its colors, a table's settings and `inspection`.
-    fn beyond_inspection(&self) -> bool {
+    pub(super) fn beyond_inspection(&self) -> bool {
         self.slide.is_some()
             || self.picks.is_some()
             || self.along.is_some()
@@ -927,6 +928,7 @@ impl EditAnnotationCommand {
             || self.sets_sector()
             || self.sets_hole_circle()
             || self.inspection_outline.is_some()
+            || self.sets_note_box()
             || self.rectangle.is_some()
             || self.style.is_some()
             || self.custom_table_edit.is_some()
@@ -934,7 +936,7 @@ impl EditAnnotationCommand {
     }
 
     /// Whether it moves the annotation.
-    fn moves(&self) -> bool {
+    pub(super) fn moves(&self) -> bool {
         self.at.is_some() || self.shift.is_some()
     }
 }
@@ -1087,9 +1089,8 @@ pub(super) fn edit<K: Kernel>(
     Ok(json!({"drawing": old.uid, "annotation": id}))
 }
 
-/// An inspection table's edit: as another table's (its dock, its header
-/// row's side and its title keep its grid where it is), with its own
-/// columns and its sign-off row.
+/// An inspection table's edit: as another table's ([`edit_settings`]), with
+/// its own columns and its sign-off row.
 fn edit_table<K: Kernel>(
     doc: &Document<K>,
     old: &Drawing,
@@ -1097,55 +1098,72 @@ fn edit_table<K: Kernel>(
     si: usize,
     t: &mut InspectionTable,
 ) -> Result<(), ApiError> {
-    let docks = c.table.as_ref().is_some_and(TableEdit::sets_dock);
-    let side = c
-        .table
-        .as_ref()
-        .and_then(TableEdit::header_row)
-        .filter(|side| *side != t.table.header_row);
-    let from_dock = (c.moves() || docks) && t.table.dock.is_some();
-    // Where the sheet draws it now, when the edit starts from there.
-    let evaluated = (from_dock || side.is_some()).then(|| doc.evaluate_views(old, si));
-    if from_dock
-        && let Some(evaluated) = &evaluated
-        && let Some(place) = table_dock::drawn_table_place(doc, old, si, evaluated, t.id)
-    {
-        t.table.place = place;
-    }
     if let Some(own) = &c.inspection {
         if let Some(names) = &own.own_columns {
             t.set_own_columns(names);
         }
         t.sign_off = own.sign_off.unwrap_or(t.sign_off);
     }
-    t.height = c.height.unwrap_or(t.height);
+    edit_settings(doc, old, c, si, &mut t.table, &mut t.height)?;
     t.color = c.color.unwrap_or(t.color);
     t.text_color = c.text_color.unwrap_or(t.text_color);
+    t.check().map_err(ApiError)
+}
+
+/// The edit of a table that is of its sheet and no view (an inspection
+/// table, a parameter table), as another table's: its place, its settings
+/// and its letters' height; its dock, its header row's side and its title
+/// keep its grid where it is.
+pub(super) fn edit_settings<K: Kernel>(
+    doc: &Document<K>,
+    old: &Drawing,
+    c: &EditAnnotationCommand,
+    si: usize,
+    table: &mut TableSettings,
+    height: &mut Option<f64>,
+) -> Result<(), ApiError> {
+    let id = c.annotation;
+    let docks = c.table.as_ref().is_some_and(TableEdit::sets_dock);
+    let side = c
+        .table
+        .as_ref()
+        .and_then(TableEdit::header_row)
+        .filter(|side| *side != table.header_row);
+    let from_dock = (c.moves() || docks) && table.dock.is_some();
+    // Where the sheet draws it now, when the edit starts from there.
+    let evaluated = (from_dock || side.is_some()).then(|| doc.evaluate_views(old, si));
+    if from_dock
+        && let Some(evaluated) = &evaluated
+        && let Some(place) = table_dock::drawn_table_place(doc, old, si, evaluated, id)
+    {
+        table.place = place;
+    }
+    *height = c.height.unwrap_or(*height);
     if let Some(edit) = &c.table {
-        let scale = old.defaults.text(t.height) / DIMENSION_TEXT;
+        let scale = old.defaults.text(*height) / DIMENSION_TEXT;
         let edges = side
             .and(evaluated.as_ref())
-            .and_then(|e| drawn_table_edges(doc, old, si, e, t.id));
-        let (titled, header_row) = (t.table.has_title(), t.table.header_row);
-        edit.apply(&mut t.table);
+            .and_then(|e| drawn_table_edges(doc, old, si, e, id));
+        let (titled, header_row) = (table.has_title(), table.header_row);
+        edit.apply(table);
         if let (Some(side), Some(edges)) = (side, edges) {
-            t.table.place = place_keeping_corner(&edges, side, t.table.has_title(), scale);
-        } else if titled != t.table.has_title() && header_row == HeaderRow::Top {
+            table.place = place_keeping_corner(&edges, side, table.has_title(), scale);
+        } else if titled != table.has_title() && header_row == HeaderRow::Top {
             let room = title_room(true, scale);
-            t.table.place[1] += if titled { -room } else { room };
+            table.place[1] += if titled { -room } else { room };
         }
         if edit.sizes() {
-            check_fit(&t.table, scale).map_err(ApiError)?;
+            check_fit(table, scale).map_err(ApiError)?;
         }
     }
     if c.moves() {
         // Moved without a dock of its own: free.
         if !docks {
-            t.table.dock = None;
+            table.dock = None;
         }
-        t.table.place = moved_to(c, t.table.place);
+        table.place = moved_to(c, table.place);
     }
-    t.check().map_err(ApiError)
+    Ok(())
 }
 
 /// A drag of an inspection item snapped, for `drawing_snap`: a table's onto
@@ -1162,29 +1180,49 @@ pub(crate) fn snap_drag<K: Kernel>(
 ) -> Option<Value> {
     let (si, kind) = drawing.find_inspection(id)?;
     let own = &drawing.sheets[si].inspection;
-    let from = match kind {
-        InspectionKind::Balloon => return None,
+    match kind {
+        InspectionKind::Balloon => None,
         InspectionKind::Fiducial => {
             let f = own.fiducials.iter().find(|f| f.id == id)?;
-            fiducial_at(drawing, si, f)?
+            Some(snap_on_grid(fiducial_at(drawing, si, f)?, delta, step?))
         }
         InspectionKind::Table => {
-            if dock && let Some(value) = table_dock::snap_table_drag(doc, drawing, si, id, delta) {
-                return Some(value);
-            }
             let t = own.tables.iter().find(|t| t.id == id)?;
-            match t.table.dock {
-                Some(_) => {
-                    let evaluated = doc.evaluate_views(drawing, si);
-                    table_dock::drawn_table_place(doc, drawing, si, &evaluated, id)?
-                }
-                None => t.table.place,
-            }
+            snap_table(doc, drawing, si, (id, &t.table), delta, dock, step)
         }
-    };
+    }
+}
+
+/// A drag of a table that is of its sheet and no view snapped: onto the
+/// sheet's frame or title block when it may `dock`, else its corner on the
+/// grid of `step`. None: as dragged.
+pub(super) fn snap_table<K: Kernel>(
+    doc: &Document<K>,
+    drawing: &Drawing,
+    si: usize,
+    (id, table): (u32, &TableSettings),
+    delta: P2,
+    dock: bool,
+    step: Option<f64>,
+) -> Option<Value> {
+    if dock && let Some(value) = table_dock::snap_table_drag(doc, drawing, si, id, delta) {
+        return Some(value);
+    }
     let step = step?;
+    let from = match table.dock {
+        Some(_) => {
+            let evaluated = doc.evaluate_views(drawing, si);
+            table_dock::drawn_table_place(doc, drawing, si, &evaluated, id)?
+        }
+        None => table.place,
+    };
+    Some(snap_on_grid(from, delta, step))
+}
+
+/// A place dragged by `delta` on the grid of `step`.
+fn snap_on_grid(from: P2, delta: P2, step: f64) -> Value {
     let to = mitcad_model_drawing::grid::snap_drag(from, delta, [0.0, 0.0], step, [true, true]);
-    Some(crate::drawing_spacing::on_the_grid("move", to, step))
+    crate::drawing_spacing::on_the_grid("move", to, step)
 }
 
 // --- Its format in the sheet's template ------------------------------------------
@@ -1196,7 +1234,7 @@ pub(crate) fn save_format<K: Kernel>(
     drawing: &str,
     id: u32,
 ) -> Option<Result<Value, ApiError>> {
-    let old = doc.find_drawing(drawing).ok()?.clone();
+    let old = Drawing::clone(doc.find_drawing(drawing).ok()?);
     let (si, InspectionKind::Table) = old.find_inspection(id)? else {
         return None;
     };
@@ -1206,27 +1244,35 @@ pub(crate) fn save_format<K: Kernel>(
         .iter()
         .find(|t| t.id == id)?;
     let format = InspectionTableFormat::of(table);
-    let mut changed = Drawing::clone(&old);
+    let shown = json!(format);
+    let kind = InspectionKind::Table.key();
+    Some(save_to_template(doc, &old, si, kind, shown, |formats| {
+        formats.inspection_table = Some(format);
+    }))
+}
+
+/// A table's format (`shown` in the answer, its type `kind`) kept by `keep`
+/// in the template of its sheet `si`, one undo step.
+pub(super) fn save_to_template<K: Kernel>(
+    doc: &mut Document<K>,
+    old: &Drawing,
+    si: usize,
+    kind: &str,
+    shown: Value,
+    keep: impl FnOnce(&mut TableFormats),
+) -> Result<Value, ApiError> {
+    let mut changed = old.clone();
     let sheet = &mut changed.sheets[si];
     let mut t = crate::drawing_templates::editable_template(sheet);
-    t.table_formats.inspection_table = Some(format.clone());
-    if let Err(e) = t.check() {
-        return Some(Err(ApiError(e)));
-    }
+    keep(&mut t.table_formats);
+    t.check().map_err(ApiError)?;
     let label = format!(
         "Save table format to template of {} of {}",
         sheet.name, old.name
     );
     sheet.template = Some(t);
-    let kept = doc.set_drawing(old.uid, label, changed);
-    Some(kept.map_err(ApiError::from).map(|_| {
-        json!({
-            "drawing": old.uid,
-            "sheet": si,
-            "type": InspectionKind::Table.key(),
-            "format": format,
-        })
-    }))
+    doc.set_drawing(old.uid, label, changed)?;
+    Ok(json!({"drawing": old.uid, "sheet": si, "type": kind, "format": shown}))
 }
 
 /// `apply_drawing_table_format` of an inspection table: its sheet

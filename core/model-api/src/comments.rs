@@ -22,11 +22,12 @@ use super::ApiError;
 use super::dispatch::named_enum;
 use super::prelude::*;
 use mitcad_model::datum::{CurveGeometry, PathParameter, Vec3};
-use mitcad_model::features::{FeatureDef, SketchDef};
+use mitcad_model::features::{FeatureDef, OccurrencePath, SketchDef};
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid};
 use mitcad_model::kernel::{BoundingBox, Kernel};
 use mitcad_model::sketch::Ref;
 use mitcad_model::topo::{EdgeName, FaceName};
+use mitcad_model::transform::Transform;
 use mitcad_model::{
     AttachmentSource, Comment, CommentAttachment, CommentEdit, CommentFound, CommentSketchItem,
     CommentStatus, CommentTarget, CommentTargetKind, Document, attachment_number, cam_target_name,
@@ -179,9 +180,91 @@ impl Statuses {
 /// A target found at the marker: what it is called now and where its pin
 /// goes (design coordinates; none for a parameter or where the kernel
 /// cannot say).
-struct Found {
-    label: String,
-    place: Option<Vec3>,
+pub(super) struct Found {
+    pub(super) label: String,
+    /// The first of `places`.
+    pub(super) place: Option<Vec3>,
+    /// Where it is on every copy of its component, unless the target names
+    /// one copy (mitcad#8137).
+    pub(super) places: Vec<Vec3>,
+}
+
+impl Found {
+    fn at(label: String, places: Vec<Vec3>) -> Self {
+        Self {
+            label,
+            place: places.first().copied(),
+            places,
+        }
+    }
+}
+
+/// How the copies of `owner` are placed: the one `occurrence` names, else
+/// its only one, else each of them.
+fn placements<K: Kernel>(
+    doc: &Document<K>,
+    owner: Option<ComponentUid>,
+    occurrence: Option<&OccurrencePath>,
+    what: &str,
+) -> Result<Vec<Transform>, String> {
+    let paths = match (owner, occurrence) {
+        (Some(owner), None) => doc.assembly().paths_to(owner),
+        _ => Vec::new(),
+    };
+    if paths.len() < 2 {
+        return doc
+            .component_transform(owner, occurrence, what)
+            .map(|t| vec![t])
+            .map_err(|e| e.0);
+    }
+    paths
+        .into_iter()
+        .map(|path| {
+            doc.component_transform(owner, Some(&OccurrencePath(path)), what)
+                .map_err(|e| e.0)
+        })
+        .collect()
+}
+
+/// Where a component's copies are: the middle of its own bodies, or its
+/// origin without one (mitcad#8137).
+pub(super) fn component_now<K: Kernel>(
+    doc: &Document<K>,
+    component: ComponentUid,
+) -> Result<Found, String> {
+    let found = doc
+        .assembly()
+        .component(component)
+        .ok_or_else(|| format!("the component {component} is gone"))?;
+    let mut union: Option<BoundingBox> = None;
+    for body in doc.component_bodies(component) {
+        let Some(shape) = doc.body_shape(body) else {
+            continue;
+        };
+        if let Some(found) = doc.kernel().bounding_box(shape).ok().flatten() {
+            union = Some(joined(union, &found));
+        }
+    }
+    let local = box_centre(union).unwrap_or_default();
+    let places = placements(doc, Some(component), None, &found.name)?
+        .iter()
+        .map(|t| t.apply_point(local))
+        .collect();
+    Ok(Found::at(found.name.clone(), places))
+}
+
+/// The box around both.
+fn joined(union: Option<BoundingBox>, found: &BoundingBox) -> BoundingBox {
+    match union {
+        None => BoundingBox {
+            min: found.min,
+            max: found.max,
+        },
+        Some(u) => BoundingBox {
+            min: std::array::from_fn(|i| u.min[i].min(found.min[i])),
+            max: std::array::from_fn(|i| u.max[i].max(found.max[i])),
+        },
+    }
 }
 
 /// The `revision` of the `comments` query (mitcad#1119): a number that
@@ -358,6 +441,7 @@ impl<K: Kernel> CommentsOps<K> for Document<K> {
     }
 
     fn settle_comments_now(&mut self) {
+        super::notebook::settle_now(self);
         if self.comments().is_empty() {
             return;
         }
@@ -390,7 +474,7 @@ fn added(mut value: Value, first: &str, count: usize) -> Value {
 }
 
 /// An image's fields as the `comments` query lists it (mitcad#2011).
-fn attachment_json(attachment: &CommentAttachment) -> Value {
+pub(super) fn attachment_json(attachment: &CommentAttachment) -> Value {
     json!({
         "id": attachment.name_id(),
         "media_type": attachment.media_type(),
@@ -402,12 +486,24 @@ fn attachment_json(attachment: &CommentAttachment) -> Value {
     })
 }
 
-/// A comment as the `comments` query lists it: its stored fields, and
+/// The component that a to-do is about as a whole (mitcad#8137).
+pub(super) fn todo_component<K: Kernel>(doc: &Document<K>, todo: u32) -> Option<ComponentUid> {
+    let on = &doc.notebook().component_todos;
+    on.iter().find(|t| t.todo == todo).map(|t| t.component)
+}
+
+/// A comment as the `comments` query lists it: its stored fields, the
+/// `component` that it is about as a whole, and
 /// `label`, `place` and `orphaned` as its target is found now (an orphan's
 /// `place` its last known one, with `error`, why it is gone). The images of
 /// the comment and of each reply as `attachments`, where it has any.
 fn comment_json<K: Kernel>(doc: &Document<K>, comment: &Comment) -> Value {
-    let found = target_now(doc, &comment.target);
+    // About a whole component (mitcad#8137): its record's target is the design.
+    let component = todo_component(doc, comment.id);
+    let found = match component {
+        Some(component) => component_now(doc, component),
+        None => target_now(doc, &comment.target),
+    };
     let replies: Vec<Value> = comment
         .replies
         .iter()
@@ -437,13 +533,22 @@ fn comment_json<K: Kernel>(doc: &Document<K>, comment: &Comment) -> Value {
     if !comment.attachments.is_empty() {
         value["attachments"] = comment.attachments.iter().map(attachment_json).collect();
     }
+    if let Some(component) = component {
+        value["component"] = json!(component);
+    }
     match found {
         Ok(found) => {
             value["label"] = json!(found.label);
             value["place"] = json!(found.place.or(comment.place));
+            // On every copy of a component placed more than once
+            // (mitcad#8137).
+            if found.places.len() > 1 {
+                value["places"] = json!(found.places);
+            }
         }
         Err(why) => {
-            value["label"] = json!(gone_label(doc, comment));
+            value["label"] =
+                json!(component.map_or_else(|| gone_label(doc, comment), |gone| gone.to_string()));
             value["place"] = json!(comment.place);
             value["error"] = json!(why);
         }
@@ -455,18 +560,18 @@ fn comment_json<K: Kernel>(doc: &Document<K>, comment: &Comment) -> Value {
 }
 
 /// A target found at the marker, or why it is not there.
-fn target_now<K: Kernel>(doc: &Document<K>, target: &CommentTarget) -> Result<Found, String> {
+pub(super) fn target_now<K: Kernel>(
+    doc: &Document<K>,
+    target: &CommentTarget,
+) -> Result<Found, String> {
     match target.kind()? {
         CommentTargetKind::Feature(uid) => {
             let entry = doc
                 .feature(uid)
                 .ok_or_else(|| format!("the feature {uid} is gone"))?;
             // Its first body's centre, while it has one.
-            let place = body_centre(doc, BodyUid::new(uid, 0), None);
-            Ok(Found {
-                label: entry.name.clone(),
-                place,
-            })
+            let places = body_centres(doc, BodyUid::new(uid, 0));
+            Ok(Found::at(entry.name.clone(), places))
         }
         CommentTargetKind::Body(body)
         | CommentTargetKind::Face(body, _)
@@ -477,29 +582,24 @@ fn target_now<K: Kernel>(doc: &Document<K>, target: &CommentTarget) -> Result<Fo
             doc.parameters()
                 .find(name)
                 .ok_or_else(|| format!("the parameter {name} is gone"))?;
-            Ok(Found {
-                label: name.to_owned(),
-                place: None,
-            })
+            Ok(Found::at(name.to_owned(), Vec::new()))
         }
         CommentTargetKind::Point(at) => {
             let component = target.component.unwrap_or(ComponentUid::ROOT);
             if !doc.assembly().exists(component) {
                 return Err(format!("the component {component} is gone"));
             }
-            let transform = doc
-                .component_transform(Some(component), target.occurrence.as_ref(), "the point")
-                .map_err(|e| e.0)?;
-            Ok(Found {
-                label: "Point".to_owned(),
-                place: Some(transform.apply_point(at)),
-            })
+            let placed = placements(
+                doc,
+                Some(component),
+                target.occurrence.as_ref(),
+                "the point",
+            )?;
+            let places = placed.iter().map(|t| t.apply_point(at)).collect();
+            Ok(Found::at("Point".to_owned(), places))
         }
         // The whole design (mitcad#2010): always there, without a place.
-        CommentTargetKind::Design => Ok(Found {
-            label: "Design".to_owned(),
-            place: None,
-        }),
+        CommentTargetKind::Design => Ok(Found::at("Design".to_owned(), Vec::new())),
         // The CAM has no place in the design (mitcad#7223).
         CommentTargetKind::CamSetup(id) => on_cam(doc, target, "setup", id),
         CommentTargetKind::CamOperation(id) => on_cam(doc, target, "operation", id),
@@ -518,10 +618,7 @@ fn on_cam<K: Kernel>(
 ) -> Result<Found, String> {
     let name = cam_target_name(&doc.state().cam, target)
         .ok_or_else(|| format!("the {what} {id} is gone"))?;
-    Ok(Found {
-        label: name.to_owned(),
-        place: None,
-    })
+    Ok(Found::at(name.to_owned(), Vec::new()))
 }
 
 /// A body, or a face, edge or vertex of it, found at the marker: the body
@@ -536,13 +633,12 @@ fn on_body<K: Kernel>(
     let local = doc
         .body_shape(body)
         .ok_or_else(|| format!("the body {body} is gone"))?;
-    let transform = doc
-        .component_transform(
-            doc.body_component(body),
-            target.occurrence.as_ref(),
-            &format!("body {body}"),
-        )
-        .map_err(|e| e.0)?;
+    let placed = placements(
+        doc,
+        doc.body_component(body),
+        target.occurrence.as_ref(),
+        &format!("body {body}"),
+    )?;
     let kernel = doc.kernel();
     let name = doc.body_name(body);
     let centre = || box_centre(kernel.bounding_box(local).ok().flatten());
@@ -572,10 +668,10 @@ fn on_body<K: Kernel>(
         }
         _ => (name.clone(), centre()),
     };
-    Ok(Found {
-        label,
-        place: place.map(|p| transform.apply_point(p)),
-    })
+    let places = place
+        .map(|p| placed.iter().map(|t| t.apply_point(p)).collect())
+        .unwrap_or_default();
+    Ok(Found::at(label, places))
 }
 
 /// A face's feature and role in words: `Extrude1 end`.
@@ -586,19 +682,17 @@ fn face_words<K: Kernel>(doc: &Document<K>, face: &FaceName) -> String {
     format!("{feature} {}", face.role)
 }
 
-/// A body's centre (its box's) in the design, placed by `occurrence` (its
-/// only placement when none), if the body is there.
-fn body_centre<K: Kernel>(
-    doc: &Document<K>,
-    body: BodyUid,
-    occurrence: Option<&mitcad_model::features::OccurrencePath>,
-) -> Option<Vec3> {
-    let local = doc.body_shape(body)?;
-    let centre = box_centre(doc.kernel().bounding_box(local).ok().flatten())?;
-    let transform = doc
-        .component_transform(doc.body_component(body), occurrence, "the body")
-        .ok()?;
-    Some(transform.apply_point(centre))
+/// A body's centre (its box's) in the design on each copy of its component,
+/// if the body is there.
+fn body_centres<K: Kernel>(doc: &Document<K>, body: BodyUid) -> Vec<Vec3> {
+    let centre = doc
+        .body_shape(body)
+        .and_then(|local| box_centre(doc.kernel().bounding_box(local).ok().flatten()));
+    let placed = placements(doc, doc.body_component(body), None, "the body");
+    match (centre, placed) {
+        (Some(centre), Ok(placed)) => placed.iter().map(|t| t.apply_point(centre)).collect(),
+        _ => Vec::new(),
+    }
 }
 
 fn box_centre(found: Option<BoundingBox>) -> Option<Vec3> {
@@ -636,13 +730,7 @@ fn face_middle<K: Kernel>(kernel: &K, shape: &K::Shape, face: &FaceName) -> Opti
         .into_iter()
         .flatten()
     {
-        union = Some(match union {
-            None => found,
-            Some(u) => BoundingBox {
-                min: std::array::from_fn(|i| u.min[i].min(found.min[i])),
-                max: std::array::from_fn(|i| u.max[i].max(found.max[i])),
-            },
-        });
+        union = Some(joined(union, &found));
     }
     box_centre(union)
 }
@@ -710,15 +798,11 @@ fn sketch_item<K: Kernel>(
             (format!("dimension {k}"), dimension.kind.refs())
         }
     };
-    let place = sketch_place(doc, sketch, def, &refs).and_then(|local| {
-        doc.component_transform(Some(entry.component), None, &entry.name)
-            .ok()
-            .map(|t| t.apply_point(local))
-    });
-    Ok(Found {
-        label: format!("{} › {words}", entry.name),
-        place,
-    })
+    let places = sketch_place(doc, sketch, def, &refs)
+        .zip(placements(doc, Some(entry.component), None, &entry.name).ok())
+        .map(|(local, placed)| placed.iter().map(|t| t.apply_point(local)).collect())
+        .unwrap_or_default();
+    Ok(Found::at(format!("{} › {words}", entry.name), places))
 }
 
 /// The middle of the points these sketch entities use as the sketch last

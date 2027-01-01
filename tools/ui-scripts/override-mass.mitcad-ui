@@ -1,22 +1,26 @@
 # SPDX-License-Identifier: MIT
 # The Override Mass Properties dialog (mitcad#6172), the input script of
 # tools/ui-override-mass-test.sh, on tools/ui-scripts/override-mass.json (a
-# 20 mm steel cube, 0.063 kg):
+# 20 mm steel cube, 0.063 kg, and Motor, a component with masses of its own):
 #   1. The dialog opens with the calculated mass, OK enabled.
 #   2. The mass: empty disables OK without an error; a text and a negative
 #      number say what is wrong under the field, mark it and disable OK,
-#      and Enter then sends nothing; 0.25 is right.
+#      and Enter then sends nothing; another unit leaves all three as they
+#      are. A right mass is converted with its unit (mitcad#8184): .2 kg is
+#      200 g and 0.2 kg again, 250 typed in g is 0.25 kg.
 #   3. The center: on and empty disables OK without an error; a coordinate
 #      that is no number says so; off, it does not count.
 #   4. The moments: 1, 1 and 3, which no object has, say so under them and
 #      disable OK; 1, 1 and 1.5 are right.
-#   5. OK: the window shows the mass and the moments as (manual) beside the
-#      calculated mass.
+#   5. OK with 200 g: the window shows 0.2 kg and the moments as (manual)
+#      beside the calculated mass, and the dialog opens again with 0.2 kg.
 #   6. Restore Automatic: the calculated mass is back.
+#   7. A component picked through its occurrence, 2 kg and only here 0.5 kg:
+#      after a choice of g, the other target's mass comes in kg, once.
 wait-idle
 window-resize 1280 860
 focus-main
-expect-model-bodies 1 8000
+expect-model-bodies 2 9000
 mark
 click-logged '^Browser Root/Bodies/Body1 at '
 expect-selection 1 0
@@ -40,9 +44,16 @@ key Delete
 wait-log '^Override Mass Properties problem: none; OK disabled$' 30
 expect-widget-property overrideMassOk enabled false
 expect-widget-property overrideMassValueProblem visible false
+invoke-widget overrideMassUnit setCurrentText 'g'
+expect-widget-property overrideMassUnit currentText 'g'
+expect-widget-property overrideMassValue text ''
+expect-widget-property overrideMassOk enabled false
 mark
 type 'x'
 wait-log '^Override Mass Properties problem: Enter the mass as a number[.] [(]marked Mass[)]; OK disabled$' 30
+invoke-widget overrideMassUnit setCurrentText 'kg'
+expect-widget-property overrideMassValue text 'x'
+expect-widget-property overrideMassOk enabled false
 mark
 key Ctrl+a
 type '-1'
@@ -50,6 +61,11 @@ wait-log '^Override Mass Properties problem: The mass must be a number greater t
 expect-widget-property overrideMassOk enabled false
 expect-widget-property overrideMassValueProblem text 'The mass must be a number greater than zero.'
 expect-widget-whole overrideMassValueProblem
+invoke-widget overrideMassUnit setCurrentText 'g'
+expect-widget-property overrideMassValue text '-1'
+expect-widget-property overrideMassOk enabled false
+invoke-widget overrideMassUnit setCurrentText 'kg'
+expect-widget-property overrideMassValue text '-1'
 mark
 key Return
 sleep 300
@@ -57,10 +73,37 @@ expect-no-log '^Override Mass Properties: '
 expect-widget-property overrideMassDialog visible true
 mark
 key Ctrl+a
-type '0.25'
+type '.2'
 wait-log '^Override Mass Properties problem: none; OK enabled$' 30
 expect-widget-property overrideMassOk enabled true
 expect-widget-property overrideMassValueProblem visible false
+invoke-widget overrideMassUnit setCurrentText 'g'
+expect-widget-property overrideMassValue text '200'
+expect-widget-property overrideMassOk enabled true
+invoke-widget overrideMassUnit setCurrentText 'kg'
+expect-widget-property overrideMassValue text '0.2'
+invoke-widget overrideMassUnit setCurrentText 'g'
+expect-widget-property overrideMassValue text '200'
+# Edited in grams, then kg.
+mark
+key Ctrl+a
+key Delete
+wait-log '^Override Mass Properties problem: none; OK disabled$' 30
+mark
+type '250'
+wait-log '^Override Mass Properties problem: none; OK enabled$' 30
+expect-widget-property overrideMassValue text '250'
+invoke-widget overrideMassUnit setCurrentText 'kg'
+expect-widget-property overrideMassValue text '0.25'
+mark
+key Ctrl+a
+key Delete
+wait-log '^Override Mass Properties problem: none; OK disabled$' 30
+mark
+type '.2'
+wait-log '^Override Mass Properties problem: none; OK enabled$' 30
+invoke-widget overrideMassUnit setCurrentText 'g'
+expect-widget-property overrideMassValue text '200'
 
 # 3. The center of mass.
 mark
@@ -99,11 +142,21 @@ type '1.5'
 wait-log '^Override Mass Properties problem: none; OK enabled$' 30
 expect-widget-property overrideMassInertiaProblem visible false
 
-# 5. Taken: the window measures again and shows the entered values.
+# 5. Taken in grams: the window measures again and shows the entered values,
+#    and the dialog starts from them.
 mark
 button '.*' overrideMassOk
-wait-log '^Override Mass Properties: .*"mass":0[.]25' 30
-wait-log '^Properties body: Body1: .*Mass 0[.]250 kg [(]manual[)], Calculated mass 0[.]063 kg, .*Principal Moments [^(]* kg mm2 [(]manual[)]' 30
+wait-log '^Override Mass Properties: .*"mass":200,"unit":"g"' 30
+wait-log '^Properties body: Body1: .*Mass 0[.]200 kg [(]manual[)], Calculated mass 0[.]063 kg, .*Principal Moments [^(]* kg mm2 [(]manual[)]' 30
+focus-dialog '^Properties$'
+mark
+button '.*' propertiesOverrideMass
+wait-log '^Override Mass Properties problem: none; OK enabled$' 30
+focus-dialog '^Override Mass Properties$'
+expect-widget-property overrideMassUnit currentText 'kg'
+expect-widget-property overrideMassValue text '0.2'
+key Escape
+expect-dialog-gone '^Override Mass Properties$'
 focus-dialog '^Properties$'
 
 # 6. Restore Automatic.
@@ -117,5 +170,36 @@ focus-dialog '^Properties$'
 expect-widget-property propertiesRestoreMass enabled false
 key Escape
 expect-dialog-gone '^Properties$'
+focus-main
+
+# 7. Applies to after a choice of g: the other target's own mass in kg.
+mark
+click-logged '^Browser Root/Motor:1 at '
+expect-selection 1 0
+mark
+command inspect.properties
+wait-log '^Properties summary: .*Mass 0[.]500 kg' 30
+focus-dialog '^Properties: Motor'
+mark
+button '.*' propertiesOverrideMass
+wait-log '^Override Mass Properties problem: none; OK enabled$' 30
+focus-dialog '^Override Mass Properties$'
+expect-widget-property overrideMassOnly checked true
+expect-widget-property overrideMassValue text '0.5'
+invoke-widget overrideMassUnit setCurrentText 'g'
+expect-widget-property overrideMassValue text '500'
+button '.*' overrideMassEvery
+expect-widget-property overrideMassUnit currentText 'kg'
+expect-widget-property overrideMassValue text '2'
+invoke-widget overrideMassUnit setCurrentText 'g'
+expect-widget-property overrideMassValue text '2000'
+button '.*' overrideMassOnly
+expect-widget-property overrideMassUnit currentText 'kg'
+expect-widget-property overrideMassValue text '0.5'
+key Escape
+expect-dialog-gone '^Override Mass Properties$'
+focus-dialog '^Properties: Motor'
+key Escape
+expect-dialog-gone '^Properties: Motor'
 focus-main
 expect-never 'Recompute failed'

@@ -13,7 +13,8 @@
 //! A chamfer mill or an engraving cutter is a cone ([`Flank`]): the flat
 //! disc of its tip, the flank rising from the disc's rim to the radius, the
 //! cylinder above. Grown by a stock to leave, its tip's rim is rounded by
-//! it, the flank tangent to the rounding.
+//! it, the flank tangent to the rounding. A tapered mill with a ball tip is
+//! the same shape with no disc: its ball, the flank tangent to it.
 //!
 //! **The drop-cutter** is exact for the triangles: the cutter comes down
 //! its axis and stops at the highest of its contacts with each triangle's
@@ -127,6 +128,10 @@ impl SurfaceCutter {
     pub(crate) fn wider(&self, by: f64) -> SurfaceCutter {
         SurfaceCutter {
             radius: self.radius + by,
+            flank: self.flank.map(|f| Flank {
+                tip: f.tip + by,
+                ..f
+            }),
             shank: self.shank.map(|[radius, over]| [radius + by, over]),
             ..*self
         }
@@ -137,7 +142,17 @@ impl SurfaceCutter {
         self.shank.map_or(self.radius, |s| s[0].max(self.radius))
     }
 
-    /// The cutter of a flat, ball or bull nose end mill.
+    /// The radius its paths are sampled for: that of its round tip where a
+    /// cone stands on one, else its own.
+    pub(crate) fn end_radius(&self) -> f64 {
+        match &self.flank {
+            Some(f) if self.corner > 1e-12 => f.tip + self.corner,
+            _ => self.radius,
+        }
+    }
+
+    /// The cutter of a flat, ball or bull nose end mill, or of a tapered
+    /// mill with a ball tip.
     pub fn of_tool(tool: &Tool) -> Result<SurfaceCutter, CamError> {
         tool.validate().map_err(CamError::new)?;
         match tool.shape {
@@ -146,6 +161,18 @@ impl SurfaceCutter {
             ToolShape::BullNose { corner_radius } => {
                 Ok(SurfaceCutter::bull(tool.radius(), corner_radius))
             }
+            ToolShape::TaperedBall {
+                tip_diameter,
+                taper_angle,
+            } => Ok(SurfaceCutter {
+                radius: tool.radius(),
+                corner: tip_diameter / 2.0,
+                flank: Some(Flank {
+                    tip: 0.0,
+                    slope: (90.0 - taper_angle).to_radians(),
+                }),
+                shank: None,
+            }),
             ToolShape::Drill { .. }
             | ToolShape::VBit { .. }
             | ToolShape::Router { .. }
@@ -1667,6 +1694,63 @@ pub(crate) mod tests {
             }
         }
         assert!(touched > 100, "{touched}");
+    }
+
+    /// A tapered mill (2 mm ball tip, 5 degrees a side) 1.5 mm from a wall
+    /// 15 mm high: its ball clears the wall, its side rests on the wall's top
+    /// edge (mitcad#8012). With stock to leave ball and side keep as far off.
+    #[test]
+    fn the_side_of_a_tapered_mill_rests_on_a_walls_top_edge() {
+        let mut tool = Tool::flat_end_mill(1, 6.0);
+        (tool.flute_length, tool.length) = (30.0, 40.0);
+        tool.shape = ToolShape::TaperedBall {
+            tip_diameter: 2.0,
+            taper_angle: 5.0,
+        };
+        let c = SurfaceCutter::of_tool(&tool).unwrap();
+        c.validate().unwrap();
+        let (sin, cos) = 5f64.to_radians().sin_cos();
+        assert_eq!(c.flat_radius(), 0.0);
+        assert!((c.height_at(cos).unwrap() - (1.0 - sin)).abs() < 1e-12);
+        let side = 1.0 - sin + (1.5 - cos) * cos / sin;
+        assert!((side - 6.671).abs() < 1e-3, "{side}");
+        // The top of the wall at 0, its foot and the floor at -15.
+        let quad = |a: P3, b: P3, c: P3, d: P3| [[a, b, c], [a, c, d]];
+        let triangles: Vec<[P3; 3]> = [
+            quad(
+                [-20.0, -20.0, 0.0],
+                [0.0, -20.0, 0.0],
+                [0.0, 20.0, 0.0],
+                [-20.0, 20.0, 0.0],
+            ),
+            quad(
+                [0.0, -20.0, -15.0],
+                [0.0, 20.0, -15.0],
+                [0.0, 20.0, 0.0],
+                [0.0, -20.0, 0.0],
+            ),
+            quad(
+                [0.0, -20.0, -15.0],
+                [20.0, -20.0, -15.0],
+                [20.0, 20.0, -15.0],
+                [0.0, 20.0, -15.0],
+            ),
+        ]
+        .concat();
+        let surface = Surface::new(&mesh_of(&triangles)).unwrap();
+        let rest = |c: &SurfaceCutter, x: f64| surface.drop_cutter(c, [x, 0.3]).unwrap().z;
+        assert!((rest(&SurfaceCutter::ball(1.0), 1.5) + 15.0).abs() < 1e-9);
+        assert!((rest(&c, 1.5) + side).abs() < 1e-9, "{}", rest(&c, 1.5));
+        // Off the edge by 0.3 square to the side: as much farther out as that
+        // is along the level.
+        let left = rest(&c.grown(0.3), 1.5 + 0.3 / cos) + 0.3;
+        assert!((left + side).abs() < 1e-9, "{left}");
+        // The simulation cuts with the same outline.
+        let cut = crate::stock::Cutter::of(&tool);
+        for d in [0.0, 0.4, 0.9, 1.0, 1.5, 2.2, 3.0] {
+            let h = c.height_at(d).unwrap();
+            assert!((cut.height(d) - h).abs() < 1e-9, "{d}: {}", cut.height(d));
+        }
     }
 
     /// The short test says what the drop-cutter does, for flat, bull and

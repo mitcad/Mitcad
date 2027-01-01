@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-closed-spring-8169-test.sh (mitcad#8169): Coil1 (F1.b0), 46.5 turns of 4.5 mm wire at a pitch of 4.5 mm, and Drawing1 (D1) with an empty A3 sheet. All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "coil", "plane": "xy", "center": [0, 0], "diameter": 25.5,
+    "helix": {"type": "revolutions_and_pitch", "revolutions": 46.5, "pitch": 4.5},
+    "section": "circular", "section_size": 4.5, "operation": "new_body"}},
+  {"expect": {"feature": "F1", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3"}
+]

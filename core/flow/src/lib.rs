@@ -14,6 +14,8 @@
 // The lattice's code indexes several arrays with one direction.
 #![allow(clippy::needless_range_loop)]
 
+pub mod along;
+pub mod around;
 pub mod backend;
 pub mod collide;
 pub mod control;

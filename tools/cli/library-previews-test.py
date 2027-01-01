@@ -1,25 +1,29 @@
 # SPDX-License-Identifier: MIT
-"""The library generators' render step (mitcad#526): two fasteners'
+"""The library generators' render step (mitcad#526): three fasteners'
 previews rendered in the studio of tools/libraries/library_previews.py,
-a socket head cap screw (ISO 4762, black oxide, make-fastener-library.py)
-and a countersunk wood screw (zinc plated steel, make-profile-library.py
-on the shipped timber-fasteners.json): each a PNG of 256 x 256 pixels
+a socket head cap screw (ISO 4762, black oxide, make-fastener-library.py),
+an inch hex nut (zinc plated, the same generator) and a countersunk wood
+screw (zinc plated steel, make-profile-library.py on the shipped
+timber-fasteners.json): each a PNG of 256 x 256 pixels
 within the library's 512 KB, not blank, its part's colours in the range
 of its finish and reading as metal (the zinc plated screw a light
 silvery grey with near-white highlights, the black oxide one a dark grey
 whose darkest parts are not black, with visible highlights, the one
-clearly darker than the other; neither flat); the ISO screw's design
+clearly darker than the other; neither flat); the zinc plated two stand out
+from the nearly white background (mitcad#8140); the ISO screw's design
 lists its cosmetic thread (`threads`), and its preview, which models the
 thread, differs from a render of the plain shank; `library check` passes; a
 second run keeps the pictures (nothing changed); and without a render
-worker the generator draws the preview and says so. Skipped (after the
-drawn case) where no render worker is given or found.
+worker the generator draws the preview and says so, and a dark component
+with nearly white highlights keeps the strong lights (made pictures).
+Skipped (after these two) where no render worker is given or found.
 
     python3 library-previews-test.py --cli <mitcad-cli> [--worker <mitcad-render>]
         --libraries <tools/libraries> --work <folder>
 """
 
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -66,6 +70,62 @@ def check_picture(previews, path, what):
     return data, shown
 
 
+def check_stands_out(previews, data, what):
+    """A light component's contrast against the background (mitcad#8140)."""
+    median, faint = previews.standing(data)
+    print(f"{what}: median contrast {median:.2f}:1 against the background, {faint:.1%} of its pixels under 1.3:1")
+    if median < 2.0 or faint > 0.2:
+        fail(f"{what} does not stand out from the background: median contrast {median:.2f}:1 (at least 2:1), "
+             f"{faint:.1%} of its pixels under 1.3:1 (at most 20 %)")
+
+
+def check_lights(previews, work):
+    """Which lights a component gets (mitcad#8140), by made pictures in the
+    place of the renders: a dark one with 25 % of nearly white pixels (the
+    softboxes that a glossy metal mirrors) keeps the strong lights' picture,
+    and a light one is rendered again in the soft lights."""
+    folder = os.path.join(work, "lights")
+    os.makedirs(folder)
+    design = os.path.join(folder, "part.mitcad")
+    with open(design, "wb") as f:
+        f.write(b"a design")
+    report = {"bodies": [{"uid": "F1.b0", "volume": 1000.0, "center": [5, 5, 5],
+                          "bbox": {"min": [0, 0, 0], "max": [10, 10, 10]}}]}
+    size = 100
+    grey, strengths = [0, 0], []
+
+    def made(command, timeout=600):
+        """mitcad-cli's info, run and render without it."""
+        if command[1] == "run":
+            with open(command[2], encoding="utf-8") as f:
+                strengths.extend(c["environment"]["strength"] for c in json.load(f)
+                                 if c["cmd"] == "set_render_settings")
+            shutil.copyfile(design, command[command.index("--save") + 1])
+        elif command[1] == "render":
+            level, white = grey
+            rows = [bytes([255 if y < white else level]) * (3 * size) for y in range(size)]
+            with open(command[command.index("-o") + 1], "wb") as f:
+                f.write(previews.write_png(size, size, rows))
+        return subprocess.CompletedProcess(command, 0, json.dumps(report), "")
+
+    strong = previews.STUDIO["environment"]["strength"]
+    soft = previews.STUDIO["light_component"]["strength"]
+    real, previews.run = previews.run, made
+    try:
+        for level, white, wanted, what in (
+                (90, 25, [strong], "a dark component with 25 % of nearly white pixels"),
+                (158, 15, [strong], "a component of 2.5:1 with 15 % of nearly white pixels"),
+                (158, 25, [strong, soft], "a component of 2.5:1 with 25 % of nearly white pixels"),
+                (224, 0, [strong, soft], "a light component")):
+            grey[:] = level, white
+            strengths.clear()
+            previews.render_preview("mitcad-cli", design, folder)
+            if strengths != wanted:
+                fail(f"{what} was rendered in lights of the strengths {strengths}, not {wanted}")
+    finally:
+        previews.run = real
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cli", required=True)
@@ -79,6 +139,7 @@ def main():
     work = os.path.abspath(args.work)
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
+    check_lights(previews, work)
     python = sys.executable
     fasteners = os.path.join(args.libraries, "make-fastener-library.py")
     profiles = os.path.join(args.libraries, "make-profile-library.py")
@@ -102,11 +163,17 @@ def main():
     # The socket head cap screw, black oxide.
     library = os.path.join(work, "fasteners")
     command = [python, fasteners, "--cli", args.cli, "--out", library, "--work", work,
-               "--render-worker", worker, "--strict"] + socket
+               "--render-worker", worker, "--strict", "--standards", "iso4762,inch-hex-nut",
+               "--sizes", "M5,1/4"]
     out = run(command, "the fastener generator")
     expect("preview iso4762: rendered (black_oxide)", out, "the fastener generator")
     picture = os.path.join(library, "previews", "iso4762.png")
     data, socket = check_picture(previews, picture, "ISO 4762 M5x16")
+    print(f"ISO 4762 M5x16: median contrast {previews.standing(data)[0]:.2f}:1 against the background")
+    # The inch hex nut, zinc plated: as reported, nearly white on nearly white.
+    expect("preview inch-hex-nut: rendered (zinc_plated)", out, "the fastener generator")
+    nut, _ = check_picture(previews, os.path.join(library, "previews", "inch-hex-nut.png"), "hex nut 1/4")
+    check_stands_out(previews, nut, "the zinc plated nut")
     if not (previews.png_text(data) or "").startswith("studio"):
         fail("the rendered preview carries no key of its studio")
     out = run([args.cli, "library", "check", library], "the fastener library's check")
@@ -147,7 +214,8 @@ def main():
                "--only", "wood-screw", "--work", work, "--render-worker", worker, "--strict"],
               "the profile generator")
     expect("preview wood-screw: rendered (", out, "the profile generator")
-    _, zinc = check_picture(previews, os.path.join(wood, "previews", "wood-screw.png"), "wood screw 5x50")
+    screw, zinc = check_picture(previews, os.path.join(wood, "previews", "wood-screw.png"), "wood screw 5x50")
+    check_stands_out(previews, screw, "the zinc plated screw")
 
     # The finishes: both nearly neutral greys (no channel far from the
     # others) that read as metal: highlights well above their darkest

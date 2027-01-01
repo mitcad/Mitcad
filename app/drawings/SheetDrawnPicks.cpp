@@ -43,7 +43,8 @@ bool takesDrawnPicks(const QString& toolId, const QString& dimensionType) {
 
 bool placeSnapsToDrawn(const QString& toolId, bool placing) {
   if (toolId == QStringLiteral("drawing.text") || toolId == QStringLiteral("drawing.custom_table") ||
-      toolId == QStringLiteral("drawing.inspection_table")) {
+      toolId == QStringLiteral("drawing.inspection_table") || toolId == QStringLiteral("drawing.notebook_page") ||
+      toolId == QStringLiteral("drawing.parameter_table")) {
     return true;
   }
   return placing && (toolId == QStringLiteral("drawing.hole_table") || toolId == QStringLiteral("drawing.parts_list") ||

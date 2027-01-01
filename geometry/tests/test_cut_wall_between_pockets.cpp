@@ -11,7 +11,9 @@
 // that space (geometry/src/boolean.cpp, bounds_no_material) and is made
 // again with the smallest fuzzy value that leaves none, as a cut that lost
 // a section is: the plain cut and the importer's cut within a tolerance
-// both give the one pocket the two make together.
+// both give the one pocket the two make together. So is a cut whose side lies
+// evenly 1e-6 mm from the pocket's wall (W-168): the kernel tells the two faces
+// apart, and the skin between them was kept as a wall.
 
 #include <cmath>
 #include <cstdio>
@@ -40,6 +42,7 @@ namespace g = mitcad::geometry;
 
 constexpr double kWall = 1.5;           // the wall between the pockets
 constexpr double kTurn = 1.3e-6;        // how far the cut's side is turned
+constexpr double kAside = 1.0e-6;       // how far the cut's side lies from the wall, evenly
 constexpr double kVolume = 8460.0;      // the block less the one pocket 29.5 x 10 x 12
 constexpr double kArea = 4348.0;        // that pocketed block's area
 constexpr int kFaces = 11;              // its faces: the block's 6, the pocket's 5
@@ -57,12 +60,13 @@ TopoDS_Shape pocketed() {
   return merge.Shape();
 }
 
-// The wall's footprint from y -5 to 5, its side x = +half turned by `turn`
-// (towards -x for a positive one, into the wall) at y = 5, extruded from
-// the pockets' floor (z 3) to the top.
-TopoDS_Shape wall_tool(double turn) {
+// The wall's footprint from y -5 to 5, its side x = +half moved by `aside`
+// and turned by `turn` at y = 5 (both towards -x for a positive one, into the
+// wall), extruded from the pockets' floor (z 3) to the top.
+TopoDS_Shape wall_tool(double turn, double aside) {
   const double half = kWall / 2.0;
-  BRepBuilderAPI_MakePolygon outline(gp_Pnt(-half, -5.0, 3.0), gp_Pnt(half, -5.0, 3.0), gp_Pnt(half - turn, 5.0, 3.0),
+  const double side = half - aside;
+  BRepBuilderAPI_MakePolygon outline(gp_Pnt(-half, -5.0, 3.0), gp_Pnt(side, -5.0, 3.0), gp_Pnt(side - turn, 5.0, 3.0),
                                      gp_Pnt(-half, 5.0, 3.0), true);
   const TopoDS_Face face = BRepBuilderAPI_MakeFace(outline.Wire(), true).Face();
   return BRepPrimAPI_MakePrism(face, gp_Vec(0.0, 0.0, 12.0)).Shape();
@@ -76,11 +80,11 @@ int face_count(const TopoDS_Shape& shape) {
   return count;
 }
 
-// The cut of the wall with the tool turned by `turn`, within `within`
-// (0: the plain cut): one valid piece, the one pocket.
-void cut_once(double turn, double within) {
+// The cut of the wall with the tool turned by `turn` and moved by `aside`,
+// within `within` (0: the plain cut): one valid piece, the one pocket.
+void cut_once(double turn, double aside, double within) {
   const g::Shape target(pocketed());
-  const g::Shape tool(wall_tool(turn));
+  const g::Shape tool(wall_tool(turn, aside));
   const g::BooleanResult cut = g::boolean(g::BooleanOp::Cut, {&target}, tool, within);
   CHECK(cut.touched == std::vector<bool>{true});
   CHECK(cut.pieces.size() == 1);
@@ -94,20 +98,22 @@ void cut_once(double turn, double within) {
   GProp_GProps area;
   BRepGProp::SurfaceProperties(result, area);
   const int faces = face_count(result);
-  std::printf("turn %g within %g: volume %.6f area %.6f faces %d\n", turn, within, volume.Mass(), area.Mass(), faces);
+  std::printf("turn %g aside %g within %g: volume %.6f area %.6f faces %d\n", turn, aside, within, volume.Mass(),
+              area.Mass(), faces);
   CHECK(std::abs(volume.Mass() - kVolume) < 1e-3);
   // (A wall of no thickness kept adds 2 x 120 mm2.)
   CHECK(std::abs(area.Mass() - kArea) < 1e-2);
   CHECK(faces == kFaces);
 }
 
-// The tool's sides exactly on the walls (as before), and turned into the
-// wall by a micrometre: the plain cut and the importer's cut within
-// 0.01 mm.
+// The tool's sides exactly on the walls (as before), one turned into the
+// wall by 1.3e-6 mm, and one 1e-6 mm inside it all along: the plain cut and
+// the importer's cut within 0.01 mm.
 void test_cut_of_the_wall() {
   for (const double within : {0.0, 0.01}) {
-    cut_once(0.0, within);
-    cut_once(kTurn, within);
+    cut_once(0.0, 0.0, within);
+    cut_once(kTurn, 0.0, within);
+    cut_once(0.0, kAside, within);
   }
 }
 

@@ -3,17 +3,19 @@
 //! pressed by a hard plate, by Hertz's line contact at a small squeeze; one
 //! drawn into its plate; the whole section held by nothing but two plates,
 //! free to roll, at 25 %; a rubber block dragged over a plate with friction;
-//! and a rubber bend whose arms close on each other.
+//! a rubber bend whose arms close on each other; and a plastic one before they
+//! do.
 
 use std::collections::BTreeSet;
 
-use crate::common::{load, problem, steel, support};
+use crate::common::{direct, load, problem, steel, support};
 use crate::rubber::{LAWS, pulled, reaction, rubber, solve, solve_with_rounds, steps};
 use crate::support::{MidNodes, block, mapped, mapped_from};
 
 use mitcad_fea::{
-    BodySetup, BoundaryFace, Contact, ContactKind, ContactRound, ContactSummary, LoadKind, Mesh,
-    NonlinearSolution, StaticProblem, SupportKind, Tet10,
+    BodyLaws, BodySetup, BoundaryFace, Contact, ContactKind, ContactRound, ContactSummary, Control,
+    Hardening, LoadKind, Mesh, NonlinearSolution, StaticProblem, SupportKind, Tet10,
+    solve_nonlinear_laws,
 };
 
 /// What the second body's face tags start from.
@@ -463,5 +465,57 @@ fn a_bend_closes_on_itself() {
         past.join("\n"),
         how_it_leans(&setup, &solution, &rounds),
         where_the_walls_are(&setup, &solution)
+    );
+}
+
+/// A plastic body that can touch itself is solved as one that cannot, to the
+/// same iterations, until it does: with the contacts' own the reported lattice
+/// halved its load steps before any strut met another (mitcad#8099). Pressed
+/// further, its arms carry each other.
+#[test]
+fn a_body_is_solved_as_without_its_contact_until_it_touches_itself() {
+    let solved = |pressure: f64, touches: bool, hardening: Option<Hardening>| {
+        let mut setup = bend();
+        let material = &mut setup.materials[0];
+        material.youngs_modulus = Some(3.0);
+        material.poisson_ratio = Some(0.3);
+        setup.loads[0].kind = LoadKind::Pressure {
+            faces: vec![3],
+            pressure,
+        };
+        if !touches {
+            setup.contacts.clear();
+        }
+        let laws = BodyLaws {
+            hardening: &[hardening],
+            ..BodyLaws::default()
+        };
+        let solution = solve_nonlinear_laws(&setup, &laws, &steps(4), &direct(), &Control::none())
+            .expect("the bend solves");
+        let stopped = &solution.summary.stopped;
+        assert!(stopped.is_none(), "{stopped:?}");
+        solution
+    };
+    let yields = Some(Hardening::Bilinear {
+        yield_strength: 0.004,
+        tangent_modulus: 2.0,
+    });
+    let apart = solved(1e-4, true, yields.clone());
+    let alone = solved(1e-4, false, yields);
+    let flowed = apart.plastic_strain.iter().flatten().flatten();
+    assert!(flowed.copied().fold(0.0, f64::max) > 0.0, "nothing yields");
+    assert_eq!(seal(&apart).normal_force, 0.0);
+    let tried = |solution: &NonlinearSolution| -> Vec<Vec<f64>> {
+        let increments = &solution.summary.increments;
+        increments.iter().map(|i| i.residuals.clone()).collect()
+    };
+    assert_eq!(tried(&apart), tried(&alone));
+    for (a, b) in apart.steps.cases.iter().zip(&alone.steps.cases) {
+        assert_eq!(a.displacement, b.displacement);
+    }
+    let closed = seal(&solved(0.01, true, None));
+    assert!(
+        closed.normal_force > 0.0 && closed.touching_area > 0.0,
+        "{closed:?}"
     );
 }

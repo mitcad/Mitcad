@@ -805,6 +805,213 @@ fn a_thread_suppressed_through_its_extrusion_finds_its_face_by_its_name() {
     assert_eq!(timeline_item(&doc, "Thread5")["type"], "placeholder");
 }
 
+/// Two extrusions suppressed in the file whose profiles are two different
+/// faces that no state of the file holds (W-167: a reported design's lid).
+/// Where the names lead to the side faces an earlier extrusion swept, or to
+/// a face where it starts or ends (W-301; to two sides and symmetric W-716),
+/// each comes in on its own face, read. Where they lead to none, as the ends
+/// do where no design has shown which is which, both stay out and say why;
+/// they came in on the same region of the last sketch before them, which
+/// neither names.
+#[test]
+fn suppressed_extrusions_of_faces_take_the_faces_their_names_give_or_stay_out() {
+    use mitcad_model::datum::SurfaceGeometry;
+    use mitcad_model::kernel::Curve3;
+
+    // The side faces of the 40 x 20 x 10 mm block swept from c0 (y = 0) and
+    // c1 (x = 40) and the faces where it ends (z = 10) and starts (z = 0), as
+    // the replay names them. The file's extent codes are the block's: one
+    // side, two sides or symmetric.
+    let base = |extent: u32, sides: [u32; 2]| {
+        let mut block = extrude(1, 0, "NewBodyFeatureOperation", "d2");
+        block["_f3d"]["ops"] = json!([301, 302]);
+        block["_f3d"]["extrude"] = json!({"operation_code": 4, "direction": 1.0, "extent_a": extent,
+                                          "extent_b": 2, "sides": sides, "start": 0});
+        if extent == 2 {
+            block["detail"]["extentType"] = json!("TwoSidesFeatureExtentType");
+            block["detail"]["extentTwo"] = block["detail"]["extentOne"].clone();
+        }
+        block["detail"]["_f3d_side_faces"] = json!([
+            {"tag": "3", "id": "c0", "sketch_timeline_index": 0},
+            {"tag": "4", "id": "c1", "sketch_timeline_index": 0}]);
+        vec![rectangle_sketch(0), block]
+    };
+    let kernel = || {
+        let kernel = MockKernel::default();
+        kernel.measures_selections.set(true);
+        kernel.box_faces.set(true);
+        kernel.extruded_boxes.set(true);
+        kernel
+    };
+    let faces: Vec<String> = {
+        let mut doc = Document::new(kernel());
+        import_design(
+            &mut doc,
+            &timeline_dump(base(1, [1, 0])),
+            &mut NoGeometry,
+            &Options::default(),
+        );
+        let planes = doc.kernel().side_planes.borrow().clone();
+        [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0]]
+            .iter()
+            .map(|normal| {
+                let mut names = planes
+                    .iter()
+                    .filter(|(_, p)| (0..3).all(|i| (p.normal[i] - normal[i]).abs() < 1e-9))
+                    .map(|(name, _)| name.clone());
+                names.next().expect("a side of the block")
+            })
+            .chain(["end", "start"].iter().flat_map(|role| {
+                let faces = &doc.bodies()[0].shape.faces;
+                faces
+                    .iter()
+                    .filter(move |face| face.role == *role)
+                    .map(ToString::to_string)
+            }))
+            .collect()
+    };
+    assert_eq!(faces.len(), 4, "{faces:?}");
+    let normals = [
+        [0.0, -1.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [0.0, 0.0, -1.0],
+    ];
+    let run = |tags: [&str; 2], extent: u32, sides: [u32; 2]| {
+        // Where the mock has the block's ends: `end` on top and `start` at
+        // the bottom, whatever the extent. (The program's kernel has them the
+        // other way round to two sides; the names are what is looked at.)
+        let [low, high] = {
+            let mut doc = Document::new(kernel());
+            import_design(
+                &mut doc,
+                &timeline_dump(base(extent, sides)),
+                &mut NoGeometry,
+                &Options::default(),
+            );
+            let bounds = doc.bodies()[0].shape.bounds.expect("the block's bounds");
+            [bounds.min[2], bounds.max[2]]
+        };
+        let kernel = kernel();
+        let corners = [
+            [
+                [0.0, 0.0, 0.0],
+                [40.0, 0.0, 0.0],
+                [40.0, 0.0, 10.0],
+                [0.0, 0.0, 10.0],
+            ],
+            [
+                [40.0, 0.0, 0.0],
+                [40.0, 20.0, 0.0],
+                [40.0, 20.0, 10.0],
+                [40.0, 0.0, 10.0],
+            ],
+            [
+                [0.0, 0.0, high],
+                [40.0, 0.0, high],
+                [40.0, 20.0, high],
+                [0.0, 20.0, high],
+            ],
+            [
+                [0.0, 0.0, low],
+                [0.0, 20.0, low],
+                [40.0, 20.0, low],
+                [40.0, 0.0, low],
+            ],
+        ];
+        // The faces' planes, for the sketch the import makes on each: the
+        // mock knows no surface of an extrusion's sides.
+        for ((name, at), normal) in faces.iter().zip(corners).zip(normals) {
+            let origin = at[0];
+            kernel
+                .surfaces
+                .borrow_mut()
+                .insert(name.clone(), SurfaceGeometry::Plane { origin, normal });
+        }
+        for ((name, at), area) in faces.iter().zip(corners).zip([400.0, 200.0, 800.0, 800.0]) {
+            let outline = (0..4)
+                .map(|i| Curve3::Line {
+                    start: at[i],
+                    end: at[(i + 1) % 4],
+                })
+                .collect();
+            kernel
+                .face_outlines
+                .borrow_mut()
+                .insert(name.clone(), outline);
+            kernel.face_areas.borrow_mut().insert(name.clone(), area);
+        }
+        let mut items = base(extent, sides);
+        for (index, tag) in [(2, tags[0]), (3, tags[1])] {
+            let mut item = suppressed_extrude(index, 0, "JoinFeatureOperation", 5.0, "000100");
+            item["detail"]["profile"] = json!([{"kind": "face", "objectType": "BRepFace",
+                "_f3d": {"recipe": "bounded_face",
+                         "entities": [[{"tag": tag, "kind": 0, "ops": [301]}]],
+                         "found": "the face is not in the history state"}}]);
+            item["_f3d"]["extrude"] = json!({"operation_code": 1, "extent_a": 1,
+                                             "extent_b": 2, "sides": [1, 0]});
+            items.push(item);
+        }
+        let mut doc = Document::new(kernel);
+        let report = import_design(
+            &mut doc,
+            &timeline_dump(items),
+            &mut NoGeometry,
+            &Options::default(),
+        );
+        (doc, report)
+    };
+
+    // To one side 1 is the block's `start` and 2 its `end`; to two sides and
+    // symmetric it is the other way round.
+    for (tags, at, extent, sides) in [
+        (["3", "4"], [0, 1], 1, [1, 0]),
+        (["2", "3"], [2, 0], 1, [1, 0]),
+        (["1", "2"], [3, 2], 1, [1, 0]),
+        (["1", "2"], [2, 3], 2, [1, 1]),
+        (["1", "2"], [2, 3], 3, [1, 1]),
+    ] {
+        let (doc, report) = run(tags, extent, sides);
+        let text = report.text();
+        for (item, face) in report.items[2..].iter().zip(at.map(|i| &faces[i])) {
+            assert_eq!(item.outcome, Outcome::Parametric, "{text}");
+            assert_eq!(item.input_provenance, Some(InputProvenance::Read), "{text}");
+            let query = json!({"query": "feature", "uid": item.features[0]}).to_string();
+            let answer: Value = serde_json::from_str(&doc.query(&query).unwrap()).unwrap();
+            assert_eq!(
+                answer["def"]["profile_face"]["face"],
+                json!(face),
+                "{answer}"
+            );
+            let uid: FeatureUid = item.features[0].parse().unwrap();
+            assert!(doc.feature(uid).unwrap().suppressed, "{text}");
+        }
+    }
+
+    // Names the block's operation gave no face that is known, and the ends of
+    // a block up to the next face and of one through all on side two.
+    for (tags, extent, sides) in [
+        (["9", "24"], 1, [1, 0]),
+        (["1", "2"], 1, [3, 0]),
+        (["1", "2"], 2, [1, 4]),
+    ] {
+        let (doc, report) = run(tags, extent, sides);
+        let text = report.text();
+        assert_eq!(report.items[1].outcome, Outcome::Parametric, "{text}");
+        for item in &report.items[2..] {
+            assert_eq!(item.outcome, Outcome::Skipped, "{text}");
+            assert!(
+                item.note.as_deref().is_some_and(|n| n.contains(
+                    "a face its profile selects was not found: no state stored in the file holds it"
+                )),
+                "{text}"
+            );
+            assert_eq!(timeline_item(&doc, &item.name)["type"], "placeholder");
+        }
+        assert_eq!(report.suppressed.suppressed_as_placeholders, 2, "{text}");
+    }
+}
+
 /// A suppressed cut tried with a join suppressed before it built again,
 /// where a join that is not suppressed between them fails on the joined
 /// body (mitcad#4795: a reported design's suppressed join was retried

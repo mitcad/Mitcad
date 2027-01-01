@@ -289,7 +289,7 @@ impl<K: Kernel> LibrariesCrateOps<K> for Document<K> {
     }
 
     fn library_parts_json(&self) -> Value {
-        let a = self.assembly();
+        let a = self.live_assembly();
         let parts: Vec<Value> = a
             .components
             .iter()
@@ -395,6 +395,10 @@ impl<K: Kernel> LibrariesCrateOps<K> for Document<K> {
                     "supplier_parts_text":
                         mitcad_model::library::supplier_parts_text(&row.supplier_parts),
                 });
+                // One with other values than its row sets (mitcad#8163).
+                if let Some(modified) = &row.modified {
+                    value["modified"] = json!({"from": modified.from, "values": modified.values});
+                }
                 // A component with options (mitcad#801).
                 if let Some(options) = super::component_options::options_json(self, row.component) {
                     value["options"] = options;

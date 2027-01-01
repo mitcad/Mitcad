@@ -8,11 +8,15 @@
 # ASCII.
 #   1. Build > Weld: the figure under Type changes with it, in the light and
 #      the dark colours; the reference values are a fillet's and a groove's
-#      only, Root Gap g1 and g2 a groove's only (mitcad#6702). Cancelled.
+#      only, Root Gap g1 and g2 a groove's only (mitcad#6702). A groove's
+#      Contour Convex shows the cap with c and h, a fillet's Concave h
+#      (mitcad#8210). Cancelled.
 #   2. A fillet weld with z1 = 6, z2 = 4 and s = 1 on the tee: Alpha, Beta
 #      and the throat follow the fields. Its bead 3000 mm3, on each side a
 #      triangle 5 wide and 6 high along 100; the stem loses 600 of 80000.
-#      The bead's body is WeldBody6.
+#      The bead's body is WeldBody6. Edited, Bevel Height c opens empty; at 0
+#      nothing is cut out of the stem, and the saved 0 stays when the weld is
+#      edited again.
 #   3. The groove weld edited: it opens with half of its angle in each
 #      bevel field and half of its root gap in g1 and in g2; s = 8, Beta1 =
 #      30 and Beta2 = 15 degrees, g1 = 1 and g2 = 2 make the uneven V with a
@@ -31,7 +35,7 @@ wait-idle 30
 mark
 command build.weld
 wait-log '^Command Weld started' 30
-wait-log '^Panel Weld figure figure: fillet: z1, z2, s; reference a, Alpha, Beta$' 30
+wait-log '^Panel Weld figure figure: fillet: z1, z2, s, c, g, t; reference a, Alpha, Beta$' 30
 wait-log '^Panel Weld table reference: Alpha: 45[.]0.*; Beta: 90[.]0.*; Throat a: 3[.]5' 30
 wait-log '^Panel Weld input root_gap1 at [-0-9,]+ [(]hidden[)]$' 30
 wait-log '^Panel Weld input root_gap2 at [-0-9,]+ [(]hidden[)]$' 30
@@ -41,7 +45,7 @@ screenshot-widget note_figure '${MITCAD_TEST_WORK}/weld-figure-fillet-light.png'
 screenshot '${MITCAD_TEST_WORK}/weld-figure-panel-light.png'
 mark
 qt-choice input_type 'Groove'
-wait-log '^Panel Weld figure figure: groove: s, g1, g2, Beta1, Beta2; reference n1, n2, Groove Angle$' 30
+wait-log '^Panel Weld figure figure: groove: s, t, g1, g2, Beta1, Beta2; reference n1, n2, e, Groove Angle$' 30
 wait-log '^Panel Weld table reference: Groove Angle: 60[.]0.*; n1: 2[.]9.*; n2: 2[.]9' 30
 wait-log '^Panel Weld input root_gap1 at [-0-9,]+$' 30
 wait-log '^Panel Weld input root_gap2 at [-0-9,]+$' 30
@@ -52,6 +56,12 @@ color-scheme dark
 wait-idle 30
 expect-widget-theme note_figure dark
 screenshot-widget note_figure '${MITCAD_TEST_WORK}/weld-figure-groove-dark.png'
+mark
+qt-choice input_groove_contour 'Convex'
+wait-log '^Panel Weld figure figure: groove: s, t, g1, g2, c, h, Beta1, Beta2; reference n1, n2, e, Groove Angle$' 30
+wait-log '^Panel Weld table reference: Groove Angle: .*; Bead Width e: .*; Contour: Convex' 30
+wait-idle 30
+screenshot-widget note_figure '${MITCAD_TEST_WORK}/weld-figure-groove-convex.png'
 mark
 qt-choice input_type 'Spot'
 wait-log '^Panel Weld figure figure: spot: Diameter, Spot Pitch$' 30
@@ -74,6 +84,12 @@ wait-idle 30
 expect-widget-theme note_figure dark
 screenshot-widget note_figure '${MITCAD_TEST_WORK}/weld-figure-fillet-dark.png'
 screenshot '${MITCAD_TEST_WORK}/weld-figure-panel-dark.png'
+mark
+qt-choice input_contour 'Concave'
+wait-log '^Panel Weld figure figure: fillet: z1, z2, s, c, g, t, h; reference a, Alpha, Beta$' 30
+wait-log '^Panel Weld table reference: Alpha: .*; Contour: Concave' 30
+wait-idle 30
+screenshot-widget note_figure '${MITCAD_TEST_WORK}/weld-figure-fillet-concave.png'
 focus-main
 mark
 key Escape
@@ -111,6 +127,44 @@ capture bead 'New body WeldBody6 [(]F6[.]b0[)]: volume ([0-9.]+) mm3' 30
 expect-near ${bead} 3000 1e-6 0.01
 capture stem 'Body Body2 [(]F2[.]b0[)]: volume [0-9.]+ -> ([0-9.]+) mm3' 30
 expect-near ${stem} 79400 1e-6 0.01
+# Bevel Height c opens empty, as far as Leg z1. At 0 the stem is whole again and
+# the bead is the triangle alone, 2400 mm3.
+mark
+dblclick-logged '^Timeline Weld2 at '
+wait-log '^Editing F6 with Weld' 30
+wait-log '^Panel Weld table reference: Alpha: 56[.]3.*; Beta: 80[.]5' 30
+wait-idle 30
+expect-input-text bevel_height '^$'
+mark
+type-in '^Panel Weld input bevel_height at ' '0 mm'
+wait-log '^Panel Weld table reference: Alpha: 56[.]3.*; Beta: 90[.]0' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Edited F6' 60
+wait-idle 60
+capture flat 'Body WeldBody6 [(]F6[.]b0[)]: volume [0-9.]+ -> ([0-9.]+) mm3' 30
+expect-near ${flat} 2400 1e-6 0.01
+capture whole 'Body Body2 [(]F2[.]b0[)]: volume [0-9.]+ -> ([0-9.]+) mm3' 30
+expect-near ${whole} 80000 1e-6 0.01
+# The saved 0 stays when another size is edited (z2 = 5: 3000 mm3, and not the
+# 3600 of a bevel up to z1).
+mark
+dblclick-logged '^Timeline Weld2 at '
+wait-log '^Editing F6 with Weld' 30
+wait-idle 30
+expect-input-text bevel_height '^0 mm$'
+mark
+type-in '^Panel Weld input leg2 at ' '5 mm'
+wait-log '^Panel Weld table reference: Alpha: 50[.]2.*; Beta: 90[.]0' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Edited F6' 60
+wait-idle 60
+capture kept 'Body WeldBody6 [(]F6[.]b0[)]: volume [0-9.]+ -> ([0-9.]+) mm3' 30
+expect-near ${kept} 3000 1e-6 0.01
+expect-model-text '{"query":"welds"}' welds.name=Weld2.bevel_height '^0([.]0*)?$'
 
 # --- 3. The groove weld saved with its included angle and one root gap, by
 # its bevels and the gap on each side.

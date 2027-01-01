@@ -4,7 +4,8 @@
 mitcad#4909): rule C's conditions, the coverage greedy (a covering test is
 pinned, so two tests covering only each other never both move), numbered
 families as a whole, the weekly proposal from the file's moved and pinned
-tests, the mode file and the refusal of an undeclared numbered group.
+tests, the mode file, the refusal of an undeclared numbered group, and that
+each row of the repository's file fits a test of the build.
 
 The scratch folders go under TEST_CATEGORIES_WORK (the ctest's build
 folder), else the system's temporary folder.
@@ -14,6 +15,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import tempfile
 import unittest
@@ -263,12 +265,80 @@ class CommandTest(unittest.TestCase):
         self.assertEqual((status, out), (1, "cli.longer\t50 s\ncli.grown\t40 s\n"))
         self.assertEqual(self.main("long", "--evidence", self.ev, "--file", self.file, "--seconds", "60"), (0, ""))
 
+    def test_the_rows_against_a_build(self):
+        """A row whose test was renamed, split or removed is told; one whose
+        test this build leaves out (an option, a platform, a tool) is not."""
+        def write(path, text):
+            path = os.path.join(self.root, "source", *path.split("/"))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+
+        write("tools/ui-gear-test.sh", "")
+        write("tools/CMakeLists.txt",
+              "# cli.gone was here\n"
+              "add_test(NAME cli.plain COMMAND x)\n"
+              "mitcad_cargo_test(core.fea package PARTS bars bars::)\n"
+              "if(WIN32)\n  add_test(NAME app.windows COMMAND x)\n  mitcad_cargo_test(core.gpu package PARTS a a::)\nendif()\n")
+        write("tools/ring.cmake",
+              "set(parts store)\nif(VALGRIND)\n  list(APPEND parts memory)\nendif()\n"
+              "foreach(operation join cut)\n  list(APPEND parts flat-${operation})\nendforeach()\n"
+              "foreach(part IN LISTS parts)\n  add_test(NAME cli.ring.${part} COMMAND x)\nendforeach()\n")
+        write("tools/corpus.cmake", "foreach(id IN LISTS ids)\n  add_test(NAME rvt.designs.${id} COMMAND x)\nendforeach()\n")
+        write("tools/labels.cmake", "if(TEST cli.gone)\n  set_property(TEST cli.gone PROPERTY LABELS x)\nendif()\n")
+        names = os.path.join(self.root, "names.txt")
+        with open(names, "w", encoding="utf-8") as f:
+            f.write("cli.plain\ncore.fea.bars\ncore.fea.rest\ncli.ring.store\ncli.ring.flat-join\ncli.ring.flat-cut\n"
+                    "cli.numbered.1\ncli.numbered.2\n")
+
+        def check(*rows):
+            with open(self.file, "w", encoding="utf-8") as f:
+                f.write("".join(f"{row}\t{'family' if row == 'geometry.suite.*' else 'twice-daily'}\t2026-12-31\tx\n"
+                                for row in rows))
+            return self.main("check", "--file", self.file, "--names", names, "--source",
+                             os.path.join(self.root, "source"))
+
+        status, out = check("*", "cli.*", "cli.plain", "ui-gear", "core.fea.*", "cli.ring.flat*", "cli.ring.store",
+                            "app.windows", "core.gpu.a", "core.gpu.*", "cli.ring.memory", "rvt.designs.0a1b",
+                            "rvt.designs.*")
+        self.assertEqual(status, 0, out)
+        self.assertEqual(out.count("left out by this build"), 6, out)
+        for row in ("cli.ring.flat", "core.fea", "core.fea.gone", "cli.gone", "cli.plain.*", "cli.ring.bent*",
+                    "ui-gone", "geometry.suite.*"):
+            status, out = check("cli.plain", row)
+            self.assertEqual(status, 1, row)
+            self.assertRegex(out, r"^" + re.escape(row) + " (is listed but no longer exists|fits no test)\n$")
+
     def test_the_repository_file(self):
-        status, out = self.main("check", "--file", os.path.join(HERE, "test-categories.tsv"))
+        """The file's lines and, in a ctest, its rows against the tests of the
+        build (TEST_CATEGORIES_NAMES, the end of the top CMakeLists.txt), and
+        against what another platform's build has: checks run on Linux, so a
+        row that is red only there would first be seen in a release."""
+        file = os.path.join(HERE, "test-categories.tsv")
+        names = os.environ.get("TEST_CATEGORIES_NAMES")
+        against = ("--names", names, "--source", os.path.dirname(HERE)) if names else ()
+        status, out = self.main("check", "--file", file, *against)
         self.assertEqual(status, 0, out)
         # (`check` reads the list with this class of ctest-fingerprints.py.)
-        listed = gen.fingerprints.Categories.read(os.path.join(HERE, "test-categories.tsv"))
+        listed = gen.fingerprints.Categories.read(file)
         self.assertIn("sldprt.corpus", listed.groups)
+
+        # A build that passes every registration over; and one with the tests
+        # that cmake/ui-tests/shared registers under its own platform's name,
+        # where the place of a row's test did register one.
+        lists = {"no ctest": ""}
+        if names:
+            lists["the shared UI tests under the other platforms' names"] = "".join(
+                re.sub(r"^app\.ui-(linux|windows|macos)-", f"app.ui-{platform}-", line)
+                for platform in ("windows", "macos") for line in read(names).splitlines(keepends=True))
+        for what, text in lists.items():
+            other = os.path.join(self.root, "names.txt")
+            with open(other, "w", encoding="utf-8") as f:
+                f.write(text)
+            status, out = self.main("check", "--file", file, "--names", other, "--source", os.path.dirname(HERE))
+            self.assertEqual(status, 0, f"red on another platform, in a build with {what}: the CMake file that "
+                                        f"registers the row's test does not show its name\n{out}")
+            self.assertRegex(out, r"(?m)^app\.ui-linux-\S+: left out by this build", what)
 
 
 if __name__ == "__main__":

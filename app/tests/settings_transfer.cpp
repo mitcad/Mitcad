@@ -416,7 +416,7 @@ void rememberedChoiceTests(const QString& folder) {
       {text("sketch/showConstraints"), false},
       {text("sketch/showDimensions"), false},
       {text("sketch/showOpenEnds"), true},
-      {text("sketch/pointAlignment"), true},
+      {text("sketch/pointAlignment"), false},
       {text("createDrawing/template"), text("iso")},
       {text("view/toolbarPanelHidden"), true},
       // Drag the Timeline out by its edge (mitcad#6989).

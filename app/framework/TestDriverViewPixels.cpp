@@ -209,6 +209,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // pixels clearly different (same, 10 unless given), or at least that
     // many (changed, 50 unless given; mitcad#5171).
     {"expect-view-image", 2, 3, TestDriver::kIdle},
+    // expect-view-image-now: the same while the app computes, for a picture
+    // that has to stay until a held job is let go (mitcad#8169).
+    {"expect-view-image-now", 2, 3, TestDriver::kPlain},
     {"capture-view-target", 1, 1, TestDriver::kIdle},
     {"capture-view-pixel", 2, 2, TestDriver::kIdle},
     {"expect-view-pixel", 3, 3, TestDriver::kIdle},
@@ -250,6 +253,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-view-line-beside", 5, 5, TestDriver::kIdle},
     // Publish to Library's preview saved as a PNG (mitcad#5612).
     {"save-library-preview", 1, 1, TestDriver::kIdle},
+    // The view's picture for elsewhere, as an assistant or a thumbnail gets
+    // it (OcctViewer::grabPicture, mitcad#7962), saved as a PNG.
+    {"save-view-picture", 1, 1, TestDriver::kIdle},
     // A selected face without new steps inside it against a picture of
     // the view without the selection (mitcad#5809).
     {"expect-view-face-unstepped", 4, 4, TestDriver::kIdle},
@@ -443,6 +449,38 @@ void saveFaceSquarePictures(const QString& prefix, const QImage& frame, const QI
   }
 }
 
+// The pictures of a failed expect-view-image (W-224), at `prefix`
+// (MITCAD_TEST_FAILURE_PICTURE.fail-<line>), each at the frame's own size:
+// the picture it is compared with (<prefix>.expected.png), the view's frame
+// as compared (<prefix>.view.png), and the frame in pale gray with the
+// clearly different pixels red (<prefix>.changed.png; `changed` has them
+// white on black). Their places are logged; one that cannot be written is
+// logged as such.
+void saveImagePictures(const QString& prefix, const QImage& expected, const QImage& frame, const QImage& changed) {
+  QImage marked(frame.size(), QImage::Format_RGB32);
+  for (int y = 0; y < frame.height(); ++y) {
+    for (int x = 0; x < frame.width(); ++x) {
+      const int pale = 160 + qGray(frame.pixel(x, y)) * 95 / 255;
+      marked.setPixel(x, y, changed.pixelIndex(x, y) != 0 ? QColor(Qt::red).rgb() : qRgb(pale, pale, pale));
+    }
+  }
+  const std::array<std::pair<QString, const QImage*>, 3> pictures{
+      {{QStringLiteral("%1.expected.png").arg(prefix), &expected},
+       {QStringLiteral("%1.view.png").arg(prefix), &frame},
+       {QStringLiteral("%1.changed.png").arg(prefix), &marked}}};
+  for (const auto& [path, image] : pictures) {
+    if (image->save(path)) {
+      qCritical().noquote() << QStringLiteral("TestDriver: the view image's pictures at the failure (%1 x %2): %3")
+                                   .arg(image->width())
+                                   .arg(image->height())
+                                   .arg(path);
+    } else {
+      qCritical().noquote() << QStringLiteral("TestDriver: the view image's picture could not be written: %1")
+                                   .arg(path);
+    }
+  }
+}
+
 } // namespace
 
 const TestDriver::StepArea TestDriver::kViewPixelSteps{
@@ -458,7 +496,8 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
     }
     return true;
   };
-  if (name == QLatin1String("capture-view-image") || name == QLatin1String("expect-view-image")) {
+  if (name == QLatin1String("capture-view-image") || name == QLatin1String("expect-view-image") ||
+      name == QLatin1String("expect-view-image-now")) {
     auto* view = qobject_cast<OcctViewer*>(viewer());
     if (!view) { fail(line, QStringLiteral("OCCT viewport missing")); return; }
     // Screenshot assertions compare a settled camera, not an intermediate
@@ -466,7 +505,7 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
     view->settleCamera();
     if (name == QLatin1String("capture-view-image")) {
       QDir().mkpath(QFileInfo(a.at(0)).absolutePath());
-      if (!view->grabFramebuffer().save(a.at(0))) fail(line, QStringLiteral("cannot save viewport image"));
+      if (!view->grabInFull().save(a.at(0))) fail(line, QStringLiteral("cannot save viewport image"));
       return;
     }
     const QImage original(a.at(0));
@@ -480,19 +519,30 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
       fail(line, QStringLiteral("expect-view-image requires an image, same|changed and an optional pixel count")); return;
     }
     whenReady([this, view, original, changed, limit] {
-      const QImage current = view->grabFramebuffer();
-      if (original.size() != current.size()) { m_waitDetail = QStringLiteral("viewport size changed"); return false; }
+      const QImage current = view->grabInFull();
+      if (original.size() != current.size()) {
+        m_waitDetail = QStringLiteral("viewport size changed");
+        m_failurePictures = nullptr; // not those of an earlier look
+        return false;
+      }
       int pixels = 0;
       // Where the clearly different pixels lie (mitcad#5171): the box
       // around them, for a failure's line.
       QRect where;
+      // And each of them, for a failure's pictures (W-224).
+      QImage marks(current.size(), QImage::Format_Mono);
+      marks.fill(0);
       for (int y = 0; y < current.height(); ++y) for (int x = 0; x < current.width(); ++x) {
         const QColor a = original.pixelColor(x, y), b = current.pixelColor(x, y);
         if (std::abs(a.red() - b.red()) + std::abs(a.green() - b.green()) + std::abs(a.blue() - b.blue()) > 30) {
           ++pixels;
           where |= QRect(x, y, 1, 1);
+          marks.setPixel(x, y, 1);
         }
       }
+      m_failurePictures = [original, current, marks](const QString& prefix) {
+        saveImagePictures(prefix, original, current, marks);
+      };
       m_waitDetail = QStringLiteral("viewport changed pixels: %1").arg(pixels);
       if (pixels > 0) {
         m_waitDetail += QStringLiteral(" (within %1,%2 to %3,%4 of the %5x%6 frame; limit %7)")
@@ -506,7 +556,7 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
     whenReady([this] {
       auto* view = qobject_cast<OcctViewer*>(viewer());
       if (!view || !view->isValid() || view->glVersion().isEmpty()) return false;
-      const QImage image = view->grabFramebuffer();
+      const QImage image = view->grabInFull();
       const qreal scale = view->devicePixelRatioF();
       const bool retina = qEnvironmentVariableIntValue("MITCAD_UI_REQUIRE_RETINA") != 0;
       m_waitDetail = QStringLiteral("viewport logical %1x%2, framebuffer %3x%4, scale %5")
@@ -567,7 +617,7 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
             return false;
           }
           view->settleCamera();
-          const QImage frame = view->grabFramebuffer();
+          const QImage frame = view->grabInFull();
           const QPoint pixel = (QPointF(view->mapFrom(topWindow(), at)) * view->devicePixelRatioF()).toPoint();
           if (frame.isNull() || !frame.rect().contains(pixel)) {
             m_waitDetail = QStringLiteral("%1,%2 is outside the view's frame").arg(pixel.x()).arg(pixel.y());
@@ -655,7 +705,7 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
             return false;
           }
           view->settleCamera();
-          const QImage frame = view->grabFramebuffer();
+          const QImage frame = view->grabInFull();
           const qreal ratio = view->devicePixelRatioF();
           const QPoint pixel = (QPointF(at) * ratio).toPoint();
           if (frame.isNull() || !frame.rect().contains(pixel)) {
@@ -752,7 +802,7 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
             return false;
           }
           view->settleCamera();
-          const QImage frame = view->grabFramebuffer();
+          const QImage frame = view->grabInFull();
           const QPoint pixel = (QPointF(view->toWidget(point)) * view->devicePixelRatioF()).toPoint();
           if (frame.isNull() || !frame.rect().contains(pixel)) {
             m_waitDetail = QStringLiteral("%1,%2 is outside the view's frame").arg(pixel.x()).arg(pixel.y());
@@ -839,7 +889,7 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
             return false;
           }
           const QImage behind = view->grabWithoutPreviews().convertToFormat(QImage::Format_RGB32);
-          const QImage frame = view->grabFramebuffer().convertToFormat(QImage::Format_RGB32);
+          const QImage frame = view->grabInFull().convertToFormat(QImage::Format_RGB32);
           const qreal scale = view->devicePixelRatioF();
           const double half = 0.2 * std::min(box.width(), box.height()) * scale;
           const QPointF middle = box.center() * scale;
@@ -983,7 +1033,7 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
             return false;
           }
           view->settleCamera();
-          const QImage frame = view->grabFramebuffer();
+          const QImage frame = view->grabInFull();
           const qreal ratio = view->devicePixelRatioF();
           const QPoint here = (view->toWidgetF(at) * ratio).toPoint();
           const QPoint there = (view->toWidgetF(beside) * ratio).toPoint();
@@ -1043,7 +1093,7 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
             return false;
           }
           view->settleCamera();
-          const QImage frame = view->grabFramebuffer();
+          const QImage frame = view->grabInFull();
           const qreal ratio = view->devicePixelRatioF();
           const QPoint there = (view->toWidgetF(beside) * ratio).toPoint();
           if (frame.isNull() || !frame.rect().contains(there)) {
@@ -1143,7 +1193,7 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
             return false;
           }
           view->settleCamera();
-          const QImage frame = view->grabFramebuffer();
+          const QImage frame = view->grabInFull();
           const qreal ratio = view->devicePixelRatioF();
           const QPointF start = view->toWidgetF(from) * ratio;
           const QPointF span = view->toWidgetF(to) * ratio - start;
@@ -1320,7 +1370,7 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
             return false;
           }
           view->settleCamera();
-          const QImage frame = view->grabFramebuffer();
+          const QImage frame = view->grabInFull();
           const qreal ratio = view->devicePixelRatioF();
           // The device pixel the point projects into, unrounded until then.
           const QPointF projected = view->toWidgetF(point) * ratio;
@@ -1426,7 +1476,7 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
             return false;
           }
           view->settleCamera();
-          const QImage current = view->grabFramebuffer();
+          const QImage current = view->grabInFull();
           if (current.size() != original.size()) {
             m_waitDetail = QStringLiteral("the frame is %1x%2, the picture %3x%4")
                                .arg(current.width())
@@ -1493,7 +1543,7 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
             return false;
           }
           view->settleCamera();
-          const QImage frame = view->grabFramebuffer();
+          const QImage frame = view->grabInFull();
           int pixels = 0;
           *seen = frame.isNull() ? -1.0 : meanLuminance(frame, area, pixels);
           if (*seen < 0.0) {
@@ -1548,7 +1598,7 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
             return false;
           }
           view->settleCamera();
-          const QImage frame = view->grabFramebuffer();
+          const QImage frame = view->grabInFull();
           const qreal ratio = view->devicePixelRatioF();
           const auto pixelAt = [](const QPointF& at) {
             return QPoint(static_cast<int>(std::floor(at.x())), static_cast<int>(std::floor(at.y())));
@@ -1666,7 +1716,7 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
             return false;
           }
           view->settleCamera();
-          const QImage frame = view->grabFramebuffer();
+          const QImage frame = view->grabInFull();
           const qreal ratio = view->devicePixelRatioF();
           const QPointF start = view->toWidgetF(from) * ratio;
           const QPointF span = view->toWidgetF(to) * ratio - start;
@@ -1748,6 +1798,10 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
                               .arg(preview.width())
                               .arg(preview.height())
                               .arg(a.at(0));
+  } else if (name == QLatin1String("save-view-picture")) {
+    auto* view = qobject_cast<OcctViewer*>(viewer());
+    if (!view) { fail(line, QStringLiteral("OCCT viewport missing")); return; }
+    if (!view->grabPicture().save(a.at(0))) fail(line, QStringLiteral("cannot save the view's picture"));
   } else if (name == QLatin1String("expect-drawn-looks")) {
     // expect-drawn-looks <least bodies> [<least instanced copies>]
     // (mitcad#6848): each body of the design drawn in the look it asks for,
@@ -1858,7 +1912,7 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
             return false;
           }
           view->settleCamera();
-          const QImage frame = view->grabFramebuffer().convertToFormat(QImage::Format_RGB32);
+          const QImage frame = view->grabInFull().convertToFormat(QImage::Format_RGB32);
           if (frame.isNull() || frame.size() != bare.size()) {
             m_waitDetail = QStringLiteral("the frame is %1x%2, the picture %3 %4x%5")
                                .arg(frame.width())
@@ -2007,7 +2061,7 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
             return false;
           }
           view->settleCamera();
-          const QImage frame = view->grabFramebuffer();
+          const QImage frame = view->grabInFull();
           const qreal ratio = view->devicePixelRatioF();
           QPolygonF polygon;
           for (const gp_Pnt& corner : corners) {
@@ -2100,7 +2154,7 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
             return false;
           }
           view->settleCamera();
-          const QImage frame = view->grabFramebuffer();
+          const QImage frame = view->grabInFull();
           const qreal ratio = view->devicePixelRatioF();
           QPolygonF polygon;
           for (const gp_Pnt& corner : corners) {
@@ -2170,7 +2224,7 @@ void TestDriver::runViewPixelStep(const QString& name, const QStringList& a, int
             return false;
           }
           view->settleCamera();
-          const QImage frame = view->grabFramebuffer();
+          const QImage frame = view->grabInFull();
           const qreal ratio = view->devicePixelRatioF();
           constexpr int kNear = 120;
           constexpr int kLeast = 8;

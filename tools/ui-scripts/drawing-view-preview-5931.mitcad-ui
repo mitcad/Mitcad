@@ -14,6 +14,7 @@
 #      in line with view 2.
 #   3. Detail View at 5:1 on view 1: its circle drawn, the pointer at 60,60
 #      shows the detail at 60,60 at 5:1; Esc places nothing.
+#   4. Projected View from view 1, Esc while its job is held: stopped.
 # The driver's pointer lands on the nearest pixel of the screen, so the
 # sheet points it gives (and the places that follow them) are those within
 # a pixel: the places are checked to the millimetre, the sizes and scales
@@ -94,5 +95,29 @@ wait-idle
 key Escape
 wait-idle
 expect-no-log '"cmd":"add_drawing_view"'
+expect-undo-depth ${detail} 0
+
+# 4. Projected View below view 1, a side not projected before, its job held:
+#    Esc stops it as it does Base View's (closed-spring-drawing-8169.mitcad-ui),
+#    and no preview comes late (W-646).
+mark
+command drawing.projected_view
+wait-log '^Drawing tool: Projected View'
+wait-idle
+drawing-sheet-click 100 150
+wait-log '^Drawing projected views from view 1$'
+wait-idle
+hold-model-query true
+mark
+drawing-sheet-move 100 90
+wait-log '^Computing drawing view preview started$' 30
+key-now Escape
+wait-log '^Computing drawing view preview: cancel requested after [0-9]+ ms$' 10
+hold-model-query false
+wait-log '^Drawing view preview stopped after [0-9]+ ms$' 30
+wait-idle
+key Escape
+wait-idle
+expect-no-log '^Drawing view preview: |"cmd":"add_drawing_view"'
 expect-undo-depth ${detail} 0
 expect-never 'TestDriver: FAIL'

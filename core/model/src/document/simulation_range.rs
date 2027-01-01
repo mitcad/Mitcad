@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! A parameter's range solved for a flow study (mitcad#6123): one or two of
+//! A parameter's range solved for a flow study (mitcad#6123) or a static one
+//! (mitcad#8144, also over the angle and the speed of its Aircraft Loads,
+//! [`FlightValue`]): one or two of
 //! the study's parameters from a first to a last value, each step's design
 //! made on a copy of the document ([`Document::fork`]) and solved there as
 //! `solve_simulation_study` solves it, one step at a time. The design, its
@@ -19,14 +21,16 @@ use mitcad_flow::Ended;
 
 use super::simulation_kept::PresentResult;
 use super::{
-    AirflowResults, Document, ModelError, PreparedAerodynamics, PreparedAirflow, PreparedPropeller,
-    PreparedPump, invalid,
+    AirflowResults, Document, ModelError, PreparedAerodynamics, PreparedAirflow, PreparedFan,
+    PreparedMesh, PreparedPropeller, PreparedPump, PreparedSimulation, PreparedWindTurbine,
+    SimulationMeshJob, invalid,
 };
 use crate::expr::{DEFAULT_DECIMALS, format_value};
 use crate::ids::FeatureUid;
 use crate::kernel::Kernel;
 use crate::monitor::RecomputeMonitor;
 use crate::simulation::StudyKind;
+use crate::simulation::aircraft_load::FlightValue;
 use crate::simulation::cache::ResultsFolder;
 use crate::simulation::kept::{KeptParameter, Snapshot};
 use crate::simulation::light_results::SessionResults;
@@ -36,8 +40,9 @@ use crate::simulation::study_identity::StudyId;
 const MOST_VALUES: usize = 50;
 const MOST_STEPS: usize = 200;
 
-/// A parameter of a range: `steps` values from `first` to `last`, evenly
-/// spaced (millimeters, radians or plain numbers).
+/// A parameter of a range, or a value of an Aircraft Load's flight by its name
+/// ([`FlightValue::of_load`]): `steps` values from `first` to `last`, evenly
+/// spaced (millimeters, radians or plain numbers; degrees and m/s).
 #[derive(Debug, Clone, PartialEq)]
 pub struct RangeParameter {
     pub name: String,
@@ -164,12 +169,18 @@ pub struct RangeEstimate {
 /// A flow study's solve on a step's copy of the design.
 enum StepSolve {
     Propeller(PreparedPropeller),
+    WindTurbine(PreparedWindTurbine),
+    Fan(PreparedFan),
     Pump(PreparedPump),
     Airflow(PreparedAirflow),
     Aerodynamics(PreparedAerodynamics),
     /// A loudspeaker's Box Response, worked out while it is prepared; its
     /// longer solves are no part of a range (mitcad#7998).
     BoxResponse,
+    /// A static study's mesh, made before its solve so that the next step can
+    /// take it, and its solve (mitcad#8144).
+    Mesh(Box<SimulationMeshJob>),
+    Static(Box<PreparedSimulation>),
 }
 
 /// What a step's solve did.
@@ -188,6 +199,10 @@ impl StepSolve {
     ) -> Result<Self, ModelError> {
         Ok(match doc.flow_study(study)?.kind {
             StudyKind::Propeller => Self::Propeller(doc.prepare_propeller_solve(study, folder)?),
+            StudyKind::WindTurbine => {
+                Self::WindTurbine(doc.prepare_wind_turbine_solve(study, folder)?)
+            }
+            StudyKind::Fan => Self::Fan(doc.prepare_fan_solve(study, folder)?),
             StudyKind::Pump => Self::Pump(doc.prepare_pump_solve(study, folder)?),
             StudyKind::Aerodynamics => {
                 Self::Aerodynamics(doc.prepare_aerodynamics_solve(study, folder)?)
@@ -196,6 +211,13 @@ impl StepSolve {
                 doc.loudspeaker_box(study)
                     .map_err(|why| invalid(why.text))?;
                 Self::BoxResponse
+            }
+            StudyKind::Static => {
+                let mut solve = doc.prepare_simulation_solve(study, folder)?;
+                if let PreparedSimulation::Job(job) = &mut solve {
+                    job.set_gpu(gpu);
+                }
+                Self::Static(Box::new(solve))
             }
             _ => {
                 let mut solve = doc.prepare_airflow_solve(study, folder)?;
@@ -214,6 +236,8 @@ impl StepSolve {
         };
         Ok(match self {
             Self::Propeller(PreparedPropeller::Job(job)) => whole(job.run()?.from_cache),
+            Self::WindTurbine(PreparedWindTurbine::Job(job)) => whole(job.run()?.from_cache),
+            Self::Fan(PreparedFan::Job(job)) => whole(job.run()?.from_cache),
             Self::Pump(PreparedPump::Job(job)) => whole(job.run()?.from_cache),
             Self::Aerodynamics(PreparedAerodynamics::Job(job)) => whole(job.run()?.from_cache),
             Self::Airflow(PreparedAirflow::Job(job)) => {
@@ -224,27 +248,72 @@ impl StepSolve {
                 }
             }
             Self::Propeller(PreparedPropeller::Current(_))
+            | Self::WindTurbine(PreparedWindTurbine::Current(_))
+            | Self::Fan(PreparedFan::Current(_))
             | Self::Pump(PreparedPump::Current(_))
             | Self::Aerodynamics(PreparedAerodynamics::Current(_))
             | Self::Airflow(PreparedAirflow::Current(_)) => whole(true),
             Self::BoxResponse => whole(false),
+            Self::Mesh(job) => {
+                job.run()?;
+                whole(false)
+            }
+            Self::Static(solve) => match &**solve {
+                PreparedSimulation::Job(job) => whole(job.run()?.from_cache),
+                PreparedSimulation::Current(_) => whole(true),
+            },
         })
     }
 
     fn cancel(&self) {
         match self {
             Self::Propeller(PreparedPropeller::Job(job)) => job.cancel(),
+            Self::WindTurbine(PreparedWindTurbine::Job(job)) => job.cancel(),
+            Self::Fan(PreparedFan::Job(job)) => job.cancel(),
             Self::Pump(PreparedPump::Job(job)) => job.cancel(),
             Self::Aerodynamics(PreparedAerodynamics::Job(job)) => job.cancel(),
             Self::Airflow(PreparedAirflow::Job(job)) => job.cancel(),
+            Self::Mesh(job) => job.cancel(),
+            Self::Static(solve) => {
+                if let PreparedSimulation::Job(job) = &**solve {
+                    job.cancel();
+                }
+            }
             _ => {}
+        }
+    }
+
+    /// The step's mesh on its own, when the step has yet to be meshed: none
+    /// for the other kinds of study, and none when its bodies are beams and
+    /// shells only.
+    fn mesh<K: Kernel>(&self, doc: &Document<K>, study: &str) -> Option<Self> {
+        let Self::Static(solve) = self else {
+            return None;
+        };
+        if matches!(&**solve, PreparedSimulation::Current(_)) {
+            return None;
+        }
+        let own = doc.simulation_study(study).ok()?;
+        if !own.idealisations.is_empty() {
+            return None;
+        }
+        match doc.prepare_simulation_mesh(study) {
+            Ok(PreparedMesh::Job(job)) => Some(Self::Mesh(job)),
+            _ => None,
         }
     }
 
     /// The fraction done.
     fn fraction(&self) -> f64 {
         match self {
+            Self::Mesh(_) => 0.0,
+            Self::Static(solve) => match &**solve {
+                PreparedSimulation::Job(job) => job.progress().1,
+                PreparedSimulation::Current(_) => 1.0,
+            },
             Self::Propeller(PreparedPropeller::Job(job)) => job.progress().unwrap_or(0.0),
+            Self::WindTurbine(PreparedWindTurbine::Job(job)) => job.progress().unwrap_or(0.0),
+            Self::Fan(PreparedFan::Job(job)) => job.progress().unwrap_or(0.0),
             Self::Pump(PreparedPump::Job(job)) => job.progress().unwrap_or(0.0),
             Self::Aerodynamics(PreparedAerodynamics::Job(job)) => job.progress().unwrap_or(0.0),
             Self::Airflow(PreparedAirflow::Job(job)) => job.progress().map_or(0.0, |p| p.fraction),
@@ -313,6 +382,14 @@ impl Step {
     }
 }
 
+/// Whether two names are values of one load's flight.
+fn same_load(a: &str, b: &str) -> bool {
+    match (FlightValue::split(a), FlightValue::split(b)) {
+        (Some((a, _)), Some((b, _))) => a == b,
+        _ => false,
+    }
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -329,6 +406,24 @@ impl<K: Kernel> Document<K> {
         self.side_cache::<RangeSession>().get(study.identity.id())
     }
 
+    /// Gives another copy of the design what its next step need not work out
+    /// again (mitcad#8144): a static study's mesh and the solved aircraft of
+    /// its Aircraft Loads. Each is used there only while its key holds.
+    fn hand_over(&self, to: &Document<K>, study: &str) {
+        let Ok(study) = self.simulation_study(study) else {
+            return;
+        };
+        if study.kind != StudyKind::Static {
+            return;
+        }
+        self.hand_over_mesh(to, study.identity.id());
+        for (_, source) in study.aircraft_studies() {
+            if let Ok(aircraft) = self.simulation_study(source) {
+                self.hand_over_aircraft(to, aircraft.identity.id());
+            }
+        }
+    }
+
     /// The values of each step, refused in words when the range cannot be
     /// solved: its parameters are not the study's, cannot be set, or do not
     /// take the values.
@@ -337,18 +432,27 @@ impl<K: Kernel> Document<K> {
         study: &str,
         parameters: &[RangeParameter],
     ) -> Result<Vec<Vec<f64>>, ModelError> {
-        let listed = &self.flow_study(study)?.parameters;
+        let own = self.flow_study(study)?;
+        let listed = &own.parameters;
         if !(1..=2).contains(&parameters.len()) {
             return Err(invalid("a range has one or two parameters"));
         }
         for (i, range) in parameters.iter().enumerate() {
             let name = &range.name;
-            let (_, parameter) = self.settable_parameter(name)?;
-            if !listed.contains(name) {
-                return Err(invalid(format!(
-                    "{name} is not one of {study}'s parameters"
-                )));
-            }
+            // A flight's value belongs to its load: the design lists none.
+            let flight = own.flight_value(name).map(|(_, value)| value);
+            let parameter = match flight {
+                Some(_) => None,
+                None => {
+                    let (_, parameter) = self.settable_parameter(name)?;
+                    if !listed.contains(name) {
+                        return Err(invalid(format!(
+                            "{name} is not one of {study}'s parameters"
+                        )));
+                    }
+                    Some(parameter)
+                }
+            };
             if parameters[..i].iter().any(|other| other.name == *name) {
                 return Err(invalid(format!("{name} is in the range twice")));
             }
@@ -362,6 +466,13 @@ impl<K: Kernel> Document<K> {
                     "the first and the last value of {name} must be two different numbers"
                 )));
             }
+            // Beyond the angles its method holds for a step says so itself.
+            if flight == Some(FlightValue::Speed) && range.first.min(range.last) <= 0.0 {
+                return Err(invalid(format!("{name} must be above 0")));
+            }
+            let Some(parameter) = parameter else {
+                continue;
+            };
             let bounds = parameter.bounds();
             for value in [range.first, range.last] {
                 let shown = |value| format_value(value, parameter.unit(), DEFAULT_DECIMALS);
@@ -468,6 +579,7 @@ impl<K: Kernel> Document<K> {
         let base = self.fork().ok_or_else(|| {
             invalid("this design's geometry kernel cannot evaluate a copy of the design")
         })?;
+        self.hand_over(&base, study);
         let failing = self
             .timeline()
             .iter()
@@ -614,11 +726,16 @@ impl<K: Kernel> SimulationRangeJob<K> {
             .map(|(range, &value)| KeptParameter {
                 name: range.name.clone(),
                 value,
-                text: parameters
-                    .find(&range.name)
-                    .and_then(|id| parameters.get(id))
-                    .map(|p| format_value(value, p.unit(), DEFAULT_DECIMALS))
-                    .unwrap_or_default(),
+                text: match (
+                    parameters.find(&range.name),
+                    FlightValue::split(&range.name),
+                ) {
+                    (None, Some((_, flight))) => flight.text(value),
+                    (id, _) => id
+                        .and_then(|id| parameters.get(id))
+                        .map(|p| format_value(value, p.unit(), DEFAULT_DECIMALS))
+                        .unwrap_or_default(),
+                },
             })
             .collect()
     }
@@ -637,13 +754,15 @@ impl<K: Kernel> SimulationRangeJob<K> {
         if let Some(solved) = &self.solved {
             doc.take_airflow_results(study, solved.clone());
         }
+        base.hand_over(&doc, study);
         let wanted: Vec<(String, f64)> = self
             .parameters
             .iter()
             .zip(values)
             .map(|(range, value)| (range.name.clone(), *value))
             .collect();
-        let put = doc.put_parameter_values(format!("Range of {study}"), &wanted, true);
+        let label = format!("Range of {study}");
+        let put = doc.put_study_values(label.clone(), study, &wanted);
         if self.cancelled() {
             return Step::Stopped;
         }
@@ -660,6 +779,25 @@ impl<K: Kernel> SimulationRangeJob<K> {
         }
         if self.cancelled() {
             return Step::Stopped;
+        }
+        // A static study's mesh first, for the steps after this one.
+        let mesh = StepSolve::prepare(&doc, study, self.folder.as_ref(), self.gpu)
+            .ok()
+            .and_then(|solve| solve.mesh(&doc, study));
+        if let Some(mesh) = mesh.map(Arc::new) {
+            *lock(&self.solving) = Some(Arc::clone(&mesh));
+            let made = if self.cancelled() {
+                Ok(())
+            } else {
+                mesh.run().map(|_| ())
+            };
+            *lock(&self.solving) = None;
+            if self.cancelled() {
+                return Step::Stopped;
+            }
+            if let Err(why) = made {
+                return Step::failed(why);
+            }
         }
         // The fork's document carries the range's monitor, so reading the
         // bodies looks at the cancel between bodies; a cancel there is a
@@ -683,11 +821,25 @@ impl<K: Kernel> SimulationRangeJob<K> {
             Err(_) if self.cancelled() => return Step::Stopped,
             Err(why) => return Step::failed(why),
         };
+        doc.hand_over(base, study);
         let outcome = match doc.present_simulation_result(study) {
             Ok(PresentResult::Current(snapshot)) => Ok(*snapshot),
             Ok(_) => Err(format!("{study} gave no result")),
             Err(why) => Err(why.to_string()),
         };
+        // Use These Values gives a load both its angle and its speed: the key
+        // is of that study.
+        if let Ok(snapshot) = &outcome {
+            let flown: Vec<(String, f64)> = snapshot
+                .parameters
+                .iter()
+                .filter(|p| self.parameters.iter().any(|r| same_load(&r.name, &p.name)))
+                .map(|p| (p.name.clone(), p.value))
+                .collect();
+            if let Err(why) = doc.put_study_values(label, study, &flown) {
+                return Step::failed(why.to_string());
+            }
+        }
         Step::Finished {
             outcome,
             key: doc.simulation_key(study).ok(),

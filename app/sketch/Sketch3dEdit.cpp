@@ -1322,6 +1322,18 @@ std::vector<DimensionLabel> dimensionLabels(const Sketch3dModel& model, const QS
       sum = add(s->from, s->to);
       count = 2;
     }
+    // An extension's between the point and the line's end (mitcad#8106).
+    if (item.type == QStringLiteral("extension")) {
+      const Sketch3dCurve* line = model.curve(item.json.value(QStringLiteral("line")).toString());
+      const Sketch3dPoint* point = model.point(item.json.value(QStringLiteral("point")).toString());
+      const Sketch3dPoint* end =
+          line != nullptr ? model.point(line->json.value(item.json.value(QStringLiteral("end")).toString()).toString())
+                          : nullptr;
+      if (point != nullptr && end != nullptr) {
+        sum = add(point->at, end->at);
+        count = 2;
+      }
+    }
     for (const QString& entity : count > 0 ? QStringList() : item.entities) {
       if (const Sketch3dPoint* point = model.point(entity)) {
         sum = add(sum, point->at);

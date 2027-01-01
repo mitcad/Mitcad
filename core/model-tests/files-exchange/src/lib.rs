@@ -62,6 +62,9 @@ mod quote_package_2043_tests;
 // and none of its own: Move to origin, Find Repeated Parts, STL and STEP
 // bodies, a STEP assembly and a 3MF file (mitcad#6775).
 mod import_failed_redo_6775_tests;
+// A STEP assembly of many parts placed in one edit, not one for each, and an
+// import after a cancelled one (mitcad#8130, cloud report 2805).
+mod step_assembly_scale_8130_tests;
 // The design's annotations in STEP AP242 files: every kind handed to the
 // kernel as data with its picture, what is left out in words, a file's made
 // the design's in the import's undo step (mitcad#7236).

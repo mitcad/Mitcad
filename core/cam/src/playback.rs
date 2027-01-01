@@ -27,6 +27,7 @@ use crate::stock::{
     Cutter, Grid, HeightMap, NodeRows, RAPID_TOLERANCE, RapidCut, Removal, Search, cut_move_rows,
     rapid_cut_message, rapid_legs,
 };
+use crate::timeline::{MoveKind, kind_of};
 use crate::toolpath::{Move, arc_sweep};
 
 pub type P3 = [f64; 3];
@@ -537,6 +538,8 @@ impl Bands {
     fn gouged_by(&mut self, removals: &[Removal], operation: usize) -> Option<Gouged> {
         let check = self.check.clone()?;
         let meant = check.meant.get(operation).map_or(&[][..], Vec::as_slice);
+        let within = check.within.get(operation).and_then(Option::as_ref);
+        let floor = check.floors.get(operation).and_then(Option::as_ref);
         let nx = self.grid.nx;
         let mut best: Option<Gouged> = None;
         for r in removals {
@@ -551,11 +554,14 @@ impl Bands {
                 let row = (j % FRAME_ROWS) * nx;
                 for i in i0..=i1.min(nx.saturating_sub(1)) {
                     let z = self.bands[k][row + i];
-                    let part = check.heights[self.grid.index(i, j)];
+                    let node = self.grid.index(i, j);
+                    let part = check.heights[node];
                     let depth = part - z;
                     let known = &mut self.known[k][row + i];
                     if depth > check.tolerance && depth > *known {
-                        if meant.iter().any(|m| m.covers(part, depth, check.tolerance)) {
+                        let here = within.is_none_or(|nodes| nodes[node])
+                            && floor.is_none_or(|low| z >= low[node] - check.tolerance);
+                        if here && meant.iter().any(|m| m.covers(part, depth, check.tolerance)) {
                             *known = depth;
                             continue;
                         }
@@ -903,6 +909,14 @@ pub struct GougeCheck {
     /// for each of its areas or lines, any one of which is enough for a
     /// node; not at all for those left out.
     pub meant: Vec<Vec<Meant>>,
+    /// Where each of the program's operations is to cut so, by the grid's
+    /// nodes: elsewhere nothing of it is meant. Everywhere for one with none
+    /// and for those left out.
+    pub within: Vec<Option<Arc<Vec<bool>>>>,
+    /// How low each of the program's operations is to cut at the grid's
+    /// nodes (work Z), where that is not as deep all over: a cut below it is
+    /// not meant. None for one with one depth and for those left out.
+    pub floors: Vec<Option<Arc<Vec<f64>>>>,
 }
 
 /// What an operation is to cut out of the part for an area or a line: down
@@ -966,6 +980,18 @@ pub struct GougeMove {
     /// How deep below the part (mm).
     pub depth: f64,
     /// The node, at the stock's height after the move (work coordinates).
+    pub at: P3,
+}
+
+/// A move straight down at a feed into the stock as it was just before the
+/// move (mitcad#8011).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlungeCut {
+    pub operation: usize,
+    pub move_index: usize,
+    /// The most it lowers the stock (mm).
+    pub depth: f64,
+    /// Where the tip first cuts (work coordinates).
     pub at: P3,
 }
 
@@ -1108,6 +1134,8 @@ pub struct Playback {
     pub removed: f64,
     /// The moves that cut into the part, in order (with a gouge check).
     pub gouges: Vec<GougeMove>,
+    /// The plunges into the stock, in order.
+    pub plunges: Vec<PlungeCut>,
     /// The stock at the end.
     pub end: HeightMap,
 }
@@ -1144,6 +1172,7 @@ impl Playback {
         let grid = stock.grid;
         let mut rapid_cuts = Vec::new();
         let mut gouges = Vec::new();
+        let mut plunges = Vec::new();
         let mut removed = 0.0;
         let (end, frames, interval) = cut_on_threads(
             &cuts,
@@ -1153,8 +1182,20 @@ impl Playback {
             progress,
             |index, removals, gouged| {
                 count(&cuts, index, removals, &mut removed, &mut rapid_cuts);
+                let step = &cuts.steps[index];
+                if kind_of(Some(step.from), &step.m) == MoveKind::Plunge
+                    && let Some(cut) = removals.iter().find(|r| r.cut(RAPID_TOLERANCE))
+                {
+                    let (from, to) = (step.from, step.m.to());
+                    let s = cut.first.unwrap_or(0.0);
+                    plunges.push(PlungeCut {
+                        operation: step.operation,
+                        move_index: step.move_index,
+                        depth: cut.depth,
+                        at: std::array::from_fn(|k| from[k] + (to[k] - from[k]) * s),
+                    });
+                }
                 if let Some(g) = gouged {
-                    let step = &cuts.steps[index];
                     gouges.push(GougeMove {
                         operation: step.operation,
                         move_index: step.move_index,
@@ -1172,6 +1213,7 @@ impl Playback {
             rapid_cuts,
             removed,
             gouges,
+            plunges,
             end,
         })
     }

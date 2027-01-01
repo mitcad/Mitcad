@@ -11,7 +11,8 @@
 # in a folder without a design, opened, added, renamed, dragged to a folder
 # and deleted, a folder with an open design dragged to another; cancelled
 # and refused ones change nothing. Checked after it with the system's git:
-# five versions, one for each change made, and no file outside them.
+# five versions, one for each change made, and nothing outside them but
+# notes.txt, which the last step deletes outside MitCad and then clicks.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-start-page-files-test.sh
@@ -66,8 +67,10 @@ subjects=$(git -C "$shop" log --format=%s "-$(($(git -C "$shop" rev-list --count
 wanted=$'Delete parts/drive.txt\nMove parts/sub to docs/sub\nMove docs/drive.txt to parts/drive.txt\nMove docs/spec.txt to docs/drive.txt\nAdd docs/spec.txt'
 [[ $subjects == "$wanted" ]] || ui_fail "Shop's new versions are $subjects"
 echo "ok   one version for each of the five changes"
-[[ -z $(git -C "$shop" status --porcelain) ]] || ui_fail "a file is in no version: $(git -C "$shop" status --porcelain)"
-[[ -f $shop/notes.txt && -f $shop/parts/notes.txt && -f $shop/docs/datasheet.pdf && -f $shop/docs/sub/pin.mitcad ]] ||
+# notes.txt is deleted outside MitCad by the last step.
+[[ $(git -C "$shop" status --porcelain) == ' D notes.txt' ]] ||
+  ui_fail "a file is in no version: $(git -C "$shop" status --porcelain)"
+[[ -f $shop/parts/notes.txt && -f $shop/docs/datasheet.pdf && -f $shop/docs/sub/pin.mitcad ]] ||
   ui_fail 'a file is not where it belongs'
 [[ ! -e $shop/docs/spec.txt && ! -e $shop/docs/drive.txt && ! -e $shop/parts/drive.txt && ! -e $shop/parts/sub ]] ||
   ui_fail 'a file or folder is still where it was'

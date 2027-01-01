@@ -48,4 +48,33 @@ double toleranceKept(double typed, double shown, std::optional<double> stored, c
   return toleranceMillimetres(typed, unit);
 }
 
+QString toleranceWords(const QJsonObject& tolerance, const ToleranceUnit& unit) {
+  const auto shown = [&](const char* field) {
+    return toleranceShown(tolerance.value(QLatin1String(field)).toDouble(), unit);
+  };
+  const auto plain = [&](double value) {
+    QString text = QString::number(value, 'f', unit.decimals);
+    while (text.contains(QLatin1Char('.')) && (text.endsWith(QLatin1Char('0')) || text.endsWith(QLatin1Char('.')))) {
+      const bool point = text.endsWith(QLatin1Char('.'));
+      text.chop(1);
+      if (point) {
+        break;
+      }
+    }
+    return text;
+  };
+  const QString type = tolerance.value(QLatin1String("type")).toString();
+  if (type == QLatin1String("fit")) {
+    return tolerance.value(QLatin1String("code")).toString();
+  }
+  if (type == QLatin1String("symmetric")) {
+    return QStringLiteral("±%1 %2").arg(plain(shown("value")), unit.symbol);
+  }
+  if (type.isEmpty()) {
+    return QString();
+  }
+  const auto signedText = [&](double value) { return (value > 0.0 ? QStringLiteral("+") : QString()) + plain(value); };
+  return QStringLiteral("%1/%2 %3").arg(signedText(shown("upper")), signedText(shown("lower")), unit.symbol);
+}
+
 } // namespace mitcad

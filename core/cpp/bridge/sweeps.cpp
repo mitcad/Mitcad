@@ -370,6 +370,9 @@ std::shared_ptr<geometry::Shape> coil_solid(rust::Str feature, const Frame& fram
   spec.start_transition = input.ends[1];
   spec.end_transition = input.ends[2];
   spec.end_flat = input.ends[3];
+  // Cut back from its ends (mitcad#8169).
+  spec.start_setback = input.setbacks[0];
+  spec.end_setback = input.setbacks[1];
   spec.whole_names = input.whole_names;
   return geometry::coil(spec);
 }

@@ -81,6 +81,19 @@ void commandTests() {
                                                          QStringLiteral("  "));
   CHECK(submit.value(QStringLiteral("cmd")).toString() == QStringLiteral("library_submit"));
   CHECK(!submit.contains(QStringLiteral("notes")));
+  // The components' 3D views (mitcad#8141): what is needed asked with the
+  // same folders, the views made given to the submit.
+  CHECK(!submit.contains(QStringLiteral("views")));
+  const QJsonObject views =
+      cloudlibrary::viewsCommand(service, QStringLiteral("/lib"), QStringLiteral("/stage"));
+  CHECK(views.value(QStringLiteral("cmd")).toString() == QStringLiteral("library_views"));
+  CHECK(views.value(QStringLiteral("dir")) == submit.value(QStringLiteral("dir")) &&
+        views.value(QStringLiteral("stage")) == submit.value(QStringLiteral("stage")));
+  const QJsonArray made{QJsonObject{{QStringLiteral("component"), QStringLiteral("bench")},
+                                    {QStringLiteral("file"), QStringLiteral("/tmp/0.glb")}}};
+  CHECK(cloudlibrary::submitCommand(service, QStringLiteral("/lib"), QStringLiteral("/stage"), QString(), made)
+            .value(QStringLiteral("views"))
+            .toArray() == made);
   const QJsonObject fetch =
       cloudlibrary::fetchCommand(service, QStringLiteral("example-bolts"), QString(), QStringLiteral("/cache"));
   CHECK(fetch.value(QStringLiteral("cmd")).toString() == QStringLiteral("community_library_fetch"));
@@ -153,10 +166,12 @@ void readTests() {
   CHECK(cloudlibrary::sizeText(2400000) == QStringLiteral("2.4 MB"));
   const cloudlibrary::Changes changes = cloudlibrary::readChanges(json(
       R"({"base_version": "1.0.0", "version": "1.1.0", "added": ["plate"], "removed": [], "changed": ["angle"],
+          "connections": {"added": [], "removed": [], "changed": [{"id": "direct", "name": "Direct screw"}]},
           "fields": ["description"], "missing": [], "published": true,
           "review": {"version": "1.0.0", "state": "approved", "reason": "", "rejected": []}})"));
   CHECK(changes.baseVersion == QStringLiteral("1.0.0"));
   CHECK(changes.added == QStringList{QStringLiteral("plate")});
+  CHECK(changes.connectionsChanged == QStringList{QStringLiteral("Direct screw")});
   CHECK(changes.review.state == QStringLiteral("approved"));
   CHECK(changes.published);
 }
@@ -215,6 +230,17 @@ void errorTests() {
 // Publish to Library (mitcad#2907): ids made from names, the version
 // step, the account's libraries and a refusal's missing list.
 void publishTests() {
+  // What a library was sent without (mitcad#8141), by the components' names;
+  // nothing to say when all went with it.
+  CHECK(cloudlibrary::withoutText(json(R"({"views": {"sent": 2, "without": []}, "tables": {"without": []}})"))
+            .isEmpty());
+  const QString without = cloudlibrary::withoutText(json(
+      R"({"views": {"without": [{"component": "a", "name": "Arm", "reason": "it has no visible bodies"},
+          {"component": "b", "name": "B", "reason": "r"}, {"component": "c", "name": "C", "reason": "r"},
+          {"component": "d", "name": "D", "reason": "r"}, {"component": "e", "name": "E", "reason": "r"},
+          {"component": "f", "name": "F", "reason": "r"}, {"component": "g", "name": "G", "reason": "r"}]}})"));
+  CHECK(without.contains(QStringLiteral("Arm (it has no visible bodies)")) && without.contains(QStringLiteral("E (r)")));
+  CHECK(!without.contains(QStringLiteral("F (r)")) && without.contains(QStringLiteral("and 2 more")));
   const QStringList none;
   CHECK(cloudlibrary::idFromName(QStringLiteral("Garden Parts"), none, QStringLiteral("library")) ==
         QStringLiteral("garden-parts"));

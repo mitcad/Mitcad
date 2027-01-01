@@ -91,6 +91,10 @@ pub struct State {
     pub strips: Vec<StripState>,
     /// Lift along each strip's `up` by its width (N/m).
     pub lift_per_span: Vec<f64>,
+    /// Each strip's whole force (N) and its moment about the middle of its
+    /// quarter-chord line (N·m), along the aircraft's axes. They add up to
+    /// the state's without the fuselage and the extra drag.
+    pub strip_loads: Vec<[Vec3; 2]>,
     /// The strips' turns, the start for a state nearby.
     pub turn: Vec<f64>,
 }
@@ -365,13 +369,9 @@ impl Model {
                 strip.along(),
                 pressure * across * area * strip.chord * s.reading.cm,
             );
-            moment = add(
-                moment,
-                add(
-                    add(loads.moment[i], own),
-                    cross(middle, sub(force, loads.force[i])),
-                ),
-            );
+            let turning = sub(add(loads.moment[i], own), cross(middle, loads.force[i]));
+            moment = add(moment, add(turning, cross(middle, force)));
+            state.strip_loads.push([force, turning]);
             state.induced_drag += induced[i];
             state.profile_drag += dot(profile, wind);
             state

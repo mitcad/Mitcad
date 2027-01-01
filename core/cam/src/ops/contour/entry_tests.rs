@@ -41,6 +41,7 @@ fn op(side: Side) -> ContourOp {
         sides: Vec::new(),
         finishing: None,
         finish_feed: None,
+        slot_feed: None,
         repeat_finishing: false,
         finishing_overlap: 0.0,
         finishing_stepdowns: None,

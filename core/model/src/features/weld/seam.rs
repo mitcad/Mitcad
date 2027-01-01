@@ -30,13 +30,17 @@
 //! the side faces rise beside the seam (a tube's bore), the mouth is raised
 //! to where the groove's flanks come out of them, so that no metal is left
 //! over the bead.
+//!
+//! With a gap depth (mitcad#8210) the gap between the lips is the slot below
+//! the groove: from the root down to that depth it is as wide as the lips are
+//! apart there, or as the root gap where that is wider.
 
 use mitcad_vec3::{add, distance, dot, scale, sub, unit};
 
 use super::super::face_refs::kernel_error;
 use super::{
     FACE_PROBE, Joint, Miss, ON_PART, Part, Path, SAME_POINT, STEP, Section, V3, Values, across,
-    curve_path,
+    contour, curve_path,
 };
 use crate::assembly::inverse;
 use crate::datum::PathParameter;
@@ -356,9 +360,17 @@ pub(super) fn groove_section<K: Kernel>(
     // the farthest apart all along the seam.
     let mut mouth = (f64::INFINITY, f64::NEG_INFINITY);
     let mut root = mouth;
+    let mut bottom = mouth;
+    let slotted = values.slotted();
     for (s, lip) in &seam.lips {
         let frame = frame_at(*s);
-        for (span, depth) in [(&mut mouth, 0.0), (&mut root, size)] {
+        let spans = [
+            (&mut mouth, 0.0),
+            (&mut root, size),
+            // (At the gap's depth, mitcad#8210.)
+            (&mut bottom, values.deep.max(size)),
+        ];
+        for (span, depth) in spans.into_iter().take(if slotted { 3 } else { 2 }) {
             let (Some(near), Some(far)) = (
                 part.lip_at(k, &joint.contact, frame, depth),
                 other.lip_at(k, lip, frame, depth),
@@ -395,6 +407,7 @@ pub(super) fn groove_section<K: Kernel>(
     let (half, lip) = &seam.lips[0];
     let (p, x, y) = frame_at(*half);
     let deep = size - STEP.min(size / 2.0);
+    let deeper = slotted.then_some((deep + values.deep - size, Miss::GapTooDeep));
     for (solid, face) in [(part, &joint.contact), (other, lip)] {
         let Some((_, edge, normal)) = solid.lip_at(k, face, (p, x, y), 0.0) else {
             return Ok(Err(Miss::NoSeam));
@@ -402,9 +415,11 @@ pub(super) fn groove_section<K: Kernel>(
         let Some(down) = across(y, normal) else {
             return Ok(Err(Miss::NoSeam));
         };
-        let probe = add(edge, sub(scale(down, deep), scale(normal, STEP)));
-        if !solid.inside(k, &[probe])?[0] {
-            return Ok(Err(Miss::TooDeep));
+        for (deep, miss) in [(deep, Miss::TooDeep)].into_iter().chain(deeper) {
+            let probe = add(edge, sub(scale(down, deep), scale(normal, STEP)));
+            if !solid.inside(k, &[probe])?[0] {
+                return Ok(Err(miss));
+            }
         }
     }
 
@@ -437,14 +452,23 @@ pub(super) fn groove_section<K: Kernel>(
         outline.push([centre + half_root[1], size]);
         outline.push([centre - half_root[0], size]);
     }
-    Ok(Ok(Section {
-        frame: SketchFrame {
-            origin: joint.path.point(0.0),
-            x_axis: x0,
-            y_axis: y0,
-        },
-        outline,
-    }))
+    if slotted {
+        if outline.len() < 4 {
+            return Ok(Err(Miss::NoRoot));
+        }
+        // The gap goes on along the lips.
+        let below = [
+            (centre - bottom.0).max(values.gaps[0] - joint_off),
+            (bottom.1 - centre).max(values.gaps[1] + joint_off),
+        ];
+        outline = contour::deepened(outline, [centre - below[0], centre + below[1]], values.deep);
+    }
+    let frame = SketchFrame {
+        origin: joint.path.point(0.0),
+        x_axis: x0,
+        y_axis: y0,
+    };
+    contour::capped(k, values, joint, (part, other), frame, (outline, slotted))
 }
 
 /// Whether the groove laid along a seam takes metal from a lip: a square
@@ -456,11 +480,19 @@ pub(super) fn takes_metal<K: Kernel>(
     (part, other): Pair<'_, K::Shape>,
 ) -> Result<bool, String> {
     let here = section.moved(&joint.path.motion(joint.path.length() / 2.0));
-    let corners = &here.outline;
-    let last = corners[corners.len() - 1];
-    // Each flank from the mouth to the root, moved a little into the groove.
-    let flanks = [(corners[0], last, 1.0), (corners[1], corners[2], -1.0)];
-    let mut points = Vec::with_capacity(6);
+    let corners = here.prepared();
+    let n = corners.len();
+    // Each flank from the mouth to the root, moved a little into the groove;
+    // with a gap (mitcad#8210) also its sides from the root on.
+    let mut flanks = vec![
+        (corners[0], corners[n - 1], 1.0),
+        (corners[1], corners[2], -1.0),
+    ];
+    if n > 4 {
+        flanks.push((corners[n - 1], corners[n - 2], 1.0));
+        flanks.push((corners[2], corners[3], -1.0));
+    }
+    let mut points = Vec::with_capacity(3 * flanks.len());
     for (mouth, root, inward) in flanks {
         for f in [0.1, 0.5, 0.9] {
             points.push(here.frame.point([

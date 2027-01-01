@@ -243,6 +243,7 @@ impl ChamferOp {
             sides: edges.iter().map(|e| e.side).collect(),
             finishing: None,
             finish_feed: None,
+            slot_feed: None,
             repeat_finishing: false,
             finishing_overlap: 0.0,
             finishing_stepdowns: None,

@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! A body's Infill Zones in a slicer's 3MF (mitcad#6068): each zone as the
 //! slicer's modifier volume with the zone's infill density
-//! ([`mitcad_3mf::modifiers`] says the formats and where they are read
-//! from), put into a model and its settings files that the dialect's writer
+//! ([`mitcad_3mf::modifiers`] says the formats),
+//! put into a model and its settings files that the dialect's writer
 //! has made, whether they carry a print project or the geometry alone
 //! ([`super::Delivery`]).
 //!
 //! The zones are written in their order, and in every slicer a later volume
 //! counts where two overlap: PrusaSlicer's and the Bambu family's regions
-//! chain a modifier over the volumes before it (`PrintApply.cpp`,
-//! `generate_print_object_regions`, and `PrintObjectSlice.cpp`), and Cura
+//! chain a modifier over the volumes before it, and Cura
 //! goes by `infill_mesh_order`. A modifier sets the density alone: the
 //! pattern, the walls and the filament stay the part's.
 
@@ -136,8 +135,7 @@ pub(crate) fn write_zones(
                 }
                 Dialect::Cura => {
                     // No walls and no skin of its own, as Cura itself sets an
-                    // infill mesh (`PerObjectSettingsTool.py`,
-                    // `setMeshType`).
+                    // infill mesh.
                     let metadata = [
                         (
                             "extruder_nr",

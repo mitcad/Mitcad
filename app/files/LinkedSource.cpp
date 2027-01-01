@@ -5,15 +5,7 @@ namespace mitcad {
 namespace {
 
 const DocumentSnapshot::Component* findComponent(const DocumentSnapshot& snapshot, const QString& uid) {
-  if (uid.isEmpty()) {
-    return nullptr;
-  }
-  for (const DocumentSnapshot::Component& c : snapshot.components) {
-    if (c.uid == uid) {
-      return &c;
-    }
-  }
-  return nullptr;
+  return uid.isEmpty() ? nullptr : snapshot.component(uid);
 }
 
 bool linkedDesign(const DocumentSnapshot::Component* c) {

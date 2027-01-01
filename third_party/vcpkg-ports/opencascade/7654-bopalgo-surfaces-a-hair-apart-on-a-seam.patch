@@ -1,0 +1,214 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntPatch_Intersection: two surfaces that miss touching by up to 2e-7 mm next to a seam
+are taken as touching there, and no branch of a section is there twice next to a
+crossing (mitcad#7654).
+
+The case: two bent tubes of radius 1 across each other, bent opposite ways, one a hair
+higher: they miss touching by 1e-12 to 1e-7 mm on top and pass into each other as far
+below, each time on the seam of one tube. Common was empty, a valid shape, at some of
+these gaps and right at others, mostly with one tube as a B-spline.
+
+The causes:
+- The section is two branches there that go through the seam beside the point, 1.4e-6
+  mm to each side at a gap of 1e-12 mm and 4.5e-4 mm at 1e-7 mm. The surfaces part by
+  less than the tolerance between them, so a walk's last step to the seam ended on
+  either branch, or went through between them, by the last digits: a section had one
+  piece twice and another not at all. The edge/face step makes one vertex of both
+  places, for it tells two crossings of an edge apart only where the edge parts from
+  the face by 3e-7 mm between them.
+- A face's loop that came back to the vertex on the seam, off its start by less than
+  the vertex's tolerance, did not close where the face is a B-spline. That is port
+  patch 7857's fault, mended there.
+
+Now:
+- EndLinesAtCrossings (port patches 7122, 7212, 7527 and 7632) ends the lines in the
+  point also next to a seam and between their ends, up to a gap of 2e-7 mm. It did so
+  only while a vertex in the point reached both branches. 2e-7 mm is twice
+  Precision::Confusion(), the limit of port patches 7122 and 7448 for what is not
+  noise. The branches have to go through the seam within the crossing's zone, in which
+  the line's points are replaced by the point (AreBranchesOnSeamsInZone). A seam that
+  runs nearly along a line has them farther out, and the lines stay as walked.
+- A line that stops short of a crossing, inside both faces and a little outside the zone,
+  is taken away when its branch is walked again up to the crossing
+  (DropLinesStoppedShort). Since port patch 7632 such a line no longer counts as the
+  branch's, and both were in the section: a cylinder of radius 0.9998 across a torus of
+  radius 1, both B-splines, has two crossings 0.098 mm apart, and each of the four
+  branches from them was there twice.
+
+The two limits of DropLinesStoppedShort (mitcad#8116). A walk that stops short ends
+between the two branches or beside one, where they are too close to tell apart:
+- Three zones from the crossing. The zone of port patch 7122 is as far as the surfaces
+  part by less than the walk's tolerance, and branches that are taken as meeting pass the
+  point at no more than a zone, for their gap is no larger than that tolerance. A walk
+  stopped up to 2.6 times as far from the point as they are (measured for port patch
+  7843), so at most at 2.6 zones; the margin is 0.4. Measured: 1.0 to 1.13 zones for the
+  rods of the test, with 80 radii and without a gap, and 1.74 to 1.79 zones for tubes
+  1.5e-7 and 1.9e-7 mm apart. So no stop comes near this limit. What does is the end of
+  a line at the next crossing, whose distance does not hang on the tolerance: the test
+  has the next crossing just outside three zones and just inside. Such an end is that
+  crossing's, which port patch 8116 sees to.
+- 0.3 of the sine of the angle to the neighbour ray. At 0.5 an end would be as near to
+  the neighbour as to the ray. A gap bends a branch off its ray by the gap over twice the
+  tolerance, times the square of the zone over the distance: 0.08 and 0.10 at the stops
+  above, where 0.08 and 0.11 were measured, and without a gap at most 0.036. The margin
+  is 0.19 to what was found and 0.2 to half way. Nothing reaches the limit, so the test
+  has no case at it: a branch is 0.3 off its ray only within 1.29 times the branches'
+  distance from the point, and the walks with a gap stopped at 2.2 to 2.6 times.
+
+Each of the two patches needs the other: without 7857 the pairs with a B-spline tube
+were wrong at every gap from 1e-10 mm on.
+
+What stays: tubes 2.5e-7 to 1e-6 mm apart, and seams nearly along a section line with
+exact tolerances, are wrong at some places with and without the patch (mitcad#7733).
+
+It needs the port patches 7122, 7212, 7527, 7632 and 7857 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7654.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+index 6633a28e..888f2b84 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+@@ -289,6 +289,40 @@ void PutOnSeams(const Adaptor3d_Surface& theS1,
+   }
+ }
+ 
++//! (mitcad#7654) Whether the section's branches go through the seams the
++//! crossing is on within its zone. With a gap they go through a seam the root
++//! of twice the gap over the surfaces' curvature along it away: farther out,
++//! where the seam runs nearly along a ray, than the zone, which the lines'
++//! curvatures across give.
++bool AreBranchesOnSeamsInZone(const Adaptor3d_Surface& theS1,
++                              const Adaptor3d_Surface& theS2,
++                              const LinesCrossing&     theCrossing)
++{
++  const SurfacePoint a1(theS1, theCrossing.X[0], theCrossing.X[1]);
++  const SurfacePoint a2(theS2, theCrossing.X[2], theCrossing.X[3]);
++  gp_Vec             aN = a2.DU.Crossed(a2.DV);
++  aN.Normalize(); // FindCrossing found it defined
++  for (int i = 0; i < 4; ++i)
++  {
++    if (!theCrossing.IsOnSeam[i])
++    {
++      continue;
++    }
++    // the seam at the ends of u runs along v
++    const SurfacePoint& aOn    = i < 2 ? a1 : a2;
++    const gp_Vec        aAlong = i % 2 == 0 ? aOn.DV : aOn.DU;
++    double              aK1, aK2;
++    if (aAlong.Magnitude() <= gp::Resolution()
++        || !CurvatureAlong(a1, aAlong.Normalized(), aN, aK1)
++        || !CurvatureAlong(a2, aAlong.Normalized(), aN, aK2)
++        || 2. * theCrossing.Gap > std::abs(aK1 - aK2) * theCrossing.Zone * theCrossing.Zone)
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
+ //! (mitcad#7527) The crossing with the parameters it has for the ray: on a
+ //! seam those of the side the ray goes to.
+ LinesCrossing OnSideOfRay(const Adaptor3d_Surface& theS1,
+@@ -1378,6 +1412,48 @@ bool PartLinesAtCrossing(const Adaptor3d_Surface&
+   return true;
+ }
+ 
++//! (mitcad#7654) Takes away the lines that come to the crossing along the ray
++//! and stop short of it, inside both domains and not farther than theDist: the
++//! walk stopped where the surfaces are nearly tangent, a little outside the
++//! zone. One branch leaves along the ray, and it is walked again up to the
++//! crossing. theProbe is on it, theNear about it.
++void DropLinesStoppedShort(const occ::handle<Adaptor3d_TopolTool>&                theD1,
++                           const occ::handle<Adaptor3d_TopolTool>&                theD2,
++                           const LinesCrossing&                                   theCrossing,
++                           const gp_Vec&                                          theRay,
++                           const double                                           theDist,
++                           const gp_Pnt&                                          theProbe,
++                           const double                                           theNear,
++                           const double                                           theTol,
++                           NCollection_DynamicArray<occ::handle<IntPatch_WLine>>& theLines)
++{
++  NCollection_DynamicArray<occ::handle<IntPatch_WLine>> aLines;
++  for (int i = 0; i < theLines.Length(); ++i)
++  {
++    const occ::handle<IntPatch_WLine>& aLine   = theLines(i);
++    bool                               isShort = false;
++    if (!EndsAt(aLine, theCrossing, theTol) && DistanceToLine(aLine, theProbe) <= theNear)
++    {
++      for (int k = 0; k < 2 && !isShort; ++k)
++      {
++        const IntSurf_PntOn2S& anEnd = aLine->Point(k == 0 ? 1 : aLine->NbPnts());
++        const gp_Vec           aV(theCrossing.P, anEnd.Value());
++        const double           aL = aV.Magnitude();
++        double                 aX[4];
++        anEnd.Parameters(aX[0], aX[1], aX[2], aX[3]);
++        isShort = aL <= theDist
++                  && aV.Dot(theRay) > aL * std::sqrt(1. - 0.09 * theCrossing.Sine * theCrossing.Sine)
++                  && IsInside(theD1, theD2, aX);
++      }
++    }
++    if (!isShort)
++    {
++      aLines.Append(aLine);
++    }
++  }
++  theLines = aLines;
++}
++
+ //! Ends the walked lines of theLines at the surfaces' crossings, and walks
+ //! the lines missing there. theIsQuadric (mitcad#7212): the walk of a quadric
+ //! and a parametric surface, whose lines stay as walked where they end in the
+@@ -1474,21 +1550,28 @@ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1
+       }
+       else
+       {
+-        // (mitcad#7527) Next to a seam only where the lines meet in the point.
+-        // With a gap they are two branches that pass it, the root of twice the
+-        // gap over the surfaces' curvature away, and the walk has both, up to the
+-        // seam. The point is their end as long as a vertex there reaches them. A
+-        // gap of the rounding of coordinates, some metres long, is none.
+-        // (mitcad#7632) So it is between the ends of a line of two parametric
+-        // surfaces: without a gap a line there goes through the point, straight
+-        // on or, as a walk may, from one of the two lines into the other.
++        // (mitcad#7527, 7632) Next to a seam, and between the ends of a line of
++        // two parametric surfaces, only where the lines meet in the point. With a
++        // gap they are two branches that pass it, the root of twice the gap over
++        // the surfaces' curvature away. A gap of the rounding of coordinates, some
++        // metres long, is none, nor is one whose branches a vertex in the point
++        // reaches. (mitcad#7654) Nor is one up to 2e-7 mm, below which port patch
++        // 7122 takes the sides of a face for noise: an edge on the seam goes
++        // through both branches in one vertex then, and the last step of a walk
++        // to the seam ends on either of them.
++        const bool isApart = aCrossing.Gap > 1.e-12 && std::sqrt(2. * aCrossing.Bend) > theTolTang;
+         if (!isInside
+-            || ((isBetween || !IsInside(theD1, theD2, aX) || !IsInside(theD1, theD2, aCrossing.X))
+-                && aCrossing.Gap > 1.e-12 && std::sqrt(2. * aCrossing.Bend) > theTolTang))
++            || (isApart && aCrossing.Gap > 2. * Precision::Confusion()
++                && (isBetween || !IsInside(theD1, theD2, aX)
++                    || !IsInside(theD1, theD2, aCrossing.X))))
+         {
+           continue;
+         }
+         PutOnSeams(aS1, aS2, theTolTang, aCrossing);
++        if (isApart && !AreBranchesOnSeamsInZone(aS1, aS2, aCrossing))
++        {
++          continue;
++        }
+         if (!IsInsideOrOnSeam(aS1, theD1, aS2, theD2, aCrossing.X)
+             || !IsCrossingInDomains(aS1, theD1, aS2, theD2, aCrossing))
+         {
+@@ -1654,6 +1737,10 @@ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1
+       const int aFollowing = isCovered(aPieces);
+       if (aFollowing >= 0)
+       {
++        if (!theIsQuadric)
++        {
++          DropLinesStoppedShort(theD1, theD2, aCrossing, aRay, aDist, aProbe, aNear, theTolTang, aLines);
++        }
+         aLines.Append(aPieces(aFollowing));
+       }
+     }

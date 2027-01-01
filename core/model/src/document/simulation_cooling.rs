@@ -181,6 +181,7 @@ impl<K: Kernel> Document<K> {
                 }
             }
         }
+        problems.extend(self.fan_curve_problems(study));
         problems.extend(study.cooling.problems());
         problems
     }
@@ -206,11 +207,12 @@ impl<K: Kernel> Document<K> {
 
     /// The key of a cooling study's results with the design as it is now.
     pub(super) fn cooling_results_key(&self, study: &SimulationStudy) -> String {
-        cooling_key(
+        let own = cooling_key(
             study,
             &self.cooling_bodies(study),
             &self.simulation_body_placements(&study.bodies),
-        )
+        );
+        self.fan_curves_key(own, study)
     }
 
     /// The solver's problem with the bodies' triangles this near their shapes.
@@ -282,10 +284,12 @@ impl<K: Kernel> Document<K> {
     }
 
     /// The solver's problem and its room, refused in words while the study's
-    /// check finds problems or the solver cannot take it.
+    /// check finds problems or the solver cannot take it. A fan that names a fan
+    /// study has that study's curve, from the results in `folder` or solved here.
     fn cooling_problem(
         &self,
         study: &SimulationStudy,
+        folder: Option<&ResultsFolder>,
         exact: bool,
     ) -> Result<(CoolingProblem, Room), ModelError> {
         let name = &study.name;
@@ -296,6 +300,7 @@ impl<K: Kernel> Document<K> {
                 problems.join("; ")
             )));
         }
+        let study = &self.with_fan_curves(study, folder)?;
         let of = |deviation: f64| -> Result<(CoolingProblem, Room), ModelError> {
             let problem = self.cooling_problem_at(study, deviation)?;
             let room = Room::new(&problem, 1.0)
@@ -325,7 +330,7 @@ impl<K: Kernel> Document<K> {
             study.cooling = cooling.clone();
             study.check().map_err(invalid)?;
         }
-        let (_, room) = self.cooling_problem(&study, false)?;
+        let (_, room) = self.cooling_problem(&study, None, false)?;
         Ok((room.numbers, estimate_cooling(&room, gpu)))
     }
 
@@ -420,7 +425,7 @@ impl<K: Kernel> Document<K> {
                 file: None,
             }));
         }
-        let (problem, _) = self.cooling_problem(study, true)?;
+        let (problem, _) = self.cooling_problem(study, folder, true)?;
         Ok(PreparedCooling::Job(Box::new(CoolingSolveJob {
             name: name.to_owned(),
             id: study.identity.id(),

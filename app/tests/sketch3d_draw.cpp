@@ -352,6 +352,26 @@ void snapTests() {
   SnapTarget bare = target(SnapKind::OnEdge, 0.0);
   bare.what = QStringLiteral("edge E{a|b} of F1.b0");
   CHECK(snapBadge(bare) == QStringLiteral("On Edge"));
+  // The Object snap menu's checks (mitcad#8194): what each target is to them.
+  const auto runs = [](SnapTarget snap, const char* off) {
+    return snapRuns(snap, QSet<QString>{QLatin1String(off)});
+  };
+  SnapTarget end = target(SnapKind::Point, 0.0, true);
+  end.curveEnd = true;
+  CHECK(!runs(end, "endpoint") && runs(end, "node") && !runs(target(SnapKind::Point, 0.0, true), "node"));
+  end.kind = SnapKind::Center;
+  CHECK(runs(end, "center") && runs(end, "endpoint") && !runs(target(SnapKind::Center, 0.0, true), "center"));
+  CHECK(!runs(target(SnapKind::Origin, 0.0), "origin") && !runs(target(SnapKind::Midpoint, 0.0), "midpoint"));
+  CHECK(!runs(target(SnapKind::OnCurve, 0.0), "nearest") && !runs(target(SnapKind::OnEdge, 0.0), "nearest") &&
+        !runs(face, "nearest"));
+  SnapTarget linked = target(SnapKind::LinkedPoint, 0.0);
+  linked.source = QJsonObject{{QStringLiteral("body"), QStringLiteral("F1.b0")}, {QStringLiteral("vertex"), QStringLiteral("V1")}};
+  CHECK(!runs(linked, "endpoint") && runs(linked, "node"));
+  linked.source = QJsonObject{{QStringLiteral("sketch"), QStringLiteral("F2")}, {QStringLiteral("point"), QStringLiteral("p1")}};
+  CHECK(runs(linked, "endpoint") && runs(linked, "node"));
+  linked.source = QJsonObject{{QStringLiteral("datum"), QStringLiteral("F3")}};
+  CHECK(!runs(linked, "node") && runs(linked, "endpoint"));
+  CHECK(runs(guide, "nearest") && target(SnapKind::Placed, 0.0).fixesPlace());
 }
 
 void inputTests() {
@@ -425,6 +445,24 @@ void inputTests() {
   line = lineCommand(QStringLiteral("F2"), loose({0, 0, 0}), loose({-20, 0, 0}), SegmentInput(), Axis3::X, false);
   CHECK(line.value(QStringLiteral("axis")).toString() == QStringLiteral("x"));
   CHECK(line.value(QStringLiteral("sense")).toString() == QStringLiteral("negative"));
+  // Extensions (mitcad#8106): each outward from its own pick, whichever is
+  // first, and a plain zero is none while a parameter that is zero now is one.
+  {
+    SegmentInput past;
+    past.extensions[0] = typed(3.0, QStringLiteral("3 mm"));
+    past.extensions[1] = typed(7.0, QStringLiteral("7 mm"));
+    auto ends = extendedLine({0, 0, 0}, {30, 0, 40}, past);
+    CHECK(same(ends[0], {-1.8, 0, -2.4}) && same(ends[1], {34.2, 0, 45.6}));
+    ends = extendedLine({30, 0, 40}, {0, 0, 0}, past);
+    CHECK(same(ends[0], {31.8, 0, 42.4}) && same(ends[1], {-4.2, 0, -5.6}));
+    past.extensions[0] = typed(0.0, QStringLiteral("0 mm"));
+    past.extensions[1] = typed(0.0, QStringLiteral("gap"));
+    CHECK(!past.anyEdited());
+    line = lineCommand(QStringLiteral("F2"), start, loose({30, 0, 40}), past, std::nullopt, false);
+    CHECK(!line.contains(QStringLiteral("start_extension")));
+    CHECK(line.value(QStringLiteral("end_extension")).toString() == QStringLiteral("gap"));
+    CHECK(line.value(QStringLiteral("start_source")).toString() == QStringLiteral("origin"));
+  }
   // A snapped end's source goes with the line.
   PlacedPoint vertex = loose({40, 30, 20});
   vertex.snap.kind = SnapKind::LinkedPoint;

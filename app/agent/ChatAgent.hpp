@@ -171,7 +171,7 @@ public:
   // The one notice before the first message: what leaves the computer and
   // where to.
   virtual QString privacyNotice() const {
-    return tr("What you write here, the selection, the open comments, pictures of the view and the pictures you attach "
+    return tr("What you write here, the selection, the open to-dos, pictures of the view and the pictures you attach "
               "go to %1's service, whose terms apply. The agent changes this design through MitCad's tools.")
         .arg(name());
   }

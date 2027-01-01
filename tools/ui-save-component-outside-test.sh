@@ -70,7 +70,7 @@ ui_expect_log "Browser Root/Box:1 at" "the browser lists Box:1"
 echo "--- 1. Replace with a link to a file outside the project: said before saving, saved into the project"
 row_menu "Browser Root/Box:1"
 ui_mark
-ui_step "choose Save Component as Design…" ui_menu_choose "$ENTRY"
+ui_step "choose Save Component as Design…" ui_menu_choose "Save As" "$ENTRY"
 ui_expect_new "Save Component as Design dialog opened: Box; references: none" "the dialog opened"
 ui_focus_dialog '^Save Component as Design$'
 ui_mark
@@ -98,7 +98,7 @@ ui_step "Escape (clear the selection)"     ui_key Escape
 echo "--- 2. Without Replace with a link: no question, the file where it was asked"
 row_menu "Browser Root/Plate:1"
 ui_mark
-ui_step "choose Save Component as Design…" ui_menu_choose "$ENTRY"
+ui_step "choose Save Component as Design…" ui_menu_choose "Save As" "$ENTRY"
 ui_expect_new "Save Component as Design dialog opened: Plate; references: none" "the dialog opened"
 ui_focus_dialog '^Save Component as Design$'
 ui_mark

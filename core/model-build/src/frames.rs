@@ -26,7 +26,7 @@ use crate::place::{
     value_in,
 };
 use crate::prelude::*;
-use crate::spacing::replace_member;
+use crate::spacing::{member_occurrence, replace_member};
 use crate::timber::PointTo;
 use crate::wood::goes_on_timber;
 use crate::{BuildRole, SourceId};
@@ -3027,10 +3027,8 @@ impl<K: Kernel> FramesCrateOps<K> for Document<K> {
             let to_part = inverse(&placement);
             if let Some((angle, leans)) = &spec.plumb {
                 let cut = |lean: V3| {
-                    Tilt::towards(to_part.apply_vector(lean)).map(|tilt| EndCut {
-                        angle: ValueInput::Number(*angle),
-                        tilt: Some(tilt),
-                    })
+                    Tilt::towards(to_part.apply_vector(lean))
+                        .map(|tilt| EndCut::about(ValueInput::Number(*angle), Some(tilt)))
                 };
                 plan.own_ends = Ends {
                     a: cut(leans[0]),
@@ -3953,6 +3951,18 @@ impl<K: Kernel> FramesCrateOps<K> for Document<K> {
         }
         let active = self.build_host();
         self.state().editable(active)?;
+        // What is joined on to the members that go stays where it is
+        // (mitcad#7954); those that stay go where the frames have them now.
+        let mut stay = BTreeSet::new();
+        for plan in &plans {
+            let host = plan.component.filter(|_| !plan.flat).unwrap_or(active);
+            stay.extend(
+                plan.keep
+                    .values()
+                    .filter_map(|c| member_occurrence(self.state(), *c, host)),
+            );
+        }
+        let held = self.held_sides().without(&stay);
         let first = &plans[0];
         let label = match before {
             Some(_) => format!("Edit {}", first.name),
@@ -3964,9 +3974,11 @@ impl<K: Kernel> FramesCrateOps<K> for Document<K> {
             self.all_or_nothing(|doc| -> Result<_, ModelError> {
                 let depth = doc.undo_depth();
                 let made = doc.apply(|state| {
+                    let mut gone = Vec::new();
                     for removal in &removals {
-                        apply_remove(state, removal)?;
+                        gone.extend(apply_remove(state, removal)?.features);
                     }
+                    state.hold_sides(gone, &BTreeSet::new(), &held);
                     let mut made: Vec<MadeFrame> = Vec::new();
                     for plan in &plans {
                         let first = made.first().map(|m| m.lead);

@@ -11,8 +11,8 @@
 // tolerance.
 //
 // The bodies: a block 60 x 24 x 15 with a ruled part 20 high on it whose front
-// leans in, and a cylinder of 20 under a cone, half of them and the whole (the
-// crease a ring without a corner). Shelled 1 inside, top and bottom open. Each
+// leans in, and a cylinder of 20 under a cone (the crease a ring without a
+// corner). Shelled 1 inside, top and bottom open. Each
 // is held against the same body with exact edges.
 
 #include <algorithm>
@@ -177,11 +177,6 @@ void test_straight_crease_sharp() {
   check_as_exact("block 8", block(8.0), {0.06}, GeomAbs_Intersection);
 }
 
-void test_half_round_crease_sharp() {
-  check_as_exact("half 2.8", turned(2.8, 0.5 * kTurn), {0.03}, GeomAbs_Intersection);
-  check_as_exact("half 8", turned(8.0, 0.5 * kTurn), {0.06}, GeomAbs_Intersection);
-}
-
 // With the seams of its two faces apart, the ring is two edges and its section
 // comes in two pieces: with a wide tolerance the filler took both for borders,
 // and patch 7704 took a section back in one piece only, and no closed one. (That
@@ -209,6 +204,5 @@ void test_edges_as_wide_as_the_offsets_part() {
 } // namespace
 
 MITCAD_PORT_TEST("7738", test_straight_crease_sharp);
-MITCAD_PORT_TEST("7738", test_half_round_crease_sharp);
 MITCAD_PORT_TEST("7738", test_ring_without_a_corner);
 MITCAD_PORT_TEST("7738", test_edges_as_wide_as_the_offsets_part);

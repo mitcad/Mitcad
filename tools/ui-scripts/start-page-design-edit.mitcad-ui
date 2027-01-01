@@ -3,14 +3,17 @@
 # (mitcad#5673): one Local project, Shop, with plate and bracket at its top
 # and parts/gear (made by the test), and the Start page at launch.
 #   1. Shop's cards; plate pinned from its card's menu, which offers
-#      Open | Pin | Show in Folder | Rename… | Move to Project… | Delete; its
-#      Show in Folder opens the folder that holds it (mitcad#5998).
+#      Open | Pin | Show in Folder | Version History… | Rename… | Move to
+#      Project… | Delete; its Show in Folder opens the folder that holds it
+#      (mitcad#5998).
 #   2. Rename…: a name that cannot be a file's is refused and asked again,
 #      then bracket (there already) is refused by the project and asked
 #      again, then base-plate renames it as a new version; the card shows
 #      the new name and keeps its pin.
 #   3. Delete, after the Projects panel's question: a new version, the card
 #      gone.
+#   4. bracket renamed to bracket-2, its card clicked while the rename runs:
+#      busy meanwhile, then the renamed design opens.
 # Run with MITCAD_START_PAGE=1 by tools/ui-start-page-design-edit-test.sh.
 expect-ever '^Start page at launch: shown$' 30
 expect-ever '^Start page shown$' 30
@@ -26,7 +29,7 @@ wait-log '^Start page card Shop/plate\.mitcad at ' 10
 wait-idle
 mark
 context-menu-logged '^Start page card Shop/plate\.mitcad at ' 'Pin'
-wait-log '^Context menu: Open \| Pin \| Show in Folder \| Rename… \| Move to Project… \| Delete$' 10
+wait-log '^Context menu: Open \| Pin \| Show in Folder \| Version History… \| Rename… \| Move to Project… \| Delete$' 10
 wait-log '^Start page pinned: Shop/plate\.mitcad$' 10
 wait-idle
 
@@ -34,7 +37,7 @@ wait-idle
 # design (MITCAD_TEST_LOG_URLS: logged, not opened).
 mark
 context-menu-logged '^Start page card Shop/plate\.mitcad at ' 'Show in Folder'
-wait-log '^Context menu: Open \| Unpin \| Show in Folder \| Rename… \| Move to Project… \| Delete$' 10
+wait-log '^Context menu: Open \| Unpin \| Show in Folder \| Version History… \| Rename… \| Move to Project… \| Delete$' 10
 wait-log '^Start page: show in folder Shop/plate\.mitcad$' 10
 wait-log '^Open URL \(test, not opened\): file:///.*/projects/Shop$' 10
 wait-idle
@@ -43,7 +46,7 @@ expect-no-qt-popup
 # 2. Rename…: refused twice, then renamed.
 mark
 context-menu-logged '^Start page card Shop/plate\.mitcad at ' 'Rename…'
-wait-log '^Context menu: Open \| Unpin \| Show in Folder \| Rename… \| Move to Project… \| Delete$' 10
+wait-log '^Context menu: Open \| Unpin \| Show in Folder \| Version History… \| Rename… \| Move to Project… \| Delete$' 10
 wait-log '^Start page chosen: rename plate\.mitcad$' 10
 focus-dialog '^Rename Design$'
 wait-log '^Start page rename dialog: Shop/plate\.mitcad$' 10
@@ -74,7 +77,7 @@ wait-idle
 # design keeps its pin (Unpin in its menu).
 mark
 context-menu-logged '^Start page card Shop/base-plate\.mitcad at ' 'Delete'
-wait-log '^Context menu: Open \| Unpin \| Show in Folder \| Rename… \| Move to Project… \| Delete$' 10
+wait-log '^Context menu: Open \| Unpin \| Show in Folder \| Version History… \| Rename… \| Move to Project… \| Delete$' 10
 wait-log '^Start page chosen: delete base-plate\.mitcad$' 10
 focus-dialog '^Delete$'
 wait-log '^Delete dialog: base-plate\.mitcad \(' 10
@@ -85,4 +88,25 @@ wait-log '^Start page deleted: Shop/base-plate\.mitcad$' 10
 wait-log '^Start page place: Shop \(1 folders, 1 designs\)$' 30
 wait-idle
 expect-no-log '^Delete: changes no version holds'
+
+# 4. A click on the card while the rename still runs (mitcad#8188): the
+# window is busy, and the click comes once the design has its new name and
+# opens it (MITCAD_TEST_VERSION_DELAY_MS makes the rename last).
+mark
+context-menu-logged '^Start page card Shop/bracket\.mitcad at ' 'Rename…'
+wait-log '^Start page chosen: rename bracket\.mitcad$' 10
+focus-dialog '^Rename Design$'
+wait-log '^Start page rename dialog: Shop/bracket\.mitcad$' 10
+key ctrl+a
+type 'bracket-2'
+key Return
+focus-main
+wait-log '^Wait cursor on: project move \(depth 1\)$' 10
+expect-no-log '^Projects panel: move recorded'
+click-logged '^Start page card Shop/bracket\.mitcad at '
+wait-log '^Start page renamed: Shop/bracket\.mitcad to bracket-2\.mitcad$' 30
+expect-log '^Wait cursor off: project move \(depth 1\)$'
+wait-log '^Start page chosen: open bracket-2' 10
+wait-log '^Opened .*/projects/Shop/bracket-2\.mitcad$' 30
+expect-never '^Start page: the file of a card is gone'
 expect-never 'TestDriver: FAIL'

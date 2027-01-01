@@ -1,0 +1,201 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntPatch_Intersection, BOPAlgo_PaveFiller: the section of two tori is also walked from
+the points where their edges cross (W-280).
+
+The case: twelve pipes of diameter 0.1 that rise from a small half circle and bend
+outwards, side by side, 0.0996 apart at their feet, so that neighbours overlap by
+0.0004 there. Joined with each other, or with a rail along that half circle, all but one
+of them were gone, or nearly all of the body (0.0003 mm3 of 0.354). It hung on the order
+of the bodies and on which side of a pipe its seam is.
+
+The cause: the section of two tori is walked from points of the section of two coarse
+meshes. The meshes are farther off the tori than the tori overlap, and by where their
+points fall they meet or not. Where they did not, two neighbours had no section curve,
+their faces were not split, and the solids could not be put together.
+
+The pave filler knows points of that section before it starts: where edges of the one
+face cross the other face, or edges of it. Three things kept them from being used:
+- GetEFPnts gives the crossings of an edge and a face. The circles at the feet of two
+  pipes lie in one plane, and their crossings are those of two edges.
+- IntTools_FaceFace takes the known points away where a face is a torus.
+- ParamParamPerfom walks from the known points first, which would give sections that are
+  right today other points.
+
+Now, for two tori, the crossings of their edges are given as well and kept, and the walk
+from the meshes comes first, as before. Only where a known point lies on none of the
+lines found, by the measure of patch 4260 (a tenth of the segment's length and the
+faces' tolerance), a walk starts from it, and the section is made again with its lines.
+No tolerance is changed. IsEmpty of the intersection is false where only a walk from a
+known point found lines; for two spline surfaces too it was true there.
+
+Its bounds:
+- It is for two tori. Other pairs of faces have the known points they had, and no
+  crossings of edges.
+- Where no walk from a missed point finds a line (faces that touch there), or no more
+  lines come of it, the section is the one from before.
+- A section inside both faces that crosses none of their edges, and that the meshes
+  miss, is still not found.
+
+It goes after 4260, 7031 and 8088, on whose state its lines stand.
+
+Tests, cases and measurements:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8280.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+@@ -4076,6 +4076,11 @@
+ 
+ //=================================================================================================
+ 
++template <class Intersection>
++static int IsOnALineFound(const Intersection& theInter, const gp_Pnt& thePnt, const double theTol);
++
++//=================================================================================================
++
+ void IntPatch_Intersection::ParamParamPerfom(const occ::handle<Adaptor3d_Surface>&   theS1,
+                                              const occ::handle<Adaptor3d_TopolTool>& theD1,
+                                              const occ::handle<Adaptor3d_Surface>&   theS2,
+@@ -4100,14 +4105,50 @@
+   //
+   if (!theD1->DomainIsInfinite() && !theD2->DomainIsInfinite())
+   {
+-    bool ClearFlag = true;
+-    if (!ListOfPnts.IsEmpty())
++    const bool areTori   = theS1->GetType() == GeomAbs_Torus && theS2->GetType() == GeomAbs_Torus;
++    bool       ClearFlag = true;
++    if (!ListOfPnts.IsEmpty() && !areTori)
+     {
+       interpp
+         .Perform(theS1, theD1, theS2, theD2, TolTang, TolArc, myFleche, myUVMaxStep, ListOfPnts);
+       ClearFlag = false;
+     }
+     interpp.Perform(theS1, theD1, theS2, theD2, TolTang, TolArc, myFleche, myUVMaxStep, ClearFlag);
++    // (W-280) The points in which the section of two tori is known to pass
++    // (ListOfPnts) that lie on none of the lines found. The walks start from
++    // the section of two coarse meshes, which is empty where the tori overlap
++    // by less than the meshes are off them. The section is then made again,
++    // walked from those points first; where each lies on a line found, or no
++    // line starts there, it is the one above.
++    if (areTori && interpp.IsDone())
++    {
++      NCollection_List<IntSurf_PntOn2S> aMissed;
++      for (NCollection_List<IntSurf_PntOn2S>::Iterator anIt(ListOfPnts); anIt.More(); anIt.Next())
++      {
++        // (Their 3D points are not set: BOPAlgo_PaveFiller::GetEFPnts.)
++        double aU1, aV1, aU2, aV2;
++        anIt.Value().Parameters(aU1, aV1, aU2, aV2);
++        if (IsOnALineFound(interpp, theS1->Value(aU1, aV1), myTolArc) == 0)
++        {
++          aMissed.Append(anIt.Value());
++        }
++      }
++      if (!aMissed.IsEmpty())
++      {
++        IntPatch_PrmPrmIntersection aWithMissed;
++        aWithMissed
++          .Perform(theS1, theD1, theS2, theD2, TolTang, TolArc, myFleche, myUVMaxStep, aMissed);
++        if (aWithMissed.IsDone() && !aWithMissed.IsEmpty())
++        {
++          aWithMissed
++            .Perform(theS1, theD1, theS2, theD2, TolTang, TolArc, myFleche, myUVMaxStep, false);
++          if (aWithMissed.IsDone() && aWithMissed.NbLines() > interpp.NbLines())
++          {
++            interpp = aWithMissed;
++          }
++        }
++      }
++    }
+   }
+   else if ((theD1->DomainIsInfinite()) ^ (theD2->DomainIsInfinite()))
+   {
+@@ -4182,8 +4223,9 @@
+   if (interpp.IsDone())
+   {
+     done = true;
+     tgte = false;
+-    empt = interpp.IsEmpty();
++    // (The walk from the meshes tells it of its own lines alone.)
++    empt = interpp.IsEmpty() && interpp.NbLines() == 0;
+ 
+     for (int i = 1; i <= interpp.NbLines(); i++)
+     {
+@@ -4349,9 +4391,8 @@
+ //            from a line's only point, 0 where it lies on none, -1 where a
+ //            line found is not a polyline (not checked).
+ //=======================================================================
+-static int IsOnALineFound(const IntPatch_ImpPrmIntersection& theInter,
+-                          const gp_Pnt&                      thePnt,
+-                          const double                       theTol)
++template <class Intersection>
++static int IsOnALineFound(const Intersection& theInter, const gp_Pnt& thePnt, const double theTol)
+ {
+   const double aTol = std::max(theTol, Precision::Confusion());
+   if (theInter.IsEmpty())
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+@@ -738,7 +738,48 @@
+       aFaceFace.SetTolFF(aTolFF);
+       //
+       NCollection_List<IntSurf_PntOn2S> aListOfPnts;
+       GetEFPnts(nF1, nF2, aListOfPnts);
++      // (W-280) Two tori also meet where an edge of one crosses an edge of the
++      // other: such a crossing is one of the two edges, not of an edge and a
++      // face. The meshes from which their section is walked miss it where the
++      // tori overlap by less than the meshes are off them.
++      if (aBAS1.GetType() == GeomAbs_Torus && aBAS2.GetType() == GeomAbs_Torus)
++      {
++        NCollection_Map<int> aMVDone;
++        for (TopExp_Explorer anExpE1(aF1, TopAbs_EDGE); anExpE1.More(); anExpE1.Next())
++        {
++          for (TopExp_Explorer anExpE2(aF2, TopAbs_EDGE); anExpE2.More(); anExpE2.Next())
++          {
++            const NCollection_List<int>* pVertices = aEEMap.Seek(
++              BOPDS_Pair(myDS->Index(anExpE1.Current()), myDS->Index(anExpE2.Current())));
++            if (!pVertices)
++            {
++              continue;
++            }
++            for (NCollection_List<int>::Iterator anItV(*pVertices); anItV.More(); anItV.Next())
++            {
++              if (!aMVDone.Add(anItV.Value()))
++              {
++                continue;
++              }
++              const gp_Pnt aPnt = BRep_Tool::Pnt(TopoDS::Vertex(myDS->Shape(anItV.Value())));
++              GeomAPI_ProjectPointOnSurf& aProj1 = myContext->ProjPS(aF1);
++              GeomAPI_ProjectPointOnSurf& aProj2 = myContext->ProjPS(aF2);
++              aProj1.Perform(aPnt);
++              aProj2.Perform(aPnt);
++              if (aProj1.IsDone() && aProj2.IsDone())
++              {
++                double aU1, aV1, aU2, aV2;
++                aProj1.LowerDistanceParameters(aU1, aV1);
++                aProj2.LowerDistanceParameters(aU2, aV2);
++                IntSurf_PntOn2S aPntOn2S;
++                aPntOn2S.SetValue(aU1, aV1, aU2, aV2);
++                aListOfPnts.Append(aPntOn2S);
++              }
++            }
++          }
++        }
++      }
+       int aNbLP = aListOfPnts.Extent();
+       if (aNbLP)
+       {
+diff --git a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx
+--- a/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx
++++ b/src/ModelingAlgorithms/TKBO/IntTools/IntTools_FaceFace.cxx
+@@ -537,7 +537,8 @@
+       && (aType1 != GeomAbs_OtherSurface) && (aType2 != GeomAbs_BSplineSurface)
+       && (aType2 != GeomAbs_BezierSurface) && (aType2 != GeomAbs_OtherSurface))
+   {
+-    if ((aType1 == GeomAbs_Torus) || (aType2 == GeomAbs_Torus))
++    // (W-280) Two tori keep them: IntPatch_Intersection::ParamParamPerfom
++    if ((aType1 == GeomAbs_Torus) != (aType2 == GeomAbs_Torus))
+     {
+       myListOfPnts.Clear();
+     }

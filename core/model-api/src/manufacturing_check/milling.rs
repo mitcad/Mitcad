@@ -17,7 +17,7 @@ use super::super::ApiError;
 use super::super::print::{PrintLocal, print_tolerance};
 use super::super::print_checks::{asked, has_thin_wall, wall_request};
 use super::limits::{FromDesign, Limits};
-use super::{Checked, Finding, Level, Measure, Part, Place, Solid, stopped};
+use super::{Checked, Finding, Level, Measure, Part, Place, Solid, stopped, unmeasured};
 use mitcad_model::MaterialSource;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::manufacturing::limits::LimitGroup;
@@ -215,7 +215,7 @@ fn body<K: Kernel>(
     corners(part, prepared, &surface, &rounds, &reached, findings);
     holes(part, prepared, &surface, &rounds, findings);
     part.doc.print_stop()?;
-    thin_walls(part, index, limits.need("milled_wall"), &surface, findings)?;
+    thin_walls(part, index, limits.need("milled_wall"), solid, findings)?;
     travel(part, setups, &surface, findings);
     Ok(())
 }
@@ -392,7 +392,7 @@ fn thin_walls<K: Kernel>(
     part: &Part<'_, K>,
     index: usize,
     least: f64,
-    surface: &Surface<'_>,
+    solid: &Solid,
     findings: &mut Vec<Finding>,
 ) -> Result<(), ApiError> {
     let answer = asked(
@@ -406,7 +406,9 @@ fn thin_walls<K: Kernel>(
         return Ok(());
     }
     let cancelled = part.cancelled();
-    for wall in walls::thin_walls(surface, least, &cancelled).map_err(stopped)? {
+    let exact = solid.exact(part.doc.kernel(), part.bodies[index].shape, false)?;
+    let found = walls::thin_walls(&solid.surface(), least, Some(&exact), &cancelled);
+    for wall in found.map_err(unmeasured)? {
         findings.push(
             Finding::new(
                 "thin_wall",

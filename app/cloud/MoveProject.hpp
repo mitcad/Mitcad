@@ -30,6 +30,7 @@ struct Listing {
   QStringList designs; // the designs' project paths ('/'), sorted
   QStringList others;  // the other files' project paths (they stay), sorted
   int releases = 0;    // the releases marked in it (their marks stay)
+  bool milestones = false; // it has milestones (likewise)
   // The folders that hold designs ("" the project's top), sorted.
   QStringList folders() const;
 };
@@ -57,6 +58,8 @@ QString othersText(const Listing& listing);
 // "2 releases stay marked only in the local project: MitCad Cloud keeps no
 // releases." ("" none, mitcad#6480).
 QString releasesText(const Listing& listing);
+// The same of its milestones (mitcad#8118); empty without any.
+QString milestonesText(const Listing& listing);
 // The refusal of a project without a design.
 QString noDesignsText(const QString& name);
 // A project with a git remote: "Its versions are also on github.com: the

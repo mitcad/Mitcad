@@ -1275,6 +1275,9 @@ impl SketchEdit<'_> {
                 made.active = false;
                 made.inactive_reason = d.inactive_reason.clone();
             }
+            if d.tolerance.is_some() {
+                self.set_tolerance(id, d.tolerance.clone())?;
+            }
         }
         for nested in &block.instances {
             let m = |u: EntityUid| map.get(&u).copied();
@@ -1772,6 +1775,7 @@ impl SketchEdit<'_> {
                 active: d.active,
                 inactive_reason: d.inactive_reason.clone(),
                 switched: d.switched,
+                tolerance: d.tolerance.clone(),
             });
         }
         // The instances of other blocks among its geometry become the
@@ -2349,6 +2353,7 @@ impl SketchEdit<'_> {
                 active: d.active,
                 inactive_reason: d.inactive_reason.clone(),
                 switched: d.switched,
+                tolerance: d.tolerance.clone(),
             });
         }
         // The block's frame: the selection's ids, positions from the base.

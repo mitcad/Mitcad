@@ -2,6 +2,7 @@
 #include "mitcad/geometry/contact.hpp"
 
 #include <cstddef>
+#include <optional>
 
 #include <BRepBndLib.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
@@ -67,7 +68,9 @@ std::vector<ToolContact> tool_contacts(const Shape& tool, const std::vector<cons
       if (!found) {
         found = true;
         for (TopExp_Explorer solid(tool.occt(), TopAbs_SOLID); solid.More(); solid.Next()) {
-          points.push_back(detail::interior_point(solid.Current()));
+          if (const std::optional<gp_Pnt> point = detail::interior_point(solid.Current())) {
+            points.push_back(*point);
+          }
         }
       }
       for (const gp_Pnt& point : points) {

@@ -25,7 +25,7 @@ window-resize 820 520
 # 1. Edit… on C1: an image replaced by a file, the text changed.
 mark
 command view.comments
-focus-dialog '^Comments$'
+focus-dialog '^Open To-dos$'
 wait-log '^Comments row C1 at '
 dialog-click-logged '^Comments row C1 at '
 wait-log '^Comments selected: C1$'
@@ -33,8 +33,8 @@ wait-log '^Comments details images: C1: A1 first[.]png, A2 second[.]png, A3 thir
 mark
 dialog-click-logged '^Comments Edit at -?[0-9]+,-?[0-9]+$'
 wait-log '^Comments Edit clicked: C1$'
-focus-dialog '^Edit Comment 1$'
-wait-log '^Comment dialog opened: Edit Comment 1: '
+focus-dialog '^Edit To-do 1$'
+wait-log '^Comment dialog opened: Edit To-do 1: '
 wait-log '^Comment dialog image rows: A1 first[.]png, A2 second[.]png$'
 dialog-resize 420 360
 expect-dialog-fits
@@ -50,7 +50,7 @@ key Ctrl+a
 type "${MITCAD_TEST_WORK}/photo.png"
 key Return
 wait-log '^Comment image chosen: photo[.]png, 256 x 256$'
-focus-dialog '^Edit Comment 1$'
+focus-dialog '^Edit To-do 1$'
 wait-log '^Comment dialog image rows: A2 second[.]png, new photo[.]png$'
 expect-dialog-fits
 focus-widget commentText
@@ -62,7 +62,7 @@ wait-log '^Comment dialog: Round these corners 2 mm$'
 wait-log '^Comment edited: C1$'
 wait-log '^Comment C1: open, user, Design: Round these corners 2 mm$'
 wait-log '^Comment C1 image A6: photo[.]png, image/png, 256 x 256$'
-focus-dialog '^Comments$'
+focus-dialog '^Open To-dos$'
 wait-log '^Comments details images: C1: A2 second[.]png, A6 photo[.]png, A3 third[.]png, A4 fourth[.]png$'
 
 # 2. Edit… on the agent's reply: an annotated capture added.
@@ -71,7 +71,7 @@ dialog-click-logged '^Comments row C1 reply 2 at '
 wait-log '^Comments selected: C1 reply 2$'
 dialog-click-logged '^Comments Edit at -?[0-9]+,-?[0-9]+$'
 wait-log '^Comments Edit clicked: C1$'
-focus-dialog '^Edit Reply 2 to Comment 1$'
+focus-dialog '^Edit Reply 2 to To-do 1$'
 wait-log '^Comment dialog image rows: none$'
 mark
 button '^Capture and Annotate' commentCaptureImage
@@ -89,7 +89,7 @@ dialog-drag-logged '^Markup picture at ' -80 -40 80 -40
 wait-log '^Markup shapes: line$'
 button '^Attach$' markupAttach
 wait-log '^Markup attached: capture[.]png [0-9]+ x [0-9]+, 1 shapes: line$'
-focus-dialog '^Edit Reply 2 to Comment 1$'
+focus-dialog '^Edit Reply 2 to To-do 1$'
 wait-log '^Comment dialog image rows: new capture[.]png$'
 focus-widget commentText
 key Ctrl+a
@@ -99,7 +99,7 @@ key Return
 wait-log '^Comment edited: C1 reply 2$'
 wait-log '^Comment C1 reply 2: claude-code: Which radius, 2 or 3 mm[?]$'
 wait-log '^Comment C1 reply 2 image A7: capture[.]png, image/png, [0-9]+ x [0-9]+$'
-focus-dialog '^Comments$'
+focus-dialog '^Open To-dos$'
 wait-log '^Comments details images: C1 reply 2: A7 capture[.]png$'
 
 # 3. Edit… on reply 1: one image removed alone.
@@ -108,7 +108,7 @@ dialog-click-logged '^Comments row C1 reply 1 at '
 wait-log '^Comments selected: C1 reply 1$'
 dialog-click-logged '^Comments Edit at -?[0-9]+,-?[0-9]+$'
 wait-log '^Comments Edit clicked: C1$'
-focus-dialog '^Edit Reply 1 to Comment 1$'
+focus-dialog '^Edit Reply 1 to To-do 1$'
 wait-log '^Comment dialog image rows: A3 third[.]png, A4 fourth[.]png$'
 mark
 button '^Remove Image$' commentRemoveImage_A4
@@ -118,7 +118,7 @@ focus-widget commentText
 mark
 key Return
 wait-log '^Comment edited: C1 reply 1$'
-focus-dialog '^Comments$'
+focus-dialog '^Open To-dos$'
 wait-log '^Comments details images: C1 reply 1: A3 third[.]png$'
 wait-log '^Comment C1 reply 1: user: Like these$'
 
@@ -128,24 +128,24 @@ dialog-click-logged '^Comments row C2 at '
 wait-log '^Comments selected: C2$'
 dialog-click-logged '^Comments Edit at -?[0-9]+,-?[0-9]+$'
 wait-log '^Comments Edit clicked: C2$'
-focus-dialog '^Edit Comment 2$'
+focus-dialog '^Edit To-do 2$'
 wait-log '^Comment dialog image rows: A5 fifth[.]png$'
 focus-widget commentText
 key Escape
-wait-log '^Comment dialog cancelled: Edit Comment 2$'
-focus-dialog '^Comments$'
+wait-log '^Comment dialog cancelled: Edit To-do 2$'
+focus-dialog '^Open To-dos$'
 mark
 dialog-click-logged '^Comments Edit at -?[0-9]+,-?[0-9]+$'
-focus-dialog '^Edit Comment 2$'
-wait-log '^Comment dialog opened: Edit Comment 2: '
+focus-dialog '^Edit To-do 2$'
+wait-log '^Comment dialog opened: Edit To-do 2: '
 focus-widget commentText
 key Return
 wait-log '^Comment edit unchanged: C2$'
-focus-dialog '^Comments$'
+focus-dialog '^Open To-dos$'
 mark
 dialog-click-logged '^Comments Edit at -?[0-9]+,-?[0-9]+$'
-focus-dialog '^Edit Comment 2$'
-wait-log '^Comment dialog opened: Edit Comment 2: '
+focus-dialog '^Edit To-do 2$'
+wait-log '^Comment dialog opened: Edit To-do 2: '
 focus-widget commentText
 key Ctrl+a
 type 'Check the wall thickness near the hole'
@@ -155,18 +155,18 @@ wait-log '^Comment C2: addressed, claude-code, [^:]+: Check the wall thickness n
 wait-log '^Comment C2 resolution: The walls are 2 mm$'
 
 # 5. The viewer's Remove Image: only that image goes.
-focus-dialog '^Comments$'
+focus-dialog '^Open To-dos$'
 expect-ever '^Comments details images: C2: A5 fifth[.]png$' 10
 expect-ever '^Comments image C2 A5 at ' 10
 mark
 dialog-click-logged '^Comments image C2 A5 at '
 wait-log '^Comments image clicked: C2 A5$'
-focus-dialog '^Comment 2: fifth[.]png$'
-wait-log '^Comment image viewer opened: Comment 2: fifth[.]png: 96 x 96$'
+focus-dialog '^To-do 2: fifth[.]png$'
+wait-log '^Comment image viewer opened: To-do 2: fifth[.]png: 96 x 96$'
 button '^Remove Image$' commentImageRemove
-wait-log '^Comment image viewer remove: Comment 2: fifth[.]png$'
+wait-log '^Comment image viewer remove: To-do 2: fifth[.]png$'
 wait-log '^Comment image removed: C2 A5$'
-focus-dialog '^Comments$'
+focus-dialog '^Open To-dos$'
 wait-log '^Comments details images: C2: none$'
 button '^Close$' commentsClose
 focus-main

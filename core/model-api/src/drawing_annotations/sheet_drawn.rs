@@ -1426,6 +1426,7 @@ pub(super) fn edit_drawn_annotation<K: Kernel>(
         && c.style.is_none()
         && !c.sets_sector()
         && c.inspection_outline.is_none()
+        && !c.sets_note_box()
         && !c.center_text;
     // Re-attached to other drawn picks: of the same kind.
     if let Some(inputs) = &c.picks {
@@ -1465,6 +1466,7 @@ pub(super) fn edit_drawn_annotation<K: Kernel>(
     if let Some(style) = c.style {
         annotation.style = style.unwrap_or_default();
     }
+    c.apply_note_box(annotation);
     if let Some(along) = c.along {
         if along != annotation.along.unwrap_or(along) {
             annotation.line_offset = None;
@@ -1708,6 +1710,9 @@ pub(super) fn lay_out_drawn(
                     add_annotation_notice(&mut entry, &annotation.id, &warning);
                 }
                 entry["box"] = bounds_json(&laid.bounds);
+                if let Some(text_box) = &laid.text_box {
+                    entry["text_box"] = bounds_json(text_box);
+                }
                 groups.push(laid.group);
             }
             Err(error) => {

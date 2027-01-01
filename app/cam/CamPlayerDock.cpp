@@ -38,6 +38,7 @@
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
 #include "../mcp/LogNames.hpp"
+#include "CamFeedColor.hpp"
 #include "CamLengthBox.hpp"
 
 namespace mitcad {
@@ -215,7 +216,7 @@ CamPlayerDock::CamPlayerDock(QWidget* parent) : QDockWidget(tr("Simulate"), pare
   auto* display = new QToolButton;
   display->setObjectName(QStringLiteral("camPlayerDisplay"));
   display->setText(tr("Display"));
-  display->setToolTip(tr("What Simulate draws of the tool"));
+  display->setToolTip(tr("What Simulate draws and in which colors"));
   display->setPopupMode(QToolButton::InstantPopup);
   auto* menu = new QMenu(display);
   const QSettings settings;
@@ -248,6 +249,10 @@ CamPlayerDock::CamPlayerDock(QWidget* parent) : QDockWidget(tr("Simulate"), pare
                           tr("The setup's fixtures: the vise, clamps or plate that hold the stock"), "showFixtures", true);
   m_seeThroughFixtures = choice("camPlayerSeeThroughFixtures", tr("See-Through Fixtures"),
                                 tr("See the stock behind the jaws and clamps"), "seeThroughFixtures", false);
+  // A milling setup's (setTimeline).
+  m_colorByFeed = choice("camPlayerColorByFeed", tr("Color by Feed"),
+                         tr("The toolpaths' cuts colored by their feed, with the scale under the readouts"),
+                         "colorByFeed", false);
   // How fine the stock is: Coarse, Normal or Fine, read when Simulate
   // begins.
   menu->addSeparator();
@@ -488,6 +493,12 @@ CamPlayerDock::CamPlayerDock(QWidget* parent) : QDockWidget(tr("Simulate"), pare
   layout->addWidget(m_section);
   setLengthUnit(m_lengthUnit);
 
+  m_feedScale = new QLabel;
+  m_feedScale->setObjectName(QStringLiteral("camPlayerFeedScale"));
+  m_feedScale->setTextFormat(Qt::RichText);
+  m_feedScale->setWordWrap(true);
+  m_feedScale->hide();
+  layout->addWidget(m_feedScale);
   m_remaining = new QLabel;
   m_remaining->setObjectName(QStringLiteral("camPlayerRemaining"));
   m_remaining->setWordWrap(true);
@@ -567,6 +578,8 @@ QToolButton* CamPlayerDock::transport(const char* name, const QString& icon, con
 void CamPlayerDock::setTimeline(const cam::PlayerTimeline& timeline, const QString& setup) {
   stop();
   m_timeline = timeline;
+  // A lathe's feeds are per revolution.
+  m_colorByFeed->setVisible(!timeline.turning);
   setWindowTitle(tr("Simulate: %1").arg(setup));
   {
     const QSignalBlocker block(m_slider);
@@ -599,6 +612,7 @@ void CamPlayerDock::clear() {
   showTime();
   setReadout(cam::PlayerReadout{});
   setRemaining(QString(), {});
+  setFeedScale({});
   setStockToModel(QString());
   setWorst(false, false);
   showCompare(false);
@@ -751,6 +765,11 @@ void CamPlayerDock::setComparison(const QString& text, const QList<std::pair<QCo
   }
   m_legend->setText(swatches.join(QStringLiteral("&nbsp;&nbsp; ")));
   m_legend->show();
+}
+
+void CamPlayerDock::setFeedScale(const QList<std::pair<QColor, QString>>& scale) {
+  m_feedScale->setText(cam::feedScaleHtml(tr("Feed"), scale));
+  m_feedScale->setVisible(!scale.isEmpty());
 }
 
 void CamPlayerDock::setStockWords(const QString& text) {
@@ -945,7 +964,8 @@ CamPlayerDock::Display CamPlayerDock::display() const {
   return {m_showTool->isChecked(), m_showHolder->isChecked(), m_seeThrough->isChecked(), m_point->isChecked(),
           m_showTable->isChecked(),
           m_showFixtures->isChecked(),
-          m_seeThroughFixtures->isChecked()};
+          m_seeThroughFixtures->isChecked(),
+          m_colorByFeed->isChecked()};
 }
 
 CamPlayerDock::StockDetail CamPlayerDock::stockDetail() {

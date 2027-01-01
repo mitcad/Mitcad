@@ -1,0 +1,52 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A chamfer's section has no tangents where one of its two contacts has none (W-288).
+
+The case: a round post of radius 10 on a plate, a rib 4 wide and 1 high running into it,
+the post's foot chamfered by 1.5, the post's seam away from the rib, so that the foot is
+two edges in line. It was not built (Failure_Stripe).
+
+The cause: past each end of the foot the blend is walked on along the straight guide, over
+the rib. On its way the guide comes to where the post, in the plate's plane, is just the
+chamfer's distance away: the contact on the post is then a point where the circle about the
+guide's point touches the post, and its equations are singular (BlendFunc_Corde::istangent).
+The contact on the plate is regular there. BlendFunc_Chamfer::IsTangencyPoint said that a
+section is singular only where both contacts are. So the walk asked for the tangents
+(BRepBlend_Walking::TestArret), and BlendFunc_Corde::TangentOnS threw
+Standard_DomainError, which is no failure of a computation (ChFi3d_IsComputationFailure)
+and failed the stripe.
+
+Now a section is singular where one contact is. Every place that asks for the tangents
+takes both contacts', so a section with one singular contact could only throw before: no
+walk that went through comes out differently. The walk goes on to that section and ends
+there. It lies past the foot's end, on the plate's plane prolonged, and is taken out again
+(ChFi3d_Purge), or its surface cannot be made and the blend ends where that walk began
+(CallPerformSurf). ChFi3d_JoinAcrossNotches then rolls the chamfer on over the rib, from
+the one exact piece to the other (7963).
+
+Whether the walk meets that section closely enough is a matter of its steps: chamfers with
+other distances, on cones or beside a higher rib were built before too. With the seam over
+the rib the walk ends at the seam before it.
+
+It needs 7963 before it.
+
+Tests, cases and measurements:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8288.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc_Chamfer.cxx b/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc_Chamfer.cxx
+--- a/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc_Chamfer.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc_Chamfer.cxx
+@@ -148,7 +148,10 @@
+ 
+ bool BlendFunc_Chamfer::IsTangencyPoint() const
+ {
+-  return corde1.IsTangencyPoint() && corde2.IsTangencyPoint();
++  // (W-288) Of either contact: the tangents are asked for of both, and the one
++  // that has none throws. A post's foot walked on past its end comes to where
++  // the contact on the post is singular and the one on the plate is not.
++  return corde1.IsTangencyPoint() || corde2.IsTangencyPoint();
+ }
+ 
+ //=================================================================================================

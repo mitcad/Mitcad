@@ -1,0 +1,100 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a contact that starts on the surface of the face at the end is on neither side of
+it there (W-384, a fault of 0790).
+
+The case: 0790's, a thread's lower crest rounded down to its run-out. The rounding ends where
+the run-out's plane cuts it, a turn back, with a small face on that plane. With 8255 it ran on
+down to the run-out, and no such face was made (geometry.suite.sweeps.3), or it did not, as
+the thread started elsewhere round the post.
+
+The cause. PerformCapAtTangentEndFace follows each contact from the vertex to the place where
+it first passes from the inner side of that plane to the outer one. The contact on the thread's
+flank starts on the plane, and the crest climbs out of the plane by some 0.002 over the first
+millimetre before it goes under it. Up to 8255 the contact began there within 1e-15 of the
+plane. Since 8255 the blend ends at the crease between the flank and the plane, and the contact
+begins where its approximated curve lies, up to 4e-6 to either side of the plane in the cases
+measured, with a tolerance of 1.2e-4. The side was read from 1e-7 on. Where the curve began inside by such a
+hair, the climb after it was taken for the cut, on another piece than the other contact's, and
+the end was given up. On a slimmer post, of radius 12, the crease is of more than the angular
+tolerance, the blend ended at it before 8255 too, and the end was lost in the same way.
+
+Now a contact is inside or outside only where it is farther from the surface than its curve's
+own tolerance, and at least Precision::Confusion as before. The crossing is still found by
+bisection to where the curve meets the surface, from the last sample that is not outside.
+Nothing else of the end changes. No tolerance is new.
+
+It needs 0790 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8384.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -4758,14 +4758,18 @@ bool ChFi3d_Builder::PerformCapAtTangentEndFace(const int Index)
+ 
+   // Each contact followed back from the vertex: the first place where it
+   // passes from the side of Fv's solid (seen there first) to the outside.
++  // (Its curve is an approximation: within the curve's tolerance of the surface
++  // it is on neither side. A contact that starts on that surface, as the one on
++  // the face Fv goes on from does, would else start inside or not by chance, and
++  // its first way out be taken for the cut, W-384.)
+   int    kc[2] = {0, 0};
+   double tc[2] = {0., 0.};
+   for (int s = 1; s <= 2; s++)
+   {
+-    bool     inside = false, havePrev = false, seeded = false;
++    bool     inside = false, seeded = false;
+     gp_Pnt2d uvSeed;
+-    double   tPrev = 0.;
+-    int      kPrev = 0;
++    double   tIn = 0.; // (the last sample not outside)
++    int      kIn = 0;
+     for (int k = iend; k >= 1 && k <= nbsd && kc[s - 1] == 0; k += step)
+     {
+       const occ::handle<ChFiDS_SurfData>& Fd = SeqFil(k);
+@@ -4780,6 +4784,7 @@ bool ChFi3d_Builder::PerformCapAtTangentEndFace(const int Index)
+       }
+       const occ::handle<Geom_Curve>& C  = DStr.Curve(Fi.LineIndex()).Curve();
+       const double                   t0 = Fi.Parameter(isfirst), t1 = Fi.Parameter(!isfirst);
++      const double                   tolC = std::max(tolS, DStr.Curve(Fi.LineIndex()).Tolerance());
+       double                         len = 0.;
+       for (int j = 1; j <= 64; j++)
+       {
+@@ -4794,14 +4799,14 @@ bool ChFi3d_Builder::PerformCapAtTangentEndFace(const int Index)
+         {
+           continue;
+         }
+-        if (d < -tolS)
++        if (d < -tolC)
+         {
+           inside = true;
+         }
+-        else if (d > tolS && inside && havePrev && kPrev == k)
++        else if (d > tolC && inside)
+         {
+-          // The crossing between the samples, by bisection.
+-          double a = tPrev, b = t;
++          // The crossing between the samples, by bisection (or this piece's start).
++          double a = kIn == k ? tIn : t0, b = t;
+           for (int it = 0; it < 60; it++)
+           {
+             const double m  = 0.5 * (a + b);
+@@ -4815,9 +4820,11 @@ bool ChFi3d_Builder::PerformCapAtTangentEndFace(const int Index)
+           kc[s - 1] = k;
+           tc[s - 1] = 0.5 * (a + b);
+         }
+-        tPrev    = t;
+-        kPrev    = k;
+-        havePrev = true;
++        if (d <= 0.)
++        {
++          tIn = t;
++          kIn = k;
++        }
+       }
+     }
+   }

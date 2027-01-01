@@ -115,6 +115,23 @@ that leans in the bend, which `sheet_walls` `square` makes square there, is
 another wall and has no record: rule 5 (`core/model/src/features/cut_walls.rs`,
 `core/model/src/sheet/rederive_bend_walls.rs`).
 
+A join makes one face of those of its bodies that lie in one surface, and one
+edge of their edges along it. A name from before that (a design saved while
+the kernel could not merge the faces, or whose bodies touch only since) that
+finds nothing now, or an edge name without `#k` that finds several edges, means
+what it meant in the bodies before the join, where that was exactly one place:
+
+- The same edge, face or vertex as then is taken, with the warning `… after an
+  earlier change joined its pieces`.
+- An edge or face that is only a part of a longer edge or a larger face now is
+  taken where the feature lists every part of it, where a fillet or chamfer has
+  Tangent Chain on, and by a reference that reads only its plane, surface, line
+  or circle (a sketch plane, an extent to a face, an axis, a joint origin on a
+  circle).
+- Any other reference to such a part fails: `the body has no edge E{…} of its
+  own any more: an earlier join made it one of the 3 parts of edge E{…}; pick it
+  again`. The whole edge would take more than was picked.
+
 A modelled thread's pieces are renumbered when the thread gets more or
 fewer turns ([A modelled thread's end
 pieces](holes-machine-elements.md#a-modelled-threads-end-pieces)). For their names:
@@ -978,6 +995,12 @@ may also be curves of a 3D sketch: `{"spatial_sketch": "F3", "curves":
 selection ([Pipe and Sweep along 3D sketch curves](sketch-3d.md#3d-sketch-curves-as-paths));
 a loft's centre line and rails and the other paths do not take it.
 
+A Sweep's `path` alone may also be connected curves of several sources:
+`{"joined": [{"sketch": "F1", "curve": "c8"}, {"feature": "F3"}, {"body":
+"F2.b0", "edge": "E{…}"}], "chain": false}`, the picks a [Composite
+Curve](sketch-3d.md#composite_curve) takes, joined by its rules and refused in
+its words where they branch, overlap or leave a gap; `chain` as there.
+
 A path runs from the free end of the first listed curve or edge when it
 ends the chain, else along the first listed curve's own direction (a
 closed chain from that curve's start); `"reversed": true` runs it the
@@ -1053,7 +1076,9 @@ Shared rules:
   its pole only), the feature has a warning instead of the
   info, its places the strips: "the fillet is built 0.1 %
   smaller than asked and leaves a sliver of a face it should take away: at
-  its exact size the geometry kernel cannot build it". A
+  its exact size the geometry kernel cannot build it". A size that is
+  larger than fits by up to 0.1 % is refused with the size that fits, not
+  built smaller. A
   dressup that takes a face away
   and that OCCT builds at its size (the port's patch 1100: a pocket's walls
   as high as the bevel of their top edges) has no note. Evaluators call
@@ -1162,8 +1187,8 @@ Tests: `core.model.sketch-refs` (`profile_selection_tests.rs`), `cli.mcp`
 
 | Command | Fields | Result |
 |---|---|---|
-| `add_feature` | `def`, `name` (optional), `component` (optional: a component's uid or name; the active component when left out), `after` or `index` (optional: where in the timeline, see [Adding a feature mid-timeline](#adding-a-feature-mid-timeline)); `fit_faces` and `shared` (a thread, at the marker: its faces fitted to it in the same undo step, [Fitting the face to the thread](holes-machine-elements.md#fitting-the-face-to-the-thread)); `uid` (optional: the feature's uid instead of the next one, refused when a feature has it; counting goes on after the larger of the two, [Scripts from the timeline](#scripts-from-the-timeline)); `pieces` (optional, with `uid`: what the feature remembers of the pieces of its splits, as the design file's `split_pieces`); `display_size` (optional, mm: a `construction_plane`'s or `construction_axis`'s drawn size, greater than 0 and at most 1 000 000; left out or null: none; refused on another feature type before anything is added, [A construction plane's or axis's display size with its feature](construction-measure.md#display-size-and-keep-screen-size)) | `uid`, `name`, `parameters` (created); with `fit_faces` `fitted` and `fit_left`; for New Bodies and New Components `areas` ([what each area made](solid-features.md#new-bodies-and-new-components)); for a new-component operation placed beside a component that takes no components `placed_in`, `instead_of`, `placement_warning` ([Design policy](#design-policy)); one undo step, the display size in it |
-| `edit_feature` | `uid`, `def` (same type); `display_size` (optional, mm, as for `add_feature`: null clears it, left out keeps it; refused before the feature changes); `name` (optional: the feature's name from now on, set in the same undo step; an empty one is refused before the feature changes) | `parameters` (created); `user_parameters` and `notes` when a value that uses its slot's own parameter kept that parameter as a user parameter ([Values](#values)); `areas` as for `add_feature`; when the edit makes a new component placed beside a component that takes no components `placed_in`, `instead_of`, `placement_warning` ([Design policy](#design-policy)); one undo step, the edit's label (`Resize Plane1` when only the display size changes) |
+| `add_feature` | `def`, `name` (optional), `component` (optional: a component's uid or name; the active component when left out), `after` or `index` (optional: where in the timeline, see [Adding a feature mid-timeline](#adding-a-feature-mid-timeline)); `fit_faces` and `shared` (a thread, at the marker: its faces fitted to it in the same undo step, [Fitting the face to the thread](holes-machine-elements.md#fitting-the-face-to-the-thread)); `uid` (optional: the feature's uid instead of the next one, refused when a feature has it; counting goes on after the larger of the two, [Scripts from the timeline](#scripts-from-the-timeline)); `pieces` (optional, with `uid`: what the feature remembers of the pieces of its splits, as the design file's `split_pieces`); `display_size` (optional, mm: a `construction_plane`'s (one side or `[width, height]`) or `construction_axis`'s drawn size, greater than 0 and at most 1 000 000; left out or null: none), `display_offset` (optional, `[x, y]` mm: how far a `construction_plane`'s drawing is moved) and `screen_size` (optional, true: Keep Screen Size; refused on another feature type before anything is added, [A construction plane's or axis's display size with its feature](construction-measure.md#display-size-and-keep-screen-size)) | `uid`, `name`, `parameters` (created); with `fit_faces` `fitted` and `fit_left`; for New Bodies and New Components `areas` ([what each area made](solid-features.md#new-bodies-and-new-components)); for a new-component operation placed beside a component that takes no components `placed_in`, `instead_of`, `placement_warning` ([Design policy](#design-policy)); one undo step, the display size in it |
+| `edit_feature` | `uid`, `def` (same type); `display_size`, `display_offset` (optional, as for `add_feature`: null clears it, left out keeps it; refused before the feature changes) and `screen_size` (optional: left out keeps it); `name` (optional: the feature's name from now on, set in the same undo step; an empty one is refused before the feature changes) | `parameters` (created); `user_parameters` and `notes` when a value that uses its slot's own parameter kept that parameter as a user parameter ([Values](#values)); `areas` as for `add_feature`; when the edit makes a new component placed beside a component that takes no components `placed_in`, `instead_of`, `placement_warning` ([Design policy](#design-policy)); one undo step, the edit's label (`Resize Plane1` when only the display size changes) |
 | `delete_feature` | `uid`, `dependents` (default false) | `deleted`: uids in timeline order; `notices` for the cut-scope exclusions it dropped ([Assembly scope for Extrude Cut](solid-features.md#assembly-scope-for-extrude-cut)). What a joint that goes as a dependent placed stays where it is, with what is joined to it |
 | `suppress_feature` | `uid`, `suppressed` (default true), or `expression` (a condition: suppressed while it holds, `Holes == 'No'`; [Bindings](#bindings-values-from-expressions)); `dependents` (default false: with `suppressed: true`, the active features that use it too, [Suppressing with the dependents](#suppressing-with-the-dependents)) | with `dependents` `suppressed`: the uids whose suppression changed, in timeline order; undo step `Suppress Extrude2`, `Unsuppress Extrude2`, with an expression `Suppress Extrude2 When` (an empty one: `Clear Suppress When of Extrude2`) |
 | `reorder_feature` | `uid`, `index` (new timeline index); `entries` (optional: of the timeline's entries at its new place, how many go before it; all when left out, [When components were made and copied](assemblies.md#when-components-were-made-and-copied)) | |
@@ -1927,7 +1952,7 @@ timeline marker.
 |---|---|---|
 | `document` | | `features`, `marker`, `bodies` (count), `undo`, `redo` (labels or null), `redo_revision` (the revision of the state Redo brings back, which no other state had, or null), `undo_depth`, `pose_undo` and `pose_redo` (a drag's pose that comes first, only while there is one: [The history of drag poses](assemblies.md#the-history-of-drag-poses)), `units` {`length`, `angle`, `length_display` ([Fractional inch display and input](#fractional-inch-display-and-input)), `sketch_length_decimals` (the places of sketch lengths in the design's unit), `sketch_length_decimals_by_unit` (the places of every length unit by its symbol, 4 for one without a choice), `sketch_length_trim`, `sketch_angle_decimals`, `sketch_angle_trim` (`set_units`)}, `warnings` (what loading the file changed, such as renamed parameters), `revision`, `modified` (not the state last marked saved), `names_replaced` (true, only while the design is modified by nothing but its opening: [`mark_saved`](documents.md#undo-revisions-and-the-saved-state)), `display` {`origin`, `isolated`}, `export_on_save` (the formats a save writes too, only while any is ticked: [Export on Save](import-export.md#export-on-save)); with components `components`, `occurrences` (counts), `active_component` |
 | `timeline` | | `marker`, `entries` and `marker_entries` (when any: when components were made and copied, [When components were made and copied](assemblies.md#when-components-were-made-and-copied)), `groups` (when any: `name`, `features` in timeline order, `folded` true for one the timeline shows folded at first, a frame along sketch lines' ([A frame along sketch lines](build.md#a-frame-along-sketch-lines))) and `features`: `uid`, `name`, `type`, `suppressed`, `status` (`ok`, `warning`, `error`, `suppressed`, `rolled_back`, `pending` before the first recompute), `error` (only the error of a failed feature; null otherwise), `level` (`error`, `warning`, `info` for an import note alone, or null), `acknowledged` (true for a warning the user acknowledged, left out otherwise; see [Acknowledged warnings](app-and-agents.md#acknowledged-warnings)) and `notices` (when any: the error, the warnings and the import note with their levels; see [Notices](#notices)), `import` (what the importer said about it, when it did: a fallback, a partial item, a placeholder; see [The import's outcomes on the timeline](import-export.md#the-imports-outcomes-on-the-timeline)), `component` (when not the root), `made_component` (for a feature that makes a component, a new-component operation or Component from Bodies: that component, which its bodies are in; the timeline marks the feature in its colour; see [Features that follow an operation change](#features-that-follow-an-operation-change)), `made_components` (all the components the feature makes, a list also of one; `made_component` is left out when there are several, [New Bodies and New Components](solid-features.md#new-bodies-and-new-components)), for a sketch before the marker `dof` (0 when fully constrained) and `project_again` (how many of its linked projections [Project Again](sketch-projections.md#project-again) repairs; left out when none), for a sketch or construction feature `visible` and `visible_set` (its light bulb was set) and `folder` (when [in one](app-and-agents.md#folders-of-sketches-and-construction)), for a feature that uses sketches `sketches` (their uids in timeline order: profiles, paths, guides, curves or points it refers to, also while it is suppressed or after the marker; the browser lists the feature under each), for a [curve feature](sketch-3d.md#curve-features) `curve_feature` (true; left out otherwise) |
-| `feature` | `uid`, `brief` (optional, false: a sketch's `def` without what it draws, see [A sketch's brief definition](#a-sketchs-brief-definition)) | `uid`, `name`, `type`, `suppressed`, `status`, `error` (only a failure), `level`, `notices` (when any), `visible`, `visible_set`, `folder` (a sketch's or construction feature's, when [in one](app-and-agents.md#folders-of-sketches-and-construction)), `warnings` (when any; also as notices), `import` (the import note, when any), `missing_profiles` (when any: the `profiles` references of its definition that no region of their sketch shares a curve with any more, `{"sketch", "region"}`; an edit panel leaves them out), `def` (parameters by name) |
+| `feature` | `uid`, `brief` (optional, false: a sketch's `def` without what it draws, see [A sketch's brief definition](#a-sketchs-brief-definition); a base feature's without its bodies' geometry data and control cages, see [A base feature's brief definition](#a-base-features-brief-definition)) | `uid`, `name`, `type`, `suppressed`, `status`, `error` (only a failure), `level`, `notices` (when any), `visible`, `visible_set`, `folder` (a sketch's or construction feature's, when [in one](app-and-agents.md#folders-of-sketches-and-construction)), `warnings` (when any; also as notices), `import` (the import note, when any), `missing_profiles` (when any: the `profiles` references of its definition that no region of their sketch shares a curve with any more, `{"sketch", "region"}`; an edit panel leaves them out), `def` (parameters by name) |
 | `parameters` | | `name`, `expression`, `unit` (`""` for unitless), `value` (mm or rad), `text` (the value in its unit, `"12.5 mm"`), `number_text` (the same without the unit, `"12.5"`; a text parameter's text), `shown_expression` (the expression as the parameters table shows it: the number alone when the expression is one literal in the parameter's own unit, `"10"` for `10 mm` in a millimeter parameter, else the expression as written), `comment`, `kind` (`user`, `model`, `reference`: a driven dimension's, read-only, `linked`: a linked skeleton's, read-only), `owner` (the feature of a model or reference parameter), `dependencies` (names its expression and its limits use), `favorite` and `published`, `type`, and when set `published_own`, `type_set`, the form fields, `overridden` ([Parameter forms](parameters.md#typed-parameters-and-parameter-forms)), `group` (a user parameter's group, only when it is in one; [Parameter groups](parameters.md#parameter-groups)); for a user parameter something uses `used_by` (what keeps `delete_parameter` from deleting it, in words: features, bindings, CAM setups and operations, `a sketch dimension of the drawing <name>` and `a dimensional constraint of the drawing <name>` (of a component's drawing with ` in <component>`), `the rule <name>`, `the configurations`, and the parameters whose expressions use it, a feature's as `d1 of the feature Extrude1`); with limits also `limits`, `unclamped`, `unclamped_text`, `unclamped_number_text` (without the unit), `limited`, `limit_message`, `limit_references`, and `intrinsic` for a feature's own limits ([Parameter limits](parameters.md#parameter-limits)); for a driven dimension of a linked projection of a linked design's circle or arc `source_parameter` and `source_component` (the parameter that drives that curve there and the linked component's name; [Linked parameter of a driven dimension](linked-designs.md#linked-parameter-of-a-driven-dimension)); for a `linked` one `source_parameter`, `source_component` and `source_gone`, and `group` under the component's name ([A linked skeleton's parameters](linked-designs.md#a-linked-skeletons-parameters)) |
 | `parameter_groups` | | `groups`: every group of user parameters, a parent before its subgroups, in the order they were made: `path`, `name` (its own), `parent` (`""` at the top), `parameters` (the names in it, not in its subgroups), its form fields ([Parameter groups](parameters.md#parameter-groups)); `order`: the top level's |
 | `form` | none: the design's own form; or `values` alone: the design's own form with these values tried, as the `configure` command takes them (`null`: the formula back); or `component` (or `occurrence`): an inserted component's, with optional `parameters` (values to try, as `set_component_parameters` takes them; null: the row's value) and `config` (a row of its source to try instead of its own); or `library` and `values` (as `insert_component`'s `parameters`): a library part's before it is inserted ([Options of inserted components](parameters.md#options-of-inserted-components)) | the design's form: `fields`, `sections`, `rows`, `row`, `problems` ([Parameter forms](parameters.md#typed-parameters-and-parameter-forms)); with `values` the form they would give, with the cascade's `moves` and `refused` (the rule that refuses them, or null) as `configure` answers them, without computing the design; a component's: the source's form in the component's values, a bound field `driven` with `bound` and `parameter`, and `parameters`, `config`, `row`, `designation`, `error`, `variants`; a library part's: the form with `moves`, `refused`, `library`, `rev`, `component`. Nothing changes |
@@ -2412,8 +2437,9 @@ section's form, one step a line:
   there by `reparent_occurrence`) goes into the root, and once its parent
   is there `reparent_occurrence` moves it in and `set_occurrence_transform`
   gives it its placement;
-- `group_features` for each timeline group, `set_feature_visible` and
-  `set_datum_display_size` for the light bulbs and drawn sizes set,
+- `group_features` for each timeline group, `set_feature_visible`,
+  `set_datum_display_size` and `set_datum_display_offset` for the light
+  bulbs, drawn sizes and moved drawings set,
   `set_occurrence_visible` and `ground_occurrence`, `set_policy` for each
   design policy that is not the general defaults (last, as the defaults
   allow everything the script does before), `activate_component`
@@ -2842,7 +2868,9 @@ An example, a chamfer wider than the face beside its edge:
 
 A point is a place too, `{"kind": "point", "at": [28.28, -28.28, 202]}`,
 where an error says where in the model's space; its coordinates are in
-the detail, never in the message. So is an occurrence,
+the detail, never in the message. So is a straight line between two
+points, `{"kind": "segment", "from": [0, 0, 0], "to": [40, 0, 0]}` (a side
+of the outline a sketch offset is refused for). So is an occurrence,
 `{"kind": "occurrence", "path": "O1/O4"}` (its path of uids from the
 root: what holds a joint's side), painted as every body it
 places, and a joint or constraint set, `{"kind": "joint", "feature":
@@ -2936,6 +2964,8 @@ places it is about are its `places`, each one of
   out where it is not known);
 - `{"kind": "point", "at": [x, y, z]}`: a point (millimetres, in the
   body's component);
+- `{"kind": "segment", "from": [x, y, z], "to": [x, y, z]}`: a straight
+  line between two points, in the same coordinates;
 - `{"kind": "box", "min": […], "max": […]}`: a small box;
 - `{"kind": "region", "sketch": "F1", "name": "r{…}"}`: a region of a
   sketch by its key (`sketch` left out where it is not
@@ -3680,7 +3710,9 @@ classified name the API does not have.
   AddFeature { … }`), which gives the variant its serde name and the
   enum its list of names, `NAMES`. A family of commands
   with an enum of its own (components, joints, sketches, …) is one row of
-  `Document::command_families` (its names and the method that runs it);
+  its subject's `families` in `core/model-api/src/parts/<subject>.rs` (its
+  names and the method that runs it), and a query of a subject with a file
+  there has its arm in that file's `answer` and its name in the file's list;
   every other name goes to `Command`, whose error for an unknown name
   lists its commands. A test checks that every name reaches its own
   family and that no name is in two lists.
@@ -3910,10 +3942,10 @@ application's worker:
   without a taper runs on the evaluation's thread; a tapered one is given
   up on a cancel only, not at the time limit below, since a tapered
   outline of hundreds of segments whose walls meet takes minutes and
-  computes), and the booleans (join, cut and intersect, of an extrude as of
-  a combine, unions, and the joins of a pattern's copies), given up on a
-  cancel only as well, since one of large bodies takes minutes and
-  computes. A cancel gives it up within 10 ms,
+  computes), and move_face and the booleans (join, cut and intersect, of an
+  extrude as of a combine, unions, and the joins of a pattern's copies),
+  given up on a cancel only as well, since one of large bodies takes minutes
+  and computes, as is a hole's tool. A cancel gives it up within 10 ms,
   however long OCCT would go on computing; the command is rejected as
   above. A call that runs longer than the kernel's time limit is given up
   too, monitor or not (`mitcad-cli` as well), and the feature fails with
@@ -4445,8 +4477,10 @@ that tells what the sketch lies on and where, without what it draws:
 `type`, `plane`, `plane_link`, `frame`, `origin` and `placement` as the
 full definition has them, and no `entities`, `constraints`,
 `dimensions`, `projections`, `texts`, `steps` or other lists. The rest
-of the answer (`name`, `status`, `notices`, …) is the same. Any other
-feature's answer is the same with or without `brief`. A drawing of tens
+of the answer (`name`, `status`, `notices`, …) is the same. A base
+feature is brief too ([A base feature's brief
+definition](#a-base-features-brief-definition)); any other feature's
+answer is the same with or without `brief`. A drawing of tens
 of thousands of curves is then neither copied nor written out for a
 reader that needs only its plane, such as the application's selection
 card and timeline tooltip, which name what a sketch lies on.
@@ -4459,6 +4493,36 @@ Code: `core/sketch/src/def.rs` (`SketchDef::brief`),
 `core/model-api/src/lib.rs` (`Query::Feature`). Tests:
 `core/model-tests/sketch/src/sketch_brief_definition_5495_tests.rs`.
 
+
+## A base feature's brief definition
+
+The `feature` query with `"brief": true` answers a
+[base feature](solid-features.md#base) with a `def` without the geometry
+of its bodies: each body's `brep` has its `format`, `compression` and
+`size` (of the uncompressed data, in bytes) and no `data`, and a body's
+control `cage` is left out. Everything else is as in the full definition:
+`source`, `operation` and the other fields, and each body's `name`,
+`color`, `mesh`, `number`, `first_face`, materials and appearances. The
+rest of the answer is the same. An imported body's stored geometry can be
+many megabytes of text, which a reader that needs only names and sizes,
+such as the application's selection card and timeline tooltip, then does
+not get. A brief definition is for reading only: `add_feature` and
+`edit_feature` refuse a `brep` without its data. Ask without `brief` for
+the geometry, or to learn whether a body has a `cage`.
+
+```json
+{"query": "feature", "uid": "F1", "brief": true}
+```
+
+```json
+{"type": "base", "source": "bracket.step",
+ "bodies": [{"name": "Bracket", "color": [0.8, 0.8, 0.8],
+             "brep": {"format": "occt", "compression": "zlib", "size": 6146}}]}
+```
+
+Code: `core/model/src/features/base.rs` (`BaseDef::brief`),
+`core/model-api/src/lib.rs` (`Query::Feature`). Test:
+`core/model-tests/files-exchange/src/exchange_tests.rs`.
 ## The material a preview removes
 
 An `add_feature` or `edit_feature` command given to [`preview`](#preview)
@@ -4489,12 +4553,14 @@ minus what the feature left of it. The report gets
   stays as it is.
 
 Without the flag, or when the feature fails, the report has neither key. A
-cancelled preview gives no report. The shapes are the preview's and go with
+cancelled preview gives no report; a cancel while the material is worked out
+gives up the kernel's call as one inside an evaluation does. The shapes are the preview's and go with
 it; nothing of them is stored.
 
 Code: `Document::preview_removed_material`
 (`core/model/src/document/removed_material.rs`). An Extrude's or
-Revolve's cut of its own component's bodies removes what each body shares
+Revolve's cut of its own component's bodies, or a Hole's (but not one with a
+modelled or tapering thread or an undercut), removes what each body shares
 with the feature's tool, so that is worked out first, but not for
 a sheet metal body, whose walls may be cut square; else the kernel's
 `removed_material` around the faces that differ, else a cut of the whole

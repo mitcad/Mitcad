@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: MIT
+# The window goes on while a study's glyphs are worked out from a body whose
+# triangulation takes long (mitcad#8221, GitHub #2214), the input script of
+# tools/ui-simulate-glyphs-wait-test.sh, which makes each triangulation for
+# glyphs 12 s long, deaf to any cancel; on tools/ui-scripts/simulate-overlays.json
+# (a block and a cube) in a 1280 x 800 window:
+#
+#   1. New Study, OK: a study that names nothing has its answer at once;
+#   2. Fixed on the bottom: OK while the panel's glyphs are worked out makes
+#      that read give way, the support is in the study, and its glyphs come
+#      when the triangulation is done.
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+command view.bottom
+command view.fit
+wait-idle
+# The steps go on beside the read, as the user does.
+background-job 'simulation glyphs'
+
+# 1. The reported case.
+mark
+workspace SIMULATE
+click-logged '^Ribbon tab SIMULATE_STATIC at '
+wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
+wait-idle
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log 'Selected: 1 '
+command simulate.new_study
+wait-log '^Command New Study started'
+button '^OK$'
+wait-log '^Simulation study added: Static1$'
+wait-log '^Computing simulation glyphs done in ' 8
+wait-idle
+
+# 2. A support on the block, whose triangulation takes its 12 s.
+mark
+command simulate.fixed
+wait-log '^Command Fixed started'
+click-pick-offset 'face F1[.]b0/F1:bottom' 0 0 '^face F1:bottom'
+wait-log '^Computing simulation glyphs started$'
+button '^OK$'
+wait-log '^Simulation support added in Static1: Fixed1 fixed$'
+wait-log '^Computing simulation glyphs: gives way after '
+wait-log '^Simulation glyphs: Static1 1 support[(]s[)], 0 load[(]s[)], 0 contact side[(]s[)]; [1-9][0-9]* symbols, ' 40
+expect-never 'TestDriver: FAIL|Simulation (study|support) refused|Simulation glyphs not read'

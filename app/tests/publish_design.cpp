@@ -44,6 +44,7 @@ void command() {
   // No instructions for AI assistants unless chosen (mitcad#5776).
   CHECK(!sent.contains(QStringLiteral("design_instructions")));
   CHECK(!sent.contains(QStringLiteral("project_instructions")));
+  CHECK(!sent.contains(QStringLiteral("notebook")));
   // Chosen: the design's as a flag, the project's as the text previewed;
   // a false flag or an empty text sends nothing.
   const QJsonObject chosen = mitcad::spaces::publishDesignCommand(
@@ -51,8 +52,10 @@ void command() {
       QStringLiteral("/home/ada/MitCad Cloud/Bench"), QString(), false,
       QStringLiteral("/home/ada/Garden/parts/Bench.mitcad"), QString(),
       QJsonObject{{QStringLiteral("design_instructions"), true},
+                  {QStringLiteral("notebook"), true},
                   {QStringLiteral("project_instructions"), QStringLiteral("Use metric sizes.")}});
   CHECK(chosen.value(QStringLiteral("design_instructions")).toBool());
+  CHECK(chosen.value(QStringLiteral("notebook")).toBool());
   CHECK(chosen.value(QStringLiteral("project_instructions")).toString() == QStringLiteral("Use metric sizes."));
   const QJsonObject left = mitcad::spaces::publishDesignCommand(
       QStringLiteral("https://cloud.example.invalid"), QStringLiteral("root-1"), QStringLiteral("Bench"),

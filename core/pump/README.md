@@ -4,7 +4,8 @@ What a centrifugal pump with one radial impeller does (mitcad#6075): the flow
 it was made for, head, pressure rise, shaft power, efficiency, the suction head
 it needs, and head, power and efficiency over the flow. A mean-line
 calculation: no mesh, far below a second. It also reads the impeller's numbers
-off its bodies. No OCCT, no kernel, no model types; SI units (the reader: the
+off its bodies. The same balance serves a fan's radial wheel in air
+(mitcad#8138). No OCCT, no kernel, no model types; SI units (the reader: the
 points' own unit).
 
 ```rust
@@ -126,8 +127,65 @@ higher.
 One radial impeller at steady speed; the liquid enters without turning; 3 to 12
 plain blades; specific speeds 10 to 60 (rpm, m³/s, m); liquids up to 255 mm²/s
 (checked on pump A). Not calculated: mixed-flow and axial wheels, inducers,
-splitter blades, vaned diffusers, several stages, double suction, the backflow
-at low flow, gas or solids in the liquid, thrust, running as a turbine, motor.
+splitter blades (but in a fan's wheel), vaned diffusers, several stages, double suction, the backflow
+at low flow, gas or solids in the liquid (air alone: a fan's wheel, below), thrust, running as a turbine, motor.
+
+## A fan's wheel in air
+
+`blower.rs` asks the balance of `losses.rs` for a wheel in air (mitcad#8138), in
+its spiral or blowing free. The pump's curves around its design flow are not
+used: a fan runs from a closed outlet to a free one. Nothing in the balance was
+changed or fitted for it. The static pressure is the total one less the speed's
+energy at the outlet; a free wheel loses the whole speed behind it.
+
+Two measured fans (`tests/pump/blowers.rs`, read off figures). A shrouded wheel
+of 306 mm, 9 blades, 30° to 41°, at 600 rpm (Pritz, Walter and Gabi, FAN 2018,
+KITopen 1000124453), whose throat is not given and taken as one that suits it:
+
+| Flow over π/4 D₂² u₂ | Total pressure over ρ/2 u₂², computed (measured) | Efficiency |
+|---|---|---|
+| 0.020 | 0.952 (1.08) | 0.535 (0.53) |
+| 0.035 | 1.038 (1.08) | 0.684 (0.64) |
+| 0.046 | 1.057 (1.05) | 0.757 (0.70) |
+| 0.061 | 1.022 (0.96) | 0.810 (0.727) |
+| 0.070 | 0.967 (0.88) | 0.814 (0.705) |
+| 0.085 | 0.822 (0.70) | 0.763 (0.615) |
+| 0.099 | 0.625 (0.50) | 0.635 (0.535) |
+| 0.108 | 0.458 (0.35) | 0.498 (0.42) |
+| 0.117 | 0.263 (0.19) | 0.308 (0.24) |
+
+A wheel of 230 mm, 7 blades, 15° to 35°, at 1100 rpm in a spiral (War War Min Swe,
+dissertation, Nagasaki University, 2017), the blades' width at the inlet read off
+a drawing.
+
+The computed numbers of both wheels are those that the tests print (the output of
+`core.fan`). The tests hold the code to ranges around the measured values,
+somewhat wider than these deviations:
+
+| Flow over π D₂ b₂ u₂ | Static pressure over ρ/2 u₂², computed (measured) |
+|---|---|
+| 0.014 | 0.631 (1.02) |
+| 0.121 | 0.755 (0.90) |
+| 0.187 | 0.353 (0.55) |
+| 0.237 | −0.162 (−0.05) |
+| 0.260 | none: the losses take the whole head (−0.25) |
+
+- The first's pressure is between 12 % too low and 10 % too high up to a flow of
+  0.070, a little past its best one, and up to 38 % too high toward free
+  delivery, where little is left of it: within 0.13 of ρ/2 u₂² everywhere. Its
+  efficiency is up to 15 points too high.
+- The second's is 16 % too low at 0.121 and 36 % at 0.187, within 0.20 of
+  ρ/2 u₂². It ends at a flow of 0.225, measured near 0.233.
+- Near a closed outlet the second comes out 38 % too low: the backflow into the
+  wheel, which raises the pressure there, is not calculated.
+- **Blades bent forward and wheels without a housing are compared with nothing:**
+  no measured one with all its dimensions was found.
+- Splitters count among the blades by the share of the others' span they have. A
+  second inlet is not counted.
+
+`spiral.rs` reads the housing: rays from the wheel's outlet meet a wall whose
+distance grows round the axis and falls back at the tongue. From that come the
+way the wheel has to turn, the smallest section, the width and the outlet.
 
 ## Reading an impeller
 
@@ -146,4 +204,5 @@ the 40 % of the blade beside it, by a cubic: right also on a blade that goes fro
 
 The ctest `core.pump`: closed solutions and laws that hold exactly
 (`closed.rs`), the measured pumps (`measured.rs`), the reader (`reading.rs`),
-each refusal (`refusals.rs`).
+each refusal (`refusals.rs`), and the wheels in air (`blowers.rs`, which
+`core.fan` runs alone).

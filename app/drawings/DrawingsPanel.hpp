@@ -2,6 +2,7 @@
 #pragma once
 
 #include <functional>
+#include <utility>
 
 #include <QHash>
 #include <QJsonArray>
@@ -68,7 +69,9 @@ namespace mitcad::drawings {
 // Edit Sketch) opens one for editing on the sheet, its eye leaves it off
 // the sheet or draws it again; logged in the sheet's rows as "Base View 1
 // [Dimension 3] {Sketch1, Sketch2 (hidden)}" and "Drawings card edit
-// sketch Sketch1".
+// sketch Sketch1". A click selects its view on the sheet, which cannot
+// select a sketch; the card keeps the sketch's row selected, so that Delete
+// is for the sketch and not for its view (mitcad#8160).
 //
 // Views move to another sheet of their drawing (mitcad#6961): a view's row,
 // or several chosen with Ctrl+click and Shift+click, dragged onto another
@@ -86,10 +89,11 @@ namespace mitcad::drawings {
 // hide them. What is drawn in a view (its lines, texts and hatches) has
 // such rows under the view's, after its annotations. Ctrl+click and
 // Shift+click (from the row chosen last) select several rows of views,
-// annotations and sheet items, on the sheet too when they are the sheet
-// shown's, so that its panel edits them together. Delete (Backspace too, as
-// on the sheet) and the right-click menu's Delete delete the selected rows'
-// items in one undo step. Logs "Drawings card chose D1 sheet 1: Text 4,
+// annotations, sketches and sheet items, on the sheet too when they are the
+// sheet shown's (not the sketches), so that its panel edits them together.
+// Delete (Backspace too, as on the sheet) and the right-click menu's Delete
+// delete the selected rows' items in one undo step, but never the sketch
+// open in the sketch editor (mitcad#8160). Logs "Drawings card chose D1 sheet 1: Text 4,
 // Line 3" for several, "Drawings card selected Text 4, Line 3" and
 // "Drawings card delete Text 4, Line 3".
 class DrawingsPanel : public QWidget {
@@ -100,6 +104,8 @@ public:
   using ViewIds = QList<int>;
   // Annotations and a sheet's own items, by theirs.
   using AnnotationIds = QList<int>;
+  // Views' parametric sketches, each by its view's id and its own.
+  using SketchIds = QList<std::pair<int, int>>;
   struct Hooks {
     // Opens a drawing ("D1") over the view; false when the one open stays
     // (its title block is edited on, mitcad#6418).
@@ -123,11 +129,12 @@ public:
     // selected on the sheet, which is the one shown, and nothing else
     // (mitcad#7451).
     std::function<void(int sheet, const ViewIds& views, const AnnotationIds& annotations)> selectSeveral;
-    // Views and annotations of a drawing (`name`: its name), open or not,
-    // deleted in one undo step; a view made from another one of them is
-    // left out, as it goes with that one (mitcad#7451).
+    // Views, annotations and views' sketches (mitcad#8160) of a drawing
+    // (`name`: its name), open or not, deleted in one undo step; a view made
+    // from another one of them is left out, as it goes with that one
+    // (mitcad#7451).
     std::function<void(const QString& drawing, const QString& name, const ViewIds& views,
-                       const AnnotationIds& annotations)>
+                       const AnnotationIds& annotations, const SketchIds& sketches)>
         deleteItems;
     // The frame's or the title block's row chosen: Edit Title Block on
     // that sheet of the drawing open.
@@ -146,6 +153,9 @@ public:
     // the sheet or not (one undo step).
     std::function<void(const QString& drawing, int sheet, int view, int sketch)> editSketch;
     std::function<void(const QString& drawing, int view, int sketch, bool hidden)> hideSketch;
+    // Whether it is the one open in the sketch editor, which is not deleted
+    // (mitcad#8160).
+    std::function<bool(const QString& drawing, int view, int sketch)> sketchOpen;
     // Views of a drawing, open or not, moved to its sheet `sheet` (from 0;
     // mitcad#6961).
     std::function<void(const QString& drawing, const ViewIds& views, int sheet)> moveViews;
@@ -189,11 +199,13 @@ private:
   // The annotations a row stands for: a drawn rectangle's four sides, else
   // its own alone; none for other rows.
   static QList<int> annotationsOf(const QTreeWidgetItem* item);
-  // Whether a row of that kind is selected on the sheet and deleted: a
-  // view, an annotation or a sheet's own item.
+  // Whether a row of that kind is selected with others and deleted: a view,
+  // an annotation, a view's sketch or a sheet's own item.
   static bool isItemKind(Kind kind);
   // A sketch's row's sketch id (mitcad#5811; 0 for other rows).
   static int sketchOf(const QTreeWidgetItem* item);
+  // Whether it is the row of the sketch open in the sketch editor.
+  bool isOpenSketch(const QTreeWidgetItem* item) const;
   // A row's key for its folding kept across the rebuilds ("D1/0/v2").
   static QString keyOf(const QTreeWidgetItem* item);
   // A row's key for the selection with Shift kept across the rebuilds
@@ -208,14 +220,14 @@ private:
   // The rows under a row, it first, or every row (nullptr), in the list's
   // order.
   QList<QTreeWidgetItem*> rowsFrom(QTreeWidgetItem* top) const;
-  // The rows of these views and annotations of the open drawing's sheet
-  // shown.
-  QList<QTreeWidgetItem*> rowsOf(const QList<int>& views, const QList<int>& annotations) const;
+  // The open drawing's sheet shown's rows to be selected: those of the
+  // selection on the sheet, and of the sketches chosen with it.
+  QList<QTreeWidgetItem*> rowsToSelect() const;
   // The sheet shown's row of the open drawing.
   QTreeWidgetItem* shownSheetRow() const;
   void chosen(QTreeWidgetItem* item);
-  // A view's, an annotation's or a sheet item's row clicked with Ctrl or
-  // Shift: the selected rows' items selected on the sheet shown.
+  // A view's, an annotation's, a sketch's or a sheet item's row clicked with
+  // Ctrl or Shift: the selected rows' items selected on the sheet shown.
   void chosenWith(QTreeWidgetItem* item);
   // An item's row clicked with Shift: the rows in sight from the one chosen
   // last to it selected, in place of those the Shift+click before took;
@@ -223,7 +235,8 @@ private:
   void selectRange(QTreeWidgetItem* to);
   // What deletes those rows' items, after the event: their ids are read
   // now, as the rows may be made anew while a menu is open.
-  std::function<void()> deletionOf(const QList<QTreeWidgetItem*>& rows);
+  // The sketch open in the sketch editor is left out (mitcad#8160).
+  std::function<void()> deletionOf(const QList<QTreeWidgetItem*>& selected);
   void contextMenu(const QPoint& at);
   // A view's or an annotation's eye clicked: hidden, or shown again.
   void eyeClicked(QTreeWidgetItem* item);
@@ -238,8 +251,8 @@ private:
   // Whether the list's selection already is these rows of the sheet shown,
   // besides rows of other sheets chosen to be moved or deleted with them.
   bool rowsSelected(const QList<QTreeWidgetItem*>& rows) const;
-  // The rows of views, annotations and sheet items an action on this one is
-  // for: those selected with it, of its drawing; it alone when it is not
+  // The rows of views, annotations, sketches and sheet items an action on
+  // this one is for: those selected with it, of its drawing; it alone when it is not
   // selected.
   QList<QTreeWidgetItem*> itemRowsWith(QTreeWidgetItem* item) const;
   // The view rows an action on this view's row is for (mitcad#6961): those
@@ -267,6 +280,21 @@ private:
   // The selection on the sheet (showSelection), kept across the rebuilds.
   QList<int> m_selectedViews;
   QList<int> m_selectedAnnotations;
+  // The sketches' rows chosen (mitcad#8160), by rowKeyOf, with the selection
+  // that the card asked the sheet for then: they stay selected until the
+  // sheet has another one.
+  struct ChosenSketches {
+    QSet<QString> rows;
+    // One chosen alone: the view selected on the sheet is only the one that
+    // it lies in, and its row is not selected.
+    bool alone = false;
+    QList<int> views;
+    QList<int> annotations;
+    // The sheet does not have that selection yet: it may have none until
+    // another sheet or drawing is shown.
+    bool awaited = false;
+  };
+  ChosenSketches m_sketches;
   // Whether a row is unfolded, by keyOf, as the user left it.
   QHash<QString, bool> m_expanded;
   bool m_building = false;

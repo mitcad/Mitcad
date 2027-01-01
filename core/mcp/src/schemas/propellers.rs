@@ -22,12 +22,12 @@ fn propeller() -> Value {
 pub(super) fn spec(name: &str) -> Option<Value> {
     let spec = match name {
         "add_propeller_station" => json!({
-            "description": "Puts a station into a Propeller's blade, in its place from the hub outward, as one undo step; the other stations keep their ids and parameters. What the station leaves out of section and blade_angle is what the blade has at its radius (the chord there, with the kind and the profile of the nearest station), or with like what that station has, as values of its own. Result: station (its id), index, parameters.",
+            "description": "Puts a station into a Propeller's blade, in its place from the hub outward, as one undo step; the other stations keep their ids and parameters. What the station leaves out of section and blade_angle is what the blade has at its radius (the chord there, with the kind and the profile of the nearest station, and with the section its sweep and lean), or with like what that station has, as values of its own. Result: station (its id), index, parameters.",
             "properties": {
                 "uid": propeller(),
                 "station": {
                     "type": "object",
-                    "description": "The station as the definition lists it: radius (mm from the axis) or radius_ratio (of the outer radius), and optionally id, name, section and blade_angle",
+                    "description": "The station as the definition lists it: radius (mm from the axis) or radius_ratio (of the outer radius), and optionally id, name, section, blade_angle, sweep and lean",
                     "additionalProperties": true
                 },
                 "like": {"type": "string", "description": "The id of a station to copy: a duplicate at the new radius"}
@@ -39,7 +39,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             ]
         }),
         "edit_propeller_station" => json!({
-            "description": "Changes fields of one station of a Propeller's blade as one undo step. changes takes the station's fields: name, radius or radius_ratio (one takes the other's place), section (its own fields that change, or a whole one of another type) and blade_angle; null takes a field away. The id stays. Result: parameters.",
+            "description": "Changes fields of one station of a Propeller's blade as one undo step. changes takes the station's fields: name, radius or radius_ratio (one takes the other's place), section (its own fields that change, or a whole one of another type), blade_angle, sweep and lean; null takes a field away. The id stays. Result: parameters.",
             "properties": {
                 "uid": propeller(),
                 "station": {"type": "string", "description": "The station's id (s2)"},
@@ -52,7 +52,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             ]
         }),
         "remove_propeller_stations" => json!({
-            "description": "Takes stations out of a Propeller's blade as one undo step; two or more must stay, the last one an airfoil. The others keep their ids and parameters. Result: parameters.",
+            "description": "Takes stations out of a Propeller's blade as one undo step; two or more must stay, the last one an airfoil or a curved plate. The others keep their ids and parameters. Result: parameters.",
             "properties": {
                 "uid": propeller(),
                 "stations": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "The stations' ids"}

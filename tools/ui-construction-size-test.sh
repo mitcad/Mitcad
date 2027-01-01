@@ -10,8 +10,8 @@
 # mitcad-cli makes (tools/ui-scripts/construction-size.json): a plane saved
 # with a size of its own opens unchanged; a plane off a long narrow face is a
 # rectangle over it, one over a small face is small; a corner handle's drag
-# stores a size, Reset Size in its context menu brings the fitted rectangle
-# back.
+# stores a size, Reset Size and Position in its context menu brings the
+# fitted rectangle back.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-construction-size-test.sh
@@ -39,6 +39,6 @@ ui_expect_log 'Datum F5 drawn 60 x 60 mm (display_size)' 'a plane saved with a s
 ui_expect_log 'Datum F3 drawn 220 x 30 mm (fitted)' 'a plane off a long narrow face is a rectangle over it'
 ui_expect_log 'Datum F4 drawn 16 x 16 mm (fitted)' 'a plane over a small face is small'
 ui_expect_log 'Datum handle F3 resized to ' "a corner handle's drag stored a size"
-ui_expect_log 'Datum handle F3 size reset' 'Reset Size in the handle'"'"'s menu'
+ui_expect_log 'Datum handle F3 size reset' 'Reset Size and Position in the handle'"'"'s menu'
 ui_expect_log 'TestDriver: done' 'construction planes fitted to their faces, resized and reset'
 ui_finish 'UI construction size'

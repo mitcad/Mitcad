@@ -109,6 +109,9 @@ SAME_FACES = {"backplate": ("F1.b0",)}
 # body with the mesh converted within 0.05 mm (mitcad#5072): where it is not parametric, the
 # faces of its own result are printed (print_kept_result).
 SLIT_ITEM = "Extrude6"
+# The enclosure's item whose cut left a skin of 1e-6 mm (W-168): where it is
+# not parametric, the walls its import's cuts kept are printed (print_thin_walls).
+SKIN_ITEM = "Extrude19"
 
 
 def content_id(data):
@@ -342,6 +345,20 @@ def print_kept_result(cli, work, design, item_name):
                       f"note slit:     {face_line(a)}\nnote slit:     {face_line(b)}")
 
 
+def print_thin_walls(cli, work, design):
+    """(W-168) The import again with MITCAD_BOOLEAN_TRACE: the traces of the
+    cuts that kept a wall below 1e-4 mm, with its thickness, or that were
+    made again for a face bounding no material."""
+    env = dict(os.environ, MITCAD_BOOLEAN_TRACE="1")
+    status, out, err = run([cli, "import-f3d", design, "--save", os.path.join(work, "enclosure-traced.mitcad"),
+                            "--hang-limit", "1200"], env)
+    rows = [row for row in (out + err).splitlines()
+            if row.startswith("boolean-trace:") and ("thinnest wall" in row or "bounding no material" in row)]
+    print(f"note skin: the traced import ended with {status}, {len(rows)} cuts with a thin wall")
+    for row in rows[:20]:
+        print(f"note skin: {row[:900]}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cli", required=True)
@@ -360,6 +377,8 @@ def main():
             print(f"FAIL {failure}")
         if any(SLIT_ITEM in failure for failure in failures) and "enclosure" in designs:
             print_kept_result(options.cli, work, designs["enclosure"], SLIT_ITEM)
+        if any(SKIN_ITEM in failure for failure in failures) and "enclosure" in designs:
+            print_thin_walls(options.cli, work, designs["enclosure"])
         return 1
     print("ok   the reported enclosure and backplate import with their meshes placed and "
           "the file's final solids")

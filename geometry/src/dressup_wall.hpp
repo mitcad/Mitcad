@@ -44,8 +44,12 @@ struct WallRoom {
   gp_Pnt end;
 };
 
+// How many edges of a chain wall_room looks at where it is not told, at most
+// (it runs after a failure, on an import's failed candidates too).
+inline constexpr int kWallEdges = 48;
+
 // Of the body's edges `chain` marks (>= 0: the selection with the tangent
-// chains the sets follow, at most the first kWallEdges looked at), with
+// chains the sets follow, at most the first `most` looked at), with
 // `reach(edge, face)` how far the dressup reaches from the edge along a
 // face beside it (0: not looked at), the one whose face ends at a sharp
 // edge nearer than the dressup reaches across it (its own reach and, where
@@ -56,11 +60,13 @@ struct WallRoom {
 // None where every face has the room, and where the geometry kernel cannot
 // tell.
 std::optional<WallRoom> wall_room(const Shape& body, const std::vector<int>& chain,
-                                  const std::function<double(int, int)>& reach);
+                                  const std::function<double(int, int)>& reach, int most = kWallEdges);
 
-// How many edges of a chain wall_room looks at, at most (it runs after a
-// failure, on an import's failed candidates too).
-inline constexpr int kWallEdges = 48;
+// Whether the face's surface runs straight away from the middle of the edge,
+// square to it, for `length` (within 1e-6 mm; false where it cannot be told).
+// Between two such faces a rolling ball of radius r touches each r tan(a / 2)
+// from the edge, a the angle between their normals.
+bool straight_across(const Shape& body, int e, int f, double length);
 
 // The fillet's refusal (its error text, without "fillet failed; ") where
 // the sets' rounding is larger than a face beside its edge, for a failure

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/simulate app/view/AirflowOverlay.cpp app/view/FlowSceneOverlay.cpp app/browser/BrowserPanel.cpp app/framework/Ribbon.cpp app/resources/layout/default.json
 # check-all sources: core/model/src/simulation/airflow.rs core/model/src/document/simulation_airflow.rs core/flow
-# check-all sources: core/model-api/src/simulation.rs core/model-api/src/simulation_airflow.rs tools/cli
+# check-all sources: core/model-api/src/simulation.rs core/model-api/src/simulation_airflow.rs core/model-api/src/simulation_airflow_curves.rs core/model-api/src/simulation_path.rs tools/cli
 # check-all sources: tools/ui-scripts/simulate-airflow.mitcad-ui tools/ui-scripts/simulate-airflow-docked.mitcad-ui
 # check-all sources: tools/ui-scripts/simulate-airflow.json
 # The Simulate workspace's airflow studies (mitcad#6076, app/COMMANDS.md "The
@@ -12,7 +12,8 @@
 # tab, New Study with the flow's arrow in the view, Incoming Flow with its estimate and
 # the warning of an unchecked drag, Check, Solve on the processor, the
 # pressure with streamlines, the flow's speed, vortices, moving dots, a section
-# and a probe, and a solve on finer cells whose flow is shown while it is
+# and a probe, the lines' look, the pressure around the section and a curve along
+# two edges (mitcad#8145), and a solve on finer cells whose flow is shown while it is
 # solved, then canceled; the solved study deleted and made again by its name,
 # without its results (mitcad#7414). The Docked layout runs what it places of that,
 # tools/ui-scripts/simulate-airflow-docked.mitcad-ui (mitcad#6867): the tab,

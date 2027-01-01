@@ -226,9 +226,9 @@ index 89f81d13..9acf2837 100644
 +    }
 +    return theOn;
 +  };
-+  std::vector<std::pair<double, double>> aRanges;
-+  double                                 aPrev = aF, aFrom = aF;
-+  bool                                   wasOn = isOn(aF, aTol);
++  NCollection_LinearVector<std::pair<double, double>> aRanges;
++  double                                              aPrev = aF, aFrom = aF;
++  bool                                                wasOn = isOn(aF, aTol);
 +  for (int n = 1; n <= THE_NB_SAMPLES; ++n)
 +  {
 +    const double aT     = n == THE_NB_SAMPLES ? aL : aF + (aL - aF) * n / THE_NB_SAMPLES;
@@ -239,37 +239,37 @@ index 89f81d13..9acf2837 100644
 +    }
 +    else if (!isOnIt && wasOn)
 +    {
-+      aRanges.emplace_back(aFrom, anEndBetween(aPrev, aT));
++      aRanges.EmplaceAppend(aFrom, anEndBetween(aPrev, aT));
 +    }
 +    aPrev = aT;
 +    wasOn = isOnIt;
 +  }
 +  if (wasOn)
 +  {
-+    aRanges.emplace_back(aFrom, aL);
++    aRanges.EmplaceAppend(aFrom, aL);
 +  }
 +  // (what strays is put back: between two parts, and at either end)
-+  for (std::size_t i = aRanges.size(); i-- > 1;)
++  for (std::size_t i = aRanges.Size(); i-- > 1;)
 +  {
 +    if (isStray(aRanges[i - 1].second, aRanges[i].first))
 +    {
 +      aRanges[i - 1].second = aRanges[i].second;
-+      aRanges.erase(aRanges.begin() + static_cast<std::ptrdiff_t>(i));
++      aRanges.Erase(i);
 +    }
 +  }
-+  if (aRanges.empty() && isStray(aF, aL))
++  if (aRanges.IsEmpty() && isStray(aF, aL))
 +  {
-+    aRanges.emplace_back(aF, aL);
++    aRanges.EmplaceAppend(aF, aL);
 +  }
-+  if (!aRanges.empty() && aRanges.front().first != aF && isStray(aF, aRanges.front().first))
++  if (!aRanges.IsEmpty() && aRanges.First().first != aF && isStray(aF, aRanges.First().first))
 +  {
-+    aRanges.front().first = aF;
++    aRanges.ChangeFirst().first = aF;
 +  }
-+  if (!aRanges.empty() && aRanges.back().second != aL && isStray(aRanges.back().second, aL))
++  if (!aRanges.IsEmpty() && aRanges.Last().second != aL && isStray(aRanges.Last().second, aL))
 +  {
-+    aRanges.back().second = aL;
++    aRanges.ChangeLast().second = aL;
 +  }
-+  if (aRanges.size() == 1 && aRanges.front().first == aF && aRanges.front().second == aL)
++  if (aRanges.Size() == 1 && aRanges.First().first == aF && aRanges.First().second == aL)
 +  {
 +    theParts.Append(theE);
 +    return;
@@ -610,17 +610,17 @@ index 96bc228f..2902c893 100644
  //=======================================================================
 -template <class Vanishes>
 +template <class Vanishes, class Corner>
- static void TurnsOfEdge(const TopoDS_Edge&   theE,
-                         const TopoDS_Face&   theF1,
-                         const TopoDS_Face&   theF2,
-                         const double         theOffset,
-                         const bool           theIsClosed,
-                         const Vanishes&      theVanishes,
-+                        const Corner&        theIsCorner,
-                         const bool           theIsTraced,
-                         std::vector<double>& theTurns,
-                         double&              theFrom,
-@@ -10344,7 +10363,14 @@ static void TurnsOfEdge(const TopoDS_Edge&   theE,
+ static void TurnsOfEdge(const TopoDS_Edge&                theE,
+                         const TopoDS_Face&                theF1,
+                         const TopoDS_Face&                theF2,
+                         const double                      theOffset,
+                         const bool                        theIsClosed,
+                         const Vanishes&                   theVanishes,
++                        const Corner&                     theIsCorner,
+                         const bool                        theIsTraced,
+                         NCollection_LinearVector<double>& theTurns,
+                         double&                           theFrom,
+@@ -10344,7 +10363,14 @@ static void TurnsOfEdge(const TopoDS_Edge&                theE,
      const double aWay   = aCurve.Value(theT).Distance(aCurve.Value(theEnd));
      const double aBy    = std::abs(theOffset);
      const bool   isOwn  = std::abs(aSin) * aBy <= Precision::Confusion(); // (the sine at the end)
@@ -637,10 +637,10 @@ index 96bc228f..2902c893 100644
      {
        std::fprintf(stderr,
 @@ -10445,6 +10471,9 @@ void BRepOffset_MakeOffset::SplitTurningEdges()
-   BRep_Builder                   aBB;
-   occ::handle<BRepTools_ReShape> aReShape = new BRepTools_ReShape();
-   std::vector<double>            aTurns;
-+  double                         aBodyTol = myTol;
+   BRep_Builder                     aBB;
+   occ::handle<BRepTools_ReShape>   aReShape = new BRepTools_ReShape();
+   NCollection_LinearVector<double> aTurns;
++  double                           aBodyTol = myTol;
 +  EvalMax(myShape, aBodyTol);
 +  const double aSineOfAnalysis = std::abs(std::sin(AngleOfAnalysis(aBodyTol, myOffset)));
    for (int i = 1; i <= aEF.Extent(); ++i)
@@ -845,21 +845,21 @@ index 96bc228f..2902c893 100644
 +      // A turn between a part that opens to the one side and one that opens to
 +      // the other; not one between parts of the same kind or of none, where the
 +      // faces are tangent and the sine changes its sign by its last digits.
-+      for (std::size_t k = 0; k < aTurns.size();)
++      for (std::size_t k = 0; k < aTurns.Size();)
 +      {
 +        const ChFiDS_TypeOfConcavity aBefore = aKindOf(k == 0 ? aFrom : aTurns[k - 1], aTurns[k]);
-+        const ChFiDS_TypeOfConcavity anAfter = aKindOf(aTurns[k], k + 1 == aTurns.size() ? aTo : aTurns[k + 1]);
++        const ChFiDS_TypeOfConcavity anAfter = aKindOf(aTurns[k], k + 1 == aTurns.Size() ? aTo : aTurns[k + 1]);
 +        if (aBefore != ChFiDS_Other && anAfter != ChFiDS_Other && aBefore != anAfter)
 +        {
 +          ++k;
 +          continue;
 +        }
 +        // (the piece before the one before has grown)
-+        aTurns.erase(aTurns.begin() + static_cast<std::ptrdiff_t>(k));
++        aTurns.Erase(k);
 +        k = 0;
 +      }
 +    }
-     if (aTurns.empty())
+     if (aTurns.IsEmpty())
      {
 -      const ChFiDS_TypeOfConcavity aKind = isLeft && aTo > aFrom ? aKindOf(aFrom, aTo) : ChFiDS_Other;
 +      // (mitcad#7605) An edge without a turn that the analysis will take for

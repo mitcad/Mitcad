@@ -683,31 +683,31 @@ impl<K: Kernel> Document<K> {
         })?;
         // Faces coloured on their own in the file (mitcad#2313): face
         // appearances, in the same undo step.
-        let mut painted = vec![Vec::new(); added.len()];
-        let mut any_painted = false;
-        for (((feature, (def, _, _)), base), warnings) in
-            added.iter().zip(&defs).zip(&features).zip(&mut painted)
-        {
-            let FeatureDef::Base(def) = def else {
-                continue;
-            };
-            if !matches!(def.operation, Operation::NewBody | Operation::NewComponent) {
-                continue;
+        let mut coloured = Vec::with_capacity(added.len());
+        for ((feature, (def, _, _)), base) in added.iter().zip(&defs).zip(&features) {
+            let mut inputs = Vec::new();
+            if let FeatureDef::Base(def) = def
+                && matches!(def.operation, Operation::NewBody | Operation::NewComponent)
+            {
+                inputs.extend(
+                    (0..)
+                        .zip(&base.bodies)
+                        .filter(|(_, body)| !body.face_colors.is_empty())
+                        .map(|(i, body)| face_colors::FaceInput {
+                            body: def.body_uid(feature.uid, i),
+                            color: body.color,
+                            faces: body.face_colors.clone(),
+                        }),
+                );
             }
-            let inputs: Vec<face_colors::FaceInput> = (0..)
-                .zip(&base.bodies)
-                .filter(|(_, body)| !body.face_colors.is_empty())
-                .map(|(i, body)| face_colors::FaceInput {
-                    body: def.body_uid(feature.uid, i),
-                    color: body.color,
-                    faces: body.face_colors.clone(),
-                })
-                .collect();
-            if !inputs.is_empty() {
-                *warnings = self.paint_imported_faces(&inputs);
-                any_painted = true;
-            }
+            coloured.push(inputs);
         }
+        let any_painted = coloured.iter().any(|inputs| !inputs.is_empty());
+        let mut painted = if any_painted {
+            self.paint_imported_faces(&coloured)
+        } else {
+            vec![Vec::new(); added.len()]
+        };
         if any_painted || looks_made {
             self.merge_undo(depth, label);
         }
@@ -718,10 +718,20 @@ impl<K: Kernel> Document<K> {
         }
         let all = self.bodies();
         let mut result = Vec::with_capacity(added.len());
+        // (By feature: an assembly has thousands of both, mitcad#8130.)
+        let mut by_feature: BTreeMap<FeatureUid, Vec<usize>> = BTreeMap::new();
+        for (i, body) in all.iter().enumerate() {
+            by_feature.entry(body.uid.feature).or_default().push(i);
+        }
         for ((feature, base), warnings) in added.into_iter().zip(&features).zip(painted) {
             let mut bodies = Vec::new();
-            let mine = |uid: BodyUid| uid.feature == feature.uid || base.replaces.contains(&uid);
-            for body in all.iter().filter(|b| mine(b.uid)) {
+            let mut mine = by_feature.remove(&feature.uid).unwrap_or_default();
+            if !base.replaces.is_empty() {
+                mine.extend((0..all.len()).filter(|i| base.replaces.contains(&all[*i].uid)));
+                mine.sort_unstable();
+                mine.dedup();
+            }
+            for body in mine.into_iter().map(|i| &all[i]) {
                 bodies.push(ImportedBody {
                     uid: body.uid,
                     name: body.name.clone(),
@@ -857,7 +867,9 @@ impl<K: Kernel> Document<K> {
                 ..BaseInput::new(kept)
             };
             // The bodies' colours as their appearances (mitcad#2423).
-            let mut added = doc.add_base_features_with(&label, vec![base], true)?;
+            let mut added = doc.in_one_undo_step(&label, |doc| {
+                doc.add_base_features_with(&label, vec![base], true)
+            })?;
             if wrapper.is_some() {
                 doc.merge_undo(depth, &label);
             }
@@ -1032,9 +1044,11 @@ impl<K: Kernel> Document<K> {
         }
         let all = self.bodies();
         let mut chosen: Vec<_> = if bodies.is_empty() {
-            // Without the wings that are only references (mitcad#7196).
+            // Without the wings that are only references (mitcad#7196) and
+            // what a Remove Component step took out (mitcad#8216).
+            let removed = self.removed_bodies();
             all.iter()
-                .filter(|b| !self.is_reference_body(b.uid))
+                .filter(|b| !removed.contains(&b.uid) && !self.is_reference_body(b.uid))
                 .collect()
         } else {
             let mut chosen = Vec::new();

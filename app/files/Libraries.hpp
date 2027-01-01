@@ -125,6 +125,9 @@ QJsonObject componentQuestion(const QString& url, const QString& library, const 
 
 // Whether an enabled source has been fetched to this computer.
 bool anyLibraryFetched();
+// Whether the pickers have a library to read: any on this computer, an enabled
+// source or not (one that a design brought), but a removed source's.
+bool anyLibraryRead();
 
 // Logs an answer's `notes` ("Library note: …"), each once per run: a
 // library whose min_mitcad is no version of MitCad (mitcad#7272).

@@ -250,6 +250,9 @@ public:
   // The design's name, tag (-1 for none) and Tab Color override (invalid
   // for none); false when the row shows them already.
   bool setDesignCue(const QString& design, int tag, const QColor& override);
+  // A control at the row's right end, which it takes over (mitcad#8100:
+  // Keep visible); the name is elided before it.
+  void setTrailing(QWidget* control);
 
   QSize sizeHint() const override;
   QSize minimumSizeHint() const override;
@@ -257,6 +260,10 @@ public:
 protected:
   void changeEvent(QEvent* event) override;
   void paintEvent(QPaintEvent* event) override;
+
+private:
+  int rightRoom() const; // what the name leaves free at the right
+  QWidget* m_trailing = nullptr;
 };
 
 // Applies the look to a Docked main window and keeps it in step with the

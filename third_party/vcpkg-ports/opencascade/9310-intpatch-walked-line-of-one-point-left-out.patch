@@ -1,0 +1,44 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntPatch_PrmPrmIntersection (the walk from given points): a walked line of which one point is
+left after its ends were put on the border is left out (W-1310).
+
+The case: two bent tubes of radius 1 across each other, 5e-9 mm apart, the side of each in two
+faces, one border 0.0013 mm beside the place where they touch and cross. Common ended in a
+segmentation fault: IntPatch_WLine::ComputeVertexParameters, called by
+IntPatch_RstInt::PutVertexOnLine.
+
+The cause: the walk from given points asks for more than two points and then calls
+IntWalk_PWalking::PutToBoundary, which takes away the points at an end that turn back from the
+border (SeekPointOnBoundary). Measured: a walk went out 0.0028 mm and came back to its own first
+point, three points in all, and one was left. PutVertexOnLine was given it all the same. What it
+calls takes a second point for granted (IntPatch_PolyLine::Point). A kernel built for a release
+has no range checks (No_Exception), so a point that is not there is no error but memory that is
+not the line's.
+
+Now such a line is left out, as the code does after PutVertexOnLine already with a line of fewer
+than two points. It has no length, so nothing of the section goes with it. The walk from the
+meshes asks again after PutToBoundary and is not changed.
+
+No tolerance is added or changed.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/patches/9310-intpatch-walked-line-of-one-point-left-out.md.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx
+@@ -2311,6 +2311,12 @@
+           {
+             // Try to extend the intersection line to boundary, if it is possible.
+             PW.PutToBoundary(Surf1, Surf2);
++            // (W-1310) That takes away the points that turn back from the border: of a walk
++            // that went a hair out and back again one is left, which is no line.
++            if (PW.NbPoints() < 2)
++            {
++              continue;
++            }
+ 
+             RejetLigne                      = false;
+             Point3dDebut                    = PW.Value(1).Value();

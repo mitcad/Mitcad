@@ -113,6 +113,8 @@ mod tangent_run_on_5396_tests;
 // Bold, Italic and Underline of drawn texts, and custom tables filled by
 // hand on a sheet (mitcad#5430).
 pub mod custom_table;
+// A page of the Notebook on a sheet (mitcad#8137).
+pub mod notebook_page;
 #[cfg(test)]
 mod text_style_5430_tests;
 

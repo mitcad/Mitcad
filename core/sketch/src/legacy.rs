@@ -212,6 +212,7 @@ pub fn convert<P>(shapes: Vec<LegacyShape<P>>, size: &dyn Fn(&P) -> Option<f64>)
                         active: true,
                         inactive_reason: None,
                         switched: false,
+                        tolerance: None,
                     });
                 }
             }
@@ -243,6 +244,7 @@ pub fn convert<P>(shapes: Vec<LegacyShape<P>>, size: &dyn Fn(&P) -> Option<f64>)
                     active: true,
                     inactive_reason: None,
                     switched: false,
+                    tolerance: None,
                 });
             }
         }

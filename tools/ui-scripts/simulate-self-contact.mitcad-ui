@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+# A body that touches itself in a nonlinear study (mitcad#8099, app/COMMANDS.md
+# "The Simulate workspace: contacts that open and slide, bolt preload"), the
+# input script of tools/ui-simulate-self-contact-test.sh on
+# tools/ui-scripts/simulate-self-contact.json (the nonlinear study Press of one
+# slotted block, without a contact):
+#
+#   1. Contact, though the study has one body: Body touching itself with that
+#      body, Frictionless;
+#   2. its Browser row opened in the panel, which shows the body again; Friction,
+#      and back by Undo;
+#   3. Solve: the four load steps;
+#   4. Results: the contact pressure above 0 at the last load step, the contact
+#      status, and both at the first load step.
+wait-idle
+command view.fit
+wait-idle
+
+# 1. A contact of the study's one body with itself.
+mark
+workspace SIMULATE
+click-logged '^Ribbon tab SIMULATE_NONLINEAR at '
+wait-log '^Ribbon tab shown: SIMULATE_NONLINEAR$'
+wait-idle
+mark
+command simulate.contact
+wait-log '^Command Contact started'
+wait-log '^Panel Contact input itself_body at '
+key Return
+wait-log '^Simulation contact added in Press: Contact1 frictionless self$'
+wait-log '^Browser simulation: Press \[Base fixed, Push pressure, Contact1 frictionless self\] ready$'
+
+# 2. Edited, and undone. The Browser's rows may be more than its card holds: all
+# collapsed, then the study's opened.
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+expect-ever '^Browser arrow Root/Simulation Studies at ' 30
+mark
+click-logged '^Browser arrow Root/Simulation Studies at '
+wait-log '^Browser row expanded: Root/Simulation Studies$'
+wait-idle
+expect-ever '^Browser arrow Root/Simulation Studies/Press at ' 30
+mark
+click-logged '^Browser arrow Root/Simulation Studies/Press at '
+wait-log '^Browser row expanded: Root/Simulation Studies/Press$'
+wait-idle
+mark
+dblclick-logged '^Browser Root/Simulation Studies/Press/Contact1 at '
+wait-log '^Editing simulation contact Contact1 with Contact'
+wait-log '^Panel Contact input itself_body at '
+qt-choice input_type 'Friction'
+wait-idle
+key Return
+wait-log '^Simulation contact edited in Press: Contact1 friction self$'
+wait-log '^Browser simulation: Press \[Base fixed, Push pressure, Contact1 friction self\] ready$'
+mark
+command edit.undo
+wait-log '^Browser simulation: Press \[Base fixed, Push pressure, Contact1 frictionless self\] ready$'
+
+# 3. The arms close on each other.
+mark
+command simulate.solve
+wait-log '^Simulation solve Press started$' 60
+wait-log '^Simulation solved Press: 4 load case[(]s[)], solved$' 240
+wait-log '^Simulation steps of Press: 4 kept to 100 %, completed$'
+
+# 4. Where they press, step by step.
+mark
+command simulate.results
+wait-log '^Simulation results panel: Press, solved$'
+qt-choice input_quantity 'Contact pressure'
+wait-log '^Simulation results overlay: Press Step 4 contact_pressure, .* MPa to [0-9.]*[1-9][-0-9.e+]* MPa$'
+mark
+qt-choice input_quantity 'Contact status'
+wait-log '^Simulation results overlay: Press Step 4 contact_status, '
+mark
+type-in '^Panel Results input load at ' '25'
+wait-log '^Simulation results overlay: Press Step 1 contact_status, '
+mark
+qt-choice input_quantity 'Contact pressure'
+wait-log '^Simulation results overlay: Press Step 1 contact_pressure, '
+key Return
+wait-idle
+expect-never 'TestDriver: FAIL|Simulation contact refused|Simulation solve [^ ]+ (refused|stopped)|Simulation results of [^ ]+ not (read|shown)'

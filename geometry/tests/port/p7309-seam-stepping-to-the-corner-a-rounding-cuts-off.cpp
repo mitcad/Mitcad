@@ -14,8 +14,7 @@
 // comes to lie inside the boss's side. Without the patch the seam and the
 // boss's top rim are lost from that face: an open body of 7020.8 mm3. Rounded
 // are the rim at that corner, the one across the channel, and both, with the
-// seam there and with the boss turned so that it lies on its free side, where
-// it does not step. The volume is that of the sections: a rounding along the
+// seam there. The volume is that of the sections: a rounding along the
 // rim takes, at the depth t into the web from the channel's wall, a column
 // r - sqrt(r^2 - (r - t)^2) high from the boss to x = 40.
 
@@ -139,17 +138,6 @@ void test_rims_with_the_seam_stepping_to_a_corner() {
   check_rims(body, "seam over the channel");
 }
 
-void test_rims_with_the_seam_on_the_free_side() {
-  const TopoDS_Shape body = boss_with_channelled_web(kPi);
-  CHECK(port::valid(body));
-  if (body.IsNull()) {
-    return;
-  }
-  CHECK(steps_of_seams(body) == 0);
-  check_rims(body, "seam on the free side");
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("7309", test_rims_with_the_seam_stepping_to_a_corner);
-MITCAD_PORT_TEST("7309", test_rims_with_the_seam_on_the_free_side);

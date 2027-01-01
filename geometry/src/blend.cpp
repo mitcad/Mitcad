@@ -536,6 +536,8 @@ occ::handle<Geom_BSplineSurface> blend_surface(const std::vector<occ::handle<Geo
     }
   } catch (const Cancelled&) {
     throw;
+  } catch (const std::bad_alloc&) {
+    throw;
   } catch (const std::exception& error) { // (Standard_Failure too)
     if (chamfer_trace_on()) {
       std::fprintf(stderr,
@@ -1150,6 +1152,8 @@ public:
     double off = -1.0;
     try {
       off = distance(point);
+    } catch (const std::bad_alloc&) {
+      throw;
     } catch (const std::exception&) {
       return "no foot";
     }
@@ -2758,6 +2762,8 @@ ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Sh
             section = section_curve(gp_Dir(across), place.a, face_a, place.b, face_b, stripe.kind);
           } catch (const Cancelled&) {
             throw;
+          } catch (const std::bad_alloc&) {
+            throw;
           } catch (const std::exception&) { // (Standard_Failure too)
           }
         }
@@ -2779,6 +2785,8 @@ ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Sh
         end.places = roll_on(face_a, face_b, guide_a->Value(at), guide_b->Value(at), guide_a->Value(inside),
                              guide_b->Value(inside), along_piece);
       } catch (const Cancelled&) {
+        throw;
+      } catch (const std::bad_alloc&) {
         throw;
       } catch (const std::exception&) { // (Standard_Failure too)
         end.places.clear();
@@ -2818,6 +2826,8 @@ ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Sh
         OCC_CATCH_SIGNALS
         leave = contacts_end(stripe.walked, guide_a, guide_b, face_a, face_b, stripe.middle, at_start);
       } catch (const Cancelled&) {
+        throw;
+      } catch (const std::bad_alloc&) {
         throw;
       } catch (const std::exception&) { // (Standard_Failure too)
         leave = tip;
@@ -2879,6 +2889,8 @@ ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Sh
             });
       } catch (const Cancelled&) {
         throw;
+      } catch (const std::bad_alloc&) {
+        throw;
       } catch (const std::exception& e) { // (Standard_Failure too)
         if (chamfer_trace_on()) {
           std::fprintf(stderr, "dressup-trace: conic re-cut: no blend surface over its walk's knots: %s\n", e.what());
@@ -2936,6 +2948,8 @@ ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Sh
         stripe.surface =
             blend_surface(network, {rail(guide_a, lo_a, hi_a, true), rail(guide_b, lo_b, hi_b, false)}, true);
       } catch (const Cancelled&) {
+        throw;
+      } catch (const std::bad_alloc&) {
         throw;
       } catch (const std::exception& e) { // (Standard_Failure too)
         if (chamfer_trace_on()) {
@@ -3280,12 +3294,13 @@ ShapePtr with_vertices_tightened(ShapePtr recut, bool valid) {
   if (vertices_wider_than_their_faces(recut->occt(), false) == 0) {
     return recut;
   }
-  const ShapePtr tightened = working_copy(*recut);
+  const ShapePtr tightened =
+      changed_copy(*recut, [](const TopoDS_Shape& copy) { vertices_wider_than_their_faces(copy, true); });
+  // (The copy has the re-cut's vertices in the same order.)
   std::vector<double> was;
-  for (int v = 0; v < tightened->vertex_count(); ++v) {
-    was.push_back(BRep_Tool::Tolerance(TopoDS::Vertex(tightened->vertex(v))));
+  for (int v = 0; v < recut->vertex_count(); ++v) {
+    was.push_back(BRep_Tool::Tolerance(TopoDS::Vertex(recut->vertex(v))));
   }
-  vertices_wider_than_their_faces(tightened->occt(), true);
   ShapeMap moved;
   std::string changes;
   for (int v = 0; v < tightened->vertex_count(); ++v) {

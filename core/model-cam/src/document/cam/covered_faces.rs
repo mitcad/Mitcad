@@ -127,7 +127,9 @@ impl<K: Kernel> CamCoveredFacesOps<K> for Document<K> {
         sf: &SetupFrame,
     ) -> Result<bool, String> {
         // Horizontal Finishing's faces are the floors it finishes: level.
-        if !op.kind.machines_surfaces() || op.kind == OperationKind::HorizontalFinish {
+        // A Texture on the bodies' surfaces takes them as they are.
+        let surfaces = op.kind.machines_surfaces() || super::texture::follows_surface(op);
+        if !surfaces || op.kind == OperationKind::HorizontalFinish {
             return Ok(false);
         }
         for input in &op.inputs {

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+name = "geometry-test-headers"
+type = "check"
+cost_class = "instant"
+description = "The geometry tests' shared headers: no umbrella header, and nothing of MitCad in check_core.hpp and port_test.hpp"
+paths = [
+  "geometry/**/*.hpp", "geometry/**/*.h", "geometry/**/*.inc",
+  "tools/test-bundle/**/*.hpp", "tools/test-bundle/**/*.h", "tools/test-bundle/**/*.inc",
+]
+entry = "main.js"

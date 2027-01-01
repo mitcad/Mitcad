@@ -13,7 +13,10 @@
 //! (mitcad#7950). Deleting the cross profile's
 //! occurrence (`delete_occurrence`) keeps the second upright where it is
 //! too. Delete Component on a BUILD part goes as a member (mitcad#1820):
-//! a connector so removed takes its hole and fasteners along.
+//! a connector so removed takes its hole and fasteners along. A spacing set
+//! edited to fewer members and a timber frame laid out again without one
+//! keep what is joined on to the member that goes in place too, and put the
+//! members that stay where the edit has them (mitcad#7954).
 
 use serde_json::{Value, json};
 
@@ -374,4 +377,157 @@ fn delete_component_on_a_connector_takes_its_holes_and_fasteners_along() {
     }
     assert!(same(&placed(&doc, occurrence(&t)), &t_at));
     assert!(same(&placed(&doc, occurrence(&p)), &p_at));
+}
+
+/// Joins three blocks to a member that an edit will take away, `at` being the
+/// path to it: `A` to the member, `B` to `A` with `A` as the joint's first
+/// side, and `C` in a rigid group with `A`. Each was somewhere else before.
+fn chain_on(doc: &mut Document<MockKernel>, at: &str) -> [OccurrenceUid; 3] {
+    let before = [[0.0, 700.0, 0.0], [0.0, 300.0, 70.0], [90.0, 800.0, 20.0]];
+    let [a, b, c] = [0, 1, 2].map(|i| {
+        let at = Transform::translation(before[i]);
+        doc.create_component(Some(["A", "B", "C"][i]), at, false)
+            .unwrap()
+            .1
+    });
+    command(
+        doc,
+        json!({"cmd": "add_rigid_group", "occurrences": [a.to_string(), c.to_string()]}),
+    )
+    .unwrap();
+    for (first, second) in [(a, at.to_owned()), (a, b.to_string())] {
+        let joint = command(
+            doc,
+            json!({"cmd": "add_joint", "kind": "rigid",
+                   "a": {"occurrence": first.to_string(), "geometry": "xy"},
+                   "b": {"occurrence": second, "geometry": "xy"}}),
+        )
+        .unwrap();
+        assert_eq!(joint["error"], Value::Null, "{joint}");
+    }
+    all_ok(doc);
+    // The joints moved all three, so none is where its own transform has it.
+    for (o, from) in [a, b, c].into_iter().zip(before) {
+        assert!(!close(placed(doc, o).translation, from), "{o} did not move");
+    }
+    [a, b, c]
+}
+
+/// The occurrence of a component that is placed once.
+fn only(doc: &Document<MockKernel>, component: ComponentUid) -> OccurrenceUid {
+    let mut all = doc
+        .assembly()
+        .occurrences
+        .iter()
+        .filter(|o| o.component == component);
+    let one = all.next().unwrap().uid;
+    assert!(all.next().is_none());
+    one
+}
+
+/// How far each of `members` went from `before`.
+fn moved_by(
+    doc: &Document<MockKernel>,
+    members: &[OccurrenceUid],
+    before: &[Transform],
+) -> Vec<[f64; 3]> {
+    members
+        .iter()
+        .zip(before)
+        .map(|(o, was)| {
+            let now = placed(doc, *o).translation;
+            [0, 1, 2].map(|i| now[i] - was.translation[i])
+        })
+        .collect()
+}
+
+#[test]
+fn what_is_joined_on_stays_when_a_spacing_set_gets_fewer_members() {
+    let mut doc = design();
+    let post = first(&mut doc, "p30", [0.0; 3], 1000.0);
+    let on = derived(&doc, component(&post));
+    let set = place(
+        &mut doc,
+        json!({"part": {"source": "S1"},
+               "at": {"occurrence": post["occurrence"],
+                      "geometry": {"mount": format!("{on}:mount(slot_x+_1)")}},
+               "length": 200,
+               "spacing": {"mode": "centre", "distance": 300}}),
+    );
+    all_ok(&doc);
+    let members: Vec<ComponentUid> = set["set"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c.as_str().unwrap().parse().unwrap())
+        .collect();
+    assert_eq!(members.len(), 5, "{set}");
+    let at: Vec<OccurrenceUid> = members.iter().map(|c| only(&doc, *c)).collect();
+    let chain = chain_on(&mut doc, &at[4].to_string());
+    let chain_at = chain.map(|o| placed(&doc, o));
+    let stay = &at[..3];
+    let stay_at: Vec<Transform> = stay.iter().map(|o| placed(&doc, *o)).collect();
+    // Members 30 wide on 1000: their middles at 15, 315, 615, 915 and 985,
+    // then at 15, 515 and 985.
+    let edited = command(
+        &mut doc,
+        json!({"cmd": "build_edit", "component": members[0], "spacing": {"distance": 500}}),
+    )
+    .unwrap();
+    all_ok(&doc);
+    assert_eq!(edited["count"], 3, "{edited}");
+    assert!(doc.assembly().occurrence(at[4]).is_none());
+    for (o, was) in chain.iter().zip(&chain_at) {
+        let now = placed(&doc, *o);
+        assert!(same(&now, was), "{o}: {now:?}, was {was:?}");
+    }
+    let moved = moved_by(&doc, stay, &stay_at);
+    for (by, wanted) in moved.iter().zip([0.0, 200.0, 370.0]) {
+        assert!(close(*by, [0.0, 0.0, wanted]), "{moved:?}");
+    }
+}
+
+#[test]
+fn what_is_joined_on_stays_when_a_timber_frame_loses_a_member() {
+    let mut doc = design();
+    let made = command(
+        &mut doc,
+        json!({"cmd": "build_frame", "kind": "wall", "part": part("rows98"),
+               "start": [0, 0, 0], "end": [1800, 0, 0], "height": 2400, "spacing": 400}),
+    )
+    .unwrap();
+    all_ok(&doc);
+    let stud = |doc: &Document<MockKernel>, key: &str| {
+        query(doc, json!({"query": "build_parts"}))["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["frame"] == made["frame"] && p["member"] == key)
+            .map(|p| only(doc, component(p)))
+    };
+    let own: ComponentUid = made["frame_component"].as_str().unwrap().parse().unwrap();
+    let frame = only(&doc, own);
+    // Held, so that the chain is what moves when it is joined.
+    doc.set_occurrence_grounded(frame, true).unwrap();
+    let going = stud(&doc, "stud.4").unwrap();
+    let chain = chain_on(&mut doc, &format!("{frame}/{going}"));
+    let chain_at = chain.map(|o| placed(&doc, o));
+    let stay = ["stud.start", "stud.1", "stud.2", "stud.end"].map(|k| stud(&doc, k).unwrap());
+    let stay_at = stay.map(|o| placed(&doc, o));
+    // Studs at every 600 in place of every 400: the third and fourth go.
+    command(
+        &mut doc,
+        json!({"cmd": "build_edit", "component": made["frame"], "frame": {"spacing": 600}}),
+    )
+    .unwrap();
+    all_ok(&doc);
+    assert!(doc.assembly().occurrence(going).is_none());
+    for (o, was) in chain.iter().zip(&chain_at) {
+        let now = placed(&doc, *o);
+        assert!(same(&now, was), "{o}: {now:?}, was {was:?}");
+    }
+    let moved = moved_by(&doc, &stay, &stay_at);
+    for (by, wanted) in moved.iter().zip([0.0, 200.0, 400.0, 0.0]) {
+        assert!(close(*by, [wanted, 0.0, 0.0]), "{moved:?}");
+    }
 }

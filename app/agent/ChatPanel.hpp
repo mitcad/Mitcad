@@ -59,6 +59,10 @@
 // arrive. Scrolling back holds the place; back at the end, it follows
 // again; a message of the user's own goes to the end.
 //
+// Links (mitcad#8137): `@` or `[[` in the message offers the design's
+// items (chatLinkList, notebook/LinkOffer); each one the message names goes
+// with it by its reference, a page to be read as information.
+//
 // Pictures for the message (mitcad#3312): PNG and JPEG pictures dropped or
 // pasted on the message field, or chosen with Attach File… (the icon
 // button beside View, chatAttachImage), wait above the field as
@@ -75,7 +79,7 @@
 // picture removed: 1", "Chat picture opened: 1".
 //
 // A thumbnail's context menu (mitcad#3438) adds its picture to the design:
-// Add Comment with Picture… (pictureToComment: Add Comment's panel with the
+// Add To-do with Picture… (pictureToComment: Add To-do's panel with the
 // picture among its images) and Insert as Image Reference…
 // (pictureToImageReference: Image Reference's panel with the picture as its
 // Image); the window starts the command, whose OK is its one undo step.
@@ -98,6 +102,8 @@
 // pictures attached before stay. Log lines: "Chat reference converted:
 // drawing.svg, 2263 x 1600", "Chat reference refused: <name>: <why>",
 // "Chat PDF pages chosen: datasheet.pdf, 2 of 5".
+
+#include <functional>
 
 #include <QByteArray>
 #include <QHash>
@@ -127,6 +133,7 @@ class QVBoxLayout;
 
 namespace mitcad {
 class EndFollower;
+class LinkOffer;
 }
 
 namespace mitcad::agent {
@@ -141,6 +148,10 @@ public:
 
   // The message field gets the keyboard (the panel was opened).
   void focusInput();
+  // A request that MitCad itself makes (MainWindow::askChat): `send` runs at
+  // once, or after Continue when the agent's privacy notice comes first
+  // (mitcad#8137). Cancel drops it.
+  void ask(std::function<void()> send);
   // Shown or hidden by another frontend while this widget stays hidden (the
   // AppKit Chat card): as the panel's own show and hide.
   void setPresented(bool presented);
@@ -183,6 +194,7 @@ private:
   bool presented() const;
   // The message field's own keys: Enter sends, Esc stops; true when taken.
   bool inputKey(const QKeyEvent* key);
+  void showPrivacyNotice();
   void rebuild();
   // `group`: the tool call's group when known (tool_groups), else asked.
   void addRow(int index, const QJsonObject& group = QJsonObject());
@@ -196,6 +208,12 @@ private:
   QWidget* makeRow(const QJsonObject& entry);
   void updateState();
   void submit(ChatController::Delivery delivery = ChatController::Delivery::Correct);
+  // A link to an item of the design being written in the message
+  // (mitcad#8137): what fits it is offered, and the one chosen written as
+  // [[name]]; Send gives the agent what the message links to.
+  void offerLinks();
+  void insertLink(const QJsonObject& item);
+  QString linksContext(const QString& text) const;
   void updateWaiting();
   void editWaiting(const QString& id, const QString& text);
   void send(const QString& text);
@@ -331,6 +349,8 @@ private:
   QString m_loggedTerminal; // the terminal Sign in Again was last logged with
   QWidget* m_inputRow = nullptr;
   QPlainTextEdit* m_input = nullptr;
+  LinkOffer* m_links = nullptr;
+  QHash<QString, QJsonObject> m_chosenLinks; // by name in lower case
   QToolButton* m_attachSelection = nullptr;
   QToolButton* m_attachComments = nullptr; // the open comments (mitcad#1119)
   QToolButton* m_attachView = nullptr;
@@ -360,6 +380,7 @@ private:
   QTimer* m_render = nullptr; // streamed answers drawn a few times a second
   QSet<int> m_dirty;
   QString m_waiting; // the message held by the privacy notice or the pictures warning
+  std::function<void()> m_heldAsk; // ask()'s request held by the privacy notice
   QString m_setupAction;
   QString m_loggedState;
   QString m_loggedAgent; // the agent whose state m_loggedState is

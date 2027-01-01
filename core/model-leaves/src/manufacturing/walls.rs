@@ -3,14 +3,15 @@
 //! as a place of its own: what Print Analysis' rays find thin
 //! ([`print_analysis::thickness_map`]) as pieces of the surface, the two
 //! sides of a wall together. A narrow slot is a thin wall of what is round
-//! the body: the same rays on the mesh turned inside out.
+//! the body: the same rays on the mesh turned inside out. With the body's
+//! exact faces ([`ExactFaces`], for slots those of its outside) every
+//! thickness and width is measured on them (mitcad#8036).
 
 use mitcad_vec3::Vec3;
 
 use super::{Patch, Surface};
 use crate::exchange::TriangleMesh;
-use crate::monitor::Cancelled;
-use crate::print_analysis;
+use crate::print_analysis::{self, ExactFaces, THIN_TOLERANCE, WallError};
 
 /// A wall under the minimum, or a slot.
 #[derive(Debug, Clone, PartialEq)]
@@ -23,28 +24,32 @@ pub struct Thin {
     pub patch: Patch,
 }
 
-/// The walls of a body under `minimum` (mm), the thinnest first.
+/// The walls of a body under `minimum` (mm), the thinnest first; `exact`:
+/// the faces they are measured on, none for a body that is its mesh.
 pub fn thin_walls(
     surface: &Surface<'_>,
     minimum: f64,
+    exact: Option<&ExactFaces<'_>>,
     cancelled: &(dyn Fn() -> bool + Sync),
-) -> Result<Vec<Thin>, Cancelled> {
-    found(surface, surface.mesh, minimum, &|_| false, cancelled)
+) -> Result<Vec<Thin>, WallError> {
+    found(surface, surface.mesh, minimum, &|_| false, exact, cancelled)
 }
 
 /// The slots and gaps of a body narrower than `minimum` (mm), the narrowest
-/// first; `skip`: faces whose width is measured otherwise (round holes).
+/// first; `skip`: faces whose width is measured otherwise (round holes);
+/// `exact`: as for [`thin_walls`], of what is round the body.
 pub fn narrow_slots(
     surface: &Surface<'_>,
     minimum: f64,
     skip: &dyn Fn(usize) -> bool,
+    exact: Option<&ExactFaces<'_>>,
     cancelled: &(dyn Fn() -> bool + Sync),
-) -> Result<Vec<Thin>, Cancelled> {
+) -> Result<Vec<Thin>, WallError> {
     let mut outside: TriangleMesh = surface.mesh.clone();
     for triangle in &mut outside.triangles {
         triangle.swap(1, 2);
     }
-    found(surface, &outside, minimum, skip, cancelled)
+    found(surface, &outside, minimum, skip, exact, cancelled)
 }
 
 fn found(
@@ -52,9 +57,11 @@ fn found(
     mesh: &TriangleMesh,
     minimum: f64,
     skip: &dyn Fn(usize) -> bool,
+    exact: Option<&ExactFaces<'_>>,
     cancelled: &(dyn Fn() -> bool + Sync),
-) -> Result<Vec<Thin>, Cancelled> {
-    let map = print_analysis::thickness_map(mesh, minimum, cancelled)?;
+) -> Result<Vec<Thin>, WallError> {
+    // Each place says its own thickness, so each is measured.
+    let map = print_analysis::thickness_map_on(mesh, minimum, exact, true, cancelled)?;
     let thin: Vec<usize> = map
         .thickness
         .thin
@@ -85,7 +92,9 @@ fn found(
         .pieces
         .iter()
         .filter_map(|piece| {
-            let ray = piece.ray.filter(|ray| ray.distance < minimum)?;
+            let ray = piece
+                .ray
+                .filter(|ray| ray.distance < minimum - THIN_TOLERANCE)?;
             Some((piece, ray, group[piece.triangle]?))
         })
         .collect();

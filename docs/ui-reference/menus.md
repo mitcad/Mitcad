@@ -18,13 +18,15 @@ bar.
   a pattern copy's, Paste, Isolate Component).
 - **Rarer entries go into a submenu named by their kind**, as the view's
   Solid, Construct, Make, Inspect, Delete and Hide and the Browser's
-  Material, Color, Move to Folder, Sketches, Pose and a linked design's
-  Link (mitcad#5640: Update Link, Update All Links, Choose Linked Parts…,
-  Board Options… and the envelope's entries; Edit in Place and Open
-  Linked Design stay at the top); never a *More…* at
+  Material, Color, Move to Folder, Sketches, Pose, Save As (W-864: Save
+  Component as Design…, Save as Single Body…, Save as Fixture…) and a
+  linked design's Link (mitcad#5640: Update Link, Update All Links,
+  Choose Linked Parts…,
+  Board Options…, Read Notebook… and the envelope's entries; Edit in
+  Place and Open Linked Design stay at the top); never a *More…* at
   the end of the menu, and never a submenu of one entry: one entry alone
   is an entry of the menu itself. The entries a person reaches for most
-  stay at the top level (Measure and Add Comment beside Inspect ▸; Edit,
+  stay at the top level (Measure and Add To-do beside Inspect ▸; Edit,
   Move/Copy, Hide, Isolate, Delete).
 - A submenu keeps its entries' own names (*Show All Sketches* in
   Sketches ▸, *Assembly Pose* in Pose ▸), so that the command search, the

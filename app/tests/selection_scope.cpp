@@ -122,7 +122,7 @@ void defaultTests() {
   const SelectionScope project = SelectionScope::project();
   CHECK(project.describe() ==
         QStringLiteral("visible-edges=cross, occluded-edges=empty, faces=square, vertices=square, "
-                       "other-sketch-geometry=cross, reference-geometry=square"));
+                       "bodies=square, other-sketch-geometry=cross, reference-geometry=square"));
   // What the view makes pickable.
   CHECK(sketch.kinds(false) ==
         (SelectKind::SketchCurve | SelectKind::SketchPoint | SelectKind::Profile | SelectKind::Edge));
@@ -132,7 +132,7 @@ void defaultTests() {
   CHECK(!sketch.kinds(true).testFlag(SelectKind::Body)); // faces win over bodies
   // With the curves of Intersection Curves, features (mitcad#1417), and
   // datums (mitcad#3238).
-  CHECK(project.kinds(false) == (SelectKind::Edge | SelectKind::Face | SelectKind::Vertex |
+  CHECK(project.kinds(false) == (SelectKind::Edge | SelectKind::Face | SelectKind::Vertex | SelectKind::Body |
                                  SelectKind::SketchCurve | SelectKind::SketchPoint | SelectKind::Feature |
                                  kConstructionGeometry));
   CHECK(project.kinds(true) == project.kinds(false));
@@ -317,10 +317,11 @@ void projectTests() {
     CHECK(takes(scope, item(kind, QStringLiteral("F5")), click()));
     CHECK(!takes(scope, item(kind, QStringLiteral("F5")), window()));
   }
+  // A whole body by a click, not a window (mitcad#8213).
+  CHECK(takes(scope, item(SelectKind::Body, QStringLiteral("F1.b0")), click()));
+  CHECK(!takes(scope, item(SelectKind::Body, QStringLiteral("F1.b0")), window()));
   // Nothing else, also with Shift.
-  for (const SelectKind kind : {SelectKind::Body, SelectKind::Component}) {
-    CHECK(!takes(scope, item(kind, QStringLiteral("F1.b0")), click(true)));
-  }
+  CHECK(!takes(scope, item(SelectKind::Component, QStringLiteral("F1.b0")), click(true)));
   CHECK(!takes(scope, item(SelectKind::SketchCurve, kSketch, QStringLiteral("c1")), click(true)));
   CHECK(!takes(scope, item(SelectKind::Profile, kSketch, QStringLiteral("r1")), click(true)));
   // Another sketch's curves and points are Project's sources (mitcad#904):

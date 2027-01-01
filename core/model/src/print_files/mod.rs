@@ -1323,8 +1323,7 @@ pub struct SlicerPrinter {
 /// its presets have; left out and not filled, it is the default,
 /// undefined, a nozzle of hardness 0, below a filament's
 /// `required_nozzle_HRC`. From 02.08.04.57 on it is an obsolete key the
-/// loader drops (`PrintConfigDef::handle_legacy`), and the presets do not
-/// have it (by the slicer's published source, mitcad#6448). It stays
+/// loader drops, and the presets do not have it (mitcad#6448). It stays
 /// written when the design's printer or the preset has it. A printer
 /// imported from a preset without the key keeps none.
 pub const PRESET_PRINTER_KEYS: &[&str] = &["nozzle_type"];

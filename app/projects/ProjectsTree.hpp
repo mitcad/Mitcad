@@ -10,6 +10,7 @@
 // the UI thread.
 
 #include <QDateTime>
+#include <QHash>
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
@@ -95,6 +96,11 @@ struct ProjectRow {
   // working copy in its cloud group, on its project's row.
   QString cloudSpaceId;
   QString cloudProjectId;
+  // Where an entry renamed since the read stands in the lists until the next
+  // read: under the name it had (its path now -> that name). A click made
+  // while it was renamed comes afterwards and hits it (mitcad#8188;
+  // moveEntry, ProjectBrowserData.hpp).
+  QHash<QString, QString> placedAs;
 };
 
 // What the panel lists, read with the core (no network, no writes): the

@@ -1165,7 +1165,8 @@ including unversioned designs, and record those edits in the same version.
 Relative links keep their meaning when the owner moves, including links
 to sources outside the project; library links keep their library identity.
 Unreadable designs or folders prevent the move rather than leaving an
-unknown set of links broken. Link edits and the move are rolled back if
+unknown set of links broken. Every design is searched for its links alone,
+and only one whose links may change is read whole and written again. Link edits and the move are rolled back if
 the version cannot be recorded.
 
 Callers with open documents pass `open_designs` and `modified_designs`
@@ -2631,3 +2632,51 @@ A folder on one computer alone is not in the file, which then says
 `{"in": "computer"}`. The `document` query has `export_on_save`, the list of
 the formats, while any is ticked. The commands, the query and what a save
 writes: [Export on Save](import-export.md#export-on-save).
+
+## Milestones of designs
+
+A saved version of a design marked as an important point of its
+development, with a name and a note, so that it is found again. Milestones
+belong to the version history ([Version history](#version-history)) and
+stand beside the [releases](#releases-of-designs): none makes a version the
+current release or changes a drawing's `{release}` field.
+
+**Version history commands** (a `Project`'s `command`, not document
+commands). A milestone in an answer has `id` (12 hex digits, persistent),
+`name`, `note` (empty without one), `version` (the version's id in the
+current history) and `number` (v1 the oldest), `path` (the design's path in
+that version), `blob`, `marked_by` (`Name <email>`) and `marked` (seconds,
+UTC).
+
+| Command | Fields | Result |
+|---|---|---|
+| `milestones` | `path` | `path` (relative), `milestones`, that of the oldest version first |
+| `milestone_of` | `path`, and `rev`, `digest` or neither | `path`, `milestone`: the design's milestone whose design file is the content of version `rev` (that version's own first), of the file in the folder with neither, or of the design that a link took, by the `digest` the [`links`](linked-designs.md#linked-designs-read-again-while-open) query gives, also when the file has changed since; of several the newest version's; null for content no milestone has. A milestone's version that was restored counts as its content, as for `release_of` |
+| `mark_milestone` | `path`, `rev`, `name`, `note` (optional), `author`, `fallback_author` | `milestone`, `commit` (the version recorded), `warnings`, `path` |
+| `rename_milestone` | `path`, `id`, `name`, `author`, `fallback_author` | the same; `commit` is null when it has that name already |
+| `remove_milestone` | `path`, `id`, `author`, `fallback_author` | the same, `milestone` as it was |
+
+- A milestone is one file in the project's history,
+  `.mitcad/milestones/<id>.json` (`format` `mitcad-milestone`, `version` 1,
+  `id`, `name`, `note`, `commit`, `path`, `blob`, `marked_by`, `marked`).
+  Marking, renaming and removing are versions of their own that change that
+  file alone (`Milestone Before fillets of part.mitcad (abc1234)`, `Rename
+  milestone …`, `Remove milestone …`), so the design file, its versions,
+  their numbers and their comparisons stay. Two working copies that mark
+  milestones meanwhile bring new files to a sync, never a conflict; one
+  milestone renamed differently in both is a file changed on both sides.
+- A design's milestones are found in its history as its releases are, also
+  after a rename, a move or a version that a sync replayed.
+- Refused, with the reason in words: a `rev` that is not one of the design's
+  versions, that deleted the design or that is a milestone already; a name
+  that is empty, longer than 40 characters, of several lines or another
+  milestone's of the design (letter case aside); an `id` that is none of the
+  design's; and a repository whose HEAD is detached or that has a merge or
+  rebase in progress. The project's folder is then as it was.
+
+Rust: `ProjectRepo::milestone_records`, `milestones`, `milestone_of`,
+`milestone_of_link`, `mark_milestone`, `rename_milestone`,
+`remove_milestone` (`mitcad_vcs::milestones`: `MilestoneRecord`,
+`DesignMilestone`, `MilestoneOutcome`, `MILESTONES_DIR`).
+
+Tests: `core/vcs/src/tests/milestones_8118.rs`, `tools/ui-milestones-test.sh`.

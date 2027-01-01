@@ -1028,10 +1028,13 @@ and the cascade, without a kernel) and
 - **The row of a combination.** The row whose option values the
   parameters have (all its values in a table without options) is the
   combination's row; it gives the designation, the part number and the
-  supplier URL. Any other combination of an open table takes the
-  library's designation pattern with the option values in braces (`ISO
-  4762 M{Size}x{Length}`: a text option's text, a number option's number
-  in its unit without the unit, `16`), as BUILD writes `{L}`. A closed
+  supplier URL. Where no row sets an option (a board's rows C16 and C24
+  beside its length, the option a part cut to length has or is read with),
+  the row is the one chosen by its name, while the parameters have the
+  values it sets, if any. Any other combination of an open
+  table takes the library's designation pattern with the option values in
+  braces (`ISO 4762 M{Size}x{Length}`: a text option's text, a number
+  option's number in its unit without the unit, `16`), as BUILD writes `{L}`. A closed
   table refuses a combination that is no row, and a command that chooses
   its options (`configure`, `set_parameter` of an option, the cascade)
   also sets the row's other `parameters`, except those the command sets
@@ -1527,7 +1530,9 @@ the choosers' JSON) and `core/model/src/document/component_options.rs`
   component's variants change too. A component made this way for one
   occurrence of a linked design, and those inside it, have their origins
   hidden or shown (`set_folder_visible` with `origins`) as those they came
-  from; one the design has keeps its own setting. A source that keeps values per
+  from; one the design has keeps its own setting. The stored properties of
+  the component it came from are given to a component made this way, not to
+  one the design has. A source that keeps values per
   occurrence (`per_occurrence` user parameters) takes them with
   `set_occurrence_parameters`.
 - **Names.** A name the model gave follows the values (`Cable box 60
@@ -1590,6 +1595,26 @@ the choosers' JSON) and `core/model/src/document/component_options.rs`
   standards and articles, [Sources](build.md#sources)); a row with several is named by
   the one the component was inserted with, else its first. A BUILD part's designation is
   BUILD's, with its options and `{L}`.
+- **A changed dimension of the row.** A parameter beside the options that the
+  row sets (a screw's head height `k`), given another value than the row's,
+  makes the component a changed part (compared as values: `3.5 mm` and
+  `0.35 cm` are the same). `parts_list`, a drawing's parts list and the order
+  data then name it `modified from ISO 4017 M5x20` and give no `part_number`,
+  `supplier_url` or `supplier_parts` of the row; a `Part number` of the
+  component's own stays. The row has `modified`: `from` (the row's part's
+  designation) and `values` ({parameter: its value now, in mm or rad, or a
+  text; null when a copy's parameter is gone}); it is left out of other rows.
+  Only components changed alike are equal, in the lists, with
+  `group_identical` and in `equal_parts`. The options, open ones too, the cut
+  length, Modeled Threads and a parameter that the row leaves free change
+  nothing here. A bound value counts while it differs, and the part is the
+  row's again once all its values are. The component's name and its
+  `library` record (`library_parts`) stay the row's. A copy has its own
+  parameters: it keeps which of them its row set, with their values (the
+  file's `library_row_dimensions`), so it is compared without the library;
+  one saved without them is not compared. BUILD's parts are not marked.
+  Code: `core/model/src/document/modified_parts.rs`; tests:
+  `core/model-tests/links/src/modified_library_parts_8163_tests.rs`.
 - **A design with components.** A design with components inserted linked
   with `parameters` or `config` keeps its components, joints and motion
   links and is read in its options; `set_component_parameters` configures
@@ -1602,7 +1627,7 @@ in their own entries; with options they take or give (`insert_component`'s `para
 
 | Elsewhere | With options |
 |---|---|
-| `update_library_parts` | a part with options: its `rev` and `config` as for other parts (parts with and without options are changed apart); `changes` |
+| `update_library_parts` | a part with options: its `rev` and `config` as for other parts, which can be in the same command; `changes` |
 | `build_place` | `part.parameters` ({option: expression}) beside `part.config`; the command's own `parameters` win for a name in both, and the cut length is `length`'s ([BUILD's commands](build.md#commands)) |
 | `form` | with `component` (or `occurrence`): the source's form in the component's values, a bound field `driven` with `bound` and `parameter`; `parameters`, `config`, `row`, `designation`, `error`, `variants`. With `library` and `values` (as `insert_component`'s `parameters`): the form before it is inserted, with `moves`, `refused`, `library`, `rev`, `component`; nothing changes |
 | `components` | `has_options` ([Which components have options](#which-components-have-options)); a component whose source keeps values per occurrence: `per_occurrence` ({parameter: text}); one with variants: `variants` (`name`, the Browser entry's; `components`, the family in the design's order) |
@@ -1700,7 +1725,10 @@ replaces it, in every place (or in the one `occurrence`), by the same
 library part inserted with the values and the row given, as
 `replace_component` does (its occurrences, the joints on them and its
 origins, hidden or shown, stay), in one undo step `Change Options of …`; from
-then on it is a component with options. In every place (its only
+then on it is a component with options. Its stored properties (a typed
+`Part number`, `Supplier`, `BOM Structure`) stay too, which
+`replace_component` itself does not keep, and so do those of the
+components inside it. In every place (its only
 `occurrence` is that too) its name follows as **Names** above says:
 `ISO 4017 M6x20` with Size M10 is `ISO 4017 M10x20`, a name typed stays.
 What is on its faces stays on them in the new size, and what is on one the
@@ -2435,7 +2463,8 @@ query, PDF, SVG, DXF and DWG exports, Print):
   well): the template's own properties (`{Checked By}`: the sheet's value
   from Sheet…, else the template's default) and any value the sheet
   keeps, and the names the block fills in by itself (`{title}`, `{name}`,
-  `{drawing}`, `{number}`, `{part_number}`, `{description}`, `{author}`,
+  `{drawing}`, `{number}`, `{part_number}`, `{part_name}`, `{sheet_part_number}`,
+  `{description}`, `{author}`,
   `{date}`, `{scale}`, `{sheet}`, `{sheet_number}`, `{sheets}`, `{size}`,
   `{units}`, `{projection}`, `{revision}`, `{release}`, `{material}`,
   `{mass}`; the table of [Drawing templates and

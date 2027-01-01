@@ -42,7 +42,7 @@ pub(super) enum FlowMoment {
 }
 
 impl FlowMoment {
-    fn when(self) -> When {
+    pub(super) fn when(self) -> When {
         match self {
             Self::Mean => When::Mean,
             Self::Last => When::Last,
@@ -266,7 +266,7 @@ pub(super) fn probe_json(results: &Results, point: [f64; 3]) -> Value {
     }
 }
 
-fn no_load_case(study: &str, load_case: Option<&str>) -> Result<(), ApiError> {
+pub(super) fn no_load_case(study: &str, load_case: Option<&str>) -> Result<(), ApiError> {
     if load_case.is_some() {
         return Err(ApiError(format!(
             "{study}: an external flow has no load cases"
@@ -277,14 +277,14 @@ fn no_load_case(study: &str, load_case: Option<&str>) -> Result<(), ApiError> {
 
 /// The quantities `simulation_field` shows of an airflow.
 #[derive(Clone, Copy, PartialEq)]
-enum Quantity {
+pub(super) enum Quantity {
     Pressure,
     Coefficient,
     Speed,
 }
 
 impl Quantity {
-    fn named(name: &str) -> Result<Self, ApiError> {
+    pub(super) fn named(name: &str) -> Result<Self, ApiError> {
         match name {
             "pressure" => Ok(Self::Pressure),
             "pressure_coefficient" => Ok(Self::Coefficient),
@@ -295,7 +295,7 @@ impl Quantity {
         }
     }
 
-    fn unit(self) -> &'static str {
+    pub(super) fn unit(self) -> &'static str {
         match self {
             Self::Pressure => "Pa",
             Self::Coefficient => "",
@@ -303,7 +303,7 @@ impl Quantity {
         }
     }
 
-    fn of(self, results: &Results, at: &mitcad_flow::At) -> f64 {
+    pub(super) fn of(self, results: &Results, at: &mitcad_flow::At) -> f64 {
         match self {
             Self::Pressure => at.pressure * results.dynamic_pressure(),
             Self::Coefficient => at.pressure,
@@ -572,7 +572,7 @@ pub(super) fn vortices_json<K: Kernel>(
 }
 
 /// A study's airflow and whether it is current; none without results.
-fn flow_of<K: Kernel>(
+pub(super) fn flow_of<K: Kernel>(
     doc: &Document<K>,
     study: &str,
 ) -> Result<Option<(AirflowResults, bool)>, ApiError> {

@@ -5,7 +5,7 @@
 // remote project, Save asks whether to save the design on this computer
 // (the file dialog) or to a project (the project picker of Save to
 // Project), with "Remember my choice"; the answer remembered is the
-// preference Preferences › General › Save of a new design (the setting
+// preference Preferences › Files and Saving › Save of a new design (the setting
 // documents/newDesignSave: ask, computer or project), which Ask puts back
 // to the question. Save As, Save to Project and a design that has a file
 // are not affected (MainWindow::saveNewDesign).

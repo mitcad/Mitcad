@@ -1354,6 +1354,71 @@ void test_deviation_held() {
   const mitcad::io::FaceTriangles held = mesh;
   CHECK(mitcad::io::hold_deviation(face, mesh, 0.005) == 0);
   CHECK(mesh.triangles == held.triangles);
+  // What an export or the view splits a face by (mitcad#8095): the wall lies
+  // off the strip, and no longer off what was held.
+  CHECK(mitcad::io::surface_left(face, before, 0.01));
+  CHECK(!mitcad::io::surface_left(face, held, 0.01));
+  // A flat sheet whose parameters run in curves: the diagonal's middle by
+  // its parameters lies 2 mm beside it, on the triangle next to it, so the
+  // two triangles cover the sheet and stay.
+  for (int row = 1; row <= 2; ++row) {
+    const double y = 16.0 * (row - 1);
+    poles(1, row) = gp_Pnt(0.0, y, 0.0);
+    poles(2, row) = gp_Pnt(20.0, y + 4.0, 0.0);
+    poles(3, row) = gp_Pnt(40.0, y, 0.0);
+  }
+  const occ::handle<Geom_BezierSurface> sheet = new Geom_BezierSurface(poles);
+  const TopoDS_Face covered = BRepBuilderAPI_MakeFace(sheet, 1e-7).Face();
+  mitcad::io::FaceTriangles two;
+  for (const auto& [u, v] : {std::pair(0.0, 0.0), std::pair(1.0, 0.0), std::pair(1.0, 1.0), std::pair(0.0, 1.0)}) {
+    two.parameters.emplace_back(u, v);
+    two.points.push_back(sheet->Value(u, v));
+  }
+  two.triangles = {{0, 1, 2}, {0, 2, 3}};
+  CHECK(mitcad::io::triangles_deviation(covered, two) > 1.0);
+  CHECK(!mitcad::io::surface_left(covered, two, 0.01));
+  // A tube: its surface closes on itself, and the mesher left no point between
+  // the two sides of the seam. The edge from the one side to the other has
+  // both ends in one place and the whole tube round between them: it is split
+  // like any other (mitcad#8095: a thin pipe kept triangles across it).
+  NCollection_Array2<gp_Pnt> rings(1, 4, 1, 2);
+  for (int row = 1; row <= 2; ++row) {
+    const double z = 16.0 * (row - 1);
+    rings(1, row) = gp_Pnt(0.0, 0.0, z);
+    rings(2, row) = gp_Pnt(6.0, 4.0, z);
+    rings(3, row) = gp_Pnt(-6.0, 4.0, z);
+    rings(4, row) = gp_Pnt(0.0, 0.0, z);
+  }
+  const occ::handle<Geom_BezierSurface> loop = new Geom_BezierSurface(rings);
+  const TopoDS_Face tube = BRepBuilderAPI_MakeFace(loop, 1e-7).Face();
+  mitcad::io::FaceTriangles pinched;
+  const auto on_tube = [&](double u, double v) {
+    pinched.parameters.emplace_back(u, v);
+    pinched.points.push_back(loop->Value(u, v));
+    return static_cast<int>(pinched.points.size() - 1);
+  };
+  constexpr int kRound = 32;
+  std::vector<int> bottom;
+  std::vector<int> top;
+  for (int k = 0; k <= kRound; ++k) {
+    bottom.push_back(on_tube(static_cast<double>(k) / kRound, 0.0));
+    top.push_back(on_tube(static_cast<double>(k) / kRound, 1.0));
+  }
+  const int left = on_tube(0.0, 0.5);
+  const int right = on_tube(1.0, 0.5);
+  CHECK(pinched.points[static_cast<std::size_t>(left)].Distance(pinched.points[static_cast<std::size_t>(right)]) < 1e-9);
+  for (std::size_t k = 0; k < kRound; ++k) {
+    pinched.triangles.push_back({left, bottom[k], bottom[k + 1]});
+    pinched.triangles.push_back({left, top[k + 1], top[k]});
+  }
+  pinched.triangles.push_back({left, bottom.back(), right});
+  pinched.triangles.push_back({left, right, top.back()});
+  CHECK(mitcad::io::surface_left(tube, pinched, 0.04));
+  CHECK(mitcad::io::hold_deviation(tube, pinched, 0.02) > 0);
+  CHECK(mitcad::io::triangles_deviation(tube, pinched) <= 0.0201);
+  CHECK(!mitcad::io::surface_left(tube, pinched, 0.04));
+  CHECK(near(area_of(pinched).first, 1.0, 1e-9));
+  CHECK(area_of(pinched).second > 0.0);
   // A plane is left alone, whatever its triangles.
   mitcad::io::FaceTriangles flat;
   flat.points = {gp_Pnt(0, 0, 0), gp_Pnt(9, 0, 0), gp_Pnt(0, 9, 0)};
@@ -1684,6 +1749,18 @@ double triangulated_area(const TopoDS_Face& face) {
     twice += gp_Vec(pa, triangulation->Node(b)).Crossed(gp_Vec(pa, triangulation->Node(c))).Magnitude();
   }
   return 0.5 * twice;
+}
+
+// The area (mm²) of the triangles of a shape's cones.
+double cone_mesh_area(const TopoDS_Shape& shape) {
+  double area = 0.0;
+  for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(it.Current());
+    if (BRepAdaptor_Surface(face, false).GetType() == GeomAbs_Cone) {
+      area += triangulated_area(face);
+    }
+  }
+  return area;
 }
 
 // A length x width rectangle on the xy plane, its corner at (x, 0, 0).
@@ -2327,6 +2404,473 @@ void test_throwing_face() {
   const TopoDS_Shape plain = BRepPrimAPI_MakeCylinder(10.0, 30.0).Shape();
   CHECK(mitcad::io::mesh_in_place(plain, view));
   CHECK(mitcad::io::has_triangulation(plain));
+}
+
+// Stand-ins for a cone's triangulation (use_face_algorithms_for_tests,
+// mitcad#8122): one that fails, and the default insertion's with half of its
+// triangles left out.
+class FailingFace : public IMeshTools_MeshAlgo {
+public:
+  void Perform(const IMeshData::IFaceHandle& face, const IMeshTools_Parameters&,
+               const Message_ProgressRange&) override {
+    face->SetStatus(IMeshData_Failure);
+  }
+};
+
+class HalvedFace : public IMeshTools_MeshAlgo {
+public:
+  explicit HalvedFace(occ::handle<IMeshTools_MeshAlgo> inner) : m_inner(std::move(inner)) {}
+
+  void Perform(const IMeshData::IFaceHandle& face, const IMeshTools_Parameters& parameters,
+               const Message_ProgressRange& range) override {
+    m_inner->Perform(face, parameters, range);
+    TopLoc_Location location;
+    const occ::handle<Poly_Triangulation> whole = BRep_Tool::Triangulation(face->GetFace(), location);
+    if (whole.IsNull()) {
+      return;
+    }
+    const occ::handle<Poly_Triangulation> half =
+        new Poly_Triangulation(whole->NbNodes(), whole->NbTriangles() / 2, true, false);
+    for (int i = 1; i <= whole->NbNodes(); ++i) {
+      half->SetNode(i, whole->Node(i));
+      half->SetUVNode(i, whole->UVNode(i));
+    }
+    for (int i = 1; i <= half->NbTriangles(); ++i) {
+      half->SetTriangle(i, whole->Triangle(i));
+    }
+    BRep_Builder().UpdateFace(face->GetFace(), half);
+  }
+
+private:
+  occ::handle<IMeshTools_MeshAlgo> m_inner;
+};
+
+// The first algorithm asked for a cone fails; the next is the default
+// insertion, halved with `halved`.
+class ConeFailsFirst : public IMeshTools_MeshAlgoFactory {
+public:
+  explicit ConeFailsFirst(bool halved) : m_halved(halved) {}
+
+  occ::handle<IMeshTools_MeshAlgo> GetAlgo(const GeomAbs_SurfaceType type,
+                                           const IMeshTools_Parameters& parameters) const override {
+    if (type == GeomAbs_Cone && m_cones++ == 0) {
+      return new FailingFace();
+    }
+    const occ::handle<IMeshTools_MeshAlgo> whole = BRepMesh_MeshAlgoFactory().GetAlgo(type, parameters);
+    if (type == GeomAbs_Cone && m_halved) {
+      return new HalvedFace(whole);
+    }
+    return whole;
+  }
+
+private:
+  bool m_halved;
+  mutable std::atomic<int> m_cones{0};
+};
+
+// A 45 degree cone (the reported chamfer's radii, 9.5 to 11.5 mm) whose base
+// triangulation fails is triangulated by the other base algorithm at the
+// same deviation, with and without the face bound's hold, and counted; a
+// second triangulation that covers half of the cone is not taken, and the
+// face stays failed (mitcad#8122).
+void test_failed_cone_by_other_algorithm() {
+  const double degree = std::atan(1.0) / 45.0;
+  for (const bool hold : {true, false}) {
+    for (const bool halved : {false, true}) {
+      mitcad::io::MeshOptions view{0.01, 12.0 * degree, false, 20000, true, true};
+      view.size_deviation = 1e-3;
+      view.size_deviation_max = 0.5;
+      view.interior_angle = 15.0 * degree;
+      view.small_circle_segments = 12;
+      view.hold_face_triangles = hold;
+      const TopoDS_Shape frustum = BRepPrimAPI_MakeCone(9.5, 11.5, 2.0).Shape();
+      mitcad::io::MeshReport report;
+      mitcad::io::use_face_algorithms_for_tests(new ConeFailsFirst(halved));
+      const bool done = mitcad::io::mesh_in_place(frustum, view, Message_ProgressRange(), &report);
+      mitcad::io::use_face_algorithms_for_tests(occ::handle<IMeshTools_MeshAlgoFactory>());
+      std::printf("Failed cone (%s, %s): %s\n", hold ? "held" : "not held", halved ? "halved" : "whole",
+                  report.line().c_str());
+      CHECK(done);
+      double area = 0.0;
+      for (TopExp_Explorer it(frustum, TopAbs_FACE); it.More(); it.Next()) {
+        const TopoDS_Face& face = TopoDS::Face(it.Current());
+        TopLoc_Location location;
+        const occ::handle<Poly_Triangulation> made = BRep_Tool::Triangulation(face, location);
+        if (BRepAdaptor_Surface(face, false).GetType() != GeomAbs_Cone || made.IsNull()) {
+          continue;
+        }
+        for (int t = 1; t <= made->NbTriangles(); ++t) {
+          int a = 0;
+          int b = 0;
+          int c = 0;
+          made->Triangle(t).Get(a, b, c);
+          const gp_Pnt p = made->Node(a);
+          area += 0.5 * gp_Vec(p, made->Node(b)).Crossed(gp_Vec(p, made->Node(c))).Magnitude();
+        }
+      }
+      if (halved) {
+        CHECK(report.failed == 1 && report.meshed == 2 && report.faces_redone == 0);
+        CHECK(area == 0.0);
+      } else {
+        const double exact = 4.0 * std::atan(1.0) * (9.5 + 11.5) * 2.0 * std::sqrt(2.0);
+        CHECK(report.failed == 0 && report.meshed == 3 && report.faces_redone == 1);
+        CHECK(report.line().find("; faces redone 1") != std::string::npos);
+        CHECK(std::abs(area - exact) <= 0.01 * exact);
+      }
+    }
+  }
+}
+
+// A cone fails, by either base algorithm, at any deviation below `least`.
+class ConeFailsFine : public IMeshTools_MeshAlgoFactory {
+public:
+  explicit ConeFailsFine(double least) : m_least(least) {}
+  occ::handle<IMeshTools_MeshAlgo> GetAlgo(const GeomAbs_SurfaceType type,
+                                           const IMeshTools_Parameters& parameters) const override {
+    if (type == GeomAbs_Cone && parameters.Deflection < m_least) {
+      return new FailingFace();
+    }
+    return BRepMesh_MeshAlgoFactory().GetAlgo(type, parameters);
+  }
+
+private:
+  double m_least;
+};
+
+// A 45 degree cone that no base algorithm triangulates finer than 0.1 mm
+// (mitcad#8122): the view (MeshOptions::coarser_on_failure) gets it whole at a
+// coarser deviation, which the triangulation records, its edges still those of
+// its neighbours. A meshing without the option neither takes that
+// triangulation over nor makes one, and an export names the face. One that no
+// attempt triangulates stays failed.
+void test_failed_cone_coarser_in_the_view() {
+  const double degree = std::atan(1.0) / 45.0;
+  const auto cone_deviation = [](const TopoDS_Shape& shape) {
+    for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
+      const TopoDS_Face& face = TopoDS::Face(it.Current());
+      TopLoc_Location location;
+      const occ::handle<Poly_Triangulation> made = BRep_Tool::Triangulation(face, location);
+      if (BRepAdaptor_Surface(face, false).GetType() == GeomAbs_Cone && !made.IsNull()) {
+        return made->Deflection();
+      }
+    }
+    return 0.0;
+  };
+  mitcad::io::MeshOptions view{0.01, 12.0 * degree, false, 20000, true, true};
+  view.size_deviation = 1e-3;
+  view.size_deviation_max = 0.5;
+  view.interior_angle = 15.0 * degree;
+  view.small_circle_segments = 12;
+  view.hold_face_triangles = true;
+  view.coarser_on_failure = true;
+  const TopoDS_Shape frustum = BRepPrimAPI_MakeCone(9.5, 11.5, 2.0).Shape();
+  const double exact = 4.0 * std::atan(1.0) * (9.5 + 11.5) * 2.0 * std::sqrt(2.0);
+
+  mitcad::io::use_face_algorithms_for_tests(new ConeFailsFine(0.1));
+  mitcad::io::MeshReport report;
+  CHECK(mitcad::io::mesh_in_place(frustum, view, Message_ProgressRange(), &report));
+  std::printf("Cone failing below 0.1 mm, for the view: %s; at %.3g mm\n", report.line().c_str(),
+              cone_deviation(frustum));
+  CHECK(report.failed == 0 && report.meshed == 3 && report.faces_coarser == 1 && report.faces_redone == 0);
+  CHECK(report.line().find("; faces coarser 1") != std::string::npos);
+  CHECK(std::abs(cone_mesh_area(frustum) - exact) <= 0.01 * exact);
+  CHECK(cone_deviation(frustum) >= 0.1);
+  CHECK(mitcad::io::torn_edges(frustum) == 0);
+
+  mitcad::io::MeshOptions strict = view;
+  strict.coarser_on_failure = false;
+  mitcad::io::MeshReport refused;
+  CHECK(mitcad::io::mesh_in_place(frustum, strict, Message_ProgressRange(), &refused));
+  CHECK(refused.failed == 1 && refused.faces_coarser == 0);
+  CHECK(cone_mesh_area(frustum) == 0.0);
+  std::string surface;
+  try {
+    mitcad::io::indexed_mesh(frustum, mitcad::io::MeshOptions{});
+  } catch (const mitcad::io::FaceError& error) {
+    surface = error.surface();
+  }
+  CHECK(surface == "cone");
+
+  mitcad::io::use_face_algorithms_for_tests(new ConeFailsFine(100.0));
+  mitcad::io::MeshReport none;
+  CHECK(mitcad::io::mesh_in_place(frustum, view, Message_ProgressRange(), &none));
+  mitcad::io::use_face_algorithms_for_tests(occ::handle<IMeshTools_MeshAlgoFactory>());
+  CHECK(none.failed == 1 && none.faces_coarser == 0);
+  CHECK(cone_mesh_area(frustum) == 0.0);
+}
+
+// A stand-in for what OCCT's mesher left of a thin pipe (mitcad#8095): the
+// default insertion's points on a closed tube's face, its parameters 0 to 1
+// each way and the seam at u = 0 and 1, with triangles straight across the
+// tube between the boundary's points alone. With points inside the seam an
+// edge runs from each to the same place on the seam's other side, the whole
+// tube round between its ends.
+class PinchedFace : public IMeshTools_MeshAlgo {
+public:
+  explicit PinchedFace(occ::handle<IMeshTools_MeshAlgo> inner) : m_inner(std::move(inner)) {}
+
+  void Perform(const IMeshData::IFaceHandle& face, const IMeshTools_Parameters& parameters,
+               const Message_ProgressRange& range) override {
+    m_inner->Perform(face, parameters, range);
+    TopLoc_Location location;
+    const occ::handle<Poly_Triangulation> whole = BRep_Tool::Triangulation(face->GetFace(), location);
+    if (whole.IsNull()) {
+      return;
+    }
+    // The points on one side of the parameters' square, in order along it.
+    const auto side = [&whole](bool of_u, double value) {
+      std::vector<std::pair<double, int>> along;
+      for (int i = 1; i <= whole->NbNodes(); ++i) {
+        const gp_Pnt2d uv = whole->UVNode(i);
+        if (std::abs((of_u ? uv.X() : uv.Y()) - value) < 1e-9) {
+          along.emplace_back(of_u ? uv.Y() : uv.X(), i);
+        }
+      }
+      std::sort(along.begin(), along.end());
+      std::vector<int> points;
+      for (const std::pair<double, int>& one : along) {
+        points.push_back(one.second);
+      }
+      return points;
+    };
+    const std::vector<int> left = side(true, 0.0);
+    const std::vector<int> right = side(true, 1.0);
+    const std::vector<int> bottom = side(false, 0.0);
+    const std::vector<int> top = side(false, 1.0);
+    if (left.size() < 2 || right.size() != left.size() || bottom.size() < 2 || top.size() < 2) {
+      face->SetStatus(IMeshData_Failure);
+      return;
+    }
+    std::vector<Poly_Triangle> across;
+    const std::size_t last = left.size() - 1;
+    // Fans over the two ends' points, and between them the seam's one side
+    // joined to its other.
+    const int low = last > 1 ? left[1] : top.back();
+    const int high = last > 1 ? left[last - 1] : left.front();
+    for (std::size_t k = 0; k + 1 < bottom.size(); ++k) {
+      across.emplace_back(low, bottom[k], bottom[k + 1]);
+    }
+    for (std::size_t k = 0; k + 1 < top.size(); ++k) {
+      across.emplace_back(high, top[k + 1], top[k]);
+    }
+    if (last > 1) {
+      across.emplace_back(low, right[0], right[1]);
+      for (std::size_t i = 1; i + 1 < last; ++i) {
+        across.emplace_back(left[i], right[i], right[i + 1]);
+        across.emplace_back(left[i], right[i + 1], left[i + 1]);
+      }
+      across.emplace_back(high, right[last - 1], right[last]);
+    }
+    const occ::handle<Poly_Triangulation> pinched =
+        new Poly_Triangulation(whole->NbNodes(), static_cast<int>(across.size()), true, false);
+    for (int i = 1; i <= whole->NbNodes(); ++i) {
+      pinched->SetNode(i, whole->Node(i));
+      pinched->SetUVNode(i, whole->UVNode(i));
+    }
+    for (std::size_t i = 0; i < across.size(); ++i) {
+      pinched->SetTriangle(static_cast<int>(i) + 1, across[i]);
+    }
+    BRep_Builder().UpdateFace(face->GetFace(), pinched);
+  }
+
+private:
+  occ::handle<IMeshTools_MeshAlgo> m_inner;
+};
+
+// Bezier faces through PinchedFace, the others through the default insertion.
+class PinchedTubes : public IMeshTools_MeshAlgoFactory {
+public:
+  occ::handle<IMeshTools_MeshAlgo> GetAlgo(const GeomAbs_SurfaceType type,
+                                           const IMeshTools_Parameters& parameters) const override {
+    const occ::handle<IMeshTools_MeshAlgo> whole = BRepMesh_MeshAlgoFactory().GetAlgo(type, parameters);
+    if (type == GeomAbs_BezierSurface && !whole.IsNull()) {
+      return new PinchedFace(whole);
+    }
+    return whole;
+  }
+};
+
+// A closed Bezier tube 3 mm across and 16 mm high, bent or straight, with its
+// two flat ends, moved and turned away from the origin.
+TopoDS_Shape moved_tube(bool bent) {
+  const int rows = bent ? 3 : 2;
+  NCollection_Array2<gp_Pnt> poles(1, 4, 1, rows);
+  for (int row = 1; row <= rows; ++row) {
+    const double z = 16.0 * (row - 1) / (rows - 1);
+    const double aside = bent && row == 2 ? 6.0 : 0.0;
+    poles(1, row) = gp_Pnt(aside, 0.0, z);
+    poles(2, row) = gp_Pnt(aside + 6.0, 4.0, z);
+    poles(3, row) = gp_Pnt(aside - 6.0, 4.0, z);
+    poles(4, row) = gp_Pnt(aside, 0.0, z);
+  }
+  const occ::handle<Geom_BezierSurface> round = new Geom_BezierSurface(poles);
+  const TopoDS_Face tube = BRepBuilderAPI_MakeFace(round, 1e-7).Face();
+  TopoDS_Compound body;
+  BRep_Builder builder;
+  builder.MakeCompound(body);
+  builder.Add(body, tube);
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+  TopExp::MapShapes(tube, TopAbs_EDGE, edges);
+  for (int i = 1; i <= edges.Extent(); ++i) {
+    const TopoDS_Edge edge = TopoDS::Edge(edges(i));
+    if (!BRep_Tool::IsClosed(edge, tube)) {
+      builder.Add(body, BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakeWire(edge).Wire(), true).Face());
+    }
+  }
+  gp_Trsf turn;
+  turn.SetRotation(gp_Ax1(gp_Pnt(0.0, 0.0, 0.0), gp_Dir(1.0, 2.0, 3.0)), 0.7);
+  gp_Trsf away;
+  away.SetTranslation(gp_Vec(50.0, -30.0, 20.0));
+  return body.Moved(TopLoc_Location(away * turn));
+}
+
+// The face of moved_tube that is not flat, with its triangles where the body
+// is and the deviation they record.
+struct TubeMesh {
+  TopoDS_Face face;
+  mitcad::io::FaceTriangles mesh;
+  double recorded = 0.0;
+  bool moved = false; // the face has a placement of its own
+};
+
+TubeMesh tube_mesh(const TopoDS_Shape& body) {
+  TubeMesh tube;
+  for (TopExp_Explorer it(body, TopAbs_FACE); it.More(); it.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(it.Current());
+    TopLoc_Location location;
+    const occ::handle<Poly_Triangulation> made = BRep_Tool::Triangulation(face, location);
+    if (BRepAdaptor_Surface(face, false).GetType() != GeomAbs_BezierSurface || made.IsNull()) {
+      continue;
+    }
+    tube.face = face;
+    tube.recorded = made->Deflection();
+    tube.moved = !location.IsIdentity();
+    for (int i = 1; i <= made->NbNodes(); ++i) {
+      tube.mesh.points.push_back(made->Node(i).Transformed(location.Transformation()));
+      tube.mesh.parameters.push_back(made->UVNode(i));
+    }
+    for (int i = 1; i <= made->NbTriangles(); ++i) {
+      int a = 0;
+      int b = 0;
+      int c = 0;
+      made->Triangle(i).Get(a, b, c);
+      tube.mesh.triangles.push_back({a - 1, b - 1, c - 1});
+    }
+  }
+  return tube;
+}
+
+// A tube that the mesher leaves pinched shut comes out of a whole meshing on
+// its surface (mitcad#8095), whatever OCCT or the sweeps make of a pipe: at
+// each export preset and with the view's options, in a body that is moved.
+// The mesher's points keep their numbers, so that the tube meets its ends, and
+// the view's bound of a face holds. A body meshed by its section keeps the
+// mesher's triangles, and an export stops splitting at about four times its
+// triangles a face.
+void test_pinched_tube_held() {
+  using mitcad::io::MeshOptions;
+  const double degree = std::atan(1.0) / 45.0;
+  MeshOptions view{0.01, 12.0 * degree, false, 20000, true, true};
+  view.size_deviation = 1e-3;
+  view.size_deviation_max = 0.5;
+  view.interior_angle = 15.0 * degree;
+  view.small_circle_segments = 12;
+  view.hold_face_triangles = true;
+  view.coarser_on_failure = true;
+  struct Case {
+    const char* name;
+    MeshOptions options;
+    bool in_place;
+  };
+  const std::vector<Case> cases{{"low", MeshOptions::from(mitcad::io::Refinement::Low), false},
+                                {"medium", MeshOptions::from(mitcad::io::Refinement::Medium), false},
+                                {"high", MeshOptions::from(mitcad::io::Refinement::High), false},
+                                {"the view", view, true}};
+  for (const Case& one : cases) {
+    const double asked = mitcad::io::shape_deviation(moved_tube(true), one.options);
+    const auto meshed = [&one](const MeshOptions& options) {
+      const TopoDS_Shape body = moved_tube(true);
+      if (!one.in_place) {
+        return mitcad::io::triangulate(body, options);
+      }
+      CHECK(mitcad::io::mesh_in_place(body, options));
+      return body;
+    };
+    // By a section so small that it changes nothing but the splitting: the
+    // least step it gives is the mesher's own.
+    MeshOptions by_section = one.options;
+    by_section.section = 0.4 * asked;
+    mitcad::io::use_face_algorithms_for_tests(new PinchedTubes());
+    const TopoDS_Shape left = meshed(by_section);
+    const TopoDS_Shape held = meshed(one.options);
+    mitcad::io::use_face_algorithms_for_tests(occ::handle<IMeshTools_MeshAlgoFactory>());
+
+    const TubeMesh before = tube_mesh(left);
+    const TubeMesh after = tube_mesh(held);
+    CHECK(!before.face.IsNull() && !after.face.IsNull());
+    if (before.face.IsNull() || after.face.IsNull()) {
+      continue;
+    }
+    const double off = mitcad::io::triangles_deviation(after.face, after.mesh);
+    std::printf("Pinched tube, %s: %zu triangles %.3g mm off, held %zu triangles %.3g mm off at %.3g mm\n", one.name,
+                before.mesh.triangles.size(), mitcad::io::triangles_deviation(before.face, before.mesh),
+                after.mesh.triangles.size(), off, asked);
+    // The stand-in's triangles, some of their edges with no length.
+    CHECK(mitcad::io::triangles_deviation(before.face, before.mesh) > 1.0);
+    const auto shut = [&before](const std::array<int, 3>& t) {
+      const auto a = static_cast<std::size_t>(t[0]);
+      const auto b = static_cast<std::size_t>(t[1]);
+      return before.mesh.points[a].Distance(before.mesh.points[b]) < 1e-6;
+    };
+    CHECK(std::any_of(before.mesh.triangles.begin(), before.mesh.triangles.end(), shut));
+
+    CHECK(off <= 2.0 * asked);
+    CHECK(after.mesh.triangles.size() > before.mesh.triangles.size());
+    CHECK(after.mesh.triangles.size() <= one.options.face_triangles);
+    // The points there were, by their numbers, and every point where the
+    // surface has its parameters.
+    CHECK(after.mesh.points.size() > before.mesh.points.size());
+    double moved = 0.0;
+    for (std::size_t i = 0; i < before.mesh.points.size() && i < after.mesh.points.size(); ++i) {
+      moved = std::max(moved, before.mesh.points[i].Distance(after.mesh.points[i]));
+    }
+    CHECK(moved < 1e-9);
+    const BRepAdaptor_Surface surface(after.face, false);
+    double astray = 0.0;
+    for (std::size_t i = 0; i < after.mesh.points.size(); ++i) {
+      const gp_Pnt2d& uv = after.mesh.parameters[i];
+      astray = std::max(astray, after.mesh.points[i].Distance(surface.Value(uv.X(), uv.Y())));
+    }
+    CHECK(astray < 1e-6);
+    CHECK(mitcad::io::torn_edges(held) == 0);
+    if (one.in_place) {
+      CHECK(after.moved);
+      // It records the deviation asked for: the same options keep it.
+      mitcad::io::MeshReport again;
+      CHECK(mitcad::io::mesh_in_place(held, one.options, Message_ProgressRange(), &again));
+      CHECK(again.kept == again.faces && again.meshed == 0);
+    }
+  }
+
+  // Far finer than its triangles a face allow, on a tube with no floor for
+  // its deviation (it is straight): split until it has four times as many,
+  // each round at most four for one, and recorded as off.
+  const MeshOptions few{0.0005, 15.0 * degree, false, 500, false, false};
+  mitcad::io::use_face_algorithms_for_tests(new PinchedTubes());
+  const TubeMesh ended = tube_mesh(mitcad::io::triangulate(moved_tube(false), few));
+  mitcad::io::use_face_algorithms_for_tests(occ::handle<IMeshTools_MeshAlgoFactory>());
+  CHECK(!ended.face.IsNull());
+  if (!ended.face.IsNull()) {
+    CHECK(mitcad::io::face_deviation_floor(ended.face, few.linear_deflection, few.face_triangles) <
+          few.linear_deflection);
+    const double off = mitcad::io::triangles_deviation(ended.face, ended.mesh);
+    std::printf("Pinched tube, 500 triangles a face: %zu triangles, %.3g mm off, recorded %.3g\n",
+                ended.mesh.triangles.size(), off, ended.recorded);
+    CHECK(ended.mesh.triangles.size() >= 4 * few.face_triangles);
+    CHECK(ended.mesh.triangles.size() < 16 * few.face_triangles);
+    CHECK(off > 2.0 * few.linear_deflection);
+    CHECK(ended.recorded > few.linear_deflection);
+  }
 }
 
 // A square plate of 1 650 mm, 125 to 1 775 mm from the origin on both axes,
@@ -4572,6 +5116,9 @@ const IoCase kIoCases[] = {
     {"step", [](const std::string& dir) { test_step_name_central_european(dir); }},
     {"mesh", [](const std::string&) { test_edges_apart(); }},
     {"mesh", [](const std::string&) { test_close_edges_of_many_pieces(); }},
+    {"mesh", [](const std::string&) { test_failed_cone_by_other_algorithm(); }},
+    {"mesh", [](const std::string&) { test_failed_cone_coarser_in_the_view(); }},
+    {"mesh", [](const std::string&) { test_pinched_tube_held(); }},
 };
 
 } // namespace

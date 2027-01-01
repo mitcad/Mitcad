@@ -24,7 +24,6 @@
 // ones, also after a recompute of the whole design.
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -42,6 +41,7 @@
 #include "mitcad_bridge/lib.h"
 #include "rust/cxx.h"
 #include "bundled_test.hpp"
+#include "test_time_scale.hpp"
 
 namespace {
 
@@ -111,8 +111,8 @@ std::string cut(double degrees) {
 
 double volume_of(const mitcad::geometry::Shape* shape) { return shape ? mitcad::geometry::volume(*shape) : 0.0; }
 
-double seconds_since(std::chrono::steady_clock::time_point start) {
-  return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+double seconds_since(mitcad::test_time::WorkClock::time_point start) {
+  return (mitcad::test_time::WorkClock::now() - start).count();
 }
 
 using Bodies = std::map<std::string, std::shared_ptr<mitcad::geometry::Shape>>;
@@ -146,7 +146,7 @@ double ring_about_the_hole(double degrees, double height) {
 void check_preview(mitcad::Document& document, const Bodies& before, double degrees, double tool_volume,
                    double split_volume, std::map<std::string, double>* after) {
   step("preview " + std::to_string(degrees) + " degrees: starts");
-  const auto start = std::chrono::steady_clock::now();
+  const auto start = mitcad::test_time::WorkClock::now();
   const std::string answer = preview(document, cut(degrees));
   const double took = seconds_since(start);
   std::printf("preview %g degrees: %.2f s: %.400s\n", degrees, took, answer.c_str());
@@ -223,7 +223,7 @@ void tapered_cut(const fs::path& design) {
   // 3.941 mm up, so the outline's taper less the hole's cannot be made:
   // refused in words.
   step("preview -45 degrees: starts");
-  const auto start = std::chrono::steady_clock::now();
+  const auto start = mitcad::test_time::WorkClock::now();
   const std::string refused = preview(*document, cut(-45.0));
   const double took = seconds_since(start);
   std::printf("preview -45 degrees: %.2f s: %.400s\n", took, refused.c_str());
@@ -243,7 +243,7 @@ void tapered_cut(const fs::path& design) {
 
   // Committed at the reported angle, and recomputed: the previewed bodies.
   step("commit -30 degrees: starts");
-  const auto committing = std::chrono::steady_clock::now();
+  const auto committing = mitcad::test_time::WorkClock::now();
   const std::string added = run(*document, cut(-30.0));
   std::printf("commit -30 degrees: %.2f s: %.400s\n", seconds_since(committing), added.c_str());
   CHECK(contains(added, R"("error":null)"));

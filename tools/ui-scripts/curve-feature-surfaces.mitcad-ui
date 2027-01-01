@@ -53,6 +53,7 @@ click-logged '^Browser arrow Root/Origin at '
 wait-idle
 click-logged '^Browser Root/Origin/Z at '
 wait-log '^Surface Extrude Along: 1 ' 20
+type-in '^Panel Surface Extrude input distance at ' '10'
 wait-log '^Preview Surface Extrude: ok' 60
 wait-idle 30
 focus-main

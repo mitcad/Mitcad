@@ -4,7 +4,10 @@
 #include "GlassCard.hpp"
 #include "MainWindow.hpp"
 #include "DocumentFrame.hpp"
+#include "OcctViewer.hpp"
 #include "WindowManager.hpp"
+#include "CommandPanel.hpp"
+#include "CommandSession.hpp"
 
 #include <QApplication>
 #include <QContextMenuEvent>
@@ -21,6 +24,7 @@
 #include <QSet>
 #include <QTabBar>
 #include <QtLogging>
+#include <algorithm>
 #include <cmath>
 #include <initializer_list>
 #include <memory>
@@ -129,7 +133,8 @@ bool TestDriver::runDocumentFrameStep(const QString& name, const QStringList& a,
       }
       return true;
     }, 6, QStringLiteral("actual document frame order differs from '%1'").arg(a.join(QLatin1Char(' '))));
-  } else if (name == QLatin1String("document-tab-click") || name == QLatin1String("document-tab-context")) {
+  } else if (name == QLatin1String("document-tab-click") || name == QLatin1String("document-tab-click-now") ||
+             name == QLatin1String("document-tab-context")) {
     int index = -1;
     if (!indexOf(a.at(0), index)) return true;
     const QPoint point = tabs->tabRect(index).center();
@@ -226,6 +231,50 @@ bool TestDriver::runDocumentFrameStep(const QString& name, const QStringList& a,
       if (whole) qInfo().noquote() << QStringLiteral("TestDriver: document tab %1 whole: %2").arg(index).arg(detail);
       return whole;
     }, 6, QStringLiteral("document tab %1 does not show its whole name").arg(index));
+  } else if (name == QLatin1String("expect-document-frame-synced")) {
+    // Every sign of the design in sight names the same one (mitcad#8175):
+    // the tab, the page, the view that draws, the active window, the title
+    // and each design's modified mark, with a command's panel or none.
+    bool ok = false;
+    const int wanted = a.at(0).toInt(&ok);
+    const QString panel = a.at(1);
+    const QStringList marks = a.mid(2);
+    if (!ok || (panel != QLatin1String("panel") && panel != QLatin1String("none")) ||
+        std::any_of(marks.begin(), marks.end(), [](const QString& mark) {
+          return mark != QLatin1String("yes") && mark != QLatin1String("no");
+        })) {
+      fail(line, QStringLiteral("expect-document-frame-synced <index> panel|none <modified yes|no of each tab>...")); return true;
+    }
+    whenReady([this, frame, tabs, wanted, panel, marks] {
+      if (!frame || !tabs) return false;
+      const QList<MainWindow*> pages = frame->documents();
+      if (pages.size() != marks.size() || wanted < 0 || wanted >= pages.size()) {
+        m_waitDetail = QStringLiteral("the frame has %1 designs").arg(pages.size());
+        return false;
+      }
+      MainWindow* shown = pages.at(wanted);
+      QStringList wrong;
+      if (tabs->currentIndex() != wanted) wrong << QStringLiteral("tab %1").arg(tabs->currentIndex());
+      if (frame->activeDocument() != shown) wrong << QStringLiteral("page");
+      if (!WindowManager::instance() || WindowManager::instance()->activeWindow() != shown) wrong << QStringLiteral("active window");
+      if (frame->windowTitle() != shown->windowTitle()) wrong << QStringLiteral("title '%1'").arg(frame->windowTitle());
+      if (frame->isWindowModified() != shown->isWindowModified()) wrong << QStringLiteral("title's modified mark");
+      for (int i = 0; i < pages.size(); ++i) {
+        const bool modified = marks.at(i) == QLatin1String("yes");
+        const auto* view = pages.at(i)->findChild<OcctViewer*>();
+        if (!view || view->documentVisible() != (i == wanted) || view->isVisible() != (i == wanted)) {
+          wrong << QStringLiteral("view of tab %1").arg(i);
+        }
+        if (pages.at(i)->isWindowModified() != modified) wrong << QStringLiteral("modified flag of tab %1").arg(i);
+        if (tabs->tabText(i).endsWith(QStringLiteral(" •")) != modified) wrong << QStringLiteral("mark on tab %1").arg(i);
+      }
+      const auto panels = shown->findChildren<CommandPanel*>();
+      const bool open = std::any_of(panels.begin(), panels.end(), [](const CommandPanel* p) { return p->isVisible(); });
+      if (open != (panel == QLatin1String("panel"))) wrong << QStringLiteral("command panel");
+      if ((shown->documentSession().state().activeCommand != nullptr) != open) wrong << QStringLiteral("command");
+      m_waitDetail = QStringLiteral("not of tab %1: %2").arg(wanted).arg(wrong.join(QStringLiteral(", ")));
+      return wrong.isEmpty();
+    }, 10, QStringLiteral("the tab, the view, the title, the marks and the command panel are not of one design"));
   } else if (name == QLatin1String("document-tab-close")) {
     // The tab's × (mitcad#2142): a press and a release on its close button.
     int index = -1;
@@ -359,6 +408,7 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-document-frame-tabs", 1, 1, TestDriver::kIdle},
     {"expect-document-frame-order", 1, -1, TestDriver::kIdle},
     {"document-tab-click", 1, 2, TestDriver::kInputOfMain},
+    {"document-tab-click-now", 1, 2, TestDriver::kPlain},
     {"document-tab-drag", 2, 2, TestDriver::kInputOfMain},
     {"document-tab-context", 1, 1, TestDriver::kInputOfMain},
     {"document-tab-drop", 3, 3, TestDriver::kInputOfMain},
@@ -369,6 +419,7 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // the Start page with no design open.
     {"document-tab-close", 1, 1, TestDriver::kInputOfMain},
     {"expect-document-frame-design", 1, 1, TestDriver::kIdle},
+    {"expect-document-frame-synced", 3, -1, TestDriver::kIdle},
     // The open designs' list (mitcad#4515): a click on a line by its name,
     // and a tab wholly in sight in the row.
     {"document-tab-list-click", 1, 1, TestDriver::kInputOfMain},

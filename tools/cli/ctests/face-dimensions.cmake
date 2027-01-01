@@ -3,7 +3,10 @@
 # GitHub #2101) with the real kernel. tests/face_dimensions.json: a modelled
 # block's height 20 to 24 and back, its bore and its boss from radius 5 to 6,
 # read back with Measure's query, over an upstream change, Undo and Redo, the
-# picks reversed, a lost reference, refusals, and roundings beside the faces.
+# picks reversed, a lost reference, refusals, and roundings beside the faces;
+# and the distance from an edge's midpoint to an edge of one flat face
+# (mitcad#8107), the target's midpoint to the side, its face square or leaning,
+# or from an edge's midpoint or a vertex to a flat face (mitcad#8201).
 # face-dimensions-imported-test.py: the same sizes on a solid read from a
 # STEP file, saved and reopened.
 add_test(NAME cli.face_dimensions

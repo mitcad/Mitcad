@@ -101,12 +101,14 @@ const SettingsRule kRules[] = {
     {"documents/lockDesigns", "preferences", PathKind::None},     // mitcad#5170
     {"documents/idleMinutes", "preferences", PathKind::None},     // mitcad#6378
     {"documents/newDesignSave", "preferences", PathKind::None},
+    {"documents/newDesignName", "preferences", PathKind::None}, // mitcad#8218
     {"documents/followInitialFolder", "preferences", PathKind::None}, // mitcad#7912
     {"documents/newDesignPreset", "preferences", PathKind::None}, // mitcad#3547
     {"documents/groundFirstComponent", "preferences", PathKind::None}, // mitcad#6033
     {"documents/newDesignMaterial", "preferences", PathKind::None}, // mitcad#6570
     {"designPolicy/ownPresets", "preferences", PathKind::None},   // own design presets, mitcad#4973
     {"documents/startAction", "preferences", PathKind::None},     // mitcad#3546
+    {"documents/showSplash", "preferences", PathKind::None},      // mitcad#8097
     {"documents/designSwitchOrder", "preferences", PathKind::None}, // Ctrl+Tab switches, mitcad#4515
     {"interface/language", "preferences", PathKind::None},
     {"components/askActivate", "preferences", PathKind::None},
@@ -139,6 +141,7 @@ const SettingsRule kRules[] = {
     {"view/top", "preferences", PathKind::None},
     {"view/bottom", "preferences", PathKind::None},
     {"view/ghostInactive", "preferences", PathKind::None},
+    {"view/inactiveOpacity", "preferences", PathKind::None}, // mitcad#8085
     {"view/activePickPriority", "preferences", PathKind::None},
     {"view/navigationBar", "preferences", PathKind::None},
     {"view/selectionColor", "preferences", PathKind::None},
@@ -207,6 +210,7 @@ const SettingsRule kRules[] = {
     {"print/reuseWindow", "preferences", PathKind::None},
     {"print/mergeOnePart", "preferences", PathKind::None},
     {"diagnostics/debugLog", "preferences", PathKind::None},
+    {"diagnostics/showFrameRate", "preferences", PathKind::None}, // mitcad#7962
     {"textures/allowNetwork", "preferences", PathKind::None},
     {"textures/resolution", "preferences", PathKind::None},
     // AI Assistants (never chat/always, chat/notice/ or API keys, which
@@ -230,6 +234,7 @@ const SettingsRule kRules[] = {
     {"sketch/projectFaceOnCreate", "preferences", PathKind::None},
     {"sketch/hideUsedSketches", "preferences", PathKind::None},
     {"sketch/fitOnEdit", "preferences", PathKind::None},
+    {"sketch/fitOnCreate", "preferences", PathKind::None}, // mitcad#8197
     {"sketch/lookAtOnOpen", "preferences", PathKind::None}, // mitcad#5163
     {"sketch/fitZoom", "preferences", PathKind::None},
     {"sketch/circleDimension", "preferences", PathKind::None},
@@ -418,6 +423,10 @@ const char* const kKeptWhenAbsent[] = {
     "projects/previews",
     // mitcad#7912
     "documents/followInitialFolder",
+    // mitcad#8097
+    "documents/showSplash",
+    // mitcad#8218
+    "documents/newDesignName",
 };
 
 bool matches(const char* rule, const QString& key) {

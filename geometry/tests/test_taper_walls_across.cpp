@@ -27,7 +27,6 @@
 // MitCad): at 20 degrees in the walls meet 1.374 mm up.
 // Each computes within the normal time.
 
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <exception>
@@ -133,7 +132,7 @@ int solids_of(const Shape& shape) {
 // A valid solid of the expected volume from the sketch plane to 5 mm,
 // built within the normal time.
 void check_tapered(const char* what, const Region& region, double degrees, double expected) {
-  const auto start = std::chrono::steady_clock::now();
+  const auto start = mitcad::test_time::WorkClock::now();
   ShapePtr shape;
   std::string error;
   try {
@@ -141,7 +140,7 @@ void check_tapered(const char* what, const Region& region, double degrees, doubl
   } catch (const std::exception& failure) {
     error = failure.what();
   }
-  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  const double seconds = (mitcad::test_time::WorkClock::now() - start).count();
   std::printf("%s: %.2f s%s%s\n", what, seconds, error.empty() ? "" : ", ", error_message(error).c_str());
   CHECK(mitcad::test_time::within(seconds, 60.0, what));
   CHECK(shape != nullptr);

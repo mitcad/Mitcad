@@ -228,7 +228,8 @@ pub(super) enum RowKind {
     Mid { m: usize, a: usize, b: usize },
     /// `k a - value` (a length, radius or diameter)
     Measure { a: Len, k: f64 },
-    /// `a - b`
+    /// `a - b - value` (value 0: equal lengths; else a line's extension past
+    /// a point, mitcad#8106)
     LenDiff { a: Len, b: Len },
     /// `l (n.n - 1) / 2`
     Unit { n: P3 },
@@ -398,7 +399,7 @@ impl RowKind {
             Diff { a, b } => x[*b] - x[*a] - T::cst(value),
             Mid { m, a, b } => x[*m].mulf(2.0) - x[*a] - x[*b],
             Measure { a, k } => a.eval(x).mulf(*k) - T::cst(value),
-            LenDiff { a, b } => a.eval(x) - b.eval(x),
+            LenDiff { a, b } => a.eval(x) - b.eval(x) - T::cst(value),
             Unit { n } => {
                 let n = pt(x, *n);
                 (n.dot(n) - T::cst(1.0)).mulf(0.5 * l)

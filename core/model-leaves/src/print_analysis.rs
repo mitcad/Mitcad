@@ -14,15 +14,16 @@
 //!   inward normal (interpolated from the normals at the triangle's
 //!   corners, [`corner_normals`]) to the first triangle of the same mesh
 //!   where it leaves the material, through a bounding volume hierarchy of
-//!   the triangles. On planar walls the value is exact (next to a tangent
-//!   blend within the blend's facet angle); on curved ones it is within the
-//!   mesh's deviation. A ray that leaves through a face meeting its start
+//!   the triangles. On planes the value is exact; on curved faces it is off
+//!   by the mesh's roughness, so there the kernel measures the thinnest wall
+//!   and those near the minimum on the exact faces (mitcad#8036,
+//!   [`ExactFaces`]). A ray that leaves through a face meeting its start
 //!   across a sharp edge within about one sample distance measures the
 //!   edge, not a wall, and is left out (mitcad#689, [`Bvh::across_edge`]).
 //!   What is shown thin is where the wall is thin, not the whole triangle:
 //!   a triangle thin at only some of its samples (a long one at the edge of
 //!   a thin region) is subdivided more finely and only its thin pieces are
-//!   kept (mitcad#767, [`Bvh::wall`]).
+//!   kept (mitcad#767, [`Bvh::fine`]).
 //! - **Estimate** ([`estimate`]): shell, infill and filament from the
 //!   body's volume and area.
 //! - **Narrow gaps** (mitcad#1519, [`gap_candidates`], [`gap_kind`]):
@@ -50,21 +51,28 @@
 //!   the wall rather than the triangle.
 //!
 //! The functions take a [`TriangleMesh`] and the settings, so they are
-//! tested without a kernel (`print_analysis_tests.rs`); the queries that
-//! use them are in `model-api/src/print.rs`.
+//! tested without a kernel (`print_analysis_tests.rs`; with the real one
+//! `cli.wall_thickness_exact`); the queries that use them are in
+//! `model-api/src/print.rs`.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::Mutex;
 
+use mitcad_model_base::exchange::FacedTriangleMesh;
 use mitcad_vec3::{Vec3, add, cross, dot, norm, scale, sub, unit};
 use serde_json::Value;
 
 use crate::exchange::{MeshTolerance, TriangleMesh};
 use crate::fingerprint::Fingerprint;
 use crate::ids::BodyUid;
+use crate::kernel::{ExactWall, WallFace};
 use crate::monitor::Cancelled;
 use crate::transform::Transform;
+
+mod exact;
+pub use exact::{ExactFaces, WallError, settled_at_maximum};
+use exact::{Sample, Samples, Span, Wanted};
 
 /// Overhang angle from the vertical, degrees.
 pub const DEFAULT_ANGLE: f64 = 45.0;
@@ -84,7 +92,7 @@ pub const DEFAULT_MATERIAL: &str = "pla";
 /// and its coplanar neighbours.
 const MIN_HIT: f64 = 1e-6;
 /// A wall at the minimum is not thin: the baseline tolerance (mm).
-const THIN_TOLERANCE: f64 = 1e-6;
+pub(crate) const THIN_TOLERANCE: f64 = 1e-6;
 /// A large triangle gets a sample about this often (mm) along its longest
 /// edge, at most [`MAX_SPLITS`] per edge.
 const SAMPLE_SPACING: f64 = 2.0;
@@ -355,6 +363,24 @@ struct Hit {
     from: Vec3,
     to: Vec3,
     triangle: usize,
+    /// Where the mesh's ray left, on that triangle.
+    met: Vec3,
+    /// How far the wall may be off the exact faces', mm: 0 where the mesh is
+    /// exact and where the kernel measured it (mitcad#8036).
+    slack: f64,
+}
+
+impl Hit {
+    /// The same place as the kernel measured it on the exact faces.
+    fn measured(&self, wall: &ExactWall) -> Self {
+        Self {
+            distance: wall.distance,
+            from: wall.from,
+            to: wall.to,
+            slack: 0.0,
+            ..*self
+        }
+    }
 }
 
 /// A piece of a triangle: in the subdivision of the triangle into `k` × `k`
@@ -464,7 +490,7 @@ struct Piece {
 
 /// What the samples of one triangle found: the thinnest wall under it and
 /// its thin pieces (none, the whole triangle, or those of a finer
-/// subdivision, [`Bvh::wall`]).
+/// subdivision, [`Wall::of`]).
 #[derive(Debug, Clone, Default)]
 struct Wall {
     best: Option<Hit>,
@@ -476,15 +502,96 @@ struct Wall {
     map: Vec<(Cell, Option<Hit>)>,
 }
 
+impl Wall {
+    /// The walls of a triangle by its samples: the shortest ray, and the
+    /// pieces where the wall is under `limit` (mm). When every sample is
+    /// thin, the whole triangle; when only some are, the thin pieces of the
+    /// `fine` samples (mitcad#767).
+    ///
+    /// With `map` (Thickness Analysis, mitcad#2639) also [`Wall::map`]: the
+    /// whole triangle when its samples agree ([`samples_agree`]), else the
+    /// `fine` ones.
+    fn of(coarse: &[Sample], fine: Samples, limit: f64, map: bool) -> Self {
+        let mut wall = Self::default();
+        for hit in coarse.iter().filter_map(|(_, hit)| *hit) {
+            if wall.best.is_none_or(|b| hit.distance < b.distance) {
+                wall.best = Some(hit);
+            }
+        }
+        let thin = thin_pieces(coarse, limit);
+        if thin_in_part(coarse, limit) {
+            // The finer samples include the coarse ones ([`REFINE`]), so some
+            // are thin; should none be (a ray rounded the other way), the
+            // coarse pieces.
+            let pieces = thin_pieces(&fine, limit);
+            wall.pieces = if pieces.is_empty() { thin } else { pieces };
+        } else if !thin.is_empty()
+            && let Some(best) = wall.best
+        {
+            // Thin all over: the whole triangle, its wall's other side where
+            // it is thinnest.
+            wall.pieces.push(Piece {
+                cell: Cell::WHOLE,
+                exit: (best.triangle, best.met),
+            });
+        }
+        if map {
+            // Samples that agree are one piece, its wall the shortest.
+            wall.map = if samples_agree(coarse) {
+                vec![(Cell::WHOLE, wall.best)]
+            } else {
+                fine
+            };
+        }
+        wall
+    }
+}
+
+/// The samples under `limit` (mm) as pieces.
+fn thin_pieces(samples: &[Sample], limit: f64) -> Vec<Piece> {
+    samples
+        .iter()
+        .filter_map(|(cell, hit)| {
+            let hit = hit.filter(|hit| hit.distance < limit)?;
+            Some(Piece {
+                cell: *cell,
+                exit: (hit.triangle, hit.met),
+            })
+        })
+        .collect()
+}
+
+/// Whether some of a triangle's samples are under `limit` and not all.
+fn thin_in_part(samples: &[Sample], limit: f64) -> bool {
+    let thin = samples
+        .iter()
+        .filter(|(_, hit)| hit.is_some_and(|hit| hit.distance < limit))
+        .count();
+    thin > 0 && thin < samples.len()
+}
+
 /// The walls of `mesh` (closed, counter-clockwise seen from outside), and
-/// those thinner than `minimum` (mm). Stops with [`Cancelled`] once
-/// `cancelled` says so; the samples run on all cores.
+/// those thinner than `minimum` (mm), of a body that is its mesh. Stops with
+/// [`Cancelled`] once `cancelled` says so; the samples run on all cores.
 pub fn thickness(
     mesh: &TriangleMesh,
     minimum: f64,
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<Thickness, Cancelled> {
-    let walls = measure(mesh, minimum, false, cancelled)?;
+    // (Without exact faces only a cancel stops it.)
+    thickness_on(mesh, minimum, None, cancelled).map_err(|_| Cancelled)
+}
+
+/// [`thickness`] of a body with the `exact` faces its `mesh` is of
+/// (mitcad#8036): the thinnest wall is the exact faces', and so is whether a
+/// wall is under the minimum.
+pub fn thickness_on(
+    mesh: &TriangleMesh,
+    minimum: f64,
+    exact: Option<&ExactFaces<'_>>,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Result<Thickness, WallError> {
+    let walls = measure(mesh, minimum, false, exact, false, cancelled)?;
     Ok(summary(mesh, &walls))
 }
 
@@ -500,6 +607,10 @@ pub struct WallRay {
     pub to: Vec3,
     /// The triangle it left the material through.
     pub exit: usize,
+    /// How far `distance` may be off the wall between the exact faces, mm: 0
+    /// where the mesh is exact and where the kernel measured it
+    /// (mitcad#8036).
+    pub slack: f64,
 }
 
 impl From<Hit> for WallRay {
@@ -509,6 +620,7 @@ impl From<Hit> for WallRay {
             from: hit.from,
             to: hit.to,
             exit: hit.triangle,
+            slack: hit.slack,
         }
     }
 }
@@ -574,7 +686,21 @@ pub fn thickness_map(
     minimum: f64,
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<ThicknessMap, Cancelled> {
-    let walls = measure(mesh, minimum, true, cancelled)?;
+    thickness_map_on(mesh, minimum, None, false, cancelled).map_err(|_| Cancelled)
+}
+
+/// [`thickness_map`] of a body with the `exact` faces its `mesh` is of, as
+/// [`thickness_on`] (mitcad#8036): the thickest wall is exact too, and with
+/// `every_thin` every wall under the minimum; the other pieces have the
+/// mesh's walls ([`WallRay::slack`]).
+pub fn thickness_map_on(
+    mesh: &TriangleMesh,
+    minimum: f64,
+    exact: Option<&ExactFaces<'_>>,
+    every_thin: bool,
+    cancelled: &(dyn Fn() -> bool + Sync),
+) -> Result<ThicknessMap, WallError> {
+    let walls = measure(mesh, minimum, true, exact, every_thin, cancelled)?;
     let mut map = ThicknessMap {
         thickness: summary(mesh, &walls),
         walls: walls.iter().map(|w| w.best.map(|h| h.distance)).collect(),
@@ -659,27 +785,77 @@ pub fn thick_walls(mesh: &TriangleMesh, map: &ThicknessMap, maximum: f64) -> Thi
 }
 
 /// Every triangle's walls, on all cores (with `map`, every sample's ray
-/// kept, [`Bvh::wall`]).
+/// kept, [`Wall::map`]). With `exact` the kernel measures those that decide
+/// something on the body's faces ([`ExactFaces::settle`]), first of the
+/// samples and then of the finer ones, before anything is decided by them.
 fn measure(
     mesh: &TriangleMesh,
     minimum: f64,
     map: bool,
+    exact: Option<&ExactFaces<'_>>,
+    every_thin: bool,
     cancelled: &(dyn Fn() -> bool + Sync),
-) -> Result<Vec<Wall>, Cancelled> {
+) -> Result<Vec<Wall>, WallError> {
     let count = mesh.triangles.len();
-    let bvh = Bvh::new(mesh);
+    let bvh = Bvh::new(mesh, exact);
+    let limit = minimum - THIN_TOLERANCE;
+    let wanted = Wanted {
+        limit: minimum,
+        every_thin,
+        thickest: map,
+    };
+    let reach = |t: usize, samples: usize| {
+        longest_edge(&bvh.triangles[t].0) / (samples.max(1) as f64).sqrt()
+    };
+    let mut span = Span::new();
+    let mut settle = |samples: &mut [Samples]| -> Result<(), WallError> {
+        let Some(exact) = exact else { return Ok(()) };
+        exact.settle(samples, &wanted, &mut span, cancelled)?;
+        exact.narrow(samples, &wanted, &reach, &mut span, cancelled)
+    };
+    let mut coarse = on_all_cores(count, cancelled, |t, _| bvh.coarse(t, limit, map))?;
+    settle(&mut coarse)?;
+    let finer: Vec<usize> = (0..count)
+        .filter(|&t| thin_in_part(&coarse[t], limit) || (map && !samples_agree(&coarse[t])))
+        .collect();
+    let mut fine: Vec<Samples> = vec![Samples::new(); count];
+    if !finer.is_empty() {
+        let found = on_all_cores(finer.len(), cancelled, |n, stop| {
+            let t = finer[n];
+            bvh.fine(t, &coarse[t], limit, map, stop)
+        })?;
+        for (&t, samples) in finer.iter().zip(found) {
+            fine[t] = samples;
+        }
+        settle(&mut fine)?;
+    }
+    Ok(coarse
+        .iter()
+        .zip(fine)
+        .map(|(coarse, fine)| Wall::of(coarse, fine, limit, map))
+        .collect())
+}
+
+/// `work` for each of `count` items in turn, on all cores. Stops with
+/// [`Cancelled`] once `cancelled` says so: it is asked before each item, and
+/// by `work`, which may return anything once it was told to stop.
+fn on_all_cores<T: Default + Send>(
+    count: usize,
+    cancelled: &(dyn Fn() -> bool + Sync),
+    work: impl Fn(usize, &dyn Fn() -> bool) -> T + Sync,
+) -> Result<Vec<T>, Cancelled> {
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1)
         .min(count / 512 + 1)
         .max(1);
     let chunk = count.div_ceil(threads).max(1);
-    let limit = minimum - THIN_TOLERANCE;
-    let mut walls: Vec<Wall> = vec![Wall::default(); count];
+    let mut found: Vec<T> = Vec::new();
+    found.resize_with(count, T::default);
     let stopped = std::sync::atomic::AtomicBool::new(false);
     std::thread::scope(|scope| {
-        for (part, slots) in walls.chunks_mut(chunk).enumerate() {
-            let (bvh, stopped) = (&bvh, &stopped);
+        for (part, slots) in found.chunks_mut(chunk).enumerate() {
+            let (work, stopped) = (&work, &stopped);
             scope.spawn(move || {
                 let first = part * chunk;
                 let stop = || {
@@ -693,12 +869,12 @@ fn measure(
                     now
                 };
                 for (i, slot) in slots.iter_mut().enumerate() {
-                    // Asked before each triangle: one with many rays takes
-                    // long, the question next to nothing.
+                    // Asked before each item: a triangle with many rays
+                    // takes long, the question next to nothing.
                     if stop() {
                         return;
                     }
-                    *slot = bvh.wall(first + i, limit, map, &stop);
+                    *slot = work(first + i, &stop);
                 }
             });
         }
@@ -706,7 +882,7 @@ fn measure(
     if stopped.into_inner() {
         return Err(Cancelled);
     }
-    Ok(walls)
+    Ok(found)
 }
 
 /// The thinnest wall, the thin pieces and their regions of the walls.
@@ -900,14 +1076,28 @@ impl UnionFind {
 /// pieces of a k × k subdivision ([`Cell::all`]), k growing with the
 /// longest edge (the centroid alone on small ones).
 fn subdivision(p: &[Vec3; 3]) -> usize {
-    let longest = [
+    ((longest_edge(p) / SAMPLE_SPACING).ceil() as usize).clamp(1, MAX_SPLITS)
+}
+
+fn longest_edge(p: &[Vec3; 3]) -> f64 {
+    [
         norm(sub(p[1], p[0])),
         norm(sub(p[2], p[1])),
         norm(sub(p[0], p[2])),
     ]
     .into_iter()
-    .fold(0.0, f64::max);
-    ((longest / SAMPLE_SPACING).ceil() as usize).clamp(1, MAX_SPLITS)
+    .fold(0.0, f64::max)
+}
+
+/// About how far a curved surface with the unit normals `n` at the corners
+/// `p` of a triangle bulges off it, mm: over each edge the height of the arc
+/// whose ends have these normals. A face of very many triangles is meshed
+/// more roughly than the mesh's deviation ([`MeshTolerance::face_triangles`]).
+fn sag(p: &[Vec3; 3], n: &[Vec3; 3]) -> f64 {
+    [(0, 1), (1, 2), (2, 0)]
+        .into_iter()
+        .map(|(a, b)| dot(sub(p[b], p[a]), sub(n[b], n[a])).abs() / 8.0)
+        .sum()
 }
 
 /// The surface's unit normal at each corner of each triangle, from the
@@ -965,6 +1155,11 @@ struct Bvh {
     /// The surface's unit normal at each triangle's corners
     /// ([`corner_normals`]).
     normals: Vec<[Vec3; 3]>,
+    /// With the exact faces known (mitcad#8036), per triangle whether it is
+    /// on a plane, and how far the mesh may be off its surface, mm (0 where
+    /// it is exact); else empty.
+    planar: Vec<bool>,
+    rough: Vec<f64>,
     nodes: Vec<Node>,
     order: Vec<usize>,
     /// Each triangle's vertex indices and the triangles at each vertex: the
@@ -984,7 +1179,9 @@ struct Node {
 }
 
 impl Bvh {
-    fn new(mesh: &TriangleMesh) -> Self {
+    /// With `exact`, what is known of the faces the triangles are on: which
+    /// are planes, and how rough the mesh is on the others.
+    fn new(mesh: &TriangleMesh, exact: Option<&ExactFaces<'_>>) -> Self {
         let triangles: Vec<([Vec3; 3], Vec3)> = (0..mesh.triangles.len())
             .map(|t| {
                 let p = corners(mesh, t);
@@ -993,9 +1190,24 @@ impl Bvh {
             .collect();
         let incident = incident_triangles(mesh);
         let normals = corner_normals(mesh, &triangles, &incident);
+        let (planar, rough): (Vec<bool>, Vec<f64>) = exact
+            .map(|exact| {
+                (0..triangles.len())
+                    .map(|t| match exact.kind(t) {
+                        WallFace::Plane => (true, 0.0),
+                        WallFace::Mesh => (false, 0.0),
+                        WallFace::Curved => {
+                            (false, exact.deviation + sag(&triangles[t].0, &normals[t]))
+                        }
+                    })
+                    .unzip()
+            })
+            .unwrap_or_default();
         let mut bvh = Self {
             triangles,
             normals,
+            planar,
+            rough,
             nodes: Vec::new(),
             order: (0..mesh.triangles.len()).collect(),
             vertices: mesh.triangles.clone(),
@@ -1056,129 +1268,103 @@ impl Bvh {
         node
     }
 
-    /// The walls under triangle `t`: of its samples, the shortest ray along
-    /// the surface's inward normal there (the corners' normals
-    /// interpolated) to where it leaves the material, and the pieces where
-    /// the wall is under `limit` (mm). When every sample is thin, the whole
-    /// triangle; when only some are, the thin pieces of a subdivision
-    /// [`REFINE`] times finer (mitcad#767). `stop` is asked every
-    /// [`CANCEL_EVERY`] rays of the finer subdivision; once it says so, the
-    /// triangle's pieces are left incomplete (the caller drops them all).
-    ///
-    /// With `map` (Thickness Analysis, mitcad#2639) every sample's ray is a
-    /// piece's wall, so each is checked for crossing an edge (not only those
-    /// shorter than the thinnest so far; the thinnest and the thin pieces
-    /// come out the same), and kept in [`Wall::map`]: the whole triangle
-    /// when its samples agree ([`samples_agree`]), else the pieces of the
-    /// finer subdivision, whose rays then also give the thin pieces.
-    fn wall(&self, t: usize, limit: f64, map: bool, stop: &dyn Fn() -> bool) -> Wall {
-        let p = &self.triangles[t].0;
-        let mut wall = Wall::default();
-        let cells = Cell::all(subdivision(p));
-        let mut thin = Vec::new();
-        let mut coarse = Vec::new();
-        for &cell in &cells {
-            let below = if map {
-                f64::INFINITY
-            } else {
-                wall.best.map_or(f64::INFINITY, |b| b.distance).max(limit)
-            };
-            let found = self.sample(t, cell, below);
-            if map {
-                coarse.push((cell, found));
-            }
-            let Some(hit) = found else {
-                continue;
-            };
-            if wall.best.is_none_or(|b| hit.distance < b.distance) {
-                wall.best = Some(hit);
-            }
-            if hit.distance < limit {
-                thin.push(Piece {
-                    cell,
-                    exit: (hit.triangle, hit.to),
-                });
-            }
-        }
-        // A map's triangle whose samples agree is one piece, its wall the
-        // shortest; one whose samples differ is mapped finely below.
-        let map_finely = map && !samples_agree(&coarse);
-        if map && !map_finely {
-            wall.map.push((Cell::WHOLE, wall.best));
-        }
-        let thin_in_part = !thin.is_empty() && thin.len() < cells.len();
-        if !thin.is_empty() && !thin_in_part {
-            // Thin all over: the whole triangle, its wall's other side where
-            // it is thinnest.
-            if let Some(best) = wall.best {
-                wall.pieces.push(Piece {
-                    cell: Cell::WHOLE,
-                    exit: (best.triangle, best.to),
-                });
-            }
-        }
-        if !thin_in_part && !map_finely {
-            return wall;
-        }
-        // Thin in part: the thin pieces of the finer subdivision. Its
-        // samples include the coarse ones ([`REFINE`]), so some are thin;
-        // should none be (a ray rounded the other way), the coarse pieces.
-        // A map's triangle whose samples differ: each piece with its wall.
-        let fine = Cell::all(cells[0].k * REFINE);
-        let below = if map_finely { f64::INFINITY } else { limit };
-        let mut pieces = Vec::new();
-        let mut mapped = Vec::new();
-        for (n, &cell) in fine.iter().enumerate() {
+    /// The samples of triangle `t` ([`subdivision`]), each with its ray
+    /// along the surface's inward normal there (the corners' normals
+    /// interpolated) to where it leaves the material. A sample whose wall is
+    /// neither under `limit` (mm) nor the triangle's thinnest may be none;
+    /// with `map` (Thickness Analysis, mitcad#2639) every one has its ray, as
+    /// each is a piece's wall.
+    fn coarse(&self, t: usize, limit: f64, map: bool) -> Samples {
+        // What the triangle's thinnest wall is at most.
+        let mut most = f64::INFINITY;
+        Cell::all(subdivision(&self.triangles[t].0))
+            .into_iter()
+            .map(|cell| {
+                let below = if map { f64::INFINITY } else { most.max(limit) };
+                let found = self.sample(t, cell, below);
+                if let Some(hit) = found {
+                    most = most.min(hit.distance + hit.slack);
+                }
+                (cell, found)
+            })
+            .collect()
+    }
+
+    /// The samples of a subdivision of triangle `t` [`REFINE`] times finer
+    /// than its `coarse` ones: of one thin only in part (mitcad#767) those
+    /// under `limit`, and with `map` all of one whose samples differ. `stop`
+    /// is asked every [`CANCEL_EVERY`] rays; once it says so, they are left
+    /// incomplete (the caller drops them all).
+    fn fine(
+        &self,
+        t: usize,
+        coarse: &[Sample],
+        limit: f64,
+        map: bool,
+        stop: &dyn Fn() -> bool,
+    ) -> Samples {
+        let below = if map && !samples_agree(coarse) {
+            f64::INFINITY
+        } else {
+            limit
+        };
+        let cells = Cell::all(subdivision(&self.triangles[t].0) * REFINE);
+        let mut samples = Samples::with_capacity(cells.len());
+        for (n, cell) in cells.into_iter().enumerate() {
             if n % CANCEL_EVERY == CANCEL_EVERY - 1 && stop() {
-                return wall;
+                break;
             }
-            let found = self.sample(t, cell, below);
-            if map_finely {
-                mapped.push((cell, found));
-            }
-            if thin_in_part
-                && let Some(hit) = found
-                && hit.distance < limit
-            {
-                pieces.push(Piece {
-                    cell,
-                    exit: (hit.triangle, hit.to),
-                });
-            }
+            samples.push((cell, self.sample(t, cell, below)));
         }
-        if thin_in_part {
-            wall.pieces = if pieces.is_empty() { thin } else { pieces };
+        samples
+    }
+
+    /// How far the ray's length from triangle `start` to triangle `exit`
+    /// may be off the wall between their exact faces, mm: each end by its
+    /// mesh's roughness, with as much again for what the mesher leaves, and
+    /// the ray by its direction. 0 where the mesh is exact.
+    fn slack(&self, start: usize, exit: usize, distance: f64) -> f64 {
+        let rough = |t: usize| self.rough.get(t).copied().unwrap_or(0.0);
+        let ends = rough(start) + rough(exit);
+        if ends > 0.0 {
+            2.0 * ends + MAP_SPREAD_SHARE * distance
+        } else {
+            0.0
         }
-        if map_finely {
-            wall.map = mapped;
-        }
-        wall
     }
 
     /// The wall at the sample of `cell` on triangle `t`: the ray along the
-    /// surface's inward normal there to where it leaves the material. Only
-    /// a ray shorter than `below` is checked for crossing an edge rather
-    /// than a wall (mitcad#689, [`Bvh::across_edge`]; such a ray gives
-    /// None); a longer one is answered unchecked, as the callers want
-    /// nothing of it.
+    /// surface's inward normal there (a plane's own, else the corners'
+    /// interpolated) to where it leaves the material. None when it is
+    /// certainly not under `below`, as the callers want nothing of it then,
+    /// and when it crosses an edge rather than a wall (mitcad#689,
+    /// [`Bvh::across_edge`]).
     fn sample(&self, t: usize, cell: Cell, below: f64) -> Option<Hit> {
         let (p, n) = &self.triangles[t];
         let own = unit(*n)?;
         let corners = &self.normals[t];
         let (from, w) = cell.sample(p);
-        let blended = add(
-            add(scale(corners[0], w[0]), scale(corners[1], w[1])),
-            scale(corners[2], w[2]),
-        );
-        let outward = unit(blended)
-            .filter(|s| dot(*s, own) >= SMOOTH_COS)
-            .unwrap_or(own);
+        let outward = if self.planar.get(t).copied().unwrap_or(false) {
+            own
+        } else {
+            let blended = add(
+                add(scale(corners[0], w[0]), scale(corners[1], w[1])),
+                scale(corners[2], w[2]),
+            );
+            unit(blended)
+                .filter(|s| dot(*s, own) >= SMOOTH_COS)
+                .unwrap_or(own)
+        };
         let inward = scale(outward, -1.0);
         let (distance, triangle) = self.first_exit(from, inward, t)?;
+        let slack = self.slack(t, triangle, distance);
+        if distance - slack >= below {
+            return None;
+        }
         let to = add(from, scale(inward, distance));
         // Across the edge next to it, the ray measures the edge, not a wall
         // (mitcad#689).
-        if distance < below && self.across_edge(t, from, triangle, to) {
+        if self.across_edge(t, from, triangle, to) {
             return None;
         }
         Some(Hit {
@@ -1186,6 +1372,8 @@ impl Bvh {
             from,
             to,
             triangle,
+            met: to,
+            slack,
         })
     }
 
@@ -1668,7 +1856,7 @@ pub struct PrintCache {
 
 #[derive(Default)]
 struct CacheEntries {
-    meshes: VecDeque<(u128, Arc<TriangleMesh>)>,
+    meshes: VecDeque<(u128, Arc<FacedTriangleMesh>)>,
     results: VecDeque<(u128, Arc<Value>)>,
     maps: VecDeque<(u128, Arc<ThicknessMap>)>,
 }
@@ -1689,11 +1877,11 @@ fn keep<T>(entries: &mut VecDeque<(u128, Arc<T>)>, key: u128, value: Arc<T>, bou
 }
 
 impl PrintCache {
-    pub fn mesh(&self, key: u128) -> Option<Arc<TriangleMesh>> {
+    pub fn mesh(&self, key: u128) -> Option<Arc<FacedTriangleMesh>> {
         self.inner.lock().ok().and_then(|c| find(&c.meshes, key))
     }
 
-    pub fn keep_mesh(&self, key: u128, mesh: Arc<TriangleMesh>) {
+    pub fn keep_mesh(&self, key: u128, mesh: Arc<FacedTriangleMesh>) {
         if let Ok(mut c) = self.inner.lock() {
             keep(&mut c.meshes, key, mesh, CACHED_MESHES);
         }

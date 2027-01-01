@@ -32,7 +32,7 @@ use crate::kernel::{
 use crate::links::OccurrenceLink;
 use crate::parameters::ParamId;
 use crate::profile::{ProfileRegion, SketchFrame};
-use crate::topo::RegionKey;
+use crate::topo::{FaceName, RegionKey};
 use crate::transform::Transform;
 use mitcad_vec3::dot;
 
@@ -457,6 +457,15 @@ pub struct ExtrudeDef<P = ParamId> {
     /// level, not here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direction_by_offset: Option<bool>,
+    /// Whether `profile_face`, named by the first of a face's pieces
+    /// (`…#0`, `…#0#0`), is the whole face where no such piece is there and a
+    /// join made the face of pieces (W-847): an older design named a whole
+    /// face so. Set on the extrusions of such a design when it is read
+    /// (`file/whole_profile_faces.rs`), kept by an edit that keeps the face
+    /// ([`ExtrudeDef::settle_whole_face`]). None or false: a piece that is
+    /// gone fails the feature. The file has it at its top level, not here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whole_profile_face: Option<bool>,
     /// New Bodies and New Components of picked curves or body edges
     /// (mitcad#7513): the number of the area each belongs to, in the order
     /// they are listed (`thin.curves`, `thin.edges`, `profile_edges`, or
@@ -664,6 +673,7 @@ impl<P> ExtrudeDef<P> {
             profile_edges: self.profile_edges.clone(),
             keep_appearances: self.keep_appearances,
             direction_by_offset: self.direction_by_offset,
+            whole_profile_face: self.whole_profile_face,
             areas: self.areas.clone(),
             next_area: self.next_area,
         })
@@ -693,6 +703,27 @@ impl<P> ExtrudeDef<P> {
             self.direction_by_offset = before.and_then(|b| b.direction_by_offset);
         }
         self.direction_by_offset = self.direction_by_offset.filter(|by_offset| *by_offset);
+    }
+
+    /// Whether `profile_face` is named as the first of a face's pieces: with
+    /// numbers, all of them zero (W-847).
+    pub(crate) fn face_named_by_first_piece(&self) -> bool {
+        self.profile_face
+            .as_ref()
+            .is_some_and(|face| super::renamed::is_first_piece(&face.face))
+    }
+
+    /// Gives an edited extrusion without `whole_profile_face` what the one it
+    /// replaces (`before`) had, where the face is the same (W-847); false is
+    /// written as none.
+    pub(crate) fn settle_whole_face<Q>(&mut self, before: Option<&ExtrudeDef<Q>>) {
+        if self.whole_profile_face.is_none() {
+            self.whole_profile_face = before
+                .filter(|b| b.profile_face == self.profile_face)
+                .and_then(|b| b.whole_profile_face);
+        }
+        let named = self.face_named_by_first_piece();
+        self.whole_profile_face = self.whole_profile_face.filter(|whole| *whole && named);
     }
 
     /// The sketch of the profiles (or of the curves thin walls follow or a
@@ -2710,7 +2741,7 @@ impl ExtrudeDef {
             Some(before) => before,
             None => ctx.surface_body(face.body)?,
         };
-        let found = ctx.face_on(face.body, &body, &face.face)?;
+        let found = self.found_profile_face(ctx, &body, face)?;
         if let Some(placement) = placement {
             body = ctx
                 .kernel
@@ -2942,6 +2973,20 @@ impl ExtrudeDef {
             .extrude_face(&spec)
             .map_err(super::face_refs::kernel_error)
             .map_err(|e| self.to_next_error(e))
+    }
+
+    /// The name of the profile's face `face` on `body` now.
+    fn found_profile_face<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        body: &K::Shape,
+        face: &super::reference::FaceRef,
+    ) -> Result<FaceName, String> {
+        if self.whole_profile_face == Some(true) {
+            ctx.whole_face_on(face.body, body, &face.face)
+        } else {
+            ctx.face_on(face.body, body, &face.face)
+        }
     }
 
     /// Whether the extent has two sides that both go through all.

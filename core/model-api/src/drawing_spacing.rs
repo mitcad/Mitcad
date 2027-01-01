@@ -45,6 +45,7 @@ use super::drawing_annotations::{adds_on_sheet, snap_new_drawn};
 use super::drawing_annotations::snap_moved_drawn;
 // A drag of an inspection item (mitcad#6963).
 use super::drawing_annotations::snap_inspection_drag;
+use super::drawing_annotations::snap_parameter_drag;
 use super::drawings::{Evaluated, group_json};
 use super::prelude::*;
 use mitcad_model::Document;
@@ -549,6 +550,13 @@ fn snap_moved<K: Kernel>(
         if drawing.find_inspection(id).is_some() {
             let dock = !free && !together;
             let snapped = snap_inspection_drag(doc, drawing, id, delta, dock, grid);
+            return Ok(snapped.unwrap_or(unsnapped));
+        }
+        // A table of the design's parameters (mitcad#8220): as an
+        // inspection table.
+        if drawing.find_parameter_table(id).is_some() {
+            let dock = !free && !together;
+            let snapped = snap_parameter_drag(doc, drawing, id, delta, dock, grid);
             return Ok(snapped.unwrap_or(unsnapped));
         }
         let sheet = &drawing.sheets[si];

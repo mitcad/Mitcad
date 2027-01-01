@@ -105,7 +105,7 @@ fn fasteners(
 
 /// The shortest screw of a thread that is `needed` long, mm; `Err(true)`
 /// when there are screws of the thread and none is long enough.
-fn screw_for(
+pub fn screw_for(
     libraries: &[InstalledLibrary],
     thread: &BoltThread,
     needed: f64,
@@ -142,7 +142,7 @@ fn washer_for(libraries: &[InstalledLibrary], thread: &BoltThread) -> Option<Lib
 
 /// The thread of a flange's bolts: of those a bolt of its size has, the
 /// first that the libraries have both screws and nuts of, else the first.
-fn thread_for(libraries: &[InstalledLibrary], size: &str) -> Option<BoltThread> {
+pub fn thread_for(libraries: &[InstalledLibrary], size: &str) -> Option<BoltThread> {
     let choices = BoltThread::of(size)?.choices();
     let whole = choices.iter().find(|thread| {
         nut_for(libraries, thread).is_some()
@@ -865,6 +865,13 @@ impl<K: Kernel> PipingSetOps<K> for Document<K> {
             root_gap: seam.root_gap(wall),
             root_gap1: None,
             root_gap2: None,
+            bevel_height: None,
+            gap_height: None,
+            gap_depth: None,
+            fill_gap: true,
+            contour: None,
+            contour_height: None,
+            cap_overlap: None,
             length: None,
             pitch: None,
             side: WeldSides::Arrow,
@@ -1041,76 +1048,5 @@ impl<K: Kernel> PipingSetOps<K> for Document<K> {
             self.edit_feature(seam.weld, &FeatureDef::Weld(def))?;
         }
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use mitcad_model::fasteners::Fastener;
-
-    /// The threads and lengths of a component's rows.
-    type Rows<'a> = &'a [(&'a str, &'a str)];
-
-    /// A library of components, each a kind and its rows.
-    fn library(components: &[(FastenerKind, Rows)]) -> InstalledLibrary {
-        let component = |(at, (kind, rows)): (usize, &(FastenerKind, Rows))| {
-            let rows = rows.iter().map(|(thread, length)| FastenerRow {
-                row: format!("{thread} {length}").trim().to_owned(),
-                thread: (*thread).to_owned(),
-                length: (!length.is_empty()).then(|| (*length).to_owned()),
-            });
-            mitcad_model::library::InstalledComponent {
-                id: format!("part-{at}"),
-                fastener: Some(Fastener {
-                    kind: *kind,
-                    rows: rows.collect(),
-                }),
-                ..Default::default()
-            }
-        };
-        InstalledLibrary {
-            id: "bolts".into(),
-            components: components.iter().enumerate().map(component).collect(),
-            ..Default::default()
-        }
-    }
-
-    #[test]
-    fn the_shortest_screw_that_is_long_enough_is_taken() {
-        let libraries = [library(&[
-            (
-                FastenerKind::Screw,
-                &[
-                    ("M16", "50"),
-                    ("M16", "70"),
-                    ("M16", "60"),
-                    ("M16x1.5", "55"),
-                    ("M12", "60"),
-                    ("1 1/8-7 UNC", "6 in"),
-                    ("1 1/8-8 UN", "5 in"),
-                ],
-            ),
-            (
-                FastenerKind::Nut,
-                &[("M12", ""), ("M16", ""), ("1 1/8-8 UN", "")],
-            ),
-        ])];
-        let thread = thread_for(&libraries, "M16").unwrap();
-        let config = |found: Result<LibraryPart, bool>| found.map(|p| p.config.unwrap());
-        assert_eq!(
-            config(screw_for(&libraries, &thread, 54.8)),
-            Ok("M16 60".into())
-        );
-        assert_eq!(config(screw_for(&libraries, &thread, 71.0)), Err(true));
-        let large = thread_for(&libraries, "M20").unwrap();
-        assert_eq!(config(screw_for(&libraries, &large, 10.0)), Err(false));
-        // An inch size without its threads per inch: the thread the
-        // libraries have a screw and a nut of.
-        let inch = thread_for(&libraries, "1 1/8").unwrap();
-        assert_eq!(
-            config(screw_for(&libraries, &inch, 100.0)),
-            Ok("1 1/8-8 UN 5 in".into())
-        );
     }
 }

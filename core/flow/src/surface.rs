@@ -81,17 +81,18 @@ impl Surface {
     /// The flow beside each point; none where the cells there hold no air (a
     /// gap narrower than they are).
     pub fn beside(&self, field: &Field, when: When) -> Vec<Option<At>> {
-        self.points
-            .iter()
-            .zip(&self.normals)
-            .map(|(p, n)| {
-                let cell = field.cell_size(*p);
-                [1.0, 1.5, 2.0].iter().find_map(|away| {
-                    let beside = v3::add_scaled(*p, *n, away * cell);
-                    field.at(beside, when)
-                })
-            })
+        (0..self.points.len())
+            .map(|i| self.beside_point(field, when, i))
             .collect()
+    }
+
+    /// The flow beside the point `i`, as [`Self::beside`] has it.
+    pub fn beside_point(&self, field: &Field, when: When, i: usize) -> Option<At> {
+        let (p, n) = (self.points[i], self.normals[i]);
+        let cell = field.cell_size(p);
+        [1.0, 1.5, 2.0]
+            .iter()
+            .find_map(|away| field.at(v3::add_scaled(p, n, away * cell), when))
     }
 }
 

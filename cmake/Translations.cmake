@@ -11,7 +11,8 @@
 # cmake/AppImage.cmake: share/mitcad/translations, a macOS bundle:
 # Resources/translations), and app/framework/Language.cpp loads them at
 # start-up. A test build adds the pseudo-language mitcad_xx.qm, made from the
-# first language's file, for the tests only: it is never installed.
+# first language's file and the generated lists of the model's messages, for
+# the tests only: it is never installed.
 #
 # Adding a language is data: its line in languages.txt and its .ts file
 # (docs/translations.md). The target update_translations refreshes the .ts
@@ -123,7 +124,8 @@ foreach(code IN LISTS MITCAD_UI_LANGUAGES)
 endforeach()
 
 # The pseudo-language of the tests (docs/translations.md): every text of the
-# first language's file, accented, longer and in brackets.
+# first language's mitcad_<code>.ts and every template of the model's
+# messages, accented, longer and in brackets.
 set(mitcad_translated_languages ${MITCAD_UI_LANGUAGES})
 list(REMOVE_ITEM mitcad_translated_languages en)
 set_property(GLOBAL PROPERTY MITCAD_TRANSLATED_LANGUAGES "${mitcad_translated_languages}")
@@ -137,18 +139,16 @@ if(BUILD_TESTING AND mitcad_translated_languages)
     COMMENT "Making the tests' pseudo-language"
     VERBATIM)
   # The model's messages too (mitcad#1284), so that a test sees any left
-  # English.
-  set(mitcad_pseudo_model_ts "")
-  if(EXISTS "${mitcad_ts_dir}/model_${mitcad_first_language}.ts")
-    set(mitcad_pseudo_model_ts "${mitcad_ts_work}/model_xx.source.ts")
-    add_custom_command(
-      OUTPUT "${mitcad_pseudo_model_ts}"
-      COMMAND mitcad-translations pseudo "${mitcad_ts_dir}/model_${mitcad_first_language}.ts"
-              "${mitcad_pseudo_model_ts}"
-      DEPENDS "${mitcad_ts_dir}/model_${mitcad_first_language}.ts" mitcad-translations
-      COMMENT "Making the tests' pseudo-language of the model's messages"
-      VERBATIM)
-  endif()
+  # English: from their generated lists and no language's file, so that a new
+  # template is there before the languages have it.
+  set(mitcad_pseudo_model_ts "${mitcad_ts_work}/model_xx.source.ts")
+  add_custom_command(
+    OUTPUT "${mitcad_pseudo_model_ts}"
+    COMMAND mitcad-translations pseudo-messages "${PROJECT_SOURCE_DIR}" "${mitcad_pseudo_model_ts}"
+    DEPENDS "${PROJECT_SOURCE_DIR}/app/framework/ModelMessageTemplates.cpp"
+            "${PROJECT_SOURCE_DIR}/app/framework/ModelMessagePluralTemplates.h" mitcad-translations
+    COMMENT "Making the tests' pseudo-language of the model's messages"
+    VERBATIM)
   mitcad_compile_catalogue("${mitcad_pseudo_ts}" "${mitcad_pseudo_model_ts}" xx)
 endif()
 

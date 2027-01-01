@@ -77,7 +77,7 @@ not a name for it.
 - **Menus.** The path as the menu bar shows it, with `›` between the
   levels: *Tools › Preferences*, *Tools › Libraries › Library Sources…*.
 - **Dialogs, panels, inputs and settings.** Their title or label as
-  shown: *the Projects panel*, *the Display page of Tools › Preferences*,
+  shown: *the Projects panel*, *the Appearance page of Tools › Preferences*,
   *Ghost inactive components*.
 - **Names in the Browser and the Timeline** as MitCad makes them:
   `Root`, `Component1:2`, `Body1`. A list of results that must tell a

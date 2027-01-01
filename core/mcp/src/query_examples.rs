@@ -238,6 +238,18 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
         "comment_attachment",
         r#"{"query": "comment_attachment", "comment": "C1", "id": "A2"}"#,
     ),
+    ("notebook", r#"{"query": "notebook"}"#),
+    ("notebook_page", r#"{"query": "notebook_page", "id": "N1"}"#),
+    ("link_items", r#"{"query": "link_items", "text": "rib"}"#),
+    (
+        "notebook_search",
+        r#"{"query": "notebook_search", "text": "bearing"}"#,
+    ),
+    (
+        "notebook_file",
+        r#"{"query": "notebook_file", "name": "test.png"}"#,
+    ),
+    ("notebook_pieces", r#"{"query": "notebook_pieces"}"#),
     (
         "drawing_snap",
         r#"{"query": "drawing_snap", "point": {"drawing": "D1", "at": [150, 120], "view": 1}}"#,
@@ -278,6 +290,10 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
         r#"{"query": "cam_post", "setup": 1, "units": "millimetres"}"#,
     ),
     (
+        "cam_post_split",
+        r#"{"query": "cam_post_split", "setup": 1}"#,
+    ),
+    (
         "cam_points_path",
         r#"{"query": "cam_points_path", "setup": 2, "points": [{"x": 36, "z": 0}, {"x": 36, "z": -6}, {"x": 40, "angle": "90 deg", "corner": 1, "chamfer": true}, {"z": -10, "angle": 180}]}"#,
     ),
@@ -308,6 +324,10 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
         r#"{"query": "draft_analysis", "bodies": ["F2.b0"], "pull": {"body": "F2.b0", "face": "F2:end_a"}, "triangles": false}"#,
     ),
     (
+        "draft_silhouette",
+        r#"{"query": "draft_silhouette", "bodies": ["F2.b0"]}"#,
+    ),
+    (
         "print_service_check",
         r#"{"query": "print_service_check", "bodies": ["F2.b0"]}"#,
     ),
@@ -330,6 +350,7 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
     ),
     ("build_end_caps", r#"{"query": "build_end_caps"}"#),
     ("build_frame_plates", r#"{"query": "build_frame_plates"}"#),
+    ("build_trims", r#"{"query": "build_trims"}"#),
     (
         "build_frame_welds",
         r#"{"query": "build_frame_welds", "input": {"members": ["C2"], "frame": true}}"#,
@@ -440,6 +461,10 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
         r#"{"query": "cam_my_post_template", "dialect": "linuxcnc", "name": "My LinuxCNC"}"#,
     ),
     (
+        "cam_my_post_export",
+        r#"{"query": "cam_my_post_export", "dialect": "my:shop-grbl"}"#,
+    ),
+    (
         "image_reference_trace",
         r#"{"query": "image_reference_trace", "name": "Image1", "sketch": "F2"}"#,
     ),
@@ -459,6 +484,10 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
     (
         "cam_setup_sheet_labels",
         r#"{"query": "cam_setup_sheet_labels"}"#,
+    ),
+    (
+        "cam_sanity_check",
+        r#"{"query": "cam_sanity_check", "setup": 1, "design": "Bracket"}"#,
     ),
     (
         "cam_hole_plan",
@@ -580,6 +609,10 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
         r#"{"query": "simulation_blade", "study": "Propeller1"}"#,
     ),
     (
+        "simulation_fan",
+        r#"{"query": "simulation_fan", "study": "Fan1"}"#,
+    ),
+    (
         "simulation_airflow_estimate",
         r#"{"query": "simulation_airflow_estimate", "study": "ExternalFlow1"}"#,
     ),
@@ -590,6 +623,18 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
     (
         "simulation_vortices",
         r#"{"query": "simulation_vortices", "study": "ExternalFlow1", "strength": 1}"#,
+    ),
+    (
+        "simulation_section_curve",
+        r#"{"query": "simulation_section_curve", "study": "ExternalFlow1", "section": {"normal": [0, 1, 0], "share": 0.5}}"#,
+    ),
+    (
+        "simulation_path_curve",
+        r#"{"query": "simulation_path_curve", "study": "ExternalFlow1", "path": [{"sketch": "F2", "curve": "c1"}], "quantity": "air_speed"}"#,
+    ),
+    (
+        "simulation_element",
+        r#"{"query": "simulation_element", "study": "Static1", "element": 12, "quantity": "von_mises", "averaging": "unaveraged"}"#,
     ),
     (
         "simulation_cooling_estimate",
@@ -717,6 +762,11 @@ pub const QUERY_EXAMPLES: &[(&str, &str)] = &[
     (
         "propeller_blade",
         r#"{"query": "propeller_blade", "uid": "F1", "radii": [60, 90]}"#,
+    ),
+    ("fan", r#"{"query": "fan", "uid": "F1"}"#),
+    (
+        "fan_start",
+        r#"{"query": "fan_start", "kind": "axial", "size": "120 mm", "keep": {"count": 9}}"#,
     ),
     ("detect_sheet_parts", r#"{"query": "detect_sheet_parts"}"#),
     (

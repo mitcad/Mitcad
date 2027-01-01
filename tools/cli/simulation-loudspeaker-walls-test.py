@@ -14,12 +14,16 @@ only held at its edges; and in a box of 40 mm walls with a side planed to 10 mm
 from the outside, whose frame hardly gives way, at the built-in plate's own
 frequency.
 
+A box with two chambers, a port between them and one to the outside, has a
+tuning for each port, named by it and near Box Response's.
+
   python3 simulation-loudspeaker-walls-test.py --cli <mitcad-cli> --work <folder>
 """
 
 import math
 
-from loudspeaker_design import (SOUND, WOOFER, Driver, Folder, Speaker, arguments, check, close, near)
+from loudspeaker_design import (PORT_INNER, SOUND, WOOFER, Driver, Folder, Speaker, arguments, check, close, near,
+                                rim)
 
 RESULTS = {"query": "simulation_results", "study": "Loudspeaker1", "cache": "cache"}
 
@@ -89,9 +93,57 @@ def side_speeds(answer):
             zip(*(panel["share"] for panel in answer["inside"]["panels"] if of_side(panel["name"])))]
 
 
+class TwoChambers(Speaker):
+    """A box with a shelf of 60 mm across its middle and a hole of 40 mm
+    through it: a port between two chambers."""
+
+    HOLE = 40
+
+    def _box(self, brace, leak):
+        super()._box(brace, leak)
+        x, _, z = self.inner
+        self._block(self._plane(self.wall - 1), (x + 2, 60, z + 2), "join")
+        below = self._add({"type": "construction_plane",
+                           "definition": {"type": "offset", "plane": "xz", "distance": -31}})
+        # In the plane xz the second axis is against z.
+        self._cylinder(below, (0, -(self.wall + z / 2)), self.HOLE, 62, "cut", self.body)
+
+
+def two_chambers(folder):
+    """The driver above the shelf, a port out of the chamber below it: both
+    ports have their tuning by name, near Box Response's, and none of them is
+    a standing wave."""
+    small = {"re": 3.4, "le": 0, "fs": 110, "qms": 4, "qes": 0.6, "vas": 1.2, "sd": 34, "xmax": 3}
+    driver = Driver("Fullrange", small, at=(0, 90), flange=92, basket=70, depth=35, cone=66, flange_height=3)
+    speaker = TwoChambers((160, 300, 160), 10, [driver], port=(0, -90, 80))
+    folder.run("chambers", speaker.steps, save="chambers.mitcad")
+    _, (answer,) = folder.run("shelf", [], opened="chambers.mitcad", queries=[
+        {"query": "edges", "body": "F1.b0", "geometry": True, "curve": "circle", "radius": TwoChambers.HOLE / 2}])
+    shelf = [edge["name"] for edge in answer["edges"] if abs(edge["center"][1] + 30) < 1e-6]
+    check(len(shelf) == 1, f"the rim under the shelf: {answer}")
+    ports = [{"name": "Inner", "mouth": {"body": {"body": "F1.b0"}, "edges": shelf}},
+             {"name": "Outer", "mouth": rim(folder, "chambers.mitcad", speaker.front, PORT_INNER / 2)}]
+    study = speaker.study(ports=ports, air_and_walls={
+        "solve": True, "walls_move": False, "highest": 600, "up": [0, 1, 0]})
+    _, (box,) = folder.run("chambers-study", [study], opened="chambers.mitcad", save="chambers-study.mitcad",
+                           queries=[{"query": "loudspeaker_box", "study": "Loudspeaker1"}])
+    check(box["found"], f"the box with two chambers: {box['problem']}")
+    inside = folder.solve("chambers-study.mitcad", "Loudspeaker1", "--cache", "cache")["inside"]
+    circuit = {row["by"]: row["frequency"] for row in box["response"]["tunings"]}
+    solved = {row["port"]: row["frequency"] for row in inside["air_resonances"] if row["tuning"]}
+    print(f"two chambers: solved {solved}, Box Response {circuit}")
+    check(sorted(solved) == sorted(circuit) == ["Inner", "Outer"], "both ports have a tuning of their own")
+    for port, frequency in circuit.items():
+        near(solved[port], frequency, 0.08, f"the tuning of {port}")
+    waves = [wave["frequency"] for wave in inside["standing_waves"]]
+    check(all(wave > 400 for wave in waves), f"no resonance of a port is a standing wave: {waves}")
+
+
 def main():
     args = arguments(__doc__)
     folder = Folder(args.cli, args.work)
+    folder.forget("cache")
+    two_chambers(folder)
     plain = solved(folder, "plain", False)
     braced = solved(folder, "braced", True)
 

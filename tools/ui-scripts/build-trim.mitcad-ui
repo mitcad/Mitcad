@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: MIT
+# Trim/Extend (mitcad#8196), on build-trim.json: a beam of square tube 40 x 40
+# along X, its top side at z = 20, an upright that ends 40 mm above it and a
+# brace at 45 degrees that runs into it.
+#   1. Tool: the beam's top side; Frame Member: the upright and the brace. The
+#      preview has the upright 40 mm longer and the brace shorter, cut at 45
+#      degrees, and changes nothing.
+#   2. A gap of 5 mm, square to the side; OK cuts both in one undo step, and
+#      the panel waits for the next profiles on the same side.
+# Run by tools/ui-build-trim-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+command view.top
+command view.fit
+wait-idle
+capture-undo-depth start
+mark
+command build.trim_extend
+wait-log '^Command Trim/Extend started' 20
+wait-log '^View hint Trim/Extend: Click the flat face or the plane the ends go to' 20
+wait-idle
+
+# 1. The side, then the profiles from the front.
+mark
+click-logged '^Panel Trim/Extend input tool at '
+wait-log '^Pick places:' 20
+click-view-point 30,0,20
+wait-log '^View hint Trim/Extend: Click the profiles to trim or extend' 20
+wait-idle
+command view.front
+command view.fit
+wait-idle
+mark
+click-logged '^Panel Trim/Extend input members at '
+wait-log '^Pick places:' 20
+click-view-point 100,-20,200
+wait-log '^Inspect Trim/Extend: 1 profile\(s\): C[0-9]+ a 240 -> 280 mm, 0 deg; gap 0 mm; 0 problem\(s\)$' 30
+wait-idle
+# The preview has moved the command card: the whole frame in view again.
+command view.fit
+wait-idle
+mark
+click-view-point 350,-20,100
+wait-log '^Inspect Trim/Extend: 2 profile\(s\): C[0-9]+ a 240 -> 280 mm, 0 deg, C[0-9]+ a 282[.]843 -> 274[.]558 mm, 45 deg; gap 0 mm; 0 problem\(s\)$' 30
+wait-idle
+expect-undo-depth ${start} 0
+
+# 2. With a gap.
+mark
+type-in '^Panel Trim/Extend input gap at ' '5 mm'
+wait-log '^Inspect Trim/Extend: 2 profile\(s\): C[0-9]+ a 240 -> 275 mm, 0 deg, C[0-9]+ a 282[.]843 -> 267[.]487 mm, 45 deg; gap 5 mm; 0 problem\(s\)$' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Trim/Extend: 2 profile\(s\), gap 5 mm: C[0-9]+ a 240 -> 275 mm, 0 deg, C[0-9]+ a 282[.]843 -> 267[.]487 mm, 45 deg$' 60
+wait-log '^View hint Trim/Extend: Click the profiles to trim or extend' 30
+wait-idle 30
+expect-undo-depth ${start} 1
+capture-model-number upright '{"query": "build_parts"}' parts.1.length
+expect-near ${upright} 275
+capture-model-number gap '{"query": "build_trims"}' trims.1.gap
+expect-near ${gap} 5
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL'

@@ -36,7 +36,8 @@
 //! where their tests run.
 //!
 //! Calls that go on past a cancel ([`continued`], mitcad#4163) run here too:
-//! a read the user's next edit cancels (the sketch's section snaps) leaves
+//! a read the user's next edit cancels (the sketch's section snaps, a
+//! simulation study's glyphs) leaves
 //! its call running instead of giving it up, and the next read that asks
 //! for the same takes its result, so that a call longer than the time
 //! between two edits still completes, and the edit waits for none of it.

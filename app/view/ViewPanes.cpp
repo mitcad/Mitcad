@@ -330,6 +330,7 @@ void ViewPanes::coverViewer() {
   // In the order the view reads them: its hint is placed by the last.
   if (!m_multiple) {
     m_viewer.setCubeRoom(m_covering.cubeRoom, m_covering.cubeCards);
+    m_viewer.setMessageRow(m_covering.messageRow);
     m_viewer.setOverlayInsets(m_covering.insets, m_covering.cubeInsets);
     m_viewer.setCoveredRects(m_covering.covered);
     m_viewer.setTopCards(m_covering.topCards, m_covering.topBottom);
@@ -349,6 +350,7 @@ void ViewPanes::coverViewer() {
     }
   }
   m_viewer.setCubeRoom(room, std::move(cards));
+  m_viewer.setMessageRow(0); // the panes end above it
   m_viewer.setOverlayInsets(insideCell(m_covering.insets, cell, size()),
                             insideCell(m_covering.cubeInsets, cell, size()));
   m_viewer.setCoveredRects(insideCell(m_covering.covered, cell));

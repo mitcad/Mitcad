@@ -32,5 +32,8 @@ std::shared_ptr<geometry::Shape> stitch(const ShapeList& shapes, double toleranc
 // geometry::thicken.
 std::shared_ptr<geometry::Shape> thicken(rust::Str feature, const geometry::Shape& sheet,
                                          double thickness, bool symmetric);
+// geometry::faces_sheet.
+std::shared_ptr<geometry::Shape> faces_sheet(const geometry::Shape& body,
+                                             rust::Slice<const rust::String> faces);
 
 } // namespace mitcad::bridge

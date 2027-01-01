@@ -11,11 +11,14 @@
 // meet along an edge (four groups).
 
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
 #include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <GProp_GProps.hxx>
@@ -26,10 +29,19 @@
 #include "../src/face_join.hpp"
 #include "bundled_test.hpp"
 #include "check.hpp"
+#include "mitcad/geometry/guard.hpp"
 
 using namespace mitcad::geometry;
 
 namespace {
+
+void set_env(const char* name, const char* value) {
+#ifdef _WIN32
+  _putenv_s(name, value);
+#else
+  setenv(name, value, 1);
+#endif
+}
 
 gp_Pnt centre(const TopoDS_Shape& face) {
   GProp_GProps props;
@@ -114,10 +126,33 @@ void test_only_the_groups_near_the_change_are_joined() {
   CHECK(whole != nullptr && whole->face_count() == 6);
 }
 
+// An allocation that fails in the join, over the whole body or in a group of
+// it, leaves the body as it was (W-1024: a design of 390 features was refused
+// for one): nothing is said of it, and this thread's count of failed
+// allocations and the process's are as before, so that the operation round it
+// goes on and no memory guard refuses the command (W-1032).
+void test_a_failed_allocation_leaves_the_body_unjoined() {
+  const ShapePtr body = two_boxes();
+  for (const char* where : {"face join", "face join group"}) {
+    const std::size_t here = failed_allocations_in_thread();
+    const std::size_t process = failed_allocations();
+    set_env("MITCAD_TEST_OCCT_ALLOCATION_FAILS", where);
+    const ShapePtr same = detail::join_same_surfaces(body);
+    set_env("MITCAD_TEST_OCCT_ALLOCATION_FAILS", "");
+    CHECK(failed_allocations() == process);
+    CHECK(failed_allocations_in_thread() == here);
+    CHECK(same != nullptr && same->face_count() == 10 && same->infos().empty());
+    CHECK(same != nullptr && BRepCheck_Analyzer(same->occt()).IsValid());
+  }
+  const ShapePtr whole = detail::join_same_surfaces(body);
+  CHECK(whole != nullptr && whole->face_count() == 6);
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST(join_near_change) {
   test::guarded("only_the_groups_near_the_change_are_joined", test_only_the_groups_near_the_change_are_joined);
+  test::guarded("a_failed_allocation_leaves_the_body_unjoined", test_a_failed_allocation_leaves_the_body_unjoined);
   if (test::failures > 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

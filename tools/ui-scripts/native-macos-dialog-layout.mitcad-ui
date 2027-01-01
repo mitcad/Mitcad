@@ -116,7 +116,7 @@ mark
 command tools.preferences.cloud
 focus-dialog '^Settings$'
 expect-native-style native.settings.panes 'pane-icons,Cloud'
-expect-native-text cloudAuthorNote '^When git has none[.].*history sees them[.]$'
+expect-native-text cloudAuthorNote '^When git has none[.] Anyone who gets a project.s history sees them[.]$'
 expect-native-bounds cloudAuthorNote shared
 expect-native-bounds cloudGitStatus shared
 expect-native-columns cloudKnownBrokers fit
@@ -315,7 +315,7 @@ focus-main
 mark
 command tools.library_parts
 focus-dialog '^Components in This Design$'
-expect-native-button-order '^Check for Newer Versions$' '^Get Missing Libraries$' '^Show Changes$' '^Update$'
+expect-native-button-order '^Check for Newer Versions$' '^Choose Newest for All$' '^Get Missing Libraries$' '^Show Changes$' '^Update$'
 expect-native-button-order '^Close$'
 screenshot '${MITCAD_TEST_WORK}/library-parts-${MITCAD_TEST_APPEARANCE}.png'
 native-pointer-button '^Close$'

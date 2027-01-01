@@ -107,10 +107,10 @@ execute_process(COMMAND "${PYTHON}" "${GENERATOR}" --cli "${CLI}" --out "${all}"
 if(NOT status EQUAL 0)
   message(FATAL_ERROR "the generator failed with every size (${status}):\n${out}${err}")
 endif()
-expect("mitcad-parts 1.0.0: 25 components" "the generator's summary with every size")
+expect("mitcad-parts 1.0.0: 27 components" "the generator's summary with every size")
 done("the library of every size made")
 cli(ok library check "${all}")
-expect("mitcad-parts: 25 components, no errors" "the check of every size")
+expect("mitcad-parts: 27 components, no errors" "the check of every size")
 cli(ok library fetch "${all}")
 cli(ok library show mitcad-parts --rev v1.0.0)
 # Kept for the inch fasteners and the rivet nuts below, after the searches.
@@ -363,35 +363,97 @@ file(WRITE "${WORK}/configure.json" "[
                            \"values\": {\"Material\": \"Stainless steel A2-70\"}}, \"result\": {\"row\": \"M5x16 A2-70\"}}}
 ]")
 done("the materials")
-cli(ok run "${WORK}/configure.json" --timings)
-string(REGEX MATCHALL "Timing steps\\[[0-9]+\\] [^\n]*: [0-9]+\\.[0-9]+ ms" steps "${out}")
-list(LENGTH steps step_count)
-if(NOT step_count EQUAL 2)
-  message(FATAL_ERROR "configure.json logged ${step_count} step times, not 2:\n${out}")
-endif()
-set(times "")
-foreach(step IN LISTS steps)
-  string(REGEX REPLACE ".*: ([0-9]+)\\.[0-9]+ ms$" "\\1" ms "${step}")
-  list(APPEND times ${ms})
+# How long an answer takes, not how full the machine is (W-791): of each
+# step the smaller of its wall time and the processor time that the process
+# used in it, all threads together, as WorkClock counts for the geometry
+# tests (docs/development.md, "A full machine"). Work that keeps a processor
+# busy uses no less of it than the wall clock shows, so choosers that are too
+# slow are over the limit by both; only the wait for a processor falls away.
+# (The answer is worked out in the process itself: it starts no other and
+# sleeps nowhere, which this would not see.) Where the system gives no
+# processor time, or none has passed on its clock, the wall time counts.
+#
+# From the log of configure.json's run: into MEASURED both times of both
+# answers, into FAULT what is too slow, empty when nothing is.
+function(judge_choosers log limit_ms limit_text measured fault)
+  string(REGEX MATCHALL
+         "Timing script steps\\[[0-9]+\\] expect configure: [0-9]+\\.[0-9]+ ms, processor (none|[0-9]+\\.[0-9]+ ms)"
+         steps "${log}")
+  list(LENGTH steps step_count)
+  if(NOT step_count EQUAL 2)
+    message(FATAL_ERROR "configure.json logged ${step_count} step times, not 2:\n${log}")
+  endif()
+  set(times "")
+  set(texts "")
+  foreach(step IN LISTS steps)
+    string(REGEX MATCH ": ([0-9]+)\\.[0-9]+ ms, processor (none|[0-9]+)" found "${step}")
+    set(ms "${CMAKE_MATCH_1}")
+    set(processor "${CMAKE_MATCH_2}")
+    if(processor STREQUAL "none")
+      list(APPEND texts "${ms} ms (processor time not known)")
+    else()
+      list(APPEND texts "${ms} ms (processor ${processor} ms)")
+      if(processor GREATER 0 AND processor LESS ms)
+        set(ms "${processor}")
+      endif()
+    endif()
+    list(APPEND times "${ms}")
+  endforeach()
+  list(GET times 0 small)
+  list(GET times 1 large)
+  list(GET texts 0 small_text)
+  list(GET texts 1 large_text)
+  set(${measured} "the choosers' answer for ISO 10642's 726 rows ${small_text}, for ISO 4762's 4800 rows ${large_text}"
+      PARENT_SCOPE)
+  set(${fault} "" PARENT_SCOPE)
+  math(EXPR most "(${small} + 1) * 20")
+  if(large GREATER most)
+    set(${fault} "the choosers' answer for ISO 4762 took ${large_text}, over 20 times ISO 10642's ${small_text}"
+        PARENT_SCOPE)
+  elseif(large GREATER limit_ms)
+    # The ratio passes when both are slow, so a fixed limit too (mitcad#6366).
+    set(${fault} "the choosers' answer for ISO 4762 took ${large_text}, over its limit of ${limit_text}" PARENT_SCOPE)
+  endif()
+endfunction()
+
+# The judgement itself, on logs made up in the form of script.rs: each the
+# two answers' times and what the fault must say ("-": no fault).
+foreach(case
+    "286.10 ms, processor 270.00 ms|2900.40 ms, processor 750.20 ms|-"           # waited for a processor
+    "896.00 ms, processor 250.00 ms|749.00 ms, processor 740.00 ms|-"
+    "300.00 ms, processor 290.00 ms|1650.00 ms, processor 1620.00 ms|its limit"  # slow by its own work
+    "300.00 ms, processor 900.00 ms|1650.00 ms, processor 5200.00 ms|its limit"  # the same on several threads
+    "300.00 ms, processor none|1650.00 ms, processor none|its limit"
+    "300.00 ms, processor 0.00 ms|1650.00 ms, processor 0.00 ms|its limit"       # a clock that stands still
+    "900.00 ms, processor 40.00 ms|1000.00 ms, processor 990.00 ms|over 20 times")
+  string(REPLACE "|" ";" case "${case}")
+  list(GET case 0 small)
+  list(GET case 1 large)
+  list(GET case 2 wanted)
+  judge_choosers("Timing script steps[0] expect configure: ${small}\nTiming script steps[1] expect configure: ${large}\n"
+                 1500 "1500 ms" measured fault)
+  if((wanted STREQUAL "-" AND NOT fault STREQUAL "") OR (NOT wanted STREQUAL "-" AND NOT fault MATCHES "${wanted}"))
+    message(FATAL_ERROR "the choosers' times ${small} and ${large} were judged \"${fault}\", expected: ${wanted}")
+  endif()
 endforeach()
-list(GET times 0 small)
-list(GET times 1 large)
-# "measured: " takes the line into the check's log, passed or not
-# (measured_lines in the check script).
-message(STATUS "measured: the choosers' answer for ISO 10642's 726 rows ${small} ms, for ISO 4762's 4800 rows ${large} ms")
-math(EXPR most "(${small} + 1) * 20")
-if(large GREATER most)
-  message(FATAL_ERROR "the choosers' answer for ISO 4762 took ${large} ms, over 20 times ISO 10642's ${small} ms")
-endif()
-# The ratio passes when both are slow, so a fixed limit too (mitcad#6366).
-# A dialog that opens within half a second does not feel like a wait. A
-# cluster node full of other tests runs a single-threaded one up to three
-# times as slow as an idle one (docs/development.md, the timing alarm), so
-# 3 x 500 ms; the bundle check of 23.12.2026 took 352 ms.
+
+# Each step's wall and processor time are logged with MITCAD_LOG_TIMING.
+set(log_timing "$ENV{MITCAD_LOG_TIMING}")
+set(ENV{MITCAD_LOG_TIMING} 1)
+cli(ok run "${WORK}/configure.json")
+set(ENV{MITCAD_LOG_TIMING} "${log_timing}")
+# A dialog that opens within half a second does not feel like a wait. The
+# processor time grows too where a node is full of other tests, up to three
+# times an idle one's (docs/development.md, "A full machine"), so 3 x 500 ms;
+# the bundle check of 23.12.2026 took 352 ms.
 include("${CMAKE_CURRENT_LIST_DIR}/test-time-scale.cmake")
 test_time_scale_limit(limit_ms 1500 limit_text UNIT " ms")
-if(large GREATER limit_ms)
-  message(FATAL_ERROR "the choosers' answer for ISO 4762 took ${large} ms, over its limit of ${limit_text}")
+judge_choosers("${out}" ${limit_ms} "${limit_text}" measured fault)
+# "measured: " takes the line into the check's log, passed or not
+# (measured_lines in the check script).
+message(STATUS "measured: ${measured}")
+if(NOT fault STREQUAL "")
+  message(FATAL_ERROR "${fault}")
 endif()
 
 # The reported case (mitcad#3195, GitHub mitcad/Mitcad#933): the 1/4-20

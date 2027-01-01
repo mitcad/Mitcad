@@ -517,6 +517,29 @@ fn axes_against_planes_edges_and_construction_axes() {
     let alone = measure(&doc, face("F5.b0", "F5:side0"), Value::Null);
     near_point(&alone["a"]["axis"]["origin"], [0.0, 0.0, 100.0]);
 
+    // A straight edge alone: the line it runs along, turned with its
+    // occurrence (the Pin's: Z along the design's -Y; mitcad#8215). A plane
+    // has none.
+    let rising = "E{F2:top|F2:side0}";
+    curve(
+        &doc,
+        rising,
+        CurveGeometry::Line {
+            start: [0.0, 0.0, 10.0],
+            end: [0.0, 0.0, 30.0],
+        },
+    );
+    let straight = measure(
+        &doc,
+        json!({"body": "F2.b0", "edge": rising, "occurrence": "O1"}),
+        Value::Null,
+    );
+    near_point(&straight["a"]["line"]["origin"], [50.0, -10.0, 0.0]);
+    near_point(&straight["a"]["line"]["direction"], [0.0, -1.0, 0.0]);
+    assert!(straight["a"].get("axis").is_none(), "{straight}");
+    let flat = measure(&doc, json!({"datum": "xy"}), Value::Null);
+    assert!(flat["a"].get("line").is_none(), "{flat}");
+
     // A circle edge (the root cylinder's top rim) against the origin's X
     // and Z axes.
     let rim = "E{F1:top|F1:side0}";

@@ -44,6 +44,7 @@ export QT_QPA_PLATFORMTHEME=gtk3
 unset GTK_THEME MITCAD_TEST_COLOR_SCHEME
 ui_start_display
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   export XDG_CONFIG_HOME=$UI_CONFIG/$layout MITCAD_TEST_LAYOUT=$layout
   mkdir -p "$XDG_CONFIG_HOME"
   ui_start_app --ui=qt "--chrome=$layout" --no-mcp --no-native-dialogs --open "$work/build-delete.mitcad"
@@ -57,6 +58,7 @@ for layout in floating docked; do
   ui_expect_log 'TestDriver: done' "Delete's three choices with picks in the $layout layout"
 done
 for layout in floating docked; do
+  ui_layout_pass "$layout" || continue
   for picture in components bodies operations; do
     for scheme in light dark; do
       file=$pictures/$layout-$scheme-$picture.png

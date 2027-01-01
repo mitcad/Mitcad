@@ -23,8 +23,12 @@ namespace mitcad {
 struct CommandDef;
 class SelectionTileLayout;
 
-// How many buttons the row has at most.
+// How many commands the row offers at most.
 constexpr int kSelectionCreateButtons = 4;
+
+// How many buttons the Create row's panel has: those and To-do after them
+// (mitcad#8137).
+constexpr int kSelectionCreateRowButtons = kSelectionCreateButtons + 1;
 
 // The kinds of selection the row has a list for. Every item of the
 // selection must be of the kind; a mixed selection is None.
@@ -97,7 +101,7 @@ inline const char* const kComponentSelectable = "component.selectable";
 QStringList selectionComponentCommands(const Selection& selection, bool allGrounded);
 
 // The row: a "Create" group of up to four buttons with the command's icon
-// and name. A click asks for the command (commandRequested); the window
+// and name, and after them To-do (mitcad#8137). A click asks for the command (commandRequested); the window
 // starts it as the ribbon does, with the selection as its input. The
 // buttons are made once and changed in place, so the row does not flicker
 // when the selection changes; it is hidden when no command fits. The
@@ -124,7 +128,7 @@ public:
     bool operator!=(const Entry& other) const { return !(*this == other); }
   };
 
-  // The Create row: "Create", kSelectionCreateButtons buttons named
+  // The Create row: "Create", kSelectionCreateRowButtons buttons named
   // selectionCreate0… in selectionCreatePanel.
   explicit SelectionCreatePanel(QWidget* parent = nullptr);
   // Another row of the card (mitcad#4355): its title, `name` for the

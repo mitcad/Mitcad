@@ -637,11 +637,16 @@ impl<K: Kernel> Evaluate<K> for ConstructionPlaneDef {
             plane
         };
         let datum = finite(Datum::Plane(plane))?;
-        let drawn = self.drawn(ctx, &plane);
+        let drawn_about = self.first_point().and_then(|point| ctx.point(point).ok());
+        let drawn = self.drawn(ctx, &plane).map(|extent| match drawn_about {
+            Some(point) => extent.about(point),
+            None => extent,
+        });
         Ok(FeatureOutput {
             datum: Some(datum),
             extras: Extras {
                 drawn,
+                drawn_about,
                 path_limits: limits,
                 ..Extras::default()
             },
@@ -722,6 +727,31 @@ pub(crate) fn path_limits<K: Kernel>(
 }
 
 impl ConstructionPlaneDef {
+    /// The point the plane is made through, the first one of several: its
+    /// drawing is centred there (mitcad#8084). None for a plane made
+    /// without a point.
+    fn first_point(&self) -> Option<&GeomRef> {
+        use PlaneDefinition as D;
+        match &self.definition {
+            D::ThreePoints { point1: point, .. }
+            | D::EdgeAndPoint { point, .. }
+            | D::TangentAtPoint { point, .. }
+            | D::NormalAtPoint { point, .. }
+            | D::OffsetThroughPoint { point, .. }
+            | D::PerpendicularAtPoint { point, .. }
+            | D::NormalToLine { point, .. } => Some(point),
+            D::Offset { .. }
+            | D::Angle { .. }
+            | D::Tangent { .. }
+            | D::Midplane { .. }
+            | D::TwoEdges { .. }
+            | D::AlongPath { .. }
+            | D::LyingAlongPath { .. }
+            | D::Fixed { .. }
+            | D::FlangeWall { .. } => None,
+        }
+    }
+
     /// Where the plane is drawn without a size of its own (mitcad#1827,
     /// [`super::drawn`]): over the faces it is made on or from (offset,
     /// at an angle, tangent, midplane), else over the bodies and geometry

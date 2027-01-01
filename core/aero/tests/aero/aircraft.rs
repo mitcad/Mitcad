@@ -10,6 +10,7 @@ use mitcad_aero::{
     Motion, Role, Station, Surface,
 };
 use mitcad_airfoil::{Outline, Section, Source};
+use mitcad_vec3 as v3;
 
 use crate::common::{ideal, model, sea_level, station};
 
@@ -202,6 +203,21 @@ fn level_flight_is_balanced() {
     // Symmetric: no side force, no roll, no yaw.
     assert!(state.force[1].abs() < 1e-8 * weight);
     assert!(state.moment[0].abs() < 1e-8 * weight && state.moment[2].abs() < 1e-8 * weight);
+    // Without a fuselage the strips' forces and moments are all there is.
+    let center = model.aircraft.mass.expect("a mass").center;
+    let strips = model.lattice.strips().iter().zip(&state.strip_loads);
+    let (force, moment) = strips.fold(([0.0; 3], [0.0; 3]), |(f, m), (strip, [own, turning])| {
+        let arm = v3::sub(strip.middle(), center);
+        (
+            v3::add(f, *own),
+            v3::add(m, v3::add(*turning, v3::cross(arm, *own))),
+        )
+    });
+    assert!(v3::distance(force, state.force) < 1e-9 * weight);
+    assert!(
+        v3::distance(moment, state.moment) < 1e-9 * weight,
+        "{moment:?}"
+    );
 }
 
 /// The glider with its wing by the trained model and its tail by either

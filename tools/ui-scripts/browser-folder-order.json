@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The order of the Browser's folders (mitcad#8211): the root's three bodies (10 mm boxes) in the folders Glass, Wood and Steel, and three components placed in the root in the folders Rails, Posts and Panels."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 10, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [20, 0], "length": 10, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [40, 0], "length": 10, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "set_body_folder", "uid": "F1.b0", "folder": "Glass"},
+  {"cmd": "set_body_folder", "uid": "F2.b0", "folder": "Wood"},
+  {"cmd": "set_body_folder", "uid": "F3.b0", "folder": "Steel"},
+  {"cmd": "create_component", "name": "Rail", "activate": false},
+  {"cmd": "set_occurrence_folder", "occurrence": "Rail:1", "folder": "Rails"},
+  {"cmd": "create_component", "name": "Post", "activate": false},
+  {"cmd": "set_occurrence_folder", "occurrence": "Post:1", "folder": "Posts"},
+  {"cmd": "create_component", "name": "Panel", "activate": false},
+  {"cmd": "set_occurrence_folder", "occurrence": "Panel:1", "folder": "Panels"}
+]

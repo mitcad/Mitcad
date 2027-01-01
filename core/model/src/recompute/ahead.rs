@@ -263,6 +263,17 @@ impl<S> Cache<S> {
                             *plane,
                         ) == *key
                     }
+                    // How the joint after it places a profile
+                    // (mitcad#8196).
+                    Read::Placing(uid, key) => {
+                        crate::features::end_trim::placing_key(
+                            &state.assembly,
+                            &state.features,
+                            &state.feature_index,
+                            &walk.params,
+                            *uid,
+                        ) == *key
+                    }
                     Read::Sketch(uid, version) if before(uid).is_some() => {
                         done.sketches.get(uid).map(|s| s.version) == *version
                     }

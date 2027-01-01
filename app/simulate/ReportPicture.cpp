@@ -32,6 +32,8 @@
 #include <QSettings>
 #include <QStringList>
 #include <QSvgGenerator>
+#include <QTextLayout>
+#include <QTextOption>
 
 namespace mitcad::simulate {
 namespace {
@@ -63,6 +65,7 @@ constexpr qreal kTallBarText = 4.0;     // between a value's mark and its number
 constexpr qreal kLowestTallBar = 60.0;
 constexpr qreal kHighestTallBar = 420.0;
 constexpr qreal kTallLineShare = 1.3;   // from a number to the next, in lines
+constexpr qreal kTallTextWidth = 26.0;  // its texts' lines at most, in letters
 // The colored faces as drawings.
 constexpr double kColorStep = 4.0;      // of 255, from one flat color to the next
 constexpr double kColorOff = 1.5;       // how far a color may lie beside two mixed ones
@@ -92,8 +95,86 @@ qreal widestTick(const LegendLook& look, const QFontMetrics& metrics) {
   return widest;
 }
 
+// `text` in lines at most `width` wide, broken between words, inside one only
+// where it alone is wider: nothing is left out (mitcad#8158).
+QStringList linesOf(const QString& text, const QFont& font, qreal width) {
+  QStringList lines;
+  if (text.isEmpty()) {
+    return lines;
+  }
+  QTextLayout layout(text, font);
+  QTextOption option;
+  option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+  layout.setTextOption(option);
+  layout.beginLayout();
+  for (QTextLine line = layout.createLine(); line.isValid(); line = layout.createLine()) {
+    line.setLineWidth(width);
+    lines << text.mid(line.textStart(), line.textLength()).trimmed();
+  }
+  layout.endLayout();
+  return lines;
+}
+
+// The texts of a bar that stands, each under the other and wrapped, so that the
+// card is hardly wider than the bar with its values.
+struct TallText {
+  QStringList title;   // bold: the result
+  QStringList heading; // its load case and study
+  QStringList footer;
+  QStringList scene;
+  std::vector<QStringList> zones; // the lines of each
+  QStringList notice;
+  qreal width = 0.0; // of the bar with its values and of the widest line
+
+  qsizetype lines() const {
+    qsizetype count = title.size() + heading.size() + footer.size() + scene.size() + notice.size();
+    for (const QStringList& zone : zones) {
+      count += zone.size();
+    }
+    return count;
+  }
+};
+
+TallText tallText(const LegendLook& look) {
+  QFont bold = look.font;
+  bold.setBold(true);
+  const QFontMetrics metrics(look.font);
+  const QFontMetrics boldMetrics(bold);
+  const qreal indent = metrics.ascent() + 6.0; // a zone's color before its lines
+  const qreal ends = std::max(widthOf(metrics, look.text.low), widthOf(metrics, look.text.high));
+  const qreal bar = kTallBarWidth + kTickHeight + kTallBarText + std::max(ends, widestTick(look, metrics));
+  const qreal room = std::max(bar, kTallTextWidth * metrics.averageCharWidth());
+  TallText text;
+  const QStringList heading = look.text.heading.isEmpty() ? QStringList{look.text.title} : look.text.heading;
+  text.title = linesOf(heading.first(), bold, room);
+  for (const QString& said : heading.mid(1)) {
+    text.heading << linesOf(said, look.font, room);
+  }
+  text.footer = linesOf(look.text.footer, look.font, room);
+  for (const QString& said : look.text.scene) {
+    text.scene << linesOf(said, look.font, room);
+  }
+  text.notice = linesOf(look.text.notice, look.font, room);
+  text.width = bar;
+  const auto widen = [&text](const QFontMetrics& of, const QStringList& lines, qreal before) {
+    for (const QString& line : lines) {
+      text.width = std::max(text.width, std::ceil(before + widthOf(of, line)));
+    }
+  };
+  widen(boldMetrics, text.title, 0.0);
+  widen(metrics, text.heading + text.footer + text.scene + text.notice, 0.0);
+  for (const QString& zone : look.text.zones) {
+    text.zones.push_back(linesOf(zone, look.font, room - indent));
+    widen(metrics, text.zones.back(), indent);
+  }
+  return text;
+}
+
 // The width inside the card's padding.
 qreal legendWidth(const LegendLook& look) {
+  if (look.hasScale && look.vertical) {
+    return tallText(look).width;
+  }
   QFont bold = look.font;
   bold.setBold(true);
   const QFontMetrics metrics(look.font);
@@ -107,12 +188,6 @@ qreal legendWidth(const LegendLook& look) {
   // A flow study's lines (mitcad#6074).
   for (const QString& said : look.text.scene) {
     lines = std::max(lines, widthOf(metrics, said));
-  }
-  if (look.hasScale && look.vertical) {
-    const qreal ends = std::max(widthOf(metrics, look.text.low), widthOf(metrics, look.text.high));
-    const qreal bar = kTallBarWidth + kTickHeight + kTallBarText + std::max(ends, widestTick(look, metrics));
-    return std::max({lines, bar, widthOf(boldMetrics, look.text.title), widthOf(metrics, look.text.footer),
-                     widthOf(metrics, look.text.notice)});
   }
   // Room for the values under the bar (mitcad#6974).
   qreal bar = kBarWidth;
@@ -641,9 +716,49 @@ namespace {
 // The card's height without a bar that stands: its padding and its lines, one
 // of them the halves of the ends' numbers over and under the bar.
 qreal tallRest(const LegendLook& look, qreal line) {
-  const qreal rows = 2.0 + (look.text.footer.isEmpty() ? 0.0 : 1.0) + (look.text.notice.isEmpty() ? 0.0 : 1.0) +
-                     static_cast<qreal>(look.text.zones.size() + look.text.scene.size());
-  return rows * line + 6.0 + 2.0 * kPadding;
+  return static_cast<qreal>(1 + tallText(look).lines()) * line + 6.0 + 2.0 * kPadding;
+}
+
+// The card of a bar that stands, on its background `card`.
+void drawTallLegend(QPainter& painter, const QRectF& card, const LegendLook& look) {
+  const TallText text = tallText(look);
+  const QPalette& palette = look.palette;
+  const QFontMetrics metrics(look.font);
+  const qreal line = metrics.height();
+  const qreal swatch = metrics.ascent();
+  const qreal left = card.left() + kPadding;
+  const qreal width = card.width() - 2.0 * kPadding;
+  qreal row = card.top() + kPadding;
+  const auto write = [&](const QStringList& lines, qreal indent) {
+    for (const QString& said : lines) {
+      painter.drawText(QRectF(left + indent, row, width - indent, line), Qt::AlignLeft | Qt::AlignVCenter, said);
+      row += line;
+    }
+  };
+  QFont bold = look.font;
+  bold.setBold(true);
+  painter.setFont(bold);
+  painter.setPen(palette.color(QPalette::WindowText));
+  write(text.title, 0.0);
+  painter.setFont(look.font);
+  write(text.heading, 0.0);
+  // Half a line over it and under it for the numbers at its ends.
+  const QRectF tall(left, row + 3.0 + line / 2.0, kTallBarWidth, look.length);
+  drawTallBar(painter, tall, look, line, card.right() - kPadding);
+  row = tall.bottom() + 3.0 + line / 2.0;
+  painter.setPen(palette.color(QPalette::WindowText));
+  write(text.footer, 0.0);
+  write(text.scene, 0.0);
+  for (std::size_t zone = 0; zone < text.zones.size(); ++zone) {
+    painter.setPen(QPen(palette.color(QPalette::Mid), 1.0));
+    painter.setBrush(zone < look.zoneColors.size() ? look.zoneColors[zone] : QColor());
+    painter.drawRect(QRectF(left, row + (line - swatch) / 2.0, swatch, swatch));
+    painter.setPen(palette.color(QPalette::WindowText));
+    write(text.zones[zone], swatch + 6.0);
+  }
+  // That simulation is experimental: last, in the quiet texts' color.
+  painter.setPen(look.quiet);
+  write(text.notice, 0.0);
 }
 
 } // namespace
@@ -681,6 +796,10 @@ void drawLegend(QPainter& painter, const QPointF& corner, const LegendLook& look
   const qreal swatch = metrics.ascent();
   const QRectF card = QRectF(corner, legendSize(look)).adjusted(1.0, 1.0, -1.0, -1.0);
   drawViewCard(painter, card, palette);
+  if (look.hasScale && look.vertical) {
+    drawTallLegend(painter, card, look);
+    return;
+  }
   const qreal width = card.width() - 2.0 * kPadding;
   const qreal left = card.left() + kPadding;
   qreal row = card.top() + kPadding;
@@ -693,12 +812,7 @@ void drawLegend(QPainter& painter, const QPointF& corner, const LegendLook& look
   painter.setFont(look.font);
   // The line written last; the zones' and the scene's go under it.
   row -= line;
-  if (look.hasScale && look.vertical) {
-    // Half a line over it and under it for the numbers at its ends.
-    const QRectF tall(left, bar.top() + line / 2.0, kTallBarWidth, look.length);
-    drawTallBar(painter, tall, look, line, card.right() - kPadding);
-    row = tall.bottom() + 3.0 - line / 2.0;
-  } else if (look.hasScale) {
+  if (look.hasScale) {
     drawScale(painter, bar, look);
     // The values between the ends (mitcad#6974): a mark each, and as many
     // numbers as have room.

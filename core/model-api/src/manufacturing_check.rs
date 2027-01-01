@@ -41,6 +41,7 @@ use mitcad_model::kernel::{BoundingBox, FaceInfo, Kernel};
 use mitcad_model::manufacturing::limits::LimitGroup;
 use mitcad_model::manufacturing::{CylinderFace, Patch, Surface};
 use mitcad_model::notice::FeatureError;
+use mitcad_model::print_analysis::{ExactFaces, WallError};
 use mitcad_model::transform::Transform;
 use mitcad_model::{
     AnalysisDef, ComponentMethod, Document, InstanceView, ManufacturingAnalysis,
@@ -220,6 +221,8 @@ pub(super) struct Solid {
     /// The occurrence it is shown by; none for the design's own.
     pub occurrence: Option<String>,
     pub faced: FacedTriangleMesh,
+    /// The mesh's, mm.
+    deviation: f64,
     infos: Vec<FaceInfo>,
     /// By the faces' order; empty where the kernel does not say.
     surfaces: Vec<SurfaceGeometry>,
@@ -255,6 +258,7 @@ impl Solid {
             placement: body.placement,
             occurrence: part.occurrences[index].clone(),
             faced,
+            deviation: tolerance.deviation,
             infos,
             surfaces,
         })
@@ -262,6 +266,25 @@ impl Solid {
 
     fn surface(&self) -> Surface<'_> {
         Surface::new(&self.faced.mesh, &self.faced.faces)
+    }
+
+    /// The exact faces behind the mesh, for the walls of the body `shape` this
+    /// is, or with `outside` for the slots round it (mitcad#8036).
+    fn exact<K: Kernel>(
+        &self,
+        kernel: &K,
+        shape: &K::Shape,
+        outside: bool,
+    ) -> Result<ExactFaces<'_>, ApiError> {
+        ExactFaces::of(
+            kernel,
+            shape,
+            &self.faced,
+            self.deviation,
+            &Transform::IDENTITY,
+            outside,
+        )
+        .map_err(|e| ApiError(e.to_string()))
     }
 
     pub fn surface_of(&self, face: usize) -> Option<&SurfaceGeometry> {
@@ -399,6 +422,15 @@ pub(super) struct Part<'a, K: Kernel> {
     pub project: Option<&'a str>,
     pub instances: &'a [InstanceView],
     pub unit: LengthUnit,
+}
+
+/// Walls that were not measured: the job was cancelled, or the kernel could
+/// not.
+pub(super) fn unmeasured(error: WallError) -> ApiError {
+    match error {
+        WallError::Cancelled => stopped(mitcad_model::Cancelled),
+        WallError::Unmeasured(error) => ApiError(error),
+    }
 }
 
 impl<K: Kernel> Part<'_, K> {

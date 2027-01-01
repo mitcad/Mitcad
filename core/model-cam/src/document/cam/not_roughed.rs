@@ -222,7 +222,7 @@ impl<K: Kernel> CamNotRoughedOps<K> for Document<K> {
         let (inside, outside): (Vec<_>, Vec<_>) = before.filter(|o| !o.suppressed).partition(there);
         let program =
             self.cam_program_upstream(setup, sf, machine, op, &inside, &run.operations)?;
-        let across = (milled.tool.diameter / NODES_ACROSS_TOOL).max(MIN_STEP);
+        let across = (milled.tool.end_diameter() / NODES_ACROSS_TOOL).max(MIN_STEP);
         let finest = sim::finest_step(&program).min(across);
         let initial = self.cam_stock_map(setup, sf, finest, MAX_NODES)?;
         let stock = sim::simulate(&program, initial, None, |_, _| {}).stock;

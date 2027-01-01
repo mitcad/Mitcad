@@ -35,6 +35,38 @@ QLabel* note(const QString& text) {
   return label;
 }
 
+// The longest name of a milestone (core/vcs, MAX_MILESTONE_NAME).
+constexpr int kMilestoneNameLength = 40;
+
+// The field of a milestone's name.
+QLineEdit* milestoneName(const QString& name) {
+  auto* field = new QLineEdit(name);
+  field->setObjectName(QStringLiteral("milestoneName"));
+  field->setAccessibleName(QObject::tr("Milestone name"));
+  field->setMaxLength(kMilestoneNameLength);
+  return field;
+}
+
+// Why the name in that field cannot be taken: hidden until it cannot.
+QLabel* nameProblem() {
+  auto* label = note(QString());
+  setWarningStyleSheet(label);
+  label->hide();
+  return label;
+}
+
+// Whether the name in `field` can be a milestone's: there is one, and none
+// of `taken` has it, letter case aside, which `problem` says.
+bool checkMilestoneName(const QLineEdit* field, const QStringList& taken, QLabel* problem) {
+  const QString name = field->text().trimmed();
+  const bool free = !taken.contains(name, Qt::CaseInsensitive);
+  if (problem != nullptr) {
+    problem->setText(free ? QString() : QObject::tr("This design has a milestone with this name already."));
+    problem->setVisible(!free);
+  }
+  return !name.isEmpty() && free;
+}
+
 } // namespace
 
 std::optional<VersionSettings> askVersionAuthor(QWidget* parent, const VersionSettings& settings) {
@@ -78,7 +110,8 @@ std::optional<VersionSettings> askVersionAuthor(QWidget* parent, const VersionSe
   return chosen;
 }
 
-std::optional<QString> askVersionDescription(QWidget* parent, const QString& file, const QString& automatic) {
+std::optional<VersionDescription> askVersionDescription(QWidget* parent, const QString& file, const QString& automatic,
+                                                        const QStringList& milestones) {
   QDialog dialog(parent);
   dialog.setWindowTitle(QObject::tr("Save with Description"));
   auto* layout = new QVBoxLayout(&dialog);
@@ -89,18 +122,47 @@ std::optional<QString> askVersionDescription(QWidget* parent, const QString& fil
   text->setPlaceholderText(automatic);
   text->setTabChangesFocus(true);
   layout->addWidget(text);
+  // The version as a milestone (mitcad#8118); its note is the description.
+  auto* milestoneRow = new QHBoxLayout;
+  auto* milestone = new QCheckBox(QObject::tr("&Mark as milestone"));
+  milestone->setObjectName(QStringLiteral("saveVersionMilestone"));
+  milestone->setToolTip(QObject::tr("Marks the saved version as a point to find again in Version History; the "
+                                    "description is its note"));
+  auto* name = milestoneName(QString());
+  name->setPlaceholderText(QObject::tr("Milestone name"));
+  name->setEnabled(false);
+  milestoneRow->addWidget(milestone);
+  milestoneRow->addWidget(name, 1);
+  layout->addLayout(milestoneRow);
+  QLabel* problem = nameProblem();
+  layout->addWidget(problem);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-  buttons->button(QDialogButtonBox::Ok)->setText(QObject::tr("Save"));
-  buttons->button(QDialogButtonBox::Ok)->setToolTip(
-      QKeySequence(Qt::CTRL | Qt::Key_Return).toString(QKeySequence::NativeText));
+  QPushButton* save = buttons->button(QDialogButtonBox::Ok);
+  save->setText(QObject::tr("Save"));
+  save->setToolTip(QKeySequence(Qt::CTRL | Qt::Key_Return).toString(QKeySequence::NativeText));
   layout->addWidget(buttons);
+  const auto check = [&] {
+    const bool named = checkMilestoneName(name, milestones, milestone->isChecked() ? problem : nullptr);
+    if (!milestone->isChecked()) {
+      problem->hide();
+    }
+    save->setEnabled(!milestone->isChecked() || named);
+  };
+  QObject::connect(milestone, &QCheckBox::toggled, &dialog, [&](bool on) {
+    name->setEnabled(on);
+    if (on) {
+      name->setFocus();
+    }
+    check();
+  });
+  QObject::connect(name, &QLineEdit::textChanged, &dialog, check);
   QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
   // Return inserts a newline; Command+Return on macOS (Ctrl elsewhere) saves.
   for (const QKeySequence& key : {QKeySequence(Qt::CTRL | Qt::Key_Return), QKeySequence(Qt::CTRL | Qt::Key_Enter)}) {
-    QObject::connect(new QShortcut(key, &dialog), &QShortcut::activated, &dialog, &QDialog::accept);
+    QObject::connect(new QShortcut(key, &dialog), &QShortcut::activated, save, &QPushButton::click);
   }
-  dialog.resize(520, 240);
+  dialog.resize(520, 260);
   text->setFocus();
   qInfo().noquote() << QStringLiteral("Save with Description dialog: %1")
                            .arg(automatic.section(QLatin1Char('\n'), 0, 0));
@@ -109,7 +171,51 @@ std::optional<QString> askVersionDescription(QWidget* parent, const QString& fil
     qInfo().noquote() << QStringLiteral("Save with Description cancelled");
     return std::nullopt;
   }
-  return text->toPlainText().trimmed();
+  return VersionDescription{text->toPlainText().trimmed(),
+                            milestone->isChecked() ? name->text().trimmed() : QString()};
+}
+
+std::optional<MilestoneText> askMilestone(QWidget* parent, const QString& title, const QString& text,
+                                          const QString& name, const QStringList& milestones, bool noteAsked) {
+  QDialog dialog(parent);
+  dialog.setWindowTitle(title);
+  auto* layout = new QVBoxLayout(&dialog);
+  layout->addWidget(note(text));
+  auto* form = new QFormLayout;
+  auto* nameField = milestoneName(name);
+  form->addRow(QObject::tr("&Name:"), nameField);
+  QLabel* problem = nameProblem();
+  form->addRow(QString(), problem);
+  QPlainTextEdit* noteField = nullptr;
+  if (noteAsked) {
+    noteField = new QPlainTextEdit;
+    noteField->setObjectName(QStringLiteral("milestoneNote"));
+    noteField->setPlaceholderText(QObject::tr("Optional"));
+    noteField->setTabChangesFocus(true);
+    form->addRow(QObject::tr("N&ote:"), noteField);
+  }
+  layout->addLayout(form);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  QPushButton* ok = buttons->button(QDialogButtonBox::Ok);
+  layout->addWidget(buttons);
+  const auto check = [&] { ok->setEnabled(checkMilestoneName(nameField, milestones, problem)); };
+  check();
+  QObject::connect(nameField, &QLineEdit::textChanged, &dialog, check);
+  QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+  QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  // As Save with Description: Return in the note inserts a newline.
+  for (const QKeySequence& key : {QKeySequence(Qt::CTRL | Qt::Key_Return), QKeySequence(Qt::CTRL | Qt::Key_Enter)}) {
+    QObject::connect(new QShortcut(key, &dialog), &QShortcut::activated, ok, &QPushButton::click);
+  }
+  dialog.resize(460, noteAsked ? 260 : 140);
+  nameField->selectAll();
+  nameField->setFocus();
+  prepareModal(&dialog);
+  if (execDialog(&dialog) != QDialog::Accepted) {
+    return std::nullopt;
+  }
+  return MilestoneText{nameField->text().trimmed(),
+                       noteField != nullptr ? noteField->toPlainText().trimmed() : QString()};
 }
 
 std::optional<ExternalChange> askExternalChange(QWidget* parent, const QString& file, bool newerVersion,

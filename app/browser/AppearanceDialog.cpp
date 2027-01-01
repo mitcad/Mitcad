@@ -344,8 +344,11 @@ AppearanceDialog::AppearanceDialog(DocumentHost& host, QWidget* parent) : QDialo
   // Each face from its own plane, the image's width along its longest side
   // (mitcad#2186): the built-in woods' and panels' grain.
   m_textureProjection->addItem(tr("Along the grain"), QStringLiteral("grain"));
+  // Round the body's Grain Direction, else its Z (mitcad#8222): the built-in
+  // turned metals' marks.
+  m_textureProjection->addItem(tr("Around an axis"), QStringLiteral("rings"));
   m_textureProjection->setToolTip(
-      tr("How the image lies on the body; Along the grain follows each face's longest side"));
+      tr("How the image lies: Along the grain by each face's longest side, Around an axis by Grain Direction"));
   textureForm->addRow(tr("Projection"), m_textureProjection);
   m_textureEmbed = new QCheckBox(tr("Embed the image in the design"));
   m_textureEmbed->setObjectName(QStringLiteral("appearanceTextureEmbed"));
@@ -1343,7 +1346,11 @@ void AppearanceDialog::showTexture(const Appearance* a, bool editable) {
   m_textureWidth->setValue(texture.width);
   m_textureHeight->setValue(texture.height);
   m_textureRotation->setValue(texture.rotation / kDegree);
-  m_textureProjection->setCurrentIndex(texture.uv ? 2 : texture.grain ? 3 : texture.planar ? 1 : 0);
+  m_textureProjection->setCurrentIndex(texture.uv       ? 2
+                                       : texture.grain  ? 3
+                                       : texture.rings  ? 4
+                                       : texture.planar ? 1
+                                                        : 0);
   m_textureEmbed->setChecked(has && everyImageEmbedded(*a));
   m_building = false;
   m_textureInfo->setToolTip(QString());

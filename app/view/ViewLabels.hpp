@@ -33,7 +33,7 @@ namespace mitcad {
 class OcctViewer;
 
 struct ViewLabel {
-  QString text;
+  QString text;        // may have several lines
   gp_Pnt at;           // the point it names
   bool arrow = false;  // it is an arrow's, which goes from `from` to `at`
   gp_Pnt from;
@@ -44,7 +44,8 @@ struct ViewLabel {
 class ViewLabels : public QObject {
 public:
   // What the labels belong to: they are given and hidden together.
-  enum class Group { Results, Scene, Glyphs };
+  // Reading is the node under the pointer (mitcad#8205).
+  enum class Group { Results, Scene, Glyphs, Reading };
 
   // `changed`: the view must draw again.
   ViewLabels(OcctViewer* viewer, occ::handle<AIS_InteractiveContext> context, std::function<void()> changed);
@@ -56,8 +57,9 @@ public:
   void setShown(Group group, bool shown);
   // Where the legend lies: the labels keep off it where they can.
   void setLegend(const QRectF& legend);
+  const QRectF& legend() const { return m_legend; }
   // The labels drawn, but the results' (a report's picture draws its own,
-  // mitcad#6974); every card taken out of the view while such a picture is
+  // mitcad#6974) and the reading, which no picture keeps; every card taken out of the view while such a picture is
   // rendered, and put back after it.
   std::vector<ViewLabel> shownBesideResults() const;
   void takeOut();
@@ -75,7 +77,7 @@ private:
     ViewMark paintedMark = ViewMark::None;
     QColor paintedColor;
   };
-  static constexpr std::size_t kGroups = 3;
+  static constexpr std::size_t kGroups = 4;
 
   // Paints the cards whose text, font or pixel ratio changed, and gives
   // each its side and its place. True when a card changed.
@@ -90,7 +92,7 @@ private:
   occ::handle<AIS_InteractiveContext> m_context;
   std::function<void()> m_changed;
   std::array<std::vector<Entry>, kGroups> m_entries;
-  std::array<bool, kGroups> m_shown{{true, true, true}};
+  std::array<bool, kGroups> m_shown{{true, true, true, true}};
   QRectF m_legend;
   qreal m_ratio = 0.0;
   qint64 m_paletteKey = 0;

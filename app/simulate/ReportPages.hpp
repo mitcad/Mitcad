@@ -5,7 +5,8 @@
 // - each picture of the view as drawings, as wide as the page and never
 //   wider or higher than it, its caption under it on the same page;
 // - each table within the page's width: long names are parted, then the
-//   letters made smaller; its headings again on every page it goes on to;
+//   letters made smaller; a heading's word and a value with its unit stay
+//   whole (mitcad#8158); its headings again on every page it goes on to;
 // - no heading alone at the foot of a page.
 // Plain Qt Gui; read by the unit test report_pages.
 #pragma once
@@ -80,6 +81,7 @@ public:
 private:
   void separateFigures();
   void fitTables();
+  void breakWords(bool anywhere);
   void keepTogether();
   std::vector<QTextTable*> tables() const;
   // The top and the foot of a block's line on the endless page.

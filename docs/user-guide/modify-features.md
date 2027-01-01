@@ -13,6 +13,16 @@ sections that follow give the options of the commands that have them.
 - It rounds an edge
 - It extrudes a profile
 
+The **Distance** starts at 0, or at the
+[Default distance](browser-timeline-and-parameters.md#default-distance)
+when you have set one. At 0 nothing changes yet and OK is off. Type a
+distance or drag the arrow, and the preview shows the result. For an edge,
+the Distance is the fillet's radius: type it. Offset Face starts in the
+same way.
+
+A profile joins the bodies that it touches and cuts into a body that you push
+it into. Where it touches no body, it makes a new one.
+
 If you select a face of a fillet, Press Pull opens that fillet.
 
 On a flat face, **Continue** sets how the face goes on:
@@ -73,6 +83,22 @@ from, and an end whose length is bound to a face or an edge, offer no
 such edit.
 
 A double-click on a Press Pull's timeline item opens the same panel.
+
+### Ways to copy a body
+
+There are three ways to copy a body in a design:
+
+| | Where the copy goes | Does it follow the original? | Use it for |
+|---|---|---|---|
+| **Copy** and **Paste** (right-click a body, or Ctrl+C and Ctrl+V) | Into the active component of this or another open design, as one Base step in the timeline | No. It has no link to the original and no history | A body in another component or another design that you then change on its own ([Copy bodies into another design](components-and-assemblies.md#components)) |
+| **Create Copy** in Move/Copy | Into the component of the original, at the place that you move it to | Yes, up to the move in the timeline | More bodies of the same component at other places ([Move/Copy](#movecopy-and-align)) |
+| **Clone Body** | Into a new component of its own, at the place of the original | Yes, up to the clone in the timeline | A second part that you put in the assembly, for example with a joint ([Clone Body](#clone-body)) |
+
+To put a copy that Create Copy made into a component of its own, right-click
+it and choose **Create Components from Bodies**. To copy a sketch, see [Copy
+and Paste a sketch](sketches.md#copy-and-paste-a-sketch). To copy a component
+into another design with its features, use **Paste New**
+([Components](components-and-assemblies.md#components)).
 
 ### Move/Copy and Align
 
@@ -363,6 +389,10 @@ rib joins cuts the rib back to the new end. Where the end passes into the
 wall, the rib ends at the wall. The wall and the base stay whole. If the
 whole end passes into the wall, the rib goes up to the wall.
 
+A move on a complex body can take long to preview. Cancel or Esc ends
+Move Face at once also then, and in Edit in Place too. The design stays as
+it was before the command, with your earlier edits.
+
 Rotate's ring turns about the axis that the faces turn about, as in
 Move/Copy. So dragging the ring turns the faces the way the ring shows,
 even about a circular edge.
@@ -375,7 +405,18 @@ to an item that the `.f3d` import made for a file's moved faces.
 ### Fillet
 
 **Fillet** (F) rounds edges in sets. If you select a face, Fillet rounds
-all the edges of that face. Each set has its own Radius Type:
+all the edges of that face, and **Topology** chooses among them:
+
+- Rounded and Fillet: all of them
+- Rounded: the outside edges only, such as the rim of a plate's top
+- Fillet: the inside edges only, such as the foot of a boss that stands on
+  the face
+
+The edges are found again each time the design is computed, so an edge
+that a later change adds to the face is rounded too. Topology is shown when
+a set has a face. Edges you pick yourself are rounded with every choice.
+
+Each set has its own Radius Type:
 
 - Constant
 - Chord Length: the width of the rounding across the edge
@@ -401,11 +442,13 @@ all the edges of that face. Each set has its own Radius Type:
   one where the rounding starts by itself (Radius) or ends (End Radius),
   as the preview shows: to have the 0 at the other end, swap Radius and
   End Radius or pick a Start Vertex. Where the selected edges run on
-  smoothly into an edge you did not select, a Variable rounding can end
-  there only with a radius of 0, and Fillet says so otherwise. Round a
+  smoothly into an edge you did not select, a Variable rounding with both
+  radii above 0 ends in a small flat face across the edge, with the radius
+  it has there. Where that cannot be built, Fillet asks for a radius of 0
+  at that end. Round a
   closed chain the 0 is the one point where the start
   and the end meet. Mid Radii stay above 0, and at least one radius must
-  be above 0
+  be above 0. To taper the rounding along a whole face, see below
 - Asymmetric: a distance on each face. The first distance is on the
   Reference Face
 - Spline: control radii along the chain. The Knots run from 0 to 1, and
@@ -472,6 +515,34 @@ between them, or when the corner's patch cannot be built. The message
 says what is wrong, and the corner and the edge are highlighted. With
 edges picked on several bodies, a row on any of them starts at its
 corner's worked-out distance.
+
+**A radius that tapers along a face**, large at one end of a wing or a
+flap and small at the other: pick the face in Edges, set Radius Type to
+Variable, and pick a corner of the face as Start Vertex, at the end where
+the rounding is to be large. Radius is the size at that end and End Radius
+the size at the other end. The longest side from the corner you picked
+gives the direction. Both long sides narrow the same way, and the short
+sides keep the radius of their end, so the roundings that meet at a corner
+have the same radius there. Where the long sides run into each other round
+the thin end, as on a wing with a blunt trailing edge, both are to be small
+there. Without a Start Vertex MitCad chooses the end where each side starts,
+so the sides may taper opposite ways.
+Mid Radii are at their positions along the face. Fillet refuses a corner that is not at an end of the face, a face
+whose two sides at the corner are equally long, and a face with a round
+hole among the edges to round: pick the edges themselves then. A face with
+one smooth rim all round has no ends, so there the two radii must be equal.
+
+The face may narrow to a point, and the radius may be larger than the face is
+wide, also with a Constant radius: the roundings of its sides then cut each
+other, and the face vanishes between them. Where the two long sides run into
+each other round a thin end, as at a wing's blunt trailing edge, a Constant
+radius may also be much larger than that end's bend: the two roundings meet in
+a ridge along the middle and run out at the thin end. MitCad needs several
+seconds for it. All edges of the face must be outside edges, rounded with one
+radius, and the face may have only one such end. At any other bend, and with a
+Variable set, the radius must not be larger than the bend: the message
+tells the largest one that fits. A Variable set can be small at that end and
+larger elsewhere, also at a blunt thin end.
 
 **Full Round** works out the radius for you. Pick the two edges of the
 face that you want to round away, one on each side of it. MitCad finds
@@ -552,7 +623,10 @@ Only if the geometry kernel cannot make such a fillet or
 chamfer at its size that way either,
 MitCad makes it 0.1 % smaller and removes the narrow strip that this
 leaves; a strip along a long chain of edges (more than 16 faces beside
-it) stays, a thousandth of the size wide. The panel and the feature's
+it) stays, a thousandth of the size wide. This is done only for a size that
+fits: a radius or distance a little larger than the faces have room for
+fails, and the message gives the largest size that fits, for example "at
+most 10 mm fits". Point at the message to highlight the face. The panel and the feature's
 details then show this as information, not as a warning. A strip beside
 the corner of a rounding as round as the corner it runs round (the
 corner's radius the same as the rounding's) also stays; the feature then
@@ -1845,19 +1919,36 @@ cut, or use Press Pull on the region before deleting anything.
 
 **Solid › Modify › Synchronous Modeling** has the commands that change a
 body by its faces, without the sketch or the feature they came from. They
-work on bodies that you made in MitCad and on imported solids. Two of them
+work on bodies that you made in MitCad and on imported solids. Three of them
 set a size:
 
-- **Linear Dimension** sets the distance between two parallel flat faces of
-  one body. Select the **Fixed Face**, which stays where it is, and then the
+- **Linear Dimension** sets the distance of a flat face from another place on
+  the same body. Select the **Fixed Reference**, which stays where it is: a
+  parallel flat face, a straight edge or a vertex. With an edge, MitCad
+  measures from its midpoint, and a dot marks the point. Then select the
   **Face to Move**. **Distance** starts at the distance that they have now.
-  Type the distance that you want, or drag the arrow. The second face moves
-  along its normal and stays on its side of the first. To move the other
-  face, select the two in the other order.
+  Type the distance that you want, or drag the arrow. The face moves along
+  its normal and stays on its side of the Fixed Reference. To move the other
+  one of two faces, select the two in the other order.
+
+  You can also click an edge of the face that you want to move. If the Fixed
+  Reference is a flat face, MitCad takes the face of the edge that is
+  parallel to it. Otherwise it takes the flat face that you see more
+  directly. The view highlights the face.
+
+  When both picks are straight edges of the same flat face, the second one is
+  the **Edge to Move**. The face beside it moves with the edge, and
+  **Distance** is measured square to that edge.
 - **Radial Dimension** sets the radius of a bore or a boss. Select its round
   wall. **Radius** starts at the radius that it has now. The axis stays
-  where it is. A bore that you make larger than the body around it opens
-  through the body's sides.
+  where it is. A wall that is split into pieces changes whole. A bore that
+  you make larger than the body around it opens through the body's sides.
+- **Fillet Radius** sets the radius of a rounding that the body already has,
+  also on an imported solid. Select the **Rounding**; you can select more than
+  one on the same body. Roundings of the same radius that continue it change
+  with it, and the view highlights them. **Radius** starts at the radius that
+  it has now. The faces beside the rounding stay where they are. Other
+  roundings that meet it keep their own radius.
 
 The panel says the size before the change, and the view shows the result
 before **OK**. The faces around follow along their own surfaces, and
@@ -1867,11 +1958,17 @@ body, the size stays. Double-click the item to give another size. If one of
 its faces is gone, the item fails and says so, and the body stays as it was
 before it.
 
-Linear Dimension and Radial Dimension say why they cannot do a size, and do
-not change the body then. The faces must be parallel and not in one plane.
+The three commands say why they cannot do a size, and do not change the body
+then. Two faces must be parallel and not in one plane. An
+edge or a vertex that is the Fixed Reference must not lie in the plane of the
+face that moves. Such an edge must be straight and must not end at the face
+that moves, because its midpoint would then move with it. The face beside an
+Edge to Move must be flat too.
 Radial Dimension does not take a rounding or the round end of a slot, whose
-wall runs smoothly into the faces beside it: change the radius of the Fillet,
-or the sketch of the slot. To change a size that a sketch or a parameter
+wall runs smoothly into the faces beside it: use Fillet Radius for a
+rounding, or change the radius of the Fillet itself, and change the sketch of
+a slot. Fillet Radius does not take a radius that the faces beside the
+rounding have no room for. To change a size that a sketch or a parameter
 gives, it is better to change it there.
 
 The other commands of the menu are the ones that you also find elsewhere:
@@ -2082,7 +2179,8 @@ direction with the faces beside it. A rounding along the top edge of a
 drafted side cannot be tilted: Draft makes it again at the same radius
 between the drafted side and the top, which stays as it is. This also
 works where a notch or a boss at the rim has cut the rounding or the top
-into pieces.
+into pieces, and with Two Sides and Symmetric, for example where the top
+around a boss with a rounded foot becomes a ridge.
 
 Draft also works about a sloped plane, such as the sloped face that
 Split Body leaves on an extruded outline. The pull direction then runs
@@ -2112,6 +2210,17 @@ draft leans the side in under it; a hole or notch at the rim breaks out
 through the leaning side. Where the draft would push the side out over
 the mouth of a notch and close it, or pull the side away from under a
 feature standing on it, Draft refuses and says so.
+
+Where the drafted sides meet exactly at the opposite face, that face goes
+away and the sides end in a point or a ridge: a square block becomes a
+pyramid, a longer one a roof. This works for flat sides, also when only some
+of them are drafted (a gable roof), when the block stands on a larger body,
+and in both types of Draft. To hit the angle exactly, enter it as a formula:
+the four sides of a block 30 mm wide and 20 mm high meet at `atan(15 / 20)`.
+What was built on the face that went away, such as a sketch, reports that
+its face is missing. At a steeper angle the sides would meet before they
+reach the face; Draft then refuses, marks the face and gives the largest
+angle that fits.
 
 A body hollowed with Shell without removing a face has a closed hollow
 inside. Draft tilts only its outer faces; where an inward draft would lean
@@ -2173,10 +2282,10 @@ sharp. A fillet first
 tries to end against the corner directly, which also works for very
 small roundings and for Variable and Spline sizes. Where that does not
 work,
-fillets with a variable, asymmetric, spline or curvature continuous size
-cannot end these ways: for them, turn Tangent Chain on or select the
-whole chain. A Variable fillet can also end there with a radius of 0
-([Fillet](#fillet)).
+a Variable fillet ends flat at the corner with the radius it has there, or
+with a radius of 0 in a point ([Fillet](#fillet)). Fillets with an
+asymmetric, spline or curvature continuous size cannot end these ways: for
+them, turn Tangent Chain on or select the whole chain.
 
 ### Cutting across components
 
@@ -2271,7 +2380,7 @@ uncut.
 The Inspect group is on the Solid tab, with all of these commands, and on
 the Assembly tab, with those that check an assembly: Measure, Interference,
 Motion Study, Minimum Distance, Tolerance Stack, Manufacturing Check,
-Section Analysis, Physical Properties, Center of Mass and Add Comment. The
+Section Analysis, Physical Properties, Center of Mass and Add To-do. The
 Make tabs have it too, and the Sketch tab has Measure. They are the same
 commands on every tab. Where this chapter says after which command one is,
 it means the Solid tab's group.
@@ -2373,7 +2482,9 @@ the rounding's radius. A ring with no hole in the middle has no *Inner
 diameter*. The card shown when you select the face without a command
 shows the same values. Right-click a value and choose *Copy* to copy
 its number and unit. At the bottom is the history. *Close* (or Enter or
-Esc) closes the panel. Measure only measures: to keep a measurement in
+Esc) closes the panel, as soon as MitCad has finished computing. With
+several designs open, the panel stays with its design while you look at
+another tab. Measure only measures: to keep a measurement in
 the design, use *Dimension* on a Make tab ([Annotate](make.md#annotate)).
 
 **Make Parameter…** keeps a measured value as a parameter that later
@@ -2491,6 +2602,23 @@ Default* to start with Axis or Maximum. *Make Parameter…* on the *Axis
 distance* or *Maximum distance* row keeps that distance as a parameter
 that follows when the holes move, as the *Minimum distance*'s does.
 
+**Along a direction.** To read how far apart two picks are along a
+direction of your own, for example on an angled bracket, a chamfered part
+or a turned sub-assembly, click *Direction* in the Measure panel and pick a
+straight edge, a sketch line or an axis; or pick a plane or a planar face to
+measure along its normal. The row *Along direction* under *Δx*, *Δy* and
+*Δz* then shows the part of the distance that runs along it, always
+positive, and the view draws it as a dashed line with a label. It is
+measured between the same two points as Δx, Δy and Δz, also when *Main
+Distance* chooses other ones. Between two parallel faces a direction that is
+tilted to them gives less than their gap, not the longer way through at that
+angle. You can pick Direction before or after the two items; the next click
+then goes back to the selections. Direction stays while you measure pair
+after pair, also when a click on empty space clears the picks; its **x**
+clears it. The History keeps the value, and a click on its row brings the
+Direction back too. It works with every *Selection Filter*, but not while
+Selection 1 holds several items.
+
 **Sketch curves.** A sketch curve's group shows more about it, in 2D
 and 3D sketches alike. *Start* and *End* follow the curve's own
 direction, from where it was drawn from to where it was drawn to.
@@ -2592,9 +2720,9 @@ new pair).
 **Starting over.** Click on empty space in the view (a click, not a drag,
 without Ctrl or Shift) to clear every pick of the Selection Filter:
 *Selection 1* takes the next click, and the panel shows no result until
-you pick again. The History keeps the measurement you cleared; click its
-row to show it again. The **x** beside each selection still clears just
-that one, and a drag from empty space is no click: it does what it did
+you pick again. A *Direction* you picked stays. The History keeps the
+measurement you cleared; click its row to show it again. The **x** beside
+each selection still clears just that one, and a drag from empty space is no click: it does what it did
 before (a window selection, or the view's navigation). Measure
 opened over another command does the same, and Close brings that command
 back.
@@ -2789,6 +2917,9 @@ is shown. A tolerance is symmetric (`±0.1`), deviations (`+0.2` over
 `-0.1`), limits (the largest and the smallest size, `10.1` over `9.9`;
 type them as the sizes in the editor), or an ISO 286 fit code (`H7` for
 a hole, `g6` for a shaft) whose deviations MitCad can show in brackets.
+You type a length's tolerance in the design's length unit, here and with
+*Tolerance…* in the Annotations window: in an inch design, type `0.005` for
+±0.005 in. An angle's tolerance is in degrees.
 Fit codes cover sizes up to 500 mm, the grades IT5 to IT11 and the
 common holes and shafts (C to S, c to s); a radius takes the fit of its
 diameter. A tolerance shows the decimals it needs, whatever the value
@@ -2826,6 +2957,20 @@ row you select is highlighted in the view, and so are the faces, edges
 or datums it points at, in its color; double-click it to edit it.
 When a pick of an annotation is gone, its row shows a warning and says
 why; the annotation comes back when the pick does.
+
+The browser lists the annotations one by one under *Annotations*, each with
+an eye. Right-click one and choose *Show* › *In Full*, *By Name*, *By
+Number* or *Hidden*. A busy model is easier to read when only the name or
+the number stands there. The number is the annotation's own: MitCad gives it
+once, also when you delete the annotation. Drawings and STEP files get the
+full annotation, however the view shows it. You can link to an annotation
+from a page of the [Notebook](notebook.md#links-and-values), also to a hidden
+one.
+
+A note can show a property or a parameter: write `{Mass}`, `{Part Number}`
+or `{param:Length}` in its text, as in a drawing's text. It shows the value of
+the component that the note points at, and follows it. A name that MitCad does
+not know stays as you wrote it.
 
 The design file saves the annotations and their text height. Designs
 saved with measurement objects open with them as annotations, with the
@@ -2874,6 +3019,10 @@ holes, circles or arcs the **Axis distance** and the **Center distance**.
 For example, two opposite edges of a plate show *Between edges*, *Minimum
 distance: 30 mm*, *Angle: 0°*. Start Measure when you also need the
 distance along X, Y and Z.
+
+While you edit a sketch, select two of its points in the same way with no
+tool running: the Sketch Palette, or the 3D Sketch Palette, shows their
+**Distance**. Refer to [Sketch mode](sketches.md#sketch-mode).
 
 The card lists up to eight items. Hover over the text to show their
 full geometry references.
@@ -3004,15 +3153,22 @@ true of an edge or a vertex you select and of a feature you point at in the
 timeline. When the section cuts an edge into pieces, such as a circle into
 two arcs, click any of them to select the whole edge.
 
-MitCad cuts the bodies for Section Analysis in the background. While you
-drag the Distance arrow or the Angle ring, or type a new value, the view
-keeps the last cut until the new cut is ready, and the window stays
-responsive. A body that you show or change meanwhile is drawn whole until
-its cut is ready. The area and the outline length come after the view
-shows the new cut. While you drag, the view shows each cut as soon as it
-is ready and then cuts where the arrow or the ring is now, so the cut
-keeps up with the drag on a large design too. The area and the outline
-length come when you stop moving or let go.
+The rings that show a cosmetic thread are cut at the plane together with
+their body, also those of linked designs and library components. A cleared
+*Above Sketch* cuts them in the same way. The rings on a sheet that you show
+as its Flat Pattern stay whole, because a section does not cut that sheet.
+The rings of a component that an explode view moves stay whole too.
+
+MitCad cuts the bodies for Section Analysis in the background, and the
+window stays responsive. While you drag the Distance arrow or the Angle
+ring, the view shows each cut as soon as it is ready and then cuts where
+the arrow or the ring is now. In a large assembly a cut can take longer.
+The view then shows the bodies open at the new plane, without caps and
+lines, and follows the arrow, the ring or the value you type. The caps and
+lines come as soon as the cut is ready: when you stop moving, let go or
+have typed the value. A body that you show or change meanwhile is drawn
+whole until its cut is ready. The area and the outline length come after
+the view shows the new cut.
 
 #### Draft Analysis
 
@@ -3074,6 +3230,25 @@ a section analysis. The analysis keeps its refinement; one from an older
 design has Medium. The pull direction follows the face or edge when
 the model changes. If a body or the pull direction is gone, the analysis
 is red and its tooltip tells why.
+
+To get the parting line of the part as a curve, check **Open Silhouette Curve
+after OK** above the results. **OK** then keeps the analysis and opens
+[Silhouette Curve](create-features.md#silhouette-curve) with the same solid
+bodies and the same pull. The curve starts at a draft angle of 0 degrees, the
+parting line itself. Enter the analysis' **Angle** to get the curve where the
+faces reach that draft, and use **Flip** for the opposite side. **Cancel** in
+Silhouette Curve makes no curve and keeps the analysis.
+
+- Do not use the border between two colors as the parting line. The light
+  orange band covers all the draft below the angle, and its border moves with
+  the **Refinement**. The curve does not.
+- Mesh bodies are left out, because they have no surfaces to find a curve on.
+  The panel names them.
+- The option needs solid bodies of one component. The curve goes into that
+  component, which becomes the active one.
+- In a component that is turned in the design, the pull can run along none
+  of the component's own axes. The option is then off. For **Pull Direction**
+  pick an axis, edge or planar face of the component itself.
 
 #### Symmetry Check
 
@@ -3973,7 +4148,12 @@ minimum and over the maximum.
 How the wall is measured: from points on each face, MitCad follows the
 face's inward normal through the material to where it leaves it, with
 the rays Print Analysis uses for thin walls. On flat and gently curved
-walls that is the wall's thickness. It is not the largest ball that fits
+walls that is the wall's thickness. The thinnest and the thickest wall are
+measured on the exact faces, also when they are round: a tube with radii
+of 20 mm and 17 mm has a wall of 3 mm, and a minimum of 3 mm does not mark
+it. Print Analysis and the Manufacturing Check give the same number. The
+colors in between, and the value under the pointer, can differ from the
+exact wall by a few hundredths of a millimeter on curved faces. It is not the largest ball that fits
 in the wall: at sharp inside and outside corners and on cones the value
 differs, and from a narrow face, such as the rim of a wall or the side of
 a plate, the ray runs along the wall and reads its length (a 40 mm plate's
@@ -4243,7 +4423,9 @@ material it has there; a component placed twice counts twice. The
 window calls a body by the name of its component, for example *Planed
 timber 28x45 L=1800*. When the component has more than one body, the
 name of the body follows in brackets, for example *Bracket (Body2)*. A
-body of the design itself has its own name.
+body of the design itself has its own name. A material that you made or
+duplicated has the name that you gave it in Materials, also in what Copy
+puts on the clipboard.
 
 **One body** shows its values in three groups:
 
@@ -4261,10 +4443,15 @@ body of the design itself has its own name.
 **Several bodies** show a summary first: how many bodies, their total
 Mass, Volume and Center of Mass, and the Bounding Box around all of
 them. Under it, a table has one row for each part: its quantity, name,
-material, and the mass, volume and size of one of them. Equal bodies
+material, and the mass, volume and size of one of them. The mass is what
+the totals count for the part: a mass that you entered for it (see
+**Override Mass Properties…** below) has *(manual)* after it, also when the
+part has no material. A body of a component with several bodies whose
+mass you entered as a whole says *Counted in* and the component's name
+instead, because no one body has that mass. Equal bodies
 share one row: two equal members cut to the same length are one row
-with the quantity 2. Bodies are equal when they have the same material
-and volume and either the same size along the axes of the design, or
+with the quantity 2. Bodies are equal when they have the same material,
+manual mass and volume and either the same size along the axes of the design, or
 the same part with the same values (also when one of them is turned).
 Rest the pointer on a row to see its bodies highlighted in the view.
 Click a row to see the values of its body in the three groups below the
@@ -4367,6 +4554,8 @@ as a battery, a motor or a servo drawn as a plain block.
   before those of its component.
 - **Mass** in kg or g, greater than zero. It counts whatever the
   geometry, the density and the material are, also without a material.
+  When you choose the other unit, MitCad converts the number: 0.2 kg
+  becomes 200 g.
 - **Center of mass** (optional): X, Y and Z in mm, in the component's
   own coordinates. Without it, the center calculated from the bodies
   counts.
@@ -4391,9 +4580,24 @@ calculated mass beside a manual one, and says *Counted in* for a body
 whose component's values count instead. Without a material and without
 a center, a body without volume has no center to estimate, so the
 window says the center is unavailable instead of inventing one.
+
+Values that you enter in a part's own design come along when you insert
+the part in another design as a link, at any depth: each placement of a
+part that weighs 2 kg counts 2 kg in the assembly, in an assembly of that
+assembly, and so on. When you change or remove the values in the part's
+design and save it, Update Link brings the change. Values that you enter
+in the assembly for a linked part, or for one of its occurrences, count
+before those of its design and stay when the link is updated. **Restore
+Automatic** then shows what the part's design gives now; values that come
+from that design are changed or removed there. If you link only some of a
+design's components or bodies, the values of a component count where the
+whole component comes along. In a design last
+saved by an older version of MitCad, the first update takes these values
+once, also when the linked files did not change.
+
 **Restore Automatic** removes the values entered for what the window
 shows and uses the calculated ones again, from the current geometry and
-material; an occurrence's own values go first, then its component's.
+material, or those of the linked design; an occurrence's own values go first, then its component's.
 Changing the geometry or the material does not change entered values.
 Both are one step to undo, and the design saves the entered values.
 

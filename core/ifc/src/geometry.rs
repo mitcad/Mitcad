@@ -2978,11 +2978,11 @@ mod tests {
         // A few levels: every segment.
         let path = d.curve(&Value::Ref(1011)).expect("decodes");
         assert_eq!(path.segments.len(), 32);
-        let started = std::time::Instant::now();
+        let started = mitcad_test_time::ThreadClock::start();
         let error = d.curve(&Value::Ref(parent)).expect_err("too many");
         mitcad_test_time::assert_within(
             "refusing the curve of too many segments",
-            started.elapsed(),
+            started.took(),
             std::time::Duration::from_secs(1),
         );
         assert_eq!(error, TOO_MANY_ITEMS);

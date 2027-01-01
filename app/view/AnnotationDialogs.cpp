@@ -98,8 +98,8 @@ bool liesInOwnPlane(const QString& kind) {
 struct ToleranceFields {
   QFormLayout* form = nullptr;
   bool angle = false;
-  // The unit lengths are typed in (mitcad#3420): a drawing sheet's, else
-  // mm; the tolerance is kept in mm.
+  // The unit lengths are typed in (mitcad#3420): a drawing sheet's or
+  // the design's; the tolerance is kept in mm.
   ToleranceUnit unit;
   // The value (mm or degrees) when one annotation is edited: limits are
   // typed as the largest and the smallest size then, not as deviations.
@@ -275,6 +275,17 @@ struct ToleranceFields {
     form->setRowVisible(second, two);
     form->setRowVisible(fit, key == QLatin1String("fit"));
     form->setRowVisible(shown, key == QLatin1String("fit"));
+  }
+
+  // What the value fields show (mitcad#3420), for the UI tests; no line
+  // without a value.
+  void logShown(const QString& title) const {
+    const QString key = type->currentData().toString();
+    if (key == QLatin1String("symmetric")) {
+      qDebug().noquote() << QStringLiteral("%1 dialog shows: %2").arg(title, first->text());
+    } else if (key == QLatin1String("deviations") || key == QLatin1String("limits")) {
+      qDebug().noquote() << QStringLiteral("%1 dialog shows: %2, %3").arg(title, first->text(), second->text());
+    }
   }
 
   void set(const QJsonValue& tolerance) {
@@ -770,14 +781,7 @@ std::optional<QJsonValue> askAnnotationTolerance(QWidget* parent, const QJsonVal
   fields.type->setFocus();
   qDebug().noquote() << QStringLiteral("Annotation Tolerance dialog opened: %1 %2, lengths in %3")
                             .arg(what, compact(current), angle ? QStringLiteral("deg") : unit.symbol);
-  // What its value fields show (mitcad#3420), for the UI tests.
-  const QString key = fields.type->currentData().toString();
-  if (key == QLatin1String("symmetric")) {
-    qDebug().noquote() << QStringLiteral("Annotation Tolerance dialog shows: %1").arg(fields.first->text());
-  } else if (key == QLatin1String("deviations") || key == QLatin1String("limits")) {
-    qDebug().noquote()
-        << QStringLiteral("Annotation Tolerance dialog shows: %1, %2").arg(fields.first->text(), fields.second->text());
-  }
+  fields.logShown(QStringLiteral("Annotation Tolerance"));
   prepareModal(&dialog);
   while (execDialog(&dialog) == QDialog::Accepted) {
     QString why;
@@ -1062,7 +1066,7 @@ std::optional<AnnotationEdit> editAnnotation(QWidget* parent, const QJsonObject&
     replace->setPlaceholderText(QObject::tr("The value"));
     form->addRow(QObject::tr("&Replace value:"), replace);
     // Limits typed as the sizes they allow, from the value of the kind
-    // shown (mm, or degrees for an angle).
+    // shown (mm, or degrees for an angle; the fields show it in their unit).
     const auto nominalOf = [values](const QString& shownKind) -> std::optional<double> {
       const QJsonValue measured = values.value(shownKind);
       if (!measured.isDouble()) {
@@ -1072,7 +1076,8 @@ std::optional<AnnotationEdit> editAnnotation(QWidget* parent, const QJsonObject&
                                                  : measured.toDouble();
     };
     const QJsonValue ownTolerance = annotation.value(QStringLiteral("tolerance"));
-    tolerance.build(form, kind == QLatin1String("angle"), nominalOf(kind), &dialog);
+    tolerance.build(form, kind == QLatin1String("angle"), nominalOf(kind), &dialog,
+                    toleranceUnit(context.lengthUnit));
     tolerance.set(ownTolerance);
     tolerance.watch(&dialog);
     if (kindBox != nullptr) {
@@ -1209,6 +1214,9 @@ std::optional<AnnotationEdit> editAnnotation(QWidget* parent, const QJsonObject&
   nameField->selectAll();
   dialog.resize(460, dialog.sizeHint().height());
   qDebug().noquote() << QStringLiteral("Edit Annotation dialog opened: %1 %2").arg(name, kind);
+  if (tolerance.type != nullptr) {
+    tolerance.logShown(QStringLiteral("Edit Annotation"));
+  }
   // For UI tests: where the pick buttons shown are, in the main window's
   // coordinates (" (disabled)" after one disabled), once the dialog shows
   // and again once it has settled (a window manager may still place it) or

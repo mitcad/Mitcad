@@ -103,6 +103,10 @@ constexpr double kCornerTurn = 1.0e-2;
 // of the profile's width short of it only touch: they do not cross.
 constexpr double kTouching = 1.0e-6;
 
+// (mitcad#8169) A profile no farther (mm) than this from a plane lies in it, and
+// one that comes this near an axis reaches it.
+constexpr double kInAxialPlane = 1.0e-6;
+
 // No piece of a path that comes back near itself is longer than this share of
 // the shortest stretch between two places that lie near each other.
 constexpr double kLongestPiece = 0.9;
@@ -3482,6 +3486,42 @@ Whole built_whole(const std::function<ShapePtr()>& whole) {
   return out;
 }
 
+// (mitcad#8169) Whether a profile that moves as a screw (FoldedSweep::screw)
+// sweeps turns that lie clear of each other, or touch along one line: it lies in
+// a plane through the axis, on one side of it, where the turns beside it are its
+// copies one pitch on. It runs backwards nowhere then, however tight the helix.
+// Circles as high as the pitch touch in a point there; another profile as high
+// could share a side with its copy, and is looked at as any sweep.
+bool turns_clear(const FoldedSweep& sweep, const std::vector<SweptProfile>& profiles) {
+  if (!sweep.screw || sweep.around) {
+    return false;
+  }
+  std::vector<TopoDS_Edge> edges;
+  for (const SweptProfile& profile : profiles) {
+    const std::vector<TopoDS_Edge> own = loop_edges(profile.loops);
+    edges.insert(edges.end(), own.begin(), own.end());
+  }
+  const gp_Pnt origin = sweep.screw->axis.Location();
+  const gp_Vec up(sweep.screw->axis.Direction());
+  const gp_Vec from_axis(origin, sweep.spine->point(sweep.at));
+  gp_Vec out = from_axis - up * from_axis.Dot(up);
+  if (edges.empty() || out.Magnitude() <= kInAxialPlane) {
+    return false;
+  }
+  out.Normalize();
+  const gp_Vec across = up.Crossed(out);
+  const auto reach = [&](const gp_Vec& way) { return farthest_along(edges, origin, way); };
+  if (reach(across) > kInAxialPlane || reach(across.Reversed()) > kInAxialPlane ||
+      reach(out.Reversed()) >= -kInAxialPlane) {
+    return false;
+  }
+  const bool circles = std::all_of(edges.begin(), edges.end(), [](const TopoDS_Edge& edge) {
+    return BRepAdaptor_Curve(edge).GetType() == GeomAbs_Circle;
+  });
+  const double high = reach(up) + reach(up.Reversed());
+  return high * (circles ? 1.0 - kTouching : 1.0 + kTouching) <= sweep.screw->pitch;
+}
+
 // (mitcad#7065) Whether the sweep passes through itself for certain where the
 // unfolder found a fold. The profile's reach towards the center of a bend tells
 // it of a profile that stays square to the path; one that leans may reach past
@@ -3695,6 +3735,16 @@ UnfoldedSweep swept_resolving_folds(const FoldedSweep& sweep, const std::vector<
   std::optional<gp_Dir> binormal;
   // (mitcad#1788) Where the time goes, with MITCAD_TRACE_PIPE_FOLDS set.
   FoldTrace trace;
+  // (mitcad#8169) A spring's turns that touch or stay clear are known to: OCCT's
+  // check of 46.5 turns that touch took 15 s to call them crossing, and their
+  // union in pieces 10 s to come to nothing.
+  if (turns_clear(sweep, profiles)) {
+    const Whole one = built_whole(whole);
+    trace.stage(std::string("turns clear of each other; swept in one piece: ") + (one.sound ? "sound" : "not sound"));
+    if (one.sound) {
+      return {one.shape, false};
+    }
+  }
   if (sweep.mode.kind == PipeMode::Kind::Binormal) {
     binormal = sweep.mode.binormal;
     // (mitcad#7059) About a binormal that leans from the path's plane the

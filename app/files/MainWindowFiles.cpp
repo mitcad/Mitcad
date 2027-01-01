@@ -404,9 +404,13 @@ void MainWindow::registerFileCommands() {
   runs.saveAs = [this] { saveAsPlace(); };
   runs.exit = [this] { if (m_windowManager != nullptr) m_windowManager->quit(); else close(); };
   // A change since it was saved (the title's mark, which updateWindowTitle
-  // keeps; it refreshes Save's state too), an untitled design, or a
-  // read-only window, whose Save offers a copy or a new version.
-  runs.saveEnabled = [this] { return isWindowModified() || m_filePath.isEmpty() || windowReadOnly(); };
+  // keeps; it refreshes Save's state too), an untitled design, a read-only
+  // window, whose Save offers a copy or a new version, or a design whose
+  // opening took changed linked files, which only a save puts into its file
+  // (mitcad#8096; not in Edit in Place, whose Save writes another design).
+  runs.saveEnabled = [this] {
+    return isWindowModified() || m_filePath.isEmpty() || windowReadOnly() || (m_openingTookLinks && !m_inPlaceHolder);
+  };
   // Revert (mitcad#6256, files/MainWindowRevert.cpp).
   runs.revert = [this] { revertDocument(); };
   runs.revertState = [this] { return revertState(); };
@@ -1466,7 +1470,7 @@ void MainWindow::insertDroppedDesigns(const QStringList& paths, const std::optio
 }
 
 QJsonObject MainWindow::insertCheckRequest(const QString& path) const {
-  const QFileInfo own(m_filePath);
+  const QFileInfo own(editedDesignFile());
   return {{QStringLiteral("query"), QStringLiteral("link_check")},
           {QStringLiteral("path"), QFileInfo(path).absoluteFilePath()},
           {QStringLiteral("base"), own.absolutePath()},
@@ -1477,7 +1481,7 @@ QJsonObject MainWindow::insertLinkParts(const QString& path, const QString& stag
   QJsonObject request{{QStringLiteral("query"), QStringLiteral("link_parts")},
                       {QStringLiteral("path"), QFileInfo(path).absoluteFilePath()}};
   if (!m_filePath.isEmpty()) {
-    request.insert(QStringLiteral("base"), QFileInfo(m_filePath).absolutePath());
+    request.insert(QStringLiteral("base"), QFileInfo(editedDesignFile()).absolutePath());
   }
   if (!whole) {
     request.insert(QStringLiteral("rows_only"), true);
@@ -2409,7 +2413,7 @@ void MainWindow::insertComponent(const QString& given, const QJsonValue& at) {
     rememberDialogFolder(DialogGroup::Import, path);
   }
   const QString absolute = QFileInfo(path).absoluteFilePath();
-  const QString base = m_filePath.isEmpty() ? QString() : QFileInfo(m_filePath).absolutePath();
+  const QString base = m_filePath.isEmpty() ? QString() : QFileInfo(editedDesignFile()).absolutePath();
   // A link to a file outside the design's project would not be followed
   // when the design opens again (mitcad#929): said before inserting, with
   // the copy into the project offered (mitcad#1719). A design not saved yet
@@ -2703,7 +2707,7 @@ void MainWindow::insertComponents(const QStringList& paths, const QJsonValue& at
     tellRefused();
     return;
   }
-  const QString base = m_filePath.isEmpty() ? QString() : QFileInfo(m_filePath).absolutePath();
+  const QString base = m_filePath.isEmpty() ? QString() : QFileInfo(editedDesignFile()).absolutePath();
   // What each design becomes, asked before anything goes in: Cancel in any
   // question inserts none of them.
   struct Planned {
@@ -3312,7 +3316,7 @@ void MainWindow::insertImportedDesign(const QString& path, const QByteArray& des
   QString file;
   QString base;
   if (batch->linked) {
-    const QDir folder = QFileInfo(m_filePath).absoluteDir();
+    const QDir folder = QFileInfo(editedDesignFile()).absoluteDir();
     file = folder.filePath(QStringLiteral("%1.mitcad").arg(stem));
     for (int n = 2; QFileInfo::exists(file); ++n) {
       file = folder.filePath(QStringLiteral("%1 (%2).mitcad").arg(stem).arg(n));

@@ -97,6 +97,10 @@ struct ViewLighting {
   std::array<DirectionalViewLight, kViewLightCount> lights;
   QColor ambientColor = QColor(Qt::white);
   int ambientIntensity = 30; // percent
+  // What the shaded view adds to the lights (mitcad#8209,
+  // view/ShadingEffects.hpp); lightReaching does not count them.
+  bool groundShadows = false;
+  bool ambientOcclusion = false;
 
   // The balanced setup: Main light from the upper left (-45°, 30°, 65 %),
   // Backlight from behind above (165°, 40°, 30 %), Fill light from the
@@ -109,7 +113,8 @@ struct ViewLighting {
 
   bool operator==(const ViewLighting& other) const {
     return lights == other.lights && ambientColor.rgb() == other.ambientColor.rgb() &&
-           ambientIntensity == other.ambientIntensity;
+           ambientIntensity == other.ambientIntensity && groundShadows == other.groundShadows &&
+           ambientOcclusion == other.ambientOcclusion;
   }
   bool operator!=(const ViewLighting& other) const { return !(*this == other); }
   bool isDefault() const { return *this == defaults(); }
@@ -122,7 +127,8 @@ struct ViewLighting {
   static ViewLighting load(const QSettings& settings);
   void save(QSettings& settings) const;
   // "main on -45° 30° #ffffff 65%, back on 165° 40° #ffffff 30%, fill on
-  // 60° -10° #ffffff 25%, ambient #ffffff 30%", for the log.
+  // 60° -10° #ffffff 25%, ambient #ffffff 30%", then ", ground shadows on"
+  // and ", ambient occlusion on" while they are, for the log.
   QString describe() const;
 };
 

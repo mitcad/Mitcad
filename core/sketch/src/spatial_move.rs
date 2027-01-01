@@ -390,6 +390,7 @@ fn turned_dimension(
         }
         D::InPlane { dimension, normal } => (dimension, *normal),
         D::Length { .. }
+        | D::Extension { .. }
         | D::Radius { .. }
         | D::Diameter { .. }
         | D::ArcLength { .. }

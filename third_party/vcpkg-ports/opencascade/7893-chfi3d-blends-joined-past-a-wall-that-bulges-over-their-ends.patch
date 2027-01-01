@@ -49,7 +49,25 @@ so its side, and the cut, bulge past both sections, over the ends' own pieces.
    of a cut over a gap are taken as such now. Elsewhere it stays as it was: there
    the blend is walked where its cut runs into the lines' ends.
 
-No tolerance is new. It needs 7814 before it, and 5283.
+The limits (tol is the blend's tolerance, 0.0001):
+- The cut may run over an end's piece as far as the shorter of its contacts reaches
+  there (2.), and in a ring half as far, as the end's piece is split at its middle
+  (4.). It is the piece's own end: past it there is no blend to be cut. The cut is
+  read at 51 points. Between two of them a bulge goes past the higher one by a
+  2500th of its height at most (a parabola), so by less than tol up to a bulge of
+  0.25, which takes a boss far wider than the blend. Measured, the bulge being 0.0202: a rim of 0.0205
+  beyond the boss is built, one of 0.0200 refused; in a ring, twice a bulge of
+  0.0257, one of 0.06 and one of 0.045. (Port test: 0.0205 and 0.018, 0.06 and 0.045.)
+- A seam's crossing in the bulge counts from 10 times tol, 0.001, from the points
+  where the two contacts end. Nearer, the piece between the two would be an edge
+  shorter than that, whose vertices take up 0.0003 for each curve that comes to
+  them (7965). Measured by the angle d from the contact's end to the seam round a
+  boss of radius 1: right from 0.0013 on, refused from 0.0012 down to where the limit
+  is reached (0.0007 chamfered); nearer than that the seam is not split at, and a
+  chamfer is not valid until the seam has passed the end. That is the ticket of its
+  own that 7814 names. (Port test: 0.002 and 0.0005.)
+
+It needs 7814 before it, and 5283.
 
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7893.
@@ -411,7 +429,7 @@ index 185a6c43..83482715 100644
 +    occ::handle<ChFiDS_Stripe> S;
 +    bool                       IsFirst;
 +  };
-+  std::vector<std::pair<StripeEnd, StripeEnd>> aLinks;
++  NCollection_Sequence<std::pair<StripeEnd, StripeEnd>> aLinks;
 +  const auto closesRing = [&](const StripeEnd& A, const bool DroppedA, const StripeEnd& B, const bool DroppedB,
 +                              const int SurfA, const int SurfB) {
 +    if (A.S == B.S)
@@ -419,7 +437,7 @@ index 185a6c43..83482715 100644
 +      return false;
 +    }
 +    StripeEnd aOut = {A.S, !A.IsFirst}; // (the end the way leaves a stripe by)
-+    for (std::size_t n = 0; n <= aLinks.size(); n++)
++    for (int n = 0; n <= aLinks.Length(); n++)
 +    {
 +      const NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSq = aOut.S->SetOfSurfData()->Sequence();
 +      for (int i = 1; i <= aSq.Length(); i++)
@@ -835,7 +853,7 @@ index 185a6c43..83482715 100644
              spB->SetStatus(ChFiDS_FreeBoundary, bFirst);
              aJoined[aFirst ? 0 : 1].Append(SA);
              aJoined[bFirst ? 0 : 1].Append(SB);
-+            aLinks.emplace_back(StripeEnd{SA, aFirst}, StripeEnd{SB, bFirst});
++            aLinks.Append(std::make_pair(StripeEnd{SA, aFirst}, StripeEnd{SB, bFirst}));
              done = true;
            }
          }

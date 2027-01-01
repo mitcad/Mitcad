@@ -36,7 +36,8 @@ fn main() -> ExitCode {
         return ExitCode::from(remote::node_exec());
     }
     if let (Some(address), Some(log)) = (&options.on_node, &options.log) {
-        return ExitCode::from(remote::on_node(address, log, &options.command));
+        let limit = options.time_limit;
+        return ExitCode::from(remote::on_node(address, log, limit, &options.command));
     }
     if options.cluster_nodes {
         print!("{}", cluster::nodes_command(&options));

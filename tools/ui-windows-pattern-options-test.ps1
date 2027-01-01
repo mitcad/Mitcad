@@ -155,9 +155,9 @@ Write-Host '--- 0. The SOLID CREATE menu (mitcad#579)'
 # after it logged its entries.
 $solidCreate = 'Create Sketch | - | Extrude | Revolve | Sweep | Loft | Helix | Rib | Web | Emboss' +
   ' | - | Hole | Cell Grid | Thread' +
-  ' | - | Box | Cylinder | Tube | Cone | Sphere | Torus | Coil | Pipe | Wing | Wing Structure | Wing Parts' + [string][char]0x2026 + ' | Propeller' +
+  ' | - | Box | Cylinder | Tube | Cone | Sphere | Torus | Coil | Pipe | Wing | Wing Structure | Wing Parts' + [string][char]0x2026 + ' | Propeller | Fan' +
   ' | - | Pattern > [Rectangular Pattern | Circular Pattern | Pattern on Path | Pattern at Points | Table Pattern] | Mirror | Thicken | Midsurface | Boundary Fill' +
-  ' | - | Curves > [3D Curves > [Line | 3-Point Arc | Center Point Arc | Tangent Arc | Fit Point Spline | Control Point Spline] | Intersection Curve | Projected Curve | Helix Curve | 3D Equation Curve | Isoparametric Curve | Blend Curve | Composite Curve | Curve Through Points | Curve on Face | Offset Curve | Silhouette Curve]' +
+  ' | - | Curves > [3D Curves > [Line | 3-Point Arc | Center Point Arc | Tangent Arc | Fit Point Spline | Control Point Spline] | Intersection Curve | Projected Curve | Helix Curve | 3D Equation Curve | Isoparametric Curve | Blend Curve | Composite Curve | Curve Through Points | Point Along Path | Curve on Face | Offset Curve | Silhouette Curve]' +
   ' | - | Plastic Feature | Envelope | Form | Flex' +
   ' | - | Machine Elements > [Gear | Gear Pair | Pulley | Belt Drive | Bearing'
 Ui-Mark

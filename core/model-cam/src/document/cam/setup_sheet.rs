@@ -53,6 +53,9 @@ pub const SHEET_LABELS: &[&str] = &[
     "Work offset",
     "Work zero",
     "Stock size",
+    "Round bar along X",
+    "Round bar along Y",
+    "Round bar along Z",
     "Stock top",
     "Stock material",
     "Safe Height",
@@ -234,11 +237,15 @@ fn job_summary(title: &str, head: &SheetHead, sections: &[SheetSection], w: &Wor
 }
 
 /// The sheet's words, translated where `labels` gives them.
-pub(crate) struct Words<'a>(Option<&'a Map<String, Value>>);
+pub(crate) struct Words<'a>(pub(super) Option<&'a Map<String, Value>>);
 
 impl Words<'_> {
     pub(super) fn t(&self, english: &str) -> String {
-        debug_assert!(SHEET_LABELS.contains(&english), "{english}");
+        debug_assert!(
+            SHEET_LABELS.contains(&english)
+                || super::sanity_check::SANITY_LABELS.contains(&english),
+            "{english}"
+        );
         self.0
             .and_then(|m| m.get(english))
             .and_then(Value::as_str)
@@ -251,7 +258,8 @@ impl Words<'_> {
 /// Commands and queries of this file, on a document.
 pub trait CamSetupSheetCommands<K: Kernel> {
     /// The `cam_setup_sheet_labels` query: the sheet's words in English
-    /// ([`SHEET_LABELS`]), for the application to translate (SS0).
+    /// ([`SHEET_LABELS`]) and the Sanity Check's, for the application to
+    /// translate (SS0).
     fn cam_setup_sheet_labels_json(&self) -> Value;
 
     /// Every setup of the design in its order, for a sheet of the whole
@@ -284,7 +292,9 @@ pub trait CamSetupSheetCommands<K: Kernel> {
 
 impl<K: Kernel> CamSetupSheetCommands<K> for Document<K> {
     fn cam_setup_sheet_labels_json(&self) -> Value {
-        json!({"labels": SHEET_LABELS})
+        let sanity = super::sanity_check::SANITY_LABELS;
+        let labels = [SHEET_LABELS, sanity].concat();
+        json!({"labels": labels})
     }
 
     fn cam_setup_refs(&self) -> Vec<SetupRef> {
@@ -631,13 +641,27 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
                 .collect();
             rows.push((
                 w.t("Stock size"),
-                format!(
-                    "X {} x Y {} x Z {} {}",
-                    size[0],
-                    size[1],
-                    size[2],
-                    units.name()
-                ),
+                match sf.round_bar() {
+                    // A round bar as it is bought (GitHub #2061).
+                    Some(bar) => format!(
+                        "{}: Ø{} x {} {}",
+                        w.t([
+                            "Round bar along X",
+                            "Round bar along Y",
+                            "Round bar along Z"
+                        ][bar.axis]),
+                        units.number(2.0 * bar.radius()),
+                        units.number(bar.length()),
+                        units.name()
+                    ),
+                    None => format!(
+                        "X {} x Y {} x Z {} {}",
+                        size[0],
+                        size[1],
+                        size[2],
+                        units.name()
+                    ),
+                },
                 false,
             ));
             rows.push((
@@ -1134,7 +1158,7 @@ impl<K: Kernel> CamSetupSheetOps<K> for Document<K> {
         op: &CamOperation,
     ) -> Option<(Option<f64>, f64)> {
         let tool = machine.tools.get(op.tool)?;
-        let defaults = tool.speeds_in(&self.stock_cut(setup));
+        let defaults = self.cam_auto_cutting(setup, machine, op, tool).speeds;
         let plunge = match self
             .cam_value(&op.cutting.plunge_feed, ValueKind::Length)
             .ok()?
@@ -1387,7 +1411,7 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
 @media print{body{margin:0}}\n";
 
 /// Seconds as m:ss (h:mm:ss from an hour).
-fn clock(seconds: f64) -> String {
+pub(super) fn clock(seconds: f64) -> String {
     let s = seconds.max(0.0).round() as u64;
     if s >= 3600 {
         format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
@@ -1405,7 +1429,7 @@ pub(super) fn esc(text: &str) -> String {
 }
 
 /// The work zero in words for the operator.
-fn work_zero_words(origin: &WcsOrigin) -> String {
+pub(super) fn work_zero_words(origin: &WcsOrigin) -> String {
     let corner = |p: &StockPoint| {
         let x = ["left (X min)", "center (X)", "right (X max)"][(p.x + 1).clamp(0, 2) as usize];
         let y = ["front (Y min)", "center (Y)", "back (Y max)"][(p.y + 1).clamp(0, 2) as usize];
@@ -1462,13 +1486,18 @@ mod tests {
 
     #[test]
     fn every_label_once() {
+        let all = [
+            SHEET_LABELS,
+            crate::document::cam::sanity_check::SANITY_LABELS,
+        ]
+        .concat();
         let mut seen = std::collections::BTreeSet::new();
-        for l in SHEET_LABELS {
+        for l in &all {
             assert!(seen.insert(l), "twice: {l}");
         }
         // Each is a message the translation tool lists: two words side by
         // side (`mitcad-translations messages`).
-        for l in SHEET_LABELS {
+        for l in &all {
             let b = l.as_bytes();
             let two_words = (2..b.len().saturating_sub(2)).any(|p| {
                 b[p] == b' '

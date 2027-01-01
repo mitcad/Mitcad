@@ -9,6 +9,8 @@
 // model keep them; with "mm" (or no unit) each text reads as it did before.
 // Plain Qt Core, no window.
 
+#include <array>
+
 #include <QJsonObject>
 #include <QLocale>
 #include <QString>
@@ -71,6 +73,16 @@ QString machinePositionText(double coordinate, const QString& unit);
 // New Setup's fixed stock size and Top Offset taken from around the bodies,
 // to 0.01 mm in every unit.
 QString stockSizeText(double size, const QString& unit);
+// New Setup's Round bar (GitHub #2061) taken from the bodies' box: the
+// smallest bar, to 0.01 mm, that holds a box of `size` (mm, along the work X,
+// Y and Z) along the work axis `axis` ("x", "y", "z": upright) with the box in
+// its middle, and how far the box's top then is under the bar's.
+struct RoundBar {
+  double diameter = 0.0;
+  double length = 0.0;
+  double topOffset = 0.0;
+};
+RoundBar smallestRoundBar(const std::array<double, 3>& size, const QString& axis);
 // Origin Z's tooltip, with an example of about 50 mm.
 QString originZTooltip(const QString& unit);
 

@@ -18,6 +18,8 @@
 #      is added.
 #   7. From a preselection: the end point and the circle selected, Shift+T;
 #      the circle and the end point selected, the Tangent command.
+#   8. A line whose end Coincident holds inside a spline, and the spline
+#      picked near its start: the tangent is at the line's end (mitcad#8057).
 # Run by tools/ui-sketch-tangent-end-point-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
@@ -168,6 +170,31 @@ command sketch.constraint.tangent
 wait-log '^Added constraint coincident k[0-9]+ on p[0-9]+, c[0-9]+$'
 wait-log '^Added constraint tangent k[0-9]+ on c[0-9]+, p[0-9]+ at p[0-9]+$'
 expect-undo-depth ${before} 8
+key Escape
+wait-idle
+expect-selection 0 0
+
+# 8. Two curves whose contact is inside a spline (mitcad#8057): Coincident
+# holds the line's end on the spline's middle; Tangent on the line and on the
+# spline near its start applies at that end, not at the spline's.
+mark
+command sketch.constraint.coincident
+wait-log '^Sketch tool Coincident$'
+sketch-click 25.5 27
+sketch-click 21.19 24.75
+capture end8 '^Added constraint coincident k[0-9]+ on (p[0-9]+), c[0-9]+$'
+key Escape
+wait-log '^Sketch tool ended: Coincident$'
+wait-idle
+expect-undo-depth ${before} 9
+mark
+command sketch.constraint.tangent
+wait-log '^Sketch tool Tangent$'
+sketch-click 22.125 35.25
+sketch-click 21.19 24.75
+wait-log '^Added constraint tangent k[0-9]+ on c[0-9]+, c[0-9]+ at ${end8:re}$'
+expect-no-log ' refused'
+expect-undo-depth ${before} 10
 key Escape
 wait-idle
 

@@ -7,7 +7,7 @@
 // - **Filters**, a button at the end of the search field with the number of
 //   filters in use, opens a small panel under itself (a popup: Esc or a
 //   press elsewhere closes it, never the window) with a labelled row for
-//   each filter of the window, the check boxes and Reset. A change takes
+//   each filter of the window, the check boxes and Show All. A change takes
 //   effect at once and the panel stays open.
 // - This widget, the row under the search: each filter in use as a chip with
 //   its value and an ×, then how many components they hide in the group
@@ -56,7 +56,7 @@ public:
   // A check box that is a filter while it is on.
   void addSwitch(QCheckBox* field);
   // A check box that adds components rather than hides them: no chip, not in
-  // the number, and Reset leaves it.
+  // the number, and Show All leaves it.
   void addOption(QCheckBox* field);
   // Whether the window has the filter now (a row nobody needs is left out).
   void setOffered(const QWidget* field, bool offered);
@@ -74,17 +74,24 @@ public:
   // What the filters hide in the group shown; 0 takes the text and Show All
   // away.
   void setHiddenCount(int hidden);
+  // Whether the empty list has the button Show All now: the row's is away
+  // meanwhile, as both have the same key.
+  void setListShowsAll(bool shows);
+  // The label, with its key, and the tooltip of Show All, the same in the
+  // panel, in the row and in an empty list (EmptyListNote).
+  static QString showAllLabel();
+  static QString showAllTip();
   // The widget at the row's right end (the tiles' size).
   void setTrailing(QWidget* widget);
 
   // The panel under the button, the keyboard on `field` (null: its first row).
   void open(QWidget* field = nullptr);
-  // Every filter offered on everything (Reset, Show All): changed once, with
+  // Every filter offered on everything (Show All): changed once, with
   // all of them.
   void clearAll();
 
 signals:
-  // The user changed these filters: one, or all with Reset and Show All.
+  // The user changed these filters: one, or all with Show All.
   void changed(const QList<QWidget*>& fields);
   // Show All took itself away: the keyboard goes on elsewhere.
   void showAllPressed();
@@ -127,6 +134,7 @@ private:
   QList<Filter> m_filters;
   QWidget* m_trailing = nullptr;
   bool m_clearing = false;
+  bool m_listShowsAll = false; // the empty list has Show All
   bool m_open = false;    // the panel is
   bool m_ordered = false; // the tab order is made
 };

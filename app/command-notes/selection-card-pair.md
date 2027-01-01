@@ -34,6 +34,19 @@ report 2527: a quick look at a distance without starting Measure).
   answer is read the block keeps a line, *Measuring…* once the busy mark shows.
 - **Logged**: `Idle card between: Between edges: Minimum distance: 30 mm,
   Angle: 0°` whenever it changes (`none` without a block), once nothing waits.
+- **While a sketch is edited** (mitcad#8214, GitHub mitcad/Mitcad#2196) the
+  palette is in the card's place, so the palette shows the pair: with no tool
+  running and exactly two points of the edited sketch selected, one read-only
+  **Distance** row, the first of `pairRows`, from the card's own read of the
+  model. `updateIdleCard` gives it to `SketchPalette::showPair` (label
+  `palettePair`, in the empty status line's place, above the solve's notices;
+  with a status under it) or `Sketch3dPalette::showPair` (`sketch3dPair`, under
+  the selection's description and scrolled into sight with it). While the
+  answer is read the row keeps its room; a refused pair has no row. It goes
+  with a changed or third pick, a tool's or command's start and the sketch's
+  end. Other pairs (curves) show nothing there. Logged `Sketch Palette pair:
+  Distance: 5 mm` and `3D Sketch Palette pair: …` (`none`) when it changes.
 - **Tests**: the unit test `selection_pair`, `cli.measure_sketch_picks_6968`,
-  `core/model-tests/analysis/src/measure_sketch_pick_6968_tests.rs` and
-  `tools/ui-selection-pair-test.sh` (both layouts).
+  `core/model-tests/analysis/src/measure_sketch_pick_6968_tests.rs`,
+  `tools/ui-selection-pair-test.sh` and, in a sketch,
+  `tools/ui-sketch-pair-distance-test.sh` (both layouts).

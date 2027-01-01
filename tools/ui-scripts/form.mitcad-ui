@@ -8,7 +8,8 @@
 #      faces shaded; a face of the top picked in the view and moved up
 #      5 mm (Z Distance, Apply), the preview the cage alone: one undo step,
 #      the body a solid. Display Smooth draws the body again.
-#   4. Extrude Faces: the same face extruded 5 mm, Apply: a solid.
+#   4. Extrude Faces: at 0 mm Apply does nothing (mitcad#8109); the same
+#      face extruded 5 mm, Apply: a solid.
 #   5. Crease, Semi-Sharp of Sharpness 1.5: an edge picked and creased,
 #      Apply: the edge is drawn semi-sharp, the body a solid.
 #   6. Symmetry about a picked plane: the YZ origin plane picked in the
@@ -80,6 +81,11 @@ wait-idle
 mark
 qt-choice input_action 'Extrude Faces'
 wait-log '^Edit Form: Edit = Extrude Faces$' 30
+wait-idle
+key Return
+wait-idle
+expect-no-log '^Form edit (preview: [0-9]|Extrude )|^Applied Edit Form'
+type-in '^Panel Edit Form input distance at ' '5'
 wait-log '^Form edit preview: [0-9]+ lines$' 60
 wait-idle
 key Return

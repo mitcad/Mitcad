@@ -817,6 +817,7 @@ QString operationText(const QJsonObject& operation) {
       : detail == QStringLiteral("near_side")  ? QObject::tr("End on Near Side")
       : detail == QStringLiteral("far_side")   ? QObject::tr("End on Far Side")
       : detail == QStringLiteral("cope")       ? QObject::tr("Coped End")
+      : detail == QStringLiteral("trim")       ? QObject::tr("Trimmed End")
                                                : QObject::tr("Cut End");
   if (kind == QStringLiteral("ends")) {
     return QObject::tr("%1: %2").arg(what, on.join(QStringLiteral(", ")));

@@ -34,6 +34,8 @@ mod drawings;
 mod form;
 mod joints;
 mod print;
+// The Notebook's pages, pins, Named Places and files (mitcad#8137).
+mod notebook;
 
 // Flex items, hanging cables and the direction of gravity (mitcad#1713).
 mod flex;
@@ -172,6 +174,7 @@ const FAMILIES: &[Family] = &[
     (appearance::COMMANDS, appearance::spec),
     (print::COMMANDS, print::spec),
     (data::COMMANDS, data::spec),
+    (notebook::COMMANDS, notebook::spec),
     (assembly::COMMANDS, assembly::spec),
     (joints::COMMANDS, joints::spec),
     (build::COMMANDS, build::spec),
@@ -414,7 +417,9 @@ pub(crate) fn spec(name: &str) -> Option<Value> {
                 "shared": {"type": "string", "enum": ["parameter", "own"], "description": "With fit_faces: change a named parameter used elsewhere too (parameter) or give the dimension its own value (own)"},
                 "uid": feature_uid("The feature's uid instead of the next one (an exported script keeps its features' uids); refused when a feature has it, not with fit_faces"),
                 "pieces": {"type": "array", "items": {"type": "object"}, "description": "With uid: what the feature remembers of the pieces of its splits, as the design file keeps it (an exported script's split pieces keep their ids)"},
-                "display_size": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 1000000, "description": "A construction plane's square side or axis's length as drawn, mm, set in the same undo step; null or left out: drawn fitted to what it is made from"},
+                "display_size": {"type": ["number", "array", "null"], "exclusiveMinimum": 0, "maximum": 1000000, "items": {"type": "number", "exclusiveMinimum": 0, "maximum": 1000000}, "minItems": 2, "maxItems": 2, "description": "A construction plane's square side (or [width, height]) or axis's length as drawn, mm, set in the same undo step; null or left out: drawn fitted to what it is made from"},
+                "display_offset": {"type": ["array", "null"], "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "A construction plane's drawing moved from where it is fitted, mm along the plane's x and y axes, in the same undo step"},
+                "screen_size": {"type": "boolean", "default": false, "description": "A construction plane or axis drawn at a size on the screen whatever the zoom (Keep Screen Size), set in the same undo step"},
                 "placement_sketch": {"type": "array", "minItems": 1, "items": {"type": "object"}, "description": "A hole only: the places of its holes on one face of a body (each like a hole's at placement: {\"face\": {\"body\", \"face\"}, \"edge1\", \"offset1\", \"edge2\", \"offset2\"}); a sketch on that face is added with a point at each place and its two distances as dimensions to the edges projected into it, and the hole on every point of that sketch, in one undo step (the reply names the sketch). Not with uid, after, index or fit_faces"},
                 "name_by_kind": {"type": "boolean", "default": false, "description": "A joint or motion link without a name is named after its type (Revolute1, RackPinion1) instead of Joint1 or MotionLink1; ignored for other features"}
             },
@@ -430,7 +435,9 @@ pub(crate) fn spec(name: &str) -> Option<Value> {
             "properties": {
                 "uid": feature_uid("The feature (F<number>; a name is refused)"),
                 "def": {},
-                "display_size": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 1000000, "description": "A construction plane's square side or axis's length as drawn, mm, set in the same undo step; null clears it (drawn fitted), left out keeps it"},
+                "display_size": {"type": ["number", "array", "null"], "exclusiveMinimum": 0, "maximum": 1000000, "items": {"type": "number", "exclusiveMinimum": 0, "maximum": 1000000}, "minItems": 2, "maxItems": 2, "description": "A construction plane's square side (or [width, height]) or axis's length as drawn, mm, set in the same undo step; null clears it (drawn fitted), left out keeps it"},
+                "display_offset": {"type": ["array", "null"], "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "A construction plane's drawing moved from where it is fitted, mm along the plane's x and y axes, in the same undo step; null puts it back, left out keeps it"},
+                "screen_size": {"type": "boolean", "description": "Keep Screen Size of a construction plane or axis (drawn at a size on the screen whatever the zoom), set in the same undo step; left out keeps it"},
                 "follow_kind": {"type": "boolean", "default": false, "description": "A joint or motion link whose type the edit changes is renamed after its new type (Revolute1 becomes Rigid1) while its name is automatic, in the same undo step; a name the user gave stays"},
                 "name": {"type": "string", "minLength": 1, "description": "The feature's name from now on, set in the same undo step; left out keeps it"}
             },

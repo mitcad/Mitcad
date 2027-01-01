@@ -671,7 +671,20 @@ pub fn decode(seg: &Segment, doc: &F3dFile) -> AppearanceData {
             meshes.push(look);
         }
     }
-    // The assets named, their textures, and their materials' aspects.
+    AppearanceData {
+        bodies: Some(bodies),
+        faces: (!faces.is_empty()).then_some(faces),
+        occurrences: (!occurrences.is_empty()).then_some(occurrences),
+        warnings: (!warnings.is_empty()).then_some(warnings),
+        meshes: (!meshes.is_empty()).then_some(meshes),
+        // The assets named, their textures, and their materials' aspects.
+        ..assets_of(&package, used)
+    }
+}
+
+/// The assets of `used` (GUIDs), then their textures and their materials'
+/// aspects, with the images of them that the package holds (mitcad#8092).
+pub fn assets_of(package: &Package, mut used: Vec<String>) -> AppearanceData {
     let mut k = 0;
     while k < used.len() {
         if let Some(a) = package.by_guid(&used[k]) {
@@ -685,18 +698,10 @@ pub fn decode(seg: &Segment, doc: &F3dFile) -> AppearanceData {
         }
         k += 1;
     }
-    let assets = used
-        .iter()
-        .filter_map(|g| package.by_guid(g))
-        .map(asset_def)
-        .collect();
+    let assets: Vec<&protein::Asset> = used.iter().filter_map(|g| package.by_guid(g)).collect();
     AppearanceData {
-        assets: Some(assets),
-        bodies: Some(bodies),
-        faces: (!faces.is_empty()).then_some(faces),
-        occurrences: (!occurrences.is_empty()).then_some(occurrences),
-        warnings: (!warnings.is_empty()).then_some(warnings),
-        meshes: (!meshes.is_empty()).then_some(meshes),
+        assets: Some(assets.iter().map(|a| asset_def(a)).collect()),
+        images: package.images_of(assets),
         ..AppearanceData::default()
     }
 }
@@ -1081,7 +1086,7 @@ mod tests {
                     "PrismOpaqueSchema",
                 ),
             ],
-            errors: Vec::new(),
+            ..Package::default()
         };
         let n = Name {
             start: 0,

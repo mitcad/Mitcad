@@ -5,11 +5,11 @@
 
 #include <QCheckBox>
 #include <QCoreApplication>
-#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QSettings>
 #include <QString>
 #include <QStyle>
+#include <QVBoxLayout>
 #include <QWidget>
 
 namespace mitcad {
@@ -63,8 +63,8 @@ KindNamingChecks kindNamingChecks() {
   KindNamingChecks checks;
   checks.box = new QWidget;
   checks.box->setObjectName(QStringLiteral("preferencesKindNaming"));
-  auto* grid = new QGridLayout(checks.box);
-  grid->setContentsMargins(0, 0, 0, 0);
+  auto* pairs = new QHBoxLayout(checks.box);
+  pairs->setContentsMargins(0, 0, 0, 0);
   // Alt+J, Alt+Y, Alt+M and Alt+K: no other label of the Assembly page
   // takes them (tools/ui-preferences-mnemonics-test.sh).
   checks.jointsByType = new QCheckBox(QCoreApplication::translate("JointNaming", "Name new &joints after their type"));
@@ -101,11 +101,18 @@ KindNamingChecks kindNamingChecks() {
     row->addStretch(1);
     return row;
   };
-  grid->addWidget(checks.jointsByType, 0, 0);
-  grid->addLayout(indented(checks.jointsFollow), 1, 0);
-  grid->addWidget(checks.linksByType, 0, 1);
-  grid->addLayout(indented(checks.linksFollow), 1, 1);
-  grid->setColumnStretch(2, 1);
+  // Each pair a column, which stays together where the Preferences dialog is
+  // too narrow for both side by side (reflowPreferencesPage).
+  const auto addPair = [pairs, indented](QCheckBox* first, QCheckBox* second) {
+    auto* pair = new QVBoxLayout;
+    pair->addWidget(first);
+    pair->addLayout(indented(second));
+    pairs->addLayout(pair);
+  };
+  addPair(checks.jointsByType, checks.jointsFollow);
+  pairs->addSpacing(12);
+  addPair(checks.linksByType, checks.linksFollow);
+  pairs->addStretch(1);
   // A second only while its first is on.
   const auto follow = [](QCheckBox* first, QCheckBox* second) {
     second->setEnabled(first->isChecked());

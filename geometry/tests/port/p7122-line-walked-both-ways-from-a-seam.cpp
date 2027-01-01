@@ -30,12 +30,18 @@
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <Geom_BSplineSurface.hxx>
+#include <IntTools_Curve.hxx>
+#include <IntTools_FaceFace.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_Array2.hxx>
 #include <Precision.hxx>
 #include <ShapeFix_ShapeTolerance.hxx>
 #include <TopLoc_Location.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
+#include <gp_Ax1.hxx>
+#include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
@@ -51,6 +57,9 @@ constexpr double kHalf   = 5.0;   // mm, half its length along x
 constexpr double kPast   = 2.0 * kPi * 1.0e-6; // rad, how far the surface goes past the full turn
 constexpr int    kArcs   = 4;     // round the tube
 constexpr int    kPoints = 36;    // looked at on the circle's upper half
+constexpr int    kPairs  = 76;    // of neighbours round a ring
+constexpr double kRing   = 119.3663; // mm, its radius
+constexpr double kStep   = 2.0 * kPi / kPairs;
 
 // The tube's side as one face, its middle line an arc in the plane y = 0 with
 // its apex at the origin: u round the tube from its top, v along it.
@@ -164,6 +173,49 @@ void test_line_is_walked_both_ways_from_a_seam() {
   }
 }
 
+// Where a tube starts and ends, its surface covers itself by twice kPast. A
+// line that comes to the end of one tube within that strip of the other has
+// two solutions there, a full turn apart in one parameter and the same point
+// in space. The walk took the far one: a line of some 0.00001 mm whose curve on
+// the surface runs once round the tube, and a tolerance of 1.4e41 mm by it. In
+// a union it took another line's vertices, and that line was lost.
+void test_no_line_goes_round_the_tube_in_one_step() {
+  int lines = 0;
+  for (const double noise : {1.0e-11, 0.0}) {
+    const TopoDS_Shape first = side(noise);
+    if (first.IsNull()) {
+      continue;
+    }
+    const gp_Ax1 axis(gp_Pnt(0.0, 0.0, -kRing), gp_Dir(0.0, 1.0, 0.0));
+    for (int i = 0; i < kPairs; ++i) {
+      const double angle = i * kStep;
+      gp_Trsf      move_one, move_two;
+      move_one.SetRotation(axis, angle);
+      move_two.SetRotation(axis, angle + kStep);
+      const TopoDS_Face one = TopoDS::Face(first.Moved(TopLoc_Location(move_one)));
+      const TopoDS_Face two = TopoDS::Face(first.Moved(TopLoc_Location(move_two)));
+      for (const bool reversed : {false, true}) {
+        IntTools_FaceFace crossing;
+        crossing.SetParameters(true, true, true, 1.0e-7);
+        crossing.Perform(reversed ? two : one, reversed ? one : two);
+        CHECK(crossing.IsDone());
+        for (int k = 1; crossing.IsDone() && k <= crossing.Lines().Length(); ++k) {
+          const double tolerance = crossing.Lines()(k).Tolerance();
+          if (tolerance > 1.0e-3) {
+            std::printf("seam off by %.0e, copies %d and %d%s: line %d of %d has a tolerance of %.3g mm\n", noise, i,
+                        i + 1, reversed ? ", reversed" : "", k, crossing.Lines().Length(), tolerance);
+          }
+          CHECK(tolerance <= 1.0e-3);
+          ++lines;
+        }
+      }
+    }
+  }
+  std::printf("%d lines looked at\n", lines);
+  CHECK(lines > 0);
+}
+
 } // namespace
 
 MITCAD_PORT_TEST("7122", test_line_is_walked_both_ways_from_a_seam);
+MITCAD_PORT_TEST("7122", test_no_line_goes_round_the_tube_in_one_step);

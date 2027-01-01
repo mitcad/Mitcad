@@ -42,9 +42,10 @@ const WORDS: [(&str, &str, &str); 13] = [
     ("plywood", "plywood_birch", "Plywood - birch"),
 ];
 
-/// The spindle speed of tool 1's row for the word at `index`.
+/// The spindle speed of tool 1's row for the word at `index`: under what the
+/// calculator gives for each, so that the row holds it (mitcad#8008).
 fn row_rpm(index: usize) -> f64 {
-    3000.0 + 100.0 * index as f64
+    1500.0 + 100.0 * index as f64
 }
 
 fn mock() -> MockKernel {
@@ -110,7 +111,7 @@ fn part() -> (Document<MockKernel>, String) {
 }
 
 /// The part with Setup 1 and three Facings: with the rows' tool, the same
-/// with typed speeds, and with the tool without rows.
+/// with all its values typed, and with the tool without rows.
 fn machined() -> (Document<MockKernel>, String) {
     let (mut doc, body) = part();
     command(
@@ -120,7 +121,8 @@ fn machined() -> (Document<MockKernel>, String) {
             {"cmd": "cam_operation_add", "setup": 1, "operation": {
                 "name": "Rows", "kind": {"type": "facing"}, "tool": 1, "depths": {"bottom": -1}}},
             {"cmd": "cam_operation_add", "setup": 1, "operation": {
-                "name": "Typed", "kind": {"type": "facing"}, "tool": 1, "depths": {"bottom": -1},
+                "name": "Typed", "kind": {"type": "facing"}, "tool": 1,
+                "depths": {"bottom": -1, "step_down": 2},
                 "cutting": {"spindle_rpm": 6000, "feed": 650, "plunge_feed": 100}}},
             {"cmd": "cam_operation_add", "setup": 1, "operation": {
                 "name": "Plain", "kind": {"type": "facing"}, "tool": 2, "depths": {"bottom": -1}}},
@@ -287,7 +289,7 @@ fn from_body_follows_an_expression() {
     );
     assert_eq!(from(&doc).0, "Copper");
     assert_eq!(rpm(&doc, 0)["value"], json!(row_rpm(7)));
-    assert_eq!(states(&doc), ["out_of_date", "up_to_date", "up_to_date"]);
+    assert_eq!(states(&doc), ["out_of_date", "up_to_date", "out_of_date"]);
 }
 
 #[test]
@@ -433,8 +435,8 @@ fn a_deleted_material_leaves_the_setup_and_the_tools() {
     );
     give(&mut doc, &body, "brass");
     pick(&mut doc, json!({"material": "shop_alloy"}));
-    put_row(&mut doc, "shop_alloy", 7000.0);
-    assert_eq!(rpm(&doc, 0)["value"], json!(7000.0));
+    put_row(&mut doc, "shop_alloy", 6000.0);
+    assert_eq!(rpm(&doc, 0)["value"], json!(6000.0));
     command(
         &mut doc,
         json!({"cmd": "delete_material", "id": "shop_alloy"}),
@@ -443,7 +445,7 @@ fn a_deleted_material_leaves_the_setup_and_the_tools() {
     assert_eq!(design_rows(&doc), Value::Null);
     command(&mut doc, json!({"cmd": "undo"}));
     assert_eq!(now(&doc)["name"], json!("Shop Alloy"));
-    assert_eq!(rpm(&doc, 0)["value"], json!(7000.0));
+    assert_eq!(rpm(&doc, 0)["value"], json!(6000.0));
 }
 
 #[test]
@@ -584,7 +586,7 @@ fn a_material_without_a_group_or_with_its_own_numbers() {
     assert!(plain.get("own_numbers").is_none(), "{plain}");
 
     // With a number of its own that row was worked out for other numbers:
-    // the tool's own speeds, until it has a row for this material.
+    // the calculator's speed for the number, 100 m/min at 10 mm.
     command(
         &mut doc,
         json!({"cmd": "edit_material", "id": "shop_alloy",
@@ -592,9 +594,10 @@ fn a_material_without_a_group_or_with_its_own_numbers() {
     );
     assert_eq!(now(&doc)["own_numbers"], json!(true));
     let speed = rpm(&doc, 0);
-    assert_eq!(speed["value"], json!(5000.0));
-    assert_eq!(speed["missing_material"], json!("shop_alloy"));
-    // The calculator takes the number: 100 m/min at 10 mm.
+    assert_eq!(speed["value"], json!(3180.0));
+    assert_eq!(speed["source"], json!("calculator"));
+    assert_eq!(speed["material"], json!("shop_alloy"));
+    // So does the calculator for a row.
     let tool = mill()["tools"]["tools"][0].clone();
     let row = query(
         &doc,
@@ -674,8 +677,8 @@ fn another_material_on_the_body_puts_only_its_speeds_out_of_date() {
     generate(&mut doc);
     let without = program(&doc);
     give(&mut doc, &body, "aluminum");
-    // Typed speeds and a tool without rows are what they were.
-    assert_eq!(states(&doc), ["out_of_date", "up_to_date", "up_to_date"]);
+    // Typed values are what they were.
+    assert_eq!(states(&doc), ["out_of_date", "up_to_date", "out_of_date"]);
     generate(&mut doc);
     let aluminum = program(&doc);
     assert_ne!(aluminum, without);
@@ -692,11 +695,11 @@ fn another_material_on_the_body_puts_only_its_speeds_out_of_date() {
     );
     assert_eq!(states(&doc), ["up_to_date"; 3]);
     assert_eq!(program(&doc), aluminum);
-    // Titanium has no row in the tool: its plain speeds, as at first.
+    // Titanium has no row in either tool: worked out for it.
     give(&mut doc, &body, "titanium");
-    assert_eq!(states(&doc), ["out_of_date", "up_to_date", "up_to_date"]);
+    assert_eq!(states(&doc), ["out_of_date", "up_to_date", "out_of_date"]);
     generate(&mut doc);
-    assert_eq!(program(&doc), without);
+    assert!(runs_at(&program(&doc), 1270.0), "{}", program(&doc));
     // An undo brings the toolpaths of before back.
     command(&mut doc, json!({"cmd": "undo"})); // the Generate
     command(&mut doc, json!({"cmd": "undo"})); // titanium
@@ -886,7 +889,7 @@ fn a_design_of_before_without_a_stock_material_has_none() {
     assert_eq!(rpm(&doc, 0)["value"], json!(5000.0));
     // Until another is chosen.
     pick(&mut doc, json!({"from": "body"}));
-    assert_eq!(states(&doc), ["out_of_date", "up_to_date", "up_to_date"]);
+    assert_eq!(states(&doc), ["out_of_date", "up_to_date", "out_of_date"]);
 }
 
 #[test]

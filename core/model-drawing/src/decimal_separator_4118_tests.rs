@@ -33,6 +33,7 @@ fn countersunk() -> HoleInput {
         },
         thread: None,
         thread_depth: None,
+        size_words: None,
     }
 }
 

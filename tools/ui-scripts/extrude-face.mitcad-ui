@@ -75,16 +75,20 @@ focus-main
 key F6
 wait-idle
 
-# Nothing selected: the unused square is the profile. A click on the cube's
-# side is not taken beside it, and the status bar says what to click instead
-# (mitcad#868); no error in the panel.
+# Nothing selected: the unused square is the profile. With a distance typed
+# (without one the face is where the extrusion ends, mitcad#8068), a click on
+# the cube's side is not taken beside it, and the status bar says what to
+# click instead (mitcad#868); no error in the panel.
 mark
 key e
 wait-log '^Extrude Profiles: 1 profile'
-wait-log '^Pick refused face F2[.]b0/F2:side[(]c2[[]c1,c3[]][)] at '
+wait-log '^Pick face F2[.]b0/F2:side[(]c2[[]c1,c3[]][)] at '
+wait-idle
+type-in '^Panel Extrude input distance at ' '3'
+wait-log '^Preview Extrude: ok' 30
 wait-idle
 mark
-click-logged '^Pick refused face F2[.]b0/F2:side[(]c2[[]c1,c3[]][)] at '
+click-logged '^Pick face F2[.]b0/F2:side[(]c2[[]c1,c3[]][)] at '
 wait-log '^Extrude Profiles: face F2:side[(]c2[[]c1,c3[]][)] of F2[.]b0 not taken: Profiles holds sketch profiles'
 expect-no-log 'Panel Extrude error'
 expect-no-log 'Extrude Profiles: 2 '

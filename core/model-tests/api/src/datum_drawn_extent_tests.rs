@@ -266,6 +266,182 @@ fn a_display_size_overrides_the_fitted_extent_and_null_brings_it_back() {
     over_the_top_face(&drawn(&doc, "F3"), 25.0);
 }
 
+/// A corner's drag (mitcad#8084, GitHub mitcad/Mitcad#2126): width and
+/// height apart, the middle moved with them, one step.
+#[test]
+fn a_plane_resized_to_a_rectangle_is_drawn_as_that_rectangle_and_no_square() {
+    let mut doc = design();
+    let depth = doc.undo_depth();
+    command(
+        &mut doc,
+        json!({"cmd": "set_datum_display_size", "uid": "F5", "size": [220, 30], "offset": [60, -35]}),
+    );
+    assert_eq!(doc.undo_depth(), depth + 1);
+    assert_eq!(doc.undo_label(), Some("Resize Plane3"));
+    let sized = drawn(&doc, "F5");
+    assert_eq!(sized["source"], "display_size", "{sized}");
+    assert_eq!(sized["size"], json!([220.0, 30.0]), "{sized}");
+    near(&sized["rect"]["width"], 220.0);
+    near(&sized["rect"]["height"], 30.0);
+    near_point(&sized["rect"]["center"], [60.0, -35.0, 30.0]);
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(drawn(&doc, "F5")["source"], "default");
+    near_point(&drawn(&doc, "F5")["rect"]["center"], [0.0, 0.0, 30.0]);
+    command(&mut doc, json!({"cmd": "redo"}));
+    assert_eq!(drawn(&doc, "F5"), sized);
+
+    // The file keeps both sides; one number in it is the square it was.
+    let mut file: Value = serde_json::from_str(&doc.to_json()).unwrap();
+    assert_eq!(file["features"][4]["display_size"], json!([220.0, 30.0]));
+    let mut loaded = Document::from_json(&file.to_string(), MockKernel::default()).unwrap();
+    loaded.recompute();
+    assert_eq!(drawn(&loaded, "F5"), sized);
+    file["features"][4]["display_size"] = json!(40);
+    file["features"][4]
+        .as_object_mut()
+        .unwrap()
+        .remove("display_offset");
+    let mut loaded = Document::from_json(&file.to_string(), MockKernel::default()).unwrap();
+    loaded.recompute();
+    let square = drawn(&loaded, "F5");
+    assert_eq!(square["size"], json!(40.0), "{square}");
+    near(&square["rect"]["width"], 40.0);
+    near(&square["rect"]["height"], 40.0);
+    near_point(&square["rect"]["center"], [0.0, 0.0, 30.0]);
+
+    // An axis keeps one length and its place.
+    for refused in [
+        json!({"cmd": "set_datum_display_size", "uid": "F6", "size": [50, 20]}),
+        json!({"cmd": "set_datum_display_offset", "uid": "F6", "offset": [5, 0]}),
+        json!({"cmd": "set_datum_display_size", "uid": "F5", "size": [50, 0]}),
+    ] {
+        assert!(doc.command(&refused.to_string()).is_err(), "{refused}");
+    }
+
+    // An exported script draws a plane so again.
+    let mut plain = Document::new(MockKernel::default());
+    add(
+        &mut plain,
+        json!({"type": "construction_plane", "definition": {"type": "offset",
+               "plane": "xy", "distance": 30}}),
+    );
+    command(
+        &mut plain,
+        json!({"cmd": "set_datum_display_size", "uid": "F1", "size": [220, 30], "offset": [60, -35]}),
+    );
+    let exported = mitcad_model_api::script_export::export_script(&plain, None).unwrap();
+    let mut again = Document::new(MockKernel::default());
+    for step in exported
+        .script
+        .iter()
+        .filter(|step| step.get("cmd").is_some())
+    {
+        command(&mut again, step.clone());
+    }
+    assert_eq!(drawn(&again, "F1"), drawn(&plain, "F1"));
+}
+
+/// The move handle (mitcad#8084): the drawing keeps its shift from the
+/// fitted middle wherever that goes, and one reset puts it back.
+#[test]
+fn a_moved_plane_keeps_its_shift_as_its_face_moves_until_it_is_reset() {
+    let mut doc = design();
+    let depth = doc.undo_depth();
+    command(
+        &mut doc,
+        json!({"cmd": "set_datum_display_offset", "uid": "F3", "offset": [40, -10]}),
+    );
+    assert_eq!(doc.undo_depth(), depth + 1);
+    assert_eq!(doc.undo_label(), Some("Move Plane1"));
+    // Along the plane's own axes, though the rectangle runs along Y.
+    let datum = query(&doc, json!({"query": "datum", "uid": "F3"}));
+    near_point(&datum["x_axis"], [1.0, 0.0, 0.0]);
+    near_point(&datum["y_axis"], [0.0, 1.0, 0.0]);
+    let moved = drawn(&doc, "F3");
+    assert_eq!(moved["source"], "fitted", "{moved}");
+    near(&moved["rect"]["width"], 110.0);
+    near(&moved["rect"]["height"], 20.0);
+    near_point(&moved["rect"]["center"], [45.0, 40.0, 25.0]);
+    // Display only: Plane2, made from Plane1, is drawn as before.
+    over_the_top_face(&drawn(&doc, "F4"), 35.0);
+
+    // Reverse Normal turns the y axis round: the drawing stays.
+    let plane = query(&doc, json!({"query": "feature", "uid": "F3"}));
+    let mut def = plane["def"].clone();
+    def["flip"] = json!(true);
+    command(
+        &mut doc,
+        json!({"cmd": "edit_feature", "uid": "F3", "def": def}),
+    );
+    near_point(&drawn(&doc, "F3")["rect"]["center"], [45.0, 40.0, 25.0]);
+    command(&mut doc, json!({"cmd": "undo"}));
+
+    // The face 30 mm further along X: so is the drawing.
+    let kernel = doc.kernel();
+    for boundary in kernel.face_boundaries.borrow_mut().values_mut() {
+        for (_, curve) in boundary.iter_mut() {
+            if let Curve3::Line { start, end } = curve {
+                start[0] += 30.0;
+                end[0] += 30.0;
+            }
+        }
+    }
+    let plate = query(&doc, json!({"query": "feature", "uid": "F2"}));
+    let mut def = plate["def"].clone();
+    def["extent"]["distance"] = json!(21);
+    command(
+        &mut doc,
+        json!({"cmd": "edit_feature", "uid": "F2", "def": def}),
+    );
+    near_point(&drawn(&doc, "F3")["rect"]["center"], [75.0, 40.0, 25.0]);
+
+    // Resized too, then both reset in one step.
+    command(
+        &mut doc,
+        json!({"cmd": "set_datum_display_size", "uid": "F3", "size": [50, 30]}),
+    );
+    near_point(&drawn(&doc, "F3")["rect"]["center"], [75.0, 40.0, 25.0]);
+    let depth = doc.undo_depth();
+    command(
+        &mut doc,
+        json!({"cmd": "set_datum_display_size", "uid": "F3", "size": null, "offset": null}),
+    );
+    assert_eq!(doc.undo_depth(), depth + 1);
+    assert_eq!(doc.undo_label(), Some("Reset Size and Position Plane1"));
+    let fitted = drawn(&doc, "F3");
+    assert_eq!(fitted["source"], "fitted", "{fitted}");
+    near(&fitted["rect"]["width"], 110.0);
+    near_point(&fitted["rect"]["center"], [35.0, 50.0, 25.0]);
+}
+
+/// A plane through points (mitcad#8084): about the first one, as large as
+/// it is fitted; so with nothing to measure too.
+#[test]
+fn a_plane_through_points_is_drawn_centred_on_the_first_one() {
+    let mut doc = Document::new(MockKernel::default());
+    add(
+        &mut doc,
+        json!({"type": "construction_plane", "definition": {"type": "three_points",
+               "point1": {"point": [10, 0, 0]}, "point2": {"point": [110, 0, 0]},
+               "point3": {"point": [10, 60, 0]}}}),
+    );
+    let plane = drawn(&doc, "F1");
+    assert_eq!(plane["source"], "fitted", "{plane}");
+    // 100 mm across with 5 mm all round.
+    near(&plane["rect"]["width"], 110.0);
+    near(&plane["rect"]["height"], 110.0);
+    near_point(&plane["rect"]["center"], [10.0, 0.0, 0.0]);
+    add(
+        &mut doc,
+        json!({"type": "construction_plane", "definition": {"type": "offset_through_point",
+               "plane": "xy", "point": {"point": [40, 20, 15]}}}),
+    );
+    let plane = drawn(&doc, "F2");
+    assert_eq!(plane["source"], "default", "{plane}");
+    near(&plane["size"], 100.0);
+    near_point(&plane["rect"]["center"], [40.0, 20.0, 15.0]);
+}
+
 #[test]
 fn the_drawn_extent_follows_the_model() {
     let mut doc = design();

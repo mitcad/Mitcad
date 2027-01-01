@@ -1,0 +1,178 @@
+# SPDX-License-Identifier: MIT
+# The 3D view's frame rate line (mitcad#7962), in the layout the runner chose,
+# on turntable-playback.json: Base:1 (grounded), Arm:1 turning on it by the
+# revolute Joint1. Its log line is "View frame rate line: <text> at x,y wxh"
+# (app/command-notes/frame-rate-line.md).
+#   1. Off by default: nothing of it is drawn, and the check box is off.
+#   2. On: "– fps" in the free area's upper left corner.
+#   3. An orbit gives it the numbers of the log's "View navigation timing:"
+#      line, and no widget over the view is painted more often for it. The
+#      orientation cube moved to its corner pushes it aside, and it comes back.
+#   4. At rest the view draws no frame.
+#   5. Animate Joint in a still view gives it numbers too.
+#   6. Another design's view has its own.
+#   7. A snapshot and the picture an assistant gets are the same with it as
+#      without it, and taking them leaves it in the view.
+#   8. Off again it is gone; on again for the next start
+#      (frame-rate-restart.mitcad-ui).
+# Run by tools/ui-frame-rate-test.sh (Linux).
+expect-ever 'View area' 30
+wait-idle
+window-resize 1280 800
+command view.fit
+wait-idle
+
+# 1. Off. The same orbit as in 3, for its repaints.
+mark
+view-pointer press 58 60 middle shift
+view-pointer move 57 60 middle shift
+view-pointer move 56 59 middle shift
+view-pointer move 55 59 middle shift
+view-pointer move 54 58 middle shift
+view-pointer move 53 58 middle shift
+view-pointer move 52 57 middle shift
+view-pointer release 52 57 middle shift
+wait-log '^View navigation: [0-9]+ frame' 30
+capture repaintsOff '^View navigation: [0-9]+ frame[(]s[)], ([0-9]+) repaint'
+wait-idle
+expect-never '^View frame rate line'
+capture-view-image '${MITCAD_TEST_WORK}/off.png'
+
+# 2. On.
+mark
+command tools.preferences.diagnostics
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property showFrameRate checked false
+invoke-widget showFrameRate click
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: show frame rate on$'
+wait-log '^View frame rate line: – fps at [0-9]+,[0-9]+ [0-9]+x[0-9]+$'
+capture left '^View frame rate line: – fps at ([0-9]+),'
+expect-setting diagnostics/showFrameRate true
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/off.png' changed
+
+# 3. An orbit.
+mark
+view-pointer press 52 57 middle shift
+view-pointer move 53 58 middle shift
+view-pointer move 54 58 middle shift
+view-pointer move 55 59 middle shift
+view-pointer move 56 59 middle shift
+view-pointer move 57 60 middle shift
+view-pointer move 58 60 middle shift
+view-pointer release 58 60 middle shift
+wait-log '^View navigation timing: orbit, ' 30
+wait-log '^View frame rate line: [0-9.]+ fps · [0-9.]+ ms · MitCad [0-9.]+ ms at ' 30
+capture logged '^View navigation timing: orbit, .* s, ([0-9.]+) fps, '
+capture shown '^View frame rate line: ([0-9.]+) fps '
+capture frame '^View frame rate line: .* fps · ([0-9.]+) ms '
+capture own '^View frame rate line: .* MitCad ([0-9.]+) ms at '
+expect-near ${shown} ${logged} 0 0.51
+expect-less 0 ${frame}
+expect-less 0 ${own}
+capture repaintsOn '^View navigation: [0-9]+ frame[(]s[)], ([0-9]+) repaint'
+expect-near ${repaintsOn} ${repaintsOff} 0 0
+expect-log '^Timing frame: '
+
+# A click moves nothing: the orbit's numbers stay.
+wait-idle
+mark
+click-view-point 110,5,10
+wait-log '^Selected: 1 ' 30
+wait-idle
+expect-no-log '^View frame rate line: '
+key Escape
+wait-idle
+
+# The orientation cube at the upper left. A wide Browser column can keep it so
+# far right that the short "– fps" fits beside it, the numbers do not.
+mark
+drag-cube top-left 0 0 handle
+wait-log '^Orientation cube moved to top-left '
+wait-log '^View frame rate line: [0-9.]+ fps · '
+wait-idle
+capture aside '^View frame rate line: [0-9.]+ fps .* at ([0-9]+),'
+expect-less ${left} ${aside}
+mark
+pointer-logged move '^Orientation cube top at ' none
+dblclick-logged '^Orientation cube handle at '
+wait-log '^Orientation cube place reset$'
+wait-log '^View frame rate line: [0-9.]+ fps · '
+wait-idle
+capture back '^View frame rate line: [0-9.]+ fps .* at ([0-9]+),'
+expect-near ${back} ${left} 0 0
+
+# 4. At rest: a second in which no frame may come.
+wait-idle
+view-pointer move 40 78 none
+wait-idle
+mark
+sleep 1000
+expect-no-log '^Timing frame: '
+
+# 5. A joint's motion, with the camera still.
+mark
+command assemble.animate_joint
+wait-log '^Animation of Joint1: pass ' 30
+command assemble.animate_joint
+wait-log '^Animation of Joint1 stopped: Animate Joint again' 30
+wait-log '^View frame rate line: [0-9.]+ fps · ' 30
+expect-no-log '^View navigation timing: '
+wait-idle
+
+# 6. A second design: its view has had no motion.
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-log '^View frame rate line: – fps at ' 30
+wait-idle
+mark
+document-tab-click 0
+focus-main
+wait-idle
+expect-no-log '^View frame rate line: –'
+
+# 7. Pictures that go elsewhere.
+view-pointer move 40 78 none
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/on.png'
+mark
+key ctrl+alt+e
+wait-log '^Quick snapshot saved .*_001[.]png: ' 60
+save-view-picture '${MITCAD_TEST_WORK}/agent-on.png'
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/on.png' same
+
+# 8. Off.
+mark
+command tools.preferences.diagnostics
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property showFrameRate checked true
+invoke-widget showFrameRate click
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^View frame rate line: off$'
+view-pointer move 40 78 none
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/on.png' changed
+mark
+key ctrl+alt+e
+wait-log '^Quick snapshot saved .*_002[.]png: ' 60
+save-view-picture '${MITCAD_TEST_WORK}/agent-off.png'
+expect-same-bytes '${MITCAD_TEST_WORK}/agent-on.png' '${MITCAD_TEST_WORK}/agent-off.png' yes
+expect-same-bytes '${MITCAD_TEST_WORK}/frame-rate_001.png' '${MITCAD_TEST_WORK}/frame-rate_002.png' yes
+expect-view-image '${MITCAD_TEST_WORK}/agent-off.png' same
+mark
+command tools.preferences.diagnostics
+focus-dialog '^(Preferences|Settings)$'
+invoke-widget showFrameRate click
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: show frame rate on$'
+wait-idle
+expect-never 'OCCT view event failed|TestDriver: FAIL'

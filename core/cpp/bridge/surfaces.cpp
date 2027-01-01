@@ -119,4 +119,13 @@ std::shared_ptr<geometry::Shape> thicken(rust::Str feature, const geometry::Shap
   return geometry::thicken(std::string(feature), sheet, thickness, symmetric);
 }
 
+std::shared_ptr<geometry::Shape> faces_sheet(const geometry::Shape& body,
+                                             rust::Slice<const rust::String> faces) {
+  std::vector<std::string> names;
+  for (const rust::String& face : faces) {
+    names.emplace_back(face);
+  }
+  return geometry::faces_sheet(body, names);
+}
+
 } // namespace mitcad::bridge

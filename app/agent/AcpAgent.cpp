@@ -245,7 +245,7 @@ void AcpAgent::finishProbe(QProcess* process, const QString& key, const QString&
 
 QString AcpAgent::privacyNotice() const {
   const QString given = customAgentCommand();
-  return tr("What you write here, the selection, the open comments, pictures of the view and the pictures you attach go "
+  return tr("What you write here, the selection, the open to-dos, pictures of the view and the pictures you attach go "
             "to the custom command %1, and to wherever it sends them. The agent changes this design through MitCad's "
             "tools.")
       .arg(given.isEmpty() ? name() : given);

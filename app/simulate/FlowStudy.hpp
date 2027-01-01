@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The flow studies' shared logic (mitcad#6074, mitcad#6075, mitcad#6076,
 // mitcad#6077, mitcad#6123; app/COMMANDS.md "The Simulate workspace: flow
-// studies"): the four kinds (aerodynamics, propeller, pump, airflow), the
+// studies"): the six kinds (aerodynamics, propeller, wind_turbine, fan, pump, airflow), the
 // names and the shown units of their numbers and curves, and the answers of
 // `simulation_comparison` and `simulation_range` as one table and one
 // chart. Plain Qt Core, read by the unit test flow_study.
@@ -32,7 +32,7 @@
 
 namespace mitcad::simulate {
 
-// Whether a study's `kind` is one of the four flow studies: they have no
+// Whether a study's `kind` is one of the six flow studies: they have no
 // finite element mesh, materials' stresses, supports or loads, list the
 // design's parameters and keep results.
 bool isFlowKind(const QString& kind);
@@ -41,11 +41,12 @@ bool isFlowKind(const QString& kind);
 // its structure's `reference`, as the air flows round it. In any other study
 // the structure stands in that wing's place (mitcad#7196).
 bool takesUnpicked(const QString& kind, bool mesh, bool reference);
-// The kinds in their tabs' order: aerodynamics, propeller, pump, airflow.
+// The kinds in their tabs' order: aerodynamics, propeller, wind_turbine, fan, pump,
+// airflow.
 const QStringList& flowKinds();
 // Whether a study lists the design's parameters, runs a range of them and
-// keeps results: a flow study, and a loudspeaker study (mitcad#7998), which
-// has walls of a material and is no flow study otherwise.
+// keeps results: a flow study, and a loudspeaker study (mitcad#7998) and a
+// static study (mitcad#8144), which are no flow studies otherwise.
 bool listsParameters(const QString& kind);
 // Whether a design parameter's change solves the study again at once: all
 // but the airflow, whose solve takes minutes (Solve starts it).
@@ -57,9 +58,9 @@ bool solvesAtOnce(const QString& kind);
 enum class ParameterKind { Length, Angle, Number, None };
 ParameterKind parameterKind(const QString& unit);
 
-// The unit a value of the model's unit is shown in: N, N·m, W, m/s, mm,
+// The unit a value of the model's unit is shown in: N, N·m, W, W/m, m/s, mm,
 // mm², m³/h, m (a head), bar, kg, Pa and °C as they are in a metric design;
-// lbf, lbf·ft, hp, ft/s, in, in², gpm, ft, psi, lb, psi and °F in an inch
+// lbf, lbf·ft, hp, hp/ft, ft/s, in, in², gpm, ft, psi, lb, psi and °F in an inch
 // one. A unit without a counterpart (°, Hz, %, none) stays. A pump's power
 // is in kW in a metric design: `kind` decides it.
 QuantityUnit flowUnit(const QString& unit, const Units& units, const QString& kind = QString());
@@ -124,15 +125,23 @@ public:
   // The rows' warnings, each once, in the model's words.
   QStringList warnings() const;
 
-  // The curves the rows have, one chart each.
+  // The curves the rows have, one chart each. A range whose results have none
+  // (a static study's, mitcad#8144) has a chart of each number over its first
+  // parameter, a line for each value of the second.
   std::vector<FlowCurveChoice> curves() const;
   // The curve `key` of the rows (`only`: that row alone; -1: every row that
   // has it, at most chartRows() of them, the present one always): a series
   // for each, named by its row. An unknown key gives the first curve.
   NoteChart chart(const QString& key, const Units& units, int only = -1) const;
   static int chartRows() { return 6; }
+  // How many lines all the rows would give a chart, and the second parameter
+  // each is a value of; empty where a line is a row.
+  int chartLines() const;
+  QString overSecond() const;
 
 private:
+  NoteChart rangeChart(const QString& key, const Units& units) const;
+
   QString m_kind;
   QString m_present;
   QJsonArray m_rows;
@@ -140,6 +149,7 @@ private:
   QJsonArray m_settings;
   QJsonArray m_numbers;
   QJsonArray m_curves;
+  QJsonArray m_range; // what a range varies, in the order asked for
 };
 
 // The texts of a range (app/command-notes/simulate-range-and-estimate-texts.md):

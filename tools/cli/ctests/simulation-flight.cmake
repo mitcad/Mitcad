@@ -5,3 +5,8 @@
 # motions and flight settings in words (tests/simulation_flight.json).
 add_test(NAME cli.simulation_flight
   COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/simulation_flight.json")
+# Without a start speed (mitcad#8089): a glider whose fin stands on the
+# tailplane balances hands off as with the fin a little higher
+# (tests/simulation_flight_hands_off.json).
+add_test(NAME cli.simulation_flight_hands_off
+  COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/simulation_flight_hands_off.json")

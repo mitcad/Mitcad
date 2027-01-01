@@ -81,8 +81,8 @@ never takes a palette color of its own. A color chosen in a component's
 with the component (its family's first component for a variant) and comes
 before the automatic one in every one of those places.
 
-**Browser row spacing** (mitcad#2513, Preferences › Display, beside
-Timeline) sets the rows' height in both layouts, every row the same:
+**Browser row spacing** (mitcad#2513, Preferences › Browser and Timeline)
+sets the rows' height in both layouts, every row the same:
 **Standard**, the default, the layout's own height (Floating at least
 26 px, Docked at least the panels' row height, `panel::kRowHeight`, or the
 style's height when a larger text or icon size needs more); **Compact** a
@@ -140,8 +140,8 @@ lists that borrow the Browser's row painting (the drawings panel) keep
 `TextHidden` and their icons whole.
 
 **The active component's highlight** (mitcad#2618, Preferences ›
-Display › **Highlight the active component in the Browser**, off by
-default). While it is on, the header row of the active component (the
+Browser and Timeline › **Highlight the active component in the Browser**,
+off by default). While it is on, the header row of the active component (the
 root's, or each occurrence of the active component: the rows whose
 **Activate** radio button is on) is tinted with its component's color,
 the color of its bar, at one intensity: the color at 25% over the row's

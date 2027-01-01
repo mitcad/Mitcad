@@ -139,10 +139,20 @@ std::vector<std::size_t> missing_inputs(const TopoDS_Shape& result, const std::v
 // piece of the rod, while the classifier put every point of the rod
 // inside.
 bool lies_inside(const Shape& shape, const Shape& other);
+// (W-599) Whether the boundary of `shape` runs through the inside of `other`: a
+// vertex of it, or a point along an edge or along five lines each way across a
+// face, lies inside a solid of `other`, deeper than 1e-6 mm and the tolerance of
+// that vertex, edge or face. Each line is asked in every part between two
+// crossings of `other`'s faces. Where lies_inside(other, shape), `shape` holds
+// all of `other` only if this is false: a bore, a pocket or a hollow of `shape`
+// may pass between the points of `other` that lies_inside asks. True also where
+// OCCT's classifier cannot tell.
+bool enters(const Shape& shape, const Shape& other);
 
 // The shapes (indices, in order) each of which lies wholly inside another
 // of them that is not itself left out (mitcad#2053): its box within the
-// other's (1e-3 mm around), and lies_inside. A union of the others is
+// other's (1e-3 mm around), lies_inside, and the other does not enter it
+// (enters, W-599). A union of the others is
 // the union of all. The reported
 // design's five rods lie each inside a body of the same rod with three
 // thin fins, two of which touch at their tips (an edge on four faces):
@@ -153,6 +163,11 @@ bool lies_inside(const Shape& shape, const Shape& other);
 // box: they are slow to make for shapes with B-spline faces, and none of a
 // ring's wrapped tiles comes near lying in another.
 std::vector<std::size_t> contained_inputs(const std::vector<const Shape*>& shapes);
+// (mitcad#8033) For each of the shapes the one it lies wholly inside, itself
+// where it lies in none: contained_inputs, telling also which shape holds each.
+// That one lies in none itself (of a shape in a shape in a third, both lie in
+// the third).
+std::vector<std::size_t> holders(const std::vector<const Shape*>& shapes);
 
 // (mitcad#4219) The words in a failed union's detail before the inputs it
 // lost, counted from 0 in the order the union was given them, separated by

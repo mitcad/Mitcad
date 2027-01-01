@@ -10,21 +10,27 @@
 
 use std::fmt::Write as _;
 
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiError;
-use super::simulation::CheckQuery;
+use super::simulation_fan as fan;
 use super::simulation_report::{Units, escape, number, table};
+use super::simulation_wind_turbine as wind_turbine;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::simulation::cache::ResultsFolder;
-use mitcad_model::simulation::propeller::{LIMITS, PropellerResults};
+use mitcad_model::simulation::fan::StudyFan;
+use mitcad_model::simulation::propeller::{LIMITS, PropellerResults, StudyPropeller};
+use mitcad_model::simulation::rotor_study::RotorStudy;
+use mitcad_model::simulation::wind_turbine::StudyWindTurbine;
 use mitcad_model::simulation::{SimulationStudy, StudyKind};
-use mitcad_model::{Document, PreparedPropeller, PropellerReport};
+use mitcad_model::{Document, PreparedRotor};
+use mitcad_vec3::Vec3;
 
 /// Millimeters in a meter.
-const MM: f64 = 1000.0;
+pub(super) const MM: f64 = 1000.0;
 
-fn rotation(clockwise: bool) -> &'static str {
+pub(super) fn rotation(clockwise: bool) -> &'static str {
     if clockwise {
         "clockwise"
     } else {
@@ -37,6 +43,16 @@ pub(super) fn is_propeller<K: Kernel>(doc: &Document<K>, name: &str) -> Result<b
     Ok(doc.simulation_study(name)?.kind == StudyKind::Propeller)
 }
 
+/// The `simulation_blade` query.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct BladeQuery {
+    study: String,
+    /// For a wind turbine study: read with these values in place of its own.
+    #[serde(default)]
+    wind_turbine: Option<StudyWindTurbine>,
+}
+
 /// The `simulation_blade` query: the blades found on a propeller study's
 /// bodies, before any solve: `blades` (their count), `diameter` and
 /// `blade_start` (mm), `rotation` (`clockwise` or `counterclockwise` seen
@@ -46,11 +62,21 @@ pub(super) fn is_propeller<K: Kernel>(doc: &Document<K>, name: &str) -> Result<b
 /// `camber` as shares of the chord, `zero_lift` degrees, `outline` as
 /// x, y pairs with the chord from 0 to 1, `section` as those points on the
 /// first blade, mm in the design's coordinates) and `notes`, what the user
-/// should check, in words.
+/// should check, in words. A wind turbine study's differs in what
+/// [`wind_turbine::blade_json`] says.
 pub(super) fn blade_json<K: Kernel>(
     doc: &Document<K>,
-    query: &CheckQuery,
+    query: &BladeQuery,
 ) -> Result<Value, ApiError> {
+    if wind_turbine::is_wind_turbine(doc, &query.study)? {
+        return wind_turbine::blade_json(doc, &query.study, query.wind_turbine.as_ref());
+    }
+    if query.wind_turbine.is_some() {
+        return Err(ApiError(format!(
+            "{}: only a wind turbine study takes a wind turbine's operating point",
+            query.study
+        )));
+    }
     let blades = doc.simulation_blade(&query.study)?;
     let stations: Vec<Value> = blades
         .stations
@@ -228,8 +254,9 @@ pub(super) fn field_json<K: Kernel>(
         return Ok(json!({"study": study, "solved": false}));
     };
     let current = results.key == doc.simulation_key(study)?;
-    let (places, triangles) = doc.propeller_view(study)?;
-    let values: Vec<f64> = places
+    let view = doc.propeller_view(study)?;
+    let values: Vec<f64> = view
+        .0
         .iter()
         .map(|&place| match (results.ring_at(place), shown) {
             (Some(ring), AlongBlade::Thrust) => ring.axial,
@@ -237,12 +264,24 @@ pub(super) fn field_json<K: Kernel>(
             (None, _) => 0.0,
         })
         .collect();
-    let (min_at, max_at) = super::simulation::extremes(&places, &values);
+    Ok(colored(study, current, (name, unit), &view, values))
+}
+
+/// The answer of `simulation_field` for bodies' points and triangles with a
+/// value at each point: `(quantity, unit)`.
+pub(super) fn colored(
+    study: &str,
+    current: bool,
+    (name, unit): (&str, &str),
+    (places, triangles): &(Vec<Vec3>, Vec<[u32; 3]>),
+    values: Vec<f64>,
+) -> Value {
+    let (min_at, max_at) = super::simulation::extremes(places, &values);
     let points: Vec<f64> = places.iter().flatten().copied().collect();
     let flat: Vec<u32> = triangles.iter().flatten().copied().collect();
     let least = values.iter().copied().fold(f64::INFINITY, f64::min);
     let most = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    Ok(json!({
+    json!({
         "study": study,
         "solved": true,
         "current": current,
@@ -261,34 +300,107 @@ pub(super) fn field_json<K: Kernel>(
         "probes": [],
         "iso": [],
         "outline": [],
-    }))
+    })
 }
 
-/// A propeller study's solve prepared on the document's thread.
-pub(super) struct PropellerSolve(PreparedPropeller);
+/// The solve of a study of one kind, and what its results answer.
+pub(super) struct RotorSolve<S: RotorStudy> {
+    prepared: PreparedRotor<S>,
+    summary: fn(&S::Results) -> Value,
+}
+
+/// A propeller, a wind turbine or a fan study's solve prepared on the
+/// document's thread.
+pub(super) enum PropellerSolve {
+    Propeller(RotorSolve<StudyPropeller>),
+    WindTurbine(RotorSolve<StudyWindTurbine>),
+    Fan(RotorSolve<StudyFan>),
+}
 
 impl PropellerSolve {
+    /// Whether a study is solved here.
+    pub(super) fn solves<K: Kernel>(doc: &Document<K>, name: &str) -> Result<bool, ApiError> {
+        Ok(is_propeller(doc, name)?
+            || wind_turbine::is_wind_turbine(doc, name)?
+            || fan::is_fan(doc, name)?)
+    }
+
     pub(super) fn prepare<K: Kernel>(
         doc: &Document<K>,
         name: &str,
         folder: Option<&ResultsFolder>,
         vtk: bool,
     ) -> Result<Self, ApiError> {
+        if wind_turbine::is_wind_turbine(doc, name)? {
+            if vtk {
+                return Err(ApiError(format!(
+                    "{name} has no mesh to write to a VTK file: a wind turbine study is calculated without one"
+                )));
+            }
+            return Ok(Self::WindTurbine(RotorSolve {
+                prepared: doc.prepare_wind_turbine_solve(name, folder)?,
+                summary: wind_turbine::summary,
+            }));
+        }
+        if fan::is_fan(doc, name)? {
+            if vtk {
+                return Err(ApiError(format!(
+                    "{name} has no mesh to write to a VTK file: a fan study is calculated without one"
+                )));
+            }
+            return Ok(Self::Fan(RotorSolve {
+                prepared: doc.prepare_fan_solve(name, folder)?,
+                summary: fan::summary,
+            }));
+        }
         if vtk {
             return Err(ApiError(format!(
                 "{name} has no mesh to write to a VTK file: a propeller study is calculated without one"
             )));
         }
-        Ok(Self(doc.prepare_propeller_solve(name, folder)?))
+        Ok(Self::Propeller(RotorSolve {
+            prepared: doc.prepare_propeller_solve(name, folder)?,
+            summary,
+        }))
     }
 
     /// The answer of `solve_simulation_study` without the study's name.
     pub(super) fn run(&self) -> Result<Value, ApiError> {
-        let report: PropellerReport = match &self.0 {
-            PreparedPropeller::Current(report) => report.clone(),
-            PreparedPropeller::Job(job) => job.run().map_err(ApiError)?,
+        match self {
+            Self::Propeller(solve) => solve.run(),
+            Self::WindTurbine(solve) => solve.run(),
+            Self::Fan(solve) => solve.run(),
+        }
+    }
+
+    pub(super) fn cancel(&self) {
+        match self {
+            Self::Propeller(solve) => solve.cancel(),
+            Self::WindTurbine(solve) => solve.cancel(),
+            Self::Fan(solve) => solve.cancel(),
+        }
+    }
+
+    pub(super) fn progress(&self) -> Value {
+        match self {
+            Self::Propeller(solve) => solve.progress(),
+            Self::WindTurbine(solve) => solve.progress(),
+            Self::Fan(solve) => solve.progress(),
+        }
+    }
+}
+
+impl<S: RotorStudy> RotorSolve<S> {
+    fn run(&self) -> Result<Value, ApiError> {
+        let solved;
+        let report = match &self.prepared {
+            PreparedRotor::Current(report) => report,
+            PreparedRotor::Job(job) => {
+                solved = job.run().map_err(ApiError)?;
+                &solved
+            }
         };
-        let mut answer = summary(&report.results);
+        let mut answer = (self.summary)(&report.results);
         answer["from_cache"] = json!(report.from_cache);
         if let Some(file) = &report.file {
             answer["file"] = json!(file.to_string_lossy());
@@ -296,17 +408,17 @@ impl PropellerSolve {
         Ok(answer)
     }
 
-    pub(super) fn cancel(&self) {
-        if let PreparedPropeller::Job(job) = &self.0 {
+    fn cancel(&self) {
+        if let PreparedRotor::Job(job) = &self.prepared {
             job.cancel();
         }
     }
 
     /// The stage is `solve` from the start to the end.
-    pub(super) fn progress(&self) -> Value {
-        match &self.0 {
-            PreparedPropeller::Current(_) => json!({"stage": Value::Null, "fraction": 1.0}),
-            PreparedPropeller::Job(job) => {
+    fn progress(&self) -> Value {
+        match &self.prepared {
+            PreparedRotor::Current(_) => json!({"stage": Value::Null, "fraction": 1.0}),
+            PreparedRotor::Job(job) => {
                 let fraction = job.progress();
                 json!({"stage": fraction.map(|_| "solve"), "fraction": fraction.unwrap_or(0.0)})
             }

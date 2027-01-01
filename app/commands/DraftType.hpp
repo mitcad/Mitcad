@@ -10,11 +10,17 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 
 #include "../framework/Command.hpp"
 #include "../framework/Selection.hpp"
 
 namespace mitcad::cmd {
+
+// The two faces an edge's name "E{<a>|<b>}" gives, split at its '|' outside
+// brackets (a face's own name may hold edge names); none when the name does
+// not tell them (an imported draft's names, say). Linear Dimension's too.
+QStringList facesOfEdge(const QString& edge);
 
 // The Type input's id and its choices' ids.
 extern const QString kDraftType;

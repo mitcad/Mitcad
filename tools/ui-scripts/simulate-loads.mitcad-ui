@@ -167,6 +167,49 @@ mark
 hover-logged '^Panel Results line reactions[.]0 at '
 wait-log '^Panel Results note reactions hovered: 0 places, 1 items$'
 screenshot '${MITCAD_TEST_WORK}/simulate-loads-${MITCAD_TEST_LAYOUT}-reactions.png'
+# While a job has the model (mitcad#8087) only the line under the pointer at
+# its end is highlighted. Line 0 is the wall's, line 1 the sum's, which is
+# about nothing in the view.
+hover-logged '^Panel Results line reactions[.]1 at '
+mark
+hover-logged '^Panel Results line reactions[.]0 at '
+wait-log '^Panel Results note reactions hovered: 0 places, 1 items$' 10
+mark
+hold-model-job true
+wait-log '^Computing test hold started$' 10
+expect-model-busy true
+# The wall's highlight goes at once; the sum's line, then the wall's wait.
+hover-logged-now '^Panel Results line reactions[.]1 at '
+wait-log '^Panel Results note reactions left$' 10
+mark
+hover-logged-now '^Panel Results line reactions[.]0 at '
+wait-log '^Panel Results note reactions waits for the model$' 10
+expect-no-log-now '^Panel Results note reactions hovered: '
+expect-model-busy true
+hold-model-job false
+wait-log '^Panel Results note reactions hovered: 0 places, 1 items$' 30
+wait-idle
+# The other way round: the wall's line is not the latest any more.
+hover-logged '^Panel Results line reactions[.]1 at '
+mark
+hold-model-job true
+wait-log '^Computing test hold started$' 10
+hover-logged-now '^Panel Results line reactions[.]0 at '
+wait-log '^Panel Results note reactions waits for the model$' 10
+hover-logged-now '^Panel Results line reactions[.]1 at '
+hold-model-job false
+wait-log '^Computing test hold done in ' 30
+expect-no-log '^Panel Results note reactions hovered: '
+# And the pointer gone from the note before the job ends.
+mark
+hold-model-job true
+wait-log '^Computing test hold started$' 10
+hover-logged-now '^Panel Results line reactions[.]0 at '
+wait-log '^Panel Results note reactions waits for the model$' 10
+leave-widget-now input_reactions
+hold-model-job false
+wait-log '^Computing test hold done in ' 30
+expect-no-log '^Panel Results note reactions hovered: '
 mark
 qt-choice input_load_case 'Limit'
 wait-log '^Panel Results table reactions: Force X [(]N[)] [|] .*; Wall: 147[.,]7 [|] 0[.,]0 [|] 26[.,]0 [|] .*; Sum of the reactions: 147[.,]7 [|] 0[.,]0 [|] 26[.,]0 [|] .*; Sum of the loads: -147[.,]7 [|] 0[.,]0 [|] -26[.,]0 [|] '

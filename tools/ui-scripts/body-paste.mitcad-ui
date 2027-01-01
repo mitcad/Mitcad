@@ -16,6 +16,7 @@
 #   3. The library still has its two bodies and no undo step.
 #   4. Nut:1 alone copied: it pastes into the other window as its one body;
 #      Cancel in Move/Copy takes the paste back.
+#   5. Paste New of the same copy: a new component Nut in Holder.
 expect-ever 'View area'
 wait-idle
 capture-document-window library
@@ -108,6 +109,31 @@ expect-model-bodies 2 16086.4
 mark
 button '^Cancel$'
 wait-log '^Paste of 1 copied bodies cancelled$' 30
+wait-idle
+expect-model-bodies 1 16000
+expect-undo-depth ${plateStart} 0
+
+# 5. Paste New of Nut:1 (mitcad#8101): a new component with its feature in
+# Holder, 10 mm along X, one undo step.
+mark
+context-menu-logged '^Browser Root/Holder:1 at ' 'Paste New'
+wait-log '^Pasted new components Nut:1 from another design$' 30
+wait-log '^Command Move/Copy started'
+wait-log '^Panel Move/Copy input tx at '
+wait-idle 30
+expect-model-bodies 2 16086.4
+qt-type-now input_tx '10 mm'
+wait-log '^Move/Copy X Distance: 10 mm = ' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Placed Nut:1 at [(]10, 0, 20[)]$' 30
+wait-idle
+expect-model-bodies 2 16086.4
+expect-undo-depth ${plateStart} 1
+mark
+command edit.undo
+wait-log '^Undo: Paste New Nut:1$' 20
 wait-idle
 expect-model-bodies 1 16000
 expect-undo-depth ${plateStart} 0

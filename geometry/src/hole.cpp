@@ -129,7 +129,13 @@ double depth_through(const std::vector<ShapePtr>& bodies, const gp_Ax1& ray) {
   }
   double farthest = -std::numeric_limits<double>::infinity();
   for (const ShapePtr& body : bodies) {
-    const Bnd_Box box = detail::bounds_of(body->occt());
+    Bnd_Box box;
+    if (const auto kept = body->enclosing_bounds()) {
+      // (mitcad#8037) The same box, which the cut before this hole handed on.
+      box.Update((*kept)[0], (*kept)[1], (*kept)[2], (*kept)[3], (*kept)[4], (*kept)[5]);
+    } else {
+      box = detail::bounds_of(body->occt());
+    }
     if (box.IsVoid()) {
       continue;
     }

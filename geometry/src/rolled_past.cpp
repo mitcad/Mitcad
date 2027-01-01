@@ -746,6 +746,8 @@ ShapePtr rolled_past_tangent_faces(const std::string& feature, const Shape& inpu
     return nullptr;
   } catch (const Cancelled&) {
     throw;
+  } catch (const std::bad_alloc&) {
+    throw;
   } catch (...) {
     return nullptr;
   }

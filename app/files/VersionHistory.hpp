@@ -9,10 +9,12 @@
 #include <QDialog>
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 #include "VersionComparison.hpp"
 
+class QCheckBox;
 class QLabel;
 class QPlainTextEdit;
 class QPushButton;
@@ -73,6 +75,28 @@ struct VersionReleaseResult {
   QString message;
 };
 
+// A milestone of a design file (mitcad#8118): an entry of the version
+// history's `milestones` command, the version it marks by id and number.
+struct FileMilestone {
+  QString id; // persistent
+  QString name;
+  QString note; // may be empty or have several lines
+  QString version; // the version's id
+  int number = 0;
+  QString markedBy; // "Name <email>"
+  QDateTime marked; // local
+};
+
+// The milestones of a `milestones` answer, that of the oldest version first.
+std::vector<FileMilestone> fileMilestones(const QJsonObject& milestones);
+
+// What marking, renaming or removing a milestone did: `done`, with a status
+// for a person, or not, with why (empty when it was cancelled).
+struct VersionMilestoneResult {
+  bool done = false;
+  QString message;
+};
+
 // Where a version's preview is kept: a PNG named by the design file's blob
 // id (the same content, the same picture) in "thumbnails" of the user's
 // local application data (MITCAD_THUMBNAIL_DIR for tests), never in a
@@ -89,7 +113,8 @@ struct VersionComparisonAnswer {
 // What the window asks the main window to do (files/MainWindowVersions.cpp).
 struct VersionHistoryHost {
   // The comparison of a version with the open design, as text: nothing is
-  // computed.
+  // computed. Null: the design is not open, and versions are compared with
+  // the version before only (mitcad#8207).
   std::function<VersionComparisonAnswer(const FileVersion& version)> compareWithOpen;
   // The comparison with the bodies' volumes and areas: `version` and
   // `before` computed as a job, or `version` and the open design (`before`
@@ -98,7 +123,8 @@ struct VersionHistoryHost {
       compareGeometry;
   // The row of a comparison's setup, operation or toolpath pattern
   // (mitcad#7223: `{"cam_operation": 5}`) selected in the Browser of the
-  // open design; false when it is not in the design any more.
+  // open design; false when it is not in the design any more. Null: the
+  // design is not open, and the lines are no links.
   std::function<bool(const QJsonObject& target)> selectCam;
   // Save Copy As of a version: asks where (over `parent`), writes it there.
   std::function<void(QWidget* parent, const FileVersion& version)> saveCopy;
@@ -106,9 +132,15 @@ struct VersionHistoryHost {
   // `name` (the version's own release made current again when it has one)
   // and recorded.
   std::function<VersionReleaseResult(const FileVersion& version, const QString& name)> markRelease;
+  // Milestones (mitcad#8118), each change recorded.
+  std::function<VersionMilestoneResult(const FileVersion& version, const QString& name, const QString& note)>
+      markMilestone;
+  std::function<VersionMilestoneResult(const FileMilestone& milestone, const QString& name)> renameMilestone;
+  std::function<VersionMilestoneResult(const FileMilestone& milestone)> removeMilestone;
 };
 
-// File > Version History (P12e): the versions of the open design file,
+// File > Version History (P12e): the versions of a design file, the open
+// one or, from the Start page and the Projects panel, one that is not open,
 // newest first (when, by whom, the description, what changed against the
 // version before, the short id), with the selected version's details, its
 // preview, and its comparison with the version before or with the open
@@ -121,14 +153,18 @@ struct VersionHistoryHost {
 // marks the selected version (its name asked, R<n> offered) as the
 // design's current release, or makes the release it has current again,
 // and keeps the window open.
+// Milestones (mitcad#8118): each version's milestone in the column after,
+// its note in the details; Milestones only leaves the other rows out, and
+// what the buttons do stays as for any version. Mark as Milestone asks the
+// name and the note; a row's menu renames and removes its milestone.
 class VersionHistoryDialog : public QDialog {
   Q_OBJECT
 
 public:
   enum class Choice { None, Open, Restore };
 
-  // `file`: the open design file (absolute) in a project with history;
-  // `modified`: the open design has unsaved changes.
+  // `file`: the design file (absolute) in a project with history;
+  // `modified`: it is open and has unsaved changes.
   VersionHistoryDialog(QWidget* parent, const QString& file, bool modified, VersionHistoryHost host);
   ~VersionHistoryDialog() override;
 
@@ -166,6 +202,23 @@ private:
   void readReleases();
   const FileRelease* releaseOf(const FileVersion& version) const;
   void markRelease();
+  // Milestones (mitcad#8118), likewise.
+  void showMilestones(const QJsonObject& milestones);
+  void readMilestones();
+  const FileMilestone* milestoneOf(const FileVersion& version) const;
+  // The names of the design's milestones but `except`'s.
+  QStringList milestoneNames(const FileMilestone* except = nullptr) const;
+  void markMilestone();
+  void renameMilestone();
+  void removeMilestone();
+  // After one of them: the rows as they are now, or why not.
+  void milestoneChanged(const QString& title, const VersionMilestoneResult& result);
+  void versionMenu(const QPoint& at);
+  // The rows Milestones only leaves; the selection goes to the first of
+  // them when its row is left out.
+  void filterVersions();
+  // The buttons that mark the selected version and its details.
+  void showMarks();
 
   QString m_file;
   QString m_name;
@@ -194,6 +247,11 @@ private:
   bool m_releasesRead = false;
   QLabel* m_currentRelease = nullptr;
   QPushButton* m_markRelease = nullptr;
+  // Milestones (mitcad#8118).
+  std::vector<FileMilestone> m_milestones;
+  bool m_milestonesRead = false;
+  QCheckBox* m_milestonesOnly = nullptr;
+  QPushButton* m_markMilestone = nullptr;
 };
 
 } // namespace mitcad

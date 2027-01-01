@@ -18,6 +18,9 @@ cut by the other's outer surface:
   cut's, seen from outside; on a cut sheet it is written as DXF and SVG;
 - the Cut List's length to saw is the longest side, with the angle;
 - the same after both tubes' diameters change;
+- a beam square to a beam of the same section, without a gap and with one:
+  its flanges are cut so that its web reaches the other's web, the volume is
+  worked out by hand, and nothing overlaps;
 - a brace that ends short of the tube is refused in words.
 
   python3 build-cope-test.py --cli <mitcad-cli> --work <folder>
@@ -29,8 +32,8 @@ import os
 import re
 
 import test_time_scale
-from steel_frames import Frame, check, close, round_section, square_section
-from mcp_client import Server
+from steel_frames import Frame, beam_section, check, close, fail, round_section, square_section
+from timed_server import TimedServer
 
 TIMEOUT = test_time_scale.limit(60)
 # What the ticket asks of the gap and the template, mm.
@@ -279,6 +282,52 @@ def check_node(server):
     print("ok   two braces at one point: the second cut to the first, 1 mm between all three")
 
 
+def upright_beam(server, width, depth, flange, web):
+    """A frame with a beam along X, its web upright: the section's sketch the
+    way round that makes it so."""
+    for across in (False, True):
+        frame = Frame(server)
+        part = frame.section(beam_section(width, depth, flange, web, across))
+        (main_member,) = frame.members(part, [([-300, 0, 0], [300, 0, 0])])
+        box = frame.bodies()[main_member]["bbox"]
+        if abs(box["max"][2] - box["min"][2] - depth) < NEAR:
+            return frame, part, main_member
+    return fail("no beam along X stands upright")
+
+
+def check_beams(server):
+    """A beam square to a beam of the same section (mitcad#8029): its flanges
+    end at the other's flanges, its web between them reaches the web."""
+    width, depth, flange, web = 60.0, 100.0, 8.0, 6.0
+    for gap in (0.0, 1.5):
+        what = f"beam on beam, gap {gap} mm"
+        frame, part, main_member = upright_beam(server, width, depth, flange, web)
+        (member,) = frame.members(part, [([0, 0, 0], [0, LENGTH, 0])])
+        frame.run({"cmd": "build_edit", "component": member,
+                   "joint": {"end": "a", "condition": "cope", "gap": gap}})
+        bodies = frame.bodies()
+        body, other = bodies[member], bodies[main_member]
+        box = body["bbox"]
+        close(box["max"][2] - box["min"][2], depth, f"{what}: its web is upright too", NEAR)
+        # From the main beam's middle to where the web and the flanges begin.
+        to_web, to_flange = web / 2 + gap, width / 2 + gap
+        ends = [f["origin"][1] for f in frame.faces(body, "plane") if abs(abs(f["normal"][1]) - 1) < 1e-6]
+        check(ends, f"{what}: no face of the cut")
+        close(min(ends), to_web, f"{what}: the web's end", NEAR)
+        check(any(abs(y - to_flange) <= NEAR for y in ends), f"{what}: the flanges' ends: {sorted(ends)}")
+        close(frame.distance(body, other), gap, f"{what}: the gap", NEAR)
+        # The web's edges beside the other's flanges end with the flanges.
+        inner = depth - 2 * flange - 2 * gap
+        expected = (2 * width * flange * (LENGTH - to_flange)
+                    + web * inner * (LENGTH - to_web) + web * 2 * gap * (LENGTH - to_flange))
+        close(body["volume"], expected, f"{what}: volume", VOLUME * expected)
+        row = frame.cut_row(member)
+        close(row["length"], LENGTH - to_web, f"{what}: the length to saw", NEAR)
+        close(row["coped"]["a"], math.pi / 2, f"{what}: the angle", 1e-6)
+        no_overlap(frame, what)
+    print("ok   a beam on a beam: web to web, with and without a gap, volume, Cut List")
+
+
 def check_short(server):
     """An end short of the main tube."""
     frame = Frame(server)
@@ -296,17 +345,27 @@ def main():
     args = parser.parse_args()
     os.makedirs(args.work, exist_ok=True)
     work = os.path.abspath(args.work)
-    with Server(os.path.abspath(args.cli), work, timeout=TIMEOUT) as server:
+    with TimedServer(os.path.abspath(args.cli), work, timeout=TIMEOUT) as server:
+        server.part("round on round, 90 degrees")
         check_single(server, "round on round, 90 degrees", Tube(30, 3), Brace(Tube(20, 2), 90),
                      larger=(Tube(35, 3), Tube(22, 2.5)))
+        server.part("round on round, 45 degrees")
         frame, member = check_single(server, "round on round, 45 degrees", Tube(30, 3),
                                      Brace(Tube(20, 2), 45, gap=1.5), larger=(Tube(33, 3), Tube(21, 2)))
+        server.part("the template on a cut sheet")
         check_sheet(frame, member, work)
+        server.part("round on round, 60 degrees")
         check_single(server, "round on round, 60 degrees, 7 mm beside the axis", Tube(30, 3),
                      Brace(Tube(20, 2), 60, beside=7, gap=0.5), larger=(Tube(35, 3), Tube(18, 2)))
+        server.part("round on square")
         check_single(server, "round on square, 45 degrees", Tube(30, 4, square=True), Brace(Tube(20, 2), 45, gap=1.0))
+        server.part("square on round")
         check_single(server, "square on round, 60 degrees", Tube(30, 3), Brace(Tube(20, 3, square=True), 60))
+        server.part("two braces at one point")
         check_node(server)
+        server.part("a beam on a beam")
+        check_beams(server)
+        server.part("an end short of the tube")
         check_short(server)
 
 

@@ -17,7 +17,10 @@
 //!   when left out). With a `penetration` (s, mitcad#6571) the bead also
 //!   reaches that far under the first part along the second part's face,
 //!   straight up from there to the end of z1: a solid bead then cuts what it
-//!   takes out of the first part. Without edges picked every joint
+//!   takes out of the first part. Its `bevel_height` (c, mitcad#8210) ends
+//!   that side lower on the side face, and its gap (`gap_height` g,
+//!   `gap_depth` t) goes on under the first part as a slot, filled or left
+//!   empty (`fill_gap`; [`contour`]). Without edges picked every joint
 //!   edge where a fillet fits is welded (all round a profile's end; an edge
 //!   facing into a hollow the part closes round, such as a tube's bore, is
 //!   left out). A continuous fillet round a convex corner of the joint is
@@ -36,7 +39,9 @@
 //!   (mitcad#7161). Without a root gap of its own a square groove is as
 //!   wide as the gap between the parts is, and follows it (mitcad#7511).
 //!   Without edges picked it runs along the joint's
-//!   longest edge. A groove also welds a seam: two faces that look at each
+//!   longest edge. With a `gap_depth` (t, mitcad#8210) deeper than the
+//!   groove its root goes on down to there, filled or left empty
+//!   (`fill_gap`). A groove also welds a seam: two faces that look at each
 //!   other across a gap, of two parts or of one part named as both (a rolled
 //!   tube's lips; mitcad#6562, [`seam`]).
 //! - **Spot**: resistance spot welds on a lap joint, nuggets `size` across
@@ -66,12 +71,14 @@
 //! edges picked a fillet welds every joint edge and `side` only says how
 //! its weld symbol reads; another kind starts from the joint's longest
 //! edge. `process` (an ISO 4063 number or a word) goes to the symbol's
-//! tail.
+//! tail. `contour` with its `contour_height` (h, mitcad#8210) makes the
+//! bead's face an arc: a fillet's convex or concave, a groove's a cap whose
+//! toes lie `cap_overlap` beyond the groove's edges.
 //!
 //! The bead (`bead`) is a solid body of the weld's component (default) or
 //! cosmetic: the weld's runs drawn as curves, no body, no part changed.
 //! A weld never changes the parts but by a solid groove weld's preparation
-//! and a solid fillet weld's penetration.
+//! and a solid fillet weld's penetration, each with its gap.
 //!
 //! A straight weld is its section extruded along its joint edge, a round
 //! one (a round tube's end) the section revolved about the circle's axis.
@@ -98,9 +105,10 @@
 //! and the parts are cut from it ([`fitted`]), so that the bead's legs lie
 //! on the parts' own faces (mitcad#7449).
 //!
-//! Face names: piece `k` (from 0) of the bead has the curves `10 k + 1` on;
-//! a corner wrap after the pieces likewise. A leg cut by a part's face `n`
-//! is `<weld>:leg(n)`.
+//! Face names: piece `k` (from 0) of the bead has the curves `10 k + 1` on
+//! (`20 k + 1` for a fillet with a bevel height below its leg or a gap); a
+//! corner wrap after the pieces likewise. A leg cut by a part's face `n` is
+//! `<weld>:leg(n)`.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -122,6 +130,7 @@ use super::{
 use crate::analysis::Selection;
 use crate::assembly::inverse;
 use crate::datum::{CurveGeometry, PathParameter};
+use crate::drawing::annotate_def::WeldContour;
 use crate::ids::{BodyUid, FeatureUid, OccurrenceUid};
 use crate::kernel::{Axis, BooleanOp, Curve3, Kernel, RevolveSpec};
 use crate::links::OccurrenceLink;
@@ -132,10 +141,14 @@ use crate::topo::{EdgeName, FaceName, RegionKey, SegmentKey, TopoName};
 use crate::transform::{Transform, perpendicular, rotation_between};
 
 pub mod between;
+mod contour;
 mod own_names;
+mod reach;
 mod seam;
 mod stretches;
 
+use contour::Face;
+use reach::{FaceLine, LaidLegs, Onward, beyond, bow, flat, into};
 use stretches::{Corner, FLAT, Stretch};
 
 type V3 = [f64; 3];
@@ -288,6 +301,15 @@ fn is_solid(bead: &WeldBead) -> bool {
     *bead == WeldBead::Solid
 }
 
+/// Whether a weld fills its gap when it says nothing about it.
+fn filled() -> bool {
+    true
+}
+
+fn is_filled(fill_gap: &bool) -> bool {
+    *fill_gap
+}
+
 /// A weld between `body` and `other` (see the module's documentation).
 /// Lengths in millimetres, the groove's angle in radians.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -344,6 +366,34 @@ pub struct WeldDef<P = ParamId> {
     /// A groove's root gap from the joint into the second part (g2).
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub root_gap2: Option<P>,
+    /// Where a fillet's bevel in the first part ends on the side face (c,
+    /// mitcad#8210), from the joint edge; default `size`.
+    #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+    pub bevel_height: Option<P>,
+    /// How high a fillet's gap under the first part is (g, mitcad#8210),
+    /// from the other part's face; default 0.
+    #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+    pub gap_height: Option<P>,
+    /// How deep the gap goes (t, mitcad#8210): a fillet's under the first
+    /// part from the joint edge, default `penetration`; a groove's from the
+    /// surface, default `size`. No gap where it is no deeper.
+    #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+    pub gap_depth: Option<P>,
+    /// Whether the bead fills the gap; else it stays empty (mitcad#8210).
+    #[serde(default = "filled", skip_serializing_if = "is_filled")]
+    pub fill_gap: bool,
+    /// The bead's face (mitcad#8210), a groove's flush or convex; flat when
+    /// left out, as flush, but its weld symbol then says nothing of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contour: Option<WeldContour>,
+    /// How far a convex or concave face bulges (h): a fillet's from the
+    /// straight line between its toes, a groove's over the surface.
+    #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+    pub contour_height: Option<P>,
+    /// How far a convex groove weld's cap lies on the surface beyond each
+    /// edge of the groove (c); default 0.
+    #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+    pub cap_overlap: Option<P>,
     /// An intermittent weld's each weld's length.
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub length: Option<P>,
@@ -380,6 +430,13 @@ impl<P> WeldDef<P> {
             root_gap: option,
             root_gap1: option,
             root_gap2: option,
+            bevel_height: option,
+            gap_height: option,
+            gap_depth: option,
+            fill_gap: copy,
+            contour: copy,
+            contour_height: option,
+            cap_overlap: option,
             length: option,
             pitch: option,
             side: copy,
@@ -453,6 +510,8 @@ impl<P> WeldDef<P> {
                 return Err("a groove weld has either its angle or its two bevel angles".to_owned());
             }
         }
+        self.check_gap()?;
+        self.check_contour()?;
         if self.kind == WeldType::Spot {
             if self.length.is_some() {
                 return Err("a spot weld has no length; its pitch spaces the spots".to_owned());
@@ -471,6 +530,58 @@ impl<P> WeldDef<P> {
             return Err(format!(
                 "a weld's process is a text of 1 to {MAX_PROCESS} characters"
             ));
+        }
+        Ok(())
+    }
+
+    /// Refuses a bevel height and a gap that do not go with the rest
+    /// (mitcad#8210).
+    fn check_gap(&self) -> Result<(), String> {
+        let gap = self.gap_depth.is_some() || !self.fill_gap;
+        let fillets = self.bevel_height.is_some() || self.gap_height.is_some();
+        if self.kind != WeldType::Fillet && fillets {
+            return Err("only a fillet weld has a bevel height or a gap height".to_owned());
+        }
+        if !self.kind.fills() && gap {
+            return Err("only a fillet or groove weld has a gap to fill".to_owned());
+        }
+        if self.kind == WeldType::Fillet {
+            if self.root_gap.is_some() && (gap || fillets) {
+                return Err(
+                    "a fillet weld across a root gap has no bevel height and no gap under the part"
+                        .to_owned(),
+                );
+            }
+            if self.penetration.is_none() && (self.gap_height.is_some() || self.gap_depth.is_some())
+            {
+                return Err("a fillet weld's gap under the part needs a penetration".to_owned());
+            }
+        }
+        if self.kind == WeldType::Groove && self.side == WeldSides::Both && gap {
+            return Err(
+                "a groove weld on both sides has no gap depth and no gap to leave empty".to_owned(),
+            );
+        }
+        Ok(())
+    }
+
+    /// Refuses a contour that does not go with the rest (mitcad#8210).
+    fn check_contour(&self) -> Result<(), String> {
+        let bulges = !matches!(self.contour, None | Some(WeldContour::Flush));
+        if !self.kind.fills() && (self.contour.is_some() || self.contour_height.is_some()) {
+            return Err("only a fillet or groove weld has a contour".to_owned());
+        }
+        if self.kind == WeldType::Groove && self.contour == Some(WeldContour::Concave) {
+            return Err("a groove weld's contour is flush or convex".to_owned());
+        }
+        if bulges && self.contour_height.is_none() {
+            return Err("a convex or concave weld needs its contour height".to_owned());
+        }
+        if !bulges && self.contour_height.is_some() {
+            return Err("only a convex or concave weld has a contour height".to_owned());
+        }
+        if self.cap_overlap.is_some() && !(self.kind == WeldType::Groove && bulges) {
+            return Err("only a convex groove weld has a cap overlap".to_owned());
         }
         Ok(())
     }
@@ -497,6 +608,18 @@ pub(crate) struct Values {
     pub(crate) intermittent: Option<(f64, f64)>,
     /// The spots' pitch.
     pub(crate) spot_pitch: f64,
+    /// Where a fillet's bevel ends on the side face and how high its gap is
+    /// (mitcad#8210).
+    pub(crate) bevel: f64,
+    pub(crate) gap: f64,
+    /// How deep the gap of a fillet or groove goes, and whether it is filled.
+    pub(crate) deep: f64,
+    pub(crate) fill: bool,
+    /// How far the bead's face bulges: more than 0 out of the bead, less into
+    /// it.
+    pub(crate) rise: f64,
+    /// How far a groove's cap lies on the parts beyond the groove.
+    pub(crate) cap: f64,
 }
 
 impl Values {
@@ -524,6 +647,20 @@ impl Values {
         };
         let length = optional(def.length)?;
         let pitch = optional(def.pitch)?;
+        let bevel = optional(def.bevel_height)?.unwrap_or(size);
+        let gap = optional(def.gap_height)?.unwrap_or(0.0);
+        let deep = optional(def.gap_depth)?;
+        let height = optional(def.contour_height)?.unwrap_or(0.0);
+        let cap = optional(def.cap_overlap)?.unwrap_or(0.0);
+        // (Checked before a hollow face turns it about.)
+        if !(height.is_finite() && (0.0..=MAX_SIZE).contains(&height)) {
+            let n = super::bearing_sizes::short_number;
+            return Err(format!(
+                "the weld's contour height must be from 0 to {} mm, got {}",
+                n(MAX_SIZE),
+                n(height)
+            ));
+        }
         let values = Values {
             kind: def.kind,
             size,
@@ -542,6 +679,20 @@ impl Values {
             } else {
                 0.0
             },
+            bevel,
+            gap,
+            deep: deep.unwrap_or(if def.kind == WeldType::Fillet {
+                penetration
+            } else {
+                size
+            }),
+            fill: def.fill_gap,
+            rise: if def.contour == Some(WeldContour::Concave) {
+                -height
+            } else {
+                height
+            },
+            cap,
         };
         values.check()?;
         Ok(values)
@@ -617,6 +768,7 @@ impl Values {
                 ));
             }
         }
+        self.check_gap()?;
         if let Some((length, pitch)) = self.intermittent {
             if !(length.is_finite() && length > 0.0) {
                 return Err(format!(
@@ -643,6 +795,58 @@ impl Values {
             ));
         }
         Ok(())
+    }
+
+    /// The bevel height, the gap and the cap's overlap (mitcad#8210).
+    fn check_gap(&self) -> Result<(), String> {
+        let n = super::bearing_sizes::short_number;
+        if self.kind == WeldType::Fillet {
+            if !(self.bevel.is_finite() && self.bevel >= 0.0 && self.bevel <= self.size + 1e-9) {
+                return Err(format!(
+                    "the weld's bevel height must be from 0 to its leg up the part ({} mm), got {}",
+                    n(self.size),
+                    n(self.bevel)
+                ));
+            }
+            if !(self.gap.is_finite() && self.gap >= 0.0 && self.gap <= self.bevel + 1e-9) {
+                return Err(format!(
+                    "the weld's gap must be from 0 to its bevel height ({} mm) high, got {}",
+                    n(self.bevel),
+                    n(self.gap)
+                ));
+            }
+            if self.penetration <= 0.0 && (self.gap > 0.0 || self.deep > 0.0) {
+                return Err("a fillet weld's gap under the part needs a penetration".to_owned());
+            }
+        }
+        if self.kind.fills() {
+            let (least, what) = if self.kind == WeldType::Fillet {
+                (self.penetration, "penetration")
+            } else {
+                (self.size, "depth")
+            };
+            if !(self.deep.is_finite() && self.deep >= least - 1e-9 && self.deep <= MAX_SIZE) {
+                return Err(format!(
+                    "the weld's gap depth must be from its {what} ({} mm) to {} mm, got {}",
+                    n(least),
+                    n(MAX_SIZE),
+                    n(self.deep)
+                ));
+            }
+        }
+        if !(self.cap.is_finite() && (0.0..=MAX_SIZE).contains(&self.cap)) {
+            return Err(format!(
+                "the weld's cap overlap must be from 0 to {} mm, got {}",
+                n(MAX_SIZE),
+                n(self.cap)
+            ));
+        }
+        Ok(())
+    }
+
+    /// Whether a groove's root goes on below it as a gap (mitcad#8210).
+    fn slotted(&self) -> bool {
+        self.deep > self.size + 1e-9
     }
 
     /// How wide the groove's root is: both root gaps together; the widest
@@ -672,7 +876,18 @@ impl Values {
         Legs {
             up: self.size,
             along: self.leg2,
-            under: self.penetration,
+            // (A bevel that ends at the joint edge takes nothing out of the
+            // part.)
+            under: if self.bevel > 1e-9 {
+                self.penetration
+            } else {
+                0.0
+            },
+            bevel: self.bevel,
+            slot: self.gap,
+            deep: self.deep,
+            fill: self.fill,
+            rise: self.rise,
         }
     }
 }
@@ -686,9 +901,50 @@ pub(crate) struct Legs {
     pub(crate) along: f64,
     /// Under the first part, against `d1` (s); 0 for none.
     pub(crate) under: f64,
+    /// Up the side face to the end of the bevel from `under` (c,
+    /// mitcad#8210); `up` for one that goes to the top.
+    pub(crate) bevel: f64,
+    /// The gap under the first part: how high (g) and how deep (t), and
+    /// whether the bead fills it.
+    pub(crate) slot: f64,
+    pub(crate) deep: f64,
+    pub(crate) fill: bool,
+    /// How far the bead's face bulges out of the straight line between its
+    /// toes (h); less than 0 into the bead.
+    pub(crate) rise: f64,
 }
 
 impl Legs {
+    /// A straight triangle's: no bevel height, gap or contour of its own.
+    #[cfg(test)]
+    fn plain(up: f64, along: f64, under: f64) -> Self {
+        Legs {
+            up,
+            along,
+            under,
+            bevel: up,
+            slot: 0.0,
+            deep: under,
+            fill: true,
+            rise: 0.0,
+        }
+    }
+
+    /// Whether the bevel ends below the bead's top: the bead lies on the side
+    /// face above it.
+    fn bevelled(&self) -> bool {
+        self.bevel < self.up - 1e-9
+    }
+
+    /// Whether it has a gap under the first part.
+    fn slotted(&self) -> bool {
+        self.under > 0.0 && self.slot > 1e-9 && self.deep > self.under + 1e-9
+    }
+
+    /// Whether what is cut out of the first part is not just the bead.
+    fn apart(&self) -> bool {
+        self.under > 0.0 && (self.bevelled() || self.slotted())
+    }
     /// The middle of the bead outside the first part, from the joint edge.
     fn middle(&self, d1: V3, d2: V3) -> V3 {
         scale(add(scale(d1, self.along), scale(d2, self.up)), 1.0 / 3.0)
@@ -1632,6 +1888,20 @@ pub(crate) enum Miss {
     TooFarUnder,
     /// The gap a fillet is laid across is not even (mitcad#7429).
     UnevenGap,
+    /// A fillet's gap is higher than its bevel in this corner (mitcad#8210).
+    GapTooHigh,
+    /// A fillet's gap reaches out of the first part (mitcad#8210).
+    GapOut,
+    /// A groove's gap depth is deeper than the parts (mitcad#8210).
+    GapTooDeep,
+    /// A groove's gap depth where its root is closed (mitcad#8210).
+    NoRoot,
+    /// The bead's face would bulge into a part (mitcad#8210).
+    ContourTooHigh,
+    /// The cap would not rise over the parts' round surface (mitcad#8210).
+    ContourTooLow,
+    /// The cap's edge finds no surface (mitcad#8210).
+    CapOff,
 }
 
 impl Miss {
@@ -1671,6 +1941,24 @@ impl Miss {
             Miss::NoGap => "a square groove (an angle of 0) needs a root gap",
             Miss::TooFarUnder => "the weld's penetration reaches out of the part",
             Miss::UnevenGap => "the gap between the parts is not even along the edge",
+            Miss::GapTooHigh => "the weld's gap is higher than its bevel in this corner",
+            Miss::GapOut => "the weld's gap reaches out of the part",
+            Miss::GapTooDeep => "the weld's gap depth is deeper than the parts",
+            Miss::NoRoot => {
+                "a gap depth deeper than the groove needs a root gap or a gap between the parts"
+            }
+            Miss::ContourTooHigh => {
+                "the weld's contour height is too large: its face would run into a part or be more \
+                 than half a circle"
+            }
+            Miss::ContourTooLow => {
+                "the weld's contour height is too small: its face would not rise over the parts' \
+                 round surface"
+            }
+            Miss::CapOff => {
+                "the weld's cap does not end on the parts' surface; make its overlap or the groove \
+                 smaller"
+            }
         }
     }
 }
@@ -1883,18 +2171,28 @@ fn joint_of<K: Kernel>(
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Section {
     pub(crate) frame: SketchFrame,
+    /// The bead's corners.
     pub(crate) outline: Vec<[f64; 2]>,
+    /// Its face where that is an arc (mitcad#8210).
+    pub(crate) face: Option<Face>,
+    /// What is taken out of the parts, where that is not the bead.
+    pub(crate) cut: Option<Vec<[f64; 2]>>,
+    /// The bead reaching into the parts beside round surfaces, which are cut
+    /// from it; where it is not laid as it is.
+    pub(crate) raw: Option<(Vec<[f64; 2]>, Option<Face>)>,
+    /// The corners of `outline` that lie under the bead.
+    pub(crate) covered: Vec<usize>,
 }
 
 impl Section {
     /// The outline's area.
     pub(crate) fn area(&self) -> f64 {
-        polygon_area(&self.outline).abs()
+        self.moments().0
     }
 
     /// The outline's centroid in the weld's coordinates.
     fn centroid(&self) -> V3 {
-        self.frame.point(polygon_centroid(&self.outline))
+        self.frame.point(self.moments().1)
     }
 
     /// The section moved by `motion`.
@@ -1905,7 +2203,7 @@ impl Section {
                 x_axis: motion.apply_vector(self.frame.x_axis),
                 y_axis: motion.apply_vector(self.frame.y_axis),
             },
-            outline: self.outline.clone(),
+            ..self.clone()
         }
     }
 }
@@ -2108,9 +2406,27 @@ fn circle(first: u32, diameter: f64) -> ProfileRegion {
 /// A point on a part's face and the face's outward unit normal there.
 type OnFace = (V3, V3);
 
-/// A fillet's section laid at a point of its joint, the bead's middle there,
-/// and the same section reaching into the parts, where it can ([`laid_at`]).
-type LaidSection = (Section, V3, Option<Section>);
+/// A fillet's section laid at a point of its joint ([`laid_at`]).
+struct LaidSection {
+    /// The bead's section.
+    section: Section,
+    /// Its legs alone: without a bevel height, gap or contour of its own.
+    bare: Section,
+    /// The bead's middle there.
+    centre: V3,
+    /// The bead's section reaching into the parts, where it can.
+    reaching: Option<Section>,
+    /// What is cut out of the first part apart from the bead (mitcad#8210).
+    tools: Option<Tools>,
+}
+
+/// The sections of the tools that cut a fillet's bevel and its gap out of the
+/// first part, where the bead itself does not (mitcad#8210).
+#[derive(Debug, Clone, PartialEq)]
+struct Tools {
+    bevel: Section,
+    slot: Option<Section>,
+}
 
 /// A fillet's sections laid on the faces at places along its joint edge
 /// (mitcad#5720).
@@ -2124,6 +2440,11 @@ struct Sections {
     wedges: Option<Vec<Section>>,
     /// A point well inside the bead at each.
     centres: Vec<V3>,
+    /// The legs alone at each ([`drift`] reads them).
+    bare: Vec<Section>,
+    /// The tools that cut the first part at each (mitcad#8210); empty where
+    /// the bead cuts it, or where one of them cannot be laid.
+    tools: Vec<Tools>,
 }
 
 /// A joint and what of the weld goes along it.
@@ -2173,12 +2494,16 @@ fn laid_sections<K: Kernel>(
     let mut out = Vec::with_capacity(places.len());
     let mut wedges = Some(Vec::with_capacity(places.len()));
     let mut centres = Vec::with_capacity(places.len());
+    let mut bare = Vec::with_capacity(places.len());
+    let mut tools = Vec::new();
     for s in places {
         match laid_at(k, legs, joint, (part, other), faces, s)? {
-            Ok((section, centre, reaching)) => {
-                out.push((s, section));
-                centres.push(centre);
-                match (&mut wedges, reaching) {
+            Ok(here) => {
+                out.push((s, here.section));
+                centres.push(here.centre);
+                bare.push(here.bare);
+                tools.extend(here.tools);
+                match (&mut wedges, here.reaching) {
                     (Some(all), Some(one)) => all.push(one),
                     _ => wedges = None,
                 }
@@ -2190,10 +2515,15 @@ fn laid_sections<K: Kernel>(
     if !outside(part.inside(k, &centres)?) || !outside(other.inside(k, &centres)?) {
         return Ok(Err(Miss::NotOutside));
     }
+    if tools.len() < out.len() {
+        tools.clear();
+    }
     Ok(Ok(Sections {
         laid: out,
         wedges,
         centres,
+        bare,
+        tools,
     }))
 }
 
@@ -2225,59 +2555,30 @@ struct WedgeCorner {
 ///
 /// None where a leg's face stands along the section or the slanted face
 /// leaves a toe along the part's face instead of out of it.
+///
+/// A face `rise` mm out of the straight line (mitcad#8210) goes on round its
+/// circle beyond the toes; with the points, how far it rises out of the line
+/// between where it ends then. (The bead's first and last steps are longer
+/// than the leg's by about the depth, and lie that little less deep in the
+/// middle.)
 fn wedge(
     corner: &WedgeCorner,
     first: &[OnFace],
     second: &[OnFace],
     under: &[OnFace],
     depth: f64,
-) -> Option<Vec<V3>> {
+    rise: f64,
+) -> Option<(Vec<V3>, f64)> {
     let t = corner.t;
-    // A face's normal in the section's plane, and how much of it lies there.
-    let flat = |n: V3| {
-        let m = sub(n, scale(t, dot(n, t)));
-        let part = norm(m);
-        (part > 0.1).then(|| (scale(m, 1.0 / part), part))
-    };
-    let into = |(p, n): &OnFace, by: f64| flat(*n).map(|(m, part)| sub(*p, scale(m, by / part)));
-    // How the face bends from one point to the next: positive where it bends
-    // away from the bead.
-    let bend = |a: &OnFace, b: &OnFace| dot(sub(b.1, a.1), sub(b.0, a.0));
-    // The most a leg's face bows over a straight step towards the bead: the
-    // steps' sagitta. The bead's first and last steps are longer than the
-    // leg's by about the depth, and lie that little less deep in the middle.
-    let bow = |from: OnFace, leg: &[OnFace]| {
-        let mut last = from;
-        let mut most = 0.0_f64;
-        for at in leg {
-            most = most.max(-bend(&last, at) / 8.0);
-            last = *at;
-        }
-        most
-    };
-    // From a toe on along the line from the bead's other toe `back`, until
-    // that is `by` under the face; less where the face bends away before.
-    let beyond = |before: &OnFace, toe: &OnFace, back: V3, by: f64| {
-        let way = unit(sub(toe.0, back))?;
-        let sine = -dot(way, toe.1);
-        let step = distance(toe.0, before.0);
-        let curvature = bend(before, toe) / (step * step);
-        let by = if curvature > 0.0 {
-            by.min(0.9 * sine * sine / (2.0 * curvature))
-        } else {
-            by
-        };
-        (sine > 0.0 && by >= WEDGE_LEAST * depth).then(|| {
-            let on = 2.0 * by / (sine + (sine * sine - 2.0 * curvature * by).sqrt());
-            add(toe.0, scale(way, on))
-        })
-    };
+    let flat = |n: V3| flat(t, n);
+    let into = |at: &OnFace, by: f64| into(t, at, by);
     let [.., before_toe, toe] = first else {
         return None;
     };
     let [.., before_top, top] = second else {
         return None;
     };
+    let line = FaceLine::new(toe.0, top.0, corner.root, t, rise)?;
     let other_root = (corner.root, corner.other);
     let mut points = Vec::with_capacity(first.len() + second.len() + under.len() + 1);
     if under.is_empty() {
@@ -2302,11 +2603,14 @@ fn wedge(
         for at in &first[..first.len() - 1] {
             points.push(into(at, down)?);
         }
-        points.push(beyond(before_toe, toe, top.0, down)?);
-        points.push(beyond(before_top, top, toe.0, back)?);
+        let to = beyond(before_toe, toe, line.at_toe, down, depth)?;
+        let up_to = beyond(before_top, top, line.at_top, back, depth)?;
+        points.push(to);
+        points.push(up_to);
         for at in second[..second.len() - 1].iter().rev() {
             points.push(into(at, back)?);
         }
+        Some((points, line.rise(to, up_to)))
     } else {
         // The contact face looks into the other part.
         let under: Vec<OnFace> = under.iter().map(|(p, n)| (*p, scale(*n, -1.0))).collect();
@@ -2318,22 +2622,68 @@ fn wedge(
         for at in &first[..first.len() - 1] {
             points.push(into(at, down)?);
         }
-        points.push(beyond(before_toe, toe, top.0, down)?);
+        let to = beyond(before_toe, toe, line.at_toe, down, depth)?;
+        points.push(to);
         points.push(top.0);
-        points.push(beyond(before_far, far, top.0, down)?);
+        let side = Onward {
+            dir: unit(sub(far.0, top.0))?,
+            round: None,
+        };
+        points.push(beyond(before_far, far, side, down, depth)?);
         for at in under[..under.len() - 1].iter().rev() {
             points.push(into(at, down)?);
         }
+        Some((points, line.rise(to, top.0)))
     }
-    Some(points)
+}
+
+/// A part's shape in the weld's coordinates.
+fn placed_shape<K: Kernel>(k: &K, part: &Part<K::Shape>) -> Result<K::Shape, String> {
+    if part.linked() {
+        k.transform_shape(&part.shape, &part.out, None)
+            .map_err(kernel_error)
+    } else {
+        Ok(part.shape.clone())
+    }
+}
+
+/// What `tool` leaves of `pieces`.
+fn cut_by<K: Kernel>(k: &K, pieces: &[K::Shape], tool: &K::Shape) -> Result<Vec<K::Shape>, String> {
+    let targets: Vec<&K::Shape> = pieces.iter().collect();
+    let output = k
+        .boolean(BooleanOp::Cut, &targets, tool)
+        .map_err(kernel_error)?;
+    let mut left: Vec<K::Shape> = pieces
+        .iter()
+        .zip(&output.touched)
+        .filter(|(_, touched)| !**touched)
+        .map(|(piece, _)| piece.clone())
+        .collect();
+    left.extend(output.pieces.into_iter().map(|p| p.shape));
+    Ok(left)
+}
+
+/// What `tools` leave of a part's `shape` (mitcad#8210).
+fn without<K: Kernel>(
+    k: &K,
+    shape: &K::Shape,
+    tools: &[&K::Shape],
+) -> Result<Vec<K::Shape>, String> {
+    let mut pieces = body_lumps(k, shape);
+    for tool in tools {
+        pieces = cut_by(k, &pieces, tool)?;
+    }
+    Ok(pieces)
 }
 
 /// The beads of a fillet laid on curved faces (mitcad#7449): the lofts
 /// through its sections reaching into the parts ([`wedge`]), united, less
-/// the `parts` they reach into, so that the bead's legs lie on the parts'
+/// the `parts` they reach into (in the weld's coordinates), so that the
+/// bead's legs lie on the parts'
 /// own faces and a join with a part or a cut has the same faces on both
 /// sides (each cut by a copy of the part on surfaces of its own,
-/// [`Kernel::own_surfaces`]). The leg's faces are named
+/// [`Kernel::own_surfaces`]). A groove's cap beside round surfaces likewise
+/// (mitcad#8210). The leg's faces are named
 /// `<weld>:leg(<the part's face>)`. What a loft reaches through a part
 /// thinner than that depth is no bead: only the pieces that hold one of
 /// `centres`, points well inside the bead, stay.
@@ -2342,7 +2692,7 @@ fn fitted<K: Kernel>(
     feature: FeatureUid,
     lofts: &[K::Shape],
     centres: &[V3],
-    parts: &[&Part<K::Shape>],
+    parts: &[K::Shape],
 ) -> Result<Vec<K::Shape>, String> {
     let united = if let [one] = lofts {
         one.clone()
@@ -2352,34 +2702,17 @@ fn fitted<K: Kernel>(
     };
     let mut pieces = body_lumps(k, &united);
     let lumps = pieces.len();
-    for part in parts {
-        let shape = if part.linked() {
-            k.transform_shape(&part.shape, &part.out, None)
-                .map_err(kernel_error)?
-        } else {
-            part.shape.clone()
-        };
+    for shape in parts {
         // On surfaces of its own: the bead's legs then lie on copies of the
         // part's faces, not on the very surfaces the part has, which a later
         // join with the part or a cut may take wrongly
         // ([`Kernel::own_surfaces`]). A precaution: no fault of a bead has
         // been traced to a shared surface.
         let tool = k
-            .rename_faces(&shape, &format!("{feature}:leg"), &[])
+            .rename_faces(shape, &format!("{feature}:leg"), &[])
             .and_then(|named| k.own_surfaces(&named))
             .map_err(kernel_error)?;
-        let targets: Vec<&K::Shape> = pieces.iter().collect();
-        let output = k
-            .boolean(BooleanOp::Cut, &targets, &tool)
-            .map_err(kernel_error)?;
-        let mut left: Vec<K::Shape> = pieces
-            .iter()
-            .zip(&output.touched)
-            .filter(|(_, touched)| !**touched)
-            .map(|(piece, _)| piece.clone())
-            .collect();
-        left.extend(output.pieces.into_iter().map(|p| p.shape));
-        pieces = left;
+        pieces = cut_by(k, &pieces, &tool)?;
     }
     if pieces.len() > lumps {
         let mut beads = Vec::with_capacity(lumps);
@@ -2406,8 +2739,9 @@ fn fitted<K: Kernel>(
 /// its toe on the side face back; with a penetration (mitcad#6571) that
 /// toe, then the points laid under the first part along its contact face
 /// from the farthest back. With them the same section reaching into the
-/// parts ([`wedge`], mitcad#7449), where it can. Or why the fillet does not
-/// fit there.
+/// parts ([`wedge`], mitcad#7449), where it can. A bevel height below the
+/// second leg, and a gap, are laid on the faces the same way, with the tools
+/// that cut them (mitcad#8210). Or why the fillet does not fit there.
 fn laid_at<K: Kernel>(
     k: &K,
     legs: Legs,
@@ -2471,6 +2805,13 @@ fn laid_at<K: Kernel>(
     if !stretches::clears(&first, &second) {
         return Ok(Err(Miss::NoOutline));
     }
+    // What the bead lies on: the legs but for their toes.
+    let lies_on: Vec<[f64; 2]> = first[..LEG_PIECES - 1]
+        .iter()
+        .chain(&second[..LEG_PIECES - 1])
+        .copied()
+        .collect();
+    let beside = [first[LEG_PIECES - 2], second[LEG_PIECES - 2]];
     let mut outline = vec![[0.0, 0.0]];
     outline.extend(first);
     if under.is_empty() {
@@ -2482,20 +2823,124 @@ fn laid_at<K: Kernel>(
     if polygon_area(&outline) <= 1e-9 {
         return Ok(Err(Miss::NoOutline));
     }
+    let bare = Section::new(frame, outline);
+    let face = match contour::face_of(&bare.outline, LEG_PIECES, legs.rise, beside) {
+        Ok(face) => face,
+        Err(miss) => return Ok(Err(miss)),
+    };
+    if face.is_some_and(|face| !contour::clears_hollow(&bare.outline, face, &lies_on)) {
+        return Ok(Err(Miss::ContourTooHigh));
+    }
     let shorter = legs.along.min(legs.up);
     let depth = STEP.min(WEDGE_DEPTH * shorter);
+    let laid = |(points, rise): (Vec<V3>, f64)| Section {
+        face: face.map(|_| Face {
+            from: LEG_PIECES,
+            rise,
+        }),
+        ..Section::new(frame, points.iter().map(flat).collect())
+    };
     let at_edge = WedgeCorner {
         root: p,
         t,
         other: scale(corner.nf, -1.0),
         side: corner.ng,
     };
-    let reaching = wedge(&at_edge, &first_on, &second_on, &under, depth).map(|points| Section {
-        frame,
-        outline: points.iter().map(flat).collect(),
-    });
     let centre = add(p, legs.middle(d1, d2));
-    Ok(Ok((Section { frame, outline }, centre, reaching)))
+    if !legs.apart() {
+        let reaching = wedge(&at_edge, &first_on, &second_on, &under, depth, legs.rise).map(laid);
+        return Ok(Ok(LaidSection {
+            section: Section {
+                face,
+                ..bare.clone()
+            },
+            bare,
+            centre,
+            reaching,
+            tools: None,
+        }));
+    }
+    // The bevel's end on the side face, and the gap's under the part.
+    let Some(bevel) = part.walk(k, &faces.side, (p, d2, t), legs.bevel) else {
+        return Ok(Err(Miss::NoSide));
+    };
+    let deep = if legs.slotted() {
+        match part.walk(k, &joint.contact, (p, scale(d1, -1.0), t), legs.deep) {
+            Some(points) => points,
+            None => return Ok(Err(Miss::GapOut)),
+        }
+    } else {
+        Vec::new()
+    };
+    let on_faces = LaidLegs {
+        first: &first_on,
+        second: &second_on,
+        bevel: &bevel,
+        under: &under,
+        deep: &deep,
+    };
+    let mut outline = bare.outline[..=LEG_PIECES + 1].to_vec();
+    outline.extend(on_faces.above_bevel(legs).map(on));
+    if legs.bevelled() {
+        outline.extend(bevel.last().map(on));
+    }
+    let gap = if legs.slotted() {
+        let Some(gap) = on_faces.gap(t, legs.slot) else {
+            return Ok(Err(Miss::GapTooHigh));
+        };
+        let up = scale(corner.nf, -1.0);
+        if !part
+            .inside(k, &contour::over_gap(legs, &deep, d1, up))?
+            .iter()
+            .all(|b| *b)
+        {
+            return Ok(Err(Miss::GapOut));
+        }
+        Some(gap)
+    } else {
+        None
+    };
+    match gap.filter(|_| legs.fill) {
+        Some((meets, end)) => {
+            outline.extend([flat(&meets), flat(&end)]);
+            outline.extend(deep.iter().rev().map(on));
+        }
+        None => outline.extend(under.iter().rev().map(on)),
+    }
+    let section = Section {
+        face,
+        ..Section::new(frame, outline)
+    };
+    let straight = |points: Vec<V3>| Section::new(frame, points.iter().map(flat).collect());
+    let slot = match gap {
+        Some(_) => at_edge
+            .slot(&on_faces, (d1, d2), legs.slot, depth)
+            .map(|points| Some(straight(points))),
+        None => Some(None),
+    };
+    let tools = at_edge
+        .bevel(&on_faces, depth)
+        .zip(slot)
+        .map(|(bevel, slot)| Tools {
+            bevel: straight(bevel),
+            slot,
+        });
+    let reaching = FaceLine::new(
+        first_on[LEG_PIECES - 1].0,
+        second_on[LEG_PIECES - 1].0,
+        p,
+        t,
+        legs.rise,
+    )
+    .and_then(|line| at_edge.bead(&on_faces, legs, &line, depth))
+    .map(laid);
+    Ok(Ok(LaidSection {
+        section,
+        bare,
+        centre,
+        reaching,
+        tools,
+    }))
 }
 
 /// How far (mm) the section laid on the faces (`here`, its legs in
@@ -2556,6 +3001,103 @@ fn bears_penetration<K: Kernel>(
     Ok(part.inside(k, &[add(m, scale(slant, 0.49))])?[0])
 }
 
+/// Whether the first part bears a fillet's gap at the point `m` of the joint
+/// edge (mitcad#8210): its contact face runs on under the part to the gap's
+/// end, the part goes on over the gap there, and on a round joint the gap
+/// stays short of the axis it is revolved about.
+fn bears_gap<K: Kernel>(
+    k: &K,
+    joint: &Joint,
+    part: &Part<K::Shape>,
+    legs: Legs,
+    (m, d1, nf, t): (V3, V3, V3, V3),
+) -> Result<bool, String> {
+    if let Path::Arc { center, radius, .. } = &joint.path
+        && dot(sub(*center, m), d1) < 0.0
+        && legs.deep > radius - STEP
+    {
+        return Ok(false);
+    }
+    let back = (m, scale(d1, -1.0), t);
+    let Some(deep) = part.walk(k, &joint.contact, back, legs.deep) else {
+        return Ok(false);
+    };
+    let over = contour::over_gap(legs, &deep, d1, scale(nf, -1.0));
+    Ok(part.inside(k, &over)?.iter().all(|b| *b))
+}
+
+/// The bead (or a tool) of a piece from `from` to `to` mm along a straight or
+/// round joint, or one along a curve that carries its section: `region` in
+/// `frame`, the section's place at `from`, extruded, revolved or swept. `n`
+/// is the piece's number.
+fn along_path<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    path: &Path,
+    (from, to): (f64, f64),
+    n: usize,
+    frame: SketchFrame,
+    region: ProfileRegion,
+) -> Result<K::Shape, String> {
+    let length = to - from;
+    let regions = [region];
+    match path {
+        Path::Line { .. } => extrude(ctx, frame, &regions, path.tangent(from), 0.0, length),
+        Path::Arc {
+            center,
+            axis,
+            radius,
+            ..
+        } => ctx
+            .kernel
+            .revolve(&RevolveSpec {
+                feature: ctx.uid,
+                frame,
+                regions: &regions,
+                axis: Axis {
+                    origin: *center,
+                    direction: *axis,
+                },
+                angle1: length / radius,
+                angle2: None,
+                target: None,
+            })
+            .map_err(kernel_error),
+        Path::Curve(c) => {
+            // The section at the piece's start swept along the edge's curve
+            // to its end: the extent is a fraction of the curve beyond the
+            // section (of a closed curve, of its whole length).
+            let beyond = if path.whole() {
+                c.length
+            } else {
+                c.length - from
+            };
+            let along = [PathCurve {
+                name: format!("{}:path{}", ctx.uid, n + 1),
+                curve: c.curve.clone(),
+            }];
+            ctx.kernel
+                .sweep(&SweepSpec {
+                    feature: ctx.uid,
+                    frame,
+                    regions: &regions,
+                    path: &along,
+                    extent1: (length / beyond).clamp(0.0, 1.0),
+                    extent2: 0.0,
+                    orientation: SweepOrientation::Perpendicular,
+                    twist: 0.0,
+                    taper: 0.0,
+                    guide: None,
+                    binormal: None,
+                    end_scale: 1.0,
+                    path_frame: None,
+                    tips: [None, None],
+                    older_start: false,
+                })
+                .map_err(kernel_error)
+        }
+    }
+}
+
 /// The weld's section at a joint's start, checked against the parts.
 fn section_of<K: Kernel>(
     k: &K,
@@ -2596,6 +3138,9 @@ fn section_of<K: Kernel>(
             if legs.under > 0.0 && !bears_penetration(k, joint, part, legs, (m, d1, d2, t))? {
                 return Ok(Err(Miss::TooFarUnder));
             }
+            if legs.slotted() && !bears_gap(k, joint, part, legs, (m, d1, nf, t))? {
+                return Ok(Err(Miss::GapOut));
+            }
             if found {
                 // A hollow the part closes round (a tube's bore): a ray from
                 // the toe on along d1, just above the other part's face,
@@ -2609,21 +3154,25 @@ fn section_of<K: Kernel>(
                     return Ok(Err(Miss::Enclosed));
                 }
             }
-            let drawn = if joint.gap > 0.0 {
-                gap_outline(legs, (d1s, d2s, nfs), joint.gap)
-            } else {
-                fillet_outline(legs, d1s, d2s)
-            };
-            let Some((y, outline)) = drawn else {
+            if joint.gap <= 0.0 {
+                return Ok(contour::fillet_section(legs, p0, d1s, d2s).map(Some));
+            }
+            let Some((y, outline)) = gap_outline(legs, (d1s, d2s, nfs), joint.gap) else {
                 return Ok(Err(Miss::NoOutline));
             };
+            let edge = outline.get(3).copied().unwrap_or([0.0; 2]);
+            let face = match contour::face_of(&outline, 1, legs.rise, [[0.0; 2], edge]) {
+                Ok(face) => face,
+                Err(miss) => return Ok(Err(miss)),
+            };
+            let frame = SketchFrame {
+                origin: add(p0, scale(nfs, joint.gap)),
+                x_axis: d1s,
+                y_axis: y,
+            };
             Ok(Ok(Some(Section {
-                frame: SketchFrame {
-                    origin: add(p0, scale(nfs, joint.gap)),
-                    x_axis: d1s,
-                    y_axis: y,
-                },
-                outline,
+                face,
+                ..Section::new(frame, outline)
             })))
         }
         WeldType::Groove => {
@@ -2646,14 +3195,27 @@ fn section_of<K: Kernel>(
             if !part.inside(k, &probes[..1])?[0] || !other.inside(k, &probes[1..])?[0] {
                 return Ok(Err(Miss::TooDeep));
             }
-            Ok(Ok(Some(Section {
-                frame: SketchFrame {
-                    origin: p0,
-                    x_axis: nfs,
-                    y_axis: depth_dir,
-                },
-                outline: groove_outline(size, values.bevels, values.gaps),
-            })))
+            let mut outline = groove_outline(size, values.bevels, values.gaps);
+            // The gap under the groove's root (mitcad#8210).
+            let slotted = values.slotted();
+            if slotted {
+                if outline.len() < 4 {
+                    return Ok(Err(Miss::NoRoot));
+                }
+                let lower = probes.map(|p| add(p, scale(y_mid, values.deep - size)));
+                if !part.inside(k, &lower[..1])?[0] || !other.inside(k, &lower[1..])?[0] {
+                    return Ok(Err(Miss::GapTooDeep));
+                }
+                let bottom = [-values.gaps[0], values.gaps[1]];
+                outline = contour::deepened(outline, bottom, values.deep);
+            }
+            let frame = SketchFrame {
+                origin: p0,
+                x_axis: nfs,
+                y_axis: depth_dir,
+            };
+            let prepared = (outline, slotted);
+            Ok(contour::capped(k, values, joint, (part, other), frame, prepared)?.map(Some))
         }
         WeldType::Spot => {
             // The overlap: the first spot place in from the edge on both
@@ -2685,19 +3247,19 @@ fn section_of<K: Kernel>(
             };
             let u = width / 2.0;
             let half = size / 2.0;
-            Ok(Ok(Some(Section {
-                frame: SketchFrame {
+            Ok(Ok(Some(Section::new(
+                SketchFrame {
                     origin: p0,
                     x_axis: scale(d1s, -1.0),
                     y_axis: nfs,
                 },
-                outline: vec![
+                vec![
                     [u - half, -size],
                     [u + half, -size],
                     [u + half, through],
                     [u - half, through],
                 ],
-            })))
+            ))))
         }
     }
 }
@@ -2781,7 +3343,11 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
         let solid = self.bead == WeldBead::Solid;
         // What a solid fillet weld reaches under the first part it takes
         // out of it (mitcad#6571).
-        let penetrates = self.kind == WeldType::Fillet && values.penetration > 0.0;
+        let legs = values.legs();
+        let penetrates = self.kind == WeldType::Fillet && legs.under > 0.0;
+        // The tools cut it where the bead is not what is taken out
+        // (mitcad#8210).
+        let apart = self.kind == WeldType::Fillet && legs.apart();
         if penetrates && solid && part.linked() {
             return Err(
                 "a solid fillet weld with penetration cuts into the part it welds, so that part \
@@ -3046,6 +3612,14 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
         // The shapes, their curves, a cosmetic bead's outline (in the weld's
         // coordinates) and the totals.
         let mut shapes: Vec<K::Shape> = Vec::new();
+        // What is cut out of the parts where that is not the bead: the
+        // preparations, the bevels and the gaps (mitcad#8210).
+        let mut cutters: Vec<K::Shape> = Vec::new();
+        let mut slots: Vec<K::Shape> = Vec::new();
+        // Beads that reach into the parts beside a groove's cap, and points
+        // inside them.
+        let mut raws: Vec<K::Shape> = Vec::new();
+        let mut inside: Vec<V3> = Vec::new();
         // A fillet's lofts laid on curved faces, reaching into the parts, and
         // points inside its bead (mitcad#7449).
         let mut lofts: Vec<K::Shape> = Vec::new();
@@ -3054,11 +3628,16 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
         let mut lines: Vec<Vec<V3>> = Vec::new();
         let mut outline: Vec<Vec<V3>> = Vec::new();
         let mut volume = 0.0;
+        let stride = if apart {
+            2 * CURVE_STRIDE
+        } else {
+            CURVE_STRIDE
+        };
         for (n, (i, j, from, to)) in placed.iter().copied().enumerate() {
             let l = &laid[i];
             let stretch = &l.stretches[j];
             let path = &l.joint.path;
-            let first = 1 + CURVE_STRIDE * n as u32;
+            let first = 1 + stride * n as u32;
             if values.kind == WeldType::Spot {
                 let (p, d1, _, nf, t) = l.joint.at(from);
                 let c = add(p, scale(d1, -values.size));
@@ -3168,7 +3747,24 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
                     sections.laid[0].1.area()
                 };
                 if solid {
-                    if runs.gaps.is_empty() {
+                    if apart && sections.tools.is_empty() {
+                        return Err(refused(Miss::NoOutline, self.body, &l.joint.edge));
+                    }
+                    if apart {
+                        let bevels: Vec<Section> =
+                            sections.tools.iter().map(|t| t.bevel.clone()).collect();
+                        cutters.push(laid_bead(k, ctx.uid, first, &bevels, false)?);
+                        let gaps: Vec<Section> = sections
+                            .tools
+                            .iter()
+                            .filter_map(|t| t.slot.clone())
+                            .collect();
+                        if !gaps.is_empty() {
+                            let first = first + CURVE_STRIDE;
+                            slots.push(laid_bead(k, ctx.uid, first, &gaps, false)?);
+                        }
+                    }
+                    if runs.gaps.is_empty() || apart {
                         // Reaching into the parts, which are cut from the
                         // lofts below (mitcad#7449).
                         let Some(wedges) = &sections.wedges else {
@@ -3235,74 +3831,31 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
                 ));
             }
             if solid {
-                let here = section.moved(&path.motion(from));
-                let (frame, turned) = facing(here.frame, &here.outline, path.tangent(from));
-                let regions = [polygon(first, &turned)];
-                let shape = match path {
-                    Path::Line { .. } => {
-                        extrude(ctx, frame, &regions, path.tangent(from), 0.0, length)?
-                    }
-                    Path::Arc {
-                        center,
-                        axis,
-                        radius,
-                        ..
-                    } => k
-                        .revolve(&RevolveSpec {
-                            feature: ctx.uid,
-                            frame,
-                            regions: &regions,
-                            axis: Axis {
-                                origin: *center,
-                                direction: *axis,
-                            },
-                            angle1: length / radius,
-                            angle2: None,
-                            target: None,
-                        })
-                        .map_err(kernel_error)?,
-                    Path::Curve(c) => {
-                        // The section at the piece's start swept along the
-                        // edge's curve to its end: the extent is a fraction
-                        // of the curve beyond the section (of a closed
-                        // curve, of its whole length).
-                        let beyond = if path.whole() {
-                            c.length
-                        } else {
-                            c.length - from
-                        };
-                        let along = [PathCurve {
-                            name: format!("{}:path{}", ctx.uid, n + 1),
-                            curve: c.curve.clone(),
-                        }];
-                        k.sweep(&SweepSpec {
-                            feature: ctx.uid,
-                            frame,
-                            regions: &regions,
-                            path: &along,
-                            extent1: (length / beyond).clamp(0.0, 1.0),
-                            extent2: 0.0,
-                            orientation: SweepOrientation::Perpendicular,
-                            twist: 0.0,
-                            taper: 0.0,
-                            guide: None,
-                            binormal: None,
-                            end_scale: 1.0,
-                            path_frame: None,
-                            tips: [None, None],
-                            older_start: false,
-                        })
-                        .map_err(kernel_error)?
-                    }
-                };
-                shapes.push(shape);
+                let tangent = path.tangent(from);
+                let here = section.moved(&path.motion(from)).facing(tangent);
+                let mut made = |region| along_path(ctx, path, (from, to), n, here.frame, region);
+                if let Some(cut) = here.cut.as_ref().filter(|_| prepared || penetrates) {
+                    cutters.push(made(polygon(first, cut))?);
+                }
+                if let Some((outline, face)) = &here.raw {
+                    raws.push(made(contour::profile(first, outline, *face))?);
+                    // Half way down the groove, between its walls.
+                    let middle = |i: usize| {
+                        let corners = section.prepared();
+                        (corners[0][i] + corners[1][i] + 2.0 * corners[2][i]) / 4.0
+                    };
+                    let centre = section.frame.point([middle(0), middle(1)]);
+                    inside.push(path.motion((from + to) / 2.0).apply_point(centre));
+                } else {
+                    shapes.push(made(here.region(first))?);
+                }
             }
         }
         let mut n = placed.len();
         for wrap in &wraps {
             volume += wrap.volume;
             if solid {
-                let region = polygon(1 + CURVE_STRIDE * n as u32, &wrap.section.outline);
+                let region = wrap.section.region(1 + stride * n as u32);
                 n += 1;
                 shapes.push(
                     k.revolve(&RevolveSpec {
@@ -3322,14 +3875,29 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
         }
         if !lofts.is_empty() {
             // With a penetration (mitcad#6571) the first part is cut by the
-            // bead below, not the bead by it.
-            let parts: &[&Part<K::Shape>] = if penetrates {
-                &[&other]
-            } else {
-                &[&part, &other]
-            };
-            shapes.extend(fitted(k, ctx.uid, &lofts, &centres, parts)?);
+            // bead below, not the bead by it; but where its bevel and its gap
+            // are cut by tools the bead is cut by what these leave of it, an
+            // empty gap still in place (mitcad#8210).
+            let mut parts = vec![placed_shape(k, &other)?];
+            if apart {
+                let filled = if legs.fill { slots.as_slice() } else { &[] };
+                let tools: Vec<&K::Shape> = cutters.iter().chain(filled).collect();
+                parts.extend(without(k, &part.shape, &tools)?);
+            } else if !penetrates {
+                parts.insert(0, placed_shape(k, &part)?);
+            }
+            shapes.extend(fitted(k, ctx.uid, &lofts, &centres, &parts)?);
         }
+        if !raws.is_empty() {
+            // The parts as the preparation leaves them (mitcad#8210).
+            let tools: Vec<&K::Shape> = cutters.iter().collect();
+            let mut parts = without(k, &placed_shape(k, &part)?, &tools)?;
+            if !one_part {
+                parts.extend(without(k, &placed_shape(k, &other)?, &tools)?);
+            }
+            shapes.extend(fitted(k, ctx.uid, &raws, &inside, &parts)?);
+        }
+        cutters.append(&mut slots);
         // The outline in the first part's coordinates, where a view places
         // that part.
         runs.bead = outline.iter().map(|line| part.local(line)).collect();
@@ -3348,13 +3916,23 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
             {
                 volume = measured.volume;
             }
+            // What is taken out of the parts: the bead, or what the tools
+            // cut (mitcad#8210).
+            let taken = match cutters.as_slice() {
+                [] => bead.clone(),
+                [one] => one.clone(),
+                more => {
+                    let refs: Vec<&K::Shape> = more.iter().collect();
+                    k.unite(&refs).map_err(kernel_error)?
+                }
+            };
             if prepared {
                 // The preparation out of both parts (one part's two lips).
                 let mut cut = vec![(part.uid, part.shape.clone())];
                 if !one_part {
                     cut.push((other.uid, other.shape.clone()));
                 }
-                changes.extend(apply_tool(ctx, BooleanOp::Cut, &cut, &bead, "weld")?);
+                changes.extend(apply_tool(ctx, BooleanOp::Cut, &cut, &taken, "weld")?);
             }
             if penetrates {
                 // What the bead reaches under the first part, out of it.
@@ -3362,7 +3940,7 @@ impl<K: Kernel> Evaluate<K> for WeldDef {
                     ctx,
                     BooleanOp::Cut,
                     &[(part.uid, part.shape.clone())],
-                    &bead,
+                    &taken,
                     "weld",
                 )?);
             }
@@ -3454,38 +4032,39 @@ fn facing(frame: SketchFrame, outline: &[[f64; 2]], along: V3) -> (SketchFrame, 
 /// A cosmetic weld's outline from `from` to `to` mm along its path, as a
 /// drawing draws its bead (mitcad#2745): each corner of its section (at
 /// the path's start) carried along the piece, but the corner on the joint
-/// edge itself, which the part's own edge draws; and the section closed at
-/// each end `ends` marks.
+/// edge itself, which the part's own edge draws, and those the bead covers,
+/// and a convex face's middle; and the section closed at each end `ends`
+/// marks.
 fn piece_outline(
     path: &Path,
     section: &Section,
     (from, to): (f64, f64),
     ends: [bool; 2],
 ) -> Vec<Vec<V3>> {
-    let corners: Vec<([f64; 2], V3)> = section
-        .outline
-        .iter()
-        .map(|c| (*c, section.frame.point(*c)))
-        .collect();
     let motions: Vec<Transform> = path
         .stations(from, to)
         .into_iter()
         .map(|s| path.motion(s))
         .collect();
-    let mut out: Vec<Vec<V3>> = corners
-        .iter()
-        .filter(|(c, _)| c[0].hypot(c[1]) > SAME_POINT)
-        .map(|(_, p)| motions.iter().map(|m| m.apply_point(*p)).collect())
+    let mut out: Vec<Vec<V3>> = section
+        .drawn()
+        .into_iter()
+        .filter(|c| c[0].hypot(c[1]) > SAME_POINT)
+        .map(|c| {
+            let p = section.frame.point(c);
+            motions.iter().map(|m| m.apply_point(p)).collect()
+        })
         .collect();
     for (at, end) in [from, to].into_iter().zip(ends) {
-        if end && corners.len() >= 3 {
+        if end && section.outline.len() >= 3 {
             let motion = path.motion(at);
-            let mut ring: Vec<V3> = corners
-                .iter()
-                .map(|(_, p)| motion.apply_point(*p))
-                .collect();
-            ring.push(ring[0]);
-            out.push(ring);
+            out.push(
+                section
+                    .ring()
+                    .into_iter()
+                    .map(|p| motion.apply_point(p))
+                    .collect(),
+            );
         }
     }
     out
@@ -3503,14 +4082,16 @@ fn laid_bead<K: Kernel>(
     sections: &[Section],
     bent: bool,
 ) -> Result<K::Shape, String> {
-    let profile = if bent {
-        stretches::bent_profile
-    } else {
-        polygon
-    };
     let regions: Vec<ProfileRegion> = sections
         .iter()
-        .map(|section| profile(first, &section.outline))
+        .map(|section| {
+            if bent {
+                let region = stretches::bent_profile(first, &section.outline);
+                contour::bowed(region, &section.outline, section.face)
+            } else {
+                section.region(first)
+            }
+        })
         .collect();
     let spec = LoftSpec {
         feature,
@@ -3560,8 +4141,8 @@ fn laid_volume(sections: &[(f64, Section)]) -> (f64, f64) {
 /// A cosmetic fillet's outline through its sections laid on the faces, as
 /// a drawing draws its bead (mitcad#5720): its two toes along the piece (the
 /// corner on the joint edge the part's own edge draws, the legs' points
-/// between lie on the faces), and the section closed at each end `ends`
-/// marks.
+/// between lie on the faces), a convex face's highest place between them
+/// (mitcad#8210), and the section closed at each end `ends` marks.
 fn laid_outline(sections: &[(f64, Section)], ends: [bool; 2]) -> Vec<Vec<V3>> {
     let toes = [LEG_PIECES, LEG_PIECES + 1];
     let mut out: Vec<Vec<V3>> = toes
@@ -3576,15 +4157,14 @@ fn laid_outline(sections: &[(f64, Section)], ends: [bool; 2]) -> Vec<Vec<V3>> {
     let (Some(start), Some(end)) = (sections.first(), sections.last()) else {
         return out;
     };
+    let crown: Option<Vec<V3>> = sections
+        .iter()
+        .map(|(_, s)| s.crown().map(|c| s.frame.point(c)))
+        .collect();
+    out.extend(crown);
     for ((_, section), closed) in [start, end].into_iter().zip(ends) {
         if closed {
-            let mut ring: Vec<V3> = section
-                .outline
-                .iter()
-                .map(|c| section.frame.point(*c))
-                .collect();
-            ring.push(ring[0]);
-            out.push(ring);
+            out.push(section.ring());
         }
     }
     out
@@ -3623,9 +4203,9 @@ fn wrap_outline(wrap: &Wrap) -> Vec<Vec<V3>> {
         })
         .collect();
     wrap.section
-        .outline
-        .iter()
-        .map(|c| wrap.section.frame.point(*c))
+        .drawn()
+        .into_iter()
+        .map(|c| wrap.section.frame.point(c))
         // A corner on the axis stays where it is.
         .filter(|p| off_axis(*p, wrap.axis.origin, wrap.axis.direction) > SAME_POINT)
         .map(|p| turns.iter().map(|t| t.apply_point(p)).collect())
@@ -3688,7 +4268,13 @@ fn corner_wrap(a: &Laid, b: &Laid) -> Option<Wrap> {
     }
     let mut section = sa.moved(&a.joint.path.motion(sa_at));
     // The bead outside the part goes round the corner: what it reaches
-    // under the part (mitcad#6571) meets inside the corner by itself.
+    // under the part (mitcad#6571) meets inside the corner by itself, and so
+    // do its bevel and its gap (mitcad#8210).
+    if a.joint.gap <= 0.0 {
+        section.outline.truncate(3);
+        section.cut = None;
+        section.covered.clear();
+    }
     if let Some(root) = section.outline.first_mut() {
         *root = [0.0, 0.0];
     }
@@ -3714,11 +4300,7 @@ mod tests {
 
     /// A fillet of two equal legs without penetration.
     fn equal(leg: f64) -> Legs {
-        Legs {
-            up: leg,
-            along: leg,
-            under: 0.0,
-        }
+        Legs::plain(leg, leg, 0.0)
     }
 
     #[test]
@@ -3744,11 +4326,7 @@ mod tests {
     fn a_fillets_two_legs_and_penetration() {
         // z1 = 6 up, z2 = 4 along, s = 1 under (mitcad#6571): a triangle 5
         // wide and 6 high.
-        let legs = Legs {
-            up: 6.0,
-            along: 4.0,
-            under: 1.0,
-        };
+        let legs = Legs::plain(6.0, 4.0, 1.0);
         let (_, outline) = fillet_outline(legs, [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]).unwrap();
         assert_eq!(outline, vec![[-1.0, 0.0], [4.0, 0.0], [0.0, 6.0]]);
         assert!(near(polygon_area(&outline), 15.0));
@@ -3822,14 +4400,12 @@ mod tests {
             section: {
                 let d1 = ng;
                 let (y, outline) = fillet_outline(equal(5.0), d1, [0.0, 0.0, 1.0]).unwrap();
-                Some(Section {
-                    frame: SketchFrame {
-                        origin: start,
-                        x_axis: d1,
-                        y_axis: y,
-                    },
-                    outline,
-                })
+                let frame = SketchFrame {
+                    origin: start,
+                    x_axis: d1,
+                    y_axis: y,
+                };
+                Some(Section::new(frame, outline))
             },
             joint: Joint {
                 edge: EdgeName::new(
@@ -3954,14 +4530,14 @@ mod tests {
         let path = quarter();
         // A 5 mm fillet on the outside of the bend: its centroid 5 / 3 out
         // from the edge, so its way is (20 + 5 / 3) pi / 2 (Pappus).
-        let section = Section {
-            frame: SketchFrame {
+        let section = Section::new(
+            SketchFrame {
                 origin: [20.0, 0.0, 0.0],
                 x_axis: [1.0, 0.0, 0.0],
                 y_axis: [0.0, 0.0, 1.0],
             },
-            outline: vec![[0.0, 0.0], [5.0, 0.0], [0.0, 5.0]],
-        };
+            vec![[0.0, 0.0], [5.0, 0.0], [0.0, 5.0]],
+        );
         let way = way_along(&path, section.centroid(), 0.0, path.length());
         let expected = (20.0 + 5.0 / 3.0) * std::f64::consts::FRAC_PI_2;
         assert!((way - expected).abs() < 1e-5 * expected, "{way} {expected}");
@@ -4067,14 +4643,14 @@ mod tests {
                 .rev()
                 .map(|j| [-sag * f(j) * f(j), leg * f(j)]),
         );
-        Section {
-            frame: SketchFrame {
+        Section::new(
+            SketchFrame {
                 origin,
                 x_axis: [1.0, 0.0, 0.0],
                 y_axis: [0.0, 1.0, 0.0],
             },
             outline,
-        }
+        )
     }
 
     #[test]
@@ -4083,14 +4659,14 @@ mod tests {
         // section laid on two flat faces: no drift; on faces bending away
         // 0.064 mm at the toes (a 3 mm leg on a pipe 70 round): that much.
         let (_, outline) = fillet_outline(equal(3.0), [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]).unwrap();
-        let triangle = Section {
-            frame: SketchFrame {
+        let triangle = Section::new(
+            SketchFrame {
                 origin: [0.0; 3],
                 x_axis: [1.0, 0.0, 0.0],
                 y_axis: [0.0, 1.0, 0.0],
             },
             outline,
-        };
+        );
         let along = Transform::translation([0.0, 0.0, 10.0]);
         let flat = laid([0.0, 0.0, 10.0], 3.0, 0.0);
         assert!(drift(&triangle, &along, &flat) < 1e-12);
@@ -4155,7 +4731,7 @@ mod tests {
                 .collect();
             let centre = [0.0, -way * r, 0.0];
             let under = |p: V3| way * (r - distance(p, centre));
-            let points = wedge(&corner, &along, &up, &[], depth).unwrap();
+            let (points, _) = wedge(&corner, &along, &up, &[], depth, 0.0).unwrap();
             assert_eq!(points.len(), 2 * LEG_PIECES + 1);
             for pair in points[..=LEG_PIECES + 1].windows(2).take(LEG_PIECES) {
                 for f in [0.0, 0.25, 0.5, 0.75, 1.0] {
@@ -4180,7 +4756,7 @@ mod tests {
         let back: Vec<OnFace> = (1..=LEG_PIECES)
             .map(|j| ([-0.25 * j as f64, 0.0, 0.0], [0.0, -1.0, 0.0]))
             .collect();
-        let points = wedge(&corner, &flat, &up, &back, depth).unwrap();
+        let (points, _) = wedge(&corner, &flat, &up, &back, depth, 0.0).unwrap();
         assert_eq!(points.len(), 2 * LEG_PIECES + 2);
         for (i, p) in points.iter().enumerate() {
             let y = if i == LEG_PIECES + 1 { 3.0 } else { -depth };
@@ -4191,7 +4767,7 @@ mod tests {
         // A slanted face that runs along the other part's face at its toe has
         // nowhere to go in.
         let level: Vec<OnFace> = up.iter().map(|_| ([0.0; 3], corner.side)).collect();
-        assert!(wedge(&corner, &flat, &level, &[], depth).is_none());
+        assert!(wedge(&corner, &flat, &level, &[], depth, 0.0).is_none());
     }
 
     #[test]
@@ -4217,5 +4793,31 @@ mod tests {
         assert_eq!(drawn[2].len(), 2 * LEG_PIECES + 2);
         assert_eq!(drawn[2][0], drawn[2][2 * LEG_PIECES + 1]);
         assert_eq!(laid_outline(&sections, [false, false]).len(), 2);
+        // A convex face's highest place goes along between the toes, also
+        // where no end is drawn; a hollow one has none.
+        let faced = |rise: f64| {
+            [(0.0, &a), (10.0, &b)].map(|(at, section)| {
+                let face = Some(Face {
+                    from: LEG_PIECES,
+                    rise,
+                });
+                (
+                    at,
+                    Section {
+                        face,
+                        ..section.clone()
+                    },
+                )
+            })
+        };
+        let drawn = laid_outline(&faced(1.0), [false, false]);
+        assert_eq!(drawn.len(), 3, "{drawn:?}");
+        let out = std::f64::consts::FRAC_1_SQRT_2;
+        let crown = [[1.5 + out, 1.5 + out, 0.0], [1.0 + out, 1.0 + out, 10.0]];
+        assert_eq!(drawn[2].len(), 2);
+        for (p, q) in drawn[2].iter().zip(crown) {
+            assert!(distance(*p, q) < 1e-9, "{drawn:?}");
+        }
+        assert_eq!(laid_outline(&faced(-0.5), [false, false]).len(), 2);
     }
 }

@@ -87,12 +87,26 @@ rust::Vec<CornerSetback> setbacks_to_rust(const std::vector<geometry::CornerSetb
   return converted;
 }
 
+geometry::FaceEdges face_edges(FilletTopology topology) {
+  switch (topology) {
+  case FilletTopology::Both:
+    return geometry::FaceEdges::All;
+  case FilletTopology::Rounded:
+    return geometry::FaceEdges::Outside;
+  case FilletTopology::Fillet:
+    return geometry::FaceEdges::Inside;
+  default:
+    throw std::invalid_argument("unknown fillet topology");
+  }
+}
+
 std::vector<geometry::FilletSet> fillet_sets(rust::Slice<const FilletSet> sets) {
   std::vector<geometry::FilletSet> converted;
   for (const FilletSet& set : sets) {
     geometry::FilletSet out;
     out.edges = names(set.edges);
     out.faces = names(set.faces);
+    out.face_edges = face_edges(set.topology);
     out.tangent_chain = set.tangent_chain;
     out.curvature = set.curvature;
     out.weight = set.weight;
@@ -201,15 +215,17 @@ std::shared_ptr<geometry::Shape> fillet(rust::Str feature, const geometry::Shape
   if (imported) {
     importer.emplace();
   }
-  return geometry::fillet(std::string(feature), body, fillet_sets(sets), rolling_ball_corners,
-                          setbacks_of(setbacks));
+  return geometry::with_former_names(geometry::fillet(std::string(feature), body, fillet_sets(sets),
+                                                      rolling_ball_corners, setbacks_of(setbacks)),
+                                     body);
 }
 
 std::shared_ptr<geometry::Shape> chamfer(rust::Str feature, const geometry::Shape& body,
                                          rust::Slice<const ChamferSet> sets, ChamferCornerKind corner,
                                          rust::Slice<const CornerSetback> setbacks) {
-  return geometry::chamfer(std::string(feature), body, chamfer_sets(sets), corner_type(corner),
-                           setbacks_of(setbacks));
+  return geometry::with_former_names(geometry::chamfer(std::string(feature), body, chamfer_sets(sets),
+                                                       corner_type(corner), setbacks_of(setbacks)),
+                                     body);
 }
 
 rust::Vec<CornerSetback> fillet_setback_corners(const geometry::Shape& body, rust::Slice<const FilletSet> sets,
@@ -265,8 +281,10 @@ rust::Vec<rust::String> shape_remark_places(const geometry::Shape& shape) {
 std::shared_ptr<geometry::Shape> chamfer_keeping_strips(rust::Str feature, const geometry::Shape& body,
                                                         rust::Slice<const ChamferSet> sets, ChamferCornerKind corner,
                                                         rust::Slice<const CornerSetback> setbacks, double kept_strip) {
-  return geometry::chamfer_keeping_strips(std::string(feature), body, chamfer_sets(sets), corner_type(corner),
-                                          setbacks_of(setbacks), kept_strip);
+  return geometry::with_former_names(
+      geometry::chamfer_keeping_strips(std::string(feature), body, chamfer_sets(sets), corner_type(corner),
+                                       setbacks_of(setbacks), kept_strip),
+      body);
 }
 
 } // namespace mitcad::bridge

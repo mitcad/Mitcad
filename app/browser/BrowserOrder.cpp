@@ -69,6 +69,63 @@ QStringList folderOrder(const QVector<Sibling>& siblings) {
   return folders;
 }
 
+QStringList orderedFolders(const QStringList& found, const QStringList& kept) {
+  QStringList folders;
+  for (const QString& folder : kept) {
+    if (found.contains(folder)) {
+      folders << folder;
+    }
+  }
+  for (const QString& folder : found) {
+    if (!kept.contains(folder)) {
+      folders << folder;
+    }
+  }
+  return folders;
+}
+
+QStringList foldersIn(const DocumentSnapshot& snapshot, const QString& parent) {
+  const DocumentSnapshot::Occurrence* owner = parent.isEmpty() ? nullptr : findOccurrence(snapshot.occurrences, parent);
+  return orderedFolders(folderOrder(siblingsIn(snapshot, parent)),
+                        snapshot.folderOrderOf(owner != nullptr ? owner->component : QStringLiteral("C0"),
+                                               QStringLiteral("components")));
+}
+
+QJsonObject folderReorderCommand(const QString& component, const QString& kind, const QStringList& shown,
+                                 const QStringList& kept, const QStringList& moved, const QString& anchor,
+                                 bool after) {
+  QStringList moving;
+  QStringList order;
+  for (const QString& folder : shown) {
+    if (moved.contains(folder) && folder != anchor) {
+      moving << folder;
+    } else {
+      order << folder;
+    }
+  }
+  const qsizetype beside = order.indexOf(anchor);
+  if (moving.isEmpty() || beside < 0) {
+    return {};
+  }
+  const qsizetype at = beside + (after ? 1 : 0);
+  order = order.mid(0, at) + moving + order.mid(at);
+  if (order == shown) {
+    return {};
+  }
+  QStringList all;
+  qsizetype next = 0;
+  for (const QString& folder : kept) {
+    all << (shown.contains(folder) ? order.at(next++) : folder);
+  }
+  all += order.mid(next);
+  return {{QStringLiteral("cmd"), QStringLiteral("reorder_folder")},
+          {QStringLiteral("component"), component},
+          {QStringLiteral("kind"), kind},
+          {QStringLiteral("folder"), all.first()},
+          {QStringLiteral("with"), QJsonArray::fromStringList(all.mid(1))},
+          {QStringLiteral("index"), 0}};
+}
+
 QStringList groupOf(const QVector<Sibling>& siblings, const QString& folder) {
   QStringList paths;
   for (const Sibling& sibling : siblings) {

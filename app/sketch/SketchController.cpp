@@ -13,9 +13,11 @@
 #include <QAction>
 #include <QButtonGroup>
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QLabel>
@@ -24,7 +26,9 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QResizeEvent>
+#include <QScopeGuard>
 #include <QSettings>
+#include <QTimer>
 #include <QToolButton>
 #include <QToolTip>
 #include <QtLogging>
@@ -32,6 +36,7 @@
 
 #include "../OcctViewer.hpp"
 #include "../mcp/LogNames.hpp"
+#include "../view/AnnotationDialogs.hpp"
 #include "../view/ViewToolTip.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/CommandKeyTexts.hpp"
@@ -88,17 +93,18 @@ private:
   std::function<void()> m_accept;
 };
 
-// Ctrl+D (Cmd+D on macOS) in a value field with the R/Ø switch: the
-// switch, before the window's shortcuts and the field's own keys
-// (mitcad#3213).
-class SizeSwitchKeyFilter : public QObject {
+// A letter with Ctrl (Cmd on macOS) in a value field, before the window's
+// shortcuts and the field's own keys: Ctrl+D the R/Ø switch (mitcad#3213),
+// Ctrl+T the dimension's tolerance (mitcad#8219).
+class FieldKeyFilter : public QObject {
 public:
-  SizeSwitchKeyFilter(QObject* parent, std::function<void()> toggle) : QObject(parent), m_toggle(std::move(toggle)) {}
+  FieldKeyFilter(QObject* parent, Qt::Key letter, std::function<void()> action)
+      : QObject(parent), m_letter(letter), m_action(std::move(action)) {}
 
-  static bool isSwitchKey(const QKeyEvent* key) {
+  bool isSwitchKey(const QKeyEvent* key) const {
     const Qt::KeyboardModifiers held = key->modifiers() & ~Qt::KeyboardModifiers(Qt::KeypadModifier);
-    // Or a non-Latin layout's key at D's place (mitcad#5001).
-    return (key->key() == Qt::Key_D || keyAtPosition(*key) == Qt::Key_D) && held == Qt::ControlModifier;
+    // Or a non-Latin layout's key at the letter's place (mitcad#5001).
+    return (key->key() == m_letter || keyAtPosition(*key) == m_letter) && held == Qt::ControlModifier;
   }
 
   bool eventFilter(QObject* watched, QEvent* event) override {
@@ -107,14 +113,15 @@ public:
       return true;
     }
     if (event->type() == QEvent::KeyPress && isSwitchKey(static_cast<QKeyEvent*>(event))) {
-      m_toggle();
+      m_action();
       return true;
     }
     return QObject::eventFilter(watched, event);
   }
 
 private:
-  std::function<void()> m_toggle;
+  Qt::Key m_letter;
+  std::function<void()> m_action;
 };
 
 // The sketch modes of every open document window: Show points is one
@@ -127,6 +134,13 @@ std::vector<SketchController*>& liveControllers() {
 
 // A press that moves further than this starts a drag.
 constexpr double kDragPixels = kClickPixels;
+// What the sketch work of the moves since the last shown frame may take (ms)
+// before only the newest of the waiting ones is worked out: half a frame at
+// 120 per second.
+constexpr double kMoveBudgetMs = 4.0;
+// How long a drag's step waits for the frame of the one before it (ms): a
+// view that is covered or never painted shows none.
+constexpr int kUnshownMs = 50;
 // A point dragged with these held goes where it is dropped, without
 // snapping (mitcad#1538): Shift, or Alt where the desktop leaves Alt-drags
 // to the application, as the drawing sheet's tools.
@@ -782,8 +796,8 @@ void SketchOp::constrain(QString point, const Snap& snap) {
   // Vertical between the two points, only when safe, as the other
   // automatic constraints; the origin made now when the sketch lacks it.
   const auto align = [&](const QString& with, const QString& type) {
-    if (with.isEmpty() || point.isEmpty()) {
-      return;
+    if (with.isEmpty() || point.isEmpty() || with == trackPick()) {
+      return; // a track point at no point of the sketch holds nothing (mitcad#8194)
     }
     const QString other = axisInput(with);
     if (other.isEmpty() || other == point) {
@@ -851,6 +865,9 @@ bool SketchOp::addAuto(const QJsonObject& constraint, const QString& why, QStrin
 }
 
 void SketchOp::addTangents(const QString& curve) {
+  if (!m_c.objectSnapRuns(QStringLiteral("tangent"))) {
+    return; // unchecked in the Object snap menu (mitcad#8194)
+  }
   for (const QJsonObject& tangent : tangentCandidates(model(), curve)) {
     addAuto(tangent);
   }
@@ -1203,8 +1220,11 @@ SketchController::SketchController(SketchHost& host, SketchView& viewer, Command
   // saved (mitcad#5365).
   m_showDimensions = showSketchDimensions();
   m_showConstraints = showSketchConstraints();
-  // Snap to point alignment (mitcad#4282): off until the user turns it on.
-  m_pointAlignment = QSettings().value(QStringLiteral("sketch/pointAlignment"), false).toBool();
+  // Snap to point alignment (mitcad#4282): on until the user turns it off
+  // (mitcad#8066); an import or the settings sync reaches open windows too.
+  m_pointAlignment = snapToPointAlignment();
+  connect(&SketchPreferenceNotifier::instance(), &SketchPreferenceNotifier::pointAlignmentChanged, this,
+          &SketchController::followPointAlignment);
   // Off, every shown sketch's points are drawn without markers, finished
   // sketches and 3D sketches too (mitcad#1764, mitcad#3625).
   viewer.setSketchPointsHidden(!m_showPoints);
@@ -1328,6 +1348,10 @@ SketchController::SketchController(SketchHost& host, SketchView& viewer, Command
   m_dragTimer.setSingleShot(true);
   connect(&m_dragTimer, &QTimer::timeout, this, &SketchController::applyDrag);
   TestSync::watch(&m_dragTimer);
+  m_moveTimer.setSingleShot(true);
+  connect(&m_moveTimer, &QTimer::timeout, this, &SketchController::giveHeldMove);
+  TestSync::watch(&m_moveTimer);
+  connect(&viewer.viewSignals(), &SketchViewSignals::framePresented, this, &SketchController::framePresented);
   // The pointer's place is logged once the pointer rests (mitcad#254).
   m_pointerTimer.setSingleShot(true);
   m_pointerTimer.setInterval(150);
@@ -1437,6 +1461,7 @@ void SketchController::enter(const QString& uid, std::optional<LoadedSketch> loa
   m_clickPlaces.clear();
   m_acquired.clear();
   m_alignPoints.clear();
+  m_snapChoices.clear(); // each edit starts with every object snap (mitcad#8194)
   m_flashed.clear();
   m_flashTimer.stop();
   m_dwellTimer.stop();
@@ -1528,6 +1553,9 @@ void SketchController::leave() {
   m_pressed = false;
   m_dragging = false;
   m_dragTimer.stop();
+  m_moveTimer.stop();
+  m_heldMove.reset();
+  stopWatchingFrames();
   m_textOverride.reset();
   m_pointerTimer.stop();
   m_pointerText.clear();
@@ -1543,6 +1571,7 @@ void SketchController::leave() {
   // Show › Open Ends stays as it was set for the next edit (mitcad#6296);
   // the model's open ends go with the model below.
   m_showUnconstrained = false; // mitcad#5804
+  m_snapChoices.clear();       // mitcad#8194
   // Its points stay as Show points says wherever it is shown (mitcad#1764):
   // the view keeps the setting after the sketch is finished.
   m_viewer.setSketchThrough(QString());
@@ -2232,6 +2261,9 @@ void SketchController::stopTool() {
   m_dwellTimer.stop();
   releaseAcquired(QStringLiteral("the tool ended"));
   releaseAlignPoints(QStringLiteral("the tool ended"));
+  m_once = Once(); // mitcad#8194; its fields go with the tool's below
+  m_placedPress.reset();
+  m_toolPrompt.clear();
   // Ended or switched: its errors go with it (mitcad#1621).
   m_host.closeMessageSource(kToolSource);
   m_newText.reset(); // placed and not added (mitcad#6990)
@@ -2269,6 +2301,11 @@ bool SketchController::confirm() {
       m_overlay->update();
       return true;
     }
+    // From's offset typed: the point placed there (mitcad#8194).
+    if (confirmSnapOnce()) {
+      m_overlay->update();
+      return true;
+    }
     // A point Enter places from typed values releases the acquired points
     // as a click's does (mitcad#5755); off their guides, as the typed
     // values place it.
@@ -2278,6 +2315,7 @@ bool SketchController::confirm() {
       hint(tr("Sketch: choose a tool, or %1.").arg(m_registry.shortcutHint(QStringLiteral("sketch.finish"))));
     } else {
       releaseAlignPointsAfter(before, false);
+      settleSnapOnce(before);
     }
     m_overlay->update();
     return true;
@@ -2319,6 +2357,17 @@ bool SketchController::cancel() {
     return true;
   }
   if (m_tool) {
+    // The Object snap menu's action for the next point first (mitcad#8194):
+    // the tool keeps its points.
+    if (dropSnapOnce(QLatin1String("Esc"))) {
+      updateCursor(m_cursor);
+      if (m_cursorValid) {
+        moveTool();
+      }
+      placeFields();
+      m_overlay->update();
+      return true;
+    }
     // Esc releases the lines acquired for their extensions (mitcad#2035)
     // and the points acquired for their alignment (mitcad#4282), and steps
     // back as before.
@@ -2428,6 +2477,7 @@ bool SketchController::buttonWaitsForTool(const QEvent& event) {
 
 void SketchController::resetTool() {
   closeEditor();
+  dropSnapOnce(QLatin1String("the tool starts over")); // mitcad#8194
   if (m_tool) {
     for (int guard = 0; guard < 16 && m_tool->cancel(); ++guard) {
     }
@@ -3262,6 +3312,11 @@ void SketchController::editDimension(const QString& id) {
       return diameter == wasDiameter ? text : prefix + switchedSizeText(shown, diameter, own, scale, decimals);
     });
   }
+  // Tolerance… (mitcad#8219), not on the label of an offset without a
+  // dimension.
+  if (!d->isDerivedOffset()) {
+    addEditorTolerance();
+  }
   // Its own parameter is offered as kept as a user parameter, which a value
   // that uses it does (mitcad#1535).
   if (ParameterField* field = m_editor ? ParameterField::of(m_editor) : nullptr;
@@ -3717,6 +3772,7 @@ void SketchController::setGridSnap(bool on) {
 }
 
 void SketchController::setExtensionSnap(bool on) {
+  m_snapChoices.forget(QStringLiteral("extension")); // the palette's box has the last word (mitcad#8194)
   if (on == m_extensionSnap) {
     return;
   }
@@ -3734,8 +3790,15 @@ void SketchController::setPointAlignment(bool on) {
   if (on == m_pointAlignment) {
     return;
   }
+  saveSnapToPointAlignment(on);
+  followPointAlignment(on);
+}
+
+void SketchController::followPointAlignment(bool on) {
+  if (on == m_pointAlignment) {
+    return;
+  }
   m_pointAlignment = on;
-  QSettings().setValue(QStringLiteral("sketch/pointAlignment"), on);
   qDebug().noquote() << QStringLiteral("Snap to point alignment %1")
                             .arg(on ? QStringLiteral("on") : QStringLiteral("off"));
   if (!on) {
@@ -3764,7 +3827,7 @@ void SketchController::restartDwell(const QPointF& position, Qt::KeyboardModifie
   // The key chosen in Preferences (Pause alignment hints with, mitcad#4771)
   // pauses the hints; a Pointer move gesture of the other key moves the
   // view, and the pointer does not rest on the sketch meanwhile.
-  if (!m_tool || !m_tool->snaps() || !(m_extensionSnap || m_pointAlignment) || m_dragging ||
+  if (!m_tool || !m_tool->snaps() || !(objectSnapRuns(QStringLiteral("extension")) || m_pointAlignment) || m_dragging ||
       pausesAlignmentHints(modifiers) || m_viewer.pointerMoveAction() != NavigationAction::None) {
     m_dwellTimer.stop();
     return;
@@ -3780,8 +3843,9 @@ void SketchController::restartDwell(const QPointF& position, Qt::KeyboardModifie
 }
 
 void SketchController::acquireAtDwell() {
-  if (!isActive() || !m_tool || !m_tool->snaps() || !(m_extensionSnap || m_pointAlignment) || m_dragging ||
-      m_editor || pausesAlignmentHints(QGuiApplication::keyboardModifiers()) ||
+  const bool extensions = objectSnapRuns(QStringLiteral("extension")); // mitcad#8194
+  if (!isActive() || !m_tool || !m_tool->snaps() || !(extensions || m_pointAlignment) || m_dragging || m_editor ||
+      pausesAlignmentHints(QGuiApplication::keyboardModifiers()) ||
       m_viewer.pointerMoveAction() != NavigationAction::None) {
     return;
   }
@@ -3826,10 +3890,16 @@ void SketchController::acquireAtDwell() {
     m_overlay->update();
     return;
   }
-  const CurveData* line = m_extensionSnap && under.kind == Snap::Kind::OnCurve && under.axis.isEmpty() &&
-                                  !under.onExtension() && !under.aligned()
-                              ? m_model.curve(under.curve)
-                              : nullptr;
+  // With Nearest unchecked in the Object snap menu (mitcad#8194) nothing
+  // snaps along the line, and its extension still runs.
+  QString rested;
+  if (extensions && under.kind == Snap::Kind::OnCurve && under.axis.isEmpty() && !under.onExtension() &&
+      !under.aligned()) {
+    rested = under.curve;
+  } else if (extensions && !under.onGeometry() && !objectSnapRuns(QStringLiteral("nearest"))) {
+    rested = entityAt(m_cursor, PickCurves);
+  }
+  const CurveData* line = rested.isEmpty() ? nullptr : m_model.curve(rested);
   if (line == nullptr || !line->isLine() || !line->axis.isEmpty()) {
     return;
   }
@@ -3871,15 +3941,15 @@ SketchController::ToolProgress SketchController::toolProgress() const {
   return progress;
 }
 
+bool SketchController::pointTaken(const ToolProgress& before) const {
+  return m_actionsCommitted != before.committed || (m_tool && m_tool->pointsHeld() > before.held);
+}
+
 void SketchController::releaseAlignPointsAfter(const ToolProgress& before, bool onGuide) {
   if (m_alignPoints.isEmpty()) {
     return;
   }
-  // A point taken: one more held, or an action committed (the shape's last
-  // point, the Point tool's, a line of a chain). A shape given up at its
-  // last click (the model refused it) holds fewer and committed nothing.
-  const bool taken = m_actionsCommitted != before.committed || (m_tool && m_tool->pointsHeld() > before.held);
-  if (!taken) {
+  if (!pointTaken(before)) {
     // For UI tests.
     qDebug().noquote() << QStringLiteral("Sketch points kept: no point placed");
     return;
@@ -5660,6 +5730,15 @@ void SketchController::hint(const QString& message) {
   // A running tool's prompt ends with how Esc and Enter act (mitcad#5804:
   // the palette's tool row that said so is gone).
   const QString prompt = m_tool ? withToolKeys(message) : message;
+  if (m_tool) {
+    // The prompt of the menu's action for the next point (mitcad#8194) stands
+    // until it ends; a notice comes before it.
+    m_toolPrompt = message;
+    if (m_once.hinted && m_notice.isEmpty()) {
+      return;
+    }
+    m_once.hinted = false;
+  }
   if (m_notice.isEmpty()) {
     m_host.showHint(prompt);
     return;
@@ -5738,10 +5817,15 @@ void SketchController::updateCursor(const QPointF& position) {
     // Preferences (Pause alignment hints with: Alt or Shift by default,
     // mitcad#4771) is held.
     const bool hintsPaused = pausesAlignmentHints(QGuiApplication::keyboardModifiers());
-    settings.extensions = m_extensionSnap && !hintsPaused;
+    settings.extensions = objectSnapRuns(QStringLiteral("extension")) && !hintsPaused;
     settings.acquired = m_acquired;
     settings.alignment = m_pointAlignment && !hintsPaused;
     settings.alignPoints = m_alignPoints;
+    // The snaps unchecked in the Object snap menu, all of them for None
+    // (mitcad#8194).
+    if (!m_tool->picksCurve()) {
+      settings.off = m_snapChoices.off(m_once.action == SnapOnce::None);
+    }
     // Preferences › Sketch › Snap to alignment guides off (mitcad#5755):
     // the guides near the cursor are drawn, from a snap of their own, and
     // the tool's snap leaves them out (no position, marker or constraint).
@@ -5761,7 +5845,9 @@ void SketchController::updateCursor(const QPointF& position) {
       qDebug().noquote() << QStringLiteral("Alignment guides shown without snapping: %1")
                                 .arg(guideText.isEmpty() ? QStringLiteral("none") : guideText);
     }
+    trackSnapOnce(settings);
     m_snap = snap(settings, *raw, position);
+    applySnapOnce(*raw, settings.gridStep);
   } else {
     m_snap = Snap();
     m_snap.at = *raw;
@@ -5771,6 +5857,12 @@ void SketchController::updateCursor(const QPointF& position) {
   // Snapped to a point (not onto a curve or the grid): the cursor shows it.
   m_viewer.setSketchSnapping(m_tool && m_snap.onGeometry() && !m_snap.alongCurve());
   setPointerText(pointerTextAt(m_snap.at));
+}
+
+void SketchController::holdPlacedPress(const QPointF& position) {
+  if (m_tool && m_cursorValid && m_placedPress && screenDistance(position, m_placedPressAt) <= kDragPixels) {
+    m_snap = *m_placedPress;
+  }
 }
 
 Snap SketchController::placedSnap() const {
@@ -5833,6 +5925,21 @@ bool SketchController::eventFilter(QObject* watched, QEvent* event) {
   // on it, and the view's sketch view part is gone by then.
   if (m_viewerLife.expired()) {
     return QObject::eventFilter(watched, event);
+  }
+  // The view's window paints next (watchFrames, mitcad#8159).
+  if (m_frameWindow != nullptr && watched == m_frameWindow.data()) {
+    if (event->type() == QEvent::UpdateRequest) {
+      beforeFrame();
+    }
+    if (watched != m_viewWidget.data()) {
+      return QObject::eventFilter(watched, event);
+    }
+  }
+  // Any other input, also a value field's key, finds the pointer where a
+  // waiting move put it (mitcad#8159).
+  if (m_heldMove != nullptr && event->type() != QEvent::MouseMove && event->type() != QEvent::HoverMove &&
+      (event->isInputEvent() || event->type() == QEvent::Leave || event->type() == QEvent::WindowBlocked)) {
+    giveHeldMove();
   }
   if (watched == m_viewWidget.data()) {
     return viewerEvent(event);
@@ -6008,7 +6115,22 @@ bool SketchController::viewerEvent(QEvent* event) {
         return false;
       }
     }
+    // Moves faster than their work (mitcad#8159): the newest one follows once
+    // the queue is empty, answered as it would be now.
+    if (holdsMove(*e)) {
+      return !m_tool || (e->buttons() & Qt::LeftButton) != 0;
+    }
+    QElapsedTimer moveClock;
+    moveClock.start();
+    const auto countMove = qScopeGuard([this, &moveClock] {
+      if (m_tool || m_dragging) {
+        m_moveMs += static_cast<double>(moveClock.nsecsElapsed()) / 1.0e6;
+      }
+    });
     updateCursor(e->position());
+    if ((e->buttons() & Qt::LeftButton) != 0) {
+      holdPlacedPress(e->position());
+    }
     // Not while a job holds the model (mitcad#6114): a later move starts it.
     if (m_pressed && !m_dragging && screenDistance(e->position(), m_pressPosition) > kDragPixels &&
         m_host.modelReadableNow()) {
@@ -6019,10 +6141,11 @@ bool SketchController::viewerEvent(QEvent* event) {
         if (m_dragSnaps) {
           snapDrag(e->position(), e->modifiers()); // mitcad#1538
         }
+        m_dragFreely = dragsFreely(e->modifiers());
         m_dragTarget = m_snap.at;
         m_dragPending = true;
         if (!m_dragTimer.isActive()) {
-          m_dragTimer.start(0);
+          m_dragTimer.start(m_dragStepUnshown ? kUnshownMs : 0); // framePresented starts it sooner
         }
       }
       return true;
@@ -6098,11 +6221,19 @@ bool SketchController::viewerEvent(QEvent* event) {
       return true;
     }
     updateCursor(e->position());
+    m_placedPress.reset();
     if (m_tool) {
       // A click is no rest on a line (mitcad#2035); a point placed on an
       // acquired line's extension, or where one meets another curve,
       // releases the acquired lines.
       m_dwellTimer.stop();
+      // The first point of the Object snap menu's action (mitcad#8194) is no
+      // point of the tool's, nor is a click with an offset that is no length.
+      if (m_cursorValid && (takeSnapOncePick() || snapOnceRefused())) {
+        m_guideHeldPress = true;
+        m_overlay->update();
+        return true;
+      }
       // A tutorial's guide step may hold the click back (mitcad#2440): a
       // point it does not wait for, a value box with another value.
       m_guideHeldPress = m_cursorValid && m_guideCheck && m_tool->snaps() && !m_guideCheck(&m_snap);
@@ -6114,6 +6245,11 @@ bool SketchController::viewerEvent(QEvent* event) {
       const bool onGuide = m_cursorValid && m_snap.aligned();
       const ToolProgress before = toolProgress();
       if (m_cursorValid) {
+        restoreToolFields(false); // mitcad#8194
+        if (m_snap.kind == Snap::Kind::Placed) {
+          m_placedPress = m_snap;
+          m_placedPressAt = e->position();
+        }
         // The keys held reach the tool with the place (mitcad#2090).
         m_snap.modifiers = e->modifiers();
         m_tool->press(m_snap);
@@ -6129,6 +6265,7 @@ bool SketchController::viewerEvent(QEvent* event) {
       // refused keeps them.
       if (m_cursorValid) {
         releaseAlignPointsAfter(before, onGuide);
+        settleSnapOnce(before);
       }
       placeFields();
       m_overlay->update();
@@ -6229,6 +6366,8 @@ bool SketchController::viewerEvent(QEvent* event) {
     }
     if (m_tool) {
       updateCursor(e->position());
+      holdPlacedPress(e->position());
+      m_placedPress.reset();
       // The release of a press a guide step held back is held back too.
       const bool held = std::exchange(m_guideHeldPress, false);
       if (m_cursorValid && !held) {
@@ -6256,7 +6395,13 @@ bool SketchController::viewerEvent(QEvent* event) {
           }
           m_dropSnap = m_snap;
         }
+      } else if (!m_dragFreely && dragsFreely(e->modifiers())) {
+        // Shift or Alt pressed since the last move: the curve goes where the
+        // pointer puts it, touching nothing (mitcad#8098).
+        m_dragFreely = true;
+        m_dragPending = m_dragPending || m_dragContact.has_value();
       }
+      m_dropContact = true;
       endDrag();
       return true;
     }
@@ -6280,6 +6425,12 @@ bool SketchController::viewerEvent(QEvent* event) {
     }
     if (m_tool) {
       updateCursor(e->position());
+      // Not the second point of the Object snap menu's action (mitcad#8194):
+      // a double-click picks its first.
+      if (m_once.action != SnapOnce::Off) {
+        m_guideHeldPress = true;
+        return true;
+      }
       // The second press of a double-click, as a press (mitcad#2440).
       m_guideHeldPress = m_cursorValid && m_guideCheck && m_tool->snaps() && !m_guideCheck(&m_snap);
       if (!m_guideHeldPress) {
@@ -6485,6 +6636,7 @@ void SketchController::startDrag() {
   m_dragging = true;
   m_dragDepth = undoDepth();
   m_dragSteps = 0;
+  m_dragStepUnshown = false;
   m_dragHandleRefusal.clear();
   m_dragStart = sketchAt(m_pressPosition).value_or(V2{});
   m_dragLast = m_dragStart;
@@ -6501,6 +6653,12 @@ void SketchController::startDrag() {
   // A single point (a curve's end included) snaps as the Line tool's
   // points do (mitcad#1538); a curve or a selection moves as before.
   m_dropSnap = Snap();
+  m_dragContact.reset();
+  m_dragContactShift = V2{};
+  m_dragContactSkip = contactsHeld(m_model, m_dragEntity);
+  m_dragFreely = false;
+  m_dropContact = false;
+  m_loggedDragContact.clear();
   m_loggedDragSnap.clear();
   m_dragSkipPoints.clear();
   m_dragSkipCurves.clear();
@@ -6678,6 +6836,71 @@ bool SketchController::holdAtDrop(const QString& point, const Snap& snap) {
   // "Constraint coincident on … not added: …".
   qDebug().noquote() << QStringLiteral("Drag of %1 dropped on %2: %3")
                             .arg(point, snap.describe(),
+                                 held ? QStringLiteral("held there") : QStringLiteral("nothing added"));
+  return held;
+}
+
+std::optional<CurveContact> SketchController::dragContact(const Curve2& drawn, const V2* pointer,
+                                                          const QString& only) const {
+  if (m_dragFreely || !addConstraintsWhileDrawing()) {
+    return std::nullopt;
+  }
+  ContactSearch search;
+  search.model = &m_model;
+  search.family = drawn.type == Curve2::Type::Arc ? ContactFamily::Move : ContactFamily::Radius;
+  search.a = drawn.center;
+  search.drawn = drawn;
+  if (pointer != nullptr) {
+    search.pointer = *pointer;
+  }
+  search.tolerance = kContactPixels * pixel();
+  search.picked = only;
+  search.skip = m_dragContactSkip;
+  auto contact = tangentContact(search);
+  return contact && !only.isEmpty() && contact->curve != only ? std::nullopt : contact;
+}
+
+bool SketchController::settleDragContact(const QString& other) {
+  // Nearer than the model lets an automatic constraint move anything.
+  constexpr double kTouching = 5e-10;
+  for (int correction = 0;; ++correction) {
+    const CurveData* c = m_model.curve(m_dragEntity);
+    const auto contact = c != nullptr ? dragContact(c->curve, nullptr, other) : std::nullopt;
+    if (!contact) {
+      return false;
+    }
+    if (contact->offset <= kTouching) {
+      m_dragContact = contact;
+      return true;
+    }
+    if (correction == 3) {
+      return false;
+    }
+    QJsonObject cmd{{QStringLiteral("cmd"), QStringLiteral("sketch.drag")},
+                    {QStringLiteral("sketch"), m_uid},
+                    {QStringLiteral("entity"), m_dragEntity}};
+    if (c->isCircle()) {
+      cmd.insert(QStringLiteral("radius"), contact->made.radius);
+    } else {
+      cmd.insert(QStringLiteral("by"), xy(contact->made.center - c->curve.center));
+    }
+    try {
+      runModel(cmd);
+      ++m_dragSteps;
+    } catch (const std::exception&) {
+      return false;
+    }
+    m_host.refreshScene();
+  }
+}
+
+bool SketchController::holdDragContact(const QString& curve, const CurveContact& contact) {
+  SketchOp op(*this);
+  op.addAuto(contactTangent(contact.curve, curve));
+  const bool held = op.commit();
+  // For UI tests; a refusal's reason is in the "Auto constraint skipped" line.
+  qDebug().noquote() << QStringLiteral("Drag of %1 dropped touching %2: %3")
+                            .arg(curve, contact.curve,
                                  held ? QStringLiteral("held there") : QStringLiteral("nothing added"));
   return held;
 }
@@ -6912,9 +7135,16 @@ void SketchController::applyDrag() {
   const V2 target = m_dragTarget;
   if (!m_dragDimension.isEmpty()) {
     m_textOverride = std::make_pair(m_dragDimension, target);
+    m_dragStepUnshown = true;
     m_overlay->update();
     return;
   }
+  // The circle or arc a dragged one comes to touch (mitcad#8098).
+  std::optional<CurveContact> contact;
+  // An arc dragged (W-484): its center as the pointer alone would have it, and
+  // what this step's contact adds to that.
+  std::optional<V2> arcAlone;
+  V2 contactAdded;
   QJsonObject cmd{{QStringLiteral("cmd"), QStringLiteral("sketch.drag")},
                   {QStringLiteral("sketch"), m_uid}};
   if (!m_dragHandlePoint.isEmpty()) {
@@ -6956,7 +7186,9 @@ void SketchController::applyDrag() {
   } else if (const CurveData* c = m_model.curve(m_dragEntity)) {
     cmd.insert(QStringLiteral("entity"), m_dragEntity);
     if (c->isCircle()) {
-      cmd.insert(QStringLiteral("radius"), std::max(dist(target, c->curve.center), 1e-3));
+      const double radius = std::max(dist(target, c->curve.center), 1e-3);
+      contact = dragContact(Curve2::circle(c->curve.center, radius), &target);
+      cmd.insert(QStringLiteral("radius"), contact ? contact->made.radius : radius);
     } else if (c->isEllipse()) {
       // An ellipse's or elliptical arc's rim (mitcad#3899): the grabbed
       // point and where it goes, so the model can change the radii its
@@ -6964,10 +7196,24 @@ void SketchController::applyDrag() {
       const V2 grabbed = c->curve.nearest(m_dragLast);
       cmd.insert(QStringLiteral("from"), xy(grabbed));
       cmd.insert(QStringLiteral("to"), xy(target));
+    } else if (c->isArc()) {
+      // As another curve below, but from where the pointer alone would have
+      // the arc: what touching another curve added is taken off first, else a
+      // slow drag away from the contact is taken back at each step (W-484).
+      Curve2 moved = c->curve;
+      moved.center = moved.center - m_dragContactShift;
+      arcAlone = moved.center;
+      const V2 by = target - moved.nearest(m_dragLast);
+      moved.center = moved.center + by;
+      contact = dragContact(moved, nullptr);
+      if (contact) {
+        contactAdded = contact->made.center - moved.center;
+      }
+      cmd.insert(QStringLiteral("by"),
+                 xy(contact ? contact->made.center - c->curve.center : by - m_dragContactShift));
     } else {
       // The point of the curve that was grabbed follows the cursor.
-      const V2 grabbed = c->curve.nearest(m_dragLast);
-      cmd.insert(QStringLiteral("by"), xy(target - grabbed));
+      cmd.insert(QStringLiteral("by"), xy(target - c->curve.nearest(m_dragLast)));
     }
   } else {
     return;
@@ -6982,8 +7228,10 @@ void SketchController::applyDrag() {
   // How long this thread waited for a processor in the step (mitcad#4899):
   // a loaded machine's part of a slow step, apart from the step's work.
   const double waitedFrom = timingLogged() ? processorWaitMs() : -1.0;
+  bool stepped = false;
   try {
     runModel(cmd);
+    stepped = true;
     ++m_dragSteps;
     m_dragLast = target;
     if (m_dragText) {
@@ -7000,10 +7248,114 @@ void SketchController::applyDrag() {
     }
   }
   const QScopedValueRollback<bool> refreshing(m_refreshingDrag, true);
+  m_dragStepUnshown = true; // the next step after the frame that shows this one
   m_host.refreshScene(); // reloads the sketch being edited
+  m_dragContact.reset();
+  const auto center = [this] {
+    const CurveData* c = m_model.curve(m_dragEntity);
+    return c != nullptr ? c->curve.center : V2{};
+  };
+  if (arcAlone && stepped) {
+    // As far as its constraints let it; a refused step leaves it as it was.
+    arcAlone = center() - contactAdded;
+  }
+  const bool settled = !contact || settleDragContact(contact->curve);
+  if (arcAlone) {
+    m_dragContactShift = center() - *arcAlone; // the corrections included
+  }
+  if (!settled) {
+    // Its constraints keep it from touching: where the pointer puts it, and
+    // that curve is not tried again in this drag.
+    m_dragContactSkip.insert(contact->curve);
+    m_dragPending = true;
+    applyDrag();
+    return;
+  }
+  // For UI tests, when it changes.
+  const QString touching = m_dragContact ? QStringLiteral("%1 at (%2, %3)")
+                                               .arg(m_dragContact->curve)
+                                               .arg(m_dragContact->at.x, 0, 'f', 3)
+                                               .arg(m_dragContact->at.y, 0, 'f', 3)
+                                         : QString();
+  if (touching != m_loggedDragContact) {
+    m_loggedDragContact = touching;
+    qDebug().noquote() << QStringLiteral("Drag tangent of %1: %2")
+                              .arg(dragged, touching.isEmpty() ? QStringLiteral("none") : touching);
+  }
   if (const double waitedTo = waitedFrom >= 0.0 ? processorWaitMs() : -1.0; waitedTo >= 0.0) {
     timing.setDetail(
         QStringLiteral("%1, waited for a processor %2 ms").arg(dragged).arg(waitedTo - waitedFrom, 0, 'f', 2));
+  }
+}
+
+// Pointer moves can come many times faster than frames, and the platforms do
+// not all merge them: each one's snap, preview or drag step was worked out,
+// most of them never seen, while the ones after it waited in the queue
+// (mitcad#8159, GitHub mitcad/Mitcad#2161).
+bool SketchController::holdsMove(const QMouseEvent& move) {
+  if (!m_tool && !m_dragging) {
+    return false;
+  }
+  watchFrames();
+  if (m_moveMs < kMoveBudgetMs) {
+    return false;
+  }
+  m_heldMove.reset(static_cast<QMouseEvent*>(move.clone()));
+  if (!m_moveTimer.isActive()) {
+    m_moveTimer.start(0); // after the moves that wait in the queue, or beforeFrame
+  }
+  return true;
+}
+
+void SketchController::giveHeldMove() {
+  m_moveTimer.stop();
+  m_moveMs = 0.0;
+  const std::unique_ptr<QMouseEvent> move = std::move(m_heldMove);
+  if (move != nullptr && isActive()) {
+    viewerEvent(move.get());
+  }
+}
+
+// Hears the view's window being asked to paint (beforeFrame). Looked up at each
+// move, for the view can have been moved to another window.
+void SketchController::watchFrames() {
+  QWidget* const window = m_viewWidget != nullptr ? m_viewWidget->window() : nullptr;
+  if (window == m_frameWindow.data()) {
+    return;
+  }
+  stopWatchingFrames();
+  m_frameWindow = window;
+  if (window != nullptr && window != m_viewWidget.data()) {
+    window->installEventFilter(this);
+  }
+}
+
+void SketchController::stopWatchingFrames() {
+  if (m_frameWindow != nullptr && m_frameWindow.data() != m_viewWidget.data()) {
+    m_frameWindow->removeEventFilter(this);
+  }
+  m_frameWindow.clear();
+}
+
+// The window is about to paint, but does not yet: what waits for the queue to
+// empty goes into this frame. A timer of 0 ms alone can run out after it, and
+// the frame then shows the place before the waiting moves (mitcad#8159).
+void SketchController::beforeFrame() {
+  if (m_heldMove != nullptr) {
+    giveHeldMove();
+  }
+  if (m_dragging && m_dragPending && !m_dragStepUnshown) {
+    m_dragTimer.stop();
+    applyDrag();
+  }
+}
+
+// Called as the frame is presented: a step starts from the event loop, not
+// inside the view's composition.
+void SketchController::framePresented() {
+  m_moveMs = 0.0;
+  if (std::exchange(m_dragStepUnshown, false) && m_dragging && m_dragPending && m_dragTimer.isActive()) {
+    m_dragTimer.start(0);
   }
 }
 
@@ -7064,6 +7416,12 @@ void SketchController::endDrag() {
   // (mitcad#1911): it is no point of the sketch.
   const Snap dropped = m_dragText ? Snap() : m_dropSnap;
   m_dropSnap = Snap();
+  // Where a circle or an arc was released touching another (mitcad#8098).
+  const std::optional<CurveContact> contact =
+      std::exchange(m_dropContact, false) ? m_dragContact : std::optional<CurveContact>();
+  m_dragContact.reset();
+  m_dragContactShift = V2{};
+  m_dragContactSkip.clear();
   m_dragSnaps = false;
   m_dragText = false;
   m_snap = Snap();
@@ -7074,7 +7432,8 @@ void SketchController::endDrag() {
     qDebug().noquote() << QStringLiteral("Drag of the selection: %1").arg(together.join(QLatin1Char(' ')));
   }
   // Held where it was dropped, in the drag's undo step (merged below).
-  const bool held = m_dragSteps > 0 && dropped.onGeometry() && holdAtDrop(entity, dropped);
+  const bool held = m_dragSteps > 0 && ((dropped.onGeometry() && holdAtDrop(entity, dropped)) ||
+                                       (contact && holdDragContact(entity, *contact)));
   if (m_dragSteps > 1 || held) {
     try {
       runModel({{QStringLiteral("cmd"), QStringLiteral("merge_undo")},
@@ -7294,6 +7653,9 @@ void SketchController::restyleFields() {
       button->setStyleSheet(sizeSwitchStyle(dark));
     }
   }
+  if (m_editorTolerance) {
+    m_editorTolerance->setStyleSheet(sizeSwitchStyle(dark));
+  }
   if (open) {
     qDebug().noquote() << QStringLiteral("Sketch value fields restyled %1")
                               .arg(dark ? QStringLiteral("dark") : QStringLiteral("light"));
@@ -7507,6 +7869,12 @@ void SketchController::fieldEdited(int index) {
   if (m_tool) {
     m_tool->fieldsEdited();
   }
+  if (m_once.ownFields) {
+    updateCursor(m_cursor); // From's offset (mitcad#8194)
+    if (m_tool && m_cursorValid) {
+      moveTool();
+    }
+  }
   placeFields();
   m_overlay->update();
 }
@@ -7696,6 +8064,17 @@ bool SketchController::fieldEvent(QLineEdit* edit, QEvent* event) {
   }
   if (fieldMouse(edit, edit, event)) {
     return true;
+  }
+  // The menu key while the field shows a live value: the Object snap menu
+  // of the point the tool asks for (mitcad#8194); once something is typed the
+  // key is the text's.
+  if (event->type() == QEvent::ContextMenu &&
+      static_cast<const QContextMenuEvent*>(event)->reason() == QContextMenuEvent::Keyboard && snapPrompt()) {
+    const auto field = std::find_if(m_fields.cbegin(), m_fields.cend(), [edit](const Field& f) { return f.edit == edit; });
+    if (field != m_fields.cend() && !field->typed) {
+      emit snapMenuAsked(edit->mapToGlobal(edit->rect().bottomLeft()));
+      return true;
+    }
   }
   if (event->type() != QEvent::KeyPress) {
     return false;
@@ -8052,7 +8431,7 @@ void SketchController::addEditorSizeSwitch(bool diameter, std::function<QString(
   });
   // One of the group is always on: the other one is checked.
   const QPointer<QToolButton> radius(radiusButton);
-  edit->installEventFilter(new SizeSwitchKeyFilter(edit, [this, guarded, radius] {
+  edit->installEventFilter(new FieldKeyFilter(edit, Qt::Key_D, [this, guarded, radius] {
     if (guarded && guarded == m_editor && m_editorDiameter && radius) {
       (m_editorDiameter->isChecked() ? radius.data() : m_editorDiameter.data())->setChecked(true);
     }
@@ -8066,6 +8445,117 @@ std::optional<bool> SketchController::editorSizeSwitch() const {
     return std::nullopt;
   }
   return m_editorDiameter->isChecked();
+}
+
+// The ± button of a placed dimension's value editor (mitcad#8219), after the
+// R/Ø switch and before the parameter's name; Ctrl+T does the same from the
+// keyboard.
+void SketchController::addEditorTolerance() {
+  QLineEdit* edit = m_editor;
+  if (edit == nullptr || m_editorTolerance) {
+    return;
+  }
+  const QString key = QKeySequence(Qt::CTRL | Qt::Key_T).toString(QKeySequence::NativeText);
+  auto* button = new QToolButton(edit);
+  button->setObjectName(QStringLiteral("sketchValueEditorTolerance"));
+  button->setText(QStringLiteral("±"));
+  button->setAccessibleName(tr("Tolerance…"));
+  button->setToolTip(tr("Tolerance…: the dimension's own, shown beside its value (%1)").arg(key));
+  // The field keeps the keyboard, as beside the R/Ø switch.
+  button->setFocusPolicy(Qt::NoFocus);
+  button->setCursor(Qt::ArrowCursor);
+  button->setStyleSheet(sizeSwitchStyle(darkFields()));
+  button->setFixedHeight(edit->sizeHint().height());
+  button->adjustSize();
+  const int width = button->width();
+  button->move(m_editorSize ? m_editorSize->width() : 0, 0);
+  if (m_editorLabel) {
+    m_editorLabel->move(m_editorLabel->x() + width, 0);
+  }
+  QMargins margins = edit->textMargins();
+  margins.setLeft(margins.left() + width);
+  edit->setTextMargins(margins);
+  m_editorBaseWidth += width;
+  edit->setFixedWidth(edit->width() + width);
+  fitEditor();
+  button->show();
+  m_editorTolerance = button;
+  // After the click or the key: the editor, the button's parent, closes.
+  const QPointer<QLineEdit> guarded(edit);
+  const auto open = [this, guarded] {
+    QTimer::singleShot(0, this, [this, guarded] {
+      if (guarded && guarded == m_editor) {
+        editorTolerance();
+      }
+    });
+  };
+  connect(button, &QToolButton::clicked, this, open);
+  edit->installEventFilter(new FieldKeyFilter(edit, Qt::Key_T, open));
+  const QPoint at = button->mapTo(m_viewer.viewWidget().window(), button->rect().center());
+  qDebug().noquote() << QStringLiteral("Sketch value editor tolerance button at %1,%2").arg(at.x()).arg(at.y());
+}
+
+// Tolerance… in the value editor: a value typed or a size switched before
+// is taken first, a step of its own, so that the dialog names the new
+// value; a refused one keeps its message and opens nothing.
+void SketchController::editorTolerance() {
+  const QString id = m_editorDimension;
+  const DimensionData* d = m_model.dimension(id);
+  if (!m_editor || d == nullptr) {
+    return;
+  }
+  const std::optional<bool> size = editorSizeSwitch();
+  const bool switched = size.has_value() && *size != (d->type == QStringLiteral("diameter"));
+  if (switched || m_editor->text().trimmed() != m_editorText.trimmed()) {
+    const QJsonObject before = d->json;
+    acceptEditor();
+    d = m_model.dimension(id);
+    if (m_editor || d == nullptr || d->json == before) {
+      return;
+    }
+  } else {
+    closeEditor();
+  }
+  editDimensionTolerance(id);
+}
+
+void SketchController::editDimensionTolerance(const QString& id) {
+  const DimensionData* d = m_model.dimension(id);
+  if (d == nullptr || d->isDerivedOffset()) {
+    return;
+  }
+  if (!waitForModel(QStringLiteral("Tolerance"), [this, id] { editDimensionTolerance(id); })) {
+    return;
+  }
+  // The dimension as its value reads without a tolerance.
+  DimensionData nominal = *d;
+  nominal.toleranceText.clear();
+  const QString what = tr("Dimension %1").arg(m_overlay->dimensionText(nominal));
+  const QJsonValue current = d->json.value(QStringLiteral("tolerance"));
+  const std::optional<QJsonValue> chosen =
+      askAnnotationTolerance(m_viewer.viewWidget().window(), current, d->isAngle(), what, m_unit);
+  // The sketch may have changed or ended while the dialog was open.
+  if (!chosen || m_model.dimension(id) == nullptr || (chosen->isNull() && !current.isObject()) || *chosen == current) {
+    return;
+  }
+  SketchOp op(*this);
+  QJsonObject cmd = op.command(QStringLiteral("sketch.set_dimension"));
+  cmd.insert(QStringLiteral("dimension"), id);
+  cmd.insert(QStringLiteral("tolerance"), *chosen);
+  if (!op.run(cmd)) {
+    const QString reason = op.error();
+    op.rollback();
+    error(reason);
+    return;
+  }
+  op.commit();
+  const DimensionData* changed = m_model.dimension(id);
+  // As the model has it now, for UI tests:
+  // `Dimension k5 tolerance set: {"type":"symmetric","value":0.127}`.
+  const QJsonObject kept =
+      changed != nullptr ? changed->json.value(QStringLiteral("tolerance")).toObject() : QJsonObject();
+  qDebug().noquote() << QStringLiteral("Dimension %1 tolerance set: %2")
+                            .arg(id, QString::fromUtf8(QJsonDocument(kept).toJson(QJsonDocument::Compact)));
 }
 
 void SketchController::acceptEditor() {
@@ -8189,6 +8679,7 @@ void SketchController::closeEditor() {
   m_editorBaseWidth = 0;
   m_editorSize = nullptr;
   m_editorDiameter = nullptr;
+  m_editorTolerance = nullptr;
   m_editorSizeText.clear();
   m_editorSizeApplied = false;
   m_editorRounded.clear();

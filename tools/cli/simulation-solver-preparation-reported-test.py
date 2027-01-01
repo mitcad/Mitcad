@@ -10,7 +10,10 @@ growth of 1.3; the design was saved with the coarser sizes set while that
 solve ran. The test solves the study as saved, and with --first-mesh
 (cli.simulation_solver_preparation_first_mesh, twice daily) on the mesh the
 solve was started with, once: the reporter's four refinements of it would
-each have about three times the elements of the one before. It checks that
+each have about three times the elements of the one before. That one is solved
+by the iterative solver, whose preparation the report is of; left to itself
+the study takes the direct one since mitcad#8150, as
+ui-simulate-solver-preparation-reported does. It checks that
 
 - the solve comes to its end with results that are current;
 - the support carries the load, 1000 N down and 100 N along;
@@ -38,6 +41,9 @@ DESIGN = "1a46b889"
 SKIP = "simulation solver preparation reported: skipped"
 SAVED = {"max_size": 500.0, "curvature": 5.0, "growth": 2.0}
 FIRST = {"max_size": 500, "curvature": 10, "growth": 1.3}
+# The solver whose preparation the report is of. Its solve goes on to 1e-6, not
+# 1e-10: the load the support carries is as sure, in fewer iterations.
+PREPARED = {"method": "iterative", "tolerance": 1e-6}
 LOAD = [0.0, -1000.0, -100.0]
 BODY = "F2.b0"
 # The diagnosis' meshing run (s): the refused one took 100 s.
@@ -56,7 +62,7 @@ def run(cli, work, design, steps, query, prefix=""):
     done = subprocess.run(
         [cli, "run", paths["script"], "--open", design, "--query", paths["query"], paths["answer"]],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
-        env=dict(os.environ, MITCAD_SOLVE_STAGES="1"), check=False)
+        env=dict(os.environ, MITCAD_SOLVE_STAGES="1", MITCAD_MESH_STAGES="1"), check=False)
     return done, paths["answer"]
 
 
@@ -81,7 +87,7 @@ def solve(cli, work, design, steps, query, mesh):
     has the sizes `mesh`."""
     done, answer = run(cli, work, design, steps, query)
     for line in done.stdout.splitlines():
-        if line.startswith("solve stage: "):
+        if line.startswith(("solve stage: ", "mesh stage: ")):
             print(line)
     if done.returncode != 0:
         print_diagnosis(cli, work, design, mesh)
@@ -107,7 +113,8 @@ def main():
 
     steps = [{"cmd": "solve_simulation_study", "name": study["name"]}]
     if options.first_mesh:
-        steps.insert(0, {"cmd": "edit_simulation_study", "name": study["name"], "mesh": FIRST})
+        steps.insert(0, {"cmd": "edit_simulation_study", "name": study["name"], "mesh": FIRST,
+                         "solver": PREPARED})
     answer = solve(options.cli, work, design, steps, {"query": "simulation_results", "study": study["name"]},
                    FIRST if options.first_mesh else SAVED)
     mesh, solver = answer["mesh"], answer["solver"]
@@ -118,6 +125,7 @@ def main():
     held = answer["cases"][0]["reactions_sum"]["force"]
     check(math.dist(held, [-force for force in LOAD]) < 1.0, f"the support carries {held}, not the load {LOAD}")
     if options.first_mesh:
+        check(solver["method"] == PREPARED["method"], f"the {solver['method']} solver was prepared")
         check(mesh["elements"] > 10 * SAVED_ELEMENTS,
               f"{mesh['elements']} elements: this is not the mesh the reported solve started with")
     print("ok   the reported study solved, its support carries the load")

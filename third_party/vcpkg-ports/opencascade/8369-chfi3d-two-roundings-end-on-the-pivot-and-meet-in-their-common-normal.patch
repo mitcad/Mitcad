@@ -1,0 +1,181 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: two roundings end where their contacts reach the pivot, and the line between two
+that are all but tangent is made in their common normal (W-369, after 6953, 7780, 7956,
+8255 and 8365).
+
+The case: a hole of radius 8 down through a valley of 0 and 0.1 degrees, its axis 0.5 beside
+the valley, both edges of its mouth rounded: two vertices with a tolerance of 0.0097 at R = 1,
+0.053 at 3 and 0.119 at 6. With the axis 3 beside it a rounding of 1 was not built. And over
+the middle of a valley of 0.4 and 0.4 degrees, rounded by 1, the body was not valid with one
+of the two edges given first.
+
+The first cause: PerformTwoCornerbyInter ends the line between the blends, on the side of the
+pivot (the valley's line), at the point where their contacts come closest
+(ChFi3d_ComputesIntPC). The contacts on the two slopes run all but parallel there: that of the
+sloping side is the flat one's, moved across the valley by the ball's turn, R b for a crease
+of b, and leaves its plane by b. With the axis a beside the valley and the hole's radius r
+they are closest at a R^2 / ((r + R)^2 + R^2) from the valley, whatever b is: 0.006, 0.035 and
+0.078 for a = 0.5, as measured. The corner's vertex on the valley had to cover that.
+
+The blends end on the pivot, as their stripes made them. The two ends lie apart on it by
+R b tan(the angle between the valley and the hole's radius there), up to ten tolerances in
+this branch; the one nearer to the corner's vertex is a contact's end on one blend and lies on
+the other one too, d^2 / (2 R) beside it at most: 5e-7 for d = 0.001 and R = 1. Now the line
+ends there, and the corner's vertex lies midway between the two ends.
+
+- Asked for where the crossing found is no point of the two ends: farther from them than they
+  lie apart, or its two points farther apart than the tolerance, each by more than the
+  corner's tolerance, tolapp3d (0.0001). Elsewhere the crossing is taken as before.
+- Taken where the end lies on the other blend within a tenth of that tolerance, as 7780 asks
+  for two ends farther apart. Otherwise as before.
+- Constant and varying roundings, not chamfers: a chamfer's ends lie apart by its distances.
+- The vertex's tolerance is 1.5 times the way from it to the farthest of what meets there, the
+  margin ChFi3d_SetPointTolerance has for the whole box: 0.00075 at most for ends 0.001 apart.
+
+The second cause: the blends are b or less from tangent all along the line between them, and
+touch at the wall. GeomInt's line wanders between their two branches: 0.1 long and up to 0.07
+beside its place at 0.4 and 0.4 degrees, within the tolerance of both blends all the way, and
+0.0047 off them at 0 and 0.5 degrees and R = 6. ChFi3d_LineInCommonNormal (6953) makes the
+line of such blends point by point in the plane of their common normal, and was asked only
+where GeomInt found none. ChFi3d_ComputeCurves asks it first now, where the caller has the
+ends reached (toReachEnds).
+
+- Its limits are its own: blends within 0.02 rad of tangent halfway, and a line that lies on
+  both within the tolerance all along; otherwise false, and GeomInt's line as before.
+
+Not changed: a post's foot across a ridge of less than 0.573 degrees. Its ball does not turn
+about the ridge (8255 is for convex roundings), and an edge there keeps a tolerance of up to a
+hundredth of the radius.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8369.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -8983,7 +8983,8 @@
+ // purpose  : The line in which two blends meet that are all but tangent all
+ //            along it: those of the two arcs of a boss's foot at the end of a
+ //            ridge that turns by a few thousandths of a radian (mitcad#6953).
+-//            GeomInt finds no line there and the walk stops. The line runs
++//            GeomInt finds no line there and the walk stops, or a line that
++//            wanders between the blends' two branches (W-369). The line runs
+ //            from <Pardeb> to <Parfin> in the plane through the two ends and
+ //            the blends' common normal halfway, which cuts both squarely:
+ //            each of its points is where a straight line along that normal
+@@ -9634,6 +9635,14 @@
+   }
+   else
+   {
++    // (Blends all but tangent all along the line, and touching at its end: the line
++    // GeomInt gives lies within the tolerance of both and up to 0.07 beside its place,
++    // a mouth of radius 8 rounded by 1 across 0.4 and 0.4 degrees, W-369.)
++    if (toReachEnds && ChFi3d_LineInCommonNormal(S1, S2, Pardeb, Parfin, tol3d, C3d, Pc1, Pc2))
++    {
++      tolreached = ChFi3d_EvalTolReached(S1, Pc1, S2, Pc2, C3d);
++      return true;
++    }
+     // here GeomInt is approached.
+     occ::handle<Adaptor3d_TopolTool> dom1, dom2;
+     occ::handle<Geom_Surface>        gs1 = trsfsurf(S1, dom1);
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+@@ -2313,6 +2313,7 @@
+     // Side arc, calculation of Parfin.
+     double UIntArc1 = Fd1->Interference(IFaArc1).Parameter(isfirst1);
+     double UIntArc2 = Fd2->Interference(IFaArc2).Parameter(isfirst2);
++    const double aPivot1 = UIntArc1, aPivot2 = UIntArc2;
+ 
+     ChFi3d_ComputesIntPC(Fd1->Interference(IFaArc1),
+                          Fd2->Interference(IFaArc2),
+@@ -2327,6 +2328,46 @@
+     Parfin(3) = UV.X();
+     Parfin(4) = UV.Y();
+ 
++    // (Two roundings that end at a crease of hardly any angle: their contacts beside it
++    // run all but parallel, apart by the ball's turn there, and the point where they come
++    // closest lies far along them, 0.006 from the pivot at radius 1 and 0.08 at 6. The
++    // blends end on the pivot, as their stripes made them: of the two ends the one
++    // nearer to the corner's vertex lies on the other blend too, W-369.)
++    bool isAtPivot = false;
++    if (!aOffArc && Fd1->Surf() != Fd2->Surf()
++        && Corner1->Spine()->IsKind(STANDARD_TYPE(ChFiDS_FilSpine))
++        && Corner2->Spine()->IsKind(STANDARD_TYPE(ChFiDS_FilSpine)))
++    {
++      const gp_Pnt2d aEnd1 = Fd1->Interference(IFaArc1).PCurveOnSurf()->Value(aPivot1);
++      const gp_Pnt2d aEnd2 = Fd2->Interference(IFaArc2).PCurveOnSurf()->Value(aPivot2);
++      const gp_Pnt   aP1   = HS1->Value(aEnd1.X(), aEnd1.Y());
++      const gp_Pnt   aP2   = HS2->Value(aEnd2.X(), aEnd2.Y());
++      const gp_Pnt   aX1   = HS1->Value(Parfin(1), Parfin(2));
++      const gp_Pnt   aX2   = HS2->Value(Parfin(3), Parfin(4));
++      const double   aFar  = std::max(aP1.Distance(aX1), aP2.Distance(aX2));
++      gp_Pnt2d       aOn1 = aEnd1, aOn2 = aEnd2;
++      if (aFar > aP1.Distance(aP2) + tolapp3d || aX1.Distance(aX2) > tolapp3d)
++      {
++        if (ChFi3d_LiesOnSurface(HS1, aP2, 0.1 * tolapp3d, aOn1))
++        {
++          isAtPivot = true;
++          aOn2      = aEnd2;
++        }
++        else if (ChFi3d_LiesOnSurface(HS2, aP1, 0.1 * tolapp3d, aOn2))
++        {
++          isAtPivot = true;
++          aOn1      = aEnd1;
++        }
++      }
++      if (isAtPivot)
++      {
++        Parfin(1) = aOn1.X();
++        Parfin(2) = aOn1.Y();
++        Parfin(3) = aOn2.X();
++        Parfin(4) = aOn2.Y();
++      }
++    }
++
+     if (Fd1->Surf() == Fd2->Surf())
+     {
+       Reduce(UIntPC1, UIntPC2, HS1, HS2);
+@@ -2392,6 +2433,17 @@
+     ChFiDS_CommonPoint& cparc1  = Fd1->ChangeVertex(isfirst1, IFaArc1);
+     ChFiDS_CommonPoint& cparc2  = Fd2->ChangeVertex(isfirst2, IFaArc2);
+     double              tolparc = std::max(cparc1.Tolerance(), cparc2.Tolerance());
++    // (The two ends on the pivot are one vertex, midway between them.)
++    const double aMidParam = 0.5 * (parCP1 + parCP2);
++    const gp_Pnt aMidPivot = Hpivot->Value(aMidParam);
++    isAtPivot = isAtPivot && !cparc1.IsVertex() && !cparc2.IsVertex() && !cparc1.IsOnSeamArc()
++                && !cparc2.IsOnSeamArc() && aMidPivot.Distance(psp1) <= aPivotGap;
++    if (isAtPivot)
++    {
++      const TopoDS_Edge aArc = cparc1.Arc();
++      cparc1.SetArc(cparc1.Tolerance(), aArc, aMidParam, cparc1.TransitionOnArc());
++      cparc1.SetPoint(aMidPivot);
++    }
+     if (aOnePoint)
+     {
+       tolparc = std::max(tolparc, aPivotGap);
+@@ -2457,6 +2509,20 @@
+     if (!cparc.IsVertex())
+     {
+       ChFi3d_SetPointTolerance(DStr, barc, Corner1->IndexPoint(isfirst1, IFaArc1));
++      if (isAtPivot)
++      {
++        // (As far as from the vertex to what meets in it, with the same margin; the
++        // whole box is twice that.)
++        double aMin[3], aMax[3];
++        barc.Get(aMin[0], aMin[1], aMin[2], aMax[0], aMax[1], aMax[2]);
++        gp_XYZ aReach;
++        for (int i = 0; i < 3; i++)
++        {
++          const double x = aMidPivot.Coord(i + 1);
++          aReach.SetCoord(i + 1, std::max(std::abs(aMax[i] - x), std::abs(x - aMin[i])));
++        }
++        DStr.ChangePoint(Corner1->IndexPoint(isfirst1, IFaArc1)).Tolerance(1.5 * aReach.Modulus());
++      }
+     }
+     ChFi3d_SetPointTolerance(DStr, bco, Corner1->IndexPoint(isfirst1, IFaCo1));
+     // (The point on a seam of the common face that starts at the corner's

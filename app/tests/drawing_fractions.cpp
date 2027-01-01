@@ -84,6 +84,23 @@ int drawingFractionsTests() {
   CHECK(command.value(QStringLiteral("format")).toObject().value(QStringLiteral("alternate_units")).toString() ==
         QStringLiteral("in"));
   CHECK(annotationEdit(QStringLiteral("D1"), 3, QStringLiteral("alternate_units"), QStringLiteral("decimal")).isEmpty());
+  // Off is kept apart from the drawing's (mitcad#8119), which has a choice
+  // of its own.
+  command = annotationEdit(QStringLiteral("D1"), 3, QStringLiteral("alternate_units"), QStringLiteral("off"));
+  CHECK(command.value(QStringLiteral("format")).toObject().value(QStringLiteral("alternate_units")).toString() ==
+        QStringLiteral("off"));
+  command = annotationEdit(QStringLiteral("D1"), 3, QStringLiteral("alternate_units"), QString());
+  CHECK(command.value(QStringLiteral("format")).toObject().value(QStringLiteral("alternate_units")).isNull());
+  command = drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("alternate_units"), QStringLiteral("in"));
+  CHECK(command.value(QStringLiteral("alternate_units")).toString() == QStringLiteral("in"));
+  // A note's width and alignment: blank is its own width and Auto.
+  command = annotationEdit(QStringLiteral("D1"), 3, QStringLiteral("text_width"), QStringLiteral("60"));
+  CHECK(command.value(QStringLiteral("text_width")).toDouble() == 60.0);
+  command = annotationEdit(QStringLiteral("D1"), 3, QStringLiteral("text_width"), QString());
+  CHECK(command.contains(QStringLiteral("text_width")) && command.value(QStringLiteral("text_width")).isNull());
+  CHECK(annotationEdit(QStringLiteral("D1"), 3, QStringLiteral("text_width"), QStringLiteral("2")).isEmpty());
+  command = annotationEdit(QStringLiteral("D1"), 3, QStringLiteral("text_align"), QStringLiteral("center"));
+  CHECK(command.value(QStringLiteral("text_align")).toString() == QStringLiteral("center"));
   CHECK(annotationEdit(QStringLiteral("D1"), 3, QStringLiteral("length_display"), QStringLiteral("yd")).isEmpty());
   command = annotationEdit(QStringLiteral("D1"), 3, QStringLiteral("fraction_precision"), QStringLiteral("32"));
   CHECK(command.value(QStringLiteral("format")).toObject().value(QStringLiteral("fraction_precision")).toInt() == 32);

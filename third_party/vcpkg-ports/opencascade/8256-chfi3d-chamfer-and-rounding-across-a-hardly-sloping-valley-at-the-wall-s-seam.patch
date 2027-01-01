@@ -1,0 +1,170 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A hole's mouth or a post's foot across a valley or ridge of 0.001 to 0.0256 degrees
+is chamfered, and rounded, with the wall's seam where an analytic piece begins or
+ends (W-256, after 7267 and 7979).
+
+The case: a hole of radius 8 down through a valley of 0 and 0.01 degrees, its seam in
+the valley, both edges of its mouth chamfered at once by 1. The flat side's bevel is a
+cone's piece. Its contact on the wall ends on the seam. The other side is walked, and
+the walk's last contact lay 0.000175 beside the seam, the chamfer's distance times the
+angle. Two causes, one after the other:
+
+- The guide's end keeps its own tangent where that is within 0.9999999 of the piece's,
+  0.00045 rad or 0.0256 degrees (ChFi3d_PerformElSpine, OCCT's own). A chamfer's
+  contact moves by its distance times that angle.
+  Now a chamfer's guide takes the piece's tangent from 1e-5 rad on where two edges of
+  the chain meet at an angle there (ChFi3d_ChainTurnsBeside, 7979). Beside tangent
+  edges it is as before.
+- Where one of two neighbouring contacts is on an edge and the other is not, the second
+  one becomes the first (PerformSetOfKGen), and ChangeTransition asks the first one
+  whether it runs along that edge. Its direction is set by the walk only: an analytic
+  piece's contact has none, and ChFiDS_CommonPoint::Vector raised
+  Standard_DomainError. Only a seam comes to this question.
+  Now such a contact takes the tangent of its contact line, as in WalkedBridgeOverGap.
+  A blend that comes here failed before, so no other blend changes. This one is
+  what lets a rounding through, whose guide stays as it was, and a chamfer below the
+  limit.
+
+The limit. d is the chamfer's distance. 1e-5 rad, 0.00057 degrees, is the angle from
+which on 7267 turns a guide between its edges and 7979 takes a chain to turn. Below it
+the contact is off by less than 1e-5 d, which is below the tolerance a blend is
+approximated with, 1e-4, up to d = 10. The bodies on either side of it are both right:
+0.0005 and 0.0006 degrees at d = 5.
+
+Not covered: with both sides sloping by 0.0001 degrees, 3.5e-6 rad between the edges,
+the guide is not turned between them (7267's limit). By 5 the mouth is not built and by
+15 the body may be not valid, as before. By 15 across 0 and 0.0003 degrees it is not
+built with the seam at the other end of the flat side's piece.
+
+Tests, cases and measurements:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8256.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -10774,8 +10774,10 @@
+     gp_Pnt P;
+     gp_Vec V;
+     BS->D1(W0, P, V);
++    // (An end that is on the piece already, by the angle from which on
++    // ChFi3d_PerformElSpine asks for it where the chain turns, W-256.)
+     if (V.Magnitude() <= gp::Resolution()
+-        || (P.Distance(Pref) < Precision::Confusion() && V.Normalized().Dot(Vref.Normalized()) > 0.9999999))
++        || (P.Distance(Pref) < Precision::Confusion() && V.Angle(Vref) <= 1.e-5))
+     {
+       continue;
+     }
+@@ -12013,13 +12015,24 @@
+     bool   adjust = false, adjustDeb = false, adjustFin = false;
+     gp_Pnt P1, P2;
+     gp_Vec V1, V2;
++    // (A chamfer's contacts lie at its distances from the guide: at an end
++    // that leans by an angle to the piece beside it they are off that piece's
++    // by the angle times the distance. Where the chain turns there, a mouth
++    // across a valley of 0.01 degrees, the guide takes the piece's tangent
++    // from 1e-5 rad on, as ChFi3d_TurnGuideAtKinks turns it between two edges;
++    // 0.9999999 is 4.5e-4 rad: the contact ended 0.000175 beside the seam that
++    // the piece begins on, and the mouth was not built, W-256.)
++    const auto isAtTurn = [&](const double W, const gp_Vec& Own, const gp_Vec& Asked) {
++      return aMaxDeform < RealLast() && ChFi3d_ChainTurnsBeside(Spine, W, 100. * aMaxDeform, Own, Asked)
++             && Own.Angle(Asked) > 1.e-5;
++    };
+     BSpline->D1(WF, P1, V1);
+     V1.Normalize();
+     ES.FirstPointAndTgt(PDeb, VrefDeb);
+     double scaldeb = VrefDeb.Dot(V1);
+     double disdeb  = PDeb.Distance(P1);
+     if (aPreDeb == 0. && (std::abs(WF - LocalWF) < Precision::PConfusion())
+-        && ((scaldeb <= 0.9999999) || disdeb >= tol))
++        && ((scaldeb <= 0.9999999) || disdeb >= tol || isAtTurn(WF, V1, VrefDeb)))
+     {
+       // Yes if there was no extension and the tangent is not the good one.
+       adjust = adjustDeb = true;
+@@ -12030,7 +12043,7 @@
+     double scalfin = VrefFin.Dot(V2);
+     double disfin  = PFin.Distance(P2);
+     if (aPreFin == 0. && (std::abs(WL - LocalWL) < Precision::PConfusion())
+-        && ((scalfin <= 0.9999999) || disfin >= tol))
++        && ((scalfin <= 0.9999999) || disfin >= tol || isAtTurn(WL, V2, VrefFin)))
+     {
+       // the same at the end
+       adjust = adjustFin = true;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -757,9 +757,14 @@
+ // purpose  : Changes the transition of the second common Point, when the surface
+ //           does not cross the arc
+ //           As it is supposed that the support Faces are the same, it is enough
+-//           to examine the cas of cutting edges.
++//           to examine the cas of cutting edges. Contact is the contact line
++//           whose end (AtFirst: start) Precedant is: an analytic piece's
++//           point has no direction, which the walk gives its own, and takes
++//           the line's (W-256).
+ //========================================================================
+-static void ChangeTransition(const ChFiDS_CommonPoint&                       Precedant,
++static void ChangeTransition(ChFiDS_CommonPoint&                             Precedant,
++                             const ChFiDS_FaceInterference&                  Contact,
++                             const bool                                      AtFirst,
+                              ChFiDS_CommonPoint&                             Courant,
+                              int                                             FaceIndex,
+                              const occ::handle<TopOpeBRepDS_HDataStructure>& DS)
+@@ -774,8 +779,19 @@
+   if (PCurve1 != PCurve2)
+   {
+     // This is a cutting edge, it is necessary to make a small Geometric test
+     gp_Vec            tgarc;
+     gp_Pnt            P;
++    if (!Precedant.HasVector() && Contact.LineIndex() > 0
++        && !DS->DS().Curve(Contact.LineIndex()).Curve().IsNull())
++    {
++      gp_Vec aDir;
++      DS->DS().Curve(Contact.LineIndex()).Curve()->D1(Contact.Parameter(AtFirst), P, aDir);
++      if (aDir.Magnitude() > gp::Resolution())
++      {
++        Precedant.SetVector(aDir);
++        Courant.SetVector(aDir);
++      }
++    }
+     BRepAdaptor_Curve AC(Arc);
+     AC.D1(Precedant.ParameterOnArc(), P, tgarc);
+     tochange = tgarc.IsParallel(Precedant.Vector(), Precision::Confusion());
+@@ -35420,7 +35436,7 @@
+         if ((curs1 == nexts1) && !nextsd->IsOnCurve1())
+         {
+           // Case when it is not possible to pass along the border without leaving
+-          ChangeTransition(nextp1, curp1, nexts1, myDS);
++          ChangeTransition(nextp1, nextsd->InterferenceOnS1(), true, curp1, nexts1, myDS);
+         }
+       }
+       else if (curp1.IsOnArc() && !nextp1.IsOnArc())
+@@ -35428,7 +35444,7 @@
+         nextp1 = curp1;
+         if ((curs1 == nexts1) && !cursd->IsOnCurve1())
+         {
+-          ChangeTransition(curp1, nextp1, curs1, myDS);
++          ChangeTransition(curp1, cursd->InterferenceOnS1(), false, nextp1, curs1, myDS);
+         }
+       }
+ 
+@@ -35437,7 +35453,7 @@
+         curp2 = nextp2;
+         if ((curs2 == nexts2) && !nextsd->IsOnCurve2())
+         {
+-          ChangeTransition(nextp2, curp2, curs2, myDS);
++          ChangeTransition(nextp2, nextsd->InterferenceOnS2(), true, curp2, curs2, myDS);
+         }
+       }
+       else if (curp2.IsOnArc() && !nextp2.IsOnArc())
+@@ -35445,7 +35461,7 @@
+         nextp2 = curp2;
+         if ((curs2 == nexts2) && !cursd->IsOnCurve2())
+         {
+-          ChangeTransition(curp2, nextp2, curs2, myDS);
++          ChangeTransition(curp2, cursd->InterferenceOnS2(), false, nextp2, curs2, myDS);
+         }
+       }
+ 

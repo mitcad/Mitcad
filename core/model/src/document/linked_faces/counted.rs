@@ -53,7 +53,7 @@ pub(super) enum Numbered {
 
 /// What the names of a linked body's faces say of their numbers.
 #[derive(Debug, Default)]
-pub(super) struct Numbering {
+pub(in crate::document) struct Numbering {
     /// The names that are such a number.
     names: HashMap<String, Numbered>,
     /// The features that made each face, by the face's number.
@@ -63,18 +63,29 @@ pub(super) struct Numbering {
 impl Numbering {
     /// That of a body with these faces.
     pub(super) fn of(faces: &[LinkedFace]) -> Self {
+        Self::of_names(
+            faces
+                .iter()
+                .map(|face| (face.number, face.names.as_slice())),
+        )
+    }
+
+    /// That of a body whose faces have these numbers and names.
+    pub(in crate::document) fn of_names<'a>(
+        faces: impl Iterator<Item = (u32, &'a [String])> + Clone,
+    ) -> Self {
         let mut numbering = Self::default();
         // The features with a panel or a bend of their own.
         let builders: BTreeSet<FeatureUid> = faces
-            .iter()
-            .flat_map(|face| &face.names)
+            .clone()
+            .flat_map(|(_, names)| names)
             .filter_map(|name| parse_face(name))
             .map(|face| face.domain().feature())
             .collect();
-        for face in faces {
-            for name in &face.names {
+        for (number, names) in faces {
+            for name in names {
                 if let Some(maker) = maker(name) {
-                    let makers = numbering.makers.entry(face.number).or_default();
+                    let makers = numbering.makers.entry(number).or_default();
                     makers.insert(maker);
                 }
                 let Some(PickedFace::Wall(_, SheetCurveId::Generated { feature, slot })) =
@@ -96,7 +107,7 @@ impl Numbering {
     }
 
     /// Whether the name is a number that may be another wall's.
-    pub(super) fn has(&self, name: &str) -> bool {
+    pub(in crate::document) fn has(&self, name: &str) -> bool {
         self.names.contains_key(name)
     }
 

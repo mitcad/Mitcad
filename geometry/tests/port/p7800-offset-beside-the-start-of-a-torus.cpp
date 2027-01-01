@@ -22,6 +22,10 @@
 // done. The same on a small ring (0.6 / 0.5), and beside a flat wall that does not turn
 // with the round face, where the crease of the two runs nearer to the axis on its way.
 //
+// How near to its axis the surface under an offset is used (mitcad#7966): a body whose
+// offset needs it on either side of the former limit, a hundredth of the face's least
+// radius, and of the limit of 0.00001.
+//
 // Every offset has a body of its own: the offset writes into its input.
 
 #include <algorithm>
@@ -133,16 +137,19 @@ double expected_volume(const Section& section, double span, double moved, bool e
   return sum * step;
 }
 
-// The spindle torus' quarter turn cut by the wall x - 0.6 y = 0.6, which takes the inner
-// cylinder and the other end away.
-Body cut_by_a_wall() {
-  const Body body = revolved(kSpindle, 0.5 * kPi);
-  const gp_Pln wall(gp_Pnt(0.6, 0, 0), gp_Dir(1, -0.6, 0));
+// The part of `body` on the side of `wall` that the axis' origin is not on.
+Body cut_by(const Body& body, const gp_Pln& wall) {
   const TopoDS_Face face = BRepBuilderAPI_MakeFace(wall).Face();
   BRepAlgoAPI_Cut cut(body.shape, BRepPrimAPI_MakeHalfSpace(face, gp_Pnt(0, 0, 0)).Solid());
   TopExp_Explorer solids(cut.Shape(), TopAbs_SOLID);
   CHECK(solids.More());
   return {solids.More() ? solids.Current() : TopoDS_Shape(), TopoDS_Face()};
+}
+
+// The spindle torus' quarter turn cut by the wall x - 0.6 y = 0.6, which takes the inner
+// cylinder and the other end away.
+Body cut_by_a_wall() {
+  return cut_by(revolved(kSpindle, 0.5 * kPi), gp_Pln(gp_Pnt(0.6, 0, 0), gp_Dir(1, -0.6, 0)));
 }
 
 // The volume of that body with every face moved out: at each radius the height times the
@@ -162,6 +169,51 @@ double expected_volume_at_the_wall(double moved) {
     sum += radius * (below + std::min(moved, below)) * std::max(0.0, half - turned - low);
   }
   return sum * step;
+}
+
+// A quarter of an ellipse of 20 x 2, its lowest point on the axis, turned round and cut by
+// the wall x = -1: the part beyond the wall, with a flat top and a round underside. Its
+// wall moves towards the axis, and no flat end through the axis is in the way: with every
+// face m out the underside is needed to a radius of a little less than 1 - m.
+const Section kDish{Side::ellipse, 0.0, 20.0, 2.0};
+const double kDishWall = 1.0;
+
+Body dish_beyond_a_wall() {
+  const gp_Pln wall(gp_Pnt(-kDishWall, 0, 0), gp_Dir(1, 0, 0));
+  return cut_by(revolved(kDish, 2.0 * kPi), wall);
+}
+
+// The volume of that body with every face moved out: along the offset of the ellipse, from
+// the wall to the top, the height up to the top times the angle beyond the wall.
+double expected_volume_of_the_dish(double moved) {
+  const double nearest = kDishWall - moved;
+  const auto place = [&](double t) {
+    const double normal = std::hypot(kDish.depth * std::sin(t), kDish.width * std::cos(t));
+    return gp_Pnt(std::sin(t) * (kDish.width + moved * kDish.depth / normal), 0,
+                  -std::cos(t) * (kDish.depth + moved * kDish.width / normal));
+  };
+  const auto first = [](double low, double high, const auto& is_past) {
+    for (int i = 0; i < 100; ++i) {
+      const double middle = 0.5 * (low + high);
+      (is_past(middle) ? high : low) = middle;
+    }
+    return high;
+  };
+  const double from = first(0.0, 0.5 * kPi, [&](double t) { return place(t).X() >= nearest; });
+  const double to = first(0.5 * kPi, 0.99 * kPi, [&](double t) { return place(t).Z() >= moved; });
+  const int steps = 200000;
+  double sum = 0.0;
+  gp_Pnt before = place(from);
+  for (int i = 1; i <= steps; ++i) {
+    // (the angle opens as a root at the wall: short steps there)
+    const double part = static_cast<double>(i) / steps;
+    const gp_Pnt here = place(from + (to - from) * part * part);
+    const double radius = 0.5 * (before.X() + here.X());
+    const double height = moved - 0.5 * (before.Z() + here.Z());
+    sum += radius * height * 2.0 * std::acos(std::min(1.0, nearest / radius)) * (here.X() - before.X());
+    before = here;
+  }
+  return sum;
 }
 
 // False where the offset is not done.
@@ -248,6 +300,19 @@ void test_every_face_offset_beside_a_wall() {
                         expected_volume_at_the_wall(0.28), 4));
 }
 
+// How near to its axis the surface under an offset is used: to a radius of 0.00001 (the
+// patch's header derives it), where it was a hundredth of the face's least radius, here 1.
+void test_every_face_offset_nearly_to_the_axis() {
+  const auto check_dish = [](const char* what, double moved) {
+    return check_offset_of(what, dish_beyond_a_wall(), moved, true, expected_volume_of_the_dish(moved), 3);
+  };
+  CHECK(check_dish("a dish beyond a wall, all of it 0.989 out: needed to 0.0109", 0.989));
+  CHECK(check_dish("all of it 0.991 out: needed to 0.0090", 0.991));
+  CHECK(check_dish("all of it 0.99998 out: needed to 0.0000199, just inside the limit", 0.99998));
+  // Just outside it: not done, or done and right (the gap is 0.000005), but no wrong body.
+  check_dish("all of it 0.999995 out: needed to 0.0000050, just outside the limit", 0.999995);
+}
+
 } // namespace
 
 MITCAD_PORT_TEST("7800", test_end_moved_on_a_spindle_torus);
@@ -256,3 +321,4 @@ MITCAD_PORT_TEST("7800", test_every_face_offset);
 MITCAD_PORT_TEST("7800", test_torus_that_does_not_meet_itself);
 MITCAD_PORT_TEST("7800", test_every_face_offset_beside_a_narrow_cylinder);
 MITCAD_PORT_TEST("7800", test_every_face_offset_beside_a_wall);
+MITCAD_PORT_TEST("7800", test_every_face_offset_nearly_to_the_axis);

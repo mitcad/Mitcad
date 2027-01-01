@@ -995,9 +995,9 @@ mod tests {
         // 20 000 storages, each the only child of the one before: with every
         // path materialised the paths alone would take gigabytes.
         let data = raw_version3(&storage_chain(20_000, NO_STREAM));
-        let started = std::time::Instant::now();
+        let started = mitcad_test_time::ThreadClock::start();
         let result = CompoundFile::parse(data);
-        let took = started.elapsed();
+        let took = started.took();
         match result {
             Err(CfbError::Corrupt(e)) => assert!(e.contains("nested deeper"), "{e}"),
             Err(e) => panic!("expected a corrupt directory, got {e}"),
@@ -1074,9 +1074,9 @@ mod tests {
         }
         // Each stream's path: 64 names of 31 characters, each after a '/',
         // so 2048 bytes; 20 000 of them are about 41 MB.
-        let started = std::time::Instant::now();
+        let started = mitcad_test_time::ThreadClock::start();
         let result = CompoundFile::parse(raw_version3(&entries));
-        let took = started.elapsed();
+        let took = started.took();
         match result {
             Err(CfbError::Corrupt(e)) => assert!(e.contains("paths take more"), "{e}"),
             Err(e) => panic!("expected a corrupt directory, got {e}"),

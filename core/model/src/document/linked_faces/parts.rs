@@ -26,6 +26,11 @@
 //! have the face. The edit says so in words ([`Loss::Options`]). In another
 //! version it is marked as in a linked design.
 //!
+//! A part that does not build has no faces to compare. The edit that leaves it
+//! so keeps what it was (`built.rs`), and the one that has it built again
+//! compares with that (mitcad#7978). Where nothing tells what its faces were, a
+//! name that may be another face's now is marked ([`Loss::Untold`]).
+//!
 //! A name that several bodies of the part have (a component its design places
 //! twice) tells none of them apart, and stays while the part has it.
 
@@ -35,6 +40,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use serde_json::Value;
 
 use super::super::component_options::part_def;
+use super::built::BuiltPart;
 use super::moved::number_of;
 use super::owner::Loss;
 use super::{
@@ -54,7 +60,7 @@ use crate::recompute::{Change, Recomputed};
 use crate::topo::{FaceName, RoleKey};
 
 /// The role of a derived part's faces that are named after its design's.
-const PART_ROLE: &str = "part";
+pub(super) const PART_ROLE: &str = "part";
 
 /// Where the faces of a part are in the face order of their bodies' shapes,
 /// by the body and the face's number.
@@ -64,6 +70,8 @@ pub(super) type Places = HashMap<(BodyUid, u32), usize>;
 pub(super) struct PartFaces {
     /// The same version of its design, in other options.
     same_design: bool,
+    /// Nothing tells what its faces were before the edit (mitcad#7978).
+    unknown: bool,
     /// The names by their numbers.
     names: Vec<FaceName>,
     numbers: HashMap<String, u32>,
@@ -71,6 +79,9 @@ pub(super) struct PartFaces {
     before: HashMap<String, u32>,
     /// Every name of the faces after it.
     after: BTreeSet<String>,
+    /// Those of the names after it that are only numbers in the design, which
+    /// another face may have had in another version.
+    doubtful: BTreeSet<String>,
     /// The names that several faces of one state have.
     shared: BTreeSet<u32>,
 }
@@ -79,19 +90,29 @@ pub(super) struct PartFaces {
 /// piece of it, which a later feature cut.
 type Named = (u32, bool);
 
-/// A component with options that an edit makes otherwise, its part, and
-/// whether it is the same version of its design.
+/// A component with options that an edit makes otherwise, or that builds again,
+/// its part, and whether it is the same version of its design.
 type EditedPart = (ComponentUid, FeatureUid, bool);
 
 impl PartFaces {
     fn new(same_design: bool) -> Self {
         Self {
             same_design,
+            unknown: false,
             names: Vec::new(),
             numbers: HashMap::new(),
             before: HashMap::new(),
             after: BTreeSet::new(),
+            doubtful: BTreeSet::new(),
             shared: BTreeSet::new(),
+        }
+    }
+
+    /// Those of a part whose faces before the edit nothing tells.
+    fn unknown() -> Self {
+        Self {
+            unknown: true,
+            ..Self::new(false)
         }
     }
 
@@ -123,6 +144,23 @@ impl PartFaces {
         let number = self.before.get(&whole(face).to_string())?;
         Some((*number, true))
     }
+
+    /// Whether a reference that names no face the part is known to have had
+    /// before the edit ([`PartFaces::named`]) may name another face now than
+    /// the one it was given: in another version of the design, by a name that
+    /// is only a number there. Where nothing is known of the faces before, a
+    /// name that is not there is not found either.
+    pub(super) fn untold(&self, face: &FaceName) -> bool {
+        if self.same_design || face.role != PART_ROLE {
+            return false;
+        }
+        let name = whole(face).to_string();
+        if self.after.contains(&name) {
+            self.doubtful.contains(&name)
+        } else {
+            self.unknown && !self.after.contains(&face.to_string())
+        }
+    }
 }
 
 /// A face's name without the pieces a later feature cut it in.
@@ -133,7 +171,7 @@ fn whole(face: &FaceName) -> FaceName {
 }
 
 /// A part's bodies, and the body of its design that each is, by number.
-type Made<S> = (Vec<(BodyUid, S)>, Vec<String>);
+pub(super) type Made<S> = (Vec<(BodyUid, S)>, Vec<String>);
 
 /// A part as its own feature made it in `result`; None when it failed.
 fn made<S: Clone>(result: &Recomputed<S>, part: FeatureUid) -> Option<Made<S>> {
@@ -167,6 +205,8 @@ fn read<K: Kernel>(
         }
         let mut listed: Vec<LinkedFace> = Vec::new();
         let mut by_name: HashMap<String, Vec<u32>> = HashMap::new();
+        // Its names here by those in the design.
+        let mut here: Vec<(String, String)> = Vec::new();
         for (place, (texts, surface, points)) in
             listed_faces(kernel, &shape).into_iter().enumerate()
         {
@@ -187,15 +227,20 @@ fn read<K: Kernel>(
             }
             places.insert((uid, number), place);
             // Its names in the design, as a linked body records them.
-            let named: Vec<String> = names
+            let designs: Vec<(String, String)> = names
                 .iter()
                 .filter(|name| name.role == PART_ROLE && name.split.is_empty())
                 .filter_map(|name| match &name.key {
-                    Some(RoleKey::Face(inner)) => Some(inner.to_string()),
+                    Some(RoleKey::Face(inner)) => Some((inner.to_string(), name.to_string())),
                     _ => None,
                 })
+                .collect();
+            let named: Vec<String> = designs
+                .iter()
+                .map(|(inner, _)| inner.clone())
                 .filter(|name| telling(name))
                 .collect();
+            here.extend(designs);
             for name in &named {
                 by_name.entry(name.clone()).or_default().push(number);
             }
@@ -206,10 +251,18 @@ fn read<K: Kernel>(
                 names: named,
             });
         }
+        let numbering = Numbering::of(&listed);
+        if after {
+            let numbers = here
+                .into_iter()
+                .filter(|(inner, _)| !telling(inner) || numbering.has(inner))
+                .map(|(_, name)| name);
+            faces.doubtful.extend(numbers);
+        }
         read.push(LinkedBody {
             uid,
             shape,
-            numbering: Numbering::of(&listed),
+            numbering,
             faces: listed,
             first: 0,
             source: sources
@@ -260,8 +313,22 @@ impl<K: Kernel> Document<K> {
     /// or values the edit changed, renamed to the faces they are now (see the
     /// module documentation), with a line for each feature that uses a face
     /// that is gone, whose joints leave what they placed where it is. When it
-    /// says `renamed`, `after` is to be evaluated again.
+    /// says `renamed`, `after` is to be evaluated again. A component that does
+    /// not build now is kept in `after` as it was, and one that builds again
+    /// is followed from there (`built.rs`).
     pub(in crate::document) fn follow_part_faces(
+        &self,
+        after: &mut DocState,
+        result: &Recomputed<K::Shape>,
+    ) -> Result<Followed, ModelError> {
+        let followed = self.follow_edited_parts(after, result)?;
+        self.settle_built_parts(after);
+        Ok(followed)
+    }
+
+    /// [`Document::follow_part_faces`] but for the designs that only the
+    /// parts kept as they were built use.
+    fn follow_edited_parts(
         &self,
         after: &mut DocState,
         result: &Recomputed<K::Shape>,
@@ -274,13 +341,40 @@ impl<K: Kernel> Document<K> {
         let mut changed = BTreeMap::new();
         let mut parts = BTreeMap::new();
         for (component, part, same_design) in edited {
-            // One that failed before or fails now has nothing to compare.
-            let (Some(old), Some(new)) = (made(&self.result, part), made(result, part)) else {
+            let was = made(&self.result, part);
+            let Some(new) = made(result, part) else {
+                // Nothing to compare: its picks keep their names, and what
+                // these are names of is kept (mitcad#7978).
+                let numbers = was.map(|(_, sources)| sources).unwrap_or_default();
+                self.keep_built(after, part, numbers);
                 continue;
             };
-            let mut faces = PartFaces::new(same_design);
+            let kept = after.built_parts.remove(&part);
+            let now = BuiltPart::of(after, part, Vec::new());
+            // Built again as it was: each name is the face it was.
+            if let (Some(kept), Some(now)) = (&kept, &now)
+                && kept.is_as(now)
+            {
+                continue;
+            }
+            let same_design = match (&kept, &now) {
+                (Some(kept), Some(now)) => kept.source == now.source,
+                _ => same_design,
+            };
+            // What the names are of: the part as it last built, else as it
+            // was before the edit, evaluated for this where it was rolled
+            // back then.
+            let again = |built: &BuiltPart| built.made(kernel, &self.state, (component, part));
+            let old = match &kept {
+                Some(kept) => again(kept),
+                None => was.or_else(|| again(&BuiltPart::of(&self.state, part, Vec::new())?)),
+            };
+            let mut faces = match old {
+                Some(_) => PartFaces::new(same_design),
+                None => PartFaces::unknown(),
+            };
             let (Some((mut old, old_places)), Some((mut new, new_places))) = (
-                read(kernel, old, &mut faces, false),
+                read(kernel, old.unwrap_or_default(), &mut faces, false),
                 read(kernel, new, &mut faces, true),
             ) else {
                 continue;
@@ -321,7 +415,7 @@ impl<K: Kernel> Document<K> {
     }
 
     /// The components with options that `after` makes otherwise and a face of
-    /// which anything names.
+    /// which anything names, and those kept as they last built.
     fn parts_to_follow(&self, after: &DocState) -> Result<Vec<EditedPart>, ModelError> {
         let mut edited: Vec<EditedPart> = Vec::new();
         for (component, part) in after.linked_option_parts() {
@@ -335,7 +429,8 @@ impl<K: Kernel> Document<K> {
                 && old.modeled_threads == new.modeled_threads
                 && part_values(&old, &self.state.parameters, part).0
                     == part_values(&new, &after.parameters, part).0;
-            if !same {
+            // One that did not build before may now, whatever was edited.
+            if !same || after.built_parts.contains_key(&part) {
                 edited.push((component, part, same_design));
             }
         }
@@ -344,7 +439,7 @@ impl<K: Kernel> Document<K> {
         }
         let uids: Vec<FeatureUid> = edited.iter().map(|(_, part, _)| *part).collect();
         let named = named_parts(after, &uids)?;
-        edited.retain(|(_, part, _)| named.contains(part));
+        edited.retain(|(_, part, _)| named.contains(part) || after.built_parts.contains_key(part));
         Ok(edited)
     }
 }
@@ -459,6 +554,9 @@ mod tests {
             let number = faces.number(&name);
             if after {
                 faces.after.insert(name.to_string());
+                if !telling(inner) {
+                    faces.doubtful.insert(name.to_string());
+                }
             } else {
                 faces.before.insert(name.to_string(), number);
             }
@@ -554,5 +652,48 @@ mod tests {
                 (None, vec![Loss::Options])
             );
         }
+    }
+
+    #[test]
+    fn a_part_that_was_not_there_before_keeps_only_the_names_that_tell() {
+        // Nothing is known of its faces before (a design saved with it failed,
+        // mitcad#7978): a number may be another face's now, and a name that
+        // is not there is not found.
+        let new = [("F2:end(c1)", 30.0), ("F1:import(4)", 60.0)];
+        let kernel = MockKernel::default();
+        let follow = |text: &str| {
+            let mut faces = PartFaces::unknown();
+            let changed = Changed {
+                component: ComponentUid(1),
+                old: Vec::new(),
+                new: vec![body(&mut faces, true, &new)],
+            };
+            let mut following = Following::new(&kernel, BTreeMap::from([(PART, changed)]));
+            following.take_parts(BTreeMap::from([(PART, faces)]));
+            let now = following.rename_text(text);
+            let gone: Vec<Loss> = following
+                .gone
+                .borrow()
+                .iter()
+                .map(|(_, why)| *why)
+                .collect();
+            (now, gone)
+        };
+        assert_eq!(follow("F7:part(F2:end(c1))"), (None, vec![]));
+        for inner in ["F1:import(4)", "F2:end(c9)"] {
+            assert_eq!(
+                follow(&format!("F7:part({inner})")),
+                (
+                    Some(format!("F7:replaced(F7:part({inner}))")),
+                    vec![Loss::Untold]
+                )
+            );
+        }
+        // One that the options before left out, in another version.
+        let old = [("F2:end(c1)", 20.0)];
+        assert_eq!(
+            followed(false, &old, &new, "F7:part(F1:import(4))").1,
+            vec![Loss::Untold]
+        );
     }
 }

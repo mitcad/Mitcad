@@ -38,7 +38,9 @@ use mitcad_model::ids::{BodyUid, FeatureUid};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::parameters::ParamId;
 use mitcad_model::topo::{FaceName, RoleKey};
-use mitcad_model::{BodyStretch, Document, FeatureStatus, MeasurePick};
+use mitcad_model::{
+    AnnotationFormat, BodyStretch, Document, FeatureStatus, MeasureKind, MeasurePick, Tolerance,
+};
 use mitcad_model_drawing::RoundHole;
 use mitcad_model_drawing::Units;
 use mitcad_model_drawing::annotate::BodyGeometry;
@@ -321,6 +323,20 @@ fn thread_words(size: &ThreadSize, data: &ThreadData, starts: u32) -> String {
     words
 }
 
+/// A hole's diameter with its tolerance, as an annotation writes them
+/// (mitcad#8219).
+fn toleranced_diameter(diameter: f64, tolerance: &Tolerance, units: Units) -> String {
+    super::annotations::value_text(
+        MeasureKind::Diameter,
+        &AnnotationFormat::default(),
+        Some(tolerance),
+        diameter,
+        super::annotations::Units::of_sheet(units),
+    )
+    .0
+    .text
+}
+
 /// A hole callout as the sizes it stands for (mitcad#7236: a file has
 /// each as a dimension), with the faces they are of.
 pub(super) struct CalloutSizes {
@@ -330,6 +346,8 @@ pub(super) struct CalloutSizes {
     pub(super) wall: FaceName,
     pub(super) counterbore: FaceName,
     pub(super) countersink: FaceName,
+    /// The diameter's own tolerance (mitcad#8219).
+    pub(super) tolerance: Option<Tolerance>,
 }
 
 /// The document's methods of this module used across the api, as an
@@ -361,6 +379,12 @@ pub(super) trait HoleCalloutsOps<K: Kernel> {
     /// (mitcad#7236); none for the callout of another round face.
     fn hole_callout_sizes(&self, pick: &MeasurePick) -> Option<CalloutSizes>;
 
+    /// The diameter of a hole of a hole feature in words with the tolerance
+    /// the feature gives it (mitcad#8219, `Ø6.6 ±0.1`): of the hole whose
+    /// wall is `face`, `diameter` wide. None without one, and for a copy
+    /// scaled to another diameter than the one it is of.
+    fn hole_size_words(&self, face: &FaceName, diameter: f64, units: Units) -> Option<String>;
+
     /// Where a hole callout's arrow points (mitcad#902): on the rim of the
     /// round face picked at the end of it towards `toward` (the side the
     /// annotation is seen from; the higher end along the axis without
@@ -386,6 +410,16 @@ trait HoleCalloutsLocal<K: Kernel> {
         picked: &HoleName,
         pick: &MeasurePick,
     ) -> Result<HoleInput, String>;
+
+    /// The tolerance of hole `picked`'s diameter (mitcad#8219), where it is
+    /// as wide as the diameter that has it (a stepped copy's its own); none
+    /// for one a pattern or its body scaled.
+    fn diameter_tolerance(
+        &self,
+        def: &HoleDef,
+        picked: &HoleName,
+        diameter: f64,
+    ) -> Option<Tolerance>;
 
     /// The callout of hole `picked` of a hole feature.
     fn hole_feature_words(
@@ -635,7 +669,24 @@ impl<K: Kernel> HoleCalloutsLocal<K> for Document<K> {
                 Some(thread_words(&t.size(), data.as_ref()?, *starts))
             }),
             thread_depth,
+            size_words: None,
         })
+    }
+
+    fn diameter_tolerance(
+        &self,
+        def: &HoleDef,
+        picked: &HoleName,
+        diameter: f64,
+    ) -> Option<Tolerance> {
+        const SAME: f64 = 1e-6;
+        let tolerance = def.diameter_tolerance.as_ref()?;
+        let copy = self.copied_hole(picked.feature, &picked.copies);
+        let own = copy
+            .values()
+            .unwrap_or(self.parameters())
+            .value(def.diameter)?;
+        ((own - diameter).abs() <= SAME).then(|| tolerance.clone())
     }
 
     fn hole_feature_words(
@@ -645,8 +696,11 @@ impl<K: Kernel> HoleCalloutsLocal<K> for Document<K> {
         pick: &MeasurePick,
         units: Units,
     ) -> Result<HoleWords, String> {
-        let input = self.hole_input(def, picked, pick)?;
+        let mut input = self.hole_input(def, picked, pick)?;
         let (count, circle) = self.holes_alike(def, picked, &input, pick)?;
+        input.size_words = self
+            .diameter_tolerance(def, picked, input.hole.diameter)
+            .map(|tolerance| toleranced_diameter(input.hole.diameter, &tolerance, units));
         let lines = |count: usize| {
             hole_callout(
                 &input,
@@ -753,6 +807,7 @@ impl<K: Kernel> HoleCalloutsOps<K> for Document<K> {
                     },
                     thread: None,
                     thread_depth: None,
+                    size_words: None,
                 };
                 let lines = |count| hole_callout(&input, count, None, units, CalloutStyle::Symbols);
                 return Ok(HoleWords {
@@ -916,14 +971,27 @@ impl<K: Kernel> HoleCalloutsOps<K> for Document<K> {
             };
             let sizes = self.hole_input(def, &hole, pick).ok()?;
             let (count, _) = self.holes_alike(def, &hole, &sizes, pick).ok()?;
+            let tolerance = self.diameter_tolerance(def, &hole, sizes.hole.diameter);
             Some(CalloutSizes {
                 count,
                 sizes,
                 wall: hole.wall(),
                 counterbore: hole.part("cbore_wall"),
                 countersink: hole.part("csink"),
+                tolerance,
             })
         })
+    }
+
+    fn hole_size_words(&self, face: &FaceName, diameter: f64, units: Units) -> Option<String> {
+        let HoleFace { hole, wall: true } = HoleFace::of(face)? else {
+            return None;
+        };
+        let FeatureDef::Hole(def) = &self.feature(hole.feature)?.def else {
+            return None;
+        };
+        self.diameter_tolerance(def, &hole, diameter)
+            .map(|tolerance| toleranced_diameter(diameter, &tolerance, units))
     }
 
     fn hole_callout_anchor(

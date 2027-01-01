@@ -4,7 +4,7 @@
 
 - **The groups' row** under it: the shown tab's groups side by side,
   divided by a one-pixel line in the groups' spacing; each group
-  its buttons with a short label under each icon (Preferences › Display ›
+  its buttons with a short label under each icon (Preferences › Appearance ›
   Toolbar labels: Icons only turns the labels off; the toolbar panel
   shows them by default in both layouts; a long name's short label is a
   word or two of the name itself, so that the button and the panel it

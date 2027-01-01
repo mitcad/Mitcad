@@ -10,8 +10,9 @@
 #   3. A profile of Sketch2 picked (in the dark theme) marks Sketch2's row,
 #      its Sketches folder and Sketch2 in the timeline; Esc clears the
 #      selection and the marks.
-#   4. After Collapse All a face picked again opens the Bodies folder and
-#      scrolls to the marked row (the marked folder does not stop it).
+#   4. A Bodies folder folded with Collapse All, its arrow, the menu or the
+#      keys stays folded (mitcad#8049) for a face picked again, an edit and
+#      its Undo with Body1 selected, and a pick in the timeline.
 #   5. In Part:1 (mitcad#1792), the root's body and sketch hidden: a face
 #      marks Part:1, its Bodies folder, folded or open, and the body's row.
 #   6. A profile of Part's sketch marks Part:1, its Sketches folder and the
@@ -72,7 +73,8 @@ expect-selection 0 0
 wait-log '^Browser owner marks: none$'
 wait-log '^Timeline owner marks: none$'
 
-# 4. Collapse All folds Body1's row away: a face picked again opens it.
+# 4. Rows the user folded stay folded (mitcad#8049). Collapse All: a face
+#    picked again marks the Bodies folder over Body1's row and opens nothing.
 mark
 context-menu-logged '^Browser Root at ' 'Collapse All'
 wait-idle
@@ -80,8 +82,69 @@ mark
 click-visible-face
 expect-selection 1 0
 wait-log '^Browser owner marks: Root/Bodies, Root/Bodies/Body1$'
-wait-log '^Browser scrolled to Root/Bodies/Body1$'
 wait-idle
+expect-no-log '^Browser (row expanded: |scrolled to |Root/Bodies/Body1 at )'
+#    The arrow, with Body1 selected: an edit and its Undo keep the selection.
+mark
+click-logged '^Browser arrow Root/Bodies at '
+wait-log '^Browser Root/Bodies/Body1 at '
+wait-idle
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Browser selected: Root/Bodies/Body1$'
+wait-idle
+mark
+click-logged '^Browser arrow Root/Bodies at '
+wait-log '^Browser row collapsed: Root/Bodies$'
+wait-idle
+mark
+model-command '{"cmd":"set_feature_visible","uid":"F3","visible":false}'
+wait-idle
+command edit.undo
+wait-idle
+expect-selection 1 0
+expect-no-log '^Browser (row expanded: |scrolled to |Root/Bodies/Body1 at )'
+#    The menu, then a pick in the timeline, with nothing selected before it:
+#    Body1 selected already would leave the click nothing to change. A plain
+#    click logs what it selects in the view, not "Timeline selected".
+mark
+context-menu-logged '^Browser Root/Bodies at ' 'Expand'
+wait-log '^Browser row expanded: Root/Bodies$'
+wait-idle
+mark
+context-menu-logged '^Browser Root/Bodies at ' 'Collapse'
+wait-log '^Browser row collapsed: Root/Bodies$'
+wait-idle
+focus-main
+focus-widget modelView
+key Escape
+expect-selection 0 0
+wait-idle
+mark
+click-logged '^Timeline Extrude1 at '
+wait-log '^Selected: 1 body \[body F2\.b0\]$'
+wait-idle
+expect-selection 1 0
+expect-no-log '^Browser (row expanded: |scrolled to |Root/Bodies/Body1 at )'
+#    The keys, then a pick in the view.
+mark
+click-logged '^Browser Root/Bodies at '
+wait-idle
+focus-main
+focus-widget modelBrowserTree
+key Right
+wait-log '^Browser row expanded: Root/Bodies$'
+wait-idle
+mark
+key Left
+wait-log '^Browser row collapsed: Root/Bodies$'
+wait-idle
+mark
+click-visible-face
+expect-selection 1 0
+wait-log '^Browser owner marks: Root/Bodies, Root/Bodies/Body1$'
+wait-idle
+expect-no-log '^Browser (row expanded: |scrolled to |Root/Bodies/Body1 at )'
 
 # 5. In a placed component (mitcad#1792): Part:1 shown, the root's Body1
 #    and Sketch2 hidden. A face of Part's body marks Part:1, its Bodies

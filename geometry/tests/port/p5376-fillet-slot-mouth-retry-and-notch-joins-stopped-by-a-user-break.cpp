@@ -55,7 +55,7 @@
 
 namespace {
 
-using Clock = std::chrono::steady_clock;
+using Clock = mitcad::test_time::WorkClock;
 
 constexpr double kRim = 93.5;     // the lip's radius
 constexpr double kTop = 307.5;    // its top

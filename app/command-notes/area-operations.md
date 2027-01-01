@@ -32,7 +32,5 @@ Every other command keeps the five of `kOperations`.
 - **Logs**: `Extrude: Operation = New Components`, `Added extrude (New
   Components), distance …`, `Added revolve (New Bodies), …`.
 
-Tests: `ui-area-operations` (Floating; `ui-area-operations-docked` Docked),
-`app.ui-windows-area-operations` and `app.ui-macos-area-operations`, all on the
-input script `tools/ui-scripts/area-operations.mitcad-ui`, and the pictures of
-`ui-area-operations-looks`.
+Tests: `ui-area-operations` (Floating; `ui-area-operations-docked` Docked), on the
+input script `tools/ui-scripts/area-operations.mitcad-ui`.

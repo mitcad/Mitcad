@@ -13,6 +13,7 @@
 
 #include "../MainWindow.hpp"
 #include "ManipulatorOverlay.hpp"
+#include "ParameterPicker.hpp"
 
 namespace mitcad {
 
@@ -222,6 +223,37 @@ void TestDriver::testManipulatorFeedback() {
     check(state->overlay->m_visualValue && *state->overlay->m_visualValue == 0.0,
           QStringLiteral("the feedback went past the arrow's minimum"));
     send(QEvent::MouseButtonRelease, state->overlay->draw(state->handle).handle);
+  });
+  queue([state, send, check] {
+    // A parameter's label over an arrow (a panel's value field takes names
+    // from the view): the press on the arrow is the arrow's, one on the label
+    // beside it picks the name.
+    state->handle = {QStringLiteral("value"), QStringLiteral("Value"), {}, 5.0};
+    Manipulator& manipulator = state->handle.manipulator;
+    manipulator.kind = Manipulator::Kind::Arrow;
+    manipulator.direction = state->view->viewUp();
+    state->overlay->setHandles({state->handle});
+    ParameterPicker picker(*state->view, QStringLiteral("Feedback test"));
+    picker.setYieldsTo([state](const QPointF& at) { return state->overlay->takesPress(at); });
+    int picks = 0;
+    connect(&picker, &ParameterPicker::picked, &picker, [&picks] { ++picks; });
+    ParameterPicker::Sketch shown;
+    shown.model.name = QStringLiteral("Sketch");
+    shown.model.frame.origin = manipulator.origin.Translated(gp_Vec(manipulator.direction) * 5.0);
+    sketch::DimensionData dimension;
+    dimension.id = QStringLiteral("k1");
+    dimension.parameter = QStringLiteral("covering_width");
+    dimension.text = sketch::V2{0.0, 0.0};
+    shown.model.dimensions.push_back(dimension);
+    picker.setContent({shown}, {{dimension.parameter, QStringLiteral("40 mm")}});
+    const QPointF knob = state->overlay->draw(state->handle).handle;
+    send(QEvent::MouseButtonPress, knob);
+    check(picks == 0 && state->overlay->m_pending == 0, QStringLiteral("a label took the press on the arrow under it"));
+    send(QEvent::MouseButtonRelease, knob);
+    const QPointF beside = knob + QPointF(20, 0); // past the arrow's reach, on the label
+    send(QEvent::MouseButtonPress, beside);
+    check(picks == 1 && state->overlay->m_pending < 0, QStringLiteral("a label beside the arrow took no press"));
+    send(QEvent::MouseButtonRelease, beside);
   });
   queue([state, send, check] {
     state->handle.manipulator.kind = Manipulator::Kind::Arrow;

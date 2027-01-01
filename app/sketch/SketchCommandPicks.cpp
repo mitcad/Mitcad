@@ -239,13 +239,17 @@ char SketchController::handlePartAt(const QPointF& screen) const {
   return toX <= toY ? 'x' : 'y';
 }
 
-Snap SketchController::commandSnap(const V2& raw, const QPointF& screen, const QStringList& moves) {
+Snap SketchController::commandSnap(const V2& raw, const QPointF& screen, const QStringList& moves,
+                                   bool prompt) {
   SnapSettings settings;
   settings.model = &m_model;
   settings.toScreen = snapPlaces();
   settings.grid = m_gridSnap;
   settings.gridStep = m_gridStep > 0.0 ? m_gridStep : m_viewer.gridStep(); // the lines shown
   settings.axes = true;
+  if (prompt) {
+    settings.off = m_snapChoices.off(false); // mitcad#8194
+  }
   // Not onto what moves with the handle: its own points and curves.
   for (const QString& id : moves) {
     if (const CurveData* curve = m_model.curve(id)) {
@@ -304,7 +308,7 @@ bool SketchController::snapPickEvent(QEvent* event) {
     m_cursor = position;
     m_cursorValid = raw.has_value();
     if (raw) {
-      m_snap = commandSnap(*raw, position, {});
+      m_snap = commandSnap(*raw, position, {}, true);
       m_snapPicking = true;
     }
     m_viewer.setSketchSnapping(m_cursorValid && m_snap.onGeometry() && m_snap.kind != Snap::Kind::OnCurve);

@@ -4,13 +4,16 @@
 //! (mitcad#7826). Work on file JSON so B-rep references and unknown optional
 //! fields survive.
 
+use std::borrow::Cow;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use mitcad_model::file::{brep_references, linked_paths};
-use serde_json::Value;
+use serde::Deserialize;
+use serde::de::IgnoredAny;
+use serde_json::{Value, json};
 
 use crate::remote::{ErrorClass, RemoteError};
 use crate::{ProjectRepo, VcsError, absolute, io_error, is_design_file};
@@ -209,6 +212,82 @@ fn designs_in(root: &Path) -> Result<Vec<PathBuf>, VcsError> {
     Ok(designs)
 }
 
+/// What a change of component links needs of a design file. The rest, B-rep
+/// text of megabytes in many designs, is passed over without being built
+/// (mitcad#8188): a move reads every design of the project.
+#[derive(Deserialize)]
+struct Linking<'a> {
+    format: Option<Value>,
+    version: Option<Value>,
+    #[serde(borrow, default)]
+    components: Vec<LinkingComponent<'a>>,
+}
+
+#[derive(Deserialize)]
+struct LinkingComponent<'a> {
+    library: Option<IgnoredAny>,
+    #[serde(borrow)]
+    link: Option<LinkingSource<'a>>,
+}
+
+#[derive(Deserialize)]
+struct LinkingSource<'a> {
+    #[serde(borrow)]
+    path: Cow<'a, str>,
+}
+
+/// The files that links name afterwards ([`LinkWork::target`]), each asked
+/// of the file system once: designs link the same files many times.
+#[derive(Default)]
+struct Targets(BTreeMap<PathBuf, Option<PathBuf>>);
+
+impl Targets {
+    fn of(&mut self, work: &LinkWork, file: &Path) -> Result<Option<PathBuf>, VcsError> {
+        if let Some(known) = self.0.get(file) {
+            return Ok(known.clone());
+        }
+        let target = work.target(file)?;
+        self.0.insert(file.to_path_buf(), target.clone());
+        Ok(target)
+    }
+}
+
+/// Whether a link of the design `text` in `parent` may change; `moves`: the
+/// design itself goes to another folder. The links are compared as the
+/// rewrite compares them, so an alias or another spelling of the source
+/// counts. Also true for a file that is not plainly a design of this build:
+/// the whole read then says what is wrong with it.
+fn may_change(
+    work: &LinkWork,
+    targets: &mut Targets,
+    text: &str,
+    parent: &Path,
+    moves: bool,
+) -> Result<bool, VcsError> {
+    let Ok(design) = serde_json::from_str::<Linking>(text.trim_start_matches('\u{feff}')) else {
+        return Ok(true);
+    };
+    let header = json!({"format": design.format, "version": design.version});
+    if brep_references(&header.to_string()).is_err() {
+        return Ok(true);
+    }
+    for component in &design.components {
+        // Library links resolve through their library's identity.
+        let (None, Some(link)) = (&component.library, &component.link) else {
+            continue;
+        };
+        let source = Path::new(link.path.as_ref());
+        if (moves && source.is_relative())
+            || targets
+                .of(work, &absolute(&parent.join(source))?)?
+                .is_some()
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 impl ProjectRepo {
     /// Prepare all link edits before any filesystem mutation. Open owners
     /// are refused: their undo states or unsaved commands could put an old
@@ -234,6 +313,7 @@ impl ProjectRepo {
             }
         }
         let mut rewrites = Vec::new();
+        let mut known = Targets::default();
         for path in designs_in(root)? {
             if work.skips(&path) {
                 continue;
@@ -243,6 +323,11 @@ impl ProjectRepo {
             let parent = path.parent().expect("design inside project");
             let next_parent = destination.parent().expect("destination inside project");
             let text = fs::read_to_string(&path).map_err(|e| io_error("read", &path, e))?;
+            if !may_change(work, &mut known, &text, parent, parent != next_parent)? {
+                continue;
+            }
+            #[cfg(test)]
+            self.whole_reads.set(self.whole_reads.get() + 1);
             brep_references(&text)
                 .map_err(|e| refusal(work.unreadable(&before, &e.to_string())))?;
             let mut design: Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))
@@ -270,7 +355,7 @@ impl ProjectRepo {
                     })?;
                     let source = Path::new(given);
                     let resolved = absolute(&parent.join(source))?;
-                    let mapped = work.target(&resolved)?;
+                    let mapped = known.of(work, &resolved)?;
                     if mapped.is_none() && (source.is_absolute() || parent == next_parent) {
                         continue;
                     }

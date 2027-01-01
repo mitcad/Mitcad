@@ -16,7 +16,7 @@ library of their own with script_designs.py.
 
     python3 make-parts-library.py --cli build/dev/tools/cli/mitcad-cli \\
         --source <folder of the supplier's files> --out <clone of the parts repository> \\
-        [--groups tools/libraries/profiles] [--version 2.13.0] [--work <folder>] [--no-render] [--commit] \\
+        [--groups tools/libraries/profiles] [--version 2.14.0] [--work <folder>] [--no-render] [--commit] \\
         [--render-worker build/dev/app/mitcad-render] [--rerender] [--designs <folder>]...
 
 Before it records anything, it reports the packed history a Fetch of the
@@ -35,9 +35,14 @@ already has is refused before anything is made (library_tags.py,
 mitcad#1372). The version is 2.0.0 for the first parts library, since the library's id
 changed (mitcad-fasteners became mitcad-parts); designs that recorded the
 fasteners at 1.0.0 keep reading them from the same repository. The
-default version is the next one to publish: 2.13.0 adds the inch hex cap
-screws, hex nuts and plain washers (mitcad#3195) and the US dimensional
-lumber in nominal inch sizes (mitcad#3210; 2.12.0 gave every part cut
+default version is the next one to publish: 2.14.0 adds the connections, the
+ways of joining two slot profiles (mitcad#7472), set, button, pan, shoulder,
+tapping and thumb screws and fine pitch sizes (mitcad#6003, mitcad#6122),
+hexagon flange screws, smooth and serrated (mitcad#8143), the
+option Material of the fasteners (mitcad#6242, mitcad#6333), and the machine
+elements drawn from standards' dimensions (mitcad#6750; 2.13.0 added the inch hex cap
+screws, hex nuts and plain washers, mitcad#3195, and the US dimensional
+lumber in nominal inch sizes, mitcad#3210; 2.12.0 gave every part cut
 to length a length option with its stock lengths, mitcad#1950; 2.11.0 added
 the square and rectangular steel tubes to ASTM A500 in inch sizes and a square and a
 rectangular steel tube of a typed size, mitcad#1328; 2.10.0 gave the
@@ -64,7 +69,7 @@ import script_designs  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIBRARY_ID = "mitcad-parts"
-LIBRARY_NAME = "Mitcad parts"
+LIBRARY_NAME = "MitCad parts"
 
 
 def fail(message):
@@ -156,14 +161,14 @@ def section(text, title):
     return f"## {title}\n" + "\n".join(lines).strip("\n") + "\n"
 
 
-LICENSE_TEXT = """Mitcad parts: licences
+LICENSE_TEXT = """MitCad parts: licences
 
 The library as a whole, and every part without a licence of its own (the
 slot profiles, connectors, nuts, caps, panels and linear parts of the
 BUILD tab, its timber members, wood fasteners, brackets, hangers, post
 bases and sheets, and its steel tubes), is licensed under the MIT licence:
 
-Copyright (c) 2026 Mitcad contributors
+Copyright (c) 2026 MitCad contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -183,17 +188,16 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-The fasteners (the screws, nuts and washers to ISO and ASME standards:
-screws/, nuts/iso*.mitcad, nuts/inch-*.mitcad, washers/, their tables and
-images) name CC0-1.0 as
-their own licence in the manifest: they are dedicated to the public
-domain under Creative Commons Zero v1.0 Universal.
+The fasteners (the screws, nuts and washers to ISO, DIN and ASME standards
+and the blind rivet nuts: screws/, nuts/iso*.mitcad, nuts/inch-*.mitcad,
+washers/, rivet-nuts/, their tables and images) name CC0-1.0 as their own
+licence in the manifest: they are dedicated to the public domain under Creative Commons Zero v1.0 Universal.
 CC0-1.0's text: https://creativecommons.org/publicdomain/zero/1.0/legalcode
 """
 
 README_TEXT = f"""# {LIBRARY_NAME}
 
-Mitcad's library of parts: ISO metric screws, nuts and washers, and inch hex
+MitCad's library of parts: ISO metric screws, nuts and washers, and inch hex
 cap screws, hex nuts and plain washers (UNC and UNF), each standard one
 design with a table of its sizes; and the BUILD tab's slot profiles,
 connectors, nuts, caps, panels and linear parts, parametric (a profile is
@@ -208,7 +212,7 @@ EN 10305-5, round stainless tubes in the sizes of EN ISO 1127, square
 and rectangular steel tubes to ASTM A500 (HSS) in inch sizes, and a
 square and a rectangular steel tube of any size you type.
 
-In Mitcad: Libraries, add this repository's URL, Fetch; then Insert
+In MitCad: Libraries, add this repository's URL, Fetch; then Insert
 Component from Library, or the BUILD tab's pickers. Designs record the
 version they use.
 
@@ -223,6 +227,15 @@ keep reading their parts at the versions they recorded.
 What the recent versions added (Update in MitCad's library browser fetches
 the newest):
 
+- 2.14.0: ready connections of slot profiles, with their connector, screws and
+  the holes in both profiles, for Connection and Connector in the Build tab;
+  set, button head, pan head, shoulder, tapping and thumb screws, hexagon head
+  bolts with a partial thread, hexagon flange screws, smooth (M5 to M20) and
+  serrated (M5 to M12), countersunk screws with a cross recess, slot or
+  hexalobular drive, and metric fine pitch sizes; the option Material of the
+  screws, nuts and washers; the bearings, shafts, guides, gears, belts and
+  pulleys drawn from standards and published dimensions; a butt hinge whose
+  leaves turn.
 - 2.13.0: the inch hex cap screws (ASME B18.2.1),
   hex nuts (ASME B18.2.2) and plain washers (ASME B18.22.1), 1/4 to 3/4 in,
   UNC and UNF (search inch or hex bolt); and US dimensional lumber in the
@@ -253,7 +266,7 @@ come from: SOURCES.md.
 # designs.json that is not listed here is never built into it, so that a
 # new folder of designs published elsewhere (the Gridfinity designs are
 # MitCad Cloud's Community library's) does not land in the parts library
-# by default. None at 2.13.0.
+# by default. None at 2.14.0.
 PARTS_DESIGN_FOLDERS = ()
 
 
@@ -290,7 +303,7 @@ def main():
     parser.add_argument("--source", required=True, help="the folder of the supplier's files (never copied)")
     parser.add_argument("--out", required=True, help="a clone of the parts repository, or a new folder")
     parser.add_argument("--groups", default=os.path.join(HERE, "profiles"), help="the profile parts' group files")
-    parser.add_argument("--version", default="2.13.0", help="the library's version")
+    parser.add_argument("--version", default="2.14.0", help="the library's version")
     parser.add_argument("--designs", action="append", default=[],
                         help="a folder of designs kept as command scripts, one that PARTS_DESIGN_FOLDERS "
                              "lists (default: every listed folder of tools/libraries with a designs.json)")

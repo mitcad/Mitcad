@@ -64,8 +64,9 @@
 // leaves a strip that narrow where the face was; the strip is then removed
 // (OCCT's defeaturing extends the faces round it to meet, the dressup's
 // face takes its names), and the result has an info, not a warning, that
-// it is 0.1 % smaller (Shape::infos). When that
-// fails too and every selected edge is a whole circle between two faces of
+// it is 0.1 % smaller (Shape::infos). A size that is larger than fits, by
+// that little, is refused with the size that fits instead (mitcad#8032).
+// When the smaller one fails too and every selected edge is a whole circle between two faces of
 // revolution about its axis with straight sections, the dressup is built
 // as rings (src/ring_dressup.hpp): its cross-section turned about the
 // axis, cut from the body or joined to it, running over any face it meets.
@@ -97,10 +98,17 @@ namespace mitcad::geometry {
 // is gone; its names go onto the rounding's faces.
 enum class FilletSize { Constant, ChordLength, Variable, Asymmetric, Spline, FullRound };
 
-// Edges with one size: the named edges and every edge of the named faces.
+// Which edges of its faces a set rounds (Topology, mitcad#8064): all of them,
+// the outside (convex) ones or the inside (concave) ones.
+enum class FaceEdges { All, Outside, Inside };
+
+// Edges with one size: the named edges and every edge of the named faces, or
+// of those only the ones `face_edges` chooses (src/face_sets.hpp). A variable
+// set of faces with a start vertex tapers along the faces from that corner.
 struct FilletSet {
   std::vector<std::string> edges;
   std::vector<std::string> faces;
+  FaceEdges face_edges = FaceEdges::All;
   FilletSize size = FilletSize::Constant;
   double radius = 0.0;  // Constant; Variable: at the start; Asymmetric: the first distance
   double radius2 = 0.0; // Variable: at the end; Asymmetric: the second distance

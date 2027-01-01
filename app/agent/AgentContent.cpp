@@ -67,17 +67,49 @@ QJsonObject AgentContent::disclosure(const AgentDocument& document) const {
                                       rustStr(designText)));
 }
 
-QJsonArray AgentContent::reviewItems(const QJsonObject& disclosure, const QJsonObject& comments) const {
+QJsonArray AgentContent::reviewItems(const QJsonObject& disclosure, const QJsonObject& comments,
+                                     const QJsonObject& notebook) const {
   const QByteArray d = compactOf(disclosure);
   const QByteArray c = compactOf(comments);
-  const rust::String items = m_store->review_items(rustStr(d), rustStr(c));
+  const QByteArray n = compactOf(notebook);
+  const rust::String items = m_store->review_items(rustStr(d), rustStr(c), rustStr(n));
   return QJsonDocument::fromJson(QByteArray(items.data(), qsizetype(items.size()))).array();
 }
 
-QJsonObject AgentContent::pendingCounts(const QJsonObject& disclosure, const QJsonObject& comments) {
+QJsonObject AgentContent::pendingCounts(const QJsonObject& disclosure, const QJsonObject& comments,
+                                        const QJsonObject& notebook) {
   const QByteArray d = compactOf(disclosure);
   const QByteArray c = compactOf(comments);
-  return objectOf(agent_pending_counts(rustStr(d), rustStr(c)));
+  const QByteArray n = compactOf(notebook);
+  return objectOf(agent_pending_counts(rustStr(d), rustStr(c), rustStr(n)));
+}
+
+QJsonArray AgentContent::ownItems(const QJsonArray& before, const QJsonArray& after) {
+  const QByteArray b = QJsonDocument(before).toJson(QJsonDocument::Compact);
+  const QByteArray a = QJsonDocument(after).toJson(QJsonDocument::Compact);
+  const rust::String items = agent_own_items(rustStr(b), rustStr(a));
+  return QJsonDocument::fromJson(QByteArray(items.data(), qsizetype(items.size()))).array();
+}
+
+bool AgentContent::allApproved(const QJsonObject& notebook, const QJsonObject& disclosure) {
+  const QByteArray n = compactOf(notebook);
+  const QByteArray d = compactOf(disclosure);
+  return agent_all_approved(rustStr(n), rustStr(d));
+}
+
+QString AgentContent::drawingWithheld() {
+  const rust::String why = agent_drawing_withheld();
+  return QString::fromUtf8(why.data(), qsizetype(why.size()));
+}
+
+QJsonArray AgentContent::waitingOn(const QJsonArray& items, const QJsonObject& notebook, const QString& page,
+                                   const QStringList& todos) {
+  const QByteArray i = QJsonDocument(items).toJson(QJsonDocument::Compact);
+  const QByteArray n = compactOf(notebook);
+  const QByteArray p = utf8(page);
+  const QByteArray t = QJsonDocument(QJsonArray::fromStringList(todos)).toJson(QJsonDocument::Compact);
+  const rust::String found = agent_waiting_on(rustStr(i), rustStr(n), rustStr(p), rustStr(t));
+  return QJsonDocument::fromJson(QByteArray(found.data(), qsizetype(found.size()))).array();
 }
 
 QJsonObject AgentContent::filterComments(const QJsonObject& comments, const QJsonObject& disclosure) {

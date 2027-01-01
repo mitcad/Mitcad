@@ -183,6 +183,16 @@ and run again alone (results compared as BRep text):
 - **Glue options**: they assume the operands only share coinciding faces
   and never cross; the cuts and joins here cross, so a glue option would
   not be exact. Not used.
+- **Several bodies cut at once** (mitcad#8151): a cut or an intersection of
+  several targets (`boolean_as_given`) works on the targets whose boxes meet
+  the tool's beside each other, on OCCT's threads, each as an operation of
+  its own with its own trace line (`whole-cut targets=1`); before, a cut
+  through a pattern's 63 rings made 63 booleans one after another. Pieces,
+  names, order and the first error are those of the targets taken in turn.
+  A cut with a scope (an extrusion's Affected components, `CutScope::apply`)
+  hands the bodies of a component it reaches over in one call too
+  (`Kernel::cut_at_once`); it cuts them one by one only where that call
+  fails, to tell which body does.
 - **Local booleans** (only the faces near the tool, as for modelled
   threads, `local_boolean.hpp`): its shell is the far faces in the
   body's order followed by the kept pieces, not the order OCCT's boolean
@@ -196,9 +206,32 @@ and run again alone (results compared as BRep text):
   faces with 2 477 edges against 2 475, 6 at the same index). With no
   boolean on a large body on this design there is nothing for it to win
   either: kept global.
-- The reruns without the face merge (after the merge broke a result)
-  cost 0.6 s; reusing the first run's unmerged result is not safe (the
-  merge writes into the sub-shapes it shares).
+- Where the merge broke a result, the operation was made a second time
+  without it (0.6 s on the reference design in all), since the merge writes
+  into the edges its result shares with the first one. Since W-367 the merge
+  is undone instead: `KeepingOperation::simplify_result` first records each
+  edge's curves, their ranges and tolerance and each vertex's tolerance
+  (`detail::UnmergedCurves`, what the unions do since mitcad#7449) and the
+  operation's history, and `undo_simplify` puts them back; the steps after
+  the merge then run on the result as the operation made it, and the trace
+  says `the merge broke the result: taken as the operation made it`. Only
+  where the checker refuses that result too is the operation made once more
+  (`made again without the merge`). Before the merge is undone the trace
+  names the merged faces the checker refuses, the faces each was made of and
+  whether their surfaces close (`boolean-trace: broken merge: …`).
+  The flat wrapped tube cut by its copy was made twice for this in K56.2,
+  21.8 s of the cut's 43.5: arcs of an opening over a seam at which the
+  side's ends lie 0.00001 mm apart, made one edge. Such edges now stay in
+  pieces (`vertices kept beside open seams=<n>`), but the merge still breaks
+  that cut in one face, in both orders (K67's trace): beside two slivers at a
+  tube's end an opening 0.0018 mm wide touches the border at one point, and
+  the merged face has it as a wire of its own there. The merge is undone, and
+  the cut takes 23.6 s with one boolean of 21.8 s (12 bodies, 966.7285 mm3).
+- A join's check (`whole_join`, its line `join-check`) took 0.6 to 1.5 s for
+  joins of 1.1 to 2.8 s where a loop is swept onto a coil of 46.5 turns
+  (W-707, K98.2): few faces, but long free-form ones. Where the check refuses
+  the join, three more unions follow, 6 to 12 s in all. A body of many faces
+  was not measured.
 
 ## Healing while reading (mitcad#245)
 
@@ -737,7 +770,9 @@ of the pipe in one piece for faces crossing each other. Two changes:
   cross for certain: the geometry goes straight to the pieces, without
   the sweep in one piece and its check (`Unfolder::crosses_for_certain`;
   the check runs only where that distance cannot decide, a square's or a
-  triangle's corners that may pass). For the case above that leaves the
+  triangle's corners that may pass; nor does it run for a profile in a plane
+  through a helix's axis no higher than the pitch, whose turns do not meet,
+  mitcad#8169: `turns clear of each other` in the trace). For the case above that leaves the
   pieces (0.65 s of the stages measured above, not measured again), and
   it holds for every path of mitcad#1697 that
   crosses itself (`geometry.pipe_folds`' loop back runs no check,

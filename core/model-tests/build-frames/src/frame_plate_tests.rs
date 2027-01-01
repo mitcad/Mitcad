@@ -527,6 +527,20 @@ fn what_cannot_be_is_refused_in_words() {
     assert!(apart.contains("do not meet"), "{apart}");
     let in_line = problem(&doc, &gusset(&m[0], &m[1], 80.0));
     assert!(in_line.contains("in line"), "{in_line}");
+    // The panel's row is Tip Height (mitcad#8029).
+    for (nose, words) in [
+        (0, "the tip height must be greater than zero"),
+        (
+            80,
+            "the tip height leaves nothing of the gusset's long edge",
+        ),
+    ] {
+        let mut clipped = gusset(&m[0], &m[2], 80.0);
+        clipped["shape"] = json!("clipped");
+        clipped["nose"] = json!(nose);
+        let refused = problem(&doc, &clipped);
+        assert!(refused.contains(words), "{refused}");
+    }
     let apart = problem(
         &doc,
         &json!({"kind": "splice", "at": [{"component": m[3]}], "thickness": 5}),

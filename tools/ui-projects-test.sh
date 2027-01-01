@@ -14,7 +14,8 @@
 #   3. Save of an untitled design: the project picker starts in the
 #      panel's selected folder (mitcad#176).
 #   4. Rename (F2) of the open design and a drag into another folder: each
-#      a version; the open design follows its new path. Rename from the
+#      a version; the open design follows its new path, also for a
+#      double-click made while it is renamed (mitcad#8188). Rename from the
 #      context menu (cancelled); the toolbar has no Rename button.
 #   5. Delete (Del, confirmed) of a design, and of the open design, which
 #      closes; the history keeps them. A double-click opens a design.
@@ -95,6 +96,8 @@ name_it() {
 }
 
 ui_start_display
+# Long enough to click while a design is renamed (step 4).
+export MITCAD_TEST_VERSION_DELAY_MS=move=1500
 
 echo "--- View > Projects; New Project makes an empty project the panel shows"
 SHOP=$DOCUMENTS/Shop
@@ -241,10 +244,20 @@ ui_mark
 ui_step "select it"                      ui_click_logged "Projects row Shop/parts/gear.mitcad"
 ui_step "rename (F2)"                    ui_key F2
 ui_expect_new "Projects panel: renaming Shop/parts/gear.mitcad" "renamed in place" 20
-name_it "cog"
+ui_step "type the name"                  xdotool type --delay 40 "cog"
+# A double-click made while the rename runs (made to last): the X server's
+# input waits, the row keeps its place and has the new path when it comes
+# (mitcad#8188). No sync before it: the sync's key would wait too.
+ui_key Return
+ui_expect_new "Wait cursor on: project move (depth 1)" "busy while it is renamed"
+ui_double_click_logged "Projects row Shop/parts/gear.mitcad"
+! tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF "Projects panel: move recorded as " ||
+  ui_fail "the rename ended before the double-click"
 ui_expect_new "Projects panel: move recorded as " "recorded" 20
+ui_expect_new "Wait cursor off: project move (depth 1)" "no longer busy"
 ui_expect_new "Projects panel: the open design follows: $SHOP/parts/gear.mitcad -> $SHOP/parts/cog.mitcad" \
   "the open design follows"
+ui_expect_new "Projects panel: $SHOP/parts/cog.mitcad is open already" "the double-click finds the renamed design"
 expect_git "$SHOP" "log -1 --format=%s" "Move parts/gear.mitcad to parts/cog.mitcad" "a version of its own"
 [ -f "$SHOP/parts/cog.mitcad" ] && [ ! -e "$SHOP/parts/gear.mitcad" ] || ui_fail "the file was not renamed"
 echo "ok   the file renamed"

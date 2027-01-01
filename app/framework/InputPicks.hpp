@@ -77,12 +77,14 @@ private:
 };
 
 // What a target row's chip says for `count` picks (mitcad#3545): "All
-// eligible bodies" for none (the automatic scope), else "N selected".
-QString targetScopeText(int count);
+// eligible bodies" for none (the automatic scope), "All shown bodies" with
+// `shownOnly` (hidden ones left out, mitcad#8054), else "N selected".
+QString targetScopeText(int count, bool shownOnly = false);
 
 // The rows of a target row's list: the automatic scope alone while none is
-// picked, else the picks' words numbered ("1. Body1").
-QStringList targetPickRows(const QStringList& words);
+// picked (its words as targetScopeText's), else the picks' words numbered
+// ("1. Body1").
+QStringList targetPickRows(const QStringList& words, bool shownOnly = false);
 
 // The picks in words, one for each pick in order, through `text`
 // (CommandContext::itemText): picks of one kind on one owner (a Fillet's

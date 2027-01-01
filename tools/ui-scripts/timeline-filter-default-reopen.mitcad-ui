@@ -20,6 +20,7 @@ wait-idle
 expect-no-log '^Timeline filter: '
 expect-widget-property timelineFilterButton checked false
 expect-widget-property timelineFilterButton toolTip 'Timeline Filter: all components'
+expect-widget-property timelineFilterScope visible false
 
 # 2. Back to Active Component: saved with its subcomponents.
 mark
@@ -31,4 +32,5 @@ wait-log '^Timeline filter: Active Component [(]Base[)] with Subcomponents: 3 of
 wait-idle
 expect-setting timeline/filter active
 expect-widget-property timelineFilterButton checked true
+expect-widget-property timelineFilterScope visible true
 expect-never 'TestDriver: FAIL'

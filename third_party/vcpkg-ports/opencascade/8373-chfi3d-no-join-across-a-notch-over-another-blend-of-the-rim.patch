@@ -1,0 +1,145 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+ChFi3d_JoinAcrossNotches looks for a join only over a gap that no other blend lies in
+(W-373, a fault of 8294).
+
+The case: a ring wall with five windows, both edges of each window's floor and ceiling
+rounded (geometry.fillet_consumed_strip, the body of 0950 and 1696). The fillet took 39 to
+66 s where it had taken 8. By samples of the stack in the fillet, 91 % of it was
+in ChFi3d_JoinAcrossNotches, in the crossings of the edges beyond with the blend's surface
+(ChFi3d_KPartEdgeCrossingOn, IntCurveSurface_HInter). With one window it is quick.
+
+The cause. The floors' edges with one wall are five rims on one circle, and their blends
+are one torus. Each rim's end is tried with every other rim's end. Up to 8294 the guide
+between two rims ran on straight, which does not come round to an end farther off. 8294
+gives two rims the guide round the rim (ChFi3d_KPartSpineRound), which reaches every end on
+the circle. So the chain of faces under the blend was looked for over the windows between
+too, ten ends with nine others on each of the four circles, and never found.
+
+Between two ends that can be joined lies a notch or a boss, and no blend of that rim: its
+piece would lie on the one made there. So where the guide goes round the rim
+(ChFi3d_RimGapIsFree new):
+- the other end's own blend has to lead on from the gap. At a rim's far end the way to it
+  leads over that rim;
+- no edge of the same rim (the same circle, on the common face) that a third stripe blends
+  has its middle in the gap. The two stripes' own edges are not asked: a blend may end short
+  of its edge's end, and the rest of the edge lies in the gap then. A dropped stripe (4672,
+  W-289) has no blend there.
+In the case each end is left with one other end, the next one across the pillar. What is joined
+over such a gap is as before, and so is all that the straight guide serves. No tolerance is
+new: circles are one within Precision::Confusion and Precision::Angular, as in
+ChFi3d_KPartSpineRound.
+
+It needs 7959, 8294, 8320 and 8289 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8373.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -40400,7 +40400,87 @@
+   WB = isFirst ? WA - R * aGap : WA + R * aGap;
+   return aRound;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_RimGapIsFree
++// purpose  : (W-373) Whether the gap between the ends of two blends on one rim,
++//            which ChFi3d_KPartSpineRound runs round, holds no other blend of
++//            that rim: from A's end (AFirst) of stripe SA to the parameter tB
++//            on A's contact circle (side opp), where B's end (BFirst, side
++//            oppB) of stripe SB lies. B's blend has to lead on from there (at
++//            B's far end the gap runs over B itself), and no third stripe
++//            blends an edge of the rim's circle, on the common face, in the
++//            gap. The edges of SA and SB are not asked: a blend may end short
++//            of its edge's end. Dropped stripes have no blend.
++//=======================================================================
++
++static bool ChFi3d_RimGapIsFree(const TopOpeBRepDS_DataStructure&                   DStr,
++                                const NCollection_List<occ::handle<ChFiDS_Stripe>>& Stripes,
++                                const NCollection_List<occ::handle<ChFiDS_Stripe>>* Dropped,
++                                const ChFiDS_Map&                                   EFMap,
++                                const occ::handle<ChFiDS_Stripe>&                   SA,
++                                const occ::handle<ChFiDS_SurfData>&                 A,
++                                const int                                           opp,
++                                const bool                                          AFirst,
++                                const occ::handle<ChFiDS_Stripe>&                   SB,
++                                const occ::handle<ChFiDS_SurfData>&                 B,
++                                const int                                           oppB,
++                                const bool                                          BFirst,
++                                const double                                        tB)
++{
++  const ChFiDS_FaceInterference& FA = A->Interference(opp);
++  const ChFiDS_FaceInterference& FB = B->Interference(oppB);
++  const occ::handle<Geom_Curve>& CA = DStr.Curve(FA.LineIndex()).Curve();
++  gp_Pnt                         aP;
++  gp_Vec                         aOnA, aOnB;
++  CA->D1(tB, aP, aOnA);
++  DStr.Curve(FB.LineIndex()).Curve()->D1(FB.Parameter(BFirst), aP, aOnB);
++  if (aOnA.Dot(aOnB) * (AFirst == BFirst ? -1. : 1.) <= 0.)
++  {
++    return false;
++  }
++  const occ::handle<ChFiDS_Spine>& aSpine = SA->Spine();
++  const BRepAdaptor_Curve          aRim(aSpine->Edges(AFirst ? 1 : aSpine->NbEdges()));
++  const GeomAdaptor_Curve          aLine(CA);
++  if (aRim.GetType() != GeomAbs_Circle || aLine.GetType() != GeomAbs_Circle)
++  {
++    return true;
++  }
++  const gp_Circ       aCircle = aRim.Circle();
++  const TopoDS_Shape& aCommon = DStr.Shape(A->Index(opp));
++  const double        t1 = std::min(FA.Parameter(AFirst), tB), t2 = std::max(FA.Parameter(AFirst), tB);
++  for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator it(Stripes); it.More(); it.Next())
++  {
++    const occ::handle<ChFiDS_Stripe>& S = it.Value();
++    if (S == SA || S == SB || S->Spine().IsNull() || S->SetOfSurfData().IsNull() || S->SetOfSurfData()->IsEmpty()
++        || (Dropped != nullptr && Dropped->Contains(S)))
++    {
++      continue;
++    }
++    for (int i = 1; i <= S->Spine()->NbEdges(); i++)
++    {
++      const TopoDS_Edge& E = S->Spine()->Edges(i);
++      if (!EFMap.Contains(E) || !containsSameShape(EFMap(E), aCommon))
++      {
++        continue;
++      }
++      const BRepAdaptor_Curve aC(E);
++      if (aC.GetType() != GeomAbs_Circle || std::abs(aC.Circle().Radius() - aCircle.Radius()) > Precision::Confusion()
++          || aC.Circle().Location().Distance(aCircle.Location()) > Precision::Confusion()
++          || !aC.Circle().Axis().IsParallel(aCircle.Axis(), Precision::Angular()))
++      {
++        continue;
++      }
++      const gp_Pnt aMid = aC.Value(0.5 * (aC.FirstParameter() + aC.LastParameter()));
++      if (ElCLib::InPeriod(ElCLib::Parameter(aLine.Circle(), aMid), t1, t1 + 2. * M_PI) < t2)
++      {
++        return false;
++      }
++    }
++  }
++  return true;
++}
++
+ //=======================================================================
+ // function : ChFi3d_JoinAcrossNotches
+ // purpose  : Two ends of analytic blends (of two stripes, or the two ends
+@@ -41101,6 +41181,14 @@
+             const occ::handle<ChFiDS_Spine> aRound =
+               !aOverRib && !isRunOn ? ChFi3d_KPartSpineRound(DStr, spA, FdA, opp, aFirst, WA, tB, WB)
+                         : occ::handle<ChFiDS_Spine>();
++            // (W-373) That spine reaches every end on the rim's circle: none is
++            // joined over another blend of the rim.
++            if (!aRound.IsNull()
++                && !ChFi3d_RimGapIsFree(DStr, Stripes, Dropped, EFMap, SA, FdA, opp, aFirst, SB, FdB, oppB, bFirst, tB))
++            {
++              restore();
++              continue;
++            }
+             const occ::handle<ChFiDS_Spine> spG    = aRound.IsNull() ? spA : aRound;
+             bool                            aFound = !aRound.IsNull();
+             for (int k = 0; k < 4 && !aFound; k++)

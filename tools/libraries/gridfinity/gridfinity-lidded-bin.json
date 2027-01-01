@@ -1360,7 +1360,7 @@
   {"cmd": "set_parameter", "name": "Corners_Only", "type": "boolean", "label": "Holes in the corners only", "help": "Holes only in the bin's four outer corners.", "visible_when": "Holes <> 'none'"},
   {"cmd": "set_parameter", "name": "Lid_Style", "label": "Lid top", "help": "Flat, or with a rim that another bin stands in. The hinge and the latch leave that bin free.", "value_labels": {"'flat'": "Flat", "'stackable'": "Stackable"}},
   {"cmd": "set_parameter", "name": "Label", "type": "boolean", "label": "Label place", "help": "A flat place 13 mm deep and 0.6 mm sunk on the lid, for a label or for text of your own."},
-  {"cmd": "set_parameter", "name": "Shown", "label": "Shown", "help": "Choose For Printing before you send it to the slicer: the lid stands upright then. Shown closed, it is printed closed, and the lid sticks to the bin.", "value_labels": {"'closed'": "Closed", "'open'": "Open", "'printing'": "For Printing"}},
+  {"cmd": "set_parameter", "name": "Shown", "label": "Shown", "help": "Choose For printing before you send it to the slicer: the lid stands upright then. Shown closed, it is printed closed, and the lid sticks to the bin.", "value_labels": {"'closed'": "Closed", "'open'": "Open", "'printing'": "For printing"}},
   {"cmd": "set_parameter", "name": "Hinge_Gap", "label": "Hinge clearance", "help": "Round the hinge's pin and between its knuckles. Larger if the hinge prints stuck, smaller if it is loose."},
   {"cmd": "set_parameter", "name": "Wall_Thickness", "label": "Wall thickness", "help": "By formula from the height; type a value of your own, or reset it to the formula."},
   {"cmd": "set_parameter", "name": "Floor_Thickness", "label": "Floor thickness", "help": "Above the feet; by formula thick enough for the holes."},

@@ -32,11 +32,11 @@ author="Ada Tester <ada@example.invalid>"
 export MITCAD_PROJECTS_DIR=$work/projects
 shop=$MITCAD_PROJECTS_DIR/Shop
 yard=$MITCAD_PROJECTS_DIR/Yard
-mkdir -p "$shop/parts" "$shop/old" "$yard"
+mkdir -p "$shop/parts" "$shop/old/round" "$yard"
 project_cli() {
   "$cli" "$@" >> "$work/cli.log" 2>&1 || { cat "$work/cli.log" >&2; ui_fail "mitcad-cli $*"; exit 1; }
 }
-for design in "$shop/parts/gear" "$shop/old/spare" "$shop/old/wheel" "$yard/gate"; do
+for design in "$shop/parts/gear" "$shop/old/spare" "$shop/old/round/wheel" "$yard/gate"; do
   project_cli run "$here/ui-scripts/start-page.json" --save "$design.mitcad"
 done
 printf '[{"cmd": "insert_component", "path": "parts/gear.mitcad"}]\n' > "$work/assembly.json"
@@ -59,16 +59,16 @@ kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "the driver timed out"; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; ui_fail "the driver failed"; }
 ui_expect_log 'TestDriver: done' 'the steps'
 
-# The folder's rename and delete, and the move out of Shop: a version each.
-[[ $(git -C "$shop" log -3 --format=%s main) == $'Delete parts/gear.mitcad\nDelete spares\nMove old to spares' &&
-   $(git -C "$shop" rev-list --count main) -eq $((shop_before + 3)) ]] ||
+# The folder's renames and delete, and the move out of Shop: a version each.
+[[ $(git -C "$shop" log -4 --format=%s main) == $'Delete parts/gear.mitcad\nDelete stock\nMove spares to stock\nMove old to spares' &&
+   $(git -C "$shop" rev-list --count main) -eq $((shop_before + 4)) ]] ||
   ui_fail "Shop's versions are $(git -C "$shop" log --format=%s main)"
 [[ $(git -C "$yard" log -1 --format=%s main) == 'Add gear.mitcad: moved from another project' &&
    $(git -C "$yard" rev-list --count main) -eq $((yard_before + 1)) ]] ||
   ui_fail "Yard's versions are $(git -C "$yard" log --format=%s main)"
 echo "ok   one version for each change, one in each project for the move"
 [[ ! -e $shop/parts/gear.mitcad && -f $yard/gear.mitcad ]] || ui_fail 'the gear is not only in Yard'
-[[ ! -e $shop/old && ! -e $shop/spares ]] || ui_fail 'the deleted folder is still there'
+[[ ! -e $shop/old && ! -e $shop/spares && ! -e $shop/stock ]] || ui_fail 'the deleted folder is still there'
 [[ -z $(git -C "$yard" status --porcelain) ]] || ui_fail 'a file of the move is in no version of Yard'
 echo "ok   the gear is only in Yard, the folder is gone"
 "$cli" project settings "$shop" --json > "$work/settings.json" 2>> "$work/cli.log" ||

@@ -96,6 +96,4 @@ Parts nested: 3 nests, 4 sheets, 0 warnings, 0 removed`.
 `app/tests/wing_parts_dialog.cpp`; `tools/ui-wing-production-test.sh` with
 `tools/ui-scripts/wing-production.mitcad-ui` (Floating: made, canceled,
 listed, written, nested, undone, saved and opened) and
-`wing-production-edit.mitcad-ui` (Docked: stored ones edited and undone), and
-their twins `app.ui-windows-wing-production` and
-`app.ui-macos-wing-production`.
+`wing-production-edit.mitcad-ui` (Docked: stored ones edited and undone).

@@ -27,6 +27,7 @@ use crate::simulation::blades::{ANGLE, DEVIATION_SHARE};
 use crate::simulation::cache::ResultsFolder;
 use crate::simulation::light_results::SessionResults;
 use crate::simulation::linked_wing::LinkedWing;
+use crate::simulation::study_identity::StudyId;
 use crate::simulation::{SimulationStudy, StudyBody, StudyKind, mesher};
 
 /// The fuselage's and the results view's triangulation follow the surface
@@ -213,6 +214,12 @@ impl AerodynamicsSolveJob {
 
     /// Reads the aircraft (unless this session has) and calculates.
     pub fn run(&self) -> Result<AerodynamicsReport, String> {
+        Ok(self.solve()?.0)
+    }
+
+    /// The same with the solved aircraft for any flight, or why there is
+    /// none.
+    fn solve(&self) -> Result<(AerodynamicsReport, Result<Arc<Live>, String>), String> {
         let name = &self.taken.study.name;
         let id = self.taken.study.identity.id();
         let in_words = |e: String| format!("{name}: {e}");
@@ -244,21 +251,49 @@ impl AerodynamicsSolveJob {
             None => None,
         };
         // Left out when it cannot be: the query for another flight says why.
-        if let Ok(live) = live_aircraft(model, &results) {
+        let live = live_aircraft(model, &results).map(Arc::new);
+        if let Ok(live) = &live {
             let keyed = KeyedLive {
                 key: self.key.clone(),
-                live: Arc::new(live),
+                live: Arc::clone(live),
             };
             self.live.put(id, Arc::new(keyed));
         }
         let results = Arc::new(results);
         self.results.put(id, Arc::clone(&results));
         *self.lock_progress() = Some(1.0);
-        Ok(AerodynamicsReport {
+        let report = AerodynamicsReport {
             results,
             from_cache: false,
             file,
-        })
+        };
+        Ok((report, live))
+    }
+}
+
+/// A solved aircraft for any flight, or the job that solves it: what a
+/// strength study's Aircraft Load takes (mitcad#8144).
+pub(super) enum PreparedLive {
+    Current(Arc<AerodynamicsResults>, Arc<Live>),
+    Job(Box<AerodynamicsSolveJob>),
+}
+
+impl PreparedLive {
+    pub(super) fn cancel(&self) {
+        if let Self::Job(job) = self {
+            job.cancel();
+        }
+    }
+
+    pub(super) fn solved(&self) -> Result<(Arc<AerodynamicsResults>, Arc<Live>), String> {
+        match self {
+            Self::Current(results, live) => Ok((Arc::clone(results), Arc::clone(live))),
+            Self::Job(job) => {
+                let (report, live) = job.solve()?;
+                let live = live.map_err(|e| format!("{}: {e}", job.study()))?;
+                Ok((report.results, live))
+            }
+        }
     }
 }
 
@@ -629,17 +664,72 @@ impl<K: Kernel> Document<K> {
                 file: None,
             }));
         }
-        Ok(PreparedAerodynamics::Job(Box::new(AerodynamicsSolveJob {
+        Ok(PreparedAerodynamics::Job(
+            self.aerodynamics_job(&study, folder)?,
+        ))
+    }
+
+    /// Gives a copy of the design ([`Document::fork`]) the aircraft read and
+    /// solved for a study (mitcad#8144).
+    pub(super) fn hand_over_aircraft(&self, to: &Document<K>, study: StudyId) {
+        if let Some(read) = self.side_cache::<AircraftSession>().get(study) {
+            to.side_cache::<AircraftSession>().put(study, read);
+        }
+        if let Some(results) = self.side_cache::<AerodynamicsSession>().get(study) {
+            to.side_cache::<AerodynamicsSession>().put(study, results);
+        }
+        if let Some(live) = self.side_cache::<LiveSession>().get(study) {
+            to.side_cache::<LiveSession>().put(study, live);
+        }
+    }
+
+    /// [`Document::live_aerodynamics`] when this session has both already:
+    /// nothing is calculated.
+    pub(super) fn known_live_aerodynamics(
+        &self,
+        name: &str,
+    ) -> Option<(Arc<AerodynamicsResults>, Arc<Live>)> {
+        let study = self.aerodynamics_study(name).ok()?;
+        let key = self.aerodynamics_study_key(&study);
+        let results = self.aerodynamics_results(name).filter(|r| r.key == key)?;
+        let kept = self
+            .side_cache::<LiveSession>()
+            .get(study.identity.id())
+            .filter(|kept| kept.key == key)?;
+        Some((results, Arc::clone(&kept.live)))
+    }
+
+    /// The solved aircraft for any flight, or the job that solves it: also
+    /// when only the results are known, whose matrix no file keeps.
+    pub(super) fn prepare_live_aerodynamics(
+        &self,
+        name: &str,
+        folder: Option<&ResultsFolder>,
+    ) -> Result<PreparedLive, ModelError> {
+        if let Some((results, live)) = self.known_live_aerodynamics(name) {
+            return Ok(PreparedLive::Current(results, live));
+        }
+        let study = self.aerodynamics_study(name)?;
+        self.refuse_aerodynamics(&study)?;
+        Ok(PreparedLive::Job(self.aerodynamics_job(&study, folder)?))
+    }
+
+    fn aerodynamics_job(
+        &self,
+        study: &SimulationStudy,
+        folder: Option<&ResultsFolder>,
+    ) -> Result<Box<AerodynamicsSolveJob>, ModelError> {
+        Ok(Box::new(AerodynamicsSolveJob {
             taken: self
-                .take_aircraft(&study)
-                .map_err(|e| invalid(format!("{name}: {e}")))?,
-            key: self.aerodynamics_study_key(&study),
+                .take_aircraft(study)
+                .map_err(|e| invalid(format!("{}: {e}", study.name)))?,
+            key: self.aerodynamics_study_key(study),
             folder: folder.cloned(),
             results: self.side_cache::<AerodynamicsSession>(),
             live: self.side_cache::<LiveSession>(),
             cancel: AtomicBool::new(false),
             monitor: Arc::new(RecomputeMonitor::new()),
             progress: Mutex::new(None),
-        })))
+        }))
     }
 }

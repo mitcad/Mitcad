@@ -470,6 +470,7 @@ impl Appearances {
             assets: Some(assets),
             bodies: Some(bodies),
             warnings: (!warnings.is_empty()).then_some(warnings),
+            images: self.package.images_of(&self.package.assets),
             ..AppearanceData::default()
         }
     }

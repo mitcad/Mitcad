@@ -292,6 +292,15 @@ fn library_file_kinds_come_in_as_their_own_kinds() {
             },
         ]
     );
+    // A catalog's taper that would pass the shank ends there (mitcad#8012).
+    let slim = json!({"version": 14, "data": [record(
+        "tapered mill",
+        json!({"DC": 2, "RE": 1, "TA": 10, "LCF": 15, "LB": 40, "SFDM": 6}),
+    )]});
+    let slim = read_tool_file(slim.to_string().as_bytes(), "shop").unwrap();
+    assert_eq!(slim.skipped.len(), 0, "{:?}", slim.skipped[0].reason);
+    assert_eq!(slim.tools[0].diameter, 6.0);
+    assert_eq!(slim.tools[0].shank_diameter, Some(6.0));
     // The record of a thread mill does not say its hand: told, as the
     // spindle would turn the wrong way for a left-hand one.
     let told: Vec<&str> = file.to_check.iter().map(|t| t.name.as_str()).collect();

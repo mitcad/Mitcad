@@ -137,6 +137,21 @@ impl UnitSection {
         }
     }
 
+    /// The section of surfaces on given `stations`, 0 and 1 the first and the
+    /// last: on the knots of sections fitted before, for one of a family that
+    /// was fitted with others of it.
+    pub fn on_stations(surfaces: &dyn Surfaces, stations: &[f64]) -> Self {
+        through(surfaces, stations).0
+    }
+
+    /// The upper and the lower curve of [`UnitSection::on_stations`] alone,
+    /// without how far they are from the surfaces: measuring that takes many
+    /// times as long as the curves, and a blade asks for hundreds of them
+    /// (W-269).
+    pub fn curves_on_stations(surfaces: &dyn Surfaces, stations: &[f64]) -> [Nurbs; 2] {
+        splines(surfaces, stations)
+    }
+
     /// The section `share` of the way from this one to `other`, on the same
     /// knots ([`UnitSection::matched`]): the one a ruled surface between
     /// their curves has there.
@@ -273,9 +288,8 @@ fn first_stations(surfaces: &[&dyn Surfaces]) -> Vec<f64> {
     stations
 }
 
-/// The curves through the surfaces' points at `stations`, and the spans
-/// where one is farther than the tolerance from its surface.
-fn through(surfaces: &dyn Surfaces, stations: &[f64]) -> (UnitSection, Vec<usize>) {
+/// The upper and the lower curve through the surfaces' points at `stations`.
+fn splines(surfaces: &dyn Surfaces, stations: &[f64]) -> [Nurbs; 2] {
     let knots = clamped_knots(stations);
     let side = |side: Side| {
         let points: Vec<P2> = stations.iter().map(|s| surfaces.at(side, *s).at).collect();
@@ -290,6 +304,13 @@ fn through(surfaces: &dyn Surfaces, stations: &[f64]) -> (UnitSection, Vec<usize
     if dist(lower.control[last], upper.control[last]) <= ONE_POINT {
         lower.control[last] = upper.control[last];
     }
+    [upper, lower]
+}
+
+/// The curves through the surfaces' points at `stations`, and the spans
+/// where one is farther than the tolerance from its surface.
+fn through(surfaces: &dyn Surfaces, stations: &[f64]) -> (UnitSection, Vec<usize>) {
+    let [upper, lower] = splines(surfaces, stations);
     let mut wide = Vec::new();
     let mut deviation = 0.0f64;
     for (i, w) in stations.windows(2).enumerate() {

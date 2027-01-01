@@ -32,7 +32,8 @@ pub trait FeatureFoldersCommands<K: Kernel> {
     ) -> Result<(), ModelError>;
 
     /// The folders of a component's Sketches or Construction folder, in the
-    /// order of their first features in the timeline.
+    /// order of their first features in the timeline unless they were
+    /// reordered (mitcad#8211).
     fn feature_folders(&self, component: ComponentUid, kind: FeatureFolderKind) -> Vec<String>;
 
     /// Renames a folder of a component's Sketches or Construction folder:
@@ -97,7 +98,7 @@ impl<K: Kernel> FeatureFoldersCommands<K> for Document<K> {
                 folders.push(folder.to_owned());
             }
         }
-        folders
+        self.state.order_folders(component, kind.into(), folders)
     }
 
     fn rename_feature_folder(
@@ -154,6 +155,7 @@ impl<K: Kernel> FeatureFoldersCommands<K> for Document<K> {
             for uid in members {
                 state.feature_folders.insert(uid, name.clone());
             }
+            state.rename_kept_folder(component, kind.into(), old, &name);
             Ok((label, (), false))
         })
     }

@@ -35,7 +35,7 @@ wait-log '^Command Extend started' 30
 wait-idle
 click-pick 'edge F2[.]b0/[{]"at":\[20,0,20\],'
 wait-log '^Extend Edges: 1 edge ' 20
-wait-log '^Preview Extend: ok' 60
+wait-log '^Preview Extend: not built: Type a distance[.]$' 60
 wait-idle 60
 wait-log '^Panel Extend input whole_opening at ' 20
 mark
@@ -68,7 +68,7 @@ wait-log '^Command Extend started' 30
 wait-idle
 click-pick 'edge F2[.]b0/[{]"at":\[20,0,0\],'
 wait-log '^Extend Edges: 1 edge ' 20
-wait-log '^Preview Extend: ok' 60
+wait-log '^Preview Extend: not built: Type a distance[.]$' 60
 wait-idle 60
 wait-log '^Panel Extend input whole_opening at ' 20
 mark

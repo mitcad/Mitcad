@@ -1,0 +1,393 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntPatch_Intersection: the section lines of two surfaces end in the point where
+the surfaces touch and cross, also where it is on a surface's seam (mitcad#7527).
+
+The case: two bent tubes of radius 1 across each other, bent opposite ways, that
+touch exactly on top and below. Each of the two points is on the seam of one tube
+and in the middle of the other's face. The section is four lines from the one
+point to the other, two on each side of a seam. Common of the two tubes was empty
+in one order, and in both with one tube as a B-spline.
+
+The cause: EndLinesAtCrossings (port patches 7122 and 7212) looked for such a
+point only from line ends strictly inside both domains, and took only points
+strictly inside. A seam is the border of a domain that goes all the way round, so
+the point was left out. Of the four lines one or two were missing, and another
+went from one point through the other and back to where it began.
+
+Now a seam is not a border there:
+- A line's end on a seam is looked at, and a crossing on a seam is taken
+  (IsInsideOrOnSeam). A crossing found just across the seam is brought back into
+  the domain by a full turn (PutOnSeams).
+- A point on a seam has two parameters, one for each side. A line that ends in the
+  crossing gets those of its own side (LinesCrossing::ParametersNear), and a ray
+  those of the side it goes to (OnSideOfRay), so that all four rays are followed.
+
+When it applies: the surface says that it closes on itself (IsUClosed, IsVClosed
+of the adaptor), and the domain is the whole turn. Other borders of a face stay
+borders. A crossing no farther from the seam than the intersection's tolerance is
+put on the seam.
+
+Where the surfaces pass each other with a gap, the section has two branches that go
+through the seam beside the point, the root of twice the gap over the surfaces'
+curvature away: 3.2e-4 mm for 5e-8 mm between tubes of radius 1. The walk has both
+right, up to the seam. So the point is their end only while that distance is within
+the intersection's tolerance, where a vertex at the point reaches them. Taken at any
+gap within the tolerance, it broke tubes 1e-9 to 7e-6 mm apart that were right, among
+them those port patch 7448 mended. A gap up to 1e-12 mm is the rounding of coordinates
+of some metres, and none: on a tube of radius 20 it alone would be more than the
+tolerance of exact faces. In 72 pairs of tubes 0 to 1e-7 mm apart, each in both
+orders, 17 results were mended and none broken.
+
+No point of a surface is evaluated for a line end that is on no seam. An
+evaluation moves the cache of a B-spline surface, and with it the last digits of
+the next one: looked at from every border, the inward offset of the rounded block
+of port patch 4423 failed, though no crossing was found there.
+
+Port patch 7122 leaves the lines of two parametric surfaces as walked where a seam is
+in the crossing's zone, for ended in it their 2D curves went once round the face. Here
+a line ends in it with the parameters of its own side, so that rule is taken out; the
+tubes it was made for, 0.001 mm beside a seam, are right in this patch's test.
+
+It needs the port patches 7122, 7212 and 7448 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7527.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+index 06ec0811..d971e94e 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+@@ -94,6 +94,24 @@ struct LinesCrossing
+   //! The boolean asks the same (BOPTools_AlgoTools::DoFacesPassAtCrossing): one
+   //! limit, off the round figure.
+   bool IsParted() const { return Gap > 2.001 * Precision::Confusion(); }
++  //! (mitcad#7527) How far the parameters go round where the surface closes
++  //! on itself next to the crossing; 0 where it does not.
++  double Turn[4]     = {0., 0., 0., 0.};
++  bool   IsOnSeam[4] = {false, false, false, false}; //!< X is its lower border there
++
++  //! The parameters of the crossing nearest to theX: a point on a seam has
++  //! two, one for the lines on each side of it.
++  void ParametersNear(const double theX[4], double theNear[4]) const
++  {
++    for (int i = 0; i < 4; ++i)
++    {
++      theNear[i] = X[i];
++      if (Turn[i] > 0.)
++      {
++        theNear[i] += Turn[i] * std::round((theX[i] - X[i]) / Turn[i]);
++      }
++    }
++  }
+ };
+ 
+ //! Solves theA * x = theB by elimination; false where theA is singular.
+@@ -201,6 +219,109 @@ bool IsInside(const occ::handle<Adaptor3d_TopolTool>& theD1,
+          && theD2->Classify(gp_Pnt2d(theX[2], theX[3]), Precision::PConfusion()) == TopAbs_IN;
+ }
+ 
++//! (mitcad#7527) The range of the parameter theI of the four where its surface
++//! closes on itself across it: the seam is at both ends. The surface tells;
++//! no point of it is evaluated, for that moves the last digits of the next.
++bool RangeToSeam(const Adaptor3d_Surface& theS1,
++                 const Adaptor3d_Surface& theS2,
++                 const int                theI,
++                 double&                  theFirst,
++                 double&                  theLast)
++{
++  const Adaptor3d_Surface& aS  = theI < 2 ? theS1 : theS2;
++  const bool               isU = theI % 2 == 0;
++  if (!(isU ? aS.IsUClosed() : aS.IsVClosed()))
++  {
++    return false;
++  }
++  theFirst = isU ? aS.FirstUParameter() : aS.FirstVParameter();
++  theLast  = isU ? aS.LastUParameter() : aS.LastVParameter();
++  return theLast - theFirst > Precision::PConfusion();
++}
++
++//! (mitcad#7527) Whether the parameters are in the domains: a seam is not a
++//! border of them.
++bool IsInsideOrOnSeam(const Adaptor3d_Surface&                theS1,
++                      const occ::handle<Adaptor3d_TopolTool>& theD1,
++                      const Adaptor3d_Surface&                theS2,
++                      const occ::handle<Adaptor3d_TopolTool>& theD2,
++                      const double                            theX[4])
++{
++  if (IsInside(theD1, theD2, theX))
++  {
++    return true;
++  }
++  double aX[4] = {theX[0], theX[1], theX[2], theX[3]};
++  for (int i = 0; i < 4; ++i)
++  {
++    double aFirst, aLast;
++    if (RangeToSeam(theS1, theS2, i, aFirst, aLast)
++        && std::min(std::abs(aX[i] - aFirst), std::abs(aX[i] - aLast)) <= Precision::PConfusion())
++    {
++      aX[i] = 0.5 * (aFirst + aLast);
++    }
++  }
++  return IsInside(theD1, theD2, aX);
++}
++
++//! (mitcad#7527) Brings the crossing's parameters into the domains where a
++//! surface closes on itself. Within theTol of the seam the crossing is on it.
++void PutOnSeams(const Adaptor3d_Surface& theS1,
++                const Adaptor3d_Surface& theS2,
++                const double             theTol,
++                LinesCrossing&           theCrossing)
++{
++  const SurfacePoint a1(theS1, theCrossing.X[0], theCrossing.X[1]);
++  const SurfacePoint a2(theS2, theCrossing.X[2], theCrossing.X[3]);
++  const double aSpeed[4] = {a1.DU.Magnitude(), a1.DV.Magnitude(), a2.DU.Magnitude(), a2.DV.Magnitude()};
++  for (int i = 0; i < 4; ++i)
++  {
++    double aFirst, aLast;
++    if (!RangeToSeam(theS1, theS2, i, aFirst, aLast))
++    {
++      continue;
++    }
++    double&      aX         = theCrossing.X[i];
++    const double aTurn      = aLast - aFirst;
++    theCrossing.Turn[i]     = aTurn;
++    theCrossing.IsOnSeam[i] = std::abs(std::remainder(aX - aFirst, aTurn)) * aSpeed[i] <= theTol;
++    aX = theCrossing.IsOnSeam[i] ? aFirst : aX - aTurn * std::floor((aX - aFirst) / aTurn);
++  }
++}
++
++//! (mitcad#7527) The crossing with the parameters it has for the ray: on a
++//! seam those of the side the ray goes to.
++LinesCrossing OnSideOfRay(const Adaptor3d_Surface& theS1,
++                          const Adaptor3d_Surface& theS2,
++                          const LinesCrossing&     theCrossing,
++                          const gp_Vec&            theRay)
++{
++  LinesCrossing aCrossing = theCrossing;
++  for (int k = 0; k < 2; ++k)
++  {
++    if (!theCrossing.IsOnSeam[2 * k] && !theCrossing.IsOnSeam[2 * k + 1])
++    {
++      continue;
++    }
++    double aD[2];
++    if (!ParametersAlong(SurfacePoint(k == 0 ? theS1 : theS2, theCrossing.X[2 * k], theCrossing.X[2 * k + 1]),
++                         theRay,
++                         aD[0],
++                         aD[1]))
++    {
++      continue;
++    }
++    for (int i = 0; i < 2; ++i)
++    {
++      if (theCrossing.IsOnSeam[2 * k + i] && aD[i] < 0.)
++      {
++        aCrossing.X[2 * k + i] += theCrossing.Turn[2 * k + i];
++      }
++    }
++  }
++  return aCrossing;
++}
++
+ //! The crossing next to the point with the parameters theX: Newton's
+ //! method for the points of the surfaces nearest to each other where their
+ //! normals are parallel. False where there is none within its zone.
+@@ -313,7 +434,8 @@ bool FindCrossing(const Adaptor3d_Surface& theS1,
+   // of a hyperbola. Along a ray their distance grows by aCross times the
+   // distances from the point and from the ray, so the branch is off the ray
+   // by the gap over aCross and the distance from the point.
+-  theCrossing.Bend = a1.P.Distance(a2.P) / aCross;
++  theCrossing.Gap  = a1.P.Distance(a2.P);
++  theCrossing.Bend = theCrossing.Gap / aCross;
+   theCrossing.P    = gp_Pnt(0.5 * (a1.P.XYZ() + a2.P.XYZ()));
+   for (int i = 0; i < 4; ++i)
+   {
+@@ -486,9 +608,17 @@ occ::handle<IntPatch_WLine> PieceOfLine(const occ::handle<IntPatch_WLine>& theLi
+ {
+   occ::handle<IntSurf_LineOn2S> aPoints = new IntSurf_LineOn2S();
+   IntSurf_PntOn2S               aPoint;
++  // (mitcad#7527) The crossing's parameters on the line's side of a seam
++  const auto parametersAt = [&](const LinesCrossing& theAt, const int thePoint, double theX[4]) {
++    double aX[4];
++    theLine->Point(thePoint).Parameters(aX[0], aX[1], aX[2], aX[3]);
++    theAt.ParametersNear(aX, theX);
++  };
++  double aXC[4];
+   if (theBefore != nullptr)
+   {
+-    aPoint.SetValue(theBefore->P, theBefore->X[0], theBefore->X[1], theBefore->X[2], theBefore->X[3]);
++    parametersAt(*theBefore, theFrom, aXC);
++    aPoint.SetValue(theBefore->P, aXC[0], aXC[1], aXC[2], aXC[3]);
+     aPoints->Add(aPoint);
+   }
+   for (int i = theFrom; i <= theTo; ++i)
+@@ -497,7 +627,8 @@ occ::handle<IntPatch_WLine> PieceOfLine(const occ::handle<IntPatch_WLine>& theLi
+   }
+   if (theAfter != nullptr)
+   {
+-    aPoint.SetValue(theAfter->P, theAfter->X[0], theAfter->X[1], theAfter->X[2], theAfter->X[3]);
++    parametersAt(*theAfter, theTo, aXC);
++    aPoint.SetValue(theAfter->P, aXC[0], aXC[1], aXC[2], aXC[3]);
+     aPoints->Add(aPoint);
+   }
+   occ::handle<IntPatch_WLine> aPiece = new IntPatch_WLine(aPoints,
+@@ -511,7 +642,7 @@ occ::handle<IntPatch_WLine> PieceOfLine(const occ::handle<IntPatch_WLine>& theLi
+     double         aX[4];
+     if (theAt != nullptr)
+     {
+-      std::copy(theAt->X, theAt->X + 4, aX);
++      parametersAt(*theAt, thePoint, aX);
+       aVertex.SetValue(theAt->P, theTol, false);
+     }
+     else
+@@ -756,53 +887,32 @@ bool AreOneBetweenLines(const LinesCrossing& theCrossing)
+ //! Whether both lines of the crossing leave its zone within the domains.
+ //! Where the two rays of one end in the zone, the domains share a strip
+ //! about the other line in which the surfaces lie on each other within the
+-//! tolerance: they do not cross there. Nor is a crossing of two parametric
+-//! surfaces taken with a seam in its zone: lines come to it from the seam's
+-//! other side too, with parameters a turn off, and ended in it their 2D curves
+-//! went once round the face.
++//! tolerance: they do not cross there.
+ //! (mitcad#7212) The rays themselves have to lead into the domains too: where
+ //! the surfaces part by a gap, a line runs beside its ray for a while, and
+ //! next to a crossing on a border it is on the other side of it for so long.
+-//! With a quadric (theIsQuadric) a crossing on a seam is taken: its lines come
+-//! right there.
+ bool IsCrossingInDomains(const Adaptor3d_Surface&                theS1,
+                          const occ::handle<Adaptor3d_TopolTool>& theD1,
+                          const Adaptor3d_Surface&                theS2,
+                          const occ::handle<Adaptor3d_TopolTool>& theD2,
+-                         const LinesCrossing&                    theCrossing,
+-                         const bool                              theIsQuadric)
++                         const LinesCrossing&                    theCrossing)
+ {
+-  for (int k = 0; k < 2 && !theIsQuadric; ++k)
+-  {
+-    const Adaptor3d_Surface& aS = k == 0 ? theS1 : theS2;
+-    const double             aU = theCrossing.X[2 * k];
+-    const double             aV = theCrossing.X[2 * k + 1];
+-    const SurfacePoint       aP(aS, aU, aV);
+-    if ((aS.IsUClosed()
+-         && std::min(aU - aS.FirstUParameter(), aS.LastUParameter() - aU) * aP.DU.Magnitude()
+-              <= theCrossing.Zone)
+-        || (aS.IsVClosed()
+-            && std::min(aV - aS.FirstVParameter(), aS.LastVParameter() - aV) * aP.DV.Magnitude()
+-                 <= theCrossing.Zone))
+-    {
+-      return false;
+-    }
+-  }
+-  const double       aLimit = 1.5 * theCrossing.Zone;
+-  const SurfacePoint a1(theS1, theCrossing.X[0], theCrossing.X[1]);
+-  const SurfacePoint a2(theS2, theCrossing.X[2], theCrossing.X[3]);
+-  bool               isIn[4];
++  const double aLimit = 1.5 * theCrossing.Zone;
++  bool         isIn[4];
+   for (int i = 0; i < 4; ++i)
+   {
+-    double aX[4];
++    const LinesCrossing aSide = OnSideOfRay(theS1, theS2, theCrossing, theCrossing.Rays[i]);
++    const SurfacePoint  a1(theS1, aSide.X[0], aSide.X[1]);
++    const SurfacePoint  a2(theS2, aSide.X[2], aSide.X[3]);
++    double              aX[4];
+     isIn[i] = ParametersAlong(a1, theCrossing.Rays[i], aX[0], aX[1])
+               && ParametersAlong(a2, theCrossing.Rays[i], aX[2], aX[3]);
+     for (int j = 0; j < 4 && isIn[i]; ++j)
+     {
+-      aX[j] = theCrossing.X[j] + theCrossing.Zone * aX[j];
++      aX[j] = aSide.X[j] + theCrossing.Zone * aX[j];
+     }
+     isIn[i] = isIn[i] && IsInside(theD1, theD2, aX)
+-              && ReachOfRay(theS1, theD1, theS2, theD2, theCrossing, theCrossing.Rays[i], aLimit)
++              && ReachOfRay(theS1, theD1, theS2, theD2, aSide, theCrossing.Rays[i], aLimit)
+                    > theCrossing.Zone;
+   }
+   // (mitcad#7212) Where the surfaces are one between the lines and a border runs
+@@ -1312,18 +1422,38 @@ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1
+       double aX[4];
+       theLine->Point(aPoints(i)).Parameters(aX[0], aX[1], aX[2], aX[3]);
+       LinesCrossing aCrossing;
+-      const bool isInside = IsInside(theD1, theD2, aX);
++      const bool isInside = IsInsideOrOnSeam(*theS1, theD1, *theS2, theD2, aX);
+       if ((!isInside && !theIsQuadric) || !hasCrossing(aX, aCrossing)
+           || aCrossing.P.Distance(theLine->Point(aPoints(i)).Value()) > aCrossing.Zone)
+       {
+         continue;
+       }
+-      if (theIsQuadric && aCrossing.IsParted()
+-            ? !IsPartedInDomains(*theS1, theD1, *theS2, theD2, aCrossing)
+-            : !isInside || !IsInside(theD1, theD2, aCrossing.X)
+-                || !IsCrossingInDomains(*theS1, theD1, *theS2, theD2, aCrossing, theIsQuadric))
++      if (theIsQuadric && aCrossing.IsParted())
+       {
+-        continue;
++        if (!IsPartedInDomains(*theS1, theD1, *theS2, theD2, aCrossing))
++        {
++          continue;
++        }
++      }
++      else
++      {
++        // (mitcad#7527) Next to a seam only where the lines meet in the point.
++        // With a gap they are two branches that pass it, the root of twice the
++        // gap over the surfaces' curvature away, and the walk has both, up to the
++        // seam. The point is their end as long as a vertex there reaches them. A
++        // gap of the rounding of coordinates, some metres long, is none.
++        if (!isInside
++            || ((!IsInside(theD1, theD2, aX) || !IsInside(theD1, theD2, aCrossing.X))
++                && aCrossing.Gap > 1.e-12 && std::sqrt(2. * aCrossing.Bend) > theTolTang))
++        {
++          continue;
++        }
++        PutOnSeams(*theS1, *theS2, theTolTang, aCrossing);
++        if (!IsInsideOrOnSeam(*theS1, theD1, *theS2, theD2, aCrossing.X)
++            || !IsCrossingInDomains(*theS1, theD1, *theS2, theD2, aCrossing))
++        {
++          continue;
++        }
+       }
+       if (theIsQuadric && aCrossing.IsParted())
+       {
+@@ -1395,13 +1525,14 @@ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1
+     const double aLimit = 96. * aCrossing.Zone;
+     for (const gp_Vec& aRay : aCrossing.Rays)
+     {
+-      const double aReach =
+-        ReachOfRay(*theS1, theD1, *theS2, theD2, aCrossing, aRay, 3. * aCrossing.Zone);
++      const LinesCrossing aSide = OnSideOfRay(*theS1, *theS2, aCrossing, aRay);
++      const double        aReach =
++        ReachOfRay(*theS1, theD1, *theS2, theD2, aSide, aRay, 3. * aCrossing.Zone);
+       const double aDist = aReach < 3. * aCrossing.Zone ? 0.5 * aReach : aReach;
+       double       aX[4];
+       gp_Pnt       aProbe;
+       if (aReach <= 2. * theTolTang
+-          || !PointAlongRay(*theS1, *theS2, aCrossing, aRay, aDist, aX, aProbe))
++          || !PointAlongRay(*theS1, *theS2, aSide, aRay, aDist, aX, aProbe))
+       {
+         continue;
+       }
+@@ -1427,7 +1558,7 @@ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1
+            aStart *= 2.)
+       {
+         gp_Pnt aP;
+-        if (!PointAlongRay(*theS1, *theS2, aCrossing, aRay, aStart, aX, aP)
++        if (!PointAlongRay(*theS1, *theS2, aSide, aRay, aStart, aX, aP)
+             || !IsInside(theD1, theD2, aX))
+         {
+           break;
+@@ -1454,10 +1585,10 @@ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1
+         const double aBorder =
+           aReach < 3. * aCrossing.Zone
+             ? aReach
+-            : ReachOfRay(*theS1, theD1, *theS2, theD2, aCrossing, aRay, aLimit);
++            : ReachOfRay(*theS1, theD1, *theS2, theD2, aSide, aRay, aLimit);
+         const occ::handle<IntPatch_WLine> aLine =
+           aBorder > 0. && aBorder < aLimit
+-            ? LineToBorder(*theS1, *theS2, aCrossing, aRay, aBorder, theTolTang)
++            ? LineToBorder(*theS1, *theS2, aSide, aRay, aBorder, theTolTang)
+             : occ::handle<IntPatch_WLine>();
+         if (aLine.IsNull())
+         {

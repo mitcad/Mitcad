@@ -1,0 +1,1218 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo_PaveFiller, IntPatch_Intersection: where two surfaces pass each other
+nearer than the tolerances, the two branches of their section stay apart
+(mitcad#7448).
+
+The case: a straight tube of radius 1 across a bent one of the same radius,
+2e-6 to 8.05e-6 mm higher, all tolerances 4e-6 mm. The distance of the surfaces
+is a saddle there, so their section has two branches, and they are much farther
+apart than the surfaces: 0.004 to 0.03 mm. The walk of the section has both
+right. The seams of the two tubes are within the tolerances and get a vertex in
+common between the branches, and the bent one's seam crosses a branch on either
+side of it. Common was empty at 45 degrees, Fuse not valid at 20 degrees, and
+Cut had edges on more than two faces at a right angle.
+
+Five steps took the branches for one place, for all of it is within the
+tolerances:
+
+1. ForceInterfEF put the seam's two pieces between that vertex and the branches
+   into the straight tube's face. Each was an edge of four faces then, all but
+   tangent to each other at it, and the solids were built of the wrong ones. Now
+   an edge with an end where it passes through the face (as port patch 7350 finds
+   them) is not in that face where the faces it bounds pass this one in that way.
+   UpdateExistingPaveBlocks did the same where the edge/face step had found the
+   crossings more than 1e-9 mm aside and left them out: the ends of the section's
+   lines split the seam then, and the pieces come there first. Cut was in two
+   solids for about half the pairs at 20 degrees and 2e-6 mm, and a pair at 14
+   degrees lost its Common. The rule holds there too.
+2. PutPaveOnCurve lets an edge's crossing with a face reach a section curve that
+   ends short, as far as the edge is within the tolerances of the face. That
+   range goes from one branch to the other, so the crossing was put on both and
+   widened to 0.015 mm. FilterPavesOnCurves, made to take it from the second one,
+   leaves what is projected at a large angle, which such a point always is. Now a
+   crossing that lies on a curve of the two faces is not put on another there.
+3. PerformFF moves a face by the distance of two seams that share a vertex where
+   that is more than the vertex's tolerance (from 8.0e-6 mm on here), so that the
+   section reaches both. Moved across surfaces that are parallel there, the
+   section is another one: one point instead of two branches. Now it is not moved
+   there.
+4. PerformEF widens a vertex to a crossing of the edge found next to it, and port
+   patch 7122 gives the crossing a vertex of its own next to an end of the whole
+   edge only: the seams' vertex is in the middle of both, and split there the
+   tubes lost their Common by step 1. Widened to the crossings on both sides it
+   took in both branches: a vertex of 0.002 to 0.013 mm, Fuse not valid, Cut in
+   two solids. With step 1 mended the split is right, and it is made there too.
+5. EndLinesAtCrossings (IntPatch_Intersection, port patches 7122 and 7212) takes
+   surfaces within the faces' tolerances for touching and ends the lines in the
+   one point, for a quadric also at a line's point between its ends. Whether a
+   point of the walk came near enough hung on its steps, and so did the scraps
+   of the lines left beside it: 7e-6 mm apart the tubes lost their Common, 4e-6
+   mm apart Cut was in two solids in one order. Now a quadric's lines stay as
+   walked where the surfaces are more than the 2e-7 mm apart. Only where the walk
+   itself went wrong there (IsWalkedWrong) they are ended in the point first,
+   which drops what was walked twice and adds what is missing, and then go on
+   along the two branches, by points of the intersection (PartLinesAtCrossing):
+   nearer than 2e-6 mm the walk ends lines in the point between the branches,
+   goes from one into the other, or walks one twice. A seam through the crossing
+   ends the branches where they come to it. Where a branch cannot be followed,
+   the lines stay as walked.
+
+BOPTools_AlgoTools::DoFacesPassAtCrossing says where: next to the point the
+surfaces' distance, to the second order, has a saddle, and there it is more than
+2e-7 mm (Precision::Confusion of the two), what port patch 7122 goes by for what
+is not noise (next to an end of an edge it asks a quarter more since mitcad#8046;
+in the middle of one, step 4, this limit holds). The gap is taken in the saddle itself, and steps 1 to 5 all go by
+it: with the limit asked for in each in its own way, tubes 2e-7 mm apart to the
+last digit had lines that meet in one point and edges split beside it, or the
+other way round, and lost their Common. For the same reason the limit is 2.001e-7
+mm, off the round figure. Nearer surfaces touch in that point, all lines meet in
+it, and nothing is changed; nor where surfaces do not cross, as under a ball
+that dips into a plate. Nor where the search for the saddle does not settle or
+ends far from the vertex asked about: surfaces tangent along a line, as a
+rounding and the face it runs into, have a saddle by noise only. The normals may
+differ by 0.1 at most, for the second order says nothing of a place farther away.
+An offset surface that has no derivatives in a point, where it turns back or over
+a pole, has no crossing there.
+
+It needs the port patches 7122, 7212 and 7350 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7448.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
+index d2ff0bc4..bc69a2c8 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
+@@ -621,6 +621,15 @@ protected:
+   Standard_EXPORT void ForceInterfEE(const Message_ProgressRange& theRange,
+                                      const NCollection_Map<int>*  theVertices = nullptr);
+ 
++  //! (mitcad#7448) Whether the piece of an edge goes from one branch of the
++  //! faces' section towards the other, between which it is off the face <nF>:
++  //! it passes through the face at one of its ends, and the faces it bounds
++  //! pass <nF> there (BOPTools_AlgoTools::DoFacesPassAtCrossing). Such a piece
++  //! has no part in common with the face, however near it is. In it, it would
++  //! be an edge of four faces that are all but tangent to each other, which the
++  //! builder of the solids cannot tell apart.
++  Standard_EXPORT bool IsBesideBranches(const occ::handle<BOPDS_PaveBlock>& thePB, const int nF);
++
+   //! The method looks for the additional edge/face common blocks
+   //! among pairs of edge/face having the same vertices.
+   Standard_EXPORT void ForceInterfEF(const Message_ProgressRange& theRange);
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
+index 6a9be1d7..d47fda1d 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
+@@ -347,6 +347,35 @@ static double WidestReach(const double theTol)
+   return theTol < .01 ? std::min(aMaxDist, 0.1) : aMaxDist;
+ }
+ 
++//=======================================================================
++// function: DoFacesOfEdgePass
++// purpose : (mitcad#7448) Whether the faces that the source edge nE bounds
++//           pass the face at a crossing next to the point
++//           (BOPTools_AlgoTools::DoFacesPassAtCrossing). False for an edge
++//           of no face.
++//=======================================================================
++static bool DoFacesOfEdgePass(const int                            nE,
++                              const TopoDS_Face&                   theF,
++                              const gp_Pnt&                        theP,
++                              const BOPDS_DS&                      theDS,
++                              const occ::handle<IntTools_Context>& theContext)
++{
++  bool hasFaces = false;
++  for (int i = 0; i < theDS.NbSourceShapes(); ++i)
++  {
++    const BOPDS_ShapeInfo& aSI = theDS.ShapeInfo(i);
++    if (aSI.ShapeType() == TopAbs_FACE && aSI.SubShapes().Contains(nE))
++    {
++      if (!BOPTools_AlgoTools::DoFacesPassAtCrossing(TopoDS::Face(aSI.Shape()), theF, theP, theContext))
++      {
++        return false;
++      }
++      hasFaces = true;
++    }
++  }
++  return hasFaces;
++}
++
+ //=======================================================================
+ // function: IsCrossingClearOfPaves
+ // purpose : (mitcad#7122) Whether the edge passes through the face at its
+@@ -359,23 +388,26 @@ static double WidestReach(const double theTol)
+ //           from the pave to the point, as closely as shapes are exact at
+ //           all or as the fuzzy value takes them for one, does not cross it
+ //           there: where it changes sides is noise.
+-//           The vertex is an end of the whole edge.
++//           The vertex is an end of the whole edge, or the surfaces pass
++//           each other there (mitcad#7448).
+ //           Only a point that a vertex would be widened to is asked about:
+ //           one beyond the vertices' reach is left alone, as before.
+ //=======================================================================
+-static bool IsCrossingClearOfPaves(const TopoDS_Edge&          theE,
+-                                   const double                theT,
+-                                   const double                theT1,
+-                                   const double                theT2,
+-                                   const TopoDS_Face&          theF,
+-                                   const TopoDS_Vertex&        theVNew,
+-                                   const int                   theNV[2],
+-                                   const bool                  theIsOnPave[2],
+-                                   const bool                  theIsLinePlane,
+-                                   const double                theTolMax,
+-                                   const double                theFuzz,
+-                                   BOPDS_DS*                   theDS,
+-                                   GeomAPI_ProjectPointOnSurf& theProj)
++static bool IsCrossingClearOfPaves(const TopoDS_Edge&                   theE,
++                                   const double                         theT,
++                                   const double                         theT1,
++                                   const double                         theT2,
++                                   const TopoDS_Face&                   theF,
++                                   const TopoDS_Vertex&                 theVNew,
++                                   const int                            theNV[2],
++                                   const bool                           theIsOnPave[2],
++                                   const bool                           theIsLinePlane,
++                                   const double                         theTolMax,
++                                   const double                         theFuzz,
++                                   BOPDS_DS*                            theDS,
++                                   const int                            nE,
++                                   const occ::handle<IntTools_Context>& theContext,
++                                   GeomAPI_ProjectPointOnSurf&          theProj)
+ {
+   // A line and a plane have one point in common, and the range about it is
+   // the vertex's tolerance already.
+@@ -387,8 +419,13 @@ static bool IsCrossingClearOfPaves(const TopoDS_Edge&          theE,
+   // A vertex in the middle of the edge, as where the seams of two tubes meet
+   // that nearly touch, lies between two branches of the section, and the edge
+   // crosses the face on both sides of it.
+-  if ((theIsOnPave[0] && theT1 - aC.FirstParameter() > Precision::PConfusion())
+-      || (theIsOnPave[1] && aC.LastParameter() - theT2 > Precision::PConfusion()))
++  // mitcad#7448: Where the surfaces pass each other with a gap, the branches are
++  // kept apart (ForceInterfEF, MakeBlocks), and so each crossing has to have a
++  // vertex of its own: one widened to them would swallow both branches.
++  const bool isInMiddle =
++    (theIsOnPave[0] && theT1 - aC.FirstParameter() > Precision::PConfusion())
++    || (theIsOnPave[1] && aC.LastParameter() - theT2 > Precision::PConfusion());
++  if (isInMiddle && !DoFacesOfEdgePass(nE, theF, BRep_Tool::Pnt(theVNew), *theDS, theContext))
+   {
+     return false;
+   }
+@@ -420,7 +457,10 @@ static bool IsCrossingClearOfPaves(const TopoDS_Edge&          theE,
+   // more than the least tolerances of the two and the fuzzy value: a quarter
+   // more (mitcad#8046), for a gap just at that sum is as much noise as one
+   // just under it.
+-  const double aMinGap = 1.25 * (Precision::Confusion() + std::max(theFuzz, Precision::Confusion()));
++  // mitcad#7448: In the middle it is told by the surfaces' own gap; the edge
++  // may pass beside the widest place of it.
++  const double aLeastTol = std::max(theFuzz, Precision::Confusion());
++  const double aMinGap = isInMiddle ? aLeastTol : 1.25 * (Precision::Confusion() + aLeastTol);
+   const int    aNbGaps = 8;
+   for (int j = 0; j < 2; ++j)
+   {
+@@ -814,6 +854,8 @@ void BOPAlgo_PaveFiller::PerformEF(const Message_ProgressRange& theRange)
+                                      aTolVMax,
+                                      myFuzzyValue,
+                                      myDS,
++                                     nE,
++                                     myContext,
+                                      aProjPS);
+             // Update the existing vertex to cover the intersection point.
+             for (j = 0; j < 2 && !isClear; ++j)
+@@ -1164,6 +1206,42 @@ void BOPAlgo_PaveFiller::ForceInterfEF(const Message_ProgressRange& theRange)
+   ForceInterfEF(aMPB, aPS.Next(), true);
+ }
+ 
++//=======================================================================
++// function: PassesThroughAtAnEnd
++// purpose : (mitcad#7448) Whether the whole edge passes through the face at
++//           an end of its piece theT: half the piece away from there, inside
++//           it and beyond, the edge is on the two sides of the face.
++//=======================================================================
++static bool PassesThroughAtAnEnd(const TopoDS_Edge&          theE,
++                                 const double                theT[2],
++                                 GeomAPI_ProjectPointOnSurf& theProj)
++{
++  const BRepAdaptor_Curve aC(theE);
++  const double            aDT = 0.5 * (theT[1] - theT[0]);
++  // before the piece, in the middle of it and after it
++  gp_Vec anOff[3];
++  bool   isOff[3];
++  for (int i = 0; i < 3; ++i)
++  {
++    const double aT = theT[0] + (2 * i - 1) * aDT;
++    isOff[i]        = aT >= aC.FirstParameter() && aT <= aC.LastParameter();
++    if (!isOff[i])
++    {
++      continue;
++    }
++    const gp_Pnt aP = aC.Value(aT);
++    theProj.Perform(aP);
++    isOff[i] = theProj.IsDone() && theProj.NbPoints() > 0
++               && theProj.LowerDistance() >= Precision::Intersection();
++    if (isOff[i])
++    {
++      anOff[i] = gp_Vec(theProj.NearestPoint(), aP);
++    }
++  }
++  return isOff[1]
++         && ((isOff[0] && anOff[0].Dot(anOff[1]) < 0.) || (isOff[2] && anOff[2].Dot(anOff[1]) < 0.));
++}
++
+ //=======================================================================
+ // function: IsOffFaceBetweenCrossings
+ // purpose : (mitcad#7350) Whether the edge is farther than theTol from the
+@@ -1195,6 +1273,34 @@ static bool IsOffFaceBetweenCrossings(const BRepAdaptor_Curve&    theC,
+ 
+ //=================================================================================================
+ 
++bool BOPAlgo_PaveFiller::IsBesideBranches(const occ::handle<BOPDS_PaveBlock>& thePB, const int nF)
++{
++  const int nE = thePB->OriginalEdge();
++  int       nV1, nV2;
++  thePB->Indices(nV1, nV2);
++  if (nE < 0 || nV1 == nV2)
++  {
++    return false;
++  }
++  double aT[2];
++  thePB->Range(aT[0], aT[1]);
++  const TopoDS_Edge&          aE    = TopoDS::Edge(myDS->Shape(nE));
++  const TopoDS_Face&          aF    = TopoDS::Face(myDS->Shape(nF));
++  GeomAPI_ProjectPointOnSurf& aProj = myContext->ProjPS(aF);
++  // How far the surfaces are apart is asked of them; the edge may pass beside
++  // the widest place. Nor is the crossing asked of the edge/face step, which
++  // leaves one out that it found 1e-9 mm aside.
++  if (!PassesThroughAtAnEnd(aE, aT, aProj))
++  {
++    return false;
++  }
++  const BRepAdaptor_Curve aC(aE);
++  return IsOffFaceBetweenCrossings(aC, aT[0], aT[1], Precision::Confusion(), aProj)
++         && DoFacesOfEdgePass(nE, aF, aC.Value(0.5 * (aT[0] + aT[1])), *myDS, myContext);
++}
++
++//=================================================================================================
++
+ void BOPAlgo_PaveFiller::ForceInterfEF(
+   const NCollection_IndexedMap<occ::handle<BOPDS_PaveBlock>>& theMPB,
+   const Message_ProgressRange&                                theRange,
+@@ -1484,6 +1590,12 @@ void BOPAlgo_PaveFiller::ForceInterfEF(
+       const NCollection_List<int>* pCrossings =
+         aPB->OriginalEdge() < 0 ? nullptr
+                                 : aCrossings.Seek(BOPDS_Pair(aPB->OriginalEdge(), nF));
++      // mitcad#7448: Nor has one that goes from one branch of the section
++      // towards the other.
++      if (IsBesideBranches(aPB, nF))
++      {
++        continue;
++      }
+       if (pCrossings && nV1 != nV2 && pCrossings->Contains(nV1) && pCrossings->Contains(nV2))
+       {
+         // the tolerance IntTools_EdgeFace goes by
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+index 92854250..e6c8d4a8 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+@@ -701,7 +701,12 @@ void BOPAlgo_PaveFiller::PerformFF(const Message_ProgressRange& theRange)
+                     aProjPC2.NbPoints() > 0 ? aProjPC2.NearestPoint() : aVertexPoint;
+ 
+                   const double aShiftDist = aP1.Distance(aP2);
+-                  if (aShiftDist > BRep_Tool::Tolerance(aVertex))
++                  // mitcad#7448: Not where the surfaces cross next to that point.
++                  // They are parallel there, and moved by the shift their
++                  // section is another one: 8e-6 mm take it 0.004 mm aside for
++                  // surfaces of radius 1, and its branches become one.
++                  if (aShiftDist > BRep_Tool::Tolerance(aVertex)
++                      && !BOPTools_AlgoTools::DoFacesPassAtCrossing(aF1, aF2, aVertexPoint, myContext))
+                   {
+                     // Move one of the faces to the point of exact intersection of edges
+                     gp_Trsf aTrsf;
+@@ -1307,6 +1312,28 @@ static bool AnEdgeRaised(const NCollection_Map<occ::handle<BOPDS_PaveBlock>>& th
+ }
+ } // namespace
+ 
++//=======================================================================
++// function: IsOnSomeCurve
++// purpose : (mitcad#7448) Whether the vertex lies on one of the curves within
++//           the tolerances, as PutPaveOnCurve asks without its extensions
++//=======================================================================
++static bool IsOnSomeCurve(const TopoDS_Vertex&                         theV,
++                          const NCollection_DynamicArray<BOPDS_Curve>& theCurves,
++                          const double                                 theFuzz,
++                          const occ::handle<IntTools_Context>&         theContext)
++{
++  for (int i = 0; i < theCurves.Length(); ++i)
++  {
++    double       aT;
++    const double aTolC = std::max(theCurves(i).Tolerance(), theCurves(i).TangentialTolerance());
++    if (theContext->IsVertexOnLine(theV, theCurves(i).Curve(), aTolC + theFuzz, aT))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
+ //=================================================================================================
+ 
+ void BOPAlgo_PaveFiller::MakeBlocks(const Message_ProgressRange& theRange)
+@@ -1512,6 +1539,28 @@ void BOPAlgo_PaveFiller::MakeBlocks(const Message_ProgressRange& theRange)
+     // 2. Treat Curves
+     aStickIndex.Get(*myDS, nF1, nF2, aMVStick, aMVEF, aMI);
+     //
++    // mitcad#7448: An edge's crossing with the face that lies on one of the
++    // section curves is not put on another one where the surfaces pass each
++    // other. Its range within the tolerances, by which PutPaveOnCurve lets it
++    // reach a curve that ends short, goes from one branch of the section to
++    // the other there: the vertex was widened over both, 0.01 mm.
++    NCollection_List<int> aLVOnTheirCurve;
++    for (NCollection_Map<int>::Iterator itEF(aMVEF); aNbC > 1 && itEF.More(); itEF.Next())
++    {
++      const int nV = itEF.Value();
++      if (!myVertsToAvoidExtension.Contains(nV)
++          && IsOnSomeCurve(TopoDS::Vertex(myDS->Shape(nV)), aVC, myFuzzyValue, myContext)
++          && BOPTools_AlgoTools::DoFacesPassAtCrossing(
++            aF1,
++            aF2,
++            BRep_Tool::Pnt(TopoDS::Vertex(myDS->Shape(nV))),
++            myContext))
++      {
++        myVertsToAvoidExtension.Add(nV);
++        aLVOnTheirCurve.Append(nV);
++      }
++    }
++    //
+     for (j = 0; j < aNbC; ++j)
+     {
+       BOPDS_Curve& aNC = aVC.ChangeValue(j);
+@@ -1548,6 +1597,10 @@ void BOPAlgo_PaveFiller::MakeBlocks(const Message_ProgressRange& theRange)
+         myVertsToAvoidExtension.Remove(itV.Value()); // of this curve alone
+       }
+     }
++    for (NCollection_List<int>::Iterator itV(aLVOnTheirCurve); itV.More(); itV.Next())
++    {
++      myVertsToAvoidExtension.Remove(itV.Value()); // of this pair of faces alone
++    }
+ 
+     // if some E-F vertex was put on a curve due to large E-F intersection range,
+     // and it also was put on another curve correctly then remove this vertex from
+@@ -4841,6 +4894,12 @@ void BOPAlgo_PaveFiller::UpdateExistingPaveBlocks(
+       {
+         continue;
+       }
++      // mitcad#7448: The edge may be split by the ends of the section's lines
++      // alone, and its pieces come here first then: ForceInterfEF's rule.
++      if (IsBesideBranches(aPB, nF))
++      {
++        continue;
++      }
+ 
+       const TopoDS_Edge& aE = *(TopoDS_Edge*)&myDS->Shape(aPB->Edge());
+       //
+diff --git a/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools.cxx b/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools.cxx
+index e6e3bb5d..70c22039 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools.cxx
+@@ -2414,3 +2414,103 @@ bool BOPTools_AlgoTools::IsInvertedSolid(const TopoDS_Solid& aSolid)
+   aState = aSC.State();
+   return (aState == TopAbs_IN);
+ }
++
++//=======================================================================
++// function: DoFacesPassAtCrossing
++// purpose : (mitcad#7448) The distance of the surfaces over their common
++//           tangent plane, to the second order from their points next to
++//           theP: D(x) = D0 + G * x + x * H * x / 2. With det H < 0 it is a
++//           saddle, at x = -H^-1 * G; taken again from there until it stays.
++//           Where it does not, or far from theP, there is none.
++//=======================================================================
++bool BOPTools_AlgoTools::DoFacesPassAtCrossing(const TopoDS_Face&                   theF1,
++                                               const TopoDS_Face&                   theF2,
++                                               const gp_Pnt&                        theP,
++                                               const occ::handle<IntTools_Context>& theContext)
++{
++  // The same limit as LinesCrossing::IsParted of IntPatch_Intersection: the section's lines
++  // meet in one point or not, and all that follows has to go by the same. For
++  // that the gap is taken in the saddle itself, and the limit is off the round
++  // 2e-7 mm, which bodies are modelled apart: their last digits do not matter.
++  const double aMinGap    = 2.001 * Precision::Confusion();
++  gp_Pnt       aQ         = theP;
++  double       aGap       = 0.;
++  double       aReach     = 0.;
++  bool         isAtSaddle = false;
++  for (int anIter = 0; anIter < 5 && !isAtSaddle; ++anIter)
++  {
++    gp_Pnt aP[2];
++    gp_Vec aDU[2], aDV[2], aDUU[2], aDVV[2], aDUV[2], aN[2];
++    for (int i = 0; i < 2; ++i)
++    {
++      const TopoDS_Face&          aF    = i == 0 ? theF1 : theF2;
++      GeomAPI_ProjectPointOnSurf& aProj = theContext->ProjPS(aF);
++      aProj.Perform(aQ);
++      if (!aProj.IsDone() || !aProj.NbPoints())
++      {
++        return false;
++      }
++      double aU, aV;
++      aProj.LowerDistanceParameters(aU, aV);
++      theContext->SurfaceAdaptor(aF).D2(aU, aV, aP[i], aDU[i], aDV[i], aDUU[i], aDVV[i], aDUV[i]);
++      aN[i] = aDU[i].Crossed(aDV[i]);
++      if (aN[i].Magnitude() <= gp::Resolution())
++      {
++        return false;
++      }
++      aN[i].Normalize();
++    }
++    // The second order says nothing of a place farther than that.
++    if (aN[0].Crossed(aN[1]).Magnitude() > 0.1)
++    {
++      return false;
++    }
++    // The curvatures of the two along two directions and between them
++    const gp_Vec aE1      = aDU[0].Normalized();
++    const gp_Vec aE2      = aN[0].Crossed(aE1);
++    const gp_Vec aDirs[3] = {aE1, aE2, aE1 + aE2};
++    double       aK[2][3];
++    for (int i = 0; i < 2; ++i)
++    {
++      const double aE   = aDU[i].Dot(aDU[i]);
++      const double aF   = aDU[i].Dot(aDV[i]);
++      const double aG   = aDV[i].Dot(aDV[i]);
++      const double aDet = aE * aG - aF * aF;
++      for (int k = 0; k < 3; ++k)
++      {
++        const double aR1 = aDirs[k].Dot(aDU[i]);
++        const double aR2 = aDirs[k].Dot(aDV[i]);
++        const double aU  = (aG * aR1 - aF * aR2) / aDet;
++        const double aV  = (aE * aR2 - aF * aR1) / aDet;
++        aK[i][k]         = aN[0].Dot(aDUU[i]) * aU * aU + 2. * aN[0].Dot(aDUV[i]) * aU * aV
++                   + aN[0].Dot(aDVV[i]) * aV * aV;
++      }
++    }
++    const double aA = aK[0][0] - aK[1][0];
++    const double aC = aK[0][1] - aK[1][1];
++    const double aB = 0.5 * (aK[0][2] - aK[1][2] - aA - aC);
++    const double aScale =
++      std::abs(aK[0][0]) + std::abs(aK[1][0]) + std::abs(aK[0][1]) + std::abs(aK[1][1]);
++    const double aDisc = aB * aB - aA * aC;
++    // as in IntPatch_Intersection (mitcad#7122): less, and one follows the other
++    if (aDisc <= 0. || std::sqrt(aDisc) <= 1.e-6 * aScale)
++    {
++      return false;
++    }
++    const double aCos = aN[1].Dot(aN[0]);
++    const double aG1  = aN[1].Dot(aE1) / aCos;
++    const double aG2  = aN[1].Dot(aE2) / aCos;
++    // The saddle, from aP[0] in the tangent plane
++    const double aX1 = (aC * aG1 - aB * aG2) / aDisc;
++    const double aX2 = (aA * aG2 - aB * aG1) / aDisc;
++    aGap             = gp_Vec(aP[1], aP[0]).Dot(aN[0]) + 0.5 * (aG1 * aX1 + aG2 * aX2);
++    aQ               = aP[0].Translated(aE1 * aX1 + aE2 * aX2);
++    aReach           = std::sqrt(2. * std::abs(aGap) / std::sqrt(aDisc));
++    isAtSaddle       = std::sqrt(aX1 * aX1 + aX2 * aX2) < Precision::Confusion();
++  }
++  // Surfaces that are tangent along a line, as a rounding and the face it runs
++  // into, have no saddle of their own: noise makes one somewhere, or the search
++  // does not settle. And theP is next to the saddle where the branches part, by
++  // some times their distance from it; along the section they come together.
++  return isAtSaddle && std::abs(aGap) > aMinGap && aQ.Distance(theP) <= 10. * aReach;
++}
+diff --git a/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools.hxx b/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools.hxx
+index be304acf..9b471e59 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools.hxx
+@@ -559,6 +559,19 @@ public: //! @name Other methods
+ 
+   //! Returns true if the shell <theShell> is open
+   Standard_EXPORT static bool IsOpenShell(const TopoDS_Shell& theShell);
++
++  //! (mitcad#7448) Whether the surfaces of the two faces pass each other
++  //! where they almost touch and cross, next to <theP>, a point near both:
++  //! their distance is a saddle there, so that their section has two
++  //! branches, one on each side of it, and at the saddle they are apart by
++  //! more than shapes are exact. False where they touch in that point, where
++  //! they do not cross, as under a ball that dips into a plate, and where they
++  //! are tangent along a line.
++  Standard_EXPORT static bool DoFacesPassAtCrossing(
++    const TopoDS_Face&                   theF1,
++    const TopoDS_Face&                   theF2,
++    const gp_Pnt&                        theP,
++    const occ::handle<IntTools_Context>& theContext);
+ };
+ 
+ #endif // _BOPTools_AlgoTools_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+index 1f0d3d96..06ec0811 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+@@ -12,6 +12,8 @@
+ // Alternatively, this file may be used under the terms of Open CASCADE
+ // commercial license or contractual agreement.
+ 
++#include <Standard_ErrorHandler.hxx>
++#include <Standard_Failure.hxx>
+ #include <cstdio>
+ #include <IntPatch_Intersection.hxx>
+ 
+@@ -78,6 +80,20 @@ struct LinesCrossing
+   double Zone = 0.; //!< how far around the surfaces part by less than the tolerance
+   double Sine = 0.; //!< of the angle between the two lines
+   double Bend = 0.; //!< (mitcad#7212) outside the zone a line is off its ray by this over its distance from P
++  // (mitcad#7448) How far apart the surfaces pass each other there, and the
++  // axes of the hyperbola their lines are then: through the ends of its two
++  // branches, and the one between the branches. The distance of the surfaces
++  // is Gap + (RunCurvature * run^2 - ApexCurvature * apex^2) / 2 or its negative.
++  double Gap = 0.;
++  gp_Vec Apex, Run;
++  double ApexCurvature = 0.;
++  double RunCurvature  = 0.;
++
++  //! Whether the lines are two branches that pass each other. Surfaces that
++  //! are nearer to each other than two shapes are exact meet in the point.
++  //! The boolean asks the same (BOPTools_AlgoTools::DoFacesPassAtCrossing): one
++  //! limit, off the round figure.
++  bool IsParted() const { return Gap > 2.001 * Precision::Confusion(); }
+ };
+ 
+ //! Solves theA * x = theB by elimination; false where theA is singular.
+@@ -282,6 +298,16 @@ bool FindCrossing(const Adaptor3d_Surface& theS1,
+     theCrossing.Rays[2 * i + 1] = theCrossing.Rays[2 * i].Reversed();
+   }
+   theCrossing.Sine = std::abs(std::sin(2. * aHalf));
++  const gp_Vec anAxis  = aE1 * std::cos(aMean) + aE2 * std::sin(aMean);
++  const gp_Vec anOther = aE2 * std::cos(aMean) - aE1 * std::sin(aMean);
++  const double aMost   = 0.5 * (aA + aC) + aRad;  // the curvature along anAxis, above 0
++  const double aLeast  = aRad - 0.5 * (aA + aC);  // against the one along anOther, above 0
++  const bool   isAbove = gp_Vec(a2.P, a1.P).Dot(aN) > 0.;
++  theCrossing.Gap           = a1.P.Distance(a2.P);
++  theCrossing.Apex          = isAbove ? anOther : anAxis;
++  theCrossing.Run           = isAbove ? anAxis : anOther;
++  theCrossing.ApexCurvature = isAbove ? aLeast : aMost;
++  theCrossing.RunCurvature  = isAbove ? aMost : aLeast;
+   theCrossing.Zone = std::sqrt(2. * theTol / aCross);
+   // Surfaces that part by a gap at the point itself meet in the two branches
+   // of a hyperbola. Along a ray their distance grows by aCross times the
+@@ -296,26 +322,18 @@ bool FindCrossing(const Adaptor3d_Surface& theS1,
+   return true;
+ }
+ 
+-//! The point of the intersection at theDist from the crossing along its ray.
+-bool PointAlongRay(const Adaptor3d_Surface& theS1,
+-                   const Adaptor3d_Surface& theS2,
+-                   const LinesCrossing&     theCrossing,
+-                   const gp_Vec&            theRay,
+-                   const double             theDist,
+-                   double                   theX[4],
+-                   gp_Pnt&                  theP)
++//! The point of the intersection in the plane across theDir, theDist from
++//! theFrom: Newton's method from the parameters theX. False where it goes
++//! farther than ten times theScale in one step.
++bool PointInPlane(const Adaptor3d_Surface& theS1,
++                  const Adaptor3d_Surface& theS2,
++                  const gp_Pnt&            theFrom,
++                  const gp_Vec&            theDir,
++                  const double             theDist,
++                  const double             theScale,
++                  double                   theX[4],
++                  gp_Pnt&                  theP)
+ {
+-  const SurfacePoint a01(theS1, theCrossing.X[0], theCrossing.X[1]);
+-  const SurfacePoint a02(theS2, theCrossing.X[2], theCrossing.X[3]);
+-  double             aD[4];
+-  if (!ParametersAlong(a01, theRay, aD[0], aD[1]) || !ParametersAlong(a02, theRay, aD[2], aD[3]))
+-  {
+-    return false;
+-  }
+-  for (int i = 0; i < 4; ++i)
+-  {
+-    theX[i] = theCrossing.X[i] + theDist * aD[i];
+-  }
+   for (int anIter = 0; anIter < 30; ++anIter)
+   {
+     gp_Pnt aP1, aP2;
+@@ -332,11 +350,11 @@ bool PointAlongRay(const Adaptor3d_Surface& theS1,
+       aA[i][3] = -aV2.Coord(i + 1);
+       aB[i]    = aR.Coord(i + 1);
+     }
+-    aA[3][0] = aU1.Dot(theRay);
+-    aA[3][1] = aV1.Dot(theRay);
++    aA[3][0] = aU1.Dot(theDir);
++    aA[3][1] = aV1.Dot(theDir);
+     aA[3][2] = 0.;
+     aA[3][3] = 0.;
+-    aB[3]    = theDist - gp_Vec(theCrossing.P, aP1).Dot(theRay);
++    aB[3]    = theDist - gp_Vec(theFrom, aP1).Dot(theDir);
+     if (!SolveLinear4(aA, aB))
+     {
+       return false;
+@@ -349,10 +367,9 @@ bool PointAlongRay(const Adaptor3d_Surface& theS1,
+     if (aMove < 1.e-2 * Precision::Confusion())
+     {
+       theP = theS1.Value(theX[0], theX[1]);
+-      const double aBend = theDist < theCrossing.Zone ? 0. : theCrossing.Bend / theDist;
+-      return theP.Distance(theCrossing.P.Translated(theRay * theDist)) < 0.3 * theDist + aBend;
++      return true;
+     }
+-    if (!(aMove < 10. * theDist))
++    if (!(aMove < 10. * theScale))
+     {
+       return false;
+     }
+@@ -360,6 +377,88 @@ bool PointAlongRay(const Adaptor3d_Surface& theS1,
+   return false;
+ }
+ 
++//! The parameters on both surfaces next to the crossing, theStep from it.
++bool ParametersNear(const Adaptor3d_Surface& theS1,
++                    const Adaptor3d_Surface& theS2,
++                    const LinesCrossing&     theCrossing,
++                    const gp_Vec&            theStep,
++                    double                   theX[4])
++{
++  const SurfacePoint a01(theS1, theCrossing.X[0], theCrossing.X[1]);
++  const SurfacePoint a02(theS2, theCrossing.X[2], theCrossing.X[3]);
++  double             aD[4];
++  if (!ParametersAlong(a01, theStep, aD[0], aD[1]) || !ParametersAlong(a02, theStep, aD[2], aD[3]))
++  {
++    return false;
++  }
++  for (int i = 0; i < 4; ++i)
++  {
++    theX[i] = theCrossing.X[i] + aD[i];
++  }
++  return true;
++}
++
++//! The point of the intersection at theDist from the crossing along its ray.
++bool PointAlongRay(const Adaptor3d_Surface& theS1,
++                   const Adaptor3d_Surface& theS2,
++                   const LinesCrossing&     theCrossing,
++                   const gp_Vec&            theRay,
++                   const double             theDist,
++                   double                   theX[4],
++                   gp_Pnt&                  theP)
++{
++  const gp_Vec aStep = theRay * theDist;
++  const double aBend = theDist < theCrossing.Zone ? 0. : theCrossing.Bend / theDist;
++  return ParametersNear(theS1, theS2, theCrossing, aStep, theX)
++         && PointInPlane(theS1, theS2, theCrossing.P, theRay, theDist, theDist, theX, theP)
++         && theP.Distance(theCrossing.P.Translated(aStep)) < 0.3 * theDist + aBend;
++}
++
++//! (mitcad#7448) Moves theX by whole turns of the closed surfaces next to
++//! theNear, the parameters of a point of the same line: the crossing may lie on
++//! a seam, with the parameters of its other side.
++void MoveNextTo(const Adaptor3d_Surface& theS1,
++                const Adaptor3d_Surface& theS2,
++                const double             theNear[4],
++                double                   theX[4])
++{
++  for (int k = 0; k < 2; ++k)
++  {
++    const Adaptor3d_Surface& aS = k == 0 ? theS1 : theS2;
++    if (aS.IsUPeriodic() || aS.IsUClosed())
++    {
++      const double aTurn =
++        aS.IsUPeriodic() ? aS.UPeriod() : aS.LastUParameter() - aS.FirstUParameter();
++      theX[2 * k] += aTurn * std::round((theNear[2 * k] - theX[2 * k]) / aTurn);
++    }
++    if (aS.IsVPeriodic() || aS.IsVClosed())
++    {
++      const double aTurn =
++        aS.IsVPeriodic() ? aS.VPeriod() : aS.LastVParameter() - aS.FirstVParameter();
++      theX[2 * k + 1] += aTurn * std::round((theNear[2 * k + 1] - theX[2 * k + 1]) / aTurn);
++    }
++  }
++}
++
++//! (mitcad#7448) The point theRun along the branch of the intersection on
++//! theSide (1 or -1) of a parted crossing.
++bool PointOnBranch(const Adaptor3d_Surface& theS1,
++                   const Adaptor3d_Surface& theS2,
++                   const LinesCrossing&     theCrossing,
++                   const int                theSide,
++                   const double             theRun,
++                   double                   theX[4],
++                   gp_Pnt&                  theP)
++{
++  const double anApex = std::sqrt((2. * theCrossing.Gap + theCrossing.RunCurvature * theRun * theRun)
++                                  / theCrossing.ApexCurvature);
++  const gp_Vec aStep  = theCrossing.Run * theRun + theCrossing.Apex * (theSide * anApex);
++  const double aDist  = aStep.Magnitude();
++  return ParametersNear(theS1, theS2, theCrossing, aStep, theX)
++         && PointInPlane(theS1, theS2, theCrossing.P, theCrossing.Run, theRun, aDist, theX, theP)
++         && theP.Distance(theCrossing.P.Translated(aStep)) < 0.3 * aDist;
++}
++
+ //! The distance of theP from the line's polygon.
+ double DistanceToLine(const occ::handle<IntPatch_WLine>& theLine, const gp_Pnt& theP)
+ {
+@@ -718,6 +817,90 @@ bool IsCrossingInDomains(const Adaptor3d_Surface&                theS1,
+   return (isIn[0] || isIn[1]) && (isIn[2] || isIn[3]);
+ }
+ 
++//! (mitcad#7448) Whether the lines of a parted crossing are in the domains next
++//! to it: two rays that are not opposite each other leave its zone within them.
++//! The crossing itself may lie on their border, as where two tubes almost touch
++//! in their seams; a ray is taken on the seam's other side then. The walk ends
++//! lines in such a point falsely, and their branches go by it.
++bool IsPartedInDomains(const Adaptor3d_Surface&                theS1,
++                       const occ::handle<Adaptor3d_TopolTool>& theD1,
++                       const Adaptor3d_Surface&                theS2,
++                       const occ::handle<Adaptor3d_TopolTool>& theD2,
++                       const LinesCrossing&                    theCrossing)
++{
++  bool isIn[4];
++  for (int i = 0; i < 4; ++i)
++  {
++    double aX[4];
++    isIn[i] = ParametersNear(theS1, theS2, theCrossing, theCrossing.Rays[i] * theCrossing.Zone, aX);
++    if (isIn[i])
++    {
++      const double aMiddle[4] = {0.5 * (theS1.FirstUParameter() + theS1.LastUParameter()),
++                                 0.5 * (theS1.FirstVParameter() + theS1.LastVParameter()),
++                                 0.5 * (theS2.FirstUParameter() + theS2.LastUParameter()),
++                                 0.5 * (theS2.FirstVParameter() + theS2.LastVParameter())};
++      MoveNextTo(theS1, theS2, aMiddle, aX);
++      isIn[i] = IsInside(theD1, theD2, aX);
++    }
++  }
++  return (isIn[0] || isIn[1]) && (isIn[2] || isIn[3]);
++}
++
++//! (mitcad#7448) Whether the walk went wrong next to a parted crossing. The
++//! branches stay an apex away from the axis between them, so a line with a
++//! point nearer to it than half of that ended falsely in the point between
++//! them, one with points on both sides of it turned from one branch
++//! into the other, and two that pass one place of a branch are the same line
++//! walked again.
++bool IsWalkedWrong(const Adaptor3d_Surface&                                     theS1,
++                   const Adaptor3d_Surface&                                     theS2,
++                   const LinesCrossing&                                         theCrossing,
++                   const NCollection_DynamicArray<occ::handle<IntPatch_WLine>>& theLines)
++{
++  const double anApex = std::sqrt(2. * theCrossing.Gap / theCrossing.ApexCurvature);
++  for (int i = 0; i < theLines.Length(); ++i)
++  {
++    double aLast = 0.; // the side of the last point, 0 where it was out of the zone
++    for (int k = 1; k <= theLines(i)->NbPnts(); ++k)
++    {
++      const gp_Vec aV(theCrossing.P, theLines(i)->Point(k).Value());
++      if (aV.Magnitude() > theCrossing.Zone)
++      {
++        aLast = 0.;
++        continue;
++      }
++      const double aSide = aV.Dot(theCrossing.Apex);
++      if (std::abs(aSide) < 0.5 * anApex || aSide * aLast < 0.)
++      {
++        return true;
++      }
++      aLast = aSide;
++    }
++  }
++  for (const int aSide : {-1, 1})
++  {
++    for (const double aRun : {-theCrossing.Zone, theCrossing.Zone})
++    {
++      double aX[4];
++      gp_Pnt aProbe;
++      if (!PointOnBranch(theS1, theS2, theCrossing, aSide, aRun, aX, aProbe))
++      {
++        continue;
++      }
++      int aNb = 0;
++      for (int i = 0; i < theLines.Length(); ++i)
++      {
++        if (DistanceToLine(theLines(i), aProbe) <= 0.1 * theCrossing.Zone * theCrossing.Sine
++            && ++aNb > 1)
++        {
++          return true;
++        }
++      }
++    }
++  }
++  return false;
++}
++
+ //! (mitcad#7212) Leaves one of the lines that go from the crossing along the
+ //! ray with the point theProbe on it, theNear about it: only one piece of the
+ //! intersection leaves there, so the shorter ones are parts of the longest,
+@@ -808,10 +991,271 @@ void PointsNearestToTangency(const Adaptor3d_Surface&           theS1,
+   }
+ }
+ 
++//! (mitcad#7448) The lines that go on in each other along a branch of a
++//! parted crossing, made one: theLine and theNext, each with an end in the
++//! crossing, and in its place the points of the branch between them. With
++//! theToBorder, or without theNext, theLine alone goes on along the branch to
++//! where it leaves the domains. Null where the branch cannot be followed.
++occ::handle<IntPatch_WLine> LineAlongBranch(const Adaptor3d_Surface&                theS1,
++                                            const occ::handle<Adaptor3d_TopolTool>& theD1,
++                                            const Adaptor3d_Surface&                theS2,
++                                            const occ::handle<Adaptor3d_TopolTool>& theD2,
++                                            const LinesCrossing&                    theCrossing,
++                                            const int                               theSide,
++                                            const occ::handle<IntPatch_WLine>&      theLine,
++                                            const bool                              theFromEnd,
++                                            const occ::handle<IntPatch_WLine>&      theNext,
++                                            const bool                              theNextFromEnd,
++                                            const bool                              theToBorder,
++                                            const double                            theTol)
++{
++  // The points from the far end of theLine to the far end of theNext, and the
++  // lines' vertices with their places among them.
++  NCollection_DynamicArray<IntSurf_PntOn2S> aPoints;
++  NCollection_DynamicArray<IntPatch_Point>  aVertices;
++  const auto addVertex = [&](IntPatch_Point theVertex, const double theParameter) {
++    theVertex.SetParameter(theParameter);
++    aVertices.Append(theVertex);
++    // in the order of their places, as the line's readers take them
++    for (int i = aVertices.Length() - 1;
++         i > 0 && aVertices(i).ParameterOnLine() < aVertices(i - 1).ParameterOnLine();
++         --i)
++    {
++      std::swap(aVertices(i), aVertices(i - 1));
++    }
++  };
++  // theLine up to its last point before the crossing
++  const int aNb = theLine->NbPnts();
++  for (int i = 1; i < aNb; ++i)
++  {
++    aPoints.Append(theLine->Point(theFromEnd ? i : aNb + 1 - i));
++  }
++  for (int i = 1; i <= theLine->NbVertex(); ++i)
++  {
++    const double aT = theLine->Vertex(i).ParameterOnLine();
++    const double aP = theFromEnd ? aT : aNb + 1. - aT;
++    if (aP <= aNb - 1.)
++    {
++      addVertex(theLine->Vertex(i), aP);
++    }
++  }
++  // The branch, in equal steps of a hyperbola's own parameter
++  const auto runOf = [&](const IntSurf_PntOn2S& thePoint) {
++    return gp_Vec(theCrossing.P, thePoint.Value()).Dot(theCrossing.Run);
++  };
++  const double aFrom  = runOf(aPoints(aPoints.Length() - 1));
++  // Without theNext as far again as the crossing is; with it to where it comes
++  // in, for the border is before that.
++  const double aTo    = theNext.IsNull()
++                          ? -2. * aFrom
++                          : runOf(theNext->Point(theNextFromEnd ? theNext->NbPnts() - 1 : 2));
++  const double aUnit  = std::sqrt(2. * theCrossing.Gap / theCrossing.RunCurvature);
++  const double aTFrom = std::asinh(aFrom / aUnit);
++  const double aTTo   = std::asinh(aTo / aUnit);
++  const int    aSteps = std::max(2, static_cast<int>(std::ceil(4. * std::abs(aTTo - aTFrom))));
++  double       aX[4];
++  gp_Pnt       aP;
++  double       aNear[4];
++  aPoints(aPoints.Length() - 1).Parameters(aNear[0], aNear[1], aNear[2], aNear[3]);
++  const auto pointAt = [&](const double theT) {
++    if (!PointOnBranch(theS1, theS2, theCrossing, theSide, aUnit * std::sinh(theT), aX, aP))
++    {
++      return false;
++    }
++    MoveNextTo(theS1, theS2, aNear, aX);
++    return true;
++  };
++  IntSurf_PntOn2S aPoint;
++  bool            isAtBorder = false;
++  for (int i = 1; (theToBorder ? i <= aSteps : i < aSteps) && !isAtBorder; ++i)
++  {
++    double anIn  = aTFrom + (aTTo - aTFrom) * (i - 1) / aSteps;
++    double anOut = aTFrom + (aTTo - aTFrom) * i / aSteps;
++    if (!pointAt(anOut))
++    {
++      return occ::handle<IntPatch_WLine>();
++    }
++    if (!IsInside(theD1, theD2, aX))
++    {
++      if (!theToBorder)
++      {
++        return occ::handle<IntPatch_WLine>(); // it leaves the domains and comes back
++      }
++      isAtBorder = true;
++      while (aUnit * std::abs(std::sinh(anOut) - std::sinh(anIn)) > 1.e-2 * Precision::Confusion())
++      {
++        const double aMid = 0.5 * (anIn + anOut);
++        if (!pointAt(aMid))
++        {
++          return occ::handle<IntPatch_WLine>();
++        }
++        (IsInside(theD1, theD2, aX) ? anIn : anOut) = aMid;
++      }
++      if (!pointAt(anIn))
++      {
++        return occ::handle<IntPatch_WLine>();
++      }
++      if (aP.Distance(aPoints(aPoints.Length() - 1).Value()) <= Precision::Confusion())
++      {
++        break; // the border is where the line has come to
++      }
++    }
++    aPoint.SetValue(aP, aX[0], aX[1], aX[2], aX[3]);
++    aPoints.Append(aPoint);
++  }
++  if (theToBorder)
++  {
++    if (!isAtBorder)
++    {
++      return occ::handle<IntPatch_WLine>();
++    }
++    IntPatch_Point aVertex;
++    aPoints(aPoints.Length() - 1).Parameters(aX[0], aX[1], aX[2], aX[3]);
++    aVertex.SetValue(aPoints(aPoints.Length() - 1).Value(), theTol, false);
++    aVertex.SetParameters(aX[0], aX[1], aX[2], aX[3]);
++    addVertex(aVertex, aPoints.Length());
++  }
++  else
++  {
++    // theNext from its first point after the crossing
++    const int aNbNext = theNext->NbPnts();
++    const int aShift  = aPoints.Length() - 1;
++    for (int i = 2; i <= aNbNext; ++i)
++    {
++      aPoints.Append(theNext->Point(theNextFromEnd ? aNbNext + 1 - i : i));
++    }
++    for (int i = 1; i <= theNext->NbVertex(); ++i)
++    {
++      const double aT = theNext->Vertex(i).ParameterOnLine();
++      const double aPlace = theNextFromEnd ? aNbNext + 1. - aT : aT;
++      if (aPlace >= 2.)
++      {
++        addVertex(theNext->Vertex(i), aPlace + aShift);
++      }
++    }
++  }
++  // As theLine runs, whose transitions it takes
++  const int                     aLength = aPoints.Length();
++  occ::handle<IntSurf_LineOn2S> aLineOn = new IntSurf_LineOn2S();
++  for (int i = 0; i < aLength; ++i)
++  {
++    aLineOn->Add(aPoints(theFromEnd ? i : aLength - 1 - i));
++  }
++  occ::handle<IntPatch_WLine> aJoined = new IntPatch_WLine(aLineOn,
++                                                           theLine->IsTangent(),
++                                                           theLine->TransitionOnS1(),
++                                                           theLine->TransitionOnS2());
++  aJoined->SetCreatingWayInfo(theLine->GetCreatingWay());
++  aJoined->EnablePurging(theLine->IsPurgingAllowed());
++  const int aNbVertices = aVertices.Length();
++  for (int i = 0; i < aNbVertices; ++i)
++  {
++    IntPatch_Point aVertex = aVertices(theFromEnd ? i : aNbVertices - 1 - i);
++    if (!theFromEnd)
++    {
++      aVertex.SetParameter(aLength + 1. - aVertex.ParameterOnLine());
++    }
++    aJoined->AddVertex(aVertex);
++  }
++  return aJoined;
++}
++
++//! (mitcad#7448) Where the surfaces pass each other without touching, however
++//! little apart, their lines are the two branches of a hyperbola: the lines
++//! that EndLinesAtCrossings ended in the point between the branches go on
++//! along them. A gap within the tolerances is no reason to join the branches:
++//! at 4e-6 mm between surfaces of radius 1 they are 0.006 mm apart, and up to
++//! 0.03 mm where the surfaces cross at 20 degrees. False where a branch cannot
++//! be followed.
++bool PartLinesAtCrossing(const Adaptor3d_Surface&                               theS1,
++                         const occ::handle<Adaptor3d_TopolTool>&                theD1,
++                         const Adaptor3d_Surface&                               theS2,
++                         const occ::handle<Adaptor3d_TopolTool>&                theD2,
++                         const LinesCrossing&                                   theCrossing,
++                         const double                                           theTol,
++                         NCollection_DynamicArray<occ::handle<IntPatch_WLine>>& theLines)
++{
++  for (const int aSide : {-1, 1})
++  {
++    // The lines that end in the crossing on this branch, before and after its
++    // apex; the branch does not leave its side of the crossing.
++    int  aLines[2]     = {-1, -1};
++    bool isFromEnd[2]  = {false, false};
++    bool isAmbiguous   = false;
++    for (int i = 0; i < theLines.Length(); ++i)
++    {
++      const int aNb = theLines(i)->NbPnts();
++      for (const bool anAtEnd : {false, true})
++      {
++        if (aNb < 3
++            || theLines(i)->Point(anAtEnd ? aNb : 1).Value().Distance(theCrossing.P)
++                 > Precision::Intersection())
++        {
++          continue;
++        }
++        const gp_Vec aV(theCrossing.P, theLines(i)->Point(anAtEnd ? aNb - 1 : 2).Value());
++        if (aV.Dot(theCrossing.Apex) * aSide <= 0.)
++        {
++          continue;
++        }
++        const int aHalf  = aV.Dot(theCrossing.Run) < 0. ? 0 : 1;
++        isAmbiguous      = isAmbiguous || aLines[aHalf] >= 0;
++        aLines[aHalf]    = i;
++        isFromEnd[aHalf] = anAtEnd;
++      }
++    }
++    if (aLines[0] < 0 && aLines[1] < 0)
++    {
++      continue; // the branch is outside the domains
++    }
++    if (isAmbiguous || aLines[0] == aLines[1])
++    {
++      return false;
++    }
++    // One line along the whole branch; where a seam crosses it, one to the seam
++    // from each end.
++    NCollection_DynamicArray<occ::handle<IntPatch_WLine>> aNew;
++    const auto                                            follow = [&](const int  theHalf,
++                                                                       const bool theToNext) {
++      const occ::handle<IntPatch_WLine> aLine = LineAlongBranch(
++        theS1, theD1, theS2, theD2, theCrossing, aSide, theLines(aLines[theHalf]), isFromEnd[theHalf],
++        aLines[1 - theHalf] >= 0 ? theLines(aLines[1 - theHalf]) : occ::handle<IntPatch_WLine>(),
++        isFromEnd[1 - theHalf], !theToNext, theTol);
++      if (!aLine.IsNull())
++      {
++        aNew.Append(aLine);
++      }
++      return !aLine.IsNull();
++    };
++    const bool isWhole = aLines[0] >= 0 && aLines[1] >= 0 && follow(0, true);
++    if (!isWhole
++        && !((aLines[0] < 0 || follow(0, false)) && (aLines[1] < 0 || follow(1, false))))
++    {
++      return false;
++    }
++    NCollection_DynamicArray<occ::handle<IntPatch_WLine>> aKept;
++    for (int i = 0; i < theLines.Length(); ++i)
++    {
++      if (i != aLines[0] && i != aLines[1])
++      {
++        aKept.Append(theLines(i));
++      }
++    }
++    for (int i = 0; i < aNew.Length(); ++i)
++    {
++      aKept.Append(aNew(i));
++    }
++    theLines = aKept;
++  }
++  return true;
++}
++
+ //! Ends the walked lines of theLines at the surfaces' crossings, and walks
+ //! the lines missing there. theIsQuadric (mitcad#7212): the walk of a quadric
+ //! and a parametric surface, whose lines are looked at between their ends too
+-//! and stay as walked where they end in the crossing already.
++//! and stay as walked where they end in the crossing already. (mitcad#7448)
++//! Where the surfaces pass each other its lines stay as walked too, unless the
++//! walk went wrong there (IsWalkedWrong): they go on along the branches then.
+ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1,
+                          const occ::handle<Adaptor3d_TopolTool>&           theD1,
+                          const occ::handle<Adaptor3d_Surface>&             theS2,
+@@ -838,6 +1282,19 @@ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1
+     }
+   }
+   NCollection_DynamicArray<LinesCrossing> aCrossings;
++  // (mitcad#7448) An offset surface has no derivatives where it turns back or its
++  // basis has a pole, which is on a border as a rule: no crossing is found there.
++  const auto hasCrossing = [&](const double theX[4], LinesCrossing& theCrossing) {
++    try
++    {
++      OCC_CATCH_SIGNALS
++      return FindCrossing(*theS1, *theS2, theX, theTolTang, theCrossing);
++    }
++    catch (const Standard_Failure&)
++    {
++      return false;
++    }
++  };
+   // Takes the crossings at the ends of the line that are not known yet, and
+   // those it passes (mitcad#7212): two tubes that touch and cross but for
+   // 5e-8 mm have lines that go by the crossing, 4e-4 mm from it, and whether
+@@ -855,13 +1312,29 @@ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1
+       double aX[4];
+       theLine->Point(aPoints(i)).Parameters(aX[0], aX[1], aX[2], aX[3]);
+       LinesCrossing aCrossing;
+-      if (!IsInside(theD1, theD2, aX) || !FindCrossing(*theS1, *theS2, aX, theTolTang, aCrossing)
+-          || aCrossing.P.Distance(theLine->Point(aPoints(i)).Value()) > aCrossing.Zone
+-          || !IsInside(theD1, theD2, aCrossing.X)
+-          || !IsCrossingInDomains(*theS1, theD1, *theS2, theD2, aCrossing, theIsQuadric))
++      const bool isInside = IsInside(theD1, theD2, aX);
++      if ((!isInside && !theIsQuadric) || !hasCrossing(aX, aCrossing)
++          || aCrossing.P.Distance(theLine->Point(aPoints(i)).Value()) > aCrossing.Zone)
+       {
+         continue;
+       }
++      if (theIsQuadric && aCrossing.IsParted()
++            ? !IsPartedInDomains(*theS1, theD1, *theS2, theD2, aCrossing)
++            : !isInside || !IsInside(theD1, theD2, aCrossing.X)
++                || !IsCrossingInDomains(*theS1, theD1, *theS2, theD2, aCrossing, theIsQuadric))
++      {
++        continue;
++      }
++      if (theIsQuadric && aCrossing.IsParted())
++      {
++        NCollection_DynamicArray<occ::handle<IntPatch_WLine>> aWalked;
++        aWalked.Append(theLine);
++        if (!IsWalkedWrong(*theS1, *theS2, aCrossing, aLines)
++            && !IsWalkedWrong(*theS1, *theS2, aCrossing, aWalked))
++        {
++          continue; // the lines go along the branches already
++        }
++      }
+       bool isKnown = false;
+       for (int k = 0; k < aCrossings.Length() && !isKnown; ++k)
+       {
+@@ -905,13 +1378,14 @@ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1
+   {
+     return;
+   }
++  const NCollection_DynamicArray<occ::handle<IntPatch_WLine>> anAsWalked = aLines;
+   for (int k = 0; k < aCrossings.Length(); ++k)
+   {
+     const LinesCrossing aCrossing = aCrossings(k);
+     NCollection_DynamicArray<occ::handle<IntPatch_WLine>> anEnded;
+     for (int i = 0; i < aLines.Length(); ++i)
+     {
+-      AppendEndedAt(aLines(i), aCrossing, theTolTang, theIsQuadric, anEnded);
++      AppendEndedAt(aLines(i), aCrossing, theTolTang, theIsQuadric && !aCrossing.IsParted(), anEnded);
+     }
+     aLines = anEnded;
+     // The rays that no line follows. The walk does not start where the
+@@ -972,7 +1446,7 @@ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1
+         }
+         look(aWalked); // its other end may be a crossing not seen yet
+         aPieces.Clear();
+-        AppendEndedAt(aWalked, aCrossing, theTolTang, theIsQuadric, aPieces);
++        AppendEndedAt(aWalked, aCrossing, theTolTang, theIsQuadric && !aCrossing.IsParted(), aPieces);
+         isWalked = isCovered(aPieces) >= 0;
+       }
+       if (!isWalked)
+@@ -998,7 +1472,7 @@ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1
+         NCollection_DynamicArray<occ::handle<IntPatch_WLine>> aNext;
+         for (int i = 0; i < aPieces.Length(); ++i)
+         {
+-          AppendEndedAt(aPieces(i), aCrossings(c), theTolTang, theIsQuadric, aNext);
++          AppendEndedAt(aPieces(i), aCrossings(c), theTolTang, theIsQuadric && !aCrossings(c).IsParted(), aNext);
+         }
+         aPieces = aNext;
+       }
+@@ -1009,6 +1483,15 @@ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1
+       }
+     }
+   }
++  for (int k = 0; k < aCrossings.Length(); ++k)
++  {
++    if (theIsQuadric && aCrossings(k).IsParted()
++        && !PartLinesAtCrossing(*theS1, theD1, *theS2, theD2, aCrossings(k), theTolTang, aLines))
++    {
++      aLines = anAsWalked; // no line is left ended in a point that is on neither surface
++      break;
++    }
++  }
+   for (int i = theLines.Length(); i >= 1; --i)
+   {
+     const occ::handle<IntPatch_WLine> aLine = occ::down_cast<IntPatch_WLine>(theLines(i));

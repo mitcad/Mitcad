@@ -397,7 +397,7 @@ enum RoundOn<S> {
 }
 
 /// The inverse of a rigid motion or a mirror: its transposed rotation.
-fn inverse_orthogonal(t: &Transform) -> Transform {
+pub(crate) fn inverse_orthogonal(t: &Transform) -> Transform {
     let linear: [[f64; 3]; 3] = std::array::from_fn(|r| std::array::from_fn(|c| t.linear[c][r]));
     let back = Transform {
         linear,

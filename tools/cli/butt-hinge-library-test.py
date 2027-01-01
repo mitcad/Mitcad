@@ -45,13 +45,13 @@ import test_time_scale
 # the order of their frames.
 SIZES = {
     "25": {"open": 25, "sheet": 1.2, "knuckle": 5, "knuckles": 3, "hole": 3.7, "sink": 5.9,
-           "holes": [(5.5, 7.5), (19.5, 7.5)]},
+           "holes": [(5, 7.5), (20, 7.5)]},
     "40": {"open": 34, "sheet": 1.2, "knuckle": 5, "knuckles": 3, "hole": 3.7, "sink": 5.9,
            "holes": [(6, 10.5), (34, 10.5)]},
-    "50": {"open": 40, "sheet": 1.2, "knuckle": 5.5, "knuckles": 3, "hole": 5, "sink": 7.2,
+    "50": {"open": 40, "sheet": 1.2, "knuckle": 5.5, "knuckles": 3, "hole": 4.6, "sink": 6.8,
            "holes": [(7, 11.5), (43, 11.5)]},
-    "75": {"open": 50, "sheet": 1.5, "knuckle": 7, "knuckles": 5, "hole": 5.7, "sink": 8.5,
-           "holes": [(9, 14), (66, 14), (37.5, 16)]},
+    "75": {"open": 50, "sheet": 1.5, "knuckle": 7, "knuckles": 5, "hole": 5.2, "sink": 8,
+           "holes": [(9, 14), (66, 14), (37.5, 15)]},
 }
 GAP = 0.3  # between two knuckles
 APART = 100  # the hinges' places in the design, along y
@@ -383,7 +383,7 @@ def mounted(cli, hinges):
         ask("mount_frames", occurrence="Hinge 50:1"), INSTANCES_STEP], opened="hinges.mitcad")
     preview, made, faces, frames, instances = answers[1], answers[2], answers[3], answers[6], answers[7]
     check(preview["face"] == "leaf_a" and [h["frame"] for h in preview["holes"]] == ["leaf_a_hole_1", "leaf_a_hole_2"]
-          and all(near(h["diameter"], 5) for h in preview["holes"]), f"the mount's preview: {preview}")
+          and all(near(h["diameter"], SIZES["50"]["hole"]) for h in preview["holes"]), f"the mount's preview: {preview}")
     check(len(made["holes"]) == 2 and len(faces["faces"]) == 2, f"the holes in the block: {made}, {faces}")
     seat = next(f["frame"] for f in frames["frames"] if f["name"] == "leaf_a")
     check(near(seat["origin"][2], 20) and near(seat["z_axis"], [0, 0, -1]), f"the first leaf is on {seat}")

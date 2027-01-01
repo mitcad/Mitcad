@@ -7,7 +7,7 @@
 //! the entities, which are in the order of their ids as made, and still
 //! finds an entity of a sketch whose entities are in another order.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::def::SketchDef;
 use crate::ids::EntityUid;
@@ -63,13 +63,13 @@ fn a_lookup_per_entity_of_a_dense_drawing_is_fast() {
     } else {
         Duration::from_secs(2)
     };
-    let start = Instant::now();
+    let start = mitcad_test_time::ThreadClock::start();
     let found = def
         .entities
         .iter()
         .filter(|e| def.entity(e.id).is_some_and(|f| f.id == e.id))
         .count();
-    let time = start.elapsed();
+    let time = start.took();
     assert_eq!(found, def.entities.len());
     mitcad_test_time::assert_within("200 000 lookups", time, limit);
 }

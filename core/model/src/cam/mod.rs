@@ -72,6 +72,7 @@ use serde_json::{Value, json};
 pub use mitcad_cam as engine;
 pub use mitcad_cam::containment::Containment;
 pub use mitcad_cam::cutting_data::WorkMaterial;
+pub use mitcad_cam::ops::FeedReduction;
 use mitcad_cam::ops::{Direction, Side};
 use mitcad_cam::{Coolant, Cutting, Machine, SpindleDirection};
 
@@ -230,7 +231,7 @@ pub enum ToolKind {
         tip_radius: Option<f64>,
     },
     // More milling kinds (the tool types of tool library files). Saved, checked and drawn;
-    // only the spot drill, the countersink and a flat-tipped tapered mill
+    // only the spot drill, the countersink and the tapered mill
     // are cut with yet ([`ToolKind::engine_shape`]), the others wait for
     // the operations that use them.
     /// A spot drill with its point's included angle.
@@ -517,10 +518,16 @@ impl ToolKind {
                 tip: TaperTip::Flat,
                 tip_diameter,
             } => json!({"kind": "v_bit", "angle": 2.0 * taper_angle, "tip_diameter": tip_diameter}),
-            // No operation cuts with these yet ([`CamTool::engine`]); a face
-            // mill waits for the centre-cutting rule.
-            ToolKind::Tapered { .. }
-            | ToolKind::FaceMill { .. }
+            ToolKind::Tapered {
+                taper_angle,
+                tip: TaperTip::Ball,
+                tip_diameter,
+            } => {
+                json!({"kind": "tapered_ball_end_mill", "tip_diameter": tip_diameter, "taper_angle": taper_angle})
+            }
+            // No operation cuts with these as they are ([`CamTool::engine`]);
+            // a Facing with a face mill: [`CamTool::engine_for`].
+            ToolKind::FaceMill { .. }
             | ToolKind::SlotMill { .. }
             | ToolKind::DovetailMill { .. }
             | ToolKind::Lollipop
@@ -852,7 +859,11 @@ impl CamTool {
                 // The taper must not be wider than the tool at the top of
                 // its flutes: the tool would be drawn and cut narrower than
                 // it is.
-                let top = tip_diameter + 2.0 * self.flute_length * taper_angle.to_radians().tan();
+                let top = match self.ball_taper_top() {
+                    // The shank ends a taper that would pass it.
+                    Some(top) => top.min(self.shank_diameter.unwrap_or(f64::INFINITY)),
+                    None => tip_diameter + 2.0 * self.flute_length * taper_angle.to_radians().tan(),
+                };
                 if self.diameter + 1e-3 < top {
                     return Err(format!(
                         "Tool {n}'s taper is {} mm across at the top of its flutes: its diameter must be at least that.",
@@ -1079,6 +1090,22 @@ impl CamTool {
         self.engine_tool()
     }
 
+    /// The tool as an operation of `kind` cuts with it: [`CamTool::engine`],
+    /// and for a Facing also a face mill, whose end is a flat or a bull nose
+    /// end mill's. As that does not cut at its center, the Facing's ways down
+    /// are checked against the stock (`mitcad_cam::ops::check_ways_down`).
+    pub fn engine_for(&self, kind: &OperationKind) -> Result<engine::Tool, String> {
+        match (kind, &self.shape) {
+            (OperationKind::Facing { .. }, ToolKind::FaceMill { corner_radius }) => self
+                .engine_tool_as(if *corner_radius > 0.0 {
+                    json!({"kind": "bull_nose", "corner_radius": corner_radius})
+                } else {
+                    json!({"kind": "flat_end_mill"})
+                }),
+            _ => self.engine(),
+        }
+    }
+
     /// The router bit as Router Edge milling cuts with it (mitcad#2604,
     /// step 7): a shaped bit seen from below, a straight one as a flat end
     /// mill. Refused for any other tool.
@@ -1264,6 +1291,36 @@ impl CamTool {
         })
     }
 
+    /// How wide the taper of a tapered mill with a ball tip is at the top of
+    /// its flutes, the cone tangent to the ball (mm); none for other tools.
+    fn ball_taper_top(&self) -> Option<f64> {
+        let ToolKind::Tapered {
+            taper_angle,
+            tip: TaperTip::Ball,
+            tip_diameter,
+        } = self.shape
+        else {
+            return None;
+        };
+        let (sin, cos) = taper_angle.to_radians().sin_cos();
+        let top = 2.0 * self.flute_length * sin / cos + tip_diameter * (1.0 - sin) / cos;
+        // Flutes that end on the ball: the ball.
+        Some(top.max(tip_diameter))
+    }
+
+    /// The width the default passes, helixes and loads go by, and what it is
+    /// of: a tapered mill's ball tip, else the tool's diameter.
+    pub fn end_size(&self) -> (f64, &'static str) {
+        match self.shape {
+            ToolKind::Tapered {
+                tip: TaperTip::Ball,
+                tip_diameter,
+                ..
+            } => (tip_diameter, "tip"),
+            _ => (self.diameter, "diameter"),
+        }
+    }
+
     /// The tool as the engine's JSON reads it.
     fn engine_tool(&self) -> Result<engine::Tool, String> {
         // The kinds no operation cuts with yet.
@@ -1285,14 +1342,11 @@ impl CamTool {
                     format!("Tool {n} is a thread mill: only Thread Milling cuts with it.")
                 }
                 ToolKind::FaceMill { .. } => format!(
-                    "Tool {n} is a face mill: the milling operations do not use face mills yet (they do not cut at their center)."
+                    "Tool {n} is a face mill: only a Facing cuts with it (it does not cut at its center)."
                 ),
                 ToolKind::Lollipop | ToolKind::DovetailMill { .. } => format!(
                     "Tool {n} is a {}: only a Deburr cuts with it, from below.",
                     self.shape.words()
-                ),
-                ToolKind::Tapered { .. } => format!(
-                    "Tool {n} is a tapered mill with a ball tip: the milling operations do not use those yet."
                 ),
                 _ => format!(
                     "Tool {n} is a {}: no milling operation uses {}s yet.",
@@ -1301,21 +1355,37 @@ impl CamTool {
                 ),
             });
         }
+        self.engine_tool_as(self.shape.engine_shape())
+    }
+
+    /// The engine's tool of this size with the end `shape` (its JSON).
+    fn engine_tool_as(&self, shape: Value) -> Result<engine::Tool, String> {
         let name = if self.name.trim().is_empty() {
             self.default_name()
         } else {
             self.name.clone()
         };
+        let (mut diameter, mut shank) = (self.diameter, self.engine_shank());
+        if let Some(top) = self.ball_taper_top() {
+            // As wide as its taper gets, which its shank ends; above the
+            // flutes the tool is as wide as it is said to be.
+            let above = self.shank_diameter.unwrap_or(self.diameter);
+            diameter = diameter.min(top).min(above);
+            shank = json!({
+                "diameter": above,
+                "neck": self.neck.map(|n| [n.diameter, n.length]),
+            });
+        }
         let value = json!({
             "number": self.number,
             "name": name,
-            "shape": self.shape.engine_shape(),
-            "diameter": self.diameter,
+            "shape": shape,
+            "diameter": diameter,
             "flute_length": self.flute_length,
             "length": self.length,
             "flutes": self.flutes,
             "cutting": self.cutting,
-            "shank": self.engine_shank(),
+            "shank": shank,
         });
         serde_json::from_value(value).map_err(|_| format!("Tool {} cannot be used.", self.number))
     }
@@ -1654,6 +1724,25 @@ impl CamMachine {
                 m.name
             ));
         }
+        if lathe && (m.max_feed_z.is_some() || m.acceleration_z.is_some()) {
+            return Err(format!(
+                "The lathe {} takes no maximum Z feed or Z acceleration.",
+                m.name
+            ));
+        }
+        let above_zero = |v: Option<f64>| v.is_none_or(|v| v.is_finite() && v > 0.0);
+        if !above_zero(m.max_feed_z) {
+            return Err(format!(
+                "The machine {}'s maximum Z feed must be above zero.",
+                m.name
+            ));
+        }
+        if !above_zero(m.acceleration_z) {
+            return Err(format!(
+                "The machine {}'s Z acceleration must be above zero.",
+                m.name
+            ));
+        }
         self.tools
             .check()
             .map_err(|e| format!("The machine {}: {e}", m.name))
@@ -1686,7 +1775,11 @@ pub enum Stock {
     /// A box of a bought size (idea I6a): `x`, `y`, `z` along the work
     /// axes, the bodies' box centred in it across and its top `top`
     /// under the stock's top (0: flush). A mill's only; refused when the
-    /// bodies do not fit in it.
+    /// bodies do not fit in it. In a setup without bodies (mitcad#8005) the
+    /// box of the sketch regions, sketches, sketch curves and texts its
+    /// operations pick stands for theirs, with no check that it fits;
+    /// before the first pick the stock is centred on the work zero, its top
+    /// there.
     Fixed {
         x: CamValue,
         y: CamValue,
@@ -1700,6 +1793,51 @@ pub enum Stock {
         #[serde(default = "zero")]
         y_offset: CamValue,
     },
+    /// A round bar (GitHub #2061), upright or lying along a work axis: the
+    /// bodies' box centred on the bar's axis across and along it, its top
+    /// `top` under the bar's highest point (0: flush). A mill's only;
+    /// refused when the bodies do not fit in it. Without bodies the picked
+    /// outlines stand for them, as for `Fixed`.
+    Round {
+        diameter: CamValue,
+        length: CamValue,
+        #[serde(default)]
+        axis: BarAxis,
+        #[serde(default = "zero")]
+        top: CamValue,
+    },
+}
+
+/// The work axis a round bar's own axis is along.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BarAxis {
+    /// Lying along the work X.
+    #[default]
+    X,
+    /// Lying along the work Y.
+    Y,
+    /// Upright.
+    Z,
+}
+
+impl BarAxis {
+    /// The axis's number: 0 X, 1 Y, 2 Z.
+    pub fn index(self) -> usize {
+        match self {
+            BarAxis::X => 0,
+            BarAxis::Y => 1,
+            BarAxis::Z => 2,
+        }
+    }
+
+    pub fn from_index(index: usize) -> BarAxis {
+        match index {
+            0 => BarAxis::X,
+            1 => BarAxis::Y,
+            _ => BarAxis::Z,
+        }
+    }
 }
 
 impl Stock {
@@ -1710,7 +1848,7 @@ impl Stock {
                 body: *body,
                 occurrence: occurrence.clone(),
             }),
-            Stock::AroundBodies { .. } | Stock::Fixed { .. } => None,
+            Stock::AroundBodies { .. } | Stock::Fixed { .. } | Stock::Round { .. } => None,
         }
     }
 }
@@ -2971,6 +3109,44 @@ pub enum OperationKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         v_carve: Option<u32>,
     },
+    /// Inlay (mitcad#8015): the pocket or the piece of an inlay, by `half`,
+    /// from the same picked closed outlines as a V-Carve's. Pocket Depth
+    /// `pocket_depth` (needed), Bottom Gap `bottom_gap` (0.5 mm when left
+    /// out), Surface Gap `surface_gap` (2 mm) and Border Width
+    /// `border_width` (10 mm) are the same for both halves, each in a setup
+    /// of its own. The piece is cut from the outlines mirrored left to
+    /// right, everything round them within the border cleared down to the
+    /// Pocket Depth less the Bottom Gap plus the Surface Gap. With
+    /// `walls` sloping the tool is a V-bit, and Sharp Corner Angle (170°
+    /// when left out), Tolerance, Flat Stepover and Preserve Order are a
+    /// V-Carve's; straight, a flat end mill to whose radius the corners of
+    /// both halves are rounded, the piece smaller by Side Clearance
+    /// `side_clearance` (0.1 mm when left out) all round. V-Carve
+    /// Clearances clear before it as before a V-Carve.
+    Inlay {
+        #[serde(default, skip_serializing_if = "is_inlay_pocket")]
+        half: InlayHalf,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pocket_depth: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bottom_gap: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        surface_gap: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        border_width: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "is_sloping")]
+        walls: InlayWallKind,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        side_clearance: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sharp_corner_angle: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tolerance: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        flat_stepover: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        preserve_order: bool,
+    },
     /// Helical Bore (mitcad#6014): round holes and round pockets milled to
     /// size down one helix, a level turn at the bottom, a wide hole's core
     /// cleared by helices from the middle out. Each hole is as wide as its
@@ -3070,6 +3246,45 @@ pub enum OperationKind {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         already_drilled: bool,
     },
+    /// Texture (GitHub #2036): short strokes of a ball end mill or a V-bit
+    /// that scoop down from Top and out again, in rows at `angle` (degrees
+    /// from the work X; 0 when left out) over the picked areas, or over the
+    /// stock with none; with `picked_curves` one along each picked curve
+    /// instead. Each stroke's depth is drawn between Min and Max Cut Depth
+    /// (0.5 and 1.5 mm when left out) and its length between Min and Max Cut
+    /// Length (10 and 30 mm), from `seed`; how far it runs over the one
+    /// before it between Max Overlap `max_overlap` (percent; 50) and
+    /// `variation` percent (50) less of it. `boundary_offset` (0) keeps the
+    /// edge of the cut inside the areas. With `follow_surface` the strokes
+    /// go down from the bodies' surfaces and not from Top; with `skip_air`
+    /// those are left out under which earlier operations left no material.
+    /// Its Stepover is `stepover`, its greatest depth in one pass Step Down.
+    Texture {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min_depth: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_depth: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min_length: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_length: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_overlap: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        variation: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        angle: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        boundary_offset: Option<CamValue>,
+        #[serde(default = "first_seed")]
+        seed: u32,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        picked_curves: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        follow_surface: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        skip_air: bool,
+    },
     /// Trace: any mill along lines (sketch curves, edges, outlines, whole
     /// sketches and texts), open or closed, its center on them or with
     /// Sideways Compensation `sideways` beside them. The tip goes on each
@@ -3077,7 +3292,9 @@ pub enum OperationKind {
     /// more than 0), a V-bit's as deep below it as cuts a line
     /// `line_width` wide there; else down to Bottom; with none of the
     /// three an Auto depth for a line on the top. Its Pass Extension is
-    /// `tangential_extension`, its Order by Depth `order_by_depth`.
+    /// `tangential_extension`, its Order by Depth `order_by_depth`. An open
+    /// line may slope down from Top at its start and up to it at its end,
+    /// Fade In `fade_in` and Fade Out `fade_out` long.
     Trace {
         #[serde(default, skip_serializing_if = "sideways_off")]
         sideways: Sideways,
@@ -3097,6 +3314,16 @@ pub enum OperationKind {
         /// nearest next.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         preserve_order: bool,
+        /// Fade In: how long an open line slopes down from Top at the start
+        /// it is drawn from; none left out or 0.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fade_in: Option<CamValue>,
+        /// Fade Out: how long it slopes up to Top at its end.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fade_out: Option<CamValue>,
+        /// Fade Shape: both at one slope, or along an arc.
+        #[serde(default, skip_serializing_if = "fades_linear")]
+        fade_shape: FadeShape,
     },
     /// Round Finishing (mitcad#6017), a 3-axis operation: a spiral or
     /// passes along radii (`pattern`) over the bodies' surfaces round
@@ -3123,10 +3350,13 @@ pub enum OperationKind {
     /// when left out), as `shallow` says, on the ground up to `slope` steep
     /// (degrees from the horizontal; 30 when left out) and constant-height
     /// passes round what is steeper, both spaced by one `cusp` height (0.005
-    /// mm when left out) unless the stepover or the step down is set, each
-    /// running on over the border by `overlap` (three stepovers when left out).
+    /// mm when left out) unless the stepover or the step down is set, both
+    /// running on over the border by `overlap` (three stepovers when left
+    /// out), the latter not over the top of a wall.
     /// `areas` cuts one of the two only, `slope_from` and `slope_to` only
     /// the ground of these slopes; `exclude_flats` leaves out the level floors;
+    /// `contact_only` ends the passes at a sharp edge with nothing to cut
+    /// behind it;
     /// `order` says what goes first, `by_depth` takes all walls down one
     /// level at a time; `spiral_steep` (true when left out) and
     /// `spiral_shallow` go from pass to pass all the way round; `both_ways` cuts the walls' open passes to
@@ -3165,6 +3395,8 @@ pub enum OperationKind {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         exclude_flats: bool,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        contact_only: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         both_ways: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         no_engagement_feed: Option<CamValue>,
@@ -3183,7 +3415,10 @@ pub struct BoreFinish {
     pub feed: Option<CamValue>,
 }
 
-pub use engine::ops::{DeburrOnly, RoundPattern, ShallowPasses, Sideways, SlopeAreas, SlopeOrder};
+pub use engine::ops::{
+    DeburrOnly, FadeShape, InlayHalf, InlayWallKind, RoundPattern, ShallowPasses, Sideways,
+    SlopeAreas, SlopeOrder,
+};
 
 /// What the edges a Deburr picked are: the ones to break, or the ones to
 /// leave.
@@ -3213,8 +3448,25 @@ pub struct HoleSizes {
     pub max: Option<CamValue>,
 }
 
+fn is_inlay_pocket(half: &InlayHalf) -> bool {
+    *half == InlayHalf::Pocket
+}
+
+fn is_sloping(walls: &InlayWallKind) -> bool {
+    *walls == InlayWallKind::Sloping
+}
+
+/// A Texture's Seed when none is given.
+fn first_seed() -> u32 {
+    engine::ops::texture::DEFAULT_SEED
+}
+
 fn sideways_off(s: &Sideways) -> bool {
     *s == Sideways::Off
+}
+
+fn fades_linear(s: &FadeShape) -> bool {
+    *s == FadeShape::Linear
 }
 
 fn no_repeats(n: &u32) -> bool {
@@ -3519,8 +3771,9 @@ impl OperationKind {
     }
 
     /// What the operation cuts the rest of: Rest Machining's source, or
-    /// an adaptive clearing's, 2D or 3D, when it is ticked there; none for
-    /// the others.
+    /// an adaptive clearing's, 2D or 3D, when it is ticked there; the earlier
+    /// operations' for a Texture that skips the strokes in air; none for the
+    /// others.
     pub fn rest_source(&self) -> Option<RestSource> {
         match self {
             OperationKind::Rest { source, .. } => Some(*source),
@@ -3530,6 +3783,7 @@ impl OperationKind {
                 rest,
                 ..
             } => *rest,
+            OperationKind::Texture { skip_air: true, .. } => Some(RestSource::PreviousOperations),
             _ => None,
         }
     }
@@ -3585,10 +3839,12 @@ impl OperationKind {
             OperationKind::RouterEdge { .. } => "router_edge",
             OperationKind::VCarve { .. } => "v_carve",
             OperationKind::VCarveClearance { .. } => "v_carve_clearance",
+            OperationKind::Inlay { .. } => "inlay",
             OperationKind::HelicalBore { .. } => "helical_bore",
             OperationKind::RoundFinish { .. } => "round_finish",
             OperationKind::SlopeFinish { .. } => "slope_finish",
             OperationKind::Trace { .. } => "trace",
+            OperationKind::Texture { .. } => "texture",
             OperationKind::Deburr { .. } => "deburr",
             OperationKind::ThreadMill { .. } => "thread_mill",
         }
@@ -3739,10 +3995,12 @@ impl OperationKind {
             OperationKind::RouterEdge { .. } => "Router Edge",
             OperationKind::VCarve { .. } => "V-Carve",
             OperationKind::VCarveClearance { .. } => "V-Carve Clearance",
+            OperationKind::Inlay { .. } => "Inlay",
             OperationKind::HelicalBore { .. } => "Helical Bore",
             OperationKind::RoundFinish { .. } => "Round Finishing",
             OperationKind::SlopeFinish { .. } => "Slope Finishing",
             OperationKind::Trace { .. } => "Trace",
+            OperationKind::Texture { .. } => "Texture",
             OperationKind::Deburr { .. } => "Deburr",
             OperationKind::ThreadMill { .. } => "Thread Milling",
         }
@@ -4132,6 +4390,14 @@ pub struct CamOperation {
     /// at the wall; none: the cutting feed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finish_feedrate: Option<CamValue>,
+    /// A Contour's or a Pocket's Slot Feedrate (mitcad#8014): the feed where
+    /// the whole width of the cutter is in material; none: the cutting feed
+    /// everywhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot_feedrate: Option<CamValue>,
+    /// Its Feed Reduction; none: Slots only. Kept only with a slot feedrate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feed_reduction: Option<FeedReduction>,
     /// A Contour's Repeat Finishing Pass: the final pass
     /// round a closed outline twice (a spring pass).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -4978,7 +5244,9 @@ pub fn check_operation(op: &CamOperation) -> Result<(), String> {
             CamInput::Text { text, .. } => {
                 if !matches!(
                     op.kind,
-                    OperationKind::VCarve { .. } | OperationKind::Trace { .. }
+                    OperationKind::VCarve { .. }
+                        | OperationKind::Inlay { .. }
+                        | OperationKind::Trace { .. }
                 ) {
                     return Err(
                         "Only a V-Carve carves a typed text and a Trace runs along one: pick a sketch text for this operation."
@@ -5265,6 +5533,12 @@ pub struct CamOperationInput {
     pub finishing_passes: Option<Option<FinishingPasses>>,
     #[serde(default, deserialize_with = "double")]
     pub finish_feedrate: Option<Option<CamValue>>,
+    /// Slot Feedrate (mitcad#8014); null: none.
+    #[serde(default, deserialize_with = "double")]
+    pub slot_feedrate: Option<Option<CamValue>>,
+    /// Its Feed Reduction; null: Slots only.
+    #[serde(default, deserialize_with = "double")]
+    pub feed_reduction: Option<Option<FeedReduction>>,
     #[serde(default)]
     pub repeat_finishing_pass: Option<bool>,
     #[serde(default, deserialize_with = "double")]
@@ -5417,6 +5691,17 @@ impl CamOperationInput {
         }
         if let Some(feed) = self.finish_feedrate {
             op.finish_feedrate = feed;
+        }
+        if let Some(feed) = self.slot_feedrate {
+            op.slot_feedrate = feed;
+        }
+        if let Some(reduction) = self.feed_reduction {
+            op.feed_reduction = reduction;
+        }
+        // Without a slot feedrate it does nothing; the usual one is not
+        // written.
+        if op.slot_feedrate.is_none() || op.feed_reduction == Some(FeedReduction::default()) {
+            op.feed_reduction = None;
         }
         if let Some(repeat) = self.repeat_finishing_pass {
             op.repeat_finishing_pass = repeat;
@@ -6214,7 +6499,7 @@ mod tests {
             "lead": {"radius": v, "linear": v},
             "lead_out": {"radius": v, "linear": v},
             "finishing_passes": {"count": 2, "stepover": v},
-            "finish_feedrate": v, "finishing_overlap": v,
+            "finish_feedrate": v, "finishing_overlap": v, "slot_feedrate": v,
             "contour_ramp": {"angle": v, "max_stepdown": v, "feed": v},
             "inputs": [{"kind": "text", "text": {"words": "A", "height": v, "angle": v},
                         "at": {"point": [0, 0, 0]}}]
@@ -6227,7 +6512,7 @@ mod tests {
         let mut op = every_value();
         let kinds: Vec<ValueKind> = op.values().into_iter().map(|(_, k)| k).collect();
         let kinds_mut: Vec<ValueKind> = op.values_mut().into_iter().map(|(_, k)| k).collect();
-        assert_eq!(kinds.len(), 31);
+        assert_eq!(kinds.len(), 32);
         assert_eq!(kinds, kinds_mut);
         // Waterline Finishing's Ramp (mitcad#6016), in place of the
         // raster's two angles.
@@ -6239,7 +6524,7 @@ mod tests {
         .unwrap();
         let kinds: Vec<ValueKind> = op.values().into_iter().map(|(_, k)| k).collect();
         let kinds_mut: Vec<ValueKind> = op.values_mut().into_iter().map(|(_, k)| k).collect();
-        assert_eq!(kinds.len(), 33);
+        assert_eq!(kinds.len(), 34);
         assert_eq!(kinds, kinds_mut);
         // A Helical Bore's (mitcad#6014).
         op.kind = serde_json::from_value(json!({
@@ -6250,7 +6535,7 @@ mod tests {
         .unwrap();
         let kinds: Vec<ValueKind> = op.values().into_iter().map(|(_, k)| k).collect();
         let kinds_mut: Vec<ValueKind> = op.values_mut().into_iter().map(|(_, k)| k).collect();
-        assert_eq!(kinds.len(), 35);
+        assert_eq!(kinds.len(), 36);
         assert_eq!(kinds, kinds_mut);
         // Round Finishing's own values (mitcad#6017).
         op.kind = serde_json::from_value(json!({
@@ -6259,7 +6544,7 @@ mod tests {
         .unwrap();
         let kinds: Vec<ValueKind> = op.values().into_iter().map(|(_, k)| k).collect();
         let kinds_mut: Vec<ValueKind> = op.values_mut().into_iter().map(|(_, k)| k).collect();
-        assert_eq!(kinds.len(), 31);
+        assert_eq!(kinds.len(), 32);
         assert_eq!(kinds, kinds_mut);
         let mut setup: CamSetup = serde_json::from_value(json!({
             "id": 1, "name": "Setup 1", "safe_height": "gap + 1",

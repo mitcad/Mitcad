@@ -10,6 +10,7 @@
 // a scope nothing stops early, and nothing changes.
 
 #include <atomic>
+#include <cstddef>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -19,8 +20,9 @@
 namespace mitcad::geometry {
 
 // What tells a thread's operations to stop. It is asked often, also from
-// the worker threads of OCCT's parallel algorithms, and once it has said
-// yes it must keep saying so.
+// the worker threads of OCCT's parallel algorithms and from any thread that
+// asks for the count of failed allocations (guard.hpp) during a join of faces,
+// and once it has said yes it must keep saying so.
 class CancelSource {
 public:
   virtual ~CancelSource() = default;
@@ -34,6 +36,9 @@ public:
   // (note_failure): what it fails with, should it be given up before the
   // other way ends. Empty: it failed no way so far. Nothing by default.
   virtual void failed_so_far(const std::string& failure) const noexcept { static_cast<void>(failure); }
+  // An allocation of OCCT's failed in the operation, which fails "out of
+  // memory" for it (note_failed_allocation). Nothing by default.
+  virtual void allocation_failed() const noexcept {}
 
 protected:
   CancelSource() = default;
@@ -53,7 +58,12 @@ private:
 
 // While it lives, the operations of this thread stop when `source` asks;
 // the source before it applies again afterwards. The source must outlive
-// it.
+// it. As it ends it tells the source of an allocation that failed on the
+// thread meanwhile (CancelSource::allocation_failed), wherever it was caught:
+// a command does not go on in silence. Only a step that stands without it
+// takes its failures out of the thread's count and the process's
+// (detail::done_without_failed_allocation, the join of faces on one surface;
+// W-1030, W-1034).
 class CancelScope {
 public:
   explicit CancelScope(const CancelSource& source) noexcept;
@@ -62,7 +72,9 @@ public:
   CancelScope& operator=(const CancelScope&) = delete;
 
 private:
+  const CancelSource& m_source;
   const CancelSource* m_previous;
+  std::size_t m_failed; // failed_allocations_in_thread() (guard.hpp) before it
 };
 
 // An operation stopped on request.
@@ -89,6 +101,15 @@ void throw_if_cancelled();
 // mitcad#7098): a caller that gives the operation up at a time limit then
 // says that failure instead of the time alone. Empty: no failure so far.
 void note_failure(const std::string& failure) noexcept;
+
+// Tells what stops this thread's operations that an allocation of OCCT's
+// failed under the running one (guard.hpp's failed_allocations_in_thread
+// moved; CancelSource::allocation_failed). A command's memory guard stops
+// the command for it at once (mitcad#8181), also after its last look at the
+// process's count of failed allocations, for any rise of which it stops the
+// command too (W-1034). The operations (util.hpp's run) tell it themselves,
+// and a CancelScope as it ends what failed outside them.
+void note_failed_allocation() noexcept;
 
 // A progress range for an OCCT call made outside the geometry's own
 // operations (the data exchange's reads in the bridge, mitcad#2032): its

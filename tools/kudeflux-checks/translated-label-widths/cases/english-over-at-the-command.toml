@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: MIT
+about = "the English name is over the room and there is no short label: told once, at the name"
+want = [{ line = 4, message = "The name \"Pose Component\" of assemble.pose is 81 pixels wide in English and has room for 75 under its icon, so the toolbar cuts it in most languages. Give the command a short label in app/framework/RibbonLabels.cpp." }]
+
+[[args]]
+path = "app/commands/MoveCommands.cpp"
+text = '''
+CommandDef poseCommand() {
+  CommandDef def;
+  def.id = QStringLiteral("assemble.pose");
+  def.name = QObject::tr("Pose Component");
+  return def;
+}
+CommandDef alignCommand() {
+  CommandDef def;
+  def.id = QStringLiteral("insert.align_point_cloud");
+  def.name = QObject::tr("Align Point Cloud");
+  return def;
+}
+CommandDef freeCommand() {
+  CommandDef def;
+  def.id = QStringLiteral("sketch.unlisted");
+  def.name = QObject::tr("Not a Toolbar Command");
+  return def;
+}
+'''
+
+[host.files]
+"app/framework/RibbonLabels.cpp" = '''
+const std::pair<const char*, const char*> kShortLabels[] = {
+    {"insert.align_point_cloud", QT_TRANSLATE_NOOP("RibbonLabel", "Align Cloud")},
+};
+const std::pair<const char*, const char*> kEdgeNameLabels[] = {
+};
+'''
+"app/resources/layout/default.json" = '''
+{"unplaced": ["assemble.pose", "insert.align_point_cloud"]}
+'''

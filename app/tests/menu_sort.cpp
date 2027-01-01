@@ -237,7 +237,7 @@ void timelineMenuTests() {
   menu.addSeparator();
   QAction* roll = menu.addAction(QStringLiteral("Roll Timeline Marker Here"));
   QObject::connect(roll, &QAction::triggered, &menu, [&rolled] { ++rolled; });
-  menu.addAction(QStringLiteral("Add Comment…"));
+  menu.addAction(QStringLiteral("Add To-do…"));
   menu.addAction(QStringLiteral("Create Group"));
   menu.addAction(QStringLiteral("Find in Browser"));
   menu.addAction(QStringLiteral("Move to Component…"));
@@ -251,7 +251,7 @@ void timelineMenuTests() {
   CHECK(copy != nullptr);
   if (copy != nullptr) {
     CHECK(copy->objectName() == QStringLiteral("timeline menu"));
-    CHECK((labels(*copy) == QStringList{QStringLiteral("Add Comment…"), QStringLiteral("Create Group"),
+    CHECK((labels(*copy) == QStringList{QStringLiteral("Add To-do…"), QStringLiteral("Create Group"),
                                         QStringLiteral("Delete"), QStringLiteral("Edit Feature"),
                                         QStringLiteral("Find in Browser"), QStringLiteral("Move to Component…"),
                                         QStringLiteral("Rename"), QStringLiteral("Roll Timeline Marker Here"),

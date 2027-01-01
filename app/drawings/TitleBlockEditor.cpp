@@ -1037,7 +1037,11 @@ PropertyNameProblem TitleBlockEditor::propertyNameProblem(int index, const QStri
   if (name.contains(QLatin1Char('{')) || name.contains(QLatin1Char('}'))) {
     return PropertyNameProblem::Brace;
   }
-  if (titleBlockNames().contains(name, Qt::CaseInsensitive) ||
+  // One the template had before the name was filled in by itself keeps it
+  // (mitcad#8131).
+  const bool own = index >= 0 && index < static_cast<int>(m_properties.size()) &&
+                   m_properties.at(index).name.trimmed().compare(name, Qt::CaseInsensitive) == 0;
+  if ((!own && titleBlockNames().contains(name, Qt::CaseInsensitive)) ||
       name.startsWith(QStringLiteral("param:"), Qt::CaseInsensitive)) {
     return PropertyNameProblem::BuiltIn;
   }
@@ -1288,12 +1292,16 @@ FieldAlign fieldAlignOf(const QString& name) {
 
 const QStringList& titleBlockNames() {
   static const QStringList names{
-      QStringLiteral("title"),        QStringLiteral("name"),         QStringLiteral("drawing"),
-      QStringLiteral("number"),       QStringLiteral("part_number"),  QStringLiteral("description"),
-      QStringLiteral("author"),       QStringLiteral("date"),         QStringLiteral("scale"),
-      QStringLiteral("sheet"),        QStringLiteral("sheet_number"), QStringLiteral("sheets"),
-      QStringLiteral("size"),         QStringLiteral("units"),        QStringLiteral("projection"),
-      QStringLiteral("revision"),     QStringLiteral("release"),      QStringLiteral("material"),
+      QStringLiteral("title"),       QStringLiteral("name"),
+      QStringLiteral("drawing"),     QStringLiteral("number"),
+      QStringLiteral("part_number"), QStringLiteral("part_name"),
+      QStringLiteral("sheet_part_number"), QStringLiteral("description"),
+      QStringLiteral("author"),      QStringLiteral("date"),
+      QStringLiteral("scale"),       QStringLiteral("sheet"),
+      QStringLiteral("sheet_number"), QStringLiteral("sheets"),
+      QStringLiteral("size"),        QStringLiteral("units"),
+      QStringLiteral("projection"),  QStringLiteral("revision"),
+      QStringLiteral("release"),     QStringLiteral("material"),
       QStringLiteral("mass")};
   return names;
 }

@@ -242,7 +242,7 @@ void AgentContentReview::refresh() {
   const QString current =
       m_list->currentItem() != nullptr ? m_list->currentItem()->data(Qt::UserRole).toString() : QString();
   m_current = m_state();
-  m_items = AgentContent::instance().reviewItems(m_current.disclosure, m_current.comments);
+  m_items = AgentContent::instance().reviewItems(m_current.disclosure, m_current.comments, m_current.notebook);
   m_list->clear();
   int pending = 0;
   int shared = 0;
@@ -257,11 +257,15 @@ void AgentContentReview::refresh() {
     } else if (kind == QStringLiteral("design_instructions")) {
       name = tr("Design instructions");
     } else if (kind == QStringLiteral("reply")) {
-      name = tr("Reply %1 to Comment %2").arg(item.value(QStringLiteral("reply")).toInt()).arg(comment);
+      name = tr("Reply %1 to To-do %2").arg(item.value(QStringLiteral("reply")).toInt()).arg(comment);
     } else if (kind == QStringLiteral("resolution")) {
-      name = tr("Resolution of Comment %1").arg(comment);
+      name = tr("Resolution of To-do %1").arg(comment);
+    } else if (kind == QStringLiteral("page")) {
+      name = tr("Text on the page %1").arg(item.value(QStringLiteral("page")).toString());
+    } else if (kind == QStringLiteral("file")) {
+      name = tr("File %1").arg(item.value(QStringLiteral("text")).toString());
     } else {
-      name = tr("Comment %1").arg(comment);
+      name = tr("To-do %1").arg(comment);
     }
     if (const int images = int(item.value(QStringLiteral("images")).toArray().size()); images > 0) {
       name = tr("%1, %n image(s)", nullptr, images).arg(name);
@@ -284,7 +288,7 @@ void AgentContentReview::refresh() {
     }
   }
   m_summary->setText(m_items.isEmpty()
-                         ? tr("%1 has no instructions or comments for AI assistants.").arg(m_current.title)
+                         ? tr("%1 has no instructions, to-dos or pages for AI assistants.").arg(m_current.title)
                          : tr("%1: %2 waiting for review, %3 shared with AI assistants. Nothing is shared until you "
                               "approve it.")
                                .arg(m_current.title)

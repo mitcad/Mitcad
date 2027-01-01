@@ -1,6 +1,8 @@
 [
-  {"comment": "SPDX-License-Identifier: MIT. The Simulate workspace's airflow studies' UI test (mitcad#6076, tools/ui-simulate-airflow-test.sh): a round bar 20 mm across and 20 mm long (Cylinder1, F1, along Z), as in tools/cli/tests/simulation_airflow.json, whose slow, sticky wind the processor solves in seconds."},
+  {"comment": "SPDX-License-Identifier: MIT. The Simulate workspace's airflow studies' UI test (mitcad#6076, tools/ui-simulate-airflow-test.sh): a round bar 20 mm across and 20 mm long (Cylinder1, F1, along Z), as in tools/cli/tests/simulation_airflow.json, whose slow, sticky wind the processor solves in seconds; and a block 6 mm wide behind it, whose edges a path is read along (mitcad#8145), no body of the study."},
   {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "origin", "plane": "xy"},
     "center": [0, 0], "diameter": 20, "height": 20, "operation": "new_body"}},
-  {"expect": {"bodies": 1}}
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"origin": [0, 0, 7], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "corner": [18, -3], "length": 6, "width": 6, "height": 6, "operation": "new_body"}},
+  {"expect": {"bodies": 2}}
 ]

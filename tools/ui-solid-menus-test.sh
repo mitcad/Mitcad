@@ -37,7 +37,7 @@ export MITCAD_CLOUD_AVAILABLE=1
 MODIFY="Press Pull | Fillet | Chamfer | Router Edge | Shell | Knurl | Draft"
 MODIFY="$MODIFY | - | Offset Face | Move Face | Replace Face | Fill Cavity | Split Face | Delete Face"
 # The edits of a body's faces by themselves (mitcad#7919).
-MODIFY="$MODIFY | Synchronous Modeling > [Linear Dimension | Radial Dimension | Move Face | Offset Face | Replace Face | Offset Surface | Delete Face]"
+MODIFY="$MODIFY | Synchronous Modeling > [Linear Dimension | Radial Dimension | Fillet Radius | Move Face | Offset Face | Replace Face | Offset Surface | Delete Face]"
 MODIFY="$MODIFY | - | Combine | Split Body | Panelize | Scale | Wrap Body"
 # The Mesh menu: second places of the Mesh tab's tools, Convert Mesh first
 # (mitcad#5250).
@@ -60,7 +60,7 @@ ASSEMBLY_BUTTONS="$ASSEMBLY_BUTTONS, assemble.animate_joint, assemble.explode, a
 # Its Inspect group (mitcad#7585): Motion Study at home there, also in Solid's
 # after Interference.
 ASSEMBLY_INSPECT="Measure | Interference | Motion Study… | Minimum Distance | Tolerance Stack | Manufacturing Check"
-ASSEMBLY_INSPECT="$ASSEMBLY_INSPECT | - | Section Analysis | - | Physical Properties | Center of Mass | - | Add Comment"
+ASSEMBLY_INSPECT="$ASSEMBLY_INSPECT | - | Section Analysis | - | Physical Properties | Center of Mass | - | Add To-do"
 ASSEMBLY_INSERT="Insert from Library | Insert Component | Place Component | - | From an Open Design…"
 ASSEMBLY_INSERT="$ASSEMBLY_INSERT | Component from Web… | - | Components in This Design…"
 CONSTRUCT="Offset Plane | Plane at Angle | Tangent Plane | Midplane | Plane Through Two Edges"
@@ -80,7 +80,7 @@ CONSTRUCT="$CONSTRUCT | Point Offset from Plane or Face | Points from Coordinate
 CONSTRUCT="$CONSTRUCT | Point at Body Center of Mass"
 # The Surface tab's CONSTRUCT group ends with the construction sets (mitcad#2514).
 SURFACE_CONSTRUCT="$CONSTRUCT | - | New Construction Set | Deactivate Construction Set"
-INSPECT="Measure | Interference | Motion Study… | Tolerance Stack | Manufacturing Check | Section Analysis | Print Analysis | Draft Analysis | Symmetry Check | Point Cloud Deviation | Minimum Radius | Continuity Analysis | Minimum Distance | Accessibility Analysis | Thickness Analysis | Zebra | Curvature Map | Isocurve Analysis | Environment Map | Surface Type Analysis | Curvature Comb | Check Geometry | Wing Parameter | Physical Properties | Center of Mass | Add Comment"
+INSPECT="Measure | Interference | Motion Study… | Tolerance Stack | Manufacturing Check | Section Analysis | Print Analysis | Draft Analysis | Symmetry Check | Point Cloud Deviation | Minimum Radius | Continuity Analysis | Minimum Distance | Accessibility Analysis | Thickness Analysis | Zebra | Curvature Map | Isocurve Analysis | Environment Map | Surface Type Analysis | Curvature Comb | Check Geometry | Wing Parameter | Physical Properties | Center of Mass | Add To-do"
 # Insert in five sections, Insert from Library its one button (mitcad#4193).
 INSERT="Insert from Library | Insert Component | From an Open Design… | Component from Web… | Insert Board…"
 INSERT="$INSERT | - | Import… | Insert Mesh | - | Insert DXF | Insert SVG | Insert Points"

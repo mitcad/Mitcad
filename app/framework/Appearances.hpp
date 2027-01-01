@@ -86,6 +86,7 @@ struct AppearanceTexture {
   bool planar = false;   // else box
   bool uv = false;       // by the body's own texture coordinates (mitcad#1862)
   bool grain = false;    // along each face's grain (mitcad#2186, render/GrainProjection.hpp)
+  bool rings = false;    // around an axis (mitcad#8222, render/RingProjection.hpp)
   bool embedded = false; // the image is in the design file
   QString imageSha256;   // of an embedded image
   // The image file the renderer reads (resolveTexture): absolute; empty
@@ -105,8 +106,8 @@ struct AppearanceTexture {
 
   bool operator==(const AppearanceTexture& o) const {
     return path == o.path && width == o.width && height == o.height && rotation == o.rotation &&
-           planar == o.planar && uv == o.uv && grain == o.grain && embedded == o.embedded &&
-           imageSha256 == o.imageSha256 &&
+           planar == o.planar && uv == o.uv && grain == o.grain && rings == o.rings &&
+           embedded == o.embedded && imageSha256 == o.imageSha256 &&
            file == o.file &&
            maps == o.maps && tint == o.tint;
   }
@@ -149,6 +150,9 @@ struct Appearance {
 
   // The same look: every parameter equal (not the name or the users).
   bool sameLook(const Appearance& other) const;
+  // How opaque it is where nothing refracts, 0 to 1 (mitcad#8199: the shaded
+  // view): glass stays faintly visible, as in the web page (GlbWriter::material).
+  double visibleOpacity() const;
 };
 
 // The model's appearances (the `appearances` query: the library first).

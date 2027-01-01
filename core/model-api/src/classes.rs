@@ -92,6 +92,7 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("clear_face_appearances", Model),
     ("set_feature_visible", Model),
     ("set_datum_display_size", Model),
+    ("set_datum_display_offset", Model),
     ("set_datum_screen_size", Model),
     ("acknowledge_warnings", Model),
     ("add_named_view", Model),
@@ -125,6 +126,7 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("copy_occurrence", Model),
     ("paste_new", Model),
     ("delete_occurrence", Model),
+    ("remove_component", Model),
     ("reparent_occurrence", Model),
     // Joints (`joints.rs`).
     ("add_joint", Model),
@@ -551,6 +553,8 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("rename_construction_folder", Model),
     // An occurrence's place among its siblings (mitcad#2104).
     ("reorder_occurrence", Model),
+    // A folder's place among the folders of its list (mitcad#8211).
+    ("reorder_folder", Model),
     // Linked parts of a design (mitcad#2130): reads the linked file.
     ("set_link_parts", FileIo),
     // A link's file set in place (mitcad#7826): reads that file.
@@ -818,6 +822,9 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("embed_library_texture", Model),
     // Copied bodies pasted (mitcad#4094).
     ("paste_bodies", Model),
+    // Components copied from another design, with their history
+    // (mitcad#8101): the copy comes as data, no file is read.
+    ("paste_components", Model),
     // Mount Component (mitcad#4345): the mount and its edit read the
     // screws' library.
     ("build_mount_setup", Model),
@@ -922,6 +929,8 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("drafting_font_setup", FileIo),
     // A drawing, or one of its blocks, written as a DXF file (mitcad#4748).
     ("drafting_export_dxf", FileIo),
+    // ... or as a DWG file (mitcad#8119).
+    ("drafting_export_dwg", FileIo),
     // Plotting of 2D drafting (mitcad#4749): a sheet's plot settings, and
     // a plot style table file read into a drawing.
     ("drafting_page_setup", Model),
@@ -1008,6 +1017,8 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("drafting_underlay_layer", Model),
     ("drafting_detach_image", Model),
     ("drafting_image_settings", Model),
+    // A PDF underlay converted to entities (mitcad#8119).
+    ("drafting_convert_pdf", Model),
     // Edit Spline (mitcad#5220).
     ("drafting_edit_spline", Model),
     // Edit Polyline of 2D drafting (mitcad#5221).
@@ -1057,6 +1068,26 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     // Design Instructions for AI assistants (mitcad#5776): text in the
     // design; an agent's change is never approved for agents.
     ("set_design_instructions", Model),
+    // The Notebook (mitcad#8137).
+    ("add_page", Model),
+    ("edit_page", Model),
+    ("rename_page", Model),
+    ("move_page", Model),
+    ("delete_page", Model),
+    ("pin_page", Model),
+    ("add_page_folder", Model),
+    ("rename_page_folder", Model),
+    ("delete_page_folder", Model),
+    ("set_notebook_pins_visible", Model),
+    ("add_named_place", Model),
+    ("edit_named_place", Model),
+    ("delete_named_place", Model),
+    ("add_component_todo", Model),
+    ("pin_todo_to_component", Model),
+    ("add_notebook_file", Model),
+    ("delete_notebook_file", Model),
+    ("export_notebook", FileIo),
+    ("import_notebook", FileIo),
     // Insert Sheet Parts (mitcad#5795): the source sketch reads the
     // drawing; the parts are the model's.
     ("sheet.insert_source", FileIo),
@@ -1195,6 +1226,8 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("edit_driver_data", Model),
     ("set_driver_cone", Model),
     ("remove_driver_data", Model),
+    // Ends of profiles trimmed to a face (mitcad#8196).
+    ("build_trim", Model),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -1444,6 +1477,7 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("cam_operations", Model),
     ("cam_toolpaths", Model),
     ("cam_post", Model),
+    ("cam_post_split", Model),
     ("cam_points_path", Model),
     ("cam_holes", Model),
     ("cam_machines", Model),
@@ -1497,6 +1531,8 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("parameter_groups", Model),
     // Draft Analysis (mitcad#2166).
     ("draft_analysis", Model),
+    // The Silhouette Curve it starts (mitcad#8108).
+    ("draft_silhouette", Model),
     // Selection sets (mitcad#2192).
     ("selection_sets", Model),
     // Which bodies a print service may take (mitcad#2214).
@@ -1595,6 +1631,9 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("cam_operation_auto", Model),
     // The post Save as My Post starts from (mitcad#2838).
     ("cam_my_post_template", Model),
+    // A post file read by its path, and a post's text.
+    ("cam_my_post_read", FileIo),
+    ("cam_my_post_export", Model),
     // Trace Image's preview (mitcad#2674).
     ("image_reference_trace", Model),
     // Machines and Tools…' tool tables (mitcad#2839): a library's machine
@@ -1615,6 +1654,7 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("cam_timeline", Model),
     ("cam_setup_sheet", Model),
     ("cam_setup_sheet_labels", Model),
+    ("cam_sanity_check", Model),
     ("cam_hole_plan", Model),
     ("cam_playback", Model),
     ("cam_tools_place", Model),
@@ -1702,6 +1742,8 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("body_timeline", Model),
     // Bodies copied for a paste into any design (mitcad#4094).
     ("copy_bodies", Model),
+    // Components copied with their history (mitcad#8101).
+    ("copy_components", Model),
     // Mount Component (mitcad#4345).
     ("build_mount_preview", Model),
     ("build_mount_holes", Model),
@@ -1764,6 +1806,8 @@ const QUERIES: &[(&str, ApiClass)] = &[
     // A drawing's image files and PDF pages, whether their files are there
     // (mitcad#5219).
     ("drafting_images", FileIo),
+    // What converting a PDF underlay would make (mitcad#8119).
+    ("drafting_pdf_conversion", Model),
     // A multiline text in the in-place editor's form and back (mitcad#5222).
     ("drafting_mtext_format", Model),
     ("drafting_mtext_codes", Model),
@@ -1801,6 +1845,14 @@ const QUERIES: &[(&str, ApiClass)] = &[
     // Design Instructions for AI assistants (mitcad#5776): MCP answers it
     // with what the user approved only.
     ("design_instructions", Model),
+    // The Notebook (mitcad#8137).
+    ("notebook", Model),
+    ("notebook_page", Model),
+    ("link_items", Model),
+    ("notebook_search", Model),
+    ("notebook_file", Model),
+    ("notebook_pieces", Model),
+    ("linked_notebook", FileIo),
     ("agent_instructions", Model),
     // Where a sketch lies, without its geometry (mitcad#5910).
     ("sketch_plane_def", Model),
@@ -1840,10 +1892,16 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("simulation_print", Model),
     // The blades found on a propeller study's bodies (mitcad#6074).
     ("simulation_blade", Model),
+    // The fan found on a fan study's bodies (mitcad#8138).
+    ("simulation_fan", Model),
     // Airflow studies (mitcad#6076).
     ("simulation_airflow_estimate", Model),
     ("simulation_flow_lines", Model),
     ("simulation_vortices", Model),
+    // Its pressure around a section, and a result along a path (mitcad#8145).
+    ("simulation_section_curve", Model),
+    ("simulation_path_curve", Model),
+    ("simulation_element", Model),
     // Cooling studies (mitcad#6431).
     ("simulation_cooling_estimate", Model),
     // The impeller read off a pump study's bodies (mitcad#6075).
@@ -1935,6 +1993,9 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("spatial_profiles", Model),
     // A propeller's blade and stations (mitcad#7254).
     ("propeller_blade", Model),
+    // A fan, and the values one begins with (mitcad#8138).
+    ("fan", Model),
+    ("fan_start", Model),
     // The design's plates, and saw plans.
     ("detect_sheet_parts", Model),
     ("saw_plan", Model),
@@ -1948,6 +2009,8 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("driver_data", Model),
     // A driver's file by its path.
     ("driver_file", FileIo),
+    // Ends of profiles trimmed to a face (mitcad#8196).
+    ("build_trims", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {

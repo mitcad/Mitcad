@@ -232,7 +232,7 @@ fn picked(path: &CurvePath) -> &[EntityUid] {
     match path {
         CurvePath::Sketch(curves) => &curves.curves,
         CurvePath::Spatial(spatial) | CurvePath::Path(PathRef::Spatial(spatial)) => &spatial.curves,
-        CurvePath::Path(_) => &[],
+        CurvePath::Path(_) | CurvePath::Joined(_) => &[],
     }
 }
 
@@ -258,7 +258,7 @@ fn along(path: &CurvePath, curves: Vec<EntityUid>) -> Option<CurvePath> {
         CurvePath::Path(PathRef::Spatial(from)) => {
             CurvePath::Path(PathRef::Spatial(spatial(from, curves)))
         }
-        CurvePath::Path(_) => return None,
+        CurvePath::Path(_) | CurvePath::Joined(_) => return None,
     })
 }
 

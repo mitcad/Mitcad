@@ -29,6 +29,10 @@
 //       translated as its source with accented letters, a third longer and in
 //       brackets, placeholders, accelerators, markup and a trailing ellipsis
 //       or colon kept, to show untranslated and cut texts
+//   mitcad-translations pseudo-messages SOURCE-ROOT OUT.ts
+//       the same for the model's messages: every template of the generated
+//       lists app/framework/ModelMessageTemplates.cpp and
+//       ModelMessagePluralTemplates.h, whether a language has it or not
 //   mitcad-translations messages SOURCE-ROOT [--write]
 //       the ctest repo.model-messages (mitcad#1284): the model's message
 //       templates of core/'s Rust sources, with their cleaned forms as the
@@ -2087,6 +2091,51 @@ std::set<std::string> templatesOf(const std::string& source) {
   return found;
 }
 
+// The two generated lists (the texts of kTemplatesFile and
+// kPluralTemplatesFile) as a catalogue with every template of both, for
+// pseudoCatalogue: the context that lupdate gives them, nothing translated.
+Catalogue listedMessages(const std::string& list, const std::string& pluralList) {
+  Context context;
+  context.name = "ModelMessage";
+  const auto add = [&context](const std::set<std::string>& templates, bool numerus) {
+    for (const std::string& text : templates) {
+      Message message;
+      message.source = text;
+      message.rawSource = "<source>" + encode(text) + "</source>";
+      message.numerus = numerus;
+      context.messages.push_back(message);
+    }
+  };
+  add(templatesOf(list), false);
+  add(templatesOf(pluralList), true);
+  Catalogue catalogue;
+  catalogue.language = "en";
+  catalogue.contexts.push_back(context);
+  return catalogue;
+}
+
+// pseudo-messages ROOT OUT.ts: the pseudo-language of the model's messages,
+// from the generated lists and no language's file, so that a template which
+// the languages do not have yet is in it.
+int pseudoMessages(const fs::path& root, const fs::path& out) {
+  std::string texts[2];
+  const char* const lists[2] = {kTemplatesFile, kPluralTemplatesFile};
+  for (int i = 0; i < 2; ++i) {
+    const fs::path path = root / lists[i];
+    bool ok = false;
+    texts[i] = readFile(path, ok);
+    if (!ok || templatesOf(texts[i]).empty()) {
+      std::cerr << path.string() << ": " << (ok ? "no templates found" : "cannot read") << "\n";
+      return 1;
+    }
+  }
+  if (!writeFile(out, pseudoCatalogue(listedMessages(texts[0], texts[1])))) {
+    std::cerr << out.string() << ": cannot write\n";
+    return 1;
+  }
+  return 0;
+}
+
 // messages ROOT [--write]: the templates of core/ against the generated
 // list (the ctest repo.model-messages), or the list written again.
 int messages(const fs::path& root, bool write) {
@@ -2344,6 +2393,28 @@ int selfTest() {
   const Counts pseudoCounts = examine(pseudoParsed);
   expect(pseudoCounts.unfinished == 0 && pseudoCounts.problems.empty() && pseudoCounts.obsolete == 0,
          "the pseudo-language is complete and keeps placeholders and accelerators");
+  // The model's part of it, from the generated lists as they are written: a
+  // plain template, one with each escape and a plural one, each marked.
+  {
+    const std::string escaped = "  \"%1\" <b> & C:\\new\n";
+    const Catalogue listed = listedMessages(templatesSource({"feature %1 does not exist", escaped}),
+                                            pluralTemplatesSource({"%n edges of %1"}));
+    Catalogue model;
+    expect(parse(pseudoCatalogue(listed), model, error), "the pseudo-language of the lists parses: " + error);
+    std::map<std::string, bool> plurals;
+    if (model.contexts.size() == 1 && model.contexts[0].name == "ModelMessage") {
+      for (const Message& message : model.contexts[0].messages) {
+        plurals[message.source] = message.numerus;
+        expect(message.translations.size() == (message.numerus ? 2U : 1U), "the forms of " + message.source);
+        for (const std::string& text : message.translations) {
+          expect(text == pseudo(message.source) && text.find('[') != std::string::npos, "marked: " + text);
+        }
+      }
+    }
+    expect(plurals == std::map<std::string, bool>{
+                          {"feature %1 does not exist", false}, {escaped, false}, {"%n edges of %1", true}},
+           "every template of the two lists is in the pseudo-language, its escapes undone");
+  }
   expect(decode(encode("a<b>&'\"\t")) == "a<b>&'\"\t", "encode and decode");
   std::string listError;
   const std::vector<Listed> listed = readList("# comment\nfi 12\n\nxx 0 # a test\n", listError);
@@ -2548,6 +2619,7 @@ int selfTest() {
 void usage() {
   std::cerr << "usage: mitcad-translations check|baseline LANGUAGES.TXT\n"
                "       mitcad-translations prepare|pseudo IN.ts OUT.ts\n"
+               "       mitcad-translations pseudo-messages SOURCE-ROOT OUT.ts\n"
                "       mitcad-translations messages SOURCE-ROOT [--write]\n"
                "       mitcad-translations --self-test\n";
 }
@@ -2565,6 +2637,7 @@ int main(int argc, char* argv[]) {
   if (args.size() == 3 && (args[0] == "prepare" || args[0] == "pseudo")) {
     return transform(args[1], args[2], args[0] == "pseudo");
   }
+  if (args.size() == 3 && args[0] == "pseudo-messages") return pseudoMessages(args[1], args[2]);
   if ((args.size() == 2 || (args.size() == 3 && args[2] == "--write")) && args[0] == "messages") {
     return messages(args[1], args.size() == 3);
   }

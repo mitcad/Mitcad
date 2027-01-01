@@ -54,6 +54,8 @@ public:
     // Text Height…: the height of the design's annotations' texts
     // (mitcad#894), asked for and set.
     std::function<void()> textHeight;
+    // The design's length unit ("in"), read as Tolerance… opens.
+    std::function<QString()> lengthUnit;
   };
 
   explicit AnnotationsWindow(QWidget* parent);

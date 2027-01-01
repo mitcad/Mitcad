@@ -67,7 +67,7 @@ const std::vector<PreferencePage>& allPreferencePages() {
        "focal_length lens field_of_view anaglyph stereo origin_planes origin planes axes size screen model "
        "millimetres corner centred small_circles circles navigation_bar plane_names names labels xy xz yz "
        "light lights lighting light_sources main_light backlight fill_light ambient_light ambient intensity "
-       "illumination shading triangular horizontal_angle vertical_angle preview screen_size calibrate "
+       "illumination shading shadow shadows ground_shadows ambient_occlusion triangular horizontal_angle vertical_angle preview screen_size calibrate "
        "calibration ruler real_size zoom_to_scale body edge edges hidden wireframe transparency version general"},
       {"browser", QT_TRANSLATE_NOOP("View", "Browser and Timeline"), "look", "browser", "sidebar.left", "list.bullet",
        QT_TRANSLATE_NOOP("View", "What the Browser and the timeline show, and how their rows look"),
@@ -131,6 +131,8 @@ const std::vector<PreferencePage>& allPreferencePages() {
       {"files", QT_TRANSLATE_NOOP("View", "Files and Saving"), "files", "save", "doc.on.doc", "doc",
        QT_TRANSLATE_NOOP("View", "Recovery data, saving and locking designs, and the format of snapshots"),
        "general autosave recovery folder save new_design computer project remote remember lock locks read-only "
+       "name_of_a_new_design default_name naming pattern token date time timestamp untitled save_new_designs_at_once "
+       "default_folder directory scratch "
        "shared_folder quick_snapshot snapshot png jpeg jpg files saving idle active_time open_time"},
       // Git remotes (the key stays "cloud" for the kept page; MitCad Cloud is
       // its own page, mitcad_cloud).
@@ -178,7 +180,7 @@ const std::vector<PreferencePage>& allPreferencePages() {
       // (mitcad#402).
       {"agents", QT_TRANSLATE_NOOP("View", "AI Assistants"), "connect", "assistant-chat", "person.badge.key",
        "person.crop.circle",
-       QT_TRANSLATE_NOOP("View", "The assistants' connections, and the folders and comments they may use"),
+       QT_TRANSLATE_NOOP("View", "The assistants' connections, and the folders and to-dos they may use"),
        "mcp agent agents ai folders save open connection assistant assistants designs codex claude comments resolve "
        "chat history api key endpoint approvals timeout custom_agent"},
       {"updates", QT_TRANSLATE_NOOP("View", "Updates"), "connect", "update", "arrow.down.circle", "",
@@ -186,8 +188,8 @@ const std::vector<PreferencePage>& allPreferencePages() {
        "release channel pre-release check start-up startup manual now"},
       // The debug log (mitcad#269).
       {"diagnostics", QT_TRANSLATE_NOOP("View", "Diagnostics"), "connect", "attach-diagnostics", "ladybug", "wrench",
-       QT_TRANSLATE_NOOP("View", "The debug log that a problem report can include"),
-       "debug log logging trace problem report log_folder privacy"},
+       QT_TRANSLATE_NOOP("View", "The debug log that a problem report can include, and the 3D view's frame rate"),
+       "debug log logging trace problem report log_folder privacy frame rate fps performance slow view"},
   };
   return pages;
 }
@@ -280,11 +282,15 @@ const std::vector<PreferenceRowPlace>& preferenceRowPlaces() {
       {"lockDesigns", "files", "Saving"},
       {"idleMinutes", "files", "Active time"}, // mitcad#6378
       {"newDesignSave", "files", "Saving"},
+      {"newDesignName", "files", "Saving"}, // mitcad#8218
+      {"newDesignNameNote", "files", "Saving"},
+      {"saveNewDesigns", "files", "Saving"},
       {"followInitialFolder", "files", "Saving"}, // mitcad#7912
       {"newDesignPreset", "design", "New designs"},
       {"groundFirstComponent", "design", "New designs"},
       {"newDesignMaterial", "design", "New designs"}, // mitcad#6570
       {"preferencesStartAction", "general", "Start and quit"},
+      {"preferencesShowSplash", "general", "Start and quit"}, // mitcad#8097
       {"preferencesExtrudeStart", "extrude", "Extrude"},
       {"preferencesQuickSnapshotFormat", "files", "Snapshots"},
       {"preferencesDefaultDistance", "design", "Commands"},
@@ -320,6 +326,7 @@ const std::vector<PreferenceRowPlace>& preferenceRowPlaces() {
       {"hideFinishedConstruction", "sketch", "Opening and finishing"},
       {"lookAtSketchOnOpen", "sketch", "Opening and finishing"},
       {"fitOnSketchEdit", "sketch", "Opening and finishing"},
+      {"fitOnSketchCreation", "sketch", "Opening and finishing"}, // mitcad#8197
       {"sketchFitZoom", "sketch", "Opening and finishing"},
       {"sketchCircleDimension", "sketch", "Dimensions and values"},
       {"sketchHintPauseKey", "sketch", "Drawing"},
@@ -408,6 +415,7 @@ const std::vector<PreferenceRowPlace>& preferenceRowPlaces() {
       {"browserEyePlace", "browser", "Browser"},
       {"browserBackgroundNote", "browser", "Browser"},
       {"ghostInactive", "browser", "Active component"},
+      {"inactiveOpacity", "browser", "Active component"}, // mitcad#8085
       {"activePickPriority", "design", "Picking"},
       {"browserHighlightActive", "browser", "Active component"},
       {"componentPalette", "appearance", "Colors"},
@@ -508,11 +516,9 @@ QString preferencePageDescription(const PreferencePage& page) {
 QString preferencePageNote(const QString& page) {
   if (page == QLatin1String("extrude")) {
     return QCoreApplication::translate(
-               "View", "Default distance, which Extrude, Chamfer and Offset start with, and Use drop-down lists for "
-                       "command options are on the Design page.") +
+               "View", "Default distance and Use drop-down lists for command options are on the Design page.") +
            QLatin1Char(' ') +
-           QCoreApplication::translate(
-               "View", "Command panel icon size, which every command's panel uses, is on the Appearance page.");
+           QCoreApplication::translate("View", "Command panel icon size is on the Appearance page.");
   }
   return QString();
 }

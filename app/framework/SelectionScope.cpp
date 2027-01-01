@@ -211,6 +211,7 @@ SelectionScope SelectionScope::project() {
                                                     {FilterRow::OccludedEdges, FilterState::Off},
                                                     {FilterRow::Faces, FilterState::Click},
                                                     {FilterRow::Vertices, FilterState::Click},
+                                                    {FilterRow::Bodies, FilterState::Click},
                                                     {FilterRow::OtherSketchGeometry, FilterState::Window},
                                                     // Construction axes and points (mitcad#3238).
                                                     {FilterRow::ReferenceGeometry, FilterState::Click}});

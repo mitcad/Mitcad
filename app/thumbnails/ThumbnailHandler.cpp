@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: MIT
-// mitcad-thumbnails.dll (mitcad#1695, Windows): Explorer's thumbnails of
-// MitCad designs. An in-process COM server whose one class
-// (ThumbnailHandler.hpp's CLSID) is a thumbnail handler: Explorer, or the
-// isolated process it runs thumbnail handlers in, gives it the .mitcad
-// file as a stream (IInitializeWithStream) and asks for a picture of at
-// most cx pixels a side (IThumbnailProvider::GetThumbnail). The handler
-// reads the stream and asks the thumbnailer's C ABI
-// (core/thumbnailer-capi/include/mitcad_thumbnailer.h, the same reader as
-// the Linux thumbnailer's) for the preview the design file carries, scaled
-// down to fit and never up; it returns those pixels as a 32-bit top-down
-// DIB section with alpha (WTSAT_ARGB).
+// mitcad-thumbnails.dll (mitcad#1695, Windows): Explorer's thumbnails and
+// previews of MitCad designs, an in-process COM server of two classes
+// (ThumbnailHandler.hpp's CLSIDs). This file has the thumbnail handler, the
+// class factories and the DLL's exports; the preview handler (mitcad#7908)
+// is in PreviewHandler.cpp, what both share in HandlerParts.cpp.
+//
+// Explorer, or the isolated process it runs thumbnail handlers in, gives the
+// thumbnail handler the .mitcad file as a stream (IInitializeWithStream) and
+// asks for a picture of at most cx pixels a side
+// (IThumbnailProvider::GetThumbnail). The handler reads the stream and asks
+// the thumbnailer's C ABI (core/thumbnailer-capi/include/mitcad_thumbnailer.h,
+// the same reader as the Linux thumbnailer's) for the preview the design
+// file carries, scaled down to fit and never up; it returns those pixels as
+// a 32-bit top-down DIB section with alpha (WTSAT_ARGB).
 //
 // A design without a preview (saved before MitCad kept them, or by a
 // program without a 3D view) gives no picture and no error of its own:
@@ -18,7 +21,7 @@
 // HRESULT_FROM_WIN32(ERROR_INVALID_DATA); a file over kMaxFileBytes
 // HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE). Nothing is shown or logged.
 //
-// The installer registers the class for .mitcad and removes it on
+// The installer registers the classes for .mitcad and removes them on
 // uninstall (packaging/windows/filetype.nsh); the DLL needs no
 // DllRegisterServer. Its exports: DllGetClassObject, DllCanUnloadNow
 // (mitcad-thumbnails.def).
@@ -32,52 +35,20 @@
 #include <atomic>
 #include <cstdint>
 #include <new>
-#include <vector>
 
-#include "mitcad_thumbnailer.h"
+#include "HandlerParts.hpp"
 
 namespace {
 
+using mitcad::thumbnails::gObjects;
 using mitcad::thumbnails::kHandlerClsid;
-using mitcad::thumbnails::kMaxFileBytes;
+using mitcad::thumbnails::kPreviewClsid;
+using mitcad::thumbnails::makePreviewHandler;
+using mitcad::thumbnails::readPicture;
 
-// The objects alive and the class factory's locks: the DLL may be unloaded
-// only when both are zero.
-std::atomic<long> gObjects{0};
+// The class factories' locks: the DLL may be unloaded only when they and
+// the objects alive are zero.
 std::atomic<long> gLocks{0};
-
-// The whole stream from its current position; false when it cannot be
-// read or is larger than kMaxFileBytes (tooLarge then true).
-bool readAll(IStream* stream, std::vector<std::uint8_t>& bytes, bool& tooLarge) {
-  tooLarge = false;
-  STATSTG stat{};
-  if (SUCCEEDED(stream->Stat(&stat, STATFLAG_NONAME))) {
-    if (stat.cbSize.QuadPart > kMaxFileBytes) {
-      tooLarge = true;
-      return false;
-    }
-    bytes.reserve(static_cast<std::size_t>(stat.cbSize.QuadPart));
-  }
-  std::uint8_t chunk[64 * 1024];
-  for (;;) {
-    ULONG read = 0;
-    const HRESULT hr = stream->Read(chunk, static_cast<ULONG>(sizeof chunk), &read);
-    if (FAILED(hr)) {
-      return false;
-    }
-    if (read > 0) {
-      if (bytes.size() + read > kMaxFileBytes) {
-        tooLarge = true;
-        return false;
-      }
-      bytes.insert(bytes.end(), chunk, chunk + read);
-    }
-    // Nothing more: the end of the stream.
-    if (read == 0) {
-      return true;
-    }
-  }
-}
 
 // RGBA pixels, row by row from the top, as a 32-bit top-down DIB section
 // (BGRA, alpha not premultiplied, as WTSAT_ARGB wants); null on failure.
@@ -167,36 +138,19 @@ class ThumbnailHandler final : public IInitializeWithStream, public IThumbnailPr
     if (cx == 0) {
       return E_INVALIDARG;
     }
-    try {
-      std::vector<std::uint8_t> bytes;
-      bool tooLarge = false;
-      if (!readAll(stream_, bytes, tooLarge)) {
-        return tooLarge ? HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE) : E_FAIL;
-      }
-      MitcadThumbnail thumbnail{};
-      const std::int32_t result =
-          mitcad_thumbnail_pixels(bytes.data(), bytes.size(), static_cast<std::uint32_t>(cx), &thumbnail);
-      if (result == MITCAD_THUMBNAIL_NONE) {
-        return WTS_E_FAILEDEXTRACTION;
-      }
-      if (result != MITCAD_THUMBNAIL_PICTURE || !thumbnail.pixels ||
-          thumbnail.length != static_cast<std::size_t>(thumbnail.width) * thumbnail.height * 4) {
-        mitcad_thumbnail_free(&thumbnail);
-        return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
-      }
-      HBITMAP made = toBitmap(thumbnail);
-      mitcad_thumbnail_free(&thumbnail);
-      if (!made) {
-        return E_OUTOFMEMORY;
-      }
-      *bitmap = made;
-      *alpha = WTSAT_ARGB;
-      return S_OK;
-    } catch (const std::bad_alloc&) {
-      return E_OUTOFMEMORY;
-    } catch (...) {
-      return E_FAIL;
+    MitcadThumbnail thumbnail{};
+    const HRESULT read = readPicture(stream_, static_cast<std::uint32_t>(cx), thumbnail);
+    if (read != S_OK) {
+      return read == S_FALSE ? WTS_E_FAILEDEXTRACTION : read;
     }
+    HBITMAP made = toBitmap(thumbnail);
+    mitcad_thumbnail_free(&thumbnail);
+    if (!made) {
+      return E_OUTOFMEMORY;
+    }
+    *bitmap = made;
+    *alpha = WTSAT_ARGB;
+    return S_OK;
   }
 
  private:
@@ -211,8 +165,22 @@ class ThumbnailHandler final : public IInitializeWithStream, public IThumbnailPr
   IStream* stream_ = nullptr;
 };
 
+HRESULT makeThumbnailHandler(REFIID riid, void** object) {
+  auto* handler = new (std::nothrow) ThumbnailHandler();
+  if (!handler) {
+    return E_OUTOFMEMORY;
+  }
+  const HRESULT hr = handler->QueryInterface(riid, object);
+  handler->Release();
+  return hr;
+}
+
+// The factory of one class, whose objects `make` makes.
 class ClassFactory final : public IClassFactory {
  public:
+  using Make = HRESULT (*)(REFIID riid, void** object);
+  explicit ClassFactory(Make make) : make_(make) {}
+
   IFACEMETHODIMP QueryInterface(REFIID riid, void** object) override {
     if (!object) {
       return E_POINTER;
@@ -225,7 +193,7 @@ class ClassFactory final : public IClassFactory {
     *object = nullptr;
     return E_NOINTERFACE;
   }
-  // One static factory: its references keep nothing alive (LockServer
+  // Static factories: their references keep nothing alive (LockServer
   // does).
   IFACEMETHODIMP_(ULONG) AddRef() override { return 2; }
   IFACEMETHODIMP_(ULONG) Release() override { return 1; }
@@ -238,13 +206,7 @@ class ClassFactory final : public IClassFactory {
     if (outer) {
       return CLASS_E_NOAGGREGATION;
     }
-    auto* handler = new (std::nothrow) ThumbnailHandler();
-    if (!handler) {
-      return E_OUTOFMEMORY;
-    }
-    const HRESULT hr = handler->QueryInterface(riid, object);
-    handler->Release();
-    return hr;
+    return make_(riid, object);
   }
   IFACEMETHODIMP LockServer(BOOL lock) override {
     if (lock) {
@@ -254,15 +216,23 @@ class ClassFactory final : public IClassFactory {
     }
     return S_OK;
   }
+
+ private:
+  Make make_;
 };
 
-ClassFactory gFactory;
+ClassFactory gThumbnailFactory{&makeThumbnailHandler};
+ClassFactory gPreviewFactory{&makePreviewHandler};
 
 }  // namespace
 
-BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID /*reserved*/) {
+BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved) {
   if (reason == DLL_PROCESS_ATTACH) {
     DisableThreadLibraryCalls(instance);
+  } else if (reason == DLL_PROCESS_DETACH && !reserved) {
+    // Unloaded while the process goes on: a window class left behind would
+    // name code that is gone.
+    mitcad::thumbnails::unregisterPreviewWindow();
   }
   return TRUE;
 }
@@ -272,10 +242,13 @@ STDAPI DllGetClassObject(REFCLSID clsid, REFIID riid, LPVOID* object) {
     return E_POINTER;
   }
   *object = nullptr;
-  if (clsid != kHandlerClsid) {
-    return CLASS_E_CLASSNOTAVAILABLE;
+  if (clsid == kHandlerClsid) {
+    return gThumbnailFactory.QueryInterface(riid, object);
   }
-  return gFactory.QueryInterface(riid, object);
+  if (clsid == kPreviewClsid) {
+    return gPreviewFactory.QueryInterface(riid, object);
+  }
+  return CLASS_E_CLASSNOTAVAILABLE;
 }
 
 STDAPI DllCanUnloadNow() {

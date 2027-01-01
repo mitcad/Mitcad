@@ -31,7 +31,7 @@ use serde_json::{Value, json};
 use super::DocState;
 use super::accepted_overlaps::follow_overlaps;
 use super::analysis_references::{RenamedAnalysis, follow_analysis};
-use super::comments::Comment;
+use super::comments::CommentTarget;
 use super::copy::Standing;
 use super::decals::Decal;
 use super::follow_placed::lead;
@@ -122,8 +122,9 @@ impl DocState {
                         }
                     }
                 }
-                for comment in &mut self.comments {
-                    if let Some(path) = comment.target.occurrence.as_mut() {
+                let targets = self.comments.iter_mut().map(|c| &mut c.target);
+                for target in targets.chain(self.notebook.targets_mut()) {
+                    if let Some(path) = target.occurrence.as_mut() {
                         moved(&mut path.0);
                     }
                 }
@@ -181,7 +182,10 @@ impl DocState {
                         })
                 };
                 follow_body_paths(
-                    &mut self.comments,
+                    self.comments
+                        .iter_mut()
+                        .map(|c| &mut c.target)
+                        .chain(self.notebook.targets_mut()),
                     &mut self.decals,
                     &mut self.drawings,
                     bodies,
@@ -205,7 +209,10 @@ impl DocState {
                     Some(to.strip_prefix(above)?.to_vec())
                 };
                 follow_body_paths(
-                    &mut self.comments,
+                    self.comments
+                        .iter_mut()
+                        .map(|c| &mut c.target)
+                        .chain(self.notebook.targets_mut()),
                     &mut self.decals,
                     &mut self.drawings,
                     bodies,
@@ -243,8 +250,9 @@ impl DocState {
                 }
             }
         }
-        for comment in &mut self.comments {
-            renamed(&mut comment.target, rename);
+        let targets = self.comments.iter_mut().map(|c| &mut c.target);
+        for target in targets.chain(self.notebook.targets_mut()) {
+            renamed(target, rename);
         }
         // Selection set members (mitcad#2219).
         for set in &mut self.selection_sets {
@@ -398,21 +406,20 @@ fn rename_paths(paths: &mut Vec<OccurrencePath>, rename: &dyn Fn(&mut Value) -> 
 /// given (a drawing's); `None` keeps the old one.
 type PathMap<'a> = dyn Fn(ComponentUid, &[OccurrenceUid]) -> Option<Vec<OccurrenceUid>> + 'a;
 
-/// Comment targets, decals on faces and drawings' recorded bodies and
-/// picks of `bodies` take the paths `map` gives for their old ones (from
+/// Comment targets (the Notebook's too), decals on faces and drawings'
+/// recorded bodies and picks of `bodies` take the paths `map` gives for their old ones (from
 /// the root, or from a drawing's component, as the first argument says);
 /// `None` leaves a path as it was. A body a drawing records without a path
 /// is found wherever the design places it; a decal without one still finds
 /// the body's only placement.
-fn follow_body_paths(
-    comments: &mut [Comment],
+fn follow_body_paths<'a>(
+    targets: impl Iterator<Item = &'a mut CommentTarget>,
     decals: &mut [Decal],
     drawings: &mut [SharedDrawing],
     bodies: &[BodyUid],
     map: &PathMap<'_>,
 ) {
-    for comment in comments {
-        let target = &mut comment.target;
+    for target in targets {
         if target.body.is_some_and(|b| bodies.contains(&b))
             && let Some(path) = target.occurrence.as_mut()
             && let Some(new) = map(ComponentUid::ROOT, &path.0)

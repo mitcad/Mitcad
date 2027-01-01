@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Changing the design from a flow study and keeping its results
+//! Changing the design from a flow or a static study and keeping its results
 //! (mitcad#6123; the data in `crate::simulation::kept`): the design's
 //! parameters a study lists, a change of them, a result kept under a name,
 //! and a kept result's or a range's row's values put back into the design.
@@ -10,14 +10,19 @@
 
 use std::sync::Arc;
 
+use mitcad_fea::store::StoredResults;
 use mitcad_flow::Ended;
 
 use super::{Document, ModelError, invalid};
 use crate::expr::{DEFAULT_DECIMALS, ParamId, ParamKind, Parameter};
 use crate::expr::{format_value, value_to_expression};
 use crate::kernel::Kernel;
-use crate::simulation::kept::{self, KeptParameter, KeptResult, MAX_KEPT, Snapshot};
-use crate::simulation::{SimulationStudy, StudyKind};
+use crate::simulation::SimulationState;
+use crate::simulation::aircraft_load::{AirLoad, FlightValue};
+use crate::simulation::kept::{self, KeptParameter, KeptResult, MAX_KEPT, SettingValue, Snapshot};
+use crate::simulation::static_numbers::{StaticNumbers, Yields};
+use crate::simulation::study_bodies::StudyBodies;
+use crate::simulation::{LoadSpec, SimulationStudy, StudyBody, StudyKind};
 
 /// A flow study's present result.
 #[derive(Debug, Clone, PartialEq)]
@@ -128,6 +133,36 @@ impl<K: Kernel> Document<K> {
         values: &[(String, f64)],
         exact: bool,
     ) -> Result<Vec<String>, ModelError> {
+        self.put_values(label, values, None, exact)
+    }
+
+    /// [`Document::put_parameter_values`] with a changed study in the same
+    /// step (mitcad#8144).
+    fn put_values(
+        &mut self,
+        label: String,
+        values: &[(String, f64)],
+        study: Option<SimulationStudy>,
+        exact: bool,
+    ) -> Result<Vec<String>, ModelError> {
+        let own = |state: &SimulationState, study: &SimulationStudy| {
+            state.studies.iter().position(|s| s.name == study.name)
+        };
+        let study = study.and_then(|study| {
+            let place = own(&self.state.simulation, &study)?;
+            let before = &self.state.simulation.studies[place];
+            (*before != study).then(|| (place, before.clone(), study))
+        });
+        // The loads whose flight changes are told too.
+        let flights: Vec<String> = study
+            .iter()
+            .flat_map(|(_, before, after)| before.loads.iter().zip(&after.loads))
+            .filter(|(before, after)| before != after)
+            .map(|(_, after)| after.name.clone())
+            .collect();
+        if let Some((_, _, study)) = &study {
+            self.check_study_itself(study).map_err(invalid)?;
+        }
         let mut wanted = Vec::new();
         for (name, value) in values {
             let (id, parameter) = self.settable_parameter(name)?;
@@ -140,7 +175,13 @@ impl<K: Kernel> Document<K> {
             }
         }
         if wanted.is_empty() {
-            return Ok(Vec::new());
+            let Some((place, _, study)) = study else {
+                return Ok(Vec::new());
+            };
+            return self.apply_with(|state| {
+                state.simulation.studies[place] = study;
+                Ok((label, flights, false))
+            });
         }
         self.apply(|state| {
             let expressions: Vec<(ParamId, &str)> = wanted
@@ -159,10 +200,14 @@ impl<K: Kernel> Document<K> {
                     }
                 }
             }
-            let names = changed
+            let mut names = changed
                 .iter()
                 .map(|id| state.parameters.name(*id))
                 .collect::<Vec<_>>();
+            names.extend(flights);
+            if let Some((place, _, study)) = study {
+                state.simulation.studies[place] = study;
+            }
             Ok((label, names))
         })
     }
@@ -256,13 +301,123 @@ impl<K: Kernel> Document<K> {
             .collect()
     }
 
-    /// A flow study's present result as it is kept and compared.
+    /// The values of the Aircraft Loads that fly on their own (mitcad#8144),
+    /// both the angle and the speed, as the results have them: one left out is
+    /// the solved flight's then.
+    fn flight_values(study: &SimulationStudy, air: &[AirLoad]) -> Vec<KeptParameter> {
+        let own = study.loads.iter().filter(|load| {
+            matches!(&load.kind, LoadSpec::Aircraft { speed, angle, .. }
+                if speed.is_some() || angle.is_some())
+        });
+        own.filter_map(|load| air.iter().find(|a| a.load == load.name))
+            .flat_map(|air| {
+                FlightValue::ALL.map(|which| {
+                    let value = match which {
+                        FlightValue::Angle => air.angle,
+                        FlightValue::Speed => air.speed,
+                    };
+                    KeptParameter {
+                        name: which.of_load(&air.load),
+                        value,
+                        text: which.text(value),
+                    }
+                })
+            })
+            .collect()
+    }
+
+    /// A static study's results as they are compared.
+    fn static_snapshot(&self, study: &SimulationStudy, results: &StoredResults) -> Snapshot {
+        let strength = |body: &StudyBody| {
+            self.simulation_material(study, body)
+                .properties
+                .yield_strength
+        };
+        let all = |bodies: &[StudyBody]| bodies.iter().map(strength).collect();
+        let yields = match StudyBodies::of(results) {
+            Some(origin) => Yields {
+                solids: all(&origin.solids),
+                members: all(&origin.members),
+                shells: all(&origin.shells),
+            },
+            None => Yields {
+                solids: all(&study.bodies),
+                ..Yields::default()
+            },
+        };
+        let mass = study
+            .bodies
+            .iter()
+            .filter(|body| !self.is_reference_body(body.body))
+            .map(|body| {
+                let density = self.simulation_material(study, body).density;
+                let found = self
+                    .kernel()
+                    .physical_properties(self.body_shape(body.body)?, density);
+                Some(found.ok()?.mass)
+            })
+            .sum::<Option<f64>>();
+        Snapshot::of(&StaticNumbers {
+            results,
+            yields,
+            mass,
+        })
+    }
+
+    /// Values of a range or a kept result as the design's parameters and
+    /// `study` with the values of its Aircraft Loads in place of its own
+    /// (mitcad#8144). A value of a load the study has no more is refused.
+    fn split_study_values(
+        &self,
+        mut study: SimulationStudy,
+        values: &[(String, f64)],
+    ) -> Result<(Vec<(String, f64)>, SimulationStudy), ModelError> {
+        let mut parameters = Vec::new();
+        for (value_name, value) in values {
+            if let Some((load, which)) = study.flight_value(value_name) {
+                which.put(&mut study.loads[load], Some(*value));
+                continue;
+            }
+            if self.parameters().find(value_name).is_none()
+                && let Some((load, _)) = FlightValue::split(value_name)
+            {
+                return Err(invalid(format!(
+                    "{} has no Aircraft Load {load} any more",
+                    study.name
+                )));
+            }
+            parameters.push((value_name.clone(), *value));
+        }
+        Ok((parameters, study))
+    }
+
+    /// Puts values of a range or a kept result into the design and the
+    /// study's Aircraft Loads, all in one undo step `label`; refused where
+    /// either does not take one. Returns the names of those that changed.
+    pub(super) fn put_study_values(
+        &mut self,
+        label: String,
+        study: &str,
+        values: &[(String, f64)],
+    ) -> Result<Vec<String>, ModelError> {
+        let own = self.flow_study(study)?.clone();
+        let (parameters, changed) = self.split_study_values(own, values)?;
+        self.put_values(label, &parameters, Some(changed), true)
+    }
+
+    /// A study's present result as it is kept and compared.
     pub fn present_simulation_result(&self, name: &str) -> Result<PresentResult, ModelError> {
         let study = self.flow_study(name)?;
         let key = self.simulation_key(name)?;
         let found = match study.kind {
             StudyKind::Propeller => self
                 .propeller_results(name)
+                .map(|r| (r.key == key).then(|| Snapshot::of(&*r))),
+            StudyKind::WindTurbine => self
+                .wind_turbine_results(name)
+                .map(|r| (r.key == key).then(|| Snapshot::of(&*r))),
+            StudyKind::Fan => self
+                .fan_results(name)
                 .map(|r| (r.key == key).then(|| Snapshot::of(&*r))),
             StudyKind::Pump => self
                 .pump_results(name)
@@ -280,6 +435,14 @@ impl<K: Kernel> Document<K> {
                 }
                 found.map(|r| (r.key == key).then(|| Snapshot::of(&*r.results)))
             }
+            // mitcad#8144.
+            StudyKind::Static => self.simulation_results(name).map(|r| {
+                (r.key == key).then(|| {
+                    let mut snapshot = self.static_snapshot(study, &r);
+                    snapshot.parameters = Self::flight_values(study, &AirLoad::all_of(&r));
+                    snapshot
+                })
+            }),
             // Box Response follows the design at once: it is never out of
             // date (mitcad#7998).
             StudyKind::Loudspeaker => self.loudspeaker_snapshot(study).map(Some),
@@ -289,7 +452,9 @@ impl<K: Kernel> Document<K> {
             None => PresentResult::None,
             Some(None) => PresentResult::OutOfDate,
             Some(Some(mut snapshot)) => {
+                let flights = std::mem::take(&mut snapshot.parameters);
                 snapshot.parameters = self.simulation_parameter_values(study);
+                snapshot.parameters.extend(flights);
                 snapshot.settings = kept::settings(study);
                 PresentResult::Current(Box::new(snapshot))
             }
@@ -385,9 +550,10 @@ impl<K: Kernel> Document<K> {
     }
 
     /// Use These Values: the parameters' values of a kept result, or of a
-    /// step of the study's last range, put back into the design in one undo
-    /// step. Refused in words where the design has a parameter no more, an
-    /// expression drives it now, or its limits do not take the value.
+    /// step of the study's last range, put back into the design, and the
+    /// flight of its Aircraft Loads into them, in one undo step. Refused in
+    /// words where the design has a parameter no more, an expression drives it
+    /// now, or its limits do not take the value.
     /// Returns the parameters whose values changed.
     pub fn use_simulation_values(
         &mut self,
@@ -395,12 +561,12 @@ impl<K: Kernel> Document<K> {
         from: KeptValues<'_>,
     ) -> Result<Vec<String>, ModelError> {
         let own = self.flow_study(study)?;
-        let (source, parameters) = match from {
+        let (source, kept) = match from {
             KeptValues::Result(name) => {
                 let kept = own
                     .kept_result(name)
                     .ok_or_else(|| invalid(format!("{study} has no kept result {name}")))?;
-                (name.to_owned(), kept.result.parameters.clone())
+                (name.to_owned(), kept.result.clone())
             }
             KeptValues::Step(step) => {
                 let range = self
@@ -417,18 +583,37 @@ impl<K: Kernel> Document<K> {
                         "step {step} of {study}'s range has no result: {why}"
                     ))
                 })?;
-                (format!("Step {step}"), snapshot.parameters.clone())
+                (format!("Step {step}"), snapshot.clone())
             }
         };
-        if parameters.is_empty() {
+        // A load kept in its study's solved flight flies that one again.
+        let mut solved = own.clone();
+        for load in &mut solved.loads {
+            let flew = |which: FlightValue| {
+                let name = which.of_load(&load.name);
+                kept.parameters.iter().any(|p| p.name == name)
+            };
+            let kind = format!("loads.{}.type", load.name);
+            let was_aircraft = kept
+                .settings
+                .iter()
+                .any(|s| s.name == kind && s.value == SettingValue::Text("aircraft".to_owned()));
+            if was_aircraft && !FlightValue::ALL.into_iter().any(flew) {
+                for which in FlightValue::ALL {
+                    which.put(load, None);
+                }
+            }
+        }
+        let returns = solved != *own;
+        let parameters = kept.parameters;
+        if parameters.is_empty() && !returns {
             return Err(invalid(format!(
                 "{source} was kept without parameters: there is no value to put back"
             )));
         }
-        if let Some(gone) = parameters
-            .iter()
-            .find(|p| self.parameters().find(&p.name).is_none())
-        {
+        if let Some(gone) = parameters.iter().find(|p| {
+            self.parameters().find(&p.name).is_none() && FlightValue::split(&p.name).is_none()
+        }) {
             return Err(invalid(format!(
                 "the values of {source} cannot be used: the design has no parameter {} any more",
                 gone.name
@@ -436,6 +621,10 @@ impl<K: Kernel> Document<K> {
         }
         let values: Vec<(String, f64)> =
             parameters.into_iter().map(|p| (p.name, p.value)).collect();
-        self.put_parameter_values(format!("Use Values of {source}"), &values, true)
+        let label = format!("Use Values of {source}");
+        let (values, flown) = self
+            .split_study_values(solved, &values)
+            .map_err(|e| invalid(format!("the values of {source} cannot be used: {e}")))?;
+        self.put_values(label, &values, Some(flown), true)
     }
 }

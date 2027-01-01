@@ -54,9 +54,33 @@ wait-idle
 expect-no-log '^Browser linked Edit in Place '
 expect-no-log '^Edit in Place C[0-9]+: '
 
+# Bracket's own opacity 65 % and Preferences' Global opacity 10 %
+# (mitcad#8085), for the ghosts below.
+mark
+command tools.preferences.browser
+focus-dialog '^(Preferences|Settings)$'
+focus-widget inactiveOpacity
+invoke-widget inactiveOpacity selectAll
+type 10
+key Return
+wait-log '^Preferences: global opacity 10%$'
+focus-main
+wait-idle
+mark
+context-menu-logged '^Browser Root/sub:1/Bracket:1 at ' 'In the View/Individual Opacity…'
+focus-dialog '^Individual Opacity of Bracket$'
+focus-widget individualOpacity
+invoke-widget individualOpacity selectAll
+type 65
+key Return
+wait-log '^Individual opacity of Bracket: 65%$'
+focus-main
+wait-idle
+
 # Its menu: Edit in Place, then Open Linked Design, where Activate Component
 # is on other rows; each once. Edit in Place from it: sub.mitcad with
-# Bracket active.
+# Bracket active. Pin, inactive in it, is drawn at the global opacity, and
+# the plate of the assembly around it at the context's fixed 20 %.
 mark
 context-menu-logged '^Browser Root/sub:1/Bracket:1 at ' 'Edit in Place'
 expect-log '^Context menu: (.* [|] )?Edit in Place [|] Open Linked Design [|] New Component [|] '
@@ -67,6 +91,7 @@ wait-log '^Browser linked Edit in Place C[0-9]+ \(menu\)$'
 capture bracket '^Browser linked Edit in Place (C[0-9]+) \(menu\)$'
 wait-log '^Edit in Place ${bracket}: sub[.]mitcad read, [0-9]+ bodies of the assembly$'
 wait-idle
+wait-log '^View inactive opacity: 1 body at 10%, 1 body at 20%$' 30
 expect-log '^Message band: info Editing shared source sub[.]mitcad[.] '
 expect-document-windows 1
 command assemble.finish_edit_in_place
@@ -146,4 +171,10 @@ command assemble.finish_edit_in_place
 wait-log '^Finish Edit in Place ${bracket}: unchanged, saved; no undo step$'
 wait-idle
 expect-model-bodies 3 9008
+
+# The assembly still has Bracket's own opacity after Edit in Place: with the
+# plate active, Pin is drawn at the global 10 % and Bracket at 65 %.
+mark
+model-command '{"cmd":"activate_component","component":"Plate"}'
+wait-log '^View inactive opacity: 1 body at 10%, 1 body at 65%$' 30
 quit

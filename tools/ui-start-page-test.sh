@@ -116,7 +116,7 @@ ui_expect_log 'Start page recent designs (all): start-c.mitcad (preview) | start
   'the three designs with their previews, newest first'
 ui_expect_log 'Start page pinned: start-b.mitcad' 'the star pins a design'
 ui_expect_log 'Start page recent designs (pinned): start-b.mitcad (preview)' 'Pinned shows the pinned design alone'
-ui_expect_log 'Context menu: Open | Pin | Show in Folder | Remove from List' 'a card'"'"'s right click shows the card'"'"'s menu'
+ui_expect_log 'Context menu: Open | Pin | Show in Folder | Version History… (off) | Remove from List' 'a card'"'"'s right click shows the card'"'"'s menu'
 ui_expect_log 'Start page search results: 1 (start-a.mitcad)' 'the search finds a recent design'
 ui_expect_log 'Start page projects: Shop (local) | Team (cloud)' 'the projects in the left column'
 ui_expect_log 'Start page place: Shop/parts/sub/ (0 folders, 1 designs)' 'a project'"'"'s folder and its sub-folder'
@@ -156,7 +156,7 @@ if grep -qE "^Open URL \(test, not opened\): file:///.*/$(basename "$work")\$" "
 else
   ui_fail 'it opens the folder that holds the design'
 fi
-ui_expect_log 'Context menu: Open (off) | Pin | Show in Folder (off) | Remove from List' \
+ui_expect_log 'Context menu: Open (off) | Pin | Show in Folder (off) | Version History… (off) | Remove from List' \
   'Show in Folder off for a recent design whose file is gone'
 ui_expect_log 'Context menu tooltip: Remove from List: Takes the project off this list; its folder and designs stay on this computer' \
   'a project'"'"'s Remove from List says what it does (mitcad#6695)'

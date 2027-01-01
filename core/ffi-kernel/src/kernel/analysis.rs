@@ -181,6 +181,11 @@ pub mod ffi {
 
         /// Density in g/cm³.
         fn analysis_properties(shape: &Shape, density: f64) -> Result<AnalysisProperties>;
+
+        /// Measures the shapes on all cores before they are asked for: their
+        /// integrals and, with `boxes`, each one's box turned by its nine
+        /// numbers of `turns` (row-major). Fails only when cancelled.
+        fn analysis_measure_ahead(shapes: &ShapeList, turns: &[f64], boxes: bool) -> Result<()>;
         /// A body (empty name) or its faces, edges or vertices by name.
         fn analysis_measure(shape: &Shape, name: &str) -> Result<AnalysisMeasure>;
         fn analysis_between(

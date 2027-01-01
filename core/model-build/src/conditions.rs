@@ -373,9 +373,40 @@ pub(crate) struct JointWrites {
     drops: Vec<(FeatureUid, [bool; 2])>,
 }
 
+/// Takes the angles of shared miters off an edge frame's ends (`drop`: its
+/// start, its end). Only once the part they cut has another cut: an angle
+/// still in use would stay in the design as a user parameter (mitcad#8196).
+pub(crate) fn drop_mitre_angles(
+    state: &mut DocState,
+    frames: FeatureUid,
+    drop: [bool; 2],
+) -> Result<(), ModelError> {
+    let Some(entry) = state.entry(frames) else {
+        return Ok(());
+    };
+    let FeatureDef::EdgeFrame(mut def) = crate::parts::as_input(&entry.def, &state.parameters)
+    else {
+        return Ok(());
+    };
+    let start = def.start_angle.take_if(|_| drop[0]);
+    let end = def.end_angle.take_if(|_| drop[1]);
+    if start.is_some() || end.is_some() {
+        state.edit_feature(frames, &FeatureDef::EdgeFrame(def))?;
+    }
+    Ok(())
+}
+
 impl JointWrites {
     /// Writes them in a state.
     pub(crate) fn apply(&self, state: &mut DocState) -> Result<(), ModelError> {
+        // An end trimmed to a face (mitcad#8196) is so no longer.
+        for (part, write) in &self.parts {
+            for end_b in [false, true] {
+                if write.cuts[usize::from(end_b)].is_some() {
+                    crate::trim::release_end(state, *part, end_b)?;
+                }
+            }
+        }
         for (uid, def) in &self.defs {
             if state.position(*uid).is_some() {
                 state.edit_feature(*uid, def)?;
@@ -409,21 +440,7 @@ impl JointWrites {
             })?;
         }
         for (uid, drop) in &self.drops {
-            let Some(entry) = state.entry(*uid) else {
-                continue;
-            };
-            let FeatureDef::EdgeFrame(mut input) =
-                crate::parts::as_input(&entry.def, &state.parameters)
-            else {
-                continue;
-            };
-            if drop[0] {
-                input.start_angle = None;
-            }
-            if drop[1] {
-                input.end_angle = None;
-            }
-            state.edit_feature(*uid, &FeatureDef::EdgeFrame(input))?;
+            drop_mitre_angles(state, *uid, *drop)?;
         }
         Ok(())
     }
@@ -671,10 +688,7 @@ pub(crate) fn line_member_ends<K: Kernel>(
             for (end, tilt) in [(p, tilts[0]), (q, tilts[1])] {
                 cuts.insert(
                     (end.member, end.end_b),
-                    EndCut {
-                        angle: ValueInput::Number(angle),
-                        tilt: Some(tilt),
-                    },
+                    EndCut::about(ValueInput::Number(angle), Some(tilt)),
                 );
             }
         }
@@ -1090,9 +1104,11 @@ impl<K: Kernel> ConditionsCrateOps<K> for Document<K> {
             if w.end_b {
                 def.end_meets = kept;
                 def.end = None;
+                def.end_trim = None;
             } else {
                 def.start_meets = kept;
                 def.start = None;
+                def.start_trim = None;
             }
             let part = p
                 .info
@@ -1132,7 +1148,9 @@ impl<K: Kernel> ConditionsCrateOps<K> for Document<K> {
             let value = |id: Option<mitcad_model::parameters::ParamId>| {
                 id.and_then(|id| self.parameters().value(id)).unwrap_or(0.0)
             };
-            let left = length - offsets[0] - value(def.start) - offsets[1] - value(def.end);
+            // (An end trimmed to a face is where the trim has it.)
+            let trims: f64 = def.trims().map(|(_, t)| value(Some(t.offset))).sum();
+            let left = length - offsets[0] - value(def.start) - offsets[1] - value(def.end) - trims;
             if left <= 1e-6 {
                 let name = profiles
                     .iter()
@@ -1153,6 +1171,12 @@ impl<K: Kernel> ConditionsCrateOps<K> for Document<K> {
             };
             input.start_meets = def.start_meets.clone();
             input.end_meets = def.end_meets.clone();
+            if def.start_trim.is_none() {
+                input.start_trim = None;
+            }
+            if def.end_trim.is_none() {
+                input.end_trim = None;
+            }
             if def.start.is_none() {
                 input.start = None;
             }
@@ -1231,10 +1255,7 @@ impl<K: Kernel> ConditionsCrateOps<K> for Document<K> {
                             {
                                 cuts.insert(
                                     (c, b),
-                                    EndCut {
-                                        angle: ValueInput::Number(m.angle),
-                                        tilt: Some(tilt),
-                                    },
+                                    EndCut::about(ValueInput::Number(m.angle), Some(tilt)),
                                 );
                             }
                         }
@@ -1364,10 +1385,7 @@ impl<K: Kernel> ConditionsCrateOps<K> for Document<K> {
                         p.info.name, q.info.name
                     ))
                 })?;
-                let cut = |tilt| EndCut {
-                    angle: ValueInput::Number(angle),
-                    tilt: Some(tilt),
-                };
+                let cut = |tilt| EndCut::about(ValueInput::Number(angle), Some(tilt));
                 vec![
                     EndWrite {
                         component,
@@ -1503,6 +1521,8 @@ impl<K: Kernel> ConditionsCrateOps<K> for Document<K> {
         component: ComponentUid,
         preserve_working_features: bool,
     ) -> Result<(), ModelError> {
+        // Its ends trimmed to a face keep its section too (mitcad#8196).
+        crate::trim::refresh_member(self, component)?;
         let Ok(mine) = self.member_line(component) else {
             return Ok(());
         };

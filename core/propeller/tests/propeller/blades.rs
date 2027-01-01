@@ -5,8 +5,10 @@
 use std::f64::consts::PI;
 
 use mitcad_airfoil::Outline;
+use mitcad_airfoil::outline::{PLACES, place};
 use mitcad_propeller::{
-    Axis, BladeReading, Control, Operation, PropellerError, ReadOptions, blade_loads, read_blades,
+    Axis, BladeReading, Control, Operation, PropellerError, ReadOptions, RotorUse, blade_loads,
+    read_blades,
 };
 use mitcad_vec3::{self as v3, Vec3};
 
@@ -187,6 +189,19 @@ fn what_is_no_open_propeller_is_refused() {
         .extend(hub.triangles.iter().map(|t| t.map(|i| i + first)));
     let found = why(read(&ducted, &about(Z)));
     assert!(found.contains("ring closes"), "{found}");
+    // Said too where other axes were tried after the likeliest.
+    let several = ReadOptions {
+        candidates: vec![
+            Z,
+            Axis {
+                direction: [1.0, 0.0, 0.0],
+                ..Z
+            },
+        ],
+        ..ReadOptions::default()
+    };
+    let found = why(read(&ducted, &several));
+    assert!(found.contains("ring closes"), "{found}");
     // An axis beside the propeller's.
     let beside = Axis {
         origin: [6.0, 9.0, 0.0],
@@ -269,6 +284,69 @@ fn the_blades_loads_add_up_to_thrust_and_torque() {
         (torque / expected - 1.0).abs() < 1e-9,
         "{torque} {expected}"
     );
+}
+
+/// Blades bent from a plate, their nose round and their rear edge cut off
+/// square, which is the thicker one (mitcad#8138): they pull to the side they
+/// are bent to, whichever hand they have and way they point. A flat one, and a
+/// wind turbine's, which may be bent either way (W-559), are told by the round
+/// nose; with two square edges nothing tells, and the note says so.
+#[test]
+fn a_bent_plates_square_edge_does_not_lead() {
+    let section = |bend: f64, nose: bool| {
+        let half = |x: f64| {
+            let left = if nose { 1.0 - (x / 0.13).sqrt() } else { 0.0 };
+            0.03 * (1.0 - left.max(0.0).powi(3))
+        };
+        let line = |x: f64| 4.0 * bend * x * (1.0 - x);
+        let above = (0..PLACES).rev().map(place);
+        let below = (1..PLACES).map(place);
+        let points: Vec<[f64; 2]> = above
+            .map(|x| [x, line(x) + half(x)])
+            .chain(below.map(|x| [x, line(x) - half(x)]))
+            .collect();
+        Outline::on_chord(&points, [0.0, 0.0], [1.0, 0.0]).expect("a section")
+    };
+    let turned = |section: Outline, used_as: RotorUse, ahead: bool, up: bool| {
+        let made = Modelled {
+            blades: 3,
+            ahead,
+            up,
+            chord: |_| 26.0,
+            section,
+            ..modelled()
+        };
+        let options = ReadOptions {
+            used_as,
+            ..about(Z)
+        };
+        read(&made.mesh(), &options).expect("a rotor")
+    };
+    let hands = [(true, true), (false, true), (true, false), (false, false)];
+    for (used_as, bend, hands, told) in [
+        (RotorUse::Fan, 0.07, &hands[..], "are alike"),
+        (RotorUse::Propeller, 0.07, &hands[..], "are alike"),
+        (RotorUse::Propeller, 0.0, &hands[..2], "The round one"),
+        (RotorUse::WindTurbine, 0.07, &hands[..2], "The round one"),
+        (RotorUse::WindTurbine, -0.07, &hands[..2], "The round one"),
+    ] {
+        for &(ahead, up) in hands {
+            let found = turned(section(bend, true), used_as, ahead, up);
+            let sign = |yes: bool| if yes { 1.0 } else { -1.0 };
+            let what = format!("{used_as:?} {bend} {ahead} {up}");
+            assert_eq!(found.rotation_axis[2], sign(ahead), "{what}");
+            assert_eq!(found.thrust_direction[2], sign(up), "{what}");
+            assert!(found.notes[0].contains(told), "{what}: {:?}", found.notes);
+            let middle = &found.stations[found.stations.len() / 2];
+            let twist = (modelled().twist)(middle.radius);
+            assert!((middle.twist - twist).abs() < 0.03, "{what}: {middle:?}");
+            // The chord begins at the nose's farthest point, a little beside
+            // the middle line's end.
+            assert!((middle.outline.camber() - bend).abs() < 0.015, "{what}");
+        }
+    }
+    let found = turned(section(-0.07, false), RotorUse::WindTurbine, true, true);
+    assert!(found.notes[0].contains("are alike"), "{:?}", found.notes);
 }
 
 /// The same propeller 8 % thick with a trailing edge of 5 % of the chord, as

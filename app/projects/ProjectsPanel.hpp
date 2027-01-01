@@ -149,6 +149,11 @@ public:
   // Reads the projects again (on a thread; requests while one runs make one
   // more read). Only while the panel is shown; showing it reads them.
   void refresh();
+  // What a rename or move did (paths relative to the project at `root`), as
+  // the window learnt it from the command's answer: the rows have the new
+  // paths at once and keep their places until the next read, so that a click
+  // made during the command opens what it was aimed at (mitcad#8188).
+  void entryMoved(const QString& root, const QString& from, const QString& to);
   // A toolkit-independent presenter may be visible in an AppKit host while
   // its QWidget remains hidden. It still needs project refreshes.
   void setNativePresented(bool shown);
@@ -188,7 +193,8 @@ public:
 
   // An AppKit presentation of the panel (mitcad#816) gives its rows the
   // same keys, names and drags as the tree, through these. The tree's own
-  // keys on the current row: Return opens (a folder or project folds), F2
+  // keys on the current row: Return opens (a folder or project folds,
+  // several selected designs all open), F2
   // renames, Delete deletes (on macOS also Backspace); true when the key
   // is the tree's.
   bool treeKey(int key);
@@ -236,7 +242,9 @@ public:
   void watchContainer(QWidget* container);
 
 signals:
-  void openRequested(const QString& path);
+  // Designs to open (absolute): one, or all the selected ones with the
+  // current row's last, which ends up in front (mitcad#8212).
+  void openRequested(const QStringList& paths);
   // `path` relative to the project at `root`.
   void newDesignRequested(const QString& root, const QString& path, const QString& preset);
   void newFolderRequested(const QString& root, const QString& path);
@@ -404,6 +412,10 @@ private:
 
   // The actions on the current row.
   void openCurrent();
+  // Open of the context menu and Return (mitcad#8212): every selected design
+  // when there are several, in the rows' order, the current row's last; else
+  // the current row. A double click opens its own row alone.
+  void openSelected();
   void renameCurrent();
   void deleteCurrent();
   void contextMenu(const QPoint& at);
@@ -458,6 +470,14 @@ private:
   QVector<ProjectRow> m_rows;
   QPointer<RemoteTask> m_task;
   bool m_readAgain = false;
+  // The moves since the read under way began (entryMoved).
+  struct Move {
+    QString root;
+    QString from;
+    QString to;
+  };
+  QVector<Move> m_moves;
+  static bool applyMove(QVector<ProjectRow>& rows, const Move& move);
   bool m_rowsWaiting = false; // read while a name was typed: rebuilt after it
   QVector<ProjectRow> m_waitingRows;
   bool m_building = false;

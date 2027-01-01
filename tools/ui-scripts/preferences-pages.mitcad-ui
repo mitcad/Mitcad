@@ -140,6 +140,9 @@ wait-idle
 command tools.preferences.diagnostics
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property preferencesPageTitle text Diagnostics
+expect-widget-property debugLog visible true
+expect-widget-property showFrameRate visible true
+expect-widget-property showFrameRate checked false
 focus-widget preferencesSearch
 key ${MITCAD_TEST_PREFERENCES_DONE}
 expect-dialog-gone '^(Preferences|Settings)$'

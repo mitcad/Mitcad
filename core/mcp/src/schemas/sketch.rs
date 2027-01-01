@@ -261,6 +261,8 @@ const SPATIAL_DIMENSIONS: &[&str] = &[
     // On control polygon segments (mitcad#4706).
     "segment_length",
     "segment_angle",
+    // How far a line runs on past a point on it (mitcad#8106).
+    "extension",
 ];
 
 fn sketch() -> Value {
@@ -669,20 +671,23 @@ fn planar(name: &str) -> Option<Value> {
                 "value": value_input("Its value; left out: what it measures now"),
                 "driven": flag(false, "Only measures"),
                 "text": position("Where its value is shown"),
-                "scale_sketch": flag(false, "The first driving dimension scales the sketch to itself")
+                "scale_sketch": flag(false, "The first driving dimension scales the sketch to itself"),
+                "tolerance": super::annotations::tolerance()
             },
             "required": ["sketch", "dimension"],
             "examples": [{"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "distance", "a": "p1", "b": "p2"}, "value": "w"}]
         }),
         "sketch.set_dimension" => json!({
-            "description": "Changes a dimension's value; a driven one becomes driving.",
+            "description": "Changes a dimension's value (a driven one becomes driving), its tolerance, or both; give at least one.",
             "properties": {
                 "sketch": sketch(),
                 "dimension": id("The dimension (k<n>)"),
-                "value": value_input("Its value: a number, a parameter's name, an expression, or name = expression")
+                "value": value_input("Its value: a number, a parameter's name, an expression, or name = expression"),
+                "tolerance": {"description": "Its tolerance; null: none; left out: kept", "anyOf": [super::annotations::tolerance(), {"type": "null"}]}
             },
-            "required": ["sketch", "dimension", "value"],
-            "examples": [{"cmd": "sketch.set_dimension", "sketch": "F1", "dimension": "k3", "value": "w / 2"}]
+            "required": ["sketch", "dimension"],
+            "examples": [{"cmd": "sketch.set_dimension", "sketch": "F1", "dimension": "k3", "value": "w / 2"},
+                         {"cmd": "sketch.set_dimension", "sketch": "F1", "dimension": "k3", "tolerance": {"type": "fit", "code": "h6"}}]
         }),
         "sketch.set_driven" => json!({
             "description": "Makes a dimension driven or driving.",
@@ -954,11 +959,11 @@ fn planar(name: &str) -> Option<Value> {
             "examples": [{"cmd": "sketch.edit_pattern", "sketch": "F1", "pattern": "k5", "count": 8}]
         }),
         "sketch.project" => json!({
-            "description": "Projects edges, faces, vertices or another sketch's geometry into the sketch as fixed reference entities.",
+            "description": "Projects edges, faces, vertices, a whole body's outline (body without source) or another sketch's geometry into the sketch as fixed reference entities.",
             "properties": {
                 "sketch": sketch(),
-                "source": {"type": ["string", "object"], "description": "An edge, face or vertex name of a body before the sketch, {\"sketch\": \"F1\", \"curve\": \"c4\"}, {\"sketch\": \"F1\", \"point\": \"p3\"}, {\"sketch\": \"F1\"} or {\"feature\": \"F5\"}, or an open edge of a surface body {\"body\": \"F2.b0\", \"free_edges\": {\"opening\": {\"faces\": [...]}, \"at\": [[x, y, z]]}} (not as a section); left out only for a whole body's section"},
-                "body": text("The body of a topological source (F2.b0)"),
+                "source": {"type": ["string", "object"], "description": "An edge, face or vertex name of a body before the sketch, {\"sketch\": \"F1\", \"curve\": \"c4\"}, {\"sketch\": \"F1\", \"point\": \"p3\"}, {\"sketch\": \"F1\"} or {\"feature\": \"F5\"}, or an open edge of a surface body {\"body\": \"F2.b0\", \"free_edges\": {\"opening\": {\"faces\": [...]}, \"at\": [[x, y, z]]}} (not as a section); left out for a whole body: its outline along the sketch's normal or, with section, its section"},
+                "body": text("The body of a topological source (F2.b0), or the body to project whole"),
                 "linked": flag(false, "Follows its source when the model changes"),
                 "occurrence": text("Another component's geometry: the occurrence path that shows it"),
                 "context": text("Where the active component is seen"),
@@ -1583,7 +1588,7 @@ fn spatial(name: &str) -> Option<Value> {
             "examples": [{"cmd": "sketch3d.add_point", "sketch": "F1", "at": ["w", 0, "h"]}]
         }),
         "sketch3d.add_line" => json!({
-            "description": "A line. Result: made, start, end.",
+            "description": "A line. Result: made, start, end; with an extension through, the points at start and end.",
             "properties": {
                 "sketch": sketch3d(),
                 "start": point3("Its start"),
@@ -1596,6 +1601,8 @@ fn spatial(name: &str) -> Option<Value> {
                 "start_source": source("Attaches the start"),
                 "end_source": source("Attaches the end"),
                 "frame": object("A rotated placement plane {\"x\", \"normal\"}: axis and offsets along its axes"),
+                "start_extension": value_input("How far the line runs on past start, which then lies on it; zero or more"),
+                "end_extension": value_input("How far the line runs on past end"),
                 "unlink_if_moved": flag(false, "While the sketch is edited: a source that a later feature (a joint) moves relative to the sketch's component is left out and the point stays where it is given, instead of refused; notes say so")
             },
             "required": ["sketch", "start", "end"],

@@ -8,7 +8,9 @@
 #   1. Sheet Cut opens as Profiles; Type Projected hides the Face and shows
 #      the Body, Projected Onto (Front), the Extent (All) and Flip. The tent
 #      picked by a face: along the sketch's normal, upwards, the slot meets
-#      no sheet, refused in words; Flip cuts it. Projected Onto Middle; OK
+#      no sheet, refused in words; Flip cuts it. Extent Distance waits at
+#      0 mm (mitcad#8109), as Type Straight does; 40 mm typed cuts it; All
+#      again. Projected Onto Middle; OK
 #      adds SheetCut1 (F7): 859.6784 mm3, the sheet and its Flat Pattern
 #      valid.
 #   2. SheetCut1 opens for an edit as Projected with its body, Middle, All
@@ -45,6 +47,33 @@ wait-log '^Preview Sheet Cut: failed: .*does not meet the sheet' 60
 wait-idle 60
 mark
 click-logged '^Panel Sheet Cut input straight_flip at [0-9]+,[0-9]+$'
+wait-log '^Preview Sheet Cut: ok' 60
+wait-idle 60
+mark
+qt-choice input_extent 'Distance'
+wait-log '^Preview Sheet Cut: not built: Type a distance[.]$' 30
+wait-idle 60
+expect-widget-property commandOk enabled false
+expect-no-log '^Preview Sheet Cut: failed'
+mark
+type-in '^Panel Sheet Cut input distance at ' '40'
+wait-log '^Preview Sheet Cut: ok' 60
+wait-idle 60
+mark
+type-in '^Panel Sheet Cut input distance at ' '0'
+wait-log '^Preview Sheet Cut: not built: Type a distance[.]$' 30
+wait-idle 60
+mark
+qt-choice input_cut_type 'Straight'
+wait-log '^Sheet Cut: Type = Straight' 30
+wait-log '^Preview Sheet Cut: not built: Type a distance[.]$' 30
+wait-idle 60
+mark
+qt-choice input_cut_type 'Projected'
+wait-log '^Sheet Cut: Type = Projected' 30
+wait-idle 60
+mark
+qt-choice input_extent 'All'
 wait-log '^Preview Sheet Cut: ok' 60
 wait-idle 60
 mark

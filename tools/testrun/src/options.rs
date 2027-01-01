@@ -10,7 +10,7 @@ Usage: mitcad-testrun --build DIR [--measure | --schedule] [options]
        mitcad-testrun --ui-rooms [--profiles FILE]
        mitcad-testrun --record-ui FILE [--ui-max N] [--profiles FILE]
        mitcad-testrun --cluster-nodes [--cluster DIR]
-       mitcad-testrun --on-node ADDRESS --log FILE -- COMMAND [ARGS...]
+       mitcad-testrun --on-node ADDRESS --log FILE [--time-limit SECS] -- COMMAND [ARGS...]
        mitcad-testrun --step-on-node --log FILE [--node-least SIZE] [--node-memory SIZE] [--node-wait SECS] [--queue] -- COMMAND [ARGS...]
        mitcad-testrun --serve [--cluster DIR] [--queue-socket FILE] [--queue-state FILE]
        mitcad-testrun --queue-ping [--queue-socket FILE]
@@ -41,7 +41,9 @@ Modes:
                         line each); runs nothing
   --record-ui FILE      adds UI runs that tools/check-all.sh ran itself (a
                         line each: name, exit status, seconds, other UI
-                        entries beside it, tab-separated) to the profiles
+                        entries beside it, tab-separated; then optionally
+                        its host, its CPU seconds and the seconds it waited
+                        for a processor) to the profiles
                         and learns their rooms from them; writes their
                         steps over 1 s from their logs beside FILE
                         (<name>.log) into ui-slow-steps.tsv there
@@ -89,7 +91,8 @@ Options:
                         and a tenth of the machine's memory)
   --memory-floor SIZE   schedule: no test starts while the machine has less
                         memory available (default 1.5G)
-  --cpu-gate F          no test starts above this load (default 0.9)
+  --cpu-gate F          no test starts above this load (default 0.9); on the
+                        cluster's nodes its folder's `cpu-gate` where set
   --sensitive-load F    timing-sensitive tests start below it (default 0.7);
                         schedule: a test that failed at it or above runs
                         again once below it, and is timing-sensitive when it
@@ -175,6 +178,11 @@ Cluster nodes (mitcad#2843; Linux, --schedule):
                         folder with this environment, its output into
                         --log FILE, and exits with its status, or 75 when
                         the node was lost (run it elsewhere then)
+  --time-limit SECS     with --on-node: the command's time limit, kept on
+                        the node: its wait for a processor does not count,
+                        up to three times SECS by the clock; it is ended
+                        with SIGTERM, 30 s later killed, and the exit status
+                        is 124
   --crash-backtraces    (first) the backtrace of every thread of each core
                         dump of the processes tagged TAG since SECONDS,
                         read by gdb, as PREFIX.crash-<n>.txt (mitcad#5742;
@@ -431,6 +439,8 @@ pub struct Options {
     pub node_exec: bool,
     /// `--on-node`: the node, the log and the command (`remote::on_node`).
     pub on_node: Option<String>,
+    /// `--time-limit`: the time limit of `--on-node`'s command, seconds (W-540).
+    pub time_limit: Option<f64>,
     pub log: Option<PathBuf>,
     pub command: Vec<String>,
     /// `--built-beside`: tests whose work the caller runs beside the run
@@ -544,6 +554,7 @@ impl Default for Options {
             cluster_nodes: false,
             node_exec: false,
             on_node: None,
+            time_limit: None,
             log: None,
             command: Vec::new(),
             built_beside: Vec::new(),
@@ -691,6 +702,7 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
             "--cluster-nodes" => o.cluster_nodes = true,
             "--node-exec" => o.node_exec = true,
             "--on-node" => o.on_node = Some(value()?.to_owned()),
+            "--time-limit" => o.time_limit = Some(number(value()?, name)?),
             "--log" => o.log = Some(PathBuf::from(value()?)),
             "--built-beside" => o.built_beside.push(value()?.to_owned()),
             "--no-node" => o.no_nodes.push(value()?.to_owned()),
@@ -725,6 +737,14 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
     }
     if o.on_node.is_some() && (o.log.is_none() || o.command.is_empty()) {
         return Err("--on-node needs --log FILE and a command after --".into());
+    }
+    if let Some(limit) = o.time_limit {
+        if o.on_node.is_none() {
+            return Err("--time-limit needs --on-node".into());
+        }
+        if !limit.is_finite() || limit <= 0.0 {
+            return Err("--time-limit must be above 0".into());
+        }
     }
     if o.step_on_node && (o.log.is_none() || o.command.is_empty()) {
         return Err("--step-on-node needs --log FILE and a command after --".into());

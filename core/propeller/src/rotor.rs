@@ -6,7 +6,7 @@
 //! per second `n` and the diameter `D`: `CT = T/(ρ n² D⁴)`,
 //! `CP = P/(ρ n³ D⁵)`, `J = V/(n D)`.
 
-use std::f64::consts::PI;
+use std::f64::consts::{FRAC_PI_2, PI};
 
 use mitcad_airfoil::{Air, Polar, Reading};
 use serde::{Deserialize, Serialize};
@@ -44,6 +44,8 @@ pub struct Rotor {
     stations: Vec<Station>,
     sections: Vec<Polar>,
     hub_loss: bool,
+    /// Its sections are read upside down ([`Rotor::mirrored`]).
+    mirrored: bool,
 }
 
 /// What the propeller is asked at.
@@ -112,11 +114,62 @@ pub struct Performance {
     pub stalled: f64,
     /// The share of the blade's length below [`LOW_REYNOLDS`].
     pub slow: f64,
-    /// The share of the blade's length that brakes too strongly for the
-    /// method.
+    /// The share of the blade's length that brakes beyond the plain momentum
+    /// balance, where Buhl's relation stands in for it.
     pub outside: f64,
     /// Whether the section data is trusted at 75 % of the radius.
     pub trusted: bool,
+    pub rings: Vec<RingLoad>,
+}
+
+/// The angle by which the flow has left a section wholly, and the least way
+/// to it from the stall.
+const SEPARATED: (f64, f64) = (20.0 * PI / 180.0, 5.0 * PI / 180.0);
+
+/// The reading of a section in the wind past its stall, between `stall`'s
+/// angles and a right one.
+///
+/// The curves past stall ([`mitcad_airfoil::polar`]) start from the stall
+/// point and keep what the nose sucks the section ahead there, which is the
+/// whole drive of a turbine's blade and most of its error: a section whose
+/// flow has come off has a force square to its chord, as a flat plate has.
+/// Measured on the S809 of the 10 m rotor in `tests/propeller/turbines.rs`,
+/// the force along the chord is gone between 16° and 20° (NREL/TP-500-29955,
+/// table A-3). So it fades here from the stall to there, and the force square
+/// to the chord stays. A propeller's readings are left as they were compared
+/// with its own measurements.
+fn without_suction(read: Reading, attack: f64, stall: (f64, f64)) -> Reading {
+    let attack = attack - 2.0 * PI * (attack / (2.0 * PI)).round();
+    let side = attack.signum();
+    let from = if side > 0.0 { stall.1 } else { -stall.0 };
+    let angle = attack.abs();
+    if angle <= from || angle >= FRAC_PI_2 {
+        return read;
+    }
+    let (s, c) = angle.sin_cos();
+    let lift = side * read.cl;
+    let across = lift * c + read.cd * s;
+    let mut ahead = lift * s - read.cd * c;
+    if ahead > 0.0 {
+        let to = SEPARATED.0.max(from + SEPARATED.1);
+        ahead *= ((to - angle) / (to - from)).max(0.0);
+    }
+    Reading {
+        cl: side * (across * c + ahead * s),
+        cd: across * s - ahead * c,
+        ..read
+    }
+}
+
+/// What the rings of a rotor add up to.
+#[derive(Default)]
+pub(crate) struct Rings {
+    pub thrust: f64,
+    pub torque: f64,
+    /// Shares of the blade's length, as [`Performance`] has them.
+    pub stalled: f64,
+    pub slow: f64,
+    pub outside: f64,
     pub rings: Vec<RingLoad>,
 }
 
@@ -153,6 +206,7 @@ impl Rotor {
             stations,
             sections,
             hub_loss: true,
+            mirrored: false,
         })
     }
 
@@ -189,15 +243,169 @@ impl Rotor {
         (a, b, share)
     }
 
-    /// The section's coefficients at a radius.
-    fn read(&self, radius: f64, attack: f64, reynolds: f64, mach: f64) -> Reading {
+    /// The chord, the twist and the angle without lift at a radius, for a
+    /// rotor in a duct ([`crate::ducted`]).
+    pub(crate) fn blade_at(&self, radius: f64) -> (f64, f64, f64) {
         let (a, b, share) = self.beside(radius);
-        let first = self.sections[a.section].at(attack, reynolds);
-        if a.section == b.section {
-            return first.at_mach(mach);
+        let mix = |x: f64, y: f64| x + share * (y - x);
+        let zero = |station: &Station| {
+            self.sections[station.section]
+                .curves()
+                .next()
+                .map_or(0.0, |(_, curve)| curve.zero_lift())
+        };
+        (
+            mix(a.chord, b.chord),
+            mix(a.twist, b.twist),
+            mix(zero(a), zero(b)),
+        )
+    }
+
+    /// The same in the wind, where the blades work past their stall too
+    /// ([`without_suction`]).
+    fn read_in_wind(&self, radius: f64, attack: f64, reynolds: f64, mach: f64) -> Reading {
+        let read = self.read(radius, attack, reynolds, mach);
+        if !read.stalled {
+            return read;
         }
-        let second = self.sections[b.section].at(attack, reynolds);
-        first.blend(&second, share).at_mach(mach)
+        let (a, b, share) = self.beside(radius);
+        let [first, second] = [a, b].map(|s| self.sections[s.section].stalls(reynolds));
+        let mix = |x: f64, y: f64| x + share * (y - x);
+        let stall = (mix(first.0, second.0), mix(first.1, second.1));
+        without_suction(
+            read,
+            attack,
+            if self.mirrored {
+                (-stall.1, -stall.0)
+            } else {
+                stall
+            },
+        )
+    }
+
+    /// The section's coefficients at a radius.
+    pub(crate) fn read(&self, radius: f64, attack: f64, reynolds: f64, mach: f64) -> Reading {
+        let (a, b, share) = self.beside(radius);
+        let attack = if self.mirrored { -attack } else { attack };
+        let first = self.sections[a.section].at(attack, reynolds);
+        let read = if a.section == b.section {
+            first
+        } else {
+            let second = self.sections[b.section].at(attack, reynolds);
+            first.blend(&second, share)
+        }
+        .at_mach(mach);
+        if !self.mirrored {
+            return read;
+        }
+        Reading {
+            cl: -read.cl,
+            cm: -read.cm,
+            attached_lift: -read.attached_lift,
+            ..read
+        }
+    }
+
+    /// The rings at an operation whose values are checked; `wind`: the rotor
+    /// stands in the wind and may stand still ([`Ring::solve_in_wind`]).
+    pub(crate) fn rings(
+        &self,
+        operation: &Operation,
+        wind: bool,
+        control: &Control,
+    ) -> Result<Rings, PropellerError> {
+        let Operation {
+            speed,
+            rotation,
+            air,
+        } = *operation;
+        let length = self.radius - self.hub_radius;
+        let edge = |i: usize| {
+            self.hub_radius + 0.5 * length * (1.0 - (PI * i as f64 / RINGS as f64).cos())
+        };
+        let mut sum = Rings::default();
+        for i in 0..RINGS {
+            control.check()?;
+            let (from, to) = (edge(i), edge(i + 1));
+            let radius = 0.5 * (from + to);
+            let (a, b, share) = self.beside(radius);
+            let mix = |x: f64, y: f64| x + share * (y - x);
+            let chord = mix(a.chord, b.chord);
+            let ring = Ring {
+                speed,
+                rotation,
+                radius,
+                hub_radius: self.hub_radius,
+                tip_radius: self.radius,
+                blades: self.blades,
+                chord,
+                twist: mix(a.twist, b.twist),
+                hub_loss: self.hub_loss,
+            };
+            let undisturbed = ring.undisturbed();
+            let reynolds = air.reynolds(undisturbed, chord);
+            let mach = undisturbed / air.sound;
+            let flow = if wind {
+                ring.solve_in_wind(&|attack| self.read_in_wind(radius, attack, reynolds, mach))
+            } else {
+                ring.solve(&|attack| self.read(radius, attack, reynolds, mach))
+            }
+            .ok_or_else(|| {
+                PropellerError::Refused(format!(
+                    "{:.1} mm from the axis the air is too fast for the blade's pitch, no flow can be found",
+                    1000.0 * radius
+                ))
+            })?;
+            let pressure = 0.5 * air.density * flow.speed * flow.speed * chord;
+            let load = RingLoad {
+                from,
+                to,
+                axial: pressure * flow.axial,
+                tangential: pressure * flow.tangential,
+                moment: pressure * chord * flow.section.cm,
+                attack: flow.attack,
+                reynolds: air.reynolds(flow.speed, chord),
+                stalled: flow.section.stalled,
+                outside: flow.outside,
+            };
+            let all = self.blades as f64 * load.length();
+            sum.thrust += all * load.axial;
+            sum.torque += all * load.tangential * radius;
+            let part = load.length() / length;
+            sum.stalled += if load.stalled { part } else { 0.0 };
+            sum.slow += if load.reynolds < LOW_REYNOLDS {
+                part
+            } else {
+                0.0
+            };
+            sum.outside += if load.outside { part } else { 0.0 };
+            sum.rings.push(load);
+        }
+        Ok(sum)
+    }
+
+    /// The Reynolds number at 75 % of the radius, and whether the section
+    /// data is trusted there.
+    pub(crate) fn outer_reynolds(&self, operation: &Operation) -> (f64, bool) {
+        let outer = 0.75 * self.radius;
+        let (a, b, share) = self.beside(outer);
+        let reynolds = operation.air.reynolds(
+            operation.speed.hypot(operation.rotation * outer),
+            a.chord + share * (b.chord - a.chord),
+        );
+        (reynolds, self.sections[a.section].trusts(reynolds))
+    }
+
+    /// The same rotor for air from the other side, as it is seen in a mirror
+    /// that lies in the plane of rotation: it turns the same way, and its
+    /// thrust points the other way.
+    pub(crate) fn mirrored(&self) -> Rotor {
+        let mut other = self.clone();
+        other.mirrored = !self.mirrored;
+        for station in &mut other.stations {
+            station.twist = -station.twist;
+        }
+        other
     }
 
     /// The propeller at an operation.
@@ -223,79 +431,21 @@ impl Rotor {
                 "the blade tips move at {tip_mach:.2} times the speed of sound; the method holds up to {MOST_TIP_MACH}: lower the rotation speed"
             ));
         }
-        let length = self.radius - self.hub_radius;
-        let edge = |i: usize| {
-            self.hub_radius + 0.5 * length * (1.0 - (PI * i as f64 / RINGS as f64).cos())
-        };
-        let (mut thrust, mut torque) = (0.0, 0.0);
-        let (mut stalled, mut slow, mut outside) = (0.0, 0.0, 0.0);
-        let mut rings = Vec::with_capacity(RINGS);
-        for i in 0..RINGS {
-            control.check()?;
-            let (from, to) = (edge(i), edge(i + 1));
-            let radius = 0.5 * (from + to);
-            let (a, b, share) = self.beside(radius);
-            let mix = |x: f64, y: f64| x + share * (y - x);
-            let chord = mix(a.chord, b.chord);
-            let ring = Ring {
-                speed,
-                rotation,
-                radius,
-                hub_radius: self.hub_radius,
-                tip_radius: self.radius,
-                blades: self.blades,
-                chord,
-                twist: mix(a.twist, b.twist),
-                hub_loss: self.hub_loss,
-            };
-            let undisturbed = ring.undisturbed();
-            let reynolds = air.reynolds(undisturbed, chord);
-            let mach = undisturbed / air.sound;
-            let flow = ring
-                .solve(&|attack| self.read(radius, attack, reynolds, mach))
-                .ok_or_else(|| {
-                    PropellerError::Refused(format!(
-                        "{:.1} mm from the axis the air is too fast for the blade's pitch, no flow can be found",
-                        1000.0 * radius
-                    ))
-                })?;
-            let pressure = 0.5 * air.density * flow.speed * flow.speed * chord;
-            let load = RingLoad {
-                from,
-                to,
-                axial: pressure * flow.axial,
-                tangential: pressure * flow.tangential,
-                moment: pressure * chord * flow.section.cm,
-                attack: flow.attack,
-                reynolds: air.reynolds(flow.speed, chord),
-                stalled: flow.section.stalled,
-                outside: flow.outside,
-            };
-            let all = self.blades as f64 * load.length();
-            thrust += all * load.axial;
-            torque += all * load.tangential * radius;
-            let part = load.length() / length;
-            stalled += if load.stalled { part } else { 0.0 };
-            slow += if load.reynolds < LOW_REYNOLDS {
-                part
-            } else {
-                0.0
-            };
-            outside += if load.outside { part } else { 0.0 };
-            rings.push(load);
-        }
+        let Rings {
+            thrust,
+            torque,
+            stalled,
+            slow,
+            outside,
+            rings,
+        } = self.rings(operation, false, control)?;
         let turns = rotation / (2.0 * PI);
         let diameter = 2.0 * self.radius;
         let power = torque * rotation;
         let ct = thrust / (air.density * turns.powi(2) * diameter.powi(4));
         let cp = power / (air.density * turns.powi(3) * diameter.powi(5));
         let works = thrust > 0.0 && power > 0.0;
-        let outer = 0.75 * self.radius;
-        let (a, b, share) = self.beside(outer);
-        let reynolds = air.reynolds(
-            speed.hypot(rotation * outer),
-            a.chord + share * (b.chord - a.chord),
-        );
+        let (reynolds, trusted) = self.outer_reynolds(operation);
         Ok(Performance {
             operation: *operation,
             thrust,
@@ -312,7 +462,7 @@ impl Rotor {
             stalled,
             slow,
             outside,
-            trusted: self.sections[a.section].trusts(reynolds),
+            trusted,
             rings,
         })
     }

@@ -83,4 +83,4 @@
   Redo) or stands for a call (Boost development, outlined; the Discord
   pill, filled with Discord's blurple, mitcad#2159); not a frame around a
   single flat button. A call's pill has a × that hides it, each pill
-  apart, and a check in Preferences › Display that shows it again.
+  apart, and a check in Preferences › Appearance that shows it again.

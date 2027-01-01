@@ -26,7 +26,7 @@ use super::{
     References,
 };
 use crate::ids::{BodyUid, FeatureUid};
-use crate::kernel::{CornerSetback, FilletSet, FilletSize, Kernel, KernelError};
+use crate::kernel::{CornerSetback, FaceTopology, FilletSet, FilletSize, Kernel, KernelError};
 use crate::parameters::ParamId;
 use crate::topo::{EdgeName, FaceName, VertexName};
 
@@ -242,6 +242,9 @@ pub struct FilletSetDef<P = ParamId> {
     /// Every edge of these faces.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub faces: Vec<FaceName>,
+    /// Which edges of these faces (mitcad#8064): both kinds when left out.
+    #[serde(default, skip_serializing_if = "is_both")]
+    pub topology: FaceTopology,
     /// Every edge of the body as it is when the fillet is computed (the
     /// FreeCAD import's "use all edges", mitcad#793): no edges or faces
     /// listed, the only set of the fillet. Edges an earlier feature adds or
@@ -306,6 +309,7 @@ impl<P> FilletSetDef<P> {
         Self {
             edges,
             faces: Vec::new(),
+            topology: FaceTopology::Both,
             all_edges: false,
             size,
             tangent_chain: true,
@@ -438,6 +442,10 @@ fn is_true(value: &bool) -> bool {
     *value
 }
 
+fn is_both(value: &FaceTopology) -> bool {
+    *value == FaceTopology::Both
+}
+
 fn is_tangent(value: &Continuity) -> bool {
     *value == Continuity::Tangent
 }
@@ -486,6 +494,7 @@ impl<P: Serialize> Serialize for FilletDef<P> {
         let plain = match self.sets.as_slice() {
             [set]
                 if set.faces.is_empty()
+                    && is_both(&set.topology)
                     && !set.all_edges
                     && set.tangent_chain
                     && is_tangent(&set.continuity)
@@ -699,6 +708,7 @@ impl<P> FilletDef<P> {
             sets.push(FilletSetDef {
                 edges: set.edges.clone(),
                 faces: set.faces.clone(),
+                topology: set.topology,
                 all_edges: set.all_edges,
                 size,
                 tangent_chain: set.tangent_chain,
@@ -770,6 +780,12 @@ impl FeatureInfo for FilletDef {
             }
             if matches!(set.size, FilletSizeDef::FullRound) {
                 check_full_round(set).map_err(at)?;
+            }
+            if set.topology != FaceTopology::Both && set.faces.is_empty() {
+                return Err(at(
+                    "a topology chooses among the edges of picked faces, and the set has no face"
+                        .to_owned(),
+                ));
             }
             if !named.is_empty() {
                 ctx.edges(&named).map_err(at)?;
@@ -1197,6 +1213,7 @@ impl FilletDef {
             .map(|(set, (size, weight))| FilletSet {
                 edges: &set.edges,
                 faces: &set.faces,
+                topology: set.topology,
                 size: match (size, &set.size) {
                     (Size::Constant(radius), _) => FilletSize::Constant { radius: *radius },
                     (Size::ChordLength(length), _) => FilletSize::ChordLength { length: *length },

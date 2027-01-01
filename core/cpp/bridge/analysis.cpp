@@ -15,6 +15,7 @@
 #include <mutex>
 #include <numeric>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -88,6 +89,7 @@
 #include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/reference.hpp"
 #include "mitcad/geometry/shape.hpp"
+#include "mitcad/geometry/transform.hpp"
 #include "mitcad/io/mesh.hpp"
 #include "mitcad/io/step.hpp"
 #include "mitcad_bridge/kernel/analysis.h"
@@ -767,6 +769,17 @@ double max_tolerance(const TopoDS_Shape& shape) {
   return tolerance;
 }
 
+// max_tolerance of a body, kept with it once worked out: the plane's reach is
+// asked of every body at every distance (mitcad#8164).
+double tolerance_of(const geometry::Shape& shape) {
+  if (const std::optional<double> kept = shape.kept_tolerance()) {
+    return *kept;
+  }
+  const double tolerance = max_tolerance(shape.occt());
+  shape.keep_tolerance(tolerance);
+  return tolerance;
+}
+
 // The section of a body as analysis::section takes it; an empty one,
 // without a boolean, when the plane passes the body's box farther than its
 // tolerances (mitcad#438: Section Analysis measures every body shown, and
@@ -776,7 +789,7 @@ double max_tolerance(const TopoDS_Shape& shape) {
 bool plane_passes(const geometry::Shape& shape, const analysis::Bounds& box, const analysis::Plane& plane) {
   const analysis::PlaneReach reach = analysis::plane_reach(box, plane);
   const double gap = std::max(reach.min, -reach.max);
-  return gap > kSectionMargin && gap > max_tolerance(shape.occt()) + kSectionMargin &&
+  return gap > kSectionMargin && gap > tolerance_of(shape) + kSectionMargin &&
          analysis::clip_side(box, plane) != analysis::ClipSide::Cut;
 }
 
@@ -824,14 +837,14 @@ std::shared_ptr<geometry::Shape> copy_with_meshes(const geometry::Shape& shape) 
 }
 
 // What Section Analysis' worker may read of a body on another thread
-// (mitcad#438), made on the thread that owns the body: null when the plane
-// passes it (plane_passes), its box now kept with it, so that its clip and
-// section are told from that box alone; else a copy that shares no face,
-// edge or vertex with it (geometry::independent_copy: the same names, the
-// same order), its box set from the body's, and its mesh faces' triangles
-// copied (a mesh body has no surfaces to mesh again). Nothing the view or a
-// model job writes into the body (triangulations, polygons, flags) is then
-// read on the other thread.
+// (mitcad#438), made on the thread that owns the body: nothing of its shape
+// when the plane passes it (section_passes), its box now kept with it, so
+// that its clip and section are told from that box alone; else a copy
+// (section_copy_of) that shares no face, edge or vertex with it
+// (geometry::independent_copy: the same names, the same order), its box set
+// from the body's, and its mesh faces' triangles copied (a mesh body has no
+// surfaces to mesh again). Nothing the view or a model job writes into the
+// body (triangulations, polygons, flags) is then read on the other thread.
 //
 // The copy is made once per body and kept with it (Shape::kept_section_copy,
 // mitcad#3086): a new distance, as each step of a drag, copied every body
@@ -841,11 +854,13 @@ std::shared_ptr<geometry::Shape> copy_with_meshes(const geometry::Shape& shape) 
 // plane leaves as they are, instead of meshing every face of each body cut
 // anew at every distance. Nothing writes into the kept copy after this:
 // a round clips a copy of its own of it (clip_in_round).
-std::shared_ptr<geometry::Shape> detached_of(const geometry::Shape& shape, const analysis::Plane& plane) {
+bool section_passes(const geometry::Shape& shape, const analysis::Plane& plane) {
   const std::optional<analysis::Bounds> box = kept_bounds(shape);
-  if (box && plane_passes(shape, *box, plane)) {
-    return nullptr;
-  }
+  return box && plane_passes(shape, *box, plane);
+}
+
+// The kept copy of a body the plane reaches, made when it has none.
+std::shared_ptr<geometry::Shape> section_copy_of(const geometry::Shape& shape) {
   if (std::shared_ptr<geometry::Shape> kept = shape.kept_section_copy()) {
     return kept;
   }
@@ -930,9 +945,16 @@ std::shared_ptr<geometry::Shape> clip_of(const geometry::Shape& shape, const ana
     case analysis::ClipSide::Kept:
       return nullptr;
     case analysis::ClipSide::Removed: {
-      TopoDS_Compound nothing;
-      BRep_Builder().MakeCompound(nothing);
-      return std::make_shared<geometry::Shape>(nothing);
+      // One empty shape for every body taken away at every distance
+      // (mitcad#8164): the view keeps what it has drawn of it instead of
+      // drawing each anew. Never freed: the shapes' own records may go first
+      // at the process' end.
+      static const auto* const nothing = [] {
+        TopoDS_Compound empty;
+        BRep_Builder().MakeCompound(empty);
+        return new std::shared_ptr<geometry::Shape>(std::make_shared<geometry::Shape>(empty));
+      }();
+      return *nothing;
     }
     case analysis::ClipSide::Cut:
       break;
@@ -978,7 +1000,7 @@ std::shared_ptr<geometry::Shape> clip_of(const geometry::Shape& shape, const ana
 }
 
 // clip_of of what a section round reads (mitcad#3086): a kept section copy
-// (detached_of) is clipped as a copy of the round's own with its meshes,
+// (section_copy_of) is clipped as a copy of the round's own with its meshes,
 // which the clip and the meshes made of it may share and write into while
 // later rounds and the view read the kept copy; that copy is what is left
 // when the plane leaves it whole. Any other shape as clip_of clips it.
@@ -1046,6 +1068,67 @@ std::vector<analysis::Plane> planes_of(const ShapeList& shapes, rust::Slice<cons
   return result;
 }
 
+// Whether two planes in one body's coordinates are the same but for the
+// rounding of the placements they were brought there by, wherever on it their
+// origins lie: a cut at either is the same cut.
+bool same_plane(const analysis::Plane& a, const analysis::Plane& b) {
+  constexpr double kTurned = 1.0e-13; // of the normals' coordinates
+  constexpr double kApart = 1.0e-9;   // mm, along the normal
+  const analysis::Vec3& n = a.normal;
+  if (std::abs(n.x - b.normal.x) > kTurned || std::abs(n.y - b.normal.y) > kTurned ||
+      std::abs(n.z - b.normal.z) > kTurned) {
+    return false;
+  }
+  const double along = (b.origin.x - a.origin.x) * n.x + (b.origin.y - a.origin.y) * n.y +
+                       (b.origin.z - a.origin.z) * n.z;
+  return std::abs(along) <= kApart * std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+}
+
+// For each item the first one with the same shape and plane, itself when
+// there is none before (mitcad#8164): an assembly places one screw many
+// times, and a plane across a row of them cuts each alike.
+std::vector<std::size_t> first_alike(const ShapeList& shapes, const std::vector<analysis::Plane>& planes) {
+  std::vector<std::size_t> first(planes.size());
+  std::unordered_map<const geometry::Shape*, std::vector<std::size_t>> of_shape;
+  for (std::size_t k = 0; k < planes.size(); ++k) {
+    first[k] = k;
+    const geometry::Shape* shape = shapes.at(k).get();
+    if (shape == nullptr) {
+      continue;
+    }
+    std::vector<std::size_t>& before = of_shape[shape];
+    const auto same = std::find_if(before.begin(), before.end(),
+                                   [&](std::size_t i) { return same_plane(planes[i], planes[k]); });
+    if (same != before.end()) {
+      first[k] = *same;
+    } else {
+      before.push_back(k);
+    }
+  }
+  return first;
+}
+
+// each_on_all_cores for the items that are their own first (first_alike),
+// each error given to all its like.
+template <class Work>
+std::vector<std::string> each_alike_once(const std::vector<std::size_t>& first, Work&& work) {
+  std::vector<std::size_t> once;
+  for (std::size_t k = 0; k < first.size(); ++k) {
+    if (first[k] == k) {
+      once.push_back(k);
+    }
+  }
+  const std::vector<std::string> found = each_on_all_cores(once.size(), [&](std::size_t i) { work(once[i]); });
+  std::vector<std::string> errors(first.size());
+  for (std::size_t i = 0; i < once.size(); ++i) {
+    errors[once[i]] = found[i];
+  }
+  for (std::size_t k = 0; k < first.size(); ++k) {
+    errors[k] = errors[first[k]];
+  }
+  return errors;
+}
+
 } // namespace
 
 std::shared_ptr<geometry::Shape> AnalysisInterferences::shape(std::size_t index) const {
@@ -1081,8 +1164,17 @@ analysis::PhysicalProperties body_properties(const geometry::Shape& shape, doubl
   if (!integrals || !integrals->of(shape.occt())) {
     integrals = std::make_shared<analysis::BodyIntegrals>(shape.occt());
   }
+  // A rigid copy of a body measured already takes its integrals, moved
+  // (mitcad#8051).
+  if (!integrals->sums()) {
+    if (const auto shared = shape.shared_integrals()) {
+      integrals = std::make_shared<analysis::BodyIntegrals>(
+          shape.occt(), std::static_pointer_cast<const analysis::detail::BodySums>(shared->sums), shared->motion);
+    }
+  }
   try {
     const analysis::PhysicalProperties found = integrals->properties(density, thread_stop());
+    shape.share_integrals(integrals->sums());
     shape.keep_integrals(integrals);
     return found;
   } catch (const analysis::Stopped&) {
@@ -1124,6 +1216,93 @@ AnalysisProperties analysis_properties(const geometry::Shape& shape, double dens
   result.principal_moments = {p.principal_moments[0], p.principal_moments[1],
                               p.principal_moments[2]};
   return result;
+}
+
+namespace {
+
+// What analysis_measure_ahead measures of one shape.
+struct Ahead {
+  std::shared_ptr<geometry::Shape> shape;
+  bool integrals = false;
+  std::vector<geometry::Affine> turns; // whose boxes are not kept yet
+  std::set<std::array<double, 9>> asked;
+};
+
+std::vector<Ahead> to_measure(const ShapeList& shapes, rust::Slice<const double> turns, bool boxes) {
+  std::vector<Ahead> each;
+  std::unordered_map<const geometry::Shape*, std::size_t> of_shape;
+  std::set<const void*> bodies; // those whose integrals one of `each` makes
+  for (std::size_t k = 0; k < shapes.size(); ++k) {
+    const std::shared_ptr<geometry::Shape> shape = shapes.at(k);
+    if (!shape || shape->occt().IsNull()) {
+      continue;
+    }
+    const auto [at, fresh] = of_shape.emplace(shape.get(), each.size());
+    if (fresh) {
+      each.emplace_back();
+      each.back().shape = shape;
+      each.back().integrals = !shape->shared_integrals() && bodies.insert(shape->integrals_in_common()).second;
+    }
+    Ahead& one = each[at->second];
+    if (!boxes) {
+      continue;
+    }
+    std::array<double, 9> turn{};
+    for (std::size_t i = 0; i < 9; ++i) {
+      turn[i] = turns[9 * k + i] + 0.0; // (-0.0 is 0.0)
+    }
+    if (!one.asked.insert(turn).second) {
+      continue;
+    }
+    const std::array<double, 9> none{1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
+    if (turn == none ? shape->bounds().has_value() : shape->turned_bounds(turn).has_value()) {
+      continue;
+    }
+    geometry::Affine map;
+    for (std::size_t i = 0; i < 9; ++i) {
+      map.linear[i / 3][i % 3] = turn[i];
+    }
+    one.turns.push_back(map);
+  }
+  each.erase(std::remove_if(each.begin(), each.end(),
+                            [](const Ahead& one) { return !one.integrals && one.turns.empty(); }),
+             each.end());
+  return each;
+}
+
+void measure(const Ahead& one) {
+  if (one.integrals) {
+    guarded("physical properties", [&] { return body_properties(*one.shape, 1.0); });
+  }
+  for (const geometry::Affine& turn : one.turns) {
+    geometry::placed_bounding_box(*one.shape, turn);
+  }
+}
+
+} // namespace
+
+// The bodies go on all cores, one on each, and a body's own faces then on
+// that core alone. A body of more faces than a core's share of them all would
+// be the one the others wait for: it goes first and alone, its faces on all
+// cores.
+void analysis_measure_ahead(const ShapeList& shapes, rust::Slice<const double> turns, bool boxes) {
+  if (turns.size() != 9 * shapes.size()) {
+    throw std::invalid_argument("nine numbers of a turn per shape are needed");
+  }
+  std::vector<Ahead> each = to_measure(shapes, turns, boxes);
+  const auto faces = [](const Ahead& one) { return static_cast<std::size_t>(one.shape->face_count()); };
+  std::stable_sort(each.begin(), each.end(),
+                   [&](const Ahead& a, const Ahead& b) { return faces(a) > faces(b); });
+  const std::size_t all = std::accumulate(each.begin(), each.end(), std::size_t{0},
+                                          [&](std::size_t sum, const Ahead& one) { return sum + faces(one); });
+  const std::size_t share = all / static_cast<std::size_t>(std::max(1, OSD_Parallel::NbLogicalProcessors()));
+  std::size_t alone = 0;
+  for (; alone < each.size() && faces(each[alone]) > share; ++alone) {
+    each_on_all_cores(1, [&](std::size_t) { measure(each[alone]); });
+    geometry::throw_if_cancelled();
+  }
+  each_on_all_cores(each.size() - alone, [&](std::size_t k) { measure(each[alone + k]); });
+  geometry::throw_if_cancelled();
 }
 
 AnalysisMeasure analysis_measure(const geometry::Shape& shape, rust::Str name) {
@@ -1366,42 +1545,89 @@ std::unique_ptr<AnalysisSection> AnalysisSections::section(std::size_t index) co
 std::unique_ptr<AnalysisSections> analysis_section_all(const ShapeList& shapes,
                                                        rust::Slice<const AnalysisPlane> planes) {
   const std::vector<analysis::Plane> each = planes_of(shapes, planes);
+  const std::vector<std::size_t> first = first_alike(shapes, each);
   std::vector<std::optional<analysis::Section>> sections(each.size());
-  std::vector<std::string> errors = each_on_all_cores(each.size(), [&](std::size_t k) {
+  std::vector<std::string> errors = each_alike_once(first, [&](std::size_t k) {
     const std::shared_ptr<geometry::Shape> shape = shapes.at(k);
     if (!shape) {
       throw std::invalid_argument("the body has no shape");
     }
     sections[k] = section_of(*shape, each[k]);
   });
+  for (std::size_t k = 0; k < first.size(); ++k) {
+    if (first[k] != k) {
+      sections[k] = sections[first[k]];
+    }
+  }
   return std::make_unique<AnalysisSections>(std::move(sections), std::move(errors));
 }
 
+// Items of one shape at one plane get one clip (first_alike): the view then
+// has one shape to mesh for all of them.
 std::unique_ptr<AnalysisClips> analysis_clip_all(const ShapeList& shapes,
                                                  rust::Slice<const AnalysisPlane> planes) {
   const std::vector<analysis::Plane> each = planes_of(shapes, planes);
+  const std::vector<std::size_t> first = first_alike(shapes, each);
   std::vector<std::shared_ptr<geometry::Shape>> clipped(each.size());
-  std::vector<std::string> errors = each_on_all_cores(each.size(), [&](std::size_t k) {
+  std::vector<std::string> errors = each_alike_once(first, [&](std::size_t k) {
     const std::shared_ptr<geometry::Shape> shape = shapes.at(k);
     if (!shape) {
       throw std::invalid_argument("the body has no shape");
     }
     clipped[k] = clip_in_round(*shape, each[k]);
   });
+  for (std::size_t k = 0; k < first.size(); ++k) {
+    clipped[k] = clipped[first[k]];
+  }
   return std::make_unique<AnalysisClips>(std::move(clipped), std::move(errors));
 }
 
+// One task per shape, not per item (mitcad#8164): the first section of an
+// assembly copied a body once for each of its placements, as none of them
+// found the copy another was making.
 std::unique_ptr<AnalysisClips> analysis_detach_all(const ShapeList& shapes,
                                                    rust::Slice<const AnalysisPlane> planes) {
   const std::vector<analysis::Plane> each = planes_of(shapes, planes);
+  std::vector<std::vector<std::size_t>> by_shape;
+  std::unordered_map<const geometry::Shape*, std::size_t> of_shape;
+  for (std::size_t k = 0; k < each.size(); ++k) {
+    const auto [at, fresh] = of_shape.emplace(shapes.at(k).get(), by_shape.size());
+    if (fresh) {
+      by_shape.emplace_back();
+    }
+    by_shape[at->second].push_back(k);
+  }
   std::vector<std::shared_ptr<geometry::Shape>> detached(each.size());
-  std::vector<std::string> errors = each_on_all_cores(each.size(), [&](std::size_t k) {
-    const std::shared_ptr<geometry::Shape> shape = shapes.at(k);
+  std::vector<char> passed(each.size(), 0); // the plane passes the item: no copy, no error
+  const std::vector<std::string> found = each_on_all_cores(by_shape.size(), [&](std::size_t i) {
+    const std::vector<std::size_t>& items = by_shape[i];
+    const std::shared_ptr<geometry::Shape> shape = shapes.at(items.front());
     if (!shape) {
       throw std::invalid_argument("the body has no shape");
     }
-    detached[k] = detached_of(*shape, each[k]);
+    bool reached = false;
+    for (const std::size_t k : items) {
+      passed[k] = static_cast<char>(section_passes(*shape, each[k]) ? 1 : 0);
+      reached = reached || passed[k] == 0;
+    }
+    if (!reached) {
+      return;
+    }
+    const std::shared_ptr<geometry::Shape> copy = section_copy_of(*shape);
+    for (const std::size_t k : items) {
+      if (passed[k] == 0) {
+        detached[k] = copy;
+      }
+    }
   });
+  std::vector<std::string> errors(each.size());
+  for (std::size_t i = 0; i < by_shape.size(); ++i) {
+    for (const std::size_t k : by_shape[i]) {
+      if (passed[k] == 0) {
+        errors[k] = found[i];
+      }
+    }
+  }
   return std::make_unique<AnalysisClips>(std::move(detached), std::move(errors));
 }
 

@@ -11,6 +11,7 @@ the origin under the middle of the front. Everything is in millimeters.
 import json
 import math
 import os
+import shutil
 import subprocess
 import sys
 
@@ -55,6 +56,12 @@ class Folder:
 
     def path(self, name):
         return os.path.join(self.folder, name)
+
+    def forget(self, *caches):
+        """Takes away the solved studies an earlier run of the test left
+        here: this run solves its own."""
+        for name in caches:
+            shutil.rmtree(self.path(name), ignore_errors=True)
 
     def write(self, name, value):
         with open(self.path(name), "w", encoding="utf-8") as f:

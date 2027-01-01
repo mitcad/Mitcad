@@ -42,7 +42,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <functional>
 #include <vector>
@@ -270,9 +269,9 @@ void test_gear_end_face_rounding() {
       port::edges_where(body, [](const gp_Pnt& p) { return std::abs(p.Z() - kWidth) < 1.0e-6; });
   CHECK(edges.size() == 204);
   int                contours = 0;
-  const auto         start   = std::chrono::steady_clock::now();
+  const auto         start   = mitcad::test_time::WorkClock::now();
   const TopoDS_Shape result  = rounded_as_mitcad(body, edges, contours);
-  const double       seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  const double       seconds = (mitcad::test_time::WorkClock::now() - start).count();
   std::printf("the gear's end face rounded in %.2f s, %d contours\n", seconds, contours);
   // 34 tips and 34 chains from tip to tip (flank, root rounding, root arc,
   // root rounding, flank).

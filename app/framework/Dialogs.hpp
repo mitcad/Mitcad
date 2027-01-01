@@ -85,6 +85,10 @@ QStringList dialogOpenFileNames(QWidget* parent, const QString& title = {}, cons
                                 const QString& filter = {}, QString* selectedFilter = nullptr);
 QString dialogSaveFileName(QWidget* parent, const QString& title = {}, const QString& directory = {},
                            const QString& filter = {}, QString* selectedFilter = nullptr);
+// The same for a name that several files are named after (Split output by
+// tool, mitcad#8006): it asks nothing about a file of that name, which is
+// not written. The caller asks about those that are.
+QString dialogSaveBaseName(QWidget* parent, const QString& title, const QString& directory, const QString& filter);
 QString dialogDirectory(QWidget* parent, const QString& title = {}, const QString& directory = {});
 // The save dialog of a DXF export (mitcad#1408): its file types are the
 // length units the file can be written in ("DXF drawing in inches

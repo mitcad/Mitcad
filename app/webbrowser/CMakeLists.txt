@@ -165,11 +165,7 @@ foreach(mitcad_cef_property IN LISTS mitcad_cef_directory_properties)
 endforeach()
 
 # CEF's Linux flags (cef_variables.cmake) test a C compiler flag
-# (CHECK_C_COMPILER_FLAG), which CMake refuses unless C is enabled; MitCad
-# itself is C++ only, so C is enabled here, for the browser's directory.
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-  enable_language(C)
-endif()
+# (CHECK_C_COMPILER_FLAG): the top-level project() enables C.
 find_package(CEF REQUIRED)
 add_subdirectory("${CEF_LIBCEF_DLL_WRAPPER_PATH}" "${CMAKE_CURRENT_BINARY_DIR}/libcef_dll_wrapper")
 

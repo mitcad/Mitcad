@@ -353,6 +353,7 @@ bool shape_is_valid(const geometry::Shape& shape) {
   const std::size_t failed = geometry::failed_allocations_in_thread();
   const bool valid = BRepCheck_Analyzer(shape.occt(), true, true).IsValid();
   if (geometry::failed_allocations_in_thread() != failed) {
+    geometry::note_failed_allocation();
     throw std::bad_alloc();
   }
   return valid;
@@ -457,6 +458,7 @@ rust::Vec<rust::String> shape_validity_problems(const geometry::Shape& shape) {
   const BRepCheck_Analyzer analyzer(shape.occt(), true, true);
   const bool valid = analyzer.IsValid();
   if (geometry::failed_allocations_in_thread() != failed) {
+    geometry::note_failed_allocation();
     throw std::bad_alloc();
   }
   if (valid) {

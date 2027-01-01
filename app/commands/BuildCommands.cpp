@@ -86,12 +86,14 @@
 #include "../framework/LengthUnits.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "../framework/NoticePlaces.hpp"
+#include "../library/JunctionParts.hpp"
 #include "../library/PartFavourites.hpp"
 #include "../library/PartPicker.hpp"
 #include "../library/UsedParts.hpp"
 #include "../mcp/LogNames.hpp"
 #include "BuildDeleteCommand.hpp"
 #include "BuildEndCapCommand.hpp"
+#include "BuildTrimExtendCommand.hpp"
 #include "BuildFramePlateCommand.hpp"
 #include "BuildMountCommand.hpp"
 #include "BuildPipingCommand.hpp"
@@ -867,9 +869,8 @@ std::function<void(bool)> pickerEnded(const SharedPtr& shared, const QString& co
 //
 // Profile's and Profile Frame's Connection: how the profiles are joined
 // where they meet, a tile that opens the part picker with the connections
-// that fit there (build::Catalog::forJunction), those that nearly fit
-// greyed with their reason, and None. The connection chosen last is taken
-// again where profiles of the same systems meet.
+// that fit there (build::Catalog::forJunction), and None. The connection
+// chosen last is taken again where profiles of the same systems meet.
 
 const QString kConnection = QStringLiteral("connection");
 const QString kConnectionFlip = QStringLiteral("connection_flip");
@@ -938,6 +939,27 @@ PickerPart noConnectionPart(const QString& description) {
   return none;
 }
 
+// What the picker and the panel say where nothing fits (mitcad#8172).
+QString noConnectionFits() { return QObject::tr("No connection of the fetched libraries fits these profiles."); }
+QString noConnectorFits() { return QObject::tr("No connector of the fetched libraries fits this junction."); }
+
+// What the picker says when it has no component to list where the profiles
+// meet: `nothing`, or the libraries' error, with which nobody knows what fits.
+void sayWhenEmpty(Shared& shared, const QJsonObject& junction, const QString& nothing, PickerRequest& request) {
+  QStringList notes;
+  shared.catalog.forJunction(junction, &notes);
+  request.nothing = nothing;
+  // What waits for a newer MitCad is a note too, but then the picker lists it.
+  request.problem = notes.value(0);
+}
+
+// Connection's and Connector's tiles where profiles meet: what fits, best
+// first, then what would but for a library that needs a newer MitCad, greyed.
+// What does not fit is left out (mitcad#8172).
+QList<PickerPart> junctionParts(Shared& shared, const QJsonObject& junction) {
+  return pickerParts(shared.catalog.forJunction(junction)) + waitingAtJunction(junction);
+}
+
 // The tile of the connection chosen, or None.
 ChoiceTile connectionTile(Shared& shared, const CommandState& state, const QJsonObject& meets) {
   const std::optional<Part> part = chosenConnection(shared, state, meets);
@@ -945,8 +967,10 @@ ChoiceTile connectionTile(Shared& shared, const CommandState& state, const QJson
     if (state.choice(kConnection).isEmpty()) {
       return {QImage(), QObject::tr("Different connections"), QObject::tr("The joints are not all joined the same way")};
     }
-    const QString why =
-        connectionChosen(state) ? shared.catalog.refusal(meets, state.choice(kConnection)) : QString();
+    QString why = connectionChosen(state) ? shared.catalog.refusal(meets, state.choice(kConnection)) : QString();
+    if (QStringList notes; why.isEmpty() && !meets.isEmpty() && shared.catalog.forJunction(meets, &notes).isEmpty()) {
+      why = notes.isEmpty() ? noConnectionFits() : notes.first();
+    }
     return {QImage(), QObject::tr("None"), why.isEmpty() ? QObject::tr("The profiles are not joined") : why};
   }
   return {shared.thumbnail(*part), part->name,
@@ -963,8 +987,7 @@ Choices connectionChoices(Shared& shared, const QJsonObject& meets) {
   return choices;
 }
 
-// What Connection asks the part picker for: None, the connections that fit
-// best first, then those that nearly fit.
+// What Connection asks the part picker for: None and the connections that fit.
 PickerRequest connectionRequest(Shared& shared, const QString& command, const CommandState& state, const QJsonObject& meets) {
   PickerRequest request;
   request.command = command;
@@ -972,12 +995,8 @@ PickerRequest connectionRequest(Shared& shared, const QString& command, const Co
   request.input = kConnection;
   request.current = chosenConnection(shared, state, meets) ? state.choice(kConnection) : build::kNoConnection;
   request.parts = {noConnectionPart(QObject::tr("The profiles are placed without a connection"))};
-  request.parts += pickerParts(shared.catalog.forJunction(meets));
-  for (const PickerPart& nearly : buildCandidates(QJsonObject{{QStringLiteral("junction"), meets}})) {
-    if (!nearly.refused.isEmpty()) {
-      request.parts.append(nearly);
-    }
-  }
+  request.parts += junctionParts(shared, meets);
+  sayWhenEmpty(shared, meets, noConnectionFits(), request);
   return request;
 }
 
@@ -1686,32 +1705,7 @@ bool bindAutoLength(QJsonObject& fields, const QString& mode, const CommandConte
   return true;
 }
 
-// The face, frame or plane a length to a face ends at (mitcad#1630), as
-// `length.face` takes it: {occurrence (from the BUILD host), geometry}.
-// An origin or construction plane above the host (the root's planes while
-// a new design's Component1 is the host) is the fixed plane it is there.
-// None, with the reason, when it cannot be given.
-std::optional<QJsonObject> faceTargetOf(const SelectionItem& item, const CommandContext& context, QString& problem) {
-  if (const std::optional<QString> path = build::pathFromHost(item, context)) {
-    QJsonObject face{{QStringLiteral("geometry"), item.reference()}};
-    if (!path->isEmpty()) {
-      face.insert(QStringLiteral("occurrence"), *path);
-    }
-    return face;
-  }
-  if (const std::optional<gp_Ax3> plane = build::planeOf(item, context)) {
-    gp_Dir normal = plane->Direction();
-    if (const std::optional<gp_Trsf> host = build::worldOf(build::buildHost(context).path, context)) {
-      normal.Transform(host->Inverted());
-    }
-    const QJsonObject fixed{{QStringLiteral("origin"), build::pointJson(build::inHost(plane->Location(), context))},
-                            {QStringLiteral("normal"), QJsonArray{normal.X(), normal.Y(), normal.Z()}}};
-    return QJsonObject{{QStringLiteral("geometry"), fixed}};
-  }
-  problem = QObject::tr("The face is not in %1, where the Build tab places components.")
-                .arg(build::buildHost(context).name);
-  return std::nullopt;
-}
+using build::faceTargetOf;
 
 // How a length to a face reads in the panel (mitcad#1630): "bound, to the
 // face of Part3", "bound, to a plane", with its offset when it has one.
@@ -2024,6 +2018,22 @@ QString targetText(const QJsonObject& target, const CommandContext& context) {
   const QString component = build::componentAt(occurrence, context);
   const QString name = component.isEmpty() ? occurrence : cmd::componentName(component, context);
   return item ? QObject::tr("%1 of %2").arg(item->name.isEmpty() ? item->owner : item->name, name) : name;
+}
+
+// Which ends of a part are trimmed to a face (mitcad#8196), as a line of the
+// panels that change them; empty for a part with none.
+QString trimmedText(const BuildPart& part) {
+  const QJsonObject trims = part.raw.value(QStringLiteral("trims")).toObject();
+  QStringList ends;
+  for (const QString& end : {QStringLiteral("a"), QStringLiteral("b")}) {
+    if (trims.value(end).isObject()) {
+      ends << build::endLabel(end);
+    }
+  }
+  //: %1 is "End A", "End B" or both
+  return ends.isEmpty() ? QString()
+                        : QObject::tr("%1 trimmed to a face: a new value here ends that")
+                              .arg(ends.join(QStringLiteral(", ")));
 }
 
 // A part's ends in a sentence, an end by the name the choices and the marks
@@ -7906,8 +7916,7 @@ void chooseConnector(Shared& shared, CommandState& state) {
 const QString kConnectorCommand = QStringLiteral("build.connector");
 
 // What Connector asks the part picker for (mitcad#418): the connectors
-// that fit the junction, best first (the drop-down's keys), then those that
-// nearly fit, greyed with the reason (library_build_candidates' `refused`).
+// that fit the junction, best first (the drop-down's keys).
 PickerRequest connectorRequest(Shared& shared, const CommandState& state) {
   PickerRequest request;
   request.command = kConnectorCommand;
@@ -7920,12 +7929,8 @@ PickerRequest connectorRequest(Shared& shared, const CommandState& state) {
   if (isConnected(junction)) {
     request.parts = {noConnectionPart(QObject::tr("Takes away what joins the profiles, with its holes"))};
   }
-  request.parts += pickerParts(shared.catalog.forJunction(junction));
-  for (const PickerPart& nearly : buildCandidates(QJsonObject{{kJunction, junction}})) {
-    if (!nearly.refused.isEmpty()) {
-      request.parts.append(nearly);
-    }
-  }
+  request.parts += junctionParts(shared, junction);
+  sayWhenEmpty(shared, junction, noConnectorFits(), request);
   return request;
 }
 
@@ -7934,7 +7939,9 @@ PickerRequest connectorRequest(Shared& shared, const CommandState& state) {
 void syncConnectorPicker(Shared& shared, const CommandState& state, bool junction) {
   if (PartPicker* picker = shownPicker(shared, kConnectorCommand)) {
     if (junction) {
-      picker->setParts(connectorRequest(shared, state).parts, state.choice(kPart));
+      const PickerRequest request = connectorRequest(shared, state);
+      picker->setNothing(request.nothing, request.problem);
+      picker->setParts(request.parts, state.choice(kPart));
     } else {
       picker->setCurrent(state.choice(kPart));
     }
@@ -8401,8 +8408,9 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
         result.highlights.append(SelectionItem{SelectKind::Component, QString(), QString(), QString(), path});
       }
     }
-    QStringList refused;
-    const QVector<Part> parts = shared->catalog.forJunction(junction, &refused);
+    QStringList notes;
+    const QVector<Part> parts = shared->catalog.forJunction(junction, &notes);
+    const Choices joints = jointChoices(junction);
     QStringList lines{QStringLiteral("<b>%1</b>").arg(build::junctionText(junction, model).toHtmlEscaped())};
     QStringList systems;
     for (const QJsonValue& system : junction.value(QStringLiteral("systems")).toArray()) {
@@ -8416,13 +8424,21 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
       const QString shown = part.label().toHtmlEscaped();
       lines << (part.key == state.choice(kPart) ? QStringLiteral("<b>%1</b>").arg(shown) : shown);
     }
-    for (const QString& reason : refused) {
-      lines << QStringLiteral("<span style=\"color: %1\">%2</span>")
-                   .arg(themeColor(quietTextRole()).name(), reason.toHtmlEscaped());
+    // Not what does not fit (mitcad#8172).
+    const auto quiet = [](const QString& note) {
+      return QStringLiteral("<span style=\"color: %1\">%2</span>")
+          .arg(themeColor(quietTextRole()).name(), note.toHtmlEscaped());
+    };
+    // At a connected junction the message is about the change it waits for.
+    const bool otherMessage = isJoint(state.choice(kPart)) || state.choice(kPart) == build::kNoConnection ||
+                              joinedAlready(*shared, state, junction);
+    const JunctionSays says =
+        junctionSays(notes, !parts.isEmpty() || !joints.isEmpty(), otherMessage, noConnectorFits());
+    for (const QString& note : says.quiet) {
+      lines << quiet(note);
     }
     QString preview;
     Part part;
-    const Choices joints = jointChoices(junction);
     if (isWoodJunction(junction)) {
       // A timber junction (mitcad#478): the members' sections and the
       // joinery it takes.
@@ -8486,7 +8502,7 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
       result.hides = connectorPaths(*shared, state, junction);
       preview = QStringLiteral(", takes away %1 connection(s)").arg(count);
     } else if (parts.isEmpty() && joints.isEmpty()) {
-      result.error = QObject::tr("No connector of the fetched libraries fits this junction.");
+      result.error = says.error;
     } else if (shared->catalog.find(state.choice(kPart), part) && (part.connection || state.checked(kAllSimilar))) {
       // A connection where it goes, or a connector at several junctions, as
       // the command would make them (mitcad#7472).
@@ -8627,10 +8643,9 @@ CommandDef connectorCommand(const SharedPtr& shared, DocumentHost& host, const C
       }
     }
     result.text = lines.join(QStringLiteral("<br>"));
-    result.log = QStringLiteral("junction %1 (%2): %3 fit, %4 nearly%5")
+    result.log = QStringLiteral("junction %1 (%2): %3 fit%4")
                      .arg(str(junction, "id"), str(junction, "kind"))
                      .arg(parts.size())
-                     .arg(refused.size())
                      .arg(preview);
     return result;
   };
@@ -9347,6 +9362,9 @@ CommandDef lengthCommand(DocumentHost& host, const CommandContext& context) {
     if (std::isfinite(part.length)) {
       lines << QObject::tr("Length %1 mm").arg(part.length, 0, 'f', 1);
     }
+    if (const QString trimmed = trimmedText(part); !trimmed.isEmpty()) {
+      lines << trimmed; // mitcad#8196
+    }
     // In parallel (mitcad#2201): the target's length or a number.
     const QJsonObject parallel = part.raw.value(kParallel).toObject();
     if (!parallel.isEmpty()) {
@@ -9836,6 +9854,9 @@ CommandDef endsCommand(DocumentHost& host, const CommandContext& context) {
     }
     const BuildPart& part = parts.first();
     QStringList lines{QStringLiteral("<b>%1</b>").arg(part.shownName().toHtmlEscaped()), endsText(part.ends)};
+    if (const QString trimmed = trimmedText(part); !trimmed.isEmpty()) {
+      lines << trimmed; // mitcad#8196
+    }
     const QString machining = build::machiningText(part.machining, model.lengthFormat());
     if (!machining.isEmpty()) {
       lines << QObject::tr("Machining: %1").arg(machining.toHtmlEscaped());
@@ -10571,6 +10592,7 @@ void registerBuildCommands(CommandRegistry& registry, const CommandContext& cont
   // MODIFY
   registry.add(lengthCommand(host, context));
   registry.add(endsCommand(host, context));
+  registry.add(buildTrimExtendCommand(host, context)); // mitcad#8196
   registry.add(buildEndCapCommand(host, context)); // mitcad#2243
   registry.add(buildFramePlateCommand(host, context)); // mitcad#7286
   registry.add(turnCommand(host, context, false));
@@ -10608,6 +10630,11 @@ void registerBuildCommands(CommandRegistry& registry, const CommandContext& cont
     }
   };
   screws.thumbnail = [shared](const Part& part) { return shared->thumbnail(part); };
+  screws.close = [shared] {
+    if (PartPicker* picker = shared->picker.data()) {
+      picker->inputHidden(QStringLiteral("build.mount"), QStringLiteral("screw"));
+    }
+  };
   registry.add(buildMountCommand(host, context, screws));
   // Mount Setup of a replacement, opened by Replace Component (mitcad#4374).
   registry.add(buildMountSetupCommand(host, context));

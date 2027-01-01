@@ -35,6 +35,17 @@
 // the driver's queue, Qt's composition and the wait for the screen's
 // refresh. A body draw is one pass of one body's faces or edges.
 //
+// Where the context has a timer query (view/FrameGpuTimer.hpp, mitcad#8168),
+// the graphics card's time follows: "presenting 68.1; GPU 61.0". It is the
+// card's work on the redraw, OCCT's resolve of the samples included, without
+// Qt's composition: the average of the frames whose time was known as the
+// navigation ended. The card works while the frame is handed over and while
+// it is presented, so that time lies within the others and is not added to
+// them. A long presenting with a short GPU time points at the composition or
+// the wait for the screen, one with a long GPU time at what the frame draws.
+// Without a time the line says why (W-760): "presenting 68.1; GPU unknown: the
+// driver's timer query has no clock".
+//
 // Pure; OcctViewer::paintView feeds it.
 
 #include <algorithm>
@@ -107,10 +118,18 @@ public:
     cost.presentMs += ms;
     m_last = -1;
   }
+  // The graphics card worked `ms` on the redraw of a frame drawn with `look`
+  // (view/FrameGpuTimer.hpp): told frames later, or never.
+  void gpu(MotionLook look, double ms) {
+    Cost& cost = m_costs[look == MotionLook::Full ? 0 : 1];
+    ++cost.measured;
+    cost.gpuMs += ms;
+  }
   int lighterFrames() const { return m_costs[1].frames; }
 
   // The costs' line; empty for a navigation that drew no whole scene.
-  QString costLine() const {
+  // `gpuUnknown`: why frames without the card's time have none.
+  QString costLine(const QString& gpuUnknown = QString()) const {
     QStringList parts;
     for (std::size_t i = 0; i < m_costs.size(); ++i) {
       const Cost& cost = m_costs[i];
@@ -120,13 +139,20 @@ public:
       const double events = cost.eventsMs / cost.frames;
       const double redraw = cost.redrawMs / cost.frames;
       const double present = cost.presented > 0 ? cost.presentMs / cost.presented : 0.0;
-      QString part = QStringLiteral("%1 %2 frame(s), %3 ms each (events %4, redraw %5, presenting %6), %7 body draws")
+      QString gpu;
+      if (cost.measured > 0) {
+        gpu = QStringLiteral("; GPU %1").arg(cost.gpuMs / cost.measured, 0, 'f', 1);
+      } else if (!gpuUnknown.isEmpty()) {
+        gpu = QStringLiteral("; GPU unknown: %1").arg(gpuUnknown);
+      }
+      QString part = QStringLiteral("%1 %2 frame(s), %3 ms each (events %4, redraw %5, presenting %6%7), %8 body draws")
                          .arg(cost.frames)
                          .arg(i == 0 ? QStringLiteral("full") : QStringLiteral("lighter"))
                          .arg(events + redraw + present, 0, 'f', 1)
                          .arg(events, 0, 'f', 1)
                          .arg(redraw, 0, 'f', 1)
                          .arg(present, 0, 'f', 1)
+                         .arg(gpu)
                          .arg(cost.bodyDraws / cost.frames);
       if (i == 1) {
         part += QStringLiteral(", %1 without edges").arg(m_withoutEdges);
@@ -195,6 +221,8 @@ private:
     double eventsMs = 0.0;
     double redrawMs = 0.0;
     double presentMs = 0.0;
+    int measured = 0; // frames whose time on the graphics card is known
+    double gpuMs = 0.0;
   };
   std::array<Cost, 2> m_costs{}; // the full frames', the lighter ones'
   int m_last = -1;               // whose presentation is awaited

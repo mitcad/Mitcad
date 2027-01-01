@@ -458,7 +458,9 @@ impl EnvelopeDef {
                 sources.push((ctx.body_in(component, *body)?, placement));
             }
         } else {
-            gather(ctx, component, placement, &mut sources, 0)?;
+            let ended = ctx.env.ended();
+            let path = self.occurrence.0.clone();
+            gather(ctx, component, placement, &mut sources, &ended, &path)?;
         }
         Ok(sources)
     }
@@ -467,15 +469,18 @@ impl EnvelopeDef {
 /// Every body of `component` and of the occurrences placed in it, at
 /// this point of the timeline, moved by `placement` (also the contents
 /// whose centre a Mirror of components turns its copies about,
-/// mitcad#5135).
+/// mitcad#5135). `path` leads to `component`; the placements `ended` below
+/// it are left out (mitcad#8216), for a caller that reads the assembly's
+/// structure.
 pub(crate) fn gather<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     component: ComponentUid,
     placement: Transform,
     sources: &mut Sources<K::Shape>,
-    depth: usize,
+    ended: &crate::ended_placements::EndedPlacements,
+    path: &[OccurrenceUid],
 ) -> Result<(), String> {
-    if depth > MAX_DEPTH {
+    if path.len() > MAX_DEPTH {
         return Err(format!(
             "the occurrences are nested more than {MAX_DEPTH} deep"
         ));
@@ -494,8 +499,13 @@ pub(crate) fn gather<K: Kernel>(
         if patterned && !ctx.env.placements.contains_key(&uid) {
             continue;
         }
+        let mut below = path.to_vec();
+        below.push(uid);
+        if ended.ends(&below) {
+            continue;
+        }
         let at = placement.after(&ctx.placement(uid));
-        gather(ctx, child, at, sources, depth + 1)?;
+        gather(ctx, child, at, sources, ended, &below)?;
     }
     Ok(())
 }

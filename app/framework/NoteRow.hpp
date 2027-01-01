@@ -3,6 +3,7 @@
 
 #include <vector>
 
+#include <QImage>
 #include <QList>
 #include <QPoint>
 #include <QPointer>
@@ -98,6 +99,10 @@ public:
   // Whether it says that something is wrong.
   bool saysError() const { return m_noticeLevel == NoticeLevel::Error; }
 
+  // The row goes (its list is built again, mitcad#8087): told as the
+  // pointer's leaving of the row and of its table's line.
+  void endHover();
+
 signals:
   // A button was clicked: its index.
   void actionClicked(int index);
@@ -139,5 +144,9 @@ private:
   bool m_hovered = false;             // the pointer over the row (hovered)
   void setHovered(bool on);
 };
+
+// The chart as a note row draws it, on white in the light colors and `width`
+// wide (mitcad#8145: a study's report); the image has `ratio` pixels to each.
+QImage noteChartImage(const NoteChart& chart, int width, double ratio);
 
 } // namespace mitcad

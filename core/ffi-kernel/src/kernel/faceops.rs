@@ -109,6 +109,15 @@ pub mod ffi {
             frame: &Frame,
             regions: &[Region],
         ) -> Result<UniquePtr<ShapeList>>;
+
+        /// The sheets of a surface body in order (mitcad#8127).
+        fn split_sheet(
+            body: &Shape,
+            tool: &ToolSpec,
+            tool_shapes: &ShapeList,
+            frame: &Frame,
+            regions: &[Region],
+        ) -> Result<UniquePtr<ShapeList>>;
         fn split_faces(
             feature: &str,
             body: &Shape,

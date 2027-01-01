@@ -67,6 +67,13 @@
             <numerusform>Solving %1: the flow has traveled %Ln body lengths, drag %2, at most %3 left</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>The section cuts %Ln body(s); the chart shows the first %1.</source>
+        <translation>
+            <numerusform>The section cuts %Ln body; the chart shows the first %1.</numerusform>
+            <numerusform>The section cuts %Ln bodies; the chart shows the first %1.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>BrowserVariants</name>
@@ -955,13 +962,6 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n image(s) in the Comments panel</source>
-        <translation>
-            <numerusform>%n image in the Comments panel</numerusform>
-            <numerusform>%n images in the Comments panel</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
         <source>The best fit settled in %n round(s).</source>
         <translation>
             <numerusform>The best fit settled in %n round.</numerusform>
@@ -1657,6 +1657,41 @@
         <translation>
             <numerusform>%1: %2 × %n</numerusform>
             <numerusform>%1: %2 × %n</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n image(s) in the To-dos panel</source>
+        <translation>
+            <numerusform>%n image in the To-dos panel</numerusform>
+            <numerusform>%n images in the To-dos panel</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n more surface(s) not listed</source>
+        <translation>
+            <numerusform>%n more surface not listed</numerusform>
+            <numerusform>%n more surfaces not listed</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n area(s) left as facets</source>
+        <translation>
+            <numerusform>%n area left as facets</numerusform>
+            <numerusform>%n areas left as facets</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n triangle(s) at %1: %2</source>
+        <translation>
+            <numerusform>%n triangle at %1: %2</numerusform>
+            <numerusform>%n triangles at %1: %2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n more area(s) not listed</source>
+        <translation>
+            <numerusform>%n more area not listed</numerusform>
+            <numerusform>%n more areas not listed</numerusform>
         </translation>
     </message>
 </context>
@@ -2583,13 +2618,6 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>Copied %n component(s): Paste places them again in this design, or puts their bodies into another open design.</source>
-        <translation>
-            <numerusform>Copied %n component: Paste places it again in this design, or puts its bodies into another open design.</numerusform>
-            <numerusform>Copied %n components: Paste places them again in this design, or puts their bodies into another open design.</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
         <source>The block has %n instance(s): explode or delete them first</source>
         <translation>
             <numerusform>The block has %n instance: explode or delete it first</numerusform>
@@ -2629,6 +2657,27 @@
         <translation>
             <numerusform>%n reference on %1 found no match on the replacement: its feature is marked broken until it is given new geometry.</numerusform>
             <numerusform>%n references on %1 found no match on the replacement: their features are marked broken until they are given new geometry.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Copied %n component(s): Paste places them again in this design, or puts their bodies into another open design. Paste New there keeps their components and features.</source>
+        <translation>
+            <numerusform>Copied %n component: Paste places it again in this design, or puts its bodies into another open design. Paste New there keeps its components and features.</numerusform>
+            <numerusform>Copied %n components: Paste places them again in this design, or puts their bodies into another open design. Paste New there keeps their components and features.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Remove %n Component(s)</source>
+        <translation>
+            <numerusform>Remove %n Component</numerusform>
+            <numerusform>Remove %n Components</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Reorder %n Folder(s)</source>
+        <translation>
+            <numerusform>Reorder %n Folder</numerusform>
+            <numerusform>Reorder %n Folders</numerusform>
         </translation>
     </message>
 </context>
@@ -2870,6 +2919,55 @@
         <translation>
             <numerusform>Flat Pattern of %1: %2 mm2, %n bend; the light bulb shows it flat</numerusform>
             <numerusform>Flat Pattern of %1: %2 mm2, %n bends; the light bulb shows it flat</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n page(s)</source>
+        <translation>
+            <numerusform>%n page</numerusform>
+            <numerusform>%n pages</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n open</source>
+        <translation>
+            <numerusform>%n open</numerusform>
+            <numerusform>%n open</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n to check</source>
+        <translation>
+            <numerusform>%n to check</numerusform>
+            <numerusform>%n to check</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n open to-do(s)</source>
+        <translation>
+            <numerusform>%n open to-do</numerusform>
+            <numerusform>%n open to-dos</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n to-do(s) to check</source>
+        <translation>
+            <numerusform>%n to-do to check</numerusform>
+            <numerusform>%n to-dos to check</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: wind turbine performance of %n body(s)</source>
+        <translation>
+            <numerusform>%1: wind turbine performance of %n body</numerusform>
+            <numerusform>%1: wind turbine performance of %n bodies</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: fan performance of %n body(s)</source>
+        <translation>
+            <numerusform>%1: fan performance of %n body</numerusform>
+            <numerusform>%1: fan performance of %n bodies</numerusform>
         </translation>
     </message>
 </context>
@@ -3953,13 +4051,6 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n comment(s)</source>
-        <translation>
-            <numerusform>%n comment</numerusform>
-            <numerusform>%n comments</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
         <source>%n reply(ies)</source>
         <translation>
             <numerusform>%n reply</numerusform>
@@ -4309,6 +4400,83 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%n face is kept. Picked ones take its place.</numerusform>
             <numerusform>%n faces are kept. Picked ones take their place.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n to-do(s)</source>
+        <translation>
+            <numerusform>%n to-do</numerusform>
+            <numerusform>%n to-dos</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n text(s) in the Notebook</source>
+        <translation>
+            <numerusform>%n text in the Notebook</numerusform>
+            <numerusform>%n texts in the Notebook</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) in the Notebook</source>
+        <translation>
+            <numerusform>%n file in the Notebook</numerusform>
+            <numerusform>%n files in the Notebook</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n problem(s) listed at its start: check each in Simulate before it runs.</source>
+        <translation>
+            <numerusform>%n problem listed at its start: check it in Simulate before it runs.</numerusform>
+            <numerusform>%n problems listed at its start: check each in Simulate before it runs.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n linked files changed: %1</source>
+        <translation>
+            <numerusform>%n linked file changed: %1</numerusform>
+            <numerusform>%n linked files changed: %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n page(s) exported to %1</source>
+        <translation>
+            <numerusform>%n page exported to %1</numerusform>
+            <numerusform>%n pages exported to %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n page(s) imported</source>
+        <translation>
+            <numerusform>%n page imported</numerusform>
+            <numerusform>%n pages imported</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n page(s) imported.</source>
+        <translation>
+            <numerusform>%n page imported.</numerusform>
+            <numerusform>%n pages imported.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) or link(s) were left out.</source>
+        <translation>
+            <numerusform>%n file or link was left out.</numerusform>
+            <numerusform>%n files or links were left out.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The assistant may not read %n text(s) yet. Read them here: with %1 you approve them for the AI assistants on this computer.</source>
+        <translation>
+            <numerusform>The assistant may not read %n text yet. Read it here: with %1 you approve it for the AI assistants on this computer.</numerusform>
+            <numerusform>The assistant may not read %n texts yet. Read them here: with %1 you approve them for the AI assistants on this computer.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n text(s) of linked pages wait for your review and are left out</source>
+        <translation>
+            <numerusform>%n text of linked pages waits for your review and is left out</numerusform>
+            <numerusform>%n texts of linked pages wait for your review and are left out</numerusform>
         </translation>
     </message>
 </context>
@@ -5060,13 +5228,6 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n open comment(s)</source>
-        <translation>
-            <numerusform>%n open comment</numerusform>
-            <numerusform>%n open comments</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
         <source>%n attached picture(s)</source>
         <translation>
             <numerusform>%n attached picture</numerusform>
@@ -5085,6 +5246,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>A message may carry at most %n picture.</numerusform>
             <numerusform>A message may carry at most %n pictures.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n open to-do(s)</source>
+        <translation>
+            <numerusform>%n open to-do</numerusform>
+            <numerusform>%n open to-dos</numerusform>
         </translation>
     </message>
 </context>
@@ -5415,13 +5583,6 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n object(s) left out: DXF %1 has none of their kind.</source>
-        <translation>
-            <numerusform>%n object left out: DXF %1 has none of its kind.</numerusform>
-            <numerusform>%n objects left out: DXF %1 has none of their kind.</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
         <source>Exported %1 (%n component(s)%2).</source>
         <translation>
             <numerusform>Exported %1 (%n component%2).</numerusform>
@@ -5468,6 +5629,62 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>Quick Select found %n entity.</numerusform>
             <numerusform>Quick Select found %n entities.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n object(s) left out: %1 has none of their kind.</source>
+        <translation>
+            <numerusform>%n object left out: %1 has none of its kind.</numerusform>
+            <numerusform>%n objects left out: %1 has none of their kind.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n line(s)</source>
+        <translation>
+            <numerusform>%n line</numerusform>
+            <numerusform>%n lines</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n polyline(s)</source>
+        <translation>
+            <numerusform>%n polyline</numerusform>
+            <numerusform>%n polylines</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n fill(s)</source>
+        <translation>
+            <numerusform>%n fill</numerusform>
+            <numerusform>%n fills</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n text(s)</source>
+        <translation>
+            <numerusform>%n text</numerusform>
+            <numerusform>%n texts</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The PDF was converted to %n object(s).</source>
+        <translation>
+            <numerusform>The PDF was converted to %n object.</numerusform>
+            <numerusform>The PDF was converted to %n objects.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n item(s) aligned in a column</source>
+        <translation>
+            <numerusform>%n item aligned in a column</numerusform>
+            <numerusform>%n items aligned in a column</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n item(s) aligned in a row</source>
+        <translation>
+            <numerusform>%n item aligned in a row</numerusform>
+            <numerusform>%n items aligned in a row</numerusform>
         </translation>
     </message>
 </context>
@@ -5828,6 +6045,16 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%1 already has %n of these symbols.</numerusform>
             <numerusform>%1 already has %n of these symbols.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::NotebookSearch</name>
+    <message numerus="yes">
+        <source>%n line(s)</source>
+        <translation>
+            <numerusform>%n line</numerusform>
+            <numerusform>%n lines</numerusform>
         </translation>
     </message>
 </context>

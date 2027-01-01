@@ -1669,8 +1669,10 @@ bool ChatController::clearHistory(bool all) {
   return true;
 }
 
-bool ChatController::ready() const {
-  return unavailable().isEmpty() && accountError().isEmpty() && !m_checkingAccount && !needsPrivacyNotice() &&
+bool ChatController::ready() const { return !needsPrivacyNotice() && readyButForNotice(); }
+
+bool ChatController::readyButForNotice() const {
+  return unavailable().isEmpty() && accountError().isEmpty() && !m_checkingAccount &&
          m_agent->readiness() == ChatAgent::Readiness::Ready;
 }
 
@@ -1722,7 +1724,7 @@ bool ChatController::capture(WaitingMessage& waiting, QString* refused) {
     const QJsonArray comments = m_host.comments();
     if (!comments.isEmpty()) {
       message.attachComments = true;
-      attached << tr("%n open comment(s)", nullptr, int(comments.size()));
+      attached << tr("%n open to-do(s)", nullptr, int(comments.size()));
     }
   }
   // The design's length unit when it is not millimetres (mitcad#1452): the

@@ -22,9 +22,8 @@ bool edgeOfFace(const QString& edge, const QString& face) {
          edge.contains(QStringLiteral("|") + face + QStringLiteral("}"));
 }
 
-// The two faces an edge's name "E{<a>|<b>}" gives, split at its '|' outside
-// brackets (a face's own name may hold edge names); none when the name does
-// not tell them (an imported draft's names, say).
+} // namespace
+
 QStringList facesOfEdge(const QString& edge) {
   const qsizetype close = edge.lastIndexOf(QLatin1Char('}'));
   if (!edge.startsWith(QStringLiteral("E{")) || close < 2) {
@@ -47,6 +46,8 @@ QStringList facesOfEdge(const QString& edge) {
   faces << edge.mid(from, close - from);
   return faces.size() == 2 && !faces.at(0).isEmpty() && !faces.at(1).isEmpty() ? faces : QStringList();
 }
+
+namespace {
 
 bool picksFace(const Selection& faces, const QString& name) {
   return std::any_of(faces.begin(), faces.end(), [&name](const SelectionItem& face) { return face.name == name; });

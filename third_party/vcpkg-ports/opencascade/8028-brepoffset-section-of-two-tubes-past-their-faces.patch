@@ -1,0 +1,96 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offsets with rounded joins: the section of two tubes that runs past the faces'
+own bounds has its curves on them (mitcad#8028, after 5367).
+
+The case: a block whose straight front edge turns between concave and convex, a
+ruled part leaning out over it, shelled outside with the arc join, its top and
+bottom open. Where the edge ends concave at a corner of the block there was no
+wall: Standard_ConstructionError "PCurve is Null".
+
+The cause: at such a corner the tubes of the two upright edges, over and under
+the crease, meet. BRepOffset_Tool::PipeInter intersects their surfaces, which
+reach about a quarter past the faces. The section ends just short of the corner
+both tubes have, RunToSharedCorner (5367) takes it on to there, and its curves on
+the faces are then built anew by BOPTools_AlgoTools2D::BuildPCurveForEdgeOnFace.
+That projects onto the surface cut to the face's own bounds. The section lies on
+the whole surface, within 0.00000016, but in part outside those bounds (v from
+-0.24 to 0 beside a face with v from 0 to 1.007), so nothing was found.
+SectionWithoutVertex (5367), which traces a section again on the two whole
+surfaces, asked for its curves in the same way.
+
+Now both project onto the whole surface: the same surface at the same place, as
+a face without bounds. A curve on a face is stored with the surface, so the edge
+has it on the face itself. Without bounds a curve on a periodic surface may come
+out a period beside the face; PutInBounds moves it back, as it does for the
+sections that are not taken on to a corner.
+
+No limit and no exception handler is added.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8028.
+
+Upstream: new (the functions are patch 5367's).
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -1209,5 +1209,35 @@
+ }
+ 
++//! (mitcad#8028) Builds the curve of theE, a section of the whole surfaces of two
++//! faces, on theF, one of them. The section runs past the face's own bounds, and
++//! on the surface cut to those its projection is not found.
++static void BuildPCurveOnWholeSurface(const TopoDS_Edge&                   theE,
++                                      const TopoDS_Face&                   theF,
++                                      const occ::handle<IntTools_Context>& theContext)
++{
++  TopLoc_Location                 aLoc;
++  const occ::handle<Geom_Surface> aS = BRep_Tool::Surface(theF, aLoc);
++  TopoDS_Face                     aWhole;
++  BRep_Builder                    aBB;
++  aBB.MakeFace(aWhole, aS, aLoc, BRep_Tool::Tolerance(theF));
++  aWhole.Orientation(theF.Orientation());
++  BOPTools_AlgoTools2D::BuildPCurveForEdgeOnFace(theE, aWhole, theContext);
++
++  // on a periodic surface, in the period of the face
++  double                          aFirst, aLast;
++  const occ::handle<Geom2d_Curve> aC2d = BRep_Tool::CurveOnSurface(theE, theF, aFirst, aLast);
++  if (aC2d.IsNull())
++  {
++    return;
++  }
++  occ::handle<Geom2d_Curve> aMoved = occ::down_cast<Geom2d_Curve>(aC2d->Copy());
++  PutInBounds(theF, theE, aMoved);
++  if (aMoved->Value(aFirst).Distance(aC2d->Value(aFirst)) > Precision::PConfusion())
++  {
++    aBB.UpdateEdge(theE, aMoved, theF, BRep_Tool::Tolerance(theE));
++  }
++}
++
+ //! (mitcad#5367) Takes theC, a section of the tubes theF1 and theF2 that stops a
+ //! little short of a corner both have, on to that corner. The tubes touch
+ //! there, so the walk along the section ends before it, by more than the
+@@ -1308,8 +1338,8 @@
+       if (isLonger)
+       {
+         const occ::handle<IntTools_Context> aContext = new IntTools_Context();
+-        BOPTools_AlgoTools2D::BuildPCurveForEdgeOnFace(E, F1, aContext);
+-        BOPTools_AlgoTools2D::BuildPCurveForEdgeOnFace(E, F2, aContext);
++        BuildPCurveOnWholeSurface(E, F1, aContext);
++        BuildPCurveOnWholeSurface(E, F2, aContext);
+         BRepLib::SameParameter(E, Precision::Confusion(), true);
+       }
+       if (!isLonger && Inter.HasLineOnS1(i))
+@@ -8527,8 +8557,8 @@
+     }
+   }
+   theSection = BRepLib_MakeEdge(aLine);
+-  BOPTools_AlgoTools2D::BuildPCurveForEdgeOnFace(theSection, theF1, theContext);
+-  BOPTools_AlgoTools2D::BuildPCurveForEdgeOnFace(theSection, theF2, theContext);
++  BuildPCurveOnWholeSurface(theSection, theF1, theContext);
++  BuildPCurveOnWholeSurface(theSection, theF2, theContext);
+   BRepLib::SameParameter(theSection, Precision::Confusion(), true);
+   return true;
+ }

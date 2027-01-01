@@ -1213,9 +1213,9 @@ mod tests {
         // closed cycle of 100,000; read once, the loops end there.
         let (schema, record) = body(100_000, 1, true, 1);
         let list = listed(&schema, &record);
-        let started = std::time::Instant::now();
+        let started = mitcad_test_time::ThreadClock::start();
         let (solids, notes) = super::solids(&schema, &record, &list);
-        let took = started.elapsed();
+        let took = started.took();
         assert_eq!(notes.len(), 1, "{notes:?}");
         assert!(
             notes[0].contains("names a loop of the face again"),
@@ -1243,9 +1243,9 @@ mod tests {
         // unbounded; the body fails past twice the record's objects.
         let (schema, record) = body(100_000, 10_000, false, 1);
         let list = listed(&schema, &record);
-        let started = std::time::Instant::now();
+        let started = mitcad_test_time::ThreadClock::start();
         let (solids, notes) = super::solids(&schema, &record, &list);
-        let took = started.elapsed();
+        let took = started.took();
         assert!(solids.is_empty());
         assert_eq!(notes.len(), 1, "{notes:?}");
         assert!(notes[0].contains("edge steps"), "{notes:?}");

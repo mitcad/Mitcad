@@ -100,7 +100,8 @@ fn definition<K: Kernel>(doc: &Document<K>, uid: FeatureUid) -> Result<Value, Ap
     let feature = doc
         .feature(uid)
         .ok_or_else(|| ApiError(format!("no feature {uid}")))?;
-    if !matches!(feature.def, FeatureDef::Propeller(_)) {
+    // A Fan's blades have the same stations (mitcad#8138).
+    if !matches!(feature.def, FeatureDef::Propeller(_) | FeatureDef::Fan(_)) {
         return Err(ApiError(format!("{} is not a Propeller", feature.name)));
     }
     let params = doc.parameters();
@@ -212,7 +213,15 @@ fn copied<K: Kernel>(doc: &Document<K>, value: &Value) -> Value {
     }
 }
 
-/// The section and the angle the blade has at `radius`, as a station there
+/// What [`as_the_blade`] finds.
+struct Taken {
+    section: Value,
+    angle: String,
+    /// `sweep` and `lean`, each where it is not 0.
+    shift: Vec<(&'static str, String)>,
+}
+
+/// The section, the angle and the place the blade has at `radius`, as a station there
 /// that changes nothing of its chord: of the kind and the profile of the
 /// station nearest to it.
 fn as_the_blade<K: Kernel>(
@@ -220,7 +229,7 @@ fn as_the_blade<K: Kernel>(
     uid: FeatureUid,
     stations: &[Value],
     radius: f64,
-) -> Result<(Value, String), ApiError> {
+) -> Result<Taken, ApiError> {
     let here = doc.propeller_section(uid, radius)?;
     let report = doc.propeller_report(uid, &[])?;
     let nearest = report
@@ -243,7 +252,18 @@ fn as_the_blade<K: Kernel>(
         _ => section["chord"] = json!(length(here.chord)),
     }
     let angle = value_to_expression(here.blade_angle_deg.to_radians(), Unit::DEG);
-    Ok((section, angle))
+    // Of a straight blade neither, so that the station has no more values
+    // than the others.
+    let shift = [("sweep", here.sweep), ("lean", here.lean)]
+        .into_iter()
+        .filter(|(_, value)| *value != 0.0)
+        .map(|(key, value)| (key, length(value)))
+        .collect();
+    Ok(Taken {
+        section,
+        angle,
+        shift,
+    })
 }
 
 /// The `add_propeller_station` command.
@@ -289,12 +309,15 @@ pub(super) fn add_station<K: Kernel>(
     if no_section || no_angle {
         // A propeller that makes no blade has no section to take.
         now?;
-        let (section, angle) = as_the_blade(doc, uid, list, radius)?;
+        let taken = as_the_blade(doc, uid, list, radius)?;
         if no_section {
-            station.insert("section".to_owned(), section);
+            station.insert("section".to_owned(), taken.section);
+            for (key, value) in taken.shift {
+                station.entry(key).or_insert(json!(value));
+            }
         }
         if no_angle && !round(&station) {
-            station.insert("blade_angle".to_owned(), json!(angle));
+            station.insert("blade_angle".to_owned(), json!(taken.angle));
         }
     }
     let id = match station.get("id") {

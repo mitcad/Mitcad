@@ -164,7 +164,14 @@ neutral model of `core/asm` in millimetres:
   seam from pole to pole and back, a singular trim at each pole) is all
   of its surface: it has no loops, on a bounded surface (a surface of
   revolution as its exact B-spline, the profile times a rational circle),
-  which the builder takes whole with its seam and poles.
+  which the builder takes whole with its seam and poles. A face that runs
+  to a pole and has another edge too (a cone to its apex, a dome cut by a
+  plane, a ball with a hole; mitcad#8190) keeps that edge as its loop and
+  the pole as a point loop, as the other formats store a cone's apex: the
+  seam that runs to the pole and back is left out, and the builder puts
+  the seam and the pole's degenerated edge in. Its NURBS surface is marked
+  closed where its ends meet, and an arc turned about the axis is its
+  exact B-spline there (the arc's whole circle would cover it twice).
 - A face faces as the file means: its surface's normal (a plane
   surface's `z`, against it where one extent runs against its domain),
   turned round by the face's own `reversed`; its loops run
@@ -277,7 +284,10 @@ sample), `cli.import_3dm_block_in_itself` (the block placed once, the
 instance in itself left out),
 `3dm.corpus` (the models an `index.tsv`
 under `MITCAD_3DM_CORPUS` lists; [development.md](../../docs/development.md#3dm-corpus)) and
-`cli.import_3dm_subd` (the SubD cube as a Form feature, built as a solid).
+`cli.import_3dm_subd` (the SubD cube as a Form feature, built as a solid)
+and `cli.import_3dm_pole_faces` (`pole_faces`: two cones to their apex and a
+ball with a flat, by their volumes; the model of GitHub #2210 against its
+STEP file).
 
 `mitcad-3dm-inspect [--convert] [--faces] <file.3dm>` prints a model's
 summary; with `--convert` each B-rep's and extrusion's conversion and its

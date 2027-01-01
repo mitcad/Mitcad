@@ -177,6 +177,11 @@ public:
   // untitled), `readOnly` by Open Read-Only. The same file opened again (a
   // sync, a restore, the editor's version shown) keeps its lock.
   void designOpened(const QString& path, bool readOnly);
+  // Waits, with a dialog that Cancel ends, until the lock of the design
+  // just opened is taken, refused or not confirmed (isReadOnly() then says
+  // whether it can be written); false when canceled. At once when no lock is
+  // being taken (mitcad#8207: Restore of a version of a design not open).
+  bool waitUntilTaken();
   // Before the window's design is replaced by `next` ("" untitled; opened
   // read-only): its versions sent and its lock released in the background
   // (closeInBackground, mitcad#1895). When the project's state already

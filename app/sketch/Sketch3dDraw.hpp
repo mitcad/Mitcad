@@ -21,6 +21,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 
@@ -164,6 +165,7 @@ enum class SnapKind {
   OnEdge,      // a point on a body edge
   Guide,       // an axis through the anchor on the active plane: guidance only
   OnFace,      // a point on a face of a body (mitcad#1549): the lowest
+  Placed,      // worked out from other points (mitcad#8194: From, Mid Between 2 Points): exact, held by nothing
 };
 
 // What the pointer would snap to now, and what a click stores for it.
@@ -182,6 +184,9 @@ struct SnapTarget {
   QString curve;
   // Of this sketch: wins ties among the points on curves.
   bool own = false;
+  // A point of the sketch (Point, Center) where a line, an arc or an open
+  // spline ends: the Endpoint of the Object snap menu (mitcad#8194).
+  bool curveEnd = false;
   // The badge's source for agents and the log, with its ids: "vertex V{…}
   // of F2.b0 in Component1", "c3"; a guide's axis, "X".
   QString what;
@@ -224,6 +229,12 @@ QJsonArray snapPlaces(const SnapTarget& target);
 // midpoint; among points on curves this sketch's first. None when no
 // candidate is near.
 std::optional<SnapTarget> chooseSnap(const std::vector<SnapTarget>& candidates, double tolerance);
+// Whether one of the object snaps `target` stands for runs (mitcad#8194),
+// `off` being the names of those that do not (SnapChoices.hpp), as the 2D
+// sketch's snapRuns: a point is an endpoint, a center or a node, another
+// sketch's an endpoint or a node; on a curve, an edge or a face it is
+// Nearest. True for a guide and a free or placed point.
+bool snapRuns(const SnapTarget& target, const QSet<QString>& off);
 // Whether a snap would put the next point on the start it continues from
 // (mitcad#1661): a snap that fixes the place (the origin, a point) where
 // the pending start is, as when the pointer rests where the start was
@@ -273,9 +284,16 @@ struct SegmentInput {
   Axis3 axis = Axis3::X;             // Axis and Length
   bool negative = false;
   TypedValue length;
+  // Start and End Extension of a Line (mitcad#8106): how far it runs on past
+  // the points picked, zero or more; not typed: it ends at them.
+  std::array<TypedValue, 2> extensions;
 
-  // Whether a value of the current mode is typed.
+  // Whether a value of the current mode is typed (an extension places no
+  // point and does not count).
   bool anyEdited() const;
+  // Whether the line runs on past its start (0) or end (1): an extension
+  // typed other than a plain zero (a parameter that is zero now counts).
+  bool extends(int end) const;
   // The typed values of the other mode are dropped (a mode switch).
   void clearOtherMode();
   // Every typed value is dropped.
@@ -296,6 +314,10 @@ QString inputProblem(const Xyz& start, const Xyz& end, const SegmentInput& input
 // not satisfy them within 1e-6 mm), naming both; empty when it does not.
 QString snapConflict(const Xyz& start, const SnapTarget& snap, const SegmentInput& input,
                      std::optional<Axis3> keepAxis, const Frame3& frame = sketchFrame());
+// The ends of a line through the picks `start` and `end` with the typed
+// extensions, each outward along the line (mitcad#8106); the picks where
+// none is typed or valid, or they are at one place.
+std::array<Xyz, 2> extendedLine(const Xyz& start, const Xyz& end, const SegmentInput& input);
 // The model's numbers as the fields show them, in the unit of
 // `unitMillimetres` mm with its `decimals` places (mitcad#3401): "40.0000".
 QString formatLength(double millimetres, double unitMillimetres, NumberStyle decimals);
@@ -305,7 +327,8 @@ QString formatLength(double millimetres, double unitMillimetres, NumberStyle dec
 // Axis and Length's `axis`, `sense` and a typed `length`, Keep Axis's
 // alignment with the sense the segment runs; the snaps' sources. On a
 // rotated plane (mitcad#1661) with its `frame`: the axis and the offsets
-// are along the frame's axes.
+// are along the frame's axes. With extensions (mitcad#8106) the placed
+// points stay as they are and lie on the line, which runs on past them.
 QJsonObject lineCommand(const QString& sketch, const PlacedPoint& start, const PlacedPoint& end,
                         const SegmentInput& input, std::optional<Axis3> keepAxis, bool construction,
                         const Frame3& frame = sketchFrame());

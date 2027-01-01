@@ -6,7 +6,8 @@
 // direction and the blades' start where the reading must be set right),
 // Propeller Results (the blades colored along the radius, an arrow for the
 // thrust), and a strength study's two loads from a turning propeller,
-// Rotation and Propeller Load. What every flow study shares is in
+// Rotation and Propeller Load. The rows it shares with the wind turbine
+// studies are in RotorPanels.cpp, what every flow study shares in
 // FlowStudyPanels.cpp.
 #include "../MainWindow.hpp"
 #include "../commands/CommandSupport.hpp"
@@ -14,16 +15,14 @@
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/ModelMessages.hpp"
-#include "../mcp/LogNames.hpp"
 #include "AxisReference.hpp"
 #include "FlowStudyPanels.hpp"
+#include "RotorPanels.hpp"
 #include "SimulationResults.hpp"
-#include "KeptInUnit.hpp"
 #include "SimulationUnits.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <exception>
 #include <limits>
 
 #include <QJsonArray>
@@ -37,6 +36,7 @@ namespace {
 using Choices = QVector<QPair<QString, QString>>;
 
 const QString kPropeller = QStringLiteral("propeller");
+const QString kFlightSpeed = QStringLiteral("flight_speed");
 
 // The choices' labels, given in English to the panels, which translate them
 // in the "Choice" context.
@@ -44,24 +44,6 @@ const QString kPropeller = QStringLiteral("propeller");
     QT_TRANSLATE_NOOP("Choice", "Thrust along the Blade"), QT_TRANSLATE_NOOP("Choice", "Angle of Attack")};
 
 QString plainNumber(double value) { return QString::number(value, 'g', 12); }
-
-double valueOf(const CommandState& state, const QString& id, double fallback) {
-  const double value = state.value(id);
-  return std::isfinite(value) ? value : fallback;
-}
-
-simulate::FlowPoint3 pointOf(const QJsonValue& value) {
-  const QJsonArray at = value.toArray();
-  return {at.at(0).toDouble(), at.at(1).toDouble(), at.at(2).toDouble()};
-}
-
-double along(const simulate::FlowPoint3& a, const simulate::FlowPoint3& b) {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-simulate::FlowPoint3 moved(const simulate::FlowPoint3& from, const simulate::FlowPoint3& way, double by) {
-  return {from[0] + by * way[0], from[1] + by * way[1], from[2] + by * way[2]};
-}
 
 // The direction of rotation in words, from the model's word.
 QString rotationText(const QString& rotation) {
@@ -133,31 +115,10 @@ void MainWindow::registerSimulatePropellerCommands() {
 }
 
 QString MainWindow::showPropellerResults(const QString& study, const QJsonObject& display) {
-  QJsonObject request{{QStringLiteral("query"), QStringLiteral("simulation_field")}, {QStringLiteral("study"), study}};
-  const QString quantity = str(display, "quantity");
-  if (!quantity.isEmpty()) {
-    request.insert(QStringLiteral("quantity"), quantity);
+  simulate::ResultsMesh mesh;
+  if (const QString why = readRotorField(study, display, kPropeller, mesh); !why.isEmpty()) {
+    return why;
   }
-  QJsonObject field;
-  try {
-    field = queryObject(request);
-  } catch (const std::exception& e) {
-    return errorText(e);
-  }
-  simulate::ResultsMesh mesh = simulate::ResultsMesh::of(field);
-  if (mesh.empty()) {
-    return tr("%1 has no results yet: solve it first.").arg(study);
-  }
-  const simulate::Units units = simulate::unitsFor(lengthUnit());
-  const simulate::QuantityUnit unit = simulate::flowUnit(mesh.unit, units, kPropeller);
-  for (float& value : mesh.values) {
-    value = static_cast<float>(simulate::toShown(static_cast<double>(value), unit));
-  }
-  mesh.min = simulate::toShown(mesh.min, unit);
-  mesh.max = simulate::toShown(mesh.max, unit);
-  mesh.unit = unit.name;
-  mesh.rigid = true;
-  mesh.colorScale = simulate::colorScaleOf(str(display, "colors"));
   mesh.title = mesh.quantity == QLatin1String("angle_of_attack") ? tr("Angle of attack")
                                                                  : tr("Thrust along the blade");
   // The thrust: an arrow along the axis from the front of the bodies, the
@@ -168,8 +129,8 @@ QString MainWindow::showPropellerResults(const QString& study, const QJsonObject
       simulate::arrowLength(thrust, std::abs(thrust), results.value(QStringLiteral("diameter")).toDouble());
   if (length > 0.0) {
     const simulate::FlowPoint3 origin =
-        pointOf(results.value(QStringLiteral("axis")).toObject().value(QStringLiteral("origin")));
-    simulate::FlowPoint3 way = pointOf(results.value(QStringLiteral("thrust_direction")));
+        simulate::flowPoint(results.value(QStringLiteral("axis")).toObject().value(QStringLiteral("origin")));
+    simulate::FlowPoint3 way = simulate::flowPoint(results.value(QStringLiteral("thrust_direction")));
     if (thrust < 0.0) {
       way = {-way[0], -way[1], -way[2]};
     }
@@ -178,14 +139,15 @@ QString MainWindow::showPropellerResults(const QString& study, const QJsonObject
       const simulate::FlowPoint3 at = {static_cast<double>(mesh.points[i]) - origin[0],
                                        static_cast<double>(mesh.points[i + 1]) - origin[1],
                                        static_cast<double>(mesh.points[i + 2]) - origin[2]};
-      front = std::max(front, along(at, way));
+      front = std::max(front, simulate::along(at, way));
     }
     if (std::isfinite(front)) {
       simulate::FlowArrow arrow;
-      arrow.from = moved(origin, way, front);
-      arrow.to = moved(origin, way, front + length);
+      arrow.from = simulate::moved(origin, way, front);
+      arrow.to = simulate::moved(origin, way, front + length);
       arrow.caption = tr("Thrust %1").arg(
-          simulate::flowText(QStringLiteral("thrust"), thrust, QStringLiteral("N"), units, kPropeller));
+          simulate::flowText(QStringLiteral("thrust"), thrust, QStringLiteral("N"), simulate::unitsFor(lengthUnit()),
+                             kPropeller));
       mesh.scene.arrows.push_back(arrow);
     }
   }
@@ -206,148 +168,29 @@ CommandDef MainWindow::propellerPointCommand() {
   def.keywords = {QStringLiteral("simulation"), QStringLiteral("propeller"), QStringLiteral("rpm"),
                   QStringLiteral("rotation speed"), QStringLiteral("flight speed"), QStringLiteral("blade"),
                   QStringLiteral("pitch")};
-  const auto unitLabel = [this](const QString& text, const QString& unit) {
-    return [this, text, unit](const CommandState&) {
-      return tr("%1 (%2)").arg(text, simulate::flowUnit(unit, simulate::unitsFor(lengthUnit())).name);
-    };
-  };
-  // Its text as Repeat takes it to another design (mitcad#7325).
-  const auto kept = [this](const QString& unit) {
-    return simulate::keptIn(
-        [this, unit](const CommandState&) { return simulate::flowUnit(unit, simulate::unitsFor(lengthUnit())); });
-  };
-  const auto blade = [](const CommandState& state) { return state.object(QStringLiteral("blade")); };
-  const auto read = [blade](const CommandState& state) { return !blade(state).isEmpty(); };
-  def.inputs = {
-      valueInput(QStringLiteral("rotation_speed"), tr("Rotation Speed (rpm)"), ValueKind::Unitless, QStringLiteral("0"))
-          .withStepMinimum(0.0)
-          .withKeyboardFirst()
-          .withTooltip(tr("How fast the propeller turns")),
-      valueInput(QStringLiteral("flight_speed"), tr("Flight Speed (m/s)"), ValueKind::Unitless, QStringLiteral("0"))
-          .withStepMinimum(0.0)
-          .withLabel(unitLabel(tr("Flight Speed"), QStringLiteral("m/s")))
-          .withKept(kept(QStringLiteral("m/s")))
-          .withTooltip(tr("The speed along the axis; 0: standing still")),
-      valueInput(QStringLiteral("height"), tr("Height above the Sea (m)"), ValueKind::Unitless, QStringLiteral("0"))
-          .withLabel(unitLabel(tr("Height above the Sea"), QStringLiteral("m")))
-          .withKept(kept(QStringLiteral("m")))
-          .withHeading(tr("Air"))
-          .withTooltip(tr("The standard air is thinner higher up")),
-      valueInput(QStringLiteral("temperature"), tr("Temperature (°C)"), ValueKind::Unitless, QStringLiteral("15"))
-          .withLabel(unitLabel(tr("Temperature"), QStringLiteral("°C")))
-          .withKept(kept(QStringLiteral("°C")))
-          .withTooltip(tr("The air's temperature there")),
-      noteInput(QStringLiteral("blades"),
-                [this, blade](const CommandState& state) {
-                  InputNote note;
-                  const QJsonObject found = blade(state);
-                  if (found.isEmpty()) {
-                    note.notice = str(state.object(QStringLiteral("blade_problem")), "text");
-                    note.noticeLevel = NoticeLevel::Error;
-                    return note;
-                  }
-                  const simulate::Units units = simulate::unitsFor(lengthUnit());
-                  const auto line = [&note](const QString& name, const QString& value) {
-                    NoteTable::Line row;
-                    row.name = name;
-                    row.cells = {value};
-                    note.table.lines.push_back(row);
-                  };
-                  const auto length = [&found, &units](const char* key) {
-                    return simulate::flowText(QString::fromLatin1(key), found.value(QLatin1String(key)).toDouble(),
-                                              QStringLiteral("mm"), units);
-                  };
-                  line(tr("Blades"), QString::number(found.value(QStringLiteral("blades")).toInt()));
-                  line(tr("Diameter"), length("diameter"));
-                  line(tr("Blade start"), length("blade_start"));
-                  note.text = rotationText(str(found, "rotation"));
-                  QStringList notes;
-                  for (const QJsonValue& value : found.value(QStringLiteral("notes")).toArray()) {
-                    notes << modelMessage(value.toString());
-                  }
-                  note.notice = notes.join(QLatin1Char('\n'));
-                  note.noticeLevel = NoticeLevel::Warning;
-                  return note;
-                },
-                nullptr)
-          .withHeading(tr("Blades as read")),
-      choiceInput(QStringLiteral("section"), tr("Sections"), {}, QString())
-          .withChoices([this, blade](const CommandState& state) {
-            Choices rows;
-            const simulate::Units units = simulate::unitsFor(lengthUnit());
-            const auto text = [&units](const QJsonObject& station, const char* key, const char* unit) {
-              const QString name = QString::fromLatin1(key);
-              return simulate::flowText(name, station.value(name).toDouble(), QString::fromUtf8(unit), units);
-            };
-            int index = 0;
-            for (const QJsonValue& value : blade(state).value(QStringLiteral("stations")).toArray()) {
-              const QJsonObject station = value.toObject();
-              rows.append(qMakePair(QString::number(index++),
-                                    QStringList{text(station, "radius", "mm"), text(station, "chord", "mm"),
-                                                text(station, "twist", "°")}
-                                        .join(QLatin1Char('\t'))));
-            }
-            return rows;
-          })
-          .withChoiceColumns({tr("Radius"), tr("Chord"), tr("Twist")})
-          .withVisible(read)
-          .withTooltip(tr("The blade by its radius: a click shows the section on the blade")),
-      simulate::axisFromInput().withHeading(tr("Set right")),
-      simulate::axisPickInput(),
-      checkInput(QStringLiteral("reverse"), tr("Turns the Other Way"))
-          .withTooltip(tr("Turns it the other way than its blades' edges tell")),
-      valueInput(QStringLiteral("blade_start"), tr("Blade Start"), ValueKind::Length, QString())
-          .withAuto([this](const CommandState& state, const CommandContext&) {
-            const QJsonValue start = state.object(QStringLiteral("blade")).value(QStringLiteral("blade_start"));
-            return start.isDouble() ? simulate::flowText(QStringLiteral("blade_start"), start.toDouble(),
-                                                         QStringLiteral("mm"), simulate::unitsFor(lengthUnit()))
-                                    : QString();
-          })
-          .withTooltip(tr("Where the blades begin, from the axis; empty: the first radius with separate blades")),
-  };
-  // The blades as the study's bodies give them now.
-  const auto readBlades = [this](CommandState& state) {
-    const QString study = simulationStudy();
-    QJsonObject found;
-    QJsonObject problem;
-    try {
-      found = queryObject(
-          {{QStringLiteral("query"), QStringLiteral("simulation_blade")}, {QStringLiteral("study"), study}});
-    } catch (const std::exception& e) {
-      problem.insert(QStringLiteral("text"), errorText(e));
-    }
-    state.setObject(QStringLiteral("blade"), found);
-    state.setObject(QStringLiteral("blade_problem"), problem);
-    qInfo().noquote() << (found.isEmpty()
-                              ? QStringLiteral("Propeller blades of %1 not read: %2").arg(study, logname::text(str(problem, "text")))
-                              : QStringLiteral("Propeller blades of %1: %2 blades, %3, %4 sections")
-                                    .arg(study)
-                                    .arg(found.value(QStringLiteral("blades")).toInt())
-                                    .arg(str(found, "rotation"))
-                                    .arg(found.value(QStringLiteral("stations")).toArray().size()));
-  };
-  def.init = [this, readBlades](CommandState& state, const CommandContext&) {
+  const simulate::RotorUnits units = [this] { return simulate::unitsFor(lengthUnit()); };
+  def.inputs = {simulate::rotationSpeedInput(tr("How fast the propeller turns")).withKeyboardFirst(),
+                simulate::rotorValueInput(kFlightSpeed, tr("Flight Speed"), QStringLiteral("m/s"), QStringLiteral("0"), units)
+                    .withStepMinimum(0.0)
+                    .withTooltip(tr("The speed along the axis; 0: standing still"))};
+  for (const InputDef& input : simulate::rotorAirInputs(units)) {
+    def.inputs.push_back(input);
+  }
+  def.inputs.push_back(simulate::rotorBladesNote(
+      units, [](const QJsonObject& blades) { return rotationText(str(blades, "rotation")); }));
+  def.inputs.push_back(simulate::rotorSectionInput(units));
+  def.inputs.push_back(simulate::axisFromInput().withHeading(tr("Set right")));
+  def.inputs.push_back(simulate::axisPickInput());
+  def.inputs.push_back(simulate::rotorReverseInput());
+  def.inputs.push_back(simulate::rotorBladeStartInput(units));
+  def.init = [this, units](CommandState& state, const CommandContext&) {
     const QJsonObject study = m_snapshot.simulationStudy(simulationStudy());
-    const QJsonObject point = study.value(kPropeller).toObject();
-    const simulate::Units units = simulate::unitsFor(lengthUnit());
-    const auto put = [&](const char* key, double fallback, const QString& unit) {
-      const QString id = QString::fromLatin1(key);
-      const double value = point.value(id).toDouble(fallback);
-      state.setText(id, plainNumber(unit.isEmpty() ? value : simulate::toShown(value, simulate::flowUnit(unit, units))));
-    };
-    put("rotation_speed", 0.0, QString());
-    put("flight_speed", 0.0, QStringLiteral("m/s"));
-    put("height", 0.0, QStringLiteral("m"));
-    put("temperature", 15.0, QStringLiteral("°C"));
-    state.setChecked(QStringLiteral("reverse"), point.value(QStringLiteral("reverse")).toBool());
-    if (point.value(QStringLiteral("blade_start")).isDouble()) {
-      state.setText(QStringLiteral("blade_start"),
-                    plainNumber(point.value(QStringLiteral("blade_start")).toDouble()) + QStringLiteral(" mm"));
-    }
-    simulate::putAxis(state, point.value(QStringLiteral("axis")).toObject());
-    readBlades(state);
+    simulate::putRotorPoint(state, study.value(kPropeller).toObject(), kFlightSpeed, units());
+    readRotorBlades(state, QStringLiteral("Propeller"));
   };
-  def.modelChanged = [readBlades](CommandState& state, const CommandContext&) { readBlades(state); };
+  def.modelChanged = [this](CommandState& state, const CommandContext&) {
+    readRotorBlades(state, QStringLiteral("Propeller"));
+  };
   def.build = [](const CommandState& state, const CommandContext&) -> Built {
     if (!(state.value(QStringLiteral("rotation_speed")) > 0.0)) {
       return Built::failure(tr("Set how fast the propeller turns."), QStringLiteral("rotation_speed"));
@@ -356,80 +199,25 @@ CommandDef MainWindow::propellerPointCommand() {
       return Built::asking(tr("Pick the axis the propeller turns about."), QStringLiteral("axis"));
     }
     return Built::of(QJsonObject{{QStringLiteral("section"), state.choice(QStringLiteral("section"))},
-                                 {QStringLiteral("stations"), state.object(QStringLiteral("blade"))
-                                                                  .value(QStringLiteral("stations"))}});
+                                 {QStringLiteral("stations"), simulate::rotorBlades(state).value(QStringLiteral("stations"))}});
   };
   // The chosen section where it lies on the first blade.
-  def.acceptPreview = [this](const QJsonObject& asked) {
+  def.acceptPreview = [this, units](const QJsonObject& asked) {
     const QString section = str(asked, "section");
-    const QJsonObject station =
-        section.isEmpty() ? QJsonObject()
-                          : asked.value(QStringLiteral("stations")).toArray().at(section.toInt()).toObject();
     simulate::ResultsMesh mesh;
-    simulate::FlowLine line;
-    for (const QJsonValue& at : station.value(QStringLiteral("section")).toArray()) {
-      line.points.push_back(pointOf(at));
-    }
-    if (line.points.size() > 1) {
-      line.points.push_back(line.points.front());
-      const simulate::Units units = simulate::unitsFor(lengthUnit());
-      const auto text = [&station, &units](const char* key, const char* unit) {
-        const QString name = QString::fromLatin1(key);
-        return simulate::flowText(name, station.value(name).toDouble(), QString::fromUtf8(unit), units);
-      };
+    if (!section.isEmpty()) {
       mesh.study = simulationStudy();
       mesh.quantity = QStringLiteral("section");
       mesh.rigid = true;
-      mesh.scene.title = tr("Section at %1").arg(text("radius", "mm"));
-      mesh.scene.legend = {tr("Chord %1, twist %2").arg(text("chord", "mm"), text("twist", "°"))};
-      mesh.scene.lines.push_back(line);
+      simulate::addRotorSection(
+          mesh, asked.value(QStringLiteral("stations")).toArray().at(section.toInt()).toObject(), units());
     }
     showFlowSetting(mesh);
     return QString();
   };
-  def.accept = [this](const CommandState& state, const CommandContext&) {
-    const QString study = simulationStudy();
-    const simulate::Units units = simulate::unitsFor(lengthUnit());
-    const auto model = [&state, &units](const char* key, double fallback, const QString& unit) {
-      const simulate::QuantityUnit shown = simulate::flowUnit(unit, units);
-      return simulate::toModel(valueOf(state, QString::fromLatin1(key), simulate::toShown(fallback, shown)), shown);
-    };
-    QJsonObject point{{QStringLiteral("rotation_speed"), state.value(QStringLiteral("rotation_speed"))},
-                      {QStringLiteral("flight_speed"), model("flight_speed", 0.0, QStringLiteral("m/s"))},
-                      {QStringLiteral("height"), model("height", 0.0, QStringLiteral("m"))},
-                      {QStringLiteral("temperature"), model("temperature", 15.0, QStringLiteral("°C"))}};
-    if (state.checked(QStringLiteral("reverse"))) {
-      point.insert(QStringLiteral("reverse"), true);
-    }
-    if (std::isfinite(state.value(QStringLiteral("blade_start")))) {
-      point.insert(QStringLiteral("blade_start"), state.value(QStringLiteral("blade_start")));
-    }
-    if (simulate::axisPicked(state)) {
-      const Selection& items = state.items(QStringLiteral("axis"));
-      const QJsonObject axis = items.isEmpty() ? state.object(QStringLiteral("kept_axis")) : itemAxis(items.first());
-      if (axis.isEmpty()) {
-        showHint(tr("Pick a cylindrical face, an axis or a circular edge for the axis."));
-        return false;
-      }
-      point.insert(QStringLiteral("axis"), axis);
-    }
-    if (!runModelCommand({{QStringLiteral("cmd"), QStringLiteral("edit_simulation_study")},
-                          {QStringLiteral("name"), study},
-                          {kPropeller, point}})) {
-      qInfo().noquote() << QStringLiteral("Propeller operating point refused: %1").arg(logname::text(m_lastError));
-      return false;
-    }
-    qInfo().noquote() << QStringLiteral("Propeller operating point of %1: %2")
-                             .arg(study, QString::fromUtf8(compactJson(point)));
-    // Blades that cannot be read with what was set right are said at once.
-    try {
-      static_cast<void>(queryObject(
-          {{QStringLiteral("query"), QStringLiteral("simulation_blade")}, {QStringLiteral("study"), study}}));
-      solveFlowStudyAgain(study);
-    } catch (const std::exception& e) {
-      showStatus(errorText(e), NoticeLevel::Error);
-    }
-    return true;
+  def.accept = [this, units](const CommandState& state, const CommandContext&) {
+    return acceptRotorPoint(state, QStringLiteral("Propeller"), kPropeller,
+                            simulate::rotorPoint(state, kFlightSpeed, units()));
   };
   return def;
 }

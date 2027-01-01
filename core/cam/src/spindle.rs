@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::CamError;
 use crate::machine::Spindle;
+use crate::tool::taper_start;
 use crate::tool::{Tool, ToolShape};
 use crate::toolpath::P3;
 
@@ -347,6 +348,15 @@ fn tool_parts(tool: &Tool) -> Vec<SpindlePart> {
             angle,
             tip_diameter,
         } => Some(cone(tip_diameter / 2.0, angle)),
+        // Its cone on down to the tip's height, which holds the ball.
+        ToolShape::TaperedBall {
+            tip_diameter,
+            taper_angle,
+        } => {
+            let taper = taper_angle.to_radians();
+            let [from, over] = taper_start(tip_diameter / 2.0, taper);
+            Some(cone(from - over * taper.tan(), 2.0 * taper_angle))
+        }
         _ => None,
     };
     let mut sections = Vec::new();

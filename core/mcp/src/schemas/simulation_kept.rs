@@ -29,7 +29,7 @@ fn value(description: &str) -> Value {
 pub(super) fn spec(name: &str) -> Option<Value> {
     let study = || {
         text(
-            "The study, such as a propeller, pump, external flow (kind airflow) or aircraft (kind aerodynamics) study",
+            "The study, such as a propeller, wind turbine, fan, pump, external flow (kind airflow) or aircraft (kind aerodynamics) study, or a static study",
         )
     };
     let spec = match name {
@@ -81,7 +81,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "delete_simulation_result", "name": "Propeller1", "result": "Result 1"}]
         }),
         "use_simulation_values" => json!({
-            "description": "Puts the parameters' values of a kept result, or of a step of the study's last range, back into the design. Refused where the design has a parameter no more, an expression drives it now or its limits do not take the value. One undo step (none when the design has the values). Result: changed. Give either result or step.",
+            "description": "Puts the parameters' values of a kept result, or of a step of the study's last range, back into the design, and the angle and the speed of a static study's Aircraft Loads into them. Refused where the design has a parameter no more, an expression drives it now or its limits do not take the value. One undo step (none when the design has the values). Result: changed. Give either result or step.",
             "properties": {
                 "name": study(),
                 "result": text("The kept result"),
@@ -94,7 +94,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             ]
         }),
         "solve_simulation_range" => json!({
-            "description": "Solves a flow study over a range of one or two of the parameters it lists, on a copy of the design: the design, its undo history and the study's present result stay as they are. The steps are solved one at a time, the first parameter the slower one; ask simulation_range_estimate first for how many and how long. A step that cannot be made or solved is a row with its failure in words. Result: study, ended (\"done\" or \"cancelled\"), steps, and per finished step the numbers and curves in the shape of simulation_comparison; simulation_range gives them again with the best step.",
+            "description": "Solves a flow study or a static study over a range of one or two of the parameters it lists, for a static study also of the angle of attack or the speed of its Aircraft Loads (Air.angle, Air.speed for a load Air), on a copy of the design: the design, its undo history and the study's present result stay as they are. The steps are solved one at a time, the first parameter the slower one; ask simulation_range_estimate first for how many and how long. A step that cannot be made or solved is a row with its failure in words. Result: study, ended (\"done\" or \"cancelled\"), steps, and per finished step the numbers and curves in the shape of simulation_comparison; simulation_range gives them again with the best step.",
             "properties": {
                 "name": study(),
                 "parameters": {
@@ -106,7 +106,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                         "type": "object",
                         "additionalProperties": false,
                         "properties": {
-                            "parameter": text("The parameter's name"),
+                            "parameter": text("The parameter's name, or in a static study <load>.angle (degrees) or <load>.speed (m/s) of an Aircraft Load"),
                             "first": value("Its first value: a number in mm, radians or without a unit, or a text with units"),
                             "last": value("Its last value"),
                             "steps": {"type": "integer", "minimum": 2, "maximum": 50, "description": "How many values, the first and the last among them"}
@@ -118,7 +118,10 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "gpu": {"type": "boolean", "default": true, "description": "Whether an external flow may be solved on the GPU; false: the CPU only"}
             },
             "required": ["name", "parameters"],
-            "examples": [{"cmd": "solve_simulation_range", "name": "Propeller1", "parameters": [{"parameter": "Pitch", "first": "120 mm", "last": "180 mm", "steps": 5}]}]
+            "examples": [
+                {"cmd": "solve_simulation_range", "name": "Propeller1", "parameters": [{"parameter": "Pitch", "first": "120 mm", "last": "180 mm", "steps": 5}]},
+                {"cmd": "solve_simulation_range", "name": "Spar", "parameters": [{"parameter": "Tube", "first": "8 mm", "last": "12 mm", "steps": 3}, {"parameter": "Air.angle", "first": 0, "last": 10, "steps": 5}]}
+            ]
         }),
         _ => return None,
     };

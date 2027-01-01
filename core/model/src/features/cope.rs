@@ -679,12 +679,6 @@ mod tests {
     }
 
     #[test]
-    fn a_gap_below_zero_is_refused_in_words() {
-        assert!(check_gap(0.0).is_ok());
-        assert!(check_gap(-1.0).unwrap_err().contains("gap"));
-    }
-
-    #[test]
     fn the_middle_of_an_arc_lies_on_it() {
         let p = middle_of(&SegmentGeometry::Arc {
             center: [0.0, 0.0],

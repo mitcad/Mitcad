@@ -1,22 +1,28 @@
 # SPDX-License-Identifier: MIT
-# Edit Form's Transform (mitcad#5529, app/COMMANDS.md "Edit Form:
-# Transform") in an empty design:
+# Edit Form's Transform (mitcad#5529, mitcad#8224, app/COMMANDS.md "Edit
+# Form: Transform") in an empty design:
 #   1. Form: a box cage of 2 x 2 x 2 faces (the defaults), OK; an
 #      isometric view.
-#   2. Edit Form from the timeline opens on Transform. A face of the top
-#      picked (a 20 mm square at Z 20, its middle at X and Y 10 or -10): its
+#   2. Edit Form from the timeline opens on Transform. The face of the top
+#      with its middle at 10, -10, 20 picked (a 20 mm square): its
 #      handles all at the face's middle in the axis colors, three arrows,
 #      three rings and three plane squares (XY in Z's color, YZ in X's, ZX
-#      in Y's).
-#   3. Typed into its fields, Z Angle 45 and Z Distance 5: the preview;
-#      Apply (Enter) makes one undo step, Transform in Form1, by
-#      form.transform. The face turned about its middle and then moved up:
-#      its middle at Z 25, its box 28.284 x 28.284 x 0 mm (the square
-#      turned by 45 degrees).
+#      in Y's), and the X and Y Scale knobs half the face's diagonal
+#      (14.142 mm) out on the negative side; none along Z, where the face
+#      has no extent.
+#   3. Typed into its fields, Z Angle 45 and Z Distance 5: the preview, and
+#      nothing applied until Apply (Enter) makes one undo step, Transform in
+#      Form1, by form.transform. The face turned about its middle and then
+#      moved up: its middle at Z 25, its box 28.284 x 28.284 x 0 mm (the
+#      square turned by 45 degrees).
 #   4. Undo Last Edit takes the whole transform back: the face's middle at
 #      Z 20 again, its box 20 x 20 x 0 mm, the undo depth as before.
-#   5. The XY square dragged: both distances follow and the moved cage is
-#      previewed. Close.
+#   5. The X Scale knob dragged outwards and let go: applied without Apply,
+#      one edit and one undo step, the face wider along X alone. Undo Last
+#      Edit takes it back.
+#   6. The Z arrow dragged up and let go, then the XY square: each one more
+#      edit, the values back at their start and the handles at the moved
+#      picks. Close.
 # Run by tools/ui-form-transform-test.sh (Linux).
 expect-ever 'Browser arrow Root/Origin at' 30
 wait-idle
@@ -46,7 +52,7 @@ wait-log '^Form cage face [0-9]+ [(][+]z[)] at ' 30
 wait-idle
 capture-undo-depth before
 mark
-click-logged '^Form cage face [0-9]+ [(][+]z[)] at '
+click-view-point 10,-10,20
 wait-log '^Form edit picked: [{]"edges":[[][]],"faces":[[][0-9]+[]],"vertices":[[][]][}]$' 30
 wait-log '^Handle world Edit Form tx: origin -?10[.]0+,-?10[.]0+,20[.]0+, knob -?10[.]0+,-?10[.]0+,20[.]0+, color AxisX$' 30
 wait-log '^Handle world Edit Form ty: origin -?10[.]0+,-?10[.]0+,20[.]0+, knob .*, color AxisY$' 30
@@ -58,7 +64,9 @@ wait-log '^Handle world Edit Form tx[+]ty: plane at -?10[.]0+,-?10[.]0+,20[.]0+,
 wait-log '^Handle world Edit Form ty[+]tz: plane at -?10[.]0+,-?10[.]0+,20[.]0+, color AxisX$' 30
 wait-log '^Handle world Edit Form tz[+]tx: plane at -?10[.]0+,-?10[.]0+,20[.]0+, color AxisY$' 30
 wait-log '^Manipulator Edit Form tx[+]ty at ' 30
-expect-no-log '^Manipulator Edit Form move_'
+wait-log '^Handle world Edit Form sx: origin 10[.]0+,-10[.]0+,20[.]0+, knob -4[.]142[0-9]+,-10[.]0+,20[.]0+, color AxisX$' 30
+wait-log '^Handle world Edit Form sy: origin 10[.]0+,-10[.]0+,20[.]0+, knob 10[.]0+,-24[.]142[0-9]+,20[.]0+, color AxisY$' 30
+expect-no-log '^Manipulator Edit Form (move_|sz )'
 wait-idle
 
 # 3. Turned by 45 degrees about Z and moved up 5 mm by its fields, then
@@ -69,6 +77,7 @@ wait-idle
 type-in '^Panel Edit Form input tz at ' '5'
 wait-log '^Form edit preview: [0-9]+ lines$' 60
 wait-idle
+expect-no-log '^Form edit Transform in Form1: done'
 mark
 key Return
 wait-log '^Form edit Transform in Form1: done: [{]"angles":[[]0,0,0[.]785398[0-9]*[]],"by":[[]0,0,5[]],"cmd":"form[.]transform"' 60
@@ -89,14 +98,41 @@ expect-undo-depth ${before} 0
 wait-log '^Handle world Edit Form tx[+]ty: plane at -?10[.]0+,-?10[.]0+,20[.]0+, color AxisZ$' 30
 wait-idle
 
-# 5. The XY square dragged: X and Y Distance follow, the cage previewed
-#    moved; Close.
+# 5. The X Scale knob dragged outwards: applied when it is let go.
+mark
+drag-logged-to-view-point '^Manipulator Edit Form sx at ' -11.2,-10,20
+wait-log '^Handle drag Edit Form sx: color HandleActive$' 30
+wait-log '^Manipulator Edit Form sx dragged to 1[.][0-9]+$' 30
+wait-log '^Form edit Transform in Form1: done: [{]"angles":[[]0,0,0[]],"by":[[]0,0,0[]],"cmd":"form[.]transform",.*"factors":[[]1[.][0-9]+,1,1[]]' 60
+wait-log '^Form edit Form1: picked vertices about 10[.]000, -10[.]000, 20[.]000, box (2[1-9]|3[0-9])[.][0-9]+ x 20[.]000 x 0[.]000 mm$' 60
+wait-log '^Panel Edit Form note edits: 1 edit' 30
+wait-idle
+expect-no-log '^Applied Edit Form'
+expect-undo-depth ${before} 1
+mark
+click-logged '^Panel Edit Form action edits[.]0 at '
+wait-log '^Form edit undone: 0 edit[(]s[)] left$' 30
+wait-log '^Form edit Form1: picked vertices about 10[.]000, -10[.]000, 20[.]000, box 20[.]000 x 20[.]000 x 0[.]000 mm$' 60
+wait-log '^Handle world Edit Form sx: origin 10[.]0+,-10[.]0+,20[.]0+, knob -4[.]142[0-9]+,-10[.]0+,20[.]0+, color AxisX$' 30
+wait-idle
+expect-undo-depth ${before} 0
+
+# 6. The Z arrow and the XY square, each applied when it is let go; Close.
+mark
+drag-from '^Manipulator Edit Form tz at ' 0 -30
+wait-log '^Form edit Transform in Form1: done: [{]"angles":[[]0,0,0[]],"by":[[]0,0,[0-9.]+[]]' 60
+wait-log '^Panel Edit Form note edits: 1 edit' 30
+wait-log '^Handle world Edit Form tx[+]ty: plane at 10[.]0+,-10[.]0+,2[0-9][.][0-9]+, color AxisZ$' 30
+wait-idle
+expect-undo-depth ${before} 1
 mark
 drag-from '^Manipulator Edit Form tx[+]ty at ' 30 10
 wait-log '^Handle drag Edit Form tx[+]ty: color HandleActive$' 30
 wait-log '^Manipulator Edit Form tx[+]ty dragged to [-0-9.e]+, [-0-9.e]+$' 30
-wait-log '^Form edit preview: [0-9]+ lines$' 60
+wait-log '^Form edit Transform in Form1: done: ' 60
+wait-log '^Panel Edit Form note edits: 2 edit' 30
 wait-idle
+expect-undo-depth ${before} 2
 mark
 key Escape
 wait-log '^Closed Edit Form after [0-9]+$' 30

@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/view/MotionRelief.hpp app/view/NavigationTiming.hpp
+# check-all sources: app/view/FrameGpuTimer.hpp
 # check-all sources: app/view/ViewNavigation.hpp app/view/BodyStencil.cpp app/view/BodyStencil.hpp tools/cli
 # check-all sources: tools/ui-scripts/motion-relief.json tools/ui-scripts/motion-relief.mitcad-ui
 # check-all sources: tools/ui-scripts/motion-relief-path.mitcad-ui tools/ui-motion-relief-lib.sh
+# check-all alone: the frame times of its two runs are compared with each other
 # Lighter frames while the camera of a large view moves (mitcad#7385, MitCad
 # Cloud report 2616), on an assembly of 240 bodies, half of them instanced
 # copies (tools/ui-scripts/motion-relief.json). The same orbit
@@ -42,5 +44,7 @@ for layout in floating docked; do
   motion_run "$layout-lighter" no-edges "$work/lighter.mitcad-ui" 300 --chrome="$layout"
   lighter=$(motion_cost orbit 1)
   motion_compare "$layout" "$full" "$lighter" 3
+  # The graphics card's time on those frames (mitcad#8168).
+  grep -qE '; GPU [0-9]+\.[0-9]\)' <<< "$lighter" || ui_fail "$layout: no GPU time in: $lighter"
 done
 ui_finish 'UI lighter frames while the camera moves'

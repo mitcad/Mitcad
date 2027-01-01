@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+about = "headers of MitCad in check_core.hpp, one of them by a relative path to a file outside geometry/"
+want = [
+  { line = 3, message = "Includes MitCad's mitcad/geometry/shape.hpp: check_core.hpp and port/port_test.hpp lead here, and the port's tests test OCCT alone. A test that needs it includes it itself, or check.hpp does." },
+  { line = 4, message = "Includes MitCad's ../../core/cpp/names.hpp: check_core.hpp and port/port_test.hpp lead here, and the port's tests test OCCT alone. A test that needs it includes it itself, or check.hpp does." },
+]
+
+[[args]]
+path = "geometry/tests/check_core.hpp"
+text = '''
+#pragma once
+#include <string>
+#include "mitcad/geometry/shape.hpp"
+#include "../../core/cpp/names.hpp"
+'''
+
+[host.files]
+"core/cpp/names.hpp" = '''
+#pragma once
+'''

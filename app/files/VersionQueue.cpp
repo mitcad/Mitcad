@@ -13,6 +13,8 @@
 #include <QTimer>
 #include <QtLogging>
 
+#include "../framework/TestSync.hpp"
+
 namespace mitcad {
 namespace {
 
@@ -22,6 +24,13 @@ constexpr qint64 kSlowAsideMs = 100;
 constexpr int kStallTickMs = 50;
 // How long closing waits for the versions to go.
 constexpr int kCloseWaitSeconds = 10;
+
+// MITCAD_TEST_VERSION_DELAY_MS=<command>=<ms>: that much longer for a test.
+int testDelayMs(const QString& name) {
+  static const QString spec = qEnvironmentVariable("MITCAD_TEST_VERSION_DELAY_MS");
+  const qsizetype separator = spec.indexOf(QLatin1Char('='));
+  return separator > 0 && spec.left(separator) == name ? spec.mid(separator + 1).toInt() : 0;
+}
 
 } // namespace
 
@@ -136,7 +145,11 @@ void runAside(const QString& name, const std::function<void()>& work) {
   QElapsedTimer clock;
   clock.start();
   std::exception_ptr failure;
-  QThread* thread = QThread::create([&work, &failure] {
+  const int delay = testDelayMs(name);
+  QThread* thread = QThread::create([&work, &failure, delay] {
+    if (delay > 0) {
+      QThread::msleep(static_cast<unsigned long>(delay));
+    }
     try {
       work();
     } catch (...) {
@@ -149,6 +162,8 @@ void runAside(const QString& name, const std::function<void()>& work) {
     QEventLoop loop;
     QObject::connect(thread, &QThread::finished, &loop, &QEventLoop::quit);
     thread->start();
+    // The test driver's input waits as the user's does.
+    const TestSync::InputHeld held;
     loop.exec(QEventLoop::ExcludeUserInputEvents);
   }
   thread->wait();

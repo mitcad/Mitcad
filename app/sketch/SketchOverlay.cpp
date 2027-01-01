@@ -1472,23 +1472,25 @@ QString SketchOverlay::dimensionTooltip(const DimensionData& d) const {
 
 QString SketchOverlay::dimensionText(const DimensionData& d, double lengthScale, int textMode, NumberStyle decimals,
                                      LengthDisplay display, NumberStyle angleStyle) {
-  // An arc's sweep is an angle too (mitcad#3389), and a spline handle's
-  // angle (mitcad#3619).
-  const bool angle = d.type == QStringLiteral("angle") || d.type == QStringLiteral("arc_angle") ||
-                     d.type == QStringLiteral("handle_angle") || d.type == QStringLiteral("segment_angle");
+  const bool angle = d.isAngle();
   // Rounded after the unit's conversion; a value that rounds to zero is
   // "0.0000", never "-0.0000" (mitcad#3401). A horizontal or vertical
   // distance shows its size: a value below zero (an expression such as
   // r * cos(a)) only puts its point on the other side (mitcad#5804).
   const double measured = d.isAxisDistance() ? std::abs(d.measured) : d.measured;
   QString value = angle ? angleText(measured, angleStyle) : shownLength(measured, lengthScale, decimals, display);
+  QString mark;
   if (d.type == QStringLiteral("radius")) {
-    value = QStringLiteral("R") + value;
+    mark = QStringLiteral("R");
   } else if (d.type == QStringLiteral("diameter") || d.type == QStringLiteral("linear_diameter")) {
-    value = QStringLiteral("Ø") + value;
+    mark = QStringLiteral("Ø");
   } else if (d.type == QStringLiteral("arc_length")) {
-    value = QStringLiteral("⌒") + value;
+    mark = QStringLiteral("⌒");
   }
+  // With its own tolerance (mitcad#8219): after the value, or for limits the
+  // two sizes in its place, as an annotation has them.
+  const QString tolerance = d.toleranceText.isEmpty() ? QString() : QStringLiteral(" ") + d.toleranceText;
+  value = mark + (d.toleranceLimits && !tolerance.isEmpty() ? d.toleranceText : value + tolerance);
   // A formula, or a parameter's name alone (mitcad#7410), whose expression
   // may well be a number.
   if (!d.driven && (d.parameterLink || !plainNumber(d.expression))) {
@@ -1500,7 +1502,7 @@ QString SketchOverlay::dimensionText(const DimensionData& d, double lengthScale,
     case SketchController::DimensionText::Value:
       break;
     case SketchController::DimensionText::Name:
-      value = d.parameter;
+      value = d.parameter + tolerance;
       break;
     case SketchController::DimensionText::NameValue:
       value = QStringLiteral("%1 = %2").arg(d.parameter, value);
@@ -3249,6 +3251,20 @@ void SketchOverlay::paintSnap(QPainter& painter) const {
   }
   // On a guide, where the tool puts its point (mitcad#7599).
   const Snap snap = m_c.placedSnap();
+  // What the Object snap menu's action for the next point picked
+  // (mitcad#8194), and a dashed line from its first point to the place it
+  // gives (From's offset) or to the second (Mid Between 2 Points).
+  if (const std::vector<Snap> picks = m_c.snapOnceMarks(); !picks.empty()) {
+    if (snap.kind == Snap::Kind::Placed && m_c.cursorInView()) {
+      ToolPreview preview;
+      preview.line(picks.front().at, picks.size() > 1 ? picks.back().at : snap.at, ToolPreview::Style::Guide);
+      paintPreview(painter, preview);
+    }
+    for (const Snap& pick : picks) {
+      const SnapMarker marker = snapMarkerOf(pick);
+      paintSnapMarker(painter, marker == SnapMarker::None ? SnapMarker::Point : marker, m_c.toScreen(pick.at), kSnapColor);
+    }
+  }
   if (!snap.onGeometry() || !m_c.cursorInView()) {
     return;
   }
@@ -3886,6 +3902,17 @@ void SketchOverlay::paint(QPainter& painter) {
   } else if (m_c.draggingGeometry()) {
     // A single point dragged snaps as the tools' points do (mitcad#1538),
     // with the same marker.
+    if (const std::optional<CurveContact>& contact = m_c.dragContactShown()) {
+      // A dragged circle or arc touching another (mitcad#8098), as the
+      // drawing tools preview it.
+      ToolPreview touching;
+      if (const CurveData* other = m_c.model().curve(contact->curve)) {
+        touching.curve(other->curve, 2.0 * m_c.pixel(), ToolPreview::Style::Highlight);
+      }
+      touching.glyph = QStringLiteral("tangent");
+      touching.glyphAt = contact->at;
+      paintPreview(painter, touching);
+    }
     paintSnap(painter);
   }
   // Simplify Spline's spline as it was (mitcad#5550), dashed in the guide

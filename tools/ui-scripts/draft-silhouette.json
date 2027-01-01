@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Silhouette Curve from Draft Analysis (mitcad#8108) for tools/ui-scripts/draft-silhouette.mitcad-ui: a cylinder of 20 mm diameter, 40 long, lying along X (Cylinder1, F1, F1.b0) in component A (C1), whose occurrence is turned 90 degrees about X, so that the design's +Z is A's +Y. Root is active."},
+  {"cmd": "create_component", "name": "A",
+   "transform": {"translation": [0, 0, 30], "rotation": {"axis": [1, 0, 0], "angle": 1.5707963267948966}}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "yz", "center": [0, 0], "diameter": 20, "height": 40, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"expect": {"feature": "Cylinder1", "status": "ok", "body": "F1.b0", "has_face": "F1:side0"}}
+]

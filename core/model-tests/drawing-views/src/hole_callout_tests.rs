@@ -290,6 +290,21 @@ fn a_dragged_hole_callout_previews_the_same_group_as_its_move_draws() {
 }
 
 #[test]
+fn a_holes_diameter_tolerance_is_written_in_its_callouts() {
+    // mitcad#8219: on the drawing and on the model, after the diameter.
+    let (mut doc, _) = holed_drawing(json!({"diameter_tolerance": {"type": "fit", "code": "H7"}}));
+    add_callout(&mut doc);
+    assert_eq!(callout_texts(&doc), ["Ø6.6 H7 ↧ 10"]);
+    command(
+        &mut doc,
+        json!({"cmd": "add_annotation", "kind": "hole_callout",
+               "a": {"body": "F2.b0", "face": "F3:hole0.wall"}, "at": [10.0, 13.3, 20.0]}),
+    );
+    let model = query(&doc, json!({"query": "annotations"}))[0].clone();
+    assert_eq!(model["label"]["lines"], json!(["Ø6.6 H7 ↧ 10"]), "{model}");
+}
+
+#[test]
 fn a_hole_callout_writes_its_hole_and_follows_it() {
     let (mut doc, _) = counterbored();
     let id = add_callout(&mut doc);

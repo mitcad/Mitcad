@@ -128,6 +128,24 @@ void placeTests() {
   CHECK(drawnHere(snapshot, second, QString()));
   // A component placed nowhere: no occurrence.
   CHECK(drawnAt(snapshot, none, QStringLiteral("C7"), QStringList()).isEmpty());
+  // As empty as the root's, but nothing of it is drawn (a component that
+  // Remove Component took out, mitcad#8216); a hidden one's is placed.
+  for (const QString& component : {QStringLiteral("C0"), QStringLiteral("C2"), QStringLiteral("C7")}) {
+    DocumentSnapshot placed = design();
+    DocumentSnapshot::Feature plane;
+    plane.uid = QStringLiteral("F1");
+    plane.type = QStringLiteral("construction_plane");
+    plane.component = component;
+    placed.features.append(plane);
+    placed.featureShown.insert(plane.uid, true);
+    DocumentSnapshot::Body made;
+    made.component = component;
+    placed.bodies.insert(QStringLiteral("F2.b0"), made);
+    const bool somewhere = component != QStringLiteral("C7");
+    CHECK(placed.isPlaced(QStringLiteral("F1")) == somewhere);
+    CHECK(placed.isDrawn(QStringLiteral("F1")) == somewhere);
+    CHECK(placed.isPlaced(QStringLiteral("F2.b0")) == somewhere);
+  }
 }
 
 DocumentSnapshot::Feature sketchOf(const QString& component, const QString& place = QString()) {

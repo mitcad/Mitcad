@@ -1,0 +1,242 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntPatch_Intersection: where two surfaces touch and cross, a section line that ends
+close to the point does not stand for the one that leaves it, and a line of two
+parametric surfaces that goes through the point is split there (mitcad#7632).
+
+The case: two bent tubes of radius 1 across each other, bent opposite ways, that
+touch exactly on top and below, the seam of one of them 0.01 mm beside the point on
+top. Common of the two was empty, a valid shape, and Fuse and Cut had edges of one or
+three faces: in both orders at 0.01 mm, with the second tube as a torus and as a
+B-spline, and in one order at 0.02 mm.
+
+The causes, both in EndLinesAtCrossings (port patches 7122, 7212 and 7527):
+- For each of the four rays along which the section leaves the point, a line near a
+  probe on the ray, up to three zones out (0.012 mm; the zone is where the surfaces
+  part by less than the tolerance), counted as the one that follows it. The line on
+  the far side of the seam ends on the seam 0.0023 mm from the probe, within the
+  0.0036 mm allowed. So the piece from the point to the seam, 0.014 mm long, was
+  never walked. Now a line follows a ray only when it ends in the point (EndsAt).
+- For two parametric surfaces a crossing was looked for at the ends of the lines only.
+  A walk can go through the point and on, straight or, as here, from the one line into
+  the other: then both its ends are elsewhere, and the point was not found. Now the
+  lines are looked at where the surfaces are nearest to tangent too, as those of a
+  quadric are (PointsNearestToTangency).
+
+When the second applies: only where the lines meet in the point, by the rule of port
+patch 7527: the gap of the surfaces there is that of rounding, or the two branches it
+makes pass the point within the intersection's tolerance. Surfaces that pass each
+other with a larger gap keep their two branches (port patches 7350 and 7448). No new
+tolerance is added.
+
+The surfaces are evaluated along the lines through copies of their adaptors
+(ShallowCopy). An evaluation moves the cache of a B-spline surface, and with it the
+last digits of the walks to come.
+
+It needs the port patches 7122, 7212 and 7527 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7632.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+index d971e94e..6633a28e 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+@@ -684,6 +684,15 @@ occ::handle<IntPatch_WLine> PieceOfLine(const occ::handle<IntPatch_WLine>& theLi
+   return aPiece;
+ }
+ 
++//! (mitcad#7632) Whether the line begins or ends in the crossing.
++bool EndsAt(const occ::handle<IntPatch_WLine>& theLine,
++            const LinesCrossing&               theCrossing,
++            const double                       theTol)
++{
++  return theLine->Point(1).Value().Distance(theCrossing.P) <= theTol
++         || theLine->Point(theLine->NbPnts()).Value().Distance(theCrossing.P) <= theTol;
++}
++
+ //! Whether the points from and to the crossing lie along two of its rays.
+ bool LieOnTwoRays(const LinesCrossing& theCrossing, const gp_Pnt& theP1, const gp_Pnt& theP2)
+ {
+@@ -703,6 +712,22 @@ bool LieOnTwoRays(const LinesCrossing& theCrossing, const gp_Pnt& theP1, const g
+   return aRays[0] >= 0 && aRays[1] >= 0 && aRays[0] != aRays[1];
+ }
+ 
++//! (mitcad#7632) Whether the line goes through the crossing on its way from
++//! the point theI - 1 to the point theI.
++bool PassesBetween(const occ::handle<IntPatch_WLine>& theLine,
++                   const LinesCrossing&               theCrossing,
++                   const int                          theI)
++{
++  if (theI < 2 || theI > theLine->NbPnts())
++  {
++    return false;
++  }
++  const gp_Pnt& aQ = theLine->Point(theI - 1).Value();
++  const gp_Pnt& aP = theLine->Point(theI).Value();
++  return gp_Vec(theCrossing.P, aQ).Dot(gp_Vec(theCrossing.P, aP)) < 0.
++         && LieOnTwoRays(theCrossing, aQ, aP);
++}
++
+ //! Appends the line to theLines, ended at the crossing or split there where
+ //! it reaches it; what of it lies in the crossing's zone goes.
+ //! theKeepsEnded (mitcad#7212): a line that ends within the tolerance of the
+@@ -746,16 +771,11 @@ void AppendEndedAt(const occ::handle<IntPatch_WLine>&                 theLine,
+       isFromCross = true;
+       continue;
+     }
+-    if (aFrom > 0)
++    if (aFrom > 0 && PassesBetween(theLine, theCrossing, i))
+     {
+-      const gp_Pnt& aQ = theLine->Point(i - 1).Value();
+-      if (gp_Vec(theCrossing.P, aQ).Dot(gp_Vec(theCrossing.P, aP)) < 0.
+-          && LieOnTwoRays(theCrossing, aQ, aP))
+-      {
+-        isChanged = true;
+-        endPiece(i - 1, true);
+-        isFromCross = true;
+-      }
++      isChanged = true;
++      endPiece(i - 1, true);
++      isFromCross = true;
+     }
+     if (aFrom == 0)
+     {
+@@ -1028,9 +1048,7 @@ void DropLinesWalkedAgain(const LinesCrossing&
+   {
+     const occ::handle<IntPatch_WLine>& aLine = theLines(i);
+     const int                          aNb   = aLine->NbPnts();
+-    if ((aLine->Point(1).Value().Distance(theCrossing.P) > theTol
+-         && aLine->Point(aNb).Value().Distance(theCrossing.P) > theTol)
+-        || DistanceToLine(aLine, theProbe) > theNear)
++    if (!EndsAt(aLine, theCrossing, theTol) || DistanceToLine(aLine, theProbe) > theNear)
+     {
+       continue;
+     }
+@@ -1362,10 +1380,10 @@ bool PartLinesAtCrossing(const Adaptor3d_Surface&
+ 
+ //! Ends the walked lines of theLines at the surfaces' crossings, and walks
+ //! the lines missing there. theIsQuadric (mitcad#7212): the walk of a quadric
+-//! and a parametric surface, whose lines are looked at between their ends too
+-//! and stay as walked where they end in the crossing already. (mitcad#7448)
+-//! Where the surfaces pass each other its lines stay as walked too, unless the
+-//! walk went wrong there (IsWalkedWrong): they go on along the branches then.
++//! and a parametric surface, whose lines stay as walked where they end in the
++//! crossing already. (mitcad#7448) Where the surfaces pass each other its lines
++//! stay as walked too, unless the walk went wrong there (IsWalkedWrong): they
++//! go on along the branches then.
+ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1,
+                          const occ::handle<Adaptor3d_TopolTool>&           theD1,
+                          const occ::handle<Adaptor3d_Surface>&             theS2,
+@@ -1391,14 +1409,26 @@ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1
+       aLines.Append(aLine);
+     }
+   }
++  if (aLines.IsEmpty())
++  {
++    return;
++  }
++  // (mitcad#7632) Between the ends of the lines of two parametric surfaces the
++  // surfaces are looked at through copies: an evaluation moves the cache of a
++  // B-spline surface, and with it the last digits of the walks to come.
++  const occ::handle<Adaptor3d_Surface> aCopy1 = theIsQuadric ? theS1 : theS1->ShallowCopy();
++  const occ::handle<Adaptor3d_Surface> aCopy2 = theIsQuadric ? theS2 : theS2->ShallowCopy();
+   NCollection_DynamicArray<LinesCrossing> aCrossings;
+   // (mitcad#7448) An offset surface has no derivatives where it turns back or its
+   // basis has a pole, which is on a border as a rule: no crossing is found there.
+-  const auto hasCrossing = [&](const double theX[4], LinesCrossing& theCrossing) {
++  const auto hasCrossing = [&](const Adaptor3d_Surface& theOn1,
++                               const Adaptor3d_Surface& theOn2,
++                               const double             theX[4],
++                               LinesCrossing&           theCrossing) {
+     try
+     {
+       OCC_CATCH_SIGNALS
+-      return FindCrossing(*theS1, *theS2, theX, theTolTang, theCrossing);
++      return FindCrossing(theOn1, theOn2, theX, theTolTang, theCrossing);
+     }
+     catch (const Standard_Failure&)
+     {
+@@ -1413,24 +1443,31 @@ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1
+     NCollection_DynamicArray<int> aPoints;
+     aPoints.Append(1);
+     aPoints.Append(theLine->NbPnts());
+-    if (theIsQuadric)
+-    {
+-      PointsNearestToTangency(*theS1, *theS2, theLine, aPoints);
+-    }
++    PointsNearestToTangency(*aCopy1, *aCopy2, theLine, aPoints);
+     for (int i = 0; i < aPoints.Length(); ++i)
+     {
+-      double aX[4];
+-      theLine->Point(aPoints(i)).Parameters(aX[0], aX[1], aX[2], aX[3]);
++      const bool               isBetween = !theIsQuadric && i > 1; // the first two are the ends
++      const Adaptor3d_Surface& aS1       = isBetween ? *aCopy1 : *theS1;
++      const Adaptor3d_Surface& aS2       = isBetween ? *aCopy2 : *theS2;
++      const int                aPoint    = aPoints(i);
++      double                   aX[4];
++      theLine->Point(aPoint).Parameters(aX[0], aX[1], aX[2], aX[3]);
+       LinesCrossing aCrossing;
+-      const bool isInside = IsInsideOrOnSeam(*theS1, theD1, *theS2, theD2, aX);
+-      if ((!isInside && !theIsQuadric) || !hasCrossing(aX, aCrossing)
+-          || aCrossing.P.Distance(theLine->Point(aPoints(i)).Value()) > aCrossing.Zone)
++      const bool isInside = IsInsideOrOnSeam(aS1, theD1, aS2, theD2, aX);
++      if ((!isInside && !theIsQuadric) || !hasCrossing(aS1, aS2, aX, aCrossing))
++      {
++        continue;
++      }
++      if (aCrossing.P.Distance(theLine->Point(aPoint).Value()) > aCrossing.Zone
++          && !(isBetween
++               && (PassesBetween(theLine, aCrossing, aPoint)
++                   || PassesBetween(theLine, aCrossing, aPoint + 1))))
+       {
+         continue;
+       }
+       if (theIsQuadric && aCrossing.IsParted())
+       {
+-        if (!IsPartedInDomains(*theS1, theD1, *theS2, theD2, aCrossing))
++        if (!IsPartedInDomains(aS1, theD1, aS2, theD2, aCrossing))
+         {
+           continue;
+         }
+@@ -1442,15 +1479,18 @@ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1
+         // gap over the surfaces' curvature away, and the walk has both, up to the
+         // seam. The point is their end as long as a vertex there reaches them. A
+         // gap of the rounding of coordinates, some metres long, is none.
++        // (mitcad#7632) So it is between the ends of a line of two parametric
++        // surfaces: without a gap a line there goes through the point, straight
++        // on or, as a walk may, from one of the two lines into the other.
+         if (!isInside
+-            || ((!IsInside(theD1, theD2, aX) || !IsInside(theD1, theD2, aCrossing.X))
++            || ((isBetween || !IsInside(theD1, theD2, aX) || !IsInside(theD1, theD2, aCrossing.X))
+                 && aCrossing.Gap > 1.e-12 && std::sqrt(2. * aCrossing.Bend) > theTolTang))
+         {
+           continue;
+         }
+-        PutOnSeams(*theS1, *theS2, theTolTang, aCrossing);
+-        if (!IsInsideOrOnSeam(*theS1, theD1, *theS2, theD2, aCrossing.X)
+-            || !IsCrossingInDomains(*theS1, theD1, *theS2, theD2, aCrossing))
++        PutOnSeams(aS1, aS2, theTolTang, aCrossing);
++        if (!IsInsideOrOnSeam(aS1, theD1, aS2, theD2, aCrossing.X)
++            || !IsCrossingInDomains(aS1, theD1, aS2, theD2, aCrossing))
+         {
+           continue;
+         }
+@@ -1537,10 +1577,14 @@ void EndLinesAtCrossings(const occ::handle<Adaptor3d_Surface>&             theS1
+         continue;
+       }
+       const double aNear     = 0.3 * aDist * aCrossing.Sine;
+-      const auto   isCovered = [&](const NCollection_DynamicArray<occ::handle<IntPatch_WLine>>& theOf) {
++      // (mitcad#7632) A line follows the ray only when it comes from the
++      // crossing. One that ends on a seam close behind the probe is on the
++      // other side of the seam.
++      const auto isCovered = [&](const NCollection_DynamicArray<occ::handle<IntPatch_WLine>>& theOf) {
+         for (int i = 0; i < theOf.Length(); ++i)
+         {
+-          if (DistanceToLine(theOf(i), aProbe) <= aNear)
++          if (EndsAt(theOf(i), aCrossing, theTolTang)
++              && DistanceToLine(theOf(i), aProbe) <= aNear)
+           {
+             return i;
+           }

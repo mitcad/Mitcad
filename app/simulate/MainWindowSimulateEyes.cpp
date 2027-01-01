@@ -12,22 +12,32 @@
 // default), none for a study without results. A study without results shows
 // its mesh, when one was made, and one that is being solved the load steps
 // kept so far (mitcad#6969). View state only: no model command, no undo step.
+// Show Results / Hide Results is the current study's eye as a command, Mesh
+// Edges and Supports and Loads the Results panel's checks (mitcad#8158).
 #include "../MainWindow.hpp"
 #include "../OcctViewer.hpp"
 #include "../browser/BrowserController.hpp"
 #include "../browser/BrowserPanel.hpp"
 #include "../framework/CommandSession.hpp"
+#include "../framework/CommandRegistry.hpp"
+#include "../framework/Icons.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/Theme.hpp"
 #include "../mcp/LogNames.hpp"
 #include "FlowStudy.hpp"
 #include "NonlinearSteps.hpp"
 #include "SimulationResults.hpp"
 
+#include <algorithm>
 #include <exception>
+#include <utility>
 
+#include <QAction>
+#include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QPointer>
+#include <QSet>
 #include <QtLogging>
 
 namespace mitcad {
@@ -82,6 +92,10 @@ void MainWindow::setSimulationShown(const simulate::ResultsMesh& mesh, bool draw
       updateActions();
     }
   }
+  // The symbols over a mesh go with it.
+  if (simulationSymbolsOverMesh() != m_simulationSymbolsDrawnOnMesh) {
+    showSimulationGlyphs();
+  }
 }
 
 void MainWindow::clearSimulationShown() {
@@ -90,12 +104,19 @@ void MainWindow::clearSimulationShown() {
   setSimulationShown(simulate::ResultsMesh());
 }
 
-void MainWindow::hideSimulationResults(const QString& by) {
+void MainWindow::hideSimulationResults(const QString& by, bool symbols) {
   // The eye and the session's switch off (mitcad#5924): a tab change then
   // shows nothing.
   m_simulationResultsOn = false;
   m_simulationFollowed.clear();
+  if (symbols) {
+    m_simulationSymbolsHidden.insert(m_simulationShown.empty() ? simulationStudy() : m_simulationShown.study);
+  }
   clearSimulationShown();
+  if (symbols) {
+    showSimulationGlyphs();
+    syncSimulationResultActions();
+  }
   qInfo().noquote() << QStringLiteral("Simulation results switch: off by %1").arg(by);
 }
 
@@ -245,10 +266,9 @@ void MainWindow::simulationStudyEye(const QString& study) {
   }
   const bool shown = !m_simulationShown.empty() && m_simulationShown.study == study;
   if (shown) {
-    // Off: its results leave, and the session's switch goes off.
-    m_simulationResultsOn = false;
-    m_simulationFollowed.clear();
-    clearSimulationShown();
+    // Off: its results leave with its symbols, and the session's switch
+    // goes off.
+    hideSimulationResults(QStringLiteral("the eye of %1").arg(study), true);
     qInfo().noquote() << QStringLiteral("Simulation study eye %1: off; results switch off").arg(study);
     return;
   }
@@ -260,12 +280,123 @@ void MainWindow::simulationStudyEye(const QString& study) {
   }
   m_simulationResultsOn = true;
   m_simulationFollowed.clear();
+  m_simulationSymbolsHidden.remove(study);
   qInfo().noquote() << QStringLiteral("Simulation study eye %1: on; results switch on").arg(study);
   // The current study, its type's tab shown in the Simulate workspace
   // (outside it the workspace stays); the results follow it.
   setSimulationStudy(study);
   followSimulationResults();
   followSimulationGlyphs();
+}
+
+// ---------------------------------------------------------------------------
+// Show Results / Hide Results, Mesh Edges and Supports and Loads as commands
+// (mitcad#8158): the same state as the study's eye and the Results panel's
+// checks, without opening it.
+
+bool MainWindow::simulationMeshInView() const {
+  return !m_simulationShown.empty() && m_simulationShown.quantity == QLatin1String("element_quality");
+}
+
+bool MainWindow::simulationSymbolsOverMesh() const {
+  return simulationMeshInView() && m_simulationSymbolsOnMesh.contains(m_simulationShown.study);
+}
+
+QString MainWindow::simulationSymbolsStudy() const {
+  if (m_simulationShown.empty()) {
+    return simulateWorkspaceShown() ? simulationStudy() : QString();
+  }
+  // A flow study's picture has its own symbols.
+  return m_simulationShownField.isEmpty() && !simulationMeshInView() ? QString() : m_simulationShown.study;
+}
+
+bool MainWindow::simulationSymbolsOffered() const {
+  const QJsonObject study = m_snapshot.simulationStudy(simulationSymbolsStudy());
+  if (m_simulationShown.empty() && kindOf(study) == QLatin1String("airflow")) {
+    return !study.isEmpty(); // the wind and the ground
+  }
+  // A thermal study's conditions have no symbols (study_glyphs).
+  for (const char* list : {"supports", "loads"}) {
+    if (!study.value(QLatin1String(list)).toArray().isEmpty()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool MainWindow::simulationSymbolsShown() const {
+  if (!simulationSymbolsOffered()) {
+    return false;
+  }
+  if (m_simulationShown.empty()) {
+    return !m_simulationSymbolsHidden.contains(simulationStudy());
+  }
+  return simulationMeshInView() ? simulationSymbolsOverMesh()
+                                : m_simulationShownField.value(QStringLiteral("glyphs")).toBool();
+}
+
+void MainWindow::toggleSimulationSymbols() {
+  const QString study = simulationSymbolsStudy();
+  if (!simulationSymbolsOffered()) {
+    return;
+  }
+  if (!m_simulationShown.empty() && !simulationMeshInView()) {
+    toggleSimulationOverlay(QStringLiteral("glyphs")); // on the shape as it is drawn
+    return;
+  }
+  const bool on = !simulationSymbolsShown();
+  // Beside a mesh they are drawn over it; alone they are the study's own.
+  QSet<QString>& listed = m_simulationShown.empty() ? m_simulationSymbolsHidden : m_simulationSymbolsOnMesh;
+  if (on == m_simulationShown.empty()) {
+    listed.remove(study);
+  } else {
+    listed.insert(study);
+  }
+  showSimulationGlyphs();
+  syncSimulationResultActions();
+  qInfo().noquote() << QStringLiteral("Simulation supports and loads of %1: %2")
+                           .arg(study, on ? QStringLiteral("on") : QStringLiteral("off"));
+}
+
+void MainWindow::toggleSimulationResults() {
+  if (m_simulationShown.empty()) {
+    simulationStudyEye(simulationStudy());
+  } else {
+    hideSimulationResults(QStringLiteral("Hide Results"), true);
+  }
+}
+
+void MainWindow::syncSimulationResultActions() {
+  // An open panel's preview is not what is kept: the names stay.
+  if (m_session) {
+    return;
+  }
+  const QString id = QStringLiteral("simulate.hide_results");
+  const bool hides = !m_simulationShown.empty();
+  const QString name = hides ? tr("Hide Results") : tr("Show Results");
+  const auto& commands = m_registry->commands();
+  const auto def = std::find_if(commands.begin(), commands.end(), [&id](const auto& one) { return one->id == id; });
+  QAction* action = m_registry->action(id);
+  if (action != nullptr && def != commands.end() && (*def)->name != name) {
+    (*def)->icon = hides ? QStringLiteral("eye-off") : QStringLiteral("eye");
+    action->setIcon(themeIcon((*def)->icon));
+    m_registry->rename(id, name,
+                       hides ? tr("Takes the results and the study's symbols off the view")
+                             : tr("Shows the current study's results as they were shown last"),
+                       hides ? QCoreApplication::translate("RibbonLabel", "Hide Results")
+                             : QCoreApplication::translate("RibbonLabel", "Show Results"));
+    qInfo().noquote() << QStringLiteral("Simulation results command: %1")
+                             .arg(hides ? QStringLiteral("Hide Results") : QStringLiteral("Show Results"));
+  }
+  const std::pair<const char*, bool> checks[] = {
+      {"simulate.mesh_edges", simulationMeshEdgesOffered() && simulationMeshEdgesShown()},
+      {"simulate.supports_loads", simulationSymbolsShown()}};
+  for (const auto& [check, on] : checks) {
+    if (QAction* one = m_registry->action(QString::fromLatin1(check))) {
+      one->setCheckable(true);
+      one->setChecked(on);
+    }
+  }
 }
 
 void MainWindow::followSimulationResults() {

@@ -26,7 +26,9 @@
 //!   step and back, mitcad#2931; see `Sim::finish`).
 //!   A run fails when the simulator makes no progress for a minute (no
 //!   answer, no message, no new state, position or planner in its status
-//!   reports), however long the whole run takes on a loaded machine.
+//!   reports), however long the whole run takes on a loaded machine, and
+//!   says what it saw: the last status reports, what the stream waited
+//!   for, the planner's free blocks and the stepper's restarts.
 //!   `MITCAD_SIM_DEBUG` set prints the exchange.
 //!
 //! Both simulators are GPL programs run as separate processes, never
@@ -51,6 +53,7 @@
 //! and grblHAL split arcs into chords within their arc tolerance ($12,
 //! 0.002 mm). The comparisons allow these, nothing more.
 
+use std::collections::VecDeque;
 use std::f64::consts::{FRAC_PI_2, TAU};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -244,6 +247,7 @@ fn plate() -> Program {
             extension: 0.0,
             finishing: None,
             finish_feed: None,
+            slot_feed: None,
             repeat_finishing: false,
             finishing_overlap: 0.0,
             sides: Vec::new(),
@@ -496,6 +500,7 @@ fn plate_of_many_ways(areas: &Areas) -> Program {
             extension: 0.0,
             finishing: None,
             finish_feed: None,
+            slot_feed: None,
             repeat_finishing: false,
             finishing_overlap: 0.0,
             sides: Vec::new(),
@@ -559,6 +564,7 @@ fn ramped_down_the_contour() -> Program {
                 sides: Vec::new(),
                 finishing: None,
                 finish_feed: None,
+                slot_feed: None,
                 repeat_finishing: false,
                 finishing_overlap: 0.0,
                 finishing_stepdowns: None,
@@ -615,6 +621,8 @@ fn machine(changer: ToolChanger, park: Option<P3>) -> Machine {
         tool_change_z: None,
         acceleration: None,
         corner_tolerance: None,
+        max_feed_z: None,
+        acceleration_z: None,
     }
 }
 
@@ -1452,16 +1460,18 @@ mod grblhal_sim {
             }
         }
 
-        /// Notes a line from the controller, taken at `now`.
-        fn saw(&mut self, line: &str, now: Instant) {
+        /// Notes a line from the controller, taken at `now`, and returns
+        /// whether it is progress.
+        fn saw(&mut self, line: &str, now: Instant) -> bool {
             if line.starts_with('<') {
                 let key = progress_key(line);
                 if key == self.status {
-                    return;
+                    return false;
                 }
                 self.status = key;
             }
             self.at = now;
+            true
         }
 
         /// Whether the controller made no progress for `STALL` up to `now`.
@@ -1485,6 +1495,52 @@ mod grblhal_sim {
         key
     }
 
+    /// What was sent and received last, for the message of a run that
+    /// stands still: how it came there, and what was said since.
+    #[derive(Default)]
+    struct Exchange {
+        /// The last `LEAD` lines up to the last progress.
+        before: VecDeque<String>,
+        /// The first and the last `EDGE` lines since then.
+        since: VecDeque<String>,
+        /// The lines left out between those.
+        left_out: usize,
+        /// The status reports since the last progress.
+        reports: usize,
+    }
+
+    impl Exchange {
+        const LEAD: usize = 40;
+        const EDGE: usize = 12;
+
+        fn note(&mut self, line: String) {
+            self.since.push_back(line);
+            if self.since.len() > 2 * Self::EDGE {
+                self.since.remove(Self::EDGE);
+                self.left_out += 1;
+            }
+        }
+
+        /// The last line noted was progress.
+        fn progressed(&mut self) {
+            self.mark_left_out();
+            self.before.append(&mut self.since);
+            while self.before.len() > Self::LEAD {
+                self.before.pop_front();
+            }
+            self.reports = 0;
+        }
+
+        /// Puts the number of the lines left out in their place.
+        fn mark_left_out(&mut self) {
+            if self.left_out > 0 {
+                let text = format!("... {} more", self.left_out);
+                self.since.insert(Self::EDGE, text);
+                self.left_out = 0;
+            }
+        }
+    }
+
     struct Sim {
         child: Child,
         stream: TcpStream,
@@ -1495,6 +1551,13 @@ mod grblhal_sim {
         capacity: u32,
         /// How often the stepper was started again (see `restart`).
         restarts: usize,
+        exchange: Exchange,
+        /// The last status report.
+        report: String,
+        /// What the stream waits for.
+        waiting: String,
+        /// The program's line sent last, from 1; 0 before the first.
+        at_line: usize,
     }
 
     impl Sim {
@@ -1557,6 +1620,10 @@ mod grblhal_sim {
                 progress: Progress::new(started),
                 capacity: 0,
                 restarts: 0,
+                exchange: Exchange::default(),
+                report: String::new(),
+                waiting: "the first status report".into(),
+                at_line: 0,
             };
             s.skip_startup();
             (s, blocks)
@@ -1586,17 +1653,20 @@ mod grblhal_sim {
                     if l.is_empty() {
                         continue;
                     }
-                    if std::env::var_os("MITCAD_SIM_DEBUG").is_some() {
-                        eprintln!("{:.3} < {l}", self.started.elapsed().as_secs_f64());
+                    self.note('<', &l);
+                    if l.starts_with('<') {
+                        self.report.clone_from(&l);
                     }
-                    self.progress.saw(&l, Instant::now());
+                    if self.progress.saw(&l, Instant::now()) {
+                        self.exchange.progressed();
+                    } else {
+                        self.exchange.reports += 1;
+                    }
                     return Some(l);
                 }
-                assert!(
-                    !self.progress.stalled(Instant::now()),
-                    "the grblHAL simulator stopped answering: no progress for {} s",
-                    STALL.as_secs()
-                );
+                if self.progress.stalled(Instant::now()) {
+                    panic!("{}", self.standstill());
+                }
                 let mut buf = [0u8; 4096];
                 match self.stream.read(&mut buf) {
                     Ok(0) => panic!("the grblHAL simulator closed the connection"),
@@ -1609,14 +1679,52 @@ mod grblhal_sim {
             }
         }
 
-        fn send(&mut self, bytes: &[u8]) {
+        /// Notes a line sent (`>`) or received (`<`), and prints it with
+        /// `MITCAD_SIM_DEBUG` set.
+        fn note(&mut self, way: char, text: &str) {
+            let line = format!("{:.3} {way} {text}", self.started.elapsed().as_secs_f64());
             if std::env::var_os("MITCAD_SIM_DEBUG").is_some() {
-                eprintln!(
-                    "{:.3} > {:?}",
-                    self.started.elapsed().as_secs_f64(),
-                    String::from_utf8_lossy(bytes)
-                );
+                eprintln!("{line}");
             }
+            self.exchange.note(line);
+        }
+
+        /// What was seen of a run without progress: whether the controller
+        /// still answers, what the stream waits for, the planner, the
+        /// stepper's restarts and the exchange around the last progress.
+        fn standstill(&mut self) -> String {
+            let answers = match self.exchange.reports {
+                0 => "it says nothing any more".to_string(),
+                n => format!(
+                    "it still answers, {n} status reports with the same state, position and planner"
+                ),
+            };
+            let free = planner_free(&self.report).map_or("unknown".into(), |f| f.to_string());
+            self.exchange.mark_left_out();
+            let list = |lines: &VecDeque<String>| -> String {
+                lines.iter().map(|l| format!("\n    {l}")).collect()
+            };
+            format!(
+                "the grblHAL simulator made no progress for {} s: {answers}\n  \
+                 waiting for {}, at line {} of the program\n  \
+                 last status report: {}\n  \
+                 free planner blocks: {free} of {}\n  \
+                 stepper started again: {} times\n  \
+                 up to the last progress:{}\n  \
+                 since then:{}",
+                STALL.as_secs(),
+                self.waiting,
+                self.at_line,
+                self.report,
+                self.capacity,
+                self.restarts,
+                list(&self.exchange.before),
+                list(&self.exchange.since),
+            )
+        }
+
+        fn send(&mut self, bytes: &[u8]) {
+            self.note('>', &format!("{:?}", String::from_utf8_lossy(bytes)));
             self.stream.write_all(bytes).unwrap();
         }
 
@@ -1636,6 +1744,7 @@ mod grblhal_sim {
         /// change, a pause) as the operator would; other lines go to
         /// `others`.
         fn command(&mut self, text: &str, others: &mut Vec<String>, holds: &mut usize) -> String {
+            self.waiting = format!("the answer to {text:?}");
             self.send(format!("{text}\n").as_bytes());
             loop {
                 match self.line() {
@@ -1674,6 +1783,7 @@ mod grblhal_sim {
         /// Waits until the machine is idle with nothing left in the
         /// planner (or in an alarm) and returns that status.
         fn settle(&mut self, others: &mut Vec<String>) -> String {
+            self.waiting = "the end of the motion".into();
             loop {
                 let st = self.status(others);
                 if st.starts_with("<Alarm")
@@ -1811,6 +1921,7 @@ mod grblhal_sim {
         }
         others.clear();
         // The planner's size: its free blocks when nothing moves.
+        s.waiting = "a status report".into();
         let first = s.status(&mut others);
         s.capacity = planner_free(&first).expect("the status reports the planner");
         let lines: Vec<String> = gcode.lines().map(str::to_string).collect();
@@ -1841,6 +1952,7 @@ mod grblhal_sim {
             {
                 s.settle(&mut others);
             }
+            s.at_line = i + 1;
             let a = s.command(&clean, &mut others, &mut holds);
             run.answers.push(Some(a));
         }
@@ -1869,16 +1981,16 @@ mod grblhal_sim {
             others.push(last);
             None
         };
+        s.waiting = "the simulator's own end".into();
         s.send(&[0x06]);
         // Its end is bounded too: within `STALL` of its last progress.
         let ok = loop {
             if let Some(status) = s.child.try_wait().expect("the grblHAL simulator ends") {
                 break status;
             }
-            assert!(
-                !s.progress.stalled(Instant::now()),
-                "the grblHAL simulator does not end"
-            );
+            if s.progress.stalled(Instant::now()) {
+                panic!("{}", s.standstill());
+            }
             std::thread::sleep(Duration::from_millis(20));
         };
         assert!(ok.success(), "the grblHAL simulator failed: {ok}");

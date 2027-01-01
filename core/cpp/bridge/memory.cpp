@@ -450,6 +450,10 @@ void release_free_memory() {
 #endif
 }
 
+std::uint64_t failed_allocations_so_far() {
+  return static_cast<std::uint64_t>(geometry::failed_allocations_so_far());
+}
+
 MemoryUse memory_use() {
   Tightest tightest;
 #if defined(_WIN32)

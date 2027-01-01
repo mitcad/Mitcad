@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: MIT
+# A Hole on the Z axis whose preview does not end (mitcad#8156, cloud report
+# #2820), on hole-preview-hang.json (a cylinder 20 across from the origin 15
+# up, F1.b0; the axis is picked above it), opened with spare = 2 mm, a
+# change for Autosave to write (every 2 s, into ${MITCAD_TEST_WORK}/autosave):
+#   1. The hole's kernel call does not return (kernel-hang: it first waits a
+#      minute deaf to any cancel). Hole, Place On the Z axis: its preview
+#      hangs, and Autosave skips. A Diameter typed drops it: it is given up
+#      within seconds and the typed value's preview starts, which hangs too.
+#      Esc stops that one and ends the command: no hole, nothing to undo,
+#      the body as it was.
+#   2. Without the hang: Hole on the axis again, 10 mm across and 10 deep,
+#      previews and OK makes it; Autosave writes the change.
+# Run by tools/ui-hole-preview-hang-test.sh.
+expect-ever 'View area' 30
+wait-idle 30
+window-resize 1400 990
+expect-model-bodies 1 4712.388980
+wait-log '^Autosaved hole-preview-hang[.]mitcad: ' 30
+mark
+click-logged '^Browser eye Root/Origin at '
+wait-log '^View origin drawn: ' 20
+wait-idle
+# (Showing the origin is an undo step of its own.)
+capture-undo-depth initial_depth
+command view.iso
+wait-idle
+view-scale 0.4 0,0,0
+wait-idle
+
+# 1. The first preview is held.
+mark
+command solid.hole
+wait-log '^Command Hole started' 30
+wait-idle 30
+kernel-hang 60
+mark
+click-view-point 0,0,30
+wait-log '^Hole Place On: 1 axis \[axis z\]' 20
+wait-log '^Computing preview started' 30
+sleep 3000
+expect-model-busy true
+wait-log '^Autosave skipped: busy' 10
+# A typed value supersedes it. (While a job holds the model only steps that
+# do not wait for it run.)
+mark
+qt-type-now input_diameter '7 mm'
+capture dropped '^Preview Hole: dropped after ([0-9]+) ms for a typed value$' 10
+wait-log '^Computing preview cancelled after ' 10
+wait-log '^Computing preview started' 10
+sleep 1000
+expect-model-busy true
+# Esc stops the typed value's preview and ends the command. (Within the
+# wait's 10 s, far from the minute its call waits.)
+focus-main
+mark
+key-now Escape
+wait-log '^Computing preview cancelled after ' 10
+wait-log '^Command Hole cancelled' 10
+wait-idle 10
+expect-model-busy false
+kernel-hang 0
+expect-never '^Added 1 hole|^Preview Hole: ok'
+expect-model-bodies 1 4712.388980
+expect-undo-depth ${initial_depth} 0
+
+# 2. The next command runs as ever.
+mark
+command solid.hole
+wait-log '^Command Hole started' 30
+wait-idle 30
+mark
+click-view-point 0,0,30
+wait-log '^Hole Place On: 1 axis \[axis z\]' 20
+wait-log '^Preview Hole: ok' 30
+wait-idle 30
+mark
+type-in '^Panel Hole input diameter at ' '10 mm'
+wait-log '^Preview Hole: ok' 30
+wait-idle 30
+type-in '^Panel Hole input depth at ' '10 mm'
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Added 1 hole[(]s[)]' 30
+wait-idle 30
+# 1500 pi less the bore of 250 pi and its 118-degree point of 78.652 mm3.
+capture drilled 'Body \S+ [(]F1[.]b0[)]: volume [0-9.]+ -> ([0-9.]+) mm3' 30
+expect-near ${drilled} 3848.338346 1e-6 0.01
+expect-undo-depth ${initial_depth} 1
+wait-log '^Autosaved hole-preview-hang[.]mitcad: ' 30
+expect-never 'The document was read while a job computes it|TestDriver: FAIL'

@@ -399,6 +399,61 @@ fn a_library_box_inserted_with_options_keeps_its_hinge_within_the_options_limit(
 }
 
 #[test]
+fn parts_with_and_without_options_take_another_version_in_one_step() {
+    let library = Library::new();
+    let mut doc = with_library(&library);
+    // Each kind of linked part: with its components and options, a part of
+    // a design of several (a derived part), and without options.
+    let mut insert = |component: &str, one: Option<&str>, options: &InsertOptions| {
+        doc.insert_library(&part(component, "v1.0.0", one), options)
+            .unwrap()
+            .component
+    };
+    let tree = insert("hinge-box", None, &with_open("60 deg"));
+    let derived = insert("hinge-case", Some("base"), &with_open("45 deg"));
+    let plain = insert("hinge-box", None, &InsertOptions::default());
+    assert!(doc.component_options(tree).is_some());
+    assert!(doc.component_options(derived).is_some());
+    assert!(doc.component_options(plain).is_none());
+    let versions = |doc: &Document<MockKernel>| {
+        [tree, derived, plain].map(|c| {
+            let c = doc.assembly().component(c).unwrap();
+            c.library.as_ref().unwrap().rev.clone()
+        })
+    };
+    let update = |row: Option<&str>| {
+        [plain, derived, tree].map(|component| LibraryChange {
+            component,
+            rev: Some("v1.1.0".to_owned()),
+            config: row.filter(|_| component == plain).map(str::to_owned),
+        })
+    };
+    let depth = doc.undo_depth();
+
+    // One that is refused: none of them changes.
+    let refused = doc.update_library_parts(&update(Some("No such row")));
+    let refused = refused.unwrap_err().to_string();
+    assert!(
+        refused.contains("no configuration No such row"),
+        "{refused}"
+    );
+    assert_eq!(versions(&doc), [V1, V1, V1]);
+    assert_eq!(doc.undo_depth(), depth);
+
+    let lines = doc.update_library_parts(&update(None)).unwrap();
+    assert_eq!(
+        lines.iter().filter(|l| l.contains("-> v1.1.0 (")).count(),
+        3,
+        "{lines:?}"
+    );
+    assert_eq!(versions(&doc), [V2, V2, V2]);
+    assert_eq!(doc.undo_depth(), depth + 1);
+    assert_eq!(doc.undo_label(), Some("Update Library Components"));
+    doc.undo().unwrap();
+    assert_eq!(versions(&doc), [V1, V1, V1]);
+}
+
+#[test]
 fn two_parts_of_a_library_design_inserted_together_are_joined_by_its_hinge() {
     let library = Library::new();
     let mut doc = with_library(&library);

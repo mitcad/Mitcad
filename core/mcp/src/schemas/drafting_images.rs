@@ -16,6 +16,7 @@ pub(super) const COMMANDS: &[&str] = &[
     "drafting_underlay_layer",
     "drafting_detach_image",
     "drafting_image_settings",
+    "drafting_convert_pdf",
 ];
 
 /// The schema of a command of this family, None for another.
@@ -79,6 +80,16 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             },
             "required": ["drawing"],
             "examples": [{"cmd": "drafting_image_settings", "drawing": "D1", "image_frame": 2}]
+        }),
+        "drafting_convert_pdf" => json!({
+            "description": "Converts a PDF underlay of a drawing's 2D drafting to entities in its place (mitcad#8119), one undo step: what it shows of its page as lines, polylines (closed ones stay closed), solid hatches and texts, at its scale and rotation. Other underlays of the page and the PDF file stay. Images are left out; a page with nothing to convert is refused and nothing changes. Result: drawing, handles, lines, polylines, closed, fills, texts, texts_as_outlines, left_out, truncated, notes (what is left out, in words); the query drafting_pdf_conversion gives the same beforehand, without handles.",
+            "properties": {
+                "drawing": {"type": "string", "description": "The drawing, by id (D1) or name"},
+                "handle": {"type": "string", "description": "The PDF underlay, by its handle"},
+                "sheet": {"type": "integer", "minimum": 0, "description": "A sheet (from 0): the underlay is in its paper space; left out, in the model space"}
+            },
+            "required": ["drawing", "handle"],
+            "examples": [{"cmd": "drafting_convert_pdf", "drawing": "D1", "handle": "2A0"}]
         }),
         _ => return None,
     };

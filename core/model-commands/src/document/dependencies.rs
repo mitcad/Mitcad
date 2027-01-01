@@ -45,7 +45,7 @@ use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::parameters::ParamId;
 use crate::recompute::FeatureStatus;
-use crate::sketch::ProjectionSource;
+use crate::sketch::{Projection, ProjectionSource};
 
 mod cam;
 
@@ -436,8 +436,8 @@ impl Edges {
 
 /// The features a projection's source is geometry of (as
 /// `geometry_links.rs` reads them).
-fn projection_features(source: &ProjectionSource) -> Vec<FeatureUid> {
-    crate::geometry_links::source_features(source)
+fn projection_features(projection: &Projection) -> Vec<FeatureUid> {
+    crate::geometry_links::source_features(projection)
 }
 
 /// Whether a feature places occurrences: a joint, an as-built joint, a
@@ -479,7 +479,7 @@ fn feature_reasons(
             } else {
                 DependencyReason::Projection
             };
-            for uid in projection_features(&projection.source) {
+            for uid in projection_features(projection) {
                 reasons.entry(uid).or_insert(reason);
                 projections.entry(uid).or_default().push(index);
             }

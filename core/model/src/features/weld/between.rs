@@ -67,6 +67,12 @@ fn values_of(kind: WeldType, size: f64) -> Result<Values, String> {
         gaps: [0.0; 2],
         intermittent: None,
         spot_pitch: 0.0,
+        bevel: size,
+        gap: 0.0,
+        deep: if kind == WeldType::Fillet { 0.0 } else { size },
+        fill: true,
+        rise: 0.0,
+        cap: 0.0,
     };
     values.check()?;
     Ok(values)

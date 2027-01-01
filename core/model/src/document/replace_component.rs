@@ -116,7 +116,9 @@
 //!
 //! A component that gives way to itself in other options (Edit Options) is
 //! matched by the names of its faces in the design first, wherever the other
-//! size puts them (mitcad#7934, [`own_options`]).
+//! size puts them (mitcad#7934, [`own_options`]). One made for the new options
+//! takes the stored properties of the component whose place it takes, and
+//! those inside it theirs (mitcad#8163, [`inner::InnerMap::property_owners`]).
 
 mod frames;
 mod inner;
@@ -155,6 +157,7 @@ use crate::features::{
 };
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
+use crate::properties::PropertyOwner;
 use crate::topo::{EdgeName, FaceName, RoleKey, TopoName, VertexName};
 use crate::transform::Transform;
 use mitcad_vec3::{cross, distance, dot, norm, sub, unit};
@@ -469,6 +472,7 @@ impl<K: Kernel> Document<K> {
                 all: options.all,
                 keep_name: keep_name.then_some(old_name.as_str()),
                 designation,
+                own: own.is_some(),
                 label: format!("Replace {old_name} with {new_name}"),
             };
             let held = own.is_some().then(|| doc.held_sides());
@@ -666,7 +670,7 @@ impl<K: Kernel> Document<K> {
                     same.by_name,
                     Some(own_options::Own {
                         others: same.others,
-                        loose,
+                        loose: loose || same.counted,
                     }),
                 ),
                 _ => (by_name, None),
@@ -1755,13 +1759,19 @@ impl<K: Kernel> Document<K> {
     ) -> Vec<Option<(BodyUid, Element, ReplaceMatch)>> {
         let kernel = self.kernel();
         let any = |f: fn(&Element) -> bool| wanted.iter().any(|w| f(&w.element));
+        let own = wanted.iter().any(|w| w.own.is_some());
         let mut candidates: Vec<Candidate> = Vec::new();
         for body in bodies {
             let Some(shape) = self.body_shape(*body) else {
                 continue;
             };
             if any(|e| matches!(e, Element::Face(_))) {
-                candidates.extend(face_candidates(kernel, *body, shape));
+                let faces = face_candidates(kernel, *body, shape);
+                candidates.extend(if own {
+                    own_options::recognised(kernel, shape, faces)
+                } else {
+                    faces
+                });
             }
             if any(|e| matches!(e, Element::Edge(_))) {
                 candidates.extend(edge_candidates(kernel, *body, shape));
@@ -1902,6 +1912,7 @@ impl<K: Kernel> Document<K> {
             all,
             keep_name,
             designation,
+            own,
             label,
         } = step;
         self.apply(|state| {
@@ -1988,6 +1999,16 @@ impl<K: Kernel> Document<K> {
                     ..(*state.features[position]).clone()
                 };
                 state.features[position] = Arc::new(entry);
+            }
+            // Only its options change: what the user typed on it, a Part
+            // number, and on the components inside it stays (mitcad#8163).
+            if own && inserted.is_some() {
+                let mut owners = inner::InnerMap::new(&state.assembly, old, new)
+                    .property_owners(&state.assembly);
+                owners.insert(PropertyOwner::Component(new), PropertyOwner::Component(old));
+                for (to, from) in owners {
+                    state.hand_over_properties(from, to);
+                }
             }
             let mut removed = false;
             let mut inserted_name = None;
@@ -2173,6 +2194,8 @@ struct Step<'a> {
     /// The old component's designation when only its options change: a
     /// kept name made from it follows the new one (mitcad#7601).
     designation: Option<&'a str>,
+    /// Only the component's options change.
+    own: bool,
     label: String,
 }
 
@@ -3313,6 +3336,7 @@ fn origins_mut(def: &mut FeatureDef) -> Vec<OriginRefs<'_>> {
                 &mut bound.to.geometry,
             ),
         ],
+
         FeatureDef::MotionLink(link) => link
             .coupling
             .origins_mut()

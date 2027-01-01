@@ -134,6 +134,96 @@ impl Quantity {
     }
 }
 
+/// Which stresses and strains are read at a node that several elements share
+/// (mitcad#8205).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Averaging {
+    /// The average over the elements of the body at the node.
+    #[default]
+    Averaged,
+    /// Each element's own: at one node the elements may disagree.
+    Unaveraged,
+}
+
+/// A quantity's values on a mesh.
+#[derive(Clone, Debug, PartialEq)]
+pub enum NodeValues {
+    /// One per node.
+    Nodes(Vec<f64>),
+    /// Each element's own at its ten nodes.
+    Elements(Vec<[f64; 10]>),
+}
+
+/// [`NodeValues`] as they are read.
+#[derive(Clone, Copy, Debug)]
+pub enum Values<'a> {
+    /// One per node.
+    Nodes(&'a [f64]),
+    /// Each element's own at its ten nodes.
+    Elements(&'a [[f64; 10]]),
+}
+
+impl<'a> From<&'a [f64]> for Values<'a> {
+    fn from(values: &'a [f64]) -> Self {
+        Self::Nodes(values)
+    }
+}
+
+impl<'a> From<&'a Vec<f64>> for Values<'a> {
+    fn from(values: &'a Vec<f64>) -> Self {
+        Self::Nodes(values)
+    }
+}
+
+impl<'a> From<&'a NodeValues> for Values<'a> {
+    fn from(values: &'a NodeValues) -> Self {
+        match values {
+            NodeValues::Nodes(values) => Self::Nodes(values),
+            NodeValues::Elements(values) => Self::Elements(values),
+        }
+    }
+}
+
+impl<'a> Values<'a> {
+    /// Whether every node, or every element, of `mesh` has its own.
+    pub fn fit(self, mesh: &Mesh) -> bool {
+        match self {
+            Self::Nodes(values) => values.len() == mesh.nodes.len(),
+            Self::Elements(values) => values.len() == mesh.elements.len(),
+        }
+    }
+
+    /// The value at the node `local` (0 to 9) of `element`.
+    pub fn at(self, mesh: &Mesh, element: usize, local: usize) -> f64 {
+        match self {
+            Self::Nodes(values) => values[mesh.elements[element].nodes[local]],
+            Self::Elements(values) => values[element][local],
+        }
+    }
+
+    /// Every value with its node.
+    pub fn each(self, mesh: &'a Mesh) -> Box<dyn Iterator<Item = (usize, f64)> + 'a> {
+        match self {
+            Self::Nodes(values) => Box::new(values.iter().copied().enumerate()),
+            Self::Elements(values) => Box::new(
+                mesh.elements
+                    .iter()
+                    .zip(values)
+                    .flat_map(|(element, own)| element.nodes.into_iter().zip(*own)),
+            ),
+        }
+    }
+
+    /// What tells apart the vertices two elements have at one node: the
+    /// element where each has values of its own, else the same for all.
+    pub(crate) fn side(self, element: usize) -> usize {
+        match self {
+            Self::Nodes(_) => 0,
+            Self::Elements(_) => element,
+        }
+    }
+}
+
 /// The outside of a mesh with a value at each vertex.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SurfaceField {
@@ -143,6 +233,9 @@ pub struct SurfaceField {
     pub values: Vec<f64>,
     /// Triangles by vertex index, counter-clockwise seen from outside.
     pub triangles: Vec<[u32; 3]>,
+    /// The element each triangle is of (mitcad#8205); of a beam's or a shell's
+    /// surface -1 less its number among theirs. Empty where it is not known.
+    pub owners: Vec<i64>,
     /// The smallest and largest value.
     pub min: f64,
     pub max: f64,
@@ -212,6 +305,38 @@ pub fn node_values(mesh: &Mesh, result: &StaticResult, quantity: Quantity) -> Ve
     }
 }
 
+/// `quantity` of `result` on `mesh`: [`node_values`], or with
+/// [`Averaging::Unaveraged`] each element's own stress or strain at its nodes
+/// (mitcad#8205). A displacement is the node's alone either way.
+pub fn values_of(
+    mesh: &Mesh,
+    result: &StaticResult,
+    quantity: Quantity,
+    averaging: Averaging,
+) -> NodeValues {
+    if averaging == Averaging::Averaged || quantity.is_length() {
+        return NodeValues::Nodes(node_values(mesh, result, quantity));
+    }
+    let zero = SymTensor::default();
+    let own = |tensors: &[[SymTensor; 10]], value: &dyn Fn(&SymTensor) -> f64| {
+        NodeValues::Elements(
+            tensors
+                .iter()
+                .map(|at_nodes| at_nodes.each_ref().map(value))
+                .collect(),
+        )
+    };
+    if quantity.is_strain() {
+        own(&result.strain, &|strain| {
+            quantity.value([0.0; 3], &zero, strain)
+        })
+    } else {
+        own(&result.stress, &|stress| {
+            quantity.value([0.0; 3], stress, &zero)
+        })
+    }
+}
+
 /// The outline of a field's surface (mitcad#5178: the undeformed outline
 /// drawn with a deformed shape): each edge of its triangles that only one
 /// triangle has, or where the two triangles' normals turn by more than
@@ -257,31 +382,34 @@ pub fn drawn_places(mesh: &Mesh, displacement: Option<&[Vec3]>, scale: f64) -> V
     }
 }
 
-/// The outside of `mesh` with `node_values` (one per node) at its
-/// vertices, the points moved by `displacement` times `scale` when given.
-pub fn node_field(
+/// The outside of `mesh` with `values` at its vertices, the points moved by
+/// `displacement` times `scale` when given. A node is one vertex; where the
+/// elements have values of their own each has its own vertex there
+/// (mitcad#8205).
+pub fn node_field<'a>(
     mesh: &Mesh,
-    node_values: &[f64],
+    values: impl Into<Values<'a>>,
     displacement: Option<&[Vec3]>,
     scale: f64,
 ) -> SurfaceField {
+    let values = values.into();
     let mut field = SurfaceField::default();
-    let mut vertex_of: HashMap<usize, u32> = HashMap::new();
-    let mut vertex = |node: usize, field: &mut SurfaceField| -> u32 {
-        *vertex_of.entry(node).or_insert_with(|| {
-            let place = match displacement {
-                Some(moved) => v3::add_scaled(mesh.nodes[node], moved[node], scale),
-                None => mesh.nodes[node],
-            };
-            field.points.push(place);
-            field.values.push(node_values[node]);
-            (field.points.len() - 1) as u32
-        })
-    };
-    for (element, local) in outer_faces(mesh) {
-        let face = TET10_FACES[local].map(|l| mesh.elements[element].nodes[l]);
+    let mut vertex_of: HashMap<(usize, usize), u32> = HashMap::new();
+    for (element, face) in outer_faces(mesh) {
         // Corners 0, 1, 2 and the mid nodes of (0, 1), (1, 2), (2, 0).
-        let v = face.map(|node| vertex(node, &mut field));
+        let v = TET10_FACES[face].map(|local| {
+            let node = mesh.elements[element].nodes[local];
+            *vertex_of
+                .entry((values.side(element), node))
+                .or_insert_with(|| {
+                    field.points.push(match displacement {
+                        Some(moved) => v3::add_scaled(mesh.nodes[node], moved[node], scale),
+                        None => mesh.nodes[node],
+                    });
+                    field.values.push(values.at(mesh, element, local));
+                    (field.points.len() - 1) as u32
+                })
+        });
         for triangle in [
             [v[0], v[3], v[5]],
             [v[3], v[1], v[4]],
@@ -289,6 +417,7 @@ pub fn node_field(
             [v[3], v[4], v[5]],
         ] {
             field.triangles.push(triangle);
+            field.owners.push(element as i64);
         }
     }
     field.min = field.values.iter().copied().fold(f64::INFINITY, f64::min);

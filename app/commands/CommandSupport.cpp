@@ -31,6 +31,7 @@
 #include "../framework/Language.hpp"
 #include "../framework/ModelShapes.hpp"
 #include "../framework/Numbers.hpp"
+#include "../framework/ShownTargets.hpp"
 #include "../framework/TextProfiles.hpp"
 #include "../mcp/LogNames.hpp"
 #include "FeatureComponent.hpp"
@@ -282,6 +283,12 @@ QString oneBody(const Selection& items, Built& error, const QString& input) {
     body = item.owner;
   }
   return body;
+}
+
+bool distanceIsZero(const CommandState& state, const QString& key) { return state.value(key) == 0.0; }
+
+Built askDistance(bool arrow, const QString& key) {
+  return Built::asking(arrow ? QObject::tr("Type a distance or drag the arrow.") : QObject::tr("Type a distance."), key);
 }
 
 SelectionItem itemOf(const QJsonValue& ref, const CommandContext& context) {
@@ -707,6 +714,14 @@ QVector<InputDef> operationInputs(bool newComponent) {
               .withTargetScope()
               .withTooltip(QObject::tr("The bodies the shape joins, cuts or intersects; none picked: all eligible "
                                        "bodies"))
+              // A Join or Intersect leaves hidden bodies out (mitcad#8054).
+              .withTooltipFor([](const CommandState& state) {
+                return hiddenTargetsLeftOut(state)
+                           ? QObject::tr("The bodies the shape joins, cuts or intersects; none picked: all shown "
+                                         "bodies")
+                           : QObject::tr("The bodies the shape joins, cuts or intersects; none picked: all eligible "
+                                         "bodies");
+              })
               .withVisible([](const CommandState& state) {
                 return !operationMakesBodies(state.choice(QStringLiteral("operation")));
               })};

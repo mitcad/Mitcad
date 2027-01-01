@@ -5,8 +5,9 @@
 #   1. Helix1 edited: its rise per turn is labelled Pas, also in the message
 #      of a value that is none.
 #   2. Three turns with a preview that gives a face up after 0.05 s, as the
-#      reporter's did after 5 s: the panel warns, the refinement draws the
-#      side and the warning goes. OK keeps that mesh.
+#      reporter's did after 5 s: the last complete result stays, without a
+#      warning (mitcad#8169), until the refinement has drawn the side. OK
+#      keeps that mesh.
 #   3. The side is picked in the view (a pick place needs the face's mesh)
 #      and its highlight filled.
 #   4. OK pressed while the preview of 2.5 turns computes: the side is there
@@ -43,11 +44,12 @@ set-env MITCAD_TEST_DISPLAY_FACE_SECONDS 0.05
 type-in '^Panel Hélice input revolutions at ' '3'
 wait-log '^Hélice Révolutions: 3 = 3$' 30
 wait-log '^Display meshes of preview: [0-9]+ faces given up after 0[.]05 s each [(]interactive tier[)]' 120
-wait-log '^Panel Hélice message box: warning: Une face du résultat' 30
+wait-log '^Preview Hélice: the last complete result stays until its faces are drawn$' 30
 wait-log '^Preview Hélice: refining the display meshes of [0-9]+ bodies$' 30
 wait-log '^Preview Hélice: display meshes refined$' 120
 wait-log '^Preview Hélice: the faces left out are drawn$' 30
 wait-idle 60
+expect-no-log '^Panel Hélice message box: warning: Une face du résultat'
 mark
 key Return
 wait-log '^Edited F2$' 120

@@ -4,14 +4,14 @@ MitCad's CAM (mitcad#1013) turns bodies and sketches into toolpaths and
 writes them as G-code for the controller of a CNC router or mill, and
 turns parts on a 2-axis lathe ([Turning](#turning)), with live tools on
 its C axis ([Live tools on the C axis](#live-tools-on-the-c-axis)). This
-page is the design: what was learnt from the open-source CAM projects,
+page is the design: the libraries it uses, the controllers it writes for,
 the scope by phases, the data model, the machine model with its
 collision zones and tool changers, the post-processors, simulation, the
 API and the UI. The first round (the crate `core/cam`, see
 [Implemented](#implemented)) is on its own branch and is not merged into
 features yet.
 
-Contents: [Open-source CAM](#open-source-cam) ·
+Contents: [Libraries and controllers](#libraries-and-controllers) ·
 [Decisions](#decisions) · [Phases](#phases) ·
 [Data model](#data-model) · [Tools](#tools) ·
 [Machine model](#machine-model) · [Tool changers](#tool-changers) ·
@@ -22,28 +22,21 @@ Contents: [Open-source CAM](#open-source-cam) ·
 [UI](#ui) · [Crates](#crates) · [Implemented](#implemented) ·
 [Open questions](#open-questions) · [Next steps](#next-steps)
 
-## Open-source CAM
+## Libraries and controllers
 
-What the main open-source projects do, which algorithms they use and
-how they describe tools, machines and post-processors. Only projects
-under MIT, Apache, BSD or BSL licences may be used as code (the
-[licence policy](development.md#licence-policy)); GPL and LGPL projects
-are read for ideas and behaviour only, never copied or ported.
+Only projects under MIT, Apache, BSD or BSL licences may be used as code
+(the [licence policy](development.md#licence-policy)); GPL and LGPL
+projects are read for ideas and behaviour only, never copied or ported.
 
-| Project | Licence | What it does well | Taken as an idea |
-|---|---|---|---|
-| FreeCAD's CAM workbench (Path) | LGPL-2.1+ | The broadest open-source milling set: profile, pocket, adaptive clearing, facing, helix, drilling and tapping, engraving and V-carving, slot, deburr, thread milling, 3D surface and waterline, probing. A *Job* holds the model, the stock, the setup and the *tool controllers* (a tool bit with speeds and feeds); *dressups* change a finished path (dogbones, holding tags, ramps, lead in and out, boundary). Tool bits are shape files plus JSON bits and libraries. Post-processors are one script per controller (grbl, LinuxCNC, Mach3/Mach4, Smoothie, Centroid, Fanuc, a RepRapFirmware one and many more), lately moved to classes over a shared base. | The job → setup → operations structure; tool controllers; dressups as path modifiers; a shared post base with thin per-controller parts. |
-| FreeCAD's adaptive clearing (in its copy of libarea, `Adaptive.cpp`) | LGPL-2.1+ | Constant-engagement roughing: each step searches the direction whose cut area matches the target, on Clipper's polygon booleans; helix entry found by shrinking the region to its middle. | The engagement-area search as the model for our own adaptive clearing (written from the published idea, not from the file). |
-| Kiri:Moto (grid-apps) | MIT | Browser CAM for routers and lasers: roughing, outline, contour, pocket, trace, drill, register and flip, lathe; a *device* has its travel, maximum spindle and G-code macros for the header, footer, tool change, dwell and spindle. | Machine profiles with text macros at fixed points (our tool changer lines). |
-| OpenCAMLib | LGPL-2.1 | 3D: drop-cutter and push-cutter (waterline) for flat, ball, bull, cone and composite cutters on triangle meshes. | The cutter shapes and the drop-cutter / waterline split for the 3D phase, written in Rust on the kernel's meshes. |
-| PyCAM | GPL-3.0 | Early 3-axis CAM from meshes (drop-cutter, push-cutter, contour). | Ideas only. |
-| BlenderCAM | GPL-3.0 | 3-axis and 4-axis strategies, simulation as a height map. | Height-map simulation for 3-axis stock. |
-| cavalier_contours | MIT OR Apache-2.0 | Offsets of polylines of lines and arcs, arcs kept as arcs, with islands (shape offsets) and booleans; pure Rust. | **Used** for the tool radius compensation and offset pocketing. |
-| Clipper2 | BSL-1.0 | Robust polygon booleans and offsets (lines only); the base of most adaptive clearing code. | A candidate for adaptive clearing's area booleans (or cavalier_contours' booleans). |
-| OpenVoronoi | LGPL-2.1 | Voronoi diagrams and medial axes of polygons (V-carving). | Medial axis for V-carving, written in Rust when that phase comes. |
-| boostvoronoi | BSL-1.0 | Boost.Polygon's segment Voronoi diagram ported to Rust: Fortune's sweep for points and segments on integer coordinates with exact predicates. | **Used** for V-Carve's medial axis (mitcad#5828, [V-Carve](#v-carve)). |
+Two libraries are used. **cavalier_contours** (MIT OR Apache-2.0, pure
+Rust) offsets polylines of lines and arcs, arcs kept as arcs, with islands
+(shape offsets), and does their booleans; it serves the tool radius
+compensation and offset pocketing. **boostvoronoi** (BSL-1.0) is
+Boost.Polygon's segment Voronoi diagram ported to Rust, Fortune's sweep
+for points and segments on integer coordinates with exact predicates; it
+serves V-Carve's medial axis (mitcad#5828, [V-Carve](#v-carve)).
 
-The controllers (all read for their G-code only): grbl 1.1 (GPL-3.0)
+The controllers: grbl 1.1 (GPL-3.0)
 has no tool change, its M6 is an unsupported command, so a manual change
 is a pause (M0) or the sender's job; grblHAL changes tools itself (M6
 through its tool change modes `$341`, an ATC driver or a macro) and has a
@@ -57,33 +50,28 @@ Mach4 run `T M6` through their M6 macros and take the tool length from
 the tool table with `G43 H`; LinuxCNC likewise, with `%` around the
 program, path blending `G64 P`, and a DIY changer remapped to M6 in the
 machine's configuration; Makera's Carvera and Carvera Air (mitcad#2349;
-their firmware is built on Smoothieware, read from Makera's G-code and
-M-code lists and the output of Makera's published post-processors, no
-code taken) change and measure the tool with `M6 T<n>` (the Carvera
+their firmware is built on Smoothieware) change and measure the tool with
+`M6 T<n>` (the Carvera
 from its six-slot changer, the Air at a manual change position), turn
 the spindle with `M3 S` only (`M4` is not wired), blow air with
 `M7`/`M9`, dwell with `G4 P` in seconds, pause with `M600`, go to their
 clearance position with `G28` (not a homing move there), have no canned
 drilling cycles, and take `.cnc` files; Estlcam's CNC controller
-(mitcad#2625; read from Estlcam's published requirements for programs
-from other CAM programs, no code taken) reads only G0 to G3 (one G code
+(mitcad#2625) reads only G0 to G3 (one G code
 a line, the motion on every move line, arcs by I and J in the XY plane,
 helices but no whole turns), absolute coordinates in its one work zero,
 and the M codes `M00`, `M01`, `M03`, `M05`, `M06`, `M08` to `M11`; it
 skips every other code without a message, takes its units from its own
 settings, has no dwell and no end command, and opens `.nc` files; Haas
 mills on the classic control, the one before Haas's Next Generation
-Control (pre-NGC; mitcad#2901, read from the classic control's mill
-operator's manual, 96-8000, and checked against the post-processor files
-attached to the request, no code taken) take a program between `%`
+Control (pre-NGC; mitcad#2901) take a program between `%`
 lines with an `O` program number, read a number without a decimal point
 in their least increments (a feed with Setting 77 off) and `G4 P` without
 one in milliseconds, move each axis at its own full rate in a rapid (so
 a G0 of X and Y together is not a straight line), bring Z up to machine
 zero themselves for `T M6`, and take one M code a line; the MASSO G3
-controller (MASSO G3 and G3 Touch, for mills and routers; mitcad#5414,
-read from MASSO's published reference of its supported G codes and M
-codes, no code taken) skips every line it cannot run without stopping,
+controller (MASSO G3 and G3 Touch, for mills and routers; mitcad#5414)
+skips every line it cannot run without stopping,
 changes the tool with `T M6` (the T word first) and takes the tool's
 length from its tool table or its tool setter at that change (no `G43`
 or `G49` in its list), reads `G4 P` and `G82 P` in milliseconds, has
@@ -91,48 +79,12 @@ or `G49` in its list), reads `G4 P` and `G82 P` in milliseconds, has
 `M8` flood and `M9` (no air blast command), comments in parentheses
 that may not nest, `G53` on the move's own line, work offsets `G54` to
 `G59`, tools 1 to 100 in its spindle, and prefers `.nc` files;
-RichAuto's DSP hand controllers (AutoNow A1X, B1X and B5X; mitcad#6457,
-read from the G code reference list, the settings and the example
-programs of RichAuto's user's manuals, no code taken) ignore `F`, `S`,
+RichAuto's DSP hand controllers (AutoNow A1X, B1X and B5X; mitcad#6457)
+ignore `F`, `S`,
 `T` and `G54` until their settings say otherwise, change the tool with
 the T word, have no code that waits for the operator, take arcs with I
 and J from the start and `G04` in milliseconds, and are run in
 millimeters.
-
-Sources: [FreeCAD's CAM operations](https://github.com/FreeCAD/FreeCAD/tree/main/src/Mod/CAM/Path/Op),
-[its post-processors](https://github.com/FreeCAD/FreeCAD/tree/main/src/Mod/CAM/Path/Post/scripts),
-[its adaptive clearing](https://github.com/FreeCAD/FreeCAD/blob/main/src/Mod/CAM/libarea/Adaptive.cpp),
-[Kiri:Moto](https://github.com/GridSpace/grid-apps) and
-[its machine setup](https://docs.grid.space/kiri-moto/CAM/machines),
-[OpenCAMLib](https://github.com/aewallin/opencamlib),
-[cavalier_contours](https://github.com/jbuckmccready/cavalier_contours),
-[Clipper2](https://github.com/AngusJohnson/Clipper2),
-[grbl 1.1 commands](https://github.com/gnea/grbl/wiki/Grbl-v1.1-Commands),
-[grblHAL tool change](https://github.com/grblHAL/core/wiki/Manual,-semi-automatic-and-automatic-tool-change),
-[MillenniumOS](https://github.com/MillenniumMachines/MillenniumOS) and
-[its G-code reference](https://github.com/MillenniumMachines/MillenniumOS/blob/main/GCODE.md),
-[RepRapFirmware's G-code dictionary](https://docs.duet3d.com/User_manual/Reference/Gcodes) (T and its P),
-[LinuxCNC G-code](https://linuxcnc.org/docs/html/gcode/overview.html),
-[Makera's supported codes](https://wiki.makera.com/en/supported-codes),
-[the Carvera firmware's G-codes](https://carvera-community.gitbook.io/docs/firmware/supported-commands/gcodes)
-and [M-codes](https://carvera-community.gitbook.io/docs/firmware/supported-commands/mcodes),
-[Makera's post-processors](https://github.com/MakeraInc/CarveraProfiles),
-[Estlcam's requirements for CNC programs](https://www.estlcam.de/steuerung_cnc_programme_en.php),
-[Haas's mill operator's manual for the classic control (96-8000 Rev Y, December 2009)](https://www.haascnc.com/content/dam/haascnc/en/service/manual/operator/english---mill-operator%27s-manual---2009.pdf),
-[Haas's Mini Mill series flyer](https://www.haascnc.com/content/dam/haascnc/assets/seriesflyers/20.01_minimill_4pager%20copy.pdf),
-[MASSO's supported G-codes](https://docs.masso.com.au/supported-g-codes),
-[its supported M-codes](https://docs.masso.com.au/supported-m-codes),
-[its M06 tool change](https://docs.masso.com.au/supported-m-codes/m06-tool-change),
-[its G04 dwell](https://docs.masso.com.au/supported-g-codes/g04-dwell),
-[its invalid G-codes](https://docs.masso.com.au/supported-g-codes/invalid-gcodes),
-[its manual tool changer](https://docs.masso.com.au/wiring-and-setup/tool-changers/mill-tool-changers/manual-tool-changer),
-[its loading of G-code files](https://docs.masso.com.au/getting-started-guides/machining-with-masso/loading-and-running-g-code),
-RichAuto's manuals: [A1X (A11, A12, A15, A18)](https://forsuncnc.com/wp-content/uploads/2025/11/RichAuto-AutoNowA1X-Motion-Control-System.pdf),
-[A11plus](https://torden.ru/wp-content/uploads/2020/04/richau1.pdf),
-[B11](https://www.richautocontroller.com/wp-content/uploads/2023/08/Richauto-B11-Manual.pdf),
-[B15](https://www.richautocontroller.com/wp-content/uploads/2023/08/Richauto-B15-Manual.pdf) and
-[B5X (B51, B55, B57, B58)](https://www.richautocontroller.com/download/), and
-[programs that run on a RichAuto B11](https://forum.grid.space/t/output-for-an-axiom-cnc-using-richauto-b11/1225).
 
 ## Decisions
 
@@ -296,14 +248,15 @@ operation shows as out of date and is computed again. It takes in:
   coordinates, stock and heights, with their values. Not
   its name or its eye. Where its toolpath patterns put the copies counts
   only for an operation that looks for room round it at every copy
-  ([Toolpath patterns](#toolpath-patterns)). Its fixtures count for a drilling, a Deburr and a
-  Trace, and for all when the setup names no bodies. Of a lathe's points profiles only
+  ([Toolpath patterns](#toolpath-patterns)). Its fixtures count for a drilling, a Deburr, a
+  Trace and a Texture, and for all when the setup names no bodies. Of a lathe's points profiles only
   the one the operation follows counts.
-- **The speeds the stock's material gives,** not the material (mitcad#7215):
-  the spindle speed, feed and plunge feed an operation leaves empty and takes
-  from its tool, and the share of its mill a Thread Milling's passes go by.
+- **The values the stock's material gives,** not the material (mitcad#7215):
+  the spindle speed, feed, plunge feed and step down an operation leaves
+  empty ([The empty fields of an operation](#the-empty-fields-of-an-operation)),
+  and the share of its mill a Thread Milling's passes go by.
   Another material on the body puts out of date exactly the operations whose
-  speeds change; a new name, density or look, or another material that is
+  values change; a new name, density or look, or another material that is
   cut alike, puts out none.
 - **Values as they evaluate.** A value counts as the number its expression
   gives now, so a parameter that changes puts out of date what uses it,
@@ -321,14 +274,14 @@ operation shows as out of date and is computed again. It takes in:
   |---|---|
   | 3-axis operations | when it picks no body of its own |
   | Turning, and live tools on a lathe | always |
-  | 2D Chamfer, Helical Bore, Thread Milling, Deburr, Adaptive Clearing | always |
+  | 2D Chamfer, Helical Bore, Thread Milling, Deburr, Adaptive Clearing, Texture | always |
   | Pocket | with Stock Contours |
   | Contour | outside or inside, when edges or sketch curves are picked: these can be an open outline, and the bodies tell which side of it the part is on. Not for faces, sketch profiles and whole sketches, which are closed |
   | Facing, Drill, Rest Machining, Router Edge milling, V-Carve and its clearances, Trace | no |
 
 - **Earlier operations,** where it goes by what they cut: Rest Machining, a
   drilling with an Auto Top or a tool that cannot cut from solid, a V-Carve
-  Clearance, a Deburr, turning into undercuts and bores.
+  Clearance, a Deburr, a Texture with Skip Strokes in Air, turning into undercuts and bores.
 
 Since mitcad#6617 the Feed Height, the Ramp Feedrate, the leads' lines, the
 Lead-Out's radius, a typed text's height and angle and a pattern's spacings
@@ -342,6 +295,10 @@ Since mitcad#6938 the 3-axis operations, Deburr and the operations that start
 from a stock body mesh the bodies to their own surfaces, within 0.01 mm: on
 some curved faces the mesh stood farther off before, and the path changes
 there. Those of older designs show as out of date once.
+
+Since mitcad#8008 the calculator gives the empty Step Down, speed and feeds of
+the roughing operations. Those of older designs whose values are others now
+show as out of date once; the rest stay up to date.
 
 ## Tools
 
@@ -415,7 +372,7 @@ milling tool may be one of the other tool types tool library files bring (model 
 |---|---|---|
 | `spot_drill` | `point_angle` (90) | its body |
 | `countersink` | `angle` (90), `tip_diameter` (0) | its largest |
-| `tapered` | `taper_angle` a side (3), `tip` `flat`/`ball`, `tip_diameter` | at the top of the flutes, at least the taper's width there |
+| `tapered` | `taper_angle` a side (3), `tip` `flat`/`ball`, `tip_diameter` | at the top of the flutes, at least the taper's width there (with a ball tip no more than the shank's) |
 | `face_mill` | `corner_radius` (0) | cutting |
 | `slot_mill` (T-slot, keyseat) | `corner_radius` (0); the flute length is the head's height | the head |
 | `dovetail_mill` | `angle` between end and side (60); flute length = head height | its largest (at the end) |
@@ -434,14 +391,36 @@ above the cutting end, within the stick-out), a `tool_material` (`hss`,
 
 Only the kinds the engine has an exact shape for are cut with: a spot
 drill (a drill), a countersink and a flat-tipped tapered mill (a cone with
-a flat tip, as a V-bit). A Deburr alone cuts with a lollipop and a dovetail
+a flat tip, as a V-bit). A tapered mill with a ball tip is the engine's
+`tapered_ball_end_mill` (`ToolShape::TaperedBall`: the ball, then the cone
+tangent to it), as wide as the cone is at the top of the flutes or as the
+shank, the smaller (`CamTool::engine_tool`; some catalogs list a taper that
+would pass the shank). Raster, Waterline and Round Finishing and 3D Roughing
+cut with it; what needs a flat end (Pocket, Horizontal Finishing) and Slope
+Finishing refuse it in words. The stock simulation, the player, the collision
+check and the comparison with the part have its sides as well as its ball
+(`stock::Cutter`). A Deburr alone cuts with a lollipop and a dovetail
 mill, from below. Every operation refuses the others in words
 ("Tool 3 is a tap: no milling operation uses taps yet.", "Tool 5 is a
-probe, which never cuts.") until the operation that uses them comes; a
-face mill waits for the centre-cutting rule. `CamTool::profile`
+probe, which never cuts.") until the operation that uses them comes. `CamTool::profile`
 (`tool_profile.rs`) gives each milling tool's revolved outline (cutting
 end, neck, shank) for drawing it; the simulation and the collision check
 do not read it yet.
+
+**A Facing cuts with a face mill** (a fly cutter is one, by its cutting
+diameter; mitcad#8001): the engine's tool is a flat end mill of that
+diameter, or a bull nose one with its corner radius
+(`CamTool::engine_for`), for the toolpath, the automatic stepover and
+speeds, and the simulation. A face mill does not cut at its center, so
+`ops::check_ways_down` follows the finished toolpath, of rows and of
+adaptive loops: wherever the tool goes down, or travels at the rapid rate
+below the stock's top, the whole cutter and what is above it must be clear
+of the box round the stock as it began, and of the stock at every copy of
+the setup's toolpath patterns. Otherwise the Facing is refused in words
+with its place: for an Area that ends more than 1 mm inside the stock's
+edges, for one. A live tool's Facing goes through the same check on the
+face and on a plane; on the diameter, where the stock goes round, a face
+mill is refused. Every other operation refuses face mills.
 
 A tool library file brings face, slot and lollipop mills, spot drills,
 taps (with their pitch, `TP`), thread mills, reamers, tapered mills (whose
@@ -610,6 +589,13 @@ copied into the project with the setups that use it:
   collet nut, holder and spindle body as one cylinder: diameter and
   length up from the gauge line);
 - `max_feed` and `rapid_feed` (mm/min);
+- `max_feed_z` (Maximum Z feed per minute, mm/min; empty: `max_feed`), on
+  a mill or a router only: the fastest it feeds straight up or down. The
+  calculator holds plunge and hole feeds to it, and the check below finds
+  what goes up or down faster. The ways MitCad itself adds at a feed for
+  going across (a tab's rise, a lift of Adaptive Clearing or Slope
+  Finishing and the way down onto floor already cut) are slowed to it on
+  the same path (`Toolpath::hold_vertical`);
 - `zones`: boxes in machine coordinates the tool and the nose must not
   touch: clamps, a vise, the tool rack, a dust shoe's brackets, a 4th
   axis, the gantry's sides. A zone is a box for now; meshes of a
@@ -617,7 +603,7 @@ copied into the project with the setups that use it:
   its joints at the axes' positions) come with the simulation phase;
 - `tool_changer` (below) and `park`, where the spindle goes at the end;
 - `tool_change_z` (Tool Change Height, machine Z; empty: 0): where
-  LinuxCNC, Mach3 and Mach4 go straight up to (`G53 G0 Z`) before every
+  LinuxCNC, Mach3, Mach4 and Centroid CNC12 go straight up to (`G53 G0 Z`) before every
   tool change and at the end (Post-processors). A little under machine
   zero, as -2 mm, keeps the spindle off the Z home switch;
 - `acceleration` (Acceleration, mm/s²; empty: 600) and `corner_tolerance`
@@ -633,13 +619,22 @@ copied into the project with the setups that use it:
   about 2 % of the LinuxCNC timing sim, where the length at the feed was
   30-45 % short. Adaptive Clearing picks by it whether a long pocket is
   started from its middle or its end. Lathe times are as before.
+- `acceleration_z` (Z acceleration, mm/s²; empty: `acceleration`), on a
+  mill or a router only, for the machine time alone: straight up or down
+  the speed changes at it, across at `acceleration`, on a slope between
+  them (`1 / sqrt((h / a)² + (v / a_z)²)` for the shares `h` across and
+  `v` up or down). It moves no path and is written into no program.
 
 The setup's optional **placement** gives the machine coordinates of
 work zero as the operator sets it up. The work coordinate system places
 that same zero in the design.
 
 The **check** for an assigned milling machine reports spindle speeds
-outside its range and feeds above its maximum. When the setup has a
+outside its range and feeds above its maximum. With a `max_feed_z` it also
+reports a move that goes up or down faster than that: of a ramp or a helix
+the part of its feed that goes down (the feed times its height over its
+length, `toolpath::vertical_feed`). A typed or inherited feed is reported and
+never changed, a tap's too. When the setup has a
 placement, it also checks if the gauge line goes beyond its travel or if
 the tool (a cylinder of its radius and length) or the nose (a cylinder
 above it) enters a keep-out zone. Generate and the toolpath query report
@@ -793,8 +788,9 @@ Fixtures of your own (FX2) are **ordinary design files** in the folder
 one to change it, or put any design there.
 
 - **Save as Fixture…** (a body's, several bodies' or a component's menu,
-  in the view and the Browser; `cam_fixture_save`) writes the solid and
-  mesh bodies there under a name, as they are and without their features.
+  in the view and the Browser, where a component's row has it in
+  **Save As**; `cam_fixture_save`) writes the solid and mesh
+  bodies there under a name, as they are and without their features.
   The design is unchanged; a fixture of that name is replaced only when
   asked.
 - **Where it sits** is its file's origin. Bodies saved out of a setup
@@ -946,9 +942,10 @@ cutting (flood or mist): spindle speed, feed, plunge feed and, for an
 operation, its stepover and step down (engine
 `core/cam/src/cutting_data.rs`, model
 `core/model-cam/src/document/cam/cutting_calc.rs`, query
-`cam_cutting_calculate`). It never changes anything itself: what the user
-accepts is written into the tool or the operation, so a program does not
-change when the table does.
+`cam_cutting_calculate`). Calculate… and a tool's row never change anything
+themselves: what the user accepts is written into the tool or the operation.
+What an operation's empty fields take is worked out by it too
+([The empty fields of an operation](#the-empty-fields-of-an-operation)).
 
 - **Stock Material** on the setup (`stock_material`): a material of the
   design, the body's by itself or one picked
@@ -961,8 +958,10 @@ change when the table does.
   Operations makes a tool's speeds for it when the setup has no material,
   and says so.
 - **A tool's speeds per cutting group** (`cutting_data`: group, rpm, feed,
-  plunge feed): an operation takes the row of its stock's group for its
-  empty speeds, else the tool's plain `cutting`. A row holds
+  plunge feed): the row of the stock's group is the most an operation's empty
+  speeds take ([below](#the-empty-fields-of-an-operation)); the operations
+  that are not calculated take the row itself, else the tool's plain
+  `cutting`. A row holds
   only values safe in a full-width cut (the table's chip load, never
   raised for a light stepover): every operation with the tool uses it. An
   edit that does not send the rows keeps them. In a crib a row is a value
@@ -971,7 +970,7 @@ change when the table does.
   (`rigidity`: router, small for Tormach-size and BT30 mills, medium for a
   Haas VF-size machine, heavy for BT50): the power check and the size of
   the suggested cuts. Not the speed: rpm and feed always come from the
-  machine's own top speed and fastest feed.
+  machine's own top speed, fastest feed and maximum Z feed.
 
 The sums: rpm = Vc x 1000 / (pi D) from the table's cutting speed for the
 material and the tool's material (HSS, cobalt as HSS x 1.15, carbide,
@@ -982,7 +981,8 @@ of 120; the feed follows."). Feed = fz x flutes x rpm, the feed per tooth
 scaled by diameter (thinner chips on small tools; wood by its own curve),
 raised for a stepover under half the diameter by
 1 / (2 sqrt(ae/D - (ae/D)^2)) (at most x2), never above the machine's
-fastest feed. Plunge feed 30 % of the feed (50 % in wood). The stepdown
+fastest feed. Plunge feed 30 % of the feed (50 % in wood), never above the
+machine's maximum Z feed, which holds a hole's feed too. The stepdown
 and stepover by rigidity and cut (slot, pocket, adaptive, facing; 70 % of
 the stepover in 4140, stainless and titanium), never deeper than the
 flutes; with a
@@ -994,7 +994,8 @@ in soft steel, 23 in 4140, 20 in gray cast iron, 10 in stainless, 8 in
 titanium, 40 in everything else); a
 feed per turn by material and diameter, a peck by material.
 Taps: a slow speed and the feed exactly the pitch times the speed
-(refused when the machine can't run that slowly or that fast). Reamers:
+(refused when the machine can't run that slowly, or feed that fast along
+Z: the pitch is never changed). Reamers:
 half the drilling speed, 2.5 times its feed per turn. Spot drills: the
 drilling speed, half its feed per turn. A Contour is worked
 out as a slot (stock round the part may meet the full width) unless its
@@ -1015,15 +1016,59 @@ the shop's own 150 m/min (1040) and 130 m/min (4140), stainless 100 and
 85 m/min, gray cast iron 120, titanium 40
 ([The numbers for titanium and gray cast iron](#the-numbers-for-titanium-and-gray-cast-iron)).
 
+### The empty fields of an operation
+
+In Facing, Pocket, Contour, Trace, Texture, Rest Machining, Adaptive Clearing, 3D
+Roughing and V-Carve Clearance an empty **Step Down**, **Spindle Speed**,
+**Feed** and **Plunge Feed** take the calculator's values for the setup's
+stock and machine (mitcad#8008). One function answers for the panel's Auto
+values, Generate, the fingerprint and the setup sheet
+(`cam_auto_cutting` in
+`core/model-cam/src/document/cam/cutting_calc.rs`), and nothing is written
+into the fields. In this order:
+
+1. **A value typed** stays, a number or an expression, each field by itself.
+   The others are worked out for it: a typed speed carries its feed, a typed
+   step down or feed counts in the power check.
+2. **The tool's row for the stock's material** is a ceiling: no empty speed or
+   feed goes over it. Its plain speeds, which are for no material, are not.
+3. **The calculator's value:** by material, tool, coolant, rigidity and the
+   machine's limits, for the width the toolpath cuts: the Stepover, typed or
+   Auto (which stays the tool's), or the load of an Adaptive Clearing. A
+   load wider than a pocket's stepover goes no deeper than a pocket. A
+   Contour and a Texture are a full slot; a Contour's Width and Height of Cut are for Calculate…
+   alone. A tapered mill is as wide as its ball tip.
+4. **Over 80 % of the Spindle Power** an empty step down comes down first, to
+   no less than 0.1 mm, then an empty feed (a face mill's feed first). When
+   both are typed they stay, and Generate says in the operation's notes that
+   the cut takes too much. Without a power given nothing is held to it.
+
+**The tool's own values,** as before, stay where the calculator has no answer:
+no stock material, a material without cutting values, a tool it does not know
+or a value typed that it cannot work with (Generate refuses that one in its
+own words). The step down is then the flutes or the diameter, the shorter;
+the field's tooltip says why. All other operations (drilling, finishing, 2D
+Chamfer, V-Carve, Helical Bore, Thread Milling, Deburr, Router Edge milling,
+turning and live tools) keep their own rules and the tool's speeds.
+
+**A saved program does not change by itself.** Only what the design holds
+counts: a material's own numbers, never the shop's cutting data of this
+computer or the project, which Calculate… does use. So the two can differ
+where the shop has numbers. The values are in the operation's fingerprint: a
+change of the table, the machine or the material shows the operation as out
+of date.
+
+Tests: `core/model-tests/cam/src/cutting_calculator_tests.rs`.
+
 ## Tool changers
 
 Three kinds (`ToolChanger`):
 
 - **Manual:** the operator changes the tool. The dialect writes its own
   manual change: grbl stops with M0 and a comment (and the operator sets
-  the new tool's Z zero); grblHAL, Mach3, Mach4 and LinuxCNC write
-  `T M6`, which their manual change handles (grblHAL's `$341` modes,
-  the M6 macros, LinuxCNC's manual change dialog); RepRapFirmware shows a
+  the new tool's Z zero); grblHAL, Mach3, Mach4, LinuxCNC and Centroid
+  CNC12 write `T M6`, which their manual change handles (grblHAL's `$341`
+  modes, the M6 macros, LinuxCNC's manual change dialog, CNC12's prompt); RepRapFirmware shows a
   message box (`M291 … S2`) and selects the tool; MillenniumOS selects the
   tool and asks the operator itself; the Carvera and the Carvera Air
   write `M6 T`, which is the controller's own change either way (the
@@ -1057,7 +1102,7 @@ Three kinds (`ToolChanger`):
   ```
 
 After any change the tool length offset follows where the dialect uses
-one (`G43 H` on Mach3, Mach4 and LinuxCNC by default; grbl's and
+one (`G43 H` on Mach3, Mach4, LinuxCNC and Centroid CNC12 by default; grbl's and
 grblHAL's `G43.1 Z` from the tool's length when the setting asks for it;
 RepRapFirmware and MillenniumOS apply the tool's offsets with the tool;
 the Carvera and the Carvera Air measure the tool in `M6` and set its
@@ -1225,7 +1270,9 @@ it); the step down must fit the flutes and the depth the stick-out.
 
 - **Facing:** rows back and forth along X across a rectangle, edge to
   edge with the tool's center on each edge, turning outside it; stepover
-  60 % of the diameter by default.
+  60 % of the diameter by default. It alone also takes a face mill, whose
+  ways down are checked against the stock
+  (see [More milling kinds](#more-milling-kinds)).
 - **Contour:** outside or inside closed outlines, or on the line (open
   outlines too, cut back and forth). An open outline cut outside or
   inside runs beside it (mitcad#3016): outside away from the part, inside
@@ -1401,7 +1448,7 @@ it); the step down must fit the flutes and the depth the stick-out.
   test `cli.cam_pocket_text_plaque_5770`
   (`tools/cli/cam-pocket-text-plaque-test.py`) follows a y of the default
   font through these stages on the geometry kernel, and checks Pockets of
-  the floor round "Lyziko" (Order by Depth too) against the letters as the
+  the floor round "Nyvtio" (Order by Depth too) against the letters as the
   font draws them, the floor's round opening cut over, the posted program against the preview, Simulate, the
   post with the gate on, and a refused Pocket (an end mill too large for
   the o's counter) that leaves no program to post; the engine's
@@ -1462,6 +1509,7 @@ it); the step down must fit the flutes and the depth the stick-out.
   reversing they break it): LinuxCNC rigid `G33.1 Z K` at each hole (its
   spindle needs an encoder), floating `G84` / `G74` (LinuxCNC 2.10 on);
   Haas `G84` / `G74`; Mach4 floating `G84` / `G74`, rigid not written;
+  Centroid CNC12 `G84` / `G74`, a rigid tap with its pitch in `Q`;
   every other post refuses a tapping in words. Tapping cycles are written
   with the setup's Canned Cycles off too. `G33.1` runs on past its Z until
   the spindle has stopped and turned back, a length of the machine's own:
@@ -1821,8 +1869,52 @@ hidden Feed per Minute is left as it is.
 axes) and a **Top Offset**, how far the bodies' top is under the stock's
 top (0: flush). The bodies are centred across. A stock the bodies do not
 fit in is refused in words, with the size it needs. A new setup like the
-last one takes its fixed size too. A lathe's stock stays a bar. Round bar
-stock (upright and lying) comes later.
+last one takes its fixed size too. In a setup without bodies
+(mitcad#8005: 2D milling from a sketch alone) the box of the outlines its
+operations pick (sketch regions, sketches, sketch curves and typed texts,
+the suppressed operations' too) stands for the bodies': the stock is
+centred on it across, moved by X Offset and Y Offset, its top the Top
+Offset over the highest outline (0: the sketch lies on the stock's top),
+and a pick outside it moves the stock. Outlines that reach past the stock
+are not refused. Before the first pick the picked work zero, else the
+design's origin, stands there, so the setup is valid as soon as it is
+made. Nothing is then checked against a part; the fixtures and the Clamp
+Height are checked as always. Around the bodies without bodies stays
+refused and says to choose Fixed size; a Work Zero on the model box is
+refused too, as it needs bodies
+(`core/model-cam/src/document/cam/sketch_stock.rs`). A lathe's stock stays a bar.
+
+**Round bar stock (GitHub #2061, 2026-12-30).** New Setup's Stock has
+**Round bar** on a mill, between Fixed size and A body: **Diameter**,
+**Length**, **Axis** (**Along X**, the default, and **Along Y** lying,
+**Along Z (upright)**; the work axes) and **Top Offset**, how far the
+bodies' top is under the bar's highest point (0: flush). The bodies' box is
+centred on the bar's axis across and along it; up and down its place is the
+Top Offset's, upright too.
+
+- **The start.** Choosing it fills Diameter, Length and Top Offset with the
+  smallest bar, to 0.01 mm, that holds the bodies' box along the Axis:
+  upright flush, lying with the box's edges on the bar, so that its flat top
+  is under the bar's round one. Another Axis fills them again until one of
+  them is typed (`cam::smallestRoundBar`).
+- **Whether the bodies fit** is asked of the bodies, not of their box: a
+  round part as wide as the bar fits flush. When their box is in the bar
+  they are; else their meshes (0.01 mm) are looked at, so what sticks out by
+  less than that may go unseen. A bar they do not fit in is refused in words
+  with the Diameter or the Length they need, or, when it is large enough but
+  lies too low or too high about them, with the Top Offset
+  (`core/model-cam/src/document/cam/round_stock.rs`).
+- **The stock's box** (`stock_min`, `stock_max`) is the box round the bar:
+  the heights, Facing, Stock Contours, the work zero's points and the
+  operations' defaults take it as any stock's, so a Facing also goes over
+  the corners an upright bar does not have. `work.stock_bar` tells the bar
+  in it.
+- **The round shape** counts for the simulation, the collision checks, the
+  room for a drilling's hops, a rack changer's moves and a Deburr's tool
+  from below, and for the stock drawn. Upright bars in a toolpath pattern
+  overlap when the bars do, not their boxes.
+- Without bodies the picked outlines stand for them, as for Fixed size. A
+  lathe refuses it: its stock is a bar with its own fields.
 
 **Facing options (idea I2, 2026-12-14).** Facing's **Rows** run **Along
 X** (as before), **Along Y**, or **Along the Long Side** of the area faced
@@ -2189,6 +2281,78 @@ instead. Its words are English; `labels` maps them to the shown text (the
 `cam_setup_sheet_labels` query lists them, each a message the
 application translates as it does the model's), the rest stays English.
 
+### Sanity Check
+
+**Sanity Check** on a setup's right-click, beside **Setup Sheet…**, and
+under **Before Posting** in the setup's panel (mitcad#8011) opens one
+read-only report of the setup before it is posted. It needs no Simulate
+session, generates no toolpath, changes nothing in the design and neither
+holds nor lets a program through: the post gate stays **Post Process**'s.
+In the panel it checks the setup as the design has it, without the changes
+not yet kept with OK. **Save…** writes the report as one HTML file with its
+pictures in it.
+
+What it found comes first, the gravest at the top, each with a sign and
+words (**Did not pass**, **Look at this**, **Not checked**, **Check
+passed**):
+
+- **The toolpaths:** each active operation passes when its toolpath is up to
+  date, and does not when it is out of date, was never generated or failed
+  (with the error). Suppressed operations are listed apart.
+- **The program:** whether the whole setup posts, and what the post gate
+  would hold. It is judged only while every active operation is up to date;
+  else it, the plunges, the leftover stock and the loose pieces are **Not
+  checked**, never passed. The coolants are always judged.
+- **Same coolant:** an operation whose coolant differs from the most common
+  one is named; when no coolant is the most common, the tie is told.
+- **Coolant for the material:** by the rules below, with the reason. A pair
+  without a rule, a stock without a material and a material the rules do
+  not know are **Not checked**.
+- **Plunges into stock:** straight down moves at the plunge feed that cut
+  solid stock, with their depth and place. Drilling and plunges into stock
+  cleared before are counted apart.
+- **Leftover stock:** what stays on the part above Simulate's starting
+  **Leftover Stock**, by the distance Simulate's comparison colors by. The
+  waste beside the part and tabs are not counted. Where operations leave
+  stock on purpose, up to the largest amount they leave is **Look at this**.
+- **Loose pieces:** those Simulate finds cut free (mitcad#7308).
+
+| Stock | Coolant | |
+|---|---|---|
+| Wood, plywood, MDF | flood, mist | does not go: it swells and the chips clog |
+| Wood, plywood, MDF | none, air | goes |
+| Titanium 6Al-4V | none | does not go: the heat stays at the cutting edge |
+| Titanium 6Al-4V, Steel 1040 and 4140, Stainless 304 and 316, Aluminum 6061 and 7075, brass, copper | flood | goes |
+| Gray cast iron | none, air | goes |
+| any other pair | | not checked |
+
+After them come the stock with the work zero drawn on it, the heights the
+tool travels at in work coordinates with a sentence that says which of them
+the rapids use (stock top Z 5, Safe Height 15 and a clamp that needs Z 25:
+the tool travels at Z 25, 20 mm above the stock), each operation with its
+values, time and toolpath from the top and the front, the tool changes in
+the program's order and the total time. A turning setup has the toolpath,
+program and coolant checks only; the report says what is not checked.
+
+**After posting.** When every active operation is up to date and the program
+has nothing the post gate holds, the report's program is kept as the
+reviewed one, for each setup, while the design stays open: in the
+application's memory, not in the design and apart from the post history.
+**Post Process** then notes the file it wrote. The next Sanity Check reads
+that file as it is on disk and compares it with the program reviewed before,
+line by line, with the post processor, the units, the operations and the
+copies it was posted with: a changed feed, other units, some operations only
+or a line edited by hand all show. The same lines mean only that: not that
+the program is safe to run. Nothing is compared, and the report says why,
+when nothing was posted, no program was reviewed before, the file cannot be
+read, or **Split output by tool** wrote several files. A check that is
+cancelled, fails or does not pass keeps the program reviewed before it.
+
+The model's part is the query `cam_sanity_check`
+([API reference](../core/model-api/src/reference/manufacturing.md#cam-the-sanity-check)).
+
+### New Operation on a setup's row
+
 **New Operation on a setup's row (HR0, user 2026-12-14).** A setup's
 right-click has **New Operation ▸** the ribbon's operations (milling ones
 on a mill setup, turning ones on a lathe setup), with their names and
@@ -2318,6 +2482,25 @@ operations (now with the 3D ones), Router Edge apart.
   wall pass's level lap at the bottom, which cuts the whole wall, with
   its repeat and its overlap, and its leads at the Finish Feedrate. Left out, the toolpath
   is the one made without them.
+- **Slot feed** (contours and a pocket's offset loops, Stock Contours too,
+  mitcad#8014; `ops/slot_feed.rs`): `slot_feed` `{feed, mode, stock}`, the
+  model's `slot_feedrate` and `feed_reduction` with the setup's stock. The
+  operation marks its ordinary moves as it makes them (cuts and links at the
+  cutting feed; no entry, ramp or explicit finish, whatever its feed), and the
+  finished path is gone through once in cutting order. At each place the
+  engagement is the angle of the cutter's leading half in material, 0 to
+  180°, worked out exactly from the sweeps before it with the tip as deep or
+  deeper, the stock's box and, of a stock that is no box, its height map;
+  nothing is averaged behind the tool, so a short heavy cut and the first cut
+  after a lift count. `slots_only` gives the slot feed from 179° on.
+  `by_engagement` also falls from the cutting feed at the stepover's
+  engagement (a contour's: 40 % of the diameter) to the slot feed in eight
+  levels, rounded down. A stretch shorter than the tool's diameter between two
+  at the slot feed stays at it: after a corner of a slot the tool has less in
+  front of it for its radius. A move is split only where its level changes, an
+  arc on its own circle; the changes are found to a sixty-fourth of the
+  radius. A bull nose and a V-bit count with their radius at the least depth
+  of cut. Left out, or not below the cutting feed, the path is as it was.
 - **Ramp Down the Contour** (`ContourRamp`, contours, mitcad#3017; the
   model's `contour_ramp`): in place of the passes at set depths and of
   the entry. The tool comes down to the top at the plunge feed (that is
@@ -2445,7 +2628,8 @@ Machining, and a stepover an older design saved with them is not used.
   tool is, so that the way in comes slantwise. Each ring of fronts is
   measured on the material the cuts before it left, and made again
   closer to the last (0.6 times the step) while a stretch of it is over
-  the limit; the next ring may then grow by half again. A front that
+  the limit; the next ring may then grow by half again (0.9 times and a
+  tenth in a pocket measured in larger cells, below). A front that
   ends at a wall or an island also takes the strip beyond its end, and
   in a channel narrower than the tool the material across is wider than
   the way the center can go: there the fronts come closer together. The
@@ -2469,8 +2653,9 @@ Machining, and a stepover an older design saved with them is not used.
   way is clear (in the island pocket of the tests, 7 times in 245 cuts,
   where the two sides meet again).
 - **Walked pockets** (`ops/adaptive/walk.rs`): after the opening, each
-  part is also cleared by walking, the method published for FreeCAD's
-  adaptive clearing written anew on MitCad's grid. The tool goes through
+  part is also cleared by walking: a cleared area grown step by step on
+  MitCad's grid, each step's direction found by measuring the area it
+  cuts. The tool goes through
   the material in short steps (an eighth of its radius, a quarter where
   the way has been steady), each step's turn searched so that it removes
   what a straight cut at 0.95 of the limit's depth would, and every
@@ -2489,7 +2674,7 @@ Machining, and a stepover an older design saved with them is not used.
   the rings where it is closed and nowhere wider than 2.2 times the tool,
   where the walk wanders, else the walk; the other one only where that
   cannot keep to the engagement. Both Ways is planned by the rings alone
-  for now.
+  for now, and so is an area measured in larger cells (below).
 - **Smooth reversals** (Transition Type Smooth, walked): each cut comes
   in tangent to its first step (the lead-in's arc aimed at the way the
   cut turns into the material, not along its edge), and the tool goes
@@ -2541,7 +2726,10 @@ Machining, and a stepover an older design saved with them is not used.
   and measured in larger cells, as many as there may be, as long as they are
   no larger than a twentieth of the tool's radius and a sixth of the cut's
   depth at the load set (`measure_cells`; twice as wide a pocket, less with a
-  light load; the facing keeps to the finest cells). One still larger is
+  light load; the facing keeps to the finest cells). Such a pocket is planned
+  by the rings alone and never walked (`Ground::coarse`, mitcad#8018): in the
+  larger cells the walk was reported to take 34.8 minutes for a plain 120 mm
+  pocket that the rings of 0.98.0 cleared in 11.2. One still larger is
   planned by the step alone and not measured: neither its load, nor where
   the tool goes straight down, nor what is left. The operation's notes say
   so, once however many of its levels are such (`too_large_to_measure`,
@@ -2570,8 +2758,8 @@ different G-code then; a Straight line one posts as before. Every walked
 pass is written in arcs where they fit (G2/G3 in place of runs of short
 lines), so every Adaptive Clearing operation whose walk is kept posts
 different G-code. Since mitcad#7840 an area of more than six million of the
-finest cells, 2D or in 3D Roughing, is walked too, or its fronts are cut one
-side after the other: it posts different, mostly shorter, G-code once
+finest cells, 2D or in 3D Roughing, has its fronts cut one side after the
+other: it posts different, mostly shorter, G-code once
 Generate has made its toolpath again. Areas below that post as before.
 
 The Adaptive Clearing operation's further settings (GitHub #1110; each
@@ -2801,7 +2989,7 @@ Phase 3 (`core/cam/src/ops/surface.rs`, `zlevel.rs`, `roughing.rs`,
 `raster.rs`, `waterline.rs`, `horizontal.rs`): freeform bodies machined from their
 triangle meshes in the work coordinates (the model meshes each body
 within 0.005 mm, placed by its occurrence; no OCCT in the crate), with
-flat, ball and bull nose end mills.
+flat, ball and bull nose end mills and tapered mills with a ball tip.
 
 - **The drop-cutter** (`Surface::drop_cutter`): how low a cutter comes
   down its axis at a place before it touches the mesh, exact for the
@@ -2817,7 +3005,12 @@ flat, ball and bull nose end mills.
   cutter is a cone (`SurfaceCutter::cone`, its flat tip and the angle of its
   flank): on a slope steeper than the flank it rests on the flank's upper
   rim, and along an edge its highest point is in closed form too. The
-  finishing operations here still refuse it (`SurfaceCutter::of_tool`). A flat end mill rests on a
+  finishing operations here still refuse it (`SurfaceCutter::of_tool`). A
+  tapered mill with a ball tip is that cone tangent to its ball (the corner
+  radius that of the tip, the flank's own tip 0): beside a steep wall its side
+  rests on the wall's top edge before the ball comes down, along an edge by
+  golden section. Its paths are sampled for the tip
+  (`SurfaceCutter::end_radius`). A flat end mill rests on a
   sloping edge with the very end of the chord its disc cuts, so the
   distance there is held to the radius: a contact lost to rounding is a
   hole in the wall (mitcad#6226). Each contact gives the
@@ -2832,8 +3025,9 @@ flat, ball and bull nose end mills.
 - **Raster finishing** (`RasterOp`): passes at an angle back and forth
   across a boundary (where the tool's center goes; the box round the
   bodies, the stock's outline in the model), spread evenly at most the
-  stepover apart (a tenth of the diameter by default); along a pass the
-  tool is dropped at most a quarter of its radius apart and again between
+  stepover apart (a tenth of the diameter by default, of a tapered mill's
+  ball tip: `Tool::end_diameter`, Round Finishing's too); along a pass the
+  tool is dropped at most a quarter of its radius (the tip's) apart and again between
   two points while the middle is off the line between them by more than
   the tolerance (0.01 mm); the points within the tolerance of a line are
   left out. Where nothing is under it the tool runs at the bottom. The
@@ -2930,7 +3124,12 @@ flat, ball and bull nose end mills.
   it. Flat and bull nose end mills (a bull nose lies inside its
   cylinder); the levels' loops are spaced for the diameter (40 % of it by
   default), not for a bull nose's flat as a pocket's are, so a bull nose
-  leaves its floor ridges to the finishing.
+  leaves its floor ridges to the finishing. A tapered mill with a ball tip
+  keeps off the bodies as the cylinder of its widest radius, which holds it
+  and leaves more stock beside walls, and clears a level as a flat end mill as
+  wide as its tip would (`clearing` in `roughing.rs`): stepover, load and
+  helix go by the tip, and a stepover wider than it is refused. Passes spaced
+  for the top of the taper would leave walls between them.
 - **Horizontal finishing** (`HorizontalOp`, `horizontal.rs`, mitcad#6015):
   the level areas of the bodies finished each at its own height, after 3D
   roughing. An area is the mesh's level triangles facing up that share
@@ -2982,14 +3181,18 @@ flat, ball and bull nose end mills.
 - **Slope finishing** (`SlopeOp`, `slope.rs`): loops or parallel rows on
   the shallow ground and level passes round the steep walls in one
   operation, for a ball or bull nose end mill (a flat one with both
-  spacings set). The loops are `slope/scallop.rs`, the rows raster
+  spacings set; a tapered mill is refused: the split does not yet know where
+  a cone's side touches). The loops are `slope/scallop.rs`, the rows raster
   finishing's (`Probe`), the levels waterline finishing's (`free_chains`),
   linked in `slope/walls.rs`.
   - **Split:** the tool is dropped once on a grid; a node is shallow or
     steep by what it rests on, 30 degrees between them by default. A face
     within a degree of the split goes one way as a whole, to the side it
     borders clearly more, else steep, so the mesh's rounding never cuts it
-    twice or in patches. The panel's **Surfaces to Cut** (`areas`) takes one
+    twice or in patches. Where the ground turns through the split, the slope
+    of a node is the mean round it, up to the tool's radius each way: the
+    border, and the loops that follow it, do not go from triangle to
+    triangle. The panel's **Surfaces to Cut** (`areas`) takes one
     kind alone.
   - **Spacing:** one cusp height `h` (0.005 mm by default) with the
     corner's radius `r` gives `s = 2 √(2 r h - h²)` along the surface: the
@@ -3007,12 +3210,17 @@ flat, ball and bull nose end mills.
     just too steep, they run on through the strip between. From loop to
     loop the tool swings over within a few spacings, or all the way round
     (`spiral_shallow`).
-  - **Overlap:** each kind of pass runs on over the border, three stepovers
-    by default, measured along the surface, and is carried through where it
-    would only stop for a short way.
+  - **Overlap:** the passes run on over the border, three stepovers by
+    default, measured along the surface. At the top of a wall only the loops
+    or rows do (`Ground::find_tops`): the ends of the levels would mark the
+    shallow ground there. With Steep Only the levels run on at the top too.
+    A pass is carried through where it would only stop for a short way.
   - **Sharp edges:** a contact on an edge that no face lies along (7
     degrees or more from all of them) is no ground: passes go round a
-    sharp edge by the overlap only. A step lower than the tool's radius (a
+    sharp edge by the overlap only. With **Contact Only** (`contact_only`)
+    they end at an edge with nothing to cut behind it (the boundary runs
+    along it, or the face behind is left out): a pass goes on over it only
+    where the edge would else stand higher than the cusps. A step lower than the tool's radius (a
     raised letter) has no wall the levels could cut: the loops go over its
     edge, and where it is steep under the tool a pass at the height of the
     floor goes along its foot. Between two edges the tool lies in a groove
@@ -3228,7 +3436,7 @@ simulator, run it first without stock, at a low feed, with a hand on the
 emergency stop; plain ASCII without grbl's realtime characters `?`, `~`,
 `!`, without parentheses and without a word LinuxCNC reads as a command);
 the comments (the program's name, its tools), the dialect's header, a rapid to the safe height (LinuxCNC,
-Mach3 and Mach4: to machine zero, `G53 G0 Z0`, as no tool's length offset is on yet, so the
+Mach3, Mach4 and Centroid CNC12: to machine zero, `G53 G0 Z0`, as no tool's length offset is on yet, so the
 machine must be homed with its Z0 at the top, as for the tool change itself; grbl-type posts keep
 their `G0 Z` start, as many of those machines have no homing, GitHub mitcad/Mitcad#1480); per
 operation its name as a comment, at a new tool the spindle and coolant
@@ -3242,8 +3450,8 @@ For the program-start and CAM changes in reports #1480 and #1481,
 the contributor checked the generated Mach3, Mach4, Haas and grbl programs
 by reading the posted text. They ran no controller tests on these systems.
 
-**Tool changes on LinuxCNC, Mach3 and Mach4 (2026-12-13):** the order
-of the big CAM systems' posts. Before every tool change (not only the
+**Tool changes on LinuxCNC, Mach3, Mach4 and Centroid CNC12 (2026-12-13):**
+before every tool change (not only the
 first) and at the end the spindle goes straight up in machine
 coordinates, `G53 G0 Z<tool change height>`: the machine's **Tool Change
 Height (machine Z)** (`tool_change_z`; empty: 0, machine zero; -2 keeps
@@ -3259,19 +3467,19 @@ rack's. A copy of these posts (Posts of your own) does the same where
 its first move up is a `G53` move, with its own lines. The other
 controllers are as they were.
 
-| | grbl | grblHAL | RepRapFirmware | MillenniumOS | Mach3, Mach4 | LinuxCNC | Carvera, Carvera Air | Estlcam | Haas pre-NGC | MASSO G3 | RichAuto DSP |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Header | `G90 G94 G17`, `G21`, `G54` | as grbl | `G90`, `G21`, `G17`, `G54` | `G90 G21 G94`, `M4000` per tool, `G28`, `G6600 W` when asked, `G54` | `G90 G94 G91.1 G40 G49 G17`, `G21`, `G54`, then `G53 G0 Z0` | `%`, `G17 G90 G94 G40 G80`, `G21`, `G64 P<tol>`, `G54`, then `G53 G0 Z0` (no `G49`; before the first `T M6` when the tool length offset is off) | `G90 G94`, `G17`, `G21`, `G54` | `G21` (skipped by Estlcam; a notice says which units to set) | `%`, `O1000`, `G0 G17 G40 G49 G80 G90`, `G21`, `G54` (no feed mode code); no move before the first `M6` | as grbl (no `G49`: not a MASSO code) | `G90 G17`, `G21`, `G54`; a notice says how to set the controller |
-| Tool change | M0 pause (manual), `T M6` (controller) | `T M6` | `M291` box (manual), `T` | `T` | `T M6` | `T M6`; by the controller's changer then the next tool's `T` alone | `M6 T` (1 to 6 on the Carvera; the Air: a comment, then `M6 T`) | a comment, then `M06` (the first manual tool: a comment) | `T M6` (the carousel; Z up by itself) | `T M6`, manual or by its changer (tools 1 to 100) | `T` alone (its changer); by hand only the first tool, a comment |
-| Length offset | `G43.1 Z` when asked | `G43.1 Z` when asked | with the tool | with the tool | `G43 H` | `G43 H` | measured by `M6` | measured by `M06` (length sensor) | `G43 H` | with `M6` (its tool table or tool setter); none written | with `T` (kept by the controller); none written |
-| Spindle | `S M3` | `S M3` | `M3 S` | `M3.9 S` (waits), `M5.9` | `S M3` | `S M3` | `M3 S` (no `M4`) | `M03 S` (no `M04`), `M05` | `S M3` | `S M3`, `S M4`, `M5` | `M03 S`, `M04 S`, `M05` |
-| Coolant | M8, M9 (no M7 in its standard build) | M7, M8, M9 | M7, M8, M9 | M7, M7.1 air, M8, M9 | M7, M8, M9 | M7, M8, M9 | M7 air, M9 (no flood, no mist) | `M08` flood, `M09` (no mist, no air) | M8, M9 (no mist, no air) | M7, M8, M9 (no air) | `M08`, `M09` (no mist, no air) |
-| Dwell | `G4 P` s | `G4 P` s | `G4 S` s | (none needed) | `G4 P` s | `G4 P` s | `G4 P` s | (none: its own spindle start delay) | `G4 P` s with its decimal point (`P2.`) | `G4 P` ms (`P2000`) | `G04 P` ms (`P2000`) |
-| Rapid across in X and Y | `G0` | `G0` | `G0` | `G0` | `G0` | `G0` | `G0` | `G0` | `G1` at the machine's fastest feed | `G0` | `G0` |
-| Canned drilling | none | `G98 G81/G83/G73`, `G80` | none | `G81/G83/G73` per hole | `G98 G81/G83/G73`, `G80` | `G98 G81/G83/G73`, `G80` | none | none | `G98 G81/G83/G73`, `G80`; a hole across in X and Y after a `G1` | `G98 G81/G83/G73`, `G80`; `G82 P` in ms | none |
-| Comments | `( )` | `( )` | `;` | `;` | `( )` | `( )` | `( )` | `( )` | `( )` | `( )` | `( )` |
-| End | `M30` | `M30` | `M0` | `G27`, `M0` | `M30` | `M2`, `%` | `G28` (clearance position), `M30` | (none) | `M30`, `%` | `M30` | `M30` |
-| File | `.nc` | `.nc` | `.gcode` | `.gcode` | `.tap` | `.ngc` | `.cnc` | `.nc` | `.nc` | `.nc` | `.cnc` |
+| | grbl | grblHAL | RepRapFirmware | MillenniumOS | Mach3, Mach4 | LinuxCNC | Carvera, Carvera Air | Estlcam | Haas pre-NGC | MASSO G3 | RichAuto DSP | TwoTrees TTC6050 | Centroid CNC12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Header | `G90 G94 G17`, `G21`, `G54` | as grbl | `G90`, `G21`, `G17`, `G54` | `G90 G21 G94`, `M4000` per tool, `G28`, `G6600 W` when asked, `G54` | `G90 G94 G91.1 G40 G49 G17`, `G21`, `G54`, then `G53 G0 Z0` | `%`, `G17 G90 G94 G40 G80`, `G21`, `G64 P<tol>`, `G54`, then `G53 G0 Z0` (no `G49`; before the first `T M6` when the tool length offset is off) | `G90 G94`, `G17`, `G21`, `G54` | `G21` (skipped by Estlcam; a notice says which units to set) | `%`, `O1000`, `G0 G17 G40 G49 G80 G90`, `G21`, `G54` (no feed mode code); no move before the first `M6` | as grbl (no `G49`: not a MASSO code) | `G90 G17`, `G21`, `G54`; a notice says how to set the controller | `G17 G90`, `G21`, `G54` (no other work offset) | `G90 G94 G17 G40 G49 G80`, `G21`, `G54`, then `G53 G0 Z0` |
+| Tool change | M0 pause (manual), `T M6` (controller) | `T M6` | `M291` box (manual), `T` | `T` | `T M6` | `T M6`; by the controller's changer then the next tool's `T` alone | `M6 T` (1 to 6 on the Carvera; the Air: a comment, then `M6 T`) | a comment, then `M06` (the first manual tool: a comment) | `T M6` (the carousel; Z up by itself) | `T M6`, manual or by its changer (tools 1 to 100) | `T` alone (its changer); by hand only the first tool, a comment | none; only the first tool, a comment | `T M6`, manual or by its changer (tools 1 to 200) |
+| Length offset | `G43.1 Z` when asked | `G43.1 Z` when asked | with the tool | with the tool | `G43 H` | `G43 H` | measured by `M6` | measured by `M06` (length sensor) | `G43 H` | with `M6` (its tool table or tool setter); none written | with `T` (kept by the controller); none written | none written; a comment when asked | `G43 H` |
+| Spindle | `S M3` | `S M3` | `M3 S` | `M3.9 S` (waits), `M5.9` | `S M3` | `S M3` | `M3 S` (no `M4`) | `M03 S` (no `M04`), `M05` | `S M3` | `S M3`, `S M4`, `M5` | `M03 S`, `M04 S`, `M05` | `M3 S` (no `M4`), `M5` | `S M3`, `S M4`, `M5` |
+| Coolant | M8, M9 (no M7 in its standard build) | M7, M8, M9 | M7, M8, M9 | M7, M7.1 air, M8, M9 | M7, M8, M9 | M7, M8, M9 | M7 air, M9 (no flood, no mist) | `M08` flood, `M09` (no mist, no air) | M8, M9 (no mist, no air) | M7, M8, M9 (no air) | `M08`, `M09` (no mist, no air) | M8, M9 (no mist, no air) | M7, M8, M9 (no air) |
+| Dwell | `G4 P` s | `G4 P` s | `G4 S` s | (none needed) | `G4 P` s | `G4 P` s | `G4 P` s | (none: its own spindle start delay) | `G4 P` s with its decimal point (`P2.`) | `G4 P` ms (`P2000`) | `G04 P` ms (`P2000`) | none: an operation with one is refused | `G4 P` s, 0.01 to 327.67 |
+| Rapid across in X and Y | `G0` | `G0` | `G0` | `G0` | `G0` | `G0` | `G0` | `G0` | `G1` at the machine's fastest feed | `G0` | `G0` | `G0` | `G0` |
+| Canned drilling | none | `G98 G81/G83/G73`, `G80` | none | `G81/G83/G73` per hole | `G98 G81/G83/G73`, `G80` | `G98 G81/G83/G73`, `G80` | none | none | `G98 G81/G83/G73`, `G80`; a hole across in X and Y after a `G1` | `G98 G81/G83/G73`, `G80`; `G82 P` in ms | none | none | `G98 G81/G82/G83/G73`, `G80`; tapping `G84`, `G74` |
+| Comments | `( )` | `( )` | `;` | `;` | `( )` | `( )` | `( )` | `( )` | `( )` | `( )` | `( )` | `( )` | `;` |
+| End | `M30` | `M30` | `M0` | `G27`, `M0` | `M30` | `M2`, `%` | `G28` (clearance position), `M30` | (none) | `M30`, `%` | `M30` | `M30` | `G0 X0 Y0` at the safe height, `M30` | `M30` |
+| File | `.nc` | `.nc` | `.gcode` | `.gcode` | `.tap` | `.ngc` | `.cnc` | `.nc` | `.nc` | `.nc` | `.cnc` | `.nc` | `.nc` |
 
 Settings (`PostSettings`): units (millimetres or inches), arcs on or off
 with a tolerance, line numbers (N10, N20, …), comments on or off, the
@@ -3319,8 +3527,8 @@ roughing and every cut along a path).
 `DrillCycle` (G81 in one go, G83 pecks out of the hole, G73 pecks that
 break the chip; Q is the peck depth, R the retract height) beside its
 moves, which stay for the checks and the simulation. With
-`canned_cycles` on, grblHAL, Mach3, Mach4, LinuxCNC, Haas pre-NGC and
-MASSO G3 write it modally (`G98` and the first hole, the other holes by X and Y,
+`canned_cycles` on, grblHAL, Mach3, Mach4, LinuxCNC, Haas pre-NGC,
+MASSO G3 and Centroid CNC12 write it modally (`G98` and the first hole, the other holes by X and Y,
 `G80`; G98 takes the tool back to the clearance height between holes,
 G99 only to R where the way is clear ("Hops between holes" below);
 on Haas pre-NGC a hole across in X and Y together from the one before is
@@ -3419,9 +3627,9 @@ number is refused), on the Air a stop at the change position for the
 operator, announced by a comment with the tool's number and name. A tool
 a program-driven changer has no slot for waits with `M600`. The end
 writes `G28`, the machine's clearance position, in place of the
-machine's park position. Inches are written with `G20` as Makera's own
-list has it; the community firmware's list marks `G20` as a known
-problem there, so millimetres are the safer choice on that firmware.
+machine's park position. Inches are written with `G20`, one of the
+controller's codes; the community firmware has a known problem with it, so
+millimetres are the safer choice on that firmware.
 The optional 4th axis is not written: besides the A word its moves need
 the controller's `G92.4` to bring the axis back to 0 to 360 degrees, and
 the milling here is 2.5-axis.
@@ -3454,9 +3662,8 @@ Drilling is written as moves; there is no end command (`M30` is skipped).
 
 **Haas pre-NGC** (mitcad#2901, GitHub mitcad/Mitcad#814,
 `post/haas.rs`): Haas mills on the classic Haas control, the generation
-before the Next Generation Control (NGC), as the
-classic control's mill operator's manual (96-8000 Rev Y, December 2009)
-describes it. An NGC mill is not this dialect's. What it writes and why:
+before the Next Generation Control (NGC). An NGC mill is not this
+dialect's. What it writes and why:
 
 - `%`, then the program number `O1000` (four digits, which every classic
   control takes, outside the numbers the control keeps for its own
@@ -3475,7 +3682,7 @@ describes it. An NGC mill is not this dialect's. What it writes and why:
   `G80` the cycle's F stays in force until the next cut gives its own,
   as for every dialect.
 - **Rapids:** the classic control moves each axis of a G0 at its own
-  full rate ("rapid motion will not be in a straight line"), so a G0
+  full rate, so a G0
   that changes X and Y together leaves the straight line the toolpath
   and the checks follow. Such a move is written as a `G1` at the
   machine's fastest cutting feed (the smaller of `max_feed` and
@@ -3504,7 +3711,7 @@ describes it. An NGC mill is not this dialect's. What it writes and why:
   of your own: its rapids across in X and Y as `G1` and its dwell's
   decimal point are more than a post of your own holds.
 - **Validated against** (mitcad#2960): a validator of the classic
-  control written from the same operator's manual, not from MitCad's
+  control written from the control's documented rules, not from MitCad's
   writer (`core/cam/tests/sim/haas_classic.rs`, run by `core.cam`). It
   reads a program block by block with the control's modal state: the
   `%` lines and the program number; `G20` or `G21` against Setting 9;
@@ -3517,8 +3724,7 @@ describes it. An NGC mill is not this dialect's. What it writes and why:
   coordinates and any cycle; the canned cycles with their Z, R and F,
   cancelled by `G80`, `G0` or `G1`, `G98` back to the Z before the
   cycle. It traces the path the tool really takes, each axis of a rapid
-  at its own rapid rate (the manual's "rapid motion will not be in a
-  straight line"), and reports a rapid whose path leaves its straight
+  at its own rapid rate, and reports a rapid whose path leaves its straight
   line, a rapid of several axes from a position the program never set,
   and, with clamps and fixtures given, a path that runs into one. The
   golden files and the post's representative programs (millimetres and
@@ -3530,9 +3736,8 @@ describes it. An NGC mill is not this dialect's. What it writes and why:
   contributed later are compared with the post's output the same way.
 
 **MASSO G3** (mitcad#5414, `post/masso.rs`): the MASSO G3 controller
-(the G3 and the G3 Touch) on a mill or a router, as MASSO's published
-reference of its supported G codes and M codes describes it (read for
-its G-code only). Milling only; a MASSO lathe or plasma post is not
+(the G3 and the G3 Touch) on a mill or a router. Milling only; a MASSO
+lathe or plasma post is not
 this dialect's. What it writes and why:
 
 - The controller skips a line it cannot run (a code not in its list,
@@ -3540,9 +3745,9 @@ this dialect's. What it writes and why:
   without a word. The dialect writes only codes of its list: the header
   `G90 G94 G17`, `G21` or `G20` and the work offset (`G54` to `G59`, and
   a pattern's work offset per copy), no `G49`.
-- `T M6` with the T word first, as MASSO's reference asks, for a manual
-  change and its changer alike, with `M5` before it (the reference: stop
-  the spindle before `M06`). MASSO takes the tool's length at that change
+- `T M6` with the T word first, as the controller asks, for a manual
+  change and its changer alike, with `M5` before it (the spindle has to be
+  stopped before `M06`). MASSO takes the tool's length at that change
   from its tool table, or measures it with its tool setter (Auto Tool
   Zero); `G43` and `G49` are not in its list, so no length offset is
   written, even when the setup asks for one. The length is in force for
@@ -3566,21 +3771,20 @@ this dialect's. What it writes and why:
   takes them. MASSO prefers `.nc` files.
 - Not written: MASSO's own probing cycles, the rotary and the chuck
   clamp (`M10`, `M11`), its outputs (`M62` to `M66`), sub-programs.
-- Checked against MASSO's published reference only; no program has been
+- Checked against the controller's documented codes only; no program has been
   run on a MASSO controller for this dialect.
 
 **RichAuto DSP** (mitcad#6457, `post/richauto.rs`): RichAuto's hand
-controllers on a mill or a router. The A1X (A11, A15, A18), A11plus, B11,
-B15 and B5X (B51, B55, B57, B58) manuals were read as published in
-December 2026: the first four print the same *G code reference list*,
-headed for the A1X, B1X, A5X and B5X; the B5X manual prints no list of its
-own and describes the settings and the tool change. They do not say which
-firmware the list starts with (their example of *Version View* is
+controllers on a mill or a router: the A1X (A11, A15, A18), A11plus, B11,
+B15 and B5X (B51, B55, B57, B58). As documented in December 2026, the first
+four share one list of G codes, headed for the A1X, B1X, A5X and B5X; for
+the B5X itself only the settings and the tool change are described. Which
+firmware the list starts with is not known (an example of *Version View* is
 *A1.1936*). Milling in X, Y and Z only: the A axis of an A18 or a B58 is
 not written, nor is the plasma cutting of an A12. What it writes and why:
 
-- Only codes of the list: the manuals say that the controller stops at a
-  code it does not know, and a vendor says that it may pass over it.
+- Only codes of the list: at a code it does not know the controller stops,
+  or it may pass over it; both are described.
   `G53`, `G91.1`, `G94`, `M0`, `M2` and `M7` are not in the list.
 - **The controller's settings.** What it reads of a program is set in
   *Auto Pro Setup*, *G Code Setup*. As delivered it ignores `F` (it cuts
@@ -3593,14 +3797,13 @@ not written, nor is the plasma cutting of an A12. What it writes and why:
   the controller ignores `G54` it cuts in the work coordinates chosen on
   it, so the work offset is not changed within a program: a pattern with a
   work offset per copy is refused in words.
-- **Millimeters only.** The list has `G20`, but a vendor of machines with
-  these controllers says that programs must be metric. A controller that
+- **Millimeters only.** The list has `G20`, but programs for machines with
+  these controllers are also said to have to be metric. A controller that
   passes over `G20` would read a safe height of 0.6 in as 0.6 mm, so a
   program in inches is refused; the design may be in inches.
-- **Tool changes:** the T word alone. The B5X manual says that the system
-  "executes tool change action while it reads T instruction", and the
-  manuals' own programs for several spindles write `T1`, `M03` to `M05`,
-  then `T2`. The controller keeps each tool's length and offsets, so
+- **Tool changes:** the T word alone. The B5X changes the tool when it
+  reads the T word, and programs for several spindles write `T1`, `M03` to
+  `M05`, then `T2`. The controller keeps each tool's length and offsets, so
   neither `M06` nor `G43` is written, even when the setup asks for a
   length offset. No code of the list waits for the operator, so a program
   whose second tool is changed by hand is refused, as is a tool that a
@@ -3613,22 +3816,132 @@ not written, nor is the plasma cutting of an A12. What it writes and why:
   gives `G04` and its unit but not its word; `P` is the usual one. The
   controller also has a spindle delay of its own.
 - `G2` and `G3` in the XY plane. A whole turn is two half turns, and an
-  arc that also moves Z is short lines within the arc tolerance: the
-  manuals show neither as an arc.
+  arc that also moves Z is short lines within the arc tolerance: neither is
+  described as an arc.
 - Drilling is moves, also with canned cycles on: the list names `G73`,
   `G81`, `G82` and `G83` without the words they take.
 - The program ends at the safe height with `M30`. The machine's park
   position is not written (there is no `G53`), which a comment says; the
   controller's own *Stop Status* moves it after a program.
-- `.cnc` files, as the manuals name theirs.
-- Checked against the manuals, and against programs that a user of a B11
-  published (metric, `M03S18000`, `G2` with I and J from the start,
+- `.cnc` files.
+- Checked against the controllers' documented codes and settings, and
+  against programs for a B11 (metric, `M03S18000`, `G2` with I and J from
+  the start,
   comments in parentheses, `M05`, `M30`). No program has been run on a
   RichAuto controller for this dialect.
 
+**TwoTrees TTC6050 GRBL_ESP32** (mitcad#8002, `post/twotrees.rs`): the
+TwoTrees TTC6050 router with its own TT_CNC_KIT board, its GRBL_ESP32
+firmware and the 500 W spindle. Written from its operator's report: three
+programs (a facing with T10, two bores with T15, a contour with T1) run one
+after the other from the touch screen without a cutter. What it writes and
+why:
+
+- The header `G17 G90`, the units (`G21` or `G20`; the operator's programs
+  were metric) and `G54`. X and Y stay set between the programs and only Z
+  is set again for each tool, so a setup with another work offset than G54
+  is refused, never written as G54, and so is a pattern with a work offset
+  per copy.
+- **No `G4`.** `G4 P3` ended the program and sent the touch screen back to
+  its start. No dwell is written for the spindle's spin-up, whatever the
+  machine's **Spin-Up Time** says, also where the speed changes within a program.
+  An operation that waits (a drilling's **Dwelling Period**) is refused, as
+  leaving the wait out would cut something else than asked.
+- **One tool per program.** The touch screen does not go on after `M0`, and
+  the machine has no tool changer: no `T`, `M6` or `M0` is written. A second
+  tool and a machine whose **Tool Changer** is not *By hand* are refused:
+  post the operations of each tool as a program of their own (Post Process…
+  on their Browser rows). The tool is named in a comment.
+- No tool length offset, also when the setup asks for one, which a comment
+  says: Z is set with each tool, so an offset would count its length twice.
+- `M3 S` and `M5`. Of `M4` there is only a picture of the operator's post, not a
+  run, so a counter-clockwise spindle is refused. `M8` and `M9` were in the
+  bores' program, one of those run: that shows that the controller takes
+  them, not that something is connected. Mist and air
+  blast are refused.
+- **The end:** the spindle and the coolant off, up to the setup's safe
+  height, across to X0 Y0, `M30`. The tool stays at the safe height that the
+  program was checked with. A machine with a park position is refused (it
+  would be a second end), and manual G-code is not written.
+- `cam_post` checks the way back (`document/cam/work_zero_end.rs`), as no
+  operation has it and Simulate does not play it: the last tool, its holder
+  and the spindle against the whole stock and the fixtures, and with the
+  setup's place on the machine its travel and keep-out zones. A way that is
+  not clear is refused, also when the program would be written anyway.
+  Without the place on the machine, a program that with X0 Y0 is longer than
+  the travel is refused, and any other is written with a warning that the
+  travel was not checked.
+- Drilling is moves and arcs are arcs, helices too, as on grbl; `?`, `~` and
+  `!` are kept out of comments and names.
+- **Not tried on the machine by MitCad**: no program of this dialect has run
+  on a TTC6050 yet. Run one without a cutter first, with a hand on the
+  emergency stop, and check the spindle's speed before cutting: nothing in
+  the program waits for it.
+
+**Centroid CNC12 (Acorn)** (GitHub mitcad/Mitcad#1976 and #2027,
+`post/centroid.rs`): Centroid's CNC12 control on a mill or a router, with
+the Acorn, AcornSix, AllIn1DC, Oak and Hickory boards. One post for all of
+them, begun from the milling post a user contributed and cut a part with on
+an Acorn mill, and from the codes the owner of an Acorn router asked for.
+What it writes and why:
+
+- The header `G90 G94 G17 G40 G49 G80`, `G21` or `G20` and the work offset
+  (`G54` to `G59`, and a pattern's work offset per copy).
+- **Arcs** by I and J from the arc's start. The control reads them so while
+  bit 0 of its **parameter 2** is clear, the default; with the bit set it
+  would read them as absolute. `G91.1` is not one of its codes and is not
+  written.
+- **Homing:** before every tool change and at the end the program goes to
+  the machine's Tool Change Height by `G53 G0 Z` (empty: machine zero), so
+  the machine must be homed with its Z0 at the top. `G53` holds for its own
+  line and needs `G90`. `G28 G91 Z0`, `G90` would go to the same place for
+  a height of zero only.
+- `T M6`, by hand and by a changer alike: `M6` takes Z home, stops the
+  spindle and the coolant, and asks the operator for the tool or runs the
+  changer. Then `G43 H` with the tool's number (not with the tool length
+  offset off), across in X and Y, and down. Tools are numbered 1 to 200, as
+  the control's library; another number is refused in words, also where a
+  rack driven by the program loads the tool.
+- `S M3`, `S M4`, `M5`; `M7` mist, `M8` flood, `M9` off; air blast has no
+  command and is refused.
+- **Dwells in seconds,** 0.01 to 327.67 in `G4 P`, which is what the control
+  takes. A shorter or a longer spin-up or Dwelling Period is refused in
+  words, and the same limits are kept for the cycles' `P`.
+- Drilling cycles `G98 G81`, `G82 P`, `G83 Q` and `G73 Q`, then `G80`; how
+  far `G73` backs off is the control's own setting. The `P` of a dwell is
+  described for `G74`, `G82`, `G84` and `G89`, not for `G83`; a drilling
+  with pecks has no Dwelling Period in MitCad, so none is lost there.
+- **Tapping** `G84` and, left-hand, `G74`, with the feed the speed times the
+  pitch. With **Rigid Tapping** on, `Q` is the pitch. The control does not
+  keep `Q` from one line to the next then, so every hole's line has it:
+  `G98 G84 X10 Y0 Z-12 R2 Q1.25 F375`, `X30 Y0 Q1.25`, `G80`. Rigid tapping
+  must be set up on the control (parameter 36, a spindle encoder), which
+  ignores a dwell then. With Rigid Tapping off there is no `Q`, and `P` is
+  the dwell.
+- **Comments** after a semicolon, which may stand anywhere on a line. The
+  contributed post wrote them in parentheses, which its author's Acorn
+  took; whether every one of these controls takes those is not known.
+- `M0` stops for the operator; `M30` ends the program; `.nc` files.
+- Not written: `G64` smoothing profiles, probing, a rotary axis, a stop to
+  check the tool's height, `G85` and `G89` (reaming and boring are moves).
+- **What it was checked against:** the documented G codes of the older
+  M-Series control (2012), and for CNC12 v4.12 to v4.20 a part of the
+  milling codes only (the pitch in `Q` and that it is not modal). Neither
+  v4.20 for mills nor the router version was checked whole. No program of
+  this version of the post
+  has been run on a control: run one without a cutter first.
+
+**The example TwoTrees TTC6050**
+(`resources/cam/machines/twotrees-ttc6050.json`, `twotrees-ttc6050`) has the
+values its operator runs it with: 600 x 500 x 100 mm of travel (X and Y from
+0, Z down from 0), 3000-12000 rpm, no spin-up, a spindle nose 52 mm wide and
+50 mm long, 0.5 kW, 5000 mm/min fastest feed, 3000 mm/min rapids,
+500 mm/s², a corner tolerance of 0.01 mm, Rigidity Router, tools changed by
+hand, no park position and no tools. Check them against your own machine.
+
 **The example Tormach 1100M** (`resources/cam/machines/tormach-1100m.json`)
 is the second built-in example: a small R8 mill on LinuxCNC (PathPilot)
-as Tormach lists it, 457 x 279 x 413 mm of travel, 70-7500 rpm, 1.49 kW
+with its listed values: 457 x 279 x 413 mm of travel, 70-7500 rpm, 1.49 kW
 (2 hp), 2794 mm/min (110 in/min) in X and Y, tools changed by hand, with
 Rigidity Small and its spindle power for the speeds and feeds
 calculator (whose power check keeps its cuts small). Its Z feeds only
@@ -3639,7 +3952,7 @@ machine (`resources/cam/machines/haas-mini-mill-pre-ngc.json`, listed by
 `cam_library` with `library` `examples`): Import from Library in
 Machines and Tools… copies it into the design, where it is edited like
 any machine and can be saved into your library. It is the Mini Mill of
-the classic control's years as Haas documents it: 406 x 305 x 254 mm of
+the classic control's years with its documented values: 406 x 305 x 254 mm of
 travel (16 x 12 x 10 in) in machine coordinates from machine zero at the
 top of each axis (so all negative), a 6000 rpm 40-taper spindle, the
 10-pocket carousel (the controller's changer), 12.7 m/min fastest
@@ -3759,7 +4072,8 @@ repeat post that comes out different says so before it writes.
   MillenniumOS, Mach3, Mach4, LinuxCNC, the Carvera and the Carvera Air
   with their tool number range, Estlcam, MASSO G3 with its tool number
   range 1 to 100 and its dwell `G4 P{milliseconds}`, mitcad#5414,
-  RichAuto DSP with what it does not take, mitcad#6457, below) but
+  RichAuto DSP with what it does not take, mitcad#6457, below, the TwoTrees
+  TTC6050's, mitcad#8002, Centroid CNC12, below) but
   Haas pre-NGC (mitcad#2901: its rapids across in X and Y as `G1` and its
   dwell's decimal point) and the four lathe dialects. A milling post's
   dwell names `{seconds}` or `{milliseconds}` (mitcad#5414, the length
@@ -3787,7 +4101,23 @@ repeat post that comes out different says so before it writes.
   inches is refused), **no stop for a tool change by hand**
   (`no_manual_change`: a program that needs another tool put in by hand is
   refused) and **helix turns as short lines** (`flat_arcs`: an arc that
-  also moves Z as lines within the arc tolerance). A copy of LinuxCNC
+  also moves Z as lines within the arc tolerance). A copy of the TwoTrees
+  TTC6050's post (mitcad#8002) holds three more, left out when off: **no
+  tool changer** (`no_tool_changer`: a machine with one is refused), **no
+  dwell** (`no_dwell`: none for the spin-up, and an operation that waits is
+  refused) and **end above the work zero** (`work_zero_end`: across to X0
+  Y0 at the safe height before the program's end, checked as the dialect's;
+  a machine with a park position is refused). A copy of Centroid CNC12
+  holds `{change_z}` in its first move up (`G53 G0 Z{change_z}`: the
+  machine's Tool Change Height, only on a line that starts with `G53`; the
+  copies of LinuxCNC and Mach keep the height their line gives) and its
+  tapping lines (`tapping`, below: `G84` and `G74`, a rigid tap's pitch in
+  `Q` on every hole's line) and three
+  more, left out when not used: **dwell limits** (`dwell_limits`: a shorter or
+  longer wait is refused), the **length offset within the tool numbers**
+  (`offset_in_tool_numbers`: also after a change by a rack's own lines) and the
+  **work offset per copy** (`work_offset_per_copy`: a pattern's copies in work
+  offsets of their own; a post without it refuses such a pattern). A copy of LinuxCNC
   (mitcad#3014) also holds the **next tool** (`preload`: `T{tool}`, with
   a tool change's values of the next tool), written after a change by
   the controller's changer unless the setup's `preload_next_tool` is
@@ -3806,8 +4136,10 @@ repeat post that comes out different says so before it writes.
   none), and on a mill the dwell, the tool number range (from, to; *No
   limit*), the tool table, the probing, the notices by the units and one
   work zero (mitcad#2880), what the controller does not take
-  (mitcad#6457), the next tool (mitcad#3014), and the first move up
-  (`first_retract`: `G53 G0 Z0` in a new copy of LinuxCNC, Mach3 or Mach4; empty, as in
+  (mitcad#6457), the next tool (mitcad#3014), the file's extension, the
+  comment style, arcs, full circles, the drilling, tapping and operation
+  lines (GitHub mitcad/Mitcad#1977, below), and the first move up
+  (`first_retract`: `G53 G0 Z0` in a new copy of LinuxCNC, Mach3 or Mach4, `G53 G0 Z{change_z}` in one of Centroid CNC12; empty, as in
   copies saved before: the safe height; a `G53` move there is also written before every
   later tool change and at the end, the tool moving across first after a change) with its *Disabled* box, the tool
   length offset and the length offset height (mitcad#4319, below). Save as My Post is in Post Process and beside
@@ -3864,6 +4196,73 @@ gone, later changes, inches, no length offset, each setting alone;
 The controller itself was not run: the
 order of the lines is checked as text.
 
+**Cycle lines, operation lines, the generic post and post files** (GitHub
+mitcad/Mitcad#1977). A milling post of revision 2 (`POST_REVISION`) also
+holds:
+
+- **Drilling cycles** (`drilling`: `drill` G81, `dwell` G82, `peck` G83,
+  `chip_break` G73, `ream` G85, `bore` G89), each up to two lines: the
+  cycle at a hole, with `{x}`, `{y}`, `{z}` (the bottom), `{retract}`,
+  `{feed}` and `{peck}` or `{dwell}` where the cycle has one, and what a
+  modal cycle writes at each later hole (none: its X and Y). MitCad writes
+  `G98` or `G99` before the first and `G80` after the last hole of a modal
+  cycle, or on a post with cycles per hole the whole line at each hole and
+  the moves between; the lines name none of the three words. A cycle
+  without lines is written out as its moves. A post of revision 1 has no
+  `drilling` key: it writes MitCad's words, as it did.
+- **Tapping** (`tapping`: `right` G84 and `left` G74 for a floating
+  holder, `rigid_right` and `rigid_left` for the operation's Rigid
+  Tapping), with `{x}`, `{y}`, `{depth}` (the Z of the bottom),
+  `{retract}`, `{pitch}`, `{dwell}`, `{feed}` and `{rpm}`; the word with
+  `{dwell}` (`P{dwell}`, `P[{dwell} * 1000]`) is left out where the tapping
+  does not wait, also when the line's words are written together. They follow the
+  post's drilling cycle style, a post without drilling cycles writes a
+  whole line per hole; the setup's Canned Cycles does not matter. Without
+  lines for the tap's hand and holder the program is refused: never the
+  other's lines, nor the moves. `synchronised` is LinuxCNC's own `G33.1`
+  for rigid taps in place of rigid lines (its new copy has it).
+  `tapping_cycles` (G84 and G74 in MitCad's words) is still read; a new
+  copy has the lines.
+- **Lines around each operation** (`operation_start` before its first move,
+  after its tool change, spindle and coolant; `operation_end` after its last
+  move), with `{operation}` (its name; `{operation_q}` for a quoted text),
+  `{rpm}` and a tool change's values; empty in a new copy. They may not move
+  the tool: a line with an X, Y or Z word, `G28`, `G30` or `G53` is refused,
+  as MitCad would not know where the tool is. After code there the next move
+  writes all its words again.
+
+A line that would cut a hole wrong is refused when the post is put: a
+drilling line without `{z}` or `{feed}`, a peck without `{peck}`, a dwell
+without `{dwell}`, a tapping line without `{depth}` or without `{feed}` and
+`{pitch}`, one that joins `{dwell}` to another value or code
+(`G84{dwell}`), and any cycle line with `G80`, `G98` or `G99`, also written
+together with other words (`G98G81`). A tapping that waits at the bottom is
+refused when the post's first line for it has no `{dwell}`. The feed counts as known after a cycle only
+where the line says `F{feed}`; else the next cut writes it again.
+
+`MyPost::from_builtin("generic")` is **Generic G-code**, what the milling
+dialects share (`defaults`), for a controller MitCad does not ship: the
+editor's *Start from* offers it beside the chosen controller's post. It has
+no tapping and writes drilling as moves until the user says otherwise.
+
+The editor opens a post of revision 1 as `MyPost::completed` gives it: with
+the words it writes its cycles with as lines, writing what it wrote. Saved
+unchanged it stays as it was; changed, it becomes a post of revision 2. One
+difference: a post with `tapping_cycles` whose drilling cycles are not modal
+wrote its taps as one modal cycle, and once changed writes a whole line per
+hole, as such a post's tapping lines are written. The motion is the same.
+Turning posts have not changed and stay at revision 1.
+
+**Import Post…** and **Export Post…** (Post Process and Edit Machine, under
+Save as My Post…) read and write a post file as the libraries keep it
+(`cam_my_post_read`, `cam_my_post_export`). An imported post takes its
+file's name as its id, or the next free one where the design or a library
+has another post of that id, and is kept as Save as My Post keeps one.
+
+A script in a post (conditions, options of its own asked in Post Process)
+is not there: it needs a script engine, and a way to run a post that
+somebody else wrote safely.
+
 **The program last posted.** Post Process keeps the program it wrote to
 a file for each setup in the design (`cam.posted`): its text (up to
 2 MB; a longer one by its fingerprint), the day, the MitCad that wrote
@@ -3905,7 +4304,9 @@ the stored program, Write Anyway… writing it and advancing the record.
   `MITCAD_GRBL_SIM`) and grblHAL's simulator (streamed as a sender
   does, ctest `core.cam_grblhal_sim`, `MITCAD_GRBLHAL_SIM`; a run fails
   when the simulator makes no progress for a minute, not for its length
-  on a loaded machine, mitcad#2773; the end is read when the machine is
+  on a loaded machine, mitcad#2773, and its message has the last status
+  reports, what the stream waited for, the free planner blocks and the
+  stepper's restarts; the end is read when the machine is
   idle, its planner empty and its stepper at the planner's last target:
   a simulated stepper that ran dry on a loaded host and left the last
   segments in its buffer, which grblHAL's cycle start does not run
@@ -3938,7 +4339,7 @@ the stored program, Write Anyway… writing it and advancing the record.
   the Finish Feedrate, twice round and on past its start).
 - **The classic Haas control's rules** (mitcad#2960): its code is not
   open, so the Haas pre-NGC post's programs run through a validator
-  written from the control's operator's manual
+  written from the control's documented rules
   (`core/cam/tests/sim/haas_classic.rs`, in `core.cam`, no simulator
   needed): its feed mode, its rapids traced axis by axis, decimal
   points, one M code a line, the length offset before Z moves, canned
@@ -4102,7 +4503,7 @@ map, a lathe setup's the turned section (below), a mill-turn's to come.
   round it (the rule of `remaining`'s gouge: the same nodes and depths;
   not as deep as the operation is meant to cut into the part, a Trace its
   lines when its center runs on them, a V-Carve and its clearances their areas, a 2D Chamfer and a
-  Deburr their breaks: `GougeCheck::meant`, which leaves out the part
+  Deburr their breaks, a Texture its strokes inside its areas or beside its curves only: `GougeCheck::meant`, which leaves out the part
   higher than what they work on, such as a boss beside a V-Carve or the
   wall between areas at two heights, each area and line being looked at by
   itself, and a V-Carve or a Trace without a typed Bottom that goes through the stock),
@@ -4233,7 +4634,9 @@ map, a lathe setup's the turned section (below), a mill-turn's to come.
   The player's **Display** menu, kept per user: **Show Tool**, **Show
   Holder** (off: the cutter alone, a lathe tool's insert alone),
   **See-Through Tool**, **Programmed Point** (a cross at the point the
-  program moves), **Show Table** ("The machine's table").
+  program moves), **Show Table** ("The machine's table"), **Color by Feed**
+  (off at first, a milling setup's: the cuts colored by the feeds their moves
+  have, with the scale in Program Units).
 - **The stock's detail** (S4c): Simulate's player asks for a finer grid
   than the tools' (an eighth of the smallest tool): **Display ▸ Stock
   Detail**, kept per user and read when Simulate begins: Coarse (the
@@ -4304,7 +4707,17 @@ map, a lathe setup's the turned section (below), a mill-turn's to come.
 - **The stock** is a height map (dexels): a Z per node of a grid in the
   work plane, standing on the stock's bottom (a node at the bottom holds
   nothing). A box stock is flat; a stock body is its mesh seen from above
-  (its highest surface over each node). The grid spans the stock's box
+  (its highest surface over each node). A round bar (`stock::bar`, GitHub
+  #2061) is exact over each node: upright, a node outside its circle holds
+  nothing; lying, a node holds the bar's top surface. **The limit of a lying
+  bar:** a node is a column down to the stock's bottom, so the bar's lower
+  side, which turns in under its axis, counts as stock: Simulate draws it
+  straight down there, the material removed and left beside the part counts
+  it, and a cut under the axis goes through it as through stock. The
+  collision checks do not report it as a crash of its own: a tool and its
+  holder come from above, and what comes over a node inside the bar's width
+  meets the bar's true upper side there first; beside the bar there is no
+  node. The grid spans the stock's box
   with nodes on its edges, an eighth of the smallest tool's diameter
   apart and no closer than 0.01 mm, coarser until it has at most a
   million nodes (or what the caller asks). What lies between two nodes is
@@ -5600,7 +6013,8 @@ The first round (branch `feature-1013-cam`, crate `core/cam`, ctest
   arcs or lines, line numbers, comments), the driver `post`, and the
   dialects grbl, grblHAL, RepRapFirmware, MillenniumOS, Mach3, Mach4,
   LinuxCNC, Makera Carvera and Carvera Air, Estlcam, Haas pre-NGC
-  (mitcad#2901) with golden G-code per dialect.
+  (mitcad#2901), MASSO G3, RichAuto DSP, TwoTrees TTC6050 and Centroid
+  CNC12 with golden G-code per dialect.
 
 The offsets use cavalier_contours 0.9 (MIT OR Apache-2.0) with
 static_aabb2d_index and ahash (MIT OR Apache-2.0) and zerocopy (BSD-2,
@@ -5716,8 +6130,8 @@ For the owner; the defaults above hold until answered.
    MillenniumOS are the reference dialects for testing with the
    reporter; should their output be sent to the reporter for a dry run
    (air cutting) before phase 2 is merged?
-3. **MillenniumOS's start:** the header homes (`G28`) as its example post
-   does, and does not probe the work zero (`G6600`); should probing be a
+3. **MillenniumOS's start:** the header homes (`G28`)
+   and does not probe the work zero (`G6600`); should probing be a
    setup option?
 4. **Mach3 and Mach4 dwell units:** written in seconds; Mach3 has a
    setting that reads `G4 P` as milliseconds. Keep seconds?
@@ -5892,7 +6306,7 @@ On the Line follows a single line); V-Carve is for areas.
 
 **The centre line** (`core/cam/src/ops/vcarve.rs`). Each area (an outer
 outline with its holes and islands, even-odd) gets its own exact segment
-Voronoi diagram from [boostvoronoi](https://codeberg.org/eadf/boostvoronoi_rs)
+Voronoi diagram from boostvoronoi
 (Boost.Polygon's voronoi, BSL-1.0): lines are kept whole, arcs become
 even chords within a quarter of the Tolerance, the coordinates go on a
 1 µm integer grid round the area's middle, and everything after is double
@@ -6073,6 +6487,199 @@ a V-Carve Clearance opens in its own panel (`make.cam_v_carve_clearance`).
 Open Ends, Close with a Line, Remove Duplicates, Merge Regions, Fit to
 Lines and Arcs, Check Sketch, Clean Up; mitcad#5835).
 
+## Inlay
+
+Inlay (mitcad#8015, CNC › 2D Milling after V-Carve, the model's `inlay`)
+cuts the two halves of an inlay from the same picked areas: the **Pocket**
+in the base, and the **Piece** that is turned over into it, glued and sawn
+or planed off level. Each half is an operation in a setup of its own, with
+the same areas, Pocket Depth, Bottom Gap and V-bit.
+
+**The lengths.** *P* is the Pocket Depth (needed), *B* the Bottom Gap
+(0.5 mm unless given), *A* the Surface Gap (2 mm) and the Border Width
+10 mm.
+
+| | Pocket | Piece |
+|---|---|---|
+| Areas | the outlines | everything round the mirrored outlines, within the border |
+| Start Depth | 0 | *S = P − B* |
+| Flat Depth, from there | *P* | *A* |
+| Whole depth | *P* | *C = S + A* |
+
+The piece is exactly as large as the outlines at Start Depth. Turned over,
+its walls meet the pocket's at the base's surface, its face stands *B*
+over the pocket's floor (the room for the glue), and its cleared floor *A*
+over the base (the room for the saw). The outlines are never offset: a
+constant offset would lose strokes narrower than it, where the V-bit leaves
+a lower ridge that still fits.
+
+**Which way it is turned.** The piece's outlines are mirrored left to right
+(X, in the setup's plane) about the middle of the bounds of all the areas
+together, so a text keeps its order. Turn the piece over about its vertical
+(Y) middle line, as a page of a book, and it reads as the pocket does.
+
+**The border** is those bounds widened by the Border Width on every side.
+Only the material within it is cleared, with sloping walls that reach up to
+`S tan(α/2)` farther out at the surface. Material beyond it stands as high
+as the piece's face: cut the blank to the border, or make the border wide
+enough for the whole blank, before the halves are put together.
+
+**The path** is a V-Carve's (above) with four differences
+(`core/cam/src/ops/inlay.rs`, `InlayFit`; `vcarve.rs`):
+
+- The material above Start Depth is solid. The trails, the floor's rings,
+  the first clearance tool's pocket and the later ones' rest cuts step down
+  from the surface, each at its own tool's Maximum Stepdown. The V-bit's is
+  needed for a piece ("An inlay piece is cut from solid material: set its
+  Maximum Stepdown.").
+- A V-bit whose cone or flutes are shorter than the whole depth (*P* or
+  *C*) is refused with both lengths. An ordinary V-Carve cuts less deep
+  then; a half cut less deep does not fit the other.
+- With a flat tip the pocket's strokes end higher by what the tip leaves,
+  so the piece's ridges are lowered as much along the outlines' own centre
+  line, and corners narrower than the tip are cut at Start Depth. Gaps
+  between outlines narrower than the tip are refused.
+- The Flat Stepover keeps a pointed tip's ridges below half the gap over
+  that floor, and the Sharp Corner Angle is 170° unless given, as both
+  halves have to meet in flat corners too.
+
+Outlines that cross, overlap or share an edge are refused for both halves
+alike, areas at different heights for a piece without a Top. A refused half
+gives no program, also not its clearance tools' alone.
+
+**Clearance Tools** are V-Carve Clearances as a V-Carve's. The stock
+simulation and the check of the cut (`cam_v_carve_meant`) take the same
+areas and depths as the path (`cam_carve_shape`).
+
+**Straight walls** (**Walls**) are cut by a flat end mill in place of the
+V-bit (`inlay_straight`). The outlines' corners, outside and inside ones,
+are rounded to the tool's radius in both halves alike, and the piece is
+smaller than the pocket by the **Side Clearance** on each side (0.1 mm).
+Use the same end mill diameter for both halves: another radius rounds the
+corners differently, and they no longer fit. Strokes and gaps narrower than
+the end mill are left out of both halves, with a note. *P*, *B* and *A* are
+as above, the Maximum Stepdown is the calculator's when empty, and clearance
+tools leave the walls to the operation's own tool.
+
+**Not yet**: one command for both halves at once (each is added in its own
+setup, with the areas picked and the lengths typed again).
+
+## Texture
+
+Texture (GitHub #2036, CNC › 2D Milling after V-Carve and Inlay, the model's
+`texture`) scoops an area into many short strokes of a ball end mill or a
+V-bit, their depths and lengths drawn from a **Seed**. The path is made in
+`core/cam/src/ops/texture.rs`, what it is made from in
+`core/model-cam/src/document/cam/texture.rs`, and the panel's rows in
+`app/cam/CamTexturePanel`.
+
+**A stroke** of the length *L* and the depth *d* is an arc in the upright
+plane along it, with the radius *ρ = (L²/4 + d²) / 2d*: *u* from its middle
+the tip is *d − (ρ − √(ρ² − u²))* below the surface. *L* is the tip's way
+from surface to surface. A ball of the radius *r* cuts *2 √(d (2r − d))*
+wide and a little longer than *L* at both ends; a V-bit of the angle *α*
+with a flat tip *t* cuts *t + 2d tan(α/2)* wide. For a 6 mm ball:
+
+| *L* × *d* | Width of the cut | Length of the cut |
+|---|---|---|
+| 10 × 0.5 mm | 3.32 mm | 10.58 mm |
+| 10 × 1.5 mm | 5.20 mm | 11.66 mm |
+| 20 × 1 mm | 4.47 mm | 20.59 mm |
+| 30 × 1.5 mm | 5.20 mm | 30.59 mm |
+
+The arc is written as lines, each within 0.01 mm of it. A line that goes
+down is slowed so that the tool sinks no faster than the Plunge Feedrate.
+
+**Rows** run at the **Angle**, the **Stepover** apart (40 % of the diameter
+when empty, 2.4 mm for a 6 mm ball), every other one the other way round.
+Outlines and islands split a row. Each stretch starts at a random place of
+its first stroke, so the rows are staggered. A stroke runs over the one
+before it by a share of the shorter of the two: at most the **Max Overlap**
+*O*, at least *O (1 − V/100)* with the **Variation** *V*. Equal limits with
+the Variation 0 give strokes all alike and evenly spaced.
+
+**Repeatable.** The same operation gives the same moves on every platform.
+
+- The numbers come from SplitMix64 (64-bit integers), a stream of its own
+  for each row of each area and for each picked curve. A stroke takes three
+  in this order: length, depth, overlap. A row's strokes are drawn before
+  any is left out, so what is left out moves no other stroke of the row.
+- The layout uses only additions, multiplications, divisions, square roots
+  and a sine series of its own: never the platform's sine.
+- Outlines are rounded to 0.000001 mm before, the moves after.
+- Changing the generator, the order it is asked in or this arithmetic
+  changes saved textures. `texture_tests.rs` pins the first numbers.
+
+**The edge of the cut**, not of the tool, stays inside the area by the
+**Boundary Offset**, at the strokes' ends too. A stroke that does not fit is
+made smaller, its length and depth by one factor, so its angle of entry
+stays; what is left on either side of it may take a smaller one. Under a
+tenth of its size it is left out. The ranges hold for whole strokes, the
+smaller ones are below them.
+
+**All along a stroke** the edges, walls and fixtures are kept off, not only
+at places of it, so a pin thinner than the tool is seen under a stroke of any
+length (`Maker::clear`). The stroke is taken in pieces of at most two
+diameters (half a radius, at most 2 mm, on a surface). An outline must be as
+far from the whole piece as its deepest place needs. For walls the tool stands
+in the piece's middle at its lowest height, grown by *√(r² + h²) − r* for a
+piece *2h* long, which covers all that it sweeps. A piece that is not clear is
+halved, down to half the tolerance (0.005 mm); one that is not clear then
+bars the stroke. With Follow Surface the height and slope between the places
+asked are taken from those places.
+
+**The areas** are level faces, sketch profiles, closed edges and sketch
+curves, sketch texts and whole sketches, islands left out; with nothing
+picked the stock's outline. Open chains and outlines that cross or overlap
+are left out with a note.
+
+**What stands higher** than the Top, a body's wall, a boss or a fixture, is
+kept clear of by the whole tool with its shank and holder. With the Top
+under the stock's top and no bodies in the setup, the stock is taken to
+stand all round the picked areas, and a note says so.
+
+**Between strokes** the tool goes at the Feed Height, else at the Retract
+Height, when the way is shown to be clear of the stock, the bodies and the
+fixtures at every copy of the toolpath patterns (as a drilling's low moves,
+`HopCheck`), else at the Clearance Height. When something stands in the way
+there too, Generate refuses with the place.
+
+**Picked Curves** (**Strokes**) makes each picked curve one stroke: down
+along the first half of a scoop, on at its depth, and up along the other
+half, for flutes. A curve shorter than the scoop is a smaller scoop, a
+closed one is cut to its depth all round. The curves are cut nearest first.
+Boundary Offset, Stepover, Angle, Max Overlap and Variation do not apply.
+A curve that a wall bars is refused with the place, never cut in part.
+
+**Follow Surface** takes each stroke's depth off the height the tool rests
+at on the bodies there (`Surface::drop_cutter`), curved ones too; the Top is
+not used. Rows leave out strokes off the bodies and on slopes over 45°
+(less for a wide V-bit); a picked curve there is refused.
+
+**Skip Strokes in Air** leaves out the strokes under which the setup's
+earlier operations left nothing to cut, by the simulated stock. The others
+stay where they are. Without it a note says when the Top, or with Follow
+Surface the bodies' surface under a stroke, is under the stock's top, as the
+tool then goes down through what stands over it.
+
+**One pass.** The Max Cut Depth must not exceed the Step Down (typed, or the
+calculator's for a slot), the flutes, or half the Min Cut Length. A stroke
+through the stock's bottom is refused, and more than 100000 strokes or
+2000000 moves. So are flat, bull nose and tapered mills, countersinks and a
+setup on a lathe.
+
+**Simulate** takes a cut into the part as meant only down to the Max Cut
+Depth and only inside the areas or beside the curves
+(`GougeCheck::within`): a cut as deep across an island is a gouge.
+
+**Its size.** 300 × 300 mm at the defaults with a 6 mm ball (0.01 mm): 123
+rows, 2776 strokes, 37845 moves (32292 lines and 5553 rapids), 58.0 m of
+cutting and 16.9 m between the strokes.
+
+Tests: `core/cam/src/ops/texture_tests.rs`,
+`core/model-tests/cam/src/texture_2036_tests.rs`,
+`tools/ui-cam-texture-test.sh`.
+
 ## Picked sketch curves that do not make areas (mitcad#5835)
 
 A Pocket, an Adaptive Clearing and a Contour beside its curves (`inputs`
@@ -6242,6 +6849,34 @@ drawn.
   **Preserve Order** keeps the order of the picks, a text's letters as they
   read; off, the nearest line is next, an open one from its nearer end.
   **Pass Extension** runs on past both ends of an open line.
+- **Fade In and Fade Out** slope an open line's ends for flutes and tapered
+  engraving: over the length *L* the tip goes from Top down to the full depth
+  *d* (Top less the line's bottom), and up again at the other end. Fade In is
+  at the start the line is drawn from and Fade Out at its end, whichever way
+  and in whatever order it is cut; 0 or empty is none. *L* is measured along
+  the tool's way, from its end after Pass Extension and beside the line.
+  **Fade Shape** Linear is `d · s / L` deep at *s* from the end; Smooth is an
+  arc of the radius `ρ = (L² + d²) / (2d)`, level at the full depth:
+  `d − ρ + √(ρ² − (L − s)²)`, cut in lines within 0.01 mm of it and of a
+  fiftieth of the depth. A Smooth fade shorter than the line is deep is
+  refused, as its arc would start below Top.
+  - Fades longer than the line together are made shorter by one factor and
+    meet at the full depth, which a note tells with their lengths. Closed
+    lines have no ends: they are cut at their full depth, with a note.
+  - Every pass runs at the deeper of its own level and the profile
+    (`core/cam/src/ops/trace/fade.rs`), from where the profile leaves the
+    depth before to where it comes back to it, so that no pass takes more than
+    the Step Down and none cuts air. Repeat Passes run along the whole
+    profile.
+  - A faded start is its own way in: the tool feeds down to the profile and
+    follows it. An unfaded one keeps its plunge or ramp, the ramp only as far
+    as the other end's fade leaves it room; with none it goes straight down,
+    which a note tells. On every way down the feed is held so that the tool
+    goes down no faster than the Plunge Feedrate.
+  - Simulate's check for cuts into the part takes a faded Trace's cut as meant
+    only as deep as the tool goes at that place (`GougeCheck::floors`), not as
+    deep as the line's middle, and as wide as it goes there and the tolerance
+    that the grid's arcs are cut with (`Grid::chord_tolerance`).
 - **Down into the material** by a plunge at the plunge feed or a ramp along
   the line at its Ramp Angle; a helix is refused, for it would cut wider
   than the line.
@@ -6267,6 +6902,7 @@ drawn.
   and a stepover, tabs and leads.
 
 Tests: `core/cam/src/ops/trace_tests.rs`,
+`core/cam/src/ops/trace/fade_tests.rs`,
 `core/model-tests/cam/src/trace_tests.rs`, `cli.cam_trace`
 (`tools/cli/tests/cam_trace.json`, on the geometry kernel),
 `tools/ui-cam-trace-test.sh`.
@@ -6560,9 +7196,11 @@ and message names the material.
   same undo step. A material deleted from the design leaves From Body behind.
 - **A material that does not cut like any group** warns too and offers to set
   its values.
-- **Not given** is what a design from before without a stock material has; it
-  stays, and cuts with the tools' plain speeds, until another is picked. A
-  lathe's setups have no Stock Material.
+- **Not given** (`null`), the first of the list in New Setup and Edit Setup,
+  clears the material: the operations cut with the tools' plain speeds and
+  nothing warns, until another is picked. A design from before without a stock
+  material has it too. A new setup never starts with it. A lathe's setups have
+  no Stock Material.
 - **A new setup** whose bodies have no material starts with the material of
   the newest earlier setup of the same bodies, else with the made default,
   shown as picked by hand.
@@ -6570,12 +7208,13 @@ and message names the material.
   keeps a built-in material; a material of its own design becomes From Body
   there.
 
-The speeds an operation leaves empty come from its tool: its row for the
-material's cutting group, else the tool's plain ones. A material with numbers
-of its own does not take the group's row, which was worked out for other
-numbers: it takes the tool's row for that material (`design_cutting_data`, by
-its id), else the plain ones, and the panel says that the tool has none for
-it. Such rows are the design's. They are never written into a tool library, a
+The speeds an operation leaves empty come from the calculator, held to the
+tool's row for the material's cutting group
+([The empty fields of an operation](#the-empty-fields-of-an-operation)); in
+the operations that are not calculated, from that row, else the tool's plain
+ones. A material with numbers of its own does not take the group's row, which
+was worked out for other numbers: it takes the tool's row for that material
+(`design_cutting_data`, by its id). Such rows are the design's. They are never written into a tool library, a
 machine's file or a template, and saving a machine or a tool in a library
 says so. A tool taken back from its library, whole or one field, keeps them.
 
@@ -6629,9 +7268,8 @@ group, MitCad's table.
 
 Which group each built-in material and each entry of the bundled dataset has
 is data, `core/model-leaves/data/machining.json`, by its alloy. An entry has a
-group only when the table has its alloy or one of the same machinability by
-the ratings the file names (Engineering ToolBox, *Machinability of Metals*,
-and Enerpac's *Machinability Comparison Chart*, in % of AISI B1112: 1040 64,
+group only when the table has its alloy or one of the same machinability (the
+ratings in % of AISI B1112: 1040 64,
 1020 and 4130 72, 4140 66, 302, 304 and 316 45, 410 and 430 54, 15-5PH and
 17-4PH 48). The others are listed there with the reason, and a test fails on
 a metal, a plastic or a wood that is in neither list. Glass, water and resins
@@ -6645,68 +7283,39 @@ CuZn39Pb3 cuts like C360: one data sheet rates C360 at 90 % of it, another
 rates it at 90 % of C360. The unfilled plastics whose makers'
 guides allow the row's 250 m/min are Plastic. S355J2 and the other structural
 steels, C45, EN AW-6082, 1.4571, PA66-GF30 and PTFE are among those without a
-group; the sources and the reasons are in the file.
+group; the reasons are in the file.
 
 ### The numbers for titanium and gray cast iron
 
 Two groups were added to the table with mitcad#7215, `titanium_6al4v` and
-`cast_iron_gray`. The numbers are MitCad's own, at the low side of what
-public sources print for wet cutting; no table is copied. Speeds in m/min,
-chip loads in mm per tooth and drill feeds in mm per turn at 10 mm:
+`cast_iron_gray`. The numbers are MitCad's own, at the low side of the
+published ranges for wet cutting; no table is copied. Speeds in m/min,
+chip loads in mm per tooth and drill feeds in mm per turn at 10 mm. Each
+number stands beside the ranges that it was compared with, some of them
+converted from inches or ft/min:
 
-| | Titanium 6Al-4V | Sources say | Gray cast iron | Sources say |
+| | Titanium 6Al-4V | Compared with | Gray cast iron | Compared with |
 |---|---|---|---|---|
-| Carbide end mill, speed | 40 | 30-50 (1), 24-46 (2), 30-55 (3), 46 (4), 45-90 (5) | 120 | 120-180 (1), 91-152 (3), 61 (4), 120-275 (5) |
-| Carbide end mill, chip load | 0.035 | 0.025-0.05 (1), 0.025-0.13 (2) | 0.05 | 0.05-0.10 (1), 0.06-0.12 (12) |
-| HSS end mill, speed | 8 | 6-9 (3), 11 (4), 8-14 (5) | 20 | 30-40 with cobalt (1), 18-27 (3), 18 (4), 21-37 (5), 15-25 (12) |
-| HSS end mill, chip load | 0.025 | 0.025 at 6 mm and 0.038 at 13 mm (16), 0.018 to 9.5 mm and 0.025 from 11 mm (17) | 0.04 | 0.04-0.08 (12), 0.033 to 9.5 mm and 0.064 from 11 mm (17) |
-| Carbide drill, speed | 28 | 30-50 (1), 24-30 (2), 25-30 (21) | 84 | 60-100 (12), 80-120 (21) |
-| Carbide drill, feed | 0.08 | 0.05-0.10 (1), 0.05-0.10 (2) | 0.20 | 0.18-0.32 (1), 0.16-0.32 (6) |
-| HSS drill, speed | 8 | 6-12 with cobalt (1), 9-11 (7), 8-16 (13) | 20 | 18-25 (1), 20-30 (12), 18-30 (13) |
-| HSS drill, feed | 0.06 | 0.04-0.08 (1), 0.05-0.10 (13), 0.07-0.13 in pure titanium (11), 0.10-0.25 (7) | 0.15 | 0.15-0.25 (1), 0.15-0.25 (12), 0.08-0.18 (13), 0.08-0.14 hard and 0.16-0.22 soft (11) |
-| Tap, speed | 3 | 3-5 (1), 3-4 (14), 3-8 (15) | 8 | 7-11 (1), 8-20 by hardness (6), 11-18 (15) |
-| Peck, share of the diameter | 0.5 | 1, then 0.5, then 0.25 (7), 0.5 (18), 0.3 (19) | 1.0 | 2 (19), 1-3 (20) |
-| Specific cutting force, N/mm² | 2100 | 2110 (8), 1370-1940 (9) | 1300 | 1150-1350 (8), 1100 (10) |
+| Carbide end mill, speed | 40 | 30-50; 24-46; 30-55; 46; 45-90 | 120 | 120-180; 91-152; 61; 120-275 |
+| Carbide end mill, chip load | 0.035 | 0.025-0.05; 0.025-0.13 | 0.05 | 0.05-0.10; 0.06-0.12 for mills of 10 to 12 mm |
+| HSS end mill, speed | 8 | 6-9; 11; 8-14 | 20 | 30-40 with cobalt; 18-27; 18; 21-37; 15-25 for mills of 10 to 12 mm |
+| HSS end mill, chip load | 0.025 | 0.025 at 6 mm and 0.038 at 13 mm; 0.018 to 9.5 mm and 0.025 from 11 mm | 0.04 | 0.04-0.08 for mills of 10 to 12 mm; 0.033 to 9.5 mm and 0.064 from 11 mm |
+| Carbide drill, speed | 28 | 30-50; 24-30; 25-30 | 84 | 60-100 for drills of 6 to 10 mm; 80-120 |
+| Carbide drill, feed | 0.08 | 0.05-0.10; 0.05-0.10 | 0.20 | 0.18-0.32; 0.16-0.32 |
+| HSS drill, speed | 8 | 6-12 with cobalt; 9-11; 8-16 for drills of 6 to 12 mm | 20 | 18-25; 20-30 for drills of 6 to 10 mm; 18-30 for drills of 6 to 12 mm |
+| HSS drill, feed | 0.06 | 0.04-0.08; 0.05-0.10 for drills of 6 to 12 mm; 0.07-0.13 in pure titanium, cobalt drills of 10 mm; 0.10-0.25 for drills of 6 to 25 mm | 0.15 | 0.15-0.25; 0.15-0.25 for drills of 6 to 10 mm; 0.08-0.18 for drills of 6 to 12 mm; 0.08-0.14 hard and 0.16-0.22 soft, cobalt drills of 10 mm |
+| Tap, speed | 3 | 3-5; 3-4 (10-13 ft/min); 3-8 (10-25 ft/min, alpha-beta titanium) | 8 | 7-11; 8-20 by hardness; 11-18 (35-60 ft/min, as cast) |
+| Peck, share of the diameter | 0.5 | 1, then 0.5, then 0.25; 0.5 for holes 5 to 8 diameters deep; 0.3 | 1.0 | 2; 1-3 |
+| Specific cutting force, N/mm² | 2100 | 2110; 1370-1940 (arXiv 2209.04197) | 1300 | 1150-1350; 1100 |
 
 A carbide drill's speed is not a number of its own: it is 70 % of the carbide
 end mill's, as in the other groups.
 
-1. AIMS Industrial, [cutting speeds and feeds reference](https://aimsindustrial.com.au/blogs/product-guides/cutting-speeds-feeds-reference).
-2. MakerStage, guide to machining titanium.
-3. Feed&Speed, chart of surface speeds (converted from ft/min).
-4. MachineCalcs, table of surface speeds.
-5. Carbide Tooling, table of surface speeds (HSS converted from ft/min).
-6. Haas, charts of its modular drills and its cast iron taps.
-7. HonTitan, [guide to drilling titanium](https://hontitan.com/drilling-titanium-speeds-feeds/)
-   (the feed for drills of 6 to 25 mm, converted from inches).
-8. ISCAR, table of material groups.
-9. arXiv 2209.04197.
-10. Wikipedia, "Cutting force (machining)".
-11. Haas, [chart of its cobalt drills](https://haascnc.com/content/dam/haascnc/ecommerce-assets/linedrawings/holemaking/cobalt_drills_sets/speeds-n-feeds/Cobalt%20Drills%20SnF%20METRIC.pdf),
-    the 10 mm column.
-12. Indumor, [cutting speed and feed charts](https://indumor.com/en/guides/cutting-speed-and-rpm-chart.php)
-    (end mills of 10 to 12 mm, drills of 6 to 10 mm).
-13. ToolCroze, [drilling feed rates](https://toolcroze.com/drilling-feed-rate-calculator/)
-    (drills of 6 to 12 mm).
-14. Modern Machine Shop, [tips for tapping titanium alloys](https://mmsonline.com/articles/tips-for-tapping-titanium-alloys)
-    (10-13 ft/min).
-15. Productivity, [standard tapping speeds](https://ecomm.productivity.com/customer/docs/skudocs/NAA3%20-%20TP%202021%20Catalog%20Standard%20Tapping%20Speeds%20-%20P232.pdf)
-    (alpha-beta titanium 10-25 ft/min, gray iron as cast 35-60 ft/min).
-16. University of Pennsylvania, [feeds and speeds](https://medesign.seas.upenn.edu/index.php/Guides/FeedsAndSpeeds),
-    its table of HSS end mills (converted from inches).
-17. Suncoast Tools, [tapered end mills](https://www.suncoasttools.com/crm/pdf/taperemsandf.pdf),
-    its table of high speed steel (converted from inches).
-18. MachinistPost, [peck drilling](https://machinistpost.com/blog/peck-drilling)
-    (holes 5 to 8 diameters deep).
-19. Cylon Tools, [deep-hole drilling guide](https://cylontools.com/deep-hole-drilling-guide-mastering-l-d-ratios-and-coolant-strategy-for-precision-bores/).
-20. Eureka3X, [G73 and G83 peck drilling](https://eureka3x.com/en/resources/g73-g83-peck-drilling).
-21. Mentor CNC, [drilling guide](https://www.mentorcnc.com/en/cnc-drilling-cutting-tools-guide/).
-
-Every number has at least two sources (mitcad#7380), and none had to change:
-each is inside or at the careful side of what they print. The sources do not
-all agree. One [chart of cobalt and HSS end mills](https://www.kaufmanco.com/customer/docs/skudocs/TITUSACOEM.pdf)
-gives 0.005-0.025 mm per tooth from 6 to 13 mm for every metal, below the 0.04
-in cast iron, and (7) wants a heavier feed for HSS drills in titanium than
+Every number was compared with at least two such values (mitcad#7380), and
+none had to change: each is inside them or at their careful side. They do
+not all agree. One for cobalt and HSS end mills is 0.005-0.025 mm per tooth
+from 6 to 13 mm for every metal, below the 0.04 in cast iron, and the
+0.10-0.25 for HSS drills in titanium is a heavier feed than
 the 0.06 here, as a drill that rubs hardens it. Titanium counts as tough, as
 4140 and stainless do (70 % of the stepover). The shipped tool libraries have
 rows for both groups, made with `tools/cam-default-libraries`; a library
@@ -6762,8 +7371,8 @@ places: several parts from one program (the crate's `pattern`, the model's
   toolpath, and the operations stay up to date. The exceptions look for room
   round them at every copy, so the copies' places count for them: a
   drilling's low moves between holes beside fixtures or over a stock body, a
-  Trace's between letters beside fixtures, and a Deburr's clearance to
-  fixtures. Toolpaths generated before this are still known as up to date.
+  Trace's between letters beside fixtures, a Texture's between strokes, a Deburr's clearance to
+  fixtures, and the ways down of a Facing with a face mill. Toolpaths generated before this are still known as up to date.
 - **A pick that is gone** is said on the pattern, and Generate fails the
   pattern's operations with those words until it is picked again; the others
   generate.

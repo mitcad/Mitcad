@@ -75,9 +75,9 @@
   {"cmd": "add_feature", "def": {"type": "sphere", "plane": "xy", "center": [100, 0], "diameter": 20, "operation": "new_body"}},
   {"expect": {"query": {"query": "print_overhangs", "bodies": ["F6.b0"], "deviation": 0.01},
     "result": {"share": 0.1464}, "tolerance": 0.02}},
-  {"comment": "Its walls along the surface's normal: a ray from a facet through the centre to the facet opposite, both within the 0.01 mm deviation inside the sphere, so 20 mm less 0.02 mm and the little a ray misses the centre by (a chord d beside it is d² / 10 mm short): 0.0025 of 20 mm, 0.05 mm. Along the facets' own normals, skewed facets of the sphere's mesh gave chords beside the centre, 19.74 mm."},
+  {"comment": "Its walls along the surface's normal, on the exact sphere (mitcad#8036): its diameter, whatever the mesh."},
   {"expect": {"query": {"query": "print_thickness", "bodies": ["F6.b0"], "deviation": 0.01},
-    "result": {"thinnest": 20, "bodies": [{"regions": 0}]}, "tolerance": 0.0025}},
+    "result": {"thinnest": 20, "bodies": [{"regions": 0}]}}},
   {"expect": {"query": {"query": "print_estimate", "bodies": ["F6.b0"], "material": "pla"},
     "result": {"volume": 4188.790204786391, "area": 1256.6370614359173,
       "filament_volume": 1482.8317324943824, "mass": 1.8387113482930342}, "tolerance": 1e-5}}

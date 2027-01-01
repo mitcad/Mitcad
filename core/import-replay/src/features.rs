@@ -5645,10 +5645,20 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .as_deref()
             .and_then(|b| self.bodies_of_refs(b))
             .unwrap_or_default();
-        let mut profile_faces = self.profile_faces(&face_refs, &participants);
+        // No state of the file checks the item: a face that no state holds
+        // either is the one its name gives (W-167).
+        let unchecked = item.file_state() == mitcad_dump::ItemState::Suppressed
+            || item.is_rolled_back == Some(true);
+        let names_in = item.f3d.as_ref().and_then(|f| f.component);
+        let by_name = |fp: &Fingerprint| {
+            unchecked
+                .then(|| self.whole_face_by_side_name(fp, names_in))
+                .flatten()
+        };
+        let mut profile_faces = self.profile_faces(&face_refs, &participants, &by_name);
         // The faces are read when each is named by the file's own names
         // (the decoder found it in the history) and is the only face of
-        // the replay that fits.
+        // the replay that fits, or its name alone gives it.
         let mut faces_read = !face_refs.is_empty()
             && profile_faces.len() == face_refs.len()
             && profile_faces
@@ -5656,7 +5666,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 .zip(&face_refs)
                 .all(|((body, face, _), r)| {
                     matches!(r, Reference::Face(fp)
-                        if refs::face_resolved_uniquely(self.doc, fp, (*body, face)))
+                        if refs::face_resolved_uniquely(self.doc, fp, (*body, face))
+                            || by_name(fp).is_some_and(|(b, f)| b == *body && f == *face))
                 });
         // A part of an item in another component whose faces the item's
         // own operation took away: as the item's operation found them
@@ -5693,6 +5704,33 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         } else {
             Vec::new()
         };
+        // No state of the file checks an item suppressed or rolled back in
+        // it: a profile of faces alone is those faces or none. The regions
+        // of the last sketch before it are no input of the file's, and came
+        // in as one unchecked (W-167: two suppressed extrusions of two
+        // different faces both got the same region of the same sketch).
+        if unchecked && profiles.is_empty() && !face_refs.is_empty() {
+            if let Some(g) = self.guesses.as_mut() {
+                g.done = true;
+            }
+            if !faces.is_empty() {
+                return Ok(faces);
+            }
+            // Whose bodies the faces are on, for a suppressed item's retry
+            // with the closed runs (as a dressup's edges, mitcad#4929).
+            let own = self.component;
+            let components = &self.components;
+            let on: Vec<Option<ComponentUid>> = face_refs
+                .iter()
+                .filter_map(|r| match r {
+                    Reference::Face(fp) => fp.f3d.as_ref(),
+                    _ => None,
+                })
+                .map(|f| f.component.map_or(Some(own), |c| components.of_object(c)))
+                .collect();
+            self.suppressed.named_edges_on(on);
+            return Err(no_face_profile(&face_refs, !profile_faces.is_empty()).to_owned());
+        }
         // A profile whose records name only curves no sketch has, with no
         // sketch to take regions from (the sketch was deleted from the
         // file, mitcad#3359): read from the item's result in the history,
@@ -7008,11 +7046,13 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
 
     /// The faces of bodies an extrusion's profile selects (mitcad#169),
     /// each with its area (mm²), as the replay has them; none unless every
-    /// one is found.
+    /// one is found. A face without a point, held by no state of the file,
+    /// is the one `by_name` gives for it, if any.
     fn profile_faces(
         &self,
         faces: &[Reference],
         participants: &[BodyUid],
+        by_name: &dyn Fn(&Fingerprint) -> Option<(BodyUid, FaceName)>,
     ) -> Vec<(BodyUid, FaceName, f64)> {
         let kernel = self.doc.kernel();
         let mut out = Vec::new();
@@ -7026,7 +7066,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             // chose either, and half of a cut's ten profile faces went to
             // the other body (mitcad#325).
             let resolved = refs::resolve_face_where(self.doc, fp, &|b| participants.contains(&b))
-                .or_else(|| refs::resolve_face(self.doc, fp));
+                .or_else(|| refs::resolve_face(self.doc, fp))
+                .or_else(|| by_name(fp));
             let found = resolved.and_then(|(body, face)| {
                 // (A body of a component of another document too.)
                 let shape = crate::body_scope::shape(self.doc, body)?;
@@ -7726,6 +7767,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         InputProvenance::Inferred
                     },
                     first: true,
+                    along_vectors: false,
                 }
             })
             .collect()
@@ -7933,6 +7975,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                             InputProvenance::Inferred
                         },
                         first: true,
+                        along_vectors: false,
                     };
                     with_participants(&c, &options)
                 }));
@@ -7961,6 +8004,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         InputProvenance::Inferred
                     },
                     first: true,
+                    along_vectors: false,
                 };
                 with_participants(&c, &options)
             }));
@@ -8037,6 +8081,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     predicted: Some(sign * area * length),
                     input_provenance: InputProvenance::Inferred,
                     first: false,
+                    along_vectors: false,
                 });
             }
         }
@@ -8145,6 +8190,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     InputProvenance::Inferred
                 },
                 first: true,
+                along_vectors: false,
             };
             out.extend(with_participants(&c, &options));
         }
@@ -8309,7 +8355,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         face_refs: &[Reference],
         participants: &[BodyUid],
     ) -> Option<PartFaceSketch> {
-        let faces = self.profile_faces(face_refs, participants);
+        let faces = self.profile_faces(face_refs, participants, &|_| None);
         if faces.is_empty() {
             return None;
         }
@@ -9931,6 +9977,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         predicted: None,
                         input_provenance: InputProvenance::Inferred,
                         first: false,
+                        along_vectors: false,
                     });
                 }
             }
@@ -10164,6 +10211,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             predicted: None,
             input_provenance,
             first: false,
+            along_vectors: false,
         }
     }
 
@@ -10343,6 +10391,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             predicted: None,
             input_provenance: c.input_provenance,
             first: false,
+            along_vectors: false,
         })
     }
 
@@ -10386,6 +10435,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             predicted: None,
             input_provenance: InputProvenance::Inferred,
             first: false,
+            along_vectors: false,
         })
     }
 }
@@ -11473,6 +11523,23 @@ fn regions_target_area(change: f64, swept: f64, faces: f64, regions_alone: bool)
         Some(area)
     } else {
         None
+    }
+}
+
+/// Why an extrusion of faces alone that no state of the file checks has no
+/// definition (W-167): its faces were `found` but none could be made of
+/// them, or one was not found: the file holds it in no state (no point on
+/// it, only its names), or no body built here has it.
+fn no_face_profile(faces: &[Reference], found: bool) -> &'static str {
+    let named_only = faces
+        .iter()
+        .any(|r| matches!(r, Reference::Face(fp) if fp.point_on_face.is_none()));
+    if found {
+        "the faces its profile selects were found, but no extrusion of them could be defined"
+    } else if named_only {
+        "a face its profile selects was not found: no state stored in the file holds it, and no face built here is the one its name gives"
+    } else {
+        "a face its profile selects was not found on the bodies built here"
     }
 }
 
@@ -13579,6 +13646,7 @@ mod tests {
 
     impl Kernel for Lines {
         type Shape = ();
+        type Instances = mitcad_model::instances::Here;
 
         fn extrude(&self, _: &mitcad_model::ExtrudeSpec<'_>) -> Result<(), KernelError> {
             Err(KernelError::Unsupported("extrude"))

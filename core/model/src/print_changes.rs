@@ -34,7 +34,7 @@
 //! The event is written at the top of the first layer printed after it
 //! ([`Layers::print_z`]), which every supported slicer assigns to exactly
 //! that layer (see `docs/architecture.md`, "Filament changes at print
-//! heights", for the slicers' own source lines). A change whose boundary
+//! heights"). A change whose boundary
 //! is at or above the top of the tallest object on the plate prints
 //! nothing and is left out with a note; two events on one layer keep the
 //! later one.

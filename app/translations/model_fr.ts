@@ -116,6 +116,10 @@
         <translation>  une requête illisible (%1)</translation>
     </message>
     <message>
+        <source>  appearance images not in the file: %1</source>
+        <translation>  images d&apos;apparence absentes du fichier : %1</translation>
+    </message>
+    <message>
         <source>  appearances: bodies %1/%2, faces %3/%4, occurrence overrides %5/%6; %7 appearances made; materials set %8/%9 (%10 materials, Mitcad&apos;s for %11); %12 body records of bodies not in the stored design</source>
         <translation>  apparences&#xa0;: corps %1/%2, faces %3/%4, remplacements d&apos;occurrence %5/%6&#xa0;; %7 apparences créées&#xa0;; matériaux définis %8/%9 (%10 matériaux, ceux de MitCad pour %11)&#xa0;; %12 enregistrements de corps absents de la conception enregistrée</translation>
     </message>
@@ -1290,6 +1294,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1 (format SolidCraft %2)&#xa0;: %3 fonctions&#xa0;: %4&#xa0;; %5 corps</translation>
     </message>
     <message>
+        <source>%1 (T%2) has to run after %3 (T%4), as %5</source>
+        <translation>%1 (T%2) doit passer après %3 (T%4), car %5</translation>
+    </message>
+    <message>
         <source>%1 (a guess: not decoded)</source>
         <translation>%1 (supposition&#xa0;: non décodé)</translation>
     </message>
@@ -2298,6 +2306,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1 n&apos;a pas de %2&#xa0;: il ne correspond pas à %4 de %3</translation>
     </message>
     <message>
+        <source>%1 has no Aircraft Load %2 any more</source>
+        <translation>%1 n&apos;a plus la charge de vol %2</translation>
+    </message>
+    <message>
         <source>%1 has no Flat Pattern</source>
         <translation>%1 n&apos;a pas de déplié</translation>
     </message>
@@ -2462,6 +2474,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1 n&apos;a pas de corps de fixation</translation>
     </message>
     <message>
+        <source>%1 has no field to color its bodies by: a fan study does not solve its bodies&apos; inside</source>
+        <translation>%1 n&apos;a pas de champ pour colorer ses corps : une étude de ventilateur ne calcule pas l&apos;intérieur de ses corps</translation>
+    </message>
+    <message>
         <source>%1 has no frame %2</source>
         <translation>%1 n&apos;a pas de repère %2</translation>
     </message>
@@ -2540,6 +2556,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1 has no mesh to write to a VTK file: an aircraft study is calculated without one</source>
         <translation>%1 n&apos;a pas de maillage à écrire dans un fichier VTK&#xa0;: une étude d&apos;aéronef se calcule sans maillage</translation>
+    </message>
+    <message>
+        <source>%1 has no milestone</source>
+        <translation>%1 n&apos;a pas de jalon</translation>
     </message>
     <message>
         <source>%1 has no modeled features to move</source>
@@ -2762,6 +2782,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1 n&apos;a pas de telle ligne</translation>
     </message>
     <message>
+        <source>%1 has no such part: %2</source>
+        <translation>%1 n&apos;a pas cette partie : %2</translation>
+    </message>
+    <message>
         <source>%1 has no such point or curve</source>
         <translation>%1 n&apos;a pas de tel point ni de telle courbe</translation>
     </message>
@@ -2820,6 +2844,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1 has nothing on a layer %2</source>
         <translation>%1 n&apos;a rien sur un calque %2</translation>
+    </message>
+    <message>
+        <source>%1 has nothing to probe: a fan study does not solve its bodies&apos; inside</source>
+        <translation>%1 n&apos;a rien à sonder : une étude de ventilateur ne calcule pas l&apos;intérieur de ses corps</translation>
     </message>
     <message>
         <source>%1 has nothing to probe: an aircraft study does not solve its bodies&apos; inside</source>
@@ -3100,6 +3128,14 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1 is a face: a point lies on it in true 3D, not projected</source>
         <translation>%1 est une face&#xa0;: un point y repose en vraie 3D, sans projection</translation>
+    </message>
+    <message>
+        <source>%1 is a fan study</source>
+        <translation>%1 est une étude de ventilateur</translation>
+    </message>
+    <message>
+        <source>%1 is a fan study: it is calculated without a mesh</source>
+        <translation>%1 est une étude de ventilateur : elle se calcule sans maillage</translation>
     </message>
     <message>
         <source>%1 is a fastener: it comes with its connector</source>
@@ -4838,6 +4874,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1 ne garde dans son dossier aucun préréglage que MitCad lit</translation>
     </message>
     <message>
+        <source>%1 keeps one work zero between its programs; choose G54 as the setup&apos;s work offset.</source>
+        <translation>%1 garde une seule origine pièce d&apos;un programme à l&apos;autre ; choisissez G54 comme décalage d&apos;origine du montage.</translation>
+    </message>
+    <message>
         <source>%1 knots for %2 control points of degree %3</source>
         <translation>%1 nœuds pour %2 points de contrôle de degré %3</translation>
     </message>
@@ -5012,6 +5052,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1 must be a positive factor, got %2</source>
         <translation>%1 doit être un facteur positif, reçu %2</translation>
+    </message>
+    <message>
+        <source>%1 must be a whole number from %2 to %3</source>
+        <translation>%1 doit être un nombre entier de %2 à %3</translation>
     </message>
     <message>
         <source>%1 must be a whole number of at least 1, got %2</source>
@@ -5550,6 +5594,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1 groupes rigides (composants placés par une importation, maintenus comme un seul)&#xa0;: non convertis&#xa0;; les composants restent là où le fichier les place</translation>
     </message>
     <message>
+        <source>%1 rotor blades and %2 stator blades are both divisible by %3: several blades pass stator blades at the same moment, which makes the tone louder. Numbers without a common factor are quieter.</source>
+        <translation>Le nombre de pales du rotor (%1) et celui des aubes du stator (%2) sont tous deux divisibles par %3 : plusieurs pales passent devant des aubes au même moment, ce qui rend le son pur plus fort. Des nombres sans facteur commun sont plus silencieux.</translation>
+    </message>
+    <message>
         <source>%1 s (%2 s of the wall clock)</source>
         <translation>%1 s (%2 s de temps réel)</translation>
     </message>
@@ -5946,6 +5994,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1 agit sur %2, qui reste dans %3</translation>
     </message>
     <message>
+        <source>%1 works without a tool changer: choose By hand as the machine&apos;s Tool Changer, and post the operations of each tool as a program of their own.</source>
+        <translation>%1 fonctionne sans changeur d&apos;outils : choisissez « À la main » comme « Changeur d&apos;outils » de la machine, et post-traitez les opérations de chaque outil en un programme séparé.</translation>
+    </message>
+    <message>
         <source>%1 would also change material added after it (%2 mm3 more)</source>
         <translation>%1 modifierait aussi la matière ajoutée après lui (%2 mm3 de plus)</translation>
     </message>
@@ -6052,6 +6104,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1%2 would fail: %3</source>
         <translation>%1%2 échouerait&#xa0;: %3</translation>
+    </message>
+    <message>
+        <source>%1%2, if the whole planned time is solved</source>
+        <translation>%1%2, si toute la durée prévue est calculée</translation>
     </message>
     <message>
         <source>%1%2: the fit codes cover sizes over 0 up to %3 mm</source>
@@ -6774,6 +6830,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1&#xa0;: %2&#xa0;: le repère de rainure %3 pointe hors du côté %4</translation>
     </message>
     <message>
+        <source>%1: %2: there is no fan study %3</source>
+        <translation>%1 : %2 : il n&apos;y a pas d&apos;étude de ventilateur %3</translation>
+    </message>
+    <message>
         <source>%1: %2; it keeps the bodies saved with the design</source>
         <translation>%1&#xa0;: %2&#xa0;; il garde les corps enregistrés avec la conception</translation>
     </message>
@@ -7076,6 +7136,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1: a point does not exist</source>
         <translation>%1&#xa0;: un point n&apos;existe pas</translation>
+    </message>
+    <message>
+        <source>%1: a point is an end of a curve</source>
+        <translation>%1 : un point est une extrémité d&apos;une courbe</translation>
     </message>
     <message>
         <source>%1: a point is attached to %2, which was not found</source>
@@ -7818,6 +7882,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1&#xa0;: sa découpe de %2, %3</translation>
     </message>
     <message>
+        <source>%1: its data is no base64: %2</source>
+        <translation>%1 : ses données ne sont pas en base64 : %2</translation>
+    </message>
+    <message>
         <source>%1: its exclusion of %2 was dropped; it is no longer in the design</source>
         <translation>%1&#xa0;: son exclusion de %2 a été abandonnée&#xa0;; il n&apos;est plus dans la conception</translation>
     </message>
@@ -8184,6 +8252,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1: only a design&apos;s name ends with .mitcad</source>
         <translation>%1&#xa0;: seul le nom d&apos;une conception se termine par .mitcad</translation>
+    </message>
+    <message>
+        <source>%1: only a fan study takes a fan&apos;s operating point</source>
+        <translation>%1 : seule une étude de ventilateur prend le point de fonctionnement d&apos;un ventilateur</translation>
     </message>
     <message>
         <source>%1: only a plane can be offset, not %2</source>
@@ -8802,6 +8874,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1&#xa0;: il n&apos;y a pas d&apos;image incorporée à conserver</translation>
     </message>
     <message>
+        <source>%1: there is no fan study %2</source>
+        <translation>%1 : il n&apos;y a pas d&apos;étude de ventilateur %2</translation>
+    </message>
+    <message>
         <source>%1: threading needs a constant spindle speed.</source>
         <translation>%1&#xa0;: le filetage exige une vitesse de broche constante.</translation>
     </message>
@@ -8860,6 +8936,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1: “%2” is no known value of %3</source>
         <translation>%1&#xa0;: «&#xa0;%2&#xa0;» n&apos;est pas une valeur connue de %3</translation>
+    </message>
+    <message>
+        <source>%1: “%2” is not a number in %3</source>
+        <translation>%1 : « %2 » n&apos;est pas un nombre dans %3</translation>
     </message>
     <message>
         <source>%1: “%2” of %3 is no color</source>
@@ -9062,6 +9142,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>(demande illisible)</translation>
     </message>
     <message>
+        <source>*(To check)*</source>
+        <translation>*(À vérifier)*</translation>
+    </message>
+    <message>
         <source>, %1 captured positions inside them placed</source>
         <translation>, %1 positions capturées placées à l&apos;intérieur</translation>
     </message>
@@ -9168,6 +9252,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>1 branch updated</source>
         <translation>1 branche mise à jour</translation>
+    </message>
+    <message>
+        <source>1 closed line of the trace has no ends to fade: it is cut at its full depth.</source>
+        <translation>1 ligne fermée du tracé n&apos;a pas d&apos;extrémités à estomper : elle est usinée à pleine profondeur.</translation>
     </message>
     <message>
         <source>1 design stays in the folder</source>
@@ -9398,8 +9486,16 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1&#xa0;: p%2 lié à %3&#xa0;: </translation>
     </message>
     <message>
+        <source>%1: p%2 is an end of c%3</source>
+        <translation>%1 : p%2 est une extrémité de c%3</translation>
+    </message>
+    <message>
         <source>A body of the operation cannot be meshed.</source>
         <translation>Un corps de l&apos;opération ne peut pas être maillé.</translation>
+    </message>
+    <message>
+        <source>A body of the setup cannot be measured against the round bar.</source>
+        <translation>Un corps du montage ne peut pas être mesuré par rapport à la barre ronde.</translation>
     </message>
     <message>
         <source>A body of the setup cannot be meshed for the simulation.</source>
@@ -9616,6 +9712,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1&#xa0;: ce que cette importation lit a été importé, les fonctions qu&apos;elle ne peut pas lire sont des espaces réservés avec leur raison, et ce qu&apos;elle ne connaît pas est omis. Les fonctions peuvent se construire différemment que dans la version plus récente de SolidCraft, qui peut donner un nouveau sens à une option connue.</translation>
     </message>
     <message>
+        <source>%1: which face it uses on %2 could not be told for certain, as the component was not built with it before this change; it stays, marked as broken, until you edit it and pick the geometry again</source>
+        <translation>%1 : la face utilisée sur %2 n&apos;a pas pu être déterminée avec certitude, car le composant n&apos;a pas été construit avec elle avant cette modification ; la référence reste, marquée comme rompue, jusqu&apos;à ce que vous la modifiiez et désigniez de nouveau la géométrie</translation>
+    </message>
+    <message>
         <source>%1: the skipped instance %2 is no instance or is listed twice</source>
         <translation>%1&#xa0;: l&apos;instance ignorée %2 n&apos;est pas une instance ou figure deux fois</translation>
     </message>
@@ -9806,6 +9906,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>A weakly reciprocal hardware license: changes to it are shared under the same license.</source>
         <translation>Une licence matérielle faiblement réciproque&#xa0;: ses modifications sont partagées sous la même licence.</translation>
+    </message>
+    <message>
+        <source>A wheel without a spiral housing was compared with no measured fan.</source>
+        <translation>Une roue sans volute n&apos;a été comparée à aucun ventilateur mesuré.</translation>
     </message>
     <message>
         <source>A word of a line has no number.</source>
@@ -10068,6 +10172,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Le long de l&apos;axe, Autour et Rotation ne déplacent que les profils enroulés sur une face cylindrique ou conique</translation>
     </message>
     <message>
+        <source>Along a picked curve the tool or its holder would run into a part of a body or a fixture that stands higher: move the curve, or use a longer or thinner tool.</source>
+        <translation>Le long d&apos;une courbe désignée, l&apos;outil ou son porte-outil heurterait une partie plus haute d&apos;un corps ou d&apos;un bridage : déplacez la courbe, ou utilisez un outil plus long ou plus fin.</translation>
+    </message>
+    <message>
         <source>Alternate extra wall</source>
         <translation>Paroi supplémentaire alternée</translation>
     </message>
@@ -10122,6 +10230,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>An incremental move starts where the position is not known.</source>
         <translation>Un déplacement incrémental commence à une position inconnue.</translation>
+    </message>
+    <message>
+        <source>An inlay piece is cut from solid material: set its Maximum Stepdown.</source>
+        <translation>Une pièce de marqueterie se taille dans la matière pleine : indiquez sa « Profondeur de passe maximale ».</translation>
     </message>
     <message>
         <source>Angle from two coordinates</source>
@@ -10340,6 +10452,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Température du plateau</translation>
     </message>
     <message>
+        <source>Below %1 m³/h the air separates from the blades (stall): the pressure is less sure there, and a real fan can run unsteadily.</source>
+        <translation>En dessous de %1 m³/h, l&apos;air se décolle des pales (décrochage) : la pression y est moins sûre, et un ventilateur réel peut fonctionner de façon instable.</translation>
+    </message>
+    <message>
         <source>Bend radius</source>
         <translation>Rayon de pliage</translation>
     </message>
@@ -10510,6 +10626,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Central Model Path</source>
         <translation>Chemin du modèle central</translation>
+    </message>
+    <message>
+        <source>Centroid CNC12 (Acorn)</source>
+        <translation>Centroid CNC12 (Acorn)</translation>
     </message>
     <message>
         <source>Chamber temperature</source>
@@ -10800,6 +10920,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Température du plateau froid</translation>
     </message>
     <message>
+        <source>Coolant for the material</source>
+        <translation>Arrosage pour le matériau</translation>
+    </message>
+    <message>
         <source>Cooling before the prime tower</source>
         <translation>Refroidissement avant la tour de purge</translation>
     </message>
@@ -10878,6 +11002,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Countersink diameter</source>
         <translation>Diamètre de fraisure</translation>
+    </message>
+    <message>
+        <source>Courier New</source>
+        <translation>Courier New</translation>
     </message>
     <message>
         <source>Create Appearance %1</source>
@@ -11192,6 +11320,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Modifier le décalage dans %1</translation>
     </message>
     <message>
+        <source>Edit Page</source>
+        <translation>Modifier la page</translation>
+    </message>
+    <message>
         <source>Edit Pattern in %1</source>
         <translation>Modifier le réseau dans %1</translation>
     </message>
@@ -11374,6 +11506,30 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Le surfaçage demande un outil de tournage.</translation>
     </message>
     <message>
+        <source>Fade In</source>
+        <translation>Entrée progressive</translation>
+    </message>
+    <message>
+        <source>Fade In is cut %1 and Fade Out %2 long, and they meet at the full depth</source>
+        <translation>L&apos;« Entrée progressive » est usinée sur %1 et la « Sortie progressive » sur %2, et elles se rejoignent à la pleine profondeur</translation>
+    </message>
+    <message>
+        <source>Fade In is cut %1 long</source>
+        <translation>L&apos;« Entrée progressive » est usinée sur %1</translation>
+    </message>
+    <message>
+        <source>Fade Out</source>
+        <translation>Sortie progressive</translation>
+    </message>
+    <message>
+        <source>Fade Out is cut %1 long</source>
+        <translation>La « Sortie progressive » est usinée sur %1</translation>
+    </message>
+    <message>
+        <source>Fade Shape</source>
+        <translation>Forme de la transition</translation>
+    </message>
+    <message>
         <source>Fan below layer time</source>
         <translation>Ventilateur sous un temps de couche</translation>
     </message>
@@ -11388,6 +11544,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Fan start ahead time</source>
         <translation>Anticipation du démarrage du ventilateur</translation>
+    </message>
+    <message>
+        <source>Fan type</source>
+        <translation>Type de ventilateur</translation>
     </message>
     <message>
         <source>Fast flush temperature</source>
@@ -11818,6 +11978,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Nombre de GUID %1 à %2</translation>
     </message>
     <message>
+        <source>Gap at the inlet</source>
+        <translation>Jeu à l&apos;entrée</translation>
+    </message>
+    <message>
         <source>Gap fill speed</source>
         <translation>Vitesse de remplissage des espaces</translation>
     </message>
@@ -11836,6 +12000,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Global monotonic line</source>
         <translation>Ligne monotone globale</translation>
+    </message>
+    <message>
+        <source>Global opacity</source>
+        <translation>Opacité globale</translation>
     </message>
     <message>
         <source>Glue Flap</source>
@@ -12024,6 +12192,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Import Materials</source>
         <translation>Importer des matériaux</translation>
+    </message>
+    <message>
+        <source>Import Notebook</source>
+        <translation>Importer un carnet</translation>
     </message>
     <message>
         <source>Import Parameters</source>
@@ -12460,6 +12632,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
 </source>
         <translation>Omis&#xa0;: %1 %2 (%3)
 </translation>
+    </message>
+    <message>
+        <source>Left out: a tower and what else stands beside the rotor, gusts, wind from the side, other turbines nearby, ducts, vertical axes, the control of the blades&apos; angle, noise, and water.</source>
+        <translation>Non pris en compte : un mât et tout ce qui se trouve à côté du rotor, les rafales, le vent de côté, d&apos;autres éoliennes à proximité, les carénages, les axes verticaux, la commande de l&apos;angle des pales, le bruit et l&apos;eau.</translation>
     </message>
     <message>
         <source>Libraries in %1:</source>
@@ -12972,6 +13148,18 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
 </translation>
     </message>
     <message>
+        <source>No picture for a turning setup.</source>
+        <translation>Pas d&apos;image pour un montage de tournage.</translation>
+    </message>
+    <message>
+        <source>No picture: the toolpath is not up to date.</source>
+        <translation>Pas d&apos;image : le parcours d&apos;outil n&apos;est pas à jour.</translation>
+    </message>
+    <message>
+        <source>No piece is cut free, with the stock held from its sides.</source>
+        <translation>Aucun morceau n&apos;est détaché, le brut étant tenu par ses côtés.</translation>
+    </message>
+    <message>
         <source>No printer bed is defined for this placement; build-volume fit was not checked.</source>
         <translation>Aucun plateau d&apos;imprimante n&apos;est défini pour ce placement&#xa0;; l&apos;ajustement au volume d&apos;impression n&apos;a pas été vérifié.</translation>
     </message>
@@ -13012,6 +13200,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Pas de support sous les ponts</translation>
     </message>
     <message>
+        <source>No tool length offset: set the Z zero with this tool before the program.</source>
+        <translation>Pas de correcteur de longueur d&apos;outil : réglez le zéro Z avec cet outil avant le programme.</translation>
+    </message>
+    <message>
         <source>No version recorded: %1</source>
         <translation>Aucune version enregistrée&#xa0;: %1</translation>
     </message>
@@ -13044,6 +13236,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
 </source>
         <translation>Non construit&#xa0;: %1&#xa0;: %2
 </translation>
+    </message>
+    <message>
+        <source>Not checked</source>
+        <translation>Non vérifié</translation>
     </message>
     <message>
         <source>Not pushed: %1 larger than %2 MiB, which git hosts refuse (GitHub allows 100 MiB per file): %3. B-rep data that large needs Git LFS.</source>
@@ -13116,6 +13312,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>One of the design&apos;s %1 profiles</source>
         <translation>L&apos;un des %1 profils de la conception</translation>
+    </message>
+    <message>
+        <source>One program per tool has no order that works: %1. Post the setup whole, or change the order or the tools of these operations.</source>
+        <translation>Avec un programme par outil, aucun ordre ne convient : %1. Post-traitez le montage en entier, ou modifiez l&apos;ordre ou les outils de ces opérations.</translation>
     </message>
     <message>
         <source>One side</source>
@@ -13354,8 +13554,16 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Coller comme nouveau&#xa0;: %1</translation>
     </message>
     <message>
+        <source>Paste New %1 Components</source>
+        <translation>Coller %1 nouveaux composants</translation>
+    </message>
+    <message>
         <source>Paste into %1</source>
         <translation>Coller dans %1</translation>
+    </message>
+    <message>
+        <source>Pasted components</source>
+        <translation>Composants collés</translation>
     </message>
     <message>
         <source>Pattern at Points refers to %1; moving its occurrences is not supported</source>
@@ -13922,6 +14130,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Retirer le nom %1</translation>
     </message>
     <message>
+        <source>Remove Pin</source>
+        <translation>Retirer l&apos;épingle</translation>
+    </message>
+    <message>
         <source>Remove Region</source>
         <translation>Retirer une région</translation>
     </message>
@@ -13992,6 +14204,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Rename Named View %1</source>
         <translation>Renommer la vue nommée %1</translation>
+    </message>
+    <message>
+        <source>Rename Page</source>
+        <translation>Renommer la page</translation>
     </message>
     <message>
         <source>Rename Shot %1 to %2</source>
@@ -14086,6 +14302,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Réinitialiser les réglages de rendu</translation>
     </message>
     <message>
+        <source>Reset Size and Position</source>
+        <translation>Réinitialiser la taille et la position</translation>
+    </message>
+    <message>
         <source>Reset line in view %1 of %2</source>
         <translation>Réinitialiser la ligne de la vue %1 de %2</translation>
     </message>
@@ -14174,6 +14394,18 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Arrondir en s&apos;éloignant de zéro au nombre entier impair</translation>
     </message>
     <message>
+        <source>Round bar along X</source>
+        <translation>Barre ronde le long de X</translation>
+    </message>
+    <message>
+        <source>Round bar along Y</source>
+        <translation>Barre ronde le long de Y</translation>
+    </message>
+    <message>
+        <source>Round bar along Z</source>
+        <translation>Barre ronde le long de Z</translation>
+    </message>
+    <message>
         <source>Round down to a whole number</source>
         <translation>Arrondir à l&apos;entier inférieur</translation>
     </message>
@@ -14220,6 +14452,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Saved by a newer SolidCraft (format %1; this import reads SolidCraft designs up to format %2)</source>
         <translation>Enregistré par un SolidCraft plus récent (format %1&#xa0;; cette importation lit les conceptions SolidCraft jusqu&apos;au format %2)</translation>
+    </message>
+    <message>
+        <source>Saved file</source>
+        <translation>Fichier enregistré</translation>
     </message>
     <message>
         <source>Saved mine as a copy: %1 (theirs: %2)</source>
@@ -14374,6 +14610,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Définir l&apos;apparence de %1 de</translation>
     </message>
     <message>
+        <source>Set Appearance of Imported Faces</source>
+        <translation>Définir l&apos;apparence des faces importées</translation>
+    </message>
+    <message>
         <source>Set Default Material of %1</source>
         <translation>Définir le matériau par défaut de %1</translation>
     </message>
@@ -14396,6 +14636,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Set Purge Volumes</source>
         <translation>Définir les volumes de purge</translation>
+    </message>
+    <message>
+        <source>Set the Inlay&apos;s Pocket Depth.</source>
+        <translation>Indiquez la « Profondeur du logement » de la Marqueterie.</translation>
     </message>
     <message>
         <source>Setting the upstream of %1</source>
@@ -14496,6 +14740,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Shrinkage in XY</source>
         <translation>Retrait en XY</translation>
+    </message>
+    <message>
+        <source>Side Clearance</source>
+        <translation>Jeu latéral</translation>
     </message>
     <message>
         <source>Sign: minus one, zero or one</source>
@@ -14798,6 +15046,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Baisse de température en veille</translation>
     </message>
     <message>
+        <source>Standing thrust</source>
+        <translation>Poussée à l&apos;arrêt</translation>
+    </message>
+    <message>
         <source>Stands in for %1</source>
         <translation>Remplace %1</translation>
     </message>
@@ -14816,6 +15068,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Stored bodies</source>
         <translation>Corps enregistrés</translation>
+    </message>
+    <message>
+        <source>Straight walls of an Inlay need a flat end mill.</source>
+        <translation>Les parois droites d&apos;une Marqueterie demandent une fraise deux tailles.</translation>
     </message>
     <message>
         <source>Sum of values, also of a table column</source>
@@ -15094,6 +15350,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Le tour %1 n&apos;accepte que des outils de tournage.</translation>
     </message>
     <message>
+        <source>The lathe %1 takes no maximum Z feed or Z acceleration.</source>
+        <translation>Le tour %1 n&apos;accepte ni avance Z maximale ni accélération Z.</translation>
+    </message>
+    <message>
         <source>The materials chosen are not sent: each body gets its extruder number, and Cura prints with the materials loaded there.</source>
         <translation>Les matériaux choisis ne sont pas envoyés&#xa0;: chaque corps reçoit son numéro d&apos;extrudeuse, et Cura imprime avec les matériaux qui y sont chargés.</translation>
     </message>
@@ -15354,6 +15614,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1 n&apos;a pas de direction à son extrémité</translation>
     </message>
     <message>
+        <source>%1 has no display position: only construction planes are moved</source>
+        <translation>%1 n&apos;a pas de position d&apos;affichage : seuls les plans de construction se déplacent</translation>
+    </message>
+    <message>
         <source>%1 has no end to blend from: pick an open curve</source>
         <translation>%1 n&apos;a pas d&apos;extrémité à partir de laquelle raccorder&#xa0;: désignez une courbe ouverte</translation>
     </message>
@@ -15556,6 +15820,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1 The path is checked only from the start to checked_to: hit, min_clearance and path cover that part, and the result is not certified. Give fewer steps, a larger limit, or fewer bodies in against.</source>
         <translation>%1 Le trajet n&apos;est vérifié que du début jusqu&apos;à checked_to&#xa0;: hit, min_clearance et la couverture du trajet portent sur cette partie, et le résultat n&apos;est pas certifié. Donnez moins de pas, une limite plus grande ou moins de corps dans against.</translation>
+    </message>
+    <message>
+        <source>%1 The program ends with that move at the Safe Height: change the Safe Height or the work zero, or clear the way.</source>
+        <translation>%1 Le programme se termine par ce déplacement à la « Hauteur de sécurité » : modifiez la « Hauteur de sécurité » ou l&apos;origine pièce, ou dégagez le passage.</translation>
     </message>
     <message>
         <source>%1 and %2 do not meet in a corner</source>
@@ -16816,6 +17084,14 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1 est un nombre entier.</translation>
     </message>
     <message>
+        <source>%1 is a wind turbine study</source>
+        <translation>%1 est une étude d&apos;éolienne</translation>
+    </message>
+    <message>
+        <source>%1 is a wind turbine study: it is calculated without a mesh</source>
+        <translation>%1 est une étude d&apos;éolienne : elle se calcule sans maillage</translation>
+    </message>
+    <message>
         <source>%1 is an external reference: edit it with Edit Reference, which saves it back into its drawing file.</source>
         <translation>%1 est une référence externe&#xa0;: modifiez-la avec Modifier la référence, qui l&apos;enregistre de nouveau dans son fichier de dessin.</translation>
     </message>
@@ -16842,6 +17118,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1 is detached already</source>
         <translation>%1&#xa0;: la référence est déjà détachée</translation>
+    </message>
+    <message>
+        <source>%1 is drawn at one length: only a construction plane has a width and a height</source>
+        <translation>%1 se dessine avec une seule longueur : seul un plan de construction a une largeur et une hauteur</translation>
     </message>
     <message>
         <source>%1 is driven</source>
@@ -16926,6 +17206,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1 is no ISO metric thread</source>
         <translation>%1 n&apos;est pas un filetage métrique ISO</translation>
+    </message>
+    <message>
+        <source>%1 is no PNG or JPEG picture</source>
+        <translation>%1 n&apos;est pas une image PNG ou JPEG</translation>
     </message>
     <message>
         <source>%1 is no attribute a triangle can be painted with</source>
@@ -17150,6 +17434,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1 is not a vertex, a construction point or a sketch point</source>
         <translation>%1 n&apos;est ni un sommet, ni un point de construction, ni un point d&apos;esquisse</translation>
+    </message>
+    <message>
+        <source>%1 is not a wind turbine study</source>
+        <translation>%1 n&apos;est pas une étude d&apos;éolienne</translation>
     </message>
     <message>
         <source>%1 is not an insert shape letter.</source>
@@ -17438,6 +17726,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1 must be a finite number</source>
         <translation>%1 doit être un nombre fini</translation>
+    </message>
+    <message>
+        <source>%1 must be above 0</source>
+        <translation>%1 doit être supérieur à 0</translation>
     </message>
     <message>
         <source>%1 must be above 0.</source>
@@ -17788,6 +18080,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1 accepte dans sa broche les outils 1 à 100&#xa0;; donnez à %2 un numéro de 1 à 100.</translation>
     </message>
     <message>
+        <source>%1 takes tools 1 to 200 (its tool library); give %2 a number from 1 to 200.</source>
+        <translation>%1 accepte les outils 1 à 200 (sa bibliothèque d&apos;outils) ; donnez à %2 un numéro de 1 à 200.</translation>
+    </message>
+    <message>
         <source>%1 teeth close round the face, %2 mm apart across the grooves</source>
         <translation>%1 dents bouclent le tour de la face, espacées de %2 mm perpendiculairement aux rainures</translation>
     </message>
@@ -18016,6 +18312,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1&#xa0;: %2 ne peut pas être touché&#xa0;: %3</translation>
     </message>
     <message>
+        <source>%1: %2 cannot write the wait at the bottom of the hole. Set the operation&apos;s Dwelling Period to 0 or choose another cycle.</source>
+        <translation>%1 : %2 ne peut pas écrire l&apos;attente au fond du trou. Mettez le « Temps de temporisation » de l&apos;opération à 0 ou choisissez un autre cycle.</translation>
+    </message>
+    <message>
         <source>%1: %2 comes within %3 mm of %4.</source>
         <translation>%1&#xa0;: %2 passe à moins de %3 mm de %4.</translation>
     </message>
@@ -18242,6 +18542,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1: a model space viewport is a base view at its window&apos;s scale</source>
         <translation>%1&#xa0;: une fenêtre de présentation de l&apos;espace objet est une vue de base à l&apos;échelle de sa fenêtre</translation>
+    </message>
+    <message>
+        <source>%1: a move goes up or down faster than the machine&apos;s maximum Z feed.</source>
+        <translation>%1 : un déplacement monte ou descend plus vite que l&apos;avance Z maximale de la machine.</translation>
     </message>
     <message>
         <source>%1: a margin of %2 mm in a frame of %3 × %4 mm</source>
@@ -18526,8 +18830,16 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1 n&apos;a ni cas de charge, ni coupes, ni isosurfaces&#xa0;: une étude d&apos;hélice ne résout pas l&apos;intérieur de ses corps</translation>
     </message>
     <message>
+        <source>%1 has no load cases, sections or iso-surfaces: a wind turbine study does not solve its bodies&apos; inside</source>
+        <translation>%1 n&apos;a ni cas de charge, ni coupes, ni isosurfaces : une étude d&apos;éolienne ne calcule pas l&apos;intérieur de ses corps</translation>
+    </message>
+    <message>
         <source>%1 has no mesh of its own: show its static study&apos;s</source>
         <translation>%1 n&apos;a pas de maillage propre&#xa0;: affichez celui de son étude statique</translation>
+    </message>
+    <message>
+        <source>%1 has no mesh to write to a VTK file: a fan study is calculated without one</source>
+        <translation>%1 n&apos;a pas de maillage à écrire dans un fichier VTK : une étude de ventilateur se calcule sans maillage</translation>
     </message>
     <message>
         <source>%1 has no mesh to write to a VTK file: a propeller study is calculated without one</source>
@@ -18536,6 +18848,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1 has no mesh to write to a VTK file: a pump study is calculated without one</source>
         <translation>%1 n&apos;a pas de maillage à écrire dans un fichier VTK&#xa0;: une étude de pompe se calcule sans maillage</translation>
+    </message>
+    <message>
+        <source>%1 has no mesh to write to a VTK file: a wind turbine study is calculated without one</source>
+        <translation>%1 n&apos;a pas de maillage à écrire dans un fichier VTK : une étude d&apos;éolienne se calcule sans maillage</translation>
     </message>
     <message>
         <source>%1 has no part numbers of this supplier</source>
@@ -18588,6 +18904,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1 has nothing to probe: a pump study does not solve its bodies&apos; inside</source>
         <translation>%1 n&apos;a rien à sonder&#xa0;: une étude de pompe ne résout pas l&apos;intérieur de ses corps</translation>
+    </message>
+    <message>
+        <source>%1 has nothing to probe: a wind turbine study does not solve its bodies&apos; inside</source>
+        <translation>%1 n&apos;a rien à sonder : une étude d&apos;éolienne ne calcule pas l&apos;intérieur de ses corps</translation>
     </message>
     <message>
         <source>%1 has nothing to solve</source>
@@ -18802,12 +19122,20 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1 mm de l&apos;axe %2</translation>
     </message>
     <message>
+        <source>%1 mm from the axis no flow can be found</source>
+        <translation>à %1 mm de l&apos;axe, aucun écoulement n&apos;a pu être trouvé</translation>
+    </message>
+    <message>
         <source>%1 mm from the axis the air is too fast for the blade&apos;s pitch, no flow can be found</source>
         <translation>à %1 mm de l&apos;axe, l&apos;air est trop rapide pour le pas de la pale, aucun écoulement ne peut être trouvé</translation>
     </message>
     <message>
         <source>%1 mm from the middle</source>
         <translation>%1 mm du milieu</translation>
+    </message>
+    <message>
+        <source>%1 mm from the shaft they are %2 mm apart, middle to middle</source>
+        <translation>à %1 mm de l&apos;arbre, ils sont espacés de %2 mm, d&apos;axe en axe</translation>
     </message>
     <message>
         <source>%1 more defects</source>
@@ -19588,6 +19916,14 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1 se termine à l&apos;endroit de la scission</translation>
     </message>
     <message>
+        <source>%1 ends its program above the work zero, and the machine has a park position to end at: take the park position out of the machine.</source>
+        <translation>%1 termine son programme au-dessus de l&apos;origine pièce, et la machine a une position de parcage où terminer : retirez la position de parcage de la machine.</translation>
+    </message>
+    <message>
+        <source>%1 ends its program above the work zero, and where manual G-code leaves the tool is not known: take out the manual G-code after the last operation.</source>
+        <translation>%1 termine son programme au-dessus de l&apos;origine pièce, et la position où le G-code manuel laisse l&apos;outil n&apos;est pas connue : retirez le G-code manuel après la dernière opération.</translation>
+    </message>
+    <message>
         <source>%1 faces found again after an earlier change joined their pieces. MitCad used the faces it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
         <translation>%1 faces retrouvées après qu&apos;une modification antérieure a réuni leurs morceaux. MitCad a utilisé les faces trouvées à leur place&#xa0;; Correction automatique, dans le menu contextuel de la fonction, les écrit dans la fonction et efface cet avertissement</translation>
     </message>
@@ -19766,6 +20102,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1 has no ring for a %2 mm shaft. The nearest sizes are %3 mm and %4 mm: change the shaft, select a Size or use Custom Ring Groove.</source>
         <translation>%1 n&apos;a pas d&apos;anneau pour un arbre de %2 mm. Les tailles les plus proches sont %3 mm et %4 mm&#xa0;: modifiez l&apos;arbre, sélectionnez une taille ou utilisez Gorge personnalisée.</translation>
+    </message>
+    <message>
+        <source>%1 has no runs: `run` goes with a curve feature</source>
+        <translation>%1 n&apos;a pas de tronçons : `run` va avec une fonction de courbe</translation>
     </message>
     <message>
         <source>%1 has no section to cut to</source>
@@ -20088,6 +20428,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1 n&apos;est pas un composant monté&#xa0;: un montage rejoint la série d&apos;un composant monté</translation>
     </message>
     <message>
+        <source>%1 is no name for a file</source>
+        <translation>%1 n&apos;est pas un nom de fichier valable</translation>
+    </message>
+    <message>
         <source>%1 is no option of the %2 file a save writes: %3</source>
         <translation>%1 n&apos;est pas une option du fichier %2 qu&apos;écrit un enregistrement&#xa0;: %3</translation>
     </message>
@@ -20114,6 +20458,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1 is not a Bend Board feature</source>
         <translation>%1 n&apos;est pas une fonction Cintrage de planche</translation>
+    </message>
+    <message>
+        <source>%1 is not a Fan</source>
+        <translation>%1 n&apos;est pas un ventilateur</translation>
     </message>
     <message>
         <source>%1 is not a Move of components; only such a Move is kept as a placement</source>
@@ -20506,6 +20854,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1 stretches to %2 times its length, and its material&apos;s data reaches %3. What the law says past that is a guess: the forces and pressures may be far off.</source>
         <translation>%1 s&apos;étire à %2 fois sa longueur, et les données de son matériau vont jusqu&apos;à %3. Ce que dit la loi au-delà est une supposition&#xa0;: les forces et les pressions peuvent être très éloignées de la réalité.</translation>
+    </message>
+    <message>
+        <source>%1 strokes are left out: earlier operations have cleared the material under them.</source>
+        <translation>%1 traits sont omis : des opérations précédentes ont enlevé la matière sous eux.</translation>
     </message>
     <message>
         <source>%1 takes programs in millimeters only: choose Millimeters as the program&apos;s units.</source>
@@ -21156,8 +21508,24 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1&#xa0;: le contact %2 a besoin de faces des deux côtés</translation>
     </message>
     <message>
+        <source>%1: contact %2 takes faces or a body that touches itself, not both</source>
+        <translation>%1 : le contact %2 prend des faces ou un corps qui se touche lui-même, pas les deux</translation>
+    </message>
+    <message>
+        <source>%1: contact %2: a body is not one of the study&apos;s bodies</source>
+        <translation>%1 : contact %2 : un corps ne fait pas partie des corps de l&apos;étude</translation>
+    </message>
+    <message>
+        <source>%1: contact %2: a body that touches itself cannot be bonded; make the contact separating, frictionless or a friction contact</source>
+        <translation>%1 : contact %2 : un corps qui se touche lui-même ne peut pas être collé ; choisissez un contact avec séparation, sans frottement ou avec frottement</translation>
+    </message>
+    <message>
         <source>%1: contact %2: a friction contact needs its coefficient of friction</source>
         <translation>%1&#xa0;: contact %2&#xa0;: un contact avec frottement a besoin de son coefficient de frottement</translation>
+    </message>
+    <message>
+        <source>%1: contact %2: body %3 is not one of the study&apos;s bodies</source>
+        <translation>%1 : contact %2 : le corps %3 ne fait pas partie des corps de l&apos;étude</translation>
     </message>
     <message>
         <source>%1: contact %2: its coefficient of friction must not be negative</source>
@@ -21270,6 +21638,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1: it needs two pieces or more and a spline</source>
         <translation>%1 : il faut au moins deux pièces et une spline</translation>
+    </message>
+    <message>
+        <source>%1: it shows its page, no text of its own</source>
+        <translation>%1 : elle affiche sa page, pas un texte à elle</translation>
     </message>
     <message>
         <source>%1: it stands %2° from the wing&apos;s shape in the design. The calculation starts from the wing&apos;s shape.</source>
@@ -21608,6 +21980,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1&#xa0;: charge %2&#xa0;: la rotation et la charge d&apos;une hélice n&apos;agissent que sur des corps solides&#xa0;; ne créez ni poutre ni coque dans cette étude</translation>
     </message>
     <message>
+        <source>%1: load %2: there is no aircraft study %3</source>
+        <translation>%1 : charge %2 : il n&apos;y a pas d&apos;étude d&apos;aéronef %3</translation>
+    </message>
+    <message>
         <source>%1: load %2: there is no propeller study %3</source>
         <translation>%1&#xa0;: charge %2&#xa0;: il n&apos;y a pas d&apos;étude d&apos;hélice %3</translation>
     </message>
@@ -21830,6 +22206,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1: only a vibration study takes a shaking</source>
         <translation>%1&#xa0;: seule une étude vibratoire accepte une excitation</translation>
+    </message>
+    <message>
+        <source>%1: only a wind turbine study takes a wind turbine&apos;s operating point</source>
+        <translation>%1 : seule une étude d&apos;éolienne prend le point de fonctionnement d&apos;une éolienne</translation>
     </message>
     <message>
         <source>%1: only an assembly links other files</source>
@@ -22076,6 +22456,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1&#xa0;: le nom de la vue éclatée est vide</translation>
     </message>
     <message>
+        <source>%1: the extension cannot be negative, got %2</source>
+        <translation>%1 : la prolongation ne peut pas être négative, valeur reçue : %2</translation>
+    </message>
+    <message>
         <source>%1: the faces of a body cannot be listed: %2</source>
         <translation>%1&#xa0;: les faces d&apos;un corps ne peuvent pas être listées&#xa0;: %2</translation>
     </message>
@@ -22134,6 +22518,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1: the frequency range&apos;s lowest frequency must be below its highest</source>
         <translation>%1&#xa0;: la fréquence minimale de la plage doit être inférieure à sa fréquence maximale</translation>
+    </message>
+    <message>
+        <source>%1: the gap must be greater than 0</source>
+        <translation>%1 : le jeu doit être supérieur à 0</translation>
     </message>
     <message>
         <source>%1: the geometry it uses on %2 may be on another body of the linked design now, and which one could not be told for certain; it stays, marked as broken, until you edit it and pick the geometry again</source>
@@ -22448,6 +22836,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1&#xa0;: la contrainte atteint %2 MPa, au-delà de la limite d&apos;élasticité de %3 MPa. Le matériau s&apos;y plastifie, et la durée de vie n&apos;est pas fiable.</translation>
     </message>
     <message>
+        <source>%1: the study has no body of %2&apos;s wings, tailplanes or fins</source>
+        <translation>%1 : l&apos;étude n&apos;a aucun corps des ailes, empennages ou dérives de l&apos;étude %2</translation>
+    </message>
+    <message>
         <source>%1: the study has none of %2&apos;s bodies</source>
         <translation>%1&#xa0;: l&apos;étude n&apos;a aucun des corps de %2</translation>
     </message>
@@ -22568,6 +22960,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>%1&#xa0;: les boucles de paroi à essayer doivent aller du plus petit nombre au plus grand</translation>
     </message>
     <message>
+        <source>%1: the wind speed must be from 0 to %2 m/s</source>
+        <translation>%1 : la vitesse du vent doit être comprise entre 0 et %2 m/s</translation>
+    </message>
+    <message>
         <source>%1: the wing %2 is linked to has no control surface of this name: it needs its two ends and its hinge</source>
         <translation>%1&#xa0;: l&apos;aile %2 à laquelle elle est liée n&apos;a pas de gouverne de ce nom&#xa0;: il lui faut ses deux extrémités et sa charnière</translation>
     </message>
@@ -22602,6 +22998,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>%1: the Ø%2 drill is over the tap drill Ø%3 of its %4 holes: the thread would be shallow.</source>
         <translation>%1&#xa0;: le foret Ø%2 est plus grand que le foret de taraudage Ø%3 de ses %4 trous&#xa0;: le filetage serait peu profond.</translation>
+    </message>
+    <message>
+        <source>%1: there is no aircraft study %2</source>
+        <translation>%1 : il n&apos;y a pas d&apos;étude d&apos;aéronef %2</translation>
     </message>
     <message>
         <source>%1: there is no body</source>
@@ -22754,6 +23154,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>(Change to tool %1: %2, then set its Z zero)</source>
         <translation>(Change to tool %1: %2, then set its Z zero)</translation>
+    </message>
+    <message>
+        <source>(No tool length offset: set the Z zero with this tool before the program.)</source>
+        <translation>(Pas de correcteur de longueur d&apos;outil : réglez le zéro Z avec cet outil avant le programme.)</translation>
     </message>
     <message>
         <source>(Probe the work zero)</source>
@@ -22938,6 +23342,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>1 slit (rows: %1, whole: %2, shortened: %3, run out: %4)</source>
         <translation>1 fente (rangées&#xa0;: %1, entières&#xa0;: %2, raccourcies&#xa0;: %3, débouchantes&#xa0;: %4)</translation>
+    </message>
+    <message>
+        <source>1 stroke is left out: earlier operations have cleared the material under it.</source>
+        <translation>1 trait est omis : des opérations précédentes ont enlevé la matière sous lui.</translation>
     </message>
     <message>
         <source>1 zone of the body prints with its own infill density</source>
@@ -23150,6 +23558,26 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>A T-slot table has 1 to 100 slots.</source>
         <translation>Une table à rainures en T a de 1 à 100 rainures.</translation>
+    </message>
+    <message>
+        <source>A Texture fills areas or runs along curves: a point is neither.</source>
+        <translation>Le Texturage remplit des zones ou suit des courbes : un point n&apos;est ni l&apos;un ni l&apos;autre.</translation>
+    </message>
+    <message>
+        <source>A Texture has no Bottom or Stock to Leave: its Cut Depths set how deep it goes.</source>
+        <translation>Le Texturage n&apos;a ni « Bas » ni « Surépaisseur » : ses profondeurs de coupe fixent jusqu&apos;où il descend.</translation>
+    </message>
+    <message>
+        <source>A Texture is cut on a mill.</source>
+        <translation>Le Texturage s&apos;usine sur une fraiseuse.</translation>
+    </message>
+    <message>
+        <source>A Texture needs a ball end mill, an engraving cutter or a chamfer mill (a V-bit).</source>
+        <translation>Le Texturage demande une fraise hémisphérique, un outil de gravure ou une fraise à chanfreiner (une fraise en V).</translation>
+    </message>
+    <message>
+        <source>A Texture needs a ball end mill, an engraving cutter or a chamfer mill: a countersink does not cut along a line.</source>
+        <translation>Le Texturage demande une fraise hémisphérique, un outil de gravure ou une fraise à chanfreiner : une fraise à noyer ne coupe pas le long d&apos;une ligne.</translation>
     </message>
     <message>
         <source>A Trim Walls to Bend corner is for a flange with one bend on each edge; choose another shape for that corner.</source>
@@ -24004,6 +24432,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Une ligne de la partie %1 du post-processeur dépasse %2 caractères.</translation>
     </message>
     <message>
+        <source>A line of the post&apos;s %1 moves the tool (X, Y, Z, G28, G30 or G53). MitCad does not know where it would leave the tool: these lines may not move it.</source>
+        <translation>Une ligne de la partie « %1 » du post-processeur déplace l&apos;outil (X, Y, Z, G28, G30 ou G53). MitCad ne sait pas où elle laisserait l&apos;outil : ces lignes ne doivent pas le déplacer.</translation>
+    </message>
+    <message>
         <source>A line of the post&apos;s %1 names a value in braces that this part does not have.</source>
         <translation>Une ligne de la partie %1 du post-processeur nomme entre accolades une valeur que cette partie n&apos;a pas.</translation>
     </message>
@@ -24812,6 +25244,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Au-dessus d&apos;une entité</translation>
     </message>
     <message>
+        <source>Above the stock top</source>
+        <translation>Au-dessus du haut du brut</translation>
+    </message>
+    <message>
         <source>Acceleration density</source>
         <translation>Densité d&apos;accélération</translation>
     </message>
@@ -25028,6 +25464,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Ajouter ou supprimer des échelles</translation>
     </message>
     <message>
+        <source>Add page %1 to %2</source>
+        <translation>Ajouter la page %1 à %2</translation>
+    </message>
+    <message>
         <source>Add rectangle %1 to %2</source>
         <translation>Ajouter un rectangle %1 à %2</translation>
     </message>
@@ -25084,6 +25524,14 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Air à %1 °C, à %2 m au-dessus de la mer</translation>
     </message>
     <message>
+        <source>Air at free delivery</source>
+        <translation>Débit d&apos;air à refoulement libre</translation>
+    </message>
+    <message>
+        <source>Air at the best efficiency</source>
+        <translation>Débit d&apos;air au meilleur rendement</translation>
+    </message>
+    <message>
         <source>Air blast, no coolant: the cutting speed is 0.8 of flood&apos;s in steel.</source>
         <translation>Soufflage d&apos;air, sans arrosage&#xa0;: la vitesse de coupe est de 0,8 de celle de l&apos;arrosage abondant dans l&apos;acier.</translation>
     </message>
@@ -25136,12 +25584,32 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Déjà percés</translation>
     </message>
     <message>
+        <source>Already named</source>
+        <translation>Déjà nommé ainsi</translation>
+    </message>
+    <message>
         <source>Already the current release:</source>
         <translation>Déjà la publication actuelle&#xa0;:</translation>
     </message>
     <message>
         <source>Always show corners</source>
         <translation>Toujours afficher les coins</translation>
+    </message>
+    <message>
+        <source>An Inlay has no Bottom or Stock to Leave: its Pocket Depth and gaps set how deep it goes.</source>
+        <translation>La Marqueterie n&apos;a ni « Bas » ni « Surépaisseur » : la « Profondeur du logement » et les jeux fixent jusqu&apos;où elle descend.</translation>
+    </message>
+    <message>
+        <source>An Inlay is cut on a mill.</source>
+        <translation>La Marqueterie s&apos;usine sur une fraiseuse.</translation>
+    </message>
+    <message>
+        <source>An Inlay with sloping walls has no Stepover: its Flat Stepover spaces the V-bit&apos;s passes.</source>
+        <translation>Une Marqueterie à parois inclinées n&apos;a pas de « Pas latéral » : son « Pas latéral du fond plat » espace les passes de la fraise en V.</translation>
+    </message>
+    <message>
+        <source>An Inlay with sloping walls needs an engraving cutter or a chamfer mill (a V-bit).</source>
+        <translation>Une Marqueterie à parois inclinées demande un outil de gravure ou une fraise à chanfreiner (une fraise en V).</translation>
     </message>
     <message>
         <source>An angle needs end points apart from its vertex.</source>
@@ -25420,12 +25888,20 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Une chaîne ouverte de l&apos;opération n&apos;enferme aucune zone entre ses extrémités&#xa0;: désignez les parois autour de la poche ouverte.</translation>
     </message>
     <message>
+        <source>An open chain of the picked curves is left out, as rows fill closed areas only: close it with Join Open Ends in its sketch, or choose Picked Curves to cut along it.</source>
+        <translation>Une chaîne ouverte des courbes désignées est omise, car les rangées ne remplissent que des zones fermées : fermez-la avec « Joindre les extrémités ouvertes » dans son esquisse, ou choisissez « Courbes désignées » pour usiner le long de celle-ci.</translation>
+    </message>
+    <message>
         <source>An operation has 0 to 100 finishing stepdowns.</source>
         <translation>Une opération a de 0 à 100 passes de finition en profondeur.</translation>
     </message>
     <message>
         <source>An operation has 1 to 100 finishing passes.</source>
         <translation>Une opération a de 1 à 100 passes de finition.</translation>
+    </message>
+    <message>
+        <source>An operation needs its kind: Facing, Contour, Trace, Pocket, Adaptive Clearing, Rest Machining, Drill, Helical Bore, Thread Milling, Deburr, Texture, 3D Roughing, Raster Finishing, Waterline Finishing, Horizontal Finishing, Round Finishing, or on a lathe Turn Facing, Turn Roughing, Turn Finishing, Grooving, Parting Off or Threading.</source>
+        <translation>Une opération a besoin de son type : Surfaçage, Contournage, Tracé, Poche, Ébauche adaptative, Reprise d&apos;usinage, Perçage, Fraisage hélicoïdal, Fraisage de filetage, Ébavurage, Texturage, Ébauche 3D, Finition par balayage, Finition en Z constant, Finition horizontale, Finition circulaire, ou sur un tour Dressage, Ébauche en tournage, Finition en tournage, Usinage de gorge, Tronçonnage ou Filetage.</translation>
     </message>
     <message>
         <source>An operation to post is not one of the setup&apos;s: post the operations of each setup from that setup.</source>
@@ -25632,8 +26108,24 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Pointe de la flèche</translation>
     </message>
     <message>
+        <source>As posted</source>
+        <translation>Tel que post-traité</translation>
+    </message>
+    <message>
         <source>As printed</source>
         <translation>Telle qu&apos;imprimée</translation>
+    </message>
+    <message>
+        <source>As reviewed</source>
+        <translation>Tel que vérifié</translation>
+    </message>
+    <message>
+        <source>As set, the blades turn with their rear edge ahead. Their real drag is higher than calculated, and the shaft power lower.</source>
+        <translation>Avec ces réglages, les pales tournent bord de fuite en avant. Leur traînée réelle est plus élevée que calculé, et la puissance sur l&apos;arbre plus faible.</translation>
+    </message>
+    <message>
+        <source>As set, the blades turn with their rear edge ahead. Their real drag is higher than calculated, and the shaft power with it.</source>
+        <translation>Avec ces réglages, les pales tournent bord de fuite en avant. Leur traînée réelle est plus élevée que calculé, et la puissance sur l&apos;arbre avec elle.</translation>
     </message>
     <message>
         <source>Ask to activate a component</source>
@@ -25686,6 +26178,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Attach External Reference</source>
         <translation>Attacher une référence externe</translation>
+    </message>
+    <message>
+        <source>Attach File</source>
+        <translation>Joindre un fichier</translation>
     </message>
     <message>
         <source>Attach Image</source>
@@ -25798,6 +26294,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Axial Offset</source>
         <translation>Décalage axial</translation>
+    </message>
+    <message>
+        <source>Axial fans were compared with three measured rotors. On one, in its working range, the pressure came out between 3 % too low and 16 % too high and the torque between 2 % too low and 11 % too high; part of the method was chosen on it. The second came out with 16 % too much pressure and 2 % too little power, the third with 37 % too little pressure and 30 % too little power. Near free delivery the pressure can be nearly twice the measured one; that was calculated with the same equations, but not by this program.</source>
+        <translation>Les ventilateurs axiaux ont été comparés à trois rotors mesurés. Sur l&apos;un, dans sa plage de travail, la pression allait de 3 % trop faible à 16 % trop élevée et le couple de 2 % trop faible à 11 % trop élevé ; une partie de la méthode a été choisie sur lui. Le deuxième donnait 16 % de pression en trop et 2 % de puissance en moins, le troisième 37 % de pression en moins et 30 % de puissance en moins. Près du refoulement libre, la pression peut atteindre presque le double de la valeur mesurée ; cela a été calculé avec les mêmes équations, mais pas par ce programme.</translation>
     </message>
     <message>
         <source>Axis endpoint</source>
@@ -25992,6 +26492,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Début des pales</translation>
     </message>
     <message>
+        <source>Blades curved forward, wheels without a spiral housing, rings at the blade tips and stators behind the rotor were compared with no measurement: none was found with all its dimensions.</source>
+        <translation>Les aubes courbées vers l&apos;avant, les roues sans volute, les anneaux en bout de pale et les stators derrière le rotor n&apos;ont été comparés à aucune mesure : aucune n&apos;a été trouvée avec toutes ses dimensions.</translation>
+    </message>
+    <message>
         <source>Blank too large</source>
         <translation>Flan trop grand</translation>
     </message>
@@ -26010,6 +26514,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Blocks holding themselves</source>
         <translation>Blocs qui se contiennent eux-mêmes</translation>
+    </message>
+    <message>
+        <source>Blowers were compared with two measured wheels whose blades are curved backward. On one the pressure came out between 12 % too low and 10 % too high up to a little past the best flow and up to 38 % too high toward free delivery, and the efficiency up to 15 points too high. On the other the pressure came out 16 to 36 % too low at half to four fifths of the flow without pressure, and 38 % too low near a closed outlet.</source>
+        <translation>Les ventilateurs centrifuges ont été comparés à deux roues mesurées dont les aubes sont courbées vers l&apos;arrière. Sur l&apos;une, la pression allait de 12 % trop faible à 10 % trop élevée jusqu&apos;un peu au-delà du meilleur débit, et jusqu&apos;à 38 % trop élevée vers le refoulement libre, et le rendement était jusqu&apos;à 15 points trop élevé. Sur l&apos;autre, la pression était de 16 à 36 % trop faible entre la moitié et les quatre cinquièmes du débit sans pression, et de 38 % trop faible près d&apos;une sortie fermée.</translation>
     </message>
     <message>
         <source>Blows into its face</source>
@@ -26068,12 +26576,24 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Bouton Boost</translation>
     </message>
     <message>
+        <source>Border Width</source>
+        <translation>Largeur de bordure</translation>
+    </message>
+    <message>
         <source>Both are made to the same outer shape: in the air they are the same wing, and only their mass and balance differ.</source>
         <translation>Les deux ont la même forme extérieure&#xa0;: en vol, c&apos;est la même aile, et seuls leur masse et leur équilibre diffèrent.</translation>
     </message>
     <message>
+        <source>Both edges of the blades are alike: check which way the fan turns.</source>
+        <translation>Les deux bords des pales sont semblables : vérifiez dans quel sens le ventilateur tourne.</translation>
+    </message>
+    <message>
         <source>Both edges of the blades are alike: check which way the propeller turns.</source>
         <translation>Les deux bords des pales sont semblables&#xa0;: vérifiez dans quel sens l&apos;hélice tourne.</translation>
+    </message>
+    <message>
+        <source>Both edges of the blades are alike: check which way the wind turbine turns.</source>
+        <translation>Les deux bords des pales sont semblables : vérifiez dans quel sens l&apos;éolienne tourne.</translation>
     </message>
     <message>
         <source>Both ends go into a fitting. Put a coupling or another fitting between them.</source>
@@ -26086,6 +26606,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Bottom Center</source>
         <translation>Bas centre</translation>
+    </message>
+    <message>
+        <source>Bottom Gap</source>
+        <translation>Jeu au fond</translation>
     </message>
     <message>
         <source>Bottom Groove</source>
@@ -26592,6 +27116,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Cochez un calque à insérer&#xa0;: chaque calque coché devient une esquisse.</translation>
     </message>
     <message>
+        <source>Check passed</source>
+        <translation>Contrôle réussi</translation>
+    </message>
+    <message>
         <source>Check the values against the supplier&apos;s data.</source>
         <translation>Vérifiez les valeurs avec les données du fournisseur.</translation>
     </message>
@@ -26806,6 +27334,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Choose the operations to paste.</source>
         <translation>Choisissez les opérations à coller.</translation>
+    </message>
+    <message>
+        <source>Choose the operations to post after the ones that run before them.</source>
+        <translation>Choisissez les opérations à post-traiter après celles qui s&apos;exécutent avant elles.</translation>
     </message>
     <message>
         <source>Choose the operations to post: none were chosen.</source>
@@ -27094,10 +27626,6 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Command search width</source>
         <translation>Largeur de la recherche de commandes</translation>
-    </message>
-    <message>
-        <source>Comment pins</source>
-        <translation>Épingles de commentaires</translation>
     </message>
     <message>
         <source>Comments on this report are closed.</source>
@@ -27648,8 +28176,16 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Supprimer la vue de l&apos;espace objet %1 de %2</translation>
     </message>
     <message>
+        <source>Delete Named Place</source>
+        <translation>Supprimer l&apos;emplacement nommé</translation>
+    </message>
+    <message>
         <source>Delete Nest</source>
         <translation>Supprimer l&apos;imbrication</translation>
+    </message>
+    <message>
+        <source>Delete Page</source>
+        <translation>Supprimer la page</translation>
     </message>
     <message>
         <source>Delete Parameter Group %1</source>
@@ -27820,6 +28356,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Diamètre de la bille</translation>
     </message>
     <message>
+        <source>Did not pass</source>
+        <translation>Non conforme</translation>
+    </message>
+    <message>
         <source>Dihedral angles</source>
         <translation>Angles dièdres</translation>
     </message>
@@ -27976,6 +28516,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Coefficient de traînée</translation>
     </message>
     <message>
+        <source>Drag of the aircraft</source>
+        <translation>Traînée de l&apos;aéronef</translation>
+    </message>
+    <message>
         <source>Drag the Timeline out by its edge</source>
         <translation>Déployer la chronologie en tirant son bord</translation>
     </message>
@@ -28072,6 +28616,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>ELLIPSE vue de dessous</translation>
     </message>
     <message>
+        <source>Each operation</source>
+        <translation>Chaque opération</translation>
+    </message>
+    <message>
         <source>Each strain and stress of the stress–strain curve must be a number</source>
         <translation>Chaque déformation et chaque contrainte de la courbe contrainte–déformation doit être un nombre</translation>
     </message>
@@ -28162,6 +28710,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Edit Model Space View %1 of %2</source>
         <translation>Modifier la vue de l&apos;espace objet %1 de %2</translation>
+    </message>
+    <message>
+        <source>Edit Named Place</source>
+        <translation>Modifier l&apos;emplacement nommé</translation>
     </message>
     <message>
         <source>Edit Pattern</source>
@@ -28306,6 +28858,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Edit what view %1 of %2 hides</source>
         <translation>Modifier ce que masque la vue %1 de la mise en plan %2</translation>
+    </message>
+    <message>
+        <source>Efficiency there</source>
+        <translation>Rendement en ce point</translation>
     </message>
     <message>
         <source>Element size</source>
@@ -28792,6 +29348,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Ventilateur ou grille</translation>
     </message>
     <message>
+        <source>Fan performance: pressure, shaft power and efficiency over the flow by blade elements in a duct or a wheel&apos;s mean line</source>
+        <translation>Performances de ventilateur : pression, puissance sur l&apos;arbre et rendement en fonction du débit, par éléments de pale dans un carénage ou par la ligne moyenne d&apos;une roue</translation>
+    </message>
+    <message>
         <source>Far Side</source>
         <translation>Côté opposé</translation>
     </message>
@@ -28834,6 +29394,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Feed Height</source>
         <translation>Hauteur d&apos;avance</translation>
+    </message>
+    <message>
+        <source>Feed Reduction</source>
+        <translation>Réduction d&apos;avance</translation>
     </message>
     <message>
         <source>Feed per Revolution</source>
@@ -28986,6 +29550,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>First object (radius %1)</source>
         <translation>Premier objet (rayon %1)</translation>
+    </message>
+    <message>
+        <source>First operation</source>
+        <translation>Première opération</translation>
     </message>
     <message>
         <source>First point</source>
@@ -29146,6 +29714,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Folds on one line that hold the same walls turn together.</source>
         <translation>Les plis sur une même ligne qui portent les mêmes parois tournent ensemble.</translation>
+    </message>
+    <message>
+        <source>Follow Surface needs a body: the setup has none to follow. Choose the setup&apos;s Bodies, or turn Follow Surface off.</source>
+        <translation>« Suivre la surface » demande un corps : le montage n&apos;en a aucun à suivre. Choisissez les « Corps » du montage, ou désactivez « Suivre la surface ».</translation>
     </message>
     <message>
         <source>Follow the initial folder</source>
@@ -29776,6 +30348,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Altitude au-dessus de la mer</translation>
     </message>
     <message>
+        <source>Height name</source>
+        <translation>Nom de la hauteur</translation>
+    </message>
+    <message>
         <source>Height of Cut</source>
         <translation>Hauteur de coupe</translation>
     </message>
@@ -29786,6 +30362,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Height, 0 for each text&apos;s own</source>
         <translation>Hauteur, 0 pour celle de chaque texte</translation>
+    </message>
+    <message>
+        <source>Heights to measure</source>
+        <translation>Hauteurs à mesurer</translation>
     </message>
     <message>
         <source>Held at %1</source>
@@ -29832,12 +30412,20 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Masquer le cadre de la vue de l&apos;espace objet</translation>
     </message>
     <message>
+        <source>Hide Named Place</source>
+        <translation>Masquer l&apos;emplacement nommé</translation>
+    </message>
+    <message>
         <source>Hide Origin of %1</source>
         <translation>Masquer l&apos;origine de %1</translation>
     </message>
     <message>
         <source>Hide Origins of %1</source>
         <translation>Masquer les origines de %1</translation>
+    </message>
+    <message>
+        <source>Hide Pins</source>
+        <translation>Masquer les épingles</translation>
     </message>
     <message>
         <source>Hide all</source>
@@ -29898,6 +30486,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Highest lift-to-drag ratio</source>
         <translation>Finesse maximale</translation>
+    </message>
+    <message>
+        <source>Highest pressure</source>
+        <translation>Pression la plus élevée</translation>
     </message>
     <message>
         <source>Highest stress</source>
@@ -30494,6 +31086,14 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Numéro d&apos;élément</translation>
     </message>
     <message>
+        <source>Its 3D view is too large.</source>
+        <translation>Sa vue 3D est trop volumineuse.</translation>
+    </message>
+    <message>
+        <source>Its 3D view was not uploaded.</source>
+        <translation>Sa vue 3D n&apos;a pas été envoyée.</translation>
+    </message>
+    <message>
         <source>Its edges have curved faces that are not checked</source>
         <translation>Ses bords ont des faces courbes qui ne sont pas vérifiées</translation>
     </message>
@@ -30506,12 +31106,20 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Sa plus grande face plane ne peut pas être mesurée</translation>
     </message>
     <message>
+        <source>Its options are not right.</source>
+        <translation>Ses options ne sont pas correctes.</translation>
+    </message>
+    <message>
         <source>Its range</source>
         <translation>Sa plage</translation>
     </message>
     <message>
         <source>Its resonance</source>
         <translation>Sa résonance</translation>
+    </message>
+    <message>
+        <source>Its rows are not right.</source>
+        <translation>Ses lignes ne sont pas correctes.</translation>
     </message>
     <message>
         <source>Its shape cannot be measured</source>
@@ -30978,6 +31586,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Non pris en compte&#xa0;: un liquide qui tourne avant la roue, le reflux à faible débit, du gaz ou des solides dans le liquide, plusieurs étages, des aubes intercalaires, des diffuseurs à aubes, les forces sur l&apos;arbre et le moteur.</translation>
     </message>
     <message>
+        <source>Left out: noise, grilles and filters, what stands close to the inlet, a second inlet of a blower, several rotors behind each other, and blades that bend.</source>
+        <translation>Non pris en compte : le bruit, les grilles et les filtres, ce qui se trouve près de l&apos;entrée, une seconde entrée d&apos;un ventilateur centrifuge, plusieurs rotors l&apos;un derrière l&apos;autre et les pales qui fléchissent.</translation>
+    </message>
+    <message>
         <source>Left out: the propeller&apos;s stream, the ground, landing gear and wires (give them as extra drag area), the flow where wing and fuselage meet, flutter.</source>
         <translation>Non pris en compte&#xa0;: le souffle de l&apos;hélice, le sol, le train d&apos;atterrissage et les câbles (donnez-les comme aire de traînée supplémentaire), l&apos;écoulement à la jonction de l&apos;aile et du fuselage, le flottement.</translation>
     </message>
@@ -30996,6 +31608,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Left uncut: %1. %2</source>
         <translation>Non usiné : %1. %2</translation>
+    </message>
+    <message>
+        <source>Leftover stock</source>
+        <translation>Brut restant</translation>
     </message>
     <message>
         <source>Length Display</source>
@@ -31110,6 +31726,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Coefficient de portance</translation>
     </message>
     <message>
+        <source>Lift of the aircraft</source>
+        <translation>Portance de l&apos;aéronef</translation>
+    </message>
+    <message>
         <source>Lift-to-drag ratio</source>
         <translation>Finesse</translation>
     </message>
@@ -31188,6 +31808,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Line Width</source>
         <translation>Largeur de ligne</translation>
+    </message>
+    <message>
+        <source>Line number</source>
+        <translation>Numéro de ligne</translation>
     </message>
     <message>
         <source>Line spacing</source>
@@ -31330,6 +31954,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Cas de charge</translation>
     </message>
     <message>
+        <source>Load factor</source>
+        <translation>Facteur de charge</translation>
+    </message>
+    <message>
         <source>Load line types into %1</source>
         <translation>Charger des types de ligne dans %1</translation>
     </message>
@@ -31344,6 +31972,14 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Load steps</source>
         <translation>Pas de charge</translation>
+    </message>
+    <message>
+        <source>Loaded after</source>
+        <translation>Chargé après</translation>
+    </message>
+    <message>
+        <source>Loaded again</source>
+        <translation>Rechargé</translation>
     </message>
     <message>
         <source>Loads and factors</source>
@@ -31372,6 +32008,14 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Look at the sketch when it opens</source>
         <translation>Regarder l&apos;esquisse à son ouverture</translation>
+    </message>
+    <message>
+        <source>Look at this</source>
+        <translation>À examiner</translation>
+    </message>
+    <message>
+        <source>Loose pieces</source>
+        <translation>Morceaux détachés</translation>
     </message>
     <message>
         <source>Loss factor</source>
@@ -31642,6 +32286,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Matériau usiné</translation>
     </message>
     <message>
+        <source>Material not known</source>
+        <translation>Matériau inconnu</translation>
+    </message>
+    <message>
         <source>Material safety factor</source>
         <translation>Coefficient de sécurité du matériau</translation>
     </message>
@@ -31684,6 +32332,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Mean stress</source>
         <translation>Contrainte moyenne</translation>
+    </message>
+    <message>
+        <source>Measured from</source>
+        <translation>Mesuré depuis</translation>
     </message>
     <message>
         <source>Measured impedance</source>
@@ -31978,6 +32630,14 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Déplacer la vue de l&apos;espace objet %1 de %2</translation>
     </message>
     <message>
+        <source>Move Named Place</source>
+        <translation>Déplacer l&apos;emplacement nommé</translation>
+    </message>
+    <message>
+        <source>Move Page</source>
+        <translation>Déplacer la page</translation>
+    </message>
+    <message>
         <source>Move control point</source>
         <translation>Déplacer le point de contrôle</translation>
     </message>
@@ -32040,6 +32700,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Moved %1 mm and turned %2°; the mesh lies within %3 mm of the target, %4 mm on average (root mean square)</source>
         <translation>Déplacement de %1 mm et rotation de %2°&#xa0;; le maillage se trouve à moins de %3 mm de la cible, à %4 mm en moyenne (moyenne quadratique)</translation>
+    </message>
+    <message>
+        <source>Moves across that do not cut never go below the Clamp Height.</source>
+        <translation>Les déplacements latéraux sans coupe ne descendent jamais sous la « Hauteur des brides ».</translation>
     </message>
     <message>
         <source>Moving mass (Mms)</source>
@@ -32246,6 +32910,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Foyer, le plus reculé</translation>
     </message>
     <message>
+        <source>Never generated: it has no toolpath yet. Generate it.</source>
+        <translation>Jamais générée : elle n&apos;a pas encore de parcours d&apos;outil. Générez-la.</translation>
+    </message>
+    <message>
         <source>New Bodies (new_bodies)</source>
         <translation>Nouveaux corps (new_bodies)</translation>
     </message>
@@ -32260,6 +32928,18 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>New Components (new_components)</source>
         <translation>Nouveaux composants (new_components)</translation>
+    </message>
+    <message>
+        <source>New Folder</source>
+        <translation>Nouveau dossier</translation>
+    </message>
+    <message>
+        <source>New Named Place</source>
+        <translation>Nouvel emplacement nommé</translation>
+    </message>
+    <message>
+        <source>New Page</source>
+        <translation>Nouvelle page</translation>
     </message>
     <message>
         <source>New Sheet Rules %1</source>
@@ -32500,6 +33180,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Aucun trou à percer dans la plage de ce montage.</translation>
     </message>
     <message>
+        <source>No housing stands round the wheel: it blows into free air, and the speed behind it is lost.</source>
+        <translation>Aucun carter n&apos;entoure la roue : elle souffle à l&apos;air libre, et la vitesse en aval est perdue.</translation>
+    </message>
+    <message>
         <source>No kerf is set in the Sheet Rules of a component: set it there, or give the cut sheet a kerf of its own.</source>
         <translation>Aucune saignée n&apos;est définie dans les Règles de tôlerie d&apos;un composant&#xa0;: définissez-la là, ou donnez à la feuille de débit sa propre saignée.</translation>
     </message>
@@ -32696,8 +33380,28 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Non vérifié à cette vitesse et à cette taille. La traînée réelle peut être très différente.</translation>
     </message>
     <message>
+        <source>Not checked for a turning setup.</source>
+        <translation>Non vérifié pour un montage de tournage.</translation>
+    </message>
+    <message>
         <source>Not checked: %1%2 to %3</source>
         <translation>Non vérifié&#xa0;: %1%2 à %3</translation>
+    </message>
+    <message>
+        <source>Not checked: every active operation needs an up-to-date toolpath first.</source>
+        <translation>Non vérifié : chaque opération active doit d&apos;abord avoir un parcours d&apos;outil à jour.</translation>
+    </message>
+    <message>
+        <source>Not checked: the setup itself has a problem.</source>
+        <translation>Non vérifié : le montage lui-même a un problème.</translation>
+    </message>
+    <message>
+        <source>Not checked: the setup machines no bodies to compare the stock with.</source>
+        <translation>Non vérifié : le montage n&apos;usine aucun corps auquel comparer le brut.</translation>
+    </message>
+    <message>
+        <source>Not compared: no program of this setup was posted since MitCad opened the design.</source>
+        <translation>Non comparé : aucun programme de ce montage n&apos;a été post-traité depuis que MitCad a ouvert la conception.</translation>
     </message>
     <message>
         <source>Not flipped</source>
@@ -33036,6 +33740,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Seule une ligne de la section a une Mesure propre : un arc est un pli.</translation>
     </message>
     <message>
+        <source>Only a post of your own is exported: save the controller&apos;s post as My Post first.</source>
+        <translation>Seul un post-processeur à vous peut être exporté : enregistrez d&apos;abord celui de la commande numérique comme « post-processeur personnel ».</translation>
+    </message>
+    <message>
         <source>Only an adaptive pocket takes what earlier operations left.</source>
         <translation>Seule une poche adaptative enlève ce que les opérations précédentes ont laissé.</translation>
     </message>
@@ -33224,6 +33932,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Obsolète&#xa0;: %1</translation>
     </message>
     <message>
+        <source>Out of date: the design or the operation changed after its toolpath was made. Generate it again.</source>
+        <translation>Périmé : la conception ou l&apos;opération a changé après la création de son parcours d&apos;outil. Générez-le de nouveau.</translation>
+    </message>
+    <message>
         <source>Outer end angle (deg)</source>
         <translation>Angle d&apos;extrémité extérieur (degrés)</translation>
     </message>
@@ -33242,6 +33954,14 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Outside the build volume</source>
         <translation>Hors du volume d&apos;impression</translation>
+    </message>
+    <message>
+        <source>Over the wind speed at each wind&apos;s best rotation speed</source>
+        <translation>En fonction de la vitesse du vent, à la meilleure vitesse de rotation pour chaque vent</translation>
+    </message>
+    <message>
+        <source>Over the wind speed at this rotation speed</source>
+        <translation>En fonction de la vitesse du vent, à cette vitesse de rotation</translation>
     </message>
     <message>
         <source>Overall Scale</source>
@@ -33644,8 +34364,16 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Désignez deux segments de la polyligne qui se rejoignent en un coin.</translation>
     </message>
     <message>
+        <source>Picked curves too short for a stroke are left out.</source>
+        <translation>Les courbes désignées trop courtes pour un trait sont omises.</translation>
+    </message>
+    <message>
         <source>Pieces in Pack</source>
         <translation>Pièces par paquet</translation>
+    </message>
+    <message>
+        <source>Pin Page</source>
+        <translation>Épingler la page</translation>
     </message>
     <message>
         <source>Pinion Joint</source>
@@ -33816,6 +34544,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Poser le composant déplace des composants&#xa0;: choisissez un composant, pas un corps</translation>
     </message>
     <message>
+        <source>Post processor</source>
+        <translation>Post-processeur</translation>
+    </message>
+    <message>
         <source>Power coefficient</source>
         <translation>Coefficient de puissance</translation>
     </message>
@@ -33850,6 +34582,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Pressure rise</source>
         <translation>Élévation de pression</translation>
+    </message>
+    <message>
+        <source>Pressure there</source>
+        <translation>Pression en ce point</translation>
     </message>
     <message>
         <source>Preview views while placing</source>
@@ -34360,6 +35096,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Supprimer une ligne de</translation>
     </message>
     <message>
+        <source>Remove milestone %1 of %2</source>
+        <translation>Retirer le jalon %1 de %2</translation>
+    </message>
+    <message>
         <source>Remove the %1 mounts of %2</source>
         <translation>Supprimer les %1 montages de %2</translation>
     </message>
@@ -34404,6 +35144,14 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Renommer l&apos;état d&apos;affichage %1</translation>
     </message>
     <message>
+        <source>Rename Folder</source>
+        <translation>Renommer le dossier</translation>
+    </message>
+    <message>
+        <source>Rename Named Place</source>
+        <translation>Renommer l&apos;emplacement nommé</translation>
+    </message>
+    <message>
         <source>Rename Parameter Group %1 to %2</source>
         <translation>Renommer le groupe de paramètres %1 en %2</translation>
     </message>
@@ -34418,6 +35166,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Rename layer state %1 of %2</source>
         <translation>Renommer l&apos;état de calques %1 de %2</translation>
+    </message>
+    <message>
+        <source>Rename milestone %1 of %2 to %3</source>
+        <translation>Renommer le jalon %1 de %2 en %3</translation>
     </message>
     <message>
         <source>Rename one symbol at a time.</source>
@@ -34592,6 +35344,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Inverser le zoom</translation>
     </message>
     <message>
+        <source>Reviewed program</source>
+        <translation>Programme vérifié</translation>
+    </message>
+    <message>
         <source>Revision Cloud</source>
         <translation>Nuage de révision</translation>
     </message>
@@ -34674,6 +35430,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Rotation speed</source>
         <translation>Vitesse de rotation</translation>
+    </message>
+    <message>
+        <source>Rotation speed without a load</source>
+        <translation>Vitesse de rotation à vide</translation>
     </message>
     <message>
         <source>Round Finishing</source>
@@ -35472,6 +36232,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Définir l&apos;état de visibilité %1</translation>
     </message>
     <message>
+        <source>Set to</source>
+        <translation>Réglée sur</translation>
+    </message>
+    <message>
         <source>Setups needed</source>
         <translation>Montages nécessaires</translation>
     </message>
@@ -35486,6 +36250,14 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Shaft power</source>
         <translation>Puissance sur l&apos;arbre</translation>
+    </message>
+    <message>
+        <source>Shaft power standing</source>
+        <translation>Puissance sur l&apos;arbre à l&apos;arrêt</translation>
+    </message>
+    <message>
+        <source>Shaft power there</source>
+        <translation>Puissance sur l&apos;arbre en ce point</translation>
     </message>
     <message>
         <source>Shaft power, W</source>
@@ -35592,12 +36364,20 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Afficher le cadre de la vue de l&apos;espace objet</translation>
     </message>
     <message>
+        <source>Show Named Place</source>
+        <translation>Afficher l&apos;emplacement nommé</translation>
+    </message>
+    <message>
         <source>Show Origin of %1</source>
         <translation>Afficher l&apos;origine de %1</translation>
     </message>
     <message>
         <source>Show Origins of %1</source>
         <translation>Afficher les origines de %1</translation>
+    </message>
+    <message>
+        <source>Show Pins</source>
+        <translation>Afficher les épingles</translation>
     </message>
     <message>
         <source>Show all</source>
@@ -35640,6 +36420,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Afficher les points des esquisses</translation>
     </message>
     <message>
+        <source>Show splash screen at startup</source>
+        <translation>Afficher l&apos;écran de démarrage au lancement</translation>
+    </message>
+    <message>
         <source>Show the PDF layer %1</source>
         <translation>Afficher le calque PDF %1</translation>
     </message>
@@ -35652,8 +36436,8 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Afficher la taille de la vue</translation>
     </message>
     <message>
-        <source>Showing results for &quot;%1&quot;</source>
-        <translation>Résultats pour «&#xa0;%1&#xa0;»</translation>
+        <source>Showing results for “%1”</source>
+        <translation>Résultats affichés pour « %1 »</translation>
     </message>
     <message>
         <source>Side Margin</source>
@@ -35808,12 +36592,24 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Finition selon la pente</translation>
     </message>
     <message>
+        <source>Slope Finishing does not cut with a tapered mill yet: use Raster Finishing and Waterline Finishing.</source>
+        <translation>La « Finition selon la pente » n&apos;usine pas encore avec une fraise conique : utilisez « Finition par balayage » et « Finition en Z constant ».</translation>
+    </message>
+    <message>
         <source>Slope From</source>
         <translation>Pente de</translation>
     </message>
     <message>
         <source>Slope To</source>
         <translation>Pente à</translation>
+    </message>
+    <message>
+        <source>Slot Feedrate</source>
+        <translation>Avance en rainure</translation>
+    </message>
+    <message>
+        <source>Slot Feedrate is for contours and pockets.</source>
+        <translation>L&apos;« Avance en rainure » concerne les contournages et les poches.</translation>
     </message>
     <message>
         <source>Slot length</source>
@@ -35996,6 +36792,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Vitesse de finesse maximale</translation>
     </message>
     <message>
+        <source>Speed of the jet</source>
+        <translation>Vitesse du jet</translation>
+    </message>
+    <message>
         <source>Speed of the results</source>
         <translation>Vitesse des résultats</translation>
     </message>
@@ -36046,6 +36846,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Split at Point in %1</source>
         <translation>Scinder au point dans %1</translation>
+    </message>
+    <message>
+        <source>Split output by tool is for a milling setup: post a lathe setup whole.</source>
+        <translation>« Séparer la sortie par outil » est réservé à un montage de fraisage : post-traitez un montage de tournage en entier.</translation>
     </message>
     <message>
         <source>Split the body into %1 closed pieces; the smallest holds %2 mm³</source>
@@ -36136,6 +36940,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Température de départ</translation>
     </message>
     <message>
+        <source>Starting torque</source>
+        <translation>Couple de démarrage</translation>
+    </message>
+    <message>
         <source>Starting width</source>
         <translation>Largeur de départ</translation>
     </message>
@@ -36208,8 +37016,20 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Décalage du brut</translation>
     </message>
     <message>
+        <source>Stock and work zero</source>
+        <translation>Brut et origine pièce</translation>
+    </message>
+    <message>
         <source>Stock box: %1</source>
         <translation>Boîte du brut&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Stock from above</source>
+        <translation>Brut vu de dessus</translation>
+    </message>
+    <message>
+        <source>Stock from the front</source>
+        <translation>Brut vu de face</translation>
     </message>
     <message>
         <source>Stock that no operation of this setup has cut before it stands over %1 of its path, higher than the break is deep: the tool goes into it at the full feed. Clear the faces beside the edges first, or choose the part as it is now as the setup&apos;s stock.</source>
@@ -36254,6 +37074,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>Stretch to point</source>
         <translation>Étirer jusqu&apos;au point</translation>
+    </message>
+    <message>
+        <source>Strokes and gaps of the outlines narrower than the end mill are left out of both halves: use a smaller end mill, or a V-bit with sloping walls.</source>
+        <translation>Les traits et les espaces des contours plus étroits que la fraise sont omis des deux moitiés : utilisez une fraise plus petite, ou une fraise en V avec des parois inclinées.</translation>
     </message>
     <message>
         <source>Strokes of the letter “%1” of the text %2 mm high are narrower than the V-bit&apos;s flat tip: they are not cut there. Use a V-bit with a smaller tip or a larger text.</source>
@@ -36312,8 +37136,16 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Désactivées parmi elles (%1) : ce travail sera perdu.</translation>
     </message>
     <message>
+        <source>Suppressed operations, not in the program:</source>
+        <translation>Opérations désactivées, absentes du programme :</translation>
+    </message>
+    <message>
         <source>Surface Bodies</source>
         <translation>Corps surfaciques</translation>
+    </message>
+    <message>
+        <source>Surface Gap</source>
+        <translation>Jeu en surface</translation>
     </message>
     <message>
         <source>Surface Leaf</source>
@@ -36576,6 +37408,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>La liste de matériaux %1 est vide&#xa0;: gardez au moins un matériau.</translation>
     </message>
     <message>
+        <source>The %1 must be zero or more.</source>
+        <translation>La valeur « %1 » doit être supérieure ou égale à zéro.</translation>
+    </message>
+    <message>
         <source>The %1 of %2 cannot be read: %3.</source>
         <translation>La propriété %1 de %2 ne peut pas être lue&#xa0;: %3.</translation>
     </message>
@@ -36684,6 +37520,22 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Le Diamètre de la rampe hélicoïdale doit être supérieur à 0.</translation>
     </message>
     <message>
+        <source>The Inlay goes through the stock: use a thicker stock, or a smaller Pocket Depth.</source>
+        <translation>La Marqueterie traverse le brut : utilisez un brut plus épais, ou une « Profondeur du logement » plus petite.</translation>
+    </message>
+    <message>
+        <source>The Inlay has no closed outlines to cut.</source>
+        <translation>La Marqueterie n&apos;a pas de contours fermés à usiner.</translation>
+    </message>
+    <message>
+        <source>The Inlay has no closed outlines to cut: pick faces, sketch profiles, sketch curves or a text.</source>
+        <translation>La Marqueterie n&apos;a pas de contours fermés à usiner : désignez des faces, des profils d&apos;esquisse, des courbes d&apos;esquisse ou un texte.</translation>
+    </message>
+    <message>
+        <source>The Inlay&apos;s outlines are too fine for the end mill&apos;s radius: choose a smaller one.</source>
+        <translation>Les contours de la Marqueterie sont trop fins pour le rayon de la fraise : choisissez-en une plus petite.</translation>
+    </message>
+    <message>
         <source>The Insert Tip Radius must be zero or more.</source>
         <translation>Le Rayon de pointe de la plaquette doit être nul ou positif.</translation>
     </message>
@@ -36702,6 +37554,22 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>The Maximum Ramp Stepdown must be more than 0.</source>
         <translation>La Passe maximale de la rampe doit être supérieure à 0.</translation>
+    </message>
+    <message>
+        <source>The Min Cut Depth must not be more than the Max Cut Depth.</source>
+        <translation>La « Profondeur de coupe min. » ne doit pas dépasser la « Profondeur de coupe max. ».</translation>
+    </message>
+    <message>
+        <source>The Min Cut Length must not be more than the Max Cut Length.</source>
+        <translation>La « Longueur de coupe min. » ne doit pas dépasser la « Longueur de coupe max. ».</translation>
+    </message>
+    <message>
+        <source>The Min and Max Cut Depth must be more than 0.</source>
+        <translation>La « Profondeur de coupe min. » et la « Profondeur de coupe max. » doivent être supérieures à 0.</translation>
+    </message>
+    <message>
+        <source>The Min and Max Cut Length must be more than 0.</source>
+        <translation>La « Longueur de coupe min. » et la « Longueur de coupe max. » doivent être supérieures à 0.</translation>
     </message>
     <message>
         <source>The Minimum Cutting Radius must be zero or more.</source>
@@ -36772,8 +37640,28 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>La page PDF n&apos;a pas de dimensions.</translation>
     </message>
     <message>
+        <source>The PDF page is an image, with no lines or texts to convert. The PDF is unchanged.</source>
+        <translation>La page PDF est une image, sans lignes ni textes à convertir. Le PDF est inchangé.</translation>
+    </message>
+    <message>
+        <source>The PDF underlay is not in this space.</source>
+        <translation>Le sous-jacent PDF n&apos;est pas dans cet espace.</translation>
+    </message>
+    <message>
+        <source>The PDF underlay is on a locked layer: unlock it first.</source>
+        <translation>Le sous-jacent PDF est sur un calque verrouillé : déverrouillez-le d&apos;abord.</translation>
+    </message>
+    <message>
+        <source>The PDF underlay shows no lines or texts that can be converted. The PDF is unchanged.</source>
+        <translation>Le sous-jacent PDF ne montre aucune ligne ni aucun texte convertible. Le PDF est inchangé.</translation>
+    </message>
+    <message>
         <source>The Pitch must be more than 0.</source>
         <translation>Le Pas doit être supérieur à 0.</translation>
+    </message>
+    <message>
+        <source>The Pocket Depth must be more than 0.</source>
+        <translation>La « Profondeur du logement » doit être supérieure à 0.</translation>
     </message>
     <message>
         <source>The Ramp Clearance Height must be zero or more.</source>
@@ -36804,6 +37692,18 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>L&apos;Angle des coins vifs doit être supérieur à 0 et d&apos;au plus 180 degrés.</translation>
     </message>
     <message>
+        <source>The Side Clearance leaves nothing of the piece: choose a smaller one.</source>
+        <translation>Le « Jeu latéral » ne laisse rien de la pièce : choisissez-en un plus petit.</translation>
+    </message>
+    <message>
+        <source>The Side Clearance must be 0 or more.</source>
+        <translation>Le « Jeu latéral » doit être supérieur ou égal à 0.</translation>
+    </message>
+    <message>
+        <source>The Slot Feedrate must be more than 0.</source>
+        <translation>L&apos;« Avance en rainure » doit être supérieure à 0.</translation>
+    </message>
+    <message>
         <source>The Spot is left out: T%1 has %2 mm of flute, the spot needs %3 mm from the stock top. Choose a spot tool with longer flutes.</source>
         <translation>Le pointage est omis : T%1 a %2 mm d&apos;arête coupante, le pointage demande %3 mm depuis le haut du brut. Choisissez un outil de pointage à arête plus longue.</translation>
     </message>
@@ -36820,8 +37720,16 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Le Rayon du pas latéral doit être supérieur à 0.</translation>
     </message>
     <message>
+        <source>The Stepover must be more than 0.</source>
+        <translation>Le « Pas latéral » doit être supérieur à 0.</translation>
+    </message>
+    <message>
         <source>The Stock Offset must be zero or more.</source>
         <translation>Le Décalage du brut doit être nul ou positif.</translation>
+    </message>
+    <message>
+        <source>The Surface Gap must be more than 0.</source>
+        <translation>Le « Jeu en surface » doit être supérieur à 0.</translation>
     </message>
     <message>
         <source>The T-slots do not fit on the table&apos;s depth.</source>
@@ -36836,8 +37744,48 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>La largeur et l&apos;espacement des rainures en T doivent être supérieurs à zéro.</translation>
     </message>
     <message>
+        <source>The Texture has no curves: pick sketch curves, edges, a sketch or a text to cut along, or choose Rows.</source>
+        <translation>Le Texturage n&apos;a pas de courbes : désignez des courbes d&apos;esquisse, des arêtes, une esquisse ou un texte à suivre, ou choisissez « Rangées ».</translation>
+    </message>
+    <message>
+        <source>The Texture has nothing to cut: earlier operations have already cleared the material under every stroke.</source>
+        <translation>Le Texturage n&apos;a rien à usiner : des opérations précédentes ont déjà enlevé la matière sous chaque trait.</translation>
+    </message>
+    <message>
+        <source>The Texture has nothing to cut: no stroke fits inside the area. Lower the Boundary Offset, the Cut Depths or the Cut Lengths, or use a smaller tool.</source>
+        <translation>Le Texturage n&apos;a rien à usiner : aucun trait ne tient dans la zone. Réduisez le « Décalage du contour », les profondeurs ou les longueurs de coupe, ou utilisez un outil plus petit.</translation>
+    </message>
+    <message>
+        <source>The Texture would cut through the stock: lower the Max Cut Depth, or use a thicker stock.</source>
+        <translation>Le Texturage traverserait le brut : réduisez la « Profondeur de coupe max. », ou utilisez un brut plus épais.</translation>
+    </message>
+    <message>
+        <source>The Texture would cut through the stock: lower the Max Cut Depth, raise the Top, or use a thicker stock.</source>
+        <translation>Le Texturage traverserait le brut : réduisez la « Profondeur de coupe max. », relevez le « Haut », ou utilisez un brut plus épais.</translation>
+    </message>
+    <message>
+        <source>The Texture would have more than 100000 strokes: raise the Stepover or the Min Cut Length, lower the Max Overlap, or pick a smaller area.</source>
+        <translation>Le Texturage aurait plus de 100000 traits : augmentez le « Pas latéral » ou la « Longueur de coupe min. », réduisez le « Recouvrement max. », ou désignez une zone plus petite.</translation>
+    </message>
+    <message>
+        <source>The Texture would have more than 2000000 moves: raise the Stepover or pick a smaller area.</source>
+        <translation>Le Texturage aurait plus de 2000000 de déplacements : augmentez le « Pas latéral » ou désignez une zone plus petite.</translation>
+    </message>
+    <message>
+        <source>The Texture&apos;s tolerance must be from 0.0001 to 1 mm.</source>
+        <translation>La tolérance du Texturage doit être comprise entre 0.0001 et 1 mm.</translation>
+    </message>
+    <message>
         <source>The Tooling Radius must be above zero.</source>
         <translation>Le Rayon d&apos;outillage doit être supérieur à zéro.</translation>
+    </message>
+    <message>
+        <source>The Top is under the stock&apos;s top and the setup has no bodies: the stock is taken to stand all round the picked areas, and the strokes keep the tool and its holder clear of it.</source>
+        <translation>Le « Haut » est sous le haut du brut et le montage n&apos;a pas de corps : le brut est supposé se dresser tout autour des zones désignées, et les traits en tiennent l&apos;outil et son porte-outil à l&apos;écart.</translation>
+    </message>
+    <message>
+        <source>The Top is under the stock&apos;s top: the tool goes down to each stroke through what stands over it at the Plunge Feedrate. Clear that first, or tick Skip Strokes in Air to go by what earlier operations left.</source>
+        <translation>Le « Haut » est sous le haut du brut : l&apos;outil descend vers chaque trait à travers ce qui se trouve au-dessus, à l&apos;avance de plongée. Enlevez d&apos;abord cette matière, ou cochez « Ignorer les traits dans le vide » pour tenir compte de ce que les opérations précédentes ont laissé.</translation>
     </message>
     <message>
         <source>The V-Carve has no closed outlines to carve.</source>
@@ -36850,6 +37798,10 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>The V-bit&apos;s angle must be more than 0 and less than 180 degrees.</source>
         <translation>L&apos;angle de la fraise en V doit être supérieur à 0 et inférieur à 180 degrés.</translation>
+    </message>
+    <message>
+        <source>The V-bit&apos;s cone is %1 mm high and has to reach %2 mm deep: use a larger V-bit or %3.</source>
+        <translation>Le cône de la fraise en V fait %1 mm de haut et doit atteindre %2 mm de profondeur : utilisez une fraise en V plus grande ou %3.</translation>
     </message>
     <message>
         <source>The X limit is at or outside the stock&apos;s diameter: facing has nothing to cut.</source>
@@ -36866,6 +37818,14 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>The added material runs into another wall of the sheet with no bend between them: it is ripped from that wall by the sheet&apos;s corner gap, the sheet&apos;s thickness, so the body stays sheet metal.</source>
         <translation>La matière ajoutée rencontre une autre paroi de la tôle sans pli entre elles&#xa0;: elle en est séparée par le jeu d&apos;angle de la tôle, soit son épaisseur, si bien que le corps reste de la tôle.</translation>
+    </message>
+    <message>
+        <source>The air has separated from %1 % of the blades&apos; length (stall) even at the best flow: the pressure is less sure.</source>
+        <translation>L&apos;air s&apos;est décollé de %1 % de la longueur des pales (décrochage), même au meilleur débit : la pression est moins sûre.</translation>
+    </message>
+    <message>
+        <source>The air has separated from %1 % of the blades&apos; length (stall): the real power may be 40 % lower.</source>
+        <translation>L&apos;air s&apos;est décollé de %1 % de la longueur des pales (décrochage) : la puissance réelle peut être inférieure de 40 %.</translation>
     </message>
     <message>
         <source>The air has separated from %1 % of the blades&apos; length (stall): the thrust is less sure there.</source>
@@ -37028,12 +37988,20 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
         <translation>Les pales sont supposées rigides&#xa0;: elles ne fléchissent ni ne se tordent sous leur charge.</translation>
     </message>
     <message>
+        <source>The blades stand straight out and there is no spiral housing: nothing tells which way the wheel turns.</source>
+        <translation>Les aubes sont droites et il n&apos;y a pas de volute : rien n&apos;indique dans quel sens la roue tourne.</translation>
+    </message>
+    <message>
         <source>The blades stand straight out at the inlet and tell no direction of rotation.</source>
-        <translation>Les aubes sont droites à l&apos;entrée et à la sortie et n&apos;indiquent aucun sens de rotation.</translation>
+        <translation>Les aubes sont droites à l&apos;entrée et n&apos;indiquent aucun sens de rotation.</translation>
     </message>
     <message>
         <source>The blades&apos; inlet edge runs from %1 to %2 mm in diameter; its mean is used.</source>
         <translation>Le bord d&apos;entrée des aubes va de %1 à %2 mm de diamètre&#xa0;; sa moyenne est utilisée.</translation>
+    </message>
+    <message>
+        <source>The blades&apos; rear edge is thick. The edge nearer the thickest part of the blades is taken as the front one: check which way the fan turns.</source>
+        <translation>Le bord de fuite des pales est épais. Le bord le plus proche de la partie la plus épaisse des pales est pris comme bord d&apos;attaque : vérifiez dans quel sens le ventilateur tourne.</translation>
     </message>
     <message>
         <source>The blank is %1 by %2; the largest sheet is %3 by %4.</source>
@@ -37162,6 +38130,18 @@ Bibliothèque de composants MitCad (%2). Récupérez-la dans MitCad avec Bibliot
     <message>
         <source>The bodies do not fit in the %1 x %2 x %3 stock: it needs at least %4.</source>
         <translation>Les corps ne tiennent pas dans le brut %1 x %2 x %3&#xa0;: il faut au moins %4.</translation>
+    </message>
+    <message>
+        <source>The bodies do not fit in the round bar: it needs a Diameter of at least %1 mm and a Length of at least %2 mm.</source>
+        <translation>Les corps ne tiennent pas dans la barre ronde : il lui faut un diamètre d&apos;au moins %1 mm et une longueur d&apos;au moins %2 mm.</translation>
+    </message>
+    <message>
+        <source>The bodies do not fit in the round bar: it needs a Diameter of at least %1 mm.</source>
+        <translation>Les corps ne tiennent pas dans la barre ronde : il lui faut un diamètre d&apos;au moins %1 mm.</translation>
+    </message>
+    <message>
+        <source>The bodies do not fit in the round bar: it needs a Length of at least %1 mm.</source>
+        <translation>Les corps ne tiennent pas dans la barre ronde : il lui faut une longueur d&apos;au moins %1 mm.</translation>
     </message>
     <message>
         <source>The bodies do not touch, so the join changes no geometry: the separate solids are now in one body.</source>
@@ -38112,6 +39092,10 @@ Le texte de la licence : %2
         <translation>L&apos;extrémité est à %1 mm de l&apos;axe du tuyau (%2). Un tuyau droit serait à %3° dans ses assemblages, et %4° sont autorisés.</translation>
     </message>
     <message>
+        <source>The end mill is too large for the Inlay&apos;s outlines: choose a smaller one, or a V-bit with sloping walls.</source>
+        <translation>La fraise est trop grande pour les contours de la Marqueterie : choisissez-en une plus petite, ou une fraise en V avec des parois inclinées.</translation>
+    </message>
+    <message>
         <source>The end point gives no direction from the center.</source>
         <translation>Le point final ne donne aucune direction depuis le centre.</translation>
     </message>
@@ -38330,6 +39314,10 @@ Le texte de la licence : %2
     <message>
         <source>The file is empty</source>
         <translation>Le fichier est vide</translation>
+    </message>
+    <message>
+        <source>The file is larger than 4 MB.</source>
+        <translation>Le fichier dépasse 4 MB.</translation>
     </message>
     <message>
         <source>The file is larger than 64 MB.</source>
@@ -38976,6 +39964,10 @@ Le texte de la licence : %2
         <translation>La machine %1 n&apos;accepte que des outils de fraisage.</translation>
     </message>
     <message>
+        <source>The machine %1&apos;s Z acceleration must be above zero.</source>
+        <translation>L&apos;accélération Z de la machine %1 doit être supérieure à zéro.</translation>
+    </message>
+    <message>
         <source>The machine file cannot be removed: %1</source>
         <translation>Le fichier de machine ne peut pas être supprimé&#xa0;: %1</translation>
     </message>
@@ -38998,6 +39990,10 @@ Le texte de la licence : %2
     <message>
         <source>The machine&apos;s library machine is not there to update from.</source>
         <translation>La machine de bibliothèque de la machine n&apos;est pas là pour la mise à jour.</translation>
+    </message>
+    <message>
+        <source>The machine&apos;s maximum Z feed must be more than zero.</source>
+        <translation>L&apos;avance Z maximale de la machine doit être supérieure à zéro.</translation>
     </message>
     <message>
         <source>The machine&apos;s park position is not written: Estlcam has no machine coordinates.</source>
@@ -39260,8 +40256,20 @@ Le texte de la licence : %2
         <translation>L&apos;opération n&apos;est pas un Fraisage hélicoïdal.</translation>
     </message>
     <message>
+        <source>The operation is not a Texture.</source>
+        <translation>L&apos;opération n&apos;est pas un Texturage.</translation>
+    </message>
+    <message>
         <source>The operation is not a V-Carve Clearance.</source>
         <translation>L&apos;opération n&apos;est pas un Évidement de Gravure en V.</translation>
+    </message>
+    <message>
+        <source>The operation is not a V-Carve or an Inlay.</source>
+        <translation>L&apos;opération n&apos;est ni une Gravure en V ni une Marqueterie.</translation>
+    </message>
+    <message>
+        <source>The operation is not an Inlay.</source>
+        <translation>L&apos;opération n&apos;est pas une Marqueterie.</translation>
     </message>
     <message>
         <source>The operation needs %1.</source>
@@ -39292,6 +40300,10 @@ Le texte de la licence : %2
         <translation>L&apos;opération que suit la reprise d&apos;usinage a été supprimée&#xa0;: choisissez-en une autre.</translation>
     </message>
     <message>
+        <source>The operation&apos;s Top</source>
+        <translation>Le haut de l&apos;opération</translation>
+    </message>
+    <message>
         <source>The operation&apos;s limits leave none of the part&apos;s profile between them.</source>
         <translation>Les limites de l&apos;opération ne laissent aucune partie du profil de la pièce entre elles.</translation>
     </message>
@@ -39302,6 +40314,10 @@ Le texte de la licence : %2
     <message>
         <source>The operations cut Router Edges of the design they were copied in: there is nothing to paste here.</source>
         <translation>Les opérations usinent des Fraisages de bord de la conception où elles ont été copiées&#xa0;: il n&apos;y a rien à coller ici.</translation>
+    </message>
+    <message>
+        <source>The operations that run before a program are others of its setup than its own.</source>
+        <translation>Les opérations qui s&apos;exécutent avant un programme sont d&apos;autres opérations de son montage que les siennes.</translation>
     </message>
     <message>
         <source>The order cannot be raised: the spline&apos;s knots do not allow it.</source>
@@ -39332,6 +40348,10 @@ Le texte de la licence : %2
         <translation>Le contour autour de l&apos;arête rencontre un autre contour à un coin&#xa0;: choisissez ses arêtes une par une.</translation>
     </message>
     <message>
+        <source>The outlines of an inlay piece lie at different heights: set its Top.</source>
+        <translation>Les contours d&apos;une pièce de marqueterie sont à des hauteurs différentes : indiquez son « Haut ».</translation>
+    </message>
+    <message>
         <source>The outside diameter must be larger than the inside one.</source>
         <translation>Le diamètre extérieur doit être supérieur au diamètre intérieur.</translation>
     </message>
@@ -39354,6 +40374,14 @@ Le texte de la licence : %2
     <message>
         <source>The overlaps of these pairs of bodies could not be computed: %1. They are not known to be clear of each other.</source>
         <translation>Les chevauchements de ces paires de corps n&apos;ont pas pu être calculés : %1. Rien n&apos;indique qu&apos;ils soient dégagés l&apos;un de l&apos;autre.</translation>
+    </message>
+    <message>
+        <source>The page has more than MitCad converts: its last part is left out.</source>
+        <translation>La page contient plus que ce que MitCad convertit : sa dernière partie est omise.</translation>
+    </message>
+    <message>
+        <source>The page of the PDF underlay was not read: attach its file again, then convert it.</source>
+        <translation>La page du sous-jacent PDF n&apos;a pas été lue : joignez de nouveau son fichier, puis convertissez-le.</translation>
     </message>
     <message>
         <source>The pages are numbered from 1.</source>
@@ -39668,8 +40696,32 @@ Le texte de la licence : %2
         <translation>Le post-processeur personnel avec lequel la machine écrit est un post-processeur de tournage&#xa0;: une fraiseuse nécessite un post-processeur de fraisage.</translation>
     </message>
     <message>
+        <source>The post taps rigid with G33.1 but has lines for rigid tapping: clear its lines or turn G33.1 off.</source>
+        <translation>Le post-processeur fait le taraudage rigide avec G33.1 mais a des lignes pour le taraudage rigide : effacez ces lignes ou désactivez G33.1.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s %1 does not name %2: without it the hole would be cut wrong.</source>
+        <translation>La partie « %1 » du post-processeur ne nomme pas %2 : sans cela, le trou serait mal usiné.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s %1 has G80, G98 or G99, which MitCad writes itself around a modal cycle: take it out.</source>
+        <translation>La partie « %1 » du post-processeur contient G80, G98 ou G99, que MitCad écrit lui-même autour d&apos;un cycle modal : retirez-le.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s %1 has an empty line, a comment or a tape mark: write only its code.</source>
+        <translation>La partie « %1 » du post-processeur contient une ligne vide, un commentaire ou une marque de bande : n&apos;écrivez que son code.</translation>
+    </message>
+    <message>
         <source>The post&apos;s %1 has more than %2 lines.</source>
         <translation>La partie %1 du post-processeur a plus de %2 lignes.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s %1 has more than two lines: the cycle, and what each later hole of a modal cycle writes.</source>
+        <translation>La partie « %1 » du post-processeur a plus de deux lignes : le cycle, et ce qu&apos;écrit chaque trou suivant d&apos;un cycle modal.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s dwell limits must run from the shortest to the longest, in seconds.</source>
+        <translation>Les limites de temporisation du post-processeur doivent aller de la plus courte à la plus longue, en secondes.</translation>
     </message>
     <message>
         <source>The post&apos;s file extension is 1 to 8 letters or digits, without the dot.</source>
@@ -39678,6 +40730,10 @@ Le texte de la licence : %2
     <message>
         <source>The post&apos;s first move up is disabled but has lines: clear its lines or turn Disabled off.</source>
         <translation>Le premier mouvement vers le haut du post-processeur est désactivé mais comporte des lignes : effacez ses lignes ou décochez Désactivé.</translation>
+    </message>
+    <message>
+        <source>The post&apos;s first move up names %1, a height in machine coordinates: start that line with G53.</source>
+        <translation>Le premier déplacement vers le haut du post-processeur nomme %1, une hauteur en coordonnées machine : commencez cette ligne par G53.</translation>
     </message>
     <message>
         <source>The post&apos;s header has more than %1 lines.</source>
@@ -39742,6 +40798,18 @@ Le texte de la licence : %2
     <message>
         <source>The profile of one of these threads is not known.</source>
         <translation>Le profil de l&apos;un de ces filetages n&apos;est pas connu.</translation>
+    </message>
+    <message>
+        <source>The program</source>
+        <translation>Le programme</translation>
+    </message>
+    <message>
+        <source>The program can be made, and Simulate finds no problem that would hold it.</source>
+        <translation>Le programme peut être créé, et « Simuler » ne trouve aucun problème qui l&apos;arrêterait.</translation>
+    </message>
+    <message>
+        <source>The program can be made. What Simulate looks for is not checked for a turning setup.</source>
+        <translation>Le programme peut être créé. Ce que « Simuler » recherche n&apos;est pas vérifié pour un montage de tournage.</translation>
     </message>
     <message>
         <source>The program ends in polar or cylindrical interpolation.</source>
@@ -39920,6 +40988,18 @@ Le texte de la licence : %2
         <translation>La rotation doit être inférieure à 89,9°.</translation>
     </message>
     <message>
+        <source>The rotor gives no power in this wind at any rotation speed with its leading edges ahead.</source>
+        <translation>Le rotor ne donne aucune puissance dans ce vent, quelle que soit la vitesse de rotation, bords d&apos;attaque en avant.</translation>
+    </message>
+    <message>
+        <source>The rotor holds up the wind so strongly on %1 % of the blades&apos; length that the thrust there follows measurements in place of the theory: it is less sure.</source>
+        <translation>Le rotor freine tant le vent sur %1 % de la longueur des pales que la poussée y suit des mesures au lieu de la théorie : elle est moins sûre.</translation>
+    </message>
+    <message>
+        <source>The round bar&apos;s Diameter and Length must be more than zero.</source>
+        <translation>Le Diamètre et la Longueur de la barre ronde doivent être supérieurs à zéro.</translation>
+    </message>
+    <message>
         <source>The round finishing has nothing to cut within its boundary.</source>
         <translation>La finition circulaire n&apos;a rien à couper dans sa limite.</translation>
     </message>
@@ -40064,12 +41144,20 @@ Le texte de la licence : %2
         <translation>La sélection contient une référence externe, qui reste dans son dessin.</translation>
     </message>
     <message>
+        <source>The setup</source>
+        <translation>Le montage</translation>
+    </message>
+    <message>
         <source>The setup %1 has no operation %2.</source>
         <translation>Le montage %1 n&apos;a pas d&apos;opération %2.</translation>
     </message>
     <message>
         <source>The setup cuts another material than the part&apos;s own:</source>
         <translation>Le montage usine un autre matériau que celui de la pièce&#xa0;:</translation>
+    </message>
+    <message>
+        <source>The setup has no active operation.</source>
+        <translation>Le montage n&apos;a aucune opération active.</translation>
     </message>
     <message>
         <source>The setup has no machine.</source>
@@ -40162,6 +41250,10 @@ Le texte de la licence : %2
     <message>
         <source>The slopes to cut go from 0 to 90 degrees, the first less than the second.</source>
         <translation>Les pentes à usiner vont de 0 à 90 degrés, la première inférieure à la seconde.</translation>
+    </message>
+    <message>
+        <source>The slot feedrate must be more than zero.</source>
+        <translation>L&apos;avance en rainure doit être supérieure à zéro.</translation>
     </message>
     <message>
         <source>The slow pitching motion</source>
@@ -40332,6 +41424,10 @@ Le texte de la licence : %2
         <translation>La surépaisseur prend toute la place à côté de l&apos;outil dans un trou&#xa0;: réduisez-la ou choisissez un outil plus étroit.</translation>
     </message>
     <message>
+        <source>The stock top</source>
+        <translation>Le haut du brut</translation>
+    </message>
+    <message>
         <source>The stock&apos;s Top Offset must be 0 or more: the bodies stand under its top.</source>
         <translation>Le Décalage du haut du brut doit être 0 ou plus&#xa0;: les corps sont sous son haut.</translation>
     </message>
@@ -40446,6 +41542,10 @@ Le texte de la licence : %2
     <message>
         <source>The surface lies %1 to %2 mm from the mesh</source>
         <translation>La surface est entre %1 et %2 mm du maillage</translation>
+    </message>
+    <message>
+        <source>The surface under a picked curve is steeper than 45 degrees: a stroke is not cut there.</source>
+        <translation>La surface sous une courbe désignée est plus raide que 45 degrés : aucun trait n&apos;y est usiné.</translation>
     </message>
     <message>
         <source>The surroundings, such as walls and a table, have the air&apos;s temperature, and nothing stands near the bodies but what the study has.</source>
@@ -40692,6 +41792,10 @@ Le texte de la licence : %2
         <translation>Les mouvements du changeur d&apos;outils n&apos;ont pas été vérifiés&#xa0;: indiquez la position machine de l&apos;origine pièce dans le montage pour les vérifier.</translation>
     </message>
     <message>
+        <source>The tool changes and the total time need every toolpath up to date.</source>
+        <translation>Les changements d&apos;outil et le temps total demandent que tous les parcours d&apos;outil soient à jour.</translation>
+    </message>
+    <message>
         <source>The tool cuts from below, down to Z%1. Simulate does not show a cut from below.</source>
         <translation>L&apos;outil usine par-dessous, jusqu&apos;à Z%1. Simuler ne montre pas l&apos;usinage par-dessous.</translation>
     </message>
@@ -40766,6 +41870,10 @@ Le texte de la licence : %2
     <message>
         <source>The tool&apos;s turret station and offset number must each be from 1 to 99 to fit this post&apos;s tool change.</source>
         <translation>La station de tourelle et le numéro de correcteur de l&apos;outil doivent chacun être compris entre 1 et 99 pour convenir au changement d&apos;outil de ce post-processeur.</translation>
+    </message>
+    <message>
+        <source>The toolpath is up to date.</source>
+        <translation>Le parcours d&apos;outil est à jour.</translation>
     </message>
     <message>
         <source>The tools remove no material from one of the target bodies, so it is unchanged.</source>
@@ -40976,12 +42084,32 @@ Le texte de la licence : %2
         <translation>Les extrémités soudées n&apos;ont pas d&apos;écartement à la racine à remplir par un cordon de soudure, il est donc omis.</translation>
     </message>
     <message>
+        <source>The wheel has no shroud. The air that slips over the blades is not counted, so the pressure and the efficiency come out too high.</source>
+        <translation>La roue n&apos;a pas de flasque avant. L&apos;air qui passe par-dessus les aubes n&apos;est pas compté, si bien que la pression et le rendement ressortent trop élevés.</translation>
+    </message>
+    <message>
+        <source>The wheel turns against its spiral housing.</source>
+        <translation>La roue tourne à l&apos;encontre de sa volute.</translation>
+    </message>
+    <message>
         <source>The whole sheet is one component: %1.</source>
         <translation>Toute la feuille est un seul composant&#xa0;: %1.</translation>
     </message>
     <message>
         <source>The widest hole left open is %1 mm across: a Largest Hole of at least that fills it</source>
         <translation>Le trou le plus large laissé ouvert mesure %1 mm&#xa0;: un Plus grand trou d&apos;au moins cette valeur le comble</translation>
+    </message>
+    <message>
+        <source>The wind does not drive the rotor at this rotation speed: something else has to turn it.</source>
+        <translation>Le vent n&apos;entraîne pas le rotor à cette vitesse de rotation : autre chose doit le faire tourner.</translation>
+    </message>
+    <message>
+        <source>The wind does not drive the rotor at this rotation speed: something else has to turn it. In this wind it gives power below %1 rpm.</source>
+        <translation>Le vent n&apos;entraîne pas le rotor à cette vitesse de rotation : autre chose doit le faire tourner. Dans ce vent, il donne de la puissance en dessous de %1 rpm.</translation>
+    </message>
+    <message>
+        <source>The wind does not start the rotor: standing still, it is not turned the way it is to turn.</source>
+        <translation>Le vent ne démarre pas le rotor : à l&apos;arrêt, celui-ci n&apos;est pas poussé dans le sens où il doit tourner.</translation>
     </message>
     <message>
         <source>The window crosses no entity: give another corner.</source>
@@ -41202,6 +42330,10 @@ Le texte de la licence : %2
     <message>
         <source>Thin Extrude follows a planar face; the selected face is not planar</source>
         <translation>Extrusion mince suit une face plane ; la face sélectionnée n&apos;est pas plane</translation>
+    </message>
+    <message>
+        <source>Thin dashed lines are rapids, thick dotted lines and rings are plunges, solid lines are cuts.</source>
+        <translation>Les fines lignes en tirets sont des avances rapides, les lignes pointillées épaisses et les anneaux des plongées, les lignes continues des coupes.</translation>
     </message>
     <message>
         <source>Thin walls</source>
@@ -41440,6 +42572,14 @@ Le texte de la licence : %2
         <translation>Ce programme</translation>
     </message>
     <message>
+        <source>This program is kept while the design stays open. Run Sanity Check again after Post Process to compare the saved file with it.</source>
+        <translation>Ce programme est conservé tant que la conception reste ouverte. Relancez « Contrôle de cohérence » après « Post-traitement » pour y comparer le fichier enregistré.</translation>
+    </message>
+    <message>
+        <source>This program is not kept to compare the saved file with, because the toolpaths or the program did not pass.</source>
+        <translation>Ce programme n&apos;est pas conservé pour y comparer le fichier enregistré, car les parcours d&apos;outil ou le programme n&apos;ont pas réussi le contrôle.</translation>
+    </message>
+    <message>
         <source>This project</source>
         <translation>Ce projet</translation>
     </message>
@@ -41492,8 +42632,16 @@ Le texte de la licence : %2
         <translation>Cela demande %1 kW, plus de %2 % des %3 kW de la broche&#xa0;: percez d&apos;abord un trou plus petit.</translation>
     </message>
     <message>
+        <source>This takes the stock to be held from its sides only.</source>
+        <translation>Ceci suppose que le brut n&apos;est tenu que par ses côtés.</translation>
+    </message>
+    <message>
         <source>This tap needs %1 mm/min, more than the machine&apos;s fastest feed.</source>
         <translation>Ce taraud demande %1 mm/min, plus que l&apos;avance maximale de la machine.</translation>
+    </message>
+    <message>
+        <source>This tap needs %1 mm/min, more than the machine&apos;s maximum Z feed.</source>
+        <translation>Ce taraud demande %1 mm/min, plus que l&apos;avance Z maximale de la machine.</translation>
     </message>
     <message>
         <source>This tap should run at %1 rpm, under the machine&apos;s slowest speed, %2 rpm.</source>
@@ -41656,6 +42804,10 @@ Le texte de la licence : %2
         <translation>Chronologie masquée</translation>
     </message>
     <message>
+        <source>Times New Roman</source>
+        <translation>Times New Roman</translation>
+    </message>
+    <message>
         <source>Timing steps[%1] %2: %3 ms
 </source>
         <translation>Durée steps[%1] %2&#xa0;: %3 ms
@@ -41682,8 +42834,20 @@ Le texte de la licence : %2
         <translation>Jeu en tête</translation>
     </message>
     <message>
+        <source>Tip gap</source>
+        <translation>Jeu en bout de pale</translation>
+    </message>
+    <message>
         <source>Tip size</source>
         <translation>Taille de la pointe</translation>
+    </message>
+    <message>
+        <source>Tip speed ratio</source>
+        <translation>Rapport de vitesse en bout de pale</translation>
+    </message>
+    <message>
+        <source>Titanium keeps the heat at the cutting edge, and dry chips can catch fire. Cut it with flood coolant.</source>
+        <translation>Le titane garde la chaleur à l&apos;arête de coupe, et des copeaux secs peuvent prendre feu. Usinez-le avec un arrosage abondant.</translation>
     </message>
     <message>
         <source>To Next finds no body ahead of the profile in the extrusion direction; flip the direction or choose another extent</source>
@@ -41716,6 +42880,10 @@ Le texte de la licence : %2
     <message>
         <source>To the air</source>
         <translation>Vers l&apos;air</translation>
+    </message>
+    <message>
+        <source>To-do pins</source>
+        <translation>Épingles de tâches</translation>
     </message>
     <message>
         <source>Too little draft</source>
@@ -41826,10 +42994,6 @@ Le texte de la licence : %2
         <translation>L&apos;outil %1 est un taraud&#xa0;: seul un perçage peut tarauder avec lui (Type de cycle Taraudage).</translation>
     </message>
     <message>
-        <source>Tool %1 is a tapered mill with a ball tip: the milling operations do not use those yet.</source>
-        <translation>L&apos;outil %1 est une fraise conique à pointe sphérique&#xa0;: les opérations de fraisage ne les utilisent pas encore.</translation>
-    </message>
-    <message>
         <source>Tool %1 is a thread mill: only Thread Milling cuts with it.</source>
         <translation>L&apos;outil %1 est une fraise à fileter&#xa0;: seul le Fraisage de filetage usine avec elle.</translation>
     </message>
@@ -41900,6 +43064,10 @@ Le texte de la licence : %2
     <message>
         <source>Tool %1&apos;s back angle must be from 0 to 90 degrees.</source>
         <translation>L&apos;angle arrière de l&apos;outil %1 doit être compris entre 0 et 90 degrés.</translation>
+    </message>
+    <message>
+        <source>Tool %1&apos;s ball tip needs a diameter, no larger than the tool&apos;s and its shank&apos;s.</source>
+        <translation>La pointe sphérique de l&apos;outil %1 a besoin d&apos;un diamètre, au plus celui de l&apos;outil et de sa queue.</translation>
     </message>
     <message>
         <source>Tool %1&apos;s bar needs a diameter above zero.</source>
@@ -42074,6 +43242,10 @@ Le texte de la licence : %2
         <translation>Changements d&apos;outil</translation>
     </message>
     <message>
+        <source>Tool changes in order</source>
+        <translation>Changements d&apos;outil dans l&apos;ordre</translation>
+    </message>
+    <message>
         <source>Tool description</source>
         <translation>Description de l&apos;outil</translation>
     </message>
@@ -42086,12 +43258,20 @@ Le texte de la licence : %2
         <translation>Porte-outil</translation>
     </message>
     <message>
+        <source>Tool loaded</source>
+        <translation>Outil chargé</translation>
+    </message>
+    <message>
         <source>Tool number</source>
         <translation>Numéro d&apos;outil</translation>
     </message>
     <message>
         <source>Tool stick-out</source>
         <translation>Dépassement de l&apos;outil</translation>
+    </message>
+    <message>
+        <source>Tool used</source>
+        <translation>Outil utilisé</translation>
     </message>
     <message>
         <source>Toolbar and menu changes</source>
@@ -42108,6 +43288,14 @@ Le texte de la licence : %2
     <message>
         <source>Toolbars and commands</source>
         <translation>Barres d&apos;outils et commandes</translation>
+    </message>
+    <message>
+        <source>Toolpath from above</source>
+        <translation>Parcours d&apos;outil vu de dessus</translation>
+    </message>
+    <message>
+        <source>Toolpath from the front</source>
+        <translation>Parcours d&apos;outil vu de face</translation>
     </message>
     <message>
         <source>Toolpath pattern</source>
@@ -42264,6 +43452,14 @@ Le texte de la licence : %2
     <message>
         <source>Total length</source>
         <translation>Longueur totale</translation>
+    </message>
+    <message>
+        <source>Total pressure</source>
+        <translation>Pression totale</translation>
+    </message>
+    <message>
+        <source>Total time</source>
+        <translation>Temps total</translation>
     </message>
     <message>
         <source>Total: mass %1 kg, volume %2 mm3, center of mass %3</source>
@@ -42532,6 +43728,10 @@ Le texte de la licence : %2
     <message>
         <source>Two tools of %1 are in one group: a machine holds a tool once.</source>
         <translation>Deux outils de %1 sont dans un même groupe&#xa0;: une machine ne tient un outil qu&apos;une fois.</translation>
+    </message>
+    <message>
+        <source>TwoTrees TTC6050 GRBL_ESP32</source>
+        <translation>TwoTrees TTC6050 GRBL_ESP32</translation>
     </message>
     <message>
         <source>Type Mark</source>
@@ -43290,6 +44490,10 @@ Le texte de la licence : %2
         <translation>Eau à %1 °C</translation>
     </message>
     <message>
+        <source>Water in the coolant swells wood and raises its grain. Cut it dry or with an air blast.</source>
+        <translation>L&apos;eau de l&apos;arrosage fait gonfler le bois et en relève les fibres. Usinez-le à sec ou avec un soufflage d&apos;air.</translation>
+    </message>
+    <message>
         <source>Way down</source>
         <translation>Direction vers le bas</translation>
     </message>
@@ -43330,6 +44534,14 @@ Le texte de la licence : %2
         <translation>Ce qui bouge</translation>
     </message>
     <message>
+        <source>What the vanes or struts behind the rotor win back was compared with no measured fan.</source>
+        <translation>Ce que les aubes fixes ou les bras derrière le rotor récupèrent n&apos;a été comparé à aucun ventilateur mesuré.</translation>
+    </message>
+    <message>
+        <source>What was found</source>
+        <translation>Constat</translation>
+    </message>
+    <message>
         <source>Wheel Joint</source>
         <translation>Liaison de la roue</translation>
     </message>
@@ -43342,6 +44554,10 @@ Le texte de la licence : %2
         <translation>Emplacement des nouvelles conceptions</translation>
     </message>
     <message>
+        <source>Where the blades stall, as in strong wind at a held rotation speed, the power comes out far too high: against a measured rotor of 10 m by up to 65 %, and by 33 % shortly before the stall.</source>
+        <translation>Là où les pales décrochent, comme par vent fort à vitesse de rotation maintenue, la puissance ressort beaucoup trop élevée : jusqu&apos;à 65 % comparée à un rotor mesuré de 10 m, et 33 % peu avant le décrochage.</translation>
+    </message>
+    <message>
         <source>Where the sub-spindle waits must be a machine Z of its jaws&apos; face.</source>
         <translation>L&apos;endroit où attend la contre-broche doit être un Z machine de la face de ses mors.</translation>
     </message>
@@ -43352,6 +44568,14 @@ Le texte de la licence : %2
     <message>
         <source>Whether the part meets itself while it is bent is not checked: %1</source>
         <translation>Le contact de la pièce avec elle-même pendant le pliage n&apos;est pas vérifié&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Which check</source>
+        <translation>Contrôle</translation>
+    </message>
+    <message>
+        <source>Which operation</source>
+        <translation>Opération</translation>
     </message>
     <message>
         <source>Whole aircraft were not compared with measurements; the balance of wing and tail follows the textbook formula.</source>
@@ -43418,6 +44642,18 @@ Le texte de la licence : %2
         <translation>Correspondance avec caractères génériques</translation>
     </message>
     <message>
+        <source>Wind direction</source>
+        <translation>Direction du vent</translation>
+    </message>
+    <message>
+        <source>Wind speed</source>
+        <translation>Vitesse du vent</translation>
+    </message>
+    <message>
+        <source>Wind turbine performance: shaft power, torque and thrust of a rotor in the wind by blade element momentum theory</source>
+        <translation>Performances d&apos;éolienne : puissance sur l&apos;arbre, couple et poussée d&apos;un rotor dans le vent par la théorie de l&apos;élément de pale et de la quantité de mouvement</translation>
+    </message>
+    <message>
         <source>Wing Leaf</source>
         <translation>Lame côté aile</translation>
     </message>
@@ -43452,6 +44688,10 @@ Le texte de la licence : %2
     <message>
         <source>With the work zero at the back of the part, a setup without bodies has no part to turn: put the work zero at the front of the part or of the stock.</source>
         <translation>Avec l&apos;origine pièce à l&apos;arrière de la pièce, un montage sans corps n&apos;a aucune pièce à tourner&#xa0;: placez l&apos;origine pièce à l&apos;avant de la pièce ou du brut.</translation>
+    </message>
+    <message>
+        <source>With this Max Overlap the strokes hardly get on along their row: lower it, or raise the Min Cut Length.</source>
+        <translation>Avec ce « Recouvrement max. », les traits n&apos;avancent presque pas le long de leur rangée : réduisez-le, ou augmentez la « Longueur de coupe min. ».</translation>
     </message>
     <message>
         <source>Within %1 mm of the axis the blades have no airfoil section and are left out.</source>
@@ -43670,6 +44910,10 @@ Le texte de la licence : %2
     <message>
         <source>Z follows from the X and Y axes: flip X or Y instead</source>
         <translation>Z découle des axes X et Y&#xa0;: inversez plutôt X ou Y</translation>
+    </message>
+    <message>
+        <source>Z from the work zero</source>
+        <translation>Z depuis l&apos;origine pièce</translation>
     </message>
     <message>
         <source>Z hop only above</source>
@@ -44266,6 +45510,10 @@ Le texte de la licence : %2
         <translation>une image JPEG CMJN est illisible</translation>
     </message>
     <message>
+        <source>a D-shaped shaft measures more than half its diameter and less than all of it across the flat</source>
+        <translation>un arbre en D mesure, au droit du méplat, plus de la moitié de son diamètre et moins que son diamètre entier</translation>
+    </message>
+    <message>
         <source>a Face&apos;s own rules must be sheet_rules</source>
         <translation>les règles propres d&apos;une face doivent être sheet_rules</translation>
     </message>
@@ -44854,8 +46102,28 @@ Le texte de la licence : %2
         <translation>une pale a besoin d&apos;au moins deux stations</translation>
     </message>
     <message>
+        <source>a blade profile</source>
+        <translation>un profil de pale</translation>
+    </message>
+    <message>
+        <source>a blade that ends in a point cannot keep a least thickness there: choose a flat, cylindrical, rounded or raked tip</source>
+        <translation>une pale qui se termine en pointe ne peut pas y garder une épaisseur minimale : choisissez un bout plat, cylindrique, arrondi ou incliné</translation>
+    </message>
+    <message>
+        <source>a blade tip</source>
+        <translation>un bout de pale</translation>
+    </message>
+    <message>
+        <source>a blade with an airfoil station needs a profile</source>
+        <translation>une pale avec une station à profil aérodynamique a besoin d&apos;un profil</translation>
+    </message>
+    <message>
         <source>a blade without a constant pitch needs a blade angle at every station that is not round</source>
         <translation>une pale sans pas constant a besoin d&apos;un angle de pale à chaque station qui n&apos;est pas ronde</translation>
+    </message>
+    <message>
+        <source>a blend at the hub</source>
+        <translation>un raccord au moyeu</translation>
     </message>
     <message>
         <source>a blend bulge of %1 (MitCad&apos;s go down to -0.9)</source>
@@ -45234,6 +46502,10 @@ Le texte de la licence : %2
         <translation>un corps est chauffé deux fois</translation>
     </message>
     <message>
+        <source>a body is left out more than once</source>
+        <translation>un corps est exclu plus d&apos;une fois</translation>
+    </message>
+    <message>
         <source>a body is linked but neither the path&apos;s nor a guide surface&apos;s</source>
         <translation>un corps est lié mais n&apos;est ni celui de la trajectoire ni celui d&apos;une surface guide</translation>
     </message>
@@ -45300,6 +46572,10 @@ Le texte de la licence : %2
     <message>
         <source>a body is not placed in the design</source>
         <translation>un corps n&apos;est pas placé dans la conception</translation>
+    </message>
+    <message>
+        <source>a body is now another piece of what %1 split it into (area %2 → %3 mm², center moved %4 mm)</source>
+        <translation>un corps est maintenant un autre morceau de ce en quoi %1 l&apos;a scindé (aire %2 → %3 mm², centre déplacé de %4 mm)</translation>
     </message>
     <message>
         <source>a body is now another piece of what %1 split it into (volume %2 → %3 mm³, center moved %4 mm)</source>
@@ -45478,6 +46754,10 @@ Le texte de la licence : %2
         <translation>un corps à envoyer n&apos;est pas en tôlerie et n&apos;a donc pas de déplié&#xa0;: convertissez-le d&apos;abord en tôlerie, ou envoyez-le à l&apos;usinage</translation>
     </message>
     <message>
+        <source>a body touching itself</source>
+        <translation>un corps qui se touche lui-même</translation>
+    </message>
+    <message>
         <source>a body transfer converts by a rotation and a translation only</source>
         <translation>un transfert de corps convertit par une rotation et une translation seulement</translation>
     </message>
@@ -45584,6 +46864,10 @@ Le texte de la licence : %2
     <message>
         <source>a bolt&apos;s head does not lie flat on the plate</source>
         <translation>la tête d&apos;un boulon ne repose pas à plat sur la plaque</translation>
+    </message>
+    <message>
+        <source>a bolted plate on members&apos; ends, which the import does not make yet: use Frame Plate with the type End Plate</source>
+        <translation>une plaque boulonnée au bout d&apos;éléments, que l&apos;import ne crée pas encore : utilisez « Plaque d&apos;ossature » avec le type « Platine d&apos;extrémité »</translation>
     </message>
     <message>
         <source>a boolean not prepared</source>
@@ -45786,8 +47070,8 @@ Le texte de la licence : %2
         <translation>une carte de relief</translation>
     </message>
     <message>
-        <source>a bump or normal map</source>
-        <translation>une carte de relief ou de normales</translation>
+        <source>a bump or normal map is not held</source>
+        <translation>une texture de relief ou de normales n&apos;est pas conservée</translation>
     </message>
     <message>
         <source>a butt weld&apos;s or a flange&apos;s end has no side: the two ends stand against each other</source>
@@ -46430,6 +47714,10 @@ Le texte de la licence : %2
         <translation>un composant de son nouvel élément est l&apos;image de plusieurs composants symétrisés</translation>
     </message>
     <message>
+        <source>a component of the assembly around the design is only shown here: open that assembly to copy it</source>
+        <translation>un composant de l&apos;assemblage qui entoure la conception est seulement affiché ici : ouvrez cet assemblage pour le copier</translation>
+    </message>
+    <message>
         <source>a component or a feature like &quot;C5&quot; or &quot;F12&quot;</source>
         <translation>un composant ou une fonction comme «&#xa0;C5&#xa0;» ou «&#xa0;F12&#xa0;»</translation>
     </message>
@@ -46468,6 +47756,10 @@ Le texte de la licence : %2
     <message>
         <source>a component&apos;s color is one of the palette&apos;s %1, 0 to %2</source>
         <translation>la couleur d&apos;un composant est l&apos;une des %1 de la palette, de 0 à %2</translation>
+    </message>
+    <message>
+        <source>a component&apos;s design cannot be read</source>
+        <translation>la conception d&apos;un composant ne peut pas être lue</translation>
     </message>
     <message>
         <source>a component&apos;s origin datum is fixed where its placement puts it now</source>
@@ -47582,6 +48874,10 @@ Le texte de la licence : %2
         <translation>une partie courbe de la trajectoire d&apos;arêtes est trop courte pour les plis à ses extrémités&#xa0;: réduisez le rayon de pli transversal ou le profil de bride, ou allongez la courbe</translation>
     </message>
     <message>
+        <source>a curved plate&apos;s trailing edge is as thick as the plate, and the airfoils&apos; is sharp: choose a custom trailing edge for the propeller</source>
+        <translation>le bord de fuite d&apos;une plaque courbe est aussi épais que la plaque, et celui des profils aérodynamiques est vif : choisissez un bord de fuite personnalisé pour l&apos;hélice</translation>
+    </message>
+    <message>
         <source>a custom mullion without its profile</source>
         <translation>un meneau personnalisé sans son profil</translation>
     </message>
@@ -48206,6 +49502,10 @@ Le texte de la licence : %2
         <translation>une direction, un seul côté ou une inversion n&apos;est pris en compte que lorsque des courbes d&apos;esquisse sont projetées sur des faces ou des corps</translation>
     </message>
     <message>
+        <source>a display size is a number of millimeters or [width, height]</source>
+        <translation>une taille d&apos;affichage est un nombre de millimètres ou [width, height]</translation>
+    </message>
+    <message>
         <source>a display state %1 exists</source>
         <translation>un état d&apos;affichage %1 existe déjà</translation>
     </message>
@@ -48650,6 +49950,14 @@ Le texte de la licence : %2
         <translation>une face traitée n&apos;est pas plane&#xa0;: pas encore convertie</translation>
     </message>
     <message>
+        <source>a face its profile selects was not found on the bodies built here</source>
+        <translation>une face que son profil sélectionne n&apos;a pas été trouvée sur les corps construits ici</translation>
+    </message>
+    <message>
+        <source>a face its profile selects was not found: no state stored in the file holds it, and no face built here is the one its name gives</source>
+        <translation>une face que son profil sélectionne n&apos;a pas été trouvée : aucun état enregistré dans le fichier ne la contient, et aucune face construite ici n&apos;est celle que son nom désigne</translation>
+    </message>
+    <message>
         <source>a face joined by a bend: its bend part lists %1 items of the face&apos;s own plate, not decoded yet</source>
         <translation>une face reliée par un pli&#xa0;: sa partie pli liste %1 éléments de la propre plaque de la face, pas encore décodés</translation>
     </message>
@@ -49058,6 +50366,14 @@ Le texte de la licence : %2
         <translation>un fichier de famille&#xa0;: ses métadonnées seulement&#xa0;; ses formes et ses paramètres ne sont pas encore importés</translation>
     </message>
     <message>
+        <source>a fan begins with a size from %1 to %2 mm</source>
+        <translation>un ventilateur commence par une taille de %1 à %2 mm</translation>
+    </message>
+    <message>
+        <source>a fan makes bodies of its own, a new component of them at most: combine them with others afterwards</source>
+        <translation>un ventilateur crée ses propres corps, tout au plus un nouveau composant avec eux : combinez-les avec d&apos;autres ensuite</translation>
+    </message>
+    <message>
         <source>a fan or a vent is smaller than the cells, so they do not see it: choose more detail</source>
         <translation>un ventilateur ou une grille d&apos;aération est plus petit que les cellules, qui ne le voient donc pas&#xa0;: choisissez plus de détail</translation>
     </message>
@@ -49072,6 +50388,10 @@ Le texte de la licence : %2
     <message>
         <source>a fan or a vent needs a name</source>
         <translation>un ventilateur ou une grille d&apos;aération a besoin d&apos;un nom</translation>
+    </message>
+    <message>
+        <source>a fan study is calculated without a mesh</source>
+        <translation>une étude de ventilateur se calcule sans maillage</translation>
     </message>
     <message>
         <source>a fan&apos;s curve blows faster through its face than the study can follow</source>
@@ -50102,6 +51422,10 @@ Le texte de la licence : %2
         <translation>un saumon guidé et une ailette ne s&apos;alignent pas&#xa0;: les courbes guides ou la flèche de l&apos;ailette placent leurs extrémités</translation>
     </message>
     <message>
+        <source>a gusset between frame members, which the import does not make yet: use Frame Plate with the type Gusset</source>
+        <translation>un gousset entre des éléments d&apos;ossature, que l&apos;import ne crée pas encore : utilisez « Plaque d&apos;ossature » avec le type « Gousset »</translation>
+    </message>
+    <message>
         <source>a gusset has no holes</source>
         <translation>un gousset n&apos;a pas de trous</translation>
     </message>
@@ -50794,12 +52118,24 @@ Le texte de la licence : %2
         <translation>une paroi inclinée se replie&#xa0;: sa courbe tourne trop serré ou est trop courte pour la dépouille&#xa0;; réduisez l&apos;angle ou la distance, ou inclinez la paroi dans l&apos;autre sens</translation>
     </message>
     <message>
+        <source>a least thickness</source>
+        <translation>une épaisseur minimale</translation>
+    </message>
+    <message>
+        <source>a least thickness cannot be held on this airfoil: its surfaces do not face each other</source>
+        <translation>une épaisseur minimale ne peut pas être tenue sur ce profil aérodynamique : ses surfaces ne se font pas face</translation>
+    </message>
+    <message>
         <source>a length dimension takes a line</source>
         <translation>une cote de longueur prend une ligne</translation>
     </message>
     <message>
         <source>a length must be finite and longer than the shortest line</source>
         <translation>une longueur doit être finie et plus longue que la ligne la plus courte</translation>
+    </message>
+    <message>
+        <source>a length of a line with an extension needs the axis that the line is kept along</source>
+        <translation>la longueur d&apos;une ligne avec une prolongation a besoin de l&apos;axe le long duquel la ligne est maintenue</translation>
     </message>
     <message>
         <source>a level its record names</source>
@@ -51206,6 +52542,10 @@ Le texte de la licence : %2
         <translation>une copie liée des corps de %1 là où l&apos;assemblage les montre</translation>
     </message>
     <message>
+        <source>a linked curve: %1</source>
+        <translation>une courbe liée : %1</translation>
+    </message>
+    <message>
         <source>a linked leader on the sheet: %1</source>
         <translation>une ligne de repère liée sur la feuille&#xa0;: %1</translation>
     </message>
@@ -51610,6 +52950,10 @@ Le texte de la licence : %2
         <translation>le diagramme d&apos;un membre n&apos;a pas de coupe&#xa0;: affichez un déplacement ou une contrainte pour couper les résultats</translation>
     </message>
     <message>
+        <source>a member&apos;s end cut to the shape of the members it meets, which the import does not make yet: use Cope in Ends</source>
+        <translation>l&apos;extrémité d&apos;un élément découpée à la forme des éléments qu&apos;il rencontre, que l&apos;import ne crée pas encore : utilisez « Grugeage » dans « Extrémités »</translation>
+    </message>
+    <message>
         <source>a merged range before the table</source>
         <translation>une plage fusionnée avant la table</translation>
     </message>
@@ -51764,6 +53108,18 @@ Le texte de la licence : %2
     <message>
         <source>a midpoint of a line, an arc or an open reference curve</source>
         <translation>un milieu d&apos;une ligne, d&apos;un arc ou d&apos;une courbe de référence ouverte</translation>
+    </message>
+    <message>
+        <source>a milestone needs a name</source>
+        <translation>un jalon a besoin d&apos;un nom</translation>
+    </message>
+    <message>
+        <source>a milestone&apos;s name is at most %1 characters long</source>
+        <translation>le nom d&apos;un jalon a au plus %1 caractères</translation>
+    </message>
+    <message>
+        <source>a milestone&apos;s name is one line of text</source>
+        <translation>le nom d&apos;un jalon tient sur une seule ligne de texte</translation>
     </message>
     <message>
         <source>a minimum distance</source>
@@ -52062,6 +53418,10 @@ Le texte de la licence : %2
         <translation>un nom attendu</translation>
     </message>
     <message>
+        <source>a name in the Notebook has no line breaks, square brackets or vertical bars</source>
+        <translation>un nom dans le Carnet ne contient ni saut de ligne, ni crochet, ni barre verticale</translation>
+    </message>
+    <message>
         <source>a name longer than 100 characters</source>
         <translation>un nom de plus de 100 caractères</translation>
     </message>
@@ -52330,6 +53690,10 @@ Le texte de la licence : %2
         <translation>une note reste une note, une cote une cote</translation>
     </message>
     <message>
+        <source>a note&apos;s width is %1 to %2 mm</source>
+        <translation>la largeur d&apos;une note va de %1 à %2 mm</translation>
+    </message>
+    <message>
         <source>a nozzle assignment names no material</source>
         <translation>une affectation de buse ne nomme aucun matériau</translation>
     </message>
@@ -52410,12 +53774,40 @@ Le texte de la licence : %2
         <translation>un paquet de %1 octets est plus grand que permis</translation>
     </message>
     <message>
+        <source>a page is on the sheet: give its `sheet`, `at` (its frame&apos;s upper left corner) and `notebook_page` with the page&apos;s id, no view, picks, points, pen or text</source>
+        <translation>une page est sur la feuille : donnez son `sheet`, `at` (le coin supérieur gauche de son cadre) et `notebook_page` avec l&apos;id de la page, sans vue, désignations, points, plume ni texte</translation>
+    </message>
+    <message>
+        <source>a page is pinned to something of the model</source>
+        <translation>une page s&apos;épingle à quelque chose du modèle</translation>
+    </message>
+    <message>
         <source>a page of assembly instructions shows 1, 2, 4 or 6 steps</source>
         <translation>une page de notice de montage montre 1, 2, 4 ou 6 étapes</translation>
     </message>
     <message>
+        <source>a page of the Notebook is shown only on drawings of its own design: leave it out of the selection</source>
+        <translation>une page du Carnet ne s&apos;affiche que sur les mises en plan de sa propre conception : excluez-la de la sélection</translation>
+    </message>
+    <message>
         <source>a page offset too large</source>
         <translation>un décalage de page trop grand</translation>
+    </message>
+    <message>
+        <source>a page on a sheet shows the page as it is: edit the page itself to change its words</source>
+        <translation>une page sur une feuille montre la page telle quelle : modifiez la page elle-même pour en changer le texte</translation>
+    </message>
+    <message>
+        <source>a page on the sheet has its page, a frame, a place, a text height, a style and its colors only</source>
+        <translation>une page sur la feuille n&apos;a que sa page, un cadre, un emplacement, une hauteur de texte, un style et ses couleurs</translation>
+    </message>
+    <message>
+        <source>a page&apos;s frame is %1 mm to %2 mm wide and high</source>
+        <translation>le cadre d&apos;une page fait de %1 mm à %2 mm de large et de haut</translation>
+    </message>
+    <message>
+        <source>a page&apos;s section is named by its heading</source>
+        <translation>une section d&apos;une page est nommée par son titre</translation>
     </message>
     <message>
         <source>a pair with cycloidal teeth has no pressure angle</source>
@@ -52604,6 +53996,10 @@ Le texte de la licence : %2
     <message>
         <source>a part of the face no longer meets a free edge of the sheet once the bends of the face&apos;s other parts are made; keep the parts and their bend reliefs apart along the sheet&apos;s edge</source>
         <translation>une partie de la face ne touche plus un bord libre de la tôle une fois les plis des autres parties de la face faits&#xa0;; gardez les parties et leurs dégagements de pli séparés le long du bord de la tôle</translation>
+    </message>
+    <message>
+        <source>a part of the fan has no outline</source>
+        <translation>une partie du ventilateur n&apos;a pas de contour</translation>
     </message>
     <message>
         <source>a part of the joint is in a component placed more than once, and the joint would change every placement of it</source>
@@ -53206,6 +54602,14 @@ Le texte de la licence : %2
         <translation>un morceau à conserver est introuvable (%1)&#xa0;: les autres morceaux sont conservés&#xa0;; désignez de nouveau ce morceau</translation>
     </message>
     <message>
+        <source>a piece to keep is of a body, which is not split</source>
+        <translation>un morceau à garder est d&apos;un corps qui n&apos;est pas scindé</translation>
+    </message>
+    <message>
+        <source>a piece to keep is of body %1, which is not split</source>
+        <translation>un morceau à garder est du corps %1, qui n&apos;est pas scindé</translation>
+    </message>
+    <message>
         <source>a pin of %1</source>
         <translation>une goupille de %1</translation>
     </message>
@@ -53468,6 +54872,14 @@ Le texte de la licence : %2
     <message>
         <source>a plate read as one sheet from the picked face (SolidCraft from 0.45.0 makes it the rule&apos;s thickness, and says so where the plate&apos;s differs)</source>
         <translation>une plaque lue comme une seule tôle depuis la face désignée (SolidCraft à partir de 0.45.0 lui donne l&apos;épaisseur de la règle, et l&apos;indique là où celle de la plaque diffère)</translation>
+    </message>
+    <message>
+        <source>a plate that joins frame members with bolts, which the import does not make yet: use Frame Plate with the type Splice Plate</source>
+        <translation>une plaque qui assemble des éléments d&apos;ossature par boulons, que l&apos;import ne crée pas encore : utilisez « Plaque d&apos;ossature » avec le type « Éclisse »</translation>
+    </message>
+    <message>
+        <source>a plate with holes placed by a frame member, which the import does not make yet: use Frame Plate</source>
+        <translation>une plaque dont les trous sont placés par un élément d&apos;ossature, que l&apos;import ne crée pas encore : utilisez « Plaque d&apos;ossature »</translation>
     </message>
     <message>
         <source>a plate&apos;s face has no normal</source>
@@ -54986,6 +56398,10 @@ Le texte de la licence : %2
         <translation>un anneau ferme les extrémités des pales&#xa0;: seules les hélices non carénées sont calculées</translation>
     </message>
     <message>
+        <source>a ring closes the blades&apos; tips: only open wind turbines are calculated</source>
+        <translation>un anneau ferme les extrémités des pales : seules les éoliennes non carénées sont calculées</translation>
+    </message>
+    <message>
         <source>a ring edge on an open curve</source>
         <translation>une arête en anneau sur une courbe ouverte</translation>
     </message>
@@ -55080,6 +56496,10 @@ Le texte de la licence : %2
     <message>
         <source>a rotation or a propeller&apos;s load has no direction to give in a coordinate system</source>
         <translation>une rotation ou la charge d&apos;une hélice n&apos;a pas de direction à donner dans un système de coordonnées</translation>
+    </message>
+    <message>
+        <source>a rotor in a housing needs a tip gap</source>
+        <translation>un rotor dans un carter a besoin d&apos;un jeu en bout de pale</translation>
     </message>
     <message>
         <source>a rough estimate from Shore A %1 (%2)</source>
@@ -55646,6 +57066,10 @@ Le texte de la licence : %2
         <translation>un onglet partagé nécessite un décalage de 0&#xa0;: les angles extérieurs ne se rejoignent que là</translation>
     </message>
     <message>
+        <source>a sharp trailing edge has no thickness: choose another trailing edge, or no least thickness</source>
+        <translation>un bord de fuite vif n&apos;a pas d&apos;épaisseur : choisissez un autre bord de fuite, ou aucune épaisseur minimale</translation>
+    </message>
+    <message>
         <source>a sheet bend&apos;s Extend is chosen only for a double bend</source>
         <translation>l&apos;option Prolonger d&apos;un pli de tôle ne se choisit que pour un double pli</translation>
     </message>
@@ -56142,6 +57566,14 @@ Le texte de la licence : %2
         <translation>un écrou pour rainure va dans une rainure d&apos;un profilé de Construction&#xa0;: choisissez ici Percé ou Taraudé</translation>
     </message>
     <message>
+        <source>a smaller Pocket Depth</source>
+        <translation>une « Profondeur du logement » plus petite</translation>
+    </message>
+    <message>
+        <source>a smaller Pocket Depth or Surface Gap</source>
+        <translation>une « Profondeur du logement » ou un « Jeu en surface » plus petits</translation>
+    </message>
+    <message>
         <source>a smooth closed loft needs three or more sections</source>
         <translation>un lissage fermé continu nécessite au moins trois sections</translation>
     </message>
@@ -56240,6 +57672,10 @@ Le texte de la licence : %2
     <message>
         <source>a spiral coil has no flat ends</source>
         <translation>un ressort en spirale n&apos;a pas d&apos;extrémités plates</translation>
+    </message>
+    <message>
+        <source>a spiral housing</source>
+        <translation>une volute</translation>
     </message>
     <message>
         <source>a spiral run of %1 risers: %2 treads%3 about its center</source>
@@ -56500,6 +57936,10 @@ Le texte de la licence : %2
     <message>
         <source>a station&apos;s radius must be greater than zero</source>
         <translation>le rayon d&apos;une station doit être supérieur à zéro</translation>
+    </message>
+    <message>
+        <source>a station&apos;s sweep must be less than the outer radius and its lean less than the diameter</source>
+        <translation>la flèche d&apos;une station doit être inférieure au rayon extérieur et son inclinaison inférieure au diamètre</translation>
     </message>
     <message>
         <source>a step is one of an explode view: give the view&apos;s `explode` too</source>
@@ -57650,6 +59090,18 @@ Le texte de la licence : %2
         <translation>une heure qui n&apos;est pas au format RFC 3339 entre 2020 et 2100</translation>
     </message>
     <message>
+        <source>a tip gap</source>
+        <translation>un jeu en bout de pale</translation>
+    </message>
+    <message>
+        <source>a tip gap needs a housing round the rotor</source>
+        <translation>un jeu en bout de pale demande un carter autour du rotor</translation>
+    </message>
+    <message>
+        <source>a tip ring</source>
+        <translation>un anneau d&apos;extrémité</translation>
+    </message>
+    <message>
         <source>a title block&apos;s line is four numbers: %1</source>
         <translation>une ligne de cartouche est formée de quatre nombres : %1</translation>
     </message>
@@ -57730,6 +59182,10 @@ Le texte de la licence : %2
         <translation>un sujet qui n&apos;est pas l&apos;un de ceux de MitCad</translation>
     </message>
     <message>
+        <source>a topology chooses among the edges of picked faces, and the set has no face</source>
+        <translation>une topologie choisit parmi les arêtes des faces désignées, et le jeu n&apos;a aucune face</translation>
+    </message>
+    <message>
         <source>a toroidal surface</source>
         <translation>une surface torique</translation>
     </message>
@@ -57768,6 +59224,10 @@ Le texte de la licence : %2
     <message>
         <source>a trailer does not read</source>
         <translation>une fin de fichier (trailer) ne se lit pas</translation>
+    </message>
+    <message>
+        <source>a trailing edge</source>
+        <translation>un bord de fuite</translation>
     </message>
     <message>
         <source>a transform is three or four rows of four numbers</source>
@@ -57876,6 +59336,10 @@ Le texte de la licence : %2
     <message>
         <source>a twentieth of each body&apos;s box diagonal</source>
         <translation>un vingtième de la diagonale de la boîte de chaque corps</translation>
+    </message>
+    <message>
+        <source>a twist axis</source>
+        <translation>un axe de torsion</translation>
     </message>
     <message>
         <source>a twist is saved with the view&apos;s window: give the window</source>
@@ -58260,6 +59724,10 @@ Le texte de la licence : %2
     <message>
         <source>a will topic that is empty or has wildcards</source>
         <translation>un sujet de dernière volonté vide ou contenant des caractères génériques</translation>
+    </message>
+    <message>
+        <source>a wind turbine study is calculated without a mesh</source>
+        <translation>une étude d&apos;éolienne se calcule sans maillage</translation>
     </message>
     <message>
         <source>a window needs `corners`, two points</source>
@@ -58736,6 +60204,14 @@ Le texte de la licence : %2
     <message>
         <source>an added mass needs a name</source>
         <translation>une masse ajoutée a besoin d&apos;un nom</translation>
+    </message>
+    <message>
+        <source>an aircraft&apos;s load acts on its wings, tailplanes and fins and names no entity</source>
+        <translation>la charge d&apos;un aéronef agit sur ses ailes, empennages et dérives et ne nomme aucune entité</translation>
+    </message>
+    <message>
+        <source>an aircraft&apos;s load has no direction to give in a coordinate system</source>
+        <translation>la charge d&apos;un aéronef n&apos;a pas de direction à donner dans un repère de coordonnées</translation>
     </message>
     <message>
         <source>an airfoil cannot go into a block: delete it, or make it ordinary geometry first (Convert to Unlinked Sketch Geometry)</source>
@@ -60174,12 +61650,28 @@ Le texte de la licence : %2
         <translation>une extension par le préfixe «&#xa0;%1&#xa0;», que le fichier ne déclare pas</translation>
     </message>
     <message>
+        <source>an extension is measured from a point on the line that is not its end</source>
+        <translation>une prolongation se mesure depuis un point de la ligne qui n&apos;est pas son extrémité</translation>
+    </message>
+    <message>
         <source>an extension line&apos;s gap is 0 to %1 mm</source>
         <translation>le jeu d&apos;une ligne d&apos;attache est de 0 à %1 mm</translation>
     </message>
     <message>
+        <source>an extension must be finite and not negative</source>
+        <translation>une prolongation doit être finie et non négative</translation>
+    </message>
+    <message>
         <source>an extension of mode %1</source>
         <translation>une extension de mode %1</translation>
+    </message>
+    <message>
+        <source>an extension past an end of the line itself</source>
+        <translation>une prolongation au-delà d&apos;une extrémité de la ligne elle-même</translation>
+    </message>
+    <message>
+        <source>an extension takes a line</source>
+        <translation>une prolongation demande une ligne</translation>
     </message>
     <message>
         <source>an extent up to the next face, which is looked for</source>
@@ -60850,6 +62342,10 @@ Le texte de la licence : %2
         <translation>une spline ouverte</translation>
     </message>
     <message>
+        <source>an opening for the wires</source>
+        <translation>une ouverture pour les fils</translation>
+    </message>
+    <message>
         <source>an opening in an arc wall is not built</source>
         <translation>une ouverture dans un mur en arc n&apos;est pas construite</translation>
     </message>
@@ -61240,6 +62736,10 @@ Le texte de la licence : %2
     <message>
         <source>another leg of the section shows it</source>
         <translation>un autre tronçon de la coupe le montre</translation>
+    </message>
+    <message>
+        <source>another milestone of this design has that name</source>
+        <translation>un autre jalon de cette conception porte ce nom</translation>
     </message>
     <message>
         <source>another one</source>
@@ -61750,6 +63250,14 @@ Le texte de la licence : %2
         <translation>valeur bit long avec le code 3 au bit %1</translation>
     </message>
     <message>
+        <source>blade stations</source>
+        <translation>des stations de pale</translation>
+    </message>
+    <message>
+        <source>blades that end in a tip ring have a cylindrical tip: leave the ring or the tip&apos;s shape out</source>
+        <translation>des pales qui se terminent dans un anneau d&apos;extrémité ont un bout cylindrique : omettez l&apos;anneau ou la forme du bout</translation>
+    </message>
+    <message>
         <source>blend surfaces</source>
         <translation>surfaces de raccordement</translation>
     </message>
@@ -62194,6 +63702,10 @@ Le texte de la licence : %2
         <translation>le corps %1 n&apos;est pas placé dans la conception</translation>
     </message>
     <message>
+        <source>body %1 is now another piece of what %2 split it into (area %3 → %4 mm², center moved %5 mm)</source>
+        <translation>le corps %1 est maintenant un autre morceau de ce en quoi %2 l&apos;a scindé (aire %3 → %4 mm², centre déplacé de %5 mm)</translation>
+    </message>
+    <message>
         <source>body %1 is now another piece of what %2 split it into (volume %3 → %4 mm³, center moved %5 mm)</source>
         <translation>le corps %1 est maintenant un autre morceau de ce en quoi %2 l&apos;a scindé (volume %3 → %4 mm³, centre déplacé de %5 mm)</translation>
     </message>
@@ -62310,6 +63822,10 @@ Le texte de la licence : %2
         <translation>barre d&apos;alésage</translation>
     </message>
     <message>
+        <source>boring cycle</source>
+        <translation>cycle d&apos;alésage</translation>
+    </message>
+    <message>
         <source>boring head</source>
         <translation>tête d&apos;alésage</translation>
     </message>
@@ -62332,6 +63848,10 @@ Le texte de la licence : %2
     <message>
         <source>both connectors are in the same part</source>
         <translation>les deux connecteurs sont dans le même composant</translation>
+    </message>
+    <message>
+        <source>both cut in the same place</source>
+        <translation>les deux usinent au même endroit</translation>
     </message>
     <message>
         <source>both edges of a corner seam are on one wall; pick an edge of each of the two walls that meet</source>
@@ -62452,6 +63972,10 @@ Le texte de la licence : %2
     <message>
         <source>boxes of many shapes</source>
         <translation>boîtes de nombreuses formes</translation>
+    </message>
+    <message>
+        <source>boxes of placed shapes</source>
+        <translation>des boîtes englobantes de formes placées</translation>
     </message>
     <message>
         <source>brep reference</source>
@@ -62916,6 +64440,14 @@ Le texte de la licence : %2
     <message>
         <source>converts a mesh body into a solid, but that mesh body did not come in</source>
         <translation>convertit un corps maillé en solide, mais ce corps maillé n&apos;a pas été importé</translation>
+    </message>
+    <message>
+        <source>copied as bodies, without their features, which need something outside the copied components: %1</source>
+        <translation>copiés comme corps, sans leurs fonctions, qui demandent quelque chose hors des composants copiés : %1</translation>
+    </message>
+    <message>
+        <source>copied components.mitcad</source>
+        <translation>composants copiés.mitcad</translation>
     </message>
     <message>
         <source>copies built one by one (%1): %2</source>
@@ -63654,6 +65186,10 @@ Le texte de la licence : %2
         <translation>il ne convient pas</translation>
     </message>
     <message>
+        <source>it does not fit its frame: make the frame larger or the text smaller</source>
+        <translation>elle ne tient pas dans son cadre : agrandissez le cadre ou réduisez le texte</translation>
+    </message>
+    <message>
         <source>it does not hold where the file places the occurrences: the axes are %1 mm apart there</source>
         <translation>elle ne tient pas là où le fichier place les occurrences&#xa0;: les axes y sont à %1 mm l&apos;un de l&apos;autre</translation>
     </message>
@@ -63744,6 +65280,14 @@ Le texte de la licence : %2
     <message>
         <source>it knits fewer than two bodies</source>
         <translation>elle coud moins de deux corps</translation>
+    </message>
+    <message>
+        <source>it lacks %1</source>
+        <translation>il lui manque %1</translation>
+    </message>
+    <message>
+        <source>it leads out of the folder</source>
+        <translation>il mène hors du dossier</translation>
     </message>
     <message>
         <source>it mirrors occurrences of several components</source>
@@ -64700,6 +66244,10 @@ Le texte de la licence : %2
     <message>
         <source>no outline</source>
         <translation>pas de contour</translation>
+    </message>
+    <message>
+        <source>no page ids are left</source>
+        <translation>il n&apos;y a plus d&apos;id de page disponible</translation>
     </message>
     <message>
         <source>no plane</source>
@@ -65834,6 +67382,14 @@ Le texte de la licence : %2
         <translation>Les corps sont immobiles et rigides dans un écoulement constant&#xa0;: rien ne tourne, ne fléchit ni ne flotte.</translation>
     </message>
     <message>
+        <source>The bodies stick out of the round bar: it needs a Top Offset of at least %1 mm.</source>
+        <translation>Les corps dépassent de la barre ronde : il lui faut un « Décalage du haut » d&apos;au moins %1 mm.</translation>
+    </message>
+    <message>
+        <source>The bodies stick out of the round bar: it needs a Top Offset of at most %1 mm.</source>
+        <translation>Les corps dépassent de la barre ronde : il lui faut un « Décalage du haut » d&apos;au plus %1 mm.</translation>
+    </message>
+    <message>
         <source>The bodies&apos;</source>
         <translation>Celle des corps</translation>
     </message>
@@ -65902,6 +67458,10 @@ Le texte de la licence : %2
         <translation>Optimisation topologique&#xa0;: la forme la plus rigide pour un volume cible, vérifiée par une analyse statique</translation>
     </message>
     <message>
+        <source>Torque there</source>
+        <translation>Couple en ce point</translation>
+    </message>
+    <message>
         <source>Yields at</source>
         <translation>Se plastifie à</translation>
     </message>
@@ -65924,6 +67484,10 @@ Le texte de la licence : %2
     <message>
         <source>a drop test solves in time</source>
         <translation>un essai de chute se résout dans le temps</translation>
+    </message>
+    <message>
+        <source>a ducted fan</source>
+        <translation>un ventilateur caréné</translation>
     </message>
     <message>
         <source>a topology optimization</source>
@@ -66086,6 +67650,10 @@ Le texte de la licence : %2
         <translation>cette version n&apos;est pas une version enregistrée de cette conception</translation>
     </message>
     <message>
+        <source>that version is the milestone “%1” already</source>
+        <translation>cette version est déjà le jalon « %1 »</translation>
+    </message>
+    <message>
         <source>the %1 a point is %2 mm off its support %3</source>
         <translation>%1&#xa0;: un point est à %2 mm de son appui %3</translation>
     </message>
@@ -66102,8 +67670,16 @@ Le texte de la licence : %2
         <translation>le %1 d&apos;une courbe sur une face n&apos;accepte `end` qu&apos;avec une courbe</translation>
     </message>
     <message>
+        <source>the %1 of a curve on a face takes `run` only with a curve feature and `end`</source>
+        <translation>%1 d&apos;une courbe sur une face ne prend `run` qu&apos;avec une fonction de courbe et `end`</translation>
+    </message>
+    <message>
         <source>the %1 of part numbers is text of at most %2 characters without spaces around it</source>
         <translation>le %1 des références est un texte d&apos;au plus %2 caractères sans espace au début ni à la fin</translation>
+    </message>
+    <message>
+        <source>the %1 of the %2 image (%3) is not held</source>
+        <translation>l&apos;information %1 de l&apos;image %2 (%3) n&apos;est pas conservée</translation>
     </message>
     <message>
         <source>the %1 of the curve on the face is held but meets nothing</source>
@@ -66220,6 +67796,22 @@ Le texte de la licence : %2
     <message>
         <source>the Neutral Radius unroll method needs the neutral radius</source>
         <translation>la méthode de déroulage Rayon neutre nécessite le rayon neutre</translation>
+    </message>
+    <message>
+        <source>the Notebook has another file named %1 already</source>
+        <translation>le Carnet a déjà un autre fichier nommé %1</translation>
+    </message>
+    <message>
+        <source>the Notebook has no file %1</source>
+        <translation>le Carnet n&apos;a pas de fichier %1</translation>
+    </message>
+    <message>
+        <source>the Notebook has no folder %1</source>
+        <translation>le Carnet n&apos;a pas de dossier %1</translation>
+    </message>
+    <message>
+        <source>the Notebook was not written: %1</source>
+        <translation>le Carnet n&apos;a pas été écrit : %1</translation>
     </message>
     <message>
         <source>the Parallel partly repeats the others; it still removes %1 degrees of freedom</source>
@@ -66400,6 +67992,10 @@ Le texte de la licence : %2
     <message>
         <source>the back must be thinner than the cabinet is deep</source>
         <translation>le panneau arrière doit être plus mince que la profondeur de l&apos;armoire</translation>
+    </message>
+    <message>
+        <source>the back plate&apos;s thickness must be greater than zero</source>
+        <translation>l&apos;épaisseur du flasque arrière doit être supérieure à zéro</translation>
     </message>
     <message>
         <source>the back&apos;s thickness must be greater than zero</source>
@@ -66958,12 +68554,20 @@ Le texte de la licence : %2
         <translation>les couleurs des faces du corps %1 n&apos;ont pas été définies&#xa0;: %2</translation>
     </message>
     <message>
+        <source>the colors of the imported faces: %1</source>
+        <translation>les couleurs des faces importées : %1</translation>
+    </message>
+    <message>
         <source>the component</source>
         <translation>le composant</translation>
     </message>
     <message>
         <source>the component has no drawings</source>
         <translation>le composant n&apos;a aucune mise en plan</translation>
+    </message>
+    <message>
+        <source>the component is a linked design: open that design to change its Notebook</source>
+        <translation>le composant est une conception liée : ouvrez cette conception pour modifier son Carnet</translation>
     </message>
     <message>
         <source>the component is not in the design any more</source>
@@ -67522,6 +69126,10 @@ Le texte de la licence : %2
         <translation>la distance répète en partie les autres, mais retire encore un degré de liberté</translation>
     </message>
     <message>
+        <source>the distance to the edge must be greater than zero</source>
+        <translation>la distance à l&apos;arête doit être supérieure à zéro</translation>
+    </message>
+    <message>
         <source>the distance to the object to pattern to is not finite</source>
         <translation>la distance à l&apos;objet jusqu&apos;auquel répéter n&apos;est pas finie</translation>
     </message>
@@ -67580,6 +69188,30 @@ Le texte de la licence : %2
     <message>
         <source>the driving dimension would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains (it can stay a driven dimension)</source>
         <translation>la cote pilotante surcontraindrait l&apos;esquisse&#xa0;: aucun degré de liberté n&apos;est enlevé, les autres fixent déjà tout ce qui est contraint (elle peut rester une cote pilotée)</translation>
+    </message>
+    <message>
+        <source>the duct is too short behind: its nozzle or its end lies in front of the blades&apos; or the stator&apos;s rear end</source>
+        <translation>le carénage est trop court à l&apos;arrière : sa tuyère ou son extrémité se trouve devant l&apos;extrémité arrière des pales ou du stator</translation>
+    </message>
+    <message>
+        <source>the duct must be wider than the rotor in it</source>
+        <translation>le carénage doit être plus large que le rotor qu&apos;il contient</translation>
+    </message>
+    <message>
+        <source>the duct&apos;s front must be a number</source>
+        <translation>l&apos;avant du carénage doit être un nombre</translation>
+    </message>
+    <message>
+        <source>the duct&apos;s length must be greater than zero</source>
+        <translation>la longueur du carénage doit être supérieure à zéro</translation>
+    </message>
+    <message>
+        <source>the duct&apos;s round part begins behind the front of the blades&apos; tips: make the duct longer in front or its lip smaller</source>
+        <translation>la partie ronde du carénage commence derrière l&apos;avant du bout des pales : allongez le carénage à l&apos;avant ou réduisez sa lèvre</translation>
+    </message>
+    <message>
+        <source>the duct&apos;s wall must be greater than zero</source>
+        <translation>la paroi du carénage doit être supérieure à zéro</translation>
     </message>
     <message>
         <source>the eccentricity must be greater than zero and less than half the module (%1 mm), where the lobes would come to points; got %2 mm</source>
@@ -68102,6 +69734,10 @@ Le texte de la licence : %2
         <translation>l&apos;écoulement est trop lent et visqueux pour l&apos;étude d&apos;écoulement externe (nombre de Reynolds %1, au moins %2)</translation>
     </message>
     <message>
+        <source>the flow must be above 0</source>
+        <translation>le débit doit être supérieur à 0</translation>
+    </message>
+    <message>
         <source>the flow needs %1 MiB of memory and %2 MiB may be used: choose less detail</source>
         <translation>l&apos;écoulement demande %1 Mio de mémoire et %2 Mio peuvent être utilisés&#xa0;: choisissez moins de détail</translation>
     </message>
@@ -68346,14 +69982,6 @@ Le texte de la licence : %2
         <translation>les côtés du gousset doivent être plus longs que zéro</translation>
     </message>
     <message>
-        <source>the gusset&apos;s nose leaves nothing of its long edge</source>
-        <translation>la hauteur des pointes du gousset ne laisse rien de son grand bord</translation>
-    </message>
-    <message>
-        <source>the gusset&apos;s nose must be greater than zero</source>
-        <translation>la hauteur des pointes du gousset doit être supérieure à zéro</translation>
-    </message>
-    <message>
         <source>the half-lap cut does not meet the component</source>
         <translation>Mi-bois&#xa0;: la coupe ne rencontre pas le composant</translation>
     </message>
@@ -68406,6 +70034,10 @@ Le texte de la licence : %2
         <translation>le trou dans le pli</translation>
     </message>
     <message>
+        <source>the hole in the motor mount is larger than the mount</source>
+        <translation>le trou du support moteur est plus grand que le support</translation>
+    </message>
+    <message>
         <source>the holes need a diameter</source>
         <translation>les trous ont besoin d&apos;un diamètre</translation>
     </message>
@@ -68432,6 +70064,18 @@ Le texte de la licence : %2
     <message>
         <source>the housing&apos;s clearance must be greater than zero</source>
         <translation>le jeu du carter doit être supérieur à zéro</translation>
+    </message>
+    <message>
+        <source>the housing&apos;s inlet diameter must be greater than zero</source>
+        <translation>le diamètre d&apos;entrée du carter doit être supérieur à zéro</translation>
+    </message>
+    <message>
+        <source>the housing&apos;s inlet is larger than the wheel: use a smaller inlet</source>
+        <translation>l&apos;entrée du carter est plus grande que la roue : utilisez une entrée plus petite</translation>
+    </message>
+    <message>
+        <source>the housing&apos;s wall must be greater than zero</source>
+        <translation>la paroi du carter doit être supérieure à zéro</translation>
     </message>
     <message>
         <source>the housing&apos;s wall thickness must be greater than zero</source>
@@ -69430,8 +71074,8 @@ Le texte de la licence : %2
         <translation>la vue de la nomenclature est masquée&#xa0;: affichez-la de nouveau pour y ajouter des repères</translation>
     </message>
     <message>
-        <source>the path comes within %1 mm of itself, closer than the pipe&apos;s section of %2 mm is wide, so the pipe would pass through itself there; make the section smaller than %3 mm or keep the parts of the curve further apart</source>
-        <translation>la trajectoire s&apos;approche d&apos;elle-même à %1 mm, moins que la largeur de la section du tuyau de %2 mm, donc le tuyau se traverserait lui-même là ; rendez la section plus petite que %3 mm ou écartez davantage les parties de la courbe</translation>
+        <source>the path comes within %1 mm of itself, closer than the pipe&apos;s section of %2 mm is wide, so the pipe would pass through itself there; make Section Size smaller than %3 mm or keep the parts of the curve further apart</source>
+        <translation>la trajectoire passe à %1 mm d&apos;elle-même, plus près que la largeur de %2 mm de la section du tuyau, donc le tuyau se traverserait lui-même là ; réduisez Taille de la section à moins de %3 mm ou écartez davantage les parties de la courbe</translation>
     </message>
     <message>
         <source>the path comes within %1 mm of itself, closer than the profile&apos;s %2 mm width around the path, so the sweep would pass through itself there; keep the parts of the curve further apart or make the profile narrower around the path</source>
@@ -70266,6 +71910,10 @@ Le texte de la licence : %2
         <translation>la même courbe est prise plusieurs fois&#xa0;: retirez la désignation répétée</translation>
     </message>
     <message>
+        <source>the same edge is selected twice: select two straight edges of the same flat face</source>
+        <translation>la même arête est sélectionnée deux fois : sélectionnez deux arêtes droites de la même face plane</translation>
+    </message>
+    <message>
         <source>the same face is selected twice: select two parallel flat faces</source>
         <translation>la même face est sélectionnée deux fois&#xa0;: sélectionnez deux faces planes parallèles</translation>
     </message>
@@ -70488,6 +72136,10 @@ Le texte de la licence : %2
     <message>
         <source>the short undercut is for tapped holes: an external thread&apos;s undercut has one form</source>
         <translation>la gorge courte est pour les trous taraudés&#xa0;: la gorge d&apos;un filetage extérieur n&apos;a qu&apos;une forme</translation>
+    </message>
+    <message>
+        <source>the shroud&apos;s thickness must be greater than zero: leave it out for none</source>
+        <translation>l&apos;épaisseur du flasque avant doit être supérieure à zéro : omettez-la s&apos;il n&apos;y en a pas</translation>
     </message>
     <message>
         <source>the side it grows to lies on the line of its curves&apos; ends</source>
@@ -70718,6 +72370,30 @@ Le texte de la licence : %2
         <translation>les dents de l&apos;engrenage conique spiral n&apos;ont pas pu être taillées dans son brut</translation>
     </message>
     <message>
+        <source>the spiral closes on itself: it must grow by more than the wall&apos;s thickness in one turn</source>
+        <translation>la volute se referme sur elle-même : elle doit croître de plus que l&apos;épaisseur de la paroi en un tour</translation>
+    </message>
+    <message>
+        <source>the spiral does not fit around the wheel</source>
+        <translation>la volute ne tient pas autour de la roue</translation>
+    </message>
+    <message>
+        <source>the spiral housing falls apart: use a thicker wall or a longer outlet</source>
+        <translation>la volute se sépare en morceaux : utilisez une paroi plus épaisse ou une sortie plus longue</translation>
+    </message>
+    <message>
+        <source>the spiral&apos;s end was not found</source>
+        <translation>la fin de la volute n&apos;a pas été trouvée</translation>
+    </message>
+    <message>
+        <source>the spiral&apos;s growth must be greater than zero</source>
+        <translation>l&apos;élargissement de la volute doit être supérieur à zéro</translation>
+    </message>
+    <message>
+        <source>the spiral&apos;s tongue was not found</source>
+        <translation>le bec de la volute n&apos;a pas été trouvé</translation>
+    </message>
+    <message>
         <source>the spline has no tangent direction at a fit point</source>
         <translation>la spline n&apos;a pas de direction de tangente en un point de passage</translation>
     </message>
@@ -70740,6 +72416,10 @@ Le texte de la licence : %2
     <message>
         <source>the split would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
         <translation>la scission surcontraindrait l&apos;esquisse&#xa0;: aucun degré de liberté n&apos;est enlevé, les autres fixent déjà tout ce qui est contraint</translation>
+    </message>
+    <message>
+        <source>the splitter blades begin between the wheel&apos;s inlet and 95 % of the way out</source>
+        <translation>les aubes intercalaires commencent entre l&apos;entrée de la roue et 95 % du trajet vers l&apos;extérieur</translation>
     </message>
     <message>
         <source>the splitting plane does not cross the body: choose a plane through it</source>
@@ -70804,6 +72484,10 @@ Le texte de la licence : %2
     <message>
         <source>the straight lines of faces</source>
         <translation>les droites des faces</translation>
+    </message>
+    <message>
+        <source>the straight part ends at %1 mm, they at %2 mm</source>
+        <translation>la partie droite finit à %1 mm, elles à %2 mm</translation>
     </message>
     <message>
         <source>the study has no body in the flow</source>
@@ -71250,6 +72934,14 @@ Le texte de la licence : %2
         <translation>la largeur de la gorge doit être supérieure à zéro, valeur reçue&#xa0;: %1</translation>
     </message>
     <message>
+        <source>the uneven spacing must be from 0 to less than half the angle between two blades</source>
+        <translation>l&apos;espacement irrégulier doit être compris entre 0 et moins de la moitié de l&apos;angle entre deux pales</translation>
+    </message>
+    <message>
+        <source>the uneven spacing puts blades onto each other: use less of it</source>
+        <translation>l&apos;espacement irrégulier superpose des pales : réduisez-le</translation>
+    </message>
+    <message>
         <source>the union of target %1 and tools %2 lost %3: %4</source>
         <translation>l&apos;union de la cible %1 et des outils %2 a perdu %3 : %4</translation>
     </message>
@@ -71326,6 +73018,10 @@ Le texte de la licence : %2
         <translation>l&apos;épaisseur de paroi et le jeu sont ceux d&apos;un carter&#xa0;: la transmission n&apos;a pas de carter</translation>
     </message>
     <message>
+        <source>the wall thickness could not be measured on the body&apos;s faces everywhere</source>
+        <translation>l&apos;épaisseur de paroi n&apos;a pas pu être mesurée partout sur les faces du corps</translation>
+    </message>
+    <message>
         <source>the walls cannot move: the material of a body has no %1. Choose a material that has it, or turn off The Walls Move in the study&apos;s settings</source>
         <translation>les parois ne peuvent pas bouger&#xa0;: le matériau d&apos;un corps n&apos;a pas de valeur pour&#xa0;: %1. Choisissez un matériau qui en a une, ou désactivez Les parois bougent dans les réglages de l&apos;étude</translation>
     </message>
@@ -71370,12 +73066,64 @@ Le texte de la licence : %2
         <translation>la taille des soudures doit être supérieure à zéro</translation>
     </message>
     <message>
+        <source>the wheel has %1 blades; the calculation holds for %2 to %3</source>
+        <translation>la roue a %1 aubes ; le calcul est valable de %2 à %3</translation>
+    </message>
+    <message>
+        <source>the wheel reaches %1 mm to the front, the lid begins at %2 mm</source>
+        <translation>la roue va jusqu&apos;à %1 mm vers l&apos;avant, le couvercle commence à %2 mm</translation>
+    </message>
+    <message>
+        <source>the wheel touches its housing</source>
+        <translation>la roue touche son carter</translation>
+    </message>
+    <message>
+        <source>the wheel touches its housing: make the gaps or the outlet&apos;s width larger, or the wheel narrower</source>
+        <translation>la roue touche son carter : augmentez les jeux ou la largeur de la sortie, ou rendez la roue plus étroite</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s blades could not be cut to the wheel: change their angles</source>
+        <translation>les aubes de la roue n&apos;ont pas pu être coupées à la forme de la roue : modifiez leurs angles</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s blades could not be joined with its plates: change their number, angles or thickness</source>
+        <translation>les aubes de la roue n&apos;ont pas pu être jointes à ses flasques : modifiez leur nombre, leurs angles ou leur épaisseur</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s blades have no size</source>
+        <translation>les aubes de la roue n&apos;ont pas de taille</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s blades lie flat along the circumference</source>
+        <translation>les aubes de la roue sont couchées le long de la circonférence</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s blades run into each other: use fewer or thinner blades, or angles nearer to 90 degrees</source>
+        <translation>les aubes de la roue se rencontrent : utilisez des aubes moins nombreuses ou plus minces, ou des angles plus proches de 90 degrés</translation>
+    </message>
+    <message>
         <source>the wheel&apos;s bore must be greater than zero</source>
         <translation>l&apos;alésage de la roue doit être supérieur à zéro</translation>
     </message>
     <message>
+        <source>the wheel&apos;s diameter must be greater than zero</source>
+        <translation>le diamètre de la roue doit être supérieur à zéro</translation>
+    </message>
+    <message>
         <source>the wheel&apos;s face width must be less than the worm&apos;s outside diameter</source>
         <translation>la largeur de denture de la roue doit être inférieure au diamètre extérieur de la vis</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s inlet diameter must be greater than zero</source>
+        <translation>le diamètre d&apos;entrée de la roue doit être supérieur à zéro</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s inlet leaves no room for the blades: use a smaller inlet or a larger diameter</source>
+        <translation>l&apos;entrée de la roue ne laisse pas de place aux aubes : utilisez une entrée plus petite ou un diamètre plus grand</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s inlet width must be greater than zero</source>
+        <translation>la largeur d&apos;entrée de la roue doit être supérieure à zéro</translation>
     </message>
     <message>
         <source>the wheel&apos;s teeth must be a whole number of at least 5</source>
@@ -71384,6 +73132,10 @@ Le texte de la licence : %2
     <message>
         <source>the width must be greater than zero</source>
         <translation>la largeur doit être supérieure à zéro</translation>
+    </message>
+    <message>
+        <source>the width of the opening for the wires must be greater than zero</source>
+        <translation>la largeur de l&apos;ouverture pour les fils doit être supérieure à zéro</translation>
     </message>
     <message>
         <source>the width runs past an end of the edge: from %1 to %2 mm along an edge %3 mm long</source>
@@ -72062,6 +73814,10 @@ Le texte de la licence : %2
         <translation>ce type d&apos;annotation prend 1 élément désigné</translation>
     </message>
     <message>
+        <source>this kind of fan has no option %1</source>
+        <translation>ce type de ventilateur n&apos;a pas d&apos;option %1</translation>
+    </message>
+    <message>
         <source>this kind of geometric tolerance refers to a datum</source>
         <translation>ce type de tolérance géométrique renvoie à une référence</translation>
     </message>
@@ -72474,6 +74230,10 @@ Le texte de la licence : %2
         <translation>grandeur inconnue «&#xa0;%1&#xa0;» (displacement, displacement_x, displacement_y, displacement_z, von_mises, max_principal, mid_principal, min_principal, tresca, stress_xx, stress_yy, stress_zz, stress_xy, stress_yz, stress_zx, strain_xx, strain_yy, strain_zz, strain_xy, strain_yz, strain_zx, equivalent_strain, stretch, safety_factor, material_safety, layer_safety, print_safety, infill_density, infill_zones, plastic_strain, permanent_displacement, temperature, heat_flux, heat_flux_x, heat_flux_y, heat_flux_z, time_to_reach, contact_pressure, contact_gap, contact_sliding, contact_status, axial_force, shear_force_1, shear_force_2, torque, bending_moment_1 ou bending_moment_2)</translation>
     </message>
     <message>
+        <source>unknown quantity “%1” (power_per_length or angle_of_attack)</source>
+        <translation>grandeur inconnue « %1 » (power_per_length ou angle_of_attack)</translation>
+    </message>
+    <message>
         <source>unknown quantity “%1” (stall_margin, section_lift or lift_per_span)</source>
         <translation>grandeur inconnue «&#xa0;%1&#xa0;» (stall_margin, section_lift ou lift_per_span)</translation>
     </message>
@@ -72624,6 +74384,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>what it scales about does not read: %1</source>
         <translation>ce autour de quoi il met à l&apos;échelle est illisible&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>what it shows is not in the Notebook</source>
+        <translation>ce qu&apos;elle affiche n&apos;est pas dans le Carnet</translation>
     </message>
     <message>
         <source>what it was picked from is not in the design at the timeline marker: pick it again</source>
@@ -73234,6 +74998,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>la deuxième direction est parallèle à la première</translation>
     </message>
     <message>
+        <source>the second edge cannot be set to this distance: the faces around it do not let it move there</source>
+        <translation>la deuxième arête ne peut pas être placée à cette distance : les faces qui l&apos;entourent ne lui permettent pas d&apos;y aller</translation>
+    </message>
+    <message>
         <source>the section `%1`, which this import cannot read</source>
         <translation>la section `%1`, que cet import ne peut pas lire</translation>
     </message>
@@ -73626,6 +75394,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Le matériau du brut n&apos;est plus dans la conception. Choisissez le matériau du brut.</translation>
     </message>
     <message>
+        <source>The stock&apos;s material is not known, so its coolant cannot be judged.</source>
+        <translation>Le matériau du brut n&apos;est pas connu, son arrosage ne peut donc pas être évalué.</translation>
+    </message>
+    <message>
         <source>The time for the check was over</source>
         <translation>Le temps de la vérification s&apos;est écoulé</translation>
     </message>
@@ -73648,10 +75420,6 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Tool %1 has speeds for the same material of the design twice.</source>
         <translation>L&apos;outil %1 a deux fois des vitesses pour le même matériau de la conception.</translation>
-    </message>
-    <message>
-        <source>Tool %1 is a face mill: the milling operations do not use face mills yet (they do not cut at their center).</source>
-        <translation>L&apos;outil %1 est une fraise à surfacer&#xa0;: les opérations de fraisage n&apos;utilisent pas encore les fraises à surfacer (elles ne coupent pas en leur centre).</translation>
     </message>
     <message>
         <source>Tool %1&apos;s speeds for a material of the design: %2</source>
@@ -73764,6 +75532,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a motion study is checked over all its steps: motion, occurrence, from and to go with a joint</source>
         <translation>une étude de mouvement est vérifiée sur tous ses pas&#xa0;: motion, occurrence, from et to vont avec une liaison</translation>
+    </message>
+    <message>
+        <source>a motor mount with struts</source>
+        <translation>un support moteur avec des bras</translation>
     </message>
     <message>
         <source>a panel is chosen twice</source>
@@ -75510,6 +77282,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>percé depuis la face de %1 à %2 mm du plan de son esquisse, à des positions fixes</translation>
     </message>
     <message>
+        <source>drilling cycle</source>
+        <translation>cycle de perçage</translation>
+    </message>
+    <message>
+        <source>drilling cycle with a dwell</source>
+        <translation>cycle de perçage avec temporisation</translation>
+    </message>
+    <message>
         <source>each behind the tread below it</source>
         <translation>chacune derrière la marche inférieure</translation>
     </message>
@@ -75792,6 +77572,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>edit_material needs the material&apos;s id</source>
         <translation>edit_material nécessite l&apos;identifiant du matériau</translation>
+    </message>
+    <message>
+        <source>edit_page takes the page&apos;s text, find with replace, or append</source>
+        <translation>edit_page prend le text de la page, find avec replace, ou append</translation>
     </message>
     <message>
         <source>edit_print_profile needs the profile&apos;s id</source>
@@ -76096,6 +77880,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>every body built</source>
         <translation>tous les corps construits</translation>
+    </message>
+    <message>
+        <source>every body of the fan is left out: keep one</source>
+        <translation>tous les corps du ventilateur sont exclus : gardez-en un</translation>
     </message>
     <message>
         <source>every body valid</source>
@@ -76610,8 +78398,12 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>features[%1] (%2)&#xa0;: «&#xa0;component&#xa0;» doit être un identifiant de composant</translation>
     </message>
     <message>
-        <source>features[%1] (%2): &quot;display_size&quot; must be a number of millimeters</source>
-        <translation>features[%1] (%2)&#xa0;: «&#xa0;display_size&#xa0;» doit être un nombre de millimètres</translation>
+        <source>features[%1] (%2): &quot;display_offset&quot; must be two numbers of millimeters</source>
+        <translation>features[%1] (%2) : &quot;display_offset&quot; doit être deux nombres de millimètres</translation>
+    </message>
+    <message>
+        <source>features[%1] (%2): &quot;display_size&quot; must be a number of millimeters or [width, height]</source>
+        <translation>features[%1] (%2) : &quot;display_size&quot; doit être un nombre de millimètres ou [width, height]</translation>
     </message>
     <message>
         <source>features[%1] (%2): &quot;import_note&quot; must be a string</source>
@@ -76720,6 +78512,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>film.exposure must be between -%1 and %2 stops, got %3</source>
         <translation>film.exposure doit être compris entre -%1 et %2 IL, reçu %3</translation>
+    </message>
+    <message>
+        <source>find must be on the page once; it is there %1 times</source>
+        <translation>find doit figurer une seule fois sur la page ; il y figure %1 fois</translation>
     </message>
     <message>
         <source>first distance</source>
@@ -77970,6 +79766,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>elle ne fixe aucune occurrence</translation>
     </message>
     <message>
+        <source>it grows by %1 mm, the wall is %2 mm thick</source>
+        <translation>elle croît de %1 mm, la paroi fait %2 mm d&apos;épaisseur</translation>
+    </message>
+    <message>
         <source>it has %1 bytes instead of %2</source>
         <translation>elle a %1 octets au lieu de %2</translation>
     </message>
@@ -78054,6 +79854,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>c&apos;est une courbe&#xa0;: un point se trouve sur sa courbe de référence, ou est lié à son début, sa fin ou son milieu</translation>
     </message>
     <message>
+        <source>it is a height map, not a normal map</source>
+        <translation>c&apos;est une carte de hauteur, pas une texture de normales</translation>
+    </message>
+    <message>
         <source>it is a point: a reference curve&apos;s source is a curve</source>
         <translation>c&apos;est un point&#xa0;: la source d&apos;une courbe de référence est une courbe</translation>
     </message>
@@ -78084,6 +79888,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>it is joined to a scaled copy of it (scaling changes the sheet&apos;s thickness)</source>
         <translation>elle est jointe à une copie mise à l&apos;échelle d&apos;elle-même (la mise à l&apos;échelle modifie l&apos;épaisseur de la feuille)</translation>
+    </message>
+    <message>
+        <source>it is larger than %1 MB</source>
+        <translation>il dépasse %1 MB</translation>
     </message>
     <message>
         <source>it is listed more than once</source>
@@ -78424,6 +80232,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>the lines&apos; sketch did not come in</source>
         <translation>l&apos;esquisse des lignes n&apos;a pas été importée</translation>
+    </message>
+    <message>
+        <source>the link %1 has no target that is in the design</source>
+        <translation>le lien %1 n&apos;a pas de cible présente dans la conception</translation>
     </message>
     <message>
         <source>the mate is in another component: pick the shaft&apos;s spline in its occurrence</source>
@@ -79146,6 +80958,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1 est lié rigidement à %2, qui ne peut pas bouger</translation>
     </message>
     <message>
+        <source>%1 is larger than %2 MB</source>
+        <translation>%1 dépasse %2 MB</translation>
+    </message>
+    <message>
         <source>%1 is missing</source>
         <translation>%1 est manquant</translation>
     </message>
@@ -79276,6 +81092,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Delete Flex Type %1</source>
         <translation>Supprimer le type Flex %1</translation>
+    </message>
+    <message>
+        <source>Delete Folder</source>
+        <translation>Supprimer le dossier</translation>
     </message>
     <message>
         <source>Edit Flex Type %1</source>
@@ -79486,6 +81306,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Changement vers l&apos;outil %1&#xa0;: %2</translation>
     </message>
     <message>
+        <source>Changed by hand</source>
+        <translation>Changé à la main</translation>
+    </message>
+    <message>
+        <source>Changed by the machine</source>
+        <translation>Changé par la machine</translation>
+    </message>
+    <message>
         <source>Choose a machine for the setup: the tools are in its tool library.</source>
         <translation>Choisissez une machine pour le montage&#xa0;: les outils sont dans sa bibliothèque d&apos;outils.</translation>
     </message>
@@ -79684,6 +81512,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>L&apos;outil plus grand n&apos;est pas dans la bibliothèque d&apos;outils de la machine.</translation>
     </message>
     <message>
+        <source>The blades are cambered the wrong way for this wind: they bulge toward it, as a propeller&apos;s do that the wind drives. A wind turbine&apos;s blades bulge away from the wind and give more power.</source>
+        <translation>Les pales sont cambrées dans le mauvais sens pour ce vent : elles sont bombées vers lui, comme celles d&apos;une hélice que le vent entraîne. Les pales d&apos;une éolienne sont bombées à l&apos;opposé du vent et donnent plus de puissance.</translation>
+    </message>
+    <message>
+        <source>The blades are curved forward: such wheels were compared with no measured fan.</source>
+        <translation>Les aubes sont courbées vers l&apos;avant : de telles roues n&apos;ont été comparées à aucun ventilateur mesuré.</translation>
+    </message>
+    <message>
         <source>The bodies reach up to the retract height: raise it above them.</source>
         <translation>Les corps atteignent la hauteur de retrait&#xa0;: placez-la au-dessus d&apos;eux.</translation>
     </message>
@@ -79740,6 +81576,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Le perçage n&apos;a pas de trous&#xa0;: désignez des points, des arêtes de trou ou des faces de trou.</translation>
     </message>
     <message>
+        <source>The duct is not one of the study&apos;s bodies: a plain one with a rounded inlet is taken.</source>
+        <translation>Le carénage ne fait pas partie des corps de l&apos;étude : un carénage simple à entrée arrondie est supposé.</translation>
+    </message>
+    <message>
         <source>The face cannot be cleared within the maximum engagement; allow more engagement.</source>
         <translation>La face ne peut pas être enlevée dans l&apos;engagement maximal&#xa0;; autorisez plus d&apos;engagement.</translation>
     </message>
@@ -79790,6 +81630,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The machine %1&apos;s feeds must be above zero.</source>
         <translation>Les avances de la machine %1 doivent être supérieures à zéro.</translation>
+    </message>
+    <message>
+        <source>The machine %1&apos;s maximum Z feed must be above zero.</source>
+        <translation>L&apos;avance Z maximale de la machine %1 doit être supérieure à zéro.</translation>
     </message>
     <message>
         <source>The machine %1&apos;s spindle speeds must run from a minimum up to a maximum.</source>
@@ -79856,6 +81700,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Le programme post-traité n&apos;est pas le programme en cours de vérification.</translation>
     </message>
     <message>
+        <source>The power is the one at the shaft. The motor and its bearings take more.</source>
+        <translation>La puissance est celle sur l&apos;arbre. Le moteur et ses roulements en demandent davantage.</translation>
+    </message>
+    <message>
+        <source>The power is the rotor&apos;s at its shaft. A generator, a gearbox and the bearings take their part of it.</source>
+        <translation>La puissance est celle du rotor sur son arbre. Un générateur, un multiplicateur et les roulements en prennent leur part.</translation>
+    </message>
+    <message>
         <source>The ramp angle must be more than 0 and less than 90 degrees.</source>
         <translation>L&apos;angle de rampe doit être supérieur à 0 et inférieur à 90 degrés.</translation>
     </message>
@@ -79870,6 +81722,18 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The retract height must not be below the top.</source>
         <translation>La hauteur de retrait ne doit pas être sous le dessus.</translation>
+    </message>
+    <message>
+        <source>The return to X0 Y0</source>
+        <translation>Le retour à X0 Y0</translation>
+    </message>
+    <message>
+        <source>The return to X0 Y0 was not checked against the machine&apos;s travel and keep-out zones: set the work zero&apos;s machine position in the setup to check it.</source>
+        <translation>Le retour à X0 Y0 n&apos;a pas été vérifié par rapport aux courses et aux zones interdites de la machine : indiquez la position machine de l&apos;origine pièce dans le montage pour le vérifier.</translation>
+    </message>
+    <message>
+        <source>The ring at the blade tips is calculated by laws for smooth gaps and was compared with no measured fan.</source>
+        <translation>L&apos;anneau en bout de pale est calculé par des lois pour des jeux lisses et n&apos;a été comparé à aucun ventilateur mesuré.</translation>
     </message>
     <message>
         <source>The runs are longer than the grid.</source>
@@ -79890,6 +81754,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The setup has no bodies to machine.</source>
         <translation>Le montage n&apos;a pas de corps à usiner.</translation>
+    </message>
+    <message>
+        <source>The setup has no bodies to machine: choose Fixed size stock to machine sketch curves alone.</source>
+        <translation>Le montage n&apos;a aucun corps à usiner : choisissez un brut de taille fixe pour usiner seulement des courbes d&apos;esquisse.</translation>
     </message>
     <message>
         <source>The setup has no operations to write.</source>
@@ -79990,6 +81858,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Le pas latéral doit être supérieur à zéro.</translation>
     </message>
     <message>
+        <source>The stepover must not be more than the diameter of the tool&apos;s ball tip, %1 mm: wider passes leave ridges between them.</source>
+        <translation>Le pas latéral ne doit pas dépasser le diamètre de la pointe sphérique de l&apos;outil, %1 mm : des passes plus larges laissent des crêtes entre elles.</translation>
+    </message>
+    <message>
         <source>The stepover must not be more than the tool&apos;s diameter.</source>
         <translation>Le pas latéral ne doit pas dépasser le diamètre de l&apos;outil.</translation>
     </message>
@@ -80062,6 +81934,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Le parcours d&apos;outil de %1 doit commencer par une avance rapide.</translation>
     </message>
     <message>
+        <source>The toolpaths</source>
+        <translation>Les parcours d&apos;outil</translation>
+    </message>
+    <message>
+        <source>The toolpaths and the return to X0 Y0 together are longer than the machine&apos;s travel: put the work zero nearer to the toolpaths.</source>
+        <translation>Les parcours d&apos;outil et le retour à X0 Y0 dépassent ensemble les courses de la machine : placez l&apos;origine pièce plus près des parcours d&apos;outil.</translation>
+    </message>
+    <message>
         <source>The waterline finishing has nothing to cut between its top and bottom.</source>
         <translation>La finition en Z constant n&apos;a rien à couper entre son dessus et son fond.</translation>
     </message>
@@ -80076,6 +81956,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The work offset must be one of G54 to G59.</source>
         <translation>Le décalage d&apos;origine doit être l&apos;un de G54 à G59.</translation>
+    </message>
+    <message>
+        <source>The work zero</source>
+        <translation>L&apos;origine pièce</translation>
     </message>
     <message>
         <source>The work zero&apos;s machine position must be numbers.</source>
@@ -80108,6 +81992,26 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Tool %1 is a different tool in %2 than before; give it its own number.</source>
         <translation>L&apos;outil %1 est un outil différent dans %2 qu&apos;auparavant&#xa0;; donnez-lui son propre numéro.</translation>
+    </message>
+    <message>
+        <source>Tool %1 is a face mill, and between its rows it would go through the stock: set the Retract Height above the stock&apos;s top.</source>
+        <translation>L&apos;outil %1 est une fraise à surfacer, et entre ses rangées il traverserait le brut : placez la « Hauteur de retrait » au-dessus du haut du brut.</translation>
+    </message>
+    <message>
+        <source>Tool %1 is a face mill, which does not cut at its center: it would come down into the stock of another copy of the toolpath pattern. Space the copies farther apart, or choose a flat or bull nose end mill.</source>
+        <translation>L&apos;outil %1 est une fraise à surfacer, qui ne coupe pas en son centre : il descendrait dans le brut d&apos;une autre copie du réseau de parcours d&apos;outil. Espacez davantage les copies, ou choisissez une fraise deux tailles ou torique.</translation>
+    </message>
+    <message>
+        <source>Tool %1 is a face mill, which does not cut at its center: it would come down into the stock. Clear Area to face the whole stock, pick an Area that reaches the stock&apos;s edges, or choose a flat or bull nose end mill.</source>
+        <translation>L&apos;outil %1 est une fraise à surfacer, qui ne coupe pas en son centre : il descendrait dans le brut. Videz le champ « Zone » pour surfacer tout le brut, désignez-y une zone qui atteint les bords du brut, ou choisissez une fraise deux tailles ou torique.</translation>
+    </message>
+    <message>
+        <source>Tool %1 is a face mill, which does not cut at its center: round the spindle axis it has no way down clear of the stock. Choose a flat or bull nose end mill.</source>
+        <translation>L&apos;outil %1 est une fraise à surfacer, qui ne coupe pas en son centre : autour de l&apos;axe de broche, il n&apos;a aucun chemin pour descendre hors du brut. Choisissez une fraise deux tailles ou torique.</translation>
+    </message>
+    <message>
+        <source>Tool %1 is a face mill: only a Facing cuts with it (it does not cut at its center).</source>
+        <translation>L&apos;outil %1 est une fraise à surfacer : seul un Surfaçage l&apos;utilise (elle ne coupe pas en son centre).</translation>
     </message>
     <message>
         <source>Tool %1 must have 1 to 16 flutes.</source>
@@ -80218,6 +82122,18 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a NURBS surface whose knots are not valid</source>
         <translation>une surface NURBS dont les nœuds ne sont pas valides</translation>
+    </message>
+    <message>
+        <source>a Named Place</source>
+        <translation>un emplacement nommé</translation>
+    </message>
+    <message>
+        <source>a Named Place is a face, an edge, a vertex or a point</source>
+        <translation>un emplacement nommé est une face, une arête, un sommet ou un point</translation>
+    </message>
+    <message>
+        <source>a Notebook is read from a folder</source>
+        <translation>un Carnet se lit depuis un dossier</translation>
     </message>
     <message>
         <source>a block definition</source>
@@ -80350,6 +82266,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a round section needs a bend radius</source>
         <translation>une section ronde nécessite un rayon de pliage</translation>
+    </message>
+    <message>
+        <source>a round station is thinner than the blade&apos;s least thickness</source>
+        <translation>une station ronde est plus mince que l&apos;épaisseur minimale de la pale</translation>
     </message>
     <message>
         <source>a part on the spindle</source>
@@ -80984,6 +82904,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1 sommets, %2 arêtes et %3 faces, %4 octets restants</translation>
     </message>
     <message>
+        <source>%1 waits %2 to %3 seconds at a time. Change the machine&apos;s Spin-Up Time.</source>
+        <translation>%1 attend de %2 à %3 secondes à la fois. Modifiez le « Temps de montée en vitesse » de la machine.</translation>
+    </message>
+    <message>
         <source>, not built</source>
         <translation>, non construit</translation>
     </message>
@@ -80994,6 +82918,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Delete Faces</source>
         <translation>Supprimer les faces</translation>
+    </message>
+    <message>
+        <source>Delete File</source>
+        <translation>Supprimer le fichier</translation>
     </message>
     <message>
         <source>Edit Cage</source>
@@ -81032,6 +82960,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>No material</source>
         <translation>Aucun matériau</translation>
+    </message>
+    <message>
+        <source>No milestone has this design&apos;s content</source>
+        <translation>Aucun jalon n&apos;a le contenu de cette conception</translation>
     </message>
     <message>
         <source>Take %1 out of its Folder</source>
@@ -81180,6 +83112,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a selected edge is not an edge of the cage</source>
         <translation>une arête sélectionnée n&apos;est pas une arête de la cage</translation>
+    </message>
+    <message>
+        <source>a selected edge is not straight: select two straight edges of the same flat face</source>
+        <translation>une arête sélectionnée n&apos;est pas droite : sélectionnez deux arêtes droites de la même face plane</translation>
     </message>
     <message>
         <source>a selected face is not in the cage</source>
@@ -81662,6 +83598,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>la forme d&apos;un bloc n&apos;est pas du texte</translation>
     </message>
     <message>
+        <source>a blower needs a wheel</source>
+        <translation>un ventilateur centrifuge a besoin d&apos;une roue</translation>
+    </message>
+    <message>
+        <source>a blower&apos;s wheel has no blade stations</source>
+        <translation>la roue d&apos;un ventilateur centrifuge n&apos;a pas de stations de pale</translation>
+    </message>
+    <message>
         <source>a bound length</source>
         <translation>une longueur liée</translation>
     </message>
@@ -81744,6 +83688,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a mesh of form %1, which this reader does not know</source>
         <translation>un maillage de forme %1, que ce lecteur ne connaît pas</translation>
+    </message>
+    <message>
+        <source>a mesh of other faces than the body&apos;s</source>
+        <translation>un maillage d&apos;autres faces que celles du corps</translation>
     </message>
     <message>
         <source>a mesh that is not in the file is left out</source>
@@ -82362,6 +84310,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Surface médiane demande un corps solide&#xa0;; le corps désigné est un corps surfacique</translation>
     </message>
     <message>
+        <source>Milestones of %1, the oldest first:</source>
+        <translation>Jalons de %1, du plus ancien au plus récent :</translation>
+    </message>
+    <message>
         <source>Missing File of %1</source>
         <translation>Fichier manquant de %1</translation>
     </message>
@@ -82824,6 +84776,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>il déplace le plan de référence dans son propre plan, ce qu&apos;un plan décalé ne conserve pas</translation>
     </message>
     <message>
+        <source>it must be longer than %1 mm</source>
+        <translation>elle doit faire plus de %1 mm de long</translation>
+    </message>
+    <message>
         <source>it must start with mqtts:// or mqtt://</source>
         <translation>il doit commencer par mqtts:// ou mqtt://</translation>
     </message>
@@ -83054,6 +85010,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>its SHA-256 differs from the release&apos;s</source>
         <translation>son SHA-256 diffère de celui de la version</translation>
+    </message>
+    <message>
+        <source>its angle of attack is not finite</source>
+        <translation>son angle d&apos;attaque n&apos;est pas fini</translation>
     </message>
     <message>
         <source>its angle was not read</source>
@@ -83432,8 +85392,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>sa conception ne construit aucun corps (%1)</translation>
     </message>
     <message>
+        <source>its design cannot be read</source>
+        <translation>sa conception ne peut pas être lue</translation>
+    </message>
+    <message>
         <source>its design cannot be read: %1</source>
         <translation>sa conception ne peut pas être lue&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>its design changed while its 3D view was made</source>
+        <translation>sa conception a changé pendant la création de sa vue 3D</translation>
     </message>
     <message>
         <source>its design has no bodies to show</source>
@@ -84600,6 +86568,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>son symbole ne garde pas de corps unique d&apos;où prendre ses faces d&apos;extrémité</translation>
     </message>
     <message>
+        <source>its table has more than %1 columns</source>
+        <translation>son tableau a plus de %1 colonnes</translation>
+    </message>
+    <message>
+        <source>its table has more than %1 options</source>
+        <translation>son tableau a plus de %1 options</translation>
+    </message>
+    <message>
         <source>its tangent line lies %1 mm from its edge: no single position (outside %2, inside %3, a bend line)</source>
         <translation>sa ligne de tangence se trouve à %1 mm de son arête&#xa0;: aucune position unique (extérieur %2, intérieur %3, une ligne de pli)</translation>
     </message>
@@ -84888,6 +86864,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>omis de l&apos;esquisse&#xa0;: %1</translation>
     </message>
     <message>
+        <source>left out, as they join the copied components to each other in the assembly around them (copy that assembly to keep them): %1</source>
+        <translation>omis, car ils relient les composants copiés entre eux dans l&apos;assemblage qui les entoure (copiez cet assemblage pour les garder) : %1</translation>
+    </message>
+    <message>
+        <source>left out, as they need something outside the copied components: %1</source>
+        <translation>omis, car ils demandent quelque chose hors des composants copiés : %1</translation>
+    </message>
+    <message>
         <source>left out: </source>
         <translation>omis&#xa0;: </translation>
     </message>
@@ -85142,6 +87126,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>live updates&apos; mode is project, off or broker, not “%1”</source>
         <translation>le mode des mises à jour en direct est project, off ou broker, pas «&#xa0;%1&#xa0;»</translation>
+    </message>
+    <message>
+        <source>load %1: a topology optimization takes no aircraft&apos;s load, as its shape changes</source>
+        <translation>charge %1 : une optimisation topologique ne prend pas la charge d&apos;un aéronef, car sa forme change</translation>
     </message>
     <message>
         <source>load %1: a topology optimization takes no gravity, as its weight changes with its shape</source>
@@ -85796,6 +87784,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>pas de données NURBS</translation>
     </message>
     <message>
+        <source>no Named Place ids are left</source>
+        <translation>il n&apos;y a plus d&apos;id d&apos;emplacement nommé disponible</translation>
+    </message>
+    <message>
         <source>no On Face relation</source>
         <translation>pas de relation Sur la face</translation>
     </message>
@@ -86396,12 +88388,24 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>aucune face à dépouiller</translation>
     </message>
     <message>
+        <source>no faces to measure walls on</source>
+        <translation>aucune face sur laquelle mesurer des parois</translation>
+    </message>
+    <message>
         <source>no faces to split</source>
         <translation>aucune face à scinder</translation>
     </message>
     <message>
         <source>no fallback: %1</source>
         <translation>pas de solution de repli&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>no fan that can be made is being previewed</source>
+        <translation>aucun ventilateur réalisable n&apos;est en aperçu</translation>
+    </message>
+    <message>
+        <source>no fan was found on the bodies. As an axial rotor: %1. As a blower&apos;s wheel: %2</source>
+        <translation>aucun ventilateur n&apos;a été trouvé sur les corps. Comme rotor axial : %1. Comme roue de ventilateur centrifuge : %2</translation>
     </message>
     <message>
         <source>no feature</source>
@@ -86426,6 +88430,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>no file header data</source>
         <translation>pas de données d&apos;en-tête de fichier</translation>
+    </message>
+    <message>
+        <source>no file ids are left</source>
+        <translation>il n&apos;y a plus d&apos;id de fichier disponible</translation>
     </message>
     <message>
         <source>no first direction</source>
@@ -87078,6 +89086,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>no semi angle</source>
         <translation>pas de demi-angle</translation>
+    </message>
+    <message>
+        <source>no separate blades were found around the axis: pick the axis the fan turns about</source>
+        <translation>aucune pale séparée n&apos;a été trouvée autour de l&apos;axe : désignez l&apos;axe autour duquel le ventilateur tourne</translation>
     </message>
     <message>
         <source>no sheet corners selected</source>
@@ -88644,6 +90656,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>l&apos;opération %1 est inconnue</translation>
     </message>
     <message>
+        <source>operation end</source>
+        <translation>fin d&apos;opération</translation>
+    </message>
+    <message>
+        <source>operation start</source>
+        <translation>début d&apos;opération</translation>
+    </message>
+    <message>
         <source>operation timed out</source>
         <translation>l&apos;opération a expiré</translation>
     </message>
@@ -89128,6 +91148,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>%1 se referment sur eux-mêmes</translation>
     </message>
     <message>
+        <source>%1 closed lines of the trace have no ends to fade: they are cut at their full depth.</source>
+        <translation>%1 lignes fermées du tracé n&apos;ont pas d&apos;extrémités à estomper : elles sont usinées à pleine profondeur.</translation>
+    </message>
+    <message>
         <source>%1 closes a loop, which URDF cannot hold (it holds a tree): left out</source>
         <translation>%1 ferme une boucle, ce que URDF ne peut pas représenter (il représente un arbre)&#xa0;: omis</translation>
     </message>
@@ -89386,6 +91410,14 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>%1 mm/min is the machine&apos;s fastest feed: the feed per turn is less than the table&apos;s.</source>
         <translation>%1 mm/min est l&apos;avance maximale de la machine&#xa0;: l&apos;avance par tour est inférieure à celle du tableau.</translation>
+    </message>
+    <message>
+        <source>%1 mm/min is the machine&apos;s maximum Z feed: the feed per turn is less than the table&apos;s.</source>
+        <translation>%1 mm/min est l&apos;avance Z maximale de la machine : l&apos;avance par tour est inférieure à celle du tableau.</translation>
+    </message>
+    <message>
+        <source>%1 mm/min is the machine&apos;s maximum Z feed: the plunge feed is held to it.</source>
+        <translation>%1 mm/min est l&apos;avance Z maximale de la machine : l&apos;avance de plongée y est limitée.</translation>
     </message>
     <message>
         <source>%1 needs %2, which comes after the profiles in the timeline: pick a section that does not need it</source>
@@ -89876,6 +91908,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Un tour a ses propres axes&#xa0;: l&apos;orientation, la désignation de Y et les inversions sont celles d&apos;une fraiseuse&#xa0;; Inverser Z retourne la pièce d&apos;un tour.</translation>
     </message>
     <message>
+        <source>A lathe&apos;s stock is a bar already: choose Around the bodies and give its Bar Diameter and Bar Length, or a stock body, not a mill&apos;s Round bar.</source>
+        <translation>Le brut d&apos;un tour est déjà une barre : choisissez « Autour des corps » et indiquez « Diamètre de la barre » et « Longueur de la barre », ou un corps brut, et non la « Barre ronde » d&apos;une fraiseuse.</translation>
+    </message>
+    <message>
         <source>A lead at the entry position runs into the part; move the entry position or make the lead smaller.</source>
         <translation>Une entrée à la position d&apos;entrée heurte la pièce&#xa0;; déplacez la position d&apos;entrée ou réduisez l&apos;entrée.</translation>
     </message>
@@ -89952,6 +91988,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Un profil est choisi deux fois.</translation>
     </message>
     <message>
+        <source>A propeller that the wind drives is met only roughly: against a measured one of 1.22 m the thrust came out 17 to 37 % too low, the torque from 31 % too low to 48 % too high.</source>
+        <translation>Une hélice entraînée par le vent n&apos;est reproduite que grossièrement : comparée à une hélice mesurée de 1.22 m, la poussée était trop faible de 17 à 37 %, et le couple de 31 % trop faible à 48 % trop élevé.</translation>
+    </message>
+    <message>
         <source>A publication has one 3D view file.</source>
         <translation>Une publication a un seul fichier de vue 3D.</translation>
     </message>
@@ -90016,6 +92056,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Un boîtier en deux parties pour un petit ordinateur monocarte, avec aérations et clipsage.</translation>
     </message>
     <message>
+        <source>Acts on</source>
+        <translation>Agit sur</translation>
+    </message>
+    <message>
         <source>Ada Example</source>
         <translation>Ada Example</translation>
     </message>
@@ -90070,6 +92114,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>An open chain of the picked sketch curves is left out, as a V-Carve carves closed areas only: close it with Join Open Ends in its sketch.</source>
         <translation>Une chaîne ouverte des courbes d&apos;esquisse désignées est laissée de côté, car un V-Carve ne grave que des zones fermées&#xa0;: fermez-la avec Joindre les extrémités ouvertes dans son esquisse.</translation>
+    </message>
+    <message>
+        <source>An open chain of the picked sketch curves is left out, as an Inlay takes closed areas only: close it with Join Open Ends in its sketch.</source>
+        <translation>Une chaîne ouverte des courbes d&apos;esquisse désignées est omise, car la Marqueterie ne prend que des zones fermées : fermez-la avec « Joindre les extrémités ouvertes » dans son esquisse.</translation>
     </message>
     <message>
         <source>Another project publishes a library with this id.</source>
@@ -90688,6 +92736,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Plus d&apos;octets que n&apos;en a le fichier.</translation>
     </message>
     <message>
+        <source>More lines differ than are shown here.</source>
+        <translation>D&apos;autres lignes diffèrent en plus de celles affichées ici.</translation>
+    </message>
+    <message>
         <source>Name at most %1 authors.</source>
         <translation>Indiquez au plus %1 auteurs.</translation>
     </message>
@@ -90768,6 +92820,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Seul un gestionnaire de son emplacement d&apos;origine peut le reprendre.</translation>
     </message>
     <message>
+        <source>Only a PDF underlay is converted: select one.</source>
+        <translation>Seul un sous-jacent PDF se convertit : sélectionnez-en un.</translation>
+    </message>
+    <message>
         <source>Only a project has a description.</source>
         <translation>Seul un projet a une description.</translation>
     </message>
@@ -90818,6 +92874,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>Outlines of an area of the V-Carve cross or overlap, so that area is left out and the others are carved: repair them with Merge Regions or Clean Up in their sketch.</source>
         <translation>Des contours d&apos;une zone du V-Carve se croisent ou se recouvrent&#xa0;; cette zone est donc laissée de côté et les autres sont gravées&#xa0;: réparez-les avec Fusionner les régions ou Nettoyer dans leur esquisse.</translation>
+    </message>
+    <message>
+        <source>Outlines of the Inlay cross, overlap or share an edge, so neither half is cut: repair them with Merge Regions or Clean Up in their sketch.</source>
+        <translation>Des contours de la Marqueterie se croisent, se chevauchent ou partagent un bord, donc aucune des deux moitiés n&apos;est usinée : réparez-les avec « Fusionner les régions » ou « Nettoyer » dans leur esquisse.</translation>
     </message>
     <message>
         <source>Overlapping outlines of the picked sketch curves have outlines nested with them that could be holes or areas, so they are left out together: weld the overlapping ones into one with Merge Regions in their sketch.</source>
@@ -91036,8 +93096,20 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>La Surépaisseur doit être nulle ou positive.</translation>
     </message>
     <message>
+        <source>The Angle must be a number.</source>
+        <translation>L&apos;Angle doit être un nombre.</translation>
+    </message>
+    <message>
         <source>The Face of %1</source>
         <translation>La face de %1</translation>
+    </message>
+    <message>
+        <source>The Fade In</source>
+        <translation>L&apos;« Entrée progressive »</translation>
+    </message>
+    <message>
+        <source>The Fade Out</source>
+        <translation>La « Sortie progressive »</translation>
     </message>
     <message>
         <source>The Gap Tolerance is from 0 to 10 mm.</source>
@@ -91262,6 +93334,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>The flat floor is left with ridges up to %1 mm high between the V-bit&apos;s passes: clear it with an end mill (a V-Carve Clearance before the V-Carve), or use a V-bit with a flat tip as wide as the Flat Stepover.</source>
         <translation>Il reste sur le fond plat des crêtes allant jusqu&apos;à %1 mm de haut entre les passes de la fraise en V&#xa0;: évidez-le avec une fraise deux tailles (un Évidement de Gravure en V avant la Gravure en V), ou utilisez une fraise en V à pointe plate aussi large que le Pas latéral du fond plat.</translation>
+    </message>
+    <message>
+        <source>The flat floor is left with ridges up to %1 mm high, more than the %2 of %3 mm: set a smaller Flat Stepover.</source>
+        <translation>Le fond plat garde des crêtes de %1 mm de haut au plus, davantage que « %2 » (%3 mm) : réduisez le « Pas latéral du fond plat ».</translation>
     </message>
     <message>
         <source>The folder does not exist, or you cannot see it.</source>
@@ -91512,6 +93588,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>Envoi de la version enregistrée %1 sur %2</translation>
     </message>
     <message>
+        <source>Uploading the 3D views</source>
+        <translation>Envoi des vues 3D</translation>
+    </message>
+    <message>
         <source>Vise jaw pads</source>
         <translation>Mordaches d&apos;étau</translation>
     </message>
@@ -91618,6 +93698,18 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>a 3D view file with animations or skins is not joined</source>
         <translation>un fichier de vue 3D avec animations ou skins n&apos;est pas joint</translation>
+    </message>
+    <message>
+        <source>a 3D view is for “%1”, which is no component of the library</source>
+        <translation>une vue 3D est pour « %1 », qui n&apos;est pas un composant de la bibliothèque</translation>
+    </message>
+    <message>
+        <source>a 3D view needs its &quot;file&quot;, or the &quot;error&quot; that left it out</source>
+        <translation>une vue 3D a besoin de son &quot;file&quot;, ou de l&apos;&quot;error&quot; qui l&apos;a écartée</translation>
+    </message>
+    <message>
+        <source>a 3D view&apos;s file needs an absolute path</source>
+        <translation>le fichier d&apos;une vue 3D a besoin d&apos;un chemin absolu</translation>
     </message>
     <message>
         <source>a B-rep file from MitCad Cloud is not complete zlib data</source>
@@ -91804,8 +93896,20 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>un pliage&#xa0;: sa ligne est une ligne de son esquisse&#xa0;; le côté qui reste, sa direction et sa position par rapport à la ligne viennent de ses faces sur les corps enregistrés</translation>
     </message>
     <message>
+        <source>a folder cannot be moved into itself</source>
+        <translation>un dossier ne peut pas être déplacé dans lui-même</translation>
+    </message>
+    <message>
         <source>a folder cannot go into itself</source>
         <translation>un dossier ne peut pas aller dans lui-même</translation>
+    </message>
+    <message>
+        <source>a folder has a name of its own</source>
+        <translation>un dossier a un nom à lui</translation>
+    </message>
+    <message>
+        <source>a folder needs a name</source>
+        <translation>un dossier a besoin d&apos;un nom</translation>
     </message>
     <message>
         <source>a foot covers at most %1 cells each way, got %2</source>
@@ -92094,6 +94198,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>an auxiliary view needs the straight edge on its parent it is taken square to</source>
         <translation>une vue auxiliaire a besoin de l&apos;arête droite de sa vue parente à laquelle elle est perpendiculaire</translation>
+    </message>
+    <message>
+        <source>an axial fan</source>
+        <translation>un ventilateur axial</translation>
     </message>
     <message>
         <source>an equation curve: %1</source>
@@ -92520,6 +94628,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>impossible d&apos;écrire les instructions du projet</translation>
     </message>
     <message>
+        <source>cannot write the record of the library&apos;s 3D views</source>
+        <translation>impossible d&apos;écrire le registre des vues 3D de la bibliothèque</translation>
+    </message>
+    <message>
         <source>cannot write the version</source>
         <translation>impossible d&apos;écrire la version</translation>
     </message>
@@ -92532,8 +94644,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>vérification qu&apos;une courbe peut être construite</translation>
     </message>
     <message>
+        <source>chip breaking cycle</source>
+        <translation>cycle avec brise-copeaux</translation>
+    </message>
+    <message>
         <source>choose the bodies or components to copy</source>
         <translation>choisissez les corps ou les composants à copier</translation>
+    </message>
+    <message>
+        <source>choose the components to copy</source>
+        <translation>choisissez les composants à copier</translation>
     </message>
     <message>
         <source>choose the static study whose loads repeat</source>
@@ -92644,6 +94764,14 @@ ament_package()
     <message>
         <source>contact %1 opens and slides: a model with beams or shells takes bonded contacts only</source>
         <translation>le contact %1 s&apos;ouvre et glisse&#xa0;: un modèle avec des poutres ou des coques n&apos;accepte que des contacts collés</translation>
+    </message>
+    <message>
+        <source>contact %1: a body that touches itself needs large displacements: turn on Large Displacements in Nonlinear Settings, or suppress the contact</source>
+        <translation>contact %1 : un corps qui se touche lui-même demande de grands déplacements : activez « Grands déplacements » dans « Paramètres non linéaires », ou désactivez le contact</translation>
+    </message>
+    <message>
+        <source>contact %1: a body touches itself only in a nonlinear study; suppress or delete the contact</source>
+        <translation>contact %1 : un corps ne se touche lui-même que dans une étude non linéaire ; désactivez ou supprimez le contact</translation>
     </message>
     <message>
         <source>contact %1: a side selects nothing in the mesh</source>
@@ -93446,6 +95574,10 @@ ament_package()
         <translation>ce n&apos;est pas un corps de tôlerie, sa coque a donc besoin d&apos;une épaisseur</translation>
     </message>
     <message>
+        <source>it is no text in UTF-8</source>
+        <translation>ce n&apos;est pas du texte en UTF-8</translation>
+    </message>
+    <message>
         <source>it is not a design</source>
         <translation>ce n&apos;est pas une conception</translation>
     </message>
@@ -93476,6 +95608,10 @@ ament_package()
     <message>
         <source>it is not finite</source>
         <translation>elle n&apos;est pas finie</translation>
+    </message>
+    <message>
+        <source>it is not in the folder</source>
+        <translation>il n&apos;est pas dans le dossier</translation>
     </message>
     <message>
         <source>it is not of a format this MitCad reads</source>
@@ -93512,6 +95648,10 @@ ament_package()
     <message>
         <source>it lists none of the sketch&apos;s regions</source>
         <translation>il ne liste aucune des régions de l&apos;esquisse</translation>
+    </message>
+    <message>
+        <source>it machines what that one leaves</source>
+        <translation>elle usine ce que l&apos;autre laisse</translation>
     </message>
     <message>
         <source>it names a body that is not in the study</source>
@@ -93616,6 +95756,18 @@ ament_package()
     <message>
         <source>its 3D model&apos;s path uses a variable that is not set on this computer</source>
         <translation>le chemin de son modèle 3D utilise une variable qui n&apos;est pas définie sur cet ordinateur</translation>
+    </message>
+    <message>
+        <source>its 3D view cannot be read: %1</source>
+        <translation>sa vue 3D ne peut pas être lue : %1</translation>
+    </message>
+    <message>
+        <source>its 3D view is larger than MitCad Cloud takes</source>
+        <translation>sa vue 3D est plus volumineuse que ce que MitCad Cloud accepte</translation>
+    </message>
+    <message>
+        <source>its 3D view is not a binary glTF file</source>
+        <translation>sa vue 3D n&apos;est pas un fichier glTF binaire</translation>
     </message>
     <message>
         <source>its CAM could not be read (%1): open it and save it, which drops the CAM, or save it in the MitCad that wrote it first</source>
@@ -93972,6 +96124,10 @@ ament_package()
         <translation>%1 n&apos;a pas de code</translation>
     </message>
     <message>
+        <source>%1 has no command for a counter-clockwise spindle that was tried on the machine.</source>
+        <translation>%1 n&apos;a pas de commande de rotation antihoraire de la broche qui ait été essayée sur la machine.</translation>
+    </message>
+    <message>
         <source>%1 has no core bore for %2</source>
         <translation>%1 n&apos;a pas d&apos;alésage central pour %2</translation>
     </message>
@@ -94160,6 +96316,10 @@ ament_package()
         <translation>%1&#xa0;: %2/%3 n&apos;a pas de configuration %4</translation>
     </message>
     <message>
+        <source>%1: %2: a fan takes either a curve or a fan study</source>
+        <translation>%1 : %2 : un ventilateur prend soit une courbe, soit une étude de ventilateur</translation>
+    </message>
+    <message>
         <source>%1: a hole across the profile has either its distance from the end (hole.from_end) or from where the connector bears (from_seat)</source>
         <translation>%1&#xa0;: un trou en travers du profilé a sa distance soit depuis l&apos;extrémité (hole.from_end), soit depuis l&apos;appui du connecteur (from_seat)</translation>
     </message>
@@ -94178,6 +96338,10 @@ ament_package()
     <message>
         <source>Drop Test: the bodies fall on a hard floor or are struck by a hard ball, solved in time</source>
         <translation>Essai de chute&#xa0;: les corps tombent sur un sol dur ou sont frappés par une bille dure, avec résolution dans le temps</translation>
+    </message>
+    <message>
+        <source>Ducted fans were compared with two measured ones, standing. On the large one the thrust came out 1 to 7 % too low with blades at 23 degrees and steeper, 19 % at 15 degrees and 30 % at 11 degrees, and the power 10 to 32 % too low. On the small one the duct raised the thrust by 0 to 12 %, where 20 to 37 % were measured.</source>
+        <translation>Les ventilateurs carénés ont été comparés à deux exemplaires mesurés, à l&apos;arrêt. Sur le grand, la poussée était trop faible de 1 à 7 % avec des pales à 23 degrés et plus, de 19 % à 15 degrés et de 30 % à 11 degrés, et la puissance trop faible de 10 à 32 %. Sur le petit, le carénage augmentait la poussée de 0 à 12 %, alors que 20 à 37 % ont été mesurés.</translation>
     </message>
     <message>
         <source>The tool goes straight down into the material at X%1 Y%2 and %3 more places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
@@ -94331,6 +96495,18 @@ section.paged{break-before:page;margin-top:1.2cm;border-top:2px solid #000;paddi
 td.code-cell{font-family:monospace;font-size:11pt}td.text.warn{font-weight:bold}p.warn{font-weight:bold;border:2px solid #000;padding:4px 8px}
 div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margin:0 0 .4cm;font-size:11pt}p.foot{font-size:8pt;color:#555;margin-top:.6cm}
 @media print{body%18}
+</translation>
+    </message>
+    <message>
+        <source>body{font-family:sans-serif;margin:1.2cm}
+table{border-collapse:collapse;margin:0 0 12px}th,td{text-align:left;vertical-align:top}
+img{max-width:100%;height:auto}
+@media print{body%1img,tr{page-break-inside:avoid}
+</source>
+        <translation>body{font-family:sans-serif;margin:1.2cm}
+table{border-collapse:collapse;margin:0 0 12px}th,td{text-align:left;vertical-align:top}
+img{max-width:100%;height:auto}
+@media print{body%1img,tr{page-break-inside:avoid}
 </translation>
     </message>
     <message>
@@ -94912,6 +97088,10 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
     <message>
         <source>keep-out edge cells `%1`</source>
         <translation>cellules de bord des exclusions `%1`</translation>
+    </message>
+    <message>
+        <source>keep_all keeps every piece: leave out the keep points</source>
+        <translation>keep_all garde tous les morceaux : omettez les points keep</translation>
     </message>
     <message>
         <source>keeping the opening needs an open loft without rails or a center line</source>
@@ -95534,6 +97714,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>aucun haut-parleur parmi les corps de l&apos;étude&#xa0;: donnez à un composant ses données de haut-parleur</translation>
     </message>
     <message>
+        <source>no duct was found round the blades&apos; tips: add the housing&apos;s body to the study, or set the gap to one that is not modeled</source>
+        <translation>aucun carénage n&apos;a été trouvé autour du bout des pales : ajoutez le corps du carter à l&apos;étude, ou indiquez le jeu avec un carter non modélisé</translation>
+    </message>
+    <message>
         <source>no edge of the body has its name</source>
         <translation>aucune arête du corps ne porte son nom</translation>
     </message>
@@ -95660,6 +97844,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no separate blades were found around the axis: pick the axis the propeller turns about</source>
         <translation>aucune pale séparée n&apos;a été trouvée autour de l&apos;axe&#xa0;: désignez l&apos;axe autour duquel l&apos;hélice tourne</translation>
+    </message>
+    <message>
+        <source>no separate blades were found around the axis: pick the axis the wind turbine turns about</source>
+        <translation>aucune pale séparée n&apos;a été trouvée autour de l&apos;axe : désignez l&apos;axe autour duquel l&apos;éolienne tourne</translation>
     </message>
     <message>
         <source>no size of %1 fits the hole, which is %2 mm in diameter</source>
@@ -96278,8 +98466,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>package, effort et velocity sont pour l&apos;export URDF (format urdf)</translation>
     </message>
     <message>
+        <source>page %1 has no name or is too long</source>
+        <translation>la page %1 n&apos;a pas de nom ou est trop longue</translation>
+    </message>
+    <message>
         <source>page %1&apos;s code words</source>
         <translation>les mots de code de la page %1</translation>
+    </message>
+    <message>
+        <source>page on the sheet %1</source>
+        <translation>page sur la feuille %1</translation>
     </message>
     <message>
         <source>parameter %1 is %2, in the design %3</source>
@@ -96416,6 +98612,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>patterns of faces</source>
         <translation>réseaux de faces</translation>
+    </message>
+    <message>
+        <source>peck drilling cycle</source>
+        <translation>cycle de perçage avec débourrage</translation>
     </message>
     <message>
         <source>per kg</source>
@@ -97138,6 +99338,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>lecture du fichier</translation>
     </message>
     <message>
+        <source>reaming cycle</source>
+        <translation>cycle d&apos;alésage à l&apos;alésoir</translation>
+    </message>
+    <message>
         <source>record %1 at %2 runs past the stream</source>
         <translation>l&apos;enregistrement %1 à %2 dépasse la fin du flux</translation>
     </message>
@@ -97512,6 +99716,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>mode de corps rigide</translation>
     </message>
     <message>
+        <source>rigid left-hand tapping</source>
+        <translation>taraudage rigide à gauche</translation>
+    </message>
+    <message>
+        <source>rigid right-hand tapping</source>
+        <translation>taraudage rigide à droite</translation>
+    </message>
+    <message>
         <source>rim joist</source>
         <translation>solive de rive</translation>
     </message>
@@ -97562,6 +99774,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>rotation acts on every body and names no entity</source>
         <translation>la rotation agit sur tous les corps et ne nomme aucune entité</translation>
+    </message>
+    <message>
+        <source>round a whole closed path the Twist Angle must turn the profile onto itself: for this profile a multiple of %1 deg</source>
+        <translation>sur une trajectoire fermée complète, l&apos;« Angle de torsion » doit ramener le profil sur lui-même : pour ce profil, un multiple de %1 deg</translation>
+    </message>
+    <message>
+        <source>round a whole closed path the Twist Angle must turn the profile onto itself: for this profile and path %1 deg, or a multiple of %2 deg more or less</source>
+        <translation>sur une trajectoire fermée complète, l&apos;« Angle de torsion » doit ramener le profil sur lui-même : pour ce profil et cette trajectoire, %1 deg, ou un multiple de %2 deg en plus ou en moins</translation>
+    </message>
+    <message>
+        <source>round a whole closed path the Twist Angle needs a path that runs on smoothly at the profile; the path has a corner there: move the profile to another place on the path</source>
+        <translation>sur une trajectoire fermée complète, l&apos;« Angle de torsion » demande une trajectoire qui se poursuit sans cassure au profil ; elle y a un angle vif : déplacez le profil ailleurs sur la trajectoire</translation>
     </message>
     <message>
         <source>round holes</source>
@@ -98760,6 +100984,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>scindées là où leurs morceaux ne se rejoignent pas&#xa0;: %1, maintenant %2 splines</translation>
     </message>
     <message>
+        <source>splits of a surface body</source>
+        <translation>des scissions d&apos;un corps surfacique</translation>
+    </message>
+    <message>
         <source>splitting tool %1: %2</source>
         <translation>outil de scission %1&#xa0;: %2</translation>
     </message>
@@ -99640,6 +101868,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>l&apos;image %1 fait %2 × %3 pixels, plus de %4 sur un côté</translation>
     </message>
     <message>
+        <source>the %1 image is in the file but not used: %2</source>
+        <translation>l&apos;image %1 est dans le fichier mais n&apos;est pas utilisée : %2</translation>
+    </message>
+    <message>
         <source>the %1 is not a finite value</source>
         <translation>la valeur %1 n&apos;est pas finie</translation>
     </message>
@@ -100180,6 +102412,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>l&apos;état MitCad Cloud a été écrit par une version plus récente de MitCad</translation>
     </message>
     <message>
+        <source>the Named Place: %1</source>
+        <translation>l&apos;emplacement nommé : %1</translation>
+    </message>
+    <message>
         <source>the PLY element %1 has no count</source>
         <translation>l&apos;élément PLY %1 n&apos;a pas de nombre</translation>
     </message>
@@ -100364,6 +102600,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>l&apos;étude convenue n&apos;a donné aucun résultat</translation>
     </message>
     <message>
+        <source>the air acts on the wings, tailplanes and fins only: the fuselage&apos;s own air load is left out, and the lift stays the same while the wing bends: %1</source>
+        <translation>l&apos;air n&apos;agit que sur les ailes, les empennages et les dérives : la charge d&apos;air propre au fuselage est omise, et la portance reste la même quand l&apos;aile fléchit : %1</translation>
+    </message>
+    <message>
         <source>the air and the walls are solved up to a frequency from 50 to 5000 Hz</source>
         <translation>l&apos;air et les parois se résolvent jusqu&apos;à une fréquence de 50 à 5000 Hz</translation>
     </message>
@@ -100402,6 +102642,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the air&apos;s mesh has an element with a node that is not there</source>
         <translation>le maillage de l&apos;air a un élément avec un nœud qui n&apos;existe pas</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has an element without a chamber</source>
+        <translation>le maillage de l&apos;air a un élément sans chambre</translation>
     </message>
     <message>
         <source>the air&apos;s mesh has an element without a region</source>
@@ -100462,6 +102706,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the aircraft&apos;s motions could not be computed at this flight</source>
         <translation>les mouvements de l&apos;aéronef n&apos;ont pas pu être calculés pour ce vol</translation>
+    </message>
+    <message>
+        <source>the aircraft&apos;s wings, tailplanes and fins</source>
+        <translation>les ailes, empennages et dérives de l&apos;aéronef</translation>
     </message>
     <message>
         <source>the airflow does not fit in memory: choose less detail</source>
@@ -100714,6 +102962,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the axis was not found: pick the axis the propeller turns about</source>
         <translation>l&apos;axe n&apos;a pas été trouvé&#xa0;: désignez l&apos;axe autour duquel l&apos;hélice tourne</translation>
+    </message>
+    <message>
+        <source>the axis was not found: pick the axis the wind turbine turns about</source>
+        <translation>l&apos;axe n&apos;a pas été trouvé : désignez l&apos;axe autour duquel l&apos;éolienne tourne</translation>
     </message>
     <message>
         <source>the axis&apos; sketch was not imported</source>
@@ -101012,6 +103264,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>les aubes sont trop courtes&#xa0;: leur diamètre d&apos;entrée est presque leur diamètre de sortie</translation>
     </message>
     <message>
+        <source>the blades are too short: they begin almost where they end</source>
+        <translation>les pales sont trop courtes : elles commencent presque là où elles finissent</translation>
+    </message>
+    <message>
+        <source>the blades cannot be balanced at this uneven spacing: use less of it</source>
+        <translation>les pales ne peuvent pas être équilibrées avec cet espacement irrégulier : réduisez-le</translation>
+    </message>
+    <message>
         <source>the blades lean forward at the outlet (%1°); the calculation holds for blades that lean back</source>
         <translation>les aubes sont inclinées vers l&apos;avant à la sortie (%1°)&#xa0;; le calcul est valable pour des aubes inclinées vers l&apos;arrière</translation>
     </message>
@@ -101024,8 +103284,24 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>les pales doivent commencer à moins de 70 % du rayon</translation>
     </message>
     <message>
+        <source>the blades reach back to %1 mm, the stator forward to %2 mm</source>
+        <translation>les pales vont jusqu&apos;à %1 mm vers l&apos;arrière, le stator jusqu&apos;à %2 mm vers l&apos;avant</translation>
+    </message>
+    <message>
         <source>the blades stand on no plate: the calculation holds for an impeller with a hub plate behind its blades</source>
         <translation>les aubes ne reposent sur aucun disque&#xa0;: le calcul est valable pour une roue avec un disque de moyeu derrière ses aubes</translation>
+    </message>
+    <message>
+        <source>the blades&apos; angles to the circle must be from %1 to %2 degrees</source>
+        <translation>les angles des aubes avec le cercle doivent être compris entre %1 et %2 degrés</translation>
+    </message>
+    <message>
+        <source>the blades&apos; thickness must be greater than zero</source>
+        <translation>l&apos;épaisseur des aubes doit être supérieure à zéro</translation>
+    </message>
+    <message>
+        <source>the blades&apos; tips are closed by more than one ring</source>
+        <translation>les extrémités des pales sont fermées par plus d&apos;un anneau</translation>
     </message>
     <message>
         <source>the blend is sewn into %1, which keeps its name and takes in %2</source>
@@ -101708,6 +103984,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>l&apos;esquisse %1 de la came n&apos;a pas été importée</translation>
     </message>
     <message>
+        <source>the camber of a curved plate must be from 0 % to 50 % of the chord, and its place from 1 % to 99 %</source>
+        <translation>la cambrure d&apos;une plaque courbe doit être comprise entre 0 % et 50 % de la corde, et sa position entre 1 % et 99 %</translation>
+    </message>
+    <message>
         <source>the camera&apos;s up lies along its line of sight</source>
         <translation>le haut de la caméra est aligné sur sa ligne de visée</translation>
     </message>
@@ -101884,6 +104164,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>la vérification qu&apos;aucun mode n&apos;a été manqué a rencontré une fréquence propre exacte&#xa0;: demandez un autre nombre de modes</translation>
     </message>
     <message>
+        <source>the chord %1 mm from the axis is %2 mm</source>
+        <translation>la corde à %1 mm de l&apos;axe est de %2 mm</translation>
+    </message>
+    <message>
         <source>the chord length must be greater than zero, got %1</source>
         <translation>la longueur de corde doit être supérieure à zéro, reçu %1</translation>
     </message>
@@ -102036,6 +104320,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>la couleur est une image de texture (%1), que le fichier ne contient pas&#xa0;: la couleur enregistrée est utilisée</translation>
     </message>
     <message>
+        <source>the color is a texture image: the stored color is used</source>
+        <translation>la couleur est une image de texture : la couleur enregistrée est utilisée</translation>
+    </message>
+    <message>
         <source>the color is written &quot;%1&quot;</source>
         <translation>la couleur s&apos;écrit «&#xa0;%1&#xa0;»</translation>
     </message>
@@ -102170,6 +104458,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the component does not stand for a missing file</source>
         <translation>le composant ne représente pas un fichier manquant</translation>
+    </message>
+    <message>
+        <source>the component has a Named Place %1 already</source>
+        <translation>le composant a déjà un emplacement nommé %1</translation>
     </message>
     <message>
         <source>the component is not empty any more, so the file cannot fill it</source>
@@ -102422,6 +104714,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the coped end cannot be unrolled</source>
         <translation>l&apos;extrémité grugée ne peut pas être déroulée</translation>
+    </message>
+    <message>
+        <source>the copied components could not be read (%1): copy them again</source>
+        <translation>les composants copiés n&apos;ont pas pu être lus (%1) : copiez-les de nouveau</translation>
     </message>
     <message>
         <source>the copied geometry cannot be read</source>
@@ -103156,6 +105452,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>la conception elle-même ne bouge pas&#xa0;: animez ses occurrences ou ses corps</translation>
     </message>
     <message>
+        <source>the design itself is not placed in it: choose components in it to copy</source>
+        <translation>la conception elle-même n&apos;y est pas placée : choisissez dans celle-ci des composants à copier</translation>
+    </message>
+    <message>
         <source>the design links other files; a library&apos;s designs hold their parts (insert them as copies)</source>
         <translation>la conception lie d&apos;autres fichiers&#xa0;; les conceptions d&apos;une bibliothèque contiennent leurs composants (insérez-les comme copies)</translation>
     </message>
@@ -103582,6 +105882,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the drawing names no length unit: millimeters assumed</source>
         <translation>le dessin ne nomme aucune unité de longueur&#xa0;: millimètres supposés</translation>
+    </message>
+    <message>
+        <source>the drawing of %1 moves by at most %2 mm each way, got %3</source>
+        <translation>le dessin de %1 se déplace d&apos;au plus %2 mm dans chaque sens, valeur reçue : %3</translation>
     </message>
     <message>
         <source>the drawing places more than %1 bodies and occurrences (counting each occurrence&apos;s contents): the rest are not imported</source>
@@ -104106,6 +106410,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the face a point lies on: %1</source>
         <translation>la face sur laquelle se trouve un point&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>the face beside the second edge is not flat, so it cannot be moved to a distance: select an edge between two flat faces</source>
+        <translation>la face à côté de la deuxième arête n&apos;est pas plane, elle ne peut donc pas être déplacée à une distance : sélectionnez une arête entre deux faces planes</translation>
     </message>
     <message>
         <source>the face cannot be laid flat yet: it is %1, and only flat, cylindrical and conical faces are developed into cutting patterns; model it of such faces</source>
@@ -105010,6 +107318,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1 n&apos;est pas une face&#xa0;: la nouvelle source d&apos;une relation Sur face est une face (Remplacer la référence conserve le type)</translation>
     </message>
     <message>
+        <source>%1 is not a fan study</source>
+        <translation>%1 n&apos;est pas une étude de ventilateur</translation>
+    </message>
+    <message>
         <source>%1 is not a fillet, chamfer, thread or draft</source>
         <translation>%1 n&apos;est ni un congé, ni un chanfrein, ni un filetage, ni une dépouille</translation>
     </message>
@@ -105238,6 +107550,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>%1&#xa0;: %2 lisses basses&#xa0;; une ou deux</translation>
     </message>
     <message>
+        <source>%1: %2 cannot be placed in %3, which is in it</source>
+        <translation>%1 : %2 ne peut pas être placé dans %3, qui s&apos;y trouve</translation>
+    </message>
+    <message>
         <source>%1: %2 is a round corner of an offset</source>
         <translation>%1 : %2 est un coin arrondi d&apos;un décalage</translation>
     </message>
@@ -105260,6 +107576,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1: %2 top plates; one or two</source>
         <translation>%1&#xa0;: %2 lisses hautes&#xa0;; une ou deux</translation>
+    </message>
+    <message>
+        <source>%1: %2 waits %3 to %4 seconds at a time. Change the operation&apos;s Dwelling Period.</source>
+        <translation>%1 : %2 attend de %3 à %4 secondes à la fois. Modifiez le « Temps de temporisation » de l&apos;opération.</translation>
     </message>
     <message>
         <source>%1: %2, and it has no courtyard, fabrication or silkscreen outline or pads to make a box of, so it has no body</source>
@@ -105292,6 +107612,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1: %2: the body is in no part; the parts are inserted without it</source>
         <translation>%1&#xa0;: %2&#xa0;: le corps n&apos;est dans aucune pièce&#xa0;; les pièces sont insérées sans lui</translation>
+    </message>
+    <message>
+        <source>%1: %2: the fan study has no name</source>
+        <translation>%1 : %2 : l&apos;étude de ventilateur n&apos;a pas de nom</translation>
     </message>
     <message>
         <source>%1: %2: the mount frame %3 can be of the systems %4 in the manifest and %5 in the design</source>
@@ -105518,6 +107842,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Un dégagement de pli rond demande une largeur et une profondeur supérieures à 0. Indiquez une taille, ou choisissez Déchirure pour un dégagement qui n&apos;enlève pas de matière.</translation>
     </message>
     <message>
+        <source>A Smooth fade must be at least as long as the line is deep: one is %1 mm long, the line %2 mm deep. Make the fade longer, cut less deep or set Fade Shape to Linear.</source>
+        <translation>Une transition « Lisse » doit être au moins aussi longue que la ligne est profonde : l&apos;une fait %1 mm de long, la ligne %2 mm de profondeur. Allongez la transition, usinez moins profond ou réglez « Forme de la transition » sur « Linéaire ».</translation>
+    </message>
+    <message>
         <source>A Weld Gap corner needs a Corner Gap above 0; at 0 the walls would touch along a line.</source>
         <translation>Un coin Jeu de soudure nécessite un Jeu d&apos;angle supérieur à 0&#xa0;; à 0, les parois se toucheraient le long d&apos;une ligne.</translation>
     </message>
@@ -105660,6 +107988,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>A point: the first and last points have no corner to round or cut off.</source>
         <translation>Un point&#xa0;: le premier et le dernier point n&apos;ont pas de coin à arrondir ou à couper.</translation>
+    </message>
+    <message>
+        <source>A pointed V-bit leaves ridges on the flat floor, which the %1 has no room for: set a larger %2, or use a V-bit with a flat tip.</source>
+        <translation>Une fraise en V pointue laisse des crêtes sur le fond plat, pour lesquelles « %1 » ne laisse pas de place : augmentez « %2 », ou utilisez une fraise en V à pointe plate.</translation>
     </message>
     <message>
         <source>A points profile needs two points at least.</source>
@@ -105934,6 +108266,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>La ligne de pli longe une arête de la face ou passe à l&apos;extérieur&#xa0;: la face n&apos;a pas de matière du côté mobile de la ligne à plier. Tracez la ligne à travers la face (une face créée avec Face à partir du contour sans ses lignes de pli), ou pliez le long de cette arête avec Pli.</translation>
     </message>
     <message>
+        <source>The Border Width must be more than 0.</source>
+        <translation>La « Largeur de bordure » doit être supérieure à 0.</translation>
+    </message>
+    <message>
+        <source>The Bottom Gap must be 0 or more.</source>
+        <translation>Le « Jeu au fond » doit être supérieur ou égal à 0.</translation>
+    </message>
+    <message>
+        <source>The Bottom Gap must be less than the Pocket Depth.</source>
+        <translation>Le « Jeu au fond » doit être inférieur à la « Profondeur du logement ».</translation>
+    </message>
+    <message>
+        <source>The Boundary Offset must be 0 or more.</source>
+        <translation>Le « Décalage du contour » doit être supérieur ou égal à 0.</translation>
+    </message>
+    <message>
         <source>The Router Edge has nothing to cut.</source>
         <translation>Le Fraisage de bord n&apos;a rien à couper.</translation>
     </message>
@@ -106042,6 +108390,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>L&apos;outil de l&apos;opération n&apos;est pas la fraise avec laquelle coupe son Fraisage de bord&#xa0;: choisissez une fraise de même profil et de mêmes dimensions.</translation>
     </message>
     <message>
+        <source>The operation&apos;s value must be more than zero.</source>
+        <translation>La valeur de l&apos;opération doit être supérieure à zéro.</translation>
+    </message>
+    <message>
         <source>The pierce delay must be from 0 to 60 seconds.</source>
         <translation>Le délai de perçage doit être compris entre 0 et 60 secondes.</translation>
     </message>
@@ -106064,6 +108416,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The saved designs&apos; Tear slot is no longer available for new bend reliefs. Choose Rectangular, Round or Tear (the type slit), which removes no material.</source>
         <translation>La fente de déchirure des conceptions enregistrées n&apos;est plus disponible pour les nouveaux dégagements de pli. Choisissez Rectangulaire, Rond ou Déchirure (le type fente), qui n&apos;enlève pas de matière.</translation>
+    </message>
+    <message>
+        <source>The saved file against the reviewed program</source>
+        <translation>Le fichier enregistré face au programme vérifié</translation>
     </message>
     <message>
         <source>The setup has no bodies to turn: choose a points profile as the operation&apos;s geometry.</source>
@@ -107014,6 +109370,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>une valeur d&apos;un texte n&apos;est pas un nombre fini</translation>
     </message>
     <message>
+        <source>a value of its table</source>
+        <translation>une valeur de son tableau</translation>
+    </message>
+    <message>
         <source>a vertex is listed twice in the setbacks</source>
         <translation>un sommet est indiqué deux fois dans les retraits</translation>
     </message>
@@ -107060,6 +109420,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>alternate units are a unit (mm, cm, m, in, ft) or a fractional display</source>
         <translation>les unités alternatives sont une unité (mm, cm, m, in, ft) ou un affichage fractionnaire</translation>
+    </message>
+    <message>
+        <source>alternate units are off, fractional_inches, feet_inches, mm, cm, m, in or ft, not “%1”</source>
+        <translation>les unités alternatives sont off, fractional_inches, feet_inches, mm, cm, m, in ou ft, et non « %1 »</translation>
     </message>
     <message>
         <source>an %1 spline needs %2</source>
@@ -108260,6 +110624,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>il règle la valeur d&apos;une liaison que le fichier n&apos;a pas&#xa0;: omis</translation>
     </message>
     <message>
+        <source>it shows values or pictures that are not in the design, or whose name fits more than one</source>
+        <translation>elle affiche des valeurs ou des images absentes de la conception, ou dont le nom correspond à plusieurs</translation>
+    </message>
+    <message>
         <source>it uses a body of a replaced component that the replacement does not have; give it another body</source>
         <translation>il utilise un corps d&apos;un composant remplacé que le remplacement n&apos;a pas&#xa0;; donnez-lui un autre corps</translation>
     </message>
@@ -108446,6 +110814,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>its flip byte is not known</source>
         <translation>son octet d&apos;inversion n&apos;est pas connu</translation>
+    </message>
+    <message>
+        <source>its folder is too deep</source>
+        <translation>son dossier est trop profond</translation>
     </message>
     <message>
         <source>its geometry is gone or gives no direction</source>
@@ -108740,6 +111112,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>en demi-V (biseau) à talon large, chanfrein à gauche</translation>
     </message>
     <message>
+        <source>left-hand floating holder</source>
+        <translation>à gauche, porte-taraud flottant</translation>
+    </message>
+    <message>
+        <source>left-hand rigid</source>
+        <translation>à gauche, rigide</translation>
+    </message>
+    <message>
+        <source>left-hand tapping</source>
+        <translation>taraudage à gauche</translation>
+    </message>
+    <message>
         <source>level &quot;%1&quot; is not one of %2</source>
         <translation>le niveau «&#xa0;%1&#xa0;» n&apos;est pas l&apos;un de %2</translation>
     </message>
@@ -108860,6 +111244,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>sections manquantes</translation>
     </message>
     <message>
+        <source>mitcad library view 1</source>
+        <translation>mitcad library view 1</translation>
+    </message>
+    <message>
         <source>model space</source>
         <translation>espace objet</translation>
     </message>
@@ -108950,6 +111338,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no .dxf or .dwg drawing file is at %1</source>
         <translation>aucun fichier de dessin .dxf ou .dwg à %1</translation>
+    </message>
+    <message>
+        <source>no 3D view of it was given</source>
+        <translation>aucune vue 3D n&apos;en a été fournie</translation>
     </message>
     <message>
         <source>no BMP file</source>
@@ -109504,6 +111896,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>seuls une note, un texte, un champ de cartouche ou une cellule de tableau ont un style propre</translation>
     </message>
     <message>
+        <source>only a page on a sheet takes another page, section or frame</source>
+        <translation>seule une page sur une feuille accepte une autre page, une autre section ou un autre cadre</translation>
+    </message>
+    <message>
         <source>only a planar face has a center</source>
         <translation>seule une face plane a un centre</translation>
     </message>
@@ -109552,6 +111948,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>seule une cote angulaire mesure un autre coin de ses lignes</translation>
     </message>
     <message>
+        <source>only an annotation of the type notebook_page shows a page</source>
+        <translation>seule une annotation de type notebook_page affiche une page</translation>
+    </message>
+    <message>
         <source>only an annotation on a view drawn from its picks is re-attached to another type or view</source>
         <translation>seule une annotation sur une vue dessinée d&apos;après ses désignations est liée à nouveau à un autre type ou à une autre vue</translation>
     </message>
@@ -109566,6 +111966,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>only construction planes and axes have a display size</source>
         <translation>seuls les plans et axes de construction ont une taille d&apos;affichage</translation>
+    </message>
+    <message>
+        <source>only construction planes and axes keep a screen size</source>
+        <translation>seuls les plans et axes de construction gardent une taille à l&apos;écran</translation>
     </message>
     <message>
         <source>only copies of features take parameter steps: bodies and faces are copied as they are</source>
@@ -109944,6 +112348,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>en demi-V (biseau) à talon large, chanfrein à droite</translation>
     </message>
     <message>
+        <source>right-hand floating holder</source>
+        <translation>à droite, porte-taraud flottant</translation>
+    </message>
+    <message>
+        <source>right-hand rigid</source>
+        <translation>à droite, rigide</translation>
+    </message>
+    <message>
+        <source>right-hand tapping</source>
+        <translation>taraudage à droite</translation>
+    </message>
+    <message>
         <source>rip edge %1 lies where no two walls of the sheet meet without a bend between them</source>
         <translation>l&apos;arête de déchirure %1 se trouve là où aucune paire de parois de la tôle ne se rencontre sans pli entre elles</translation>
     </message>
@@ -110284,6 +112700,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>cette taille de Ma bibliothèque est masquée par la taille de même identifiant dans Ce projet&#xa0;: choisissez celle du projet</translation>
     </message>
     <message>
+        <source>that version deleted the design: it has nothing to mark as a milestone</source>
+        <translation>cette version a supprimé la conception : elle n&apos;a rien à marquer comme jalon</translation>
+    </message>
+    <message>
         <source>the %1 between a control polygon segment and %2</source>
         <translation>le %1 entre un segment du polygone de contrôle et %2</translation>
     </message>
@@ -110378,6 +112798,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the %1 profile&apos;s sketch lies on a curved face: a lofted flange&apos;s profiles lie in sketch planes</source>
         <translation>l&apos;esquisse du profil %1 est sur une face courbe&#xa0;: les profils d&apos;un bord par lissage sont dans des plans d&apos;esquisse</translation>
+    </message>
+    <message>
+        <source>the %1 queries have no answer to this one</source>
+        <translation>les requêtes %1 n&apos;ont pas de réponse à celle-ci</translation>
     </message>
     <message>
         <source>the %1 rolling circle&apos;s diameter must be greater than zero, got %2</source>
@@ -110478,6 +112902,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the PDF page’s %1 %2 not drawn</source>
         <translation>de la page PDF, %1 %2 non dessinés</translation>
+    </message>
+    <message>
+        <source>the PDF underlay is not in this space</source>
+        <translation>le sous-jacent PDF n&apos;est pas dans cet espace</translation>
     </message>
     <message>
         <source>the PLY element %1 has items but no properties</source>
@@ -110686,6 +113114,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the axis picks no free edge</source>
         <translation>l&apos;axe ne désigne aucune arête libre</translation>
+    </message>
+    <message>
+        <source>the axis was not found: pick the axis the fan turns about</source>
+        <translation>l&apos;axe n&apos;a pas été trouvé : désignez l&apos;axe autour duquel le ventilateur tourne</translation>
     </message>
     <message>
         <source>the axis&apos;s openings pick more than one free edge: pick a single straight one</source>
@@ -111212,6 +113644,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>le composant n&apos;est pas une transmission par engrenages et n&apos;est pas placé dans l&apos;une d&apos;elles</translation>
     </message>
     <message>
+        <source>the component is not a linked design</source>
+        <translation>le composant n&apos;est pas une conception liée</translation>
+    </message>
+    <message>
         <source>the component itself is not an occurrence it can move</source>
         <translation>le composant lui-même n&apos;est pas une occurrence qu&apos;il peut déplacer</translation>
     </message>
@@ -111226,6 +113662,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the component&apos;s wall at the hole %1 is not found: give the screw&apos;s length</source>
         <translation>la paroi du composant au trou %1 est introuvable&#xa0;: donnez la longueur de la vis</translation>
+    </message>
+    <message>
+        <source>the components cannot be copied with their features: %1</source>
+        <translation>les composants ne peuvent pas être copiés avec leurs fonctions : %1</translation>
+    </message>
+    <message>
+        <source>the components cannot be pasted: %1</source>
+        <translation>les composants ne peuvent pas être collés : %1</translation>
     </message>
     <message>
         <source>the cone&apos;s face could not be opened at its seam</source>
@@ -111298,6 +113742,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the copy has no axis to turn about</source>
         <translation>la copie n&apos;a pas d&apos;axe autour duquel tourner</translation>
+    </message>
+    <message>
+        <source>the copy has no components: copy the components again</source>
+        <translation>la copie n&apos;a pas de composants : copiez de nouveau les composants</translation>
     </message>
     <message>
         <source>the copy of %1 at element %2 has no place</source>
@@ -111856,6 +114304,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>les blocs dynamiques n&apos;ont pas pu être écrits&#xa0;: %1</translation>
     </message>
     <message>
+        <source>the ears could not be joined with the housing: use fewer or smaller ones</source>
+        <translation>les oreilles n&apos;ont pas pu être jointes au carter : utilisez-en moins ou de plus petites</translation>
+    </message>
+    <message>
+        <source>the ears need a spiral housing</source>
+        <translation>les oreilles demandent une volute</translation>
+    </message>
+    <message>
+        <source>the ears run into each other: use fewer or smaller holes</source>
+        <translation>les oreilles se touchent entre elles : utilisez des trous moins nombreux ou plus petits</translation>
+    </message>
+    <message>
+        <source>the ears&apos; holes must be greater than zero</source>
+        <translation>les trous des oreilles doivent être supérieurs à zéro</translation>
+    </message>
+    <message>
         <source>the edge chosen as the sketch&apos;s origin is not found: %1</source>
         <translation>l&apos;arête choisie comme origine de l&apos;esquisse est introuvable&#xa0;: %1</translation>
     </message>
@@ -111978,6 +114442,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the ends of %1 and %2 already meet</source>
         <translation>les extrémités de %1 et %2 se rejoignent déjà</translation>
+    </message>
+    <message>
+        <source>the ends of a curve&apos;s runs must be finite</source>
+        <translation>les extrémités des tronçons d&apos;une courbe doivent être finies</translation>
     </message>
     <message>
         <source>the entity %1</source>
@@ -112528,6 +114996,30 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>la tolérance de l&apos;adoucissement doit être supérieure à zéro, valeur reçue&#xa0;: %1</translation>
     </message>
     <message>
+        <source>the fan gives no pressure at this rotation speed</source>
+        <translation>le ventilateur ne donne aucune pression à cette vitesse de rotation</translation>
+    </message>
+    <message>
+        <source>the fan has no body</source>
+        <translation>le ventilateur n&apos;a pas de corps</translation>
+    </message>
+    <message>
+        <source>the fan has no size</source>
+        <translation>le ventilateur n&apos;a pas de taille</translation>
+    </message>
+    <message>
+        <source>the fan query needs the feature&apos;s uid</source>
+        <translation>la requête fan demande l&apos;uid de la fonction</translation>
+    </message>
+    <message>
+        <source>the fan&apos;s axis has no direction</source>
+        <translation>l&apos;axe du ventilateur n&apos;a pas de direction</translation>
+    </message>
+    <message>
+        <source>the fan&apos;s outlet has no area</source>
+        <translation>la sortie du ventilateur n&apos;a pas d&apos;aire</translation>
+    </message>
+    <message>
         <source>the far end would be cut by %1 degrees; the most is 89</source>
         <translation>l&apos;extrémité éloignée serait coupée de %1 degrés&#xa0;; le maximum est 89</translation>
     </message>
@@ -113066,6 +115558,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the file was not found: its component is empty</source>
         <translation>le fichier est introuvable&#xa0;: son composant est vide</translation>
+    </message>
+    <message>
+        <source>the file was not kept</source>
+        <translation>le fichier n&apos;a pas été conservé</translation>
     </message>
     <message>
         <source>the file&apos;s</source>
@@ -113624,8 +116120,16 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>la définition du repère n&apos;existe plus</translation>
     </message>
     <message>
+        <source>the frame&apos;s depth must be greater than zero</source>
+        <translation>la profondeur du cadre doit être supérieure à zéro</translation>
+    </message>
+    <message>
         <source>the frame&apos;s lines are missing</source>
         <translation>les lignes du cadre manquent</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s size must be greater than zero</source>
+        <translation>la taille du cadre doit être supérieure à zéro</translation>
     </message>
     <message>
         <source>the frame&apos;s x axis must not be along its z axis</source>
@@ -113658,6 +116162,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the gap between the stages must be greater than zero</source>
         <translation>l&apos;écart entre les étages doit être supérieur à zéro</translation>
+    </message>
+    <message>
+        <source>the gap between the wheel and the back must be greater than zero</source>
+        <translation>le jeu entre la roue et le fond doit être supérieur à zéro</translation>
+    </message>
+    <message>
+        <source>the gap between the wheel and the tongue must be greater than zero</source>
+        <translation>le jeu entre la roue et le bec de la volute doit être supérieur à zéro</translation>
     </message>
     <message>
         <source>the gap must be at least zero and less than the face width, got %1</source>
@@ -114012,8 +116524,8 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>le rayon de l&apos;hélice doit être positif</translation>
     </message>
     <message>
-        <source>the helix&apos;s turns lie %1 mm apart, so a section of %2 mm makes the pipe&apos;s turns pass through each other; make the section smaller than %3 mm or the helix&apos;s pitch larger</source>
-        <translation>les spires de l&apos;hélice sont distantes de %1 mm, une section de %2 mm fait donc se traverser les spires du tuyau&#xa0;; donnez à la section moins de %3 mm ou augmentez le pas de l&apos;hélice</translation>
+        <source>the helix&apos;s turns lie %1 mm apart, so a section of %2 mm makes the pipe&apos;s turns pass through each other; make Section Size smaller than %3 mm or the helix&apos;s pitch larger</source>
+        <translation>les spires de l&apos;hélice sont distantes de %1 mm, une section de %2 mm fait donc se traverser les spires du tuyau ; réduisez Taille de la section à moins de %3 mm ou augmentez le pas de l&apos;hélice</translation>
     </message>
     <message>
         <source>the helix&apos;s x axis runs along its axis</source>
@@ -114296,6 +116808,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>les données de l&apos;image ne sont pas en base64&#xa0;: %1</translation>
     </message>
     <message>
+        <source>the image&apos;s offset (%1, %2 mm) is not held</source>
+        <translation>le décalage de l&apos;image (%1, %2 mm) n&apos;est pas conservé</translation>
+    </message>
+    <message>
         <source>the image&apos;s plane: %1</source>
         <translation>le plan de l&apos;image&#xa0;: %1</translation>
     </message>
@@ -114398,6 +116914,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the ink&apos;s level must be from 0 to 1</source>
         <translation>le niveau d&apos;encre doit être compris entre 0 et 1</translation>
+    </message>
+    <message>
+        <source>the inlet could not be rounded: use a smaller radius</source>
+        <translation>l&apos;entrée n&apos;a pas pu être arrondie : utilisez un rayon plus petit</translation>
+    </message>
+    <message>
+        <source>the inlet cuts the lid apart: use a smaller one</source>
+        <translation>l&apos;entrée coupe le couvercle en morceaux : utilisez-en une plus petite</translation>
     </message>
     <message>
         <source>the inner race&apos;s bore must be smaller than the bore it runs in</source>
@@ -114884,6 +117408,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>la longueur d&apos;une courbe autre qu&apos;une ligne ou un arc</translation>
     </message>
     <message>
+        <source>the length of the opening for the wires must be greater than zero</source>
+        <translation>la longueur de l&apos;ouverture pour les fils doit être supérieure à zéro</translation>
+    </message>
+    <message>
         <source>the length parameter is missing</source>
         <translation>le paramètre de longueur manque</translation>
     </message>
@@ -115026,6 +117554,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the line has no direction</source>
         <translation>la ligne n&apos;a pas de direction</translation>
+    </message>
+    <message>
+        <source>the line has no direction to extend it along</source>
+        <translation>la ligne n&apos;a pas de direction dans laquelle la prolonger</translation>
     </message>
     <message>
         <source>the line is at right angles to the reference plane</source>
@@ -115560,6 +118092,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Un bossage désigné n&apos;a pas de filetage propre&#xa0;: choisissez le Filetage, ou saisissez son Diamètre et son Pas.</translation>
     </message>
     <message>
+        <source>A picked curve runs off the bodies&apos; surfaces: end it on them, or turn Follow Surface off.</source>
+        <translation>Une courbe désignée sort des surfaces des corps : arrêtez-la sur celles-ci, ou désactivez « Suivre la surface ».</translation>
+    </message>
+    <message>
         <source>A picked hole has no thread of its own: choose the Thread, or type its Diameter and Pitch.</source>
         <translation>Un trou désigné n&apos;a pas de filetage propre&#xa0;: choisissez le Filetage, ou saisissez son Diamètre et son Pas.</translation>
     </message>
@@ -115692,10 +118228,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Une zone de la gravure en V est trop grande pour être gravée&#xa0;: %1 mm de large au plus.</translation>
     </message>
     <message>
-        <source>An operation needs its kind: Facing, Contour, Trace, Pocket, Adaptive Clearing, Rest Machining, Drill, Helical Bore, Thread Milling, Deburr, 3D Roughing, Raster Finishing, Waterline Finishing, Horizontal Finishing, Round Finishing, or on a lathe Turn Facing, Turn Roughing, Turn Finishing, Grooving, Parting Off or Threading.</source>
-        <translation>Une opération doit avoir un type&#xa0;: Surfaçage, Contournage, Tracé, Poche, Ébauche adaptative, Reprise d&apos;usinage, Perçage, Fraisage hélicoïdal, Fraisage de filetage, Ébavurage, Ébauche 3D, Finition par balayage, Finition en Z constant, Finition horizontale, Finition circulaire, ou sur un tour Dressage, Ébauche en tournage, Finition en tournage, Usinage de gorge, Tronçonnage ou Filetage.</translation>
-    </message>
-    <message>
         <source>As set, the blades turn with their rear edge ahead. Their real drag is higher than calculated, and the shaft power with it: by about 7 % on a propeller of 250 mm and by 14 to 33 % on one of 1 m.</source>
         <translation>Avec ces réglages, les pales tournent bord de fuite en avant. Leur traînée réelle est plus élevée que calculé, et la puissance sur l&apos;arbre avec elle&#xa0;: d&apos;environ 7 % sur une hélice de 250 mm et de 14 à 33 % sur une hélice de 1 m.</translation>
     </message>
@@ -115706,6 +118238,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Beside the line a trace needs a flat or bull nose end mill: with this tool set Sideways Compensation to Off.</source>
         <translation>À côté de la ligne, un tracé demande une fraise deux tailles ou torique&#xa0;: avec cet outil, réglez Compensation latérale sur Désactivée (centre).</translation>
+    </message>
+    <message>
+        <source>Best rotation speed in this wind</source>
+        <translation>Meilleure vitesse de rotation dans ce vent</translation>
+    </message>
+    <message>
+        <source>Between two strokes the tool would run into the stock, a body or a fixture at the Clearance Height: raise the Clearance Height.</source>
+        <translation>Entre deux traits, l&apos;outil heurterait le brut, un corps ou un bridage à la « Hauteur de dégagement » : augmentez la « Hauteur de dégagement ».</translation>
     </message>
     <message>
         <source>Blades swept back in their plane are calculated as straight ones. With tips swept by 45 degrees the real thrust is about 5 % lower than told, by 60 degrees about 10 %.</source>
@@ -115884,6 +118424,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Le Jeu doit être de 0 ou plus : à 0, l&apos;épaulement est contre le bord.</translation>
     </message>
     <message>
+        <source>Gaps between the outlines are narrower than the V-bit&apos;s flat tip, so the piece would not fit the pocket: use a V-bit with a smaller tip.</source>
+        <translation>Les espaces entre les contours sont plus étroits que la pointe plate de la fraise en V, donc la pièce n&apos;entrerait pas dans le logement : utilisez une fraise en V à pointe plus petite.</translation>
+    </message>
+    <message>
         <source>Gauge length</source>
         <translation>Longueur de jauge</translation>
     </message>
@@ -115936,6 +118480,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Il n&apos;a pas de porte-outil alors que l&apos;outil du modèle en a un&#xa0;: le porte-outil n&apos;est pas vérifié.</translation>
     </message>
     <message>
+        <source>It has no rows.</source>
+        <translation>Il n&apos;a pas de lignes.</translation>
+    </message>
+    <message>
         <source>It is another kind of tool than the template&apos;s.</source>
         <translation>C&apos;est un autre type d&apos;outil que celui du modèle.</translation>
     </message>
@@ -115952,6 +118500,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Ce n&apos;est pas un Perçage en tournage.</translation>
     </message>
     <message>
+        <source>It is not in the manifest.</source>
+        <translation>Il n&apos;est pas dans le manifeste.</translation>
+    </message>
+    <message>
         <source>It sticks out %1 mm where the template&apos;s tool sticks out %2 mm: the holder comes closer to the part.</source>
         <translation>Il dépasse de %1 mm alors que l&apos;outil du modèle dépasse de %2 mm&#xa0;: le porte-outil s&apos;approche davantage de la pièce.</translation>
     </message>
@@ -115962,6 +118514,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Its Clearance Height Z%1 mm is below the setup&apos;s Clamp Height: raised to Z%2 mm.</source>
         <translation>Sa Hauteur de dégagement Z%1 mm est sous la Hauteur des brides du montage&#xa0;: relevée à Z%2 mm.</translation>
+    </message>
+    <message>
+        <source>Its columns are not right.</source>
+        <translation>Ses colonnes ne sont pas correctes.</translation>
+    </message>
+    <message>
+        <source>Its default is none of its rows.</source>
+        <translation>Sa valeur par défaut n&apos;est aucune de ses lignes.</translation>
     </message>
     <message>
         <source>Its diameter is %1 mm where the template&apos;s is %2 mm: the toolpath changes.</source>
@@ -116116,6 +118676,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Opérations dans l&apos;ordre</translation>
     </message>
     <message>
+        <source>Operations posted</source>
+        <translation>Opérations post-traitées</translation>
+    </message>
+    <message>
         <source>Optional stop (M1)</source>
         <translation>Arrêt optionnel (M1)</translation>
     </message>
@@ -116132,8 +118696,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Avance de plongée</translation>
     </message>
     <message>
+        <source>Plunges into stock</source>
+        <translation>Plongées dans le brut</translation>
+    </message>
+    <message>
+        <source>Pocket Depth</source>
+        <translation>Profondeur du logement</translation>
+    </message>
+    <message>
         <source>Post status</source>
         <translation>État du post-traitement</translation>
+    </message>
+    <message>
+        <source>Posting choice</source>
+        <translation>Choix de post-traitement</translation>
     </message>
     <message>
         <source>Program code</source>
@@ -116142,6 +118718,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Program file</source>
         <translation>Fichier du programme</translation>
+    </message>
+    <message>
+        <source>Program in inches</source>
+        <translation>Programme en pouces</translation>
+    </message>
+    <message>
+        <source>Program in millimeters</source>
+        <translation>Programme en millimètres</translation>
     </message>
     <message>
         <source>Range in X</source>
@@ -116186,6 +118770,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>Same Thread takes the thread of a picked tapped hole: no picked hole has one (a Hole feature&apos;s or a Thread&apos;s).</source>
         <translation>Même filetage reprend le filetage d&apos;un trou taraudé désigné&#xa0;: aucun trou désigné n&apos;en a (d&apos;une fonction Perçage ou Filetage).</translation>
+    </message>
+    <message>
+        <source>Same coolant</source>
+        <translation>Même arrosage</translation>
+    </message>
+    <message>
+        <source>Sanity Check</source>
+        <translation>Contrôle de cohérence</translation>
     </message>
     <message>
         <source>Seen from above</source>
@@ -116328,6 +118920,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>La Largeur de ligne doit être supérieure à 0.</translation>
     </message>
     <message>
+        <source>The Max Cut Depth is more than the Step Down of %1 mm, and a Texture is cut in one pass: lower the Max Cut Depth, or raise the Step Down if the tool can take it.</source>
+        <translation>La « Profondeur de coupe max. » dépasse la « Profondeur de passe » de %1 mm, et le Texturage s&apos;usine en une seule passe : réduisez la « Profondeur de coupe max. », ou augmentez la « Profondeur de passe » si l&apos;outil le supporte.</translation>
+    </message>
+    <message>
+        <source>The Max Cut Depth is more than the tool&apos;s flutes, which are %1 mm long: lower it, or use a tool with longer flutes.</source>
+        <translation>La « Profondeur de coupe max. » dépasse les dents de l&apos;outil, longues de %1 mm : réduisez-la, ou utilisez un outil à dents plus longues.</translation>
+    </message>
+    <message>
+        <source>The Max Cut Depth must be at most half the Min Cut Length: a stroke cannot go down and out again in less.</source>
+        <translation>La « Profondeur de coupe max. » doit être au plus la moitié de la « Longueur de coupe min. » : un trait ne peut pas descendre et remonter sur moins.</translation>
+    </message>
+    <message>
+        <source>The Max Overlap must be from 0 to less than 100 %.</source>
+        <translation>Le « Recouvrement max. » doit être compris entre 0 et moins de 100 %.</translation>
+    </message>
+    <message>
         <source>The Minimum Cutting Radius leaves no way to keep the load in places: %1 mm is used there.</source>
         <translation>Le Rayon de coupe minimal ne permet pas de tenir la charge par endroits : %1 mm y est utilisé.</translation>
     </message>
@@ -116372,6 +118980,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>La pointe plate de la fraise en V fait %1 mm de large&#xa0;: elle n&apos;usine pas de ligne de %2 mm de large. Augmentez la Largeur de ligne ou prenez une fraise en V plus fine.</translation>
     </message>
     <message>
+        <source>The V-bit&apos;s flutes are %1 mm long and have to reach %2 mm deep: use a V-bit with longer flutes or %3.</source>
+        <translation>Les dents de la fraise en V font %1 mm de long et doivent atteindre %2 mm de profondeur : utilisez une fraise en V à dents plus longues ou %3.</translation>
+    </message>
+    <message>
+        <source>The Variation must be from 0 to 100 %.</source>
+        <translation>La « Variation » doit être comprise entre 0 et 100 %.</translation>
+    </message>
+    <message>
         <source>The allowance leaves nothing of the thread to cut: make it smaller.</source>
         <translation>La surépaisseur ne laisse rien du filetage à usiner&#xa0;: réduisez-la.</translation>
     </message>
@@ -116386,6 +119002,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The blades&apos; rear edge is thick. The edge nearer the thickest part of the blades is taken as the front one: check which way the propeller turns.</source>
         <translation>Le bord de fuite des pales est épais. Le bord le plus proche de la partie la plus épaisse des pales est pris comme bord d&apos;attaque&#xa0;: vérifiez dans quel sens l&apos;hélice tourne.</translation>
+    </message>
+    <message>
+        <source>The blades&apos; rear edge is thick. The edge nearer the thickest part of the blades is taken as the front one: check which way the wind turbine turns.</source>
+        <translation>Le bord de fuite des pales est épais. Le bord le plus proche de la partie la plus épaisse des pales est pris comme bord d&apos;attaque : vérifiez dans quel sens l&apos;éolienne tourne.</translation>
     </message>
     <message>
         <source>The bottom must be below the retract height.</source>
@@ -116556,6 +119176,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Le nombre de passes doit être compris entre 1 et 50.</translation>
     </message>
     <message>
+        <source>The numbers at the sides are measured from the work zero.</source>
+        <translation>Les nombres sur les côtés sont mesurés depuis l&apos;origine pièce.</translation>
+    </message>
+    <message>
         <source>The operation is not a Deburr.</source>
         <translation>L&apos;opération n&apos;est pas un Ébavurage.</translation>
     </message>
@@ -116686,6 +119310,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>The start balances the speed and the nose, not the roll: the propeller&apos;s torque slowly rolls the aircraft to the right. Hold it with the ailerons.</source>
         <translation>Le départ équilibre la vitesse et le nez, pas le roulis&#xa0;: le couple de l&apos;hélice incline lentement l&apos;aéronef vers la droite. Retenez-le avec les ailerons.</translation>
+    </message>
+    <message>
+        <source>The starting torque is that of the blades standing still. It was not compared with measurements, and what the bearings and the generator hold against it is not taken off.</source>
+        <translation>Le couple de démarrage est celui des pales à l&apos;arrêt. Il n&apos;a pas été comparé à des mesures, et ce que les roulements et le générateur lui opposent n&apos;est pas déduit.</translation>
     </message>
     <message>
         <source>The stock the component fits on has run out.</source>
@@ -116888,8 +119516,20 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Cette coupe demande environ %1 kW et la puissance de broche de la machine n&apos;est pas indiquée&#xa0;: vérifiez que votre broche la fournit, ou indiquez sa puissance dans «&#xa0;Modifier la machine&#xa0;» pour que la coupe y soit limitée.</translation>
     </message>
     <message>
+        <source>This cut takes about %1 kW, more than %2 % of the spindle&apos;s %3 kW: make the step down or the feed smaller.</source>
+        <translation>Cette coupe demande environ %1 kW, plus de %2 % des %3 kW de la broche : réduisez la profondeur de passe ou l&apos;avance.</translation>
+    </message>
+    <message>
         <source>This is an estimate for an open propeller in air, the wind straight along its axis. Against twelve measured model propellers of 9 in, thrust and shaft power came mostly within 30 %, at some points about 35 % off, too high or too low: leave a margin when you choose a motor.</source>
         <translation>C&apos;est une estimation pour une hélice non carénée dans l&apos;air, le vent droit dans son axe. Comparées à douze hélices de modèles réduits de 9 in mesurées, la poussée et la puissance sur l&apos;arbre étaient le plus souvent à 30 % près, à certains points avec environ 35 % d&apos;écart, en trop ou en moins&#xa0;: gardez une marge en choisissant un moteur.</translation>
+    </message>
+    <message>
+        <source>This is an estimate for an open rotor in a steady wind straight along its axis. Near the best speed of a measured rotor of 0.8 m the power came out 9 to 18 % too low and the thrust 3 to 10 % too low.</source>
+        <translation>C&apos;est une estimation pour un rotor libre dans un vent régulier, droit dans son axe. Près de la meilleure vitesse d&apos;un rotor mesuré de 0.8 m, la puissance était trop faible de 9 à 18 % et la poussée de 3 à 10 %.</translation>
+    </message>
+    <message>
+        <source>This is an estimate for one fan with nothing in front of it: the air comes in evenly and without turning, and leaves into free air.</source>
+        <translation>C&apos;est une estimation pour un seul ventilateur sans rien devant lui : l&apos;air entre uniformément et sans tourner, et sort à l&apos;air libre.</translation>
     </message>
     <message>
         <source>Tool %1 would cut into undrilled material: the stock there is at Z%2 mm, it goes to Z%3 mm. %4</source>
@@ -116950,10 +119590,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a body it works on is gone</source>
         <translation>un corps qu&apos;il traite a disparu</translation>
-    </message>
-    <message>
-        <source>a bolted plate on members&apos; ends, which MitCad has no feature for</source>
-        <translation>une plaque boulonnée aux extrémités d&apos;éléments, pour laquelle MitCad n&apos;a pas de fonction</translation>
     </message>
     <message>
         <source>a cable&apos;s body along a saved route, which MitCad has no feature for</source>
@@ -117092,12 +119728,12 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>un congé complet demande un côté, l&apos;extrémité à arrondir et le côté opposé</translation>
     </message>
     <message>
-        <source>a gusset between frame members, which MitCad has no feature for</source>
-        <translation>un gousset entre des éléments d&apos;ossature, pour lequel MitCad n&apos;a pas de fonction</translation>
-    </message>
-    <message>
         <source>a housing takes an end on a side: these members cross</source>
         <translation>Logement&#xa0;: une extrémité doit rencontrer un côté, or ces éléments de structure se croisent</translation>
+    </message>
+    <message>
+        <source>a housing with an inlet in its back has no hole for the motor there: use one of the two</source>
+        <translation>une volute avec une entrée dans son dos n&apos;y a pas de trou pour le moteur : utilisez l&apos;un des deux</translation>
     </message>
     <message>
         <source>a jog: two bends a short wall apart in one step, which MitCad has no feature for</source>
@@ -117120,6 +119756,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>l&apos;extrémité d&apos;une ligne n&apos;est pas dans l&apos;esquisse</translation>
     </message>
     <message>
+        <source>a line&apos;s extension cannot be negative, got %1</source>
+        <translation>la prolongation d&apos;une ligne ne peut pas être négative, valeur reçue : %1</translation>
+    </message>
+    <message>
         <source>a loft section of curves is one closed profile of them</source>
         <translation>une section de lissage faite de courbes est un seul profil fermé de celles-ci</translation>
     </message>
@@ -117130,10 +119770,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a mass, which MitCad&apos;s parameters have no unit for</source>
         <translation>une masse, pour laquelle les paramètres de MitCad n&apos;ont pas d&apos;unité</translation>
-    </message>
-    <message>
-        <source>a member&apos;s end cut to the shape of the members it meets, which MitCad has no feature for</source>
-        <translation>une extrémité d&apos;élément coupée à la forme des éléments qu&apos;elle rencontre, pour laquelle MitCad n&apos;a pas de fonction</translation>
     </message>
     <message>
         <source>a mesh reduced to fewer triangles: MitCad&apos;s Decimate keeps other triangles than SolidCraft, so it would be another mesh</source>
@@ -117174,14 +119810,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>a plate is gone</source>
         <translation>une plaque a disparu</translation>
-    </message>
-    <message>
-        <source>a plate that joins frame members with bolts, which MitCad has no feature for</source>
-        <translation>une plaque qui assemble des éléments d&apos;ossature par des boulons, pour laquelle MitCad n&apos;a pas de fonction</translation>
-    </message>
-    <message>
-        <source>a plate with holes placed by a frame member, which MitCad has no feature for</source>
-        <translation>une plaque dont les trous sont placés par un élément d&apos;ossature, pour laquelle MitCad n&apos;a pas de fonction</translation>
     </message>
     <message>
         <source>a profile picked by its sides lists no curve, or a curve twice</source>
@@ -118740,6 +121368,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>elle nomme un corps qui n&apos;a pas été copié</translation>
     </message>
     <message>
+        <source>it names no aircraft study</source>
+        <translation>elle ne nomme aucune étude d&apos;aéronef</translation>
+    </message>
+    <message>
         <source>it names no bodies</source>
         <translation>il ne nomme aucun corps</translation>
     </message>
@@ -119448,6 +122080,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>sa taille est composée par une formule de textes, alors que le filetage de MitCad prend une taille</translation>
     </message>
     <message>
+        <source>its size or rotation differs from the appearance&apos;s other image</source>
+        <translation>sa taille ou sa rotation diffère de l&apos;autre image de l&apos;apparence</translation>
+    </message>
+    <message>
         <source>its sketch has no result to freeze</source>
         <translation>son esquisse n&apos;a aucun résultat à figer</translation>
     </message>
@@ -119462,6 +122098,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>its spacing is the straight distance from copy to copy, where MitCad&apos;s is measured along the path</source>
         <translation>son espacement est la distance droite d&apos;une copie à l&apos;autre, alors que celui de MitCad est mesuré le long de la trajectoire</translation>
+    </message>
+    <message>
+        <source>its speed must be above 0</source>
+        <translation>sa vitesse doit être supérieure à 0</translation>
     </message>
     <message>
         <source>its speeds are not given</source>
@@ -120086,8 +122726,24 @@ let gained = rho * (speeds - j * over);
         <translation>il ne reste rien des courbes à cette distance&#xa0;: utilisez-en une plus petite</translation>
     </message>
     <message>
+        <source>nothing is left of the outline at this distance</source>
+        <translation>il ne reste rien du contour à cette distance</translation>
+    </message>
+    <message>
+        <source>nothing is left of the outline at this distance: %1</source>
+        <translation>il ne reste rien du contour à cette distance : %1</translation>
+    </message>
+    <message>
         <source>nothing moves at the start, so the time to solve must be given</source>
         <translation>rien ne bouge au début, il faut donc donner la durée à résoudre</translation>
+    </message>
+    <message>
+        <source>nothing moves past a rest machining of the previous operations</source>
+        <translation>rien ne passe avant ni après une reprise d&apos;usinage des opérations précédentes</translation>
+    </message>
+    <message>
+        <source>nothing moves past manual G-code</source>
+        <translation>rien ne passe avant ni après du G-code manuel</translation>
     </message>
     <message>
         <source>nothing shakes the bodies: every force is on a supported place</source>
@@ -120176,6 +122832,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>one of its values is missing</source>
         <translation>une de ses valeurs manque</translation>
+    </message>
+    <message>
+        <source>one of the path&apos;s curves is closed: a closed curve can only be a path by itself</source>
+        <translation>une des courbes de la trajectoire est fermée : une courbe fermée ne peut former une trajectoire qu&apos;à elle seule</translation>
     </message>
     <message>
         <source>one of the selected areas cannot be made: </source>
@@ -120280,6 +122940,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>only a note points at a sketch&apos;s curve or point</source>
         <translation>seule une note pointe vers une courbe ou un point d&apos;esquisse</translation>
+    </message>
+    <message>
+        <source>only a note with a leader has a width and an alignment of its text</source>
+        <translation>seule une note avec une ligne de repère a une largeur et un alignement de son texte</translation>
     </message>
     <message>
         <source>only a note&apos;s own pick is a sketch&apos;s curve or point</source>
@@ -120706,6 +123370,10 @@ let gained = rho * (speeds - j * over);
         <translation>sélectionnez les arêtes que la bride suit</translation>
     </message>
     <message>
+        <source>select two parallel flat faces of one body, or two straight edges of one flat face</source>
+        <translation>sélectionnez deux faces planes parallèles d&apos;un même corps, ou deux arêtes droites d&apos;une même face plane</translation>
+    </message>
+    <message>
         <source>separate hub and blade bodies are new bodies: join the one solid or a single blade with other bodies instead</source>
         <translation>le moyeu et les pales en corps séparés sont de nouveaux corps&#xa0;: joignez plutôt le solide unique ou une pale seule avec d&apos;autres corps</translation>
     </message>
@@ -121006,6 +123674,10 @@ let gained = rho * (speeds - j * over);
         <translation>la vue 3D ne montre aucun corps dont faire la notice&#xa0;: affichez d&apos;abord la conception</translation>
     </message>
     <message>
+        <source>the 3D views are made by mitcad-cli (cloud command) or given in &quot;views&quot;</source>
+        <translation>les vues 3D sont créées par mitcad-cli (commande cloud) ou fournies dans &quot;views&quot;</translation>
+    </message>
+    <message>
         <source>the 6-series airfoils are the families 63, 64, 65 and 66, such as 63-212</source>
         <translation>les profils aérodynamiques de série 6 sont les familles 63, 64, 65 et 66, par exemple 63-212</translation>
     </message>
@@ -121214,6 +123886,14 @@ let gained = rho * (speeds - j * over);
         <translation>les angles de pale tournent la pale de plus de 90 degrés entre ses stations ou vers un bout&#xa0;: utilisez des écarts plus petits entre eux</translation>
     </message>
     <message>
+        <source>the blade is too narrow for its least thickness: at most 40 % of the chord</source>
+        <translation>la pale est trop étroite pour son épaisseur minimale : au plus 40 % de la corde</translation>
+    </message>
+    <message>
+        <source>the blade is too narrow for its least thickness: use a longer chord there or a smaller thickness</source>
+        <translation>la pale est trop étroite pour son épaisseur minimale : utilisez une corde plus longue à cet endroit ou une épaisseur plus faible</translation>
+    </message>
+    <message>
         <source>the blade is too wide for the propeller&apos;s diameter: use narrower chords or a larger diameter</source>
         <translation>la pale est trop large pour le diamètre de l&apos;hélice&#xa0;: utilisez des cordes plus étroites ou un diamètre plus grand</translation>
     </message>
@@ -121222,8 +123902,8 @@ let gained = rho * (speeds - j * over);
         <translation>la pale tourne ou change trop vite sur sa longueur pour être modélisée&#xa0;: utilisez une transition plus longue ou des écarts plus petits entre les stations</translation>
     </message>
     <message>
-        <source>the blade&apos;s last station must be an airfoil</source>
-        <translation>la dernière station de la pale doit être un profil aérodynamique</translation>
+        <source>the blade&apos;s last station must be an airfoil or a curved plate</source>
+        <translation>la dernière station de la pale doit être un profil aérodynamique ou une plaque courbe</translation>
     </message>
     <message>
         <source>the blade&apos;s root is too wide for the hub: use a larger hub or a narrower root</source>
@@ -121238,8 +123918,16 @@ let gained = rho * (speeds - j * over);
         <translation>le solide de la pale ne correspond pas à ses sections&#xa0;: modifiez le vrillage, les cordes ou les profils</translation>
     </message>
     <message>
+        <source>the blade&apos;s tip could not be cut to the diameter: change the twist or the chord near the tip</source>
+        <translation>le bout de la pale n&apos;a pas pu être coupé au diamètre : modifiez le vrillage ou la corde près du bout</translation>
+    </message>
+    <message>
         <source>the blades and the hub do not make one solid: use a larger hub or a smaller root</source>
         <translation>les pales et le moyeu ne forment pas un seul solide&#xa0;: utilisez un moyeu plus grand ou une emplanture plus petite</translation>
+    </message>
+    <message>
+        <source>the blades are %1 mm wide along the shaft at the ring</source>
+        <translation>les pales font %1 mm de large le long de l&apos;arbre à l&apos;anneau</translation>
     </message>
     <message>
         <source>the blades could not be joined with the hub: use separate bodies, or change the root&apos;s section or the hub</source>
@@ -122034,6 +124722,10 @@ let gained = rho * (speeds - j * over);
         <translation>les réglages d&apos;Export à l&apos;enregistrement de la conception sont endommagés</translation>
     </message>
     <message>
+        <source>the design&apos;s Notebook is damaged</source>
+        <translation>le Carnet de la conception est endommagé</translation>
+    </message>
+    <message>
         <source>the design&apos;s flow data are damaged</source>
         <translation>les données d&apos;écoulement de la conception sont endommagées</translation>
     </message>
@@ -122334,6 +125026,10 @@ let gained = rho * (speeds - j * over);
         <translation>les faces qu&apos;il retire sont trouvées avec l&apos;historique : %1</translation>
     </message>
     <message>
+        <source>the faces its profile selects were found, but no extrusion of them could be defined</source>
+        <translation>les faces que son profil sélectionne ont été trouvées, mais aucune extrusion n&apos;a pu en être définie</translation>
+    </message>
+    <message>
         <source>the faces lie on one surface but stay apart: joined, the body would not be valid</source>
         <translation>les faces sont sur une même surface mais restent séparées&#xa0;: réunies, elles rendraient le corps non valide</translation>
     </message>
@@ -122426,6 +125122,10 @@ let gained = rho * (speeds - j * over);
         <translation>le fichier contient les changements entre deux états d&apos;un modèle, pas un modèle&#xa0;: rien à importer</translation>
     </message>
     <message>
+        <source>the file inverts its colors</source>
+        <translation>le fichier inverse ses couleurs</translation>
+    </message>
+    <message>
         <source>the file is damaged or cut short</source>
         <translation>le fichier est endommagé ou tronqué</translation>
     </message>
@@ -122512,6 +125212,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the first digit of a five-digit NACA code is the design lift and cannot be 0: a symmetric airfoil has a four-digit code, such as 0012</source>
         <translation>le premier chiffre d&apos;un code NACA à cinq chiffres est la portance de calcul et ne peut pas être 0&#xa0;: un profil aérodynamique symétrique a un code à quatre chiffres, par exemple 0012</translation>
+    </message>
+    <message>
+        <source>the first edge changes its length with this distance, so its midpoint does not stay: select an edge that does not touch the face that moves</source>
+        <translation>la première arête change de longueur avec cette distance, son milieu ne reste donc pas en place : sélectionnez une arête qui ne touche pas la face déplacée</translation>
+    </message>
+    <message>
+        <source>the first edge&apos;s midpoint is in line with the second edge: select two edges with a distance between them</source>
+        <translation>le milieu de la première arête est aligné avec la deuxième arête : sélectionnez deux arêtes séparées par une distance</translation>
     </message>
     <message>
         <source>the first kerf runs %1 mm out through the end of the board: trim the end or move the bend in</source>
@@ -122662,8 +125370,32 @@ let gained = rho * (speeds - j * over);
         <translation>les faces de la tôle pliée ne se ferment pas (fermé %1, une arête décalée de %2 mm)</translation>
     </message>
     <message>
+        <source>the folder cannot be read: %1</source>
+        <translation>le dossier ne peut pas être lu : %1</translation>
+    </message>
+    <message>
+        <source>the folder for the Notebook has files in it: choose a new or an empty one</source>
+        <translation>le dossier destiné au Carnet contient des fichiers : choisissez-en un nouveau ou un vide</translation>
+    </message>
+    <message>
         <source>the folder for the wing&apos;s parts is not there: choose one</source>
         <translation>le dossier des pièces de l&apos;aile n&apos;est pas là&#xa0;: choisissez-en un</translation>
+    </message>
+    <message>
+        <source>the folder has a page named %1 already</source>
+        <translation>le dossier a déjà une page nommée %1</translation>
+    </message>
+    <message>
+        <source>the folder has no pages (.md files)</source>
+        <translation>le dossier n&apos;a pas de pages (fichiers .md)</translation>
+    </message>
+    <message>
+        <source>the folder has too many files</source>
+        <translation>le dossier a trop de fichiers</translation>
+    </message>
+    <message>
+        <source>the folder has too much in it</source>
+        <translation>le dossier contient trop de données</translation>
     </message>
     <message>
         <source>the folder&apos;s name is not readable as text</source>
@@ -122702,8 +125434,32 @@ let gained = rho * (speeds - j * over);
         <translation>le composant de l&apos;ossature n&apos;existe plus</translation>
     </message>
     <message>
+        <source>the frame&apos;s corner radius must be greater than zero: leave it out for sharp corners</source>
+        <translation>le rayon des coins du cadre doit être supérieur à zéro : omettez-le pour des coins vifs</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s corners are too round: use a smaller radius</source>
+        <translation>les coins du cadre sont trop arrondis : utilisez un rayon plus petit</translation>
+    </message>
+    <message>
         <source>the frame&apos;s features were not grouped in the timeline: %1</source>
         <translation>les fonctions de l&apos;ossature n&apos;ont pas été groupées dans la chronologie : %1</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s holes must be greater than zero</source>
+        <translation>les trous du cadre doivent être supérieurs à zéro</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s holes need both their spacing and their diameter</source>
+        <translation>les trous du cadre demandent à la fois leur espacement et leur diamètre</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s holes run into its opening: use a wider spacing or smaller holes</source>
+        <translation>les trous du cadre débordent sur son ouverture : utilisez un espacement plus grand ou des trous plus petits</translation>
+    </message>
+    <message>
+        <source>the frame&apos;s holes run out of its corners: use a closer spacing, smaller holes or less rounded corners</source>
+        <translation>les trous du cadre dépassent de ses coins : utilisez un espacement plus serré, des trous plus petits ou des coins moins arrondis</translation>
     </message>
     <message>
         <source>the frequency is outside the range of %1</source>
@@ -122738,8 +125494,20 @@ let gained = rho * (speeds - j * over);
         <translation>l&apos;écart à l&apos;arête est trop large pour cette soudure bout à bout&#xa0;; pour souder par-dessus, donnez à l&apos;écartement à la racine la largeur de cet écart</translation>
     </message>
     <message>
+        <source>the gap at the inlet must be positive</source>
+        <translation>le jeu à l&apos;entrée doit être positif</translation>
+    </message>
+    <message>
         <source>the gap between the parts is not even along the edge</source>
         <translation>l&apos;écart entre les pièces n&apos;est pas régulier le long de l&apos;arête</translation>
+    </message>
+    <message>
+        <source>the gap between the rotor and the duct is over a fifth of the blades&apos; length: that is no duct around the rotor</source>
+        <translation>le jeu entre le rotor et le carénage dépasse un cinquième de la longueur des pales : ce n&apos;est pas un carénage autour du rotor</translation>
+    </message>
+    <message>
+        <source>the gap between the rotor and the stator must be greater than zero</source>
+        <translation>le jeu entre le rotor et le stator doit être supérieur à zéro</translation>
     </message>
     <message>
         <source>the gap between them</source>
@@ -122974,6 +125742,14 @@ let gained = rho * (speeds - j * over);
         <translation>le trou de sa quincaillerie à enfoncer arrive sans le nom de la quincaillerie</translation>
     </message>
     <message>
+        <source>the hole for the motor is larger than the wheel</source>
+        <translation>le trou pour le moteur est plus grand que la roue</translation>
+    </message>
+    <message>
+        <source>the hole for the motor must be greater than zero: leave it out for none</source>
+        <translation>le trou pour le moteur doit être supérieur à zéro : omettez-le s&apos;il n&apos;y en a pas</translation>
+    </message>
+    <message>
         <source>the hole has no wall to thread</source>
         <translation>le trou n&apos;a pas de paroi à tarauder</translation>
     </message>
@@ -123026,8 +125802,20 @@ let gained = rho * (speeds - j * over);
         <translation>Logement&#xa0;: %1</translation>
     </message>
     <message>
+        <source>the housing is open beside the wheel: its lid is missing</source>
+        <translation>le carter est ouvert à côté de la roue : son couvercle manque</translation>
+    </message>
+    <message>
+        <source>the housing round the wheel is no spiral: its wall has no tongue</source>
+        <translation>le carter autour de la roue n&apos;est pas une volute : sa paroi n&apos;a pas de bec</translation>
+    </message>
+    <message>
         <source>the hub cuts the blade apart: use a larger hub or a smaller root</source>
         <translation>le moyeu coupe la pale en morceaux&#xa0;: utilisez un moyeu plus grand ou une emplanture plus petite</translation>
+    </message>
+    <message>
+        <source>the hub is as large as the wheel&apos;s inlet: use a smaller hub or a larger inlet</source>
+        <translation>le moyeu est aussi grand que l&apos;entrée de la roue : utilisez un moyeu plus petit ou une entrée plus grande</translation>
     </message>
     <message>
         <source>the hub is too short for the blade&apos;s root: use a longer hub, a smaller root or a smaller angle there</source>
@@ -123036,6 +125824,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the hub is too short for the blend at the blades&apos; roots: use a smaller blend radius, a longer hub or a smaller root</source>
         <translation>le moyeu est trop court pour le congé aux emplantures des pales&#xa0;: utilisez un rayon de congé plus petit, un moyeu plus long ou une emplanture plus petite</translation>
+    </message>
+    <message>
+        <source>the hub leaves no room for the blades: use a smaller hub or a larger diameter</source>
+        <translation>le moyeu ne laisse pas de place aux pales : utilisez un moyeu plus petit ou un diamètre plus grand</translation>
+    </message>
+    <message>
+        <source>the hub must be longer than the back plate is thick</source>
+        <translation>le moyeu doit être plus long que l&apos;épaisseur du flasque arrière</translation>
     </message>
     <message>
         <source>the hub must be smaller than the propeller&apos;s diameter</source>
@@ -123050,8 +125846,16 @@ let gained = rho * (speeds - j * over);
         <translation>le diamètre du moyeu doit être supérieur à zéro</translation>
     </message>
     <message>
+        <source>the hub&apos;s holes cut the rotor apart: use smaller ones or a larger hub</source>
+        <translation>les trous du moyeu coupent le rotor en morceaux : utilisez des trous plus petits ou un moyeu plus grand</translation>
+    </message>
+    <message>
         <source>the hub&apos;s length must be greater than zero</source>
         <translation>la longueur du moyeu doit être supérieure à zéro</translation>
+    </message>
+    <message>
+        <source>the hub&apos;s screw holes run into each other: use fewer or smaller holes or a larger circle</source>
+        <translation>les trous de vis du moyeu se chevauchent : utilisez des trous moins nombreux ou plus petits, ou un cercle plus grand</translation>
     </message>
     <message>
         <source>the id given is of no step the view has</source>
@@ -123162,8 +125966,20 @@ let gained = rho * (speeds - j * over);
         <translation>le diamètre d&apos;entrée doit être positif</translation>
     </message>
     <message>
+        <source>the inlet lip&apos;s radius must be greater than zero: leave it out for a sharp edge</source>
+        <translation>le rayon de la lèvre d&apos;entrée doit être supérieur à zéro : omettez-le pour une arête vive</translation>
+    </message>
+    <message>
         <source>the inlet width must be positive</source>
         <translation>la largeur d&apos;entrée doit être positive</translation>
+    </message>
+    <message>
+        <source>the inlet&apos;s radius is larger than the frame has room for: use a smaller one</source>
+        <translation>le rayon de l&apos;entrée est plus grand que ce que le cadre permet : utilisez-en un plus petit</translation>
+    </message>
+    <message>
+        <source>the inlet&apos;s radius must be greater than zero: leave it out for a sharp edge</source>
+        <translation>le rayon de l&apos;entrée doit être supérieur à zéro : omettez-le pour une arête vive</translation>
     </message>
     <message>
         <source>the inside of the wall runs past %1 faces, which are too small or too tightly curved for it to follow</source>
@@ -123376,6 +126192,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the least gap allowed is more than the largest</source>
         <translation>le plus petit jeu admis dépasse le plus grand</translation>
+    </message>
+    <message>
+        <source>the least thickness of the blade must be greater than zero</source>
+        <translation>l&apos;épaisseur minimale de la pale doit être supérieure à zéro</translation>
     </message>
     <message>
         <source>the leaves of a hinge are too short for its pin: use longer leaves or a thinner pin</source>
@@ -124382,6 +127202,10 @@ let gained = rho * (speeds - j * over);
         <translation>la surface médiane n&apos;a produit aucune forme</translation>
     </message>
     <message>
+        <source>the milestone cannot be recorded: %1</source>
+        <translation>le jalon ne peut pas être enregistré : %1</translation>
+    </message>
+    <message>
         <source>the minimum %1 is above the maximum %2</source>
         <translation>le minimum %1 est supérieur au maximum %2</translation>
     </message>
@@ -124618,6 +127442,78 @@ let gained = rho * (speeds - j * over);
         <translation>l&apos;étude de mouvement a besoin d&apos;un nom</translation>
     </message>
     <message>
+        <source>the motor cup&apos;s depth must be greater than zero</source>
+        <translation>la profondeur de la cloche moteur doit être supérieure à zéro</translation>
+    </message>
+    <message>
+        <source>the motor cup&apos;s inner diameter must be greater than zero</source>
+        <translation>le diamètre intérieur de la cloche moteur doit être supérieur à zéro</translation>
+    </message>
+    <message>
+        <source>the motor cup&apos;s wall must be greater than zero</source>
+        <translation>la paroi de la cloche moteur doit être supérieure à zéro</translation>
+    </message>
+    <message>
+        <source>the motor does not fit into its housing: make the housing larger or longer than the motor</source>
+        <translation>le moteur n&apos;entre pas dans son carter : rendez le carter plus large ou plus long que le moteur</translation>
+    </message>
+    <message>
+        <source>the motor housing is larger than the duct</source>
+        <translation>le carter du moteur est plus grand que le carénage</translation>
+    </message>
+    <message>
+        <source>the motor housing is too short for the stator: use a longer housing or a shorter chord</source>
+        <translation>le carter du moteur est trop court pour le stator : utilisez un carter plus long ou une corde plus courte</translation>
+    </message>
+    <message>
+        <source>the motor housing&apos;s diameter must be greater than zero</source>
+        <translation>le diamètre du carter du moteur doit être supérieur à zéro</translation>
+    </message>
+    <message>
+        <source>the motor housing&apos;s length must be greater than zero</source>
+        <translation>la longueur du carter du moteur doit être supérieure à zéro</translation>
+    </message>
+    <message>
+        <source>the motor mount is larger than the frame&apos;s opening</source>
+        <translation>le support moteur est plus grand que l&apos;ouverture du cadre</translation>
+    </message>
+    <message>
+        <source>the motor mount is thicker than the frame is deep</source>
+        <translation>le support moteur est plus épais que la profondeur du cadre</translation>
+    </message>
+    <message>
+        <source>the motor mount needs a frame that holds its struts</source>
+        <translation>le support moteur demande un cadre qui tienne ses bras</translation>
+    </message>
+    <message>
+        <source>the motor mount&apos;s diameter must be greater than zero</source>
+        <translation>le diamètre du support moteur doit être supérieur à zéro</translation>
+    </message>
+    <message>
+        <source>the motor mount&apos;s hole must be greater than zero: leave it out for none</source>
+        <translation>le trou du support moteur doit être supérieur à zéro : omettez-le s&apos;il n&apos;y en a pas</translation>
+    </message>
+    <message>
+        <source>the motor mount&apos;s thickness must be greater than zero</source>
+        <translation>l&apos;épaisseur du support moteur doit être supérieure à zéro</translation>
+    </message>
+    <message>
+        <source>the motor needs both its diameter and its length</source>
+        <translation>le moteur demande à la fois son diamètre et sa longueur</translation>
+    </message>
+    <message>
+        <source>the motor&apos;s diameter must be greater than zero</source>
+        <translation>le diamètre du moteur doit être supérieur à zéro</translation>
+    </message>
+    <message>
+        <source>the motor&apos;s length must be greater than zero</source>
+        <translation>la longueur du moteur doit être supérieure à zéro</translation>
+    </message>
+    <message>
+        <source>the motor&apos;s room or the opening for its wires cuts the housing apart: make it smaller</source>
+        <translation>le logement du moteur ou l&apos;ouverture pour ses fils coupe le carter en morceaux : réduisez-le</translation>
+    </message>
+    <message>
         <source>the mount face cannot be read: %1</source>
         <translation>la face de montage est illisible&#xa0;: %1</translation>
     </message>
@@ -124766,6 +127662,10 @@ let gained = rho * (speeds - j * over);
         <translation>le nom est vide</translation>
     </message>
     <message>
+        <source>the name is longer than %1 characters</source>
+        <translation>le nom dépasse %1 caractères</translation>
+    </message>
+    <message>
         <source>the name is not an edge&apos;s</source>
         <translation>le nom n&apos;est pas celui d&apos;une arête</translation>
     </message>
@@ -124782,12 +127682,20 @@ let gained = rho * (speeds - j * over);
         <translation>le nom d&apos;un corps</translation>
     </message>
     <message>
+        <source>the name of a column</source>
+        <translation>le nom d&apos;une colonne</translation>
+    </message>
+    <message>
         <source>the name of a drafted face was not read</source>
         <translation>le nom d&apos;une face dépouillée n&apos;a pas été lu</translation>
     </message>
     <message>
         <source>the name of a fixed edge was not read</source>
         <translation>le nom d&apos;une arête fixe n&apos;a pas été lu</translation>
+    </message>
+    <message>
+        <source>the name of a size</source>
+        <translation>le nom d&apos;une taille</translation>
     </message>
     <message>
         <source>the name of sheet rules</source>
@@ -125002,8 +127910,32 @@ let gained = rho * (speeds - j * over);
         <translation>les affectations de buses des plateaux (une bibliothèque ne conserve pas de plateaux&#xa0;: importez dans la conception pour les utiliser)</translation>
     </message>
     <message>
+        <source>the nozzle runs into the motor housing or its tail cone: use a longer duct, a shorter tail or a larger area</source>
+        <translation>la tuyère rencontre le carter du moteur ou son cône arrière : utilisez un carénage plus long, un cône plus court ou une aire plus grande</translation>
+    </message>
+    <message>
+        <source>the nozzle&apos;s area must be greater than zero</source>
+        <translation>l&apos;aire de la tuyère doit être supérieure à zéro</translation>
+    </message>
+    <message>
+        <source>the nozzle&apos;s length must be greater than zero</source>
+        <translation>la longueur de la tuyère doit être supérieure à zéro</translation>
+    </message>
+    <message>
+        <source>the nozzle, the stator and the opening for the wires need a duct</source>
+        <translation>la tuyère, le stator et l&apos;ouverture pour les fils demandent un carénage</translation>
+    </message>
+    <message>
+        <source>the number of blades</source>
+        <translation>le nombre de pales</translation>
+    </message>
+    <message>
         <source>the number of blades must be a whole number from 1 to %1</source>
         <translation>le nombre de pales doit être un entier de 1 à %1</translation>
+    </message>
+    <message>
+        <source>the number of ears</source>
+        <translation>le nombre d&apos;oreilles</translation>
     </message>
     <message>
         <source>the number of elements must be a whole number of at least %1, got %2</source>
@@ -125024,6 +127956,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the number of sections must be from 1 to %1, got %2</source>
         <translation>le nombre de sections doit être de 1 à %1, valeur reçue&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>the number of stator blades</source>
+        <translation>le nombre d&apos;aubes du stator</translation>
+    </message>
+    <message>
+        <source>the number of struts</source>
+        <translation>le nombre de bras</translation>
     </message>
     <message>
         <source>the number of triangles is for a die formed lofted flange laid flat by triangulation</source>
@@ -125430,6 +128370,22 @@ let gained = rho * (speeds - j * over);
         <translation>l&apos;ouverture pour une gouverne</translation>
     </message>
     <message>
+        <source>the opening for the wires cuts into the stator&apos;s blades: make it narrower or shorter, or use fewer blades</source>
+        <translation>l&apos;ouverture pour les fils entame les aubes du stator : rendez-la plus étroite ou plus courte, ou utilisez moins d&apos;aubes</translation>
+    </message>
+    <message>
+        <source>the opening for the wires is longer than the motor housing: make it shorter</source>
+        <translation>l&apos;ouverture pour les fils est plus longue que le carter du moteur : raccourcissez-la</translation>
+    </message>
+    <message>
+        <source>the opening for the wires needs a stator to go through</source>
+        <translation>l&apos;ouverture pour les fils demande un stator à traverser</translation>
+    </message>
+    <message>
+        <source>the opening is %1 mm wide, the frame %2 mm</source>
+        <translation>l&apos;ouverture fait %1 mm de large, le cadre %2 mm</translation>
+    </message>
+    <message>
         <source>the opening of the patch runs along no named face</source>
         <translation>l&apos;ouverture du remplissage ne longe aucune face nommée</translation>
     </message>
@@ -125558,8 +128514,28 @@ let gained = rho * (speeds - j * over);
         <translation>le diamètre de sortie doit être positif</translation>
     </message>
     <message>
+        <source>the outlet is too short: it must reach past the spiral&apos;s wall</source>
+        <translation>la sortie est trop courte : elle doit dépasser la paroi de la volute</translation>
+    </message>
+    <message>
         <source>the outlet width must be positive</source>
         <translation>la largeur de sortie doit être positive</translation>
+    </message>
+    <message>
+        <source>the outlet&apos;s direction must be a number</source>
+        <translation>la direction de la sortie doit être un nombre</translation>
+    </message>
+    <message>
+        <source>the outlet&apos;s height must be greater than zero</source>
+        <translation>la hauteur de la sortie doit être supérieure à zéro</translation>
+    </message>
+    <message>
+        <source>the outlet&apos;s length must be greater than zero</source>
+        <translation>la longueur de la sortie doit être supérieure à zéro</translation>
+    </message>
+    <message>
+        <source>the outlet&apos;s width must be greater than zero</source>
+        <translation>la largeur de la sortie doit être supérieure à zéro</translation>
     </message>
     <message>
         <source>the outliers by radius must use from 1 to %1 neighbors, got %2</source>
@@ -125710,8 +128686,28 @@ let gained = rho * (speeds - j * over);
         <translation>les paquets à commander ne peuvent pas être lus&#xa0;: %1</translation>
     </message>
     <message>
+        <source>the page contains control characters</source>
+        <translation>la page contient des caractères de contrôle</translation>
+    </message>
+    <message>
         <source>the page has more lines than an underlay keeps: the last ones are not drawn</source>
         <translation>la page a plus de lignes qu&apos;un sous-jacent n&apos;en garde&#xa0;: les dernières ne sont pas dessinées</translation>
+    </message>
+    <message>
+        <source>the page has more than one heading %1: give them different words to show one of their sections</source>
+        <translation>la page a plus d&apos;un titre %1 : donnez-leur des mots différents pour afficher l&apos;une de leurs sections</translation>
+    </message>
+    <message>
+        <source>the page has no heading %1</source>
+        <translation>la page n&apos;a pas de titre %1</translation>
+    </message>
+    <message>
+        <source>the page is longer than %1 MB</source>
+        <translation>la page dépasse %1 MB</translation>
+    </message>
+    <message>
+        <source>the page it shows is not in the design&apos;s Notebook</source>
+        <translation>la page affichée n&apos;est pas dans le Carnet de la conception</translation>
     </message>
     <message>
         <source>the page map</source>
@@ -126094,8 +129090,8 @@ let gained = rho * (speeds - j * over);
         <translation>la trajectoire passe à %1 mm d&apos;elle-même, plus près que la largeur de %2 mm de la section du tuyau, donc le tuyau se traverserait lui-même là&#xa0;: la Sélection de chaîne a aussi pris les courbes jointes à celles choisies&#xa0;; désactivez-la pour faire passer le tuyau uniquement le long des courbes choisies</translation>
     </message>
     <message>
-        <source>the path comes within %1 mm of itself, closer than the pipe&apos;s section of %2 mm is wide, so the pipe would pass through itself there; make the section smaller than %3 mm or keep the parts of the path further apart</source>
-        <translation>la trajectoire passe à %1 mm d&apos;elle-même, plus près que la largeur de %2 mm de la section du tuyau, donc le tuyau se traverserait lui-même là&#xa0;; rendez la section plus petite que %3 mm ou éloignez davantage les parties de la trajectoire</translation>
+        <source>the path comes within %1 mm of itself, closer than the pipe&apos;s section of %2 mm is wide, so the pipe would pass through itself there; make Section Size smaller than %3 mm or keep the parts of the path further apart</source>
+        <translation>la trajectoire passe à %1 mm d&apos;elle-même, plus près que la largeur de %2 mm de la section du tuyau, donc le tuyau se traverserait lui-même là ; réduisez Taille de la section à moins de %3 mm ou écartez davantage les parties de la trajectoire</translation>
     </message>
     <message>
         <source>the path comes within %1 mm of itself, closer than the profile&apos;s %2 mm width around the path, so the sweep would pass through itself there: Chain Selection also took the curves joined to the picked ones; turn it off to sweep along the picked curves alone</source>
@@ -126612,6 +129608,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the pin holds nothing</source>
         <translation>le pivot ne maintient rien</translation>
+    </message>
+    <message>
+        <source>the pin of page %1: %2</source>
+        <translation>l&apos;épingle de la page %1 : %2</translation>
+    </message>
+    <message>
+        <source>the pin&apos;s target: %1</source>
+        <translation>la cible de l&apos;épingle : %1</translation>
     </message>
     <message>
         <source>the pinion&apos;s bore reaches its tooth roots: make it smaller</source>
@@ -129018,6 +132022,10 @@ let gained = rho * (speeds - j * over);
         <translation>la dépouille des nervures a besoin d&apos;un angle de dépouille, ou d&apos;une règle plastique d&apos;où le prendre</translation>
     </message>
     <message>
+        <source>the ring at the blades&apos; tips has no width</source>
+        <translation>l&apos;anneau en bout de pale n&apos;a pas de largeur</translation>
+    </message>
+    <message>
         <source>the ring gap is over a twentieth of the ring&apos;s diameter: that is no narrow gap</source>
         <translation>le jeu à la bague dépasse un vingtième du diamètre de la bague&#xa0;: ce n&apos;est pas un jeu étroit</translation>
     </message>
@@ -129202,6 +132210,10 @@ let gained = rho * (speeds - j * over);
         <translation>la vitesse de rotation doit être positive</translation>
     </message>
     <message>
+        <source>the rotation speed must not be negative</source>
+        <translation>la vitesse de rotation ne doit pas être négative</translation>
+    </message>
+    <message>
         <source>the rotation turned %1 constraints off the sketch&apos;s axes: their lines held parallel or perpendicular to the first line instead</source>
         <translation>la rotation a écarté %1 contraintes des axes de l&apos;esquisse&#xa0;: leurs lignes sont maintenues parallèles ou perpendiculaires à la première ligne à la place</translation>
     </message>
@@ -129228,6 +132240,30 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the rotation&apos;s axis has no direction</source>
         <translation>l&apos;axe de la rotation n&apos;a pas de direction</translation>
+    </message>
+    <message>
+        <source>the rotor and its gap do not fit into the frame: use a larger frame or a smaller rotor</source>
+        <translation>le rotor et son jeu ne tiennent pas dans le cadre : utilisez un cadre plus grand ou un rotor plus petit</translation>
+    </message>
+    <message>
+        <source>the rotor is from %1 to %2 mm along the shaft, the motor mount from %3 to %4 mm</source>
+        <translation>le rotor va de %1 à %2 mm le long de l&apos;arbre, le support moteur de %3 à %4 mm</translation>
+    </message>
+    <message>
+        <source>the rotor touches its housing</source>
+        <translation>le rotor touche son carter</translation>
+    </message>
+    <message>
+        <source>the rotor touches its housing: move it, or make the hub, the blades or the part it touches shorter</source>
+        <translation>le rotor touche son carter : déplacez-le, ou raccourcissez le moyeu, les pales ou la partie qu&apos;il touche</translation>
+    </message>
+    <message>
+        <source>the rotor&apos;s diameter must be greater than zero</source>
+        <translation>le diamètre du rotor doit être supérieur à zéro</translation>
+    </message>
+    <message>
+        <source>the rotor&apos;s inset must be a number</source>
+        <translation>le retrait du rotor doit être un nombre</translation>
     </message>
     <message>
         <source>the roughness is a texture image: the stored value is used</source>
@@ -129386,6 +132422,10 @@ let gained = rho * (speeds - j * over);
         <translation>le tronçon %1 qui lui est joint est omis&#xa0;: %2</translation>
     </message>
     <message>
+        <source>the run picked is number %1 from 0, but the ends of %2 are given</source>
+        <translation>le tronçon désigné est le numéro %1 à partir de 0, mais les extrémités fournies sont celles de %2</translation>
+    </message>
+    <message>
         <source>the run-out leaves no single cutter</source>
         <translation>la sortie ne laisse pas un outil de coupe unique</translation>
     </message>
@@ -129476,6 +132516,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the schema has no classes</source>
         <translation>le schéma n&apos;a aucune classe</translation>
+    </message>
+    <message>
+        <source>the screw holes must lie in the hub, between its bore and its outside: change their circle or their diameter</source>
+        <translation>les trous de vis doivent se trouver dans le moyeu, entre son alésage et son extérieur : modifiez leur cercle ou leur diamètre</translation>
+    </message>
+    <message>
+        <source>the screw holes&apos; diameter must be greater than zero</source>
+        <translation>le diamètre des trous de vis doit être supérieur à zéro</translation>
     </message>
     <message>
         <source>the screw&apos;s hole goes into another plate than the slot&apos;s</source>
@@ -131112,6 +134160,10 @@ let gained = rho * (speeds - j * over);
         <translation>la courbe directrice %1 est un corps d&apos;un autre composant</translation>
     </message>
     <message>
+        <source>the spinner&apos;s length must be greater than zero</source>
+        <translation>la longueur du cône avant doit être supérieure à zéro</translation>
+    </message>
+    <message>
         <source>the spline (%1 mm) is thicker than the end face (%2 mm)</source>
         <translation>la cannelure (%1 mm) est plus épaisse que la face d&apos;extrémité (%2 mm)</translation>
     </message>
@@ -131326,6 +134378,26 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the statistical outliers&apos; spread must be greater than zero, got %1</source>
         <translation>la dispersion des valeurs aberrantes statistiques doit être supérieure à zéro, valeur reçue&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>the stator could not be joined with the duct: change its angles or its number of blades</source>
+        <translation>le stator n&apos;a pas pu être joint au carénage : modifiez ses angles ou son nombre d&apos;aubes</translation>
+    </message>
+    <message>
+        <source>the stator&apos;s angle to the shaft must be above -18 and below 90 degrees</source>
+        <translation>l&apos;angle du stator avec l&apos;arbre doit être supérieur à -18 et inférieur à 90 degrés</translation>
+    </message>
+    <message>
+        <source>the stator&apos;s blades cannot be made: change their number, chord, thickness or angles, or the motor housing</source>
+        <translation>les aubes du stator ne peuvent pas être créées : modifiez leur nombre, leur corde, leur épaisseur ou leurs angles, ou le carter du moteur</translation>
+    </message>
+    <message>
+        <source>the stator&apos;s chord must be greater than zero</source>
+        <translation>la corde du stator doit être supérieure à zéro</translation>
+    </message>
+    <message>
+        <source>the stator&apos;s thickness must be greater than zero</source>
+        <translation>l&apos;épaisseur du stator doit être supérieure à zéro</translation>
     </message>
     <message>
         <source>the step is gone from the explode view %1: the view shows the design assembled</source>
@@ -131564,6 +134636,26 @@ let gained = rho * (speeds - j * over);
         <translation>le modèle d&apos;analyse structurelle n&apos;est pas importé</translation>
     </message>
     <message>
+        <source>the struts are too wide for the motor mount or lean too far: use a larger mount or narrower struts</source>
+        <translation>les bras sont trop larges pour le support moteur ou trop inclinés : utilisez un support plus grand ou des bras plus étroits</translation>
+    </message>
+    <message>
+        <source>the struts could not be joined with the frame: change their count, width or lean</source>
+        <translation>les bras n&apos;ont pas pu être joints au cadre : modifiez leur nombre, leur largeur ou leur inclinaison</translation>
+    </message>
+    <message>
+        <source>the struts do not hold the motor mount: change their width or lean</source>
+        <translation>les bras ne tiennent pas le support moteur : modifiez leur largeur ou leur inclinaison</translation>
+    </message>
+    <message>
+        <source>the struts lean by %1 degrees at most, either way</source>
+        <translation>les bras s&apos;inclinent de %1 degrés au plus, dans un sens ou dans l&apos;autre</translation>
+    </message>
+    <message>
+        <source>the struts&apos; width must be greater than zero</source>
+        <translation>la largeur des bras doit être supérieure à zéro</translation>
+    </message>
+    <message>
         <source>the study</source>
         <translation>l&apos;étude</translation>
     </message>
@@ -131578,6 +134670,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the study has no body to cool</source>
         <translation>l&apos;étude n&apos;a pas de corps à refroidir</translation>
+    </message>
+    <message>
+        <source>the study has no body with a surface</source>
+        <translation>l&apos;étude n&apos;a aucun corps avec une surface</translation>
     </message>
     <message>
         <source>the study has no fixed temperature, convection or radiation</source>
@@ -131922,6 +135018,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the table&apos;s walk ends at %1 of %2 bytes, not 4 before the end</source>
         <translation>le parcours de la table se termine à l&apos;octet %1 sur %2, et non 4 octets avant la fin</translation>
+    </message>
+    <message>
+        <source>the tail cone&apos;s length must be greater than zero: leave it out for a flat end</source>
+        <translation>la longueur du cône arrière doit être supérieure à zéro : omettez-la pour une extrémité plate</translation>
     </message>
     <message>
         <source>the tangent</source>
@@ -132348,6 +135448,10 @@ let gained = rho * (speeds - j * over);
         <translation>l&apos;épaisseur d&apos;un profil aérodynamique de série 6 ou 6A doit aller de 1&#xa0;% à 30&#xa0;% de la corde&#xa0;: écrivez 12 % ou 0.12 pour douze pour cent</translation>
     </message>
     <message>
+        <source>the thickness of a curved plate must be greater than zero and at most 40 % of its chord</source>
+        <translation>l&apos;épaisseur d&apos;une plaque courbe doit être supérieure à zéro et au plus de 40 % de sa corde</translation>
+    </message>
+    <message>
         <source>the thickness of an airfoil must be from 0.1 % to less than 100 % of the chord: write 12 % or 0.12 for twelve percent</source>
         <translation>l&apos;épaisseur d&apos;un profil aérodynamique doit être d&apos;au moins 0,1&#xa0;% et inférieure à 100&#xa0;% de la corde&#xa0;: écrivez 12 % ou 0.12 pour douze pour cent</translation>
     </message>
@@ -132584,8 +135688,36 @@ let gained = rho * (speeds - j * over);
         <translation>les temps des échantillons temporels sont de type %1, et non une liste de doubles</translation>
     </message>
     <message>
+        <source>the tip gap must be greater than zero</source>
+        <translation>le jeu en bout de pale doit être supérieur à zéro</translation>
+    </message>
+    <message>
+        <source>the tip height leaves nothing of the gusset&apos;s long edge</source>
+        <translation>la hauteur de pointe ne laisse rien du grand bord du gousset</translation>
+    </message>
+    <message>
+        <source>the tip height must be greater than zero</source>
+        <translation>la hauteur de pointe doit être supérieure à zéro</translation>
+    </message>
+    <message>
         <source>the tip leaves no blade outside the hub: make it shorter</source>
         <translation>l&apos;extrémité ne laisse aucune pale hors du moyeu&#xa0;: raccourcissez-la</translation>
+    </message>
+    <message>
+        <source>the tip ring could not be joined with the blades: change its width or thickness</source>
+        <translation>l&apos;anneau d&apos;extrémité n&apos;a pas pu être joint aux pales : modifiez sa largeur ou son épaisseur</translation>
+    </message>
+    <message>
+        <source>the tip ring is too narrow for the blades: make it wider, or the blades flatter or narrower at the tip</source>
+        <translation>l&apos;anneau d&apos;extrémité est trop étroit pour les pales : élargissez-le, ou rendez les pales plus plates ou plus étroites au bout</translation>
+    </message>
+    <message>
+        <source>the tip ring&apos;s thickness must be greater than zero</source>
+        <translation>l&apos;épaisseur de l&apos;anneau d&apos;extrémité doit être supérieure à zéro</translation>
+    </message>
+    <message>
+        <source>the tip ring&apos;s width must be greater than zero</source>
+        <translation>la largeur de l&apos;anneau d&apos;extrémité doit être supérieure à zéro</translation>
     </message>
     <message>
         <source>the tip&apos;s chord reference must lie on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
@@ -132598,6 +135730,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the tip&apos;s rake angle must be at most 75 degrees either way</source>
         <translation>l&apos;angle d&apos;inclinaison de l&apos;extrémité doit être d&apos;au plus 75 degrés dans les deux sens</translation>
+    </message>
+    <message>
+        <source>the tips reach %1 mm in front of the middle</source>
+        <translation>les bouts de pale arrivent à %1 mm devant le milieu</translation>
     </message>
     <message>
         <source>the title block&apos;s SVG images name fonts this computer does not have (%1): the %2 file draws their text in %3</source>
@@ -132916,6 +136052,10 @@ let gained = rho * (speeds - j * over);
         <translation>les deux directions sont parallèles</translation>
     </message>
     <message>
+        <source>the two edges do not belong to one flat face: select two straight edges of the same flat face</source>
+        <translation>les deux arêtes n&apos;appartiennent pas à une même face plane : sélectionnez deux arêtes droites de la même face plane</translation>
+    </message>
+    <message>
         <source>the two edges no longer cross where it was picked</source>
         <translation>les deux arêtes ne se croisent plus là où il a été désigné</translation>
     </message>
@@ -133128,6 +136268,10 @@ let gained = rho * (speeds - j * over);
         <translation>les valeurs doivent être finies</translation>
     </message>
     <message>
+        <source>the values of %1 cannot be used: %2</source>
+        <translation>les valeurs de %1 ne peuvent pas être utilisées : %2</translation>
+    </message>
+    <message>
         <source>the values of %1 cannot be used: the design has no parameter %2 any more</source>
         <translation>les valeurs de %1 ne peuvent pas être utilisées&#xa0;: la conception n&apos;a plus de paramètre %2</translation>
     </message>
@@ -133138,6 +136282,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the values saved are the design&apos;s own</source>
         <translation>les valeurs enregistrées sont celles de la conception</translation>
+    </message>
+    <message>
+        <source>the vanes in the duct have no size</source>
+        <translation>les aubes fixes du carénage n&apos;ont pas de taille</translation>
     </message>
     <message>
         <source>the vector must be finite and not zero</source>
@@ -133684,6 +136832,14 @@ let gained = rho * (speeds - j * over);
         <translation>le nombre de dents de la roue doit être entier et au moins égal à %1, valeur reçue&#xa0;: %2</translation>
     </message>
     <message>
+        <source>the wheel&apos;s outer edge moves at %1 times the speed of sound; the method holds up to %2: lower the rotation speed</source>
+        <translation>le bord extérieur de la roue se déplace à %1 fois la vitesse du son ; la méthode est valable jusqu&apos;à %2 : réduisez la vitesse de rotation</translation>
+    </message>
+    <message>
+        <source>the wheel&apos;s outlet width must be greater than zero</source>
+        <translation>la largeur de sortie de la roue doit être supérieure à zéro</translation>
+    </message>
+    <message>
         <source>the whole body, faces or edges</source>
         <translation>le corps entier, des faces ou des arêtes</translation>
     </message>
@@ -133722,6 +136878,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the wind speed must be from 0 to %1 m/s</source>
         <translation>la vitesse du vent doit être comprise entre 0 et %1 m/s</translation>
+    </message>
+    <message>
+        <source>the wind turbine has no body</source>
+        <translation>l&apos;éolienne n&apos;a pas de corps</translation>
+    </message>
+    <message>
+        <source>the wind turbine has no size</source>
+        <translation>l&apos;éolienne n&apos;a pas de taille</translation>
     </message>
     <message>
         <source>the wind&apos;s speed must be positive</source>
@@ -134000,6 +137164,10 @@ let gained = rho * (speeds - j * over);
         <translation>le fichier donne %1, la géométrie mesure %2</translation>
     </message>
     <message>
+        <source>the file gives no size for the %1 image: %2 x %3 mm is used</source>
+        <translation>le fichier ne donne pas de taille pour l&apos;image %1 : %2 x %3 mm est utilisé</translation>
+    </message>
+    <message>
         <source>the flight was canceled</source>
         <translation>le vol a été annulé</translation>
     </message>
@@ -134076,6 +137244,10 @@ let gained = rho * (speeds - j * over);
         <translation>le nombre de nervures doit être de deux ou plus&#xa0;: celles des deux extrémités en font partie</translation>
     </message>
     <message>
+        <source>the number of screw holes in the hub</source>
+        <translation>le nombre de trous de vis dans le moyeu</translation>
+    </message>
+    <message>
         <source>the offsets from the ends leave no room for the ribs</source>
         <translation>les décalages depuis les extrémités ne laissent pas de place aux nervures</translation>
     </message>
@@ -134138,6 +137310,22 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the part of the chord that %1 has must end behind its start</source>
         <translation>la partie de la corde qu&apos;occupe %1 doit finir derrière son début</translation>
+    </message>
+    <message>
+        <source>the part of the curve that the blend&apos;s first end is on can no longer be found: pick the end again</source>
+        <translation>la partie de la courbe où se trouve la première extrémité du raccordement est introuvable : désignez de nouveau l&apos;extrémité</translation>
+    </message>
+    <message>
+        <source>the part of the curve that the blend&apos;s second end is on can no longer be found: pick the end again</source>
+        <translation>la partie de la courbe où se trouve la deuxième extrémité du raccordement est introuvable : désignez de nouveau l&apos;extrémité</translation>
+    </message>
+    <message>
+        <source>the part of the curve that the curve&apos;s end meets can no longer be found: pick it again</source>
+        <translation>la partie de la courbe que rencontre la fin de la courbe est introuvable : désignez-la de nouveau</translation>
+    </message>
+    <message>
+        <source>the part of the curve that the curve&apos;s start meets can no longer be found: pick it again</source>
+        <translation>la partie de la courbe que rencontre le début de la courbe est introuvable : désignez-la de nouveau</translation>
     </message>
     <message>
         <source>the part&apos;s mitered end has no length to follow</source>
@@ -134230,6 +137418,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the spacing of %1 must be greater than zero</source>
         <translation>l&apos;espacement de %1 doit être supérieur à zéro</translation>
+    </message>
+    <message>
+        <source>the span of %1 turns back on itself, so its strips cannot be laid on the bodies</source>
+        <translation>l&apos;envergure de %1 revient sur elle-même, ses bandes ne peuvent donc pas être posées sur les corps</translation>
     </message>
     <message>
         <source>the span of the panel “%1” is zero or too short to model</source>
@@ -134540,6 +137732,10 @@ let gained = rho * (speeds - j * over);
         <translation>il y a deux prises de vue %1</translation>
     </message>
     <message>
+        <source>there is a folder of this name already</source>
+        <translation>il y a déjà un dossier de ce nom</translation>
+    </message>
+    <message>
         <source>there is more after its top list</source>
         <translation>il y a encore du contenu après sa liste principale</translation>
     </message>
@@ -134574,6 +137770,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>there is no LICENSE file with the license&apos;s text or a note of it</source>
         <translation>il n&apos;y a pas de fichier LICENSE contenant le texte de la licence ou une mention de celle-ci</translation>
+    </message>
+    <message>
+        <source>there is no Named Place %1</source>
+        <translation>il n&apos;y a pas d&apos;emplacement nommé %1</translation>
     </message>
     <message>
         <source>there is no analysis %1</source>
@@ -134732,6 +137932,10 @@ let gained = rho * (speeds - j * over);
         <translation>il n&apos;y a pas de type de propriété propre %1</translation>
     </message>
     <message>
+        <source>there is no page %1</source>
+        <translation>il n&apos;y a pas de page %1</translation>
+    </message>
+    <message>
         <source>there is no parameter %1</source>
         <translation>il n&apos;y a pas de paramètre %1</translation>
     </message>
@@ -134814,6 +138018,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>there is no view of that name</source>
         <translation>il n&apos;y a pas de vue de ce nom</translation>
+    </message>
+    <message>
+        <source>there is no wind: the wind speed is not set</source>
+        <translation>il n&apos;y a pas de vent : la vitesse du vent n&apos;est pas définie</translation>
+    </message>
+    <message>
+        <source>there is no wind: the wind speed must be above 0</source>
+        <translation>il n&apos;y a pas de vent : la vitesse du vent doit être supérieure à 0</translation>
     </message>
     <message>
         <source>there is not enough memory to write the 3MF file of %1; choose a coarser refinement or export fewer bodies</source>
@@ -134938,6 +138150,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>this design</source>
         <translation>cette conception</translation>
+    </message>
+    <message>
+        <source>this design has no such milestone any more</source>
+        <translation>cette conception n&apos;a plus ce jalon</translation>
     </message>
     <message>
         <source>this design is edited in place in %1 already; finish there first</source>
@@ -135724,6 +138940,14 @@ let gained = rho * (speeds - j * over);
         <translation>la profondeur d&apos;annulation %1 dépasse la dernière étape (%2)</translation>
     </message>
     <message>
+        <source>uneven spacing</source>
+        <translation>espacement irrégulier</translation>
+    </message>
+    <message>
+        <source>uneven spacing needs %1 blades or more: fewer cannot be balanced</source>
+        <translation>un espacement irrégulier demande au moins %1 pales : un nombre inférieur ne peut pas être équilibré</translation>
+    </message>
+    <message>
         <source>unexpected character “%1”</source>
         <translation>caractère inattendu «&#xa0;%1&#xa0;»</translation>
     </message>
@@ -135814,6 +139038,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>unknown B-rep format “%1” (expected &quot;occt&quot;)</source>
         <translation>format B-rep «&#xa0;%1&#xa0;» inconnu (attendu&#xa0;: &quot;occt&quot;)</translation>
+    </message>
+    <message>
+        <source>unknown DWG version “%1” (expected r2000, r2004, r2007, r2010, r2013 or r2018)</source>
+        <translation>version DWG inconnue « %1 » (attendu : r2000, r2004, r2007, r2010, r2013 ou r2018)</translation>
     </message>
     <message>
         <source>unknown DXF version “%1” (expected r2000 or r12)</source>
@@ -136140,6 +139368,14 @@ let gained = rho * (speeds - j * over);
         <translation>fonctionnalité zip non prise en charge&#xa0;: %1</translation>
     </message>
     <message>
+        <source>unsupported: tapers, end scales and guide rails round a whole closed path</source>
+        <translation>non pris en charge : dépouilles, échelles de fin et rails de guidage sur une trajectoire fermée complète</translation>
+    </message>
+    <message>
+        <source>unsupported: twists, tapers, end scales and guide rails round a whole closed path</source>
+        <translation>non pris en charge : torsions, dépouilles, échelles de fin et rails de guidage sur une trajectoire fermée complète</translation>
+    </message>
+    <message>
         <source>untrim takes the holes away, the outer boundary out, or both</source>
         <translation>la suppression de la découpe enlève les trous, la limite extérieure, ou les deux</translation>
     </message>
@@ -136150,6 +139386,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>up to %1 shapes is not translated</source>
         <translation>l&apos;étendue jusqu&apos;à %1 formes n&apos;est pas convertie</translation>
+    </message>
+    <message>
+        <source>up to about </source>
+        <translation>jusqu&apos;à environ </translation>
     </message>
     <message>
         <source>up to date</source>
@@ -136524,6 +139764,10 @@ let gained = rho * (speeds - j * over);
         <translation>des parois de la tôle qui se rencontrent sans pli entre elles sont déchirées par le Jeu d&apos;angle à un endroit, chaque paroi étant coupée là et les plis voisins s&apos;arrêtant là où la déchirure le permet</translation>
     </message>
     <message>
+        <source>walls on the exact faces</source>
+        <translation>des parois sur les faces exactes</translation>
+    </message>
+    <message>
         <source>warning: %1 links %2 (component %3), outside the project: other copies of the project do not have it</source>
         <translation>avertissement&#xa0;: %1 lie %2 (composant %3), hors du projet&#xa0;: les autres copies du projet ne l&apos;ont pas</translation>
     </message>
@@ -136816,6 +140060,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>your organization keeps reports private</source>
         <translation>votre organisation garde les rapports privés</translation>
+    </message>
+    <message>
+        <source>your storage has no room for its 3D view</source>
+        <translation>votre espace de stockage n&apos;a pas de place pour sa vue 3D</translation>
     </message>
     <message>
         <source>zebra analysis</source>
@@ -138340,6 +141588,1195 @@ let gained = rho * (speeds - j * over);
         <translation>
             <numerusform>ce type d&apos;annotation prend %n élément désigné</numerusform>
             <numerusform>ce type d&apos;annotation prend %n éléments désignés</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 has no results along a path</source>
+        <translation>%1 n&apos;a pas de résultats le long d&apos;une trajectoire</translation>
+    </message>
+    <message>
+        <source>Contact Only</source>
+        <translation>Contact seulement</translation>
+    </message>
+    <message>
+        <source>%1: %2 links %3 in turn, so neither is updated from the other; it keeps the bodies saved with the project</source>
+        <translation>%1 : %2 lie à son tour %3, donc aucun des deux n&apos;est mis à jour depuis l&apos;autre ; il garde les corps enregistrés avec le projet</translation>
+    </message>
+    <message>
+        <source>%1: a design linked in %2 could not be read, so it keeps the bodies saved with the project</source>
+        <translation>%1 : une conception liée dans %2 n&apos;a pas pu être lue, il garde donc les corps enregistrés avec le projet</translation>
+    </message>
+    <message>
+        <source>cuts of several bodies at once</source>
+        <translation>coupes de plusieurs corps à la fois</translation>
+    </message>
+    <message>
+        <source>in %1, the linked designs could not be updated (%2); it is taken as it was saved</source>
+        <translation>dans %1, les conceptions liées n&apos;ont pas pu être mises à jour (%2) ; le fichier est pris tel qu&apos;il a été enregistré</translation>
+    </message>
+    <message>
+        <source>modified from %1</source>
+        <translation>modifié à partir de %1</translation>
+    </message>
+    <message>
+        <source>%1 is %2 mm long; the pipe&apos;s mitered corners need at least %3 mm there; make Section Size smaller than %4 mm</source>
+        <translation>%1 fait %2 mm de long ; les angles en onglet du tuyau demandent au moins %3 mm à cet endroit ; réduisez Taille de la section à moins de %4 mm</translation>
+    </message>
+    <message>
+        <source>; make Section Size smaller</source>
+        <translation> ; réduisez Taille de la section</translation>
+    </message>
+    <message>
+        <source>the path bends with radius %1 mm at %2; the pipe needs at least %3 mm; make Section Size smaller than %4 mm</source>
+        <translation>la trajectoire se courbe avec un rayon de %1 mm à %2 ; le tuyau a besoin d&apos;au moins %3 mm ; réduisez Taille de la section à moins de %4 mm</translation>
+    </message>
+    <message>
+        <source>measuring ahead</source>
+        <translation>la mesure anticipée</translation>
+    </message>
+    <message>
+        <source>vertices before a merge</source>
+        <translation>les sommets antérieurs à une réunion de faces</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n closed lines of the trace have no ends to fade: they are cut at their full depth.</source>
+        <translation>
+            <numerusform>%n ligne fermée du tracé n&apos;a pas d&apos;extrémités à estomper : elle est usinée à pleine profondeur.</numerusform>
+            <numerusform>%n lignes fermées du tracé n&apos;ont pas d&apos;extrémités à estomper : elles sont usinées à pleine profondeur.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 images are left out.</source>
+        <translation>%1 images sont omises.</translation>
+    </message>
+    <message>
+        <source>%1 of the trace&apos;s lines are too short for the fades: %2.</source>
+        <translation>%1 des lignes du tracé sont trop courtes pour les transitions progressives : %2.</translation>
+    </message>
+    <message>
+        <source>%1 of the trace&apos;s lines lie at its Top or over it and are not cut.</source>
+        <translation>%1 des lignes du tracé se trouvent à son « Haut » ou au-dessus et ne sont pas usinées.</translation>
+    </message>
+    <message>
+        <source>%1 shadings and patterns are left out.</source>
+        <translation>%1 dégradés et motifs sont omis.</translation>
+    </message>
+    <message>
+        <source>%1 texts are left out: cut by a clip, or in a font MitCad cannot read.</source>
+        <translation>%1 textes sont omis : coupés par un masque, ou dans une police que MitCad ne peut pas lire.</translation>
+    </message>
+    <message>
+        <source>%1 texts stay as outlines: cut by a clip, or the letters are not named in the file.</source>
+        <translation>%1 textes restent des contours : coupés par un masque, ou les lettres ne sont pas nommées dans le fichier.</translation>
+    </message>
+    <message>
+        <source>%1: the tapping waits at the bottom, and the post&apos;s first tapping line has no {dwell}: add it (P{dwell}), or set the operation&apos;s dwell to 0.</source>
+        <translation>%1 : le taraudage attend au fond, et la première ligne de taraudage du post-processeur n&apos;a pas de {dwell} : ajoutez-le (P{dwell}), ou mettez la temporisation de l&apos;opération à 0.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n images are left out.</source>
+        <translation>
+            <numerusform>%n image est omise.</numerusform>
+            <numerusform>%n images sont omises.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n of the trace&apos;s lines are too short for the fades: %1.</source>
+        <translation>
+            <numerusform>%n ligne du tracé est trop courte pour les transitions progressives : %1.</numerusform>
+            <numerusform>%n lignes du tracé sont trop courtes pour les transitions progressives : %1.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n of the trace&apos;s lines lie at its Top or over it and are not cut.</source>
+        <translation>
+            <numerusform>%n ligne du tracé se trouve à son « Haut » ou au-dessus et n&apos;est pas usinée.</numerusform>
+            <numerusform>%n lignes du tracé se trouvent à son « Haut » ou au-dessus et ne sont pas usinées.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n shadings and patterns are left out.</source>
+        <translation>
+            <numerusform>%n dégradé ou motif est omis.</numerusform>
+            <numerusform>%n dégradés et motifs sont omis.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n texts are left out: cut by a clip, or in a font MitCad cannot read.</source>
+        <translation>
+            <numerusform>%n texte est omis : coupé par un masque, ou dans une police que MitCad ne peut pas lire.</numerusform>
+            <numerusform>%n textes sont omis : coupés par un masque, ou dans une police que MitCad ne peut pas lire.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n texts stay as outlines: cut by a clip, or the letters are not named in the file.</source>
+        <translation>
+            <numerusform>%n texte reste sous forme de contours : coupé par un masque, ou les lettres ne sont pas nommées dans le fichier.</numerusform>
+            <numerusform>%n textes restent sous forme de contours : coupés par un masque, ou les lettres ne sont pas nommées dans le fichier.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>1 image is left out.</source>
+        <translation>1 image est omise.</translation>
+    </message>
+    <message>
+        <source>1 of the trace&apos;s lines is too short for the fades: %1.</source>
+        <translation>1 ligne du tracé est trop courte pour les transitions progressives : %1.</translation>
+    </message>
+    <message>
+        <source>1 of the trace&apos;s lines lies at its Top or over it and is not cut.</source>
+        <translation>1 ligne du tracé se trouve à son « Haut » ou au-dessus et n&apos;est pas usinée.</translation>
+    </message>
+    <message>
+        <source>1 shading or pattern is left out.</source>
+        <translation>1 dégradé ou motif est omis.</translation>
+    </message>
+    <message>
+        <source>1 text is left out: cut by a clip, or in a font MitCad cannot read.</source>
+        <translation>1 texte est omis : coupé par un masque, ou dans une police que MitCad ne peut pas lire.</translation>
+    </message>
+    <message>
+        <source>1 text stays as outlines: cut by a clip, or the letters are not named in the file.</source>
+        <translation>1 texte reste sous forme de contours : coupé par un masque, ou les lettres ne sont pas nommées dans le fichier.</translation>
+    </message>
+    <message>
+        <source>One edge of the blades is round and the other cut off square. The round one is taken as the front one: check which way the fan turns.</source>
+        <translation>Un bord des pales est arrondi et l&apos;autre coupé droit. L&apos;arrondi est pris comme bord d&apos;attaque : vérifiez dans quel sens le ventilateur tourne.</translation>
+    </message>
+    <message>
+        <source>One edge of the blades is round and the other cut off square. The round one is taken as the front one: check which way the propeller turns.</source>
+        <translation>Un bord des pales est arrondi et l&apos;autre coupé droit. L&apos;arrondi est pris comme bord d&apos;attaque : vérifiez dans quel sens l&apos;hélice tourne.</translation>
+    </message>
+    <message>
+        <source>One edge of the blades is round and the other cut off square. The round one is taken as the front one: check which way the wind turbine turns.</source>
+        <translation>Un bord des pales est arrondi et l&apos;autre coupé droit. L&apos;arrondi est pris comme bord d&apos;attaque : vérifiez dans quel sens l&apos;éolienne tourne.</translation>
+    </message>
+    <message>
+        <source>The bodies&apos; surfaces are under the stock&apos;s top: the tool goes down to each stroke through what stands over it at the Plunge Feedrate. Clear that first, or tick Skip Strokes in Air to go by what earlier operations left.</source>
+        <translation>Les surfaces des corps sont sous le haut du brut : l&apos;outil descend vers chaque trait à travers ce qui se trouve au-dessus, à l&apos;avance de plongée. Enlevez d&apos;abord cette matière, ou cochez « Ignorer les traits dans le vide » pour tenir compte de ce que les opérations précédentes ont laissé.</translation>
+    </message>
+    <message>
+        <source>a spiral does not rise along its axis: give its setbacks as an angle, an arc length or a ratio</source>
+        <translation>une spirale plane ne monte pas le long de son axe : donnez ses retraits sous forme d&apos;angle, de longueur d&apos;arc ou de rapport</translation>
+    </message>
+    <message>
+        <source>curves of several sources are one path for a Sweep&apos;s Path only: join them with Composite Curve, then pick that one curve</source>
+        <translation>des courbes de plusieurs sources ne forment une seule trajectoire que pour la « Trajectoire » d&apos;un balayage : joignez-les avec « Courbe composite », puis désignez cette seule courbe</translation>
+    </message>
+    <message>
+        <source>the curves do not make one chain with those that Chain Selection adds to them: turn it off to take the picked curves alone</source>
+        <translation>les courbes ne forment pas une seule chaîne avec celles que « Sélection de chaîne » leur ajoute : désactivez cette option pour ne prendre que les courbes désignées</translation>
+    </message>
+    <message>
+        <source>the end setback must be zero or more, got %1</source>
+        <translation>le retrait à la fin doit être supérieur ou égal à zéro, valeur reçue : %1</translation>
+    </message>
+    <message>
+        <source>the page has several links %1: say with line and column which one a target is for</source>
+        <translation>la page a plusieurs liens %1 : indiquez par la ligne et la colonne auquel s&apos;applique une cible</translation>
+    </message>
+    <message>
+        <source>the setbacks take away the whole winding: make them smaller, so that a part of it stays between them</source>
+        <translation>les retraits suppriment tout l&apos;enroulement : réduisez-les pour qu&apos;il en reste une partie entre eux</translation>
+    </message>
+    <message>
+        <source>the start setback must be zero or more, got %1</source>
+        <translation>le retrait au début doit être supérieur ou égal à zéro, valeur reçue : %1</translation>
+    </message>
+    <message>
+        <source>{&quot;joined&quot;: [...]} is taken as a sweep&apos;s `path` only</source>
+        <translation>{&quot;joined&quot;: [...]} ne s&apos;utilise que comme `path` d&apos;un balayage</translation>
+    </message>
+    <message>
+        <source>A line of the post&apos;s %1 joins {dwell} to another value or code: write it as a word of its own (P{dwell}), which is left out where the tapping does not wait.</source>
+        <translation>Une ligne de la partie « %1 » du post-processeur joint {dwell} à une autre valeur ou à un autre code : écrivez-le comme un mot séparé (P{dwell}), qui est omis là où le taraudage n&apos;attend pas.</translation>
+    </message>
+    <message>
+        <source>Connection “%1”: “%2” is not in the project. Upload it.</source>
+        <translation>Connexion « %1 » : « %2 » n&apos;est pas dans le projet. Envoyez-le.</translation>
+    </message>
+    <message>
+        <source>%1 has no triangles to import</source>
+        <translation>%1 n&apos;a pas de triangles à importer</translation>
+    </message>
+    <message>
+        <source>%1 is no mesh file (.stl, .obj or .3mf)</source>
+        <translation>%1 n&apos;est pas un fichier de maillage (.stl, .obj ou .3mf)</translation>
+    </message>
+    <message>
+        <source>The weld removed %1 of the mesh&apos;s %2 triangles, which changed its shape. The mesh is %3 mm across: check the unit it was inserted with, or reduce Weld Tolerance</source>
+        <translation>La soudure a supprimé %1 des %2 triangles du maillage, ce qui a changé sa forme. Le maillage mesure %3 mm de bout en bout : vérifiez l&apos;unité avec laquelle il a été inséré, ou réduisez Tolérance de soudure</translation>
+    </message>
+    <message>
+        <source>The weld removed 1 of the mesh&apos;s %1 triangles, which changed its shape. The mesh is %2 mm across: check the unit it was inserted with, or reduce Weld Tolerance</source>
+        <translation>La soudure a supprimé 1 des %1 triangles du maillage, ce qui a changé sa forme. Le maillage mesure %2 mm de bout en bout : vérifiez l&apos;unité avec laquelle il a été inséré, ou réduisez Tolérance de soudure</translation>
+    </message>
+    <message>
+        <source>a body is not a mesh body</source>
+        <translation>un corps n&apos;est pas un corps maillé</translation>
+    </message>
+    <message>
+        <source>body %1 is not a mesh body</source>
+        <translation>le corps %1 n&apos;est pas un corps maillé</translation>
+    </message>
+    <message numerus="yes">
+        <source>The weld removed %n of the mesh&apos;s %1 triangles, which changed its shape. The mesh is %2 mm across: check the unit it was inserted with, or reduce Weld Tolerance</source>
+        <translation>
+            <numerusform>La soudure a supprimé %n des %1 triangles du maillage, ce qui a changé sa forme. Le maillage mesure %2 mm de bout en bout : vérifiez l&apos;unité avec laquelle il a été inséré, ou réduisez Tolérance de soudure</numerusform>
+            <numerusform>La soudure a supprimé %n des %1 triangles du maillage, ce qui a changé sa forme. Le maillage mesure %2 mm de bout en bout : vérifiez l&apos;unité avec laquelle il a été inséré, ou réduisez Tolérance de soudure</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source> (%1 s of the wall clock)</source>
+        <translation> (%1 s de temps réel)</translation>
+    </message>
+    <message>
+        <source> after an earlier change joined the pieces of its face</source>
+        <translation> après qu&apos;une modification antérieure a réuni les morceaux de sa face</translation>
+    </message>
+    <message>
+        <source>&quot;whole_body&quot; is true or left out</source>
+        <translation>&quot;whole_body&quot; est true ou omis</translation>
+    </message>
+    <message>
+        <source>%1 edges found again after an earlier change joined the pieces of their faces. MitCad used the edges it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1 arêtes retrouvées après qu&apos;une modification antérieure a réuni les morceaux de leurs faces. MitCad a utilisé les arêtes trouvées à leur place ; Correction automatique, dans le menu contextuel de la fonction, les inscrit dans la fonction et efface cet avertissement</translation>
+    </message>
+    <message>
+        <source>%1 follows from %2: the one cannot be trimmed to the other (a cycle)</source>
+        <translation>%1 dépend de %2 : l&apos;un ne peut pas être ajusté à l&apos;autre (un cycle)</translation>
+    </message>
+    <message>
+        <source>%1 has no axis to measure</source>
+        <translation>%1 n&apos;a pas d&apos;axe à mesurer</translation>
+    </message>
+    <message>
+        <source>%1 has no folder %2 among its %3</source>
+        <translation>%1 n&apos;a pas de dossier %2 parmi ses %3</translation>
+    </message>
+    <message>
+        <source>%1 has no length to change</source>
+        <translation>%1 n&apos;a pas de longueur à modifier</translation>
+    </message>
+    <message>
+        <source>%1 has no section to cut</source>
+        <translation>%1 n&apos;a pas de section à couper</translation>
+    </message>
+    <message>
+        <source>%1 has no stress and strain of an element to read with this quantity</source>
+        <translation>%1 n&apos;a ni contrainte ni déformation d&apos;un élément à lire avec cette grandeur</translation>
+    </message>
+    <message>
+        <source>%1 has nothing unaveraged of this quantity: only the stresses and strains of its solid bodies are kept for each element</source>
+        <translation>%1 n&apos;a aucune valeur non moyennée de cette grandeur : seules les contraintes et les déformations de ses corps solides sont conservées pour chaque élément</translation>
+    </message>
+    <message>
+        <source>%1 is a body&apos;s outline, which a 3D sketch does not keep linked (it keeps edges, vertices and sketch entities one by one)</source>
+        <translation>%1 est le contour d&apos;un corps, qu&apos;une esquisse 3D ne garde pas lié (elle garde les arêtes, les sommets et les entités d&apos;esquisse un par un)</translation>
+    </message>
+    <message>
+        <source>%1 is a copy that %2 makes; suppress the copy in the pattern, or release it from the pattern first</source>
+        <translation>%1 est une copie créée par %2 ; désactivez la copie dans le réseau, ou libérez-la d&apos;abord du réseau</translation>
+    </message>
+    <message>
+        <source>%1 is a cut sheet: its components are nested, not aligned</source>
+        <translation>%1 est une feuille de débit : ses composants sont imbriqués, pas alignés</translation>
+    </message>
+    <message>
+        <source>%1 is a member of a timber frame, which is laid out as a whole</source>
+        <translation>%1 est un élément d&apos;une ossature bois, qui est disposée comme un tout</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: only a profile&apos;s end is trimmed</source>
+        <translation>%1 n&apos;est pas un profilé coupé à longueur : seule l&apos;extrémité d&apos;un profilé s&apos;ajuste</translation>
+    </message>
+    <message>
+        <source>%1 is not a Convert Mesh feature</source>
+        <translation>%1 n&apos;est pas une fonction Convertir le maillage</translation>
+    </message>
+    <message>
+        <source>%1 is not placed in the design at this point of the timeline</source>
+        <translation>%1 n&apos;est pas placé dans la conception à ce point de la chronologie</translation>
+    </message>
+    <message>
+        <source>%1 is not placed with an end: its length cannot be changed at one</source>
+        <translation>%1 n&apos;est pas placé par une extrémité : sa longueur ne peut pas être modifiée à l&apos;une d&apos;elles</translation>
+    </message>
+    <message>
+        <source>%1 is one of a spaced set, whose members are all alike</source>
+        <translation>%1 fait partie d&apos;une série à répartition égale, dont les éléments sont tous identiques</translation>
+    </message>
+    <message>
+        <source>%1 is placed %2 times: %3; give one of these paths</source>
+        <translation>%1 est placé %2 fois : %3 ; donnez l&apos;un de ces chemins</translation>
+    </message>
+    <message>
+        <source>%1 is placed by its End %2: trim its End %3, the other one stays where it is</source>
+        <translation>%1 est placé par son extrémité %2 : ajustez son extrémité %3, l&apos;autre reste où elle est</translation>
+    </message>
+    <message>
+        <source>%1 is placed on End %2 of %3 and would move with it</source>
+        <translation>%1 est placé sur l&apos;extrémité %2 de %3 et se déplacerait avec elle</translation>
+    </message>
+    <message>
+        <source>%1 is placed several times: trimming it would cut every one of them</source>
+        <translation>%1 est placé plusieurs fois : l&apos;ajuster couperait tous les exemplaires</translation>
+    </message>
+    <message>
+        <source>%1 is removed already</source>
+        <translation>%1 est déjà retiré</translation>
+    </message>
+    <message>
+        <source>%1 is removed at this point of the timeline; move the marker to before the Remove Component step to work in it</source>
+        <translation>%1 est retiré à ce point de la chronologie ; amenez le marqueur avant l&apos;étape Retirer le composant pour y travailler</translation>
+    </message>
+    <message>
+        <source>%1 is the design itself; it cannot be removed</source>
+        <translation>%1 est la conception elle-même ; elle ne peut pas être retirée</translation>
+    </message>
+    <message>
+        <source>%1 is tilted on its slot, which cuts its ends: set its tilt to 0 first</source>
+        <translation>%1 est incliné sur sa rainure, ce qui coupe ses extrémités : mettez d&apos;abord son inclinaison à 0</translation>
+    </message>
+    <message>
+        <source>%1 parameter table %2 of %3</source>
+        <translation>%1 tableau des paramètres %2 de %3</translation>
+    </message>
+    <message>
+        <source>%1 stands on %2, measured from its End A, and would move with it: trim End B, or flip %3 first</source>
+        <translation>%1 repose sur %2, mesuré depuis son extrémité A, et se déplacerait avec : ajustez l&apos;extrémité B, ou retournez d&apos;abord %3</translation>
+    </message>
+    <message>
+        <source>%1 takes the manual mass properties of %2</source>
+        <translation>%1 reprend les propriétés de masse manuelles de %2</translation>
+    </message>
+    <message>
+        <source>%1 vertices found again after an earlier change joined the pieces of their faces. MitCad used the vertices it found in their place; Auto Fix in the feature&apos;s context menu writes them into the feature and clears this warning</source>
+        <translation>%1 sommets retrouvés après qu&apos;une modification antérieure a réuni les morceaux de leurs faces. MitCad a utilisé les sommets trouvés à leur place ; Correction automatique, dans le menu contextuel de la fonction, les inscrit dans la fonction et efface cet avertissement</translation>
+    </message>
+    <message>
+        <source>%1 was not trimmed</source>
+        <translation>%1 n&apos;a pas été ajusté</translation>
+    </message>
+    <message>
+        <source>%1 was placed along its line in %2: activate it first</source>
+        <translation>%1 a été placé le long de sa ligne dans %2 : activez d&apos;abord ce composant</translation>
+    </message>
+    <message>
+        <source>%1 would be lost</source>
+        <translation>%1 serait perdu</translation>
+    </message>
+    <message>
+        <source>%1 would change with the profiles that are trimmed: pick it too, or trim them apart</source>
+        <translation>%1 changerait avec les profilés ajustés : désignez-le aussi, ou ajustez-les séparément</translation>
+    </message>
+    <message>
+        <source>%1&apos;s joint does not say how it stands: trim a profile placed on a side, an end, a plane or a line</source>
+        <translation>La liaison de %1 n&apos;indique pas sa position : ajustez un profilé placé sur un côté, une extrémité, un plan ou une ligne</translation>
+    </message>
+    <message>
+        <source>%1&apos;s length is gone</source>
+        <translation>La longueur de %1 n&apos;existe plus</translation>
+    </message>
+    <message>
+        <source>%1&apos;s line is gone</source>
+        <translation>La ligne de %1 n&apos;existe plus</translation>
+    </message>
+    <message>
+        <source>%1: the face has no direction</source>
+        <translation>%1 : la face n&apos;a pas de direction</translation>
+    </message>
+    <message>
+        <source>, its thread at work for %1 s</source>
+        <translation>, son thread actif pendant %1 s</translation>
+    </message>
+    <message>
+        <source>Add parameter table %1 to %2</source>
+        <translation>Ajouter le tableau des paramètres %1 à %2</translation>
+    </message>
+    <message>
+        <source>Align %1 items in %2 on %3</source>
+        <translation>Aligner %1 éléments dans %2 sur %3</translation>
+    </message>
+    <message>
+        <source>Aluminum - Bead Blasted</source>
+        <translation>Aluminium - microbillé</translation>
+    </message>
+    <message>
+        <source>Aluminum - Engine Turned</source>
+        <translation>Aluminium - bouchonné</translation>
+    </message>
+    <message>
+        <source>Apply template format to Parameter Table %1 of %2</source>
+        <translation>Appliquer le format du modèle au tableau des paramètres %1 de %2</translation>
+    </message>
+    <message>
+        <source>Brass - Bead Blasted</source>
+        <translation>Laiton - microbillé</translation>
+    </message>
+    <message>
+        <source>Brass - Engine Turned</source>
+        <translation>Laiton - bouchonné</translation>
+    </message>
+    <message>
+        <source>Change Tolerance in %1</source>
+        <translation>Modifier la tolérance dans %1</translation>
+    </message>
+    <message>
+        <source>Copper - Bead Blasted</source>
+        <translation>Cuivre - microbillé</translation>
+    </message>
+    <message>
+        <source>Copper - Engine Turned</source>
+        <translation>Cuivre - bouchonné</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 does not come to the face: nothing was changed</source>
+        <translation>L&apos;extrémité %1 de %2 n&apos;atteint pas la face : rien n&apos;a été modifié</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 follows the face it is trimmed to, which features of its own would not: give the end a cut of its own with Ends first</source>
+        <translation>L&apos;extrémité %1 de %2 suit la face à laquelle elle est ajustée, ce que ses propres fonctions ne feraient pas : donnez d&apos;abord à l&apos;extrémité sa propre coupe avec Extrémités</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has an end cap: remove it before trimming</source>
+        <translation>L&apos;extrémité %1 de %2 a un bouchon d&apos;extrémité : retirez-le avant l&apos;ajustement</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is cut or joined, its other end trimmed to a face: make End %3 square before flipping it</source>
+        <translation>L&apos;extrémité %1 de %2 est coupée ou assemblée, et son autre extrémité est ajustée à une face : mettez l&apos;extrémité %3 d&apos;équerre avant de le retourner</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is trimmed to a face, which may cut it at an angle: an end cap goes on a square end (square it with Ends first)</source>
+        <translation>L&apos;extrémité %1 de %2 est ajustée à une face, qui peut la couper en biais : un bouchon d&apos;extrémité se place sur une extrémité d&apos;équerre (mettez-la d&apos;abord d&apos;équerre avec Extrémités)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 would not stay where it is: nothing was changed</source>
+        <translation>L&apos;extrémité %1 de %2 ne resterait pas où elle est : rien n&apos;a été modifié</translation>
+    </message>
+    <message>
+        <source>End %1: the section passes the cut&apos;s long point</source>
+        <translation>Extrémité %1 : la section dépasse la pointe longue de la coupe</translation>
+    </message>
+    <message>
+        <source>Fit when a sketch is created</source>
+        <translation>Ajuster la vue à la création d&apos;une esquisse</translation>
+    </message>
+    <message>
+        <source>Found %1 regions of the mesh; planes: %2, cylinders: %3, cones: %4, spheres: %5, tori: %6, free-form: %7</source>
+        <translation>%1 régions trouvées dans le maillage ; plans : %2, cylindres : %3, cônes : %4, sphères : %5, tores : %6, forme libre : %7</translation>
+    </message>
+    <message>
+        <source>Found 1 region of the mesh; planes: %1, cylinders: %2, cones: %3, spheres: %4, tori: %5, free-form: %6</source>
+        <translation>1 région trouvée dans le maillage ; plans : %1, cylindres : %2, cônes : %3, sphères : %4, tores : %5, forme libre : %6</translation>
+    </message>
+    <message>
+        <source>Gap must be zero or more: an end stops at the face or short of it</source>
+        <translation>Le jeu doit être supérieur ou égal à zéro : une extrémité s&apos;arrête à la face ou avant elle</translation>
+    </message>
+    <message>
+        <source>MemoryGuard: went_on=%1, %2, failed_allocations=%3 in other work, at=%4 of %5</source>
+        <translation>MemoryGuard: went_on=%1, %2, failed_allocations=%3 dans un autre travail, at=%4 sur %5</translation>
+    </message>
+    <message>
+        <source>Move %1 items of %2</source>
+        <translation>Déplacer %1 éléments de %2</translation>
+    </message>
+    <message>
+        <source>Name of a new design</source>
+        <translation>Nom d&apos;une nouvelle conception</translation>
+    </message>
+    <message>
+        <source>No round surface of the mesh was recognized within the limits, so the solid keeps the mesh&apos;s own facets. The reconstruction quality report says why for each area</source>
+        <translation>Aucune surface ronde du maillage n&apos;a été reconnue dans les limites ; le solide garde donc les facettes du maillage. Le Rapport de qualité de la reconstruction en donne la raison pour chaque zone</translation>
+    </message>
+    <message>
+        <source>Recognized %1 surfaces; planes: %2, cylinders: %3, cones: %4, spheres: %5, tori: %6, areas left as facets: %7; largest distance from the mesh: %8 mm</source>
+        <translation>%1 surfaces reconnues ; plans : %2, cylindres : %3, cônes : %4, sphères : %5, tores : %6, zones laissées en facettes : %7 ; plus grande distance au maillage : %8 mm</translation>
+    </message>
+    <message>
+        <source>Recognized 1 surface; planes: %1, cylinders: %2, cones: %3, spheres: %4, tori: %5, areas left as facets: %6; largest distance from the mesh: %7 mm</source>
+        <translation>1 surface reconnue ; plans : %1, cylindres : %2, cônes : %3, sphères : %4, tores : %5, zones laissées en facettes : %6 ; plus grande distance au maillage : %7 mm</translation>
+    </message>
+    <message>
+        <source>Remove alignment on %1</source>
+        <translation>Retirer l&apos;alignement sur %1</translation>
+    </message>
+    <message>
+        <source>Rounded a measured diameter of %1 mm to %2 mm</source>
+        <translation>Diamètre mesuré de %1 mm arrondi à %2 mm</translation>
+    </message>
+    <message>
+        <source>Steel - Bead Blasted</source>
+        <translation>Acier - microbillé</translation>
+    </message>
+    <message>
+        <source>Steel - Engine Turned</source>
+        <translation>Acier - bouchonné</translation>
+    </message>
+    <message>
+        <source>Trimmed ends kept anew</source>
+        <translation>Extrémités ajustées mises à jour</translation>
+    </message>
+    <message>
+        <source>a Remove Component step before the cut ended occurrence %1</source>
+        <translation>une étape Retirer le composant avant la coupe a mis fin à l&apos;occurrence %1</translation>
+    </message>
+    <message>
+        <source>a body and its face are both selected to thicken</source>
+        <translation>un corps et sa face sont tous deux sélectionnés pour l&apos;épaississement</translation>
+    </message>
+    <message>
+        <source>a cone&apos;s tip refers to a missing face or vertex</source>
+        <translation>la pointe d&apos;un cône renvoie à une face ou à un sommet manquant</translation>
+    </message>
+    <message>
+        <source>a convex or concave weld needs its contour height</source>
+        <translation>une soudure convexe ou concave a besoin de sa hauteur de forme</translation>
+    </message>
+    <message>
+        <source>a face is only a part of a larger face after an earlier change: pick it again</source>
+        <translation>une face n&apos;est plus qu&apos;une partie d&apos;une face plus grande après une modification antérieure : désignez-la à nouveau</translation>
+    </message>
+    <message>
+        <source>a face is only a part of a larger face since an earlier join merged them: pick it again</source>
+        <translation>une face n&apos;est plus qu&apos;une partie d&apos;une face plus grande depuis qu&apos;une jonction antérieure les a réunies : désignez-la à nouveau</translation>
+    </message>
+    <message>
+        <source>a fillet weld across a root gap has no bevel height and no gap under the part</source>
+        <translation>une soudure d&apos;angle qui franchit un écartement à la racine n&apos;a ni hauteur de chanfrein ni jeu sous la pièce</translation>
+    </message>
+    <message>
+        <source>a fillet weld&apos;s gap under the part needs a penetration</source>
+        <translation>le jeu sous la pièce d&apos;une soudure d&apos;angle demande une pénétration</translation>
+    </message>
+    <message>
+        <source>a gap depth deeper than the groove needs a root gap or a gap between the parts</source>
+        <translation>une profondeur de jeu supérieure à celle du chanfrein demande un écartement à la racine ou un jeu entre les pièces</translation>
+    </message>
+    <message>
+        <source>a groove weld on both sides has no gap depth and no gap to leave empty</source>
+        <translation>une soudure bout à bout des deux côtés n&apos;a ni profondeur de jeu ni jeu à laisser vide</translation>
+    </message>
+    <message>
+        <source>a groove weld&apos;s contour is flush or convex</source>
+        <translation>la forme d&apos;une soudure bout à bout est arasée ou convexe</translation>
+    </message>
+    <message>
+        <source>a move is two numbers of millimeters</source>
+        <translation>un déplacement se compose de deux nombres en millimètres</translation>
+    </message>
+    <message>
+        <source>a nut pocket about a hole that is there takes that hole&apos;s diameter: leave out `diameter_tolerance`</source>
+        <translation>un logement d&apos;écrou autour d&apos;un trou existant prend le diamètre de ce trou : omettez `diameter_tolerance`</translation>
+    </message>
+    <message>
+        <source>a parameter table has its place, its rows, its settings, a text height and its colors only</source>
+        <translation>un tableau des paramètres n&apos;a que son emplacement, ses lignes, ses réglages, une hauteur de texte et ses couleurs</translation>
+    </message>
+    <message>
+        <source>a parameter table has no tags, origin, levels or grouping</source>
+        <translation>un tableau des paramètres n&apos;a ni étiquettes, ni origine, ni niveaux, ni regroupement</translation>
+    </message>
+    <message>
+        <source>a parameter table is on the sheet: give its `sheet`, `at` (its upper left corner), `table` and `parameter_table`, no view, picks, points, pen or text</source>
+        <translation>un tableau des paramètres est sur la feuille : donnez `sheet`, `at` (son coin supérieur gauche), `table` et `parameter_table`, sans vue, désignations, points, plume ni texte</translation>
+    </message>
+    <message>
+        <source>a parameter table&apos;s columns are %1, not %2</source>
+        <translation>les colonnes d&apos;un tableau des paramètres sont %1, pas %2</translation>
+    </message>
+    <message>
+        <source>a press-fit hole is not round and has no tolerance on its diameter: leave out `diameter_tolerance` or `press_fit`</source>
+        <translation>un trou à ajustement serré n&apos;est pas rond et n&apos;a pas de tolérance sur son diamètre : omettez `diameter_tolerance` ou `press_fit`</translation>
+    </message>
+    <message>
+        <source>a profile is trimmed to a flat face or a plane: pick one</source>
+        <translation>un profilé s&apos;ajuste à une face plane ou à un plan : désignez-en un</translation>
+    </message>
+    <message>
+        <source>a sheet&apos;s scale is &quot;1:2&quot;, &quot;2:1&quot;, an architectural scale such as 3/4&quot; = 1&apos;, a positive number, or &quot;fit&quot; on a sheet without views</source>
+        <translation>l&apos;échelle d&apos;une feuille est &quot;1:2&quot;, &quot;2:1&quot;, une échelle d&apos;architecte comme 3/4&quot; = 1&apos;, un nombre positif, ou &quot;fit&quot; sur une feuille sans vues</translation>
+    </message>
+    <message>
+        <source>a sheet&apos;s scale is a positive number</source>
+        <translation>l&apos;échelle d&apos;une feuille est un nombre positif</translation>
+    </message>
+    <message>
+        <source>a surface deviation, a number of segments and the recognition switches are Recognized Solid&apos;s (mode prismatic or hybrid) only</source>
+        <translation>un écart de surface, un nombre de segments et les options de reconnaissance ne concernent que Solide reconnu (mode prismatic ou hybrid)</translation>
+    </message>
+    <message>
+        <source>a tapped hole&apos;s size is its thread&apos;s: leave out `diameter_tolerance` or `thread`</source>
+        <translation>la taille d&apos;un trou taraudé est celle de son filetage : omettez `diameter_tolerance` ou `thread`</translation>
+    </message>
+    <message>
+        <source>a vertex found again after an earlier change joined the pieces of its face. MitCad used the vertex it found in its place; Auto Fix in the feature&apos;s context menu writes that vertex into the feature and clears this warning</source>
+        <translation>un sommet retrouvé après qu&apos;une modification antérieure a réuni les morceaux de sa face. MitCad a utilisé le sommet trouvé à sa place ; Correction automatique, dans le menu contextuel de la fonction, inscrit ce sommet dans la fonction et efface cet avertissement</translation>
+    </message>
+    <message>
+        <source>a whole body and a face of it are both selected to thicken</source>
+        <translation>un corps entier et l&apos;une de ses faces sont tous deux sélectionnés pour l&apos;épaississement</translation>
+    </message>
+    <message>
+        <source>a whole body&apos;s projection is its outline, no section and no part of a curve</source>
+        <translation>la projection d&apos;un corps entier est son contour, pas une section ni une partie de courbe</translation>
+    </message>
+    <message>
+        <source>a whole body&apos;s projection names its body</source>
+        <translation>la projection d&apos;un corps entier nomme son corps</translation>
+    </message>
+    <message>
+        <source>an alignment has two items or more</source>
+        <translation>un alignement comporte au moins deux éléments</translation>
+    </message>
+    <message>
+        <source>an angle is Faceted solid&apos;s (mode faceted) only</source>
+        <translation>un angle ne concerne que Solide à facettes (mode faceted)</translation>
+    </message>
+    <message>
+        <source>an edge found again after an earlier change joined the pieces of its face. MitCad used the edge it found in its place; Auto Fix in the feature&apos;s context menu writes that edge into the feature and clears this warning</source>
+        <translation>une arête retrouvée après qu&apos;une modification antérieure a réuni les morceaux de sa face. MitCad a utilisé l&apos;arête trouvée à sa place ; Correction automatique, dans le menu contextuel de la fonction, inscrit cette arête dans la fonction et efface cet avertissement</translation>
+    </message>
+    <message>
+        <source>an edge is only a part of a longer edge since an earlier join merged its faces: pick it again</source>
+        <translation>une arête n&apos;est plus qu&apos;une partie d&apos;une arête plus longue depuis qu&apos;une jonction antérieure a réuni ses faces : désignez-la à nouveau</translation>
+    </message>
+    <message>
+        <source>an item is in one column and one row at most</source>
+        <translation>un élément se trouve au plus dans une colonne et une ligne</translation>
+    </message>
+    <message>
+        <source>triangulations that go on past a cancel</source>
+        <translation>les triangulations qui se poursuivent après une annulation</translation>
+    </message>
+    <message>
+        <source>trim: %1 is no plane</source>
+        <translation>ajustement : %1 n&apos;est pas un plan</translation>
+    </message>
+    <message>
+        <source>trim: an end&apos;s cut is measured in parameters of the feature&apos;s own; give their first values as numbers, not “%1”</source>
+        <translation>ajustement : la coupe d&apos;une extrémité se mesure en paramètres propres à la fonction ; donnez leurs premières valeurs en nombres, pas « %1 »</translation>
+    </message>
+    <message>
+        <source>trim: the mode is to_face</source>
+        <translation>ajustement : le mode est to_face</translation>
+    </message>
+    <message>
+        <source>trim: the section is empty</source>
+        <translation>ajustement : la section est vide</translation>
+    </message>
+    <message>
+        <source>without their tolerances: %1</source>
+        <translation>sans leurs tolérances : %1</translation>
+    </message>
+    <message>
+        <source>pick the profiles to trim or extend</source>
+        <translation>désignez les profilés à ajuster ou à prolonger</translation>
+    </message>
+    <message>
+        <source>projection of %1: the body is not there before the sketch</source>
+        <translation>projection de %1 : le corps n&apos;existe pas avant l&apos;esquisse</translation>
+    </message>
+    <message>
+        <source>roundings to set the radius of</source>
+        <translation>les arrondis dont le rayon est à définir</translation>
+    </message>
+    <message>
+        <source>select a flat face, a straight edge or a vertex to measure from and a flat face of the same body to move, or two straight edges of one flat face</source>
+        <translation>sélectionnez une face plane, une arête droite ou un sommet depuis lequel mesurer et une face plane du même corps à déplacer, ou deux arêtes droites d&apos;une même face plane</translation>
+    </message>
+    <message>
+        <source>select two items or more to align</source>
+        <translation>sélectionnez au moins deux éléments à aligner</translation>
+    </message>
+    <message>
+        <source>selections of a surface&apos;s faces</source>
+        <translation>les sélections de faces d&apos;une surface</translation>
+    </message>
+    <message>
+        <source>shells of the mesh cross each other (parts of the surface pass through one another); Convert Mesh needs shells that lie apart or wholly inside one another</source>
+        <translation>des coques du maillage se croisent (des parties de la surface se traversent) ; Convertir le maillage demande des coques séparées ou entièrement contenues les unes dans les autres</translation>
+    </message>
+    <message>
+        <source>sketch.project needs a source, or a body to project whole</source>
+        <translation>sketch.project a besoin d&apos;une source, ou d&apos;un corps à projeter en entier</translation>
+    </message>
+    <message>
+        <source>the %1 cannot be moved there and stays where it is</source>
+        <translation>impossible de déplacer cet élément à cet endroit, il reste où il est : %1</translation>
+    </message>
+    <message>
+        <source>the %1 faces made of the mesh do not build a closed solid (%2 left out); no geometry was converted</source>
+        <translation>les %1 faces tirées du maillage ne forment pas un solide fermé (%2 omises) ; aucune géométrie n&apos;a été convertie</translation>
+    </message>
+    <message>
+        <source>the %1 faces made of the mesh do not build a closed solid (%2 left out; %3); no geometry was converted</source>
+        <translation>les %1 faces tirées du maillage ne forment pas un solide fermé (%2 omises ; %3) ; aucune géométrie n&apos;a été convertie</translation>
+    </message>
+    <message>
+        <source>the %1 has no place of its own to align</source>
+        <translation>cet élément n&apos;a pas d&apos;emplacement propre à aligner : %1</translation>
+    </message>
+    <message>
+        <source>the %1 is held by an offset and was not aligned</source>
+        <translation>cet élément est tenu par un décalage et n&apos;a pas été aligné : %1</translation>
+    </message>
+    <message>
+        <source>the %1 keeps in line with its parent view and was not aligned: align the parent view instead</source>
+        <translation>cet élément reste aligné sur sa vue parente et n&apos;a pas été aligné : %1 ; alignez plutôt la vue parente</translation>
+    </message>
+    <message>
+        <source>the Twist Angle of a sweep must lie between -360000 and 360000 deg</source>
+        <translation>l&apos;Angle de torsion d&apos;un balayage doit être compris entre -360000 et 360000 deg</translation>
+    </message>
+    <message>
+        <source>the angle must be a number, got %1</source>
+        <translation>l&apos;angle doit être un nombre, valeur reçue : %1</translation>
+    </message>
+    <message>
+        <source>the body has no %1 %2 of its own any more: an earlier join made it one of the %3 parts of %4 %5; pick it again</source>
+        <translation>le corps n&apos;a plus d&apos;élément %1 %2 qui lui soit propre : une jonction antérieure en a fait l&apos;une des %3 parties de %4 %5 ; désignez-le à nouveau</translation>
+    </message>
+    <message>
+        <source>the body has no face %1 of its own, only face %2, which it was a part of; pick it again</source>
+        <translation>le corps n&apos;a pas de face %1 propre, seulement la face %2, dont elle faisait partie ; désignez-la à nouveau</translation>
+    </message>
+    <message>
+        <source>the body has no face of its own, an only face, which it was a part of; pick it again</source>
+        <translation>le corps n&apos;a pas de face propre, seulement une face dont elle faisait partie ; désignez-la à nouveau</translation>
+    </message>
+    <message>
+        <source>the body was not copied</source>
+        <translation>le corps n&apos;a pas été copié</translation>
+    </message>
+    <message>
+        <source>the component is removed by an earlier step already</source>
+        <translation>le composant est déjà retiré par une étape antérieure</translation>
+    </message>
+    <message>
+        <source>the component it removes is not placed at this point of the timeline</source>
+        <translation>le composant qu&apos;elle retire n&apos;est pas placé à ce point de la chronologie</translation>
+    </message>
+    <message>
+        <source>the component it removes is not placed there any more</source>
+        <translation>le composant qu&apos;elle retire n&apos;y est plus placé</translation>
+    </message>
+    <message>
+        <source>the conversion needs a tolerance</source>
+        <translation>la conversion a besoin d&apos;une tolérance</translation>
+    </message>
+    <message>
+        <source>the cut&apos;s angle would be %1 degrees; it is below %2</source>
+        <translation>l&apos;angle de la coupe serait de %1 degrés ; il doit être inférieur à %2</translation>
+    </message>
+    <message>
+        <source>the design has no parameter %1 to list in the table</source>
+        <translation>la conception n&apos;a pas de paramètre %1 à lister dans le tableau</translation>
+    </message>
+    <message>
+        <source>the display of the view that gives the sheet&apos;s scale is locked: unlock it first (Display Locked in its Properties)</source>
+        <translation>l&apos;affichage de la vue qui donne l&apos;échelle de la feuille est verrouillé : déverrouillez-le d&apos;abord (Affichage verrouillé dans ses Propriétés)</translation>
+    </message>
+    <message>
+        <source>the distance label of an offset is no dimension and has no tolerance</source>
+        <translation>l&apos;étiquette de distance d&apos;un décalage n&apos;est pas une cote et n&apos;a pas de tolérance</translation>
+    </message>
+    <message>
+        <source>the distance to the face must be greater than zero</source>
+        <translation>la distance à la face doit être supérieure à zéro</translation>
+    </message>
+    <message>
+        <source>the exact faceted conversion takes no tolerance: it joins only corners at the same place</source>
+        <translation>la conversion exacte à facettes ne prend pas de tolérance : elle ne joint que les sommets situés au même endroit</translation>
+    </message>
+    <message>
+        <source>the face cannot be set to this distance: the faces around it do not let it move there</source>
+        <translation>la face ne peut pas être mise à cette distance : les faces qui l&apos;entourent ne lui permettent pas de s&apos;y déplacer</translation>
+    </message>
+    <message>
+        <source>the face cuts through End %1 of %2, which has to stay as it is</source>
+        <translation>la face traverse l&apos;extrémité %1 de %2, qui doit rester telle quelle</translation>
+    </message>
+    <message>
+        <source>the face has no direction</source>
+        <translation>la face n&apos;a pas de direction</translation>
+    </message>
+    <message>
+        <source>the face is not a rounding of one radius between two faces it runs smoothly into: select the rounding of an edge</source>
+        <translation>la face n&apos;est pas un arrondi d&apos;un seul rayon entre deux faces qu&apos;il rejoint en continuité : sélectionnez l&apos;arrondi d&apos;une arête</translation>
+    </message>
+    <message>
+        <source>the face is on %1 itself: a profile is trimmed to another component&apos;s face</source>
+        <translation>la face est sur %1 même : un profilé s&apos;ajuste à la face d&apos;un autre composant</translation>
+    </message>
+    <message>
+        <source>the face leaves nothing of %1: it is at or behind its other end</source>
+        <translation>la face ne laisse rien de %1 : elle est au niveau de son autre extrémité ou derrière</translation>
+    </message>
+    <message>
+        <source>the face leaves nothing of the profile: it is at or behind the profile&apos;s other end</source>
+        <translation>la face ne laisse rien du profilé : elle est au niveau de son autre extrémité ou derrière</translation>
+    </message>
+    <message>
+        <source>the face runs along the profile: it gives its end no cut. Pick a face across it</source>
+        <translation>la face longe le profilé : elle ne coupe pas son extrémité. Désignez une face qui le traverse</translation>
+    </message>
+    <message>
+        <source>the face to move is not flat: select a flat face</source>
+        <translation>la face à déplacer n&apos;est pas plane : sélectionnez une face plane</translation>
+    </message>
+    <message>
+        <source>the file could not be imported because the geometry kernel could not get the memory that one step asked for, at %1. The system is not short of memory: the step itself asked for too much. The design is as it was before the import. Send the file with Help › Send Feedback so that this can be repaired</source>
+        <translation>le fichier n&apos;a pas pu être importé, car le noyau géométrique n&apos;a pas pu obtenir la mémoire demandée par une étape, à %1. Le système ne manque pas de mémoire : c&apos;est l&apos;étape elle-même qui en a trop demandé. La conception est telle qu&apos;elle était avant l&apos;import. Envoyez le fichier avec Aide › Envoyer des commentaires pour que ce problème puisse être corrigé</translation>
+    </message>
+    <message>
+        <source>the geometry kernel made %1 faces of the %2 of the solid; no geometry was converted</source>
+        <translation>le noyau géométrique a créé %1 faces sur les %2 du solide ; aucune géométrie n&apos;a été convertie</translation>
+    </message>
+    <message>
+        <source>the item the others are aligned to is one of the items</source>
+        <translation>l&apos;élément sur lequel les autres sont alignés doit être l&apos;un des éléments à aligner</translation>
+    </message>
+    <message>
+        <source>the items aligned with it stay: %1</source>
+        <translation>les éléments alignés avec lui restent en place : %1</translation>
+    </message>
+    <message>
+        <source>the items are on more than one sheet: give items of one sheet</source>
+        <translation>les éléments sont sur plusieurs feuilles : donnez des éléments d&apos;une seule feuille</translation>
+    </message>
+    <message>
+        <source>the largest surface deviation must be between 0.000001 and 1 mm, got %1</source>
+        <translation>le plus grand écart de surface doit être compris entre 0.000001 et 1 mm, valeur reçue : %1</translation>
+    </message>
+    <message>
+        <source>the length would be %1 mm</source>
+        <translation>la longueur serait de %1 mm</translation>
+    </message>
+    <message>
+        <source>the mesh cannot be oriented: it is a surface with one side only; Repair Mesh removes the triangles where it turns over onto its other side</source>
+        <translation>le maillage ne peut pas être orienté : c&apos;est une surface à une seule face ; Réparer le maillage retire les triangles là où elle se retourne sur son autre côté</translation>
+    </message>
+    <message>
+        <source>the mesh cannot be oriented; Repair Mesh repairs it</source>
+        <translation>le maillage ne peut pas être orienté ; Réparer le maillage le répare</translation>
+    </message>
+    <message>
+        <source>the mesh has %1 triangles; Convert Mesh takes at most %2</source>
+        <translation>le maillage a %1 triangles ; Convertir le maillage en accepte au plus %2</translation>
+    </message>
+    <message>
+        <source>the mesh needs repair first: a piece of it encloses no volume (a double layer of triangles with nothing inside); Repair Mesh removes such a piece where it is flat</source>
+        <translation>le maillage doit d&apos;abord être réparé : un morceau n&apos;enferme aucun volume (une double couche de triangles sans rien à l&apos;intérieur) ; Réparer le maillage retire un tel morceau là où il est plat</translation>
+    </message>
+    <message>
+        <source>the mesh needs repair first: edges of one triangle only: %1, edges of more than two triangles: %2; this conversion joins only corners at the same place and changes nothing else. Repair Mesh closes gaps and holes, and Faceted Solid joins close corners by its Weld Tolerance</source>
+        <translation>le maillage doit d&apos;abord être réparé : arêtes d&apos;un seul triangle : %1, arêtes de plus de deux triangles : %2 ; cette conversion ne joint que les sommets situés au même endroit et ne change rien d&apos;autre. Réparer le maillage ferme les écarts et les trous, et Solide à facettes joint les sommets proches avec sa Tolérance de soudure</translation>
+    </message>
+    <message>
+        <source>the mesh&apos;s shells do not nest inside one another consistently; Convert Mesh needs shells that lie apart or wholly inside one another</source>
+        <translation>les coques du maillage ne s&apos;emboîtent pas de façon cohérente ; Convertir le maillage demande des coques séparées ou entièrement contenues les unes dans les autres</translation>
+    </message>
+    <message>
+        <source>the mesh&apos;s triangles do not make faces with an area; no geometry was converted</source>
+        <translation>les triangles du maillage ne forment pas de faces ayant une aire ; aucune géométrie n&apos;a été convertie</translation>
+    </message>
+    <message>
+        <source>the mesh_convert_report query needs the feature&apos;s uid</source>
+        <translation>la requête mesh_convert_report a besoin de l&apos;uid de la fonction</translation>
+    </message>
+    <message>
+        <source>the neighboring faces leave no room for a rounding of this radius</source>
+        <translation>les faces voisines ne laissent pas de place pour un arrondi de ce rayon</translation>
+    </message>
+    <message>
+        <source>the operation was stopped because the geometry kernel could not get the memory that one step asked for, at %1. The system is not short of memory: the step itself asked for too much. The document is as it was before the command. Send the design with Help › Send Feedback so that this can be repaired</source>
+        <translation>l&apos;opération a été arrêtée, car le noyau géométrique n&apos;a pas pu obtenir la mémoire demandée par une étape, à %1. Le système ne manque pas de mémoire : c&apos;est l&apos;étape elle-même qui en a trop demandé. Le document est tel qu&apos;il était avant la commande. Envoyez la conception avec Aide › Envoyer des commentaires pour que ce problème puisse être corrigé</translation>
+    </message>
+    <message>
+        <source>the operation was stopped because the geometry kernel could not get the memory that one step asked for, at %1. The system is not short of memory: the step itself asked for too much. The sketch and the document are as they were before the command. Send the design with Help › Send Feedback so that this can be repaired</source>
+        <translation>l&apos;opération a été arrêtée, car le noyau géométrique n&apos;a pas pu obtenir la mémoire demandée par une étape, à %1. Le système ne manque pas de mémoire : c&apos;est l&apos;étape elle-même qui en a trop demandé. L&apos;esquisse et le document sont tels qu&apos;ils étaient avant la commande. Envoyez la conception avec Aide › Envoyer des commentaires pour que ce problème puisse être corrigé</translation>
+    </message>
+    <message>
+        <source>the part&apos;s end is trimmed to a face</source>
+        <translation>l&apos;extrémité de la pièce est ajustée à une face</translation>
+    </message>
+    <message>
+        <source>the point to measure from lies in the plane of the face to move: select a face with a distance to it</source>
+        <translation>le point depuis lequel mesurer est dans le plan de la face à déplacer : sélectionnez une face à distance de ce point</translation>
+    </message>
+    <message>
+        <source>the profile it trims is gone</source>
+        <translation>le profilé qu&apos;elle ajuste n&apos;existe plus</translation>
+    </message>
+    <message>
+        <source>the profile no longer runs along its line: trim its end again</source>
+        <translation>le profilé ne suit plus sa ligne : ajustez de nouveau son extrémité</translation>
+    </message>
+    <message>
+        <source>the profile&apos;s section has no size: trim it again</source>
+        <translation>la section du profilé n&apos;a pas de taille : ajustez-le de nouveau</translation>
+    </message>
+    <message>
+        <source>a projection needs a source or a body</source>
+        <translation>une projection a besoin d&apos;une source ou d&apos;un corps</translation>
+    </message>
+    <message>
+        <source>body %1 and its face %2 are both selected to thicken</source>
+        <translation>le corps %1 et sa face %2 sont tous deux sélectionnés pour l&apos;épaississement</translation>
+    </message>
+    <message>
+        <source>both ends of %1 are picked: one face is at one end of a profile</source>
+        <translation>les deux extrémités de %1 sont désignées : une face correspond à une seule extrémité d&apos;un profilé</translation>
+    </message>
+    <message>
+        <source>dimensions lost their tolerances: a 3D sketch&apos;s dimensions have none</source>
+        <translation>des cotes ont perdu leurs tolérances : les cotes d&apos;une esquisse 3D n&apos;en ont pas</translation>
+    </message>
+    <message>
+        <source>face to move</source>
+        <translation>face à déplacer</translation>
+    </message>
+    <message>
+        <source>give the dimension a new value or a tolerance</source>
+        <translation>donnez à la cote une nouvelle valeur ou une tolérance</translation>
+    </message>
+    <message>
+        <source>give the items, views or annotations</source>
+        <translation>donnez les éléments, les vues ou les annotations</translation>
+    </message>
+    <message>
+        <source>how the profile is placed has changed: trim its end again</source>
+        <translation>le placement du profilé a changé : ajustez de nouveau son extrémité</translation>
+    </message>
+    <message>
+        <source>index %1 is out of range: %2 has %3 folders there, so the index is from 0 to %4</source>
+        <translation>l&apos;indice %1 est hors limites : %2 y a %3 dossiers, l&apos;indice va donc de 0 à %4</translation>
+    </message>
+    <message>
+        <source>it removes %1 at another placement of its parent</source>
+        <translation>elle retire %1 à un autre emplacement de son parent</translation>
+    </message>
+    <message>
+        <source>its parameter_table format: %1</source>
+        <translation>son format parameter_table : %1</translation>
+    </message>
+    <message>
+        <source>its section has changed since its end was trimmed: trim the end again</source>
+        <translation>sa section a changé depuis l&apos;ajustement de son extrémité : ajustez de nouveau l&apos;extrémité</translation>
+    </message>
+    <message>
+        <source>linked view</source>
+        <translation>vue liée</translation>
+    </message>
+    <message>
+        <source>no Recognized Solid is being previewed</source>
+        <translation>aucun Solide reconnu n&apos;est en aperçu</translation>
+    </message>
+    <message>
+        <source>no component selected</source>
+        <translation>aucun composant sélectionné</translation>
+    </message>
+    <message>
+        <source>no parameters</source>
+        <translation>aucun paramètre</translation>
+    </message>
+    <message>
+        <source>not read: %1: %2</source>
+        <translation>non lu : %1 : %2</translation>
+    </message>
+    <message>
+        <source>only a Bill of Materials, a Hole Table, a Bend Table, an Inspection Table or a Parameter Table has a format a template keeps</source>
+        <translation>seuls une Nomenclature, un Tableau des perçages, une Table des plis, un Tableau de contrôle ou un Tableau des paramètres ont un format qu&apos;un modèle conserve</translation>
+    </message>
+    <message>
+        <source>only a convex groove weld has a cap overlap</source>
+        <translation>seule une soudure bout à bout convexe a un débord de surépaisseur</translation>
+    </message>
+    <message>
+        <source>only a convex or concave weld has a contour height</source>
+        <translation>seule une soudure convexe ou concave a une hauteur de forme</translation>
+    </message>
+    <message>
+        <source>only a fillet or groove weld has a contour</source>
+        <translation>seule une soudure d&apos;angle ou bout à bout a une forme</translation>
+    </message>
+    <message>
+        <source>only a fillet or groove weld has a gap to fill</source>
+        <translation>seule une soudure d&apos;angle ou bout à bout a un jeu à remplir</translation>
+    </message>
+    <message>
+        <source>only a fillet weld has a bevel height or a gap height</source>
+        <translation>seule une soudure d&apos;angle a une hauteur de chanfrein ou une hauteur de jeu</translation>
+    </message>
+    <message>
+        <source>only a parameter table takes other rows of the design&apos;s parameters</source>
+        <translation>seul un tableau des paramètres accepte d&apos;autres lignes des paramètres de la conception</translation>
+    </message>
+    <message>
+        <source>only an annotation of the type parameter_table lists parameters</source>
+        <translation>seule une annotation de type parameter_table liste des paramètres</translation>
+    </message>
+    <message>
+        <source>only an edge, a face or a vertex of another component&apos;s body, or the whole body, can be projected in a saved position</source>
+        <translation>seuls une arête, une face ou un sommet du corps d&apos;un autre composant, ou le corps entier, peuvent être projetés dans une position enregistrée</translation>
+    </message>
+    <message>
+        <source>opening the design was stopped because the geometry kernel could not get the memory that one step of the design asked for, at %1. The system is not short of memory: the step itself asked for too much, and closing other designs does not help. The open designs are as they were. Send the design with Help › Send Feedback so that this can be repaired</source>
+        <translation>l&apos;ouverture de la conception a été arrêtée, car le noyau géométrique n&apos;a pas pu obtenir la mémoire demandée par une étape de la conception, à %1. Le système ne manque pas de mémoire : c&apos;est l&apos;étape elle-même qui en a trop demandé, et fermer d&apos;autres conceptions n&apos;y change rien. Les conceptions ouvertes sont telles qu&apos;elles étaient. Envoyez la conception avec Aide › Envoyer des commentaires pour que ce problème puisse être corrigé</translation>
+    </message>
+    <message>
+        <source>outlines of whole bodies</source>
+        <translation>les contours de corps entiers</translation>
+    </message>
+    <message>
+        <source>parameter table</source>
+        <translation>tableau des paramètres</translation>
+    </message>
+    <message>
+        <source>parameter table %1: %2</source>
+        <translation>tableau des paramètres %1 : %2</translation>
+    </message>
+    <message>
+        <source>the radius of a rounding</source>
+        <translation>le rayon d&apos;un arrondi</translation>
+    </message>
+    <message>
+        <source>the results have no element %1</source>
+        <translation>les résultats n&apos;ont pas d&apos;élément %1</translation>
+    </message>
+    <message>
+        <source>the results of %1 are others now: ask for the field again</source>
+        <translation>les résultats de %1 ont changé entre-temps : demandez de nouveau le champ</translation>
+    </message>
+    <message>
+        <source>the round face runs smoothly into the faces along its sides, as a rounding or the end of a slot does, so its radius cannot change about its axis without moving them: set the radius of a rounding with Fillet Radius or in its own feature, a slot in its sketch</source>
+        <translation>la face ronde rejoint en continuité les faces le long de ses côtés, comme un arrondi ou l&apos;extrémité d&apos;une rainure ; son rayon ne peut donc pas changer autour de son axe sans les déplacer : définissez le rayon d&apos;un arrondi avec Rayon du congé ou dans sa propre fonction, celui d&apos;une rainure dans son esquisse</translation>
+    </message>
+    <message>
+        <source>the rounding cannot be set to another radius: the faces beside it do not meet in an edge when it is taken away</source>
+        <translation>l&apos;arrondi ne peut pas prendre un autre rayon : les faces voisines ne se rejoignent pas en une arête quand on le retire</translation>
+    </message>
+    <message>
+        <source>the rounding cannot be set to this radius: the faces around it do not let it grow or shrink that far</source>
+        <translation>l&apos;arrondi ne peut pas prendre ce rayon : les faces qui l&apos;entourent ne lui permettent pas de grandir ou de rétrécir autant</translation>
+    </message>
+    <message>
+        <source>the rounding meets other roundings, which cannot be made again with it at this radius</source>
+        <translation>l&apos;arrondi rencontre d&apos;autres arrondis, qui ne peuvent pas être recréés avec lui à ce rayon</translation>
+    </message>
+    <message>
+        <source>the sheet has views already: give its scale, or fit the view it is taken from</source>
+        <translation>la feuille a déjà des vues : donnez son échelle, ou ajustez la vue dont elle provient</translation>
+    </message>
+    <message>
+        <source>the sheet&apos;s template keeps no format for a Parameter Table: use Save Format to Template on a formatted one first</source>
+        <translation>le modèle de la feuille ne conserve pas de format pour un Tableau des paramètres : utilisez d&apos;abord Enregistrer le format dans le modèle sur un tableau mis en forme</translation>
+    </message>
+    <message>
+        <source>the smallest number of segments must be between 3 and 10000, got %1</source>
+        <translation>le plus petit nombre de segments doit être compris entre 3 et 10000, valeur reçue : %1</translation>
+    </message>
+    <message>
+        <source>the solid is not valid (%1); no geometry was converted</source>
+        <translation>le solide n&apos;est pas valide (%1) ; aucune géométrie n&apos;a été convertie</translation>
+    </message>
+    <message>
+        <source>the solid is not valid; no geometry was converted</source>
+        <translation>le solide n&apos;est pas valide ; aucune géométrie n&apos;a été convertie</translation>
+    </message>
+    <message>
+        <source>the solid of the mesh: %1</source>
+        <translation>le solide du maillage : %1</translation>
+    </message>
+    <message>
+        <source>the solid&apos;s faces: %1</source>
+        <translation>les faces du solide : %1</translation>
+    </message>
+    <message>
+        <source>the solid&apos;s volume %1 mm³ is not the mesh&apos;s %2 mm³; no geometry was converted</source>
+        <translation>le volume du solide, %1 mm³, n&apos;est pas celui du maillage, %2 mm³ ; aucune géométrie n&apos;a été convertie</translation>
+    </message>
+    <message>
+        <source>the vertex moves with this distance, so it cannot be measured from: select a vertex away from the face that moves and the roundings beside it</source>
+        <translation>le sommet se déplace avec cette distance, on ne peut donc pas mesurer depuis lui : sélectionnez un sommet éloigné de la face qui se déplace et des arrondis voisins</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s bevel height must be from 0 to its leg up the part (%1 mm), got %2</source>
+        <translation>la hauteur de chanfrein de la soudure doit aller de 0 à son côté le long de la pièce (%1 mm), valeur reçue : %2</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s cap does not end on the parts&apos; surface; make its overlap or the groove smaller</source>
+        <translation>la surépaisseur de la soudure ne se termine pas sur la surface des pièces ; réduisez son débord ou le chanfrein</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s cap overlap must be from 0 to %1 mm, got %2</source>
+        <translation>le débord de surépaisseur de la soudure doit aller de 0 à %1 mm, valeur reçue : %2</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s contour height is too large: its face would run into a part or be more than half a circle</source>
+        <translation>la hauteur de forme de la soudure est trop grande : sa surface entrerait dans une pièce ou dépasserait un demi-cercle</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s contour height is too small: its face would not rise over the parts&apos; round surface</source>
+        <translation>la hauteur de forme de la soudure est trop petite : sa surface ne s&apos;élèverait pas au-dessus de la surface ronde des pièces</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s contour height must be from 0 to %1 mm, got %2</source>
+        <translation>la hauteur de forme de la soudure doit aller de 0 à %1 mm, valeur reçue : %2</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s gap depth is deeper than the parts</source>
+        <translation>la profondeur du jeu de la soudure dépasse celle des pièces</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s gap depth must be from its %1 (%2 mm) to %3 mm, got %4</source>
+        <translation>la profondeur du jeu de la soudure doit aller de %1 (%2 mm) à %3 mm, valeur reçue : %4</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s gap is higher than its bevel in this corner</source>
+        <translation>le jeu de la soudure est plus haut que son chanfrein dans cet angle</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s gap must be from 0 to its bevel height (%1 mm) high, got %2</source>
+        <translation>la hauteur du jeu de la soudure doit aller de 0 à sa hauteur de chanfrein (%1 mm), valeur reçue : %2</translation>
+    </message>
+    <message>
+        <source>the weld&apos;s gap reaches out of the part</source>
+        <translation>le jeu de la soudure sort de la pièce</translation>
+    </message>
+    <message>
+        <source>the whole body</source>
+        <translation>le corps entier</translation>
+    </message>
+    <message numerus="yes">
+        <source>Found %n regions of the mesh; planes: %1, cylinders: %2, cones: %3, spheres: %4, tori: %5, free-form: %6</source>
+        <translation>
+            <numerusform>%n région trouvée dans le maillage ; plans : %1, cylindres : %2, cônes : %3, sphères : %4, tores : %5, forme libre : %6</numerusform>
+            <numerusform>%n régions trouvées dans le maillage ; plans : %1, cylindres : %2, cônes : %3, sphères : %4, tores : %5, forme libre : %6</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Recognized %n surfaces; planes: %1, cylinders: %2, cones: %3, spheres: %4, tori: %5, areas left as facets: %6; largest distance from the mesh: %7 mm</source>
+        <translation>
+            <numerusform>%n surface reconnue ; plans : %1, cylindres : %2, cônes : %3, sphères : %4, tores : %5, zones laissées en facettes : %6 ; plus grande distance au maillage : %7 mm</numerusform>
+            <numerusform>%n surfaces reconnues ; plans : %1, cylindres : %2, cônes : %3, sphères : %4, tores : %5, zones laissées en facettes : %6 ; plus grande distance au maillage : %7 mm</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>a measured mass of a linked part is left out: the copy has no component or body of its own for it</source>
+        <translation>une masse mesurée d&apos;une pièce liée est omise : la copie n&apos;a ni composant ni corps propre pour elle</translation>
+    </message>
+    <message>
+        <source>%1 measured masses of linked parts are left out: the copy has no components or bodies of their own for them</source>
+        <translation>%1 masses mesurées de pièces liées sont omises : la copie n&apos;a ni composants ni corps propres pour elles</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n measured masses of linked parts are left out: the copy has no components or bodies of their own for them</source>
+        <translation>
+            <numerusform>%n masse mesurée d&apos;une pièce liée est omise : la copie n&apos;a ni composant ni corps propre pour elle</numerusform>
+            <numerusform>%n masses mesurées de pièces liées sont omises : la copie n&apos;a ni composants ni corps propres pour elles</numerusform>
         </translation>
     </message>
 </context>

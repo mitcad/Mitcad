@@ -23,6 +23,10 @@
 // seconds asks all the while. No edge meets a face there, and the step for
 // such pairs asked a range without a progress indicator while it went through
 // every edge: 1.1 s in the lab for half as many faces.
+// test_boolean_with_steps_without_pairs: the intersection of two arguments that
+// touch nowhere, a break asked for at a counted question: in the preparation, in
+// the step for edges on faces, which expects no pairs, and never. Without a
+// share of the progress that step asked nothing, and the break was not seen.
 // test_distance_stopped: the distance of two curves with 1500 corners each,
 // over two million pairs of pieces, asks the scope named for the thread.
 // test_not_stopped: with a range that is never broken each check finds what
@@ -43,6 +47,7 @@
 
 #include <BOPAlgo_Alerts.hxx>
 #include <BOPAlgo_ArgumentAnalyzer.hxx>
+#include <BOPAlgo_PaveFiller.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
@@ -58,6 +63,7 @@
 #include <Message_ThreadUserBreak.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_Array2.hxx>
+#include <NCollection_List.hxx>
 #include <Precision.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopoDS_Compound.hxx>
@@ -77,7 +83,7 @@
 namespace {
 
 using test::kPi;
-using Clock = std::chrono::steady_clock;
+using Clock = mitcad::test_time::WorkClock;
 
 // The break is asked for this long after a check began (seconds).
 constexpr double kBreakAfter = 0.5;
@@ -103,10 +109,10 @@ public:
   bool UserBreak() override {
     const std::lock_guard<std::mutex> lock(m_mutex);
     ++m_asked;
-    const double now = seconds_since(m_start);
-    m_silence = std::max(m_silence, now - m_last);
+    const Clock::time_point now = Clock::now();
+    m_silence = std::max(m_silence, (now - m_last).count());
     m_last = now;
-    return m_after >= 0.0 && now >= m_after;
+    return m_after >= 0.0 && (now - m_start).count() >= m_after;
   }
   void Show(const Message_ProgressScope&, const bool) override {}
 
@@ -120,7 +126,7 @@ private:
   double m_after;
   std::mutex m_mutex;
   long long m_asked = 0;
-  double m_last = 0.0;
+  Clock::time_point m_last = m_start;
   double m_silence = 0.0;
 };
 
@@ -274,11 +280,11 @@ void test_shape_check_stopped() {
   }
 }
 
-// 4000 wavy faces apart from each other.
-TopoDS_Compound pile_of_waves() {
+// Wavy faces apart from each other.
+TopoDS_Compound pile_of_waves(int count = 4000) {
   const TopoDS_Face face = waves(60);
   std::vector<TopoDS_Shape> faces;
-  for (int k = 0; k < 4000; ++k) {
+  for (int k = 0; k < count; ++k) {
     gp_Trsf up;
     up.SetTranslation(gp_Vec(0.0, 0.0, 10.0 * k));
     faces.push_back(face.Moved(TopLoc_Location(up)));
@@ -310,6 +316,62 @@ void test_crossings_check_never_silent() {
               seconds_since(breaker->start()), breaker->silence());
   CHECK(outcome != Outcome::Invalid);
   CHECK(mitcad::test_time::within(breaker->silence(), kSilence, "the longest time without a question"));
+}
+
+// A progress indicator that asks for a break from its question `from` on.
+class BreakFromQuestion final : public Message_ProgressIndicator {
+public:
+  explicit BreakFromQuestion(long long from) : m_from(from) {}
+
+  bool UserBreak() override {
+    const std::lock_guard<std::mutex> lock(m_mutex);
+    return ++m_asked >= m_from;
+  }
+  void Show(const Message_ProgressScope&, const bool) override {}
+
+private:
+  std::mutex m_mutex;
+  long long m_from;
+  long long m_asked = 0;
+};
+
+void test_boolean_with_steps_without_pairs() {
+  // Two arguments of 200 wavy faces each, one's between the other's, none near
+  // another: no step expects a pair.
+  constexpr int kFaces = 200;
+  const TopoDS_Compound one = pile_of_waves(kFaces);
+  gp_Trsf between;
+  between.SetTranslation(gp_Vec(0.0, 0.0, 5.0));
+  NCollection_List<TopoDS_Shape> arguments;
+  arguments.Append(one);
+  arguments.Append(one.Moved(TopLoc_Location(between)));
+  // The preparation asks once for each of the 400 faces and 1600 edges. The
+  // next to ask are the steps, once and once more for each edge.
+  constexpr long long kPrepared = 5LL * 2 * kFaces;
+  for (const bool parallel : {false, true}) {
+    for (const long long from : {kPrepared / 2, kPrepared + 4LL * kFaces, 2 * kPrepared, 1000 * kPrepared}) {
+      const occ::handle<BreakFromQuestion> breaker = new BreakFromQuestion(from);
+      BOPAlgo_PaveFiller filler;
+      filler.SetArguments(arguments);
+      filler.SetRunParallel(parallel);
+      filler.Perform(breaker->Start());
+      const bool stopped = filler.GetReport()->HasAlert(STANDARD_TYPE(BOPAlgo_AlertUserBreak), Message_Fail);
+      std::printf("a boolean without pairs%s, a break from question %lld on: %s\n", threads(parallel), from,
+                  stopped ? "stopped" : "not stopped");
+      CHECK(stopped == (from <= 2 * kPrepared));
+      CHECK(filler.HasErrors() == stopped);
+    }
+  }
+  // The least share beside the most pairs there can be, 2^31 in each step with
+  // weights of 40 together, late in the progress: its range still asks. A
+  // share of 0 does not.
+  const occ::handle<BreakFromQuestion> now = new BreakFromQuestion(1);
+  Message_ProgressScope steps(now->Start(), nullptr, 100);
+  steps.Next(90);
+  const Message_ProgressScope least(steps.Next(95.0 * 1.0e-3 / (40.0 * 2147483648.0)), nullptr, 1);
+  const Message_ProgressScope none(steps.Next(0.0), nullptr, 1);
+  CHECK(least.UserBreak());
+  CHECK(!none.UserBreak());
 }
 
 void test_distance_stopped() {
@@ -367,6 +429,7 @@ void test_not_stopped() {
 MITCAD_PORT_TEST("7907", test_shape_check_stopped);
 MITCAD_PORT_TEST("7907", test_crossings_check_stopped);
 MITCAD_PORT_TEST("7907", test_crossings_check_never_silent);
+MITCAD_PORT_TEST("7907", test_boolean_with_steps_without_pairs);
 MITCAD_PORT_TEST("7907", test_distance_stopped);
 MITCAD_PORT_TEST("7907", test_not_stopped);
 } // namespace

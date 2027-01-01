@@ -32,7 +32,11 @@
 //!    a tie is settled by the candidate whose middle is nearest to it
 //!    ([`find_edge_near`]). Any other tie, and one where the nearest are
 //!    equally near, is an error that lists the candidates.
-//! 4. A vertex finds its faces each by rule 2.
+//! 4. A vertex finds its faces each by rule 2. A piece of a face whose
+//!    pieces are one face again is that face here ([`joined_again`]), where
+//!    exactly one vertex of the body lies on it and the vertex's other
+//!    faces (mitcad#8151): a point does not run on along the other pieces
+//!    as an edge does. A vertex named with `#k` among several stays lost.
 //! 5. The stored name stays as it is; the feature warns that it found the
 //!    face, edge or vertex under another name, and why ([`Cause`],
 //!    [`Again::cause`]). Not where MitCad's own naming changed and nobody
@@ -103,6 +107,25 @@
 //! An edge name that finds nothing by these rules still fails; its error
 //! lists a few existing edges that share one of its faces as suggestions
 //! (mitcad#1187, [`with_edge_suggestions`]), never taken in its place.
+//!
+//! 7. A join merges the faces of its bodies that lie in one surface, and
+//!    their edges and corners with them. A design saved before the merge was
+//!    made (by a kernel that could not, or with bodies that did not touch
+//!    yet) names what they were. The kernel keeps the names the bodies had
+//!    ([`Kernel::edge_before_merge`], [`Kernel::face_before_merge`],
+//!    [`Kernel::vertex_before_merge`]; W-768, mitcad#8151), and a name that
+//!    finds nothing, before rules 2 to 4, or an edge name without `#k` that
+//!    finds several edges, means what it meant then where that was exactly
+//!    one. An edge or face that is the same one now is taken with the warning
+//!    of rule 5. One that is only a part of a longer edge or a larger face
+//!    ([`Lost::Part`]) is taken where the feature lists all its parts
+//!    ([`listed_parts`]), without a warning; and with one where the feature
+//!    takes the edge's tangent chain, or reads only the plane, surface, line
+//!    or circle, which the whole has too. Any other such reference stays lost
+//!    (mitcad#1794) with the message to pick it again; but an older design's
+//!    extrusion of a face named by the first of its pieces takes the whole
+//!    one, where the programs that had the design tell that it had that name
+//!    then ([`EvalContext::whole_face_on`], W-847, W-1010).
 
 use std::cmp::Reverse;
 use std::str::FromStr;
@@ -113,7 +136,7 @@ use super::face_refs::missing_face;
 use super::turned_ends::FormerEnds;
 use super::{EvalContext, FeatureDef, FeatureEntry, coil_sides};
 use crate::ids::{BodyUid, FeatureUid};
-use crate::kernel::{Kernel, KernelError};
+use crate::kernel::{BeforeMerge, Kernel, KernelError};
 use crate::topo::{
     CurveId, EdgeName, FaceName, RegionKey, RoleKey, SegmentKey, TopoName, VertexName,
 };
@@ -538,6 +561,45 @@ fn whole_again(faces: &[Vec<FaceName>], reference: &FaceName) -> Option<FaceName
     (found == 1).then_some(whole)
 }
 
+/// The face of the shape that a piece of it (`…#k`) was a part of, for the
+/// message that the piece is no face any more ([`whole_again`]).
+pub(super) fn whole_face_of<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+    piece: &FaceName,
+) -> Option<FaceName> {
+    if piece.split.is_empty() {
+        return None;
+    }
+    whole_again(&face_names(kernel, shape), piece)
+}
+
+/// Whether the name is that of the first piece of a face, of the first piece
+/// of that and so on (`…#0`, `…#0#0`).
+pub(crate) fn is_first_piece(face: &FaceName) -> bool {
+    !face.split.is_empty() && face.split.iter().all(|piece| *piece == 0)
+}
+
+/// The whole face that an older design named by the first of its pieces
+/// ([`EvalContext::whole_face_on`], W-847): the face [`whole_again`] finds,
+/// where the kernel knows that a join made that very face of pieces with
+/// numbers ([`Kernel::face_before_merge`]). It is asked for the first number
+/// alone: each later join numbered pieces of the whole face again.
+fn whole_since_join<K: Kernel>(kernel: &K, shape: &K::Shape, piece: &FaceName) -> Option<FaceName> {
+    if !is_first_piece(piece) {
+        return None;
+    }
+    let faces = face_names(kernel, shape);
+    let whole = whole_again(&faces, piece)?;
+    let mut first = piece.clone();
+    first.split.truncate(1);
+    let then = kernel.face_before_merge(shape, &first).ok().flatten()?;
+    let one_face = faces
+        .iter()
+        .any(|names| names.contains(&whole) && names.contains(&then.name));
+    (then.parts > 1 && one_face).then_some(whole)
+}
+
 /// The face a piece of a split face (`…#k`) is part of again where that
 /// split is made no more (mitcad#5129): the name without its last piece
 /// number, when exactly one face of the body has it and no face is a piece
@@ -560,7 +622,7 @@ fn joined_again(faces: &[Vec<FaceName>], piece: &FaceName) -> Option<FaceName> {
     (found == 1).then_some(joined)
 }
 
-/// An edge name found by [`joined_piece_edges`].
+/// An edge name found by [`joined_piece_edges`] or [`listed_parts`].
 struct JoinedEdge {
     /// The name as the feature lists it, on a piece of a split face.
     name: EdgeName,
@@ -627,10 +689,16 @@ fn joined_piece_edges<K: Kernel>(
             };
             let mut found = EdgeName::new(face, other.clone());
             found.index = edge.index;
-            if kernel.count_edges(shape, &found) == 1 {
-                joined.push((edge.clone(), found, piece.clone()));
-                break;
+            if kernel.count_edges(shape, &found) != 1 {
+                // (Or the edge the whole face had there before a join, rule
+                // 7.)
+                match kernel.edge_before_merge(shape, &found) {
+                    Ok(Some(then)) if then.parts <= 1 || chained => found = then.name,
+                    _ => continue,
+                }
             }
+            joined.push((edge.clone(), found, piece.clone()));
+            break;
         }
     }
     joined
@@ -668,10 +736,64 @@ pub enum Lost {
     /// Nothing by the name and nothing like it: the caller explains it, as
     /// before (`missing_face`, `missing_edge`).
     Gone,
+    /// The edge or face it meant is only a part of one since a join merged
+    /// faces (rule 7).
+    Part(Box<PartOf>),
     /// Several equally like it: the message lists them.
     Ambiguous(String),
     /// The kernel failed to look.
     Failed(String),
+}
+
+/// An edge or a face that a join's merge made a part of a longer edge or a
+/// larger face ([`Lost::Part`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PartOf {
+    /// The name as the reference has it.
+    pub stored: TopoName,
+    /// The edge or face it is a part of.
+    pub whole: TopoName,
+    /// Of how many parts the merge made that.
+    pub parts: usize,
+}
+
+impl PartOf {
+    fn lost(stored: TopoName, whole: TopoName, parts: usize) -> Lost {
+        Lost::Part(Box::new(Self {
+            stored,
+            whole,
+            parts,
+        }))
+    }
+
+    /// What a reference is told that needs the part alone.
+    fn message(&self) -> String {
+        use crate::notice::NoticePlace;
+        let (stored, whole) = (self.stored.to_string(), self.whole.to_string());
+        let (said, kind, place) = match &self.stored {
+            TopoName::Edge(_) => (
+                "an edge is only a part of a longer edge since an earlier join merged its faces: \
+                 pick it again",
+                "edge",
+                NoticePlace::edge(stored.as_str()),
+            ),
+            TopoName::Face(_) | TopoName::Vertex(_) => (
+                "a face is only a part of a larger face since an earlier join merged them: pick \
+                 it again",
+                "face",
+                NoticePlace::face(stored.as_str()),
+            ),
+        };
+        let parts = self.parts;
+        crate::notice::placed(
+            said,
+            place,
+            format!(
+                "the body has no {kind} {stored} of its own any more: an earlier join made it one \
+                 of the {parts} parts of {kind} {whole}; pick it again"
+            ),
+        )
+    }
 }
 
 impl Lost {
@@ -680,9 +802,92 @@ impl Lost {
     pub fn message(self, gone: impl FnOnce() -> String) -> String {
         match self {
             Self::Gone => gone(),
+            Self::Part(part) => part.message(),
             Self::Ambiguous(message) | Self::Failed(message) => message,
         }
     }
+}
+
+/// The edge that `edge` meant before a join merged faces of its bodies (rule
+/// 7), by its name now; None where the kernel knows none.
+fn edge_then<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+    edge: &EdgeName,
+) -> Result<Option<Again<EdgeName>>, Lost> {
+    let Ok(Some(then)) = kernel.edge_before_merge(shape, edge) else {
+        return Ok(None);
+    };
+    if then.parts > 1 {
+        let (stored, whole) = (TopoName::Edge(edge.clone()), TopoName::Edge(then.name));
+        return Err(PartOf::lost(stored, whole, then.parts));
+    }
+    Ok(Some(Again {
+        name: then.name,
+        cause: Some(Cause::Joined),
+    }))
+}
+
+/// [`edge_then`] for a face.
+fn face_then<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+    face: &FaceName,
+) -> Result<Option<Again<FaceName>>, Lost> {
+    let Ok(Some(then)) = kernel.face_before_merge(shape, face) else {
+        return Ok(None);
+    };
+    if then.parts > 1 {
+        let (stored, whole) = (TopoName::Face(face.clone()), TopoName::Face(then.name));
+        return Err(PartOf::lost(stored, whole, then.parts));
+    }
+    Ok(Some(Again {
+        name: then.name,
+        cause: Some(Cause::Joined),
+    }))
+}
+
+/// A name of a feature's list that means a part of an edge or a face since a
+/// join's merge ([`listed_parts`]).
+struct ListedPart<T> {
+    name: T,
+    /// The edge or face it is a part of.
+    whole: T,
+    /// Whether the list names every part of that.
+    all: bool,
+}
+
+/// Those of the list `names` that find nothing now (`gone`) and meant a part of
+/// what is one edge or face since a join's merge, as `then` tells (rule 7).
+fn listed_parts<T: Clone + PartialEq>(
+    names: &[T],
+    gone: impl Fn(&T) -> bool,
+    then: impl Fn(&T) -> Option<BeforeMerge<T>>,
+) -> Vec<ListedPart<T>> {
+    let lost: Vec<&T> = names.iter().filter(|name| gone(name)).collect();
+    if lost.is_empty() {
+        return Vec::new();
+    }
+    // (Also names that find something now: the merged edge has the names of
+    // both faces, so that the name of one of its parts can find all of it.)
+    let meant: Vec<(&T, BeforeMerge<T>)> = names
+        .iter()
+        .filter_map(|name| Some((name, then(name)?)))
+        .collect();
+    let listed = |of: &BeforeMerge<T>, part: usize| {
+        meant
+            .iter()
+            .any(|(_, m)| m.name == of.name && m.merge == of.merge && m.part == part)
+    };
+    meant
+        .iter()
+        .filter(|(name, of)| of.parts > 1 && lost.contains(name))
+        .map(|(name, of)| ListedPart {
+            name: (*name).clone(),
+            whole: of.name.clone(),
+            all: (0..of.parts).all(|part| listed(of, part)),
+        })
+        .collect()
 }
 
 /// Why a name finds nothing by itself any more, as the finder that found it
@@ -693,7 +898,8 @@ pub enum Cause {
     /// sketch the warning names ([`changed_sketch`]).
     Renamed(FeatureUid),
     /// The pieces of the face are one face again ([`whole_again`], and the
-    /// wall of a cut across a sheet's bend, `cut_walls.rs`).
+    /// wall of a cut across a sheet's bend, `cut_walls.rs`), or a join merged
+    /// the faces the name is made of (rule 7).
     Joined,
     /// The pieces of the edge's face are numbered otherwise
     /// ([`piece_edge`]).
@@ -903,6 +1109,19 @@ impl<'a, K: Kernel> Faces<'a, K> {
             former: false,
             faces: found,
         })
+    }
+
+    /// The face `piece` is part of again ([`joined_again`]); None for a piece
+    /// of a modelled thread or an end of a turned sweep, whose numbers count
+    /// no pieces of one face.
+    fn joined(&mut self, piece: &FaceName) -> Option<FaceName> {
+        let (kernel, shape) = (self.kernel, self.shape);
+        let listed = self.listed.get_or_insert_with(|| face_names(kernel, shape));
+        let former = self.former.get_or_insert_with(|| FormerEnds::of(listed));
+        if thread_piece(piece) || former.now(piece).is_some() {
+            return None;
+        }
+        joined_again(listed, piece)
     }
 
     fn has_edge(&self, a: &FaceName, b: &FaceName, index: Option<u32>) -> Option<EdgeName> {
@@ -1133,6 +1352,11 @@ pub(crate) fn face_again<K: Kernel>(
     if found.exact {
         return Ok(None);
     }
+    if !found.former
+        && let Some(then) = face_then(kernel, shape, face)?
+    {
+        return Ok(Some(then));
+    }
     let name = match found.faces.as_slice() {
         // A piece of a modelled thread renumbered: the thread's one piece
         // (mitcad#1231); with several, nothing tells which one it was.
@@ -1220,9 +1444,24 @@ pub(crate) fn find_edge_on_one_circle<K: Kernel>(
     walls: CutWalls<'_>,
     edge: &EdgeName,
 ) -> Result<Option<(Again<EdgeName>, bool)>, Lost> {
-    find_edge_by(kernel, shape, walls, edge, |tied| {
+    match find_edge_by(kernel, shape, walls, edge, |tied| {
         on_one_circle(kernel, shape, tied).then(|| tied[0].clone())
-    })
+    }) {
+        // An arc that is a part of a longer one since a join (rule 7).
+        Err(Lost::Part(part)) => match &part.whole {
+            TopoName::Edge(whole) if on_one_circle(kernel, shape, std::slice::from_ref(whole)) => {
+                Ok(Some((
+                    Again {
+                        name: whole.clone(),
+                        cause: None,
+                    },
+                    true,
+                )))
+            }
+            _ => Err(Lost::Part(part)),
+        },
+        found => found,
+    }
 }
 
 /// How much nearer (mm) to a remembered place the middle of one of tied
@@ -1371,8 +1610,19 @@ fn find_edge_by<K: Kernel>(
         let cause = whole_maker(edge.faces(), whole.faces()).map(Cause::Renamed);
         return Ok(Some((Again { name: whole, cause }, false)));
     }
-    if kernel.count_edges(shape, edge) > 0 {
+    let count = kernel.count_edges(shape, edge);
+    if count > 1
+        && edge.index.is_none()
+        && let Ok(Some(one)) = edge_then(kernel, shape, edge)
+    {
+        // The merged faces share several edges, the name meant one.
+        return Ok(Some((one, false)));
+    }
+    if count > 0 {
         return Ok(None);
+    }
+    if let Some(one) = edge_then(kernel, shape, edge)? {
+        return Ok(Some((one, false)));
     }
     let mut faces = Faces::new(kernel, shape, walls);
     let [a, b] = edge.faces();
@@ -1607,7 +1857,9 @@ pub fn with_edge_suggestions<K: Kernel>(
 
 /// Rule 4 for a vertex: None when every face of its name finds its face,
 /// else the vertex of the faces found. Of tied faces only the one that
-/// meets another face of the vertex counts.
+/// meets another face of the vertex counts. A piece of a face that is one
+/// face again counts as that face where one vertex alone is on the faces
+/// (mitcad#8151).
 pub(crate) fn find_vertex<K: Kernel>(
     kernel: &K,
     shape: &K::Shape,
@@ -1633,6 +1885,10 @@ fn vertex_again<K: Kernel>(
         found.push(faces.candidates(face)?);
     }
     if found.iter().all(|c| c.exact) {
+        // (Every face is there, but two of them can be one face now.)
+        if kernel.vertex_point(shape, vertex).is_err() {
+            return Ok(before_merge(kernel, shape, &[vertex], &[]));
+        }
         return Ok(None);
     }
     let settled: Vec<FaceName> = found
@@ -1641,9 +1897,24 @@ fn vertex_again<K: Kernel>(
         .map(|c| c.faces[0].clone())
         .collect();
     let mut chosen = Vec::with_capacity(found.len());
+    // The saved pieces that are one face again, and the name with those as
+    // saved and the other faces as found.
+    let mut joined: Vec<FaceName> = Vec::new();
+    let mut then = Vec::with_capacity(found.len());
     for (face, candidates) in vertex.faces().iter().zip(&found) {
         match candidates.faces.as_slice() {
-            [] => return Err(Lost::Gone),
+            [] => {
+                let whole = vertex.index.is_none().then(|| faces.joined(face)).flatten();
+                let Some(whole) = whole else {
+                    return before_merge(kernel, shape, &[vertex], &[])
+                        .map(Some)
+                        .ok_or(Lost::Gone);
+                };
+                chosen.push(whole);
+                joined.push(face.clone());
+                then.push(face.clone());
+                continue;
+            }
             [one] => chosen.push(one.clone()),
             several => {
                 let near: Vec<&FaceName> = several
@@ -1659,14 +1930,58 @@ fn vertex_again<K: Kernel>(
                 }
             }
         }
+        then.extend(chosen.last().cloned());
     }
     let mut renamed = VertexName::new(chosen).ok_or(Lost::Gone)?;
     renamed.index = vertex.index;
+    if !joined.is_empty() {
+        let then = VertexName::new(then).ok_or(Lost::Gone)?;
+        // (The kernel finds a point only where the name means one vertex.
+        // Else the one it meant before the join merged its faces.)
+        return match kernel.vertex_point(shape, &renamed) {
+            Ok(_) => Ok(Some(Again {
+                name: renamed,
+                cause: Some(Cause::Joined),
+            })),
+            Err(_) => before_merge(kernel, shape, &[vertex, &then], &joined)
+                .map(Some)
+                .ok_or(Lost::Gone),
+        };
+    }
     let found: Vec<&Candidates> = found.iter().collect();
     Ok(Some(Again {
         cause: renamed_maker(vertex.faces(), &found, renamed.faces()).map(Cause::Renamed),
         name: renamed,
     }))
+}
+
+/// The vertex that the first of `names` to mean one meant before a join
+/// merged faces of its bodies (mitcad#8151, W-663,
+/// [`Kernel::vertex_before_merge`]), by its name now. A name saved while the
+/// kernel could not merge those faces counts pieces that are one face now,
+/// and today's name can fit several corners: none of them is chosen here.
+/// `joined` are the saved pieces that are one face again ([`Faces::joined`]);
+/// the kernel reads one as the whole face only where it was no piece before
+/// the merge. The name with all of them whole is not asked for: it would find
+/// the corner of another piece.
+fn before_merge<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+    names: &[&VertexName],
+    joined: &[FaceName],
+) -> Option<Again<VertexName>> {
+    names
+        .iter()
+        .find_map(|name| {
+            kernel
+                .vertex_before_merge(shape, name, joined)
+                .ok()
+                .flatten()
+        })
+        .map(|name| Again {
+            name,
+            cause: Some(Cause::Joined),
+        })
 }
 
 /// Rules 2 to 4 for any name: None when it finds what it names, else the
@@ -1835,6 +2150,25 @@ impl<K: Kernel> EvalContext<'_, K> {
         }
     }
 
+    /// [`EvalContext::face_on`] for a face that an older design may have named
+    /// by the first of its pieces though it was one face (W-847,
+    /// `file/whole_profile_faces.rs`): where the name finds nothing, the whole
+    /// face that a join made of such pieces, with the warning of rule 5.
+    pub(crate) fn whole_face_on(
+        &mut self,
+        body: BodyUid,
+        shape: &K::Shape,
+        face: &FaceName,
+    ) -> Result<FaceName, String> {
+        if matches!(self.kernel.count_faces(shape, face), Ok(0))
+            && let Some(name) = whole_since_join(self.kernel, shape, face)
+        {
+            let cause = Some(Cause::Joined);
+            return Ok(taken(self, "face", face, Again { name, cause }));
+        }
+        self.face_on(body, shape, face)
+    }
+
     /// [`EvalContext::face_on`] with the caller's message for a face that
     /// is gone.
     pub(crate) fn face_or(
@@ -1850,16 +2184,29 @@ impl<K: Kernel> EvalContext<'_, K> {
         }
     }
 
-    /// [`EvalContext::face_on`] for each face.
+    /// [`EvalContext::face_on`] for each face; the names of all parts of a
+    /// face a join's merge made ([`listed_parts`]) find that face, each of
+    /// them, without a warning.
     pub fn faces_on(
         &mut self,
         body: BodyUid,
         shape: &K::Shape,
         faces: &[FaceName],
     ) -> Result<Vec<FaceName>, String> {
+        let kernel = self.kernel;
+        let parts = listed_parts(
+            faces,
+            |face| matches!(kernel.count_faces(shape, face), Ok(0)),
+            |face| kernel.face_before_merge(shape, face).ok().flatten(),
+        );
         faces
             .iter()
-            .map(|face| self.face_on(body, shape, face))
+            .map(
+                |face| match parts.iter().find(|part| part.all && part.name == *face) {
+                    Some(part) => Ok(part.whole.clone()),
+                    None => self.face_on(body, shape, face),
+                },
+            )
             .collect()
     }
 
@@ -1916,9 +2263,10 @@ impl<K: Kernel> EvalContext<'_, K> {
 
     /// [`EvalContext::edge_on`] for each edge; the edges the list names
     /// between pieces of a face that is one face again are found as that
-    /// face's edge ([`joined_piece_edges`], mitcad#5129), without a
-    /// warning: the list still means the same edge, all of it. Such a name
-    /// gives the same edge as its sibling's.
+    /// face's edge ([`joined_piece_edges`], mitcad#5129), and the names of
+    /// all parts of an edge a join's merge made ([`listed_parts`]) as that
+    /// edge, without a warning: the list still means the same edge, all of
+    /// it. Such a name gives the same edge as its sibling's.
     pub fn edges_on(
         &mut self,
         body: BodyUid,
@@ -1949,7 +2297,22 @@ impl<K: Kernel> EvalContext<'_, K> {
         edges: &[EdgeName],
         chained: bool,
     ) -> Result<Vec<EdgeName>, String> {
-        let joined = joined_piece_edges(self.kernel, shape, edges, chained);
+        let kernel = self.kernel;
+        let parts = listed_parts(
+            edges,
+            |edge| kernel.count_edges(shape, edge) == 0,
+            |edge| kernel.edge_before_merge(shape, edge).ok().flatten(),
+        );
+        let mut joined: Vec<JoinedEdge> = parts
+            .into_iter()
+            .filter(|part| part.all || chained)
+            .map(|part| JoinedEdge {
+                name: part.name,
+                found: part.whole,
+                alone: !part.all,
+            })
+            .collect();
+        joined.extend(joined_piece_edges(kernel, shape, edges, chained));
         edges
             .iter()
             .map(|edge| match joined.iter().find(|j| j.name == *edge) {
@@ -2005,6 +2368,19 @@ pub(crate) fn face_for<R: super::geom_ref::Resolver>(
                 None => Ok(face.clone()),
             }
         }
+        Err(Lost::Part(part)) => match part.whole {
+            // (The larger face lies in the same surface.)
+            TopoName::Face(name) => Ok(taken(
+                r,
+                "face",
+                face,
+                Again {
+                    name,
+                    cause: Some(Cause::Joined),
+                },
+            )),
+            _ => Err(part.message()),
+        },
         Ok(Some(found)) => Ok(taken(r, "face", face, found)),
         Err(lost) => Err(lost.message(String::new)),
     }
@@ -2041,6 +2417,36 @@ pub(crate) fn edge_of_circle_for<R: super::geom_ref::Resolver>(
         Ok(Some((found, true))) => Ok(found.name),
         found => edge_found(r, edge, found.map(|f| f.map(|(found, _)| found))),
     }
+}
+
+/// [`edge_for`] for a reference that reads only the line or circle an edge lies
+/// on, as an axis does: a longer edge that a join made of it and others lies
+/// on the same one (rule 7).
+pub(crate) fn edge_of_axis_for<R: super::geom_ref::Resolver>(
+    r: &mut R,
+    (body, shape): (BodyUid, &<R::Kernel as Kernel>::Shape),
+    edge: &EdgeName,
+) -> Result<EdgeName, String> {
+    use crate::datum::CurveGeometry;
+    let walls = CutWalls::of(r.sheets()).on(body);
+    let found = match find_edge_near(r.kernel(), shape, walls, edge, None) {
+        Err(Lost::Part(part)) => match &part.whole {
+            TopoName::Edge(whole)
+                if matches!(
+                    r.kernel().edge_geometry(shape, whole),
+                    Ok(CurveGeometry::Line { .. } | CurveGeometry::Circle { .. })
+                ) =>
+            {
+                Ok(Some(Again {
+                    name: whole.clone(),
+                    cause: Some(Cause::Joined),
+                }))
+            }
+            _ => Err(Lost::Part(part)),
+        },
+        found => found,
+    };
+    edge_found(r, edge, found)
 }
 
 /// What a resolver takes for `edge` found as `found` by rule 3: a name that
@@ -2365,6 +2771,199 @@ mod tests {
         // A name that finds its edge is left as it is.
         let kept = body(&[&p00, &p01, side], &[(&p00, side), (&p01, side)]);
         assert!(joined_edges(&kept, &names).is_empty());
+    }
+
+    /// mitcad#8151: a kernel repair made the numbered pieces of a tile's foot
+    /// one face again, and a move from the corner of piece `#1` found no
+    /// vertex. The one corner that the whole face has with the name's other
+    /// faces is found, with the warning that the pieces were joined; not
+    /// where the kernel finds no single one, where the face is still in
+    /// pieces, or for a name that numbers the vertex.
+    #[test]
+    fn a_vertex_on_a_piece_of_a_face_that_is_one_face_again_finds_its_corner() {
+        let foot = "F57:start(r{c5[c8,c6],c6[c5,c7],c7[c6,c8],c8[c7,c5]})";
+        let (left, right) = ("F51:side0#0", "F51:side1#1");
+        let corner = |foot: &str| -> VertexName {
+            VertexName::new(vec![face(left), face(right), face(foot)]).unwrap()
+        };
+        let saved = corner(&format!("{foot}#1"));
+        let whole = corner(foot);
+        let kernel = MockKernel::default();
+        let joined = body(&[left, right, foot], &[]);
+        assert_eq!(
+            vertex_again(&kernel, &joined, CutWalls::NONE, &saved),
+            Err(Lost::Gone)
+        );
+        kernel
+            .vertex_points
+            .borrow_mut()
+            .insert(whole.to_string(), [1.0, 2.0, 3.0]);
+        assert_eq!(
+            vertex_again(&kernel, &joined, CutWalls::NONE, &saved),
+            Ok(Some(Again {
+                name: whole,
+                cause: Some(Cause::Joined),
+            }))
+        );
+        let mut numbered = saved.clone();
+        numbered.index = Some(1);
+        assert_eq!(
+            vertex_again(&kernel, &joined, CutWalls::NONE, &numbered),
+            Err(Lost::Gone)
+        );
+        let (p0, p2) = (format!("{foot}#0"), format!("{foot}#2"));
+        let split = body(&[left, right, &p0, &p2], &[]);
+        assert_eq!(
+            vertex_again(&kernel, &split, CutWalls::NONE, &saved),
+            Err(Lost::Gone)
+        );
+    }
+
+    /// W-663: the join's faces merge again, and two corners fit the whole
+    /// faces of the saved name (no single point): the corner it meant before
+    /// the merge is found, by its name now; so it is where every face of the
+    /// name is there but two are one face. None where the kernel knows none.
+    #[test]
+    fn a_vertex_two_corners_fit_is_the_one_it_was_before_the_merge() {
+        let foot = "F57:start(r{c5[c8,c6],c6[c5,c7],c7[c6,c8],c8[c7,c5]})";
+        let (left, right) = ("F51:side0#0", "F51:side1#1");
+        let corner = |foot: &str| -> VertexName {
+            VertexName::new(vec![face(left), face(right), face(foot)]).unwrap()
+        };
+        let mut now = corner(foot);
+        now.index = Some(0);
+        let kernel = MockKernel::default();
+        let joined = body(&[left, right, foot], &[]);
+        // (The piece is asked for as saved, and told to be one face again.)
+        let piece = corner(&format!("{foot}#1"));
+        let asked = format!("{piece} {foot}#1 whole");
+        // (By the number it had among the corners of these faces then.)
+        let mut numbered = corner(foot);
+        numbered.index = Some(3);
+        let by_number = numbered.to_string();
+        for (saved, asked, lost) in [
+            (piece, asked, Err(Lost::Gone)),
+            (corner(foot), corner(foot).to_string(), Ok(None)),
+            (numbered, by_number, Ok(None)),
+        ] {
+            kernel.vertices_before_merge.borrow_mut().clear();
+            assert_eq!(vertex_again(&kernel, &joined, CutWalls::NONE, &saved), lost);
+            kernel
+                .vertices_before_merge
+                .borrow_mut()
+                .insert(asked, now.to_string());
+            assert_eq!(
+                vertex_again(&kernel, &joined, CutWalls::NONE, &saved),
+                Ok(Some(Again {
+                    name: now.clone(),
+                    cause: Some(Cause::Joined),
+                }))
+            );
+        }
+    }
+
+    /// W-768: two blocks with flush tops are joined. The top of the first was in
+    /// pieces and the second's is one; all are one face now, which meets the
+    /// back in two edges. An edge saved before finds the edge it is, by its
+    /// piece or, saved without a number, of the two that fit now; so does a
+    /// face. A name that means several of either then is left as it is.
+    #[test]
+    fn a_name_is_the_edge_or_face_it_was_before_the_merge() {
+        let (top, back) = ("F2:end(r{c1})", "F2:side(c1)");
+        let shape = body(&[top, back], &[(top, back), (top, back)]);
+        let piece = format!("{top}#1");
+        let now = format!("{}#1", between(top, back));
+        let mut on = OnBody::new(shape.clone());
+        let saved = [between(&piece, back), between(top, back)];
+        for name in &saved {
+            let edge: EdgeName = name.parse().unwrap();
+            on.kernel.edges_before_merge.borrow_mut().clear();
+            assert_ne!(
+                edge_for(&mut on, (BODY, &shape), &edge),
+                Ok(now.parse().unwrap())
+            );
+            on.kernel
+                .edges_before_merge
+                .borrow_mut()
+                .insert(name.clone(), (now.clone(), 0, 1));
+            assert_eq!(
+                edge_for(&mut on, (BODY, &shape), &edge),
+                Ok(now.parse().unwrap())
+            );
+        }
+        on.kernel
+            .faces_before_merge
+            .borrow_mut()
+            .insert(piece.clone(), (back.to_owned(), 0, 1));
+        let found = face_again(&on.kernel, &shape, CutWalls::NONE, &face(&piece));
+        assert_eq!(found.unwrap().unwrap().name, face(back));
+        assert_eq!(
+            on.said,
+            saved.map(|name| format!(
+                "edge {name} found as {now} after an earlier change joined its pieces"
+            ))
+        );
+    }
+
+    /// W-768: an edge or face that is only a part of a longer or larger one
+    /// since a join is not taken for it (mitcad#1794), and the message says
+    /// which reference to pick again. A reference to the plane or line alone
+    /// takes the whole, and so does a list that names every part.
+    #[test]
+    fn a_part_of_a_merged_edge_or_face_is_taken_only_where_the_whole_is_meant() {
+        let (top, back) = ("F2:end(r{c1})", "F2:side(c1)");
+        let shape = body(&[top, back], &[(top, back)]);
+        let whole = between(top, back);
+        let pieces = [0, 1].map(|k| format!("{top}#{k}"));
+        let mut on = OnBody::new(shape.clone());
+        for (k, piece) in pieces.iter().enumerate() {
+            let edge = between(piece, back);
+            let mut edges = on.kernel.edges_before_merge.borrow_mut();
+            edges.insert(edge, (whole.clone(), k, 2));
+            let mut faces = on.kernel.faces_before_merge.borrow_mut();
+            faces.insert(piece.clone(), (top.to_owned(), k, 2));
+        }
+        let edges: Vec<EdgeName> = pieces
+            .iter()
+            .map(|piece| between(piece, back).parse().unwrap())
+            .collect();
+        let error = edge_for(&mut on, (BODY, &shape), &edges[0]).unwrap_err();
+        let error = crate::notice::FeatureError::from_text(&error);
+        assert!(error.message.ends_with("pick it again"), "{error:?}");
+        assert_eq!(
+            error.places,
+            [crate::notice::NoticePlace::edge(edges[0].to_string())]
+        );
+        let detail = error.agent_text().to_owned();
+        assert!(
+            detail.contains(&format!("has no edge {}", edges[0])),
+            "{detail}"
+        );
+        assert!(face_again(&on.kernel, &shape, CutWalls::NONE, &face(&pieces[0])).is_err());
+        assert!(on.said.is_empty());
+        // The plane and the line are the whole's too, with the warning.
+        assert_eq!(
+            face_for(&mut on, (BODY, &shape), &face(&pieces[0])),
+            Ok(face(top))
+        );
+        assert_eq!(
+            edge_of_axis_for(&mut on, (BODY, &shape), &edges[0]),
+            Ok(whole.parse().unwrap())
+        );
+        assert_eq!(on.said.len(), 2);
+        // Every part listed, or not.
+        let listed = |names: &[EdgeName]| -> Vec<bool> {
+            listed_parts(
+                names,
+                |edge| on.kernel.count_edges(&shape, edge) == 0,
+                |edge| on.kernel.edge_before_merge(&shape, edge).unwrap(),
+            )
+            .iter()
+            .map(|part| part.all)
+            .collect()
+        };
+        assert_eq!(listed(&edges), [true, true]);
+        assert_eq!(listed(&edges[..1]), [false]);
     }
 
     /// Where several pieces of the face meet the other face, the piece

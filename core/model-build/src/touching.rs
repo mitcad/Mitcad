@@ -167,7 +167,7 @@ pub(crate) fn touching<K: Kernel>(
 /// across, z off it) stands on the side: its reach along the side right
 /// above its plane, within `across`; None when it does not touch the side
 /// there or only past its ends (it is `length` long).
-fn footprint(corners: &[V3], across: (f64, f64), length: f64) -> Option<(f64, f64)> {
+pub fn footprint(corners: &[V3], across: (f64, f64), length: f64) -> Option<(f64, f64)> {
     // The section at TOUCH above the plane: a body that starts no higher
     // reaches it, one that ends at the plane (beside the side) does not.
     let mut section: Vec<[f64; 2]> = Vec::new();
@@ -213,7 +213,7 @@ fn footprint(corners: &[V3], across: (f64, f64), length: f64) -> Option<(f64, f6
 /// place where a profile with the axis `axis` stands on it: a profile that
 /// leans meets the side farther along when it moves off it. Clean of
 /// rounding.
-fn along_side(v: V3, axis: V3) -> f64 {
+pub fn along_side(v: V3, axis: V3) -> f64 {
     let mut k = v[0];
     if axis[2].abs() > SQUARE {
         k -= v[2] * axis[0] / axis[2];
@@ -424,56 +424,4 @@ fn follows<K: Kernel>(doc: &Document<K>, id: ParamId, on: ParamId) -> bool {
         }
     }
     false
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The corners of a box.
-    fn body(min: V3, max: V3) -> Vec<V3> {
-        mitcad_model::kernel::BoundingBox { min, max }
-            .corners()
-            .collect()
-    }
-
-    fn near(found: Option<(f64, f64)>, expected: (f64, f64)) -> bool {
-        found.is_some_and(|(a, b)| (a - expected.0).abs() < 1e-9 && (b - expected.1).abs() < 1e-9)
-    }
-
-    #[test]
-    fn only_what_touches_the_side_across_the_part_leaves_a_footprint() {
-        let across = (-15.0, 15.0);
-        // Its end on the side, and one that reaches into it (a miter).
-        let end = body([0.0, -15.0, 0.0], [30.0, 15.0, 400.0]);
-        assert!(near(footprint(&end, across, 1000.0), (0.0, 30.0)));
-        let into = body([970.0, -15.0, -30.0], [1000.0, 15.0, 400.0]);
-        assert!(near(footprint(&into, across, 1000.0), (970.0, 1000.0)));
-        // Off the side, however little a person sees of it; beside it, flush
-        // with its plane; past its end; on the other slot.
-        for (min, max) in [
-            ([0.0, -15.0, 0.1], [30.0, 15.0, 400.0]),
-            ([0.0, -15.0, -30.0], [30.0, 15.0, 0.0]),
-            ([-30.0, -15.0, -30.0], [0.0, 15.0, 400.0]),
-            ([1000.0, -15.0, -30.0], [1030.0, 15.0, 400.0]),
-            ([0.0, 15.0, 0.0], [30.0, 45.0, 400.0]),
-        ] {
-            assert_eq!(footprint(&body(min, max), across, 1000.0), None, "{min:?}");
-        }
-        // Partly in the part's way across: as far along as it is there.
-        let partly = body([100.0, 10.0, 0.0], [130.0, 60.0, 400.0]);
-        assert!(near(footprint(&partly, across, 1000.0), (100.0, 130.0)));
-    }
-
-    #[test]
-    fn a_leaning_profile_meets_the_side_farther_along_as_it_moves_off() {
-        let s = std::f64::consts::FRAC_1_SQRT_2;
-        // Square to the side only a move along it counts.
-        assert_eq!(along_side([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]), 1.0);
-        assert_eq!(along_side([0.0, 0.0, 1.0], [0.0, 0.0, 1.0]), 0.0);
-        // At 45 degrees towards end B a move off the side takes the foot as
-        // far back; one along its own axis leaves the foot where it is.
-        assert_eq!(along_side([0.0, 0.0, 1.0], [s, 0.0, s]), -1.0);
-        assert_eq!(along_side([s, 0.0, s], [s, 0.0, s]), 0.0);
-    }
 }

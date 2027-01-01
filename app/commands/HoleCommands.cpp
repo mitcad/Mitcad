@@ -39,6 +39,8 @@
 #include "../framework/KeyNames.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../mcp/LogNames.hpp"
+#include "../view/AnnotationDialogs.hpp"
+#include "../view/ToleranceUnit.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 #include "HolePresets.hpp"
@@ -2447,6 +2449,28 @@ const QVector<QPair<QString, QString>> kPressShapes{{QStringLiteral("hex"), QStr
 
 bool pressFit(const CommandState& state) { return state.choice(QStringLiteral("tap")) == kPressFit; }
 
+// The diameter's own tolerance (mitcad#8219), kept in the state as the
+// model's `diameter_tolerance`; empty without one.
+const QString kDiameterTolerance = QStringLiteral("diameter_tolerance");
+
+// Whether the hole's callout writes its diameter, so that it may have a
+// tolerance: not a tapped or a press-fit hole's, nor one that is there.
+bool tolerancedDiameter(const CommandState& state) {
+  const QString tap = state.choice(QStringLiteral("tap"));
+  return tap != QStringLiteral("tapped") && !pressFit(state) && !existingNutPocket(state);
+}
+
+// ± beside Diameter: the annotations' tolerance dialog in the design's unit.
+void askDiameterTolerance(CommandState& state, const CommandContext& context) {
+  const QJsonObject now = state.object(kDiameterTolerance);
+  const std::optional<QJsonValue> chosen = askAnnotationTolerance(
+      QApplication::activeWindow(), now.isEmpty() ? QJsonValue() : QJsonValue(now), false,
+      QObject::tr("Diameter %1").arg(state.text(QStringLiteral("diameter")).trimmed()), context.lengthUnit());
+  if (chosen) {
+    state.setObject(kDiameterTolerance, chosen->toObject());
+  }
+}
+
 bool crushRibs(const CommandState& state) {
   return pressFit(state) && state.choice(kPressShape) == QStringLiteral("crush_ribs");
 }
@@ -3413,7 +3437,23 @@ CommandDef holeCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("Hole diameter; a tapered pipe thread's tap drill; the screw's for Clearance, the "
                                    "pin's for Press Fit"))
           .withEnabled([](const CommandState& state) { return !existingNutPocket(state); })
+          // Its own tolerance (mitcad#8219), written in the hole's callouts.
+          .withButtonEdit(QStringLiteral("±"),
+                          QObject::tr("Tolerance…: the diameter's own, written in the hole's callouts"),
+                          askDiameterTolerance)
+          .withButtonEnabled(tolerancedDiameter)
           .withVisible([tapped](const CommandState& s) { return !tapped(s) || tapers(s); }),
+      noteInput(QStringLiteral("diameter_tolerance_note"),
+                [&context](const CommandState& state) {
+                  InputNote note;
+                  const QJsonObject tolerance = state.object(kDiameterTolerance);
+                  if (!tolerance.isEmpty() && tolerancedDiameter(state)) {
+                    note.text = QObject::tr("Tolerance %1").arg(toleranceWords(tolerance, toleranceUnit(context.lengthUnit())));
+                  }
+                  return note;
+                },
+                nullptr)
+          .withFieldColumn(),
       // A tapped or press-fit hole has no taper (the model refuses it).
       valueInput(QStringLiteral("taper"), QObject::tr("Taper Angle"), ValueKind::Angle, QStringLiteral("0") + QChar(0x00B0))
           .withTooltip(QObject::tr("The wall's angle to the axis; positive narrows the hole as it goes deeper"))
@@ -3753,6 +3793,11 @@ CommandDef holeCommand(const CommandContext& context) {
                   {QStringLiteral("diameter"), state.expression(QStringLiteral("diameter"))},
                   {QStringLiteral("kind"), kind},
                   {QStringLiteral("extent"), extent}};
+    // The diameter's own tolerance (mitcad#8219).
+    if (const QJsonObject tolerance = state.object(kDiameterTolerance);
+        !tolerance.isEmpty() && tolerancedDiameter(state)) {
+      result.def.insert(kDiameterTolerance, tolerance);
+    }
     // A press-fit hole: its shape, with a flat bottom (mitcad#1517).
     if (pressFit(state)) {
       result.def.insert(QStringLiteral("flat"), true);
@@ -3959,6 +4004,7 @@ CommandDef holeCommand(const CommandContext& context) {
       }
     }
     loadValue(state, QStringLiteral("diameter"), feature.value(QStringLiteral("diameter")), feature, context);
+    state.setObject(kDiameterTolerance, feature.value(kDiameterTolerance).toObject());
     const QJsonObject kind = feature.value(QStringLiteral("kind")).toObject();
     const QString type = kind.value(QStringLiteral("type")).toString(QStringLiteral("simple"));
     state.setChoice(QStringLiteral("type"), type);

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -46,6 +47,7 @@
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
 #include <gp.hxx>
+#include <gp_Mat.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 #include <math.hxx>
@@ -186,6 +188,8 @@ gp_Pnt reference_point(const TopoDS_Shape& shape) {
 }
 
 using detail::Integral;
+
+std::atomic<std::size_t> integrated_faces{0}; // faces_integrated()
 
 // OCCT's fixed rule, for a face reaching to infinity.
 template <class Inert>
@@ -466,6 +470,7 @@ public:
           const std::size_t k = left[j];
           timing.time(k, [&] { m_results[k] = both_integrals(m_faces[k], at, timing.cost(k), asked); });
           m_done[k] = 1;
+          integrated_faces.fetch_add(1, std::memory_order_relaxed);
         },
         asked);
     timing.report(what);
@@ -665,6 +670,8 @@ double strips_volume(const TopoDS_Face& face, const gp_Pnt& at) {
 
 } // namespace
 
+std::size_t faces_integrated() { return integrated_faces.load(std::memory_order_relaxed); }
+
 Measures volume_and_surface_properties(const TopoDS_Shape& shape, bool only_closed) {
   const gp_Pnt at = reference_point(shape);
   const std::vector<TopoDS_Face> faces = all_faces(shape);
@@ -711,8 +718,7 @@ struct BodyFaces::State {
   std::vector<TopoDS_Face> faces;
   FaceTable table; // of all faces, about the body's point
   std::vector<Enclosing> enclosing;
-  std::vector<GProp_GProps> volumes;
-  GProp_GProps surface;
+  std::shared_ptr<const BodySums> sums; // once made
 
   static bool same_point(const gp_Pnt& a, const gp_Pnt& b) {
     return a.X() == b.X() && a.Y() == b.Y() && a.Z() == b.Z();
@@ -784,8 +790,7 @@ void BodyFaces::make(const StopAsked& stop) {
       volumes.push_back(volume);
     }
   }
-  state.volumes = std::move(volumes);
-  state.surface = surface_from(state.table, state.faces);
+  state.sums = std::make_shared<const BodySums>(BodySums{std::move(volumes), surface_from(state.table, state.faces)});
   state.made = true;
   // The sums are all that is asked for from now on.
   state.table = FaceTable();
@@ -793,9 +798,39 @@ void BodyFaces::make(const StopAsked& stop) {
   state.faces.clear();
 }
 
-const std::vector<GProp_GProps>& BodyFaces::volumes() const { return m_state->volumes; }
+const std::vector<GProp_GProps>& BodyFaces::volumes() const { return m_state->sums->volumes; }
 
-const GProp_GProps& BodyFaces::surface() const { return m_state->surface; }
+const GProp_GProps& BodyFaces::surface() const { return m_state->sums->surface; }
+
+std::shared_ptr<const BodySums> BodyFaces::sums() const { return m_state->sums; }
+
+namespace {
+
+// The integrals of what `props` measures, moved by a rigid motion: the point
+// they are taken about and the centre go along, the matrix of inertia about
+// that point turns.
+class MovedProps : public GProp_GProps {
+public:
+  MovedProps(const GProp_GProps& props, const gp_Trsf& motion) : GProp_GProps(props) {
+    const gp_Mat turn = motion.HVectorialPart();
+    loc.Transform(motion);
+    g.SetXYZ(g.XYZ().Multiplied(turn));
+    inertia = turn.Multiplied(inertia).Multiplied(turn.Transposed());
+  }
+};
+
+} // namespace
+
+void BodyFaces::take_moved(const BodySums& source, const gp_Trsf& motion) {
+  auto moved = std::make_shared<BodySums>();
+  moved->volumes.reserve(source.volumes.size());
+  for (const GProp_GProps& volume : source.volumes) {
+    moved->volumes.push_back(MovedProps(volume, motion));
+  }
+  moved->surface = MovedProps(source.surface, motion);
+  m_state->sums = std::move(moved);
+  m_state->made = true;
+}
 
 } // namespace detail
 

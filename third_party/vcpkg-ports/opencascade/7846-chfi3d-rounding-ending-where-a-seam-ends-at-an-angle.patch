@@ -28,13 +28,53 @@ the other, or of the seam, would be shorter than the tolerances of its ends: the
 seam ends at the contact's point then (ChFi3d_EndSeamAtPoint, new). In
 PerformTwoCorner the cut may pass S as closely: its two parts meet in S.
 
-Tolerances. A contact ends at S within 10 tolapp3d (1e-3 mm by default), as this
-file takes two ends for one elsewhere; for the prolongation within ten times
-Precision::Confusion() or S's own tolerance, as its two pieces have no other
-error. The contact's point in PerformTwoCorner gets the distance to S as its
-tolerance, so that it covers S. The edge from V to S lies on the prolongation
-within a tenth of its own length, or S's tolerance where that is more: it may be
-shorter than any fixed tolerance.
+Tolerances (mitcad#7968). x is how far S lies from the contact's end towards the corner V,
+in mm along the arc of the round boss of the test: the contact ends beyond S. (The test
+prints x with a minus for the rim's contact, where V lies the other way.)
+- 10 tolapp3d (1e-3 mm by default): a contact ends at S. Beyond it the stretch from the
+  one to the other is an edge, whose two points and whose cut have a tolerance of
+  tolapp3d each: up to 3 tolapp3d it can lie wholly within them. The margin is three
+  and a bit. Within it the point takes S in, and the distance becomes a tolerance:
+  measured with both edges rounded together, on the round boss and on the cone, the
+  result's largest one is x itself at x = 0.00095, and 0.0001 at x = 0.00105. So the
+  limit is also the widest tolerance that the point is given for S in place of an edge.
+  Right on both sides of it.
+  The rim rounded alone has a wider vertex on the round boss, and this limit does not
+  show in it: 0.0012 at x = 0.0005, 0.00197 at 0.00095, 0.00214 at 0.00105, 0.0130 at
+  0.0073 and 0.019 at 0.011, then 0.0001 at 0.013. That is another limit, S within a
+  vertex's raised tolerance; what raises it is not traced. The volumes are right and the
+  bodies valid. On the cone it has 0.0001 at 0.00095 and 0.00105.
+  With S on the contact's other side the contact lies on the edge that ends at V:
+  ChFi3d_SeamEndUnderCorner finds nothing there and this limit is not asked. At 0.00095
+  and 0.00105 on that side the tolerances are the same, 0.0001 for both edges and
+  0.00000015 for the rim alone: right results beside the contact, no cases of the limit.
+- 10 Precision::Confusion() (1e-6 mm), or S's own tolerance: the prolongation ends at S.
+  Its two pieces are of one curve, so all that is off is the projection of S on it, by
+  less than Precision::Confusion(); the margin is ten.
+- 1e-9 mm between S and the rounding's cut on the web's top, with S within 10 tolapp3d of
+  the contact: the prolongation ends at S too (W-322). The cut leaves the prolongation
+  along it at the contact. The piece from V to S and the cut share no vertex, and
+  BRepCheck_Wire crosses two edges within 1e-10: with x from 0.0000013 to 0.00001 the
+  web's top was not valid, though its curves were right; the margin is ten. For x that is
+  sqrt(2e-9 / (1/R + 1/r)), 0.000051 with the boss's R = 10 and r = 1.5, and it grows with
+  the radii as the fault does. The contact's point takes S in, so its tolerance is 1.5 x.
+- A tenth of the length of the edge from V to S, at most 10 tolapp3d, or S's tolerance:
+  that edge lies on the prolongation. The one looked for is a piece of the same curve and
+  lies on it to Precision::Confusion(). Another edge in which the face meets itself, its
+  seam, leaves V at an angle a, and its end is sin a of its length off. A tenth is an
+  angle of 5.7 degrees; the seam of a round boss or a cone stands square to the
+  arc, its end ten times as far off. No body has an end near this limit: an edge that leaves V
+  at less than that beside the arc would leave a sliver of the face between them. It goes
+  by the length because the edge may be shorter than any fixed tolerance.
+The contact's point in PerformTwoCorner gets the distance to S as its tolerance, so that
+it covers S.
+
+The body given: a build that succeeds shares its vertices, and up to patch 8253 (W-253) it
+left S there a wider tolerance, as ChFi3d_Builder::Compute gave them back only where it
+failed. The rim rounded with S 0.0073 mm before the contact left 0.013, and the rim and the
+upright edge rounded on the same body after it took the contact for S: 0.0015 mm3 too much,
+by no limit above. On a body of their own they were right within 0.0001 (mitcad#7968). With
+8253 the body given keeps its tolerances, and they are right after the rim too.
 
 It needs 7717 before it (the same body), and 7710 and 7354, whose seam run on past
 the corner it starts from S.
@@ -46,7 +86,7 @@ diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/
 index 7176581e..d4e005cc 100644
 --- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
 +++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
-@@ -1784,6 +1784,75 @@ static double ChFi3d_InSeamRange(const TopoDS_Edge& Seam, const double W)
+@@ -1784,6 +1784,85 @@ static double ChFi3d_InSeamRange(const TopoDS_Edge& Seam, const double W)
    return W + T * std::round((0.5 * (f + l) - W) / T);
  }
  
@@ -56,7 +96,8 @@ index 7176581e..d4e005cc 100644
 +//            face that runs on past a full turn), from the corner's vertex V to
 +//            its other vertex VS, where the curve C, which starts at V at U1,
 +//            runs along the whole of it and on, up to U2: its parameter at VS
-+//            in U, U2 where C ends at VS by its tolerance.
++//            in U, U2 where C ends at VS by its tolerance, or where the cap Cap,
++//            which leaves C there, lies on VS as well.
 +//=======================================================================
 +
 +static bool ChFi3d_SelfEdgeUnderCurve(const TopoDS_Face&             F,
@@ -64,6 +105,7 @@ index 7176581e..d4e005cc 100644
 +                                      const occ::handle<Geom_Curve>& C,
 +                                      const double                   U1,
 +                                      const double                   U2,
++                                      const occ::handle<Geom_Curve>& Cap,
 +                                      const double                   Tol,
 +                                      TopoDS_Edge&                   Self,
 +                                      TopoDS_Vertex&                 VS,
@@ -100,8 +142,16 @@ index 7176581e..d4e005cc 100644
 +    {
 +      continue;
 +    }
-+    const bool isAtEnd =
-+      C->Value(u).Distance(C->Value(U2)) <= std::max(10. * Precision::Confusion(), BRep_Tool::Tolerance(aOther));
++    const double aToEnd  = C->Value(u).Distance(C->Value(U2));
++    bool         isAtEnd = aToEnd <= std::max(10. * Precision::Confusion(), BRep_Tool::Tolerance(aOther));
++    // (The cap of a rounding leaves C at U2 along it. Where C comes to VS within
++    // ten times the 1.e-10 in which BRepCheck_Wire crosses two edges, the piece
++    // up to VS and the cap, which share no vertex, would count as crossing.)
++    if (!isAtEnd && aToEnd <= Tol && !Cap.IsNull())
++    {
++      GeomAPI_ProjectPointOnCurve aCapAt(C->Value(u), Cap);
++      isAtEnd = aCapAt.NbPoints() > 0 && aCapAt.LowerDistance() <= 1.e-9;
++    }
 +    bool isAlong = true;
 +    for (int i = 1; i <= 4 && isAlong; i++)
 +    {
@@ -122,7 +172,7 @@ index 7176581e..d4e005cc 100644
  //=======================================================================
  // function : ChFi3d_SeamCutAt
  // purpose  : The transition of the point where the curve Pc on face F (at
-@@ -18236,6 +18305,11 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+@@ -18236,6 +18315,11 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
    bool   seamExt     = false;
    bool   seamExtIsU  = true;
    double seamExtFrom = 0., seamExtTo = 0.;
@@ -134,7 +184,7 @@ index 7176581e..d4e005cc 100644
  
    int Isurf = Fd->Surf();
  
-@@ -18569,6 +18643,22 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+@@ -18569,6 +18653,22 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
        double   tCross = 0.;
        gp_Pnt2d uvCross;
        const double Tol = 1.e-4;
@@ -157,7 +207,7 @@ index 7176581e..d4e005cc 100644
        if (!intcouture
            && ChFi3d_CutCrossesSeamLine(Bs, Fv, edgecouture, Pc, Udeb, Ufin, tCross, uvCross)
            && tCross - Udeb > Tol && Ufin - tCross > Tol)
-@@ -18603,7 +18693,8 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+@@ -18603,7 +18703,8 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
              indpt = DStr.AddPoint(TopOpeBRepDS_Point(aPc, std::max(Tol, aTolE)));
            }
          }
@@ -167,7 +217,7 @@ index 7176581e..d4e005cc 100644
          {
            // The seam ends at the corner's vertex and the cut crosses its
            // line past that end, the face at the end growing up to the cut
-@@ -18617,8 +18708,8 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+@@ -18617,8 +18718,8 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
            const occ::handle<Geom2d_Curve> aSeam2d = BRep_Tool::CurveOnSurface(edgecouture, FvF, f2, l2);
            if (!aSeam2d.IsNull())
            {
@@ -178,7 +228,7 @@ index 7176581e..d4e005cc 100644
              const gp_Pnt2d       uvO = aSeam2d->Value(BRep_Tool::Parameter(aOther, edgecouture, FvF));
              const bool           isU = std::abs(uvV.X() - uvO.X()) <= Precision::PConfusion();
              const bool           isV = std::abs(uvV.Y() - uvO.Y()) <= Precision::PConfusion();
-@@ -19251,6 +19342,46 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+@@ -19251,6 +19352,46 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
          }
        }
      }
@@ -225,7 +275,7 @@ index 7176581e..d4e005cc 100644
      if (isRolledPast && stat == ChFiDS_AllSame)
      {
        // (At a vertex whose edges are all convex the cap's side is not that
-@@ -19660,6 +19791,10 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+@@ -19660,6 +19801,10 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
      InterFv = ChFi3d_FilCurveInDS(Icurv2, Isurf, c2d2, Et);
      DStr.ChangeSurfaceInterferences(Isurf).Append(InterFv);
  
@@ -236,7 +286,7 @@ index 7176581e..d4e005cc 100644
      if (seamExt)
      {
        // The seam's line from the corner's vertex to the crossing: on the
-@@ -19702,7 +19837,7 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+@@ -19702,7 +19847,7 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
          DStr.ChangeShapeInterferences(IShape).Append(ChFi3d_FilCurveInDS(
            IS, IShape, new Geom2d_TrimmedCurve(aLine, c1, c2), aRun > 0. ? TopAbs_FORWARD : TopAbs_REVERSED));
        }
@@ -245,7 +295,7 @@ index 7176581e..d4e005cc 100644
        DStr.ChangeCurveInterferences(IS).Append(
          seamExtFrom < seamExtTo ? ChFi3d_FilVertexInDS(TopAbs_FORWARD, IS, IVs, c1)
                                  : ChFi3d_FilPointInDS(TopAbs_FORWARD, IS, indpt, c1));
-@@ -20352,7 +20487,20 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+@@ -20352,7 +20497,20 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
      double aWEndOnSeam = 0.;
      ChFi3d_Couture(Fzob, couture, edgecouture);
  
@@ -261,13 +311,13 @@ index 7176581e..d4e005cc 100644
 +    double        aUSelfEnd = 0.;
 +    const bool    isAlongSelfEdge =
 +      !isWholeProl && !cutArcop
-+      && ChFi3d_SelfEdgeUnderCurve(Fzob, VtxProl, zob3d, Udeb, Ufin, 10. * tolapp3d, aSelfEdge, aSelfEnd, aUSelfEnd);
++      && ChFi3d_SelfEdgeUnderCurve(Fzob, VtxProl, zob3d, Udeb, Ufin, Cc, 10. * tolapp3d, aSelfEdge, aSelfEnd, aUSelfEnd);
 +
 +    if (couture && !BRep_Tool::Degenerated(edgecouture) && !isAlongSelfEdge)
      {
        BRepLib_MakeEdge  Bedge(zob3d);
        TopoDS_Edge       edg = Bedge.Edge();
-@@ -20418,7 +20566,44 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+@@ -20418,7 +20576,44 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
          }
        }
      }

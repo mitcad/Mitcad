@@ -64,6 +64,8 @@ mod conversation_3289;
 mod part_numbers_3538;
 // Releases of designs (mitcad#3548).
 mod releases_3548;
+// Milestones of designs (mitcad#8118).
+mod milestones_8118;
 // A project's design policy and its own presets (mitcad#4973).
 mod design_policy_4973;
 // A part cut to length whose design has no length option offers its

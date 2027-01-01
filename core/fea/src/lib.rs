@@ -175,7 +175,7 @@ pub use element::Constitutive;
 // wings, and of the rotation.
 mod loads_along;
 
-pub use loads_along::{LineStrip, LoadLine};
+pub use loads_along::{AlongPart, LineStrip, LoadLine};
 
 // What a load case applies in all, beside the reactions (mitcad#6149).
 pub mod applied;

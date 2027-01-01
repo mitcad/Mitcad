@@ -129,6 +129,7 @@ fn fixed_plane<K: Kernel>(doc: &Document<K>, def: &FeatureDef) -> bool {
         FeatureDef::Tube(def) => placed(&def.plane, def.at.as_ref()),
         FeatureDef::Wing(def) => placed(&def.plane, def.at.as_ref()),
         FeatureDef::Propeller(def) => placed(&def.plane, def.at.as_ref()),
+        FeatureDef::Fan(def) => placed(&def.plane, def.at.as_ref()),
         _ => false,
     }
 }
@@ -665,7 +666,7 @@ fn printing<K: Kernel>(
             }));
         }
     }
-    let visible: BTreeSet<_> = doc.bodies().into_iter().map(|body| body.uid).collect();
+    let visible: BTreeSet<_> = doc.live_bodies().into_iter().map(|body| body.uid).collect();
     // (Without the wings that a structure stands in the place of, unless one
     // is put on a plate: mitcad#7196.)
     bodies.retain(|body| visible.contains(body) && !doc.left_off_plates(*body));

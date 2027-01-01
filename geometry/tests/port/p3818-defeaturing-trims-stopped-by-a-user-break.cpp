@@ -74,7 +74,7 @@
 namespace {
 
 using test::kPi;
-using Clock = std::chrono::steady_clock;
+using Clock = mitcad::test_time::WorkClock;
 
 // The defeaturing returns within this of the break (seconds, times the
 // time scale).

@@ -6,6 +6,7 @@
 # check-all sources: app/framework/Ribbon.cpp app/framework/NoteTable.cpp app/framework/NoteChart.cpp app/resources/layout/default.json
 # check-all sources: core/model/src/simulation core/model-api/src/simulation_loudspeaker.rs core/acoustics
 # check-all sources: tools/ui-scripts/simulate-loudspeaker.mitcad-ui tools/ui-scripts/simulate-loudspeaker.json
+# check-all alone: Box Response follows a changed parameter in under 500 ms
 # The Simulate workspace's loudspeaker studies (mitcad#7998,
 # app/command-notes/simulate-loudspeaker.md), the input script
 # tools/ui-scripts/simulate-loudspeaker.mitcad-ui in the Floating and the

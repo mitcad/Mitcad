@@ -77,6 +77,8 @@ int sheetDrawnPicksTests() {
   CHECK(placeSnapsToDrawn(QStringLiteral("drawing.text"), false));
   CHECK(placeSnapsToDrawn(QStringLiteral("drawing.custom_table"), false));
   CHECK(placeSnapsToDrawn(QStringLiteral("drawing.inspection_table"), false));
+  CHECK(placeSnapsToDrawn(QStringLiteral("drawing.notebook_page"), false));
+  CHECK(placeSnapsToDrawn(QStringLiteral("drawing.parameter_table"), false));
   CHECK(!placeSnapsToDrawn(QStringLiteral("drawing.fiducial"), true));
   CHECK(!placeSnapsToDrawn(QStringLiteral("drawing.hole_table"), false));
   CHECK(placeSnapsToDrawn(QStringLiteral("drawing.hole_table"), true));

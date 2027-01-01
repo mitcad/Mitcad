@@ -154,6 +154,14 @@ void textTests() {
         QStringLiteral("Cable box 60:1 ") + dash + QStringLiteral(" Label = Cables"));
   CHECK(browser_variants::rowText(snapshot, snapshot.occurrences[0]) == QStringLiteral("Shelf board:1"));
   CHECK(browser_variants::rowText(snapshot, snapshot.occurrences[2]) == QStringLiteral("Lid:1"));
+  // The milestone of the linked design it shows (mitcad#8118) comes last.
+  DocumentSnapshot marked = design();
+  for (DocumentSnapshot::Component& component : marked.components) {
+    component.milestone = QStringLiteral("Before fillets");
+  }
+  CHECK(browser_variants::rowText(marked, marked.occurrences[2]) == QStringLiteral("Lid:1 · Before fillets"));
+  CHECK(browser_variants::rowText(marked, marked.occurrences[3]) ==
+        QStringLiteral("Cable box 60:1 ") + dash + QStringLiteral(" Label = Cables · Before fillets"));
 }
 
 void familyTests() {
@@ -218,6 +226,11 @@ void familyTests() {
         componentRowColor(snapshot.components, QStringLiteral("C1")));
   CHECK(componentRowColor(snapshot.components, QStringLiteral("C4")) !=
         componentRowColor(snapshot.components, QStringLiteral("C1")));
+  // All of them in one pass, as the view, the Browser and the Timeline ask.
+  const QHash<QString, int> indices = componentColorIndices(snapshot.components);
+  for (const DocumentSnapshot::Component& component : std::as_const(snapshot.components)) {
+    CHECK(indices.value(component.uid, -1) == componentColorIndex(snapshot.components, component.uid));
+  }
 }
 
 } // namespace

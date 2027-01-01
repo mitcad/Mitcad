@@ -52,7 +52,8 @@ struct Settings {
   // Seconds from the run's start after which run_all starts no more
   // children and ends every one still running (mitcad#5073); each is
   // reported as usual, with why it did not finish. 0: none. Not scaled by
-  // MITCAD_TEST_TIME_SCALE: it is the caller's own limit.
+  // MITCAD_TEST_TIME_SCALE: it is the caller's own limit. The time the
+  // children wait for a processor does not count (DeadlineClock).
   double deadline = 0.0;
 };
 
@@ -67,11 +68,41 @@ struct Outcome {
                                   // with its children), committed memory
                                   // (Windows); 0 when unknown
   double seconds = 0.0;
+  bool at_deadline = false;  // ended, or not started, because the run's
+                             // deadline came (Settings::deadline)
 };
 
 // The default limit per child.
 constexpr std::uint64_t kDefaultMemory = 4ull << 30;
 constexpr double kDefaultTimeout = 3600.0;
+
+// The clock of a run's deadline (Settings::deadline, W-145). On a machine
+// with more work than processors the children take longer without doing more:
+// the time in which one of their threads waited for a processor does not
+// count. Children that hang asleep wait for none, so the deadline ends them
+// as the wall clock would; whatever they waited, kDeadlineMost times the
+// deadline on the wall clock is the end (the test runner bounds a test's own
+// limit alike, tools/testrun/src/limit.rs).
+constexpr double kDeadlineMost = 3.0;
+class DeadlineClock {
+ public:
+  // `seconds` more on the wall clock, of which the children `waited`.
+  void advance(double seconds, double waited);
+  bool over(double deadline) const { return counted_ >= deadline || wall_ >= kDeadlineMost * deadline; }
+  double wall() const { return wall_; }
+
+ private:
+  double counted_ = 0.0;
+  double wall_ = 0.0;
+};
+
+// How long, in seconds, the thread that waited longest for a processor has
+// waited since the last call, over all threads of `processes` and of the
+// processes they started; `seen` keeps each thread's wait between the calls.
+// The longest and not the sum: threads that wait at the same time delay the
+// run once. Linux (/proc/<pid>/task/<tid>/schedstat); elsewhere 0, so that
+// the deadline is the wall clock's.
+double longest_wait(const std::vector<long>& processes, std::map<long, std::uint64_t>& seen);
 
 // The settings from the options (empty when not given), else the
 // environment, else the defaults; throws on malformed values.

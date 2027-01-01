@@ -24,7 +24,8 @@ built, or 0.05 open under a tolerance of that size.
   two edges it turns there within the chamfer's distance, through the vertex, as
   at its ends. Its sections jumped there, the contact on the wall by 0.05.
 - ChFi3d_ReachedAnalyticPiece: a rounding's walk does not end at the analytic
-  piece after it while its ball still has to turn about a concave crease.
+  piece after it while its ball still has to turn about a concave crease, the
+  other contact not yet within the tolerance of its own point there.
 - PerformSetOfSurfOnElSpine: the piece of that turn borders the face that lies
   beside the way its contact went along the crease. It was chosen by the
   crease's slant to the spine, noise where the two are square.
@@ -32,6 +33,40 @@ built, or 0.05 open under a tolerance of that size.
   ChFi3d_LeavesOwnEdgeOnItsFace: a contact that creeps 0.0001 one way along the
   crease has that way's transition; the piece takes its orientation from its
   other side; the crease is cut once, at the farthest point the contact reached.
+
+The limits (mitcad#7956). R is the ball's radius, d the chamfer's distance, r
+the hole's radius.
+
+- The least angle a guide is turned at, 1e-5 rad. A corner of the angle a left in
+  the guide makes a contact jump by d a. At 1e-5 that is below 1e-4, the
+  tolerance a blend is approximated with, up to d = 10, and turning the guide
+  there moves it by less than that jump: the bodies just inside and just outside
+  are the same to 1e-5 d, so no test can tell them apart. The limit only keeps the
+  rounding errors of tangent edges out. It was 1e-3.
+- The largest one, a quarter of pi. A contour goes on past a vertex only between
+  faces that are tangent within 0.1 rad (ChFi3d::IsTangentFaces): the two edges
+  of a mouth are one contour up to 5.5 degrees and two from 6 on. An edge turns by
+  more than its faces only where these meet at a small angle themselves, by 45
+  degrees where they are 7 degrees from tangent. No body tried comes near it. It
+  keeps out a guide that doubles back, which has no middle tangent.
+- When the other contact has reached the piece too: within ten times the spine's
+  tolerance, 0.001, as the first one. The turn by the crease's angle b moves that
+  contact by R b on a flat wall and by R b r / (r + R) on a hole's. StartSol
+  turns a ball about a crease of more than the angular tolerance only, 0.01 rad
+  (0.573 degrees): below it OCCT takes the faces for tangent and the blend's
+  tolerance covers the 0.01 R left open, 0.009 measured at R = 1 and 0.55
+  degrees. The limit was 0.005 of the section's chord. The chord is 2 R at most,
+  so no flat wall's turn was below that, but in a hole one was from R = 0.41 r on:
+  R = 6 and r = 8 at 0.62 degrees, 0.037 against 0.042.
+- A contact that is a point though it creeps along the crease, ChFi3d_FilDS: by
+  a hundredth of the other contact's way at most. Turning about a crease square to
+  the spine the ball follows the round wall and its contact creeps by
+  (R b)^2 / (2 (r + R)): 0.00015 at R = 1, r = 8 and 3 degrees, as measured. That
+  is R b / (2 r) of the other contact's way, 0.0033 here; the hundredth leaves
+  three times that. On a crease that leans from square by the angle s it is
+  tan(s), so the hundredth is also the angular tolerance, 0.01 rad. Beyond it the
+  contact has a way of its own, whose transition SetStillTransitions takes. R = 1.7
+  and R = 2 at 5 degrees lie on either side, 0.0093 and 0.0109.
 
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7267.
@@ -168,7 +203,7 @@ index 8cc743c2..7f67f5c1 100644
      }
      gp_Pnt P;
      gp_Vec V;
-@@ -10062,6 +10101,115 @@ static void ChFi3d_AdjustGuideEndsLocally(occ::handle<Geom_BSplineCurve>& BS,
+@@ -10062,6 +10101,118 @@ static void ChFi3d_AdjustGuideEndsLocally(occ::handle<Geom_BSplineCurve>& BS,
    }
  }
  
@@ -190,11 +225,14 @@ index 8cc743c2..7f67f5c1 100644
 +    return;
 +  }
 +  // The vertices where the guide turns (a knot of the full multiplicity).
-+  const double         aFirst = BS->FirstParameter(), aLast = BS->LastParameter();
-+  const double         aMinAngle = 1.e-3;
-+  std::vector<double>  aKinks;
-+  gp_Pnt               aP;
-+  gp_Vec               aBefore, aAfter;
++  // (From an angle on at which a contact's jump, the angle times the chamfer's
++  // distance, is still below the tolerance the blend is approximated with.
++  // The upper one keeps out a guide that doubles back, mitcad#7956.)
++  const double                 aFirst = BS->FirstParameter(), aLast = BS->LastParameter();
++  const double                 aMinAngle = 1.e-5;
++  NCollection_Sequence<double> aKinks;
++  gp_Pnt                       aP;
++  gp_Vec                       aBefore, aAfter;
 +  const auto turns = [&]() {
 +    return aBefore.Magnitude() > gp::Resolution() && aAfter.Magnitude() > gp::Resolution()
 +           && aBefore.Angle(aAfter) > aMinAngle && aBefore.Angle(aAfter) < 0.25 * M_PI;
@@ -209,7 +247,7 @@ index 8cc743c2..7f67f5c1 100644
 +    BS->LocalD1(BS->Knot(i), i, i + 1, aP, aAfter);
 +    if (turns())
 +    {
-+      aKinks.push_back(BS->Knot(i));
++      aKinks.Append(BS->Knot(i));
 +    }
 +  }
 +  bool isKinkAtClosure = false;
@@ -219,18 +257,18 @@ index 8cc743c2..7f67f5c1 100644
 +    BS->D1(aFirst, aP, aAfter);
 +    isKinkAtClosure = turns();
 +  }
-+  if (aKinks.empty() && !isKinkAtClosure)
++  if (aKinks.IsEmpty() && !isKinkAtClosure)
 +  {
 +    return;
 +  }
 +  // Within Length of each, and within a quarter of the way to the next.
-+  std::vector<double> aStops(1, aFirst);
-+  aStops.insert(aStops.end(), aKinks.begin(), aKinks.end());
-+  aStops.push_back(aLast);
++  NCollection_Sequence<double> aStops(aKinks);
++  aStops.Prepend(aFirst);
++  aStops.Append(aLast);
 +  double aSpan = Length;
-+  for (size_t i = 1; i < aStops.size(); i++)
++  for (int i = 2; i <= aStops.Length(); i++)
 +  {
-+    aSpan = std::min(aSpan, 0.25 * (aStops[i] - aStops[i - 1]));
++    aSpan = std::min(aSpan, 0.25 * (aStops.Value(i) - aStops.Value(i - 1)));
 +  }
 +  if (aSpan <= Precision::PConfusion())
 +  {
@@ -239,7 +277,7 @@ index 8cc743c2..7f67f5c1 100644
 +  // (Knots at 0.3 and 0.6 of it, as at the guide's ends.)
 +  if (isKinkAtClosure)
 +  {
-+    aKinks.push_back(aLast);
++    aKinks.Append(aLast);
 +  }
 +  for (const double aKink : aKinks)
 +  {
@@ -284,7 +322,7 @@ index 8cc743c2..7f67f5c1 100644
  //=================================================================================================
  
  namespace
-@@ -11104,6 +11252,14 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+@@ -11104,6 +11255,14 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
        Bof = BSpline->RemoveKnot(ii, MultMin, std::min(std::abs(WL - WF) * 1.e-4, aMaxDeform));
      }
    }
@@ -299,7 +337,7 @@ index 8cc743c2..7f67f5c1 100644
    // elspine periodic => BSpline Periodic
    if (ES.IsPeriodic())
    {
-@@ -11131,7 +11287,8 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+@@ -11131,7 +11290,8 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
      ES.FirstPointAndTgt(PDeb, VrefDeb);
      double scaldeb = VrefDeb.Dot(V1);
      double disdeb  = PDeb.Distance(P1);
@@ -309,7 +347,7 @@ index 8cc743c2..7f67f5c1 100644
      {
        // Yes if there was no extension and the tangent is not the good one.
        adjust = adjustDeb = true;
-@@ -11141,19 +11298,22 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+@@ -11141,19 +11301,22 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
      ES.LastPointAndTgt(PFin, VrefFin);
      double scalfin = VrefFin.Dot(V2);
      double disfin  = PFin.Distance(P2);
@@ -335,7 +373,7 @@ index 8cc743c2..7f67f5c1 100644
        ChFi3d_AdjustGuideEndsLocally(BSpline, WF, WL, adjustDeb, PDeb, VrefDeb, adjustFin, PFin, VrefFin, 100. * aMaxDeform);
      }
      else if (adjust)
-@@ -11174,8 +11334,8 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+@@ -11174,8 +11337,8 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
        gp_Vec     aT1 = VrefDeb, aT2 = VrefFin;
        gp_Pnt     anOwnP;
        gp_Vec     anOwnT;
@@ -356,11 +394,11 @@ index f708f58a..c55666cf 100644
  // the piece's section).
 +//
 +// Not where that contact stands on the concave crease, of more than theAng,
-+// between the pieces' faces and the other lags by more than a few
-+// micrometres: the ball of a convex rounding (theTurnDS its shapes, null for
-+// other blends) turns about the crease first, and ended here the blend was
-+// open by the turn, 0.05 for a ball of 1 in a valley of 3 degrees
-+// (mitcad#7267).
++// between the pieces' faces and the other is not within theTol of its point
++// too: the ball of a convex rounding (theTurnDS its shapes, null for other
++// blends) turns about the crease first, and ended here the blend was open by
++// the turn, 0.05 for a ball of 1 in a valley of 3 degrees (mitcad#7267,
++// mitcad#7956).
  static bool ChFi3d_ReachedAnalyticPiece(const occ::handle<ChFiDS_SurfData>& theSD,
                                          const occ::handle<ChFiDS_SurfData>& theNext,
                                          const bool                          theFirst,
@@ -383,7 +421,7 @@ index f708f58a..c55666cf 100644
 +        && aLag <= std::max(theTol, 0.1 * aChord))
      {
 +      const ChFiDS_CommonPoint& aCP = theSD->Vertex(theFirst, k);
-+      if (theTurnDS != nullptr && aLag > std::max(theTol, 5.e-3 * aChord) && aCP.IsOnArc() && !aCP.IsVertex()
++      if (theTurnDS != nullptr && aLag > theTol && aCP.IsOnArc() && !aCP.IsVertex()
 +          && theSD->Index(k) > 0 && theNext->Index(k) > 0 && theSD->Index(k) != theNext->Index(k))
 +      {
 +        const TopoDS_Face aF     = TopoDS::Face(theTurnDS->Shape(theSD->Index(k)));

@@ -18,6 +18,8 @@
 //!   follow the same scale. The import's `scale` multiplies it all.
 //! - The drawing's y runs down, the sketch's up: the drawing's lower left
 //!   corner (of its viewport, or of its content without one) goes to `at`.
+//!   The import's flips mirror the drawing about that corner, in its own
+//!   directions, and its `angle` then turns it there (mitcad#8204).
 //! - Fill: the regions of the sketch a filled shape covers by its
 //!   `fill-rule` (`nonzero` or `evenodd`) are the drawing's filled regions
 //!   ([`SvgDrawing::fills`]), so an icon with holes extrudes as drawn.
@@ -32,7 +34,7 @@
 //!   mitcad#6472).
 
 use std::collections::HashMap;
-use std::f64::consts::TAU;
+use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use roxmltree::{Document, Node, NodeId};
 
@@ -48,8 +50,15 @@ use crate::ids::EntityUid;
 pub struct SvgOptions {
     /// Millimetres in the sketch per millimetre of the drawing.
     pub scale: f64,
-    /// Where the drawing's lower left corner goes.
+    /// Where the drawing's lower left corner goes. The flips and the turn
+    /// keep that corner there.
     pub at: P2,
+    /// Turned about that corner, counter-clockwise, radians: after the flips.
+    pub angle: f64,
+    /// Mirrored left to right in the drawing's own directions.
+    pub flip_x: bool,
+    /// Mirrored top to bottom in the drawing's own directions.
+    pub flip_y: bool,
     /// Stroked paths also as the bands of their stroke width.
     pub stroke_outline: bool,
 }
@@ -59,6 +68,9 @@ impl Default for SvgOptions {
         Self {
             scale: 1.0,
             at: [0.0, 0.0],
+            angle: 0.0,
+            flip_x: false,
+            flip_y: false,
             stroke_outline: false,
         }
     }
@@ -143,6 +155,9 @@ pub struct SvgText {
     pub angle: f64,
     pub font: String,
     pub align: TextAlign,
+    /// Mirrored left to right about its own middle, as a sketch text's
+    /// Flip Horizontal.
+    pub mirrored: bool,
 }
 
 /// A drawing read, in sketch millimetres.
@@ -157,9 +172,10 @@ pub struct SvgDrawing {
     /// The drawing's box in the sketch (mitcad#5709): its lower left and
     /// upper right corners. The lower left is `at`; along x without a
     /// viewport width, and along y without a viewport height, the box is
-    /// the content's. Everything of the drawing is `at + scale * q` for a
-    /// `q` that the scale and `at` do not change, so the box at another
-    /// scale and place follows from this one.
+    /// the content's. It is the box before the flips and the turn.
+    /// Everything of the drawing is `at + scale * R F q` (F the flips, R the
+    /// turn) for a `q` that the options do not change, so the drawing at
+    /// another scale, place and orientation follows from this one.
     pub frame: [P2; 2],
 }
 
@@ -554,6 +570,7 @@ impl<'a> Reader<'a> {
             angle: (ahead[1] - at[1]).atan2(ahead[0] - at[0]),
             font: style.font_family.clone(),
             align: style.anchor,
+            mirrored: false,
         });
     }
 }
@@ -1025,6 +1042,9 @@ pub fn read(text: &str, options: &SvgOptions) -> Result<SvgDrawing, String> {
             options.scale
         ));
     }
+    if !options.angle.is_finite() {
+        return Err(format!("the angle must be a number, got {}", options.angle));
+    }
     // The viewport: user units into the drawing's millimetres, y down.
     let view_box: Option<svgtypes::ViewBox> = root
         .attribute("viewBox")
@@ -1100,52 +1120,138 @@ pub fn read(text: &str, options: &SvgOptions) -> Result<SvgDrawing, String> {
         if lowest.is_finite() { lowest } else { 0.0 }
     };
     let k = options.scale;
-    let place: Matrix = [k, 0.0, 0.0, k, options.at[0], options.at[1] - k * bottom];
+    // The box the drawing's corners are dragged by (mitcad#5709): the
+    // viewport's where it has a size, else the content's.
+    let (lo, hi) = bounds(&drawing);
+    let across = if size[0] > 0.0 {
+        [0.0, size[0]]
+    } else {
+        [lo[0], hi[0]]
+    };
+    let top = if size[1] > 0.0 {
+        size[1]
+    } else {
+        (hi[1] - bottom).max(0.0)
+    };
+    let corner = |x: f64, y: f64| [options.at[0] + k * x, options.at[1] + k * y];
+    drawing.frame = [corner(across[0], 0.0), corner(across[1], top)];
+    if size == [0.0, 0.0] {
+        size = [hi[0] - lo[0], hi[1] - lo[1]];
+    }
+    drawing.size = [size[0] * k, size[1] * k];
+    let placement = Placement::new(options, bottom);
     for shape in &mut drawing.shapes {
         for path in &mut shape.paths {
             for segment in &mut path.segments {
-                *segment = moved(segment, &place);
+                *segment = placement.segment(segment);
             }
         }
         shape.stroke = shape.stroke.map(|w| w * k);
     }
     for text in &mut drawing.texts {
-        text.at = apply(&place, text.at);
-        text.height *= k;
+        placement.text(text);
     }
-    // The box the drawing's corners are dragged by (mitcad#5709): the
-    // viewport's where it has a size, else the content's.
-    let (lo, hi) = bounds(&drawing);
-    let across = if size[0] > 0.0 {
-        [options.at[0], options.at[0] + k * size[0]]
-    } else {
-        [lo[0], hi[0]]
-    };
-    let top = if size[1] > 0.0 {
-        options.at[1] + k * size[1]
-    } else {
-        hi[1].max(options.at[1])
-    };
-    drawing.frame = [[across[0], options.at[1]], [across[1], top]];
-    if size == [0.0, 0.0] {
-        let (lo, hi) = bounds(&drawing);
-        size = [hi[0] - lo[0], hi[1] - lo[1]];
-    }
-    drawing.size = [size[0] * k, size[1] * k];
     Ok(drawing)
 }
 
-/// A segment under a map that scales uniformly and moves.
-fn moved(segment: &Segment, m: &Matrix) -> Segment {
-    match segment {
-        Segment::Line(a, b) => Segment::Line(apply(m, *a), apply(m, *b)),
-        Segment::Bezier(points) => Segment::Bezier(points.iter().map(|p| apply(m, *p)).collect()),
-        Segment::Conic(c) => Segment::Conic(Conic {
-            center: apply(m, c.center),
-            u: [c.u[0] * m[0], c.u[1] * m[0]],
-            b: c.b * m[0],
-            ..*c
-        }),
+/// Where a drawing read in its own millimetres (y up) goes in the sketch: a
+/// map that scales uniformly, turns, mirrors and moves (mitcad#8204).
+struct Placement {
+    map: Matrix,
+    scale: f64,
+    /// The turn that is left when the flips are at most one mirroring left
+    /// to right before it: a flip top to bottom is that and half a turn.
+    turn: f64,
+    mirrored: bool,
+}
+
+impl Placement {
+    /// The placement `options` give a drawing whose lower left corner is at
+    /// (0, `bottom`).
+    fn new(options: &SvgOptions, bottom: f64) -> Self {
+        let k = options.scale;
+        let (s, c) = sin_cos(options.angle);
+        let sx = if options.flip_x { -1.0 } else { 1.0 };
+        let sy = if options.flip_y { -1.0 } else { 1.0 };
+        let (m2, m3) = (-k * s * sy, k * c * sy);
+        Self {
+            map: [
+                k * c * sx,
+                k * s * sx,
+                m2,
+                m3,
+                options.at[0] - m2 * bottom,
+                options.at[1] - m3 * bottom,
+            ],
+            scale: k,
+            turn: options.angle + if options.flip_y { PI } else { 0.0 },
+            mirrored: options.flip_x != options.flip_y,
+        }
+    }
+
+    fn segment(&self, segment: &Segment) -> Segment {
+        let m = &self.map;
+        match segment {
+            Segment::Line(a, b) => Segment::Line(apply(m, *a), apply(m, *b)),
+            Segment::Bezier(points) => {
+                Segment::Bezier(points.iter().map(|p| apply(m, *p)).collect())
+            }
+            Segment::Conic(c) => {
+                // A mirrored ellipse runs the other way about its first axis.
+                let way = if self.mirrored { -1.0 } else { 1.0 };
+                Segment::Conic(Conic {
+                    center: apply(m, c.center),
+                    u: [m[0] * c.u[0] + m[2] * c.u[1], m[1] * c.u[0] + m[3] * c.u[1]],
+                    b: c.b * self.scale,
+                    ta: way * c.ta,
+                    tb: way * c.tb,
+                    whole: c.whole,
+                })
+            }
+        }
+    }
+
+    /// A text keeps its content: its anchor, height and angle are placed,
+    /// and a mirrored one is mirrored about its anchor. A sketch text's flip
+    /// mirrors it about its own middle, so its other alignment puts it on
+    /// the other side of the anchor.
+    fn text(&self, text: &mut SvgText) {
+        text.at = apply(&self.map, text.at);
+        text.height *= self.scale;
+        let angle = self.turn
+            + if self.mirrored {
+                -text.angle
+            } else {
+                text.angle
+            };
+        text.angle = if angle.abs() > PI {
+            angle - TAU * (angle / TAU).round()
+        } else {
+            angle
+        };
+        if self.mirrored {
+            text.mirrored = !text.mirrored;
+            text.align = match text.align {
+                TextAlign::Left => TextAlign::Right,
+                TextAlign::Center => TextAlign::Center,
+                TextAlign::Right => TextAlign::Left,
+            };
+        }
+    }
+}
+
+/// The sine and cosine of an angle, exact at quarter turns, so that a level
+/// line turned by one is plumb.
+fn sin_cos(angle: f64) -> (f64, f64) {
+    let quarters = (angle / FRAC_PI_2).round();
+    if (angle - quarters * FRAC_PI_2).abs() > 1e-12 {
+        return angle.sin_cos();
+    }
+    match quarters.rem_euclid(4.0) as u8 {
+        0 => (0.0, 1.0),
+        1 => (1.0, 0.0),
+        2 => (0.0, -1.0),
+        _ => (-1.0, 0.0),
     }
 }
 
@@ -1381,6 +1487,7 @@ pub fn insert(
             angle: text.angle,
             font: text.font.clone(),
             align: text.align,
+            flip_x: text.mirrored,
             ..SketchText::new(EntityUid(0), &text.content, text.at, text.height)
         })?;
         result.texts += 1;

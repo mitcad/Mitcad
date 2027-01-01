@@ -27,8 +27,14 @@ Cutters cuttersOf(const QString& type, const QString& side) {
     return Cutters::Any;
   }
   if (type == QStringLiteral("raster_finish") || type == QStringLiteral("waterline_finish") ||
-      type == QStringLiteral("round_finish") || type == QStringLiteral("slope_finish")) {
+      type == QStringLiteral("round_finish")) {
+    return Cutters::Surfacing;
+  }
+  if (type == QStringLiteral("slope_finish")) {
     return Cutters::Finishing;
+  }
+  if (type == QStringLiteral("roughing_3d")) {
+    return Cutters::Roughing;
   }
   if (type == QStringLiteral("contour") && side == QStringLiteral("on")) {
     return Cutters::EndMillOrVBit;
@@ -42,8 +48,15 @@ Cutters cuttersOf(const QString& type, const QString& side) {
   if (type == QStringLiteral("v_carve_clearance")) {
     return Cutters::FlatEndMill;
   }
+  // An Inlay's by its walls (mitcad#8015).
+  if (type == QStringLiteral("inlay")) {
+    return side == QStringLiteral("straight") ? Cutters::FlatEndMill : Cutters::Engraver;
+  }
   if (type == QStringLiteral("trace")) {
     return Cutters::Tracing;
+  }
+  if (type == QStringLiteral("texture")) {
+    return Cutters::Texturing;
   }
   if (type == QStringLiteral("deburr")) {
     return Cutters::Deburring;
@@ -51,9 +64,11 @@ Cutters cuttersOf(const QString& type, const QString& side) {
   if (type == QStringLiteral("thread_mill")) {
     return Cutters::ThreadMill;
   }
-  // Facing, Contour beside the outlines, Pocket, Adaptive Clearing, Rest
-  // Machining, Helical Bore, 3D Roughing and Horizontal Finishing:
-  // check_mill.
+  if (type == QStringLiteral("facing")) {
+    return Cutters::Facing;
+  }
+  // Contour beside the outlines, Pocket, Adaptive Clearing, Rest
+  // Machining, Helical Bore and Horizontal Finishing: check_mill.
   return Cutters::EndMill;
 }
 
@@ -61,6 +76,15 @@ bool isVBit(const QJsonObject& tool) {
   const QString kind = kindOf(tool);
   return kind == QStringLiteral("engraver") || kind == QStringLiteral("chamfer") || kind == QStringLiteral("countersink");
 }
+
+namespace {
+
+bool isTaperedBall(const QJsonObject& tool) {
+  return kindOf(tool) == QStringLiteral("tapered") &&
+         tool.value(QStringLiteral("shape")).toObject().value(QStringLiteral("tip")).toString() == QStringLiteral("ball");
+}
+
+} // namespace
 
 bool toolFits(const QJsonObject& tool, Cutters cutters) {
   const QString kind = kindOf(tool);
@@ -70,10 +94,16 @@ bool toolFits(const QJsonObject& tool, Cutters cutters) {
     return true;
   case Cutters::EndMill:
     return endMill;
+  case Cutters::Facing:
+    return endMill || kind == QStringLiteral("face_mill");
   case Cutters::EndMillOrVBit:
     return endMill || isVBit(tool);
   case Cutters::Finishing:
     return endMill || kind == QStringLiteral("ball");
+  case Cutters::Surfacing:
+    return toolFits(tool, Cutters::Finishing) || isTaperedBall(tool);
+  case Cutters::Roughing:
+    return endMill || isTaperedBall(tool);
   case Cutters::VBit:
     return isVBit(tool);
   case Cutters::Deburring:
@@ -88,6 +118,8 @@ bool toolFits(const QJsonObject& tool, Cutters cutters) {
     return kind == QStringLiteral("thread_mill");
   case Cutters::Tracing:
     return toolFits(tool, Cutters::Finishing) || toolFits(tool, Cutters::Engraver);
+  case Cutters::Texturing:
+    return kind == QStringLiteral("ball") || toolFits(tool, Cutters::Engraver);
   }
   return false;
 }
@@ -122,7 +154,7 @@ QString defaultTool(const QJsonArray& tools, const QString& type, const QString&
     }
     return tools.isEmpty() ? QString() : numberText(tools.first().toObject());
   }
-  if (cutters == Cutters::Finishing) {
+  if (cutters == Cutters::Finishing || cutters == Cutters::Surfacing || cutters == Cutters::Texturing) {
     for (const QJsonValue& value : tools) {
       if (kindOf(value.toObject()) == QStringLiteral("ball")) {
         return numberText(value.toObject());
@@ -140,11 +172,12 @@ QString defaultTool(const QJsonArray& tools, const QString& type, const QString&
       }
     }
   } else if (cutters != Cutters::FlatEndMill && cutters != Cutters::ThreadMill) {
-    // An end mill first; on the line an engraving cutter or a chamfer mill
-    // when the machine has no end mill. (A V-Carve Clearance: the first
-    // flat end mill, below.)
+    // An end mill first, where the operation takes one; on the line an
+    // engraving cutter or a chamfer mill when the machine has no end mill.
+    // (A V-Carve Clearance: the first flat end mill, below. A Texture
+    // without a ball: its V-bit, below.)
     for (const QJsonValue& value : tools) {
-      if (toolFits(value.toObject(), Cutters::EndMill)) {
+      if (toolFits(value.toObject(), Cutters::EndMill) && toolFits(value.toObject(), cutters)) {
         return numberText(value.toObject());
       }
     }

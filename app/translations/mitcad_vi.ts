@@ -189,6 +189,60 @@
         <extracomment>%1 the processor or the graphics card.</extracomment>
         <translation>Chưa đến một giây trên %1</translation>
     </message>
+    <message>
+        <source>Upper side</source>
+        <translation>Phía trên</translation>
+    </message>
+    <message>
+        <source>Lower side</source>
+        <translation>Phía dưới</translation>
+    </message>
+    <message>
+        <source>%1 side</source>
+        <translation>Phía %1</translation>
+    </message>
+    <message>
+        <source>The section stands square to the flow: a body&apos;s front and end are not in it.</source>
+        <translation>Mặt cắt vuông góc với dòng chảy: đầu trước và đầu sau của thân không nằm trong đó.</translation>
+    </message>
+    <message>
+        <source>The section cuts no body.</source>
+        <translation>Mặt cắt không cắt qua thân nào.</translation>
+    </message>
+    <message>
+        <source>Place along the flow</source>
+        <translation>Vị trí dọc dòng chảy</translation>
+    </message>
+    <message>
+        <source>Pressure coefficient</source>
+        <translation>Hệ số áp suất</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>The flow&apos;s cells do not reach this body.</source>
+        <translation>Các ô của dòng chảy không tới được thân này.</translation>
+    </message>
+    <message numerus="yes">
+        <source>The section cuts %Ln body(s); the chart shows the first %1.</source>
+        <translation>
+            <numerusform>Mặt cắt cắt qua %Ln thân; biểu đồ hiện %1 thân đầu tiên.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Flow speed</source>
+        <translation>Tốc độ dòng chảy</translation>
+    </message>
+    <message>
+        <source>Pressure</source>
+        <translation>Áp suất</translation>
+    </message>
+    <message>
+        <source>The path lies in the bodies or outside the solved flow.</source>
+        <translation>Đường nằm trong các thân hoặc ngoài dòng chảy đã giải.</translation>
+    </message>
 </context>
 <context>
     <name>Annotations</name>
@@ -894,6 +948,10 @@ m/min</translation>
     <message>
         <source>More</source>
         <translation>Thêm</translation>
+    </message>
+    <message>
+        <source>Inlay</source>
+        <translation>Khảm</translation>
     </message>
 </context>
 <context>
@@ -7129,6 +7187,207 @@ m/min</translation>
         <source>Upright, Through the Driver</source>
         <translation>Thẳng đứng, qua củ loa</translation>
     </message>
+    <message>
+        <source>Along Z (upright)</source>
+        <translation>Dọc theo Z (dựng đứng)</translation>
+    </message>
+    <message>
+        <source>Rounded and Fillet</source>
+        <translation>Bo tròn ngoài và trong</translation>
+    </message>
+    <message>
+        <source>Fillet</source>
+        <comment>inside edges</comment>
+        <translation>Bo tròn trong</translation>
+    </message>
+    <message>
+        <source>Curved Plate</source>
+        <translation>Tấm cong</translation>
+    </message>
+    <message>
+        <source>Same as Blade</source>
+        <translation>Giống lá cánh</translation>
+    </message>
+    <message>
+        <source>Axial</source>
+        <translation>Hướng trục</translation>
+    </message>
+    <message>
+        <source>Ducted</source>
+        <translation>Có ống bao</translation>
+    </message>
+    <message>
+        <source>Blower</source>
+        <translation>Ly tâm</translation>
+    </message>
+    <message>
+        <source>40 mm</source>
+        <translation>40 mm</translation>
+    </message>
+    <message>
+        <source>60 mm</source>
+        <translation>60 mm</translation>
+    </message>
+    <message>
+        <source>80 mm</source>
+        <translation>80 mm</translation>
+    </message>
+    <message>
+        <source>92 mm</source>
+        <translation>92 mm</translation>
+    </message>
+    <message>
+        <source>120 mm</source>
+        <translation>120 mm</translation>
+    </message>
+    <message>
+        <source>140 mm</source>
+        <translation>140 mm</translation>
+    </message>
+    <message>
+        <source>Custom Size</source>
+        <translation>Kích thước tùy chỉnh</translation>
+    </message>
+    <message>
+        <source>Motor Cup</source>
+        <translation>Cốc động cơ</translation>
+    </message>
+    <message>
+        <source>Spinner</source>
+        <translation>Chóp mũi</translation>
+    </message>
+    <message>
+        <source>Parabolic</source>
+        <translation>Parabol</translation>
+    </message>
+    <message>
+        <source>Conical</source>
+        <translation>Hình côn</translation>
+    </message>
+    <message>
+        <source>Backward</source>
+        <translation>Cong về sau</translation>
+    </message>
+    <message>
+        <source>Forward</source>
+        <translation>Cong về trước</translation>
+    </message>
+    <message>
+        <source>Wind Turbine</source>
+        <translation>Tuabin gió</translation>
+    </message>
+    <message>
+        <source>Arc Length</source>
+        <translation>Chiều dài cung</translation>
+    </message>
+    <message>
+        <source>Axial Distance</source>
+        <translation>Khoảng cách dọc trục</translation>
+    </message>
+    <message>
+        <source>Fan</source>
+        <translation>Quạt</translation>
+    </message>
+    <message>
+        <source>Rows</source>
+        <translation>Hàng</translation>
+    </message>
+    <message>
+        <source>Picked Curves</source>
+        <translation>Đường cong đã chọn</translation>
+    </message>
+    <message>
+        <source>Slots only</source>
+        <translation>Chỉ rãnh</translation>
+    </message>
+    <message>
+        <source>By engagement</source>
+        <translation>Theo độ ăn dao</translation>
+    </message>
+    <message>
+        <source>Round bar</source>
+        <translation>Phôi thanh tròn</translation>
+    </message>
+    <message>
+        <source>Pocket</source>
+        <translation>Hốc</translation>
+    </message>
+    <message>
+        <source>Piece</source>
+        <translation>Miếng</translation>
+    </message>
+    <message>
+        <source>Sloping</source>
+        <translation>Nghiêng</translation>
+    </message>
+    <message>
+        <source>Solved Flight</source>
+        <translation>Chuyến bay đã giải</translation>
+    </message>
+    <message>
+        <source>Own Flight</source>
+        <translation>Chuyến bay riêng</translation>
+    </message>
+    <message>
+        <source>Two bodies</source>
+        <translation>Hai thân</translation>
+    </message>
+    <message>
+        <source>Body touching itself</source>
+        <translation>Thân tự chạm chính nó</translation>
+    </message>
+    <message>
+        <source>Power along the Blade</source>
+        <translation>Công suất dọc lá cánh</translation>
+    </message>
+    <message>
+        <source>Faceted (Exact)</source>
+        <translation>Đa diện (chính xác)</translation>
+    </message>
+    <message>
+        <source>Hybrid (Automatic)</source>
+        <translation>Lai (tự động)</translation>
+    </message>
+    <message>
+        <source>Prismatic (Reconstructed)</source>
+        <translation>Lăng trụ (dựng lại)</translation>
+    </message>
+    <message>
+        <source>Recognized Solid</source>
+        <translation>Khối đặc nhận dạng</translation>
+    </message>
+    <message>
+        <source>Nearer to the Face</source>
+        <translation>Gần mặt hơn</translation>
+    </message>
+    <message>
+        <source>Nearer to the Click</source>
+        <translation>Gần điểm nhấp hơn</translation>
+    </message>
+    <message>
+        <source>Along the Body&apos;s Z Axis</source>
+        <translation>Dọc theo trục Z của thân</translation>
+    </message>
+    <message>
+        <source>Averaged</source>
+        <translation>Lấy trung bình</translation>
+    </message>
+    <message>
+        <source>Unaveraged</source>
+        <translation>Không lấy trung bình</translation>
+    </message>
+    <message>
+        <source>Flush</source>
+        <translation>Phẳng</translation>
+    </message>
+    <message>
+        <source>Convex</source>
+        <translation>Lồi</translation>
+    </message>
+    <message>
+        <source>Concave</source>
+        <translation>Lõm</translation>
+    </message>
 </context>
 <context>
     <name>CloudAddress</name>
@@ -9839,6 +10098,58 @@ m/min</translation>
         <source>Passing or Undercut (±)</source>
         <translation>Nhô ra hoặc cắt lẹm (±)</translation>
     </message>
+    <message>
+        <source>Notebook Page</source>
+        <translation>Trang Sổ tay</translation>
+    </message>
+    <message>
+        <source>Shows a page of the Notebook, or a section of it, on the sheet</source>
+        <translation>Hiện một trang của Sổ tay, hoặc một mục của trang, trên tờ bản vẽ</translation>
+    </message>
+    <message>
+        <source>Click where the page&apos;s upper left corner goes</source>
+        <translation>Nhấp vào nơi đặt góc trên bên trái của trang</translation>
+    </message>
+    <message>
+        <source>Page</source>
+        <translation>Trang</translation>
+    </message>
+    <message>
+        <source>Section</source>
+        <translation>Mục</translation>
+    </message>
+    <message>
+        <source>Whole Page</source>
+        <translation>Cả trang</translation>
+    </message>
+    <message>
+        <source>Parameter Table</source>
+        <translation>Bảng tham số</translation>
+    </message>
+    <message>
+        <source>Lists the design&apos;s parameters with their values</source>
+        <translation>Liệt kê các tham số của thiết kế cùng giá trị của chúng</translation>
+    </message>
+    <message>
+        <source>Arrange</source>
+        <translation>Sắp xếp</translation>
+    </message>
+    <message>
+        <source>User Parameters</source>
+        <translation>Tham số người dùng</translation>
+    </message>
+    <message>
+        <source>Published</source>
+        <translation>Đã công bố</translation>
+    </message>
+    <message>
+        <source>All Parameters</source>
+        <translation>Tất cả tham số</translation>
+    </message>
+    <message>
+        <source>Chosen</source>
+        <translation>Đã chọn</translation>
+    </message>
 </context>
 <context>
     <name>DrawingViewName</name>
@@ -11086,6 +11397,82 @@ m/min</translation>
         <extracomment>%1 the study, %2 the number of the step solved now, %3 how many there are, %4 a time with its unit (&quot;12 s&quot;).</extracomment>
         <translation>Đang giải phạm vi của %1: bước %2 / %3, còn khoảng %4</translation>
     </message>
+    <message>
+        <source>Tip speed ratio</source>
+        <translation>Tỷ số tốc độ mút cánh</translation>
+    </message>
+    <message>
+        <source>Starting torque</source>
+        <translation>Mômen khởi động</translation>
+    </message>
+    <message>
+        <source>Best rotation speed</source>
+        <translation>Tốc độ quay tốt nhất</translation>
+    </message>
+    <message>
+        <source>Shaft power there</source>
+        <translation>Công suất trục tại đó</translation>
+    </message>
+    <message>
+        <source>Power coefficient there</source>
+        <translation>Hệ số công suất tại đó</translation>
+    </message>
+    <message>
+        <source>Rotation speed without a load</source>
+        <translation>Tốc độ quay không tải</translation>
+    </message>
+    <message>
+        <source>Shaft power at the best speed</source>
+        <translation>Công suất trục ở tốc độ tốt nhất</translation>
+    </message>
+    <message>
+        <source>Wind speed</source>
+        <translation>Tốc độ gió</translation>
+    </message>
+    <message>
+        <source>Wind from the other side</source>
+        <translation>Gió từ phía bên kia</translation>
+    </message>
+    <message>
+        <source>Pressure</source>
+        <translation>Áp suất</translation>
+    </message>
+    <message>
+        <source>Flow without pressure</source>
+        <translation>Lưu lượng khi không có áp suất</translation>
+    </message>
+    <message>
+        <source>Highest pressure</source>
+        <translation>Áp suất cao nhất</translation>
+    </message>
+    <message>
+        <source>Standing thrust</source>
+        <translation>Lực đẩy tĩnh</translation>
+    </message>
+    <message>
+        <source>Shaft power standing</source>
+        <translation>Công suất trục khi đứng yên</translation>
+    </message>
+    <message>
+        <source>Gap</source>
+        <translation>Khe hở</translation>
+    </message>
+    <message>
+        <source>Largest displacement</source>
+        <translation>Chuyển vị lớn nhất</translation>
+    </message>
+    <message>
+        <source>Largest von Mises stress</source>
+        <translation>Ứng suất von Mises lớn nhất</translation>
+    </message>
+    <message>
+        <source>Lowest safety factor</source>
+        <translation>Hệ số an toàn nhỏ nhất</translation>
+    </message>
+    <message>
+        <source>Load factor</source>
+        <translation>Hệ số tải</translation>
+    </message>
 </context>
 <context>
     <name>Folding</name>
@@ -12319,7 +12706,7 @@ m/min</translation>
     </message>
     <message>
         <source>Clearance</source>
-        <translation>An toàn</translation>
+        <translation>Di chuyển</translation>
     </message>
     <message>
         <source>Retract</source>
@@ -52334,6 +52721,1910 @@ Khi được giữ cùng nhau, các thành phần sẽ có: %2</translation>
         <source>The single rib has two entries for the same openings. Remove one of them.</source>
         <translation>Gân riêng lẻ có hai mục cho cùng các lỗ. Hãy xóa một mục.</translation>
     </message>
+    <message>
+        <source>Cuts a surface body and keeps every piece or the pieces clicked</source>
+        <translation>Cắt một thân bề mặt và giữ tất cả các mảnh hoặc các mảnh được nhấp</translation>
+    </message>
+    <message>
+        <source>Draw the axis at the same size on the screen, whatever the zoom.</source>
+        <translation>Vẽ trục luôn cùng kích thước trên màn hình, bất kể mức thu phóng.</translation>
+    </message>
+    <message>
+        <source>Draw the plane at the same size on the screen, whatever the zoom.</source>
+        <translation>Vẽ mặt phẳng luôn cùng kích thước trên màn hình, bất kể mức thu phóng.</translation>
+    </message>
+    <message>
+        <source>Every piece the tool cuts, or only the pieces clicked in the view</source>
+        <translation>Mọi mảnh mà công cụ cắt, hoặc chỉ các mảnh được nhấp trong khung nhìn</translation>
+    </message>
+    <message>
+        <source>Fixed Face or Edge</source>
+        <translation>Mặt hoặc cạnh cố định</translation>
+    </message>
+    <message>
+        <source>Keep the analysis, then find the parting line of its solid bodies along its pull</source>
+        <translation>Giữ phân tích, rồi tìm đường phân khuôn của các thân đặc của nó theo hướng kéo</translation>
+    </message>
+    <message>
+        <source>No pieces yet</source>
+        <translation>Chưa có mảnh nào</translation>
+    </message>
+    <message>
+        <source>Open Silhouette Curve after OK</source>
+        <translation>Mở Đường cong hình bóng sau khi nhấn OK</translation>
+    </message>
+    <message>
+        <source>The distance between the faces, or from the midpoint square to the edge; starts at the one they have</source>
+        <translation>Khoảng cách giữa các mặt, hoặc vuông góc từ trung điểm đến cạnh; bắt đầu từ khoảng cách hiện có</translation>
+    </message>
+    <message>
+        <source>The flat face, or the midpoint of the straight edge, to measure from; it stays where it is</source>
+        <translation>Mặt phẳng, hoặc trung điểm của cạnh thẳng, để đo từ đó; nó giữ nguyên vị trí</translation>
+    </message>
+    <message>
+        <source>The picked faces&apos; edges to round. Rounded: outside edges; Fillet: inside edges</source>
+        <translation>Các cạnh của những mặt đã chọn cần bo tròn. Bo tròn: cạnh ngoài; Bo tròn trong: cạnh trong</translation>
+    </message>
+    <message>
+        <source>Keep Screen Size</source>
+        <translation>Giữ kích thước trên màn hình</translation>
+    </message>
+    <message>
+        <source>Topology</source>
+        <translation>Tối ưu cấu trúc</translation>
+    </message>
+    <message>
+        <source>Circles come first, at the hub; the last station is an airfoil or a curved plate</source>
+        <translation>Các hình tròn đứng trước, ở moay-ơ; trạm cuối là một biên dạng cánh hoặc một tấm cong</translation>
+    </message>
+    <message>
+        <source>From the shaft&apos;s axis, in percent of the outer radius</source>
+        <translation>Tính từ đường tâm trục, theo phần trăm bán kính ngoài</translation>
+    </message>
+    <message>
+        <source>The section&apos;s size square to its chord; a plate is as thick all along</source>
+        <translation>Kích thước của tiết diện vuông góc với dây cung; tấm dày đều suốt chiều dài</translation>
+    </message>
+    <message>
+        <source>How high the plate is bent, in percent of its chord</source>
+        <translation>Độ cao uốn cong của tấm, theo phần trăm dây cung</translation>
+    </message>
+    <message>
+        <source>Where the plate is bent the highest, from the leading edge</source>
+        <translation>Vị trí tấm cong cao nhất, tính từ mép trước</translation>
+    </message>
+    <message>
+        <source>How far the section lies back, against the way the blade moves; negative: ahead</source>
+        <translation>Tiết diện lùi về sau bao xa, ngược chiều chuyển động của lá cánh; số âm: về phía trước</translation>
+    </message>
+    <message>
+        <source>Lean</source>
+        <translation>Độ nghiêng</translation>
+    </message>
+    <message>
+        <source>How far the section lies along the shaft, the way the blade pulls; negative: back</source>
+        <translation>Tiết diện dịch dọc trục bao xa theo hướng lá cánh kéo; số âm: về phía sau</translation>
+    </message>
+    <message>
+        <source>The blade profile, or one with values of its own</source>
+        <translation>Biên dạng của lá cánh, hoặc một biên dạng có giá trị riêng</translation>
+    </message>
+    <message>
+        <source>How the blade ends within the diameter; Cylindrical has the same gap to a round duct all along</source>
+        <translation>Lá cánh kết thúc thế nào trong phạm vi đường kính; “Trụ” giữ khe hở đều với ống bao tròn trên suốt chiều dài</translation>
+    </message>
+    <message>
+        <source>Least Thickness</source>
+        <translation>Độ dày tối thiểu</translation>
+    </message>
+    <message>
+        <source>The blade is nowhere thinner, its trailing edge and tip included</source>
+        <translation>Lá cánh không chỗ nào mỏng hơn, kể cả mép sau và mút</translation>
+    </message>
+    <message>
+        <source>What a printer can still make, for example two lines of its nozzle</source>
+        <translation>Mức mỏng nhất máy in còn in được, ví dụ hai đường đùn của đầu phun</translation>
+    </message>
+    <message>
+        <source>The side of the plane&apos;s square; empty: the size and position fitted to what it is made from</source>
+        <translation>Cạnh hình vuông của mặt phẳng; để trống: kích thước và vị trí khớp với đối tượng tạo ra nó</translation>
+    </message>
+    <message>
+        <source>Sets the distance between two parallel flat faces, or from an edge to an edge</source>
+        <translation>Đặt khoảng cách giữa hai mặt phẳng song song, hoặc từ cạnh này đến cạnh kia</translation>
+    </message>
+    <message>
+        <source>A parallel flat face of the body, or after an edge another edge of its face; moves to the distance</source>
+        <translation>Một mặt phẳng song song của thân, hoặc sau khi chọn cạnh thì một cạnh khác của cùng mặt; được dời đến khoảng cách này</translation>
+    </message>
+    <message>
+        <source>Rotor Diameter</source>
+        <translation>Đường kính rôto</translation>
+    </message>
+    <message>
+        <source>The circle the rotor turns in, a tip ring included</source>
+        <translation>Vòng tròn mà rôto quay trong đó, kể cả vành mút</translation>
+    </message>
+    <message>
+        <source>How many</source>
+        <translation>Số lượng</translation>
+    </message>
+    <message>
+        <source>Tip Gap</source>
+        <translation>Khe hở mút cánh</translation>
+    </message>
+    <message>
+        <source>Between the rotor and the opening it turns in, which follows the rotor&apos;s diameter</source>
+        <translation>Giữa rôto và lỗ mà nó quay trong đó; lỗ thay đổi theo đường kính rôto</translation>
+    </message>
+    <message>
+        <source>Largest Shift</source>
+        <translation>Độ dịch lớn nhất</translation>
+    </message>
+    <message>
+        <source>How far the blade that is moved most stands from its even place; the rotor stays balanced</source>
+        <translation>Lá cánh bị dịch nhiều nhất lệch bao xa so với vị trí đều; rôto vẫn cân bằng</translation>
+    </message>
+    <message>
+        <source>Of the hub&apos;s cylinder along the shaft, without a spinner</source>
+        <translation>Của phần trụ moay-ơ dọc theo trục, không kể chóp mũi</translation>
+    </message>
+    <message>
+        <source>Cup Inside Diameter</source>
+        <translation>Đường kính trong của cốc</translation>
+    </message>
+    <message>
+        <source>The room for the motor</source>
+        <translation>Khoảng trống cho động cơ</translation>
+    </message>
+    <message>
+        <source>Cup Depth</source>
+        <translation>Chiều sâu cốc</translation>
+    </message>
+    <message>
+        <source>Inside, from the open end to the floor</source>
+        <translation>Bên trong, từ đầu hở đến đáy</translation>
+    </message>
+    <message>
+        <source>Cup Wall</source>
+        <translation>Thành cốc</translation>
+    </message>
+    <message>
+        <source>The thickness round the motor and of the floor</source>
+        <translation>Độ dày quanh động cơ và của đáy</translation>
+    </message>
+    <message>
+        <source>Spinner Length</source>
+        <translation>Chiều dài chóp mũi</translation>
+    </message>
+    <message>
+        <source>The nose in front of the hub&apos;s cylinder</source>
+        <translation>Phần mũi phía trước trụ moay-ơ</translation>
+    </message>
+    <message>
+        <source>Across Flat</source>
+        <translation>Kích thước qua mặt vát</translation>
+    </message>
+    <message>
+        <source>From the flat to the round side across, less than the bore&apos;s diameter</source>
+        <translation>Từ mặt vát đến phía tròn đối diện, nhỏ hơn đường kính lỗ</translation>
+    </message>
+    <message>
+        <source>How many holes, equally spaced on a circle</source>
+        <translation>Số lỗ, chia đều trên một đường tròn</translation>
+    </message>
+    <message>
+        <source>Screw Circle</source>
+        <translation>Vòng tròn vít</translation>
+    </message>
+    <message>
+        <source>The diameter of the circle the holes&apos; centers are on</source>
+        <translation>Đường kính của vòng tròn đi qua tâm các lỗ</translation>
+    </message>
+    <message>
+        <source>Screw Hole Diameter</source>
+        <translation>Đường kính lỗ vít</translation>
+    </message>
+    <message>
+        <source>Of each hole through the hub</source>
+        <translation>Của mỗi lỗ xuyên qua moay-ơ</translation>
+    </message>
+    <message>
+        <source>Ring Width</source>
+        <translation>Bề rộng vành</translation>
+    </message>
+    <message>
+        <source>Along the shaft</source>
+        <translation>Dọc theo trục</translation>
+    </message>
+    <message>
+        <source>Ring Thickness</source>
+        <translation>Độ dày vành</translation>
+    </message>
+    <message>
+        <source>Inward from the rotor&apos;s diameter</source>
+        <translation>Vào trong từ đường kính rôto</translation>
+    </message>
+    <message>
+        <source>Inlet Diameter</source>
+        <translation>Đường kính cửa vào</translation>
+    </message>
+    <message>
+        <source>Where the wheel&apos;s blades begin</source>
+        <translation>Nơi các cánh của bánh công tác bắt đầu</translation>
+    </message>
+    <message>
+        <source>Inlet Width</source>
+        <translation>Bề rộng cửa vào</translation>
+    </message>
+    <message>
+        <source>The blades&apos; width along the shaft where they begin</source>
+        <translation>Bề rộng của các cánh dọc theo trục tại nơi chúng bắt đầu</translation>
+    </message>
+    <message>
+        <source>Outlet Width</source>
+        <translation>Bề rộng cửa ra</translation>
+    </message>
+    <message>
+        <source>The blades&apos; width along the shaft at the wheel&apos;s diameter</source>
+        <translation>Bề rộng của các cánh dọc theo trục tại đường kính bánh công tác</translation>
+    </message>
+    <message>
+        <source>Inlet Angle</source>
+        <translation>Góc vào</translation>
+    </message>
+    <message>
+        <source>Between a blade and the circle about the shaft where it begins</source>
+        <translation>Giữa cánh và vòng tròn quanh trục tại nơi cánh bắt đầu</translation>
+    </message>
+    <message>
+        <source>Outlet Angle</source>
+        <translation>Góc ra</translation>
+    </message>
+    <message>
+        <source>From a blade&apos;s end to the circle about the shaft: under 90° curved backward, over it forward</source>
+        <translation>Từ đầu cuối của cánh đến vòng tròn quanh trục: dưới 90° cong về sau, trên 90° cong về trước</translation>
+    </message>
+    <message>
+        <source>Blade Thickness</source>
+        <translation>Độ dày cánh</translation>
+    </message>
+    <message>
+        <source>The same all along the blade</source>
+        <translation>Đều nhau suốt chiều dài cánh</translation>
+    </message>
+    <message>
+        <source>Back Plate</source>
+        <translation>Đĩa sau</translation>
+    </message>
+    <message>
+        <source>The thickness of the disk the blades stand on</source>
+        <translation>Độ dày của đĩa mang các cánh</translation>
+    </message>
+    <message>
+        <source>Shroud Thickness</source>
+        <translation>Độ dày đĩa che</translation>
+    </message>
+    <message>
+        <source>Of the ring over the blades&apos; front edges</source>
+        <translation>Của vành phủ trên mép trước các cánh</translation>
+    </message>
+    <message>
+        <source>Splitters Begin</source>
+        <translation>Điểm đầu cánh phụ</translation>
+    </message>
+    <message>
+        <source>At this share of the way from the inlet to the wheel&apos;s diameter</source>
+        <translation>Tại tỷ lệ này của quãng đường từ cửa vào đến đường kính bánh công tác</translation>
+    </message>
+    <message>
+        <source>The side of the square frame</source>
+        <translation>Cạnh của khung vuông</translation>
+    </message>
+    <message>
+        <source>Frame Depth</source>
+        <translation>Chiều sâu khung</translation>
+    </message>
+    <message>
+        <source>The frame&apos;s length along the shaft</source>
+        <translation>Chiều dài khung dọc theo trục</translation>
+    </message>
+    <message>
+        <source>Rotor Inset</source>
+        <translation>Độ thụt của rôto</translation>
+    </message>
+    <message>
+        <source>From the frame&apos;s front back to the hub&apos;s cylinder</source>
+        <translation>Từ mặt trước khung lùi về trụ moay-ơ</translation>
+    </message>
+    <message>
+        <source>Hole Spacing</source>
+        <translation>Khoảng cách lỗ</translation>
+    </message>
+    <message>
+        <source>Between two neighboring screw holes</source>
+        <translation>Giữa hai lỗ vít cạnh nhau</translation>
+    </message>
+    <message>
+        <source>Of the four screw holes</source>
+        <translation>Của bốn lỗ vít</translation>
+    </message>
+    <message>
+        <source>Of the frame&apos;s four corners</source>
+        <translation>Của bốn góc khung</translation>
+    </message>
+    <message>
+        <source>Inlet Radius</source>
+        <translation>Bán kính cửa vào</translation>
+    </message>
+    <message>
+        <source>Rounds the edge the air comes in over</source>
+        <translation>Bo tròn cạnh mà không khí đi vào qua đó</translation>
+    </message>
+    <message>
+        <source>Mount Diameter</source>
+        <translation>Đường kính giá đỡ</translation>
+    </message>
+    <message>
+        <source>The disk the motor sits on</source>
+        <translation>Đĩa mà động cơ gắn lên</translation>
+    </message>
+    <message>
+        <source>Mount Thickness</source>
+        <translation>Độ dày giá đỡ</translation>
+    </message>
+    <message>
+        <source>Of the disk and the struts, along the shaft</source>
+        <translation>Của đĩa và các thanh chống, dọc theo trục</translation>
+    </message>
+    <message>
+        <source>Struts</source>
+        <translation>Thanh chống</translation>
+    </message>
+    <message>
+        <source>How many hold the disk in the frame</source>
+        <translation>Số thanh giữ đĩa trong khung</translation>
+    </message>
+    <message>
+        <source>Strut Width</source>
+        <translation>Bề rộng thanh chống</translation>
+    </message>
+    <message>
+        <source>Across the strut, seen along the shaft</source>
+        <translation>Ngang qua thanh chống, nhìn dọc theo trục</translation>
+    </message>
+    <message>
+        <source>Strut Lean</source>
+        <translation>Độ nghiêng thanh chống</translation>
+    </message>
+    <message>
+        <source>How far each strut leans from the radius, the way the rotor turns</source>
+        <translation>Mỗi thanh chống nghiêng bao nhiêu so với bán kính, theo chiều quay của rôto</translation>
+    </message>
+    <message>
+        <source>Mount Bore Diameter</source>
+        <translation>Đường kính lỗ giá đỡ</translation>
+    </message>
+    <message>
+        <source>Of the hole through the disk</source>
+        <translation>Của lỗ xuyên qua đĩa</translation>
+    </message>
+    <message>
+        <source>Duct Wall</source>
+        <translation>Thành ống bao</translation>
+    </message>
+    <message>
+        <source>The duct&apos;s thickness</source>
+        <translation>Độ dày của ống bao</translation>
+    </message>
+    <message>
+        <source>Duct in Front</source>
+        <translation>Ống bao phía trước</translation>
+    </message>
+    <message>
+        <source>From the middle of the hub to the duct&apos;s front</source>
+        <translation>Từ giữa moay-ơ đến đầu trước của ống bao</translation>
+    </message>
+    <message>
+        <source>Duct Length</source>
+        <translation>Chiều dài ống bao</translation>
+    </message>
+    <message>
+        <source>The whole duct along the shaft, its nozzle included</source>
+        <translation>Toàn bộ ống bao dọc theo trục, kể cả họng xả</translation>
+    </message>
+    <message>
+        <source>Lip Radius</source>
+        <translation>Bán kính mép cửa vào</translation>
+    </message>
+    <message>
+        <source>The round of the inlet&apos;s edge; larger than the wall it turns outward</source>
+        <translation>Độ bo của mép cửa vào; lớn hơn độ dày thành thì loe ra ngoài</translation>
+    </message>
+    <message>
+        <source>Nozzle Length</source>
+        <translation>Chiều dài họng xả</translation>
+    </message>
+    <message>
+        <source>The end of the duct that narrows or widens to the outlet</source>
+        <translation>Phần cuối ống bao thu hẹp hoặc loe ra về phía cửa ra</translation>
+    </message>
+    <message>
+        <source>Outlet Area</source>
+        <translation>Diện tích cửa ra</translation>
+    </message>
+    <message>
+        <source>The free area at the outlet, in percent of the area the blades sweep</source>
+        <translation>Diện tích thông thoáng ở cửa ra, theo phần trăm diện tích các lá cánh quét qua</translation>
+    </message>
+    <message>
+        <source>Stator Blades</source>
+        <translation>Cánh stato</translation>
+    </message>
+    <message>
+        <source>How many stand behind the rotor and hold the motor housing</source>
+        <translation>Số cánh đứng sau rôto và giữ vỏ động cơ</translation>
+    </message>
+    <message>
+        <source>Stator Chord</source>
+        <translation>Dây cung stato</translation>
+    </message>
+    <message>
+        <source>The stator blades&apos; width, from the front to the back edge</source>
+        <translation>Bề rộng của các cánh stato, từ mép trước đến mép sau</translation>
+    </message>
+    <message>
+        <source>Stator Thickness</source>
+        <translation>Độ dày stato</translation>
+    </message>
+    <message>
+        <source>Of the stator blades, the same all along</source>
+        <translation>Của các cánh stato, đều nhau suốt chiều dài</translation>
+    </message>
+    <message>
+        <source>Stator Camber</source>
+        <translation>Độ vồng stato</translation>
+    </message>
+    <message>
+        <source>How high the stator blades are bent, in percent of their chord</source>
+        <translation>Độ cao uốn cong của các cánh stato, theo phần trăm dây cung</translation>
+    </message>
+    <message>
+        <source>Stator Angle Inside</source>
+        <translation>Góc stato phía trong</translation>
+    </message>
+    <message>
+        <source>To the shaft at the motor housing, the front edge turned against the rotation</source>
+        <translation>So với trục tại vỏ động cơ, mép trước xoay ngược chiều quay</translation>
+    </message>
+    <message>
+        <source>Stator Angle Outside</source>
+        <translation>Góc stato phía ngoài</translation>
+    </message>
+    <message>
+        <source>To the shaft at the duct, the front edge turned against the rotation</source>
+        <translation>So với trục tại ống bao, mép trước xoay ngược chiều quay</translation>
+    </message>
+    <message>
+        <source>Gap to Rotor</source>
+        <translation>Khe hở tới rôto</translation>
+    </message>
+    <message>
+        <source>From the hub&apos;s cylinder back to the motor housing</source>
+        <translation>Từ trụ moay-ơ lùi về vỏ động cơ</translation>
+    </message>
+    <message>
+        <source>Motor Housing Diameter</source>
+        <translation>Đường kính vỏ động cơ</translation>
+    </message>
+    <message>
+        <source>Motor Housing Length</source>
+        <translation>Chiều dài vỏ động cơ</translation>
+    </message>
+    <message>
+        <source>Along the shaft, without the tail cone</source>
+        <translation>Dọc theo trục, không kể chóp đuôi</translation>
+    </message>
+    <message>
+        <source>Tail Cone Length</source>
+        <translation>Chiều dài chóp đuôi</translation>
+    </message>
+    <message>
+        <source>Behind the motor housing</source>
+        <translation>Phía sau vỏ động cơ</translation>
+    </message>
+    <message>
+        <source>Motor Diameter</source>
+        <translation>Đường kính động cơ</translation>
+    </message>
+    <message>
+        <source>The room for the motor in its housing, open to the rotor</source>
+        <translation>Khoảng trống cho động cơ trong vỏ, hở về phía rôto</translation>
+    </message>
+    <message>
+        <source>Motor Length</source>
+        <translation>Chiều dài động cơ</translation>
+    </message>
+    <message>
+        <source>The depth of the room for the motor</source>
+        <translation>Chiều sâu của khoảng trống cho động cơ</translation>
+    </message>
+    <message>
+        <source>Wire Gap Width</source>
+        <translation>Bề rộng khe dây điện</translation>
+    </message>
+    <message>
+        <source>Across the shaft, midway between the first two stator blades</source>
+        <translation>Ngang trục, chính giữa hai cánh stato đầu tiên</translation>
+    </message>
+    <message>
+        <source>Wire Gap Length</source>
+        <translation>Chiều dài khe dây điện</translation>
+    </message>
+    <message>
+        <source>Tongue Gap</source>
+        <translation>Khe hở lưỡi gà</translation>
+    </message>
+    <message>
+        <source>From the wheel to where the spiral begins</source>
+        <translation>Từ bánh công tác đến nơi đường xoắn ốc bắt đầu</translation>
+    </message>
+    <message>
+        <source>Spiral Growth</source>
+        <translation>Độ nở xoắn ốc</translation>
+    </message>
+    <message>
+        <source>How much farther out the spiral is after one turn</source>
+        <translation>Sau một vòng, đường xoắn ốc nở ra ngoài thêm bao nhiêu</translation>
+    </message>
+    <message>
+        <source>Housing Width</source>
+        <translation>Bề rộng vỏ</translation>
+    </message>
+    <message>
+        <source>Inside along the shaft, of the spiral and its outlet</source>
+        <translation>Bên trong dọc theo trục, của phần xoắn ốc và cửa ra</translation>
+    </message>
+    <message>
+        <source>Outlet Height</source>
+        <translation>Chiều cao cửa ra</translation>
+    </message>
+    <message>
+        <source>Inside across the shaft, at the outlet&apos;s end</source>
+        <translation>Bên trong ngang trục, tại đầu cửa ra</translation>
+    </message>
+    <message>
+        <source>Outlet Length</source>
+        <translation>Chiều dài cửa ra</translation>
+    </message>
+    <message>
+        <source>From the tongue to the outlet&apos;s end</source>
+        <translation>Từ lưỡi gà đến đầu cửa ra</translation>
+    </message>
+    <message>
+        <source>Outlet Direction</source>
+        <translation>Hướng cửa ra</translation>
+    </message>
+    <message>
+        <source>Turns the housing, and the way its outlet blows, about the shaft</source>
+        <translation>Xoay vỏ, và hướng thổi của cửa ra, quanh trục</translation>
+    </message>
+    <message>
+        <source>Housing Wall</source>
+        <translation>Thành vỏ</translation>
+    </message>
+    <message>
+        <source>The thickness of the spiral, the back and the lid</source>
+        <translation>Độ dày của phần xoắn ốc, mặt sau và nắp</translation>
+    </message>
+    <message>
+        <source>Gap behind Wheel</source>
+        <translation>Khe hở sau bánh công tác</translation>
+    </message>
+    <message>
+        <source>Between the wheel and the housing&apos;s back</source>
+        <translation>Giữa bánh công tác và mặt sau vỏ</translation>
+    </message>
+    <message>
+        <source>Inlet Opening</source>
+        <translation>Lỗ cửa vào</translation>
+    </message>
+    <message>
+        <source>The diameter of the hole in the lid the air comes in by</source>
+        <translation>Đường kính của lỗ trên nắp mà không khí đi vào</translation>
+    </message>
+    <message>
+        <source>Motor Hole Diameter</source>
+        <translation>Đường kính lỗ động cơ</translation>
+    </message>
+    <message>
+        <source>Of the hole in the back</source>
+        <translation>Của lỗ ở mặt sau</translation>
+    </message>
+    <message>
+        <source>Ears</source>
+        <translation>Tai</translation>
+    </message>
+    <message>
+        <source>How many, round the spiral and its lid</source>
+        <translation>Số lượng, quanh phần xoắn ốc và nắp của nó</translation>
+    </message>
+    <message>
+        <source>Ear Hole Diameter</source>
+        <translation>Đường kính lỗ tai</translation>
+    </message>
+    <message>
+        <source>Of the screw hole in each ear</source>
+        <translation>Của lỗ vít trên mỗi tai</translation>
+    </message>
+    <message>
+        <source>Fan</source>
+        <translation>Quạt</translation>
+    </message>
+    <message>
+        <source>Duct</source>
+        <translation>Ống bao</translation>
+    </message>
+    <message>
+        <source>What the rotor turns in; without it the rotor is made alone</source>
+        <translation>Phần bao mà rôto quay bên trong; nếu không có thì chỉ tạo rôto</translation>
+    </message>
+    <message>
+        <source>Frame Size</source>
+        <translation>Cỡ khung</translation>
+    </message>
+    <message>
+        <source>The side of a standard square frame, whose hole spacing is filled in, or a size of your own</source>
+        <translation>Cạnh của khung vuông tiêu chuẩn, khoảng cách lỗ được điền sẵn, hoặc kích thước của riêng bạn</translation>
+    </message>
+    <message>
+        <source>Seen from behind, looking to where the air comes from; the other one mirrors the blades</source>
+        <translation>Nhìn từ phía sau, hướng về nơi không khí đi tới; chiều kia lấy đối xứng các lá cánh</translation>
+    </message>
+    <message>
+        <source>Turns the first blade about the shaft; the housing stays</source>
+        <translation>Xoay lá cánh đầu tiên quanh trục; vỏ đứng yên</translation>
+    </message>
+    <message>
+        <source>Uneven Spacing</source>
+        <translation>Khoảng cách không đều</translation>
+    </message>
+    <message>
+        <source>Blades at unequal angles, balanced about the shaft: the tone spreads over several pitches</source>
+        <translation>Các lá cánh đặt ở góc không đều, cân bằng quanh trục: tiếng ồn trải ra nhiều cao độ</translation>
+    </message>
+    <message>
+        <source>A cylinder, a cup over the motor open to one side, or a cylinder with a nose in front</source>
+        <translation>Một hình trụ, một cốc úp lên động cơ và hở một phía, hoặc một hình trụ có mũi phía trước</translation>
+    </message>
+    <message>
+        <source>Open To</source>
+        <translation>Hở về phía</translation>
+    </message>
+    <message>
+        <source>The side the motor goes in from; the air comes from the front</source>
+        <translation>Phía lắp động cơ vào; không khí đi từ phía trước</translation>
+    </message>
+    <message>
+        <source>Spinner Shape</source>
+        <translation>Hình dạng chóp mũi</translation>
+    </message>
+    <message>
+        <source>The nose&apos;s outline from the hub to its point</source>
+        <translation>Đường bao của mũi từ moay-ơ đến đỉnh</translation>
+    </message>
+    <message>
+        <source>A hole through the hub along the shaft</source>
+        <translation>Một lỗ xuyên moay-ơ dọc theo trục</translation>
+    </message>
+    <message>
+        <source>D-Shaft Flat</source>
+        <translation>Mặt vát cho trục chữ D</translation>
+    </message>
+    <message>
+        <source>A flat side in the bore for a D-shaped shaft</source>
+        <translation>Một phía phẳng trong lỗ dành cho trục hình chữ D</translation>
+    </message>
+    <message>
+        <source>Screw Holes</source>
+        <translation>Lỗ vít</translation>
+    </message>
+    <message>
+        <source>Holes for the motor&apos;s screws round the shaft</source>
+        <translation>Các lỗ cho vít động cơ quanh trục</translation>
+    </message>
+    <message>
+        <source>Tip Ring</source>
+        <translation>Vành mút</translation>
+    </message>
+    <message>
+        <source>A ring that joins the blades&apos; tips and turns with them</source>
+        <translation>Một vành nối các mút cánh và quay cùng chúng</translation>
+    </message>
+    <message>
+        <source>Ring and blend</source>
+        <translation>Vành và bo tròn</translation>
+    </message>
+    <message>
+        <source>Curved</source>
+        <translation>Hướng cong</translation>
+    </message>
+    <message>
+        <source>Wheel</source>
+        <translation>Bánh công tác</translation>
+    </message>
+    <message>
+        <source>Which way the blades leave the wheel; fills in their angles, the widths and the number of blades</source>
+        <translation>Hướng các cánh rời bánh công tác; điền sẵn góc, bề rộng và số cánh</translation>
+    </message>
+    <message>
+        <source>Front Shroud</source>
+        <translation>Đĩa che trước</translation>
+    </message>
+    <message>
+        <source>A ring over the blades&apos; front edges</source>
+        <translation>Một vành phủ trên mép trước các cánh</translation>
+    </message>
+    <message>
+        <source>Splitter Blades</source>
+        <translation>Cánh phụ</translation>
+    </message>
+    <message>
+        <source>A shorter blade between every two</source>
+        <translation>Một cánh ngắn hơn giữa mỗi hai cánh</translation>
+    </message>
+    <message>
+        <source>Screw Holes in Frame</source>
+        <translation>Lỗ vít trên khung</translation>
+    </message>
+    <message>
+        <source>Four holes through the frame&apos;s corners</source>
+        <translation>Bốn lỗ xuyên qua các góc khung</translation>
+    </message>
+    <message>
+        <source>Round Corners</source>
+        <translation>Bo góc</translation>
+    </message>
+    <message>
+        <source>Rounds the frame&apos;s four corners</source>
+        <translation>Bo tròn bốn góc của khung</translation>
+    </message>
+    <message>
+        <source>Round Inlet</source>
+        <translation>Bo cửa vào</translation>
+    </message>
+    <message>
+        <source>Motor Mount</source>
+        <translation>Giá đỡ động cơ</translation>
+    </message>
+    <message>
+        <source>A disk for the motor, held in the frame by struts</source>
+        <translation>Một đĩa cho động cơ, được các thanh chống giữ trong khung</translation>
+    </message>
+    <message>
+        <source>Motor mount</source>
+        <translation>Giá đỡ động cơ</translation>
+    </message>
+    <message>
+        <source>Mount At</source>
+        <translation>Vị trí giá đỡ</translation>
+    </message>
+    <message>
+        <source>The front is where the air comes in</source>
+        <translation>Phía trước là nơi không khí đi vào</translation>
+    </message>
+    <message>
+        <source>Mount Bore</source>
+        <translation>Lỗ giá đỡ</translation>
+    </message>
+    <message>
+        <source>A hole through the disk</source>
+        <translation>Một lỗ xuyên qua đĩa</translation>
+    </message>
+    <message>
+        <source>Inlet Lip</source>
+        <translation>Mép cửa vào</translation>
+    </message>
+    <message>
+        <source>Outlet Nozzle</source>
+        <translation>Họng xả</translation>
+    </message>
+    <message>
+        <source>The duct&apos;s end narrows or widens to the outlet</source>
+        <translation>Phần cuối ống bao thu hẹp hoặc loe ra về phía cửa ra</translation>
+    </message>
+    <message>
+        <source>Stator</source>
+        <translation>Stato</translation>
+    </message>
+    <message>
+        <source>Blades that stand behind the rotor, take the twist out of the air and hold the motor housing</source>
+        <translation>Các cánh đứng sau rôto, khử dòng xoáy của không khí và giữ vỏ động cơ</translation>
+    </message>
+    <message>
+        <source>Stator and motor</source>
+        <translation>Stato và động cơ</translation>
+    </message>
+    <message>
+        <source>Tail Cone</source>
+        <translation>Chóp đuôi</translation>
+    </message>
+    <message>
+        <source>Room for Motor</source>
+        <translation>Khoảng trống cho động cơ</translation>
+    </message>
+    <message>
+        <source>In the motor housing, open to the rotor</source>
+        <translation>Trong vỏ động cơ, hở về phía rôto</translation>
+    </message>
+    <message>
+        <source>Wire Gap</source>
+        <translation>Khe dây điện</translation>
+    </message>
+    <message>
+        <source>An opening for the motor&apos;s wires through its housing and the duct</source>
+        <translation>Một lỗ cho dây điện của động cơ đi qua vỏ của nó và ống bao</translation>
+    </message>
+    <message>
+        <source>Spiral housing</source>
+        <translation>Vỏ xoắn ốc</translation>
+    </message>
+    <message>
+        <source>Inlet in Back Too</source>
+        <translation>Cửa vào cả phía sau</translation>
+    </message>
+    <message>
+        <source>A hole as large in the housing&apos;s back</source>
+        <translation>Một lỗ cùng kích thước ở mặt sau vỏ</translation>
+    </message>
+    <message>
+        <source>Motor Hole</source>
+        <translation>Lỗ động cơ</translation>
+    </message>
+    <message>
+        <source>In the back, for the motor or its shaft</source>
+        <translation>Ở mặt sau, cho động cơ hoặc trục của nó</translation>
+    </message>
+    <message>
+        <source>Mounting Ears</source>
+        <translation>Tai lắp</translation>
+    </message>
+    <message>
+        <source>Round the spiral and its lid, a screw hole in each</source>
+        <translation>Quanh phần xoắn ốc và nắp của nó, mỗi tai có một lỗ vít</translation>
+    </message>
+    <message>
+        <source>Off: this body is not made; the others stay as they are</source>
+        <translation>Tắt: thân này không được tạo; các thân khác giữ nguyên</translation>
+    </message>
+    <message>
+        <source>Make Rotor</source>
+        <translation>Tạo rôto</translation>
+    </message>
+    <message>
+        <source>Make Housing</source>
+        <translation>Tạo vỏ</translation>
+    </message>
+    <message>
+        <source>Make Lid</source>
+        <translation>Tạo nắp</translation>
+    </message>
+    <message>
+        <source>The rotor and its housing as bodies here, or in a component of their own</source>
+        <translation>Rôto và vỏ của nó là các thân ở đây, hoặc nằm trong một thành phần riêng</translation>
+    </message>
+    <message>
+        <source>An axial fan in its frame, a ducted fan or a blower, from its type and size</source>
+        <translation>Quạt hướng trục trong khung, quạt có ống bao hoặc quạt ly tâm, theo loại và kích thước</translation>
+    </message>
+    <message>
+        <source>Air along the shaft in a frame or a duct, or out of a spiral housing; fills in such a fan&apos;s values</source>
+        <translation>Không khí đi dọc trục trong khung hoặc ống bao, hay thổi ra từ vỏ xoắn ốc; điền sẵn các giá trị của loại quạt đó</translation>
+    </message>
+    <message>
+        <source>Where the radius starts: an end of the chain or a corner of the picked face; none: automatic</source>
+        <translation>Nơi bán kính bắt đầu: một đầu của chuỗi hoặc một góc của mặt đã chọn; không chọn: tự động</translation>
+    </message>
+    <message>
+        <source>Which points of the sections meet; for more points, use Point Along Path before you start the loft</source>
+        <translation>Các điểm nào của các tiết diện nối với nhau; để có thêm điểm, hãy dùng “Điểm dọc đường” trước khi bắt đầu nối tiết diện</translation>
+    </message>
+    <message>
+        <source>Move copies of the bodies; the originals stay. For a copy that follows the original, use Clone Body</source>
+        <translation>Di chuyển các bản sao của thân; bản gốc giữ nguyên. Để có bản sao bám theo bản gốc, hãy dùng “Nhân bản thân”</translation>
+    </message>
+    <message>
+        <source>A propeller pulls along the shaft; a wind turbine is turned by wind from there, its camber reversed</source>
+        <translation>Cánh quạt kéo dọc theo trục; tuabin gió được gió từ phía đó làm quay, độ vồng của nó đảo ngược</translation>
+    </message>
+    <message>
+        <source>Seen from behind, looking the way it pulls or into the wind; the other one mirrors the blades</source>
+        <translation>Nhìn từ phía sau, theo hướng nó kéo hoặc nhìn ngược gió; chiều kia lấy đối xứng các lá cánh</translation>
+    </message>
+    <message>
+        <source>Sketch curves, edges and curve features, joined end to end; of several sketches or bodies too</source>
+        <translation>Đường cong phác thảo, cạnh và đặc trưng đường cong nối đuôi nhau; kể cả từ nhiều phác thảo hoặc thân</translation>
+    </message>
+    <message>
+        <source>Start Setback By</source>
+        <translation>Khoảng lùi đầu tính theo</translation>
+    </message>
+    <message>
+        <source>End Setback By</source>
+        <translation>Khoảng lùi cuối tính theo</translation>
+    </message>
+    <message>
+        <source>What measures the setback: turn, length, share of the whole or rise along the axis</source>
+        <translation>Đại lượng đo khoảng lùi: góc quay, chiều dài, tỷ lệ của toàn bộ hoặc độ nâng dọc trục</translation>
+    </message>
+    <message>
+        <source>Start Setback</source>
+        <translation>Khoảng lùi đầu</translation>
+    </message>
+    <message>
+        <source>End Setback</source>
+        <translation>Khoảng lùi cuối</translation>
+    </message>
+    <message>
+        <source>How much is left out at the start; the rest stays where it is</source>
+        <translation>Phần bỏ đi ở đầu; phần còn lại giữ nguyên vị trí</translation>
+    </message>
+    <message>
+        <source>How much is left out at the end; the rest stays where it is</source>
+        <translation>Phần bỏ đi ở cuối; phần còn lại giữ nguyên vị trí</translation>
+    </message>
+    <message>
+        <source>One face, or several of one body meeting at edges: pick the face, then click the curve&apos;s points</source>
+        <translation>Một mặt, hoặc nhiều mặt của cùng một thân gặp nhau ở các cạnh: chọn mặt, rồi nhấp các điểm của đường cong</translation>
+    </message>
+    <message>
+        <source>The plates decide which bodies are exported, not what the design shows. A hidden body you put on a plate is exported too.</source>
+        <translation>Các bàn in quyết định thân nào được xuất, không phải những gì thiết kế đang hiện. Thân ẩn mà bạn đặt lên bàn in cũng được xuất.</translation>
+    </message>
+    <message>
+        <source>The origin&apos;s planes, axes and point take no to-dos: pick something of the design.</source>
+        <translation>Các mặt phẳng, trục và điểm của gốc tọa độ không nhận việc cần làm: hãy chọn một mục của thiết kế.</translation>
+    </message>
+    <message>
+        <source>Wind</source>
+        <translation>Gió</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <comment>a blade&apos;s station and one of its values, Station 1: Chord</comment>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>No connection of the fetched libraries fits these profiles.</source>
+        <translation>Không có liên kết nào trong các thư viện đã tải về phù hợp với các biên dạng này.</translation>
+    </message>
+    <message>
+        <source>, bolts %1</source>
+        <translation>, bu lông %1</translation>
+    </message>
+    <message>
+        <source>Type a distance.</source>
+        <translation>Hãy nhập một khoảng cách.</translation>
+    </message>
+    <message>
+        <source>The bodies the shape joins, cuts or intersects; none picked: all shown bodies</source>
+        <translation>Các thân mà hình khối nối vào, cắt hoặc giao; không chọn: mọi thân đang hiện</translation>
+    </message>
+    <message>
+        <source>Silhouette Curve needs a solid body. Mesh bodies have no surfaces to find it on.</source>
+        <translation>“Đường cong hình bóng” cần một thân đặc. Thân lưới không có bề mặt để tìm đường này.</translation>
+    </message>
+    <message>
+        <source>Silhouette Curve works in one component. Select solid bodies of one component only.</source>
+        <translation>“Đường cong hình bóng” hoạt động trong một thành phần. Hãy chỉ chọn các thân đặc của cùng một thành phần.</translation>
+    </message>
+    <message>
+        <source>Silhouette Curve cannot follow this pull. For Pull Direction, pick an axis, edge, plane or planar face of the bodies&apos; own component.</source>
+        <translation>“Đường cong hình bóng” không thể theo hướng kéo này. Với “Hướng kéo”, hãy chọn một trục, cạnh, mặt phẳng dựng hình hoặc mặt phẳng của chính thành phần chứa các thân.</translation>
+    </message>
+    <message>
+        <source>Silhouette Curve leaves out %1: mesh bodies have no surfaces to find it on.</source>
+        <translation>“Đường cong hình bóng” bỏ qua %1: thân lưới không có bề mặt để tìm đường này.</translation>
+    </message>
+    <message>
+        <source>Bodies in the feature&apos;s component; none picked: all shown bodies</source>
+        <translation>Các thân trong thành phần của đặc trưng; không chọn: mọi thân đang hiện</translation>
+    </message>
+    <message>
+        <source>This line has an open end, so it closes no area. Open Ends in the Sketch Palette shows where.</source>
+        <translation>Đường thẳng này có một đầu hở nên không khép kín vùng nào. “Đầu hở” trong bảng phác thảo cho biết ở đâu.</translation>
+    </message>
+    <message>
+        <source>This curve has an open end, so it closes no area. Open Ends in the Sketch Palette shows where.</source>
+        <translation>Đường cong này có một đầu hở nên không khép kín vùng nào. “Đầu hở” trong bảng phác thảo cho biết ở đâu.</translation>
+    </message>
+    <message>
+        <source>This line does not close an area.</source>
+        <translation>Đường thẳng này không khép kín vùng nào.</translation>
+    </message>
+    <message>
+        <source>This curve does not close an area.</source>
+        <translation>Đường cong này không khép kín vùng nào.</translation>
+    </message>
+    <message>
+        <source>Use Thin Extrude</source>
+        <translation>Dùng Đùn thành mỏng</translation>
+    </message>
+    <message>
+        <source>Extrude to this face</source>
+        <translation>Đùn đến mặt này</translation>
+    </message>
+    <message>
+        <source>Linear Dimension works on straight edges; this one is curved.</source>
+        <translation>“Kích thước thẳng” dùng cho cạnh thẳng; cạnh này cong.</translation>
+    </message>
+    <message>
+        <source>The Fixed Edge takes another straight edge of the same flat face.</source>
+        <translation>“Cạnh cố định” phải là một cạnh thẳng khác của cùng mặt phẳng đó.</translation>
+    </message>
+    <message>
+        <source>The Fixed Face takes a parallel flat face.</source>
+        <translation>“Mặt cố định” phải là một mặt phẳng song song.</translation>
+    </message>
+    <message>
+        <source>Fixed Edge</source>
+        <translation>Cạnh cố định</translation>
+    </message>
+    <message>
+        <source>Edge to Move</source>
+        <translation>Cạnh cần di chuyển</translation>
+    </message>
+    <message>
+        <source>Select two parallel flat faces, or two straight edges of one flat face.</source>
+        <translation>Hãy chọn hai mặt phẳng song song, hoặc hai cạnh thẳng của cùng một mặt phẳng.</translation>
+    </message>
+    <message>
+        <source>Not possible in a fan of this size, which has its own values here:</source>
+        <translation>Không thực hiện được với quạt cỡ này, vì nó có các giá trị riêng ở đây:</translation>
+    </message>
+    <message>
+        <source>%1 %2: %3</source>
+        <comment>a value that does not fit and why, Mount Diameter 60 mm: the mount is …</comment>
+        <translation>%1 %2: %3</translation>
+    </message>
+    <message>
+        <source>Air Flow</source>
+        <translation>Luồng khí</translation>
+    </message>
+    <message>
+        <source>The blades stand at %1.</source>
+        <translation>Các lá cánh nằm ở %1.</translation>
+    </message>
+    <message>
+        <source>Spiral Housing</source>
+        <translation>Vỏ xoắn ốc</translation>
+    </message>
+    <message>
+        <source>Wheel Diameter</source>
+        <translation>Đường kính bánh công tác</translation>
+    </message>
+    <message>
+        <source>Seen from behind, looking to where the air comes from, it turns counterclockwise.</source>
+        <translation>Nhìn từ phía sau, hướng về nơi không khí đi tới, quạt quay ngược chiều kim đồng hồ.</translation>
+    </message>
+    <message>
+        <source>Seen from behind, looking to where the air comes from, it turns clockwise.</source>
+        <translation>Nhìn từ phía sau, hướng về nơi không khí đi tới, quạt quay theo chiều kim đồng hồ.</translation>
+    </message>
+    <message>
+        <source>Type a distance: the radius of the fillet.</source>
+        <translation>Hãy nhập một khoảng cách: bán kính bo tròn.</translation>
+    </message>
+    <message>
+        <source>Seen from behind, looking into the wind, it turns counterclockwise.</source>
+        <translation>Nhìn từ phía sau, ngược hướng gió, tuabin quay ngược chiều kim đồng hồ.</translation>
+    </message>
+    <message>
+        <source>Seen from behind, looking into the wind, it turns clockwise.</source>
+        <translation>Nhìn từ phía sau, ngược hướng gió, tuabin quay theo chiều kim đồng hồ.</translation>
+    </message>
+    <message>
+        <source>1 saved pick</source>
+        <translation>1 mục chọn đã lưu</translation>
+    </message>
+    <message>
+        <source>%1 saved picks</source>
+        <translation>%1 mục chọn đã lưu</translation>
+    </message>
+    <message>
+        <source>That part of the curve is closed and has no end to join: pick an open part.</source>
+        <translation>Phần đó của đường cong khép kín và không có đầu để nối: hãy chọn một phần hở.</translation>
+    </message>
+    <message>
+        <source>The name of the component the sheet&apos;s views show, else empty</source>
+        <translation>Tên của thành phần mà các hình chiếu trên tờ hiển thị, nếu không thì để trống</translation>
+    </message>
+    <message>
+        <source>The Part number of the component the sheet&apos;s views show, else empty</source>
+        <translation>Mã chi tiết của thành phần mà các hình chiếu trên tờ hiển thị, nếu không thì để trống</translation>
+    </message>
+    <message>
+        <source>Milestone name</source>
+        <translation>Tên cột mốc</translation>
+    </message>
+    <message>
+        <source>This design has a milestone with this name already.</source>
+        <translation>Thiết kế này đã có một cột mốc mang tên này.</translation>
+    </message>
+    <message>
+        <source>&amp;Mark as milestone</source>
+        <translation>Đánh dấu là cột &amp;mốc</translation>
+    </message>
+    <message>
+        <source>Marks the saved version as a point to find again in Version History; the description is its note</source>
+        <translation>Đánh dấu phiên bản đã lưu là một điểm để tìm lại trong “Lịch sử phiên bản”; phần mô tả là ghi chú của nó</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>Không bắt buộc</translation>
+    </message>
+    <message>
+        <source>N&amp;ote:</source>
+        <translation>Ghi &amp;chú:</translation>
+    </message>
+    <message>
+        <source>component</source>
+        <translation>thành phần</translation>
+    </message>
+    <message>
+        <source>feature</source>
+        <translation>đặc trưng</translation>
+    </message>
+    <message>
+        <source>parameter</source>
+        <translation>tham số</translation>
+    </message>
+    <message>
+        <source>annotation</source>
+        <translation>chú thích</translation>
+    </message>
+    <message>
+        <source>Named Place</source>
+        <translation>vị trí có tên</translation>
+    </message>
+    <message>
+        <source>to-do</source>
+        <translation>việc cần làm</translation>
+    </message>
+    <message>
+        <source>page</source>
+        <translation>trang</translation>
+    </message>
+    <message>
+        <source>drawing</source>
+        <translation>bản vẽ</translation>
+    </message>
+    <message>
+        <source>file</source>
+        <translation>tệp</translation>
+    </message>
+    <message>
+        <source>item</source>
+        <translation>mục</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Xong</translation>
+    </message>
+    <message>
+        <source>To check</source>
+        <translation>Chờ kiểm tra</translation>
+    </message>
+    <message>
+        <source>To-do %1 by %2, %3</source>
+        <translation>Việc cần làm %1 bởi %2, %3</translation>
+    </message>
+    <message>
+        <source>To-do %1 (%2), %3: %4</source>
+        <translation>Việc cần làm %1 (%2), %3: %4</translation>
+    </message>
+    <message>
+        <source>Its target is no longer in the design: Retarget it in the To-dos panel.</source>
+        <translation>Đối tượng của nó không còn trong thiết kế: hãy dùng “Định vị lại” trong bảng “Việc cần làm”.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n image(s) in the To-dos panel</source>
+        <translation>
+            <numerusform>%n hình ảnh trong bảng “Việc cần làm”</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>To-do text</source>
+        <translation>Nội dung việc cần làm</translation>
+    </message>
+    <message>
+        <source>Attaches a PNG or JPEG image to the to-do</source>
+        <translation>Đính kèm một hình PNG hoặc JPEG vào việc cần làm</translation>
+    </message>
+    <message>
+        <source>Removes this image from the to-do or reply</source>
+        <translation>Gỡ hình này khỏi việc cần làm hoặc trả lời</translation>
+    </message>
+    <message>
+        <source>Write the to-do first.</source>
+        <translation>Trước tiên hãy viết việc cần làm.</translation>
+    </message>
+    <message>
+        <source>its default size cannot be made: %1</source>
+        <translation>không tạo được kích cỡ mặc định của nó: %1</translation>
+    </message>
+    <message>
+        <source>its 3D view is too large for MitCad Cloud, also with the coarsest mesh</source>
+        <translation>khung nhìn 3D của nó quá lớn đối với MitCad Cloud, kể cả với lưới thô nhất</translation>
+    </message>
+    <message>
+        <source>%1: a face could not be meshed exactly (its surface: %2) and is coarser than asked</source>
+        <translation>%1: có một mặt không chia lưới chính xác được (bề mặt của nó: %2) nên thô hơn yêu cầu</translation>
+    </message>
+    <message>
+        <source>%1: a face could not be meshed (its surface: %2) and is missing</source>
+        <translation>%1: có một mặt không chia lưới được (bề mặt của nó: %2) nên bị thiếu</translation>
+    </message>
+    <message>
+        <source>%1 cannot be meshed</source>
+        <translation>không chia lưới được %1</translation>
+    </message>
+    <message>
+        <source>%1 about +X turned %2</source>
+        <translation>%1 quanh +X đã xoay %2</translation>
+    </message>
+    <message>
+        <source>%1 trimmed to a face: a new value here ends that</source>
+        <translation>%1 đã xén theo một mặt: giá trị mới ở đây sẽ bỏ việc đó</translation>
+    </message>
+    <message>
+        <source>Trimmed End</source>
+        <translation>Đầu đã xén</translation>
+    </message>
+    <message>
+        <source>All surfaces</source>
+        <translation>Tất cả bề mặt</translation>
+    </message>
+    <message>
+        <source>%1 of %2 surfaces</source>
+        <translation>%1 trên %2 bề mặt</translation>
+    </message>
+    <message>
+        <source>Faceted: flat faces. Recognized: round faces too. Analytic: one straight extrusion</source>
+        <translation>Đa diện: các mặt phẳng. Nhận dạng: cả mặt cong tròn. Giải tích: một phép đùn thẳng</translation>
+    </message>
+    <message>
+        <source>Recognition</source>
+        <translation>Nhận dạng</translation>
+    </message>
+    <message>
+        <source>Prismatic: every surface within the limits. Hybrid: only the clear ones, intended flats stay</source>
+        <translation>Lăng trụ: mọi bề mặt trong giới hạn. Lai: chỉ những bề mặt rõ ràng, các mặt phẳng có chủ ý được giữ lại</translation>
+    </message>
+    <message>
+        <source>Max Point Fitting Tolerance</source>
+        <translation>Dung sai khớp điểm tối đa</translation>
+    </message>
+    <message>
+        <source>The farthest a vertex of the mesh may lie from its surface</source>
+        <translation>Khoảng cách xa nhất mà một đỉnh của lưới có thể nằm cách bề mặt của nó</translation>
+    </message>
+    <message>
+        <source>Max Surface Deviation</source>
+        <translation>Độ lệch bề mặt tối đa</translation>
+    </message>
+    <message>
+        <source>The farthest any point of a triangle or an edge may lie from its surface, inside or outside</source>
+        <translation>Khoảng cách xa nhất mà một điểm bất kỳ của tam giác hoặc cạnh có thể nằm cách bề mặt của nó, ở trong hoặc ở ngoài</translation>
+    </message>
+    <message>
+        <source>Min Number of Segments for Cylinder Recognition</source>
+        <translation>Số phân đoạn tối thiểu để nhận dạng hình trụ</translation>
+    </message>
+    <message>
+        <source>The fewest flats a full turn of a round surface has in the mesh</source>
+        <translation>Số mặt phẳng nhỏ ít nhất mà một vòng đầy đủ của bề mặt tròn có trong lưới</translation>
+    </message>
+    <message>
+        <source>Plane Recognition</source>
+        <translation>Nhận dạng mặt phẳng</translation>
+    </message>
+    <message>
+        <source>Flat areas become one plane within the limits</source>
+        <translation>Các vùng phẳng trở thành một mặt phẳng trong giới hạn</translation>
+    </message>
+    <message>
+        <source>Surfaces to recognize</source>
+        <translation>Các bề mặt cần nhận dạng</translation>
+    </message>
+    <message>
+        <source>Cylinder Recognition</source>
+        <translation>Nhận dạng hình trụ</translation>
+    </message>
+    <message>
+        <source>Holes, shafts and straight roundings become cylinders</source>
+        <translation>Lỗ, trục và các chỗ bo tròn thẳng trở thành hình trụ</translation>
+    </message>
+    <message>
+        <source>Cone Recognition</source>
+        <translation>Nhận dạng hình nón</translation>
+    </message>
+    <message>
+        <source>Drill points, countersinks and round chamfers become cones</source>
+        <translation>Đỉnh mũi khoan, khoét côn và vát mép tròn trở thành hình nón</translation>
+    </message>
+    <message>
+        <source>Sphere Recognition</source>
+        <translation>Nhận dạng hình cầu</translation>
+    </message>
+    <message>
+        <source>Ball ends and domes become spheres</source>
+        <translation>Đầu cầu và hình vòm trở thành hình cầu</translation>
+    </message>
+    <message>
+        <source>Torus Recognition</source>
+        <translation>Nhận dạng hình xuyến</translation>
+    </message>
+    <message>
+        <source>Roundings around holes and bosses become tori</source>
+        <translation>Các chỗ bo tròn quanh lỗ và vấu lồi trở thành hình xuyến</translation>
+    </message>
+    <message>
+        <source>Sharp Edge Preservation</source>
+        <translation>Giữ cạnh sắc</translation>
+    </message>
+    <message>
+        <source>No surface runs across a crease of the mesh</source>
+        <translation>Không bề mặt nào chạy qua nếp gấp của lưới</translation>
+    </message>
+    <message>
+        <source>Round to Whole Sizes</source>
+        <translation>Làm tròn thành kích thước nguyên</translation>
+    </message>
+    <message>
+        <source>Diameters become whole millimeters where both limits still hold; the report lists each change</source>
+        <translation>Đường kính thành số milimét nguyên khi cả hai giới hạn vẫn được đáp ứng; báo cáo liệt kê từng thay đổi</translation>
+    </message>
+    <message>
+        <source>Automatic Concentricity Detection</source>
+        <translation>Tự động phát hiện độ đồng tâm</translation>
+    </message>
+    <message>
+        <source>Reports the surfaces that share an axis, without moving them</source>
+        <translation>Báo cáo các bề mặt có chung trục mà không di chuyển chúng</translation>
+    </message>
+    <message>
+        <source>Reconstruction quality report</source>
+        <translation>Báo cáo chất lượng dựng lại</translation>
+    </message>
+    <message>
+        <source>Deviation Color Map</source>
+        <translation>Bản đồ màu độ lệch</translation>
+    </message>
+    <message>
+        <source>Colors the preview by its distance from the mesh: gray on it, blue inside, magenta outside</source>
+        <translation>Tô màu bản xem trước theo khoảng cách đến lưới: xám là nằm trên lưới, xanh lam là ở trong, hồng cánh sen là ở ngoài</translation>
+    </message>
+    <message>
+        <source>Diameter %1</source>
+        <translation>Đường kính %1</translation>
+    </message>
+    <message>
+        <source>Tolerance…: the diameter&apos;s own, written in the hole&apos;s callouts</source>
+        <translation>Dung sai…: dung sai riêng của đường kính, được ghi trong chú dẫn của lỗ</translation>
+    </message>
+    <message>
+        <source>Counted in %1</source>
+        <translation>Đã tính trong %1</translation>
+    </message>
+    <message>
+        <source>The component of the distance along the planar face&apos;s normal, direction %1</source>
+        <translation>Phần của khoảng cách dọc theo pháp tuyến của mặt phẳng của thân, hướng %1</translation>
+    </message>
+    <message>
+        <source>The component of the distance along the plane&apos;s normal, direction %1</source>
+        <translation>Phần của khoảng cách dọc theo pháp tuyến của mặt phẳng, hướng %1</translation>
+    </message>
+    <message>
+        <source>The component of the distance along the axis, direction %1</source>
+        <translation>Phần của khoảng cách dọc theo trục, hướng %1</translation>
+    </message>
+    <message>
+        <source>The component of the distance along the sketch line, direction %1</source>
+        <translation>Phần của khoảng cách dọc theo đoạn thẳng phác thảo, hướng %1</translation>
+    </message>
+    <message>
+        <source>The component of the distance along the straight edge, direction %1</source>
+        <translation>Phần của khoảng cách dọc theo cạnh thẳng, hướng %1</translation>
+    </message>
+    <message>
+        <source>Along direction</source>
+        <translation>Dọc theo hướng</translation>
+    </message>
+    <message>
+        <source>The item picked as Direction gives no direction any more: pick another</source>
+        <translation>Đối tượng được chọn làm Hướng không còn xác định hướng nữa: hãy chọn đối tượng khác</translation>
+    </message>
+    <message>
+        <source>Also measures along a straight edge, sketch line or axis, or a plane&apos;s or planar face&apos;s normal</source>
+        <translation>Cũng đo dọc theo một cạnh thẳng, đoạn thẳng phác thảo hoặc trục, hoặc pháp tuyến của một mặt phẳng</translation>
+    </message>
+    <message>
+        <source>Which way the wood grain or the metal&apos;s marks run on the picked bodies</source>
+        <translation>Hướng vân gỗ hoặc vết gia công kim loại trên các thân đã chọn</translation>
+    </message>
+    <message>
+        <source>A straight edge, axis or sketch line the grain runs along, or turned marks run round</source>
+        <translation>Một cạnh thẳng, trục hoặc đoạn thẳng phác thảo mà vân chạy dọc theo, hoặc vết tiện chạy vòng quanh</translation>
+    </message>
+    <message>
+        <source>Splits a mesh body into planes, round surfaces and free-form regions</source>
+        <translation>Chia một thân lưới thành mặt phẳng, bề mặt tròn và các vùng dạng tự do</translation>
+    </message>
+    <message>
+        <source>How far a region may lie from the plane, cylinder, cone, sphere or torus it is taken for</source>
+        <translation>Một vùng có thể nằm cách mặt phẳng, hình trụ, hình nón, hình cầu hoặc hình xuyến mà nó được coi là bao xa</translation>
+    </message>
+    <message>
+        <source>How much the picks grow along X about their middle, before the turns; 1: no change</source>
+        <translation>Mức phóng to các đối tượng đã chọn dọc X quanh điểm giữa của chúng, trước khi xoay; 1: không thay đổi</translation>
+    </message>
+    <message>
+        <source>How much the picks grow along Y about their middle, before the turns; 1: no change</source>
+        <translation>Mức phóng to các đối tượng đã chọn dọc Y quanh điểm giữa của chúng, trước khi xoay; 1: không thay đổi</translation>
+    </message>
+    <message>
+        <source>How much the picks grow along Z about their middle, before the turns; 1: no change</source>
+        <translation>Mức phóng to các đối tượng đã chọn dọc Z quanh điểm giữa của chúng, trước khi xoay; 1: không thay đổi</translation>
+    </message>
+    <message>
+        <source>Drag a handle: letting go makes the edit. Or type a value, then Apply.</source>
+        <translation>Kéo một điểm nắm: thả ra là thực hiện chỉnh sửa. Hoặc nhập một giá trị rồi nhấn Áp dụng.</translation>
+    </message>
+    <message>
+        <source>%1 (measured Ø%2)</source>
+        <translation>%1 (đo được Ø%2)</translation>
+    </message>
+    <message>
+        <source>%1: switched off</source>
+        <translation>%1: đã tắt</translation>
+    </message>
+    <message>
+        <source>%1: segments per turn %2, at least %3 needed</source>
+        <translation>%1: số phân đoạn mỗi vòng %2, cần ít nhất %3</translation>
+    </message>
+    <message>
+        <source>%1: vertex error %2, limit %3</source>
+        <translation>%1: sai số đỉnh %2, giới hạn %3</translation>
+    </message>
+    <message>
+        <source>%1: surface deviation %2, limit %3</source>
+        <translation>%1: độ lệch bề mặt %2, giới hạn %3</translation>
+    </message>
+    <message>
+        <source>The flats look intended, or another surface fits as well</source>
+        <translation>Các mặt phẳng nhỏ có vẻ là chủ ý, hoặc một bề mặt khác cũng khớp như vậy</translation>
+    </message>
+    <message>
+        <source>%1: no exact edges with the surfaces beside it</source>
+        <translation>%1: không có cạnh chính xác với các bề mặt bên cạnh</translation>
+    </message>
+    <message>
+        <source>%1: gives no valid face</source>
+        <translation>%1: không tạo được mặt hợp lệ</translation>
+    </message>
+    <message>
+        <source>No surface fits</source>
+        <translation>Không có bề mặt nào khớp</translation>
+    </message>
+    <message>
+        <source>Valid closed solid</source>
+        <translation>Khối đặc kín hợp lệ</translation>
+    </message>
+    <message>
+        <source>Not a valid solid</source>
+        <translation>Không phải khối đặc hợp lệ</translation>
+    </message>
+    <message>
+        <source>Original triangles: %1</source>
+        <translation>Tam giác ban đầu: %1</translation>
+    </message>
+    <message>
+        <source>Area: %1 before, %2 after (%3)</source>
+        <translation>Diện tích: trước %1, sau %2 (%3)</translation>
+    </message>
+    <message>
+        <source>Planes</source>
+        <translation>Mặt phẳng</translation>
+    </message>
+    <message>
+        <source>Cylinders</source>
+        <translation>Hình trụ</translation>
+    </message>
+    <message>
+        <source>Cones</source>
+        <translation>Hình nón</translation>
+    </message>
+    <message>
+        <source>Spheres</source>
+        <translation>Hình cầu</translation>
+    </message>
+    <message>
+        <source>Tori</source>
+        <translation>Hình xuyến</translation>
+    </message>
+    <message>
+        <source>Largest</source>
+        <translation>Lớn nhất</translation>
+    </message>
+    <message>
+        <source>Limit</source>
+        <translation>Giới hạn</translation>
+    </message>
+    <message>
+        <source>Vertex Error</source>
+        <translation>Sai số đỉnh</translation>
+    </message>
+    <message>
+        <source>The farthest vertex of the mesh from its surface</source>
+        <translation>Đỉnh của lưới nằm xa bề mặt của nó nhất</translation>
+    </message>
+    <message>
+        <source>The farthest point of the mesh from the solid, at %1; negative inside the material</source>
+        <translation>Điểm của lưới nằm xa khối đặc nhất, tại %1; âm là ở trong vật liệu</translation>
+    </message>
+    <message>
+        <source>Deviation</source>
+        <translation>Độ lệch</translation>
+    </message>
+    <message>
+        <source>Largest deviation at %1</source>
+        <translation>Độ lệch lớn nhất tại %1</translation>
+    </message>
+    <message>
+        <source>Recognized surfaces</source>
+        <translation>Các bề mặt đã nhận dạng</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n more surface(s) not listed</source>
+        <translation>
+            <numerusform>Còn %n bề mặt không được liệt kê</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No areas left as facets</source>
+        <translation>Không còn vùng nào ở dạng mặt nhỏ</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n area(s) left as facets</source>
+        <translation>
+            <numerusform>%n vùng còn ở dạng mặt nhỏ</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n triangle(s) at %1: %2</source>
+        <translation>
+            <numerusform>%n tam giác tại %1: %2</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n more area(s) not listed</source>
+        <translation>
+            <numerusform>Còn %n vùng không được liệt kê</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No surfaces share an axis</source>
+        <translation>Không có bề mặt nào chung trục</translation>
+    </message>
+    <message>
+        <source>One axis: %1; offset %2, angle %3°</source>
+        <translation>Chung trục: %1; độ lệch %2, góc %3°</translation>
+    </message>
+    <message>
+        <source>Deviation %1, facet areas %2</source>
+        <translation>Độ lệch %1, vùng mặt nhỏ %2</translation>
+    </message>
+    <message>
+        <source>No deviation</source>
+        <translation>Không có độ lệch</translation>
+    </message>
+    <message>
+        <source>Sets a flat face&apos;s distance from a parallel face, edge midpoint or vertex</source>
+        <translation>Đặt khoảng cách của một mặt phẳng đến một mặt song song, trung điểm cạnh hoặc đỉnh</translation>
+    </message>
+    <message>
+        <source>Face to Move takes a flat face, or an edge of one.</source>
+        <translation>Mặt cần di chuyển nhận một mặt phẳng, hoặc một cạnh của mặt đó.</translation>
+    </message>
+    <message>
+        <source>Face to Move takes a flat face parallel to the Fixed Reference, or an edge of one.</source>
+        <translation>Mặt cần di chuyển nhận một mặt phẳng song song với Tham chiếu cố định, hoặc một cạnh của mặt đó.</translation>
+    </message>
+    <message>
+        <source>Face to Move takes a flat face away from the Fixed Reference, or an edge of one.</source>
+        <translation>Mặt cần di chuyển nhận một mặt phẳng nằm cách Tham chiếu cố định, hoặc một cạnh của mặt đó.</translation>
+    </message>
+    <message>
+        <source>Fixed Reference</source>
+        <translation>Tham chiếu cố định</translation>
+    </message>
+    <message>
+        <source>A flat face, straight edge (its midpoint) or vertex; it stays where it is</source>
+        <translation>Một mặt phẳng, cạnh thẳng (trung điểm của nó) hoặc đỉnh; nó đứng yên tại chỗ</translation>
+    </message>
+    <message>
+        <source>The flat face that moves to the distance, or an edge of it</source>
+        <translation>Mặt phẳng di chuyển đến khoảng cách đó, hoặc một cạnh của nó</translation>
+    </message>
+    <message>
+        <source>From the Fixed Reference square to what moves; starts at the distance they have</source>
+        <translation>Từ Tham chiếu cố định vuông góc đến phần di chuyển; bắt đầu từ khoảng cách hiện có</translation>
+    </message>
+    <message>
+        <source>To change a rounding, use Fillet Radius or change it in its own feature.</source>
+        <translation>Để thay đổi một chỗ bo tròn, dùng Bán kính bo tròn hoặc thay đổi trong đặc trưng của chính nó.</translation>
+    </message>
+    <message>
+        <source>Fillet Radius</source>
+        <translation>Bán kính bo tròn</translation>
+    </message>
+    <message>
+        <source>Sets the radius of a rounding of a body; the faces beside it stay</source>
+        <translation>Đặt bán kính của một chỗ bo tròn trên thân; các mặt bên cạnh giữ nguyên</translation>
+    </message>
+    <message>
+        <source>Rounding</source>
+        <translation>Chỗ bo tròn</translation>
+    </message>
+    <message>
+        <source>Roundings of one body; the ones of the same radius that continue them come along</source>
+        <translation>Các chỗ bo tròn của một thân; những chỗ nối tiếp có cùng bán kính cũng được lấy theo</translation>
+    </message>
+    <message>
+        <source>Fillet Radius works on a rounding of one radius between two faces.</source>
+        <translation>Bán kính bo tròn hoạt động trên chỗ bo tròn có một bán kính giữa hai mặt.</translation>
+    </message>
+    <message>
+        <source>The rounding&apos;s radius; starts at the one it has</source>
+        <translation>Bán kính của chỗ bo tròn; bắt đầu từ bán kính hiện có</translation>
+    </message>
+    <message>
+        <source>Each picked body, face, edge, vertex, curve, axis or point is projected at once</source>
+        <translation>Mỗi thân, mặt, cạnh, đỉnh, đường cong, trục hoặc điểm được chọn đều được chiếu ngay</translation>
+    </message>
+    <message>
+        <source>Makes faces or whole surface bodies solid by a wall along their normals</source>
+        <translation>Biến các mặt hoặc cả thân bề mặt thành khối đặc bằng một thành dọc theo pháp tuyến của chúng</translation>
+    </message>
+    <message>
+        <source>Faces picked in the view, or whole surface bodies picked in the Browser</source>
+        <translation>Các mặt được chọn trong vùng nhìn, hoặc cả thân bề mặt được chọn trong Cây mô hình</translation>
+    </message>
+    <message>
+        <source>A whole body and a face of it are both selected. Remove one of them.</source>
+        <translation>Cả một thân và một mặt của nó đều được chọn. Hãy bỏ một trong hai.</translation>
+    </message>
+    <message>
+        <source>%1 × %2 × %3 mm</source>
+        <translation>%1 × %2 × %3 mm</translation>
+    </message>
+    <message>
+        <source>Reading…</source>
+        <translation>Đang đọc…</translation>
+    </message>
+    <message>
+        <source>Use m</source>
+        <translation>Dùng m</translation>
+    </message>
+    <message>
+        <source>Reads the file&apos;s numbers as meters</source>
+        <translation>Đọc các số trong tệp theo đơn vị mét</translation>
+    </message>
+    <message>
+        <source>Corners closer than this become one; follows each mesh&apos;s size until you change it</source>
+        <translation>Các góc gần nhau hơn mức này được gộp thành một; theo kích thước của từng lưới cho đến khi bạn thay đổi</translation>
+    </message>
+    <message>
+        <source>Very small. In meters: %1</source>
+        <translation>Rất nhỏ. Tính bằng mét: %1</translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation>Không xác định</translation>
+    </message>
+    <message>
+        <source>X, Y and Z Scale must be more than zero.</source>
+        <translation>Tỷ lệ X, Y và Z phải lớn hơn không.</translation>
+    </message>
+    <message>
+        <source>The bead&apos;s face as the contour and its height h make it</source>
+        <translation>Bề mặt mối hàn do biên dạng và chiều cao h của nó tạo ra</translation>
+    </message>
+    <message>
+        <source>The angle of the bead&apos;s side in the part; follows from c and s</source>
+        <translation>Góc của mặt bên mối hàn trong chi tiết; được suy ra từ c và s</translation>
+    </message>
+    <message>
+        <source>From the joint edge to the bead&apos;s surface; follows from the legs and h</source>
+        <translation>Từ cạnh mối ghép đến bề mặt mối hàn; được suy ra từ các cạnh mối hàn và h</translation>
+    </message>
+    <message>
+        <source>Bead Width e</source>
+        <translation>Chiều rộng mối hàn e</translation>
+    </message>
+    <message>
+        <source>The bead&apos;s width at the surface: n1, n2 and the cap&apos;s overlap on both sides</source>
+        <translation>Chiều rộng mối hàn tại bề mặt: n1, n2 và phần phủ mép của phần đắp ở hai bên</translation>
+    </message>
+    <message>
+        <source>Bevel Height c</source>
+        <translation>Chiều cao vát c</translation>
+    </message>
+    <message>
+        <source>How far up the part its bevel goes, with a penetration; 0: as far as Leg z1</source>
+        <translation>Phần vát đi lên chi tiết bao xa khi có độ xuyên thấu; 0: đến hết Cạnh mối hàn z1</translation>
+    </message>
+    <message>
+        <source>Gap g</source>
+        <translation>Khe hở g</translation>
+    </message>
+    <message>
+        <source>The height of a slot cut under the part from the penetration to Gap Depth t; 0: no slot</source>
+        <translation>Chiều cao của rãnh cắt dưới chi tiết, từ độ xuyên thấu đến Chiều sâu khe hở t; 0: không có rãnh</translation>
+    </message>
+    <message>
+        <source>Gap Depth t</source>
+        <translation>Chiều sâu khe hở t</translation>
+    </message>
+    <message>
+        <source>How deep the gap goes, under the part or from the groove&apos;s surface; 0: no gap</source>
+        <translation>Khe hở sâu bao nhiêu, dưới chi tiết hoặc tính từ bề mặt của rãnh; 0: không có khe hở</translation>
+    </message>
+    <message>
+        <source>Fill Gap</source>
+        <translation>Lấp khe hở</translation>
+    </message>
+    <message>
+        <source>On: the bead fills the gap down to Gap Depth t. Off: the gap stays empty</source>
+        <translation>Bật: mối hàn lấp khe hở đến Chiều sâu khe hở t. Tắt: khe hở để trống</translation>
+    </message>
+    <message>
+        <source>Contour</source>
+        <translation>Biên dạng</translation>
+    </message>
+    <message>
+        <source>The bead&apos;s face: straight, or an arc out of the bead or into it</source>
+        <translation>Bề mặt mối hàn: thẳng, hoặc một cung lồi ra ngoài hay lõm vào trong mối hàn</translation>
+    </message>
+    <message>
+        <source>The bead&apos;s face: level with the surface, or a cap over it</source>
+        <translation>Bề mặt mối hàn: ngang bằng bề mặt, hoặc có phần đắp nhô lên trên</translation>
+    </message>
+    <message>
+        <source>Contour Height h</source>
+        <translation>Chiều cao biên dạng h</translation>
+    </message>
+    <message>
+        <source>How far the face bulges at its middle, from a straight face or over the surface</source>
+        <translation>Bề mặt mối hàn phồng lên bao nhiêu ở giữa, so với mặt thẳng hoặc so với bề mặt chi tiết</translation>
+    </message>
+    <message>
+        <source>Cap Overlap c</source>
+        <translation>Phần phủ mép c</translation>
+    </message>
+    <message>
+        <source>How far the cap lies on the surface beyond each edge of the groove</source>
+        <translation>Phần đắp nằm trên bề mặt vượt quá mỗi cạnh của rãnh bao xa</translation>
+    </message>
+    <message>
+        <source>%1, %2: %3 longer, %4 in all</source>
+        <translation>%1, %2: dài thêm %3, tổng cộng %4</translation>
+    </message>
+    <message>
+        <source>%1, %2: %3 shorter, %4 in all</source>
+        <translation>%1, %2: ngắn đi %3, tổng cộng %4</translation>
+    </message>
+    <message>
+        <source>%1, %2: stays %3 long</source>
+        <translation>%1, %2: vẫn dài %3</translation>
+    </message>
+    <message>
+        <source>, cut at %1°</source>
+        <translation>, cắt ở góc %1°</translation>
+    </message>
+    <message>
+        <source> (its cope is taken off)</source>
+        <translation> (phần cắt giao tuyến được bỏ đi)</translation>
+    </message>
+    <message>
+        <source>Trim/Extend</source>
+        <translation>Xén/Kéo dài</translation>
+    </message>
+    <message>
+        <source>Cuts the ends of several profiles to one face, shortened or extended</source>
+        <translation>Cắt các đầu của nhiều biên dạng theo một mặt, rút ngắn hoặc kéo dài</translation>
+    </message>
+    <message>
+        <source>The flat face or the plane the ends are cut to; it stays where it is</source>
+        <translation>Mặt phẳng của thân hoặc mặt phẳng dựng hình mà các đầu được cắt theo; nó đứng yên tại chỗ</translation>
+    </message>
+    <message>
+        <source>Frame Member</source>
+        <translation>Thanh kết cấu</translation>
+    </message>
+    <message>
+        <source>The profiles to trim or extend, any number; click one again to leave it out</source>
+        <translation>Các biên dạng cần xén hoặc kéo dài, số lượng tùy ý; nhấp lại một biên dạng để bỏ nó ra</translation>
+    </message>
+    <message>
+        <source>The end that is cut, nearer to the face or to the click; the other end stays</source>
+        <translation>Đầu bị cắt, gần mặt hơn hoặc gần điểm nhấp hơn; đầu kia giữ nguyên</translation>
+    </message>
+    <message>
+        <source>The room left between the face and the ends, square to the face</source>
+        <translation>Khoảng chừa giữa mặt và các đầu, vuông góc với mặt</translation>
+    </message>
+    <message>
+        <source>Click the flat face or the plane the ends go to</source>
+        <translation>Nhấp vào mặt phẳng của thân hoặc mặt phẳng dựng hình mà các đầu đi đến</translation>
+    </message>
+    <message>
+        <source>Pick the face or the plane to trim to.</source>
+        <translation>Chọn mặt hoặc mặt phẳng để xén theo.</translation>
+    </message>
+    <message>
+        <source>Only profiles of the Build tab are trimmed: click the marked one again to leave it out.</source>
+        <translation>Chỉ xén được các biên dạng của tab Dựng khung: nhấp lại biên dạng được đánh dấu để bỏ nó ra.</translation>
+    </message>
+    <message>
+        <source>Click the profiles to trim or extend, any number</source>
+        <translation>Nhấp vào các biên dạng cần xén hoặc kéo dài, số lượng tùy ý</translation>
+    </message>
+    <message>
+        <source>Pick the profiles to trim or extend.</source>
+        <translation>Chọn các biên dạng cần xén hoặc kéo dài.</translation>
+    </message>
+    <message>
+        <source>A file cannot have this name.</source>
+        <translation>Tệp không thể có tên này.</translation>
+    </message>
+    <message>
+        <source>The name cannot start with a dot: the file would be hidden.</source>
+        <translation>Tên không thể bắt đầu bằng dấu chấm: tệp sẽ bị ẩn.</translation>
+    </message>
+    <message>
+        <source>The name is too long.</source>
+        <translation>Tên quá dài.</translation>
+    </message>
+    <message>
+        <source>A file name cannot have any of these characters: \ / : * ? &quot; &lt; &gt; |</source>
+        <translation>Tên tệp không thể có bất kỳ ký tự nào sau đây: \ / : * ? &quot; &lt; &gt; |</translation>
+    </message>
+    <message>
+        <source>No folder is chosen for new designs. Choose one in Preferences › Files and Saving.</source>
+        <translation>Chưa chọn thư mục cho thiết kế mới. Hãy chọn một thư mục trong Tùy chọn › Tệp và lưu.</translation>
+    </message>
+    <message>
+        <source>The folder for new designs, %1, does not exist.</source>
+        <translation>Thư mục cho thiết kế mới, %1, không tồn tại.</translation>
+    </message>
+    <message>
+        <source>MitCad cannot write in the folder for new designs, %1.</source>
+        <translation>MitCad không thể ghi vào thư mục cho thiết kế mới, %1.</translation>
+    </message>
+    <message>
+        <source>The library %1 cannot be read: %2</source>
+        <translation>Không thể đọc thư viện %1: %2</translation>
+    </message>
+    <message>
+        <source>How far up the part its bevel goes, with a penetration; 0: no bevel; empty: as far as Leg z1</source>
+        <translation>Phần vát đi lên chi tiết bao xa khi có độ xuyên thấu; 0: không vát; để trống: đến hết Cạnh mối hàn z1</translation>
+    </message>
+    <message>
+        <source>Same as Leg z1</source>
+        <translation>Giống Cạnh mối hàn z1</translation>
+    </message>
 </context>
 <context>
     <name>QPlatformTheme</name>
@@ -52589,6 +54880,18 @@ Khi được giữ cùng nhau, các thành phần sẽ có: %2</translation>
     <message>
         <source>the render worker does not match this MitCad</source>
         <translation>công nhân kết xuất không khớp với MitCad này</translation>
+    </message>
+    <message>
+        <source>%1 were skipped: their driver did not answer while MitCad looked for devices</source>
+        <translation>Đã bỏ qua %1: trình điều khiển của chúng không phản hồi khi MitCad tìm thiết bị</translation>
+    </message>
+    <message>
+        <source>%1 were skipped: MitCad could not look for them</source>
+        <translation>Đã bỏ qua %1: MitCad không thể tìm chúng</translation>
+    </message>
+    <message>
+        <source>%1 were skipped: their driver stopped while MitCad looked for devices</source>
+        <translation>Đã bỏ qua %1: trình điều khiển của chúng ngừng chạy khi MitCad tìm thiết bị</translation>
     </message>
 </context>
 <context>
@@ -54855,6 +57158,110 @@ Khi được giữ cùng nhau, các thành phần sẽ có: %2</translation>
         <source>Hide Mesh</source>
         <translation>Ẩn lưới</translation>
     </message>
+    <message>
+        <source>Retarget To-do</source>
+        <translation>Đổi đối tượng</translation>
+    </message>
+    <message>
+        <source>Add To-do</source>
+        <translation>Thêm việc</translation>
+    </message>
+    <message>
+        <source>Page</source>
+        <translation>Trang</translation>
+    </message>
+    <message>
+        <source>Inlay</source>
+        <translation>Khảm</translation>
+    </message>
+    <message>
+        <source>Texture</source>
+        <translation>Hoa văn</translation>
+    </message>
+    <message>
+        <source>Radial</source>
+        <translation>Xuyên tâm</translation>
+    </message>
+    <message>
+        <source>To-do Pins</source>
+        <translation>Ghim việc</translation>
+    </message>
+    <message>
+        <source>Aircraft Load</source>
+        <translation>Tải trọng bay</translation>
+    </message>
+    <message>
+        <source>Show Results</source>
+        <translation>Hiện kết quả</translation>
+    </message>
+    <message>
+        <source>Mesh Edges</source>
+        <translation>Cạnh lưới</translation>
+    </message>
+    <message>
+        <source>Supports and Loads</source>
+        <translation>Gối đỡ, tải</translation>
+    </message>
+    <message>
+        <source>Pose</source>
+        <translation>Đặt tư thế</translation>
+    </message>
+    <message>
+        <source>Align Cloud</source>
+        <translation>Căn đám mây</translation>
+    </message>
+    <message>
+        <source>Filter Cloud</source>
+        <translation>Lọc đám mây</translation>
+    </message>
+    <message>
+        <source>Move Cloud</source>
+        <translation>Dời đám mây</translation>
+    </message>
+    <message>
+        <source>Composite</source>
+        <translation>Đường t.hợp</translation>
+    </message>
+    <message>
+        <source>3D Sketch</source>
+        <translation>Phác thảo 3D</translation>
+    </message>
+    <message>
+        <source>Only Faces</source>
+        <translation>Chỉ mặt</translation>
+    </message>
+    <message>
+        <source>3-Point Rect.</source>
+        <translation>Chữ nhật 3 đ.</translation>
+    </message>
+    <message>
+        <source>Thickness</source>
+        <translation>Chiều dày</translation>
+    </message>
+    <message>
+        <source>Coord. System</source>
+        <translation>Hệ tọa độ</translation>
+    </message>
+    <message>
+        <source>Column</source>
+        <translation>Cột</translation>
+    </message>
+    <message>
+        <source>Row</source>
+        <translation>Hàng</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Gỡ bỏ</translation>
+    </message>
+    <message>
+        <source>Fillet Radius</source>
+        <translation>Bán kính bo</translation>
+    </message>
+    <message>
+        <source>Trim</source>
+        <translation>Xén</translation>
+    </message>
 </context>
 <context>
     <name>RibbonName</name>
@@ -55301,6 +57708,18 @@ Khi được giữ cùng nhau, các thành phần sẽ có: %2</translation>
     <message>
         <source>Project / Intersect</source>
         <translation>Chiếu / giao</translation>
+    </message>
+    <message>
+        <source>Wind Turbine</source>
+        <translation>Tuabin gió</translation>
+    </message>
+    <message>
+        <source>Fan</source>
+        <translation>Quạt</translation>
+    </message>
+    <message>
+        <source>Arrange</source>
+        <translation>Sắp xếp</translation>
     </message>
 </context>
 <context>
@@ -57388,6 +59807,18 @@ Khi được giữ cùng nhau, các thành phần sẽ có: %2</translation>
         <source>Custom</source>
         <translation>Tùy chỉnh</translation>
     </message>
+    <message>
+        <source>Global opacity</source>
+        <translation>Độ đục chung</translation>
+    </message>
+    <message>
+        <source>To-do pins</source>
+        <translation>Ghim việc cần làm</translation>
+    </message>
+    <message>
+        <source>Fit when a sketch is created</source>
+        <translation>Vừa khung khi tạo phác thảo</translation>
+    </message>
 </context>
 <context>
     <name>Settings</name>
@@ -57943,6 +60374,14 @@ Khi được giữ cùng nhau, các thành phần sẽ có: %2</translation>
         <source>at most %1 missing</source>
         <translation>thiếu nhiều nhất %1</translation>
     </message>
+    <message>
+        <source>Solving takes up to about %1, less when the impact is over sooner: %2 of the impact in %3 steps.</source>
+        <translation>Quá trình giải mất tối đa khoảng %1, ít hơn nếu va chạm kết thúc sớm hơn: %2 của va chạm trong %3 bước.</translation>
+    </message>
+    <message>
+        <source>Solving %1: %2%, up to about %3 left</source>
+        <translation>Đang giải %1: %2%, còn tối đa khoảng %3</translation>
+    </message>
 </context>
 <context>
     <name>SimulationFatigue</name>
@@ -58457,6 +60896,18 @@ Khi được giữ cùng nhau, các thành phần sẽ có: %2</translation>
     <message>
         <source>%1 to %2; %3</source>
         <translation>%1 đến %2; %3</translation>
+    </message>
+    <message>
+        <source>Beside: %1</source>
+        <translation>Bên cạnh: %1</translation>
+    </message>
+    <message>
+        <source>Study: %1</source>
+        <translation>Nghiên cứu: %1</translation>
+    </message>
+    <message>
+        <source>%1 (unaveraged)</source>
+        <translation>%1 (không lấy trung bình)</translation>
     </message>
 </context>
 <context>
@@ -60544,6 +62995,14 @@ Khi được giữ cùng nhau, các thành phần sẽ có: %2</translation>
         <source>in the sketch plane</source>
         <translation>trong mặt phẳng phác thảo</translation>
     </message>
+    <message>
+        <source>Extension</source>
+        <translation>Phần kéo dài</translation>
+    </message>
+    <message>
+        <source>Placed Point</source>
+        <translation>Điểm đã đặt</translation>
+    </message>
 </context>
 <context>
     <name>SketchCurveRows</name>
@@ -62403,6 +64862,22 @@ Khi được giữ cùng nhau, các thành phần sẽ có: %2</translation>
         <source>Command panel icon size, which every command&apos;s panel uses, is on the Appearance page.</source>
         <translation>Cỡ biểu tượng của bảng lệnh, dùng cho bảng của mọi lệnh, nằm trên trang Diện mạo.</translation>
     </message>
+    <message>
+        <source>The debug log that a problem report can include, and the 3D view&apos;s frame rate</source>
+        <translation>Nhật ký gỡ lỗi mà báo cáo sự cố có thể kèm theo, và tốc độ khung hình của khung nhìn 3D</translation>
+    </message>
+    <message>
+        <source>The assistants&apos; connections, and the folders and to-dos they may use</source>
+        <translation>Kết nối của các trợ lý, cùng thư mục và việc cần làm mà chúng được dùng</translation>
+    </message>
+    <message>
+        <source>Default distance and Use drop-down lists for command options are on the Design page.</source>
+        <translation>“Khoảng cách mặc định” và “Dùng danh sách thả xuống cho các tùy chọn lệnh” nằm trên trang “Thiết kế”.</translation>
+    </message>
+    <message>
+        <source>Command panel icon size is on the Appearance page.</source>
+        <translation>“Cỡ biểu tượng của bảng lệnh” nằm trên trang “Diện mạo”.</translation>
+    </message>
 </context>
 <context>
     <name>ViewCube</name>
@@ -62553,6 +65028,10 @@ Khi được giữ cùng nhau, các thành phần sẽ có: %2</translation>
     <message>
         <source>Vertical distance</source>
         <translation>Khoảng cách dọc</translation>
+    </message>
+    <message>
+        <source>Extension</source>
+        <translation>Phần kéo dài</translation>
     </message>
 </context>
 <context>
@@ -63588,6 +66067,306 @@ Khi được giữ cùng nhau, các thành phần sẽ có: %2</translation>
     <message>
         <source>%1 of Side 2</source>
         <translation>%1 của phía 2</translation>
+    </message>
+    <message>
+        <source>Tip Gap</source>
+        <translation>Khe hở mút cánh</translation>
+    </message>
+    <message>
+        <source>Station Camber Position</source>
+        <translation>Vị trí độ vồng tại trạm</translation>
+    </message>
+    <message>
+        <source>Station Camber</source>
+        <translation>Độ vồng tại trạm</translation>
+    </message>
+    <message>
+        <source>Station Lean</source>
+        <translation>Độ nghiêng tại trạm</translation>
+    </message>
+    <message>
+        <source>Station Sweep</source>
+        <translation>Độ lùi tại trạm</translation>
+    </message>
+    <message>
+        <source>Across Flat</source>
+        <translation>Kích thước qua mặt vát</translation>
+    </message>
+    <message>
+        <source>Bore Diameter</source>
+        <translation>Đường kính lỗ</translation>
+    </message>
+    <message>
+        <source>Duct in Front</source>
+        <translation>Ống bao phía trước</translation>
+    </message>
+    <message>
+        <source>Duct Length</source>
+        <translation>Chiều dài ống bao</translation>
+    </message>
+    <message>
+        <source>Lip Radius</source>
+        <translation>Bán kính mép cửa vào</translation>
+    </message>
+    <message>
+        <source>Duct Wall</source>
+        <translation>Thành ống bao</translation>
+    </message>
+    <message>
+        <source>Ears</source>
+        <translation>Tai</translation>
+    </message>
+    <message>
+        <source>Ear Hole Diameter</source>
+        <translation>Đường kính lỗ tai</translation>
+    </message>
+    <message>
+        <source>Corner Radius</source>
+        <translation>Bán kính góc</translation>
+    </message>
+    <message>
+        <source>Frame Depth</source>
+        <translation>Chiều sâu khung</translation>
+    </message>
+    <message>
+        <source>Hole Spacing</source>
+        <translation>Khoảng cách lỗ</translation>
+    </message>
+    <message>
+        <source>Inlet Radius</source>
+        <translation>Bán kính cửa vào</translation>
+    </message>
+    <message>
+        <source>Rotor Inset</source>
+        <translation>Độ thụt của rôto</translation>
+    </message>
+    <message>
+        <source>Cup Depth</source>
+        <translation>Chiều sâu cốc</translation>
+    </message>
+    <message>
+        <source>Hub Diameter</source>
+        <translation>Đường kính moay-ơ</translation>
+    </message>
+    <message>
+        <source>Cup Inside Diameter</source>
+        <translation>Đường kính trong của cốc</translation>
+    </message>
+    <message>
+        <source>Hub Length</source>
+        <translation>Chiều dài moay-ơ</translation>
+    </message>
+    <message>
+        <source>Spinner Length</source>
+        <translation>Chiều dài chóp mũi</translation>
+    </message>
+    <message>
+        <source>Cup Wall</source>
+        <translation>Thành cốc</translation>
+    </message>
+    <message>
+        <source>Mount Bore Diameter</source>
+        <translation>Đường kính lỗ giá đỡ</translation>
+    </message>
+    <message>
+        <source>Mount Diameter</source>
+        <translation>Đường kính giá đỡ</translation>
+    </message>
+    <message>
+        <source>Strut Lean</source>
+        <translation>Độ nghiêng thanh chống</translation>
+    </message>
+    <message>
+        <source>Strut Width</source>
+        <translation>Bề rộng thanh chống</translation>
+    </message>
+    <message>
+        <source>Struts</source>
+        <translation>Thanh chống</translation>
+    </message>
+    <message>
+        <source>Mount Thickness</source>
+        <translation>Độ dày giá đỡ</translation>
+    </message>
+    <message>
+        <source>Outlet Area</source>
+        <translation>Diện tích cửa ra</translation>
+    </message>
+    <message>
+        <source>Nozzle Length</source>
+        <translation>Chiều dài họng xả</translation>
+    </message>
+    <message>
+        <source>Ring Thickness</source>
+        <translation>Độ dày vành</translation>
+    </message>
+    <message>
+        <source>Ring Width</source>
+        <translation>Bề rộng vành</translation>
+    </message>
+    <message>
+        <source>Screw Circle</source>
+        <translation>Vòng tròn vít</translation>
+    </message>
+    <message>
+        <source>Screws</source>
+        <translation>Vít</translation>
+    </message>
+    <message>
+        <source>Screw Hole Diameter</source>
+        <translation>Đường kính lỗ vít</translation>
+    </message>
+    <message>
+        <source>Gap behind Wheel</source>
+        <translation>Khe hở sau bánh công tác</translation>
+    </message>
+    <message>
+        <source>Spiral Growth</source>
+        <translation>Độ nở xoắn ốc</translation>
+    </message>
+    <message>
+        <source>Inlet Opening</source>
+        <translation>Lỗ cửa vào</translation>
+    </message>
+    <message>
+        <source>Motor Hole Diameter</source>
+        <translation>Đường kính lỗ động cơ</translation>
+    </message>
+    <message>
+        <source>Outlet Direction</source>
+        <translation>Hướng cửa ra</translation>
+    </message>
+    <message>
+        <source>Outlet Height</source>
+        <translation>Chiều cao cửa ra</translation>
+    </message>
+    <message>
+        <source>Outlet Length</source>
+        <translation>Chiều dài cửa ra</translation>
+    </message>
+    <message>
+        <source>Housing Width</source>
+        <translation>Bề rộng vỏ</translation>
+    </message>
+    <message>
+        <source>Tongue Gap</source>
+        <translation>Khe hở lưỡi gà</translation>
+    </message>
+    <message>
+        <source>Housing Wall</source>
+        <translation>Thành vỏ</translation>
+    </message>
+    <message>
+        <source>Stator Camber</source>
+        <translation>Độ vồng stato</translation>
+    </message>
+    <message>
+        <source>Stator Chord</source>
+        <translation>Dây cung stato</translation>
+    </message>
+    <message>
+        <source>Stator Blades</source>
+        <translation>Cánh stato</translation>
+    </message>
+    <message>
+        <source>Gap to Rotor</source>
+        <translation>Khe hở tới rôto</translation>
+    </message>
+    <message>
+        <source>Motor Housing Diameter</source>
+        <translation>Đường kính vỏ động cơ</translation>
+    </message>
+    <message>
+        <source>Motor Housing Length</source>
+        <translation>Chiều dài vỏ động cơ</translation>
+    </message>
+    <message>
+        <source>Stator Angle Inside</source>
+        <translation>Góc stato phía trong</translation>
+    </message>
+    <message>
+        <source>Motor Diameter</source>
+        <translation>Đường kính động cơ</translation>
+    </message>
+    <message>
+        <source>Motor Length</source>
+        <translation>Chiều dài động cơ</translation>
+    </message>
+    <message>
+        <source>Tail Cone Length</source>
+        <translation>Chiều dài chóp đuôi</translation>
+    </message>
+    <message>
+        <source>Stator Thickness</source>
+        <translation>Độ dày stato</translation>
+    </message>
+    <message>
+        <source>Stator Angle Outside</source>
+        <translation>Góc stato phía ngoài</translation>
+    </message>
+    <message>
+        <source>Back Plate</source>
+        <translation>Đĩa sau</translation>
+    </message>
+    <message>
+        <source>Blade Thickness</source>
+        <translation>Độ dày cánh</translation>
+    </message>
+    <message>
+        <source>Inlet Angle</source>
+        <translation>Góc vào</translation>
+    </message>
+    <message>
+        <source>Inlet Diameter</source>
+        <translation>Đường kính cửa vào</translation>
+    </message>
+    <message>
+        <source>Inlet Width</source>
+        <translation>Bề rộng cửa vào</translation>
+    </message>
+    <message>
+        <source>Outlet Angle</source>
+        <translation>Góc ra</translation>
+    </message>
+    <message>
+        <source>Outlet Width</source>
+        <translation>Bề rộng cửa ra</translation>
+    </message>
+    <message>
+        <source>Shroud Thickness</source>
+        <translation>Độ dày đĩa che</translation>
+    </message>
+    <message>
+        <source>Splitters Begin</source>
+        <translation>Điểm đầu cánh phụ</translation>
+    </message>
+    <message>
+        <source>Wire Gap Length</source>
+        <translation>Chiều dài khe dây điện</translation>
+    </message>
+    <message>
+        <source>Wire Gap Width</source>
+        <translation>Bề rộng khe dây điện</translation>
+    </message>
+    <message>
+        <source>Bevel Height c</source>
+        <translation>Chiều cao vát c</translation>
+    </message>
+    <message>
+        <source>Cap Overlap c</source>
+        <translation>Phần phủ mép c</translation>
+    </message>
+    <message>
+        <source>Contour Height h</source>
+        <translation>Chiều cao biên dạng h</translation>
+    </message>
+    <message>
+        <source>Gap Depth t</source>
+        <translation>Chiều sâu khe hở t</translation>
+    </message>
+    <message>
+        <source>Gap g</source>
+        <translation>Khe hở g</translation>
     </message>
 </context>
 <context>
@@ -65084,6 +67863,14 @@ Khi được giữ cùng nhau, các thành phần sẽ có: %2</translation>
     <message>
         <source>The image stays embedded: %1. Choose an image file first.</source>
         <translation>Hình ảnh vẫn được nhúng: %1. Trước tiên hãy chọn một tệp hình ảnh.</translation>
+    </message>
+    <message>
+        <source>Around an axis</source>
+        <translation>Quanh một trục</translation>
+    </message>
+    <message>
+        <source>How the image lies: Along the grain by each face&apos;s longest side, Around an axis by Grain Direction</source>
+        <translation>Cách hình ảnh nằm: Dọc theo vân theo cạnh dài nhất của mỗi mặt, Quanh một trục theo Hướng vân</translation>
     </message>
 </context>
 <context>
@@ -67463,6 +70250,149 @@ Hoàn tác sẽ hủy cả thao tác sửa lẫn việc tách riêng cùng lúc.
         <source>None</source>
         <translation>Không có</translation>
     </message>
+    <message>
+        <source>Individual Opacity…</source>
+        <translation>Độ đục riêng…</translation>
+    </message>
+    <message>
+        <source>Add To-do…</source>
+        <translation>Thêm việc cần làm…</translation>
+    </message>
+    <message>
+        <source>New Page</source>
+        <translation>Trang mới</translation>
+    </message>
+    <message>
+        <source>annotation %1</source>
+        <translation>chú thích %1</translation>
+    </message>
+    <message>
+        <source>page %1</source>
+        <translation>trang %1</translation>
+    </message>
+    <message>
+        <source>folder %1 with its pages</source>
+        <translation>thư mục %1 cùng các trang của nó</translation>
+    </message>
+    <message>
+        <source>Named Place %1</source>
+        <translation>Vị trí có tên %1</translation>
+    </message>
+    <message>
+        <source>Copied %1: choose Paste on a sketch, on its component&apos;s row or over empty space, or press %2, to add a copy at the timeline marker.</source>
+        <translation>Đã sao chép %1: chọn “Dán” trên một phác thảo, trên hàng thành phần của nó hoặc trên vùng trống, hoặc nhấn %2, để thêm một bản sao tại dấu lịch sử dựng hình.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Copied %n component(s): Paste places them again in this design, or puts their bodies into another open design. Paste New there keeps their components and features.</source>
+        <translation>
+            <numerusform>Đã sao chép %n thành phần: “Dán” đặt lại chúng trong thiết kế này, hoặc đưa các thân của chúng vào một thiết kế đang mở khác. Ở đó, “Dán thành bản mới” giữ lại thành phần và đặc trưng của chúng.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Copied 1 body: Paste puts it into this design or another open design. Paste New there keeps the component and its features.</source>
+        <translation>Đã sao chép 1 thân: “Dán” đưa nó vào thiết kế này hoặc một thiết kế đang mở khác. Ở đó, “Dán thành bản mới” giữ lại thành phần và các đặc trưng của nó.</translation>
+    </message>
+    <message>
+        <source>Copied %1 bodies: Paste puts them into this design or another open design. Paste New there keeps the component and its features.</source>
+        <translation>Đã sao chép %1 thân: “Dán” đưa chúng vào thiết kế này hoặc một thiết kế đang mở khác. Ở đó, “Dán thành bản mới” giữ lại thành phần và các đặc trưng của nó.</translation>
+    </message>
+    <message>
+        <source>Copied 1 body: Paste puts it into this design or another open design as an independent body, with no link to the original. For a copy that follows the original, use Clone Body.</source>
+        <translation>Đã sao chép 1 thân: “Dán” đưa nó vào thiết kế này hoặc một thiết kế đang mở khác thành một thân độc lập, không liên kết với bản gốc. Để có bản sao bám theo bản gốc, hãy dùng “Nhân bản thân”.</translation>
+    </message>
+    <message>
+        <source>Copied %1 bodies: Paste puts them into this design or another open design as independent bodies, with no link to the originals. For copies that follow the originals, use Clone Body.</source>
+        <translation>Đã sao chép %1 thân: “Dán” đưa chúng vào thiết kế này hoặc một thiết kế đang mở khác thành các thân độc lập, không liên kết với bản gốc. Để có các bản sao bám theo bản gốc, hãy dùng “Nhân bản thân”.</translation>
+    </message>
+    <message>
+        <source>Could not paste a new component: %1</source>
+        <translation>Không thể dán thành phần mới: %1</translation>
+    </message>
+    <message>
+        <source>Read Notebook…</source>
+        <translation>Đọc Sổ tay…</translation>
+    </message>
+    <message>
+        <source>Reset Size and Position</source>
+        <translation>Đặt lại kích thước và vị trí</translation>
+    </message>
+    <message>
+        <source>Hide Results</source>
+        <translation>Ẩn kết quả</translation>
+    </message>
+    <message>
+        <source>Results</source>
+        <translation>Kết quả</translation>
+    </message>
+    <message>
+        <source>Sanity Check</source>
+        <translation>Kiểm tra hợp lý</translation>
+    </message>
+    <message>
+        <source>It is drawn at its automatic size and position already.</source>
+        <translation>Nó đã được vẽ ở kích thước và vị trí tự động.</translation>
+    </message>
+    <message>
+        <source>Individual Opacity of %1</source>
+        <translation>Độ đục riêng của %1</translation>
+    </message>
+    <message>
+        <source> %</source>
+        <translation> %</translation>
+    </message>
+    <message>
+        <source>How opaque the component is drawn in all its places while another component is active</source>
+        <translation>Độ đục khi vẽ thành phần ở mọi vị trí của nó trong lúc một thành phần khác đang hoạt động</translation>
+    </message>
+    <message>
+        <source>Individual opacity:</source>
+        <translation>Độ đục riêng:</translation>
+    </message>
+    <message>
+        <source>Use Global</source>
+        <translation>Dùng giá trị chung</translation>
+    </message>
+    <message>
+        <source>Draws the component with Global opacity from Preferences again</source>
+        <translation>Vẽ lại thành phần với “Độ đục chung” trong Tùy chọn</translation>
+    </message>
+    <message>
+        <source>The component has no opacity of its own</source>
+        <translation>Thành phần không có độ đục riêng</translation>
+    </message>
+    <message numerus="yes">
+        <source>Remove %n Component(s)</source>
+        <translation>
+            <numerusform>Gỡ bỏ %n thành phần</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Reorder %n Folder(s)</source>
+        <translation>
+            <numerusform>Sắp xếp lại %n thư mục</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Save As</source>
+        <comment>a component&apos;s context menu: what it is written to a file of its own as</comment>
+        <translation>Lưu thành</translation>
+    </message>
+    <message>
+        <source>Remove Component</source>
+        <translation>Gỡ bỏ thành phần</translation>
+    </message>
+    <message>
+        <source>It is the first folder</source>
+        <translation>Đây là thư mục đầu tiên</translation>
+    </message>
+    <message>
+        <source>It is the last folder</source>
+        <translation>Đây là thư mục cuối cùng</translation>
+    </message>
+    <message>
+        <source>My Library</source>
+        <translation>Thư viện của tôi</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::BrowserPanel</name>
@@ -68599,6 +71529,112 @@ Hoàn tác sẽ hủy cả thao tác sửa lẫn việc tách riêng cùng lúc.
         <source>Some of the set&apos;s items are hidden: click to show them</source>
         <translation>Một số mục của tập hợp bị ẩn: nhấp để hiển thị chúng</translation>
     </message>
+    <message>
+        <source>Notebook</source>
+        <translation>Sổ tay</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n page(s)</source>
+        <translation>
+            <numerusform>%n trang</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Open To-dos</source>
+        <translation>Việc cần làm đang mở</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n open</source>
+        <translation>
+            <numerusform>%n đang mở</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n to check</source>
+        <translation>
+            <numerusform>%n chờ kiểm tra</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Design Instructions</source>
+        <translation>Hướng dẫn của thiết kế</translation>
+    </message>
+    <message>
+        <source>How AI assistants should work in this design</source>
+        <translation>Cách các trợ lý AI nên làm việc trong thiết kế này</translation>
+    </message>
+    <message>
+        <source>The linked file changed: %1</source>
+        <translation>Tệp liên kết đã thay đổi: %1</translation>
+    </message>
+    <message>
+        <source>Right-click it and choose Update Link</source>
+        <translation>Nhấp chuột phải vào nó và chọn “Cập nhật liên kết”</translation>
+    </message>
+    <message>
+        <source>It is linked in %1. Right-click %1 and choose Update All Links</source>
+        <translation>Nó được liên kết trong %1. Nhấp chuột phải vào %1 và chọn “Cập nhật mọi liên kết”</translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1, %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n open to-do(s)</source>
+        <translation>
+            <numerusform>%n việc cần làm đang mở</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n to-do(s) to check</source>
+        <translation>
+            <numerusform>%n việc cần làm chờ kiểm tra</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>its pin&apos;s place is gone</source>
+        <translation>vị trí ghim của nó không còn</translation>
+    </message>
+    <message>
+        <source>Named Places</source>
+        <translation>Vị trí có tên</translation>
+    </message>
+    <message>
+        <source>%1: its place is no longer in the design</source>
+        <translation>%1: vị trí của nó không còn trong thiết kế</translation>
+    </message>
+    <message>
+        <source>Milestone: %1</source>
+        <translation>Cột mốc: %1</translation>
+    </message>
+    <message>
+        <source>%1, rolled back</source>
+        <translation>%1, nằm sau dấu lịch sử dựng hình</translation>
+    </message>
+    <message>
+        <source>%1: what it is about is no longer in the design</source>
+        <translation>%1: đối tượng mà nó nói đến không còn trong thiết kế</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: wind turbine performance of %n body(s)</source>
+        <translation>
+            <numerusform>%1: hiệu năng tuabin gió của %n thân</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1: fan performance of %n body(s)</source>
+        <translation>
+            <numerusform>%1: hiệu năng quạt của %n thân</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1: %2, body touching itself</source>
+        <translation>%1: %2, thân tự chạm chính nó</translation>
+    </message>
+    <message>
+        <source>A folder goes before or after another folder of the same list</source>
+        <translation>Một thư mục được đặt trước hoặc sau một thư mục khác trong cùng danh sách</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::CacheDiagnosticsDialog</name>
@@ -68931,6 +71967,84 @@ Hoàn tác sẽ hủy cả thao tác sửa lẫn việc tách riêng cùng lúc.
     <message>
         <source>%1 has cutting data already. Replace its %2 list and the numbers of the materials on it?</source>
         <translation>%1 đã có dữ liệu cắt. Thay thế danh sách %2 của nó và số liệu của các vật liệu trong danh sách?</translation>
+    </message>
+    <message>
+        <source>A 10 mm HSS drill&apos;s feed per revolution (mm)</source>
+        <translation>Lượng chạy dao trên mỗi vòng quay của mũi khoan HSS 10 mm (mm)</translation>
+    </message>
+    <message>
+        <source>A 10 mm HSS end mill&apos;s chip load per tooth (mm)</source>
+        <translation>Lượng ăn dao mỗi răng của dao phay ngón HSS 10 mm (mm)</translation>
+    </message>
+    <message>
+        <source>A 10 mm carbide drill&apos;s feed per revolution (mm); other sizes are scaled from it</source>
+        <translation>Lượng chạy dao trên mỗi vòng quay của mũi khoan cacbua 10 mm (mm); các kích thước khác được chia tỷ lệ từ đó</translation>
+    </message>
+    <message>
+        <source>A 10 mm carbide end mill&apos;s chip load per tooth (mm); smaller and larger tools are scaled from it</source>
+        <translation>Lượng ăn dao mỗi răng của dao phay ngón hợp kim cứng 10 mm (mm); dao nhỏ hơn và lớn hơn được tính theo tỷ lệ từ giá trị này</translation>
+    </message>
+    <message>
+        <source>A carbide drill&apos;s cutting speed</source>
+        <translation>Tốc độ cắt của mũi khoan cacbua</translation>
+    </message>
+    <message>
+        <source>A carbide end mill&apos;s cutting speed</source>
+        <translation>Tốc độ cắt của cacbua dao phay ngón</translation>
+    </message>
+    <message>
+        <source>An HSS end mill&apos;s cutting speed; an HSS-Co one&apos;s is 1.15 times it</source>
+        <translation>Tốc độ cắt của dao phay ngón HSS; của dao HSS-Co gấp 1,15 lần</translation>
+    </message>
+    <message>
+        <source>An HSS or HSS-Co drill&apos;s cutting speed</source>
+        <translation>Tốc độ cắt của mũi khoan HSS hoặc HSS-Co</translation>
+    </message>
+    <message>
+        <source>An HSS tap&apos;s cutting speed; its feed is its pitch</source>
+        <translation>Tốc độ cắt của mũi taro HSS; lượng chạy dao của nó là bước ren</translation>
+    </message>
+    <message>
+        <source>Carbide drill
+m/min</source>
+        <translation>Mũi khoan cacbua
+m/min</translation>
+    </message>
+    <message>
+        <source>Carbide end mill
+m/min</source>
+        <translation>Dao phay ngón cacbua
+m/min</translation>
+    </message>
+    <message>
+        <source>Chip load
+at 10 mm</source>
+        <translation>Lượng ăn dao mỗi răng
+ở 10 mm</translation>
+    </message>
+    <message>
+        <source>Feed per rev
+at 10 mm</source>
+        <translation>Lượng chạy dao mỗi vòng
+ở 10 mm</translation>
+    </message>
+    <message>
+        <source>HSS drill
+m/min</source>
+        <translation>Mũi khoan HSS
+m/min</translation>
+    </message>
+    <message>
+        <source>HSS end mill
+m/min</source>
+        <translation>Dao phay ngón HSS
+m/min</translation>
+    </message>
+    <message>
+        <source>HSS tap
+m/min</source>
+        <translation>Mũi taro HSS
+m/min</translation>
     </message>
 </context>
 <context>
@@ -71510,6 +74624,50 @@ Hoàn tác sẽ hủy cả thao tác sửa lẫn việc tách riêng cùng lúc.
         <source>Export All Tools to Spreadsheet (CSV)…</source>
         <translation>Xuất tất cả dao ra bảng tính (CSV)…</translation>
     </message>
+    <message>
+        <source>Import Post…</source>
+        <translation>Nhập bộ hậu xử lý…</translation>
+    </message>
+    <message>
+        <source>Adds a post of your own from a post file and chooses it</source>
+        <translation>Thêm một bộ hậu xử lý của riêng bạn từ tệp và chọn nó</translation>
+    </message>
+    <message>
+        <source>Export Post…</source>
+        <translation>Xuất bộ hậu xử lý…</translation>
+    </message>
+    <message>
+        <source>Writes the chosen post of your own to a file, to share it</source>
+        <translation>Ghi bộ hậu xử lý riêng đang chọn ra tệp để chia sẻ</translation>
+    </message>
+    <message>
+        <source>The fastest feed up or down, a ramp&apos;s part too, a length per minute; empty: Fastest Feed per Minute</source>
+        <translation>Lượng chạy dao lớn nhất khi lên hoặc xuống, kể cả phần thẳng đứng của đường dốc, chiều dài mỗi phút; để trống: “Lượng chạy dao lớn nhất mỗi phút”</translation>
+    </message>
+    <message>
+        <source>As X and Y</source>
+        <translation>Như X và Y</translation>
+    </message>
+    <message>
+        <source>Maximum Z feed per minute</source>
+        <translation>Lượng chạy dao Z lớn nhất mỗi phút</translation>
+    </message>
+    <message>
+        <source>How fast the Z axis speeds up and slows down (mm/s²), for the machine time; empty: the Acceleration</source>
+        <translation>Trục Z tăng và giảm tốc nhanh bao nhiêu (mm/s²), để tính thời gian máy; để trống: dùng “Gia tốc”</translation>
+    </message>
+    <message>
+        <source>Z acceleration (mm/s²)</source>
+        <translation>Gia tốc Z (mm/s²)</translation>
+    </message>
+    <message>
+        <source>The Maximum Z feed per minute must be a length above zero, or empty.</source>
+        <translation>“Lượng chạy dao Z lớn nhất mỗi phút” phải là chiều dài lớn hơn không, hoặc để trống.</translation>
+    </message>
+    <message>
+        <source>The Z acceleration must be a number of mm/s² above zero, or empty.</source>
+        <translation>“Gia tốc Z” phải là một số mm/s² lớn hơn không, hoặc để trống.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::CamPlayerDock</name>
@@ -71929,6 +75087,22 @@ Hoàn tác sẽ hủy cả thao tác sửa lẫn việc tách riêng cùng lúc.
         <source>Pause</source>
         <translation>Tạm dừng</translation>
     </message>
+    <message>
+        <source>What Simulate draws and in which colors</source>
+        <translation>Những gì Mô phỏng vẽ và bằng màu nào</translation>
+    </message>
+    <message>
+        <source>Color by Feed</source>
+        <translation>Tô màu theo lượng chạy dao</translation>
+    </message>
+    <message>
+        <source>The toolpaths&apos; cuts colored by their feed, with the scale under the readouts</source>
+        <translation>Các đoạn cắt của đường chạy dao được tô màu theo lượng chạy dao, thang màu nằm dưới các số đọc</translation>
+    </message>
+    <message>
+        <source>Feed</source>
+        <translation>Lượng chạy dao</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::CamSimulateDialog</name>
@@ -72047,6 +75221,14 @@ Hoàn tác sẽ hủy cả thao tác sửa lẫn việc tách riêng cùng lúc.
     <message>
         <source>Pause</source>
         <translation>Tạm dừng</translation>
+    </message>
+    <message>
+        <source>Color by feed</source>
+        <translation>Tô màu theo lượng chạy dao</translation>
+    </message>
+    <message>
+        <source>Colors the toolpaths&apos; milling cuts by their feed, with the scale below</source>
+        <translation>Tô màu các đoạn cắt phay của đường chạy dao theo lượng chạy dao, với thang màu bên dưới</translation>
     </message>
 </context>
 <context>
@@ -73485,6 +76667,18 @@ Hoàn tác sẽ hủy cả thao tác sửa lẫn việc tách riêng cùng lúc.
         <source>Connecting accepts the %1; see the %2.</source>
         <translation>Kết nối chấp nhận %1; xem %2.</translation>
     </message>
+    <message>
+        <source>While off, MitCad does not contact it; your cloud projects stay there, their working copies here</source>
+        <translation>Khi tắt, MitCad không kết nối với nó; các dự án đám mây của bạn vẫn ở đó, bản sao làm việc của chúng vẫn ở đây</translation>
+    </message>
+    <message>
+        <source>For feedback with files, cloud projects, libraries and settings sync.</source>
+        <translation>Dùng cho phản hồi kèm tệp, dự án đám mây, thư viện và đồng bộ cài đặt.</translation>
+    </message>
+    <message>
+        <source>Turning it off signs this computer out and stops every upload.</source>
+        <translation>Tắt đi sẽ đăng xuất máy tính này và dừng mọi việc tải lên.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::CloudSection</name>
@@ -73858,6 +77052,10 @@ Nhấp để %2</translation>
         <translation>
             <numerusform>và %n mục khác</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>The operation acts on every shown body while none is picked</source>
+        <translation>Thao tác tác động lên mọi thân đang hiện khi chưa chọn thân nào</translation>
     </message>
 </context>
 <context>
@@ -74250,6 +77448,18 @@ Nhấp để %2</translation>
         <source>Activate this component and keep only the picks in it</source>
         <translation>Kích hoạt thành phần này và chỉ giữ lại các lựa chọn trong đó</translation>
     </message>
+    <message>
+        <source>%1 could not be opened: %2</source>
+        <translation>Không thể mở %1: %2</translation>
+    </message>
+    <message>
+        <source>Drawing the preview…</source>
+        <translation>Đang vẽ bản xem trước…</translation>
+    </message>
+    <message>
+        <source>Every body that the operation could change is hidden. Show a body, or pick it under %1.</source>
+        <translation>Mọi thân mà thao tác có thể thay đổi đều đang ẩn. Hãy hiện một thân, hoặc chọn nó trong “%1”.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::CommentImages</name>
@@ -74409,6 +77619,14 @@ Nhấp để %2</translation>
         <source>Could not write %1: %2.</source>
         <translation>Không thể ghi %1: %2.</translation>
     </message>
+    <message>
+        <source>the image is %1 MB, more than the 4 MB a to-do&apos;s image may be</source>
+        <translation>hình ảnh có dung lượng %1 MB, vượt quá 4 MB cho phép với hình của việc cần làm</translation>
+    </message>
+    <message>
+        <source>Removes this image from its to-do or reply</source>
+        <translation>Gỡ hình này khỏi việc cần làm hoặc trả lời của nó</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::CommentsWindow</name>
@@ -74563,6 +77781,130 @@ Nhấp để %2</translation>
     <message>
         <source>Comment %1: %2</source>
         <translation>Bình luận %1: %2</translation>
+    </message>
+    <message>
+        <source>Open To-dos</source>
+        <translation>Việc cần làm đang mở</translation>
+    </message>
+    <message>
+        <source>To &amp;check</source>
+        <translation>&amp;Chờ kiểm tra</translation>
+    </message>
+    <message>
+        <source>Do&amp;ne</source>
+        <translation>X&amp;ong</translation>
+    </message>
+    <message>
+        <source>Show Open to-dos</source>
+        <translation>Hiện việc cần làm đang mở</translation>
+    </message>
+    <message>
+        <source>Show To check to-dos</source>
+        <translation>Hiện việc cần làm chờ kiểm tra</translation>
+    </message>
+    <message>
+        <source>Show Done to-dos</source>
+        <translation>Hiện việc cần làm đã xong</translation>
+    </message>
+    <message>
+        <source>To-dos that still have to be done</source>
+        <translation>Các việc cần làm chưa thực hiện</translation>
+    </message>
+    <message>
+        <source>To-dos an agent has done: check what it did, then accept them or send them back</source>
+        <translation>Các việc cần làm mà tác nhân đã thực hiện: kiểm tra kết quả, rồi chấp nhận hoặc gửi trả lại</translation>
+    </message>
+    <message>
+        <source>To-dos that are done; their pins are not shown</source>
+        <translation>Các việc cần làm đã xong; ghim của chúng không hiện</translation>
+    </message>
+    <message>
+        <source>To-dos</source>
+        <translation>Việc cần làm</translation>
+    </message>
+    <message>
+        <source>Select a to-do to select and frame its target in the design</source>
+        <translation>Chọn một việc cần làm để chọn đối tượng của nó trong thiết kế và đưa vào khung nhìn</translation>
+    </message>
+    <message>
+        <source>To-do</source>
+        <translation>Việc cần làm</translation>
+    </message>
+    <message>
+        <source>Page</source>
+        <translation>Trang</translation>
+    </message>
+    <message>
+        <source>Selected to-do or reply</source>
+        <translation>Việc cần làm hoặc trả lời đang chọn</translation>
+    </message>
+    <message>
+        <source>The selected to-do or reply in full, to read and copy</source>
+        <translation>Toàn bộ việc cần làm hoặc trả lời đang chọn, để đọc và sao chép</translation>
+    </message>
+    <message>
+        <source>Select a to-do or a reply to read it in full here.</source>
+        <translation>Chọn một việc cần làm hoặc trả lời để đọc toàn bộ ở đây.</translation>
+    </message>
+    <message>
+        <source>&amp;Accept</source>
+        <translation>Chấ&amp;p nhận</translation>
+    </message>
+    <message>
+        <source>The to-do is done: its pin goes</source>
+        <translation>Việc cần làm đã xong: ghim của nó biến mất</translation>
+    </message>
+    <message>
+        <source>Send &amp;Back…</source>
+        <translation>&amp;Gửi trả lại…</translation>
+    </message>
+    <message>
+        <source>The to-do needs more work: it opens again, with your reason as a reply if you give one</source>
+        <translation>Việc cần làm cần thêm công sức: nó mở lại, kèm lý do của bạn dưới dạng trả lời nếu bạn nêu</translation>
+    </message>
+    <message>
+        <source>Answers the selected reply, or the to-do&apos;s latest one</source>
+        <translation>Trả lời câu trả lời đang chọn, hoặc câu mới nhất của việc cần làm</translation>
+    </message>
+    <message>
+        <source>Changes the text and images of the selected to-do or reply</source>
+        <translation>Thay đổi văn bản và hình ảnh của việc cần làm hoặc trả lời đang chọn</translation>
+    </message>
+    <message>
+        <source>Pins a to-do whose target is gone to another face, edge, body or feature</source>
+        <translation>Ghim một việc cần làm đã mất đối tượng vào một mặt, cạnh, thân hoặc đặc trưng khác</translation>
+    </message>
+    <message>
+        <source>&amp;Run</source>
+        <translation>C&amp;hạy</translation>
+    </message>
+    <message>
+        <source>The assistant works through the open to-dos in order and leaves each one to check</source>
+        <translation>Trợ lý thực hiện lần lượt các việc cần làm đang mở và để từng việc chờ kiểm tra</translation>
+    </message>
+    <message>
+        <source>Select to show this to-do&apos;s target in the design</source>
+        <translation>Chọn để hiện đối tượng của việc cần làm này trong thiết kế</translation>
+    </message>
+    <message>
+        <source>The target of to-do %1 is no longer in the design: select another and Retarget.</source>
+        <translation>Đối tượng của việc cần làm %1 không còn trong thiết kế: hãy chọn đối tượng khác rồi chọn “Định vị lại”.</translation>
+    </message>
+    <message>
+        <source>Reply %1 to To-do %2, %3: %4</source>
+        <translation>Trả lời %1 cho việc cần làm %2, %3: %4</translation>
+    </message>
+    <message>
+        <source>Mark &amp;Done</source>
+        <translation>Đánh &amp;dấu là xong</translation>
+    </message>
+    <message>
+        <source>Reope&amp;n…</source>
+        <translation>Mở &amp;lại…</translation>
+    </message>
+    <message>
+        <source>To-do %1: %2</source>
+        <translation>Việc cần làm %1: %2</translation>
     </message>
 </context>
 <context>
@@ -75720,6 +79062,10 @@ Sign in now?</source>
     <message>
         <source>Reset Size</source>
         <translation>Đặt lại kích thước</translation>
+    </message>
+    <message>
+        <source>Reset Size and Position</source>
+        <translation>Đặt lại kích thước và vị trí</translation>
     </message>
 </context>
 <context>
@@ -77196,6 +80542,10 @@ Sign in now?</source>
     <message>
         <source>No components in %1.</source>
         <translation>Không có thành phần nào trong %1.</translation>
+    </message>
+    <message>
+        <source>Nothing found for “%1”. Try fewer words, or a standard or a size alone.</source>
+        <translation>Không tìm thấy gì cho “%1”. Hãy thử ít từ hơn, hoặc chỉ một tiêu chuẩn hay một kích cỡ.</translation>
     </message>
 </context>
 <context>
@@ -79717,6 +83067,44 @@ Tải chúng về?</translation>
         <source>MitCad Cloud does not have the version this design uses</source>
         <translation>MitCad Cloud không có phiên bản mà thiết kế này dùng</translation>
     </message>
+    <message>
+        <source>C&amp;hoose Newest for All</source>
+        <translation>Chọn &amp;mới nhất cho tất cả</translation>
+    </message>
+    <message>
+        <source>Chooses the newest version for every component; nothing changes until you update</source>
+        <translation>Chọn phiên bản mới nhất cho mọi thành phần; không có gì thay đổi cho đến khi bạn cập nhật</translation>
+    </message>
+    <message>
+        <source>No newer version to choose; Check for Newer Versions looks for them</source>
+        <translation>Không có phiên bản mới hơn để chọn; Kiểm tra phiên bản mới hơn sẽ tìm chúng</translation>
+    </message>
+    <message>
+        <source>Choose Newest for All</source>
+        <translation>Chọn mới nhất cho tất cả</translation>
+    </message>
+    <message>
+        <source>Newer versions of these libraries are in the MitCad Cloud Community library:
+%1
+
+Get them? The components change to them only with Update.</source>
+        <translation>Có phiên bản mới hơn của các thư viện này trong thư viện Cộng đồng MitCad Cloud:
+%1
+
+Lấy chúng? Các thành phần chỉ chuyển sang phiên bản đó khi dùng Cập nhật.</translation>
+    </message>
+    <message>
+        <source>the newest version of its library does not have this component</source>
+        <translation>phiên bản mới nhất của thư viện không có thành phần này</translation>
+    </message>
+    <message>
+        <source>the newest version of its library does not have the configuration row %1. To update the component, select the version and another row.</source>
+        <translation>phiên bản mới nhất của thư viện không có hàng cấu hình %1. Để cập nhật thành phần, hãy chọn phiên bản và một hàng khác.</translation>
+    </message>
+    <message>
+        <source>%1: the library does not have the version this design uses</source>
+        <translation>%1: thư viện không có phiên bản mà thiết kế này dùng</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::LibraryPicker</name>
@@ -79797,6 +83185,14 @@ Tải chúng về?</translation>
     <message>
         <source>Looking…</source>
         <translation>Đang tìm…</translation>
+    </message>
+    <message>
+        <source>Opens the projects and designs that links name; a link never changes a setting or runs a command</source>
+        <translation>Mở các dự án và thiết kế mà liên kết chỉ đến; liên kết không bao giờ thay đổi cài đặt hay chạy lệnh</translation>
+    </message>
+    <message>
+        <source>Links open only while MitCad Cloud is on, and only from the service set there.</source>
+        <translation>Liên kết chỉ mở khi MitCad Cloud đang bật, và chỉ từ dịch vụ được đặt ở đó.</translation>
     </message>
 </context>
 <context>
@@ -84571,7 +87967,7 @@ Những gì không được gửi trong vòng %n giây sẽ được gửi vào 
     </message>
     <message>
         <source>Clearance Height</source>
-        <translation>Chiều cao an toàn</translation>
+        <translation>Chiều cao di chuyển</translation>
     </message>
     <message>
         <source>Retract Height</source>
@@ -84639,7 +88035,7 @@ Những gì không được gửi trong vòng %n giây sẽ được gửi vào 
     </message>
     <message>
         <source>Ramp Clearance Height</source>
-        <translation>Chiều cao an toàn khi xuống dao xiên</translation>
+        <translation>Chiều cao bắt đầu xuống dao xiên</translation>
     </message>
     <message>
         <source>Stock to Leave</source>
@@ -84907,11 +88303,11 @@ Những gì không được gửi trong vòng %n giây sẽ được gửi vào 
     </message>
     <message>
         <source>The Clearance Height is below the Retract Height.</source>
-        <translation>Chiều cao an toàn thấp hơn Chiều cao rút dao.</translation>
+        <translation>Chiều cao di chuyển thấp hơn Chiều cao rút dao.</translation>
     </message>
     <message>
         <source>Use Clearance %1</source>
-        <translation>Sử dụng chiều cao an toàn %1</translation>
+        <translation>Sử dụng chiều cao di chuyển %1</translation>
     </message>
     <message>
         <source>The Feed Height is above the Retract Height.</source>
@@ -85003,7 +88399,7 @@ Những gì không được gửi trong vòng %n giây sẽ được gửi vào 
     </message>
     <message>
         <source>Auto: the clearance height</source>
-        <translation>Tự động theo chiều cao tránh va chạm</translation>
+        <translation>Tự động theo chiều cao di chuyển</translation>
     </message>
     <message>
         <source>Auto: the retract height</source>
@@ -86291,15 +89687,15 @@ Tên:</translation>
     </message>
     <message>
         <source>The Clearance Height is not above the stock.</source>
-        <translation>Chiều cao an toàn không nằm trên phôi.</translation>
+        <translation>Chiều cao di chuyển không nằm trên phôi.</translation>
     </message>
     <message>
         <source>The Clearance Height is below the Top.</source>
-        <translation>Chiều cao an toàn thấp hơn đỉnh.</translation>
+        <translation>Chiều cao di chuyển thấp hơn đỉnh.</translation>
     </message>
     <message>
         <source>Use Clearance Auto (%1)</source>
-        <translation>Dùng chiều cao an toàn tự động (%1)</translation>
+        <translation>Dùng chiều cao di chuyển tự động (%1)</translation>
     </message>
     <message>
         <source>%1 to %2 by hole</source>
@@ -86719,7 +90115,7 @@ Tên:</translation>
     </message>
     <message>
         <source>Area</source>
-        <translation>Diện tích</translation>
+        <translation>Vùng</translation>
     </message>
     <message>
         <source>Planar faces or sketch profiles to face; none: the stock&apos;s top</source>
@@ -87026,8 +90422,8 @@ Tên:</translation>
         <translation>Các bề mặt dốc hơn góc này so với phương ngang là dốc, còn lại là thoải; trống: 30°</translation>
     </message>
     <message>
-        <source>How far each kind of pass runs on past the border between them; empty: 3 stepovers</source>
-        <translation>Mỗi loại lượt chạy tiếp qua ranh giới giữa chúng bao xa; trống: 3 bước ngang</translation>
+        <source>How far passes run on past the border; at a wall&apos;s top only shallow ones do. Empty: 3 stepovers</source>
+        <translation>Các lượt chạy tiếp qua ranh giới bao xa; ở đỉnh thành chỉ các lượt vùng thoải. Trống: 3 bước ngang</translation>
     </message>
     <message>
         <source>Exclude Flat Areas</source>
@@ -101935,6 +105331,1684 @@ Bỏ qua sẽ giữ các tệp của lần lưu trước.</translation>
         <source>Choose a frequency from %1 to %2: the pictures reach that far.</source>
         <translation>Chọn một tần số từ %1 đến %2: các hình ảnh chỉ có trong khoảng đó.</translation>
     </message>
+    <message>
+        <source>Adds many short strokes of a ball end mill or a V-bit that scoop an area into a texture</source>
+        <translation>Thêm nhiều nhát ngắn của dao phay cầu hoặc dao chữ V, khoét một vùng thành kết cấu</translation>
+    </message>
+    <message>
+        <source>Adds the pocket or the matching piece of an inlay, both from the same closed outlines</source>
+        <translation>Thêm hốc hoặc miếng ghép tương ứng của phần khảm, cả hai từ cùng các đường bao kín</translation>
+    </message>
+    <message>
+        <source>Before Posting</source>
+        <translation>Trước khi hậu xử lý</translation>
+    </message>
+    <message>
+        <source>Border Width</source>
+        <translation>Chiều rộng viền</translation>
+    </message>
+    <message>
+        <source>Bottom Gap</source>
+        <translation>Khe hở đáy</translation>
+    </message>
+    <message>
+        <source>Checks the setup without the changes made here: OK keeps them first.</source>
+        <translation>Kiểm tra thiết lập mà không có các thay đổi ở đây: OK sẽ lưu chúng trước.</translation>
+    </message>
+    <message>
+        <source>DWG with Model and Layouts…</source>
+        <translation>DWG có mô hình và bố trí…</translation>
+    </message>
+    <message>
+        <source>Draws a line between any two points in space, in a new 3D sketch</source>
+        <translation>Vẽ một đường giữa hai điểm bất kỳ trong không gian, trong một phác thảo 3D mới</translation>
+    </message>
+    <message>
+        <source>Faces of two bodies, or one body that bends until its own faces meet</source>
+        <translation>Các mặt của hai thân, hoặc một thân uốn cong đến khi các mặt của chính nó gặp nhau</translation>
+    </message>
+    <message>
+        <source>Feed Reduction</source>
+        <translation>Giảm tốc độ tiến dao</translation>
+    </message>
+    <message>
+        <source>Half</source>
+        <translation>Nửa</translation>
+    </message>
+    <message>
+        <source>Hide the Projects panel</source>
+        <translation>Ẩn bảng Dự án</translation>
+    </message>
+    <message>
+        <source>How deep the pocket is, the same for both halves</source>
+        <translation>Độ sâu của hốc, như nhau cho cả hai nửa</translation>
+    </message>
+    <message>
+        <source>How far round the areas the piece&apos;s surroundings are cleared</source>
+        <translation>Vùng xung quanh miếng ghép được phay sạch rộng bao nhiêu quanh các vùng</translation>
+    </message>
+    <message>
+        <source>How far the bodies&apos; top is under the top of the round bar</source>
+        <translation>Đỉnh các thân thấp hơn đỉnh thanh tròn bao nhiêu</translation>
+    </message>
+    <message>
+        <source>How much smaller than the pocket the piece is on each side</source>
+        <translation>Miếng ghép nhỏ hơn hốc bao nhiêu ở mỗi bên</translation>
+    </message>
+    <message>
+        <source>How the round bar is clamped: lying along the work X or Y, or upright</source>
+        <translation>Cách kẹp thanh tròn: nằm dọc theo X hoặc Y gia công, hoặc dựng đứng</translation>
+    </message>
+    <message>
+        <source>Inlay</source>
+        <translation>Khảm</translation>
+    </message>
+    <message>
+        <source>Makes the saved typed text a sketch of its own, which the Inlay then follows</source>
+        <translation>Biến văn bản đã nhập và lưu thành một phác thảo riêng, rồi phần khảm sẽ theo phác thảo đó</translation>
+    </message>
+    <message>
+        <source>Sanity Check</source>
+        <translation>Kiểm tra hợp lý</translation>
+    </message>
+    <message>
+        <source>Side Clearance</source>
+        <translation>Khe hở bên</translation>
+    </message>
+    <message>
+        <source>Sides</source>
+        <translation>Các phía</translation>
+    </message>
+    <message>
+        <source>Slot Feedrate</source>
+        <translation>Tốc độ tiến dao trong rãnh</translation>
+    </message>
+    <message>
+        <source>Surface Gap</source>
+        <translation>Khe hở bề mặt</translation>
+    </message>
+    <message>
+        <source>Texture…</source>
+        <translation>Kết cấu…</translation>
+    </message>
+    <message>
+        <source>The body that touches itself with all its outer faces, or only those of them that can meet</source>
+        <translation>Thân tự chạm vào chính nó bằng mọi mặt ngoài, hoặc chỉ bằng các mặt có thể gặp nhau</translation>
+    </message>
+    <message>
+        <source>The deepest pass from the material&apos;s surface</source>
+        <translation>Lượt cắt sâu nhất tính từ bề mặt vật liệu</translation>
+    </message>
+    <message>
+        <source>The room between the two surfaces for sawing or planing the backing off</source>
+        <translation>Khoảng trống giữa hai bề mặt để cưa hoặc bào bỏ phần đế</translation>
+    </message>
+    <message>
+        <source>The room for glue between the piece and the pocket&apos;s floor, the same for both halves</source>
+        <translation>Khoảng trống cho keo giữa miếng ghép và đáy hốc, như nhau cho cả hai nửa</translation>
+    </message>
+    <message>
+        <source>The round bar&apos;s diameter</source>
+        <translation>Đường kính của thanh tròn</translation>
+    </message>
+    <message>
+        <source>The round bar&apos;s length along its axis</source>
+        <translation>Chiều dài của thanh tròn dọc theo trục của nó</translation>
+    </message>
+    <message>
+        <source>Ticked: a V-Carve Clearance with this end mill runs before the Inlay</source>
+        <translation>Được chọn: Phay đáy khắc chữ V bằng dao này chạy trước phần khảm</translation>
+    </message>
+    <message>
+        <source>Pocket Depth</source>
+        <translation>Chiều sâu hốc</translation>
+    </message>
+    <message>
+        <source>Contact Only</source>
+        <translation>Chỉ tiếp xúc</translation>
+    </message>
+    <message>
+        <source>Retarget To-do</source>
+        <translation>Đổi đối tượng của việc cần làm</translation>
+    </message>
+    <message>
+        <source>Add To-do</source>
+        <translation>Thêm việc cần làm</translation>
+    </message>
+    <message>
+        <source>Pins the chosen to-do to another face, edge, body or point</source>
+        <translation>Ghim việc cần làm đã chọn vào một mặt, cạnh, thân hoặc điểm khác</translation>
+    </message>
+    <message>
+        <source>Notes what to change in the design or at a face, edge, body, point or component</source>
+        <translation>Ghi lại điều cần thay đổi trong thiết kế hoặc tại một mặt, cạnh, thân, điểm hay thành phần</translation>
+    </message>
+    <message>
+        <source>A face, edge, vertex, body, component, sketch curve or point, or construction geometry</source>
+        <translation>Một mặt, cạnh, đỉnh, thân, thành phần, đường cong hoặc điểm của phác thảo, hoặc đối tượng dựng hình</translation>
+    </message>
+    <message>
+        <source>A to-do on the design as a whole, with nothing to pick</source>
+        <translation>Việc cần làm cho cả thiết kế, không cần chọn gì</translation>
+    </message>
+    <message>
+        <source>To-do</source>
+        <translation>Việc cần làm</translation>
+    </message>
+    <message>
+        <source>Lets the AI assistants on this computer read this to-do and its images</source>
+        <translation>Cho phép các trợ lý AI trên máy tính này đọc việc cần làm này và các hình ảnh của nó</translation>
+    </message>
+    <message>
+        <source>An AI assistant just changed this panel. Look at the to-do, then press the button again.</source>
+        <translation>Một trợ lý AI vừa thay đổi bảng này. Hãy xem lại việc cần làm rồi nhấn nút lần nữa.</translation>
+    </message>
+    <message>
+        <source>Add and Share with AI</source>
+        <translation>Thêm và chia sẻ với AI</translation>
+    </message>
+    <message>
+        <source>Click what the to-do is about: a face, an edge, a body or a point. Esc finishes</source>
+        <translation>Nhấp vào đối tượng của việc cần làm: một mặt, cạnh, thân hoặc điểm. Esc để kết thúc</translation>
+    </message>
+    <message>
+        <source>To-dos…</source>
+        <translation>Việc cần làm…</translation>
+    </message>
+    <message>
+        <source>Lists the design&apos;s to-dos: accept them, send them back, reply to and delete them</source>
+        <translation>Liệt kê các việc cần làm của thiết kế: chấp nhận, gửi trả lại, trả lời và xóa</translation>
+    </message>
+    <message>
+        <source>To-do Pins</source>
+        <translation>Ghim việc cần làm</translation>
+    </message>
+    <message>
+        <source>Shows or hides the to-dos&apos; pins in the view</source>
+        <translation>Hiện hoặc ẩn các ghim của việc cần làm trong khung nhìn</translation>
+    </message>
+    <message>
+        <source>Accept To-do %1</source>
+        <translation>Chấp nhận việc cần làm %1</translation>
+    </message>
+    <message>
+        <source>Delete To-do %1</source>
+        <translation>Xóa việc cần làm %1</translation>
+    </message>
+    <message>
+        <source>Hides or shows what is selected, as its eye in the Browser does</source>
+        <translation>Ẩn hoặc hiện đối tượng đang chọn, giống như biểu tượng mắt của nó trong Cây mô hình</translation>
+    </message>
+    <message>
+        <source>Select something with an eye in the Browser, such as a body, a sketch or a joint, to hide or show it</source>
+        <translation>Chọn một mục có biểu tượng mắt trong Cây mô hình, chẳng hạn thân, phác thảo hoặc khớp, để ẩn hoặc hiện nó</translation>
+    </message>
+    <message>
+        <source>Around the bodies: their box and margins. Fixed size, Round bar: sized below. A body: a design body</source>
+        <translation>“Xung quanh thân”: hộp bao các thân và phần dư. “Kích thước cố định”, “Phôi thanh tròn”: nhập kích thước bên dưới. “Một thân”: một thân của thiết kế</translation>
+    </message>
+    <message>
+        <source>Faces, profiles, closed curves or a sketch to fill, or curves to cut; none: the stock&apos;s outline</source>
+        <translation>Các mặt, biên dạng, đường cong kín hoặc phác thảo cần phủ kín, hoặc các đường cong cần cắt; không chọn: đường bao của phôi</translation>
+    </message>
+    <message>
+        <source>A flat or bull nose end mill, or a face mill, for which the Area must reach the stock&apos;s edges</source>
+        <translation>Dao phay ngón phẳng hoặc đầu tròn, hoặc dao phay mặt; với dao phay mặt, vùng gia công phải tới mép phôi</translation>
+    </message>
+    <message>
+        <source>Leaves out the passes that would only roll over a sharp edge with nothing to cut behind it</source>
+        <translation>Bỏ qua các lượt chỉ lăn qua cạnh sắc mà phía sau không còn gì để cắt</translation>
+    </message>
+    <message>
+        <source>The pocket in the base, or the piece turned over into it: cut each in its own setup, the same areas</source>
+        <translation>Hốc trong phần đế, hoặc miếng được lật úp vào hốc đó: cắt mỗi phần trong một thiết lập riêng, với cùng các vùng</translation>
+    </message>
+    <message>
+        <source>Sloping: a V-bit&apos;s, which wedge together. Straight: a flat end mill&apos;s, with rounded corners</source>
+        <translation>Nghiêng: thành do mũi chữ V cắt, nêm chặt vào nhau. Thẳng: thành do dao phay ngón phẳng cắt, có góc bo tròn</translation>
+    </message>
+    <message>
+        <source>The deepest pass; empty: calculated for the stock material, without one from the flutes or diameter</source>
+        <translation>Lớp cắt sâu nhất; để trống: tính theo vật liệu phôi, nếu không có vật liệu thì theo chiều dài lưỡi cắt hoặc đường kính</translation>
+    </message>
+    <message>
+        <source>The feed per minute where the tool cuts at its full width; empty: the cutting feed everywhere</source>
+        <translation>Lượng chạy dao mỗi phút ở nơi dao cắt hết bề rộng; để trống: dùng lượng chạy dao cắt ở mọi nơi</translation>
+    </message>
+    <message>
+        <source>Slots only slows full-width cuts; By engagement also corners, the more the deeper the tool cuts</source>
+        <translation>“Chỉ rãnh”: chỉ giảm tốc khi cắt hết bề rộng; “Theo độ ăn dao”: giảm cả ở góc, dao ăn càng sâu càng chậm</translation>
+    </message>
+    <message>
+        <source>Notebook</source>
+        <translation>Sổ tay</translation>
+    </message>
+    <message>
+        <source>Hide the page</source>
+        <translation>Ẩn trang</translation>
+    </message>
+    <message>
+        <source>What takes the values from first to last: a design parameter, or an Aircraft Load&apos;s angle or speed</source>
+        <translation>Đại lượng nhận các giá trị từ đầu đến cuối: một tham số của thiết kế, hoặc góc hay tốc độ của một tải trọng bay</translation>
+    </message>
+    <message>
+        <source>Show Results</source>
+        <translation>Hiện kết quả</translation>
+    </message>
+    <message>
+        <source>Shows the current study&apos;s results as they were shown last</source>
+        <translation>Hiện kết quả của nghiên cứu hiện tại như lần hiển thị gần nhất</translation>
+    </message>
+    <message>
+        <source>Shows the study&apos;s supports and loads, also over its results or its mesh</source>
+        <translation>Hiện gối đỡ và tải trọng của nghiên cứu, kể cả trên kết quả hoặc lưới của nó</translation>
+    </message>
+    <message>
+        <source>show results on a solid mesh first</source>
+        <translation>trước hết hãy hiện kết quả trên lưới khối đặc</translation>
+    </message>
+    <message>
+        <source>the study in the view has no supports or loads</source>
+        <translation>nghiên cứu trong khung nhìn không có gối đỡ hay tải trọng</translation>
+    </message>
+    <message>
+        <source>Which of the study&apos;s load cases or modes is shown; Load case 1 has all its loads if none is set up</source>
+        <translation>Trường hợp tải hoặc dạng dao động nào của nghiên cứu được hiện; “Trường hợp tải 1” gồm mọi tải trọng nếu chưa thiết lập trường hợp nào</translation>
+    </message>
+    <message>
+        <source>How the color bar stands; Vertical has more values and can be dragged in the view</source>
+        <translation>Hướng của thanh màu; “Dọc” có nhiều giá trị hơn và có thể kéo trong khung nhìn</translation>
+    </message>
+    <message>
+        <source>Along the path</source>
+        <translation>Dọc theo đường</translation>
+    </message>
+    <message>
+        <source>Aircraft Load</source>
+        <translation>Tải trọng bay</translation>
+    </message>
+    <message>
+        <source>What the air does to a wing, tailplane or fin in the flight of an aircraft study</source>
+        <translation>Tác động của không khí lên cánh, cánh đuôi ngang hoặc cánh đuôi đứng trong chuyến bay của một nghiên cứu máy bay</translation>
+    </message>
+    <message>
+        <source>Aircraft Study</source>
+        <translation>Nghiên cứu máy bay</translation>
+    </message>
+    <message>
+        <source>The aircraft study whose air acts on the wings, tailplanes and fins the two studies share</source>
+        <translation>Nghiên cứu máy bay có không khí tác động lên các cánh, cánh đuôi ngang và cánh đuôi đứng chung của hai nghiên cứu</translation>
+    </message>
+    <message>
+        <source>The flight the aircraft study was solved in, or a speed and an angle of this load alone</source>
+        <translation>Chuyến bay mà nghiên cứu máy bay đã được giải, hoặc tốc độ và góc riêng của tải trọng này</translation>
+    </message>
+    <message>
+        <source>The whole aircraft&apos;s lift and drag in this flight, and the lift in weights</source>
+        <translation>Lực nâng và lực cản của cả máy bay trong chuyến bay này, và lực nâng gấp mấy lần trọng lượng</translation>
+    </message>
+    <message>
+        <source>How wide the streamlines are drawn, in pixels</source>
+        <translation>Bề rộng nét vẽ các đường dòng, tính bằng pixel</translation>
+    </message>
+    <message>
+        <source>How far the streamlines cover what is behind them</source>
+        <translation>Mức độ các đường dòng che những gì ở phía sau</translation>
+    </message>
+    <message>
+        <source>Arrows</source>
+        <translation>Mũi tên</translation>
+    </message>
+    <message>
+        <source>Draws arrowheads along the streamlines that point where the fluid goes</source>
+        <translation>Vẽ các đầu mũi tên dọc đường dòng, chỉ hướng dòng chảy đi tới</translation>
+    </message>
+    <message>
+        <source>Pressure around the section</source>
+        <translation>Áp suất quanh tiết diện</translation>
+    </message>
+    <message>
+        <source>Joins faces of two bodies, bonded or opening and sliding, or one body to itself</source>
+        <translation>Liên kết các mặt của hai thân, dính chặt hoặc có thể tách và trượt, hoặc một thân với chính nó</translation>
+    </message>
+    <message>
+        <source>Fan Results</source>
+        <translation>Kết quả quạt</translation>
+    </message>
+    <message>
+        <source>Shows the fan&apos;s best flow, pressure, power and thrust, and draws its curves</source>
+        <translation>Hiện lưu lượng tốt nhất, áp suất, công suất và lực đẩy của quạt, và vẽ các đường đặc tính của nó</translation>
+    </message>
+    <message>
+        <source>Fan Operating Point</source>
+        <translation>Điểm vận hành quạt</translation>
+    </message>
+    <message>
+        <source>Sets the fan&apos;s rotation speed and the air, and shows the fan as it is read</source>
+        <translation>Đặt tốc độ quay của quạt và không khí, và hiện quạt như đã đọc</translation>
+    </message>
+    <message>
+        <source>How fast the rotor turns</source>
+        <translation>Rôto quay nhanh bao nhiêu</translation>
+    </message>
+    <message>
+        <source>Fan as read</source>
+        <translation>Quạt như đã đọc</translation>
+    </message>
+    <message>
+        <source>Around an axial rotor&apos;s tips, or at the inlet of a blower&apos;s wheel; empty: read off the housing</source>
+        <translation>Quanh mút cánh của rôto hướng trục, hoặc tại cửa vào bánh công tác của quạt ly tâm; để trống: đọc từ vỏ quạt</translation>
+    </message>
+    <message>
+        <source>Wind Turbine Results</source>
+        <translation>Kết quả tuabin gió</translation>
+    </message>
+    <message>
+        <source>Shows the power the rotor takes from the wind, colors its blades and draws its curves</source>
+        <translation>Hiện công suất rôto lấy từ gió, tô màu các lá cánh và vẽ các đường đặc tính của nó</translation>
+    </message>
+    <message>
+        <source>Wind Turbine Operating Point</source>
+        <translation>Điểm vận hành tuabin gió</translation>
+    </message>
+    <message>
+        <source>Sets the wind and the rotor&apos;s rotation speed, and shows its blades as read</source>
+        <translation>Đặt gió và tốc độ quay của rôto, và hiện các lá cánh như đã đọc</translation>
+    </message>
+    <message>
+        <source>Wind Speed</source>
+        <translation>Tốc độ gió</translation>
+    </message>
+    <message>
+        <source>How fast the wind blows, steady and straight along the axis</source>
+        <translation>Gió thổi nhanh bao nhiêu, đều và thẳng dọc theo trục</translation>
+    </message>
+    <message>
+        <source>Wind from the Other Side</source>
+        <translation>Gió từ phía bên kia</translation>
+    </message>
+    <message>
+        <source>Turns the wind round. Normally it comes from the side where it gives more power</source>
+        <translation>Đảo hướng gió. Bình thường, gió thổi từ phía cho công suất lớn hơn</translation>
+    </message>
+    <message>
+        <source>Path</source>
+        <translation>Đường</translation>
+    </message>
+    <message>
+        <source>Edges or sketch curves that meet end to end; a chart shows the result along them</source>
+        <translation>Các cạnh hoặc đường cong phác thảo nối đuôi nhau; một biểu đồ hiện kết quả dọc theo chúng</translation>
+    </message>
+    <message>
+        <source>%1 could not be opened: %2</source>
+        <translation>Không thể mở %1: %2</translation>
+    </message>
+    <message>
+        <source>This feature could not be read, so it was not opened for editing. The design was not changed.</source>
+        <translation>Không đọc được đặc trưng này nên không mở để sửa. Thiết kế không bị thay đổi.</translation>
+    </message>
+    <message>
+        <source>Write the to-do: what should change in the design.</source>
+        <translation>Hãy viết việc cần làm: điều cần thay đổi trong thiết kế.</translation>
+    </message>
+    <message>
+        <source>Pick what the to-do is about: a face, an edge, a body or a point.</source>
+        <translation>Hãy chọn đối tượng của việc cần làm: một mặt, cạnh, thân hoặc điểm.</translation>
+    </message>
+    <message>
+        <source>Choose the to-do to retarget in the To-dos panel.</source>
+        <translation>Hãy chọn việc cần đổi đối tượng trong bảng “Việc cần làm”.</translation>
+    </message>
+    <message>
+        <source>Write the to-do: what should change there.</source>
+        <translation>Hãy viết việc cần làm: điều cần thay đổi ở đó.</translation>
+    </message>
+    <message>
+        <source>An AI assistant just changed this window. Look at the to-do, then press the keys again.</source>
+        <translation>Một trợ lý AI vừa thay đổi cửa sổ này. Hãy xem lại việc cần làm rồi nhấn phím lần nữa.</translation>
+    </message>
+    <message>
+        <source>Named Place %1</source>
+        <translation>Vị trí có tên %1</translation>
+    </message>
+    <message>
+        <source>Page %1</source>
+        <translation>Trang %1</translation>
+    </message>
+    <message>
+        <source>The to-do was added but not shared with AI assistants. It waits for your review.</source>
+        <translation>Việc cần làm đã được thêm nhưng chưa chia sẻ với trợ lý AI. Nó đang chờ bạn xem lại.</translation>
+    </message>
+    <message>
+        <source>The picture cannot go on a to-do: %1.</source>
+        <translation>Không thể thêm hình vào việc cần làm: %1.</translation>
+    </message>
+    <message>
+        <source>Reply to To-do %1</source>
+        <translation>Trả lời việc cần làm %1</translation>
+    </message>
+    <message>
+        <source>Send Back To-do %1</source>
+        <translation>Gửi trả lại việc cần làm %1</translation>
+    </message>
+    <message>
+        <source>Edit Reply %1 to To-do %2</source>
+        <translation>Sửa trả lời %1 cho việc cần làm %2</translation>
+    </message>
+    <message>
+        <source>Edit To-do %1</source>
+        <translation>Sửa việc cần làm %1</translation>
+    </message>
+    <message>
+        <source>Edit Reply to To-do %1</source>
+        <translation>Sửa trả lời cho việc cần làm %1</translation>
+    </message>
+    <message>
+        <source>To-do %1 is on the whole design.</source>
+        <translation>Việc cần làm %1 là về cả thiết kế.</translation>
+    </message>
+    <message>
+        <source>To-do %1 is on the parameter %2 (Edit › Edit Parameters…).</source>
+        <translation>Việc cần làm %1 là về tham số %2 (Sửa › Sửa tham số…).</translation>
+    </message>
+    <message>
+        <source>The target of to-do %1 is no longer in the design: select another and Retarget.</source>
+        <translation>Đối tượng của việc cần làm %1 không còn trong thiết kế: hãy chọn đối tượng khác rồi chọn “Định vị lại”.</translation>
+    </message>
+    <message>
+        <source>Reset Size and Position</source>
+        <translation>Đặt lại kích thước và vị trí</translation>
+    </message>
+    <message>
+        <source>%1 is a step in the history and is not drawn by itself: hide or show its bodies</source>
+        <translation>%1 là một bước trong lịch sử và không được vẽ riêng: hãy ẩn hoặc hiện các thân của nó</translation>
+    </message>
+    <message>
+        <source>The origin&apos;s planes, axes and point are shown together: select Origin in the Browser</source>
+        <translation>Các mặt phẳng, trục và điểm của gốc tọa độ hiện cùng nhau: hãy chọn gốc tọa độ trong Cây mô hình</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n to-do(s)</source>
+        <translation>
+            <numerusform>%n việc cần làm</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n text(s) in the Notebook</source>
+        <translation>
+            <numerusform>%n văn bản trong Sổ tay</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) in the Notebook</source>
+        <translation>
+            <numerusform>%n tệp trong Sổ tay</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Texture</source>
+        <translation>Phay hoa văn</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s machine has no flat end mill for an Inlay&apos;s straight walls: add one with Machines and Tools….</source>
+        <translation>Máy của thiết lập không có dao phay ngón phẳng cho thành thẳng của Khảm: hãy thêm dao bằng “Máy và dao…”.</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s machine has no engraving cutter or chamfer mill for an Inlay&apos;s sloping walls: add one with Machines and Tools….</source>
+        <translation>Máy của thiết lập không có dao khắc hoặc dao phay vát mép cho thành nghiêng của Khảm: hãy thêm dao bằng “Máy và dao…”.</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s machine has no flat, ball or bull nose end mill and no tapered mill with a ball tip for this operation: add one with Machines and Tools….</source>
+        <translation>Máy của thiết lập không có dao phay ngón phẳng, đầu cầu hoặc đầu tròn, cũng không có dao phay côn đầu cầu cho nguyên công này: hãy thêm dao bằng “Máy và dao…”.</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s machine has no flat or bull nose end mill and no tapered mill with a ball tip for this operation: add one with Machines and Tools….</source>
+        <translation>Máy của thiết lập không có dao phay ngón phẳng hoặc đầu tròn, cũng không có dao phay côn đầu cầu cho nguyên công này: hãy thêm dao bằng “Máy và dao…”.</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s machine has no ball end mill, engraving cutter or chamfer mill for a Texture: add one with Machines and Tools….</source>
+        <translation>Máy của thiết lập không có dao phay cầu, dao khắc hoặc dao phay vát mép cho Phay hoa văn: hãy thêm dao bằng “Máy và dao…”.</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s machine has no flat or bull nose end mill and no face mill for this operation: add one with Machines and Tools….</source>
+        <translation>Máy của thiết lập không có dao phay ngón phẳng hoặc đầu tròn, cũng không có dao phay mặt cho nguyên công này: hãy thêm dao bằng “Máy và dao…”.</translation>
+    </message>
+    <message>
+        <source>An Inlay&apos;s straight walls are cut with a flat end mill: choose one as the Tool.</source>
+        <translation>Thành thẳng của Khảm được cắt bằng dao phay ngón phẳng: hãy chọn một dao ở mục “Dao”.</translation>
+    </message>
+    <message>
+        <source>An Inlay&apos;s sloping walls are cut with an engraving cutter or a chamfer mill: choose one as the Tool.</source>
+        <translation>Thành nghiêng của Khảm được cắt bằng dao khắc hoặc dao phay vát mép: hãy chọn một dao ở mục “Dao”.</translation>
+    </message>
+    <message>
+        <source>This operation cuts with a flat, ball or bull nose end mill or a tapered mill with a ball tip: choose one as the Tool.</source>
+        <translation>Nguyên công này cắt bằng dao phay ngón phẳng, đầu cầu hoặc đầu tròn, hoặc dao phay côn đầu cầu: hãy chọn một dao ở mục “Dao”.</translation>
+    </message>
+    <message>
+        <source>This operation cuts with a flat or bull nose end mill or a tapered mill with a ball tip: choose one as the Tool.</source>
+        <translation>Nguyên công này cắt bằng dao phay ngón phẳng hoặc đầu tròn, hoặc dao phay côn đầu cầu: hãy chọn một dao ở mục “Dao”.</translation>
+    </message>
+    <message>
+        <source>A Texture cuts with a ball end mill, an engraving cutter or a chamfer mill: choose one as the Tool.</source>
+        <translation>Phay hoa văn cắt bằng dao phay cầu, dao khắc hoặc dao phay vát mép: hãy chọn một dao ở mục “Dao”.</translation>
+    </message>
+    <message>
+        <source>This operation cuts with a flat or bull nose end mill or a face mill: choose one as the Tool.</source>
+        <translation>Nguyên công này cắt bằng dao phay ngón phẳng hoặc đầu tròn, hoặc dao phay mặt: hãy chọn một dao ở mục “Dao”.</translation>
+    </message>
+    <message>
+        <source>Pick the curves to cut along: sketch curves, edges, a sketch text or a sketch.</source>
+        <translation>Hãy chọn các đường cong để cắt dọc theo: đường cong phác thảo, cạnh, chữ phác thảo hoặc một phác thảo.</translation>
+    </message>
+    <message>
+        <source>Set the Pocket Depth.</source>
+        <translation>Hãy đặt “Chiều sâu hốc”.</translation>
+    </message>
+    <message>
+        <source>An inlay piece is cut from solid material: set its Maximum Stepdown.</source>
+        <translation>Miếng khảm được cắt từ vật liệu đặc: hãy đặt “Chiều sâu lớp cắt tối đa” của nó.</translation>
+    </message>
+    <message>
+        <source>Auto: calculated for %1 and the setup&apos;s machine, held to its spindle power</source>
+        <translation>Tự động: tính cho %1 và máy của thiết lập, giới hạn theo công suất trục chính</translation>
+    </message>
+    <message>
+        <source>Auto: calculated for %1, held to the machine&apos;s top spindle speed</source>
+        <translation>Tự động: tính cho %1, giới hạn ở tốc độ trục chính cao nhất của máy</translation>
+    </message>
+    <message>
+        <source>Auto: calculated for %1, raised to the machine&apos;s slowest spindle speed</source>
+        <translation>Tự động: tính cho %1, nâng lên tốc độ trục chính thấp nhất của máy</translation>
+    </message>
+    <message>
+        <source>Auto: calculated for %1, held to the machine&apos;s maximum feed</source>
+        <translation>Tự động: tính cho %1, giới hạn ở lượng chạy dao lớn nhất của máy</translation>
+    </message>
+    <message>
+        <source>Auto: calculated for %1, held to the machine&apos;s maximum Z feed</source>
+        <translation>Tự động: tính cho %1, giới hạn ở lượng chạy dao Z lớn nhất của máy</translation>
+    </message>
+    <message>
+        <source>Auto: calculated for %1, held to the tool&apos;s flute length</source>
+        <translation>Tự động: tính cho %1, giới hạn ở chiều dài lưỡi cắt của dao</translation>
+    </message>
+    <message>
+        <source>Auto: calculated for %1 and the setup&apos;s machine</source>
+        <translation>Tự động: tính cho %1 và máy của thiết lập</translation>
+    </message>
+    <message>
+        <source>Auto: the diameter of the tool&apos;s ball tip</source>
+        <translation>Tự động: đường kính đầu cầu của dao</translation>
+    </message>
+    <message>
+        <source>Auto: %1 % of the diameter of the tool&apos;s ball tip</source>
+        <translation>Tự động: %1 % đường kính đầu cầu của dao</translation>
+    </message>
+    <message>
+        <source>%1. Choose the setup&apos;s Stock Material to have it calculated</source>
+        <translation>%1. Hãy chọn “Vật liệu phôi” của thiết lập để tính giá trị này</translation>
+    </message>
+    <message>
+        <source>%1. The stock&apos;s material has no cutting values to calculate with</source>
+        <translation>%1. Vật liệu phôi không có giá trị cắt để tính</translation>
+    </message>
+    <message>
+        <source>%1. The calculator cannot work out this cut with this tool</source>
+        <translation>%1. Bộ tính toán không tính được đường cắt này với dao này</translation>
+    </message>
+    <message>
+        <source>The post the lines below are copied from; choosing another fills them in again</source>
+        <translation>Bộ hậu xử lý mà các dòng bên dưới được chép từ đó; chọn bộ khác sẽ điền lại chúng</translation>
+    </message>
+    <message>
+        <source>Start from</source>
+        <translation>Bắt đầu từ</translation>
+    </message>
+    <message>
+        <source>The program file&apos;s extension, without the dot</source>
+        <translation>Phần mở rộng của tệp chương trình, không có dấu chấm</translation>
+    </message>
+    <message>
+        <source>File extension</source>
+        <translation>Phần mở rộng tệp</translation>
+    </message>
+    <message>
+        <source>Comment style</source>
+        <translation>Kiểu chú thích</translation>
+    </message>
+    <message>
+        <source>How the program&apos;s comments are written: in parentheses or after a semicolon</source>
+        <translation>Cách viết chú thích của chương trình: trong ngoặc đơn hoặc sau dấu chấm phẩy</translation>
+    </message>
+    <message>
+        <source>Keep ?, ~ and ! out of comments and names</source>
+        <translation>Loại ?, ~ và ! khỏi chú thích và tên</translation>
+    </message>
+    <message>
+        <source>For a controller that acts on these characters wherever they are in the program</source>
+        <translation>Dành cho bộ điều khiển phản ứng với các ký tự này ở bất cứ đâu trong chương trình</translation>
+    </message>
+    <message>
+        <source>Arcs</source>
+        <translation>Cung tròn</translation>
+    </message>
+    <message>
+        <source>Arcs as G2 and G3, or as short lines within the setup&apos;s arc tolerance</source>
+        <translation>Cung tròn dạng G2 và G3, hoặc dạng các đoạn ngắn trong dung sai cung của thiết lập</translation>
+    </message>
+    <message>
+        <source>G2 and G3</source>
+        <translation>G2 và G3</translation>
+    </message>
+    <message>
+        <source>Short lines</source>
+        <translation>Đoạn ngắn</translation>
+    </message>
+    <message>
+        <source>Full circles</source>
+        <translation>Đường tròn đầy đủ</translation>
+    </message>
+    <message>
+        <source>A whole turn as one arc, or as two for a controller that takes no full circle</source>
+        <translation>Trọn một vòng bằng một cung, hoặc bằng hai cung cho bộ điều khiển không nhận đường tròn đầy đủ</translation>
+    </message>
+    <message>
+        <source>One arc</source>
+        <translation>Một cung</translation>
+    </message>
+    <message>
+        <source>Two half circles</source>
+        <translation>Hai nửa đường tròn</translation>
+    </message>
+    <message>
+        <source>The lines before everything else, like the tape mark %</source>
+        <translation>Các dòng đứng trước mọi thứ khác, như dấu băng %</translation>
+    </message>
+    <message>
+        <source>Before the first tool change, like G53 G0 Z0 or G53 G0 Z{change_z}; empty: the safe height</source>
+        <translation>Trước lần thay dao đầu tiên, như G53 G0 Z0 hoặc G53 G0 Z{change_z}; để trống: chiều cao an toàn</translation>
+    </message>
+    <message>
+        <source>First manual tool</source>
+        <translation>Dao thủ công đầu tiên</translation>
+    </message>
+    <message>
+        <source>For the tool in the spindle when a program with changes by hand starts: {tool}, {name}</source>
+        <translation>Cho dao đang ở trục chính khi chương trình thay dao bằng tay bắt đầu: {tool}, {name}</translation>
+    </message>
+    <message>
+        <source>A stop for the operator to put in a tool the rack has no slot for: {message}</source>
+        <translation>Điểm dừng để người vận hành lắp dao mà giá dao không có chỗ chứa: {message}</translation>
+    </message>
+    <message>
+        <source>Length offset after every tool change</source>
+        <translation>Bù chiều dài sau mỗi lần thay dao</translation>
+    </message>
+    <message>
+        <source>Unless the setup&apos;s Tool Length Offset says otherwise</source>
+        <translation>Trừ khi mục độ lệch chiều dài dao của thiết lập quy định khác</translation>
+    </message>
+    <message>
+        <source>The shortest and the longest dwell in seconds; empty: no limits</source>
+        <translation>Thời gian dừng chờ ngắn nhất và dài nhất, tính bằng giây; để trống: không giới hạn</translation>
+    </message>
+    <message>
+        <source>Dwell limits</source>
+        <translation>Giới hạn dừng chờ</translation>
+    </message>
+    <message>
+        <source>%1: {operation}, {rpm}, {tool}, {name}, {length}, {diameter}. May not move the tool in X, Y or Z</source>
+        <translation>%1: {operation}, {rpm}, {tool}, {name}, {length}, {diameter}. Không được di chuyển dao theo X, Y hoặc Z</translation>
+    </message>
+    <message>
+        <source>Operation start</source>
+        <translation>Bắt đầu nguyên công</translation>
+    </message>
+    <message>
+        <source>Before each operation&apos;s first move</source>
+        <translation>Trước chuyển động đầu tiên của mỗi nguyên công</translation>
+    </message>
+    <message>
+        <source>Operation end</source>
+        <translation>Kết thúc nguyên công</translation>
+    </message>
+    <message>
+        <source>After each operation&apos;s last move</source>
+        <translation>Sau chuyển động cuối cùng của mỗi nguyên công</translation>
+    </message>
+    <message>
+        <source>Drilling cycles</source>
+        <translation>Chu trình khoan</translation>
+    </message>
+    <message>
+        <source>None: moves. Modal: one cycle for all holes, ended by G80. Per hole: a whole line at each hole</source>
+        <translation>“Không có”: các chuyển động. “Modal”: một chu trình cho mọi lỗ, kết thúc bằng G80. “Theo từng lỗ”: một dòng đầy đủ ở mỗi lỗ</translation>
+    </message>
+    <message>
+        <source>Modal</source>
+        <translation>Modal</translation>
+    </message>
+    <message>
+        <source>Per hole</source>
+        <translation>Theo từng lỗ</translation>
+    </message>
+    <message>
+        <source>%1; empty: written as moves. Second line: what a modal cycle writes at later holes, else X and Y</source>
+        <translation>%1; để trống: ghi dưới dạng chuyển động. Dòng thứ hai: nội dung chu trình modal ghi ở các lỗ sau, nếu không có thì X và Y</translation>
+    </message>
+    <message>
+        <source>Drill (G81)</source>
+        <translation>Khoan (G81)</translation>
+    </message>
+    <message>
+        <source>Drill with dwell (G82)</source>
+        <translation>Khoan có dừng chờ (G82)</translation>
+    </message>
+    <message>
+        <source>Peck drill (G83)</source>
+        <translation>Khoan nhấp (G83)</translation>
+    </message>
+    <message>
+        <source>Chip breaking (G73)</source>
+        <translation>Bẻ phoi (G73)</translation>
+    </message>
+    <message>
+        <source>Ream (G85)</source>
+        <translation>Doa (G85)</translation>
+    </message>
+    <message>
+        <source>Bore with dwell (G89)</source>
+        <translation>Khoét có dừng chờ (G89)</translation>
+    </message>
+    <message>
+        <source>%1: {x}, {y}, {depth}, {retract}, {pitch}, {dwell}, {feed}, {rpm}; empty: refuses such a tap</source>
+        <translation>%1: {x}, {y}, {depth}, {retract}, {pitch}, {dwell}, {feed}, {rpm}; để trống: từ chối loại taro này</translation>
+    </message>
+    <message>
+        <source>Tap (G84)</source>
+        <translation>Taro (G84)</translation>
+    </message>
+    <message>
+        <source>A right-hand tap in a floating holder</source>
+        <translation>Mũi taro ren phải trong đầu kẹp tùy động</translation>
+    </message>
+    <message>
+        <source>Left-hand tap (G74)</source>
+        <translation>Taro ren trái (G74)</translation>
+    </message>
+    <message>
+        <source>A left-hand tap in a floating holder</source>
+        <translation>Mũi taro ren trái trong đầu kẹp tùy động</translation>
+    </message>
+    <message>
+        <source>Rigid tap (G84)</source>
+        <translation>Taro cứng (G84)</translation>
+    </message>
+    <message>
+        <source>A right-hand tap with Rigid Tapping</source>
+        <translation>Mũi taro ren phải với “Taro cứng”</translation>
+    </message>
+    <message>
+        <source>Rigid left-hand tap (G74)</source>
+        <translation>Taro cứng ren trái (G74)</translation>
+    </message>
+    <message>
+        <source>A left-hand tap with Rigid Tapping</source>
+        <translation>Mũi taro ren trái với “Taro cứng”</translation>
+    </message>
+    <message>
+        <source>Rigid tapping by G33.1</source>
+        <translation>Taro cứng bằng G33.1</translation>
+    </message>
+    <message>
+        <source>LinuxCNC&apos;s tapping in step with the spindle, in place of the rigid tap&apos;s lines</source>
+        <translation>Kiểu taro đồng bộ với trục chính của LinuxCNC, thay cho các dòng taro cứng</translation>
+    </message>
+    <message>
+        <source>No tool changer</source>
+        <translation>Không có bộ thay dao</translation>
+    </message>
+    <message>
+        <source>Refuses a machine with a tool changer</source>
+        <translation>Từ chối máy có bộ thay dao</translation>
+    </message>
+    <message>
+        <source>No dwell</source>
+        <translation>Không dừng chờ</translation>
+    </message>
+    <message>
+        <source>Writes no wait for the spindle and refuses an operation that waits</source>
+        <translation>Không ghi thời gian chờ trục chính và từ chối nguyên công có chờ</translation>
+    </message>
+    <message>
+        <source>End above the work zero</source>
+        <translation>Kết thúc phía trên gốc gia công</translation>
+    </message>
+    <message>
+        <source>Goes to X0 Y0 at the safe height before the program&apos;s end</source>
+        <translation>Đi đến X0 Y0 ở chiều cao an toàn trước khi kết thúc chương trình</translation>
+    </message>
+    <message>
+        <source>Length offset within the tool numbers</source>
+        <translation>Bù chiều dài trong phạm vi số dao</translation>
+    </message>
+    <message>
+        <source>Refuses a length offset for a tool outside the tool numbers</source>
+        <translation>Từ chối bù chiều dài cho dao nằm ngoài phạm vi số dao</translation>
+    </message>
+    <message>
+        <source>Work offset per copy</source>
+        <translation>Bù gốc phôi cho từng bản sao</translation>
+    </message>
+    <message>
+        <source>Writes each copy of a pattern in its own work offset; off: refuses such a pattern</source>
+        <translation>Ghi mỗi bản sao của mẫu với bù gốc phôi riêng; khi tắt: từ chối mẫu như vậy</translation>
+    </message>
+    <message>
+        <source>Park</source>
+        <translation>Vị trí đỗ</translation>
+    </message>
+    <message>
+        <source>To the machine&apos;s park position at the end: {x}, {y}, {z}; empty: not written</source>
+        <translation>Đến vị trí đỗ của máy khi kết thúc: {x}, {y}, {z}; để trống: không ghi</translation>
+    </message>
+    <message>
+        <source>The decimals of feeds in a program in millimeters</source>
+        <translation>Số chữ số thập phân của lượng chạy dao trong chương trình tính bằng milimét</translation>
+    </message>
+    <message>
+        <source>Feed decimals in mm</source>
+        <translation>Chữ số thập phân lượng chạy dao (mm)</translation>
+    </message>
+    <message>
+        <source>The decimals of feeds in a program in inches</source>
+        <translation>Số chữ số thập phân của lượng chạy dao trong chương trình tính bằng inch</translation>
+    </message>
+    <message>
+        <source>Feed decimals in inches</source>
+        <translation>Chữ số thập phân lượng chạy dao (inch)</translation>
+    </message>
+    <message>
+        <source>Type the dwell limits as two numbers in seconds: the shortest and the longest.</source>
+        <translation>Hãy nhập giới hạn dừng chờ bằng hai số tính theo giây: ngắn nhất và dài nhất.</translation>
+    </message>
+    <message>
+        <source>Generic G-code</source>
+        <translation>Mã G tổng quát</translation>
+    </message>
+    <message>
+        <source>Import Post</source>
+        <translation>Nhập bộ hậu xử lý</translation>
+    </message>
+    <message>
+        <source>MitCad post (*.json);;All files (*)</source>
+        <translation>Bộ hậu xử lý MitCad (*.json);;Tất cả tệp (*)</translation>
+    </message>
+    <message>
+        <source>Export Post</source>
+        <translation>Xuất bộ hậu xử lý</translation>
+    </message>
+    <message>
+        <source>MitCad post (*.json)</source>
+        <translation>Bộ hậu xử lý MitCad (*.json)</translation>
+    </message>
+    <message>
+        <source>The stock&apos;s outline</source>
+        <translation>Đường bao của phôi</translation>
+    </message>
+    <message>
+        <source>Pick the curves</source>
+        <translation>Chọn các đường cong</translation>
+    </message>
+    <message>
+        <source>Needed</source>
+        <translation>Bắt buộc</translation>
+    </message>
+    <message>
+        <source> (calculated)</source>
+        <translation> (đã tính)</translation>
+    </message>
+    <message>
+        <source>Pocket Depth %1</source>
+        <translation>Chiều sâu hốc %1</translation>
+    </message>
+    <message>
+        <source>Import Post…</source>
+        <translation>Nhập bộ hậu xử lý…</translation>
+    </message>
+    <message>
+        <source>Adds a post of your own from a post file and chooses it</source>
+        <translation>Thêm một bộ hậu xử lý của riêng bạn từ tệp và chọn nó</translation>
+    </message>
+    <message>
+        <source>Export Post…</source>
+        <translation>Xuất bộ hậu xử lý…</translation>
+    </message>
+    <message>
+        <source>Writes the chosen post of your own to a file, to share it</source>
+        <translation>Ghi bộ hậu xử lý riêng đang chọn ra tệp để chia sẻ</translation>
+    </message>
+    <message>
+        <source>Imported the post %1. A machine writes with it once Machines and Tools… makes it its controller.</source>
+        <translation>Đã nhập bộ hậu xử lý %1. Máy sẽ dùng nó khi nó được đặt làm bộ điều khiển của máy trong “Máy và dao…”.</translation>
+    </message>
+    <message>
+        <source>Split output by tool</source>
+        <translation>Tách đầu ra theo dao</translation>
+    </message>
+    <message>
+        <source>Writes a program of its own for each tool, numbered in the order to run them</source>
+        <translation>Ghi một chương trình riêng cho mỗi dao, đánh số theo thứ tự chạy</translation>
+    </message>
+    <message>
+        <source>Did not write the programs of %1.</source>
+        <translation>Chưa ghi các chương trình của %1.</translation>
+    </message>
+    <message>
+        <source>Checking the programs of %1</source>
+        <translation>Đang kiểm tra các chương trình của %1</translation>
+    </message>
+    <message>
+        <source>%1 in %2 exists. Replace it?</source>
+        <translation>%1 đã có trong %2. Thay thế?</translation>
+    </message>
+    <message>
+        <source>No program was written.</source>
+        <translation>Không có chương trình nào được ghi.</translation>
+    </message>
+    <message>
+        <source>Written before it: %1. The programs after it were not written.</source>
+        <translation>Đã ghi trước đó: %1. Các chương trình sau nó chưa được ghi.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n problem(s) listed at its start: check each in Simulate before it runs.</source>
+        <translation>
+            <numerusform>%n vấn đề được liệt kê ở đầu chương trình: hãy kiểm tra từng vấn đề trong “Mô phỏng” trước khi chạy.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Its manual G-code is neither simulated nor read back.</source>
+        <translation>Mã G thủ công của nó không được mô phỏng cũng không được đọc lại.</translation>
+    </message>
+    <message>
+        <source>Wrote the programs of %1 to %2, to run in this order: %3.</source>
+        <translation>Đã ghi các chương trình của %1 vào %2, cần chạy theo thứ tự: %3.</translation>
+    </message>
+    <message>
+        <source>Checking %1</source>
+        <translation>Đang kiểm tra %1</translation>
+    </message>
+    <message>
+        <source>Sanity Check was canceled.</source>
+        <translation>Đã hủy Kiểm tra hợp lý.</translation>
+    </message>
+    <message>
+        <source>No Sanity Check: %1</source>
+        <translation>Không có Kiểm tra hợp lý: %1</translation>
+    </message>
+    <message>
+        <source>Sanity Check: %1</source>
+        <translation>Kiểm tra hợp lý: %1</translation>
+    </message>
+    <message>
+        <source> - sanity check</source>
+        <translation> - kiểm tra hợp lý</translation>
+    </message>
+    <message>
+        <source>Save Sanity Check</source>
+        <translation>Lưu Kiểm tra hợp lý</translation>
+    </message>
+    <message>
+        <source>There is a file named %1 already. Replace it?</source>
+        <translation>Đã có một tệp tên %1. Thay thế?</translation>
+    </message>
+    <message>
+        <source>Wrote the Sanity Check to %1.</source>
+        <translation>Đã ghi Kiểm tra hợp lý vào %1.</translation>
+    </message>
+    <message>
+        <source>Finish Edit in Place of %1 and edit %2 in place?</source>
+        <translation>Kết thúc “Sửa tại chỗ” của %1 và sửa tại chỗ %2?</translation>
+    </message>
+    <message>
+        <source>The pending changes to %1 are saved first. Saving the shared source affects other assemblies that link it.</source>
+        <translation>Các thay đổi đang chờ của %1 được lưu trước. Lưu nguồn dùng chung sẽ ảnh hưởng đến các cụm lắp khác liên kết với nó.</translation>
+    </message>
+    <message>
+        <source>%1 is not a component of its own in %2, so it cannot be edited in place there. Open its linked design to edit it.</source>
+        <translation>%1 không phải là một thành phần riêng trong %2 nên không thể sửa tại chỗ ở đó. Hãy mở thiết kế liên kết của nó để sửa.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n linked files changed: %1</source>
+        <translation>
+            <numerusform>%n tệp liên kết đã thay đổi: %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Drawing&apos;s model and layouts as DWG (*.dwg)</source>
+        <translation>Mô hình và bố cục của bản vẽ dưới dạng DWG (*.dwg)</translation>
+    </message>
+    <message>
+        <source>Could not save %1 over %2, the assembly this design is edited in place in: choose another file.</source>
+        <translation>Không thể lưu %1 đè lên %2, cụm lắp mà thiết kế này đang được sửa tại chỗ trong đó: hãy chọn tệp khác.</translation>
+    </message>
+    <message>
+        <source>Saved %1, but its version could not be marked as the milestone %2: %3</source>
+        <translation>Đã lưu %1, nhưng không thể đánh dấu phiên bản của nó là cột mốc %2: %3</translation>
+    </message>
+    <message>
+        <source>no version of it was recorded</source>
+        <translation>không có phiên bản nào của nó được ghi lại</translation>
+    </message>
+    <message>
+        <source>Saved %1: version %2 is the milestone %3.</source>
+        <translation>Đã lưu %1: phiên bản %2 là cột mốc %3.</translation>
+    </message>
+    <message>
+        <source>Marked %1 of %2 as the milestone %3.</source>
+        <translation>Đã đánh dấu %1 của %2 là cột mốc %3.</translation>
+    </message>
+    <message>
+        <source>Could not mark %1 of %2 as a milestone: %3</source>
+        <translation>Không thể đánh dấu %1 của %2 là cột mốc: %3</translation>
+    </message>
+    <message>
+        <source>Renamed the milestone %1 to %2.</source>
+        <translation>Đã đổi tên cột mốc %1 thành %2.</translation>
+    </message>
+    <message>
+        <source>Could not rename the milestone %1: %2</source>
+        <translation>Không thể đổi tên cột mốc %1: %2</translation>
+    </message>
+    <message>
+        <source>Removed the milestone %1; its version stays.</source>
+        <translation>Đã gỡ cột mốc %1; phiên bản của nó vẫn còn.</translation>
+    </message>
+    <message>
+        <source>Could not remove the milestone %1: %2</source>
+        <translation>Không thể gỡ cột mốc %1: %2</translation>
+    </message>
+    <message>
+        <source>Add Picture</source>
+        <translation>Thêm hình ảnh</translation>
+    </message>
+    <message>
+        <source>Attach File</source>
+        <translation>Đính kèm tệp</translation>
+    </message>
+    <message>
+        <source>Pictures (*.png *.jpg *.jpeg)</source>
+        <translation>Hình ảnh (*.png *.jpg *.jpeg)</translation>
+    </message>
+    <message>
+        <source>All files (*)</source>
+        <translation>Tất cả tệp (*)</translation>
+    </message>
+    <message>
+        <source>Edit Page</source>
+        <translation>Sửa trang</translation>
+    </message>
+    <message>
+        <source>The design is being computed; open the page again when it is done.</source>
+        <translation>Thiết kế đang được tính toán; hãy mở lại trang khi xong.</translation>
+    </message>
+    <message>
+        <source>Page</source>
+        <translation>Trang</translation>
+    </message>
+    <message>
+        <source>New Page</source>
+        <translation>Trang mới</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Thư mục</translation>
+    </message>
+    <message>
+        <source>Folder %1</source>
+        <translation>Thư mục %1</translation>
+    </message>
+    <message>
+        <source>Remove Pin</source>
+        <translation>Gỡ ghim</translation>
+    </message>
+    <message>
+        <source>Pin Shows</source>
+        <translation>Nội dung ghim</translation>
+    </message>
+    <message>
+        <source>Move Page</source>
+        <translation>Di chuyển trang</translation>
+    </message>
+    <message>
+        <source>Click where the page is pinned: a component, a body, a face, an edge or a point. Esc cancels</source>
+        <translation>Nhấp vào nơi ghim trang: một thành phần, thân, mặt, cạnh hoặc điểm. Esc để hủy</translation>
+    </message>
+    <message>
+        <source>Click the face, edge or point to name. Esc cancels</source>
+        <translation>Nhấp vào mặt, cạnh hoặc điểm cần đặt tên. Esc để hủy</translation>
+    </message>
+    <message>
+        <source>Pin Page</source>
+        <translation>Ghim trang</translation>
+    </message>
+    <message>
+        <source>Move Named Place</source>
+        <translation>Di chuyển vị trí có tên</translation>
+    </message>
+    <message>
+        <source>New Named Place</source>
+        <translation>Vị trí có tên mới</translation>
+    </message>
+    <message>
+        <source>Name of this place</source>
+        <translation>Tên của vị trí này</translation>
+    </message>
+    <message>
+        <source>The place %1 named is no longer in the design: choose another in its menu.</source>
+        <translation>Vị trí mang tên %1 không còn trong thiết kế: hãy chọn vị trí khác trong trình đơn của nó.</translation>
+    </message>
+    <message>
+        <source>Nothing in the design is called %1.</source>
+        <translation>Không có gì trong thiết kế tên là %1.</translation>
+    </message>
+    <message>
+        <source>%1 is no longer in the design. Undo brings it back, or link to something else.</source>
+        <translation>%1 không còn trong thiết kế. Dùng “Hoàn tác” để đưa nó trở lại, hoặc liên kết đến mục khác.</translation>
+    </message>
+    <message>
+        <source>%1  (%2)</source>
+        <translation>%1  (%2)</translation>
+    </message>
+    <message>
+        <source>Accept</source>
+        <translation>Chấp nhận</translation>
+    </message>
+    <message>
+        <source>Send Back…</source>
+        <translation>Gửi trả lại…</translation>
+    </message>
+    <message>
+        <source>Open To-do %1</source>
+        <translation>Mở việc cần làm %1</translation>
+    </message>
+    <message>
+        <source>Finish To-do %1</source>
+        <translation>Hoàn tất việc cần làm %1</translation>
+    </message>
+    <message>
+        <source>Pin To-do %1</source>
+        <translation>Ghim việc cần làm %1</translation>
+    </message>
+    <message>
+        <source>The picture cannot go on the page: %1.</source>
+        <translation>Không thể đặt hình lên trang: %1.</translation>
+    </message>
+    <message>
+        <source>The picture was larger than 4 MB and is kept at %1 × %2 pixels</source>
+        <translation>Hình lớn hơn 4 MB nên được giữ ở %1 × %2 pixel</translation>
+    </message>
+    <message>
+        <source>The picture cannot be made small enough for the page.</source>
+        <translation>Không thể thu hình đủ nhỏ cho trang.</translation>
+    </message>
+    <message>
+        <source>The file %1 cannot be read.</source>
+        <translation>Không đọc được tệp %1.</translation>
+    </message>
+    <message>
+        <source>The file %1 is larger than 32 MB.</source>
+        <translation>Tệp %1 lớn hơn 32 MB.</translation>
+    </message>
+    <message>
+        <source>The file %1 is empty.</source>
+        <translation>Tệp %1 trống.</translation>
+    </message>
+    <message>
+        <source>Attached File</source>
+        <translation>Tệp đính kèm</translation>
+    </message>
+    <message>
+        <source>%1 is a program or a script. MitCad does not open it; you can save it.</source>
+        <translation>%1 là chương trình hoặc tập lệnh. MitCad không mở nó; bạn có thể lưu nó.</translation>
+    </message>
+    <message>
+        <source>Open %1 in another program?</source>
+        <translation>Mở %1 trong chương trình khác?</translation>
+    </message>
+    <message>
+        <source>Save As…</source>
+        <translation>Lưu thành…</translation>
+    </message>
+    <message>
+        <source>Only the user opens an attached file.</source>
+        <translation>Chỉ người dùng mới mở được tệp đính kèm.</translation>
+    </message>
+    <message>
+        <source>The file %1 could not be written.</source>
+        <translation>Không thể ghi tệp %1.</translation>
+    </message>
+    <message>
+        <source>Save Attached File</source>
+        <translation>Lưu tệp đính kèm</translation>
+    </message>
+    <message>
+        <source>Export Notebook</source>
+        <translation>Xuất Sổ tay</translation>
+    </message>
+    <message>
+        <source>%1 Notebook</source>
+        <translation>%1 Sổ tay</translation>
+    </message>
+    <message>
+        <source>The Notebook could not be exported: %1</source>
+        <translation>Không thể xuất Sổ tay: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n page(s) exported to %1</source>
+        <translation>
+            <numerusform>Đã xuất %n trang ra %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Import Notebook</source>
+        <translation>Nhập Sổ tay</translation>
+    </message>
+    <message>
+        <source>The folder could not be imported: %1</source>
+        <translation>Không thể nhập thư mục: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n page(s) imported</source>
+        <translation>
+            <numerusform>Đã nhập %n trang</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n page(s) imported.</source>
+        <translation>
+            <numerusform>Đã nhập %n trang.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) or link(s) were left out.</source>
+        <translation>
+            <numerusform>Đã bỏ qua %n tệp hoặc liên kết.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The linked design&apos;s Notebook cannot be read: %1</source>
+        <translation>Không đọc được Sổ tay của thiết kế liên kết: %1</translation>
+    </message>
+    <message>
+        <source>The linked design has no pages in its Notebook.</source>
+        <translation>Thiết kế liên kết không có trang nào trong Sổ tay.</translation>
+    </message>
+    <message>
+        <source>Read Notebook</source>
+        <translation>Đọc Sổ tay</translation>
+    </message>
+    <message>
+        <source>An AI assistant just changed this page. Look at it, then press the button again.</source>
+        <translation>Một trợ lý AI vừa thay đổi trang này. Hãy xem lại trang rồi nhấn nút lần nữa.</translation>
+    </message>
+    <message>
+        <source>Write the instructions first.</source>
+        <translation>Trước tiên hãy viết hướng dẫn.</translation>
+    </message>
+    <message>
+        <source>The Design Instructions are shared with the AI assistants on this computer.</source>
+        <translation>“Hướng dẫn của thiết kế” đã được chia sẻ với các trợ lý AI trên máy tính này.</translation>
+    </message>
+    <message>
+        <source>The chat is not in this window&apos;s layout yet</source>
+        <translation>Phần trò chuyện chưa có trong bố cục của cửa sổ này</translation>
+    </message>
+    <message>
+        <source>The chat is not set up. Open View › Chat to set it up</source>
+        <translation>Chưa thiết lập trò chuyện. Mở “Xem › Trò chuyện” để thiết lập</translation>
+    </message>
+    <message>
+        <source>MitCad is looking for the chat&apos;s assistant</source>
+        <translation>MitCad đang tìm trợ lý cho phần trò chuyện</translation>
+    </message>
+    <message>
+        <source>Share With the AI Assistant</source>
+        <translation>Chia sẻ với trợ lý AI</translation>
+    </message>
+    <message numerus="yes">
+        <source>The assistant may not read %n text(s) yet. Read them here: with %1 you approve them for the AI assistants on this computer.</source>
+        <translation>
+            <numerusform>Trợ lý chưa được đọc %n văn bản. Hãy đọc chúng ở đây: với “%1”, bạn phê duyệt chúng cho các trợ lý AI trên máy tính này.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Image %1</source>
+        <translation>Hình ảnh %1</translation>
+    </message>
+    <message>
+        <source>%1 cannot be shown</source>
+        <translation>Không thể hiện %1</translation>
+    </message>
+    <message>
+        <source>Approve and %1</source>
+        <translation>Phê duyệt và %1</translation>
+    </message>
+    <message>
+        <source>Plan</source>
+        <translation>Lập kế hoạch</translation>
+    </message>
+    <message>
+        <source>Run</source>
+        <translation>Chạy</translation>
+    </message>
+    <message>
+        <source>The design has no open to-dos.</source>
+        <translation>Thiết kế không có việc cần làm nào đang mở.</translation>
+    </message>
+    <message>
+        <source>The page has no open to-dos.</source>
+        <translation>Trang không có việc cần làm nào đang mở.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n text(s) of linked pages wait for your review and are left out</source>
+        <translation>
+            <numerusform>%n văn bản của các trang được liên kết đang chờ bạn xem lại và bị bỏ qua</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Plan the work of the page %1</source>
+        <translation>Lập kế hoạch công việc của trang %1</translation>
+    </message>
+    <message>
+        <source>Work through the open to-dos</source>
+        <translation>Thực hiện lần lượt các việc cần làm đang mở</translation>
+    </message>
+    <message>
+        <source>Work through the open to-dos of the page %1</source>
+        <translation>Thực hiện lần lượt các việc cần làm đang mở của trang %1</translation>
+    </message>
+    <message>
+        <source>The chart shows the last %1 values of %2.</source>
+        <translation>Biểu đồ hiện %1 giá trị cuối của %2.</translation>
+    </message>
+    <message>
+        <source>Angle of Attack</source>
+        <translation>Góc tấn</translation>
+    </message>
+    <message>
+        <source>a topology optimization takes no loads of an aircraft</source>
+        <translation>tối ưu hóa tôpô không nhận tải trọng của máy bay</translation>
+    </message>
+    <message>
+        <source>make a static, aircraft, propeller, wind turbine, fan, pump or external flow study first with New Study</source>
+        <translation>hãy tạo một nghiên cứu tĩnh, máy bay, cánh quạt, tuabin gió, quạt, bơm hoặc dòng chảy ngoài trước bằng “Nghiên cứu mới”</translation>
+    </message>
+    <message>
+        <source>make a static, aircraft, propeller, wind turbine, fan, pump, external flow or loudspeaker study first with New Study</source>
+        <translation>hãy tạo một nghiên cứu tĩnh, máy bay, cánh quạt, tuabin gió, quạt, bơm, dòng chảy ngoài hoặc loa trước bằng “Nghiên cứu mới”</translation>
+    </message>
+    <message>
+        <source>make a wind turbine study first with New Study</source>
+        <translation>hãy tạo một nghiên cứu tuabin gió trước bằng “Nghiên cứu mới”</translation>
+    </message>
+    <message>
+        <source>make a fan study first with New Study</source>
+        <translation>hãy tạo một nghiên cứu quạt trước bằng “Nghiên cứu mới”</translation>
+    </message>
+    <message>
+        <source>Contact results are only on the faces between bodies: choose another Result for a path&apos;s chart</source>
+        <translation>Kết quả tiếp xúc chỉ có trên các mặt giữa các thân: hãy chọn “Kết quả” khác cho biểu đồ của một đường</translation>
+    </message>
+    <message>
+        <source>A member&apos;s diagram already shows the values along it: choose another Result for a path&apos;s chart</source>
+        <translation>Biểu đồ của thanh kết cấu đã hiện các giá trị dọc theo thanh: hãy chọn “Kết quả” khác cho biểu đồ của một đường</translation>
+    </message>
+    <message>
+        <source>Load case: %1</source>
+        <translation>Trường hợp tải: %1</translation>
+    </message>
+    <message>
+        <source>The path lies outside the study&apos;s bodies.</source>
+        <translation>Đường nằm ngoài các thân của nghiên cứu.</translation>
+    </message>
+    <message>
+        <source>%1 is being solved: the flight&apos;s lift and drag follow.</source>
+        <translation>Đang giải %1: lực nâng và lực cản của chuyến bay sẽ có sau.</translation>
+    </message>
+    <message>
+        <source>%1 is not solved for the design as it is: Solve shows the flight&apos;s lift and drag. Solving this study solves it first too.</source>
+        <translation>%1 chưa được giải cho thiết kế hiện tại: “Giải” sẽ hiện lực nâng và lực cản của chuyến bay. Khi giải nghiên cứu này, nó cũng được giải trước.</translation>
+    </message>
+    <message>
+        <source>Make an aircraft study of the same bodies first, on the Aircraft tab.</source>
+        <translation>Hãy tạo một nghiên cứu máy bay với cùng các thân trước, trên thẻ “Máy bay”.</translation>
+    </message>
+    <message>
+        <source>Set the speed of the flight.</source>
+        <translation>Hãy đặt tốc độ của chuyến bay.</translation>
+    </message>
+    <message>
+        <source>Set the angle of attack of the flight.</source>
+        <translation>Hãy đặt góc tấn của chuyến bay.</translation>
+    </message>
+    <message>
+        <source>Pick one body. Each body that touches itself takes a contact of its own.</source>
+        <translation>Hãy chọn một thân. Mỗi thân tự chạm chính nó cần một tiếp xúc riêng.</translation>
+    </message>
+    <message>
+        <source>Pick the whole body or some of its faces, not both.</source>
+        <translation>Hãy chọn cả thân hoặc một số mặt của nó, không chọn cả hai.</translation>
+    </message>
+    <message>
+        <source>Solving then takes up to about %1.</source>
+        <translation>Khi đó việc giải mất tối đa khoảng %1.</translation>
+    </message>
+    <message>
+        <source>Takes the results and the study&apos;s symbols off the view</source>
+        <translation>Bỏ kết quả và ký hiệu của nghiên cứu khỏi khung nhìn</translation>
+    </message>
+    <message>
+        <source>Turns clockwise seen from behind, looking to where the air comes from.</source>
+        <translation>Quay theo chiều kim đồng hồ khi nhìn từ phía sau, hướng về nơi không khí đi tới.</translation>
+    </message>
+    <message>
+        <source>Turns counterclockwise seen from behind, looking to where the air comes from.</source>
+        <translation>Quay ngược chiều kim đồng hồ khi nhìn từ phía sau, hướng về nơi không khí đi tới.</translation>
+    </message>
+    <message>
+        <source>Blower</source>
+        <translation>Quạt ly tâm</translation>
+    </message>
+    <message>
+        <source>Axial fan</source>
+        <translation>Quạt hướng trục</translation>
+    </message>
+    <message>
+        <source>Gap at the inlet</source>
+        <translation>Khe hở ở cửa vào</translation>
+    </message>
+    <message>
+        <source>Tip gap</source>
+        <translation>Khe hở mút cánh</translation>
+    </message>
+    <message>
+        <source>Blade angle at the inlet</source>
+        <translation>Góc cánh ở cửa vào</translation>
+    </message>
+    <message>
+        <source>Blade angle at the outlet</source>
+        <translation>Góc cánh ở cửa ra</translation>
+    </message>
+    <message>
+        <source>Width at the outlet</source>
+        <translation>Bề rộng ở cửa ra</translation>
+    </message>
+    <message>
+        <source>Spiral&apos;s smallest section</source>
+        <translation>Tiết diện nhỏ nhất của phần xoắn ốc</translation>
+    </message>
+    <message>
+        <source>Blade angle at the hub</source>
+        <translation>Góc lá cánh ở moay-ơ</translation>
+    </message>
+    <message>
+        <source>Blade angle at the tip</source>
+        <translation>Góc lá cánh ở mút</translation>
+    </message>
+    <message>
+        <source>Outlet&apos;s free area</source>
+        <translation>Diện tích thông thoáng của cửa ra</translation>
+    </message>
+    <message>
+        <source>Vanes or struts</source>
+        <translation>Cánh hướng dòng hoặc thanh chống</translation>
+    </message>
+    <message>
+        <source>%1 behind the rotor</source>
+        <translation>%1 phía sau rôto</translation>
+    </message>
+    <message>
+        <source>%1 before the rotor</source>
+        <translation>%1 phía trước rôto</translation>
+    </message>
+    <message>
+        <source>%1 solved: best flow %2, pressure %3, shaft power %4.</source>
+        <translation>Đã giải %1: lưu lượng tốt nhất %2, áp suất %3, công suất trục %4.</translation>
+    </message>
+    <message>
+        <source>Air at the best flow</source>
+        <translation>Không khí ở lưu lượng tốt nhất</translation>
+    </message>
+    <message>
+        <source>Air %1</source>
+        <translation>Không khí %1</translation>
+    </message>
+    <message>
+        <source>Set how fast the rotor turns.</source>
+        <translation>Hãy đặt rôto quay nhanh bao nhiêu.</translation>
+    </message>
+    <message>
+        <source>Pick the axis the rotor turns about.</source>
+        <translation>Hãy chọn trục mà rôto quay quanh.</translation>
+    </message>
+    <message>
+        <source>Air and rotation</source>
+        <translation>Không khí và chuyển động quay</translation>
+    </message>
+    <message>
+        <source>Turns clockwise seen from behind, looking into the wind.</source>
+        <translation>Quay theo chiều kim đồng hồ khi nhìn từ phía sau, ngược hướng gió.</translation>
+    </message>
+    <message>
+        <source>Turns counterclockwise seen from behind, looking into the wind.</source>
+        <translation>Quay ngược chiều kim đồng hồ khi nhìn từ phía sau, ngược hướng gió.</translation>
+    </message>
+    <message>
+        <source>Wind %1</source>
+        <translation>Gió %1</translation>
+    </message>
+    <message>
+        <source>%1 solved: shaft power %2, torque %3.</source>
+        <translation>Đã giải %1: công suất trục %2, mômen xoắn %3.</translation>
+    </message>
+    <message>
+        <source>Power along the blade</source>
+        <translation>Công suất dọc lá cánh</translation>
+    </message>
+    <message>
+        <source>Set how fast the wind blows.</source>
+        <translation>Hãy đặt gió thổi nhanh bao nhiêu.</translation>
+    </message>
+    <message>
+        <source>Wind and rotation</source>
+        <translation>Gió và chuyển động quay</translation>
+    </message>
+    <message>
+        <source>Align in Column</source>
+        <translation>Căn chỉnh theo cột</translation>
+    </message>
+    <message>
+        <source>Puts the selected items in a column that stays aligned</source>
+        <translation>Đặt các mục đã chọn vào một cột luôn được căn chỉnh</translation>
+    </message>
+    <message>
+        <source>Align in Row</source>
+        <translation>Căn chỉnh theo hàng</translation>
+    </message>
+    <message>
+        <source>Puts the selected items in a row that stays aligned</source>
+        <translation>Đặt các mục đã chọn vào một hàng luôn được căn chỉnh</translation>
+    </message>
+    <message>
+        <source>Remove Alignment</source>
+        <translation>Gỡ bỏ căn chỉnh</translation>
+    </message>
+    <message>
+        <source>Lets the selected items move on their own again</source>
+        <translation>Cho phép các mục đã chọn di chuyển riêng trở lại</translation>
+    </message>
+    <message>
+        <source>select an aligned item first</source>
+        <translation>trước tiên hãy chọn một mục đã căn chỉnh</translation>
+    </message>
+    <message>
+        <source>select two or more views, dimensions, notes or tables of the sheet first</source>
+        <translation>trước tiên hãy chọn hai hoặc nhiều hình chiếu, kích thước, ghi chú hoặc bảng của tờ</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s size, scale, projection, units, template and title block</source>
+        <translation>Kích thước, tỷ lệ, phép chiếu, đơn vị, mẫu và khung tên của tờ</translation>
+    </message>
+    <message>
+        <source>Inserted %1 as a solid; the mesh body is kept, hidden. %2</source>
+        <translation>Đã chèn %1 dưới dạng khối đặc; thân lưới được giữ lại, ẩn đi. %2</translation>
+    </message>
+    <message>
+        <source>Turns the drawing about its own lower left corner after the flips, counter-clockwise</source>
+        <translation>Xoay bản vẽ quanh góc dưới bên trái của nó sau khi lật, ngược chiều kim đồng hồ</translation>
+    </message>
+    <message>
+        <source>Flip Horizontal</source>
+        <translation>Lật ngang</translation>
+    </message>
+    <message>
+        <source>Mirrors the drawing left to right about its own lower left corner, before the Angle</source>
+        <translation>Phản chiếu bản vẽ từ trái sang phải quanh góc dưới bên trái của nó, trước khi áp dụng Góc</translation>
+    </message>
+    <message>
+        <source>Flip Vertical</source>
+        <translation>Lật dọc</translation>
+    </message>
+    <message>
+        <source>Mirrors the drawing top to bottom about its own lower left corner, before the Angle</source>
+        <translation>Phản chiếu bản vẽ từ trên xuống dưới quanh góc dưới bên trái của nó, trước khi áp dụng Góc</translation>
+    </message>
+    <message>
+        <source>The angle must be a number.</source>
+        <translation>Góc phải là một số.</translation>
+    </message>
+    <message>
+        <source>Averaging</source>
+        <translation>Tính trung bình</translation>
+    </message>
+    <message>
+        <source>One value where elements meet, or each element&apos;s own, which may jump</source>
+        <translation>Một giá trị tại nơi các phần tử gặp nhau, hoặc giá trị riêng của mỗi phần tử, có thể nhảy bậc</translation>
+    </message>
+    <message>
+        <source>%1 The new design has no file until you save it.</source>
+        <translation>%1 Thiết kế mới chưa có tệp cho đến khi bạn lưu nó.</translation>
+    </message>
+    <message>
+        <source>Object snap</source>
+        <translation>Bắt điểm</translation>
+    </message>
+    <message>
+        <source>%1 could not be opened: the file is no longer there. It was renamed, moved or deleted.</source>
+        <translation>Không thể mở %1: tệp không còn ở đó. Tệp đã bị đổi tên, di chuyển hoặc xóa.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -103466,6 +108540,14 @@ Nhấp chuột để xem thông báo của phiên này.</translation>
         <source>&amp;Remove</source>
         <translation>&amp;Gỡ bỏ</translation>
     </message>
+    <message>
+        <source>Your own list of any supplier&apos;s part numbers. Import, Export and Remove act at once.</source>
+        <translation>Danh sách của riêng bạn gồm mã chi tiết của bất kỳ nhà cung cấp nào. “Nhập”, “Xuất” và “Gỡ bỏ” có hiệu lực ngay.</translation>
+    </message>
+    <message>
+        <source>The suppliers of your list; the Supplier filters, Supplier Articles and bill of materials use it</source>
+        <translation>Các nhà cung cấp trong danh sách của bạn; các bộ lọc “Nhà cung cấp”, “Mặt hàng của nhà cung cấp” và bảng kê vật tư dùng danh sách này</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::NavigationBar</name>
@@ -103987,6 +109069,26 @@ Nhấp chuột để xem thông báo của phiên này.</translation>
     <message>
         <source>Adds a row for the chosen 3D mouse button</source>
         <translation>Thêm một hàng cho nút chuột 3D đã chọn</translation>
+    </message>
+    <message>
+        <source>What each input does in the view; the orientation cube keeps its own gestures</source>
+        <translation>Mỗi thao tác nhập làm gì trong khung nhìn; khối định hướng giữ các cử chỉ riêng của nó</translation>
+    </message>
+    <message>
+        <source>Left drags that select or move components are reserved.</source>
+        <translation>Các thao tác kéo chuột trái để chọn hoặc di chuyển thành phần được dành riêng.</translation>
+    </message>
+    <message>
+        <source>Zoom keeps the point under the cursor in place; off, the middle of the view</source>
+        <translation>Thu phóng giữ nguyên điểm dưới con trỏ; khi tắt, giữ giữa khung nhìn</translation>
+    </message>
+    <message>
+        <source>How a mouse orbit drag and the trackpad&apos;s scroll orbit turn the view; Turntable keeps Z upright</source>
+        <translation>Cách kéo chuột và cuộn trên bàn di chuột xoay góc nhìn; “Bàn xoay” giữ Z thẳng đứng</translation>
+    </message>
+    <message>
+        <source>The wheel and a pinch zoom, rotation rolls, and a two-finger double tap fits.</source>
+        <translation>Con lăn và chụm ngón để thu phóng, xoay ngón để nghiêng góc nhìn, chạm đúp bằng hai ngón để xem vừa khung.</translation>
     </message>
 </context>
 <context>
@@ -105578,6 +110680,22 @@ Nhấp chuột để xem thông báo của phiên này.</translation>
         <extracomment>A menu entry; %1 is the name of a component, body, sketch or feature: Find Peg:1 in Timeline</extracomment>
         <translation>Tìm %1 trong lịch sử</translation>
     </message>
+    <message>
+        <source>&amp;Keep visible</source>
+        <translation>&amp;Luôn hiển thị</translation>
+    </message>
+    <message>
+        <source>Keep this window open when you choose another design&apos;s tab</source>
+        <translation>Giữ cửa sổ này mở khi bạn chọn thẻ của một thiết kế khác</translation>
+    </message>
+    <message>
+        <source>Parameters of %1</source>
+        <translation>Tham số của %1</translation>
+    </message>
+    <message>
+        <source>Add To-do…</source>
+        <translation>Thêm việc cần làm…</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::PartFilters</name>
@@ -105781,6 +110899,10 @@ Nhấp chuột để xem thông báo của phiên này.</translation>
     <message>
         <source>Other</source>
         <translation>Khác</translation>
+    </message>
+    <message>
+        <source>Showing results for “%1”</source>
+        <translation>Đang hiện kết quả cho “%1”</translation>
     </message>
 </context>
 <context>
@@ -107947,6 +113069,14 @@ Nhấp chuột để xem thông báo của phiên này.</translation>
         <source>The push failed: %1</source>
         <translation>Việc đẩy thất bại: %1</translation>
     </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Hủy</translation>
+    </message>
+    <message>
+        <source>Canceled: nothing was sent. %1 is in your library on this computer; the Library Manager can send it.</source>
+        <translation>Đã hủy: không có gì được gửi. %1 nằm trong thư viện của bạn trên máy tính này; “Quản lý thư viện” có thể gửi nó.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::PurgeVolumesDialog</name>
@@ -108523,6 +113653,14 @@ Những gì không được gửi trong vòng %n giây sẽ được gửi vào 
     <message>
         <source>Not Now</source>
         <translation>Để sau</translation>
+    </message>
+    <message>
+        <source>Goes into every version of a project when git has no author</source>
+        <translation>Được ghi vào mọi phiên bản của dự án khi git không có tác giả</translation>
+    </message>
+    <message>
+        <source>When git has none. Anyone who gets a project&apos;s history sees them.</source>
+        <translation>Khi git không có. Bất kỳ ai nhận được lịch sử của dự án đều thấy chúng.</translation>
     </message>
 </context>
 <context>
@@ -110953,6 +116091,14 @@ Những gì không được gửi trong vòng %n giây sẽ được gửi vào 
     <message>
         <source>Render: appearances, the environment and rendered images</source>
         <translation>Điều chỉnh diện mạo, môi trường và hình ảnh kết xuất</translation>
+    </message>
+    <message>
+        <source>Wind Turbine: the power an open rotor takes from the wind, its best rotation speed and its start</source>
+        <translation>Tuabin gió: công suất rôto hở lấy từ gió, tốc độ quay tốt nhất và khả năng khởi động của nó</translation>
+    </message>
+    <message>
+        <source>Fan: the pressure an axial fan, a ducted fan or a blower makes over its flow</source>
+        <translation>Quạt: áp suất mà quạt hướng trục, quạt có ống bao hoặc quạt ly tâm tạo ra theo lưu lượng</translation>
     </message>
 </context>
 <context>
@@ -113555,6 +118701,10 @@ Bạn có muốn thay các thay đổi đó bằng thay đổi của mình khôn
         <source>Finds the publications whose title, tags, category or description hold the text</source>
         <translation>Tìm bài đăng có tiêu đề, thẻ, danh mục hoặc mô tả chứa nội dung đã nhập</translation>
     </message>
+    <message>
+        <source>Version History…</source>
+        <translation>Lịch sử phiên bản…</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::StartProjectCard</name>
@@ -113818,6 +118968,26 @@ Bạn có muốn thay các thay đổi đó bằng thay đổi của mình khôn
         <source>Could not send the library: %1</source>
         <translation>Không thể gửi thư viện: %1</translation>
     </message>
+    <message>
+        <source>New connections: %1</source>
+        <translation>Liên kết mới: %1</translation>
+    </message>
+    <message>
+        <source>Changed connections: %1</source>
+        <translation>Liên kết đã thay đổi: %1</translation>
+    </message>
+    <message>
+        <source>Removed connections: %1</source>
+        <translation>Liên kết đã gỡ: %1</translation>
+    </message>
+    <message>
+        <source>Canceled: nothing was sent.</source>
+        <translation>Đã hủy: không có gì được gửi.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Đóng</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::SupplierPartsDialog</name>
@@ -113967,6 +119137,14 @@ Bạn có muốn thay các thay đổi đó bằng thay đổi của mình khôn
     <message>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>Supplier filters start with the checked shops, or with All; My Part Numbers&apos; suppliers in any region</source>
+        <translation>Các bộ lọc nhà cung cấp bắt đầu với các cửa hàng được chọn, hoặc với “Tất cả”; nhà cung cấp trong “Mã chi tiết của tôi” có ở mọi khu vực</translation>
+    </message>
+    <message>
+        <source>Part numbers of library components link to the product pages of the region&apos;s shops.</source>
+        <translation>Mã chi tiết của các thành phần thư viện liên kết đến trang sản phẩm của các cửa hàng trong khu vực.</translation>
     </message>
 </context>
 <context>
@@ -114325,6 +119503,14 @@ Bạn có muốn thay các thay đổi đó bằng thay đổi của mình khôn
     <message>
         <source>Delete</source>
         <translation>Xóa</translation>
+    </message>
+    <message>
+        <source>Keeps your computers&apos; settings the same through a MitCad Cloud profile; off until turned on here</source>
+        <translation>Giữ cài đặt trên các máy tính của bạn giống nhau qua hồ sơ MitCad Cloud; tắt cho đến khi được bật ở đây</translation>
+    </message>
+    <message>
+        <source>Window places, recent files, folders, keys and passwords never leave this computer.</source>
+        <translation>Vị trí cửa sổ, tệp gần đây, thư mục, khóa và mật khẩu không bao giờ rời khỏi máy tính này.</translation>
     </message>
 </context>
 <context>
@@ -116127,6 +121313,74 @@ Bạn có muốn thay các thay đổi đó bằng thay đổi của mình khôn
     <message>
         <source>The name of the release of %1 of %2; drawings with the {release} field show it:</source>
         <translation>Tên của bản phát hành %1 của %2; bản vẽ với trường {release} hiển thị nó:</translation>
+    </message>
+    <message>
+        <source>Milestones onl&amp;y</source>
+        <translation>&amp;Chỉ cột mốc</translation>
+    </message>
+    <message>
+        <source>Milestone</source>
+        <translation>Cột mốc</translation>
+    </message>
+    <message>
+        <source>Mark as Mi&amp;lestone…</source>
+        <translation>Đánh &amp;dấu là cột mốc…</translation>
+    </message>
+    <message>
+        <source>This version is a milestone already; right-click it to rename or remove the milestone</source>
+        <translation>Phiên bản này đã là cột mốc; nhấp chuột phải vào nó để đổi tên hoặc gỡ cột mốc</translation>
+    </message>
+    <message>
+        <source>Gives this version a name to find it by; the version and the current release stay as they are</source>
+        <translation>Đặt cho phiên bản này một tên để tìm lại; phiên bản và bản phát hành hiện tại giữ nguyên</translation>
+    </message>
+    <message>
+        <source>Milestone %1, marked %2 by %3</source>
+        <translation>Cột mốc %1, đánh dấu %2 bởi %3</translation>
+    </message>
+    <message>
+        <source>Shows only the versions marked as milestones</source>
+        <translation>Chỉ hiện các phiên bản được đánh dấu là cột mốc</translation>
+    </message>
+    <message>
+        <source>No version is marked as a milestone yet</source>
+        <translation>Chưa có phiên bản nào được đánh dấu là cột mốc</translation>
+    </message>
+    <message>
+        <source>Marks %1 of %2 as a point to find again. The version and the current release stay as they are.</source>
+        <translation>Đánh dấu %1 của %2 là một điểm để tìm lại. Phiên bản và bản phát hành hiện tại giữ nguyên.</translation>
+    </message>
+    <message>
+        <source>This version does not have the unsaved changes of the open design: to mark the design with them, use Save with Description.</source>
+        <translation>Phiên bản này không có các thay đổi chưa lưu của thiết kế đang mở: để đánh dấu thiết kế cùng các thay đổi đó, hãy dùng “Lưu kèm mô tả”.</translation>
+    </message>
+    <message>
+        <source>Mark as Milestone</source>
+        <translation>Đánh dấu là cột mốc</translation>
+    </message>
+    <message>
+        <source>Rename Milestone</source>
+        <translation>Đổi tên cột mốc</translation>
+    </message>
+    <message>
+        <source>The new name of the milestone %1. The version it marks stays as it is.</source>
+        <translation>Tên mới của cột mốc %1. Phiên bản mà nó đánh dấu giữ nguyên.</translation>
+    </message>
+    <message>
+        <source>Remove Milestone</source>
+        <translation>Gỡ cột mốc</translation>
+    </message>
+    <message>
+        <source>Remove the milestone %1 from %2 of %3? Its name and note are removed; the version stays.</source>
+        <translation>Gỡ cột mốc %1 khỏi %2 của %3? Tên và ghi chú của nó bị xóa; phiên bản vẫn còn.</translation>
+    </message>
+    <message>
+        <source>&amp;Rename Milestone…</source>
+        <translation>Đổ&amp;i tên cột mốc…</translation>
+    </message>
+    <message>
+        <source>Re&amp;move Milestone</source>
+        <translation>&amp;Gỡ cột mốc</translation>
     </message>
 </context>
 <context>
@@ -119281,6 +124535,166 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <source>Could not zoom to the scale: the view is not shown yet.</source>
         <translation>Không thể thu phóng theo tỷ lệ: vùng đồ họa chưa được hiện.</translation>
     </message>
+    <message>
+        <source>Copy and paste the selected components, bodies or sketch</source>
+        <translation>Sao chép và dán các thành phần, thân hoặc phác thảo đã chọn</translation>
+    </message>
+    <message>
+        <source>Global opacity:</source>
+        <translation>Độ đục chung:</translation>
+    </message>
+    <message>
+        <source>How opaque Ghost inactive components draws every component without an Individual Opacity of its own</source>
+        <translation>Độ đục mà “Làm mờ thành phần không hoạt động” dùng để vẽ các thành phần không có độ đục riêng</translation>
+    </message>
+    <message>
+        <source>Show &amp;frame rate</source>
+        <translation>Hiển thị tốc độ &amp;khung hình</translation>
+    </message>
+    <message>
+        <source>Show splash screen at startup</source>
+        <translation>Hiển thị màn hình chào khi khởi động</translation>
+    </message>
+    <message>
+        <source>Shows that MitCad is starting, when its last start took longer than a second</source>
+        <translation>Cho biết MitCad đang khởi động, khi lần khởi động trước mất hơn một giây</translation>
+    </message>
+    <message>
+        <source>The distance new extrusions, chamfers and offsets start with; an edit and Repeat keep their values</source>
+        <translation>Khoảng cách ban đầu của phép đùn, vát mép và cách đều mới; khi sửa và “Lặp lại” thì giữ giá trị của chúng</translation>
+    </message>
+    <message>
+        <source>Off (0): each command starts with its own distance.</source>
+        <translation>Tắt (0): mỗi lệnh bắt đầu với khoảng cách riêng của nó.</translation>
+    </message>
+    <message>
+        <source>Writes a log of what MitCad does; it may hold file paths, design and entity names, not what you type</source>
+        <translation>Ghi nhật ký những gì MitCad làm; nhật ký có thể chứa đường dẫn tệp, tên thiết kế và tên đối tượng, nhưng không chứa những gì bạn gõ</translation>
+    </message>
+    <message>
+        <source>How many frames a second the 3D view draws, a frame&apos;s time and MitCad&apos;s part, in the view&apos;s corner</source>
+        <translation>Số khung hình mỗi giây mà khung nhìn 3D vẽ, thời gian một khung hình và phần của MitCad, ở góc khung nhìn</translation>
+    </message>
+    <message>
+        <source>Logs stay on this computer until you attach one to a problem report.</source>
+        <translation>Nhật ký ở lại máy tính này cho đến khi bạn đính kèm vào một báo cáo sự cố.</translation>
+    </message>
+    <message>
+        <source>To-dos and pages</source>
+        <translation>Việc cần làm và trang</translation>
+    </message>
+    <message>
+        <source>A&amp;gents may mark to-dos done</source>
+        <translation>Cho phép tác &amp;nhân đánh dấu việc cần làm là xong</translation>
+    </message>
+    <message>
+        <source>Lets an AI agent mark a to-do Done itself, not only To check</source>
+        <translation>Cho phép tác nhân AI tự đánh dấu việc cần làm là “Xong”, không chỉ “Chờ kiểm tra”</translation>
+    </message>
+    <message>
+        <source>S&amp;hare what I write with AI assistants</source>
+        <translation>C&amp;hia sẻ nội dung tôi viết với trợ lý AI</translation>
+    </message>
+    <message>
+        <source>Approves what you write in to-dos and pages here as it is saved; others&apos; texts wait for your review</source>
+        <translation>Phê duyệt những gì bạn viết trong việc cần làm và trang ở đây ngay khi lưu; văn bản của người khác chờ bạn xem lại</translation>
+    </message>
+    <message>
+        <source>Picture of the hidden edge style</source>
+        <translation>Hình minh họa kiểu cạnh khuất</translation>
+    </message>
+    <message>
+        <source>Picture of the body edge width</source>
+        <translation>Hình minh họa bề rộng cạnh thân</translation>
+    </message>
+    <message>
+        <source>The shipped worker, or one you built; the shaded 3D view, Section Analysis and sketches never use it</source>
+        <translation>Bộ xử lý đi kèm, hoặc bộ do bạn tự dựng; khung nhìn 3D tô bóng, “Phân tích mặt cắt” và phác thảo không bao giờ dùng nó</translation>
+    </message>
+    <message>
+        <source>Both are for the Rendered view and Render Image only.</source>
+        <translation>Cả hai chỉ dành cho chế độ xem được kết xuất và “Kết xuất hình ảnh”.</translation>
+    </message>
+    <message>
+        <source>%1 + left click</source>
+        <translation>%1 + nhấp chuột trái</translation>
+    </message>
+    <message>
+        <source>Select the whole body; with %1, add or remove it</source>
+        <translation>Chọn cả thân; với %1 thì thêm hoặc bỏ nó</translation>
+    </message>
+    <message>
+        <source>%1 + Shift + left click</source>
+        <translation>%1 + Shift + nhấp chuột trái</translation>
+    </message>
+    <message>
+        <source>Select the component that holds the body; with %1, add or remove it</source>
+        <translation>Chọn thành phần chứa thân; với %1 thì thêm hoặc bỏ nó</translation>
+    </message>
+    <message>
+        <source>Ground shadows</source>
+        <translation>Bóng đổ trên nền</translation>
+    </message>
+    <message>
+        <source>A soft shadow under the lowest body shown, in the shaded styles; not seen from below</source>
+        <translation>Bóng mềm dưới thân thấp nhất đang hiển thị, trong các kiểu tô bóng; không thấy khi nhìn từ dưới lên</translation>
+    </message>
+    <message>
+        <source>Ambient occlusion</source>
+        <translation>Che khuất môi trường xung quanh</translation>
+    </message>
+    <message>
+        <source>Darkens recesses and places where faces lie close together, in the shaded styles</source>
+        <translation>Làm tối các hốc và những chỗ các mặt nằm sát nhau, trong các kiểu tô bóng</translation>
+    </message>
+    <message>
+        <source>For example {YY}{MM}{DD}_{HH}{mm}: the date and time the design is made</source>
+        <translation>Ví dụ {YY}{MM}{DD}_{HH}{mm}: ngày và giờ tạo thiết kế</translation>
+    </message>
+    <message>
+        <source>{YYYY}, {YY}, {MM}, {DD}, {HH}, {mm} and {ss} stand for the date and time. Empty: Untitled, or Design1 in a project.</source>
+        <translation>{YYYY}, {YY}, {MM}, {DD}, {HH}, {mm} và {ss} thay cho ngày và giờ. Để trống: Chưa đặt tên, hoặc Design1 trong một dự án.</translation>
+    </message>
+    <message>
+        <source>Name of a new design:</source>
+        <translation>Tên của thiết kế mới:</translation>
+    </message>
+    <message>
+        <source>Save new designs at once in:</source>
+        <translation>Lưu ngay thiết kế mới vào:</translation>
+    </message>
+    <message>
+        <source>New Design outside a project makes the design&apos;s file in this folder, without a question</source>
+        <translation>Thiết kế mới ở ngoài dự án tạo tệp của thiết kế trong thư mục này mà không hỏi</translation>
+    </message>
+    <message>
+        <source>Folder for new designs</source>
+        <translation>Thư mục cho thiết kế mới</translation>
+    </message>
+    <message>
+        <source>The folder new designs are saved in</source>
+        <translation>Thư mục lưu các thiết kế mới</translation>
+    </message>
+    <message>
+        <source>Browse…</source>
+        <translation>Duyệt…</translation>
+    </message>
+    <message>
+        <source>Chooses the folder in the system&apos;s dialog</source>
+        <translation>Chọn thư mục trong hộp thoại của hệ thống</translation>
+    </message>
+    <message>
+        <source>Folder for New Designs</source>
+        <translation>Thư mục cho thiết kế mới</translation>
+    </message>
+    <message>
+        <source>Apply Fit on sketch creation</source>
+        <translation>Áp dụng Vừa khung khi tạo phác thảo</translation>
+    </message>
+    <message>
+        <source>Create Sketch frames what is shown as Fit does, zoomed by Fit zoom</source>
+        <translation>Tạo phác thảo đưa những gì đang hiển thị vào khung như Vừa khung, phóng theo Mức thu phóng vừa khung</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::ViewPanes</name>
@@ -119767,6 +125181,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <source>Chat Preferences…</source>
         <translation>Tùy chọn trò chuyện…</translation>
     </message>
+    <message>
+        <source>What you write here, the selection, the open to-dos, pictures of the view and the pictures you attach go to the custom command %1, and to wherever it sends them. The agent changes this design through MitCad&apos;s tools.</source>
+        <translation>Những gì bạn viết ở đây, lựa chọn, các việc cần làm đang mở, hình ảnh của khung nhìn và hình ảnh bạn đính kèm được gửi đến lệnh tùy chỉnh %1 và đến bất cứ nơi nào lệnh đó chuyển chúng đi. Tác nhân thay đổi thiết kế này bằng các công cụ của MitCad.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::agent::AgentContentReview</name>
@@ -119892,6 +125310,30 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <source>Check the items waiting for review to approve them.</source>
         <translation>Hãy đánh dấu các mục đang chờ xem xét để phê duyệt.</translation>
     </message>
+    <message>
+        <source>%1 has no instructions, to-dos or pages for AI assistants.</source>
+        <translation>%1 không có hướng dẫn, việc cần làm hay trang nào cho trợ lý AI.</translation>
+    </message>
+    <message>
+        <source>Reply %1 to To-do %2</source>
+        <translation>Trả lời %1 cho việc cần làm %2</translation>
+    </message>
+    <message>
+        <source>Resolution of To-do %1</source>
+        <translation>Cách giải quyết việc cần làm %1</translation>
+    </message>
+    <message>
+        <source>Text on the page %1</source>
+        <translation>Văn bản trên trang %1</translation>
+    </message>
+    <message>
+        <source>File %1</source>
+        <translation>Tệp %1</translation>
+    </message>
+    <message>
+        <source>To-do %1</source>
+        <translation>Việc cần làm %1</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::agent::ApiAgent</name>
@@ -119983,6 +125425,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <source>Save Key</source>
         <translation>Lưu khóa</translation>
     </message>
+    <message>
+        <source>What you write here, the selection, the open to-dos, pictures of the view and the pictures you attach go to %1 at %2, on this computer. The model changes this design through MitCad&apos;s tools.</source>
+        <translation>Những gì bạn viết ở đây, lựa chọn, các việc cần làm đang mở, hình ảnh của khung nhìn và hình ảnh bạn đính kèm được gửi đến %1 tại %2, trên máy tính này. Mô hình AI thay đổi thiết kế này bằng các công cụ của MitCad.</translation>
+    </message>
+    <message>
+        <source>What you write here, the selection, the open to-dos, pictures of the view and the pictures you attach go to %1 at %2, whose terms apply. The model changes this design through MitCad&apos;s tools.</source>
+        <translation>Những gì bạn viết ở đây, lựa chọn, các việc cần làm đang mở, hình ảnh của khung nhìn và hình ảnh bạn đính kèm được gửi đến %1 tại %2, và điều khoản của dịch vụ đó được áp dụng. Mô hình AI thay đổi thiết kế này bằng các công cụ của MitCad.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::agent::ChatAgent</name>
@@ -120001,6 +125451,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>What you write here, the selection, the open comments, pictures of the view and the pictures you attach go to %1&apos;s service, whose terms apply. The agent changes this design through MitCad&apos;s tools.</source>
         <translation>Những gì bạn viết ở đây, lựa chọn, bình luận đang mở, hình ảnh của chế độ xem và hình ảnh bạn đính kèm sẽ được gửi đến dịch vụ của %1, các điều khoản của dịch vụ này được áp dụng. Trợ lý sẽ thay đổi thiết kế này thông qua các công cụ của MitCad.</translation>
+    </message>
+    <message>
+        <source>What you write here, the selection, the open to-dos, pictures of the view and the pictures you attach go to %1&apos;s service, whose terms apply. The agent changes this design through MitCad&apos;s tools.</source>
+        <translation>Những gì bạn viết ở đây, lựa chọn, các việc cần làm đang mở, hình ảnh của khung nhìn và hình ảnh bạn đính kèm được gửi đến dịch vụ của %1, và điều khoản của dịch vụ đó được áp dụng. Tác nhân thay đổi thiết kế này bằng các công cụ của MitCad.</translation>
     </message>
 </context>
 <context>
@@ -120320,6 +125774,12 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>exit status %1</source>
         <translation>trạng thái thoát %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n open to-do(s)</source>
+        <translation>
+            <numerusform>%n việc cần làm đang mở</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -121127,6 +126587,18 @@ Signing out also signs out the other Codex programs on this computer that use th
         <source>Could not restore the conversation: MitCad&apos;s chat folder could not be written.</source>
         <translation>Không thể khôi phục cuộc hội thoại: Không thể ghi vào thư mục trò chuyện của MitCad.</translation>
     </message>
+    <message>
+        <source>To-dos</source>
+        <translation>Việc cần làm</translation>
+    </message>
+    <message>
+        <source>The open to-dos of the design go with the message</source>
+        <translation>Các việc cần làm đang mở của thiết kế được gửi kèm tin nhắn</translation>
+    </message>
+    <message>
+        <source>Add To-do with Picture…</source>
+        <translation>Thêm việc cần làm kèm hình…</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::agent::ChatPreferencesBox</name>
@@ -121188,7 +126660,7 @@ Signing out also signs out the other Codex programs on this computer that use th
     </message>
     <message>
         <source>Reset Always allow</source>
-        <translation>Đặt lại Luôn cho phép</translation>
+        <translation>Đặt lại “Luôn cho phép”</translation>
     </message>
     <message>
         <source>Every call that was always allowed asks again</source>
@@ -121356,6 +126828,14 @@ Signing out also signs out the other Codex programs on this computer that use th
         <source>Project Instructions</source>
         <translation>Hướng dẫn của dự án</translation>
     </message>
+    <message>
+        <source>Named Places</source>
+        <translation>Vị trí có tên</translation>
+    </message>
+    <message>
+        <source>Pictures and Files</source>
+        <translation>Hình ảnh và tệp</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::agent::CodexAgent</name>
@@ -121455,6 +126935,30 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Project Instructions</source>
         <translation>Hướng dẫn của dự án</translation>
+    </message>
+    <message>
+        <source>Instructions for AI assistants and the Notebook go only when you include them.</source>
+        <translation>Hướng dẫn cho trợ lý AI và Sổ tay chỉ đi kèm khi bạn chọn đưa chúng vào.</translation>
+    </message>
+    <message>
+        <source>Include the design&apos;s Notebook</source>
+        <translation>Kèm theo Sổ tay của thiết kế</translation>
+    </message>
+    <message>
+        <source>Its pages, Named Places, pictures and files, on drawings too; the to-dos go with every copy</source>
+        <translation>Các trang, vị trí có tên, hình ảnh và tệp của nó, kể cả trên bản vẽ; việc cần làm đi kèm mọi bản sao</translation>
+    </message>
+    <message>
+        <source>Shows exactly what goes with the copy</source>
+        <translation>Hiện chính xác những gì đi kèm bản sao</translation>
+    </message>
+    <message>
+        <source>What Goes with the Copy</source>
+        <translation>Nội dung đi kèm bản sao</translation>
+    </message>
+    <message>
+        <source>Exactly this goes with the copy, for everyone who can open it. Your approvals never go.</source>
+        <translation>Chính xác những mục này đi kèm bản sao, cho mọi người có thể mở nó. Các phê duyệt của bạn không bao giờ đi kèm.</translation>
     </message>
 </context>
 <context>
@@ -122961,6 +128465,134 @@ Tên:</translation>
         <source>This table is metric in every design: speeds in m/min, chip loads and feeds in millimeters.</source>
         <translation>Bảng này dùng hệ mét trong mọi thiết kế: tốc độ theo m/min, lượng ăn dao mỗi răng và lượng chạy dao theo milimét.</translation>
     </message>
+    <message>
+        <source>Boundary Offset</source>
+        <translation>Khoảng lùi so với biên</translation>
+    </message>
+    <message>
+        <source>Fade In</source>
+        <translation>Vào dần</translation>
+    </message>
+    <message>
+        <source>Fade Out</source>
+        <translation>Ra dần</translation>
+    </message>
+    <message>
+        <source>Fade Shape</source>
+        <translation>Dạng chuyển tiếp</translation>
+    </message>
+    <message>
+        <source>Follow Surface</source>
+        <translation>Theo bề mặt</translation>
+    </message>
+    <message>
+        <source>How far inside the areas&apos; edges the cut stays; empty: up to them</source>
+        <translation>Đường cắt nằm bên trong mép vùng bao xa; để trống: đến sát mép</translation>
+    </message>
+    <message>
+        <source>How much less than the Max Overlap the overlaps may be; 0: all alike</source>
+        <translation>Các phần chồng có thể nhỏ hơn độ chồng tối đa bao nhiêu; 0: tất cả như nhau</translation>
+    </message>
+    <message>
+        <source>How much of the shorter one a stroke runs over the stroke before it in its row, at most</source>
+        <translation>Một nhát chồng lên nhát trước trong hàng nhiều nhất bao nhiêu, tính theo nhát ngắn hơn</translation>
+    </message>
+    <message>
+        <source>Linear: one slope; Smooth: an arc that runs out level at the full depth</source>
+        <translation>Tuyến tính: một độ dốc; Mịn: một cung kết thúc nằm ngang ở độ sâu đầy đủ</translation>
+    </message>
+    <message>
+        <source>Max Cut Depth</source>
+        <translation>Độ sâu cắt tối đa</translation>
+    </message>
+    <message>
+        <source>Max Cut Length</source>
+        <translation>Chiều dài cắt tối đa</translation>
+    </message>
+    <message>
+        <source>Max Overlap (%)</source>
+        <translation>Độ chồng tối đa (%)</translation>
+    </message>
+    <message>
+        <source>Measures the depths from the bodies&apos; surfaces, curved ones too; off: from Top</source>
+        <translation>Đo độ sâu từ bề mặt các thân, kể cả mặt cong; tắt: từ Đỉnh</translation>
+    </message>
+    <message>
+        <source>Min Cut Depth</source>
+        <translation>Độ sâu cắt tối thiểu</translation>
+    </message>
+    <message>
+        <source>Min Cut Length</source>
+        <translation>Chiều dài cắt tối thiểu</translation>
+    </message>
+    <message>
+        <source>Over which length an open line slopes down from Top at the start it is drawn from</source>
+        <translation>Chiều dài mà một đường hở dốc xuống từ Đỉnh ở đầu bắt đầu vẽ</translation>
+    </message>
+    <message>
+        <source>Over which length an open line slopes up to Top at its end</source>
+        <translation>Chiều dài mà một đường hở dốc lên đến Đỉnh ở cuối</translation>
+    </message>
+    <message>
+        <source>Seed</source>
+        <translation>Số khởi tạo</translation>
+    </message>
+    <message>
+        <source>Skip Strokes in Air</source>
+        <translation>Bỏ qua các nhát trong không khí</translation>
+    </message>
+    <message>
+        <source>Strokes</source>
+        <translation>Các nhát</translation>
+    </message>
+    <message>
+        <source>The least a stroke goes down in its middle</source>
+        <translation>Mức một nhát đi xuống ít nhất ở giữa</translation>
+    </message>
+    <message>
+        <source>The longest way down and out again</source>
+        <translation>Quãng đường dài nhất đi xuống rồi ra lại</translation>
+    </message>
+    <message>
+        <source>The most a stroke goes down in its middle, in one pass: at most the Step Down</source>
+        <translation>Mức một nhát đi xuống nhiều nhất ở giữa, trong một lượt: tối đa bằng Chiều sâu lớp cắt</translation>
+    </message>
+    <message>
+        <source>The rows&apos; direction from the work&apos;s X axis</source>
+        <translation>Hướng của các hàng so với trục X gia công</translation>
+    </message>
+    <message>
+        <source>The shortest way down and out again; at least twice the Max Cut Depth</source>
+        <translation>Quãng đường ngắn nhất đi xuống rồi ra lại; ít nhất gấp đôi Độ sâu cắt tối đa</translation>
+    </message>
+    <message>
+        <source>Variation (%)</source>
+        <translation>Độ biến thiên (%)</translation>
+    </message>
+    <message>
+        <source>Angle</source>
+        <translation>Góc</translation>
+    </message>
+    <message>
+        <source>Rows of short strokes, or one stroke along each picked curve, down at its start and out at its end</source>
+        <translation>Các hàng nét ngắn, hoặc một nét dọc mỗi đường cong đã chọn, hạ xuống ở đầu và nhấc lên ở cuối</translation>
+    </message>
+    <message>
+        <source>A whole number the pattern is made from: the same one gives the same strokes, another one others</source>
+        <translation>Số nguyên dùng để tạo hoa văn: cùng một số cho cùng các nét, số khác cho các nét khác</translation>
+    </message>
+    <message>
+        <source>Leaves out strokes where earlier operations left no material; the others stay where they are</source>
+        <translation>Bỏ các nét ở nơi nguyên công trước không để lại vật liệu; các nét khác giữ nguyên vị trí</translation>
+    </message>
+    <message>
+        <source>The Seed is a whole number from 0 to 4294967295.</source>
+        <translation>Số khởi tạo là số nguyên từ 0 đến 4294967295.</translation>
+    </message>
+    <message>
+        <source>%1 must be 0 or more.</source>
+        <translation>%1 phải bằng 0 hoặc lớn hơn.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::cloudlibrary</name>
@@ -123225,6 +128857,22 @@ Tên:</translation>
     <message>
         <source>A newer version of %1 needs MitCad %2 or newer.</source>
         <translation>Phiên bản mới hơn của %1 cần MitCad %2 hoặc phiên bản mới hơn.</translation>
+    </message>
+    <message>
+        <source>and %1 more</source>
+        <translation>và %1 mục nữa</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>Sent without a 3D view: %1.</source>
+        <translation>Đã gửi không kèm khung nhìn 3D: %1.</translation>
+    </message>
+    <message>
+        <source>Sent without a table of sizes: %1.</source>
+        <translation>Đã gửi không kèm bảng kích cỡ: %1.</translation>
     </message>
 </context>
 <context>
@@ -123859,6 +129507,14 @@ Tên:</translation>
     <message>
         <source>%1°</source>
         <translation>%1°</translation>
+    </message>
+    <message>
+        <source>The page does not fit its frame</source>
+        <translation>Trang không vừa khung của nó</translation>
+    </message>
+    <message>
+        <source>Something this page shows is missing</source>
+        <translation>Thiếu một mục mà trang này hiển thị</translation>
     </message>
 </context>
 <context>
@@ -128515,6 +134171,246 @@ Esc để hủy.</translation>
         <source>Writes the pages, a sheet layout on each, to print</source>
         <translation>Ghi các trang để in, mỗi trang một cách sắp xếp tấm phôi</translation>
     </message>
+    <message>
+        <source>DWG with Model and Layouts…</source>
+        <translation>DWG có mô hình và bố trí…</translation>
+    </message>
+    <message>
+        <source>Export DWG with Model and Layouts</source>
+        <translation>Xuất DWG có mô hình và bố trí</translation>
+    </message>
+    <message>
+        <source>The letters&apos; height of every dimension, note and text on every sheet without its own, %1</source>
+        <translation>Chiều cao chữ của mọi kích thước, ghi chú và văn bản trên mọi tờ không có chiều cao riêng, %1</translation>
+    </message>
+    <message>
+        <source>Turn on Display alternate units to choose the unit</source>
+        <translation>Bật Hiển thị đơn vị thay thế để chọn đơn vị</translation>
+    </message>
+    <message>
+        <source>Writes lengths again in another unit on every sheet, 12 mm / .47 in; a dimension can choose its own</source>
+        <translation>Ghi chiều dài thêm bằng một đơn vị khác trên mọi tờ, 12 mm / .47 in; mỗi kích thước có thể chọn đơn vị riêng</translation>
+    </message>
+    <message>
+        <source>Whole Page</source>
+        <translation>Cả trang</translation>
+    </message>
+    <message>
+        <source>Page</source>
+        <translation>Trang</translation>
+    </message>
+    <message>
+        <source>The whole page, or one heading with what is under it</source>
+        <translation>Cả trang, hoặc một tiêu đề cùng nội dung bên dưới nó</translation>
+    </message>
+    <message>
+        <source>Open Page</source>
+        <translation>Mở trang</translation>
+    </message>
+    <message>
+        <source>Opens the page in the Notebook, where its text is changed</source>
+        <translation>Mở trang trong Sổ tay, nơi thay đổi văn bản của trang</translation>
+    </message>
+    <message>
+        <source>Or drag the selected frame&apos;s right or lower edge, or its corner</source>
+        <translation>Hoặc kéo cạnh phải hay cạnh dưới của khung đang chọn, hoặc góc của nó</translation>
+    </message>
+    <message>
+        <source>A frame&apos;s side is a length of %1 to %2.</source>
+        <translation>Cạnh của khung là chiều dài từ %1 đến %2.</translation>
+    </message>
+    <message>
+        <source>Frame Width (%1)</source>
+        <translation>Bề rộng khung (%1)</translation>
+    </message>
+    <message>
+        <source>Frame Height (%1)</source>
+        <translation>Chiều cao khung (%1)</translation>
+    </message>
+    <message>
+        <source>The unit or fractional display of the alternate values</source>
+        <translation>Đơn vị hoặc cách hiện phân số của các giá trị thay thế</translation>
+    </message>
+    <message>
+        <source>The Notebook has no page to show yet. Add one in the Browser with New Page.</source>
+        <translation>Sổ tay chưa có trang nào để hiện. Hãy thêm một trang trong Cây mô hình bằng “Trang mới”.</translation>
+    </message>
+    <message>
+        <source>Drawing&apos;s (%1)</source>
+        <translation>Của bản vẽ (%1)</translation>
+    </message>
+    <message>
+        <source>Writes the length again in another unit, 12 mm / .47 in; Drawing&apos;s follows the Drawing settings</source>
+        <translation>Ghi lại chiều dài theo một đơn vị khác, 12 mm / .47 in; “Của bản vẽ” theo cài đặt bản vẽ</translation>
+    </message>
+    <message>
+        <source>Lines longer than this wrap; empty: as wide as the text. Or drag the selected note&apos;s outer edge</source>
+        <translation>Dòng dài hơn sẽ xuống hàng; để trống: rộng bằng văn bản. Hoặc kéo cạnh ngoài của ghi chú đang chọn</translation>
+    </message>
+    <message>
+        <source>A width is a length (%1), not %2.</source>
+        <translation>Bề rộng là một chiều dài (%1), không phải %2.</translation>
+    </message>
+    <message>
+        <source>A note&apos;s width is %1 to %2.</source>
+        <translation>Bề rộng của ghi chú là từ %1 đến %2.</translation>
+    </message>
+    <message>
+        <source>Width (%1)</source>
+        <translation>Bề rộng (%1)</translation>
+    </message>
+    <message>
+        <source>Where the lines stand in the note&apos;s width; Auto is the side of the leader</source>
+        <translation>Vị trí các dòng trong bề rộng của ghi chú; “Tự động” là phía có đường dẫn</translation>
+    </message>
+    <message>
+        <source>Its own letters&apos; height; empty follows Text Height in the Drawing settings</source>
+        <translation>Chiều cao chữ riêng của nó; để trống thì theo “Chiều cao chữ” trong cài đặt bản vẽ</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n object(s) left out: %1 has none of their kind.</source>
+        <translation>
+            <numerusform>Đã bỏ qua %n đối tượng: %1 không có loại này.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Convert PDF…</source>
+        <translation>Chuyển đổi PDF…</translation>
+    </message>
+    <message>
+        <source>Replaces the selected PDF underlay with lines, polylines, fills and texts to edit</source>
+        <translation>Thay nền PDF đang chọn bằng đường thẳng, đa tuyến, vùng tô và văn bản có thể sửa</translation>
+    </message>
+    <message>
+        <source>Select one PDF underlay: Convert PDF converts one at a time.</source>
+        <translation>Hãy chọn một nền PDF: “Chuyển đổi PDF” chuyển mỗi lần một nền.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n line(s)</source>
+        <translation>
+            <numerusform>%n đường thẳng</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n polyline(s)</source>
+        <translation>
+            <numerusform>%n đa tuyến</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n fill(s)</source>
+        <translation>
+            <numerusform>%n vùng tô</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n text(s)</source>
+        <translation>
+            <numerusform>%n văn bản</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Convert PDF</source>
+        <translation>Chuyển đổi PDF</translation>
+    </message>
+    <message>
+        <source>Replace the selected PDF with objects you can edit: %1?</source>
+        <translation>Thay PDF đang chọn bằng các đối tượng có thể sửa: %1?</translation>
+    </message>
+    <message>
+        <source>The PDF file does not change. Undo brings the PDF back.</source>
+        <translation>Tệp PDF không thay đổi. “Hoàn tác” sẽ đưa PDF trở lại.</translation>
+    </message>
+    <message>
+        <source>C&amp;onvert</source>
+        <translation>Ch&amp;uyển đổi</translation>
+    </message>
+    <message numerus="yes">
+        <source>The PDF was converted to %n object(s).</source>
+        <translation>
+            <numerusform>PDF đã được chuyển thành %n đối tượng.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This design has no parameters. Add them in Edit Parameters.</source>
+        <translation>Thiết kế này không có tham số. Hãy thêm chúng trong Sửa tham số.</translation>
+    </message>
+    <message>
+        <source>The parameters the table lists</source>
+        <translation>Các tham số mà bảng liệt kê</translation>
+    </message>
+    <message>
+        <source>Parameters</source>
+        <translation>Tham số</translation>
+    </message>
+    <message>
+        <source>Which of the design&apos;s parameters the table lists</source>
+        <translation>Bảng liệt kê những tham số nào của thiết kế</translation>
+    </message>
+    <message>
+        <source>Adds a sheet with a size, an orientation and a scale of its own</source>
+        <translation>Thêm một tờ có kích thước, hướng và tỷ lệ riêng</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s size, scale, projection, units, template and title block</source>
+        <translation>Kích thước, tỷ lệ, phép chiếu, đơn vị, mẫu và khung tên của tờ</translation>
+    </message>
+    <message>
+        <source>Puts the selected items in a column that stays aligned</source>
+        <translation>Đặt các mục đã chọn vào một cột luôn được căn chỉnh</translation>
+    </message>
+    <message>
+        <source>Puts the selected items in a row that stays aligned</source>
+        <translation>Đặt các mục đã chọn vào một hàng luôn được căn chỉnh</translation>
+    </message>
+    <message>
+        <source>Lets the selected items move on their own again</source>
+        <translation>Cho phép các mục đã chọn di chuyển riêng trở lại</translation>
+    </message>
+    <message>
+        <source>Parameter Table</source>
+        <translation>Bảng tham số</translation>
+    </message>
+    <message>
+        <source>Add Sheet…</source>
+        <translation>Thêm tờ bản vẽ…</translation>
+    </message>
+    <message>
+        <source>The scale of the view the title block names, and of the views at the sheet&apos;s scale</source>
+        <translation>Tỷ lệ của hình chiếu mà khung tên nêu, và của các hình chiếu theo tỷ lệ của tờ</translation>
+    </message>
+    <message>
+        <source>What the first base view starts at; Fit the Sheet picks one that fits when it is placed</source>
+        <translation>Tỷ lệ ban đầu của hình chiếu gốc đầu tiên; Vừa với tờ chọn một tỷ lệ vừa khi đặt hình</translation>
+    </message>
+    <message>
+        <source>Align in Column</source>
+        <translation>Căn chỉnh theo cột</translation>
+    </message>
+    <message>
+        <source>Align in Row</source>
+        <translation>Căn chỉnh theo hàng</translation>
+    </message>
+    <message>
+        <source>Remove Alignment</source>
+        <translation>Gỡ bỏ căn chỉnh</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n item(s) aligned in a column</source>
+        <translation>
+            <numerusform>Đã căn chỉnh %n mục theo cột</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n item(s) aligned in a row</source>
+        <translation>
+            <numerusform>Đã căn chỉnh %n mục theo hàng</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Alignment removed</source>
+        <translation>Đã gỡ bỏ căn chỉnh</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::drawings::DrawingsPanel</name>
@@ -130139,6 +136035,10 @@ Esc để hủy.</translation>
     <message>
         <source>“%1” is published in the Community gallery and saved in %2; every save goes there.</source>
         <translation>“%1” được xuất bản trong thư viện Cộng đồng và được lưu trong %2; mọi lần lưu đều được lưu vào đó.</translation>
+    </message>
+    <message>
+        <source>Milestones stay marked only in the local project: MitCad Cloud keeps no milestones.</source>
+        <translation>Cột mốc chỉ còn được đánh dấu trong dự án cục bộ: MitCad Cloud không giữ cột mốc nào.</translation>
     </message>
 </context>
 <context>
@@ -131938,6 +137838,138 @@ Esc để hủy.</translation>
         <source>Offset: click a curve that lies in one plane.</source>
         <translation>Cách đều: nhấp vào một đường cong nằm trong một mặt phẳng.</translation>
     </message>
+    <message>
+        <source>End Extension</source>
+        <translation>Phần kéo dài cuối</translation>
+    </message>
+    <message>
+        <source>How far the line runs on past its first point; empty, it starts there</source>
+        <translation>Đường chạy tiếp qua điểm thứ nhất bao xa; để trống: đường bắt đầu tại đó</translation>
+    </message>
+    <message>
+        <source>How far the line runs on past its second point; empty, it ends there</source>
+        <translation>Đường chạy tiếp qua điểm thứ hai bao xa; để trống: đường kết thúc tại đó</translation>
+    </message>
+    <message>
+        <source>Start Extension</source>
+        <translation>Phần kéo dài đầu</translation>
+    </message>
+    <message>
+        <source>Type a value or an expression to make it driving; empty, it shows the measurement</source>
+        <translation>Nhập giá trị hoặc biểu thức để tạo kích thước điều khiển. Để trống để hiện số đo</translation>
+    </message>
+    <message>
+        <source>click a face</source>
+        <translation>nhấp vào một mặt</translation>
+    </message>
+    <message>
+        <source>Click the face that the line must stay on.</source>
+        <translation>Nhấp vào mặt mà đường thẳng phải nằm trên đó.</translation>
+    </message>
+    <message>
+        <source>The line cannot be checked against this face. Choose another face or turn Limit to Face off.</source>
+        <translation>Không thể kiểm tra đường thẳng với mặt này. Hãy chọn mặt khác hoặc tắt “Giới hạn trong mặt”.</translation>
+    </message>
+    <message>
+        <source>The line&apos;s start is not on the face that the line is limited to. Press Esc to pick it again, or turn Limit to Face off.</source>
+        <translation>Điểm đầu của đường thẳng không nằm trên mặt mà đường bị giới hạn. Nhấn Esc để chọn lại, hoặc tắt “Giới hạn trong mặt”.</translation>
+    </message>
+    <message>
+        <source>This point is not on the face that the line is limited to.</source>
+        <translation>Điểm này không nằm trên mặt mà đường thẳng bị giới hạn.</translation>
+    </message>
+    <message>
+        <source>A straight line between these points leaves the face that it is limited to.</source>
+        <translation>Đường thẳng giữa các điểm này đi ra ngoài mặt mà nó bị giới hạn.</translation>
+    </message>
+    <message>
+        <source>The line&apos;s extensions run past the face that it is limited to. Shorten them or turn Limit to Face off.</source>
+        <translation>Phần kéo dài của đường thẳng vượt ra ngoài mặt mà nó bị giới hạn. Hãy rút ngắn chúng hoặc tắt “Giới hạn trong mặt”.</translation>
+    </message>
+    <message>
+        <source>an extension is zero or more</source>
+        <translation>phần kéo dài phải bằng không hoặc lớn hơn</translation>
+    </message>
+    <message>
+        <source>Line: click the face that the line must stay on.</source>
+        <translation>Đường thẳng: nhấp vào mặt mà đường phải nằm trên đó.</translation>
+    </message>
+    <message>
+        <source>stops picking the face</source>
+        <translation>dừng chọn mặt</translation>
+    </message>
+    <message>
+        <source>Offset X</source>
+        <translation>Độ lệch X</translation>
+    </message>
+    <message>
+        <source>Offset Y</source>
+        <translation>Độ lệch Y</translation>
+    </message>
+    <message>
+        <source>Offset Z</source>
+        <translation>Độ lệch Z</translation>
+    </message>
+    <message>
+        <source>How far the next point is from the base point; empty, the pointer places it</source>
+        <translation>Điểm tiếp theo cách điểm cơ sở bao xa; để trống: con trỏ đặt điểm đó</translation>
+    </message>
+    <message>
+        <source>drops the one-time snap</source>
+        <translation>bỏ kiểu bắt điểm dùng một lần</translation>
+    </message>
+    <message>
+        <source>A 3D sketch has no snap to where curves cross</source>
+        <translation>Phác thảo 3D không bắt điểm vào chỗ các đường cong cắt nhau</translation>
+    </message>
+    <message>
+        <source>A 3D sketch has no snap to the extension of a curve</source>
+        <translation>Phác thảo 3D không bắt điểm vào phần kéo dài của đường cong</translation>
+    </message>
+    <message>
+        <source>A 3D sketch has no snap to the quadrants of a circle</source>
+        <translation>Phác thảo 3D không bắt điểm vào các điểm góc phần tư của đường tròn</translation>
+    </message>
+    <message>
+        <source>The tools of a 3D sketch infer no such direction</source>
+        <translation>Các công cụ của phác thảo 3D không suy ra hướng như vậy</translation>
+    </message>
+    <message>
+        <source>The points of a sketch do not snap to insertion points</source>
+        <translation>Các điểm của phác thảo không bắt vào điểm chèn</translation>
+    </message>
+    <message>
+        <source>Only for a drawing tool&apos;s point</source>
+        <translation>Chỉ dành cho điểm của một công cụ vẽ</translation>
+    </message>
+    <message>
+        <source>None: click the next point; no object snap takes it.</source>
+        <translation>Không có: nhấp vào điểm tiếp theo; không áp dụng bắt điểm nào.</translation>
+    </message>
+    <message>
+        <source>Temporary Track Point: click the next point, along X, Y or Z from the point picked.</source>
+        <translation>Điểm dóng tạm thời: nhấp vào điểm tiếp theo, dọc X, Y hoặc Z từ điểm đã chọn.</translation>
+    </message>
+    <message>
+        <source>Temporary Track Point: click the point to track from.</source>
+        <translation>Điểm dóng tạm thời: nhấp vào điểm để dóng từ đó.</translation>
+    </message>
+    <message>
+        <source>From: click the next point, or type its offsets from the base point and press Enter.</source>
+        <translation>Từ: nhấp vào điểm tiếp theo, hoặc nhập các độ lệch của nó so với điểm cơ sở rồi nhấn Enter.</translation>
+    </message>
+    <message>
+        <source>From: click the base point.</source>
+        <translation>Từ: nhấp vào điểm cơ sở.</translation>
+    </message>
+    <message>
+        <source>Mid Between 2 Points: click the second point.</source>
+        <translation>Điểm giữa 2 điểm: nhấp vào điểm thứ hai.</translation>
+    </message>
+    <message>
+        <source>Mid Between 2 Points: click the first point.</source>
+        <translation>Điểm giữa 2 điểm: nhấp vào điểm thứ nhất.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::sketch::Sketch3dPalette</name>
@@ -132372,6 +138404,14 @@ Esc để hủy.</translation>
         <source>Detach: the points on %1 come off it and stay where they are</source>
         <translation>Các điểm trên %1 sẽ được tách và giữ nguyên vị trí</translation>
     </message>
+    <message>
+        <source>Limit to Face</source>
+        <translation>Giới hạn trong mặt</translation>
+    </message>
+    <message>
+        <source>Pick a face that the whole line, with its extensions, must lie on</source>
+        <translation>Chọn một mặt mà cả đường, kể cả các phần kéo dài, phải nằm trên đó</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::sketch::SketchController</name>
@@ -132795,6 +138835,86 @@ Chọn Chấp nhận để giữ %1 mà bỏ qua các ràng buộc này. Chọn 
     <message>
         <source>Updated every one of this symbol in the design&apos;s sketches.</source>
         <translation>Đã cập nhật mọi ký hiệu này trong các phác thảo của thiết kế.</translation>
+    </message>
+    <message>
+        <source>Tolerance…</source>
+        <translation>Dung sai…</translation>
+    </message>
+    <message>
+        <source>Tolerance…: the dimension&apos;s own, shown with it here and in drawing views (%1)</source>
+        <translation>Dung sai…: dung sai riêng của kích thước, hiển thị cùng nó ở đây và trong các hình chiếu của bản vẽ (%1)</translation>
+    </message>
+    <message>
+        <source>Dimension %1</source>
+        <translation>Kích thước %1</translation>
+    </message>
+    <message>
+        <source>The curves of a 2D sketch lie in one plane: Intersection finds where they meet</source>
+        <translation>Các đường cong của phác thảo 2D nằm trong một mặt phẳng: Giao điểm tìm chỗ chúng gặp nhau</translation>
+    </message>
+    <message>
+        <source>The points of a sketch do not snap to insertion points</source>
+        <translation>Các điểm của phác thảo không bắt vào điểm chèn</translation>
+    </message>
+    <message>
+        <source>%1 infers no such direction</source>
+        <translation>%1 không suy ra hướng như vậy</translation>
+    </message>
+    <message>
+        <source>Only for a drawing tool that infers this direction, such as Line</source>
+        <translation>Chỉ dành cho công cụ vẽ suy ra được hướng này, chẳng hạn như Đoạn thẳng</translation>
+    </message>
+    <message>
+        <source>Only for a drawing tool&apos;s point</source>
+        <translation>Chỉ dành cho điểm của một công cụ vẽ</translation>
+    </message>
+    <message>
+        <source>None: click the next point; no object snap takes it.</source>
+        <translation>Không có: nhấp vào điểm tiếp theo; không áp dụng bắt điểm nào.</translation>
+    </message>
+    <message>
+        <source>Temporary Track Point: click the next point, level or plumb with the point picked.</source>
+        <translation>Điểm dóng tạm thời: nhấp vào điểm tiếp theo, thẳng ngang hoặc thẳng đứng với điểm đã chọn.</translation>
+    </message>
+    <message>
+        <source>Temporary Track Point: click the point to track from.</source>
+        <translation>Điểm dóng tạm thời: nhấp vào điểm để dóng từ đó.</translation>
+    </message>
+    <message>
+        <source>From: click the next point, or type its offset from the base point (Tab: Y) and press Enter.</source>
+        <translation>Từ: nhấp vào điểm tiếp theo, hoặc nhập độ lệch của nó so với điểm cơ sở (Tab: Y) rồi nhấn Enter.</translation>
+    </message>
+    <message>
+        <source>From: click the base point.</source>
+        <translation>Từ: nhấp vào điểm cơ sở.</translation>
+    </message>
+    <message>
+        <source>Mid Between 2 Points: click the second point.</source>
+        <translation>Điểm giữa 2 điểm: nhấp vào điểm thứ hai.</translation>
+    </message>
+    <message>
+        <source>Mid Between 2 Points: click the first point.</source>
+        <translation>Điểm giữa 2 điểm: nhấp vào điểm thứ nhất.</translation>
+    </message>
+    <message>
+        <source>%1 Esc drops it.</source>
+        <translation>%1 Nhấn Esc để bỏ.</translation>
+    </message>
+    <message>
+        <source>X Offset</source>
+        <translation>Độ lệch X</translation>
+    </message>
+    <message>
+        <source>Y Offset</source>
+        <translation>Độ lệch Y</translation>
+    </message>
+    <message>
+        <source>From: the offset typed is not a length.</source>
+        <translation>Từ: độ lệch đã nhập không phải là độ dài.</translation>
+    </message>
+    <message>
+        <source>Tolerance…: the dimension&apos;s own, shown beside its value (%1)</source>
+        <translation>Dung sai…: dung sai riêng của kích thước, hiển thị bên cạnh giá trị của nó (%1)</translation>
     </message>
 </context>
 <context>
@@ -134103,6 +140223,669 @@ Chọn Chấp nhận để giữ %1 mà bỏ qua các ràng buộc này. Chọn 
     <message>
         <source>Finds symbols by name, group and search words; Enter puts one on the pointer</source>
         <translation>Tìm ký hiệu theo tên, nhóm và từ tìm kiếm; Enter gắn một ký hiệu vào con trỏ</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::ViewWait</name>
+    <message>
+        <source>Cancel</source>
+        <translation>Hủy</translation>
+    </message>
+    <message>
+        <source>Canceling…</source>
+        <translation>Đang hủy…</translation>
+    </message>
+    <message>
+        <source>%1 (%2 of %3)</source>
+        <translation>%1 (%2 của %3)</translation>
+    </message>
+</context>
+<context>
+    <name>BrowserNotebook</name>
+    <message>
+        <source>New Page</source>
+        <translation>Trang mới</translation>
+    </message>
+    <message>
+        <source>New Folder</source>
+        <translation>Thư mục mới</translation>
+    </message>
+    <message>
+        <source>New Named Place</source>
+        <translation>Vị trí có tên mới</translation>
+    </message>
+    <message>
+        <source>Search Notebook…</source>
+        <translation>Tìm trong Sổ tay…</translation>
+    </message>
+    <message>
+        <source>Open To-dos</source>
+        <translation>Việc cần làm đang mở</translation>
+    </message>
+    <message>
+        <source>Export Notebook…</source>
+        <translation>Xuất Sổ tay…</translation>
+    </message>
+    <message>
+        <source>Import Notebook…</source>
+        <translation>Nhập Sổ tay…</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Mở</translation>
+    </message>
+    <message>
+        <source>Pin to…</source>
+        <translation>Ghim vào…</translation>
+    </message>
+    <message>
+        <source>Show Pin in View</source>
+        <translation>Hiện ghim trong khung nhìn</translation>
+    </message>
+    <message>
+        <source>Move Pin…</source>
+        <translation>Di chuyển ghim…</translation>
+    </message>
+    <message>
+        <source>Remove Pin</source>
+        <translation>Gỡ ghim</translation>
+    </message>
+    <message>
+        <source>Pin Shows</source>
+        <translation>Nội dung ghim</translation>
+    </message>
+    <message>
+        <source>First Lines</source>
+        <translation>Các dòng đầu</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>Tiêu đề</translation>
+    </message>
+    <message>
+        <source>Only the Pin</source>
+        <translation>Chỉ ghim</translation>
+    </message>
+    <message>
+        <source>Move Up</source>
+        <translation>Chuyển lên</translation>
+    </message>
+    <message>
+        <source>Move Down</source>
+        <translation>Chuyển xuống</translation>
+    </message>
+    <message>
+        <source>Move to Folder</source>
+        <translation>Chuyển vào thư mục</translation>
+    </message>
+    <message>
+        <source>No Folder</source>
+        <translation>Không có thư mục</translation>
+    </message>
+    <message>
+        <source>Show in View</source>
+        <translation>Hiện trong khung nhìn</translation>
+    </message>
+    <message>
+        <source>Choose Another Place…</source>
+        <translation>Chọn vị trí khác…</translation>
+    </message>
+    <message>
+        <source>Edit…</source>
+        <translation>Sửa…</translation>
+    </message>
+    <message>
+        <source>Annotations…</source>
+        <translation>Chú thích…</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Hiện</translation>
+    </message>
+    <message>
+        <source>In Full</source>
+        <translation>Đầy đủ</translation>
+    </message>
+    <message>
+        <source>By Name</source>
+        <translation>Theo tên</translation>
+    </message>
+    <message>
+        <source>By Number</source>
+        <translation>Theo số</translation>
+    </message>
+    <message>
+        <source>Hidden</source>
+        <translation>Ẩn</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PagePanel</name>
+    <message>
+        <source>Plan</source>
+        <translation>Lập kế hoạch</translation>
+    </message>
+    <message>
+        <source>Run</source>
+        <translation>Chạy</translation>
+    </message>
+    <message>
+        <source>Only the user starts Plan and Run.</source>
+        <translation>Chỉ người dùng mới bắt đầu được “Lập kế hoạch” và “Chạy”.</translation>
+    </message>
+    <message>
+        <source>Page</source>
+        <translation>Trang</translation>
+    </message>
+    <message>
+        <source>Heading</source>
+        <translation>Tiêu đề</translation>
+    </message>
+    <message>
+        <source>Makes the line a heading</source>
+        <translation>Biến dòng thành tiêu đề</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Văn bản</translation>
+    </message>
+    <message>
+        <source>Heading 1</source>
+        <translation>Tiêu đề 1</translation>
+    </message>
+    <message>
+        <source>Heading 2</source>
+        <translation>Tiêu đề 2</translation>
+    </message>
+    <message>
+        <source>Heading 3</source>
+        <translation>Tiêu đề 3</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Đậm</translation>
+    </message>
+    <message>
+        <source>List</source>
+        <translation>Danh sách</translation>
+    </message>
+    <message>
+        <source>To-do</source>
+        <translation>Việc cần làm</translation>
+    </message>
+    <message>
+        <source>Table</source>
+        <translation>Bảng</translation>
+    </message>
+    <message>
+        <source>Link</source>
+        <translation>Liên kết</translation>
+    </message>
+    <message>
+        <source>Link to an item of the design, also by typing [[ or @</source>
+        <translation>Liên kết đến một mục của thiết kế, cũng có thể gõ [[ hoặc @</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>Hình ảnh</translation>
+    </message>
+    <message>
+        <source>Puts a PNG or JPEG picture on the page</source>
+        <translation>Đặt một hình PNG hoặc JPEG lên trang</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>Tệp</translation>
+    </message>
+    <message>
+        <source>Attaches a file and links to it</source>
+        <translation>Đính kèm một tệp và liên kết đến nó</translation>
+    </message>
+    <message>
+        <source>The only page that tells AI assistants how to work in this design. They read it after you approve it on this computer; it never grants them a permission.</source>
+        <translation>Trang duy nhất cho trợ lý AI biết cách làm việc trong thiết kế này. Chúng đọc trang sau khi bạn phê duyệt nó trên máy tính này; trang không bao giờ cấp quyền cho chúng.</translation>
+    </message>
+    <message>
+        <source>Share with AI</source>
+        <translation>Chia sẻ với AI</translation>
+    </message>
+    <message>
+        <source>Approves the text as it is for the AI assistants on this computer</source>
+        <translation>Phê duyệt văn bản như hiện tại cho các trợ lý AI trên máy tính này</translation>
+    </message>
+    <message>
+        <source>Only the user shares the Design Instructions with AI assistants.</source>
+        <translation>Chỉ người dùng mới chia sẻ được “Hướng dẫn của thiết kế” với trợ lý AI.</translation>
+    </message>
+    <message>
+        <source>Link to:</source>
+        <translation>Liên kết đến:</translation>
+    </message>
+    <message>
+        <source>Writes a link to it where the cursor is</source>
+        <translation>Chèn liên kết đến nó tại vị trí con trỏ</translation>
+    </message>
+    <message>
+        <source>New Named Place…</source>
+        <translation>Vị trí có tên mới…</translation>
+    </message>
+    <message>
+        <source>Gives this place a name and links to it</source>
+        <translation>Đặt tên cho vị trí này và liên kết đến nó</translation>
+    </message>
+    <message>
+        <source>The assistant reads the page and what it links to, and writes a to-do list under Plan</source>
+        <translation>Trợ lý đọc trang và những gì trang liên kết đến, rồi viết danh sách việc cần làm dưới tiêu đề “Plan”</translation>
+    </message>
+    <message>
+        <source>The assistant works through the page&apos;s open to-dos in order</source>
+        <translation>Trợ lý thực hiện lần lượt các việc cần làm đang mở của trang</translation>
+    </message>
+    <message>
+        <source>A page of a linked design, to be read here. It is changed in that design.</source>
+        <translation>Một trang của thiết kế liên kết, chỉ để đọc ở đây. Muốn thay đổi, hãy sửa trong thiết kế đó.</translation>
+    </message>
+    <message>
+        <source>Open Design</source>
+        <translation>Mở thiết kế</translation>
+    </message>
+    <message>
+        <source>Opens the linked design, where its Notebook can be changed</source>
+        <translation>Mở thiết kế liên kết, nơi có thể thay đổi Sổ tay của nó</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::QuickTodo</name>
+    <message>
+        <source>What should change here</source>
+        <translation>Điều cần thay đổi ở đây</translation>
+    </message>
+    <message>
+        <source>To-do</source>
+        <translation>Việc cần làm</translation>
+    </message>
+    <message>
+        <source>Enter adds the to-do, %1 also shares it with AI; then click the next place, or press Esc to finish</source>
+        <translation>Enter thêm việc cần làm, %1 còn chia sẻ với AI; sau đó nhấp vị trí tiếp theo, hoặc nhấn Esc để kết thúc</translation>
+    </message>
+    <message>
+        <source>More…</source>
+        <translation>Thêm nữa…</translation>
+    </message>
+    <message>
+        <source>Opens the full panel: the whole design, the point clicked, images and another place</source>
+        <translation>Mở bảng đầy đủ: toàn bộ thiết kế, điểm đã nhấp, hình ảnh và vị trí khác</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::agent</name>
+    <message>
+        <source>Chat</source>
+        <translation>Trò chuyện</translation>
+    </message>
+    <message>
+        <source>Claude Code</source>
+        <translation>Claude Code</translation>
+    </message>
+    <message>
+        <source>Codex</source>
+        <translation>Codex</translation>
+    </message>
+    <message>
+        <source>Custom command</source>
+        <translation>Lệnh tùy chỉnh</translation>
+    </message>
+    <message>
+        <source>Claude Code (another one found)</source>
+        <translation>Claude Code (tìm thấy một bản khác)</translation>
+    </message>
+    <message>
+        <source>Agent:</source>
+        <translation>Tác nhân:</translation>
+    </message>
+    <message>
+        <source>Ask every time</source>
+        <translation>Hỏi mỗi lần</translation>
+    </message>
+    <message>
+        <source>Model edits allowed</source>
+        <translation>Cho phép chỉnh sửa thiết kế</translation>
+    </message>
+    <message>
+        <source>Allow everything</source>
+        <translation>Cho phép mọi thứ</translation>
+    </message>
+    <message>
+        <source>Which of the agent&apos;s calls ask first; by default saving, opening and exporting</source>
+        <translation>Những lệnh gọi nào của tác nhân phải hỏi trước; mặc định là lưu, mở và xuất</translation>
+    </message>
+    <message>
+        <source>Approvals:</source>
+        <translation>Phê duyệt:</translation>
+    </message>
+    <message>
+        <source>Keep the chat history of each design</source>
+        <translation>Giữ lịch sử trò chuyện của từng thiết kế</translation>
+    </message>
+    <message>
+        <source>Ask before starting a new conversation</source>
+        <translation>Hỏi trước khi bắt đầu cuộc trò chuyện mới</translation>
+    </message>
+    <message>
+        <source>Clear all history…</source>
+        <translation>Xóa toàn bộ lịch sử…</translation>
+    </message>
+    <message>
+        <source>Reset Always allow</source>
+        <translation>Đặt lại “Luôn cho phép”</translation>
+    </message>
+    <message>
+        <source>Every call that was always allowed asks again</source>
+        <translation>Mọi lệnh gọi từng được luôn cho phép sẽ hỏi lại</translation>
+    </message>
+    <message>
+        <source>Offer %1 in the chat panel</source>
+        <translation>Cung cấp %1 trong bảng trò chuyện</translation>
+    </message>
+    <message>
+        <source>The address of %1: https, or http to this computer only</source>
+        <translation>Địa chỉ của %1: https, hoặc http chỉ dành cho máy tính này</translation>
+    </message>
+    <message>
+        <source>New API key</source>
+        <translation>Khóa API mới</translation>
+    </message>
+    <message>
+        <source>Kept in the system&apos;s keychain, never in a file of MitCad&apos;s</source>
+        <translation>Được lưu trong chuỗi khóa của hệ thống, không bao giờ trong tệp của MitCad</translation>
+    </message>
+    <message>
+        <source>Remove Key</source>
+        <translation>Gỡ khóa</translation>
+    </message>
+    <message>
+        <source>API endpoints:</source>
+        <translation>Điểm cuối API:</translation>
+    </message>
+    <message>
+        <source> s</source>
+        <translation> s</translation>
+    </message>
+    <message>
+        <source>The longest wait for the service&apos;s next data</source>
+        <translation>Thời gian chờ lâu nhất cho dữ liệu tiếp theo của dịch vụ</translation>
+    </message>
+    <message>
+        <source>Request timeout:</source>
+        <translation>Thời gian chờ yêu cầu:</translation>
+    </message>
+    <message>
+        <source>Offer an agent that speaks the Agent Client Protocol in the chat panel</source>
+        <translation>Cung cấp trong bảng trò chuyện một tác nhân dùng Agent Client Protocol</translation>
+    </message>
+    <message>
+        <source>Program</source>
+        <translation>Chương trình</translation>
+    </message>
+    <message>
+        <source>The agent&apos;s program: a name found like a command in a terminal, or its path</source>
+        <translation>Chương trình của tác nhân: tên tìm được như một lệnh trong cửa sổ dòng lệnh, hoặc đường dẫn của nó</translation>
+    </message>
+    <message>
+        <source>Arguments</source>
+        <translation>Đối số</translation>
+    </message>
+    <message>
+        <source>The program&apos;s arguments; quote an argument with spaces</source>
+        <translation>Các đối số của chương trình; đặt đối số có dấu cách trong dấu ngoặc kép</translation>
+    </message>
+    <message>
+        <source>Custom agent:</source>
+        <translation>Tác nhân tùy chỉnh:</translation>
+    </message>
+    <message>
+        <source>Clear All History</source>
+        <translation>Xóa toàn bộ lịch sử</translation>
+    </message>
+    <message>
+        <source>Remove the chat history of every design? The designs do not change.</source>
+        <translation>Xóa lịch sử trò chuyện của mọi thiết kế? Các thiết kế không thay đổi.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::CamSanityDialog</name>
+    <message>
+        <source>Save…</source>
+        <translation>Lưu…</translation>
+    </message>
+    <message>
+        <source>Saves the report with its pictures as one web page</source>
+        <translation>Lưu báo cáo cùng hình ảnh thành một trang web</translation>
+    </message>
+</context>
+<context>
+    <name>DimensionRibbonLabel</name>
+    <message>
+        <source>Linear</source>
+        <translation>Thẳng</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::StartupSplash</name>
+    <message>
+        <source>Starting MitCad…</source>
+        <translation>Đang khởi động MitCad…</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::LibrarySending</name>
+    <message>
+        <source>Looking at the components of %1…</source>
+        <translation>Đang xem các thành phần của %1…</translation>
+    </message>
+    <message>
+        <source>Making the 3D view of %1 (%2 of %3)…</source>
+        <translation>Đang tạo khung nhìn 3D của %1 (%2/%3)…</translation>
+    </message>
+    <message>
+        <source>Sending %1 to MitCad Cloud…</source>
+        <translation>Đang gửi %1 đến MitCad Cloud…</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::mcp</name>
+    <message>
+        <source>AI Assistants</source>
+        <translation>Trợ lý AI</translation>
+    </message>
+    <message>
+        <source>Connect AI Assistant…</source>
+        <translation>Kết nối trợ lý AI…</translation>
+    </message>
+    <message>
+        <source>Folders for designs</source>
+        <translation>Thư mục cho thiết kế</translation>
+    </message>
+    <message>
+        <source>Add…</source>
+        <translation>Thêm…</translation>
+    </message>
+    <message>
+        <source>Chooses a folder to add</source>
+        <translation>Chọn một thư mục để thêm</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Gỡ bỏ</translation>
+    </message>
+    <message>
+        <source>Removes the selected folders from the list; the files stay</source>
+        <translation>Gỡ các thư mục đang chọn khỏi danh sách; các tệp vẫn còn</translation>
+    </message>
+    <message>
+        <source>Folder for Designs</source>
+        <translation>Thư mục cho thiết kế</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::LinkOffer</name>
+    <message>
+        <source>Items to link to</source>
+        <translation>Các mục có thể liên kết đến</translation>
+    </message>
+    <message>
+        <source>%1  (%2)</source>
+        <translation>%1  (%2)</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::NotebookSearch</name>
+    <message>
+        <source>Search Notebook</source>
+        <translation>Tìm trong Sổ tay</translation>
+    </message>
+    <message>
+        <source>Text on any page of the design</source>
+        <translation>Văn bản trên bất kỳ trang nào của thiết kế</translation>
+    </message>
+    <message>
+        <source>Text to find</source>
+        <translation>Văn bản cần tìm</translation>
+    </message>
+    <message>
+        <source>Lines found</source>
+        <translation>Các dòng tìm thấy</translation>
+    </message>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>Nothing found</source>
+        <translation>Không tìm thấy gì</translation>
+    </message>
+    <message>
+        <source>The first %1 of %2 lines</source>
+        <translation>%1 dòng đầu trong %2 dòng</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n line(s)</source>
+        <translation>
+            <numerusform>%n dòng</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PageText</name>
+    <message>
+        <source>Pins the to-do to a place in the view, or moves its pin</source>
+        <translation>Ghim việc cần làm vào một vị trí trong khung nhìn, hoặc di chuyển ghim của nó</translation>
+    </message>
+    <message>
+        <source>| Name | Value |</source>
+        <translation>| Tên | Giá trị |</translation>
+    </message>
+    <message>
+        <source>Several items have this name: click to choose</source>
+        <translation>Nhiều mục có tên này: nhấp để chọn</translation>
+    </message>
+    <message>
+        <source>Nothing in the design has this name</source>
+        <translation>Không có gì trong thiết kế mang tên này</translation>
+    </message>
+    <message>
+        <source>What this was about is no longer in the design</source>
+        <translation>Đối tượng mà mục này nói đến không còn trong thiết kế</translation>
+    </message>
+    <message>
+        <source>Picture not in the design</source>
+        <translation>Hình ảnh không có trong thiết kế</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationResults</name>
+    <message>
+        <source>Type a number of bands from 0 to %1.</source>
+        <translation>Hãy nhập số dải từ 0 đến %1.</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationPath</name>
+    <message>
+        <source>Lowest %1, highest %2</source>
+        <translation>Thấp nhất %1, cao nhất %2</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>Distance along the path</source>
+        <translation>Khoảng cách dọc theo đường</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Điểm đầu</translation>
+    </message>
+</context>
+<context>
+    <name>FontPreferencesBox</name>
+    <message>
+        <source>Fonts</source>
+        <translation>Phông chữ</translation>
+    </message>
+    <message>
+        <source>Font folders</source>
+        <translation>Thư mục phông chữ</translation>
+    </message>
+    <message>
+        <source>Add…</source>
+        <translation>Thêm…</translation>
+    </message>
+    <message>
+        <source>Chooses a folder to add</source>
+        <translation>Chọn một thư mục để thêm</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Gỡ bỏ</translation>
+    </message>
+    <message>
+        <source>Removes the selected folders from the list; the files stay</source>
+        <translation>Gỡ các thư mục đang chọn khỏi danh sách; các tệp vẫn còn</translation>
+    </message>
+    <message>
+        <source>Font Folder</source>
+        <translation>Thư mục phông chữ</translation>
+    </message>
+    <message>
+        <source>The folder is not there now</source>
+        <translation>Thư mục hiện không có ở đó</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::FrameRateLine</name>
+    <message>
+        <source>– fps</source>
+        <translation>– fps</translation>
+    </message>
+    <message>
+        <source>%1 fps · %2 ms · MitCad %3 ms</source>
+        <translation>%1 fps · %2 ms · MitCad %3 ms</translation>
+    </message>
+</context>
+<context>
+    <name>SketchRibbonLabel</name>
+    <message>
+        <source>Freeze</source>
+        <translation>Cố định chiếu</translation>
+    </message>
+</context>
+<context>
+    <name>SimulationReading</name>
+    <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
     </message>
 </context>
 </TS>

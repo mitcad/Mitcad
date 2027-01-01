@@ -31,6 +31,12 @@ Its inputs are in `app/commands/SnapFitInputs.cpp`, its figures in
   row shows, is kept and written back; `fit_foot` is written for a face
   that is not flat, for Other Side and with such a direction, so that an
   older snap fit on a curved wall gets its foot when it is edited.
+- **Edited**: `load` gives the point's face its component's occurrence
+  (`CommandContext::bodyOccurrence`), as the session gives it to the row's
+  items, or the point would not be the row's face's; `rolledBack` reads the
+  face again where the feature finds it, for a body that a later feature
+  used up. Point X, Y and Z left as they were loaded keep the saved
+  coordinates, which have more digits than the fields show (mitcad#8162).
 - **Mating Body** and **Mating Face** (shown with a mating body), **Window**
   and **Clearance**: every snap fit of the panel gets the window. The body
   must be of the snap fits' component.

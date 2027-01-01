@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MIT
+name = "test-kernels"
+type = "check"
+cost_class = "instant"
+description = "No geometry kernel of a test's own beside the mock kernel"
+paths = ["core/**/*.rs", "tools/light-checks/test-kernels.py"]
+entry = "main.js"

@@ -193,6 +193,7 @@ impl StructuralResults {
             points,
             values: field_values,
             triangles: self.triangles.clone(),
+            owners: (1..=self.triangles.len() as i64).map(|k| -k).collect(),
             min: if min.is_finite() { min } else { 0.0 },
             max: if max.is_finite() { max } else { 0.0 },
         }
@@ -351,6 +352,12 @@ impl StructuralResults {
 pub fn join_fields(field: &mut SurfaceField, other: SurfaceField) {
     if other.points.is_empty() {
         return;
+    }
+    // The elements' numbers stay only where both know them.
+    if field.owners.len() == field.triangles.len() && other.owners.len() == other.triangles.len() {
+        field.owners.extend(&other.owners);
+    } else {
+        field.owners.clear();
     }
     let offset = field.points.len() as u32;
     let empty = field.points.is_empty();

@@ -680,3 +680,11 @@ mod nested_link_edit_7205_tests;
 // A command array's set_parameter entries with plain values, set with one
 // rebuild (mitcad#7909).
 mod parameters_together_7909_tests;
+
+// A 3D sketch's Line that runs on past the points it is drawn through
+// (mitcad#8106).
+mod sketch3d_line_extension_8106_tests;
+
+// A PDF underlay converted to lines, polylines, hatches and texts, edited
+// and written as DXF and DWG (mitcad#8119).
+mod drafting_convert_pdf_8119_tests;

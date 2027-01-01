@@ -53,7 +53,11 @@ public:
   // `tool_box`; none when there are too few to be worth it. `unified`: the
   // body is a merged result (Shape::unified), so nothing in a feature can
   // merge after the operation either, and the checks for that are skipped.
-  static std::optional<FarFeatures> split(const TopoDS_Shape& body, const Bnd_Box& tool_box, bool unified);
+  // `face_boxes`: the boxes of the body's faces (BRepBndLib::Add without
+  // meshes), in TopExp_Explorer's order, where they are known (mitcad#8037);
+  // else empty.
+  static std::optional<FarFeatures> split(const TopoDS_Shape& body, const Bnd_Box& tool_box, bool unified,
+                                          const std::vector<Bnd_Box>& face_boxes);
 
   // The body without them: a closed solid, in a compound when the body was.
   const TopoDS_Shape& reduced() const { return m_reduced; }

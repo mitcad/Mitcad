@@ -10,6 +10,7 @@
 #include <exception>
 #include <map>
 #include <memory>
+#include <new>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -395,6 +396,8 @@ TopoDS_Shape conic_rounding(const Valley& valley, const TopoDS_Shape& rods, cons
   } catch (const Standard_Failure& error) {
     refused(std::string("the conic's re-cut of a valley failed: ") + error.what());
     return TopoDS_Shape();
+  } catch (const std::bad_alloc&) {
+    throw;
   } catch (const std::exception& error) {
     refused(std::string("the conic's re-cut of a valley failed: ") + error.what());
     return TopoDS_Shape();

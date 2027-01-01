@@ -317,6 +317,27 @@ fn missing_faces_are_explained() {
     // The person reads a whole message without the name (mitcad#1626).
     assert_eq!(message.message, "the body has no such face");
 
+    // A piece of a face that is whole: which one to pick again (W-768).
+    let mut b = block();
+    let whole = top(&b);
+    let mut piece = whole.clone();
+    piece.split.push(1);
+    let delete = add!(
+        b,
+        json!({"type": "delete_face", "body": b.body, "faces": [piece]}),
+    )
+    .unwrap();
+    let FeatureStatus::Failed(message) = status(&b, delete) else {
+        panic!("expected a failure");
+    };
+    assert_eq!(
+        message,
+        format!(
+            "the body has no face {piece} of its own, only face {whole}, which it was a part of; \
+             pick it again"
+        )
+    );
+
     // A face the kernel lost after a feature.
     let mut b = block();
     let offset = add!(
@@ -1025,6 +1046,61 @@ fn fillet_full_round_reads_writes_and_rebuilds() {
     .unwrap_err()
     .to_string();
     assert!(error.contains("not every edge of the body"), "{error}");
+}
+
+/// Fillet's Topology (mitcad#8064): the choice among a picked face's edges
+/// reaches the kernel, is written as it was read (left out for both kinds),
+/// and is worked out again on the body an edit upstream leaves. Without a
+/// face there is nothing to choose among: refused.
+#[test]
+fn fillet_topology_reaches_the_kernel_and_is_kept() {
+    for (topology, said) in [
+        (json!("rounded"), "Rounded edges"),
+        (json!("fillet"), "Fillet edges"),
+        (json!("both"), ""),
+    ] {
+        let mut b = block();
+        let face = top(&b);
+        let fillet = add!(
+            b,
+            json!({"type": "fillet", "body": b.body, "sets": [
+                {"faces": [face], "topology": topology,
+                 "size": {"type": "constant", "radius": 2}}]}),
+        )
+        .unwrap();
+        assert_eq!(status(&b, fillet), FeatureStatus::Ok);
+        b.doc.set_parameter("d3", 30.0).unwrap();
+        assert_eq!(status(&b, fillet), FeatureStatus::Ok);
+        let made = history(&b, b.body);
+        assert!(made.starts_with("fillet(prism(F2:0..30)"), "{made}");
+        assert_eq!(made.contains(" edges"), !said.is_empty(), "{made}");
+        assert!(made.contains(said), "{made}");
+        let json = b.doc.to_json();
+        let design: Value = serde_json::from_str(&json).unwrap();
+        let written = design["features"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["uid"] == json!(fillet))
+            .cloned()
+            .unwrap();
+        let kept = written["sets"][0].get("topology").cloned();
+        assert_eq!(kept, (!said.is_empty()).then_some(topology));
+        let loaded =
+            crate::Document::from_json(&json, crate::testing::MockKernel::default()).unwrap();
+        assert_eq!(loaded.to_json(), json);
+    }
+    let mut b = block();
+    let edge = top_edge(b.extrude, 1, &b.region, 0);
+    let error = add!(
+        b,
+        json!({"type": "fillet", "body": b.body, "sets": [
+            {"edges": [edge], "topology": "rounded",
+             "size": {"type": "constant", "radius": 2}}]}),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(error.contains("the set has no face"), "{error}");
 }
 
 /// A draft about fixed edges (mitcad#2834): each face turns about its own

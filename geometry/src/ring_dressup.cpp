@@ -201,9 +201,11 @@ std::optional<Section> section_of(const Shape& body, const RingEdge& ring) {
   const V2 behind = -beyond * unit(*ua + *ub);
   section.outline = {at(a), at(a + beyond * away(*ua, *ub)), at(behind), at(b + beyond * away(*ub, *ua)),
                      at(b)};
-  // The section must stay off the axis.
+  // The section must stay off the axis, on the edge's side of it: a dressup
+  // larger than the circle's radius reaches past the axis, where the turned
+  // section would run through itself (mitcad#8032).
   for (const gp_Pnt& point : section.outline) {
-    if (gp_Lin(axis).Distance(point) < 1.0e-6 * std::max(1.0, radius)) {
+    if (gp_Vec(axis.Location(), point).Dot(gp_Vec(r_dir)) < 1.0e-6 * std::max(1.0, radius)) {
       return std::nullopt;
     }
   }

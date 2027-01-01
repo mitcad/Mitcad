@@ -355,9 +355,9 @@ fn makers(geometry: &GeomRef, out: &mut BTreeSet<FeatureUid>) {
 
 /// How a component's mount holes lie on the face, seen from outside it:
 /// `spots` their centres, `middle` the centre of the rectangle around them.
-struct Spots {
-    spots: Vec<V2>,
-    middle: V2,
+pub struct Spots {
+    pub spots: Vec<V2>,
+    pub middle: V2,
 }
 
 impl Spots {
@@ -395,19 +395,19 @@ fn gap(a: V2, b: V2) -> f64 {
 }
 
 /// A position of the mount holes over holes of the face.
-struct Pose {
+pub struct Pose {
     /// The hole of the face under each mount hole.
-    under: Vec<usize>,
+    pub under: Vec<usize>,
     /// The two mount holes that fix it: the second None for one hole.
     by: (usize, Option<usize>),
-    at: V2,
+    pub at: V2,
     turn: f64,
 }
 
 /// Every position in which each of `mount`'s holes lies over one of
 /// `holes`, their axes within [`MOUNT_TOLERANCE`]; `turn` the turn of a
 /// component with one hole, which can be turned freely on it.
-fn poses(mount: &Spots, holes: &[V2], turn: f64) -> Vec<Pose> {
+pub fn poses(mount: &Spots, holes: &[V2], turn: f64) -> Vec<Pose> {
     let spots = &mount.spots;
     let Some(first) = spots.first() else {
         return Vec::new();
@@ -1279,47 +1279,4 @@ pub(crate) fn face_mount_json(mount: &FaceMount, host: &Transform) -> Value {
                 .collect::<Vec<_>>(),
         })).collect::<Vec<_>>(),
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn spots(spots: &[V2]) -> Spots {
-        let mid = |i: usize| {
-            let all = || spots.iter().map(|s| s[i]);
-            (all().fold(f64::INFINITY, f64::min) + all().fold(f64::NEG_INFINITY, f64::max)) / 2.0
-        };
-        Spots {
-            spots: spots.to_vec(),
-            middle: [mid(0), mid(1)],
-        }
-    }
-
-    #[test]
-    fn a_square_pattern_fits_a_square_pattern_four_ways() {
-        let square = [[0.0, 0.0], [30.0, 0.0], [30.0, 30.0], [0.0, 30.0]];
-        let holes = square.map(|p| [p[0] + 100.0, p[1] + 40.0]);
-        let found = poses(&spots(&square), &holes, 0.0);
-        assert_eq!(found.len(), 4);
-        for pose in &found {
-            assert!(gap(pose.at, [115.0, 55.0]) < 1e-9, "{:?}", pose.at);
-            assert_eq!(pose.under.len(), 4);
-        }
-    }
-
-    #[test]
-    fn holes_off_by_more_than_the_tolerance_are_no_match() {
-        let two = spots(&[[0.0, 0.0], [30.0, 0.0]]);
-        assert_eq!(
-            poses(&two, &[[5.0, 5.0], [35.0, 5.0], [90.0, 5.0]], 0.0).len(),
-            2
-        );
-        assert!(poses(&two, &[[5.0, 5.0], [35.1, 5.0]], 0.0).is_empty());
-        // One hole: over every hole, turned as the component is.
-        let one = spots(&[[4.0, 0.0]]);
-        let found = poses(&one, &[[5.0, 5.0], [35.0, 5.0]], PI / 2.0);
-        assert_eq!(found.len(), 2);
-        assert!(gap(found[0].at, [5.0, 5.0]) < 1e-9);
-    }
 }

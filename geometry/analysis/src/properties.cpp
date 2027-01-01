@@ -146,6 +146,16 @@ struct BodyIntegrals::State {
 
 BodyIntegrals::BodyIntegrals(const TopoDS_Shape& shape) : m_state(std::make_unique<State>(shape)) {}
 
+BodyIntegrals::BodyIntegrals(const TopoDS_Shape& shape, const std::shared_ptr<const detail::BodySums>& source,
+                             const gp_Trsf& motion)
+    : BodyIntegrals(shape) {
+  if (source) {
+    m_state->body.take_moved(*source, motion);
+  }
+}
+
+std::shared_ptr<const detail::BodySums> BodyIntegrals::sums() const { return m_state->body.sums(); }
+
 BodyIntegrals::~BodyIntegrals() = default;
 
 bool BodyIntegrals::of(const TopoDS_Shape& shape) const { return m_state->body.shape().IsEqual(shape); }

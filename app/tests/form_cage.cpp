@@ -574,6 +574,21 @@ void transformTests() {
   CHECK(editCommand(QStringLiteral("F1"), edit, Picked(), false).isEmpty());
   CHECK(!editRefusal(edit, Picked()).isEmpty());
   CHECK(editRefusal(edit, top).isEmpty());
+  // The scales (mitcad#8224), before the turn and the move; all 1 with every
+  // other value 0 is nothing; one of 0 or less is refused in words.
+  Edit wider;
+  wider.action = Action::Transform;
+  wider.scale = {2, 1, 1};
+  const QJsonObject scaled = editCommand(QStringLiteral("F1"), wider, top, false);
+  CHECK(scaled.value(QStringLiteral("cmd")).toString() == QStringLiteral("form.transform"));
+  CHECK(scaled.value(QStringLiteral("factors")).toArray() == (QJsonArray{2, 1, 1}));
+  CHECK(editRefusal(wider, top).isEmpty());
+  wider.scale = {1, 1, 1};
+  CHECK(editCommand(QStringLiteral("F1"), wider, top, false).isEmpty());
+  wider.scale = {1, 0, 1};
+  wider.move = {1, 0, 0};
+  CHECK(editCommand(QStringLiteral("F1"), wider, top, false).isEmpty());
+  CHECK(!editRefusal(wider, top).isEmpty());
   // The choice and its undo step; every kind of pick.
   CHECK(actionOf(QStringLiteral("transform")) == Action::Transform);
   CHECK(actionKey(Action::Transform) == QStringLiteral("transform"));

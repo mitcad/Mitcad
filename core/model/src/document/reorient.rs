@@ -998,6 +998,7 @@ fn turn_state(
     for comment in &mut state.comments {
         crate::reorient::turn_comment(comment, &context);
     }
+    crate::reorient::turn_notebook(&mut state.notebook, &context);
     // Where accepted overlaps are on bodies of the turned components
     // (mitcad#7242).
     let owners: BTreeMap<BodyUid, ComponentUid> = state

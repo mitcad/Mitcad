@@ -48,6 +48,9 @@ struct ViewCovering {
   std::vector<CubeCard> cubeCards;
   QMargins insets;
   QMargins cubeInsets;
+  // The message band's row while no message shows, 0 while one does: `insets`
+  // have it then (mitcad#8158).
+  int messageRow = 0;
   std::vector<QRect> covered;
   std::vector<QRect> topCards;
   int topBottom = 0;

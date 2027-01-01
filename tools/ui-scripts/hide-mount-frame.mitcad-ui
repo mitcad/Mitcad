@@ -1,12 +1,9 @@
 # SPDX-License-Identifier: MIT
-# Hiding a mount frame from the view (mitcad#7679), the shared input script
-# of tools/ui-hide-mount-frame-test.sh (Linux),
-# tools/ui-windows-hide-mount-frame-test.ps1 (Windows) and
-# tools/ui-macos-hide-mount-frame-test.sh (macOS), on
+# Hiding a mount frame from the view (mitcad#7679), the input script
+# of tools/ui-hide-mount-frame-test.sh, on
 # hide-mount-frame.json: the component Part:1 (O1) with the mount frames
 # F2 and F3 beside each other above its box. The view logs where each frame
-# it draws is; a frame it logs no place for is hidden. ASCII only: the
-# Windows runner copies it as ASCII.
+# it draws is; a frame it logs no place for is hidden.
 #   1. A click on F2 and V: it is hidden, F3 stays; Undo shows it.
 #   2. A right-click on F2, Hide > Hide Joint Origin: the same.
 #   3. Hide > Hide Origins of Part: both frames hidden; Undo shows them.

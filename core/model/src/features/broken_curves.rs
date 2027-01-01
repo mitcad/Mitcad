@@ -44,6 +44,16 @@ fn with_pieces(curves: &mut Vec<EntityUid>, broken: &Broken) -> bool {
 pub fn take_broken_curves(feature: &mut FeatureDef, sketch: FeatureUid, broken: &Broken) -> bool {
     let mut changed = false;
     let _ = for_each_path(feature, &mut |_: &str, held: HeldPath<'_>| {
+        // A path of several sources (mitcad#8169).
+        let held = match held {
+            HeldPath::Curves(CurvePath::Joined(path)) => {
+                if !path.chain {
+                    changed |= picks_with_pieces(&mut path.joined, sketch, broken);
+                }
+                return Ok(());
+            }
+            held => held,
+        };
         if let HeldPath::Curves(CurvePath::Spatial(path))
         | HeldPath::Curves(CurvePath::Path(PathRef::Spatial(path)))
         | HeldPath::Ref(PathRef::Spatial(path)) = held
@@ -176,33 +186,41 @@ pub fn take_broken_curves(feature: &mut FeatureDef, sketch: FeatureUid, broken: 
             }
         }
         FeatureDef::CompositeCurve(composite) if !composite.chain => {
-            let mut picks: Vec<EntityUid> = Vec::new();
-            for pick in &composite.curves {
-                if let CompositePick::SketchCurve { sketch: of, curve } = pick
-                    && *of == sketch
-                {
-                    picks.push(*curve);
-                }
-            }
-            for (curve, pieces) in broken {
-                let at = composite.curves.iter().position(|pick| {
-                    matches!(pick, CompositePick::SketchCurve { sketch: of, curve: c }
-                        if *of == sketch && c == curve)
-                });
-                if let Some(at) = at {
-                    let new: Vec<CompositePick> = pieces
-                        .iter()
-                        .filter(|p| !picks.contains(p))
-                        .map(|p| CompositePick::SketchCurve { sketch, curve: *p })
-                        .collect();
-                    changed |= !new.is_empty();
-                    for (k, pick) in new.into_iter().enumerate() {
-                        composite.curves.insert(at + 1 + k, pick);
-                    }
-                }
-            }
+            changed |= picks_with_pieces(&mut composite.curves, sketch, broken);
         }
         _ => {}
+    }
+    changed
+}
+
+/// A Composite Curve's picks, or a path's of several sources, with the pieces
+/// of the broken curves of `sketch` after the piece that kept the id. True
+/// when any were added.
+fn picks_with_pieces(picks: &mut Vec<CompositePick>, sketch: FeatureUid, broken: &Broken) -> bool {
+    let mut changed = false;
+    let picked: Vec<EntityUid> = picks
+        .iter()
+        .filter_map(|pick| match pick {
+            CompositePick::SketchCurve { sketch: of, curve } if *of == sketch => Some(*curve),
+            _ => None,
+        })
+        .collect();
+    for (curve, pieces) in broken {
+        let at = picks.iter().position(|pick| {
+            matches!(pick, CompositePick::SketchCurve { sketch: of, curve: c }
+                if *of == sketch && c == curve)
+        });
+        if let Some(at) = at {
+            let new: Vec<CompositePick> = pieces
+                .iter()
+                .filter(|p| !picked.contains(p))
+                .map(|p| CompositePick::SketchCurve { sketch, curve: *p })
+                .collect();
+            changed |= !new.is_empty();
+            for (k, pick) in new.into_iter().enumerate() {
+                picks.insert(at + 1 + k, pick);
+            }
+        }
     }
     changed
 }

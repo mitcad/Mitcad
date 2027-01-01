@@ -88,6 +88,26 @@ void everyInputTests() {
   }
 }
 
+// What Delete takes away (mitcad#8152): its outline over a copper, a red, a
+// white and a black body, and over one in the red itself.
+void takenAwayTests() {
+  const QColor bodies[] = {QColor(0xc0, 0x6c, 0x3e), QColor(0xc0, 0x20, 0x20), QColor(Qt::white), QColor(Qt::black),
+                           viewColor(ColorRole::PreviewRemove, false)};
+  for (const bool dark : {false, true}) {
+    const QColor red = viewColor(ColorRole::PreviewRemove, dark);
+    for (const QColor& body : bodies) {
+      const QColor outline = takenAwayOutline(body, dark);
+      if (contrastRatio(outline, body) < kHoverContrast) {
+        std::fprintf(stderr, "hover_contrast.cpp: outline %s over %s: %.2f:1\n", qPrintable(outline.name()),
+                     qPrintable(body.name()), contrastRatio(outline, body));
+        ++failures;
+      }
+      // Still the red: its hue, unless it had to go up to white.
+      CHECK(outline.hsvSaturation() == 0 || qAbs(outline.hsvHue() - red.hsvHue()) <= 2);
+    }
+  }
+}
+
 } // namespace
 
 int hoverContrastTests() {
@@ -95,6 +115,7 @@ int hoverContrastTests() {
   datumOrangeTests();
   keptTests();
   everyInputTests();
+  takenAwayTests();
   return failures;
 }
 MITCAD_UNIT_TEST(hoverContrastTests);

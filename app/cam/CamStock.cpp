@@ -1301,28 +1301,24 @@ UncutStock uncutStock(const QJsonObject& work, int segments) {
   if (!frame.valid || segments < 3) {
     return stock;
   }
-  const auto segment = [&stock, &frame](const Point3& a, const Point3& b) {
-    push3(stock.edges, frame.toModel(a));
-    push3(stock.edges, frame.toModel(b));
+  const auto segment = [&stock](const WorkFrame& at, const Point3& a, const Point3& b) {
+    push3(stock.edges, at.toModel(a));
+    push3(stock.edges, at.toModel(b));
   };
-  if (work.contains(QStringLiteral("turning"))) {
-    // A lathe's bar: the same section turnedStockMesh revolves for
-    // Simulate, before any cut (one ring from the back to the face).
-    const QJsonObject turning = work.value(QStringLiteral("turning")).toObject();
-    const QJsonObject part = turning.value(QStringLiteral("part")).toObject();
-    const double outer = part.value(QStringLiteral("stock_radius")).toDouble();
-    const double inner = std::max(0.0, part.value(QStringLiteral("stock_inner_radius")).toDouble());
-    const double face = part.value(QStringLiteral("stock_face")).toDouble();
-    const double back = turning.value(QStringLiteral("stock_back")).toDouble();
+  // A bar about the Z of `about` from `back` to `face`: the same section
+  // turnedStockMesh revolves for Simulate, before any cut (one ring from the
+  // back to the face).
+  const auto bar = [&stock, &segment, segments](const WorkFrame& about, double outer, double inner, double back,
+                                                double face) {
     if (!(outer > inner + kEmpty) || !(face > back + kEmpty)) {
-      return stock;
+      return;
     }
     stock.surface = turnedStockMesh({{QStringLiteral("z"), QJsonArray{back, face}},
                                      {QStringLiteral("inner"), QJsonArray{inner, inner}},
                                      {QStringLiteral("outer"), QJsonArray{outer, outer}}},
-                                    frame, segments);
+                                    about, segments);
     if (stock.surface.empty()) {
-      return stock;
+      return;
     }
     stock.kinds << (inner > kEmpty ? QStringLiteral("tube") : QStringLiteral("bar"));
     const double step = 2.0 * 3.14159265358979323846 / segments;
@@ -1332,11 +1328,19 @@ UncutStock uncutStock(const QJsonObject& work, int segments) {
           continue;
         }
         for (int k = 0; k < segments; ++k) {
-          segment({r * std::cos(step * k), r * std::sin(step * k), h},
+          segment(about, {r * std::cos(step * k), r * std::sin(step * k), h},
                   {r * std::cos(step * (k + 1)), r * std::sin(step * (k + 1)), h});
         }
       }
     }
+  };
+  if (work.contains(QStringLiteral("turning"))) {
+    // A lathe's bar.
+    const QJsonObject turning = work.value(QStringLiteral("turning")).toObject();
+    const QJsonObject part = turning.value(QStringLiteral("part")).toObject();
+    bar(frame, part.value(QStringLiteral("stock_radius")).toDouble(),
+        std::max(0.0, part.value(QStringLiteral("stock_inner_radius")).toDouble()),
+        turning.value(QStringLiteral("stock_back")).toDouble(), part.value(QStringLiteral("stock_face")).toDouble());
     return stock;
   }
   // A mill's box, its bounds in the work frame.
@@ -1351,6 +1355,25 @@ UncutStock uncutStock(const QJsonObject& work, int segments) {
     if (!(max[k] > min[k] + kEmpty)) {
       return stock;
     }
+  }
+  if (const QJsonObject given = work.value(QStringLiteral("stock_bar")).toObject(); !given.isEmpty()) {
+    // A mill's round bar (GitHub #2061) in that box: a frame on its axis,
+    // the box's axes in turn, so that it stays right-handed.
+    const QString axis = given.value(QStringLiteral("axis")).toString();
+    const std::size_t along = axis == QLatin1String("x") ? 0 : axis == QLatin1String("y") ? 1 : 2;
+    Point3 middle{};
+    for (std::size_t k = 0; k < 3; ++k) {
+      middle[k] = (min[k] + max[k]) / 2.0;
+    }
+    const std::array<Point3, 3> axes{frame.x, frame.y, frame.z};
+    WorkFrame about = frame;
+    about.origin = frame.toModel(middle);
+    about.x = axes[(along + 1) % 3];
+    about.y = axes[(along + 2) % 3];
+    about.z = axes[along];
+    const double half = (max[along] - min[along]) / 2.0;
+    bar(about, given.value(QStringLiteral("diameter")).toDouble() / 2.0, 0.0, -half, half);
+    return stock;
   }
   // A corner by its bits: 1 at the most X, 2 at the most Y, 4 at the most Z.
   const auto corner = [&min, &max](int bits) {
@@ -1385,7 +1408,7 @@ UncutStock uncutStock(const QJsonObject& work, int segments) {
   for (int bits = 0; bits < 8; ++bits) {
     for (int axis = 0; axis < 3; ++axis) {
       if ((bits & (1 << axis)) == 0) {
-        segment(corner(bits), corner(bits | (1 << axis)));
+        segment(frame, corner(bits), corner(bits | (1 << axis)));
       }
     }
   }

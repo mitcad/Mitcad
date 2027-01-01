@@ -11,7 +11,8 @@
 # Side, edited again each time; the point dragged by its handle, put below a
 # construction point and typed; three points added as three snap fits in one
 # undo step, with their windows in a mating body wider by the plastic rule's
-# clearance. The pictures are kept in MITCAD_UI_LOG_DIR when the check gives
+# clearance; snap fits of a placed component edited with their points kept
+# (mitcad#8162). The pictures are kept in MITCAD_UI_LOG_DIR when the check gives
 # one, else in build/ (overwritten by the next run). Qt's GTK platform theme
 # gives the palettes, as in ui-weld-figure-test.sh.
 #

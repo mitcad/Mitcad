@@ -1,0 +1,33 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Blend Curve between ends of two runs of one Intersection Curve (mitcad#8128, GitHub mitcad/Mitcad#2153), with the geometry kernel: Extrude1 (F2), a tube of radius 8 about X as a surface, x -60 to 60, cut lengthwise by XZ: IntersectionCurve1 (F3), the two lines z = +-8 on y = 0. The report's pair is on one side: the ends at x = 60 of both lines."},
+  {"cmd": "sketch.create", "plane": "yz"},
+  {"cmd": "sketch.circle", "sketch": "F1", "mode": "center", "center": [0, 0], "radius": 8},
+  {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "curves": {"sketch": "F1", "curves": ["c1"]}, "extent": {"type": "symmetric", "distance": 60}, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "intersection_curve", "first": {"geometry": ["xz"]}, "second": {"geometry": [{"body": "F2.b0"}]}}},
+  {"expect": {"feature": "IntersectionCurve1", "status": "ok"}},
+
+  {"comment": "BlendCurve1 (F4), Tangent at both; planes (F5, F6) and points (F7, F8) at its start and its end: it leaves the upper line along +X and arrives at the lower one along -X."},
+  {"cmd": "add_feature", "def": {"type": "blend_curve",
+    "first": {"curve": {"feature": "F3"}, "end": "end", "run": {"picked": 0, "ends": [[[-60, 0, 8], [60, 0, 8]], [[-60, 0, -8], [60, 0, -8]]]}},
+    "second": {"curve": {"feature": "F3"}, "end": "end", "run": {"picked": 1, "ends": [[[-60, 0, 8], [60, 0, 8]], [[-60, 0, -8], [60, 0, -8]]]}}}},
+  {"expect": {"feature": "BlendCurve1", "status": "ok", "explain": [{"query": "feature", "uid": "F4"}, {"query": "feature_curves"}]}},
+  {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "along_path", "path": {"feature": "F4"}, "distance": 0}}},
+  {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "along_path", "path": {"feature": "F4"}, "distance": 1}}},
+  {"cmd": "add_feature", "def": {"type": "construction_point", "definition": {"type": "along_path", "path": {"feature": "F4"}, "distance": 0}}},
+  {"cmd": "add_feature", "def": {"type": "construction_point", "definition": {"type": "along_path", "path": {"feature": "F4"}, "distance": 1}}},
+  {"expect": {"query": {"query": "datum", "uid": "F5"}, "result": {"normal": [1, 0, 0]}, "tolerance": 1e-5}},
+  {"expect": {"query": {"query": "datum", "uid": "F6"}, "result": {"normal": [-1, 0, 0]}, "tolerance": 1e-5}},
+  {"expect": {"query": {"query": "datum", "uid": "F7"}, "result": {"point": [60, 0, 8]}, "tolerance": 1e-5}},
+  {"expect": {"query": {"query": "datum", "uid": "F8"}, "result": {"point": [60, 0, -8]}, "tolerance": 1e-5}},
+
+  {"comment": "The tube 20 mm longer at each side: the blend moves with the same two ends."},
+  {"cmd": "edit_feature", "uid": "F2", "def": {"type": "extrude", "surface": true, "curves": {"sketch": "F1", "curves": ["c1"]}, "extent": {"type": "symmetric", "distance": 80}, "operation": "new_body"}},
+  {"expect": {"feature": "BlendCurve1", "status": "ok", "explain": [{"query": "feature", "uid": "F4"}, {"query": "feature_curves"}]}},
+  {"expect": {"query": {"query": "datum", "uid": "F7"}, "result": {"point": [80, 0, 8]}, "tolerance": 1e-5}},
+  {"expect": {"query": {"query": "datum", "uid": "F8"}, "result": {"point": [80, 0, -8]}, "tolerance": 1e-5}},
+
+  {"comment": "Only the upper line kept: the lower one's end is lost, and said."},
+  {"cmd": "edit_feature", "uid": "F3", "def": {"type": "intersection_curve", "first": {"geometry": ["xz"]}, "second": {"geometry": [{"body": "F2.b0"}]}, "keep": [0, 0, 3]}},
+  {"expect": {"feature": "BlendCurve1", "status": "error", "error_contains": "can no longer be found"}}
+]

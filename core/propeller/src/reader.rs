@@ -8,8 +8,11 @@
 //!
 //! The leading edge is on the side where a section is thickest, whichever
 //! end is the thinner one, and goes first; the thrust
-//! points to the side the blades' pitch screws to. Everything is in the
-//! design's millimeters and coordinates.
+//! points to the side the blades' pitch screws to. A bent plate, as thick all
+//! along, pulls to the side it is bent to, and that tells its leading edge. A
+//! flat one, and a wind turbine's, which may be bent either way, leads with its
+//! round edge where the other one is cut off square.
+//! Everything is in the design's millimeters and coordinates.
 
 use std::f64::consts::PI;
 
@@ -20,6 +23,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::control::{Control, PropellerError, refused};
 use crate::rotor::{Rotor, Station};
+
+mod duct;
+
+pub use duct::{DuctReading, VanesReading, read_duct};
 
 /// The places a blade is read at.
 const STATIONS: usize = 32;
@@ -33,6 +40,9 @@ const ROOT: f64 = 0.4;
 /// Where the blades' sections are asked which edge leads, by the radius: the
 /// first one is the blades' own place, and all three have a vote.
 const ASKED: [f64; 3] = [0.75, 0.6, 0.9];
+/// The camber from which the bend of a section that is as thick behind its
+/// middle as before it tells the side it pulls to.
+const BENT: f64 = 0.01;
 /// The most the blades may differ: chord by its share, twist and spacing.
 const ALIKE: (f64, f64, f64) = (0.03, PI / 180.0, 2.0 * PI / 180.0);
 
@@ -42,6 +52,43 @@ pub struct Axis {
     pub origin: Vec3,
     /// Any length but 0.
     pub direction: Vec3,
+}
+
+/// What the blades are read as: its words tell the user what to check. The
+/// blades themselves are read alike.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RotorUse {
+    #[default]
+    Propeller,
+    /// mitcad#8139.
+    WindTurbine,
+    /// mitcad#8138: a ring may close the blades' tips, and the blades may
+    /// stand unevenly round the axis.
+    Fan,
+}
+
+impl RotorUse {
+    fn word(
+        self,
+        propeller: &'static str,
+        wind_turbine: &'static str,
+        fan: &'static str,
+    ) -> &'static str {
+        match self {
+            Self::Propeller => propeller,
+            Self::WindTurbine => wind_turbine,
+            Self::Fan => fan,
+        }
+    }
+
+    /// Why blades whose tips a ring closes are not read.
+    fn closed(self) -> &'static str {
+        self.word(
+            "a ring closes the blades' tips: only open propellers are calculated",
+            "a ring closes the blades' tips: only open wind turbines are calculated",
+            "the blades' tips are closed by more than one ring",
+        )
+    }
 }
 
 /// What the user set, and where an axis may be.
@@ -55,6 +102,7 @@ pub struct ReadOptions {
     pub reverse: bool,
     /// Where the blades begin, mm from the axis.
     pub blade_start: Option<f64>,
+    pub used_as: RotorUse,
 }
 
 /// A blade at one radius.
@@ -74,6 +122,15 @@ pub struct BladeStation {
     pub height: f64,
 }
 
+/// A ring that joins the blades' tips.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RingReading {
+    /// Its outer radius, mm; the blades end at its inner one.
+    pub outer: f64,
+    /// Along the axis, mm.
+    pub width: f64,
+}
+
 /// A propeller as read.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BladeReading {
@@ -91,6 +148,8 @@ pub struct BladeReading {
     pub thrust_direction: Vec3,
     /// What the propeller turns about by the right-hand rule (unit).
     pub rotation_axis: Vec3,
+    /// The ring at the tips; only a fan may have one.
+    pub ring: Option<RingReading>,
     /// What the user should check, in words.
     pub notes: Vec<String>,
 }
@@ -155,6 +214,7 @@ struct Turned {
     points: Vec<Vec3>,
     triangles: Vec<[u32; 3]>,
     radius: f64,
+    used_as: RotorUse,
 }
 
 /// One blade's section in a cut.
@@ -166,6 +226,15 @@ struct Read {
     quarter: (f64, f64),
     /// Whether the rear edge leads.
     reversed: bool,
+}
+
+/// The side along the rising angle, 1 or −1, on which a section has its round
+/// edge, where the other one is cut off square.
+fn round_side(place: &SectionPlace) -> Option<f64> {
+    let lead = (place.leading[0] - place.trailing[0]).signum();
+    place
+        .round_leads
+        .map(|round| if round { lead } else { -lead })
 }
 
 /// Which way the blades go: along the rising angle or against it, and the
@@ -234,6 +303,33 @@ impl Turned {
         Ok((!loops.is_empty() && loops.iter().all(|l| !l.whole)).then_some(loops.len()))
     }
 
+    /// The inner radius of a ring that closes the blades' tips.
+    fn ring_inside(&self, control: &Control) -> Result<Option<f64>, PropellerError> {
+        let separate = |radius: f64| -> Result<bool, PropellerError> {
+            Ok(self.blades(radius)?.is_some_and(|count| count >= 2))
+        };
+        let place = |i: usize| self.radius * LAST * i as f64 / SCAN as f64;
+        if separate(place(SCAN))? {
+            return Ok(None);
+        }
+        for i in (SCAN / 2..SCAN).rev() {
+            control.check()?;
+            if separate(place(i))? {
+                let (mut low, mut high) = (place(i), place(i + 1));
+                for _ in 0..20 {
+                    let middle = 0.5 * (low + high);
+                    if separate(middle)? {
+                        low = middle;
+                    } else {
+                        high = middle;
+                    }
+                }
+                return Ok(Some(low));
+            }
+        }
+        Ok(None)
+    }
+
     /// The blade count and where the blades begin.
     fn begin(&self, control: &Control) -> Result<(usize, f64), PropellerError> {
         let place = |i: usize| self.radius * LAST * i as f64 / SCAN as f64;
@@ -245,13 +341,15 @@ impl Turned {
         let blades = match counts[3 * SCAN / 4] {
             Some(count) if count >= 2 => count,
             _ => {
-                return refused(
+                return refused(self.used_as.word(
                     "no separate blades were found around the axis: pick the axis the propeller turns about",
-                );
+                    "no separate blades were found around the axis: pick the axis the wind turbine turns about",
+                    "no separate blades were found around the axis: pick the axis the fan turns about",
+                ));
             }
         };
         if counts[SCAN].is_none() {
-            return refused("a ring closes the blades' tips: only open propellers are calculated");
+            return refused(self.used_as.closed());
         }
         let last_other = (1..=SCAN)
             .rev()
@@ -305,8 +403,9 @@ impl Turned {
     }
 
     /// Which way the sections farther in and out lead along the rising angle:
-    /// each one that is certain, 1 or −1, and whether one has a blunt edge.
-    fn others_lead(&self) -> (Vec<f64>, bool) {
+    /// each one that is certain, 1 or −1; whether one has a blunt edge; and on
+    /// which side the round edge is of each that has a round and a square one.
+    fn others_lead(&self) -> (Vec<f64>, bool, Vec<f64>) {
         let read: Vec<SectionPlace> = ASKED[1..]
             .iter()
             .filter_map(|share| {
@@ -320,7 +419,8 @@ impl Turned {
             .filter(|place| place.certain)
             .map(|place| (place.leading[0] - place.trailing[0]).signum())
             .collect();
-        (leads, read.iter().any(|place| place.blunt))
+        let round = read.iter().filter_map(round_side).collect();
+        (leads, read.iter().any(|place| place.blunt), round)
     }
 
     /// Which way the propeller turns and pulls, from the blades at 75 % of
@@ -335,22 +435,56 @@ impl Turned {
                 .map_err(|why| PropellerError::Refused(format!("a blade cannot be read: {why}")))
         };
         let (mut outline, mut place) = read(false)?;
-        let (others, blunt) = self.others_lead();
+        let (others, blunt, others_round) = self.others_lead();
         let own = (place.leading[0] - place.trailing[0]).signum();
         let against = others.iter().filter(|lead| **lead != own).count();
         if against > others.len() - against + usize::from(place.certain) {
             (outline, place) = read(true)?;
         }
-        if !place.certain && others.is_empty() {
-            notes.push(
-                "Both edges of the blades are alike: check which way the propeller turns."
-                    .to_owned(),
+        // A plate has a round nose, and its rear edge cut off square is the
+        // thicker one. With that one taken as leading, the chord begins at a
+        // corner of the cut, which bends even a flat plate by half its
+        // thickness: so the round edge first, then the bend.
+        let own_round = round_side(&place);
+        let nose_tells =
+            own_round.is_some() && others_round.iter().all(|side| Some(*side) == own_round);
+        if nose_tells && place.round_leads == Some(false) {
+            (outline, place) = read(true)?;
+        }
+        // A blade of sheet or a printed plate is as thick all along. It is bent
+        // to the side it pulls to, where its front edge lies. A wind turbine's
+        // is bent the other way, and a propeller's that stands in the wind is
+        // not: there the bend tells nothing.
+        let bend = outline.camber();
+        let by_bend = self.used_as != RotorUse::WindTurbine && place.even && bend.abs() > BENT;
+        if by_bend {
+            let lead = [0, 1].map(|k| place.leading[k] - place.trailing[k]);
+            // The bent side along the axis, whichever edge is taken as leading.
+            if lead[1] * bend * lead[0] > 0.0 {
+                (outline, place) = read(true)?;
+            }
+        }
+        if nose_tells && !by_bend {
+            let words = self.used_as.word(
+                "One edge of the blades is round and the other cut off square. The round one is taken as the front one: check which way the propeller turns.",
+                "One edge of the blades is round and the other cut off square. The round one is taken as the front one: check which way the wind turbine turns.",
+                "One edge of the blades is round and the other cut off square. The round one is taken as the front one: check which way the fan turns.",
             );
+            notes.push(words.to_owned());
+        } else if by_bend || (!place.certain && others.is_empty()) {
+            let words = self.used_as.word(
+                "Both edges of the blades are alike: check which way the propeller turns.",
+                "Both edges of the blades are alike: check which way the wind turbine turns.",
+                "Both edges of the blades are alike: check which way the fan turns.",
+            );
+            notes.push(words.to_owned());
         } else if against > 0 || !place.certain || place.blunt || blunt {
-            notes.push(
-                "The blades' rear edge is thick. The edge nearer the thickest part of the blades is taken as the front one: check which way the propeller turns."
-                    .to_owned(),
+            let words = self.used_as.word(
+                "The blades' rear edge is thick. The edge nearer the thickest part of the blades is taken as the front one: check which way the propeller turns.",
+                "The blades' rear edge is thick. The edge nearer the thickest part of the blades is taken as the front one: check which way the wind turbine turns.",
+                "The blades' rear edge is thick. The edge nearer the thickest part of the blades is taken as the front one: check which way the fan turns.",
             );
+            notes.push(words.to_owned());
         }
         let mut lead = [0, 1].map(|k| place.leading[k] - place.trailing[k]);
         // The bent side, seen from the trailing edge toward the leading one.
@@ -358,10 +492,12 @@ impl Turned {
         if reverse {
             lead = lead.map(|v| -v);
             // A thin edge ahead: NACA TN 3361 and SAND80-2114, table 2.
-            notes.push(
-                "As set, the blades turn with their rear edge ahead. Their real drag is higher than calculated, and the shaft power with it: by about 7 % on a propeller of 250 mm and by 14 to 33 % on one of 1 m."
-                    .to_owned(),
+            let words = self.used_as.word(
+                "As set, the blades turn with their rear edge ahead. Their real drag is higher than calculated, and the shaft power with it: by about 7 % on a propeller of 250 mm and by 14 to 33 % on one of 1 m.",
+                "As set, the blades turn with their rear edge ahead. Their real drag is higher than calculated, and the shaft power lower.",
+                "As set, the blades turn with their rear edge ahead. Their real drag is higher than calculated, and the shaft power with it.",
             );
+            notes.push(words.to_owned());
         }
         let flat = (lead[1] / lead[0].abs().max(f64::MIN_POSITIVE)).abs() < 0.005;
         let up = if flat { bent } else { lead[1] };
@@ -380,7 +516,11 @@ pub fn read_blades(
     control: &Control,
 ) -> Result<BladeReading, PropellerError> {
     if points.is_empty() || triangles.is_empty() {
-        return refused("the propeller has no body");
+        return refused(options.used_as.word(
+            "the propeller has no body",
+            "the wind turbine has no body",
+            "the fan has no body",
+        ));
     }
     if let Some(axis) = options.axis {
         return read_about(points, triangles, axis, options, control);
@@ -394,9 +534,18 @@ pub fn read_blades(
             other => return other,
         }
     }
+    let closed = options.used_as.closed();
     refused(match first {
-        Some(why) if options.candidates.len() == 1 => why,
-        _ => "the axis was not found: pick the axis the propeller turns about".to_owned(),
+        // A ring round the blades of the likeliest axis: no other axis helps.
+        Some(why) if options.candidates.len() == 1 || why == closed => why,
+        _ => options
+            .used_as
+            .word(
+                "the axis was not found: pick the axis the propeller turns about",
+                "the axis was not found: pick the axis the wind turbine turns about",
+                "the axis was not found: pick the axis the fan turns about",
+            )
+            .to_owned(),
     })
 }
 
@@ -421,15 +570,39 @@ fn read_about(
         .collect();
     let radius = turned.iter().map(|p| p[0].hypot(p[1])).fold(0.0, f64::max);
     if !(radius > 0.0 && radius.is_finite()) {
-        return refused("the propeller has no size");
+        return refused(options.used_as.word(
+            "the propeller has no size",
+            "the wind turbine has no size",
+            "the fan has no size",
+        ));
     }
     let (mut points, triangles) = weld(&turned, triangles, 1e-7 * radius);
     let triangles = refine(&mut points, triangles, radius / 30.0);
-    let body = Turned {
+    let mut body = Turned {
         points,
         triangles,
         radius,
+        used_as: options.used_as,
     };
+    let mut ring = None;
+    if options.used_as == RotorUse::Fan
+        && let Some(inner) = body.ring_inside(control)?
+    {
+        // The points past the middle of its wall are the ring's own.
+        let (low, high) = body
+            .points
+            .iter()
+            .filter(|p| p[0].hypot(p[1]) > 0.5 * (inner + radius))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), p| {
+                (low.min(p[2]), high.max(p[2]))
+            });
+        ring = Some(RingReading {
+            outer: radius,
+            width: high - low,
+        });
+        body.radius = inner;
+    }
+    let radius = body.radius;
     let (blades, mut start) = body.begin(control)?;
     if let Some(given) = options.blade_start {
         if !(given.is_finite() && given < 0.7 * radius) {
@@ -459,7 +632,7 @@ fn read_about(
         let next = azimuths[(i + 1) % blades];
         ((next - azimuths[i]).rem_euclid(2.0 * PI) - apart).abs() > ALIKE.2
     });
-    if uneven {
+    if uneven && options.used_as != RotorUse::Fan {
         return refused("the blades are not evenly spaced around the axis");
     }
     let first_cut = start + 0.005 * (radius - start);
@@ -493,6 +666,7 @@ fn read_about(
         stations,
         thrust_direction: v3::scale(direction, sense.thrust),
         rotation_axis: v3::scale(direction, sense.ahead),
+        ring,
         notes,
     })
 }

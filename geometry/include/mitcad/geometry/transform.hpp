@@ -43,4 +43,14 @@ ShapePtr move_shape(const Shape& shape, const Affine& map, const std::string& re
 // the shapes is thrown as transform_shape throws it.
 std::vector<ShapePtr> transform_shapes(const std::vector<ShapePtr>& shapes, const std::vector<Affine>& maps);
 
+struct BoundingBox; // (query.hpp)
+
+// bounding_box (query.hpp) of the shape placed by `placement`, along the
+// axes it is placed in: the tight box of its trimmed faces there. A rigid
+// placement makes no named copy (naming the edges of a turned one measures
+// them), and the box of each rotation is kept with the shape, whatever the
+// translation (mitcad#8051: Physical Properties of an assembly moved and
+// boxed every turned body anew each time). Any other map boxes a moved copy.
+BoundingBox placed_bounding_box(const Shape& shape, const Affine& placement);
+
 } // namespace mitcad::geometry

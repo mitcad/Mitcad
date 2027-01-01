@@ -428,6 +428,19 @@ no_selection() {
   printf "key Escape\nwait-idle\nexpect-selection 0 0\n"
 }
 
+# open_bodies: the Browser's rows folded but for the Bodies folder, whichever
+# way the design opened: folded when its rows outgrow the Browser (the root's
+# Notebook, mitcad#8137, made them one too many at 1280 x 800), so that the
+# bodies had no row in sight. Collapse All selects the root, cleared here.
+open_bodies() {
+  printf "expect-ever '^Browser opened (folded|expanded|as left): ' 30\n"
+  printf "mark\ncontext-menu-logged '^Browser Root at ' 'Collapse All'\n"
+  printf "wait-log '^Browser collapsed all\$' 10\nwait-idle\n"
+  printf "mark\nclick-logged '^Browser arrow Root/Bodies at '\n"
+  printf "wait-log '^Browser Root/Bodies/Body1 at ' 30\nwait-idle\n"
+  no_selection
+}
+
 # context_menu name regex [entries]: the menu of the logged place, its
 # first row highlighted, saved, closed, and what opening it selected
 # cleared; with entries (a regex), the menu's entries are checked first
@@ -578,6 +591,7 @@ picture() {
   # what is selected keeps the selection (MainWindow::showContextMenu), so
   # the menu is the body's, not its top face's.
   steps=$(
+    open_bodies
     context_menu "$state-browser-root" '^Browser Root at '
     context_menu "$state-browser-component" '^Browser Root/Part:1 at '
     context_menu "$state-browser-body" '^Browser Root/Bodies/Body1 at '
@@ -611,6 +625,7 @@ picture() {
   # mesh is the base feature's body in Bodies beside Body1: Find Repeated
   # Parts (its body menu).
   steps=$(
+    open_bodies
     printf "mark\ncontext-menu-logged '%s' keep-open\nwait-log '^Context menu: '\n" '^Browser Root/Bracket:1 at '
     echo "expect-log '^Context menu Link: (?=.*Show as Envelope…)(?=.*Show in Full)(?=.*Choose Linked Parts…)'"
     echo "expect-popup-entries '[|] Link [|]'"

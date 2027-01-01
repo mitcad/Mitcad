@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+about = "the kernels that the script lists, in their files"
+want = []
+
+[[args]]
+path = "core/import-replay/src/refs.rs"
+text = '''
+fn f() {}
+impl Kernel for Planes {
+    type Shape = ();
+}
+impl Kernel for Cuts {
+    type Shape = ();
+}
+'''
+
+[host.files]
+"tools/light-checks/test-kernels.py" = '''
+CHECK = "test-kernels"
+# Small kernels of one function's tests, which make no document.
+LISTED = {
+    "core/import-replay/src/geometric.rs": {"Faces"},
+    # Two in one file.
+    "core/import-replay/src/refs.rs": {"Planes", "Cuts"},
+}
+MENTIONED = 1
+'''

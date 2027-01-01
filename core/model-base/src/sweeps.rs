@@ -80,7 +80,9 @@ pub struct SweepGuide<'a> {
 /// the path by that angle over the swept length (right hand about the
 /// path's direction); `taper` widens it (positive) or narrows it: the
 /// profile point farthest from the path moves outward by `s tan(taper)` at
-/// distance `s` along the path. Both are ignored with a guide rail.
+/// distance `s` along the path. Both are ignored with a guide rail. Round a
+/// whole closed path the twist must turn the profile onto itself
+/// (mitcad#8102), and a taper is refused.
 ///
 /// Faces: `side(<segment>)` from each profile segment (`#k` pieces where
 /// the path has several curves), caps `start(<region>)` and
@@ -452,6 +454,10 @@ pub enum CoilPosition {
 /// transition, both in addition to `revolutions`; a cone's growth follows
 /// the rise. Not for a spiral.
 ///
+/// `setbacks` (radians, zero for none; mitcad#8169): how far a coil with
+/// `ends` is cut back from each of its original ends; a coil without ends is
+/// given as the shorter one it then is.
+///
 /// Faces: `side<i>` for the section's edges, caps `start` and `end`.
 #[derive(Debug, Clone, Copy)]
 pub struct CoilSpec {
@@ -467,6 +473,7 @@ pub struct CoilSpec {
     pub position: CoilPosition,
     pub size: f64,
     pub ends: [f64; 4],
+    pub setbacks: [f64; 2],
     /// Each side face also named as it was before the coil was built in
     /// pieces of a third of a turn (`side0_whole`, mitcad#7056): for a coil
     /// saved without the choice, whose references may mean the whole faces.
@@ -579,8 +586,8 @@ pub struct RibFarCurve {
     pub corner: bool,
 }
 
-/// Input of [`crate::Kernel::helix`] (FreeCAD's additive and subtractive
-/// helices, mitcad#4): the regions turned about the axis through `origin`
+/// Input of [`crate::Kernel::helix`] (additive and subtractive helices,
+/// mitcad#4): the regions turned about the axis through `origin`
 /// along `direction` (a unit vector) while they move along it, a screw
 /// motion of `revolutions` turns rising `pitch` each, right-handed about
 /// the direction unless `left_handed`. Every section of the result in a
@@ -600,14 +607,18 @@ pub struct HelixSpec<'a, S> {
     pub left_handed: bool,
     /// Outwards per turn (0: a screw motion; mitcad#59).
     pub growth: f64,
-    /// `direction` is against the helix's axis (FreeCAD's widening
-    /// construction depends on it).
+    /// `direction` is against the helix's axis (the construction with
+    /// `freecad` depends on it).
     pub flip: bool,
-    /// A growth is built as FreeCAD builds it (mitcad#83), not by Mitcad's
-    /// own construction.
+    /// A growth is built as the files that the FreeCAD import reads have it
+    /// (mitcad#83), not by Mitcad's own construction: the profiles follow
+    /// the Frenet frame of a spiral of the same pitch and growth a hundred
+    /// times as far from the axis (see `geometry::HelixSweepSpec`).
     pub freecad: bool,
-    /// With `freecad`: as FreeCAD 0.21 builds it (mitcad#2818), not as
-    /// FreeCAD 1.0 and 1.1 do.
+    /// With `freecad`: as files of FreeCAD 0.21 have it (mitcad#2818), not
+    /// as those of 1.0 and 1.1: along that far spiral in one edge per turn,
+    /// the profiles' frame turned towards the same spiral lowered along the
+    /// axis (an auxiliary spine) instead of the Frenet frame.
     pub freecad_0_21: bool,
     /// The bodies the result is cut from, joined to or intersected with:
     /// where a profile side lies on one of their cylinders about the axis,

@@ -15,6 +15,7 @@ use super::drill::HopCheck;
 use super::entry::{Entry, EntrySpace, enter};
 use super::path::{Path, dist2, distance_to, seg_length, seg_point};
 use super::pocket::{open_offset, shape_offset};
+use super::texture::held_feed;
 use super::{Depths, Heights};
 use crate::CamError;
 use crate::geom::{Contour, POS_EPS, Segment, Vertex};
@@ -22,6 +23,11 @@ use crate::tool::{Cutting, Tool, ToolShape, fmt_mm};
 use crate::toolpath::{PathBuilder, Toolpath, arc_sweep};
 
 use cavalier_contours::shape_algorithms::Shape;
+
+mod fade;
+
+use fade::Profile;
+pub use fade::{FadeShape, Fades, FadesTold};
 
 /// Where the tool runs beside the lines (Sideways Compensation).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,6 +100,9 @@ pub struct TraceOp {
     pub order_by_depth: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hop: Option<Hop>,
+    /// Fade In and Fade Out: the slopes at the ends of its open lines.
+    #[serde(default, skip_serializing_if = "Fades::is_none")]
+    pub fades: Fades,
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -355,6 +364,8 @@ struct Cut {
     /// How many times more at its last depth.
     repeat: u32,
     text: u32,
+    /// The profile of a line that fades, in its direction.
+    faded: Option<Profile>,
 }
 
 fn check(op: &TraceOp, tool: &Tool) -> Result<(), CamError> {
@@ -388,6 +399,7 @@ fn check(op: &TraceOp, tool: &Tool) -> Result<(), CamError> {
     if !(op.extension.is_finite() && op.extension >= 0.0) {
         return Err(CamError::new("The Pass Extension must be 0 or more."));
     }
+    op.fades.validate()?;
     if op.repeat > MAX_REPEAT {
         return Err(CamError::new("Repeat Passes is at most 20."));
     }
@@ -444,7 +456,17 @@ pub fn trace_with(
     tool: &Tool,
     hops: Option<&HopCheck>,
 ) -> Result<Toolpath, CamError> {
+    trace_told(op, tool, hops).map(|(path, _)| path)
+}
+
+/// [`trace_with`], and what became of its fades.
+pub fn trace_told(
+    op: &TraceOp,
+    tool: &Tool,
+    hops: Option<&HopCheck>,
+) -> Result<(Toolpath, FadesTold), CamError> {
     check(op, tool)?;
+    let mut told = FadesTold::default();
     let mut cuts = Vec::new();
     for l in &op.lines {
         l.line.validate().map_err(CamError::new)?;
@@ -460,13 +482,14 @@ pub fn trace_with(
                 "The cut is deeper than the tool sticks out of its holder.",
             ));
         }
-        for line in center_lines(op, tool, &l.line)? {
+        for (line, faded) in faded_lines(op, tool, l, &mut told)? {
             cuts.push(Cut {
                 line,
                 top: l.top,
                 levels: levels.clone(),
                 repeat: op.repeat,
                 text: l.text,
+                faded,
             });
         }
     }
@@ -484,6 +507,7 @@ pub fn trace_with(
                         levels: vec![c.levels[k]],
                         repeat: if k + 1 == c.levels.len() { c.repeat } else { 0 },
                         text: c.text,
+                        faded: c.faded,
                     })
                     .collect()
             })
@@ -523,6 +547,7 @@ pub fn trace_with(
                 let (a, e) = ends(&cut.line);
                 if dist2(e, at) < dist2(a, at) {
                     cut.line = cut.line.reversed();
+                    cut.faded = cut.faded.map(Profile::reversed);
                 }
             }
             let same_text = cut.text != 0 && cut.text == last_text;
@@ -532,6 +557,92 @@ pub fn trace_with(
     }
     if let Some(at) = b.at() {
         b.rapid([at[0], at[1], op.heights.clearance]);
+    }
+    Ok((b.finish(), told))
+}
+
+/// The lines the tool's center runs along for `l`, each with the profile it
+/// is cut to where it fades. The fades' lengths are the tool's way from the
+/// ends it has, run on and beside the line: of a line that falls into pieces
+/// beside it, Fade In is the first one's and Fade Out the last one's.
+fn faded_lines(
+    op: &TraceOp,
+    tool: &Tool,
+    l: &TraceLine,
+    told: &mut FadesTold,
+) -> Result<Vec<(Contour, Option<Profile>)>, CamError> {
+    let lines = center_lines(op, tool, &l.line)?;
+    if op.fades.is_none() {
+        return Ok(lines.into_iter().map(|line| (line, None)).collect());
+    }
+    if l.line.closed {
+        told.closed += 1;
+        return Ok(lines.into_iter().map(|line| (line, None)).collect());
+    }
+    let last = lines.len().saturating_sub(1);
+    let mut cut = [0.0; 2];
+    let mut shorter = false;
+    let mut out = Vec::with_capacity(lines.len());
+    for (k, line) in lines.into_iter().enumerate() {
+        let own = Fades {
+            fade_in: if k == 0 { op.fades.fade_in } else { 0.0 },
+            fade_out: if k == last { op.fades.fade_out } else { 0.0 },
+            ..op.fades
+        };
+        let length = Path::of(&line).length();
+        let fitted = own.fitted(length);
+        for (end, asked) in [own.fade_in, own.fade_out].into_iter().enumerate() {
+            if asked > 0.0 {
+                cut[end] = fitted[end];
+                shorter |= fitted[end] < asked - 1e-6;
+            }
+        }
+        let faded = Profile::new(op.fades.shape, fitted, length, l.top, l.bottom).map_err(|e| {
+            let (a, b) = ends(&line);
+            let first = fitted[0] > 0.0 && fitted[0] < l.top - l.bottom;
+            let [x, y] = if first { a } else { b };
+            e.placed_at([x, y, l.top])
+        })?;
+        out.push((line, faded));
+    }
+    if shorter {
+        told.shortened.push(cut);
+    }
+    Ok(out)
+}
+
+/// The tool once along each of the lines of `op` as deep as it is to go in
+/// the end, from over all of them: what a Trace on its lines cuts on purpose,
+/// for the check of what it does cut.
+pub fn trace_sweep(op: &TraceOp, tool: &Tool) -> Result<Toolpath, CamError> {
+    check(op, tool)?;
+    let highest = op
+        .lines
+        .iter()
+        .map(|l| l.top)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let over = highest.max(op.heights.clearance);
+    let mut b = PathBuilder::new();
+    for l in &op.lines {
+        for (line, faded) in faded_lines(op, tool, l, &mut FadesTold::default())? {
+            crate::stop::check()?;
+            let path = Path::of(&line);
+            let ([x, y], _) = ends(&line);
+            b.retract_to([x, y], over);
+            match faded.map(Profile::finer) {
+                Some(faded) => {
+                    b.line([x, y, faded.height(0.0)], op.cutting.plunge_feed);
+                    faded.follow(&mut b, &path, [0.0, faded.length()], l.bottom, &op.cutting);
+                }
+                None => {
+                    b.line([x, y, l.bottom], op.cutting.plunge_feed);
+                    path.cut(&mut b, l.bottom, l.bottom, op.cutting.feed);
+                }
+            }
+        }
+    }
+    if let Some([x, y, _]) = b.at() {
+        b.rapid([x, y, over]);
     }
     Ok(b.finish())
 }
@@ -558,7 +669,11 @@ fn cut_line(
 ) {
     let heights = &op.heights;
     let mut path = Path::of(&cut.line);
-    let (start, _) = ends(&cut.line);
+    // A line that fades starts where its fade comes down to the material.
+    let start = cut
+        .faded
+        .and_then(|faded| path.point_at(faded.span(cut.top)[0]))
+        .unwrap_or(ends(&cut.line).0);
     let feed = op.cutting.feed;
     // Across at the clearance height, or a short way within a text lower
     // down, over all the stock whatever was cut before, where nothing else
@@ -572,28 +687,22 @@ fn cut_line(
     let across = low.unwrap_or(heights.clearance);
     b.retract_to(start, across);
     b.rapid([start[0], start[1], heights.approach()]);
-    let back = |b: &mut PathBuilder| {
-        // (One Way over what may stand beside a line that lies lower; else
-        // as a Contour beside an open outline.)
-        let over = match op.one_way {
-            true => heights.clearance,
-            false => heights.retract,
-        };
-        b.retract_to(start, over);
-        b.rapid([start[0], start[1], heights.approach()]);
-    };
     let one_way = !cut.line.closed && (op.one_way || op.sideways != Sideways::Off);
     let space = EntrySpace {
         helix_fits: &|_, _| false,
         min_ramp: tool.radius().min(path.length() / 2.0),
         max_helix_step: None,
     };
+    if let Some(faded) = cut.faded {
+        cut_faded(b, op, cut, (path, faded), one_way, &space);
+        return;
+    }
     let mut top = cut.top;
     let bottom = cut.levels.last().copied().unwrap_or(top);
     let again = std::iter::repeat_n(bottom, cut.repeat as usize);
     for (k, z) in cut.levels.iter().copied().chain(again).enumerate() {
         if k > 0 && one_way {
-            back(b);
+            back(b, op, start);
         }
         enter(
             b,
@@ -612,6 +721,100 @@ fn cut_line(
     }
 }
 
+/// Back to the `start` of the next pass the same way.
+fn back(b: &mut PathBuilder, op: &TraceOp, start: [f64; 2]) {
+    let heights = &op.heights;
+    // (One Way over what may stand beside a line that lies lower; else
+    // as a Contour beside an open outline.)
+    let over = match op.one_way {
+        true => heights.clearance,
+        false => heights.retract,
+    };
+    b.retract_to(start, over);
+    b.rapid([start[0], start[1], heights.approach()]);
+}
+
+/// [`cut_line`]'s passes along a line that fades, the tool over the start of
+/// the first. Each runs from where the profile leaves the depth before to
+/// where it comes back to it: what lies higher is cut. A faded end is its own
+/// way down; an unfaded start is entered as the operation says, above the
+/// profile all the way. A repeat runs along the whole profile.
+fn cut_faded(
+    b: &mut PathBuilder,
+    op: &TraceOp,
+    cut: &Cut,
+    (mut path, mut faded): (Path, Profile),
+    one_way: bool,
+    space: &EntrySpace,
+) {
+    let cutting = &op.cutting;
+    let bottom = cut.levels.last().copied().unwrap_or(cut.top);
+    let from = std::iter::once(cut.top).chain(cut.levels.iter().copied());
+    let passes = from.zip(cut.levels.iter().copied());
+    let again = std::iter::repeat_n((faded.top(), bottom), cut.repeat as usize);
+    // The depth cut so far, and where along the line the tool is.
+    let mut above = cut.top;
+    let mut at = 0.0;
+    for (k, (from, z)) in passes.chain(again).enumerate() {
+        let mut span = faded.span(from);
+        if k > 0 && one_way {
+            if let Some(start) = path.point_at(span[0]) {
+                back(b, op, start);
+            }
+        } else if k > 0 {
+            // On to this pass's end and back to where it starts, both along
+            // the floor as it is cut.
+            faded.follow(b, &path, [at, span[1]], above, cutting);
+            at = faded.length() - span[1].max(at);
+            path = path.reversed();
+            faded = faded.reversed();
+            span = faded.span(from);
+            faded.follow(b, &path, [at, span[0]], above, cutting);
+        }
+        if faded.fades_in() {
+            if let Some([x, y]) = path.point_at(span[0]) {
+                b.line(
+                    [x, y, faded.height(span[0]).max(above)],
+                    cutting.plunge_feed,
+                );
+            }
+        } else {
+            enter_beside_fade(b, op, (&path, &faded), above, z, space);
+        }
+        faded.follow(b, &path, span, z, cutting);
+        at = span[1];
+        above = z;
+    }
+}
+
+/// The entry at an unfaded start, down from `top` to `z`: a ramp where the
+/// other end's fade leaves it room, else straight down.
+fn enter_beside_fade(
+    b: &mut PathBuilder,
+    op: &TraceOp,
+    (path, faded): (&Path, &Profile),
+    top: f64,
+    z: f64,
+    space: &EntrySpace,
+) {
+    let mut feeds = op.cutting.entry_feeds();
+    let depth = top - z;
+    let room = match op.entry {
+        Entry::Ramp { angle } if depth > 1e-9 => faded.ramp_room(z, depth, angle, space.min_ramp),
+        _ => None,
+    };
+    let (entry, stretch) = match room {
+        Some([leg, way]) => {
+            feeds.ramp = held_feed(feeds.ramp, feeds.plunge, way, depth);
+            (op.entry, path.slice(0.0, leg))
+        }
+        None => (Entry::Plunge, path.clone()),
+    };
+    enter(b, &entry, &stretch, top, z, feeds, space);
+}
+
+#[cfg(test)]
+mod fade_tests;
 #[cfg(test)]
 #[path = "trace_tests.rs"]
 mod tests;

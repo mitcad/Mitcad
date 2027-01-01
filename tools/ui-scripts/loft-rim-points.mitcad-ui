@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: MIT
+# Points on two rims from the Curves menus, matched in a Surface Loft
+# (mitcad#8121, GitHub mitcad/Mitcad#2154), on loft-rim-points.json (two
+# round surface tubes at a right angle: Body1 F2.b0, its rim at z = 10, and
+# Body2 F4.b0, its rim at x = 0; each rim has one vertex):
+#   1. Surface › Curves › Point Along Path on Body2's rim, Distance 0.5 as it
+#      starts: Point1 (F5), away from the rim's vertex.
+#   2. Solid › Create › Curves › Point Along Path on Body1's rim, Distance
+#      0.25: Point2 (F6).
+#   3. Surface Loft, Whole Opening on and Guide Type None: Body2's rim, then
+#      Body1's; Add Match takes Point1, then Point2; OK adds the loft (F7).
+#   4. The loft edited: Tangent Edges Keep, the match kept. Saved, for
+#      loft-rim-points-check.json, which finds the loft's edge between the
+#      two points.
+# Run by tools/ui-loft-rim-points-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+
+# 1. Body2's rim, from the Surface tab.
+expect-ever '^Ribbon tab SURFACE at ' 30
+mark
+click-logged '^Ribbon tab SURFACE at '
+wait-log '^Ribbon tab shown: SURFACE$' 20
+wait-log '^Ribbon SURFACE/CURVES at ' 20
+wait-idle
+mark
+click-logged '^Ribbon SURFACE/CURVES at '
+wait-log '^Ribbon menu SURFACE/CURVES: ' 20
+popup 'Point Along Path'
+wait-log '^Command Point Along Path started' 30
+wait-idle
+view-frame-box -40,-10,0 20,10,50
+wait-idle
+mark
+click-view-point 0,-7.0710678,47.0710678
+wait-log '^Point Along Path Path: 1 edge' 20
+wait-log '^Preview Point Along Path: ok' 60
+wait-idle
+expect-input-text distance '^0[.]5$'
+mark
+button '^OK$'
+wait-log '^Added Point Along Path as F5$' 60
+wait-idle
+capture-model-number x '{"query":"datum","uid":"F5"}' point.0
+capture-model-number z '{"query":"datum","uid":"F5"}' point.2
+expect-near ${x} 0 0 0.001
+expect-near ${z} 50 0 0.001
+
+# 2. Body1's rim, from the Solid tab.
+mark
+click-logged '^Ribbon tab SOLID at '
+wait-log '^Ribbon tab shown: SOLID$' 20
+wait-log '^Ribbon SOLID/CREATE at ' 20
+wait-idle
+mark
+click-logged '^Ribbon SOLID/CREATE at '
+wait-log '^Ribbon menu SOLID/CREATE: ' 20
+popup 'Curves/Point Along Path'
+wait-log '^Command Point Along Path started' 30
+wait-idle
+view-frame-box -40,-10,0 20,10,50
+wait-idle
+mark
+click-view-point -37.0710678,-7.0710678,10
+wait-log '^Point Along Path Path: 1 edge' 20
+wait-log '^Preview Point Along Path: ok' 60
+wait-idle
+mark
+type-in '^Panel Point Along Path input distance at ' '0.25'
+wait-log '^Preview Point Along Path: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added Point Along Path as F6$' 60
+wait-idle
+capture-model-number x '{"query":"datum","uid":"F6"}' point.0
+capture-model-number z '{"query":"datum","uid":"F6"}' point.2
+expect-near ${x} -30 0 0.001
+expect-near ${z} 10 0 0.001
+
+# 3. The loft from Body2 to Body1, matched at the two points.
+mark
+command surface.loft
+wait-log '^Command Surface Loft started' 30
+wait-idle
+expect-choice-text guide '^None$'
+view-frame-box -40,-10,0 20,10,50
+wait-idle
+mark
+click-view-point 0,-7.0710678,47.0710678
+wait-log '^Surface Loft Sections: 1 edge' 20
+wait-idle
+mark
+click-view-point -37.0710678,-7.0710678,10
+wait-log '^Surface Loft Sections: 2 edges' 20
+wait-log '^Preview Surface Loft: ok' 60
+wait-idle
+expect-ever '^Browser Root/Construction/Point1 at ' 30
+expect-ever '^Browser Root/Construction/Point2 at ' 30
+mark
+button '^Add Match$' add_matching
+wait-log '^Surface Loft: added matching row 1$' 10
+wait-idle
+mark
+click-logged '^Browser Root/Construction/Point1 at '
+wait-log '^Surface Loft Points: 1 ' 20
+wait-idle
+mark
+click-logged '^Browser Root/Construction/Point2 at '
+wait-log '^Surface Loft Points: 2 ' 20
+wait-log '^Preview Surface Loft: ok' 60
+wait-idle
+expect-no-log '^Panel Surface Loft error: '
+mark
+button '^OK$'
+wait-log '^Added surface loft through 2 sections' 60
+wait-idle
+# The whole openings in the order of the picks, and the pair in it.
+expect-model-text '{"query":"feature","uid":"F7"}' status '^ok$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.sections.0.body '^F4[.]b0$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.sections.0.openings.0.at '^null$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.sections.1.body '^F2[.]b0$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.matching.0.points.0 '^F5$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.matching.0.points.1 '^F6$'
+
+# 4. An edit keeps the pair.
+wait-log '^Timeline Loft1 at ' 30
+wait-idle
+mark
+dblclick-logged '^Timeline Loft1 at '
+wait-log '^Editing F7 with Surface Loft$' 30
+wait-log '^Preview Surface Loft: ok' 60
+wait-idle
+mark
+qt-choice input_tangent_edges 'Keep'
+wait-log '^Preview Surface Loft: ok' 60
+wait-idle
+expect-no-log '^Panel Surface Loft error: '
+mark
+button '^OK$'
+wait-log '^Edited F7$' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F7"}' def.tangent_edges '^null$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.matching.0.points.0 '^F5$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.matching.0.points.1 '^F6$'
+expect-model-text '{"query":"feature","uid":"F7"}' def.matching.1 '^null$'
+mark
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

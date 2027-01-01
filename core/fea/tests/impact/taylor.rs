@@ -4,7 +4,7 @@
 //! 32.4 mm long and 3.2 mm in radius at 227 m/s, E = 117 GPa, ν = 0.35,
 //! ρ = 8930 kg/m³, yield stress 400 MPa rising by 100 MPa for each unit of
 //! plastic strain, 80 µs, no friction. Published: a length of 21.47 mm and a
-//! foot of 7.13 mm in radius (Hallquist, DYNA; collected by Zhu and
+//! foot of 7.13 mm in radius (Hallquist; collected by Zhu and
 //! Cescotto, IJNME 38, 1995), 21.4 mm and 7.2 mm (Camacho and Ortiz, CMAME
 //! 142, 1997), 6.95 mm with bricks and 6.99 mm with this element (Bonet and
 //! Burton, 1998).

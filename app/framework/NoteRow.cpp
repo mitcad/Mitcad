@@ -22,16 +22,19 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QIcon>
+#include <QImage>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPaintEvent>
 #include <QPainter>
+#include <QPalette>
 #include <QPen>
 #include <QPoint>
 #include <QPolygonF>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QRectF>
+#include <QRegion>
 #include <QSize>
 #include <QSizeF>
 #include <QSizePolicy>
@@ -278,7 +281,7 @@ protected:
       for (const QPointF& point : series.points) {
         if (std::isfinite(point.x()) && std::isfinite(point.y())) {
           lineOf << chartPlace(point, axes, plot);
-        } else if (m_chart.frequencies) {
+        } else if (m_chart.frequencies || m_chart.gaps) {
           painter.drawPolyline(lineOf);
           lineOf.clear();
         }
@@ -503,6 +506,9 @@ public:
 
   // Told the line the pointer or the keyboard is on, -1 for none.
   std::function<void(int)> onLine;
+
+  // The pointer or the keyboard is on no line any more.
+  void endLine() { tell(-1); }
 
   // A line's middle, in the table's coordinates; null while it is scrolled
   // out of sight.
@@ -814,6 +820,19 @@ bool NoteRow::setChart(const NoteChart& chart) {
   return true;
 }
 
+QImage noteChartImage(const NoteChart& chart, int width, double ratio) {
+  ChartView view;
+  view.setPalette(themePalette(false));
+  view.setChart(chart);
+  // Twice as high as in a panel, whose curves are drawn small.
+  view.resize(width, view.sizeHint().height() + uiRoomSize(170));
+  QImage image(view.size() * ratio, QImage::Format_ARGB32_Premultiplied);
+  image.setDevicePixelRatio(ratio);
+  image.fill(Qt::white);
+  view.render(&image, QPoint(), QRegion(), QWidget::DrawChildren);
+  return image;
+}
+
 bool NoteRow::setFigure(const NoteFigure& figure) {
   if (figure == m_figure) {
     return false;
@@ -868,6 +887,11 @@ void NoteRow::mouseMoveEvent(QMouseEvent* event) {
 
 void NoteRow::leaveEvent(QEvent* event) {
   QWidget::leaveEvent(event);
+  setHovered(false);
+}
+
+void NoteRow::endHover() {
+  static_cast<TableView*>(m_tableView)->endLine();
   setHovered(false);
 }
 

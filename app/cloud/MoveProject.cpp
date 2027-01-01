@@ -35,13 +35,15 @@ bool leftOut(const QString& path) {
   return std::any_of(parts.begin(), parts.end(), [](const QString& part) { return part == QLatin1String(".git"); });
 }
 
-// The folder of the project's releases (mitcad#3548, core/vcs's
-// RELEASES_DIR), each marked in a file of its own.
+// The folders of the project's releases (mitcad#3548, core/vcs's
+// RELEASES_DIR) and milestones (mitcad#8118, MILESTONES_DIR), each marked in
+// a file of its own.
 constexpr QLatin1String kReleases(".mitcad/releases/");
+constexpr QLatin1String kMilestones(".mitcad/milestones/");
 
-bool isRelease(const QString& path) {
-  return path.startsWith(kReleases) && path.endsWith(QLatin1String(".json")) &&
-         path.indexOf(QLatin1Char('/'), kReleases.size()) < 0;
+bool isMark(const QString& path, QLatin1String folder) {
+  return path.startsWith(folder) && path.endsWith(QLatin1String(".json")) &&
+         path.indexOf(QLatin1Char('/'), folder.size()) < 0;
 }
 
 QString designsText(int n) { return QCoreApplication::translate("mitcad::moving", "%n designs", nullptr, n); }
@@ -109,9 +111,10 @@ Listing listingOf(const QStringList& paths) {
   Listing listing;
   for (const QString& raw : paths) {
     const QString path = QDir::fromNativeSeparators(raw);
-    if (isRelease(path)) {
+    if (isMark(path, kReleases)) {
       ++listing.releases;
     }
+    listing.milestones = listing.milestones || isMark(path, kMilestones);
     if (leftOut(path)) {
       continue;
     }
@@ -144,11 +147,13 @@ Listing listProject(const QString& root) {
       }
     }
   }
-  // Its releases, the one part of `.mitcad/` the form names.
-  const QStringList releases =
-      QDir(QDir(root).filePath(QString(kReleases))).entryList(QDir::Files | QDir::Hidden | QDir::NoSymLinks);
-  for (const QString& name : releases) {
-    paths << QString(kReleases + name);
+  // Its releases and milestones, the parts of `.mitcad/` the form names.
+  for (const QLatin1String folder : {kReleases, kMilestones}) {
+    const QStringList marks =
+        QDir(QDir(root).filePath(QString(folder))).entryList(QDir::Files | QDir::Hidden | QDir::NoSymLinks);
+    for (const QString& name : marks) {
+      paths << QString(folder + name);
+    }
   }
   return listingOf(paths);
 }
@@ -189,6 +194,12 @@ QString releasesText(const Listing& listing) {
   return QCoreApplication::translate(
       "mitcad::moving", "%n releases stay marked only in the local project: MitCad Cloud keeps no releases.", nullptr,
       listing.releases);
+}
+
+QString milestonesText(const Listing& listing) {
+  return listing.milestones
+             ? tr("Milestones stay marked only in the local project: MitCad Cloud keeps no milestones.")
+             : QString();
 }
 
 QString noDesignsText(const QString& name) {

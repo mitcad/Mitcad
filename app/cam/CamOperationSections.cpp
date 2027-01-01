@@ -26,7 +26,7 @@ const QHash<QString, OpSection>& sectionTable() {
          "text_left_out", "hole_mode", "hole_min", "hole_max", "hole_same_depth", "hole_same_top", "hole_partial", "hole_fix",
          "stock_contours", "extension_method", "stock_offset", "side", "flipped_outlines", "rest_machining",
          "rest_source", "rest_operation", "from_tool", "tool_containment", "boundary_offset", "slope_areas", "slope",
-         "overlap", "slope_exclude_flats", "slope_from", "slope_to", "avoid_faces", "avoid_clearance",
+         "overlap", "slope_exclude_flats", "slope_contact_only", "slope_from", "slope_to", "avoid_faces", "avoid_clearance",
          "chamfer_width", "chamfer_tip_offset", "chamfer_clearance",
          // A V-Carve Clearance's V-Carve (mitcad#5844).
          "vcarve_of",
@@ -38,6 +38,8 @@ const QHash<QString, OpSection>& sectionTable() {
          // A Trace's side of its lines and its typed text.
          "trace_sideways", "trace_text", "trace_font", "trace_text_height", "trace_text_angle", "trace_text_align",
          "trace_text_valign", "trace_text_at",
+         // What a Texture's strokes run over, and from where.
+         "texture_strokes", "texture_follow_surface", "texture_boundary_offset",
          // Thread Milling's thread.
          "thread_standard", "thread_size", "thread_diameter", "thread_pitch", "thread_starts", "thread_side",
          "thread_hand"});
@@ -45,10 +47,10 @@ const QHash<QString, OpSection>& sectionTable() {
     put(OpSection::FeedsAndSpeeds,
         {"coolant", "width_of_cut", "width_of_cut_percent", "width_of_cut_length", "height_of_cut",
          "height_of_cut_percent", "height_of_cut_length", "calc_material", "calc_note", "spindle_rpm", "feed",
-         "plunge_feed", "ramp_feed", "feed_per_rev"});
+         "slot_feedrate", "feed_reduction", "plunge_feed", "ramp_feed", "feed_per_rev"});
     put(OpSection::Depths, {"trace_line_width", "trace_axial_offset", "top", "bottom", "auto_bottom_from_selection",
                             "legacy_auto_bottom", "pick_top", "pick_bottom", "chamfer_diameter", "height_pick",
-                            "height_pick_note", "height_fix"});
+                            "height_pick_note", "height_fix", "texture_min_depth", "texture_max_depth"});
     put(OpSection::Passes,
         {"step_down", "descent", "descent_angle", "descent_stepdown", "descent_feed", "finishing_stepdowns", "finishing_stepdown", "stepover", "optimal_load", "max_engagement",
          "min_cutting_radius", "adaptive", "fine_steps", "deep_first",
@@ -58,7 +60,8 @@ const QHash<QString, OpSection>& sectionTable() {
          "direction", "order_by_depth", "order_by_step", "facing_rows", "one_way",
          "round_pattern", "round_order", "stepover_radius", "cusp", "slope_order", "slope_by_depth", "slope_spiral_steep", "slope_shallow",
          "slope_spiral_shallow", "trace_both_ways", "trace_repeat",
-         "trace_preserve_order", "deburr_passes", "deburr_clearance", "thread_tip_radius", "thread_depth", "thread_passes", "thread_schedule",
+         "trace_preserve_order", "trace_fade_in", "trace_fade_out", "trace_fade_shape", "texture_min_length", "texture_max_length", "texture_max_overlap",
+         "texture_variation", "texture_angle", "texture_seed", "texture_skip_air", "deburr_passes", "deburr_clearance", "thread_tip_radius", "thread_depth", "thread_passes", "thread_schedule",
          "thread_spring_passes", "thread_break_through", "thread_already_drilled"});
     put(OpSection::Drilling,
         {"drill_cycle", "rigid_tapping", "already_drilled", "hole_order", "drill_dwell", "peck_reduction", "min_peck", "tip_through", "break_through", "canned"});
@@ -88,8 +91,10 @@ OpSection operationSectionOf(const QString& id, bool* known) {
   const auto& table = sectionTable();
   const auto found = table.find(id);
   // A V-Carve's own values and its Clearance Tools rows (`vcarve_clear_1`
-  // and on), under their heading (mitcad#5844).
-  const bool vcarve = found == table.end() && id.startsWith(QStringLiteral("vcarve_"));
+  // and on), under their heading (mitcad#5844); an Inlay's with them
+  // (mitcad#8015).
+  const bool vcarve = found == table.end() && (id.startsWith(QStringLiteral("vcarve_")) ||
+                                               id.startsWith(QStringLiteral("inlay_")));
   if (known != nullptr) {
     *known = found != table.end() || vcarve;
   }
@@ -187,6 +192,8 @@ void arrangeOperationSections(
     QVector<InputDef>& inputs, bool drill,
     const std::function<QString(OpSection, const CommandState&, const CommandContext&)>& summary) {
   // Each input's section; one beside the input before it takes its section.
+  const bool inlay =
+      std::any_of(inputs.cbegin(), inputs.cend(), [](const InputDef& i) { return i.id == QStringLiteral("inlay_half"); });
   std::vector<std::pair<OpSection, int>> keyed;
   keyed.reserve(static_cast<std::size_t>(inputs.size()));
   OpSection previous = OpSection::Header;
@@ -224,7 +231,10 @@ void arrangeOperationSections(
     const OpSection section = entry.first;
     InputDef input = std::move(inputs[entry.second]);
     if (section != OpSection::Header && (first || section != current) && !input.besidePrevious) {
-      input.heading = operationSectionHeading(section);
+      // An Inlay's rows and a V-Carve's it shares stand under its own name.
+      input.heading = inlay && section == OpSection::VCarve
+                          ? QCoreApplication::translate("CamOperationSections", "Inlay")
+                          : operationSectionHeading(section);
       input.headingFolded = [section = section, drill](const CommandState& state) {
         return operationSectionFolded(section, drill, state);
       };

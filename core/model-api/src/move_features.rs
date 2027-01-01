@@ -386,7 +386,8 @@ impl<K: Kernel> MoveFeaturesLocal<K> for Document<K> {
         plan: &MovePlan,
         source_occurrence: Option<&OccurrencePath>,
     ) -> Vec<Value> {
-        let a = self.assembly();
+        // Not the placements a Remove Component step ended (mitcad#8216).
+        let a = self.live_assembly();
         let components =
             std::iter::once(ComponentUid::ROOT).chain(a.components.iter().map(|c| c.uid));
         let mut destinations = Vec::new();

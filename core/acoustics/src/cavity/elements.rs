@@ -2,6 +2,8 @@
 //! Quadratic tetrahedra of air: their shape functions, the matrices
 //! `∫ ∇N·∇N` and `∫ N N`, and integrals over the faces on the surface.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use super::{AirFace, AirMesh, TET_FACES};
 use crate::error::{AcousticsError, setup};
 use crate::vector::{Vector, add, cross, dot, scale};
@@ -150,6 +152,27 @@ impl Matrices {
 /// An element's two matrices.
 type Pair = ([[f64; 10]; 10], [[f64; 10]; 10]);
 
+/// The chambers of the air.
+pub(super) struct Rooms {
+    /// By element: its chamber's place.
+    pub(super) of: Vec<usize>,
+    /// By chamber: the name the mesh has for it, ascending.
+    pub(super) names: Vec<u32>,
+    /// m³.
+    pub(super) volumes: Vec<f64>,
+}
+
+/// The opening between two chambers: the equations of the first one's
+/// elements, summed over the nodes that both have. For a pressure `p` that
+/// swings at the wave number `k` they give what goes through it,
+/// `∮ ∂p/∂n dS = (stiffness − k² mass) · p`.
+pub(super) struct Joint {
+    /// The chambers' places, the lower one first.
+    pub(super) between: [usize; 2],
+    pub(super) stiffness: Vec<f64>,
+    pub(super) mass: Vec<f64>,
+}
+
 impl AirMesh {
     fn corners_of(&self, tet: usize) -> [Vector; 10] {
         self.tets[tet].map(|node| self.nodes[node as usize])
@@ -163,6 +186,9 @@ impl AirMesh {
         }
         if self.regions.len() != self.tets.len() {
             return setup("the air's mesh has an element without a region");
+        }
+        if !self.chambers.is_empty() && self.chambers.len() != self.tets.len() {
+            return setup("the air's mesh has an element without a chamber");
         }
         let mut used = vec![false; self.nodes.len()];
         for node in self.tets.iter().flatten() {
@@ -222,6 +248,96 @@ impl AirMesh {
             }
         }
         (of, volumes)
+    }
+
+    /// The volume of an element, m³.
+    fn volume_of(&self, tet: usize, points: &[([f64; 4], f64)]) -> f64 {
+        let corners = self.corners_of(tet);
+        let part = |(l, weight): &([f64; 4], f64)| weight * gradients(&corners, *l).1 / 6.0;
+        points.iter().map(part).sum()
+    }
+
+    /// The chambers: those the mesh names, else its separate bodies.
+    pub(super) fn rooms(&self) -> Rooms {
+        if self.chambers.is_empty() {
+            let (of, volumes) = self.bodies();
+            return Rooms {
+                of,
+                names: (0..volumes.len() as u32).collect(),
+                volumes,
+            };
+        }
+        let mut names = self.chambers.clone();
+        names.sort_unstable();
+        names.dedup();
+        let place = |name: &u32| names.partition_point(|one| one < name);
+        let of: Vec<usize> = self.chambers.iter().map(place).collect();
+        let mut volumes = vec![0.0; names.len()];
+        let points = points();
+        for (tet, room) in of.iter().enumerate() {
+            volumes[*room] += self.volume_of(tet, &points);
+        }
+        Rooms { of, names, volumes }
+    }
+
+    /// `∫ N dV` over each chamber, at the mesh's nodes.
+    pub(super) fn over_rooms(&self, rooms: &Rooms) -> Vec<Vec<f64>> {
+        let mut loads = vec![vec![0.0; self.nodes.len()]; rooms.volumes.len()];
+        let points = points();
+        for (tet, room) in rooms.of.iter().enumerate() {
+            let corners = self.corners_of(tet);
+            for (l, weight) in &points {
+                let share = weight * gradients(&corners, *l).1 / 6.0;
+                for (node, n) in self.tets[tet].iter().zip(shapes(*l)) {
+                    loads[*room][*node as usize] += share * n;
+                }
+            }
+        }
+        loads
+    }
+
+    /// The openings between two chambers whose air is one.
+    pub(super) fn joints(&self, rooms: &Rooms) -> Result<Vec<Joint>, AcousticsError> {
+        let mut first = vec![usize::MAX; self.nodes.len()];
+        let mut shared: BTreeMap<[usize; 2], BTreeSet<u32>> = BTreeMap::new();
+        for (tet, room) in rooms.of.iter().enumerate() {
+            for node in &self.tets[tet] {
+                let own = &mut first[*node as usize];
+                if *own == usize::MAX {
+                    *own = *room;
+                } else if *own != *room {
+                    let between = [(*own).min(*room), (*own).max(*room)];
+                    shared.entry(between).or_default().insert(*node);
+                }
+            }
+        }
+        let points = points();
+        let mut joints = Vec::with_capacity(shared.len());
+        for (between, nodes) in shared {
+            let mut stiffness = vec![0.0; self.nodes.len()];
+            let mut mass = vec![0.0; self.nodes.len()];
+            for (tet, of) in self.tets.iter().enumerate() {
+                if rooms.of[tet] != between[0] || !of.iter().any(|node| nodes.contains(node)) {
+                    continue;
+                }
+                let (k, m) = self.element(tet, &points)?;
+                for (i, row) in of.iter().enumerate() {
+                    if !nodes.contains(row) {
+                        continue;
+                    }
+                    for (j, column) in of.iter().enumerate() {
+                        stiffness[*column as usize] += k[i][j];
+                        mass[*column as usize] += m[i][j];
+                    }
+                }
+            }
+            joints.push(Joint {
+                between,
+                stiffness,
+                mass,
+            });
+        }
+        Ok(joints)
     }
 
     fn element(&self, tet: usize, points: &[([f64; 4], f64)]) -> Result<Pair, AcousticsError> {

@@ -91,18 +91,27 @@ std::vector<GraphicsCard> graphicsCards(const QString& drmRoot) {
     const QString device = root.filePath(entry) + QStringLiteral("/device");
     QString vendorId = fileText(device + QStringLiteral("/vendor"));
     QString driver;
+    QString address;
+    QString ids;
     const QStringList uevent = fileText(device + QStringLiteral("/uevent")).split(QLatin1Char('\n'));
     for (const QString& line : uevent) {
       if (line.startsWith(QLatin1String("DRIVER="))) {
         driver = line.mid(7).trimmed();
-      } else if (vendorId.isEmpty() && line.startsWith(QLatin1String("PCI_ID="))) {
-        vendorId = QStringLiteral("0x") + line.mid(7).section(QLatin1Char(':'), 0, 0).trimmed();
+      } else if (line.startsWith(QLatin1String("PCI_SLOT_NAME="))) {
+        address = line.mid(14).trimmed();
+      } else if (line.startsWith(QLatin1String("PCI_ID="))) {
+        ids = line.mid(7).trimmed();
+        if (vendorId.isEmpty()) {
+          vendorId = QStringLiteral("0x") + ids.section(QLatin1Char(':'), 0, 0);
+        }
       }
     }
     GraphicsCard card;
     card.name = entry;
     card.vendor = vendorName(vendorId);
     card.driver = driver;
+    card.address = address;
+    card.ids = ids;
     card.bootDisplay = fileText(device + QStringLiteral("/boot_vga")) == QLatin1String("1");
     if (card.vendor.isEmpty() && card.driver.isEmpty()) {
       continue; // nothing to tell it by

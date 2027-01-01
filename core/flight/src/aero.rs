@@ -171,12 +171,52 @@ fn strip(
     })
 }
 
+/// The solid angle in which the triangle of these corners is seen from the
+/// origin, with the sign of `a · (b × c)` (A. van Oosterom and J. Strackee,
+/// "The Solid Angle of a Plane Triangle", IEEE Transactions on Biomedical
+/// Engineering 30(2), 1983). None in the triangle's own plane, the mean of
+/// its two sides.
+fn solid_angle(a: Vec3, b: Vec3, c: Vec3) -> f64 {
+    let (la, lb, lc) = (norm(a), norm(b), norm(c));
+    let volume = dot(a, cross(b, c));
+    if volume.abs() <= 1e-12 * la * lb * lc {
+        return 0.0;
+    }
+    let below = la * lb * lc + dot(a, b) * lc + dot(b, c) * la + dot(a, c) * lb;
+    2.0 * volume.atan2(below)
+}
+
+/// The velocity along x at a point by a circulation of 1 m²/s on another
+/// surface's strip, spread evenly over its chord: a sheet of vortices of the
+/// strength `1 / c` gives `Ω / (4π c)`, with `Ω` the solid angle it is seen in
+/// (Biot and Savart's law summed over the sheet; its vortices along x give
+/// none). Right beside the sheet that is the `Γ / 2c` by which the air is
+/// faster over a wing and slower under it. One line at the quarter chord has
+/// no such bound: the lowest strip of a fin on a tailplane, under a
+/// millimetre from it, met air blown backwards and read as stalled.
+fn along_chord(at: Vec3, strip: &StudyStrip) -> f64 {
+    let corner = |k: usize, share: f64| {
+        let quarter = sub(strip.ends[k], at);
+        add_scaled(quarter, [1.0, 0.0, 0.0], share * strip.end_chords[k])
+    };
+    let [a, b, c, d] = [
+        corner(0, -0.25),
+        corner(1, -0.25),
+        corner(1, 0.75),
+        corner(0, 0.75),
+    ];
+    let chord = 0.5 * (strip.end_chords[0] + strip.end_chords[1]);
+    (solid_angle(a, b, c) + solid_angle(a, c, d)) / (4.0 * PI * chord)
+}
+
 /// The induced velocities at the strips by each other's unit vortices, in
 /// body axes. Along its `up` a strip meets of its own surface half the
 /// wake's velocity far behind, not the one at its quarter chord: that one
 /// changes with the sweep, the induced drag of a surface does not (M. Munk,
-/// "The Minimum Induced Drag of Aerofoils", NACA Report 121). What the
-/// angles of the sections see more or less than that is in [`beside`].
+/// "The Minimum Induced Drag of Aerofoils", NACA Report 121). Along the
+/// aircraft it meets the other surfaces' vortices spread over their chords
+/// ([`along_chord`]). What the angles of the sections see more or less than
+/// that is in [`beside`].
 fn velocities(model: &Model) -> Vec<Vec3> {
     let study = model.lattice.strips();
     let n = study.len();
@@ -186,6 +226,8 @@ fn velocities(model: &Model) -> Vec<Vec3> {
         if study[i].surface == study[j].surface {
             let up = study[i].up;
             *v = add_scaled(*v, up, 0.5 * model.lattice.wake(i, j) - dot(*v, up));
+        } else {
+            v[0] = along_chord(model.lattice.place(i), &study[j]);
         }
     }
     velocity.into_iter().map(turned).collect()

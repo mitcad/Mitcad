@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // CommandSession: parameter names picked from the view into a value field,
-// a value field's full tooltip (mitcad#250), and the picks a failed
-// preview's error names that are gone from the model (mitcad#1780). The
-// rest of the session is in CommandSession.cpp.
+// a value field's full tooltip (mitcad#250), the picks a failed
+// preview's error names that are gone from the model (mitcad#1780), and a
+// click the active input passes to another one (mitcad#8068). The rest of
+// the session is in CommandSession.cpp.
 #include <algorithm>
 #include <exception>
 #include "ModelMessages.hpp"
@@ -11,16 +12,21 @@
 #include <utility>
 #include <vector>
 
+#include <QApplication>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QTimer>
+#include <QWidget>
 #include <QtLogging>
 
 #include "../mcp/LogNames.hpp"
+#include "../view/ViewToolTip.hpp"
 #include "CommandSession.hpp"
 #include "InputPicks.hpp"
+#include "ManipulatorOverlay.hpp"
+#include "NoticePlaces.hpp"
 #include "ParameterPicker.hpp"
 #include "UserText.hpp"
 #include "mitcad/geometry/shape.hpp"
@@ -32,6 +38,15 @@ namespace {
 // the view takes it before the view sees the click.
 constexpr int kPickGraceMs = 400;
 
+// Whether the keyboard is in another control than the view: no click on a
+// label took it from the field. Not when nothing has it (another window is
+// being activated: the view's, where the panel has one of its own) nor when a
+// popup has it, which gives it back to the field.
+bool keyboardInOtherControl(const QWidget& view) {
+  const QWidget* now = QApplication::focusWidget();
+  return now != nullptr && now != &view && !view.isAncestorOf(now) && now->window()->windowType() != Qt::Popup;
+}
+
 // A number with or without its unit ("20", "-4 mm", "30 deg").
 bool plainNumber(const QString& text) {
   static const QRegularExpression number(
@@ -40,6 +55,100 @@ bool plainNumber(const QString& text) {
 }
 
 } // namespace
+
+const InputDef* CommandSession::routedTo(const SelectionItem& item) const {
+  const InputDef* input = m_done ? nullptr : activeInput();
+  if (input == nullptr || !input->routed || !activeKinds(input).testFlag(item.kind) || acceptsNow(input, item)) {
+    return nullptr;
+  }
+  const auto target = slotOf(input->routed->input);
+  return target && target->def->accepts(item) && input->routed->takes(item, m_state) ? target->def : nullptr;
+}
+
+bool CommandSession::takeRouted(const SelectionItem& item, quint64 click) {
+  const InputDef* input = activeInput();
+  const InputDef* target = routedTo(item);
+  const std::optional<SelectionItem> named = target != nullptr ? referable(item) : std::nullopt;
+  if (!named) {
+    return false; // refused as any other pick, with why (picked)
+  }
+  m_host.pickComing(m_def, *target, *named);
+  if (m_done || activeInput() != input) {
+    return true;
+  }
+  if (click != 0) {
+    m_clickTaken = click;
+  }
+  m_lastClickItem = SelectionItem();
+  const QString key = target->id;
+  const SelectionItem entry = target->takenIn(*named, m_state, m_host);
+  std::function<bool(CommandState&)> back = input->routed->take(entry, m_state);
+  if (!back) {
+    qDebug().noquote() << QStringLiteral("%1 %2: %3 is the %4 already")
+                              .arg(m_def.name, input->label, entry.logDescription(), target->label);
+    return true;
+  }
+  qDebug().noquote() << QStringLiteral("%1 %2: %3 goes to %4")
+                            .arg(m_def.name, input->label, entry.logDescription(), target->label);
+  // A second click before the first one's preview: a failure goes back to
+  // before both, the last state known to be good.
+  if (!m_routedBack) {
+    m_routedBack = std::move(back);
+  }
+  m_routedKey = key;
+  m_routedItem = entry;
+  selectionChanged(key);
+  moveKeyboardToValues();
+  return true;
+}
+
+bool CommandSession::takeBackRouted(const QJsonObject& report) {
+  if (!m_routedBack) {
+    return false;
+  }
+  const std::function<bool(CommandState&)> back = std::exchange(m_routedBack, nullptr);
+  if (report.value(QStringLiteral("status")).toString() == QStringLiteral("ok") || !back(m_state)) {
+    return false;
+  }
+  // In the words the panel would have said it in (acceptFeaturePreview).
+  const QStringList notices = noticeMessages(report, QStringLiteral("error"));
+  const QString why = notices.isEmpty() ? userText(report.value(QStringLiteral("error")).toString())
+                                        : notices.join(QLatin1Char(' ')); // one status line
+  const InputDef* input = activeInput();
+  qDebug().noquote() << QStringLiteral("%1 %2: %3 not taken: %4")
+                            .arg(m_def.name, input != nullptr ? input->label : QString(),
+                                 m_routedItem.logDescription(), logname::text(why));
+  // An OK pressed meanwhile was for the extrusion that cannot be made.
+  m_commitRequested = false;
+  ++m_generation;
+  logSelection(m_routedKey);
+  listItems();
+  updateHighlights();
+  inputsChanged();
+  m_routedRefusal = why;
+  m_host.showHint(why);
+  return true;
+}
+
+void CommandSession::showPreviewHint(const QString& hint) {
+  m_host.showHint(m_routedRefusal.isEmpty() ? hint : m_routedRefusal);
+}
+
+bool CommandSession::showRoutedTip(const QPoint& at, const QPoint& global) {
+  // A handle under the pointer takes the press and has its own tooltip.
+  if (!m_hovered.isValid() || routedTo(m_hovered) == nullptr || (m_manipulators && m_manipulators->takesPress(at))) {
+    return false;
+  }
+  const InputDef::RoutedPick& routed = *activeInput()->routed;
+  const QString tip = routed.tip ? routed.tip(m_hovered, m_state) : QString();
+  if (tip.isEmpty()) {
+    return false;
+  }
+  // For UI tests: what the hover says.
+  qDebug().noquote() << QStringLiteral("%1 hover: %2").arg(m_def.name, tip);
+  showViewToolTip(global, tip, &m_host.viewer(), QRect()); // never in the way of a click (mitcad#4105)
+  return true;
+}
 
 void CommandSession::valueFocused(const QString& key, bool focused) {
   if (m_done) {
@@ -114,7 +223,10 @@ void CommandSession::valueFocused(const QString& key, bool focused) {
     return;
   }
   m_pickFocused = false;
-  QTimer::singleShot(kPickGraceMs, this, [this] {
+  // Without the wait still after this event, not in it: when another value
+  // field gets the keyboard, the labels stay for that one.
+  const int grace = keyboardInOtherControl(m_host.viewer()) ? 0 : kPickGraceMs;
+  QTimer::singleShot(grace, this, [this] {
     if (!m_pickFocused) {
       hideParameterLabels();
     }
@@ -233,6 +345,7 @@ void CommandSession::showParameterLabels() {
   if (!m_picker) {
     auto* picker = new ParameterPicker(m_host.viewer(), m_def.name);
     m_picker = picker;
+    picker->setYieldsTo([handles = m_manipulators](const QPointF& at) { return handles && handles->takesPress(at); });
     connect(picker, &ParameterPicker::picked, this, [this](const QString& name) { insertParameter(name); });
     // Gone with the command, also when it ends while the field has the
     // keyboard.

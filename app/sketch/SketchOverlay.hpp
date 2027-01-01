@@ -167,7 +167,8 @@ public:
   // (the box's centre, view pixels); none when it drew none (mitcad#4792).
   std::optional<QPointF> previewValuePainted() const { return m_previewValue; }
   // The text a dimension shows: its value, "fx:" for an expression or a
-  // parameter's name alone (mitcad#7410), parentheses when driven.
+  // parameter's name alone (mitcad#7410), parentheses when driven, and its
+  // own tolerance (mitcad#8219).
   QString dimensionText(const DimensionData& dimension) const;
   // A dimension's tooltip: its name, its expression, its value in the
   // document's unit and its comment ("d3 = d1 / 2 → 20 mm (Sketch1

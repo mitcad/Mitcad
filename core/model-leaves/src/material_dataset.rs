@@ -449,7 +449,10 @@ pub fn search(text: &str) -> Vec<&'static MaterialRow> {
 pub fn material(id: &str) -> Option<Material> {
     entry(id).map(|row| {
         let mut material = row.material("");
-        material.appearance = Some(appearance_of(id).to_owned());
+        let look = appearance_of(id);
+        material.appearance = Some(look.to_owned());
+        // A metal's other finishes (mitcad#8222).
+        material.appearances = crate::appearance::other_finishes(look);
         material
     })
 }

@@ -11,6 +11,8 @@ with the Measure query and the volume worked out by hand:
 - the top 20 to 24 from the bottom and back, picked either way round;
 - the bore's and the boss's radius from 5 to 6;
 - the bottom moved by a parameter before them: the sizes hold;
+- the front face's top edge 24 to 20 from its bottom edge's midpoint and
+  back (mitcad#8107), held while the bottom moves;
 - undo and redo; saved and reopened: the same body, and the reopened
   design's dimensions still take a new size.
 
@@ -62,6 +64,14 @@ class Part(Design):
         check(len(found) == 1, f"{len(found)} faces are the {what}: {faces}")
         return found[0]["names"][0]
 
+    def front_edge(self, level):
+        """The name of the straight edge along X at Y 0 on this level."""
+        edges = self.listed({"query": "edges", "body": self.body, "geometry": True, "curve": "line"}, "edges")
+        found = [e for e in edges if all(abs(end[1]) <= 1e-6 and abs(end[2] - level) <= 1e-6
+                                         for end in (e["start"], e["end"]))]
+        check(len(found) == 1, f"{len(found)} front edges at Z {level}: {edges}")
+        return found[0]["name"]
+
     def sizes(self, faces, gap, bore, boss, volume, what):
         measured = self.query({"query": "measure", "a": {"body": self.body, "face": faces["bottom"]},
                                "b": {"body": self.body, "face": faces["top"]}})
@@ -96,6 +106,11 @@ def exported(session):
 
 def linear(part, fixed, moved, distance):
     return {"type": "linear_dimension", "body": part.body, "fixed": fixed, "moved": moved, "distance": distance}
+
+
+def between_edges(part, edges, distance):
+    return {"type": "linear_dimension", "body": part.body, "fixed_edge": edges[0], "moved_edge": edges[1],
+            "distance": distance}
 
 
 def radial(part, face, radius):
@@ -157,13 +172,30 @@ def main():
     near(under, walls, "under the angle", 0.005 * walls)
     part.sizes(faces, 24, 6, 6, last, "after the draft analysis")
 
+    # The front face's two long edges, the bottom one's midpoint fixed: the
+    # top goes to 20 above it, back and again; 2 higher at the bottom, it
+    # follows.
+    front = [part.front_edge(-3), part.front_edge(21)]
+    gap = part.add(between_edges(part, front, 20))
+    last = solid(20, 6, 6, 13)
+    part.sizes(faces, 20, 6, 6, last, "the edge 20 from the midpoint")
+    part.edit(gap, between_edges(part, front, 24))
+    part.sizes(faces, 24, 6, 6, solid(24, 6, 6, 9), "the edge back to 24")
+    part.edit(gap, between_edges(part, front, 20))
+    part.command({"cmd": "set_parameter", "name": "lower", "expression": "1 mm"})
+    part.good(gap)
+    part.sizes(faces, 20, 6, 6, solid(20, 6, 6, 11), "the edge after a change before it")
+    part.command({"cmd": "set_parameter", "name": "lower", "expression": "3 mm"})
+
     session.tool("document_save", {"document": part.document, "path": "sizes.mitcad", "overwrite": True})
     again = Part(session, session.tool("document_open", {"path": "sizes.mitcad"})["document"])
     again.body = part.body
-    again.sizes(faces, 24, 6, 6, last, "reopened")
+    again.sizes(faces, 20, 6, 6, last, "reopened")
     again.edit(boss, radial(again, faces["boss"], 5))
     again.edit(height, linear(again, faces["bottom"], faces["top"], 20))
     again.sizes(faces, 20, 6, 5, solid(20, 6, 5, 13), "edited after reopening")
+    again.edit(gap, between_edges(again, front, 24))
+    again.sizes(faces, 24, 6, 5, solid(24, 6, 5, 9), "the edge edited after reopening")
     session.close()
     print("ok: sizes set on an imported solid")
 

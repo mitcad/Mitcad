@@ -65,8 +65,7 @@ plan out again, one undo step. Logs `Saw plan Find Savings dialog opened`,
 
 ## Tests
 
-- `tools/ui-scripts/saw-plan.mitcad-ui` (`app.ui-windows-saw-plan`,
-  `app.ui-macos-saw-plan`, `tools/ui-saw-plan-test.sh`): the plates of a small
+- `tools/ui-scripts/saw-plan.mitcad-ui` (`tools/ui-saw-plan-test.sh`): the plates of a small
   cabinet converted, a plan made, computed again after a change, exported.
 - `cli.saw_plan` and `core/model-tests/sheet/src/sheet_parts_detected_tests.rs`
   for the model.

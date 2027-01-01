@@ -90,6 +90,10 @@ pub mod elsewhere;
 pub mod model_space_detail;
 // Assembly instructions made from an exploded view (mitcad#7285).
 pub mod instructions_def;
+// A page of the Notebook on a sheet (mitcad#8137).
+pub mod notebook_page_def;
+// A table of the design's parameters on a sheet (mitcad#8220).
+pub mod parameter_table_def;
 pub use mitcad_model_base::drawing_view::{AlignedCut, AlignedLeg, CutPath, OffsetLeg};
 // What each leg of a section's line shows (mitcad#6999).
 pub use mitcad_model_base::section_legs::{

@@ -599,9 +599,8 @@ pub(super) fn export(shared: &Shared<'_>, on_plates: bool) -> ExportOutput {
     // The presets each block inherits from (mitcad#1065): PrusaSlicer's
     // project config gathers the presets' `inherits` into
     // `inherits_cummulative` (sic), one entry each: the process, each
-    // extruder's filament, then the printer (`PresetBundle::full_fff_config`,
-    // split again by `load_config_file_config`), and leaves it out when all
-    // are empty. A filament inherits from the material's PrusaSlicer preset,
+    // extruder's filament, then the printer (split again when the project
+    // is loaded), and leaves it out when all are empty. A filament inherits from the material's PrusaSlicer preset,
     // the process and printer from the presets the design names for it; one
     // of the user's from its system preset (mitcad#6767).
     let mut inherits = vec![parents::parent(first, PrintSet::Process, DIALECT)];

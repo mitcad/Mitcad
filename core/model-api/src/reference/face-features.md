@@ -986,8 +986,12 @@ does), the faces are drafted, and the edges where it was are rounded again
 at its radius, between the faces named as its sides or, where the draft
 left only pieces of them, between the pieces; a rim's rounding the body
 keeps in two faces of one radius is made again along all its edges at once.
-The new faces keep the rounding's names. The face on the rounding's other
-side (the top) is not drafted. A smooth neighbour that is no such rounding
+The new faces keep the rounding's names. With `angle2` this is done where the
+halves cannot be drafted with their roundings: these are taken away from the
+whole body before it is split at the plane and made again once the drafted
+halves are joined, over the ridge between them too; with `move_parting_line`
+the far ends are those of the body with its roundings. The face on the
+rounding's other side (the top) is not drafted. A smooth neighbour that is no such rounding
 is refused ("… is no rounding of one radius between two faces, so it can
 neither be tilted nor made again on the drafted faces"), as is a rounding
 made again that would cross itself where a feature meets the drafted edge
@@ -1157,6 +1161,36 @@ their fixed edges); `flip` reverses the pull direction either way. Without
 direction: … is not …" (a body, a point), "the pull direction: the face is
 neither planar nor round …", "the pull direction has no length".
 
+#### Draft: sides that meet in a point or a ridge
+
+Where the drafted faces meet at a face the draft leaves (a 30 x 30 x 20 mm
+block, its four sides drafted `atan(15 / 20)` about the bottom: a pyramid;
+a 60 x 40 x 25 mm block at `atan(0.8)`: a ridge 20 mm long), that face is
+taken away and its sides are carried on along their own planes to the point
+or the ridge where these meet. The meeting may lie up to 0.000001 mm from
+the face's plane, so an angle a formula gives with a rounding error in its
+last digits counts; the sides keep the angle asked for. The other faces and
+edges keep their names; a reference to the face that vanished, or to an edge
+of it, is a lost reference.
+
+The face that vanishes is flat, and so is each face across its edges,
+drafted or not (two opposite sides alone make a gable), its outline has any
+number of corners, also inward ones (an L with arms of one width ends in a
+ridge with a corner), and one more edge runs off at each corner, all to the
+same side: a block's top, also where the block stands on a larger body, or a
+pocket's floor. About a fixed plane, One Side, Two Sides (`angle2`) and
+`symmetric`, about fixed edges, and from a parting line whose edges are
+straight beside flat faces.
+
+At a steeper angle the sides meet before they reach the face, and the draft
+is refused on that face (its `places`): "draft failed on a face; tilted by
+this angle, the faces round it meet before they reach it; the largest angle
+that fits is 36.8698 degrees" (rounded down to a ten-thousandth of a degree,
+so that it builds; that angle holds for the meeting of the sides, not for
+other features in the way). So it is where only one edge of the face would
+shrink to nothing on the way (a block with a narrow chamfered corner): the
+largest angle is then the one just before that.
+
 #### Draft: features, roundings and hollows in the way
 
 Where the kernel's draft gives an invalid shape, fails, or finds no place
@@ -1288,7 +1322,8 @@ edges together builds.
   (a unit vector, before `flip`), as do `geometry::DraftSpec::pull` and the
   bridge's `DraftParams::has_pull` and `pull`; the command's Type in
   `app/commands/DraftType.cpp`.
-- Geometry: `draft`, `draft_faces`, `cannot_tilt`, `draft_reach`,
+- Geometry: `draft`, `draft_faces`, `unused_seam_curves_with_their_edges` (a
+  half split along a cylinder's seam), `cannot_tilt`, `draft_reach`,
   `refuse_free_form_neighbour` (`geometry/src/faceops.cpp`);
   `geometry/src/draft_rounds.cpp` (`runs_along`, `kSideAlongPull`,
   `detail::bspline_extrusion_directions`); `geometry/src/draft_cutouts.cpp`
@@ -1301,6 +1336,11 @@ edges together builds.
   (its `onto`) in `geometry/src/parting_draft.cpp`; `build_within` with a
   `TimeLimit` (`geometry/src/util.hpp`); `Importer::parting_draft`
   (`core/import-replay/src/drafts.rs`), `core/ipt/src/draft.rs`.
+- Sides that meet: `draft_or_meet` and `too_steep` (`geometry/src/faceops.cpp`),
+  `detail::draft_to_meeting` and `detail::sides_meet_too_soon`
+  (`geometry/src/draft_meeting.cpp`): the face is lowered halfway to what
+  else its sides hold, the kernel drafts that body, and the face is taken
+  away and its sides' edges carried on.
 - The OCCT port's draft patches (`third_party/vcpkg-ports/opencascade/`,
   docs in `third_party/vcpkg-ports/docs/draft-*.md` and
   `seam-crossed-by-a-feature-taken-away-*.md`): free-form extruded faces,
@@ -1316,6 +1356,7 @@ edges together builds.
   out of time (20 s)`).
 - Tests: `geometry.port.*` of those patches (OCCT alone);
   `geometry.draft_free_form`, `geometry.draft_through_apex`,
+  `geometry.draft_to_a_point`, `cli.draft_to_a_point`,
   `geometry.draft_past_features`, `geometry.draft_hollows_and_seams`,
   `geometry.draft_defeatured_rims`, `geometry.draft_free_form_rims`
   (`test_notched_prism_rounded_across_the_drafted_seam`),
@@ -1827,6 +1868,11 @@ direction, which the app's Rotate ring turns about.
   `test_boss_moved_half_past_an_edge`, `test_rounded_foot_floating`,
   `test_rounded_top_floating`);
   `geometry.move_faces_through_region`;
+  a call that does not return, given up on a cancel (`OcctKernel::move_faces`,
+  `core/ffi-kernel/src/kernel/abandon.rs`): `core.bridge`
+  (`test_kernel_calls_given_up_by_family`) and
+  `tools/ui-move-face-cancel-in-place-test.sh` (Esc and Cancel in Edit in
+  Place);
   `cli.move_face_boss_over_edge` (`tools/cli/ctests/move-face-boss-over-edge.cmake`:
   a boss lifted and moved half over its plate's edge);
   `cli.move_face_boss_curved_face`; `cli.f3d_reported_deleted_sketches`;
@@ -2015,8 +2061,9 @@ intersection line ended across the closure of a closed surface
 (`ClosingPoint`). Tests: `geometry.suite.faceops` (`test_delete_faces`: a
 disc split out of a block's top by a circle and a piece of the top split by
 a line deleted, a valid block of six faces), `geometry.delete_channel_wall`
-(a tunnel through a block and a blind one; the reported bodies under
-`MITCAD_GEOMETRY_CASES`, `delete-channel-wall`), `geometry.delete_faces_gap_case`
+(a blind tunnel in a block), `cli.delete_channel_wall_reported` (both
+reported deletes on the design's own stored bodies, which the import writes
+without a replay), `geometry.delete_faces_gap_case`
 (the reported delete on the file's own state under `MITCAD_GEOMETRY_CASES`),
 `geometry.port.*` of the patches, `cli.delete_face_closed_over`
 (`tools/cli/tests/delete_face_closed_over.json`), `f3d.corpus_designs`
@@ -2135,6 +2182,12 @@ tool does not divide the body"); a body listed twice ("body … is listed
 more than once") and a body as its own tool ("body … cannot split itself")
 are refused.
 
+A solid is divided into solids, a surface body into surface bodies: one for
+each group of faces that the tool leaves joined through shared edges, open
+at the cut, where no face is added. Sheets that a surface body already held
+apart are pieces of their own too, but the tool must divide at least one of
+them. Solids and surface bodies may be split together.
+
 | Field | Value |
 |---|---|
 | `bodies` | the bodies to split |
@@ -2187,7 +2240,13 @@ Each entry picks pieces again at every evaluation:
 
 - `{"point": [x, y, z]}` (the split's component coordinates) keeps the
   piece that holds the point inside it; a point on a piece's faces holds
-  nothing; a point that is not finite is refused;
+  nothing; a point that is not finite is refused.
+  Of a surface body it keeps the piece the point lies on (within 1e-5 mm);
+  a point on the cut of two pieces holds neither;
+- `{"on": {"body": "F1.b0", "point": [x, y, z]}}` is the same for the pieces
+  of that one of `bodies` alone, as sheets may lie on each other or cross
+  where the point is; a body that is not split is refused ("a piece to keep
+  is of body …, which is not split");
 - `{"side": "front"}` or `{"side": "back"}` keeps the pieces on that side of
   the plane tool as the plane is now (`front`: where its normal points,
   `offset` included), so moving the plane keeps the same side. Only with a
@@ -2210,10 +2269,13 @@ split kept none, as `piece_choices`: `[{"body", "point", "keep", "kept"}]`,
 one per piece in the order of the bodies and of their pieces along the
 tool: `point` lies inside the piece (its centre of mass when that is
 inside, else, of the inside points of a grid over its box, the one farthest
-from its faces among the 16 nearest the centre), `keep` is the entry that
+from its faces among the 16 nearest the centre), and on a surface body's
+piece (of points inside its named faces, the one nearest its centre of
+area); `keep` is the entry that
 keeps it (its side when it is the only piece on that side of a single plane
-tool and one body is split, else its point) and `kept` says whether the
-split keeps it. A piece the kernel finds no inside point of is not listed.
+tool and one body is split, else its point, a surface body's with `on`) and
+`kept` says whether the
+split keeps it. A piece the kernel finds no such point of is not listed.
 The list is made for the preview alone: a split evaluated without it (an
 import, a recompute) is evaluated again when its command is first opened.
 The Split Body panel draws a dot at each `point` and writes the `keep` of
@@ -2345,7 +2407,13 @@ imports do not make it. The app logs its box (`Preview extended tool:`).
   kernel's `geometry::extended_tool`); the preview's tool from
   `Evaluate::preview_tool` for the feature `Cache::preview` names while
   `Document::preview_state` computes, kept in `Recomputed::preview_tool`;
-  `geometry/src/split.cpp`.
+  `geometry/src/split.cpp`; surface bodies: `Kernel::split_sheet`,
+  `geometry/src/split_sheet.cpp`.
+- Surface bodies: `split_body_keep_tests.rs`
+  (`pieces_of_surface_bodies_are_kept_on_their_own_body`,
+  `a_piece_of_a_surface_body_keeps_its_id`), `test_split_sheet`
+  (`test_split.cpp`), `cli.split_surface_bodies`
+  (`tools/cli/split-surface-bodies-test.py`).
 - Tests: `core.model` (`f2_tests.rs`, `surface_modelling_tests.rs`,
   `piece_ids_tests.rs`: `a_cut_matches_its_pieces_by_their_measures_only`),
   `core/model/src/features/pieces.rs` (the sides, the reporter's pieces, the
@@ -2394,8 +2462,12 @@ boundary of the face it ends on, a curve farther than 0.01 mm from the body
 refused in words. A face the curve does not divide fails with `the curve
 does not split one of the faces: it must run across the face from edge to
 edge or close on itself` (the face painted), a curve on none of the named
-faces with `the curve does not lie on the faces to split`. The pieces split
-across a cylinder's seam by a curve are not joined. `split_body`'s tool
+faces with `the curve does not lie on the faces to split`. A region that
+crosses a cylinder's or a cone's seam is one face here too, as with the other
+tools, and a curve that runs along the seam stays an edge there (`named_split`,
+`geometry/src/split_pieces.cpp`, which both ways of splitting share). One line
+along a cylinder divides its side only together with the seam, which then
+stays. `split_body`'s tool
 stays a plane, a face, a body or sketch curves.
 
 ## Shell where an edge turns back
@@ -2845,13 +2917,21 @@ opened again, the others undone).
 ## Linear and radial dimension of a body's faces
 
 `linear_dimension` sets the distance between two parallel flat faces of
-one body, `radial_dimension` the radius of a bore or a boss:
+one body, from the midpoint of a straight edge or from a vertex to a flat
+face, or from the midpoint of a straight edge to a second straight edge
+of the same flat face; `radial_dimension` the radius of a bore or a boss:
 a size of the finished body changed without the sketch it came from, also
 on an imported solid.
 
 ```json
 {"type": "linear_dimension", "body": "F2.b0", "fixed": "F2:start(r{c1})",
  "moved": "F2:end(r{c1})", "distance": 24}
+{"type": "linear_dimension", "body": "F1.b0", "fixed_edge": "E{F1:side3|F1:top}",
+ "moved": "F1:side1", "distance": 24}
+{"type": "linear_dimension", "body": "F1.b0", "fixed_vertex": "V{F1:side0|F1:side3|F1:top}",
+ "moved": "F1:side1", "distance": 24}
+{"type": "linear_dimension", "body": "F1.b0", "fixed_edge": "E{F1:side0|F1:top}",
+ "moved_edge": "E{F1:side2|F1:top}", "distance": 24}
 {"type": "radial_dimension", "body": "F2.b0", "face": "F4:side(c1)", "radius": "6 mm"}
 ```
 
@@ -2859,7 +2939,9 @@ on an imported solid.
 |---|---|
 | `body` | the body whose faces they are |
 | `fixed`, `moved` | two parallel flat faces of it, facing the same or opposite ways: `fixed` stays, `moved` moves along its normal, on the side of `fixed` it is on |
-| `distance` | the distance between the two planes, more than 0 (a value) |
+| `fixed_edge` or `fixed_vertex`, with `moved` | in place of `fixed`: a straight edge, measured from its midpoint, or a vertex of the body. The point stays; `moved`, a flat face at any angle to the edge, moves along its normal, on the side of the point it is on |
+| `fixed_edge`, `moved_edge` | in place of the two faces: two straight edges of one flat face of it. The midpoint of `fixed_edge` stays; `moved_edge` moves, on the side of the midpoint it is on, with the flat face on its other side |
+| `distance` | the distance between the two planes, from the midpoint or the vertex square to the plane of `moved`, or from the midpoint square to the line of `moved_edge` in the flat face both edges bound; more than 0 (a value) |
 | `face` | a cylindrical face, the wall of a bore or a boss; a wall stored in halves moves whole |
 | `radius` | its radius about the axis it has, more than 0 (a value) |
 
@@ -2872,8 +2954,14 @@ on an imported solid.
   their radius. A flat face's tangent neighbors do not move with it: a
   second piece of the same plane stays where it is. Every face keeps its
   name.
+- Between edges the face that moves is the one beside `moved_edge` that is
+  not the flat face both edges bound. It may lean: the edge moves by the
+  difference in the flat face, the face by as much of it as is along its
+  normal. The edges need not be parallel, nor their midpoints opposite each
+  other.
 - The size is read back from the result (within 1e-5 mm, a radius also about
-  the same axis); a result without it is refused.
+  the same axis, a distance from a midpoint or a vertex also from the same
+  point); a result without it is refused.
 - A bore may outgrow the body's sides: it then opens through them, and the
   body is what the larger bore leaves. A radius that leaves nothing of the
   bore's wall is refused.
@@ -2883,9 +2971,24 @@ on an imported solid.
   cylindrical, a size of 0 or less, a size the faces around do not let the
   face reach, and a round face that runs smoothly into faces along its sides
   (a rounding, the end of a slot), whose radius cannot change about its axis
-  without moving them: change a rounding in its own feature, a slot in its
-  sketch. A face that is gone is a lost reference, as for the other face
-  features.
+  without moving them: set a rounding's with
+  [`rounding_radius`](#radius-of-a-bodys-rounding) or change it in its own
+  feature, a slot in its sketch. A face that is gone is a lost reference, as
+  for the other face features.
+- Refused between edges, with the edge or the face as the place: one edge
+  picked twice, an edge that is not straight, two edges that do not belong to
+  one flat face, a midpoint in line with the second edge, a second edge
+  beside a face that is not flat (a rounding), a first edge that ends at the
+  face that moves, whose midpoint would go with it (`… so its midpoint does
+  not stay: …`), and a distance the faces around do not let the edge reach.
+  An edge that is gone is a lost reference.
+- Refused from a midpoint or a vertex to a face: a point in the plane of the
+  face (`the point to measure from lies in the plane of the face to move:
+  …`), a face that is not flat, an edge that is not straight, an edge that
+  ends at the face that moves or a vertex that goes with it, and a distance
+  the faces around do not let the face reach.
+- Every other set of references, such as `fixed` with `moved_edge`, or two
+  fixed ones, is refused.
 - The size a body has is `measure`'s `between.offset` of two faces and
   `a.circle.radius` of one ([Measure in the
   design](construction-measure.md#measure-in-the-design)). The draft of the
@@ -2903,7 +3006,78 @@ on an imported solid.
   `offset_faces_carrying_tangent` without its chain).
 - Tests: `cli.face_dimensions` (a modelled block, bore and boss, there and
   back, an upstream change, undo and redo, the picks reversed, a lost
-  reference, the refusals, roundings beside the faces),
+  reference, the refusals, roundings beside the faces; the same between two
+  edges, with a leaning face beside the second; from a leaning edge's
+  midpoint and from a vertex to a face),
   `cli.script_round_trip.face_dimensions`, `cli.face_dimensions_imported`
   (a solid read from a STEP file, saved and reopened),
   `tools/ui-face-dimensions-test.sh` (the panels).
+
+## Radius of a body's rounding
+
+`rounding_radius` sets the radius of roundings the finished body has,
+whether a `fillet` made them or they came with an imported solid.
+A rounding touches the faces along its sides, so its axis
+moves with its radius; those faces stay where they are.
+
+```json
+{"type": "rounding_radius", "body": "F1.b0", "faces": ["F2:fillet(E{F1:side0|F1:side1})"],
+ "radius": "9 mm"}
+```
+
+| Field | Value |
+|---|---|
+| `body` | the body whose roundings they are |
+| `faces` | one or more faces of roundings of it; each stands for its tangent chain, the roundings of the same radius that carry on smoothly from its ends |
+| `radius` | the radius they get, more than 0 (a value) |
+
+- A rounding is what the body's geometry says it is: a cylinder, a torus or
+  a blend surface of one radius that runs smoothly into one face along each
+  of its two sides and turns through less than a half turn from one to the
+  other. The wall of a bore or a boss and the round end of a slot are none:
+  a bore's or a boss's radius is `radial_dimension`'s. Faces of one cylinder
+  or torus side by side (stored so in a file, or cut by `split_face`) are one
+  wall and are read whole: a piece of a bore's wall is no rounding however
+  little it turns, and a strip of a rounding stands for all its strips, which
+  become one face with all their names.
+- The feature stores the radius, not the change. Each recompute reads the
+  rounding on the body before it, takes it away (the faces beside it grow
+  along their surfaces until they meet, as with [`delete_face`](#delete_face))
+  and rounds the edge that leaves at the radius. So the radius holds when an
+  earlier feature changes the body. A body that has the radius already goes
+  on as it is.
+- Roundings that roll along the one set (round a top's rim, over a rounded
+  corner) and those that meet it in a corner's patch are taken away with it
+  and made again at the radius they have. Every face keeps its name. An edge
+  between the same two faces that was sharp stays sharp.
+- The radius is read back from the result, within 1e-5 mm. A rounding that is
+  a blend surface has no radius of its own: it is measured across the
+  surface, within a thousandth of the radius.
+- Refused, with the face as the place and the body left as it was: a face
+  that is no such rounding (`the face is not a rounding of one radius between
+  two faces it runs smoothly into: …`), one whose neighbors do not meet in an
+  edge without it, a radius the neighbors leave no room for (`the neighboring
+  faces leave no room for a rounding of this radius`; also one that would take
+  a face away), other roundings met there that cannot be made again with it
+  (`the rounding meets other roundings, …`), and a radius of 0 or less. A face
+  that is gone is a lost reference, as for the other face features.
+- The radius a rounding has is `measure`'s `a.circle.radius` where it is a
+  cylinder ([Measure in the
+  design](construction-measure.md#measure-in-the-design)).
+
+### Radius of a rounding: code and tests
+
+<!-- mcp: internal -->
+
+- `RoundingRadiusDef` (`core/model/src/features/rounding_radius.rs`);
+  `Kernel::rounding` and `Kernel::set_rounding_radius`; `rounding_of` and
+  `set_rounding_radius` (`geometry/src/rounding_radius.cpp`). The roundings
+  come away in layers, those that roll along another one first, and are made
+  again in the other order with `fillet`, each under the names it had.
+- Tests: `cli.fillet_radius` (a modelled block, changes before it, undo and
+  redo, a lost reference, a radius with no room, a hole beside the rounding,
+  a rim that rolls along it, a corner's patch, a split bore's wall, a
+  rounding in two strips),
+  `cli.script_round_trip.fillet_radius`, `cli.fillet_radius_imported` (a solid
+  read from a STEP file, saved and reopened), `tools/ui-fillet-radius-test.sh`
+  (the panel).

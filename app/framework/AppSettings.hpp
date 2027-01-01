@@ -128,6 +128,17 @@ struct GeneralSettings {
   // Project's picker); Remember my choice in the question sets it
   // (app/files/NewDesignSave.hpp).
   QString newDesignSave = QStringLiteral("ask");
+  // Name of a new design (mitcad#8218; the setting documents/newDesignName):
+  // text with the tokens {YYYY}, {YY}, {MM}, {DD}, {HH}, {mm} and {ss}
+  // (framework/NewDesignName.hpp); empty, the default: Untitled, and Design1
+  // and so on in a project.
+  QString newDesignName;
+  // Save new designs at once in (mitcad#8218; the settings
+  // documents/saveNewDesigns, off by default, and documents/newDesignFolder):
+  // a new design outside projects gets its file in that folder without a
+  // question (MainWindow::saveNewDesignAtOnce). This computer's own.
+  bool saveNewDesigns = false;
+  QString newDesignFolder;
   // The preset of a new design (mitcad#3547; the setting
   // documents/newDesignPreset): "ask" (the default: Quick New, the
   // quick-access group, the Start page, the project indicator and the
@@ -156,6 +167,10 @@ struct GeneralSettings {
   // A new setting: the retired start/showAtLaunch is not read, so an older
   // installation starts on the Start page whatever it kept there.
   QString startAction = QStringLiteral("start_page");
+  // Show splash screen at startup (mitcad#8097; the setting
+  // documents/showSplash): off, no start shows one; on, a start whose
+  // previous one was slow does (framework/StartupTimes.hpp).
+  bool showSplash = true;
   // The ids startAction takes, the default first.
   static QStringList startActionIds();
   // The decimal places sketch lengths start with in a new design, by the

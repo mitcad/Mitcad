@@ -230,6 +230,10 @@ fn callout_parts(name: &str, callout: &CalloutSizes) -> Vec<CalloutPart> {
     let drill = |parts: &mut Vec<CalloutPart>, what: &str, before: &str| {
         let mut diameter = size(FileAnnotationKind::Diameter, what, hole.diameter);
         before.clone_into(&mut diameter.before);
+        // The diameter's own tolerance (mitcad#8219).
+        if let Some(tolerance) = &callout.tolerance {
+            diameter.tolerance = file_tolerance(MeasureKind::Diameter, tolerance, hole.diameter);
+        }
         if hole.through {
             "THRU".clone_into(&mut diameter.text);
         }

@@ -7,10 +7,8 @@
 //! the cleared ground meets the material, at the place the tool reaches
 //! most cheaply (staying down through cleared ground, else lifted).
 //!
-//! The method (a cleared area grown step by step, each step's direction
-//! found by measuring the area it cuts) is the one published by Kresimir
-//! Tusek for FreeCAD's adaptive clearing (docs/cam.md, sources); this is
-//! MitCad's own writing of it, on MitCad's grid of the material.
+//! The method: a cleared area is grown step by step on MitCad's grid of
+//! the material, each step's direction found by measuring the area it cuts.
 
 use super::settled::{Once, asked, carried, setting};
 use super::{

@@ -1,0 +1,18 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Blend Curve between two runs of one Intersection Curve (mitcad#8128, GitHub mitcad/Mitcad#2153) for tools/ui-scripts/blend-curve-runs.mitcad-ui: two upright surfaces 10 high at y = 0, Extrude1 (F2) x 0 to 20 and Extrude2 (F4) x 40 to 60; a construction plane (F5) 5 above XY; IntersectionCurve1 (F6) where it cuts both, the lines from (0, 0, 5) to (20, 0, 5) and from (40, 0, 5) to (60, 0, 5)."},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": [20, 0]},
+  {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "operation": "new_body",
+    "curves": {"sketch": "F1", "curves": ["c1"]}, "extent": {"type": "distance", "distance": 10}}},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_line", "sketch": "F3", "start": [40, 0], "end": [60, 0]},
+  {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "operation": "new_body",
+    "curves": {"sketch": "F3", "curves": ["c1"]}, "extent": {"type": "distance", "distance": 10}}},
+  {"cmd": "add_feature", "def": {"type": "construction_plane",
+    "definition": {"type": "offset", "plane": "xy", "distance": 5}}},
+  {"cmd": "add_feature", "def": {"type": "intersection_curve",
+    "first": {"geometry": ["F5"]}, "second": {"geometry": [{"body": "F2.b0"}, {"body": "F4.b0"}]}}},
+  {"expect": {"feature": "IntersectionCurve1", "status": "ok"}},
+  {"cmd": "set_feature_visible", "uid": "F5", "visible": false}
+]

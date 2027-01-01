@@ -165,7 +165,9 @@ fn rate(path: &str) -> Option<&'static str> {
     if name == "feed_per_rev" {
         Some("rev")
     } else if path != "heights.feed"
-        && (name == "feed" || name.ends_with("_feed") || name.ends_with("feedrate"))
+        && (matches!(name, "feed" | "max_feed_z")
+            || name.ends_with("_feed")
+            || name.ends_with("feedrate"))
     {
         Some("min")
     } else {
@@ -371,6 +373,7 @@ fn whole(path: &str) -> Option<&'static str> {
 /// Fields that have one name wherever they are.
 fn by_name(name: &str) -> Option<&'static str> {
     Some(match name {
+        "acceleration_z" => "Z Acceleration",
         "already_drilled" => "Already Drilled",
         "auto_bottom_from_selection" => "Use Picks to Resolve Bottom",
         "avoid_clearance" => "Avoid Clearance",
@@ -378,6 +381,8 @@ fn by_name(name: &str) -> Option<&'static str> {
         "axial_stock_to_leave" => "Axial (floor) Stock to Leave",
         "background" => "Generate in Background",
         "bodies" => "Bodies",
+        "border_width" => "Border Width",
+        "bottom_gap" => "Bottom Gap",
         "boundary_offset" => "Additional Offset",
         "break_through" => "Break-Through Depth",
         "by_depth" => "Order by Depth",
@@ -387,6 +392,7 @@ fn by_name(name: &str) -> Option<&'static str> {
         "constant_rpm" => "Constant Spindle Speed",
         "coolant" => "Coolant",
         "corner_sharpen" => "Corner Sharpen",
+        "contact_only" => "Contact Only",
         "cusp" => "Cusp Height",
         "cycle" => "Cycle Type",
         "depth_of_cut" => "Depth of Cut",
@@ -396,7 +402,11 @@ fn by_name(name: &str) -> Option<&'static str> {
         "entry_positions" => "Entry Positions",
         "exclude_flats" => "Exclude Flat Areas",
         "extension_method" => "Extension Method",
+        "fade_in" => "Fade In",
+        "fade_out" => "Fade Out",
+        "fade_shape" => "Fade Shape",
         "feed_per_rev" => "Feed per Revolution",
+        "feed_reduction" => "Feed Reduction",
         "fine_step_down" | "fine_steps" => "Fine Stepdown",
         "finish_feedrate" => "Finish Feedrate",
         "finish_only_at_final_depth" => "Finish Only at Final Depth",
@@ -410,6 +420,7 @@ fn by_name(name: &str) -> Option<&'static str> {
         "flipped_outlines" => "Flipped Outlines",
         "flute_length" => "Flute Length",
         "from_tool" => "Bigger Tool",
+        "half" => "Half",
         "height_of_cut" => "Height of Cut",
         "lift_height" => "Lift Height",
         "limit_from" => "Limit Z+",
@@ -419,6 +430,7 @@ fn by_name(name: &str) -> Option<&'static str> {
         "live" => "Live Tool",
         "max_engagement" => "Maximum Engagement",
         "max_feed" => "Maximum Feed",
+        "max_feed_z" => "Maximum Z Feed",
         "max_ramp_stepdown" => "Maximum Ramp Stepdown",
         "max_rpm" => "Spindle Limit",
         "min_angle" => "Minimum Edge Angle",
@@ -436,6 +448,7 @@ fn by_name(name: &str) -> Option<&'static str> {
         "oversize_ok" => "Accept Oversize",
         "partial" => "Include Partial Holes",
         "peck_reduction" => "Pecking Depth Reduction",
+        "pocket_depth" => "Pocket Depth",
         "point_angle" => "Point Angle",
         "predrill_positions" => "Predrill Positions",
         "preserve_order" => "Preserve Order",
@@ -452,10 +465,12 @@ fn by_name(name: &str) -> Option<&'static str> {
         "same_top" => "Only Same Z Top Height",
         "shank_diameter" => "Shank Diameter",
         "sharp_corner_angle" => "Sharp Corner Angle",
+        "side_clearance" => "Side Clearance",
         "sideways" => "Sideways Compensation",
         "skipped" => "Skipped Copies",
         "slope_from" => "Slope From",
         "slope_to" => "Slope To",
+        "slot_feedrate" => "Slot Feedrate",
         "spacing2" => "Spacing 2",
         "spindle_rpm" => "Spindle Speed",
         "spring_passes" => "Spring Passes",
@@ -472,6 +487,7 @@ fn by_name(name: &str) -> Option<&'static str> {
         "stock_to_leave" => "Stock to Leave",
         "stock_to_leave_z" => "Stock to Leave along Z",
         "sub_spindle" => "On the Sub-Spindle",
+        "surface_gap" => "Surface Gap",
         "surface_speed" => "Surface Speed",
         "tangential_extension" => "Tangential Extension",
         "tip_offset" => "Tip Offset",
@@ -480,6 +496,7 @@ fn by_name(name: &str) -> Option<&'static str> {
         "tool_containment" => "Tool Containment",
         "transition_type" => "Transition Type",
         "v_carve" => "V-Carve",
+        "walls" => "Walls",
         "wide_where_shallow" => "Wide Where Shallow",
         "width_of_cut" => "Width of Cut",
         "work_offset" => "Work Offset",

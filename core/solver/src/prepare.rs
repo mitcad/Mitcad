@@ -156,6 +156,14 @@ enum TanPlan {
         spline: usize,
         other: usize,
     },
+    /// Contact inside the spline at a point both curves hold already, at
+    /// that point's own parameter `t`: only the direction is added
+    /// (mitcad#8057).
+    SplineShared {
+        spline: usize,
+        other: usize,
+        t: SplineT,
+    },
     /// An ellipse or elliptical arc (`oval`) and a circle or arc touching
     /// at a point on both (mitcad#3235).
     EllipseRoundAt {
@@ -398,18 +406,30 @@ pub(crate) fn compile(sys: &System) -> (Vec<Equation>, HashSet<(usize, usize)>) 
             })
         );
         let plan = match c {
-            Some(ConstraintRec {
-                def: Constraint::Tangent(a, b),
-                ..
-            }) => Some(tangent_plan(sys, &classes, &on, *a, *b, None)),
+            Some(
+                rec @ ConstraintRec {
+                    def: Constraint::Tangent(a, b),
+                    ..
+                },
+            ) => Some(tangent_plan(sys, &classes, &on, rec, *a, *b, None)),
             Some(ConstraintRec {
                 def: Constraint::Smooth(a, b),
                 ..
             }) => Some(smooth_plan(sys, &classes, *a, *b, None)),
-            Some(ConstraintRec {
-                def: Constraint::TangentAt { a, b, at },
-                ..
-            }) => Some(tangent_plan(sys, &classes, &on, *a, *b, Some(at.index()))),
+            Some(
+                rec @ ConstraintRec {
+                    def: Constraint::TangentAt { a, b, at },
+                    ..
+                },
+            ) => Some(tangent_plan(
+                sys,
+                &classes,
+                &on,
+                rec,
+                *a,
+                *b,
+                Some(at.index()),
+            )),
             Some(ConstraintRec {
                 def: Constraint::SmoothAt { a, b, at },
                 ..
@@ -695,12 +715,15 @@ fn self_join(spline: usize) -> TanPlan {
     }
 }
 
-/// How a tangent is formulated; `at` is the point of a tangent at a chosen
-/// end (mitcad#783).
+/// How the tangent `rec` of `a` and `b` is formulated; `at` is the point of a
+/// tangent at a chosen end (mitcad#783). A line, circle or arc and a spline
+/// touch at a point they share when there is one, else at the contact of
+/// `rec`'s own.
 fn tangent_plan(
     sys: &System,
     classes: &[usize],
     on: &[Vec<(usize, usize)>],
+    rec: &ConstraintRec,
     a: EntityId,
     b: EntityId,
     at: Option<usize>,
@@ -865,6 +888,16 @@ fn tangent_plan(
                     other_end: Some(best.2),
                 };
             }
+            // A chosen point the two share inside the spline (mitcad#8057).
+            let places = places_inside(sys, classes, on, hi, lo);
+            let chosen = at.and_then(|at| places.iter().find(|p| p.class == classes[at]));
+            if let Some(place) = chosen {
+                return TanPlan::SplineShared {
+                    spline: hi,
+                    other: lo,
+                    t: place.t,
+                };
+            }
             // The spline's end on the other curve: the chosen one, or the
             // first one; inside the spline when the end is not on it.
             let on_other = |end: usize| on[lo].iter().any(|&(c, _)| c == classes[ends[end]]);
@@ -883,12 +916,120 @@ fn tangent_plan(
                     other_end: None,
                 };
             }
-            TanPlan::SplineInterior {
-                spline: hi,
-                other: lo,
+            match touching_place(sys, rec, hi, lo, &places) {
+                Some(t) => TanPlan::SplineShared {
+                    spline: hi,
+                    other: lo,
+                    t,
+                },
+                None => TanPlan::SplineInterior {
+                    spline: hi,
+                    other: lo,
+                },
             }
         }
     }
+}
+
+// A line, circle or arc tangent to a spline at a point the two share inside
+// the spline (mitcad#8057).
+/// How near the shared point, as a share of the sketch's size, a contact of
+/// the tangent's own is the same place.
+const SAME_CONTACT: f64 = 1e-3;
+
+/// A point inside a spline (not one of its ends) that another curve meets.
+struct SplinePlace {
+    /// The point's coincidence class.
+    class: usize,
+    /// The spline's parameter there, and its value now.
+    t: SplineT,
+    value: f64,
+}
+
+/// The places inside the spline `spline` where the curve `other` meets it: a
+/// fitted spline's fit points on `other`, and the points on `other` that a
+/// point on curve holds on the spline, at that constraint's parameter.
+fn places_inside(
+    sys: &System,
+    classes: &[usize],
+    on: &[Vec<(usize, usize)>],
+    spline: usize,
+    other: usize,
+) -> Vec<SplinePlace> {
+    let data = &sys.entities[spline].as_ref().expect("live").data;
+    let ends = data.ends();
+    let inside = |p: usize| {
+        let at_end = ends.is_some_and(|e| e.iter().any(|&q| classes[q] == classes[p]));
+        !at_end && on[other].iter().any(|&(c, _)| c == classes[p])
+    };
+    let mut places = Vec::new();
+    if let EntityData::Fitted { fit, params, .. } = data {
+        for (&p, &t) in fit.iter().zip(params) {
+            if inside(p) {
+                places.push(SplinePlace {
+                    class: classes[p],
+                    t: SplineT::Const(t),
+                    value: t,
+                });
+            }
+        }
+    }
+    for (_, r) in sys.live_constraints() {
+        if let Constraint::PointOnCurve(p, e) = r.def
+            && e.index() == spline
+            && inside(p.index())
+            && let Some(&g) = r.params.first()
+        {
+            places.push(SplinePlace {
+                class: classes[p.index()],
+                t: SplineT::Var(g),
+                value: sys.params[g],
+            });
+        }
+    }
+    places
+}
+
+/// The one of `places` where the tangent `rec` of `other` and the spline
+/// holds: where the two run nearest to the same direction. A tangent that
+/// touched the spline already, when it was added or as the geometry is now,
+/// keeps that contact: the place it is at, or None when it is elsewhere (a
+/// line with an end held on the spline that touches it farther along).
+fn touching_place(
+    sys: &System,
+    rec: &ConstraintRec,
+    spline: usize,
+    other: usize,
+    places: &[SplinePlace],
+) -> Option<SplineT> {
+    let turn = |place: &SplinePlace| {
+        let (p, d1) = sys.spline_frame(spline, place.value);
+        sys.touch_gap(other, p, d1).1.abs()
+    };
+    let own = rec
+        .params
+        .first()
+        .map(|&g| sys.params[g])
+        .filter(|&t| rec.touches || sys.touches_spline(other, spline, t));
+    let Some(own) = own else {
+        return places
+            .iter()
+            .min_by(|x, y| turn(x).total_cmp(&turn(y)))
+            .map(|place| place.t);
+    };
+    let contact = sys.spline_frame(spline, own).0;
+    let away = |place: &SplinePlace| {
+        let (p, _) = sys.spline_frame(spline, place.value);
+        p.sub(contact).norm()
+    };
+    places
+        .iter()
+        .min_by(|x, y| away(x).total_cmp(&away(y)))
+        .filter(|place| {
+            away(place) <= SAME_CONTACT * sys.scale()
+                || sys.touches_spline(other, spline, place.value)
+        })
+        .map(|place| place.t)
 }
 
 /// The joined ends of a smooth (G2) constraint: the spline's end and the
@@ -1297,41 +1438,10 @@ fn tangent_equations(b: &mut Builder, rec: &ConstraintRec, plan: &TanPlan) {
             }
         }),
         TanPlan::SplineInterior { spline, other } => {
-            let t = rec.params[0];
-            for tangent in [false, true] {
-                b.push(z, |v, x| {
-                    let (basis, ctrl) = x.ent(spline).spline().expect("spline");
-                    let ctrl_l: Vec<P> = ctrl.iter().map(|&p| x.p(v, p)).collect();
-                    let what = match x.ent(other) {
-                        EntityData::Line { p1, p2 } => {
-                            let (a, bb) = (x.p(v, *p1), x.p(v, *p2));
-                            if tangent {
-                                SplineEq::TanLine { a, b: bb }
-                            } else {
-                                SplineEq::OnLine { a, b: bb }
-                            }
-                        }
-                        _ => {
-                            let c = x.p(v, x.centre(other));
-                            if tangent {
-                                SplineEq::TanCircle { c }
-                            } else {
-                                SplineEq::OnCircle {
-                                    c,
-                                    r: x.rad(v, other),
-                                }
-                            }
-                        }
-                    };
-                    EqKind::Spline {
-                        basis: basis.clone(),
-                        first: 0,
-                        ctrl: ctrl_l,
-                        t: TParam::Var(v.v(t)),
-                        what,
-                    }
-                });
-            }
+            spline_tangent_rows(b, spline, other, SplineT::Var(rec.params[0]), false);
+        }
+        TanPlan::SplineShared { spline, other, t } => {
+            spline_tangent_rows(b, spline, other, t, true);
         }
         TanPlan::EllipseRoundAt {
             round,
@@ -1411,6 +1521,51 @@ fn tangent_equations(b: &mut Builder, rec: &ConstraintRec, plan: &TanPlan) {
                 });
             }
         }
+    }
+}
+
+/// The rows of a line, circle or arc (`other`) touching the inside of a
+/// spline at the parameter `t`: its direction there, and the point on it
+/// unless the two share that point already (`shared`).
+fn spline_tangent_rows(b: &mut Builder, spline: usize, other: usize, t: SplineT, shared: bool) {
+    let rows: &[bool] = if shared { &[true] } else { &[false, true] };
+    for &tangent in rows {
+        b.push(ValueSrc::Zero, |v, x| {
+            let (basis, ctrl) = x.ent(spline).spline().expect("spline");
+            let ctrl: Vec<P> = ctrl.iter().map(|&p| x.p(v, p)).collect();
+            let what = match x.ent(other) {
+                EntityData::Line { p1, p2 } => {
+                    let (a, bb) = (x.p(v, *p1), x.p(v, *p2));
+                    if tangent {
+                        SplineEq::TanLine { a, b: bb }
+                    } else {
+                        SplineEq::OnLine { a, b: bb }
+                    }
+                }
+                _ => {
+                    let c = x.p(v, x.centre(other));
+                    if tangent {
+                        SplineEq::TanCircle { c }
+                    } else {
+                        SplineEq::OnCircle {
+                            c,
+                            r: x.rad(v, other),
+                        }
+                    }
+                }
+            };
+            let t = match t {
+                SplineT::Const(c) => TParam::Const(c),
+                SplineT::Var(g) => TParam::Var(v.v(g)),
+            };
+            EqKind::Spline {
+                basis: basis.clone(),
+                first: 0,
+                ctrl,
+                t,
+                what,
+            }
+        });
     }
 }
 

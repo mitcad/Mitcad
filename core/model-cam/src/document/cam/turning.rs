@@ -429,6 +429,7 @@ fn split_profile(contour: &engine::Contour) -> Result<(Vec<turn::PV>, Vec<turn::
 }
 
 /// A fixed-size box (idea I6a) is a mill's stock.
+pub(super) const ROUND_ON_LATHE: &str = "A lathe's stock is a bar already: choose Around the bodies and give its Bar Diameter and Bar Length, or a stock body, not a mill's Round bar.";
 const FIXED_ON_LATHE: &str = "A lathe's stock is a bar: give its diameter and length, or a stock body, not a fixed-size box.";
 
 /// Commands and queries of this file, on a document.
@@ -1303,6 +1304,7 @@ impl<K: Kernel> CamTurningOps<K> for Document<K> {
             // place of the bottom margin; each margin where its size is
             // left out. A stock body keeps its own size.
             Stock::Fixed { .. } => return Err(FIXED_ON_LATHE.to_owned()),
+            Stock::Round { .. } => return Err(ROUND_ON_LATHE.to_owned()),
             Stock::AroundBodies { side, top, bottom } => {
                 let stock_face = face + length(top)?;
                 let mm = |v: f64| (v * 1000.0).round() / 1000.0;
@@ -1450,6 +1452,7 @@ impl<K: Kernel> CamTurningOps<K> for Document<K> {
         };
         let (stock_radius, stock_face, stock_back) = match &setup.stock {
             Stock::Fixed { .. } => return Err(FIXED_ON_LATHE.to_owned()),
+            Stock::Round { .. } => return Err(ROUND_ON_LATHE.to_owned()),
             Stock::AroundBodies { top, .. } => {
                 let (Some(diameter), Some(bar)) = (&lathe.stock_diameter, &lathe.stock_length)
                 else {
@@ -1516,6 +1519,7 @@ impl<K: Kernel> CamTurningOps<K> for Document<K> {
                     "With the work zero at the back of the part, a setup without bodies has no part to turn: put the work zero at the front of the part or of the stock."
                 }
                 (_, Stock::Fixed { .. }) => FIXED_ON_LATHE,
+                (_, Stock::Round { .. }) => ROUND_ON_LATHE,
                 (_, Stock::AroundBodies { .. }) => {
                     "The bar must be longer than the stock in front of its face: make Bar Length longer than Top Margin."
                 }

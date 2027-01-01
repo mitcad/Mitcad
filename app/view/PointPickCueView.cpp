@@ -43,7 +43,8 @@
 
 namespace mitcad {
 
-void OcctViewer::setPointPickCue(const QString& input) {
+void OcctViewer::setPointPickCue(const QString& input, bool facePoints) {
+  m_pointPickFaces = facePoints;
   if (input == m_pointPickInput) {
     return;
   }
@@ -111,6 +112,9 @@ std::optional<gp_Pnt> OcctViewer::pointPickAt(const occ::handle<SelectMgr_Entity
         own = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2.0);
       }
     } else if (shape.ShapeType() == TopAbs_FACE) {
+      if (!m_pointPickFaces) {
+        return std::nullopt; // the input takes the face's plane (mitcad#8201)
+      }
       // A planar face's middle (mitcad#5474), as the model takes it: the
       // centre of its area put on its plane; also a flat face stored as a
       // spline, which picks call a plane (mitcad#5642). Not for Points on

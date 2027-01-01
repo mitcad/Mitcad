@@ -16,7 +16,10 @@
 //     (mitcad#6317);
 //   - the last popup closes (a drop-down's list, a menu) and the window's
 //     field went before.
-// Such a button lets the keyboard go then, and the keys are the window's.
+// Such a button lets the keyboard go then, and the keys are the window's. It
+// does so from its focus event, and once the events are handled also where it
+// is its window's focus widget and no such event told it, whether that window
+// is the active one or not (mitcad#8133).
 // It keeps what the user gave it with Tab, also while another window or a
 // popup has the keyboard meanwhile, and what asks for it by name
 // (QWidget::setFocus with another reason, as a screen reader does).
@@ -27,8 +30,9 @@ class QWidget;
 
 namespace mitcad::keyboardstop {
 
-// Once a button is made: follows the user's Tab from then on.
-void watch();
+// Once `button` is made: it follows the rule, and the user's Tab is followed
+// from then on.
+void watch(QWidget* button);
 
 // The user gives `button` the keyboard: said before QWidget::setFocus where
 // its window may not be the active one yet and takes it as it becomes active.

@@ -295,6 +295,13 @@ pub struct DrawingDefaults {
     /// grid along its line (mitcad#4276).
     #[serde(default, skip_serializing_if = "is_false")]
     pub center_dimension_text: bool,
+    /// Alternate Units (mitcad#8119): the unit or fractional display its
+    /// linear, aligned, ordinate, radius and diameter dimensions write
+    /// their lengths in again after their own, on every sheet, unless one
+    /// has a choice of its own ([`DrawingDefaults::alternate_units`]). None
+    /// when left out (off), so that drawings made before keep their look.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alternate_units: Option<crate::DimensionDisplay>,
 }
 
 /// A drawing's Line Widths (mitcad#4683): the widths of its narrow, wide
@@ -469,7 +476,20 @@ impl DrawingDefaults {
             .unwrap_or(crate::DEFAULT_FRACTION_PRECISION)
     }
 
+    /// The alternate units of a dimension with this choice of its own
+    /// (mitcad#8119): its own, Off too, else the drawing's.
+    pub fn alternate_units(
+        &self,
+        own: Option<crate::AlternateUnits>,
+    ) -> Option<crate::AlternateUnits> {
+        own.or_else(|| self.alternate_units.map(crate::AlternateUnits::In))
+    }
+
     fn check(&self) -> Result<(), String> {
+        // Its alternate units (mitcad#8119).
+        if let Some(display) = self.alternate_units {
+            crate::check_alternate_units(display)?;
+        }
         // Its Fraction Precision (mitcad#5022).
         if let Some(precision) = self.fraction_precision {
             crate::check_fraction_precision(precision)?;
@@ -565,6 +585,14 @@ pub struct DrawingSheet {
     /// left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub units: Option<String>,
+    /// The scale chosen for the sheet itself (mitcad#8198): what its first
+    /// base view starts at and what an empty sheet's title block says; None
+    /// where none was chosen, and the first base view fits the sheet. On a
+    /// sheet with views it follows the view that gives the sheet's scale
+    /// ([`DrawingSheet::settle_sheet_scale`]), so the sheet keeps its last
+    /// scale when its views go.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chosen_scale: Option<SheetScale>,
     /// The automatic annotations of File › Export Drawing.
     #[serde(default, skip_serializing_if = "Annotations::is_none")]
     pub annotations: Annotations,
@@ -613,6 +641,9 @@ pub struct DrawingSheet {
         skip_serializing_if = "super::inspection_def::SheetInspection::is_empty"
     )]
     pub inspection: super::inspection_def::SheetInspection,
+    /// Its tables of the design's parameters (mitcad#8220).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parameter_tables: Vec<super::parameter_table_def::SheetParameterTable>,
     /// What of it the program made as a page of assembly instructions
     /// (mitcad#7285); None for every other sheet, one the user added to
     /// the instructions too.
@@ -624,6 +655,31 @@ pub struct DrawingSheet {
     /// written to the design file.
     #[serde(skip)]
     pub elsewhere: Vec<super::elsewhere::ViewElsewhere>,
+}
+
+/// A scale chosen for a sheet (mitcad#8198).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SheetScale {
+    pub scale: f64,
+    /// As an architectural scale (`3/4" = 1'-0"`) when it was chosen as
+    /// one, as [`DrawingView::scale_notation`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notation: Option<String>,
+}
+
+impl SheetScale {
+    /// Its architectural notation while that reads as its scale.
+    fn read_notation(&self) -> Option<String> {
+        let (read, text) = super::parse_architectural_scale(self.notation.as_deref()?)?;
+        ((read - self.scale).abs() <= 1e-9 * read.max(self.scale)).then_some(text)
+    }
+
+    /// As the drawing writes it: its notation, else its ratio.
+    pub fn text(&self) -> String {
+        self.read_notation()
+            .unwrap_or_else(|| super::scale_text(self.scale))
+    }
 }
 
 /// The fields of a sheet's title block. Left out: the title is the
@@ -2480,6 +2536,7 @@ impl Drawing {
                 .chain(s.legacy_sketch.iter().map(SketchItem::id))
                 .chain(s.drawn_annotations.iter().map(|a| a.id()))
                 .chain(s.inspection.ids())
+                .chain(s.parameter_tables.iter().map(|t| t.id))
         })
     }
 
@@ -2535,6 +2592,8 @@ impl Drawing {
             // An inspection balloon, a fiducial or an inspection table
             // (mitcad#6963).
             .or_else(|| self.find_inspection(id).map(|(i, _)| (i, None)))
+            // A table of the design's parameters (mitcad#8220).
+            .or_else(|| self.find_parameter_table(id).map(|i| (i, None)))
     }
 
     /// The datum letters of its datum labels.
@@ -2757,6 +2816,7 @@ impl Drawing {
                     && s.drawn_annotations.is_empty()
                     && s.links.is_empty()
                     && s.inspection.is_empty()
+                    && s.parameter_tables.is_empty()
                     && s.template.is_none()
             }) && self
                 .drafting
@@ -2860,6 +2920,7 @@ impl DrawingSheet {
             title_block: TitleBlock::default(),
             template: None,
             units: None,
+            chosen_scale: None,
             annotations: Annotations::default(),
             views: Vec::new(),
             notes: Vec::new(),
@@ -2870,6 +2931,7 @@ impl DrawingSheet {
             drawn_annotations: Vec::new(),
             links: Vec::new(),
             inspection: Default::default(),
+            parameter_tables: Vec::new(),
             page: None,
             elsewhere: Vec::new(),
         }
@@ -3058,18 +3120,69 @@ impl DrawingSheet {
     }
 
     /// The sheet's scale: its title-scale view's (what the title block's
-    /// `{scale}` gives), None on a sheet without views.
+    /// `{scale}` gives), on a sheet without views the one chosen for it
+    /// (mitcad#8198); None when there is neither.
     pub fn sheet_scale(&self) -> Option<f64> {
-        self.title_scale_view().map(|v| self.scale(v.id))
+        match self.title_scale_view() {
+            Some(v) => Some(self.scale(v.id)),
+            None => self.chosen_scale.as_ref().map(|c| c.scale),
+        }
+    }
+
+    /// The sheet's scale as an architectural scale (mitcad#5022), where it
+    /// was chosen as one: of what [`Self::sheet_scale`] takes it from.
+    pub fn sheet_scale_notation(&self) -> Option<String> {
+        match self.title_scale_view() {
+            Some(v) => self.scale_notation(v.id),
+            None => self.chosen_scale.as_ref()?.read_notation(),
+        }
+    }
+
+    /// The scale chosen for the sheet while it has no base view
+    /// (mitcad#8198): the one its first base view starts at.
+    pub fn first_base_scale(&self) -> Option<&SheetScale> {
+        let based = self
+            .views
+            .iter()
+            .any(|v| matches!(v.kind, ViewKind::Base { .. }));
+        self.chosen_scale.as_ref().filter(|_| !based)
+    }
+
+    /// Chooses the sheet's scale (mitcad#8198): kept for an empty sheet's
+    /// first base view, and given to the view whose scale is the sheet's
+    /// where there is one; the views that follow it take it when the sheet
+    /// is settled, those at a scale of their own keep theirs.
+    pub fn choose_scale(&mut self, chosen: SheetScale) -> Result<(), String> {
+        if let Some(title) = self.title_scale_view().map(|v| v.id) {
+            let view = self
+                .views
+                .iter_mut()
+                .find(|v| v.id == title)
+                .expect("the sheet's own view");
+            if view.kind.is_revolved() {
+                return Err("a revolved cross-section is drawn at its parent's scale".to_owned());
+            }
+            view.sheet_scale = false;
+            if let Some(Subject::ModelSpace { scale, .. }) = &mut view.subject {
+                *scale = chosen.scale;
+            } else {
+                view.scale = Some(chosen.scale);
+                view.scale_notation.clone_from(&chosen.notation);
+            }
+        }
+        self.chosen_scale = Some(chosen);
+        Ok(())
     }
 
     /// The sheet's scale for a base view about to be added (mitcad#6965):
-    /// its first base view's; None when it has none, so that the new one
-    /// becomes the title-scale view itself.
+    /// its first base view's, else the one chosen for the sheet
+    /// (mitcad#8198); None when it has neither, so that the new one becomes
+    /// the title-scale view at a scale of its own.
     pub fn sheet_scale_for_base(&self) -> Option<f64> {
         self.title_scale_view()
             .filter(|v| matches!(v.kind, ViewKind::Base { .. }))
             .map(|v| self.scale(v.id))
+            .or_else(|| self.first_base_scale().map(|c| c.scale))
     }
 
     /// The title-scale view `view` follows (mitcad#6965); None when it does
@@ -3131,12 +3244,16 @@ impl DrawingSheet {
                 view.scale_notation.clone_from(&notation);
             }
         }
+        // The one chosen for the sheet keeps up with it (mitcad#8198).
+        if let Some(chosen) = &mut self.chosen_scale {
+            *chosen = SheetScale { scale, notation };
+        }
     }
 
     /// Whether [`Self::settle_sheet_scale`] would change anything: a sheet
     /// already settled is not copied to change it (mitcad#4828).
     pub(super) fn sheet_scale_unsettled(&self) -> bool {
-        if !self.views.iter().any(|v| v.sheet_scale) {
+        if self.chosen_scale.is_none() && !self.views.iter().any(|v| v.sheet_scale) {
             return false;
         }
         let Some(title) = self.title_scale_view().map(|v| v.id) else {
@@ -3144,6 +3261,13 @@ impl DrawingSheet {
         };
         let scale = self.scale(title);
         let notation = self.scale_notation(title);
+        if self
+            .chosen_scale
+            .as_ref()
+            .is_some_and(|c| c.scale != scale || c.notation != notation)
+        {
+            return true;
+        }
         self.views.iter().filter(|v| v.sheet_scale).any(|view| {
             view.id == title
                 || match view.subject.as_ref().and_then(Subject::model_space) {
@@ -3821,6 +3945,11 @@ impl DrawingSheet {
             let (width, height) = self.dimensions();
             template.fits(width, height)?;
         }
+        if let Some(chosen) = &self.chosen_scale
+            && !(chosen.scale.is_finite() && chosen.scale > 0.0)
+        {
+            return Err("a sheet's scale is a positive number".to_owned());
+        }
         if let Some(page) = &self.page {
             page.check()?;
         }
@@ -4224,6 +4353,12 @@ impl DrawingSheet {
         }
         // Its inspection items (mitcad#6963).
         self.inspection.check()?;
+        // Its tables of the design's parameters (mitcad#8220).
+        for table in &self.parameter_tables {
+            table
+                .check()
+                .map_err(|e| format!("parameter table {}: {e}", table.id))?;
+        }
         Ok(())
     }
 }

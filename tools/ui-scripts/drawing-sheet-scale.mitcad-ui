@@ -11,6 +11,10 @@
 #      1:1, its panel's Scale The Sheet's (1:1).
 #   4. Base View 1, whose scale it is, does not offer it; set to 1:2, the
 #      other two are at 1:2, without a label, in one undo step.
+#   5. + asks for the new sheet's setup (mitcad#8198): Cancel adds none; A3,
+#      Portrait and 1:5 make a sheet that says so without a view. Base View
+#      starts at The Sheet's (1:5). Sheet… in the panel changes the sheet to
+#      A4, Landscape and 1:2, and the view with it.
 # Run by tools/ui-drawing-sheet-scale-test.sh (Linux), in the Docked and the
 # Floating layout.
 wait-idle
@@ -101,5 +105,64 @@ expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0
 expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.views.2.scale '^0[.]5$'
 expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.views.1.label '^null$'
 expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.0.views.2.label '^null$'
+# 5. A sheet with a paper and a scale of its own.
+key Escape
+wait-idle
+capture-undo-depth sheets
+mark
+click-logged '^Drawing Add Sheet at '
+wait-log '^Drawing sheet dialog opened: '
+focus-dialog '^Add Sheet$'
+key Escape
+wait-log '^Drawing sheet dialog cancelled$'
+focus-main
+wait-idle
+expect-undo-depth ${sheets} 0
+mark
+click-logged '^Drawing Add Sheet at '
+wait-log '^Drawing sheet dialog opened: '
+focus-dialog '^Add Sheet$'
+expect-widget-property drawingSheetScale currentText 'Fit the Sheet'
+qt-choice drawingSheetSize 'A3'
+qt-choice drawingSheetOrientation 'Portrait'
+qt-choice drawingSheetScale '1:5'
+button '^OK$'
+focus-main
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_sheet")(?=.*"orientation":"portrait")(?=.*"scale":"1:5")(?=.*"size":"A3")'
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2; current 2 Sheet2; canvas Sheet2, views none$'
+wait-idle
+expect-undo-depth ${sheets} 1
+expect-model-text '{"query":"drawing","drawing":"D1","sheet":1,"geometry":false}' sheets.1.scale '^1:5$'
+mark
+command drawing.base_view
+wait-log '^Drawing option scale starts at the sheet.s$'
+wait-idle
+expect-widget-property drawingOption_scale currentText "The Sheet's (1:5)"
+mark
+drawing-sheet-click 150 200
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_view")(?=.*"scale":"sheet")(?=.*"sheet":1)'
+wait-log '^Drawing view 4 at '
+wait-idle
+key Escape
+wait-idle
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.1.views.0.scale_text '^1:5$'
+key Escape
+wait-idle
+mark
+reveal-widget drawingPanelSheet
+focus-widget drawingPanelSheet
+key Space
+wait-log '^Drawing sheet dialog opened: A3$'
+focus-dialog '^Sheet$'
+expect-widget-property drawingSheetScale currentText '1:5'
+qt-choice drawingSheetSize 'A4'
+qt-choice drawingSheetOrientation 'Landscape'
+qt-choice drawingSheetScale '1:2'
+button '^OK$'
+focus-main
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_sheet")(?=.*"scale":"1:2")(?=.*"sheet":1)'
+wait-idle
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.1.width '^297([.]0)?$'
+expect-model-text '{"query":"drawing","drawing":"D1","geometry":false}' sheets.1.views.0.scale '^0[.]5$'
 expect-never '^Drawing command refused'
 expect-never 'TestDriver: FAIL'

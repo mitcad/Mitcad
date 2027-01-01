@@ -8,7 +8,7 @@
 use serde_json::{Value, json};
 
 /// The commands with a schema here, in the reference's order.
-pub(super) const COMMANDS: &[&str] = &["paste_bodies"];
+pub(super) const COMMANDS: &[&str] = &["paste_bodies", "paste_components"];
 
 /// The schema of a command of this family, None for another.
 pub(super) fn spec(name: &str) -> Option<Value> {
@@ -22,6 +22,16 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "required": ["bodies"],
             "examples": [
                 {"cmd": "paste_bodies", "bodies": [], "source": "Hardware"}
+            ]
+        }),
+        "paste_components" => json!({
+            "description": "Paste New of components the copy_components query copied from another design: independent copies in the active component, at the timeline marker, with their nested components, names, placements, features and parameters, placed in the active component's coordinates as they were in the copied design's. A component placed more than once stays one component. No link. One undo step. Result: components (each component, occurrence, name), component (the active one); link_messages say what the copy does not have.",
+            "properties": {
+                "copied": {"type": "object", "description": "The copy as the copy_components query gives it, unchanged"}
+            },
+            "required": ["copied"],
+            "examples": [
+                {"cmd": "paste_components", "copied": {"design": "…", "names": ["Slide:1"]}}
             ]
         }),
         _ => return None,

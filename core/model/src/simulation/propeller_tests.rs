@@ -27,7 +27,7 @@ use crate::{Document, PreparedSimulation};
 /// The propeller crate's own modelled propeller.
 #[path = "../../../propeller/tests/propeller/support.rs"]
 #[allow(dead_code)]
-mod modelled;
+pub(super) mod modelled;
 
 pub(super) fn propeller_study() -> SimulationStudy {
     serde_json::from_value(json!({
@@ -362,16 +362,13 @@ fn the_document_keeps_a_propeller_study() {
     strength.loads = vec![air("Propeller1")];
     doc.add_simulation_study(strength).unwrap();
     let key = doc.simulation_key("Hold").unwrap();
-    // Under another name it is the same propeller, and so is the load
-    // (mitcad#7419).
+    // Under another name it is the same propeller, and so is the load, which
+    // follows it (mitcad#7419).
     let mut renamed = doc.simulation_study(&name).unwrap().clone();
     renamed.name = "Cruise".to_owned();
     doc.edit_simulation_study(&name, renamed).unwrap();
-    let mut hold = doc.simulation_study("Hold").unwrap().clone();
-    hold.loads = vec![air("Cruise")];
-    doc.edit_simulation_study("Hold", hold).unwrap();
+    assert_eq!(doc.simulation_study("Hold").unwrap().loads, [air("Cruise")]);
     assert_eq!(doc.simulation_key("Hold").unwrap(), key);
-    doc.undo().unwrap();
     doc.undo().unwrap();
     let mut faster = doc.simulation_study(&name).unwrap().clone();
     faster.propeller.rotation_speed = 7000.0;

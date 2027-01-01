@@ -31,6 +31,7 @@
 #include <gp_Vec.hxx>
 
 #include "face_select.hpp"
+#include "mitcad/geometry/cancel.hpp"
 
 namespace mitcad::geometry::detail {
 
@@ -45,6 +46,10 @@ constexpr int kNarrow = 30;
 // be on it (mm), and the classifier's tolerance there.
 constexpr double kOnSurface = 1.0e-4;
 constexpr double kClassify = 1.0e-7;
+
+// How far a line straight across an edge may lie off a face's surface that
+// runs straight away from it (mm).
+constexpr double kStraight = 1.0e-6;
 
 // How much less room than the reach still fits (mm): a reach equal to the
 // room, as both are typed, fits.
@@ -116,10 +121,10 @@ double relative_on(const TopoDS_Edge& edge, const BRepExtrema_DistShapeShape& me
   return std::clamp((t - first) / (last - first), 1.0e-3, 1.0 - 1.0e-3);
 }
 
-// How far the face `f` runs from the middle of edge `e` straight across it
-// before it ends, looked at up to `limit`; with the point where it ends.
-// None where it runs on that far, and where it cannot be told.
-std::optional<std::pair<double, gp_Pnt>> room_across(const Shape& body, int e, int f, double limit) {
+// The line straight across the edge `e` along the face `f`, from the edge's
+// middle to the face's inside; none where the edge is on the face other than
+// once, or has no direction there.
+std::optional<std::pair<gp_Pnt, gp_Vec>> line_across(const Shape& body, int e, int f) {
   const TopoDS_Edge& edge = body.edge(e);
   const TopoDS_Face& face = body.face(f);
   const std::optional<TopoDS_Edge> bounded = as_bounded(edge, face);
@@ -142,11 +147,23 @@ std::optional<std::pair<double, gp_Pnt>> room_across(const Shape& body, int e, i
     return std::nullopt;
   }
   inward.Normalize();
+  return std::make_pair(middle, inward);
+}
+
+// How far the face `f` runs from the middle of edge `e` straight across it
+// before it ends, looked at up to `limit`; with the point where it ends.
+// None where it runs on that far, and where it cannot be told.
+std::optional<std::pair<double, gp_Pnt>> room_across(const Shape& body, int e, int f, double limit) {
+  const TopoDS_Face& face = body.face(f);
+  const std::optional<std::pair<gp_Pnt, gp_Vec>> line = line_across(body, e, f);
+  if (!line) {
+    return std::nullopt;
+  }
   const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
   if (surface.IsNull()) {
     return std::nullopt;
   }
-  const auto at = [&](double s) { return middle.Translated(inward * s); };
+  const auto at = [&](double s) { return line->first.Translated(line->second * s); };
   double in = 0.0;
   double out = -1.0;
   for (int k = 1; k <= kCoarse; ++k) {
@@ -178,8 +195,23 @@ std::optional<std::pair<double, gp_Pnt>> room_across(const Shape& body, int e, i
 
 } // namespace
 
+bool straight_across(const Shape& body, int e, int f, double length) {
+  const std::optional<std::pair<gp_Pnt, gp_Vec>> line = line_across(body, e, f);
+  const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(body.face(f));
+  if (!line || surface.IsNull()) {
+    return false;
+  }
+  for (const double part : {0.5, 1.0}) {
+    GeomAPI_ProjectPointOnSurf projected(line->first.Translated(line->second * (part * length)), surface);
+    if (!projected.IsDone() || projected.NbPoints() == 0 || projected.LowerDistance() > kStraight) {
+      return false;
+    }
+  }
+  return true;
+}
+
 std::optional<WallRoom> wall_room(const Shape& body, const std::vector<int>& chain,
-                                  const std::function<double(int, int)>& reach) {
+                                  const std::function<double(int, int)>& reach, int most) {
   // The chain's edges looked at, and the farthest any of them reaches: a
   // face is looked at as far as its own edge's dressup and another's
   // reaching back from its far end together could need.
@@ -189,7 +221,7 @@ std::optional<WallRoom> wall_room(const Shape& body, const std::vector<int>& cha
     if (chain[static_cast<std::size_t>(e)] < 0) {
       continue;
     }
-    if (static_cast<int>(edges.size()) >= kWallEdges) {
+    if (static_cast<int>(edges.size()) >= most) {
       break;
     }
     const std::array<int, 2> faces = body.edge_faces(e);
@@ -210,6 +242,7 @@ std::optional<WallRoom> wall_room(const Shape& body, const std::vector<int>& cha
   }
   std::optional<WallRoom> worst;
   for (const int e : edges) {
+    throw_if_cancelled();
     const std::array<int, 2> faces = body.edge_faces(e);
     for (std::size_t k = 0; k < 2; ++k) {
       const int f = faces[k];

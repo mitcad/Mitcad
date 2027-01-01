@@ -13,7 +13,9 @@
 #      Clip's. These two have no holes: the pointer and the picks draw their
 #      joints. A plain side of Post is refused in words. The panel lists the
 #      picks, what goes along and what stays. Clip's mount is taken out with
-#      its row's ✕. Cancel changes nothing.
+#      its row's ✕. Cancel changes nothing. Spare and Block's body under it
+#      are copper: picked, Spare is red, and copper again after Cancel
+#      (mitcad#8152).
 #   3. The same picked again; Shift-click on OK deletes all of it in one step
 #      and keeps the panel, where Block's other body goes with Return.
 #   4. Undo, once for each, brings everything back.
@@ -53,6 +55,11 @@ wait-idle
 model-command '{"cmd":"rename_body","uid":"${spare}","name":"Panel"}'
 wait-idle
 model-command '{"cmd":"rename_body","uid":"${block}","name":"Panel"}'
+wait-idle
+# Both in copper, which the red has to be told from (mitcad#8152).
+model-command '{"cmd":"set_body_appearance","uid":"${spare}","appearance":"copper"}'
+wait-idle
+model-command '{"cmd":"set_body_appearance","uid":"${block}","appearance":"copper"}'
 wait-idle
 mark
 command build.delete
@@ -117,13 +124,31 @@ mark
 command build.delete
 wait-log '^Command Delete started' 30
 wait-idle
+move-view-point -10,25,100
+wait-idle
+# Pixels at y = 55, beside the border of a plane shown at y = 50.
+capture-view-point-pixel copper -10,55,10
 mark
 move-view-point -10,50,70
 wait-log '^Hover whole: component .*\[Spare[^]]*\]$' 30
 click-view-point -10,50,70
 wait-log '^Inspect Delete: deletes component Spare[^;]*; also deleted: none; stays: none$' 30
 wait-log '^Panel Delete picks components shown: 1[.] Spare[^;]*$' 30
+wait-log '^View takes away: fill #[0-9a-f]{6}; 1 over #[bc][0-9a-f]6[0-9a-f]3[0-9a-f] outlined ' 30
 wait-idle
+# Of the two copper components the picked one is red, and the pointer over it
+# still shows (mitcad#8152).
+# The pick has ended the hover already (Hover whole: nothing).
+move-view-point -10,25,100
+wait-idle
+expect-view-point-pixel -10,55,70 nearer PreviewRemove '${copper}'
+expect-view-point-pixel -10,55,10 nearer '${copper}' PreviewRemove
+capture-view-point-pixel red -10,55,70
+mark
+move-view-point -10,50,70
+wait-log '^Hover whole: component .*\[Spare[^]]*\]$' 30
+wait-idle
+expect-view-point-pixel -10,55,70 share '${red}' Hover 0.2 0.9
 qt-choice input_take 'Bodies'
 wait-idle
 mark
@@ -159,6 +184,7 @@ wait-log '^Hover whole: .*\[Mount: Bracket\]$' 30
 click-view-point -14,0,20
 wait-log '^Inspect Delete: deletes (?=.*operation Standard).*operation Bracket' 30
 wait-log '^Preview takes away: (?:(?!not drawn:).)*feature \S+ [(]mount joint[)]' 30
+wait-log '^View takes away: .* px lines' 30
 wait-log '^Panel Delete result Stays: .*Bracket = Component \[Stays where it is, without its mount[.]\]' 30
 wait-idle
 mark
@@ -181,6 +207,8 @@ wait-idle
 expect-undo-depth ${start} 0
 expect-shown-bodies 9 0
 expect-model-text '{"query": "build_operations"}' 'count' '^3$'
+expect-view-point-pixel -10,55,70 nearer '${copper}' PreviewRemove
+expect-view-point-pixel -10,55,10 nearer '${copper}' PreviewRemove
 
 # 3. All of it in one step, and more with the panel kept. Cancel kept
 #    nothing of the choice: Components again.

@@ -42,7 +42,7 @@ CloudPreferencesBox::CloudPreferencesBox(Host host, QWidget* parent)
   auto* layout = new QVBoxLayout(this);
   m_enabled = new QCheckBox(tr("&Connect to MitCad Cloud"));
   m_enabled->setObjectName(QStringLiteral("preferencesCloudEnabled"));
-  m_enabled->setToolTip(tr("Signs in to MitCad Cloud in your browser; while this is off, MitCad does not contact it"));
+  m_enabled->setToolTip(tr("While off, MitCad does not contact it; your cloud projects stay there, their working copies here"));
   layout->addWidget(m_enabled);
   // What follows stands under the box's text, not under its indicator.
   const int indent = style()->pixelMetric(QStyle::PM_IndicatorWidth, nullptr, m_enabled) +
@@ -50,8 +50,7 @@ CloudPreferencesBox::CloudPreferencesBox(Host host, QWidget* parent)
   auto* under = new QVBoxLayout;
   under->setContentsMargins(indent, 0, 0, 0);
   layout->addLayout(under);
-  under->addWidget(noteLabel(tr("For feedback with files, cloud projects, libraries and settings sync. While this is "
-                                "off, MitCad does not contact MitCad Cloud.")));
+  under->addWidget(noteLabel(tr("For feedback with files, cloud projects, libraries and settings sync.")));
 
   m_rows = new QFormLayout;
   under->addLayout(m_rows);
@@ -89,8 +88,7 @@ CloudPreferencesBox::CloudPreferencesBox(Host host, QWidget* parent)
   m_terms->setOpenExternalLinks(true);
   m_rows->addRow(tr("Terms:"), m_terms);
 
-  under->addWidget(noteLabel(tr("Turning it off signs this computer out and stops every upload. Your cloud projects "
-                                "stay on the service; their working copies stay on this computer.")));
+  under->addWidget(noteLabel(tr("Turning it off signs this computer out and stops every upload.")));
 
   connect(m_enabled, &QCheckBox::toggled, this, &CloudPreferencesBox::toggled);
   connect(m_signIn, &QPushButton::clicked, this, [this] {

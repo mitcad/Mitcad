@@ -3,6 +3,7 @@
 # check-all sources: app/view/ViewController.cpp app/view/PreferencesLightSources.cpp app/cloud/SyncPreferences.cpp
 # check-all sources: app/framework/StartupPreferences.cpp app/framework/AppTheme.cpp app/framework/InterfaceSize.cpp
 # check-all sources: app/framework/PreferencesPageLayout.hpp app/framework/TestDriverWindowFit.cpp
+# check-all sources: app/framework/PreferencesRowLayout.cpp app/view/NavigationPreferences.hpp
 # check-all sources: tools/ui-scripts/preferences-apply.mitcad-ui
 # Preferences › Apply (mitcad#7750, MitCad Cloud feedback report 2681)
 # through the real UI, the shared input script

@@ -1115,6 +1115,16 @@ pub(crate) fn end_run(curve: &[PathCurve], last: bool) -> Vec<&PathCurve> {
         .collect()
 }
 
+/// The runs a curve feature's curve is in ([`run_count`]), each its pieces
+/// in the curve's order.
+pub(crate) fn runs(curve: &[PathCurve]) -> Vec<Vec<&PathCurve>> {
+    connected(curve, join_tolerance(curve))
+        .runs
+        .into_iter()
+        .map(|run| run.into_iter().map(|i| &curve[i]).collect())
+        .collect()
+}
+
 /// The curve run from its end nearer to `start`.
 fn oriented(curve: Vec<PathCurve>, start: Vec3) -> Vec<PathCurve> {
     let first = curve.first().and_then(|p| curve_ends(&p.curve));

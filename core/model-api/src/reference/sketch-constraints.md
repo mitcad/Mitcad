@@ -310,6 +310,37 @@ degrees of freedom), `sketch_ellipse_line_tangent_4623_tests`
 (`sketch-constraints`: the model commands, undo, redo, saved and
 opened).
 
+### Tangent at a point inside a spline
+
+`sketch.add_constraint` with `{"type": "tangent", "a": …, "b": …}` takes
+a line, a circle or an arc and a `spline` or `fitted_spline`, in either
+order, drawn or projected. Where they touch:
+
+- **At a shared point.** A point of the line, circle or arc that a
+  `coincident` holds on the spline, or that is one of its fit points, is
+  the contact. The tangent adds one equation, the direction at that
+  point's own place on the spline, so it takes one degree of freedom and
+  the point still slides along the spline as the others allow. `at` names
+  the point when the two share several; without it, or when `at` is not
+  on both curves, it is the one where they run nearest to the same
+  direction. The `coincident` stays, and the same tangent again is refused
+  as already implied.
+- **At a spline's end** on the other curve, as before: the first control
+  leg along it. `at` that names a shared point inside the spline goes
+  first.
+- **Free contact.** Otherwise the tangent has a contact parameter of its
+  own, with two equations. A tangent that already touches the spline
+  elsewhere than at a shared point stays there: a line whose end is held on
+  the spline and that touches it farther along.
+
+`check` answers the same. Solver: `core/solver/src/prepare.rs`
+(`places_inside`, `touching_place`, `TanPlan::SplineShared`), `system.rs`
+(`touches_spline`). Tests:
+`core/solver/tests/planar/tangent_spline_shared_8057.rs`,
+`sketch_tangent_spline_shared_8057_tests` (`sketch-constraints`) and
+`cli.sketch_tangent_spline_reported` (the reported design, skipped without
+it).
+
 ### Symmetry of circles with fixed radii
 
 A `symmetric` constraint of two circles or two arcs mirrors their
@@ -1037,6 +1068,43 @@ Tests: `core/solver/tests/planar/tangent_inside_circle_3971.rs`,
 (above and below the line: past the radius, edits, undo, redo,
 recompute, saved and opened again; one stored without `cap`).
 
+### Tolerances of dimensions
+
+Any sketch dimension, driving or driven, may have a `tolerance` of its
+own, an annotation's ([Annotations](drawing-annotations.md#annotations)),
+in mm, or in degrees for an angle:
+
+- `{"type": "symmetric", "value": 0.1}`;
+- `{"type": "deviations", "upper": 0.1, "lower": -0.05}`;
+- `{"type": "limits", "upper": 0.1, "lower": -0.05}`: the same
+  deviations, written as the largest and the smallest size;
+- `{"type": "fit", "code": "h6"}`, an ISO 286 fit code; an angle takes
+  none (`a fit code is a length's tolerance`).
+
+`sketch.add_dimension` and `sketch.set_dimension` take it; `null` in the
+second takes it off. It never moves the sketch, and the distance label of
+an offset has none. Copies, pasted dimensions and blocks keep it, a radius
+and diameter switch scales it with the value ([Radius and diameter
+switched in place](#radius-and-diameter-switched-in-place)), and a
+conversion to a 3D sketch leaves it out and says so. The `sketch` query
+gives it with `tolerance_text`, its words in the design's length unit, and
+a drawing view that retrieves the dimension writes it ([The model's items
+in drawing views](drawing-views.md#the-models-items-in-drawing-views)).
+A view retrieves `distance`, `horizontal_distance`, `vertical_distance`,
+`length`, `radius` and `diameter`, and, only with a tolerance,
+`linear_diameter` (`Ø`, to the mirror image across the axis),
+`line_distance` and `point_line_distance`. It retrieves no other kind, with
+a tolerance or without (angles, `arc_length`, `tangent_distance` and the
+other tangent distances, `concentric_distance`, `major_radius`,
+`minor_radius`, `spacing`, those of spline handles and polygon segments).
+
+Code: `core/model-base/src/tolerance.rs`, `SketchEdit::set_tolerance`
+(`core/sketch/src/modify.rs`), `retrieved_words`
+(`core/model-api/src/drawing_annotations.rs`). Tests:
+`core/model-tests/sketch/src/dimension_tolerances_8219_tests.rs`,
+`core/model-tests/drawing-views/src/model_items_tests.rs`,
+`tools/ui-sketch-inch-entry-test.sh`.
+
 ### Radius and diameter switched in place
 
 `sketch.set_diameter` makes a placed `radius` dimension a `diameter`
@@ -1061,6 +1129,8 @@ dimension is not a radius or a diameter").
   for a radius becomes `2 * (2 * (w))` and back `2 * (w)`), and never two
   stacked. A new value set for the dimension (`sketch.set_dimension`) or
   Make Driven clears it.
+- Its `tolerance` is scaled by 2 or 0.5 as the value is, driven or not; a
+  fit code stays.
 - What uses the dimension's parameter keeps the value it had, at its own
   scale. When anything else uses the parameter (another parameter's
   expression, another dimension or feature, a binding, the form, CAM, a

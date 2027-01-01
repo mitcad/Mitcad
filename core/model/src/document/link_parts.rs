@@ -683,7 +683,7 @@ impl<K: Kernel> Document<K> {
             .map(|(i, (at, body))| PartBody {
                 part: shapes.part_of[i],
                 key: source_key(at, *body),
-                recorded: fresh[i].source.is_some(),
+                recorded: fresh[i].source.is_some() && !fresh[i].mesh,
                 place: whole.then_some(shapes.whole_index[i]),
             })
             .collect();
@@ -1081,7 +1081,7 @@ impl<K: Kernel> Document<K> {
         }
         // The design policy of a file that changed (mitcad#6600), as the
         // parts wanted now have it.
-        let policy = super::linked_policy::policy_to_take(
+        let policy = self.policy_to_take(
             &source,
             component,
             &crate::assembly::ExternalLink {
@@ -1089,7 +1089,7 @@ impl<K: Kernel> Document<K> {
                 ..link.clone()
             },
             digest_now(&link.digest, &text) != link.digest,
-        );
+        )?;
         if let Some(tree) = &link.tree {
             let origin = CopySource::Document(file.parent());
             // Standing for the design's one component while it keeps that
@@ -1324,6 +1324,8 @@ impl<K: Kernel> Document<K> {
                 base.bodies = bodies;
             }
             state.features[position] = Arc::new(entry);
+            // As the file is saved (mitcad#8165).
+            state.linked_through.remove(&component);
             if let Some(l) = state
                 .assembly
                 .component_mut(component)
@@ -1400,8 +1402,7 @@ impl<K: Kernel> Document<K> {
         let digest = digest_now(&whole.digest, text);
         let facts = source.whole_facts();
         // The design policy of a file that changed (mitcad#6600).
-        let policy =
-            super::linked_policy::policy_to_take(source, component, &whole, digest != whole.digest);
+        let policy = self.policy_to_take(source, component, &whole, digest != whole.digest)?;
         let path = whole.path.clone();
         let given = vec![(
             component,
@@ -1438,6 +1439,8 @@ impl<K: Kernel> Document<K> {
                 base.linked_tree = true;
             }
             state.features[position] = Arc::new(entry);
+            // As the file is saved (mitcad#8165).
+            state.linked_through.remove(&component);
             if let Some(l) = state
                 .assembly
                 .component_mut(component)

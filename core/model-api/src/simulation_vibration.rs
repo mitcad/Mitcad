@@ -789,7 +789,7 @@ pub(super) fn field_json<K: Kernel>(
         }
         None => Value::Null,
     };
-    let iso = iso_surfaces_json(query, mesh, Some(&nodal), &places)?;
+    let iso = iso_surfaces_json(query, mesh, Some((&nodal).into()), &places)?;
     let outline = if query.outline {
         outline_json(&node_field(mesh, &nodal, None, 0.0))
     } else {

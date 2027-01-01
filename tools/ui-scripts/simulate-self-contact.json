@@ -1,0 +1,17 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The UI test simulate-self-contact (mitcad#8099): one body, a block 10 x 2.5 x 3 (Box1, F1) with a slot 0.5 high (Box2, F2) cut in from x = 10, so that two arms 1 thick and 9 long stand over each other. The lower arm lies on a fixed face (side0, y = 0); the pressure on the upper face (side2, y = 2.5) bends the upper arm by more than the slot's height, p L^4 / (8 E t^3 / 12) = 1.5 for 0.3 MPa, L = 9, t = 1 and E = 2000 MPa, so that the body closes on itself in the second of its four load steps."},
+  {"cmd": "create_material", "id": "shop_plastic", "name": "Shop plastic", "density": 1.2, "class": "plastic",
+    "properties": {"youngs_modulus": 2000, "poissons_ratio": 0.35}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 10, "width": 2.5, "height": 3, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [1, 1], "length": 9, "width": 0.5, "height": 3, "operation": "cut", "participants": ["F1.b0"]}},
+  {"expect": {"bodies": 1}},
+  {"cmd": "add_simulation_study", "name": "Press", "kind": "nonlinear", "bodies": ["F1.b0"],
+    "materials": [{"body": "F1.b0", "material": "shop_plastic"}],
+    "supports": [{"name": "Base", "faces": ["F1:side0"], "type": "fixed"}],
+    "loads": [{"name": "Push", "faces": ["F1:side2"], "type": "pressure", "pressure": 0.3}],
+    "mesh": {"max_size": 0.8},
+    "nonlinear": {"steps": 4}},
+  {"expect": {"query": {"query": "simulation_check", "study": "Press"}, "result": {"ready": true, "problems": []}}}
+]

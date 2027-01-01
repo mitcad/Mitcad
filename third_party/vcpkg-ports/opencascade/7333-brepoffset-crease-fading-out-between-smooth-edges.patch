@@ -89,6 +89,37 @@ The limits:
   needed all the same.
 - A curve on an offset surface may have 30 pieces for each span of the surface
   under it, what a curve on a surface without spans may have.
+- A face is all of a closed surface without a period where its range is the
+  surface's to a millionth of the turn (EdgesThrough), as patch 6146 has it for
+  a periodic one (GoesRound). The range is read from the face's curves. A whole
+  face has the surface's first and last lines for its seam and leaves out
+  nothing; the millionth is a thousand times the confusion of parameters (1e-9,
+  for a turn of 1), by which a curve may miss those lines. A face with an opening
+  at the seam, however narrow, has the same result on either side of the limit:
+  the crease ends at the opening, so its section crosses no seam and is not split
+  there. No body has a case at it.
+- A section ends at the seam of such a surface within a billionth of the turn
+  (EdgesThrough): the confusion of parameters (Precision::PConfusion), within
+  which two are one, for a turn of 1. In space that is 1e-7 mm, the confusion, on
+  a turn 100 mm long. A body has no end of a crease nearer to the seam than that
+  and not on it: the seam's end is a vertex of the crease, and a turn within
+  twice the edge's tolerance (at least the confusion) of a vertex is that vertex
+  (patch 6761).
+- A sine of 1e-4 at which an edge's middle has no angle, and its end is a turn
+  (SectionOnToTurns). It is patch 6146's, which takes faces for tangent under it.
+  The offsets part by the sine times w, the offset: by 1e-4 at 1 deep, within which
+  the curves of a section are one (above). At a turn that patch 6761 found, the
+  sine times w is within the confusion, a thousandth of that. At a vertex between
+  two parts of a crease that is no turn, the offsets have to be within 1e-4 or g of
+  each other as well, or the section is not computed anew. In the middle the
+  section of exact faces is known to the confusion over the sine, 0.001 at 1e-4:
+  under it one computed anew is no better than the walk's, which is kept. Since
+  patch 7605 a part with so little angle all along has its section found along it
+  before this is asked, so that its wall is the same on either side of the limit:
+  of 36 walls of a cone's rims with sines of 0.6e-4 to 3.75e-4 there, none had such a
+  part's section computed here, and it was at 9.4e-4.
+  Cases: a rim whose parts have a sine of 0.94e-4 and of 1.05e-4 in the middle, 2
+  outside; a vertex on a rim where the sine is 0.9e-4 and 1.1e-4, 1 outside.
 
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7333.

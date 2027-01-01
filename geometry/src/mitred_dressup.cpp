@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <map>
+#include <new>
 #include <optional>
 #include <set>
 #include <string>
@@ -112,6 +113,8 @@ std::optional<Side> side_beyond(const Shape& body, int face, int edge, const gp_
     normal = normal_on_edge(body.face(face), body.edge(edge), t);
   } catch (const Standard_Failure&) {
     return std::nullopt;
+  } catch (const std::bad_alloc&) {
+    throw;
   } catch (const std::exception&) {
     return std::nullopt;
   }

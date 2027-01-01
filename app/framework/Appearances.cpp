@@ -77,6 +77,8 @@ bool Appearance::sameLook(const Appearance& o) const {
          hasTexture == o.hasTexture && texture == o.texture && displayColor == o.displayColor;
 }
 
+double Appearance::visibleOpacity() const { return std::clamp(opacity * (1.0 - 0.9 * transmission), 0.0, 1.0); }
+
 namespace {
 
 // The file of one image of a texture (resolveTexture): sets `file`, or
@@ -220,6 +222,7 @@ Appearance appearanceOf(const QJsonObject& value) {
     a.texture.planar = texture.value(QStringLiteral("projection")).toString() == QLatin1String("planar");
     a.texture.uv = texture.value(QStringLiteral("projection")).toString() == QLatin1String("uv");
     a.texture.grain = texture.value(QStringLiteral("projection")).toString() == QLatin1String("grain");
+    a.texture.rings = texture.value(QStringLiteral("projection")).toString() == QLatin1String("rings");
     a.texture.embedded = texture.value(QStringLiteral("embedded")).toBool();
     a.texture.imageSha256 = texture.value(QStringLiteral("image_sha256")).toString();
     // The other maps of the set (mitcad#313).

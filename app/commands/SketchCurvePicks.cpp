@@ -122,26 +122,34 @@ std::optional<CommandContext::SpatialCurves> spatialCurvesOf(const QString& uid,
   return curves;
 }
 
-// A 2D sketch's curves' types by id, from one `sketch` query for each state
-// of the model (mitcad#6640); none when the model cannot say, which is
+// What the `sketch` query says of a 2D sketch's curves, asked once for each
+// state of the model (mitcad#6640); none when the model cannot say, which is
 // asked again.
-std::optional<QHash<QString, QString>> planarTypesOf(const QString& uid, const CommandContext& context) {
-  if (const std::optional<QHash<QString, QString>>& known = context.sketchFacts(uid).planarTypes) {
+std::optional<CommandContext::PlanarCurves> planarCurvesOf(const QString& uid, const CommandContext& context) {
+  if (const std::optional<CommandContext::PlanarCurves>& known = context.sketchFacts(uid).planarCurves) {
     return known;
   }
-  QHash<QString, QString> types;
+  CommandContext::PlanarCurves curves;
   try {
     const QJsonObject answer = context.queryObject(
         {{QStringLiteral("query"), QStringLiteral("sketch")}, {QStringLiteral("uid"), uid}});
     for (const QJsonValue& value : answer.value(QStringLiteral("entities")).toArray()) {
       const QJsonObject entity = value.toObject();
-      types.insert(entity.value(QStringLiteral("id")).toString(), entity.value(QStringLiteral("type")).toString());
+      curves.types.insert(entity.value(QStringLiteral("id")).toString(), entity.value(QStringLiteral("type")).toString());
+    }
+    // A join where a closed outline is lost to the regions (`loop_break`,
+    // mitcad#7298) is listed with them and is no open end.
+    for (const QJsonValue& value : answer.value(QStringLiteral("open_ends")).toArray()) {
+      const QJsonObject end = value.toObject();
+      if (!end.value(QStringLiteral("loop_break")).toBool()) {
+        curves.openEnds.insert(end.value(QStringLiteral("curve")).toString());
+      }
     }
   } catch (const std::exception&) {
     return std::nullopt; // an unknown sketch, or the model is busy
   }
-  context.sketchFacts(uid).planarTypes = types;
-  return types;
+  context.sketchFacts(uid).planarCurves = curves;
+  return curves;
 }
 
 // A row of the `spatial_profiles` query as the loop it lists.
@@ -220,8 +228,8 @@ QString sketchCurveType(const QString& sketch, const QString& curve, const Comma
   if (const std::optional<CommandContext::SpatialCurves> spatial = spatialCurvesOf(sketch, context)) {
     return spatial->types.value(curve);
   }
-  const std::optional<QHash<QString, QString>> types = planarTypesOf(sketch, context);
-  return types ? types->value(curve) : QString();
+  const std::optional<CommandContext::PlanarCurves> planar = planarCurvesOf(sketch, context);
+  return planar ? planar->types.value(curve) : QString();
 }
 
 bool planeCurveTakes(const SelectionItem& item, const CommandContext& context) {
@@ -362,6 +370,14 @@ bool boundsNoProfile(const SelectionItem& item, const CommandContext& context) {
 
 bool openCurveTakes(const SelectionItem& item, const CommandContext& context) {
   return planeCurveTakes(item, context) && boundsNoProfile(item, context);
+}
+
+bool hasOpenEnd(const SelectionItem& item, const CommandContext& context) {
+  if (item.kind != SelectKind::SketchCurve || isSpatialSketch(item.owner, context)) {
+    return false;
+  }
+  const std::optional<CommandContext::PlanarCurves> curves = planarCurvesOf(item.owner, context);
+  return curves && curves->openEnds.contains(item.name);
 }
 
 } // namespace mitcad::cmd

@@ -9,7 +9,10 @@
 // Each line of the list is a command: a label, the program and its
 // arguments, separated by tabs. A command that does not exit with 0 adds
 // "FAILED <label>: ..." after its output. Exits with 0 when every command
-// did, else 1. With --deadline S (seconds from the start; mitcad#5073)
+// did, with 3 when the deadline ended one or kept one from starting, else
+// with 1 (2: it could not run them). With --deadline S (seconds from the
+// start, those in which the commands waited for a processor not counted, at
+// most 3 S on the wall clock: parallel_runs.hpp, DeadlineClock; mitcad#5073)
 // the commands still running at S are ended and those not started are not
 // started, each reported with a FAILED line that says so: a caller under a
 // time limit of its own (the f3d.corpus_designs parts under their ctest
@@ -40,6 +43,7 @@
 
 #ifdef __linux__
 #include <sys/prctl.h>
+#include <unistd.h>
 #endif
 
 namespace {
@@ -344,6 +348,43 @@ int self_test(const std::string& self) {
     CHECK(mitcad::runs::split_totals(outcomes[4].output, text, totals) && totals["n"] == 1.0);
   }
 
+  // The deadline's clock on a full machine (W-145), with made-up waits: 60 s
+  // of a deadline of 60 s take 120 s where half of them were waited for a
+  // processor; asleep nothing is waited, so it comes as on the wall clock;
+  // three times the deadline is the end whatever was waited.
+  {
+    const auto comes_after = [](double waited) {
+      mitcad::runs::DeadlineClock clock;
+      int seconds = 0;
+      while (!clock.over(60.0) && seconds < 1000) {
+        clock.advance(1.0, waited);
+        ++seconds;
+      }
+      return seconds;
+    };
+    CHECK(comes_after(0.0) == 60);
+    CHECK(comes_after(0.5) == 120);
+    CHECK(comes_after(0.75) == 180);
+    CHECK(comes_after(5.0) == 180);
+#ifdef __linux__
+    // The waits are read from this process's threads and from the processes
+    // it started (a design's import is a child of the design's script).
+    const long self_id = static_cast<long>(getpid());
+    const std::string own = "/proc/self/task/" + std::to_string(self_id);
+    if (std::ifstream(own + "/schedstat").good() && std::ifstream(own + "/children").good()) {
+      std::FILE* started = popen("exec sleep 1", "r");
+      CHECK(started != nullptr);
+      std::map<long, std::uint64_t> seen;
+      CHECK(mitcad::runs::longest_wait({self_id}, seen) >= 0.0);
+      CHECK(seen.count(self_id) == 1);
+      CHECK(seen.size() >= 2);
+      if (started != nullptr) {
+        pclose(started);
+      }
+    }
+#endif
+  }
+
   // The run's deadline (mitcad#5073): the child still running is ended,
   // the one not started is not started, and both are reported with why.
   settings.jobs = 1;
@@ -364,6 +405,22 @@ int self_test(const std::string& self) {
     CHECK(contains(outcomes[0].failure, "was ended at the run's deadline"));
     CHECK(contains(outcomes[1].failure, "was not started"));
   }
+
+  // The program's exit status tells a caller whether its deadline came
+  // (W-627): 3 when it ended a command, 1 when a command failed by itself
+  // before it.
+  settings.deadline = 0.0;
+  const auto status_of = [&](const std::string& mode, const std::string& value, const std::string& deadline) {
+    const std::string list = "parallel-runs-deadline.txt";
+    std::ofstream(list, std::ios::binary | std::ios::trunc)
+        << "one\t" << self << "\t--test-child\t" << mode << "\t" << value << "\n";
+    int status = -1;
+    mitcad::runs::run_all({{self, "--deadline", deadline, list}}, settings,
+                          [&](std::size_t, const mitcad::runs::Outcome& outcome) { status = outcome.exit_code; });
+    return status;
+  };
+  CHECK(status_of("sleep", "30", "0.5") == 3);
+  CHECK(status_of("crash", "", "600") == 1);
   if (failures == 0) {
     std::printf("mitcad_run_parallel: all checks passed\n");
   }
@@ -434,11 +491,13 @@ int main(int argc, char** argv) {
       commands.emplace_back(fields.begin() + 1, fields.end());
     }
     int failed = 0;
+    bool deadline_came = false;
     mitcad::runs::Settings settings = mitcad::runs::settings(jobs, memory, timeout);
     settings.deadline = deadline;
     mitcad::runs::run_all(commands, settings,
                           [&](std::size_t i, const mitcad::runs::Outcome& outcome) {
                             std::fputs(outcome.output.c_str(), stdout);
+                            deadline_came = deadline_came || outcome.at_deadline;
                             if (!outcome.failure.empty() || outcome.exit_code != 0) {
                               ++failed;
                               const std::string why =
@@ -449,7 +508,7 @@ int main(int argc, char** argv) {
                             std::fflush(stdout);
                           },
                           {}, labels);
-    return failed == 0 ? 0 : 1;
+    return deadline_came ? 3 : failed == 0 ? 0 : 1;
   } catch (const std::exception& e) {
     std::fprintf(stderr, "mitcad_run_parallel: %s\n", e.what());
     return 2;

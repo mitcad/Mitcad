@@ -277,7 +277,9 @@ CommandDef boundaryFillCommand(const CommandContext& context) {
                             kCells);
     }
     definition.insert(QStringLiteral("cells"), points);
-    addOperation(definition, state);
+    // Tools that the fill removes are no targets: the model refuses them.
+    addOperation(definition, state,
+                 state.checked(kRemoveTools) ? definition.value(QStringLiteral("tools")).toArray() : QJsonArray());
     if (state.checked(kRemoveTools)) {
       definition.insert(QStringLiteral("remove_tools"), true);
     }

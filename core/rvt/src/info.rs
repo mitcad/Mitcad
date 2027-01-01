@@ -255,7 +255,8 @@ pub fn unescape(text: &str) -> String {
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ExternalFile {
     pub element_id: Option<i64>,
-    /// `ExternalFileReferenceType` (`RevitLink`, ... as the file writes it).
+    /// `ExternalFileReferenceType`: what kind of file it is, as the file
+    /// writes it.
     pub kind: String,
     /// The file's name (the path's last part; the folders are not kept).
     pub name: String,
@@ -486,9 +487,9 @@ mod episode_tests {
         stream[body - 1] = 1;
         let mut best = std::time::Duration::MAX;
         for _ in 0..3 {
-            let started = std::time::Instant::now();
+            let started = mitcad_test_time::ThreadClock::start();
             assert!(episodes(&stream).is_empty());
-            best = best.min(started.elapsed());
+            best = best.min(started.took());
         }
         mitcad_test_time::assert_within(
             "the episodes, the best of three",

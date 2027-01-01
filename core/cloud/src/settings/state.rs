@@ -67,6 +67,9 @@ pub struct State {
     /// profile and this computer last agreed on.
     pub base: Values,
     pub base_files: FileMap,
+    /// How many rows of `catalogue::CHANGED_DEFAULTS` the base was made
+    /// with; none in a file of a version before them.
+    pub defaults_known: usize,
     pub incoming: BTreeMap<String, Incoming>,
     pub incoming_files: BTreeMap<String, IncomingFile>,
     /// The organization profile under it: its name ("" none), what it

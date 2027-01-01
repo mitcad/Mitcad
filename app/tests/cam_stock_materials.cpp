@@ -116,6 +116,29 @@ void offered() {
       mitcad::cam::stockMaterials({item("design", "aluminum", "Aluminum", "aluminium_7075")});
   CHECK(listed(mitcad::cam::shopMaterialsFirst(replaced, cuttingData(), false)) ==
         QStringList{QStringLiteral("This design | Aluminum")});
+
+  // A router whose shop's list is plastic alone (mitcad#8010): both woods and
+  // the metal stay on offer below it.
+  const QVector<StockMaterial> builtIn = mitcad::cam::stockMaterials({
+      item("mitcad", "aluminum", "Aluminum", "aluminium_6061"),
+      item("mitcad", "pom", "POM", "plastic"),
+      item("mitcad", "wood_pine", "Wood - Pine", "softwood"),
+      item("mitcad", "wood_oak", "Wood - Oak", "hardwood"),
+  });
+  const QJsonObject plasticAlone{
+      {QStringLiteral("router_materials"), QJsonArray{QStringLiteral("plastic")}},
+      {QStringLiteral("materials"), QJsonArray{QJsonObject{{QStringLiteral("material"), QStringLiteral("plastic")},
+                                                           {QStringLiteral("design_material"), QStringLiteral("pom")}}}}};
+  const QStringList plasticFirst{
+      QStringLiteral("Your shop's materials for routers | POM"),
+      QStringLiteral("Built-in | Aluminum"),
+      QStringLiteral("Built-in | Wood - Pine"),
+      QStringLiteral("Built-in | Wood - Oak"),
+  };
+  CHECK(listed(mitcad::cam::shopMaterialsFirst(builtIn, plasticAlone, true)) == plasticFirst);
+  // Without the shop's lists (they could not be read) every material all the
+  // same.
+  CHECK(listed(mitcad::cam::shopMaterialsFirst(builtIn, QJsonObject(), true)) == listed(builtIn));
 }
 
 void values() {

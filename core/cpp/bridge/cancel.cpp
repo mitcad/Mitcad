@@ -17,6 +17,7 @@ public:
 
   bool cancel_requested() const noexcept override { return m_check->cancel_requested(); }
   void progressed() const noexcept override { m_check->progressed(); }
+  void allocation_failed() const noexcept override { m_check->allocation_failed(); }
   void failed_so_far(const std::string& failure) const noexcept override {
     try {
       m_check->failed_so_far(rust::Str(failure.data(), failure.size()));

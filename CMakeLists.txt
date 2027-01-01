@@ -69,10 +69,16 @@ endif()
 # ccache for vcpkg's port builds; defines MITCAD_COMPILER_CACHE (below).
 include(cmake/VcpkgCompilerCache.cmake)
 
+# C as well as C++, although MitCad has no C of its own: Corrosion takes
+# cargo's linker (CARGO_TARGET_<triple>_LINKER, not with MSVC) and the C
+# compiler of the crates' build scripts (CC_<triple>) from CMAKE_C_COMPILER.
+# Enabled later, in a directory after core/, C is known there only from the
+# second configure on, through the cache, and the changed environment makes
+# cargo compile every crate again.
 project(Mitcad
-  VERSION 0.99.0
+  VERSION 0.100.0
   DESCRIPTION "Open source parametric desktop CAD"
-  LANGUAGES CXX)
+  LANGUAGES C CXX)
 mitcad_vcpkg_compiler_cache_done()
 # vcpkg's manifest install alone (tools/port-prebuild.sh, mitcad#4806): the
 # configure up to here, where the toolchain has installed the ports, and
@@ -627,7 +633,8 @@ if(BUILD_TESTING)
     set_tests_properties(repo.ctest-fingerprints PROPERTIES ENVIRONMENT
       "PYTHONDONTWRITEBYTECODE=1;CTEST_FINGERPRINTS_WORK=${CMAKE_CURRENT_BINARY_DIR}/ctest-fingerprints-self-test")
     # The test categories' generator (tools/test-categories.py, mitcad#4909):
-    # rule C's coverage greedy, families as a whole, the mode file.
+    # rule C's coverage greedy, families as a whole, the mode file; and that
+    # each row of the file fits a test (the end of this file gives it the names).
     add_test(NAME repo.test-categories
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_test_categories.py")
     set_tests_properties(repo.test-categories PROPERTIES ENVIRONMENT
@@ -657,8 +664,8 @@ if(BUILD_TESTING)
     set_tests_properties(repo.ui-failure-line PROPERTIES ENVIRONMENT
       "PYTHONDONTWRITEBYTECODE=1;UI_FAILURE_LINE_WORK=${CMAKE_CURRENT_BINARY_DIR}/ui-failure-line-self-test")
     # The UI tests' Docked runs (tools/ui-docked-split.py, mitcad#5991): the
-    # split on a small tree, and every Docked pass of this checkout's UI
-    # tests split into its ui-<name>-docked twin with its category line.
+    # split and --twins on a small tree, and every twin of this checkout's UI
+    # tests as the tool writes it.
     add_test(NAME repo.ui-docked-split
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/ui-docked-split.py" --self-test
         --work "${CMAKE_CURRENT_BINARY_DIR}/ui-docked-split-self-test" --check --root "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -717,6 +724,16 @@ if(BUILD_TESTING)
         ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1;ROOT_COMPILE_WORK=${CMAKE_CURRENT_BINARY_DIR}/root-compile-self-test"
         REQUIRED_FILES
           "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-root-compile.py;${CMAKE_CURRENT_SOURCE_DIR}/tools/root_compile_port.py")
+    endif()
+    # Where the proof of the port patches finds a patch's tests, its page or
+    # its section, and writes the result (tools/occt-port-proof.py, W-502);
+    # no kernel is built. The tool locks its files with fcntl.
+    if(NOT WIN32)
+      add_test(NAME repo.occt-port-proof
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_occt_port_proof.py")
+      set_tests_properties(repo.occt-port-proof PROPERTIES
+        ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+        REQUIRED_FILES "${CMAKE_CURRENT_SOURCE_DIR}/tools/occt-port-proof.py")
     endif()
   endif()
   # The shared core of the Linux debug builds (mitcad#2042,
@@ -830,6 +847,16 @@ if(BUILD_TESTING)
     add_test(NAME repo.check-measured-lines
       COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-measured-lines.sh"
         "${CMAKE_CURRENT_BINARY_DIR}/check-measured-lines-self-test")
+    # The check script's clippy step tells the places of all crates in one
+    # run (tools/clippy-all.py), with the real clippy on a small workspace;
+    # on Linux, where that script runs.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+      add_test(NAME repo.check-clippy-all
+        COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-clippy-all.sh"
+          "${CMAKE_CURRENT_BINARY_DIR}/check-clippy-all-self-test")
+      set_tests_properties(repo.check-clippy-all PROPERTIES REQUIRED_FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/rust-toolchain.toml")
+    endif()
     # A crash's backtrace beside the test's log (mitcad#5782): the test
     # runner's child that crashes on purpose (SIGSEGV, SIGABRT), run as the
     # check runs a ctest and a UI test, on this machine and on each cluster
@@ -896,4 +923,20 @@ mitcad_scale_test_timeouts()
 # The macOS UI tests are told the timeout they ended up with.
 if(COMMAND mitcad_macos_test_deadlines)
   mitcad_macos_test_deadlines()
+endif()
+
+# The names of all the tests above, for the check that each row of
+# tools/test-categories.tsv fits one (repo.test-categories). Their digest is in
+# the test's environment, so that a check's selection runs it when a test is
+# renamed, split or removed.
+if(BUILD_TESTING AND TEST repo.test-categories)
+  _mitcad_directory_tests("${CMAKE_SOURCE_DIR}" mitcad_test_names)
+  list(TRANSFORM mitcad_test_names REPLACE "^.*[|]" "")
+  list(SORT mitcad_test_names)
+  string(MD5 mitcad_test_names_digest "${mitcad_test_names}")
+  list(JOIN mitcad_test_names "\n" mitcad_test_names)
+  file(WRITE "${CMAKE_BINARY_DIR}/test-names.txt" "${mitcad_test_names}\n")
+  set_property(TEST repo.test-categories APPEND PROPERTY ENVIRONMENT
+    "TEST_CATEGORIES_NAMES=${CMAKE_BINARY_DIR}/test-names.txt"
+    "TEST_CATEGORIES_NAMES_DIGEST=${mitcad_test_names_digest}")
 endif()

@@ -883,12 +883,9 @@ pub(super) fn component_made_of<K: Kernel>(
     component: mitcad_model::ids::ComponentUid,
 ) -> Option<&Material> {
     let mut found: Option<&Material> = None;
-    for body in doc.physical_bodies() {
-        if doc.body_component(body.uid) != Some(component) {
-            continue;
-        }
+    for body in doc.physical_component_bodies(component) {
         // A body without a material makes none of the component's (mitcad#1817).
-        let made_of = doc.body_material_named(body.uid, None)?;
+        let made_of = doc.body_material_named(body, None)?;
         match found {
             Some(other) if other.id != made_of.id => return None,
             _ => found = Some(made_of),

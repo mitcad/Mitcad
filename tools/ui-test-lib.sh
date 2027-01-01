@@ -754,6 +754,11 @@ ui_start_display() {
         export DISPLAY=":$display"
         # The GPU passthrough settings only work with WSLg's own display.
         unset GALLIUM_DRIVER MESA_D3D12_DEFAULT_ADAPTER_NAME
+        # Mesa's software renderer by the launch's own choice: on a machine
+        # with a graphics card MitCad would else start again to draw the 3D
+        # view on it (mitcad#8086), and the tests' pictures and times would be
+        # that card's.
+        export LIBGL_ALWAYS_SOFTWARE=1
         ui_plain_function_keys
         return
       fi
@@ -808,8 +813,8 @@ ui_layout_part() {
   esac
 }
 
-# ui_layout_only layout why: the test is about that layout only (mitcad#5991,
-# tools/ui-docked-split.py's DOCKED_ONLY): a run of the other layout passes
+# ui_layout_only layout why: the test is about that layout only (mitcad#5991;
+# for docked, tools/ui-docked-split.py writes its twin): a run of the other layout passes
 # at once, saying so. Called right after this file is sourced.
 ui_layout_only() {
   [ "$UI_LAYOUT_PASS" = "$1" ] && return 0

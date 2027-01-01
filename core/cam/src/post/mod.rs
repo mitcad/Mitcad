@@ -25,6 +25,12 @@ mod reprap;
 mod masso;
 // RichAuto's DSP hand controllers (mitcad#6457).
 mod richauto;
+// The TwoTrees TTC6050 with its own firmware, and what controllers like it
+// do not take (mitcad#8002).
+mod limits;
+mod twotrees;
+// Centroid's CNC12 control (GitHub #1976, #2027).
+mod centroid;
 
 #[cfg(test)]
 mod tests;
@@ -37,6 +43,8 @@ mod arc_radius_tests;
 #[cfg(test)]
 mod bore_tests;
 #[cfg(test)]
+mod centroid_tests;
+#[cfg(test)]
 mod drill_cycle_tests;
 #[cfg(test)]
 mod manual_tests;
@@ -48,6 +56,8 @@ mod preload_tests;
 mod richauto_tests;
 #[cfg(test)]
 mod tap_tests;
+#[cfg(test)]
+mod twotrees_tests;
 
 use std::collections::VecDeque;
 use std::f64::consts::PI;
@@ -57,19 +67,22 @@ use serde::{Deserialize, Serialize};
 use crate::CamError;
 use crate::gcode::ToolWord;
 use crate::machine::{Machine, MacroChanger, RackSlot, ToolChanger};
-use crate::program::{Coolant, Program, SpindleDirection};
+use crate::program::{Coolant, Program, ProgramOp, SpindleDirection};
 use crate::tool::Tool;
 use crate::toolpath::{CycleKind, DrillCycle, Move, P3, arc_sweep, move_points};
 
 pub use carvera::{Carvera, CarveraAir};
+pub use centroid::Centroid;
 pub use estlcam::Estlcam;
 pub use grbl::{Grbl, GrblHal};
 pub use haas::HaasClassic;
+pub use limits::work_zero_return;
 pub use linuxcnc::LinuxCnc;
 pub use mach::{Mach3, Mach4};
 pub use masso::Masso;
 pub use reprap::{MillenniumOs, RepRapFirmware};
 pub use richauto::RichAutoDsp;
+pub use twotrees::TwoTreesTtc6050;
 
 /// The units of the program's numbers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -211,6 +224,30 @@ pub enum Tapping {
     Synchronised,
 }
 
+/// Whose lines a drilling or tapping cycle is written by
+/// ([`PostProcessor::cycle_text`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CycleText<'a> {
+    /// MitCad's own words, as every built-in dialect writes them.
+    Shared,
+    /// The post has no lines for the cycle: the moves are written out (a
+    /// tapping is refused, as it is never written as plain moves).
+    Missing,
+    /// The lines of a post of the user's own: the cycle at a hole, and, if
+    /// there is a second one, what a modal cycle writes at each later hole
+    /// (else its X and Y).
+    Lines(&'a [String]),
+}
+
+/// A drilling or tapping cycle at one of its holes, for a line of a post
+/// of the user's own ([`PostProcessor::cycle_line`]).
+pub struct CycleAt<'a> {
+    pub cycle: &'a DrillCycle,
+    pub hole: [f64; 2],
+    /// The operation's spindle speed.
+    pub rpm: f64,
+}
+
 /// What the dialect knows of the program being written.
 pub struct Job<'a> {
     pub program: &'a Program,
@@ -272,12 +309,42 @@ pub trait PostProcessor {
     fn tapping(&self, _rigid: bool) -> Option<Tapping> {
         None
     }
+    /// Whether a rigid tap's `G84` or `G74` names the thread's pitch in `Q`,
+    /// on every hole's line (Centroid CNC12, where `Q` is not modal then).
+    fn rigid_tap_pitch(&self) -> bool {
+        false
+    }
     /// Whether the controller has the boring cycles `G85` and `G89`
     /// (H2c); without, a reaming or boring is written as its moves. `G86`
     /// is never written.
     fn boring_cycles(&self) -> bool {
         false
     }
+    /// Whose lines a cycle is written by, a tapping's by its hand and, where
+    /// the operation taps rigid, `rigid`.
+    fn cycle_text(&self, _kind: CycleKind, _rigid: bool) -> CycleText<'_> {
+        CycleText::Shared
+    }
+    /// A line of [`CycleText::Lines`] with its values filled in.
+    fn cycle_line(&self, line: &str, _out: &Output, _at: &CycleAt) -> String {
+        line.to_owned()
+    }
+    /// How [`Tapping::Canned`] is written over the holes; never
+    /// [`CycleStyle::None`].
+    fn tapping_style(&self) -> CycleStyle {
+        CycleStyle::Modal
+    }
+    /// The post's own lines before an operation's first move, after its tool
+    /// change, spindle and coolant. They leave the tool where it is.
+    fn operation_start(&self, _out: &mut Output, _op: &ProgramOp) -> Result<(), CamError> {
+        Ok(())
+    }
+    /// The post's own lines after an operation's last move, before the next
+    /// tool change. They leave the tool where it is.
+    fn operation_end(&self, _out: &mut Output, _op: &ProgramOp) -> Result<(), CamError> {
+        Ok(())
+    }
+
     /// Whether the header probes the work zero when the settings ask.
     fn probes_work_zero(&self) -> bool {
         false
@@ -466,6 +533,31 @@ pub trait PostProcessor {
     fn tool_word(&self) -> ToolWord {
         ToolWord::Names
     }
+    // One tool per program, back to the work zero (mitcad#8002).
+    /// Whether the machine may have a tool changer; without, a machine with
+    /// one is refused in words.
+    fn takes_tool_changers(&self) -> bool {
+        true
+    }
+    /// Whether the controller takes a dwell; without, none is written for
+    /// the spindle's spin-up, and a program with an operation that waits is
+    /// refused in words.
+    fn takes_dwells(&self) -> bool {
+        true
+    }
+    /// The shortest and the longest dwell the controller takes, in seconds;
+    /// a program that waits shorter or longer is refused in words. None: not
+    /// checked.
+    fn dwell_limits(&self) -> Option<[f64; 2]> {
+        None
+    }
+    /// Whether the program ends above the work zero: after the spindle and
+    /// the coolant are off and the tool is at the safe height, across to X0
+    /// Y0. A machine with a park position and manual G-code after the last
+    /// operation are refused in words.
+    fn ends_at_work_zero(&self) -> bool {
+        false
+    }
 }
 
 /// Every dialect, in the order people choose from.
@@ -489,6 +581,10 @@ pub fn dialects() -> Vec<Box<dyn PostProcessor>> {
         Box::new(Masso),
         // RichAuto's DSP hand controllers (mitcad#6457).
         Box::new(RichAutoDsp),
+        // The TwoTrees TTC6050 with its own firmware (mitcad#8002).
+        Box::new(TwoTreesTtc6050),
+        // Centroid's CNC12 control (GitHub #1976, #2027).
+        Box::new(Centroid),
     ]
 }
 
@@ -828,6 +924,13 @@ impl Output {
         self.feed = None;
     }
 
+    /// After lines of the user's own that leave the tool where it is: the
+    /// next moves write every axis and the feed again.
+    pub fn forget_words(&mut self) {
+        self.words = [None, None, None];
+        self.feed = None;
+    }
+
     /// After a block of the dialect's own that took Z to `z` (mm), such as
     /// a length offset with a Z word (mitcad#4319): Z is known there, X and
     /// Y stay as they were.
@@ -1163,6 +1266,16 @@ fn fill(
     Ok(s)
 }
 
+/// The pitch of a rigid tapping cycle as a word, where the controller takes
+/// it ([`PostProcessor::rigid_tap_pitch`]); else nothing.
+fn pitch_word(out: &Output, c: &DrillCycle, dialect: &dyn PostProcessor) -> String {
+    if c.kind.taps() && c.rigid && dialect.rigid_tap_pitch() {
+        format!(" Q{}", out.pitch(c.pitch))
+    } else {
+        String::new()
+    }
+}
+
 /// The words of a drilling cycle at a hole.
 fn cycle_words(
     out: &Output,
@@ -1193,8 +1306,43 @@ fn cycle_words(
         }
         CycleKind::Ream | CycleKind::BoreDwell | CycleKind::BoreStop => {}
     }
+    s.push_str(&pitch_word(out, c, dialect));
     s.push_str(&format!(" F{}", out.feed(c.feed)));
     s
+}
+
+/// The cycle at a hole, whole: MitCad's words or the post's own line; none
+/// where the post has no line for it.
+fn whole_line(out: &Output, at: &CycleAt, dialect: &dyn PostProcessor) -> Option<String> {
+    match dialect.cycle_text(at.cycle.kind, at.cycle.rigid) {
+        CycleText::Shared => Some(cycle_words(out, at.cycle, at.hole, dialect)),
+        CycleText::Missing => None,
+        CycleText::Lines(lines) => lines.first().map(|l| dialect.cycle_line(l, out, at)),
+    }
+}
+
+/// What a modal cycle writes at a hole after its first.
+fn later_line(out: &Output, at: &CycleAt, dialect: &dyn PostProcessor) -> String {
+    let across = format!("X{} Y{}", out.len(at.hole[0]), out.len(at.hole[1]));
+    match dialect.cycle_text(at.cycle.kind, at.cycle.rigid) {
+        CycleText::Lines([_, later, ..]) => dialect.cycle_line(later, out, at),
+        CycleText::Lines(_) | CycleText::Missing => across,
+        CycleText::Shared => format!("{across}{}", pitch_word(out, at.cycle, dialect)),
+    }
+}
+
+/// The feed in force after a cycle: its own, unless the post's own lines
+/// give another F word or none (the next feed move then writes its own).
+fn feed_after(c: &DrillCycle, dialect: &dyn PostProcessor) -> Option<f64> {
+    let CycleText::Lines(lines) = dialect.cycle_text(c.kind, c.rigid) else {
+        return Some(c.feed);
+    };
+    let mut words = lines
+        .iter()
+        .flat_map(|l| l.split_whitespace())
+        .filter(|w| w.starts_with(['F', 'f']))
+        .peekable();
+    (words.peek().is_some() && words.all(|w| w == "F{feed}")).then_some(c.feed)
 }
 
 /// The lines a drilling cycle is written as, one list per move it stands
@@ -1207,29 +1355,43 @@ fn cycle_lines(
     style: CycleStyle,
     out: &Output,
     dialect: &dyn PostProcessor,
+    rpm: f64,
 ) -> Option<(Vec<Vec<String>>, P3)> {
     let near = |a: P3, b: P3| (0..3).all(|k| (a[k] - b[k]).abs() <= 1e-9);
+    let hole_at = |hole: [f64; 2]| CycleAt {
+        cycle: c,
+        hole,
+        rpm,
+    };
+    // A post of the user's own with a line for the cycle writes it in its
+    // own style; one without writes the moves.
+    let own = match dialect.cycle_text(c.kind, c.rigid) {
+        CycleText::Shared => false,
+        CycleText::Missing => return None,
+        CycleText::Lines(_) => true,
+    };
     let peck_ok = match c.kind {
         CycleKind::Drill => true,
         CycleKind::Peck | CycleKind::ChipBreak => c.peck.is_finite() && c.peck > 0.0,
         // G82 (H2a) where the controller writes modal cycles; a per-hole
         // controller's own cycles are not known to dwell: the moves.
-        CycleKind::Dwell => c.dwell.is_finite() && c.dwell > 0.0 && style == CycleStyle::Modal,
-        // H2b: modal tapping cycles only.
+        CycleKind::Dwell => {
+            c.dwell.is_finite() && c.dwell > 0.0 && (own || style == CycleStyle::Modal)
+        }
+        // H2b: modal tapping cycles only, but for a post's own lines.
         CycleKind::Tap | CycleKind::TapLeft => {
-            c.pitch.is_finite() && c.pitch > 0.0 && style == CycleStyle::Modal
+            c.pitch.is_finite() && c.pitch > 0.0 && (own || style == CycleStyle::Modal)
         }
         // H2c: where the controller's boring cycles are known; else the
         // moves (the same motion).
-        CycleKind::Ream => style == CycleStyle::Modal && dialect.boring_cycles(),
+        CycleKind::Ream => own || (style == CycleStyle::Modal && dialect.boring_cycles()),
         // Never G86: Stop Boring
         // is written as its moves, the spindle turning on.
         CycleKind::BoreStop => false,
         CycleKind::BoreDwell => {
             c.dwell.is_finite()
                 && c.dwell > 0.0
-                && style == CycleStyle::Modal
-                && dialect.boring_cycles()
+                && (own || (style == CycleStyle::Modal && dialect.boring_cycles()))
         }
     };
     if style == CycleStyle::None
@@ -1252,7 +1414,7 @@ fn cycle_lines(
         return None;
     }
     if style == CycleStyle::PerHole {
-        return per_hole_lines(c, span, out, near, dialect).map(|l| (l, end));
+        return per_hole_lines(c, span, out, near, dialect, rpm).map(|l| (l, end));
     }
     let mut lines: Vec<Vec<String>> = vec![Vec::new(); span.len()];
     // Each hole's cycle stands on the move down to the retract height
@@ -1304,17 +1466,19 @@ fn cycle_lines(
         // which ends the cycle; the cycle starts again at the hole.
         let prev = c.holes[k.saturating_sub(1)];
         let diagonal = k > 0 && (0..2).all(|a| out.len(h[a]) != out.len(prev[a]));
+        let whole = whole_line(out, &hole_at(*h), dialect)?;
+        let later = later_line(out, &hole_at(*h), dialect);
         lines[at[k]] = match out.reposition_feed() {
-            _ if k == 0 => vec![format!("{} {}", mode(0), cycle_words(out, c, *h, dialect))],
+            _ if k == 0 => vec![format!("{} {whole}", mode(0))],
             // From the retract height the G1 starts the cycles again
             // there; every hole after it is G99 (above), so no G98 goes
             // back only to it.
             Some(feed) if diagonal => vec![
                 format!("G1 {across} F{}", out.feed(feed)),
-                format!("{} {}", mode(k), cycle_words(out, c, *h, dialect)),
+                format!("{} {whole}", mode(k)),
             ],
-            _ if mode(k) != mode(k - 1) => vec![format!("{} {across}", mode(k))],
-            _ => vec![across],
+            _ if mode(k) != mode(k - 1) => vec![format!("{} {later}", mode(k))],
+            _ => vec![later],
         };
     }
     lines[span.len() - 1].push("G80".to_string());
@@ -1342,8 +1506,17 @@ fn per_hole_lines(
     out: &Output,
     near: impl Fn(P3, P3) -> bool,
     dialect: &dyn PostProcessor,
+    rpm: f64,
 ) -> Option<Vec<Vec<String>>> {
     let mut lines: Vec<Vec<String>> = vec![Vec::new(); span.len()];
+    let whole = |hole: [f64; 2]| {
+        let at = CycleAt {
+            cycle: c,
+            hole,
+            rpm,
+        };
+        whole_line(out, &at, dialect)
+    };
     let mut k = 0;
     // Whether the move across to hole k was written, and its cycle.
     let mut across = true;
@@ -1363,6 +1536,17 @@ fn per_hole_lines(
                     .holes
                     .get(k)
                     .is_none_or(|n| (n[0] - h[0]).abs() <= 1e-9 && (n[1] - h[1]).abs() <= 1e-9);
+            } else if c.kind.taps()
+                && let Some(n) = c.holes.get(k + 1)
+                && near(to, [n[0], n[1], c.retract])
+            {
+                // A tapping on to the next hole along the retract height
+                // (B1), which its moves cannot say.
+                lines[i] = vec![
+                    format!("G0 X{} Y{}", out.len(n[0]), out.len(n[1])),
+                    whole(*n)?,
+                ];
+                k += 1;
             }
             continue;
         }
@@ -1375,7 +1559,7 @@ fn per_hole_lines(
             if !across {
                 return None;
             }
-            lines[i] = vec![cycle_words(out, c, *h, dialect)];
+            lines[i] = vec![whole(*h)?];
             drilled = true;
         }
     }
@@ -1449,18 +1633,44 @@ fn synchronised_tap_lines(
 fn check_tapping(program: &Program, dialect: &dyn PostProcessor) -> Result<(), CamError> {
     for op in &program.operations {
         for c in op.toolpath.cycles.iter().filter(|c| c.kind.taps()) {
-            let how = if c.rigid { "rigid" } else { "floating holder" };
-            if dialect.tapping(c.rigid).is_none() {
+            // Whether the post writes this tap, a post of the user's own
+            // with lines for one hand only not the other.
+            let taps = |rigid: bool| match dialect.tapping(rigid) {
+                None => false,
+                Some(Tapping::Synchronised) => true,
+                Some(Tapping::Canned) => dialect.cycle_text(c.kind, rigid) != CycleText::Missing,
+            };
+            let how = match (c.rigid, c.kind, dialect.tapping(c.rigid)) {
+                (true, _, None) => "rigid",
+                (false, _, None) => "floating holder",
+                (true, CycleKind::TapLeft, _) => "left-hand rigid",
+                (true, _, _) => "right-hand rigid",
+                (false, CycleKind::TapLeft, _) => "left-hand floating holder",
+                (false, _, _) => "right-hand floating holder",
+            };
+            if !taps(c.rigid) {
                 return Err(CamError::new(format!(
                     "{}: {} has no {how} tapping MitCad can write. A tap is never written as plain \
                      moves (they would break it): post for another controller{}.",
                     op.name,
                     dialect.label(),
-                    if c.rigid && dialect.tapping(false).is_some() {
+                    if c.rigid && taps(false) {
                         ", or untick Rigid Tapping for a floating holder"
                     } else {
                         ""
                     }
+                )));
+            }
+            // A wait at the bottom is never lost without a word.
+            if c.dwell > 0.0
+                && let CycleText::Lines(lines) = dialect.cycle_text(c.kind, c.rigid)
+                && dialect.tapping(c.rigid) == Some(Tapping::Canned)
+                && !lines.first().is_some_and(|l| l.contains("{dwell}"))
+            {
+                return Err(CamError::new(format!(
+                    "{}: the tapping waits at the bottom, and the post's first tapping line \
+                     has no {{dwell}}: add it (P{{dwell}}), or set the operation's dwell to 0.",
+                    op.name
                 )));
             }
             let wanted = if c.kind == CycleKind::TapLeft {
@@ -1679,6 +1889,7 @@ fn write(
             dialect.label()
         )));
     }
+    limits::check(program, dialect, machine)?;
     let preload = settings.preload_next_tool != Some(false) && dialect.preloads_next_tool();
     let style = if settings.canned_cycles {
         dialect.canned_cycles()
@@ -1931,7 +2142,7 @@ fn write(
             match wanted {
                 Some((rpm, dir)) => {
                     dialect.spindle_on(&mut out, rpm, dir)?;
-                    if spin_up > 0.0 && !dialect.spindle_waits() {
+                    if spin_up > 0.0 && !dialect.spindle_waits() && dialect.takes_dwells() {
                         dialect.dwell(&mut out, spin_up);
                     }
                 }
@@ -1970,6 +2181,7 @@ fn write(
             }
             None => &op.toolpath,
         };
+        dialect.operation_start(&mut out, op)?;
         let moves = &toolpath.moves;
         // Moves a canned cycle stands for (to this index): their dwells
         // are the cycle's own word (H2a).
@@ -1984,11 +2196,20 @@ fn write(
             {
                 let how = dialect.tapping(c.rigid);
                 // G33.1 has no F of its own.
-                let feed = (how != Some(Tapping::Synchronised)).then_some(c.feed);
+                let feed = if how == Some(Tapping::Synchronised) {
+                    None
+                } else {
+                    feed_after(c, dialect)
+                };
                 let lines = match how {
-                    Some(Tapping::Canned) => {
-                        cycle_lines(c, moves, CycleStyle::Modal, &out, dialect)
-                    }
+                    Some(Tapping::Canned) => cycle_lines(
+                        c,
+                        moves,
+                        dialect.tapping_style(),
+                        &out,
+                        dialect,
+                        op.spindle_rpm,
+                    ),
                     Some(Tapping::Synchronised) => synchronised_tap_lines(c, moves, &out),
                     None => None,
                 };
@@ -2004,9 +2225,10 @@ fn write(
                 in_cycle = c.first + c.count;
             } else if style != CycleStyle::None
                 && let Some(c) = toolpath.cycles.iter().find(|c| c.first == i)
-                && let Some((lines, end)) = cycle_lines(c, moves, style, &out, dialect)
+                && let Some((lines, end)) =
+                    cycle_lines(c, moves, style, &out, dialect, op.spindle_rpm)
             {
-                out.replace_next(lines, end, Some(c.feed));
+                out.replace_next(lines, end, feed_after(c, dialect));
                 in_cycle = c.first + c.count;
             }
             out.motion(m, arcs, settings.arc_tolerance)?;
@@ -2016,6 +2238,7 @@ fn write(
                 }
             }
         }
+        dialect.operation_end(&mut out, op)?;
     }
     // Back in the program's work offset for the end (PT1).
     if offset != program.work_offset
@@ -2050,6 +2273,13 @@ fn write(
     }
     if let Some(at) = park {
         dialect.park(&mut out, at);
+    }
+    // Back above the work zero (mitcad#8002), written also when the tool is
+    // there already. (No park and no manual block before: `limits`.)
+    if dialect.ends_at_work_zero() {
+        out.forget_position();
+        out.assume_z(program.safe_z);
+        out.rapid([0.0, 0.0, program.safe_z]);
     }
     dialect.footer(&mut out, &job);
     Ok(out)

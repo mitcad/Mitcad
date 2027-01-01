@@ -35,7 +35,7 @@ namespace test {
 namespace {
 
 using namespace mitcad::geometry;
-using Clock = std::chrono::steady_clock;
+using Clock = mitcad::test_time::WorkClock;
 
 // A source that says yes from its n-th ask on; it remembers how often it
 // was asked and when it first said yes.
@@ -47,8 +47,9 @@ public:
     if (++m_asked < m_yes_from) {
       return false;
     }
-    long long none = 0;
-    m_first_yes.compare_exchange_strong(none, Clock::now().time_since_epoch().count());
+    if (!m_said_yes.exchange(true)) {
+      m_first_yes = Clock::now();
+    }
     return true;
   }
 
@@ -57,13 +58,15 @@ public:
 
   long asked() const { return m_asked.load(); }
   long progressed_count() const { return m_progressed.load(); }
-  Clock::time_point first_yes() const { return Clock::time_point(Clock::duration(m_first_yes.load())); }
+  // (Read once the operation has ended.)
+  Clock::time_point first_yes() const { return m_first_yes; }
 
 private:
   long m_yes_from;
   mutable std::atomic<long> m_asked{0};
   mutable std::atomic<long> m_progressed{0};
-  mutable std::atomic<long long> m_first_yes{0};
+  mutable std::atomic<bool> m_said_yes{false};
+  mutable Clock::time_point m_first_yes;
 };
 
 // M10x1.5 cut into a 10 mm rod `length` long.

@@ -35,6 +35,7 @@
 #include "framework/QuickAccess.hpp"
 #include "framework/RibbonLabels.hpp"
 #include "sketch/BodyReferenceConstruction.hpp"
+#include "sketch/PointAlignmentSetting.hpp"
 #include "view/BodyEdgeLook.hpp"
 #include "view/ConstrainedCurveLook.hpp"
 #include "view/Navigation.hpp"
@@ -156,6 +157,13 @@ void storePutBack() {
   const bool references = sketch::projectBodyReferencesAsConstruction();
   sketch::storeProjectBodyReferencesAsConstruction(!references);
   sketch::storeProjectBodyReferencesAsConstruction(references);
+  // Point Alignment (mitcad#8066): a stored off is read as off.
+  const bool alignment = sketch::snapToPointAlignment();
+  sketch::saveSnapToPointAlignment(!alignment);
+  if (sketch::snapToPointAlignment() == alignment) {
+    fail(QStringLiteral("Point Alignment does not keep the user's choice"));
+  }
+  sketch::saveSnapToPointAlignment(alignment);
   NavigationBarPins pins = NavigationBarPins::load({});
   pins.pin(QStringLiteral("inspect.measure"));
   pins.unpin(QStringLiteral("inspect.measure"));
@@ -177,9 +185,10 @@ void storePutBack() {
 
 void compare() {
   const QHash<QString, QString> rows = table();
-  // Never synced: the slicer of this computer.
+  // Never synced: the slicer of this computer, and its folder of new designs.
   const QStringList own{QStringLiteral("print/slicerName"), QStringLiteral("print/slicerProgram"),
-                        QStringLiteral("print/slicerArguments"), QStringLiteral("print/slicerArgumentsAfter")};
+                        QStringLiteral("print/slicerArguments"), QStringLiteral("print/slicerArgumentsAfter"),
+                        QStringLiteral("documents/saveNewDesigns"), QStringLiteral("documents/newDesignFolder")};
   const QSettings settings;
   const QStringList keys = settings.allKeys();
   int compared = 0;

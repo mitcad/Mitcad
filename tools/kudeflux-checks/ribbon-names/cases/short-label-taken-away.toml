@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: MIT
+about = "without its row a command needs a name: one has it, one has none"
+want = [{ line = 1, message = "The command solid.lost of the default layout has no toolbar label any more that the label test finds. Give its definition a name that tools/command-labels/command-labels.py reads, such as def.name = tr(\"…\"), or add the command to kCommandTexts in app/tests/ribbon_label_fit.cpp." }]
+
+[[args]]
+path = "app/framework/RibbonLabels.cpp"
+before = '''
+const std::pair<const char*, const char*> kShortLabels[] = {
+    {"sketch.finish", QT_TRANSLATE_NOOP("RibbonLabel", "Finish")},
+    {"solid.kept", QT_TRANSLATE_NOOP("RibbonLabel", "Kept")},
+    {"solid.lost", QT_TRANSLATE_NOOP("RibbonLabel", "Lost")},
+};
+const std::pair<const char*, const char*> kEdgeNameLabels[] = {
+};
+const OwnContextLabel kOwnContextLabels[] = {
+};
+'''
+text = '''
+const std::pair<const char*, const char*> kShortLabels[] = {
+    {"sketch.finish", QT_TRANSLATE_NOOP("RibbonLabel", "Finish")},
+};
+const std::pair<const char*, const char*> kEdgeNameLabels[] = {
+};
+const OwnContextLabel kOwnContextLabels[] = {
+};
+'''
+
+[host.files]
+"app/commands/Solid.cpp" = '''
+CommandDef kept() {
+  CommandDef def;
+  def.id = QStringLiteral("solid.kept");
+  def.name = QObject::tr("Kept");
+  return def;
+}
+'''
+"app/tests/ribbon_label_fit.cpp" = '''
+const CommandText kCommandTexts[] = {
+    // Names made at run time.
+};
+const Text kWholeInEnglish[] = {
+};
+'''
+"app/resources/layout/default.json" = '''
+{"unplaced": ["solid.kept", "solid.lost", "sketch.finish"]}
+'''

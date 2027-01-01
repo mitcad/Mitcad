@@ -1516,6 +1516,19 @@ fn curve_of(
         .map_err(|e| about(NoticePlace::edge(edge.to_string()), body, &e))
 }
 
+/// [`curve_of`] for an axis, which needs only the line or circle.
+fn axis_curve_of(
+    r: &mut impl Resolver,
+    body: BodyUid,
+    edge: &EdgeName,
+) -> Result<CurveGeometry, String> {
+    let shape = r.shape(body)?;
+    let found = super::renamed::edge_of_axis_for(r, (body, &shape), edge)?;
+    r.kernel()
+        .edge_geometry(&shape, &found)
+        .map_err(|e| about(NoticePlace::edge(edge.to_string()), body, &e))
+}
+
 /// A failure about a face, an edge or a vertex of `body` (mitcad#1612,
 /// `notice::about_place`): the person reads `error`'s message, the place
 /// is painted, agents read its name.
@@ -1594,7 +1607,7 @@ pub(crate) fn resolve_axis(
         GeomRef::Origin(origin) => r.origin(*origin)?,
         GeomRef::Datum(uid) => r.datum(*uid)?,
         GeomRef::Edge { body, edge } => {
-            return match curve_of(r, *body, edge)? {
+            return match axis_curve_of(r, *body, edge)? {
                 CurveGeometry::Line { start, end } => {
                     DatumAxis::through(start, end).ok_or_else(|| {
                         placed_at(

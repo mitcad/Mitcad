@@ -84,6 +84,14 @@ struct HandleSize {
 HandleSize sizeOf(const Manipulator& m) {
   return m.large ? HandleSize{130.0, 100.0, 12.0, 8.0, 4.5, 2.6, 1.5} : HandleSize{34.0, 70.0, 9.0, 6.0, 3.0, 1.8, 1.0};
 }
+
+// How far from its line a press takes an arrow; a square knob
+// (Manipulator::square, mitcad#8224) half its size further, as a ring's knob,
+// so that it wins over a ring's line that crosses it.
+double arrowReach(const Manipulator& m) {
+  const HandleSize size = sizeOf(m);
+  return m.square ? size.grab + size.knob / 2.0 : size.grab;
+}
 // A plane handle's square (Manipulator::Kind::Plane, mitcad#5529): from
 // `inner` to `outer` pixels out along both its axes from the point its
 // values put it at; a press within `reach` of its outline takes it too.
@@ -817,7 +825,7 @@ void ManipulatorOverlay::publishBoxes() {
       areas.push_back(knob);
     } else if (handle.manipulator.kind == Manipulator::Kind::Arrow) {
       knob.line.append(drawn.tip); // the whole arrow
-      knob.reach = size.grab;
+      knob.reach = arrowReach(handle.manipulator);
       areas.push_back(knob);
     } else {
       knob.reach = size.grab + size.knob / 2.0; // a ring's knob
@@ -1114,8 +1122,29 @@ void ManipulatorOverlay::setHandles(std::vector<Handle> handles) {
   }
   // A normal form refresh retains the local pointer feedback. A changed
   // placement/kind, or a removed handle, invalidates its grab geometry.
+  const int held = m_drag >= 0 ? m_drag : m_pending;
   m_drag = retained(m_drag);
   m_pending = retained(m_pending);
+  if (held >= 0 && m_drag < 0 && m_pending < 0) {
+    // Its release then says nothing: why, for a UI test's log.
+    const Handle& lost = m_handles[static_cast<std::size_t>(held)];
+    const auto placeOf = [](const Manipulator& m) {
+      return QStringLiteral("%1,%2,%3 along %4,%5,%6")
+          .arg(worldNumber(m.origin.X()), worldNumber(m.origin.Y()), worldNumber(m.origin.Z()),
+               worldNumber(m.direction.X()), worldNumber(m.direction.Y()), worldNumber(m.direction.Z()));
+    };
+    const auto next = std::find_if(handles.begin(), handles.end(), [&lost](const Handle& handle) {
+      return handle.key == lost.key && handle.manipulator.kind == lost.manipulator.kind &&
+             handle.manipulator.element == lost.manipulator.element;
+    });
+    qDebug().noquote() << QStringLiteral("Handle let go %1 %2 at %3: %4")
+                              .arg(m_command, loggedKey(lost))
+                              .arg(lost.value, 0, 'g', 10)
+                              .arg(next == handles.end()
+                                       ? QStringLiteral("the command shows it no more")
+                                       : QStringLiteral("it was at %1, is at %2")
+                                             .arg(placeOf(lost.manipulator), placeOf(next->manipulator)));
+  }
   if (m_drag < 0) {
     m_visualValue.reset();
   }
@@ -1367,7 +1396,7 @@ ManipulatorOverlay::Drawn ManipulatorOverlay::draw(const Handle& handle) const {
       const double ahead = QPointF::dotProduct(drawn.handle - drawn.origin, way);
       drawn.handle += way * (clearDrawn(ahead, clearLift(m)) - ahead);
     }
-    drawn.tip = drawn.handle + unit(along) * sizeOf(m).arrow;
+    drawn.tip = m.square ? drawn.handle : drawn.handle + unit(along) * sizeOf(m).arrow;
     if (boxed) {
       // A dimension's value on its line: at its middle, or, where the
       // dimension is too short on the screen to hold it, on the line
@@ -1443,7 +1472,7 @@ int ManipulatorOverlay::handleAt(const QPointF& position) const {
       continue;
     }
     const Drawn drawn = draw(handle);
-    if (drawn.valid && handleSegmentDistance(position, drawn.handle, drawn.tip) < sizeOf(m).grab) {
+    if (drawn.valid && handleSegmentDistance(position, drawn.handle, drawn.tip) < arrowReach(m)) {
       nearArrow = true;
       break;
     }
@@ -1476,7 +1505,7 @@ int ManipulatorOverlay::handleAt(const QPointF& position) const {
       const QPointF d = position - drawn.handle;
       beyond = std::hypot(d.x(), d.y()) - (isTarget(m) ? kTargetReach : kToggleReach);
     } else if (m.kind == Manipulator::Kind::Arrow) {
-      beyond = handleSegmentDistance(position, drawn.handle, drawn.tip) - size.grab;
+      beyond = handleSegmentDistance(position, drawn.handle, drawn.tip) - arrowReach(m);
     } else {
       const QPointF d = position - drawn.handle;
       double distance = std::hypot(d.x(), d.y()) - size.knob / 2.0; // the handle's knob is the easiest to grab
@@ -1602,7 +1631,7 @@ void ManipulatorOverlay::showArrowTip(int index, const QPoint& global) {
   QRect area;
   const Drawn drawn = draw(handle);
   if (drawn.valid) {
-    const double reach = handle.manipulator.byName ? 0.0 : sizeOf(handle.manipulator).grab;
+    const double reach = handle.manipulator.byName ? 0.0 : arrowReach(handle.manipulator);
     const QRectF arrow = handle.manipulator.byName ? drawn.name : QRectF(drawn.handle, drawn.tip).normalized();
     area = arrow.adjusted(-reach, -reach, reach, reach).toAlignedRect();
   }
@@ -2468,6 +2497,16 @@ void ManipulatorOverlay::paintEvent(QPaintEvent*) {
       painter.setBrush(Qt::NoBrush);
       haloed(painter, QPen(color, active ? 2.5 : 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin),
              [&painter, &drawn] { painter.drawPolyline(drawn.ring); });
+    } else if (m_handles[i].manipulator.kind == Manipulator::Kind::Arrow && m_handles[i].manipulator.square) {
+      // A square knob on a line from its origin (mitcad#8224), over the halo.
+      const HandleSize size = sizeOf(m_handles[i].manipulator);
+      painter.setBrush(Qt::NoBrush);
+      haloed(painter, QPen(color, size.line, Qt::SolidLine, Qt::RoundCap),
+             [&painter, &drawn] { painter.drawLine(drawn.origin, drawn.handle); });
+      painter.setPen(QPen(kHalo, 1.5));
+      painter.setBrush(color);
+      painter.drawRect(
+          QRectF(drawn.handle - QPointF(size.knob, size.knob), QSizeF(2.0 * size.knob, 2.0 * size.knob)));
     } else if (m_handles[i].manipulator.kind == Manipulator::Kind::Arrow) {
       if (lined && m_handles[i].manipulator.valueBox) {
         // A dimension (mitcad#656): a solid line from the reference, a

@@ -30,10 +30,11 @@ inline QString featurePresentation(const DocumentSnapshot::Feature& feature,
           nullptr;
   try {
     // A sketch has no editor here (mitcad#5910): nothing is read for it. Any other
-    // feature's definition is read whole; a sketch that does have an editor gets
-    // it brief (mitcad#5495): without what it draws, which no editor here loads
-    // (a dense drawing's tens of thousands of items were written out and read
-    // again for each card and tooltip).
+    // feature's definition is read, brief: a sketch that does have an editor
+    // without what it draws (mitcad#5495), which no editor here loads (a dense
+    // drawing's tens of thousands of items were written out and read again for
+    // each card and tooltip), and an imported body without its stored geometry
+    // (mitcad#8062).
     QJsonObject definition = noPanel ? QJsonObject()
                                      : model.queryObject({{QStringLiteral("query"), QStringLiteral("feature")},
                                                           {QStringLiteral("uid"), feature.uid},

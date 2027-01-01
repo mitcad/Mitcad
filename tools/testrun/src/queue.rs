@@ -65,6 +65,8 @@ use crate::options::{self, Options};
 use crate::profile::Prediction;
 use crate::schedule::{self, Candidate, Limits, Now, Running};
 
+mod refusal;
+
 /// The format of the requests and answers; a client of another format
 /// gets an error and schedules its own run.
 pub const FORMAT: u32 = 1;
@@ -516,6 +518,8 @@ impl Rules {
             memory_floor: self.memory_floor,
             full_cores: self.full_cores,
             whole_core_from: 0.0,
+            tests_set: None,
+            gate_set: None,
         }
     }
 }
@@ -716,6 +720,22 @@ struct World<'a> {
     stranded: Vec<(usize, usize)>,
 }
 
+/// Why a node is closed to a client's entries at a decision, before any of
+/// them is looked at (`World::open_node`).
+enum Closed {
+    /// The client may not use it.
+    Unknown,
+    /// Held for a UI entry whose room is 0 of this client
+    /// (`World::reserved`).
+    Reserved(usize),
+    /// Held for this client's entry (`World::drains`).
+    Held(usize, usize),
+    /// Its agent tells nothing.
+    Silent,
+    /// A timing-sensitive entry runs there.
+    Timing,
+}
+
 /// Which ready entries of all the clients start now, and where: the
 /// clients in the order of their checks' age (the oldest first; of one
 /// check its clients by name), each placed as its own run would place it
@@ -723,6 +743,11 @@ struct World<'a> {
 /// host. So the older check takes what it can, and a newer one what is
 /// left.
 pub fn decide(asks: &[Ask], nodes: &[NodeView]) -> Vec<Placed> {
+    decide_in(asks, nodes).1
+}
+
+/// `decide`, with the world as the decision leaves it (`World::refusals`).
+fn decide_in<'a>(asks: &'a [Ask], nodes: &'a [NodeView]) -> (World<'a>, Vec<Placed>) {
     let mut order: Vec<usize> = (0..asks.len()).collect();
     order.sort_by(|&a, &b| {
         let (a, b) = (&asks[a], &asks[b]);
@@ -754,7 +779,7 @@ pub fn decide(asks: &[Ask], nodes: &[NodeView]) -> Vec<Placed> {
     for c in order {
         world.place_client(c, &mut placed);
     }
-    placed
+    (world, placed)
 }
 
 /// The host's name for the state and the counts beside: `LOCAL`, a node's
@@ -935,16 +960,24 @@ impl<'a> World<'a> {
     /// checks, its check's test runs) neither fill a node without UI entries
     /// before it nor keep the held one busy, and the entry starts as soon
     /// as the UI entries there have ended. Only for the entries that go to
-    /// a node (`lonely_on_nodes`).
+    /// a node (`lonely_on_nodes`); for the timing-sensitive ones among them
+    /// (marked alone, W-141) no more nodes than `SENSITIVE_NODES` still
+    /// lets hold one, as another node would only idle.
     fn reserve(&mut self, order: &[usize]) {
         let asks: &'a [Ask] = self.asks;
+        let mut sensitive_left = SENSITIVE_NODES.saturating_sub(self.sensitive_nodes());
         for &c in order {
             let ask = &asks[c];
-            let wanted = ask
-                .ready
-                .iter()
-                .filter(|e| self.lonely_on_nodes(c, e))
-                .count();
+            let mut wanted = 0;
+            for e in ask.ready.iter().filter(|e| self.lonely_on_nodes(c, e)) {
+                if e.sensitive {
+                    if sensitive_left == 0 {
+                        continue;
+                    }
+                    sensitive_left -= 1;
+                }
+                wanted += 1;
+            }
             for _ in 0..wanted {
                 let best = (0..self.nodes.len())
                     .filter(|&n| self.usable(c, n))
@@ -1131,24 +1164,21 @@ impl<'a> World<'a> {
         if e.ui || e.wall < cluster::NODE_WALL {
             return false;
         }
-        let rules = &self.asks[c].rules;
-        let base = rules.limits(0, 1);
+        let base = self.asks[c].rules.limits(0, 1);
         let candidate = e.node_candidate();
         let largest = (0..self.nodes.len())
             .filter(|&n| self.usable(c, n))
             .filter_map(|n| self.nodes[n].reading)
             .map(|reading| {
                 let limits = cluster::node_limits(&base, 0, &reading);
-                let (_, limits) = schedule::whole_cores(
-                    &candidate,
-                    &Running::default(),
-                    &Now::default(),
-                    &limits,
-                );
-                limits.cores
+                let idle = Running::default();
+                let limits = schedule::with_settings(&candidate, &idle, &limits);
+                let (_, limits) =
+                    schedule::whole_cores(&candidate, &idle, &Now::default(), &limits);
+                limits.cpu_gate * limits.cores
             })
             .fold(0.0, f64::max);
-        largest > 0.0 && e.cores >= HEAVY_SHARE * rules.cpu_gate * largest
+        largest > 0.0 && e.cores >= HEAVY_SHARE * largest
     }
 
     /// The node held for an entry that no node takes now (mitcad#5544, in
@@ -1283,6 +1313,11 @@ impl<'a> World<'a> {
     /// node takes another one (mitcad#2984). A node is free again as soon
     /// as its entry has ended (it is no longer among the running).
     fn sensitive_full(&self) -> bool {
+        self.sensitive_nodes() >= SENSITIVE_NODES
+    }
+
+    /// How many nodes hold a timing-sensitive entry now (`sensitive_full`).
+    fn sensitive_nodes(&self) -> usize {
         let mut held: Vec<usize> = self
             .running
             .iter()
@@ -1293,7 +1328,7 @@ impl<'a> World<'a> {
             .collect();
         held.sort_unstable();
         held.dedup();
-        held.len() >= SENSITIVE_NODES
+        held.len()
     }
 
     fn own_count(&self, c: usize, place: Place) -> usize {
@@ -1333,23 +1368,37 @@ impl<'a> World<'a> {
         lonely: bool,
         drain: bool,
     ) -> Option<(Host, u64)> {
-        self.uses(c, n)?;
-        if self
+        self.open_node(c, n, lane_waiting, lonely, drain).ok()
+    }
+
+    /// `node_host`, or why the node is closed to the client's entries.
+    fn open_node(
+        &self,
+        c: usize,
+        n: usize,
+        lane_waiting: bool,
+        lonely: bool,
+        drain: bool,
+    ) -> Result<(Host, u64), Closed> {
+        if self.uses(c, n).is_none() {
+            return Err(Closed::Unknown);
+        }
+        if let Some(&(owner, _)) = self
             .reserved
             .iter()
-            .any(|&(owner, m)| m == n && !(lonely && owner == c))
+            .find(|&&(owner, m)| m == n && !(lonely && owner == c))
         {
-            return None;
+            return Err(Closed::Reserved(owner));
         }
-        if self
+        if let Some(&(owner, k, _)) = self
             .drains
             .iter()
-            .any(|&(owner, _, m)| m == n && !(drain && owner == c) && !self.older(c, owner))
+            .find(|&&(owner, _, m)| m == n && !(drain && owner == c) && !self.older(c, owner))
         {
-            return None;
+            return Err(Closed::Held(owner, k));
         }
         let node = &self.nodes[n];
-        let reading = node.reading?;
+        let reading = node.reading.ok_or(Closed::Silent)?;
         let rules = &self.asks[c].rules;
         let mut running = self.running_on(c, Place::Node(n));
         // A timing-sensitive entry (a test of the profile's mark, a UI
@@ -1357,10 +1406,10 @@ impl<'a> World<'a> {
         // sensitive threshold (`schedule::admit_node`), and nothing else is
         // placed there while it runs (mitcad#2953).
         if running.sensitive > 0 {
-            return None;
+            return Err(Closed::Timing);
         }
         keep_apart(&mut running);
-        let budget = self.budget_on(c, n, running.memory)?;
+        let budget = self.budget_on(c, n, running.memory).ok_or(Closed::Silent)?;
         let now = Now {
             load: reading.cpu_share(),
             available: Some(reading.available),
@@ -1368,7 +1417,7 @@ impl<'a> World<'a> {
         };
         let limits = cluster::node_limits(&rules.limits(budget, 1), budget, &reading);
         let cap = self.cap_of(c, n, &reading);
-        Some((
+        Ok((
             Host {
                 running,
                 now,
@@ -1874,6 +1923,8 @@ pub struct Service {
     /// Each node's idle readings, by its address (`note_idle`,
     /// mitcad#5656).
     idle: HashMap<String, IdleMemory>,
+    /// Why each node took no more tests, by its name (`note_refusals`).
+    refused: HashMap<String, refusal::Stood>,
 }
 
 impl Service {
@@ -2000,10 +2051,11 @@ impl Service {
         };
         match request {
             Request::Ping => reply.note = self.line(),
-            Request::State => reply.state = Some(self.state(nodes)),
+            Request::State => reply.state = Some(self.state(nodes, now)),
             Request::Done { check, client } => {
                 self.clients
                     .retain(|k| !(k.ask.check == check && k.ask.client == client));
+                self.settle_refusals(now);
             }
             Request::Ask(ask) if ask.format != FORMAT => {
                 reply.error = Some(format!(
@@ -2113,7 +2165,9 @@ impl Service {
                 ask
             })
             .collect();
-        let placed = decide(&asks, nodes);
+        let (world, placed) = decide_in(&asks, nodes);
+        let refusals = world.refusals(index);
+        self.note_refusals(nodes, refusals, now);
         let k = &mut self.clients[index];
         let mut grants = Vec::new();
         for p in placed.into_iter().filter(|p| p.client == index) {
@@ -2140,6 +2194,33 @@ impl Service {
     pub fn drop_gone(&mut self, now: Instant, alive: &dyn Fn(u32) -> bool) {
         self.clients
             .retain(|k| alive(k.ask.pid) && now.saturating_duration_since(k.seen) < SILENT);
+        self.settle_refusals(now);
+    }
+
+    /// Notes why each node takes no more tests after a decision (W-164,
+    /// `World::refusals`), for the state.
+    fn note_refusals(
+        &mut self,
+        nodes: &[NodeView],
+        refusals: Vec<Option<refusal::Refused>>,
+        now: Instant,
+    ) {
+        for (node, refused) in nodes.iter().zip(refusals) {
+            self.refused
+                .entry(node.name.clone())
+                .or_default()
+                .note(now, refused);
+        }
+    }
+
+    /// Once no entry waits any more no node refuses one: no decision comes
+    /// that would note it.
+    fn settle_refusals(&mut self, now: Instant) {
+        if self.clients.iter().all(|k| k.ask.ready.is_empty()) {
+            for stood in self.refused.values_mut() {
+                stood.note(now, None);
+            }
+        }
     }
 
     /// Whether it places nothing now (`warm_until`, `WARM_UP`): it has just
@@ -2167,8 +2248,10 @@ impl Service {
 
     /// The state for the dashboard (the state file): each check by age,
     /// its clients, its entries waiting (ready, not yet placed) and running,
-    /// those per host, the first names waiting; each node with its entries.
-    pub fn state(&self, nodes: &[NodeView]) -> Value {
+    /// those per host, the first names waiting; each node with its entries,
+    /// why it takes no more of those waiting, and for how many seconds of
+    /// the last ten minutes each reason stood (W-164, `World::refusals`).
+    pub fn state(&self, nodes: &[NodeView], now: Instant) -> Value {
         let host_name = |host: Option<&str>| host_name(nodes, host);
         let mut checks: BTreeMap<(u64, &str), Vec<&Client>> = BTreeMap::new();
         for k in &self.clients {
@@ -2221,6 +2304,7 @@ impl Service {
                     .flat_map(|k| &k.ask.running)
                     .filter(|e| host_name(e.host.as_deref()) == n.name)
                     .count();
+                let refused = self.refused.get(&n.name);
                 json!({
                     "name": n.name,
                     "ip": n.ip,
@@ -2229,6 +2313,8 @@ impl Service {
                     "cores": n.reading.map(|r| r.cores),
                     "available": n.reading.map(|r| r.available),
                     "load": n.reading.map(|r| r.load),
+                    "refusal": refused.and_then(refusal::Stood::last),
+                    "refused_seconds": refused.map(|r| r.seconds(now)).unwrap_or_default(),
                 })
             })
             .collect();
@@ -2720,29 +2806,41 @@ fn ui_entry(name: &str, wall: f64, room: Option<usize>, rerun: bool) -> Entry {
     }
 }
 
+/// A UI entry marked alone (its test's header line `# check-all alone:`,
+/// W-141): with a room of 0 a node is held for it (`Entry::lonely`), and as a
+/// timing-sensitive entry that runs alone on its host it starts on a calm
+/// node that runs nothing, and nothing joins it there.
+fn keep_alone(entry: &mut Entry) {
+    entry.sensitive = true;
+    entry.alone = true;
+    entry.ui_room = Some(0);
+}
+
 /// The cores a check script's UI entry books (mitcad#4803): the p90 of its
 /// runs' CPU time over wall time in the profiles (`ui-NAME`, which
 /// `--record-ui` keeps from the script's UI runs), `UI_CORES` while none of
 /// its runs has a CPU time (a run recorded before the script measured it
-/// says 0). So a UI entry that keeps several cores busy books them on its
+/// says 0), and a run's wait for a processor is taken out of its wall time
+/// (`profile::own_runs`), as for every test. So a UI entry that keeps several cores busy books them on its
 /// host (`schedule::books_cpu`) instead of one.
 pub fn ui_cores(profiles: &crate::profile::Profiles, name: &str) -> f64 {
     let Some(test) = profiles.tests.get(&format!("ui-{name}")) else {
         return UI_CORES;
     };
-    let busy: Vec<f64> = test
-        .runs
+    let measured = |r: &&crate::profile::Run| r.result.measured() && r.cpu > 0.0 && r.wall > 0.0;
+    let runs: Vec<&crate::profile::Run> = test.runs.iter().filter(measured).collect();
+    let busy: Vec<f64> = crate::profile::own_runs(&runs)
         .iter()
-        .filter(|r| r.result.measured() && r.cpu > 0.0 && r.wall > 0.0)
-        .map(|r| r.cpu / r.wall)
+        .map(|r| r.cpu / r.wall.max(0.01))
         .collect();
     crate::profile::p90(&busy).map_or(UI_CORES, |cores| cores.max(0.05))
 }
 
 /// The check script's UI entries (`--queue-ui FILE`), a line each,
-/// tab-separated: `ready NAME SECONDS ROOM HERE RERUN` (its last time, its
-/// room or empty, 1 when it runs only on this machine, 1 for a rerun) and
-/// `running NAME HOST ROOM RERUN` (the host as the script names it).
+/// tab-separated: `ready NAME SECONDS ROOM HERE RERUN ALONE` (its last time,
+/// its room or empty, 1 when it runs only on this machine, 1 for a rerun, 1
+/// when marked alone, `keep_alone`) and `running NAME HOST ROOM RERUN ALONE`
+/// (the host as the script names it). A script from before ALONE leaves it out.
 /// Empty lines and `#` comments are left out. (ready, running).
 pub fn parse_ui(text: &str) -> Result<(Vec<Entry>, Vec<Entry>), String> {
     let mut ready = Vec::new();
@@ -2770,12 +2868,18 @@ pub fn parse_ui(text: &str) -> Result<(Vec<Entry>, Vec<Entry>), String> {
                 let mut entry = ui_entry(name, wall, room(3), flag(5));
                 entry.known = last.is_some();
                 entry.here = flag(4);
+                if flag(6) {
+                    keep_alone(&mut entry);
+                }
                 ready.push(entry);
             }
             "running" => {
                 let mut entry = ui_entry(name, 0.0, room(3), flag(4));
                 let host = field(2);
                 entry.host = Some(if host.is_empty() { LOCAL } else { host }.to_owned());
+                if flag(5) {
+                    keep_alone(&mut entry);
+                }
                 running.push(entry);
             }
             other => return Err(format!("line {}: {other} is not ready or running", n + 1)),
@@ -3097,7 +3201,7 @@ pub fn serve(o: &Options) -> u8 {
         }
         if written.is_none_or(|at| now.saturating_duration_since(at) >= STATE_EVERY) {
             service.drop_gone(now, &alive);
-            write_state(&state, &service.state(&agents.views(now)));
+            write_state(&state, &service.state(&agents.views(now), now));
             written = Some(now);
             if !replaced
                 && let (Some(program), Some(start)) = (&program, &started_as)
@@ -3159,7 +3263,7 @@ mod tests {
 
     const GIB: u64 = 1 << 30;
 
-    fn entry(name: &str, memory_gib: u64, wall: f64) -> Entry {
+    pub(super) fn entry(name: &str, memory_gib: u64, wall: f64) -> Entry {
         Entry {
             name: name.to_owned(),
             memory: memory_gib * GIB,
@@ -3181,7 +3285,7 @@ mod tests {
         }
     }
 
-    fn ask(check: &str, since: u64, client: &str, ready: Vec<Entry>) -> Ask {
+    pub(super) fn ask(check: &str, since: u64, client: &str, ready: Vec<Entry>) -> Ask {
         Ask {
             format: FORMAT,
             check: check.to_owned(),
@@ -3196,7 +3300,7 @@ mod tests {
     }
 
     /// A node of 16 GiB with `available` GiB and `threads` threads, idle.
-    fn node(name: &str, available: u64, threads: usize) -> NodeView {
+    pub(super) fn node(name: &str, available: u64, threads: usize) -> NodeView {
         NodeView {
             name: name.to_owned(),
             ip: format!("10.0.0.{}", name.len()),
@@ -3208,6 +3312,7 @@ mod tests {
                 cores: threads as f64,
                 full_cores: threads as f64,
                 whole_core_from: 0.0,
+                overcommit: crate::processor::Overcommit::default(),
                 reserved: 0,
             }),
             age: Duration::ZERO,
@@ -3404,7 +3509,7 @@ mod tests {
 
     /// The machine of the runs takes nothing for the client (its budget
     /// is used up).
-    fn nothing_here(a: &mut Ask) {
+    pub(super) fn nothing_here(a: &mut Ask) {
         a.rules.budget = 0;
         a.rules.available = Some(0);
         a.running.push(Entry {
@@ -3813,6 +3918,58 @@ mod tests {
         nothing_here(&mut ui);
         let placed = decide(std::slice::from_ref(&ui), &nodes);
         assert!(placed.is_empty(), "{placed:?}");
+    }
+
+    #[test]
+    fn a_ui_entry_marked_alone_has_a_node_to_itself() {
+        // W-141: `ui-motion-relief-reported` compares the frame times of three
+        // runs; with a room of 0 only, plain tests ran beside it.
+        let hosts = ["node-a", "node-b", "node-c"].map(str::to_owned);
+        let nodes: Vec<NodeView> = hosts.iter().map(|n| node(n, 14, 20)).collect();
+        let plain = |name: &str, host: Option<&str>| Entry {
+            host: host.map(str::to_owned),
+            ..entry(name, 1, 10.0)
+        };
+        let mut ui = ask(
+            "bundle-1",
+            100,
+            "ui",
+            parse_ui("ready\tui-relief\t294\t0\t0\t0\t1\n").unwrap().0,
+        );
+        ui.hosts = hosts[..1].to_vec();
+        let mut tests = ask("bundle-2", 200, "ctest", vec![plain("next", None)]);
+        tests.hosts = hosts[..1].to_vec();
+        nothing_here(&mut tests);
+        // A plain test runs on the only node: the entry waits, the node held.
+        tests.running.push(plain("run", Some("node-a")));
+        let placed = decide(&[ui.clone(), tests.clone()], &nodes[..1]);
+        assert!(placed.is_empty(), "{placed:?}");
+        // That has ended: the entry starts there, and nothing joins it, in
+        // this decision or while it runs.
+        tests.running.pop();
+        let placed = decide(&[ui.clone(), tests.clone()], &nodes[..1]);
+        let on_a = vec![("ui-relief".to_owned(), "node-a".to_owned())];
+        assert_eq!(names(&placed, 0), on_a);
+        assert!(names(&placed, 1).is_empty(), "{placed:?}");
+        let mut runs = ui.clone();
+        runs.ready.clear();
+        runs.running = parse_ui("running\tui-relief\tnode-a\t0\t0\t1\n").unwrap().1;
+        let placed = decide(&[runs, tests.clone()], &nodes[..1]);
+        assert!(placed.is_empty(), "{placed:?}");
+        // Two nodes hold a timing-sensitive entry: it waits, and the third
+        // node is not held for it meanwhile.
+        ui.hosts = hosts.to_vec();
+        tests.hosts = hosts.to_vec();
+        tests.running.extend(hosts[..2].iter().map(|host| Entry {
+            sensitive: true,
+            ..plain(&format!("on-{host}"), Some(host))
+        }));
+        let placed = decide(&[ui, tests], &nodes);
+        assert!(names(&placed, 0).is_empty(), "{placed:?}");
+        assert_eq!(
+            names(&placed, 1),
+            vec![("next".to_owned(), "node-c".to_owned())]
+        );
     }
 
     #[test]
@@ -4356,6 +4513,170 @@ mod tests {
         assert_eq!(reply.start.len(), 1);
     }
 
+    /// A run's question as the client from before W-133 writes it. As text of
+    /// its own, not from `Ask`: a field renamed there must not change here.
+    /// Nothing starts on the machine of the runs; on node-a, of 20 threads,
+    /// 17.5 cores are booked, so its CPU gate (18) has room for
+    /// `geometry.small` and not for `geometry.core`.
+    #[cfg(unix)]
+    fn older_request() -> Value {
+        let entry = |name: &str, cores: f64, host: Option<&str>| {
+            let mut entry: Value = serde_json::from_str(
+                r#"{"name": "", "memory": 1073741824, "cores": 0.0, "wall": 60.0,
+                "known": true, "rank": 60.0, "score": 60.0, "lane": false,
+                "sensitive": false, "ui": false, "ui_room": null, "alone": false,
+                "serial": false, "locks": [], "fixture": false, "lost": false,
+                "rerun": false, "node_lost": false, "here": false,
+                "node_only": false, "here_if_no_node": false, "host": null,
+                "current": null}"#,
+            )
+            .unwrap();
+            entry["name"] = json!(name);
+            entry["cores"] = json!(cores);
+            entry["host"] = json!(host);
+            entry
+        };
+        let mut request: Value = serde_json::from_str(
+            r#"{"kind": "ask", "format": 1, "check": "bundle-1", "since": 100,
+            "client": "ctest", "pid": 0, "hosts": ["node-a"],
+            "rules": {"budget": 0, "free_reserve": null, "available": 0,
+                "load": 0.25, "cores": 16.0, "cpu_gate": 0.9,
+                "sensitive_load": 0.5, "sensitive_max": 1, "ui_max": 12,
+                "lane_share": 0.5, "max_parallel": 16,
+                "memory_floor": 1073741824, "node_reserve": 2147483648,
+                "local_first": false, "full_cores": 16.0}}"#,
+        )
+        .unwrap();
+        request["ready"] = json!([
+            entry("geometry.core", 1.0, None),
+            entry("geometry.small", 0.25, None),
+        ]);
+        request["running"] = json!([
+            entry("geometry.here", 1.0, Some("local")),
+            entry("geometry.wide", 17.5, Some("node-a")),
+        ]);
+        request
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_older_clients_request_is_placed_as_before() {
+        // W-133, W-758: the service serves every check on the machine, also
+        // those whose runner is older than it.
+        let start = |request: &Value, nodes: &[NodeView]| {
+            let (mut client, server) = std::os::unix::net::UnixStream::pair().unwrap();
+            writeln!(client, "{request}").unwrap();
+            answer(&server, &mut Service::default(), nodes);
+            let mut line = String::new();
+            BufReader::new(&client).read_line(&mut line).unwrap();
+            // As the older client reads it: these fields, by these names.
+            let reply: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(reply["format"], 1, "{line}");
+            assert!(reply["error"].is_null(), "{line}");
+            let mut start: Vec<String> = reply["start"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|grant| {
+                    assert_eq!(grant["host"], "node-a", "{line}");
+                    grant["name"].as_str().unwrap().to_owned()
+                })
+                .collect();
+            start.sort();
+            start
+        };
+        let before = older_request();
+        // A client from before the fields that came to format 1 one by one.
+        let mut first = before.clone();
+        first["rules"].as_object_mut().unwrap().remove("full_cores");
+        for list in ["ready", "running"] {
+            for entry in first[list].as_array_mut().unwrap() {
+                for field in ["known", "node_lost", "node_only", "here_if_no_node"] {
+                    entry.as_object_mut().unwrap().remove(field);
+                }
+            }
+        }
+        for request in [before, first] {
+            let mut nodes = vec![node("node-a", 14, 20)];
+            assert_eq!(start(&request, &nodes), ["geometry.small"]);
+            // What the cluster's folder sets holds for its entries too.
+            if let Some(reading) = &mut nodes[0].reading {
+                let text = "tests-per-thread 1.5\ncpu-gate 2\n";
+                reading.overcommit = crate::processor::parse_shares(text).overcommit;
+            }
+            assert_eq!(start(&request, &nodes), ["geometry.core", "geometry.small"]);
+        }
+    }
+
+    /// Whether `new` says all that `old` says; it may have further fields.
+    #[cfg(unix)]
+    fn says_all(new: &Value, old: &Value) -> bool {
+        match (new, old) {
+            (Value::Object(new), Value::Object(old)) => old
+                .iter()
+                .all(|(key, old)| new.get(key).is_some_and(|new| says_all(new, old))),
+            (Value::Array(new), Value::Array(old)) => {
+                new.len() == old.len() && new.iter().zip(old).all(|(new, old)| says_all(new, old))
+            }
+            _ => new == old,
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_older_services_answer_starts_what_it_places() {
+        // W-133, W-758: a check's runner is often newer than the service.
+        // The service's answers to the ping and to the question, as the one
+        // from before W-133 writes them and as the first of format 1 did.
+        let before = [
+            r#"{"format":1,"start":[],"note":"rules 0123456789ab","error":null,"state":null,"beside":{},"rules":"0123456789ab","program":"/opt/mitcad-testrun","kinds":["node_only"]}"#,
+            r#"{"format":1,"start":[{"name":"geometry.small","host":"node-a"}],"note":"","error":null,"state":null,"beside":{"ui-pick":2},"rules":"0123456789ab","program":"/opt/mitcad-testrun","kinds":["node_only"]}"#,
+        ];
+        let first = [
+            r#"{"format":1,"start":[],"note":"the queue"}"#,
+            r#"{"format":1,"start":[{"name":"geometry.small","host":"node-a"}],"note":""}"#,
+        ];
+        let path = std::env::temp_dir().join(format!("mitcad-tq-old-{}.sock", std::process::id()));
+        for (answers, steps, beside) in [(before, true, Some(2)), (first, false, None)] {
+            let _ = fs::remove_file(&path);
+            let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+            let service = std::thread::spawn(move || {
+                answers.map(|text| {
+                    let (mut stream, _) = listener.accept().unwrap();
+                    let mut line = String::new();
+                    BufReader::new(&stream).read_line(&mut line).unwrap();
+                    writeln!(stream, "{text}").unwrap();
+                    serde_json::from_str::<Value>(&line).unwrap()
+                })
+            });
+            let o = Options {
+                queue_socket: Some(path.clone()),
+                queue_pid: Some(0),
+                ..Options::default()
+            };
+            let mut link = Link::open(&o, "ctest", "bundle-1").unwrap();
+            link.check = "bundle-1".to_owned();
+            link.since = 100;
+            assert_eq!(link.keeps(NODE_ONLY), steps);
+            let old = older_request();
+            let Request::Ask(ask) = serde_json::from_value(old.clone()).unwrap() else {
+                panic!("not an ask: {old}");
+            };
+            let placed = link.ask_now(ask.hosts, ask.rules, ask.ready, ask.running);
+            let start = vec![Grant {
+                name: "geometry.small".to_owned(),
+                host: "node-a".to_owned(),
+            }];
+            let beside = beside.map(|n| ("ui-pick".to_owned(), n));
+            assert_eq!(placed, Asked::Placed(start, beside.into_iter().collect()));
+            // The older service finds in the requests all that it reads.
+            let [ping, question] = service.join().unwrap();
+            assert_eq!(ping, json!({"kind": "ping"}));
+            assert!(says_all(&question, &old), "{question}\nis not\n{old}");
+        }
+        let _ = fs::remove_file(&path);
+    }
+
     #[test]
     fn another_format_is_refused() {
         let mut service = Service::default();
@@ -4400,6 +4721,7 @@ mod tests {
             beside: Some(0),
             child_seconds: None,
             rerun_of: None,
+            waited: None,
         };
         let mut profiles = Profiles::default();
         profiles.tests.insert(
@@ -4418,6 +4740,14 @@ mod tests {
         );
         assert!((ui_cores(&profiles, "rvt-import") - 2.0).abs() < 1e-9);
         assert_eq!(ui_cores(&profiles, "pick"), UI_CORES);
+        // Half of its time it waited for a processor (W-540).
+        let waits = Run {
+            waited: Some(480.0),
+            ..run(960.0, 960.0)
+        };
+        let import = profiles.tests.get_mut("ui-rvt-import").unwrap();
+        import.runs = vec![run(480.0, 960.0), waits.clone(), waits];
+        assert!((ui_cores(&profiles, "rvt-import") - 2.0).abs() < 1e-9);
         assert_eq!(ui_cores(&profiles, "unknown"), UI_CORES);
     }
 
@@ -4437,7 +4767,7 @@ mod tests {
         });
         let reply = service.handle(Request::from(a), &nodes, Instant::now(), &|_| true);
         assert!(reply.start.is_empty(), "{:?}", reply.start);
-        let state = service.state(&nodes);
+        let state = service.state(&nodes, Instant::now());
         let check = &state["checks"][0];
         assert_eq!(check["check"], "bundle-1");
         assert_eq!(check["ready"], 1);
@@ -5705,6 +6035,42 @@ mod tests {
                 assert_eq!(reply.start.len(), 1, "{reply:?}");
             }
         }
+    }
+
+    #[test]
+    fn the_ui_steps_entries_follow_the_gate_set_for_the_nodes() {
+        // W-133: the check script's UI step names no CPU gate, so its
+        // entries waited at 0.9 of a node whatever the cluster's folder set.
+        // 20 one-core entries, one of them a UI entry, run on a node of 20
+        // threads with most of its memory free.
+        let mut nodes = vec![node("node-a", 14, 20)];
+        let mut tests = ask("bundle-1", 100, "ctest", Vec::new());
+        nothing_here(&mut tests);
+        for i in 0..20 {
+            tests.running.push(Entry {
+                memory: GIB / 8,
+                ui: i == 0,
+                host: Some("node-a".to_owned()),
+                ..entry(&format!("running.{i}"), 0, 30.0)
+            });
+        }
+        let ui_entry = Entry {
+            ui: true,
+            ..entry("ui-pick", 1, 30.0)
+        };
+        let mut ui = ask("bundle-1", 100, "ui", vec![ui_entry]);
+        ui.rules.ui_max = 12;
+        nothing_here(&mut ui);
+        let asks = [tests, ui];
+        assert!(decide(&asks, &nodes).is_empty());
+        if let Some(reading) = &mut nodes[0].reading {
+            let text = "tests-per-thread 1.5\ncpu-gate 2\n";
+            reading.overcommit = crate::processor::parse_shares(text).overcommit;
+        }
+        assert_eq!(
+            names(&decide(&asks, &nodes), 1),
+            vec![("ui-pick".to_owned(), "node-a".to_owned())]
+        );
     }
 
     /// A queue on a socket of the test's own that leaves its first `silent`

@@ -56,6 +56,7 @@ fn op(top: f64, bottom: f64) -> SlopeOp {
         step_down: None,
         overlap: None,
         floors: false,
+        contact_only: false,
         areas: SlopeAreas::Both,
         slope_from: None,
         slope_to: None,
@@ -768,6 +769,52 @@ fn a_slope_range_leaves_out_the_rest() {
     }
 }
 
+/// The flattest and the steepest ground the levels round a dome or in a bowl
+/// touch, the center of its sphere at `middle`.
+fn levels_on(path: &Toolpath, middle: f64) -> (f64, f64) {
+    let mut runs: Vec<Vec<P3>> = vec![Vec::new()];
+    for p in places(path, 0.3) {
+        let run = runs.last_mut().unwrap();
+        match run.last() {
+            Some(q) if (q[2] - p[2]).abs() > 1e-6 || dist3(*q, p) > 0.5 => runs.push(vec![p]),
+            _ => run.push(p),
+        }
+    }
+    let round = |run: &&Vec<P3>| run.windows(2).map(|w| dist3(w[0], w[1])).sum::<f64>() > 30.0;
+    let on = |p: &P3| (p[0].hypot(p[1]).atan2((p[2] + 3.0 - middle).abs())).to_degrees();
+    (runs.iter().filter(round).flatten().map(on))
+        .fold((90.0, 0.0), |(a, b), s| (a.min(s), b.max(s)))
+}
+
+/// Over the top of a wall the shallow passes run on and the levels end at the
+/// border: on a flat top beside a rounded edge they left lines and marks
+/// across the rows. At the foot of a wall both run on.
+#[test]
+fn levels_do_not_run_on_over_the_top_of_a_wall() {
+    let (mesh, bottom) = dome();
+    let surface = Surface::new(&mesh).unwrap();
+    let tool = ball(1, 6.0);
+    let mut op = op(0.0, bottom);
+    op.shallow = ShallowPasses::Parallel;
+    op.overlap = Some(4.0);
+    let (left, both) = measured(&mesh, &op, &tool, 13.0);
+    let (low, high) = levels_on(&both.toolpath, -15.0);
+    assert!(low > 44.5 && low < 51.0, "the levels end at {low}");
+    assert!(high > 80.0, "the levels go down to {high}");
+    assert!(left < 0.06, "{left} is left");
+    // With nothing else cut there they run on over it.
+    op.areas = SlopeAreas::Steep;
+    let alone = slope_finish(&op, &surface, &tool).unwrap();
+    let (low, _) = levels_on(&alone.toolpath, -15.0);
+    assert!(low < 36.0, "the levels alone end at {low}");
+    let (mesh, bottom) = bowl();
+    op.areas = SlopeAreas::Both;
+    op.bottom = bottom;
+    let made = slope_finish(&op, &Surface::new(&mesh).unwrap(), &tool).unwrap();
+    let (low, _) = levels_on(&made.toolpath, 0.0);
+    assert!(low < 36.0, "the levels in the bowl end at {low}");
+}
+
 /// Order by Depth takes the walls of two ribs far apart level by level: no
 /// rib is finished down to its foot before the other is begun.
 #[test]
@@ -813,11 +860,68 @@ fn spirals_leave_no_more_than_the_loops_do() {
             "{name}: {spiral} against {plain}"
         );
         let ups = |made: &SlopePath| made.lifts + made.low_lifts;
-        assert!(ups(&made) <= ups(&loops), "{name}: {} lifts", ups(&made));
+        // (One low lift from the bowl's last level over to its bottom.)
+        let most = ups(&loops).max(1);
+        assert!(ups(&made) <= most, "{name}: {} lifts", ups(&made));
         // Down round the walls it stays level nowhere.
         let long = |p: &Toolpath| places(p, 0.05).len() as f64;
         let more = long(&made.toolpath) / long(&loops.toolpath);
         assert!((0.9..1.15).contains(&more), "{name}: {more} times as long");
+    }
+}
+
+/// A square pit 10 mm deep in a level plate, 16 mm wide at its bottom, its
+/// sides `slope` degrees steep.
+fn pit(slope: f64) -> TriMesh {
+    let side = |half: f64, z: f64| {
+        [
+            [-half, -half, z],
+            [half, -half, z],
+            [half, half, z],
+            [-half, half, z],
+        ]
+    };
+    let rim = 8.0 + 10.0 / slope.to_radians().tan();
+    let mut mesh = TriMesh::default();
+    for ring in [side(8.0, -10.0), side(rim, 0.0), side(rim + 10.0, 0.0)] {
+        mesh.vertices.extend(ring);
+    }
+    mesh.triangles.extend([[0, 1, 2], [0, 2, 3]]);
+    for ring in 0..2u32 {
+        for k in 0..4u32 {
+            let (a, b) = (ring * 4 + k, ring * 4 + (k + 1) % 4);
+            mesh.triangles.extend([[a, a + 4, b + 4], [a, b + 4, b]]);
+        }
+    }
+    mesh
+}
+
+#[test]
+fn spirals_go_all_the_way_into_inside_corners() {
+    let tool = ball(1, 6.0);
+    let cutter = SurfaceCutter::of_tool(&tool).unwrap();
+    for slope in [55.0, 65.0, 80.0] {
+        let surface = Surface::new(&pit(slope)).unwrap();
+        let mut op = op(0.0, -10.0);
+        op.cusp = Some(0.05);
+        op.spiral_steep = true;
+        let made = slope_finish(&op, &surface, &tool).unwrap();
+        check_rapids(&made.toolpath, &op);
+        let deep = dug(&made.toolpath, &surface, 3.0, 0.03);
+        assert!(deep.is_none(), "{deep:?}");
+        // On its way down the walls the tool is on them, but where it comes
+        // down to them.
+        let down: Vec<P3> = (places(&made.toolpath, 0.1).into_iter())
+            .filter(|p| (-9.0..-3.0).contains(&p[2]))
+            .collect();
+        let off = (down.iter())
+            .filter(|p| {
+                let c = surface.drop_cutter(&cutter, [p[0], p[1]]).unwrap();
+                (p[2] - c.z) * c.normal[2] > 0.04
+            })
+            .count();
+        println!("{slope} degrees: {off} of {} off the wall", down.len());
+        assert!(off * 50 < down.len(), "{slope} degrees: {off}");
     }
 }
 
@@ -946,6 +1050,130 @@ fn walls_that_do_not_touch_are_cut_one_by_one() {
     };
     assert_eq!(changes(6.5), 1);
     assert!(changes(4.0) > 5);
+}
+
+/// Slope finishing of the right face of a roof (45 degrees, its top edge at
+/// X10), the boundary along that edge: by levels or by shallow passes.
+fn beside_a_flat_top(contact_only: bool, levels: bool, shallow: ShallowPasses) -> SlopePath {
+    let surface = Surface::new(&roof()).unwrap();
+    let mut op = op(0.0, -10.0);
+    op.boundary = Some(Region::new(
+        Contour::rectangle([10.2, -14.0], [26.0, 14.0]),
+        Vec::new(),
+    ));
+    op.split = Some(if levels { 30.0 } else { 60.0 });
+    op.shallow = shallow;
+    op.floors = true;
+    op.contact_only = contact_only;
+    let made = slope_finish(&op, &surface, &ball(1, 6.0)).unwrap();
+    check_rapids(&made.toolpath, &op);
+    let deep = dug(&made.toolpath, &surface, 3.0, 0.03);
+    assert!(deep.is_none(), "{deep:?}");
+    made
+}
+
+/// How far the tool goes while it only rolls over the edge at X10, off the
+/// face by more than the edge's own finish needs.
+fn rolling(path: &Toolpath) -> f64 {
+    let step = 0.1;
+    let on = places(path, step).into_iter().filter(|p| {
+        // From lying on the top (X10) to lying on the face (X12.12), but for
+        // the half step (0.6) the edge needs.
+        p[2] > -3.0 && (10.0..11.45).contains(&p[0]) && p[1].abs() < 12.0
+    });
+    on.count() as f64 * step
+}
+
+#[test]
+fn contact_only_leaves_out_what_rolls_over_a_rim() {
+    let kinds = [
+        (true, ShallowPasses::Scallop),
+        (false, ShallowPasses::Scallop),
+        (false, ShallowPasses::Parallel),
+    ];
+    for (levels, shallow) in kinds {
+        let [all, less] = [false, true].map(|on| beside_a_flat_top(on, levels, shallow));
+        let far = [&all, &less].map(|made| rolling(&made.toolpath));
+        println!("levels {levels}, {shallow:?}: rolls {far:.0?} mm");
+        assert!(far[0] > 20.0 && far[1] < 2.0, "{far:?}");
+        // Nothing more is left on the face, up to its edge.
+        let surface = Surface::new(&roof()).unwrap();
+        let left = [&all, &less].map(|made| {
+            let area = ([10.05, -10.0], [17.0, 10.0]);
+            cusp_left(&made.toolpath, &surface, 3.0, 3.0, area, |_| true).0
+        });
+        // (Loops leave a little where one steps over to the next, on the edge
+        // or elsewhere.)
+        assert!(left[1] <= left[0].max(0.05) + 0.02, "{left:?}");
+    }
+}
+
+/// An edge both sides of which are cut is no rim: the same passes with
+/// Contact Only as without.
+#[test]
+fn contact_only_changes_nothing_where_both_sides_are_cut() {
+    for (mesh, bottom) in [dome(), hat()] {
+        let surface = Surface::new(&mesh).unwrap();
+        let [all, less] = [false, true].map(|on| {
+            let mut op = op(0.0, bottom);
+            op.floors = true;
+            op.contact_only = on;
+            slope_finish(&op, &surface, &ball(1, 6.0)).unwrap()
+        });
+        assert_eq!(all.toolpath, less.toolpath);
+    }
+}
+
+/// Where the ground only turns through the split angle the loops do not
+/// follow the triangles from one to the next: a slope that gets steeper
+/// along X from 20 to 40 degrees, its triangles' edges going to and fro
+/// along Y.
+#[test]
+fn loops_beside_an_uneven_border_do_not_wave() {
+    // 20 degrees at X0, 40 at X40.
+    let height = |x: f64| {
+        let lean = |x: f64| (20.0 + x / 2.0).to_radians();
+        (lean(x).cos() / lean(0.0).cos()).ln() / 0.5_f64.to_radians()
+    };
+    let mut mesh = TriMesh::default();
+    let (nx, ny) = (11u32, 11u32);
+    for j in 0..ny {
+        for i in 0..nx {
+            let to_and_fro = if i == 0 || i + 1 == nx { 0.0 } else { 1.5 };
+            let side = if j % 2 == 0 { to_and_fro } else { -to_and_fro };
+            let x = 4.0 * f64::from(i) + side;
+            mesh.vertices.push([x, 5.0 * f64::from(j), height(x)]);
+        }
+    }
+    for j in 0..ny - 1 {
+        for i in 0..nx - 1 {
+            let k = j * nx + i;
+            mesh.triangles.push([k, k + 1, k + nx + 1]);
+            mesh.triangles.push([k, k + nx + 1, k + nx]);
+        }
+    }
+    let surface = Surface::new(&mesh).unwrap();
+    let mut op = op(0.0, height(40.0));
+    op.split = Some(30.0);
+    op.areas = SlopeAreas::Shallow;
+    let made = slope_finish(&op, &surface, &ball(1, 6.0)).unwrap();
+    // How far each loop near the border goes to and fro across it.
+    let all = places(&made.toolpath, 0.5);
+    let there = |p: &P3| p[0] > 14.0 && (12.0..38.0).contains(&p[1]);
+    let across = |v: &[P3], k: usize| {
+        let ends = v.iter().map(|p| p[k]);
+        let (lo, hi) = ends.fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)));
+        hi - lo
+    };
+    let sides = all.split(|p| !there(p)).filter(|v| !v.is_empty());
+    let waves: Vec<f64> = sides
+        .filter(|v| across(v, 1) > 20.0)
+        .map(|v| across(v, 0))
+        .collect();
+    let worst = waves.iter().copied().fold(0.0, f64::max);
+    assert!(waves.len() > 5, "{waves:?}");
+    println!("waves {worst:.3}");
+    assert!(worst < 0.4, "{worst}");
 }
 
 /// The triangles of a mesh whose middles `is` says.
@@ -1298,7 +1526,10 @@ fn ground_by_the_post<'a>(plate: &'a Surface, post: &'a Surface, avoided: bool) 
         [0.0, 90.0],
         false,
         1.0,
+        false,
         0.35,
+        None,
+        None,
         grid,
     )
     .unwrap()

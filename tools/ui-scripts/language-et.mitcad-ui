@@ -3,7 +3,7 @@
 # Layouts: Floating
 expect-ever '^Language: et [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Avaleht Tahkised Pinnad Võrk Lehtdetailid Koost Ehitus Staatiline Omavõnkumine Nõtke Soojuslik Soojuspinged Mittelineaarne Väsimus Kukkumiskatse Vibratsioon Topoloogia 'Prindi tugevus' tr:Aircraft Propeller Pump Välisvool 3D-print Laser tr:Saw CNC Haldus
+expect-ribbon-labels Avaleht Tahkised Pinnad Võrk Lehtdetailid Koost Ehitus Staatiline Omavõnkumine Nõtke Soojuslik Soojuspinged Mittelineaarne Väsimus Kukkumiskatse Vibratsioon Topoloogia 'Prindi tugevus' tr:Aircraft Propeller 'tr:Wind Turbine' tr:Fan Pump Välisvool 3D-print Laser tr:Saw CNC Haldus
 
 command tools.search
 focus-widget commandSearchInput

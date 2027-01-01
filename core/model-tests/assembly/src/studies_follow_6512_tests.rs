@@ -238,6 +238,7 @@ fn a_study_of_both_placements_names_the_copy_beside_the_original() {
                "bodies": [{"body": body(post), "occurrence": on_first},
                           {"body": body(post), "occurrence": on_second}],
                "materials": [{"body": body(post), "material": "aluminum"}],
+               "contacts": [{"name": "Contact1", "type": "frictionless", "itself": body(post)}],
                "supports": [{"name": "Floor", "faces": [face(post, "bottom")],
                              "type": "fixed"}]}),
     );
@@ -273,6 +274,16 @@ fn a_study_of_both_placements_names_the_copy_beside_the_original() {
         study["materials"],
         json!([{"body": body(post), "material": "aluminum"},
                {"body": body(new), "material": "aluminum"}])
+    );
+    // Each body touches itself in a contact of its own (mitcad#8099).
+    let contacts = list(&study["contacts"]);
+    let itself: Vec<[&Value; 2]> = contacts
+        .iter()
+        .map(|c| [&c["name"], &c["itself"]])
+        .collect();
+    assert_eq!(
+        json!(itself),
+        json!([["Contact1", body(post)], ["Contact2", body(new)]])
     );
     let studies = rig.studies();
     let on_copy = &study["bodies"][1]["occurrence"];

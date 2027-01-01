@@ -277,6 +277,7 @@ fn a_plastic_bodys_iterations_end_where_whole_newton_iterations_do() {
             states: vec![[PointState::default(); 4]; mesh.elements.len()],
             u: vec![[0.0; 3]; mesh.nodes.len()],
             known: Known::new(),
+            reached: Vec::new(),
             heading: None,
             most: 0.0,
             method: Method::Direct,

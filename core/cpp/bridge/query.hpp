@@ -30,6 +30,9 @@ double signed_volume_about(const geometry::Shape& shape, std::array<double, 3> a
 SecondMoments second_moments(const geometry::Shape& shape);
 VertexMean vertex_mean(const geometry::Shape& shape);
 BoundingBox bounding_box(const geometry::Shape& shape);
+// Of the shape placed by the map, `linear` row-major (mitcad#8051).
+BoundingBox placed_bounding_box(const geometry::Shape& shape, std::array<double, 9> linear,
+                                std::array<double, 3> translation);
 BoundingBox enclosing_box(const geometry::Shape& shape);
 std::size_t count_edges(const geometry::Shape& shape, rust::Str name);
 std::size_t count_faces(const geometry::Shape& shape, rust::Str name);

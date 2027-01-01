@@ -174,8 +174,7 @@ void print(const char* what, const g::RebuiltFace& face) {
               face.before_v, face.after_u, face.after_v, face.deviation);
 }
 
-// The faces of `shape` named `name`. faces_named of check.hpp is defined in
-// test_main.cpp, which test_geometry_surfaces does not build.
+// The faces of `shape` named `name`.
 int faces_called(const g::Shape& shape, const std::string& name) {
   int count = 0;
   for (int i = 0; i < shape.face_count(); ++i) {

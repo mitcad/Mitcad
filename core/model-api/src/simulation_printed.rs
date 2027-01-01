@@ -63,12 +63,12 @@ pub(super) fn printed_summary(results: &StoredResults, printed: &PrintedResults)
 }
 
 /// What a printed part's numbers assume, in words, for the Results panel and
-/// the report. The values are of quick tests at room temperature: ASA keeps
-/// 1400 of its 2600 MPa after 1000 h under load (INEOS Luran S 757R, ISO
-/// 899), and PLA bends in the heat from 58 °C, ABS from 98 °C (Polymaker's
+/// the report. The values are of quick tests at room temperature: an ASA
+/// keeps 1400 of its 2600 MPa after 1000 h under load (one grade, ISO
+/// 899), and PLA bends in the heat from 58 °C, ABS from 98 °C (one maker's
 /// data sheets, ISO 75, 1.8 MPa). Across the layers PLA gives 40.5 MPa in
-/// Polymaker's data sheet and 21.2 MPa in BASF's (Ultrafuse PLA, ZX);
-/// Polymaker's ABS and ASA specimens were printed at 90 °C. The shear
+/// that maker's data sheet and 21.2 MPa in another maker's (ZX); the first
+/// maker's ABS and ASA specimens were printed at 90 °C. The shear
 /// strength's 0.6 is not calibrated ([`mitcad_fea::printed::SHEAR_TO_TENSION`]).
 /// Printed PLA gyroid was twice as stiff as counted here in one set of tests
 /// (Manzur et al., BMC Biomedical Engineering, 2026, 20 %) and 2 to 6 times
@@ -545,7 +545,7 @@ pub(super) fn print_json<K: Kernel>(
 mod tests {
     use super::*;
 
-    /// BASF's data sheet of Ultrafuse PLA gives 21.2 MPa across the layers
+    /// One maker's data sheet of its PLA gives 21.2 MPa across the layers
     /// (ZX): half of the built-in PLA's, which the note says.
     #[test]
     fn the_notes_say_how_far_the_layers_strength_can_fall() {

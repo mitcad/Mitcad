@@ -82,6 +82,14 @@ pub mod light_results;
 pub mod propeller;
 #[cfg(test)]
 mod propeller_tests;
+// What the studies that read a rotor's blades share, and the wind turbine
+// studies (mitcad#8139).
+pub mod rotor_study;
+pub mod wind_turbine;
+#[cfg(test)]
+mod wind_turbine_tests;
+// Fan studies: axial rotors in their duct and blowers (mitcad#8138).
+pub mod fan;
 // Airflow studies: the bodies in a steady wind (mitcad#6076).
 pub mod airflow;
 #[cfg(test)]
@@ -98,6 +106,8 @@ mod pump_tests;
 pub mod aerodynamics;
 #[cfg(test)]
 mod aerodynamics_tests;
+// Their air loads in a strength study (mitcad#8144).
+pub mod aircraft_load;
 // A surface of one linked to an evaluated Wing (mitcad#7785).
 pub mod linked_wing;
 // Test flights: their settings and what they tell (mitcad#6077).
@@ -108,6 +118,8 @@ mod flight_tests;
 pub mod kept;
 #[cfg(test)]
 mod kept_tests;
+// A static study's numbers for them (mitcad#8144).
+pub mod static_numbers;
 // Load cases that follow the loads, and forces that point by the design's
 // geometry (mitcad#6149).
 pub mod load_cases;
@@ -276,6 +288,15 @@ pub fn solve_meshed(
         StudyKind::Propeller => {
             return Err("a propeller study is calculated without a mesh".to_owned());
         }
+        // Nor has a wind turbine study (mitcad#8139,
+        // `wind_turbine::solve_wind_turbine`).
+        StudyKind::WindTurbine => {
+            return Err("a wind turbine study is calculated without a mesh".to_owned());
+        }
+        // Nor has a fan study (mitcad#8138, `fan::solve_fan`).
+        StudyKind::Fan => {
+            return Err("a fan study is calculated without a mesh".to_owned());
+        }
         // An airflow study has no mesh: its own job solves it (mitcad#6076,
         // `document/simulation_airflow.rs`).
         StudyKind::Airflow => {
@@ -434,7 +455,7 @@ impl SimulationState {
 /// thermal, thermal stress, nonlinear, topology optimisation, print
 /// strength, a propeller's performance, the airflow around the bodies, a pump
 /// impeller's performance, an aircraft's aerodynamics, fatigue, vibration, a
-/// drop, cooling and a loudspeaker's sound.
+/// drop, cooling, a loudspeaker's sound and a wind turbine's performance.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StudyKind {
@@ -487,6 +508,12 @@ pub enum StudyKind {
     /// How a loudspeaker's box, drivers and crossover sound (mitcad#7998,
     /// [`loudspeaker`]).
     Loudspeaker,
+    /// What a rotor takes from the wind: shaft power, torque and thrust, and
+    /// its best rotation speed (mitcad#8139, [`wind_turbine`]).
+    WindTurbine,
+    /// The pressure a fan or a blower gives over its flow, its shaft power and
+    /// efficiency, and a ducted fan's thrust (mitcad#8138, [`fan`]).
+    Fan,
 }
 
 /// A simulation study.
@@ -569,6 +596,15 @@ pub struct SimulationStudy {
     /// A propeller study's operating point (mitcad#6074).
     #[serde(default, skip_serializing_if = "propeller::StudyPropeller::is_default")]
     pub propeller: propeller::StudyPropeller,
+    /// A wind turbine study's operating point (mitcad#8139).
+    #[serde(
+        default,
+        skip_serializing_if = "wind_turbine::StudyWindTurbine::is_default"
+    )]
+    pub wind_turbine: wind_turbine::StudyWindTurbine,
+    /// A fan study's operating point (mitcad#8138).
+    #[serde(default, skip_serializing_if = "fan::StudyFan::is_default")]
+    pub fan: fan::StudyFan,
     /// An airflow study's wind (mitcad#6076).
     #[serde(default, skip_serializing_if = "airflow::StudyAirflow::is_default")]
     pub airflow: airflow::StudyAirflow,
@@ -989,6 +1025,21 @@ pub enum LoadSpec {
         #[serde(skip)]
         applied: Option<std::sync::Arc<propeller::AppliedPropeller>>,
     },
+    /// What the air does to an aircraft study's wings, tailplanes and fins,
+    /// on the bodies the two studies share (no entities; mitcad#8144).
+    Aircraft {
+        /// The aircraft study.
+        study: String,
+        /// The load's own flight: m/s and degrees. What is left out is as in
+        /// the flight the study was solved in.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        speed: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        angle: Option<f64>,
+        /// Its load, worked out for the solve and the view, never saved.
+        #[serde(skip)]
+        applied: Option<std::sync::Arc<aircraft_load::AppliedAircraft>>,
+    },
     /// A mass at a point carried by faces (mitcad#6151): it weighs under
     /// gravity, pulls under rotation and vibrates with the bodies.
     PointMass {
@@ -1190,6 +1241,8 @@ impl SimulationStudy {
             print: printed::StudyPrint::default(),
             infill: None,
             propeller: propeller::StudyPropeller::default(),
+            wind_turbine: wind_turbine::StudyWindTurbine::default(),
+            fan: fan::StudyFan::default(),
             airflow: airflow::StudyAirflow::default(),
             pump: pump::StudyPump::default(),
             aerodynamics: aerodynamics::StudyAerodynamics::default(),
@@ -1439,6 +1492,9 @@ impl SimulationStudy {
                         return Err(in_words("it names no propeller study"));
                     }
                 }
+                LoadSpec::Aircraft { .. } => {
+                    aircraft_load::check(load).map_err(in_words)?;
+                }
                 LoadSpec::PointMass {
                     point,
                     mass,
@@ -1491,7 +1547,7 @@ impl SimulationStudy {
         }
         self.eigen.check(self)?;
         thermal::check_thermal_parts(self)?;
-        contacts::check_contacts(self)?;
+        contacts::check_contacts(self, names)?;
         if let Some(convergence) = &self.convergence {
             convergence
                 .check(self.kind)
@@ -1524,6 +1580,8 @@ impl SimulationStudy {
             infill.check(name)?;
         }
         self.propeller.check(self)?;
+        self.wind_turbine.check(self)?;
+        self.fan.check(self)?;
         self.airflow.check(self)?;
         self.cooling.check(self)?;
         self.pump.check(self)?;
@@ -1604,7 +1662,9 @@ impl SimulationStudy {
             source.clear();
         }
         for load in &mut solved.loads {
-            if let LoadSpec::Propeller { study, .. } = &mut load.kind {
+            if let LoadSpec::Propeller { study, .. } | LoadSpec::Aircraft { study, .. } =
+                &mut load.kind
+            {
                 study.clear();
             }
         }
@@ -1684,13 +1744,15 @@ impl SimulationStudy {
 }
 
 impl StudyKind {
-    /// Whether the analysis meshes its bodies: a propeller's, a pump's, an
-    /// aircraft's, the wind's, the cooling's and the fatigue's calculation do
+    /// Whether the analysis meshes its bodies: a propeller's, a wind
+    /// turbine's, a fan's, a pump's, an aircraft's, the wind's, the cooling's and the fatigue's calculation do
     /// not, and need no support, load or contact.
     pub fn is_meshed(self) -> bool {
         !matches!(
             self,
             Self::Propeller
+                | Self::WindTurbine
+                | Self::Fan
                 | Self::Airflow
                 | Self::Pump
                 | Self::Aerodynamics

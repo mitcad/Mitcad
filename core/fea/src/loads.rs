@@ -97,8 +97,13 @@ pub fn nodal_forces(
         LoadKind::Rotation { axis, speed } => {
             loads_along::rotation(mesh, name, axis, *speed, density, &mut forces)?;
         }
-        LoadKind::Along { faces, lines } => {
-            loads_along::along(mesh, name, faces, lines, &mut forces)?;
+        LoadKind::Along { parts } => {
+            if parts.is_empty() {
+                return Err(nothing());
+            }
+            for part in parts {
+                loads_along::along(mesh, name, &part.faces, &part.lines, &mut forces)?;
+            }
         }
         // The loads on faces: integrated above.
         LoadKind::Pressure { .. }

@@ -1,0 +1,309 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+HLRBRep, HLRTopoBRep: the hidden-line projection, exact and polygonal,
+stopped by a user break (mitcad#8169).
+
+HLRBRep_Algo::Update and Hide, HLRBRep_PolyAlgo::Update and
+HLRBRep_PolyHLRToShape::Update take no progress range and asked nothing. A
+view of a spring of 46.5 turns that nobody waited for any longer (its placing
+cancelled, the drawing closed) went on to its end on its thread: only the
+walks of the outlines (IntWalk_IWalking) asked the scope named for the thread.
+
+They ask that scope (Message_ThreadUserBreak, port patch 5237) at their steps:
+- HLRTopoBRep_DSFiller::Insert before each face and each line of its outline.
+  Left early, HLRTopoBRep_OutLiner::Fill builds no outlined shape, and
+  HLRBRep_ShapeToHLR::Load gives a structure with nothing in it.
+- HLRBRep_Data::Update before each edge and each face;
+  HLRBRep_InternalAlgo::Update after each shape and at the end. Left early it
+  keeps no data structure (DataStructure() is null), and Hide does nothing.
+- HLRBRep_InternalAlgo::Hide before each pair of shapes and each hiding face,
+  HLRBRep_Hider::Hide before each edge that the face may hide, and
+  HLRBRep_Data::NextInterference before each edge of the face that edge is
+  crossed with. Left early the edges' states are unfinished.
+- HLRBRep_PolyAlgo::Update before each shell (left early it has no segments),
+  and HLRBRep_PolyHLRToShape::Update before each block of 64 segments, on
+  whichever thread hides it (left early it has no lines).
+
+No failure is caught or hidden: who names a scope asks it after the call, as
+after the other algorithms that ask the thread's scope, and reads nothing then.
+With no scope named UserBreak is false and nothing changes. No tolerance and no
+limit is added.
+
+The patch's test and its proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8169.
+diff --git a/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_InternalAlgo.cxx b/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_InternalAlgo.cxx
+--- a/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_InternalAlgo.cxx
++++ b/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_InternalAlgo.cxx
+@@ -21,6 +21,7 @@
+ #include <HLRBRep_ShapeBounds.hxx>
+ #include <HLRBRep_ShapeToHLR.hxx>
+ #include <HLRTopoBRep_OutLiner.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <Standard_Transient.hxx>
+ #include <Standard_ErrorHandler.hxx>
+ #include <Standard_OutOfRange.hxx>
+@@ -116,6 +117,12 @@
+       nv += dv;
+       ne += de;
+       nf += df;
++      if (Message_ThreadUserBreak::UserBreak())
++      { // left early (mitcad#8169): no data, so that nothing unfinished is read
++        delete[] DS;
++        myDS.Nullify();
++        return;
++      }
+     }
+ 
+     if (n == 1)
+@@ -144,6 +151,11 @@
+     delete[] DS;
+ 
+     myDS->Update(myProj);
++    if (Message_ThreadUserBreak::UserBreak())
++    {
++      myDS.Nullify();
++      return;
++    }
+ 
+     HLRAlgo_EdgesBlock::MinMaxIndices     ShapMin, ShapMax, MinMaxShap;
+     HLRAlgo_EdgesBlock::MinMaxIndices     TheMin, TheMax;
+@@ -568,14 +580,14 @@
+       std::cout << " Total hiding" << '\n';
+     }
+ 
+-    for (i = 1; i <= n; i++)
++    for (i = 1; i <= n && !Message_ThreadUserBreak::UserBreak(); i++)
+     {
+       Hide(i);
+     }
+ 
+-    for (i = 1; i <= n; i++)
++    for (i = 1; i <= n && !Message_ThreadUserBreak::UserBreak(); i++)
+     {
+-      for (j = 1; j <= n; j++)
++      for (j = 1; j <= n && !Message_ThreadUserBreak::UserBreak(); j++)
+       {
+         if (i != j)
+         {
+@@ -929,7 +941,7 @@
+     j = 0;
+ 
+     QWE = 0;
+-    for (f = 1; f <= nf; f++)
++    for (f = 1; f <= nf && !Message_ThreadUserBreak::UserBreak(); f++)
+     {
+       int               fi = Index(f);
+       HLRBRep_FaceData& fd = aFDataArray.ChangeValue(fi);
+diff --git a/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_Hider.cxx b/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_Hider.cxx
+--- a/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_Hider.cxx
++++ b/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_Hider.cxx
+@@ -22,6 +22,7 @@
+ #include <HLRBRep_EdgeIList.hxx>
+ #include <HLRBRep_Hider.hxx>
+ #include <HLRBRep_VertexList.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <NCollection_Sequence.hxx>
+ #include <Standard_ErrorHandler.hxx>
+ 
+@@ -126,7 +127,7 @@
+   HLRBRep_EdgeInterferenceTool          EIT(myDS); // List of Intersections
+   NCollection_Array1<HLRBRep_EdgeData>& myEData = myDS->EDataArray();
+ 
+-  for (; myDS->MoreEdge(); myDS->NextEdge())
++  for (; myDS->MoreEdge() && !Message_ThreadUserBreak::UserBreak(); myDS->NextEdge())
+   {                       // loop on the Edges
+     int E = myDS->Edge(); // *****************
+ 
+diff --git a/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_Data.cxx b/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_Data.cxx
+--- a/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_Data.cxx
++++ b/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_Data.cxx
+@@ -36,6 +36,7 @@
+ #include <IntCurveSurface_TransitionOnCurve.hxx>
+ #include <IntRes2d_IntersectionPoint.hxx>
+ #include <IntRes2d_IntersectionSegment.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <Precision.hxx>
+ #include <Standard_Type.hxx>
+ #include <StdFail_UndefinedDerivative.hxx>
+@@ -628,7 +629,7 @@
+   // *************************
+   //  for (int edge = 1; edge <= myNbEdges; edge++) {
+   int edge;
+-  for (edge = 1; edge <= myNbEdges; edge++)
++  for (edge = 1; edge <= myNbEdges && !Message_ThreadUserBreak::UserBreak(); edge++)
+   {
+     HLRBRep_EdgeData& ed = myEData.ChangeValue(edge);
+     HLRBRep_Curve&    EC = ed.ChangeGeometry();
+@@ -671,7 +672,7 @@
+   // update the edges
+   // ****************
+ 
+-  for (edge = 1; edge <= myNbEdges; edge++)
++  for (edge = 1; edge <= myNbEdges && !Message_ThreadUserBreak::UserBreak(); edge++)
+   {
+ 
+     HLRBRep_EdgeData& ed = myEData.ChangeValue(edge);
+@@ -782,7 +783,7 @@
+   // update the faces
+   // ****************
+ 
+-  for (int face = 1; face <= myNbFaces; face++)
++  for (int face = 1; face <= myNbFaces && !Message_ThreadUserBreak::UserBreak(); face++)
+   {
+ 
+     HLRBRep_FaceData& fd = myFData.ChangeValue(face);
+@@ -1237,7 +1238,7 @@
+   //  int miniWire1,miniWire2;
+   //  int maxiWire1,maxiWire2,maxiWire3,maxiWire4;
+ 
+-  while (!MoreInterference() && myFaceItr1.MoreEdge())
++  while (!MoreInterference() && myFaceItr1.MoreEdge() && !Message_ThreadUserBreak::UserBreak())
+   {
+ 
+     // rejection of current wire
+diff --git a/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_ShapeToHLR.cxx b/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_ShapeToHLR.cxx
+--- a/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_ShapeToHLR.cxx
++++ b/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_ShapeToHLR.cxx
+@@ -23,6 +23,7 @@
+ #include <HLRBRep_Data.hxx>
+ #include <HLRBRep_ShapeToHLR.hxx>
+ #include <HLRTopoBRep_OutLiner.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <TopExp.hxx>
+ #include <TopExp_Explorer.hxx>
+ #include <TopoDS.hxx>
+@@ -44,6 +45,10 @@
+   const int                                                                        nbIso)
+ {
+   S->Fill(P, MST, nbIso);
++  if (Message_ThreadUserBreak::UserBreak())
++  { // its outlines left early (mitcad#8169): nothing to read
++    return new HLRBRep_Data(0, 0, 0);
++  }
+ 
+   HLRTopoBRep_Data&                                             TopDS = S->DataStructure();
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> FM;
+diff --git a/src/ModelingAlgorithms/TKHLR/HLRTopoBRep/HLRTopoBRep_OutLiner.cxx b/src/ModelingAlgorithms/TKHLR/HLRTopoBRep/HLRTopoBRep_OutLiner.cxx
+--- a/src/ModelingAlgorithms/TKHLR/HLRTopoBRep/HLRTopoBRep_OutLiner.cxx
++++ b/src/ModelingAlgorithms/TKHLR/HLRTopoBRep/HLRTopoBRep_OutLiner.cxx
+@@ -24,6 +24,7 @@
+ #include <HLRAlgo_Projector.hxx>
+ #include <HLRTopoBRep_DSFiller.hxx>
+ #include <HLRTopoBRep_OutLiner.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <Standard_Type.hxx>
+ #include <TopExp.hxx>
+ #include <TopExp_Explorer.hxx>
+@@ -86,6 +87,10 @@
+         FO.Init(DirZ);
+       }
+       HLRTopoBRep_DSFiller::Insert(myOriginalShape, FO, myDS, MST, nbIso);
++      if (Message_ThreadUserBreak::UserBreak())
++      { // left early (mitcad#8169): no outlined shape
++        return;
++      }
+       BuildShape(MST);
+     }
+   }
+diff --git a/src/ModelingAlgorithms/TKHLR/HLRTopoBRep/HLRTopoBRep_DSFiller.cxx b/src/ModelingAlgorithms/TKHLR/HLRTopoBRep/HLRTopoBRep_DSFiller.cxx
+--- a/src/ModelingAlgorithms/TKHLR/HLRTopoBRep/HLRTopoBRep_DSFiller.cxx
++++ b/src/ModelingAlgorithms/TKHLR/HLRTopoBRep/HLRTopoBRep_DSFiller.cxx
+@@ -40,6 +40,7 @@
+ #include <HLRTopoBRep_DSFiller.hxx>
+ #include <HLRTopoBRep_FaceIsoLiner.hxx>
+ #include <math_Vector.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <Precision.hxx>
+ #include <Standard_ProgramError.hxx>
+ #include <gp_Pnt.hxx>
+@@ -72,7 +73,7 @@
+   bool withPCurve = true; // instead of nbIso != 0;
+   int  f          = 0;
+ 
+-  while (ex.More())
++  while (ex.More() && !Message_ThreadUserBreak::UserBreak())
+   {
+     if (ShapeMap.Add(ex.Current()))
+     {
+@@ -146,7 +147,7 @@
+ 
+   const int NbLines = FO.NbLines();
+   int       CurLine;
+-  for (CurLine = 1; CurLine <= NbLines; CurLine++)
++  for (CurLine = 1; CurLine <= NbLines && !Message_ThreadUserBreak::UserBreak(); CurLine++)
+   {
+     const Contap_Line& Line     = FO.Line(CurLine);
+     const int          NbPoints = Line.NbVertex();
+diff --git a/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_PolyAlgo.cxx b/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_PolyAlgo.cxx
+--- a/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_PolyAlgo.cxx
++++ b/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_PolyAlgo.cxx
+@@ -31,6 +31,7 @@
+ #include <HLRAlgo_PolyMask.hxx>
+ #include <HLRAlgo_PolyShellData.hxx>
+ #include <HLRBRep_PolyAlgo.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <Poly_Polygon3D.hxx>
+ #include <Poly_PolygonOnTriangulation.hxx>
+ #include <Poly_Triangulation.hxx>
+@@ -176,7 +177,9 @@
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>    aShapeMap1, aShapeMap2;
+   NCollection_Array1<occ::handle<HLRAlgo_PolyShellData>>&   aShell = myAlgo->ChangePolyShell();
+   int                                                       iShell = 0;
+-  for (TopExp_Explorer aShellIter(aShape, TopAbs_SHELL); aShellIter.More(); aShellIter.Next())
++  for (TopExp_Explorer aShellIter(aShape, TopAbs_SHELL);
++       aShellIter.More() && !Message_ThreadUserBreak::UserBreak();
++       aShellIter.Next())
+   {
+     StoreShell(aShellIter.Current(),
+                iShell,
+@@ -197,6 +200,11 @@
+   {
+     StoreShell(aShape, iShell, aShell, false, isIsoledE, anES, aPD, aPID, aShapeMap1, aShapeMap2);
+   }
++  if (Message_ThreadUserBreak::UserBreak())
++  { // left early (mitcad#8169): no segments, so that nothing unfinished is hidden
++    myAlgo->Clear();
++    return;
++  }
+   myAlgo->Update();
+ }
+ 
+diff --git a/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_PolyHLRToShape.cxx b/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_PolyHLRToShape.cxx
+--- a/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_PolyHLRToShape.cxx
++++ b/src/ModelingAlgorithms/TKHLR/HLRBRep/HLRBRep_PolyHLRToShape.cxx
+@@ -22,6 +22,8 @@
+ #include <HLRAlgo_EdgeStatus.hxx>
+ #include <HLRBRep_PolyAlgo.hxx>
+ #include <HLRBRep_PolyHLRToShape.hxx>
++#include <Message_ProgressScope.hxx>
++#include <Message_ThreadUserBreak.hxx>
+ #include <TopExp_Explorer.hxx>
+ #include <TopoDS.hxx>
+ #include <TopoDS_Shape.hxx>
+@@ -62,7 +64,14 @@
+   NCollection_Array1<HLRAlgo_PolyAlgo::HidingWork> aWork(aLauncher.LowerThreadIndex(),
+                                                          aLauncher.UpperThreadIndex());
+   const HLRBRep_PolyAlgo& anAlgo = *myAlgo;
++  // The scope named for this thread, asked before each block on whichever
++  // thread hides it (mitcad#8169).
++  const Message_ProgressScope* const aBreak = Message_ThreadUserBreak::Scope();
+   aLauncher.Perform(0, aNbBlocks, [&](const int theThread, const int theBlock) {
++    if (aBreak != nullptr && aBreak->UserBreak())
++    {
++      return;
++    }
+     HLRAlgo_PolyAlgo::HidingWork&      aThreadWork = aWork.ChangeValue(theThread);
+     NCollection_List<HLRBRep_BiPnt2D>& aVis        = aVisible.ChangeValue(theBlock);
+     NCollection_List<HLRBRep_BiPnt2D>& aHid        = aHidden.ChangeValue(theBlock);
+@@ -103,6 +112,10 @@
+       }
+     }
+   });
++  if (aBreak != nullptr && aBreak->UserBreak())
++  { // left early: no lines
++    return;
++  }
+   for (int aBlock = 0; aBlock < aNbBlocks; ++aBlock)
+   {
+     myBiPntVis.Append(aVisible.ChangeValue(aBlock));

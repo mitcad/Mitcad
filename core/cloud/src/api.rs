@@ -330,6 +330,7 @@ fn dispatch(command: &Value, control: Option<&Control>) -> Result<Value> {
         | "my_libraries"
         | "library_placement"
         | "library_changes"
+        | "library_views"
         | "library_submit"
         | "community_library_fetch" => crate::libraries::command(name, command, control),
         // The piping libraries that the account may download (mitcad#7161).
@@ -492,11 +493,12 @@ fn create_project(command: &Value, control: Option<&Control>) -> Result<Value> {
                 "a project is made from a \"source\" or a \"design\", not both",
             ));
         }
-        // The design's instructions for AI assistants (mitcad#5776) only
-        // when the publisher chose them.
+        // The design's instructions for AI assistants (mitcad#5776) and its
+        // Notebook (mitcad#8137) only when the publisher chose them.
         Some(path) => Some(workcopy::read_design(
             Path::new(path),
             flag(command, "design_instructions"),
+            flag(command, "notebook"),
         )?),
         None => None,
     };

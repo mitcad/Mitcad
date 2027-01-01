@@ -34,6 +34,8 @@
 // more. The checker's finding, the widened tolerance and the distance go
 // to the detail; the place is painted.
 
+#include <functional>
+#include <string>
 #include <vector>
 
 #include <TopoDS_Shape.hxx>
@@ -90,6 +92,15 @@ inline constexpr double kStretchedShare = 0.1;
 // not close up).
 double stretched_vertex(const TopoDS_Shape& result, const std::vector<TopoDS_Shape>& operands, double fuzzy = 0.0);
 
+// For the traces: the face `finding` is about, with its surface's type, its
+// range and area and every edge's ends in the face's parameters and in space
+// (an end that does not meet the next edge's start is where its wire is
+// open), a line at a time to `tell`. Nothing where it is about no face.
+void tell_finding(const CheckFinding& finding, const std::function<void(const std::string&)>& tell);
+
+// For the traces: the edges of `shape` that one face alone uses, where it is
+// open, with their ends; the first twelve and how many more there are.
+void tell_free_edges(const TopoDS_Shape& shape, const std::function<void(const std::string&)>& tell);
 // (mitcad#4417) What is wrong with an operation's result in words, from the
 // checker's `finding` alone (as a boolean's refusal says it where it can
 // tell no cause: "an edge of the result does not lie on its faces"), and

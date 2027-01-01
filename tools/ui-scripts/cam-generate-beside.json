@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {
+    "comment": "For tools/ui-cam-generate-beside-test.sh, on the design of cam-slope.json: a Slope Finishing so fine that it takes several seconds to compute."
+  },
+  {
+    "cmd": "cam_operation_add",
+    "setup": 1,
+    "operation": {"name": "Fine finishing", "kind": {"type": "slope_finish", "cusp": "0.0002 mm"}, "tool": 1}
+  }
+]

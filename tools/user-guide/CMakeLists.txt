@@ -35,4 +35,14 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME repo.guide-ground-first-self-test
            COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/check-ground-first-texts.py" --self-test)
   set_tests_properties(repo.guide-ground-first-self-test PROPERTIES ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+  # The Preferences paths of the UI reference name pages that exist, and the
+  # page each setting is on (mitcad#5812). The files it reads are
+  # declared one by one for check-all's fingerprint, as a folder's Markdown
+  # files do not count for it.
+  file(GLOB mitcad_ui_reference_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/docs/ui-reference/*.md")
+  list(SORT mitcad_ui_reference_files)
+  add_test(NAME repo.ui-reference-preferences
+           COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_CURRENT_SOURCE_DIR}/check-ui-reference-preferences.py")
+  set_tests_properties(repo.ui-reference-preferences PROPERTIES ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1" REQUIRED_FILES
+                       "${PROJECT_SOURCE_DIR}/app/view/PreferencePages.cpp;${mitcad_ui_reference_files}")
 endif()

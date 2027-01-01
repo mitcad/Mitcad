@@ -539,6 +539,7 @@ impl<K: Kernel> CopeSteps<K> for Document<K> {
         }
         let label = label.to_owned();
         self.apply(|state| {
+            crate::trim::release_end(state, part, end_b)?;
             edit_part(state, part, |def| {
                 if end_b {
                     def.ends.b = None;

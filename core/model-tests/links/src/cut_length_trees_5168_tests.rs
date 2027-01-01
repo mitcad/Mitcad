@@ -19,9 +19,11 @@ use mitcad_model::features::ValueInput;
 use mitcad_model::file::MemoryStore;
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid};
 use mitcad_model::library::{LibraryRequest, LibrarySource, LinkResolver};
+use mitcad_model::properties::{PropertyOwner, PropertyValue};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::{Document, InsertOptions, LibraryPart};
 use mitcad_model_api::DocumentApi;
+use mitcad_model_tests_support::valves::own;
 
 const V1: &str = "5168516851685168516851685168516851685168";
 
@@ -280,4 +282,34 @@ fn a_hinge_cut_to_length_without_the_option_takes_its_length_and_keeps_it() {
         json!({"query": "configure", "component": linked.to_string()}),
     );
     assert_eq!(answer["options"][0]["value"], json!(500.0), "{answer}");
+
+    // Placed with no values of its own, the hinge is made anew by its first
+    // change: a Part number typed on a leaf stays on that leaf (mitcad#8163).
+    let mut doc = with_library();
+    let (linked, _) = doc
+        .insert_library_component(&part("piano-hinge-option"), &InsertOptions::default())
+        .unwrap();
+    let leaf = |doc: &Document<MockKernel>, hinge: ComponentUid, name: &str| {
+        let a = doc.assembly();
+        let mut inside = a.occurrences.iter().filter(|o| o.parent == hinge);
+        let found = inside.find(|o| a.name(o.component).starts_with(name));
+        found.expect("its leaf").component
+    };
+    let flap = leaf(&doc, linked, "Flap");
+    own(&mut doc, flap, "Part number", "FLAP-1");
+    let changed = run(
+        &mut doc,
+        json!({"cmd": "set_component_parameters", "component": linked.to_string(),
+               "parameters": {"L": "500 mm"}}),
+    );
+    let hinge: ComponentUid = changed["component"].as_str().unwrap().parse().unwrap();
+    assert_ne!(hinge, linked);
+    let number = |name: &str| {
+        let owner = PropertyOwner::Component(leaf(&doc, hinge, name));
+        let number = doc.property_store().get(owner, "Identity", "Part number");
+        number.map(|p| p.value.clone())
+    };
+    let typed = PropertyValue::Text("FLAP-1".to_owned());
+    assert_eq!(number("Flap"), Some(typed));
+    assert_eq!(number("Fixed"), None);
 }

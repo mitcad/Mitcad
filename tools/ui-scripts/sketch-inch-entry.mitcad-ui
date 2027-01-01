@@ -9,6 +9,8 @@
 #   2. In Sketch1 the circle's dimension made in mm, set to 0.25 * 2 in
 #      its value editor: 0.5 in, 12.7 mm (it was 0.5 mm when the dimension
 #      kept its unit while the editor read the expression in inches).
+#      Then ± in its value editor, ±0.005 typed: 0.127 mm stored
+#      (mitcad#8219).
 #   3. A rectangle typed 0.875 by 12.125: 22.225 x 307.975 mm (d2, d3).
 #   4. A circle typed 0.2: 5.08 mm (d4).
 #   5. The design set to mm, a circle typed with the inch mark, .875":
@@ -50,6 +52,22 @@ key ctrl+a
 type '0.25 * 2'
 key Return
 wait-log '^Dimension k[0-9]+ = 0[.]25 [*] 2 [(]d1[)]$'
+expect-model-parameter d1 12.7 model
+
+# Its tolerance from the value editor, typed in inches (mitcad#8219).
+key F6
+wait-idle
+mark
+dblclick-logged '^Dimension k[0-9]+ text at '
+wait-log '^Sketch value editor tolerance button at '
+click-logged '^Sketch value editor tolerance button at '
+wait-log '^Annotation Tolerance dialog opened: Dimension .*, lengths in in$'
+focus-dialog '^Annotation Tolerance$'
+key alt+t Down alt+v ctrl+a
+type 0.005
+key Return
+focus-main
+wait-log '^Dimension k[0-9]+ tolerance set: [{]"type":"symmetric","value":0[.]127[}]$'
 expect-model-parameter d1 12.7 model
 
 # 3. A rectangle by its typed sizes, from the origin.

@@ -26,9 +26,8 @@
 // the walls' planes only. Each edge apart fills it, and there the points no
 // result may hold (Cutouts::open_space) have to be told.
 //
-// The fillet as a whole also on a boss that ends 2 under the arm, as far down
-// as the rounding reaches: the kernel's direct rounding of that body was not
-// valid when this was written, and is since port patch 7535 (mitcad#7535).
+// A boss that ends 2 under the arm, as far down as the rounding reaches, is in
+// the test of the port's patch 7535 (mitcad#7535).
 
 #include <cmath>
 #include <cstdio>
@@ -90,7 +89,6 @@ struct Boss {
   double top;
 };
 constexpr Boss kLong = {6.0, 25.0};
-constexpr Boss kShort = {10.0, 19.0};
 
 // The arm from y 48 to its end and the boss, one body.
 ShapePtr arm_with_boss(const Boss& ends) {
@@ -284,15 +282,12 @@ void fillet_of_the_foot(const Boss& ends) {
 
 void test_fillet_of_the_foot() { fillet_of_the_foot(kLong); }
 
-void test_fillet_of_the_short_boss() { fillet_of_the_foot(kShort); }
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(fillet_foot_past_arm_end) {
   test::guarded("the way past the underside", test::test_way_past_the_underside);
   test::guarded("the fillet of the foot", test::test_fillet_of_the_foot);
-  test::guarded("the fillet of the short boss's foot", test::test_fillet_of_the_short_boss);
   if (test::failures == 0) {
     std::puts("test_fillet_foot_past_arm_end: all checks passed");
   }

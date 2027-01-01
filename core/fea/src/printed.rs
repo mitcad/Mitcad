@@ -3,52 +3,41 @@
 //! mitcad#5986): each element's material from the shell and the infill,
 //! and the two safety factors of a printed part.
 //!
-//! The method and its default values follow the filaSim theory manual
-//! (CNC Kitchen, `docs/theory-manual.md` of github.com/CNCKitchen/filaSim,
-//! read for its formulas only; filaSim's code is AGPL-3.0 and none of it is
-//! used here). Each formula names the manual's section:
+//! The method:
 //!
 //! - the infill's effective stiffness `E_eff / E₀ = c · ρⁿ`, capped at the
 //!   stiffest an isotropic infill can be ([`infill_ratio`]), with `c` and
-//!   `n` per pattern (manual §4.3, after Gibson and
-//!   Ashby, *Cellular Solids*, 2nd ed., Cambridge University Press 1997,
-//!   ch. 5 and 13); the infill is the printed solid scaled by it (§4.3,
-//!   whose solid is isotropic), so that at 100 % it is the solid (§4.6);
-//! - an element partly in the shell takes the volume (Voigt) blend
-//!   `f · solid + (1 − f) · infill` of its covered fraction `f` (§4.4);
-//! - the allowables scale by the infill's strength, the shell carrying full
-//!   strength (§4.7); the manual takes the stiffness' factor for it, a
-//!   first estimate that tests of printed gyroid do not bear out: the
-//!   strength has laws of its own here ([`GYROID`]);
-//! - the material's safety factor `σ_t · rel / σ_vM` (§4.7);
+//!   `n` per pattern (after Gibson and Ashby, *Cellular Solids*, 2nd ed.,
+//!   Cambridge University Press 1997, ch. 5 and 13); the infill is the
+//!   printed solid scaled by it, so that at 100 % it is the solid;
+//! - an element partly in the shell takes the volume (Voigt) blend `f ·
+//!   solid + (1 − f) · infill` of its covered fraction `f`;
+//! - the allowables scale by the infill's strength, the shell carrying
+//!   full strength. The stiffness' factor is no measure of it, as tests of
+//!   printed gyroid show: the strength has laws of its own ([`GYROID`]);
+//! - the material's safety factor `σ_t · rel / σ_vM`;
 //! - the layer adhesion's `(⟨σ_zz⟩₊ / (σ_t,z · rel))² + (τ / (τ_z · rel))²
 //!   = 1 / SF²`, `τ = √(σ_yz² + σ_zx²)` in the build direction's frame,
-//!   compression not delaminating, `τ_z` by default `0.6 · σ_t,z` (§4.7);
-//! - across the layers a level section of an element holds by its walls and
-//!   infill only: its top and bottom layers lie over the infill, not beside
-//!   it, so the force passes through both. The volume's share is an upper
-//!   bound for parts side by side (Voigt), not for parts in series (Reuss;
-//!   the manual's §4.4 trusts it for the stiffness only). Over a hollow (0 %,
-//!   or a pattern that carries nothing) there is no infill to pass a force
-//!   to or to break: an element there counts by its whole shell, as its
-//!   stiffness does;
-//! - every safety factor capped at 10 (§4.7, `SF_CAP`).
-//!
-//! Where the manual is silent, the choice and its source:
-//!
-//! - the solid is transversely isotropic about the build direction (the
-//!   manual's solid is isotropic, its §4.8 plans this): the compliance of
-//!   a transversely isotropic material (R. M. Jones, *Mechanics of
-//!   Composite Materials*, 2nd ed., Taylor & Francis 1999, §2.2), with the
-//!   material's in-plane and Z moduli, its Poisson's ratio in the plane
-//!   and from the plane to the build direction, and the shear modulus in
-//!   planes holding the build direction from Saint-Venant's approximation
-//!   `1/G_z = 1/E_p + 1/E_z + 2ν/E_p` (S. G. Lekhnitskii, *Theory of
-//!   Elasticity of an Anisotropic Body*, Holden-Day 1963, §10), which is
-//!   the isotropic shear modulus when `E_z = E_p`;
-//! - the infill's Poisson's ratio is the material's (the manual gives
-//!   none; Gibson and Ashby, ch. 5, give ν near 1/3 for open cells, about
-//!   the filaments' own).
+//!   compression not delaminating, `τ_z` by default `0.6 · σ_t,z`;
+//! - across the layers a level section of an element holds by its walls
+//!   and infill only: its top and bottom layers lie over the infill, not
+//!   beside it, so the force passes through both. The volume's share is an
+//!   upper bound for parts side by side (Voigt), not for parts in series
+//!   (Reuss). Over a hollow (0 %, or a pattern that carries nothing) there
+//!   is no infill to pass a force to or to break: an element there counts
+//!   by its whole shell, as its stiffness does;
+//! - every safety factor capped at 10 ([`SAFETY_CAP`]);
+//! - the solid is transversely isotropic about the build direction: the
+//!   compliance of a transversely isotropic material (R. M. Jones,
+//!   *Mechanics of Composite Materials*, 2nd ed., Taylor & Francis 1999,
+//!   §2.2), with the material's in-plane and Z moduli, its Poisson's ratio
+//!   in the plane and from the plane to the build direction, and the shear
+//!   modulus in planes holding the build direction from Saint-Venant's
+//!   approximation `1/G_z = 1/E_p + 1/E_z + 2ν/E_p` (S. G. Lekhnitskii,
+//!   *Theory of Elasticity of an Anisotropic Body*, Holden-Day 1963, §10),
+//!   which is the isotropic shear modulus when `E_z = E_p`;
+//! - the infill's Poisson's ratio is the material's (Gibson and Ashby, ch.
+//!   5, give ν near 1/3 for open cells, about the filaments' own).
 
 use crate::analysis::StaticResult;
 use crate::element::Constitutive;
@@ -56,21 +45,21 @@ use crate::mesh::Mesh;
 use crate::tensor::SymTensor;
 use crate::topology::infill::InfillResults;
 
-/// The cap of every safety factor (manual §4.7).
+/// The cap of every safety factor.
 pub const SAFETY_CAP: f64 = 10.0;
 
-/// `τ_z / σ_t,z` when the shear strength along the layers is not given
-/// (manual §4.7: an uncalibrated default).
+/// `τ_z / σ_t,z` when the shear strength along the layers is not given (an
+/// estimate, no measurement stands behind it).
 pub const SHEAR_TO_TENSION: f64 = 0.6;
 
 /// The density up to which the infill's laws with a constant below 1 are
 /// taken: they are of open cells, measured or derived below it.
 const OPEN_CELLS: f64 = 0.7;
 
-/// The least stiffness and strength of an infill beside the solid's (manual
-/// §4.6): one of 0 % or of a pattern that carries nothing leaves no node
-/// without a stiffness, and the strength goes with it, so that such a place
-/// is judged by its strain.
+/// The least stiffness and strength of an infill beside the solid's: one
+/// of 0 % or of a pattern that carries nothing leaves no node without a
+/// stiffness, and the strength goes with it, so that such a place is
+/// judged by its strain.
 pub const INFILL_FLOOR: f64 = 1e-6;
 
 /// A share of the solid's value by the relative density, `c · ρⁿ`.
@@ -113,9 +102,9 @@ impl Power {
     }
 }
 
-/// An infill pattern's laws: its stiffness (Gibson–Ashby constants, manual
-/// §4.3), the strength of its material, and its strength across the layers,
-/// each beside the solid's.
+/// An infill pattern's laws: its stiffness (Gibson–Ashby constants), the
+/// strength of its material, and its strength across the layers, each
+/// beside the solid's.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct InfillLaw {
     pub stiffness: Power,
@@ -128,14 +117,14 @@ pub struct InfillLaw {
 /// cross in every direction, of which no tests were found.
 const FOAM_STRENGTH: Power = Power { c: 0.3, n: 1.5 };
 
-/// Gyroid. Its stiffness is the manual's `ρ^1.5` (§4.3): the published
-/// tests lie on both sides of it. Its strength is a quarter of that, `0.25
-/// ρ^1.5`: gyroid sliced and printed as infill was measured 1.8 to 4.6
-/// times weaker than the raw plastic's strength times `ρ^1.5` (Manzur et
-/// al., BMC Biomed. Eng. 2026, 10.1186/s42490-026-00126-7, 3.18 MPa at 20
-/// %; Metzner et al., the same journal 2022, 10.1186/s42490-022-00063-1,
-/// Table 2), and the published laws give `0.179 ρ^1.5` to `0.536 ρ^1.45`
-/// (Computation 12 (2024) 248, §1).
+/// Gyroid. Its stiffness is `ρ^1.5`: the published tests lie on both sides
+/// of it. Its strength is a quarter of that, `0.25 ρ^1.5`: gyroid sliced
+/// and printed as infill was measured 1.8 to 4.6 times weaker than the raw
+/// plastic's strength times `ρ^1.5` (Manzur et al., BMC Biomed. Eng. 2026,
+/// 10.1186/s42490-026-00126-7, 3.18 MPa at 20 %; Metzner et al., the same
+/// journal 2022, 10.1186/s42490-022-00063-1, Table 2), and the published
+/// laws give `0.179 ρ^1.5` to `0.536 ρ^1.45` (Computation 12 (2024) 248,
+/// §1).
 pub const GYROID: InfillLaw = InfillLaw {
     stiffness: Power { c: 1.0, n: 1.5 },
     strength: Power { c: 0.25, n: 1.5 },
@@ -173,10 +162,10 @@ const NOTHING: InfillLaw = InfillLaw {
 };
 
 /// The laws of an infill pattern by its print settings name: gyroid, cubic
-/// and the triangles by the manual's stiffness (§4.3: n 1.5, 1.8 and 2.0),
-/// the patterns with a weak direction by that direction's everywhere.
-/// The second value says whether the pattern has laws of its own here; any
-/// other takes the grid's, the weakest of those that carry.
+/// and the triangles by their stiffness (n 1.5, 1.8 and 2.0), the patterns
+/// with a weak direction by that direction's everywhere. The second value
+/// says whether the pattern has laws of its own here; any other takes the
+/// grid's, the weakest of those that carry.
 pub fn infill_law(pattern: &str) -> (InfillLaw, bool) {
     let of = |n: f64| InfillLaw {
         stiffness: Power { c: 1.0, n },
@@ -211,7 +200,7 @@ fn stiffest(rho: f64) -> f64 {
 
 /// The infill's stiffness relative to the solid at relative density
 /// `density` (0 to 1): the law's, never over the bound of an isotropic
-/// infill ([`stiffest`]) nor under [`INFILL_FLOOR`] (manual §4.3).
+/// infill ([`stiffest`]) nor under [`INFILL_FLOOR`].
 pub fn infill_ratio(law: InfillLaw, density: f64) -> f64 {
     let rho = density.clamp(0.0, 1.0);
     law.stiffness.at(rho).min(stiffest(rho)).max(INFILL_FLOOR)
@@ -266,7 +255,7 @@ pub fn infill_layer_slope(law: InfillLaw, density: f64) -> f64 {
 
 /// The relative factor of an element `fraction` in the shell, the rest
 /// infill of relative stiffness or strength `infill`: `f + (1 − f) ·
-/// infill` (manual §4.4).
+/// infill`.
 pub fn blended(fraction: f64, infill: f64) -> f64 {
     let f = fraction.clamp(0.0, 1.0);
     f + (1.0 - f) * infill
@@ -341,8 +330,8 @@ impl PrintedSolid {
 
 /// An element's material: the solid with the covered fraction `fraction`
 /// of the shell, the rest infill of relative stiffness `infill`, blended
-/// by volume (manual §4.4). The infill is the printed solid scaled (§4.3),
-/// softer across the layers as the shell is: at 100 % it is the solid.
+/// by volume. The infill is the printed solid scaled, softer across the
+/// layers as the shell is: at 100 % it is the solid.
 pub fn element_material(
     solid: &PrintedSolid,
     build: [f64; 3],
@@ -355,9 +344,8 @@ pub fn element_material(
         .map(|row| row.map(|value| share * value))
 }
 
-/// The material's safety factor (manual §4.7): the tensile strength
-/// scaled by the element's relative factor over the von Mises stress,
-/// capped.
+/// The material's safety factor: the tensile strength scaled by the
+/// element's relative factor over the von Mises stress, capped.
 pub fn material_safety(stress: &SymTensor, tensile: f64, relative: f64) -> f64 {
     let vm = stress.von_mises();
     if vm <= 0.0 {
@@ -394,9 +382,9 @@ pub fn section_safety(stress: &SymTensor, build: [f64; 3], tensile: f64, layers:
     (tensile * layers / passing).min(SAFETY_CAP)
 }
 
-/// The layer adhesion's safety factor (manual §4.7): tension across the
-/// layers and shear along them in the build direction's frame,
-/// `(⟨σ_zz⟩₊/(σ_t,z rel))² + (τ/(τ_z rel))² = 1/SF²`, capped.
+/// The layer adhesion's safety factor: tension across the layers and shear
+/// along them in the build direction's frame, `(⟨σ_zz⟩₊/(σ_t,z rel))² +
+/// (τ/(τ_z rel))² = 1/SF²`, capped.
 pub fn layer_safety(
     stress: &SymTensor,
     build: [f64; 3],
@@ -510,10 +498,10 @@ fn rotate(d: &Constitutive, build: [f64; 3]) -> Constitutive {
     out
 }
 
-/// How a part is printed (manual §4.4): walls of `wall_loops` lines of
-/// `line_width` along its sides, `top_layers` and `bottom_layers` of
-/// `layer_height` under its top and over its bottom faces, the rest infill
-/// of `infill_density` (0 to 1) in `infill_pattern`, layers stacked along
+/// How a part is printed: walls of `wall_loops` lines of `line_width`
+/// along its sides, `top_layers` and `bottom_layers` of `layer_height`
+/// under its top and over its bottom faces, the rest infill of
+/// `infill_density` (0 to 1) in `infill_pattern`, layers stacked along
 /// `build`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PrintLayout {
@@ -542,12 +530,12 @@ impl PrintLayout {
         self.line_width + f64::from(self.wall_loops - 1) * spacing
     }
 
-    /// The top skin's thickness: `top_layers · layer_height` (manual §4.4).
+    /// The top skin's thickness: `top_layers · layer_height`.
     pub fn top_thickness(&self) -> f64 {
         f64::from(self.top_layers) * self.layer_height
     }
 
-    /// The bottom skin's thickness (manual §4.4).
+    /// The bottom skin's thickness.
     pub fn bottom_thickness(&self) -> f64 {
         f64::from(self.bottom_layers) * self.layer_height
     }
@@ -594,8 +582,8 @@ pub struct PrintedBody {
 }
 
 /// What a solved printed part keeps beside its static results: the build
-/// direction, each element's covered fraction of the shell and its strength
-/// beside the solid's (manual §4.4), the infill density, whether the infill
+/// direction, each element's covered fraction of the shell and its
+/// strength beside the solid's, the infill density, whether the infill
 /// pattern has laws of its own ([`infill_law`]), and each body's strengths
 /// and density.
 #[derive(Clone, Debug, PartialEq)]
@@ -628,14 +616,14 @@ pub struct PrintedStrength {
     pub density: f64,
 }
 
-/// Which of a printed part's safety factors (manual §4.7).
+/// Which of a printed part's safety factors.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PrintedSafety {
     /// The material's: `σ_t · rel / σ_vM`.
     Material,
     /// The layer adhesion's.
     Layer,
-    /// The lower of the two, the part's (manual §4.7: `SF = min`).
+    /// The lower of the two, the part's (`SF = min`).
     Worst,
 }
 
@@ -800,9 +788,9 @@ fn triangle_distance_squared(p: [f64; 3], a: [f64; 3], b: [f64; 3], c: [f64; 3])
 /// N` (35 points for `N = 4`).
 const SAMPLE_ORDER: usize = 4;
 
-/// Each element's covered fraction of the shell (manual §4.4): the share
-/// of its volume within the walls' and the skins' thickness of the faces
-/// they lie along ([`ShellBands::shell`]).
+/// Each element's covered fraction of the shell: the share of its volume
+/// within the walls' and the skins' thickness of the faces they lie along
+/// ([`ShellBands::shell`]).
 pub fn shell_fractions(mesh: &Mesh, layout: &PrintLayout) -> Vec<f64> {
     element_shells(mesh, layout)
         .iter()
@@ -971,7 +959,7 @@ fn share_below(mut values: [f64; 4], limit: f64) -> f64 {
 }
 
 /// The three thicknesses of a shell: its walls', its top skin's and its
-/// bottom skin's (manual §4.4).
+/// bottom skin's.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Thicknesses {
     pub wall: f64,
@@ -1100,11 +1088,11 @@ impl ShellBands {
     }
 
     /// An element's shares of the shell: the volume within the walls'
-    /// thickness of a face they make the shell of, and within the skins' of
-    /// a top or bottom face, joined piece by piece as `1 − (1 − f_w)(1 −
-    /// f_s)` (manual §4.4). In each of its 64 pieces the distance to the
-    /// faces is taken as even between the corners, so that the share is
-    /// exact beside a flat face however thin the band is.
+    /// thickness of a face they make the shell of, and within the skins' of a
+    /// top or bottom face, joined piece by piece as `1 − (1 − f_w)(1 − f_s)`.
+    /// In each of its 64 pieces the distance to the faces is taken as even
+    /// between the corners, so that the share is exact beside a flat face
+    /// however thin the band is.
     fn shell(
         &self,
         pieces: &Pieces,
@@ -1136,7 +1124,7 @@ impl ShellBands {
         let mut sum = ElementShell::default();
         for piece in &pieces.pieces {
             let covered = |band: usize| share_below(piece.map(|corner| depths[corner][band]), 0.0);
-            // Opposite skins add and clamp (manual §4.4).
+            // Opposite skins add and clamp.
             let skin = (covered(BAND_TOP) + covered(BAND_BOTTOM)).min(1.0);
             sum.wall += covered(BAND_SIDES);
             sum.whole += 1.0 - (1.0 - covered(BAND_WALL)) * (1.0 - skin);
@@ -1149,12 +1137,11 @@ impl ShellBands {
     }
 
     /// The shares of a cube of side `size` about `centre` (mitcad#6068),
-    /// joined as [`ShellBands::shell`]: a cube wholly inside or outside
-    /// every band by its centre's distance at once, any other the mean of
-    /// its `3 × 3 × 3` cells' (the manual's §4.5 samples a cell so), each
-    /// covered as far as the band's inner side, a plane at that distance,
-    /// reaches through it: exact for faces along the grid however thin the
-    /// band is.
+    /// joined as [`ShellBands::shell`]: a cube wholly inside or outside every
+    /// band by its centre's distance at once, any other the mean of its `3 × 3
+    /// × 3` cells', each covered as far as the band's inner side, a plane at
+    /// that distance, reaches through it: exact for faces along the grid
+    /// however thin the band is.
     pub(crate) fn cube_shell(
         &self,
         centre: [f64; 3],
@@ -1181,7 +1168,7 @@ impl ShellBands {
                 .depths(p, cell, thickness)
                 .map(|depth| (0.5 - depth / cell).clamp(0.0, 1.0));
             wall += cover[BAND_WALL];
-            // Opposite skins add and clamp (manual §4.4).
+            // Opposite skins add and clamp.
             skin += (cover[BAND_TOP] + cover[BAND_BOTTOM]).min(1.0);
             sides += cover[BAND_SIDES];
         }
@@ -1200,7 +1187,7 @@ impl ShellBands {
 /// An element's infill: its mean density, and its mean stiffness and
 /// strength relative to the solid's (the law's mean, not the law of the
 /// mean: an element across two zones takes each zone's by its volume, as
-/// §4.4's blend).
+/// [`blended`] does).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ElementInfill {
     pub density: f64,
@@ -1255,8 +1242,8 @@ pub fn element_infills(
 
 /// Each element's material and the results' printed part: the shell
 /// fractions ([`shell_fractions`]), the infill's relative stiffness by its
-/// pattern (§4.3) and each element's blend (§4.4) of its body's printed
-/// solid. `bodies` are by the mesh's body index.
+/// pattern and each element's blend of its body's printed solid. `bodies`
+/// are by the mesh's body index.
 pub fn printed_materials(
     mesh: &Mesh,
     layout: &PrintLayout,
@@ -1406,9 +1393,9 @@ impl PrintedResults {
     }
 
     /// A safety factor at each node of a load case's results, from the
-    /// averaged stress and the node's relative factors (manual §4.7): the
-    /// layer adhesion's by the strength across the layers, the material's
-    /// the lower of the whole element's and of its level section's.
+    /// averaged stress and the node's relative factors: the layer adhesion's
+    /// by the strength across the layers, the material's the lower of the
+    /// whole element's and of its level section's.
     pub fn node_safety(
         &self,
         mesh: &Mesh,

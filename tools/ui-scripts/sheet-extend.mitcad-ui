@@ -2,8 +2,8 @@
 # The Extend command (mitcad#3117; app/COMMANDS.md "Extend"), on
 # sheet-extend.json (the 35 x 20 sheet F3.b0 of Sketch1 F2, 2 thick, its
 # side face at x = 5 free; 1400 mm3):
-#   1. Extend on the side face at x = 5 with its default Distance of 10 mm:
-#      the sheet 45 x 20 (1800 mm3); OK adds F4 (SheetExtend1).
+#   1. Extend on the side face at x = 5 waits at 0 mm (mitcad#8109); 10 mm
+#      typed: the sheet 45 x 20 (1800 mm3); OK adds F4 (SheetExtend1).
 #   2. SheetExtend1 opens in Extend with its edge and distance; Distance 15:
 #      the sheet 50 x 20 (2000 mm3).
 # Run by tools/ui-sheet-extend-test.sh (Linux).
@@ -25,9 +25,13 @@ wait-idle
 command view.fit
 wait-idle
 click-pick 'face F3[.]b0/[^ ]*sheet_side[0-9]*[(]F2:sheet_curve[(]c2[[]c1,c3[]][)][)] at'
+wait-log '^Preview Extend: not built: Type a distance[.]$' 30
+wait-idle
+expect-widget-property commandOk enabled false
+mark
+type-in '^Panel Extend input distance at ' '10 mm'
 wait-log '^Preview Extend: ok' 30
 wait-idle
-expect-ever '^Panel Extend input distance at '
 mark
 button '^OK$'
 wait-log '^Extended an edge by 10 mm$' 30

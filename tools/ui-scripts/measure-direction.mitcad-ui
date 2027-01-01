@@ -1,0 +1,171 @@
+# SPDX-License-Identifier: MIT
+# Measure's Direction (mitcad#8215, GitHub mitcad/Mitcad#2200) on
+# tools/ui-scripts/measure-direction.json: a box 40 x 20 x 30 in Bracket
+# (O1), turned 30 degrees about Z, and a sketch line beside it. Its corners
+# in the box's own directions: A = (0, 0, 30), B = (40, 0, 0) and
+# C = (40, 20, 30). Run by tools/ui-measure-direction-test.sh in both
+# layouts. From the top:
+#   1. A and B without a Direction: Distance 50 mm with Δx, Δy and Δz as
+#      before, no Along direction, and Selection 2 keeps the picks;
+#   2. the box's long edge as Direction: Along direction 40 mm in the row,
+#      the view's callout and the History's row; row and callout light each
+#      other; Selection 2 takes the picks again;
+#   3. a click on empty space clears A and B and keeps Direction; A and C:
+#      40 mm along it;
+#   4. the box's long side as Direction: 20 mm along its normal; Ctrl +
+#      click on B chains and keeps it: 20 mm from C to B;
+#   5. the first History row shown again: its edge is the Direction again;
+#      the x beside Direction clears it, and the row goes;
+#   6. Points on Faces: two spots on the top, 20 mm apart along the long
+#      edge;
+#   7. Sketch Curves and Points: the line's ends along the sketch line,
+#      50 mm.
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Two corners, no Direction.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+# Fitted again into the room Measure's card leaves.
+wait-idle
+command view.fit
+wait-idle
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side3[|}])(?=[^ ]*F1:side0[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] in O1 at '
+wait-log '^Measure Selection 1: 1 vertex'
+mark
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side0[|}])(?=[^ ]*F1:side1[|}])(?=[^ ]*F1:bottom[|}])[^ ]*[}] in O1 at '
+wait-log '^Measure Selection 2: 1 vertex'
+wait-log '^Panel Measure result values: Distance = 50 mm, .x = 34[.]641 mm, .y = 20 mm, .z = -30 mm$' 30
+wait-log '^Measure history row 1: .*: Distance 50 mm$' 30
+wait-idle
+expect-no-log '^Panel Measure selecting direction'
+
+# 2. The long edge as Direction.
+mark
+click-logged '^Panel Measure input direction at '
+wait-log '^Panel Measure selecting direction: Selecting' 10
+wait-idle
+mark
+click-pick 'edge F1[.]b0/E[{]F1:side0[|]F1:top[}] in O1 at '
+wait-log '^Measure Direction: 1 edge' 10
+wait-log '^Inspect Measure: .*, along direction 40 [(]-?0[.]866, -?0[.]5, 0[)]$' 30
+wait-log '^Panel Measure result values: Distance = 50 mm, .x = 34[.]641 mm, .y = 20 mm, .z = -30 mm, Along direction = 40 mm$' 30
+wait-log '^Measure readout: 3 lines .* [|] along: Along direction = 40 mm[)], marks 1 and 2, ' 30
+wait-log '^Measure history row 1: .*: Distance 50 mm, Along direction 40 mm$' 30
+wait-log '^Panel Measure selecting b: ' 10
+wait-idle
+mark
+hover-logged '^Panel Measure result Along direction at '
+wait-log '^Panel Measure result Along direction hovered: 1 places$' 10
+mark
+hover-logged '^Measure readout callout along at '
+wait-log '^Measure readout hovered: Along direction$' 10
+wait-log '^Panel Measure result Along direction highlighted$' 10
+
+# 3. Empty space above the sketch line keeps Direction; another pair.
+mark
+click-view-point 72.34,90.3,17.96
+wait-log '^Measure: a click on empty space clears Selection 1, Selection 2$' 10
+wait-log '^Panel Measure result none$' 30
+wait-idle
+expect-no-log '^Measure Direction: '
+mark
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side3[|}])(?=[^ ]*F1:side0[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] in O1 at '
+wait-log '^Measure Selection 1: 1 vertex'
+mark
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side1[|}])(?=[^ ]*F1:side2[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] in O1 at '
+wait-log '^Measure Selection 2: 1 vertex'
+wait-log '^Panel Measure result values: Distance = 44[.]721 mm, .x = 24[.]641 mm, .y = 37[.]321 mm, .z = -?0 mm, Along direction = 40 mm$' 30
+wait-log '^Measure history row 2: .*, Along direction 40 mm$' 30
+wait-idle
+
+# 4. The long side as Direction: its normal; Ctrl + click keeps it.
+mark
+click-logged '^Panel Measure input direction at '
+wait-log '^Panel Measure selecting direction: Selecting' 10
+wait-idle
+mark
+click-pick 'face F1[.]b0/F1:side0 in O1 at '
+wait-log '^Measure Direction: 1 face' 10
+wait-log '^Panel Measure result values: Distance = 44[.]721 mm, .*, Along direction = 20 mm$' 30
+wait-idle
+mark
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side0[|}])(?=[^ ]*F1:side1[|}])(?=[^ ]*F1:bottom[|}])[^ ]*[}] in O1 at ' ctrl
+wait-log '^Measure: Ctrl[+]click chains: Selection 2 into Selection 1, '
+wait-log '^Panel Measure result values: Distance = 36[.]056 mm, .*, Along direction = 20 mm$' 30
+wait-idle
+expect-no-log '^Measure Direction: '
+
+# 5. The first row again, with its Direction; then Direction cleared.
+mark
+reveal-widget measureHistoryToggle
+wait-idle
+click-logged '^Measure history at '
+wait-log '^Measure history opened$' 10
+wait-idle
+mark
+click-logged '^Measure history row 1 at '
+wait-log '^Measure history showed row 1$' 10
+wait-log '^Measure Direction: 1 edge' 10
+wait-log '^Panel Measure result values: Distance = 50 mm, .*, Along direction = 40 mm$' 30
+wait-idle
+# The History's rows have scrolled the panel's page down: the x first back
+# into its view (a click reveals an input's row, not its x).
+reveal-widget clear_direction
+wait-idle
+mark
+click-logged '^Panel Measure input direction[.]clear at '
+wait-log '^Measure Direction: nothing$' 10
+wait-log '^Panel Measure result values: Distance = 50 mm, .x = 34[.]641 mm, .y = 20 mm, .z = -30 mm$' 30
+wait-idle
+
+# 6. Two spots on the top, (10, 5) and (30, 15) in the box's own directions,
+# 20 mm apart along its long edge.
+mark
+qt-choice input_filter 'Points on Faces'
+wait-idle
+mark
+click-logged '^Panel Measure input direction at '
+wait-log '^Panel Measure selecting direction: Selecting' 10
+wait-idle
+mark
+click-pick 'edge F1[.]b0/E[{]F1:side0[|]F1:top[}] in O1 at '
+wait-log '^Measure Direction: 1 edge' 10
+wait-log '^Panel Measure selecting point_a: ' 10
+wait-idle
+mark
+click-view-point 6.160254,9.330127,30
+wait-log '^Measure Point 1: 1 face' 10
+wait-idle
+mark
+click-view-point 18.480762,27.990381,30
+wait-log '^Measure Point 2: 1 face' 10
+wait-log '^Panel Measure result values: Distance = [0-9.]+ mm, .*, Along direction = [0-9.]+ mm$' 30
+capture along '^Panel Measure result values: .*, Along direction = ([0-9.]+) mm$'
+expect-near ${along} 20 0 0.5
+wait-idle
+
+# 7. The sketch line's ends, along the box's edge, then along the line.
+mark
+qt-choice input_filter 'Sketch Curves and Points'
+wait-idle
+click-logged '^Sketch entity F2/p1 at '
+wait-log '^Measure Selection 1: 1 sketch point' 10
+mark
+click-logged '^Sketch entity F2/p2 at '
+wait-log '^Measure Selection 2: 1 sketch point' 10
+wait-log '^Panel Measure result values: Distance = 50 mm, .x = 40 mm, .y = 30 mm, .z = -?0 mm, Along direction = 49[.]641 mm$' 30
+wait-idle
+mark
+click-logged '^Panel Measure input direction at '
+wait-log '^Panel Measure selecting direction: Selecting' 10
+wait-idle
+mark
+click-logged '^Sketch entity F2/c3 at '
+wait-log '^Measure Direction: 1 sketch curve' 10
+wait-log '^Panel Measure result values: Distance = 50 mm, .*, Along direction = 50 mm$' 30
+wait-idle
+key Escape
+expect-log '^Command Measure cancelled$'

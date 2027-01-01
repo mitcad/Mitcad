@@ -7,7 +7,10 @@
 //! image or underlay (a new boundary, on, off, delete, invert),
 //! `drafting_adjust_image` sets images' brightness, contrast, fade and
 //! transparency and underlays' contrast, fade and monochrome,
-//! `drafting_underlay_layer` turns a layer of an underlay's page on or
+//! `drafting_convert_pdf` replaces a PDF underlay by the lines, polylines,
+//! fills and texts it shows (mitcad#8119; the query
+//! `drafting_pdf_conversion` says beforehand what they are and what is left
+//! out), `drafting_underlay_layer` turns a layer of an underlay's page on or
 //! off, `drafting_detach_image` takes an image file or PDF page out with
 //! its images or underlays, and `drafting_image_settings` sets the
 //! drawing's image frame (`IMAGEFRAME`) and underlay snapping
@@ -30,7 +33,7 @@ use mitcad_model::Document;
 use mitcad_model::drafting::Handle;
 use mitcad_model::drafting::space::Drafting;
 use mitcad_model::drafting::underlay::{
-    self, Adjust, ClipEdit, Placing, attachments, image_info, read_page,
+    self, Adjust, ClipEdit, Converted, Placing, attachments, image_info, read_page,
 };
 use mitcad_model::drafting::xref::{self, XrefFiles};
 use mitcad_model::kernel::Kernel;
@@ -142,6 +145,13 @@ named_enum! {
             /// Shown or not.
             on: bool,
         },
+        "drafting_convert_pdf" => ConvertPdf {
+            drawing: String,
+            /// The PDF underlay.
+            handle: Handle,
+            #[serde(default)]
+            sheet: Option<usize>,
+        },
         "drafting_detach_image" => Detach {
             drawing: String,
             /// The image file's or PDF page's name, as `drafting_images`
@@ -170,6 +180,18 @@ pub(crate) struct DraftingImagesQuery {
     /// `found` is as the drawing last knew it.
     #[serde(default)]
     base: Option<String>,
+}
+
+/// The `drafting_pdf_conversion` query (mitcad#8119): what
+/// `drafting_convert_pdf` would make of a PDF underlay.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct DraftingPdfConversionQuery {
+    drawing: String,
+    /// The PDF underlay.
+    handle: Handle,
+    #[serde(default)]
+    sheet: Option<usize>,
 }
 
 /// The design's folder, absolute.
@@ -383,6 +405,23 @@ pub(crate) fn run<K: Kernel>(
             doc.set_drawing(uid, label, changed)?;
             Ok(json!({"drawing": uid, "handle": handle, "layer": layer, "on": on}))
         }
+        DraftingImageCommand::ConvertPdf {
+            drawing,
+            handle,
+            sheet,
+        } => {
+            let old = doc.find_drawing(&drawing)?;
+            let uid = old.uid;
+            let mut changed = old.clone();
+            let id = changed.space_id(sheet).map_err(ApiError)?;
+            let drafting = changed.drafting_mut().map_err(ApiError)?;
+            let made = underlay::convert_pdf(drafting, &id, handle).map_err(ApiError)?;
+            doc.set_drawing(uid, "Convert a PDF".to_owned(), changed)?;
+            let mut answer = conversion_json(&made);
+            answer["drawing"] = json!(uid);
+            answer["handles"] = json!(made.handles);
+            Ok(answer)
+        }
         DraftingImageCommand::Detach { drawing, image } => {
             let old = doc.find_drawing(&drawing)?;
             let uid = old.uid;
@@ -422,6 +461,44 @@ pub(crate) fn run<K: Kernel>(
             Ok(json!({"drawing": uid, "image_frame": frame, "underlay_snaps": snaps}))
         }
     }
+}
+
+/// What a PDF underlay is converted to: how many of each, and in `notes`
+/// what is left out or stays otherwise, in sentences.
+fn conversion_json(made: &Converted) -> Value {
+    json!({
+        "lines": made.lines,
+        "polylines": made.polylines,
+        "closed": made.closed,
+        "fills": made.fills,
+        "texts": made.texts,
+        "texts_as_outlines": made.outlined,
+        "left_out": {
+            "images": made.images,
+            "texts": made.texts_left_out,
+            "shadings": made.shadings,
+        },
+        "truncated": made.truncated,
+        "notes": made.notes(),
+    })
+}
+
+/// Runs the `drafting_pdf_conversion` query (mitcad#8119): the conversion
+/// made on a copy, the drawing as it is; refused in words as the command is.
+pub(crate) fn pdf_conversion<K: Kernel>(
+    doc: &Document<K>,
+    query: &DraftingPdfConversionQuery,
+) -> Result<Value, ApiError> {
+    let drawing = doc.find_drawing(&query.drawing)?;
+    let id = drawing.space_id(query.sheet).map_err(ApiError)?;
+    let Some(drafting) = drawing.drafting.get() else {
+        return Err(ApiError("the PDF underlay is not in this space".to_owned()));
+    };
+    let mut copy = drafting.clone();
+    let made = underlay::convert_pdf(&mut copy, &id, query.handle).map_err(ApiError)?;
+    let mut answer = conversion_json(&made);
+    answer["drawing"] = json!(drawing.uid);
+    Ok(answer)
 }
 
 /// Runs the `drafting_images` query: each image file and PDF page as

@@ -405,6 +405,8 @@ fn machine(changer: ToolChanger) -> Machine {
         tool_change_z: None,
         acceleration: None,
         corner_tolerance: None,
+        max_feed_z: None,
+        acceleration_z: None,
     }
 }
 
@@ -460,19 +462,33 @@ fn every_dialects_program_reads_back_as_its_moves_within_the_rounding() {
             });
         }
     }
+    // One tool, put in by hand, for a controller that takes no changer
+    // (the TwoTrees TTC6050, mitcad#8002).
+    let mut single = shared.clone();
+    single.operations[1].tool = single.operations[0].tool.clone();
     let mut checked = 0;
     for d in dialects() {
+        let by_hand_only = !d.takes_tool_changers();
         let program = if d.id().starts_with("carvera") {
             &air
+        } else if by_hand_only {
+            &single
         } else {
             &shared
         };
         for changer in [ToolChanger::Manual, ToolChanger::Controller, rack()] {
-            let m = machine(changer);
+            let mut m = machine(changer);
+            if by_hand_only {
+                if m.tool_changer != ToolChanger::Manual {
+                    continue;
+                }
+                // Its programs end above the work zero, not at a park.
+                m.park = None;
+            }
             // A second tool by hand is refused where the program cannot stop
             // for it, inches where the controller takes none (RichAuto DSP,
             // mitcad#6457).
-            if m.tool_changer == ToolChanger::Manual && !d.stops_for_operator() {
+            if m.tool_changer == ToolChanger::Manual && !d.stops_for_operator() && !by_hand_only {
                 continue;
             }
             for s in &variants {

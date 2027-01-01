@@ -19,11 +19,11 @@
 #include <QPoint>
 #include <QResizeEvent>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QShowEvent>
 #include <QSize>
 #include <QStackedWidget>
 #include <QString>
-#include <QStyle>
 #include <QWidget>
 #include <QtGlobal>
 
@@ -84,16 +84,21 @@ constexpr int kPreferencesFitHeight = 690;
 // the Preferences tests' 1366 x 690), however many rows its pages gain. Up
 // to setMostHeight the page asks for its own height and shows whole; a
 // page taller than that scrolls up and down, never sideways: it asks for
-// its own width, with room for the scroll bar. The page is laid out at the
+// its own width, with room for the scroll bar, and at the least for what its
+// rows need when they wrap (reflowPreferencesPage, mitcad#8166). The page is laid out at the
 // area's width and takes the area's height when the window is made taller
-// (the pages whose list takes the spare height, mitcad#1394), and the
-// window's minimum is the page's own up to the same limit. The area is the
+// (the pages whose list takes the spare height, mitcad#1394). The Settings
+// window's minimum is the page's own up to the same limit; in the dialog
+// the page gives way (setYieldsHeight, mitcad#8157). The area is the
 // page's area for logPreferencesPageLayout (a child of the dialog's stack).
 class PreferencesPageScroll : public QScrollArea {
 public:
   explicit PreferencesPageScroll(QWidget* page, QWidget* parent = nullptr) : QScrollArea(parent) {
     setObjectName(QStringLiteral("preferencesPageScroll"));
-    setFrameShape(QFrame::NoFrame);
+    // Shape and shadow: with a shadow left, a style that draws the frame
+    // around the contents only (macOS) keeps a space beside the scroll bar,
+    // which the page's width does not count.
+    setFrameStyle(QFrame::NoFrame);
     setWidgetResizable(true);
     setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
@@ -108,9 +113,23 @@ public:
     m_mostHeight = std::max(1, height);
     updateGeometry();
   }
+  // Whether the area may be made lower than the page needs, which then
+  // scrolls: the window fits a low screen and can be made low by hand, its
+  // buttons in sight (mitcad#8157). The height asked for stays the page's.
+  void setYieldsHeight(bool yields) {
+    m_yieldsHeight = yields;
+    updateGeometry();
+  }
+  // The least height that shows the page as the window opens with it: whole,
+  // or as much of it as setMostHeight allows.
+  int wholeHeight() const { return leastOfPage().height(); }
   QSize sizeHint() const override { return fitted(widget() != nullptr ? widget()->sizeHint() : QSize(0, 0)); }
   QSize minimumSizeHint() const override {
-    return fitted(widget() != nullptr ? widget()->minimumSizeHint() : QSize(0, 0));
+    QSize least = leastOfPage();
+    if (m_yieldsHeight) {
+      least.setHeight(std::min(least.height(), QScrollArea::minimumSizeHint().height()));
+    }
+    return least;
   }
 
 protected:
@@ -122,11 +141,15 @@ protected:
   }
 
 private:
+  QSize leastOfPage() const { return fitted(widget() != nullptr ? widget()->minimumSizeHint() : QSize(0, 0)); }
   QSize fitted(const QSize& page) const {
-    const int bar = style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, this);
+    // The scroll bar's own width, which the area takes from the page: a style
+    // may answer otherwise for the area.
+    const int bar = verticalScrollBar()->sizeHint().width();
     return QSize(std::max(0, page.width()) + bar, std::min(std::max(0, page.height()), m_mostHeight));
   }
   int m_mostHeight = QWIDGETSIZE_MAX;
+  bool m_yieldsHeight = false;
 };
 
 // The inset of a Preferences group whose contents would otherwise run to

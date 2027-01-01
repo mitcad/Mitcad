@@ -34,11 +34,11 @@ mark
 click-logged '^Ribbon workspace at '
 wait-log '^Ribbon workspace menu: Design [(]current[)] [|] Simulate [|] Make [|] Render [|] Drawing$'
 wait-log '^Ribbon workspace entry SIMULATE at '
-wait-log '^Ribbon workspace entry SIMULATE tabs: Static · Modal · Buckling · Thermal · Thermal Stress · Nonlinear · Fatigue · Drop Test · Vibration · Topology · Print Strength · Aircraft · Propeller · Pump · External Flow$'
+wait-log '^Ribbon workspace entry SIMULATE tabs: Static · Modal · Buckling · Thermal · Thermal Stress · Nonlinear · Fatigue · Drop Test · Vibration · Topology · Print Strength · Aircraft · Propeller · Wind Turbine · Fan · Pump · External Flow$'
 key Down
 key Return
 wait-log '^Ribbon workspace chosen: SIMULATE$'
-wait-log '^Ribbon workspace: SIMULATE [(]tabs SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_PUMP, SIMULATE_AIRFLOW[)]$'
+wait-log '^Ribbon workspace: SIMULATE [(]tabs SIMULATE_STATIC, SIMULATE_MODAL, SIMULATE_BUCKLING, SIMULATE_THERMAL, SIMULATE_THERMAL_STRESS, SIMULATE_NONLINEAR, SIMULATE_FATIGUE, SIMULATE_DROP, SIMULATE_VIBRATION, SIMULATE_TOPOLOGY, SIMULATE_PRINT_STRENGTH, SIMULATE_AERODYNAMICS, SIMULATE_PROPELLER, SIMULATE_WIND_TURBINE, SIMULATE_FAN, SIMULATE_PUMP, SIMULATE_AIRFLOW[)]$'
 wait-log '^Ribbon tab shown: SIMULATE_STATIC$'
 wait-idle
 wait-log '^Ribbon tab SOLID out of sight$'

@@ -89,8 +89,9 @@ struct WholeBodyRemoved : std::runtime_error {
 // surface cannot be continued. For a target of several faces, which
 // replace_by_slab takes as they are (mitcad#6032: the drafted surfaces of
 // a parting line's chains that meet at corners, each continued past its
-// chain's ends to cross its neighbours').
-TopoDS_Face continued_face(const TopoDS_Face& face, const Bnd_Box& around);
+// chain's ends to cross its neighbours'). With `along_curve` as
+// replace_by_slab continues a neighbour with `along_curves`.
+TopoDS_Face continued_face(const TopoDS_Face& face, const Bnd_Box& around, bool along_curve = false);
 
 // Planar faces moved along their normal across the body's other faces
 // (mitcad#2548): a raised block's end moved flush with the side of the

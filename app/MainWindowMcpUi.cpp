@@ -315,8 +315,9 @@ const std::pair<const char*, const char*> kCommentSketchTargets[] = {{"curve", "
 // A comment as ui_select and ui_camera show it: the comment, its target as
 // an entity as ui_select takes it (none for a free point, a parameter or an
 // orphaned target) and its place in design coordinates (none for a
-// parameter).
-struct CommentShown {
+// parameter). Not view/Comments.hpp's CommentShown, the comment as the
+// Comments panel shows it.
+struct TargetedComment {
   QJsonObject comment;
   QJsonObject entity;
   std::optional<gp_Pnt> place;
@@ -356,7 +357,7 @@ QJsonObject commentEntity(const QJsonObject& target) {
 }
 
 // The comment `id` of the design, or none.
-std::optional<CommentShown> findComment(const QString& id, const CommandContext& model) {
+std::optional<TargetedComment> findComment(const QString& id, const CommandContext& model) {
   const QJsonArray comments =
       model.query({{QStringLiteral("query"), QStringLiteral("comments")}}).toObject().value(QStringLiteral("comments")).toArray();
   for (const QJsonValue& value : comments) {
@@ -364,7 +365,7 @@ std::optional<CommentShown> findComment(const QString& id, const CommandContext&
     if (comment.value(QStringLiteral("id")).toString() != id) {
       continue;
     }
-    CommentShown shown;
+    TargetedComment shown;
     shown.comment = comment;
     if (!comment.value(QStringLiteral("orphaned")).toBool()) {
       shown.entity = commentEntity(comment.value(QStringLiteral("target")).toObject());
@@ -379,7 +380,7 @@ std::optional<CommentShown> findComment(const QString& id, const CommandContext&
 }
 
 // What a ui_select or ui_camera result says of the comment it showed.
-QJsonObject commentJson(const CommentShown& shown) {
+QJsonObject commentJson(const TargetedComment& shown) {
   return {{QStringLiteral("id"), shown.comment.value(QStringLiteral("id"))},
           {QStringLiteral("label"), shown.comment.value(QStringLiteral("label"))},
           {QStringLiteral("status"), shown.comment.value(QStringLiteral("status"))},
@@ -390,9 +391,9 @@ QJsonObject commentJson(const CommentShown& shown) {
 
 // The comment a ui_select or ui_camera call names (mitcad#1119); refused
 // when the design has none by that id.
-CommentShown mcpComment(const QJsonObject& arguments, const CommandContext& model) {
+TargetedComment mcpComment(const QJsonObject& arguments, const CommandContext& model) {
   const QString id = arguments.value(QStringLiteral("comment")).toString();
-  std::optional<CommentShown> shown;
+  std::optional<TargetedComment> shown;
   try {
     shown = findComment(id, model);
   } catch (const std::exception& error) {
@@ -437,13 +438,10 @@ bool keptOutOfPictures(const QWidget* window) {
 // AI assistant content not approved for agents (mitcad#5776): the views
 // that show it (the review, the chat's Instructions view, the instructions
 // editor) are painted over in a picture of `root` drawn at `offset`, and so
-// are the comments' texts and images (mitcad#6100, mitcad#6274).
+// are the comments' texts and images (mitcad#6100, mitcad#6274), and of the
+// others the areas they say are private (agent::kPrivateAreas, mitcad#8137).
 void blankPrivateViews(QPainter& painter, const QWidget* root, const QPoint& offset) {
-  for (const QWidget* view : root->findChildren<QWidget*>()) {
-    if (view->isWindow() || !view->isVisible() || !view->property(agent::kPrivateFromAgents).toBool()) {
-      continue;
-    }
-    const QRect area(offset + view->mapTo(root, QPoint(0, 0)), view->size());
+  const auto cover = [&painter, root](const QWidget* view, const QRect& area) {
     painter.fillRect(area, root->palette().color(QPalette::Window));
     painter.setPen(root->palette().color(QPalette::PlaceholderText));
     const QString words = QCoreApplication::translate("MainWindow", "Not shown to AI assistants");
@@ -461,6 +459,21 @@ void blankPrivateViews(QPainter& painter, const QWidget* root, const QPoint& off
                              .arg(area.y())
                              .arg(area.width())
                              .arg(area.height());
+  };
+  for (const QWidget* view : root->findChildren<QWidget*>()) {
+    if (view->isWindow() || !view->isVisible()) {
+      continue;
+    }
+    const QRect whole(offset + view->mapTo(root, QPoint(0, 0)), view->size());
+    if (view->property(agent::kPrivateFromAgents).toBool()) {
+      cover(view, whole);
+      continue;
+    }
+    for (const QVariant& part : view->property(agent::kPrivateAreas).toList()) {
+      if (const QRect area = part.toRect().translated(whole.topLeft()).intersected(whole); !area.isEmpty()) {
+        cover(view, area);
+      }
+    }
   }
 }
 
@@ -744,7 +757,10 @@ QImage MainWindow::viewPicture(bool watermark, bool offscreen) {
   // The view's frame with the widgets over it (the sketch overlay, the
   // orientation cube's buttons, the rendered view's picture), as the user
   // sees it.
-  QImage frame = offscreen ? m_viewer->offscreenFrame() : m_viewer->grabFramebuffer();
+  QImage frame = offscreen ? m_viewer->offscreenFrame()
+                 // The frame rate line, as the watermark, in the window's picture alone.
+                 : watermark ? m_viewer->grabFramebuffer()
+                             : m_viewer->grabPicture();
   if (frame.isNull()) {
     return frame;
   }
@@ -760,6 +776,11 @@ QImage MainWindow::viewPicture(bool watermark, bool offscreen) {
     // (not on Windows): at its place on the screen, and none with a
     // comment's text (mitcad#6266).
     if (overlay->isWindow() && keptOutOfPictures(overlay)) {
+      continue;
+    }
+    // Nor what the user writes over the view, or a page's lines beside its
+    // pin (mitcad#8137).
+    if (!overlay->isWindow() && overlay->property(agent::kPrivateFromAgents).toBool()) {
       continue;
     }
     const QPoint place =
@@ -1065,7 +1086,7 @@ QJsonObject MainWindow::mcpSelect(const QJsonObject& arguments) {
   const QString reveal = arguments.value(QStringLiteral("reveal")).toString(QStringLiteral("pan"));
   // A comment's target instead of items (mitcad#1119): its entity when it
   // is still in the design, else only its place.
-  std::optional<CommentShown> shown;
+  std::optional<TargetedComment> shown;
   if (arguments.contains(QStringLiteral("comment"))) {
     shown = mcpComment(arguments, *this);
   }
@@ -1281,7 +1302,7 @@ QJsonObject MainWindow::mcpCamera(const QJsonObject& arguments) {
   };
   // A comment's target to select and frame (mitcad#1119): the model must
   // be idle to read it.
-  std::optional<CommentShown> shown;
+  std::optional<TargetedComment> shown;
   if (arguments.contains(QStringLiteral("comment"))) {
     mcpRefuseBusy();
     shown = mcpComment(arguments, *this);
@@ -1688,6 +1709,7 @@ QJsonObject MainWindow::mcpUiCommand(const QJsonObject& arguments) {
     }
     result.insert(QStringLiteral("command"), id);
     if (def->kind == CommandDef::Kind::Feature) {
+      const QScopedValueRollback<bool> panel(m_todoPanelWanted, true); // Add To-do's panel, not its quick entry
       trigger(id);
       waitUntil(panelStarted, 60000);
       if (!m_session) {

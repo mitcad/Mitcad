@@ -8,6 +8,7 @@
 #include <vector>
 
 #include <QBoxLayout>
+#include <QCoreApplication>
 #include <QFont>
 #include <QFontInfo>
 #include <QFontMetrics>
@@ -51,6 +52,11 @@ QColor tileSizesColour(const QPalette& palette) { return palette.color(QPalette:
 QColor tileBadgeFill(const QPalette& palette) { return accentColor(palette); }
 
 QColor tileBadgeText(const QPalette& palette) { return accentTextColor(palette); }
+
+QString correctedSearchText(const QString& words) {
+  //: %1 the words searched for in place of misspelled ones.
+  return QCoreApplication::translate("mitcad::PartGrid", "Showing results for “%1”").arg(words);
+}
 
 QBoxLayout* makeSearchRow(QLineEdit* search, QWidget* filters) {
   auto* row = new QHBoxLayout;

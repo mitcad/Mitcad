@@ -38,7 +38,19 @@ Condition: one face cuts the blend over the gap, and its seam, or the seam's
 line from a vertex on the common face, crosses the blend between the contacts
 inside the gap, more than 1e-6 from its ends. Where another face stands at the
 foot between the ends, or a piece cannot be made, the ends are not joined. A
-cut that crosses no seam is made as before. No tolerance is new.
+cut that crosses no seam is made as before.
+
+The limit of 1e-6 mm along the rim (aEps) tells a seam inside the gap from one at a
+rim's end. Both the seam's vertex on the foot and the rim's end are points of the
+body, and two of its vertices are Precision::Confusion() (1e-7 mm) apart at least:
+ten times that. Measured on the strip of port test 7758, the seam d inside the gap
+from a rim's end: right from 0.0025 on; from there down to 1e-6 the second piece is
+too short for its vertices and the ends are refused; nearer than that no seam is
+found, the cut is one curve, and the seam that starts at the rim's end is not taken
+down to it: a body that is not valid, up to 9e-7 outside the gap, from where on it is
+right again. So the limit only parts two failures, and no other value of it would
+mend either; the seam at the rim's end is a ticket of its own. (Port test: 0.01,
+2e-6 and 5e-7 inside, 2e-6 outside.)
 
 It needs 3996 and 4436 before it (the seam's stretch on both its sides, and
 its removal where the join is given up).

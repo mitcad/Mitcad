@@ -16,8 +16,8 @@
 # bar and a taskbar, it is resizable, its frame lies within the screen's
 # available area, and the page list is as wide as its entries; on its
 # Appearance page (Home in the page list: its first page, below the Look
-# heading) the minimum is that page's, and it fits too. Once, Preferences on its Navigation page and on its Cloud page
-# (mitcad#1394), each made as low as it goes, then 160 pixels taller: the
+# heading) the minimum, one for all pages (mitcad#8166), fits too. Once, Preferences on its Navigation page and on its Cloud page
+# (mitcad#1394), each made as low as shows the page whole, then 160 pixels taller: the
 # page fills the window's height (its last line ends within
 # the bottom margin of the area the window gives it), and its list (the
 # bindings table, the known brokers) takes the height the page has to
@@ -55,6 +55,14 @@ public static class PreferencesTestWindow {
     public static int Height(IntPtr hwnd) {
         RECT r;
         return GetWindowRect(hwnd, out r) ? r.Bottom - r.Top : 0;
+    }
+
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hwnd, out RECT rect);
+
+    // The height of its title bar and borders.
+    public static int FrameHeight(IntPtr hwnd) {
+        RECT r;
+        return GetClientRect(hwnd, out r) ? Height(hwnd) - (r.Bottom - r.Top) : 0;
     }
 
     // The window's outer width (0 when it is not known).
@@ -133,6 +141,13 @@ function Preferences-Fit([string]$Pattern, [string]$Description) {
   $minimum = Since-Match '^Preferences minimum (\d+) x (\d+), ([a-z]+)$'
   if (-not $minimum) { Ui-Fail "Preferences' minimum size is not logged" }
   Fits 'the minimum size' ([int]$minimum.Groups[1].Value) ([int]$minimum.Groups[2].Value)
+  # Every page's rows wrap, those of the pages not shown too (mitcad#8166):
+  # the window can be made narrower than it opens, by a tenth at least.
+  if ([int]$minimum.Groups[1].Value * 10 -gt [int]$asked.Groups[1].Value * 9) {
+    $least = @(Ui-LogLines | Select-Object -Skip $script:UiMark | Where-Object { $_ -match '^Preferences page least: ' })
+    Ui-Fail ("Preferences opens $($asked.Groups[1].Value) wide and gets no narrower than " +
+             "$($minimum.Groups[1].Value): $($least -join '; ')")
+  }
   if ($minimum.Groups[3].Value -ne 'resizable') { Ui-Fail "Preferences cannot be resized ($($minimum.Groups[3].Value))" }
   Write-Host 'ok   Preferences can be resized'
   $frame = Since-Match '^Preferences frame (\d+) x (\d+) at (-?\d+),(-?\d+) on a screen of (\d+) x (\d+) at (-?\d+),(-?\d+)$'
@@ -194,8 +209,8 @@ function Page-Shot([string]$Shot, [string]$Window, [int]$Area) {
 }
 
 # Page-Fills Page key "line" shot least: Preferences opened on the page (by
-# its key), made as low as Windows lets it be (its minimum with the frame),
-# then 160 pixels taller (mitcad#1394), then closed: the page's list
+# its key), made as low as still shows the page whole (lower, the page
+# scrolls, mitcad#8157), then 160 pixels taller (mitcad#1394), then closed: the page's list
 # ("line") takes the height the page has to spare, at least `least` pixels
 # in the lowest window, and the page fills the area the window gives it;
 # pictures <shot>-min.png and <shot>-tall.png.
@@ -203,34 +218,31 @@ function Page-Fills([string]$Page, [string]$Key, [string]$Line, [string]$Shot, [
   Ui-Mark
   Ui-Step "Preferences: $Page ($Key)"      { Ui-Key $Key }
   Ui-ExpectNew "Preferences opened: $Page, " "Preferences on its $Page page"
-  Ui-ExpectNew 'Preferences minimum ' 'Preferences shown'
+  Ui-ExpectNew 'Preferences page whole at ' 'Preferences shown'
   Ui-ExpectNew "$Line " "the $Page page laid out"
-  $frame = Since-Match '^Preferences frame (\d+) x (\d+) at '
-  if (-not $frame) { Ui-Fail "Preferences' frame is not logged" }
-  $frameWidth = [int]$frame.Groups[1].Value
+  $whole = Since-Match '^Preferences page whole at (\d+) high$'
+  if (-not $whole) { Ui-Fail "the height that shows the $Page page whole is not logged" }
   Ui-FocusDialog '^Preferences$'
   $dialog = $script:UiTarget
-  # Lower than any minimum: Windows keeps the window at its own. The page
-  # logs a new line only when the height changed (not when Preferences
-  # opened that low): the last one since it opened is the lowest window's,
-  # once the sync has waited for the page's watched timer.
-  Ui-Step 'Preferences as low as it goes'  {
-    if (-not [PreferencesTestWindow]::Resize($dialog, $frameWidth, 100)) { Ui-Fail 'Preferences was not resized' }
+  # At the window's own outer width: the logged frame leaves out Windows'
+  # invisible resize borders, so a resize to it made the window 14 pixels
+  # narrower, and Navigation's last line wrapped once more since
+  # mitcad#2561's inset.
+  $outerWidth = [PreferencesTestWindow]::Width($dialog)
+  if ($outerWidth -le 0) { Ui-Fail "Preferences' width is not known" }
+  $lowOuter = [int]$whole.Groups[1].Value + [PreferencesTestWindow]::FrameHeight($dialog)
+  # The page logs a new line only when the height changed (not when
+  # Preferences opened that low): the last one since it opened is the lowest
+  # window's, once the sync has waited for the page's watched timer.
+  Ui-Step 'Preferences as low as its page' {
+    if (-not [PreferencesTestWindow]::Resize($dialog, $outerWidth, $lowOuter)) { Ui-Fail 'Preferences was not resized' }
   }
   Ui-Sync
   $low = Page-Layout 'lowest' $Line
   Page-Shot $Shot 'min' $low[1]
-  $lowOuter = [PreferencesTestWindow]::Height($dialog)
-  # Taller at the lowest window's own width: the logged frame leaves out
-  # Windows' invisible resize borders, so a resize to it made the window
-  # 14 pixels narrower than the lowest one, and Navigation's last line,
-  # wrapped to two lines there since mitcad#2561's inset, took 16 of the
-  # pixels the check expects the table to take.
-  $lowOuterWidth = [PreferencesTestWindow]::Width($dialog)
-  if ($lowOuterWidth -le 0) { Ui-Fail "Preferences' width is not known" }
   Ui-Mark
   Ui-Step 'Preferences 160 pixels taller'  {
-    if (-not [PreferencesTestWindow]::Resize($dialog, $lowOuterWidth, $lowOuter + 160)) { Ui-Fail 'Preferences was not resized' }
+    if (-not [PreferencesTestWindow]::Resize($dialog, $outerWidth, $lowOuter + 160)) { Ui-Fail 'Preferences was not resized' }
   }
   if ([PreferencesTestWindow]::Height($dialog) -le $lowOuter) {
     Ui-Fail "Preferences stays $lowOuter pixels high (outer) when asked for $($lowOuter + 160)"

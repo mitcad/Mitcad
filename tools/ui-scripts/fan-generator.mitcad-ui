@@ -1,0 +1,266 @@
+# SPDX-License-Identifier: MIT
+# Fan (mitcad#8138; app/command-notes/fan.md), in an empty design:
+#   1. Placed on XY by its row in the browser with its defaults: the preview
+#      has a rotor and its frame, the view the way the air flows and the
+#      rotor turns. Cancel leaves no body and no parameter.
+#   2. An axial fan: nine blades typed and a motor mount of 60 mm. A frame of
+#      80 mm keeps the nine blades and brings its own hole spacing; one of
+#      40 mm has no room for the mount, the panel says so, and at 120 mm the
+#      60 mm are back. OK makes a rotor and a housing.
+#   3. Its study (app/command-notes/simulate-fan.md): the Fan tab, New Study,
+#      Fan Operating Point with the fan as read, the way the air enters and the
+#      rotation, turned round and back; Solve; Fan Results with the numbers and
+#      the pressure over the flow.
+#   4. A ducted fan: as many stator as rotor blades are pointed out, not
+#      refused.
+#   5. A blower with blades curved forward: a rotor, a housing and a lid.
+#   6. The axial fan edited from the timeline: what was typed is back; a bore
+#      wider than the hub is refused in words; five blades, the bodies keep
+#      their names. Undo and Redo.
+#   7. A fan stored with flat plates, whose definition has no camber, opens
+#      with 0 %, not with the camber a new plate starts with.
+# Run by tools/ui-fan-generator-test.sh in the Floating and the Docked
+# layout.
+expect-ever 'Browser arrow Root/Origin at' 30
+wait-idle
+
+# 1. The defaults previewed on XY, and canceled.
+mark
+command solid.fan
+expect-log '^Command Fan started' 30
+click-logged '^Browser arrow Root/Origin at '
+wait-idle 60
+expect-log '^Browser Root/Origin/XY at ' 10
+expect-choice-text kind '^Axial$'
+expect-choice-text standard_size '^120 mm$'
+mark
+click-logged '^Browser Root/Origin/XY at '
+expect-log '^Place Fan: .*plane xy' 30
+wait-log '^Preview Fan: ok' 60
+wait-idle
+expect-log '^Preview bodies: .* new' 10
+expect-log '^Preview marker direction Fan Air Flow: 0.000,0.000,-1.000$' 10
+expect-log '^Preview marker direction Fan Rotation: 0.000,1.000,0.000$' 10
+expect-model-text '{"query":"fan","preview":true}' 'kind' '^axial$'
+expect-input-text stations.2.camber_position_ratio '^50 ?%$'
+mark
+button '^Cancel$'
+wait-log '^Command Fan cancelled' 30
+wait-idle
+expect-model-text '{"query":"bodies"}' '0' '^null$'
+expect-model-text '{"query":"parameters"}' '0' '^null$'
+
+# 2. An axial fan; what is typed stays over a change of size.
+mark
+command solid.fan
+expect-log '^Command Fan started' 30
+click-logged '^Browser Root/Origin/XY at '
+expect-log '^Place Fan: .*plane xy' 30
+wait-log '^Preview Fan: ok' 60
+wait-idle
+mark
+type-in '^Panel Fan input count at ' '9'
+wait-log '^Preview Fan: ok' 60
+wait-idle
+mark
+type-in '^Panel Fan input mount_diameter at ' '60 mm'
+wait-log '^Preview Fan: ok' 60
+wait-idle
+mark
+qt-choice input_standard_size '80 mm'
+wait-log '^Preview Fan: ok' 60
+wait-idle
+expect-input-text count '^9$'
+expect-input-text frame_hole_spacing '^71[.]5 ?mm$'
+expect-input-text mount_diameter '^60 ?mm$'
+mark
+qt-choice input_standard_size '40 mm'
+wait-log '^Preview Fan: ok' 60
+wait-log '^Panel Fan note size_note: .*Not possible in a fan of this size[^\n]*:\s+Mount Diameter 60 ?mm: ' 10
+wait-idle
+expect-input-text count '^9$'
+expect-input-text frame_hole_spacing '^32 ?mm$'
+capture-model-number small '{"query":"fan","preview":true}' opening_diameter
+expect-near ${small} 38 0 1.5
+mark
+qt-choice input_standard_size '120 mm'
+wait-log '^Preview Fan: ok' 60
+wait-idle
+expect-input-text mount_diameter '^60 ?mm$'
+expect-input-text frame_hole_spacing '^105 ?mm$'
+mark
+button '^OK$'
+wait-log '^Added fan [(]Axial[)], 9 blades, diameter 113[.]2, clockwise, in its housing, hub cup$' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"bodies"}' '0.name' '^Rotor$'
+expect-model-text '{"query":"bodies"}' '1.name' '^Housing$'
+expect-model-text '{"query":"bodies"}' '2' '^null$'
+
+# 3. The axial fan's study.
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_'
+wait-idle
+mark
+ribbon-tab SIMULATE_FAN
+wait-log '^Ribbon tab shown: SIMULATE_FAN$'
+wait-idle
+expect-command-enabled simulate.fan_point false
+expect-command-enabled simulate.fan_results false
+mark
+command simulate.new_study
+wait-log '^Command New Study started'
+key Return
+wait-log '^Simulation study added: Fan1$'
+wait-log '^Simulation study type of Fan1: fan$'
+expect-command-enabled simulate.fan_point true
+expect-command-enabled simulate.fan_results false
+expect-command-enabled simulate.pump_point false
+mark
+command simulate.fan_point
+wait-log '^Command Fan Operating Point started'
+wait-log '^Fan of Fan1: axial, 9 blades, clockwise$' 60
+# The gap is 1 mm. It is measured on triangles within 0.009 mm of the bodies,
+# those of the round opening inside it: 0.991 to 1 mm.
+wait-log '^Panel Fan Operating Point table fan: Type: Axial fan; Blades: 9; Diameter: 113.mm; Tip gap: (0[.]99[0-9]|1[.]00).mm; '
+wait-log '^Panel Fan Operating Point note fan: Turns clockwise seen from behind, looking to where the air comes from[.]'
+type-in '^Panel Fan Operating Point input rotation_speed at ' '2500'
+key Tab
+wait-log '^Simulation scene: Fan1 2 arrows [[]Air; 2500.rpm[]], 1 lines, 0 marks$'
+# Turned the other way it also blows the other way: looking to where the air
+# comes from, now the other side, its rotation is told as before. The note says
+# that the rear edges go ahead.
+mark
+button '.*' input_reverse
+wait-log '^Fan of Fan1: axial, 9 blades, clockwise$' 60
+wait-log '^Panel Fan Operating Point note fan: [\s\S]*As set, the blades turn with their rear edge ahead'
+mark
+button '.*' input_reverse
+wait-log '^Fan of Fan1: axial, 9 blades, clockwise$' 60
+wait-log '^Panel Fan Operating Point note fan: (?![\s\S]*As set, the blades turn)'
+mark
+button '^OK$'
+wait-log '^Fan operating point of Fan1: [{].*"rotation_speed":2500,"temperature":15[}]$'
+wait-idle
+mark
+command simulate.solve
+wait-log '^Fan solved: Fan1 flow [0-9.]+.m³/h, pressure [0-9.]+.Pa, power [0-9.]+.W$' 120
+wait-idle
+expect-command-enabled simulate.fan_results true
+mark
+command simulate.fan_results
+wait-log '^Simulation results panel: Fan1, solved$'
+wait-log '^Simulation scene: Fan1 2 arrows [[]Air [0-9.]+.m³/h; 2500.rpm[]], 1 lines, 0 marks$'
+wait-log '^Panel Fan Results table numbers: Best flow: [0-9.]+.m³/h; Pressure: [0-9.]+.Pa; Shaft power: '
+wait-log '^Panel Fan Results chart curve: Flow [(]m³/h[)] / Pressure [(]Pa[)]: [0-9]+ points, '
+mark
+button '^OK$'
+wait-log '^Simulation results kept in the view: Fan1$'
+wait-idle
+expect-never 'Simulation study refused|Fan operating point refused|Fan of [^ ]+ not read|Flow study query|Simulation solve [^ ]+ (refused|stopped)'
+mark
+workspace DESIGN
+wait-log '^Ribbon tab shown: SOLID$'
+wait-idle
+
+# 4. A ducted fan with a stator blade for each rotor blade.
+mark
+command solid.fan
+expect-log '^Command Fan started' 30
+mark
+qt-choice input_kind 'Ducted'
+wait-idle
+click-logged '^Browser Root/Origin/XY at '
+expect-log '^Place Fan: .*plane xy' 30
+wait-log '^Preview Fan: ok' 60
+wait-idle
+expect-input-text diameter '^70 ?mm$'
+mark
+type-in '^Panel Fan input stator_count at ' '6'
+wait-log '^Preview Fan: ok' 60
+wait-log '^Panel Fan note fan_note: .*both divisible by 6' 10
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added fan [(]Ducted[)], 6 blades, diameter 70, clockwise, in its housing, hub spinner$' 60
+wait-idle
+expect-model-text '{"query":"fan","uid":"F2"}' 'stator_blades' '^6$'
+
+# 5. A blower whose blades are curved forward.
+mark
+command solid.fan
+expect-log '^Command Fan started' 30
+mark
+qt-choice input_kind 'Blower'
+wait-idle
+click-logged '^Browser Root/Origin/XY at '
+expect-log '^Place Fan: .*plane xy' 30
+wait-log '^Preview Fan: ok' 60
+wait-idle
+mark
+qt-choice input_wheel_blades 'Forward'
+wait-log '^Preview Fan: ok' 60
+wait-idle
+expect-input-text count '^24$'
+expect-input-text wheel_outlet_angle '^140 ?(deg|°)$'
+mark
+button '^OK$'
+wait-log '^Added fan [(]Blower[)], 24 blades, diameter 80, clockwise, in its housing, hub plain$' 60
+wait-idle
+expect-model-text '{"query":"fan","uid":"F3"}' 'parts.2' '^lid$'
+expect-never 'Failed features: [^n]'
+
+# 6. The axial fan edited.
+mark
+dblclick-logged '^Timeline Fan1 at '
+wait-log '^Editing F1 with Fan$' 30
+wait-log '^Preview Fan: ok' 60
+wait-idle
+expect-choice-text standard_size '^120 mm$'
+expect-input-text count '^9$'
+expect-input-text mount_diameter '^60 ?mm$'
+mark
+type-in '^Panel Fan input bore_diameter at ' '80 mm'
+wait-log '^Preview Fan: failed: ' 60
+wait-log '^Panel Fan error: .*bore' 10
+wait-idle
+mark
+type-in '^Panel Fan input bore_diameter at ' '4 mm'
+wait-log '^Preview Fan: ok' 60
+wait-idle
+mark
+type-in '^Panel Fan input count at ' '5'
+wait-log '^Preview Fan: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F1' 60
+wait-idle
+expect-model-text '{"query":"fan","uid":"F1"}' 'blades' '^5$'
+expect-model-text '{"query":"bodies"}' '0.uid' '^F1[.]b0$'
+expect-model-text '{"query":"bodies"}' '1.uid' '^F1[.]b1$'
+command edit.undo
+wait-idle
+expect-model-text '{"query":"fan","uid":"F1"}' 'blades' '^9$'
+command edit.redo
+wait-idle
+expect-model-text '{"query":"fan","uid":"F1"}' 'blades' '^5$'
+
+# 7. Flat plates stay flat.
+mark
+model-command '{"cmd":"add_feature","def":{"type":"fan","kind":"axial","plane":"xy","diameter":100,"count":4,"hub":{"type":"plain","diameter":40,"length":20},"stations":[{"id":"s1","radius":20,"blade_angle":"40 deg","section":{"type":"plate","chord":14,"thickness":1.5}},{"id":"s2","radius":50,"blade_angle":"40 deg","section":{"type":"plate","chord":14,"thickness":1.5}}],"twist_axis_ratio":0.5,"operation":"new_body"}}'
+wait-idle
+expect-log '^Timeline Fan4 at ' 10
+mark
+dblclick-logged '^Timeline Fan4 at '
+wait-log '^Editing F4 with Fan$' 30
+wait-log '^Preview Fan: ok' 60
+wait-idle
+expect-input-text stations.1.camber_ratio '^0 ?%$'
+expect-input-text stations.1.camber_position_ratio '^50 ?%$'
+mark
+button '^Cancel$'
+wait-log '^Command Fan cancelled' 30
+wait-idle
+expect-never 'OCCT view event failed|TestDriver: FAIL|Failed features: [^n]'

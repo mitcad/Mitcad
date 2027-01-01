@@ -1,0 +1,141 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Blends: a post's foot is blended on past a pin that ends just before the blend's contact
+(W-549).
+
+The case: a round post of radius 10 on a plate, a round pin of radius 1 about (0, 10.4999) and
+3 high at its foot, the foot chamfered by 1.5. The pin ends 0.0001 before the chamfer's contact on
+the plate. The result was a valid solid, 0.224 mm3 short, with a tolerance of 0.11.
+
+The cause: ChFi3d_JoinAcrossNotches joins the two ends of the foot at the pin by a piece that runs
+on past it, and drops that piece where it has no width, as over a rib just as high as the blend
+(6219, 7963). A width up to ten times the tolerance of the walk, 0.001, counted as none, and the
+two ends were left to a corner each, whose filled faces are not the blend's.
+
+Now the least width of the pieces is found itself, between the 200 steps too (ChFi3d_LeastWidth),
+and over a rib only one that the kernel does not tell from none (Precision::Confusion) counts as
+none. A neck that narrow which still does not touch (above a tenth of it) is an error: the corners
+there are the same wrong ones. A rib whose top lies on the contact from end to end is no such neck
+and stays as it was. For two stripes on one notched face, where material is taken away, the limit
+is as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/patches/8549-chfi3d-foot-blended-on-past-a-pin-just-short-of-its-contact.md.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -41517,6 +41517,55 @@
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_LeastWidth
++// purpose  : The least distance of the curve C, from f to l, to the curve O (W-549): the
++//            nearest of 200 steps, and between its neighbours the least one itself. A step
++//            alone misses it by the square of the step, more than a narrow piece is wide.
++//            AtEnds is the greater of the two at the ends of C.
++//=======================================================================
++static double ChFi3d_LeastWidth(const occ::handle<Geom_Curve>& C,
++                                const double                   f,
++                                const double                   l,
++                                const occ::handle<Geom_Curve>& O,
++                                double&                        AtEnds)
++{
++  const auto width = [&](const double t) {
++    GeomAPI_ProjectPointOnCurve aPr(C->Value(t), O);
++    return aPr.NbPoints() > 0 ? aPr.LowerDistance() : RealLast();
++  };
++  AtEnds        = std::max(width(f), width(l));
++  double aLeast = RealLast(), aBest = f;
++  for (int k = 0; k <= 200; k++)
++  {
++    const double t = f + (l - f) * k / 200.;
++    const double w = width(t);
++    if (w < aLeast)
++    {
++      aLeast = w;
++      aBest  = t;
++    }
++  }
++  const double aStep = std::abs(l - f) / 200.;
++  double       a     = std::max(std::min(f, l), aBest - aStep);
++  double       b     = std::min(std::max(f, l), aBest + aStep);
++  for (int k = 0; k < 60 && b - a > Precision::PConfusion(); k++)
++  {
++    const double t1 = a + 0.381966011250105 * (b - a), t2 = b - 0.381966011250105 * (b - a);
++    const double w1 = width(t1), w2 = width(t2);
++    aLeast = std::min(aLeast, std::min(w1, w2));
++    if (w1 <= w2)
++    {
++      b = t2;
++    }
++    else
++    {
++      a = t1;
++    }
++  }
++  return aLeast;
++}
++
+ //=======================================================================
+ // function : ChFi3d_JoinAcrossNotches
+ // purpose  : Two ends of analytic blends (of two stripes, or the two ends
+@@ -43354,27 +43403,40 @@
+             // in one point, where the piece over the notch has no width and
+             // its face would be pinched, an invalid solid. Not joined. Nor
+             // over a rib just as high as the blend, mitcad#7963.)
++            // (W-549: told by the least width itself. Over a rib a neck beside
++            // what is higher than the blend, a pin that ends just before the
++            // contact, is a piece as good as any down to the lengths the kernel
++            // tells apart. Taken for none up to 0.001, the ends got a corner
++            // each, valid and 0.22 mm3 short. A neck narrower still that does
++            // not touch is an error for the same reason; a rib as high as the
++            // blend is none, its top has no width from end to end.)
+             if ((SB != SA && Nb.IsSame(Na)) || aOverRib)
+             {
+-              bool aPinched = false;
+-              for (int i = 1; i <= aPieces.Length() && !aPinched; i++)
+-              {
+-                const ChFiDS_FaceInterference& FC = aPieces.Value(i)->Interference(ons);
+-                const ChFiDS_FaceInterference& FO = aPieces.Value(i)->Interference(opp);
+-                const occ::handle<Geom_Curve>& CC = DStr.Curve(FC.LineIndex()).Curve();
+-                const occ::handle<Geom_Curve>& CO = DStr.Curve(FO.LineIndex()).Curve();
+-                for (int k = 0; k <= 200 && !aPinched; k++)
+-                {
+-                  const gp_Pnt P = CC->Value(FC.FirstParameter() + (FC.LastParameter() - FC.FirstParameter()) * k / 200.);
+-                  GeomAPI_ProjectPointOnCurve aPr(P, CO);
+-                  aPinched = aPr.NbPoints() > 0 && aPr.LowerDistance() <= 10. * tol3d;
+-                }
+-              }
+-              if (aPinched)
++              const double aNone  = aOverRib ? Precision::Confusion() : 10. * tol3d;
++              double       aLeast = RealLast();
++              bool         isFlat = false;
++              for (int i = 1; i <= aPieces.Length(); i++)
++              {
++                const ChFiDS_FaceInterference& FC = aPieces.Value(i)->Interference(ons);
++                const ChFiDS_FaceInterference& FO = aPieces.Value(i)->Interference(opp);
++                double                         anAtEnds = 0.;
++                aLeast = std::min(aLeast,
++                                  ChFi3d_LeastWidth(DStr.Curve(FC.LineIndex()).Curve(),
++                                                    FC.FirstParameter(),
++                                                    FC.LastParameter(),
++                                                    DStr.Curve(FO.LineIndex()).Curve(),
++                                                    anAtEnds));
++                isFlat = isFlat || anAtEnds <= aNone;
++              }
++              if (aOverRib && !isFlat && aLeast <= aNone && aLeast > 0.1 * aNone)
++              {
++                throw StdFail_NotDone("JoinAcrossNotches : the blend is too narrow beside what stands at its edge");
++              }
++              if (aLeast <= aNone)
+               {
+                 dropPieces();
+               }
+             }
+             if (aPieces.IsEmpty())
+             {
+               restore();

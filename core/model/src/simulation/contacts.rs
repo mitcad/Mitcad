@@ -16,7 +16,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Entities, SimulationStudy, StudyKind};
+use super::{BodyNames, Entities, SimulationStudy, StudyKind};
+use crate::ids::BodyUid;
 use crate::topo::FaceName;
 
 /// A contact conductance in W/(m²·K) is this many of the solver's
@@ -58,14 +59,22 @@ fn is_false(value: &bool) -> bool {
     !*value
 }
 
-/// A contact of a study: two sets of faces, each on one body.
+/// A contact of a study: two sets of faces, each on one body, or a body
+/// that touches itself.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StudyContact {
     pub name: String,
     #[serde(rename = "type", default)]
     pub kind: ContactType,
-    /// The faces of each side.
+    /// The faces of each side; none with `itself`. The same faces on both:
+    /// their body touches itself there.
+    #[serde(default)]
     pub sides: [Vec<FaceName>; 2],
+    /// The body that touches itself with all its outer faces (mitcad#8099).
+    /// Kept as the body, not as its faces: those it has when the study is
+    /// solved count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub itself: Option<BodyUid>,
     /// Found by the automatic detection; a fresh detection updates or
     /// drops it. One added by hand stays as it is.
     #[serde(default, skip_serializing_if = "is_false")]
@@ -98,6 +107,16 @@ impl StudyContact {
         }
     }
 
+    /// Whether a body touches itself there: named whole, or by the same faces
+    /// on both sides.
+    pub fn touches_itself(&self) -> bool {
+        let [a, b] = &self.sides;
+        self.itself.is_some()
+            || !a.is_empty()
+                && a.iter().all(|face| b.contains(face))
+                && b.iter().all(|face| a.contains(face))
+    }
+
     /// Whether the two contacts join some of the same faces: a face shared
     /// on each side, in either order.
     fn overlaps(&self, sides: &[Vec<FaceName>; 2]) -> bool {
@@ -108,8 +127,9 @@ impl StudyContact {
 }
 
 /// Why the study's contacts cannot be kept, if they cannot: names given
-/// and once each, both sides naming faces, the tolerance not negative.
-pub(super) fn check_contacts(study: &SimulationStudy) -> Result<(), String> {
+/// and once each, both sides naming faces or a study body touching itself,
+/// the tolerance not negative.
+pub(super) fn check_contacts(study: &SimulationStudy, names: &BodyNames<'_>) -> Result<(), String> {
     let name = &study.name;
     for (i, contact) in study.contacts.iter().enumerate() {
         let label = &contact.name;
@@ -119,7 +139,24 @@ pub(super) fn check_contacts(study: &SimulationStudy) -> Result<(), String> {
         if study.contacts[..i].iter().any(|c| c.name == *label) {
             return Err(format!("{name}: contact {label} is listed more than once"));
         }
-        if contact.sides.iter().any(Vec::is_empty) {
+        if let Some(body) = contact.itself {
+            if !contact.sides.iter().all(Vec::is_empty) {
+                return Err(format!(
+                    "{name}: contact {label} takes faces or a body that touches itself, not both"
+                ));
+            }
+            if !study.bodies.iter().any(|b| b.body == body) {
+                return Err(format!(
+                    "{name}: contact {label}: body {} is not one of the study's bodies",
+                    names.body(body)
+                ));
+            }
+            if contact.kind == ContactType::Bonded {
+                return Err(format!(
+                    "{name}: contact {label}: a body that touches itself cannot be bonded; make the contact separating, frictionless or a friction contact"
+                ));
+            }
+        } else if contact.sides.iter().any(Vec::is_empty) {
             return Err(format!("{name}: contact {label} needs faces on both sides"));
         }
         if let Some(tolerance) = contact.tolerance
@@ -156,6 +193,34 @@ pub(super) fn check_contacts(study: &SimulationStudy) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// What keeps a study of another kind than nonlinear from being solved with a
+/// body that touches itself, in words (mitcad#8099): only the nonlinear
+/// analysis pairs a contact's faces on the bodies as they are bent.
+pub fn itself_problems(study: &SimulationStudy) -> Vec<String> {
+    if study.kind == StudyKind::Nonlinear {
+        return Vec::new();
+    }
+    study
+        .contacts
+        .iter()
+        .filter(|contact| !contact.suppressed && contact.itself.is_some())
+        .map(|contact| {
+            format!(
+                "contact {}: a body touches itself only in a nonlinear study; suppress or delete the contact",
+                contact.name
+            )
+        })
+        .collect()
+}
+
+/// The first name `Contact<n>` that none of `contacts` has.
+pub(crate) fn free_name(contacts: &[StudyContact]) -> String {
+    (1..)
+        .map(|n| format!("Contact{n}"))
+        .find(|n| !contacts.iter().any(|c| c.name == *n))
+        .expect("a free name")
 }
 
 /// Whether the study has a contact that opens and closes (not suppressed):
@@ -215,14 +280,11 @@ pub fn merge_found(contacts: &[StudyContact], found: Vec<[Vec<FaceName>; 2]>) ->
         }
     }
     for sides in fresh {
-        let name = (1..)
-            .map(|n| format!("Contact{n}"))
-            .find(|n| !merged.iter().any(|c| c.name == *n))
-            .expect("a free name");
         merged.push(StudyContact {
-            name,
+            name: free_name(&merged),
             kind: ContactType::Bonded,
             sides,
+            itself: None,
             automatic: true,
             suppressed: false,
             tolerance: None,
@@ -235,21 +297,24 @@ pub fn merge_found(contacts: &[StudyContact], found: Vec<[Vec<FaceName>; 2]>) ->
 
 /// The solver's contacts of the study's rows that are not suppressed;
 /// `faces` turns a row's faces into the mesh's face tags (refusing in words
-/// a face no study body has).
+/// a face no study body has), `outer_faces` gives those of a whole body.
 pub fn solver_contacts(
     study: &SimulationStudy,
     faces: impl Fn(&str, &Entities) -> Result<Vec<u32>, String>,
+    outer_faces: impl Fn(BodyUid) -> Vec<u32>,
 ) -> Result<Vec<mitcad_fea::Contact>, String> {
-    solver_contacts_of(&study.contacts, study.contact_tolerance, faces)
+    solver_contacts_of(&study.contacts, study.contact_tolerance, faces, outer_faces)
 }
 
 /// The solver's contacts of `contacts` that are not suppressed, a row
 /// without a tolerance of its own taking `tolerance` (mm); a conductance
-/// in the solver's units (mitcad#3332).
+/// in the solver's units (mitcad#3332); `outer_faces` gives every face tag
+/// of a body that touches itself (mitcad#8099).
 pub fn solver_contacts_of(
     contacts: &[StudyContact],
     tolerance: f64,
     faces: impl Fn(&str, &Entities) -> Result<Vec<u32>, String>,
+    outer_faces: impl Fn(BodyUid) -> Vec<u32>,
 ) -> Result<Vec<mitcad_fea::Contact>, String> {
     let mut out = Vec::new();
     for contact in contacts.iter().filter(|c| !c.suppressed) {
@@ -263,6 +328,14 @@ pub fn solver_contacts_of(
                 },
             )
         };
+        // A body touching itself: every outer face of it, on both sides.
+        let sides = match contact.itself {
+            Some(body) => {
+                let faces = outer_faces(body);
+                [faces.clone(), faces]
+            }
+            None => [side(&contact.sides[0])?, side(&contact.sides[1])?],
+        };
         out.push(mitcad_fea::Contact {
             name: contact.name.clone(),
             kind: match contact.kind {
@@ -273,7 +346,7 @@ pub fn solver_contacts_of(
                     coefficient: contact.friction.unwrap_or(0.0),
                 },
             },
-            sides: [side(&contact.sides[0])?, side(&contact.sides[1])?],
+            sides,
             tolerance: contact.tolerance.unwrap_or(tolerance),
             conductance: contact.conductance.map(|h| h * W_M2K_TO_SOLVER),
         });

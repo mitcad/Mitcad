@@ -14,7 +14,9 @@
 #   5. the machine with a tool changer: Post Process… writes setup.cnc;
 #   6. Save as My Post… in Post Process: what the controller does not take
 #      is ticked; the copy writes mine.cnc (the wrappers compare it with
-#      setup.cnc).
+#      setup.cnc);
+#   7. Edit Machine's Controller: the TwoTrees TTC6050's (mitcad#8002) kept
+#      by the machine.
 wait-idle
 wait-log '^Browser CAM: Setup 1 \[Facing 1 [a-z_]+, Facing 2 [a-z_]+\]$' 30
 
@@ -136,4 +138,26 @@ type "${MITCAD_TEST_WORK}/mine.cnc"
 key Return
 wait-log '^CAM post written: .*mine[.]cnc: my:my-richauto-dsp, millimetres, [1-9][0-9]* lines$' 30
 expect-file "${MITCAD_TEST_WORK}/mine.cnc"
+
+# 7. The TwoTrees TTC6050's controller (mitcad#8002) for the machine, kept
+#    and shown again.
+mark
+command make.cam_machines
+focus-dialog '^CNC Libraries$'
+wait-log '^CAM machine shown: router: '
+button '.*' camEditMachine
+focus-dialog '^Edit Machine$'
+qt-choice camMachineController 'TwoTrees TTC6050 GRBL_ESP32'
+mark
+button '^OK$'
+wait-log '^CAM machine set: router$'
+expect-model-text '{"query": "cam_machines"}' machines.id=router.machine.controller '^twotrees_ttc6050$'
+focus-dialog '^CNC Libraries$'
+button '.*' camEditMachine
+focus-dialog '^Edit Machine$'
+expect-widget-property camMachineController currentText 'TwoTrees TTC6050 GRBL_ESP32'
+key Escape
+focus-dialog '^CNC Libraries$'
+key Escape
+wait-log '^CAM machines dialog closed$'
 expect-never 'TestDriver: FAIL|CAM my post refused|CAM my post not copied|CAM setup refused'

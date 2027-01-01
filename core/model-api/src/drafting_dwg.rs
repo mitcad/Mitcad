@@ -13,16 +13,21 @@
 //! no 2D content adds no drawing. Its external references are loaded from
 //! their files (mitcad#5192), as `drafting_import_dxf` loads a DXF file's:
 //! `xrefs` counts them, and a note says how many were not found.
+//! `drafting_export_dwg` (mitcad#8119) writes a drawing as a `.dwg` file, as
+//! `drafting_export_dxf` writes it as DXF: its model space and each sheet as
+//! a layout with its viewports.
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiError;
 use super::dispatch::named_enum;
-use super::drafting_dxf::{fit_model_views, model_space_view, sheets_of};
+use super::drafting_dxf::{fit_model_views, for_a_dwg, model_space_view, sheets_of};
 use mitcad_model::Document;
 use mitcad_model::datum::Vec3;
-use mitcad_model::drafting::dwg::read_file;
+use mitcad_model::drafting::dwg::{Version, read_file, write_file};
+use mitcad_model::drafting::dxf::DxfVersion;
+use mitcad_model::drafting::dxf::constraints::{export_notes, not_carried};
 // Recover (mitcad#5229).
 use super::drafting_dxf::recovered_json;
 use super::drafting_dxf::unread_regions_json;
@@ -71,10 +76,25 @@ named_enum! {
             #[serde(default)]
             recover: bool,
         },
+        "drafting_export_dwg" => Export {
+            /// The drawing (`D1`, or its name).
+            drawing: String,
+            /// The `.dwg` file written.
+            path: String,
+            /// The version written: `r2000`, `r2004`, `r2007`, `r2010`,
+            /// `r2013` or `r2018`; the drawing's own when left out (R2000
+            /// for one that is not written).
+            #[serde(default)]
+            version: Option<String>,
+            /// What the Model tab shows, two opposite corners in the model
+            /// space: written as the file's active view.
+            #[serde(default)]
+            active_view: Option<[[f64; 2]; 2]>,
+        },
     }
 }
 
-/// Runs `drafting_import_dwg`.
+/// Runs `drafting_import_dwg` and `drafting_export_dwg`.
 pub(crate) fn run<K: Kernel>(
     doc: &mut Document<K>,
     command: DraftingDwgCommand,
@@ -87,6 +107,12 @@ pub(crate) fn run<K: Kernel>(
             only_with_2d,
             recover,
         } => import(doc, &path, name, fit_model, only_with_2d, recover),
+        DraftingDwgCommand::Export {
+            drawing,
+            path,
+            version,
+            active_view,
+        } => export(doc, &drawing, &path, version.as_deref(), active_view),
     }
 }
 
@@ -207,6 +233,42 @@ fn import<K: Kernel>(
         answer["recovered"] = recovered_json(&uid, recovery);
     }
     Ok(answer)
+}
+
+/// Runs `drafting_export_dwg` (mitcad#8119).
+fn export<K: Kernel>(
+    doc: &Document<K>,
+    drawing: &str,
+    path: &str,
+    version: Option<&str>,
+    active: Option<[[f64; 2]; 2]>,
+) -> Result<Value, ApiError> {
+    let chosen = version
+        .map(|name| {
+            DxfVersion::named(name)
+                .and_then(|v| Version::from_id(v.code()))
+                .ok_or_else(|| {
+                    ApiError(format!(
+                        "unknown DWG version “{name}” (expected r2000, r2004, r2007, r2010, \
+                         r2013 or r2018)"
+                    ))
+                })
+        })
+        .transpose()?;
+    let (drafting, options) = for_a_dwg(doc, drawing, active)?;
+    let written = write_file(&drafting, &options, chosen, path).map_err(ApiError)?;
+    let mut notes = export_notes(&drafting);
+    notes.extend(written.notes);
+    Ok(json!({
+        "path": path,
+        "bytes": written.bytes.len(),
+        "version": written.version.name(),
+        "layouts": options.layouts.len(),
+        "constraints_not_written": not_carried(&drafting),
+        "left_out": written.left_out,
+        "notes": notes,
+        "warnings": written.warnings,
+    }))
 }
 
 /// A viewport's view of the design: its direction toward the eye and the

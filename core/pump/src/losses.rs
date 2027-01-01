@@ -238,6 +238,43 @@ pub(crate) fn faces_power(pump: &Pump, casing: &Casing, front: f64, all: f64) ->
     face(pump.front_ring.diameter / 2.0, front) + face(rear, all - front)
 }
 
+/// What the wheel does when `through` passes it: the velocities with the slip,
+/// the head its blades give and the two lost in it.
+pub(crate) struct Wheel {
+    pub kept_back: f64,
+    pub slip_factor: f64,
+    pub velocities: Velocities,
+    pub blade_head: f64,
+    pub friction: f64,
+    pub incidence: f64,
+}
+
+/// See [`Wheel`]; no head when the blades give none.
+pub(crate) fn wheel(pump: &Pump, through: f64) -> Result<Wheel, PumpError> {
+    let (kept_back, slip_factor) = slip(pump, through);
+    let v = velocities(pump, through, slip_factor);
+    let blade_head = v.blade_outlet * v.circumferential_outlet / GRAVITY;
+    if blade_head.is_nan() || blade_head <= 0.0 {
+        return Err(PumpError::NoHead { speed: pump.rpm() });
+    }
+    let friction = impeller_friction(pump, &v);
+    // The shock loss of the pump texts: the difference between the blades'
+    // speed and the one at which the liquid would meet them straight, along
+    // the circumference. Galvas (NASA TN D-7487, 1973, eq. B43 and B44) loses
+    // only its part across the blade, sin² β of this; at the best flow that is
+    // under 0.4 % of the head.
+    let incidence =
+        speed_head(v.blade_inlet - v.meridional_inlet / pump.impeller.inlet.angle.tan());
+    Ok(Wheel {
+        kept_back,
+        slip_factor,
+        velocities: v,
+        blade_head,
+        friction,
+        incidence,
+    })
+}
+
 /// The balance when the pump delivers `flow`. The leakage and the head
 /// depend on each other: repeated until they settle.
 pub fn at_flow(pump: &Pump, casing: &Casing, flow: f64) -> Result<Balance, PumpError> {
@@ -245,20 +282,14 @@ pub fn at_flow(pump: &Pump, casing: &Casing, flow: f64) -> Result<Balance, PumpE
     let (mut front, mut all) = (0.0, 0.0);
     for _ in 0..ROUNDS {
         let through = flow + all;
-        let (kept_back, sigma) = slip(pump, through);
-        let v = velocities(pump, through, sigma);
-        let blade_head = v.blade_outlet * v.circumferential_outlet / GRAVITY;
-        if blade_head.is_nan() || blade_head <= 0.0 {
-            return Err(no_head());
-        }
-        let friction = impeller_friction(pump, &v);
-        // The shock loss of the pump texts: the difference between the
-        // blades' speed and the one at which the liquid would meet them
-        // straight, along the circumference. Galvas (NASA TN D-7487, 1973,
-        // eq. B43 and B44) loses only its part across the blade, sin² β of
-        // this; at the best flow that is under 0.4 % of the head.
-        let incidence =
-            speed_head(v.blade_inlet - v.meridional_inlet / pump.impeller.inlet.angle.tan());
+        let Wheel {
+            kept_back,
+            slip_factor: sigma,
+            velocities: v,
+            blade_head,
+            friction,
+            incidence,
+        } = wheel(pump, through)?;
         let (mixing, volute, nozzle) = in_casing(pump, casing, flow, &v);
         let head = blade_head - friction - incidence - mixing - volute - nozzle;
         if head.is_nan() || head <= 0.0 {

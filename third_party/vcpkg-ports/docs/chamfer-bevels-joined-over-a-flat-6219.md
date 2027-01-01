@@ -34,7 +34,9 @@ Two points where the build left the exact geometry, in order:
    the notch cuts into the face. Without that condition two blends were also
    joined past what stands on the face between them, a bead on a wall
    (mitcad#4475) or ribs on a plate at a wall's foot (mitcad#4672), and three
-   of the lab's cases became invalid or failed.
+   of the lab's cases became invalid or failed. (Since W-289, port patch 8289,
+   two blends are joined over a rib lower than they are, but for a stripe
+   dropped because its blend lies on the other's, as at that wall's foot.)
 2. **The contact was cut back a turn too far.** Before the join, each end's
    contact on the common face is cut back to the end's section
    (`cutToSection`). The shorter chain's contact runs on over the flat and

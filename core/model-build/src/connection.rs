@@ -15,13 +15,16 @@
 //! frame, one across a on the end's and a side's, so that a's length moves
 //! them; one through b stands on a point and a plane linked to the lead, so
 //! that it stays on the screw's axis wherever a goes. Two connections that
-//! need the same hole through b share it.
+//! need the same hole through b share it. Where a's core bore is as wide as
+//! the thread's drill already, the thread goes on its wall (`bore_thread.rs`,
+//! mitcad#8176).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::bore_thread::{BoreWall, Threaded};
 use crate::clearance::{Solid, room};
 use crate::connect::{
     ConnectInput, Hardware, Held, Piece, RemovePlan, apply_remove, bears_along_z, evaluated_bodies,
@@ -37,8 +40,8 @@ use crate::parts::PartInfo;
 use crate::place::{PartInput, PlaceInput, Placed, SourceUse, add_feature, bounds_of, refuse};
 use crate::prelude::*;
 use crate::{
-    BuildItem, BuildRecord, BuildRole, ConnectionHole, ConnectionMeta, ConnectionRecord,
-    FastenerMeta, HoleMeta, Machining, MetaValue,
+    BoreThread, BuildItem, BuildRecord, BuildRole, ConnectionHole, ConnectionMeta,
+    ConnectionRecord, FastenerMeta, HoleMeta, Machining, MetaValue,
 };
 use mitcad_model::features::{
     FeatureDef, FrameOverride, GeomRef, JointOrigin, OccurrencePath, ValueInput,
@@ -57,7 +60,7 @@ use mitcad_model::{DocState, Document, ModelError};
 /// connector's plate 11.9 mm.
 const ENGAGEMENT: f64 = 1.4;
 /// How far a core bore may differ from the thread's own hole, mm.
-const BORE: f64 = 0.35;
+pub(crate) const BORE: f64 = 0.35;
 /// The room a hex key needs before an access hole's mouth, mm.
 const KEY: f64 = 20.0;
 
@@ -98,6 +101,9 @@ pub struct PlannedHole {
     /// The mouth as the Hole feature's `kind`.
     pub kind: Option<Value>,
     stand: Stand,
+    /// The core bore's wall that its thread goes on without drilling
+    /// (mitcad#8176).
+    wall: Option<BoreWall>,
     /// Another connection's hole that is this one too.
     pub shared: Option<ConnectionHole>,
 }
@@ -527,6 +533,7 @@ impl<K: Kernel> ConnectionBuild<K> for Document<K> {
         &mut self,
         components: &BTreeSet<ComponentUid>,
     ) -> Result<Vec<String>, ModelError> {
+        crate::bore_thread::refresh_own(self, components, "Edit")?;
         // The leads that stand between this profile and another, by the two
         // profiles and a's end.
         let mut groups: BTreeMap<String, Vec<ComponentUid>> = BTreeMap::new();
@@ -1362,9 +1369,12 @@ fn plan_site<K: Kernel>(
             )
         })
         .collect();
+    let going = features_of(doc, gone);
     let mut holes = Vec::new();
     for machining in &meta.machining {
-        holes.push(plan_hole(meta, machining, place, site, a_part, &on_lead)?);
+        holes.push(plan_hole(
+            doc, meta, machining, place, site, a_part, &on_lead, &going,
+        )?);
     }
     for hole in &mut holes {
         if matches!(hole.stand, Stand::Lead { .. }) {
@@ -1472,14 +1482,18 @@ pub(crate) fn mouth_def(hole: &HoleMeta) -> Option<Value> {
     }
 }
 
-/// A hole of the connection, where it is.
-fn plan_hole(
+/// A hole of the connection, where it is, or its thread on the wall of a's
+/// core bore. `going`: the features of the connection it takes the place of.
+#[allow(clippy::too_many_arguments)]
+fn plan_hole<K: Kernel>(
+    doc: &Document<K>,
     meta: &ConnectionMeta,
     machining: &Machining,
     place: &Place,
     site: &Site,
     a_part: FeatureUid,
     on_lead: &Transform,
+    going: &BTreeSet<FeatureUid>,
 ) -> Result<PlannedHole, ModelError> {
     let hole = &machining.hole;
     let (origin, into) = (site.at.translation, z_axis(&site.at));
@@ -1569,15 +1583,30 @@ fn plan_hole(
             },
         )
     };
+    let thread = hole.thread.clone().filter(|t| !t.trim().is_empty());
+    // (One with a mouth has that to cut.)
+    let wall = match (&stand, &thread) {
+        (Stand::Frame { name, point, .. }, Some(thread)) if kind.is_none() => {
+            let asked = Threaded {
+                end: name,
+                point: *point,
+                diameter,
+                thread,
+            };
+            BoreWall::of(doc, &place.a, &asked, going)
+        }
+        _ => None,
+    };
     Ok(PlannedHole {
         component,
         origin: at,
         direction,
         diameter,
         depth,
-        thread: hole.thread.clone().filter(|t| !t.trim().is_empty()),
+        thread,
         kind,
         stand,
+        wall,
         shared: None,
     })
 }
@@ -1682,15 +1711,7 @@ fn check_room<K: Kernel>(
         };
         depth.unwrap_or_else(|| box_along(bounds, to, o, d).1.max(0.0))
     };
-    let going: BTreeSet<FeatureUid> = gone
-        .iter()
-        .filter_map(|c| doc.assembly().component(*c)?.build.as_ref())
-        .flat_map(|r| r.adds.iter())
-        .filter_map(|i| match i {
-            BuildItem::Feature(f) => Some(*f),
-            BuildItem::Component(_) => None,
-        })
-        .collect();
+    let going = features_of(doc, gone);
     for (info, to) in [(&place.a, &place.to_a), (&place.b, &place.to_b)] {
         let there = part_holes(doc, info);
         for hole in plan.holes.iter().filter(|h| h.component == info.component) {
@@ -1801,6 +1822,22 @@ fn check_room<K: Kernel>(
     Ok(out)
 }
 
+/// The features that the parts `components` brought.
+fn features_of<K: Kernel>(
+    doc: &Document<K>,
+    components: &BTreeSet<ComponentUid>,
+) -> BTreeSet<FeatureUid> {
+    components
+        .iter()
+        .filter_map(|c| doc.assembly().component(*c)?.build.as_ref())
+        .flat_map(|r| r.adds.iter())
+        .filter_map(|i| match i {
+            BuildItem::Feature(f) => Some(*f),
+            BuildItem::Component(_) => None,
+        })
+        .collect()
+}
+
 /// What a screw fills, as two cylinders: its head, and its shank as wide
 /// as its size (`M5x12`). `along`: its own frame's z runs along the shank.
 fn whole(
@@ -1893,7 +1930,7 @@ fn covers<K: Kernel>(
 }
 
 /// Whether the connection stands as planned: the same parts in the same
-/// places, and as many holes.
+/// places, and as many holes, each drilled or on its bore's wall as planned.
 fn stands<K: Kernel>(
     doc: &Document<K>,
     leads: &[ComponentUid],
@@ -1908,7 +1945,8 @@ fn stands<K: Kernel>(
                 };
                 let at = world_of(doc, &info);
                 let want = doc.host_placement().after(&plan.lead_at);
-                let holes = info.record.connection.as_ref().map_or(0, |r| r.holes.len());
+                let made = info.record.connection.as_ref();
+                let made = made.map_or(&[][..], |r| r.holes.as_slice());
                 let screws = info
                     .record
                     .adds
@@ -1918,7 +1956,11 @@ fn stands<K: Kernel>(
                 info.record.junction.as_ref() == Some(&junction.id)
                     && info.config() == plan.lead.source.config
                     && crate::connect::same_place(&at, &want)
-                    && holes == plan.holes.len()
+                    && made.len() == plan.holes.len()
+                    && made
+                        .iter()
+                        .zip(&plan.holes)
+                        .all(|(made, hole)| BoreWall::stands(hole.wall.as_ref(), doc, made.hole))
                     && screws == plan.screws.len()
             })
         })
@@ -1978,6 +2020,7 @@ fn make_one(
         OccurrencePath(whole)
     };
     let mut holes = Vec::new();
+    let mut threads = Vec::new();
     for hole in &plan.holes {
         let on = match &hole.stand {
             Stand::Frame { .. } => Vec::new(),
@@ -2014,6 +2057,14 @@ fn make_one(
                 let definitions = with_hole(on, hole, &stands_on)?;
                 let def = definitions.last().expect("the hole's own");
                 let uid = add_feature(state, read_def(def)?, hole.component)?;
+                if let (Some(_), Stand::Frame { name, point, .. }) = (&hole.wall, &hole.stand) {
+                    threads.push(BoreThread {
+                        feature: uid,
+                        end: name.clone(),
+                        point: *point,
+                        diameter: hole.diameter,
+                    });
+                }
                 ConnectionHole {
                     hole: uid,
                     stands_on,
@@ -2031,6 +2082,7 @@ fn make_one(
         .and_then(|c| c.build.as_mut())
     {
         record.adds = adds.clone();
+        record.threads = threads;
         if let Some(connection) = &mut record.connection {
             connection.holes = holes;
         }
@@ -2062,6 +2114,10 @@ fn with_hole(
     hole: &PlannedHole,
     stands_on: &[FeatureUid],
 ) -> Result<Vec<Value>, ModelError> {
+    if let (Some(wall), Some(thread)) = (&hole.wall, &hole.thread) {
+        on.push(wall.definition(thread, hole.depth));
+        return Ok(on);
+    }
     let missing = || refuse("the connection's hole has nothing to stand on");
     let placement = match &hole.stand {
         Stand::Frame { part, name, point } => json!({

@@ -553,6 +553,8 @@ std::optional<EndingRoundings> fill_ending_roundings(const Shape& body, const st
     throw;
   } catch (const Standard_Failure&) {
     return std::nullopt;
+  } catch (const std::bad_alloc&) {
+    throw;
   } catch (const std::exception&) {
     return std::nullopt;
   }

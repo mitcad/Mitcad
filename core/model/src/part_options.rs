@@ -41,7 +41,8 @@ use crate::parameters::{ParamId, Parameters};
 
 /// A value a derived part gives a parameter of its source: a number in
 /// millimetres or radians, or a text.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
 pub enum PartValue {
     Number(f64),
     Text(String),

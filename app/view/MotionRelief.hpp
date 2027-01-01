@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// Lighter frames while the camera of a slow, large 3D view moves
+// Lighter frames while the camera of a slow 3D view moves
 // (mitcad#7385, MitCad Cloud report 2616): an orbit of an assembly of 850
 // parts ran at 10 frames per second, its frames' time spent handing the
 // bodies to the graphics driver. A frame at rest draws every body's faces
@@ -11,7 +11,10 @@
 // after the motion is the full one again. Nothing is meshed, displayed or
 // removed for it: the frame only leaves out passes.
 //
-// Which views: those whose last full frames were slow and drew many bodies.
+// Which views: those whose last full frames were slow. A view of few bodies
+// keeps its edges: what costs there is the copies of the depth buffer and the
+// second pass over the view's pixels, on a small graphics card or a software
+// renderer (mitcad#8159, GitHub mitcad/Mitcad#2161).
 // It turns itself on and off; no setting is changed or saved.
 //
 // Pure, so that the unit test (tests/navigation_timing.cpp) checks it from
@@ -33,7 +36,7 @@ enum class MotionLook {
 class MotionRelief {
 public:
   // The fewest bodies drawn in a frame that make a large view; a smaller one
-  // is always drawn in full.
+  // keeps its edges (mitcad#8159).
   static constexpr int kLargeView = 100;
   // A frame that takes longer is slow (ms): under 33 frames per second.
   static constexpr double kSlowMs = 30.0;
@@ -41,11 +44,13 @@ public:
   // bodies or makes a shader program is slow once.
   static constexpr int kFrames = 2;
 
-  // What a frame cost (ms): its redraw, and what Qt and the driver took to
-  // present it beyond the wait for the screen's next refresh.
-  static double cost(double redrawMs, double presentMs, double refreshMs) {
+  // What a frame cost (ms): its redraw, what Qt and the driver took to
+  // present it beyond the wait for the screen's next refresh, and `cardMs`,
+  // the waits for the graphics card (its frame read back from the view's own
+  // context, or finished, view/FrameQueue.hpp), which no refresh is part of.
+  static double cost(double redrawMs, double presentMs, double refreshMs, double cardMs = 0.0) {
     const double held = std::isfinite(presentMs) ? std::max(0.0, presentMs - refreshMs) : 0.0;
-    return redrawMs + held;
+    return redrawMs + held + (std::isfinite(cardMs) ? std::max(0.0, cardMs) : 0.0);
   }
 
   // A diagnostic override (MITCAD_VIEWPORT_MOTION): this look for every
@@ -76,12 +81,18 @@ public:
 
   // What the frame drew (`bodies`: those in sight) and cost.
   void drawn(MotionLook look, int bodies, double costMs) {
-    if (bodies < kLargeView) {
-      m_look = MotionLook::Full;
+    if (bodies <= 0) {
+      m_look = MotionLook::Full; // nothing to draw lighter
       m_slow = 0;
       m_fast = 0;
       m_slowLighter = 0;
       return;
+    }
+    // Few bodies keep their edges: the passes over them are not the cost.
+    const bool edgesCanGo = bodies >= kLargeView;
+    if (!edgesCanGo && m_look == MotionLook::NoEdges) {
+      m_look = MotionLook::OnePass;
+      m_slowLighter = 0;
     }
     const bool slow = costMs > kSlowMs;
     if (look == MotionLook::Full) {
@@ -96,7 +107,7 @@ public:
       return;
     }
     m_slowLighter = slow ? m_slowLighter + 1 : 0;
-    if (m_slowLighter >= kFrames && m_look == MotionLook::OnePass) {
+    if (edgesCanGo && m_slowLighter >= kFrames && m_look == MotionLook::OnePass) {
       m_look = MotionLook::NoEdges;
     }
   }

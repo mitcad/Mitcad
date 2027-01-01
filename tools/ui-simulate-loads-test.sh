@@ -12,7 +12,8 @@
 # the Floating and the Docked layout on tools/ui-scripts/simulate-loads.json:
 # a force into a slanted face, a rotation, two load cases with factors, the
 # mesh estimate, the mesh made and shown before the solve, each case's
-# reactions beside its loads, and a contact's conductance.
+# reactions beside its loads (a line hovered while a job has the model waits,
+# mitcad#8087), and a contact's conductance.
 # One start of the application a layout.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).

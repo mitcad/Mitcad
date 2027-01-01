@@ -22,6 +22,12 @@ const STRAIGHT_FROM: f64 = 0.97;
 const ALIKE: f64 = 0.02;
 /// The share from which a difference in thickness tells the leading edge.
 const SURE: f64 = 0.1;
+/// How full ([`fullness`]) a round end is at least and at most: a half circle
+/// is 0.79, a nose that runs out longer less, and one of few corners still
+/// less. A sharpened end is below.
+const ROUND: (f64, f64) = (0.3, 0.82);
+/// How full an end cut off square is at least, also one cut 20° askew.
+const SQUARE: f64 = 0.88;
 
 /// The upper and lower side of a section.
 #[derive(Clone, Debug, PartialEq)]
@@ -46,6 +52,14 @@ pub struct SectionPlace {
     /// Whether the trailing edge is more than half as thick as the leading
     /// one, or thicker: worth a look.
     pub blunt: bool,
+    /// Whether it is as thick behind its middle as before it, as a plate or an
+    /// ellipse is: its thickness does not tell which end leads.
+    pub even: bool,
+    /// Where the thickness does not surely tell it and one end is round and
+    /// the other cut off square: whether the round one is the leading edge
+    /// here. A plate's nose is round and its rear edge square, whichever way
+    /// it is bent.
+    pub round_leads: Option<bool>,
 }
 
 /// The place of an outline's point `i`.
@@ -152,6 +166,63 @@ fn ends(points: &[[f64; 2]]) -> ([f64; 2], [f64; 2]) {
     (a, b)
 }
 
+/// Where a line from `from` toward larger x leaves a closed loop for the last
+/// time; none when it does not cross it.
+fn leaves(points: &[[f64; 2]], from: [f64; 2], slope: f64) -> Option<[f64; 2]> {
+    let above = |p: [f64; 2]| p[1] - from[1] - slope * (p[0] - from[0]);
+    let x = points
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &a)| {
+            let b = points[(i + 1) % points.len()];
+            let (at_a, at_b) = (above(a), above(b));
+            ((at_a > 0.0) != (at_b > 0.0)).then(|| a[0] + (b[0] - a[0]) * at_a / (at_a - at_b))
+        })
+        .filter(|x| *x > from[0])
+        .max_by(f64::total_cmp)?;
+    Some([x, from[1] + slope * (x - from[0])])
+}
+
+/// The middle line's end at the largest x of a section `size` long that lies
+/// along x, a point of that line before it, and how far before the section's
+/// last point that is: half its thickness there.
+///
+/// A blunt edge counts by its middle and not by a corner. An edge cut square
+/// to a bent plate stands askew to the chord: beside it the loop has one side
+/// and the cut, whose middle is not the line's. So the line is taken from half
+/// the thickness before the edge, and ends where it leaves the loop.
+fn line_end(along: &[[f64; 2]], size: f64) -> Result<([f64; 2], [f64; 2], f64), String> {
+    let last = along.iter().map(|p| p[0]).fold(f64::NEG_INFINITY, f64::max);
+    let sides = |x: f64| {
+        sides_at(along, last - x * size)
+            .ok_or_else(|| "the section's thin end cannot be read".to_owned())
+    };
+    let middle = |x: f64| sides(x).map(|(low, high)| 0.5 * (low + high));
+    let (low, high) = sides(0.1)?;
+    let before = (0.5 * (high - low) / size).clamp(0.01, 0.25);
+    let near = [last - before * size, middle(before)?];
+    let slope = (near[1] - middle(2.0 * before)?) / (before * size);
+    let end = leaves(along, near, slope).unwrap_or([last, near[1] + slope * (last - near[0])]);
+    Ok((end, near, before * size))
+}
+
+/// How full the end of a section at `to` is, `from` its other one: its area
+/// over the last half of its thickness, by what it had as thick up to the end.
+/// 1 when it is cut off square, 0.79 when it is a half circle.
+fn fullness(points: &[[f64; 2]], from: [f64; 2], to: [f64; 2]) -> Option<f64> {
+    const PARTS: i32 = 20;
+    let along = in_frame(points, from, to);
+    let (end, near, depth) = line_end(&along, length(sub(to, from))).ok()?;
+    let inward = in_frame(&along, end, near);
+    let thickness = |x: f64| sides_at(&inward, x).map_or(0.0, |(low, high)| high - low);
+    let whole = thickness(2.0 * depth);
+    let part = (0..PARTS)
+        .map(|k| thickness(depth * (f64::from(k) + 0.5) / f64::from(PARTS)))
+        .sum::<f64>()
+        / f64::from(PARTS);
+    (whole > 0.0).then(|| part / whole)
+}
+
 impl Outline {
     /// The section of a closed loop: it is thickest in its front half, the
     /// leading edge is the point farthest from the trailing one, `y` a
@@ -195,20 +266,23 @@ impl Outline {
         let blunt = tail > 0.5 * nose;
         let a_trails = a_leads == reversed;
         let (front, back) = if a_trails { (b, a) } else { (a, b) };
-        // The trailing edge: the middle line's end, so that a blunt edge
-        // counts by its middle and not by a corner.
-        let along = in_frame(points, front, back);
-        let last = along.iter().map(|p| p[0]).fold(f64::NEG_INFINITY, f64::max);
-        let middle = |x: f64| sides_at(&along, last - x * size).map(|(l, h)| 0.5 * (l + h));
-        let (near, before) = middle(0.01)
-            .zip(middle(0.03))
-            .ok_or_else(|| "the section's thin end cannot be read".to_owned())?;
-        let end_y = near + 0.5 * (near - before);
+        let round_leads = if at_middle.abs() > SURE {
+            None
+        } else {
+            let round = |full: f64| (ROUND.0..=ROUND.1).contains(&full);
+            match (fullness(points, back, front), fullness(points, front, back)) {
+                (Some(lead), Some(trail)) if round(lead) && trail >= SQUARE => Some(true),
+                (Some(lead), Some(trail)) if lead >= SQUARE && round(trail) => Some(false),
+                _ => None,
+            }
+        };
+        // The trailing edge.
+        let (end, ..) = line_end(&in_frame(points, front, back), size)?;
         let d = sub(back, front);
         let (c, s) = (d[0] / size, d[1] / size);
         let trailing = [
-            front[0] + last * c - end_y * s,
-            front[1] + last * s + end_y * c,
+            front[0] + end[0] * c - end[1] * s,
+            front[1] + end[0] * s + end[1] * c,
         ];
         let leading = farthest(points, trailing);
         let place = SectionPlace {
@@ -217,6 +291,8 @@ impl Outline {
             chord: length(sub(trailing, leading)),
             certain,
             blunt,
+            even: alike,
+            round_leads,
         };
         Ok((Self::on_chord(points, leading, trailing)?, place))
     }

@@ -53,7 +53,8 @@ namespace mitcad::sketch {
 namespace {
 
 const char* const kFieldIds[] = {"dx",     "dy",    "dz",    "length", "radius", "arc_length", "diameter", "major",
-                                 "minor",  "width", "height", "sides", "text",   "text_height", "degree", "distance"};
+                                 "minor",  "width", "height", "sides", "text",   "text_height", "degree", "distance",
+                                 "start_extension", "end_extension", "once_x", "once_y", "once_z"};
 
 // The columns of the relations and dimensions buttons (mitcad#1592).
 constexpr int kEditColumns = 2;
@@ -153,6 +154,10 @@ Sketch3dPalette::Sketch3dPalette(Sketch3dController& controller, CommandRegistry
   // (mitcad#1592); a new selection's is scrolled into sight
   // (logEditLayout).
   m_selection = label(QStringLiteral("sketch3dSelection"));
+  // The two selected points' Distance under it (mitcad#8214, showPair).
+  m_pair = label(QStringLiteral("sketch3dPair"));
+  m_pair->setTextFormat(Qt::RichText);
+  m_pair->hide();
   layout->addWidget(m_itemsBox);
   layout->addWidget(m_refsBox);
   m_details = label(QStringLiteral("sketch3dDetails"));
@@ -367,6 +372,27 @@ void Sketch3dPalette::buildTool() {
   connect(m_keepPlane, &QCheckBox::clicked, this, [this](bool on) { m_c.setKeepPlane(on); });
   connect(m_construction, &QCheckBox::clicked, this, [this](bool on) { m_c.setConstruction(on); });
 
+  // The face a line is limited to, if any (mitcad#8106).
+  QHBoxLayout* limits = row(QString());
+  m_limitRow = limits->parentWidget();
+  m_limitToFace = new QCheckBox(tr("Limit to Face"));
+  // Named as the buttons are, so that a UI test's click follows it when the
+  // card is sized or scrolled after its place was logged.
+  m_limitToFace->setObjectName(QStringLiteral("sketch3dControl Limit to Face"));
+  m_limitToFace->setToolTip(tr("Pick a face that the whole line, with its extensions, must lie on"));
+  m_limitToFace->setFocusPolicy(Qt::NoFocus);
+  limits->addWidget(m_limitToFace);
+  m_limitText = new QLabel;
+  m_limitText->setWordWrap(true);
+  limits->addWidget(m_limitText, 1);
+  connect(m_limitToFace, &QCheckBox::clicked, this, [this](bool on) {
+    if (on) {
+      m_c.startFaceLimitPick();
+    } else {
+      m_c.clearFaceLimit();
+    }
+  });
+
   // The input mode of a line.
   QHBoxLayout* modes = row(tr("Input"));
   m_modeRow = modes->parentWidget();
@@ -403,7 +429,7 @@ void Sketch3dPalette::buildTool() {
     auto* caption = new QLabel(Sketch3dController::fieldLabel(key));
     auto* edit = new QLineEdit;
     edit->setObjectName(QStringLiteral("sketch3dField ") + key);
-    edit->setToolTip(tr("Type a value or an expression to make it driving; empty, it shows the measurement"));
+    edit->setToolTip(Sketch3dController::fieldTip(key));
     edit->installEventFilter(this);
     grid->addWidget(caption, line, 0);
     grid->addWidget(edit, line, 1);
@@ -555,6 +581,21 @@ void Sketch3dPalette::refresh() {
   refreshEdit();
 }
 
+void Sketch3dPalette::showPair(const QString& row, bool waiting) {
+  if (row != m_pair->text()) {
+    m_pair->setText(row);
+    m_pair->setVisible(!row.isEmpty());
+  }
+  if (waiting) {
+    return; // the row's room alone: logged once the answer is there
+  }
+  const QString line = row.isEmpty() ? QStringLiteral("none") : QTextDocumentFragment::fromHtml(row).toPlainText();
+  if (line != m_loggedPair) {
+    m_loggedPair = line;
+    qDebug().noquote() << QStringLiteral("3D Sketch Palette pair: %1").arg(line);
+  }
+}
+
 void Sketch3dPalette::refreshKind() {
   if (!m_c.isActive()) {
     m_loggedKind.clear(); // the next opening logs it again
@@ -671,6 +712,9 @@ void Sketch3dPalette::refreshTool() {
   m_keepPlane->setChecked(m_c.keepPlane());
   m_construction->setVisible(followsConstruction(m_c.tool()));
   m_construction->setChecked(m_c.construction());
+  m_limitRow->setVisible(m_c.offersFaceLimit());
+  m_limitToFace->setChecked(m_c.limitedToFace() || m_c.pickingFaceLimit());
+  m_limitText->setText(m_c.faceLimitText());
   const SegmentInput& input = m_c.input();
   const QStringList shown = m_c.fieldIds();
   // Other fields than before (a Line's Delta X, Y and Z once its start is
@@ -728,7 +772,7 @@ void Sketch3dPalette::refreshTool() {
     }
     const QString tip = value.edited && !value.valid
                             ? value.problem
-                            : tr("Type a value or an expression to make it driving; empty, it shows the measurement");
+                            : Sketch3dController::fieldTip(id);
     if (edit->toolTip() != tip) {
       edit->setToolTip(tip);
     }
@@ -754,10 +798,11 @@ void Sketch3dPalette::refreshTool() {
                 .arg(static_cast<int>(placement.axis));
   const QWidget* const rows[] = {m_planeRow, m_placeRow,  m_rotateRow,    m_showRow, m_showHandles, m_normalRow,
                                  m_modeRow,  m_axisRow,   m_keepAxis,     m_keepPlane, m_construction, m_release,
-                                 m_extendRow, m_cornersRow, m_chainSelection};
+                                 m_extendRow, m_cornersRow, m_chainSelection, m_limitRow};
   for (const QWidget* row : rows) {
     layout += row->isVisibleTo(m_toolBox) ? QLatin1Char('1') : QLatin1Char('0');
   }
+  layout += m_limitText->text(); // it may wrap
   if (m_release->isVisibleTo(m_toolBox)) {
     layout += m_snap->isVisibleTo(m_toolBox) ? QStringLiteral("|snap") : QString();
     layout += m_problem->isVisibleTo(m_toolBox) ? QStringLiteral("|problem ") + m_problem->text() : QString();
@@ -786,7 +831,7 @@ void Sketch3dPalette::logToolLayout() {
       qDebug().noquote() << QStringLiteral("3D sketch control %1 at %2,%3").arg(it.key()).arg(at.x()).arg(at.y());
     }
   }
-  for (QCheckBox* box : {m_keepAxis, m_keepPlane, m_construction, m_chainSelection}) {
+  for (QCheckBox* box : {m_keepAxis, m_keepPlane, m_construction, m_chainSelection, m_limitToFace}) {
     if (box->isVisible()) {
       const QPoint at = GlassCard::mapToHost(box, box->rect().center());
       qDebug().noquote() << QStringLiteral("3D sketch control %1 at %2,%3").arg(box->text()).arg(at.x()).arg(at.y());
@@ -1836,7 +1881,10 @@ void Sketch3dPalette::logEditLayout() {
     QScrollBar* bar = scroll->verticalScrollBar();
     const int height = scroll->viewport()->height();
     const int top = m_selection->mapTo(scroll->widget(), QPoint(0, 0)).y();
-    const int bottom = top + std::min(m_selection->height(), std::max(height, 1));
+    // With the two points' Distance right under it (mitcad#8214).
+    const QWidget* last = m_pair->isVisible() ? m_pair : m_selection;
+    const int end = last->mapTo(scroll->widget(), QPoint(0, 0)).y() + last->height();
+    const int bottom = std::min(end, top + std::max(height, 1));
     if (top < bar->value()) {
       scrollCard(bar, top);
     } else if (bottom > bar->value() + height) {

@@ -3,38 +3,34 @@
 //! (mitcad#6068): where the infill is denser and where less is enough, for
 //! the same mass, on the topology optimisation's voxel grid.
 //!
-//! The method and its default values follow the filaSim theory manual (CNC
-//! Kitchen, `docs/theory-manual.md` of github.com/CNCKitchen/filaSim, read
-//! for its method and formulas only; filaSim's code is AGPL-3.0 and none of
-//! it is used here), its sections named below:
+//! The method:
 //!
-//! - **Objective** (§10.3): the compliance `fᵀu`, summed over the load
-//!   cases, least for a target mean density of the interior infill (a mass
+//! - **Objective**: the compliance `fᵀu`, summed over the load cases,
+//!   least for a target mean density of the interior infill (a mass
 //!   budget); no safety factor target.
-//! - **Variables** (§4.3, §10.3): each interior voxel's relative density
-//!   between a floor of 0.10 and a cap of 0.70, its stiffness the
-//!   Gibson–Ashby law's `c ρⁿ`, at most the bound of an isotropic infill
-//!   ([`crate::printed::infill_ratio`]), without
-//!   an artificial penalty (§4.6: graded infill is printable as it is). The
-//!   shell stays solid; a voxel the shell covers by the fraction `f` has
-//!   the stiffness `f + (1 − f) c ρⁿ` (§4.4). The solid is isotropic with
-//!   the material's modulus in the layers' plane, as the manual's is (§4.1).
-//! - **Filter** (§10.3, §10.4): the linear conic density filter of radius
-//!   `clamp(d / (2h), 1.6, 8)` voxels, `d` the smallest member (by default
-//!   twice the line width), `h` the voxel; over the interior voxels only.
-//! - **Update** (§10.3): optimality criteria, `x √(−∂c/∂x / (λ ∂V/∂x))`,
-//!   `λ` by bisection on the volume (O. Sigmund, "A 99 line topology
-//!   optimization code written in Matlab", Struct. Multidisc. Optim. 21,
-//!   2001, the paper the manual names, §3). The manual gives no move limit
-//!   and no end: Sigmund's 0.2 and his change of at most 0.01 are used. It
-//!   asks for damping of oscillation without saying how: each variable's
-//!   move limit shrinks by 0.7 where its last two changes have opposite
-//!   signs and grows by 1.2 (to 0.2 again) where they agree, the factors
-//!   the method of moving asymptotes moves its asymptotes by (K. Svanberg,
-//!   Int. J. Numer. Meth. Engng. 24, 1987; [`super::mma`]). As the
-//!   topology optimisation, it is also done when the compliance has settled.
-//! - **Levels** (§10.3): the continuous field in 3 levels by default: the
-//!   lowest at the floor, the upper ones the centres of a k-means of the
+//! - **Variables**: each interior voxel's relative density between a floor
+//!   of 0.10 and a cap of 0.70, its stiffness the Gibson–Ashby law's `c
+//!   ρⁿ`, at most the bound of an isotropic infill
+//!   ([`crate::printed::infill_ratio`]), without an artificial penalty
+//!   (graded infill is printable as it is). The shell stays solid; a voxel
+//!   the shell covers by the fraction `f` has the stiffness `f + (1 − f) c
+//!   ρⁿ`. The solid is isotropic with the material's modulus in the
+//!   layers' plane.
+//! - **Filter**: the linear conic density filter of radius `clamp(d /
+//!   (2h), 1.6, 8)` voxels, `d` the smallest member (by default twice the
+//!   line width), `h` the voxel; over the interior voxels only.
+//! - **Update**: optimality criteria, `x √(−∂c/∂x / (λ ∂V/∂x))`, `λ` by
+//!   bisection on the volume (O. Sigmund, "A 99 line topology optimization
+//!   code written in Matlab", Struct. Multidisc. Optim. 21, 2001, §3),
+//!   with Sigmund's move limit 0.2 and his end at a change of at most
+//!   0.01. Oscillation is damped: each variable's move limit shrinks by
+//!   0.7 where its last two changes have opposite signs and grows by 1.2
+//!   (to 0.2 again) where they agree, the factors the method of moving
+//!   asymptotes moves its asymptotes by (K. Svanberg, Int. J. Numer. Meth.
+//!   Engng. 24, 1987; [`super::mma`]). As the topology optimisation, it is
+//!   also done when the compliance has settled.
+//! - **Levels**: the continuous field in 3 levels by default: the lowest
+//!   at the floor, the upper ones the centres of a k-means of the
 //!   interior's relative stiffnesses weighted by strain energy (S. P.
 //!   Lloyd, IEEE Trans. Inf. Theory 28, 1982). They are assigned under the
 //!   mass budget by a Lagrange multiplier found by bisection (H. Everett,
@@ -43,19 +39,18 @@
 //!   reciprocal approximation of C. Fleury and V. Braibant, Int. J. Numer.
 //!   Meth. Engng. 23, 1986). A piece of a level smaller than a ball of the
 //!   smallest member's diameter (and than eight voxels) goes to the level
-//!   below: the manual cleans small regions up without a size (§10.3), and
-//!   §10.4 says that members below that size drop out.
-//! - **Zones** (§10.3): each level's indicator blurred over seven voxels,
-//!   marching tetrahedra, three smoothing stages, nested from low to high
-//!   density ([`InfillResults::zone_surfaces`]).
+//!   below.
+//! - **Zones**: each level's indicator blurred over seven voxels, marching
+//!   tetrahedra, three smoothing stages, nested from low to high density
+//!   ([`InfillResults::zone_surfaces`]).
 //!
-//! **The wall loops** are MitCad's own search around it (the manual has
-//! none): the budget is the whole part's mass, its shell included, with the
-//! study's print values and the target density. Each wall count of the
-//! range is tried: its shell stays solid and the infill is optimised with
-//! the mass that is left, and the stiffest result is taken. A count whose
-//! shell weighs more than the budget with the infill at the floor, or
-//! leaves no interior, is left out.
+//! **The wall loops** are MitCad's own search around it: the budget is the
+//! whole part's mass, its shell included, with the study's print values
+//! and the target density. Each wall count of the range is tried: its
+//! shell stays solid and the infill is optimised with the mass that is
+//! left, and the stiffest result is taken. A count whose shell weighs more
+//! than the budget with the infill at the floor, or leaves no interior, is
+//! left out.
 //!
 //! The lightest print that holds a wanted safety factor is another search on
 //! the same voxels, [`lightest`] (mitcad#6645).
@@ -79,19 +74,19 @@ use crate::printed::{
 };
 use crate::setup::{LoadKind, StaticProblem, SupportKind};
 
-/// The lowest infill density (manual §10.3: the printability floor).
+/// The lowest infill density (the printability floor).
 pub const DEFAULT_FLOOR: f64 = 0.10;
-/// The highest infill density (manual §10.3).
+/// The highest infill density.
 pub const DEFAULT_CAP: f64 = 0.70;
-/// The levels the density is quantised to (manual §10.3).
+/// The levels the density is quantised to.
 pub const DEFAULT_LEVELS: usize = 3;
 /// The fewest and most levels.
 pub const LEVELS: std::ops::RangeInclusive<usize> = 2..=5;
-/// The smallest member as line widths (manual §10.4).
+/// The smallest member as line widths.
 pub const MEMBER_LINES: f64 = 2.0;
-/// The filter's radius in voxels (manual §10.4).
+/// The filter's radius in voxels.
 const RADIUS: (f64, f64) = (1.6, 8.0);
-/// The most design iterations (manual §10.3: about 30 to 100 solves).
+/// The most design iterations (about 30 to 100 solves).
 pub const DEFAULT_ITERATIONS: usize = 100;
 /// The most wall counts one search tries.
 pub const MAX_COUNTS: u32 = 20;
@@ -110,8 +105,8 @@ const SETTLE_ITERATIONS: usize = 10;
 const SETTLE_SPREAD: f64 = 1e-3;
 /// A voxel covered by the shell by more than this is shell.
 const SHELL_ABOVE: f64 = 1.0 - 1e-6;
-/// The relative residual while the layout still forms (manual §10.3:
-/// inexact inner solves, tightening as it settles), and below which change.
+/// The relative residual while the layout still forms (inexact inner
+/// solves, tightening as it settles), and below which change.
 const LOOSE_TOLERANCE: f64 = 1e-4;
 const LOOSE_ABOVE: f64 = 0.05;
 
@@ -539,8 +534,7 @@ impl Shell {
         part.roles[cell] != Role::Void && self.fraction[cell] < 1.0
     }
 
-    /// Each voxel's relative stiffness with the infill densities `density`
-    /// (manual §4.3, §4.4).
+    /// Each voxel's relative stiffness with the infill densities `density`.
     fn relative(&self, law: InfillLaw, density: &[f64]) -> Vec<f64> {
         self.fraction
             .iter()
@@ -575,9 +569,9 @@ pub struct InteriorVoxel {
 
 /// The levels' densities, ascending: the floor, and the centres of a
 /// k-means of the voxels' relative infill stiffnesses weighted by the
-/// strain energy of their infill (manual §10.3), as densities to a tenth
-/// of a percent. Voxels at the floor are the lowest level's own and pull no
-/// centre. Fewer levels when centres fall together.
+/// strain energy of their infill, as densities to a tenth of a percent.
+/// Voxels at the floor are the lowest level's own and pull no centre.
+/// Fewer levels when centres fall together.
 pub fn level_densities(
     law: InfillLaw,
     [floor, cap]: [f64; 2],
@@ -1220,7 +1214,6 @@ impl Prepared {
             part,
             law,
             member,
-            // Manual §10.4.
             radius: (member / (2.0 * h)).clamp(RADIUS.0, RADIUS.1) * h,
             bands: ShellBands::new(&problem.mesh, layout.build, layout.thicknesses()),
         })
@@ -1461,10 +1454,9 @@ fn nearest_interior(grid: &VoxelGrid, level: &[u8]) -> Vec<u32> {
 
 /// The empty voxels around a zone's grid.
 const MARGIN: usize = 3;
-/// The smoothing's stages (manual §10.3 names them without their steps):
-/// Taubin steps before, Laplacian steps, Taubin steps after (its two), and
-/// how far a Laplacian step may take a point from where the first stage
-/// left it, in voxels (its 0.6).
+/// The smoothing's stages: Taubin steps before, Laplacian steps, Taubin
+/// steps after (its two), and how far a Laplacian step may take a point
+/// from where the first stage left it, in voxels (its 0.6).
 const SMOOTH_FIRST: usize = 3;
 const SMOOTH_FLAT: usize = 20;
 const SMOOTH_LAST: usize = 2;
@@ -1507,16 +1499,15 @@ impl InfillResults {
     }
 
     /// Each zone's closed surface, nested: a zone's holds every zone denser
-    /// than it (manual §10.3: overlapping modifiers from low to high
-    /// density, so that no gap is left between two zones). A zone reaches
-    /// through the shell beside it to a voxel outside the part (the
-    /// manual's slight dilation, where the part's own wall bounds the
-    /// infill): the lowest zone holds the whole part. Its indicator is
-    /// blurred over a voxel and its six neighbours, its surface by marching
-    /// tetrahedra smoothed in three stages: Taubin's, a Laplacian held
-    /// within 0.6 voxels, Taubin's again. The Laplacian rounds a zone a few
-    /// voxels wide all over: one of four voxels encloses about half its
-    /// voxels' volume. A zone's share is that of its voxels.
+    /// than it (overlapping modifiers from low to high density, so that no gap
+    /// is left between two zones). A zone reaches through the shell beside it
+    /// to a voxel outside the part (the part's own wall bounds the infill
+    /// there): the lowest zone holds the whole part. Its indicator is blurred
+    /// over a voxel and its six neighbours, its surface by marching tetrahedra
+    /// smoothed in three stages: Taubin's, a Laplacian held within 0.6 voxels,
+    /// Taubin's again. The Laplacian rounds a zone a few voxels wide all over:
+    /// one of four voxels encloses about half its voxels' volume. A zone's
+    /// share is that of its voxels.
     pub fn zone_surfaces(&self) -> Vec<IsoSurface> {
         surfaces_of(&self.grid, &self.level, self.zones.len())
     }

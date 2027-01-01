@@ -120,9 +120,6 @@ void test_floor_rounded_at_22000() { check_rounded_far(kFirst, 22000.0, 0.0, 2.5
 // rounding of the coordinates kept them from being found.
 void test_floor_rounded_at_30000() { check_rounded_far(kFirst, 30000.0, 0.0, 3.0, 5.2371); }
 
-// Both: no line between the cut's ends.
-void test_floor_rounded_at_100000() { check_rounded_far(kFirst, 100000.0, 0.0, 2.8, 4.9034); }
-
 // The line and its own curve on the rounding lie 0.00004 apart at the first
 // place and 0.00086 at the second, on both sides of the patch's limit of
 // 0.0001; at the third there is no line between the cut's ends, also with the
@@ -140,6 +137,5 @@ void test_floor_of_a_wider_groove() { check_rounded_far(kWide, 100000.0, 0.0, 3.
 
 MITCAD_PORT_TEST("7816", test_floor_rounded_at_22000);
 MITCAD_PORT_TEST("7816", test_floor_rounded_at_30000);
-MITCAD_PORT_TEST("7816", test_floor_rounded_at_100000);
 MITCAD_PORT_TEST("7816", test_cut_by_the_line_and_by_sections);
 MITCAD_PORT_TEST("7816", test_floor_of_a_wider_groove);

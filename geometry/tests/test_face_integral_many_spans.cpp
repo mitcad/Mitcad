@@ -21,14 +21,20 @@
 #include <Geom_BSplineSurface.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_Array2.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Shape.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <TopoDS_Wire.hxx>
+#include <gp_Ax1.hxx>
+#include <gp_Ax2.hxx>
+#include <gp_Dir.hxx>
 #include <gp_Mat.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
+#include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
 #include "../analysis/src/face_integral.hpp"
@@ -244,6 +250,31 @@ void test_kept_for_the_same_face() {
   const std::optional<GProp_GProps> copied = integrate_face(copy, beside, Integral::Surface, &cost);
   CHECK(cost.evaluations == 0);
   CHECK(copied && copied->Mass() == first->surface.Mass());
+  // Turned and shifted by its location, as a pattern's copy (mitcad#8151): no
+  // surface point, and what integrating it there gives. A mirrored one is
+  // integrated for itself.
+  gp_Trsf turn;
+  turn.SetRotation(gp_Ax1(gp_Pnt(1.0, 2.0, 3.0), gp_Dir(1.0, 2.0, -0.5)), 0.8);
+  gp_Trsf shift;
+  shift.SetTranslation(gp_Vec(20.0, -5.0, 10.0));
+  gp_Trsf mirror;
+  mirror.SetMirror(gp_Ax2(gp_Pnt(0.0, 1.0, 0.0), gp_Dir(1.0, 1.0, 0.0)));
+  const auto there_as_anew = [&](const TopoDS_Shape& placed) {
+    const TopoDS_Face there = TopoDS::Face(placed);
+    const std::optional<FaceIntegrals> told = integrate_face_both(there, away, &cost);
+    const std::optional<GProp_GProps> volume = integrate_face(there, away, Integral::Volume, nullptr, Across::U);
+    const std::optional<GProp_GProps> area = integrate_face(there, away, Integral::Surface, nullptr, Across::U);
+    CHECK(told && volume && area);
+    if (told && volume && area) {
+      check_same(told->volume, *volume, kSame);
+      check_same(told->surface, *area, kSame);
+    }
+    return cost.evaluations;
+  };
+  const TopoDS_Shape placed = face.Moved(TopLoc_Location(turn)).Moved(TopLoc_Location(shift));
+  CHECK(there_as_anew(placed) == 0);
+  CHECK(there_as_anew(placed.Reversed()) == 0);
+  CHECK(there_as_anew(face.Moved(TopLoc_Location(mirror))) > 0);
   // The first face changed in place: another integral, its own.
   surface->SetPole(10, 20, surface->Pole(10, 20).Translated(gp_Vec(0.0, 0.0, 2.0)));
   const std::optional<GProp_GProps> changed = integrate_face(face, beside, Integral::Surface, &cost);

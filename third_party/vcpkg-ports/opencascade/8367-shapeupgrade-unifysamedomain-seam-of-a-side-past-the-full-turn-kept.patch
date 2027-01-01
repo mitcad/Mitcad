@@ -1,0 +1,129 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+ShapeUpgrade_UnifySameDomain::IntUnifyFaces: a merged side keeps its seam where its
+surface goes on past the full turn (W-367).
+
+The case: two pieces of a pipe end to end whose side is one B-spline that goes on by a
+millionth of a turn past both ends of the full turn. The two ends of the surface lie
+0.00001 mm apart, so IsUClosed says no. The face has a seam all the same, at 0 and at 2 pi,
+and is closed and valid. The merged side had its two rims and no seam: not valid.
+
+The cause: the merge takes out every edge that a face has twice, the seams too, and puts a
+seam back where a wire jumps by a period (ReconstructMissedSeam). The period was that of a
+periodic surface, or the range of one that IsUClosed or IsVClosed calls closed. Here it was
+zero, no jump was seen, and the wires ended without the seam.
+
+Now, where the surface gives no period, the seam does: it is the distance of its two
+pcurves in the 2D space, a full turn and not the surface's longer range. A surface that is
+periodic or called closed has its period as before, and faces without a seam have none.
+
+Two faces of a group can also meet at the seam's line, an edge with two pcurves of which
+each face has one. On a surface whose ends are apart like that, merging them gave a side
+without a seam too, and with the period the merge of the edges after it still broke a side
+of a whole piece and two halves. Such a group is given up, its faces stay as they are: that
+is what the merge does with two halves on a closed surface. Which two ends of the surface
+meet there is told by the way the edge's two pcurves lie apart, and not by its own way: where
+two faces of one cylinder have their seams half a turn apart, a half of the circle between
+them has its pcurves a period apart in U, though it runs along U. A cylinder is closed in U
+and not in V, so by the edge's own way these faces were left apart (geometry.port.0220).
+
+No tolerance is added. It goes after port patch 8251, whose file it is.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8367.
+
+diff --git a/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx b/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
+--- a/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
++++ b/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
+@@ -190,6 +190,22 @@
+   aBAcurve2d.D1(aBAcurve2d.FirstParameter(), aP2d, aVec);
+   return (std::abs(aVec.Y()) > std::abs(aVec.X()));
+ }
+ 
++// How far apart in U (theCoord 1) or V (2) the two pcurves of a seam lie on theFace
++// (MitCad, W-367): the period of a surface that goes on past it, whose own ends are not
++// one. 0 where the edge has no curve there.
++static double SeamPeriod(const TopoDS_Edge& theSeam, const TopoDS_Face& theFace, const int theCoord)
++{
++  double                          aFirst, aLast;
++  const occ::handle<Geom2d_Curve> aPC1 = BRep_Tool::CurveOnSurface(theSeam, theFace, aFirst, aLast);
++  const occ::handle<Geom2d_Curve> aPC2 =
++    BRep_Tool::CurveOnSurface(TopoDS::Edge(theSeam.Reversed()), theFace, aFirst, aLast);
++  if (aPC1.IsNull() || aPC2.IsNull())
++  {
++    return 0.;
++  }
++  return std::abs(aPC1->Value(aFirst).Coord(theCoord) - aPC2->Value(aFirst).Coord(theCoord));
++}
++
+ static bool IsLinear(const BRepAdaptor_Curve& theBAcurve, gp_Dir& theDir)
+ {
+@@ -4489,6 +4505,10 @@
+       // Try to find seam edge and an edge that is not seam but has 2 pcurves on the surface
+       bool        SeamFound = false, UseamFound = false, VseamFound = false;
+       TopoDS_Edge EdgeWith2pcurves;
++      // The period in U and V that the seams show, and whether faces of the group meet
++      // at the seam's line of a surface whose ends are apart there (MitCad, W-367)
++      double aSeamPeriod[2]    = {0., 0.};
++      bool   isMetAtApartEnds = false;
+       for (int ii = 1; ii <= faces.Length(); ii++)
+       {
+         const TopoDS_Face& face_ii     = TopoDS::Face(faces(ii));
+@@ -4503,21 +4523,38 @@
+             {
+               if (IsUiso(anEdge, face_ii))
+               {
+-                UseamFound = true;
++                UseamFound     = true;
++                aSeamPeriod[0] = std::max(aSeamPeriod[0], SeamPeriod(anEdge, F_RefFace, 1));
+               }
+               else
+               {
+-                VseamFound = true;
++                VseamFound     = true;
++                aSeamPeriod[1] = std::max(aSeamPeriod[1], SeamPeriod(anEdge, F_RefFace, 2));
+               }
+             }
+             else
+             {
+               EdgeWith2pcurves = anEdge;
++              // Which ends meet there is told by the way its curves lie apart, not by its
++              // own way: a piece of a cylinder's rim can have them a period apart in U too.
++              const bool isApartInU =
++                SeamPeriod(anEdge, face_ii, 1) > SeamPeriod(anEdge, face_ii, 2);
++              const bool isClosing =
++                isApartInU ? aBaseSurface->IsUClosed() : aBaseSurface->IsVClosed();
++              if (!isClosing && aMapEF.FindFromKey(anEdge).Extent() > 1)
++              {
++                isMetAtApartEnds = true;
++              }
+             }
+           }
+         }
+       }
+       SeamFound = UseamFound || VseamFound;
++      if (isMetAtApartEnds)
++      {
++        // The faces stay as they are, their edges' curves put back (GroupEdgeCurves).
++        continue;
++      }
+ 
+       bool aIsEdgeWith2pcurvesSmooth = false;
+       if (myConcatBSplines && !EdgeWith2pcurves.IsNull() && !SeamFound)
+@@ -4828,6 +4865,15 @@
+         {
+           Vperiod = Vlast - Vfirst;
+         }
++        // A surface that goes on past its seam: the seam's own (MitCad, W-367)
++        if (Uperiod == 0)
++        {
++          Uperiod = aSeamPeriod[0];
++        }
++        if (Vperiod == 0)
++        {
++          Vperiod = aSeamPeriod[1];
++        }
+       }
+ 
+       NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> UsedEdges;

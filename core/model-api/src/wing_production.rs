@@ -167,7 +167,7 @@ fn weighed<K: Kernel>(doc: &Document<K>, body: BodyUid) -> (f64, Option<f64>) {
         .body_shape(body)
         .and_then(|shape| doc.kernel().mass_properties(shape).ok())
         .map_or(0.0, |properties| properties.volume.abs());
-    if let Some(manual) = doc.mass_override(&MassTarget::Body(body)) {
+    if let Some(manual) = doc.mass_in_effect(&MassTarget::Body(body)) {
         return (volume, Some(manual.mass));
     }
     let (material, source) = doc.body_material(body, None);
@@ -788,13 +788,5 @@ mod tests {
             listed_files(&csv),
             BTreeSet::from(["Wing R1-ROOT.dxf".to_owned()])
         );
-    }
-
-    #[test]
-    fn a_length_has_no_empty_places() {
-        assert_eq!(millimetres(12.0), "12");
-        assert_eq!(millimetres(0.15), "0.15");
-        assert_eq!(millimetres(1.234_56), "1.235");
-        assert_eq!(millimetres(-0.000_01), "0");
     }
 }

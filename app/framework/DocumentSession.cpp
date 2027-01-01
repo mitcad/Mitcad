@@ -19,6 +19,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QList>
+#include <QScopeGuard>
 #include <QScopedValueRollback>
 #include <QStringList>
 #include <QtLogging>
@@ -29,6 +30,7 @@
 #include "BusyTurns.hpp"
 #include "CommandSession.hpp"
 #include "Diagnostics.hpp"
+#include "EndingStep.hpp"
 #include "ShutdownSteps.hpp"
 #include "DisplayMeshes.hpp"
 #include "Json.hpp"
@@ -334,6 +336,16 @@ bool DocumentSession::modified() const {
       .value(QStringLiteral("modified")).toBool();
 }
 
+QString DocumentSession::State::shownName() const {
+  if (!filePath.isEmpty()) {
+    return QFileInfo(filePath).fileName();
+  }
+  if (!documentName.isEmpty()) {
+    return documentName;
+  }
+  return proposed.name.isEmpty() ? QCoreApplication::translate("mitcad::MainWindow", "Untitled") : proposed.name;
+}
+
 DocumentSession::Snapshot DocumentSession::snapshot() const {
   Snapshot result;
   // During computation the cached info is the last committed state; no
@@ -343,9 +355,7 @@ DocumentSession::Snapshot DocumentSession::snapshot() const {
   result.selection = m_state.selection;
   result.mode = m_state.mode;
   result.filePath = m_state.filePath;
-  result.name = m_state.filePath.isEmpty()
-                    ? (m_state.documentName.isEmpty() ? tr("Untitled") : m_state.documentName)
-                    : QFileInfo(m_state.filePath).fileName();
+  result.name = m_state.shownName();
   result.busy = busy();
   result.modified = result.document.value(QStringLiteral("modified")).toBool();
   result.canUndo = !result.document.value(QStringLiteral("undo")).toString().isEmpty();
@@ -1325,6 +1335,7 @@ void DocumentSession::finishRuntimeJob(std::unique_ptr<AsyncJob> finished, const
   // document query or background evaluation; the calls that waited for
   // the idle point run (after the completion).
   m_job = nullptr;
+  const auto idle = qScopeGuard([this] { scheduleIdleCalls(); }); // as finishJob (mitcad#8175)
   if (error) {
     try {
       std::rethrow_exception(error);
@@ -1346,17 +1357,21 @@ void DocumentSession::finishRuntimeJob(std::unique_ptr<AsyncJob> finished, const
   } else if (finished->context && finished->completion) {
     finished->completion(*finished->result);
   }
-  scheduleIdleCalls();
 }
 
 void DocumentSession::finishJob(const QString& label, bool cancelled, const QString& error) {
   m_job = nullptr;
+  // What waits for the idle point goes on also when something told of the
+  // job's end fails (mitcad#8175).
+  const auto idle = qScopeGuard([this] {
+    m_jobOnlyReads = false;
+    scheduleIdleCalls();
+  });
   emit busyChanged(false);
   m_jobOnlyReads = false;
   notifyChanged();
   emit jobFinished(label, cancelled, error);
   scheduleBackgroundEvaluation();
-  scheduleIdleCalls();
 }
 
 // The background evaluation (mitcad#1267).
@@ -1507,6 +1522,30 @@ void DocumentSession::cancelJob() {
   }
 }
 
+bool DocumentSession::cancelAsync(const QString& label, const QObject* context) {
+  for (DocumentSession* session : documentSessions()) {
+    const auto& async = session->m_async;
+    if (async && context != nullptr && session->m_job == &async->job && async->context.data() == context &&
+        async->label == label) {
+      session->cancelJob();
+      return true;
+    }
+  }
+  return false;
+}
+
+void DocumentSession::testStep(const QString& step) {
+  if (m_testFailStep.isEmpty() || m_testFailStep != step) {
+    return;
+  }
+  m_testFailStep.clear();
+  qInfo().noquote() << QStringLiteral("Test step fails: %1").arg(step);
+  if (const std::function<void()> before = std::exchange(m_testBeforeFail, nullptr)) {
+    before();
+  }
+  throw ModelBusy();
+}
+
 void DocumentSession::whenIdle(QObject* context, std::function<void()> call) {
   m_idleCalls.push_back({QPointer<QObject>(context), std::move(call)});
   scheduleIdleCalls();
@@ -1531,7 +1570,10 @@ void DocumentSession::runIdleCalls() {
     IdleCall next = std::move(m_idleCalls.front());
     m_idleCalls.pop_front();
     if (next.context) {
-      next.call();
+      // One that fails takes none of the others with it (mitcad#8175): they
+      // waited for the next job's end, whenever that came, and with them a
+      // panel's Close.
+      endingStep(QStringLiteral("a call at the idle point"), next.call);
     }
   }
 }

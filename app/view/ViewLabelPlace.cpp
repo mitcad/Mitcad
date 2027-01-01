@@ -165,6 +165,48 @@ std::vector<LabelSide> placeLabels(const std::vector<LabelSpot>& spots, const QR
   return chosen;
 }
 
+std::optional<QPoint> nearestPlace(const QSize& size, const QRect& free, const std::vector<QRect>& obstacles, int margin,
+                                   const QPoint& wanted) {
+  const int leftmost = free.left() + margin;
+  const int rightmost = free.right() + 1 - margin - size.width();
+  const int highest = free.top() + margin;
+  const int lowest = free.bottom() + 1 - margin - size.height();
+  if (rightmost < leftmost || lowest < highest) {
+    return std::nullopt;
+  }
+  // The nearest one lies where it is wanted or against an edge or a card.
+  std::vector<int> across = {std::clamp(wanted.x(), leftmost, rightmost), leftmost, rightmost};
+  std::vector<int> down = {std::clamp(wanted.y(), highest, lowest), highest, lowest};
+  const auto offer = [](std::vector<int>& places, int place, int least, int most) {
+    if (place >= least && place <= most) {
+      places.push_back(place);
+    }
+  };
+  for (const QRect& obstacle : obstacles) {
+    offer(across, obstacle.right() + 1 + margin, leftmost, rightmost);
+    offer(across, obstacle.left() - margin - size.width(), leftmost, rightmost);
+    offer(down, obstacle.bottom() + 1 + margin, highest, lowest);
+    offer(down, obstacle.top() - margin - size.height(), highest, lowest);
+  }
+  std::optional<QPoint> nearest;
+  double least = 0.0;
+  for (const int x : across) {
+    for (const int y : down) {
+      const double away = std::hypot(static_cast<double>(x) - wanted.x(), static_cast<double>(y) - wanted.y());
+      if (nearest && away >= least) {
+        continue;
+      }
+      const QRect kept = QRect(QPoint(x, y), size).adjusted(-margin + 1, -margin + 1, margin - 1, margin - 1);
+      if (std::none_of(obstacles.begin(), obstacles.end(),
+                       [&kept](const QRect& obstacle) { return obstacle.intersects(kept); })) {
+        nearest = QPoint(x, y);
+        least = away;
+      }
+    }
+  }
+  return nearest;
+}
+
 QPoint lowerLeftPlace(const QSize& size, const QRect& free, const std::vector<QRect>& obstacles, int margin) {
   const QPoint corner(free.left() + margin, free.bottom() + 1 - margin - size.height());
   QRect box(corner, size);
@@ -182,7 +224,7 @@ QPoint lowerLeftPlace(const QSize& size, const QRect& free, const std::vector<QR
       box.moveBottom(hit->top() - 1 - margin);
     }
   }
-  return corner;
+  return nearestPlace(size, free, obstacles, margin, corner).value_or(corner);
 }
 
 } // namespace mitcad

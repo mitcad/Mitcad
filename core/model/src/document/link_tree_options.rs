@@ -583,6 +583,7 @@ impl<K: Kernel> Document<K> {
         };
         // The overlaps it accepts (mitcad#7242).
         let overlaps = configured.overlaps_for_links();
+        let masses = self.masses_to_link(configured, path, false)?;
         let moves = made.configured.moves.clone();
         let broken = made.configured.broken.clone();
         let tree_options = TreeOptions {
@@ -643,6 +644,7 @@ impl<K: Kernel> Document<K> {
                 references: None,
                 policy: true,
                 overlaps,
+                masses,
                 failures,
                 naming: Some(named.naming(options.name.is_some(), &wanted)),
             });
@@ -805,6 +807,7 @@ impl<K: Kernel> Document<K> {
         };
         // The overlaps it accepts (mitcad#7242).
         let overlaps = configured.overlaps_for_links();
+        let masses = self.masses_to_link(configured, &read.path, false)?;
         let moves = made.configured.moves.clone();
         let broken = made.configured.broken.clone();
         let reference = super::component_options::record_of(&source, &combination);
@@ -867,6 +870,7 @@ impl<K: Kernel> Document<K> {
                 references: None,
                 policy: true,
                 overlaps,
+                masses,
                 failures,
                 // By its designation.
                 naming: None,
@@ -1042,12 +1046,12 @@ impl<K: Kernel> Document<K> {
             };
             let old_per = self.per_occurrence_texts_of(component);
             // Its design policy at the version (mitcad#6600).
-            let policy = super::linked_policy::policy_to_take(
+            let policy = self.policy_to_take(
                 &made.configured.state,
                 component,
                 &link,
                 read.rev != old.rev,
-            );
+            )?;
             planned.push((
                 component,
                 update,
@@ -1356,8 +1360,7 @@ impl<K: Kernel> Document<K> {
             .then(|| (options.source, options.config.clone()));
         let configured = made.configured.state;
         // The design policy of a file read now that changed (mitcad#6600).
-        let policy =
-            super::linked_policy::policy_to_take(&design, component, &link, digest != link.digest);
+        let policy = self.policy_to_take(&design, component, &link, digest != link.digest)?;
         let update = TreeUpdate {
             component,
             digest,

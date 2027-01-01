@@ -31,6 +31,7 @@ mark
 model-command '{"cmd":"activate_component","component":"Lid"}'
 wait-log '^Timeline filter: Active Component [(]Lid[)] with Subcomponents: 1 of 4 features$'
 wait-idle
+expect-widget-property timelineFilterScope visible true
 mark
 timeline-tooltip-clear marker
 wait-log '^Timeline tooltip: Timeline marker: '

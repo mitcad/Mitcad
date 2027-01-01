@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: MIT
 //! Where the holes of a placed profile are (mitcad#7472): each Hole
-//! feature's axes in the profile's coordinates, with its size, whoever made
+//! feature's axes, and those of a thread on a core bore's wall that stands
+//! for one (mitcad#8176), in the profile's coordinates, with its size, whoever made
 //! it (a connection, a connector, the part's own machining or the user), and
 //! the supplier's machining codes for the holes at an end. The cut list
 //! lists them, and a new connection is checked against them.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
-use crate::MachiningCode;
 use crate::geometry::{V3, add, cross, dot, norm, scale, sub, unit};
 use crate::parts::PartInfo;
+use crate::{BoreThread, MachiningCode};
 use mitcad_model::Document;
 use mitcad_model::datum::SurfaceGeometry;
 use mitcad_model::features::hole::placement_points;
@@ -61,9 +64,28 @@ pub struct HolePlace {
 pub fn part_holes<K: Kernel>(doc: &Document<K>, info: &PartInfo) -> Vec<PartHole> {
     let params = doc.parameters();
     let value = |id: &ParamId| params.value(*id).unwrap_or(f64::NAN);
+    let threads = bore_threads(doc);
     let mut out = Vec::new();
     for entry in doc.features() {
         if entry.component != info.component {
+            continue;
+        }
+        // A thread on a core bore's wall: the drilled hole it stands for.
+        if let (FeatureDef::Thread(thread), Some(bore)) = (&entry.def, threads.get(&entry.uid)) {
+            let Some(end) = info.mount(&bore.end) else {
+                continue;
+            };
+            let out_of = crate::geometry::z_axis(end);
+            let beside = dot(sub(bore.point, end.translation), out_of);
+            out.push(PartHole {
+                feature: entry.uid,
+                origin: sub(bore.point, scale(out_of, beside)),
+                direction: scale(out_of, -1.0),
+                diameter: bore.diameter,
+                depth: thread.length.as_ref().map(value),
+                thread: Some(thread.thread.designation.clone()),
+                mouth: None,
+            });
             continue;
         }
         let FeatureDef::Hole(hole) = &entry.def else {
@@ -111,6 +133,18 @@ pub fn part_holes<K: Kernel>(doc: &Document<K>, info: &PartInfo) -> Vec<PartHole
         }
     }
     out
+}
+
+/// The threads that Build put on core bores as wide as their drill
+/// (mitcad#8176), by their features.
+pub(crate) fn bore_threads<K: Kernel>(doc: &Document<K>) -> BTreeMap<FeatureUid, &BoreThread> {
+    doc.assembly()
+        .components
+        .iter()
+        .filter_map(|c| c.build.as_ref())
+        .flat_map(|record| &record.threads)
+        .map(|thread| (thread.feature, thread))
+        .collect()
 }
 
 /// A hole feature's points and the normal it goes against.

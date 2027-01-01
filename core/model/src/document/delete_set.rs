@@ -49,6 +49,19 @@ impl HeldSides {
     pub(super) fn places(&self, feature: FeatureUid) -> bool {
         self.joined.places(feature)
     }
+
+    /// Without the places of `placed`: an edit that takes joints away puts
+    /// these occurrences somewhere itself, so they do not stay where they
+    /// were, neither as occurrences nor as free parts of a flexible one. What
+    /// is joined to others through them is still held.
+    pub fn without(mut self, placed: &BTreeSet<OccurrenceUid>) -> Self {
+        self.held
+            .retain(|occurrence, _| !placed.contains(occurrence));
+        for parts in self.free.values_mut() {
+            parts.retain(|part| part.path.last().is_none_or(|last| !placed.contains(last)));
+        }
+        self
+    }
 }
 
 impl DocState {

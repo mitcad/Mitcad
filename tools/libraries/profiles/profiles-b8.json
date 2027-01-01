@@ -327,7 +327,8 @@
         "parameter": "L",
         "min": "50 mm",
         "max": "1980 mm",
-        "stock": ["1980 mm","1500 mm","1000 mm","500 mm"]
+        "stock": ["1980 mm","1500 mm","1000 mm","500 mm"],
+        "default": "60 mm"
       },
       "section": {"width":"30 mm","height":"60 mm"},
       "slot": {"depth":"9 mm","opening":"8 mm","inner_width":"16.5 mm"},

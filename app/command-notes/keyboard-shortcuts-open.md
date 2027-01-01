@@ -76,9 +76,8 @@ hidden)`.
 under folded headings and filters), `shortcut_sets` (Apply and Cancel, another
 window's changes, conflicts, locks) and `shortcut_click` (what a Ctrl-click
 takes; the origin of a key). Through the real UI
-`tools/ui-keyboard-shortcuts-open-test.sh`, its Docked pass,
-`app.ui-macos-keyboard-shortcuts-open` and
-`app.ui-windows-keyboard-shortcuts-open`, with the scripts
+`tools/ui-keyboard-shortcuts-open-test.sh`, its Docked pass and
+`app.ui-macos-keyboard-shortcuts-open`, with the scripts
 `tools/ui-scripts/keyboard-shortcuts-open.mitcad-ui` and, after a restart in
 the other layout, `keyboard-shortcuts-keys.mitcad-ui`. The driver's step
 `row-click <command id> [button] [modifiers]` clicks a menu row with the

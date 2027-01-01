@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+about = "keys that a command, a preview and a command's struct do not take"
+want = [
+  { line = 3, message = "steps[1]: the command add_feature takes no `colour`, `hidden` (its fields: core/model-api/src/lib.rs, Command). Take it out, or use the command's own field." },
+  { line = 5, message = "steps[3]: the preview of add_feature takes no `type` (its fields: core/model-api/src/lib.rs, PreviewCommand). Take it out, or use the command's own field." },
+  { line = 6, message = "steps[4]: the command set_thing takes no `extra` (its fields: core/model-api/src/lib.rs, Command). Take it out, or use the command's own field." },
+  { line = 7, message = "steps[5]: the command build_place takes no `extra` (its fields: core/model-api/src/lib.rs, Command). Take it out, or use the command's own field." },
+]
+
+[[args]]
+path = "tools/cli/tests/script.json"
+text = '''
+[
+  {"cmd": "add_feature", "def": {}, "type": "x", "old_name": "n"},
+  {"cmd": "add_feature", "def": {}, "hidden": true, "colour": "a [red], one"},
+  {"preview": {"cmd": "add_feature", "def": {}}, "error_contains": "no"},
+  {"preview": {"cmd": "add_feature", "type": "x", "def": {}}},
+  {"cmd": "set_thing", "value": 1, "text": "a", "extra": 2},
+  {"cmd": "build_place", "part": "a", "extra": 2}
+]
+'''
+
+[host.files]
+"core/model-api/src/lib.rs" = '''
+named_enum! {
+    /// "uid" in a comment is no field.
+    #[derive(Debug, Deserialize)]
+    #[serde(tag = "cmd", rename_all = "snake_case", deny_unknown_fields)]
+    pub(crate) enum Command {
+        "add_feature" => AddFeature {
+            def: Value,
+            #[serde(default, rename = "type")]
+            kind: Option<HashMap<String, Vec<(f64, f64)>>>,
+            #[serde(default, alias = "old_name")]
+            r#new_name: Option<String>,
+            #[serde(skip)]
+            hidden: bool,
+        },
+        "set_thing" => SetThing(Box<Thing>),
+        "loose" => Loose(Box<LooseThing>),
+        "build_place" => BuildPlace(Box<mitcad_model_build::PlaceInput>),
+        "play_study" => PlayStudy { study: String },
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "cmd", rename_all = "snake_case", deny_unknown_fields)]
+enum PreviewCommand {
+    AddFeature { def: Value },
+}
+'''
+
+"core/model-base/src/things.rs" = '''
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Thing {
+    pub value: f64,
+    #[serde(default)]
+    pub text: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct LooseThing {
+    value: f64,
+}
+'''
+
+"core/model-build/src/place.rs" = '''
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlaceInput {
+    pub part: String,
+}
+'''
+
+"core/model-api/src/motion.rs" = '''
+#[derive(Debug, Deserialize)]
+#[serde(
+    tag = "cmd",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+enum MotionPreview {
+    PlayStudy { study: String, from: Option<f64> },
+    DriveJoint { joint: String },
+}
+'''

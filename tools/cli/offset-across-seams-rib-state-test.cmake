@@ -113,7 +113,14 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E env "MITCAD_GEOMETRY_CASES=${WORK}
                         "${TEST}" offset_face_across_seams_state_case
   RESULT_VARIABLE code OUTPUT_VARIABLE state ERROR_VARIABLE state)
 message("${label}: the state test exited with ${code}:\n${state}")
-if(NOT code EQUAL 0 OR state MATCHES "test_reported_state: skipped")
+# (The case is there now, so a state test that leaves itself out, in the line
+# of geometry/tests/left_out.hpp, has tested nothing: a failure of its own,
+# not one of the offset.)
+if(state MATCHES "case left out: ([^\n]*)")
+  message(FATAL_ERROR "${label}: FAIL: the state test left itself out, nothing was tested (${CMAKE_MATCH_1}); "
+                      "the case is ${WORK}/cases/${case_name}")
+endif()
+if(NOT code EQUAL 0)
   message(FATAL_ERROR "${label}: FAIL: the offset of the rib's faces on the stored body "
                       "(the case in ${WORK}/cases/${case_name})")
 endif()

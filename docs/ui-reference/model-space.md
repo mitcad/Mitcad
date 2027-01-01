@@ -89,7 +89,7 @@ it. A refusal (Display Locked) is said in the status bar in words.
 
 **The drafting backgrounds** (mitcad#5227). The Model tab's background,
 a sheet's paper and what a sheet lies on are preferences (Preferences ›
-Display, three rows under *Classic drafting selection*): *Model space
+Drawings, three rows under *Backgrounds*): *Model space
 background* and *Around the sheet* are *Follow the theme* (the default:
 the background above) or *Custom*, *Sheet paper* is *White* (the
 default) or *Custom*; each row is a choice with a color button beside it

@@ -743,10 +743,11 @@ void StartAddCard::fillMove() {
   }
   m_moveOthers->setToolTip(named.join(QLatin1Char('\n')));
   m_moveOthers->setVisible(!others.isEmpty());
-  // Releases marked in the project stay in it (mitcad#6480).
-  const QString releases = moving::releasesText(listing);
-  m_moveReleases->setText(releases);
-  m_moveReleases->setVisible(!releases.isEmpty());
+  // Releases and milestones marked in the project stay in it (mitcad#6480).
+  QStringList marks{moving::releasesText(listing), moving::milestonesText(listing)};
+  marks.removeAll(QString());
+  m_moveReleases->setText(marks.join(QLatin1Char('\n')));
+  m_moveReleases->setVisible(!marks.isEmpty());
   const QString remoteHost = spaces::remoteHost(m_move.remoteUrl);
   m_moveRemote->setText(m_move.remoteUrl.isEmpty()
                             ? QString()
@@ -1300,12 +1301,16 @@ void StartAddCard::publish() {
   // even when the card was canceled or shown again meanwhile.
   const Publish request = m_publish;
   const QJsonObject instructions = m_instructions->fields();
-  if (!instructions.isEmpty()) {
+  const bool designs = instructions.contains(QStringLiteral("design_instructions"));
+  const bool projects = instructions.contains(QStringLiteral("project_instructions"));
+  if (designs || projects) {
     qInfo().noquote() << QStringLiteral("Start page add card: with the %1 instructions for AI assistants")
-                             .arg(instructions.size() == 2 ? QStringLiteral("project's and the design's")
-                                  : instructions.contains(QStringLiteral("design_instructions"))
-                                      ? QStringLiteral("design's")
-                                      : QStringLiteral("project's"));
+                             .arg(designs && projects ? QStringLiteral("project's and the design's")
+                                  : designs           ? QStringLiteral("design's")
+                                                      : QStringLiteral("project's"));
+  }
+  if (instructions.contains(QStringLiteral("notebook"))) {
+    qInfo().noquote() << QStringLiteral("Start page add card: with the design's Notebook");
   }
   cloud->publishDesign(
       parent.isEmpty() ? m_group.rootId : parent, name, licence, m_group.kind == spaces::GroupKind::Private,

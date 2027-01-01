@@ -7,17 +7,21 @@
 #include <array>
 #include <cmath>
 #include <optional>
+#include <utility>
 #include <vector>
 
+#include <QGuiApplication>
 #include <QObject>
 #include <QtLogging>
 
 #include "../mcp/LogNames.hpp"
+#include "CurveContact.hpp"
 #include "DrawingConstraints.hpp"
 #include "LineArcs.hpp"
 #include "LineAxisAngle.hpp"
 #include "PointerDirection.hpp"
 #include "SketchController.hpp"
+#include "SketchPreferences.hpp"
 #include "SketchTool.hpp"
 #include "SplineDegree.hpp"
 #include "TextCommands.hpp"
@@ -447,6 +451,81 @@ std::optional<CurveStart> curveStart(const SketchModel& model, const Snap& snap,
   return CurveStart{c->id, on, tangent, QString()};
 }
 
+// The circle or arc a drawing tool's circle or arc will touch (mitcad#8098):
+// found for each place of the pointer, shown by the preview and held by a
+// Tangent at the commit.
+struct ToolContact {
+  CurveContact contact;
+  // The next click's place, where the contact moves it.
+  std::optional<V2> through;
+};
+
+// Whether the tools look for one: Add constraints while drawing is on, the
+// Object snap menu has Tangent checked (mitcad#8194) and the key that pauses
+// the alignment hints is not held.
+bool infersContact(const SketchController& c) {
+  return addConstraintsWhileDrawing() && c.objectSnapRuns(QStringLiteral("tangent")) &&
+         !pausesAlignmentHints(QGuiApplication::keyboardModifiers());
+}
+
+// The search from `snap`. A place picked on the sketch's or a body's geometry
+// stays on the circle; one along the curve touched may move along it, and
+// so may one on an axis when the click makes no end that is held there.
+ContactSearch contactSearch(const SketchController& c, const Snap& snap, bool end) {
+  ContactSearch search;
+  search.model = &c.model();
+  search.tolerance = kContactPixels * c.pixel();
+  search.pointer = snap.at;
+  if (snap.kind == Snap::Kind::Grid || (!snap.axis.isEmpty() && c.gridSnap())) {
+    search.unrounded = snap.unrounded;
+  }
+  const bool along = snap.kind == Snap::Kind::OnCurve && !snap.segment && !snap.extended && !snap.aligned();
+  if (along && snap.axis.isEmpty()) {
+    search.picked = snap.curve;
+  }
+  if (snap.onGeometry() && (end || !along || snap.axis.isEmpty())) {
+    search.keep = snap.at;
+  }
+  return search;
+}
+
+// The contact in a preview: the curve touched highlighted, and the Tangent
+// symbol beside the place when the next click makes the relation.
+void previewContact(ToolPreview& preview, const SketchController& c, const CurveContact& contact, bool symbol) {
+  if (const CurveData* other = c.model().curve(contact.curve)) {
+    preview.curve(other->curve, 2.0 * c.pixel(), Style::Highlight);
+  }
+  if (symbol) {
+    preview.glyph = QStringLiteral("tangent");
+    preview.glyphAt = contact.at;
+  }
+}
+
+// For UI tests, when it changes.
+void logContact(const std::optional<ToolContact>& contact, QString& logged) {
+  const QString shown =
+      contact ? QStringLiteral("%1 at %2").arg(contact->contact.curve, text(contact->contact.at)) : QString();
+  if (shown != logged) {
+    logged = shown;
+    qDebug().noquote() << QStringLiteral("Tangent preview: %1").arg(shown.isEmpty() ? QStringLiteral("none") : shown);
+  }
+}
+
+// The Tangent of the new `curve` at the contact the preview showed, where
+// the curve touches there as it was made.
+void holdContact(SketchOp& op, const QString& curve, const CurveContact& contact) {
+  const CurveData* drawn = op.model().curve(curve);
+  if (drawn == nullptr) {
+    return;
+  }
+  for (const CurveContact& now : curveContacts(op.model(), drawn->curve, {curve})) {
+    if (now.curve == contact.curve) {
+      op.addAuto(contactTangent(contact.curve, curve));
+      return;
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Line
 
@@ -464,6 +543,9 @@ public:
 
   QString name() const override { return QObject::tr("Line"); }
   AutoKind autoKind() const override { return AutoKind::Line; }
+  QStringList infersSnaps() const override {
+    return {QStringLiteral("tangent"), QStringLiteral("perpendicular"), QStringLiteral("parallel")};
+  }
 
   void start() override { m_c.hint(QObject::tr("Line: click the start point.")); }
 
@@ -523,7 +605,9 @@ public:
     if (m_state != State::Chain) {
       return;
     }
-    if (!m_startPoint.isEmpty() && screenDistance(snap.screen, m_c.toScreen(m_start)) <= 8.0) {
+    // A place worked out from picks lies away from the pointer (mitcad#8194).
+    const QPointF clicked = snap.kind == Snap::Kind::Placed ? m_c.toScreen(snap.at) : snap.screen;
+    if (!m_startPoint.isEmpty() && screenDistance(clicked, m_c.toScreen(m_start)) <= 8.0) {
       // On the chain's end: a click ends the chain, a drag draws an arc.
       m_arcPress = true;
       m_arcPressAt = snap.screen;
@@ -868,18 +952,24 @@ private:
     };
     std::vector<Option> options = {{QStringLiteral("horizontal"), QString(), {1, 0}, false},
                                    {QStringLiteral("vertical"), QString(), {0, 1}, false}};
+    // As the Object snap menu has them checked (mitcad#8194).
+    const bool perpendicular = m_c.objectSnapRuns(QStringLiteral("perpendicular"));
     if (!m_previous.isEmpty()) {
-      if (m_prevArc) {
+      if (m_prevArc && m_c.objectSnapRuns(QStringLiteral("tangent"))) {
         options.push_back({QStringLiteral("tangent"), m_previous, m_prevDir, true});
-      } else {
+      } else if (!m_prevArc && perpendicular) {
         options.push_back({QStringLiteral("perpendicular"), m_previous, perp(m_prevDir), false});
       }
     }
     const CurveData* reference = m_c.model().curve(m_reference);
     if (reference != nullptr && reference->isLine() && m_reference != m_previous) {
       const V2 r = unit(reference->curve.b - reference->curve.a);
-      options.push_back({QStringLiteral("parallel"), m_reference, r, false});
-      options.push_back({QStringLiteral("perpendicular"), m_reference, perp(r), false});
+      if (m_c.objectSnapRuns(QStringLiteral("parallel"))) {
+        options.push_back({QStringLiteral("parallel"), m_reference, r, false});
+      }
+      if (perpendicular) {
+        options.push_back({QStringLiteral("perpendicular"), m_reference, perp(r), false});
+      }
     }
     std::optional<Inference> best;
     double bestOffset = 6.0;
@@ -912,7 +1002,8 @@ private:
     // direction moves it, and the line takes a tangent there.
     std::optional<Snap> touch;
     const bool ontoCurve = m_snap.kind == Snap::Kind::OnCurve && m_snap.axis.isEmpty();
-    if (!angle && !length && !m_plan && (free || ontoCurve)) {
+    if (!angle && !length && !m_plan && (free || ontoCurve) &&
+        m_c.objectSnapRuns(QStringLiteral("tangent"))) {
       QSet<QString> skip;
       if (!m_previous.isEmpty()) {
         skip.insert(m_previous);
@@ -1310,7 +1401,7 @@ public:
     // Typed values fix where the click lands.
     Snap placed = snap;
     if (!m_clicks.empty()) {
-      placed = at(snap, cursor());
+      placed = placedAt(snap);
     }
     m_clicks.push_back(placed);
     if (static_cast<int>(m_clicks.size()) >= clicks()) {
@@ -1358,6 +1449,8 @@ protected:
   }
   // The position of the next click: the cursor, moved by typed values.
   virtual V2 cursor() const { return m_snap.at; }
+  // What the next click takes at `cursor()`: `snap` where it is there still.
+  virtual Snap placedAt(const Snap& snap) const { return at(snap, cursor()); }
   // Shows the cursor's values in the fields.
   virtual void live() {}
   // The last click: makes the shape.
@@ -1394,6 +1487,7 @@ public:
   bool usesConstruction() const override { return true; } // mitcad#3652
 
   QString name() const override { return QObject::tr("Midpoint Line"); }
+  QStringList infersSnaps() const override { return {QStringLiteral("tangent")}; } // mitcad#8194
 
   void paint(ToolPreview& preview) const override {
     if (clicked() == 0) {
@@ -1551,6 +1645,7 @@ public:
     return m_mode == QStringLiteral("center") ? QObject::tr("Center Rectangle")
                                               : QObject::tr("2-Point Rectangle");
   }
+  QStringList infersSnaps() const override { return {QStringLiteral("tangent")}; } // mitcad#8194
 
   void paint(ToolPreview& preview) const override {
     if (clicked() == 0) {
@@ -1613,7 +1708,8 @@ protected:
     QVector<FieldSpec> result = {{QStringLiteral("width"), QObject::tr("Width"), FieldSpec::Kind::Length},
                                  {QStringLiteral("height"), QObject::tr("Height"), FieldSpec::Kind::Length}};
     if (m_rounded) {
-      result.push_back({QStringLiteral("radius"), QObject::tr("Corner Radius"), FieldSpec::Kind::Length});
+      result.push_back(
+          FieldSpec(QStringLiteral("radius"), QObject::tr("Corner Radius"), FieldSpec::Kind::Length).placingNothing());
     }
     return result;
   }
@@ -1919,6 +2015,7 @@ public:
   }
 
   bool snaps() const override { return !tangent() || m_lines.size() >= 2; }
+  QStringList infersSnaps() const override { return {QStringLiteral("tangent")}; } // mitcad#8194
   // Tangent circles are placed by their lines: no auto constraints.
   AutoKind autoKind() const override { return tangent() ? AutoKind::None : AutoKind::Circular; }
 
@@ -1962,6 +2059,8 @@ public:
       m_c.hint(prompt(0));
       return true;
     }
+    m_contact.reset();
+    logContact(m_contact, m_loggedContact);
     return StepTool::cancel();
   }
 
@@ -1994,6 +2093,9 @@ public:
     }
     if (m_mode == QStringLiteral("center")) {
       preview.line(c ? c->center : click(0), cursor(), Style::Guide);
+    }
+    if (m_contact) {
+      previewContact(preview, m_c, m_contact->contact, true);
     }
   }
 
@@ -2042,6 +2144,9 @@ protected:
   }
 
   V2 cursor() const override {
+    if (m_contact && m_contact->through) {
+      return *m_contact->through;
+    }
     V2 p = m_snap.at;
     if (clicked() == 1 && m_mode != QStringLiteral("three_point")) {
       if (const auto d = m_c.fieldValue(QStringLiteral("diameter"))) {
@@ -2053,6 +2158,7 @@ protected:
   }
 
   void live() override {
+    updateContact();
     if (clicked() == 1 && m_mode != QStringLiteral("three_point")) {
       const double d = dist(click(0), cursor());
       m_c.setLive(QStringLiteral("diameter"), m_mode == QStringLiteral("center") ? 2.0 * d : d);
@@ -2062,6 +2168,38 @@ protected:
         m_c.setLive(QStringLiteral("diameter"), 2.0 * c->second);
       }
     }
+  }
+
+  // The circle or arc this one comes to touch (mitcad#8098). A typed
+  // diameter and the palette's Auto constraints go first.
+  void updateContact() {
+    m_contact.reset();
+    const bool three = m_mode == QStringLiteral("three_point");
+    if (!tangent() && clicked() == (three ? 2 : 1) && infersContact(m_c) && !m_c.autoPlan() &&
+        !m_c.fieldValue(QStringLiteral("diameter"))) {
+      const V2 p = m_snap.at;
+      if (const auto drawn = circleFor(p)) {
+        ContactSearch search = contactSearch(m_c, m_snap, false);
+        search.drawn = *drawn;
+        search.a = click(0);
+        if (three) {
+          search.family = ContactFamily::Chord;
+          search.b = click(1);
+        } else if (m_mode == QStringLiteral("two_point")) {
+          search.family = ContactFamily::Ray;
+          search.b = p - click(0);
+          search.turns = true;
+        }
+        if (const auto contact = tangentContact(search)) {
+          const V2 center = contact->made.center;
+          const V2 through = m_mode == QStringLiteral("two_point")
+                                 ? center * 2.0 - click(0)
+                                 : center + unit(p - center) * contact->made.radius;
+          m_contact = ToolContact{*contact, through};
+        }
+      }
+    }
+    logContact(m_contact, m_loggedContact);
   }
 
   std::optional<Curve2> circleFor(const V2& p) const {
@@ -2168,6 +2306,8 @@ protected:
   }
 
   void commit() override {
+    const std::optional<ToolContact> contact = std::exchange(m_contact, std::nullopt);
+    m_loggedContact.clear();
     // Where the auto constraints put the circle, when they move or size
     // it: made there, so that it already satisfies them.
     std::optional<AutoCircle> placed;
@@ -2270,6 +2410,9 @@ protected:
       m_c.setPicked({});
       return;
     }
+    if (contact) {
+      holdContact(op, circle, contact->contact);
+    }
     op.commit();
     m_c.recordAutoEntity(circle);
     logCircle(circle);
@@ -2290,6 +2433,8 @@ protected:
 private:
   QString m_mode;
   QStringList m_lines;
+  std::optional<ToolContact> m_contact;
+  QString m_loggedContact;
 };
 
 // ---------------------------------------------------------------------------
@@ -2307,6 +2452,8 @@ public:
     }
     return m_mode == QStringLiteral("tangent") ? QObject::tr("Tangent Arc") : QObject::tr("3-Point Arc");
   }
+  QStringList infersSnaps() const override { return {QStringLiteral("tangent")}; } // mitcad#8194
+  bool picksCurve() const override { return m_mode == QStringLiteral("tangent") && clicked() == 0; }
   // A tangent arc is placed by the curve it leaves: no auto constraints.
   AutoKind autoKind() const override {
     return m_mode == QStringLiteral("tangent") ? AutoKind::None : AutoKind::Circular;
@@ -2352,6 +2499,12 @@ public:
     StepTool::press(snap);
   }
 
+  bool cancel() override {
+    m_contact.reset();
+    logContact(m_contact, m_loggedContact);
+    return StepTool::cancel();
+  }
+
   void paint(ToolPreview& preview) const override {
     const auto plan = m_c.autoPlan();
     if (clicked() == 0) {
@@ -2380,6 +2533,12 @@ public:
         fieldRadius(preview, m_c, QStringLiteral("radius"), click(0), dist(click(0), cursor()),
                      cursor() - click(0));
       }
+    }
+    if (m_contact) {
+      // At a centre point arc's second click the arc itself is still open:
+      // the symbol only where its start is the contact.
+      const bool sized = m_mode == QStringLiteral("center") && clicked() == 1;
+      previewContact(preview, m_c, m_contact->contact, !sized || dist(cursor(), m_contact->contact.at) <= 1e-9);
     }
   }
 
@@ -2412,6 +2571,9 @@ protected:
   }
 
   V2 cursor() const override {
+    if (m_contact && m_contact->through) {
+      return *m_contact->through;
+    }
     V2 p = m_snap.at;
     if (m_mode == QStringLiteral("center")) {
       if (clicked() == 1) {
@@ -2429,6 +2591,7 @@ protected:
   }
 
   void live() override {
+    updateContact();
     if (m_mode != QStringLiteral("center")) {
       return;
     }
@@ -2436,6 +2599,135 @@ protected:
       m_c.setLive(QStringLiteral("radius"), dist(click(0), cursor()));
     } else if (clicked() == 2) {
       m_c.setLive(QStringLiteral("angle"), std::abs(m_sweep));
+    }
+  }
+
+  // An end at the contact is held on the curve touched there.
+  Snap placedAt(const Snap& snap) const override {
+    const V2 p = cursor();
+    if (!m_contact || !m_contact->through || dist(m_contact->contact.at, p) > 1e-9 ||
+        (snap.onGeometry() && dist(snap.at, p) <= 1e-9)) {
+      return StepTool::placedAt(snap);
+    }
+    Snap held;
+    held.kind = Snap::Kind::OnCurve;
+    held.curve = m_contact->contact.curve;
+    held.at = p;
+    held.screen = snap.screen;
+    return held;
+  }
+
+  // The circle or arc this arc comes to touch (mitcad#8098). A typed
+  // radius and the palette's Auto constraints go first. A centre point
+  // arc's radius comes to touch at its second click, and the relation is
+  // made when the arc then runs through that place.
+  void updateContact() {
+    m_contact.reset();
+    if (clicked() > 0 && infersContact(m_c) && !m_c.autoPlan() && !radiusTyped()) {
+      if (m_mode == QStringLiteral("center")) {
+        clicked() == 1 ? sizeToContact() : passContact();
+      } else if (m_mode == QStringLiteral("tangent")) {
+        endAtContact();
+      } else if (clicked() == 2) {
+        bendToContact();
+      }
+    }
+    logContact(m_contact, m_loggedContact);
+  }
+
+  bool nearPointer(const V2& place) const { return dist(place, m_snap.at) <= kContactPixels * m_c.pixel(); }
+
+  // A centre point arc's start: at the contact when the pointer is there,
+  // else at the radius that touches. A start picked on the curve touched
+  // stays on it.
+  void sizeToContact() {
+    m_sizedTo.clear();
+    const V2 p = m_snap.at;
+    if (dist(click(0), p) <= 0.0) {
+      return;
+    }
+    ContactSearch search = contactSearch(m_c, m_snap, true);
+    search.a = click(0);
+    search.drawn = Curve2::circle(click(0), dist(click(0), p));
+    const auto contact = tangentContact(search);
+    if (!contact) {
+      return;
+    }
+    const bool there = nearPointer(contact->at);
+    if (!there && contact->curve == search.picked) {
+      return;
+    }
+    m_sizedTo = contact->curve;
+    m_contact = ToolContact{*contact, there ? contact->at : click(0) + unit(p - click(0)) * contact->made.radius};
+  }
+
+  // The curve a centre point arc touches as it runs now.
+  void passContact() {
+    const auto arc = std::abs(m_sweep) > 1e-9 ? arcFor(cursor()) : std::nullopt;
+    if (!arc) {
+      return;
+    }
+    const std::vector<CurveContact> contacts = curveContacts(m_c.model(), *arc);
+    for (const CurveContact& contact : contacts) {
+      if (contacts.size() == 1 || contact.curve == m_sizedTo) {
+        m_contact = ToolContact{contact, std::nullopt};
+      }
+    }
+  }
+
+  // A 3-point arc through its two ends.
+  void bendToContact() {
+    const V2 p = m_snap.at;
+    const auto drawn = arcFor(p);
+    if (!drawn) {
+      return;
+    }
+    ContactSearch search = contactSearch(m_c, m_snap, false);
+    search.family = ContactFamily::Chord;
+    search.a = click(0);
+    search.b = click(1);
+    search.drawn = *drawn;
+    search.shape = [this, p](const V2& center, double radius, const V2&) {
+      return arcFor(center + unit(p - center) * radius);
+    };
+    if (const auto contact = tangentContact(search)) {
+      const V2 center = contact->made.center;
+      m_contact = ToolContact{*contact, center + unit(p - center) * contact->made.radius};
+    }
+  }
+
+  // A tangent arc's end, the arc still leaving its curve along it: at the
+  // contact when the pointer is there, else where the pointer is round the
+  // arc that touches. An end picked on the curve touched stays on it.
+  void endAtContact() {
+    const V2 p = m_snap.at;
+    const auto drawn = arcFor(p);
+    if (!drawn) {
+      return;
+    }
+    V2 from = click(0);
+    QString source;
+    if (const auto start = curveStart(m_c.model(), snapOf(0), m_c.construction(), p)) {
+      from = start->at;
+      source = start->curve;
+    } else {
+      leavingDirection(m_c.model(), snapOf(0).point, &source, p, m_c.construction());
+    }
+    ContactSearch search = contactSearch(m_c, m_snap, true);
+    search.family = ContactFamily::Ray;
+    search.a = from;
+    search.b = drawn->center - from;
+    search.drawn = *drawn;
+    search.skip.insert(source);
+    const auto endOf = [this, p](const V2& center, double radius, const V2& at) {
+      return nearPointer(at) ? at : center + unit(p - center) * radius;
+    };
+    search.shape = [this, endOf](const V2& center, double radius, const V2& at) {
+      return arcFor(endOf(center, radius, at));
+    };
+    const auto contact = tangentContact(search);
+    if (contact && (nearPointer(contact->at) || contact->curve != search.picked)) {
+      m_contact = ToolContact{*contact, endOf(contact->made.center, contact->made.radius, contact->at)};
     }
   }
 
@@ -2494,6 +2786,8 @@ protected:
   }
 
   void commit() override {
+    const std::optional<ToolContact> contact = std::exchange(m_contact, std::nullopt);
+    m_loggedContact.clear();
     // Where the auto constraints put the arc, when they move or size it:
     // made there from its centre, so that it already satisfies them.
     std::optional<Curve2> placed;
@@ -2584,6 +2878,9 @@ protected:
       takenBack(m_c, op, name());
       return;
     }
+    if (contact) {
+      holdContact(op, arc, contact->contact);
+    }
     // Tangent where an end lies on a circle, an arc or a line and the arc
     // runs along it there (mitcad#1024).
     op.addTangents(arc);
@@ -2665,6 +2962,9 @@ private:
   }
 
   QString m_mode;
+  std::optional<ToolContact> m_contact;
+  QString m_sizedTo; // the curve a centre point arc's radius touches
+  QString m_loggedContact;
   double m_sweep = 0.0; // a centre point arc's sweep so far, signed
   QString m_radius;     // a centre point arc's typed radius, kept past its step (mitcad#3320)
 };
@@ -4290,7 +4590,7 @@ public:
     m_turn = 0.0;
     m_placed = true;
     m_c.setFields({{QStringLiteral("text"), QObject::tr("Text"), FieldSpec::Kind::Text},
-                   {QStringLiteral("height"), QObject::tr("Height"), FieldSpec::Kind::Length}});
+                   FieldSpec(QStringLiteral("height"), QObject::tr("Height"), FieldSpec::Kind::Length).placingNothing()});
     m_c.setLive(QStringLiteral("height"), kDefaultHeight);
     m_shownHeight = m_c.fieldText(QStringLiteral("height"));
     m_panelText.clear();
@@ -4567,8 +4867,9 @@ protected:
       return {};
     }
     return {{QStringLiteral("diameter"), QObject::tr("Diameter"), FieldSpec::Kind::Length, 0.0, true},
-            {QStringLiteral("angle"), QObject::tr("Cap Angle"), FieldSpec::Kind::Angle, 0.0, true},
-            {QStringLiteral("rotation"), QObject::tr("Rotation"), FieldSpec::Kind::Angle}};
+            FieldSpec(QStringLiteral("angle"), QObject::tr("Cap Angle"), FieldSpec::Kind::Angle, 0.0, true)
+                .placingNothing(),
+            FieldSpec(QStringLiteral("rotation"), QObject::tr("Rotation"), FieldSpec::Kind::Angle).placingNothing()};
   }
 
   V2 cursor() const override {

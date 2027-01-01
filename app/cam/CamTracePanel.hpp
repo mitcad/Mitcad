@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Trace's own rows in its operation panel (docs/cam.md, "Trace"): Sideways
 // Compensation, Line Width, Axial Offset, Both Ways, Repeat Passes, Order by
-// Depth, Preserve Order, its entry and Pass Extension; and their values in
-// the model's `trace` kind. The rows a Trace shares with the other
+// Depth, Preserve Order, its entry, Pass Extension and fades; and their values
+// in the model's `trace` kind. The rows a Trace shares with the other
 // operations (its picks and typed text, tool, feeds, Top, Bottom, Step Down
 // and heights) are camOperationCommand's.
 #pragma once

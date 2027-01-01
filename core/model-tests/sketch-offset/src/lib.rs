@@ -68,3 +68,6 @@ mod sketch_offset_of_derived_6368_tests;
 // dimension: one per distance in every direction, a value set on one edits
 // the offset (mitcad#7206, GitHub mitcad/Mitcad#2005).
 mod sketch_offset_derived_labels_7206_tests;
+// Offsets inward farther than fits: refused in words, with the outline
+// painted, however the distance came about (mitcad#8031).
+mod sketch_offset_nothing_left_8031_tests;

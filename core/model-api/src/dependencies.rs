@@ -157,7 +157,7 @@ fn node_json<K: Kernel>(doc: &Document<K>, node: &DependencyNode) -> Value {
         if !component.is_root() {
             value["component_name"] = json!(assembly.name(component));
             // A shared definition: every placement of it takes a change.
-            let placements = assembly.paths_to(component).len();
+            let placements = doc.live_assembly().paths_to(component).len();
             if placements > 1 {
                 value["placements"] = json!(placements);
             }

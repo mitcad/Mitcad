@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: MIT
+# The frame rate line (mitcad#7962) at the start after frame-rate.mitcad-ui:
+# still on, before any motion. Then its look on a light, a dark and a picture
+# background (look-picture, for a person; nothing without a folder for them).
+# Run by tools/ui-frame-rate-test.sh (Linux).
+expect-ever '^View frame rate line: – fps at ' 30
+wait-idle
+window-resize 1280 800
+command view.environment.light
+wait-idle
+mark
+view-pointer press 58 60 middle shift
+view-pointer move 57 60 middle shift
+view-pointer move 56 59 middle shift
+view-pointer move 55 59 middle shift
+view-pointer move 54 58 middle shift
+view-pointer release 54 58 middle shift
+wait-log '^View frame rate line: [0-9.]+ fps · ' 30
+wait-idle
+look-picture frame-rate-light
+command view.environment.dark
+wait-idle
+look-picture frame-rate-dark
+# An image of the earlier run, larger than the view.
+model-command '{"cmd":"insert_image_reference","path":"${MITCAD_TEST_WORK}/off.png","plane":"xy","at":[0,0,0]}'
+command view.top
+wait-idle
+command view.fit
+wait-idle
+wheel-burst 50 50 1 3
+wait-idle
+look-picture frame-rate-picture
+expect-never 'OCCT view event failed|TestDriver: FAIL'

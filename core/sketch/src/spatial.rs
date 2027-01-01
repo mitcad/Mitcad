@@ -1922,6 +1922,16 @@ pub enum SpatialDimensionKind {
     /// or another segment (mitcad#4706), strictly between nothing and a
     /// half turn (radians).
     SegmentAngle { segment: SegmentRef, to: SegmentTo },
+    /// How far a line runs on past a point on it, to its start or end: zero
+    /// or more (mitcad#8106: Line's Start and End Extension past the points
+    /// it was drawn through).
+    Extension {
+        #[serde(with = "crate::ids::curve_serde")]
+        line: EntityUid,
+        end: SpatialCurveEnd,
+        #[serde(with = "point_serde")]
+        point: EntityUid,
+    },
 }
 
 impl SpatialDimensionKind {
@@ -1945,6 +1955,7 @@ impl SpatialDimensionKind {
             Self::OffsetAlong { .. } => "offset_along",
             Self::SegmentLength { .. } => "segment_length",
             Self::SegmentAngle { .. } => "segment_angle",
+            Self::Extension { .. } => "extension",
         }
     }
 
@@ -1962,6 +1973,7 @@ impl SpatialDimensionKind {
                 }
                 points
             }
+            Self::Extension { point, .. } => vec![*point],
             _ => Vec::new(),
         }
     }
@@ -1981,6 +1993,7 @@ impl SpatialDimensionKind {
     pub fn curves(&self) -> Vec<EntityUid> {
         match self {
             Self::Length { line: curve }
+            | Self::Extension { line: curve, .. }
             | Self::Radius { curve }
             | Self::Diameter { curve }
             | Self::ArcLength { curve }
@@ -2007,10 +2020,10 @@ impl SpatialDimensionKind {
         }
     }
 
-    /// The line it names (a length's).
+    /// The line it names (a length's or an extension's).
     pub fn line(&self) -> Option<EntityUid> {
         match self {
-            Self::Length { line } => Some(*line),
+            Self::Length { line } | Self::Extension { line, .. } => Some(*line),
             _ => None,
         }
     }
@@ -2424,6 +2437,13 @@ impl Geometry<'_> {
                     return None;
                 };
                 Some(norm(sub(at(major)?, at(center)?)))
+            }
+            // The line's length less the point's distance from its other end,
+            // as the solver has it (mitcad#8106).
+            SpatialDimensionKind::Extension { line, end, point } => {
+                let ends = self.curve(*line)?.as_line()?;
+                let far = at(ends[1 - end.index()])?;
+                Some(norm(sub(at(ends[end.index()])?, far)) - norm(sub(at(*point)?, far)))
             }
             SpatialDimensionKind::MinorRadius { curve } => (self.minor)(*curve),
             SpatialDimensionKind::InPlane { dimension, normal } => {
@@ -3147,6 +3167,21 @@ impl<P> SpatialSketchDef<P> {
                         return Err(crate::said(
                             "a length dimension takes a line",
                             format!("{what}: c{} is not a line", l.id.0),
+                        ));
+                    }
+                }
+                SpatialDimensionKind::Extension { line, point: p, .. } => {
+                    let l = curve(*line, &what)?;
+                    let Some(ends) = l.as_line() else {
+                        return Err(crate::said(
+                            "an extension takes a line",
+                            format!("{what}: c{} is not a line", l.id.0),
+                        ));
+                    };
+                    if ends.contains(p) {
+                        return Err(crate::said(
+                            "an extension is measured from a point on the line that is not its end",
+                            format!("{what}: p{} is an end of c{}", p.0, l.id.0),
                         ));
                     }
                 }
@@ -4252,6 +4287,15 @@ fn check_value(id: ConstraintUid, kind: &SpatialDimensionKind, value: f64) -> Re
             false
         }
         SpatialDimensionKind::Offset { .. } | SpatialDimensionKind::OffsetAlong { .. } => false,
+        SpatialDimensionKind::Extension { .. } => {
+            if value < 0.0 {
+                return Err(crate::said(
+                    format!("a line's extension cannot be negative, got {value}"),
+                    format!("{id}: the extension cannot be negative, got {value}"),
+                ));
+            }
+            false
+        }
     };
     if positive && value <= SPATIAL_MIN_SEGMENT {
         // The id names the dimension; its kind is no value (mitcad#5071).
@@ -5432,6 +5476,20 @@ impl SpatialModel {
                     )));
                 };
                 SpatialConstraint::Length { line: l, value }
+            }
+            SpatialDimensionKind::Extension { line, end, point } => {
+                let SolverCurve::Line(l) = self.solver_curve(*line, id)? else {
+                    return Err(failed(crate::said(
+                        "an extension takes a line",
+                        format!("c{} is not a line", line.0),
+                    )));
+                };
+                SpatialConstraint::Extension {
+                    line: l,
+                    end: end.index(),
+                    point: self.point(*point),
+                    value,
+                }
             }
             SpatialDimensionKind::Offset { a, b, axis } => SpatialConstraint::Offset {
                 a: self.point(*a),

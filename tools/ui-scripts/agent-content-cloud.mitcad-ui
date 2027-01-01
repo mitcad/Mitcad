@@ -26,12 +26,12 @@ wait-idle
 # 1. Written here, then opened from MitCad Cloud.
 mark
 command file.design_instructions
-focus-dialog '^Design Instructions$'
-focus-widget instructionsText
+wait-log '^Page opened: instructions$'
+focus-widget pageText
 type 'Keep the plate flat.'
-button '^Save$'
-wait-log '^Design instructions saved$'
-focus-main
+# Saved when the keyboard leaves the page.
+focus-widget pageBold
+wait-log '^Page saved: instructions$'
 mark
 command cloud.sign_in
 focus-dialog '^Sign In to MitCad Cloud$'

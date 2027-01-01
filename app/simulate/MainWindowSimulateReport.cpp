@@ -28,14 +28,18 @@
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/NoteRow.hpp"
 #include "../mcp/LogNames.hpp"
 #include "../printing/PaperPrint.hpp"
+#include "AirflowCurves.hpp"
 #include "MeshNotes.hpp"
 #include "NonlinearSteps.hpp"
+#include "PathCurve.hpp"
 #include "ReportPages.hpp"
 #include "ReportPicture.hpp"
 #include "SimulationResults.hpp"
 #include "SimulationUnits.hpp"
+#include "ThermalTimes.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -51,6 +55,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -68,6 +73,8 @@ namespace {
 
 // The most worst elements Show Mesh marks and lists.
 constexpr int kMostWorst = 100;
+// A chart's width in the report, in pixels of the screen.
+constexpr int kChartWidth = 640;
 
 QJsonObject queryOf(const char* name, QJsonObject fields) {
   fields.insert(QStringLiteral("query"), QString::fromLatin1(name));
@@ -446,7 +453,56 @@ std::vector<MainWindow::SimulationReportView> MainWindow::simulationReportPictur
       pictures.push_back(std::move(*view));
     }
   }
+  for (SimulationReportView& chart : simulationReportCharts(study)) {
+    pictures.push_back(std::move(chart));
+  }
   return pictures;
+}
+
+std::vector<MainWindow::SimulationReportView> MainWindow::simulationReportCharts(const QString& study) const {
+  std::vector<SimulationReportView> charts;
+  const auto add = [&charts, &study](const QString& title, const simulate::ResultCurve& curve) {
+    if (curve.chart.isEmpty()) {
+      return;
+    }
+    // An image on the page: no colors of its own and no legend beside it.
+    constexpr double kRatio = 2.0;
+    auto picture = std::make_shared<simulate::ReportPicture>();
+    picture->image = noteChartImage(curve.chart, kChartWidth, kRatio);
+    picture->image.setDevicePixelRatio(1.0); // the report counts an image's own pixels
+    picture->surface = picture->image;
+    picture->ratio = kRatio;
+    picture->font = simulate::pictureFont(QGuiApplication::font());
+    SimulationReportView view;
+    view.study = study;
+    view.title = title;
+    view.legend = QString(curve.text).replace(QLatin1Char('\n'), QStringLiteral("; "));
+    view.image = picture->image;
+    view.picture = std::move(picture);
+    charts.push_back(std::move(view));
+    qInfo().noquote() << QStringLiteral("Simulation report chart of %1: %2").arg(study, chartLog(curve.chart));
+  };
+  if (str(m_snapshot.simulationStudy(study), "kind") == QStringLiteral("airflow")) {
+    const AirflowCurveAnswers answers = airflowCurveAnswers(study, airflowDisplay(study));
+    add(tr("Pressure around the section"), simulate::airflowSectionCurve(answers.section));
+    add(tr("Along the path"), simulate::airflowPathCurve(answers.path, simulate::unitsFor(lengthUnit())));
+    return charts;
+  }
+  const QJsonObject display = m_simulationDisplays.value(study);
+  if (display.contains(QStringLiteral("mesh"))) {
+    return charts; // Show Mesh took the results' place
+  }
+  const QJsonObject answer = simulationPathCurve(display, std::nullopt);
+  QString title = tr("Along the path");
+  if (const QString loadCase = str(answer, "load_case"); !loadCase.isEmpty()) {
+    title = tr("%1, %2").arg(title, loadCase);
+  }
+  if (const QJsonValue time = answer.value(QStringLiteral("time")); time.isDouble()) {
+    title = tr("%1 at %2").arg(title, simulate::timeText(time.toDouble(), simulate::timeUnitFor(
+                                                                              answer.value(QStringLiteral("end")).toDouble())));
+  }
+  add(title, simulationPathChart(answer));
+  return charts;
 }
 
 CommandDef MainWindow::simulationShowMeshCommand() {

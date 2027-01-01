@@ -1,0 +1,237 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A line that dips through a sampled surface by a hair crosses it twice, and both
+crossings are found (W-287).
+
+The case: a round body of 61 or 62 arches, all its faces B-splines, the arches'
+middles 10.3 mm from the axis. Of the points 0.001 mm outside the middle of an
+arch a few were told inside (BRepClass3d_SolidClassifier).
+
+The cause: the classifier takes the line from the point to a place on the first
+face, and the state from the way the line goes through the nearest face it meets.
+Beside the first arch that line grazes the point's own one: in, and out again a
+few hundredths of a millimetre on. IntCurvesFace_Intersector starts its exact
+solutions where the line meets the surface's polyhedron or passes an edge of its
+triangles within the polyhedron's deflection (0.0008 mm there). A line that goes
+no deeper than that has its starts anywhere about the two crossings, and each
+solution goes to one or the other. All of them went to the way out, 0.0556 mm from
+the point: the line left a face that it had not entered, so the point was inside.
+Whether it happens goes by where the triangles' edges lie to the crossings, hence
+one arch of 61.
+
+Now, once the solutions are there, each crossing is asked for the other one of
+such a pair. The slope and the bend of the line against the surface at the one say
+where the other is; from there it is solved exactly, as the first was. It is added
+only if it is a solution of its own that goes through the surface the other way.
+Nothing is guessed: a prediction that leads to no other crossing adds nothing. The
+same for a curve (the other Perform).
+
+The limit: a pair is asked for where the line goes at most twice the deflections
+of polyhedron and polygon deep. Deeper than once that, the line passes through the
+polyhedron itself on both sides of the deepest place and each crossing has a start
+of its own; twice, because the depth is known from slope and bend alone, to the
+second order. On fluted bodies a limit of once that and none at all added the same
+crossings, without a limit with 10 to 170 times as many solutions tried.
+
+What stays: a pair of which neither crossing is found is not found now either. It
+changes no state, for the line is on the same side after it as before. Quadrics
+are not sampled and not concerned. Other users of IntCurveSurface_HInter keep its
+starts as they are.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8287.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/IntCurvesFace/IntCurvesFace_Intersector.cxx b/src/ModelingAlgorithms/TKTopAlgo/IntCurvesFace/IntCurvesFace_Intersector.cxx
+--- a/src/ModelingAlgorithms/TKTopAlgo/IntCurvesFace/IntCurvesFace_Intersector.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/IntCurvesFace/IntCurvesFace_Intersector.cxx
+@@ -30,6 +30,8 @@
+ #include <gp_Pnt2d.hxx>
+ #include <IntCurveSurface_HInter.hxx>
+ #include <IntCurveSurface_IntersectionPoint.hxx>
++#include <IntCurveSurface_TheCSFunctionOfHInter.hxx>
++#include <IntCurveSurface_TheExactHInter.hxx>
+ #include <IntCurveSurface_TheHCurveTool.hxx>
+ #include <IntCurveSurface_ThePolygonOfHInter.hxx>
+ #include <IntCurveSurface_ThePolyhedronToolOfHInter.hxx>
+@@ -38,9 +40,131 @@
+ #include <BRep_Tool.hxx>
+ #include <TopoDS.hxx>
+ #include <GeomAPI_ProjectPointOnCurve.hxx>
++#include <math_FunctionSetRoot.hxx>
++
++#include <algorithm>
++#include <cmath>
+ 
+ IMPLEMENT_STANDARD_RTTIEXT(IntCurvesFace_Intersector, Standard_Transient)
+ 
++namespace
++{
++//! Mitcad (W-287): the crossings of a curve with a sampled surface, the second
++//! of a close pair with the first. The exact solutions are started where the
++//! curve comes near the surface's polyhedron. A curve that dips through the
++//! surface by less than the polyhedron lies off it has its starts anywhere
++//! about the two crossings, and all of them can end in the same one.
++class CrossingsInPairs : public IntCurveSurface_HInter
++{
++public:
++  //! Adds the crossing beside each one found, where the curve is no deeper than
++  //! <theDepth> under (or over) the surface between the two. Slope and bend of
++  //! the curve against the surface at the one say where the other is, and it is
++  //! solved exactly from there; a point that is not another crossing, the other
++  //! way through the surface, is not added.
++  void AddOthersOfPairs(const occ::handle<Adaptor3d_Curve>&   theCurve,
++                        const occ::handle<Adaptor3d_Surface>& theSurface,
++                        const double                          theFirst,
++                        const double                          theLast,
++                        const double                          theDepth)
++  {
++    if (!IsDone() || NbPoints() == 0)
++    {
++      return;
++    }
++    const double aU1 = theSurface->FirstUParameter(), aU2 = theSurface->LastUParameter();
++    const double aV1 = theSurface->FirstVParameter(), aV2 = theSurface->LastVParameter();
++    const double aSame = theCurve->Resolution(Precision::Confusion());
++
++    IntCurveSurface_TheCSFunctionOfHInter aFunction(theSurface, theCurve);
++    IntCurveSurface_TheExactHInter        anExact(aFunction, Precision::Confusion());
++    math_FunctionSetRoot                  aSolver(anExact.Function());
++
++    const int aNbFound = NbPoints();
++    for (int i = 1; i <= aNbFound; ++i)
++    {
++      const IntCurveSurface_IntersectionPoint aFound = Point(i);
++      if (aFound.Transition() == IntCurveSurface_Tangent)
++      {
++        continue;
++      }
++      gp_Pnt aPnt;
++      gp_Vec aDU, aDV, aDUU, aDVV, aDUV, aDW, aDWW;
++      theSurface->D2(aFound.U(), aFound.V(), aPnt, aDU, aDV, aDUU, aDVV, aDUV);
++      theCurve->D2(aFound.W(), aPnt, aDW, aDWW);
++      gp_Vec       aNormal = aDU.Crossed(aDV);
++      const double aSize   = aNormal.Magnitude();
++      if (aSize <= gp::Resolution())
++      {
++        continue;
++      }
++      aNormal /= aSize;
++
++      // How U and V go along with the curve, and the curve's height over the
++      // surface: aSlope * W + aBend * W^2 / 2 from the crossing on.
++      const double aUU = aDU.Dot(aDU), aUV = aDU.Dot(aDV), aVV = aDV.Dot(aDV);
++      const double aWU = aDW.Dot(aDU), aWV = aDW.Dot(aDV);
++      const double aRateU = (aVV * aWU - aUV * aWV) / (aSize * aSize);
++      const double aRateV = (aUU * aWV - aUV * aWU) / (aSize * aSize);
++      const double aSlope = aDW.Dot(aNormal);
++      const double aBend  = aDWW.Dot(aNormal) - aRateU * aRateU * aDUU.Dot(aNormal)
++                           - 2.0 * aRateU * aRateV * aDUV.Dot(aNormal)
++                           - aRateV * aRateV * aDVV.Dot(aNormal);
++      if (std::abs(aBend) * (theLast - theFirst) <= 2.0 * std::abs(aSlope)
++          || aSlope * aSlope > 2.0 * std::abs(aBend) * theDepth)
++      {
++        continue; // no other one in the range, or not a close pair
++      }
++      const double aStep = -2.0 * aSlope / aBend;
++      const double aW    = aFound.W() + aStep;
++      if (aW < theFirst || aW > theLast)
++      {
++        continue;
++      }
++
++      anExact.Perform(std::clamp(aFound.U() + aRateU * aStep, aU1, aU2),
++                      std::clamp(aFound.V() + aRateV * aStep, aV1, aV2),
++                      aW,
++                      aSolver,
++                      aU1,
++                      aU2,
++                      aV1,
++                      aV2,
++                      theFirst,
++                      theLast);
++      if (!anExact.IsDone() || anExact.IsEmpty())
++      {
++        continue;
++      }
++      double       anOtherU = 0.0, anOtherV = 0.0;
++      const double anOtherW = anExact.ParameterOnCurve();
++      anExact.ParameterOnSurface(anOtherU, anOtherV);
++      bool isKnown = false;
++      for (int j = 1; j <= NbPoints() && !isKnown; ++j)
++      {
++        isKnown = std::abs(Point(j).W() - anOtherW) <= aSame;
++      }
++      if (isKnown)
++      {
++        continue;
++      }
++      theSurface->D1(anOtherU, anOtherV, aPnt, aDU, aDV);
++      theCurve->D1(anOtherW, aPnt, aDW);
++      if (aDW.Dot(aDU.Crossed(aDV)) * aSlope < 0.0)
++      {
++        Append(IntCurveSurface_IntersectionPoint(aPnt,
++                                                 anOtherU,
++                                                 anOtherV,
++                                                 anOtherW,
++                                                 aFound.Transition() == IntCurveSurface_In
++                                                   ? IntCurveSurface_Out
++                                                   : IntCurveSurface_In));
++      }
++    }
++  }
++};
++} // namespace
++
+ //
+ static void ComputeSamplePars(const occ::handle<Adaptor3d_Surface>&     Hsurface,
+                               const int                                 nbsu,
+@@ -425,7 +549,7 @@
+   mySeqState.Clear();
+   nbpnt = 0;
+ 
+-  IntCurveSurface_HInter         HICS;
++  CrossingsInPairs               HICS;
+   occ::handle<Geom_Line>         geomline = new Geom_Line(L);
+   GeomAdaptor_Curve              LL(geomline);
+   occ::handle<GeomAdaptor_Curve> HLL    = new GeomAdaptor_Curve(LL);
+@@ -511,6 +635,14 @@
+ #else
+     HICS.Perform(HLL, polygon, Hsurface, *myPolyhedron);
+ #endif
++    // Twice the depth that the starts can miss: it is known to the second order.
++    HICS.AddOthersOfPairs(HLL,
++                          Hsurface,
++                          parinf,
++                          parsup,
++                          2.0
++                            * (polygon.DeflectionOverEstimation()
++                               + myPolyhedron->DeflectionOverEstimation()));
+   }
+ 
+   InternalCall(HICS, parinf, parsup);
+@@ -533,7 +665,7 @@
+   mySeqState.Clear();
+   //  Modified by skv - Wed Sep  3 16:14:11 2003 OCC578 End
+   nbpnt = 0;
+-  IntCurveSurface_HInter HICS;
++  CrossingsInPairs HICS;
+ 
+   //--
+   double parinf = ParMin;
+@@ -579,6 +711,14 @@
+ #else
+     HICS.Perform(HCu, polygon, Hsurface, *myPolyhedron);
+ #endif
++    // Twice the depth that the starts can miss: it is known to the second order.
++    HICS.AddOthersOfPairs(HCu,
++                          Hsurface,
++                          parinf,
++                          parsup,
++                          2.0
++                            * (polygon.DeflectionOverEstimation()
++                               + myPolyhedron->DeflectionOverEstimation()));
+   }
+   InternalCall(HICS, parinf, parsup);
+ }

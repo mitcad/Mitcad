@@ -45,6 +45,7 @@
 //! | `Align { line, axis, sense }` | the two transverse differences `d_i`, `d_k` (2): parallel to the axis anywhere |
 //! | `Offset { a, b, axis, value }` | `d_j - value` (1), signed |
 //! | `Length { line, value }` | `abs(d) - value` (1); on a line with an alignment: `d_j - s value` (1, linear), `s` its sense |
+//! | `Extension { line, end, point, value }` (mitcad#8106) | `abs(d) - abs(p - f) - value` (1), `f` the line's other end: how far the line runs on past a point on it |
 //! | `PointOn` a line | `p - a - t (b - a)` (3), `t` in `[0, 1]` |
 //! | `PointOn` an arc or circle (its full circle) | `n.(p-c)`, `abs(p-c) - abs(s-c)` (or `- r`) (2) |
 //! | `PointOn` a spline or reference curve | `p - C(t)` (3), `t` in the curve's range |
@@ -370,6 +371,14 @@ pub enum SpatialConstraint {
     },
     /// True length of a line, longer than [`SPATIAL_MIN_SEGMENT`].
     Length { line: SpatialLineId, value: f64 },
+    /// How far a line runs on past `point`, a point on it, to its first
+    /// (`end` 0) or last (`end` 1) end: zero or more (mitcad#8106).
+    Extension {
+        line: SpatialLineId,
+        end: usize,
+        point: SpatialPointId,
+        value: f64,
+    },
     /// A point on a curve: a line between its ends, the full circle of an
     /// arc or circle, a spline or reference curve within its parameter
     /// range (a point at an end is valid). Not a point that defines the
@@ -554,7 +563,8 @@ impl SpatialConstraint {
             | PointOn { point, .. }
             | Midpoint { point, .. }
             | OnSketchPlane(point)
-            | OnSurface { point, .. } => vec![point],
+            | OnSurface { point, .. }
+            | Extension { point, .. } => vec![point],
             Tangent { at, .. } | Curvature { at, .. } => vec![at],
             Symmetric { a, b, .. } | Image { a, b, .. } => vec![a, b],
             Along(SpatialAlong::Offset { a, b, .. }) => vec![a, b],
@@ -582,7 +592,9 @@ impl SpatialConstraint {
     fn curves(&self) -> Vec<SpatialCurve> {
         use SpatialConstraint::*;
         match *self {
-            Align { line, .. } | Length { line, .. } => vec![SpatialCurve::Line(line)],
+            Align { line, .. } | Length { line, .. } | Extension { line, .. } => {
+                vec![SpatialCurve::Line(line)]
+            }
             PointOn { curve, .. } | Midpoint { curve, .. } => vec![curve],
             Tangent { a, b, .. } | Curvature { a, b, .. } | Equal(a, b) => vec![a, b],
             Radius { curve, .. }
@@ -1984,6 +1996,17 @@ impl SpatialSystem {
             Length { value, .. } if !positive(value) => {
                 invalid("a length must be finite and longer than the shortest line")
             }
+            Extension {
+                line, point, value, ..
+            } => {
+                if defines(point, SpatialCurve::Line(line)) {
+                    invalid("an extension past an end of the line itself")
+                } else if !value.is_finite() || value < 0.0 {
+                    invalid("an extension must be finite and not negative")
+                } else {
+                    Ok(())
+                }
+            }
             Fix { at: t, .. } | Attach { target: t, .. } if !finite3(t) => {
                 invalid("a value is not finite")
             }
@@ -2369,6 +2392,7 @@ impl SpatialSystem {
             Fix { at: t, .. } | Attach { target: t, .. } => t.to_vec(),
             Offset { value, .. }
             | Length { value, .. }
+            | Extension { value, .. }
             | Radius { value, .. }
             | Diameter { value, .. }
             | EllipseRadius { value, .. }
@@ -2395,6 +2419,7 @@ impl SpatialSystem {
         let mut def = self.rec(id)?.def;
         match &mut def {
             SpatialConstraint::Length { value: v, .. }
+            | SpatialConstraint::Extension { value: v, .. }
             | SpatialConstraint::Offset { value: v, .. }
             | SpatialConstraint::Radius { value: v, .. }
             | SpatialConstraint::Diameter { value: v, .. }
@@ -2507,6 +2532,13 @@ impl SpatialSystem {
     fn measure_def(&self, def: &SpatialConstraint) -> Option<f64> {
         match *def {
             SpatialConstraint::Length { line, .. } => self.line_length(line),
+            SpatialConstraint::Extension {
+                line, end, point, ..
+            } => {
+                let far = self.lidx(line).ok()?[1 - end.min(1)];
+                let p = self.pidx(point).ok()?;
+                Some(self.line_length(line)? - curve::norm(self.delta(far, p)))
+            }
             SpatialConstraint::Offset { a, b, axis, .. } => self.offset(a, b, axis),
             SpatialConstraint::Radius { curve, .. } => self.radius(curve),
             SpatialConstraint::Diameter { curve, .. } => self.radius(curve).map(|r| 2.0 * r),
@@ -3579,6 +3611,26 @@ impl SpatialSystem {
                     }
                 }
             }
+            Extension {
+                line,
+                end,
+                point,
+                value: v,
+            } => {
+                // The line's length less the point's distance from its other
+                // end: the distance past the point while it lies on the line,
+                // and smooth where that is zero.
+                let (a, b) = ends(line);
+                let far = if end == 0 { b } else { a };
+                let p = self.pc(point.index());
+                let mut r = row(owner, |x| RowKind::LenDiff {
+                    a: Len::Dist(x.p(a), x.p(b)),
+                    b: Len::Dist(x.p(far), x.p(p)),
+                });
+                r.value = v;
+                r.src = src(0, 1.0);
+                rows.push(r);
+            }
             PointOn { point, curve } => {
                 let p = self.pc(point.index());
                 match curve {
@@ -4281,6 +4333,7 @@ impl SpatialSystem {
                 SpatialConstraint::Fix { at: t, .. }
                 | SpatialConstraint::Attach { target: t, .. } => grow(t),
                 SpatialConstraint::Length { value, .. }
+                | SpatialConstraint::Extension { value, .. }
                 | SpatialConstraint::Offset { value, .. }
                 | SpatialConstraint::Along(SpatialAlong::Offset { value, .. })
                 | SpatialConstraint::Radius { value, .. }

@@ -22,9 +22,21 @@
 // blend's strip whole, and the cut went the long way round for some places of
 // the seam: 13.9 mm3 too much, valid all the same.
 //
-// The nearest boundaries: two sizes so near that no face is left between the
-// sections within the tolerance are refused, and at a wall that goes down from
-// the face, an earlier bevel at a box's corner, the end is as without the patch.
+// A boss that leans over the strip, its radius of 9 at the strip's top 0.46, 0.5
+// and 0.55 less for each mm down, and one rim rounded with 1.5. The cut round the
+// rounding's tube is sought in the blend's strip and a hundredth of it more; the
+// boss's line comes back into the tube 19, 15 and 10 degrees past the strip. With
+// more room, 17 degrees, the cut went the long way round for the last two: valid,
+// 1.7 and 1.3 mm3 off.
+//
+// A second rounding hardly deeper under the foot than 0.001: 1.0465 (0.00103) after
+// 1.5 is built. 1.044 (0.00093), too shallow for the flat face, is refused with the
+// boss's seam on the foot; it must not come out wrong.
+//
+// The nearest boundaries: two sizes so near that the sections are one within the
+// tolerance end on one (port patch 7965; its limits are in port test 7758), and at
+// a wall that goes down from the face, an earlier bevel at a box's corner, the end
+// is as without the patch.
 
 #include <algorithm>
 #include <cmath>
@@ -88,14 +100,14 @@ double taken_by_a_rim(double size) {
   return sum * 0.5 * kPi / steps;
 }
 
-double taken_beside_a_cone(double size) {
+double taken_beside_a_taper(double size, double taper) {
   // (s = size (1 - cos a), smooth at both ends.)
   constexpr int steps = 20000;
   double        sum   = 0.0;
   for (int i = 0; i < steps; ++i) {
     const double a      = (i + 0.5) * 0.5 * kPi / steps;
     const double width  = size * (1.0 - std::sin(a));
-    const double radius = kBoss + kTaper * size * (1.0 - std::cos(a));
+    const double radius = kBoss + taper * size * (1.0 - std::cos(a));
     // (The integral of sqrt(radius^2 - y^2), from the rim to the rounding or the boss's nearest point.)
     const auto under = [radius](double y) {
       return 0.5 * (y * std::sqrt(std::max(0.0, radius * radius - y * y)) + radius * radius * std::asin(y / radius));
@@ -104,6 +116,8 @@ double taken_beside_a_cone(double size) {
   }
   return sum * 0.5 * kPi / steps;
 }
+
+double taken_beside_a_cone(double size) { return taken_beside_a_taper(size, kTaper); }
 
 // The rim on the side of x that `side` has the sign of.
 std::vector<TopoDS_Edge> rim_on(const TopoDS_Shape& shape, double side) {
@@ -167,16 +181,72 @@ void test_beside_a_conical_boss() {
   check_rims(-90.0, 1.2, 1.5, true);
 }
 
-// 0.0005 apart. Both roundings touch the strip's top, so their sections part
-// most at the boss's side, by 1.4e-4 there: more than the tolerance of 1e-4
-// within which they are one section (as with 1.4998, 0.6e-4), but their ends on
-// the side are 1.5e-4 apart, less than the two tolerances two points need.
-void test_sizes_too_near_are_refused() {
+void test_past_a_boss_that_leans_over_the_strip() {
+  const TopoDS_Shape web = joined(BRepPrimAPI_MakeBox(gp_Pnt(-kEnd, -9, 0), gp_Pnt(kEnd, 0, kTop)).Shape(),
+                                  BRepPrimAPI_MakeBox(gp_Pnt(-kEnd, 0, 0), gp_Pnt(kEnd, 20, 3)).Shape());
+  for (const double lean : {0.46, 0.5, 0.55}) {
+    for (const double degrees : {90.0, -90.0, -80.0}) {
+      // (From the floor's top to 4 over the strip's.)
+      const double       turn = degrees / 180.0 * kPi;
+      const gp_Ax2       axes(gp_Pnt(0, kCentre, 3), gp_Dir(0, 0, 1), gp_Dir(std::cos(turn), std::sin(turn), 0));
+      const TopoDS_Shape boss =
+        BRepPrimAPI_MakeCone(axes, kBoss - lean * (kTop - 3.0), kBoss + lean * 4.0, kTop + 1.0).Shape();
+      const TopoDS_Shape body = joined(web, boss);
+      CHECK(port::valid(body));
+      if (body.IsNull()) {
+        continue;
+      }
+      const double wanted = taken_beside_a_taper(1.5, -lean);
+      for (const double side : {-1.0, 1.0}) {
+        const TopoDS_Shape result = port::rounded(body, rim_on(body, side), 1.5);
+        CHECK(port::valid(result));
+        if (!result.IsNull()) {
+          const double taken = port::volume_of(body) - port::volume_of(result);
+          std::printf("a boss leaning by %.2f, seam at %.0f, x %s 0: %.6f of %.6f taken\n", lean, degrees,
+                      side < 0.0 ? "<" : ">", taken, wanted);
+          CHECK(std::abs(taken - wanted) <= 1e-3);
+        }
+      }
+    }
+  }
+}
+
+void test_second_rounding_hardly_under_the_foot() {
+  for (const double degrees : {90.0, -90.0, -80.0}) {
+    check_rims(degrees, 1.5, 1.0465);
+  }
   const TopoDS_Shape body  = strip_with_boss(-90.0, false);
   const TopoDS_Shape first = port::rounded(body, rim_on(body, -1.0), 1.5);
   CHECK(port::valid(first));
-  if (!first.IsNull()) {
-    CHECK(port::rounded(first, rim_on(first, 1.0), 1.4995).IsNull());
+  if (first.IsNull()) {
+    return;
+  }
+  const TopoDS_Shape second = port::rounded(first, rim_on(first, 1.0), 1.044);
+  std::printf("1.5 then 1.044: %s\n", port::valid(second) ? "valid" : "refused");
+  if (port::valid(second)) {
+    const double wanted = port::volume_of(body) - taken_by_a_rim(1.5) - taken_by_a_rim(1.044);
+    CHECK(std::abs(port::volume_of(second) - wanted) <= 1e-3);
+  }
+}
+
+// 0.0005 apart. Both roundings touch the strip's top, so their sections part
+// most at the boss's side, by 1.4e-4 there, and their contacts 5e-4 on the top:
+// both within the 0.001 up to which the second ends on the first one's section
+// (port patch 7965). Refused before: more than the tolerance of 1e-4 for one
+// section, less than the two tolerances two points need for a face between.
+void test_sizes_too_near_share_a_section() {
+  const TopoDS_Shape body  = strip_with_boss(-90.0, false);
+  const TopoDS_Shape first = port::rounded(body, rim_on(body, -1.0), 1.5);
+  CHECK(port::valid(first));
+  if (first.IsNull()) {
+    return;
+  }
+  const TopoDS_Shape second = port::rounded(first, rim_on(first, 1.0), 1.4995);
+  CHECK(port::valid(second));
+  if (!second.IsNull()) {
+    const double wanted = port::volume_of(body) - taken_by_a_rim(1.5) - taken_by_a_rim(1.4995);
+    CHECK(std::abs(port::volume_of(second) - wanted) <= 1e-3);
+    CHECK(port::count_of(second, TopAbs_FACE) == port::count_of(first, TopAbs_FACE));
   }
 }
 
@@ -207,5 +277,7 @@ void test_bevel_past_an_earlier_bevel() {
 MITCAD_PORT_TEST("7901", test_smaller_second_rounding);
 MITCAD_PORT_TEST("7901", test_larger_second_rounding);
 MITCAD_PORT_TEST("7901", test_beside_a_conical_boss);
-MITCAD_PORT_TEST("7901", test_sizes_too_near_are_refused);
+MITCAD_PORT_TEST("7901", test_past_a_boss_that_leans_over_the_strip);
+MITCAD_PORT_TEST("7901", test_second_rounding_hardly_under_the_foot);
+MITCAD_PORT_TEST("7901", test_sizes_too_near_share_a_section);
 MITCAD_PORT_TEST("7901", test_bevel_past_an_earlier_bevel);

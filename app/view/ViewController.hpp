@@ -11,6 +11,7 @@
 #include <QMap>
 #include <QObject>
 #include <QPointer>
+#include <QSize>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
@@ -81,6 +82,9 @@ struct ViewSettings {
   // Everything outside the active component drawn as ghosts (mitcad#420,
   // `view/ghostInactive`).
   bool ghostInactive = true;
+  // How opaque those ghosts are, in percent (mitcad#8085, Global opacity,
+  // `view/inactiveOpacity`; framework/InactiveOpacity.hpp).
+  int inactiveOpacity = InactiveOpacity::kDefault;
   // Picks take the active component's items first (mitcad#420,
   // `view/activePickPriority`).
   bool activePickPriority = true;
@@ -169,9 +173,10 @@ struct ViewSettings {
     KeySelectionThroughBodies = 1u << 19,
     KeyCubeStyle = 1u << 20, // mitcad#4774
     KeyOrientationCube = 1u << 21, // mitcad#5428: the cube shown
+    KeyInactiveOpacity = 1u << 22, // mitcad#8085
   };
   using Keys = unsigned;
-  static constexpr Keys kAllKeys = (1u << 22) - 1u;
+  static constexpr Keys kAllKeys = (1u << 23) - 1u;
   // Writes the keys of `keys` (every key by default) to the user's
   // settings, or to `store`.
   void save(Keys keys = kAllKeys) const;
@@ -514,6 +519,9 @@ private:
   // ("Component colors on (by occurrence)").
   void setComponentColorGrouping(ComponentColorGrouping grouping);
   QString m_preferencesPage = QStringLiteral("general"); // the page Preferences opens on
+  // The size the dialog opens again at after Restore Defaults, Export or
+  // Import Settings (mitcad#8166); invalid: its pages' own.
+  QSize m_preferencesSize;
   // Show Build Volume (mitcad#640): on or off for the window's session.
   void setBuildVolumeShown(bool shown);
   bool m_buildVolume = false;

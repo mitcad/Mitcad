@@ -59,6 +59,9 @@ QColor tileBadgeText(const QPalette& palette);
 // `search` gets its minimum width (searchFieldMinimumWidth).
 QBoxLayout* makeSearchRow(QLineEdit* search, QWidget* filters);
 
+// The line over the tiles when a misspelled word was searched for as `words`.
+QString correctedSearchText(const QString& words);
+
 // The search field's smallest width: room for about 18 characters and its
 // clear button.
 int searchFieldMinimumWidth(const QLineEdit* search);

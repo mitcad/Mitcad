@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: MIT
-// The plural forms of the model's message templates with a count (mitcad#3005,
-// docs/translations.md "The model's messages"): a Rust message's
-// {plural_count} as %n, so that each language gives its forms for the
-// number. Generated, do not edit: `mitcad-translations messages --write`
-// writes it with ModelMessageTemplates.cpp, and the ctest
-// repo.model-messages fails while it differs from the sources.
+// The templates that have a count, with %n for it, ended by nullptr.
+// Made from the texts in core/ for every snapshot, so it is never edited.
 #pragma once
 
 #include <QCoreApplication>
 
 namespace mitcad {
 
-// Ends with nullptr.
 inline const char* const kModelMessagePluralTemplates[] = {
     QT_TRANSLATE_N_NOOP("ModelMessage", "%1 (and %n more edges)"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%1 (and %n more faces)"),
@@ -27,6 +22,7 @@ inline const char* const kModelMessagePluralTemplates[] = {
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n annotations are on components placed more than once: they stand at the first place"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n annotations of the inserted design are left out: they refer to geometry that is not in the copy"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n bodies are not valid as the file has them: they came in as they are"),
+    QT_TRANSLATE_N_NOOP("ModelMessage", "%n closed lines of the trace have no ends to fade: they are cut at their full depth."),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n constraints and dimensions of the block left out while it is edited here: a turned instance has no horizontal or vertical of its block; edit the block on its own to keep them"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n constraints and dimensions of the block left out: a turned instance has no horizontal or vertical of its block"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n constraints lost their geometry with the edit of the block"),
@@ -34,9 +30,13 @@ inline const char* const kModelMessagePluralTemplates[] = {
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n holes larger than the size to fill were left open"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n holes too small to fill at the weld tolerance were left open"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n holes with more than 4096 edges were left open"),
+    QT_TRANSLATE_N_NOOP("ModelMessage", "%n images are left out."),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n images of the inserted design are left out: they lie on geometry that is not in the copy"),
+    QT_TRANSLATE_N_NOOP("ModelMessage", "%n measured masses of linked parts are left out: the copy has no components or bodies of their own for them"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n measured masses of the inserted design are left out: what they were set on is not in the copy"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n occurrences had the same numbers as earlier ones of their components and have been given the next free numbers"),
+    QT_TRANSLATE_N_NOOP("ModelMessage", "%n of the trace's lines are too short for the fades: %1."),
+    QT_TRANSLATE_N_NOOP("ModelMessage", "%n of the trace's lines lie at its Top or over it and are not cut."),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n offsets are left out of the sketch"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n parameters of the file could not be read: the dimensions and parameters that use them keep their stored values"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n pictures of annotations have no data in the file and did not come in"),
@@ -44,8 +44,11 @@ inline const char* const kModelMessagePluralTemplates[] = {
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n pieces of the mesh enclose no volume (double layers of triangles with nothing inside); Repair Mesh removes such pieces where they are flat, and a smaller Weld Tolerance keeps thin walls apart"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n placed blocks do not match the shapes of their block (scaled, mirrored or changed after placing): each came in as a body where the file has it"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n relations or dimensions that held or measured the whole curve were removed"),
+    QT_TRANSLATE_N_NOOP("ModelMessage", "%n shadings and patterns are left out."),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n sketch patterns are left out of the sketch"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n slits (rows: %1, whole: %2, shortened: %3, run out: %4)"),
+    QT_TRANSLATE_N_NOOP("ModelMessage", "%n texts are left out: cut by a clip, or in a font MitCad cannot read."),
+    QT_TRANSLATE_N_NOOP("ModelMessage", "%n texts stay as outlines: cut by a clip, or the letters are not named in the file."),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n tool bodies do not touch the target body, so they stay separate bodies. Move them onto the target body to join them, or leave them out of the tools."),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n tool bodies stay separate bodies: they do not overlap the target body or share a face with it."),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n tool bodies touch the target body only along an edge, a line or at a point, so they stay separate bodies: bodies join only where they overlap or share a face. Make them overlap the target body a little to join them."),

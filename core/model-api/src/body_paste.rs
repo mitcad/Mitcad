@@ -2,7 +2,9 @@
 //! Copy and Paste of bodies between designs (mitcad#4094, see
 //! `reference/solid-features.md`, "copy_bodies" and "paste_bodies"): the query
 //! `copy_bodies`, answered by `Document::copy_bodies`, and the command
-//! `paste_bodies`, run by `Document::paste_bodies`.
+//! `paste_bodies`, run by `Document::paste_bodies`. Of components with their
+//! history (mitcad#8101): `copy_components` and `paste_components`, by
+//! `Document::copy_components` and `Document::paste_components`.
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -12,7 +14,7 @@ use super::dispatch::named_enum;
 use mitcad_model::Document;
 use mitcad_model::ids::{BodyUid, OccurrenceUid};
 use mitcad_model::kernel::Kernel;
-use mitcad_model::{CopiedBodies, CopiedBody};
+use mitcad_model::{CopiedBodies, CopiedBody, CopiedComponents};
 
 named_enum! {
     #[derive(Debug, Deserialize)]
@@ -25,6 +27,11 @@ named_enum! {
             /// a label only.
             #[serde(default)]
             source: String,
+        },
+        /// Paste New of components copied from another design (mitcad#8101).
+        "paste_components" => PasteComponents {
+            /// The copy as `copy_components` gave it.
+            copied: CopiedComponents,
         },
     }
 }
@@ -88,19 +95,61 @@ pub(crate) fn copy<K: Kernel>(
     }))
 }
 
+/// The `copy_components` query (mitcad#8101): occurrences to copy with
+/// their components and history.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CopyComponentsQuery {
+    /// Occurrence paths from the root (uids `O1/O4` or names).
+    occurrences: Vec<String>,
+}
+
+/// The query's answer: the copy, to keep on a clipboard and give
+/// `paste_components`.
+pub(crate) fn copy_components<K: Kernel>(
+    doc: &Document<K>,
+    query: &CopyComponentsQuery,
+) -> Result<Value, ApiError> {
+    let occurrences = query
+        .occurrences
+        .iter()
+        .map(|o| path_of(doc, o))
+        .collect::<Result<Vec<_>, ApiError>>()?;
+    Ok(json!(doc.copy_components(&occurrences)?))
+}
+
 /// Runs the command; the answer names what it made.
 pub(crate) fn run<K: Kernel>(
     doc: &mut Document<K>,
     command: BodyPasteCommand,
 ) -> Result<Value, ApiError> {
-    let BodyPasteCommand::Paste { bodies, source } = command;
-    let pasted = doc.paste_bodies(&CopiedBodies { source, bodies })?;
-    let names: Vec<String> = pasted.bodies.iter().map(|b| doc.body_name(*b)).collect();
-    Ok(json!({
-        "feature": pasted.feature,
-        "feature_name": pasted.name,
-        "bodies": pasted.bodies,
-        "names": names,
-        "component": doc.assembly().active,
-    }))
+    match command {
+        BodyPasteCommand::Paste { bodies, source } => {
+            let pasted = doc.paste_bodies(&CopiedBodies { source, bodies })?;
+            let names: Vec<String> = pasted.bodies.iter().map(|b| doc.body_name(*b)).collect();
+            Ok(json!({
+                "feature": pasted.feature,
+                "feature_name": pasted.name,
+                "bodies": pasted.bodies,
+                "names": names,
+                "component": doc.assembly().active,
+            }))
+        }
+        BodyPasteCommand::PasteComponents { copied } => {
+            let pasted = doc.paste_components(&copied)?;
+            let a = doc.assembly();
+            let made: Vec<Value> = pasted
+                .occurrences
+                .iter()
+                .map(|(component, occurrence)| {
+                    json!({
+                        "component": component,
+                        "occurrence": occurrence,
+                        "name": a.occurrence_name(*occurrence),
+                    })
+                })
+                .collect();
+            Ok(json!({"components": made, "component": a.active}))
+        }
+    }
 }

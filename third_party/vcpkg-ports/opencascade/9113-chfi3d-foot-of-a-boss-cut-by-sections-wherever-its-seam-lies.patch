@@ -1,0 +1,143 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+The foot of a boss up to 0.00001 mm less deep than the ball reaches, rounded up to walls
+tangent to it, is built whatever the last digits are (W-1113, after 8286 and 8317).
+
+The case: 8286's arm and boss, a cone below it or none, 0.000001 to 0.000006 mm less deep. With the
+boss's seam, or the cone's, at chance angles up to 7 of 40 bodies were not built, on each
+platform others; with the processor set to round upwards two of 8317's own and one of 8286's.
+
+The origin. The ball rolls on the boss's end edge and its torus is exact. Where a seam lies
+under the wall's cut, ChFi3d_KPartCutToEnd makes that cut section by section
+(ChFi3d_CutFromContact, 8286). Where none does, the end was left to the corner, which takes the
+intersection of the torus with the wall. At the end of the foot the two surfaces all but
+touch: a depth h away from it their section is a hyperbola whose two branches pass each
+other at about h. With h below the tolerances of the intersection's walk, whether it follows
+the one branch, the other or stops between them hangs on the last digit.
+
+- ChFi3d_RollsToEndCut, new; ChFi3d_KPartCutToEnd: an end where the ball rolls on the edge is
+  cut section by section wherever the seams lie. The same exact torus and wall, the same end,
+  by the method that the ends with a seam under the cut have had since 8286 and 8317. At any
+  depth: the branches are h apart at each, and the end is one and the same whether a seam lies
+  there or not.
+- ChFi3d_KPartCutToEnd: whether the end lies on the end edge's own stretch. With a wall
+  tangent to the boss it lies at the very end of it, and was refused for 0.00000001 mm past
+  it. Up to 0.000001 mm now, the least that a comparison has to allow.
+
+Not changed: an end at the very end of the spine, as where the arm ends square (8318); a boss's
+side without a seam; the corner where another rounding ends at the vertex; the boss's seam 0 to
+0.0026 mm before the end of the foot, not valid at any depth with the patch or without (W-1152).
+Where the sections do not meet the wall once each, or the curve is farther than the tolerance
+from either surface, the intersection's cut is asked for, as before.
+
+It needs 8286 and 8317 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/patches/9113-chfi3d-foot-of-a-boss-cut-by-sections-wherever-its-seam-lies.md.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -17012,10 +17012,61 @@
+     if (e == k)
+     {
+       return false;
+     }
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_RollsToEndCut
++// purpose  : (W-1113) Whether the ball, which rolls on the edges that end face
++//            Fo, closed round its surface (side o of the analytic blend,
++//            ChFi3d_KPartOnEndEdge), rolls on along them from the section of P,
++//            where the contact on the other face leaves it (on the spine's edge
++//            k), to the end of the open spine (its edge eEnd), by more than the
++//            tolerance. The face at the end cuts the blend there, along a
++//            branch of its section with the blend's torus that passes another
++//            one as near as the ball would touch Fo past its edge: followed on
++//            the intersection, the last digit told which. No seam has to lie
++//            under that cut for it to be made section by section.
++//=======================================================================
++
++static bool ChFi3d_RollsToEndCut(const TopOpeBRepDS_DataStructure&                       DStr,
++                                 const occ::handle<ChFiDS_Spine>&                        Spine,
++                                 const NCollection_Array1<occ::handle<ChFiDS_SurfData>>& aFull,
++                                 const int                                               k,
++                                 const int                                               eEnd,
++                                 const int                                               o,
++                                 const TopoDS_Face&                                      Fo,
++                                 const gp_Pnt&                                           P,
++                                 const bool                                              isFirst,
++                                 const double                                            tol3d)
++{
++  if (!ChFi3d_HasSeam(Fo))
++  {
++    return false;
++  }
++  for (int e = eEnd;; e += isFirst ? 1 : -1)
++  {
++    if (aFull(e).IsNull() || aFull(e)->Index(o) <= 0 || aFull(e)->Interference(o).LineIndex() <= 0
++        || !DStr.Shape(aFull(e)->Index(o)).IsSame(Fo))
++    {
++      return false;
++    }
++    if (e == k)
++    {
++      break;
++    }
++  }
++  const occ::handle<ChFiDS_SurfData> aOwn = ChFi3d_KPartOnItsEdge(DStr, Spine, aFull(k), k);
++  const occ::handle<Geom_Curve>&     C    = DStr.Curve(aFull(k)->Interference(o).LineIndex()).Curve();
++  double                             tP   = 0.;
++  if (aOwn.IsNull() || C.IsNull() || !ChFi3d_KPartLineParam(DStr, aOwn, o, P, tP))
++  {
++    return false;
++  }
++  return k != eEnd || C->Value(tP).Distance(C->Value(aOwn->Interference(o).Parameter(isFirst))) > tol3d;
++}
++
+ static bool ChFi3d_KPartCutToEnd(
+   TopOpeBRepDS_DataStructure&                                             DStr,
+   const occ::handle<ChFiDS_Spine>&                                        Spine,
+@@ -17111,8 +17162,9 @@
+       continue;
+     }
+     const TopoDS_Face aFo = TopoDS::Face(DStr.Shape(P->Index(o)));
+     if (!ChFi3d_SeamCutsSpine(Spine, aFo, V)
+-        && !ChFi3d_VertexUnderEndCut(DStr, Spine, aFull, k, eEnd, o, aFo, CPs.Point(), isFirst, tol3d))
++        && !ChFi3d_VertexUnderEndCut(DStr, Spine, aFull, k, eEnd, o, aFo, CPs.Point(), isFirst, tol3d)
++        && !(RollsOnEdge && ChFi3d_RollsToEndCut(DStr, Spine, aFull, k, eEnd, o, aFo, CPs.Point(), isFirst, tol3d)))
+     {
+       continue;
+     }
+@@ -17332,8 +17384,13 @@
+   // (So too where Fo's edges along the contact meet at a vertex under the cut,
+   // ChFi3d_VertexUnderEndCut: the corner's end has no section there at which
+   // the contact could be split, W-317.)
++  // (And wherever the ball rolls on Fo's end edge up to the end: the cut is
++  // made section by section then, and not on the intersection of two surfaces
++  // that all but touch there, W-1113.)
+   bool isSeamCut = ChFi3d_SeamCutsSpine(Spine, Fo, V)
+-                   || ChFi3d_VertexUnderEndCut(DStr, Spine, aFull, k, eEnd, opp, Fo, CPn.Point(), isFirst, tol3d);
++                   || ChFi3d_VertexUnderEndCut(DStr, Spine, aFull, k, eEnd, opp, Fo, CPn.Point(), isFirst, tol3d)
++                   || (RollsOnEdge
++                       && ChFi3d_RollsToEndCut(DStr, Spine, aFull, k, eEnd, opp, Fo, CPn.Point(), isFirst, tol3d));
+   for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itS(Stripes); itS.More() && isSeamCut; itS.Next())
+   {
+     const occ::handle<ChFiDS_Spine>& aSp = itS.Value()->Spine();
+@@ -17570,9 +17627,12 @@
+     }
+   }
+   double tA = 0., tB = 0.;
++  // (A wall tangent to Fo has Q at the very end of that stretch, by a rounding
++  // error before or past it: past it by no more than 0.000001 mm is at it.)
+   if (!ChFi3d_KPartLineParam(DStr, FullEnd, opp, Spine->Value(wA), tA)
+       || !ChFi3d_KPartLineParam(DStr, FullEnd, opp, Spine->Value(wB), tB)
+-      || (tQ - tA) * (tQ - tB) > Precision::PConfusion() * std::abs(tB - tA))
++      || ((tQ - tA) * (tQ - tB) > Precision::PConfusion() * std::abs(tB - tA)
++          && std::min(Q.Distance(CO->Value(tA)), Q.Distance(CO->Value(tB))) > 10. * Precision::Confusion()))
+   {
+     return false;
+   }

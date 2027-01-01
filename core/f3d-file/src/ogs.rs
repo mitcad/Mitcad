@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Display meshes of an `.f3d` document: the scene saved with it for
-//! viewing (`OGS.BlobFolder/OGS/DefaultScene/{world, Fusion_mesh_000}`),
+//! viewing (`world` and its numbered mesh buffers in `SCENE_DIR`),
 //! read far enough to give the triangle mesh of every body. The meshes are
 //! the writer's own tessellation of its B-rep faces, so they are an independent
 //! check of the bodies built from the ASM blobs (volume, area, bounding box).
@@ -13,7 +13,7 @@
 //!   `u32 1, owner key (12 bytes), f64 number, u8 1`. The owner key ties the
 //!   faces to their body; the number of a face is unique within its body.
 //! - A `Face` record gives the face's place in a mesh buffer
-//!   (`Fusion_mesh_NNN`): byte offset and four counts (position, normal and
+//!   (`MESH_PREFIX` and its number): byte offset and four counts (position, normal and
 //!   texture-coordinate floats, triangle indices), the edges bounding the
 //!   face and the face's bounding box (6 x f64).
 //! - The mesh buffer holds, per face, interleaved float32 vertices
@@ -186,14 +186,14 @@ pub fn display_scene(doc: &F3dFile) -> Result<Option<DisplayScene>, OgsError> {
 }
 
 impl DisplayScene {
-    /// Parses the scene `world` with its mesh buffers (`Fusion_mesh_000`,
-    /// `_001`, ... in order).
+    /// Parses the scene `world` with its mesh buffers, in the
+    /// order of their numbers from 0.
     pub fn parse(world: &[u8], buffers: &[Vec<u8>]) -> DisplayScene {
         DisplayScene::parse_with_streams(world, buffers, &[])
     }
 
-    /// Parses the scene `world` with its mesh buffers (`Fusion_mesh_NNN`)
-    /// and its stream buffers (`stream_mesh_NNN`), each in order.
+    /// Parses the scene `world` with its mesh buffers and its stream
+    /// buffers, each in the order of their numbers from 0.
     pub fn parse_with_streams(
         world: &[u8],
         buffers: &[Vec<u8>],
@@ -330,7 +330,7 @@ impl DisplayBody {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MeshRef {
     /// Layout 7: interleaved vertices followed by the indices, in a
-    /// `Fusion_mesh_NNN` buffer.
+    /// mesh buffer ([`MESH_PREFIX`]).
     Packed {
         buffer: u32,
         offset: u32,
@@ -374,7 +374,7 @@ struct FaceRecord {
 
 /// Flag byte of a face record: the face has a mesh.
 const FACE_HAS_MESH: u8 = 0x08;
-/// Vertex layout of faces in `Fusion_mesh_NNN`: interleaved position,
+/// Vertex layout of faces in a mesh buffer ([`MESH_PREFIX`]): interleaved position,
 /// normal and uv floats, followed by triangle indices (four counts).
 const FACE_LAYOUT: u32 = 7;
 /// Vertex layout of faces in `stream_mesh_NNN`: an inline `OgsSimpleMesh`
@@ -571,7 +571,8 @@ fn parse_face(d: &[u8], e: usize, formats: &VertexFormats) -> Result<FaceRecord,
 /// Vertex positions and triangles (indices into the positions).
 type Mesh = (Vec<[f32; 3]>, Vec<[u32; 3]>);
 
-/// The mesh buffers of a scene: `Fusion_mesh_NNN` and `stream_mesh_NNN`.
+/// The buffers of a scene by number: the mesh buffers ([`MESH_PREFIX`]) and
+/// the stream buffers ([`STREAM_PREFIX`]).
 #[derive(Clone, Copy)]
 struct Buffers<'a> {
     packed: &'a [Vec<u8>],

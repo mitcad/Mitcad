@@ -74,7 +74,7 @@ impl Bench {
     fn preview_at(&self, at: P2, handle: Option<Handle>) -> Preview {
         let before = self.d.clone();
         let asked = self.cl.state(&self.d).prompt;
-        let preview = self.cl.preview(&self.d, &MODEL, at, handle);
+        let preview = self.cl.preview_at(&self.d, &MODEL, at, handle);
         assert_eq!(self.d, before, "the drawing stays");
         assert_eq!(self.cl.state(&self.d).prompt, asked, "the step stays");
         preview

@@ -304,13 +304,40 @@ file beside it); `--no-record` leaves it alone.
 `beside` (a UI entry's runs only), `child_seconds` (a corpus test's runs
 only, [its children's cores](#a-parts-runs-of-two-deals)), `ui_room` and
 `room_passes`, and the timing-sensitive mark's `rerun_of` (of a run), `mark_passes` and
-`load_failures` ([its rules](#the-timing-sensitive-mark-mitcad7480)) are left
+`load_failures` ([its rules](#the-timing-sensitive-mark-mitcad7480)), a run's
+`waited` ([its wait for a processor](#a-time-limit-under-load-w-133)) and the short runs
+(`short`, `past` and `since`, below) are left
 out where they are not set (an older file's `ui_caps` is not read, and
 its next save drops it)
 ([UI entries at once](#ui-entries-at-once)). A corpus test keeps its
 files' last runs too, `"files": { "<key>": { "wall": 41.3, "peak":
 805306368, "when": 1793000000 } }` ([below](#corpus-tests)), left out
 for the other tests.
+
+A run that did not do the test's work replaces none that did
+(`profile::keep`). `geometry.draw_shared.a` is skipped in a build without
+DRAWEXE (1.2 s, else 69 s), and `cli.simulation_loudspeaker_long` took the
+results its solver had kept in the build folder (2 to 4 s, else 91 s). Five
+such runs pushed the real ones out, and the longest tests were planned as the
+shortest. The runner knows them by their times, whatever the reason: a run is
+short when a kept run that passed, of 10 s or more, took over five times its
+wall time and over five times its CPU time. The short runs since the last real one
+are held apart in `short`, with the fields of `runs`, and predict nothing
+(neither time and cores nor memory and its limit). A real run drops them, and
+also the short ones in `runs` from before the first real run. Ten short runs
+in a row are the test's new length: they become its `runs` (the last five),
+so a test that has really become over five times faster is predicted by its
+new time from its tenth such run on. A smaller gain counts at once.
+
+The five runs before the last five stay in `past`, with the fields of `runs`
+(left out while there are none). They predict nothing either: they are for
+reading two profile files as one (`--profiles-also`,
+[the corpus run on a node](#a-checks-heavy-steps-on-nodes)). The last five
+alone do not tell whether a test has become faster or has only taken earlier
+results since its file began. Whenever `past` and `runs` hold ten runs
+together, `since` is set to the start of the first of them: from then on the
+file knows the test's length. It stays when a real run then drops the short
+ones among the ten, so that fewer are left.
 
 The prediction of a test is the 90th percentile of its last runs' wall
 time, busy cores and peak memory, the memory times `--margin` (1.25).
@@ -651,8 +678,9 @@ build/dev/core/mitcad-testrun --ui-rooms
 # Its UI runs, a line each in the order they ended (both attempts of a
 # test rerun alone): name, exit status, seconds, other UI entries beside it,
 # and optionally the host it ran on (local or a node's address; check-all
-# writes it for the check history, the runner does not read it) and the
-# run's CPU time in seconds (empty: not measured). A line with one more
+# writes it for the check history, the runner does not read it), the
+# run's CPU time in seconds (empty: not measured) and how long it waited for
+# a processor, seconds (empty: not known; W-540). A line with one more
 # column refuses the file, so the runs' start times are in the check's own
 # ui-starts.tsv.
 printf 'ui-pick\t1\t40\t11\t10.77.0.106\t52.1\nui-pick\t0\t38\t0\tlocal\t\n' > ui-runs.tsv
@@ -665,12 +693,13 @@ rooms, and prints what the run taught; neither needs `--build`.
 
 The CPU time (mitcad#4803) comes from the check script's `run_ui`: on a
 node from `--on-node`, which leaves `<log>.usage` (one line, the CPU
-seconds and the peak bytes of the command's process tree on the node,
-emptied when the run starts), and on the machine of the run from bash's
+seconds and the peak bytes of the command's process tree on the node and
+the seconds it waited for a processor there, emptied when the run starts), and on the machine of the run from bash's
 `time` (user and system time of the processes the test waited for). The
 `--queue-ui` client books each UI entry's p90 of CPU over wall time from
-those runs on its host (`queue::ui_cores`; runs without a CPU time do not
-count, one core while there are none).
+those runs on its host (`queue::ui_cores`; without the runs' wait for a
+processor; runs without a CPU time do not count, one core while there are
+none).
 
 ## Corpus tests
 
@@ -1023,7 +1052,8 @@ switch, off by default:
   below; its threads before mitcad#4946), its CPU gate (0.9 of what its
   processor runs at full speed, below, by the running tests' predicted
   cores, or its measured busy threads where more) and its memory budget
-  (`cluster::node_budget`).
+  (`cluster::node_budget`). The cluster's folder can let it take more, as
+  long as its memory holds them (next but one).
 - **By what its processor runs at full speed** (mitcad#4938). A node's
   20 threads are 6 performance cores with two threads each and 8
   efficiency cores. Up to about 6 busy threads each gets a performance
@@ -1059,7 +1089,8 @@ switch, off by default:
   node (the check's length) and steady test times (the timing alarm's
   use): a file `processor-shares` in the cluster's folder sets them
   (lines `second-thread 0.25` and `efficiency-core 0.5`; `1` and `1` book
-  the threads as before; and `whole-core-from 75`, below), read at a
+  the threads as before; and `whole-core-from 75`, `tests-per-thread` and
+  `cpu-gate`, below), read at a
   run's start and by the service with the node list. The run's first line names each node's capacity
   (`20 threads, 11.5 at full speed: 6 performance cores (12 threads), 8
   efficiency cores`) and the service's state file its `cores`. Through
@@ -1072,6 +1103,40 @@ switch, off by default:
   nodes' threads (mitcad#5045: bundle checks ran a runner with this rule
   while the queue still ran an older one). Each test's booking is
   `results.tsv`'s `predicted_cores`, beside its `cpu_s / wall_s`.
+- **Past full speed, as long as the memory holds them** (W-133,
+  `processor::Overcommit`, `schedule::with_settings`). In a full run on
+  30.12.2026 seven nodes had 7 to 29 GB of memory booked in all, with at
+  least 6.8 GB free on each: the 12 tests at once of a node of 20 threads
+  (10 beside a long entry), and before them the CPU gate, ended the filling.
+  Two lines in the cluster folder's `processor-shares` file let the nodes'
+  processors be overcommitted, so that a node takes tests while their booked
+  memory fits its budget:
+  - `tests-per-thread F` (above 0, also above 1): a node's tests at once for
+    each of its threads, in place of what it runs at full speed. `1.5` is 30
+    on a node of 20 threads. A long entry there does not lower this number
+    to the whole cores.
+  - `cpu-gate F` (above 0, also above 1): the nodes' CPU gate, in place of
+    every client's `--cpu-gate`, so also for the UI entries of the check
+    script's `--queue-ui`, which names none. It is a share of what the node
+    runs at full speed (of its whole cores beside a long entry): with `2` the
+    running tests' predicted cores may be twice that, and as the measured
+    load is 1 at most, above 1 it holds nothing back.
+
+  Each holds by itself. `tests-per-thread` alone still leaves tests of about
+  a core each at the CPU gate (10 of them on those nodes), so overcommitting
+  the processors takes both lines. Without a line everything is as described
+  above; the values are to come from a measurement. A timing-sensitive test,
+  and one that runs alone (RUN_SERIAL, a rerun), starts by the limits without
+  the settings, and so does everything else on a node while a
+  timing-sensitive test runs there. The machine of the runs keeps its own
+  limits. The file is read as the other lines are (at a run's start, by the
+  service every 30 s), and the run's first line names what is set (`20
+  threads, 11.5 at full speed: ...; up to 30 tests at once; CPU gate 2`).
+  Through the queue the settings hold once the queue's program knows them
+  (`--queue-install`). Nothing of them is in the requests or the answers: an
+  older service passes over the lines and places as before, and an older
+  client's entries are placed by them as any other's. How time limits bear
+  such a node is [below](#a-time-limit-under-load-w-133).
 - **A long entry keeps a core of its own** (mitcad#4906,
   `schedule::whole_cores`). While a long entry (predicted 240 s or more,
   `schedule::long_entry`) runs on a host, and for a long entry itself, the
@@ -1355,7 +1420,8 @@ switch, off by default:
   `MITCAD_CLUSTER_LOCAL_FIRST=1` (bundle-dev-205: `ui-orbit-screens`
   failed on nodes in both its runs). A test on a node
   through
-  `mitcad-testrun --on-node <address> --log <its log> -- <command>`, which
+  `mitcad-testrun --on-node <address> --log <its log> --time-limit <seconds>
+  -- <command>`, which
   runs the command there in this folder with this environment, each UI
   test on the node's own Xvfb display, and exits with its status, or 75
   when the node was lost: the test then runs again here and the node takes
@@ -1447,7 +1513,11 @@ with no node held for it, as `cli.f3d_edit_reported` of mitcad#4946, also
 when that node refuses it now by the lane's share (mitcad#4906;
 `schedule.rs`: the same on the machine of the run, the tests at once
 beside a long entry its whole cores; `processor.rs`: the whole cores of a
-processor), the node
+processor), a node taking 30 tests, 29 beside a long entry, where the
+cluster's folder sets 1.5 tests a thread and a CPU gate of 4, none without
+memory, and the timing-sensitive tests and those that run alone kept to
+the limits before it (W-133; `queue.rs`: a UI entry of the check script
+following that gate), the node
 with the
 most room in its scarcer resource first, UI entries spread evenly, the
 tests only this machine can run first here, reruns alone on idle nodes
@@ -1634,8 +1704,12 @@ runs one step:
     step claimed 4.4 GiB of its node. Now the runner reads a second
     profile file beside its own, `--profiles-also FILE` (read only): for
     each selected test the newer of the two counts (`profile::fresher`:
-    each corpus file's newest run, and the newest `KEPT_RUNS` runs of
-    both in the order they started), and it prints how many tests had
+    each corpus file's newest run, and the runs of both in the order they
+    started, as if one file had recorded them: the newest `KEPT_RUNS`, the
+    short ones apart ([the profile file](#the-profile-file)). Once a
+    file has had ten runs that are the test's length, older runs than the
+    first of them (its `since`) count no more, however long they were; fewer
+    short ones do not replace a long run), and it prints how many tests had
     newer runs or files there. The check script copies this machine's
     profiles into the step's folder (`profiles-here.json`, which the node
     shares; it does not share this machine's home folder) and passes it to
@@ -2173,6 +2247,26 @@ tests of one check never filled the nodes the other left idle. The queue
     runs. With `--local-first` (the old order) nothing is held: it starts
     on the first host, this machine first, with no other UI entry there. A
     pass is its run: it is not run again.
+  - A UI test with the header line `# check-all alone: <why>` (W-141) runs
+    with nothing beside it on its host: what it measures, such as the frame
+    times of two runs that `ui-motion-relief` compares, any other test there
+    changes. The rooms above are learnt from failures; this mark is declared,
+    holds from the first run on and over any learnt room, and counts for the
+    test's Docked twin too. The check script gives such a test a room of 0
+    and sets the last field of its line in `--queue-ui`'s file (`parse_ui`),
+    which makes it a timing-sensitive entry that runs alone on its host: it
+    starts on a node that runs nothing and is below `--sensitive-load`, that
+    node takes nothing else while it runs, and the other hosts go on. While
+    it waits, a node is held for it as for any room of 0, but none while two
+    nodes hold a timing-sensitive entry: it counts among those two. Without a
+    node it runs on the machine of the runs once nothing of the queue runs
+    there. Without the queue only the room of 0 holds. Mark a test whose pass
+    depends on a frame rate, on times compared with each other or on a limit
+    of about a second or less, not one that only bounds a hang. The limit may
+    stand in the test's input script (`tools/ui-scripts`) and not in its
+    shell script. `ui-compute` and `ui-compute-kernel` do not go through the
+    queue: they run alone after the others, and the mark changes nothing for
+    them.
   - A timing-sensitive entry (the profile's mark, `--sensitive`, or a timed
     test) goes to a node whose load is below the sensitive threshold
     (`--sensitive-load`, as on any host), and nothing else is placed on
@@ -2251,6 +2345,34 @@ tests of one check never filled the nodes the other left idle. The queue
   entries, threads, available memory and load (`Request::State` gives the
   same). A minute with nodes idle while a check has entries waiting is a
   gap of the queue; without any waiting, the checks had nothing to run.
+- **Why a node takes no more tests (W-164, `src/queue/refusal.rs`).** Each
+  node in the state has `refusal`, null while it takes what waits or
+  nothing waits for it, else what its last decision found: `reason`, a word;
+  `tests`, how many waiting tests it refuses for that reason (the reason that
+  refuses the most is the node's); `test`, of these the one nearest to its
+  start; and that test's figures, `used`, `needs` and `limit`: it starts once
+  the first two together are within the third.
+
+  | `reason` | the node | figures |
+  |---|---|---|
+  | `processor` | is at its CPU gate, or the test's predicted cores pass it | cores; `used` is the higher of the measured load and `booked`, the cores its tests are predicted to use |
+  | `memory` | has too little for the test's prediction, also beside the priority lane's share or above the floor of available memory | bytes |
+  | `kept` | is kept free for the waiting test `by` | |
+  | `beside` | runs the timing-sensitive test `by`, which has it to itself | |
+  | `bound` | runs its most tests at once | tests |
+  | `ui` | runs its most UI entries at once, or as many as the room of one allows | UI entries |
+  | `timing` | is not calm enough for the waiting test, which is timing-sensitive, or has UI entries, or two nodes hold such a test already | cores, where the load refuses it |
+  | `alone` | runs a test that runs alone, or the waiting one must | |
+  | `lock` | runs a test with the same resource lock | |
+  | `promised` | would take the test but for `by`, given to another client that has not asked since and so has not started | |
+  | `silent` | does not answer through its agent | |
+
+  `refused_seconds` has for each of these words how many seconds of the last
+  ten minutes it stood; a reason stands from one decision to the next. A
+  `processor` whose `booked` is far above the node's measured load tells of
+  predictions that are too high. The queue's rules do not depend on any of
+  this, and the state's format is the same: readers from before pass over the
+  two new keys.
 - **What an idle node gives** (mitcad#5656, `cluster::idle_cap`). "A node
   could take it" (`cluster::may_leave`, `stays_here`, `here_first`, the
   holds for reruns and long entries) is judged by what the node can give
@@ -2284,7 +2406,9 @@ minutes going ahead of the lane; mitcad#4759: a node held for a check's
 step until it has the room while the check's other entries go to the other
 nodes, the step's claim kept out of its node's budget while it runs, the
 step never on the machine of the runs, and the answers naming the entry
-kinds the service keeps) and by two runs
+kinds the service keeps; W-133: an older client's request placed as before,
+and an older service's answer read as before, both from stored text) and by
+two runs
 of a build tree at once through a service of the test's own, with the UI
 entries' question and a run without an answer (`tests/runs/queue.rs`).
 
@@ -2564,15 +2688,16 @@ the file system's metadata in memory and stalled the nodes' file access
   own (on a node always, on this machine on Linux; [above](#temporary-folders)),
   its ctest gets a test folder of its own in it, `.ctest`, and runs with
   `--test-dir` pointing there (`ctest::own_test_dir`). The folder holds
-  only a `CTestTestfile.cmake` with `subdirs(<build tree>)`, so ctest reads
+  only: a `CTestTestfile.cmake` with `subdirs(<build tree>)`, so ctest reads
   the build tree's tests from there (each test's working folder, number
   and properties are the build tree's), the build tree's
   `DartConfiguration.tcl` with its `BuildDirectory:` line pointing to the
   folder (ctest would otherwise take the build tree as its binary folder
-  again; the default `TimeOut:` stays), and a `CTestCustom.cmake` that
-  includes the build tree's where it has one. ctest's `Testing/` is made
-  there, on the node's local disk, and goes with the test's temporary
-  folder.
+  again; the default `TimeOut:` stays), the test's raised TIMEOUT, as the
+  runner keeps the limit itself ([below](#a-time-limit-under-load-w-133)),
+  and a `CTestCustom.cmake` that includes the build tree's where it has one.
+  ctest's `Testing/` is made there, on the node's local disk, and goes with
+  the test's temporary folder.
 - **Nothing reads those files.** The runner takes each test's result from
   its own log and its timing from its profiles; a ctest of one test has no
   use for cost data or a checkpoint. The runner's listing of the tests
@@ -3312,6 +3437,77 @@ activity log). A UI test's step that takes some 20 s longer on every test
 of a node at once is such a pause, not the test. What loads the disks in
 such a pause is recorded since mitcad#7575 (below).
 
+## A time limit under load (W-133)
+
+With more tests on a node than processors a sound test takes up to twice its
+time. Three things keep that from its result (W-144):
+
+- **The wait for a processor does not count** (`src/limit.rs`). A test is
+  stopped when its time by the clock less that wait reaches its TIMEOUT, and
+  always at three times its TIMEOUT. A test that hangs asleep waits for no
+  processor and is stopped at its TIMEOUT, as before. The wait is the `some`
+  total of the `cpu.pressure` of the test's scope, or without a scope (or
+  without pressure information in the kernel) the run-queue waits of its
+  threads (`/proc/<pid>/task/<tid>/schedstat`, every 0.5 s the longest of
+  any one thread). A test of more threads than the host has processors waits
+  for its own too. The side that starts the test's ctest keeps the limit: the
+  runner here, `--node-exec` on a node, which answers with the wait; the
+  ctest's own limit is raised above it in
+  [its test folder](#ctests-own-files). On Windows and macOS the wait is not
+  known and ctest keeps the limit by the clock.
+- **The check script's UI tests on nodes** (W-540) have the same limit: with
+  `--on-node ... --time-limit SECS` the node's side keeps it, less the wait and
+  at most three times by the clock, and ends the command as `timeout -k 30`
+  does (SIGTERM, so that the test cleans up, 30 s later SIGKILL); the exit
+  status is then 124. The wait comes back in `<log>.usage` and goes through
+  `ui-runs.tsv` into the history. A UI test on the machine of the run keeps
+  `timeout`'s limit by the clock, and its wait is not measured.
+- **A test that ran out of its time runs once more alone** and that result is
+  the test's (`Runner::run_again_after_timeout`): a pass there is a pass, a
+  failure or a second timeout stands. It is placed as a rerun after a memory
+  limit, on an idle node that takes nothing else meanwhile, or here while
+  this machine is below `--sensitive-load` and runs no other test. The first
+  4 such tests of a run go first (`TIMEOUT_RERUNS`); the others wait and
+  follow, 4 at a time, once one of those has ended in its time, passed or
+  failed. When none has, a broken build hangs and their timeouts stand. A
+  test that had its host to itself already runs again only when other work
+  loaded that host to `--sensitive-load` (0.7) or more. Once nothing else of
+  the run is left, a rerun waits at most 300 s for an idle host
+  (`TIMEOUT_RERUN_WAIT`) and then runs here. Only in `--schedule`. UI entries
+  that ran into the limit beside others keep their own rerun alone
+  ([UI entries at once](#ui-entries-at-once)).
+- **The history** keeps the wait beside the wall time (`waited`), and the
+  prediction takes it out (`profile::own_runs`), but not below what the test
+  takes in its runs that hardly waited (up to 5 %), or in its shortest run
+  when all waited: in a test of many threads the others go on while one waits.
+
+`status.txt` gets a `time` line when a test runs out of its time and, after a
+pass, an `again` line; the end report says `Run again after its time limit:
+<test> passed (on <node>): stopped once at its time limit on a full host (load
+0.93), then run again alone, and that result counts`. The rerun's output is in
+`logs/<test>.calm.log`. Both attempts go into the test's profile; a time limit
+sets no timing-sensitive mark. The tests that check their own speed (RUN_SERIAL
+with the label `timing`, UI entries marked `# check-all alone:`) run alone on
+their host from the start.
+
+Tested in `limit.rs`, `sys/mod.rs`, `profile.rs` and `runner.rs`, and with
+made-up waits (a folder of files in place of `cpu.pressure`,
+`MITCAD_TESTRUN_WAIT_FILES`; a test without a file there has its real wait) in
+`tests/runs/time_limit.rs` here and in `tests/runs/cluster_nodes.rs` on fake
+nodes; the check script's part in `tools/test_ui_step.py`. That the real files
+are read (W-757) is tested with two busy loops on one processor: both files in
+`sys/unix.rs`, `schedstat` up to the history in `time_limit.rs` and up to
+`<log>.usage` in `cluster_nodes.rs`, there through a fake ssh. The same on a
+real node, from a folder that it shares:
+
+```
+mitcad-testrun --on-node <address> --log wait.log -- sh -c 'cpu=$(cut -d" " -f39 /proc/self/stat); for i in 1 2; do taskset -c $cpu timeout 10 sh -c "while :; do :; done" & done; wait'
+cat wait.log.usage
+```
+
+The third number, the wait in seconds, must be well above 0: about 5 on an
+idle node, more on a full one. 0.000 means that the node's files were not read.
+
 ## The timing-sensitive mark (mitcad#7480)
 
 A test's profile marks it timing-sensitive (`sensitive`) when its failure
@@ -3331,8 +3527,9 @@ marked (mitcad#5631).
   itself so never gets a mark). A UI entry that failed beside others is
   judged by the rerun it has anyway
   ([UI entries at once](#ui-entries-at-once)). A test that ran
-  into its time limit or its memory limit is not run again for this and gets
-  no mark, as before.
+  into its time limit or its memory limit gets no mark, as before; after a
+  time limit it does run again, for its result
+  ([above](#a-time-limit-under-load-w-133)).
 - **The rerun** (`Runner::run_again_calm`) decides nothing in the run: the
   failure is reported at once, and it stays the test's result. What the rerun
   told is added to its note, the log and `status.txt` (`again`); its own

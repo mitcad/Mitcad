@@ -844,6 +844,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         predicted: Some(sign * change),
                         input_provenance: InputProvenance::Inferred,
                         first: true,
+                        along_vectors: false,
                     };
                     into.push(with_participants(&c, &options));
                 }

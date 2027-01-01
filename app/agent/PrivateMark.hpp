@@ -32,6 +32,11 @@ inline constexpr const char* kPrivateFromAgents = "mitcadPrivateFromAgents";
 // (markToolTipPrivateFromAgents).
 inline constexpr const char* kPrivateToolTip = "mitcadPrivateToolTip";
 
+// Areas of a widget kept out of agents' pictures while the rest of it is
+// shown (mitcad#8137: the pages of the Notebook on a drawing's sheet), as a
+// list of QRect in the widget's own pixels, set as it paints them.
+inline constexpr const char* kPrivateAreas = "mitcadPrivateAreas";
+
 // Marks `widget`, and so its children and the dialogs over it.
 inline void markPrivateFromAgents(QWidget* widget) {
   if (widget != nullptr) {

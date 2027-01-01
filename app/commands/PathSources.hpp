@@ -19,7 +19,8 @@ enum class PathPicks {
   // Nothing else: Intersection Curve's curves, a surface's Profiles, Router
   // Edge's Path and Profile Curves.
   OneSource,
-  // Curve features too (Sweep's Path, Guide Rail and Second Rail, Pipe, a
+  // Curve features too (Sweep's Guide Rail and Second Rail, its Path of one
+  // source: several it joins itself, mitcad#8169, SweepCommands.cpp; Pipe, a
   // loft's rails and center line, Offset Curve, Surface Sweep, Surface
   // Loft's rails, Pattern on Path, a plane or point along a path), and with
   // them a Composite Curve of curves of different sources.

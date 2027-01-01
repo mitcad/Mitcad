@@ -84,7 +84,7 @@ public:
     setCursor(Qt::PointingHandCursor);
     setFont(smaller(font()));
     m_icon = themeIcon(m_iconName);
-    keyboardstop::watch();
+    keyboardstop::watch(this);
     sayState();
   }
   QSize sizeHint() const override {
@@ -619,7 +619,7 @@ PanelTabsButton::PanelTabsButton(CommandPanel& panel) : QToolButton(&panel), m_p
       m_panel->setTabsOn(on);
     }
   });
-  keyboardstop::watch();
+  keyboardstop::watch(this);
 }
 
 bool PanelTabsButton::event(QEvent* event) {

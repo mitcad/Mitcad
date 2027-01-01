@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: MIT
+about = "kAllowed allows 2 since the second class id came: both stand (the check's own copy still said 1)"
+want = []
+
+[[args]]
+path = "app/thumbnails/ThumbnailHandler.hpp"
+text = '''
+#pragma once
+// {3A94966B-4167-4E3A-81FA-E3F4B2233496}
+inline constexpr CLSID kHandlerClsid = {
+    0x3a94966b, 0x4167, 0x4e3a, {0x81, 0xfa, 0xe3, 0xf4, 0xb2, 0x23, 0x34, 0x96}};
+// The preview handler: {86218075-7A76-49A0-B144-599C10A0793E}
+inline constexpr CLSID kPreviewClsid = {
+    0x86218075, 0x7a76, 0x49a0, {0xb1, 0x44, 0x59, 0x9c, 0x10, 0xa0, 0x79, 0x3e}};
+'''
+
+[host.files]
+"tools/ui-colors-check/check-ui-colors.cpp" = '''
+const char* const kTable = "framework/Theme.cpp";
+const Allowed kAllowed[] = {
+    // Not UI colors.
+    {"thumbnails/ThumbnailHandler.hpp", 2, "the shell handlers' class ids (a GUID's last eight bytes each), not colors"},
+};
+const char* const kHexIntegerFiles[] = {"framework/Icons.cpp"};
+'''

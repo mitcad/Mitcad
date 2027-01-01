@@ -26,6 +26,45 @@ points, however long the border was, lay more than a quarter of a turn apart
 from 25 turns on, where every step looks like a crossing. Both for borders on a
 cylinder only; one that turns up to three times keeps its 100 points.
 
+A second fault of the same splitting (W-292): the part of a border between two
+crossings of the seam was left out where the spring is shallow against its
+radius. A crossing that is not found leaves a part without its end, so
+DecomposeResult adds the vertex nearest to the end in the cylinder's U and V
+(VerifyVertices, AddVertices) if it is less than twice the mean distance of the
+part's points away. The border's own end is on the seam too, one pitch from the
+crossing a turn further on: with radii of 30 and 50 and a pitch of 5 it was
+added in front of the last turn's part, which so began at the border's end, had
+no length and was dropped. The ring on the spring's end meets that turn, and the
+section was empty. (At the other end of the border a part could begin a turn
+early.) A vertex is now added to a part of a border only if it is the next thing
+along the border, by its parameter (IsNextOnRestriction).
+
+The limits:
+- pi/16 between two points. DecomposeResult takes a step of pi/2 or more for a
+  crossing, so this leaves it eight times. The border's turn is its speed round
+  the axis summed at 100 places, exact for a helix; the eight times are for a
+  border whose speed changes between them. The 100 points do up to 99 such
+  steps, 3.094 turns (port test: 3.05 and 3.14).
+- At most 100000 points, 3125 turns, so that a border whose speed round the axis
+  has no bound (one that comes to the axis) does not ask for any number. Beyond,
+  the points lie farther apart, still less than a quarter of a turn up to 25000
+  turns; from there on every step looks like a crossing, as before the patch, and
+  the section may be wrong as it was. No body in use comes near: a helicoid as
+  exact as the test's has 184 spans a turn, 575000 at the limit.
+- The bisection ends at 0.01 of Precision::PConfusion(), 1e-11 of the border's
+  parameter, or at two numbers with none between them. The point is one of the
+  border whatever that is, and beside the seam by no more than the border goes in
+  1e-11: 5e-11 mm on the reported spring, whose parameter is the angle, and
+  Precision::Confusion() (1e-7 mm) for a border of 10 m in a parameter from 0 to
+  1. So nothing is seen of it on either side, and there is no case for it.
+- One step of the border's points between a part's end and a vertex added there.
+  A crossing that was not found lies between two neighbouring points, the last
+  of the one part and the first of the next, so never farther; another vertex
+  near in U and V is a whole turn away, 32 steps or more. Before, with 3 turns, a
+  vertex was added from 1.14 steps of 6 pi / 99 on the cylinder (the mean is
+  taken over 4 distances and divided by 7): with a radius of 30 below a pitch of
+  6.5 (port test: 6.4 and 6.7).
+
 diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.cxx
 index 899a32fe..ddc51e81 100644
 --- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.cxx
@@ -99,7 +138,7 @@ index 899a32fe..ddc51e81 100644
  
          if (!reversed)
          {
-@@ -3165,6 +3218,78 @@ static void DetectOfBoundaryAchievement(const occ::handle<Adaptor3d_Surface>& th
+@@ -3165,6 +3218,112 @@ static void DetectOfBoundaryAchievement(const occ::handle<Adaptor3d_Surface>& th
    }
  }
  
@@ -175,10 +214,44 @@ index 899a32fe..ddc51e81 100644
 +  return true;
 +}
 +
++//=======================================================================
++// function : IsNextOnRestriction
++// purpose  : W-292: whether theTo lies after theFrom along theArc, a line that
++//            is the restriction theLine (its points at equal steps), by no more
++//            than one of these steps. Only such a vertex can stand beside the
++//            end of a part of theLine, where a crossing of the seam was not
++//            found. One a turn away is near it in the quadric's U and V only.
++//=======================================================================
++static bool IsNextOnRestriction(const occ::handle<Adaptor2d_Curve2d>& theArc,
++                                const occ::handle<IntSurf_LineOn2S>&  theLine,
++                                const bool                            theIsReversed,
++                                const IntSurf_PntOn2S&                theFrom,
++                                const IntSurf_PntOn2S&                theTo)
++{
++  const gp_Lin2d aLin(theArc->Line());
++  const auto     aParameter = [&](const IntSurf_PntOn2S& thePoint) {
++    double aU = 0.0, aV = 0.0;
++    if (theIsReversed)
++    {
++      thePoint.ParametersOnS1(aU, aV);
++    }
++    else
++    {
++      thePoint.ParametersOnS2(aU, aV);
++    }
++    return ElCLib::Parameter(aLin, gp_Pnt2d(aU, aV));
++  };
++
++  const int    aNb   = theLine->NbPoints();
++  const double aStep = (aParameter(theLine->Value(aNb)) - aParameter(theLine->Value(1))) / (aNb - 1);
++  const double aWay  = aParameter(theTo) - aParameter(theFrom);
++  return aWay * aStep > 0.0 && std::abs(aWay) <= std::abs(aStep) + Precision::PConfusion();
++}
++
  //=======================================================================
  // function : DecomposeResult
  // purpose  : Split <theLine> in the places where it passes through seam edge
-@@ -3494,17 +3619,41 @@ static bool DecomposeResult(const occ::handle<IntPatch_PointLine>&  theLine,
+@@ -3494,17 +3653,41 @@ static bool DecomposeResult(const occ::handle<IntPatch_PointLine>&  theLine,
            aSupBound(2)   = thePSurf->LastVParameter();
            aSupBound(3)   = theQSurf->LastVParameter();
  
@@ -231,3 +304,27 @@ index 899a32fe..ddc51e81 100644
          }
  
          if (!aNewPoint.IsSame(aRefPt, aCompareTol3D, aCompareTol2D))
+@@ -3593,6 +3776,23 @@ static bool DecomposeResult(const occ::handle<IntPatch_PointLine>&  theLine,
+                    aVL,
+                    addVL);
+ 
++    // (W-292) Of a border's vertices only the next one along it: a border that
++    // goes round a cylinder has its own end a pitch beside the end of a part,
++    // and the part was turned about by it and left out.
++    if (theLine->ArcType() == IntPatch_Restriction)
++    {
++      const occ::handle<IntPatch_RLine>     aBorder = occ::down_cast<IntPatch_RLine>(theLine);
++      const occ::handle<Adaptor2d_Curve2d>& anArc =
++        aBorder->IsArcOnS1() ? aBorder->ArcOnS1() : aBorder->ArcOnS2();
++      addVF = addVF && IsNextOnRestriction(anArc, aSSLine, IsReversed, aVF, sline->Value(1));
++      addVL = addVL
++              && IsNextOnRestriction(anArc,
++                                     aSSLine,
++                                     IsReversed,
++                                     sline->Value(sline->NbPoints()),
++                                     aVL);
++    }
++
+     bool hasInternals = HasInternals(sline, aVLine);
+ 
+     double D3F = 0., D3L = 0.;

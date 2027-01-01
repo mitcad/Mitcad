@@ -83,7 +83,7 @@ Where the window's messages are shown and kept (mitcad#1042,
   Notices about the window itself (conflicting saved shortcuts), warnings
   and errors stay.
 - **Hints can be kept out of the band** (mitcad#4535). Preferences ›
-  Display › *Show hints in the message band*, on by default; off, a hint
+  Appearance › *Show hints in the message band*, on by default; off, a hint
   (the Hint level: a tool's or a drag's prompt, a command's *Done*) goes
   to the history only and the band goes on showing what it showed (in
   full, its stub, or nothing). It is decided once, where the band takes a

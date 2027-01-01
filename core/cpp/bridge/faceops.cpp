@@ -82,7 +82,7 @@ std::shared_ptr<geometry::Shape> shell(rust::Str feature, const geometry::Shape&
   for (std::size_t i = 0; i < params.own_faces.size(); ++i) {
     spec.own.push_back({std::string(params.own_faces[i]), params.own_inside[i], params.own_outside[i]});
   }
-  return geometry::shell(std::string(feature), body, spec);
+  return geometry::with_former_names(geometry::shell(std::string(feature), body, spec), body);
 }
 
 std::shared_ptr<geometry::Shape> draft(rust::Str feature, const geometry::Shape& body,
@@ -108,7 +108,7 @@ std::shared_ptr<geometry::Shape> draft(rust::Str feature, const geometry::Shape&
     spec.pull = std::array<double, 3>{params.pull[0], params.pull[1], params.pull[2]};
   }
   spec.move_parting_line = params.move_parting_line;
-  return geometry::draft(std::string(feature), body, spec);
+  return geometry::with_former_names(geometry::draft(std::string(feature), body, spec), body);
 }
 
 std::shared_ptr<geometry::Shape> offset_faces(rust::Str feature, const geometry::Shape& body,
@@ -137,6 +137,17 @@ std::unique_ptr<ShapeList> split_body(rust::Str feature, const geometry::Shape& 
   for (const auto& piece : geometry::split_body(std::string(feature), body,
                                                 to_tool(tool, tool_shapes, &frame, regions),
                                                 tool.extend)) {
+    pieces->push(piece);
+  }
+  return pieces;
+}
+
+std::unique_ptr<ShapeList> split_sheet(const geometry::Shape& body, const ToolSpec& tool,
+                                       const ShapeList& tool_shapes, const Frame& frame,
+                                       rust::Slice<const Region> regions) {
+  auto pieces = std::make_unique<ShapeList>();
+  for (const auto& piece :
+       geometry::split_sheet(body, to_tool(tool, tool_shapes, &frame, regions), tool.extend)) {
     pieces->push(piece);
   }
   return pieces;

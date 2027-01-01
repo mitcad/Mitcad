@@ -1,15 +1,16 @@
 # SPDX-License-Identifier: MIT
 # Extrude's Type as two icon buttons and its rows on their labels' rows
 # (mitcad#6089) on extrude-thin-open-curve.json: Sketch1 (F1) with an open
-# spline (c1) and a rectangle beside it.
-#   1. A new Extrude takes the rectangle: Type's Extrude is pressed. Sketch,
+# spline (c1) and two rectangles beside it.
+#   1. A new Extrude takes the rectangles: Type's Extrude is pressed. Sketch,
 #      Type, Profiles, Operation, Start, Along, Direction, Wrap Onto and
 #      Extent are level with their labels, also while Along takes the picks,
 #      which shows Selecting… whole; Start Object with Start's Object.
 #   2. Type's buttons clicked: Thin Extrude, its Wall Thickness shown, and
 #      Extrude again.
-#   3. The open spline clicked with Type Extrude: Type is set to Thin
-#      Extrude by itself (mitcad#2594) and its button is pressed.
+#   3. The open spline clicked with Type Extrude: Extrude stays pressed and a
+#      note shows (mitcad#8067); its Use Thin Extrude sets Type, whose button
+#      is then pressed.
 #   4. With Preferences › Design › Use drop-down lists for command options
 #      on, Type is a drop-down of the same two options, and it, Start,
 #      Direction, Extent and Operation are level with their labels.
@@ -22,11 +23,11 @@ window-resize 1500 1150
 command view.fit
 wait-idle
 
-# 1. The rectangle: Type Extrude, every row beside its label.
+# 1. The rectangles: Type Extrude, every row beside its label.
 mark
 command solid.extrude
 wait-log '^Command Extrude started'
-wait-log '^Extrude Profiles: 1 profile '
+wait-log '^Extrude Profiles: 2 profiles '
 wait-log '^Panel Extrude input type=solid at '
 wait-log '^Panel Extrude input type=thin at '
 wait-idle
@@ -97,11 +98,17 @@ expect-widget-property input_type_solid checked true
 expect-widget-property input_type_thin checked false
 expect-widget-property input_thickness visible false
 
-# 3. The open spline clicked: Thin Extrude by itself.
+# 3. The open spline clicked: a note, and Thin Extrude by its button.
 click-logged '^Panel Extrude input profiles at '
 wait-idle
 mark
 click-logged '^Sketch entity F1/c1 at '
+wait-log '^Extrude Profiles: open sketch curve beside 2 picks left out' 30
+wait-idle
+expect-widget-property input_type_solid checked true
+screenshot '${MITCAD_TEST_WORK}/extrude-open-curve-note.png'
+mark
+button '^Use Thin Extrude$' note_action_0
 wait-log '^Extrude Profiles: open sketch curve taken, Type set to Thin Extrude' 30
 wait-idle
 expect-widget-property input_type_thin checked true
@@ -119,7 +126,7 @@ mark
 command solid.extrude
 wait-log '^Command Extrude started'
 wait-log '^Panel Extrude input type: drop-down [(]preference[)]$'
-wait-log '^Extrude Profiles: 1 profile '
+wait-log '^Extrude Profiles: 2 profiles '
 wait-idle
 expect-no-log '^Panel Extrude input type=[a-z]+ at '
 expect-choice-text type '^Extrude$'

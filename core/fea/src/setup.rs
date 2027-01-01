@@ -8,7 +8,7 @@ use mitcad_vec3::Vec3;
 
 use crate::contacts::Contact;
 use crate::face_part::{LoadArea, PartLoad};
-use crate::loads_along::LoadLine;
+use crate::loads_along::AlongPart;
 use crate::material::Material;
 use crate::mesh::Mesh;
 
@@ -199,13 +199,12 @@ pub enum LoadKind {
         speed: f64,
     },
     /// What acts along blades or wings, strip by strip: each strip's force
-    /// and moment on its part of the faces, kept exactly (mitcad#6074).
+    /// and moment on its part of the faces, kept exactly (mitcad#6074). Every
+    /// part has lines and faces of its own.
     Along {
-        /// Face tags.
-        faces: Vec<u32>,
-        /// The blades or half-wings; each place of the faces belongs to
-        /// the line that goes most nearly toward it.
-        lines: Vec<LoadLine>,
+        /// A propeller's blades; a wing's, a tail's and a fin's lines each
+        /// on their own faces.
+        parts: Vec<AlongPart>,
     },
     /// A force or a pressure on the part of the faces an area cuts out of
     /// them, or a liquid's pressure (mitcad#6151, [`crate::face_part`]).

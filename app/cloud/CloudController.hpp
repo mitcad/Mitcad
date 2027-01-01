@@ -18,7 +18,7 @@
 //   which goes with the same upload.
 // - A save that lost its race, a file deleted or no longer editable (A5)
 //   asks the whole file's choice; a full storage (A8) keeps the save local
-//   and says so in the band.
+//   and says so in the band, after why the design is read-only if it is.
 // - Edit locks (A6): a design opened with the Editor right takes its lock
 //   when nobody holds it and renews it while open; held by someone else,
 //   or with the Reader right only, the window is read-only and the band
@@ -240,8 +240,8 @@ public:
   // Designs written into the MitCad Cloud working copy at `root` without
   // opening them (Duplicate Design, mitcad#6254; `paths`: the linked ones
   // it brings along first, mitcad#6383): queued and uploaded in that order;
-  // this window's project as designSaved does. Also a linked design of
-  // another project that this window wrote (Edit in Place, mitcad#6898):
+  // this window's project as designSaved does. Also a design of another
+  // project that this window wrote (MainWindow::uploadWrittenDesign):
   // `over` as in designSaved, with one path; the answer as there. A save
   // there that needs a choice is said in the status bar: that project's own
   // window asks.
@@ -272,8 +272,8 @@ public:
   // Not `allowed`, with `refusal` in words ("" canceled), when someone else
   // holds it or the user can only read the design. Allowed without a lock
   // where a design opens without one: outside a MitCad Cloud project, not
-  // uploaded yet, signed out, or the service out of reach (then asked for
-  // again at each renewal). It waits for the answer, with a dialog that
+  // uploaded yet (the lock its first upload takes is then kept), signed out,
+  // or the service out of reach (then asked for again at each renewal). It waits for the answer, with a dialog that
   // Cancel ends. A request for a lock held for Edit in Place shows in the
   // band; a lock someone took over is said in the status bar. Logs "Cloud:
   // holds the edit lock of <file> for Edit in Place" (or "the Bill of

@@ -53,3 +53,6 @@ mod sketch_directions_5804_tests;
 // Convert to 3D Sketch keeps the sketch's origin and its texts' formulas,
 // and tells what it does not keep (mitcad#6467).
 mod sketch_convert_keeps_6467_tests;
+// A sketch dimension's own tolerance, stored, read back and scaled by a
+// radius and diameter switch (mitcad#8219).
+mod dimension_tolerances_8219_tests;

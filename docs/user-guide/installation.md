@@ -48,7 +48,8 @@ MitCad needs OpenGL 2.1 or newer on Windows. The installer runs as the
 user. It installs in one of two scopes:
 
 - **just for me** (the default): into `%LOCALAPPDATA%\Programs\Mitcad`,
-  with the Start menu shortcut, the `.mitcad` file type, MitCad under
+  with the Start menu shortcut, the `.mitcad` file type with its
+  thumbnails and previews in Explorer, MitCad under
   Open with for the files it imports (STEP, IGES, meshes and the others;
   which program opens them by default stays as it was) and the
   uninstall entry under `HKCU`. This scope does not need administrator
@@ -208,7 +209,10 @@ opened. The log says `View axis letters drawn as pictures on Intel's OpenGL
 computer, and `MITCAD_VIEWPORT_AXIS_LETTERS=text` draws them as text.
 
 When the view orbits or pans slowly, even with nothing in it, turn on
-the [debug log](preferences-and-diagnostics.md#debug-log) and orbit and pan for a few seconds. Each
+**Preferences › Diagnostics › Show frame rate**. The view then shows its
+[frame rate](preferences-and-diagnostics.md#frame-rate-of-the-3d-view), the
+time of a frame and MitCad's own part of it. For a report, turn on the
+[debug log](preferences-and-diagnostics.md#debug-log) too, and orbit and pan for a few seconds. Each
 navigation then leaves a line such as `View navigation timing: orbit,
 24 frame(s) in 0.70 s, 32.9 fps, longest frame 48.1 ms, slowest draw
 12.30 ms, at 2560x1385 with 0 sample(s)`: the frames per second, the
@@ -218,11 +222,14 @@ short draw means the time went to the graphics driver or to composing
 the window; a long draw means it went to the scene. A smaller window or
 Anti-aliasing **Off** shows how much the size and the smoothing cost.
 
-In a large assembly that draws slowly, the view draws less while you orbit,
-pan or zoom: each edge and face once, and no edges if that is still slow. The
-full picture is back as soon as the view stops. MitCad decides this by itself.
+Where the 3D view draws slowly, it draws less while you orbit, pan or zoom:
+each edge and face once, and in a large assembly no edges if that is still
+slow. The full picture is back as soon as the view stops. MitCad decides this by itself.
 The line `View navigation cost:` in the debug log tells how many frames were
-drawn this way (`lighter frame(s)`) and how long they took.
+drawn this way (`lighter frame(s)`) and how long they took. `GPU` is the time
+that the graphics card worked on a frame, in milliseconds. Where the time is
+not known, `GPU unknown:` is followed by the reason. If `presenting` is long and `GPU` is short, the time went to
+composing the window or to waiting for the screen.
 
 ### Linux
 
@@ -269,13 +276,24 @@ panel does not yet show (mitcad#2031). Elsewhere it runs on X11. The log's `Disp
 says which one runs and why; on X11 it also names how OpenGL draws
 (`OpenGL through xcb_egl`, or `xcb_glx (QT_XCB_GL_INTEGRATION)` when that
 variable was set before the start) and whether MitCad started again on
-another option after the graphics check below failed. A problem report's
+another option after the graphics check below failed, or to draw on the
+graphics card. A problem report's
 Diagnostics carry the same line. The log's `Graphics environment:` line
 names the graphics cards and the variables of the launch that choose one
 (on a laptop with two, such as `__NV_PRIME_RENDER_OFFLOAD=1`), and its
 `Paint check` lines say whether the toolbar panel and the other panels over the 3D
 view were drawn after the window opened and after the Start page. On Wayland the system does not let an
 application move the cursor, so an orbit stops at the edge of the screen.
+
+**A laptop with two graphics cards.** To draw the 3D view on the second
+card, start MitCad as your distribution starts other programs there: with
+`prime-run` for NVIDIA's driver (it sets `__NV_PRIME_RENDER_OFFLOAD=1` and
+`__GLX_VENDOR_LIBRARY_NAME=nvidia`), or with `DRI_PRIME=1` for a card on Mesa's
+drivers. The log's `OpenGL renderer:` line names the card that draws. If
+the card you ask for does not answer, the first one draws. When you also set
+`LIBGL_ALWAYS_SOFTWARE=1`, `__EGL_VENDOR_LIBRARY_FILENAMES` or
+`QT_XCB_GL_INTEGRATION`, MitCad keeps that choice and does not look for the
+second card itself.
 
 **When the 3D view cannot start.** MitCad draws its window and the 3D
 view with OpenGL through EGL. At each start, before the window shows, it
@@ -292,8 +310,14 @@ used. That context draws on the graphics card whenever EGL offers one,
 even where EGL's default display would draw on Mesa's software renderer
 (`llvmpipe`, slow when you orbit), as on a computer with both NVIDIA's
 and Mesa's EGL libraries; the software renderer draws only where no
-graphics card works. The same line, and the log's `OpenGL renderer:`
-line, name the renderer chosen. You can choose it yourself by starting MitCad with
+graphics card works. MitCad chooses the card in the same way when nothing
+failed: if its window on X11, or on XWayland in a Wayland session, would draw
+on the software renderer while a graphics card works, it starts again in this way by itself, and you need not
+set any variables. The log's `Graphics check:` line then names the card and the software
+renderer it was chosen over. A start with `LIBGL_ALWAYS_SOFTWARE=1`,
+`__EGL_VENDOR_LIBRARY_FILENAMES` or `QT_XCB_GL_INTEGRATION` set keeps what
+you chose. The log's `3D view: drawn in its own EGL context` line and its `OpenGL renderer:`
+line name the renderer chosen. You can choose it yourself by starting MitCad with
 `QT_XCB_GL_INTEGRATION=xcb_glx`. When NVIDIA's driver was updated and the
 computer has not been restarted since, the running system still has the
 older driver, which the new driver's libraries refuse: the graphics card

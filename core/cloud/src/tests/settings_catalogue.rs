@@ -370,6 +370,8 @@ fn nothing_of_the_computers_own_or_secret_is_synced() {
         "mcp/folders",
         "import/iamSearchFolders",
         "import/boardModelFolders",
+        "documents/saveNewDesigns",
+        "documents/newDesignFolder",
         "remote/git",
         "print/slicerProgram",
         "cache/diskMegabytes",

@@ -210,15 +210,19 @@ QString targetAppearance(const QJsonObject& body, const QString& face, const QSt
   return own.isEmpty() ? materialLook : own;
 }
 
-QVector<MaterialGroupRows> materialLibraryGroups(const QVector<MaterialChoice>& items, const MaterialMenuRows& rows,
-                                                 const QStringList& groups) {
+namespace {
+
+// The items `offered` says yes to, by group.
+template <class Offered>
+QVector<MaterialGroupRows> byGroup(const QVector<MaterialChoice>& items, const QStringList& groups,
+                                   const Offered& offered) {
   QVector<MaterialGroupRows> result;
   const QString other = QStringLiteral("other");
   for (const QString& group : groups) {
     MaterialGroupRows row;
     row.group = group;
     for (int i = 0; i < items.size(); ++i) {
-      if (!items[i].grouped || rows.design.contains(i)) {
+      if (!offered(i)) {
         continue;
       }
       const QString own = groups.contains(items[i].group) ? items[i].group : other;
@@ -231,6 +235,29 @@ QVector<MaterialGroupRows> materialLibraryGroups(const QVector<MaterialChoice>& 
     }
   }
   return result;
+}
+
+} // namespace
+
+QVector<MaterialGroupRows> materialLibraryGroups(const QVector<MaterialChoice>& items, const MaterialMenuRows& rows,
+                                                 const QStringList& groups) {
+  return byGroup(items, groups, [&](int i) { return items[i].grouped && !rows.design.contains(i); });
+}
+
+QVector<MaterialGroupRows> myLibraryGroups(const QVector<MaterialChoice>& items, const QStringList& groups) {
+  return byGroup(items, groups, [&items](int i) { return items[i].mine; });
+}
+
+QJsonArray materialLookCommands(const QStringList& bodies, const QJsonObject& material, const QString& appearance) {
+  QJsonArray commands;
+  for (const QString& body : bodies) {
+    QJsonObject command = material;
+    command.insert(QStringLiteral("cmd"), QStringLiteral("set_body_material"));
+    command.insert(QStringLiteral("uid"), body);
+    command.insert(QStringLiteral("appearance_id"), appearance);
+    commands.append(command);
+  }
+  return commands;
 }
 
 FaceAppearanceClearing faceAppearanceClearing(const QJsonArray& bodies, const QVector<AppearanceTarget>& targets) {

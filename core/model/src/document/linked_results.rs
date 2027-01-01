@@ -196,6 +196,12 @@ impl<K: Kernel> Document<K> {
         std::mem::take(&mut self.side_cache::<LinkedResults>().kept().work)
     }
 
+    /// Counts what a linked design, updated beside this one, read of the
+    /// designs that it links (mitcad#8206).
+    pub(super) fn add_linked_work(&self, work: LinkedWork) {
+        self.side_cache::<LinkedResults>().kept().work.add(work);
+    }
+
     /// Whether a linked design was evaluated since what failed there was last
     /// taken (mitcad#7200).
     pub(super) fn linked_design_evaluated(&self) -> bool {

@@ -10,10 +10,8 @@
 # skin, openings, a joint and an aileron made in the Wing Structure panel in
 # the Floating layout (Cancel, a finding, OK, the files and nests of Wing
 # Parts, Undo, saved and opened again), and stored ones edited in the Docked
-# layout. The shared steps are tools/ui-scripts/wing-production.mitcad-ui and
-# wing-production-edit.mitcad-ui; the Windows twin is
-# tools/ui-windows-wing-production-test.ps1, the macOS one
-# tools/ui-macos-wing-production-test.sh.
+# layout. The steps are tools/ui-scripts/wing-production.mitcad-ui and
+# wing-production-edit.mitcad-ui.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-wing-production-test.sh

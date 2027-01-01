@@ -1071,6 +1071,58 @@ void test_section_copies_kept() {
   CHECK(document->prepare_clips(across(7))->input(0) == copy);
 }
 
+// A body an assembly places many times, cut by one round (mitcad#8164): it
+// is copied once for all its placements, also in the first section, and the
+// placements the plane cuts alike get one clip, which the view then meshes
+// once. Another place on the body is another clip; one taken away is the
+// same empty shape at every distance, one the plane passes its own shape.
+// The totals count every placement.
+void test_repeated_bodies_cut_once() {
+  auto document = mitcad::new_document();
+  // Blocks of 20 x 20 x 10 (F2.b0): O1 and O2 in one row, O3 7 mm back,
+  // O4 beyond the plane y = 5 and O5 behind it.
+  run(*document, R"({"cmd":"create_component","name":"Block"})");
+  run(*document, R"({"cmd":"sketch.create"})");
+  run(*document, R"({"cmd":"sketch.add_rectangle","sketch":"F1","corner":[0,0],"width":20,"height":20})");
+  run(*document, extrude("F1", kRectangle, 10, "new_body"));
+  run(*document, R"({"cmd":"activate_component","component":"C0"})");
+  for (const char* place : {"[30.1,0,0.7]", "[60,-7,0]", "[90,100,0]", "[120,-50,0]"}) {
+    run(*document, std::string(R"({"cmd":"copy_occurrence","occurrence":"Block:1","transform":{"translation":)") +
+                       place + "}}");
+  }
+  const auto body = document->body_shape("F2.b0");
+  CHECK(body && !body->kept_section_copy());
+  const auto across = [](int y) {
+    std::string request = R"({"plane":{"origin":[0,)" + std::to_string(y) + R"(,0],"normal":[0,1,0]},"bodies":[)";
+    for (int i = 1; i <= 5; ++i) {
+      request += std::string(i > 1 ? "," : "") + R"({"body":"F2.b0","occurrence":"O)" + std::to_string(i) + "\"}";
+    }
+    return request + "]}";
+  };
+  const auto at5 = document->prepare_clips(across(5));
+  const auto copy = at5->input(0);
+  CHECK(copy && at5->detached(0) && copy != body && at5->input(1) == copy && at5->input(2) == copy);
+  CHECK(!at5->detached(3) && at5->input(3) == body && !at5->detached(4) && at5->input(4) == body);
+  const auto left5 = at5->run();
+  const auto left4 = document->prepare_clips(across(4))->run();
+  CHECK(left5->count() == 5 && left4->count() == 5);
+  if (left5->count() != 5 || left4->count() != 5) {
+    return;
+  }
+  for (std::size_t i = 0; i < 5; ++i) {
+    CHECK(left5->shape(i) && std::string(left5->error(i)).empty());
+  }
+  CHECK(left5->shape(0) == left5->shape(1) && left5->shape(0) != left5->shape(2));
+  CHECK(left5->shape(0) && near(mitcad::geometry::volume(*left5->shape(0)), 1000.0));
+  CHECK(left5->shape(2) && near(mitcad::geometry::volume(*left5->shape(2)), 2400.0));
+  CHECK(left5->shape(3) && !TopExp_Explorer(left5->shape(3)->occt(), TopAbs_FACE).More());
+  CHECK(left5->shape(3) == left4->shape(3) && left5->shape(0) != left4->shape(0));
+  CHECK(left5->shape(4) == body);
+  CHECK(near(total_area(std::string(document->query(
+                 R"({"query":"section","world":true,"plane":{"origin":[0,5,0],"normal":[0,1,0]}})"))),
+             600.0));
+}
+
 // Background computation (P7): a document computed on another thread.
 
 // A thread that runs one job at a time and hands the document back, as the
@@ -1295,18 +1347,21 @@ void test_kernel_call_given_up() {
 // The other kernel calls that may not return (mitcad#1922), one of each
 // family: a shell and an offset face (OCCT's offset), a coil (a helical
 // sweep without a progress range), a deleted face (OCCT's defeaturing
-// heals the body) and a tapered Extrude Cut (the steps that lean its tool's
-// walls, mitcad#4673). With the test hang (deaf to every cancel), a Cancel
-// rejects the feature's command within a second and the body stays as it
-// was; at the kernel's time limit the feature fails in words and keeps the
-// body (but the tapered extrusion, given up on a cancel only, computes). That failure is the feature's result, kept in the cache for its
-// inputs (mitcad#1917), so without the hang the feature computes once its
-// inputs changed: the block 25 high, the coil's pitch 12.
+// heals the body), a tapered Extrude Cut (the steps that lean its tool's
+// walls, mitcad#4673) and a Move Face of two faces (mitcad#8153). With the
+// test hang (deaf to every cancel), a Cancel rejects the feature's command
+// within a second and the body stays as it was; at the kernel's time limit
+// the feature fails in words and keeps the body (but the tapered extrusion
+// and the Move Face, given up on a cancel only, compute). That failure is
+// the feature's result, kept in the cache for its inputs (mitcad#1917), so
+// without the hang the feature computes once its inputs changed: the block
+// 25 high, the coil's pitch 12.
 void test_kernel_calls_given_up_by_family() {
   struct Case {
     const char* name; // the feature's name while it computes
     std::string add;  // its add_feature
     std::string again; // the same with other inputs, after the block's height changed
+    bool on_cancel_only = false; // never given up at the time limit
   };
   const std::string top = "F2:end(" + kRectangle + ")";
   const std::vector<Case> cases = {
@@ -1335,7 +1390,13 @@ void test_kernel_calls_given_up_by_family() {
                        kRectangle +
                        R"("}], "extent": {"type": "distance", "distance": 5, "taper": -0.1}, "operation": "cut",)"
                        R"( "participants": ["F2.b0"]}})",
-       ""},
+       "", true},
+      // Two faces moved at once (mitcad#8153, GitHub mitcad/Mitcad#2156): the
+      // block's top and its side at x = 60, 5 mm up. Given up on the cancel
+      // only, as the tapered extrusion.
+      {"MoveFace1", R"({"cmd": "add_feature", "def": {"type": "move_face", "body": "F2.b0", "faces": [")" + top +
+                        R"j(", "F2:side(c2[c1,c3])"], "transform": {"type": "translate_xyz", "x": 0, "y": 0, "z": 5}}})j",
+       "", true},
   };
   const double limit = mitcad::kernel_time_limit();
   for (const Case& c : cases) {
@@ -1385,14 +1446,17 @@ void test_kernel_calls_given_up_by_family() {
     }
     const double took =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - timed).count();
-    if (std::string(c.name) == "Extrude2") {
+    if (c.on_cancel_only) {
       // A tapered extrusion is given up on a cancel only, never at the
       // time limit: valid ones of long outlines take minutes (mitcad#2881),
-      // so this one waits out the hang and computes.
+      // so this one waits out the hang and computes. So does a Move Face,
+      // and the call given up before it, which returned meanwhile, changed
+      // nothing: the block is moved once.
       std::printf("test_bridge: the hanging %s computed after %.0f ms past the time limit\n", c.name, took);
       CHECK(contains(result, R"("error":null)"));
       CHECK(took >= 2900);
-      CHECK(body_volume(*document) < before);
+      const double made = body_volume(*document);
+      CHECK(std::string(c.name) == "MoveFace1" ? near(made, before + 60.0 * 40.0 * 5.0) : made < before);
     } else {
       std::printf("test_bridge: the hanging %s failed after %.0f ms at the time limit\n", c.name, took);
       CHECK(contains(result, std::string("\"name\":\"") + c.name + "\""));
@@ -4543,6 +4607,7 @@ MITCAD_BUNDLED_TEST_ARGS(bridge) {
   test_clips_together();
   test_prepared_section_analysis();
   test_section_copies_kept();
+  test_repeated_bodies_cut_once();
   test_body_measure_stopped_goes_on();
   test_job_cancelled_from_another_thread();
   test_jobs_handed_between_threads();

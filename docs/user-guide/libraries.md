@@ -44,6 +44,10 @@ MitCad's component library has these components:
 - ISO metric screws and bolts (ISO 4762, ISO 4017, ISO 4014, ISO 10642),
   and set, button head, pan head, countersunk head, shoulder, tapping and
   thumb screws
+- Hexagon flange screws (DIN 6921), smooth (M5 to M20) and with a serrated
+  underside (M5 to M12). Build › Mount offers both under
+  **Screws › Screw**, and the Bill of Materials names the serrated ones
+  `serrated`
 - Nuts (ISO 4032)
 - Washers (ISO 7089)
 - Inch hex cap screws (ASME B18.2.1), hex nuts (ASME B18.2.2) and plain
@@ -709,7 +713,9 @@ Options** when you select **OK**:
 - When the component has more than one occurrence, **Apply to** chooses
   **All N occurrences** (the component changes) or **Only this
   occurrence**: the occurrence that you opened Edit Options on then uses
-  a component with the new values, and the others stay as they are. When
+  a component with the new values, and the others stay as they are. A
+  component that MitCad makes for it gets the properties you typed, such
+  as **Part number**. When
   MitCad makes that component from a linked design file, its origins stay
   hidden or shown as they were.
 - A field that the design keeps **per occurrence**, such as a label's
@@ -772,10 +778,32 @@ size does not have a face, a message tells you which joint or feature used
 it. The joint or feature stays, marked as broken, and the components stay
 where they are. Edit it and select another face.
 
+If MitCad cannot build the component in the new version or size, the joints on
+it do not hold until it builds again, for example in a later version. They are
+then on the same faces as before. A joint whose face MitCad cannot find is
+marked as broken, and a message names it.
+
 **Check for Newer Versions** first fetches the libraries. If MitCad cannot
 check a library, a message names the library and gives the reason. For
 example, the server cannot be reached, or the library is from the Community
 library and MitCad Cloud is off.
+
+To update many components, select **Choose Newest for All**. It selects the
+newest version that your MitCad can use for every linked component, keeps
+its configuration row, and lists the changes. If a newer version is in the
+Community library and not on this computer, MitCad asks one time for all
+such libraries before it gets them. If you select **No**, the components of
+those libraries keep their versions. Nothing changes in the design until you
+select **Update**, which applies all the changes as one undo step.
+
+The list also names each component that stays as it is, and why:
+
+- It is a copy, which does not follow the library.
+- Its library or its version is not on this computer. Select **Get Missing
+  Libraries** to get it.
+- Its newer version needs a newer MitCad.
+- The newest version does not have its configuration row. To update such a
+  component, select the version and another row.
 
 Library components carry their standard designation (`ISO 4762 M5x16`). The
 **Bill of Materials** tab of **Components in This Design** lists every component with its
@@ -795,9 +823,9 @@ bodies of that component, wherever it is placed. The rest of the design
 stays printable. The mark is for print services only: your own export and
 **Send to Slicer** work as before.
 
-A design from another computer can use libraries that are not on this
-computer. Then the design keeps the saved bodies of its components and says
-so. **Get Missing Libraries** in **Components in This Design** shows the
+A design from another computer can use libraries, or versions of them, that
+are not on this computer. Then the design keeps the saved bodies of its
+components and says so. **Get Missing Libraries** in **Components in This Design** shows the
 libraries and where they come from, then fetches them. It gets a library of
 the Community library from MitCad Cloud, at the version the design uses. This
 needs a MitCad Cloud account, and MitCad asks you to sign in. The other
@@ -824,8 +852,8 @@ on), and only when you ask with one of these commands:
 
 - **Fetch** in **Library Sources…**
 - **Update** in **Insert from Library**
-- **Check for Newer Versions** and **Get Missing Libraries** in
-  **Components in This Design**
+- **Check for Newer Versions**, **Choose Newest for All** and **Get Missing
+  Libraries** in **Components in This Design**
 - **Download** of a Community library component in **Insert from Library**
 
 An update adds branches and tags. It removes nothing. Git's automatic
@@ -931,7 +959,7 @@ base, wall and compartment options of the Gridfinity Bin, and these:
 | Size | **Height, lid upright** | Shows the height when it is printed |
 | Lid | **Lid top** | **Flat**, or **Stackable**: a rim on the lid that another bin stands in |
 | Lid | **Label place** | A flat, slightly sunk place on the lid for a label or for text of your own |
-| Lid | **Shown** | **Closed**, **Open** or **For Printing**: where the lid stands in the design |
+| Lid | **Shown** | **Closed**, **Open** or **For printing**: where the lid stands in the design |
 | Lid | **Hinge clearance** | The gap in the hinge. Make it larger if the hinge prints stuck, smaller if it is loose |
 
 To open the lid, push the latch in with your thumb and lift. Leave about 20 mm
@@ -949,7 +977,7 @@ put it, and **Shown** does not move it anymore. To get it back to what
 
 **To print it**
 
-1. Set **Shown** to **For Printing**. The lid stands upright. It needs no
+1. Set **Shown** to **For printing**. The lid stands upright. It needs no
    supports in this position. If you turned the lid yourself, look that it
    stands upright now.
 2. Select the whole component, not its bodies, and send it to the slicer
@@ -1077,7 +1105,7 @@ supplier or part number:
 - You can write a standard in any way: `DIN912`, `DIN 912` or `din-912`.
 - `hinge` and `hinges` find the same components.
 - If no component has a word, MitCad searches for the nearest word that it
-  knows, and says so: `Showing results for "screw"`.
+  knows, and says so: `Showing results for “screw”`.
 
 The best match comes first: a component of that name, standard or size, then
 those with your words in the name, and last those that only mention them.
@@ -1096,16 +1124,16 @@ that the window needs:
 | **License** | Shows the components with one license, or with **No license** (**Insert from Library**) |
 
 A change takes effect at once, and the panel stays open. Press Esc to close
-it. **Reset** sets every filter to **All**.
+it. **Show All** (Alt+H) sets every filter to **All**.
 
 The line under the search shows each filter in use. Click its name to change
 the filter, or **×** to take it off. After the filters, the line says how many
-components of the group they hide, for example `6 hidden`. **Show All**
-(Alt+H) sets every filter to **All**. The slider at the end of the line sets
-the size of the pictures.
+components of the group they hide, for example `6 hidden`. **Show All** is
+there too. The slider at the end of the line sets the size of the pictures.
 
 If the grid is empty, it says why and gives a button that helps. For example,
-`Nothing in Wood. 12 in all components` has a button that shows those 12.
+`Nothing in Wood. 12 in all components` has a button that shows those 12. If
+the filters hide everything, **Show All** is there and not in the line.
 
 **Units** (Alt+N) has **All**, **Metric only** and **Inch only**. Until you
 choose, it follows **Default units for new designs** in **Tools › Preferences
@@ -1187,8 +1215,8 @@ For a Build command, the picker is a floating window. It opens when you
 click the **Component** or **Connector** tile of the command. You can move
 the window, resize it or put it on another screen. It keeps its place
 and size. At the same time, you can continue to use the view. The picker
-shows only the components that the command can use. Components that nearly fit are
-shown in gray, with the reason. The picker starts with the system of the
+shows only the components that the command can use. A component whose library
+needs a newer MitCad is shown in gray, with the reason. The picker starts with the system of the
 component that you selected last. A click on a tile selects the component, and the
 command shows a preview at once. The window closes with the command
 unless you **Pin** it. A pinned picker stays open for the next command
@@ -1303,8 +1331,9 @@ on this computer.
 
 In **Components in This Design**, **Check for Newer Versions** names a
 newer version of a component's Community library in its **Status**; MitCad
-gets it only when you select it in **Version**, and the component changes
-to it only with **Update**.
+gets it only when you select it in **Version** or agree to it after
+**Choose Newest for All**, and the component changes to it only with
+**Update**.
 Components that are already in your designs keep their versions.
 
 Under the details of a Community component you see its votes. Select the
@@ -1400,6 +1429,21 @@ it is public.
    library before, MitCad raises its version (for example from 0.1.0 to
    0.1.1) before it sends it.
 
+MitCad sends the library's files and, for each component's page on MitCad
+Cloud:
+
+- A **3D view** of the component in its default size, with its appearances.
+  Hidden bodies are not in it.
+- Its **table of sizes**, if the component has more than one size: the
+  options, sizes and dimensions that Insert from Library shows.
+
+MitCad makes the 3D views before it sends the library, and the dialog shows
+the progress. You can continue to use the window. To stop, select
+**Cancel**: nothing is sent. The next time, MitCad makes only the views of
+the components that changed. If MitCad cannot make a component's view, it
+sends the library without that view, and the dialog tells you which
+component and why.
+
 If MitCad Cloud is off or you are not signed in, **Publish** turns MitCad
 Cloud on and asks you to sign in first, as Publish Design to MitCad Cloud
 does. If you cancel the sign-in, nothing is sent. To keep the component
@@ -1456,15 +1500,16 @@ Cloud. You send the whole library as a new version, not a single design.
 Add designs to the library first with Publish to Library, which can also
 send the library at once.
 
-1. The dialog shows what is new or changed since the last approved
-   version, and what the Community library still needs, such as a
+1. The dialog shows which components and connections of slot profiles are
+   new, changed or removed since the last approved version, and what the Community library still needs, such as a
    version number or a place for each component. Fill these in the
    Library Manager.
 2. If the curators moved groups of the last approved version, the dialog
    offers their groups. Keep **Use the curators' groups** selected, so
    that your library uses them and does not propose those groups again.
 3. Write what changed, then select **Send for Review**. Sending needs a
-   MitCad Cloud account.
+   MitCad Cloud account. MitCad sends each component's 3D view and table of
+   sizes too, as Publish to Library does, and **Cancel** stops it.
 
 The version goes to review before it is public. Until a curator approves
 it, only you see it. This is different from **Publish Design to MitCad

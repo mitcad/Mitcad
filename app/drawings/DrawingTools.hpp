@@ -461,8 +461,14 @@ QJsonObject viewEdit(const QString& drawing, int view, const QString& field, con
 // value again). "angle" (45 or 135) and "spacing" (mm) are a hatch's
 // (mitcad#3323). "finish_rotation" (mitcad#4170) is a surface finish's turn
 // in degrees, sent within its `finish` (empty: Auto, square to its edge).
+// "text_width" (paper mm; empty: as wide as its text) and "text_align"
+// ("left", "center", "right"; empty: Auto) are a note's (mitcad#8119).
 QJsonObject annotationEdit(const QString& drawing, int annotation, const QString& field, const QString& value,
                            const QJsonObject& finish = QJsonObject());
+// The least and the most a note's width is made, paper mm (the model's
+// MIN_NOTE_WIDTH and MAX_NOTE_WIDTH, mitcad#8119).
+inline constexpr double kNoteWidthLeast = 5.0;
+inline constexpr double kNoteWidthMost = 1500.0;
 
 // A text's Bold, Italic and Underline (mitcad#5430) as the model takes it:
 // `{"bold": true, …}`, null when Normal (all off).
@@ -475,6 +481,18 @@ QJsonValue toolTextStyle(const QString& tool, const QHash<QString, QString>& opt
 // `edit_drawing_annotation` of a custom table (mitcad#5430) with its
 // `custom_table_edit`.
 QJsonObject customTableEdit(const QString& drawing, int annotation, const QJsonObject& edit);
+// `edit_drawing_annotation` of a page of the Notebook on a sheet
+// (mitcad#8137) with its `notebook_page`: another page, section or size.
+QJsonObject notebookPageEdit(const QString& drawing, int annotation, const QJsonObject& edit);
+// `edit_drawing_annotation` of a Parameter Table (mitcad#8220) with its
+// `parameter_table`: other rows or other chosen parameters.
+QJsonObject parameterTableEdit(const QString& drawing, int annotation, const QJsonObject& edit);
+// What a Parameter Table's Rows offers: the model's keys and their labels.
+QList<QPair<QString, QString>> parameterRowChoices();
+// The least and the most a side of its frame is made, paper mm (the model's
+// PAGE_FRAME_LEAST and PAGE_FRAME_MOST).
+inline constexpr double kPageFrameLeast = 10.0;
+inline constexpr double kPageFrameMost = 10000.0;
 
 // The angles a Hatch takes, as the model names them (degrees), with their
 // labels (mitcad#3323).
@@ -495,7 +513,9 @@ QList<QPair<QString, QString>> hatchAngleChoices();
 // "length_display" (decimal, fractional_inches, feet_inches) and
 // "fraction_precision" (2, 4, 8, 16, 32, 64; empty: none, 64); its New
 // Dimension Color (mitcad#6704): "dimension_color" (a color's key; empty or
-// "auto": none); empty for a value the field cannot take. Lengths are paper mm: a field in another
+// "auto": none); its Alternate Units (mitcad#8119): "alternate_units" (one of
+// dimensionDisplayChoices(false); empty: off); empty for a value the field
+// cannot take. Lengths are paper mm: a field in another
 // unit converts first (PaperUnits.hpp).
 QJsonObject drawingDefaultsEdit(const QString& drawing, const QString& field, const QString& value);
 

@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT
+about = "roles, variables, comments and issue numbers are no colour literals"
+want = []
+
+[[args]]
+path = "app/browser/New.cpp"
+text = '''
+// #1f7aff QColor(1, 2, 3)
+/* QColor(0x1f, 0x7a, 0xff)
+   #1f7aff */
+c = themeColor(ColorRole::Select);
+QColor d(rgb);
+s = "mitcad#1041";
+s = "QLabel { color: %1; background: transparent; }";
+int icon = 0x2b3a4a;
+'''
+
+[host.files]
+"tools/ui-colors-check/check-ui-colors.cpp" = '''
+const char* const kTable = "framework/Theme.cpp";
+const Allowed kAllowed[] = {
+    // Not UI colors.
+    {"library/PartStar.cpp", 1, "the favorite star"},
+};
+const char* const kHexIntegerFiles[] = {"framework/Icons.cpp"};
+'''

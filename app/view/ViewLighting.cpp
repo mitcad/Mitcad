@@ -12,6 +12,8 @@ namespace mitcad {
 namespace {
 
 constexpr const char* kPrefix = "view/lights/";
+constexpr const char* kGroundShadowsKey = "view/lights/groundShadows";
+constexpr const char* kAmbientOcclusionKey = "view/lights/ambientOcclusion";
 constexpr double kPi = 3.14159265358979323846;
 
 QString key(const QString& light, const char* field) {
@@ -101,6 +103,8 @@ ViewLighting ViewLighting::load(const QSettings& settings) {
   lighting.ambientColor = readColor(settings, key(ambient, "color"), fallback.ambientColor);
   lighting.ambientIntensity = readInt(settings, key(ambient, "intensity"), fallback.ambientIntensity,
                                       kMinLightIntensity, kMaxLightIntensity);
+  lighting.groundShadows = readBool(settings, QLatin1String(kGroundShadowsKey), fallback.groundShadows);
+  lighting.ambientOcclusion = readBool(settings, QLatin1String(kAmbientOcclusionKey), fallback.ambientOcclusion);
   return lighting;
 }
 
@@ -118,6 +122,8 @@ void ViewLighting::save(QSettings& settings) const {
   const QString ambient = QStringLiteral("ambient");
   settings.setValue(key(ambient, "color"), kept.ambientColor.name());
   settings.setValue(key(ambient, "intensity"), kept.ambientIntensity);
+  settings.setValue(QLatin1String(kGroundShadowsKey), kept.groundShadows);
+  settings.setValue(QLatin1String(kAmbientOcclusionKey), kept.ambientOcclusion);
 }
 
 QString ViewLighting::describe() const {
@@ -132,6 +138,12 @@ QString ViewLighting::describe() const {
                  .arg(shown.intensity);
   }
   parts << QStringLiteral("ambient %1 %2%").arg(ambientColor.name()).arg(ambientIntensity);
+  if (groundShadows) {
+    parts << QStringLiteral("ground shadows on");
+  }
+  if (ambientOcclusion) {
+    parts << QStringLiteral("ambient occlusion on");
+  }
   return parts.join(QStringLiteral(", "));
 }
 
@@ -156,6 +168,7 @@ QStringList lightingSettingsKeys() {
     }
   }
   keys << key(QStringLiteral("ambient"), "color") << key(QStringLiteral("ambient"), "intensity");
+  keys << QLatin1String(kGroundShadowsKey) << QLatin1String(kAmbientOcclusionKey);
   return keys;
 }
 

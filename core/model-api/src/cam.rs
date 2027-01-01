@@ -738,6 +738,28 @@ pub(super) struct PostQuery {
     /// The most nodes of that grid, as `cam_playback`'s.
     #[serde(default)]
     max_nodes: Option<usize>,
+    /// The operations that run before `operations`, when they are not the
+    /// setup's earlier ones: a file of `cam_post_split` (mitcad#8006).
+    #[serde(default)]
+    after: Option<Vec<u32>>,
+}
+
+/// The `cam_post_split` query (Split output by tool, mitcad#8006).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PostSplitQuery {
+    setup: SetupRef,
+    /// Only these copies of the setup's patterns, as `cam_post` takes them.
+    #[serde(default)]
+    copies: Option<Vec<u32>>,
+}
+
+/// The `cam_post_split` query.
+pub(super) fn post_split<K: Kernel>(
+    doc: &Document<K>,
+    query: &PostSplitQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_post_split_json(&query.setup, query.copies.as_deref())?)
 }
 
 /// The `cam_hole_plan` query (Make Hole Operations…, HR2).
@@ -2027,6 +2049,7 @@ pub(super) fn post<K: Kernel>(doc: &Document<K>, query: &PostQuery) -> Result<Va
             write_anyway: query.write_anyway,
             resolution: query.resolution,
             max_nodes: query.max_nodes,
+            after: query.after.clone(),
         },
     )?)
 }
@@ -2077,6 +2100,48 @@ pub(super) fn my_post_template<K: Kernel>(
     query: &MyPostTemplateQuery,
 ) -> Result<Value, ApiError> {
     Ok(doc.cam_my_post_template_json(&query.dialect, query.name.as_deref())?)
+}
+
+/// The `cam_my_post_read` query (GitHub #1977).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct MyPostReadQuery {
+    /// The post file.
+    path: String,
+    /// Whether it is for a lathe or a mill: the other kind is refused.
+    #[serde(default)]
+    lathe: Option<bool>,
+    /// The project's folder, whose library's ids are taken too.
+    #[serde(default)]
+    project: Option<String>,
+}
+
+/// The `cam_my_post_read` query.
+pub(super) fn my_post_read<K: Kernel>(
+    doc: &Document<K>,
+    query: &MyPostReadQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_my_post_read_json(
+        Path::new(&query.path),
+        query.lathe,
+        query.project.as_deref().map(Path::new),
+    )?)
+}
+
+/// The `cam_my_post_export` query (GitHub #1977).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct MyPostExportQuery {
+    /// The design's post, `my:<id>`.
+    dialect: String,
+}
+
+/// The `cam_my_post_export` query.
+pub(super) fn my_post_export<K: Kernel>(
+    doc: &Document<K>,
+    query: &MyPostExportQuery,
+) -> Result<Value, ApiError> {
+    Ok(doc.cam_my_post_export_json(&query.dialect)?)
 }
 
 /// The `cam_simulate` query (mitcad#1013, phase 3): a setup's program cut

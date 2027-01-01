@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: MIT
+# Which image covers the other on the design of GitHub mitcad/Mitcad#2137
+# (mitcad#8110): "Upper (10 mm)" on a plane at UpperZ = 10 mm and "Lower (0
+# mm)" on one at LowerZ = 0, the same size and center, both opaque.
+# ${MITCAD_TEST_WORK}/upper-first.mitcad is the report's file,
+# lower-first.mitcad a copy with the two images in the other order. In each,
+# looked at a little tilted: the upper image from above and the lower one from
+# below, read by the view's pixels beside the images' middle just after the
+# file opened, and again after UpperZ was changed and set back. The images'
+# own colors there are read with the other one hidden.
+# Run by tools/ui-image-depth-reported-test.sh.
+expect-ever 'View area'
+wait-idle
+
+# The report's file, just opened.
+view-look 0.1,0.15,-1
+wait-idle
+view-frame-box -20,-20,0 20,20,10
+capture-view-point-pixel openedAbove 14,-14,5
+view-look 0.1,0.15,1
+wait-idle
+capture-view-point-pixel openedBelow 14,-14,5
+# Each image alone.
+mark
+model-command '{"cmd":"set_image_reference_visible","name":"Lower (0 mm)","visible":false}'
+wait-log '^Image references drawn: Upper [^,]*$' 30
+wait-idle
+view-look 0.1,0.15,-1
+wait-idle
+capture-view-point-pixel upper 14,-14,5
+mark
+model-command '{"cmd":"set_image_reference_visible","name":"Lower (0 mm)","visible":true}'
+model-command '{"cmd":"set_image_reference_visible","name":"Upper (10 mm)","visible":false}'
+wait-log '^Image references drawn: Lower [^,]*$' 30
+wait-idle
+view-look 0.1,0.15,1
+wait-idle
+capture-view-point-pixel lower 14,-14,5
+mark
+model-command '{"cmd":"set_image_reference_visible","name":"Upper (10 mm)","visible":true}'
+wait-log '^Image references drawn: Upper .*, Lower ' 30
+wait-idle
+expect-colors-near '${openedAbove}' '${upper}' 30
+expect-colors-near '${openedBelow}' '${lower}' 30
+# UpperZ changed and set back.
+model-command '{"cmd":"set_parameter","name":"UpperZ","expression":"14 mm"}'
+wait-idle
+model-command '{"cmd":"set_parameter","name":"UpperZ","expression":"10 mm"}'
+wait-idle
+view-look 0.1,0.15,-1
+wait-idle
+expect-view-point-pixel 14,-14,5 nearer '${upper}' '${lower}'
+view-look 0.1,0.15,1
+wait-idle
+expect-view-point-pixel 14,-14,5 nearer '${lower}' '${upper}'
+
+# The other order, just opened.
+mark
+open-file '${MITCAD_TEST_WORK}/lower-first.mitcad'
+wait-log '^Open lower-first[.]mitcad: [0-9]+ ms' 60
+wait-log '^Image references drawn: Lower .*, Upper ' 30
+wait-idle
+view-look 0.1,0.15,-1
+wait-idle
+view-frame-box -20,-20,0 20,20,10
+view-look 0.1,0.15,-1
+wait-idle
+expect-view-point-pixel 14,-14,5 nearer '${upper}' '${lower}'
+view-look 0.1,0.15,1
+wait-idle
+expect-view-point-pixel 14,-14,5 nearer '${lower}' '${upper}'
+# UpperZ changed and set back.
+model-command '{"cmd":"set_parameter","name":"UpperZ","expression":"14 mm"}'
+wait-idle
+model-command '{"cmd":"set_parameter","name":"UpperZ","expression":"10 mm"}'
+wait-idle
+view-look 0.1,0.15,-1
+wait-idle
+expect-view-point-pixel 14,-14,5 nearer '${upper}' '${lower}'
+view-look 0.1,0.15,1
+wait-idle
+expect-view-point-pixel 14,-14,5 nearer '${lower}' '${upper}'
+
+expect-never 'TestDriver: FAIL'

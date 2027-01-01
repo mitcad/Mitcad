@@ -4,7 +4,8 @@
 // translated template, a value that is a message translated in turn, the
 // English fallback; and the catalogues the build made: every template of
 // core/ (ModelMessageTemplates.cpp) translated in Finnish and marked in the
-// pseudo-language, so that no model message is left English.
+// pseudo-language, which the build makes from the same generated lists, so
+// that no model message is left English.
 #include "UnitTests.hpp"
 #include "framework/ModelMessages.hpp"
 
@@ -899,7 +900,9 @@ int modelMessageTests() {
       // An integration line's check (MITCAD_UNTRANSLATED_ALLOWED=1, set by the
       // check for simulation and features) carries untranslated texts until its
       // merge into dev, where they are translated: there they are notes. The
-      // generated pseudo-language still has to be complete.
+      // pseudo-language still has to be complete: it is made from the
+      // generated lists, not from a language's file, so a template that it
+      // lacks is a fault of mitcad-translations pseudo-messages.
       const bool allowed =
           !language.marked && qEnvironmentVariable("MITCAD_UNTRANSLATED_ALLOWED") == QLatin1String("1");
       std::fprintf(stderr, "model_messages.cpp: %s: %d of %d model message templates untranslated%s\n", language.file,

@@ -92,6 +92,8 @@ fn carousel_mill() -> Machine {
         tool_change_z: None,
         acceleration: None,
         corner_tolerance: None,
+        max_feed_z: None,
+        acceleration_z: None,
     }
 }
 
@@ -198,6 +200,7 @@ fn finishing_program() -> (Program, Toolpath) {
                 stepover: 0.5,
             }),
             finish_feed: Some(FINISH_FEED),
+            slot_feed: None,
             repeat_finishing: true,
             finishing_overlap: 2.0,
             finishing_stepdowns: None,

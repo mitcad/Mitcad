@@ -34,7 +34,6 @@
 // faces meet along their shared edges.
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -52,6 +51,7 @@
 #include "mitcad_bridge/lib.h"
 #include "rust/cxx.h"
 #include "bundled_test.hpp"
+#include "test_time_scale.hpp"
 
 namespace {
 
@@ -98,8 +98,8 @@ std::string preview(mitcad::Document& document, const std::string& json) {
   }
 }
 
-double seconds_since(std::chrono::steady_clock::time_point start) {
-  return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+double seconds_since(mitcad::test_time::WorkClock::time_point start) {
+  return (mitcad::test_time::WorkClock::now() - start).count();
 }
 
 // The sections and the loft's settings as the design stores them; the
@@ -139,7 +139,7 @@ int solids_of(const mitcad::geometry::Shape& shape) {
 void check_thicken(mitcad::Document& document, const std::string& what, bool symmetric, double area,
                    double share) {
   step(what + ": preview starts");
-  const auto start = std::chrono::steady_clock::now();
+  const auto start = mitcad::test_time::WorkClock::now();
   const std::string answer = preview(document, thicken(symmetric));
   const double took = seconds_since(start);
   std::printf("%s: %.2f s: %.400s\n", what.c_str(), took, answer.c_str());

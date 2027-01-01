@@ -64,6 +64,12 @@ struct PathLines {
   // The cuts going down along the way (MoveStyle::Ramp), apart from the
   // plunges only when asked (pathLines' `ramps`).
   std::vector<float> ramps;
+  // The feed of each segment of the feeds, entries and ramps (as the moves
+  // have it: mm per minute, a lathe's per revolution), for Color by Feed
+  // (mitcad#8014).
+  std::vector<float> feedRates;
+  std::vector<float> entryRates;
+  std::vector<float> rampRates;
   int moves = 0;
   int rapidMoves = 0;
   int feedMoves = 0;
@@ -95,6 +101,23 @@ std::vector<Point3> arcPoints(const Point3& from, const Point3& to, const std::a
 // milling setup's toolpaths, mitcad#3017); else they are entries, as a
 // lathe's toolpaths and the points profiles always were.
 PathLines pathLines(const QJsonArray& moves, const WorkFrame& frame, std::optional<Point3>& at, bool ramps = false);
+
+// Color by Feed (mitcad#8014): the feeds that have a color of their own (mm
+// per minute), the slowest first: every feed there is, or with more than
+// kColors of them that many evenly from the slowest to the fastest.
+struct FeedScale {
+  static constexpr std::size_t kColors = 12;
+  std::vector<double> feeds;
+
+  static FeedScale of(std::vector<double> rates);
+  // The feed `rate` is shown as (the nearest).
+  std::size_t stepOf(double rate) const;
+  // Where a step is on the color scale: 0 the slowest, 1 the fastest.
+  double share(std::size_t step) const;
+};
+
+// The different feeds of these lines' cuts, added to `rates`.
+void addRates(const PathLines& lines, std::vector<double>& rates);
 
 // An operation's lines as the view keeps them (mitcad#6622): of the
 // toolpath with the fingerprint `generated`, in the work frame `frame`,
@@ -232,10 +255,12 @@ struct ToolpathScene {
     Ramp,         // solid, the ramps' colour: cuts going down along the way (mitcad#3017)
     CurrentEntry, // the current operation's plunges: the entries' colour, over its cuts (S4b)
     CurrentRamp,  // the current operation's ramps: the ramps' colour, over its cuts (S4b)
+    ByFeed,       // Color by Feed: solid, the colour of the group's share of the scale (mitcad#8014)
   };
   struct Group {
     Look look = Look::Feed;
     std::vector<float> segments;
+    double share = 0.0; // ByFeed: FeedScale::share
   };
   // The tool as a cylinder: its tip, its axis (up, out of the material),
   // its diameter and the length drawn. Not drawn as lines when Simulate
@@ -271,6 +296,10 @@ struct ToolpathScene {
   // marked), "CAM toolpath overlay: none": the view's log line (UI tests).
   QString log() const;
 };
+
+// The cuts of these lines by their feeds: a group for each step of `scale`
+// that has some.
+std::vector<ToolpathScene::Group> groupsByFeed(const std::vector<const PathLines*>& lines, const FeedScale& scale);
 
 // "Contour 1: 120 moves (rapid 12, feed 96, entry 12), 118 segments": an
 // operation's line of the log.

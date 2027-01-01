@@ -103,6 +103,7 @@
 #include "measured_distance.hpp"
 #include "mitcad/geometry/cancel.hpp"
 #include "mitcad/geometry/naming.hpp"
+#include "surface_ends.hpp"
 #include "union_groups.hpp"
 #include "util.hpp"
 
@@ -1679,7 +1680,7 @@ TopoDS_Face moved_beyond(const TopoDS_Face& face, const Bnd_Box& box, double by,
       longer = GeomConvert::SurfaceToBSplineSurface(new Geom_RectangularTrimmedSurface(
           surface, std::max(u1, su1), std::min(u2, su2), std::max(v1, sv1), std::min(v2, sv2)));
     }
-    if (longer.IsNull() || longer->IsUClosed() || longer->IsVClosed()) {
+    if (longer.IsNull() || ends_meet(longer, true) || ends_meet(longer, false)) {
       return TopoDS_Face();
     }
     for (const bool in_u : {true, false}) {
@@ -4934,6 +4935,10 @@ std::vector<int> narrow_beside_concave_edges(const Shape& body, const std::set<i
     }
   }
   return found;
+}
+
+TopoDS_Face moved_face_beyond(const TopoDS_Face& face, const Bnd_Box& box, double by, double reach) {
+  return moved_beyond(face, box, by, reach);
 }
 
 bool narrow_parts_gone(const Shape& body, const NarrowParts& narrow) {

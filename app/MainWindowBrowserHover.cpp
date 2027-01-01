@@ -273,7 +273,7 @@ TopoDS_Shape MainWindow::browserSketchPlaced(const QString& uid, const QString& 
   }
   const QString placing = occurrence.isEmpty() ? placingOccurrence(uid) : occurrence;
   if (placing.isEmpty()) {
-    return shape->shape;
+    return m_snapshot.isPlaced(uid) ? shape->shape : TopoDS_Shape();
   }
   if (!m_placements.contains(placing)) {
     return TopoDS_Shape(); // the occurrence is gone

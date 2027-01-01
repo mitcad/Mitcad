@@ -6,7 +6,7 @@
 # The Extend command (mitcad#3117, GitHub #1057) through the real UI, the
 # input script tools/ui-scripts/sheet-extend.mitcad-ui on a design that
 # mitcad-cli makes (tools/ui-scripts/sheet-extend.json): a sheet's free side
-# extended by the default distance, then opened in Extend and extended
+# extended by 10 mm, then opened in Extend and extended
 # further, each with its volume.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).

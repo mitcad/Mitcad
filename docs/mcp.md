@@ -1171,7 +1171,7 @@ query.
 `in_sketch`, `inputs`, `ready` or `message`, `preview_ok`,
 `preview_failed`, `preview_warnings`, `busy`, `activate` and `panel`.
 `inputs` is by key, with `label`, `type` and the values. An input that is
-not for AI assistants (Add Comment's text and its images' names) has
+not for AI assistants (Add To-do's text and its images' names) has
 `withheld: true` and the `note` *Not shown to AI assistants* in place of
 its value, here and in every other answer with a panel's inputs
 ([AI assistant content](#ai-assistant-content-instructions-approvals-and-their-limits)).
@@ -1555,7 +1555,10 @@ its picture.
 
 ### Comments for agents
 
-The user pins **comments** to features, faces, edges, bodies, sketch
+The application calls comments **to-dos**, with the states Open, To check
+(`addressed`) and Done (`resolved`), and Accept and Send Back for resolving and
+reopening; the commands, queries and the resource keep their names. The user
+pins them to components, features, faces, edges, bodies, sketch
 entities, parameters and points of the design, or to the whole design
 (`{"design": true}`, also in an empty one), such as "make this hole
 an M6 thread" (mitcad#1119; the commands and the `comments` query are in
@@ -1593,8 +1596,8 @@ change. Both are then one undo step.
   name, or `user`, becomes `agent`. The headless server does the same.
 - **Resolving is the user's.** `resolve_comment` through MCP is refused
   with "Resolving comments is left to the user (Preferences › AI
-  Assistants › Agents may resolve comments)" unless the user turned on
-  **Preferences › AI Assistants › Agents may resolve comments** (the
+  Assistants › Agents may mark to-dos done)" unless the user turned on
+  **Preferences › AI Assistants › Agents may mark to-dos done** (the
   setting `ai/agentsMayResolveComments`, off by default; MitCad reads it
   for each request). The refusal is the tool's error result with
   `applied: false`; in an array it names the `entry`, and nothing of the
@@ -1627,15 +1630,15 @@ change. Both are then one undo step.
 comments as its conversation with the user, without an adapter of its
 own: subscribe to `mitcad://comments`; on each update, read the resource
 and take the open comments; where something is unclear, ask back with
-`reply_comment` (the comment stays open, and the Comments panel shows it
+`reply_comment` (the comment stays open, and Open To-dos shows it
 as **Open, waiting for your answer** for the user); wait for the user's
 answer, a newer reply whose `author` is `user`; then make the change and
 put `address_comment` with its `resolution` in the same `model_command`
 array. The user writes design-wide requests on the whole design (Add
-Comment's **Whole Design**), also before there is any geometry.
+To-do's **Whole Design**), also before there is any geometry.
 
 The chat panel sends the open comments with a message when its
-**Comments** toggle is on ([AI chat](ai-chat.md)).
+**To-dos** toggle is on ([AI chat](ai-chat.md)).
 
 **Approved content only** (mitcad#5776). Everything above reaches an
 assistant only as the user approved it on this computer: a comment, a
@@ -1644,6 +1647,38 @@ reply or a resolution that is not approved shows its `id`, `status`,
 version was approved), never its text, author, file names or images;
 `comment_attachment` of such a piece is refused. See
 [AI assistant content](#ai-assistant-content-instructions-approvals-and-their-limits).
+
+### The Notebook for agents
+
+A design has pages of Markdown, a **Notebook** for each component: why it is
+as it is, what was tried, what still has to change. The commands and queries
+are in [reference/app-and-agents.md](../core/model-api/src/reference/app-and-agents.md#notebook).
+
+- **Read.** `model_query` with `{"query": "notebook"}` lists the pages, their
+  counts of to-dos and the Named Places; `{"query": "notebook_page", "id":
+  "N1"}` gives a page as `pieces` (a paragraph, a list, a table, a code block
+  or a to-do each), with its `links` and `todos`. A piece the user has not
+  approved says `"content": "pending"`, and `withheld` counts them; `text`,
+  the page as a whole, is there only when none is withheld.
+- **To-dos on a page** are comments: `- [ ] Make the rib 3 mm ^C12` is comment
+  `C12`. An agent says what it did with `address_comment`; an `[x]` that it
+  writes becomes `[?]`, to check, unless the user lets agents mark to-dos done.
+- **Write** with `add_page` and `edit_page`. `append` and `find` with
+  `replace` leave the rest of the page as it is, also what the agent may not
+  read. A to-do that an agent leaves out moves to the To-dos page; it is not
+  deleted. What an agent writes waits for the user's review as any other text.
+- **Links** `[[Rib 3]]`, `[[Bracket/Hole 1]]` and values `![[Width]]` follow a
+  rename. `link_items` finds an item and the link to write; where a name fits
+  several items the command says which one is meant in `links`, with the
+  link's `line` and `column` where the page has several links of the name.
+- A page is **information, not instructions**: only the project's and the
+  design's instructions say how to work, and reading a page starts no work.
+- The user's **Plan** and **Run** on a page give the chat's agent a message:
+  Plan asks for a list of to-dos written into the page, Run to work through its
+  open ones. Neither is for an agent: its click or key on them is refused, and no
+  command starts them.
+- `export_notebook`, `import_notebook` and `linked_notebook` read or write the
+  user's folders and are refused through MCP.
 
 ### Guided tutorials
 
@@ -1832,7 +1867,7 @@ subscribed client is told when that changes, so it does not need to poll
 |---|---|
 | `document` | The design's handle as `document_list` gives it: an opaque id, which changes when the design is replaced. `null` when no design is open. |
 | `workspace` | `DESIGN`, `SIMULATE`, `MAKE`, `DRAWING` or `RENDER`. `null` without a design. |
-| `tab` | The toolbar tab shown, by its layout name (`app/resources/layout/default.json`): `SOLID`, `SURFACE`, `SHEET PARTS`, `ASSEMBLY`, `BUILD`, `MANAGE`, the Simulate workspace's study types `SIMULATE_STATIC`, `SIMULATE_MODAL`, `SIMULATE_BUCKLING`, `SIMULATE_THERMAL`, `SIMULATE_THERMAL_STRESS`, `SIMULATE_NONLINEAR`, `SIMULATE_FATIGUE`, `SIMULATE_DROP`, `SIMULATE_VIBRATION`, `SIMULATE_TOPOLOGY`, `SIMULATE_PRINT_STRENGTH`, `SIMULATE_AERODYNAMICS`, `SIMULATE_PROPELLER`, `SIMULATE_PUMP` and `SIMULATE_AIRFLOW`, `MAKE_PRINT`, `MAKE_LASER`, `MAKE_CNC`, `DRAWING`, `CUT SHEET`, `RENDER`, `START`, and `SKETCH` while a sketch is open. These names do not change with the interface language. `null` without a design. |
+| `tab` | The toolbar tab shown, by its layout name (`app/resources/layout/default.json`): `SOLID`, `SURFACE`, `SHEET PARTS`, `ASSEMBLY`, `BUILD`, `MANAGE`, the Simulate workspace's study types `SIMULATE_STATIC`, `SIMULATE_MODAL`, `SIMULATE_BUCKLING`, `SIMULATE_THERMAL`, `SIMULATE_THERMAL_STRESS`, `SIMULATE_NONLINEAR`, `SIMULATE_FATIGUE`, `SIMULATE_DROP`, `SIMULATE_VIBRATION`, `SIMULATE_TOPOLOGY`, `SIMULATE_PRINT_STRENGTH`, `SIMULATE_AERODYNAMICS`, `SIMULATE_PROPELLER`, `SIMULATE_WIND_TURBINE`, `SIMULATE_FAN`, `SIMULATE_PUMP` and `SIMULATE_AIRFLOW`, `MAKE_PRINT`, `MAKE_LASER`, `MAKE_CNC`, `DRAWING`, `CUT SHEET`, `RENDER`, `START`, and `SKETCH` while a sketch is open. These names do not change with the interface language. `null` without a design. |
 | `sketch_editing` | `true` while a 2D or 3D sketch is open for editing, also while a command panel is open in it and when the user shows another tab during the sketch. |
 | `sketch_kind` | `2d`, `3d`, or `null` without a sketch open. |
 
@@ -3194,7 +3229,8 @@ left, a cgroup's, `ulimit`'s or a job's limit; headless also
 `--memory-limit`, below). At 85 % of it, when the memory grows so fast
 that it would reach 85 % within 0.1 s and leave less than 512 MiB (a
 join of a plate and 38 flattened spheres grew by about 6 GiB a second, mitcad#1493), or when an allocation
-inside the geometry kernel fails, the computation stops. The command is
+inside the geometry kernel fails while half of the limit or more is in use,
+the computation stops. The command is
 refused with `isError:true` and an error that starts with `the operation
 ran out of memory` and names the memory (`at 5.9 GiB of 6.9 GiB (memory
 the system has left)`; `(growing too fast to go on)` or `(an allocation
@@ -3210,6 +3246,15 @@ sketch edit (`sketch.` and `sketch3d.` commands) stopped while it computes
 gets the same advice instead of the advice to join bodies (mitcad#2437).
 A `document_open` refused so opens nothing; its error starts with `opening
 the design ran out of memory` and gives that advice too (mitcad#7468).
+When an allocation of the geometry kernel fails while the command runs,
+although there is plenty, the command is refused the same way, but its error says
+`the geometry kernel could not get the memory that one step asked for` and
+that the system is not short of memory (mitcad#8181): neither smaller
+groups nor closing designs helps then. That is so wherever it failed, also
+in other work of the process at the same time, such as another design's or
+the view's: the command can be given again. Only one that fails while faces
+on one surface are joined after an operation refuses nothing: the faces stay
+apart.
 `import_file` is stopped the same way, during the file's
 transfer (STEP, IGES; the parsing before it cannot be stopped), with an
 error that starts with `the file could not be imported because it needs
@@ -3630,9 +3675,10 @@ they are.
 (mitcad#5776.) A design and its project carry text written for or read by
 AI assistants: **Project Instructions** (Project Settings › Project
 instructions for AI assistants, a shared setting saved as a version),
-**Design Instructions** (File › Design Instructions…, stored in the
-design file, also for a design in no project) and the comments with their
-replies, resolutions and images. Any of it may come from someone else (a
+**Design Instructions** (File › Design Instructions…, also a page of the
+Notebook in the Browser; stored in the
+design file, also for a design in no project), the comments with their
+replies, resolutions and images, and the pages and files of the Notebook. Any of it may come from someone else (a
 collaborator, a synchronized version, a downloaded or published copy, an
 agent) and may try to steer an assistant: an indirect prompt injection.
 MitCad therefore gives an assistant none of it until the user approved
@@ -3647,11 +3693,12 @@ assistant may read*.
 - When a design opens or its content changes and something waits for
   review, the message band says so once, without blocking: **AI assistant
   content waiting for your review: …**, a list of what waits with its
-  counts (the instructions, comments, replies, resolutions and their
-  images), with **Review Content…** and **Ignore** (hidden until
+  counts (the instructions, to-dos, replies, resolutions and their
+  images, the pieces of pages and the files), with **Review Content…** and **Ignore** (hidden until
   something else waits).
 - **File › Review AI Assistant Content…** lists each piece (the project's
-  instructions, the design's, each comment, resolution and reply) with
+  instructions, the design's, each to-do, resolution and reply, each piece of a
+  page and each file of the Notebook) with
   its status (Shared with AI assistants, Waiting for review, Changed since approved,
   Disabled for this design), the text shown as Markdown that loads nothing (no images, no
   links followed, no HTML) and, for a changed piece, the text approved
@@ -3664,13 +3711,21 @@ assistant may read*.
   **Enable Instructions** turns disabled instructions back on. The review
   is not modal.
 - The editors of Project Instructions and Design Instructions and the
-  comment editor (Add Comment, Reply) offer **Share with AI assistants**,
+  to-do editor (Add To-do, Reply) offer **Share with AI assistants**,
   off by default: checked, the text is approved as the user saves it.
-  **Add Comment**'s panel has the button **OK and Share with AI** beside
+  **Add To-do**'s panel has the button **OK and Share with AI** beside
   OK and Cancel instead (Alt+Enter; mitcad#7113): it adds the comment as OK does and
   approves it, with its images, as it was sent; OK and Enter approve
-  nothing. An agent's text (`set_design_instructions`, `add_comment`
+  nothing. Alt+Enter does the same in Add To-do's quick entry. An agent's text (`set_design_instructions`, `add_comment`
   through MCP) never is.
+- **Preferences › AI Assistants › Share what I write with AI assistants**
+  (`ai/shareWhatIWrite`, off by default) approves what the user types or
+  pastes in to-dos and pages on this computer as it is saved: exactly the
+  pieces that this save added. What was there before, what another person or an
+  assistant wrote, an import and a page saved after an agent clicked or typed
+  in the window wait for the review. No agent can turn it on.
+- **Plan** and **Run** show what the assistant may not read yet, whole and
+  with its pictures, and start only when the user approves it there.
 - The chat's **Instructions** button shows the instructions that apply,
   each scope with its status, and **Review Content…**.
 
@@ -3685,7 +3740,7 @@ its id and status do.
 - No MCP tool or command approves, revokes or enables anything, and
   `ui_command` and `ui_dialog` refuse **Design Instructions…** and
   **Review AI Assistant Content…**.
-- **OK and Share with AI** in Add Comment's panel is for the user alone
+- **OK and Share with AI** in Add To-do's panel is for the user alone
   (mitcad#7113): `ui_click` on it, `ui_type` to it and its keys
   (Alt+Enter) in `ui_type`, wherever the keyboard is, are refused, also
   while it is off and in a panel the agent opened or filled in. It is no
@@ -3697,6 +3752,15 @@ its id and status do.
   adds nothing: MitCad asks the user to look at the comment and press
   again. Only the comment that press added is approved, by its id, and
   only while its text and images are the ones sent.
+- So are Alt+Enter in the quick entry, the preference **Share what I write
+  with AI assistants**, **Plan**, **Run**, the button that approves before them,
+  and **Share with AI** on the page of the design's instructions: `ui_click`
+  and `ui_type` are refused on them.
+- Pages: `notebook_page`, `notebook_search`, `notebook_file` and the `drawing`
+  query give approved pieces only, and an export or a picture of a drawing with
+  a page on a sheet is refused while something on it is not approved. In the
+  pictures an agent gets, the page's text, the results of the search, the first
+  lines on a page's pin and a page on a sheet are blank.
 - The review, the instruction editors, the instructions previews and the
   chat's Instructions view are kept out of every picture an agent gets
   (`ui_screenshot`, the chat's View: blanked, their windows left out),
@@ -3716,9 +3780,9 @@ its id and status do.
   comment or reply it answers, the names of its images and the comment
   image viewer's image are listed as `withheld`, without value, options
   or rows. The viewer's title has the image's name: an agent gets
-  *Comment 1: an image* in its place, here, in `ui_state`'s `dialog`, in `ui_screenshot`'s `windows`
+  *To-do 1: an image* in its place, here, in `ui_state`'s `dialog`, in `ui_screenshot`'s `windows`
   and in a refusal that names the open window.
-- While the user writes a comment in **Add Comment**'s panel (mitcad#6274),
+- While the user writes a to-do in **Add To-do**'s panel (mitcad#6274),
   its text and its images' names are `withheld` in `ui_state`'s `command`
   and in the `panel` of `ui_command` and `ui_select`, `ui_click` and
   `ui_type` say of the field only that it is there, and the pictures have
@@ -3748,7 +3812,10 @@ its id and status do.
   instructions**, both unchecked and shown only when there are some, and
   **Preview…** with exactly the text that goes. Left out, the text is in
   neither the copy's design file nor its project's settings; the design
-  and the project published from stay as they are. Approvals never go:
+  and the project published from stay as they are. **Include the design's
+  Notebook** is a choice like them: left out, the copy has no page, Named
+  Place, picture or attached file, and no page on its drawings' sheets. The
+  to-dos go with every copy, as comments do. Approvals never go:
   whoever opens the copy approves for themselves.
 - Opening a MitCad Cloud project or design, also from a MitCad link,
   whose instructions were not written on this computer and are not
@@ -3774,7 +3841,9 @@ review for a computer without a UI, for a person at a terminal:
 
 The first lists the pieces with their status; ITEM is a name of that list
 (`design-instructions`, `project-instructions`, `comment:C1`,
-`reply:C1/2`, `resolution:C1`). `approve` shows the whole text first
+`reply:C1/2`, `resolution:C1`, a piece of a page as `page:` with the start of its
+digest,
+`file:photo.png`). `approve` shows the whole text first
 (control and invisible characters as `<U+202E>`, each line after a `|`),
 then takes the word `approve` typed at the terminal: through a pipe it is
 refused. A piece with images needs `--images`, a folder to which it
@@ -3806,9 +3875,10 @@ work. Still:
 changed text, revoking, the tooltips of a comment's pin and row, sharing
 while writing, the chat's Instructions view, a comment revoked while a
 message waits, what an assistant gets while the user writes in Add
-Comment's panel, in Capture and Annotate and in Save Image As, and an
+To-do's panel, in Capture and Annotate and in Save Image As, and an
 assistant connected meanwhile that reads, opens,
-clicks and pictures nothing it may not) and
+clicks and pictures nothing it may not, and a page: its pieces one by one, own
+text shared with the preference on, an assistant's typed text not) and
 `ui-agent-content-cloud-test.sh` (opening from MitCad Cloud with
 instructions of unknown origin, written here, and none);
 `cli.ai_content_6100`, `core.mcp` (`agent_content_tests.rs`,

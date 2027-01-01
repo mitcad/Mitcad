@@ -33,6 +33,7 @@
 #include <gp_Vec.hxx>
 
 #include "../OcctViewer.hpp"
+#include "../cam/CamFeedColor.hpp"
 #include "../cam/CamToolpaths.hpp"
 #include "../framework/Theme.hpp"
 
@@ -85,6 +86,8 @@ LineLook lookOf(Look look) {
     return {ColorRole::Input2, Aspect_TOL_SOLID, 2.0};
   case Look::CurrentRamp:
     return {ColorRole::Input4, Aspect_TOL_SOLID, 2.0};
+  case Look::ByFeed: // in the color of its share of the feeds (Compute)
+    return {ColorRole::SimulationHigh, Aspect_TOL_SOLID, 1.5};
   }
   return {ColorRole::PreviewTarget, Aspect_TOL_SOLID, 1.5};
 }
@@ -158,7 +161,7 @@ public:
     for (std::size_t g = 0; g < groups.size(); ++g) {
       const cam::ToolpathScene::Group& a = groups[g];
       const cam::ToolpathScene::Group& b = m_scene.groups[g];
-      if (a.look != b.look || a.segments.size() != b.segments.size() ||
+      if (a.look != b.look || a.share != b.share || a.segments.size() != b.segments.size() ||
           (!a.segments.empty() &&
            std::memcmp(a.segments.data(), b.segments.data(), a.segments.size() * sizeof(float)) != 0)) {
         return false;
@@ -175,7 +178,9 @@ protected:
     }
     for (const cam::ToolpathScene::Group& group : m_scene.groups) {
       const LineLook look = lookOf(group.look);
-      addLines(presentation, group.segments, viewColor(look.role, m_dark), look.type, look.width);
+      const QColor color =
+          group.look == Look::ByFeed ? cam::feedColor(group.share, m_dark) : viewColor(look.role, m_dark);
+      addLines(presentation, group.segments, color, look.type, look.width);
     }
     if (m_scene.tool && m_scene.tool->lines) {
       addLines(presentation, toolLines(*m_scene.tool), viewColor(ColorRole::Handle, m_dark), Aspect_TOL_SOLID, 2.0);

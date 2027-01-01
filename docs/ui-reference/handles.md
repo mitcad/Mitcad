@@ -53,3 +53,8 @@
   pass outside its middle, and clear of the arrows. A command that
   shows Free Move's arrows and rings together may add the three squares;
   a single arrow or ring gets none.
+  A **square knob** (`Manipulator::square`, mitcad#8224: Edit Form's
+  Transform) at the end of a line from the middle scales along its axis,
+  beside the arrows that move: on the axis' negative side, in its color,
+  only the knob taking the press, and not drawn along an axis on which the
+  picks have no extent.

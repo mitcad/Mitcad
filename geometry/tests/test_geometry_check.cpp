@@ -692,7 +692,7 @@ void test_cancelled() {
 // remembers when it first said yes.
 class TimedSource final : public CancelSource {
 public:
-  using Clock = std::chrono::steady_clock;
+  using Clock = mitcad::test_time::WorkClock;
 
   TimedSource(double after, bool from_other_threads)
       : m_after(after), m_others(from_other_threads), m_maker(std::this_thread::get_id()), m_made(Clock::now()) {}

@@ -33,6 +33,15 @@ QString str(const QJsonObject& object, const char* key) {
   return object.value(QLatin1String(key)).toString();
 }
 
+// The names of a list of objects that each have a `name`.
+QStringList namesOf(const QJsonValue& value) {
+  QStringList list;
+  for (const QJsonValue& item : value.toArray()) {
+    list << str(item.toObject(), "name");
+  }
+  return list;
+}
+
 QJsonObject withService(const char* cmd, const QString& service) {
   return {{QStringLiteral("cmd"), QLatin1String(cmd)}, {QStringLiteral("service"), service}};
 }
@@ -141,12 +150,23 @@ QJsonObject changesCommand(const QString& service, const QString& dir) {
   return command;
 }
 
-QJsonObject submitCommand(const QString& service, const QString& dir, const QString& stage, const QString& notes) {
+QJsonObject viewsCommand(const QString& service, const QString& dir, const QString& stage) {
+  QJsonObject command = withService("library_views", service);
+  command.insert(QStringLiteral("dir"), dir);
+  command.insert(QStringLiteral("stage"), stage);
+  return command;
+}
+
+QJsonObject submitCommand(const QString& service, const QString& dir, const QString& stage, const QString& notes,
+                          const QJsonArray& views) {
   QJsonObject command = withService("library_submit", service);
   command.insert(QStringLiteral("dir"), dir);
   command.insert(QStringLiteral("stage"), stage);
   if (!notes.trimmed().isEmpty()) {
     command.insert(QStringLiteral("notes"), notes.trimmed());
+  }
+  if (!views.isEmpty()) {
+    command.insert(QStringLiteral("views"), views);
   }
   return command;
 }
@@ -232,6 +252,10 @@ Changes readChanges(const QJsonObject& answer) {
   changes.added = strings(answer.value(QStringLiteral("added")));
   changes.removed = strings(answer.value(QStringLiteral("removed")));
   changes.changed = strings(answer.value(QStringLiteral("changed")));
+  const QJsonObject connections = answer.value(QStringLiteral("connections")).toObject();
+  changes.connectionsAdded = namesOf(connections.value(QStringLiteral("added")));
+  changes.connectionsRemoved = namesOf(connections.value(QStringLiteral("removed")));
+  changes.connectionsChanged = namesOf(connections.value(QStringLiteral("changed")));
   changes.fields = strings(answer.value(QStringLiteral("fields")));
   changes.missing = strings(answer.value(QStringLiteral("missing")));
   changes.review = readReview(answer.value(QStringLiteral("review")).toObject());
@@ -610,6 +634,32 @@ QString sentText(const QString& libraryName, const Review& review) {
         .arg(libraryName, review.version);
   }
   return tr("Sent %1 %2 to MitCad Cloud.").arg(libraryName, review.version);
+}
+
+QString withoutText(const QJsonObject& answer) {
+  // The first of them by name with the reason, the others counted.
+  static constexpr qsizetype kNamed = 5;
+  const auto listed = [&answer](const char* what) {
+    const QJsonArray without =
+        answer.value(QLatin1String(what)).toObject().value(QStringLiteral("without")).toArray();
+    QStringList lines;
+    for (const QJsonValue& value : without) {
+      if (lines.size() == kNamed) {
+        lines << tr("and %1 more").arg(without.size() - kNamed);
+        break;
+      }
+      lines << tr("%1 (%2)").arg(str(value.toObject(), "name"), str(value.toObject(), "reason"));
+    }
+    return lines.join(QStringLiteral("; "));
+  };
+  QStringList text;
+  if (const QString views = listed("views"); !views.isEmpty()) {
+    text << tr("Sent without a 3D view: %1.").arg(views);
+  }
+  if (const QString tables = listed("tables"); !tables.isEmpty()) {
+    text << tr("Sent without a table of sizes: %1.").arg(tables);
+  }
+  return text.join(QLatin1Char('\n'));
 }
 
 // --- A Community library on this computer (mitcad#4192)

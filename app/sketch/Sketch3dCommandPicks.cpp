@@ -157,6 +157,7 @@ void Sketch3dController::updatePanelSnap() {
                                     return target.own && !id.isEmpty() && m_host.sketchItemPreviewed(id);
                                   }),
                    candidates.end());
+  dropUncheckedSnaps(candidates); // mitcad#8194
   const std::optional<SnapTarget> snap =
       m_pointerInView ? chooseSnap(candidates, kPanelSnapPixels) : std::nullopt;
   const QString before = m_panelSnap ? snapDetail(*m_panelSnap) : QString();

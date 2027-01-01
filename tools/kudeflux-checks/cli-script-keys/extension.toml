@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+name = "cli-script-keys"
+type = "check"
+cost_class = "instant"
+description = "The commands of the CLI test scripts carry only keys that their command reads"
+paths = [
+  "tools/**/*.json",
+  "core/model-api/src/**/*.rs", "core/model/src/**/*.rs", "core/model-commands/src/**/*.rs",
+  "core/model-base/src/**/*.rs", "core/model-leaves/src/**/*.rs", "core/model-cam/src/**/*.rs",
+  "core/model-build/src/**/*.rs",
+]
+entry = "main.js"

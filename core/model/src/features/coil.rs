@@ -13,6 +13,7 @@ use super::extrude::{Operation, apply_operation, check_participants, participant
 use super::geom_ref::{GeomRef, Want};
 use super::helix::{EndAngle, HelixEnd};
 use super::place_at::{PlaceAt, map_at};
+use super::setback::{self, Setback, Winding};
 use super::{
     ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
     ToolUse, is_false,
@@ -22,6 +23,7 @@ use crate::kernel::Kernel;
 use crate::parameters::ParamId;
 use crate::profile::SketchFrame;
 use crate::sweeps::{CoilPosition, CoilSection, CoilSpec};
+use mitcad_vec3::{add, scale, sub};
 
 /// How the helix is sized (the coil types).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -94,6 +96,18 @@ pub struct CoilDef<P = ParamId> {
         skip_serializing_if = "Option::is_none"
     )]
     pub end: Option<HelixEnd<P>>,
+    /// Start Setback and End Setback (mitcad#8169, [`Setback`]): how far the coil
+    /// is cut back from each of its original ends; none: not at all.
+    #[serde(
+        default = "super::pattern::none",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub start_setback: Option<Setback<P>>,
+    #[serde(
+        default = "super::pattern::none",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub end_setback: Option<Setback<P>>,
     /// Keep Appearances of a join (mitcad#5765, as an extrusion's,
     /// mitcad#5763): where the join merges several existing bodies into
     /// one, the faces of the bodies merged into it keep their looks. Left
@@ -192,6 +206,16 @@ impl<P> CoilDef<P> {
                 .as_ref()
                 .map(|e| e.map_params(f, "end"))
                 .transpose()?,
+            start_setback: self
+                .start_setback
+                .as_ref()
+                .map(|s| s.map_params(f, "start_setback"))
+                .transpose()?,
+            end_setback: self
+                .end_setback
+                .as_ref()
+                .map(|s| s.map_params(f, "end_setback"))
+                .transpose()?,
             keep_appearances: self.keep_appearances,
             whole_names: self.whole_names,
             unsure_names: self.unsure_names.clone(),
@@ -221,6 +245,71 @@ impl<P> CoilDef<P> {
         self.unsure_names.retain(|unsure| unsure.feature != feature);
         self.unsure_names.len() != before
     }
+}
+
+impl CoilDef {
+    fn setbacks(&self) -> [Option<&Setback>; 2] {
+        [self.start_setback.as_ref(), self.end_setback.as_ref()]
+    }
+}
+
+/// How far the centre of the coil's section lies from the axis at its start:
+/// its radial extent centred on the diameter, or touching it from inside or
+/// outside (a triangle's centre lies a third of its height from its side).
+fn center_radius(spec: &CoilSpec) -> f64 {
+    let (out, inward) = match spec.section {
+        CoilSection::Circular | CoilSection::Square => (0.5, 0.5),
+        CoilSection::TriangularExternal => (2.0 / 3.0, 1.0 / 3.0),
+        CoilSection::TriangularInternal => (1.0 / 3.0, 2.0 / 3.0),
+    };
+    spec.diameter / 2.0
+        + spec.size
+            * match spec.position {
+                CoilPosition::OnCenter => (inward - out) / 2.0,
+                CoilPosition::Inside => -out,
+                CoilPosition::Outside => inward,
+            }
+}
+
+/// The coil cut back by its setbacks (mitcad#8169): with flat ends the kernel
+/// moves the section over that part of the motion alone
+/// ([`CoilSpec::setbacks`]); without, the part is itself a coil of the same
+/// pitch and cone, which starts further round, up and out.
+fn cut_back(spec: CoilSpec, setbacks: &[Option<Setback<f64>>; 2]) -> Result<CoilSpec, String> {
+    let radius = center_radius(&spec);
+    if radius <= 0.0 {
+        return Ok(spec); // the kernel refuses it: the section reaches the axis
+    }
+    let out = if spec.spiral { 1.0 } else { spec.angle.tan() };
+    let winding = Winding {
+        radius,
+        pitch: spec.pitch,
+        up: if spec.spiral { 0.0 } else { 1.0 },
+        out,
+        turned: std::f64::consts::TAU * spec.revolutions,
+        ends: spec.ends,
+    };
+    let [from, to] = winding.kept(setbacks)?;
+    if spec.ends != [0.0; 4] {
+        return Ok(CoilSpec {
+            setbacks: [from, winding.total() - to],
+            ..spec
+        });
+    }
+    let gone = winding.gone_on(from);
+    let (sin, cos) = if spec.clockwise { -from } else { from }.sin_cos();
+    let (x, y) = (spec.frame.x_axis, spec.frame.y_axis);
+    let normal = spec.frame.normal();
+    Ok(CoilSpec {
+        frame: SketchFrame {
+            origin: add(spec.frame.origin, scale(normal, winding.up * gone)),
+            x_axis: add(scale(x, cos), scale(y, sin)),
+            y_axis: sub(scale(y, cos), scale(x, sin)),
+        },
+        diameter: spec.diameter + 2.0 * out * gone,
+        revolutions: (to - from) / std::f64::consts::TAU,
+        ..spec
+    })
 }
 
 /// Whether a feature's warning is about names a coil lists as unsure
@@ -302,7 +391,7 @@ fn check_values(def: &CoilDef, value: &dyn Fn(ParamId) -> f64) -> Result<(), Str
         }
     }
     end_angles(def, value, spiral)?;
-    Ok(())
+    setback::check_values(def.setbacks(), value)
 }
 
 /// An end's angle, zero or more; one whole message for each.
@@ -465,7 +554,12 @@ impl<K: Kernel> Evaluate<K> for CoilDef {
             position: self.section_position,
             size: value(self.section_size),
             ends,
+            setbacks: [0.0; 2],
             whole_names: self.whole_names.unwrap_or(true),
+        };
+        let spec = match setback::given(self.setbacks(), &value) {
+            Some(setbacks) => cut_back(spec, &setbacks)?,
+            None => spec,
         };
         let tool = ctx.kernel.coil(&spec).map_err(|e| e.to_string())?;
         apply_operation(ctx, self.operation, participants, tool, "coil")

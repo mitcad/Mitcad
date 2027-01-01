@@ -152,14 +152,8 @@ wait-log '^Sketch value editor closed$'
 key Escape
 wait-idle
 
-# 5. An acquired point beside the left card; the palette's box is set in
-#    the large window, where it shows.
-window-resize 1560 950
-wait-idle
-button '^Point Alignment$' paletteAlignment
-expect-widget-property paletteAlignment checked true
-window-resize 1000 700
-wait-idle
+# 5. An acquired point beside the left card (Point Alignment is on by
+#    default).
 mark
 command sketch.point
 wait-log '^Sketch tool Point'
@@ -183,7 +177,5 @@ wait-log '^Sketch tool ended: Line'
 # The next layout shares this test's settings.
 window-resize 1560 950
 wait-idle
-button '^Point Alignment$' paletteAlignment
-expect-widget-property paletteAlignment checked false
 button '^Grid$' paletteGrid
 expect-widget-property paletteGrid checked true

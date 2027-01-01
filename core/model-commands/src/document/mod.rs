@@ -80,6 +80,8 @@ pub mod midsurface;
 pub mod occurrence_folders;
 // Folders of a component's Sketches and Construction folders (mitcad#7754).
 pub mod feature_folders;
+// The order of a component's folders in the browser (mitcad#8211).
+pub mod folder_order;
 // The order of a component's occurrences among their siblings (mitcad#2104).
 pub mod occurrence_order;
 // A Bill of Materials' parts as an order list counts them (mitcad#6166):
@@ -207,7 +209,7 @@ pub(crate) use mitcad_model::internal::for_model_commands::document::library_par
 pub(crate) use mitcad_model::internal::for_model_commands::document::link_copies::LinkedCopies;
 #[allow(unused_imports)]
 pub(crate) use mitcad_model::internal::for_model_commands::document::mass_overrides::{
-    AppliedMass, MassOverride, overridden_properties,
+    MassOverride, overridden_properties,
 };
 #[allow(unused_imports)]
 pub(crate) use mitcad_model::internal::for_model_commands::document::materials::MaterialSource;

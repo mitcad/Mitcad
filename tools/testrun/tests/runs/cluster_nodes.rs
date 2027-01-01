@@ -496,6 +496,134 @@ fn a_failure_under_load_runs_again_calm_and_only_a_pass_then_marks_the_test() {
     fs::remove_dir_all(&root).unwrap();
 }
 
+#[test]
+fn a_time_limit_under_load_runs_again_calm_and_that_result_counts() {
+    // W-133: with a node's processor booked past what it runs at full speed
+    // a sound test can go over its time limit there.
+    let root = scratch("a_time_limit_under_load", &["build"]);
+    fake_ssh(&root.join("bin"));
+    cluster_dir(&root);
+    // The settings of the owner's kind, the nodes at full load: before them
+    // no node took a test at 100 %.
+    fs::write(
+        root.join("cluster/processor-shares"),
+        "tests-per-thread 2\ncpu-gate 2\n",
+    )
+    .unwrap();
+    // fake.late hangs in its first run only, fake.hang in every one;
+    // fake.waits takes twice its limit, but waited for a processor meanwhile
+    // (W-144, a made-up wait). All run only on nodes, so that the load of
+    // this machine decides nothing.
+    let ran = root.join("ran");
+    let tests = format!(
+        "add_test([==[fake.late]==] sh -c [==[test -e '{0}' && exit 0; : > '{0}'; exec sleep 30]==])\n\
+         add_test([==[fake.hang]==] sh -c [==[exec sleep 30]==])\n\
+         add_test([==[fake.waits]==] sh -c [==[exec sleep 4]==])\n\
+         set_tests_properties([==[fake.late]==] [==[fake.hang]==] [==[fake.waits]==] PROPERTIES LABELS node-only TIMEOUT 2)\n",
+        ran.display()
+    );
+    fs::write(root.join("build/CTestTestfile.cmake"), tests).unwrap();
+    let waits = root.join("waits");
+    fs::create_dir_all(&waits).unwrap();
+    fs::write(waits.join("fake.waits.log"), "some total=3000000\n").unwrap();
+    let json = Arc::new(Mutex::new(reading(100.0)));
+    let port = agents(&json);
+    let status = root.join("late/status.txt");
+    let calm = thread::spawn(move || {
+        let deadline = Instant::now() + RUN_WAIT;
+        while Instant::now() < deadline {
+            let said = fs::read_to_string(&status).unwrap_or_default();
+            if said.contains("time\tfake.late") && said.contains("time\tfake.hang") {
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        *json.lock().unwrap() = reading(5.0);
+    });
+    let (code, said, report, rows) = run(
+        &root,
+        "late",
+        port,
+        &[("MITCAD_TESTRUN_WAIT_FILES", &waits.to_string_lossy())],
+    );
+    calm.join().unwrap();
+    assert_eq!(code, Some(1), "{said}");
+    assert_eq!(rows["fake.late"].0, "passed", "{rows:?}\n{said}");
+    assert_eq!(rows["fake.hang"].0, "timeout", "{rows:?}\n{said}");
+    assert_eq!(rows["fake.waits"].0, "passed", "{rows:?}\n{said}");
+    assert!(!said.contains("fake.waits: over its time limit"), "{said}");
+    for (name, result) in [("fake.late", "passed"), ("fake.hang", "timeout")] {
+        let line = format!("Run again after its time limit: {name} {result} (on node-");
+        assert!(report.contains(&line), "{report}");
+    }
+    assert!(report.contains("passed 2, timeout 1"), "{report}");
+    fs::remove_dir_all(&root).unwrap();
+}
+
+/// W-540: `--on-node` with a time limit, as the check script runs its UI tests:
+/// the wait for a processor does not count and is told to the caller, and a
+/// command over its limit can still clean up.
+#[test]
+fn a_commands_time_limit_on_a_node_does_not_count_its_wait() {
+    let root = scratch("on_node_time_limit", &["waits"]);
+    fake_ssh(&root.join("bin"));
+    fs::write(root.join("waits/ui-waits.log"), "some total=3000000\n").unwrap();
+    let path = format!(
+        "{}:{}",
+        root.join("bin").display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let start = |name: &str, limit: &str, script: &str| {
+        Command::new(env!("CARGO_BIN_EXE_mitcad-testrun"))
+            .current_dir(&root)
+            .args(["--on-node", NODES[0].0, "--time-limit", limit, "--log"])
+            .arg(format!("{name}.log"))
+            .args(["--", "sh", "-c", script])
+            .env("PATH", &path)
+            .env("MITCAD_TESTRUN_WAIT_FILES", root.join("waits"))
+            .env_remove("MITCAD_CLUSTER_USER")
+            .stderr(fs::File::create(root.join(format!("{name}.node.log"))).unwrap())
+            .spawn()
+            .unwrap()
+    };
+    // At once: one takes longer than its limit by a wait, one hangs, and one
+    // has a real wait, two loops on one processor (W-757).
+    let mut loaded = start(
+        "ui-loaded",
+        "20",
+        "cpu=$(cut -d' ' -f39 /proc/self/stat); \
+         for i in 1 2; do taskset -c $cpu timeout 2 sh -c 'while :; do :; done' & done; wait",
+    );
+    let mut waits = start("ui-waits", "2", "sleep 3");
+    let mut hangs = start(
+        "ui-hangs",
+        "1",
+        "trap 'echo cleaned up; exit 143' TERM; sleep 60 & wait",
+    );
+    let read = |name: &str| fs::read_to_string(root.join(name)).unwrap();
+    let code = waits.wait().unwrap().code();
+    assert_eq!(code, Some(0), "{}", read("ui-waits.node.log"));
+    let usage = read("ui-waits.log.usage");
+    assert_eq!(usage.split_whitespace().nth(2), Some("3.000"), "{usage}");
+    let code = loaded.wait().unwrap().code();
+    assert_eq!(code, Some(0), "{}", read("ui-loaded.node.log"));
+    let usage = read("ui-loaded.log.usage");
+    let waited = usage.split_whitespace().nth(2).unwrap().parse::<f64>();
+    assert!(waited.unwrap() > 0.2, "{usage}");
+
+    // As `timeout` ends it: asked first, with timeout's exit status.
+    let code = hangs.wait().unwrap().code();
+    let said = read("ui-hangs.node.log");
+    assert_eq!(code, Some(124), "{said}");
+    assert!(
+        said.contains(": stopped at its time limit of 1 s"),
+        "{said}"
+    );
+    let log = read("ui-hangs.log");
+    assert!(log.lines().any(|line| line == "cleaned up"), "{log}");
+    fs::remove_dir_all(&root).unwrap();
+}
+
 /// What a node of `total` bytes and 20 threads tells, with `cpu` % load and
 /// three quarters of its memory available.
 fn reading_of(cpu: f64, total: u64) -> String {

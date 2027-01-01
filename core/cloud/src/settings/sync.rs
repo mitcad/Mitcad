@@ -182,13 +182,15 @@ fn categories_of(profile: &Profile) -> Vec<String> {
 }
 
 /// Merges the settings and files of this computer with what the profile
-/// holds, from `state`'s base.
-fn settle(state: &State, local: &Local, effective: &Effective) -> Settled {
+/// holds, from `state`'s base, which first follows the defaults that changed
+/// since it was made.
+fn settle(state: &mut State, local: &Local, effective: &Effective) -> Settled {
     let categories = categories_of(&effective.profile);
     let locks = &effective.locked_keys;
     let mut applicable =
         values::for_platform(&effective.values, &categories, &local.platform, locks);
     let mut mine = values::from_app(&local.stored, &categories);
+    follow_changed_defaults(state, &mine, &applicable.values);
     // A value this platform cannot use is left alone on both sides, until
     // the user gives the setting another one here.
     let mut base = state.base.clone();
@@ -277,6 +279,46 @@ fn settle(state: &State, local: &Local, effective: &Effective) -> Settled {
         mine,
         my_files,
     }
+}
+
+/// A default that changed since `state`'s base was made (mitcad#8066): there
+/// "none stored" and the earlier default were one setting, and now they are
+/// two. Read with the new default alone, a computer without a stored value
+/// would seem to have put the profile's off back to the default, and would
+/// send that over the off somebody chose. So where nothing changed here since
+/// the last round, the base becomes what is stored here, and the profile's
+/// value is taken; a value stored here that the profile has none of was never
+/// sent, being the default then, and goes out now.
+fn follow_changed_defaults(state: &mut State, mine: &Values, theirs: &Values) {
+    for (key, earlier) in catalogue::CHANGED_DEFAULTS
+        .iter()
+        .skip(state.defaults_known)
+    {
+        let Some(earlier) =
+            catalogue::synced_rule(key).and_then(|rule| values::encode(rule, &json!(earlier)))
+        else {
+            continue;
+        };
+        let Some(was) = state.base.get_mut(*key) else {
+            continue;
+        };
+        let then = |value: &Value| {
+            if value.is_null() {
+                earlier.clone()
+            } else {
+                value.clone()
+            }
+        };
+        let here = mine.get(*key).unwrap_or(&Value::Null);
+        *was = if !same(&then(was), &then(here)) {
+            then(was)
+        } else if theirs.get(*key).is_none_or(Value::is_null) {
+            Value::Null
+        } else {
+            here.clone()
+        };
+    }
+    state.defaults_known = catalogue::CHANGED_DEFAULTS.len();
 }
 
 /// What a round did.
@@ -654,6 +696,7 @@ fn begin(
     state.profile_name.clone_from(&effective.profile.name);
     state.categories = categories_of(&effective.profile);
     state.seen_version = effective.own_version;
+    state.defaults_known = catalogue::CHANGED_DEFAULTS.len();
     if upload || effective.is_empty() {
         // The profile's settings as the base: every difference is this
         // computer's change.
@@ -1042,6 +1085,13 @@ pub fn take(place: &Place, local: &Local) -> Result<Value> {
     let mut back: Vec<String> = Vec::new();
     for key in state.base.keys().chain(mine.keys()) {
         if !is_locked(key, &state.locks) || apply.contains_key(key) || back.contains(key) {
+            continue;
+        }
+        // Its default changed since the last round: the next one settles it.
+        let mut since = catalogue::CHANGED_DEFAULTS
+            .iter()
+            .skip(state.defaults_known);
+        if since.any(|row| row.0 == key.as_str()) {
             continue;
         }
         let kept = state.base.get(key).unwrap_or(&null);

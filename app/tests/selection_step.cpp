@@ -7,10 +7,12 @@
 // to their sketch and a sketch to its component; the root's items and a
 // top-level occurrence are at the top; a mixed selection merges what meets;
 // the stack steps back exactly and drops itself on any other selection; the
-// wheel's keys, its delta and the notches of a high-resolution wheel.
+// wheel's keys, its delta and the notches of a high-resolution wheel; what a
+// click with Alt or Alt+Shift takes (mitcad#8142).
 #include "UnitTests.hpp"
 #include "framework/SelectionStep.hpp"
 
+#include <array>
 #include <cstdio>
 
 #include <QPoint>
@@ -184,6 +186,53 @@ void wheel() {
   CHECK(notches.add(-60, 1020) == -1);
 }
 
+// What Alt, Alt+Shift and Ctrl with them pick (mitcad#8142) from a face, an
+// edge and a vertex of Plate in Part:2, of Core in the nested Inner and of the
+// root's Block.
+void wholePicks() {
+  using mitcad::WholePick;
+  using mitcad::wholePickOf;
+  CHECK(wholePickOf(Qt::AltModifier) == WholePick::Body);
+  CHECK(wholePickOf(Qt::AltModifier | Qt::ControlModifier) == WholePick::Body);
+  CHECK(wholePickOf(Qt::AltModifier | Qt::ShiftModifier) == WholePick::Component);
+  CHECK(wholePickOf(Qt::AltModifier | Qt::ShiftModifier | Qt::ControlModifier) == WholePick::Component);
+  CHECK(wholePickOf(Qt::ShiftModifier | Qt::ControlModifier) == WholePick::None);
+  CHECK(wholePickOf(Qt::AltModifier | Qt::MetaModifier) == WholePick::None);
+  // Shift with Alt does not add; Ctrl does.
+  CHECK(mitcad::wholePickSelectionKeys(Qt::AltModifier | Qt::ShiftModifier) == Qt::AltModifier);
+  CHECK(mitcad::wholePickSelectionKeys(Qt::AltModifier | Qt::ShiftModifier | Qt::ControlModifier) ==
+        (Qt::AltModifier | Qt::ControlModifier));
+  CHECK(mitcad::wholePickSelectionKeys(Qt::ShiftModifier) == Qt::ShiftModifier);
+  const auto pick = [](SelectionItem picked, Qt::KeyboardModifiers keys) {
+    picked.at = std::array<double, 3>{1.0, 2.0, 3.0};
+    const auto taken = mitcad::wholePickItem(picked, wholePickOf(keys), lookup());
+    CHECK(!taken || taken->at == picked.at);
+    return taken.value_or(SelectionItem());
+  };
+  const Qt::KeyboardModifiers alt = Qt::AltModifier;
+  const Qt::KeyboardModifiers altShift = Qt::AltModifier | Qt::ShiftModifier;
+  const struct {
+    SelectKind kind;
+    const char* name;
+  } parts[] = {{SelectKind::Face, "F:top"}, {SelectKind::Edge, "E{a|b}"}, {SelectKind::Vertex, "V{a|b|c}"},
+               {SelectKind::Body, ""}};
+  for (const auto& part : parts) {
+    // A component placed twice: the placement under the pointer.
+    CHECK(pick(item(part.kind, "F2.b0", part.name, "O3"), alt) == item(SelectKind::Body, "F2.b0", "", "O3"));
+    CHECK(pick(item(part.kind, "F2.b0", part.name, "O3"), altShift) == item(SelectKind::Component, "C1", "", "O3"));
+    // A nested one: the innermost.
+    CHECK(pick(item(part.kind, "F3.b0", part.name, "O1/O2"), altShift) ==
+          item(SelectKind::Component, "C2", "", "O1/O2"));
+    // In no component: the body with either.
+    CHECK(pick(item(part.kind, "F1.b0", part.name), alt) == item(SelectKind::Body, "F1.b0"));
+    CHECK(pick(item(part.kind, "F1.b0", part.name), altShift) == item(SelectKind::Body, "F1.b0"));
+  }
+  // Without Alt the item itself; a sketch curve is no body's.
+  const SelectionItem face = item(SelectKind::Face, "F2.b0", "F2:top", "O3");
+  CHECK(pick(face, Qt::ControlModifier) == face);
+  CHECK(!pick(item(SelectKind::SketchCurve, "F5", "c2", "O1"), alt).isValid());
+}
+
 } // namespace
 
 int selectionStepTests() {
@@ -193,6 +242,7 @@ int selectionStepTests() {
   wholeSelections();
   stack();
   wheel();
+  wholePicks();
   return failures;
 }
 MITCAD_UNIT_TEST(selectionStepTests);

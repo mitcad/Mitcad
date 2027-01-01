@@ -4,7 +4,8 @@
 // The rings that show cosmetic threads in the 3D view (mitcad#6716): one
 // ring per pitch on the threaded face, from where the thread begins to
 // where it ends. A part's rings are made once, in its own coordinates, and
-// placed for each of its occurrences. The view draws them all as one object
+// placed for each of its occurrences. The view draws them all as one object,
+// and those that a section does not clip as a second one
 // (OcctViewer::setThreads, ThreadRingsOverlay.cpp).
 
 #include <cstddef>
@@ -46,6 +47,9 @@ struct ThreadRingSet {
 struct PlacedThreadRings {
   std::shared_ptr<const ThreadRingSet> rings;
   TopLoc_Location placement;
+  // Not clipped where a section cuts the bodies (mitcad#8186): the section
+  // leaves this body whole, or the body is drawn away from where it is cut.
+  bool whole = false;
 };
 
 // The rings of the parts made in other designs (linked designs, library
@@ -60,6 +64,7 @@ public:
     QString uid;
     std::shared_ptr<const void> geometry;
     TopLoc_Location placement;
+    bool whole = false; // PlacedThreadRings::whole
   };
   // What the model is asked: the bodies, with the geometry they had then.
   struct Request {

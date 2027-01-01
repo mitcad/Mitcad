@@ -31,6 +31,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../cloud/CloudClient.hpp"
 #include "../cloud/CloudCommunity.hpp"
 #include "../cloud/CommunityCatalogue.hpp"
 #include "../cloud/CommunityData.hpp"
@@ -40,6 +41,7 @@
 #include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "GroupPicker.hpp"
+#include "LibrarySending.hpp"
 
 namespace mitcad {
 namespace {
@@ -847,14 +849,15 @@ SubmitLibraryDialog::SubmitLibraryDialog(const QString& dir, const QJsonObject& 
   auto* buttons = new QDialogButtonBox;
   m_send = new QPushButton(tr("&Send for Review"));
   m_send->setObjectName(QStringLiteral("submitLibrarySend"));
-  auto* cancel = new QPushButton(tr("Cancel"));
+  m_cancel = new QPushButton(tr("Cancel"));
+  m_cancel->setObjectName(QStringLiteral("submitLibraryCancel"));
   buttons->addButton(m_send, QDialogButtonBox::AcceptRole);
-  buttons->addButton(cancel, QDialogButtonBox::RejectRole);
+  buttons->addButton(m_cancel, QDialogButtonBox::RejectRole);
   mac::styleDialogButtons(buttons, m_send);
   layout->addWidget(buttons);
   m_send->setEnabled(false);
   connect(m_send, &QPushButton::clicked, this, &SubmitLibraryDialog::send);
-  connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
+  connect(m_cancel, &QPushButton::clicked, this, &SubmitLibraryDialog::reject);
   mac::styleDialog(this);
   load();
 }
@@ -933,11 +936,22 @@ void SubmitLibraryDialog::showChanges(const cloudlibrary::Changes& changes) {
   if (!changes.removed.isEmpty()) {
     lines << tr("Removed: %n component(s)", nullptr, int(changes.removed.size()));
   }
+  // The ready connections of slot profiles (mitcad#8177).
+  if (!changes.connectionsAdded.isEmpty() && changes.published && !changes.baseVersion.isEmpty()) {
+    lines << tr("New connections: %1").arg(changes.connectionsAdded.join(QStringLiteral(", ")));
+  }
+  if (!changes.connectionsChanged.isEmpty()) {
+    lines << tr("Changed connections: %1").arg(changes.connectionsChanged.join(QStringLiteral(", ")));
+  }
+  if (!changes.connectionsRemoved.isEmpty()) {
+    lines << tr("Removed connections: %1").arg(changes.connectionsRemoved.join(QStringLiteral(", ")));
+  }
   if (!changes.fields.isEmpty()) {
     lines << tr("The library's details changed: %1").arg(changes.fields.join(QStringLiteral(", ")));
   }
   if (changes.published && !changes.baseVersion.isEmpty() && changes.added.isEmpty() && changes.changed.isEmpty() &&
-      changes.removed.isEmpty() && changes.fields.isEmpty()) {
+      changes.removed.isEmpty() && changes.connectionsAdded.isEmpty() && changes.connectionsChanged.isEmpty() &&
+      changes.connectionsRemoved.isEmpty() && changes.fields.isEmpty()) {
     lines << tr("Nothing changed but the version.");
   }
   if (!changes.review.isEmpty() && changes.review.state != QLatin1String("approved")) {
@@ -981,28 +995,56 @@ void SubmitLibraryDialog::send() {
     }
   }
   m_send->setEnabled(false);
-  m_status->setText(tr("Sending the library to MitCad Cloud…"));
-  const QString id = str(m_manifest, "id");
-  const QPointer<SubmitLibraryDialog> self = this;
-  m_cloud->command(
-      cloudlibrary::submitCommand(m_cloud->service(), m_dir, cloudlibrary::stageFolder(m_cloud->service(), id),
-                                  m_notes->toPlainText()),
-      [self, id](const QJsonObject& answer) {
-        if (self == nullptr) {
-          return;
-        }
-        const QString error = cloudlibrary::errorText(answer);
-        if (!error.isEmpty()) {
-          self->m_status->setText(tr("Could not send the library: %1").arg(error));
-          self->m_send->setEnabled(true);
-          qInfo().noquote() << QStringLiteral("Submit to Community Library: failed: %1").arg(logname::text(error));
-          return;
-        }
-        self->m_sent = cloudlibrary::readReview(answer.value(QStringLiteral("review")).toObject());
-        qInfo().noquote() << QStringLiteral("Submit to Community Library: sent %1 %2, %3")
-                                 .arg(id, self->m_sent.version, self->m_sent.state);
-        self->accept();
-      });
+  auto* sending =
+      new LibrarySending(m_cloud, {m_dir, str(m_manifest, "id"), str(m_manifest, "name"), m_notes->toPlainText()}, this);
+  m_sending = sending;
+  connect(sending, &LibrarySending::progressed, m_status, &QLabel::setText);
+  connect(sending, &LibrarySending::finished, this, [this, sending](const QJsonObject& answer) {
+    sending->deleteLater();
+    m_sending = nullptr;
+    showSent(answer);
+  });
+  sending->start();
+}
+
+void SubmitLibraryDialog::showSent(const QJsonObject& answer) {
+  if (cloudErrorClass(answer) == QLatin1String("cancelled")) {
+    m_status->setText(tr("Canceled: nothing was sent."));
+    m_send->setEnabled(true);
+    qInfo().noquote() << QStringLiteral("Submit to Community Library: canceled");
+    return;
+  }
+  const QString error = cloudlibrary::errorText(answer);
+  if (!error.isEmpty()) {
+    m_status->setText(tr("Could not send the library: %1").arg(error));
+    m_send->setEnabled(true);
+    qInfo().noquote() << QStringLiteral("Submit to Community Library: failed: %1").arg(logname::text(error));
+    return;
+  }
+  m_sent = cloudlibrary::readReview(answer.value(QStringLiteral("review")).toObject());
+  qInfo().noquote() << QStringLiteral("Submit to Community Library: sent %1 %2, %3")
+                           .arg(str(m_manifest, "id"), m_sent.version, m_sent.state);
+  const QString without = cloudlibrary::withoutText(answer);
+  if (without.isEmpty()) {
+    accept();
+    return;
+  }
+  // What was left out is read before the dialog closes.
+  m_status->setText(cloudlibrary::sentText(str(m_manifest, "name"), m_sent) + QLatin1Char('\n') + without);
+  m_send->hide();
+  m_cancel->setText(tr("Close"));
+}
+
+void SubmitLibraryDialog::reject() {
+  if (m_sending != nullptr) {
+    m_sending->cancel();
+    return;
+  }
+  if (!m_sent.isEmpty()) {
+    accept();
+    return;
+  }
+  QDialog::reject();
 }
 
 } // namespace mitcad

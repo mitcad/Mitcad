@@ -41,3 +41,6 @@ mod sketch_rounded_offset_reported_1774_tests;
 // Comparisons of designs with CAM: setups, operations, toolpath patterns,
 // machines with their tools, nests, posts and holders (mitcad#7223).
 mod diff_cam_7223_tests;
+// The reporter's design of cloud report #2862: the inside corners of
+// mirrored and trimmed tabs rounded (mitcad#8174).
+mod sketch_fillet_held_lines_reported_8174_tests;

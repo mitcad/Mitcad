@@ -23,10 +23,27 @@ struct VersionSettings;
 // cancelled.
 std::optional<VersionSettings> askVersionAuthor(QWidget* parent, const VersionSettings& settings);
 
-// File > Save with Description: the description of the version
-// (`automatic`: the message Save would write). Empty when the description
-// is left empty.
-std::optional<QString> askVersionDescription(QWidget* parent, const QString& file, const QString& automatic);
+// File > Save with Description: the description of the version, empty when
+// it is left empty, and the name of the milestone the version is marked as
+// (mitcad#8118), empty for none. `automatic`: the message Save would write;
+// `milestones`: the names the design's milestones have, none of which is
+// taken again. Nothing when cancelled.
+struct VersionDescription {
+  QString text;
+  QString milestone;
+};
+std::optional<VersionDescription> askVersionDescription(QWidget* parent, const QString& file, const QString& automatic,
+                                                        const QStringList& milestones);
+
+// A milestone's name and note (mitcad#8118). `text`: what is marked or
+// renamed; `milestones`: the names the design's other milestones have.
+// `noteAsked`: false for a rename, whose note stays. Nothing when cancelled.
+struct MilestoneText {
+  QString name;
+  QString note;
+};
+std::optional<MilestoneText> askMilestone(QWidget* parent, const QString& title, const QString& text,
+                                          const QString& name, const QStringList& milestones, bool noteAsked);
 
 // Save over a file that changed outside Mitcad since it was opened or saved
 // (`newerVersion`: the project's history has another version of it; else

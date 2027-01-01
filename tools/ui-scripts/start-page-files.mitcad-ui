@@ -16,6 +16,7 @@
 #   7. Delete of drive.txt: cancelled, then done.
 #   8. The long path in a narrow window: Tree and Cards as icons, both
 #      working; at the top in a wide window with their names again.
+#   9. notes.txt deleted outside MitCad, then clicked.
 # Five versions: added, renamed, moved, the folder moved, deleted.
 # Run with MITCAD_START_PAGE=1 by tools/ui-start-page-files-test.sh.
 expect-ever '^Start page at launch: shown$' 30
@@ -145,7 +146,13 @@ expect-no-log '^Start page moved: '
 expect-no-log '^Projects panel: move recorded'
 expect-file '${MITCAD_TEST_WORK}/projects/Shop/notes.txt'
 
-# 6. A folder with an open design; a folder onto one below it.
+# 6. A folder with an open design; a folder onto one below it. The branch
+# unfolded first is still unfolded after the move (step 7).
+sleep 300
+mark
+click-logged '^Start page tree folder Shop/Machine housings and covers/ at '
+wait-log '^Start page tree folder Shop/Machine housings and covers/Second stage with the drive shaft/ at ' 10
+wait-idle
 sleep 300
 mark
 click-logged '^Start page tree folder Shop/parts/ at '
@@ -196,6 +203,7 @@ mark
 click-logged '^Start page tree folder Shop/parts/ at '
 expect-log '^Start page place: Shop/parts/ \(0 folders, 1 designs, 2 files\)$'
 wait-log '^Start page file Shop/parts/drive\.txt at ' 10
+wait-log '^Start page tree folder Shop/Machine housings and covers/Second stage with the drive shaft/ at ' 10
 wait-idle
 mark
 context-menu-logged '^Start page file Shop/parts/drive\.txt at ' 'Delete'
@@ -252,5 +260,19 @@ wait-idle
 sleep 300
 click-logged '^Start page tree folder Shop at '
 wait-log '^Start page browse choices: names$' 10
+wait-log '^Start page file Shop/notes\.txt at ' 10
+wait-idle
+
+# 9. A file gone since the page read it: said, and its card goes.
+sleep 300
+remove-file '${MITCAD_TEST_WORK}/projects/Shop/notes.txt'
+mark
+click-logged '^Start page file Shop/notes\.txt at '
+wait-log '^Projects panel: the file of a row is gone, reading again$' 10
+focus-dialog '^Open$|no longer there'
+key Return
+focus-main
+wait-log '^Start page cards: Shop/plate\.mitcad \(no preview\)$' 30
+expect-no-log '^Open file with the system'
 wait-idle
 expect-never 'TestDriver: FAIL'

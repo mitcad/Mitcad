@@ -42,6 +42,26 @@ about it that is within the tolerance is found as for any other point.
 When it applies: the localized search alone. A curve whose ends are on one
 side, or that comes within the tolerance without crossing, goes as before.
 
+The limits:
+- Twice the bend in GridBend. Between four points of the grid the surface leaves
+  the net through them by at most hu * hu / 8 times its second derivative in u, and
+  the same in v, both added here. What is not known is that derivative between the
+  grid's points. Along a span it is a polynomial of the surface's degree d, known
+  at d + 1 even places, and between them it is at most 1.25 times the greatest of
+  those for degree 2 and 1.63 times for degree 3 (the Lebesgue constant of even
+  points): twice is enough. For degree 4 it is 2.2 for the worst polynomial, one
+  that changes sign from point to point; there a piece could still be left out, as
+  before the patch. No case can be put beside it: a larger box only adds pieces.
+- The crossing is taken within 1e-7 mm of the surface, Precision::Confusion(), the
+  least tolerance of an edge and a face, and looked for to 1e-9 mm, a hundredth of
+  that: where the distance is continuous the search ends far within. It is over the
+  limit only where the distance jumps, the nearest point leaping from one part of the
+  surface to another, and then by the jump. Nothing lies between the two.
+- 60 steps, the chord and the middle in turn. Thirty halvings alone leave 1e-9 of a
+  piece. Measured on two pipes crossing at a small angle it takes 10 at most, and 19
+  where the distance only touches zero with a turning point (a cube): a margin of
+  three. A search that ran out would not be within 1e-7 mm, and nothing is taken.
+
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7213.
 

@@ -27,7 +27,6 @@
 // build of OCCT (19244.8448 to 19244.8489 in the lab, 19245.0609 in a check
 // with the bore's wire added to the face).
 
-#include <chrono>
 #include <cmath>
 #include <vector>
 
@@ -70,9 +69,9 @@ void test_gear_side_face_rounding() {
   const std::vector<TopoDS_Edge> edges = port::edges_where(body, [](const gp_Pnt& p) { return std::abs(p.Z()) < 1.0e-6; });
   CHECK(edges.size() == 205);
   int                contours = 0;
-  const auto         start   = std::chrono::steady_clock::now();
+  const auto         start   = mitcad::test_time::WorkClock::now();
   const TopoDS_Shape result  = rounded_as_mitcad(body, edges, contours);
-  const double       seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  const double       seconds = (mitcad::test_time::WorkClock::now() - start).count();
   std::printf("the gear's side face rounded in %.2f s, %d contours\n", seconds, contours);
   // 34 tips, 34 chains from tip to tip (root rounding, flank, root arc,
   // flank, root rounding), the bore.

@@ -3,6 +3,7 @@
 # check-all sources: app/OcctViewer.cpp app/view/MotionRelief.hpp app/view/NavigationTiming.hpp
 # check-all sources: app/view/BodyStencil.cpp app/view/BodyStencil.hpp
 # check-all sources: tools/ui-scripts/motion-relief-reported.mitcad-ui tools/ui-motion-relief-lib.sh
+# check-all alone: the frame times of its three runs are compared with each other
 # The reporter's assembly of MitCad Cloud report 2616 (mitcad#7385: about
 # 850 parts, orbited at 10 frames per second), when the private test files
 # have it (MITCAD_MITCAD_REPORTED, cloud-2616/, never committed; found by its

@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+# The splash screen (mitcad#8097), the second start of
+# tools/ui-start-splash-test.sh: off in Preferences, so none shows although
+# the start before was slow; turned on again, it is kept for the next start.
+expect-ever '^Splash screen: not shown \(off in Preferences\)$' 30
+expect-ever '^Opened .*part\.mitcad$' 60
+wait-idle
+expect-never '^Splash screen: shown$'
+
+mark
+command tools.preferences.general
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property preferencesShowSplash checked false
+button '^Show splash screen at startup$' preferencesShowSplash
+key Return
+wait-log '^Preferences: splash screen at startup on$' 10
+focus-main
+wait-idle
+expect-setting documents/showSplash true
+set-setting start/firstWindowMs 5000
+expect-never 'TestDriver: FAIL'

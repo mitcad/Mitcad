@@ -215,6 +215,8 @@ bool MainWindow::readOnlyModelCommand(const QString& name) {
       QStringLiteral("set_occurrence_origin_visible"),
       // The timeline written as a script (mitcad#2245): read only.
       QStringLiteral("export_script"),
+      // The Notebook written as a folder of Markdown files (mitcad#8137).
+      QStringLiteral("export_notebook"),
       // Poses (mitcad#5279): for the session, never saved, no undo step;
       // and the window's movement level given to the model.
       QStringLiteral("pose_occurrence"), QStringLiteral("set_assembly_pose"),
@@ -229,6 +231,7 @@ bool MainWindow::readOnlyModelCommand(const QString& name) {
       QStringLiteral("set_constraint_questions"),
       // A drawing's 2D drafting written as DXF (mitcad#4748): read only.
       QStringLiteral("drafting_export_dxf"),
+      QStringLiteral("drafting_export_dwg"), // and as DWG (mitcad#8119)
       // Bodies packed for a manufacturing service (mitcad#2043).
       QStringLiteral("export_quote_package"),
       // A wing's parts written into a folder (mitcad#7785).

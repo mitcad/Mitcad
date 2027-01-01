@@ -121,6 +121,26 @@ that do not lie in one plane, pick in **Along** of Surface Extrude a
 straight edge, an axis or a plane that sets the direction. The edges are
 found again when the body changes.
 
+**Cut a surface body.** Extrude with **Operation: Cut** also trims surface
+bodies, without a separate body to trim with. Draw a closed profile, start
+Extrude, set Operation to **Cut** and let the extrusion go through the
+surface. The part of the surface inside the extruded solid goes, and
+everything outside it stays a surface: the cut adds no walls and no
+thickness, and its boundary edges can be picked like the others. For
+example, a rectangle extruded across an open cylinder makes an opening in
+each wall that it goes through. Change the distance so that the solid ends
+inside the cylinder, and only the near wall is open.
+- **Local Bodies** or **Affected components** sets which bodies are cut, as
+  for solids. One Cut can go through solids and surface bodies together.
+  Uncheck a body to leave it as it is.
+- When the cut divides a surface body, every part outside the solid stays.
+  The parts become bodies of their own.
+- A solid that only touches the surface, or does not reach it, cuts
+  nothing, and the panel says so. A surface that lies wholly inside the
+  solid is taken away, like a solid body.
+- To choose yourself which pieces stay, use **Trim**
+  ([Surface modeling](more-features.md#surface-modeling)).
+
 **Type, Extent, Direction and Start as icon buttons.** These rows of the
 Extrude panel are rows of small icon buttons instead of drop-down lists.
 The pressed button is the option that is used. Hold the pointer over a
@@ -141,6 +161,26 @@ button to see its option's name in the tooltip:
   offers only Profile Plane and Offset, and the Object button is not
   shown. If Object was chosen, Start goes back to Profile Plane. For a
   sketch profile, all three buttons are shown again.
+
+**Extrude to a face that you click.** To extrude a sketch profile up to a
+face, click the profile, then click the face. While you point at a face,
+its tooltip says **Extrude to this face**. The click sets **Extent** to
+*To Object* with that face as **Object** and shows the preview. Click
+another face to end there instead. A click on an area of the sketch still
+adds it to Profiles or takes it out. The extrusion follows the face when
+the body changes.
+- To take the click back, press Ctrl+Z (Cmd+Z on macOS) while the panel is
+  open: Extent is *Distance* again, with the distance from before, and
+  Object is empty.
+- If the extrusion cannot end at the face, the status bar says why and
+  nothing changes. For example, it cannot end at a face that it runs along.
+- This works in a new Extrude with Type *Extrude*, Direction *One Side* and
+  Extent *Distance*, as long as the distance is 0. A distance that you
+  typed or dragged, or that comes from **Default distance**, stays: set
+  Extent to *To Object* yourself, then click the face. An Extrude that you
+  edit also keeps its extent.
+- When Profiles is empty, a click on a flat face selects the face as the
+  profile.
 
 In a narrow panel, the buttons go on in a second line under the first
 one. To make the pressed option the default for new extrusions,
@@ -285,6 +325,23 @@ edit an extrusion, its Operation stays as it was saved, also when Flip,
 Start or a distance moves the solid into a body or out of it; select
 another Operation yourself to change it.
 
+**Hidden bodies stay out of a Join and an Intersect.** When you select
+Join or Intersect and pick nothing under **Local Bodies**, the extrusion
+works on the bodies that were shown when you opened the panel. It leaves out
+a body whose light bulb is off, a body of a hidden component and a body that
+Isolate leaves out. Local Bodies then says `All shown bodies`. For example,
+hide a housing and add a side to its cover with Join: the housing stays a
+body of its own. The feature keeps these bodies, so its result does not
+change when you show or hide bodies later. To join a hidden body, pick it
+under Local Bodies, for example in the Browser. If all bodies are hidden,
+the panel asks you to show or pick one: click the light bulb of a body in the
+Browser, and the panel goes on with it. The other commands with a Join or an
+Intersect, such as Revolve, Sweep and the primitives, do the same with their
+**Objects**. When a pick activates another component, for example the face
+under a gear's **Place On**, the command works on the shown bodies of that
+component. An extrusion that you edit keeps the bodies that it was saved
+with.
+
 If you want each new extrusion to start as a new body, set
 **Preferences › Extrude › Extrude starts with** to **New Body**. A new
 Extrude then always starts with New Body, also on a body's face, outward
@@ -344,7 +401,11 @@ panel and on the feature in the timeline: "a part of the joined shape
 touches the bodies at most along an edge or at a point, so it became a
 body of its own". The pointer over the warning shows where that part
 lies. To make one body of it, move the part so that it overlaps the
-body or meets it on a face. The joins of other features (Revolve, Sweep, primitives, patterns)
+body or meets it on a face. If the solid overlaps the body and
+MitCad still cannot join the two, the feature fails and says so instead of
+leaving a second body: move, turn or resize the solid a little and try
+again. A solid that lies wholly inside the body, also right at its side,
+goes into it and leaves the body as it is. The joins of other features (Revolve, Sweep, primitives, patterns)
 warn in the same way.
 
 **Two Sides and Start: Offset.** With **Direction: Two Sides**,
@@ -659,12 +720,20 @@ second of the two icon buttons in the **Type** row of the Extrude panel.
 To use sketch curves, set the type to Thin Extrude and
 select the curves in Profiles. An open curve (a line, an arc or a spline
 that bounds no area, or a curve of an open chain) also starts a Thin
-Extrude by itself: click it in Extrude while the type is Extrude, and the
-type changes to Thin Extrude (its button is then pressed) and Profiles
-takes the curve. A profile or a
-face that Profiles held before is then left out, because the walls follow
-either curves or profiles. The same happens when you select open curves
-before you start Extrude. A curve that bounds an area is not taken while
+Extrude by itself while Profiles is empty: click it in Extrude while the
+type is Extrude, and the type changes to Thin Extrude (its button is then
+pressed) and Profiles takes the curve. The same happens when you select
+open curves before you start Extrude; a profile or a face selected with
+them is then left out, because the walls follow either curves or profiles.
+When Profiles already holds areas or a face, a click on an open curve
+changes nothing: a click beside an area does not lose your selection. A
+note below Profiles says that the line does not close an area, and **Use
+Thin Extrude** in the note changes the type and takes the line alone. When
+the line has an open end, the note says so. To find the gap, edit the
+sketch and select **Open Ends** in the Sketch Palette ([Sketch
+mode](sketches.md#sketch-mode)). When you set the type back to Extrude,
+the areas or the face that a curve left out come back to Profiles, and the
+curve goes. A curve that bounds an area is not taken while
 the type is Extrude: click inside the area for a solid, or set the type
 to Thin Extrude first for walls along the curve. With the type set to
 Thin Extrude first, the first curve that you click also leaves out the
@@ -937,6 +1006,19 @@ comes so close to the next turn that they touch, the two are joined into
 one solid, as on a closed spring. A coil whose section would reach its
 axis with the added rise is refused.
 
+For a spring wound closed, make the *Section Size* of a circular section the
+same as the pitch: the turns then touch. A larger size is refused, because the
+turns would overlap, and so is the same size with a square or triangular
+section or with flat ends.
+
+**Start Setback** and **End Setback** leave out a part of the coil at its
+start and at its end, for example to make room for the bend into a hook or a
+loop. The turns between stay exactly where they are. Choose for each end how
+to measure what is left out: by *Angle*, by *Arc Length* along the coil, by
+*Ratio* (0.1 is a tenth of the whole length) or by *Axial Distance*. Both are 0
+at first. A Spiral does not rise, so it takes no Axial Distance. **Helix Curve**
+has the same two setbacks.
+
 ### Sweep
 
 The profile of a **Sweep** can also be sketch curves that close a shape,
@@ -998,15 +1080,39 @@ degrees): make the angle closer to zero, or the path shorter. The Taper
 Angle is not taken with the Parallel orientation or round a whole closed
 path.
 
+**Twist Angle** turns the profile about the path as it is swept, by up to
+1000 turns (360000 degrees) either way. Round a
+whole closed path it works when it turns the profile onto itself, so that
+the end of the sweep meets its start and makes a twisted ring. A
+multiple of 360 degrees does that for any profile. A profile that looks the
+same after a smaller turn about the path also closes at that angle, for
+example 180 degrees for a rectangle with its center on the path. Another
+angle is refused, and the message names the angles that close the ring. A
+closed path that does not lie in one plane turns the profile a little by
+itself; the message then names the nearest angle that makes up for that. The
+path must run on smoothly at the profile, without a corner. *Taper Angle*,
+*End Scale* and guide rails do not work round a whole closed path, because
+the end of the sweep would not match its start. To use them, or any other
+twist, make *Distance 1* less than 1. **Surface Sweep** follows the same rule.
+Open curves, such as a line that makes a twisted strip, close at multiples of
+360 degrees only.
+
 The *Path* is curves of one sketch joined end to end, edges of one body,
-or one curve feature. Curves from different sources, such as a sketch
-arc, a Blend Curve and a Helix Curve for a spring with a pigtail end, are
-joined first with **[Composite Curve](#composite-curve)** (the Solid
-tab's Create › Curves); then pick that one curve as the *Path*. Picked
-into *Path* together, they are refused whichever you click first: the
-panel says to join them with Composite Curve and keeps them in *Path*,
-where a click on one takes it out again. The same holds for *Guide Rail*
-and *Second Rail*, **Pipe**, a loft's rails and center line, **Offset
+or one curve feature. The *Path* of a **Sweep** also takes connected curves from
+different sources directly: select the sketch curves, edges and curve features
+one after the other, for example a sketch arc, a Blend Curve and a Helix Curve
+for a spring. They are joined as [Composite Curve](#composite-curve) joins them,
+and the first one you select sets the start. If they do not make one path, the
+message says where they branch or where the gap is. The open edges of a surface body count as its edges:
+**Pipe**'s *Path*, **Sweep**'s *Path*, *Guide Rail* and *Second Rail* and a
+loft's *Centerline* take them. With **Chain Selection** on, a click on an
+open edge takes the whole loop of open edges it belongs to; turn it off to
+take that edge alone, also beside other edges of the body. Everywhere else,
+curves from different sources are joined first with **[Composite
+Curve](#composite-curve)** (the Solid tab's Create › Curves); then pick that one
+curve. Picked together, they are refused whichever you click first: the panel
+says to join them with Composite Curve and keeps them in the field, where a click
+on one takes it out again. This holds for *Guide Rail* and *Second Rail*, **Pipe**, a loft's rails and center line, **Offset
 Curve**, **Surface Sweep**, **Surface Loft**'s rails, **Pattern on Path**
 and a plane or point along a path. Inputs that take only sketch curves
 (**Intersection Curve**'s curves, a surface's profiles, **Router Edge**)
@@ -1048,7 +1154,10 @@ at more than one point), **Pipe** warns instead,
 naming the curve of the path and the numbers: the radius it bends with
 and the smallest that works, or the piece's length and the length its
 miters need. Make the fillet larger or the pipe smaller, lengthen the
-chamfer, or choose *Rounded* corners. Only a pipe along its whole path
+chamfer, or choose *Rounded* corners. Where the pipe cannot be built, and
+for a round pipe along open edges of a surface body also where it would
+pass through itself, the message says so and names the *Section Size* to
+stay below. Only a pipe along its whole path
 is checked. **Sweep** builds a profile that passes through itself in
 pieces the same way.
 
@@ -1717,6 +1826,17 @@ propeller pulls, the arrow **Rotation** the way the first blade moves, and
 the two smaller ones are the hub's ends, and the selected station is
 highlighted.
 
+**Type** chooses between a **Propeller** and a **Wind Turbine**. A wind
+turbine's blades have their camber turned over, so that they bulge away from
+the wind, and the arrow **Wind** stands in place of **Pulls**: the wind comes
+from where the placement's normal points to and blows against it. **Rotation** is
+then as you see it from behind the rotor, looking into the wind. Blade angles
+and **Constant Pitch** are given in the same way, with the leading edge turned
+into the wind; a small turbine's angles are small, near 0° at the tip. When you
+change the type, every station, chord, profile and named parameter stays. A
+[wind turbine study](simulation.md#wind-turbine-studies-power-from-the-wind)
+estimates the power it gives.
+
 **Size**
 
 - **Diameter** is the circle the blades sweep, their tips included.
@@ -1731,7 +1851,9 @@ highlighted.
 **Blade profile.** The rows are [a wing's](#wing): a designation such as
 *NACA 4412*, the values, another family or an airfoil file. Every airfoil
 station uses this profile until you give it one of its own. **Trailing
-Edge** holds for the whole blade.
+Edge** holds for the whole blade. **Least Thickness** keeps the blade from
+getting thinner than its **Thickness** anywhere, its trailing edge and its
+tip included: a printer cannot make the thin edge of an airfoil.
 
 **Twist**
 
@@ -1749,11 +1871,12 @@ with the leading edge ahead when it is positive.
 **Stations** go from the hub outward. Each has
 
 - a **Section**: **Circle** for a round shank, **Ellipse** for the way from
-  the shank to the airfoil, or **Airfoil**. Circles come first, and the last
-  station is an airfoil;
+  the shank to the airfoil, **Airfoil**, or **Curved Plate**, a sheet as
+  thick all along with its own **Camber** and **Camber Position**. Circles
+  come first, and the last station is an airfoil or a plate;
 - its **Distance** from the shaft's axis;
-- its **Diameter** or **Chord**, for an ellipse its **Thickness**, and with
-  Blade Angles its **Blade Angle**.
+- its **Diameter** or **Chord**, for an ellipse and a plate its
+  **Thickness**, and with Blade Angles its **Blade Angle**.
 
 The longest chord can be at any station, with narrower ones outside it.
 
@@ -1761,6 +1884,9 @@ The longest chord can be at any station, with narrower ones outside it.
 
 - **Position**: **Distance** keeps the station where it is, and **Share of
   Radius** moves it when you change the diameter;
+- **Sweep**: how far the section lies back from the blade's straight axis,
+  against the way the blade moves. A negative one lies ahead;
+- **Lean**: how far it lies along the shaft, the way the propeller pulls;
 - **Profile**: **Same as Propeller** or **Own Profile**, whose values are in
   the section Station profile;
 - **Name**, which the panel and messages use.
@@ -1772,8 +1898,10 @@ blade has there, so that the blade keeps its shape until you change a value.
 profile. The **✕** of a row takes the station out. The other stations keep
 their values, names and formulas.
 
-**Tip.** **Shape** is **Flat**, **Rounded**, **Elliptical**, **Raked** or
-**Pointed**, over the last **Length** of the blade. The tip is inside the
+**Tip.** **Shape** is **Flat**, **Cylindrical**, **Rounded**,
+**Elliptical**, **Raked** or **Pointed**, the last four over the last
+**Length** of the blade. A cylindrical tip follows the round wall of a duct,
+so that the gap to it is the same everywhere. The tip is inside the
 diameter: a longer one starts farther in, and the diameter does not change.
 **Chord Reference** is the point of the chord that stays in place while the
 chord gets shorter: its middle, its quarter chord or a **Custom Position**.
@@ -1822,6 +1950,120 @@ differ by a few percent, because it cuts the blade with cylinders around the
 shaft. The model's definition is in
 [reference/solid-features.md](../../core/model-api/src/reference/solid-features.md#propeller-a-hub-and-equal-blades).
 
+
+### Fan
+
+**Fan** (Create, after Propeller) makes a fan with what it turns in: an axial
+fan in a square frame as in a computer, a ducted fan as in a model aircraft,
+or a blower with a spiral housing. Choose a type and a size, and the fan is
+there with values that fit each other; then change what you want to be
+different. Every value is a parameter: you can name it, write a formula in it
+and use it in other features.
+
+**Place it.** Choose the **Type** first, then select in **Place On** where the
+fan goes ([Placing a feature](more-features.md#placing-a-feature)). The middle
+of the hub lies there, of a blower the wheel's back. The placement's normal
+points to where the air comes from, the front of the fan. In the view, **Air
+Flow** is the way the air leaves, and **Rotation** the way the first blade
+moves.
+
+**Size fills in the rest.** When you change the frame's size, or the rotor's
+diameter of the other types, the other values follow. A value you have given
+yourself stays. If a fan of the new size has no room for it, the panel says
+which value and why, and puts one in that fits; yours comes back with a size
+that has room for it. **Hub** and a blower's **Curved** fill in values in the
+same way.
+
+**For all types**
+
+- **Blades** is how many there are, and **Rotation** is **Clockwise** or
+  **Counterclockwise** as you see it from behind, looking to where the air
+  comes from.
+- **Hub** is **Plain**, a cylinder; a **Motor Cup**, which goes over the motor
+  and is **Open To** the back or the front; or a **Spinner**, a cylinder with
+  a nose. **Shaft Bore** makes a hole for the shaft, with **D-Shaft Flat** for
+  one with a flat side, and **Screw Holes** a circle of holes round it.
+- **Bodies**: the rotor, the housing and a blower's lid are bodies of their
+  own, *Rotor*, *Housing* and *Lid*. A [fan
+  study](simulation.md#fan-studies-pressure-flow-and-thrust) estimates from them
+  what the fan does. You can leave any of them out, for
+  example to use a motor's own housing.
+
+#### An axial fan
+
+![An axial fan from the front, with its rotor in a square frame, and cut along the shaft, with the motor cup, the tip gap and the motor mount behind the rotor](../images/fan/axial.svg)
+
+This is what the panel starts with: a frame of 120 mm, 25 mm deep, with screw
+holes 105 mm apart. **Frame Size** has the usual sizes with their hole
+spacings, and **Custom Size** takes any other:
+
+| Frame | Hole spacing |
+| --- | --- |
+| 40 mm | 32 mm |
+| 60 mm | 50 mm |
+| 80 mm | 71.5 mm |
+| 92 mm | 82.5 mm |
+| 120 mm | 105 mm |
+| 140 mm | 124.5 mm |
+
+- **Tip Gap** is between the blades and the opening of the frame. The opening
+  follows the **Rotor Diameter** and keeps the gap.
+- **Motor Mount** is the disk for the motor, held by **Struts** that can lean
+  (**Strut Lean**), at the back or the front.
+- Without **Frame** you get the rotor alone, and its diameter is the size.
+- **Uneven Spacing** moves the blades from their even places, so that the tone
+  spreads over several pitches. The panel shows the angles. The rotor stays
+  balanced: its center of mass lies on the shaft.
+
+The blades have the rows of a [propeller](#propeller): stations with a
+section, a chord and an angle each, twist and tip. An axial fan starts with
+curved plates. The tip is **Cylindrical**, so that the gap is the same along
+the whole tip. **Tip Ring** joins the tips by a ring that turns with them, and
+**Hub Blend** rounds the edges at the hub.
+
+#### A ducted fan
+
+![A ducted fan cut along the shaft: the inlet lip, the rotor with its spinner, the stator blades that hold the motor housing with its tail cone, and the outlet nozzle](../images/fan/ducted.svg)
+
+The panel starts with a rotor of 70 mm with six blades.
+
+- **Duct Wall**, **Duct in Front** and **Duct Length** are the duct's.
+  **Inlet Lip** rounds its front edge; with a **Lip Radius** larger than the
+  wall it turns outward.
+- **Outlet Nozzle** narrows the duct's end. **Outlet Area** is the free area
+  there, in percent of the area the blades sweep.
+- **Stator** stands behind the rotor, takes the twist out of the air and holds
+  the motor housing with its **Tail Cone**. **Room for Motor** is open to the
+  rotor. **Wire Gap** is an opening for the motor's wires.
+- When the numbers of rotor and stator blades have a common factor, for
+  example 6 and 9, the panel says that several blades pass stator blades at
+  the same moment, which makes the tone louder. Six and five are quieter.
+
+#### A blower
+
+![A blower from the front without its lid, the wheel in the spiral housing that grows from the tongue to the outlet, and cut along the shaft with the lid](../images/fan/blower.svg)
+
+The panel starts with a wheel of 80 mm.
+
+- **Curved** says how the blades leave the wheel: **Backward**, against the
+  rotation, as in the picture; **Straight**; or **Forward**, which has many
+  short blades. The **Outlet Angle** is under 90°, 90° or over it.
+- **Front Shroud** covers the blades' front edges, and **Splitter Blades** puts
+  a shorter blade between every two.
+- **Spiral Housing** begins at the tongue, **Tongue Gap** outside the wheel,
+  and is **Spiral Growth** farther out after one turn. **Outlet Direction**
+  turns it about the shaft. **Inlet in Back Too** lets the air in from both
+  sides. **Mounting Ears** have a screw hole each and go through the lid.
+
+**What stands on a fan stays.** The bodies and their faces keep their identity
+when you change a size, the number of blades or a part. So a hole in the
+housing, or a sketch on the hub, stays where it was made.
+
+MitCad refuses, and says why, a bore too large for the hub, blades that run
+into each other, a rotor that touches its housing, a motor that does not fit,
+walls and gaps of zero or less, and a spiral that closes on itself. It does
+not check noise or strength. The model's definition is in
+[reference/solid-features.md](../../core/model-api/src/reference/solid-features.md#fan-axial-ducted-and-blower).
 ### Intersection Curve
 
 **Intersection Curve** (Create, after Pipe) makes a 3D curve from two
@@ -1952,6 +2194,9 @@ example for a thread or a spring on a shaft.
   turn, a conical helix. A negative Growth moves it in.
 - The curve is right-handed or left-handed. *Flip* makes it rise the
   other way along the axis.
+- *Start Setback* and *End Setback* leave out a part at the start and at the
+  end, measured by Angle, Arc Length, Ratio or Axial Distance, as for a Coil. The
+  rest of the curve stays where it is.
 
 The curve is a path in the same way as the curve of an Intersection
 Curve. Select it in the view or in the timeline for Sweep, Pipe, Loft,
@@ -2091,6 +2336,14 @@ pigtail's center line, a Helix Curve for the coils, and a Blend Curve from
 the arc's end to the helix's start; a Composite Curve then joins the
 three into one path for a Pipe. A Helix Curve with Growth is joined at the
 very start or end of its whole curve.
+
+Such a curve can be in several separate parts: where a plane cuts a tube
+lengthwise, an Intersection Curve is two lines. Each end of each open part
+can be joined, also two ends of the same Intersection Curve: point at the
+part near the end you want, and the dashed ring shows which one a click
+takes. A closed part has no end to join. If the curve changes so much that
+the part you picked can no longer be found, the blend shows a message on it
+in the timeline: edit it and pick the end again.
 
 1. Start **Blend Curve** and click *Curve 1* near the end to join: a
    line, an arc or an open spline of a sketch or a 3D sketch, an edge of
@@ -2272,9 +2525,10 @@ freeform face it is not a straight line between the points but follows
 the face's shape.
 
 1. Start **Curve on Face** and click the *Face* where the curve starts.
-   That click is the first point.
-2. Click the face where the curve should run through next, and so on to
-   its end. The panel counts the points.
+   This click only selects the face; it places no point. A face that you
+   selected before you started the command is taken as the *Face* at once.
+2. Click the face where the curve should start, then where it should run
+   through next, and so on to its end. The panel counts the points.
 3. Click **OK** when the preview shows the curve you want.
 
 - The points are marked on the face with their numbers. Drag a point to
@@ -2282,7 +2536,7 @@ the face's shape.
 - A click on the curve between two points inserts a point there; a click
   on a point that is already there takes it out again; a click elsewhere
   on the face adds a point at the end. A click on a face of another body
-  starts again on that face.
+  starts again: it selects that face, without a point.
 - The curve can run over several faces of one body: click a neighboring
   face of the same body and it is added to *Face* along with the point
   you clicked (the panel counts the faces and the points). The faces must
@@ -2297,9 +2551,12 @@ the face's shape.
   between them. Faces that do not meet at all are refused the same way.
   Dragging a point moves it over any of the curve's faces. To choose the
   faces again, clear *Face* with its ✕ and click the faces you want; the
-  points stay.
+  points stay. The first of these clicks only selects its face; a click on
+  a further face also adds a point there.
 - **Undo** (Ctrl+Z) while the panel is open takes back the last change of
-  the points: a click, a drag or an inserted point, one at a time.
+  the points: a click, a drag or an inserted point, one at a time. The
+  click that selected the face is a step of its own: after Undo of the
+  first point the face is still selected.
 - To change the points later, edit the curve from the timeline: the
   panel opens with its points, and you drag, insert and take out points
   as before. This works the same way in a component, whether the face is
@@ -2312,6 +2569,9 @@ the face's shape.
   - *Coincident*: the end goes to the end of the curve or edge you pick
     as its *Start Target* or *End Target* (the end nearer this curve's
     end), or to the sketch point or vertex you pick.
+  - If the curve you pick is in several separate parts, as an Intersection
+    Curve can be, the end meets the part you click, at its end nearer to
+    the click.
   - *Tangent*: also leaves (or arrives) along that curve's direction, as
     a smooth continuation of it.
   - *Curvature*: also bends as that curve does where they meet.
@@ -2425,6 +2685,13 @@ draft.
 - To split a body at its parting line, use **Split Face** with the curve as
   the *Splitting Tool*. The edges it makes can be the *Parting Line* of a
   **Draft**.
+- To make a parting surface, use **Surface Extrude** (Surface tab) with the
+  curve under *Profiles*. Under *Along* pick the way the surface runs out of
+  the part, square to the way the mold opens: an axis, a straight edge, a
+  sketch line or a plane. Where the curve goes around the part, one straight
+  direction does not lead away from it on every side.
+- [Draft Analysis](modify-features.md#draft-analysis) can open this command with
+  its bodies and its pull direction.
 - The curves follow the body when you change it. Edit them from the timeline
   to pick other faces, another direction or another angle.
 - Curves that lie apart, such as the inner and the outer outline of a ring,
@@ -2433,7 +2700,9 @@ draft.
 - Flat faces have no such curve, and neither has a cylinder or a cone that
   stands along the direction. A sharp edge where faces lean to opposite
   sides is part of the parting line, but not of this curve: select that edge
-  itself in **Draft**.
+  itself in **Draft**, or as a profile of **Surface Extrude**. On a part with
+  flat faces only, such as a plate with straight slots, the parting line is
+  made of such edges alone and the command finds no curve.
 - The curve shows in the Browser in the Construction folder, with a light
   bulb.
 
@@ -2667,6 +2936,23 @@ the next. Click **Add Match**, then pick one point on each section in
 the sections' order (a sketch point, a vertex or a construction point);
 the loft runs along one line through the picked points. Use matches to
 untwist a loft, or to join a circle's point to a square's corner.
+
+A round rim has few points to pick. Make more before you start the loft,
+for example to untwist a **Surface Loft** between the openings of two tubes:
+
+1. Start **Point Along Path** (Surface tab, Curves; also in Create, Curves
+   and in Construct) and click the first rim. Set **Distance**, or drag the
+   arrow, to put the point where the loft is to start, and click **OK**.
+2. Make a second point in the same way on the other rim, at the position
+   that is to meet the first.
+3. Start **Surface Loft** and pick the two rims in **Sections**.
+4. Click **Add Match**. Pick the point on the rim that is first in
+   **Sections**, then the point on the second rim.
+
+To pair more positions, make a point on each rim for every pair and add a
+match for each. The matches must follow each other in the same order round
+both rims.
+
 Matching points are not used with rails or along a centerline. In a
 hollow loft, pick the points of one match all on the outer outlines or
 all on the openings. A match saved with points given as coordinates is a
@@ -3005,6 +3291,13 @@ countersink, counterdrill, taper or thread. For printed parts, it can also
 make a nut pocket or a press fit (below).
 
 **Flip**, next to the placement, turns the hole round.
+
+**Tolerance of the diameter.** Click **±** beside **Diameter** to give the
+hole a tolerance: ±, deviations, limits or an ISO 286 fit code such as `H7`.
+You type it in the design's length unit. The panel shows it under the
+diameter, and the hole callouts write it after the diameter, on the model
+and in drawings. The hole is still cut at its diameter. A tapped hole, a
+press fit and a nut pocket in a hole that is there already take none.
 
 **Holes at the points of a sketch.** With **From Sketch**, click as many
 points of one sketch as you need: each click on a point adds a hole to

@@ -10,6 +10,12 @@
 
 namespace mitcad::cmd {
 
+bool picksFaceOnly(const Selection& chosen, const SelectionItem& item) {
+  return std::none_of(chosen.begin(), chosen.end(), [&item](const SelectionItem& face) {
+    return face.owner == item.owner && face.occurrence == item.occurrence;
+  });
+}
+
 std::pair<double, double> alongPolyline(const std::vector<gp_Pnt>& line, const gp_Pnt& p) {
   double nearest = std::numeric_limits<double>::infinity();
   double where = 0.0;

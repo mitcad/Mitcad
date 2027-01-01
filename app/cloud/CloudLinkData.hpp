@@ -45,6 +45,9 @@ bool isLink(const QString& argument);
 QString socketNameFor(const QString& settingsFile, const QString& user, const QString& runtimeDir);
 // This run's: from QSettings' file, the user's name and the runtime folder.
 QString socketName();
+// This run's socket of a MitCad that is still starting (StartupHandover.hpp,
+// mitcad#8097): "mitcad-start-<key>" at the same place, with the same key.
+QString startSocketName();
 
 // What a forwarding connection sent so far: still waiting for its line's
 // end, its one link, or refused (longer than kMaxForwardedBytes, or not

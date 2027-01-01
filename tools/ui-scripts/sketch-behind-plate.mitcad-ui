@@ -25,7 +25,10 @@
 # did; the ones on the block's top face and on its edge show. In step 6 the
 # two are selected in the isometric view and the third added from the pick
 # list, which lists what the plate hides: the two balls show whole, there and
-# at the shallow angle, and the third not at all.
+# at the shallow angle, and the third not at all. In step 7 the point behind
+# the plate is seen in perspective from 1.2 m, where the other two points of
+# its sketch lie behind the eye (W-352): how far behind a face a point may lie
+# was taken nearest to the eye for all three, and it showed through the plate.
 # Run by tools/ui-sketch-behind-plate-test.sh, Floating.
 expect-ever 'View area'
 wait-idle
@@ -170,6 +173,16 @@ mark
 key Escape
 wait-log '^Selected: nothing$' 20
 wait-idle
+
+# 7. In perspective, close: the eye at about (2050, 60, 510).
+command view.perspective
+wait-idle
+expect-view-projection perspective
+view-look -0.457,0.785,-0.419
+view-scale 1 1500,1000,5
+wait-idle
+capture-view-point-pixel plateClose 1400,900,5
+expect-view-area near '${plateClose}' 12 1420,920,5 1580,920,5 1580,1080,5 1420,1080,5
 
 # As they were, for the next run.
 mark

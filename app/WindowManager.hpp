@@ -31,7 +31,9 @@ public:
   void coverFloatingPanelsAgain();
   MainWindow* createWindow(bool demo = false, MainWindow* source = nullptr, bool separate = false);
   MainWindow* newWindow(MainWindow* source = nullptr);
-  MainWindow* newDocument(MainWindow* source, const QString& preset);
+  // `made`: MainWindow::newDocument.
+  MainWindow* newDocument(MainWindow* source, const QString& preset,
+                          const std::function<void(MainWindow*)>& made = {});
   // replaceAsked: the source asked its save question already, to replace
   // its design (Open in the current window); its own file is then read
   // again instead of only being brought forward. A design open already is
@@ -41,6 +43,13 @@ public:
   // empty). A failed or cancelled open in a new window closes that window
   // and presents the source again.
   MainWindow* openFile(MainWindow* source, const QString& path, QString& error, bool replaceAsked = false);
+  // A design that has no file of its own (a version, mitcad#8207) opened by
+  // `open` where openFile puts a design: in `source` while that is reusable
+  // or designs open in the current window (`open` asks about its changes),
+  // else in a new window beside it. A failed or cancelled open closes the
+  // window made for it and presents the source again.
+  MainWindow* openUnsaved(MainWindow* source, const QString& name,
+                          const std::function<bool(MainWindow& target, QString& error)>& open, QString& error);
   MainWindow* findByPath(const QString& path) const;
   // Opens `path` in a window of its own beside `source` (a new tab), or
   // brings forward the window that has it open already; never replaces
@@ -102,6 +111,8 @@ public:
   // design is open, when it is being opened. Not when `hidden` closed or
   // moved to another window, nor when it is shown again meanwhile.
   void parametersLeft(MainWindow* hidden);
+  // The design shown in the window where `hidden` is a hidden tab, or null.
+  MainWindow* shownInPlaceOf(MainWindow* hidden) const;
   // Restore Default Layout (mitcad#2070): the Docked layout's kept dock
   // arrangement forgotten and every window's docks back in their default
   // arrangement at once; the Timeline shown and at the bottom of every
@@ -141,8 +152,6 @@ private:
   void whenFree(MainWindow* target, std::function<void()> call);
   // parametersLeft, once the tab is chosen.
   void showParametersFor(MainWindow* hidden);
-  // The design shown in the window where `hidden` is a hidden tab, or null.
-  MainWindow* shownInPlaceOf(MainWindow* hidden) const;
   void beginOpening(const QString& path, MainWindow* target);
   void endOpening(const QString& path, const QPointer<MainWindow>& target);
   // An open stopped by a model error (mitcad#4335, framework/OpenSteps.hpp):

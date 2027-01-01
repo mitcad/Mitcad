@@ -1,0 +1,168 @@
+# SPDX-License-Identifier: MIT
+# Clear appearances see-through in the shaded view (mitcad#8199, GitHub
+# mitcad/Mitcad#2169) on clear-appearances.json, from the front: a red slab
+# behind blocks of Glass, of Polycarbonate, one with clear faces, one in the
+# design's clear appearance Pane, and eight placed panels in Pane. Run by
+# tools/ui-clear-appearances-test.sh in the default style (Shaded with
+# Visible Edges Only).
+#   1. The slab shows through each of them, and a click on the Glass block,
+#      the Polycarbonate block, the clear face and a placed panel takes the
+#      face in front.
+#   2. Pane made opaque in the same color: the block, the clear faces and the
+#      placed panels hide the slab, in Pane's blue; clear again: it shows
+#      again. No presentation of the look before stays. A little less clear
+#      than at first, so that the blocks are drawn anew and do not come back
+#      from their objects set aside.
+#   3. From the isometric view a click over the Glass block's back edge takes
+#      its front face, as an opaque body's.
+#   4. Zoomed out, a click over the edge of an insert 2 mm behind the front
+#      of the Glass block and of a placed panel takes the clear face, not
+#      the edge (mitcad#5209); the Glass block's also after it was hidden and
+#      shown again from its objects set aside. In Wireframe, which draws no
+#      faces, the same clicks take the edges: they are within reach.
+#   5. The Glass block Transparent too: as see-through as its glass, not only
+#      the default 75 %, and a click goes through it to the slab.
+expect-ever 'View area' 600
+wait-idle 600
+expect-ever '^View body objects: 8 for 15 bodies \(7 drawn alone, 8 copies in 1 instanced set\)$' 60
+command view.orthographic
+wait-idle
+command view.front
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The slab between two blocks, and through each of them.
+capture-view-point-pixel red 55,40,15
+expect-view-point-pixel 55,40,15 nearer '#cc1a1a' '#f6fafa'
+expect-view-point-pixel 30,0,15 nearer '${red}' '#f6fafa'
+expect-view-point-pixel 80,0,15 nearer '${red}' '#f4f6f8'
+expect-view-point-pixel 130,0,15 nearer '${red}' '#3366cc'
+expect-view-point-pixel 130,0,15 nearer '${red}' '#339933'
+expect-view-point-pixel 180,0,15 nearer '${red}' '#3366cc'
+expect-view-point-pixel 220,0,15 nearer '${red}' '#3366cc'
+expect-view-point-pixel 310,0,15 nearer '${red}' '#3366cc'
+mark
+click-view-point 30,0,15
+wait-log '^Selected: 1 face \[face F2:side0 of F2[.]b0' 20
+wait-idle
+mark
+click-view-point 80,0,15
+wait-log '^Selected: 1 face \[face F3:side0 of F3[.]b0' 20
+wait-idle
+mark
+click-view-point 130,0,15
+wait-log '^Selected: 1 face \[face F4:side0 of F4[.]b0' 20
+wait-idle
+mark
+click-view-point 310,0,15
+wait-log '^Selected: 1 face \[face F6:side0 of F6[.]b0 in ' 20
+wait-idle
+mark
+key Escape
+wait-log '^Selected: nothing' 20
+move-view-point 105,0,35
+wait-idle
+
+# 2. Pane opaque in the same color, and clear again.
+mark
+model-command '{"cmd":"edit_appearance","id":"pane","transmission":0}'
+wait-idle
+expect-view-point-pixel 130,0,15 nearer '#3366cc' '${red}'
+expect-view-point-pixel 180,0,15 nearer '#3366cc' '${red}'
+expect-view-point-pixel 310,0,15 nearer '#3366cc' '${red}'
+expect-view-point-pixel 30,0,15 nearer '${red}' '#f6fafa'
+mark
+model-command '{"cmd":"edit_appearance","id":"pane","transmission":0.9}'
+wait-idle
+expect-view-point-pixel 130,0,15 nearer '${red}' '#3366cc'
+expect-view-point-pixel 180,0,15 nearer '${red}' '#3366cc'
+expect-view-point-pixel 310,0,15 nearer '${red}' '#3366cc'
+
+# 3. The Glass block's back edge (x 10, y 10) through its front face.
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+mark
+click-view-point 10,10,10
+wait-log '^Selected: 1 face \[face F2:side0 of F2[.]b0' 20
+wait-idle
+mark
+key Escape
+wait-log '^Selected: nothing' 20
+command view.front
+wait-idle
+command view.fit
+wait-idle
+
+# 4. The inserts' top edges, 2 mm behind the clear fronts, zoomed out: an
+# edge comes before a face up to 6 pixels' depth in front of it, 3.6 mm here.
+view-scale 0.6
+wait-idle
+mark
+click-view-point 42,0,15
+wait-log '^Selected: 1 (face|edge|vertex) ' 20
+wait-idle
+expect-no-log '^Selected: .* of F8[.]b0'
+wait-log '^Selected: 1 face \[face F2:side0 of F2[.]b0' 20
+mark
+click-view-point 370,0,15
+wait-log '^Selected: 1 (face|edge|vertex) ' 20
+wait-idle
+expect-no-log '^Selected: .* of F9[.]b0'
+wait-log '^Selected: 1 face \[face F6:side0 of F6[.]b0 in ' 20
+# The Glass block hidden and shown again, from its objects set aside: its face
+# hides the insert's edge as before.
+mark
+model-command '{"cmd":"set_body_visible","uid":"F2.b0","visible":false}'
+wait-log '^View bodies set aside: .*F2[.]b0' 20
+wait-idle
+mark
+model-command '{"cmd":"set_body_visible","uid":"F2.b0","visible":true}'
+wait-log '^View bodies shown again as set aside: F2[.]b0$' 20
+wait-idle
+mark
+click-view-point 42,0,15
+wait-log '^Selected: 1 (face|edge|vertex) ' 20
+wait-idle
+expect-no-log '^Selected: .* of F8[.]b0'
+wait-log '^Selected: 1 face \[face F2:side0 of F2[.]b0' 20
+# The control: no face hides in Wireframe, so the same clicks take the edges.
+# If they did not, the clicks above would show nothing.
+mark
+command view.style.wireframe
+wait-log '^Visual style Wireframe$' 10
+wait-idle
+focus-main
+mark
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+mark
+click-view-point 42,0,15
+wait-log '^Selected: 1 edge \[edge .* of F8[.]b0' 20
+wait-idle
+mark
+click-view-point 370,0,15
+wait-log '^Selected: 1 edge \[edge .* of F9[.]b0' 20
+wait-idle
+mark
+key Escape
+wait-log '^Selected: nothing' 20
+mark
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
+command view.fit
+wait-idle
+
+# 5. Transparent by hand as well.
+mark
+model-command '{"cmd":"set_body_transparent","uid":"F2.b0","transparent":true}'
+wait-log '^View transparent faces: 1 body at 90%$' 20
+wait-idle
+click-view-point 30,0,15
+wait-log '^Selected: 1 face \[face F1:side0 of F1[.]b0' 20
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed|View drawn look differs|in another look than its own'

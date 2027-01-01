@@ -14,6 +14,7 @@ and baffles beside what was measured of them (loudspeaker_measured.py).
 
 import time
 
+import loudspeaker_measured
 from loudspeaker_design import (Driver, Folder, Speaker, arguments, check, close)
 
 SMALL = {"re": 3.4, "le": 0, "fs": 110, "qms": 4, "qes": 0.6, "vas": 1.2, "sd": 34, "xmax": 3}
@@ -40,6 +41,7 @@ def apart(one, other, what):
 
 
 def short(folder):
+    folder.forget("parts", "whole", "direct", "iterative")
     # The finest mesh of the outside costs the most by far: what does not need
     # 5 kHz goes to 2 kHz.
     small_box(folder, "small", 2000)
@@ -81,12 +83,15 @@ def short(folder):
 
 
 def long(folder):
+    # Solves of an earlier run in this folder would be taken as they are,
+    # whatever the program does now, and tell the test runner of a quick test
+    # on one core.
+    folder.forget("high", *loudspeaker_measured.CACHES)
     small_box(folder, "high", 20000, method="auto", lowest=5000)
     started = time.monotonic()
     answer = folder.solve("high.mitcad", "Loudspeaker1", "--cache", "high", timeout=6 * 3600)
     check(answer["complete"], "20 kHz solved whole")
     print(f"to 20 kHz: {answer['outside']['solved']} frequencies in {time.monotonic() - started:.0f} s")
-    import loudspeaker_measured
     loudspeaker_measured.compare(folder)
 
 

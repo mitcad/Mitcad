@@ -7,9 +7,11 @@
 #      the text as one entry. The T clicked out leaves the other twelve
 #      strokes, clicked back in it is the text again. The distance starts at
 #      0, so nothing is previewed until step 2 types one.
-#   2. Profiles cleared: a frame around the first two letters takes those
-#      two, a frame around the whole text then makes it the text, the
-#      openings of the a and the e left out. Add User Parameter opened from
+#   2. Profiles cleared: a click on the text's outline takes the text, with
+#      no note about an open curve. Cleared again: a frame around the first
+#      two letters takes those two, a frame around the whole text then
+#      makes it the text, the openings of the a and the e left out. Add User
+#      Parameter opened from
 #      the distance shows how a text is written once its Unit is Text.
 #      Extruded 5 mm.
 #      Support Regions takes the other sketch's text, framed into its
@@ -49,7 +51,20 @@ click-pick 'profile F5/r[{]t1[.]g0[.]c0[}]'
 wait-log '^Extrude Profiles: 1 profile [[]profile r[{]t1[}] of F5[]]'
 wait-idle 30
 
-# 2. Frames: a part of the text, then all of it.
+# 2. The outline clicked, 5 pixels above the bar of the T (its top is 14.277 mm
+# over the baseline; the letter is picked up to 3 pixels away, the outline up
+# to 6): the text, and no note about an open curve.
+mark
+button '.*' clear_profiles
+wait-log '^Extrude Profiles: nothing$'
+wait-idle 30
+mark
+click-view-point-offset 5.5,34.277,0 0 -5
+wait-log '^Extrude Profiles: 1 profile [[]profile r[{]t1[}] of F5[]]'
+wait-idle 30
+expect-no-log '^Extrude Profiles: open sketch curve'
+expect-no-widget note_action_0
+# Frames: a part of the text, then all of it.
 mark
 button '.*' clear_profiles
 wait-log '^Extrude Profiles: nothing$'

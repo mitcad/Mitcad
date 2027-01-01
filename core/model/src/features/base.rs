@@ -263,6 +263,45 @@ impl<P> BaseDef<P> {
         }
     }
 
+    /// The definition without the geometry of its bodies (mitcad#8062):
+    /// each body's B-rep data by its size alone, and no control cage;
+    /// everything else as it is. The `feature` query's `brief` answer, which
+    /// a card or tooltip about the feature reads instead of having the
+    /// stored geometry of an import written out. Only to be written: its
+    /// B-reps are those of [`Brep::without_data`].
+    pub fn brief(&self) -> Self {
+        let bodies = self
+            .bodies
+            .iter()
+            .map(|body| BaseBody {
+                name: body.name.clone(),
+                color: body.color,
+                mesh: body.mesh,
+                brep: body.brep.without_data(),
+                number: body.number,
+                first_face: body.first_face,
+                cage: None,
+                material: body.material.clone(),
+                appearance: body.appearance.clone(),
+                face_appearances: body.face_appearances.clone(),
+                grain: body.grain,
+                face_materials: body.face_materials.clone(),
+                source: body.source.clone(),
+                reference: body.reference,
+                wing: body.wing.clone(),
+            })
+            .collect();
+        Self {
+            bodies,
+            operation: self.operation,
+            participants: self.participants.clone(),
+            source: self.source.clone(),
+            replaces: self.replaces.clone(),
+            linked_tree: self.linked_tree,
+            values: PhantomData,
+        }
+    }
+
     /// Writes the definition to a fingerprint (P7d): what its serde form
     /// holds, with each body's B-rep data by the data's own fingerprint.
     /// A body's cage is left out: it does not change the body.
@@ -898,7 +937,8 @@ pub struct Brep(Arc<BrepData>);
 
 #[doc(hidden)]
 pub struct BrepData {
-    /// None for a reference.
+    /// None for a reference, and for a brief definition's B-rep
+    /// (`Brep::without_data`).
     bytes: Option<Vec<u8>>,
     size: u64,
     /// Of the data; known from the start for a reference.
@@ -1064,6 +1104,25 @@ impl Brep {
         }
     }
 
+    /// This B-rep's size without its data, for [`BaseDef::brief`]: written,
+    /// it has neither `data` nor `sha256`, which would first have to be
+    /// worked out of all the data; read back it is refused. It is only to be
+    /// written: [`Brep::sha256`] and what needs it (comparing, a
+    /// fingerprint) panic. A reference has no data to leave out and stays
+    /// one.
+    pub(crate) fn without_data(&self) -> Brep {
+        if self.is_reference() {
+            return self.clone();
+        }
+        Self(Arc::new(BrepData {
+            bytes: None,
+            size: self.size(),
+            sha256: OnceLock::new(),
+            encoded: OnceLock::new(),
+            fingerprint: OnceLock::new(),
+        }))
+    }
+
     /// The data zlib-compressed, the content of its file in a project's
     /// store; None for a reference.
     pub fn stored(&self) -> Option<Vec<u8>> {
@@ -1189,7 +1248,8 @@ impl Serialize for Brep {
         }
         let (data, sha256) = match self.data() {
             Some(data) => (Some(self.encoded(data)), None),
-            None => (None, Some(self.sha256().to_string())),
+            // Neither for one without its data (`Brep::without_data`).
+            None => (None, self.0.sha256.get().map(ToString::to_string)),
         };
         BrepFile {
             format: "occt",

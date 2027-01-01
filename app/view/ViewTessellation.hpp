@@ -110,6 +110,8 @@ inline io::MeshOptions viewMeshOptionsWith(bool fastPlanes, bool checkPlanes) {
   options.interior_angle = kViewInteriorAngle;
   options.hold_face_triangles = true;
   options.small_circle_segments = viewSmallCircles() == SmallCircles::Adaptive ? kViewSmallCircleSegments : 0;
+  // A face that cannot be meshed so is drawn coarser, not as a hole (mitcad#8122).
+  options.coarser_on_failure = true;
   return options;
 }
 

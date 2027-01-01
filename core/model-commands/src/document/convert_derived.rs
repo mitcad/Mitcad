@@ -51,7 +51,7 @@ use super::copy::{CopySource, Ids, TopologyCopy, keep_measurement_sides};
 use super::{DocState, Document, ModelError, invalid};
 use crate::build::BuildMeta;
 use crate::def_json::{PARAM, Place, edit_def};
-use crate::features::derived_part::{Tilt, bounds_of, end_faces, end_plane};
+use crate::features::derived_part::{Tilt, bounds_of, end_faces};
 use crate::features::geom_ref::{GeomRef, parse_mount};
 use crate::features::joint::mount_of;
 use crate::features::sheet_folded::SheetFlangeWidth;
@@ -67,6 +67,8 @@ use crate::topo::{
     CurveId, EdgeName, FaceBoundaryRef, FaceName, RegionKey, RoleKey, SegmentKey, TopoName,
     VertexName,
 };
+use mitcad_model::MassTarget;
+use mitcad_model::internal::features::turned_end_plane;
 
 /// The undo step's name.
 pub const CONVERT_LABEL: &str = "Convert to Features";
@@ -915,11 +917,29 @@ impl<K: Kernel> ConvertDerivedOps<K> for Document<K> {
             ));
         }
         let mut angles = [0.0; 2];
-        let mut tilts = [Tilt::X; 2];
+        let mut leans = [Tilt::X.lean(); 2];
+        let mut lows = [None; 2];
         for (i, cut) in [&def.ends.a, &def.ends.b].into_iter().enumerate() {
             if let Some(cut) = cut {
                 angles[i] = value(cut.angle);
-                tilts[i] = cut.tilt.unwrap_or_default();
+                leans[i] = cut.tilt.unwrap_or_default().lean();
+                lows[i] = cut.low.map(value);
+                if let Some(turn) = cut.turn_angle {
+                    if state.parameters.is_reference(turn) {
+                        return Err(refusal(
+                            "the part's end is trimmed to a face",
+                            Vec::new(),
+                            format!(
+                                "End {} of {} follows the face it is trimmed to, which features \
+                                 of its own would not: give the end a cut of its own with Ends \
+                                 first",
+                                ["A", "B"][i],
+                                entry.name
+                            ),
+                        ));
+                    }
+                    leans[i] = mitcad_model::features::end_trim::turned_lean(value(turn));
+                }
             }
         }
         let angled = angles.map(|a| a > 1e-12);
@@ -1146,7 +1166,8 @@ impl<K: Kernel> ConvertDerivedOps<K> for Document<K> {
                 length,
                 length_param,
                 &state.parameters.name(cut.angle),
-                tilts[end],
+                leans[end],
+                lows[end],
                 &participants,
             )?);
         }
@@ -1498,6 +1519,7 @@ impl<K: Kernel> ConvertDerivedOps<K> for Document<K> {
         }
         next.feature_visibility.remove(&part);
         next.datum_display_sizes.remove(&part);
+        next.datum_display_offsets.remove(&part);
         next.datum_screen_sizes.remove(&part);
         next.import_notes.remove(&part);
         if let Some(condition) = next.bindings.suppressed_when.remove(&part) {
@@ -1516,6 +1538,16 @@ impl<K: Kernel> ConvertDerivedOps<K> for Document<K> {
         for property in self.library_snapshot(component) {
             next.properties
                 .put(PropertyOwner::Component(component), LIBRARY_SET, property);
+        }
+        // The masses its design gave the bodies are the new ones' own
+        // (mitcad#8185).
+        for (number, body) in &numbered {
+            let linked = MassTarget::Body(BodyUid::new(part, *number));
+            if let Some((_, value)) = self.inherited_mass_override(&linked) {
+                next.mass_overrides
+                    .entry(MassTarget::Body(*body))
+                    .or_insert(value);
+            }
         }
         if let Some(c) = next.assembly.component_mut(component) {
             c.build = None;
@@ -1554,8 +1586,9 @@ fn feature(value: Value) -> Result<FeatureDef<ValueInput>, ModelError> {
 /// A mitred end as features (`b`: end B, else A): a construction plane
 /// through the long side's edge at the end's angle from square (end B's
 /// moved along its normal with the length, `L · cos(angle)`), and a box on
-/// it that cuts away what is beyond, as large as the part's own cut. Returns
-/// the box's uid.
+/// it that cuts away what is beyond, as large as the part's own cut. It leans
+/// along `lean` across the section, its long side at `low` along that where
+/// the cut says it, else at the section's edge. Returns the box's uid.
 #[allow(clippy::too_many_arguments)]
 fn add_mitre(
     next: &mut DocState,
@@ -1565,15 +1598,16 @@ fn add_mitre(
     length: f64,
     length_param: &str,
     angle_param: &str,
-    tilt: Tilt,
+    lean: [f64; 3],
+    low: Option<f64>,
     participants: &[Value],
 ) -> Result<FeatureUid, ModelError> {
-    let (point, _) = end_plane(section, b, length, 0.0, tilt)
+    let (point, _) = turned_end_plane(section, b, length, 0.0, lean, low)
         .ok_or_else(|| invalid(format!("{CONVERT_LABEL}: the end's cut has no normal")))?;
     let axis = [0.0, 0.0, if b { 1.0 } else { -1.0 }];
     // About the line along the section, through the long side's edge: the
     // base plane's normal (the end's axis) turns towards the lean.
-    let line = crate::build::cross(axis, tilt.lean());
+    let line = crate::build::cross(axis, lean);
     let at_angle = next.add_feature_in(
         &feature(json!({
             "type": "construction_plane",

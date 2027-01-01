@@ -18,7 +18,9 @@ sketch lines:
 Every body's volume is worked out by hand, every hole is where it was put,
 through both parts, and nothing overlaps but the bolts' threads. The Cut
 List has the plates and the members' lengths, a second Weld Frame has
-nothing left to do. The frame is the same saved and opened again, exported
+nothing left to do. Propose Welds on a drawing of the frame gives a base
+plate's and a gusset's welds their symbols, from the joints and from the
+model's welds. The frame is the same saved and opened again, exported
 as STEP and read back, and flattened.
 
 On their own, a mitered corner and a brace at 45 degrees of 5 mm tube: they
@@ -242,6 +244,7 @@ def weld(frame, made):
     for one in answer["welds"]:
         check(one["kind"] == "fillet", f"a fillet in every corner: {one}")
         pairs[frozenset(one["components"])] = one
+    made.welds = {pair: one["uid"] for pair, one in pairs.items()}
     want = {}
     for plate, post in zip(made.base, made.posts):
         want[frozenset((plate, post))] = (3.0, 240)
@@ -319,6 +322,39 @@ def check_drawn(frame, made):
     check(labels == ["4x Ø13.5 THRU", table], f"the plate's hole note and hole table: {notes}")
 
 
+def check_proposed(frame, made):
+    """Propose Welds on a drawing of the welded frame, a base plate and a
+    gusset picked (mitcad#8029): a fillet for each of their welds, by the
+    joints and with From the Model by the model's welds."""
+    bodies = frame.bodies()
+    picks = []
+    for plate in (made.base[0], made.gussets[0]):
+        face = next(f for f in frame.faces(bodies[plate], "plane") if f["names"])["names"][0]
+        picks.append({"body": bodies[plate]["body"], "face": face})
+    base = frozenset((made.base[0], made.posts[0]))
+    want = {base, frozenset((made.gussets[0], made.posts[0])), frozenset((made.gussets[0], made.rails[0]))}
+    drawing = frame.run({"cmd": "add_drawing", "size": "A3"})["drawing"]
+    frame.run({"cmd": "add_drawing_view", "drawing": drawing, "type": "base", "direction": "front",
+               "at": [200, 150], "scale": "1:10"})
+    of_weld = {f"weld:{uid}": pair for pair, uid in made.welds.items()}
+    for from_model in (False, True):
+        what = "from the model's welds" if from_model else "from the joints"
+        answer = frame.run({"cmd": "propose_drawing_welds", "drawing": drawing, "view": 1, "picks": picks,
+                            **({"from_model": True} if from_model else {})})
+        check(not answer["skipped"], f"{what}: {answer}")
+        notes = frame.ask({"query": "drawing", "drawing": drawing})["sheets"][0]["annotations"]
+        found = {}
+        for note in notes:
+            if note["id"] in answer["annotations"]:
+                joint = note["weld"]["joint"]
+                pair = of_weld.get(joint) if from_model else frozenset(e.split(":")[0] for e in joint.split("|"))
+                found[pair] = note["weld"]
+        check(len(answer["annotations"]) == len(want) and set(found) == want, f"{what}: {answer}, {notes}")
+        for weld in found.values():
+            check(weld["arrow_side"]["symbol"] == "fillet", f"{what}: {weld}")
+        check(found[base].get("all_around"), f"{what}, a post on its base plate: {found[base]}")
+
+
 def total(frame):
     return sum(b["volume"] for b in frame.placed())
 
@@ -382,8 +418,11 @@ def main():
         check_volumes(opened, made, "opened again")
         close(total(opened), whole, "opened again: all bodies", VOLUME * whole)
         print("ok   the same opened again")
-        check_drawn(Frame(server, "welded.mitcad"), made)
+        drawn = Frame(server, "welded.mitcad")
+        check_drawn(drawn, made)
         print("ok   a plate on a cut sheet and a drawing, its holes noted and listed")
+        check_proposed(drawn, made)
+        print("ok   Propose Welds: a base plate's and a gusset's welds, from the joints and from the model")
         # Flattened, the component that holds it all: the members, the
         # plates and the bolts stay where they are, with their holes; the
         # welds are bodies without a history.

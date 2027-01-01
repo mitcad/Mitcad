@@ -34,6 +34,7 @@
 
 #include "mitcad/geometry/cancel.hpp"
 #include "mitcad/geometry/query.hpp"
+#include "sheet_cut.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry {
@@ -482,6 +483,18 @@ BooleanResult removed_material(const Shape& before, const Shape& after, double s
   detail::require_surfaces(after.occt(), "removed material");
   return detail::run("removed material", [&] {
     RemovedTimes times;
+    // (mitcad#8126) Of a surface body the part of its faces the other lacks:
+    // the boxes and cuts below work on solids.
+    const auto has_solid = [](const Shape& shape) { return TopExp_Explorer(shape.occt(), TopAbs_SOLID).More(); };
+    if (!has_solid(before) && !has_solid(after)) {
+      BooleanResult lost;
+      if (ShapePtr part = detail::sheet_without(before, after)) {
+        lost.pieces.push_back({std::move(part), {0}});
+      }
+      lost.touched = {!lost.pieces.empty()};
+      times.whole = times.lap();
+      return lost;
+    }
     const std::vector<Bnd_Box> regions = changed_regions(before, after, slack);
     times.faces = times.lap();
     if (regions.empty()) {

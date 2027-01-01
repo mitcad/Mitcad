@@ -105,13 +105,33 @@ QString alignmentText(const Snap& s) {
   return parts.join(QStringLiteral(" and "));
 }
 
+// What the sketch's point `id` at `at` is to the object snaps (snapRuns()).
+bool pointRuns(const SketchModel& model, const QString& id, const V2& at, const QSet<QString>& off) {
+  if (off.isEmpty()) {
+    return true;
+  }
+  bool end = false;
+  bool center = false;
+  for (const CurveData& c : model.curves) {
+    const bool ends = !id.isEmpty() && (c.start == id || c.end == id);
+    end = end || ends;
+    center = center || (!id.isEmpty() && c.center == id && !ends);
+  }
+  const bool origin = norm(at) < 1e-9;
+  const auto runs = [&off](const char* kind) { return !off.contains(QLatin1String(kind)); };
+  return (end && runs("endpoint")) || (center && runs("center")) || (origin && runs("origin")) ||
+         (!end && !center && !origin && runs("node"));
+}
+
 struct Candidate {
+  const SketchModel* model = nullptr;
+  const QSet<QString>* off = nullptr; // SnapSettings::off
   int rank = std::numeric_limits<int>::max(); // lower wins
   double distance = std::numeric_limits<double>::max();
   Snap snap;
 
   void offer(int r, double d, const Snap& s) {
-    if (r < rank || (r == rank && d < distance)) {
+    if ((r < rank || (r == rank && d < distance)) && snapRuns(*model, s, *off)) {
       rank = r;
       distance = d;
       snap = s;
@@ -120,6 +140,46 @@ struct Candidate {
 };
 
 } // namespace
+
+QString trackPick() { return QStringLiteral("track"); }
+
+bool snapRuns(const SketchModel& model, const Snap& snap, const QSet<QString>& off) {
+  if (off.isEmpty()) {
+    return true;
+  }
+  const auto runs = [&off](const char* kind) { return !off.contains(QLatin1String(kind)); };
+  switch (snap.kind) {
+  case Snap::Kind::Point:
+  case Snap::Kind::Center:
+    return pointRuns(model, snap.point, snap.at, off);
+  case Snap::Kind::Origin:
+    return runs("origin");
+  case Snap::Kind::Midpoint:
+  case Snap::Kind::BodyMidpoint:
+    return runs("midpoint");
+  case Snap::Kind::Quadrant:
+    return runs("quadrant");
+  case Snap::Kind::Intersection:
+    return runs("intersection") && (!snap.onExtension() || runs("extension"));
+  case Snap::Kind::OnCurve:
+    return runs(snap.extended ? "extension" : "nearest");
+  case Snap::Kind::BodyVertex:
+  case Snap::Kind::BodySectionVertex:
+    return runs("endpoint");
+  case Snap::Kind::BodyEdgeCenter:
+  case Snap::Kind::BodySectionCenter:
+    return runs("center");
+  case Snap::Kind::BodyOnEdge:
+  case Snap::Kind::BodySection:
+    return runs("nearest");
+  case Snap::Kind::None:
+  case Snap::Kind::Grid:
+  case Snap::Kind::Aligned:
+  case Snap::Kind::Placed:
+    break;
+  }
+  return true;
+}
 
 QString Snap::describe() const {
   switch (kind) {
@@ -172,6 +232,8 @@ QString Snap::describe() const {
     return QStringLiteral("center of the section of body face %1").arg(bodyItem.source);
   case Kind::Aligned:
     return alignmentText(*this);
+  case Kind::Placed:
+    return QStringLiteral("placed");
   }
   return QString();
 }
@@ -180,6 +242,15 @@ Snap snap(const SnapSettings& settings, const V2& raw, const QPointF& screen) {
   const SketchModel& model = *settings.model;
   const auto& toScreen = settings.toScreen;
   Candidate best;
+  best.model = &model;
+  best.off = &settings.off;
+  // Whether a point of the sketch lies at `hit` and takes the snap there:
+  // not one whose own object snaps do not run (mitcad#8194).
+  const auto pointWins = [&](const V2& hit) {
+    return std::any_of(model.points.begin(), model.points.end(), [&](const PointData& p) {
+      return dist(p.at, hit) < 1e-6 && (!p.axis.isEmpty() || pointRuns(model, p.id, p.at, settings.off));
+    });
+  };
 
   // Points: line ends, centres, free points.
   bool originPoint = false;
@@ -204,6 +275,10 @@ Snap snap(const SnapSettings& settings, const V2& raw, const QPointF& screen) {
         s.curve = c.id;
         break;
       }
+    }
+    if (s.kind == Snap::Kind::Center && settings.off.contains(QStringLiteral("center"))) {
+      s.kind = Snap::Kind::Point; // what else it is (mitcad#8194)
+      s.curve.clear();
     }
     // A projected point (mitcad#3182): what is drawn from it gets a point
     // of its own held on it (Convert to Unlinked Sketch Geometry's test of
@@ -301,11 +376,7 @@ Snap snap(const SnapSettings& settings, const V2& raw, const QPointF& screen) {
         if (d > kSpecialPixels) {
           continue;
         }
-        bool atPoint = false;
-        for (const PointData& p : model.points) {
-          atPoint = atPoint || dist(p.at, hit) < 1e-6;
-        }
-        if (atPoint) {
+        if (pointWins(hit)) {
           continue; // a point snap there wins
         }
         Snap s;
@@ -355,10 +426,8 @@ Snap snap(const SnapSettings& settings, const V2& raw, const QPointF& screen) {
       if (d > kSpecialPixels) {
         return;
       }
-      for (const PointData& p : model.points) {
-        if (dist(p.at, hit) < 1e-6) {
-          return; // a point snap there wins
-        }
+      if (pointWins(hit)) {
+        return; // a point snap there wins
       }
       if (!extendedA) {
         std::swap(a, b);
@@ -405,14 +474,18 @@ Snap snap(const SnapSettings& settings, const V2& raw, const QPointF& screen) {
   // vertical one, and where a guide crosses a curve near the cursor, as
   // special points. All a little further than they are, so that the
   // sketch's own geometry, the extensions and the axes win ties; a point
-  // of the sketch where they cross wins outright.
-  if (settings.alignment && !settings.alignPoints.isEmpty()) {
+  // of the sketch where they cross wins outright. The Temporary Track Point
+  // (mitcad#8194) is one more such point, whatever the setting.
+  if (settings.track || (settings.alignment && !settings.alignPoints.isEmpty())) {
     struct Anchor {
       QString id;
       V2 at;
     };
     std::vector<Anchor> anchors;
-    for (const QString& id : settings.alignPoints) {
+    if (settings.track) {
+      anchors.push_back({settings.trackId.isEmpty() ? trackPick() : settings.trackId, *settings.track});
+    }
+    for (const QString& id : settings.alignment ? settings.alignPoints : QStringList()) {
       if (anchors.size() >= 2 || settings.skipPoints.contains(id) ||
           std::any_of(anchors.begin(), anchors.end(), [&id](const Anchor& a) { return a.id == id; })) {
         continue;
@@ -425,10 +498,6 @@ Snap snap(const SnapSettings& settings, const V2& raw, const QPointF& screen) {
         anchors.push_back({id, *at});
       }
     }
-    const auto atPoint = [&model](const V2& hit) {
-      return std::any_of(model.points.begin(), model.points.end(),
-                         [&hit](const PointData& p) { return dist(p.at, hit) < 1e-6; });
-    };
     const auto alongGrid = [&settings](double along) {
       if (settings.grid && settings.gridStep > 0.0) {
         along = std::round(along / settings.gridStep) * settings.gridStep;
@@ -454,7 +523,7 @@ Snap snap(const SnapSettings& settings, const V2& raw, const QPointF& screen) {
     for (std::size_t i = 0; i < anchors.size(); ++i) {
       for (std::size_t j = 0; j < anchors.size(); ++j) {
         const V2 hit{anchors[j].at.x, anchors[i].at.y};
-        if (i == j || atPoint(hit)) {
+        if (i == j || pointWins(hit)) {
           continue; // a point snap there wins
         }
         const double d = screenDistance(toScreen(hit), screen);
@@ -478,7 +547,7 @@ Snap snap(const SnapSettings& settings, const V2& raw, const QPointF& screen) {
         for (const CurveData* other : nearby) {
           for (V2 hit : lineCrossings(guide, other->curve)) {
             (level ? hit.y : hit.x) = level ? a.at.y : a.at.x;
-            if (atPoint(hit)) {
+            if (pointWins(hit)) {
               continue;
             }
             const double d = screenDistance(toScreen(hit), screen);
@@ -524,6 +593,7 @@ Snap snap(const SnapSettings& settings, const V2& raw, const QPointF& screen) {
       Snap s;
       s.kind = Snap::Kind::OnCurve;
       s.at = alongX ? V2{along, 0.0} : V2{0.0, along};
+      s.unrounded = foot;
       s.curve = id;
       s.axis = axis;
       best.offer(2, d + kAxisTiePixels, s);
@@ -645,6 +715,7 @@ Snap snap(const SnapSettings& settings, const V2& raw, const QPointF& screen) {
     }
   }
   result.screen = screen;
+  result.trackAt = settings.track.value_or(V2{});
   return result;
 }
 
@@ -657,7 +728,7 @@ std::vector<std::pair<V2, V2>> alignmentGuides(const SketchModel& model, const S
     if (id.isEmpty()) {
       continue;
     }
-    if (const auto at = alignAnchor(model, id)) {
+    if (const auto at = id == trackPick() ? snap.trackAt : alignAnchor(model, id)) {
       guides.emplace_back(*at, snap.at);
     }
   }
@@ -714,7 +785,8 @@ QStringList snapPlaces(const SketchModel& model, const Snap& snap) {
     places << QStringLiteral("y_axis");
   }
   switch (snap.kind) {
-  case Snap::Kind::None: places << QStringLiteral("free"); break;
+  case Snap::Kind::None:
+  case Snap::Kind::Placed: places << QStringLiteral("free"); break;
   case Snap::Kind::Grid: places << QStringLiteral("grid"); break;
   case Snap::Kind::Center: places << QStringLiteral("center") << QStringLiteral("point"); break;
   case Snap::Kind::Point:

@@ -105,6 +105,10 @@ GeneralSettings GeneralSettings::load() {
       newDesignSave == QStringLiteral("project")) {
     general.newDesignSave = newDesignSave;
   }
+  general.newDesignName = settings.value(QStringLiteral("documents/newDesignName")).toString();
+  general.saveNewDesigns =
+      settings.value(QStringLiteral("documents/saveNewDesigns"), general.saveNewDesigns).toBool();
+  general.newDesignFolder = settings.value(QStringLiteral("documents/newDesignFolder")).toString();
   // Another text (an edited settings file) is the question too.
   const QString newDesignPreset =
       settings.value(QStringLiteral("documents/newDesignPreset"), general.newDesignPreset).toString();
@@ -129,6 +133,7 @@ GeneralSettings GeneralSettings::load() {
   if (startActionIds().contains(startAction)) {
     general.startAction = startAction;
   }
+  general.showSplash = settings.value(QStringLiteral("documents/showSplash"), general.showSplash).toBool();
   general.warnAfterDrag = settings.value(QStringLiteral("components/warnAfterDrag"), false).toBool();
   return general;
 }
@@ -157,10 +162,14 @@ void GeneralSettings::save() const {
   settings.setValue(QStringLiteral("documents/followInitialFolder"), followInitialFolder);
   settings.setValue(QStringLiteral("documents/idleMinutes"), idleMinutes);
   settings.setValue(QStringLiteral("documents/newDesignSave"), newDesignSave);
+  settings.setValue(QStringLiteral("documents/newDesignName"), newDesignName);
+  settings.setValue(QStringLiteral("documents/saveNewDesigns"), saveNewDesigns);
+  settings.setValue(QStringLiteral("documents/newDesignFolder"), newDesignFolder);
   settings.setValue(QStringLiteral("documents/newDesignPreset"), newDesignPreset);
   settings.setValue(QStringLiteral("documents/groundFirstComponent"), groundFirstComponent);
   settings.setValue(QStringLiteral("documents/newDesignMaterial"), newDesignMaterial);
   settings.setValue(QStringLiteral("documents/startAction"), startAction);
+  settings.setValue(QStringLiteral("documents/showSplash"), showSplash);
   settings.setValue(QStringLiteral("components/warnAfterDrag"), warnAfterDrag);
 }
 

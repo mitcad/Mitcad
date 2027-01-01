@@ -282,6 +282,9 @@ pub struct Reading {
     /// `processor::Shares::whole_core_from`, `node_limits`); 0 while not
     /// set: the long entries only (`schedule::LONG_WALL`).
     pub whole_core_from: f64,
+    /// The tests at once and the CPU gate the cluster's folder sets for its
+    /// nodes (W-133, `with_processor`, `node_limits`).
+    pub overcommit: processor::Overcommit,
     /// What the agent's `mem.reserved_unused` took off `available`
     /// (`parse_reading`, bytes): the room the node's compile scopes and
     /// distcc's jobs may still grow into, 0 while nothing compiles there.
@@ -329,6 +332,7 @@ pub fn parse_reading(json: &str) -> Result<Reading, String> {
         cores: threads as f64,
         full_cores: threads as f64,
         whole_core_from: 0.0,
+        overcommit: processor::Overcommit::default(),
         reserved,
     })
 }
@@ -353,6 +357,7 @@ pub fn with_processor(
         cores,
         full_cores,
         whole_core_from: shares.whole_core_from,
+        overcommit: shares.overcommit,
         ..reading
     }
 }
@@ -812,15 +817,23 @@ pub struct Host {
 /// filled a node's 20 threads past what it runs at full speed), at most its
 /// threads; and its whole cores (`Reading::full_cores`, mitcad#4906), which
 /// the gate counts while a long entry runs there (`schedule::whole_cores`),
-/// or an entry predicted at its `Reading::whole_core_from` or more.
+/// or an entry predicted at its `Reading::whole_core_from` or more. What the
+/// cluster's folder sets (`Reading::overcommit`, W-133) goes beside these
+/// (`Limits::tests_set`, `Limits::gate_set`): `schedule::with_settings`
+/// tells for which tests it holds.
 pub fn node_limits(base: &Limits, budget: u64, reading: &Reading) -> Limits {
     let threads = reading.threads.max(1);
+    let set = &reading.overcommit;
     Limits {
         budget,
         cores: reading.cores.max(1.0),
         max_parallel: (reading.cores.round().max(1.0) as usize).min(threads),
         full_cores: reading.full_cores,
         whole_core_from: reading.whole_core_from,
+        tests_set: set
+            .tests_per_thread
+            .map(|each| ((threads as f64 * each).round() as usize).max(1)),
+        gate_set: set.cpu_gate,
         ..*base
     }
 }
@@ -828,11 +841,15 @@ pub fn node_limits(base: &Limits, budget: u64, reading: &Reading) -> Limits {
 /// A node's room at a decision (mitcad#2870): the share left of the
 /// resource it has less of, its memory budget or its processors (the
 /// running tests' predictions, or its measured load where higher,
-/// `schedule::effective_load`); 0 to 1.
+/// `schedule::effective_load`); 0 to 1. With a CPU gate above 1 set for the
+/// nodes (`Limits::gate_set`, W-133) the processors' share is that of the
+/// gate, so that of nodes booked past full speed the one with the most
+/// memory left still goes first.
 pub fn room(host: &Host) -> f64 {
     let budget = host.limits.budget.max(1) as f64;
     let memory = 1.0 - host.running.memory as f64 / budget;
-    let cpu = 1.0 - schedule::effective_load(&host.running, &host.now, &host.limits);
+    let gate = host.limits.gate_set.unwrap_or(1.0).max(1.0);
+    let cpu = 1.0 - schedule::effective_load(&host.running, &host.now, &host.limits) / gate;
     memory.min(cpu).clamp(0.0, 1.0)
 }
 
@@ -876,6 +893,18 @@ pub fn place(
     hosts: &[Option<Host>],
     caps: &[u64],
 ) -> Option<(usize, usize)> {
+    place_or_keep(candidates, movable, hosts, caps).ok()
+}
+
+/// `place`, or where nothing starts the nodes it keeps free for one of the
+/// candidates, a rerun or a long entry (its steps 2 and 3): (host,
+/// candidate). The queue's state names them (W-164).
+pub fn place_or_keep(
+    candidates: &[Candidate],
+    movable: &[Movable],
+    hosts: &[Option<Host>],
+    caps: &[u64],
+) -> Result<(usize, usize), Vec<(usize, usize)>> {
     let mut order: Vec<(usize, &Host)> = hosts
         .iter()
         .enumerate()
@@ -898,7 +927,7 @@ pub fn place(
             host.running.count == 0 && takes(&candidates[k], &movable[k], host, caps[h])
         });
         if let Some(&(h, _)) = idle {
-            return Some((k, h));
+            return Ok((k, h));
         }
         if order.iter().any(|&(h, _)| may_leave(&movable[k], caps[h])) {
             waiting.push(k);
@@ -906,6 +935,7 @@ pub fn place(
     }
     // 2. A node held for each rerun that waits.
     let mut held: Vec<usize> = Vec::new();
+    let mut kept: Vec<(usize, usize)> = Vec::new();
     for &k in &waiting {
         let drain = order
             .iter()
@@ -915,6 +945,7 @@ pub fn place(
             .min_by(|(_, a), (_, b)| a.running.count.cmp(&b.running.count));
         if let Some(&(h, _)) = drain {
             held.push(h);
+            kept.push((h, k));
         }
     }
     order.retain(|(h, _)| !held.contains(h));
@@ -930,12 +961,13 @@ pub fn place(
             !held.contains(&h) && takes(&candidates[k], &movable[k], host, caps[h])
         });
         if let Some(&(h, _)) = on {
-            return Some((k, evenly(k, h, candidates, movable, &order, caps)));
+            return Ok((k, evenly(k, h, candidates, movable, &order, caps)));
         }
         if drained < most
             && let Some(h) = drain_for(&candidates[k], &movable[k], &order, caps, &held)
         {
             held.push(h);
+            kept.push((h, k));
             drained += 1;
         }
     }
@@ -950,9 +982,9 @@ pub fn place(
             continue;
         };
         let k = admissible[k];
-        return Some((k, evenly(k, h, candidates, movable, &order, caps)));
+        return Ok((k, evenly(k, h, candidates, movable, &order, caps)));
     }
-    None
+    Err(kept)
 }
 
 /// The node a candidate `k` that the node `h` takes goes to (`place`): `h`,
@@ -1304,7 +1336,8 @@ impl Cluster {
 /// A node's threads and what it runs at full speed (mitcad#4938), for the
 /// run's line: `20 threads, 11.5 at full speed: 6 performance cores (12
 /// threads), 8 efficiency cores`; `20 threads` alone while its processor
-/// is not known or counts each thread fully.
+/// is not known or counts each thread fully. Then what the cluster's folder
+/// sets (`processor::Overcommit`): `; up to 30 tests at once; CPU gate 2`.
 pub fn cores_line(reading: &Reading, processor: Option<&Processor>) -> String {
     let mut line = format!("{} threads", reading.threads);
     if (reading.cores - reading.threads as f64).abs() > 1e-9 {
@@ -1312,6 +1345,13 @@ pub fn cores_line(reading: &Reading, processor: Option<&Processor>) -> String {
         if let Some(p) = processor {
             line.push_str(&format!(": {}", p.line()));
         }
+    }
+    if let Some(each) = reading.overcommit.tests_per_thread {
+        let tests = (reading.threads as f64 * each).round().max(1.0);
+        line.push_str(&format!("; up to {tests} tests at once"));
+    }
+    if let Some(gate) = reading.overcommit.cpu_gate {
+        line.push_str(&format!("; CPU gate {gate}"));
     }
     line
 }
@@ -1409,6 +1449,8 @@ mod tests {
         memory_floor: 1536 << 20,
         full_cores: 0.0,
         whole_core_from: 0.0,
+        tests_set: None,
+        gate_set: None,
     };
 
     fn gib(n: f64) -> u64 {
@@ -1452,6 +1494,7 @@ mod tests {
             cores: 20.0,
             full_cores: 20.0,
             whole_core_from: 0.0,
+            overcommit: processor::Overcommit::default(),
             reserved: 0,
         };
         node_of(&reading, running)
@@ -1496,6 +1539,7 @@ mod tests {
             cores: 20.0,
             full_cores: 20.0,
             whole_core_from: 0.0,
+            overcommit: processor::Overcommit::default(),
             reserved: 0,
         };
         with_processor(reading, Some(&processor), processor::Shares::default())
@@ -1518,6 +1562,7 @@ mod tests {
             cores: 32.0,
             full_cores: 32.0,
             whole_core_from: 0.0,
+            overcommit: processor::Overcommit::default(),
             reserved: 0,
         };
         with_processor(reading, Some(&processor), processor::Shares::default())
@@ -1692,6 +1737,54 @@ mod tests {
             }
         }
         assert_eq!(on_node.len(), 10);
+    }
+
+    #[test]
+    fn a_node_takes_tests_past_its_threads_while_its_memory_holds_them() {
+        // W-133: nodes of 20 threads never ran more than 12 tests, 10 beside
+        // a long one, with at least 6.8 GiB of their memory free.
+        let set = |text: &str, reading: Reading| Reading {
+            overcommit: processor::parse_shares(text).overcommit,
+            ..reading
+        };
+        let both = "tests-per-thread 1.5\ncpu-gate 4\n";
+        let free = set(both, hybrid_node(0.0));
+        assert_eq!(filled_beside(&free, &[]), 30);
+        let long = test(300.0, 1.0, 1.0);
+        assert_eq!(filled_beside(&free, std::slice::from_ref(&long)), 29);
+        assert_eq!(
+            cores_line(&free, None),
+            "20 threads, 11.5 at full speed; up to 30 tests at once; CPU gate 4"
+        );
+        // Without memory it takes none.
+        let full = Reading {
+            available: DEFAULT_RESERVE,
+            ..free
+        };
+        assert_eq!(filled_beside(&full, &[]), 0);
+        // The tests at once alone leave the CPU gate as it is (0.9 of 11.5),
+        // and without a setting both hold as before.
+        let tests_only = set("tests-per-thread 1.5\n", hybrid_node(0.0));
+        assert_eq!(filled_beside(&tests_only, &[]), 10);
+        assert_eq!(filled_beside(&hybrid_node(0.0), &[]), 10);
+        // A timing-sensitive test and one that runs alone keep the limits
+        // from before: not on a node that other work keeps busy, and beside
+        // the first the node fills up to its own gate only.
+        let sensitive = Candidate {
+            sensitive: true,
+            ..test(30.0, 1.0, 0.25)
+        };
+        let alone = Candidate {
+            alone: true,
+            ..test(30.0, 1.0, 0.25)
+        };
+        let (host, _) = node_of(&set(both, hybrid_node(20.0)), &[]);
+        let h = host.unwrap();
+        let admits = |c: &Candidate| schedule::admit_node(c, &h.running, &h.now, &h.limits).is_ok();
+        assert!(admits(&test(30.0, 1.0, 0.25)));
+        assert!(!admits(&sensitive));
+        assert!(!admits(&alone));
+        assert_eq!(filled_beside(&free, &[sensitive]), 9);
     }
 
     #[test]
@@ -1929,6 +2022,7 @@ mod tests {
             cores: threads as f64,
             full_cores: threads as f64,
             whole_core_from: 0.0,
+            overcommit: processor::Overcommit::default(),
             reserved: 0,
         };
         let readings = [reading(16.0, 20), reading(32.0, 12)];
@@ -1951,6 +2045,7 @@ mod tests {
             cores: 20.0,
             full_cores: 20.0,
             whole_core_from: 0.0,
+            overcommit: processor::Overcommit::default(),
             reserved: 0,
         };
         // 16 GiB: at most 13.6 GiB of tests, 2 GiB kept.

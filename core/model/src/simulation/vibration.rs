@@ -325,7 +325,7 @@ impl StudyVibration {
 }
 
 /// Whether a load can swing: a force, a pressure or a moment. What pulls on
-/// the bodies' mass, a liquid and a turning propeller do not.
+/// the bodies' mass, a liquid, a turning propeller and a steady flight do not.
 fn swings(load: &LoadSpec) -> bool {
     match load {
         LoadSpec::Force { .. }
@@ -336,6 +336,7 @@ fn swings(load: &LoadSpec) -> bool {
         LoadSpec::Gravity { .. }
         | LoadSpec::Rotation { .. }
         | LoadSpec::Propeller { .. }
+        | LoadSpec::Aircraft { .. }
         | LoadSpec::PointMass { .. } => false,
     }
 }

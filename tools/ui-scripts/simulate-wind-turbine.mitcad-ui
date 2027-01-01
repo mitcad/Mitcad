@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: MIT
+# Wind turbine studies in the Simulate workspace (mitcad#8139,
+# app/command-notes/simulate-wind-turbine.md), the input script of
+# tools/ui-simulate-wind-turbine-test.sh, run in the Floating and the Docked
+# layout on tools/ui-scripts/simulate-wind-turbine.json (a rotor of 900 mm
+# whose wind comes from +Z), in a 1280 x 800 window:
+#
+#   1. the Wind Turbine tab and New Study: WindTurbine1 of the type
+#      wind_turbine;
+#   2. Wind Turbine Operating Point: the blades as read, the wind's arrow and
+#      the direction of rotation, the wind turned round and shown so before OK;
+#      Solve: the rotor gives no useful power;
+#   3. the wind turned back: solved again at once, with the turbine's power;
+#   4. Wind Turbine Results: the numbers, the three curves, the blades by the
+#      angle of attack.
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The Wind Turbine tab, New Study of every body.
+mark
+workspace SIMULATE
+wait-log '^Ribbon tab shown: SIMULATE_'
+wait-idle
+mark
+ribbon-tab SIMULATE_WIND_TURBINE
+wait-log '^Ribbon tab shown: SIMULATE_WIND_TURBINE$'
+wait-idle
+expect-ever '^Ribbon group SIMULATE_WIND_TURBINE/STUDY buttons: simulate[.]new_study, simulate[.]wind_turbine_point, simulate[.]flow_parameters' 30
+expect-command-enabled simulate.wind_turbine_point false
+expect-command-enabled simulate.wind_turbine_results false
+mark
+command simulate.new_study
+wait-log '^Command New Study started'
+key Return
+wait-log '^Simulation study added: WindTurbine1$'
+wait-log '^Simulation study type of WindTurbine1: wind_turbine$'
+expect-command-enabled simulate.wind_turbine_point true
+expect-command-enabled simulate.wind_turbine_results false
+expect-command-enabled simulate.propeller_point false
+
+# 2. The operating point: the wind from +Z, then from the other side.
+mark
+command simulate.wind_turbine_point
+wait-log '^Command Wind Turbine Operating Point started'
+wait-log '^Wind turbine blades of WindTurbine1: 3 blades, clockwise, [0-9]+ sections, wind to 0 0 -1$' 60
+wait-log '^Panel Wind Turbine Operating Point table blades: Blades: 3; Diameter: (899|900)[.0-9]*.mm; Blade start: '
+wait-log '^Panel Wind Turbine Operating Point note blades: Turns clockwise seen from behind, looking into the wind[.]'
+type-in '^Panel Wind Turbine Operating Point input wind_speed at ' '8'
+type-in '^Panel Wind Turbine Operating Point input rotation_speed at ' '900'
+key Tab
+wait-log '^Simulation scene: WindTurbine1 2 arrows [[]Wind 8[.]00.m/s; 900.rpm[]], 1 lines, 0 marks$'
+screenshot '${MITCAD_TEST_WORK}/simulate-wind-turbine-${MITCAD_TEST_LAYOUT}-wind.png'
+mark
+button '.*' input_wind_from_other_side
+wait-log '^Wind turbine blades of WindTurbine1: 3 blades, counterclockwise, [0-9]+ sections, wind to 0 0 1$' 60
+wait-log '^Panel Wind Turbine Operating Point note blades: Turns counterclockwise .*cambered the wrong way for this wind'
+mark
+button '^OK$'
+wait-log '^Wind turbine operating point of WindTurbine1: [{].*"rotation_speed":900,"temperature":15,"wind_from_other_side":true,"wind_speed":8[}]$'
+wait-idle
+mark
+command simulate.solve
+wait-log '^Simulation solve WindTurbine1 started$' 60
+wait-log '^Wind turbine solved: WindTurbine1 power ' 120
+expect-no-log '^Wind turbine solved: WindTurbine1 power [4-9][0-9][.][0-9].W, '
+wait-idle
+
+# 3. The wind turned back: a solved study is solved again at once.
+mark
+command simulate.wind_turbine_point
+wait-log '^Command Wind Turbine Operating Point started'
+wait-log '^Wind turbine blades of WindTurbine1: 3 blades, counterclockwise, [0-9]+ sections, wind to 0 0 1$' 60
+mark
+button '.*' input_wind_from_other_side
+wait-log '^Wind turbine blades of WindTurbine1: 3 blades, clockwise, [0-9]+ sections, wind to 0 0 -1$' 60
+mark
+button '^OK$'
+wait-log '^Wind turbine operating point of WindTurbine1: [{].*"rotation_speed":900,"temperature":15,"wind_speed":8[}]$'
+wait-log '^Wind turbine solved: WindTurbine1 power [4-9][0-9][.][0-9].W, torque 0[.][4-9][0-9]*.N·m, thrust ' 120
+wait-idle
+
+# 4. Results: the numbers, a curve of each kind and the colors.
+expect-command-enabled simulate.wind_turbine_results true
+mark
+command simulate.wind_turbine_results
+wait-log '^Simulation results panel: WindTurbine1, solved$'
+wait-log '^Simulation results overlay: WindTurbine1 .*power_per_length, [0-9]+ vertices, [0-9]+ triangles, '
+wait-log '^Simulation scene: WindTurbine1 2 arrows [[]Wind 8[.]00.m/s; 900.rpm[]], 1 lines, 0 marks$'
+wait-log '^Panel Wind Turbine Results table numbers: Shaft power: [4-9][0-9][.][0-9].W; Torque: .*Power coefficient: 0[.][2-5].*Tip speed ratio: 5[.]3.*Starting torque: 0[.][0-9].*Best rotation speed: [0-9]+.rpm'
+wait-log '^Panel Wind Turbine Results chart curve: Tip speed ratio / Power coefficient: [0-9]+ points, '
+screenshot '${MITCAD_TEST_WORK}/simulate-wind-turbine-${MITCAD_TEST_LAYOUT}-results.png'
+mark
+qt-choice input_chart 'Shaft power (Wind speed)'
+wait-log '^Panel Wind Turbine Results chart curve: Wind speed [(]m/s[)] / Shaft power [(]W[)]: [0-9]+ points, '
+mark
+qt-choice input_chart 'Shaft power at the best speed (Wind speed)'
+wait-log '^Panel Wind Turbine Results chart curve: Wind speed [(]m/s[)] / Shaft power at the best speed [(]W[)]: [0-9]+ points, '
+mark
+qt-choice input_quantity 'Angle of Attack'
+wait-log '^Simulation results overlay: WindTurbine1 .*angle_of_attack, [0-9]+ vertices, [0-9]+ triangles, '
+mark
+button '^OK$'
+wait-log '^Simulation results kept in the view: WindTurbine1$'
+wait-idle
+
+expect-never 'TestDriver: FAIL|Simulation study refused|Wind turbine operating point refused|Wind turbine blades of [^ ]+ not read|Flow study query|Simulation solve [^ ]+ (refused|stopped)'

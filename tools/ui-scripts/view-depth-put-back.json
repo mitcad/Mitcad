@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#8086, tools/ui-view-depth-put-back-test.sh: Box1 (F1), 60 x 20 x 40 from the origin, its four top edges rounded by 5 mm (Fillet1, F2), and Box2 (F3), 40 x 10 x 30 from (10, 40, 0), behind it."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 60, "width": 20, "height": 40, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F1.b0", "edges": ["E{F1:side0|F1:top}", "E{F1:side1|F1:top}", "E{F1:side2|F1:top}", "E{F1:side3|F1:top}"], "radius": 5}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [10, 40], "length": 40, "width": 10, "height": 30, "operation": "new_body"}},
+  {"expect": {"feature": "F3", "status": "ok"}}
+]

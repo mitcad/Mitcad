@@ -58,6 +58,7 @@ use crate::features::{OccurrencePath, is_false};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid};
 use crate::image_header;
 use crate::kernel::Kernel;
+use crate::notebook::ComponentTodo;
 use crate::sketch::{ConstraintUid, Ref};
 use crate::topo::{EdgeName, FaceName, VertexName};
 
@@ -454,7 +455,7 @@ pub struct AttachmentSource {
 impl AttachmentSource {
     /// The attachment as the design keeps it, with the id number `id`, or
     /// why the image cannot be attached.
-    fn attach(&self, id: u32) -> Result<CommentAttachment, String> {
+    pub(super) fn attach(&self, id: u32) -> Result<CommentAttachment, String> {
         if self.bytes.len() > MAX_COMMENT_IMAGE {
             return Err(too_large(self.bytes.len()));
         }
@@ -830,7 +831,7 @@ fn author_of(author: Option<&str>) -> String {
 }
 
 /// Now, RFC 3339 UTC in whole seconds.
-fn now() -> String {
+pub(super) fn now() -> String {
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -857,8 +858,9 @@ impl DocState {
         if renames.is_empty() {
             return;
         }
-        for comment in &mut self.comments {
-            let Some(name) = comment.target.parameter.as_mut() else {
+        let targets = self.comments.iter_mut().map(|c| &mut c.target);
+        for target in targets.chain(self.notebook.targets_mut()) {
+            let Some(name) = target.parameter.as_mut() else {
                 continue;
             };
             if let Some((_, new)) = renames
@@ -906,6 +908,38 @@ impl<K: Kernel> Document<K> {
         place: Option<Vec3>,
         attachments: &[AttachmentSource],
     ) -> Result<String, ModelError> {
+        self.add_comment_on(text, target, None, author, place, attachments)
+    }
+
+    /// Adds an open to-do on a whole component (mitcad#8137), on its To-dos
+    /// page, as [`Self::add_comment`] does. Its record names the design as the
+    /// target, which every version reads.
+    pub fn add_component_todo(
+        &mut self,
+        text: &str,
+        component: ComponentUid,
+        author: Option<&str>,
+        attachments: &[AttachmentSource],
+    ) -> Result<String, ModelError> {
+        if !self.state.assembly.exists(component) {
+            return Err(invalid(format!("there is no component {component}")));
+        }
+        let design = CommentTarget {
+            design: true,
+            ..CommentTarget::default()
+        };
+        self.add_comment_on(text, design, Some(component), author, None, attachments)
+    }
+
+    fn add_comment_on(
+        &mut self,
+        text: &str,
+        target: CommentTarget,
+        component: Option<ComponentUid>,
+        author: Option<&str>,
+        place: Option<Vec3>,
+        attachments: &[AttachmentSource],
+    ) -> Result<String, ModelError> {
         let text = text_of(text, "a comment")?;
         let target = target.normalized();
         target.kind().map_err(invalid)?;
@@ -932,10 +966,17 @@ impl<K: Kernel> Document<K> {
         };
         let name = comment.name();
         let label = format!("Add Comment {name}");
+        let bodies = self.shown_body_names();
         self.apply_with(|state| {
             state.comments.push(comment);
             state.next_comment = next;
             state.next_attachment = next_attachment;
+            if let Some(component) = component {
+                let todo = id;
+                let on = ComponentTodo { todo, component };
+                state.notebook.component_todos.push(on);
+            }
+            state.comments_changed(&bodies);
             Ok((label, (), false))
         })?;
         Ok(name)
@@ -1096,6 +1137,7 @@ impl<K: Kernel> Document<K> {
             None => format!("Edit Comment {}", comment.name()),
             Some(_) => format!("Edit Reply to {}", comment.name()),
         };
+        let bodies = self.shown_body_names();
         self.apply_with(|state| {
             let comment = &mut state.comments[i];
             let (entry_text, images) = match reply {
@@ -1111,6 +1153,7 @@ impl<K: Kernel> Document<K> {
             images.retain(|a| !removed.contains(&a.id));
             images.extend(attached);
             state.next_attachment = next_attachment;
+            state.comments_changed(&bodies);
             Ok((label, (), false))
         })?;
         Ok(CommentEdited {
@@ -1174,6 +1217,8 @@ impl<K: Kernel> Document<K> {
             comment.target = target;
             comment.orphaned = false;
             comment.place = place;
+            let id = comment.id;
+            state.notebook.component_todos.retain(|t| t.todo != id);
             Ok((label, (), false))
         })?;
         Ok(true)
@@ -1206,11 +1251,13 @@ impl<K: Kernel> Document<K> {
             return Ok(());
         }
         let label = format!("Address {}", comment.name());
+        let bodies = self.shown_body_names();
         self.apply_with(|state| {
             let comment = &mut state.comments[i];
             comment.status = CommentStatus::Addressed;
             comment.resolution = Some(resolution);
             comment.addressed_by = Some(author);
+            state.comments_changed(&bodies);
             Ok((label, (), false))
         })
     }
@@ -1225,8 +1272,10 @@ impl<K: Kernel> Document<K> {
             return Ok(());
         }
         let label = format!("Resolve {}", comment.name());
+        let bodies = self.shown_body_names();
         self.apply_with(|state| {
             state.comments[i].status = CommentStatus::Resolved;
+            state.comments_changed(&bodies);
             Ok((label, (), false))
         })
     }
@@ -1257,10 +1306,12 @@ impl<K: Kernel> Document<K> {
             return Ok(());
         }
         let label = format!("Reopen {}", comment.name());
+        let bodies = self.shown_body_names();
         self.apply_with(|state| {
             let comment = &mut state.comments[i];
             comment.status = CommentStatus::Open;
             comment.replies.extend(reply);
+            state.comments_changed(&bodies);
             Ok((label, (), false))
         })
     }
@@ -1270,8 +1321,10 @@ impl<K: Kernel> Document<K> {
     pub fn delete_comment(&mut self, id: &str) -> Result<(), ModelError> {
         let i = self.comment_index(id)?;
         let label = format!("Delete Comment {}", self.state.comments[i].name());
+        let bodies = self.shown_body_names();
         self.apply_with(|state| {
             state.comments.remove(i);
+            state.comments_changed(&bodies);
             Ok((label, (), false))
         })
     }

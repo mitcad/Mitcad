@@ -1,0 +1,280 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntPatch_PrmPrmIntersection and IntPatch_Intersection: where two lines of a section pass
+each other closer than a step of the walk, each keeps its own end, and the piece between
+a crossing and a seam close beside it is there also where the surfaces miss touching by
+a hair (mitcad#8116).
+
+The case: two bent tubes of radius 1 across each other, bent opposite ways, 5e-9 to
+2e-7 mm apart, with exact tolerances and the seam of one of them 0.001 mm beside the
+place on top or below. The seam meets both section lines, 0.0022 mm apart at a right
+angle. Common was empty, a valid shape, at some gaps and angles and in
+one order or both.
+
+The causes, traced:
+- The walks end where they should, each line at its own place on the seam. After each
+  walk SeveralWlinesProcessing joins the line's ends to the lines found before: it moves
+  an end to the nearest vertex of another line that is within the walk's largest step,
+  and passes over a vertex at the very same place. So an end that was right already, at
+  its partner beyond the seam, went to the other line's place on the seam, and one in
+  the touching point went 0.0028 mm along to the seam. One line's piece was there twice
+  then and the other's not at all.
+- EndLinesAtCrossings (port patch 7122) then missed the piece between the crossing and
+  the seam. It looks for it half way to the seam, and builds it from points at every
+  half zone. Within the zone of a crossing PointAlongRay takes the lines for straight,
+  which they are not with a gap: they bend away from the point there. No point was found
+  and no piece built.
+- DropLinesStoppedShort (port patch 7654) takes a line that ends within three zones of a
+  crossing for one that stopped short of it. Where the next crossing is that near, the
+  piece between the two ends in that one, and was taken away.
+
+Now:
+- SeveralWlinesProcessing leaves an end where the walk has it when another line of the
+  section passes near it (IsOtherLineNear): on a circle round the end, the side of one
+  surface that the other one is on changes more than twice.
+- EndLinesAtCrossings looks for the piece at the zone's border or beyond it, and at the
+  seam itself when that is nearer. LineToBorder leaves out the points within the zone.
+  The crossing stands for them, as it does for a walked line's.
+- DropLinesStoppedShort leaves a line whose end is nearer to another crossing.
+
+The sizes, none of them a new tolerance:
+- The circle has twice the distance to the vertex that the end would be moved to. A line
+  through that vertex passes the end at no more than the distance, so it cuts the circle
+  twice, with at least 120 degrees between the cuts: more than 10 of the 32 directions
+  that are looked at. That holds inside the domains and across the seam of a closed
+  surface. At the border of a face that is not closed (a tube whose side is two faces) the
+  directions outside are left out: two lines that both end there change the side twice, as
+  one line inside does, and the end is joined as before. A rule for such ends was tried and
+  changed no result (the notes have the rows), so there is none.
+- 32 directions are 11.25 degrees apart. Two lines that cross at less are not told from
+  one, and their ends are joined as before.
+- "On a side" is farther apart than the walk's own tolerance. Surfaces nearer than that
+  tell no side, and the end is joined as before.
+- The zone is that of port patch 7122.
+- 1e-12 is the rounding of the products that give a surface's parameters for a direction:
+  below it (parameter lines less than 1e-6 rad apart, a pole) there are none, and the end
+  is joined as before.
+
+It needs the port patches 7122, 7527, 7632, 7654, 7733 and 7843 before it.
+
+What stays: a seam that meets the lines within the crossing's zone, or 0.01 mm beside the
+place at 45 degrees, and some pairs with a B-spline tube are wrong at some gaps with and
+without the patch. The notes have the rows.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8116.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+@@ -970,7 +970,8 @@
+ }
+ 
+ //! The line along the ray from the crossing to where it leaves the domains,
+-//! theReach away: its points are those of the intersection.
++//! theReach away: its points are those of the intersection. (mitcad#8116) The
++//! crossing stands for those within its zone, where a line may bend away from it.
+ occ::handle<IntPatch_WLine> LineToBorder(const Adaptor3d_Surface& theS1,
+                                          const Adaptor3d_Surface& theS2,
+                                          const LinesCrossing&     theCrossing,
+@@ -987,6 +988,10 @@
+   gp_Pnt    aP;
+   for (int i = 1; i <= aNb; ++i)
+   {
++    if (i < aNb && theReach * i / aNb < theCrossing.Zone)
++    {
++      continue;
++    }
+     if (!PointAlongRay(theS1, theS2, theCrossing, theRay, theReach * i / aNb, aX, aP))
+     {
+       return occ::handle<IntPatch_WLine>();
+@@ -1626,14 +1631,31 @@
+   return true;
+ }
+ 
++//! (mitcad#8116) Whether one of the crossings is nearer to the point than theDist.
++bool IsCrossingNearer(const NCollection_DynamicArray<LinesCrossing>& theCrossings,
++                      const gp_Pnt&                                  theP,
++                      const double                                   theDist)
++{
++  for (int c = 0; c < theCrossings.Length(); ++c)
++  {
++    if (theCrossings(c).P.Distance(theP) < theDist)
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
+ //! (mitcad#7654) Takes away the lines that come to the crossing along the ray
+ //! and stop short of it, inside both domains and not farther than theDist: the
+ //! walk stopped where the surfaces are nearly tangent, a little outside the
+ //! zone. One branch leaves along the ray, and it is walked again up to the
+-//! crossing. theProbe is on it, theNear about it.
++//! crossing. theProbe is on it, theNear about it. (mitcad#8116) An end that is nearer
++//! to another one of theCrossings is that one's.
+ void DropLinesStoppedShort(const occ::handle<Adaptor3d_TopolTool>&                theD1,
+                            const occ::handle<Adaptor3d_TopolTool>&                theD2,
+                            const LinesCrossing&                                   theCrossing,
++                           const NCollection_DynamicArray<LinesCrossing>&         theCrossings,
+                            const gp_Vec&                                          theRay,
+                            const double                                           theDist,
+                            const gp_Pnt&                                          theProbe,
+@@ -1657,7 +1679,8 @@
+         anEnd.Parameters(aX[0], aX[1], aX[2], aX[3]);
+         isShort = aL <= theDist
+                   && aV.Dot(theRay) > aL * std::sqrt(1. - 0.09 * theCrossing.Sine * theCrossing.Sine)
+-                  && IsInside(theD1, theD2, aX);
++                  && IsInside(theD1, theD2, aX)
++                  && !IsCrossingNearer(theCrossings, anEnd.Value(), aL);
+       }
+     }
+     if (!isShort)
+@@ -2325,7 +2348,11 @@
+       const LinesCrossing aSide = OnSideOfRay(*theS1, *theS2, aCrossing, aRay);
+       const double        aReach =
+         ReachOfRay(*theS1, theD1, *theS2, theD2, aSide, aRay, 3. * aCrossing.Zone);
+-      const double aDist = aReach < 3. * aCrossing.Zone ? 0.5 * aReach : aReach;
++      // (mitcad#8116) Not within the zone, where the lines are not told from the
++      // crossing and may bend away from it.
++      const double aDist = aReach < 3. * aCrossing.Zone
++                             ? std::max(0.5 * aReach, std::min(aReach, aCrossing.Zone))
++                             : aReach;
+       double       aX[4];
+       gp_Pnt       aProbe;
+       if (aReach <= 2. * theTolTang
+@@ -2413,7 +2440,8 @@
+       {
+         if (!theIsQuadric)
+         {
+-          DropLinesStoppedShort(theD1, theD2, aCrossing, aRay, aDist, aProbe, aNear, theTolTang, aLines);
++          DropLinesStoppedShort(theD1, theD2, aCrossing, aCrossings, aRay, aDist, aProbe, aNear,
++                                theTolTang, aLines);
+         }
+         aLines.Append(aPieces(aFollowing));
+       }
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx
+@@ -19,6 +19,9 @@
+ 
+ #include <Adaptor3d_Surface.hxx>
+ #include <Adaptor3d_TopolTool.hxx>
++#include <Extrema_GenLocateExtPS.hxx>
++#include <Extrema_POnSurf.hxx>
++#include <gp.hxx>
+ #include <gp_Dir.hxx>
+ #include <gp_Pnt.hxx>
+ #include <IntPatch_InterferencePolyhedron.hxx>
+@@ -41,6 +44,7 @@
+ 
+ #include <algorithm>
+ #include <array>
++#include <cmath>
+ #include <unordered_map>
+ #include <utility>
+ #include <vector>
+@@ -69,6 +73,81 @@
+                      const occ::handle<IntPatch_WLine>&                theWLine,
+                      const double                                      Deflection);
+ 
++// (mitcad#8116) Whether another line of the section than its own passes near thePnt, a point
++// of a line: the side of surface 2 that surface 1 is on changes more than twice on a circle
++// of theRadius round it. Nearer than theTol the surfaces are on no side, and lines
++// that cross at less than the step between two directions are not told apart.
++static bool IsOtherLineNear(const occ::handle<Adaptor3d_Surface>& theSurf1,
++                            const occ::handle<Adaptor3d_Surface>& theSurf2,
++                            const double                          thePnt[4],
++                            const double                          theRadius,
++                            const double                          theTol)
++{
++  const Adaptor3d_Surface* aSurfs[2] = {theSurf1.get(), theSurf2.get()};
++  gp_Pnt                   aP[2];
++  gp_Vec                   aDU[2], aDV[2];
++  for (int k = 0; k < 2; ++k)
++  {
++    aSurfs[k]->D1(thePnt[2 * k], thePnt[2 * k + 1], aP[k], aDU[k], aDV[k]);
++  }
++  gp_Vec aN = aDU[1].Crossed(aDV[1]);
++  if (aN.Magnitude() <= gp::Resolution() || aDU[1].Magnitude() <= gp::Resolution())
++  {
++    return false;
++  }
++  aN.Normalize();
++  const gp_Vec aE1 = aDU[1].Normalized(), aE2 = aN.Crossed(aE1);
++  int          aFirst = 0, aLast = 0, aNbChanges = 0;
++  const int    aNbDir = 32;
++  for (int i = 0; i < aNbDir; ++i)
++  {
++    const double anAngle = 2. * M_PI * i / aNbDir;
++    const gp_Vec aDir    = (aE1 * std::cos(anAngle) + aE2 * std::sin(anAngle)) * theRadius;
++    double       aX[4];
++    bool         isIn = true;
++    for (int k = 0; k < 2 && isIn; ++k)
++    {
++      const double aE = aDU[k].Dot(aDU[k]), aF = aDU[k].Dot(aDV[k]), aG = aDV[k].Dot(aDV[k]);
++      const double aDet = aE * aG - aF * aF;
++      if (aDet <= 1.e-12 * aE * aG || aDet <= gp::Resolution())
++      {
++        return false;
++      }
++      const double aR1 = aDir.Dot(aDU[k]), aR2 = aDir.Dot(aDV[k]);
++      aX[2 * k]     = thePnt[2 * k] + (aG * aR1 - aF * aR2) / aDet;
++      aX[2 * k + 1] = thePnt[2 * k + 1] + (aE * aR2 - aF * aR1) / aDet;
++      const double aMin[2] = {aSurfs[k]->FirstUParameter(), aSurfs[k]->FirstVParameter()};
++      const double aMax[2] = {aSurfs[k]->LastUParameter(), aSurfs[k]->LastVParameter()};
++      for (int j = 0; j < 2; ++j)
++      {
++        double& aPar = aX[2 * k + j];
++        if (j == 0 ? aSurfs[k]->IsUClosed() : aSurfs[k]->IsVClosed())
++        {
++          aPar += aPar < aMin[j] ? aMax[j] - aMin[j] : aPar > aMax[j] ? aMin[j] - aMax[j] : 0.;
++        }
++        isIn = isIn && aPar >= aMin[j] && aPar <= aMax[j];
++      }
++    }
++    if (!isIn)
++    {
++      continue;
++    }
++    const gp_Pnt           aOn = aSurfs[0]->Value(aX[0], aX[1]);
++    Extrema_GenLocateExtPS anExt(*aSurfs[1]);
++    anExt.Perform(aOn, aX[2], aX[3]);
++    if (!anExt.IsDone() || anExt.SquareDistance() <= theTol * theTol)
++    {
++      continue; // the surfaces are not apart there
++    }
++    const int aSide = gp_Vec(anExt.Point().Value(), aOn).Dot(aN) > 0. ? 1 : -1;
++    aNbChanges += aLast != 0 && aSide != aLast ? 1 : 0;
++    aFirst = aFirst == 0 ? aSide : aFirst;
++    aLast  = aSide;
++  }
++  aNbChanges += aFirst != aLast ? 1 : 0;
++  return aNbChanges > 2;
++}
++
+ static void SeveralWlinesProcessing(const occ::handle<Adaptor3d_Surface>& theSurf1,
+                                     const occ::handle<Adaptor3d_Surface>& theSurf2,
+                                     const NCollection_Sequence<occ::handle<IntPatch_Line>>& theSLin,
+@@ -141,6 +220,19 @@
+       }
+     }
+ 
++    // (mitcad#8116) Where two lines of the section pass closer than a step, the nearest
++    // vertex may be the other line's. A line through that vertex passes the end at no more
++    // than the distance, so it cuts the circle of twice the distance twice, far apart.
++    if (VDMin != 0 && pntDMin > theTol)
++    {
++      double anEnd[4];
++      theWLline->Vertex(ciV).Parameters(anEnd[0], anEnd[1], anEnd[2], anEnd[3]);
++      if (IsOtherLineNear(theSurf1, theSurf2, anEnd, 2. * pntDMin, theTol))
++      {
++        VDMin = 0;
++      }
++    }
++
+     if (VDMin != 0)
+     {
+       const occ::handle<IntPatch_Line>& aSLine = theSLin.Value(WLDMin);

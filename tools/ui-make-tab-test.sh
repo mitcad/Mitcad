@@ -273,7 +273,7 @@ ui_expect_new "Browser Make markers: Root/Bodies/Body2: Own print settings: Wall
 grep -F "Browser Make markers: " "$UI_LOG" | tail -1 | grep -qF "Body1" && ui_fail "Body1 marked"
 echo "ok   Body1 not marked"
 annotate="Dimension | Add Annotation… | Datum Label | Feature Control Frame | Hole Callout | Material Note | Process Note | - | Annotations…"
-inspect="Measure | Interference | Tolerance Stack | Manufacturing Check | Section Analysis | Physical Properties | Center of Mass | Add Comment"
+inspect="Measure | Interference | Tolerance Stack | Manufacturing Check | Section Analysis | Physical Properties | Center of Mass | Add To-do"
 # Groups of one command: a plain caption, no menu (mitcad#5947).
 ui_expect_log "Ribbon group MAKE_PRINT/SLICE caption plain: one command" "the Slice caption plain"
 group_menu "MAKE_PRINT/PRINTERS" "Printers… | Processes… | Plates…"
@@ -301,7 +301,7 @@ for group in SETUP "2D MILLING" "3D MILLING" TURNING TOOLPATH MATERIALS ANNOTATE
   ui_expect_new "Ribbon MAKE_CNC/$group at" "its $group group"
 done
 group_menu "MAKE_CNC/SETUP" "New Setup | New Pattern | Machines and Tools… | Tool Library… | Nest Parts… | Export Nest PDF… | - | Send to JLCCNC…"
-group_menu "MAKE_CNC/2D MILLING" "Facing | Contour | Trace | 2D Chamfer | V-Carve | Pocket | Adaptive Clearing | Rest Machining | Drill | Helical Bore | Thread Milling | Router Edge Milling"
+group_menu "MAKE_CNC/2D MILLING" "Facing | Contour | Trace | 2D Chamfer | V-Carve | Inlay | Texture… | Pocket | Adaptive Clearing | Rest Machining | Drill | Helical Bore | Thread Milling | Router Edge Milling"
 group_menu "MAKE_CNC/3D MILLING" "3D Adaptive Clearing | 3D Roughing | Raster Finishing | Waterline Finishing | Horizontal Finishing | Round Finishing | Slope Finishing | Deburr"
 group_menu "MAKE_CNC/TURNING" "Turn Facing | Turn Roughing | Turn Finishing | Turn Drill | Grooving | Parting Off | Threading | Points Profile"
 group_menu "MAKE_CNC/TOOLPATH" "Generate | Simulate | Post Process…"

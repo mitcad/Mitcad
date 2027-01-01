@@ -13,6 +13,8 @@
 #   5. The Bill of Materials shows the number, marked as the user's own,
 #      and its product page.
 #   6. Remove: asked first, Cancel keeps the numbers; then none are left.
+#   7. A library screw with a changed head height in the Bill of Materials,
+#      its CSV, text and PDF (GitHub #2177; the runner reads the PDF).
 # Run by tools/ui-my-part-numbers-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
@@ -135,6 +137,69 @@ wait-log '^My Part Numbers: none$'
 focus-dialog '^(Preferences|Settings)$'
 expect-widget-property supplierShops count 0
 key Escape
+focus-main
+wait-idle
+
+# 7. A library screw with a changed head height (GitHub #2177), by the
+# reported commands: the window, its CSV, text and PDF list it apart from the
+# standard screw, as modified and without that one's articles, with Group
+# identical parts off and on.
+model-command '{"cmd":"insert_component","library":{"id":"mitcad-parts","url":"${MITCAD_TEST_LIBRARY}","rev":"v1.0.0","component":"iso4017","config":"M5x20"}}'
+wait-idle
+model-command '{"cmd":"set_component_parameters","component":"ISO 4017 M5x20","parameters":{"k":"10 mm"}}'
+wait-idle
+model-command '{"cmd":"insert_component","library":{"id":"mitcad-parts","url":"${MITCAD_TEST_LIBRARY}","rev":"v1.0.0","component":"iso4017","config":"M5x20"},"transform":{"translation":[16,0,0]}}'
+wait-idle
+mark
+command build.parts_list
+focus-dialog '^Bill of Materials$'
+wait-log '^Build BOM row: 1 x modified from ISO 4017 M5x20$'
+expect-log '^Build BOM row: 1 x ISO 4017 M5x20$'
+expect-widget-property buildPartsGroupIdentical checked false
+expect-widget-property buildPartsList rowCount 3
+button '.*' listCopyCsv
+expect-clipboard '(?m)^1,modified from ISO 4017 M5x20,[^,]*,,,'
+expect-clipboard '(?m)^1,ISO 4017 M5x20,.*Würth 0057 5 20 '
+button '.*' listSaveCsv
+focus-dialog '^Save List as CSV$'
+focus-widget fileNameEdit
+key ctrl+a
+type "${MITCAD_TEST_WORK}/changed.csv"
+key Return
+expect-dialog-gone '^Save List as CSV$'
+focus-dialog '^Bill of Materials$'
+expect-clipboard-file "${MITCAD_TEST_WORK}/changed.csv"
+button '.*' listCopyText
+expect-clipboard '(?m)^ *1  modified from ISO 4017 M5x20(?!.*Würth)'
+expect-clipboard '(?m)^ *1  ISO 4017 M5x20 .*Würth 0057 5 20 '
+button '.*' listSaveText
+focus-dialog '^Save List as Text$'
+focus-widget fileNameEdit
+key ctrl+a
+type "${MITCAD_TEST_WORK}/changed.txt"
+key Return
+expect-dialog-gone '^Save List as Text$'
+focus-dialog '^Bill of Materials$'
+expect-clipboard-file "${MITCAD_TEST_WORK}/changed.txt"
+button '.*' listSavePdf
+focus-dialog '^Save Bill of Materials as PDF$'
+focus-widget fileNameEdit
+key ctrl+a
+type "${MITCAD_TEST_WORK}/changed.pdf"
+key Return
+expect-dialog-gone '^Save Bill of Materials as PDF$'
+focus-dialog '^Bill of Materials$'
+expect-log '^Build list PDF written: .*changed[.]pdf '
+mark
+button '^Group identical parts$'
+wait-log '^Build BOM row: 1 x modified from ISO 4017 M5x20$'
+expect-log '^Build BOM row: 1 x ISO 4017 M5x20$'
+expect-widget-property buildPartsList rowCount 3
+button '.*' listCopyCsv
+expect-clipboard '(?m)^1,modified from ISO 4017 M5x20,[^,]*,,,'
+expect-clipboard '(?m)^1,ISO 4017 M5x20,.*Würth 0057 5 20 '
+key Escape
+expect-dialog-gone '^Bill of Materials$'
 focus-main
 wait-idle
 expect-never 'TestDriver: FAIL'

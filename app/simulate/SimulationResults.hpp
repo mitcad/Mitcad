@@ -8,6 +8,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <QColor>
@@ -109,6 +110,15 @@ struct ResultsMesh {
   // safety factor): drawn in the bodies' gray, not on the scale.
   bool withoutValue = false;
   std::vector<int> triangles; // three vertices each, from 0
+  // The element each triangle is of, of a structural study (mitcad#8205): what
+  // `simulation_element` is asked for under the pointer, with the results it is
+  // of; empty where there is nothing to read, as on a shape in motion.
+  std::vector<int> elements;
+  QString results;
+  // Whether each element has its own stress or strain, which may jump at a node
+  // it shares, and not the average there.
+  bool unaveraged = false;
+  std::optional<double> time; // the moment of a drop study, s
   // Show Mesh (mitcad#3352): the element edges on the outside, two
   // vertices each; the markers of the lowest and highest values (the
   // `min_at` and `max_at` of simulation_field) or of the worst elements
@@ -141,6 +151,10 @@ struct ResultsMesh {
   // case), set by the window; whether the results are of the design as
   // it is now.
   QString title;
+  // The title's parts, for a bar that stands (LegendText::heading): the
+  // quantity's name and "Load case: Service"; empty: the title is one.
+  QString quantityTitle;
+  QString caseTitle;
   bool current = true;
   // The viewer's options (mitcad#5178): iso-surfaces, the undeformed
   // outline (segments, six floats each), another study or load case shown
@@ -152,6 +166,11 @@ struct ResultsMesh {
   QString besideStudy;
   QString besideCase;
   bool besideCurrent = true;
+  // Its results, its first triangle and how far along X it stands off its own
+  // place (mitcad#8205).
+  QString besideResults;
+  int besideFromTriangle = 0;
+  double besideOffset = 0.0;
   bool fixedRange = false;
   double rangeMin = 0.0;
   double rangeMax = 0.0;
@@ -313,6 +332,10 @@ QString cyclesText(double cycles);
 // when the design changed since the solve).
 struct LegendText {
   QString title;
+  // The title in parts for a bar that stands, one under the other: the
+  // result, then its load case, what is beside it and the study
+  // (mitcad#8158). One part where the title has no more.
+  QStringList heading;
   QString low;
   QString high;
   QString footer;

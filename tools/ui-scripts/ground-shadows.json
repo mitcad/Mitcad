@@ -1,0 +1,9 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"A block with a recessed corner (mitcad#8209, tools/ui-ground-shadows-test.sh): a 60 x 40 x 10 plate about the origin with a wall 30 high along its back, y from 10 to 20 (F1.b0). The floor meets the wall at y = 10, z = 10."},
+  {"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[-30,-20],
+    "length":60,"width":40,"height":10,"operation":"new_body"}},
+  {"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[-30,10],
+    "length":60,"width":10,"height":30,"operation":"join","participants":["F1.b0"]}},
+  {"expect":{"body":"F1.b0","volume":36000,"bbox":{"min":[-30,-20,0],"max":[30,20,30]},"tolerance":0.01}}
+]

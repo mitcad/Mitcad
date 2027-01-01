@@ -55,6 +55,7 @@ use crate::features::{
 use crate::fingerprint::Fingerprint;
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::{Kernel, KernelError, ShapeUnpacker};
+use crate::model_table::ModelTable;
 use crate::monitor::{Cancelled, RecomputeMonitor};
 use crate::notice::FeatureError;
 use crate::parameters::{Formula, ParamId, Parameters};
@@ -633,6 +634,10 @@ pub enum Read {
     /// uid and definition (`sheet::folded::wall_flange_key`), None without
     /// one (mitcad#1776): a definition later in the timeline.
     WallFlange(FeatureUid, Option<u128>),
+    /// How the profile whose end the feature cuts to a face is placed
+    /// (`features::end_trim::placing_key`), None without a profile
+    /// (mitcad#8196): the joint's definition, later in the timeline.
+    Placing(FeatureUid, Option<u128>),
     /// A placement inside flexible occurrences (mitcad#1805): its key in
     /// the joints' `flexed` placements and its matrix as bits, None when
     /// there is none (the occurrence's own placement then).
@@ -907,6 +912,15 @@ impl Read {
                 crate::sheet::folded::wall_flange_key(env.features, env.index, env.params, *plane)
                     == *key
             }
+            Self::Placing(uid, key) => {
+                crate::features::end_trim::placing_key(
+                    env.assembly,
+                    env.features,
+                    env.index,
+                    env.params,
+                    *uid,
+                ) == *key
+            }
             Self::Flexed(key, bits) => env.flexed.get(key).map(placement_bits) == *bits,
             Self::CornerReliefs(flange, key) => {
                 crate::sheet::folded::corner_reliefs_key(env.features, *flange) == *key
@@ -1137,6 +1151,11 @@ impl Read {
             Self::Density(of, bits) => {
                 body(fingerprint.u8(34), of.body);
                 fingerprint.u64(*bits);
+            }
+            Self::Placing(uid, key) => {
+                fingerprint.u8(35).u64(uid.0).option(*key, |f, k| {
+                    f.u128(k);
+                });
             }
         }
     }
@@ -2248,6 +2267,17 @@ pub(crate) fn recompute_after<K: Kernel>(
     monitor: Option<&Arc<RecomputeMonitor>>,
     before: Option<&Recomputed<K::Shape>>,
 ) -> Result<Recomputed<K::Shape>, Cancelled> {
+    (ModelTable::<K>::of().recompute)(kernel, state, cache, monitor, before)
+}
+
+/// [`recompute_after`] itself, for the table.
+pub(crate) fn recompute_here<K: Kernel>(
+    kernel: &K,
+    state: &DocState,
+    cache: &mut Cache<K::Shape>,
+    monitor: Option<&Arc<RecomputeMonitor>>,
+    before: Option<&Recomputed<K::Shape>>,
+) -> Result<Recomputed<K::Shape>, Cancelled> {
     let total = state.marker.min(state.features.len());
     cache.symmetry.next_round();
     cache.joint_work.next_round();
@@ -2841,6 +2871,12 @@ fn step<K: Kernel>(
             // memory guard counts failed allocations, mitcad#132).
             let out_of_memory =
                 matches!(&output.result, Err(m) if KernelError::is_out_of_memory(m));
+            // Not under a command's memory guard, which refuses the whole
+            // command for it, also at the last feature (mitcad#8181).
+            if out_of_memory && monitor.is_some_and(|m| m.refused_for_allocation()) {
+                cache.previewed_tools.clear();
+                return Err(Cancelled);
+            }
             if let Some(monitor) = monitor
                 && !out_of_memory
                 && let Err(cancelled) = monitor.evaluation_done()
@@ -3485,6 +3521,15 @@ pub(crate) fn read_holds<S>(
                 &state.feature_index,
                 params,
                 *plane,
+            ) == *key
+        }
+        Read::Placing(uid, key) => {
+            crate::features::end_trim::placing_key(
+                &state.assembly,
+                &state.features,
+                &state.feature_index,
+                params,
+                *uid,
             ) == *key
         }
         // A Corner Relief appended after the features may name a

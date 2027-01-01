@@ -1,0 +1,94 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntWalk_PWalking::Perform: the last step of a walk, to a border, does not go
+once round a surface that covers its own start (mitcad#7122).
+
+The case: a bent tube segment and its located copies round a ring. The side of
+a pipe is one B-spline face whose surface goes on 0.0000063 past a full turn at
+either end, so it covers itself in a strip 0.0000126 wide. A line of the section
+of two copies ended in that strip: its next point, and the point on the border,
+were found a full turn away in the first surface's parameter. That is the same
+point in space, so the walk took it, and the line, 0.00001 mm long, had a curve
+on the surface that runs once round the pipe. Its tolerance by that curve was
+1.4e41 mm. The pave filler put the vertices of the pair's other lines on it, and
+one of those lines was lost, which one depended on the vertices' numbers: two
+copies had lost a line of 0.0001 mm and were joined all the same, but in a union
+of eight or of sixteen a line 0.58 mm long was missing, the faces were not split,
+and the result was empty without an error.
+
+SolveWhereLineMeetsBorder (port patch 7711) solves the point on the border once
+more from where the walk comes to it. Now
+
+- a parameter in which the next point is more than half its range away does not
+  tell the line's way: the start keeps the walk's last value there;
+- when both solutions are one point in space and the first has such a parameter,
+  the second is taken.
+
+A step of more than half a range in one parameter does not occur otherwise at a
+border: the walk's steps are a small share of the range.
+
+After port patch 7711.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7122.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
+index b5912976..357c32aa 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
+@@ -757,7 +757,10 @@ static double SQDistPointSurface(const gp_Pnt&            thePnt,
+ //! When that gives another point, nearer to that place, and the surfaces part
+ //! along the border between the two by more than theTolTang, two lines meet
+ //! the border there and the nearer point is on the walk's own: it is taken,
+-//! with its start and choice. Otherwise all stays as it was.
++//! with its start and choice. (mitcad#7122) So it is when both are one point
++//! and the first has a parameter most of its range away from the walk's: the
++//! surface runs a hair past a whole turn there, over its own start, and the
++//! line would run once round it in the step. Otherwise all stays as it was.
+ static void SolveWhereLineMeetsBorder(const IntSurf_PntOn2S&      theLast,
+                                       const IntSurf_PntOn2S&      theNext,
+                                       const double                theMin[4],
+@@ -777,6 +780,16 @@ static void SolveWhereLineMeetsBorder(const IntSurf_PntOn2S&      theLast,
+   theLast.Parameters(aFrom[0], aFrom[1], aFrom[2], aFrom[3]);
+   theNext.Parameters(aTo[0], aTo[1], aTo[2], aTo[3]);
+   theSolver.Point().Parameters(aSolved[0], aSolved[1], aSolved[2], aSolved[3]);
++  // (mitcad#7122) A step over more than half the range of a parameter goes
++  // round a surface that covers its own start, not along the line: here the
++  // parameter stays at its last value, near which the solver finds the point.
++  for (int i = 0; i < 4; ++i)
++  {
++    if (std::abs(aTo[i] - aFrom[i]) > 0.5 * (theMax[i] - theMin[i]))
++    {
++      aTo[i] = aFrom[i];
++    }
++  }
+   double aSteps  = 0.; // how many times the step goes to the border
+   double aBound  = 0.;
+   int    aBorder = -1;
+@@ -826,6 +839,25 @@ static void SolveWhereLineMeetsBorder(const IntSurf_PntOn2S&      theLast,
+     const gp_Pnt aPlace(theLast.Value().XYZ() + aStep * aSteps);
+     const gp_Pnt aPoint = theSolver.Point().Value();
+     const gp_Pnt aOther = aFirst.Point().Value();
++    if (aPoint.Distance(aOther) <= theTolTang)
++    {
++      double aNear[4];
++      theSolver.Point().Parameters(aNear[0], aNear[1], aNear[2], aNear[3]);
++      bool isRound = false;
++      bool isNear  = true;
++      for (int i = 0; i < 4; ++i)
++      {
++        const double aHalf = 0.5 * (theMax[i] - theMin[i]);
++        isRound            = isRound || std::abs(aSolved[i] - aFrom[i]) > aHalf;
++        isNear             = isNear && std::abs(aNear[i] - aFrom[i]) < aHalf;
++      }
++      if (isRound && isNear)
++      {
++        theParam  = aParam;
++        theChoice = aChoice;
++        return;
++      }
++    }
+     if (aPoint.Distance(aOther) > 2. * std::max(1., aSteps) * theTolTang
+         && aPoint.Distance(aPlace) < aOther.Distance(aPlace))
+     {

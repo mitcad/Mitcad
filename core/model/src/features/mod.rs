@@ -97,6 +97,9 @@ pub use derive::DeriveDef;
 // BUILD: derived parts and bound lengths (mitcad#375).
 pub mod bound_length;
 pub mod derived_part;
+// An end cut to a face (mitcad#8196), measured by a bound length or an edge
+// frame.
+pub mod end_trim;
 pub use bound_length::BoundLengthDef;
 pub use derived_part::DerivedPartDef;
 // Mesh bodies refused by surface operations (mitcad#399).
@@ -337,6 +340,9 @@ pub use coordinate_system::CoordinateSystemDef;
 // Helix Curve: a helical 3D curve about an axis, a path (mitcad#1777).
 pub mod helix_curve;
 pub use helix_curve::HelixCurveDef;
+// Start and End Setback of a Coil and a Helix Curve (mitcad#8169).
+pub mod setback;
+pub use setback::Setback;
 // The edges that may have taken a lost projection source's place
 // (mitcad#1784).
 pub(crate) mod projection_successors;
@@ -493,7 +499,7 @@ pub use pocket_insert::PocketInsertDef;
 // Composite Curve: curves of sketches, edges and curve features joined end
 // to end into one curve feature (mitcad#3866).
 pub mod composite_curve;
-pub use composite_curve::{CompositeCurveDef, CompositePick, CurveRun, curve_run};
+pub use composite_curve::{CompositeCurveDef, CompositePick, CurveRun, JoinedPath, curve_run};
 // Print Regions (mitcad#3837): areas painted for multicolour printing, or
 // split into closed pieces.
 pub mod print_regions;
@@ -653,6 +659,12 @@ pub use areas::{AreaDef, Pick, area_body, area_of};
 
 // What a Measured Parameter keeps of a wing and its structure (mitcad#7785).
 pub mod wing_values;
+// Fillet Radius: a rounding's radius set to a value (mitcad#8202).
+pub mod rounding_radius;
+pub use rounding_radius::RoundingRadiusDef;
+// Remove Component: a placement ended on the timeline (mitcad#8216).
+pub mod remove_component;
+pub use remove_component::RemoveComponentDef;
 // Steel frames (mitcad#7286): base plates, end plates, splice plates and
 // gussets, what they cut out of their members, and member ends coped to
 // others.
@@ -662,6 +674,14 @@ pub mod plate_cut;
 pub use cope::CopeDef;
 pub use frame_plate::{FramePlateDef, PlateKind};
 pub use plate_cut::PlateCutDef;
+// One run of a curve in several runs apart, as an end refers to it
+// (mitcad#8128).
+pub mod curve_runs;
+pub use curve_runs::{CurveRunRef, RunAt};
+// Fan: axial fans, ducted fans and blowers on the propeller's blades
+// (mitcad#8138).
+pub mod fan;
+pub use fan::FanDef;
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
@@ -751,7 +771,14 @@ macro_rules! feature_types {
                 }
             }
 
+            /// The evaluation of its type; through the table, since a
+            /// `dyn Evaluate` brings every type's.
             pub(crate) fn evaluator<K: Kernel>(&self) -> &dyn Evaluate<K> {
+                (crate::model_table::ModelTable::<K>::of().evaluator)(self)
+            }
+
+            /// [`FeatureDef::evaluator`] itself, for the table.
+            pub(crate) fn evaluator_here<K: Kernel>(&self) -> &dyn Evaluate<K> {
                 match self {
                     $(Self::$variant(def) => def,)*
                 }
@@ -974,6 +1001,12 @@ feature_types! {
     LinearDimension(LinearDimensionDef), RadialDimension(RadialDimensionDef),
     // Frame plates, what they cut out of members, and coped ends (mitcad#7286).
     FramePlate(FramePlateDef), PlateCut(PlateCutDef), Cope(CopeDef),
+    // Fan: axial, ducted and radial (mitcad#8138).
+    Fan(FanDef),
+    // Fillet Radius (mitcad#8202).
+    RoundingRadius(RoundingRadiusDef),
+    // Remove Component (mitcad#8216).
+    RemoveComponent(RemoveComponentDef),
 }
 
 /// Brings a feature definition in an earlier form up to date before it is
@@ -1850,6 +1883,15 @@ impl<'a, S> Env<'a, S> {
             return Some(result);
         }
         history.iter().find(|r| r.uid == uid)
+    }
+
+    /// The placements the Remove Component steps before this point have
+    /// ended (mitcad#8216). Such a step ends a recompute's window
+    /// ([`RecomputeRole::Barrier`]), so every one before the feature is
+    /// among the results, also for a feature evaluated ahead.
+    pub(crate) fn ended(&self) -> crate::ended_placements::EndedPlacements {
+        let done = self.history.len().min(self.features.len());
+        crate::ended_placements::EndedPlacements::after(&self.features[..done])
     }
 }
 

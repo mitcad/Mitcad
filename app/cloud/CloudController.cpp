@@ -2107,6 +2107,11 @@ void CloudController::updateBand() {
     readOnly = tr("%1 is editing this design.").arg(holder);
   }
   setReadOnly(readOnly);
+  // The bands that come before the read-only ones below say first why the
+  // window's tools are off (mitcad#8060).
+  const auto withReason = [&readOnly](const QString& text) {
+    return readOnly.isEmpty() ? text : readOnly + QLatin1Char(' ') + text;
+  };
   // A design just published from this window (mitcad#2470): where its copy
   // is, until Dismiss; shown whatever project the window is in.
   m_publishedShown = false;
@@ -2137,13 +2142,13 @@ void CloudController::updateBand() {
       !m_quotaDismissed.contains(m_root)) {
     const QJsonObject space = m_status.value(QStringLiteral("space")).toObject();
     const bool personal = space.value(QStringLiteral("kind")).toString() == QLatin1String("personal");
-    show(QStringLiteral("warning"),
-         personal ? tr("Could not upload: your storage is full. Your save is kept on this computer and uploads when "
-                       "there is space.")
-                  : tr("Could not upload: %1's storage is full. Your save is kept on this computer and uploads when "
-                       "there is space.")
-                        .arg(space.value(QStringLiteral("name")).toString()),
-         {tr("Retry Now"), tr("Dismiss")});
+    const QString full =
+        personal ? tr("Could not upload: your storage is full. Your save is kept on this computer and uploads when "
+                      "there is space.")
+                 : tr("Could not upload: %1's storage is full. Your save is kept on this computer and uploads when "
+                      "there is space.")
+                       .arg(space.value(QStringLiteral("name")).toString());
+    show(QStringLiteral("warning"), withReason(full), {tr("Retry Now"), tr("Dismiss")});
     return;
   }
   if (!m_design.isEmpty() && m_lockMine) {
@@ -2163,8 +2168,8 @@ void CloudController::updateBand() {
       continue;
     }
     show(QStringLiteral("lock"),
-         tr("%1 asked to edit %2, which you are editing in place. They can edit it when you finish.")
-             .arg(request.value(QStringLiteral("requester_name")).toString(), fileName(held.key())),
+         withReason(tr("%1 asked to edit %2, which you are editing in place. They can edit it when you finish.")
+                        .arg(request.value(QStringLiteral("requester_name")).toString(), fileName(held.key()))),
          {tr("Finish Edit in Place"), tr("Not Now")});
     m_heldAsked = held.key();
     return;
@@ -2536,7 +2541,14 @@ CloudController::WriteLock CloudController::holdLock(const QString& path, LockUs
   const QJsonObject known = cloudCommandNow(
       {{QStringLiteral("cmd"), QStringLiteral("file")}, {QStringLiteral("root"), root}, {QStringLiteral("path"), file}});
   if (!known.value(QStringLiteral("in_cloud")).toBool()) {
-    return result; // its first upload makes it there
+    // Its first upload makes it there, maybe while it is edited: the lock
+    // that upload takes is kept then (releaseUploadLocks).
+    HeldLock coming;
+    coming.root = root;
+    coming.use = use;
+    m_held.insert(file, coming);
+    m_heldTimer->start();
+    return result;
   }
   const QString role = known.value(QStringLiteral("role")).toString();
   if (!role.isEmpty() && !mayEdit(role)) {
@@ -2681,6 +2693,14 @@ void CloudController::heldTaken(HeldLock& held, const QString& file, const QJson
   if (!held.mine) {
     qInfo().noquote() << QStringLiteral("Cloud: holds the edit lock of %1 for %2")
                              .arg(logname::file(QFileInfo(file).fileName()), lockUseName(held.use));
+  }
+  if (held.fileId.isEmpty()) {
+    // It was not uploaded yet when it was asked for.
+    held.fileId = cloudCommandNow({{QStringLiteral("cmd"), QStringLiteral("file")},
+                                   {QStringLiteral("root"), held.root},
+                                   {QStringLiteral("path"), file}})
+                      .value(QStringLiteral("file_id"))
+                      .toString();
   }
   held.mine = true;
   held.holder.clear();

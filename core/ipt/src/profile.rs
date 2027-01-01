@@ -1066,9 +1066,9 @@ mod tests {
             assert_eq!(profiles.loops(&dc, selection), None, "{kind}");
             let fastest = (0..3)
                 .map(|_| {
-                    let start = std::time::Instant::now();
+                    let start = mitcad_test_time::ThreadClock::start();
                     assert_eq!(profiles.loops(&dc, selection), None, "{kind}");
-                    start.elapsed()
+                    start.took()
                 })
                 .min()
                 .unwrap_or_default();

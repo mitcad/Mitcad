@@ -18,7 +18,13 @@
 // 1.2 over the cone's own seam, chamfered 2 across the top and 1 down. It was
 // not valid.
 //
-// Each result is one valid solid with the volume of the whole rim dressed first
+// The disc with a groove between two of its radii, chamfered by 1.5: a side along
+// a radius cuts the blend along a section, by sqrt(2) times the groove's depth from
+// the rim's end. Below 0.01 that is taken for the rim's end, above it is not: 0.0068
+// and 0.0075 deep. Built or not (port patch 7959 joins such sides), neither may pass
+// the check with another volume.
+//
+// Each other result is one valid solid with the volume of the whole rim dressed first
 // and the boss joined, or the notch cut, after it.
 
 #include <cmath>
@@ -184,6 +190,39 @@ void test_disc_rim_over_a_notch_of_three_sides() {
   check_rim("disc with a notch of three sides", whole, notch, true, 12.0, 20.0, {false, 1.5, 1.5});
 }
 
+void test_groove_hardly_deeper_than_the_limit() {
+  constexpr double   radius = 20.0, half = 0.15; // of the disc, and of the groove's angle
+  constexpr double   size = 1.5;
+  const TopoDS_Shape whole = disc_on_plate();
+  CHECK(port::valid(whole));
+  if (whole.IsNull()) {
+    return;
+  }
+  const TopoDS_Shape first = dressed(whole, rim_of(whole, 12.0, radius), 12.0, {true, size, size});
+  CHECK(port::valid(first));
+  for (const double depth : {0.0068, 0.0075}) {
+    // (About the disc's axis at (0, -20), from the bottom of the groove to past the rim.)
+    const auto at = [](double r, double angle) { return gp_Pnt(r * std::sin(angle), -20.0 + r * std::cos(angle), 5.0); };
+    BRepBuilderAPI_MakePolygon outline(at(22.0, -half), at(radius - depth, -half), at(radius - depth, half),
+                                       at(22.0, half), true);
+    const TopoDS_Shape groove =
+      BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(outline.Wire(), true).Face(), gp_Vec(0, 0, 10)).Shape();
+    const TopoDS_Shape body = combined(whole, groove, true, true);
+    CHECK(port::valid(body));
+    if (body.IsNull() || first.IsNull()) {
+      continue;
+    }
+    const TopoDS_Shape exact  = combined(first, groove, true, false);
+    const TopoDS_Shape result = dressed(body, rim_of(body, 12.0, radius), 12.0, {true, size, size});
+    const bool         valid  = port::valid(result);
+    std::printf("a groove %.4f deep: %s\n", depth, valid ? "valid" : "refused or not valid");
+    CHECK(!exact.IsNull());
+    if (valid && !exact.IsNull()) {
+      CHECK(std::abs(port::volume_of(result) - port::volume_of(exact)) <= 1e-3);
+    }
+  }
+}
+
 void test_cone_rim_over_a_notch_at_the_seam() {
   const TopoDS_Shape cone  = BRepPrimAPI_MakeCone(25.0, 10.0, 50.0).Shape();
   const TopoDS_Shape notch = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(10, 0, 40), gp_Dir(0, 0, 1)), 1.2, 10.0).Shape();
@@ -195,3 +234,4 @@ void test_cone_rim_over_a_notch_at_the_seam() {
 MITCAD_PORT_TEST("7892", test_disc_rim_past_a_boss_and_over_a_notch);
 MITCAD_PORT_TEST("7892", test_disc_rim_over_a_notch_of_three_sides);
 MITCAD_PORT_TEST("7892", test_cone_rim_over_a_notch_at_the_seam);
+MITCAD_PORT_TEST("7892", test_groove_hardly_deeper_than_the_limit);

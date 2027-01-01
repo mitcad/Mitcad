@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: MIT
+# Pipe's Path, Sweep's Path and Loft's Centerline take a surface body's open
+# edges (mitcad#8171), on pipe-open-edge.json (three open shells, each with
+# a rim of four open edges, and circles square to two of the edges):
+#   1. Sweep: with Chain Selection off a click takes the single edge, and the
+#      circle is swept along it;
+#   2. Loft: the single edge as the Centerline between two circles;
+#   3. Pipe: with Chain Selection on, as it starts, a click takes the whole rim;
+#      off, the edge that was clicked, which is saved; edited, the panel opens
+#      with that edge, and Chain Selection on takes a click's rim again.
+# Run by tools/ui-pipe-open-edge-test.sh (Linux).
+# (The hints in the message band move the panel's rows as they fade.)
+expect-setting view/messageBandHints false
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+
+# 1. Sweep along the first shell's edge along x = 20. The panel opens with the
+# newest sketch's profile, the circle round that edge's start, and asks for the
+# Path.
+view-frame-box 8,-6,-1 30,16,11
+wait-idle
+mark
+command solid.sweep
+wait-log '^Command Sweep started'
+wait-log '^Sweep Profiles: 1 profile [[]profile r[{]c1[}] of F13[]]' 30
+wait-idle
+mark
+click-logged '^Panel Sweep input chain at '
+wait-idle
+click-logged '^Panel Sweep input path at '
+wait-log '^Pick edge F1[.]b0/[{]"at":\[20,5,5\],"opening":[{]"faces":' 20
+wait-idle
+mark
+click-pick 'edge F1[.]b0/[{]"at":\[20,5,5\][^ ]* at '
+wait-log '^Sweep Path: 1 edge [[]edge [{]"at":\[20,5,5\][^ ]* of F1[.]b0' 20
+wait-log '^Preview Sweep: ok' 60
+wait-idle 60
+expect-no-log '^Panel Sweep error: '
+mark
+button '^OK$'
+wait-log '^Added sweep ' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F14"}' def.path.openings.0.at '^\[\[20,5,5\]\]$'
+
+# 2. Loft along the second shell's edge along x = 60.
+view-frame-box 48,-6,-1 70,16,11
+wait-idle
+mark
+command solid.loft
+wait-log '^Command Loft started'
+wait-idle
+qt-choice input_guide 'Centerline'
+wait-idle
+expect-choice-text guide '^Centerline$'
+wait-log '^Panel Loft input centerline at ' 10
+wait-idle
+click-logged '^Panel Loft input centerline at '
+wait-log '^Pick edge F4[.]b0/[{]"at":\[60,5,5\],"opening":[{]"faces":' 20
+wait-idle
+mark
+click-pick 'edge F4[.]b0/[{]"at":\[60,5,5\][^ ]* at '
+wait-log '^Loft Centerline: 1 edge [[]edge [{]"at":\[60,5,5\][^ ]* of F4[.]b0' 20
+wait-idle
+mark
+button '.*' select_sections
+wait-log '^Panel Loft selecting sections: Selecting…' 10
+wait-idle
+mark
+click-pick 'profile F10/'
+wait-log '^Loft Profiles: 1 profile' 30
+wait-idle
+mark
+click-pick 'profile F12/'
+wait-log '^Loft Profiles: 2 profiles' 30
+wait-log '^Preview Loft: ok' 60
+wait-idle 60
+expect-no-log '^Panel Loft error: '
+mark
+button '^OK$'
+wait-log '^Added loft ' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F15"}' def.centerline.openings.0.at '^\[\[60,5,5\]\]$'
+
+# 3. Pipe along the third shell's rim, then along its edge along x = 100.
+view-frame-box 88,-6,-1 110,16,11
+wait-idle
+mark
+command solid.pipe
+wait-log '^Command Pipe started'
+wait-log '^Pick edge F7[.]b0/[{]"at":\[100,5,5\],"opening":[{]"faces":' 20
+wait-idle
+mark
+click-pick 'edge F7[.]b0/[{]"at":\[100,5,5\][^ ]* at '
+wait-log '^Pipe Path: 1 edge [[]edge [{]"faces":' 20
+wait-idle 60
+mark
+click-logged '^Panel Pipe input chain at '
+wait-log '^Pipe Path: 1 edge [[]edge [{]"at":\[100,5,5\][^ ]* of F7[.]b0' 20
+wait-log '^Preview Pipe: ok' 60
+wait-idle 60
+expect-no-log '^Panel Pipe error: '
+mark
+button '^OK$'
+wait-log '^Added pipe ' 60
+wait-log '^Timeline Pipe1 at ' 30
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F16"}' def.path.openings.0.at '^\[\[100,5,5\]\]$'
+expect-model-text '{"query":"feature","uid":"F16"}' def.path.edges '^null$'
+
+mark
+dblclick-logged '^Timeline Pipe1 at '
+wait-log '^Editing F16 with Pipe$' 30
+wait-log '^Preview Pipe: ok' 60
+wait-idle 60
+mark
+click-logged '^Panel Pipe input chain at '
+wait-log '^Pipe Path: 1 edge [[]edge [{]"faces":' 20
+wait-log '^Preview Pipe: ok' 60
+wait-idle 60
+expect-no-log '^Panel Pipe error: '
+mark
+button '^OK$'
+wait-log '^Edited F16' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F16"}' def.path.openings.0.at '^null$'
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

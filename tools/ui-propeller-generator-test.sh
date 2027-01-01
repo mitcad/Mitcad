@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/PropellerCommand.cpp app/commands/AirfoilInputs.cpp app/commands/PlaceInputs.cpp
+# check-all sources: app/commands/PropellerCommand.cpp app/commands/BladeInputs.cpp app/commands/AirfoilInputs.cpp app/commands/PlaceInputs.cpp
 # check-all sources: core/model/src/features/propeller.rs core/model/src/features/propeller core/model-api/src/propellers.rs
 # check-all sources: tools/ui-scripts/propeller-generator.mitcad-ui
 # Propeller (mitcad#7254) in the Floating and the Docked layout: its preview
@@ -42,5 +42,7 @@ propeller() {
 }
 
 propeller "Floating" --chrome=floating
-propeller "Docked" --chrome=docked
+if ui_layout_part docked; then
+  propeller "Docked" --chrome=docked
+fi
 ui_finish 'UI propeller generator'

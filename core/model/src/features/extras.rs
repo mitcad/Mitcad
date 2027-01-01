@@ -47,6 +47,9 @@ pub struct Extras {
     pub wing_bodies: BTreeMap<u32, WingMark>,
     /// A derived part's evaluated cut directions, end A then end B.
     pub end_tilts: [Option<Tilt>; 2],
+    /// The turns of its end cuts that lean in any direction (mitcad#8196), end
+    /// A then end B.
+    pub end_turns: [Option<f64>; 2],
     /// The values of reference parameters the feature measured (a bound
     /// length, mitcad#375): the features after it use them.
     pub measured: Vec<(ParamId, f64)>,
@@ -77,6 +80,10 @@ pub struct Extras {
     /// set no size (mitcad#1827): at the size and shape of what it is made
     /// from; None when nothing measures.
     pub drawn: Option<construction::DrawnExtent>,
+    /// The point a construction plane made through one is drawn about
+    /// (mitcad#8084), `drawn` being centred on it already: for a plane with
+    /// nothing to measure, drawn at the default size.
+    pub drawn_about: Option<crate::datum::Vec3>,
     /// Where Plane Along Path's path begins and ends as the plane reaches
     /// them (mitcad#3529): its preview's markers at Distance 0 and 1.
     pub path_limits: Option<construction::PathLimits>,
@@ -162,6 +169,7 @@ impl Extras {
             source_failures,
             wing_bodies,
             end_tilts,
+            end_turns,
             measured,
             curve,
             curve_equations,
@@ -170,6 +178,7 @@ impl Extras {
             kerf_cuts,
             bend_board,
             drawn,
+            drawn_about,
             path_limits,
             router,
             pocket_joint,
@@ -187,6 +196,7 @@ impl Extras {
             && source_failures.is_none()
             && wing_bodies.is_empty()
             && end_tilts.iter().all(Option::is_none)
+            && end_turns.iter().all(Option::is_none)
             && measured.is_empty()
             && curve.is_none()
             && curve_equations.is_none()
@@ -195,6 +205,7 @@ impl Extras {
             && kerf_cuts.is_none()
             && bend_board.is_none()
             && drawn.is_none()
+            && drawn_about.is_none()
             && path_limits.is_none()
             && router.is_none()
             && pocket_joint.is_none()

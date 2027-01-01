@@ -121,6 +121,7 @@ fn clearance(tool: &Tool, stock: Option<&HeightMap>) -> Toolpath {
         heights: heights(),
         cutting: cutting(),
         entry: Entry::Plunge,
+        inlay: None,
     };
     vcarve_clearance(&op, tool, stock).unwrap_or_else(|e| panic!("clearance: {}", e.message))
 }
@@ -173,6 +174,7 @@ fn program() -> Program {
                 },
             ],
             corner_sharpen: true,
+            inlay: None,
         },
         &v_bit(),
     )
@@ -207,6 +209,8 @@ fn mill() -> Machine {
         rapid_feed: 8000.0,
         acceleration: None,
         corner_tolerance: None,
+        max_feed_z: None,
+        acceleration_z: None,
         rigidity: None,
         zones: vec![],
         tool_changer: ToolChanger::Controller,

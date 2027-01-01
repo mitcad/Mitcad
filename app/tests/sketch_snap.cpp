@@ -30,9 +30,11 @@
 // Control Point Splines and their middles (mitcad#6573) as lines, left out
 // where the spline or a control point is, and the constraints for them.
 // The snap that holds a point which landed elsewhere than the snapped place
-// (mitcad#7597).
+// (mitcad#7597). The object snaps unchecked in the Object snap menu and the
+// Temporary Track Point (mitcad#8194).
 #include "UnitTests.hpp"
 #include "sketch/SketchSnap.hpp"
+#include "sketch/SnapChoices.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -369,7 +371,7 @@ void axisSnapTests() {
   s = snapAt(settings, V2{-0.3, 41.7});
   CHECK(s.kind == Snap::Kind::OnCurve && s.axis == QStringLiteral("y") && sameAt(s.at, V2{0.0, 40.0}));
   s = snapAt(settings, V2{-61.4, -0.2});
-  CHECK(s.axis == QStringLiteral("x") && sameAt(s.at, V2{-60.0, 0.0}));
+  CHECK(s.axis == QStringLiteral("x") && sameAt(s.at, V2{-60.0, 0.0}) && sameAt(s.unrounded, V2{-61.4, 0.0}));
   CHECK(!std::signbit(s.at.y));
   s = snapAt(settings, V2{-61.4, 3.0});
   CHECK(s.kind == Snap::Kind::Grid && sameAt(s.at, V2{-60.0, 5.0}));
@@ -1447,6 +1449,87 @@ void alignmentSnapTests() {
   midpointAlignmentTests();
 }
 
+// The Object snap menu's checks (mitcad#8194): a snap that does not run is
+// left out before the ranking, so what lies there else wins; a point is what
+// its curves make it. The Temporary Track Point's guides.
+void objectSnapChoiceTests() {
+  SketchModel model;
+  addPoint(model, "p1", V2{10.0, 10.0});
+  addPoint(model, "p2", V2{50.0, 10.0});
+  addCurve(model, "c3", "line", Curve2::line(V2{10.0, 10.0}, V2{50.0, 10.0}), "p1", "p2", "");
+  addPoint(model, "p4", V2{50.0, 60.0});
+  addCurve(model, "c5", "line", Curve2::line(V2{50.0, 10.0}, V2{50.0, 60.0}), "p2", "p4", "");
+  addPoint(model, "p6", V2{80.0, 30.0});
+  addCurve(model, "c7", "circle", Curve2::circle(V2{50.0, 60.0}, 20.0), "", "", "p4");
+  SnapSettings settings;
+  settings.model = &model;
+  settings.toScreen = screenOf;
+  settings.grid = false;
+  SnapChoices choices;
+  const auto without = [&settings](const QStringList& kinds, const V2& at) {
+    settings.off = QSet<QString>(kinds.begin(), kinds.end());
+    return snapAt(settings, at);
+  };
+
+  // Every snap runs until one is unchecked, and again once it is forgotten.
+  CHECK(choices.off(false).isEmpty() && choices.off(true).size() == objectSnapKinds().size());
+  choices.set(QStringLiteral("midpoint"), false);
+  CHECK(choices.off(false) == QSet<QString>{QStringLiteral("midpoint")});
+  choices.forget(QStringLiteral("midpoint"));
+  CHECK(choices.off(false).isEmpty() && !choices.runs(QStringLiteral("extension"), false));
+
+  // Beside a middle: the middle, else the line there, else nothing.
+  const V2 beside{30.3, 10.2};
+  CHECK(without({}, beside).kind == Snap::Kind::Midpoint);
+  Snap s = without({QStringLiteral("midpoint")}, beside);
+  CHECK(s.kind == Snap::Kind::OnCurve && sameAt(s.at, V2{30.3, 10.0}));
+  CHECK(without({QStringLiteral("midpoint"), QStringLiteral("nearest")}, beside).kind == Snap::Kind::None);
+  CHECK(without(objectSnapKinds(), beside).kind == Snap::Kind::None);
+
+  // At a corner the crossing of its lines wins once Endpoint is out.
+  const V2 corner{50.2, 10.2};
+  CHECK(without({}, corner).kind == Snap::Kind::Point);
+  s = without({QStringLiteral("endpoint")}, corner);
+  CHECK(s.kind == Snap::Kind::Intersection && sameAt(s.at, V2{50.0, 10.0}));
+  // An end that is a center too is taken for either, as what still runs.
+  const V2 both{50.2, 60.2};
+  CHECK(without({QStringLiteral("endpoint")}, both).kind == Snap::Kind::Center);
+  CHECK(without({QStringLiteral("center")}, both).kind == Snap::Kind::Point);
+  CHECK(!without({QStringLiteral("endpoint"), QStringLiteral("center")}, both).atPoint());
+  // A point of no curve is a node.
+  CHECK(without({QStringLiteral("endpoint")}, V2{80.2, 30.2}).point == QStringLiteral("p6"));
+  CHECK(without({QStringLiteral("node")}, V2{80.2, 30.2}).kind == Snap::Kind::None);
+
+  // What the bodies' snaps are; a guide and a placed point are none.
+  const auto runs = [&model](Snap::Kind kind, const char* off) {
+    Snap snapped;
+    snapped.kind = kind;
+    return snapRuns(model, snapped, QSet<QString>{QLatin1String(off)});
+  };
+  CHECK(!runs(Snap::Kind::BodyVertex, "endpoint") && !runs(Snap::Kind::BodySectionVertex, "endpoint"));
+  CHECK(!runs(Snap::Kind::BodyMidpoint, "midpoint") && !runs(Snap::Kind::BodyEdgeCenter, "center"));
+  CHECK(!runs(Snap::Kind::BodySectionCenter, "center") && !runs(Snap::Kind::BodyOnEdge, "nearest"));
+  CHECK(!runs(Snap::Kind::BodySection, "nearest") && runs(Snap::Kind::BodySection, "endpoint"));
+  settings.off = QSet<QString>(objectSnapKinds().begin(), objectSnapKinds().end());
+  Snap guide;
+  guide.kind = Snap::Kind::Aligned;
+  Snap placed;
+  placed.kind = Snap::Kind::Placed;
+  CHECK(snapRuns(model, guide, settings.off) && snapRuns(model, placed, settings.off));
+
+  // A track point off every point, with the alignment guides off: plumb with
+  // it, and the guide drawn from it.
+  settings.track = V2{20.0, 40.0};
+  s = snapAt(settings, V2{20.3, 25.0});
+  CHECK(s.kind == Snap::Kind::Aligned && s.plumb == trackPick() && sameAt(s.at, V2{20.0, 25.0}));
+  const auto guides = alignmentGuides(model, s);
+  CHECK(guides.size() == 1 && sameAt(guides[0].first, V2{20.0, 40.0}));
+  // At a point of the sketch: that point, which the constraint takes.
+  settings.track = V2{80.0, 30.0};
+  settings.trackId = QStringLiteral("p6");
+  CHECK(snapAt(settings, V2{25.0, 30.3}).level == QStringLiteral("p6"));
+}
+
 // A cubic Control Point Spline c5 by p1 (0, 60), p2 (10, 90), p3 (30, 90)
 // and p4 (40, 60): its span p2-p3 runs level, well above the curve.
 SketchModel splineSketch() {
@@ -1627,6 +1710,7 @@ int sketchSnapTests() {
   alignedLineSnapTests();
   projectedPointSnapTests();
   alignmentSnapTests();
+  objectSnapChoiceTests();
   polygonSegmentSnapTests();
   snapHeldAtTests();
   return failures;

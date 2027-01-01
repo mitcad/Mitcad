@@ -7,6 +7,7 @@
 // read into plain structs, with the review states in words. Qt Core only,
 // read by the unit test cloud_library_data.
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
 #include <QPair>
@@ -104,6 +105,11 @@ struct Changes {
   QStringList added;
   QStringList removed;
   QStringList changed;
+  // The ready connections of slot profiles likewise, by their names
+  // (mitcad#8177).
+  QStringList connectionsAdded;
+  QStringList connectionsRemoved;
+  QStringList connectionsChanged;
   QStringList fields; // name, description, licence, homepage, authors
   QStringList missing; // what the Community library still needs, words
   Review review;       // the newest version sent
@@ -145,7 +151,16 @@ QJsonObject infoCommand(const QString& service, const QString& library, const QS
 // whether the groups of its components changed.
 QJsonObject placementCommand(const QString& service, const QString& library, const QString& cache = QString());
 QJsonObject changesCommand(const QString& service, const QString& dir);
-QJsonObject submitCommand(const QString& service, const QString& dir, const QString& stage, const QString& notes);
+// The components whose 3D view has to be made before the library is sent
+// (mitcad#8141).
+QJsonObject viewsCommand(const QString& service, const QString& dir, const QString& stage);
+// `views`: the views made, each `component` with its `file` or the `error`
+// that left it out.
+QJsonObject submitCommand(const QString& service, const QString& dir, const QString& stage, const QString& notes,
+                          const QJsonArray& views = QJsonArray());
+// The components that library_submit sent without a 3D view or without their
+// table of sizes, each with the reason; "" for none.
+QString withoutText(const QJsonObject& answer);
 QJsonObject fetchCommand(const QString& service, const QString& library, const QString& version,
                          const QString& cache);
 

@@ -14,6 +14,7 @@ use serde::Serialize;
 
 use super::blade::{Blade, BladeAt};
 use super::bodies::placed;
+use super::definition::PropellerUse;
 use super::{PropellerDef, Rotation};
 use crate::notice::said;
 use crate::profile::SketchFrame;
@@ -31,6 +32,16 @@ pub struct SectionReport {
     pub thickness: f64,
     /// Of the chord to the plane of rotation, the leading edge ahead.
     pub blade_angle_deg: f64,
+    /// Back in the plane of rotation and along the shaft; not there where
+    /// they are 0.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub sweep: f64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub lean: f64,
+}
+
+fn is_zero(value: &f64) -> bool {
+    *value == 0.0
 }
 
 /// A station of the first blade.
@@ -55,6 +66,8 @@ pub struct StationReport {
 pub struct PropellerReport {
     pub blades: u32,
     pub rotation: Rotation,
+    #[serde(skip_serializing_if = "PropellerUse::is_default")]
+    pub used_as: PropellerUse,
     /// The one asked for, which the blades sweep with their tips.
     pub diameter: f64,
     pub hub_diameter: f64,
@@ -65,8 +78,12 @@ pub struct PropellerReport {
     pub spacing_deg: f64,
     /// The middle of the hub.
     pub center: [f64; 3],
-    /// The shaft's axis, the way the propeller pulls.
+    /// The shaft's axis, the way the propeller pulls or from where a wind
+    /// turbine's wind comes.
     pub axis: [f64; 3],
+    /// Where a wind turbine's wind blows to (mitcad#8139).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wind_direction: Option<[f64; 3]>,
     /// Along the first blade, and the way it moves.
     pub blade_direction: [f64; 3],
     pub motion: [f64; 3],
@@ -82,6 +99,30 @@ pub struct PropellerReport {
     pub sections: Vec<SectionReport>,
 }
 
+impl SectionReport {
+    /// The same with its radius as a share of a rotor of `diameter`, whose
+    /// blades end inside a ring round them (mitcad#8138).
+    pub(crate) fn in_rotor(mut self, diameter: f64) -> Self {
+        self.radius_ratio = self.radius / (0.5 * diameter);
+        self
+    }
+}
+
+impl PropellerReport {
+    /// See [`SectionReport::in_rotor`].
+    pub(crate) fn in_rotor(mut self, diameter: f64) -> Self {
+        self.diameter = diameter;
+        self.widest = self.widest.in_rotor(diameter);
+        for station in &mut self.stations {
+            station.section = station.section.clone().in_rotor(diameter);
+        }
+        for section in &mut self.sections {
+            *section = section.clone().in_rotor(diameter);
+        }
+        self
+    }
+}
+
 fn section(blade: &Blade, at: BladeAt) -> SectionReport {
     SectionReport {
         radius: at.radius,
@@ -89,6 +130,8 @@ fn section(blade: &Blade, at: BladeAt) -> SectionReport {
         chord: at.chord,
         thickness: at.thickness,
         blade_angle_deg: at.blade_angle.to_degrees(),
+        sweep: at.sweep,
+        lean: at.lean,
     }
 }
 
@@ -137,21 +180,28 @@ pub fn report(
         .map(|(station, radius)| {
             let round = blade.round_at(*radius);
             let ends = [round[0], round[2 * blade.leading % round.len()]];
+            let here = blade.at(*radius);
             StationReport {
                 id: station.id.clone(),
                 name: station.name.clone(),
-                section: section(&blade, blade.at(*radius)),
-                center: point([*radius, 0.0, 0.0]),
+                section: section(&blade, here),
+                center: point([*radius, here.sweep, here.lean]),
                 leading_edge: point(round[blade.leading]),
                 trailing_edge: point([0, 1, 2].map(|k| 0.5 * (ends[0][k] + ends[1][k]))),
                 outline: round.into_iter().map(point).collect(),
             }
         })
         .collect();
-    let end = blade.round_at(blade.end())[0][0];
+    let end = if blade.is_trimmed() {
+        blade.radius
+    } else {
+        blade.round_at(blade.end())[0][0]
+    };
+    let [root, tip] = [blade.hub_radius, end].map(|r| blade.at(r));
     Ok(PropellerReport {
         blades: blade.count,
         rotation: values.rotation,
+        used_as: values.used_as,
         diameter: values.diameter,
         hub_diameter: values.hub_diameter,
         hub_length: values.hub_length,
@@ -159,10 +209,12 @@ pub fn report(
         spacing_deg: 360.0 / f64::from(blade.count),
         center: frame.origin,
         axis: frame.normal(),
+        wind_direction: (values.used_as == PropellerUse::WindTurbine)
+            .then(|| mitcad_vec3::scale(frame.normal(), -1.0)),
         blade_direction: frame.x_axis,
         motion: direction([0.0, -1.0, 0.0]),
-        root: point([blade.hub_radius, 0.0, 0.0]),
-        tip: point([end, 0.0, 0.0]),
+        root: point([blade.hub_radius, root.sweep, root.lean]),
+        tip: point([end, tip.sweep, tip.lean]),
         tip_start_radius: blade.tip_start(),
         widest: section(&blade, blade.widest()),
         stations,

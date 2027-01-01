@@ -1902,6 +1902,13 @@ TimelineWidget::TimelineWidget(const CommandContext& model, QWidget* parent)
     showFilterMenu();
   });
   layout->addWidget(m_filterButton);
+  // The filter in words beside its button while it hides features.
+  m_filterScope = new QLabel(this);
+  m_filterScope->setObjectName(QStringLiteral("timelineFilterScope"));
+  m_filterScope->setTextFormat(Qt::PlainText);
+  m_filterScope->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+  m_filterScope->setContentsMargins(uiRoomSize(4), 0, uiRoomSize(8), 0);
+  layout->addWidget(m_filterScope);
   updateFilterButton();
 
   // The search (mitcad#179): its button, and the field with the count of
@@ -2077,15 +2084,32 @@ TimelineWidget::TimelineWidget(const CommandContext& model, QWidget* parent)
   });
   TestSync::watch(m_slowRenameTimer); // UI tests wait for the rename to start
   // The History list's place held for a double-click's second press
-  // (mitcad#7652); a drag of its marker begun meanwhile holds it on.
+  // (mitcad#7652); a drag of its marker begun meanwhile holds it on, and so
+  // does the pointer on the buttons over the list.
   m_listHoldTimer = new QTimer(this);
   m_listHoldTimer->setSingleShot(true);
   connect(m_listHoldTimer, &QTimer::timeout, this, [this] {
-    if (!listMarkerDragging()) {
-      emit listMarkerHeld(false);
+    if (listMarkerDragging()) {
+      return;
+    }
+    if (pointerOnListButtons()) {
+      m_listButtonsTimer->start(QApplication::doubleClickInterval());
+      return;
+    }
+    emit listMarkerHeld(false);
+  });
+  // Looked at again and again, as not every end of it sends an event: the
+  // pointer from a button to an empty place beside it, a menu or a dialog
+  // opened, the button hidden (W-858). Not watched by TestSync: it runs for
+  // as long as the pointer rests there.
+  m_listButtonsTimer = new QTimer(this);
+  connect(m_listButtonsTimer, &QTimer::timeout, this, [this] {
+    if (!pointerOnListButtons()) {
+      endHoldForButtons();
     }
   });
   TestSync::watch(m_listHoldTimer); // the rows' places are logged after it
+  m_list->installEventFilter(this); // the pointer back on the rows
   applyPalette();
 }
 
@@ -2152,13 +2176,21 @@ void TimelineWidget::setPresentation(Presentation presentation) {
   if (list) {
     m_barRow->removeWidget(m_searchBar);
     m_outer->insertWidget(1, m_searchBar);
+    // The filter's note right under the buttons, over the search.
+    m_barRow->removeWidget(m_filterScope);
+    m_outer->insertWidget(1, m_filterScope);
+    m_filterScope->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     m_searchField->setMinimumWidth(80);
     m_searchField->setMaximumWidth(QWIDGETSIZE_MAX);
   } else {
     m_outer->removeWidget(m_searchBar);
     m_barRow->insertWidget(m_barRow->indexOf(m_searchButton) + 1, m_searchBar);
     m_searchField->setFixedWidth(240);
+    m_outer->removeWidget(m_filterScope);
+    m_barRow->insertWidget(m_barRow->indexOf(m_filterButton) + 1, m_filterScope);
+    m_filterScope->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
   }
+  fitFilterScope();
   m_scroll->setVisible(!list);
   m_list->setVisible(list);
   setSizePolicy(QSizePolicy::Preferred, list ? QSizePolicy::Expanding : QSizePolicy::Fixed);
@@ -2175,8 +2207,43 @@ void TimelineWidget::setPresentation(Presentation presentation) {
 bool TimelineWidget::listMarkerDragging() const { return m_list != nullptr && m_list->markerDragging(); }
 
 void TimelineWidget::holdListForSecondClick() {
+  m_listButtonsTimer->stop(); // the click's timer again
   emit listMarkerHeld(true);
   m_listHoldTimer->start(QApplication::doubleClickInterval());
+}
+
+bool TimelineWidget::pointerOnListButtons() const {
+  // An open menu or dialog takes the pointer without a Leave (mitcad#2061).
+  if (m_presentation != Presentation::List || !isVisible() || !underMouse() ||
+      QApplication::activePopupWidget() != nullptr || QApplication::activeModalWidget() != nullptr) {
+    return false;
+  }
+  // By their places, with the gap between them: the buttons' own hover can be
+  // left from before a menu, and the timeline has empty places beside them.
+  const QPoint at = mapFromGlobal(QCursor::pos());
+  const int gap = m_barRow->spacing();
+  const auto on = [&at, gap](const QWidget* widget) {
+    return widget->isVisible() && widget->geometry().adjusted(-gap, -gap, gap, gap).contains(at);
+  };
+  return on(m_filterButton) || on(m_searchButton) || on(m_searchBar) ||
+         std::any_of(m_buttons.cbegin(), m_buttons.cend(), [&on](const auto& button) { return on(button.second); });
+}
+
+void TimelineWidget::endHoldForButtons() {
+  if (m_listButtonsTimer == nullptr || !m_listButtonsTimer->isActive()) {
+    return;
+  }
+  m_listButtonsTimer->stop();
+  if (!listMarkerDragging()) {
+    emit listMarkerHeld(false);
+  }
+}
+
+bool TimelineWidget::event(QEvent* event) {
+  if (event->type() == QEvent::Leave || event->type() == QEvent::Hide) {
+    endHoldForButtons();
+  }
+  return QWidget::event(event);
 }
 
 bool TimelineWidget::markerDragging() const {
@@ -2195,6 +2262,9 @@ int TimelineWidget::listContentHeight() const {
   }
   if (!m_searchBar->isHidden()) {
     height += m_outer->spacing() + m_searchBar->sizeHint().height();
+  }
+  if (!m_filterScope->isHidden()) {
+    height += m_outer->spacing() + m_filterScope->sizeHint().height();
   }
   return height + m_outer->spacing() + m_list->contentHeight();
 }
@@ -2327,6 +2397,9 @@ void TimelineWidget::changeEvent(QEvent* event) {
   if (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange) {
     applyPalette();
   }
+  if (event->type() == QEvent::FontChange && m_filterScope != nullptr) {
+    fitFilterScope();
+  }
 }
 
 void TimelineWidget::applyPalette() {
@@ -2424,7 +2497,7 @@ void TimelineWidget::rebuild(const DocumentSnapshot& snapshot) {
   m_snapshot = snapshot;
   m_componentColorsDark = isDarkPalette(palette());
   m_guardTexts.clear();
-  QHash<QString, int> colours;
+  const QHash<QString, int> colours = componentColorIndices(snapshot.components);
   QStringList bands;
   // Each component's palette colour (ComponentColors.hpp): the one chosen
   // for it (mitcad#3134), else its own by its place; a variant its family's.
@@ -2436,8 +2509,7 @@ void TimelineWidget::rebuild(const DocumentSnapshot& snapshot) {
     return colorsShown ? componentColor(colour, dark).name() : QStringLiteral("none");
   };
   for (int i = 1; i < snapshot.components.size(); ++i) {
-    const int colour = componentColorIndex(snapshot.components, snapshot.components[i].uid);
-    colours.insert(snapshot.components[i].uid, colour);
+    const int colour = colours.value(snapshot.components[i].uid, -1);
     bands << QStringLiteral("%1 %2").arg(snapshot.components[i].name, shownColour(colour));
   }
   // The components' band colours, which the Browser's bars take too
@@ -2895,6 +2967,23 @@ void TimelineWidget::updateFilterButton() {
                                                       .arg(filterLabel())
                                                       .arg(m_featureCount - m_hiddenCount)
                                                       .arg(m_featureCount));
+  m_filterButton->setAccessibleName(m_filterButton->toolTip());
+  m_filterScope->setToolTip(m_filterButton->toolTip());
+  m_filterScope->setAccessibleName(filterLabel());
+  fitFilterScope();
+}
+
+void TimelineWidget::fitFilterScope() {
+  const bool shown = m_hiddenCount > 0;
+  if (shown) {
+    // At most a third of the strip's bar, so that the features keep the
+    // rest; the whole width on its own row above the History list.
+    const QMargins margins = m_filterScope->contentsMargins();
+    const int room = (m_presentation == Presentation::List ? width() : width() / 3) - margins.left() - margins.right();
+    m_filterScope->setText(
+        m_filterScope->fontMetrics().elidedText(filterLabel(), Qt::ElideRight, std::max(0, room)));
+  }
+  m_filterScope->setVisible(shown);
 }
 
 void TimelineWidget::showFilterMenu() {
@@ -3874,6 +3963,9 @@ void TimelineWidget::showSearchMenu(const QPoint& globalPosition) {
 }
 
 bool TimelineWidget::eventFilter(QObject* watched, QEvent* event) {
+  if (watched == m_list && event->type() == QEvent::Enter) {
+    endHoldForButtons();
+  }
   // Read-only while a sketch is edited with its steps above (mitcad#5214).
   if (m_readOnly && readOnlyEvent(watched, event)) {
     return true;
@@ -3988,6 +4080,7 @@ void TimelineWidget::wheelStrip(QWheelEvent* event) {
 
 void TimelineWidget::resizeEvent(QResizeEvent* event) {
   QWidget::resizeEvent(event);
+  fitFilterScope();
   if (m_searchList != nullptr && m_searchList->isVisible()) {
     placeSearchList();
   }

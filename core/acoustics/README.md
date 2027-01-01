@@ -58,7 +58,7 @@ band-pass has chambers on both sides of the driver; drivers share a source by
 let modes = air_modes(&mesh, &air, 2_000.0, &Control::none())?;
 let cavity = Cavity::new(input, &control)?;          // CavityInput
 let (waves, meetings) = cavity.standing_waves();     // &AirModes, &[Meeting]
-let tunings = cavity.open_modes();                   // the port's true tuning is among them
+let tunings = cavity.open_modes();                   // .tuning, .through: the ports' true tunings are among them
 let response = cavity.respond(&frequencies, &control)?;
 let pressure = cavity.pressure(&response.channels[0], at);  // at the mesh's nodes
 let speeds = cavity.wall_motion(&response.channels[0], at); // at the walls' nodes
@@ -67,6 +67,13 @@ let speeds = cavity.wall_motion(&response.channels[0], at); // at the walls' nod
 `AirMesh` has the finite element solver's order of nodes and faces, and
 `Walls` takes the modes that solver gives: frequency, modal mass, loss factor
 and shape at the nodes of the walls' surface.
+
+The air of two chambers with a port between them is one body, and
+`AirMesh::chambers` names the chamber of each element. A resonance in which each
+chamber has about one pressure is a tuning, named by the port that carries the
+most of its energy, also when the port joins two chambers; the others are
+standing waves. A port's resistance follows from its Q at the tuning that is
+its own, by the port's part of that tuning's whole energy.
 
 ## D. Radiation
 
@@ -157,6 +164,49 @@ let sold = crossover::round_parts(&problem, &fitted, Rounding::default())?;
   given for 1 W instead of 2.83 V; `complete` names it when it differs by more
   than 2 dB.
 
+## Beside measurements
+
+`cli.simulation_loudspeaker_long` compares the sound around four published
+boxes and baffles with what was measured of them
+(`tools/cli/loudspeaker_measured.py` has the sources and what was taken from
+them):
+
+| Case | Beside | Fails unless |
+|---|---|---|
+| Two birch boxes, a cuboid and a drop | the measured level's course from 149 to 1000 Hz, its height left free | 3 dB root mean square |
+| A round and a rectangular baffle | the measured rise of about 10 dB from the bass to 1 kHz | 3 dB |
+| The round baffle | the measured dip at 2 kHz | 4 dB under 1 kHz |
+
+The differences found, from the test's output of 30 December 2026. For the
+two boxes, over the twelfths of an octave from 149 to 1000 Hz:
+
+| Box | Root mean square | Largest | Largest over thirds of an octave |
+|---|---|---|---|
+| Cuboid | 2.1 dB | 3.7 dB, at 281 Hz | 2.7 dB |
+| Drop | 2.2 dB | 5.9 dB, at 281 Hz | 3.4 dB |
+
+For the two baffles, the level over that of the same source in the open. It is
+0.8 dB (round) and 0.6 dB (rectangular) at 63 Hz already:
+
+| Baffle | At 1 kHz | Measured rise | At 2 kHz |
+|---|---|---|---|
+| Round | 8.8 dB | about 10 dB | 1.1 dB, which is 7.7 dB under 1 kHz |
+| Rectangular | 8.4 dB | about 10 dB | not compared |
+
+The test prints six frequencies to an octave; the values at 1 and 2 kHz are
+between two of them, over the logarithm of the frequency, as the test takes
+them. The round baffle's dip is lowest at 1810 Hz of those, with -0.6 dB.
+
+A fifth set of measurements is not used: a two-way loudspeaker measured all
+around in steps of 5° (<https://doi.org/10.5281/zenodo.21486919>, CC BY 4.0).
+Its directions follow from its outer shape, and the measures published in words
+do not give that: they are the height, the width, the depth and the two
+drivers' diameters. The cabinet is curved on all sides and its tweeter sits in
+a waveguide; neither the curves' radii, nor the waveguide's profile, nor the
+drivers' places are among them. Its maker also publishes a line drawing of the
+views, which was not looked at. A box with guessed curves would compare the
+guess.
+
 ## Tests
 
 `core.acoustics` runs `tests/acoustics` and the modules' own tests:
@@ -167,6 +217,7 @@ let sold = crossover::round_parts(&problem, &fitted, Rounding::default())?;
 | Suggested boxes | Small's B4 values, their own response | 0.5 %, 0.05 dB |
 | Air in a rigid 200 × 300 × 400 mm box | the exact waves | 0.3 % |
 | Tube with an open end | k tan(kL) = 1/e | 0.2 % |
+| Two chambers, a port between them and one outside | the circuit, half of each port's air at either end | 5 % of both tunings, 15 % of the port's speed |
 | Tube with wool and with felt | the plane waves' transfer | 1 % of the cone's speed, 2 % of the pressure |
 | Panel on a tube, supported panel on a box of air | closed forms | 0.2 %, 0.4 % |
 | Pulsating sphere, piston in a sphere | formula, series, also at false resonances | 0.2 dB; 1 % of the axis in deep shadow |

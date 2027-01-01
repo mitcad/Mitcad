@@ -249,6 +249,9 @@ pub enum S {
     Rev([P3; 2], [f64; 2], bool, C),
     /// Base point and the two curves.
     Sum(P3, C, C),
+    /// Orders, counts, the format's knots and rational control points (the
+    /// coordinates times the weight, the weight), v varying fastest.
+    Nurbs([i32; 2], [i32; 2], [Vec<f64>; 2], Vec<[f64; 4]>),
 }
 
 pub fn write_surface(w: &mut Writer, s: &S) {
@@ -278,6 +281,21 @@ pub fn write_surface(w: &mut Writer, s: &S) {
             w.bbox();
             write_curve(w, a);
             write_curve(w, b);
+        }),
+        S::Nurbs(order, count, knots, cvs) => w.object(class::NURBS_SURFACE, |w| {
+            w.chunk_version(1, 0);
+            w.i32(3);
+            w.i32(1);
+            for v in [order[0], order[1], count[0], count[1], 0, 0] {
+                w.i32(v);
+            }
+            w.bbox();
+            w.f64_array(&knots[0]);
+            w.f64_array(&knots[1]);
+            w.i32(cvs.len() as i32);
+            for v in cvs.iter().flatten() {
+                w.f64(*v);
+            }
         }),
     }
 }
@@ -619,6 +637,130 @@ pub fn cylinder_brep(radius: f64, height: f64) -> B {
     b.faces.push((vec![1], 1, true));
     b.faces.push((vec![2], 2, false));
     b
+}
+
+/// A cone of `radius` at z 0 to its apex at `height`, as files keep it: its
+/// side on a surface of revolution (a line turned about z) or, with
+/// `nurbs`, on a NURBS surface whose last row of control points is the
+/// apex. The side's loop is the base circle, the seam up, a singular trim
+/// at the apex and the seam down.
+pub fn cone_brep(radius: f64, height: f64, nurbs: bool) -> B {
+    let tau = std::f64::consts::TAU;
+    let mut b = B {
+        vertices: vec![[radius, 0.0, 0.0], [0.0, 0.0, height]],
+        is_solid: 1,
+        ..Default::default()
+    };
+    let line = C::Line([radius, 0.0, 0.0], [0.0, 0.0, height], [0.0, height]);
+    // u the angle, v up: the normal faces out.
+    b.surfaces.push(if nurbs {
+        let half = std::f64::consts::FRAC_1_SQRT_2;
+        let mut cvs = Vec::new();
+        for (x, y, w) in [
+            (1.0, 0.0, 1.0),
+            (1.0, 1.0, half),
+            (0.0, 1.0, 1.0),
+            (-1.0, 1.0, half),
+            (-1.0, 0.0, 1.0),
+            (-1.0, -1.0, half),
+            (0.0, -1.0, 1.0),
+            (1.0, -1.0, half),
+            (1.0, 0.0, 1.0),
+        ] {
+            cvs.push([radius * x * w, radius * y * w, 0.0, w]);
+            cvs.push([0.0, 0.0, height * w, w]);
+        }
+        let turns = [0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0];
+        S::Nurbs(
+            [3, 2],
+            [9, 2],
+            [turns.map(|t| t * tau).to_vec(), vec![0.0, height]],
+            cvs,
+        )
+    } else {
+        S::Rev([[0.0; 3], [0.0, 0.0, 1.0]], [0.0, tau], false, line.clone())
+    });
+    // The base's plane faces up, its face down.
+    let ext = [[-radius, radius], [-radius, radius]];
+    b.surfaces.push(S::Plane(
+        [0.0; 3],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        ext,
+        ext,
+    ));
+    b.curves.push(C::Arc(
+        [0.0; 3],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        radius,
+        [0.0, tau],
+        [0.0, tau],
+    ));
+    b.curves.push(line);
+    b.edges.push((0, false, [0.0, tau], [0, 0]));
+    b.edges.push((1, false, [0.0, height], [0, 1]));
+    b.trims.push((0, [0, 0], false, 2, 0));
+    b.trims.push((1, [0, 1], false, 3, 0));
+    b.trims.push((-1, [1, 1], false, 4, 0));
+    b.trims.push((1, [1, 0], true, 3, 0));
+    b.loops.push((vec![0, 1, 2, 3], 1, 0));
+    b.trims.push((0, [0, 0], false, 2, 1));
+    b.loops.push((vec![4], 1, 1));
+    b.faces.push((vec![0], 0, false));
+    b.faces.push((vec![1], 1, true));
+    b
+}
+
+/// A ball of radius 2 about the origin with a flat at x -1.2 (a circle of
+/// radius 1.6): a half circle turned about z, whose outer loop is the seam
+/// from pole to pole and back with a singular trim at each, and whose inner
+/// loop is the flat's circle.
+pub fn flat_ball_brep() -> B {
+    let (pi, tau) = (std::f64::consts::PI, std::f64::consts::TAU);
+    let arc = C::Arc(
+        [0.0; 3],
+        [0.0, 0.0, -1.0],
+        [1.0, 0.0, 0.0],
+        2.0,
+        [0.0, pi],
+        [0.0, 2.0 * pi],
+    );
+    let ext = [[-1.6, 1.6], [-1.6, 1.6]];
+    B {
+        // The flat's plane and circle face and turn about +x, into the ball.
+        surfaces: vec![
+            S::Rev([[0.0; 3], [0.0, 0.0, 1.0]], [0.0, tau], false, arc.clone()),
+            S::Plane([-1.2, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], ext, ext),
+        ],
+        curves: vec![
+            arc,
+            C::Arc(
+                [-1.2, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [0.0, 0.0, 1.0],
+                1.6,
+                [0.0, tau],
+                [0.0, tau],
+            ),
+        ],
+        vertices: vec![[0.0, 0.0, -2.0], [0.0, 0.0, 2.0], [-1.2, 1.6, 0.0]],
+        edges: vec![
+            (0, false, [0.0, 2.0 * pi], [0, 1]),
+            (1, false, [0.0, tau], [2, 2]),
+        ],
+        trims: vec![
+            (-1, [0, 0], false, 4, 0),
+            (0, [0, 1], false, 3, 0),
+            (-1, [1, 1], false, 4, 0),
+            (0, [1, 0], true, 3, 0),
+            (1, [2, 2], false, 2, 1),
+            (1, [2, 2], false, 2, 2),
+        ],
+        loops: vec![(vec![0, 1, 2, 3], 1, 0), (vec![4], 2, 0), (vec![5], 1, 1)],
+        faces: vec![(vec![0, 1], 0, false), (vec![2], 1, true)],
+        is_solid: 1,
+    }
 }
 
 pub fn write_extrusion(
@@ -1071,7 +1213,7 @@ pub const BRACKET: Uuid = Uuid::parse("B0B0B0B0-0000-4000-8000-000000000003");
 /// `block-in-itself` [`block_in_itself`], `plane-surfaces`
 /// [`plane_surfaces`], `subd` [`subd`] of archive version 80,
 /// `block-hidden-layer` [`block_hidden_layer`], `block-scaled`
-/// [`block_scaled`]; None for another name.
+/// [`block_scaled`], `pole-faces` [`pole_faces`]; None for another name.
 pub fn test_case(name: &str) -> Option<Vec<u8>> {
     match name {
         "" => Some(sample()),
@@ -1080,6 +1222,7 @@ pub fn test_case(name: &str) -> Option<Vec<u8>> {
         "subd" => Some(subd(80)),
         "block-hidden-layer" => Some(block_hidden_layer()),
         "block-scaled" => Some(block_scaled()),
+        "pole-faces" => Some(pole_faces()),
         _ => None,
     }
 }
@@ -1185,6 +1328,25 @@ pub fn block_scaled() -> Vec<u8> {
             record(w, 1, "bracket 1", None, 0, |w| {
                 instance_scaled(w, BRACKET, [3.0, 0.0, 0.0], 2.0)
             });
+        },
+    )
+}
+
+/// A model in centimetres of three solids with a face that runs to a pole
+/// (mitcad#8190), on layer Solids: "turned cone" and "NURBS cone"
+/// ([`cone_brep`], radius 3 and height 4, 37 699.11 mm3 each) and "flat
+/// ball" ([`flat_ball_brep`], 30 025.25 mm3).
+pub fn pole_faces() -> Vec<u8> {
+    model(
+        |_| {},
+        |w| {
+            for (name, b) in [
+                ("turned cone", cone_brep(3.0, 4.0, false)),
+                ("NURBS cone", cone_brep(3.0, 4.0, true)),
+                ("flat ball", flat_ball_brep()),
+            ] {
+                record(w, 1, name, None, 0, |w| write_brep(w, &b));
+            }
         },
     )
 }

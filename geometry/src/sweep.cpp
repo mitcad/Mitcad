@@ -68,6 +68,7 @@
 #include <GeomConvert.hxx>
 #include <GeomConvert_ApproxCurve.hxx>
 #include <GeomConvert_CompCurveToBSplineCurve.hxx>
+#include <IntCurvesFace_ShapeIntersector.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_BezierCurve.hxx>
 #include <Geom_Conic.hxx>
@@ -5132,12 +5133,86 @@ bool runs_into(const TopoDS_Shape& piece, const TopoDS_Shape& solid) {
   return volume_of(common.Shape()) > 1.0e-6 * (1.0 + volume_of(piece));
 }
 
+// A point inside a face, with the direction from it into the solid.
+struct FacePoint {
+  gp_Pnt at;
+  gp_Vec inward;
+};
+
+// The points of a grid of `steps` by `steps` over a face's parameters that
+// lie inside its boundary (1: the parameters' middle alone) and have a
+// normal.
+std::vector<FacePoint> face_points(const TopoDS_Face& face, int steps) {
+  std::vector<FacePoint> points;
+  double u0 = 0, u1 = 0, v0 = 0, v1 = 0;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  const BRepTopAdaptor_FClass2d in_face(face, Precision::Confusion());
+  const BRepAdaptor_Surface surface(face);
+  for (int i = 0; i < steps; ++i) {
+    for (int j = 0; j < steps; ++j) {
+      const gp_Pnt2d uv(u0 + (u1 - u0) * (i + 0.5) / steps, v0 + (v1 - v0) * (j + 0.5) / steps);
+      if (in_face.Perform(uv) != TopAbs_IN) {
+        continue;
+      }
+      gp_Pnt point;
+      gp_Vec du;
+      gp_Vec dv;
+      surface.D1(uv.X(), uv.Y(), point, du, dv);
+      gp_Vec normal = du.Crossed(dv);
+      if (normal.Magnitude() <= Precision::Confusion()) {
+        continue;
+      }
+      normal.Normalize();
+      points.push_back({point, face.Orientation() == TopAbs_REVERSED ? normal : normal.Reversed()});
+    }
+  }
+  return points;
+}
+
+// (mitcad#8038) The points halfway from a point of a solid's face to the next
+// face behind it: inside the solid however thin it is there, where a point a
+// fixed step behind the face lies beyond a thin wall. The solid's faces are
+// loaded at the first point asked for.
+class Halfway {
+public:
+  explicit Halfway(const TopoDS_Shape& solid) : m_solid(solid) {}
+
+  // None where no face lies behind the point farther than the kernel's
+  // confusion distance.
+  std::optional<gp_Pnt> behind(const FacePoint& from) {
+    if (!m_faces) {
+      m_faces = std::make_unique<IntCurvesFace_ShapeIntersector>();
+      m_faces->Load(m_solid, Precision::Confusion());
+    }
+    m_faces->Perform(gp_Lin(from.at, gp_Dir(from.inward)), Precision::Confusion(), Precision::Infinite());
+    if (!m_faces->IsDone()) {
+      return std::nullopt;
+    }
+    double nearest = Precision::Infinite();
+    for (int i = 1; i <= m_faces->NbPnt(); ++i) {
+      if (m_faces->WParameter(i) > Precision::Confusion()) {
+        nearest = std::min(nearest, m_faces->WParameter(i));
+      }
+    }
+    if (nearest >= Precision::Infinite()) {
+      return std::nullopt;
+    }
+    return from.at.Translated(from.inward * (0.5 * nearest));
+  }
+
+private:
+  TopoDS_Shape m_solid;
+  std::unique_ptr<IntCurvesFace_ShapeIntersector> m_faces;
+};
+
 // True when some of the piece lies inside the solid `inside` classifies: a
 // point inside the piece (its centre, or one just inside the middle of each
 // of its faces, as interior_point() takes them) lies inside the solid.
 // Where the split leaves the solid's material and the space beside it in
 // one piece, the piece's faces bound both parts, so a point just inside one
-// of the faces around the material finds it (mitcad#4068).
+// of the faces around the material finds it (mitcad#4068). Where the piece is
+// thinner behind a face than that step, the point halfway through it is
+// taken (mitcad#8038).
 bool holds_any_of(const TopoDS_Shape& piece, BRepClass3d_SolidClassifier& inside) {
   const auto in_solid = [&inside](const gp_Pnt& point) {
     inside.Perform(point, Precision::Confusion());
@@ -5149,32 +5224,24 @@ bool holds_any_of(const TopoDS_Shape& piece, BRepClass3d_SolidClassifier& inside
   if (own.State() == TopAbs_IN && in_solid(props.CentreOfMass())) {
     return true;
   }
+  const auto in_piece = [&own](const gp_Pnt& point) {
+    own.Perform(point, Precision::Confusion());
+    return own.State() == TopAbs_IN;
+  };
   const double step = 1.0e-3 * std::max(1.0, diagonal(bounds_of(piece)));
+  Halfway halfway(piece);
   for (TopExp_Explorer f(piece, TopAbs_FACE); f.More(); f.Next()) {
-    const TopoDS_Face& face = TopoDS::Face(f.Current());
-    double u0 = 0, u1 = 0, v0 = 0, v1 = 0;
-    BRepTools::UVBounds(face, u0, u1, v0, v1);
-    const gp_Pnt2d middle((u0 + u1) / 2.0, (v0 + v1) / 2.0);
-    if (BRepTopAdaptor_FClass2d(face, Precision::Confusion()).Perform(middle) != TopAbs_IN) {
-      continue;
-    }
-    const BRepAdaptor_Surface surface(face);
-    gp_Pnt point;
-    gp_Vec du;
-    gp_Vec dv;
-    surface.D1(middle.X(), middle.Y(), point, du, dv);
-    gp_Vec normal = du.Crossed(dv);
-    if (normal.Magnitude() <= Precision::Confusion()) {
-      continue;
-    }
-    normal.Normalize();
-    if (face.Orientation() == TopAbs_REVERSED) {
-      normal.Reverse();
-    }
-    const gp_Pnt candidate = point.Translated(normal * -step);
-    own.Perform(candidate, Precision::Confusion());
-    if (own.State() == TopAbs_IN && in_solid(candidate)) {
-      return true;
+    for (const FacePoint& middle : face_points(TopoDS::Face(f.Current()), 1)) {
+      std::optional<gp_Pnt> candidate = middle.at.Translated(middle.inward * step);
+      if (!in_piece(*candidate)) {
+        candidate = halfway.behind(middle);
+        if (!candidate || !in_piece(*candidate)) {
+          continue;
+        }
+      }
+      if (in_solid(*candidate)) {
+        return true;
+      }
     }
   }
   return false;
@@ -5311,8 +5378,11 @@ ShapePtr trimmed(const Shape& sweep, const Target& target, const TopoDS_Shape& t
       if (last.size() <= column_of[i]) {
         last.resize(column_of[i] + 1, -std::numeric_limits<double>::infinity());
       }
-      inside.Perform(interior_point(pieces[i]->occt()), Precision::Confusion());
-      const bool held = inside.State() == TopAbs_IN ||
+      const std::optional<gp_Pnt> inner = interior_point(pieces[i]->occt());
+      if (inner) {
+        inside.Perform(*inner, Precision::Confusion());
+      }
+      const bool held = (inner && inside.State() == TopAbs_IN) ||
                         (count_named(*pieces[i], unreached) == 0 && holds_any_of(pieces[i]->occt(), inside));
       if (held) {
         last[column_of[i]] = std::max(last[column_of[i]], position.back());
@@ -5480,7 +5550,7 @@ ShapePtr finished(const Shape& shape, const char* what) {
 
 gp_Pnt point_inside_face(const TopoDS_Face& face) { return point_in(face); }
 
-gp_Pnt interior_point(const TopoDS_Shape& solid) {
+std::optional<gp_Pnt> interior_point(const TopoDS_Shape& solid) {
   GProp_GProps props;
   BRepGProp::VolumeProperties(solid, props);
   const gp_Pnt centre = props.CentreOfMass();
@@ -5488,36 +5558,33 @@ gp_Pnt interior_point(const TopoDS_Shape& solid) {
   if (classifier.State() == TopAbs_IN) {
     return centre;
   }
+  const auto inside = [&classifier](const gp_Pnt& point) {
+    classifier.Perform(point, Precision::Confusion());
+    return classifier.State() == TopAbs_IN;
+  };
   // Just inside the middle of a face.
   const double step = 1.0e-3 * std::max(1.0, diagonal(bounds_of(solid)));
   for (TopExp_Explorer f(solid, TopAbs_FACE); f.More(); f.Next()) {
-    const TopoDS_Face& face = TopoDS::Face(f.Current());
-    double u0 = 0, u1 = 0, v0 = 0, v1 = 0;
-    BRepTools::UVBounds(face, u0, u1, v0, v1);
-    const gp_Pnt2d middle((u0 + u1) / 2.0, (v0 + v1) / 2.0);
-    if (BRepTopAdaptor_FClass2d(face, Precision::Confusion()).Perform(middle) != TopAbs_IN) {
-      continue;
-    }
-    const BRepAdaptor_Surface surface(face);
-    gp_Pnt point;
-    gp_Vec du;
-    gp_Vec dv;
-    surface.D1(middle.X(), middle.Y(), point, du, dv);
-    gp_Vec normal = du.Crossed(dv);
-    if (normal.Magnitude() <= Precision::Confusion()) {
-      continue;
-    }
-    normal.Normalize();
-    if (face.Orientation() == TopAbs_REVERSED) {
-      normal.Reverse();
-    }
-    const gp_Pnt candidate = point.Translated(normal * -step);
-    classifier.Perform(candidate, Precision::Confusion());
-    if (classifier.State() == TopAbs_IN) {
-      return candidate;
+    for (const FacePoint& middle : face_points(TopoDS::Face(f.Current()), 1)) {
+      const gp_Pnt candidate = middle.at.Translated(middle.inward * step);
+      if (inside(candidate)) {
+        return candidate;
+      }
     }
   }
-  return centre;
+  // (mitcad#8038) A solid thinner than that step behind each of them: halfway
+  // through it. (The centre of mass of a thin ring lies on its axis, outside
+  // it; it was given for a point inside.)
+  constexpr int kSteps = 3;
+  Halfway halfway(solid);
+  for (TopExp_Explorer f(solid, TopAbs_FACE); f.More(); f.Next()) {
+    for (const FacePoint& from : face_points(TopoDS::Face(f.Current()), kSteps)) {
+      if (const std::optional<gp_Pnt> candidate = halfway.behind(from); candidate && inside(*candidate)) {
+        return candidate;
+      }
+    }
+  }
+  return std::nullopt;
 }
 
 Bnd_Box bounds_of(const TopoDS_Shape& shape) {

@@ -58,14 +58,11 @@ SupplierPreferencesBox::SupplierPreferencesBox(QWidget* parent)
   m_shops = new QListWidget;
   m_shops->setObjectName(QStringLiteral("supplierShops"));
   m_shops->setAccessibleName(tr("Shops you buy from"));
-  m_shops->setToolTip(tr("The Supplier filters start with the shops checked here instead of All"));
+  m_shops->setToolTip(tr("Supplier filters start with the checked shops, or with All; My Part Numbers' suppliers in any region"));
   m_shops->setMinimumHeight(90);
   mac::stylePreview(m_shops);
   form->addRow(tr("&Shops you buy from:"), m_shops);
-  auto* note = new QLabel(tr("The suppliers' part numbers of library components link to their product pages in "
-                             "the region's shops. The Supplier filters of the component picker and the size "
-                             "choosers start with the shops checked; with none checked they start with All. The "
-                             "suppliers of My Part Numbers can be checked in every region."));
+  auto* note = new QLabel(tr("Part numbers of library components link to the product pages of the region's shops."));
   note->setWordWrap(true);
   form->addRow(note);
   fillShops();

@@ -5,7 +5,9 @@
 #include <vector>
 
 #include <QPointF>
+#include <QPointer>
 #include <QString>
+#include <QStringList>
 #include <QWidget>
 
 #include <gp_Pnt.hxx>
@@ -15,6 +17,7 @@
 namespace mitcad {
 
 class OcctViewer;
+class PinWords;
 
 // The comments' pins in the 3D view (mitcad#1119, app/COMMANDS.md
 // "Comments"): a numbered pin at each comment's place (view/Comments.hpp
@@ -23,21 +26,29 @@ class OcctViewer;
 // and cards, as the annotations' overlay is (view/MeasurementOverlay). It
 // lets the mouse through itself and watches the view's mouse instead: a
 // click on a pin is taken (`clicked` with its id) and nothing else; the
-// pointer resting on one shows its tooltip.
+// pointer resting on one shows its tooltip. The Notebook's pages and Named
+// Places are drawn with them (mitcad#8137, notebook/NotebookPins), and one
+// target of a component placed several times has a pin on each copy.
 //
 // For UI tests it logs "Comment pins drawn: C1 open | C2 dimmed | C3
 // warning" (or "none"; "Comment pins drawn: hidden (n)" while they are
 // turned off) when that changes, each pin's head as "Comment pin C1 at
 // x,y" in the window's coordinates when the pins or the camera moved them,
-// and "Comment pin clicked: C1".
+// and "Comment pin clicked: C1"; the Notebook's as "Notebook pins drawn: N1
+// page | P1 place" ("lost" after one whose place is gone), "Notebook pin N1
+// at x,y" and "Notebook pin clicked: N1".
 class CommentPinOverlay : public QWidget {
 public:
+  enum class Kind { Todo, Page, Place };
   struct Pin {
     QString id;
     int number = 0;
     gp_Pnt at; // the design's coordinates
     CommentPinLook look = CommentPinLook::Open;
     QString tip;
+    Kind kind = Kind::Todo;
+    QStringList words;   // beside a page's pin; a Named Place's name
+    bool ofPage = false; // the words are the page's own lines, not its name
   };
 
   explicit CommentPinOverlay(OcctViewer* viewer);
@@ -68,6 +79,9 @@ private:
   // The pin under a point of the view (the last drawn is on top); empty
   // when there is none.
   QString hitAt(const QPointF& at) const;
+  bool hits(const Pin& pin, const QPointF& at) const;
+  // The words beside the pages' pins where the pins are now.
+  void placeWords();
   bool mouse(QEvent* event);
 
   OcctViewer* m_viewer;
@@ -79,6 +93,8 @@ private:
   bool m_hovering = false;
   QString m_loggedDrawn = QStringLiteral("Comment pins drawn: none");
   QString m_loggedPlaces;
+  QString m_loggedNotebook = QStringLiteral("Notebook pins drawn: none");
+  std::vector<QPointer<PinWords>> m_words;
 };
 
 } // namespace mitcad

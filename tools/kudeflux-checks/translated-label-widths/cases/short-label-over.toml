@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: MIT
+about = "a short label over the room, also where the English one is a little over it"
+want = [{ line = 8, message = "The label \"読み取り専用で開く\" of file.open_read_only in the language ja is 90 pixels wide and has room for 75 under its icon, so the toolbar cuts it. Use a shorter word or a common abbreviation." }]
+
+[[args]]
+path = "app/translations/mitcad_ja.ts"
+text = '''
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="ja">
+<context>
+    <name>RibbonLabel</name>
+    <message>
+        <source>Open Read-Only</source>
+        <translation>読み取り専用で開く</translation>
+    </message>
+</context>
+<context>
+    <name>QObject</name>
+    <message>
+        <source>Open Read-Only</source>
+        <translation>読み取り専用で開く</translation>
+    </message>
+</context>
+</TS>
+'''
+
+[host.files]
+"app/framework/RibbonLabels.cpp" = '''
+const std::pair<const char*, const char*> kShortLabels[] = {
+};
+const std::pair<const char*, const char*> kEdgeNameLabels[] = {
+    {"file.open_read_only", QT_TRANSLATE_NOOP("RibbonLabel", "Open Read-Only")},
+};
+'''
+"app/files/Open.cpp" = '''
+CommandDef openReadOnly() {
+  CommandDef def;
+  def.id = QStringLiteral("file.open_read_only");
+  def.name = QObject::tr("Open Read-Only");
+  return def;
+}
+'''
+"app/resources/layout/default.json" = '''
+{"unplaced": ["file.open_read_only"]}
+'''

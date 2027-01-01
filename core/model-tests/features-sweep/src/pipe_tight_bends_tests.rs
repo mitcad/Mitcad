@@ -183,7 +183,7 @@ fn a_refused_pipe_names_the_curve_whose_bend_its_section_reaches() {
     assert_eq!(
         message,
         "the pipe could not be built: the path bends with radius 3 mm at a curve of Sketch1; \
-         the pipe needs at least 5 mm"
+         the pipe needs at least 5 mm; make Section Size smaller than 6 mm"
     );
     assert!(
         detail.starts_with("it failed: curve 2 of the swept path: the path bends"),
@@ -198,9 +198,12 @@ fn a_refused_pipe_names_the_curve_whose_bend_its_section_reaches() {
     assert_eq!(
         message,
         "the pipe could not be built: its section reaches 5\u{a0}mm towards the center of a bend \
-         of the path with radius 3\u{a0}mm, at a curve of Sketch1"
+         of the path with radius 3\u{a0}mm, at a curve of Sketch1; make Section Size smaller"
     );
-    assert!(detail.ends_with(", at a curve of Sketch1"), "{detail}");
+    assert!(
+        detail.ends_with(", at a curve of Sketch1; make Section Size smaller"),
+        "{detail}"
+    );
     assert_eq!(places, 1);
 
     // Another failure keeps its words, the bend after them.
@@ -208,7 +211,7 @@ fn a_refused_pipe_names_the_curve_whose_bend_its_section_reaches() {
     assert_eq!(
         message,
         "it failed: the path bends with radius 3 mm at a curve of Sketch1; the pipe needs at \
-         least 5 mm"
+         least 5 mm; make Section Size smaller than 6 mm"
     );
 }
 

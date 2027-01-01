@@ -7,7 +7,11 @@
 //   keyboard, the same ones and only once;
 // - a hidden window's hide event can tell that it is not closed;
 // - one closed while it is hidden, by its result or for good, does not come
-//   back, nor does one that is gone.
+//   back, nor does one that is gone;
+// - one kept visible (mitcad#8100) stays while the others go, and goes and
+//   comes back as they do once it is no longer kept;
+// - a window that opens where a kept one is goes beside it, or with its title
+//   bar in sight where there is no room, and stays there.
 // Qt Widgets on the offscreen platform.
 #include "UnitTests.hpp"
 #include "framework/DesignWindows.hpp"
@@ -18,6 +22,7 @@
 #include <QHideEvent>
 #include <QMainWindow>
 #include <QPoint>
+#include <QRect>
 #include <QSize>
 #include <QStackedWidget>
 #include <QString>
@@ -126,6 +131,18 @@ void hiddenAndBackTests() {
   // Nothing left to show again.
   CHECK(windows.show(present).isEmpty());
 
+  // Kept visible, it stays where it is; let go meanwhile, it goes too and
+  // comes back with the others.
+  keepDesignWindow(parameters, true);
+  CHECK(windows.hide(frame.first) == onlyMaterials);
+  CHECK(parameters->isVisible());
+  CHECK(parameters->pos() == QPoint(40, 50));
+  keepDesignWindow(parameters, false);
+  CHECK(windows.hide(frame.first) == QStringList{QStringLiteral("parameters")});
+  CHECK(!parameters->isVisible());
+  CHECK(windows.show(present) == both);
+  CHECK(parameters->pos() == QPoint(40, 50));
+
   // Closed by the user, it is closed, and stays so with the next change.
   parameters->reject();
   CHECK(parameters->closings == 1);
@@ -166,12 +183,41 @@ void closedMeanwhileTests() {
   CHECK(!hiddenWithDesign(nullptr));
 }
 
+void placeBesideTests() {
+  const QRect screen(0, 0, 1920, 1040);
+  const QRect kept(100, 100, 800, 500);
+  const int step = 30;
+  // Elsewhere already: as it is.
+  CHECK(placeBeside(QRect(950, 200, 800, 500), {kept}, screen, step) == QPoint(950, 200));
+  // Over it: beside it, on the screen, and it stays there the next time.
+  const QRect beside(placeBeside(kept, {kept}, screen, step), kept.size());
+  CHECK(!beside.intersects(kept));
+  CHECK(screen.contains(beside));
+  CHECK(placeBeside(beside, {kept}, screen, step) == beside.topLeft());
+  // A third one is over neither for the most part.
+  const QRect third(placeBeside(kept, {kept, beside}, screen, step), kept.size());
+  CHECK(screen.contains(third));
+  for (const QRect& other : {kept, beside}) {
+    const QRect common = third.intersected(other);
+    CHECK(common.isEmpty() || 2 * common.width() * common.height() <= kept.width() * kept.height());
+  }
+  // No room beside it, at the screen's bottom too: a title bar apart.
+  const QRect small(0, 0, 1024, 768);
+  for (const QRect& large : {QRect(20, 20, 960, 700), QRect(64, 68, 960, 700)}) {
+    const QRect apart(placeBeside(large, {large}, small, step), large.size());
+    CHECK(titleBarsClear(apart.topLeft(), {large}, step));
+    CHECK(small.contains(apart));
+    CHECK(placeBeside(apart, {large}, small, step) == apart.topLeft());
+  }
+}
+
 } // namespace
 
 int designWindowsTests() {
   failures = 0;
   hiddenAndBackTests();
   closedMeanwhileTests();
+  placeBesideTests();
   return failures;
 }
 MITCAD_UNIT_TEST(designWindowsTests);

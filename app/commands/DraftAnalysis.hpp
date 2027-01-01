@@ -61,6 +61,14 @@ QJsonObject draftAnalysisQuery(const QJsonObject& def);
 // reference gone), in words, is returned; empty when it answered.
 QString runDraftAnalysis(const QJsonObject& def, const PrintQuery& query, QJsonObject& answer);
 
+// Silhouette Curve from the analysis (mitcad#8108, app/command-notes/
+// draft-silhouette.md): the model's `draft_silhouette` query of a
+// definition, its fields that the curve depends on.
+QJsonObject draftSilhouetteQuery(const QJsonObject& def);
+// What the answer leaves out, or why no curve starts and what to pick for
+// one, in words; empty when every body goes into it.
+QString draftSilhouetteNote(const QJsonObject& answer, const BodyNames& name);
+
 // The panel's result area: the pull direction and the angle, then per body
 // (and in total, for several) each class' area and share, each after a
 // swatch of its colour (`colors`: towards the pull, needs more draft,

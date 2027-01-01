@@ -868,6 +868,7 @@ void Sketch3dController::enter(const QString& uid) {
   m_anchor = Xyz{};
   m_anchorPoint.clear();
   m_placed.reset();
+  m_snapChoices.clear(); // each edit starts with every object snap (mitcad#8194)
   reload();
   if (m_model.hasFrame) {
     const auto text = [](const gp_Pnt& p) {
@@ -895,6 +896,7 @@ void Sketch3dController::enter(const QString& uid) {
 
 void Sketch3dController::leave() {
   stopTool();
+  m_snapChoices.clear(); // mitcad#8194
   m_viewer.setSketchEditing(false); // the usual pointer again (mitcad#3609)
   m_pickingNormal = false; // never carried into the next sketch (mitcad#1835)
   cancelDrag();

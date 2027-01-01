@@ -42,9 +42,9 @@ fn record<'r>(report: &'r SolidcraftReport, name: &str) -> &'r FeatureReport {
         .unwrap_or_else(|| panic!("no record of {name}"))
 }
 
-/// A kind MitCad has no feature for keeps its place in the timeline with a
-/// reason in words, and the design opens without the warning of a newer
-/// one.
+/// A kind the import makes no feature of keeps its place in the timeline with
+/// a reason in words, the command that makes it where MitCad has one, and the
+/// design opens without the warning of a newer one.
 #[test]
 fn kinds_without_a_counterpart_are_placeholders_with_a_reason() {
     let kinds = [
@@ -91,6 +91,19 @@ fn kinds_without_a_counterpart_are_placeholders_with_a_reason() {
             "{kind}: {why}"
         );
         assert!(doc.features().any(|f| f.name == name), "{kind}");
+        // Those MitCad has a command for name it (mitcad#8029).
+        let command = match *kind {
+            "frame_cope" => "use Cope in Ends",
+            "frame_end_plate" => "use Frame Plate with the type End Plate",
+            "frame_gusset" => "use Frame Plate with the type Gusset",
+            "frame_joint_plate" => "use Frame Plate with the type Splice Plate",
+            "frame_plate" => "use Frame Plate",
+            _ => continue,
+        };
+        assert!(
+            why.contains(&format!("which the import does not make yet: {command}")),
+            "{kind}: {why}"
+        );
     }
 }
 

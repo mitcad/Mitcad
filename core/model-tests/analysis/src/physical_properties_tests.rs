@@ -429,6 +429,107 @@ fn a_component_placed_twice_counts_once_per_occurrence() {
     assert_total_is_the_center_of_mass(&doc, &answer);
 }
 
+/// Nested placements (mitcad#8051): a part in a component that is placed
+/// twice, once turned, counts at each path with the box, the center and the
+/// material it has there; the total's inertia is that of all the places
+/// about their common center, and bodies without a material are counted out.
+#[test]
+fn nested_placements_count_once_per_path() {
+    for material in [Some("steel"), None] {
+        // Body1, and Arm (turned 90 degrees about Z) with its cube and Pin,
+        // 20 x 20 x 5, at (5, 7, 11) in it; Arm again at (0, -50, 70).
+        let mut doc = boxes(material);
+        command(
+            &mut doc,
+            json!({"cmd": "create_component", "name": "Pin", "transform": {"translation": [5, 7, 11]}}),
+        );
+        command(&mut doc, block("F5", 5.0));
+        command(
+            &mut doc,
+            json!({"cmd": "activate_component", "component": "C0"}),
+        );
+        let copy = command(
+            &mut doc,
+            json!({"cmd": "copy_occurrence", "occurrence": "Arm:1",
+                   "transform": {"translation": [0, -50, 70]}}),
+        );
+        let name = copy["name"].as_str().unwrap().to_owned();
+        if material.is_none() {
+            command(
+                &mut doc,
+                json!({"cmd": "set_component_material", "component": "Pin", "material": "steel"}),
+            );
+        }
+
+        let answer = properties(&doc, json!({"query": "properties"}));
+        assert_eq!(
+            uids(&answer),
+            ["F2.b0", "F4.b0", "F4.b0", "F6.b0", "F6.b0"],
+            "{answer}"
+        );
+        let pins = &answer["bodies"].as_array().unwrap()[3..];
+        let places = [
+            ("Arm:1/Pin:1".to_owned(), [73.0, 25.0, 41.0]),
+            (format!("{name}/Pin:1"), [5.0, -43.0, 81.0]),
+        ];
+        for (pin, (occurrence, low)) in pins.iter().zip(&places) {
+            assert_eq!(pin["occurrence"], occurrence.as_str(), "{pin}");
+            assert_eq!(pin["component_name"], "Pin", "{pin}");
+            assert_eq!(pin["material"], "steel", "{pin}");
+            near(&pin["mass"], 2000.0 * STEEL, 1e-12);
+            assert_box(
+                &pin["bbox"],
+                *low,
+                [low[0] + 20.0, low[1] + 20.0, low[2] + 5.0],
+            );
+            near_point(
+                &pin["center_of_mass"],
+                [low[0] + 10.0, low[1] + 10.0, low[2] + 2.5],
+            );
+            assert_counts(pin, 6, 12, 8);
+        }
+        let total = &answer["total"];
+        near(&total["volume"], 24000.0, 1e-6);
+        assert_box(&total["bbox"], [0.0, -50.0, 0.0], [100.0, 45.0, 90.0]);
+        assert_counts(total, 30, 60, 40);
+        if material.is_none() {
+            assert_eq!(total["no_material"], 3, "{answer}");
+            near(&total["known_mass"], 4000.0 * STEEL, 1e-12);
+            assert_eq!(total.get("mass"), None, "{answer}");
+            continue;
+        }
+        // The mock kernel gives a body no moments of its own
+        // (`MockKernel::physical`): the total's are the parallel axis part.
+        let parts = [
+            (4000.0 * STEEL, [10.0, 10.0, 5.0]),
+            (8000.0 * STEEL, [90.0, 30.0, 40.0]),
+            (8000.0 * STEEL, [10.0, -40.0, 80.0]),
+            (2000.0 * STEEL, [83.0, 35.0, 43.5]),
+            (2000.0 * STEEL, [15.0, -33.0, 83.5]),
+        ];
+        let mass: f64 = parts.iter().map(|(m, _)| m).sum();
+        let center: [f64; 3] =
+            std::array::from_fn(|i| parts.iter().map(|(m, c)| m * c[i]).sum::<f64>() / mass);
+        near(&total["mass"], mass, 1e-12);
+        near_point(&total["center_of_mass"], center);
+        for i in 0..3 {
+            for j in 0..3 {
+                let expected: f64 = parts
+                    .iter()
+                    .map(|(m, c)| {
+                        let d: [f64; 3] = std::array::from_fn(|k| c[k] - center[k]);
+                        let square: f64 = d.iter().map(|x| x * x).sum();
+                        let on = if i == j { square } else { 0.0 };
+                        m * (on - d[i] * d[j])
+                    })
+                    .sum();
+                near(&total["inertia"][i][j], expected, 1e-9);
+            }
+        }
+        assert_total_is_the_center_of_mass(&doc, &answer);
+    }
+}
+
 /// Each occurrence with the material it has on its path (mitcad#1110):
 /// Arm placed in the root and in Frame, whose default is aluminum.
 #[test]

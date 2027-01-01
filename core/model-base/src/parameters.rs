@@ -740,6 +740,12 @@ pub fn slot_unit(slot: &str) -> Unit {
         // control surface (mitcad#7785).
         || (slot.starts_with("skins[") && field == "ratio")
         || (slot.starts_with("controls[") && field == "count")
+        // How many a fan has of its screw holes, struts, stator blades and
+        // ears (mitcad#8138).
+        || matches!(
+            slot,
+            "screws.count" | "mount.struts" | "stator.count" | "ears.count"
+        )
     {
         Unit::NONE
     } else {
@@ -789,6 +795,9 @@ pub fn one_turn_slot(feature: &str, slot: &str) -> bool {
         "silhouette_curve" => slot == "angle",
         // A propeller's start angle, blade angles and rake (mitcad#7254).
         "propeller" => field.ends_with("_angle"),
+        // A fan's too, with its struts', stator's, wheel's and outlet's
+        // (mitcad#8138).
+        "fan" => field.ends_with("_angle"),
         // A cell grid's turn about its anchor (mitcad#2238).
         "cell_grid" => slot == "angle",
         // The direction of a living hinge's slits (mitcad#7214).
@@ -1012,6 +1021,45 @@ pub fn slot_limits(feature_type: &str, slot: &str) -> Option<Bounds> {
                 step: None,
             })
         }
+        // A fan's blades are a propeller's; its parts' counts and angles
+        // (`features/fan/`, mitcad#8138).
+        ("fan", "count") => match slot {
+            "count" => whole(1.0, Some(60.0)),
+            "stator.count" => whole(1.0, Some(60.0)),
+            "screws.count" => whole(1.0, Some(24.0)),
+            "ears.count" => whole(1.0, Some(12.0)),
+            _ => None,
+        },
+        ("fan", "struts") => whole(1.0, Some(24.0)),
+        ("fan", "strut_angle") => Some(Bounds {
+            min: Some((-75f64).to_radians()),
+            max: Some(75f64.to_radians()),
+            step: None,
+        }),
+        ("fan", "inlet_angle") => Some(Bounds {
+            min: Some(5f64.to_radians()),
+            max: Some(175f64.to_radians()),
+            step: None,
+        }),
+        ("fan", "outlet_angle") if slot == "wheel.outlet_angle" => Some(Bounds {
+            min: Some(5f64.to_radians()),
+            max: Some(175f64.to_radians()),
+            step: None,
+        }),
+        ("fan", "splitter_ratio") => Some(Bounds {
+            min: Some(0.0),
+            max: Some(0.95),
+            step: None,
+        }),
+        (
+            "fan",
+            "blade_angle"
+            | "rake_angle"
+            | "twist_axis_ratio"
+            | "chord_reference_ratio"
+            | "radius_ratio"
+            | "end_chord_ratio",
+        ) => slot_limits("propeller", slot),
         ("propeller", "end_chord_ratio") => Some(Bounds {
             min: Some(0.05),
             max: Some(1.0),

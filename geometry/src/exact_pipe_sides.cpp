@@ -9,6 +9,7 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
@@ -61,25 +62,6 @@ constexpr double kFullTurn = 6.28318530717958647692;
 // them within a millionth of a radian). A side farther off is checked
 // against its extrusion or revolution surface instead.
 constexpr double kAngular = 1.0e-6;
-
-// Whether the sides left as built are named on the standard error: while
-// MITCAD_SWEEP_TRACE is set (read each time, so that a test can set it
-// round one sweep).
-bool tracing() {
-#ifdef _MSC_VER
-  char* value = nullptr;
-  std::size_t length = 0;
-  if (_dupenv_s(&value, &length, "MITCAD_SWEEP_TRACE") != 0 || value == nullptr) {
-    return false;
-  }
-  const bool on = value[0] != '\0';
-  std::free(value);
-  return on;
-#else
-  const char* value = std::getenv("MITCAD_SWEEP_TRACE");
-  return value != nullptr && value[0] != '\0';
-#endif
-}
 
 std::string names_text(const NameList& names) {
   std::string text = "[";
@@ -285,13 +267,32 @@ int seams_on(const TopoDS_Face& face) {
 
 } // namespace
 
+// Whether the sides left as built are named on the standard error: while
+// MITCAD_SWEEP_TRACE is set (read each time, so that a test can set it
+// round one sweep).
+bool sweep_tracing() {
+#ifdef _MSC_VER
+  char* value = nullptr;
+  std::size_t length = 0;
+  if (_dupenv_s(&value, &length, "MITCAD_SWEEP_TRACE") != 0 || value == nullptr) {
+    return false;
+  }
+  const bool on = value[0] != '\0';
+  std::free(value);
+  return on;
+#else
+  const char* value = std::getenv("MITCAD_SWEEP_TRACE");
+  return value != nullptr && value[0] != '\0';
+#endif
+}
+
 ShapePtr exact_piece_sides(const Shape& shape, const Spine& spine, double at, const std::vector<NamedWire>& loops,
                            const PipeMode& mode, double tolerance) {
   if ((mode.kind != PipeMode::Kind::Carried && mode.kind != PipeMode::Kind::CorrectedFrenet) ||
       spine.plane_normal() || !(spine.length() > Precision::Confusion())) {
     return nullptr;
   }
-  const bool trace = tracing();
+  const bool trace = sweep_tracing();
   try {
     OCC_CATCH_SIGNALS
     const double length = spine.length();
@@ -320,6 +321,7 @@ ShapePtr exact_piece_sides(const Shape& shape, const Spine& spine, double at, co
     // spine (those on its edges at the joints).
     const double slack = std::max(1.0e-6 * length, 10.0 * tolerance);
     std::vector<ExactSurface> sides;
+    std::vector<gp_Pnt> samples; // of the spine, for the points' places on it
     std::vector<const char*> kinds;
     for (int k = 0; k < shape.face_count(); ++k) {
       const TopoDS_Face& face = shape.face(k);
@@ -346,11 +348,28 @@ ShapePtr exact_piece_sides(const Shape& shape, const Spine& spine, double at, co
       if (points.empty()) {
         continue;
       }
-      const int piece = piece_at(spine, spine.nearest(points[points.size() / 2]));
+      if (samples.empty()) {
+        samples = spine.samples();
+      }
+      const gp_Pnt& middle = points[points.size() / 2];
+      const int piece = piece_at(spine, spine.nearest_between(middle, spine.around_nearest(middle, samples)));
+      const auto found = std::find(pieces.begin(), pieces.end(), piece);
+      if (found == pieces.end()) {
+        // (Along a spline piece the side keeps its B-spline surface.)
+        continue;
+      }
       const double lowest = spine.edge_start(piece) - slack;
       const double highest = spine.edge_start(piece) + spine.edge_length(piece) + slack;
       const bool across = std::any_of(points.begin(), points.end(), [&](const gp_Pnt& point) {
-        const double s = spine.nearest(point);
+        // (Searched between the two only where they lie on both sides of an end.)
+        const std::pair<double, double> ends = spine.around_nearest(point, samples);
+        if (ends.first >= lowest && ends.second <= highest) {
+          return false;
+        }
+        if (ends.second < lowest || ends.first > highest) {
+          return true;
+        }
+        const double s = spine.nearest_between(point, ends);
         return s < lowest || s > highest;
       });
       if (across) {
@@ -358,11 +377,6 @@ ShapePtr exact_piece_sides(const Shape& shape, const Spine& spine, double at, co
           std::fprintf(stderr, "sweep-trace: side %s left as built: it runs along more than one piece of the path\n",
                        names_text(names).c_str());
         }
-        continue;
-      }
-      const auto found = std::find(pieces.begin(), pieces.end(), piece);
-      if (found == pieces.end()) {
-        // (Along a spline piece the side keeps its B-spline surface.)
         continue;
       }
       const bool straight = spine.edge_straight(piece);

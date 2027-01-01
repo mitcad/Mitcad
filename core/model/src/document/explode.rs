@@ -631,13 +631,12 @@ impl<K: Kernel> Document<K> {
     }
 
     /// The first path from the root that places a component (empty for the
-    /// root, or for a component placed nowhere).
+    /// root, or for a component placed nowhere), one still in the design
+    /// before one a Remove Component step ended (mitcad#8216).
     fn first_placement(&self, component: ComponentUid) -> Vec<OccurrenceUid> {
-        self.state
-            .assembly
-            .paths_to(component)
-            .into_iter()
-            .next()
+        let first = |a: &crate::assembly::Assembly| a.paths_to(component).into_iter().next();
+        first(&self.state.live_assembly())
+            .or_else(|| first(&self.state.assembly))
             .unwrap_or_default()
     }
 
@@ -646,12 +645,13 @@ impl<K: Kernel> Document<K> {
     /// whole walk (mitcad#6623: playing an explode asks for every frame,
     /// and the walk went through every occurrence for each one placed).
     fn bodies_below(&self, component: ComponentUid) -> BodiesBelow {
-        let a = self.state.assembly.at_placements(&self.result.placements);
+        let a = self.state.placed_assembly(&self.result.placements);
         let mut found = BodiesBelow {
             above: self.first_placement(component),
             bodies: Vec::new(),
         };
         self.walk_below(
+            &a,
             &a.children_by_parent(),
             component,
             Transform::IDENTITY,
@@ -661,8 +661,10 @@ impl<K: Kernel> Document<K> {
         found
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn walk_below(
         &self,
+        a: &crate::assembly::Assembly,
         children: &BTreeMap<ComponentUid, Vec<&Occurrence>>,
         component: ComponentUid,
         transform: Transform,
@@ -686,8 +688,12 @@ impl<K: Kernel> Document<K> {
             let mut prefix = out.above.clone();
             prefix.extend_from_slice(path);
             let placed = transform.after(&self.occurrence_step(&prefix, o.uid));
+            prefix.push(o.uid);
+            if a.ended().ends(&prefix) {
+                continue;
+            }
             path.push(o.uid);
-            self.walk_below(children, o.component, placed, path, out);
+            self.walk_below(a, children, o.component, placed, path, out);
             path.pop();
         }
     }
@@ -1282,7 +1288,7 @@ impl<K: Kernel> Document<K> {
     ) -> BTreeMap<OccurrenceUid, Transform> {
         let component = explode.component;
         let mut out = self.result.placements.clone();
-        let a = self.state.assembly.at_placements(&self.result.placements);
+        let a = self.state.placed_assembly(&self.result.placements);
         let children = a.children_by_parent();
         // Each occurrence below the view's component once, through its
         // first path from the component.

@@ -26,7 +26,9 @@
 #include <utility>
 #include <vector>
 
+#include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
+#include <gp_Cylinder.hxx>
 #include <gp_Dir.hxx>
 
 #include "mitcad/geometry/shape.hpp"
@@ -93,6 +95,10 @@ void offset_carried_trace(const std::string& line);
 // Whether offset_carried_trace writes (MITCAD_IMPORT_TRACE is set).
 bool offset_carried_traced();
 
+// Whether two faces' cylinders are one, whichever way their axes point: a
+// file may store a bore's wall as two halves (offset_carried.cpp).
+bool one_cylinder(const gp_Cylinder& a, const gp_Cylinder& b);
+
 // The chain grown from `faces` through smooth edges into the faces `runs`
 // takes (indices, the faces included), and the faces beyond its smooth
 // edges it does not take (indices): draft_rounds' growth with a test of
@@ -148,5 +154,10 @@ std::vector<gp_Dir> bspline_extrusion_directions(const TopoDS_Face& face);
 // turn) grown by 15 mm left the chamfer running down to the floor; just
 // short of a whole turn its arc ended loose in the side walls it crosses.
 double unwrapped_extension(const std::vector<TopoDS_Shape>& beside, double extension);
+
+// The radius of a rounding of one radius whose sides (the edges along which it
+// meets its neighbours smoothly) are `a` and `b`; none where they are no such
+// sides of the face or it has no one radius between them (mitcad#8202).
+std::optional<double> radius_between_sides(const TopoDS_Face& face, const TopoDS_Edge& a, const TopoDS_Edge& b);
 
 } // namespace mitcad::geometry::detail

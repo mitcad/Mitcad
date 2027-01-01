@@ -9,6 +9,7 @@
 #include <exception>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include <QColor>
 #include <QString>
@@ -145,17 +146,16 @@ TopoDS_Shape CommandSession::shapeOfItems(const Selection& items) const {
   return any ? TopoDS_Shape(compound) : TopoDS_Shape();
 }
 
-TopoDS_Shape CommandSession::shapeLogged(const Selection& items, const QString& what) const {
-  TopoDS_Compound compound;
-  BRep_Builder builder;
-  builder.MakeCompound(compound);
+std::vector<std::pair<SelectionItem, TopoDS_Shape>> CommandSession::shapesLogged(const Selection& items,
+                                                                                 const QString& what) const {
+  std::vector<std::pair<SelectionItem, TopoDS_Shape>> shapes;
   QStringList drawn;
   QStringList undrawn;
   for (const SelectionItem& item : items) {
     const TopoDS_Shape shape = m_host.itemShape(item);
     const bool shown = drawable(shape);
     if (shown) {
-      builder.Add(compound, shape);
+      shapes.emplace_back(item, shape);
     }
     (shown ? drawn : undrawn)
         << item.logDescription() +
@@ -166,7 +166,21 @@ TopoDS_Shape CommandSession::shapeLogged(const Selection& items, const QString& 
   };
   qDebug().noquote() << QStringLiteral("%1: %2; not drawn: %3")
                             .arg(what, logname::text(listed(drawn)), logname::text(listed(undrawn)));
-  return drawn.isEmpty() ? TopoDS_Shape() : TopoDS_Shape(compound);
+  return shapes;
+}
+
+TopoDS_Shape CommandSession::shapeLogged(const Selection& items, const QString& what) const {
+  const auto shapes = shapesLogged(items, what);
+  if (shapes.empty()) {
+    return TopoDS_Shape();
+  }
+  TopoDS_Compound compound;
+  BRep_Builder builder;
+  builder.MakeCompound(compound);
+  for (const auto& [item, shape] : shapes) {
+    builder.Add(compound, shape);
+  }
+  return compound;
 }
 
 Selection CommandSession::wholeThingsOnce(const Selection& items) const {

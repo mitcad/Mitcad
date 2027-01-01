@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <functional>
 #include <optional>
 
 #include <QJsonArray>
@@ -40,6 +41,30 @@ enum class ProfilesCommand { Extrude, Revolve };
 // sketch profiles is most likely the plane to start at.
 QString profilesRefused(const SelectionItem& item, const Selection& held, bool planar, ProfilesCommand command,
                         const QString& start = QString());
+
+// A click on a body's face while Extrude's Profiles hold sketch profiles
+// (mitcad#8068, GitHub mitcad/Mitcad#2125): the face the extrusion ends at.
+// The face goes to the Object of Extent To Object instead of being refused.
+// This check in the state says that Extent is To Object by such a click: the
+// next face replaces the Object, and the panel's Undo takes the click back. A
+// change of Extent by hand clears it.
+inline const char* const kFaceEnd = "extent_by_face_click";
+
+// Whether a click on `item` sets the extent's end now: only in a new Extrude
+// of sketch profiles alone, of Type Extrude and Direction One Side, while its
+// Distance is still zero (one typed, dragged or given by Default distance is
+// kept), or its Object came from such a click.
+bool faceEndsExtrude(const SelectionItem& item, const CommandState& state);
+
+// The click: Extent To Object with the face as Object, To Selected Face.
+// Returns what sets the inputs back as they were, which returns false and
+// changes nothing when Extent was changed since; none when the face is the
+// Object already.
+std::function<bool(CommandState&)> endExtrudeAtFace(const SelectionItem& face, CommandState& state);
+
+// The panel's Undo: Extent back to Distance, whose value never changed, and
+// Object empty. False when no face click holds the extent.
+bool undoFaceEnd(CommandState& state);
 
 // The profile that Extrude and the other profile commands take by
 // themselves when they start (mitcad#1226), of `profiles`, the model's

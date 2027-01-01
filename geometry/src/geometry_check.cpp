@@ -77,6 +77,7 @@
 #include "mitcad/analysis/common.hpp"
 #include "mitcad/geometry/cancel.hpp"
 #include "mitcad/geometry/query.hpp"
+#include "thread_break.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry {
@@ -102,21 +103,6 @@ constexpr double kFoldCosine = -0.9;
 // this near (mm), looked at along so many points of a line of crossing.
 constexpr double kSamePlace = 1.0e-4;
 constexpr int kCrossingSamples = 8;
-
-// While it lives, the kernel's computations on this thread that take no
-// progress range ask for this thread's cancel request at their steps and end
-// early, not done (the distance of two free edges, a face's crossing with
-// itself; mitcad#7907). What they leave is not read: a throw_if_cancelled()
-// follows them.
-class BreakOnThisThread {
-public:
-  BreakOnThisThread() : m_scope(m_interrupt.range(), nullptr, 1), m_sentry(m_scope) {}
-
-private:
-  detail::Interrupt m_interrupt;
-  Message_ProgressScope m_scope;
-  Message_ThreadUserBreak::Sentry m_sentry;
-};
 
 // Indices without negatives, each once, in order.
 std::vector<int> sorted_indices(std::vector<int> indices) {
@@ -1584,7 +1570,7 @@ GeometryCheck check_geometry(const Shape& body, const GeometryCheckLimits& limit
   }
   detail::require_surfaces(body.occt(), "check geometry");
   return detail::run("check geometry", [&] {
-    const BreakOnThisThread stops;
+    const detail::BreakOnThisThread stops;
     return Checker(body, limits).run();
   });
 }
@@ -1604,7 +1590,7 @@ BodyGaps check_gaps_between(const std::vector<ShapePtr>& bodies, const std::vect
     detail::require_surfaces(body->occt(), "check geometry");
   }
   return detail::run("check geometry", [&] {
-    const BreakOnThisThread stops;
+    const detail::BreakOnThisThread stops;
     BodyGaps result;
     const double limit = std::max(limits.gap, Precision::Confusion());
     std::vector<Placing> placings;

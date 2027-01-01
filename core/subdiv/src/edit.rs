@@ -50,11 +50,13 @@ pub enum Motion {
         center: Option<Vec3>,
         factors: Vec3,
     },
-    /// Turned about the axes x, then y, then z through `origin` (none: the
-    /// selection's centre), by `angles` radians each, right-handed, and
-    /// then moved by `by` (Edit Form's Transform, mitcad#5529).
+    /// Scaled along the axes x, y and z by `factors` about `origin` (none:
+    /// the selection's centre), then turned about the axes x, then y, then
+    /// z through it, by `angles` radians each, right-handed, and then moved
+    /// by `by` (Edit Form's Transform, mitcad#5529, mitcad#8224).
     Turn {
         origin: Option<Vec3>,
+        factors: Vec3,
         angles: Vec3,
         by: Vec3,
     },
@@ -197,7 +199,15 @@ fn check_motion(motion: &Motion) -> Result<(), String> {
             }
             Ok(())
         }
-        Motion::Turn { origin, angles, by } => {
+        Motion::Turn {
+            origin,
+            factors,
+            angles,
+            by,
+        } => {
+            if !finite3(*factors) || factors.contains(&0.0) {
+                return Err("a scale factor must be finite and not zero".to_owned());
+            }
             if !finite3(*angles) || !finite3(*by) || origin.is_some_and(|o| !finite3(o)) {
                 return Err("the turn and the move must be finite".to_owned());
             }
@@ -233,9 +243,15 @@ fn apply_motion(motion: &Motion, middle: Vec3, p: Vec3) -> Vec3 {
             let c = center.unwrap_or(middle);
             std::array::from_fn(|i| c[i] + (p[i] - c[i]) * factors[i])
         }
-        Motion::Turn { origin, angles, by } => {
+        Motion::Turn {
+            origin,
+            factors,
+            angles,
+            by,
+        } => {
             let o = origin.unwrap_or(middle);
-            let mut v = sub(p, o);
+            let from = sub(p, o);
+            let mut v: Vec3 = std::array::from_fn(|i| from[i] * factors[i]);
             for (axis, angle) in angles.iter().enumerate() {
                 let mut k = [0.0; 3];
                 k[axis] = 1.0;
@@ -1578,6 +1594,7 @@ mod tests {
             },
             Motion::Turn {
                 origin: None,
+                factors: [1.0; 3],
                 angles: [0.0, 0.0, std::f64::consts::FRAC_PI_2],
                 by: [0.0, 0.0, 5.0],
             },
@@ -1612,6 +1629,7 @@ mod tests {
             },
             Motion::Turn {
                 origin: Some([0.0; 3]),
+                factors: [1.0; 3],
                 angles: [
                     std::f64::consts::FRAC_PI_2,
                     std::f64::consts::FRAC_PI_2,
@@ -1633,6 +1651,7 @@ mod tests {
                 },
                 Motion::Turn {
                     origin: None,
+                    factors: [1.0; 3],
                     angles: [f64::NAN, 0.0, 0.0],
                     by: [0.0; 3],
                 },

@@ -1,0 +1,132 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a radius that changes along several edges stands where it is given (W-548, after 5263).
+
+The case: both long edges of a thin wing's end face, one contour round the blunt trailing edge,
+rounded with a radius of 0.95 at the front of each and 0.01 where they meet. The ball was about
+0.5 there, wider than the wing, the walk stopped 1.1 mm before the tail and nothing was built.
+
+The cause: the radii are given at abscissas of the spine, lengths along its edges
+(ChFiDS_FilSpine::ComputeLaw), and the law through them is taken at the guide's parameter.
+ChFi3d_PerformElSpine joins the edges' curves with GeomConvert_CompCurveToBSplineCurve, which
+matches each curve's speed to the one before it, and lays the whole on the spine's range. So the
+guide's parameter is a length only where every curve runs evenly. Here, on edges of 30.93 and
+30.95, the vertex between them lay near 47 of 62 in the guide from the one side and near 12 from
+the other. On edges that run evenly, lines and arcs among them, nothing was wrong.
+
+Now the guide of a rounding whose radius changes along several edges of an open contour is joined
+from the edges' curves run by their length (ChFi3d_GuideByLength, Approx_CurvilinearParameter)
+where its parameter is off its length by more than a fiftieth of an edge's share. The guide is the
+same curve within a hundredth of the tolerance. Where a curve cannot be run so within the
+tolerance the guide is as it was.
+
+Not changed: a constant radius, a closed contour, and a contour of one edge, whose ends stand
+where they are given; radii given inside that one edge are still off where it runs unevenly.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/patches/8548-chfi3d-guide-of-a-varying-radius-runs-by-the-length-of-its-edges.md.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -30,6 +30,7 @@
+ 
+ #include <OSD_Environment.hxx>
+ #include <AppParCurves_MultiBSpCurve.hxx>
++#include <Approx_CurvilinearParameter.hxx>
+ #include <Approx_SameParameter.hxx>
+ #include <BRepAdaptor_Curve.hxx>
+ #include <BRepAdaptor_Curve2d.hxx>
+@@ -11462,6 +11463,71 @@
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_GuideByLength
++// purpose  : The guide theGuide of a rounding whose radius changes along several edges,
++//            joined again from the edges' curves thePieces run by their length, where its
++//            own parameter runs unevenly (W-548). The radii are given at abscissas of the
++//            spine, lengths along its edges, and the law through them is taken at the
++//            guide's parameter; the join matches each curve's speed to the one before it,
++//            so a vertex between two edges lies in the guide where their speeds put it.
++//            theTols: of the vertices before the pieces. Null where the guide's parameter
++//            keeps to its length within a fiftieth of an edge's share of it, or a curve
++//            does not run by its length within theTol.
++//=======================================================================
++static occ::handle<Geom_BSplineCurve> ChFi3d_GuideByLength(
++  const occ::handle<Geom_BSplineCurve>&                theGuide,
++  const NCollection_Sequence<occ::handle<Geom_Curve>>& thePieces,
++  const NCollection_Sequence<double>&                  theTols,
++  const double                                         theTol)
++{
++  const GeomAdaptor_Curve aGuide(theGuide);
++  const double            aFirst = theGuide->FirstParameter(), aLast = theGuide->LastParameter();
++  const int               aNb = 16 * thePieces.Length();
++  std::vector<double>     aWays(1, 0.);
++  for (int i = 1; i <= aNb; i++)
++  {
++    aWays.push_back(aWays.back()
++                    + GCPnts_AbscissaPoint::Length(aGuide,
++                                                   aFirst + (aLast - aFirst) * (i - 1) / aNb,
++                                                   aFirst + (aLast - aFirst) * i / aNb));
++  }
++  double anOff = 0.;
++  for (int i = 1; i < aNb; i++)
++  {
++    anOff = std::max(anOff, std::abs(aWays[i] - aWays.back() * i / aNb));
++  }
++  if (anOff <= 0.02 * aWays.back() / thePieces.Length())
++  {
++    return occ::handle<Geom_BSplineCurve>();
++  }
++  try
++  {
++    OCC_CATCH_SIGNALS
++    GeomConvert_CompCurveToBSplineCurve aConcat(Convert_QuasiAngular);
++    for (int i = 1; i <= thePieces.Length(); i++)
++    {
++      const occ::handle<GeomAdaptor_Curve> aCurve = new GeomAdaptor_Curve(thePieces.Value(i));
++      Approx_CurvilinearParameter          anEven(aCurve, 0.01 * theTol, GeomAbs_C2, 14, 100);
++      if (!anEven.HasResult() || anEven.MaxError3d() > theTol)
++      {
++        return occ::handle<Geom_BSplineCurve>();
++      }
++      const occ::handle<Geom_BSplineCurve> aPiece = anEven.Curve3d();
++      const double                         anEpsV = theTols.Value(i);
++      if (!aConcat.Add(aPiece, 2. * std::max(theTol, anEpsV), true) && !aConcat.Add(aPiece, 200. * anEpsV, true))
++      {
++        return occ::handle<Geom_BSplineCurve>();
++      }
++    }
++    return aConcat.BSplineCurve();
++  }
++  catch (Standard_Failure const&)
++  {
++    return occ::handle<Geom_BSplineCurve>();
++  }
++}
++
+ //=================================================================================================
+ 
+ namespace
+@@ -12115,6 +12181,17 @@
+   // On a la portion d elspine calculee sans prolongements sur la partie
+   // valide des aretes du chemin.
+   BSpline = Concat.BSplineCurve();
++  // (Where the radius changes along it, the guide runs by its length, as the abscissas the
++  // radii are given at do, W-548.)
++  const occ::handle<ChFiDS_FilSpine> aVarying = occ::down_cast<ChFiDS_FilSpine>(Spine);
++  if (!periodic && !ES.IsPeriodic() && aGuidePieces.Length() > 1 && !aVarying.IsNull() && !aVarying->IsConstant())
++  {
++    const occ::handle<Geom_BSplineCurve> aByLength = ChFi3d_GuideByLength(BSpline, aGuidePieces, aGuideJoinTols, tol);
++    if (!aByLength.IsNull())
++    {
++      BSpline = aByLength;
++    }
++  }
+   // A closed guide whose ends meet at different speeds is built again from
+   // the edges' approximations of chord length (mitcad#5263). The
+   // concatenation matches each edge's speed to the edge before it, so the

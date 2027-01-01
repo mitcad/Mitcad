@@ -4,6 +4,8 @@
 //! done here: the toolpath is the tool center's (G40 in the program), so
 //! every controller cuts the same and the checks see the real path.
 
+use std::ops::Range;
+
 use cavalier_contours::polyline::{PlineSource, Polyline};
 use cavalier_contours::shape_algorithms::Shape;
 use serde::{Deserialize, Serialize};
@@ -11,9 +13,12 @@ use serde::{Deserialize, Serialize};
 use super::entry::{Entry, EntrySpace, enter};
 use super::path::{self, Path};
 use super::pocket::{open_offset, shape_offset};
+use super::slot_feed;
 use super::{Depths, Direction, Heights, check_cutter};
 use crate::CamError;
 use crate::geom::{Contour, Segment};
+use crate::ops::adaptive::engagement_of_depth;
+use crate::ops::slot_feed::SlotFeed;
 use crate::tool::{Cutting, Tool, ToolShape};
 use crate::toolpath::{PathBuilder, Toolpath};
 
@@ -122,6 +127,10 @@ pub struct ContourOp {
     /// depth; off, each pass down through all its depths before the next.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub order_by_depth: bool,
+    /// Slot Feedrate and Feed Reduction (mitcad#8014): slower where the
+    /// cutter is buried.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot_feed: Option<SlotFeed>,
 }
 
 /// The last depths of a contour cut finer (Finishing Stepdowns
@@ -676,11 +685,15 @@ pub fn contour_with_part(
     let mut b = PathBuilder::new();
     let mut at = [0.0, 0.0];
     let count = passes.len();
+    // The cuts at the cutting feed that are no finish.
+    let mut ordinary = Vec::new();
     for (pass, levels, top) in depth_order(op, &levels, count) {
         let loops = passes[pass].clone();
         // The final pass (at the wall) at the finish feed, its laps and its
         // overlap; the passes before it at the cutting feed.
         let last = pass + 1 == count;
+        // One pass alone is an ordinary cut, unless it is given a feed.
+        let finish = last && (count > 1 || op.finish_feed.is_some());
         let feed = if last {
             op.finish_feed.unwrap_or(feed)
         } else {
@@ -848,7 +861,10 @@ pub fn contour_with_part(
             b.retract_to(start, op.heights.clearance);
             b.rapid([start[0], start[1], op.heights.approach()]);
             if let Some(r) = &op.ramp {
-                ramp_down(&mut b, op, r, &c, &cut, feed, lead.as_ref())?;
+                let level = ramp_down(&mut b, op, r, &c, &cut, feed, lead.as_ref())?;
+                if !finish {
+                    ordinary.extend(level);
+                }
                 let end = b.at().expect("the tool is placed");
                 b.rapid([end[0], end[1], op.heights.clearance]);
                 at = [end[0], end[1]];
@@ -882,6 +898,7 @@ pub fn contour_with_part(
                     op.cutting.entry_feeds(),
                     &space,
                 );
+                let from = b.len();
                 if let Some((lead_in, _)) = &lead {
                     lead_in.cut(&mut b, z, z, feed);
                 }
@@ -898,6 +915,9 @@ pub fn contour_with_part(
                 }
                 if let Some((_, lead_out)) = &lead {
                     lead_out.cut(&mut b, z, z, feed);
+                }
+                if !finish {
+                    ordinary.push(from..b.len());
                 }
                 if !c.closed && op.side == Side::On {
                     // An open outline on the line is cut back and forth (its
@@ -920,7 +940,17 @@ pub fn contour_with_part(
             at = [end[0], end[1]];
         }
     }
-    Ok(b.finish())
+    let radius = slot_feed::radius_at(tool, slot_feed::least_depth(op.depths.top, &levels));
+    // A Contour has no stepover of its own: as wide a cut as a Pocket's
+    // default takes the full feed.
+    slot_feed::slowed(
+        b.finish(),
+        &ordinary,
+        op.slot_feed.as_ref(),
+        op.cutting.feed,
+        radius,
+        engagement_of_depth(0.4 * 2.0 * radius, radius),
+    )
 }
 
 /// A ramp down the contour along `cut` (mitcad#3017), the tool above its
@@ -938,7 +968,8 @@ pub fn contour_with_part(
 /// extension is no part of the laps: the one before the outline runs
 /// level at the top after the lead in, the laps go back and forth along
 /// the outline itself, and the one after it ends the level lap at the
-/// bottom, both at the pass's `feed` like the leads.
+/// bottom, both at the pass's `feed` like the leads. The moves at that feed,
+/// before the laps and after them.
 fn ramp_down(
     b: &mut PathBuilder,
     op: &ContourOp,
@@ -947,7 +978,7 @@ fn ramp_down(
     bottom_cut: &Path,
     feed: f64,
     lead: Option<&(Path, Path)>,
-) -> Result<(), CamError> {
+) -> Result<[Range<usize>; 2], CamError> {
     let (top, bottom) = (op.depths.top, op.depths.bottom);
     let closed = c.closed;
     let whole = Path::of(c);
@@ -959,6 +990,7 @@ fn ramp_down(
     };
     let laps = ramp.laps(cut.length(), top - bottom, op.depths.step_down, closed)?;
     let start = b.at().expect("the tool is placed");
+    let first = b.len();
     b.line([start[0], start[1], top], op.cutting.plunge_feed);
     if let Some((lead_in, _)) = lead {
         lead_in.cut(b, top, top, feed);
@@ -971,6 +1003,7 @@ fn ramp_down(
     } else {
         bottom_cut.clone()
     };
+    let before_laps = first..b.len();
     let back = cut.reversed();
     let ramp_feed = ramp.feed.unwrap_or(op.cutting.feed);
     let drop = (top - bottom) / laps as f64;
@@ -984,11 +1017,12 @@ fn ramp_down(
         let way = if !closed && k % 2 == 1 { &back } else { cut };
         way.cut(b, from, to, ramp_feed);
     }
+    let after = b.len();
     bottom_cut.cut(b, bottom, bottom, feed);
     if let Some((_, lead_out)) = lead {
         lead_out.cut(b, bottom, bottom, feed);
     }
-    Ok(())
+    Ok([before_laps, after..b.len()])
 }
 
 /// How far the loop `c` (its path `p`) of an open outline cut beside the
@@ -1830,6 +1864,7 @@ mod tests {
             sides: Vec::new(),
             finishing: None,
             finish_feed: None,
+            slot_feed: None,
             repeat_finishing: false,
             finishing_overlap: 0.0,
             finishing_stepdowns: None,
@@ -2269,6 +2304,7 @@ mod open_beside_tests {
             sides: Vec::new(),
             finishing: None,
             finish_feed: None,
+            slot_feed: None,
             repeat_finishing: false,
             finishing_overlap: 0.0,
             finishing_stepdowns: None,

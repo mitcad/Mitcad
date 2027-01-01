@@ -14,7 +14,8 @@
 #      the log line in the order the check found the pairs.
 #   2. The pointer over a row draws its overlap stronger, the others
 #      fainter; leaving it takes that back.
-#   3. A click on a row chooses it: its overlap stronger, its two bodies
+#   3. A click on a row chooses it: its overlap stronger (clearly redder
+#      than the one not chosen, both colours measured), its two bodies
 #      drawn as the selection is, the Bodies input as it was.
 #   4. The Volume title sorts the rows smallest first, and back.
 #   5. Isolate under the rows shows only the bodies of the listed pairs;
@@ -103,6 +104,11 @@ wait-log '^Panel Interference result emphasis: Body1 . Body2$' 10
 wait-idle
 expect-no-log '^Interference Bodies: '
 expect-view-point-pixel 20,20,5 nearer Interference '${plate}'
+# Clearly redder than the overlap that is not chosen, both as measured here:
+# at least half of the way from the other's colour to the role's. While both
+# are drawn alike it is about none of it.
+capture-view-point-pixel notChosen 75,10,10
+expect-view-point-pixel 20,20,5 share '${notChosen}' Interference 0.5 1.2
 screenshot '${MITCAD_TEST_WORK}/interference-display-chosen.png'
 
 # --- 4. Sorted smallest first by the Volume title, and back.

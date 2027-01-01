@@ -136,16 +136,19 @@ def functions(text, names):
 
 
 def script_runs_here():
-    """The check script's own needs: bash 4 and GNU's md5sum, sort -z, grep -z."""
+    """The check script's own needs: bash 4 and GNU's md5sum, sort -z, grep -z.
+    Each has to hold: after an unknown option (declare -A in macOS's bash 3.2)
+    bash goes on with the next command."""
     try:
-        return subprocess.run(["bash", "-c", "declare -A m=([a]=1); command -v md5sum timeout > /dev/null && "
+        return subprocess.run(["bash", "-c", "declare -A m=([a]=1) && command -v md5sum timeout > /dev/null && "
                                "printf 'b\\0a\\0' | sort -z | grep -zq a"], capture_output=True).returncode == 0
     except OSError:
         return False
 
 
 @unittest.skipIf(os.name == "nt", "the check script runs off Windows")
-@unittest.skipUnless(script_runs_here(), "the check script needs bash 4 and GNU tools")
+@unittest.skipUnless(script_runs_here(), "the check script needs bash 4 and GNU tools; "
+                     "macOS is checked with tools/test-macos.sh")
 class UiFingerprints(unittest.TestCase):
     """In the C locale, where every sort orders any two names: in another one
     the sort of a cluster node (uutils 0.8) takes names that differ only in

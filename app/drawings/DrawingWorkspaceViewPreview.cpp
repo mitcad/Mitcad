@@ -36,6 +36,9 @@ bool previewsViews(const QString& tool) {
          tool == QStringLiteral("drawing.section_view") || tool == QStringLiteral("drawing.detail_view");
 }
 
+// The job's name (DocumentHost::queryInJob).
+QString viewPreviewJob() { return QStringLiteral("drawing view preview"); }
+
 QString compact(const QJsonObject& object) {
   return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
 }
@@ -168,7 +171,13 @@ void DrawingWorkspace::startViewPreviewJob(int generation) {
     return;
   }
   if (m_viewPreviewRunning) {
-    return; // the job running asks again for what is wanted when it ends
+    // The job running is another view's, which the pointer has left, or a
+    // tool's before: stopped, it asks for what is wanted when it ends
+    // (mitcad#8169).
+    if (m_viewPreviewRunningKey != m_viewPreviewWanted) {
+      stopViewPreviewJob();
+    }
+    return;
   }
   if (m_host.modelBusy()) {
     m_host.whenIdle(this, [this, generation] { startViewPreviewJob(generation); });
@@ -176,24 +185,25 @@ void DrawingWorkspace::startViewPreviewJob(int generation) {
   }
   const QString key = m_viewPreviewWanted;
   m_viewPreviewRunning = true;
+  m_viewPreviewRunningKey = key;
   m_viewPreviewClock.start();
   const bool started = m_host.queryInJob(
-      QStringLiteral("drawing view preview"), m_viewPreviewQuery, this,
+      viewPreviewJob(), m_viewPreviewQuery, this,
       [this, generation, key](const QJsonObject& answer, bool cancelled, const QString& error) {
         m_viewPreviewRunning = false;
+        m_viewPreviewRunningKey.clear();
         if (cancelled) {
-          // It gave way to the window's work: asked again once the pointer
-          // rests, if it is still wanted.
-          if (generation == m_viewPreviewGeneration && isOpen()) {
-            m_viewPreviewTimer->start(kViewPreviewRestMs);
-          }
-          return;
+          qDebug().noquote() << QStringLiteral("Drawing view preview stopped after %1 ms")
+                                    .arg(m_viewPreviewClock.elapsed());
+        } else {
+          viewPreviewDone(generation, key, answer, error,
+                          QStringLiteral("in %1 ms in a job").arg(m_viewPreviewClock.elapsed()));
         }
-        viewPreviewDone(generation, key, answer, error,
-                        QStringLiteral("in %1 ms in a job").arg(m_viewPreviewClock.elapsed()));
-        // Another view wanted meanwhile.
-        if (generation == m_viewPreviewGeneration && !m_viewPreviewWanted.isEmpty() &&
-            !m_viewPreviews.contains(m_viewPreviewWanted)) {
+        // What is wanted now and has no answer, asked once the pointer rests:
+        // the same view where the job gave way to the window's work, or
+        // another, also of a tool chosen since. Nothing after Esc or with the
+        // drawing closed (dropViewPreviews).
+        if (isOpen() && !m_viewPreviewWanted.isEmpty() && !m_viewPreviews.contains(m_viewPreviewWanted)) {
           m_viewPreviewTimer->start(kViewPreviewRestMs);
         }
       });
@@ -202,6 +212,7 @@ void DrawingWorkspace::startViewPreviewJob(int generation) {
   }
   // A host without jobs: asked here.
   m_viewPreviewRunning = false;
+  m_viewPreviewRunningKey.clear();
   QJsonObject answer;
   QString error;
   try {
@@ -249,7 +260,15 @@ void DrawingWorkspace::viewPreviewDone(int generation, const QString& key, const
   m_sheetView->setViewPlacingPreview(entry.preview);
 }
 
+void DrawingWorkspace::stopViewPreviewJob() {
+  if (m_viewPreviewRunning) {
+    m_host.stopQueryInJob(viewPreviewJob(), this);
+  }
+}
+
 void DrawingWorkspace::dropViewPreviews() {
+  // The projection too, not its answer alone (mitcad#8169).
+  stopViewPreviewJob();
   ++m_viewPreviewGeneration;
   m_viewPreviews.clear();
   m_viewPreviewWanted.clear();

@@ -365,7 +365,7 @@ int viewLightingTests() {
   CHECK(!saveViewLighting(defaults));
   CHECK(told == 0);
   const QStringList keys = lightingSettingsKeys();
-  CHECK(keys.size() == 17);
+  CHECK(keys.size() == 19);
   for (const QString& key : keys) {
     CHECK(key.startsWith(QStringLiteral("view/lights/")));
   }
@@ -380,6 +380,8 @@ int viewLightingTests() {
   chosen.light(ViewLightRole::Fill).color = QColor(0xe0, 0xf0, 0xff);
   chosen.ambientColor = QColor(0xff, 0xf8, 0xf0);
   chosen.ambientIntensity = 20;
+  chosen.groundShadows = true; // off by default, each by itself (mitcad#8209)
+  CHECK(chosen != defaults && !defaults.groundShadows && !defaults.ambientOcclusion);
   CHECK(saveViewLighting(chosen));
   CHECK(told == 1);
   CHECK(savedViewLighting() == chosen);

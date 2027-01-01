@@ -172,7 +172,8 @@ fn seconds(length: f64, rate: f64) -> f64 {
     }
 }
 
-fn kind_of(from: Option<P3>, m: &Move) -> MoveKind {
+/// What a move is, from where the tool was (not known before the first).
+pub fn kind_of(from: Option<P3>, m: &Move) -> MoveKind {
     match *m {
         Move::Rapid { .. } => MoveKind::Rapid,
         Move::Arc { .. } => MoveKind::Arc,

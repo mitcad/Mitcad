@@ -46,6 +46,7 @@ using mitcad::CommandContext;
 using mitcad::SelectionItem;
 using mitcad::SelectKind;
 using mitcad::cmd::boundsNoProfile;
+using mitcad::cmd::hasOpenEnd;
 using mitcad::cmd::holdsSpatialLoop;
 using mitcad::cmd::isSpatialSketch;
 using mitcad::cmd::openCurveTakes;
@@ -130,7 +131,10 @@ public:
       for (int i = 1; i <= kCurves; ++i) {
         entities.append(QJsonObject{{QStringLiteral("id"), curveId(i)}, {QStringLiteral("type"), planarType(i)}});
       }
-      return QJsonObject{{QStringLiteral("entities"), entities}};
+      // An end of c60 meets nothing; at c70 a closed outline breaks.
+      const QJsonArray ends{QJsonObject{{QStringLiteral("curve"), curveId(60)}},
+                            QJsonObject{{QStringLiteral("curve"), curveId(70)}, {QStringLiteral("loop_break"), true}}};
+      return QJsonObject{{QStringLiteral("entities"), entities}, {QStringLiteral("open_ends"), ends}};
     }
     if (name == QStringLiteral("sketch3d") && uid == QStringLiteral("F7")) {
       ++sketches3d;
@@ -532,6 +536,78 @@ void typeTests() {
   CHECK(typesOf("F7", model) == spatial);
 }
 
+// What a command's handles stand on (CommandContext::handleFacts,
+// mitcad#8055): kept from one making of the handles to the next while one is
+// dragged, and worked out anew once the model may have changed, the shown
+// bodies did, a job computes the model or no handle is held. A middle kept
+// too long would have the handles stand where the component was.
+void handleFactsTests() {
+  CountingModel model;
+  const QString items = QStringLiteral("component O1");
+  const auto keeps = [&model, &items] {
+    const CommandContext::HandleFacts* facts = model.handleFacts();
+    return facts != nullptr && facts->middles.contains(items);
+  };
+  const auto work = [&model, &items] {
+    if (CommandContext::HandleFacts* facts = model.handleFacts()) {
+      facts->middles.insert(items, std::nullopt);
+    }
+  };
+  CHECK(model.handleFacts() == nullptr); // no handles are made
+  {
+    const CommandContext::KeptHandleFacts step(model, true);
+    CHECK(!keeps());
+    work();
+    CHECK(keeps()); // for the next handle
+  }
+  CHECK(model.handleFacts() == nullptr);
+  {
+    const CommandContext::KeptHandleFacts step(model, true);
+    CHECK(keeps()); // for the drag's next step
+    model.state->changes = 2;
+    CHECK(!keeps());
+    work();
+  }
+  model.forgetHandleFacts(); // other bodies are shown
+  {
+    const CommandContext::KeptHandleFacts step(model, true);
+    CHECK(!keeps());
+    work();
+    model.busy = true;
+    CHECK(model.handleFacts() == nullptr);
+    model.busy = false;
+    CHECK(!keeps());
+    work();
+  }
+  {
+    const CommandContext::KeptHandleFacts released(model, false);
+    CHECK(!keeps());
+    work();
+    CHECK(keeps());
+  }
+  const CommandContext::KeptHandleFacts next(model, true);
+  CHECK(!keeps());
+}
+
+// Which curves have an open end (mitcad#8067), of the read their types take:
+// not one named by a join where a closed outline is lost, nor a 3D sketch's.
+void openEndTests() {
+  CountingModel model;
+  CHECK(hasOpenEnd(curve("F1", 60), model));
+  CHECK(!hasOpenEnd(curve("F1", 61), model));
+  CHECK(!hasOpenEnd(curve("F1", 70), model));
+  CHECK(sketchCurveType(QStringLiteral("F1"), curveId(60), model) == model.planarType(60));
+  CHECK(model.sketches == 1);
+  CHECK(!hasOpenEnd(curve("F7", 60), model));
+  CHECK(model.sketches == 1);
+  // A read the model refuses says no and is asked again.
+  model.state->changes = 2;
+  model.refuseSketch = true;
+  CHECK(!hasOpenEnd(curve("F1", 60), model));
+  model.refuseSketch = false;
+  CHECK(hasOpenEnd(curve("F1", 60), model));
+}
+
 } // namespace
 
 int sketchCurvePicksTests() {
@@ -545,6 +621,8 @@ int sketchCurvePicksTests() {
   statelessTests();
   refusedTests();
   typeTests();
+  openEndTests();
+  handleFactsTests();
   if (failures == 0) {
     std::printf("sketch curve picks tests passed\n");
   }

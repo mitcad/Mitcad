@@ -199,8 +199,7 @@ void test_inward_offset_that_grows_a_hole_into_the_outline_is_refused() {
 }
 
 // mitcad#3903: a planar body face's profile offset, made by extrude_face
-// before the face is swept. The helpers below are this file's own: the
-// bundle does not link the whole suite's helpers of test_main.cpp.
+// before the face is swept. The helpers below are this file's own.
 
 // Segment key i of a rectangle whose lines are c<first>..c<first + 3>, as
 // the Rust sketch names it: the line, then the lines before and after it.

@@ -186,7 +186,7 @@ int ParameterPicker::labelAt(const QPointF& position) const {
   // The one drawn last is on top.
   for (int i = static_cast<int>(labels.size()) - 1; i >= 0; --i) {
     if (labels[static_cast<std::size_t>(i)].rect.adjusted(-2, -2, 2, 2).contains(position)) {
-      return i;
+      return m_yieldsTo && m_yieldsTo(position) ? -1 : i;
     }
   }
   return -1;

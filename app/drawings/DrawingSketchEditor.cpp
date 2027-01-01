@@ -159,6 +159,8 @@ void SheetSketchView::paint(QPainter& painter) {
     layer->paint(painter);
     painter.restore();
   }
+  // The sheet composes no frames of its own: painted is shown (mitcad#8159).
+  emit m_signals.framePresented();
 }
 
 QPointF SheetSketchView::inPlane(const gp_Pnt& point) const {

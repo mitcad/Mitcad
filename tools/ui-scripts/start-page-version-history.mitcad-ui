@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: MIT
+# Version History of a design that is not open (mitcad#8207, GitHub
+# mitcad/Mitcad#2205): one Local project, Shop, with plate (one version) and
+# bracket (v1 one block of 24000 mm3, v2 a second body of 8 mm3), made by the
+# test, and the Start page at launch with no design open.
+#   1. Version History… of bracket's card: its versions, newest first,
+#      compared with the version before only, also with the geometry; no
+#      design is opened or recomputed for it.
+#   2. Open of v1: "bracket v1" in the window that waited under the page; the
+#      latest version is never opened.
+#   3. plate opened from its card, and Version History… of bracket's row in
+#      the Projects panel: bracket does not open.
+#   4. Restore of v1 there: bracket opens in a tab of its own, restored.
+# Run with MITCAD_START_PAGE=1 by tools/ui-start-page-version-history-test.sh.
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+expect-ever '^Start page project Shop at ' 30
+wait-idle
+
+# 1. The card's entry.
+mark
+click-logged '^Start page project Shop at '
+wait-log '^Start page card Shop/bracket\.mitcad at ' 30
+wait-idle
+mark
+context-menu-logged '^Start page card Shop/bracket\.mitcad at ' 'Version History…'
+wait-log '^Context menu: Open \| Pin \| Show in Folder \| Version History… \| Rename… \| Move to Project… \| Delete$' 10
+wait-log '^Start page chosen: version history of bracket\.mitcad$' 10
+wait-log '^Version History dialog: bracket\.mitcad, reading its versions \(compared with the previous version only\)$' 10
+wait-log '^Version History: 2 versions of bracket\.mitcad: v2 [0-9a-f]+ A second body \| v1 [0-9a-f]+ Add bracket$' 20
+wait-log '^Version History compare v2 with v1: ' 10
+focus-dialog '^Version History - bracket\.mitcad$'
+button '^Compare Geometry$'
+wait-log '^Version History geometry v2 with v1: Summary: ' 30
+expect-no-log '^(Opened |Opening |Recomputed )'
+expect-document-frame-design none
+
+# 2. Open of v1.
+mark
+focus-widget versionHistoryList
+key Down
+wait-log '^Version History selected v1 ' 10
+wait-log '^Version History compare v1: nothing before it$' 10
+button '^Open$'
+focus-main
+wait-log '^Opened version v1 \([0-9a-f]+\) of bracket\.mitcad as bracket v1$' 30
+wait-idle
+expect-document-windows 1
+expect-model-bodies 1 24000
+expect-never '^Opened .*/Shop/bracket\.mitcad$'
+
+# 3. The Projects panel's entry, with plate open.
+sleep 300
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-log '^Start page card Shop/plate\.mitcad at ' 30
+wait-idle
+sleep 300
+mark
+click-logged '^Start page card Shop/plate\.mitcad at '
+wait-log '^Document window created: ' 30
+wait-log '^Opened .*/Shop/plate\.mitcad$' 60
+wait-idle
+expect-document-windows 2
+mark
+command view.projects
+wait-log '^Projects row Shop/bracket\.mitcad at ' 30
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Projects row Shop/bracket\.mitcad at ' 'Version History…'
+wait-log '^Version History dialog: bracket\.mitcad, reading its versions \(compared with the previous version only\)$' 10
+wait-log '^Version History compare v2 with v1: ' 20
+focus-dialog '^Version History - bracket\.mitcad$'
+expect-no-log '^(Opened |Opening |Recomputed |Document window created: )'
+
+# 4. Restore of v1.
+mark
+focus-widget versionHistoryList
+key Down
+wait-log '^Version History selected v1 ' 10
+button '^Restore'
+focus-dialog '^Restore Version$|^Restore v1 '
+wait-log '^Restore dialog: v1 \([0-9a-f]+\) of bracket\.mitcad$' 10
+key Return
+focus-main
+wait-log '^Version restored: bracket\.mitcad v1 \([0-9a-f]+\) as v3 ' 60
+wait-idle
+expect-document-windows 3
+expect-model-bodies 1 24000
+expect-never 'TestDriver: FAIL'

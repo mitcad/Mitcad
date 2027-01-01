@@ -72,7 +72,8 @@
 //!
 //! A library part's version or row is followed the same way, and so are the
 //! faces of a component inserted with options, which are named after those
-//! of its design instead of by numbers (mitcad#7934, `parts.rs`).
+//! of its design instead of by numbers (mitcad#7934, `parts.rs`), also over
+//! versions that do not build (mitcad#7978, `built.rs`).
 //!
 //! A joint left broken places nothing. The components it placed, and those
 //! joined to them, stay where they were (mitcad#7945, `held.rs`).
@@ -108,12 +109,18 @@ use owner::{Edges, Loss, Scope};
 // Walls of a sheet named by a number that only counts (mitcad#7443).
 mod counted;
 
-use counted::Numbering;
+pub(super) use counted::Numbering;
 
 // The faces of components inserted with options (mitcad#7934).
 mod parts;
 
 use parts::{PartFaces, Places};
+
+// A component with options kept as it last built, while it does not
+// (mitcad#7978).
+mod built;
+
+pub use built::BuiltPart;
 
 // What the joints left broken placed kept where it is (mitcad#7945).
 mod held;
@@ -679,8 +686,9 @@ fn recognise_sheets<K: Kernel>(
 /// in the source design and the names of the faces of `shape`, its shape
 /// there, in its face order (none where the kernel cannot list them: the
 /// record then names no face, and is not asked for again), with what it
-/// records of its threads (mitcad#6575) by those names; None for a mesh
-/// body.
+/// records of its threads (mitcad#6575) by those names. A mesh body has no
+/// face with a name: it records which body it is, for its design's mass
+/// overrides (mitcad#8185).
 pub(super) fn linked_source<K: Kernel>(
     kernel: &K,
     body: String,
@@ -688,7 +696,11 @@ pub(super) fn linked_source<K: Kernel>(
     threads: &dyn Fn(&[Vec<String>]) -> super::LinkedThreads,
 ) -> Option<LinkedSource> {
     if kernel.body_kind(shape).ok() == Some(crate::exchange::BodyKind::Mesh) {
-        return None;
+        return Some(LinkedSource {
+            body,
+            threads: Some(threads(&[])),
+            ..LinkedSource::default()
+        });
     }
     // The names alone: measuring every face's area too took most of the
     // time of reading a link of spline faces (mitcad#7297).
@@ -705,7 +717,7 @@ pub(super) fn linked_source<K: Kernel>(
 
 /// The bodies of a linked design take what they record of where they come
 /// from (mitcad#3643), one per body (nothing when there is not one per
-/// body); a mesh body records nothing.
+/// body); a mesh body's names no face (mitcad#8185).
 pub(super) fn give_sources(
     bodies: &mut [crate::features::BaseBody],
     sources: Vec<Option<LinkedSource>>,
@@ -714,7 +726,7 @@ pub(super) fn give_sources(
         return;
     }
     for (body, source) in bodies.iter_mut().zip(sources) {
-        body.source = source.filter(|_| !body.mesh);
+        body.source = source;
     }
 }
 
@@ -1293,6 +1305,13 @@ impl<K: Kernel> Following<'_, K> {
         {
             return self.part_face(part, face, named);
         }
+        if self
+            .parts
+            .get(&face.feature)
+            .is_some_and(|part| part.untold(face))
+        {
+            return Some(self.mark(face, Loss::Untold));
+        }
         if face.role == IMPORT_ROLE
             && let Some(RoleKey::Index(number)) = &face.key
             && self.changed.contains_key(&face.feature)
@@ -1844,12 +1863,14 @@ mod tests {
     }
 
     #[test]
-    fn a_mesh_body_records_nothing_and_no_face_of_it_is_read() {
+    fn a_mesh_body_records_which_it_is_and_no_face_of_it_is_read() {
         let kernel = listing();
         kernel.names_faces.set(true);
         let (source, threads, reads) = recorded(&kernel, "mesh");
-        assert_eq!(source, None);
-        assert!(threads.is_empty());
+        let source = source.unwrap();
+        assert_eq!(source.body, "O1/F2.b0");
+        assert!(source.faces.is_empty(), "{source:?}");
+        assert_eq!(threads, [Vec::<Vec<String>>::new()]);
         assert!(reads.is_empty(), "{reads:?}");
     }
 }

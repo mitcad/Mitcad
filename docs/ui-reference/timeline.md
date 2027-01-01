@@ -48,8 +48,8 @@ the drag leaves or is canceled, on the drop and when the rows are built
 again. Any other table that takes dragged rows into its rows follows the
 same rule.
 
-**The History list** (mitcad#2427, Preferences › Display › Timeline:
-History list) is the timeline as a tree of the left column, under the
+**The History list** (mitcad#2427, Preferences › Browser and Timeline ›
+Timeline: History list) is the timeline as a tree of the left column, under the
 Browser: a row per timeline item, the first at the top, painted by the
 Browser's own row delegate (`browser/BrowserRows.hpp`: no second
 painting of a row), so its selection band, owner's mark, component bar,
@@ -150,8 +150,8 @@ pointer has left both the cell and the list, on Esc and when a row is
 clicked (not its arrow) or its menu opened.
 
 **A sketch's work steps above the timeline** (mitcad#5214, Preferences ›
-Display › Sketch steps: Above the timeline): while a sketch is edited the
-timeline stays in its place, for reading only (hover and tooltips, no
+Browser and Timeline › Sketch steps: Above the timeline): while a sketch
+is edited the timeline stays in its place, for reading only (hover and tooltips, no
 click, drag or key taken), the edited sketch's cell drawn as a selected
 one. The step list goes above it without changing the size of any panel,
 card or the view: over the view in a capsule card of the bar's template

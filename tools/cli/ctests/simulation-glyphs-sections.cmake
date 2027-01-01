@@ -8,6 +8,8 @@
 # share; a 5 mm size on the whole body of a 10 mm study meshes it as a 5 mm
 # study does; the elements' edges, a grid and the supports and loads over the
 # results, going with the shape, and the glyphs of a load or a support before
-# it is in its study the same as after (mitcad#6728).
+# it is in its study the same as after (mitcad#6728); the von Mises stress along
+# a long edge falls from the support to the free end and is what the probes read
+# there (mitcad#8145).
 add_test(NAME cli.simulation_glyphs_sections
   COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/simulation_glyphs_sections.json")

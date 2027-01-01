@@ -11,11 +11,11 @@
 // - Both edges at once give one valid solid, and take away what the two
 //   edges, each rounded alone, take away together, within 1 percent. So too
 //   with the seam at 100 degrees, just before the mouth crosses the valley.
-// - The same chamfered, and across a straight valley. There the face beyond
-//   the valley is a plane: a rounding of one edge alone was built again, cut
-//   off at that plane, and refused as running out before the valley.
-// - A plate whose one side kinks inwards by 1.4 degrees, the two edges of
-//   its top there selected: one chain, rounded on over the kink.
+// - The same across a straight valley. There the face beyond the valley is a
+//   plane: a rounding of one edge alone was built again, cut off at that
+//   plane, and refused as running out before the valley.
+// - The same chamfered, and a plate's side that kinks inwards, are in the port
+//   patch's own test.
 
 #include <algorithm>
 #include <cmath>
@@ -161,79 +161,34 @@ bool one_valid_solid(const Shape& shape) {
   return solids == 1 && BRepCheck_Analyzer(shape.occt()).IsValid();
 }
 
-// What the edges' dressup with `size` takes away.
-double taken(const ShapePtr& body, const std::vector<std::string>& edges, bool chamfered, double size) {
+// What the edges' rounding with 1 takes away.
+double taken(const ShapePtr& body, const std::vector<std::string>& edges) {
   CHECK(!edges.empty());
-  ChamferSpec spec;
-  spec.distance = size;
-  const ShapePtr result = chamfered ? chamfer("F10", *body, edges, spec) : fillet("F10", *body, edges, size);
+  const ShapePtr result = fillet("F10", *body, edges, 1.0);
   CHECK(one_valid_solid(*result));
   return volume(*body) - volume(*result);
 }
 
-void check_both_at_once(const char* what, const Mouth& mouth, double seam, bool chamfered) {
+void check_both_at_once(const char* what, const Mouth& mouth, double seam) {
   std::vector<std::string> edges = edges_on(mouth, true);
   const std::vector<std::string> second = edges_on(mouth, false);
-  const double alone = taken(mouth.body, edges, chamfered, 1.0) + taken(mouth.body, second, chamfered, 1.0);
+  const double alone = taken(mouth.body, edges) + taken(mouth.body, second);
   edges.insert(edges.end(), second.begin(), second.end());
-  const double both = taken(mouth.body, edges, chamfered, 1.0);
-  std::printf("%s, the hole's seam at %g, %s: the two edges alone take %.5f mm3 away, both at once %.5f\n", what, seam,
-              chamfered ? "chamfered" : "rounded", alone, both);
+  const double both = taken(mouth.body, edges);
+  std::printf("%s, the hole's seam at %g: the two edges alone take %.5f mm3 away, both at once %.5f\n", what, seam,
+              alone, both);
   CHECK(alone > 5.0);
   CHECK(std::abs(both - alone) <= 0.01 * alone);
 }
 
 void test_rounded_in_a_round_valley() {
   for (const double seam : {0.0, 180.0, 100.0}) {
-    check_both_at_once("a round valley of 3 degrees", in_round_valley(3.0, seam), seam, false);
+    check_both_at_once("a round valley of 3 degrees", in_round_valley(3.0, seam), seam);
   }
-}
-
-void test_chamfered_in_a_round_valley() {
-  check_both_at_once("a round valley of 3 degrees", in_round_valley(3.0, 0.0), 0.0, true);
 }
 
 void test_rounded_in_a_straight_valley() {
-  check_both_at_once("a straight valley of 3 degrees", in_straight_valley(3.0, 0.0), 0.0, false);
-}
-
-// A block 60 x 60 x 1 cut back at y > 0 by two boxes, each turned by 0.7
-// degrees about the middle of that side.
-void test_a_rim_that_kinks_inwards_stays_one_chain() {
-  constexpr double kSize = 0.263;
-  constexpr double kKink = 0.7;
-  ShapePtr plate = block(1.0);
-  for (const double away : {-1.0, 1.0}) {
-    const double angle = kKink * kPi / 180.0;
-    PrimitiveSpec beyond;
-    beyond.feature = away < 0.0 ? "F2" : "F3";
-    beyond.kind = PrimitiveKind::Box;
-    // (x along the side, z up: the box lies on the side's other hand.)
-    beyond.frame.origin = gp_Pnt(0.0, 0.0, away < 0.0 ? 5.0 : -5.0);
-    beyond.frame.x_axis = gp_Dir(away * std::cos(angle), std::sin(angle), 0.0);
-    beyond.frame.y_axis = gp_Dir(-away * std::sin(angle), std::cos(angle), 0.0);
-    beyond.a = 50.0;
-    beyond.b = 50.0;
-    beyond.c = 10.0;
-    plate = cut(plate, beyond);
-  }
-  const std::vector<std::string> edges = edges_where(*plate, [](const gp_Pnt& middle) {
-    return std::abs(middle.Z() - 1.0) < 1.0e-6 && std::abs(std::abs(middle.X()) - 15.0) < 0.1 &&
-           std::abs(middle.Y()) < 1.0;
-  });
-  CHECK(edges.size() == 2);
-  if (edges.size() != 2) {
-    return;
-  }
-  const double length = 60.0 / std::cos(kKink * kPi / 180.0);
-  const double rounded = taken(plate, edges, false, kSize);
-  const double expected = (1.0 - 0.25 * kPi) * kSize * kSize * length;
-  const double bevelled = taken(plate, edges, true, kSize);
-  const double section = 0.5 * kSize * kSize * length;
-  std::printf("a rim that kinks inwards: rounded, %.5f mm3 taken away of %.5f; chamfered, %.5f of %.5f\n", rounded,
-              expected, bevelled, section);
-  CHECK(std::abs(rounded - expected) <= 0.01 * expected);
-  CHECK(std::abs(bevelled - section) <= 0.01 * section);
+  check_both_at_once("a straight valley of 3 degrees", in_straight_valley(3.0, 0.0), 0.0);
 }
 
 } // namespace
@@ -241,9 +196,7 @@ void test_a_rim_that_kinks_inwards_stays_one_chain() {
 
 MITCAD_BUNDLED_TEST(fillet_hole_mouth_in_slight_valley) {
   test::guarded("test_rounded_in_a_round_valley", test::test_rounded_in_a_round_valley);
-  test::guarded("test_chamfered_in_a_round_valley", test::test_chamfered_in_a_round_valley);
   test::guarded("test_rounded_in_a_straight_valley", test::test_rounded_in_a_straight_valley);
-  test::guarded("test_a_rim_that_kinks_inwards_stays_one_chain", test::test_a_rim_that_kinks_inwards_stays_one_chain);
   if (test::failures != 0) {
     std::printf("%d check(s) failed\n", test::failures);
   }

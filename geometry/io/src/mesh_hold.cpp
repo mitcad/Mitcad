@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <initializer_list>
 #include <unordered_map>
 #include <utility>
 
@@ -19,9 +20,6 @@ namespace {
 // Rounds of splitting: each halves the edges it splits, which quarters
 // their deviation.
 constexpr int kRounds = 24;
-// The most triangles a face is split to; one that needs more stays with
-// what it has.
-constexpr std::size_t kMostTriangles = 2'000'000;
 
 std::uint64_t key_of(int a, int b) {
   const auto [low, high] = std::minmax(a, b);
@@ -36,6 +34,22 @@ double distance_to_segment(const gp_Pnt& p, const gp_Pnt& a, const gp_Pnt& b) {
   }
   const double t = std::clamp(gp_Vec(a, p).Dot(along) / length2, 0.0, 1.0);
   return p.Distance(a.Translated(along * t));
+}
+
+double distance_to_triangle(const gp_Pnt& p, const gp_Pnt& a, const gp_Pnt& b, const gp_Pnt& c) {
+  const gp_Vec ab(a, b);
+  const gp_Vec ac(a, c);
+  const gp_Vec ap(a, p);
+  const gp_Vec normal = ab.Crossed(ac);
+  const double square = normal.SquareMagnitude();
+  if (square > 1e-24) {
+    const double along_b = ap.Crossed(ac).Dot(normal) / square;
+    const double along_c = ab.Crossed(ap).Dot(normal) / square;
+    if (along_b >= 0.0 && along_c >= 0.0 && along_b + along_c <= 1.0) {
+      return std::abs(ap.Dot(normal)) / std::sqrt(square);
+    }
+  }
+  return std::min({distance_to_segment(p, a, b), distance_to_segment(p, b, c), distance_to_segment(p, c, a)});
 }
 
 gp_Pnt2d between(const gp_Pnt2d& a, const gp_Pnt2d& b, double t) {
@@ -64,8 +78,12 @@ public:
     if (length <= 1e-12) {
       return 0.0; // a sliver: its edges tell
     }
-    const gp_Pnt2d middle((uv(t[0]).XY() + uv(t[1]).XY() + uv(t[2]).XY()) / 3.0);
-    return std::abs(gp_Vec(point(t[0]), at(middle)).Dot(normal)) / length;
+    return std::abs(gp_Vec(point(t[0]), at(middle(t))).Dot(normal)) / length;
+  }
+
+  // The parameters at a triangle's centroid.
+  gp_Pnt2d middle(const std::array<int, 3>& t) const {
+    return gp_Pnt2d((uv(t[0]).XY() + uv(t[1]).XY() + uv(t[2]).XY()) / 3.0);
   }
 
   const gp_Pnt& point(int i) const { return m_mesh.points[static_cast<std::size_t>(i)]; }
@@ -150,7 +168,57 @@ double triangles_deviation(const TopoDS_Face& face, const FaceTriangles& mesh) {
   return most;
 }
 
-std::size_t hold_deviation(const TopoDS_Face& face, FaceTriangles& mesh, double deviation) {
+bool surface_left(const TopoDS_Face& face, const FaceTriangles& mesh, double limit) {
+  if (mesh.parameters.size() != mesh.points.size()) {
+    return false;
+  }
+  const Holder holder(face, mesh);
+  if (holder.flat()) {
+    return false;
+  }
+  // The triangles at each point, listed once a place needs them.
+  std::vector<std::vector<std::size_t>> at_point;
+  const auto uncovered = [&](const gp_Pnt& p, std::initializer_list<int> corners) {
+    if (at_point.empty()) {
+      at_point.resize(mesh.points.size());
+      for (std::size_t i = 0; i < mesh.triangles.size(); ++i) {
+        for (const int corner : mesh.triangles[i]) {
+          at_point[static_cast<std::size_t>(corner)].push_back(i);
+        }
+      }
+    }
+    for (const int corner : corners) {
+      for (const std::size_t i : at_point[static_cast<std::size_t>(corner)]) {
+        const std::array<int, 3>& t = mesh.triangles[i];
+        if (distance_to_triangle(p, holder.point(t[0]), holder.point(t[1]), holder.point(t[2])) <= limit) {
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+  for (const auto& [key, count] : edges_of(mesh.triangles)) {
+    if (count != 2) {
+      continue;
+    }
+    const int a = static_cast<int>(key >> 32U);
+    const int b = static_cast<int>(key & 0xffffffffU);
+    for (const double t : {0.25, 0.5, 0.75}) {
+      const gp_Pnt p = holder.at(between(holder.uv(a), holder.uv(b), t));
+      if (distance_to_segment(p, holder.point(a), holder.point(b)) > limit && uncovered(p, {a, b})) {
+        return true;
+      }
+    }
+  }
+  for (const std::array<int, 3>& t : mesh.triangles) {
+    if (holder.centroid_off(t) > limit && uncovered(holder.at(holder.middle(t)), {t[0], t[1], t[2]})) {
+      return true;
+    }
+  }
+  return false;
+}
+
+std::size_t hold_deviation(const TopoDS_Face& face, FaceTriangles& mesh, double deviation, std::size_t most) {
   const std::size_t before = mesh.points.size();
   if (!(deviation > 0.0) || mesh.parameters.size() != before) {
     return 0;
@@ -163,7 +231,7 @@ std::size_t hold_deviation(const TopoDS_Face& face, FaceTriangles& mesh, double 
     // What was found to hold stays so: an edge keeps its two ends.
     std::unordered_map<std::uint64_t, bool> holds;
     std::vector<bool> checked(mesh.triangles.size(), false);
-    for (int round = 0; round < kRounds && mesh.triangles.size() < kMostTriangles; ++round) {
+    for (int round = 0; round < kRounds && mesh.triangles.size() < most; ++round) {
       const std::unordered_map<std::uint64_t, int> edges = edges_of(mesh.triangles);
       std::unordered_map<std::uint64_t, int> middles; // the edges to split
       for (const auto& [key, count] : edges) {
@@ -172,7 +240,9 @@ std::size_t hold_deviation(const TopoDS_Face& face, FaceTriangles& mesh, double 
         }
         const int a = static_cast<int>(key >> 32U);
         const int b = static_cast<int>(key & 0xffffffffU);
-        if (holder.edge_off(a, b) > deviation && holder.point(a).Distance(holder.point(b)) > deviation) {
+        // However near its ends are: from one side of a closed face's seam to
+        // the other, an edge with no length has the whole face round it.
+        if (holder.edge_off(a, b) > deviation) {
           middles.emplace(key, -1);
         } else {
           holds.emplace(key, true);

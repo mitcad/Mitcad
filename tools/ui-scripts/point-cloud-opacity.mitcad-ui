@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: MIT
+# A see-through point cloud's opacity applied once whatever the view's
+# anti-aliasing (mitcad#7964), on point-cloud-display.json: the cloud Scan in
+# one color, 10 pixels and 50 % opaque in Point Cloud Display. Its point at
+# (5, -20, 0) is seen from below against the block's front face, 1 mm (20
+# pixels) from its neighbors: about a third of the way from the face's color
+# to the cloud's on the screen (half in linear light), with four samples, and
+# the same color with Preferences' Anti-aliasing Off.
+# Run by tools/ui-point-cloud-opacity-test.sh.
+expect-ever 'View area' 60
+wait-idle 60
+expect-ever '^Viewport MSAA 4 samples \(default\)$'
+expect-ever '^Point clouds drawn: Scan 26 points$' 30
+expect-ever '^Browser Root/Point Clouds/Scan at ' 30
+
+# The face behind the point, the points not drawn.
+view-look 0,0.958,0.287
+view-scale 0.05 5,-20,0
+wait-idle
+view-point-size none
+wait-idle
+capture-view-point-pixel behind 5,-20,0
+view-point-size own
+wait-idle
+
+mark
+context-menu-logged '^Browser Root/Point Clouds/Scan at ' 'Point Cloud Display'
+wait-log '^Command Point Cloud Display started' 20
+wait-idle 60
+mark
+type-in '^Panel Point Cloud Display input point_size at ' '10'
+wait-log '^Point clouds drawn: Scan 26 points [(]10 px[)]$' 30
+wait-idle
+mark
+type-in '^Panel Point Cloud Display input opacity at ' '50'
+wait-log '^Point clouds drawn: Scan 26 points [(]10 px, 50% opaque[)]$' 30
+wait-idle
+mark
+qt-choice input_colors 'Custom Color'
+wait-log '^Point clouds drawn: Scan 26 points [(]10 px, 50% opaque, one color[)]$' 30
+wait-idle
+mark
+type-in '^Panel Point Cloud Display input color at ' '#20A040'
+wait-log '^Inspect Point Cloud Display: Scan: 10 px, #20a040, 50% opaque, clip box off, 26 of 26 points$' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Point cloud display kept: Scan: 10 px, #20a040, 50% opaque' 30
+wait-idle 60
+
+# With four samples, then with none.
+view-look 0,0.958,0.287
+view-scale 0.05 5,-20,0
+wait-idle
+expect-view-point-pixel 5,-20,0 share '${behind}' '#20a040' 0.22 0.5
+capture-view-point-pixel fourSamples 5,-20,0
+mark
+command tools.preferences.graphics
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesViewportAntialiasing 'Off'
+wait-log '^Viewport MSAA off \(Preferences\)$'
+key Return
+wait-log '^Preferences: anti-aliasing off$'
+focus-main
+wait-idle
+capture-view-point-pixel noSamples 5,-20,0
+expect-colors-near '${fourSamples}' '${noSamples}' 9
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

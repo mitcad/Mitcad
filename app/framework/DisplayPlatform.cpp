@@ -107,7 +107,10 @@ QString displayPlatformDescription(const DisplayPlatformChoice& choice, const QS
     // integration Qt ran with in any case.
     reason += QStringLiteral("; OpenGL through %1 (QT_XCB_GL_INTEGRATION)").arg(choice.environmentXcbGlIntegration);
   }
-  const QStringList tried = choice.graphicsTried.split(QLatin1Char(','), Qt::SkipEmptyParts);
+  QStringList tried = choice.graphicsTried.split(QLatin1Char(','), Qt::SkipEmptyParts);
+  if (tried.removeAll(QString::fromLatin1(kGraphicsCardTried)) > 0) {
+    reason += QStringLiteral("; started again to draw the 3D view on the graphics card");
+  }
   if (!tried.isEmpty()) {
     reason += QStringLiteral("; started again after the graphics check failed on %1")
                   .arg(tried.join(QStringLiteral(" and ")));
@@ -128,6 +131,11 @@ QString graphicsOption(const QString& platformName, const QString& xcbGlIntegrat
   return QString();
 }
 
+GraphicsFallback graphicsCardFallback() {
+  return {QStringLiteral("xcb_glx"), kXcb, QStringLiteral("xcb_glx"),
+          QStringLiteral("X11 with GLX, the 3D view through its own EGL context")};
+}
+
 std::optional<GraphicsFallback> graphicsFallback(const QString& platformName, const QString& xcbGlIntegration,
                                                  bool waylandSession, const QStringList& tried) {
   const QString current = graphicsOption(platformName, xcbGlIntegration);
@@ -139,8 +147,7 @@ std::optional<GraphicsFallback> graphicsFallback(const QString& platformName, co
   const GraphicsFallback wayland{QStringLiteral("wayland"), QStringLiteral("wayland;xcb"), QString(),
                                  QStringLiteral("native Wayland")};
   const GraphicsFallback egl{kXcbEgl, kXcb, kXcbEgl, QStringLiteral("X11 (XWayland) with Qt's EGL integration")};
-  const GraphicsFallback glx{QStringLiteral("xcb_glx"), kXcb, QStringLiteral("xcb_glx"),
-                             QStringLiteral("X11 with GLX, the 3D view through its own EGL context")};
+  const GraphicsFallback glx = graphicsCardFallback();
   // X11 first, as 0.69 drew every window with GLX; native Wayland, which
   // is opt-in (mitcad#2031), only where both X11 options failed.
   QList<GraphicsFallback> order;

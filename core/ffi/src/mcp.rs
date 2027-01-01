@@ -1401,6 +1401,18 @@ impl Backend for CadBackend {
                 let mut command = plan.command;
                 prepare_export(&opened.document, &mut command, &title, folder.as_deref())?;
                 if command["cmd"] == "export_drawing" {
+                    // A page of the Notebook on it that waits for the user's
+                    // review is not written to a file (mitcad#8137).
+                    if let Some(drawing) = command["drawing"].as_str() {
+                        let shown = crate::agent_content::answer(
+                            &opened.document,
+                            &json!({"query": "notebook_pieces", "drawing": drawing}),
+                        )?;
+                        let (disclosure, _) = self.headless_agent_content(id);
+                        if !mitcad_mcp::agent_content::all_approved(&shown, disclosure.as_ref()) {
+                            return Err(mitcad_mcp::agent_content::DRAWING_WITHHELD.to_owned());
+                        }
+                    }
                     let result = mitcad_ffi_commands::export_drawing_checked(
                         &opened.document.0,
                         &command.to_string(),

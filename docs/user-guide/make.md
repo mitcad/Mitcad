@@ -30,7 +30,7 @@ On every Make tab, after the method's groups:
 |---|---|
 | **Materials** | **Material**: the Material tool, as in Solid › Modify ([Materials](appearances-and-rendering.md#materials)) |
 | **Annotate** | **Dimension**, **Add Annotation…**, **Datum Label**, **Feature Control Frame**, **Hole Callout**, **Material Note**, **Process Note**, then **Annotations…** ([Annotate](#annotate)) |
-| **Inspect** | the Solid tab's Inspect group: **Measure**, **Interference**, **Tolerance Stack**, **Manufacturing Check**, **Section Analysis**, **Physical Properties**, **Center of Mass**, **Add Comment** |
+| **Inspect** | the Solid tab's Inspect group: **Measure**, **Interference**, **Tolerance Stack**, **Manufacturing Check**, **Section Analysis**, **Physical Properties**, **Center of Mass**, **Add To-do** |
 
 A group's caption opens a menu of all its commands, the ones without a
 button too. Print Analysis is also in the Solid tab's Inspect group, and
@@ -326,7 +326,7 @@ apply to folds; a rolled (curved) face needs a K-factor.
 The **CNC** tab turns bodies and sketches into toolpaths for a CNC
 router or mill and writes them as G-code for the machine's controller
 (grbl, grblHAL, RepRapFirmware, MillenniumOS, Mach3, Mach4,
-LinuxCNC, Makera's Carvera and Carvera Air, Estlcam, Haas mills on the classic control, MASSO G3, and RichAuto DSP); on a lathe it turns bodies and writes the lathe's G-code
+LinuxCNC, Makera's Carvera and Carvera Air, Estlcam, Haas mills on the classic control, MASSO G3, RichAuto DSP, the TwoTrees TTC6050, and Centroid CNC12); on a lathe it turns bodies and writes the lathe's G-code
 ([Turning on a lathe](#turning-on-a-lathe)). The setups and operations
 are kept with the design, not on the timeline: changing a toolpath
 recomputes nothing of the model, and a change of the model marks the
@@ -349,7 +349,13 @@ file, and every program starts with the same notice as comments.
    **Acceleration** (empty: 600 mm/s²) and **Corner Tolerance** (how far the
    controller may round a corner to keep its speed, G64 P in LinuxCNC;
    empty: 0.01 mm) make the times MitCad shows the machine's own: corners
-   and arcs slow it down. For the machine
+   and arcs slow it down. When the Z axis is slower than X and Y, give its
+   **Maximum Z feed per minute**: a router that cuts at 5000 mm/min may go
+   down at 400 only. Calculated plunge feeds and drilling then stay within
+   it while cuts across keep the higher feed, and Generate, **Simulate** and
+   **Post Process…** tell you when a feed you typed, or a tool's own, takes
+   the tool up or down faster, on a ramp or a helix too. **Z acceleration**
+   counts in the times only. Leave both empty for a Z axis like X and Y. For the machine
    selected, **Add Tool…** and **Edit Tool…** set a tool's number, name, shape (flat, ball or bull
    nose end mill, drill, chamfer mill, engraving cutter, router bit), diameter, shank
    diameter, flute length, stick-out, holder and the speeds and feeds the
@@ -426,13 +432,24 @@ file, and every program starts with the same notice as comments.
    the milling tools of a tool library exported as JSON or a `.tools`
    file (flat, ball and bull nose end mills, chamfer mills, drills; the
    records MitCad cannot use, such as holders, lathe tools and tapered
-   mills, are listed with the reason). **Machine from File…** adds the
+   mills with a corner radius, are listed with the reason). **Machine from File…** adds the
    machine; when one of the same id is there already it asks whether to
    replace it or add the file's as a copy. **Save to Library** asks the
    same when the library has another machine of that id.
 2. **New Setup**: one clamping of the stock. Pick the **Bodies** it
    machines (none: every body). The **Stock** is a box around them with
-   margins on the sides, above and below, or a body of the design. The
+   margins on the sides, above and below, a box of a **Fixed size**, a
+   **Round bar** or a body of the design. **Round bar** is on a mill: give
+   the **Diameter** and **Length** of the bar you saw off, and its **Axis**:
+   **Along X** or **Along Y** for a bar lying in the vise, **Along Z
+   (upright)** for one standing in a chuck. They start as the smallest bar
+   that holds your bodies. **Top Offset** is how far the bodies' top is
+   under the top of the bar; a flat-topped part in a lying bar needs some.
+   When the part does not fit, the setup says which size it needs. To mill from a sketch alone, without a body, choose
+   **Fixed size** and type the stock's size: the sketch curves your
+   operations pick lie in its middle, on its top (**Top Offset** puts them
+   below it, **X Offset** and **Y Offset** move the stock), and you type
+   how deep each operation cuts in its **Bottom**. The
    **Work Zero** is a corner or the middle of the stock's top or bottom,
    or a point you pick; **Z Axis** (a planar face, a plane or an axis)
    and **X Axis** (a straight edge or an axis) turn the work coordinates.
@@ -447,7 +464,7 @@ file, and every program starts with the same notice as comments.
    follow the axes: with Flip X, the stock's top front left corner is
    the design's corner at the highest X and Y.
    On a mill, **Stock Material** says what the stock is made of; the
-   operations take their tools' speeds and feeds for it. It starts **From
+   operations take their speeds, feeds and step downs for it. It starts **From
    Body**: the material you gave the body in the design, with its name
    beside it, and it follows the body when you change that. The line under
    it says whose material it is and, when that has another name, what it is
@@ -456,12 +473,28 @@ file, and every program starts with the same notice as comments.
    you do, the operations run at the tools' plain speeds. Click the field to
    pick another material, for example stock of another alloy: your shop's
    materials for the machine come first, then the rest of the design's and
-   your libraries'. The setup warns when it differs from the body's;
+   your libraries'. **Not given**, at the top of the list, leaves the setup
+   without a material. The setup warns when it differs from the body's;
    **From Body** under the warning goes back. For a material without cutting
    values, **Set Cutting Values…** opens it in Material Library
    ([Machining](appearances-and-rendering.md#mechanical-and-thermal-properties)).
-   When you change the material, only the operations whose speeds change
-   have to be generated again.
+   When you change the material, only the operations whose speeds or step
+   down change have to be generated again.
+   Leave **Step Down**, **Spindle Speed**, **Feed per Minute** and **Plunge
+   Feed per Minute** empty in a roughing operation (Facing, Pocket, Contour,
+   Trace, Rest Machining, Adaptive Clearing, 3D Roughing, V-Carve Clearance)
+   and they follow the setup by themselves: conservative values for the
+   stock's material, the tool, and the machine's **Rigidity**, speed limits
+   and **Spindle Power**. A 1/4" end mill goes 1.5 mm deep at a time in
+   hardwood on a router, not its whole diameter. Move the job to a weaker
+   machine, and Generate cuts lighter; you need not click **Calculate…**. A
+   value you type stays, and the empty ones fit it; clear it and it is Auto
+   again. The tool's **Cutting Data** for the material is the most the empty
+   speeds and feeds take. When your own step down and feed ask for more than
+   the spindle gives, Generate says so. Without a stock material the tool's
+   own speeds and a step as deep as its diameter or flutes are used. Your
+   shop's cutting data counts in **Calculate…** only, so that a saved
+   program is the same on every computer.
    Choose the **Work Offset** (G54 to G59), the **Safe Height**, the
    **Machine**, the **Controller** (the machine's by default) and the
    **Program Units** (millimeters or inches). A new setup starts with
@@ -601,6 +634,38 @@ file, and every program starts with the same notice as comments.
    picks, Top or Bottom (it cuts the V-Carve's areas from its Start Depth
    down to its Flat Depth). The fitted path uses arcs as well as lines
    where they stay within the Tolerance.
+   **Inlay** cuts both halves of an inlay from the same areas. Add it in one
+   setup with **Half** on **Pocket** for the base, and in another setup, with
+   the same areas and lengths, on **Piece**. The piece is cut mirrored: turn
+   it over left to right, as a page of a book, glue it into the pocket and
+   saw or plane the rest off. **Pocket Depth** is how deep the pocket is,
+   **Bottom Gap** (0.5 mm) the room for glue under the piece, **Surface Gap**
+   (2 mm) the room for the saw between the two surfaces, and **Border
+   Width** (10 mm) how far round the areas the piece's surroundings are
+   cleared; saw off material beyond the border before you put the halves
+   together. The piece is cut from solid material, so it needs a **Maximum
+   Stepdown**. The V-bit has to reach the whole depth: the Pocket Depth, or
+   for the piece the Pocket Depth less the Bottom Gap plus the Surface Gap;
+   one that is too short is refused with the length it needs. **Clearance
+   Tools** work as in V-Carve. With **Walls** on **Straight** a flat end
+   mill cuts both halves: their corners are rounded to its radius, and the
+   piece is smaller by the **Side Clearance** (0.1 mm) on each side. Use an
+   end mill of the same diameter for both.
+   **Texture…** scoops an area into many short strokes, as if carved by
+   hand, with a ball end mill or a V-bit. Pick faces, sketch profiles, closed
+   curves or a sketch in the Browser, or nothing for the stock's whole
+   outline; islands are left out. Each stroke is
+   between **Min** and **Max Cut Depth** (0.5 to 1.5 mm) deep and between
+   **Min** and **Max Cut Length** (10 to 30 mm) long; **Stepover** is the
+   distance between the rows, **Max Overlap** how much of a stroke may lie
+   over the one before, and **Variation** how much that differs. The same
+   **Seed** always gives the same strokes; type another number for another
+   pattern. The cut stays inside the area, by the **Boundary Offset** if you
+   give one, and strokes at the edge are made smaller to fit. Set
+   **Strokes** to **Picked Curves** to cut one long stroke along each curve
+   instead, for flutes. **Follow Surface** measures the depths from the
+   body's surface, curved ones too, and **Skip Strokes in Air** leaves out
+   strokes where earlier operations left no material.
    **Helical Bore** mills round holes and round pockets that no drill
    fits: pick holes' faces, round edges or sketch circles, or let
    **Selection Mode** find them by diameter, as in Drill. One operation
@@ -627,7 +692,10 @@ file, and every program starts with the same notice as comments.
    stroke. With an engraving cutter or a chamfer mill set the **Line
    Width**, which says how deep the tip goes; with an end mill the **Axial
    Offset** or **Bottom**. **Sideways Compensation** cuts beside the line
-   instead of on it.
+   instead of on it. For flutes and engraved lines that taper away, set
+   **Fade In** and **Fade Out**: over these lengths an open line slopes down
+   from Top at its start and up again at its end, as you drew it, at one
+   slope or, with **Fade Shape** Smooth, along an arc.
    **Thread Milling** cuts threads in drilled holes or on round bosses with
    a thread mill. Pick the holes' or bosses' faces: a hole or a boss with a
    thread in the model (made with **Hole** or **Thread**, here or in a
@@ -659,7 +727,8 @@ file, and every program starts with the same notice as comments.
    keep the table and the vise clear below the part: Generate says how far
    down the tool goes.
    Choose the **Tool** of the setup's machine: it offers the cutters the
-   operation takes (flat and bull nose end mills; on a contour's line
+   operation takes (flat and bull nose end mills; for Facing also face
+   mills, such as a fly cutter; on a contour's line
    also engraving cutters and chamfer mills; for the finishing also ball
    end mills; any tool for Drill) and says what to add or choose when
    there is none or the chosen one does not fit. Rest Machining also
@@ -667,6 +736,11 @@ file, and every program starts with the same notice as comments.
    before (usually the pocket's): it offers only tools larger than the
    Tool, starts with none chosen, and the operation is added only once
    one is chosen.
+   A **face mill** does not cut at its center, so it must come down beside
+   the stock: leave Facing's **Area** empty to face the whole stock, or pick
+   an area that reaches the stock's edges. Where the cutter would come down
+   into the stock, or into that of another copy of a toolpath pattern, the
+   Facing is not generated and its message says what to change.
    The depths, heights, feeds and speeds left empty come from the stock,
    the setup and the tool, and on a mill each empty field shows the value
    it will take in gray, such as *Auto (−4 mm)* or *Auto (18000)*;
@@ -767,6 +841,19 @@ file, and every program starts with the same notice as comments.
    **Closest boundary** straight to the nearest side of the stock, or
    **Parallel** square to the open side.
 
+   A Contour and a Pocket can slow down where the tool is buried. Under
+   **Feeds and speeds** give a **Slot Feedrate** beside the Feed per Minute:
+   the feed where the tool cuts at its full width, as in a slot or the first
+   cut of a pocket. **Feed Reduction** says where it applies: **Slots only**
+   slows just those cuts, **By engagement** also slows corners and other heavy
+   cuts, the more the deeper the tool is in material. Light cuts, plunges,
+   ramps and finishing passes keep their feeds, and an empty Slot Feedrate
+   changes nothing. MitCad knows the setup's stock and what this operation
+   has cut; material that an earlier operation took away still counts as there,
+   so after a roughing leave it empty. To see the slow spots before cutting,
+   run **Simulate** and tick **Color by Feed** under **Display**: the cuts are
+   colored by their feed, with the scale under the readouts.
+
    A contour's **Ramp Down the Contour** cuts each outline in one long
    ramp instead of passes at set depths, so that the tool never plunges
    or stops in the cut: it goes round and round a closed outline going
@@ -823,19 +910,27 @@ file, and every program starts with the same notice as comments.
    **Raster Finishing** runs parallel passes at the **Pass Angle** with
    the tool resting on the surfaces, and **Waterline Finishing** runs
    round the bodies at levels, a **Step Down** apart. A ball end mill
-   suits the finishing. Give Raster Finishing a **Steepest Slope** and
+   suits the finishing. For fine relief carving, Raster, Waterline and Round
+   Finishing and 3D Roughing also cut with a tapered mill whose **Tip** is a
+   ball: its sides stay off steep walls as its ball does, and an empty
+   **Stepover** goes by the tip's diameter. Give Raster Finishing a **Steepest Slope** and
    Waterline Finishing the same angle as its **Shallowest Slope** to
    finish the flatter areas by passes and the steep walls by waterlines.
    **Slope Finishing** does both in one operation: level passes round the
    surfaces steeper than the **Split Angle** (30° when empty), and on the
    flatter ones loops that follow their outline (**Shallow Passes**:
    **Scallop**) or straight passes (**Parallel**). The **Cusp Height**,
-   how high the ridges between the passes may be, gives both spacings. The
+   how high the ridges between the passes may be, gives both spacings.
+   **Overlap** is how far the passes run on past the border between steep
+   and shallow (three stepovers when empty). At the top of a wall only the
+   shallow passes run on, so that the ends of the level ones leave no marks
+   there; with **Steep Only** the level passes run on there too. The
    tool stays down between passes where it can, and lifts no higher
    than it has to over ground it has already cut. Where the part is round
    the program has arcs (G2 and G3) in place of many short lines.
    **Exclude Flat Areas**
-   leaves the level floors to Horizontal Finishing. **Surfaces to
+   leaves the level floors to Horizontal Finishing, and **Contact Only**
+   leaves out the passes that would only roll over a sharp edge. **Surfaces to
    Cut** takes only the steep or only the shallow ones, **Slope From** and
    **Slope To** only the slopes between them, and **Priority** says
    what comes first. **Avoid Faces** are faces the tool stays away
@@ -890,7 +985,10 @@ file, and every program starts with the same notice as comments.
    faces as the Boundary: the spiral then ends with a full turn along
    their edge. A Radial finishing lifts the tool between passes, as each
    one is cut in the same direction.
-4. **Generate** computes the toolpaths. The view draws them: rapids
+4. **Generate** computes the toolpaths. When that takes a while, a small
+   card beside the operation in the Browser says which one is computed and
+   for how long, with **Cancel** (or Esc). The view turns, pans and zooms
+   meanwhile; anything else waits until it is done. The view draws them: rapids
    dashed, cuts solid, the moves down into the material in their own
    color, an operation out of date dotted and gray. The operation
    selected in the Browser, or edited in its panel, is drawn thicker in
@@ -904,6 +1002,8 @@ file, and every program starts with the same notice as comments.
    the Browser. In a design with several setups it asks which **Setup** to
    play when none, or more than one, is selected. While it shows the stock
    as cut, the uncut stock steps aside; it comes back when Simulate closes.
+   When the playback takes a while to prepare, the same card as for
+   **Generate** shows, and the view stays free.
    Simulate belongs to its design: opening another design in the same
    window, or closing the design, closes it, and the next design opens
    without it.
@@ -954,6 +1054,22 @@ file, and every program starts with the same notice as comments.
    OPERATIONS)`). A lathe finish posted without its roughing is written
    as moves. A lathe setup that hands the part over to the sub-spindle is
    posted whole.
+   To get a program of its own for each tool, tick **Split output by
+   tool**: for a machine that cannot go on after a stop for a tool change,
+   or when you set the Z zero for each tool yourself. You choose the folder
+   and one name; MitCad adds the number and the tool, so *Part* becomes
+   `Part_01_T10.nc`, `Part_02_T15.nc` and so on. Run the files in the order
+   of their numbers: change the tool, set its Z zero, keep X and Y, start
+   the next one. Each is a whole program with the same work offset and the
+   start and end of your controller's post, and its first lines name its
+   operations. The files follow the order in which the setup first uses each
+   tool. A tool that is used again later has all its operations in its one
+   file, and a file moves behind another one when it needs what that one
+   cuts, by the rules of **Sort by Tool**. When no order works, MitCad names
+   the operations in conflict and writes nothing. All programs are checked
+   before the first is written. Manual G-code at the start of the setup is
+   at the start of every file. The files have no setup sheet (right-click
+   the setup for one), and a lathe setup is not split.
 
 **The setup sheet.** Right-click a setup in the Browser and choose
 **Setup Sheet…** for a page to print for the operator; **Setup Sheet (All
@@ -970,6 +1086,25 @@ nest's sheet, lists each part with its number and how many of it there
 are. Every page has the design's version, or **Design not saved**, beside
 the program's code: save the design first and an old print is easy to tell
 from a new one.
+
+**Sanity Check.** Before you post, right-click a setup and choose **Sanity
+Check** (or open the setup and click it under **Before Posting**). One
+report opens, and nothing in the design changes. At its top is what needs a
+look: toolpaths that are out of date, failed or were never generated, an
+operation with another coolant than the rest, a coolant that does not go
+with the material, plunges into solid stock, stock left on the part and
+pieces that come loose. **Not checked** means just that: MitCad could not
+judge it, so look yourself. Below are the stock and its work zero, the
+heights the tool travels at, each operation from the top and the front, the
+tool changes and the time. **Save…** keeps the report as one web page you
+can send or print.
+
+Run **Sanity Check** again after **Post Process…**: it reads the file you
+saved and shows every line that is not as in the program you checked, for
+example after a changed feed, other units or an edit by hand. MitCad
+remembers the checked program until you close the design. The same lines do
+not mean that the program is safe: simulate it and run it with care, as
+always.
 
 **A post of your own.** A MitCad update can change what a controller's
 post writes. To keep a post you have proven on your machine, choose its
@@ -988,7 +1123,35 @@ header says `{tool_table}` and `{probe}`); a copy of Estlcam keeps its one
 work zero and the notices that say which units to set; a copy of RichAuto
 DSP keeps what its controller does not take (**Programs in millimeters
 only**, **No stop for a tool change by hand**, **Helix turns as short
-lines**). On a mill,
+lines**), and so does a copy of the TwoTrees TTC6050's (**No tool
+changer**, **No dwell**, **End above the work zero**). A copy of Centroid
+CNC12 keeps its tapping cycles, its dwell limits, its **Work offset per
+copy** for patterns and its rise to the machine's **Tool Change Height**,
+written `{change_z}`. When MitCad has no
+post for your controller, choose **Generic G-code** in **Start from** at the
+top of the window, a plain post to fill in from your controller's manual.
+
+On a mill you can also change the file extension, how comments are written,
+whether arcs and full circles are written as arcs, and how your controller
+drills: **Drilling cycles** is **None** (every move written out), **Modal**
+(one cycle for all holes with G98 or G99, ended by G80) or **Per hole** (a
+whole line at each hole), and below it stands the line of each cycle. A
+second line there is what a modal cycle writes at each later hole; a
+drilling cycle without one writes the hole's X and Y. **Tap (G84)**
+and the rows after it hold the tapping lines, for a floating holder and for
+**Rigid Tapping**; a post without a line for a tap refuses to post it, as
+a tap written as plain moves would break. **Operation start** and
+**Operation end** are written around every operation, with values such as
+`{operation}` (its name), `{tool}` and `{rpm}`; they may not move the tool.
+Rest the pointer on a row to see the values it takes. Check a new or changed
+post in the air before you cut with it.
+
+To share a post, choose it in **Controller** and click **Export Post…**.
+**Import Post…** adds one from such a file and chooses it; a file from a
+newer MitCad, or for the other kind of machine, is refused and nothing
+changes.
+
+On a mill,
 **First move up** is the move before the first tool change (empty: up to
 the safe height); tick **Disabled** beside it when your controller's tool
 change brings the spindle up by itself and the program should move
@@ -1065,6 +1228,25 @@ them. Use **Flood**, **Mist** or **Off** as the **Coolant**: MASSO has no
 command for air blast. A drilling that uses the controller's canned
 cycle is written as MASSO's `G81`, `G82`, `G83` or `G73`.
 
+For a mill or router on **Centroid CNC12** (an Acorn, AcornSix, AllIn1DC,
+Oak or Hickory board), choose **Centroid CNC12 (Acorn)** as the
+**Controller** (or in **Post Process…**) and load the `.nc` file on the
+control.
+
+- Home the machine first. Before each tool change and at the end the program
+  goes up to the machine's **Tool Change Height (machine Z)**, zero when
+  empty.
+- Each tool change is `T M6`: the control asks you for the tool, or runs its
+  changer. The program then takes the tool's length from the control's
+  library, so number the tools 1 to 200 as they are there and measure them.
+- Leave bit 0 of the control's parameter 2 clear, its default: arc centers
+  count from the arc's start.
+- Tick **Rigid Tapping** only when rigid tapping is set up on the control (it
+  needs a spindle encoder). Untick it for a floating tap holder.
+- A spin-up time or a **Dwelling Period** is 0.01 to 327.67 seconds.
+- Use **Flood**, **Mist** or **Off** as the **Coolant**: there is no command
+  for air blast.
+
 For a router with a **RichAuto DSP** hand controller (A11, A15, A18, B11,
 B15, B51, B55, B57 or B58), choose **RichAuto DSP** as the **Controller**
 (or in **Post Process…**) and copy the `.cnc` file to the controller's USB
@@ -1083,6 +1265,29 @@ Set *F Read*, *S Read*, *T Read* and *Read G54* to read them, and leave
 - Use **Flood** or **Off** as the **Coolant**.
 - Drilling is written as moves, and the program ends at the safe height,
   not at the machine's park position.
+
+For a **TwoTrees TTC6050** with its own controller, open **Machines and
+Tools…**, click **Import from Library…** and choose *TwoTrees TTC6050*: the
+design gets its own copy, with **TwoTrees TTC6050 GRBL_ESP32** as its
+**Controller**. Check its values against your machine and add your tools.
+
+- Post a program per tool: the touch screen cannot go on after a stop for a
+  tool change. Select the operations of one tool in the Browser, right-click
+  them and choose **Post Process…**; a program that needs a second tool is
+  refused.
+- Set X, Y and Z zero in G54 for the first program. Each program ends above
+  X0 Y0 at the setup's **Safe Height**, so for the next one you change the
+  tool, set only Z again and start it. Keep the setup's **Work Offset** at
+  G54.
+- The way back to X0 Y0 must be clear of the stock and the fixtures at the
+  Safe Height, or the program is refused. Set the work zero's machine
+  position in the setup to have the machine's travel checked too.
+- The program never waits: this controller ends a program at a dwell. Leave
+  a drilling's **Dwelling Period** at 0, and check that the spindle reaches
+  its speed before the first cut, with a program run above the work.
+- Use **Flood** or **Off** as the **Coolant**, and tools that turn clockwise.
+- MitCad has not run this post on the machine itself. Run each new program
+  without a cutter first.
 
 In the Browser, the **CAM** folder lists the setups with their
 operations in order. An operation's icon shows its state, its tooltip

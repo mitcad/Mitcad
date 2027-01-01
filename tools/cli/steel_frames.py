@@ -57,6 +57,20 @@ def round_section(radius, wall):
         {"id": "c3", "type": "circle", "center": "p1", "radius": radius - wall}]}
 
 
+def beam_section(width, depth, flange, web, across=False):
+    """The sketch of an I beam about the origin: its web along y, or along x
+    with `across`."""
+    b, h, w, i = width / 2.0, depth / 2.0, web / 2.0, depth / 2.0 - flange
+    corners = [[-b, -h], [b, -h], [b, -i], [w, -i], [w, i], [b, i],
+               [b, h], [-b, h], [-b, i], [-w, i], [-w, -i], [-b, -i]]
+    n = len(corners)
+    entities = [{"id": f"p{k + 1}", "type": "point", "at": [y, x] if across else [x, y]}
+                for k, (x, y) in enumerate(corners)]
+    entities += [{"id": f"c{n + k + 1}", "type": "line", "start": f"p{k + 1}", "end": f"p{(k + 1) % n + 1}"}
+                 for k in range(n)]
+    return {"type": "sketch", "plane": "xy", "entities": entities}
+
+
 class Frame:
     """A document of the session, new or opened."""
 
@@ -123,6 +137,14 @@ class Frame:
         """The bodies as placed, by their uids and by their components."""
         placed = self.placed()
         return {**{b["component"]: b for b in placed}, **{b["body"]: b for b in placed}}
+
+    def path(self, body):
+        """A placed body's occurrence as the Build commands take it: from the
+        component they work in, not from the root."""
+        host = [o for o in self.ask({"query": "build_host"})["path"].split("/") if o]
+        path = body["path"]
+        check(path[:len(host)] == host, f"{path} is not in the component of {host}")
+        return "/".join(path[len(host):])
 
     def faces(self, body, surface):
         """A body's faces of a surface type, as the design places them: what

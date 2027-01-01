@@ -137,7 +137,7 @@ impl ExtrudeDef {
         placement: Option<&Transform>,
     ) -> Result<K::Shape, String> {
         let body = Self::source_body(ctx, face.body, feature, placement)?;
-        let found = ctx.face_on(face.body, &body, &face.face)?;
+        let found = self.found_profile_face(ctx, &body, face)?;
         let frame = planar_face_frame(ctx, &body, &found)?;
         let (edges, boundary): (Vec<Option<EdgeName>>, Vec<Curve3>) = ctx
             .kernel

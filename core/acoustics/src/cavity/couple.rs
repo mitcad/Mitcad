@@ -16,8 +16,11 @@
 use rayon::prelude::*;
 
 use super::basis::{AirSystem, Basis, Regional, Weight};
+use super::elements::Joint;
 use super::modes::{Solver, eigen, product, standing_waves};
-use super::{AirModes, CavityChannel, CavityInput, CavityResponse, Meeting, OpenMode};
+use super::{
+    AirModes, CavityChannel, CavityInput, CavityResponse, Meeting, Mouth, OpenMode, Opening,
+};
 use crate::Complex;
 use crate::air::Air;
 use crate::control::{Control, Progress};
@@ -87,6 +90,35 @@ pub struct Cavity {
     open: Vec<OpenMode>,
 }
 
+/// The part of a resonance's energy that even pressures in the chambers have
+/// to hold for it to be a tuning. One of a port has nearly all of it there, a
+/// quarter wave of a long box 0.8; a standing wave has a mean of about
+/// nothing in its chamber.
+const EVEN: f64 = 0.5;
+
+/// The chambers and the openings between them over the basis: what tells a
+/// tuning from a standing wave.
+struct Chambers {
+    /// The mesh's names for them.
+    names: Vec<u32>,
+    /// m³.
+    volumes: Vec<f64>,
+    /// By chamber: `∫ φ dV`.
+    air: Vec<Vec<f64>>,
+    /// By mouth: the chamber its port opens from.
+    mouths: Vec<usize>,
+    joints: Vec<Joint>,
+}
+
+/// A resonance with the mouths open, and what the ports' losses follow from.
+struct Swing {
+    mode: OpenMode,
+    /// By mouth: the part of the resonance's energy that its port's air
+    /// carries, all ports' parts together 1, and the mass by flow, kg/m⁴,
+    /// that has this part at the mouth's speed.
+    ports: Vec<[f64; 2]>,
+}
+
 /// What the faces of a moving part give before there is a basis.
 struct Load {
     /// `∮ N (d · n) dS` at the mesh's nodes.
@@ -101,6 +133,9 @@ impl Cavity {
         check(&input)?;
         let air = input.air;
         let (waves, still) = standing_waves(&input.mesh, &air, BEYOND * input.highest, control)?;
+        let rooms = input.mesh.rooms();
+        let of_rooms = input.mesh.over_rooms(&rooms);
+        let joints = input.mesh.joints(&rooms)?;
         let cones = input
             .drivers
             .iter()
@@ -264,9 +299,30 @@ impl Cavity {
         let panels = of_walls.panels(input.panels.len(), modes);
         let areas: Vec<f64> = loads.iter().map(|load| load.area).collect();
         let nodal: Vec<&Vec<f64>> = loads.iter().map(|load| &load.nodal).collect();
+        let waves = without_tunings(waves, &of_rooms, &rooms.volumes);
         let meetings = meetings(&input, &waves, &nodal, &areas);
-        let open = open_modes(&stiffness, &mouths, &waves, &air, BEYOND * input.highest);
-        let losses = losses(&input, &open, of_mouths);
+        let chamber_of = |mouth: &Mouth| {
+            let mut faces = input.mesh.faces.iter();
+            let face = faces.find(|face| mouth.groups.contains(&face.group));
+            face.map_or(0, |face| rooms.of[face.tet as usize])
+        };
+        let chambers = Chambers {
+            mouths: input.mouths.iter().map(chamber_of).collect(),
+            air: of_rooms.iter().map(|load| on_basis(load)).collect(),
+            joints: joints
+                .iter()
+                .map(|joint| Joint {
+                    between: joint.between,
+                    stiffness: on_basis(&joint.stiffness),
+                    mass: on_basis(&joint.mass),
+                })
+                .collect(),
+            names: rooms.names,
+            volumes: rooms.volumes,
+        };
+        let swings = open_modes(&stiffness, &mouths, &chambers, &air, BEYOND * input.highest);
+        let losses = losses(&input, &swings, of_mouths);
+        let open = swings.into_iter().map(|swing| swing.mode).collect();
         Ok(Self {
             waves,
             meetings,
@@ -285,13 +341,14 @@ impl Cavity {
     }
 
     /// The standing waves between rigid walls, up to 1.5 times the highest
-    /// frequency, and how the cones and mouths meet each.
+    /// frequency, and how the cones and mouths meet each. The resonances of
+    /// chambers through a port between them are among the open modes instead.
     pub fn standing_waves(&self) -> (&AirModes, &[Meeting]) {
         (&self.waves, &self.meetings)
     }
 
-    /// The resonances of the air with its mouths open, ascending: the box's
-    /// true tunings first.
+    /// The resonances of the air with its mouths open, ascending, the box's
+    /// true tunings among them; none of a box without a port.
     pub fn open_modes(&self) -> &[OpenMode] {
         &self.open
     }
@@ -803,20 +860,44 @@ fn meetings(
         .collect()
 }
 
+/// What the squares of a pressure would be if each chamber had its mean
+/// everywhere, `Σ (∫ p dV)² / V`; `air` gives the integrals.
+fn even(air: &[Vec<f64>], volumes: &[f64], pressure: &[f64]) -> f64 {
+    let own = air.iter().zip(volumes);
+    own.map(|(air, volume)| product(air, pressure).powi(2) / volume)
+        .sum()
+}
+
+/// The standing waves alone: the air of chambers that a port joins is one
+/// mesh, whose lowest waves are the chambers' resonances through that port.
+fn without_tunings(waves: AirModes, air: &[Vec<f64>], volumes: &[f64]) -> AirModes {
+    let whole: f64 = volumes.iter().sum();
+    let (frequencies, shapes) = waves
+        .frequencies
+        .into_iter()
+        .zip(waves.shapes)
+        .filter(|(frequency, shape)| *frequency <= 0.0 || even(air, volumes, shape) <= EVEN * whole)
+        .unzip();
+    AirModes {
+        frequencies,
+        shapes,
+    }
+}
+
 /// The resonances with open mouths: a mouth's mass gives its speed by the
 /// pressure, so that the air's own problem is left, `[K + ρ Σ B Bᵀ / m] a =
 /// k² a`.
 fn open_modes(
     stiffness: &[f64],
     mouths: &[Mover],
-    waves: &AirModes,
+    chambers: &Chambers,
     air: &Air,
     highest: f64,
-) -> Vec<OpenMode> {
-    if mouths.is_empty() {
+) -> Vec<Swing> {
+    if mouths.is_empty() && chambers.joints.is_empty() {
         return Vec::new();
     }
-    let count = mouths[0].air.len();
+    let count = chambers.air[0].len();
     let mut whole = stiffness.to_vec();
     for mouth in mouths {
         for i in 0..count {
@@ -825,12 +906,6 @@ fn open_modes(
             }
         }
     }
-    let first_wave = waves
-        .frequencies
-        .iter()
-        .find(|f| **f > 0.0)
-        .copied()
-        .unwrap_or(highest);
     let Ok(pairs) = eigen(&whole, count) else {
         return Vec::new();
     };
@@ -839,58 +914,84 @@ fn open_modes(
     let least = 1e-4 * highest;
     pairs
         .into_iter()
-        .map(|(square, along)| (frequency(square), along))
-        .filter(|(frequency, _)| *frequency > least && *frequency <= highest)
-        .map(|(frequency, along)| {
+        .filter(|(square, _)| frequency(*square) > least && frequency(*square) <= highest)
+        .filter_map(|(square, along)| {
             let speeds: Vec<f64> = mouths
                 .iter()
                 .map(|mouth| product(&mouth.air, &along) / mouth.mass)
                 .collect();
             let most = speeds.iter().fold(f64::MIN_POSITIVE, |m, v| m.max(v.abs()));
-            OpenMode {
-                frequency,
-                tuning: frequency < first_wave,
-                mouths: speeds.iter().map(|v| v / most).collect(),
-            }
+            let own = chambers.air.iter().zip(&chambers.volumes);
+            let pressures: Vec<f64> = own
+                .map(|(air, volume)| product(air, &along) / volume)
+                .collect();
+            // By mouth: ∮ ∂p/∂n dS there, and that times the pressure that
+            // drives it, the port's part of the energy, k² ∫ p² dV = k².
+            let through = mouths.iter().zip(&speeds);
+            let flows: Vec<f64> = through
+                .map(|(mouth, speed)| air.density * mouth.open * speed)
+                .collect();
+            let driving = |mouth: usize| pressures[chambers.mouths[mouth]];
+            let energies: Vec<f64> = (0..mouths.len())
+                .map(|mouth| (flows[mouth] * driving(mouth)).abs())
+                .collect();
+            // The ports of a chamber swing together, the ones between two
+            // chambers are one opening.
+            let outer = (0..mouths.len()).map(|mouth| {
+                let together: f64 = (0..mouths.len())
+                    .filter(|other| chambers.mouths[*other] == chambers.mouths[mouth])
+                    .map(|other| energies[other])
+                    .sum();
+                ([together, energies[mouth]], Opening::Mouth(mouth))
+            });
+            let inner = chambers.joints.iter().map(|joint| {
+                let flow =
+                    product(&joint.stiffness, &along) - square * product(&joint.mass, &along);
+                let [a, b] = joint.between;
+                let energy = (flow * (pressures[a] - pressures[b])).abs();
+                let names = [chambers.names[a], chambers.names[b]];
+                ([energy; 2], Opening::Chambers(names))
+            });
+            let (_, through) = inner
+                .chain(outer)
+                .max_by(|(a, _), (b, _)| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])))?;
+            // The chambers' means have less than the whole energy: what flows
+            // through all ports times what drives it has a sum of `held`, not
+            // of 1. Beside it each port has its true part, and a Q gives the
+            // resonance the loss that it stands for.
+            let held = even(&chambers.air, &chambers.volumes, &along);
+            Some(Swing {
+                mode: OpenMode {
+                    frequency: frequency(square),
+                    mouths: speeds.iter().map(|v| v / most).collect(),
+                    tuning: held > EVEN,
+                    through,
+                },
+                ports: (0..mouths.len())
+                    .map(|mouth| {
+                        let mass = air.density * (driving(mouth) / flows[mouth]).abs();
+                        [energies[mouth] / (square * held), mass / held]
+                    })
+                    .collect(),
+            })
         })
         .collect()
 }
 
-/// The resistance of each mouth's port from its Q at the box's tuning: the
-/// air that moves there is `1 / (ω² C)`, shared among the mouths of a
-/// chamber by their flows.
-fn losses(input: &CavityInput, open: &[OpenMode], loads: &[Load]) -> Vec<f64> {
-    let (bodies, volumes) = input.mesh.bodies();
-    let body = |groups: &[u32]| {
-        let mut faces = input.mesh.faces.iter();
-        faces
-            .find(|face| groups.contains(&face.group))
-            .map(|face| bodies[face.tet as usize])
+/// The resistance of each mouth's port from its Q, `ω M / Q`, at the tuning
+/// that is its own: the one whose energy it carries the most of.
+fn losses(input: &CavityInput, swings: &[Swing], loads: &[Load]) -> Vec<f64> {
+    let own = |(index, mouth): (usize, &Mouth)| {
+        let tunings = swings.iter().filter(|swing| swing.mode.tuning);
+        let swing = tunings.max_by(|a, b| a.ports[index][0].total_cmp(&b.ports[index][0]))?;
+        let [energy, mass] = swing.ports[index];
+        // Air that does not move there tells nothing of the port.
+        if energy <= 0.0 {
+            return None;
+        }
+        let resistance = TAU * swing.mode.frequency * mass / mouth.quality?;
+        Some(resistance * loads[index].area * loads[index].area)
     };
-    let of: Vec<Option<usize>> = input.mouths.iter().map(|m| body(&m.groups)).collect();
-    input
-        .mouths
-        .iter()
-        .enumerate()
-        .map(|(index, mouth)| {
-            let tunings = open.iter().filter(|mode| mode.tuning);
-            let own =
-                tunings.max_by(|a, b| a.mouths[index].abs().total_cmp(&b.mouths[index].abs()));
-            let (Some(quality), Some(body), Some(mode)) = (mouth.quality, of[index], own) else {
-                return 0.0;
-            };
-            let flow = |mouth: usize| (mode.mouths[mouth] * loads[mouth].area).abs();
-            let together: f64 = (0..of.len())
-                .filter(|other| of[*other] == Some(body))
-                .map(flow)
-                .sum();
-            if flow(index) <= 0.0 {
-                return 0.0;
-            }
-            let speed = TAU * mode.frequency;
-            let compliance = volumes[body] / input.air.stiffness();
-            let resistance = together / flow(index) / (speed * compliance * quality);
-            resistance * loads[index].area * loads[index].area
-        })
-        .collect()
+    let mouths = input.mouths.iter().enumerate();
+    mouths.map(|one| own(one).unwrap_or(0.0)).collect()
 }

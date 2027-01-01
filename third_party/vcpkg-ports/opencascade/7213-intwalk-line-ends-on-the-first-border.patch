@@ -38,6 +38,11 @@ the last digits alone. On patch 4657's huge spline extrusion, shelled 64 inside
 with round joins, they were 0.75306519773 and 0.75306519762 of a step of 2.36,
 2.6e-10 apart: the line went to the other surface's border, and the wall over the
 notch came out with 24 faces, not valid, 481510958 mm3 instead of 576533886.
+  That limit is GeomInt_LineConstructor's own and needs no margin: on this side of
+it the line is kept by that check, on the other it ends on the earlier border. The
+port test has lines 3.3e-8 and 3.7e-8 outside in the parameter, beside the reported
+7e-8, found alike. (Port patch 7344 has put 1e-11 in its place since, what the walk
+itself takes for on the surface, and more on long ranges.)
 
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7213.

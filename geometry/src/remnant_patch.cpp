@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <exception>
+#include <functional>
 #include <initializer_list>
 #include <limits>
 #include <map>
@@ -301,7 +302,12 @@ struct Place {
 
 ShapePtr patch_remnants(const Shape& result, const Shape& input, const std::vector<int>& pieces,
                         const std::vector<char>& made, const std::string& feature, const char* role,
-                        double contact) {
+                        double contact, const std::function<void(const std::string&)>& step) {
+  const auto ended = [&step](const std::string& words) {
+    if (step) {
+      step(words);
+    }
+  };
   if (pieces.empty() || !(contact > 0.0)) {
     return nullptr;
   }
@@ -436,6 +442,8 @@ ShapePtr patch_remnants(const Shape& result, const Shape& input, const std::vect
           std::vector<int> found;
           try {
             found = of_edge ? input.find_edges(reference) : input.find_vertices(reference);
+          } catch (const std::bad_alloc&) {
+            throw;
           } catch (const std::exception&) {
             found.clear();
           }
@@ -522,6 +530,8 @@ ShapePtr patch_remnants(const Shape& result, const Shape& input, const std::vect
       place.name = face_name(feature, "corner", vertex);
     }
 
+    ended(std::to_string(places.size()) + " places, " + std::to_string(cuts.size()) + " sections");
+
     // The dressup's faces cut across.
     std::optional<BRepFeat_SplitShape> split;
     if (!cuts.empty()) {
@@ -563,6 +573,8 @@ ShapePtr patch_remnants(const Shape& result, const Shape& input, const std::vect
       }
       return false;
     };
+
+    ended("split into " + std::to_string(origin.Extent()) + " faces");
 
     // Each place's hole: its pieces and the parts of the faces beside them
     // next to them; the patch through the hole's boundary.
@@ -655,6 +667,7 @@ ShapePtr patch_remnants(const Shape& result, const Shape& input, const std::vect
         removed.Add(hole(h));
       }
       removed_area += area;
+      ended("a patch through " + std::to_string(bounds) + " edges");
     }
 
     // The faces left and the patches sewn into the solid.
@@ -670,6 +683,7 @@ ShapePtr patch_remnants(const Shape& result, const Shape& input, const std::vect
       sewing.Add(patch.first);
     }
     detail::interruptible([&](const Message_ProgressRange& range) { sewing.Perform(range); });
+    ended(std::to_string(kept.Extent()) + " faces and " + std::to_string(patches.size()) + " patches sewn");
     TopoDS_Shell shell;
     int shells = 0;
     for (TopExp_Explorer it(sewing.SewedShape(), TopAbs_SHELL); it.More(); it.Next(), ++shells) {
@@ -696,6 +710,7 @@ ShapePtr patch_remnants(const Shape& result, const Shape& input, const std::vect
     if (!is_valid_where_changed(solid, unchanged_kept)) {
       return nullptr;
     }
+    ended("checked, " + std::to_string(unchanged_kept.Extent()) + " faces as they were");
     const double before = volume_of(result.occt());
     if (!(std::abs(volume_of(solid) - before) <= contact * removed_area)) {
       return nullptr;
@@ -726,6 +741,8 @@ ShapePtr patch_remnants(const Shape& result, const Shape& input, const std::vect
     throw;
   } catch (const Standard_Failure&) {
     return nullptr;
+  } catch (const std::bad_alloc&) {
+    throw;
   } catch (const std::exception&) {
     return nullptr;
   }

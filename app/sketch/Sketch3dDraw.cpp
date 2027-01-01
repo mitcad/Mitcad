@@ -6,6 +6,7 @@
 #include <utility>
 
 #include <QCoreApplication>
+#include <QRegularExpression>
 
 #include "SketchLengthText.hpp"
 
@@ -43,6 +44,7 @@ int kindOrder(SnapKind kind) {
   case SnapKind::OnFace:
     return 7;
   case SnapKind::Free:
+  case SnapKind::Placed:
     break;
   }
   return 8;
@@ -359,7 +361,7 @@ std::optional<Xyz> placePoint(const Ray3& ray, const Xyz& anchor, const Placemen
 
 bool SnapTarget::discrete() const {
   return kind == SnapKind::Point || kind == SnapKind::Origin || kind == SnapKind::LinkedPoint ||
-         kind == SnapKind::Center || kind == SnapKind::Midpoint;
+         kind == SnapKind::Center || kind == SnapKind::Midpoint || kind == SnapKind::Placed;
 }
 
 bool SnapTarget::continuous() const { return kind == SnapKind::OnCurve || kind == SnapKind::OnEdge; }
@@ -387,6 +389,8 @@ const char* snapKindSource(SnapKind kind) {
     return QT_TRANSLATE_NOOP("Sketch3d", "Along %1");
   case SnapKind::OnFace:
     return QT_TRANSLATE_NOOP("Sketch3d", "On Face");
+  case SnapKind::Placed:
+    return QT_TRANSLATE_NOOP("Sketch3d", "Placed Point");
   case SnapKind::Free:
     break;
   }
@@ -477,6 +481,37 @@ QJsonArray snapPlaces(const SnapTarget& target) {
   return sourcePlaces(linkedSource(target.source));
 }
 
+bool snapRuns(const SnapTarget& target, const QSet<QString>& off) {
+  const auto runs = [&off](const char* kind) { return !off.contains(QLatin1String(kind)); };
+  switch (target.kind) {
+  case SnapKind::Point:
+    return runs(target.curveEnd ? "endpoint" : "node");
+  case SnapKind::Center:
+    return runs("center") || (target.curveEnd && runs("endpoint"));
+  case SnapKind::Origin:
+    return runs("origin");
+  case SnapKind::LinkedPoint: {
+    const QJsonObject source = target.source.toObject();
+    if (source.contains(QStringLiteral("datum"))) {
+      return runs("node"); // a construction point
+    }
+    // Another sketch's point does not say what it is of its curves.
+    return runs("endpoint") || (source.contains(QStringLiteral("point")) && runs("node"));
+  }
+  case SnapKind::Midpoint:
+    return runs("midpoint");
+  case SnapKind::OnCurve:
+  case SnapKind::OnEdge:
+  case SnapKind::OnFace:
+    return runs("nearest");
+  case SnapKind::Free:
+  case SnapKind::Guide:
+  case SnapKind::Placed:
+    break;
+  }
+  return true;
+}
+
 bool snapsOntoStart(const SnapTarget& snap, const Xyz& start) {
   return snap.fixesPlace() && distance(snap.at, start) <= kTolerance;
 }
@@ -560,6 +595,15 @@ bool SegmentInput::anyEdited() const {
   return std::any_of(offsets.begin(), offsets.end(), [](const TypedValue& v) { return v.edited; });
 }
 
+bool SegmentInput::extends(int end) const {
+  const TypedValue& value = extensions[static_cast<std::size_t>(end)];
+  if (!value.edited || !value.valid) {
+    return false;
+  }
+  static const QRegularExpression plainNumber(QStringLiteral("^\\s*[-+]?[0-9.,]+\\s*[^0-9+*/^()-]*$"));
+  return value.value != 0.0 || !plainNumber.match(value.expression).hasMatch();
+}
+
 void SegmentInput::clearOtherMode() {
   if (mode == Mode::AxisLength) {
     for (TypedValue& value : offsets) {
@@ -575,6 +619,9 @@ void SegmentInput::clearAll() {
     value.clear();
   }
   length.clear();
+  for (TypedValue& value : extensions) {
+    value.clear();
+  }
 }
 
 Xyz typedEnd(const Xyz& start, const Xyz& pointer, const SegmentInput& input, const Frame3& frame) {
@@ -685,6 +732,21 @@ QString formatLength(double millimetres, double unitMillimetres, NumberStyle dec
 // ---------------------------------------------------------------------------
 // Commands
 
+std::array<Xyz, 2> extendedLine(const Xyz& start, const Xyz& end, const SegmentInput& input) {
+  std::array<Xyz, 2> ends{start, end};
+  const auto along = unit(sub(end, start));
+  if (!along) {
+    return ends;
+  }
+  for (std::size_t k = 0; k < 2; ++k) {
+    const TypedValue& value = input.extensions[k];
+    if (value.edited && value.valid && value.value > 0.0) {
+      ends[k] = add(ends[k], scaled(*along, k == 0 ? -value.value : value.value));
+    }
+  }
+  return ends;
+}
+
 QJsonObject lineCommand(const QString& sketch, const PlacedPoint& start, const PlacedPoint& end,
                         const SegmentInput& input, std::optional<Axis3> keepAxis, bool construction,
                         const Frame3& frame) {
@@ -718,6 +780,12 @@ QJsonObject lineCommand(const QString& sketch, const PlacedPoint& start, const P
       cmd.insert(QStringLiteral("axis"), axisKey(*keepAxis));
       cmd.insert(QStringLiteral("sense"), along < 0.0 ? QStringLiteral("negative") : QStringLiteral("positive"));
     }
+  }
+  if (input.extends(0)) {
+    cmd.insert(QStringLiteral("start_extension"), input.extensions[0].expression);
+  }
+  if (input.extends(1)) {
+    cmd.insert(QStringLiteral("end_extension"), input.extensions[1].expression);
   }
   insertSource(cmd, QStringLiteral("start_source"), start);
   insertSource(cmd, QStringLiteral("end_source"), end);

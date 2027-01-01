@@ -693,7 +693,7 @@ impl<K: Kernel> Document<K> {
     }
 
     /// Project (or Intersect, with `section`) of an edge, a face or a
-    /// vertex of another component's body seen in the saved Position
+    /// vertex of another component's body, or of the whole body, seen in the saved Position
     /// `position` (its name or id): as [`Document::project_from`] with
     /// `linked`, the projection's link naming the Position, so that the
     /// geometry stays where the Position puts it when the design moves.
@@ -764,7 +764,7 @@ impl<K: Kernel> Document<K> {
                 .projections
                 .get_mut(projection)
                 .ok_or_else(|| "the sketch has no such projection".to_owned())?;
-            if !matches!(p.source, ProjectionSource::Topo(_)) {
+            if !matches!(p.source, ProjectionSource::Topo(_) | ProjectionSource::Body) {
                 return Err(
                     "only a projection of a body's geometry can be seen in a saved \
                             position"

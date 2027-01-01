@@ -37,6 +37,7 @@ use crate::features::{
 };
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{Axis, ConeFace, Cylinder, Kernel, Plane};
+use crate::model_table::ModelTable;
 use crate::parameters::{ParamId, Parameters};
 use crate::recompute::ChangeHead;
 use crate::sheet::pick::{PickedFace, parse_face};
@@ -487,7 +488,7 @@ fn undercut_span((from, to): (f64, f64), whole: f64, ends: (bool, bool), width: 
 
 /// How the threads are listed ([`Document::threads_listed`]).
 #[derive(Clone, Copy)]
-pub(super) struct Listing {
+pub(crate) struct Listing {
     /// Only the threads a view draws (cosmetic ones).
     pub cosmetic: bool,
     /// For mating threads (mitcad#6575): each with where it reaches with
@@ -502,7 +503,7 @@ pub(super) struct Listing {
 
 /// A thread that could not be measured for [`Listing::reach`].
 #[derive(Clone)]
-pub(super) struct Missed {
+pub(crate) struct Missed {
     pub body: BodyUid,
     pub modeled: bool,
     /// A copy at another size: a modelled thread's, or a cosmetic one's
@@ -784,7 +785,12 @@ impl<K: Kernel> Document<K> {
     /// whose faces are not there any more, and with [`Listing::reach`] the
     /// modelled ones that are there and cannot be measured, go into
     /// `missed`.
-    pub(super) fn threads_listed(
+    pub(super) fn threads_listed(&self, listing: Listing, missed: &mut Vec<Missed>) -> Vec<Value> {
+        (ModelTable::<K>::of().threads_listed)(self, listing, missed)
+    }
+
+    /// [`Document::threads_listed`] itself, for the table.
+    pub(crate) fn threads_listed_here(
         &self,
         Listing { cosmetic, reach }: Listing,
         missed: &mut Vec<Missed>,

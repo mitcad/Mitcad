@@ -435,16 +435,16 @@ CommandDef surfaceExtrudeCommand(const CommandContext& context) {
           .withVisible([](const CommandState& state) { return holdsEdges(state) || picksCurveFeature(state); }),
       choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), kDirections, kOneSide)
           .withTooltip(QObject::tr("One Side, Two Sides with a distance each, or Symmetric: Distance each way")),
-      // Both at Preferences › General › Default distance when one is set
+      // Both at zero, as Extrude's (mitcad#8109), or at Preferences › General › Default distance when one is set
       // (mitcad#3245).
       // Their arrows on the preview (mitcad#3534, sheetDistanceArrows).
-      valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("10 mm"))
+      valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("0 mm"))
           .withTooltip(QObject::tr("How far the surfaces reach from the profiles' sketch plane; Symmetric: each way"))
           .withDefaultDistance()
           .withManipulators(sheetDistanceArrows(false)),
       // The walls' lean on each side (mitcad#6980), as the solid Extrude's.
       sheetTaperInput(QStringLiteral("taper"), QObject::tr("Taper Angle")),
-      valueInput(QStringLiteral("distance2"), QObject::tr("Distance 2"), ValueKind::Length, QStringLiteral("10 mm"))
+      valueInput(QStringLiteral("distance2"), QObject::tr("Distance 2"), ValueKind::Length, QStringLiteral("0 mm"))
           .withTooltip(QObject::tr("How far side two reaches against the normal; negative: it ends on the other side"))
           .withDefaultDistance()
           .withVisible(choiceIs(QStringLiteral("direction"), kTwoSides))
@@ -466,6 +466,10 @@ CommandDef surfaceExtrudeCommand(const CommandContext& context) {
       return result;
     }
     const QString direction = state.choice(QStringLiteral("direction"));
+    // Every distance zero, as a new Surface Extrude starts (mitcad#8109): it
+    // waits for one, after the picks it still needs; no overlap of the sides.
+    const bool waits = distanceIsZero(state) &&
+                       (direction != kTwoSides || distanceIsZero(state, QStringLiteral("distance2")));
     const QJsonObject distance = sheetSide(state, QStringLiteral("distance"), QStringLiteral("taper"));
     if (direction == kTwoSides) {
       QJsonObject extent{{QStringLiteral("type"), kTwoSides},
@@ -482,7 +486,7 @@ CommandDef surfaceExtrudeCommand(const CommandContext& context) {
       if (!state.object(QStringLiteral("kept")).value(QStringLiteral("unsigned_two_sides")).toBool()) {
         const double d1 = state.value(QStringLiteral("distance"));
         const double d2 = state.value(QStringLiteral("distance2"));
-        if (std::isfinite(d1) && std::isfinite(d2) && !(d1 + d2 > 0.0)) {
+        if (!waits && std::isfinite(d1) && std::isfinite(d2) && !(d1 + d2 > 0.0)) {
           return Built::failure(QObject::tr("The two sides overlap: Distance and Distance 2 must add up to "
                                             "more than zero (a negative distance ends on the other side)"),
                                 QStringLiteral("distance2"));
@@ -537,6 +541,9 @@ CommandDef surfaceExtrudeCommand(const CommandContext& context) {
                               QStringLiteral("along"));
       }
       definition.insert(QStringLiteral("direction"), QJsonArray{way->X(), way->Y(), way->Z()});
+    }
+    if (waits) {
+      return askDistance(true);
     }
     return Built::of(definition);
   };
@@ -2215,14 +2222,24 @@ CommandDef stitchCommand(const CommandContext& context) {
   return def;
 }
 
+// Thicken's faces and whole bodies (mitcad#8192): a face clicked in the view
+// is that face alone, as in Unstitch; a body picked in the Browser (or with
+// Alt in the view) is all of it. They may be of several bodies, as Silhouette
+// Curve's. The chip counts the two apart.
 CommandDef thickenCommand(const CommandContext& context) {
   CommandDef def = surfaceCommand("surface.thicken", QObject::tr("Thicken"), "thicken",
-                                  QObject::tr("Makes surface bodies solid by a wall along their normals"));
+                                  QObject::tr("Makes faces or whole surface bodies solid by a wall along their normals"));
   def.featureType = QStringLiteral("thicken");
   def.surfaceBodiesOnly = true; // the view's context menu (mitcad#494)
   def.inputs = {
-      selectionInput(QStringLiteral("bodies"), QObject::tr("Surfaces"), SelectKind::Body, 1, 0)
-          .withTooltip(QObject::tr("Surface bodies; they stay in the design, hidden"))
+      selectionInput(QStringLiteral("bodies"), QObject::tr("Surfaces"), SelectKind::Face | SelectKind::Body, 1, 0)
+          .withTooltip(QObject::tr("Faces picked in the view, or whole surface bodies picked in the Browser"))
+          .withItemsText([](const Selection& items, const CommandState&, const CommandContext&) {
+            return items.isEmpty() ? QString() : summarize(items);
+          })
+          .withItemsWords([](const Selection& items, const CommandState&, const CommandContext&) {
+            return items.isEmpty() ? QString() : summarizeText(items);
+          })
           .withoutMeshes(),
       valueInput(QStringLiteral("thickness"), QObject::tr("Thickness"), ValueKind::Length, QStringLiteral("1 mm"))
           .withTooltip(QObject::tr("Along the faces' normals; negative against them")),
@@ -2234,27 +2251,68 @@ CommandDef thickenCommand(const CommandContext& context) {
   def.inputs.append(keepAppearancesInput());
   def.enabled = [&context] { return hasBodies(context); };
   def.build = [](const CommandState& state, const CommandContext&) {
+    QJsonArray bodies;
+    QJsonArray faces;
+    QJsonArray sources; // each body once
+    for (const SelectionItem& item : state.items(QStringLiteral("bodies"))) {
+      if (item.kind == SelectKind::Face) {
+        faces.append(item.reference());
+      } else {
+        bodies.append(item.owner);
+      }
+      if (!sources.contains(QJsonValue(item.owner))) {
+        sources.append(item.owner);
+      }
+    }
+    for (const QJsonValue& face : std::as_const(faces)) {
+      if (bodies.contains(face.toObject().value(QStringLiteral("body")))) {
+        return Built::failure(QObject::tr("A whole body and a face of it are both selected. Remove one of them."),
+                              QStringLiteral("bodies"));
+      }
+    }
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("thicken")},
-                           {QStringLiteral("bodies"), bodyUids(state.items(QStringLiteral("bodies")))},
                            {QStringLiteral("thickness"), state.expression(QStringLiteral("thickness"))}};
+    if (!bodies.isEmpty()) {
+      definition.insert(QStringLiteral("bodies"), bodies);
+    }
+    if (!faces.isEmpty()) {
+      definition.insert(QStringLiteral("faces"), faces);
+    }
     if (state.checked(QStringLiteral("symmetric"))) {
       definition.insert(QStringLiteral("symmetric"), true);
     }
-    addOperation(definition, state);
+    // The surfaces themselves are no targets, as in the model.
+    addOperation(definition, state, sources);
     addKeepAppearances(definition, state);
     return Built::of(definition);
   };
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
-    state.setItems(QStringLiteral("bodies"), bodiesOf(feature.value(QStringLiteral("bodies")).toArray()));
+    Selection picked = bodiesOf(feature.value(QStringLiteral("bodies")).toArray());
+    for (const QJsonValue& face : feature.value(QStringLiteral("faces")).toArray()) {
+      const SelectionItem item = itemOf(face, context);
+      if (item.isValid()) {
+        picked.append(item);
+      }
+    }
+    state.setItems(QStringLiteral("bodies"), picked);
     loadValue(state, QStringLiteral("thickness"), feature.value(QStringLiteral("thickness")), feature, context);
     state.setChecked(QStringLiteral("symmetric"), feature.value(QStringLiteral("symmetric")).toBool());
     loadOperation(feature, state);
     loadKeepAppearances(feature, state);
   };
   def.describe = [](const CommandState& state, const CommandContext&) {
-    return QStringLiteral("Added thicken (%1) of %2 bodies")
-        .arg(label(kOperations, state.choice(QStringLiteral("operation"))))
-        .arg(state.items(QStringLiteral("bodies")).size());
+    const Selection& items = state.items(QStringLiteral("bodies"));
+    const qsizetype faces = names(items, SelectKind::Face).size();
+    const qsizetype bodies = items.size() - faces;
+    QStringList parts;
+    if (faces > 0) {
+      parts << QStringLiteral("%1 faces").arg(faces);
+    }
+    if (bodies > 0 || faces == 0) {
+      parts << QStringLiteral("%1 bodies").arg(bodies);
+    }
+    return QStringLiteral("Added thicken (%1) of %2")
+        .arg(label(kOperations, state.choice(QStringLiteral("operation"))), parts.join(QStringLiteral(" and ")));
   };
   return def;
 }
@@ -2695,7 +2753,7 @@ CommandDef extendSurfaceCommand(const CommandContext& context) {
                    {kExtendToObject, QStringLiteral("To Object")}},
                   QStringLiteral("distance"))
           .withTooltip(QObject::tr("A distance past the edges, or up to a curve, edge, face, body or plane")),
-      valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("5 mm"))
+      valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("0 mm"))
           .withTooltip(QObject::tr("Along the surface past the edges; a negative distance cuts a strip off"))
           .withDefaultDistance() // mitcad#3245
           .withVisible([](const CommandState& s) { return !extendsToObject(s); }),
@@ -2732,6 +2790,8 @@ CommandDef extendSurfaceCommand(const CommandContext& context) {
         return error;
       }
       definition.insert(QStringLiteral("to"), target);
+    } else if (distanceIsZero(state)) {
+      return askDistance(false); // as a new Extend starts (mitcad#8109)
     } else {
       definition.insert(QStringLiteral("distance"), state.expression(QStringLiteral("distance")));
     }
@@ -2766,13 +2826,27 @@ CommandDef extendSurfaceCommand(const CommandContext& context) {
 
 // --- Trim, Untrim, Unstitch and Reverse Normal
 
-// The state's record of a loaded trim's keep points, used while no new
-// pieces are clicked.
+// The state's record of a loaded trim's keep points with the surface body
+// they are on, used while no new pieces are clicked.
 const QString kKept = QStringLiteral("kept_points");
+// Trim's Keep, as Split Body's (mitcad#8120): All Pieces or Selected.
+const QString kTrimPieces = QStringLiteral("pieces");
+
+bool trimKeepsSelected(const CommandState& state) { return state.choice(kTrimPieces) != QStringLiteral("all"); }
+
+// A loaded trim's keep points while its surface is still the one picked.
+QJsonArray savedKeepPoints(const CommandState& state) {
+  const QJsonObject kept = state.object(kKept);
+  const Selection& body = state.items(QStringLiteral("body"));
+  if (body.isEmpty() || kept.value(QStringLiteral("body")).toString() != body.first().owner) {
+    return QJsonArray();
+  }
+  return kept.value(QStringLiteral("points")).toArray();
+}
 
 CommandDef trimSurfaceCommand(const CommandContext& context) {
   CommandDef def = surfaceCommand("surface.trim", QObject::tr("Trim"), "surface-trim",
-                                  QObject::tr("Cuts a surface body and keeps the pieces clicked"));
+                                  QObject::tr("Cuts a surface body and keeps every piece or the pieces clicked"));
   def.featureType = QStringLiteral("trim_surface");
   def.surfaceBodiesOnly = true; // the view's context menu (mitcad#494)
   def.extendedToolPreview = true; // the trimming tool as it is extended (mitcad#712)
@@ -2788,10 +2862,26 @@ CommandDef trimSurfaceCommand(const CommandContext& context) {
   };
   def.inputs += directionInputs();
   def.inputs += {
-      selectionInput(QStringLiteral("keep"), QObject::tr("Keep"), SelectKind::Face, 0, 0)
+      choiceInput(kTrimPieces, QObject::tr("Keep"),
+                  {{QStringLiteral("all"), QStringLiteral("All Pieces")},
+                   {QStringLiteral("selected"), QStringLiteral("Selected")}},
+                  QStringLiteral("selected"))
+          .withTooltip(QObject::tr("Every piece the tool cuts, or only the pieces clicked in the view")),
+      selectionInput(QStringLiteral("keep"), QObject::tr("Pieces to Keep"), SelectKind::Face, 0, 0)
           .withTooltip(QObject::tr("Click the surface on each piece to keep"))
           .withoutMeshes()
+          .withVisible(trimKeepsSelected)
+          .withActiveWhenShown()
           .withActiveAfterPreselection(), // after a surface and tool selected before (mitcad#3168)
+  };
+  // Not "None (all)": an empty row keeps the edited trim's saved picks, or
+  // still asks for one (mitcad#8120).
+  def.inputs.last().emptyShows = [](const CommandState& state) {
+    const qsizetype saved = savedKeepPoints(state).size();
+    return std::make_pair(saved == 0   ? QObject::tr("No pieces yet")
+                          : saved == 1 ? QObject::tr("1 saved pick")
+                                       : QObject::tr("%1 saved picks").arg(saved),
+                          QColor());
   };
   def.enabled = [&context] { return hasBodies(context); };
   def.build = [](const CommandState& state, const CommandContext& model) {
@@ -2805,6 +2895,10 @@ CommandDef trimSurfaceCommand(const CommandContext& context) {
     if (!addTool(definition, state, result, model)) {
       return result;
     }
+    if (!trimKeepsSelected(state)) {
+      definition.insert(QStringLiteral("keep_all"), true);
+      return Built::of(definition);
+    }
     QJsonArray keep;
     for (const SelectionItem& item : state.items(QStringLiteral("keep"))) {
       if (item.owner != body.first().owner || !item.at) {
@@ -2813,10 +2907,10 @@ CommandDef trimSurfaceCommand(const CommandContext& context) {
       keep.append(QJsonArray{(*item.at)[0], (*item.at)[1], (*item.at)[2]});
     }
     if (keep.isEmpty()) {
-      keep = state.object(kKept).value(QStringLiteral("points")).toArray();
+      keep = savedKeepPoints(state);
     }
     if (keep.isEmpty()) {
-      return Built::failure(QObject::tr("Click the surface on the pieces to keep."), QStringLiteral("keep"));
+      return Built::asking(QObject::tr("Click the surface on the pieces to keep."), QStringLiteral("keep"));
     }
     definition.insert(QStringLiteral("keep"), keep);
     return Built::of(definition);
@@ -2824,13 +2918,18 @@ CommandDef trimSurfaceCommand(const CommandContext& context) {
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     state.setItems(QStringLiteral("body"), bodiesOf(QJsonArray{feature.value(QStringLiteral("body"))}));
     loadTool(feature, state, context);
-    state.setObject(kKept, {{QStringLiteral("points"), feature.value(QStringLiteral("keep"))}});
+    state.setChoice(kTrimPieces, feature.value(QStringLiteral("keep_all")).toBool() ? QStringLiteral("all")
+                                                                                    : QStringLiteral("selected"));
+    state.setObject(kKept, {{QStringLiteral("body"), feature.value(QStringLiteral("body"))},
+                            {QStringLiteral("points"), feature.value(QStringLiteral("keep"))}});
   };
   def.canEdit = [&context](const QJsonObject& feature) { return toolEditable(feature, context); };
   def.describe = [](const CommandState& state, const CommandContext&) {
+    if (!trimKeepsSelected(state)) {
+      return QStringLiteral("Added trim keeping all pieces");
+    }
     const qsizetype clicked = state.items(QStringLiteral("keep")).size();
-    return QStringLiteral("Added trim keeping %1 pieces")
-        .arg(clicked > 0 ? clicked : state.object(kKept).value(QStringLiteral("points")).toArray().size());
+    return QStringLiteral("Added trim keeping %1 pieces").arg(clicked > 0 ? clicked : savedKeepPoints(state).size());
   };
   return def;
 }

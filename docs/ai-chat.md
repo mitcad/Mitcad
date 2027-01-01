@@ -367,12 +367,13 @@ the same way (the history keeps each call as before;
 
 - **Selection** (on by default): the selected items go with the message,
   as `ui_state` gives them to an agent, so "round these edges" knows which.
-- **Comments** (on by default): the design's open comments go with the
+- **To-dos** (on by default): the design's open to-dos go with the
   message, each with its id, text, target and author, so "do the
-  comments" knows what to do. The agent addresses each one with a short
-  note after its change, in the same undo step; you resolve them in the
-  Comments panel ([MCP: Comments for agents](mcp.md#comments-for-agents)).
-  Only comments and replies you approved go (mitcad#5776): the others
+  to-dos" knows what to do. The agent addresses each one with a short
+  note after its change, in the same undo step; they are then **To check**, and
+  you accept them or send them back in Open To-dos
+  ([MCP: Comments for agents](mcp.md#comments-for-agents)).
+  Only to-dos and replies you approved go (mitcad#5776): the others
   stay out until you approve them in **Review AI Assistant Content…**.
   They are checked again when the message is sent, also a message
   queued while the agent works, so one revoked meanwhile stays out.
@@ -381,6 +382,14 @@ the same way (the history keeps each call as before;
   status (approved, waiting for review, disabled, none) and **Review
   Content…**; only approved instructions reach the agent
   ([MCP: AI assistant content](mcp.md#ai-assistant-content-instructions-approvals-and-their-limits)).
+- **`[[`** or **`@`** in the message lists the design's items as you type:
+  components, features, parameters, Named Places, pages, to-dos. Choose one
+  and the message has a link to it, `[[Rib 3]]`. The assistant gets which item
+  it is; a page's text goes only as far as you approved it.
+- **Plan** and **Run** on a page of the Notebook, and **Run** in Open To-dos,
+  start a message here: a plan written into the page as to-dos, or the open
+  to-dos worked through one by one
+  ([MCP: The Notebook for agents](mcp.md#the-notebook-for-agents)).
 - **View**: a picture of the view goes with the message.
 - **Attach File…** (the button beside **View**), or a picture, an SVG
   drawing or a PDF file dropped or pasted on the message field: your own
@@ -473,9 +482,9 @@ needs Qt's WebP image plugin and PDF Qt PDF; a build without them says
 so when such a file is attached.
 
 To keep a picture in the design as well, right-click its thumbnail
-(mitcad#3438). **Add Comment with Picture…** opens **Add Comment** with
-the picture among the comment's images; pick what the comment is on (or
-**Whole Design**), write the comment and click OK. **Insert as Image
+(mitcad#3438). **Add To-do with Picture…** opens **Add To-do** with
+the picture among the to-do's images; pick what the to-do is on (or
+**Whole Design**), write it and click OK. **Insert as Image
 Reference…** opens **Image Reference** with the picture as its image;
 pick a plane or a planar face and click OK. Each adds one undo step, and
 only when you click OK: cancel the panel and the design stays as it was.

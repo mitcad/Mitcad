@@ -197,6 +197,7 @@ const CommandText kCommandTexts[] = {
     {"solid.wing_structure", {"QObject", "Wing Structure"}, {}},
     {"solid.wing_parts", {"mitcad::MainWindow", "Wing Parts…"}, {}},
     {"solid.propeller", {"QObject", "Propeller"}, {}},
+    {"solid.fan", {"QObject", "Fan"}, {}},
     {"solid.torus", {"QObject", "Torus"}, {}},
     {"view.front", {"View", "Front View"}, {}},
     {"view.back", {"View", "Back View"}, {}},

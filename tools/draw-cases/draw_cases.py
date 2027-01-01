@@ -77,6 +77,7 @@ TABLE = "draw-table.tsv"
 NOISY = "draw-noisy.txt"
 LONG = "draw-long.txt"
 SECONDS = "draw-seconds.tsv"
+SLOWEST = 15  # cases whose seconds are printed
 LOGS = "draw-logs.txt"
 # How many cases at once: the tests book as many cores (PROCESSORS,
 # geometry/tests/bundled/test_draw_cases.cmake).
@@ -446,6 +447,19 @@ def accept(into, works):
           f"{len(table)} in all")
     return 0
 
+def say_times(cases, known):
+    """The slowest cases beside their stored seconds, and how the times of all
+    compare with those: a busy or slower machine shows in the median, a slower
+    kernel in single cases far above it (W-577)."""
+    timed = [case for case in cases if case.status != NOT_RUN and known.get(case.name, 0.0) >= 0.5]
+    if timed:
+        ratios = sorted(case.seconds / known[case.name] for case in timed)
+        print(f"draw cases: {len(timed)} cases of half a second and more took {ratios[len(ratios) // 2]:.2f} times "
+              "their stored seconds, the median")
+    for case in sorted(cases, key=lambda c: -c.seconds)[:SLOWEST]:
+        stored = f"{known[case.name]:.1f} stored" if case.name in known else "none stored"
+        print(f"draw cases: slowest: {case.name}: {case.seconds:.1f} s, {stored}")
+
 
 def same_number(a, b):
     """Equal to 6 digits; what is below 1e-7 counts as nothing."""
@@ -586,6 +600,7 @@ def run_cases(kind, variable, options, folder, work, scratch, local):
     written = os.path.join(work, TABLE)
     write_table(written, {case.name: (case.status, case.values) for case in cases})
     write_seconds(os.path.join(work, SECONDS), {case.name: case.seconds for case in cases})
+    say_times(cases, known)
     if not_run == len(cases):
         raise Fault("no case found its data (CSF_TestDataPath or MITCAD_OCCT_TEST_DATA names the folders)")
     stored = os.path.join(folder, TABLE)

@@ -236,6 +236,12 @@
 //! that are gone and members whose items are gone are left out when the
 //! design is read.
 //!
+//! The order of the browser's folders (mitcad#8211), when any were reordered:
+//! `folder_order`, by the component's uid (`{"C0": {"bodies": ["Glass",
+//! "Frame"]}}`; the lists: `components`, `bodies`, `sketches`,
+//! `construction`). The folders it does not name come after those it does, in
+//! the order of their first items.
+//!
 //! Purchased items (mitcad#2913), when there are any: `purchased_items`
 //! (`designation`, `quantity` and `length` expressions of the design's
 //! parameters as written, `length` left out when the item has none,
@@ -679,6 +685,34 @@
 //! (`document/library_origins.rs`). A link without them takes them when it
 //! next reads its design.
 //!
+//! The files that linked designs link their components from in turn
+//! (mitcad#8096): `linked_nested_files`, by the uid of the component made for
+//! each (`{"C5": {"path": "parts/pin.mitcad", "digest": "…"}, "C6": null}`;
+//! null: the linked design's own component, or a library's), at the top
+//! level for the same reason. `path` is relative to the linked design's
+//! folder and `digest` is of the design the bodies here are from, so that a
+//! change of the file shows (`document/nested_links.rs`). A link without
+//! them takes them when it next reads its design.
+//!
+//! What linked components took beyond their designs' files (mitcad#8165, Update
+//! All Links): `linked_through`, by the component's uid, at the top level for
+//! the same reason. `{"C52": {"C6": "…", "C6/C1": "…"}}`: the component's
+//! bodies are those of its design with the designs that its links C6, and C1
+//! of the design C6 links, had then, by their digests, though its file has
+//! others (`document/link_rebuilds.rs`). Without it a component is as its
+//! design's file.
+//!
+//! The mass overrides in effect in the linked designs (mitcad#8185):
+//! `linked_masses`, by the linked component's uid, at the top level for the
+//! same reason. `{"C3": [{"of": {"body": "F2.b0", "mass": 2.0}}]}`: `of` as
+//! an entry of `mass_overrides`, in the linked design's names; for a
+//! component's, `occurrences` that place it there and, when it stands for
+//! some of its bodies only, those `bodies`; `whole` for the one component
+//! the design stands for; `places` (`{"occurrence", "transform"}`) where the
+//! design has the coordinates of a given center, for a link without its
+//! components (`document/linked_masses.rs`). A link without them takes them
+//! when it next reads its design.
+//!
 //! How components linked from design files were named (mitcad#7917):
 //! `linked_component_names`, by the component's uid, at the top level for
 //! the same reason. `"own"`: in this design. `{"source": {"source":
@@ -687,6 +721,22 @@
 //! the component is named by, and the name given before it was made unique
 //! (`document/linked_component_names.rs`). A linked component without one
 //! keeps the name it has.
+//!
+//! What the rows of copied library parts set beside their options
+//! (mitcad#8163): `library_row_dimensions`, by the component's uid
+//! (`{"C1": [{"name": "k", "parameter": 7, "value": 3.5}]}`), at the top
+//! level for the same reason: the parameter's name in the library, the copy's
+//! own parameter by its number (left out when it was gone as the copy was saved
+//! as a design) and the row's value, in mm or rad, or a text
+//! (`document/modified_parts.rs`). A copy without them is not compared.
+//!
+//! Components with options that do not build, as they last built (mitcad#7978):
+//! `last_built_parts`, by the uid of the feature that makes each
+//! (`{"F7": {"source": "S1", "config": "Low", "values": {"H": 20.0}}}`), at the
+//! top level for the same reason. The design it was made from stays in
+//! `library_sources`. What uses the component's faces is followed from it when
+//! the component builds again (`document/linked_faces/built.rs`), and it goes
+//! then. One whose feature or design is not in the file is left out.
 //!
 //! Extrusions up to an object that go by their offset, as before MitCad
 //! 0.97 (mitcad#7491, `extrude_directions.rs`): `directions_by_offset`,
@@ -698,6 +748,13 @@
 //! MitCad 0.97 (mitcad#7741, `sweep_starts.rs`): `sweeps_with_older_start`,
 //! their uids (`["F5"]`), at the top level for the same reason and read the
 //! same way.
+//!
+//! Extrusions of a body face named by the first of its pieces though it was
+//! one face, in a design saved before this list (W-847,
+//! `whole_profile_faces.rs`): `whole_profile_faces`, their uids (`["F130"]`),
+//! at the top level for the same reason. A file with it, an empty one too,
+//! lists them all; without it the programs that had the design tell which
+//! extrusions are such.
 //!
 //! The bodies' grain directions and directions down onto the print bed that
 //! follow what moves the bodies (mitcad#7673, `document/body_directions.rs`):
@@ -787,7 +844,7 @@ mod exchange;
 pub use self::exchange::FileExchange;
 // Whether two design files differ at most in what is hidden or shown
 // (mitcad#7679, a sync's question).
-pub use crate::document::same_but_display;
+pub use crate::document::{is_link_digest_of, same_but_display};
 // What the names of a coil's faces mean in a design saved before the coil
 // said it (mitcad#7056).
 mod coil_names;
@@ -797,6 +854,9 @@ mod extrude_directions;
 // How many faces the sides of an older design's sweep round a closed path
 // have (mitcad#7741).
 mod sweep_starts;
+// Which extrusions of an older design name a whole face by one of its pieces
+// (W-847).
+mod whole_profile_faces;
 
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -1969,6 +2029,9 @@ fn load_value(json: &str, mut value: serde_json::Value) -> Result<Loaded, FileEr
     let directions = extrude_directions::saved(&value, statistics.as_ref());
     // And whether its sweeps are of that time (mitcad#7741).
     let older_sweeps = sweep_starts::saved_before(&value, statistics.as_ref());
+    // And whether it lists the extrusions of whole faces named by a piece
+    // (W-847).
+    let whole_faces_listed = whole_profile_faces::listed(&value);
     let (unknown_fields, cam) = take_not_read(&mut value, version);
     let (mut state, mut warnings) = match version {
         1 => v1::load(json),
@@ -2035,6 +2098,12 @@ fn load_value(json: &str, mut value: serde_json::Value) -> Result<Loaded, FileEr
     // later features name (mitcad#7741).
     if older_sweeps {
         sweep_starts::settle(&mut state);
+    }
+    // An older design's extrusions of a whole face named by the first of its
+    // pieces find it (W-847), where the programs that had it tell that it was
+    // whole (W-1010).
+    if !whole_faces_listed {
+        whole_profile_faces::settle(&mut state, statistics.as_ref());
     }
     // Splines a sketch saved in a form the geometry kernel cannot build
     // (Insert DXF before mitcad#4682) are made in the form it builds, the

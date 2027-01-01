@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: MIT
+# mitcad#8212 (GitHub mitcad/Mitcad#2193): Return and Open of the context menu
+# open every design selected in the Projects panel. The runner
+# (tools/ui-projects-open-several-test.sh) made the Local project Shop with
+# base, cover, lid, pin, tray, visor and washer, blocks of 100, 200, ... 700
+# mm3 in this order, and opened base.mitcad. The volume tells which design is
+# in front.
+#   1. cover, lid and pin selected with Ctrl+click, Return: all three open,
+#      pin (the current row) last and in front.
+#   2. In base's window, where the three are still selected, Open of lid's
+#      context menu: the three stay selected and come forward, lid last; none
+#      is opened again.
+#   3. With Open in the current window, base changed, tray, visor and washer
+#      selected, Open of visor's menu: Cancel at the question opens nothing;
+#      Don't Save puts visor in base's window and opens the two others beside.
+#   4. A right click on a design that is not selected selects it alone: Open
+#      brings that one forward, no other.
+wait-idle
+capture-document-window first
+expect-ever '^Projects row Shop/cover\.mitcad at ' 30
+expect-ever '^Projects row Shop/washer\.mitcad at ' 10
+focus-main
+wait-idle
+
+# 1. Return.
+mark
+click-logged '^Projects row Shop/cover\.mitcad at '
+click-logged '^Projects row Shop/lid\.mitcad at ' left ctrl
+click-logged '^Projects row Shop/pin\.mitcad at ' left ctrl
+wait-log '^Projects panel selected 3 designs: Shop/cover\.mitcad \| Shop/lid\.mitcad \| Shop/pin\.mitcad$' 10
+focus-widget projectsTree
+key Return
+wait-log '^Opened .*/Shop/cover\.mitcad$' 60
+wait-log '^Opened .*/Shop/lid\.mitcad$' 60
+wait-log '^Opened .*/Shop/pin\.mitcad$' 60
+wait-idle 30
+expect-document-windows 4
+expect-model-bodies 1 400
+
+# 2. Open of the context menu, on a selected row that is not the current one.
+focus-document-window first
+wait-idle
+expect-model-bodies 1 100
+mark
+context-menu-logged '^Projects row Shop/lid\.mitcad at ' 'Open'
+wait-log '^Projects panel: open Shop/cover\.mitcad$' 10
+wait-log '^Projects panel: open Shop/pin\.mitcad$' 10
+wait-log '^Projects panel: open Shop/lid\.mitcad$' 10
+wait-log '^Document window active: ' 30
+wait-idle 30
+expect-document-windows 4
+expect-model-bodies 1 300
+expect-no-log '^Opened .*/Shop/'
+
+# 3. Open in the current window.
+focus-document-window first
+wait-idle
+set-setting documents/openInCurrentWindow true
+model-command '{"cmd":"add_parameter","name":"keptWidth","unit":"mm","expression":"20 mm"}'
+wait-idle
+mark
+click-logged '^Projects row Shop/tray\.mitcad at '
+click-logged '^Projects row Shop/visor\.mitcad at ' left ctrl
+click-logged '^Projects row Shop/washer\.mitcad at ' left ctrl
+wait-log '^Projects panel selected 3 designs: Shop/tray\.mitcad \| Shop/visor\.mitcad \| Shop/washer\.mitcad$' 10
+context-menu-logged '^Projects row Shop/visor\.mitcad at ' 'Open'
+focus-dialog '^Save changes to .*\?$'
+button '^Cancel$'
+focus-main
+wait-log '^Projects panel: the open of 3 designs is cancelled$' 10
+wait-idle
+expect-document-windows 4
+expect-model-parameter keptWidth 20
+expect-no-log '^Opened .*/Shop/'
+mark
+context-menu-logged '^Projects row Shop/visor\.mitcad at ' 'Open'
+focus-dialog '^Save changes to .*\?$'
+button "^Don't Save$"
+focus-main
+wait-log '^Opened .*/Shop/visor\.mitcad$' 60
+wait-log '^Opened .*/Shop/tray\.mitcad$' 60
+wait-log '^Opened .*/Shop/washer\.mitcad$' 60
+wait-idle 30
+expect-document-windows 6
+expect-model-bodies 1 600
+focus-document-window first
+wait-idle
+expect-model-bodies 1 600
+
+# 4. A row that is not selected.
+mark
+context-menu-logged '^Projects row Shop/cover\.mitcad at ' 'Open'
+wait-log '^Projects panel: open Shop/cover\.mitcad$' 10
+wait-log '^Document window active: ' 30
+wait-idle 30
+expect-no-log '^Projects panel: open Shop/(tray|visor|washer)\.mitcad$'
+expect-document-windows 6
+expect-model-bodies 1 200
+expect-never 'TestDriver: FAIL'

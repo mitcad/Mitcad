@@ -244,38 +244,74 @@ impl Way {
     }
 }
 
-/// A loop with its corners rounded: each point the middle of the loop
-/// `about` it on both sides, twice.
+/// A loop as points `step` apart with its corners rounded, each point the
+/// middle of the loop `about` it on both sides, twice, and the small waves
+/// that the grid and the mesh's triangles leave in it taken out.
 fn rounded(points: Vec<P2>, about: f64, step: f64) -> Vec<P2> {
+    /// Over how much of the loop the waves are looked at, for each of
+    /// `about`, how high they are at the most, and from what height it is a
+    /// corner (a turn of some 25 degrees).
+    const LONG: f64 = 4.0;
+    const HIGH: f64 = 0.15;
+    const CORNER: f64 = 0.6;
     let way = Way::new(points, false);
     let long = way.long();
     // A small round one would shrink.
-    let about = about.min(long / 30.0);
-    if about < step / 4.0 {
+    let most = long / 30.0;
+    if about.min(most) < step / 4.0 {
         return way.points;
     }
     let n = (long / step).ceil().max(8.0) as usize;
-    let half = ((about / (long / n as f64)).round() as usize).max(1);
-    let mut points: Vec<P2> = (0..n).map(|k| way.at(long * k as f64 / n as f64)).collect();
-    for _ in 0..2 {
-        let mut sum = [0.0; 2];
-        for k in 0..=2 * half {
-            for (s, p) in sum.iter_mut().zip(points[(k + n - half) % n]) {
-                *s += p;
-            }
+    let points: Vec<P2> = (0..n).map(|k| way.at(long * k as f64 / n as f64)).collect();
+    let half = |about: f64| ((about.min(most) / (long / n as f64)).round() as usize).max(1);
+    let points = averaged(&averaged(&points, half(about)), half(about));
+    let wide = half(LONG * about);
+    let even = averaged(&averaged(&points, wide), wide);
+    // A corner stays, with all of the loop beside it whose middle it draws
+    // to its side.
+    let corner = |k: usize| dist2(points[k], even[k]) > CORNER * about;
+    let mut off = vec![2 * wide; n];
+    for back in [false, true] {
+        let mut from = 2 * wide;
+        for k in 0..2 * n {
+            let k = if back { 2 * n - 1 - k } else { k } % n;
+            from = if corner(k) { 0 } else { from + 1 };
+            off[k] = off[k].min(from);
         }
-        let count = (2 * half + 1) as f64;
-        let mut next = Vec::with_capacity(n);
-        for k in 0..n {
-            next.push(sum.map(|s| s / count));
-            let (out, into) = (points[(k + n - half) % n], points[(k + half + 1) % n]);
-            for i in 0..2 {
-                sum[i] += into[i] - out[i];
-            }
-        }
-        points = next;
     }
-    points
+    (0..n)
+        .map(|k| {
+            let (p, e) = (points[k], even[k]);
+            // By no more than the waves' height: the rest is the loop's own
+            // shape. (Not less beside a bend than before it, which would be
+            // a wave again.)
+            let share = (HIGH * about / dist2(p, e)).min(1.0)
+                * (off[k] as f64 / wide as f64 - 1.0).clamp(0.0, 1.0);
+            [p[0] + (e[0] - p[0]) * share, p[1] + (e[1] - p[1]) * share]
+        })
+        .collect()
+}
+
+/// Each point of a loop the middle of the `half` ones to both sides of it.
+fn averaged(points: &[P2], half: usize) -> Vec<P2> {
+    let n = points.len();
+    let half = half.min((n - 1) / 2);
+    let mut sum = [0.0; 2];
+    for k in 0..=2 * half {
+        for (s, p) in sum.iter_mut().zip(points[(k + n - half) % n]) {
+            *s += p;
+        }
+    }
+    let count = (2 * half + 1) as f64;
+    let mut next = Vec::with_capacity(n);
+    for k in 0..n {
+        next.push(sum.map(|s| s / count));
+        let (out, into) = (points[(k + n - half) % n], points[(k + half + 1) % n]);
+        for i in 0..2 {
+            sum[i] += into[i] - out[i];
+        }
+    }
+    next
 }
 
 /// A loop with the corners of `outlines` put back where two of its points,
@@ -499,12 +535,11 @@ impl<'a> Rings<'a> {
             let rows = spread(grid.ny, |j| {
                 (j * grid.nx..(j + 1) * grid.nx)
                     .map(|k| {
-                        let past = ground.to_loops[k] - over(k);
                         let soon = !on_edge(k)
-                            && past <= step
+                            && ground.joins().to_loops[k] - over(k) <= step
                             && ground.sides[k] != Side::Kept
                             && area.is_none_or(|a| a.contains(field.at(k)));
-                        [soon && past <= 0.0, soon]
+                        [soon && ground.cuts.to_loops[k] <= over(k), soon]
                     })
                     .collect::<Vec<[bool; 2]>>()
             })?;
@@ -582,7 +617,7 @@ impl<'a> Rings<'a> {
                 }
                 t = lo;
             }
-            let (a, b) = (ground.to_loops[k], ground.to_loops[n]);
+            let (a, b) = (ground.cuts.to_loops[k], ground.cuts.to_loops[n]);
             if b.is_finite() && b > over(n) {
                 t = t.min(((over(n) - a) / (b - a)).max(0.0));
             } else if !b.is_finite() && t > 0.0 {
@@ -592,8 +627,13 @@ impl<'a> Rings<'a> {
                     [p[0], p[1], ground.height(k)],
                     [at[0], at[1], ground.rest_at(at)],
                 );
-                if a + way > over(k) {
-                    t *= ((over(k) - a) / way).clamp(0.0, 1.0);
+                let most = if ground.sides[n] == Side::Rim {
+                    ground.on_rim()
+                } else {
+                    over(k)
+                };
+                if a + way > most {
+                    t *= ((most - a) / way).clamp(0.0, 1.0);
                 }
             }
             t
@@ -1277,15 +1317,48 @@ struct Next {
 
 impl Ground<'_> {
     /// A value of the nodes at a place between them.
-    fn between(&self, values: &[f64], p: P2) -> f64 {
-        let [a, b, c, d] = self.corners(p);
-        let q = self.node(a);
+    pub(super) fn between<T: Copy + Into<f64>>(&self, values: &[T], p: P2) -> f64 {
+        let corners = self.corners(p);
+        let q = self.node(corners[0]);
+        let [a, b, c, d] = corners.map(|k| values[k].into());
         let h = self.grid.h;
         let (s, t) = (
             ((p[0] - q[0]) / h).clamp(0.0, 1.0),
             ((p[1] - q[1]) / h).clamp(0.0, 1.0),
         );
-        (values[a] * (1.0 - s) + values[b] * s) * (1.0 - t)
-            + (values[c] * (1.0 - s) + values[d] * s) * t
+        (a * (1.0 - s) + b * s) * (1.0 - t) + (c * (1.0 - s) + d * s) * t
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_loop_stays_straight_up_to_its_corners() {
+        let square = vec![[0.0, 0.0], [40.0, 0.0], [40.0, 40.0], [0.0, 40.0]];
+        let loop_ = rounded(square, 1.0, 0.1);
+        for p in &loop_ {
+            let [x, y] = p.map(|c| c.min(40.0 - c));
+            assert!(x.min(y).abs() < 1e-3 || x.max(y) < 2.2, "{p:?}");
+        }
+        // Its small waves go, and its corners stay where they were.
+        let waves = (0..1600).map(|k| {
+            let t = f64::from(k) / 10.0;
+            let (side, along) = ((t / 40.0) as usize, t % 40.0);
+            let off = 0.05 * (along * 2.0).sin();
+            [
+                [along, off],
+                [40.0 - off, along],
+                [40.0 - along, 40.0 - off],
+                [off, 40.0 - along],
+            ][side]
+        });
+        let calm = rounded(waves.collect(), 1.0, 0.1);
+        let middle = calm
+            .iter()
+            .filter(|p| (15.0..25.0).contains(&p[0]) && p[1] < 5.0);
+        let worst = middle.map(|p| p[1].abs()).fold(0.0, f64::max);
+        assert!(worst < 0.01, "{worst}");
     }
 }

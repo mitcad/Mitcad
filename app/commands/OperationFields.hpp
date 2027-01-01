@@ -18,7 +18,11 @@ QJsonArray bodyUids(const Selection& items);
 // Components (mitcad#7513). The others change bodies.
 bool operationMakesBodies(const QString& operation);
 // `operation`, and `participants` where bodies are picked for one that
-// changes bodies.
-void addOperation(QJsonObject& def, const CommandState& state);
+// changes bodies. A new Join or Intersect without picks lists the bodies that
+// the view showed when the panel opened, if it hid any (mitcad#8054,
+// framework/ShownTargets.hpp), without those in `used`, which the feature
+// itself takes (Thicken's surfaces); an empty list then, when none is left,
+// is refused by the session (CommandSession::buildDefinition).
+void addOperation(QJsonObject& def, const CommandState& state, const QJsonArray& used = {});
 
 } // namespace mitcad::cmd

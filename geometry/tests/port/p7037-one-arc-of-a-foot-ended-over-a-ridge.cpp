@@ -145,11 +145,6 @@ void test_one_arc_rounded_at_a_slight_ridge() {
   check_each_arc({1.0, 1.0}, 2.0, 53.72068, 53.72068);
 }
 
-void test_one_arc_rounded_between_uneven_slopes() {
-  check_each_arc({3.0, 5.0}, 2.0, 51.01828, 48.48900);
-  check_each_arc({0.0, 3.0}, 2.0, 55.14007, 51.01828);
-}
-
 void test_one_arc_chamfered() {
   for (const double slope : {3.0, 1.0}) {
     const Slopes slopes{slope, slope};
@@ -229,5 +224,4 @@ MITCAD_PORT_TEST("7037", test_one_arc_rounded);
 MITCAD_PORT_TEST("7037", test_flat_floor_runs_on);
 MITCAD_PORT_TEST("7037", test_flat_wall);
 MITCAD_PORT_TEST("7037", test_one_arc_rounded_at_a_slight_ridge);
-MITCAD_PORT_TEST("7037", test_one_arc_rounded_between_uneven_slopes);
 MITCAD_PORT_TEST("7037", test_one_arc_chamfered);

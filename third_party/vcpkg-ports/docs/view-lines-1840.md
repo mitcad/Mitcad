@@ -251,6 +251,12 @@ marker's centre.
   points only when asked. `BindMarkerProgram` passes the places of the
   framebuffer's samples (`glGetMultisamplefv`, up to 16), as a vertex stage
   has no `gl_SamplePosition`.
+- Its fourth argument, the reach, is how far behind the faces a line or a
+  marker may lie besides the steps (W-352): `x + z * (y - depth)^2` in window
+  depth at the line's or the marker's own depth, by which a length along the
+  view is the same at every distance in perspective. MitCad gave its 1.5 mm as
+  steps before, taken at the nearest point of the sketch's box. Of a sketch that
+  reached behind the eye every point showed through every body.
 
 MitCad turns it on for what lies on no body (`BodyStencilFrame::drawFreeLines`
 and the hovers of it), not for a body's own vertices.
@@ -258,4 +264,6 @@ and the hovers of it), not for a body's own vertices.
 Test: `tools/ui-sketch-behind-plate-test.sh`: a sketch's point 5 mm behind
 the plate, plain and selected, leaves every pixel of the plate in the plate's
 color, and the selected points on a face and on its edge are whole in the
-isometric view at 1 mm per pixel and at the shallow angle at 10 mm.
+isometric view at 1 mm per pixel and at the shallow angle at 10 mm; and in
+perspective from 1.2 m the first point stays hidden while the other two lie
+behind the eye.

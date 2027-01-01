@@ -55,7 +55,9 @@ const char* const kTable = "framework/Theme.cpp";
 
 // The recorded exceptions: a file relative to the scanned folder, how many
 // literals it may hold and why (docs/ui-conventions.md "Recorded
-// exceptions").
+// exceptions"). The check tools/kudeflux-checks/colours reads this list,
+// kTable and kHexIntegerFiles from this text, and has the rule of
+// literalLines written again: change both together.
 struct Allowed {
   const char* file;
   int count;
@@ -78,7 +80,7 @@ const Allowed kAllowed[] = {
     {"view/CommentImages.cpp", 1, "the dimming around Capture and Annotate's rectangle, as a crop's"},
     {"print/MaterialsDialog.cpp", 1, "a filament without a color: its neutral swatch"},
     {"browser/BrowserMaterialMenu.cpp", 1, "a material without a color: its neutral swatch"},
-    {"thumbnails/ThumbnailHandler.hpp", 1, "the thumbnail handler's class id (a GUID's last eight bytes), not a color"},
+    {"thumbnails/ThumbnailHandler.hpp", 2, "the shell handlers' class ids (a GUID's last eight bytes each), not colors"},
     {"commands/MaterialCommands.cpp", 1, "a material without a color: its neutral swatch"},
     {"files/MainWindowPrint.cpp", 1, "Send to Slicer's material without a color: its neutral swatch"},
     {"print/SettingField.cpp", 3, "a color swatch's checkerboard under its transparency and its frame"},
@@ -148,6 +150,9 @@ const Allowed kAllowed[] = {
      "white under the picture of a drawing the view draws itself (mitcad#2296), which OCCT multiplies its texture by"},
     {"view/CamStockOverlay.cpp", 1,
      "white as Simulate's stock material (mitcad#2569), which OCCT multiplies its vertices' role colors by"},
+    {"view/FlowSceneOverlay.cpp", 2,
+     "white as the streamlines' and their arrowheads' own color (mitcad#8145), which OCCT multiplies their vertices' "
+     "scale colors by"},
     {"view/ConstrainedCurveLook.cpp", 1,
      "the default of the color the user chooses for fully constrained sketch curves (mitcad#3201, a user preference)"},
     {"framework/SelectChipStyle.cpp", 3,

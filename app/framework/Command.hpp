@@ -111,6 +111,13 @@ public:
   // and a click on one is on the same entry (mitcad#199); a link's source
   // is there too when the pick names no occurrence (mitcad#6471).
   virtual QString profileOccurrence(const QString& /*sketch*/) const { return QString(); }
+
+  // As profileOccurrence, for a body's faces, edges and vertices: the first
+  // occurrence of the body's component (empty in the root). A loaded
+  // definition's face of a placed component was otherwise highlighted
+  // unplaced, on another part; a command that keeps loaded faces beside its
+  // inputs gives them the same (mitcad#8162).
+  virtual QString bodyOccurrence(const QString& /*body*/) const { return QString(); }
   // An origin datum's `label` ("Origin YZ", or the name Preferences gives
   // it) with the occurrence it is another component's origin at ("Origin
   // YZ of B:1"), or the root's name for the root's own (itemText).
@@ -194,6 +201,12 @@ public:
     std::optional<QSet<QString>> inPlane; // the curves in its sketch plane; none when it did not solve
     bool oneRoute = false;                // whether the whole sketch is one path (wholeRoute)
   };
+  // Of a 2D sketch's curves, what the `sketch` query's one answer gives
+  // (mitcad#6640, mitcad#8067).
+  struct PlanarCurves {
+    QHash<QString, QString> types; // its curves' types by id
+    QSet<QString> openEnds;        // the profile curves with an end that meets nothing
+  };
   // A closed flat loop of a 3D sketch's curves out of its sketch plane, as
   // the `spatial_profiles` query lists it (mitcad#7383).
   struct SpatialLoop {
@@ -210,10 +223,36 @@ public:
     std::optional<bool> spatial;                 // whether it is a 3D sketch
     std::optional<QSet<QString>> boundingCurves; // the ids of the curves that bound its profiles
     std::optional<SpatialCurves> spatialCurves;  // of a 3D sketch: its curves (mitcad#6639)
-    std::optional<QHash<QString, QString>> planarTypes; // of a 2D sketch: its curves' types by id (mitcad#6640)
+    std::optional<PlanarCurves> planarCurves;    // of a 2D sketch: its curves (mitcad#6640)
     std::optional<QHash<QString, SpatialLoop>> loops;   // of a 3D sketch: its loops by profile name (mitcad#7383)
   };
   SketchFacts& sketchFacts(const QString& sketch) const;
+  // What the handles of a command stand on (commands/MoveCommands.cpp,
+  // mitcad#8055): the same for all of them and for every step of a handle's
+  // drag, but worked out of every body shown. Empty until worked out.
+  struct HandleFacts {
+    QHash<QString, std::optional<gp_Pnt>> middles; // of the boxes around picked items, by the items
+    std::optional<QJsonArray> occurrences;         // the `components` query's tree
+  };
+  // The facts to read and fill while a KeptHandleFacts lives and
+  // modelState() stays the same; null otherwise: nothing is kept.
+  HandleFacts* handleFacts() const;
+  void forgetHandleFacts() const { m_handleFacts.reset(); }
+  // The handles are made again in its lifetime (CommandSession::
+  // updateManipulators). With `held`, a handle is being dragged: the facts
+  // stay for the drag's next step. Else they are worked out anew.
+  class KeptHandleFacts {
+  public:
+    KeptHandleFacts(const CommandContext& context, bool held);
+    ~KeptHandleFacts();
+    KeptHandleFacts(const KeptHandleFacts&) = delete;
+    KeptHandleFacts& operator=(const KeptHandleFacts&) = delete;
+
+  private:
+    const CommandContext& m_context;
+    bool m_held;
+    bool m_before;
+  };
   // Whether a job holds the model now, so that it cannot be asked: the
   // window's (CommandHost::modelBusy). A context without jobs never is.
   virtual bool modelBusy() const { return false; }
@@ -225,6 +264,9 @@ public:
 private:
   mutable std::optional<ModelState> m_sketchFactsState;
   mutable QHash<QString, SketchFacts> m_sketchFacts;
+  mutable bool m_handleFactsUsed = false;
+  mutable std::optional<ModelState> m_handleFactsState;
+  mutable std::optional<HandleFacts> m_handleFacts;
   mutable QHash<QString, QHash<QString, SpatialLoop>> m_lastSpatialLoops;
 };
 
@@ -396,6 +438,10 @@ struct Manipulator {
   // zone along `direction`, a click on it types the value. Not there while
   // the zone is not drawn.
   bool byName = false;
+  // Arrow: a square knob on a line from its origin instead of a shaft with a
+  // head (mitcad#8224: Edit Form's Transform's scales, beside its arrows that
+  // move): the knob alone takes the press.
+  bool square = false;
   // Marker: a size the feature came out with (PreviewMarker::measuredTo,
   // mitcad#7307), a dimension line from origin to here with its value in a
   // box: read only, a click goes to what is under it.
@@ -766,6 +812,11 @@ struct InputDef {
   // A pick of an item already selected keeps it (and still reaches
   // onPick): a face clicked again adds another hole position.
   bool keepOnRepick = false;
+  // A pick of an item already selected that chooses something else on it
+  // than the pick kept (mitcad#8128: Blend Curve's ends on the runs of one
+  // curve feature): it is kept and reaches onPick, instead of being taken
+  // out.
+  std::function<bool(const SelectionItem&, const CommandState&, const CommandContext&)> repickChooses;
   // Selection that needs no pick (min 0): whenever a choice shows it, it
   // takes the next picks, as an empty input that needs one does
   // (mitcad#2565: Align Point Cloud's Point Pairs, whose clicks on a cloud
@@ -1162,6 +1213,26 @@ struct InputDef {
   // picking a face out of sight through it, and the hover marks none there
   // (mitcad#7314: a round face in front of one for Mount Component).
   bool refusedFaceHides = false;
+  // Selection: an item of the input's kinds that it does not take itself,
+  // whose click goes to another selection input of the command (mitcad#8068:
+  // a body's face clicked while Extrude's Profiles hold sketch profiles is
+  // the extent's Object). The view offers such an item as one the input
+  // takes; the input keeps the picks and its own items. When the first
+  // preview with the item fails, the session takes the click back and says
+  // the model's reason in the status bar, as for a refused pick. Not for the
+  // inputs of a list's rows.
+  struct RoutedPick {
+    QString input; // the id of the input that gets the item
+    // Whether a click on the item goes there now. Only items that input
+    // accepts are asked about.
+    std::function<bool(const SelectionItem&, const CommandState&)> takes;
+    // What the click does, the 3D view's tooltip at the pointer; empty: none.
+    std::function<QString(const SelectionItem&, const CommandState&)> tip;
+    // The click: sets the inputs and returns what sets them back as they were
+    // (false when the user changed them since); none when it changed nothing.
+    std::function<std::function<bool(CommandState&)>(const SelectionItem&, CommandState&)> take;
+  };
+  std::optional<RoutedPick> routed;
   // Choice: a picture for each option (by its value) beside its label;
   // a null image for none (BUILD's connectors: the library's previews).
   std::function<QImage(const QString&)> choiceImage;
@@ -1512,6 +1583,15 @@ struct InputDef {
   // selection input's colour, and the inputs after it keep theirs. Set
   // with notPrimary.
   bool chosenByClick = false;
+  // Selection that needs no pick (min 0): a reference the command measures
+  // or works along, beside its own picks (mitcad#8215: Measure's
+  // Direction). It takes picks only once its row is clicked: a selection
+  // made before the command never goes to it, and the picks do not go on to
+  // it when the input before it fills up. Once it has its pick, the picks go
+  // back to the command's own inputs, the first with room or the last; a
+  // click on empty space that clears those (CommandDef::emptyClickClears)
+  // keeps it. Its pick is drawn all the while. withStandingReference().
+  bool standingReference = false;
   // Text under the row, in grey, read after each preview that succeeded
   // (mitcad#656: Check Belt's belt length, nearest belt and travel, one
   // per line); none when empty.
@@ -1531,6 +1611,11 @@ struct InputDef {
   // `placeholder` the empty field shows that alone (mitcad#7237: a Tolerance
   // Stack's limit, whose empty field is no limit and nothing worked out).
   std::function<QString(const CommandState&, const CommandContext&)> autoText;
+  // Value: whether the field's text, no value of its own, stands as it is:
+  // no error, and no value given (mitcad#8084: a construction plane's own
+  // width and height as its edit loaded them, "220 mm × 30 mm", which stay
+  // while the field is left so). Asked before the text is evaluated.
+  std::function<bool(const QString& text, const CommandState&)> keptText;
   // Value or Text: what the empty field shows, in the placeholder's
   // color (mitcad#2691: Table Pattern's Suppressed, "None —
   // click a dot to leave a row out"); none when empty.
@@ -1666,6 +1751,11 @@ struct InputDef {
   InputDef& withChosenByClick() {
     chosenByClick = true;
     notPrimary = true;
+    return *this;
+  }
+
+  InputDef& withStandingReference() { // mitcad#8215
+    standingReference = true;
     return *this;
   }
   InputDef& withKeyboardFirst() {
@@ -1894,6 +1984,11 @@ struct InputDef {
     keepOnRepick = keep;
     return *this;
   }
+  InputDef& withRepickChooses(
+      std::function<bool(const SelectionItem&, const CommandState&, const CommandContext&)> call) {
+    repickChooses = std::move(call);
+    return *this;
+  }
   InputDef& withManipulator(
       std::function<std::optional<Manipulator>(const CommandState&, const CommandContext&)> handle) {
     manipulator = std::move(handle);
@@ -1980,6 +2075,10 @@ struct InputDef {
   }
   InputDef& withRefusedHint(std::function<QString(const SelectionItem&, const CommandState&)> hint) {
     refusedHint = std::move(hint);
+    return *this;
+  }
+  InputDef& withRouted(RoutedPick pick) {
+    routed = std::move(pick);
     return *this;
   }
   InputDef& withRefusedFaceHides() {
@@ -2155,6 +2254,10 @@ struct InputDef {
     autoText = std::move(text);
     return *this;
   }
+  InputDef& withKeptText(std::function<bool(const QString& text, const CommandState&)> kept) {
+    keptText = std::move(kept);
+    return *this;
+  }
   // autoText read from the model in an application panel too (autoFromModel).
   InputDef& withAutoFromModel(std::function<QString(const CommandState&, const CommandContext&)> text) {
     autoText = std::move(text);
@@ -2270,8 +2373,12 @@ struct InputDef {
   // Point and Pivot Point (not Move Face's, which shares the motion's
   // inputs).
   bool pickCloseUp = false;
-  InputDef& withPickCloseUp() {
+  // Whether that point of a flat face is its middle; false: a face has none
+  // (mitcad#8201: Linear Dimension's Fixed Reference, a face's plane).
+  bool pickCloseUpFaces = true;
+  InputDef& withPickCloseUp(bool faces = true) {
     pickCloseUp = true;
+    pickCloseUpFaces = faces;
     return *this;
   }
   // Selection of faces whose picks stand for the points where the clicks
@@ -3077,6 +3184,10 @@ struct CommandDef {
   // An automatic operation transition may initialize command-specific
   // state (Extrude's Cut scope), without recording a deliberate user choice.
   std::function<void(CommandState&, const CommandContext&)> autoOperationApplied;
+  // A new feature's preview asks the model which operation suits its tool
+  // though the panel has no Operation row (Press Pull on a profile): the
+  // answer comes in the report's "auto_operation" (previewReported).
+  std::function<bool(const CommandState&)> asksOperation;
   // The tool's direction (+1 or -1; 0 when it has none to flip, as a
   // two-sided extrusion): a change is a direction flip (Flip, or the arrow
   // dragged through the start to a negative distance). A new feature's flip
@@ -3385,6 +3496,22 @@ struct CommandDef {
   };
   OkThen okThen;
   bool hasOkThen(bool editing) const { return !editing && !closeOnly && !okThen.label.isEmpty(); }
+  // With `inspect` and `build` (mitcad#8108: Draft Analysis' option to open
+  // Silhouette Curve): the command that follows an OK that kept the
+  // analysis, asked with the inputs as OK left them; none when nothing
+  // follows. It opens once the panel has closed and the model is idle, with
+  // its own preview, OK and Cancel; what this command kept stays whatever
+  // becomes of it.
+  struct Next {
+    QString command; // its id
+    // A definition its `load` starts the panel from; the inputs it leaves
+    // out keep their defaults. The panel makes a new feature all the same.
+    QJsonObject definition;
+    // The component its feature goes into, activated first as an undo step
+    // of its own when another one is active; empty: the active one.
+    QString component;
+  };
+  std::function<std::optional<Next>(const CommandState&)> opensNext;
   // The check input that suppresses the feature (mitcad#2293: Constraint's
   // Suppress): OK adds the feature and sets its suppression
   // (`suppress_feature`) in the same undo step; an edit starts from the
@@ -3893,9 +4020,14 @@ struct CommandDef {
   // Measure, for an easy reset): a click (not a window selection, no Ctrl,
   // Shift, Alt or Meta held) in the 3D view where it picks nothing and
   // nothing the view can pick lies under it (OcctViewer::emptySpaceAt)
-  // empties every shown selection input, and the first of them takes the
+  // empties every shown selection input but a standing reference
+  // (InputDef::standingReference), and the first of them takes the
   // next click. Off: a click on nothing changes nothing in the command.
   bool emptyClickClears = false;
+  // The command reads Alt with the pointer itself (Flex: a node free in
+  // space): Alt and Alt+Shift pick no whole body or component in it
+  // (mitcad#8142, CommandSession::wholePickOffered).
+  bool readsAlt = false;
   // Pairs of selection inputs (first, second) that a Ctrl + click (Cmd +
   // click on macOS) chains (mitcad#5069: Measure's Selection 1 and 2): while
   // both are shown and the second holds a pick, a Ctrl + click on an item

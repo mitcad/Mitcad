@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <algorithm>
 #include <cstring>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <unordered_map>
@@ -295,7 +296,18 @@ struct Frame {
   std::unordered_set<const Shape*> seen;
 };
 
-thread_local std::vector<Frame> t_frames(1);
+// Set when this thread's frames are destroyed: shapes held by static objects
+// go after them. A bool has no destructor, so it can still be read then.
+thread_local bool t_frames_gone = false;
+
+struct Frames : std::vector<Frame> {
+  Frames() : std::vector<Frame>(1) {}
+  Frames(const Frames&) = delete;
+  Frames& operator=(const Frames&) = delete;
+  ~Frames() { t_frames_gone = true; }
+};
+
+thread_local Frames t_frames;
 // The operation this thread finished last, for changes found outside.
 thread_local const char* t_last = nullptr;
 
@@ -429,6 +441,19 @@ void shape_made(const Shape& shape, const TopoDS_Shape& occt) {
 }
 
 void shape_gone(const Shape& shape) {
+  // Out of this thread's frames too: a shape made at the same address later
+  // is another one, which has not been read yet.
+  if (!t_frames_gone) {
+    for (Frame& frame : t_frames) {
+      if (frame.seen.erase(&shape) != 0) {
+        // From the end: the shapes read last mostly go first.
+        const auto found = std::find(frame.read.rbegin(), frame.read.rend(), &shape);
+        if (found != frame.read.rend()) {
+          frame.read.erase(std::next(found).base());
+        }
+      }
+    }
+  }
   Registry& r = registry();
   const std::lock_guard<std::mutex> lock(r.mutex);
   r.shapes.erase(&shape);

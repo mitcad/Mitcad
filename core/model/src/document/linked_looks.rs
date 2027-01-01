@@ -1188,6 +1188,8 @@ impl<K: Kernel> Document<K> {
 fn gives_nothing(source: &DocState) -> bool {
     !paints_faces(source)
         && source.overlap_bodies().is_empty()
+        // Nor one with mass overrides (mitcad#8185), for the same reason.
+        && !source.has_masses()
         && !source.structures_name_materials()
         && source
             .component_materials

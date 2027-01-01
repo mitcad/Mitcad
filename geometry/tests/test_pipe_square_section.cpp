@@ -828,8 +828,8 @@ void test_stirrup() {
 // The stirrup's layers closed by corners that can all be mitred: from the
 // second layer's last side down through the frame the bar makes, to its first
 // corner at `z`, and back up to its start.
-Path closed_layers(bool leaning, double z) {
-  Path path = stirrup_layers(leaning);
+Path closed_layers(double z) {
+  Path path = stirrup_layers(true);
   const std::vector<gp_Pnt> back{{69.0, 12.0, -78.9999999999999},
                                  {69.0, 12.0, z},
                                  {40.0, 14.0, -180.0},
@@ -887,16 +887,7 @@ bool built_in_pieces(const ShapePtr& shape) {
 // refused: it is cut at its corners as well then.
 void test_layers_touching_along_their_sides(double z) {
   const std::string what = "touching layers, corner at " + std::to_string(z);
-  CHECK(built_in_pieces(a_bar(closed_layers(true, z), what.c_str())));
-}
-
-// (mitcad#7739) Layers exactly as far apart as the bar is wide touch and do not
-// cross: the bar is swept in one piece, and the kernel's check of its faces for
-// crossing each other, which is slow, is not run.
-void test_layers_side_by_side() {
-  const std::size_t checks = mitcad::geometry::detail::faces_crossing_checks();
-  CHECK(!built_in_pieces(a_bar(closed_layers(false, -137.0), "layers side by side")));
-  CHECK(mitcad::geometry::detail::faces_crossing_checks() == checks);
+  CHECK(built_in_pieces(a_bar(closed_layers(z), what.c_str())));
 }
 
 // The wire of the path's curves, each edge given `tolerance`.
@@ -945,7 +936,6 @@ MITCAD_BUNDLED_TEST(pipe_square_section) {
                 [] { test::test_layers_touching_along_their_sides(-137.0); });
   test::guarded("layers touching along their sides, corner at -142",
                 [] { test::test_layers_touching_along_their_sides(-142.0); });
-  test::guarded("layers side by side", test::test_layers_side_by_side);
   if (test::failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

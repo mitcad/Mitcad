@@ -29,7 +29,8 @@ bool anyFreeMotion(const CommandContext& context);
 // Whether a free motion ("rz") is a turn; else a slide.
 bool isTurn(const QString& motion);
 
-// A free motion as the panels name it: "Turn Z", "Slide X".
+// A free motion as the panels name it: Turn Z, Slide X. Without quotes: the
+// lookup check would take them for texts that a catalogue must have.
 QString motionLabel(const QString& motion);
 
 // The joint of `uid` in that list; empty when there is none.

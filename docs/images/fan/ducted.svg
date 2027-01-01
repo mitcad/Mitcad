@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- Written by tools/fan-guide-pictures.py; do not edit by hand. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 505" width="900" height="505" role="img" aria-labelledby="title">
+  <title id="title">A ducted fan cut along the shaft: the inlet lip, the rotor with its spinner, the stator blades that hold the motor housing with its tail cone, and the outlet nozzle</title>
+  <defs>
+    <style>
+    text { font: 13px sans-serif; fill: #2b3a4a }
+    .head { font-weight: bold; font-size: 15px }
+    .small { font-size: 12px; fill: #5a6775 }
+    .value { fill: #b45309; font-weight: bold }
+    .flowname { fill: #1f5fc0; font-weight: bold }
+    path, circle { fill: none; stroke-linejoin: round }
+    .rotor { fill: #9cc0ec; stroke: #2b3a4a; stroke-width: 1.3 }
+    .hub { fill: #7fa9dc; stroke: #2b3a4a; stroke-width: 1.3 }
+    .still { fill: #e3e9f0; stroke: #2b3a4a; stroke-width: 1.3; fill-rule: evenodd }
+    .seen { fill: #c9d3de; stroke: #2b3a4a; stroke-width: 1 }
+    .hole { fill: #ffffff; stroke: #2b3a4a; stroke-width: 1.1 }
+    .ghost { stroke: #5a6775; stroke-width: 1; stroke-dasharray: 9 3 2 3 }
+    .dim { stroke: #b45309; stroke-width: 1.2; marker-start: url(#value); marker-end: url(#value) }
+    .lead { stroke: #b45309; stroke-width: 1 }
+    .turn { stroke: #b45309; stroke-width: 1.8; marker-end: url(#value) }
+    .flow { stroke: #1f5fc0; stroke-width: 2.2; marker-end: url(#flow) }
+    </style>
+    <marker id="value" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 Z" fill="#b45309" style="fill: #b45309"/></marker>
+    <marker id="flow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 1 L10 5 L0 9 Z" fill="#1f5fc0" style="fill: #1f5fc0"/></marker>
+  </defs>
+  <rect width="900" height="505" fill="#ffffff"/>
+  <text x="440.0" y="25.0" text-anchor="middle" class="head">Cut along the shaft</text>
+  <path d="M418.5 192.5 L418.5 91.5 L520.4 91.5 L515.9 192.5 Z" class="seen"/>
+  <path d="M242.5 68.5 L242.9 72.8 L244.0 76.9 L245.8 80.8 L248.2 84.2 L251.3 87.3 L254.8 89.7 L258.6 91.5 L262.7 92.6 L267.0 93.0 L561.0 93.0 L648.5 117.0 L648.5 110.0 L561.0 86.0 L267.0 86.0 L264.0 85.7 L261.0 84.9 L258.2 83.7 L255.8 81.9 L253.6 79.7 L251.8 77.2 L250.6 74.5 L249.8 71.5 L249.5 68.5 Z" class="still"/>
+  <path d="M403.5 190.0 L578.5 190.0 L718.5 270.0 L551.0 270.0 L551.0 200.5 L403.5 200.5 Z" class="still"/>
+  <path d="M418.5 347.5 L418.5 448.5 L520.4 448.5 L515.9 347.5 Z" class="seen"/>
+  <path d="M242.5 471.5 L242.9 467.2 L244.0 463.1 L245.8 459.2 L248.2 455.8 L251.3 452.7 L254.8 450.3 L258.6 448.5 L262.7 447.4 L267.0 447.0 L561.0 447.0 L648.5 423.0 L648.5 430.0 L561.0 454.0 L267.0 454.0 L264.0 454.3 L261.0 455.1 L258.2 456.3 L255.8 458.1 L253.6 460.3 L251.8 462.8 L250.6 465.5 L249.8 468.5 L249.5 471.5 Z" class="still"/>
+  <path d="M403.5 350.0 L578.5 350.0 L718.5 270.0 L551.0 270.0 L551.0 339.5 L403.5 339.5 Z" class="still"/>
+  <path d="M304.3 190.0 L304.3 185.2 L304.5 180.5 L305.0 175.8 L305.6 171.0 L306.2 166.2 L306.8 161.5 L307.4 156.8 L308.0 152.0 L308.6 147.2 L309.3 142.5 L309.9 137.8 L310.5 133.0 L311.1 128.2 L311.7 123.5 L312.2 118.8 L312.8 114.0 L313.4 109.2 L313.9 104.5 L314.5 99.8 L315.1 95.0 L352.4 95.0 L353.2 99.8 L354.1 104.5 L354.9 109.2 L355.8 114.0 L356.6 118.8 L357.5 123.5 L358.4 128.2 L359.3 133.0 L360.1 137.8 L361.1 142.5 L362.1 147.2 L363.0 152.0 L364.0 156.8 L364.9 161.5 L365.7 166.2 L366.6 171.0 L367.5 175.8 L368.3 180.5 L368.6 185.2 L368.6 190.0 Z" class="rotor"/>
+  <path d="M304.3 350.0 L304.3 354.8 L304.5 359.5 L305.0 364.2 L305.6 369.0 L306.2 373.8 L306.8 378.5 L307.4 383.2 L308.0 388.0 L308.6 392.8 L309.3 397.5 L309.9 402.2 L310.5 407.0 L311.1 411.8 L311.7 416.5 L312.2 421.2 L312.8 426.0 L313.4 430.8 L313.9 435.5 L314.5 440.2 L315.1 445.0 L352.4 445.0 L353.2 440.2 L354.1 435.5 L354.9 430.8 L355.8 426.0 L356.6 421.2 L357.5 416.5 L358.4 411.8 L359.3 407.0 L360.1 402.2 L361.1 397.5 L362.1 392.8 L363.0 388.0 L364.0 383.2 L364.9 378.5 L365.7 373.8 L366.6 369.0 L367.5 364.2 L368.3 359.5 L368.6 354.8 L368.6 350.0 Z" class="rotor"/>
+  <path d="M157.5 270.0 L158.2 261.6 L160.1 253.4 L163.4 245.3 L167.9 237.5 L173.6 230.0 L180.4 223.0 L188.3 216.5 L197.2 210.5 L207.0 205.3 L217.5 200.7 L228.7 196.9 L240.4 193.9 L252.6 191.7 L265.0 190.4 L277.5 190.0 L382.5 190.0 L382.5 350.0 L277.5 350.0 L265.0 349.6 L252.6 348.3 L240.4 346.1 L228.7 343.1 L217.5 339.3 L207.0 334.7 L197.2 329.5 L188.3 323.5 L180.4 317.0 L173.6 310.0 L167.9 302.5 L163.4 294.7 L160.1 286.6 L158.2 278.4 L157.5 270.0 Z" class="hub"/>
+  <path d="M70.0 270.0 L760.0 270.0" class="ghost"/>
+  <path d="M20.0 150.0 L190.0 150.0" class="flow"/>
+  <text x="20.0" y="140.0" text-anchor="start" class="flowname">Air</text>
+  <path d="M670.0 150.0 L810.0 150.0" class="flow"/>
+  <path d="M252.5 78.0 L180.0 65.0" class="lead"/>
+  <text x="180.0" y="69.0" text-anchor="end" class="value">Inlet Lip</text>
+  <path d="M350.0 94.0 L380.0 55.0" class="lead"/>
+  <text x="380.0" y="59.0" text-anchor="start" class="value">Tip Gap</text>
+  <path d="M442.5 135.0 L480.0 55.0" class="lead"/>
+  <text x="480.0" y="59.0" text-anchor="start" class="value">Stator Blades</text>
+  <path d="M601.0 102.5 L640.0 55.0" class="lead"/>
+  <text x="640.0" y="59.0" text-anchor="start" class="value">Outlet Nozzle</text>
+  <path d="M210.0 310.0 L150.0 370.0" class="lead"/>
+  <text x="150.0" y="374.0" text-anchor="end" class="value">Spinner</text>
+  <path d="M628.5 310.0 L710.0 390.0" class="lead"/>
+  <text x="710.0" y="394.0" text-anchor="start" class="value">Tail Cone</text>
+  <text x="477.2" y="245.0" text-anchor="middle" class="value">Room for Motor</text>
+  <path d="M242.5 485.0 L648.5 485.0" class="dim"/>
+  <text x="445.5" y="502.0" text-anchor="middle" class="value">Duct Length</text>
+</svg>

@@ -52,6 +52,7 @@
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <NCollection_List.hxx>
+#include <NCollection_Map.hxx>
 #include <Precision.hxx>
 #include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
@@ -997,6 +998,10 @@ std::string gap_measure(BRepAlgoAPI_Defeaturing& step, const TopoDS_Shape& befor
 }
 
 }  // namespace
+
+std::optional<double> radius_between_sides(const TopoDS_Face& face, const TopoDS_Edge& a, const TopoDS_Edge& b) {
+  return rounding_radius(face, a, b);
+}
 
 double unwrapped_extension(const std::vector<TopoDS_Shape>& beside, double extension) {
   double longest = extension;
@@ -2668,7 +2673,6 @@ ShapePtr round_layer(const Shape& drafted, const std::vector<const DraftRounds::
           }
           continue;
         }
-        fillet.Add(round.radius, edge);
         added.emplace_back(edge, &round);
         found = true;
         draft_trace("rounded again: " + drafted.edge_name(i));
@@ -2732,6 +2736,21 @@ ShapePtr round_layer(const Shape& drafted, const std::vector<const DraftRounds::
       throw std::runtime_error(words.no_meeting);
     }
   }
+  // The contours stop where their edges turn, as a fillet's do (round_edges):
+  // the arcs of a boss's foot across the ridge of a symmetric draft meet over
+  // it. Without that they are one closed walk, which is not valid or not made
+  // where the boss's seam ends at the ridge (W-252).
+  const auto add_edges = [&added](BRepFilletAPI_MakeFillet& maker) {
+    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> given;
+    for (const auto& [edge, round] : added) {
+      given.Add(edge);
+    }
+    maker.StopChainsAtTurns(given);
+    for (const auto& [edge, round] : added) {
+      maker.Add(round->radius, TopoDS::Edge(edge));
+    }
+  };
+  add_edges(fillet);
   build(fillet);
   // Which roundings the kernel could not make (mitcad#5411): each faulty
   // run of edges with the kernel's status and the roundings along it, and
@@ -2788,9 +2807,7 @@ ShapePtr round_layer(const Shape& drafted, const std::vector<const DraftRounds::
       } else {
         tighten_fillet(*again);
       }
-      for (const auto& [edge, round] : added) {
-        again->Add(round->radius, TopoDS::Edge(edge));
-      }
+      add_edges(*again);
       build(*again);
     }
   }

@@ -185,6 +185,38 @@ QString runDraftAnalysis(const QJsonObject& def, const PrintQuery& query, QJsonO
   return error.isString() ? userText(error.toString()) : QString();
 }
 
+QJsonObject draftSilhouetteQuery(const QJsonObject& def) {
+  QJsonObject query{{QStringLiteral("query"), QStringLiteral("draft_silhouette")}};
+  for (const QString& key :
+       {QStringLiteral("bodies"), QStringLiteral("pull"), QStringLiteral("occurrence"), QStringLiteral("flip")}) {
+    if (def.contains(key)) {
+      query.insert(key, def.value(key));
+    }
+  }
+  return query;
+}
+
+QString draftSilhouetteNote(const QJsonObject& answer, const BodyNames& name) {
+  const QString reason = answer.value(QStringLiteral("reason")).toString();
+  if (reason == QStringLiteral("no_solid")) {
+    return QObject::tr("Silhouette Curve needs a solid body. Mesh bodies have no surfaces to find it on.");
+  }
+  if (reason == QStringLiteral("several_components")) {
+    return QObject::tr("Silhouette Curve works in one component. Select solid bodies of one component only.");
+  }
+  if (reason == QStringLiteral("no_direction")) {
+    return QObject::tr("Silhouette Curve cannot follow this pull. For Pull Direction, pick an axis, edge, plane or "
+                       "planar face of the bodies' own component.");
+  }
+  QStringList names;
+  for (const QJsonValue& body : answer.value(QStringLiteral("left_out")).toArray()) {
+    names.append(name(body.toString()));
+  }
+  return names.isEmpty() ? QString()
+                         : QObject::tr("Silhouette Curve leaves out %1: mesh bodies have no surfaces to find it on.")
+                               .arg(names.join(QStringLiteral(", ")));
+}
+
 QString draftAnalysisText(const QJsonObject& answer, const BodyNames& name, const std::array<QColor, 3>& colors,
                           const QString& unit) {
   const double angle = answer.value(QStringLiteral("angle")).toDouble(kDefaultDraftAngle);

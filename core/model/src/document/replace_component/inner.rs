@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use crate::assembly::{Assembly, Occurrence};
 use crate::document::DocState;
 use crate::ids::{ComponentUid, OccurrenceUid};
+use crate::properties::PropertyOwner;
 use crate::transform::Transform;
 
 use super::{ReplaceMatch, TOLERANCE};
@@ -188,6 +189,37 @@ impl InnerMap {
         // One name each, the same whatever the order of the pairs.
         out.sort();
         out.dedup_by_key(|(c, _)| *c);
+        out
+    }
+
+    /// Each component and occurrence inside the replacement with the one
+    /// inside the replaced component whose stored properties it takes when
+    /// only the options change (mitcad#8163): the one of the same reference,
+    /// never another part at the same place.
+    pub(super) fn property_owners(&self, a: &Assembly) -> BTreeMap<PropertyOwner, PropertyOwner> {
+        let component = |uid: OccurrenceUid| {
+            a.occurrence(uid)
+                .map(|o| PropertyOwner::Component(o.component))
+        };
+        let mut out = BTreeMap::new();
+        for ((_, old), (new, how)) in &self.pairs {
+            if *how != ReplaceMatch::Name {
+                continue;
+            }
+            let occurrences = (
+                Some(PropertyOwner::Occurrence(*old)),
+                Some(PropertyOwner::Occurrence(*new)),
+            );
+            for pair in [occurrences, (component(*old), component(*new))] {
+                if let (Some(from), Some(to)) = pair
+                    && from != to
+                {
+                    // One each, the same whatever the order of the pairs.
+                    let kept = out.entry(to).or_insert(from);
+                    *kept = from.min(*kept);
+                }
+            }
+        }
         out
     }
 }

@@ -4,6 +4,7 @@
 use std::f64::consts::PI;
 
 use mitcad_airfoil::Outline;
+use mitcad_airfoil::estimate::estimate;
 
 /// The section laid into a plane: turned by `angle`, `chord` long, its
 /// leading edge at `at`, `blunt` thick at the trailing edge.
@@ -58,7 +59,7 @@ fn a_reversed_section_and_one_alike_at_both_ends() {
         })
         .collect();
     let (_, place) = Outline::from_loop(&ellipse, false).expect("a section");
-    assert!(!place.certain);
+    assert!(!place.certain && place.even && place.round_leads.is_none());
     assert!(Outline::from_loop(&ellipse[..5], false).is_err());
 }
 
@@ -130,4 +131,45 @@ fn a_blunt_trailing_edge_does_not_lead() {
             .1
             .blunt
     );
+}
+
+/// A plate with a round nose, bent along a parabola and cut off square to it,
+/// as a fan's blade is: its trailing edge is the cut's middle and not the
+/// corner that reaches farthest. On a small fan's blade, a tenth of the chord
+/// thick, the corner turned the angle without lift from −8° to +10°. (Thin
+/// airfoil theory: twice the camber, in radians, from the chord.)
+#[test]
+fn a_bent_plate_ends_in_the_middle_of_its_square_cut() {
+    for (camber, thickness) in [
+        (0.0, 0.2),
+        (0.07, 0.0625),
+        (0.07, 0.1),
+        (0.07, 0.125),
+        (0.07, 0.2),
+    ] {
+        let side = |i: i32, sign: f64| {
+            let x = (f64::from(i) / 60.0).powi(2);
+            let nose = (1.0 - (x / (2.25 * thickness)).sqrt()).max(0.0);
+            let half = 0.5 * sign * thickness * (1.0 - nose.powi(3));
+            let (s, c) = (4.0 * camber * (1.0 - 2.0 * x)).atan().sin_cos();
+            let y = 4.0 * camber * x * (1.0 - x);
+            [8.0 * (x - half * s), 8.0 * (y + half * c)]
+        };
+        let points: Vec<[f64; 2]> = (0..=60)
+            .rev()
+            .map(|i| side(i, 1.0))
+            .chain((1..=60).map(|i| side(i, -1.0)))
+            .collect();
+        // Its square end is the thicker one and would lead.
+        let (read, place) = Outline::from_loop(&points, true).expect("a section");
+        let what = format!("{camber} {thickness}: {place:?}");
+        assert_eq!(place.round_leads, Some(true), "{what}");
+        let off = [place.trailing[0] - 8.0, place.trailing[1]];
+        assert!(off[0].hypot(off[1]) < 0.08, "{what}");
+        let d = [0, 1].map(|k| place.trailing[k] - place.leading[k]);
+        let zero = (read.zero_lift() + d[1].atan2(d[0])).to_degrees();
+        let wanted = (-2.0 * camber).to_degrees();
+        assert!((zero - wanted).abs() < 1.5, "{what}: {zero}°");
+        estimate(&read, 5.0).expect("the lift on both sides of 0");
+    }
 }

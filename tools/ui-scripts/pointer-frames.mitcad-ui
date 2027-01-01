@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: MIT
+# The view follows a pointer that moves faster than its frames (mitcad#8159,
+# GitHub mitcad/Mitcad#2161), on pointer-frames.json, with every frame held
+# back by MITCAD_TEST_FRAME_HOLD_MS and MITCAD_LOG_TIMING=1. pointer-frames
+# sends 1200 moves there and half the way back and fails itself when a frame
+# shows an older place than it could, or the view rests elsewhere than the last
+# move asks for.
+#   1. An orbit of a small scene: lighter while it moves, for its frames are
+#      slow, and in full after the release without further input.
+#   2. The same orbit with the sketch open; the box, made before it, stays in
+#      sight.
+#   3. The camera still: across the sketch's lines (the last one under the
+#      pointer is hovered), a line's preview, and a point's drag, which commits
+#      once, in one undo step, where it was let go (within 0.5 mm, for the
+#      places are whole pixels; a frame's worth of moves is over 1 mm), and
+#      leaves no mark behind. The picture is taken once the drag's hint has
+#      faded.
+# Run by tools/ui-pointer-frames-test.sh (Linux) and
+# tools/ui-macos-pointer-frames-test.sh.
+expect-ever 'View area'
+wait-idle
+key F6
+wait-idle
+
+# 1.
+mark
+pointer-frames orbit 35 50 65 50
+wait-log '^View drawn in full after its motion: ' 30
+wait-log '^View navigation cost: ' 30
+wait-idle
+
+# 2.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F2 \(Sketch1\)'
+key F6
+wait-idle
+mark
+pointer-frames orbit 35 50 65 50
+wait-log '^View drawn in full after its motion: ' 30
+wait-idle
+command view.top
+key F6
+wait-idle
+
+# 3.
+mark
+pointer-frames move -25 4 35 4 c9
+command sketch.line
+sketch-click -30 -20
+pointer-frames move -28 -20 32 -24
+sketch-click 30 -22
+wait-log '^Added line c[0-9]+ from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+wait-idle
+capture-undo-depth before
+mark
+pointer-frames drag 15 8 25 20
+wait-log '^Dragged p[0-9]+ to \((19[.][5-9]|20[.][0-4])[0-9]*, (13[.][5-9]|14[.][0-4])[0-9]*\)$'
+wait-log '^Message band freed: hint Drag: ' 30
+wait-idle
+expect-undo-depth ${before} 1
+sketch-move -30 5
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/dragged.png'
+command view.style.shaded
+wait-idle
+command view.style.visible_edges
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/dragged.png' same
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'TestDriver: FAIL'

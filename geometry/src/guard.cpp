@@ -26,6 +26,7 @@
 #include <Standard_Failure.hxx>
 #include <Standard_OutOfMemory.hxx>
 
+#include "mitcad/geometry/cancel.hpp"
 #include "util.hpp"
 
 #ifdef _WIN32
@@ -35,6 +36,73 @@
 #endif
 
 namespace mitcad::geometry {
+
+namespace {
+
+// The steps open on a thread that may take their failures out of the process's
+// count (detail::ApartFromCount), one inside the other: `depth` of them, linked
+// while there is one. The thread's own and not the steps', which a crash leaves
+// behind on the stack.
+struct ThreadSteps {
+  int depth = 0;
+  const CancelSource* source = nullptr; // what stops the thread, as the outermost began
+  bool given_up = false;
+  ThreadSteps* previous = nullptr;
+  ThreadSteps* next = nullptr;
+};
+thread_local ThreadSteps t_apart;
+
+// The process's count of failed allocations without those of steps that stand
+// without them: `forgotten` were theirs, `uncounted` the std::bad_alloc that
+// only a thread's count has (count_uncounted). While such a step runs, on any
+// thread, the count stays at `settled`, its value before it: a memory guard,
+// which looks from a thread of its own, never sees a failure that is about to
+// be forgotten, and sees one of other work once the step is done.
+// A step that was asked to stop holds the count no longer (W-1035): a kernel
+// call given up by a cancel or the time limit goes on in its join, perhaps for
+// good, while the next commands run. Its result is dropped, and its failures
+// stay in the count once it was seen so, as a count that fell again would hide
+// a later failure.
+struct ProcessCount {
+  std::mutex mutex;
+  ThreadSteps* first = nullptr;
+  std::size_t settled = 0;
+  std::size_t forgotten = 0;
+  std::size_t uncounted = 0;
+
+  std::size_t now() const noexcept { return Standard_OutOfMemory::NbRaised() + uncounted - forgotten; }
+
+  // Whether a step holds the count; notes those given up.
+  bool held() noexcept {
+    bool any = false;
+    for (ThreadSteps* steps = first; steps != nullptr; steps = steps->next) {
+      steps->given_up = steps->given_up || (steps->source != nullptr && steps->source->cancel_requested());
+      any = any || !steps->given_up;
+    }
+    return any;
+  }
+};
+ProcessCount g_failed;
+
+// Closes this thread's steps but the `keep` outermost: a crash that brings the
+// thread back to a point round them runs none of their destructors, and the
+// count would stay as it was for good.
+void close_apart(int keep) noexcept {
+  if (t_apart.depth == keep) {
+    return;
+  }
+  const std::lock_guard<std::mutex> lock(g_failed.mutex);
+  t_apart.depth = keep;
+  if (keep == 0) {
+    (t_apart.previous != nullptr ? t_apart.previous->next : g_failed.first) = t_apart.next;
+    if (t_apart.next != nullptr) {
+      t_apart.next->previous = t_apart.previous;
+    }
+    t_apart = ThreadSteps{};
+  }
+}
+
+} // namespace
 
 #ifdef _WIN32
 namespace {
@@ -69,6 +137,7 @@ thread_local Recovery* t_recovery = nullptr;
 struct Recovery {
   CONTEXT context{};
   Recovery* outer;
+  const int apart = t_apart.depth; // the steps open round it
   std::terminate_handler before;
   // OCCT's handler turned a crash on this thread into an exception since
   // this point was set: its message, and whether it was a stack overflow.
@@ -97,6 +166,7 @@ void recover_or_terminate() {
   if (recovery != nullptr && recovery->converted) {
     recovery->converted = false;
     recovery->resumed = true;
+    close_apart(recovery->apart); // (before the frames go, a source of theirs with them)
     RtlRestoreContext(&recovery->context, nullptr);
   }
   std::terminate_handler before = nullptr;
@@ -241,6 +311,7 @@ thread_local Recovery* t_recovery = nullptr;
 struct Recovery {
   sigjmp_buf jump{};
   Recovery* outer;
+  const int apart = t_apart.depth; // the steps open round it
   // An error handler of OCCT's (OCC_CATCH_SIGNALS) set where the operation's
   // work starts: OCCT's handler jumps to the nearest one, this one where the
   // work has none of its own, and the handlers of the frames left behind by
@@ -300,6 +371,7 @@ void recover_converted_crash() {
   }
   recovery->converted = 0;
   recovery->mark.reset();
+  close_apart(recovery->apart); // (before the frames go, a source of theirs with them)
   siglongjmp(recovery->jump, 1);
 }
 
@@ -346,6 +418,7 @@ void call_recoverable(void (*call)(void*), void* work) {
   if (setjmp(recovery.mark->Label()) != 0) {
     // OCCT's handler jumped here (no handler of OCCT's own was nearer):
     // its exception, as OCC_CATCH_SIGNALS throws it.
+    close_apart(recovery.apart);
     recovery.mark->Raise();
   }
   call(work);
@@ -456,7 +529,15 @@ void catch_occt_crashes() {
 
 void run_operation(const char* operation, const std::function<void()>& work) { detail::run(operation, work); }
 
-std::size_t failed_allocations() { return Standard_OutOfMemory::NbRaised(); }
+std::size_t failed_allocations() {
+  const std::lock_guard<std::mutex> lock(g_failed.mutex);
+  return g_failed.held() ? g_failed.settled : g_failed.now();
+}
+
+std::size_t failed_allocations_so_far() {
+  const std::lock_guard<std::mutex> lock(g_failed.mutex);
+  return g_failed.now();
+}
 
 std::size_t failed_allocations_in_thread() { return Standard_OutOfMemory::NbRaisedInThread(); }
 
@@ -521,6 +602,52 @@ bool refusal_asked(const char* operation) {
 void throw_if_allocation_failed(std::size_t before) {
   if (failed_allocations_in_thread() != before) {
     throw std::bad_alloc();
+  }
+}
+
+ApartFromCount::ApartFromCount() noexcept {
+  const std::lock_guard<std::mutex> lock(g_failed.mutex);
+  if (t_apart.depth++ > 0) {
+    return;
+  }
+  if (!g_failed.held()) {
+    g_failed.settled = g_failed.now();
+  }
+  t_apart.source = cancel_source();
+  t_apart.next = g_failed.first;
+  if (t_apart.next != nullptr) {
+    t_apart.next->previous = &t_apart;
+  }
+  g_failed.first = &t_apart;
+}
+
+ApartFromCount::~ApartFromCount() { close_apart(t_apart.depth - 1); }
+
+void ApartFromCount::forget(std::size_t before) noexcept {
+  const std::size_t own = failed_allocations_in_thread() - before;
+  // (The count is unsigned: what is added wraps it back to `before`.)
+  Standard_OutOfMemory::AddRaisedInThread(std::size_t{0} - own);
+  const std::lock_guard<std::mutex> lock(g_failed.mutex);
+  // (Those of a step seen as given up may have been seen in the count.)
+  if (!t_apart.given_up) {
+    g_failed.forgotten += own;
+  }
+}
+
+void FailedAllocationTold::count_uncounted() noexcept {
+  if (failed_allocations_in_thread() == m_before) {
+    Standard_OutOfMemory::AddRaisedInThread(1);
+    ++m_before;
+    // (In the process's count too: a step that forgets its failures takes
+    // this one out of both.)
+    const std::lock_guard<std::mutex> lock(g_failed.mutex);
+    ++g_failed.uncounted;
+  }
+}
+
+FailedAllocationTold::~FailedAllocationTold() {
+  if (failed_allocations_in_thread() != m_before) {
+    note_failed_allocation();
   }
 }
 

@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/sketch-create-fit.mitcad-ui (mitcad#8197): the component Block (O1), a 60 x 40 x 40 box (F1) centered on the global origin, its top face F1:top at Z = 20 in the design; the component Post (O2), a 10 x 10 x 120 box (F2) at x 150, its body hidden until the script shows it; Block active, with Sketch1 (F3), a rectangle on its XY plane, hidden, for Edit Sketch."},
+  {"cmd": "create_component", "name": "Block", "transform": {"translation": [0, 0, -20]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-30, -20], "length": 60, "width": 40, "height": 40, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Post", "transform": {"translation": [150, 0, 0]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-5, -5], "length": 10, "width": 10, "height": 120, "operation": "new_body"}},
+  {"cmd": "set_body_visible", "uid": "F2.b0", "visible": false},
+  {"cmd": "activate_component", "component": "Block"},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [-10, -5], "width": 20, "height": 10},
+  {"cmd": "set_feature_visible", "uid": "F3", "visible": false}
+]

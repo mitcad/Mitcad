@@ -6,6 +6,7 @@
 # check-all sources: geometry/analysis/src/interference.cpp core/cpp/bridge/analysis.cpp tools/cli
 # check-all sources: app/commands/InspectCommands.cpp app/framework/CommandSession.cpp
 # check-all sources: geometry/analysis/src/measure.cpp core/model-leaves/src/assembly_path.rs
+# check-all alone: a cancelled probe has a second to end
 # Long live MCP model queries (mitcad#2540), through the real UI on Xvfb and
 # the actual MCP bridge (`mitcad-cli mcp --connect`), two clients at once. A
 # design of two 60 x 40 x 20 blocks that overlap by half (24000 mm³). The

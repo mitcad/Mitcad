@@ -86,11 +86,19 @@ impl<K: Kernel> Document<K> {
         !path.is_empty()
     }
 
-    /// Whether a plate item's body or occurrence is in the design now.
+    /// Whether a plate item's body or occurrence is in the design now: not
+    /// one that a Remove Component step took out (mitcad#8216).
     pub(crate) fn plate_target_exists(&self, target: &PlateTarget) -> bool {
         match target {
-            PlateTarget::Body(uid) => self.body_shape(*uid).is_some(),
-            PlateTarget::Occurrence(path) => self.path_exists(path),
+            PlateTarget::Body(uid) => {
+                self.body_shape(*uid).is_some()
+                    && !self
+                        .body_component(*uid)
+                        .is_some_and(|component| self.state.is_removed(component))
+            }
+            PlateTarget::Occurrence(path) => {
+                self.path_exists(path) && !self.state.ended_placements().ends(path)
+            }
         }
     }
 
@@ -520,7 +528,7 @@ impl<K: Kernel> Document<K> {
     pub(crate) fn unplaced(&self) -> Vec<(BodyUid, Option<Vec<OccurrenceUid>>)> {
         let instances = self.instances();
         let mut out = Vec::new();
-        for body in self.bodies() {
+        for body in self.live_bodies() {
             let uid = body.uid;
             if !self.printed_body(uid) || self.has_plate_item(uid) || self.is_reference_body(uid) {
                 continue;

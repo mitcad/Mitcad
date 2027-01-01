@@ -41,6 +41,7 @@ fn op(lines: Vec<Contour>, bottom: f64, step_down: f64) -> TraceOp {
         preserve_order: false,
         order_by_depth: false,
         hop: None,
+        fades: Fades::default(),
     }
 }
 

@@ -49,9 +49,11 @@ namespace {
 // kernel_build_id, so stored results of an older one are not read.
 // Format 2 (mitcad#841) keeps the edges' and vertices' names and faces,
 // format 3 (mitcad#1106) the infos after the notes; format 4 (mitcad#1142)
-// keeps exact source-profile names for one-sided open boundary edges.
+// keeps exact source-profile names for one-sided open boundary edges; format 6
+// (mitcad#8151, W-768; format 5 the vertices' alone) the names before a join
+// merged its faces.
 constexpr char kMagic[4] = {'M', 'C', 'S', 'H'};
-constexpr std::uint32_t kFormat = 4;
+constexpr std::uint32_t kFormat = 6;
 
 class Writer {
 public:
@@ -257,6 +259,31 @@ std::string serialize_shape(const Shape& shape) {
   }
   write_values(out, shape.measured());
   write_values(out, shape.bounds());
+  // The names before the merges of joins (format 6): for each its faces' names,
+  // then its faces, edges and vertices, an index as itself + 1, 0 for none.
+  out.u32(static_cast<std::uint32_t>(shape.former_names().size()));
+  for (const auto& former : shape.former_names()) {
+    out.u32(static_cast<std::uint32_t>(former->names->size()));
+    for (const NameList& names : *former->names) {
+      out.u32(static_cast<std::uint32_t>(names.size()));
+      for (const std::string& name : names) {
+        out.text(name);
+      }
+    }
+    for (const std::vector<Shape::FormerPlace>* places : {&former->faces, &former->edges, &former->vertices}) {
+      out.u32(static_cast<std::uint32_t>(places->size()));
+      for (const Shape::FormerPlace& place : *places) {
+        out.u32(static_cast<std::uint32_t>(place.index + 1));
+        out.u32(static_cast<std::uint32_t>(place.part));
+        out.u32(static_cast<std::uint32_t>(place.parts));
+        out.u32(static_cast<std::uint32_t>(place.number + 1));
+        out.u32(static_cast<std::uint32_t>(place.faces.size()));
+        for (const int f : place.faces) {
+          out.u32(static_cast<std::uint32_t>(f));
+        }
+      }
+    }
+  }
   return out.take();
 }
 
@@ -266,7 +293,7 @@ ShapePtr deserialize_shape(std::string_view data) {
     throw std::runtime_error("stored shape: not a shape");
   }
   const std::uint32_t format = in.u32();
-  if (format != 3 && format != kFormat) {
+  if (format != 3 && format != 4 && format != kFormat) {
     throw std::runtime_error("stored shape: format " + std::to_string(format) + " is not " +
                              std::to_string(kFormat));
   }
@@ -362,6 +389,49 @@ ShapePtr deserialize_shape(std::string_view data) {
   if (const auto bounds = read_values<6>(in)) {
     shape->set_bounds(*bounds);
   }
+  Shape::FormerLayers layers;
+  for (std::uint32_t left = format >= 6 ? in.u32() : 0; left > 0; --left) {
+    auto former = std::make_shared<Shape::FormerNames>();
+    auto then = std::make_shared<std::vector<NameList>>();
+    const std::uint32_t count = in.u32();
+    for (std::uint32_t f = 0; f < count; ++f) {
+      NameList names;
+      const std::uint32_t own = in.u32();
+      for (std::uint32_t k = 0; k < own; ++k) {
+        names.push_back(in.text());
+      }
+      then->push_back(std::move(names));
+    }
+    const auto read_places = [&in, count](std::vector<Shape::FormerPlace>& places, int most) {
+      const std::uint32_t size = in.u32();
+      for (std::uint32_t i = 0; i < size; ++i) {
+        const std::uint32_t index = in.u32();
+        Shape::FormerPlace place;
+        place.part = static_cast<int>(in.u32());
+        place.parts = static_cast<int>(in.u32());
+        place.number = static_cast<int>(in.u32()) - 1;
+        const std::uint32_t at = in.u32();
+        if (index > static_cast<std::uint32_t>(most) || at > count) {
+          throw std::runtime_error("stored shape: a former name of what the shape does not have");
+        }
+        place.index = static_cast<int>(index) - 1;
+        for (std::uint32_t k = 0; k < at; ++k) {
+          const std::uint32_t f = in.u32();
+          if (f >= count) {
+            throw std::runtime_error("stored shape: a former name of a face it does not have");
+          }
+          place.faces.push_back(static_cast<int>(f));
+        }
+        places.push_back(std::move(place));
+      }
+    };
+    read_places(former->faces, faces);
+    read_places(former->edges, edges);
+    read_places(former->vertices, vertices);
+    former->names = std::move(then);
+    layers.push_back(std::move(former));
+  }
+  shape->set_former_names(std::move(layers));
   if (!in.done()) {
     throw std::runtime_error("stored shape: data after the shape");
   }
@@ -421,6 +491,19 @@ std::size_t memory_estimate(const Shape& shape) {
   }
   for (int i = 0; i < shape.vertex_count(); ++i) {
     bytes += kVertex + shape.vertex_name(i).size();
+  }
+  for (const auto& former : shape.former_names()) {
+    for (const NameList& names : *former->names) {
+      bytes += sizeof(NameList);
+      for (const std::string& name : names) {
+        bytes += name.size() + sizeof(std::string);
+      }
+    }
+    for (const std::vector<Shape::FormerPlace>* places : {&former->faces, &former->edges, &former->vertices}) {
+      for (const Shape::FormerPlace& place : *places) {
+        bytes += sizeof place + place.faces.size() * sizeof(int);
+      }
+    }
   }
   return bytes;
 }

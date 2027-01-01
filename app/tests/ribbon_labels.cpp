@@ -72,6 +72,18 @@ void labelTests() {
   // of each (mitcad#7123: they read Inspect Balloon and Inspect Table).
   CHECK(mitcad::defaultShortLabel(QStringLiteral("drawing.inspection_balloon")) == QStringLiteral("Inspection"));
   CHECK(mitcad::defaultShortLabel(QStringLiteral("drawing.inspection_table")) == QStringLiteral("Table"));
+  // Linear Dimension's and Radial Dimension's names are too wide: each
+  // caption is made of words of its command's name, and the two differ
+  // (mitcad#7970: they read Face Distance and Face Radius).
+  const QString linear = mitcad::defaultShortLabel(QStringLiteral("solid.linear_dimension"));
+  const QString radial = mitcad::defaultShortLabel(QStringLiteral("solid.radial_dimension"));
+  for (const QString& word : linear.split(QLatin1Char(' '))) {
+    CHECK(QStringLiteral("Linear Dimension").split(QLatin1Char(' ')).contains(word));
+  }
+  for (const QString& word : radial.split(QLatin1Char(' '))) {
+    CHECK(QStringLiteral("Radial Dimension").split(QLatin1Char(' ')).contains(word));
+  }
+  CHECK(linear != radial);
   // The drawing view sketch's Finish Sketch keeps its name in English; a
   // language shortens it where the name is too wide (mitcad#5882).
   CHECK(mitcad::defaultShortLabel(QStringLiteral("drawing.sketch_finish")) == QStringLiteral("Finish Sketch"));

@@ -42,6 +42,8 @@ pub struct PartInfo {
     pub length: Option<(ParamId, f64)>,
     /// The directions used by the evaluated end cuts.
     pub end_tilts: [Option<Tilt>; 2],
+    /// The turns of those that lean in any direction (mitcad#8196).
+    pub end_turns: [Option<f64>; 2],
 }
 
 impl PartInfo {
@@ -504,13 +506,15 @@ pub fn part_option_values(
 }
 
 /// What a list says of a BUILD part: its source's library record, its
-/// designation and its article number.
+/// designation and its article number; of an inserted library part also
+/// what it is changed from (mitcad#8163).
 #[derive(Debug, Clone, PartialEq)]
 #[doc(hidden)]
 pub struct ListEntry {
     pub library: crate::library::LibraryRef,
     pub designation: String,
     pub part_number: String,
+    pub modified: Option<crate::document::Modified>,
 }
 
 impl<K: Kernel> Document<K> {
@@ -553,6 +557,7 @@ impl<K: Kernel> Document<K> {
             .filter(|r| r.status.is_ok())
             .and_then(|r| r.output.as_ref());
         let end_tilts = output.map_or([None; 2], |o| o.extras.end_tilts);
+        let end_turns = output.map_or([None; 2], |o| o.extras.end_turns);
         let mut mounts = output
             .and_then(|o| o.extras.mounts.as_ref())
             .map(|m| (**m).clone())
@@ -584,6 +589,7 @@ impl<K: Kernel> Document<K> {
             middles,
             length,
             end_tilts,
+            end_turns,
         })
     }
 
@@ -612,6 +618,7 @@ impl<K: Kernel> Document<K> {
             library,
             designation,
             part_number,
+            modified: None,
         })
     }
 

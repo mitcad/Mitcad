@@ -23,7 +23,11 @@
 #     along the arrow over the arrow's pixels from the opposite corner,
 #     times the scale (to the drag's step and two pixels).
 #   - OK inserts at the values the drags left. Then the drawing into the
-#     edited sketch, OK, and one Undo takes that whole insert back
+#     edited sketch, where Flip Horizontal and Angle 90 keep its lower left
+#     corner at Lower left at X and Y and its handles at its corners
+#     (mitcad#8204): the top left one dragged keeps the drawing's bottom
+#     right corner, the middle's square dragged moves it as it is oriented.
+#     OK inserts it so, and one Undo takes that whole insert back
 #     ("Insert SVG into Sketch1"); the next Undo is the new sketch's
 #     insert ("Insert logo.svg"), whole: after it nothing is left to undo.
 #
@@ -47,7 +51,7 @@ preview() {
   PREVIEW=""
   for _ in $(seq 1 30); do
     PREVIEW=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" |
-      sed -n 's/^Insert SVG preview: scale \([-0-9.e+]*\), lower left at (\([-0-9.e+]*\), \([-0-9.e+]*\)), \([-0-9.e+]*\) x \([-0-9.e+]*\) mm, upper right at (\([-0-9.e+]*\), \([-0-9.e+]*\))$/\1 \2 \3 \4 \5 \6 \7/p' |
+      sed -n 's/^Insert SVG preview: scale \([-0-9.e+]*\), lower left at (\([-0-9.e+]*\), \([-0-9.e+]*\)), \([-0-9.e+]*\) x \([-0-9.e+]*\) mm, upper right at (\([-0-9.e+]*\), \([-0-9.e+]*\)).*$/\1 \2 \3 \4 \5 \6 \7/p' |
       tail -1)
     [ -n "$PREVIEW" ] && [ "$PREVIEW" != "$1" ] && return
     sleep 0.2
@@ -83,9 +87,11 @@ world() {
     sed -n 's/.*, knob \([-0-9.]*\),\([-0-9.]*\),\([-0-9.]*\), color .*/\1 \2 \3/p'
 }
 
-# corners_at what: each handle's knob, logged since the mark, at its
-# corner of the box the preview gives (0 top left, 1 top right, 2 bottom
-# right, 3 bottom left) in the design, to the log's six places.
+# corners_at what [turned]: each handle's knob, logged since the mark, at
+# its corner of the box the preview gives (0 top left, 1 top right, 2 bottom
+# right, 3 bottom left) in the design, to the log's six places. With
+# "turned" the drawing is flipped once and turned a quarter: its own top left
+# corner lies across the box from where it is otherwise, its bottom right too.
 corners_at() {
   local c w expected s x y u v
   read -r s x y _ _ u v <<< "$PREVIEW"
@@ -96,6 +102,10 @@ corners_at() {
       1) expected="$u $v 0" ;;
       2) expected="$u $y 0" ;;
       *) expected="$x $y 0" ;;
+    esac
+    case "${2:-}$c" in
+      turned0) expected="$u $y 0" ;;
+      turned2) expected="$x $v 0" ;;
     esac
     w=$(world "$c")
     awk -v w="$w" -v e="$expected" 'BEGIN { if (split(w, a, " ") != 3) exit 1; split(e, b, " ");
@@ -196,6 +206,35 @@ drag_by_model() {
     ui_fail "corner $corner dragged to Scale $dragged, the model distance gives $(cut -d' ' -f1 < "$WORK/expected") (within $(cut -d' ' -f2 < "$WORK/expected"))"
   echo "ok   Scale $dragged from $2 pixels: the model distance's $(cut -d' ' -f1 < "$WORK/expected")"
   settled
+}
+
+# handles_in_reach what key...: zooms out about the middle of the view's free
+# room, a notch at a time, until each of these handles (scale.0, x+y) lies
+# there with 70 pixels round it: the room for a drag of 60. A handle outside
+# the window or under a card takes no press.
+handles_in_reach() {
+  local what=$1 n key hx hy out
+  shift
+  for n in 0 1 2 3 4 5 6 7 8 9 10; do
+    out=""
+    for key in "$@"; do
+      read -r hx hy <<< "$(at "Manipulator $PANEL $key")"
+      [ -n "$hy" ] || ui_fail "$what: no place logged for the handle $key"
+      if ui_view_covered $((hx - 70)) $((hy - 70)) || ui_view_covered $((hx + 70)) $((hy + 70)); then
+        out="$key at $hx,$hy"
+      fi
+    done
+    if [ -z "$out" ]; then
+      echo "ok   $what (after $n zoom notches)"
+      return
+    fi
+    ui_mark
+    ui_step "zoom out a notch"             xdotool mousemove $(UI_VIEW_FREE=1 ui_view_at 50 50) click 5
+    ui_expect_new "Manipulator $PANEL $1 at " "the handles placed again"
+    ui_wait_idle
+    ui_sync
+  done
+  ui_fail "$what: still out of reach after the zooms: $out"
 }
 
 ui_start_display
@@ -304,8 +343,46 @@ ui_expect_new "Insert SVG preview: scale 0.5, lower left at (10, 20), 50 x 30 mm
   "drawn where the values put it in the edited sketch"
 settled
 corners_at "in the edited sketch the knobs at the box's corners"
+
+echo "--- Flipped and turned: the lower left corner stays, the handles go along"
+# Lower left at (20, 22): flipped left to right, then turned a quarter, the
+# drawing lies left of and below it, 30 mm wide and 50 mm high, round the
+# middle of the view the sketch opened in.
+ui_step "lower left at X 20"               ui_type_in "Panel $PANEL input x" "20"
+ui_step "lower left at Y 22"               ui_type_in "Panel $PANEL input y" "22"
+ui_step "angle 90 deg"                     ui_type_in "Panel $PANEL input angle" "90 deg"
+ui_wait_idle
+ui_mark
+ui_step "Flip Horizontal"                  ui_click_logged "Panel $PANEL input flip_x"
+ui_expect_new "Insert SVG preview: scale 0.5, lower left at (20, 22), 50 x 30 mm, upper right at (-10, -28), angle 90, flip horizontal" \
+  "flipped, then turned about the lower left corner"
+settled
+corners_at "the knobs at the oriented drawing's corners" turned
+handles_in_reach "the corner's and the middle's handles in the open view" scale.0 x+y
+BEFORE=$PREVIEW
+ui_mark
+ui_step "drag the top left corner out"     drag_along 0 60
+ui_expect_new "Manipulator $PANEL scale dragged to " "the corner's drag ended"
+settled
+check "a larger scale, the drawing's bottom right corner kept" \
+  "s > s0 * 1.05 && (x - x0) ^ 2 < 1e-12 && (v - v0) ^ 2 < 1e-12 && u < u0 && y > y0 && (x - u - 60 * s) ^ 2 < 1e-12 && (y - v - 100 * s) ^ 2 < 1e-12"
+corners_at "the knobs at the dragged drawing's corners" turned
+BEFORE=$PREVIEW
+ui_mark
+ui_step "drag the middle's square"         ui_drag_from "Manipulator $PANEL x+y" $((30 * UI_SCALE)) $((-20 * UI_SCALE))
+ui_expect_new "Manipulator $PANEL x+y dragged to " "the square's drag ended"
+settled
+check "moved, the scale and the orientation as they were" \
+  "s == s0 && (x - x0) ^ 2 + (y - y0) ^ 2 > 0.01 && (u - u0 - x + x0) ^ 2 < 1e-12 && (v - v0 - y + y0) ^ 2 < 1e-12"
+corners_at "the knobs at the moved drawing's corners" turned
+ui_mark
+ui_step "scale 0.5 again"                  ui_type_in "Panel $PANEL input scale" "0.5"
+settled
+read -r S X0 Y0 _ <<< "$PREVIEW"
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
+ui_expect_new "Insert SVG: scale $S, lower left at ($X0, $Y0), bands off, angle 90, flip horizontal" \
+  "inserted with the orientation the panel drew"
 ui_expect_new "Inserted logo.svg into Sketch1: " "inserted into the edited sketch"
 ui_expect_new ", 50 x 30 mm" "50 x 30 mm"
 ui_wait_idle

@@ -42,6 +42,7 @@
 #include "../projects/ProjectPicker.hpp"
 #include "FileDialogs.hpp"
 #include "LeftOutWings.hpp"
+#include "LinkedFiles.hpp"
 #include "NewDesignPreset.hpp"
 #include "OwnDesignPresets.hpp"
 #include "Projects.hpp"
@@ -268,6 +269,7 @@ void MainWindow::saveComponentAsDesign(const QString& component, const QString& 
   if (project) {
     m_remote->waitForBranch();
   }
+  const QString over = cloudContentBefore(absolute);
   // Through runModelCommand, which refreshes the scene, the browser and
   // the timeline afterwards: a replaced component is linked from now on.
   QJsonObject result;
@@ -311,6 +313,11 @@ void MainWindow::saveComponentAsDesign(const QString& component, const QString& 
   } else {
     showHint(status);
   }
+  if (!project) {
+    // In a MitCad Cloud project: uploaded as a save is. After the line above,
+    // which would hide why it cannot be.
+    uploadWrittenDesign(absolute, over);
+  }
 }
 
 QString MainWindow::askComponentDesignFile(const QString& title, const QString& logName, const QString& shown,
@@ -342,7 +349,7 @@ QString MainWindow::askComponentDesignFile(const QString& title, const QString& 
   }
   if (path.isEmpty()) {
     const QString folder =
-        m_filePath.isEmpty() ? dialogFolder(DialogGroup::Open) : QFileInfo(m_filePath).absolutePath();
+        m_filePath.isEmpty() ? dialogFolder(DialogGroup::Open) : documentFolder();
     path = dialogSaveFileName(this, tr("Save Design File"),
                               QDir(folder).filePath(shown + QStringLiteral(".mitcad")),
                               tr("MitCad designs (*.mitcad)"));
@@ -392,11 +399,20 @@ QString MainWindow::askComponentDesignFile(const QString& title, const QString& 
       }
     }
   }
+  if (m_inPlaceHolder && saveComponentClash(absolute, m_filePath, {}) == SaveComponentClash::Design) {
+    // The assembly around the design edited in place waits unsaved in this
+    // window: its file is not written over either (mitcad#8060).
+    qDebug().noquote() << QStringLiteral("%1 refused: %2 is the holder's file").arg(logName, absolute);
+    sheetWarning(this, title,
+                 tr("Could not save %1 over %2, the assembly this design is edited in place in: choose another file.")
+                     .arg(shown, QDir::toNativeSeparators(absolute)));
+    return QString();
+  }
   // Not over the design's own file or a file it links, however the path is
   // spelled (mitcad#1148): a name that differs only in case on a disk that
   // ignores it, a path through a link or with "..".
   const QStringList linked = linkedFiles(queryObject({{QStringLiteral("query"), QStringLiteral("components")}}), base);
-  const SaveComponentClash clash = saveComponentClash(absolute, m_filePath, linked);
+  const SaveComponentClash clash = saveComponentClash(absolute, editedDesignFile(), linked);
   if (clash != SaveComponentClash::None) {
     const bool own = clash == SaveComponentClash::Design;
     qDebug().noquote() << QStringLiteral("%1 refused: %2 is %3")
@@ -476,6 +492,7 @@ bool MainWindow::newComponentInOwnFile(const QString& requested, bool editAfter)
   if (versioned) {
     m_remote->waitForBranch();
   }
+  const QString over = cloudContentBefore(absolute);
   const QString base = documentFolder();
   const QString label = QStringLiteral("New Component %1 in Its Own File").arg(name);
   beforeCountedSteps();
@@ -536,13 +553,21 @@ bool MainWindow::newComponentInOwnFile(const QString& requested, bool editAfter)
   } else {
     showHint(status);
   }
+  // In a MitCad Cloud project: uploaded as a save is, before the design that
+  // links it is.
+  const QString notQueued = versioned ? QString() : uploadWrittenDesign(absolute, over);
 
   // Edit in Place once New Component's panel has closed: the window takes
   // no change while a command is open.
   if (editAfter) {
-    const auto start = [this, component] {
+    const auto start = [this, component, absolute, notQueued] {
       qDebug().noquote() << QStringLiteral("New Component in Its Own File: Edit in Place of %1").arg(component);
       editInPlace(component);
+      if (!notQueued.isEmpty() && m_inPlaceHolder && sameFile(m_inPlaceFile, absolute)) {
+        // The mode's own line hides it: said again once the mode has ended,
+        // unless a save in it is queued.
+        m_sourceSaveProblem = notQueued;
+      }
     };
     if (m_session != nullptr) {
       auto connection = std::make_shared<QMetaObject::Connection>();
@@ -595,7 +620,7 @@ void MainWindow::saveAsSingleBody(const QString& occurrence, const QString& name
                             .arg(leftOut);
 
   const QString folder =
-      m_filePath.isEmpty() ? dialogFolder(DialogGroup::Open) : QFileInfo(m_filePath).absolutePath();
+      m_filePath.isEmpty() ? dialogFolder(DialogGroup::Open) : documentFolder();
   QString path = dialogSaveFileName(this, tr("Save Single Body Design"),
                                     QDir(folder).filePath(tr("%1 Single Body").arg(shown) + QStringLiteral(".mitcad")),
                                     tr("MitCad designs (*.mitcad)"));
@@ -612,7 +637,10 @@ void MainWindow::saveAsSingleBody(const QString& occurrence, const QString& name
   // spelled (as Save Component as Design, mitcad#1148).
   const QString base = documentFolder();
   const QStringList linked = linkedFiles(queryObject({{QStringLiteral("query"), QStringLiteral("components")}}), base);
-  const SaveComponentClash clash = saveComponentClash(absolute, m_filePath, linked);
+  SaveComponentClash clash = saveComponentClash(absolute, editedDesignFile(), linked);
+  if (clash == SaveComponentClash::None && m_inPlaceHolder) {
+    clash = saveComponentClash(absolute, m_filePath, {}); // nor over the assembly around it
+  }
   if (clash != SaveComponentClash::None) {
     const bool own = clash == SaveComponentClash::Design;
     qDebug().noquote() << QStringLiteral("Save as Single Body refused: %1 is %2")
@@ -630,6 +658,7 @@ void MainWindow::saveAsSingleBody(const QString& occurrence, const QString& name
   if (project) {
     m_remote->waitForBranch();
   }
+  const QString over = cloudContentBefore(absolute);
   // The design does not change: no refresh of the scene.
   QJsonObject result;
   if (!runCommand({{QStringLiteral("cmd"), QStringLiteral("save_as_single_body")},
@@ -675,6 +704,9 @@ void MainWindow::saveAsSingleBody(const QString& occurrence, const QString& name
     showWarning(status);
   } else {
     showHint(status);
+  }
+  if (!project) {
+    uploadWrittenDesign(absolute, over); // as Save Component as Design's file
   }
 }
 

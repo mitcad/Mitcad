@@ -12,7 +12,7 @@
 
 use std::collections::BTreeSet;
 use std::f64::consts::{PI, TAU};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use super::EntityUid;
 use super::geometry::{Curve2, P2};
@@ -201,9 +201,9 @@ fn the_regions_of_a_dense_drawing_are_fast() {
     } else {
         Duration::from_secs(4)
     };
-    let start = Instant::now();
+    let start = mitcad_test_time::ThreadClock::start();
     let found = regions(&curves);
-    let time = start.elapsed();
+    let time = start.took();
     assert_eq!(found.len(), 2);
     mitcad_test_time::assert_within("the regions of 44 000 segments", time, limit);
 }

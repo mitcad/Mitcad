@@ -3,13 +3,15 @@
 # check-all sources: app/commands/ExtrudeCommands.cpp app/commands/SketchCurvePicks.cpp app/framework/CommandSession.cpp app/framework/TestDriver.cpp
 # check-all sources: tools/ui-scripts/extrude-thin-open-curve.mitcad-ui tools/ui-scripts/extrude-thin-open-curve.json
 # check-all sources: tools/cli
-# An open spline clicked in Extrude without changing Type (mitcad#2594)
-# through the real UI, the shared input script
+# Open curves clicked in Extrude without changing Type (mitcad#2594,
+# mitcad#8067) through the real UI, the shared input script
 # tools/ui-scripts/extrude-thin-open-curve.mitcad-ui on a design that
 # mitcad-cli makes (tools/ui-scripts/extrude-thin-open-curve.json): a sketch
-# with an open spline and a rectangle. Extrude starts with Type Extrude and the
-# rectangle's profile; the click on the spline sets Type to Thin Extrude and
-# takes the spline alone, and OK adds the wall along it.
+# with an open spline, an open chain and two rectangles. Extrude starts with
+# Type Extrude and the rectangles' profiles; a click on an open curve keeps
+# them and shows a note, whose Use Thin Extrude takes the curve alone; Type set
+# back to Extrude brings them back. With Profiles empty the click on the spline
+# sets Type to Thin Extrude, and OK adds the wall along it.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-extrude-thin-open-curve-test.sh

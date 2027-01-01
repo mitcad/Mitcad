@@ -25,6 +25,7 @@ use super::live::LiveOp;
 use super::{TurnPart, TurningProgram, simulate_turning};
 use crate::collision::TriMesh;
 use crate::machine::Finding;
+use crate::tool::taper_start;
 use crate::tool::{Tool, ToolShape};
 use crate::toolpath::{Move, P3, move_points};
 
@@ -310,6 +311,18 @@ fn cutter_reach(shape: &ToolShape, r: f64, h: f64) -> f64 {
         } => {
             let t = (angle.to_radians() / 2.0).tan();
             (0.5 * tip_diameter + h * t).min(r)
+        }
+        ToolShape::TaperedBall {
+            tip_diameter,
+            taper_angle,
+        } => {
+            let (ball, taper) = (0.5 * tip_diameter, taper_angle.to_radians());
+            let [from, over] = taper_start(ball, taper);
+            if h < over {
+                (ball * ball - (ball - h).powi(2)).max(0.0).sqrt().min(r)
+            } else {
+                (from + (h - over) * taper.tan()).min(r)
+            }
         }
         ToolShape::Router { ref below } => crate::router::reach_below(below, r, h),
         ToolShape::Lollipop { .. } => {

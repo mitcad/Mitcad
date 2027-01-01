@@ -89,6 +89,7 @@
 #include "ShownPart.hpp"
 #include "Icons.hpp"
 #include "InputPicks.hpp"
+#include "ShownTargets.hpp"
 #include "Language.hpp"
 #include "KeyNames.hpp"
 #include "KeyboardStop.hpp"
@@ -661,7 +662,9 @@ QString choiceLabel(const QString& label) {
     // commands/SweepCommands.cpp: Projected Curve's Projection (mitcad#6977).
     QT_TRANSLATE_NOOP("Choice", "Along Direction"), QT_TRANSLATE_NOOP("Choice", "Normal to Faces"),
     // commands/SheetCommands.cpp: Contour Flange's Measured and Position (mitcad#7307).
-    QT_TRANSLATE_NOOP("Choice", "Virtual Sharp"), QT_TRANSLATE_NOOP("Choice", "Section Start")};
+    QT_TRANSLATE_NOOP("Choice", "Virtual Sharp"), QT_TRANSLATE_NOOP("Choice", "Section Start"),
+    // commands/BuildTrimExtendCommand.cpp: Trim/Extend's End (mitcad#8196).
+    QT_TRANSLATE_NOOP("Choice", "Nearer to the Face"), QT_TRANSLATE_NOOP("Choice", "Nearer to the Click")};
 
 // The accessible name of a control that shows what is chosen in its own text:
 // its label and that (mitcad#7923).
@@ -695,10 +698,11 @@ void nameUnlabelledDropDown(QComboBox* combo, const QString& name) {
 
 // Colours of the selection inputs in order, unless an input sets its own
 // (the role table's, shared with the AppKit panel).
-QString countText(const InputDef& input, int count) {
+QString countText(const InputDef& input, int count, bool shownOnly) {
   if (input.targetScope) {
-    // An operation's target bodies: none is every eligible one (mitcad#3545).
-    return targetScopeText(count);
+    // An operation's target bodies: none is every eligible one (mitcad#3545),
+    // or every shown one (mitcad#8054).
+    return targetScopeText(count, shownOnly);
   }
   if (count == 0) {
     // An optional pick of one item is just none (mitcad#656: Align to
@@ -2817,7 +2821,12 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
     break;
   }
   }
-  field->setObjectName(QStringLiteral("input_") + key);
+  // The name is the text field's own where a button is beside it, not that
+  // of the line holding both: what looks for the field by its name
+  // (CommandSession::scriptInputs, the test driver) finds it
+  // (mitcad#8219: Hole's Diameter and its ±).
+  QWidget* named = row.button != nullptr && row.edit != nullptr ? row.edit : field;
+  named->setObjectName(QStringLiteral("input_") + key);
   if (input.privateFromAgents) {
     // Not for agents (mitcad#6274): the text's field, or a note's text
     // without its buttons.
@@ -3255,6 +3264,19 @@ void CommandPanel::rebuildList(Row& list, const CommandState& state) {
     return;
   }
   const bool first = list.built < 0;
+  // The pointer is over none of the rows that go (mitcad#8087): a deleted
+  // row tells no leaving, and the new one with its key may be another.
+  std::vector<QPointer<NoteRow>> notes;
+  for (const auto& row : m_rows) {
+    if (row->list == list.key && row->noteRow != nullptr) {
+      notes.emplace_back(row->noteRow);
+    }
+  }
+  for (const QPointer<NoteRow>& note : notes) {
+    if (note) {
+      note->endHover();
+    }
+  }
   // The rows' frames go; their widgets may be sending the signal that got
   // here (a row's remove button), so they are deleted later.
   for (QWidget* frame : list.frames) {
@@ -3818,7 +3840,7 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
       row.select->setToolTip(tip);
     } else if (listed.isEmpty()) {
       // The count on the chip, the picks in its tooltip (mitcad#2064).
-      const QString counted = countText(input, static_cast<int>(items.size()));
+      const QString counted = countText(input, static_cast<int>(items.size()), hiddenTargetsLeftOut(scope));
       if (input.targetScope && row.selectCaption != counted) {
         // An operation's target bodies (mitcad#3545): "All eligible bodies"
         // or "N selected", as the UI tests read them (its own text, also
@@ -3868,7 +3890,7 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
       const bool scopeOnly = input.targetScope && items.isEmpty();
       QStringList texts;
       if (scopeOnly) {
-        texts = targetPickRows({});
+        texts = targetPickRows({}, hiddenTargetsLeftOut(scope));
       }
       // The pick a notice is about by its index (mitcad#5895).
       const auto noticeOf = [&noticed](int index) -> const PickNotice* {
@@ -3924,7 +3946,9 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
           // hovered or removed, apart from the picks that replace it.
           QListWidgetItem* scopeItem = row.order->item(0);
           scopeItem->setFlags(Qt::NoItemFlags);
-          scopeItem->setToolTip(tr("The operation acts on every eligible body while none is picked"));
+          scopeItem->setToolTip(hiddenTargetsLeftOut(scope)
+                                    ? tr("The operation acts on every shown body while none is picked")
+                                    : tr("The operation acts on every eligible body while none is picked"));
           row.order->setCurrentRow(-1);
         } else {
           // The first gone pick chosen, for its ✕.

@@ -63,7 +63,7 @@ void cardsTests() {
   CHECK(folder.isValid());
   const QDir root(folder.path());
   // Made in another order than listed.
-  CHECK(addCard(root, QStringLiteral("card1"), "0x10de\n", "DRIVER=nvidia\nPCI_ID=10DE:1C8D\n", "0\n"));
+  CHECK(addCard(root, QStringLiteral("card1"), "0x10de\n", "DRIVER=nvidia\nPCI_ID=10DE:1C8D\nPCI_SLOT_NAME=0000:01:00.0\n", "0\n"));
   CHECK(addCard(root, QStringLiteral("card0"), "0x8086\n", "DRIVER=i915\nPCI_ID=8086:3E9B\n", "1\n"));
   // No vendor file: the vendor from uevent's PCI_ID. First by name before
   // card2, but listed by number.
@@ -86,6 +86,8 @@ void cardsTests() {
     CHECK(cards[1].vendor == QStringLiteral("NVIDIA"));
     CHECK(cards[1].driver == QStringLiteral("nvidia"));
     CHECK(!cards[1].bootDisplay);
+    CHECK(cards[1].address == QStringLiteral("0000:01:00.0"));
+    CHECK(cards[1].ids == QStringLiteral("10DE:1C8D"));
     CHECK(cards[2].name == QStringLiteral("card2"));
     CHECK(cards[2].vendor.isEmpty());
     CHECK(cards[2].driver == QStringLiteral("vc4"));

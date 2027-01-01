@@ -56,6 +56,7 @@ SketchViewSignals& OcctViewer::viewSignals() {
     connect(this, &OcctViewer::backgroundToneChanged, relay, &SketchViewSignals::backgroundToneChanged);
     connect(this, &OcctViewer::bodiesChanged, relay, &SketchViewSignals::bodiesChanged);
     connect(this, &OcctViewer::shiftChanged, relay, &SketchViewSignals::shiftChanged);
+    connect(this, &QOpenGLWidget::frameSwapped, relay, &SketchViewSignals::framePresented);
   }
   return *m_sketchViewSignals;
 }

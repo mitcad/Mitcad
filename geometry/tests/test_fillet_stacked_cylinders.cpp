@@ -24,8 +24,9 @@
 // wall route then keeps the piece holding the edge and puts the other back).
 //
 // Larger than the upper side is high (21 against 20, 12 against the second
-// body's 10) the rounding meets the upper top face and is cut off by it:
-// that builds, the section capped at the top. The bevel of that size fails
+// body's 10) the ball does not touch that side: it rolls on the upper top's
+// rim, and the rounding ends there (as round a whole boss, port patch 8286).
+// The bevel of that size fails
 // in words, never that the result is not a closed solid, no names or ids
 // (a known failure: one that builds fails as an unexpected pass).
 
@@ -184,20 +185,23 @@ double integral(F&& f, double a, double b) {
   return sum * h / 3.0;
 }
 
-// The material a rounding of `r` adds: its section (a square of r less a
-// quarter disc, standing on the lower top against the upper side, cut off
-// at the upper top) swept round the upper axis, within the lower cylinder.
-// Over the section's arc, t from 0 at the upper side to 90 degrees on the
-// lower top: the distance from the upper axis rho = R + r - r cos t, the
-// height above the lower top r - r sin t (at most the upper side's),
-// d rho = r sin t dt.
+// The material a rounding of `r` adds: the section under the ball's arc,
+// standing on the lower top against the upper side, swept round the upper
+// axis, within the lower cylinder. A ball larger than the upper side is high
+// does not touch that side: it rolls on the upper top's rim, its centre r
+// above the lower top and `reach` outside the rim (r itself where it touches
+// the side). Over the section's arc, t from the rim or the side to 90 degrees
+// on the lower top: the distance from the upper axis rho = R + reach -
+// r cos t, the height above the lower top r - r sin t, d rho = r sin t dt.
 double rounding_volume(const Layout& l, double r) {
+  const double past = std::max(0.0, r - l.height);
+  const double reach = std::sqrt(r * r - past * past);
   return integral(
-      [&l, r](double t) {
-        const double rho = l.radius + r - r * std::cos(t);
-        return std::min(r - r * std::sin(t), l.height) * rho * span(l, rho) * r * std::sin(t);
+      [&l, r, reach](double t) {
+        const double rho = l.radius + reach - r * std::cos(t);
+        return (r - r * std::sin(t)) * rho * span(l, rho) * r * std::sin(t);
       },
-      0.0, kPi / 2.0);
+      std::asin(past / r), kPi / 2.0);
 }
 
 // The material an equal-distance bevel of `d` adds: its section (a right
@@ -487,7 +491,7 @@ void bevel_refused(const Layout& l, double size) {
 }
 
 // Larger than the upper side is high (21 against 20, and 12 against 10 on
-// the blunter body): the rounding cut off by the upper top; the bevel
+// the blunter body): the ball rolls on the upper top's rim; the bevel is
 // refused in words.
 void test_past_the_upper_side() {
   rounding_sizes(kReported, {21.0});

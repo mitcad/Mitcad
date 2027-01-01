@@ -181,7 +181,7 @@
   },
   {
     "id": "nut-anti-backlash-delrin-nut-m6",
-    "name": "Miniature Anti-backlash Delrin nut M6",
+    "name": "Miniature Anti-backlash POM nut M6",
     "category": "linear",
     "source": "dynamic-m/Miniature-Anti-backlash-Delrin-nut-M6/M6 Miniature Leadnut.STEP",
     "make": "solid",
@@ -189,7 +189,7 @@
     "supplier": "Motedis",
     "part_number": "3818",
     "supplier_url": "https://www.motedis.com/en/Miniature-Anti-backlash-Delrin-nut-M6",
-    "designation": "Miniature Anti-backlash Delrin nut M6",
+    "designation": "Miniature Anti-backlash POM nut M6",
     "rows": [],
     "build": {
       "role": "linear",
@@ -203,7 +203,7 @@
   },
   {
     "id": "nut-anti-backlash-delrin-nut-m8",
-    "name": "Standard Anti-backlash Delrin nut M8",
+    "name": "Standard Anti-backlash POM nut M8",
     "category": "linear",
     "source": "dynamic-m/Standard-Anti-backlash-Delrin-nut-M8/Standard Anti-backlash Delrin nut.STEP",
     "make": "solid",
@@ -211,7 +211,7 @@
     "supplier": "Motedis",
     "part_number": "3710",
     "supplier_url": "https://www.motedis.com/en/Standard-Anti-backlash-Delrin-nut-M8",
-    "designation": "Standard Anti-backlash Delrin nut M8",
+    "designation": "Standard Anti-backlash POM nut M8",
     "rows": [],
     "build": {
       "role": "linear",
@@ -225,7 +225,7 @@
   },
   {
     "id": "nut-anti-backlash-delrin-nut-m10",
-    "name": "Standard Anti backlash Delrin nut M10",
+    "name": "Standard Anti backlash POM nut M10",
     "category": "linear",
     "source": "dynamic-m/Standard-Anti-backlash-Delrin-nut-M10/Motedis-Standard_Anti-Backlash_Delrin_Nut_M10.stp",
     "make": "solid",
@@ -233,7 +233,7 @@
     "supplier": "Motedis",
     "part_number": "7894",
     "supplier_url": "https://www.motedis.com/en/Standard-Anti-backlash-Delrin-nut-M10",
-    "designation": "Standard Anti backlash Delrin nut M10",
+    "designation": "Standard Anti backlash POM nut M10",
     "rows": [],
     "build": {
       "role": "linear",
@@ -247,7 +247,7 @@
   },
   {
     "id": "nut-anti-backlash-delrin-nut-t-8x1-5",
-    "name": "Standard Anti-backlash Delrin nut TR 8x1,5",
+    "name": "Standard Anti-backlash POM nut TR 8x1,5",
     "category": "linear",
     "source": "dynamic-m/Standard-Anti-backlash-Delrin-nut-TR-8x15/Motedis-Standard_Anti-Backlash_Delrin_Nut_TR8x1,5.stp",
     "make": "solid",
@@ -255,7 +255,7 @@
     "supplier": "Motedis",
     "part_number": "3955",
     "supplier_url": "https://www.motedis.com/en/Standard-Anti-backlash-Delrin-nut-TR-8x15",
-    "designation": "Standard Anti-backlash Delrin nut TR 8x1,5",
+    "designation": "Standard Anti-backlash POM nut TR 8x1,5",
     "rows": [],
     "build": {
       "role": "linear",
@@ -269,7 +269,7 @@
   },
   {
     "id": "nut-anti-backlash-delrin-nut-t-10x2",
-    "name": "Standard Anti-backlash Delrin nut TR 10x2",
+    "name": "Standard Anti-backlash POM nut TR 10x2",
     "category": "linear",
     "source": "dynamic-m/Standard-Anti-backlash-Delrin-nut-TR-10x2/Motedis-Standard_Anti-Backlash_Delrin_Nut_TR10x2.stp",
     "make": "solid",
@@ -277,7 +277,7 @@
     "supplier": "Motedis",
     "part_number": "3956",
     "supplier_url": "https://www.motedis.com/en/Standard-Anti-backlash-Delrin-nut-TR-10x2",
-    "designation": "Standard Anti-backlash Delrin nut TR 10x2",
+    "designation": "Standard Anti-backlash POM nut TR 10x2",
     "rows": [],
     "build": {
       "role": "linear",

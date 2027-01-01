@@ -19,8 +19,8 @@
 # Share with AI assistants, the chat's Instructions view, a comment revoked
 # while a message is queued, and everything an assistant tries meanwhile,
 # with ui_dialog's read of the open Reply, Edit and image windows (mitcad#6272)
-# and what it gets of Add Comment's panel, of Capture and Annotate and of
-# Save Image As while the user writes in them (mitcad#6274), and Add Comment's
+# and what it gets of Add To-do's panel, of Capture and Annotate and of
+# Save Image As while the user writes in them (mitcad#6274), and Add To-do's
 # OK and Share with AI, which only the user's own click presses, and not just after
 # the assistant changed the panel (mitcad#7113).
 #

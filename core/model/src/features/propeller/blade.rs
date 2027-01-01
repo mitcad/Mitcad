@@ -10,7 +10,8 @@
 //! lies at the blade angle β to the plane of rotation, the leading edge ahead
 //! both ways: a point `a` along the chord from the twist axis and `b` across
 //! it, on the upper side, is at `x = a cos β + b sin β`,
-//! `y = b cos β - a sin β`.
+//! `y = b cos β - a sin β`. A wind turbine's sections are the profiles' with
+//! the camber turned over (mitcad#8139); the wind comes from where `y` goes.
 //!
 //! **Between the stations** the chord follows [`Monotone`], the twist
 //! [`Twist`], and the shape on a chord of 1 goes from one station's
@@ -44,13 +45,18 @@
 //! the foot is smooth.
 
 use std::f64::consts::{FRAC_PI_2, TAU};
+use std::rc::Rc;
 
 use super::PropellerDef;
-use super::definition::{BladeSection, BladeTip, MAX_STATIONS};
+use super::definition::{BladeSection, BladeTip, MAX_STATIONS, PropellerUse};
 use super::laws::{Monotone, Rate, Twist, TwistLaw, smooth_step};
 use super::outline::{Outline, Round};
+use super::shapes::{Shape, TurnedOver, Varying};
 use crate::notice::said;
-use crate::sketch::airfoil::{Surfaces, UnitSection, UnitTrailingEdge};
+use crate::sketch::airfoil::{
+    AirfoilProfile, CurvedPlate, MOST_PLATE_THICKNESS, Surfaces, TrailingEdge, UnitSection,
+    UnitTrailingEdge,
+};
 use crate::sketch::geometry::P2;
 
 /// The most blades of a propeller.
@@ -69,6 +75,10 @@ const APART: f64 = 1e-3;
 /// How far out of the hub's radius the blade's buried end reaches.
 pub(super) const BURIED: f64 = 0.98;
 
+/// How far a blade that is cut by the cylinder of its diameter reaches past
+/// it, as a share of the radius.
+const OVER: f64 = 0.02;
+
 /// Pieces of a span of the outline's curves where it is sampled.
 const PIECES: usize = 6;
 
@@ -77,7 +87,7 @@ const QUARTER: f64 = 0.25;
 const MIDDLE: f64 = 0.5;
 
 /// A point as `[r, x, y]` (see the module).
-pub(super) type Place = [f64; 3];
+pub(in crate::features) type Place = [f64; 3];
 
 /// A station with its values worked out.
 #[derive(Debug, Clone)]
@@ -88,12 +98,15 @@ struct Station {
     circle: bool,
     /// A circle or an ellipse.
     round: bool,
+    sweep: f64,
+    lean: f64,
 }
 
 /// How the tip shortens the chord.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Closing {
     Flat,
+    Cylindrical,
     Rounded,
     Elliptical,
     Raked { slope: f64, end: f64 },
@@ -118,6 +131,9 @@ struct Layout {
     /// Where the tip starts, and the chord there with its derivative.
     start: f64,
     tip_chord: Rate,
+    /// The sweep and the lean along the blade; none where every station has
+    /// neither.
+    shift: Option<[Monotone; 2]>,
 }
 
 /// One place along the blade: everything a point of its section needs, each
@@ -134,18 +150,20 @@ struct Spot {
     from: usize,
     to: usize,
     share: Rate,
+    /// The sweep and the lean.
+    shift: [Rate; 2],
 }
 
 /// See the module.
 #[derive(Debug, Clone)]
-pub(super) struct Blade {
+pub(in crate::features) struct Blade {
     /// The propeller's outer radius, the hub's and half the hub's length.
-    pub(super) radius: f64,
-    pub(super) hub_radius: f64,
+    pub(in crate::features) radius: f64,
+    pub(in crate::features) hub_radius: f64,
     half_length: f64,
-    pub(super) count: u32,
+    pub(in crate::features) count: u32,
     /// +1 turning clockwise (seen from behind), -1 counterclockwise.
-    pub(super) hand: f64,
+    pub(in crate::features) hand: f64,
     stations: Vec<Station>,
     sections: Vec<UnitSection>,
     pub(super) outlines: Vec<Outline>,
@@ -160,6 +178,8 @@ pub(super) struct Blade {
     layout: Layout,
     /// Where the blade begins inside the hub.
     pub(super) begin: f64,
+    /// The sections by the chord, where their shape depends on it.
+    varying: Option<Varying>,
 }
 
 /// The section somewhere along the blade, millimeters and radians.
@@ -171,6 +191,9 @@ pub struct BladeAt {
     pub thickness: f64,
     /// Of the chord to the plane of rotation.
     pub blade_angle: f64,
+    /// How far the section lies back and along the shaft.
+    pub sweep: f64,
+    pub lean: f64,
 }
 
 /// `value` above zero, else `message`.
@@ -207,7 +230,18 @@ pub(super) fn blade_count(value: f64) -> Result<u32, String> {
 impl Blade {
     /// The blade of a definition with its values (millimeters, radians,
     /// fractions), refused in words where it makes no propeller.
-    pub(super) fn new(def: &PropellerDef<f64>) -> Result<Self, String> {
+    pub(in crate::features) fn new(def: &PropellerDef<f64>) -> Result<Self, String> {
+        Self::within(def, FRAC_PI_2)
+    }
+
+    /// Vanes that stand still (mitcad#8138): their chord may lie along the
+    /// shaft too, at 90 degrees, and a little past it.
+    pub(in crate::features) fn vanes(def: &PropellerDef<f64>) -> Result<Self, String> {
+        Self::within(def, 1.2 * FRAC_PI_2)
+    }
+
+    /// Of blade angles under `steepest`.
+    fn within(def: &PropellerDef<f64>, steepest: f64) -> Result<Self, String> {
         let count = blade_count(def.count)?;
         let radius = 0.5
             * above_zero(
@@ -246,8 +280,12 @@ impl Blade {
         )?;
         let stations = stations(def, radius)?;
         let tip = tip(def, axis)?;
-        let twist = twist(def, &stations)?;
-        let (sections, outlines) = sections(def, &stations, axis)?;
+        let twist = twist(def, &stations, steepest)?;
+        let Sections {
+            sections,
+            outlines,
+            varying,
+        } = sections(def, &stations, axis, &tip)?;
         let sampled: Vec<(Vec<P2>, usize)> = outlines.iter().map(|o| o.round(PIECES)).collect();
         let leading = sampled[0].1;
         let last = stations[stations.len() - 1].radius;
@@ -287,6 +325,7 @@ impl Blade {
             size: Monotone::new(vec![0.0], vec![0.0]),
             start: 0.0,
             tip_chord: [0.0; 2],
+            shift: None,
         };
         let mut blade = Self {
             radius,
@@ -304,10 +343,12 @@ impl Blade {
             transition,
             layout,
             begin: 0.0,
+            varying,
         };
         blade.reach_out()?;
-        blade.check_angles()?;
+        blade.check_angles(steepest)?;
         blade.check_blends()?;
+        blade.check_least(def.least_thickness)?;
         blade.bury()?;
         if let Some(blend) = def.blend_radius {
             blade.check_hub_blend(blend)?;
@@ -350,11 +391,20 @@ impl Blade {
         }
         let size = Monotone::new(places, sizes);
         let tip_chord = size.eval(start);
+        let moved = self
+            .stations
+            .iter()
+            .any(|s| s.sweep != 0.0 || s.lean != 0.0);
+        let shift = moved.then(|| {
+            [|s: &Station| s.sweep, |s: &Station| s.lean]
+                .map(|of| Monotone::new(at.clone(), self.stations.iter().map(of).collect()))
+        });
         self.layout = Layout {
             at,
             size,
             start,
             tip_chord,
+            shift,
         };
         if self.tip.closing == Closing::Rounded && 2.0 * self.tip.length >= tip_chord[0] {
             return Err(
@@ -368,7 +418,13 @@ impl Blade {
 
     /// Where the tip starts, from the propeller's axis.
     pub(super) fn tip_start(&self) -> f64 {
-        self.layout.start
+        self.layout.start.min(self.radius)
+    }
+
+    /// Whether the blade ends on the cylinder of the diameter: it is laid
+    /// out [`OVER`] it and cut there.
+    pub(super) fn is_trimmed(&self) -> bool {
+        self.tip.closing == Closing::Cylindrical
     }
 
     /// The stations' radii as the blade has them.
@@ -377,10 +433,10 @@ impl Blade {
     }
 
     /// The last place along the blade.
-    pub(super) fn end(&self) -> f64 {
+    pub(in crate::features) fn end(&self) -> f64 {
         self.layout.start
             + match self.tip.closing {
-                Closing::Flat => 0.0,
+                Closing::Flat | Closing::Cylindrical => 0.0,
                 Closing::Rounded | Closing::Elliptical => self.tip.length * FRAC_PI_2,
                 Closing::Raked { .. } | Closing::Pointed => self.tip.length,
             }
@@ -397,6 +453,7 @@ impl Blade {
             size,
             start,
             tip_chord,
+            shift,
         } = &self.layout;
         let (mut r, mut left, mut back) = ([v, 1.0], [1.0, 0.0], [0.0, 0.0]);
         let chord = if v <= *start {
@@ -414,7 +471,7 @@ impl Blade {
             let length = self.tip.length;
             let part = (v - start) / length;
             match self.tip.closing {
-                Closing::Flat => {}
+                Closing::Flat | Closing::Cylindrical => {}
                 Closing::Rounded | Closing::Elliptical => {
                     // The very end to the last bit.
                     let (sin, cos) = if v >= self.end() {
@@ -458,6 +515,12 @@ impl Blade {
             (i - 1, i, smooth_step(r[0] - at[i - 1], at[i] - at[i - 1]))
         };
         let [angle, turn] = self.twist.eval(r[0]);
+        let shift = shift.as_ref().map_or([[0.0; 2]; 2], |laws| {
+            [0, 1].map(|k| {
+                let [value, slope] = laws[k].eval(r[0]);
+                [value, slope * r[1]]
+            })
+        });
         Spot {
             r,
             size: chord,
@@ -467,6 +530,7 @@ impl Blade {
             from,
             to,
             share,
+            shift,
         }
     }
 
@@ -489,14 +553,67 @@ impl Blade {
         let b = [size * across, size_rate * across + size * across_rate];
         let (sin, cos) = spot.angle[0].sin_cos();
         let (x, y) = (cos * a[0] + sin * b[0], cos * b[0] - sin * a[0]);
+        let [sweep, lean] = spot.shift;
         [
-            [spot.r[0], x, y],
+            [spot.r[0], x + sweep[0], y + lean[0]],
             [
                 spot.r[1],
-                cos * a[1] + sin * b[1] + spot.angle[1] * y,
-                cos * b[1] - sin * a[1] - spot.angle[1] * x,
+                cos * a[1] + sin * b[1] + spot.angle[1] * y + sweep[1],
+                cos * b[1] - sin * a[1] - spot.angle[1] * x + lean[1],
             ],
         ]
+    }
+
+    /// The outline of `spot`'s section on a chord of 1.
+    fn outline_at(&self, spot: &Spot) -> Outline {
+        let (from, to, share) = (spot.from, spot.to, spot.share[0]);
+        let Some(varying) = &self.varying else {
+            return self.outlines[from].between(&self.outlines[to], share);
+        };
+        let chord = spot.size[0] * spot.left[0];
+        let first = varying.outline(from, chord, &self.outlines[from]);
+        if from == to {
+            first
+        } else {
+            first.between(&varying.outline(to, chord, &self.outlines[to]), share)
+        }
+    }
+
+    /// The points `of` the section's outline at the place `v`.
+    fn points_at(&self, v: f64, of: impl Fn(&Outline) -> Vec<P2>) -> Vec<Place> {
+        let spot = self.spot(v);
+        of(&self.outline_at(&spot))
+            .into_iter()
+            .map(|p| self.place(&spot, p, p)[0])
+            .collect()
+    }
+
+    /// The control points of the section at the place `v`, each with its
+    /// derivative; `control` has every station's.
+    fn control_row(&self, v: f64, control: &[Vec<P2>]) -> Vec<[Place; 2]> {
+        if self.varying.is_none() {
+            return self.row(v, control);
+        }
+        // The shape goes with the chord through the fit of its curves: the
+        // derivative by differences, at the blade's end from inside.
+        let step = 1e-6 * self.radius;
+        let at = |v: f64| self.points_at(v, Outline::control);
+        let here = at(v);
+        let slopes: Vec<Place> = if v + step > self.end() {
+            let (near, far) = (at(v - step), at(v - 2.0 * step));
+            (0..here.len())
+                .map(|i| {
+                    [0, 1, 2]
+                        .map(|k| (3.0 * here[i][k] - 4.0 * near[i][k] + far[i][k]) / (2.0 * step))
+                })
+                .collect()
+        } else {
+            let (before, after) = (at(v - step), at(v + step));
+            (0..here.len())
+                .map(|i| [0, 1, 2].map(|k| (after[i][k] - before[i][k]) / (2.0 * step)))
+                .collect()
+        };
+        here.into_iter().zip(slopes).map(|(p, d)| [p, d]).collect()
     }
 
     /// Every point of `points` (a list for each station, the same places on
@@ -512,7 +629,10 @@ impl Blade {
 
     /// Points round the section at the place `v`, the leading edge's at
     /// [`Blade::leading`].
-    pub(super) fn round_at(&self, v: f64) -> Vec<Place> {
+    pub(in crate::features) fn round_at(&self, v: f64) -> Vec<Place> {
+        if self.varying.is_some() {
+            return self.points_at(v, |outline| outline.round(PIECES).0);
+        }
         self.row(v, &self.round).into_iter().map(|p| p[0]).collect()
     }
 
@@ -597,6 +717,11 @@ impl Blade {
     /// farther.
     fn reach_out(&mut self) -> Result<(), String> {
         const TRIES: usize = 80;
+        if self.is_trimmed() {
+            // A point of a section is never nearer to the shaft than the
+            // section is: all of the last one lies outside the cylinder.
+            return self.lay_out((1.0 + OVER) * self.radius);
+        }
         let mut end = self.radius;
         self.lay_out(end)?;
         for _ in 0..TRIES {
@@ -623,12 +748,12 @@ impl Blade {
     }
 
     /// The chord never stands along the propeller's axis or turns over.
-    fn check_angles(&self) -> Result<(), String> {
+    fn check_angles(&self, steepest: f64) -> Result<(), String> {
         const PLACES: usize = 200;
         let (low, high) = (BURIED * self.hub_radius, self.radius);
         for i in 0..=PLACES {
             let r = low + (high - low) * i as f64 / PLACES as f64;
-            if self.twist.eval(r)[0].abs() >= FRAC_PI_2 {
+            if self.twist.eval(r)[0].abs() >= steepest {
                 return Err(
                     "the blade angles turn the blade past 90 degrees between its stations or \
                      towards an end: use smaller steps between them"
@@ -655,6 +780,36 @@ impl Blade {
                          cross between them"
                             .to_owned()
                     })?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The least thickness is one the blade can hold everywhere: it has a
+    /// chord to its end, its round sections are thicker, and no chord is too
+    /// narrow for a nose.
+    fn check_least(&self, least: Option<f64>) -> Result<(), String> {
+        const PLACES: usize = 64;
+        let Some(least) = least else {
+            return Ok(());
+        };
+        if self.is_pointed() {
+            return Err(
+                "a blade that ends in a point cannot keep a least thickness there: choose a flat, \
+                 cylindrical, rounded or raked tip"
+                    .to_owned(),
+            );
+        }
+        let (begin, end) = (self.hub_radius, self.end());
+        for i in 0..=PLACES {
+            let spot = self.spot(begin + (end - begin) * i as f64 / PLACES as f64);
+            let chord = spot.size[0] * spot.left[0];
+            if least > MOST_PLATE_THICKNESS * chord {
+                return Err(said(
+                    "the blade is too narrow for its least thickness: use a longer chord there or \
+                     a smaller thickness",
+                    format!("the chord {} mm from the axis is {chord} mm", spot.r[0]),
+                ));
             }
         }
         Ok(())
@@ -739,18 +894,24 @@ impl Blade {
 
     /// The section where the blade's axis is `radius` from the propeller's,
     /// between the hub and the tip's start.
-    pub(super) fn at(&self, radius: f64) -> BladeAt {
+    pub(in crate::features) fn at(&self, radius: f64) -> BladeAt {
         let spot = self.spot(radius);
-        let unit: Vec<P2> = self.round[spot.from]
-            .iter()
-            .zip(&self.round[spot.to])
-            .map(|(a, b)| [0, 1].map(|k| a[k] + spot.share[0] * (b[k] - a[k])))
-            .collect();
+        let unit: Vec<P2> = if self.varying.is_some() {
+            self.outline_at(&spot).round(PIECES).0
+        } else {
+            self.round[spot.from]
+                .iter()
+                .zip(&self.round[spot.to])
+                .map(|(a, b)| [0, 1].map(|k| a[k] + spot.share[0] * (b[k] - a[k])))
+                .collect()
+        };
         BladeAt {
             radius,
             chord: spot.size[0] * spot.left[0],
             thickness: spot.size[0] * spot.left[0] * self.thickness(&unit),
             blade_angle: spot.angle[0],
+            sweep: spot.shift[0][0],
+            lean: spot.shift[1][0],
         }
     }
 
@@ -779,7 +940,7 @@ impl Blade {
     /// The widest section outside the hub.
     pub(super) fn widest(&self) -> BladeAt {
         const PLACES: usize = 400;
-        let (low, high) = (self.hub_radius, self.layout.start);
+        let (low, high) = (self.hub_radius, self.tip_start());
         let mut best = self.at(low);
         let even = (1..=PLACES).map(|i| low + (high - low) * i as f64 / PLACES as f64);
         for r in even.chain(self.layout.at.iter().copied().filter(|r| *r > low)) {
@@ -811,12 +972,15 @@ impl Blade {
         let control: Vec<Vec<P2>> = self.outlines.iter().map(Outline::control).collect();
         let widest = self.stations.iter().map(|s| s.size).fold(0.0, f64::max);
         let tolerance = NET_TOLERANCE * widest;
-        let mut rows: Vec<Vec<[Place; 2]>> = nodes.iter().map(|v| self.row(*v, &control)).collect();
+        let mut rows: Vec<Vec<[Place; 2]>> = nodes
+            .iter()
+            .map(|v| self.control_row(*v, &control))
+            .collect();
         let mut i = 0;
         while i + 1 < nodes.len() {
             let (a, b) = (nodes[i], nodes[i + 1]);
             let close = [0.25, 0.5, 0.75].iter().all(|t| {
-                self.row(a + (b - a) * t, &control)
+                self.control_row(a + (b - a) * t, &control)
                     .iter()
                     .zip(rows[i].iter().zip(&rows[i + 1]))
                     .all(|(exact, (from, to))| {
@@ -839,7 +1003,7 @@ impl Blade {
             }
             let middle = 0.5 * (a + b);
             nodes.insert(i + 1, middle);
-            rows.insert(i + 1, self.row(middle, &control));
+            rows.insert(i + 1, self.control_row(middle, &control));
         }
         Ok(nodes)
     }
@@ -852,7 +1016,7 @@ impl Blade {
         let last = nodes.len() - 1;
         let mut net = Vec::with_capacity(2 * nodes.len());
         for (i, v) in nodes.iter().enumerate() {
-            let row = self.row(*v, &control);
+            let row = self.control_row(*v, &control);
             let moved = |by: f64| -> Vec<Place> {
                 row.iter()
                     .map(|[p, d]| [0, 1, 2].map(|k| p[k] + by * d[k]))
@@ -901,9 +1065,7 @@ impl Blade {
                     .iter()
                     .map(|(x, weight)| {
                         let spot = self.spot(middle + half * x);
-                        let area = self.outlines[spot.from]
-                            .between(&self.outlines[spot.to], spot.share[0])
-                            .area();
+                        let area = self.outline_at(&spot).area();
                         let scale = spot.size[0] * spot.left[0];
                         weight * half * area * scale * scale * spot.r[1]
                     })
@@ -912,15 +1074,22 @@ impl Blade {
             .sum()
     }
 
-    /// The blades keep clear of each other: of the cuts by cylinders round
-    /// the propeller's axis no two blades' cross.
-    pub(super) fn check_clearance(&self) -> Result<(), String> {
+    /// The blades, at `angles`, keep clear of each other: of the cuts by
+    /// cylinders round the propeller's axis no two blades' cross.
+    pub(super) fn check_clearance(&self, angles: &[f64]) -> Result<(), String> {
         const RADII: usize = 40;
         const ALONG: usize = 160;
-        if self.count < 2 {
+        if angles.len() < 2 {
             return Ok(());
         }
-        let turn = TAU / f64::from(self.count);
+        // How far each blade is ahead of each other one, once each.
+        let mut turns: Vec<f64> = angles
+            .iter()
+            .flat_map(|a| angles.iter().map(move |b| (b - a).rem_euclid(TAU)))
+            .filter(|turn| *turn > 1e-9 && *turn < TAU - 1e-9)
+            .collect();
+        turns.sort_by(f64::total_cmp);
+        turns.dedup_by(|b, a| *b - *a < 1e-9);
         let (begin, end) = (self.begin, self.end());
         let rows: Vec<Vec<Place>> = (0..=ALONG)
             .map(|i| self.round_at(begin + (end - begin) * i as f64 / ALONG as f64))
@@ -931,7 +1100,7 @@ impl Blade {
         };
         // The cylinders that cut the blade all round.
         let low = reached(&rows[0], f64::max, 0.0);
-        let high = reached(&rows[ALONG], f64::min, f64::INFINITY);
+        let high = reached(&rows[ALONG], f64::min, f64::INFINITY).min(self.radius);
         let points = rows[0].len();
         for i in 0..RADII {
             let cylinder = low + (high - low) * i as f64 / RADII as f64;
@@ -950,7 +1119,7 @@ impl Blade {
                 let p = [0, 1, 2].map(|m| a[m] + part * (b[m] - a[m]));
                 cut.push([p[1].atan2(p[0]), p[2]]);
             }
-            if self.meets_a_copy(&cut, turn) {
+            if meets_a_copy(&cut, &turns) {
                 return Err(
                     "the blades run into each other: use fewer or narrower blades, a larger hub \
                      or a steeper angle"
@@ -960,29 +1129,25 @@ impl Blade {
         }
         Ok(())
     }
+}
 
-    /// Whether a blade's cut crosses the cut of another blade, `turn` apart
-    /// from blade to blade.
-    fn meets_a_copy(&self, cut: &[P2], turn: f64) -> bool {
-        let n = cut.len();
-        let (low, high) = cut
-            .iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| {
-                (a.min(p[0]), b.max(p[0]))
-            });
-        (1..self.count)
-            .map(|m| f64::from(m) * turn)
-            .take_while(|by| *by <= high - low)
-            .any(|by| {
-                let copy = |i: usize| [cut[i % n][0] + by, cut[i % n][1]];
-                (0..n).any(|i| {
-                    let a = [cut[i], cut[(i + 1) % n]];
-                    // Only what the copy has beside it can meet it.
-                    a[0][0].max(a[1][0]) >= low + by
-                        && (0..n).any(|j| cross(a, [copy(j), copy(j + 1)]))
-                })
-            })
-    }
+/// Whether a blade's cut crosses the cut of another blade, one of `turns`
+/// (rising) ahead of it.
+fn meets_a_copy(cut: &[P2], turns: &[f64]) -> bool {
+    let n = cut.len();
+    let (low, high) = cut
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| {
+            (a.min(p[0]), b.max(p[0]))
+        });
+    turns.iter().take_while(|by| **by <= high - low).any(|by| {
+        let copy = |i: usize| [cut[i % n][0] + by, cut[i % n][1]];
+        (0..n).any(|i| {
+            let a = [cut[i], cut[(i + 1) % n]];
+            // Only what the copy has beside it can meet it.
+            a[0][0].max(a[1][0]) >= low + by && (0..n).any(|j| cross(a, [copy(j), copy(j + 1)]))
+        })
+    })
 }
 
 /// The cubic through two points with their derivatives, `step` apart, at the
@@ -1053,17 +1218,27 @@ fn stations(def: &PropellerDef<f64>, radius: f64) -> Result<Vec<Station>, String
                 }
                 (*chord, "a station's chord must be greater than zero")
             }
-            BladeSection::Airfoil { chord, .. } => {
+            BladeSection::Airfoil { chord, .. } | BladeSection::Plate { chord, .. } => {
                 (*chord, "a station's chord must be greater than zero")
             }
         };
+        let (sweep, lean) = (station.sweep.unwrap_or(0.0), station.lean.unwrap_or(0.0));
+        if !(sweep.abs() < radius && lean.abs() < 2.0 * radius) {
+            return Err(said(
+                "a station's sweep must be less than the outer radius and its lean less than the \
+                 diameter",
+                format!("station {id}: sweep {sweep} mm, lean {lean} mm"),
+            ));
+        }
         above_zero(size, what).map_err(|e| said(e, format!("station {id}: {size} mm")))?;
         stations.push(Station {
             radius: r,
             size,
             angle: station.blade_angle,
             circle: station.section.is_circle(),
-            round: !matches!(station.section, BladeSection::Airfoil { .. }),
+            round: station.section.is_round(),
+            sweep,
+            lean,
         });
     }
     Ok(stations)
@@ -1074,6 +1249,13 @@ fn tip(def: &PropellerDef<f64>, axis: f64) -> Result<Tip, String> {
         BladeTip::Flat => {
             return Ok(Tip {
                 closing: Closing::Flat,
+                length: 0.0,
+                reference: 0.0,
+            });
+        }
+        BladeTip::Cylindrical => {
+            return Ok(Tip {
+                closing: Closing::Cylindrical,
                 length: 0.0,
                 reference: 0.0,
             });
@@ -1128,7 +1310,7 @@ fn tip(def: &PropellerDef<f64>, axis: f64) -> Result<Tip, String> {
     })
 }
 
-fn twist(def: &PropellerDef<f64>, stations: &[Station]) -> Result<Twist, String> {
+fn twist(def: &PropellerDef<f64>, stations: &[Station], steepest: f64) -> Result<Twist, String> {
     let law = match def.pitch {
         Some(pitch) => TwistLaw::Pitch(above_zero(
             pitch,
@@ -1138,7 +1320,7 @@ fn twist(def: &PropellerDef<f64>, stations: &[Station]) -> Result<Twist, String>
             let (mut at, mut angles) = (Vec::new(), Vec::new());
             for station in stations.iter().filter(|s| !s.circle) {
                 let angle = station.angle.ok_or_else(|| super::NO_ANGLE.to_owned())?;
-                if !(angle.is_finite() && angle.abs() < FRAC_PI_2) {
+                if !(angle.is_finite() && angle.abs() < steepest) {
                     return Err(
                         "a station's blade angle must be less than 90 degrees either way"
                             .to_owned(),
@@ -1175,32 +1357,106 @@ pub(super) fn split_net(net: &[Vec<Place>], nodes: &[f64], at: usize) -> [Vec<Ve
 }
 
 /// The stations' sections on a chord of 1, all on the same knots.
+struct Sections {
+    /// Each on its own station's chord.
+    sections: Vec<UnitSection>,
+    outlines: Vec<Outline>,
+    /// Where they depend on the chord.
+    varying: Option<Varying>,
+}
+
+/// The profile of an airfoil station, a wind turbine's turned over, with its
+/// trailing edge on the chord `size`; with a `least` thickness never sharp, as a point has no direction
+/// to be thick in.
+fn airfoil(
+    def: &PropellerDef<f64>,
+    profile: Option<&AirfoilProfile<f64>>,
+    size: f64,
+) -> Result<Box<dyn Surfaces>, String> {
+    let edge = def.trailing_edge.on_unit_chord(size)?;
+    let profile = profile.unwrap_or(&def.profile);
+    let made = |edge| -> Result<Box<dyn Surfaces>, String> {
+        let surfaces = profile.surfaces(edge)?;
+        Ok(match def.used_as {
+            PropellerUse::Propeller => surfaces,
+            PropellerUse::WindTurbine => Box::new(TurnedOver(surfaces)),
+        })
+    };
+    let surfaces = made(edge)?;
+    let Some(least) = def.least_thickness else {
+        return Ok(surfaces);
+    };
+    if matches!(def.trailing_edge, TrailingEdge::Sharp) {
+        return Err(
+            "a sharp trailing edge has no thickness: choose another trailing edge, or no least \
+             thickness"
+                .to_owned(),
+        );
+    }
+    if UnitSection::fit(&[&*surfaces])?[0].is_sharp() {
+        return made(UnitTrailingEdge::Thick(1e-3 * least / size));
+    }
+    Ok(surfaces)
+}
+
+/// The least and the greatest chord the blade has near each station, and the
+/// station's own between them: the chords go through the stations' without
+/// passing them, but for the growth at the hub and the tip.
+fn chords_near(def: &PropellerDef<f64>, stations: &[Station], tip: &Tip) -> Vec<[f64; 3]> {
+    let grown = def.transition.as_ref().map_or(1.0, |t| t.growth_ratio);
+    let last = stations.len() - 1;
+    let left = match tip.closing {
+        Closing::Rounded => (1.0 - 2.0 * tip.length / stations[last].size).max(0.1),
+        Closing::Raked { end, .. } => end,
+        _ => 1.0,
+    };
+    (0..=last)
+        .map(|i| {
+            let near = &stations[i.saturating_sub(1)..=(i + 1).min(last)];
+            let own = stations[i].size;
+            let least = near.iter().map(|s| s.size).fold(own, f64::min);
+            let most = near.iter().map(|s| s.size).fold(own, f64::max);
+            [
+                if i == last { least * left } else { least },
+                own,
+                most * grown,
+            ]
+        })
+        .collect()
+}
+
 fn sections(
     def: &PropellerDef<f64>,
     stations: &[Station],
     axis: f64,
-) -> Result<(Vec<UnitSection>, Vec<Outline>), String> {
+    tip: &Tip,
+) -> Result<Sections, String> {
+    if let Some(least) = def.least_thickness {
+        above_zero(
+            least,
+            "the least thickness of the blade must be greater than zero",
+        )?;
+    }
     // The airfoils first: whether they are sharp decides how the round
-    // sections are closed.
-    let mut airfoils: Vec<Option<Box<dyn Surfaces>>> = Vec::with_capacity(stations.len());
+    // sections are closed. A plate never is.
+    let mut airfoils: Vec<Option<Rc<dyn Surfaces>>> = Vec::with_capacity(stations.len());
     let mut sharp: Option<bool> = None;
+    let mut plates = false;
     for (station, values) in def.stations.iter().zip(stations) {
         let BladeSection::Airfoil { profile, .. } = &station.section else {
+            if let BladeSection::Plate { .. } = &station.section {
+                plates = true;
+            }
             airfoils.push(None);
             continue;
         };
-        let edge: UnitTrailingEdge = def.trailing_edge.on_unit_chord(values.size)?;
-        let surfaces = profile
-            .as_deref()
-            .unwrap_or(&def.profile)
-            .surfaces(edge)
-            .map_err(|e| {
-                if profile.is_some() {
-                    said(e.clone(), format!("station {}: {e}", station.id))
-                } else {
-                    e
-                }
-            })?;
+        let surfaces = airfoil(def, profile.as_deref(), values.size).map_err(|e| {
+            if profile.is_some() {
+                said(e.clone(), format!("station {}: {e}", station.id))
+            } else {
+                e
+            }
+        })?;
         let ends = UnitSection::fit(&[&*surfaces])?[0].is_sharp();
         if *sharp.get_or_insert(ends) != ends {
             return Err(
@@ -1209,29 +1465,94 @@ fn sections(
                     .to_owned(),
             );
         }
-        airfoils.push(Some(surfaces));
+        airfoils.push(Some(Rc::from(surfaces)));
+    }
+    if plates && sharp == Some(true) {
+        return Err(
+            "a curved plate's trailing edge is as thick as the plate, and the airfoils' is sharp: \
+             choose a custom trailing edge for the propeller"
+                .to_owned(),
+        );
     }
     let sharp = sharp.unwrap_or(false);
-    let rounds: Vec<Option<Round>> = def
+    let shapes: Vec<Shape> = def
         .stations
         .iter()
-        .map(|station| match &station.section {
-            BladeSection::Circle { .. } => Some(Round::new(1.0, sharp)),
-            BladeSection::Ellipse { chord, thickness } => {
-                Some(Round::new(thickness / chord, sharp))
-            }
-            BladeSection::Airfoil { .. } => None,
+        .zip(airfoils)
+        .map(|(station, airfoil)| {
+            Ok(match (&station.section, airfoil) {
+                (_, Some(airfoil)) => Shape::Airfoil(airfoil),
+                (BladeSection::Circle { diameter }, _) => {
+                    thick_enough(&station.id, *diameter, def.least_thickness)?;
+                    Shape::Round(Round::new(1.0, sharp))
+                }
+                (BladeSection::Ellipse { chord, thickness }, _) => {
+                    thick_enough(&station.id, *thickness, def.least_thickness)?;
+                    Shape::Round(Round::new(thickness / chord, sharp))
+                }
+                (
+                    BladeSection::Plate {
+                        chord,
+                        thickness,
+                        camber_ratio,
+                        camber_position_ratio,
+                    },
+                    _,
+                ) => {
+                    let camber = camber_ratio.unwrap_or(0.0);
+                    let position = camber_position_ratio.unwrap_or(MIDDLE);
+                    // Said with the station's name, before any fit.
+                    CurvedPlate::new(thickness / chord, camber, position)
+                        .map_err(|e| said(e, format!("station {}", station.id)))?;
+                    Shape::Plate {
+                        thickness: *thickness,
+                        camber,
+                        position,
+                        turned_over: def.used_as == PropellerUse::WindTurbine,
+                    }
+                }
+                (BladeSection::Airfoil { .. }, None) => {
+                    return Err("the blade's sections could not be made".to_owned());
+                }
+            })
+        })
+        .collect::<Result<_, String>>()?;
+    let rounds: Vec<Option<Round>> = shapes
+        .iter()
+        .map(|shape| match shape {
+            Shape::Round(round) => Some(*round),
+            _ => None,
         })
         .collect();
-    let mut surfaces: Vec<&dyn Surfaces> = Vec::with_capacity(stations.len());
-    for (airfoil, round) in airfoils.iter().zip(&rounds) {
-        match (airfoil, round) {
-            (Some(airfoil), _) => surfaces.push(&**airfoil),
-            (None, Some(round)) => surfaces.push(round),
-            (None, None) => return Err("the blade's sections could not be made".to_owned()),
+    let varying = if plates || def.least_thickness.is_some() {
+        let chords = chords_near(def, stations, tip);
+        Some(Varying::new(
+            shapes.clone(),
+            def.least_thickness,
+            axis,
+            &chords,
+        )?)
+    } else {
+        None
+    };
+    let sections = match &varying {
+        Some(varying) => stations
+            .iter()
+            .enumerate()
+            .map(|(i, station)| varying.section(i, station.size))
+            .collect::<Result<_, _>>()?,
+        None => {
+            let surfaces: Vec<&dyn Surfaces> = shapes
+                .iter()
+                .filter_map(|shape| match shape {
+                    Shape::Airfoil(airfoil) => Some(&**airfoil),
+                    Shape::Round(round) => Some(round as &dyn Surfaces),
+                    Shape::Plate { .. } => None,
+                })
+                .collect();
+            UnitSection::fit(&surfaces)?
         }
-    }
-    let sections = UnitSection::fit(&surfaces)?;
+    };
     let outlines = sections
         .iter()
         .zip(&rounds)
@@ -1239,7 +1560,22 @@ fn sections(
             Outline::new(section, if round.is_some() { MIDDLE } else { axis }, *round)
         })
         .collect();
-    Ok((sections, outlines))
+    Ok(Sections {
+        sections,
+        outlines,
+        varying,
+    })
+}
+
+/// A round section is as thick as the blade has to be.
+fn thick_enough(id: &str, thickness: f64, least: Option<f64>) -> Result<(), String> {
+    match least {
+        Some(least) if thickness < least => Err(said(
+            "a round station is thinner than the blade's least thickness",
+            format!("station {id}: {thickness} mm, not {least} mm"),
+        )),
+        _ => Ok(()),
+    }
 }
 
 #[cfg(test)]

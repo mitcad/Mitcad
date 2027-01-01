@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MIT
+name = "ribbon-names"
+type = "check"
+cost_class = "instant"
+description = "Every toolbar command has a label, and the English short labels are whole under their icon"
+paths = ["app/**/*.cpp", "app/**/*.hpp", "app/**/*.h", "app/**/*.mm", "app/resources/layout/default.json"]
+entry = "main.js"

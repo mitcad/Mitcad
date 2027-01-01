@@ -29,7 +29,6 @@
 // loops_meet_on_the_way). At the reported angle the ring closes 1.949 mm
 // up and ends there in its ridge.
 
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <exception>
@@ -144,14 +143,14 @@ ExtrudeFeatureSpec spec_of(double degrees, bool holed) {
 
 // The extrusion and how long it took, or null with the error's text.
 ShapePtr extruded(const char* what, double degrees, std::string& error, double& seconds, bool holed = false) {
-  const auto start = std::chrono::steady_clock::now();
+  const auto start = mitcad::test_time::WorkClock::now();
   ShapePtr shape;
   try {
     shape = extrude_feature(spec_of(degrees, holed));
   } catch (const std::exception& failure) {
     error = failure.what();
   }
-  seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  seconds = (mitcad::test_time::WorkClock::now() - start).count();
   std::printf("%s: %.2f s%s%s\n", what, seconds, error.empty() ? "" : ", ", error_message(error).c_str());
   return shape;
 }

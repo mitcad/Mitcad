@@ -13,8 +13,9 @@
 #      step. One end picked again shows its plate's values: 12 mm thick.
 #   4. End Plate: the arm's end against the post, two holes through the
 #      post's wall, the arm shorter by the plate.
-#   5. Splice Plate: over the two rails' joint, without holes.
-#   6. Gusset: in the corner of the rail and the post.
+#   5. Splice Plate: over the two rails' joint, without holes; the status
+#      line asks for Joints, as the panel's row is named then.
+#   6. Gusset: in the corner of the rail and the post, asked for as Corners.
 #   7. Weld, Whole Frame: one member picked welds every place the members
 #      and their plates meet in one undo step: the bolted joint gets none,
 #      the coped end with its gap is left out with the reason.
@@ -187,6 +188,7 @@ wait-idle
 mark
 click-logged '^Panel Frame Plate input places at '
 wait-log '^Pick places:' 20
+wait-log '^Message band: hint Frame Plate: select Joints[.]' 20
 command view.fit
 wait-idle
 mark
@@ -210,6 +212,7 @@ wait-idle
 mark
 click-logged '^Panel Frame Plate input places at '
 wait-log '^Pick places:' 20
+wait-log '^Message band: hint Frame Plate: select Corners[.]' 20
 command view.fit
 wait-idle
 mark

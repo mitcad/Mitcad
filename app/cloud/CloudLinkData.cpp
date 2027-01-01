@@ -49,6 +49,13 @@ QString socketName() {
                        QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation));
 }
 
+QString startSocketName() {
+  QString name = socketName();
+  // The key is the name's end, a folder may stand before it.
+  const qsizetype at = name.lastIndexOf(QStringLiteral("mitcad-links-"));
+  return name.replace(at, qsizetype(12), QStringLiteral("mitcad-start"));
+}
+
 Received readForwarded(const QByteArray& bytes) {
   Received received;
   const qsizetype end = bytes.indexOf('\n');

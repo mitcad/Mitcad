@@ -1,0 +1,422 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo_PaveFiller: two sections of one face that touch an edge in one place get one
+vertex there (W-636, follow-up of mitcad#7169).
+
+The case: a ring's sector, its outer edge at z = 10 an arc between a cylinder and a
+cone, with the tolerance 0.002, split at once by the plane through that arc and by a
+bent sheet that touches the arc from one side. The split was not valid
+(BRepCheck_IntersectingWires), its volume right.
+
+The origin: the sheet has two sections there, one with the plane and one with the
+cylinder or the cone, each computed to 5e-6 mm. Arc and sections meet in one point.
+The post treatment of the sections (PerformEE) intersects them two by two, and gets
+that point three times. The curves part by gap s^2 / 900 mm at s mm from it, so where
+they meet follows from them to some hundredths of a millimetre only:
+
+- the three were found up to 0.037 mm apart, each edge split at its own ones;
+- a pair that came within 2e-9 to 2e-8 mm, and not within Precision::Intersection()
+  (1e-9), was left out: the third edge passed the vertex and was not split;
+- where that was so with the arc and both sections, IsMetBySection did not even hand
+  the arc over, and only the sections were split.
+
+Beside the vertex the edges then crossed once more in their faces' wires.
+
+Now PerformEE, in the post treatment only, keeps the meetings until all are found,
+and those that are one get one vertex (UniteMeetings, new). Two meetings with an edge
+in common are one if from the one to the other the edge is no farther from the two
+others than the smaller tolerance of the two: that is the length to which they are
+known, and nearer than that nothing tells the places apart. The vertex is put where
+one of them was found, that which all the edges come nearest to. It has the tolerance
+that its meetings had, no edge is farther from it than that, and it is as clear of the
+edges' own vertices as patch 7169 asks for. No tolerance is added or changed.
+
+A pair that only touches within that same length is kept too, if it is apart from the
+vertices as patch 7169 has it, but joins a vertex that others have there and gets none
+of its own. IsMetBySection hands an edge over at such a touch. For both,
+BOPAlgo_Tools::IsMeetingApartFromVertices takes the distance that counts as a meeting
+from its caller; where a pair gets a vertex by itself, it is still
+Precision::Intersection().
+
+Two meetings of the same two edges stay two: a section that crosses the edge twice.
+
+It needs port patch 7169, and goes after the last ones of these files: 8280
+(BOPAlgo_PaveFiller_3.cxx), 8624 (BOPAlgo_PaveFiller_6.cxx) and 7169 (BOPAlgo_Tools).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/patches/8636-bopalgo-sections-of-one-face-touch-an-edge-in-one-place.md.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
+@@ -253,6 +253,215 @@
+ 
+ //=================================================================================================
+ 
++//=======================================================================
++// class   : BOPAlgo_MeetingOfEdges
++// purpose : (W-636) A meeting of two edges found in the post treatment
++//=======================================================================
++struct BOPAlgo_MeetingOfEdges
++{
++  TopoDS_Vertex            Vertex;
++  BOPDS_CoupleOfPaveBlocks Blocks;
++  IntTools_CommonPrt       Part;
++  double                   T[2]    = {0., 0.}; // on the edges of the two blocks
++  bool                     IsTouch = false;    // found, but left without a vertex
++  int                      Group   = -1;
++};
++
++//=======================================================================
++// function: DistanceToEdge
++// purpose : (W-636) How far the point is from the edge
++//=======================================================================
++static double DistanceToEdge(const gp_Pnt& theP, const TopoDS_Edge& theE)
++{
++  double                        aF, aL;
++  const occ::handle<Geom_Curve> aCurve = BRep_Tool::Curve(theE, aF, aL);
++  if (aCurve.IsNull())
++  {
++    return RealLast();
++  }
++  const GeomAPI_ProjectPointOnCurve aProj(theP, aCurve, aF, aL);
++  return aProj.NbPoints() > 0 ? aProj.LowerDistance() : RealLast();
++}
++
++//=======================================================================
++// function: AreOneBetween
++// purpose : (W-636) Whether the first edge is nowhere between its two
++//           parameters farther from the second one than the two are known,
++//           the smaller one of their tolerances
++//=======================================================================
++static bool AreOneBetween(const TopoDS_Edge& theE1,
++                          const double       theT1,
++                          const double       theT2,
++                          const TopoDS_Edge& theE2)
++{
++  const double aTol = std::max(std::min(BRep_Tool::Tolerance(theE1), BRep_Tool::Tolerance(theE2)),
++                               Precision::Confusion());
++  const BRepAdaptor_Curve aC(theE1);
++  const int               aNb = 8;
++  for (int k = 0; k <= aNb; ++k)
++  {
++    if (DistanceToEdge(aC.Value(theT1 + (theT2 - theT1) * k / aNb), theE2) > aTol)
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
++//=======================================================================
++// function: UniteMeetings
++// purpose : (W-636) One vertex for the meetings of several edges in one
++//           place. Three edges that meet in one point meet two by two in
++//           three, and where they run as close to each other as they are
++//           known, these are found apart, or one is left out as a mere
++//           touch. Meetings with an edge in common are one if from the one
++//           to the other the three edges are one within their tolerances.
++//           Two meetings of the same two edges stay two. No tolerance is
++//           changed.
++//=======================================================================
++static void UniteMeetings(
++  NCollection_DynamicArray<BOPAlgo_MeetingOfEdges>& theMeetings,
++  const double                                      theFuzz,
++  BOPDS_DS*                                         theDS,
++  NCollection_IndexedDataMap<TopoDS_Shape, BOPDS_CoupleOfPaveBlocks, TopTools_ShapeMapHasher>&
++    theMVCPB)
++{
++  const auto aBlock = [&](const int theM, const int theJ) -> const occ::handle<BOPDS_PaveBlock>& {
++    const BOPDS_CoupleOfPaveBlocks& aCPB = theMeetings(theM).Blocks;
++    return theJ == 0 ? aCPB.PaveBlock1() : aCPB.PaveBlock2();
++  };
++  const auto anEdge = [&](const int theM, const int theJ) -> const TopoDS_Edge& {
++    return TopoDS::Edge(theDS->Shape(aBlock(theM, theJ)->OriginalEdge()));
++  };
++  const auto isSamePair = [&](const int theM1, const int theM2) {
++    return (aBlock(theM1, 0) == aBlock(theM2, 0) && aBlock(theM1, 1) == aBlock(theM2, 1))
++           || (aBlock(theM1, 0) == aBlock(theM2, 1) && aBlock(theM1, 1) == aBlock(theM2, 0));
++  };
++  const auto areOne = [&](const int theM1, const int theM2) {
++    for (int j = 0; j < 4; ++j)
++    {
++      const int j1 = j / 2, j2 = j % 2;
++      if (aBlock(theM1, j1) == aBlock(theM2, j2))
++      {
++        const TopoDS_Edge& aE  = anEdge(theM1, j1);
++        const double       aT1 = theMeetings(theM1).T[j1], aT2 = theMeetings(theM2).T[j2];
++        return AreOneBetween(aE, aT1, aT2, anEdge(theM1, 1 - j1))
++               && AreOneBetween(aE, aT1, aT2, anEdge(theM2, 1 - j2));
++      }
++    }
++    return false;
++  };
++  //
++  const int aNb       = theMeetings.Length();
++  int       aNbGroups = 0;
++  for (int i = 0; i < aNb; ++i)
++  {
++    if (theMeetings(i).IsTouch || theMeetings(i).Group >= 0)
++    {
++      continue; // a touch alone gets no vertex
++    }
++    NCollection_List<int> aGroup;
++    aGroup.Append(i);
++    theMeetings.ChangeValue(i).Group = aNbGroups;
++    for (NCollection_List<int>::Iterator it(aGroup); it.More(); it.Next())
++    {
++      for (int k = 0; k < aNb; ++k)
++      {
++        bool isOther = theMeetings(k).Group < 0;
++        for (NCollection_List<int>::Iterator it2(aGroup); it2.More() && isOther; it2.Next())
++        {
++          isOther = !isSamePair(it2.Value(), k);
++        }
++        if (isOther && areOne(it.Value(), k))
++        {
++          theMeetings.ChangeValue(k).Group = aNbGroups;
++          aGroup.Append(k);
++        }
++      }
++    }
++    ++aNbGroups;
++    if (aGroup.Extent() == 1)
++    {
++      continue;
++    }
++    //
++    // The vertex is put where one of the meetings was found, that which the
++    // edges come nearest to. It is clear of their own vertices, and no edge is
++    // farther from it than it is wide.
++    double aTolV = 0.;
++    for (NCollection_List<int>::Iterator it(aGroup); it.More(); it.Next())
++    {
++      aTolV = std::max(aTolV, BRep_Tool::Tolerance(theMeetings(it.Value()).Vertex));
++    }
++    int    aBest  = -1;
++    double aLeast = RealLast();
++    for (NCollection_List<int>::Iterator it(aGroup); it.More(); it.Next())
++    {
++      const gp_Pnt aP     = BRep_Tool::Pnt(theMeetings(it.Value()).Vertex);
++      double       aOff   = 0.;
++      bool         isGood = true;
++      for (NCollection_List<int>::Iterator it2(aGroup); it2.More() && isGood; it2.Next())
++      {
++        for (int j = 0; j < 2 && isGood; ++j)
++        {
++          aOff   = std::max(aOff, DistanceToEdge(aP, anEdge(it2.Value(), j)));
++          isGood = aOff <= aTolV;
++          int nV[2];
++          aBlock(it2.Value(), j)->Indices(nV[0], nV[1]);
++          for (int k = 0; k < 2 && isGood; ++k)
++          {
++            theDS->HasShapeSD(nV[k], nV[k]);
++            const TopoDS_Vertex& aV = TopoDS::Vertex(theDS->Shape(nV[k]));
++            isGood = aP.Distance(BRep_Tool::Pnt(aV))
++                     > 2. * (BRep_Tool::Tolerance(aV) + aTolV + theFuzz);
++          }
++        }
++      }
++      if (isGood && aOff < aLeast)
++      {
++        aLeast = aOff;
++        aBest  = it.Value();
++      }
++    }
++    if (aBest < 0)
++    {
++      continue;
++    }
++    //
++    // The meetings' vertices in the one point are fused with the other new ones
++    const gp_Pnt aP = BRep_Tool::Pnt(theMeetings(aBest).Vertex);
++    for (NCollection_List<int>::Iterator it(aGroup); it.More(); it.Next())
++    {
++      BOPAlgo_MeetingOfEdges& aMeeting = theMeetings.ChangeValue(it.Value());
++      TopoDS_Vertex           aV;
++      BRep_Builder().MakeVertex(aV, aP, BRep_Tool::Tolerance(aMeeting.Vertex));
++      aMeeting.Vertex = aV;
++      if (aMeeting.IsTouch)
++      {
++        const int       nE1 = aMeeting.Blocks.PaveBlock1()->OriginalEdge();
++        const int       nE2 = aMeeting.Blocks.PaveBlock2()->OriginalEdge();
++        BOPDS_InterfEE& aEE = theDS->InterfEE().Appended();
++        aEE.SetIndices(nE1, nE2);
++        aEE.SetCommonPart(aMeeting.Part);
++        theDS->AddInterf(nE1, nE2);
++        aMeeting.Blocks.SetIndexInterf(theDS->InterfEE().Length() - 1);
++        aMeeting.IsTouch = false;
++      }
++    }
++  }
++  //
++  theMVCPB.Clear();
++  for (int i = 0; i < aNb; ++i)
++  {
++    if (!theMeetings(i).IsTouch)
++    {
++      theMVCPB.Add(theMeetings(i).Vertex, theMeetings(i).Blocks);
++    }
++  }
++}
++
++//=================================================================================================
++
+ void BOPAlgo_PaveFiller::PerformEE(const Message_ProgressRange& theRange)
+ {
+   FillShrunkData(TopAbs_EDGE, TopAbs_EDGE);
+@@ -404,6 +613,9 @@
+     }
+   }
+   //
++  // The meetings of the post treatment (W-636)
++  NCollection_DynamicArray<BOPAlgo_MeetingOfEdges> aMeetings;
++  //
+   for (k = 0; k < aNbEdgeEdge; ++k)
+   {
+     if (UserBreak(aPSOuter))
+@@ -631,7 +843,10 @@
+           // mitcad#7169: The edges of the sections are split where they meet, also
+           // when they are one within their tolerances from a vertex to there: they
+           // stayed two edges that meet in the wires of their faces.
+-          if (!isClear && !myIsPrimary && isNearAny && !isTouch)
++          // W-636: A mere touch, within what is known of the two, is kept for a
++          // vertex that other edges have there.
++          bool isKept = false;
++          if (!isClear && !myIsPrimary && isNearAny)
+           {
+             const double  aR1[2] = {aT11, aT12}, aR2[2] = {aT21, aT22};
+             TopoDS_Vertex aVE[4];
+@@ -641,7 +856,9 @@
+               myDS->HasShapeSD(nVE, nVE);
+               aVE[j] = TopoDS::Vertex(myDS->Shape(nVE));
+             }
+-            isClear = BOPAlgo_Tools::IsMeetingApartFromVertices(
++            const double aLeast =
++              std::min(BRep_Tool::Tolerance(aE1), BRep_Tool::Tolerance(aE2));
++            const bool isMeeting = BOPAlgo_Tools::IsMeetingApartFromVertices(
+               aE1,
+               aT1,
+               aR1,
+@@ -650,12 +867,27 @@
+               aR2,
+               aVE,
+               myFuzzyValue,
+-              std::min(BRep_Tool::Tolerance(aE1), BRep_Tool::Tolerance(aE2)));
++              aLeast,
++              isTouch ? aLeast : Precision::Intersection());
++            isClear = isMeeting && !isTouch;
++            isKept  = isMeeting && isTouch;
+           }
+           if (isClear)
+           {
+             aTolVnew = BRep_Tool::Tolerance(aVnew);
+           }
++          BOPAlgo_MeetingOfEdges aMeeting;
++          aMeeting.Vertex  = aVnew;
++          aMeeting.Part    = aCPart;
++          aMeeting.T[0]    = aT1;
++          aMeeting.T[1]    = aT2;
++          aMeeting.IsTouch = true;
++          aMeeting.Blocks.SetPaveBlocks(aPB1, aPB2);
++          aMeeting.Blocks.SetTolerance(aTolVnew);
++          if (isKept)
++          {
++            aMeetings.Append(aMeeting);
++          }
+           //
+           if (!isClear
+               && ((bIsOnPave[0] && bIsOnPave[2]) || (bIsOnPave[0] && bIsOnPave[3])
+@@ -767,6 +999,15 @@
+           aCPB.SetIndexInterf(iX);
+           aCPB.SetTolerance(aTolVnew);
+           aMVCPB.Add(aVnew, aCPB);
++          if (!myIsPrimary)
++          {
++            if (!isKept)
++            {
++              aMeetings.Append(aMeeting);
++            }
++            aMeetings.ChangeLast().Blocks  = aCPB;
++            aMeetings.ChangeLast().IsTouch = false;
++          }
+         } // case TopAbs_VERTEX:
+         break;
+           //
+@@ -802,6 +1043,10 @@
+   //=========================================
+   // post treatment
+   //=========================================
++  if (aMeetings.Length() > 1)
++  {
++    UniteMeetings(aMeetings, myFuzzyValue, myDS, aMVCPB);
++  }
+   BOPAlgo_Tools::PerformCommonBlocks(aMPBLPB, aAllocator, myDS, myContext);
+   // Update vertices of common blocks with real CB tolerances
+   UpdateVerticesOfCB();
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_6.cxx
+@@ -5423,7 +5423,9 @@
+ // function: IsMetBySection
+ // purpose : (mitcad#7169) Whether the section edge theES and the edge of the pave
+ //           block thePB meet apart from their vertices. The edge has to be split
+-//           there with the section. The section is known to its own tolerance.
++//           there with the section. The section is known to its own tolerance,
++//           and a touch within that is a meeting here (W-636): PerformEE tells
++//           whether another edge has a vertex there, for the edge to be split at.
+ //=======================================================================
+ static bool IsMetBySection(const TopoDS_Edge&                  theES,
+                            const occ::handle<BOPDS_PaveBlock>& thePB,
+@@ -5477,6 +5479,7 @@
+                                                   aRE,
+                                                   aV,
+                                                   theFuzz,
++                                                  BRep_Tool::Tolerance(theES),
+                                                   BRep_Tool::Tolerance(theES)))
+     {
+       return true;
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.cxx
+@@ -296,13 +296,14 @@
+                                                const double        theRange2[2],
+                                                const TopoDS_Vertex theV[4],
+                                                const double        theFuzz,
+-                                               const double        theLeast)
++                                               const double        theLeast,
++                                               const double        theNear)
+ {
+   const TopoDS_Edge       aE[2] = {theE1, theE2};
+   const BRepAdaptor_Curve aC[2] = {BRepAdaptor_Curve(theE1), BRepAdaptor_Curve(theE2)};
+   const double            aT[2] = {theT1, theT2};
+   const gp_Pnt            aP    = aC[0].Value(theT1);
+-  if (aP.Distance(aC[1].Value(theT2)) > Precision::Intersection())
++  if (aP.Distance(aC[1].Value(theT2)) > theNear)
+   {
+     return false;
+   }
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.hxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.hxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Tools.hxx
+@@ -145,7 +145,8 @@
+   //! (mitcad#7169) Whether two edges, which come together at their parameters
+   //! theT1 and theT2, have a meeting there that is one of its own beside their
+   //! vertices, so that both have to be split in it. The curves meet within
+-  //! Precision::Intersection(). The point is clear of the vertices: the spheres
++  //! theNear: Precision::Intersection(), or the length to which they are known
++  //! where a touch counts too (W-636). The point is clear of the vertices: the spheres
+   //! do not touch, and the edges have a part between them. And on the way to
+   //! each vertex the curves are farther apart than theLeast somewhere, the
+   //! length to which they are known: two curves that leave a vertex tangent to
+@@ -160,7 +161,8 @@
+                                                          const double        theRange2[2],
+                                                          const TopoDS_Vertex theV[4],
+                                                          const double        theFuzz,
+-                                                         const double        theLeast);
++                                                         const double        theLeast,
++                                                         const double        theNear);
+ 
+   //! Creates planar wires from the given edges.
+   //! The input edges are expected to be planar. And for the performance

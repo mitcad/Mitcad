@@ -1568,7 +1568,7 @@ fn moved_value(state: &DocState, owner: FeatureUid, id: ParamId, by: f64) -> Val
 
 /// An expression that ends in a number added or taken away (`d12 / 2 - 15`),
 /// apart: what is before it and the number. None for another one.
-fn numeric_tail(text: &str) -> Option<(String, f64)> {
+pub fn numeric_tail(text: &str) -> Option<(String, f64)> {
     let plain = |c: char| c.is_alphanumeric() || "_ .+-*/()".contains(c);
     if !text.chars().all(plain) {
         return None;
@@ -2393,23 +2393,4 @@ fn place_what_is_on<K: Kernel>(
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_number_at_the_end_of_an_expression_is_taken_apart() {
-        let tail = |text: &str| numeric_tail(text);
-        assert_eq!(tail("d12 / 2 - 15"), Some(("d12 / 2".to_owned(), -15.0)));
-        assert_eq!(tail("(width) + 7.5"), Some(("(width)".to_owned(), 7.5)));
-        // No sum of its own at the top.
-        assert_eq!(tail("d12 * (a - 15)"), None);
-        assert_eq!(tail("d12 * 15"), None);
-        assert_eq!(tail("(a - 15"), None);
-        assert_eq!(tail("width"), None);
-        // A choice's last branch is not the whole.
-        assert_eq!(tail("if(a > 1; b; c) ? 1 : d - 15"), None);
-    }
 }

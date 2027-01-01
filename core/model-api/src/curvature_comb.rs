@@ -96,9 +96,9 @@ struct SketchCurveItem {
 /// The curves of one item where they are combed (a curve's, or an edge
 /// name's curves), and what places the item's component there (a read's
 /// point goes through it).
-struct ItemCurves {
-    kind: &'static str,
-    curves: Vec<Bendable<'static>>,
+pub(super) struct ItemCurves {
+    pub(super) kind: &'static str,
+    pub(super) curves: Vec<Bendable<'static>>,
     placed: Transform,
 }
 
@@ -325,7 +325,7 @@ fn placed_by(curve: Bendable<'static>, placed: Transform) -> Bendable<'static> {
     )
 }
 
-fn item_curves<K: Kernel>(
+pub(super) fn item_curves<K: Kernel>(
     doc: &Document<K>,
     item: &Value,
     in_sketch: bool,

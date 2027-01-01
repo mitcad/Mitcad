@@ -5,5 +5,11 @@
   {"cmd":"sketch.create"},
   {"cmd":"sketch.add_rectangle","sketch":"F2","corner":[-5,-5],"width":10,"height":10},
   {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F2","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],"extent":{"type":"distance","distance":-15},"operation":"cut"}},
+  {"comment":"Beside the block two 20 mm squares that overlap by 8 mm: Sketch2 (F4) on XY, and Sketch3 (F5) half a millimetre in front of it, hidden (W-266)."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F4","corner":[30,-10],"width":20,"height":20},
+  {"cmd":"sketch.create","plane":"xy","frame":{"origin":[0,0,0.5],"x_axis":[1,0,0],"y_axis":[0,1,0]}},
+  {"cmd":"sketch.add_rectangle","sketch":"F5","corner":[42,-10],"width":20,"height":20},
+  {"cmd":"set_feature_visible","uid":"F5","visible":false},
   {"expect":{"instances":1,"world_volume":31000}}
 ]

@@ -125,8 +125,12 @@ pub struct CoolingFan {
     #[serde(default, skip_serializing_if = "OccurrencePath::is_empty")]
     pub occurrence: OccurrencePath,
     /// Its curve: rows of a flow (m³/h) and the pressure there (Pa), the flow
-    /// rising.
+    /// rising. None with `study`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub curve: Vec<[f64; 2]>,
+    /// The fan study that gives the curve (mitcad#8138).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub study: Option<String>,
     /// Blows into the face, not out of it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub inward: bool,
@@ -203,6 +207,13 @@ impl StudyCooling {
             .iter()
             .find(|e| e.body == body)
             .map_or_else(|| default_emissivity(class), |e| e.emissivity)
+    }
+
+    /// The fans that take their curve from a fan study, each with its name.
+    pub fn fan_studies(&self) -> impl Iterator<Item = (&CoolingFan, &str)> {
+        self.fans
+            .iter()
+            .filter_map(|fan| Some((fan, fan.study.as_deref()?)))
     }
 
     /// The fans and vents in the solver's order.
@@ -329,8 +340,22 @@ impl StudyCooling {
                     "{name}: {label}: its face has a fan or a vent already"
                 ));
             }
-            if let Some(why) = opening_problem(&opening.kind) {
-                return Err(format!("{name}: {label}: {why}"));
+            match self.fans.get(i).map(|fan| (&fan.study, &fan.curve)) {
+                Some((Some(source), curve)) => {
+                    if !curve.is_empty() {
+                        return Err(format!(
+                            "{name}: {label}: a fan takes either a curve or a fan study"
+                        ));
+                    }
+                    if source.trim().is_empty() {
+                        return Err(format!("{name}: {label}: the fan study has no name"));
+                    }
+                }
+                _ => {
+                    if let Some(why) = opening_problem(&opening.kind) {
+                        return Err(format!("{name}: {label}: {why}"));
+                    }
+                }
             }
         }
         Ok(())

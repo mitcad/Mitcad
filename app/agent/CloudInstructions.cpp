@@ -12,9 +12,11 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHBoxLayout>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QStringList>
 #include <QVBoxLayout>
@@ -128,6 +130,35 @@ QString designInstructionsIn(const QString& design) {
     return {};
   }
   return keptText(jsonFile(design).value(QStringLiteral("design_instructions")).toString());
+}
+
+QString notebookPreview(const QJsonObject& design) {
+  const QJsonObject notebook = design.value(QStringLiteral("notebook")).toObject();
+  const auto names = [&notebook](const char* list) {
+    QStringList out;
+    for (const QJsonValue& entry : notebook.value(QLatin1String(list)).toArray()) {
+      out << QStringLiteral("- %1").arg(entry.toObject().value(QStringLiteral("name")).toString());
+    }
+    return out;
+  };
+  // A to-do's marker at the end of its line: MitCad never shows it.
+  static const QRegularExpression kMarkers(QStringLiteral(" \\^C\\d+$"), QRegularExpression::MultilineOption);
+  QStringList parts;
+  for (const QJsonValue& entry : notebook.value(QStringLiteral("pages")).toArray()) {
+    const QJsonObject page = entry.toObject();
+    const QString folder = page.value(QStringLiteral("folder")).toString();
+    const QString name = page.value(QStringLiteral("name")).toString();
+    parts << QStringLiteral("## %1\n\n%2")
+                 .arg(folder.isEmpty() ? name : QStringLiteral("%1/%2").arg(folder, name),
+                      page.value(QStringLiteral("text")).toString().remove(kMarkers));
+  }
+  if (const QStringList places = names("places"); !places.isEmpty()) {
+    parts << QStringLiteral("## %1\n\n%2").arg(QCoreApplication::translate("mitcad::agent::CloudInstructions", "Named Places"), places.join(QLatin1Char('\n')));
+  }
+  if (const QStringList files = names("files"); !files.isEmpty()) {
+    parts << QStringLiteral("## %1\n\n%2").arg(QCoreApplication::translate("mitcad::agent::CloudInstructions", "Pictures and Files"), files.join(QLatin1Char('\n')));
+  }
+  return parts.join(QStringLiteral("\n\n"));
 }
 
 QString projectRootOf(const QString& design) {
@@ -322,7 +353,7 @@ PublishInstructionsChoice::PublishInstructionsChoice(QWidget* parent) : QWidget(
   auto* layout = new QVBoxLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);
   layout->setSpacing(3);
-  m_intro = new QLabel(tr("Instructions for AI assistants go only when you include them."));
+  m_intro = new QLabel(tr("Instructions for AI assistants and the Notebook go only when you include them."));
   m_intro->setWordWrap(true);
   m_intro->setTextFormat(Qt::PlainText);
   layout->addWidget(m_intro);
@@ -330,31 +361,44 @@ PublishInstructionsChoice::PublishInstructionsChoice(QWidget* parent) : QWidget(
   m_includeProject->setObjectName(QStringLiteral("publishIncludeProjectInstructions"));
   m_includeDesign = new QCheckBox(tr("Include the design's instructions"));
   m_includeDesign->setObjectName(QStringLiteral("publishIncludeDesignInstructions"));
+  m_includeNotebook = new QCheckBox(tr("Include the design's Notebook"));
+  m_includeNotebook->setObjectName(QStringLiteral("publishIncludeNotebook"));
+  m_includeNotebook->setToolTip(
+      tr("Its pages, Named Places, pictures and files, on drawings too; the to-dos go with every copy"));
+  auto* instructions = new QHBoxLayout;
+  instructions->setSpacing(6);
+  instructions->addWidget(m_includeProject);
+  instructions->addWidget(m_includeDesign);
+  instructions->addStretch(1);
+  layout->addLayout(instructions);
   auto* row = new QHBoxLayout;
   row->setSpacing(6);
-  row->addWidget(m_includeProject);
-  row->addWidget(m_includeDesign);
+  row->addWidget(m_includeNotebook);
   row->addStretch(1);
   m_preview = new QPushButton(tr("Preview…"));
   m_preview->setObjectName(QStringLiteral("publishInstructionsPreview"));
-  m_preview->setToolTip(tr("Shows exactly the instructions that go with the copy"));
+  m_preview->setToolTip(tr("Shows exactly what goes with the copy"));
   row->addWidget(m_preview);
   layout->addLayout(row);
   connect(m_preview, &QPushButton::clicked, this, &PublishInstructionsChoice::preview);
   connect(m_includeProject, &QCheckBox::toggled, this, &PublishInstructionsChoice::updatePreview);
   connect(m_includeDesign, &QCheckBox::toggled, this, &PublishInstructionsChoice::updatePreview);
+  connect(m_includeNotebook, &QCheckBox::toggled, this, &PublishInstructionsChoice::updatePreview);
   hide();
 }
 
 void PublishInstructionsChoice::setDesign(const QString& design) {
   m_design = designInstructionsIn(design);
   m_designName = QFileInfo(design).fileName();
+  m_notebook = design.isEmpty() ? QString() : notebookPreview(jsonFile(design));
   m_project = projectInstructionsAt(projectRootOf(design));
   m_includeProject->setChecked(false);
   m_includeDesign->setChecked(false);
+  m_includeNotebook->setChecked(false);
   m_includeProject->setVisible(!m_project.isEmpty());
   m_includeDesign->setVisible(!m_design.isEmpty());
-  setVisible(!m_project.isEmpty() || !m_design.isEmpty());
+  m_includeNotebook->setVisible(!m_notebook.isEmpty());
+  setVisible(!m_project.isEmpty() || !m_design.isEmpty() || !m_notebook.isEmpty());
   updatePreview();
 }
 
@@ -362,19 +406,25 @@ void PublishInstructionsChoice::clear() {
   m_design.clear();
   m_designName.clear();
   m_project.clear();
+  m_notebook.clear();
   m_includeProject->setChecked(false);
   m_includeDesign->setChecked(false);
+  m_includeNotebook->setChecked(false);
   hide();
 }
 
 void PublishInstructionsChoice::updatePreview() {
-  m_preview->setEnabled(m_includeProject->isChecked() || m_includeDesign->isChecked());
+  m_preview->setEnabled(m_includeProject->isChecked() || m_includeDesign->isChecked() ||
+                        m_includeNotebook->isChecked());
 }
 
 QJsonObject PublishInstructionsChoice::fields() const {
   QJsonObject fields;
   if (!m_design.isEmpty() && m_includeDesign->isChecked()) {
     fields.insert(QStringLiteral("design_instructions"), true);
+  }
+  if (!m_notebook.isEmpty() && m_includeNotebook->isChecked()) {
+    fields.insert(QStringLiteral("notebook"), true);
   }
   if (!m_project.isEmpty() && m_includeProject->isChecked()) {
     fields.insert(QStringLiteral("project_instructions"), m_project);
@@ -388,10 +438,14 @@ void PublishInstructionsChoice::preview() {
   if (m_includeDesign->isChecked() && !m_design.isEmpty()) {
     designs.append({m_designName, m_design});
   }
-  showPreview(window(), tr("Instructions That Go"),
-              tr("Exactly these instructions go with the copy, for everyone who can open it. Your approvals "
-                 "never go."),
-              previewText(project, designs, tr("Project Instructions")));
+  QStringList shown{previewText(project, designs, tr("Project Instructions"))};
+  if (m_includeNotebook->isChecked()) {
+    shown << m_notebook;
+  }
+  shown.removeAll(QString());
+  showPreview(window(), tr("What Goes with the Copy"),
+              tr("Exactly this goes with the copy, for everyone who can open it. Your approvals never go."),
+              shown.join(QStringLiteral("\n\n")));
 }
 
 } // namespace mitcad::agent

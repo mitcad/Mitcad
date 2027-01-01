@@ -2,20 +2,27 @@
 // Cosmetic threads in the 3D view: the rings of every thread shown
 // (ThreadRings.hpp), drawn over the bodies as one object of one array of
 // lines, so that a design of many screws turns as one of few (mitcad#6716);
-// never picked.
-#include <algorithm>
+// never picked. A section's plane clips them; the rings of bodies that it
+// leaves whole are a second object (mitcad#8186).
+#include <cmath>
 #include <cstddef>
 #include <memory>
 #include <utility>
 #include <vector>
 
 #include <QColor>
+#include <QDebug>
+#include <QLatin1Char>
+#include <QString>
+#include <QStringList>
 
 #include <AIS_InteractiveContext.hxx>
 #include <AIS_InteractiveObject.hxx>
 #include <Graphic3d_ArrayOfSegments.hxx>
 #include <Graphic3d_AspectLine3d.hxx>
+#include <Graphic3d_ClipPlane.hxx>
 #include <Graphic3d_Group.hxx>
+#include <Graphic3d_SequenceOfHClipPlane.hxx>
 #include <Prs3d_Presentation.hxx>
 #include <PrsMgr_PresentationManager.hxx>
 #include <Quantity_Color.hxx>
@@ -78,22 +85,65 @@ private:
 } // namespace
 
 void OcctViewer::setThreads(const std::vector<PlacedThreadRings>& threads) {
+  std::vector<PlacedThreadRings> cut;
+  std::vector<PlacedThreadRings> whole;
+  for (const PlacedThreadRings& thread : threads) {
+    if (thread.rings && !thread.rings->points.empty()) {
+      (thread.whole ? whole : cut).push_back(thread);
+    }
+  }
   // Nothing drawn, nothing to draw: the scene stays.
-  if (threads.empty() && m_threads.IsNull()) {
+  if (cut.empty() && whole.empty() && m_threads.IsNull() && m_wholeThreads.IsNull()) {
     return;
   }
-  if (!m_threads.IsNull()) {
-    m_context->Remove(m_threads, false);
-    m_threads.Nullify();
-  }
-  const bool any = std::any_of(threads.begin(), threads.end(), [](const PlacedThreadRings& thread) {
-    return thread.rings && !thread.rings->points.empty();
-  });
-  if (any) {
-    m_threads = new ThreadLines(threads);
-    m_context->Display(m_threads, 0, -1, false);
+  const auto make = [this](occ::handle<AIS_InteractiveObject>& object, std::vector<PlacedThreadRings>& rings) {
+    if (!object.IsNull()) {
+      m_context->Remove(object, false);
+      object.Nullify();
+    }
+    if (!rings.empty()) {
+      object = new ThreadLines(std::move(rings));
+    }
+  };
+  make(m_threads, cut);
+  make(m_wholeThreads, whole);
+  clipThreads();
+  for (const occ::handle<AIS_InteractiveObject>& object : {m_threads, m_wholeThreads}) {
+    if (!object.IsNull()) {
+      m_context->Display(object, 0, -1, false);
+    }
   }
   sceneChanged();
+}
+
+void OcctViewer::clipThreads() {
+  if (m_threads.IsNull()) {
+    return;
+  }
+  // Under a stand-in its plane alone: it is the newest, and the older cut
+  // below it holds all that it keeps.
+  const occ::handle<Graphic3d_ClipPlane>& plane = m_sectionStandIn.IsNull() ? m_sectionClip : m_sectionStandIn;
+  const occ::handle<Graphic3d_SequenceOfHClipPlane> planes = new Graphic3d_SequenceOfHClipPlane();
+  if (!plane.IsNull()) {
+    planes->Append(plane);
+  }
+  m_threads->SetClipPlanes(planes);
+  // For UI tests: the planes the rings have now, when they change.
+  QStringList clips;
+  for (Graphic3d_SequenceOfHClipPlane::Iterator it(m_threads->ClipPlanes()); it.More(); it.Next()) {
+    const auto& equation = it.Value()->GetEquation();
+    QStringList terms;
+    for (int i = 0; i < 4; ++i) {
+      // Without a "-0.00".
+      terms << QString::number(std::round(equation[i] * 100.0) / 100.0 + 0.0, 'f', 2);
+    }
+    clips << terms.join(QLatin1Char(','));
+  }
+  const QString logged = clips.isEmpty() ? QStringLiteral("none") : clips.join(QStringLiteral("; "));
+  if (logged != m_loggedThreadClip) {
+    m_loggedThreadClip = logged;
+    qDebug().noquote() << QStringLiteral("Cosmetic thread rings clipped at: %1").arg(logged);
+  }
 }
 
 } // namespace mitcad

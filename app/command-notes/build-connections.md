@@ -23,9 +23,23 @@ makes, replaces and removes them; the UI asks, shows and says.
 - **Connection's row** (`connectionInputs`) is a choice tile like
   Component's, for Profile and Profile Frame. It is there while profiles meet
   (`Shared::Joining::meets`), so not on a plane or a face. A click opens the
-  component picker (`connectionRequest`): None, the ones that fit, then the
-  near fits, dimmed with the reason. The choice is kept by the two slot
-  systems (`Shared::lastConnection`, for the session) and offered again.
+  component picker (`connectionRequest`): None and the ones that fit. The
+  choice is kept by the two slot systems (`Shared::lastConnection`, for the
+  session) and offered again; where it does not fit, the panel says why.
+- **Only what fits is listed** (mitcad#8172), in Connection's picker and in
+  Connector's (`junctionParts`): what does not fit is left out, whatever the
+  reason, so the search, the filters and the groups' counts are of what is
+  listed. A component or connection that fits but whose library needs a newer
+  MitCad stays, dimmed with that reason (`fittingAnswer`,
+  `library/JunctionParts.*`: `needs_mitcad` in `refused` and
+  `refused_connections`). Where nothing fits, the picker says so in one
+  sentence below None (`PickerRequest::nothing`, `EmptyFacts::nothing`), and
+  so do Connection's tile and Connector's panel, at a connected junction too.
+  When a library could not be read, all three say which and why instead
+  (`junctionNotes`: the command's `error`, then its `unread` clones;
+  `PickerRequest::problem`, `EmptyFacts::problem`). Connector's panel has it
+  as a quiet line too when other libraries' connectors fit (`junctionSays`). MCP and the command line
+  still get all the refused ones with their reasons.
 - **The preview** (`joinedOf`): `build_preview` with `connection`, made by the
   model on a copy of the design. The parts are in the preview's shape, the
   holes of both profiles are outlines in the removing color
@@ -33,6 +47,15 @@ makes, replaces and removes them; the UI asks, shows and says.
   profile's own preview and says why in a warning; Place then sends the
   profile without it. The warnings are notices with places, painted on hover
   as every notice's.
+- **A thread that needs no drill** (mitcad#8176): where the core bore is as
+  wide as the thread's drill or wider, the model makes a Thread feature on the
+  bore's wall in place of a Hole feature, for a connection, a connector's end
+  machining and End Machining in Ends alike. The panels, the preview's outlines
+  and the Cut List show it as the drilled hole, with the drill's diameter,
+  since the answers do; the timeline shows a Thread. A design saved with the
+  failed Hole gets the thread when the connection is chosen again (None, then
+  the connection, since Connect stays off for the one that is there) or End
+  Machining is set again, not by recomputing.
 - **Both Ends** shows once the preview says that the other end meets a
   profile too (`other_end`).
 - **Connector** starts at a junction without a connector. When all are
@@ -68,7 +91,8 @@ makes, replaces and removes them; the UI asks, shows and says.
   messages too. Except for the lists' own rows, log lines keep the reply's
   form: `machining D6.8 x 15 M8 at end a`, `ends A 45 deg (x)`, `meets end b`.
 
-Logged for UI tests: `; connection <id>: <n> made, <n> part(s), <n> hole(s)[,
+Logged for UI tests: `Part picker empty: nothing fits` (`the libraries could
+not be read` with an error); `; connection <id>: <n> made, <n> part(s), <n> hole(s)[,
 warned: …]; other end yes|no` or `; connection refused: <why>` at the end of
 `Inspect Profile`; `BUILD connection chosen for <systems>: <key>`; `BUILD
 profile frame <frame>: connection <key>|none|mixed`; `Placed with <n>
@@ -86,6 +110,11 @@ Tests: `tools/ui-build-connections-test.sh`, on Windows
 `app.ui-windows-build-connections`, on macOS `app.ui-macos-build-connections`:
 one input script, `tools/ui-scripts/build-connections.mitcad-ui` (a crossbar
 placed with a connection at both ends, changed at both junctions in Connector,
-the codes in the Cut List). `tools/ui-build-connections-look.sh` takes the
+the pickers without what is made for another slot system, a profile's end where
+nothing fits, the codes in the Cut List). `app.unit`, `part_picker_data`: what
+the pickers list of an answer (`junctionPartsTests`), and what they and
+Connector's panel say where nothing fits or a library cannot be read
+(`junctionNotesTests`); the clones that cannot be read are made in
+`core/vcs/src/tests/library_build.rs`. `tools/ui-build-connections-look.sh` takes the
 pictures of the panel, the picker and each connection. The model's tests are
 named in the API reference.

@@ -24,7 +24,6 @@
 // before the bends, after them and once made tangent.
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -59,6 +58,7 @@
 #include "mitcad_bridge/lib.h"
 #include "rust/cxx.h"
 #include "bundled_test.hpp"
+#include "test_time_scale.hpp"
 
 namespace {
 
@@ -243,11 +243,11 @@ void loft_rails(const fs::path& design) {
 
   // Thicken by 1 mm, New Body, not symmetric, as the reporter set it.
   step("four rails: Thicken 1 mm preview starts");
-  const auto start = std::chrono::steady_clock::now();
+  const auto start = mitcad::test_time::WorkClock::now();
   const std::string answer =
       preview(*document, R"({"cmd": "add_feature", "def": {"type": "thicken", "bodies": ["F10.b0"], "thickness": 1,)"
                          R"( "symmetric": false, "operation": "new_body", "participants": []}})");
-  const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  const double took = (mitcad::test_time::WorkClock::now() - start).count();
   std::printf("four rails, Thicken 1 mm: %.2f s: %.400s\n", took, answer.c_str());
   CHECK(took < 120.0);
   CHECK(contains(answer, R"("status":"ok")"));

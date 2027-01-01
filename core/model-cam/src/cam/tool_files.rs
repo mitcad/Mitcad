@@ -383,6 +383,7 @@ fn record_tool(entry: &Value, number: u32, name: &str) -> Result<CamTool, String
     let number_of = |key: &str| geometry.get(key).and_then(Value::as_f64);
     let length = |key: &str| number_of(key).map(|v| round(v * scale));
     let mut cutting_diameter = length("DC");
+    let mut shank_ends_taper = false;
     let flute = length("LCF").filter(|l| *l > 0.0);
     let pitch = || {
         length("TP")
@@ -442,9 +443,11 @@ fn record_tool(entry: &Value, number: u32, name: &str) -> Result<CamTool, String
                         .to_owned(),
                 );
             };
-            cutting_diameter = Some(round(
-                tip_diameter + 2.0 * flute * taper_angle.to_radians().tan(),
-            ));
+            let top = tip_diameter + 2.0 * flute * taper_angle.to_radians().tan();
+            // Some catalogs list a taper that would pass the shank.
+            let shank = length("SFDM").filter(|s| tip == TaperTip::Ball && *s > tip_diameter);
+            shank_ends_taper = shank.is_some_and(|s| s < top);
+            cutting_diameter = Some(round(top.min(shank.unwrap_or(f64::INFINITY))));
             ToolKind::Tapered {
                 taper_angle,
                 tip,
@@ -486,7 +489,9 @@ fn record_tool(entry: &Value, number: u32, name: &str) -> Result<CamTool, String
         .or_else(|| length("OAL"))
         .filter(|l| *l >= flute_length)
         .unwrap_or(flute_length);
-    let shank_diameter = length("SFDM").filter(|s| *s > 0.0 && (s - diameter).abs() > 1e-6);
+    // One as wide as the tool says nothing, unless a taper ends at it.
+    let shank_diameter =
+        length("SFDM").filter(|s| *s > 0.0 && (shank_ends_taper || (s - diameter).abs() > 1e-6));
     let flutes = number_of("NOF")
         .filter(|n| *n >= 1.0)
         .map_or(2, |n| n.round().min(16.0) as u32);

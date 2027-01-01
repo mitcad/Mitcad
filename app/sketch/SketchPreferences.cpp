@@ -120,10 +120,12 @@ void applyUsedSketchHiding() {
   ::mitcad::set_used_sketch_hiding(id);
 }
 
-// Apply Fit on sketch edit and its zoom (mitcad#3214).
+// Apply Fit on sketch edit (mitcad#3214) and creation (mitcad#8197), and
+// their zoom.
 namespace {
 
 const char* const kFitOnEditSetting = "sketch/fitOnEdit";
+const char* const kFitOnCreateSetting = "sketch/fitOnCreate";
 const char* const kFitZoomSetting = "sketch/fitZoom";
 
 } // namespace
@@ -131,6 +133,10 @@ const char* const kFitZoomSetting = "sketch/fitZoom";
 bool fitOnEdit() { return QSettings().value(QLatin1String(kFitOnEditSetting), false).toBool(); }
 
 void saveFitOnEdit(bool on) { QSettings().setValue(QLatin1String(kFitOnEditSetting), on); }
+
+bool fitOnCreate() { return QSettings().value(QLatin1String(kFitOnCreateSetting), false).toBool(); }
+
+void saveFitOnCreate(bool on) { QSettings().setValue(QLatin1String(kFitOnCreateSetting), on); }
 
 int fitZoom() {
   bool ok = false;

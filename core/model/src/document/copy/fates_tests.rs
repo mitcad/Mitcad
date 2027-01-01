@@ -20,6 +20,7 @@ const COPIED: &[&str] = &[
     "assembly",
     "feature_visibility",
     "datum_display_sizes",
+    "datum_display_offsets",
     "datum_screen_sizes",
     // The components' Browser folders' eyes.
     "display",
@@ -57,7 +58,15 @@ const COPIED: &[&str] = &[
     "drivers",
     // Those of two copied bodies.
     "accepted_overlaps",
+    // The copied components' pages (the To-dos pages stay with "comments")
+    // and Named Places.
+    "notebook",
     "feature_folders",
+    // Of the copied components' folders.
+    "folder_order",
+    // Those of the copied components with options that do not build
+    // (mitcad#7978).
+    "built_parts",
 ];
 
 /// What stays with the design it was made in.
@@ -75,6 +84,7 @@ const LEFT_BEHIND: &[&str] = &[
     "motion_studies",
     "contact_sets",
     "purge_volumes",
+    // (Those written on a copied page come with it.)
     "comments",
     "print_plates",
     "filament_changes",
@@ -95,6 +105,9 @@ const LEFT_BEHIND: &[&str] = &[
     "design_instructions",
     "export_on_save",
     "linked_parameters",
+    // What a copied link has beyond its file is read again by the next
+    // Update All Links (mitcad#8165).
+    "linked_through",
     // When components were made and copied: the operation that brings the
     // copy has its own entry (mitcad#6671).
     "timeline_entries",

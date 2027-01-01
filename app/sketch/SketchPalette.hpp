@@ -115,6 +115,12 @@ public:
   // Sketch1" when the sketch's own name changes. refreshName shows it again.
   void setNaming(SketchNaming naming) { m_naming = std::move(naming); }
   void refreshName();
+  // The Distance of the edited sketch's two selected points (mitcad#8214,
+  // MainWindow::updateIdleCard): `row` as the selection card writes it, rich
+  // text, empty for none; `waiting`: the row's room while the model is still
+  // asked. Logged "Sketch Palette pair: Distance: 5 mm" ("none") when it
+  // changes, for UI tests.
+  void showPair(const QString& row, bool waiting);
 
 signals:
   // The Auto constraint section was laid out shown: a scroll area around
@@ -244,6 +250,11 @@ private:
   // none of it (mitcad#5568: the degrees of freedom are the badge's).
   QString m_statusHtml;
   QString m_loggedStatus; // what the label shows, last logged (UI tests, mitcad#5724)
+  // The two selected points' Distance (showPair) and its line last logged.
+  // It takes the status label's place while that is empty (placePair).
+  QLabel* m_pair = nullptr;
+  QString m_loggedPair = QStringLiteral("none");
+  void placePair();
   // The solve's warnings and information under the status, each with its
   // level's icon (mitcad#1040: redundant constraints, unmet inactive ones).
   QLabel* m_solve = nullptr;

@@ -133,6 +133,7 @@ wait-idle
 mark
 click-pick 'edge F2[.]b0/E[{]F2:end[(][^|]*[|]F2:side[(]c2[[]'
 wait-log '^Surface Extrude Profiles: 2 edges [[]edge E[{]F2:end[(]' 20
+type-in '^Panel Surface Extrude input distance at ' '10'
 wait-log '^Preview Surface Extrude: ok' 60
 wait-idle
 expect-never 'Panel Surface Extrude error|Preview Surface Extrude: failed'

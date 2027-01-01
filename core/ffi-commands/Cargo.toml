@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 [package]
 name = "mitcad-ffi-commands"
-description = "The model API's commands compiled for the OCCT kernel"
+description = "What changes a document of the OCCT kernel through the model API"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -16,12 +16,12 @@ doctest = false
 
 [dependencies]
 mitcad-model.workspace = true
-mitcad-model-commands = { path = "../model-commands" }
 mitcad-model-api = { path = "../model-api" }
 mitcad-ffi-kernel = { path = "../ffi-kernel" }
-# The queries, compiled there: what the commands reach of them (a script's
-# expectations) is linked from there in a debug build.
-mitcad-ffi-queries = { path = "../ffi-queries" }
-# A design as it was in an older version (P12b).
-mitcad-vcs = { path = "../vcs" }
-serde_json.workspace = true
+# The parts that compile the functions here, and their tables.
+mitcad-ffi-parts = { path = "../ffi-parts" }
+mitcad-ffi-engine = { path = "../ffi-parts/engine" }
+mitcad-ffi-part-model = { path = "../ffi-parts/model" }
+mitcad-ffi-part-assembly = { path = "../ffi-parts/assembly" }
+mitcad-ffi-part-drawing = { path = "../ffi-parts/drawing" }
+mitcad-ffi-part-simulation = { path = "../ffi-parts/simulation" }

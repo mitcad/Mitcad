@@ -33,3 +33,6 @@ mod library_metal_tests;
 mod convert_keeps_6325_tests;
 // A timber offcut after the cut that separates it (mitcad#7302).
 mod cut_list_offcut_7302_tests;
+// BUILD's planning without a document: single functions of
+// core/model-build, piping and mounts too.
+mod planning_tests;

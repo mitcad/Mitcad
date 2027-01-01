@@ -38,7 +38,8 @@ use super::later_formats as later;
 use super::positions::Position;
 use super::{Importer, MapResult, Mapped, NotMapped};
 
-/// The kinds MitCad has no feature for, and why.
+/// The kinds the import makes no feature of, and why: MitCad has none, or the
+/// import does not make it yet and the words name the command that does.
 const REASONS: &[(&str, &str)] = &[
     (
         "tab_slot",
@@ -98,23 +99,23 @@ const REASONS: &[(&str, &str)] = &[
     ),
     (
         "frame_cope",
-        "a member's end cut to the shape of the members it meets, which MitCad has no feature for",
+        "a member's end cut to the shape of the members it meets, which the import does not make yet: use Cope in Ends",
     ),
     (
         "frame_end_plate",
-        "a bolted plate on members' ends, which MitCad has no feature for",
+        "a bolted plate on members' ends, which the import does not make yet: use Frame Plate with the type End Plate",
     ),
     (
         "frame_gusset",
-        "a gusset between frame members, which MitCad has no feature for",
+        "a gusset between frame members, which the import does not make yet: use Frame Plate with the type Gusset",
     ),
     (
         "frame_joint_plate",
-        "a plate that joins frame members with bolts, which MitCad has no feature for",
+        "a plate that joins frame members with bolts, which the import does not make yet: use Frame Plate with the type Splice Plate",
     ),
     (
         "frame_plate",
-        "a plate with holes placed by a frame member, which MitCad has no feature for",
+        "a plate with holes placed by a frame member, which the import does not make yet: use Frame Plate",
     ),
     (
         "frame_trim",
@@ -126,7 +127,7 @@ const REASONS: &[(&str, &str)] = &[
     ),
 ];
 
-/// Why a kind of the formats after 63 has no MitCad feature.
+/// Why a kind of the formats after 63 is a placeholder.
 pub(super) fn reason(kind: &str) -> Option<&'static str> {
     REASONS
         .iter()

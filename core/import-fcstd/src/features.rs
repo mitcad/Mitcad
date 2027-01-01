@@ -130,8 +130,8 @@ fn uids(bodies: &[BodyUid]) -> Vec<String> {
 }
 
 /// A transformation of the Body's whole shape (`objects` its bodies): its
-/// copies joined to them (`combine`), as FreeCAD fuses them. FreeCAD fuses
-/// a copy with whichever solid of the Body it reaches, so on a Body of
+/// copies joined to them (`combine`), as in the file's shape. There a copy
+/// is fused with whichever solid of the Body it reaches, so on a Body of
 /// several bodies a copy joins every one of them it touches, not only the
 /// one it is a copy of (`combine_any`, mitcad#1006).
 fn combine_whole(def: &mut Value, objects: &Value) {
@@ -361,9 +361,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
         self.doc.kernel().bounding_box(shape).ok().flatten()
     }
 
-    /// For each centre of a hole, whether FreeCAD's stored result of the
+    /// For each centre of a hole, whether the file's stored result of the
     /// hole `o` has an edge about the axis through it (along `normal`,
-    /// within the hole's widest radius): material FreeCAD drilled there. A
+    /// within the hole's widest radius): material drilled there. A
     /// centre without any is one where the Body has no material (a sketch
     /// bound from another Body, mitcad#955). None without a stored result.
     fn drilled_at(
@@ -458,7 +458,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
 
     /// A feature's profile: its sketch's material regions, or those of the
     /// sketch's edges the feature chose (FreeCAD 1.0's `AllowMultiFace`;
-    /// without it FreeCAD takes the whole sketch whatever parts the link
+    /// without it the whole sketch is taken whatever parts the link
     /// names).
     pub(super) fn profile(
         &mut self,
@@ -552,7 +552,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 // extrusion takes a direction since mitcad#541).
                 return self.oblique_candidates(o, &swept, d, pocket, &operation, &participants);
             }
-            // FreeCAD's Direction is the one before Reversed turns it
+            // The file's Direction is the one before Reversed turns it
             // (mitcad#964: a pad along its sketch's normal axis, Reversed,
             // keeps Direction along the normal and pads the other way).
             flip = (dot(d, n) < 0.0) ^ reversed;
@@ -570,7 +570,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 .iter()
                 .any(|p| o.f64(p).is_some_and(|v| v < 0.0));
         let mut out = Vec::new();
-        // FreeCAD's conventions where they are uncertain: the direction,
+        // The file's conventions where they are uncertain: the direction,
         // the taper's and the offset's signs.
         let mut variants = vec![(flip, 1.0, 1.0)];
         if taper.value != 0.0 || taper2.value != 0.0 {
@@ -581,7 +581,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         }
         variants.push((!flip, 1.0, 1.0));
         // A face profile (mitcad#539): the face along its outward normal,
-        // as FreeCAD sweeps it, with the extents of a sketch's (mitcad#2033:
+        // as the file has it, with the extents of a sketch's (mitcad#2033:
         // up to a face, a shape, the first or last face, through all).
         for (field, profile) in swept.readings() {
             for (flip, taper_sign, offset_sign) in &variants {
@@ -614,7 +614,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 if let Some(links) = self.object_links(&def, component)? {
                     def["object_links"] = links;
                 }
-                // A negative length of two sides (mitcad#955): FreeCAD's
+                // A negative length of two sides (mitcad#955): the file's
                 // side then ends on the other side's side, the solid between
                 // the two ends (MitCad's signed sides; a side through all or
                 // up to an object cut off there). That reading first, then
@@ -632,11 +632,11 @@ impl<K: Kernel> Importer<'_, '_, K> {
 
     /// A Pad or Pocket along a direction off the profile's normal
     /// (mitcad#539; a body face's, mitcad#547): an `extrude` along that
-    /// direction, the lengths along it (FreeCAD's lengths along the
+    /// direction, the lengths along it (the file's lengths along the
     /// profile's normal over the cosine with `AlongSketchNormal`). One
     /// length, two, or symmetric; tapers grow the profile in its plane by
-    /// the length along the direction times their tangent, as FreeCAD's do
-    /// (`extrude`'s `direction`).
+    /// the length along the direction times their tangent, as in the file's
+    /// shape (`extrude`'s `direction`).
     fn oblique_candidates(
         &mut self,
         o: &Object,
@@ -674,14 +674,14 @@ impl<K: Kernel> Importer<'_, '_, K> {
         };
         let distance =
             |q: &Q, t: &Q| with_taper(json!({"type": "distance", "distance": q.json()}), t);
-        // The extent with the tapers' signs (FreeCAD's sign is uncertain:
+        // The extent with the tapers' signs (the file's sign is uncertain:
         // both are tried).
         let extent = |sign: f64| -> Result<Value, String> {
             let (t1, t2) = (taper.signed(sign), taper2.signed(sign));
             match (mode.as_str(), kind.as_str(), kind2.as_str()) {
                 ("One side", "Length", _) => Ok(distance(&length, &t1)),
-                // FreeCAD tapers the second half by its second angle when
-                // it has one: two sides of half the length.
+                // The second half is tapered by the file's second angle
+                // when it has one: two sides of half the length.
                 ("Symmetric", "Length" | "TwoLengths", _) if taper2.value != 0.0 => {
                     let half = length.scale(0.5);
                     Ok(json!({"type": "two_sides", "side1": distance(&half, &t1),
@@ -727,8 +727,8 @@ impl<K: Kernel> Importer<'_, '_, K> {
     }
 
     /// A symmetric extent up to an object (FreeCAD 1.1's SideType
-    /// Symmetric, mitcad#955): FreeCAD extrudes side one up to it (the face
-    /// moved by the offset) and mirrors that side across the profile's
+    /// Symmetric, mitcad#955): side one is extruded up to it (the face
+    /// moved by the offset) and that side mirrored across the profile's
     /// plane. Up to a planar face parallel to the profile that is two
     /// sides: up to the face, and as far the other way (a distance, which
     /// does not follow the face). MitCad's extrusions have no mirrored
@@ -1005,10 +1005,11 @@ impl<K: Kernel> Importer<'_, '_, K> {
         }
         let found = match self.plane_ref(link, target.place.component) {
             Ok(found) => found,
-            // A planar face MitCad's body does not have as one face (FreeCAD
-            // split or merged it otherwise, mitcad#955): its plane, as
-            // FreeCAD takes the face's surface without its limits where the
-            // profile reaches past them. Fixed: it does not follow the body.
+            // A planar face MitCad's body does not have as one face (the
+            // file's shape has it split or merged otherwise, mitcad#955):
+            // its plane, as in the file the face's surface counts without
+            // its limits where the profile reaches past them. Fixed: it
+            // does not follow the body.
             Err(why) => self
                 .stored_face_plane(link, target.place.component)
                 .ok_or(why)?,
@@ -1096,8 +1097,8 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 vec![json!({"type": "to_object",
                             "object": {"type": "body", "body": body.to_string(), "through": true}})]
             }
-            // Over a full turn (mitcad#955): FreeCAD turns the profile back
-            // by Angle2 and revolves by the sum, which OCCT's revolution
+            // Over a full turn (mitcad#955): the file's profile is turned back
+            // by Angle2 and revolved by the sum, which OCCT's revolution
             // takes less whole turns, so the turn runs from 360° less
             // Angle2 to Angle past the profile: a negative second angle.
             "TwoAngles" if angle.value + angle2.value > std::f64::consts::TAU + 1e-9 => {
@@ -1137,7 +1138,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
             extents.extend(by_angle);
         }
         // Up to an object MitCad turns the positive way about the axis:
-        // FreeCAD's axis (`Base`, `Axis`) both ways too.
+        // the file's axis (`Base`, `Axis`) both ways too.
         let mut axes = vec![axis];
         if kind.starts_with("UpTo")
             && let (Some(base), Some(direction)) = (self.vector(o, "Base"), self.vector(o, "Axis"))
@@ -1176,8 +1177,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
     /// A dress-up's edges and faces (in its body now); with `UseAllEdges`
     /// none, and the set is of every edge of the body as it is when the
     /// feature is computed (`all_edges`, mitcad#793), so that the edges an
-    /// edit upstream adds are rounded too. An edge FreeCAD merged is named
-    /// by the faces along it where it can ([`super::elements`]).
+    /// edit upstream adds are rounded too. An edge merged in the file's
+    /// shape is named by the faces along it where it can
+    /// ([`super::elements`]).
     ///
     /// FreeCAD's Body may be several solids, each a MitCad body here
     /// (mitcad#997): the edges and faces are grouped by the body they are
@@ -1377,7 +1379,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 continue;
             };
             let normal = sketch.frame.normal();
-            // The sketch's own curves in FreeCAD's order, then its
+            // The sketch's own curves in the file's order, then its
             // projected external ones.
             let mut own: Vec<(&i32, &u32)> = sketch.curves.iter().collect();
             own.sort();
@@ -1436,8 +1438,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
     /// circles and arcs (a ring's two circles are one centre), along the
     /// face's normal. The face as the hole's face (found by geometry in the
     /// body holding the object's result, as a pad's face profile is), and
-    /// the centres from its stored edges. Only one face (FreeCAD takes the
-    /// first without `AllowMultiFace`; several faces are not translated).
+    /// the centres from its stored edges. Only one face (without
+    /// `AllowMultiFace` the file's hole takes the first; several faces are
+    /// not translated).
     fn hole_face_centres(
         &mut self,
         link: &LinkRef,
@@ -1486,9 +1489,10 @@ impl<K: Kernel> Importer<'_, '_, K> {
     }
 
     /// A hole's profile of chosen edges of its sketch (`(Sketch003, [Edge2,
-    /// Edge3])` with `AllowMultiFace`, mitcad#1195): FreeCAD drills at those
-    /// circles and arcs only, not at the sketch's others (another feature
-    /// may take those, as a pocket of the same sketch's other circles).
+    /// Edge3])` with `AllowMultiFace`, mitcad#1195): the hole is drilled at
+    /// those circles and arcs only, not at the sketch's others (another
+    /// feature may take those, as a pocket of the same sketch's other
+    /// circles).
     fn hole_chosen_points(
         &mut self,
         link: &LinkRef,
@@ -1631,9 +1635,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
         at: HoleAt,
     ) -> Result<Vec<Candidate>, String> {
         // Which holes reach the body (a sketch bound into another Body may
-        // hold centres where that Body has no material; FreeCAD drills
-        // there too, cutting nothing, mitcad#955): the axis meets the
-        // body's box, and FreeCAD's result has edges about it.
+        // hold centres where that Body has no material; the file's hole
+        // has them too, cutting nothing, mitcad#955): the axis meets the
+        // body's box, and the file's stored result has edges about it.
         let (normal, positions): ([f64; 3], Vec<Option<[f64; 3]>>) = match &at {
             HoleAt::Sketch {
                 sketch,
@@ -1686,7 +1690,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 None => true,
             })
             .collect();
-        // A tapered hole: FreeCAD's angle is the wall's to the top face.
+        // A tapered hole: the file's angle is the wall's to the top face.
         let tapered = o.bool("Tapered") == Some(true)
             && o.f64("TaperedAngle")
                 .is_some_and(|a| (a - 90.0).abs() > 1e-9);
@@ -1705,10 +1709,10 @@ impl<K: Kernel> Importer<'_, '_, K> {
             return Err("a tapered hole drilled for its depth is not translated".to_owned());
         }
         let mut notes = Vec::new();
-        // A thread: a thread feature on the walls (the hole keeps FreeCAD's
+        // A thread: a thread feature on the walls (the hole keeps the file's
         // diameter, which is not MitCad's minor diameter). A modelled one
         // cuts MitCad's basic profile from that bore, which the check
-        // compares with FreeCAD's thread.
+        // compares with the thread of the file's stored shape.
         let mut thread = None;
         let modeled = o.bool("ModelThread") == Some(true);
         if o.bool("Threaded") == Some(true)
@@ -1720,7 +1724,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
             return Err("FreeCAD did not model its thread (the hole is invalid)".to_owned());
         }
         if o.bool("Threaded") == Some(true) && !modeled && taper.is_some() {
-            // A cosmetic thread changes nothing of FreeCAD's tapered hole,
+            // A cosmetic thread changes nothing of the file's tapered hole,
             // and MitCad's thread goes on a cylindrical wall, not a cone
             // (mitcad#1195: a tapered pipe tap hole fell back).
             notes.push("its cosmetic thread is left out: the hole is tapered".to_owned());
@@ -1731,8 +1735,8 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 Err(why) => notes.push(format!("its cosmetic thread is left out: {why}")),
             }
         }
-        // A modelled thread as FreeCAD makes it: its groove cut along a
-        // helix (tried before MitCad's thread on the walls), about each
+        // A modelled thread as the file's shape has it: its groove cut along
+        // a helix (tried before MitCad's thread on the walls), about each
         // centre the hole drills that reaches the body: the solved
         // positions of its circles, of 1.1's defining external circles and
         // arcs, or of its points (mitcad#964: the groove took the sketch's
@@ -1801,8 +1805,8 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 "angle": self.prop(o, "HoleCutCountersinkAngle", Kind::Angle, 90.0).json()}),
             other => return Err(format!("a hole cut {other} is not translated yet")),
         };
-        // FreeCAD's drill point of a tapered hole is as high as the
-        // straight hole's: from the wall's end that is a wider point.
+        // In the file's shape the drill point of a tapered hole is as high as
+        // the straight hole's: from the wall's end that is a wider point.
         let point = match &taper {
             Some(t) if angled && extent["type"] == "distance" => {
                 let r = diameter.value / 2.0;
@@ -1818,7 +1822,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         let radius = diameter.value / 2.0;
         let diameter = diameter.json();
         let point = point.json();
-        // FreeCAD cuts the hole from the Body's whole shape, which may be
+        // The hole is cut from the Body's whole shape, which may be
         // several solids (mitcad#997): each solid a hole reaches is drilled.
         // So the hole works on all the Body's bodies; the model cuts those
         // it reaches.
@@ -2013,7 +2017,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         if standard != ThreadStandard::IsoMetric {
             thread["standard"] = json!(standard);
         }
-        // A class MitCad lists for internal threads (FreeCAD may keep the
+        // A class MitCad lists for internal threads (the file may keep the
         // index of a list it had before the thread type was set).
         if let Some(class) = listed("ThreadClass")
             .filter(|c| thread_table::check_class(standard, c, Some(true)).is_ok())
@@ -2023,15 +2027,15 @@ impl<K: Kernel> Importer<'_, '_, K> {
         Ok(thread)
     }
 
-    /// A hole's modelled ISO metric or Unified thread as FreeCAD builds it
-    /// (its Hole's `makeThread`): the groove's section in a plane through
+    /// A hole's modelled ISO metric or Unified thread as the import's files
+    /// have it in their shapes: the groove's section in a plane through
     /// the axis (60° flanks, a flat root P/8 wide at the major diameter
     /// plus the class's clearance, reaching into the bore), swept along a
     /// helix into the material from a pitch above the top face, as deep as
     /// the thread depth and a little more (P/8 for the hole's depth, P/2 for
-    /// a given depth, 2P through all). Before 1.1 the section is a hexagon
-    /// whose flanks start at the basic minor diameter; beyond the bore both
-    /// are the same.
+    /// a given depth, 2P through all). In files before 1.1 the section is a
+    /// hexagon whose flanks start at the basic minor diameter; beyond the
+    /// bore both are the same.
     fn thread_groove(
         &mut self,
         o: &Object,
@@ -2054,8 +2058,8 @@ impl<K: Kernel> Importer<'_, '_, K> {
         let data = thread_table::lookup(standard, designation)?;
         let pitch = data.pitch;
         let rmaj = data.major / 2.0;
-        // The class's clearance on the diameter (FreeCAD's table for the
-        // ISO classes G), or the custom one.
+        // The class's clearance on the diameter (mm; for the ISO classes G
+        // by the pitch, as the files' threads have it), or the custom one.
         let clearance = if o.bool("UseCustomThreadClearance") == Some(true) {
             o.f64("CustomThreadClearance").unwrap_or(0.0)
         } else if self
@@ -2093,7 +2097,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         } else {
             0.0
         };
-        // How far the groove runs (FreeCAD keeps the thread depth it used).
+        // How far the groove runs (the file keeps the thread depth used).
         let depth = o.f64("Depth").ok_or("no depth")?;
         let thread_depth = o.f64("ThreadDepth").ok_or("no thread depth")?;
         let depth_type = self.enum_text(o, "DepthType").unwrap_or_default();
@@ -2132,15 +2136,15 @@ impl<K: Kernel> Importer<'_, '_, K> {
             ]
         };
         let frame = &sketch.frame;
-        // (The centres whose axis misses the body, or where FreeCAD's
-        // result has no edge about the axis, cut nothing there: FreeCAD
-        // drills them anyway, mitcad#955. They are left out of `centers`,
-        // as a groove there would refuse to cut.)
+        // (The centres whose axis misses the body, or where the file's
+        // stored result has no edge about the axis, cut nothing there: the
+        // file's hole has them all the same, mitcad#955. They are left out
+        // of `centers`, as a groove there would refuse to cut.)
         let normal = unit(cross(frame.x_axis, frame.y_axis)).ok_or("the sketch has no normal")?;
         if centers.is_empty() {
             return Err("no circles to thread".to_owned());
         }
-        // Through all, FreeCAD's groove runs on far past the body: it is cut
+        // Through all, the file's groove runs on far past the body: it is cut
         // only as far as two pitches beyond the body's farthest corner from
         // the sketch plane (the same result, a shorter helix).
         let mut length = length;
@@ -2180,7 +2184,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         );
         let originals = o.links("Originals");
         if whole || originals.is_empty() {
-            // FreeCAD transforms the Body's whole shape, which may be several
+            // The Body's whole shape is transformed, which may be several
             // solids, each a MitCad body (mitcad#1004): all of them, each
             // copy joined to every one of them it touches (mitcad#1006,
             // `combine_whole`).
@@ -2227,8 +2231,8 @@ impl<K: Kernel> Importer<'_, '_, K> {
         if objects["type"] == "bodies" {
             combine_whole(&mut def, objects);
         } else if objects["type"] == "features" {
-            // FreeCAD reflects the features' finished shapes, as its
-            // patterns move them: Identical, as the patterns here are, not
+            // The file's mirror reflects the features' finished shapes, as
+            // its patterns move them: Identical, as the patterns here are, not
             // a mirror's default Adjust, which builds an extrusion up to an
             // object again at the image (mitcad#2430).
             def["compute"] = json!("identical");
@@ -2237,7 +2241,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
     }
 
     /// MultiTransform: its transformations in turn, every copy of one
-    /// transformed by the next (FreeCAD's product of them), as MitCad
+    /// transformed by the next (the product of them), as MitCad
     /// features of the originals: one transformation as itself, two linear
     /// patterns as a rectangular pattern of two directions, two mirrors as
     /// both mirrors and the half turn about their planes' intersection;
@@ -2260,7 +2264,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
             .iter()
             .map(|s| s.type_name.trim_start_matches("PartDesign::"))
             .collect();
-        // The whole body: FreeCAD scales its copies about the Body's origin
+        // The whole body: its copies are scaled about the Body's origin
         // carried with each (mitcad#542, measured in 1.0 and 1.1).
         if objects["type"] == "bodies" {
             let origin = target.place.transform.apply_point([0.0; 3]);
@@ -2331,7 +2335,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         Ok(out)
     }
 
-    /// A MultiTransform with a Scaled transformation. FreeCAD scales the
+    /// A MultiTransform with a Scaled transformation. It scales the
     /// copies the transformations before it made (the first one's turning
     /// fastest), in as many runs of equal length as its occurrences, run g
     /// by 1 + (Factor − 1) · g / (Occurrences − 1), each copy about the
@@ -2444,7 +2448,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
     /// A MultiTransform's transformations as a chain: the first a pattern
     /// or mirror of the originals, each next one of the one before (a
     /// pattern of a pattern repeats the originals at every product of the
-    /// elements, as FreeCAD's transformations multiply). A Scaled
+    /// elements, as the file's transformations multiply). A Scaled
     /// transformation first is a `scale_pattern` of the originals; after
     /// others it scales the copies they made in runs (its occurrences),
     /// each copy about its own centre ([`Self::add_scaled`]): the scale of
@@ -2459,9 +2463,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
     /// the body, each next one of the one before (a pattern of patterns of
     /// the body, mitcad#547), all joining their copies to it (`combine`):
     /// the body as it was before them at every product of the elements,
-    /// FreeCAD's product of the transformations, each copy scaled and
+    /// the file's product of the transformations, each copy scaled and
     /// skipped as above, about `center` (the Body's origin) carried. The
-    /// readings of each step (FreeCAD's direction first) in every
+    /// readings of each step (the file's direction first) in every
     /// combination, the first 16.
     fn chained_candidates(
         &mut self,
@@ -2620,7 +2624,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
     }
 
     /// A Scaled transformation after `readings`' transformations (`counts`
-    /// their elements): FreeCAD scales copy j of the N they made (the
+    /// their elements): it scales copy j of the N they made (the
     /// first one's element turning fastest) by its run ⌊j · m / N⌋. The
     /// scale of the last one, counted over its own copies (N), with
     /// `scale_groups` when its runs are not its elements; more runs than
@@ -2726,7 +2730,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
             def["direction2"] = json!({"axis": axis2, "quantity": quantity2.json(),
                                        "distance": distance2.signed(sign2).json()});
         }
-        // The whole body: its copies joined to it, as FreeCAD fuses them.
+        // The whole body: its copies joined to it, as in the file's shape.
         if objects["type"] == "bodies" {
             combine_whole(&mut def, objects);
         }
@@ -2772,7 +2776,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         } else {
             1.0
         };
-        // The whole body: its copies joined to it, as FreeCAD fuses them.
+        // The whole body: its copies joined to it, as in the file's shape.
         let def = |s: f64| {
             let mut value = json!({"type": "circular_pattern", "objects": objects,
                    "axis": axis, "quantity": quantity.json(), "angle": angle.signed(s).json(),
@@ -2827,7 +2831,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
             }
             def
         };
-        // FreeCAD combines the Body's whole shape with the other Bodies',
+        // The Body's whole shape is combined with the other Bodies',
         // and the Body may be several solids, each a MitCad body
         // (mitcad#1004): the bodies the tools reach are joined with them
         // into one (the first of them), cut by them or intersected with
@@ -2933,7 +2937,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         Ok(out)
     }
 
-    /// FreeCAD drafts the faces of the Body's whole shape: one draft per
+    /// A Draft is of faces of the Body's whole shape: one draft per
     /// body they are on (mitcad#1004).
     fn draft_candidates(&mut self, o: &Object, target: &Target) -> Result<Vec<Candidate>, String> {
         let grouped = self.faces_of(o, target)?;
@@ -2974,7 +2978,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         ])
     }
 
-    /// FreeCAD thickens the solids of the Body's whole shape that its faces
+    /// A Thickness thickens the solids of the Body's whole shape that its faces
     /// are on, each opened at its own faces: one shell per body they are on
     /// (mitcad#1004). Without faces, every body is hollowed closed.
     fn thickness_candidates(
@@ -2986,7 +2990,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         if grouped.is_empty() {
             grouped = target.current.iter().map(|b| (*b, Vec::new())).collect();
         }
-        // FreeCAD's Pipe and RectoVerso modes thicken a solid as Skin does
+        // The modes Pipe and RectoVerso thicken a solid as Skin does
         // (the check tells when they do not).
         let mode = self
             .enum_text(o, "Mode")
@@ -3116,8 +3120,8 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 "perpendicular"
             }
             "Binormal" => {
-                // FreeCAD sweeps the pipe in its own placement (the
-                // profile's) and takes the binormal there as it is: it
+                // The file's pipe is swept in its own placement (the
+                // profile's) with the binormal taken there as it is: it
                 // turns with the pipe's placement. The pipe shell's frame
                 // keeps the binormal (a constant binormal frame).
                 let b = self.vector(o, "Binormal").ok_or("no binormal")?;
@@ -3146,8 +3150,8 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 let curve = self
                     .sketch_path(&link, component)
                     .map_err(|e| format!("the auxiliary spine: {e}"))?;
-                // FreeCAD's default: the points at the same fraction of
-                // the lengths.
+                // The default: the points at the same fraction of the
+                // lengths.
                 let curvilinear = o
                     .bool("AuxiliaryCurvilinear")
                     .or_else(|| o.bool("AuxilleryCurvelinear"))
@@ -3310,7 +3314,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
     // Helix.
 
     /// AdditiveHelix, SubtractiveHelix → `helix`: the profile turned about
-    /// the reference axis as it rises (FreeCAD sweeps it along a helix
+    /// the reference axis as it rises (in the file's shape swept along a helix
     /// whose frame turns with it, a screw motion). The pitch and the turns
     /// as the mode gives them (pitch and height, pitch and turns, height
     /// and turns); a cone's angle or a growth as the helix's growth per
@@ -3318,16 +3322,17 @@ impl<K: Kernel> Importer<'_, '_, K> {
     fn helix_candidates(&mut self, o: &Object, target: &Target) -> Result<Vec<Candidate>, String> {
         let component = target.place.component;
         let additive = o.type_name.contains("Additive");
-        // FreeCAD widens a conical or growing helix keeping the profile
-        // (nearly) in planes through the axis: MitCad's helix with a
-        // growth per turn and FreeCAD's construction (mitcad#83).
+        // A conical or growing helix of the file widens with the profile kept
+        // (nearly) in planes through the axis: MitCad's helix with a growth
+        // per turn and the `construction` of such files (mitcad#83,
+        // `helix_construction`).
         let growing = self
             .enum_text(o, "Mode")
             .is_some_and(|m| m.contains("growth"));
         let profile = self.profile(o, "Profile", component)?;
         let (mut operation, participants) = self.operation(target, additive)?;
         // A subtraction outside the profile keeps what the helix sweeps
-        // through (FreeCAD's common of the two).
+        // through (the common of the two).
         if !additive && o.bool("Outside") == Some(true) {
             operation = json!("intersect");
         }
@@ -3373,16 +3378,16 @@ impl<K: Kernel> Importer<'_, '_, K> {
         .filter(|g| g.value.abs() > 1e-12);
         let left = o.bool("LeftHanded").unwrap_or(false);
         let reversed = o.bool("Reversed").unwrap_or(false);
-        // FreeCAD 0.21 builds a growth along another path and frame than
-        // 1.0 and 1.1 (mitcad#2818): the file's stored shape is that
-        // version's.
+        // Files of FreeCAD 0.21 have a growth along another path and frame
+        // than those of 1.0 and 1.1 (mitcad#2818): the file's stored shape is
+        // that version's.
         let construction = helix_construction(&self.sources[0].file.document.version());
         let regions: Vec<Vec<String>> = std::iter::once(profile.regions.clone())
             .chain(profile.outer.clone())
             .collect();
         let mut out = Vec::new();
         for regions in &regions {
-            // FreeCAD's hand and direction, then the readings where a
+            // The file's hand and direction, then the readings where a
             // reversed helix turns the other way or where both differ.
             for (left_handed, flip) in [
                 (left, reversed),
@@ -3613,8 +3618,8 @@ impl<K: Kernel> Importer<'_, '_, K> {
 }
 
 /// Each region's key with its depth: how many other regions' outer loops
-/// hold a point inside it (FreeCAD fills the regions inside an even number
-/// of wires).
+/// hold a point inside it (the file's profile faces fill the regions inside
+/// an even number of wires).
 pub(super) fn region_depths(
     regions: &[mitcad_model::sketch::regions::Region],
 ) -> Vec<(String, usize)> {
@@ -3636,10 +3641,10 @@ pub(super) fn region_depths(
 }
 
 impl<K: Kernel> Importer<'_, '_, K> {
-    /// [`region_depths`] of a sketch's regions as FreeCAD's face makers
-    /// see them: inside how many loops of the sketch's own curves. A
+    /// [`region_depths`] of a sketch's regions as the file's profile faces
+    /// count them: inside how many loops of the sketch's own curves. A
     /// sketch on a planar face also has regions bounded by the face's edges
-    /// (mitcad#1138), which FreeCAD's sketch does not: there a region's
+    /// (mitcad#1138), which the file's sketch does not: there a region's
     /// depth counts the regions of the sketch's own curves around it (less
     /// the one it lies in), and a region outside all of them (the face
     /// around the sketch's loops) is left out (mitcad#1159).
@@ -3706,11 +3711,11 @@ pub(super) fn in_polygon(poly: &[[f64; 2]], p: [f64; 2]) -> bool {
 }
 
 /// A hole's thread on its walls `faces` (`thread`: `hole_thread`'s),
-/// tried after FreeCAD's own groove. A modelled one runs its grooves out
-/// (`ends` `run_out`, mitcad#1302): FreeCAD sweeps its groove from a pitch
-/// above the hole's top face down into the material, so a countersink or
-/// counterdrill at the top is threaded through and leaves no flat lip;
-/// FreeCAD's hole thread has no end chamfers.
+/// tried after the file's own groove ([`ThreadGroove`]). A modelled one runs
+/// its grooves out (`ends` `run_out`, mitcad#1302): in the file's shape the
+/// groove is swept from a pitch above the hole's top face down into the
+/// material, so a countersink or counterdrill at the top is threaded through
+/// and leaves no flat lip; a hole's thread there has no end chamfers.
 pub(super) fn wall_thread(faces: Vec<Value>, thread: &Value, modeled: bool) -> Value {
     let mut def = json!({"type": "thread", "faces": faces, "thread": thread, "modeled": modeled});
     if modeled {
@@ -3719,7 +3724,7 @@ pub(super) fn wall_thread(faces: Vec<Value>, thread: &Value, modeled: bool) -> V
     def
 }
 
-/// A modelled thread's groove as FreeCAD cuts it (`thread_groove`).
+/// A modelled thread's groove as the file's shape has it (`thread_groove`).
 struct ThreadGroove {
     /// The holes' centres on the sketch plane.
     centers: Vec<[f64; 3]>,
@@ -3738,7 +3743,8 @@ impl ThreadGroove {
     /// on it and a helix cutting it into the material, then the hole `hole`
     /// (drilling along the sketch normal's reverse unless `flip`).
     fn candidate(&self, hole: Value, flip: bool, bodies: &[BodyUid]) -> Candidate {
-        // FreeCAD's direction out of the material and its perpendicular.
+        // The direction out of the material and the perpendicular to it on
+        // which the file's groove starts.
         let z = if flip {
             scale(self.normal, -1.0)
         } else {
@@ -3845,7 +3851,8 @@ fn hole_points(sketch: &SketchMade, fc_sketch: &fc::Sketch) -> Vec<String> {
         .filter_map(|(i, _)| sketch.curves.get(&(i as i32)).map(|id| format!("c{id}")))
         .collect();
     // 1.1's defining external geometry is part of the sketch's shape,
-    // whose circles and arcs FreeCAD drills at too (mitcad#955).
+    // whose circles and arcs the file's hole is drilled at too
+    // (mitcad#955).
     for (k, g) in fc_sketch.external.iter().enumerate() {
         let Some(g) = g else { continue };
         if g.defining
@@ -3859,11 +3866,11 @@ fn hole_points(sketch: &SketchMade, fc_sketch: &fc::Sketch) -> Vec<String> {
         }
     }
     if points.is_empty() {
-        // The sketch's points in FreeCAD's order, construction ones left
-        // out as FreeCAD's sketch shape leaves them out. Coincident
-        // points are one MitCad point (the sketch merges them): FreeCAD
-        // drills there once, and the same position twice would make the
-        // hole's tools overlap (mitcad#835).
+        // The sketch's points in the file's order, construction ones left
+        // out as the sketch's shape in the file leaves them out. Coincident
+        // points are one MitCad point (the sketch merges them): the file's
+        // hole is drilled there once, and the same position twice would
+        // make the hole's tools overlap (mitcad#835).
         for (i, g) in fc_sketch.geometry.iter().enumerate() {
             if g.construction || !matches!(g.curve, Curve::Point { .. }) {
                 continue;

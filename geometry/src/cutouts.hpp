@@ -25,6 +25,7 @@
 #include <utility>
 #include <vector>
 
+#include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pln.hxx>
@@ -97,6 +98,10 @@ struct Cutouts {
   // a dressup of concave edges that ran on there would hold them. A result
   // with one of them inside is refused (cut_out_again).
   std::vector<gp_Pnt> open_space;
+  // What the regions were measured by, for putting them back (fill_cutouts: by
+  // the vertices about the edges, mitcad#8056); 0: twice the input's widest
+  // vertex.
+  double tolerance = 0.0;
 };
 
 // The body with the cut-outs filled and the protrusions taken away that a
@@ -111,7 +116,9 @@ struct Cutouts {
 // where the region on its side of every face of the body that bounds it
 // (planes, cylinders, cones, spheres and tori) holds all of it and, for a
 // cut-out, none of the body, for a protrusion, no other part of the body
-// past the face's surface. None when no region is found.
+// past the face's surface; a protrusion that stands upright on a flat face
+// also where it lies on no one side of a wall (a rib's rounded end), as the
+// region over its foot (mitcad#8056). None when no region is found.
 std::optional<Cutouts> fill_cutouts(const Shape& body, const std::vector<int>& owner, double contact,
                                     double reach);
 
@@ -253,6 +260,12 @@ using OverflowReachAt = std::function<double(const Shape&, int, int, int, double
 // arm's end. That space is cut out again too, where the faces beside it stand
 // square to the narrow face; elsewhere a dressup that reaches into it is
 // refused (Cutouts::open_space).
+//
+// Where a chain of convex edges ends at a vertex its own two faces run on past,
+// no other face there to clip the space, the space past a face's far edges
+// is looked for last on the outer sides of the faces beyond them alone
+// (mitcad#8019): under the face's surface it runs on over the edge's other face,
+// which falls away, and along the selected edge, and was never taken.
 //
 // `report`, where given, tells after the search what it found
 // (OverflowFound), for the tries of one body (over_narrow_faces,
@@ -747,5 +760,13 @@ std::optional<ShapePtr> added_past_walls(const Shape& body, int edge, int face, 
 // adds); none where it cannot be built.
 std::optional<ShapePtr> removal_continued(const Shape& body, const Shape& dressed, const gp_Pln& plane,
                                           const gp_Dir& out, double length);
+
+// The face a wall's face `face` is split with where the wall is continued
+// under a narrow face (fill_overflow): its surface continued `reach` past the
+// face, a plane over `box` (min x, y, z, max x, y, z). A direction in which
+// the surface closes on itself, by its own word or measured, is not continued
+// and has one seam (W-355). None where it cannot be made.
+std::optional<TopoDS_Face> continued_wall_face(const TopoDS_Face& face, const std::array<double, 6>& box,
+                                               double reach);
 
 } // namespace mitcad::geometry::detail

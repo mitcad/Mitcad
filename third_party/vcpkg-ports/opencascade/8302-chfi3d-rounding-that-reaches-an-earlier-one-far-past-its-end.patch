@@ -1,0 +1,499 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A rounding that runs on past a boss's foot to an earlier rounding farther off than
+half its edge (W-302, found with 8295).
+
+A strip's rim on both sides of a boss, the wall beyond the boss turned inwards by
+0.05 or 0.1 radians. The rim there is rounded first, with 1.1 to 1.23, and ends on
+the boss's foot. The other rim's rounding, 1.5, passes under the foot and ends on the
+first one, where the two contacts on the strip's top cross: 8.75 to 14.09 mm past the
+second rim's end. The body was valid, but it had an approximated face of 1.5 mm2
+beside that end, and the two had taken 0.24 to 0.52 mm3 less than they should.
+
+The first step that was off is the walk past the rim's end. ExtentOneCorner draws the
+spine out by half its length, 7.94 mm here, whatever lies there. The walk over that
+stretch has its side on the wall given up, and where its other contact is still inside
+its face at the stretch's end the piece is dropped. The blend then ends at the rim's
+end with that contact on no edge. ChFi3d_EndStoppedShort (1240) looks for a piece that
+reaches the stretch's end and does not see it, and ChFi3d_Builder::
+PerformIntersectionAtEnd hands an end without a point on an edge to
+PerformMoreThreeCorner, which fills it. Where the contacts cross within 7.94 mm (a wall
+turned by 0.15 or more, or a longer rim) all was right, and it is with a longer stretch.
+
+Now:
+- ChFi3d_EdgePastFoot follows the boundary of the contact's face from the end's vertex
+  along the foot of the wall there, a concave edge, in one piece or parted by a seam. It
+  finds the edge after it where another face goes on tangentially: an earlier blend.
+  The flat face of three edges that such a blend left beside the wall (7758) may lie
+  between: without it 1.45 at 0.02 left the filled corner, 0.2 mm3 too little (W-295).
+- ChFi3d_StraightWayToEdge says how far past the end the contact crosses that edge.
+  PerformSetOfSurf walks the end again over a stretch as long as that way and a radius
+  more, and keeps the new walk where the contact ends on that very edge. The radius is
+  room for the walk to come past the crossing. It is no limit: the walk stops there.
+- That is done only where the blend crosses the edge between the wall and the earlier
+  blend, so that these two close the end (ChFi3d_WayToEarlierBlend).
+- Where they do not, or that walk fails, the end fails with its reason, in place of the
+  filled corner (PerformIntersectionAtEnd, at the three places that hand it over). With
+  a first rounding of 0.9 at 0.05, or 0.7 at 0.1, the cut runs from it over the turned
+  wall to the boss. The filled face took 0.72 to 0.95 mm3 too little there, however
+  long the walk.
+
+And the cut's direction: PerformIntersectionAtEnd takes it from the first side's face. A
+side given up on the stretch has none, and where it was the first one (the wall the
+rim's first face, which the order of the body's faces decides) the direction stayed
+what it was set to. The cut then ran the wrong way round: not valid, 21 to 263 mm3 off.
+The face is now the one that side had before the stretch, as for the walk round the
+corner below it. This was so before, wherever the contacts crossed within the stretch.
+
+Only a straight rounding is looked at: a cylinder whose contact is a line. A round rim's
+contact leaves the line its spine is drawn out on; such ends are as before. So are a
+chamfer's, and an end where the contact reaches no edge of an earlier blend.
+
+It needs 8295 where the boss's seam lies on the foot, and goes after it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8302.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -68,6 +68,7 @@
+ #include <AppDef_MultiLine.hxx>
+ #include <AppDef_MultiPointConstraint.hxx>
+ #include <AppParCurves_MultiBSpCurve.hxx>
++#include <GeomAPI_ExtremaCurveCurve.hxx>
+ #include <GeomAPI_Interpolate.hxx>
+ #include <GeomAPI_PointsToBSpline.hxx>
+ #include <GeomAPI_ProjectPointOnCurve.hxx>
+@@ -14217,2 +14218,154 @@
+   return theAngle >= 0. && theAngle <= 0.1;
+ }
++
++//=======================================================================
++// function : ChFi3d_EdgePastFoot
++// purpose  :
++//=======================================================================
++bool ChFi3d_EdgePastFoot(const TopoDS_Vertex& V,
++                         const TopoDS_Edge&   Es,
++                         const TopoDS_Edge&   ArcS,
++                         const TopoDS_Face&   Fs,
++                         const TopoDS_Face&   Fo,
++                         const ChFiDS_Map&    theEFMap,
++                         const ChFiDS_Map&    theVEMap,
++                         TopoDS_Face&         theWall,
++                         TopoDS_Edge&         theArc)
++{
++  const auto holds = [](const TopoDS_Shape& theS, const TopoDS_Shape& theSub) {
++    for (TopExp_Explorer ex(theS, theSub.ShapeType()); ex.More(); ex.Next())
++    {
++      if (ex.Current().IsSame(theSub))
++      {
++        return true;
++      }
++    }
++    return false;
++  };
++  const auto beyond = [&theEFMap](const TopoDS_Edge& E, const TopoDS_Face& F) {
++    TopoDS_Face aF;
++    if (theEFMap.Contains(E))
++    {
++      for (NCollection_List<TopoDS_Shape>::Iterator it(theEFMap(E)); it.More() && aF.IsNull(); it.Next())
++      {
++        if (!it.Value().IsSame(F))
++        {
++          aF = TopoDS::Face(it.Value());
++        }
++      }
++    }
++    return aF;
++  };
++  if (V.IsNull() || Es.IsNull() || ArcS.IsNull() || Fs.IsNull() || Fo.IsNull() || !holds(ArcS, V))
++  {
++    return false;
++  }
++  const TopoDS_Face C = beyond(ArcS, Fs);
++  if (C.IsNull() || C.IsSame(Fo))
++  {
++    return false;
++  }
++  TopoDS_Edge   aLast = Es;
++  TopoDS_Vertex aV    = V;
++  // (Fo has not more edges than that along the foot.)
++  int nbMost = 0;
++  for (TopExp_Explorer ex(Fo, TopAbs_EDGE); ex.More(); ex.Next())
++  {
++    nbMost++;
++  }
++  bool isPastFlat = false;
++  for (int n = 0; n < nbMost && !aV.IsNull() && theVEMap.Contains(aV); n++)
++  {
++    TopoDS_Edge aNext;
++    for (NCollection_List<TopoDS_Shape>::Iterator it(theVEMap(aV)); it.More() && aNext.IsNull(); it.Next())
++    {
++      const TopoDS_Edge& E = TopoDS::Edge(it.Value());
++      if (!E.IsSame(aLast) && !BRep_Tool::Degenerated(E) && !BRepTools::IsReallyClosed(E, Fo) && holds(Fo, E))
++      {
++        aNext = E;
++      }
++    }
++    const TopoDS_Face aBeyond = aNext.IsNull() ? TopoDS_Face() : beyond(aNext, Fo);
++    if (aBeyond.IsNull())
++    {
++      return false;
++    }
++    // (W-295) The flat face an earlier blend left at the foot (mitcad#7758), of three
++    // edges, on the wall, on Fo and on that blend, lies on the way to it.
++    if (!aBeyond.IsSame(C) && n > 0 && !isPastFlat && !aBeyond.IsSame(Fs)
++        && GeomAdaptor_Surface(BRep_Tool::Surface(aBeyond)).GetType() == GeomAbs_Plane)
++    {
++      int  nbE = 0;
++      bool isOnWall = false;
++      for (TopExp_Explorer ex(aBeyond, TopAbs_EDGE); ex.More(); ex.Next(), nbE++)
++      {
++        isOnWall = isOnWall || (holds(ex.Current(), aV) && beyond(TopoDS::Edge(ex.Current()), aBeyond).IsSame(C));
++      }
++      if (nbE == 3 && isOnWall)
++      {
++        TopoDS_Vertex a, b;
++        TopExp::Vertices(aNext, a, b);
++        aV         = a.IsSame(aV) ? b : a;
++        aLast      = aNext;
++        isPastFlat = true;
++        continue;
++      }
++    }
++    if (!aBeyond.IsSame(C))
++    {
++      if (n == 0 || aBeyond.IsSame(Fs) || !ChFi3d::IsTangentFaces(aNext, Fo, aBeyond))
++      {
++        return false;
++      }
++      theWall = C;
++      theArc  = aNext;
++      return true;
++    }
++    if (ChFi3d::DefineConnectType(aNext, Fo, C, 1.e-4, false) != ChFiDS_Concave)
++    {
++      return false;
++    }
++    TopoDS_Vertex a, b;
++    TopExp::Vertices(aNext, a, b);
++    aV    = a.IsSame(aV) ? b : a;
++    aLast = aNext;
++  }
++  return false;
++}
++
++//=======================================================================
++// function : ChFi3d_StraightWayToEdge
++// purpose  :
++//=======================================================================
++double ChFi3d_StraightWayToEdge(const TopOpeBRepDS_DataStructure& DStr,
++                                const ChFiDS_FaceInterference&    Fi,
++                                const bool                        isFirst,
++                                const TopoDS_Edge&                E)
++{
++  const occ::handle<Geom_Curve> aLine =
++    Fi.LineIndex() > 0 ? DStr.Curve(Fi.LineIndex()).Curve() : occ::handle<Geom_Curve>();
++  double                        f = 0., l = 0.;
++  const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(E, f, l);
++  if (aLine.IsNull() || aC.IsNull() || GeomAdaptor_Curve(aLine).GetType() != GeomAbs_Line)
++  {
++    return 0.;
++  }
++  const gp_Lin              aL   = GeomAdaptor_Curve(aLine).Line();
++  const gp_Pnt              aEnd = aLine->Value(Fi.Parameter(isFirst));
++  const gp_Vec              aWay = gp_Vec(aL.Direction()) * (isFirst ? -1. : 1.);
++  const double              aTol = BRep_Tool::Tolerance(E) + Precision::Confusion();
++  GeomAPI_ExtremaCurveCurve anExt(new Geom_Line(aL), new Geom_TrimmedCurve(aC, f, l));
++  double                    aBest = 0.;
++  for (int i = 1; i <= anExt.NbExtrema(); i++)
++  {
++    gp_Pnt P, Q;
++    anExt.Points(i, P, Q);
++    const double d = gp_Vec(aEnd, P).Dot(aWay);
++    if (P.Distance(Q) <= aTol && d > aTol && (aBest == 0. || d < aBest))
++    {
++      aBest = d;
++    }
++  }
++  return aBest;
++}
++
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+@@ -1208,4 +1208,26 @@
+                              const TopoDS_Vertex& V,
+                              gp_Vec2d&            theWay);
+ 
++//! (W-302) A blend's end at vertex V of its edge Es: its contact on face Fs ends
++//! on the edge ArcS of V, beyond which a wall stands on its other face Fo. Along
++//! Fo's boundary from V the wall's foot, in one edge or more, is followed by an
++//! edge across which another face, an earlier blend, goes on from Fo tangentially:
++//! true, with that edge theArc and the wall theWall.
++bool ChFi3d_EdgePastFoot(const TopoDS_Vertex& V,
++                         const TopoDS_Edge&   Es,
++                         const TopoDS_Edge&   ArcS,
++                         const TopoDS_Face&   Fs,
++                         const TopoDS_Face&   Fo,
++                         const ChFiDS_Map&    theEFMap,
++                         const ChFiDS_Map&    theVEMap,
++                         TopoDS_Face&         theWall,
++                         TopoDS_Edge&         theArc);
++
++//! (W-302) How far past its end, at the blend's first end or its last, the contact
++//! Fi, a straight line, crosses the edge E; 0 where it does not or is none.
++double ChFi3d_StraightWayToEdge(const TopOpeBRepDS_DataStructure& DStr,
++                                const ChFiDS_FaceInterference&    Fi,
++                                const bool                        isFirst,
++                                const TopoDS_Edge&                E);
++
+ #endif
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -36170,6 +36170,83 @@
+ }
+ 
+ //=======================================================================
++// function : ChFi3d_WayToEarlierBlend
++// purpose  : (W-302) A straight rounding ends at a wall, and the contact on its
++//            other face, still inside that face where the spine ends, runs on past
++//            the wall's foot to an earlier blend's edge theArc (ChFi3d_EdgePastFoot).
++//            Returns how far past the spine's end it crosses theArc, theSide its
++//            side. 0 where it does not, or where the blend crosses no edge between
++//            the wall and the earlier blend, so that these two do not end it alone.
++//=======================================================================
++static double ChFi3d_WayToEarlierBlend(const TopOpeBRepDS_DataStructure& DStr,
++                                       const occ::handle<ChFiDS_Stripe>& theStripe,
++                                       const bool                        isFirst,
++                                       const ChFiDS_Map&                 theEFMap,
++                                       const ChFiDS_Map&                 theVEMap,
++                                       int&                              theSide,
++                                       TopoDS_Edge&                      theArc)
++{
++  const occ::handle<ChFiDS_Spine>& aSp    = theStripe->Spine();
++  const ChFiDS_State               aState = isFirst ? aSp->FirstStatus() : aSp->LastStatus();
++  if ((aState != ChFiDS_AllSame && aState != ChFiDS_OnDiff) || theStripe->SetOfSurfData().IsNull()
++      || theStripe->SetOfSurfData()->IsEmpty())
++  {
++    return 0.;
++  }
++  const occ::handle<ChFiDS_SurfData>& SD =
++    isFirst ? theStripe->SetOfSurfData()->First() : theStripe->SetOfSurfData()->Last();
++  if (SD->IndexOfS1() <= 0 || SD->IndexOfS2() <= 0 || SD->Surf() <= 0
++      || SD->Vertex(isFirst, 1).IsOnArc() == SD->Vertex(isFirst, 2).IsOnArc())
++  {
++    return 0.;
++  }
++  const occ::handle<GeomAdaptor_Surface> aS = new GeomAdaptor_Surface(DStr.Surface(SD->Surf()).Surface());
++  const int                              s  = SD->Vertex(isFirst, 1).IsOnArc() ? 1 : 2;
++  TopoDS_Face                            aWall;
++  if (aS->GetType() != GeomAbs_Cylinder
++      || !ChFi3d_EdgePastFoot(isFirst ? aSp->FirstVertex() : aSp->LastVertex(),
++                              aSp->Edges(isFirst ? 1 : aSp->NbEdges()),
++                              TopoDS::Edge(SD->Vertex(isFirst, s).Arc()),
++                              TopoDS::Face(DStr.Shape(SD->Index(s))),
++                              TopoDS::Face(DStr.Shape(SD->Index(3 - s))),
++                              theEFMap,
++                              theVEMap,
++                              aWall,
++                              theArc))
++  {
++    return 0.;
++  }
++  theSide = 3 - s;
++  // (The wall's edge with the earlier blend is in two where a seam ends on it.)
++  bool isCrossed = false;
++  for (TopExp_Explorer ex(aWall, TopAbs_EDGE); ex.More() && !isCrossed; ex.Next())
++  {
++    const TopoDS_Edge& E              = TopoDS::Edge(ex.Current());
++    bool               isBesideTheArc = false;
++    if (!BRep_Tool::Degenerated(E) && theEFMap.Contains(E))
++    {
++      for (NCollection_List<TopoDS_Shape>::Iterator it(theEFMap(E)); it.More(); it.Next())
++      {
++        for (NCollection_List<TopoDS_Shape>::Iterator itA(theEFMap(theArc)); itA.More(); itA.Next())
++        {
++          isBesideTheArc = isBesideTheArc
++                           || (itA.Value().IsSame(it.Value()) && !it.Value().IsSame(DStr.Shape(SD->Index(theSide))));
++        }
++      }
++    }
++    if (isBesideTheArc)
++    {
++      double                        f = 0., l = 0.;
++      const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(E, f, l);
++      IntCurveSurface_HInter        anInt;
++      anInt.Perform(new GeomAdaptor_Curve(aC, f, l), aS);
++      isCrossed = anInt.IsDone() && anInt.NbPoints() > 0;
++    }
++  }
++  return isCrossed ? ChFi3d_StraightWayToEdge(DStr, SD->Interference(theSide), isFirst, theArc) : 0.;
++}
++
++//=======================================================================
+ // function : ChFi3d_KPartAcrossSeamAtEnd
+ // purpose  : An analytic piece P of a stripe (ChFiKPart's, a chamfer's or
+ //            rounding's elementary surface) ends where its contact on face
+@@ -38275,26 +38352,41 @@
+     // largest radius (the walk still stops where both contacts have left),
+     // and the new walk is kept where both contacts then end on edges; else
+     // the first one is made again.
+-    const double aRad = aFilSp->IsConstant() ? aFilSp->Radius() : aFilSp->MaxRadFromSeqAndLaws();
+-    const double aFirst0 = sp->FirstParameter(), aLast0 = sp->LastParameter();
+-    bool         isShort[2] = {false, false};
+-    for (int k = 0; k < 2; k++)
+-    {
+-      isShort[k] = ChFi3d_EndStoppedShort(Stripe, k == 0, tolesp);
++    // (W-302) And one whose contact runs on past the foot of the wall at its end
++    // to an earlier blend, as far as that is: longer by twice the radius it may
++    // still end before it, as two contacts nearly in one line meet far off. That
++    // piece, its other side past the wall, was dropped, and the corner was filled.
++    const double aRad = aFilSp->IsConstant() ? aFilSp->Radius() : aFilSp->MaxRadFromSeqAndLaws();
++    const double aFirst0 = sp->FirstParameter(), aLast0 = sp->LastParameter();
++    bool         isShort[2] = {false, false}, isPastFoot[2] = {false, false};
++    double       aMore[2]   = {0., 0.};
++    int          aSide[2]   = {0, 0};
++    TopoDS_Edge  anArc[2];
++    for (int k = 0; k < 2; k++)
++    {
++      isShort[k]        = ChFi3d_EndStoppedShort(Stripe, k == 0, tolesp);
++      aMore[k]          = isShort[k] ? 2. * aRad : 0.;
++      const double aHas = k == 0 ? -aFirst0 : aLast0 - sp->LastParameter(sp->NbEdges());
++      const double aWay = ChFi3d_WayToEarlierBlend(DStr, Stripe, k == 0, myEFMap, myVEMap, aSide[k], anArc[k]);
++      if (aWay > 0. && aWay + aRad > aHas)
++      {
++        isShort[k] = isPastFoot[k] = true;
++        aMore[k]                   = std::max(aMore[k], aWay + aRad - aHas);
++      }
+     }
+     if ((isShort[0] || isShort[1]) && aRad > 0.)
+     {
+       // (Only the short ends' extensions change.)
+-      const auto aWalk = [&](const double theMore) {
++      const auto aWalk = [&](const bool isLonger) {
+         Stripe->Reset();
+         sp->SetErrorStatus(ChFiDS_Ok);
+         if (isShort[0])
+         {
+-          sp->SetFirstParameter(aFirst0 - theMore);
+-        }
+-        if (isShort[1])
+-        {
+-          sp->SetLastParameter(aLast0 + theMore);
++          sp->SetFirstParameter(aFirst0 - (isLonger ? aMore[0] : 0.));
++        }
++        if (isShort[1])
++        {
++          sp->SetLastParameter(aLast0 + (isLonger ? aMore[1] : 0.));
+         }
+         PerformSetOfKPart(Stripe, Simul);
+         PerformSetOfKGen(Stripe, Simul);
+@@ -38303,7 +38395,7 @@
+       try
+       {
+         OCC_CATCH_SIGNALS
+-        aWalk(2. * aRad);
++        aWalk(true);
+         isBetter = !Stripe->SetOfSurfData().IsNull() && !Stripe->SetOfSurfData()->IsEmpty();
+         for (int k = 0; k < 2 && isBetter; k++)
+         {
+@@ -38311,7 +38403,8 @@
+           {
+             const occ::handle<ChFiDS_SurfData>& SD =
+               k == 0 ? Stripe->SetOfSurfData()->First() : Stripe->SetOfSurfData()->Last();
+-            isBetter = SD->Vertex(k == 0, 1).IsOnArc() && SD->Vertex(k == 0, 2).IsOnArc();
++            isBetter = SD->Vertex(k == 0, 1).IsOnArc() && SD->Vertex(k == 0, 2).IsOnArc()
++                       && (!isPastFoot[k] || SD->Vertex(k == 0, aSide[k]).Arc().IsSame(anArc[k]));
+           }
+         }
+       }
+@@ -38326,7 +38419,7 @@
+       }
+       if (!isBetter)
+       {
+-        aWalk(0.);
++        aWalk(false);
+       }
+     }
+   }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -25230,6 +25230,14 @@
+   else
+     std::cout << "erreur" << std::endl;
+ #endif
++  // (W-302) A side given up on an extension past the spine's end has no face, and
++  // the cut ran the wrong way round where it was the first one: that side's face is
++  // the one it had before the extension, as F1 below.
++  if (Ishape1 == 0 && !SDprev.IsNull() && SDprev->IndexOfS1() > 0)
++  {
++    trafil1 = TopAbs::Compose(DStr.Shape(SDprev->IndexOfS1()).Orientation(), Fd->Orientation());
++    trafil1 = TopAbs::Compose(TopAbs::Reverse(SDprev->InterferenceOnS1().Transition()), trafil1);
++  }
+   // eap, Apr 22 2002, occ 293
+   //   Fi1.PCurveOnFace()->D0(Fi1.LastParameter(),p2d);
+   //   const occ::handle<Geom_Surface> Stemp =
+@@ -25665,8 +25673,39 @@
+       anOnSameEdge2 = threeE[1];
+     }
+   }
+-  if ((!CV1.IsOnArc() || !CV2.IsOnArc()) && anOnSameEdge.IsNull() && anOnSameEdge2.IsNull())
+-  {
++  // (W-302) A straight rounding whose one contact runs on past the foot of the wall
++  // at the end onto an earlier blend (ChFi3d_EdgePastFoot). Where the wall and that
++  // blend do not close it, the corner filled for more edges is an approximated face
++  // beside the end, and the rounding takes too little, valid all the same: the end
++  // fails instead.
++  const auto refuseFilledEndPastFoot = [&]() {
++    for (int s = 1; s <= 2 && Gs.GetType() == GeomAbs_Cylinder; s++)
++    {
++      const ChFiDS_CommonPoint& aCVs = s == 1 ? CV1 : CV2;
++      const ChFiDS_CommonPoint& aCVo = s == 1 ? CV2 : CV1;
++      TopoDS_Face               aWall;
++      TopoDS_Edge               anArc;
++      if (aCVs.IsOnArc()
++          && ChFi3d_EdgePastFoot(Vtx,
++                                 EdgeSpine,
++                                 aCVs.Arc(),
++                                 s == 1 ? F1 : F2,
++                                 s == 1 ? F2 : F1,
++                                 myEFMap,
++                                 myVEMap,
++                                 aWall,
++                                 anArc)
++          && (aCVo.IsOnArc() ? aCVo.Arc().IsSame(anArc)
++                             : ChFi3d_StraightWayToEdge(DStr, Fd->Interference(3 - s), isfirst, anArc) > 0.))
++      {
++        throw Standard_Failure(
++          "IntersectionAtEnd : a rounding past the foot of a wall is not closed by the wall and the earlier one there");
++      }
++    }
++  };
++  if ((!CV1.IsOnArc() || !CV2.IsOnArc()) && anOnSameEdge.IsNull() && anOnSameEdge2.IsNull())
++  {
++    refuseFilledEndPastFoot();
+     PerformMoreThreeCorner(Index, 1);
+     return;
+   }
+@@ -26928,6 +26967,7 @@
+           }
+           else
+           {
++            refuseFilledEndPastFoot();
+             PerformMoreThreeCorner(Index, 1);
+             return;
+           }
+@@ -27564,6 +27604,7 @@
+                                 tolreached,
+                                 nbface == 1))
+       {
++        refuseFilledEndPastFoot();
+         PerformMoreThreeCorner(Index, 1);
+         return;
+       }

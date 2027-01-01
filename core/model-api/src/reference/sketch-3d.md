@@ -603,8 +603,12 @@ later Sweep or Pipe:
   in), a conical helix; it replaces a cone's own growth. A curve that would
   reach the axis before its last turn is refused (`the helix curve narrows
   to its axis before its last turn`).
+- `start_setback`, `end_setback` (optional): how far the curve is cut back
+  from each of its original ends, as a [coil's](sweeps-surfaces.md#coil):
+  `{"angle": a}`, `{"arc_length": l}`, `{"fraction": f}` or
+  `{"axial_distance": d}`. The part between stays where it is.
 - Refused: a face neither cylindrical nor conical without a `radius`, an
-  axis without a face and without a `radius`.
+  axis without a face and without a `radius`; setbacks that leave nothing.
 
 A helix that keeps its radius is exact (one `Curve3::Helix` piece,
 `F5:curve1`); a growing one comes from the geometry kernel
@@ -803,7 +807,7 @@ call; a half circle in its place piped).
   that comes closer to itself than the section is wide, without crossing,
   is refused before the geometry kernel is asked: `the path comes within
   1 mm of itself, closer than the pipe's section of 2 mm is wide, so the
-  pipe would pass through itself there; make the section smaller than 1
+  pipe would pass through itself there; make Section Size smaller than 1
   mm or keep the parts of the curve further apart`. The width is the
   diameter of the circle inside the section (`size` for a circular
   section, less for a square or a triangular one: twice the largest wall a
@@ -929,6 +933,9 @@ pipe's path, through Timeline edits), `tools/ui-curve-on-face-test.sh`.
   for `end`).
 - `point`: Coincident only, instead of `curve`: a point reference (a
   sketch or 3D sketch point, a vertex, a construction point).
+- `run` (optional, with a curve feature as `curve` and with `end`): the run
+  that `end` is an end of, of a curve in several runs apart ([One run of a
+  curve in several, as an end](#one-run-of-a-curve-in-several-as-an-end)).
 - `flip`: Tangent and Curvature, the other way along the direction.
 
 Refused by the definition's check, in words: a free end with a curve, a
@@ -1689,7 +1696,7 @@ redundant: ...`) and take no freedom; the query marks them `redundant`.
 |---|---|---|
 | `sketch3d.create` | `support` (default `xy`; `xz`, `yz`, a construction plane `"F5"` or a planar face `{"face", "body"}`: the face's frame is stored in it as `placed`, [Support, frame and values of a 3D sketch](#support-frame-and-values-of-a-3d-sketch)), `name` (optional) | `uid`, `name` (`3DSketch1`) |
 | `sketch3d.add_point` | `at` [x, y, z] (its coordinates may be expressions; a point id is refused), `source` (optional: a [linked source](#sources-of-linked-references): a source point the point is attached to, a source curve it is put on, a face of a body it lies on, a construction point), `fixed` (default false: a Fix where it is) | `made` the point; `Add Point` |
-| `sketch3d.add_line` | `start`, `end` (point inputs), `construction`, `axis` (`x`, `y` or `z`: the line stays along that frame axis) and `sense` (`positive`, the default, or `negative`: from start to end), `length` (a driving true length), `offsets` ([dx, dy, dz]: driving signed offsets from start to end, `null` leaves one free), `frame` (a rotated plane's frame: `axis` and `offsets` along its x, y and normal, [Shapes and lines on a rotated plane](#shapes-and-lines-on-a-rotated-plane)), `start_source`, `end_source` (as `add_point`'s `source`) | `made` the line, `start`, `end`; a new end starts where the axis and length or the offsets put it; `Add Line` |
+| `sketch3d.add_line` | `start`, `end` (point inputs), `construction`, `axis` (`x`, `y` or `z`: the line stays along that frame axis) and `sense` (`positive`, the default, or `negative`: from start to end), `length` (a driving true length), `offsets` ([dx, dy, dz]: driving signed offsets from start to end, `null` leaves one free), `frame` (a rotated plane's frame: `axis` and `offsets` along its x, y and normal, [Shapes and lines on a rotated plane](#shapes-and-lines-on-a-rotated-plane)), `start_source`, `end_source` (as `add_point`'s `source`), `start_extension`, `end_extension` (values, zero or more: [Lines past their points](#lines-past-their-points)) | `made` the line, `start`, `end`, with an extension `through`; a new end starts where the axis and length or the offsets put it; `Add Line` |
 | `sketch3d.add_arc` | `mode`: `three_point` (`through` [x, y, z]: a position the arc passes, not stored), `center` (`center` point input, `normal` [x, y, z], or `normal_axis` alone for an axis's direction; a new end is placed on the arc's circle) or `tangent` (`from`: the line, arc or spline whose end `start` is; the arc continues it tangentially, in the plane of that tangent and `end`, with a `tangent` relation); `start`, `end` (point inputs), `construction`, `normal_axis` and `normal_sense` (`Keep Plane`: the normal along a frame axis), `radius`, `arc_length` (driving), `start_source`, `end_source` | `made` the arc, `center`, `start`, `end`; it runs counter-clockwise about its normal from start to end; `Add Arc` |
 | `sketch3d.add_circle` | `center` (point input), `radius` (value), `normal` [x, y, z] or `normal_axis` (with `normal_sense`: kept along that axis), or `plane` (`xy`, `yz` or `zx`: bound to the plane square to that axis; or a rotated plane's frame: its normal held along the frame's normal), `through` (existing points held on it), `dimension` (default true: a driving radius dimension; false: the radius is a plain number and only starts the solve), `diameter` (the dimension and `radius` a diameter), `construction` | `made` the circle; `Add Circle` |
 | `sketch3d.add_spline` | `points` (point inputs), `degree` (left out: a cubic through the points, chord-length parameters; given: a B-spline by these control points, clamped uniform knots, weights 1), `closed` (fit points only: periodic through the first point), `ends` ([start, end] of an open fit-point spline: `natural`, the default, or `free`), `construction` | `made` the spline, `spline_points` its points in order; a fit-point spline's hidden control points are the solver's, not addressable; `Add Spline` |
@@ -1697,6 +1704,31 @@ redundant: ...`) and take no freedom; the query marks them `redundant`.
 | `sketch3d.add_rectangle` | `mode`: `two_point` (`a`, `b`: opposite corners), `center` (`center`, `corner`) or `three_point` (`a`, `b`: the first side, `c` [x, y, z]: a place of the opposite side); `plane`; `width`, `height` (driving lengths of the first and second side); `construction` | `made` the four lines counter-clockwise about the plane's axis from the lower left corner (in the plane's own first and second axis), `corners` the four points, `center` (a centre rectangle's), `construction` (its diagonal), `relations`; `Add Rectangle` |
 | `sketch3d.add_polygon` | `center`, `vertex` (the first corner of an inscribed polygon, an existing point too; the middle of the first side of a circumscribed one, a place), `sides` (3 to 256), `inscribed` (default true), `plane`, `radius` (driving radius of its circle), `construction` | `made` its sides, `corners`, `center`, `construction` (its circles), `relations`; `Add Polygon` |
 | `sketch3d.add_text` | `text`, `at` [x, y, z] (the anchor, a place), `plane`, `height` (a plain number, mm); `frame` [x, y, z] (the frame's opposite corner, a place: a text in a frame), `angle`, `font`, `bold`, `italic`, `align`, `valign` | `made` [`t5`], `texts`; `Add Text`. A 3D sketch's text has no path, and no command edits it after it is made |
+
+#### Lines past their points
+
+`sketch3d.add_line` with `start_extension` or `end_extension`
+makes one line that runs on past `start` and past `end`, along the
+direction from one to the other. From `[0, 0, 0]` to `[50, 0, 0]` with 3 and
+7 it is 60 mm long, from `[-3, 0, 0]` to `[57, 0, 0]`.
+
+- Where a value is given, the point of `start` or `end` stays a point of its
+  own, with its source, held on the line by a `point_on` relation, and the
+  line's end is a new point. The driving dimension `extension` (`line`,
+  `end`: `start` or `end`, `point`) holds how far the line runs on past the
+  point: zero or more, changed by `sketch3d.set_dimension`. The line follows
+  when a source moves. The number 0 is as if the field was left out.
+- The result's `start` and `end` are the line's ends; `through` gives the two
+  points of the request, which are the line's ends where it has no extension.
+- `axis` holds the line; `offsets` are between the two points. `length` is
+  too, along `axis`, as an `offset` dimension; without `axis` it is refused
+  with an extension.
+- Refused, with the sketch as it was: a negative value, and two points at one
+  place.
+- Trim and Extend drop the dimension when the line no longer has the point
+  and that end. Break keeps it on a construction line over the whole length,
+  as it keeps a `length`. Turned back into a planar sketch, it becomes a
+  `distance`, or goes when it is zero.
 
 #### Coordinates written as expressions
 
@@ -1863,7 +1895,7 @@ box).
 | Command | Fields | Result |
 |---|---|---|
 | `sketch3d.add_constraint` | `constraint`: as in the definition without `id`: `coincident` (`a`, `b`: points), `fix` (`point`; `at` left out: where it is now), `attach` (`point`, `source`), `on_face` (`point`, `source` a face), `align` (`line`, `axis`, `sense`), `point_on` (`point`, `curve`: a line between its ends, an arc's full circle, a spline within its range), `midpoint` (`point`, `curve`: a line or an arc), `tangent` (`a`, `b`: curves, `at`: their shared point; `sense` left out: taken from the geometry and then kept), `equal` (two lines' lengths or two arcs' or circles' radii), `normal_align` (`curve`, `axis`, `sense`: an arc's or circle's free normal), `on_sketch_plane` (`points`: their elevation groups join the sketch's one On Sketch Plane relation), the [3D relations](#3d-relations-and-dimensions) `parallel`, `perpendicular`, `symmetric`, `concentric`, `curvature` and `on_plane`, a rotated plane's `align_along` and `normal_along`, and the relations of control polygon segments `segment_align`, `segment_align_along`, `segment_parallel`, `segment_perpendicular`, `segment_equal` ([sketch-constraints.md](sketch-constraints.md), "Constraints on control polygon segments") | `made` the relation (the On Sketch Plane relation it joined); `in_plane` and `in_frame` relations are a converted sketch's and the shapes' only and refused; `Add Constraint` |
-| `sketch3d.add_dimension` | `dimension`: as in the definition without `id` and `value`: `length` (`line`), `offset` (`a`, `b`: points, `axis`: the signed `b - a`), `offset_along` (`a`, `b`, `direction`), `radius`, `diameter`, `arc_length` (`curve`), `major_radius`, `minor_radius` (`curve`: an ellipse), `spline_length` (`curve`: driving or driven), `angle` (`a`, `b`: two lines, or a line and an arc or circle whose normal is the direction, or two normals; radians strictly between 0 and pi, a person's value in degrees; no intersection implied), `tangent_magnitude` (`curve`: an open spline, `end`: `start` or `end`; `abs(C'(t))` in its parameter, the stored tangent's length, mm; a fit-point spline's end must be free or held by a tangency or curvature continuity), `segment_length` (`segment`), `segment_angle` (`segment`, `to` as for Parallel); `value` (default: what it measures now), `driven` (default false; a driven one takes no `value`; it gets a read-only reference parameter `d<n>`, [below](#driven-dimensions-of-a-3d-sketch)) | `made` the dimension; a driving one's value is a parameter owned by the sketch, or the named parameter given; `Add Dimension` |
+| `sketch3d.add_dimension` | `dimension`: as in the definition without `id` and `value`: `length` (`line`), `offset` (`a`, `b`: points, `axis`: the signed `b - a`), `offset_along` (`a`, `b`, `direction`), `radius`, `diameter`, `arc_length` (`curve`), `major_radius`, `minor_radius` (`curve`: an ellipse), `spline_length` (`curve`: driving or driven), `angle` (`a`, `b`: two lines, or a line and an arc or circle whose normal is the direction, or two normals; radians strictly between 0 and pi, a person's value in degrees; no intersection implied), `tangent_magnitude` (`curve`: an open spline, `end`: `start` or `end`; `abs(C'(t))` in its parameter, the stored tangent's length, mm; a fit-point spline's end must be free or held by a tangency or curvature continuity), `segment_length` (`segment`), `segment_angle` (`segment`, `to` as for Parallel), `extension` (`line`, `end`: `start` or `end`, `point`: a point on the line; how far the line runs on past it, zero or more); `value` (default: what it measures now), `driven` (default false; a driven one takes no `value`; it gets a read-only reference parameter `d<n>`, [below](#driven-dimensions-of-a-3d-sketch)) | `made` the dimension; a driving one's value is a parameter owned by the sketch, or the named parameter given; `Add Dimension` |
 | `sketch3d.set_dimension` | `dimension` (`k3`), `value` | a number or expression changes its own parameter, a parameter's name binds it to that parameter, `name = expression` renames its parameter and sets it; a value that uses the dimension's own parameter keeps that parameter as a user parameter, and its bare name only moves it there (result `user_parameters` and `notes`, as `sketch.set_dimension`'s; see [Values](core.md#values)); a driven one becomes driving; `Edit Dimension` |
 | `sketch3d.set_driven` | `dimension`, `driven` (default true) | driven: it only measures, its parameter goes when nothing else uses it; driving: at its measured value; `Make Driven` or `Make Driving` |
 | `sketch3d.set_construction` | `curves`, `construction` (default true) | `Construction` |
@@ -2823,8 +2855,11 @@ crossing as the feature's one curve.
   Boundary Surface and a Composite Curve refuse them in their own words. The
   same holds for every curve feature whose pieces lie apart: an
   Isoparametric Curve's several curves, a Move of several curves.
-- **Ends.** A Blend Curve and a Curve on Face's held end read the start of
-  the first run and the end of the last.
+- **Ends.** A Blend Curve's end and a Curve on Face's held end are at
+  either free end of any open run, named by `run` beside the end's `end`
+  ([One run of a curve in several, as an end](#one-run-of-a-curve-in-several-as-an-end)).
+  Without `run` they read the start of the first run and the end of the
+  last.
 
 Code: `core/model/src/features/intersection_curve.rs` (`join`, `ranked`,
 `nearest_run`, `check_continuous`, `end_run`). Tests: the module's own,
@@ -2839,6 +2874,59 @@ two across the seam, solid and hollow), `cli.curve_runs_sweep_6896` and
 `cli.curve_runs_plane_6788` (a plane lengthwise through a tube),
 `cli.projected_curve_4962` (a circle through both sides of a
 cylinder), ui-curve-keep-point (the panel).
+
+### One run of a curve in several, as an end
+
+Nothing names a run: a plane lengthwise through a tube gives two lines of
+the same face, and their order changes with their places. So an end that is
+on one run keeps where all open runs started and ended when it was picked:
+
+```json
+{"type": "blend_curve",
+ "first": {"curve": {"feature": "F3"}, "end": "end",
+           "run": {"picked": 0, "ends": [[[-60, 0, 8], [60, 0, 8]], [[-60, 0, -8], [60, 0, -8]]]}},
+ "second": {"curve": {"feature": "F3"}, "end": "end",
+            "run": {"picked": 1, "ends": [[[-60, 0, 8], [60, 0, 8]], [[-60, 0, -8], [60, 0, -8]]]}}}
+```
+
+- `run`: `ends`, the start and the end of each open run, in the
+  coordinates of the curve feature's component; `picked`, the place of the
+  run in them, from 0. `end` is then an end of that run as `ends` gives it.
+  A [`blend_curve`](sketch-geometry.md#blend_curve)'s `first` and `second`
+  and a [`curve_on_face`](#curve-on-faces-held-ends)'s `start` and `end` take
+  it, with a curve feature's `{"feature"}` only; a `curve_on_face` with
+  `end` given.
+- **Asked for.** `{"query": "sketch_curve_ends", "curve": {"feature": "F3"},
+  "at": [x, y, z]}` answers the run nearest the point: `start`, `end` and
+  the `run` to write; `{"no_ends": true}` for a run that is closed or
+  branches; for a curve in one run its `start` and `end` alone. With `run`
+  in place of `at` it answers where that run's ends are now, `null` for one
+  lost.
+- **Free ends.** The ends of a run's pieces that no other piece of it meets
+  (within the pieces' joining tolerance): a joint inside a run is none.
+- **Found again** whenever the curve is read: the end that lies where the
+  picked one was; else, when all runs moved by one shift, the run at the
+  picked one's place in them; else, with as many open runs as before, the
+  nearest run, when each run has another one as its nearest and no two are
+  as near. The direction and the curvature come from that end.
+- **Lost**, and said, when none of these tells it, or when the first two
+  tell different runs: `the part of the curve that the blend's first end is
+  on can no longer be found: pick the end again` (`… second end …`), `the
+  part of the curve that the curve's start meets can no longer be found:
+  pick it again` (`… end …`). A run that vanishes while another appears
+  elsewhere cannot be told from one that moved there.
+- Reorient Design turns `ends` with the curve feature's component; a
+  Curve on Face at another component's curve moves them by the curve's
+  `datum_links`.
+
+Code: `core/model/src/features/curve_runs.rs` (`CurveRunRef`, `run_at`),
+`Document::curve_run_at` and `curve_run_ends` (`blend_curve.rs`),
+`core/model-api/src/sketch_curve_ends.rs`. Tests: the module's own,
+`curve_runs_8128_tests` (`model-tests/features-curves`, the mock kernel:
+every free end of a run in two pieces, an arc and a line beside a closed
+run, the order changed, a run gone, Reorient Design, a held end at another
+component's curve), `cli.blend_curve_runs_8128` (the real kernel: a plane
+lengthwise through a tube), ui-blend-curve-runs (the panel).
 
 ## Editing curves in a 3D sketch
 

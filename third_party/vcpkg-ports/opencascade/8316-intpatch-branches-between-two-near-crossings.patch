@@ -1,0 +1,394 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntPatch_Intersection: next to a crossing of two surfaces every branch of their section
+is there, also at a tolerance so wide that the walk does not start on it (W-316).
+
+The case: a cylinder of radius 0.9996 across a torus of radii 6 and 1, both B-splines on
+one plane. They cross in two points 0.14 mm apart. Of their section's 7.62 mm there were
+4.92 at a tolerance of 1e-5 mm: three of the seven branches were missing. With a radius of
+0.9991 at 1e-6 mm it was the piece between the two points.
+
+The cause, traced: EndLinesAtCrossings (port patch 7122) finds the rays of each crossing
+that no line follows, and starts a walk on each, from three zones out to 96. The walk
+refuses all these starts. IntWalk_PWalking takes the surfaces for tangent where they
+part by less than twice the tolerance for a step round the start (IsTangentExtCheck).
+Beside a crossing they part by the distance along the branch times the one from it, so
+at a wide tolerance that is the whole branch, or its first quarter. Farther out on the
+ray lies the line beyond the next crossing, which does not come back to this one. What
+was left, LineToBorder, takes a branch only as long as it stays within 0.3 of its
+distance from the straight ray, and only up to 96 zones. The branches round the tube bend
+away more, and the border was farther.
+
+Now such a branch is followed from the crossing on (LineFollowed), from point to point.
+Each is a point of the intersection, solved by Newton's method on both surfaces in the
+plane across the line's direction (PointInPlane, as for LineToBorder). It ends at the
+border of the domains or back in the crossing. Nothing is approximated, and where a point
+is not found there is no line, as before.
+
+A line made this way, or by LineToBorder, ends at the next crossing that is known, as a
+walked one does after that crossing's turn. What goes on beyond is found from there, with
+the lines that stopped short of it. When the next crossing is nearer than the place, three
+zones out, at which a line is told to follow the ray, the line up to it follows the ray too
+(IsEndedBefore). DropLinesWalkedAgain asks the same: the piece between two such crossings
+of a cylinder and a torus was there three times.
+
+The sizes, none of them a new tolerance:
+- Within the zone the surfaces do not tell the branches apart; so the line begins at its
+  border, and its direction is that of two points a tenth of the zone apart. From the
+  crossing to the border it may have turned off already, by 0.06 in the test at 1e-4 mm.
+- A step may turn off the line by a twentieth. Two lines that cross are told apart by
+  0.3 of their angle in this file, so a step does not change lines at more than 10
+  degrees; and a cubic through points that far apart is within 2e-8 of the radius.
+- 8 times the deflection: an arc is off its chord by an eighth of what its end is off the
+  chord before.
+- The longest step in the parameters, a fifth of the increment, and the most tries, 250000,
+  are those of IntWalk_PWalking.
+- Next to a crossing, where the surfaces are tangent, a step is half a zone at most, or
+  half the way to it, so that a point falls into the zone and the line is split there.
+
+It needs the port patches 7122, 7212, 7527, 7632, 7654 and 8116 before it.
+
+What stays: crossings within each other's zones are not told apart, and their lines stay as
+walked (port patch 7122); and at a tolerance of 1e-7 mm a walk may stop just outside the
+zone, where no crossing is looked for.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8316.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+@@ -969,6 +969,37 @@
+   return theLimit;
+ }
+ 
++//! (W-316) The line through the points of the intersection, which goes along theDir
++//! at the last one.
++occ::handle<IntPatch_WLine> LineOfPoints(const Adaptor3d_Surface&             theS1,
++                                         const Adaptor3d_Surface&             theS2,
++                                         const occ::handle<IntSurf_LineOn2S>& thePoints,
++                                         const gp_Vec&                        theDir,
++                                         const double                         theTol)
++{
++  double aX[4];
++  thePoints->Value(thePoints->NbPoints()).Parameters(aX[0], aX[1], aX[2], aX[3]);
++  // The side of each surface the line passes on, as the walk tells it.
++  const SurfacePoint aEnd1(theS1, aX[0], aX[1]);
++  const SurfacePoint aEnd2(theS2, aX[2], aX[3]);
++  const bool isOut = theDir.DotCross(aEnd2.DU.Crossed(aEnd2.DV), aEnd1.DU.Crossed(aEnd1.DV)) > 0.;
++  occ::handle<IntPatch_WLine> aLine = new IntPatch_WLine(thePoints,
++                                                         false,
++                                                         isOut ? IntSurf_Out : IntSurf_In,
++                                                         isOut ? IntSurf_In : IntSurf_Out);
++  aLine->SetCreatingWayInfo(IntPatch_WLine::IntPatch_WLPrmPrm);
++  for (const int anEnd : {1, thePoints->NbPoints()})
++  {
++    IntPatch_Point aVertex;
++    thePoints->Value(anEnd).Parameters(aX[0], aX[1], aX[2], aX[3]);
++    aVertex.SetValue(thePoints->Value(anEnd).Value(), theTol, false);
++    aVertex.SetParameters(aX[0], aX[1], aX[2], aX[3]);
++    aVertex.SetParameter(anEnd);
++    aLine->AddVertex(aVertex);
++  }
++  return aLine;
++}
++
+ //! The line along the ray from the crossing to where it leaves the domains,
+ //! theReach away: its points are those of the intersection. (mitcad#8116) The
+ //! crossing stands for those within its zone, where a line may bend away from it.
+@@ -999,27 +1030,152 @@
+     aPoint.SetValue(aP, aX[0], aX[1], aX[2], aX[3]);
+     aPoints->Add(aPoint);
+   }
+-  // The side of each surface the line passes on, as the walk tells it.
+-  const SurfacePoint aEnd1(theS1, aX[0], aX[1]);
+-  const SurfacePoint aEnd2(theS2, aX[2], aX[3]);
+-  const bool isOut = theRay.DotCross(aEnd2.DU.Crossed(aEnd2.DV), aEnd1.DU.Crossed(aEnd1.DV)) > 0.;
+-  occ::handle<IntPatch_WLine> aLine = new IntPatch_WLine(aPoints,
+-                                                         false,
+-                                                         isOut ? IntSurf_Out : IntSurf_In,
+-                                                         isOut ? IntSurf_In : IntSurf_Out);
+-  aLine->SetCreatingWayInfo(IntPatch_WLine::IntPatch_WLPrmPrm);
+-  for (const int anEnd : {1, aPoints->NbPoints()})
++  return LineOfPoints(theS1, theS2, aPoints, theRay, theTol);
++}
++
++//! (W-316) The point of the intersection theStep on from theP along theDir, the
++//! line's direction there, and its parameters from theFrom on. False where there is
++//! none, or where the line turns away from theDir by more than a twentieth, or by
++//! more than its polygon may be off it.
++bool PointFurtherOn(const Adaptor3d_Surface& theS1,
++                    const Adaptor3d_Surface& theS2,
++                    const gp_Pnt&            theP,
++                    const double             theFrom[4],
++                    const gp_Vec&            theDir,
++                    const double             theStep,
++                    const double             theDeflection,
++                    double                   theX[4],
++                    gp_Pnt&                  theNext)
++{
++  const gp_Vec       aStep = theDir * theStep;
++  const SurfacePoint a1(theS1, theFrom[0], theFrom[1]);
++  const SurfacePoint a2(theS2, theFrom[2], theFrom[3]);
++  double             aD[4];
++  if (!ParametersAlong(a1, aStep, aD[0], aD[1]) || !ParametersAlong(a2, aStep, aD[2], aD[3]))
+   {
+-    IntPatch_Point aVertex;
+-    aPoints->Value(anEnd).Parameters(aX[0], aX[1], aX[2], aX[3]);
+-    aVertex.SetValue(aPoints->Value(anEnd).Value(), theTol, false);
+-    aVertex.SetParameters(aX[0], aX[1], aX[2], aX[3]);
+-    aVertex.SetParameter(anEnd);
+-    aLine->AddVertex(aVertex);
++    return false;
+   }
+-  return aLine;
++  for (int i = 0; i < 4; ++i)
++  {
++    theX[i] = theFrom[i] + aD[i];
++  }
++  // An arc is off its chord by an eighth of what it is off the chord before.
++  return PointInPlane(theS1, theS2, theP, theDir, theStep, theStep, theX, theNext)
++         && theNext.Distance(theP.Translated(aStep)) <= std::min(0.05 * theStep, 8. * theDeflection);
+ }
+ 
++//! (W-316) The line that leaves the crossing along the ray, followed from point to
++//! point of the intersection to where it leaves the domains or comes back to the
++//! crossing. The walk does not start where the surfaces are nearer to each other
++//! than twice the tolerance for a step round the point, which at a wide tolerance is
++//! the whole line; its points are well defined all the same. A step is no longer
++//! than the walk's, and next to one of theCrossings, where the surfaces are tangent,
++//! no longer than half of its zone. Null where the line cannot be followed.
++occ::handle<IntPatch_WLine> LineFollowed(const Adaptor3d_Surface&                       theS1,
++                                         const occ::handle<Adaptor3d_TopolTool>&        theD1,
++                                         const Adaptor3d_Surface&                       theS2,
++                                         const occ::handle<Adaptor3d_TopolTool>&        theD2,
++                                         const LinesCrossing&                           theCrossing,
++                                         const NCollection_DynamicArray<LinesCrossing>& theCrossings,
++                                         const gp_Vec&                                  theRay,
++                                         const double                                   theDeflection,
++                                         const double                                   theStep,
++                                         const double                                   theTol)
++{
++  const occ::handle<IntPatch_WLine> aNone;
++  // Two points next to each other give the line's own direction, which is off the ray.
++  double aX[4], aFirstX[4];
++  gp_Pnt aP, aFirst;
++  if (!PointAlongRay(theS1, theS2, theCrossing, theRay, theCrossing.Zone, aFirstX, aFirst)
++      || !PointAlongRay(theS1, theS2, theCrossing, theRay, 1.1 * theCrossing.Zone, aX, aP)
++      || !IsInside(theD1, theD2, aFirstX) || !IsInside(theD1, theD2, aX))
++  {
++    return aNone;
++  }
++  // The longest step of IntWalk_PWalking
++  const double aMost[4] = {0.2 * theStep * (theS1.LastUParameter() - theS1.FirstUParameter()),
++                           0.2 * theStep * (theS1.LastVParameter() - theS1.FirstVParameter()),
++                           0.2 * theStep * (theS2.LastUParameter() - theS2.FirstUParameter()),
++                           0.2 * theStep * (theS2.LastVParameter() - theS2.FirstVParameter())};
++  occ::handle<IntSurf_LineOn2S> aPoints = new IntSurf_LineOn2S();
++  IntSurf_PntOn2S               aPoint;
++  aPoint.SetValue(theCrossing.P, theCrossing.X[0], theCrossing.X[1], theCrossing.X[2], theCrossing.X[3]);
++  aPoints->Add(aPoint);
++  aPoint.SetValue(aFirst, aFirstX[0], aFirstX[1], aFirstX[2], aFirstX[3]);
++  aPoints->Add(aPoint);
++  aPoint.SetValue(aP, aX[0], aX[1], aX[2], aX[3]);
++  aPoints->Add(aPoint);
++  gp_Vec    aDir    = gp_Vec(aFirst, aP).Normalized();
++  double    aStep   = theCrossing.Zone;
++  bool      hasLeft = false;
++  const int aMostTries = 250000; // as many as the walk makes
++  for (int aTry = 0; aTry < aMostTries; ++aTry)
++  {
++    for (int c = 0; c < theCrossings.Length(); ++c)
++    {
++      aStep = std::min(aStep,
++                       0.5 * std::max(theCrossings(c).Zone, theCrossings(c).P.Distance(aP)));
++    }
++    if (aStep < Precision::Confusion())
++    {
++      return aNone;
++    }
++    double aNextX[4];
++    gp_Pnt aNext;
++    bool   isFound =
++      PointFurtherOn(theS1, theS2, aP, aX, aDir, aStep, theDeflection, aNextX, aNext);
++    for (int i = 0; i < 4 && isFound; ++i)
++    {
++      isFound = std::abs(aNextX[i] - aX[i]) <= aMost[i];
++    }
++    if (!isFound)
++    {
++      aStep *= 0.5;
++      continue;
++    }
++    const bool isOut = !IsInside(theD1, theD2, aNextX);
++    if (isOut)
++    {
++      double anIn = 0., anOut = aStep;
++      while (anOut - anIn > 1.e-2 * Precision::Confusion())
++      {
++        const double aMid = 0.5 * (anIn + anOut);
++        if (!PointFurtherOn(theS1, theS2, aP, aX, aDir, aMid, theDeflection, aNextX, aNext))
++        {
++          return aNone;
++        }
++        (IsInside(theD1, theD2, aNextX) ? anIn : anOut) = aMid;
++      }
++      if (anIn <= Precision::Confusion())
++      {
++        return LineOfPoints(theS1, theS2, aPoints, aDir, theTol); // the last point is on the border
++      }
++      if (!PointFurtherOn(theS1, theS2, aP, aX, aDir, anIn, theDeflection, aNextX, aNext))
++      {
++        return aNone;
++      }
++    }
++    // Twice the step turns twice as far.
++    const double aTurn = aNext.Distance(aP.Translated(aDir * aStep));
++    aDir               = gp_Vec(aP, aNext).Normalized();
++    aP                 = aNext;
++    std::copy(aNextX, aNextX + 4, aX);
++    aPoint.SetValue(aP, aX[0], aX[1], aX[2], aX[3]);
++    aPoints->Add(aPoint);
++    const double aDist = aP.Distance(theCrossing.P);
++    hasLeft            = hasLeft || aDist > 3. * theCrossing.Zone;
++    if (isOut || (hasLeft && aDist <= theCrossing.Zone))
++    {
++      return LineOfPoints(theS1, theS2, aPoints, aDir, theTol);
++    }
++    if (aTurn < 0.25 * std::min(0.05 * aStep, 8. * theDeflection))
++    {
++      aStep *= 2.;
++    }
++  }
++  return aNone;
++}
++
+ //! (mitcad#7212) Whether the surfaces lie on each other between the crossing's two
+ //! lines: they part there by less than the tolerance as far out as the lines are
+ //! looked for, three zones. Their distance between the lines is the tolerance
+@@ -1259,14 +1415,40 @@
+   return false;
+ }
+ 
++//! (W-316) Whether the line goes from the crossing along the ray to another one of
++//! theCrossings that is nearer than theDist.
++bool IsEndedBefore(const occ::handle<IntPatch_WLine>&             theLine,
++                   const LinesCrossing&                           theCrossing,
++                   const NCollection_DynamicArray<LinesCrossing>& theCrossings,
++                   const gp_Vec&                                  theRay,
++                   const double                                   theDist,
++                   const double                                   theTol)
++{
++  for (int c = 0; c < theCrossings.Length(); ++c)
++  {
++    const gp_Vec aV(theCrossing.P, theCrossings(c).P);
++    const double aL = aV.Magnitude();
++    if (aL > theTol && aL < theDist && EndsAt(theLine, theCrossings(c), theTol)
++        && aV.Dot(theRay) > aL * std::sqrt(1. - 0.09 * theCrossing.Sine * theCrossing.Sine))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
+ //! (mitcad#7212) Leaves one of the lines that go from the crossing along the
+ //! ray with the point theProbe on it, theNear about it: only one piece of the
+ //! intersection leaves there, so the shorter ones are parts of the longest,
+-//! walked again.
++//! walked again. (W-316) So are those to another one of theCrossings that is
++//! nearer than the point, theDist along theRay.
+ void DropLinesWalkedAgain(const LinesCrossing&                                   theCrossing,
+                           const gp_Pnt&                                          theProbe,
+                           const double                                           theNear,
+                           const double                                           theTol,
++                          const NCollection_DynamicArray<LinesCrossing>&         theCrossings,
++                          const gp_Vec&                                          theRay,
++                          const double                                           theDist,
+                           NCollection_DynamicArray<occ::handle<IntPatch_WLine>>& theLines)
+ {
+   int    aKept   = -1;
+@@ -1276,7 +1458,9 @@
+   {
+     const occ::handle<IntPatch_WLine>& aLine = theLines(i);
+     const int                          aNb   = aLine->NbPnts();
+-    if (!EndsAt(aLine, theCrossing, theTol) || DistanceToLine(aLine, theProbe) > theNear)
++    if (!EndsAt(aLine, theCrossing, theTol)
++        || (DistanceToLine(aLine, theProbe) > theNear
++            && !IsEndedBefore(aLine, theCrossing, theCrossings, theRay, theDist, theTol)))
+     {
+       continue;
+     }
+@@ -2363,19 +2547,21 @@
+       const double aNear     = 0.3 * aDist * aCrossing.Sine;
+       // (mitcad#7632) A line follows the ray only when it comes from the
+       // crossing. One that ends on a seam close behind the probe is on the
+-      // other side of the seam.
++      // other side of the seam. (W-316) So does one to another crossing before the
++      // probe.
+       const auto isCovered = [&](const NCollection_DynamicArray<occ::handle<IntPatch_WLine>>& theOf) {
+         for (int i = 0; i < theOf.Length(); ++i)
+         {
+           if (EndsAt(theOf(i), aCrossing, theTolTang)
+-              && DistanceToLine(theOf(i), aProbe) <= aNear)
++              && (DistanceToLine(theOf(i), aProbe) <= aNear
++                  || IsEndedBefore(theOf(i), aCrossing, aCrossings, aRay, aDist, theTolTang)))
+           {
+             return i;
+           }
+         }
+         return -1;
+       };
+-      DropLinesWalkedAgain(aCrossing, aProbe, aNear, theTolTang, aLines);
++      DropLinesWalkedAgain(aCrossing, aProbe, aNear, theTolTang, aCrossings, aRay, aDist, aLines);
+       if (isCovered(aLines) >= 0)
+       {
+         continue;
+@@ -2414,20 +2600,40 @@
+           aReach < 3. * aCrossing.Zone
+             ? aReach
+             : ReachOfRay(*theS1, theD1, *theS2, theD2, aSide, aRay, aLimit);
+-        const occ::handle<IntPatch_WLine> aLine =
++        occ::handle<IntPatch_WLine> aLine =
+           aBorder > 0. && aBorder < aLimit
+             ? LineToBorder(*theS1, *theS2, aSide, aRay, aBorder, theTolTang)
+             : occ::handle<IntPatch_WLine>();
+-        if (aLine.IsNull())
++        aPieces.Clear();
++        if (!aLine.IsNull())
+         {
++          aPieces.Append(aLine);
++        }
++        else if (aReach >= 3. * aCrossing.Zone)
++        {
++          // (W-316) The walk does not start on the branch, and it bends away from the
++          // ray or goes on for longer: it is followed from here.
++          aLine = LineFollowed(*theS1, theD1, *theS2, theD2, aSide, aCrossings, aRay, theDeflection,
++                               theStep, theTolTang);
++          if (!aLine.IsNull())
++          {
++            look(aLine);
++            AppendEndedAt(aLine, aCrossing, theTolTang, theIsQuadric && !aCrossing.IsParted, aPieces);
++          }
++        }
++        if (aPieces.IsEmpty())
++        {
+           continue;
+         }
+-        aPieces.Clear();
+-        aPieces.Append(aLine);
+       }
+-      // What of it belongs to this ray, up to the crossings already done
+-      for (int c = 0; c < k; ++c)
++      // What of it belongs to this ray, up to the crossings already done. (W-316) A line
++      // that was not walked goes on through the others: what is beyond them is theirs.
++      for (int c = 0; c < (isWalked ? k : aCrossings.Length()); ++c)
+       {
++        if (c == k)
++        {
++          continue;
++        }
+         NCollection_DynamicArray<occ::handle<IntPatch_WLine>> aNext;
+         for (int i = 0; i < aPieces.Length(); ++i)
+         {

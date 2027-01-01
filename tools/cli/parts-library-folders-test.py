@@ -5,7 +5,7 @@ design_folders: a folder with a designs.json that PARTS_DESIGN_FOLDERS does
 not list is left out, and said so, also the Gridfinity designs of
 tools/libraries, which MitCad Cloud's Community library publishes; such a
 folder given with --designs is refused, before anything is made. Then a
-dry generation of the default version (2.13.0): make-parts-library.py's
+dry generation of the default version (2.14.0): make-parts-library.py's
 main with its generators, the library index and check replaced by stand-ins (the
 materials and print profiles copied as in a real run): no folder of
 designs is built, its out folder has no gridfinity/ folder, no Gridfinity
@@ -24,7 +24,7 @@ import sys
 import tempfile
 
 FAILURES = []
-VERSION = "2.13.0"
+VERSION = "2.14.0"
 
 
 def check(condition, message):
@@ -121,7 +121,7 @@ def main():
         check(stopped is not None and "not a folder of the parts library's designs" in stopped,
               f"the Gridfinity folder given with --designs is not refused: {stopped}")
 
-        # A dry generation of 2.13.0: the generators, the library index and
+        # A dry generation of 2.14.0: the generators, the library index and
         # check are stand-ins, the folders of designs as make-parts-library.py
         # chooses them, the materials and print profiles copied.
         library = os.path.join(scratch, "parts")
@@ -175,7 +175,7 @@ def main():
         check(f"- {VERSION}:" in parts.README_TEXT, f"the README's notes have no {VERSION}")
         doc = " ".join((parts.__doc__ or "").split())
         start = doc.find(f"{VERSION} adds")
-        notes = doc[start:doc.find("2.12.0", start)] if start >= 0 else ""
+        notes = doc[start:doc.find("2.13.0", start)] if start >= 0 else ""
         check(notes, f"make-parts-library.py's version notes have no {VERSION}")
         check("gridfinity" not in notes.lower() and "command scripts" not in notes,
               f"make-parts-library.py's notes of {VERSION} name the Gridfinity designs: {notes}")

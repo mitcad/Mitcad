@@ -366,6 +366,47 @@ void test_strip_beside_itself() {
   CHECK_NEAR_TOL(volume_of(strip->occt()), 2500.0, 1e-6);
 }
 
+// (mitcad#8169) A circle in a plane through a helix's axis, swept along the helix.
+// As high as the pitch its turns touch along a line: swept in one piece, without
+// the check of its faces, which calls them crossing. Higher, they do cross, and
+// the check is made.
+void test_turns_that_touch() {
+  const double radius = 12.75;
+  const double turns = 1.5;
+  ModelCurve helix;
+  helix.kind = ModelCurveKind::Helix;
+  helix.center = gp_Pnt(0, 0, 0);
+  helix.normal = gp_Dir(0, 0, 1);
+  helix.x_axis = gp_Dir(1, 0, 0);
+  helix.major = radius;
+  helix.minor = 4.5;
+  helix.last = 2 * kPi * turns;
+  for (const double wire : {4.5, 4.6}) {
+    SweepSpec spec;
+    spec.feature = "F3";
+    spec.frame.origin = gp_Pnt(radius, 0, 0);
+    spec.frame.x_axis = gp_Dir(1, 0, 0);
+    spec.frame.y_axis = gp_Dir(0, 0, -1);
+    spec.regions = {circle_region(0, 0, wire / 2)};
+    spec.regions[0].name = "r1";
+    for (std::size_t i = 0; i < spec.regions[0].loops[0].segments.size(); ++i) {
+      spec.regions[0].loops[0].segments[i].name = "c" + std::to_string(10 + i);
+    }
+    spec.path = {{"c1", helix}};
+    const std::size_t checks = detail::faces_crossing_checks();
+    const ShapePtr spring = sweep(spec);
+    const std::size_t made = detail::faces_crossing_checks() - checks;
+    const double alone = kPi / 4 * wire * wire * 2 * kPi * radius * turns;
+    std::printf("wire of %.1f: %zu checks, volume %.6f, its turns alone %.6f\n", wire, made, volume_of(spring->occt()),
+                alone);
+    CHECK(BRepCheck_Analyzer(spring->occt()).IsValid());
+    CHECK(made == (wire > 4.5 ? 1U : 0U));
+    if (wire <= 4.5) {
+      CHECK_NEAR_TOL(volume_of(spring->occt()), alone, 1e-6);
+    }
+  }
+}
+
 void test_turning_back_refused() {
   // A corner that turns 179.6 degrees back: no miter can be built there.
   const Path back{{"c1", line3(gp_Pnt(0, 0, 0), gp_Pnt(40, 0, 0))},
@@ -1082,6 +1123,7 @@ MITCAD_BUNDLED_TEST(pipe_folds) {
   test::guarded("short chamfer", test::test_short_chamfer);
   test::guarded("loop back", test::test_loop_back);
   test::guarded("strip beside itself", test::test_strip_beside_itself);
+  test::guarded("turns that touch", test::test_turns_that_touch);
   test::guarded("turning back refused", test::test_turning_back_refused);
   if (test::failures == 0) {
     std::puts("test_pipe_folds: all checks passed");

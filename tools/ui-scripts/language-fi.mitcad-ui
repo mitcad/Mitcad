@@ -22,7 +22,7 @@ expect-ever '^Language: fi [(]--language[)]$' 30
 wait-idle
 
 # 1. The tabs.
-expect-ribbon-labels Aloitus Solidi Pinta Verkko Levyosat Kokoonpano Rakenna Staattinen Ominaisvärähtely Nurjahdus Lämpö Lämpöjännitys Epälineaarinen Väsyminen Pudotuskoe Värähtely Topologia 'Tulosteen lujuus' tr:Aircraft Potkuri Pumppu 'Ulkoinen virtaus' 3D-tulostus Laser tr:Saw CNC Hallinta
+expect-ribbon-labels Aloitus Solidi Pinta Verkko Levyosat Kokoonpano Rakenna Staattinen Ominaisvärähtely Nurjahdus Lämpö Lämpöjännitys Epälineaarinen Väsyminen Pudotuskoe Värähtely Topologia 'Tulosteen lujuus' tr:Aircraft Potkuri 'tr:Wind Turbine' tr:Fan Pumppu 'Ulkoinen virtaus' 3D-tulostus Laser tr:Saw CNC Hallinta
 
 # 2. The English name in the command search.
 command tools.search

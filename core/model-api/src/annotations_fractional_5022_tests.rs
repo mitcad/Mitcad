@@ -48,7 +48,7 @@ fn own(
     AnnotationFormat {
         length_display: display,
         fraction_precision: precision,
-        alternate_units: alternate,
+        alternate_units: alternate.map(AlternateUnits::In),
         ..AnnotationFormat::default()
     }
 }

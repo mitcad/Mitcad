@@ -17,6 +17,7 @@ use crate::prelude::*;
 use crate::{BuildItem, BuildRole, MaterialMeta, SourceId};
 use mitcad_model::Document;
 use mitcad_model::features::FeatureDef;
+use mitcad_model::features::derived_part::EndCut;
 use mitcad_model::features::derived_part::Tilt;
 use mitcad_model::features::end_cap::CapEnd;
 use mitcad_model::features::frame_plate::{FramePlateNow, PlateKind, PlateLevel};
@@ -138,6 +139,11 @@ pub struct CutRow {
     /// The angles (radians) of its ends cut to a level base plate.
     #[serde(default)]
     pub level: [Option<f64>; 2],
+    /// Which way ends A and B trimmed to a face lean (mitcad#8196), where no
+    /// tilt says it: radians about the part's axis from its y towards -x
+    /// (`end_trim::turned_lean`). The tilt in `ends` is then the nearest one.
+    #[serde(default)]
+    pub turns: [Option<f64>; 2],
 }
 
 /// The stock pieces one source (in one row) is cut from.
@@ -292,6 +298,7 @@ impl<K: Kernel> CutListBuild<K> for Document<K> {
         }
         let params = self.parameters();
         let value = |id: &ParamId| params.value(*id).unwrap_or(f64::NAN);
+        let threads = crate::holes::bore_threads(self);
         let mut out = Vec::new();
         for entry in self.features() {
             if entry.component != info.component {
@@ -300,6 +307,25 @@ impl<K: Kernel> CutListBuild<K> for Document<K> {
             let Some(connector) = added.get(&entry.uid) else {
                 continue;
             };
+            if let (FeatureDef::Thread(thread), Some(bore)) = (&entry.def, threads.get(&entry.uid))
+            {
+                out.push((
+                    entry.uid,
+                    MachiningItem {
+                        at: bore.end.clone(),
+                        diameter: bore.diameter,
+                        depth: thread.length.as_ref().map(value),
+                        thread: Some(thread.thread.designation.clone()),
+                        connector: *connector,
+                        kind: None,
+                        size: None,
+                        with: None,
+                        place: None,
+                        own: false,
+                    },
+                ));
+                continue;
+            }
             let FeatureDef::Hole(hole) = &entry.def else {
                 continue;
             };
@@ -441,7 +467,17 @@ impl<K: Kernel> CutListBuild<K> for Document<K> {
             // longest side.
             let coped = crate::cope::CopeBuild::cope_angles(self, info.component);
             let level = level_angles(self, &frame_plates, info.part);
-            let shaped = coped.iter().chain(&level).any(Option::is_some);
+            // An end trimmed to a face likewise (mitcad#8196): of a round
+            // tube its longest side is within the corners the cut is
+            // measured with.
+            let turns = info
+                .end_turns
+                .map(mitcad_model::features::end_trim::between_tilts);
+            let shaped = coped
+                .iter()
+                .chain(&level)
+                .chain(&turns)
+                .any(Option::is_some);
             let length = if shaped {
                 self.part_bounds(info.component)
                     .map_or(length, |b| b.max[2] - b.min[2])
@@ -449,10 +485,14 @@ impl<K: Kernel> CutListBuild<K> for Document<K> {
                 length
             };
             cut.push(info.component);
-            let ends = [&def.ends.a, &def.ends.b].map(|e| {
-                e.as_ref().and_then(|cut| {
+            let ends = [(&def.ends.a, 0), (&def.ends.b, 1)].map(|(e, i)| {
+                e.as_ref().and_then(|cut: &EndCut<ParamId>| {
                     let angle = params.value(cut.angle)?;
-                    (angle.abs() > 1e-12).then(|| (angle, cut.tilt.unwrap_or_default()))
+                    let tilt = match info.end_turns[i] {
+                        Some(_) => info.end_tilts[i],
+                        None => cut.tilt,
+                    };
+                    (angle.abs() > 1e-12).then(|| (angle, tilt.unwrap_or_default()))
                 })
             });
             let mut machining = placed_machining(self, &info);
@@ -552,9 +592,10 @@ impl<K: Kernel> CutListBuild<K> for Document<K> {
             // angles, their volumes and the places of the holes are.
             if shaped {
                 key.push_str(&format!(
-                    "|{:?}|{:?}",
+                    "|{:?}|{:?}|{:?}",
                     coped.map(|a| a.map(|a| format!("{a:.6}"))),
-                    level.map(|a| a.map(|a| format!("{a:.6}")))
+                    level.map(|a| a.map(|a| format!("{a:.6}"))),
+                    turns.map(|a| a.map(|a| format!("{a:.6}")))
                 ));
                 if let Some(volume) = info
                     .part
@@ -712,6 +753,7 @@ impl<K: Kernel> CutListBuild<K> for Document<K> {
                     codes: codes.clone(),
                     coped,
                     level,
+                    turns,
                 });
                 add_to_row(row, info.component, quantity, area);
             }
@@ -756,6 +798,7 @@ impl<K: Kernel> CutListBuild<K> for Document<K> {
                 codes: [None, None],
                 coped: [None, None],
                 level: [None, None],
+                turns: [None, None],
             });
             let quantity = quantities.get(&c.uid).copied().unwrap_or(1).max(1);
             add_to_row(row, c.uid, quantity, None);

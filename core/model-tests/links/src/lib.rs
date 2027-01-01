@@ -389,3 +389,12 @@ mod driver_data_7998_tests;
 // The unfinished features in a program without `--experimental`: refused in
 // words, and a design that uses one keeps it (mitcad#7998).
 mod unfinished_7998_tests;
+// Library parts with other values than their row sets: another part in every
+// parts list, linked and copied (mitcad#8163).
+mod modified_library_parts_8163_tests;
+// Update All Links takes a changed skeleton through parts and subassemblies
+// whose files were not saved with it (mitcad#8165).
+mod update_all_links_8165_tests;
+// The manual masses of linked designs, at every depth and placement
+// (mitcad#8185).
+mod linked_masses_8185_tests;

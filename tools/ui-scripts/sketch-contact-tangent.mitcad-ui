@@ -1,0 +1,270 @@
+# SPDX-License-Identifier: MIT
+# A circle or an arc drawn or dragged against another one becomes tangent to
+# it (mitcad#8098, GitHub mitcad/Mitcad#2111), on
+# sketch-contact-tangent.json's sketches. In Sketch1, as reported:
+#   1. A Center Diameter Circle about (0, 10) sized near the top of the
+#      circle of diameter 100: the preview shows Tangent at diameter 80, Esc
+#      clears it, the click adds one Tangent and 1 degree of freedom is left.
+#      One undo step takes both back, and a redo brings both.
+#   2. Its rim dragged inward: the Tangent stays.
+#   3. Add constraints while drawing off: no symbol and no Tangent.
+# In Sketch2, with Grid off:
+#   4. The rim of c6 dragged near the big circle, off the axes and outside:
+#      dropped tangent, one undo step with the drag; with Shift at the
+#      release nothing is added.
+#   5. A Center Point Arc and a 3-Point Arc inside the circle and a Tangent
+#      Arc that ends on it from outside: a Tangent each, the last one's to
+#      the line it leaves kept.
+#   6. Zoomed out, a place farther off in mm and as near in pixels.
+#   7. The free arc c14 dragged onto the big circle, grabbed a quarter turn
+#      from the contact: dropped tangent. Dragged on and slowly away again, it
+#      comes loose once the pointer is more than 6 pixels off, and lies under
+#      the pointer then (W-484).
+# Run by tools/ui-sketch-contact-tangent-test.sh in the Floating and the
+# Docked layout (Linux).
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+expect-widget-property paletteGrid checked true
+capture-undo-depth reported
+
+# 1. As reported; Esc first.
+mark
+command sketch.circle
+wait-log '^Sketch tool Center Diameter Circle'
+sketch-click 0 10
+sketch-move 10 40
+expect-sketch-tool-glyph none
+sketch-move 0.3 49.8
+wait-log '^Tangent preview: c4 at \(0, 50\)$'
+expect-sketch-tool-glyph tangent
+key Escape
+wait-log '^Tangent preview: none$'
+expect-sketch-tool-glyph none
+expect-undo-depth ${reported} 0
+mark
+sketch-click 0 10
+sketch-move 0.3 49.8
+expect-sketch-tool-glyph tangent
+sketch-click 0.3 49.8
+wait-log '^Added circle, diameter 80 mm at \(0, 10\) '
+capture inner '^Added circle, diameter 80 mm at \(0, 10\) \[(c[0-9]+)\]'
+expect-log '^Constraint added automatically: tangent c4 c[0-9]+$'
+key Escape
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=tangent.b '^${inner}$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^1$'
+expect-undo-depth ${reported} 1
+command edit.undo
+expect-undo-depth ${reported} 0
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=tangent.b '^null$'
+command edit.redo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=tangent.b '^${inner}$'
+
+# 2. The rim dragged inward.
+mark
+sketch-pointer press 24 -22
+sketch-pointer move 22 -19.3
+sketch-pointer move 20 -16.7
+sketch-pointer move 18 -14
+sketch-pointer release 18 -14
+wait-log '^Dragged ${inner} to '
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=tangent.b '^${inner}$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^1$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=${inner}.radius '^3[0-9]([.][0-9]+)?$'
+expect-undo-depth ${reported} 2
+command edit.undo
+command edit.undo
+expect-undo-depth ${reported} 0
+wait-idle
+
+# 3. Add constraints while drawing off.
+set-setting sketch/addConstraintsWhileDrawing false
+mark
+command sketch.circle
+wait-log '^Sketch tool Center Diameter Circle'
+sketch-click 0 10
+sketch-move 0.3 49.8
+expect-sketch-tool-glyph none
+sketch-click 0.3 49.8
+wait-log '^Added circle, '
+expect-no-log '^Tangent preview: '
+key Escape
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=tangent.b '^null$'
+command edit.undo
+wait-idle
+set-setting sketch/addConstraintsWhileDrawing true
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 4. The rim dragged against the big circle.
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F2 \(Sketch2\)' 30
+key F6
+wait-idle
+button '^Grid$' paletteGrid
+expect-widget-property paletteGrid checked false
+capture-undo-depth others
+mark
+sketch-pointer press 60 55
+sketch-pointer move 60 60
+sketch-pointer move 60 66
+sketch-pointer move 60 69.7
+sketch-pointer release 60 69.7 shift
+wait-log '^Dragged c6 to '
+expect-no-log '^Drag of c6 dropped touching '
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F2"}' constraints.type=tangent.b '^null$'
+expect-undo-depth ${others} 1
+command edit.undo
+wait-idle
+mark
+sketch-pointer press 60 55
+sketch-pointer move 60 60
+sketch-pointer move 60 66
+sketch-pointer move 60 69.7
+wait-log '^Drag tangent of c6: c4 at \(40\.000, 30\.000\)$'
+sketch-pointer release 60 69.7
+wait-log '^Drag of c6 dropped touching c4: held there$'
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F2"}' constraints.type=tangent.b '^c6$'
+expect-model-text '{"query": "sketch", "uid": "F2"}' dof '^5$'
+expect-undo-depth ${others} 1
+command edit.undo
+expect-undo-depth ${others} 0
+expect-model-text '{"query": "sketch", "uid": "F2"}' constraints.type=tangent.b '^null$'
+command edit.redo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F2"}' constraints.type=tangent.b '^c6$'
+command edit.undo
+wait-idle
+
+# 5. The arcs.
+mark
+command sketch.arc_center
+wait-log '^Sketch tool Center Point Arc'
+sketch-click 0 10
+sketch-click 39.8 11
+sketch-move 28 38
+expect-sketch-tool-glyph none
+sketch-move -10 48
+sketch-move -28 38
+expect-sketch-tool-glyph tangent
+sketch-click -39 14
+wait-log '^Added arc c[0-9]+, radius (39|40)[.0-9]* mm '
+expect-log '^Constraint added automatically: tangent c4 c[0-9]+$'
+key Escape
+wait-idle
+command edit.undo
+wait-idle
+expect-undo-depth ${others} 0
+
+mark
+command sketch.arc
+wait-log '^Sketch tool 3-Point Arc'
+sketch-click -20 30
+sketch-click 20 30
+sketch-move 5 48
+sketch-move 4 49.3
+expect-sketch-tool-glyph tangent
+sketch-click 4 49.3
+wait-log '^Added arc c[0-9]+, radius (19|20)[.0-9]* mm '
+expect-log '^Constraint added automatically: tangent c4 c[0-9]+$'
+key Escape
+wait-idle
+command edit.undo
+wait-idle
+expect-undo-depth ${others} 0
+
+mark
+command sketch.arc_tangent
+wait-log '^Sketch tool Tangent Arc$'
+sketch-click -60 -60
+sketch-move -45 -32
+sketch-move -42 -27.1
+expect-sketch-tool-glyph tangent
+sketch-click -42 -27.1
+capture leaving '^Added arc (c[0-9]+), radius 21\.3'
+expect-log '^Constraint added automatically: tangent c4 ${leaving}$'
+key Escape
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F2"}' constraints.a=c9.type '^tangent$'
+expect-model-text '{"query": "sketch", "uid": "F2"}' constraints.a=c4.b '^${leaving}$'
+command edit.undo
+wait-idle
+expect-undo-depth ${others} 0
+
+# 6. 0.5 mm per pixel: 2 mm off touching is 4 pixels.
+view-scale 0.5 0,0,0
+wait-idle
+mark
+sketch-pointer press 60 55
+sketch-pointer move 60 60
+sketch-pointer move 60 68
+wait-log '^Drag tangent of c6: c4 at \(40\.000, 30\.000\)$'
+sketch-pointer release 60 68
+wait-log '^Drag of c6 dropped touching c4: held there$'
+wait-idle
+expect-undo-depth ${others} 1
+command edit.undo
+wait-idle
+expect-undo-depth ${others} 0
+
+# 7. The arc, 10 mm off touching c4 at (-48, -14); 2 pixels are 1 mm. Each
+# step is worked out before the next move: moves taken together are no slow
+# drag.
+mark
+sketch-pointer press -71.2 -41.6
+sketch-pointer move -66.4 -40.2
+sketch-pointer move -62.6 -39.1
+wait-log '^Drag tangent of c14: c4 at '
+sketch-pointer release -62.6 -39.1
+wait-log '^Drag of c14 dropped touching c4: held there$'
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F2"}' constraints.type=tangent.b '^c14$'
+expect-undo-depth ${others} 1
+command edit.undo
+wait-idle
+expect-undo-depth ${others} 0
+mark
+# Held at about 1.1, 2.1 and 2.6 mm off touching, loose at 3.7 mm; 6 pixels are
+# 3 mm. The view puts a place on a whole pixel, up to 1 mm off it at the drop.
+sketch-pointer press -71 -41.5
+sketch-pointer move -66.5 -40
+sketch-pointer move -61.5 -38.5
+wait-log '^Drag tangent of c14: c4 at '
+mark
+sketch-pointer move -62.5 -39
+wait-log '^Timing sketch drag step: '
+mark
+sketch-pointer move -63.5 -39
+wait-log '^Timing sketch drag step: '
+mark
+sketch-pointer move -64 -39
+wait-log '^Timing sketch drag step: '
+expect-no-log '^Drag tangent of c14: none$'
+mark
+sketch-pointer move -65 -39.5
+wait-log '^Drag tangent of c14: none$'
+sketch-pointer move -66.5 -40.5
+sketch-pointer release -66.5 -40.5
+wait-log '^Dragged c14 to \(-66\.[0-9]+, -4[01]\.[0-9]+\)$'
+expect-no-log '^Drag of c14 dropped touching '
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F2"}' constraints.type=tangent.b '^null$'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'TestDriver: FAIL|Recompute failed'

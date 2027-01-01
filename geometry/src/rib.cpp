@@ -1047,9 +1047,9 @@ ShapePtr extension(const RibSpec& spec, const Shape& drawn, const RibEnd& end, c
       if (unclosed(*part)) {
         continue;
       }
-      const gp_Pnt inside = detail::interior_point(part->occt());
-      if (reaches(*rays, caps, inside, end.outward) &&
-          (!bare_rays || reaches(*bare_rays, bare_caps, inside, end.outward))) {
+      const std::optional<gp_Pnt> inside = detail::interior_point(part->occt());
+      if (inside && reaches(*rays, caps, *inside, end.outward) &&
+          (!bare_rays || reaches(*bare_rays, bare_caps, *inside, end.outward))) {
         reaching.push_back(part);
       }
     }

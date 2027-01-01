@@ -60,6 +60,26 @@ with itself.
 
 With no progress range nothing asks and nothing changes: UserBreak is false.
 
+The limits:
+- The least share of a step, 0.001 (aSmallShare). A step's size is the number of
+  its pairs, times a weight from 0.1 to 30. Smaller, the share could be lost
+  beside the others: a step's range has an indicator as long as its share is more
+  than the rounding of the numbers from 0 to 1 it is taken from, 1.1e-16
+  (Message_ProgressScope::Next; the scope's own numbers, however deep it lies). The
+  most pairs there can be, 2^31 in each step and weights of 40 together, leave it
+  1.2e-14, a hundred times that. Larger, it would move the others: the thirteen
+  steps take 0.013 of a pair together, so 1.3 % of the progress beside one pair
+  and less with each more. With no pair at all the steps share alike. (Port test:
+  a boolean whose steps expect no pairs, stopped in one, and the least share
+  beside the most pairs. A share of 0 is the other side: it asks nothing.)
+- Every 1024th step of the search for pairs: 44.6 million steps took 1.72 s, so
+  0.00004 s lie between two questions.
+- Pieces of 65536 pairs to sort: 0.009 s for one; two of them merged 0.0007 s. The
+  last merge is the longest time without a question and grows with the pairs, 0.04
+  s for 4 million, where the sort in one piece took 0.75 s. A body reaches both
+  intervals by its number of pairs alone: the port test's comb of 1500 teeth has
+  millions, its boxes some hundred.
+
 The patch's test and its proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7907.
 diff --git a/src/Draw/TKTopTest/BOPTest/BOPTest_BOPCommands.cxx b/src/Draw/TKTopTest/BOPTest/BOPTest_BOPCommands.cxx

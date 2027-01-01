@@ -5,6 +5,7 @@
 # check-all sources: core/model-api/src/sketch.rs core/model/src/document.rs core/sketch/src/project.rs tools/cli
 # check-all sources: tools/ui-scripts/sketch-intersect-picks.mitcad-ui
 # check-all sources: tools/ui-scripts/sketch-intersect-picks.json
+# check-all sources: geometry/src/body_outline.cpp core/model/src/features/sketch.rs
 # Intersect applies each pick at once (mitcad#4128, GitHub mitcad/Mitcad#1416),
 # through the real UI, the input script
 # tools/ui-scripts/sketch-intersect-picks.mitcad-ui on a design that
@@ -15,7 +16,8 @@
 # face's line and the edge's point stay; the top face, which the plane does
 # not reach, refused in the model's words; Esc keeping what was added, Undo
 # and Redo a step each; Intersect with Options… previewing a face and
-# adding it on OK. The sketch after each step is compared here.
+# adding it on OK; Project and Project with Options… taking the whole body
+# (mitcad#8213). The sketch after each step is compared here.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-intersect-picks-test.sh
@@ -84,6 +86,23 @@ if ids(redone) != ids(back):
 # Intersect with Options…: the top side's line added on OK.
 if kinds(options, "line") != kinds(redone, "line") + 1:
     problems.append("Intersect with Options… did not add the top side's line")
+# Project of the body (mitcad#8213): one linked record of the whole body with
+# the block's four sides, no section; nothing of it is left when the pick is
+# taken back or undone, or the preview cancelled.
+def whole(sketch):
+    return [p for p in sketch.get("projections", []) if p.get("source") == {"whole_body": True}]
+
+
+for name in ("outline", "outline-options"):
+    made = read(name)
+    if len(whole(made)) != 1 or whole(made)[0].get("section"):
+        problems.append("%s: the body's outline is not one projection" % name)
+    if kinds(made, "line") != kinds(options, "line") + 4:
+        problems.append("%s: %d lines came with the body, not 4"
+                        % (name, kinds(made, "line") - kinds(options, "line")))
+for name in ("outline-taken-back", "outline-undone", "outline-cancelled"):
+    if ids(read(name)) != ids(options):
+        problems.append("%s: the sketch is not as before the body's pick" % name)
 for problem in problems:
     print("FAIL " + problem, file=sys.stderr)
 sys.exit(1 if problems else 0)

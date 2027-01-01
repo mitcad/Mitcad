@@ -3,15 +3,57 @@
 //! (mitcad#5776): the design's and the project's instructions go only when
 //! the publisher chose them, each on its own; the left-out text is in
 //! neither the copy's design file nor its marker; the source design and
-//! project stay as they are; and no approval goes with the copy.
+//! project stay as they are; and no approval goes with the copy. The
+//! design's Notebook goes the same way (mitcad#8137).
 
 use serde_json::{Value, json};
 
 use super::{cmd, files_under, ok, scratch, sign_in};
 use crate::fake::{FakeService, seeded};
+use crate::workcopy::without_unchosen;
 
 const DESIGN_TEXT: &str = "Keep the bench's slats 20 mm apart.";
 const PROJECT_TEXT: &str = "Use metric sizes and name every sketch.";
+
+/// A design goes without its Notebook unless the publisher includes it
+/// (mitcad#8137): no page, name, picture or file of it is left, nor a frame of
+/// a sheet that shows a page; the to-dos go as the comments do, each still on
+/// its component.
+#[test]
+fn a_notebook_goes_with_a_published_design_only_when_chosen() {
+    let mut design: Value =
+        serde_json::from_str(&mitcad_model::file::empty_design()).expect("design");
+    design["notebook"] = json!({
+        "pages": [{"id": 1, "name": "Secret plan", "text": "- [ ] Make it 3 mm ^C1\nThe customer waits"}],
+        "folders": [{"path": "Secret folder"}],
+        "places": [{"id": 1, "name": "Secret seat"}],
+        "files": [{"id": 1, "name": "secret.png", "data": "AA=="}],
+        "component_todos": [{"todo": 1, "component": "C2"}],
+        "next_page": 2,
+    });
+    design["comments"] = json!([{"id": 1, "text": "Make it 3 mm"}]);
+    design["drawings"] = json!([{"sheets": [{"notes": [
+        {"id": 1, "text": "Break all edges"},
+        {"id": 2, "text": "", "notebook_page": {"page": 1, "section": "Secret section"}},
+    ]}]}]);
+    let text = design.to_string();
+    assert_eq!(without_unchosen(&text, false, true).expect("JSON"), None);
+
+    let copy = without_unchosen(&text, true, false)
+        .expect("JSON")
+        .expect("another text");
+    assert!(!copy.to_lowercase().contains("secret"), "{copy}");
+    let copy: Value = serde_json::from_str(&copy).expect("JSON");
+    assert_eq!(copy["comments"], design["comments"]);
+    assert_eq!(
+        copy["notebook"],
+        json!({"component_todos": [{"todo": 1, "component": "C2"}], "next_page": 2})
+    );
+    assert_eq!(
+        copy["drawings"][0]["sheets"][0]["notes"],
+        json!([{"id": 1, "text": "Break all edges"}])
+    );
+}
 
 /// The fields of the JSON file at `path`.
 fn json_file(path: &std::path::Path) -> Value {

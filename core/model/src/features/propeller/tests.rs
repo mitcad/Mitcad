@@ -4,8 +4,8 @@
 //! against the sections; the tips, the two hands and the clearance; and the
 //! values that make no propeller.
 
-use super::super::definition::{BladeStation, HubTransition, Rotation};
-use super::super::{Operation, PropellerOutput};
+use super::super::definition::{BladeStation, HubTransition, PropellerUse, Rotation};
+use super::super::{Laid, Operation, PropellerOutput};
 use super::*;
 use crate::sketch::airfoil::{AirfoilProfile, TrailingEdge};
 
@@ -21,6 +21,8 @@ fn station(id: &str, radius: f64, section: BladeSection<f64>) -> BladeStation<f6
         radius_ratio: None,
         section,
         blade_angle: None,
+        sweep: None,
+        lean: None,
     }
 }
 
@@ -40,6 +42,7 @@ fn example() -> PropellerDef<f64> {
         center: Default::default(),
         start_angle: None,
         rotation: Rotation::Clockwise,
+        used_as: PropellerUse::Propeller,
         diameter: 300.0,
         count: 3.0,
         hub_diameter: 40.0,
@@ -67,6 +70,7 @@ fn example() -> PropellerDef<f64> {
             length: 12.0,
             chord_reference_ratio: None,
         },
+        least_thickness: None,
         transition: None,
         blend_radius: None,
         output: PropellerOutput::Joined,
@@ -130,6 +134,47 @@ fn the_sections_are_those_of_the_reference() {
     near(widest.radius, 75.0, 1e-9);
     near(widest.thickness, 0.12 * 34.0, 0.02);
     near(blade.at(26.0).thickness, 14.0, 1e-3);
+}
+
+/// A wind turbine's blade (mitcad#8139) has every chord, angle and thickness
+/// of the propeller's; its sections are the same ones in a mirror at the
+/// chord, a plate's too, the upper surface still on the normal's side.
+#[test]
+fn a_wind_turbines_camber_is_turned_over() {
+    let mut plated = example();
+    plated.stations[4].section = BladeSection::Plate {
+        chord: 18.0,
+        thickness: 1.5,
+        camber_ratio: Some(0.06),
+        camber_position_ratio: None,
+    };
+    for def in [example(), plated] {
+        let turbine = PropellerDef {
+            used_as: PropellerUse::WindTurbine,
+            ..def.clone()
+        };
+        let [propeller, turbine] = [def, turbine].map(|def| Blade::new(&def).unwrap());
+        for r in [30.0, 75.0, 110.0, 135.0] {
+            let [a, b] = [propeller.at(r), turbine.at(r)];
+            near(b.chord, a.chord, 1e-9);
+            near(b.blade_angle, a.blade_angle, 1e-9);
+            near(b.thickness, a.thickness, 1e-3);
+        }
+        for station in [3, 4] {
+            let [a, b] = [&propeller, &turbine].map(|blade| &blade.round[station]);
+            let last = 2 * propeller.leading;
+            let middle = |points: &[P2]| {
+                let at = propeller.leading / 2;
+                points[at][1] + points[last - at][1]
+            };
+            assert!(middle(a) * middle(b) < -1e-4, "bent the same way");
+            for i in (0..=last).filter(|i| i % a.len() != last % a.len()) {
+                let [p, q] = [a[i % a.len()], b[(last - i) % b.len()]];
+                near(q[0], p[0], 1e-4);
+                near(q[1], -p[1], 1e-4);
+            }
+        }
+    }
 }
 
 #[test]
@@ -367,6 +412,203 @@ fn the_twist_follows_the_pitch_or_the_angles() {
     }
 }
 
+/// Swept and leaned stations lie where they say, and the blade's volume does
+/// not change with them; without either nothing is different.
+#[test]
+fn sweep_and_lean_move_the_sections() {
+    let plain = Blade::new(&example()).unwrap();
+    let mut def = example();
+    def.tip = BladeTip::Cylindrical;
+    let straight = Blade::new(&def).unwrap();
+    def.stations[3].sweep = Some(-4.0);
+    def.stations[4].sweep = Some(12.0);
+    def.stations[4].lean = Some(5.0);
+    let moved = Blade::new(&def).unwrap();
+    for (r, sweep, lean) in [(42.0, 0.0, 0.0), (75.0, -4.0, 0.0), (135.0, 12.0, 5.0)] {
+        let (here, there) = (straight.round_at(r), moved.round_at(r));
+        for (p, q) in here.iter().zip(&there) {
+            near(q[0], p[0], 1e-12);
+            near(q[1], p[1] + sweep, 1e-9);
+            near(q[2], p[2] + lean, 1e-9);
+        }
+        near(moved.at(r).sweep, sweep, 1e-9);
+        near(moved.at(r).lean, lean, 1e-9);
+        assert_eq!(plain.at(r).sweep, 0.0);
+    }
+    let volume = |blade: &Blade| blade.volume(&blade.nodes().unwrap());
+    near(volume(&moved), volume(&straight), 1e-3 * volume(&straight));
+    // The net follows the bent axis too.
+    let nodes = moved.nodes().unwrap();
+    let net = moved.net(&nodes);
+    let last = &net[net.len() - 1];
+    let control: Vec<Vec<P2>> = moved.outlines.iter().map(Outline::control).collect();
+    for (p, q) in last.iter().zip(moved.row(moved.end(), &control)) {
+        near(p[1], q[0][1], 1e-9);
+    }
+}
+
+/// A blade for a round duct is laid out past the cylinder all along its tip,
+/// and what it says of itself ends on it.
+#[test]
+fn a_cylindrical_tip_is_laid_out_past_its_cylinder() {
+    let def = PropellerDef {
+        tip: BladeTip::Cylindrical,
+        ..example()
+    };
+    let blade = Blade::new(&def).unwrap();
+    assert!(blade.is_trimmed() && !blade.is_pointed());
+    assert_eq!(blade.tip_start(), 150.0);
+    for p in blade.round_at(blade.end()) {
+        assert!(p[0].hypot(p[1]) > 151.0, "{p:?}");
+    }
+    // A wide chord is no reason to draw the blade in.
+    let mut wide = def;
+    wide.stations[4].section = airfoil(60.0);
+    let blade = Blade::new(&wide).unwrap();
+    near(blade.at(150.0).chord, 60.0, 1e-9);
+}
+
+fn plate(chord: f64, thickness: f64) -> BladeSection<f64> {
+    BladeSection::Plate {
+        chord,
+        thickness,
+        camber_ratio: Some(0.08),
+        camber_position_ratio: Some(0.45),
+    }
+}
+
+/// How thick the blade is square to its chord, near its leading edge's far
+/// side to the trailing edge, at `r`: the least.
+fn thinnest(blade: &Blade, r: f64) -> f64 {
+    let points = blade.round_at(r);
+    let spot = blade.spot(r);
+    let (sin, cos) = spot.angle[0].sin_cos();
+    // The section in its own plane, in millimeters from the leading edge.
+    let flat: Vec<P2> = points
+        .iter()
+        .map(|p| [p[1] * cos - p[2] * sin, p[1] * sin + p[2] * cos])
+        .collect();
+    let nose = flat[blade.leading][0];
+    // Behind the upper side's end come the points of the cut trailing edge.
+    let (lower, upper) = (
+        &flat[..=blade.leading],
+        &flat[blade.leading..=2 * blade.leading],
+    );
+    let chord = blade.at(r).chord;
+    lower
+        .iter()
+        .filter(|p| p[0] - nose > 0.4 * chord)
+        .map(|p| {
+            upper
+                .windows(2)
+                .map(|w| {
+                    let d = [w[1][0] - w[0][0], w[1][1] - w[0][1]];
+                    let along = ((p[0] - w[0][0]) * d[0] + (p[1] - w[0][1]) * d[1])
+                        / (d[0] * d[0] + d[1] * d[1]).max(1e-30);
+                    let t = along.clamp(0.0, 1.0);
+                    (p[0] - w[0][0] - t * d[0]).hypot(p[1] - w[0][1] - t * d[1])
+                })
+                .fold(f64::INFINITY, f64::min)
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// A plate is as thick between two stations of different chords as at them,
+/// and its net is the blade.
+#[test]
+fn a_plate_keeps_its_thickness_between_the_stations() {
+    let mut def = example();
+    def.stations.drain(..3);
+    def.stations[0].radius = Some(30.0);
+    def.stations[0].section = plate(18.0, 1.2);
+    def.stations[1].section = plate(36.0, 1.2);
+    def.tip = BladeTip::Cylindrical;
+    let blade = Blade::new(&def).unwrap();
+    for r in [30.0, 47.0, 71.0, 100.0, 135.0, 149.0] {
+        near(thinnest(&blade, r), 1.2, 0.003);
+        // The area: the plate's length along its bend by its thickness, less
+        // the round nose.
+        let (chord, spot) = (blade.at(r).chord, blade.spot(r));
+        let area = blade.outline_at(&spot).area() * chord * chord;
+        near(area, 1.2 * chord * 1.017, 0.05 * area);
+    }
+    net_is_the_blade(&blade);
+}
+
+/// The least thickness holds from the hub to the end of a tip whose chord
+/// gets shorter, at the trailing edge too, and a thick section stays.
+#[test]
+fn a_least_thickness_holds_to_the_tip() {
+    let mut def = example();
+    def.least_thickness = Some(0.8);
+    def.tip = BladeTip::Rounded {
+        length: 4.0,
+        chord_reference_ratio: None,
+    };
+    let blade = Blade::new(&def).unwrap();
+    // From the first airfoil on: the ellipse before it ends round.
+    for r in [75.0, 100.0, 135.0, 145.0] {
+        assert!(
+            thinnest(&blade, r) >= 0.8 - 0.002,
+            "{r}: {}",
+            thinnest(&blade, r)
+        );
+    }
+    let end = blade.end();
+    assert!(blade.round_at(end)[0][0] > 149.0);
+    let last = blade.round_at(end);
+    let edge = [last[0], last[2 * blade.leading]];
+    let thick = (edge[0][1] - edge[1][1]).hypot(edge[0][2] - edge[1][2]);
+    near(thick, 0.8, 1e-4);
+    let before = Blade::new(&example()).unwrap();
+    near(blade.at(75.0).thickness, before.at(75.0).thickness, 0.01);
+    net_is_the_blade(&blade);
+
+    for (change, says) in [
+        (
+            BladeTip::Pointed {
+                length: 9.0,
+                chord_reference_ratio: None,
+            },
+            "ends in a point",
+        ),
+        (BladeTip::Flat, "too narrow"),
+    ] {
+        let least = if says == "too narrow" { 7.5 } else { 0.8 };
+        let error = Blade::new(&PropellerDef {
+            tip: change,
+            least_thickness: Some(least),
+            ..example()
+        })
+        .unwrap_err();
+        assert!(error.contains(says), "{says}: {error}");
+    }
+}
+
+/// The cubics between the nodes are the sections to within the tolerance.
+#[track_caller]
+fn net_is_the_blade(blade: &Blade) {
+    let control: Vec<Vec<P2>> = blade.outlines.iter().map(Outline::control).collect();
+    let nodes = blade.nodes().unwrap();
+    assert!(nodes.len() < 120, "{} nodes", nodes.len());
+    let widest = blade.stations.iter().map(|s| s.size).fold(0.0, f64::max);
+    for w in nodes.windows(2) {
+        let (a, b) = (
+            blade.control_row(w[0], &control),
+            blade.control_row(w[1], &control),
+        );
+        for t in [0.12, 0.6] {
+            let exact = blade.control_row(w[0] + t * (w[1] - w[0]), &control);
+            for (i, exact) in exact.iter().enumerate() {
+                let found = cubic(&a[i], &b[i], w[1] - w[0], t);
+                let off = [0, 1, 2].map(|k| found[k] - exact[0][k]);
+                let far = off[0].hypot(off[1]).hypot(off[2]);
+                assert!(far <= 2.0 * NET_TOLERANCE * widest, "{w:?} {t}: {far}");
+            }
+        }
+    }
+}
+
 /// The leading edge is ahead of the plane of rotation and goes first.
 #[test]
 fn the_leading_edge_goes_first() {
@@ -393,10 +635,7 @@ fn what_makes_no_propeller_is_refused_in_words() {
         let mut def = example();
         change(&mut def);
         let error = Blade::new(&def)
-            .and_then(|blade| {
-                blade.check_clearance()?;
-                blade.nodes().map(|_| ())
-            })
+            .and_then(|blade| Laid::of(blade).map(|_| ()))
             .expect_err(says);
         assert!(error.contains(says), "{says}: {error}");
     };
@@ -474,9 +713,7 @@ fn what_makes_no_propeller_is_refused_in_words() {
 #[test]
 fn blades_that_only_just_pass_are_kept() {
     let clear = |count: f64| {
-        Blade::new(&PropellerDef { count, ..example() })
-            .unwrap()
-            .check_clearance()
+        Laid::of(Blade::new(&PropellerDef { count, ..example() }).unwrap()).map(|_| ())
     };
     // The shanks of 14 mm on a hub of 40 mm: eight have room, nine do not
     // (each takes 41 degrees of it).

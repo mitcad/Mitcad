@@ -33,6 +33,10 @@ fn study() -> SimulationStudy {
              "coefficient": 10, "ambient": 20}
         ],
         "topology": {"keep_bodies": ["F2.b0"]},
+        "contacts": [
+            {"name": "Folds", "type": "frictionless", "itself": "F2.b0"},
+            {"name": "Seam", "sides": [["F1:top"], ["F2:top"]]}
+        ],
         "bolts": [
             {"name": "Bolt1", "bolt": "body", "body": "F2.b0", "preload": "force", "force": 100},
             {"name": "Bolt2", "bolt": "body", "body": "F1.b0", "preload": "force", "force": 100}
@@ -83,6 +87,7 @@ fn every_setting_of_the_body_goes_and_the_others_stay() {
             row(BodySetting::ThermalCondition, Some("Heater")),
             row(BodySetting::ThermalCondition, Some("Air")),
             row(BodySetting::KeptBody, None),
+            row(BodySetting::Contact, Some("Folds")),
             row(BodySetting::Bolt, Some("Bolt1")),
             row(BodySetting::AircraftPart, Some("Wing")),
             row(BodySetting::AircraftPart, Some("Flap")),
@@ -104,6 +109,8 @@ fn every_setting_of_the_body_goes_and_the_others_stay() {
     assert_eq!(study.thermal.len(), 1);
     assert_eq!(left["thermal"][0]["bodies"], json!(["F1.b0"]));
     assert!(study.topology.keep_bodies.is_empty());
+    assert_eq!(study.contacts.len(), 1);
+    assert_eq!(study.contacts[0].name, "Seam");
     assert_eq!(study.bolts.len(), 1);
     assert_eq!(study.bolts[0].name, "Bolt2");
     let aircraft = &study.aerodynamics;

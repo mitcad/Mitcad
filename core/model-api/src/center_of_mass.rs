@@ -17,7 +17,9 @@
 use serde_json::{Value, json};
 
 use super::ApiError;
-use super::physical_extent::{Counted, PhysicalExtentOps, PlacedProperties, resolve_masses};
+use super::physical_extent::{
+    Counted, PhysicalExtentOps, PlacedProperties, measure_ahead, resolve_masses,
+};
 use super::wing_structures::WingStructuresOps;
 use mitcad_model::analysis;
 use mitcad_model::kernel::Kernel;
@@ -56,6 +58,13 @@ impl<K: Kernel> CenterOfMassOps<K> for Document<K> {
                 });
             }
         }
+        // (Those without a material are measured only for an override.)
+        let weighed: Vec<_> = counted
+            .iter()
+            .filter(|c| c.density.is_some())
+            .map(|c| (c.shape, c.placement.transform))
+            .collect();
+        measure_ahead(self, &weighed, false)?;
         // The `properties` query's resolution of the mass overrides
         // (mitcad#5822): the same total.
         let resolution = resolve_masses(self, &mut computed, &counted)?;

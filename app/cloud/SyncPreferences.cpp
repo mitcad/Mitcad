@@ -69,10 +69,9 @@ SyncPreferencesBox::SyncPreferencesBox(Host host, QWidget* parent)
   auto* layout = new QVBoxLayout(this);
   m_on = new QCheckBox(tr("Sync this computer's settings"));
   m_on->setObjectName(QStringLiteral("preferencesSyncEnabled"));
-  m_on->setToolTip(tr("Keeps the settings of your computers the same through a profile in MitCad Cloud"));
+  m_on->setToolTip(tr("Keeps your computers' settings the same through a MitCad Cloud profile; off until turned on here"));
   layout->addWidget(m_on);
-  layout->addWidget(noteLabel(tr("Off until you turn it on here, also after you sign in. Window places, recent files, "
-                                 "folders, keys and passwords never leave this computer.")));
+  layout->addWidget(noteLabel(tr("Window places, recent files, folders, keys and passwords never leave this computer.")));
 
   m_signIn = new QWidget;
   auto* signInRow = new QHBoxLayout(m_signIn);

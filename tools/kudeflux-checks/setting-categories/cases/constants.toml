@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: MIT
+about = "constants named after a key or an array, and a group constant with a name added"
+want = [
+  { line = 3, message = "The settings key openDesigns has no class. Add a row for it to core/cloud/src/settings/catalogue.rs (synced, device or secret), or to NOT_SETTINGS in core/cloud/src/tests/settings_catalogue.rs when it is no setting." },
+  { line = 4, message = "The settings key rows-kept has no class. Add a row for it to core/cloud/src/settings/catalogue.rs (synced, device or secret), or to NOT_SETTINGS in core/cloud/src/tests/settings_catalogue.rs when it is no setting." },
+  { line = 7, message = "The settings key place/left has no class. Add a row for it to core/cloud/src/settings/catalogue.rs (synced, device or secret), or to NOT_SETTINGS in core/cloud/src/tests/settings_catalogue.rs when it is no setting." },
+]
+
+[[args]]
+path = "app/platform/macos/Part.mm"
+text = '''
+// SPDX-License-Identifier: MIT
+#include <QSettings>
+const QString kOpenKey = QStringLiteral("openDesigns");
+constexpr char kRowsArray[] = "rows-kept";
+const QString kTitle = QStringLiteral("Title");
+const QString kPlace = QStringLiteral("place/");
+f(kPlace + QStringLiteral("left")); f(kOther + "right");
+'''
+
+[host.files]
+"core/cloud/src/settings/catalogue.rs" = '''
+// SPDX-License-Identifier: MIT
+const fn device(key: &'static str) -> Rule {
+}
+
+pub const RULES: &[Rule] = &[
+    secret("chat/api/"),
+    synced("view", Switch, "view/animate", "Animate (the camera)"),
+    synced(
+        "view",
+        Text,
+        "view/lights/",
+        "Lights",
+    ),
+    synced("view", Any, "view/spaceMouse*", "3D mouse"),
+    // device("commented/"),
+    device("recentFiles"),
+    device("printLibrary/hidden_*"),
+];
+'''
+
+"core/cloud/src/tests/settings_catalogue.rs" = '''
+// SPDX-License-Identifier: MIT
+const NOT_SETTINGS: &[&str] = &[
+    "image/png",
+    "mitcad/",
+    "sketch/tool", // no "stored/key"
+];
+'''

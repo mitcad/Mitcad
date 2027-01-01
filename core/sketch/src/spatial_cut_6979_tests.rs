@@ -593,3 +593,52 @@ fn what_cannot_be_done_is_refused_in_words() {
     assert!(refused.contains("nowhere to break it"), "{refused}");
     assert_eq!(def, start);
 }
+
+#[test]
+fn an_extension_stays_with_the_piece_that_has_its_point_and_its_end() {
+    // Through (0, 0, 7) and (50, 0, 7), 3 and 7 past them (mitcad#8106).
+    let mut params = Parameters::default();
+    let (mut def, ids) = sketch(&mut params, |e| {
+        let made = e
+            .add_segment(&SegmentRequest {
+                extensions: [Some(ValueInput::Number(3.0)), Some(ValueInput::Number(7.0))],
+                ..SegmentRequest::new(At([0.0, 0.0, 7.0]), At([50.0, 0.0, 7.0]))
+            })
+            .unwrap();
+        vec![made.line]
+    });
+    let long = ids[0];
+    let held = |def: &SpatialSketchDef| -> Vec<(EntityUid, SpatialCurveEnd, f64)> {
+        def.dimensions
+            .iter()
+            .filter_map(|d| match d.kind {
+                SpatialDimensionKind::Extension { line, end, .. } => {
+                    Some((line, end, def.measure(&d.kind)?.round()))
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let both = |line| {
+        [
+            (line, SpatialCurveEnd::Start, 3.0),
+            (line, SpatialCurveEnd::End, 7.0),
+        ]
+    };
+    assert_eq!(held(&def), both(long));
+    // Broken, both stay with the line from end to end, as a length does.
+    let (mut broken, mut values) = (def.clone(), params.clone());
+    change(&mut broken, &mut values, |e, s| {
+        e.break_curve(s, long, SpatialBreakAt::At([20.0, 0.0, 7.0]))
+    })
+    .unwrap();
+    let full = broken.curves.iter().find(|c| c.construction).unwrap().id;
+    assert_eq!(held(&broken), both(full));
+    // Trimmed back to its point, the line has no extension there any more.
+    change(&mut def, &mut params, |e, s| {
+        e.trim(s, &pick(long, [-2.0, 0.0, 7.0]))
+    })
+    .unwrap();
+    assert!(near(ends(&def, long)[0], [0.0, 0.0, 7.0]));
+    assert_eq!(held(&def), [(long, SpatialCurveEnd::End, 7.0)]);
+}

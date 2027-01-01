@@ -25,6 +25,9 @@
 #      vertex selected there shows nothing once a flip cuts it away.
 #   6. The section hidden: the whole face filled, no cut piece.
 #   7. The hover, the edge and the vertex without a section: on both halves.
+# The rings of the tapped hole that the section cuts along its axis are clipped
+# at the section's plane, 0.01 mm to spare, on the side the bodies are cut: as
+# the design opens, after a flip, and not without the section (mitcad#8186).
 # The points are at the groove's lowest circle (radius 95, z = 25), clear of
 # its edges and of its seam at +X, and on its outer circle (radius 141.637,
 # z = 40); the pointer waits before the disc, on the background, or with the
@@ -32,6 +35,8 @@
 # Run by tools/ui-section-selected-face-test.sh (Linux).
 wait-idle 60
 expect-ever '^Section caps: [1-9][0-9]* face' 60
+expect-ever '^Cosmetic threads shown: 1$' 20
+expect-ever '^Cosmetic thread rings clipped at: 0[.]00,1[.]00,0[.]00,20[.]01$' 20
 command view.home
 command view.fit
 wait-idle
@@ -202,6 +207,7 @@ expect-colors-near ${cut4} ${bare4} 12
 mark
 command inspect.flip_section
 wait-log '^Section view ready at ' 60
+wait-log '^Cosmetic thread rings clipped at: 0[.]00,-1[.]00,0[.]00,-19[.]99$'
 wait-idle
 expect-view-point-pixel 0,-95,25 nearer '#5f86d8' '#9aa0a8'
 expect-no-log '^View selection fills cut by the section: 0 pieces$'
@@ -366,6 +372,7 @@ wait-idle
 mark
 command inspect.remove_section
 wait-log '^Section analysis off$' 30
+wait-log '^Cosmetic thread rings clipped at: none$' 30
 wait-log '^View selection fills cut by the section: 0 pieces$' 30
 wait-idle
 expect-view-point-pixel 0,-95,25 nearer '#5f86d8' '#9aa0a8'

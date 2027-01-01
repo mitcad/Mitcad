@@ -37,6 +37,9 @@
 //! str      u32 length, bytes (ASCII)
 //! ```
 //!
+//! A texture whose image is the user's own names it `adp:?asset=/<entry>`,
+//! the image file's entry in the package (mitcad#8092, [`Package::images`]).
+//!
 //! The unit tag of a quantity is `class << 12 | unit`: lengths are class 2,
 //! `0x200d` centimetre, `0x200e` millimetre, `0x2016` inch.
 //!
@@ -45,7 +48,7 @@
 //! with one of them left out (`texture_MapChannel_ID_Advanced` or
 //! `texture_MapChannel`), which keeps the schema's default.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::zip::Archive;
 
@@ -164,6 +167,18 @@ impl Asset {
             .map_or(&[], |p| p.connections.as_slice())
     }
 
+    /// The image paths of a texture asset, as it gives them.
+    pub fn image_paths(&self) -> impl Iterator<Item = &str> {
+        self.properties
+            .values()
+            .filter_map(|p| match &p.value {
+                Value::Paths { paths, .. } => Some(paths),
+                _ => None,
+            })
+            .flatten()
+            .map(String::as_str)
+    }
+
     /// Whether the asset is an appearance (a render material schema).
     pub fn is_appearance(&self) -> bool {
         self.schema.starts_with("Prism") && self.schema != "PrismCommonSchema"
@@ -201,12 +216,23 @@ pub fn length_mm(unit: u32, value: f64) -> Option<f64> {
     Some(value * scale)
 }
 
+/// What a texture's image path starts with where the package itself holds
+/// the image (mitcad#8092): the rest is the image's entry in the package.
+/// Other paths name the library's images, which are in no file.
+pub const OWN_IMAGE: &str = "adp:?asset=/";
+
 /// The assets of a document's packages.
 #[derive(Clone, Debug, Default)]
 pub struct Package {
     pub assets: Vec<Asset>,
-    /// Records that did not decode (asset GUID or record number, why).
+    /// Records that did not decode (asset GUID or record number, why), and
+    /// images that did not read.
     pub errors: Vec<String>,
+    /// The image files that the assets' textures name and the package
+    /// holds, by the path as the texture gives it ([`OWN_IMAGE`] and the
+    /// entry; mitcad#8092). Of any format: the entry's name does not tell
+    /// it (`stripes_png`).
+    pub images: BTreeMap<String, Vec<u8>>,
 }
 
 impl Package {
@@ -273,7 +299,42 @@ impl Package {
                 }
             }
         }
+        let named: BTreeSet<&str> = out
+            .assets
+            .iter()
+            .flat_map(Asset::image_paths)
+            .filter(|p| p.starts_with(OWN_IMAGE))
+            .collect();
+        for path in named {
+            let Some(e) = zip
+                .entries()
+                .iter()
+                .find(|e| e.name == path[OWN_IMAGE.len()..])
+            else {
+                continue;
+            };
+            match zip.read(e) {
+                Ok(image) => {
+                    out.images.insert(path.to_owned(), image);
+                }
+                Err(err) => out.errors.push(format!("{}: {err}", e.name)),
+            }
+        }
         Ok(out)
+    }
+
+    /// The images of [`Package::images`] that `assets` name, as base64 (the
+    /// dump IR is JSON); None without any.
+    pub fn images_of<'a>(
+        &self,
+        assets: impl IntoIterator<Item = &'a Asset>,
+    ) -> Option<BTreeMap<String, String>> {
+        let images: BTreeMap<String, String> = assets
+            .into_iter()
+            .flat_map(Asset::image_paths)
+            .filter_map(|p| Some((p.to_owned(), base64(self.images.get(p)?))))
+            .collect();
+        (!images.is_empty()).then_some(images)
     }
 
     pub fn by_guid(&self, guid: &str) -> Option<&Asset> {
@@ -290,7 +351,28 @@ impl Package {
             }
         }
         self.errors.extend(other.errors);
+        for (path, image) in other.images {
+            self.images.entry(path).or_insert(image);
+        }
     }
+}
+
+/// Standard base64 with its padding.
+fn base64(data: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut text = String::with_capacity(data.len().div_ceil(3) * 4);
+    for chunk in data.chunks(3) {
+        let byte = |i: usize| u32::from(chunk.get(i).copied().unwrap_or(0));
+        let bits = (byte(0) << 16) | (byte(1) << 8) | byte(2);
+        for i in 0..4 {
+            if i <= chunk.len() {
+                text.push(char::from(ALPHABET[((bits >> (18 - 6 * i)) & 63) as usize]));
+            } else {
+                text.push('=');
+            }
+        }
+    }
+    text
 }
 
 /// The logical records of a paged stream.

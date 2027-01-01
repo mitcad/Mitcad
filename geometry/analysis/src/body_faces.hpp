@@ -9,10 +9,18 @@
 
 #include <GProp_GProps.hxx>
 #include <TopoDS_Shape.hxx>
+#include <gp_Trsf.hxx>
 
 #include "mitcad/analysis/common.hpp"
 
 namespace mitcad::analysis::detail {
+
+// What physical_properties adds up of a body: each enclosing part's volume
+// integral and the surface integral.
+struct BodySums {
+  std::vector<GProp_GProps> volumes;
+  GProp_GProps surface;
+};
 
 // The integrals physical_properties adds up: each solid's volume integral
 // (a closed mesh body's as one) as volume_properties gives it, the right way
@@ -35,6 +43,13 @@ public:
   // Once made.
   const std::vector<GProp_GProps>& volumes() const;
   const GProp_GProps& surface() const;
+  // The two together, null until made. They never change, so that the
+  // body's rigid copies can take them.
+  std::shared_ptr<const BodySums> sums() const;
+
+  // Takes the sums of a body that this one is a copy of, moved by the rigid
+  // `motion`, in place of integrating its own faces (mitcad#8051).
+  void take_moved(const BodySums& source, const gp_Trsf& motion);
 
 private:
   struct State;

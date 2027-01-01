@@ -351,3 +351,14 @@ mod library_balloons_7319_tests;
 // with screws, following the design with what the user did on them
 // (mitcad#7285).
 mod assembly_instructions_7285_tests;
+// A drawing's shared text height and alternate units on every sheet, and a
+// leader note's width and alignment (mitcad#8119).
+mod drawing_standards_8119_tests;
+// The component a sheet's views show in its title block: {part_name} and
+// {sheet_part_number} (mitcad#8131).
+mod sheet_part_names_8131_tests;
+// A page of the Notebook, or a section of it, on a sheet (mitcad#8137).
+mod notebook_page_tests;
+// A table of the design's parameters on a sheet: its rows, values, names,
+// files, copies and template format (mitcad#8220).
+mod parameter_table_8220_tests;

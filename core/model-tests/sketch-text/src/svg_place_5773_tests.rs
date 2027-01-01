@@ -277,3 +277,111 @@ fn ok_into_a_new_sketch_is_one_undo_step() {
     assert_eq!(undone["undo_depth"], before["undo_depth"], "{undone}");
     assert_eq!(undone["undo"], before["undo"], "{undone}");
 }
+
+/// A region of a sketch: its area, its centroid, its loops and whether the
+/// drawing fills it.
+type Area = (f64, [f64; 2], usize, bool);
+
+fn areas(doc: &Document<MockKernel>, sketch: &str, made: &Value) -> Vec<Area> {
+    let filled = made["filled"].as_array().expect("filled");
+    query(doc, json!({"query": "sketch", "uid": sketch}))["regions"]
+        .as_array()
+        .expect("regions")
+        .iter()
+        .map(|r| {
+            let c = |i: usize| r["centroid"][i].as_f64().expect("a centroid");
+            (
+                r["area"].as_f64().expect("an area"),
+                [c(0), c(1)],
+                r["loops"].as_array().expect("loops").len(),
+                filled.contains(&r["key"]),
+            )
+        })
+        .collect()
+}
+
+/// The logo flipped and turned on the block's top face (mitcad#8204, GitHub
+/// mitcad/Mitcad#2194), in an edited sketch that has a square already: each
+/// profile with its holes, the stroke's band and the text's letters go about
+/// the lower left corner, which stays at the point given; the square and the
+/// other features stay, and one undo takes the insert back.
+#[test]
+fn a_flipped_and_turned_logo_keeps_its_lower_left_corner_on_a_face() {
+    let import = |sketch: &str| {
+        json!({"cmd": "sketch.import_svg", "sketch": sketch, "path": logo(), "scale": 0.5,
+               "stroke_outline": true})
+    };
+    let mut d = block_and_planes();
+    let uid = command(&mut d, json!({"cmd": "sketch.create", "plane": top_face()}))["uid"]
+        .as_str()
+        .expect("the new sketch's uid")
+        .to_owned();
+    let made = command(&mut d, import(&uid));
+    let plain = areas(&d, &uid, &made);
+    assert_eq!(plain.iter().filter(|a| a.3).count(), 3, "{plain:?}");
+    command(&mut d, json!({"cmd": "undo"}));
+    command(
+        &mut d,
+        json!({"cmd": "sketch.add_rectangle", "sketch": uid, "corner": [200, 200], "width": 10, "height": 10}),
+    );
+    let others = |d: &Document<MockKernel>| {
+        let mut features = query(d, json!({"query": "timeline"}))["features"]
+            .as_array()
+            .expect("the timeline's features")
+            .clone();
+        features.retain(|f| f["uid"] != json!(uid));
+        features
+    };
+    let before = query(&d, json!({"query": "sketch", "uid": uid}))["entities"].clone();
+    let fixed = others(&d);
+    assert_eq!(fixed.len(), 4, "{fixed:?}");
+    let at = [12.5, 7.25];
+    for (angle, flip_x, flip_y) in [
+        (std::f64::consts::FRAC_PI_2, false, false),
+        (0.7, false, false),
+        (0.0, true, false),
+        (0.0, false, true),
+        (std::f64::consts::FRAC_PI_2, true, false),
+        (-1.1, true, true),
+    ] {
+        let what = format!("angle {angle}, flips {flip_x} {flip_y}");
+        let mut oriented = import(&uid);
+        oriented["at"] = json!(at);
+        oriented["angle"] = json!(angle);
+        oriented["flip_x"] = json!(flip_x);
+        oriented["flip_y"] = json!(flip_y);
+        let made = command(&mut d, oriented);
+        assert_eq!(made["warnings"], json!([]), "{what}: {made}");
+        assert_eq!(made["size"], json!([50.0, 30.0]), "{what}: {made}");
+        let placed = areas(&d, &uid, &made);
+        assert_eq!(placed.len(), plain.len() + 1, "{what}: {placed:?}");
+        let there = |area: f64, c: [f64; 2], loops: usize, filled: bool| {
+            placed.iter().any(|p| {
+                (p.0 - area).abs() < 1e-6
+                    && (p.1[0] - c[0]).hypot(p.1[1] - c[1]) < 1e-6
+                    && (p.2, p.3) == (loops, filled)
+            })
+        };
+        assert!(
+            there(100.0, [205.0, 205.0], 1, false),
+            "{what}: the square: {placed:?}"
+        );
+        let (s, c) = angle.sin_cos();
+        for (area, q, loops, filled) in &plain {
+            let u = if flip_x { -q[0] } else { q[0] };
+            let v = if flip_y { -q[1] } else { q[1] };
+            let to = [at[0] + c * u - s * v, at[1] + s * u + c * v];
+            assert!(
+                there(*area, to, *loops, *filled),
+                "{what}: no {area} at {to:?}: {placed:?}"
+            );
+        }
+        assert_eq!(others(&d), fixed, "{what}");
+        command(&mut d, json!({"cmd": "undo"}));
+        assert_eq!(
+            query(&d, json!({"query": "sketch", "uid": uid}))["entities"],
+            before,
+            "{what}"
+        );
+    }
+}

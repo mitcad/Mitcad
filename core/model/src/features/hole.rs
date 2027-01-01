@@ -48,6 +48,7 @@ use super::{
     BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
     References, ToolUse, is_false,
 };
+use crate::Tolerance;
 use crate::ids::{BodyUid, EntityUid, FeatureUid};
 use crate::kernel::{
     Axis, Bound, BridgeMode, Cylinder, HoleBridging, HoleEnd, HolePrintShape, HoleShape,
@@ -771,6 +772,12 @@ pub struct HoleDef<P = ParamId> {
     /// size, press fit or insert.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rivet_nut: Option<HoleRivetNut>,
+    /// The diameter's own tolerance (mitcad#8219), as an annotation's:
+    /// written in the hole's callouts, never in the solid. Not of a hole
+    /// whose diameter no callout gives: a tapped one (its thread's size and
+    /// class), a press fit's, a nut pocket's about a bore that is there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diameter_tolerance: Option<Tolerance>,
 }
 
 type Mapper<'a, P, Q, E> = dyn FnMut(&str, &P) -> Result<Q, E> + 'a;
@@ -997,6 +1004,7 @@ impl<P> HoleDef<P> {
             cut_scope: self.cut_scope.clone(),
             sheet_walls: self.sheet_walls,
             rivet_nut: self.rivet_nut.clone(),
+            diameter_tolerance: self.diameter_tolerance.clone(),
         })
     }
 
@@ -1347,6 +1355,32 @@ impl FeatureInfo for HoleDef {
                 );
             }
             super::hole_sizes::clearance_lookup(&clearance.size)?;
+        }
+        // The diameter's tolerance (mitcad#8219), only where a callout
+        // writes the diameter.
+        if let Some(tolerance) = &self.diameter_tolerance {
+            if self.thread.is_some() {
+                return Err(
+                    "a tapped hole's size is its thread's: leave out `diameter_tolerance` or \
+                     `thread`"
+                        .to_owned(),
+                );
+            }
+            if self.press_fit.is_some() {
+                return Err(
+                    "a press-fit hole is not round and has no tolerance on its diameter: leave \
+                     out `diameter_tolerance` or `press_fit`"
+                        .to_owned(),
+                );
+            }
+            if matches!(self.kind, HoleKind::NutPocket { existing: true, .. }) {
+                return Err(
+                    "a nut pocket about a hole that is there takes that hole's diameter: leave \
+                     out `diameter_tolerance`"
+                        .to_owned(),
+                );
+            }
+            tolerance.check(true)?;
         }
         // A press-fit hole is a simple one with its own section (mitcad#1517).
         if let Some(fit) = &self.press_fit {

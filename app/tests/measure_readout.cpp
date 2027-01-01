@@ -279,6 +279,37 @@ void sketchAxes() {
   CHECK(design[2].retained && std::abs(design[2].millimetres - 20 * s) < 1e-12);
 }
 
+// mitcad#8215: the distance along a direction picked, never negative: from
+// (0, 0, 0) to (10, 10, 0) along an edge to (1, 1, 0), whichever way round,
+// all of it; along a face's normal its component, 0 square to it. Its
+// callout points at the middle of the segment from the first point to the
+// foot; a direction without a length gives none.
+void alongDirection() {
+  const gp_Pnt p(0, 0, 0);
+  const gp_Pnt q(10, 10, 0);
+  const gp_Vec edge(gp_Pnt(0, 0, 0), gp_Pnt(1, 1, 0));
+  for (const gp_Vec& way : {edge, edge.Reversed()}) {
+    const auto forth = mitcad::measureAlong(p, q, way, kMillimetres);
+    const auto back = mitcad::measureAlong(q, p, way, kMillimetres);
+    CHECK(forth && forth->value == QStringLiteral("14.142 mm") && same(forth->foot, q));
+    CHECK(back && back->value == QStringLiteral("14.142 mm") && same(back->foot, p));
+  }
+  const auto upright = mitcad::measureAlong(p, q, gp_Vec(0, 0, 1), kMillimetres);
+  CHECK(upright && upright->value == QStringLiteral("0 mm") && !upright->retained && same(upright->foot, p));
+  const auto side = mitcad::measureAlong(q, p, gp_Vec(0, 1, 0), kMillimetres);
+  CHECK(side && side->value == QStringLiteral("10 mm") && side->retained && same(side->foot, gp_Pnt(10, 0, 0)));
+  CHECK(!mitcad::measureAlong(p, q, gp_Vec(0, 0, 0), kMillimetres));
+  mitcad::MeasureReadout readout;
+  mitcad::addDistanceReadout(readout, q, p, distanceRow(QStringLiteral("14.142 mm")),
+                             mitcad::measureComponents(q, p, kMillimetres));
+  CHECK(readout.from && same(*readout.from, q) && readout.to && same(*readout.to, p));
+  if (side) {
+    mitcad::addAlongReadout(readout, q, side->foot, distanceRow(side->value));
+  }
+  const mitcad::MeasureCallout* along = callout(readout, "along");
+  CHECK(along != nullptr && !along->component && same(along->anchor, gp_Pnt(10, 5, 0)));
+}
+
 // Also show in inches|millimetres (mitcad#4288): each length, area and
 // volume with the other unit after the design's, in the panel's rows and
 // the view's callouts alike; unticked as before; Copy's text without it.
@@ -441,6 +472,7 @@ int measureReadoutTests() {
   sketchAxes();
   boxCorners();
   coincident();
+  alongDirection();
   placement();
   placementClearOfControls();
   placementOffBodies();

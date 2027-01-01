@@ -6,7 +6,7 @@
 # check-all sources: app/commands/EqualSpacingCommands.cpp
 # check-all sources: app/framework/TestDriver.cpp tools/cli
 # check-all sources: core/sketch/src/order.rs core/sketch/src/steps.rs core/model-api/src/sketch.rs
-# check-all sources: core/model-api/src/dispatch.rs core/model/src/document.rs
+# check-all sources: core/model-api/src/dispatch.rs core/model-api/src/parts/model.rs core/model/src/document.rs
 # check-all sources: tools/ui-scripts/sketch-item-list.mitcad-ui tools/ui-scripts/sketch-item-list.json
 # check-all sources: app/browser/FeatureStatus.cpp app/framework/Icons.cpp app/framework/FloatingLayout.cpp
 # check-all sources: tools/ui-scripts/sketch-item-list-reach.mitcad-ui tools/ui-scripts/sketch-item-list-reach.json

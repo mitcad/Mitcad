@@ -499,6 +499,10 @@ const Converted kConverted[] = {
      "V-Carve Clearance before the V-Carve), or use a V-bit with a flat tip as wide as the Flat Stepover.",
      "The flat floor is left with ridges up to 0.01 in high between the V-bit's passes: clear it with an end mill (a "
      "V-Carve Clearance before the V-Carve), or use a V-bit with a flat tip as wide as the Flat Stepover."},
+    {"The flat floor is left with ridges up to 0.254 mm high, more than the Bottom Gap of 0.127 mm: set a smaller Flat "
+     "Stepover.",
+     "The flat floor is left with ridges up to 0.01 in high, more than the Bottom Gap of 0.005 in: set a smaller Flat "
+     "Stepover."},
     {"The helix into this area cannot be made: the Minimum Ramp Diameter is 12.7 mm, and at most 6.35 mm fits here. "
      "Use a smaller tool or a smaller Minimum Ramp Diameter.",
      "The helix into this area cannot be made: the Minimum Ramp Diameter is 0.5 in, and at most 0.25 in fits here. "

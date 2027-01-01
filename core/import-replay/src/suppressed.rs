@@ -240,7 +240,8 @@ enum EdgesOn {
 }
 
 impl Run {
-    /// A fillet's or chamfer's edges found by their names did not build:
+    /// A fillet's or chamfer's edges found by their names did not build, or
+    /// the faces of an extrusion's profile were not found (W-167):
     /// the components of their bodies, each edge's (None for a component
     /// the import does not know), for the retry of the suppressed item
     /// with the closed runs built again ([`Importer::closed_runs_read`],

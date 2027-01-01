@@ -10,8 +10,8 @@ use std::f64::consts::PI;
 
 use mitcad_fea::loads::nodal_forces;
 use mitcad_fea::{
-    Axis, BodySetup, Control, FeaError, LineStrip, Load, LoadKind, LoadLine, Material, Mesh,
-    Selection, SolverSettings, StaticProblem, Support, SupportKind, solve_static,
+    AlongPart, Axis, BodySetup, Control, FeaError, LineStrip, Load, LoadKind, LoadLine, Material,
+    Mesh, Selection, SolverSettings, StaticProblem, Support, SupportKind, solve_static,
 };
 use mitcad_vec3::{self as v3, Vec3};
 use support::{MidNodes, block, face_nodes, mapped, tube};
@@ -156,8 +156,10 @@ const ALL: [u32; 6] = [0, 1, 2, 3, 4, 5];
 
 fn along(lines: Vec<LoadLine>) -> LoadKind {
     LoadKind::Along {
-        faces: ALL.to_vec(),
-        lines,
+        parts: vec![AlongPart {
+            faces: ALL.to_vec(),
+            lines,
+        }],
     }
 }
 
@@ -239,4 +241,21 @@ fn a_line_without_an_axis_measures_along_itself() {
     assert!(v3::distance(f, force) < 1e-8, "{f:?} of {force:?}");
     let moment = v3::add(moment, [0.0, 30.0, 0.0]);
     assert!(v3::distance(m, moment) < 1e-6, "{m:?} of {moment:?}");
+    // Two fins side by side go the same way: each has its own faces' strips.
+    let fins = [(5.0, 1.0), (15.0, 4.0)].map(|(beside, lift)| LoadLine {
+        origin: [0.0, beside, 0.0],
+        direction: [1.0, 0.0, 0.0],
+        about: None,
+        strips: vec![LineStrip {
+            from: 0.0,
+            to: 100.0,
+            point: [50.0, beside, 2.0],
+            force: [0.0, 0.0, lift],
+            moment: [0.0; 3],
+        }],
+    });
+    let forces = nodal_forces(&mesh, &load(along(fins.to_vec())), &none).expect("a load");
+    let (f, m) = total(mesh.nodes.iter().copied().zip(forces));
+    assert!(v3::distance(f, [0.0, 0.0, 5.0]) < 1e-9, "{f:?}");
+    assert!((m[0] - 65.0).abs() < 1e-8, "{m:?}");
 }

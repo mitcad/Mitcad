@@ -148,6 +148,9 @@ pub struct TrimSpec<'a, S> {
     pub extend: bool,
     /// Points that pick the pieces kept: the piece nearest each.
     pub keep: &'a [Vec3],
+    /// Every piece kept, each a sheet of its own, whatever `keep` says
+    /// (mitcad#8120).
+    pub keep_all: bool,
 }
 
 // Blend Surface, Boundary Surface, Match Surface and Fair Surface.

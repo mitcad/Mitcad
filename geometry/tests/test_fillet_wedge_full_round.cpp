@@ -23,7 +23,6 @@
 // each fillet within its time (20 s times MITCAD_TEST_TIME_SCALE; it takes
 // well under a second).
 
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -227,7 +226,7 @@ ShapePtr rounded(const char* what, const std::string& feature, const Shape& body
   FilletSet set;
   set.faces = faces;
   set.radius = r;
-  const auto start = std::chrono::steady_clock::now();
+  const auto start = mitcad::test_time::WorkClock::now();
   ShapePtr made;
   try {
     made = fillet(feature, body, {set});
@@ -235,7 +234,7 @@ ShapePtr rounded(const char* what, const std::string& feature, const Shape& body
     std::printf("%s: failed: %s\n", what, error.what());
     made = nullptr;
   }
-  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  const double seconds = (mitcad::test_time::WorkClock::now() - start).count();
   std::printf("%s: %.3f s\n", what, seconds);
   CHECK(mitcad::test_time::within(seconds, kSeconds, what));
   return made;

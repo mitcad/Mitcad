@@ -2,7 +2,7 @@
 # check-all sources: app/files/LibraryDialogs.cpp app/files/MainWindowLibraries.cpp app/library core/cloud core/vcs
 # check-all sources: app/cloud/CloudLibraryData.cpp app/cloud/CloudCommunity.cpp app/cloud/CloudController.cpp
 # check-all sources: app/files/MainWindowLibraryManager.cpp core/ffi/src/cloud.rs tools/cli
-# check-all sources: tools/ui-scripts/publish-library-cloud.mitcad-ui tools/ui-scripts/panel-message-top.json
+# check-all sources: tools/ui-scripts/publish-library-cloud.mitcad-ui tools/ui-scripts/publish-library-cloud-bench.json app/web/ComponentView.cpp
 # Publish to Library to MitCad Cloud (mitcad#2907) in the build VM, as
 # tools/ui-publish-library-cloud-test.sh on Linux, against the stand-in for
 # the service that mitcad-cli serves (cloud test-server, its libraries
@@ -12,7 +12,8 @@
 # in review; Git library (advanced) closed, its fields hidden until it is
 # opened; Bench published again to the same library, its version raised to
 # 0.1.1 by itself; the Library Manager opened on it. The stand-in holds both
-# versions in review and the library's folder both components.
+# versions in review, each component with its 3D view and its table of sizes
+# (mitcad#8141), and the library's folder both components.
 #
 # The test's folders are under the system's temporary folder, outside any git
 # checkout (mitcad#1574).
@@ -47,7 +48,7 @@ New-Item -ItemType Directory -Force $env:MITCAD_PROJECTS_DIR | Out-Null
 
 Write-Host '--- The design Bench'
 $design = Join-Path $work 'Bench.mitcad'
-& $Cli run (Join-Path $PSScriptRoot 'ui-scripts/panel-message-top.json') --save $design
+& $Cli run (Join-Path $PSScriptRoot 'ui-scripts/publish-library-cloud-bench.json') --save $design
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'the design was not made' }
 Write-Host 'ok   the design is made'
 
@@ -94,6 +95,15 @@ try {
     Ui-Fail "the stand-in does not hold the two versions in review ($versions)"
   }
   Write-Host 'ok   the stand-in holds both versions in review'
+  # Each component's 3D view and table of sizes (mitcad#8141).
+  foreach ($sent in @($libraries[0].versions[0].components.'bench', $libraries[0].versions[1].components.'bench',
+                      $libraries[0].versions[1].components.'bench-2')) {
+    $rows = @($sent.configuration.rows | ForEach-Object { "$($_.name) $($_.values.H)" }) -join ', '
+    if (-not ($sent.viewer -gt 0) -or $sent.configuration.default -cne 'Long' -or $rows -cne 'Short 10 mm, Long 30 mm') {
+      Ui-Fail "a component was sent without its 3D view or its table of sizes ($($libraries[0].versions | ConvertTo-Json -Compress -Depth 9))"
+    }
+  }
+  Write-Host 'ok   each component has its 3D view and its table of sizes'
   # The library's folder in the documents folder: both components at 0.1.1.
   $manifestPath = Join-Path $env:MITCAD_PROJECTS_DIR 'Libraries\garden-parts\mitcad-library.json'
   if (-not (Test-Path $manifestPath)) { Ui-Fail 'the library was not made in the documents folder' }

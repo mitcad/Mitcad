@@ -48,6 +48,7 @@ fn a_box_asks_for_nothing_below_the_largest_size() {
         "{:?}",
         report.sources
     );
+    assert_eq!(report.smallest, None);
     assert!(report.driving.is_empty(), "{:?}", report.driving);
     assert!(report.constrained_tets > 0);
     // Five elements thick: no wall's count over the volume's (mitcad#7092),
@@ -80,6 +81,9 @@ fn a_stepped_frames_elements_are_near_its_estimate() {
         "{:?}",
         report.sources
     );
+    // The ledges, 1 mm wide, make some of about twice that.
+    let smallest = report.smallest.expect("the ledges' size");
+    assert!((1.9..2.5).contains(&smallest), "{smallest}");
     let expected = report.expected.elements;
     let by_walls = PER_WALL_TRIANGLE * report.triangles as f64;
     assert!(expected > 1.2 * by_walls, "{expected} {by_walls}");
@@ -128,6 +132,7 @@ fn a_tubes_bore_is_refined_by_its_curvature() {
     let arc = PI / 8.0 * 10.0;
     let smallest = exact.smallest.expect("a smallest size");
     assert!((smallest - arc).abs() < 1e-9, "{smallest}");
+    assert!(report.smallest.is_some_and(|size| size <= smallest));
     let bore = report
         .driving
         .iter()

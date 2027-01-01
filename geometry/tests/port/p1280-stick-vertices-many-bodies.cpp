@@ -12,7 +12,6 @@
 // pairs of faces and 37 440 interferences take a few seconds.
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <vector>
@@ -54,9 +53,9 @@ Union united(const std::vector<TopoDS_Shape>& bodies) {
   BOPAlgo_PaveFiller filler;
   filler.SetArguments(all);
   filler.SetRunParallel(true);
-  const auto start = std::chrono::steady_clock::now();
+  const auto start = mitcad::test_time::WorkClock::now();
   filler.Perform();
-  result.filler_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  result.filler_seconds = (mitcad::test_time::WorkClock::now() - start).count();
   if (filler.HasErrors()) {
     std::fprintf(stderr, "union: the intersections failed\n");
     return result;

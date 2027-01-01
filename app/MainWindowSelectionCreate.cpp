@@ -71,6 +71,13 @@ void MainWindow::updateSelectionCreate() {
       entries.append(SelectionCreatePanel::Entry{def->id, def->name, def->icon, def->tooltip});
       names << def->name;
     }
+    // To-do (mitcad#8137), last: Add To-do's quick entry at the selected
+    // thing. Not one of the logged Create commands, which make geometry.
+    if (const QAction* todo = m_registry->action(QStringLiteral("comment.add"));
+        todo != nullptr && todo->isEnabled() && quickTodoCommand()) {
+      const CommandDef* def = m_registry->find(QStringLiteral("comment.add"));
+      entries.append(SelectionCreatePanel::Entry{def->id, tr("To-do"), def->icon, def->tooltip});
+    }
   }
   const bool changed = m_selectionCreate->setEntries(entries);
   const QString logged = selectionCreateLogText(names);

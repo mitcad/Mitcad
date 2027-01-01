@@ -27,6 +27,7 @@
 
 #include "../platform/MacChrome.hpp"
 #include "IconSizeStyle.hpp"
+#include "Icons.hpp"
 #include "Theme.hpp"
 #include "MacToolButtonStyle.hpp"
 #include "UiSizes.hpp"
@@ -100,6 +101,20 @@ void setFlatCardButton(QToolButton* button) {
       "QToolButton:disabled { background: transparent; }")
                                 .arg(kControlRadius));
 #endif
+}
+
+QToolButton* cardHeaderButton(const QString& name, const QString& icon, int iconSize, const QString& tip) {
+  auto* button = new QToolButton;
+  button->setObjectName(name);
+  setFlatCardButton(button);
+  button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+  button->setIcon(themeIcon(icon));
+  button->setIconSize(uiIconSize(iconSize, iconSize));
+  button->setFixedSize(uiRoomSize(24), uiRoomSize(24));
+  button->setToolTip(tip);
+  button->setAccessibleName(tip);
+  button->setFocusPolicy(Qt::NoFocus);
+  return button;
 }
 
 CapsuleButton::CapsuleButton(const QString& text, bool prominent, QWidget* parent)

@@ -51,6 +51,8 @@ int studyNamesTests() {
       {"topology", "Topology1"},
       {"print_strength", "PrintStrength1"},
       {"propeller", "Propeller1"},
+      {"wind_turbine", "WindTurbine1"},
+      {"fan", "Fan1"},
       {"pump", "Pump1"},
       {"airflow", "ExternalFlow1"},
       {"aerodynamics", "Aircraft1"},

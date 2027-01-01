@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design that tools/ui-scripts/loft-rim-points.mitcad-ui saved (mitcad#8121): the loft F7 has a straight edge between the two chosen points, (0, 0, 50) half way round Body2's rim and (-30, 10 or -10, 10) a quarter round Body1's: sqrt(30^2 + 10^2 + 40^2) long. Points at the same fraction of both rims are nearer to each other, so a loft matched by itself has no such edge."},
+  {"expect": {"feature": "F7", "status": "ok"}},
+  {"expect": {"query": {"query": "edges", "body": "F7.b0", "geometry": true},
+    "some": {"length": 50.99019513592785}, "tolerance": 1e-4}}
+]

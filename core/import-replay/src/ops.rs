@@ -337,6 +337,11 @@ fn on_original_bodies(def: &mut Value) {
 /// it, but for slivers left out along near-coincident faces.
 const JOINED_CENTRE: f64 = 1e-2;
 
+/// How far (the sine of the angle) an axis may lie off another whose
+/// direction it has ([`Importer::same_direction`]): a millionth of a
+/// millimetre at the end of a pattern of a metre.
+const SAME_DIRECTION: f64 = 1e-9;
+
 /// The origin and unit normal of a mirror plane given as an origin plane or
 /// a fixed plane; None for faces and construction features.
 fn plane_geometry(plane: &Value) -> Option<(Vec3, Vec3)> {
@@ -466,6 +471,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     predicted: Some(added * copies),
                     input_provenance: crate::InputProvenance::Inferred,
                     first: false,
+                    along_vectors: false,
                 };
                 let mut out = Vec::new();
                 if to_object {
@@ -793,6 +799,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         predicted: Some(volume),
                         input_provenance: crate::InputProvenance::Inferred,
                         first: false,
+                        along_vectors: false,
                     });
                 }
             };
@@ -887,6 +894,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     predicted: Some(sum),
                     input_provenance: crate::InputProvenance::Inferred,
                     first: false,
+                    along_vectors: false,
                 });
             }
         }
@@ -1899,6 +1907,21 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         }
     }
 
+    /// Whether two pattern axes run along one line's direction, either way:
+    /// a pattern along the second is meant to place every copy where one along
+    /// the first does ([`Candidate::along_vectors`]), as [`Importer::rectangular_direction_by`] turns the distance
+    /// round for an axis that runs against the file's vector. Within
+    /// [`SAME_DIRECTION`]; not where the replay resolves one of them not at
+    /// all.
+    fn same_direction(&self, a: &Value, b: &Value) -> bool {
+        let unit = |axis| self.axis_direction(axis).and_then(geom::unit);
+        matches!((unit(a), unit(b)), (Some(a), Some(b))
+        if {
+            let off = geom::cross(a, b);
+            geom::dot(off, off).sqrt() <= SAME_DIRECTION
+        })
+    }
+
     /// The directions a rectangular pattern (`def`, decoded from `d`)
     /// places its copies in (mitcad#2846, [`CopiesAt::Change`]): each
     /// direction's stored vector, else its axis as the replay resolves it.
@@ -2681,10 +2704,16 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 .all(|k| get(k).is_some());
                 // The entity's direction in the replay can differ from the
                 // file's: then the stored vectors are tried after it
-                // (mitcad#186).
+                // (mitcad#186). Where it does not, they are too, as the
+                // entity's definition can fail all the same, but only once
+                // it has ([`Candidate::along_vectors`], W-782: one ran
+                // beside the other once that had given way at its share, and
+                // two cuts of 1,224 holes shared the processors for 40 s of
+                // the item's 60).
                 let mut defs = vec![def];
                 let mut by_vector = defs[0].clone();
                 let mut differs = false;
+                let mut alike = true;
                 for (key, first) in [("direction1", true), ("direction2", false)] {
                     // An origin axis points where its vector does.
                     if by_vector.get(key).is_none()
@@ -2695,10 +2724,12 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     if let Some(v) = self.rectangular_direction_by(&other, first, true)
                         && v != by_vector[key]
                     {
+                        alike &= self.same_direction(&by_vector[key]["axis"], &v["axis"]);
                         by_vector[key] = v;
                         differs = true;
                     }
                 }
+                let along_vectors = (differs && alike).then(|| by_vector.clone());
                 if differs {
                     defs.push(by_vector);
                 }
@@ -2826,6 +2857,13 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 }
                 first.extend(candidates(&variants));
                 first.extend(later);
+                if let Some(vectors) = along_vectors {
+                    for c in &mut first {
+                        c.along_vectors = ["direction1", "direction2"]
+                            .iter()
+                            .all(|key| c.defs[0].get(key) == vectors.get(key));
+                    }
+                }
                 for def in &sensed {
                     for (objects, dressed, provenance) in &variants {
                         let mut def = def.clone();
@@ -2983,6 +3021,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     predicted: None,
                     input_provenance,
                     first: false,
+                    along_vectors: false,
                 }])
             }
             "MoveFeature" => {
@@ -4446,6 +4485,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                             crate::InputProvenance::Unknown
                         },
                         first: false,
+                        along_vectors: false,
                     }),
             );
         }
@@ -4683,6 +4723,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                                 predicted: None,
                                 input_provenance: crate::InputProvenance::Inferred,
                                 first: false,
+                                along_vectors: false,
                             };
                             candidates.push(((set, variant), c));
                         }
@@ -5570,6 +5611,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 predicted: None,
                 input_provenance,
                 first: false,
+                along_vectors: false,
             });
         }
         if threaded.iter().any(|t| t.4.is_some()) {
@@ -5647,6 +5689,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 predicted: sized_change,
                 input_provenance,
                 first: false,
+                along_vectors: false,
             });
             if chamfers.iter().any(|cones| !cones.is_empty()) {
                 candidates.push(Candidate {
@@ -5658,6 +5701,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     predicted: sized_change,
                     input_provenance,
                     first: false,
+                    along_vectors: false,
                 });
             }
             // Or the tube of material between the radii (a little wider on
@@ -5709,6 +5753,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 predicted: sized_change,
                 input_provenance,
                 first: false,
+                along_vectors: false,
             });
         }
         if modelled.is_none() {
@@ -5720,6 +5765,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 predicted: sizes.then_some(0.0),
                 input_provenance,
                 first: false,
+                along_vectors: false,
             });
         }
         Ok((candidates, joined))
@@ -6003,6 +6049,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             predicted: None,
             input_provenance: crate::InputProvenance::Unknown,
             first: false,
+            along_vectors: false,
         };
         let walls: Vec<Option<Cylinder>> = match self.add_all(&candidate, None) {
             Ok(uids) => {
@@ -8111,6 +8158,7 @@ mod coaxial_piece_tests {
 
     impl Kernel for Cylinders {
         type Shape = ();
+        type Instances = mitcad_model::instances::Here;
 
         fn extrude(&self, _: &ExtrudeSpec<'_>) -> Result<(), KernelError> {
             Err(KernelError::Unsupported("extrusions"))
@@ -8249,6 +8297,7 @@ mod end_chamfer_tests {
 
     impl Kernel for Cones {
         type Shape = ();
+        type Instances = mitcad_model::instances::Here;
 
         fn extrude(&self, _: &ExtrudeSpec<'_>) -> Result<(), KernelError> {
             Err(KernelError::Unsupported("extrusions"))
@@ -8420,6 +8469,7 @@ mod end_rounding_tests {
 
     impl Kernel for Rounds {
         type Shape = ();
+        type Instances = mitcad_model::instances::Here;
 
         fn extrude(&self, _: &ExtrudeSpec<'_>) -> Result<(), KernelError> {
             Err(KernelError::Unsupported("extrusions"))

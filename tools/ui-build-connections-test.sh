@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/BuildCommands.cpp app/build/Connections.cpp app/build/BuildCatalog.cpp
 # check-all sources: app/build/BuildLists.cpp app/build/CutListTables.cpp app/library/PartPicker.cpp
+# check-all sources: app/library/JunctionParts.cpp app/library/EmptyList.cpp
 # check-all sources: app/framework/CommandSession.cpp app/framework/CommandPanel.cpp app/framework/TestDriver.cpp
 # check-all sources: core/model/src/build core/model-build core/model-api/src/build.rs
 # check-all sources: core/model-api/src/build_connections.rs core/vcs/src/library tools/cli
@@ -14,10 +15,12 @@
 # tools/ui-scripts/build-connections.mitcad-ui (also run by
 # tools/ui-windows-build-connections-test.ps1 and
 # tools/ui-macos-build-connections-test.sh), with a library of a synthetic
-# profile with a core bore, a screw, a plate and two connections, made here
-# (mitcad-cli; no supplier's files): a crossbar placed between two posts with
-# a connection at both ends, changed at both junctions in Connector, and the
-# ends' codes in the Cut List.
+# profile with a core bore, a screw, a plate and two connections, and a plate
+# and a connection for another slot system, made here (mitcad-cli; no
+# supplier's files): a crossbar placed between two posts with a connection at
+# both ends, changed at both junctions in Connector, the pickers with only
+# what fits, also where nothing does (mitcad#8172), and the ends' codes in the
+# Cut List.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-build-connections-test.sh
@@ -45,6 +48,7 @@ kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'connections driver timed out'; e
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'Placed with 2 connection(s)' 'a crossbar placed with a connection at both ends'
 ui_expect_log ', at 2 junctions, in place of the one there' 'both junctions joined another way at once'
+ui_expect_log 'Part picker empty: nothing fits' "None alone on a profile's end, where nothing fits"
 ui_expect_log ', codes A M5, B M5' "the cut list has the codes of the crossbar's ends"
 ui_expect_log 'TestDriver: done' 'profiles joined while placing, in Connector and in the Cut List'
 ui_finish 'UI connections of profiles'

@@ -8,6 +8,7 @@
 //! nothing outside); the arcs cut a ring in a few moves within the
 //! tolerance.
 
+use super::super::inlay::{InlaySizes, InlayWalls, inlay_shape};
 use super::tests::{assert_inside, deepest_cut, op_of, rect, sampled_cuts, vbit};
 use super::*;
 use crate::stock::{Grid, Simulation, simulate};
@@ -41,6 +42,7 @@ fn clear_op(op: &VCarveOp, v_bit: &Tool, allowance: f64) -> VCarveClearOp {
         heights: op.heights,
         cutting: op.cutting,
         entry: Entry::Plunge,
+        inlay: op.inlay.clone(),
     }
 }
 
@@ -478,5 +480,133 @@ fn arcs_keep_the_cone_inside_where_the_width_changes() {
         assert!(s.moves <= s.line_moves, "{s:?}");
         assert!(s.max_xy_error <= op.tolerance + 1e-9, "{s:?}");
         assert_inside(&op, &tool, &carved.toolpath);
+    }
+}
+
+/// The deepest any cut of the program goes into what stands of a solid
+/// stock then (its top at Z 0), on a grid of 0.25 mm. An end mill takes all
+/// that stands at a place at once. A cone comes down on it along its flank,
+/// a little with every step of the way: its cut, from one rapid to the next,
+/// counts from what stood before it.
+fn deepest_bite(from: [f64; 2], to: [f64; 2], ops: &[(&Tool, &Toolpath)]) -> f64 {
+    const STEP: f64 = 0.25;
+    let n = [0, 1].map(|k| ((to[k] - from[k]) / STEP).round() as i64 + 1);
+    let mut top = vec![0.0_f64; (n[0] * n[1]) as usize];
+    let mut worst: f64 = 0.0;
+    for (tool, path) in ops {
+        let radius = tool.radius();
+        let cone = matches!(tool.shape, ToolShape::VBit { .. });
+        let over = |r: f64| match tool.shape {
+            ToolShape::VBit {
+                angle,
+                tip_diameter,
+            } => (r - tip_diameter / 2.0).max(0.0) / (angle / 2.0).to_radians().tan(),
+            _ => 0.0,
+        };
+        // Each rapid with the cutting moves after it.
+        let cuts = path
+            .moves
+            .chunk_by(|_, next| !matches!(next, Move::Rapid { .. }))
+            .map(|moves| Toolpath {
+                moves: moves.to_vec(),
+                ..Toolpath::default()
+            });
+        for cut in cuts {
+            let before = top.clone();
+            for p in sampled_cuts(&cut, 0.1) {
+                // Only as far round as it is under the surface.
+                let reach = match tool.shape {
+                    ToolShape::VBit {
+                        angle,
+                        tip_diameter,
+                    } => tip_diameter / 2.0 + (-p[2]).max(0.0) * (angle / 2.0).to_radians().tan(),
+                    _ => radius,
+                };
+                let near = |k: usize| {
+                    let mid = (p[k] - from[k]) / STEP;
+                    let r = reach.min(radius) / STEP;
+                    (mid - r).ceil().max(0.0) as i64..=((mid + r).floor() as i64).min(n[k] - 1)
+                };
+                for j in near(1) {
+                    for i in near(0) {
+                        let (x, y) = (from[0] + STEP * i as f64, from[1] + STEP * j as f64);
+                        let r = (x - p[0]).hypot(y - p[1]);
+                        if r > radius {
+                            continue;
+                        }
+                        let z = p[2] + over(r);
+                        let at = (j * n[0] + i) as usize;
+                        if z < top[at] {
+                            let stood = if cone { before[at] } else { top[at] };
+                            worst = worst.max(stood - z);
+                            top[at] = z;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    worst
+}
+
+#[test]
+fn maximum_stepdown_runs_the_end_mill_and_the_v_bit_in_passes() {
+    // An inlay's piece (mitcad#8015): 3.5 mm of solid material over its
+    // Start Depth, 5.5 mm in all, by the V-bit alone and after one and two
+    // clearance tools. An ordinary V-Carve's first pass would go 4.5 mm in.
+    let sizes = InlaySizes {
+        pocket_depth: 4.0,
+        bottom_gap: 0.5,
+        surface_gap: 2.0,
+        border_width: 9.0,
+    };
+    let source = op_of(vec![rect(0.0, 0.0, 8.0, 6.0)]).areas;
+    let shape = inlay_shape(&source, InlayHalf::Piece, &sizes, InlayWalls::Sloping).unwrap();
+    let op = VCarveOp {
+        areas: shape.areas,
+        start_depth: shape.start_depth,
+        flat_depth: Some(shape.flat_depth),
+        step_down: Some(1.0),
+        inlay: Some(shape.fit),
+        ..op_of(Vec::new())
+    };
+    let v = vbit(90.0, 0.0, 12.0);
+    let (mill4, mill3) = (Tool::flat_end_mill(1, 4.0), Tool::flat_end_mill(2, 3.0));
+    let (from, to) = ([-10.0, -10.0], [18.0, 16.0]);
+    let sim = |ops: Vec<ProgramOp>| {
+        let mut program = Program::new("Inlay", 10.0);
+        program.operations = ops;
+        let grid = Grid::covering(from, to, 0.1);
+        simulate(&program, HeightMap::flat(grid, -10.0, 0.0), None, |_, _| {})
+    };
+    let first = vcarve_clearance(&clear_op(&op, &v, 0.0), &mill4, None).unwrap();
+    let left = sim(vec![program_op("Clearance", &mill4, &first)]).stock;
+    let second = vcarve_clearance(&clear_op(&op, &v, 0.0), &mill3, Some(&left)).unwrap();
+    let carve = |by: &[(f64, f64)]| vcarve(&after(&op, by), &v).unwrap().toolpath;
+    let (alone, one, two) = (
+        carve(&[]),
+        carve(&[(2.0, 0.0)]),
+        carve(&[(2.0, 0.0), (1.5, 0.0)]),
+    );
+    for (label, ops) in [
+        ("no clearance tool", vec![(&v, &alone)]),
+        ("one clearance tool", vec![(&mill4, &first), (&v, &one)]),
+        (
+            "two clearance tools",
+            vec![(&mill4, &first), (&mill3, &second), (&v, &two)],
+        ),
+    ] {
+        let bite = deepest_bite(from, to, &ops);
+        assert!((0.8..1.02).contains(&bite), "{label}: {bite} mm in a pass");
+        let cut = sim(ops.iter().map(|(t, p)| program_op(label, t, p)).collect());
+        assert!(cut.rapid_cuts.is_empty(), "{label}: {:?}", cut.rapid_cuts);
+        assert!((cut.stock.lowest() + 5.5).abs() < 0.01, "{label}");
+        // The outline's size at Start Depth, the face 3.5 mm smaller a side
+        // (the 6 mm wide piece ends in a ridge 3 mm over it).
+        for k in 0..=10 {
+            let d = -1.5 + 0.4 * f64::from(k);
+            let z = z_at(&cut, 4.0, d);
+            assert!((z + 3.5 - d).abs() < 0.12, "{label}: {z} at {d}");
+        }
     }
 }

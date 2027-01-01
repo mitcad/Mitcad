@@ -1243,7 +1243,8 @@ pub fn import_3dm_report_passes(json: &str) -> bool {
 /// Writes a model of the reader's test writer for the import's tests: the
 /// sample model (`mitcad_3dm::testfile::sample`, `test_case` empty) or a
 /// case of `mitcad_3dm::testfile::test_case` (`block-in-itself`,
-/// `plane-surfaces`, `subd`, `block-hidden-layer`, `block-scaled`).
+/// `plane-surfaces`, `subd`, `block-hidden-layer`, `block-scaled`,
+/// `pole-faces`).
 pub fn import_3dm_write_test_file(path: &str, test_case: &str) -> Result<(), ApiError> {
     let bytes = mitcad_3dm::testfile::test_case(test_case)
         .ok_or_else(|| ApiError(format!("unknown test case {test_case}")))?;

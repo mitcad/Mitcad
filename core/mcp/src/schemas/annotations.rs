@@ -177,13 +177,14 @@ fn format(edit: bool) -> Value {
             "replace": {"type": ["string", "null"], "description": "A text in place of the value and its tolerance"},
             "length_display": {"type": ["string", "null"], "enum": ["decimal", "fractional_inches", "feet_inches", "mm", "cm", "m", "in", "ft", null], "description": "Its own Length Display over its sheet's: decimals of the sheet's unit, fractional inches (122 1/2\"), feet and fractional inches (10' 2 1/2\") or decimals of a unit; null: the sheet's (a drawing's Length Display on an inch or foot sheet)"},
             "fraction_precision": {"type": ["integer", "null"], "enum": [2, 4, 8, 16, 32, 64, null], "description": "The denominator its fractions are rounded to (1/2 to 1/64 inch); null: the drawing's"},
-            "alternate_units": {"type": ["string", "null"], "enum": ["fractional_inches", "feet_inches", "mm", "cm", "m", "in", "ft", null], "description": "Display alternate units: the length again after its own, 12 mm / .47 in or 12 mm / 1/2\"; null: none"}
+            "alternate_units": {"type": ["string", "null"], "enum": ["off", "fractional_inches", "feet_inches", "mm", "cm", "m", "in", "ft", null], "description": "Alternate Units: the length again after its own, 12 mm / .47 in or 12 mm / 1/2\"; off: none; null: the drawing's (none in the model)"}
         },
         "additionalProperties": false
     })
 }
 
-fn tolerance() -> Value {
+/// A dimension's tolerance, a sketch dimension's too (mitcad#8219).
+pub(super) fn tolerance() -> Value {
     json!({
         "description": "A dimension's tolerance, mm for lengths and degrees for angles: {\"type\": \"symmetric\", \"value\"}, {\"type\": \"deviations\" or \"limits\", \"upper\", \"lower\"}, or {\"type\": \"fit\", \"code\" (ISO 286, H7, g6), \"deviations\"}",
         "type": "object",
@@ -313,6 +314,7 @@ fn annotation(command: &str) -> Option<Value> {
                 "color": color(),
                 "group": {"type": ["string", "null"], "description": "A group's name; null: none"},
                 "visible": {"type": "boolean", "description": "Shown"},
+                "shows": choice(&["full", "name", "number"], "How it is shown on the model: in full, by its name or by its number; drawings and STEP files always have it in full"),
                 "a": pick("The first pick"),
                 "b": {"description": "The second pick; null: none", "anyOf": [pick("The second pick"), {"type": "null"}]},
                 "plane": {"description": "Its plane; null: chosen from the picks", "anyOf": [plane(), {"type": "null"}]},

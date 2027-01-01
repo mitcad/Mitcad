@@ -184,6 +184,9 @@ public:
 
   explicit ParameterForm(Sink sink, QWidget* parent = nullptr);
   ~ParameterForm() override;
+  // The sink forgotten, for an owner that goes before the form: a field left
+  // as its window closes still commits.
+  void detach() { m_sink = nullptr; }
 
   // The compact form of the Published Parameters card (above); before
   // setForm.

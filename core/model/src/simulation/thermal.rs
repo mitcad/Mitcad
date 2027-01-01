@@ -428,9 +428,13 @@ pub fn thermal_problem(
         conditions.push(ThermalCondition { name: owner, kind });
     }
     // Bonded contacts conduct (mitcad#3332).
-    let contacts = solver_contacts_of(&inputs.contacts, inputs.contact_tolerance, |owner, at| {
-        joined.selection(owner, at).map(|picked| picked.faces)
-    })?;
+    let contacts = solver_contacts_of(
+        &inputs.contacts,
+        inputs.contact_tolerance,
+        |owner, at| joined.selection(owner, at).map(|picked| picked.faces),
+        // Refused by the check: no body touches itself in a thermal study.
+        |_| Vec::new(),
+    )?;
     Ok(ThermalProblem {
         mesh: joined.mesh.clone(),
         bodies: joined.bodies.clone(),

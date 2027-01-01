@@ -1,0 +1,33 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#8035: a block's sides drafted to a point, its angle a formula's, with the real kernel. Box1 (F1) 30 x 30 x 20 mm; Draft1 (F2) leans its four sides in about the bottom by the parameter lean = atan(15 / 20): a pyramid, 6000 mm3, the top gone. Fillet1 (F3) rounds a bottom edge. The angle made smaller (10 deg: the top is back) and set to the formula again keeps the rounding; one too steep (45 deg) is refused with the largest that fits, and the formula after it builds the pyramid again. The geometry is geometry.draft_to_a_point."},
+  {"cmd": "add_parameter", "name": "lean", "unit": "deg", "expression": "atan(15 / 20)"},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "box", "plane": "xy", "corner": [-15, -15], "length": 30,
+    "width": 30, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "draft", "body": "F1.b0",
+    "faces": ["F1:side0", "F1:side1", "F1:side2", "F1:side3"], "plane": "xy", "angle": "lean"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"expect": {"body": "F1.b0", "volume": 6000.0, "tolerance": 1e-8, "no_face": "F1:top"}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "fillet", "body": "F1.b0", "edges": ["E{F1:bottom|F1:side0}"],
+    "radius": 1}},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"expect": {"body": "F1.b0", "has_face": "F3:fillet(E{F1:bottom|F1:side0})", "no_face": "F1:top"}},
+
+  {"comment": "A smaller angle: a top again, the rounding kept."},
+  {"cmd": "set_parameter", "name": "lean", "expression": "10 deg"},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"expect": {"body": "F1.b0", "has_face": "F1:top"}},
+  {"expect": {"body": "F1.b0", "has_face": "F3:fillet(E{F1:bottom|F1:side0})"}},
+
+  {"comment": "Too steep: refused with the largest angle that fits."},
+  {"cmd": "set_parameter", "name": "lean", "expression": "45 deg"},
+  {"expect": {"feature": "F2", "status": "error", "error_contains": "the largest angle that fits is 36.8698 degrees"}},
+
+  {"comment": "Back to the point."},
+  {"cmd": "set_parameter", "name": "lean", "expression": "atan(15 / 20)"},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"expect": {"body": "F1.b0", "has_face": "F3:fillet(E{F1:bottom|F1:side0})", "no_face": "F1:top"}},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F1.b0"], "intersections": false},
+    "result": {"bodies": [{"valid": true}]}}}
+]

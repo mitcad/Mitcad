@@ -706,7 +706,13 @@ QByteArray displayMeshStoreOptions() {
              .toUtf8() +
          // Small circles by their size or not (mitcad#879): a design meshed
          // with the other choice is meshed again, not shown with its meshes.
-         QStringLiteral(" small_circles=%1").arg(options.small_circle_segments).toUtf8();
+         QStringLiteral(" small_circles=%1").arg(options.small_circle_segments).toUtf8() +
+         // Freeform faces kept on their surface (mitcad#8095): meshes stored
+         // before may have triangles straight across one, and are made again.
+         QByteArrayLiteral(" on_surface=1") +
+         // A curved face that failed made again (mitcad#8122): meshes stored
+         // before may have a hole where it is.
+         QStringLiteral(" coarser_on_failure=%1").arg(options.coarser_on_failure ? 1 : 0).toUtf8();
 }
 
 DisplayRemeshing remeshForDisplay(const DisplayShapes& shapes, ModelJob& job) {
@@ -1363,6 +1369,12 @@ void noteFacesLeftOut(QJsonObject& answer, const DisplayMeshing& meshing) {
                                                       "out of the preview; the shape may be malformed. Try a "
                                                       "smaller size.")}});
   answer.insert(QStringLiteral("notices"), notices);
+}
+
+bool facesLeftOut(const QJsonObject& report) {
+  const QJsonArray notices = report.value(QStringLiteral("notices")).toArray();
+  return std::any_of(notices.begin(), notices.end(),
+                     [](const QJsonValue& notice) { return notice.toObject().value(kFacesLeftOut).toBool(); });
 }
 
 bool dropFacesLeftOut(QJsonObject& report, const DisplayShapes& drawn) {

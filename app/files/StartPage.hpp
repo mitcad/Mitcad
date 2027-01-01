@@ -335,6 +335,11 @@ public:
     // once it is only there.
     std::function<void(const QString& root, const QString& path, std::function<void(const QString& file)> moved)>
         moveDesign;
+    // A design card's Version History… (mitcad#8207), as the Projects
+    // panel's (`path` absolute): the design is not opened for it. Whether
+    // the file is in a project with versions.
+    std::function<void(const QString& path)> versionHistory;
+    std::function<bool(const QString& path)> hasVersions;
     // A folder's Rename… and Delete (mitcad#6695), as renameDesign and
     // deleteDesign; Delete's question counts the designs of `project`, as
     // the page read it.
@@ -373,6 +378,12 @@ public:
   void hidePage();
   // The list read again (a design opened, saved or pinned elsewhere).
   void refresh();
+  // What a rename or move did (paths relative to the project at `root`), as
+  // the window learnt it from the command's answer: the project's cards and
+  // folders have the new paths at once and keep their places until the
+  // projects are read again, so that a click made during the command opens
+  // what it was aimed at (mitcad#8188).
+  void entryMoved(const QString& root, const QString& from, const QString& to);
   // Only the projects read again (their marks after a background sync,
   // mitcad#2348).
   void reloadProjects() { loadProjects(); }
@@ -483,7 +494,8 @@ private:
   // New Folder fit the row, else as icons alone (mitcad#7844).
   void fitPlaceRow();
   // The tree of a project's folders (built again only when the project or
-  // its folders changed), its folder shown unfolded and selected.
+  // its folders changed), its folder shown selected. The folder is unfolded
+  // and scrolled to only when it is another place than before.
   void rebuildTree(const ProjectRow& project);
   void togglePin(const start::Card& card);
   void removeDesign(const start::Card& card);
@@ -686,6 +698,8 @@ private:
   QScrollArea* m_listScroll = nullptr; // m_listSide's own scroll area (mitcad#6967)
   QWidget* m_placeSplit = nullptr;   // the tree and m_listScroll; shown only while one of them is
   QString m_treeShape;               // what the tree was built of (rebuildTree)
+  QString m_treeRoot;                // the project whose folders it has
+  std::optional<QString> m_treePlace; // the folder it was last unfolded and scrolled to (rebuildTree)
   bool m_treeBuilding = false;
   QWidget* m_folders = nullptr;
   QGridLayout* m_folderGrid = nullptr;
@@ -754,6 +768,16 @@ private:
   quint64 m_firstApplied = 0;
   QString m_firstRoot;
   bool m_shownEarlier = false;
+  // The moves since the newest whole read applied, each with the number of
+  // reads begun before it: those may still have the old paths (entryMoved).
+  struct Move {
+    quint64 reads = 0;
+    QString root;
+    QString from;
+    QString to;
+  };
+  QVector<Move> m_moves;
+  void applyMoves(QVector<ProjectRow>& projects, quint64 serial) const;
   QString m_loggedList;
   QString m_loggedProjects;
   QString m_loggedPlace;

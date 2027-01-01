@@ -132,7 +132,7 @@ git(tag v1.1.0)
 
 # Fetched from the folder, shown and searched.
 cli(ok library fetch "${library}")
-expect("Fetched library Mitcad parts \\(mitcad-parts\\)" "the fetch")
+expect("Fetched library MitCad parts \\(mitcad-parts\\)" "the fetch")
 expect("Versions: v1.1.0 \\([0-9a-f]+\\), v1.0.0" "the versions after the fetch")
 cli(ok library show mitcad-parts --rev v1.0.0)
 expect("iso4762 Hexagon socket head cap screw \\(ISO 4762 / DIN 912\\): screws/iso4762.mitcad, [0-9]+ sizes \\(default M5x16\\)"

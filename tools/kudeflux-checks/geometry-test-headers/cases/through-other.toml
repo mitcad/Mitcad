@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+about = "a header of MitCad in another header of the tests, which check_core.hpp includes"
+want = [{ line = 3, message = "Includes MitCad's mitcad/geometry/shape.hpp: check_core.hpp and port/port_test.hpp lead here, and the port's tests test OCCT alone. A test that needs it includes it itself, or check.hpp does." }]
+
+[[args]]
+path = "geometry/tests/plate.hpp"
+text = '''
+#pragma once
+#include <string>
+#include "mitcad/geometry/shape.hpp"
+'''
+
+[host.files]
+"geometry/tests/check_core.hpp" = '''
+#pragma once
+#include "plate.hpp"
+'''

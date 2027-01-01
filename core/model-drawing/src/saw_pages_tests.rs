@@ -54,14 +54,6 @@ fn the_cuts_are_told_in_the_order_they_are_made() {
 }
 
 #[test]
-fn what_is_over_counts_the_kerfs_between_the_parts() {
-    let page = shelves();
-    // 1220 - 605 - 4 - 605, and 2076 - 5 x 405 - 4 x 4.
-    assert_eq!(spare(&page.piece, 0, 4.0), Some(6.0));
-    assert_eq!(spare(&page.piece, 1, 4.0), Some(35.0));
-}
-
-#[test]
 fn a_strip_wider_than_its_part_leaves_its_rest_over() {
     // A side 600 wide and a strip of 616 with a shelf 600 wide in it.
     let sheet = piece(
@@ -81,6 +73,12 @@ fn a_strip_wider_than_its_part_leaves_its_rest_over() {
     );
     assert_eq!(spare(&sheet, 0, 4.0), Some(16.0));
     assert_eq!(spare(&sheet, 1, 4.0), None);
+
+    // The kerfs between the parts are not over: 1220 - 605 - 4 - 605, and
+    // 2076 - 5 x 405 - 4 x 4.
+    let page = shelves();
+    assert_eq!(spare(&page.piece, 0, 4.0), Some(6.0));
+    assert_eq!(spare(&page.piece, 1, 4.0), Some(35.0));
 }
 
 #[test]

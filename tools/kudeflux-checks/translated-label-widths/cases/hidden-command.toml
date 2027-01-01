@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: MIT
+about = "a command with hiddenInUi has no button: its translation is no toolbar label"
+want = []
+
+[[args]]
+path = "app/translations/mitcad_cs.ts"
+text = '''
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="cs">
+<context>
+    <name>QObject</name>
+    <message>
+        <source>Edit Named View</source>
+        <translation>Upravit pojmenovaný pohled</translation>
+    </message>
+    <message>
+        <source>Edit View</source>
+        <translation>Upravit pojmenovaný pohled</translation>
+    </message>
+</context>
+</TS>
+'''
+
+[host.files]
+"app/framework/RibbonLabels.cpp" = '''
+const std::pair<const char*, const char*> kShortLabels[] = {
+};
+const std::pair<const char*, const char*> kEdgeNameLabels[] = {
+};
+'''
+"app/view/EditNamedView.cpp" = '''
+CommandDef editNamedViewCommand() {
+  CommandDef def;
+  def.id = QStringLiteral("view.edit_named_view");
+  def.name = QObject::tr("Edit Named View");
+  def.hiddenInUi = true;
+  return def;
+}
+CommandDef editViewCommand() {
+  CommandDef def;
+  def.id = QStringLiteral("view.edit");
+  def.name = QObject::tr("Edit View");
+  def.hiddenInUi = true;
+  return def;
+}
+'''
+"app/resources/layout/default.json" = '''
+{"unplaced": ["view.edit_named_view", "view.edit"]}
+'''

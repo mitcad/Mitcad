@@ -129,6 +129,20 @@ QString propertiesSizeText(const PropertiesPoint& size, const QString& unit);
 // A point in the design's unit: "(10, 20, 5) mm".
 QString propertiesPointText(const PropertiesPoint& point, const QString& unit);
 
+// A component's or an occurrence's mass override where it stands for its
+// bodies (mitcad#5822): what the user calls it, its mass, center and
+// principal moments (none when they could not be had) and how many placed
+// bodies it covers.
+struct PropertiesOverride {
+  QString name;
+  double mass = 0.0;
+  std::optional<PropertiesPoint> center;
+  std::optional<PropertiesPoint> moments;
+  bool manualCenter = false;
+  bool manualInertia = false;
+  int bodies = 0;
+};
+
 // One placed body of the answer.
 struct PropertiesBody {
   QString uid;
@@ -181,21 +195,13 @@ struct PropertiesBody {
   bool inertiaUnavailable = false;
   std::optional<double> calculatedMass;
   QString coveredBy;
+  // That override, when it stands for this body alone (mitcad#8185): the
+  // part's values, which its row and its details show in place of the body's
+  // own above. None where it stands for several: no one body has its mass.
+  std::optional<PropertiesOverride> cover;
   // The mass the body adds to the total (`counted_mass`): its own, or for
   // a covered body its override's share (all of it on the first one).
   std::optional<double> countedMass;
-};
-
-// A component's or an occurrence's mass override where it stands for its
-// bodies (mitcad#5822): what the user calls it, its mass, center (none
-// when it could not be had) and how many placed bodies it covers.
-struct PropertiesOverride {
-  QString name;
-  double mass = 0.0;
-  std::optional<PropertiesPoint> center;
-  bool manualCenter = false;
-  bool manualInertia = false;
-  int bodies = 0;
 };
 
 // Several bodies together.
@@ -238,20 +244,23 @@ struct PropertiesReport {
 };
 
 // The report of the model's `properties` answer; `materialNames` gives a
-// built-in material's name as the language shows it by its id (another
-// keeps its id).
+// built-in material's name as the language shows it by its id. Another
+// material has the answer's `material_name` as it is, the name the user gave
+// (mitcad#8208), and its id only where the answer has none.
 PropertiesReport propertiesReport(const QJsonObject& answer, const QHash<QString, QString>& materialNames);
 
 // Whether two bodies count as one part in the table: the same material
 // (or both none) and the same volume, and either the same body in another
 // occurrence, the same placed part (`part`) or the same size along the
-// design's axes, within 1e-6 mm; bodies whose masses were entered by hand
-// only with the same mass, and covered bodies only by the same override
-// (mitcad#5822).
+// design's axes, within 1e-6 mm; parts whose masses were entered by hand
+// only with the same mass, and bodies counted in one override with others
+// only by the same override (mitcad#5822, mitcad#8185).
 bool propertiesEqual(const PropertiesBody& a, const PropertiesBody& b);
 
 // The table's column headings and a row's cells: quantity, name,
-// material, mass (each; empty without a material), volume and size.
+// material, mass (of each, as the totals count it: the manual one of the
+// body or of the component it is; for a body of a component with several,
+// what it is counted in; empty without a material), volume and size.
 QStringList propertiesHeadings();
 QStringList propertiesRowCells(const PropertiesReport& report, int row, const PropertiesUnits& units);
 

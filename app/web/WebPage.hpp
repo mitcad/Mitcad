@@ -26,6 +26,7 @@
 // seen from the front, right and above), "created" (UTC, ISO 8601),
 // "generator" ("MitCad <version>")}.
 
+#include <functional>
 #include <vector>
 
 #include <QByteArray>
@@ -59,6 +60,9 @@ struct PageOptions {
   // page shows the design as the view does. A file of the design's bodies
   // (glTF) leaves it out unless it is named.
   bool references = true;
+  // Every visible body or none: one that cannot be meshed throws instead of
+  // being left out with a warning (mitcad#8141).
+  bool whole = false;
 };
 
 struct PageResult {
@@ -98,6 +102,13 @@ PageResult writePageOfFile(const QString& designPath, const QString& path, const
 // designs (mitcad#2387). The title and the texture folder default to the
 // design's name and folder. Usable from a worker thread.
 GltfResult writeGltfOfFile(const QString& designPath, const QString& path, const GltfOptions& options);
+
+// A design file loaded so as a library component's 3D view at `path`
+// (web/ComponentView.hpp, mitcad#8141): in its default size, at most
+// `maxBytes` large. `cancelled` is asked before each try. Usable from a
+// worker thread.
+GltfResult writeComponentViewOfFile(const QString& designPath, const QString& path, qint64 maxBytes,
+                                    const std::function<bool()>& cancelled);
 
 // The page from a data JSON object (the format above, "glb" filled) — used
 // by both and by tests. Empty when a viewer file is missing from the

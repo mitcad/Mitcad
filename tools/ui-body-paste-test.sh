@@ -3,6 +3,7 @@
 # check-all sources: app/browser/BrowserController.cpp app/browser/BrowserController.hpp app/MainWindowContextMenu.cpp
 # check-all sources: app/WindowManager.cpp app/framework/TestDriver.cpp app/framework/TestDriverDocumentWindows.cpp
 # check-all sources: core/model/src/document/body_paste.rs core/model-api/src/body_paste.rs tools/cli
+# check-all sources: core/model/src/document/component_paste.rs
 # check-all sources: tools/ui-scripts/body-paste.mitcad-ui tools/ui-scripts/body-paste-library.json
 # check-all sources: tools/ui-scripts/body-paste-plate.json
 # Copy and Paste of bodies between designs (mitcad#4094) through the real
@@ -11,7 +12,8 @@
 # one design window paste into another window's active component as two bodies
 # at the same relative placement, Move/Copy places them, Combine cuts with
 # them, Undo takes the paste back in one step and the design copied from does
-# not change; an occurrence copied alone pastes as its body.
+# not change; an occurrence copied alone pastes as its body, and with Paste
+# New as a component (mitcad#8101).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-body-paste-test.sh
@@ -49,6 +51,7 @@ body_paste() {
   ui_expect_log 'Placed 2 pasted bodies (Paste 2 Bodies)' "$name: pasted into the other design and placed"
   ui_expect_log 'Undo: Paste 2 Bodies' "$name: Undo takes the paste back in one step"
   ui_expect_log 'Paste of 1 copied bodies cancelled' "$name: the nut's occurrence pasted as its body, Cancel takes it back"
+  ui_expect_log 'Undo: Paste New Nut:1' "$name: Paste New makes the component in one undo step"
   ui_expect_log 'TestDriver: quit' "$name: every step ran"
 }
 

@@ -4,6 +4,7 @@
 # check-all sources: app/browser/ParametersDialog.cpp app/print/MaterialsDialog.cpp tools/cli
 # check-all sources: app/MainWindowPanelLayouts.cpp app/framework/TestDriver.cpp app/framework/WindowStyle.cpp
 # check-all sources: tools/ui-scripts/design-tab-windows.mitcad-ui tools/ui-scripts/parameters-window-place.json
+# check-all sources: tools/ui-scripts/parameter-tabs.json
 # A design's modeless windows go and come with its tab, and an open
 # Parameters window shows the design in sight (mitcad#6691, GitHub
 # mitcad/Mitcad#1932) in the build VM, as tools/ui-design-tab-windows-test.sh
@@ -23,6 +24,8 @@ Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $work | Out-Null
 & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/parameters-window-place.json') --save (Join-Path $work 'bracket.mitcad')
 if ($LASTEXITCODE -ne 0) { Ui-Fail 'bracket.mitcad was not made' }
+& $Cli run (Join-Path $PSScriptRoot 'ui-scripts/parameter-tabs.json') --save (Join-Path $work 'screws.mitcad')
+if ($LASTEXITCODE -ne 0) { Ui-Fail 'screws.mitcad was not made' }
 # Forward slashes, as the app writes paths.
 $env:MITCAD_TEST_WORK = $work.Replace('\', '/')
 $env:MITCAD_TEST_STEP_MS = '100'

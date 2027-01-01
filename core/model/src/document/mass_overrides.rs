@@ -24,7 +24,9 @@
 //! placement: a whole-design total counts every component override, the
 //! component itself and those below it count when a component is measured,
 //! and a body measured alone counts only its own. So a child keeps its own
-//! values for separate inspection.
+//! values for separate inspection. At each target this design's own
+//! override counts first, then the one that the design linked there gives
+//! (`linked_masses.rs`), so Restore shows that one again.
 //!
 //! **What an override gives** ([`overridden_properties`]): the mass; the
 //! center given, else the calculated one; the inertia given, else the
@@ -285,6 +287,21 @@ pub struct AppliedMass {
     /// of the body's path place the overridden component (the path's
     /// first that many); none for a body's.
     pub depth: Option<usize>,
+    /// The linked component whose design gives it (mitcad#8185); None: it is
+    /// this design's own.
+    pub inherited: Option<ComponentUid>,
+    /// The bodies of the component that it stands for, of a component of a
+    /// linked design that came in as bodies alone. Empty: all it holds.
+    pub part: Vec<BodyUid>,
+}
+
+impl AppliedMass {
+    /// What it counts once for, of a body placed by `path`: the placement of
+    /// the overridden component, and its part of it; None for a body's.
+    pub fn group(&self, path: &[OccurrenceUid]) -> Option<(Vec<OccurrenceUid>, Vec<BodyUid>)> {
+        let depth = self.depth?;
+        Some((path[..depth].to_vec(), self.part.clone()))
+    }
 }
 
 impl DocState {
@@ -303,24 +320,29 @@ impl DocState {
 
     /// The overrides of the body `old`, everywhere and at one placement,
     /// are those of `new`, which took its place in its component (Convert
-    /// to Features, mitcad#6308).
+    /// to Features, mitcad#6308), before any `new` came with.
     #[doc(hidden)]
     pub fn replace_mass_body(&mut self, old: BodyUid, new: BodyUid) {
         if self.mass_overrides.is_empty() {
             return;
         }
-        let overrides = std::mem::take(&mut self.mass_overrides);
-        self.mass_overrides = overrides
-            .into_iter()
-            .map(|(target, value)| {
-                let target = match target {
-                    MassTarget::Body(body) if body == old => MassTarget::Body(new),
-                    MassTarget::BodyAt(body, path) if body == old => MassTarget::BodyAt(new, path),
-                    other => other,
-                };
-                (target, value)
-            })
-            .collect();
+        let of_old = |target: &MassTarget| match target {
+            MassTarget::Body(body) | MassTarget::BodyAt(body, _) => *body == old,
+            _ => false,
+        };
+        let (moved, mut kept): (BTreeMap<_, _>, BTreeMap<_, _>) =
+            std::mem::take(&mut self.mass_overrides)
+                .into_iter()
+                .partition(|(target, _)| of_old(target));
+        // One the new body came with (its source's own) gives way.
+        kept.extend(moved.into_iter().map(|(target, value)| {
+            let target = match target {
+                MassTarget::BodyAt(_, path) => MassTarget::BodyAt(new, path),
+                _ => MassTarget::Body(new),
+            };
+            (target, value)
+        }));
+        self.mass_overrides = kept;
     }
 
     /// Whether a target names what the design has (a body by its feature).
@@ -365,15 +387,24 @@ impl<K: Kernel> Document<K> {
         path: &[OccurrenceUid],
         from: usize,
     ) -> Option<AppliedMass> {
-        let overrides = &self.state.mass_overrides;
-        if overrides.is_empty() {
+        if !self.state.has_masses() {
             return None;
         }
+        // At one target this design's own first, then its linked design's.
         let found = |target: MassTarget, depth: Option<usize>| {
-            overrides.get(&target).map(|value| AppliedMass {
+            let (value, inherited) = match self.mass_override(&target) {
+                Some(value) => (*value, None),
+                None => {
+                    let (from, value) = self.inherited_mass_override(&target)?;
+                    (value, Some(from))
+                }
+            };
+            Some(AppliedMass {
                 target,
-                value: *value,
+                value,
                 depth,
+                inherited,
+                part: Vec::new(),
             })
         };
         let assembly = &self.state.assembly;
@@ -385,6 +416,25 @@ impl<K: Kernel> Document<K> {
                 });
             if applied.is_some() {
                 return applied;
+            }
+        }
+        // A component of a linked design that came in as bodies alone: inside
+        // the component that holds them, so also when that is measured.
+        if from <= path.len().saturating_add(1)
+            && let Some(part) = self.state.inherited_part(body)
+        {
+            let holder = path
+                .last()
+                .and_then(|o| assembly.occurrence(*o))
+                .map(|o| MassTarget::Component(o.component));
+            if holder.is_none_or(|holder| holder == part.target) {
+                return Some(AppliedMass {
+                    target: part.target,
+                    value: part.value,
+                    depth: Some(path.len()),
+                    inherited: Some(part.from),
+                    part: part.bodies,
+                });
             }
         }
         if !path.is_empty()
@@ -406,7 +456,7 @@ impl<K: Kernel> Document<K> {
         component: ComponentUid,
         path: &[OccurrenceUid],
     ) -> Option<AppliedMass> {
-        if self.state.mass_overrides.is_empty() {
+        if !self.state.has_masses() {
             return None;
         }
         let above = if component.is_root() {
@@ -437,6 +487,17 @@ impl<K: Kernel> Document<K> {
             MassTarget::Component(component) => assembly.name(*component),
             MassTarget::Occurrence(path) => assembly.path_name(path),
         }
+    }
+
+    /// What the user calls what an override stands for: its target, with the
+    /// bodies when it is a part of a component.
+    pub fn applied_mass_name(&self, applied: &AppliedMass) -> String {
+        let name = self.mass_target_name(&applied.target);
+        if applied.part.is_empty() {
+            return name;
+        }
+        let bodies: Vec<String> = applied.part.iter().map(|b| self.body_name(*b)).collect();
+        format!("{name} ({})", bodies.join(", "))
     }
 
     /// Sets a target's override, or with None restores the calculated

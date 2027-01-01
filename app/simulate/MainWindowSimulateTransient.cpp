@@ -450,6 +450,7 @@ void MainWindow::animateSimulationTimes(const QJsonObject& field) {
   m_simulationTimeLow = own ? m_simulationShown.rangeMin : extreme("lowest");
   m_simulationTimeHigh = own ? m_simulationShown.rangeMax : extreme("highest");
   m_simulationTimeField = field;
+  m_simulationTimeField.remove(QStringLiteral("path")); // the shown picture's scene has it (mitcad#8145)
   m_simulationTimeField.insert(QStringLiteral("query"), QStringLiteral("simulation_field"));
   m_simulationTimeTick = 0;
   if (m_simulationTimeTimer == nullptr) {
@@ -489,6 +490,7 @@ void MainWindow::showSimulationTimePicture() {
       simulate::showInUnits(mesh, simulate::unitsFor(lengthUnit()));
       mesh.title = tr("Temperature");
       nameSimulationTime(mesh, answer);
+      mesh.quantityTitle = mesh.title;
     } catch (const std::exception& e) {
       why = modelText(e);
     }
@@ -502,6 +504,7 @@ void MainWindow::showSimulationTimePicture() {
       return;
     }
     mesh.current = m_simulationShown.current;
+    mesh.scene = m_simulationShown.scene; // the path: the bodies stay where they are
     mesh.showMarkers = m_simulationMarkers;
     mesh.bands = m_simulationShown.bands;
     mesh.colorScale = m_simulationShown.colorScale;
@@ -515,6 +518,7 @@ void MainWindow::showSimulationTimePicture() {
                                .arg(str(m_simulationTimeField, "study"));
     }
   }
+  m_viewer->noteModelMoves();
   m_viewer->setSimulationResults(m_simulationTimePictures.at(picture));
   ++m_simulationTimeTick;
 }

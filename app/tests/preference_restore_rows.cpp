@@ -50,6 +50,7 @@ QStringList keptRows() {
       // Texts beside a setting: nothing to reset.
       QStringLiteral("text:Recovery folder:"),
       QStringLiteral("preferencesLanguageNote"),
+      QStringLiteral("newDesignNameNote"),
       QStringLiteral("preferencesDefaultDistanceNote"),
       QStringLiteral("nativeMacInterfaceNote"),
       QStringLiteral("renderDeviceNote"),

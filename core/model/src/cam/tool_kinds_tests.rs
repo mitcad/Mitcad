@@ -111,15 +111,24 @@ fn the_engine_takes_only_the_kinds_it_cuts_with() {
         shape(&kinds[2]),
         json!({"kind": "v_bit", "angle": 6.0, "tip_diameter": 4.0})
     );
-    let refused = |i: usize| kinds[i].engine().unwrap_err();
     assert_eq!(
-        refused(3),
-        "Tool 7 is a tapered mill with a ball tip: the milling operations do not use those yet."
+        shape(&kinds[3]),
+        json!({"kind": "tapered_ball_end_mill", "tip_diameter": 4.0, "taper_angle": 3.0})
     );
-    assert!(
-        refused(4)
-            .starts_with("Tool 7 is a face mill: the milling operations do not use face mills yet")
+    // As wide as its cone is at the top of the flutes, or its shank when a
+    // catalog's taper would pass that (mitcad#8012).
+    let wide = |t: &CamTool| t.engine().unwrap().diameter;
+    let (sin, cos) = 3f64.to_radians().sin_cos();
+    let top = 40.0 * sin / cos + 4.0 * (1.0 - sin) / cos;
+    assert!((wide(&kinds[3]) - top).abs() < 1e-9, "{}", wide(&kinds[3]));
+    let slim = tool(
+        json!({"kind": "tapered", "taper_angle": 3, "tip": "ball", "tip_diameter": 4}),
+        json!({"diameter": 5, "shank_diameter": 5}),
     );
+    slim.check().unwrap();
+    assert_eq!(wide(&slim), 5.0);
+    let refused = |i: usize| kinds[i].engine().unwrap_err();
+    assert!(refused(4).starts_with("Tool 7 is a face mill: only a Facing cuts with it"));
     assert_eq!(
         refused(5),
         "Tool 7 is a slot mill: no milling operation uses slot mills yet."

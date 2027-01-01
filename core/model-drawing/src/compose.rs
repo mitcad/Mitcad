@@ -20,6 +20,7 @@ use mitcad_vec3::vec2::{self, perp};
 use mitcad_vec3::vec2::{add as add2, dot as dot2, norm as len2, scale as mul2, sub as sub2};
 use mitcad_vec3::{cross, dot, unit_div as unit};
 
+use super::annotate::ValueText;
 use super::clip::ViewMap;
 use super::def::Annotations;
 use super::hatching::HatchPattern;
@@ -30,6 +31,7 @@ use super::{
     SheetSize, Standard, Units, ViewCurve, ViewEdge, ViewEdgeKind, ViewName, ViewProjection,
     ViewSpec, ViewSpline, scale_text,
 };
+use mitcad_model::Tolerance;
 use mitcad_model::datum::Vec3;
 use mitcad_model::drawing::annotate_def::AnnotationColor;
 use mitcad_model::internal::drawing::DIMENSION_TEXT;
@@ -52,21 +54,39 @@ pub struct HoleInput {
     /// (the `threads` query's `depth`, mitcad#3310); None for a thread over
     /// the whole wall and for a hole without one.
     pub thread_depth: Option<f64>,
+    /// The diameter as the model writes it where its hole feature gives it
+    /// a tolerance (mitcad#8219, `Ø6.6 ±0.1`); None: `Ø` and the diameter.
+    pub size_words: Option<String>,
+}
+
+impl HoleInput {
+    /// Its diameter in words, with its tolerance where it has one.
+    fn size(&self, units: Units) -> String {
+        self.size_words
+            .clone()
+            .unwrap_or_else(|| format!("Ø{}", units.length(self.hole.diameter)))
+    }
 }
 
 /// A dimension of a sketch, in model coordinates, drawn in a view that
-/// looks along its sketch's normal.
+/// looks along its sketch's normal, with its own tolerance if it has one.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SketchDimension {
-    /// Between two points, measured along `along` (a sketch axis) or
-    /// aligned with them.
+    /// Between two points, measured along `along` (a sketch axis, or
+    /// across the line a distance or a linear diameter is measured from)
+    /// or aligned with them.
     Linear {
         a: Vec3,
         b: Vec3,
         along: Option<Vec3>,
         text: Option<Vec3>,
         value: f64,
+        /// A linear diameter, written with Ø: `b` is the mirror image of `a`
+        /// across its axis.
+        diameter: bool,
         normal: Vec3,
+        /// Its own tolerance (mitcad#8219).
+        tolerance: Option<Tolerance>,
     },
     /// A circle's or arc's radius or diameter.
     Radial {
@@ -76,7 +96,18 @@ pub enum SketchDimension {
         text: Option<Vec3>,
         value: f64,
         normal: Vec3,
+        /// Its own tolerance (mitcad#8219).
+        tolerance: Option<Tolerance>,
     },
+}
+
+impl SketchDimension {
+    /// Its own tolerance, if it has one (mitcad#8219).
+    pub fn tolerance(&self) -> Option<&Tolerance> {
+        match self {
+            Self::Linear { tolerance, .. } | Self::Radial { tolerance, .. } => tolerance.as_ref(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -1195,6 +1226,9 @@ pub struct SheetContent {
     /// In the coordinates of the views' model.
     pub holes: Vec<HoleInput>,
     pub sketch_dimensions: Vec<SketchDimension>,
+    /// The words of those of them that have a tolerance (mitcad#8219), by
+    /// their index: the model's writer's. The others are their value alone.
+    pub sketch_words: BTreeMap<usize, ValueText>,
     /// Drawn after the views and their marks: the annotations of a kept
     /// drawing's views and sheet (mitcad#707, `annotate`).
     pub annotations: Vec<Group>,
@@ -1423,7 +1457,7 @@ fn linear_dimension(
     b: P2,
     direction: P2,
     offset: f64,
-    text: &str,
+    words: &ValueText,
     standard: Standard,
     gap: f64,
 ) -> Group {
@@ -1452,7 +1486,7 @@ fn linear_dimension(
         // outside when they have no room beside it), beyond its end with
         // the line run on to it, or on an upright line too short for it on
         // a shoulder outside, away from the picks (mitcad#2621).
-        let half = [text_width(text, DIMENSION_TEXT) / 2.0, DIMENSION_TEXT / 2.0];
+        let (half, lift) = words.half_box(DIMENSION_TEXT);
         let outside = if elbowed(fa, fb, towards, half) {
             let up = upright(towards);
             let ahead = [up.cos(), up.sin()];
@@ -1463,13 +1497,7 @@ fn linear_dimension(
                 1.0
             };
             let c = elbow_line(&mut g, fa, fb, ahead, None, to, 0.0, half);
-            g.text(
-                [c[0], c[1] - DIMENSION_TEXT / 2.0],
-                DIMENSION_TEXT,
-                0.0,
-                Anchor::Middle,
-                text,
-            );
+            write_words(&mut g, [c[0], c[1] - lift], 0.0, Anchor::Middle, words);
             true
         } else {
             let c = unidirectional_middle(fa, fb, towards, half);
@@ -1477,13 +1505,7 @@ fn linear_dimension(
             if len2(sub2(c, mul2(add2(fa, fb), 0.5))) > 1e-9 {
                 broken_line(&mut g, fb, c, c, half);
             }
-            g.text(
-                [c[0], c[1] - DIMENSION_TEXT / 2.0],
-                DIMENSION_TEXT,
-                0.0,
-                Anchor::Middle,
-                text,
-            );
+            write_words(&mut g, [c[0], c[1] - lift], 0.0, Anchor::Middle, words);
             arrows_outside(fa, fb, Some((c, half)))
         };
         dimension_arrows(&mut g, fa, fb, towards, outside);
@@ -1494,14 +1516,35 @@ fn linear_dimension(
     let angle = upright(towards);
     let up = [-angle.sin(), angle.cos()];
     let middle = mul2(add2(fa, fb), 0.5);
-    g.text(
-        add2(middle, mul2(up, text_gap())),
-        DIMENSION_TEXT,
+    // The lower of two stacked deviations hangs under the baseline.
+    let below = words.rise(DIMENSION_TEXT).0;
+    write_words(
+        &mut g,
+        add2(middle, mul2(up, text_gap() - below)),
         angle,
         Anchor::Middle,
-        text,
+        words,
     );
     g
+}
+
+/// A value alone as a dimension's words.
+fn plain_words(text: &str) -> ValueText {
+    ValueText {
+        text: text.to_owned(),
+        main: text.to_owned(),
+        ..ValueText::default()
+    }
+}
+
+/// Writes a dimension's words on a baseline: one text, or with two
+/// deviations over each other as the annotations have them (mitcad#8219).
+fn write_words(g: &mut Group, at: P2, angle: f64, anchor: Anchor, words: &ValueText) {
+    if words.upper.is_some() {
+        words.write(g, at, angle, anchor, DIMENSION_TEXT);
+    } else {
+        g.text(at, DIMENSION_TEXT, angle, anchor, words.text.clone());
+    }
 }
 
 /// The height of a callout's text lines.
@@ -1579,7 +1622,7 @@ pub fn hole_text(h: &HoleInput, units: Units) -> HoleText {
         (None, None) => None,
     };
     HoleText {
-        size: format!("Ø{}", units.length(hole.diameter)),
+        size: h.size(units),
         depth: if hole.through {
             "THRU".to_owned()
         } else {
@@ -1629,7 +1672,7 @@ pub fn hole_callout(
     } else {
         depth(hole.depth)
     };
-    let size = format!("Ø{}", units.length(hole.diameter));
+    let size = h.size(units);
     let count = if count > 1 {
         format!("{count}x ")
     } else {
@@ -2200,6 +2243,7 @@ pub fn compose(options: &DrawingOptions, units: Units, input: &SheetInput) -> Co
         arrows: Vec::new(),
         holes: input.holes.clone(),
         sketch_dimensions: input.sketch_dimensions.clone(),
+        sketch_words: BTreeMap::new(),
         annotations: Vec::new(),
     };
     let title = TitleInfo {
@@ -2434,7 +2478,7 @@ pub fn render(
                 [hi[0], lo[1]],
                 [1.0, 0.0],
                 -DIMENSION_OFFSET,
-                &units.length(view.bounds.width()),
+                &plain_words(&units.length(view.bounds.width())),
                 units.standard,
                 EXTENSION_GAP,
             ));
@@ -2443,7 +2487,7 @@ pub fn render(
                 [lo[0], hi[1]],
                 [0.0, 1.0],
                 DIMENSION_OFFSET,
-                &units.length(view.bounds.height()),
+                &plain_words(&units.length(view.bounds.height())),
                 units.standard,
                 EXTENSION_GAP,
             ));
@@ -2566,7 +2610,7 @@ pub fn render(
 
     // Sketch dimensions in the views that look along their sketches.
     if annotations.sketch_dimensions {
-        for dim in &content.sketch_dimensions {
+        for (i, dim) in content.sketch_dimensions.iter().enumerate() {
             let normal = match dim {
                 SketchDimension::Linear { normal, .. } | SketchDimension::Radial { normal, .. } => {
                     *normal
@@ -2579,11 +2623,15 @@ pub fn render(
             let Some(view) = target else {
                 continue;
             };
-            if let Some(g) = sketch_dimension(
+            let words = match content.sketch_words.get(&i) {
+                Some(words) => words.clone(),
+                None => plain_words(&sketch_text(dim, units)),
+            };
+            if let Some(g) = sketch_dimension_words(
                 dim,
                 &view.spec,
                 &view.map,
-                &sketch_text(dim, units),
+                &words,
                 units.standard,
                 EXTENSION_GAP,
             ) {
@@ -3191,8 +3239,13 @@ pub fn detail_letter_box(letter: &str, at: P2, height: f64) -> [P2; 2] {
 /// A sketch dimension's value as File › Export Drawing writes it.
 pub(crate) fn sketch_text(dim: &SketchDimension, units: Units) -> String {
     match dim {
-        SketchDimension::Linear { value, .. } => units.length(value.abs()),
-        SketchDimension::Radial {
+        SketchDimension::Linear {
+            diameter: false,
+            value,
+            ..
+        } => units.length(value.abs()),
+        SketchDimension::Linear { value, .. }
+        | SketchDimension::Radial {
             diameter: true,
             value,
             ..
@@ -3210,6 +3263,20 @@ pub fn sketch_dimension(
     spec: &ViewSpec,
     place: &ViewMap,
     text: &str,
+    standard: Standard,
+    gap: f64,
+) -> Option<Group> {
+    sketch_dimension_words(dim, spec, place, &plain_words(text), standard, gap)
+}
+
+/// [`sketch_dimension`] with its value's words, a tolerance's deviations
+/// among them (mitcad#8219).
+#[doc(hidden)]
+pub fn sketch_dimension_words(
+    dim: &SketchDimension,
+    spec: &ViewSpec,
+    place: &ViewMap,
+    words: &ValueText,
     standard: Standard,
     gap: f64,
 ) -> Option<Group> {
@@ -3241,7 +3308,7 @@ pub fn sketch_dimension(
             if offset.abs() < 6.0 {
                 offset = if offset < 0.0 { -6.0 } else { 6.0 };
             }
-            let mut g = linear_dimension(pa, pb, d, offset, text, standard, gap);
+            let mut g = linear_dimension(pa, pb, d, offset, words, standard, gap);
             g.class = "sketch-dimension";
             Some(g)
         }
@@ -3262,19 +3329,18 @@ pub fn sketch_dimension(
             let mut g = Group::new("sketch-dimension");
             g.line(Pen::Thin, on, end);
             arrow(&mut g, on, mul2(direction, -1.0));
-            let label = text.to_owned();
             let anchor = if direction[0] >= 0.0 {
                 Anchor::Start
             } else {
                 Anchor::End
             };
             let shift = if direction[0] >= 0.0 { 1.0 } else { -1.0 };
-            g.text(
+            write_words(
+                &mut g,
                 [end[0] + shift, end[1] - DIMENSION_TEXT / 2.0],
-                DIMENSION_TEXT,
                 0.0,
                 anchor,
-                label,
+                words,
             );
             Some(g)
         }
@@ -3550,6 +3616,7 @@ mod tests {
             hole: hole(6.6, true, 10.0),
             thread: None,
             thread_depth: None,
+            size_words: None,
         };
         plain.hole.counterbore = Some((11.0, 6.8));
         assert_eq!(
@@ -3564,6 +3631,7 @@ mod tests {
             hole: hole(5.0, false, 12.0),
             thread: None,
             thread_depth: None,
+            size_words: None,
         };
         sunk.hole.countersink = Some((10.0, std::f64::consts::FRAC_PI_2));
         assert_eq!(
@@ -3580,6 +3648,7 @@ mod tests {
             hole: hole(5.0, false, 15.0),
             thread: Some("M6x1 - 6H".to_owned()),
             thread_depth: None,
+            size_words: None,
         };
         assert_eq!(
             hole_callout(&tapped, 1, Some(15.0), Units::MM, CalloutStyle::Symbols),

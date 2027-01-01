@@ -591,6 +591,7 @@ mod tests {
             beside: None,
             child_seconds: None,
             rerun_of: None,
+            waited: None,
         }
     }
 

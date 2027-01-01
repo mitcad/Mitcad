@@ -20,7 +20,7 @@ expect-native-visible navigationBar_view.grid true
 expect-native-visible navigationBar_view.snap_grid true
 expect-native-visible navigationBar_view.comment_pins true
 expect-ever 'Native navigation bar tooltips: Look At.* \| Fit \([^)]+\) \| Visual Style: .* \| Layout Grid.* \| Snap to Grid'
-expect-ever 'Native navigation bar states: .*Layout Grid on \(View menu on\), Snap to Grid on \(View menu on\), Comment Pins on \(View menu on\), Visual Style Shaded with Visible Edges Only'
+expect-ever 'Native navigation bar states: .*Layout Grid on \(View menu on\), Snap to Grid on \(View menu on\), To-do Pins on \(View menu on\), Visual Style Shaded with Visible Edges Only'
 screenshot '${MITCAD_TEST_WORK}/native-navigation-bar.png'
 
 # Snap to Grid: the bar's button turns the View menu's item off, the View
@@ -34,15 +34,15 @@ native-action view.snap_grid
 wait-log 'Snap to grid on'
 wait-log 'Native navigation bar states: .*Snap to Grid on \(View menu on\)'
 
-# Comment Pins is the same checked View action in the native bar.
+# To-do Pins is the same checked View action in the native bar.
 mark
 native-click navigationBar_view.comment_pins
 wait-log 'Comment pins hidden'
-wait-log 'Native navigation bar states: .*Comment Pins off \(View menu off\)'
+wait-log 'Native navigation bar states: .*To-do Pins off \(View menu off\)'
 mark
 native-action view.comment_pins
 wait-log 'Comment pins shown'
-wait-log 'Native navigation bar states: .*Comment Pins on \(View menu on\)'
+wait-log 'Native navigation bar states: .*To-do Pins on \(View menu on\)'
 
 # Visual Style: the pop-up lists the styles, Wireframe chosen there is the
 # View menu's style; the View menu's default style is the bar's again.

@@ -61,6 +61,7 @@ void registerModifyCommands(CommandRegistry& registry, const CommandContext& con
   // Sizes of a body's faces, in Synchronous Modeling (mitcad#7919).
   registry.add(linearDimensionCommand(context));
   registry.add(radialDimensionCommand(context));
+  registry.add(filletRadiusCommand(context)); // mitcad#8202
   // Joinery.
   registry.add(dogboneCommand(context));      // mitcad#1011
   registry.add(mortiseTenonCommand(context)); // mitcad#1012

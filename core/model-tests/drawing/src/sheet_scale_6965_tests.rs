@@ -487,3 +487,162 @@ fn the_view_whose_scale_is_the_sheets_cannot_follow_it() {
     assert_eq!(zoomed["sheet_scale"], false, "{zoomed}");
     assert_eq!(labels(&sheet(&doc)), ["SCALE 2:1"]);
 }
+
+/// D1's sheet `index` as the `drawing` query draws it.
+fn drawn(doc: &Document<MockKernel>, index: usize) -> Value {
+    let answer = doc
+        .query(&json!({"query": "drawing", "drawing": "D1", "sheet": index}).to_string())
+        .unwrap();
+    serde_json::from_str::<Value>(&answer).unwrap()["sheets"][index].clone()
+}
+
+/// A sheet's width, height and scale.
+fn paper(sheet: &Value) -> (f64, f64, &str) {
+    (
+        sheet["width"].as_f64().unwrap(),
+        sheet["height"].as_f64().unwrap(),
+        sheet["scale"].as_str().unwrap(),
+    )
+}
+
+/// mitcad#8198, cloud report #2842: a sheet has its paper and its scale
+/// before it has a view, and both are changed later.
+#[test]
+fn a_sheets_own_scale_is_kept_without_views_and_changed_with_its_paper() {
+    let mut doc = plate();
+    command(
+        &mut doc,
+        json!([
+            {"cmd": "edit_drawing_sheet", "drawing": "D1", "size": "A4", "orientation": "landscape"},
+            {"cmd": "add_drawing_sheet", "drawing": "D1", "name": "Last"},
+        ]),
+    );
+    let first = drawn(&doc, 0);
+    assert_eq!(paper(&first), (297.0, 210.0, "1:1"));
+    // None chosen: the next sheet has none either.
+    assert_eq!(drawn(&doc, 1)["chosen_scale"], Value::Null);
+    assert!(!doc.to_json().contains("chosen_scale"));
+
+    // After the first sheet, with a paper and a scale of its own.
+    let added = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_sheet", "drawing": "D1", "sheet": 1, "size": "A3",
+               "orientation": "portrait", "scale": "1:2"}),
+    );
+    assert_eq!(added["sheet"], 1);
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(doc.find_drawing("D1").unwrap().sheets.len(), 2);
+    command(&mut doc, json!({"cmd": "redo"}));
+    let mut doc = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+    // A design file is read unevaluated; its bodies come with recompute.
+    command(&mut doc, json!({"cmd": "recompute"}));
+    let empty = drawn(&doc, 1);
+    assert_eq!(empty["views"], json!([]));
+    assert_eq!(paper(&empty), (297.0, 420.0, "1:2"));
+    assert_eq!(drawn(&doc, 2)["name"], "Last");
+    // What a note says of the scale, as the title block.
+    command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 1, "type": "text",
+               "at": [30, 30], "text": "drawn at {scale}"}),
+    );
+    let note = |doc: &Document<MockKernel>| drawn(doc, 1)["annotations"][0]["label"].clone();
+    assert_eq!(note(&doc), "drawn at 1:2");
+
+    // Its first base view takes the scale, a second follows it, a third
+    // has its own.
+    for (at, scale) in [
+        ([80, 300], json!(null)),
+        ([200, 300], json!("sheet")),
+        ([80, 200], json!("1:4")),
+    ] {
+        let mut add = json!({"cmd": "add_drawing_view", "drawing": "D1", "sheet": 1,
+                             "type": "base", "direction": "top", "at": at});
+        if !scale.is_null() {
+            add["scale"] = scale;
+        }
+        command(&mut doc, add);
+    }
+    let scales = |doc: &Document<MockKernel>| {
+        drawn(doc, 1)["views"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["scale_text"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(scales(&doc), ["1:2", "1:2", "1:4"]);
+
+    // Other paper and another scale, in one step.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_sheet", "drawing": "D1", "sheet": 1, "size": "A4",
+               "orientation": "landscape", "scale": "1:5"}),
+    );
+    assert_eq!(paper(&drawn(&doc, 1)), (297.0, 210.0, "1:5"));
+    assert_eq!(scales(&doc), ["1:5", "1:5", "1:4"]);
+    assert_eq!(note(&doc), "drawn at 1:5");
+    let kept = drawn(&doc, 0);
+    assert_eq!(paper(&kept), paper(&first));
+    assert_eq!(kept["views"], first["views"]);
+    let dir = unique_temp_dir("sheet-scale-8198");
+    let path = dir.join("sheet.svg");
+    command(
+        &mut doc,
+        json!({"cmd": "export_drawing", "drawing": "D1", "sheet": 1,
+               "path": path.to_string_lossy()}),
+    );
+    let svg = std::fs::read_to_string(&path).unwrap();
+    mitcad_model::testing::remove_temp(&dir);
+    assert!(svg.contains(r#"width="297mm" height="210mm""#));
+    assert!(svg.contains(">drawn at 1:5<"));
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(paper(&drawn(&doc, 1)), (297.0, 420.0, "1:2"));
+    assert_eq!(scales(&doc), ["1:2", "1:2", "1:4"]);
+    command(&mut doc, json!({"cmd": "redo"}));
+
+    // Fitting is for a sheet without views, which keeps its last scale
+    // until then.
+    let fit = json!({"cmd": "edit_drawing_sheet", "drawing": "D1", "sheet": 1, "scale": "fit"});
+    let error = refused(&mut doc, fit.clone());
+    assert!(error.contains("has views already"), "{error}");
+    let views: Vec<Value> = drawn(&doc, 1)["views"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .rev()
+        .map(|v| v["id"].clone())
+        .collect();
+    for id in views {
+        command(
+            &mut doc,
+            json!({"cmd": "delete_drawing_view", "drawing": "D1", "view": id}),
+        );
+    }
+    assert_eq!(drawn(&doc, 1)["scale"], "1:5");
+    command(&mut doc, fit);
+    assert_eq!(drawn(&doc, 1)["scale"], "1:1");
+    assert_eq!(drawn(&doc, 1)["chosen_scale"], Value::Null);
+}
+
+/// mitcad#8198: a model space view gives the sheet's scale too; its frame
+/// goes with it.
+#[test]
+fn a_model_space_view_takes_the_sheets_own_scale_with_its_frame() {
+    let mut doc = plate();
+    for step in [
+        json!({"cmd": "delete_drawing_view", "drawing": "D1", "view": 1}),
+        json!({"cmd": "edit_drawing_sheet", "drawing": "D1", "scale": "1:2"}),
+        json!({"cmd": "drafting_add_viewport", "drawing": "D1", "sheet": 0,
+               "window": [[0, 0], [200, 100]], "place": [150, 110], "scale": "sheet"}),
+    ] {
+        command(&mut doc, step);
+    }
+    assert_eq!(frames(&doc), [[100.0, 50.0]]);
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_sheet", "drawing": "D1", "scale": "1:4"}),
+    );
+    assert_eq!(sheet(&doc)["scale"], "1:4");
+    assert_eq!(frames(&doc), [[50.0, 25.0]]);
+}

@@ -81,11 +81,13 @@ int drawingToolsTests() {
                               QStringLiteral("Hatch"),
                               QStringLiteral("Center Pattern"), QStringLiteral("Edge Extension"),
                               QStringLiteral("Text"), QStringLiteral("Note"), QStringLiteral("Hole Callout"),
+                              QStringLiteral("Notebook Page"),
                               QStringLiteral("Datum Label"), QStringLiteral("Feature Control Frame"),
                               QStringLiteral("Surface Finish"), QStringLiteral("Hole Table"),
                               QStringLiteral("Bill of Materials"), QStringLiteral("Bend Table"),
                               QStringLiteral("Balloon"), QStringLiteral("Inspection Balloon"),
-                              QStringLiteral("Inspection Table"), QStringLiteral("Fiducial"),
+                              QStringLiteral("Inspection Table"), QStringLiteral("Parameter Table"),
+                              QStringLiteral("Fiducial"),
                               QStringLiteral("Custom Table"),
                               QStringLiteral("Weld Symbol"), QStringLiteral("Propose Welds"),
                               QStringLiteral("Edge Break Symbol"),
@@ -107,8 +109,10 @@ int drawingToolsTests() {
     CHECK(tool.iconOnly == (picking || tool.id == QStringLiteral("drawing.text") ||
                             tool.id == QStringLiteral("drawing.hatch") ||
                             tool.id == QStringLiteral("drawing.custom_table") ||
+                            tool.id == QStringLiteral("drawing.notebook_page") ||
                             tool.id == QStringLiteral("drawing.inspection_balloon") ||
                             tool.id == QStringLiteral("drawing.inspection_table") ||
+                            tool.id == QStringLiteral("drawing.parameter_table") ||
                             tool.id == QStringLiteral("drawing.fiducial") ||
                             tool.pick == SheetPick::ViewThenPlace ||
                             drawsOutside(tool.pick) ||
@@ -126,9 +130,56 @@ int drawingToolsTests() {
   // Hatch (mitcad#3323), Circle and Rectangle (mitcad#4685); Create with
   // Auxiliary View (mitcad#5184); Geometry with Drawing Sketch and the
   // open sketch's six tools (mitcad#5811, mitcad#6816); Tables with
-  // Inspection Balloon, Inspection Table and Fiducial (mitcad#6963).
-  CHECK(groups.count(0) == 7 && groups.count(1) == 16 && groups.count(2) == 4 && groups.count(3) == 3 &&
-        groups.count(4) == 6 && groups.count(5) == 8);
+  // Inspection Balloon, Inspection Table and Fiducial (mitcad#6963); Text
+  // with Notebook Page (mitcad#8137); Tables with Parameter Table
+  // (mitcad#8220).
+  CHECK(groups.count(0) == 7 && groups.count(1) == 16 && groups.count(2) == 4 && groups.count(3) == 4 &&
+        groups.count(4) == 6 && groups.count(5) == 9);
+  // Notebook Page (mitcad#8137): nothing without a page, else the page, or
+  // its section, with its corner at the click.
+  {
+    const DrawingToolDef* page = drawingTool(QStringLiteral("drawing.notebook_page"));
+    CHECK(page != nullptr && page->pick == SheetPick::Point && !page->place);
+    if (page != nullptr) {
+      ToolPicks click;
+      click.points = {QPointF(20.0, 250.0)};
+      CHECK(page->command(QStringLiteral("D1"), 1, click, {}).isEmpty());
+      QHash<QString, QString> options{{QStringLiteral("page"), QStringLiteral("N2")}};
+      QJsonObject command = page->command(QStringLiteral("D1"), 1, click, options);
+      CHECK(command.value(QStringLiteral("type")).toString() == QStringLiteral("notebook_page"));
+      CHECK(command.value(QStringLiteral("sheet")).toInt() == 1);
+      CHECK(command.value(QStringLiteral("at")).toArray() == QJsonArray({20.0, 250.0}));
+      CHECK(command.value(QStringLiteral("notebook_page")).toObject() ==
+            QJsonObject({{QStringLiteral("page"), QStringLiteral("N2")}}));
+      options.insert(QStringLiteral("section"), QStringLiteral("Load test"));
+      command = page->command(QStringLiteral("D1"), 1, click, options);
+      CHECK(command.value(QStringLiteral("notebook_page")).toObject().value(QStringLiteral("section")).toString() ==
+            QStringLiteral("Load test"));
+    }
+    CHECK(annotationName(QStringLiteral("notebook_page")) == QStringLiteral("Notebook Page"));
+    CHECK(!takesInspectionBalloon(QStringLiteral("notebook_page")));
+  }
+  // Parameter Table (mitcad#8220): its corner at the click and Rows' choice;
+  // with Chosen the names checked, which another choice leaves out.
+  {
+    const DrawingToolDef* table = drawingTool(QStringLiteral("drawing.parameter_table"));
+    CHECK(table != nullptr && table->pick == SheetPick::Point && !table->place);
+    if (table != nullptr) {
+      ToolPicks click;
+      click.points = {QPointF(20.0, 250.0)};
+      QHash<QString, QString> options{{QStringLiteral("parameters"), QStringLiteral("length\nfinish")}};
+      QJsonObject command = table->command(QStringLiteral("D1"), 1, click, options);
+      CHECK(command.value(QStringLiteral("type")).toString() == QStringLiteral("parameter_table"));
+      CHECK(command.value(QStringLiteral("at")).toArray() == QJsonArray({20.0, 250.0}));
+      CHECK(command.value(QStringLiteral("parameter_table")).toObject() ==
+            QJsonObject({{QStringLiteral("rows"), QStringLiteral("user")}}));
+      options.insert(QStringLiteral("rows"), QStringLiteral("chosen"));
+      command = table->command(QStringLiteral("D1"), 1, click, options);
+      CHECK(command.value(QStringLiteral("parameter_table")).toObject().value(QStringLiteral("parameters")).toArray() ==
+            QJsonArray({QStringLiteral("length"), QStringLiteral("finish")}));
+    }
+    CHECK(annotationName(QStringLiteral("parameter_table")) == QStringLiteral("Parameter Table"));
+  }
   // The open sketch's tools (mitcad#6816): one edit of it at the click, and
   // none without an open sketch or with options that ask for nothing.
   {

@@ -7,8 +7,7 @@
 #   4. The panel's icons to 200 %, Text size to 120 % and the Dark theme, for
 #      the next start; the question names the panel's size too. The widths
 #      the runner gave the panel are taken back (0: none dragged).
-# Run by tools/ui-command-panel-icon-size-test.sh and
-# tools/ui-windows-command-panel-icon-size-test.ps1.
+# Run by tools/ui-command-panel-icon-size-test.sh.
 mark
 command tools.preferences.appearance
 focus-dialog '^Preferences$'

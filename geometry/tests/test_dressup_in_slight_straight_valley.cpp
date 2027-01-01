@@ -12,7 +12,7 @@
 //   alone.
 // - The same with 2 across a round valley, a flat floor with a cone of 3
 //   degrees rising from its rim.
-// - The hole run out to one side as a slot: its round end rounded with 1.
+// - The round end of a slot is in the test of the port's patch 7267.
 
 #include <algorithm>
 #include <cmath>
@@ -197,35 +197,12 @@ void test_mouth_in_a_round_valley_chamfered_with_2() {
   check_chamfered("a round valley", mouth, each_alone(mouth, 2.0), 2.0);
 }
 
-// The slot's long sides, 30 each, go on from its round end tangentially and
-// are rounded along with it: a section of cot(half their angle with the floor)
-// less the ball's part of it. The round end is half the whole hole's mouth.
-double section(double slope) {
-  const double angle = rad(90.0 + slope);
-  return 1.0 / std::tan(0.5 * angle) - 0.5 * (kPi - angle);
-}
-
-void test_round_end_of_a_slot_rounded() {
-  Mouth slot = in_straight_valley(3.0, 0.0);
-  const double mouth = taken_by(slot.body, fillet("F12", *slot.body, both_edges(slot, true), 1.0));
-  const double expected = 30.0 * (section(0.0) + section(3.0)) + 0.5 * mouth;
-  slot.body = cut(slot.body, box("F11", gp_Pnt(-50.0, -kHole, -5.0), 50.0, 2.0 * kHole, 60.0));
-  for (const bool first : {true, false}) {
-    const std::vector<std::string> edges = both_edges(slot, first);
-    CHECK(edges.size() == 2);
-    const double rounded = taken_by(slot.body, fillet("F12", *slot.body, edges, 1.0));
-    std::printf("a slot's round end rounded with 1: %.5f mm3 taken away, %.5f belong\n", rounded, expected);
-    CHECK(std::abs(rounded - expected) <= 0.002 * expected);
-  }
-}
-
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(dressup_in_slight_straight_valley) {
   test::guarded("test_mouth_in_a_straight_valley_chamfered", test::test_mouth_in_a_straight_valley_chamfered);
   test::guarded("test_mouth_in_a_round_valley_chamfered_with_2", test::test_mouth_in_a_round_valley_chamfered_with_2);
-  test::guarded("test_round_end_of_a_slot_rounded", test::test_round_end_of_a_slot_rounded);
   if (test::failures != 0) {
     std::printf("%d check(s) failed\n", test::failures);
   }

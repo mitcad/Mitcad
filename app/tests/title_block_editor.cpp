@@ -460,7 +460,16 @@ int titleBlockEditorTests() {
     CHECK(properties.at(1).toObject().value(QStringLiteral("default")).toString() == QStringLiteral("ACME"));
     CHECK(e.removeProperty(0) && e.properties().size() == 1 && !e.removeProperty(5));
     CHECK(e.changed());
-    CHECK(titleBlockNames().size() == 19 && titleBlockNames().contains(QStringLiteral("sheet_number")));
+    CHECK(titleBlockNames().size() == 21 && titleBlockNames().contains(QStringLiteral("sheet_number")));
+    // A name filled in since mitcad#8131: refused for a property, but one
+    // the template had before keeps it, another case of it too.
+    CHECK(e.propertyNameProblem(0, QStringLiteral("part_name")) == PropertyNameProblem::BuiltIn);
+    styled.insert(QStringLiteral("template"),
+                  QJsonObject{{QStringLiteral("id"), QStringLiteral("company")},
+                              {QStringLiteral("properties"),
+                               QJsonArray{QJsonObject{{QStringLiteral("name"), QStringLiteral("part_name")}}}}});
+    const std::optional<TitleBlockEditor> old = TitleBlockEditor::fromSheet(styled);
+    CHECK(old && old->propertyNameProblem(0, QStringLiteral("Part_Name")) == PropertyNameProblem::None);
     CHECK(titleBlockHandleName(BlockHandle::TopRight) == QStringLiteral("top right"));
   }
 

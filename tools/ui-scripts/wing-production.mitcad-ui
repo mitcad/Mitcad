@@ -16,9 +16,7 @@
 #      and a nest for the flat parts.
 #   4. Undo takes the nests back, then the parts; Redo, save, close, open:
 #      the panel shows the same values.
-# Run by tools/ui-wing-production-test.sh (Linux),
-# tools/ui-windows-wing-production-test.ps1 (Windows) and
-# tools/ui-macos-wing-production-test.sh (macOS).
+# Run by tools/ui-wing-production-test.sh.
 expect-ever '^Timeline Wing Structure1 at ' 60
 wait-idle
 command view.fit

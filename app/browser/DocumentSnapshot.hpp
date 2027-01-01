@@ -252,6 +252,10 @@ struct DocumentSnapshot {
     QString nameFormula;
     QString nameProblem;
     QStringList bodies; // at the marker
+    // The order given to its folders (mitcad#8211, the `components` query's
+    // `folder_order`), by list: "components", "bodies", "sketches",
+    // "construction"; the folders it does not name come after them.
+    QHash<QString, QStringList> folderOrder;
     bool linked = false;
     // Inserted from a library (its record, mitcad#64): it may have options
     // of its own (Edit Options…, mitcad#810).
@@ -314,6 +318,17 @@ struct DocumentSnapshot {
     // window (MainWindow::markMissingLinks), not read from the model's
     // `components`.
     QString missingLinkFile;
+    // The file it is linked from is another design than the one it shows
+    // (mitcad#8096): that file, absolute; empty: it is up to date, or not
+    // linked. For a component inside a linked design that links the file
+    // itself, `changedLinkIn` is that linked design's component here. Put in
+    // by the window too (MainWindow::markChangedLinks).
+    QString changedLinkFile;
+    QString changedLinkIn;
+    // The milestone of its linked design whose content it shows
+    // (mitcad#8118), also once the file has moved on; empty: none. Put in by
+    // the window too.
+    QString milestone;
     // A circuit board linked from its .kicad_pcb file (the `components`
     // query's `board`, mitcad#2847): Board Options… changes how it is read.
     bool board = false;
@@ -510,6 +525,9 @@ struct DocumentSnapshot {
   // (name, kind, colour, light bulb, picks, and their value and drawing at
   // the marker or why they cannot be measured there).
   QJsonArray measurements;
+  // The Notebook (mitcad#8137): the `notebook` query's pages, folders,
+  // places, files, component_todos and hidden_pins (BrowserNotebook.hpp).
+  QJsonObject notebook;
   // A measurement by name, or an empty object.
   QJsonObject measurement(const QString& name) const;
   // Drawings kept in the design (mitcad#707): the `drawings` query's
@@ -751,9 +769,11 @@ struct DocumentSnapshot {
   // As kindHidden, and View › Show's kinds hidden in an occurrence on the
   // path where the view draws or lists the feature (mitcad#5530).
   bool kindHidden(const Feature& feature, const QString& occurrence) const;
-  // A sketch or a construction feature the view draws: its light bulb on
-  // and its kind shown.
-  bool isDrawn(const QString& feature) const { return isShown(feature) && !kindHidden(feature); }
+  // A sketch or a construction feature the view draws: its light bulb on,
+  // its kind shown and its component placed.
+  bool isDrawn(const QString& feature) const {
+    return isShown(feature) && !kindHidden(feature) && isPlaced(feature);
+  }
   // The Center of Mass marker (mitcad#1094): the `center_of_mass` query's
   // answer while the design has one (its `marker` with the light bulb;
   // `error` when the query failed), else empty. Read only while there is
@@ -787,6 +807,9 @@ struct DocumentSnapshot {
 
   const Feature* feature(const QString& uid) const;
   const Component* component(const QString& uid) const;
+  // Component::folderOrder's folders of the list `kind`; empty when they
+  // were never reordered.
+  QStringList folderOrderOf(const QString& component, const QString& kind) const;
   // A component's features and the Infill Zones of a body (mitcad#6068),
   // in timeline order (mitcad#7018).
   QVector<const Feature*> featuresOf(const QString& component) const;
@@ -798,6 +821,12 @@ struct DocumentSnapshot {
   // The first occurrence of a component ("" for the root), depth first:
   // the first one shown (with every occurrence above it), else the first.
   QString firstOccurrence(const QString& component) const;
+  // Whether the design places the component of a feature or a body (its uid;
+  // true for the root's and for an unknown one). One whose placements Remove
+  // Component ended (mitcad#8216) is in no occurrence: firstOccurrence is
+  // empty for it as for the root, and nothing of it is drawn, picked or
+  // highlighted.
+  bool isPlaced(const QString& owner) const;
   // The path from the root to an occurrence ("O1/O4" for O4), depth first;
   // empty when it is not placed.
   QString occurrencePath(const QString& occurrence) const;

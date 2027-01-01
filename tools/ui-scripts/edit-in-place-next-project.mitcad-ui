@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: MIT
+# The component made while a linked design is edited in place, in a project
+# with edit locks and an enforced Hybrid design policy (mitcad#8060, GitHub
+# mitcad/Mitcad#2122): top.mitcad links parts/sub.mitcad with its components.
+#   1. sub edited in place; New Component Z, In Its Own File and Edit in
+#      Place checked; the question canceled.
+#   2. Open Linked Design of Z while sub is edited in place: its tab takes
+#      Z's edit lock and can be edited.
+#   3. Edit in Place of Z in the Browser, OK: sub saved and finished, Z
+#      edited in place in top under its own lock.
+#   4. The same tab with Z's lock held by Sam: read-only, the banner says who
+#      and has Request Edit Access.
+# Run by tools/ui-edit-in-place-next-project-test.sh. All geometry is
+# synthetic.
+wait-idle
+capture-document-window top
+expect-model-bodies 3 10000
+expect-ever '^Edit lock taken: top[.]mitcad' 60
+
+# 1. The component made in its own file, not edited in place.
+mark
+context-menu-logged '^Browser Root/sub:1 at ' 'Edit in Place'
+wait-log '^Edit lock for Edit in Place: sub[.]mitcad taken$' 60
+wait-log '^Edit in Place C[0-9]+: sub[.]mitcad read, 1 bodies of the assembly$' 60
+wait-idle
+mark
+command solid.new_component
+wait-log '^Panel New Component input own_file at ' 20
+wait-idle
+type-in '^Panel New Component input name at ' 'Z'
+wait-idle
+click-logged '^Panel New Component input own_file at '
+wait-log '^New Component: In Its Own File = on$' 20
+wait-idle
+button '^OK$'
+focus-dialog '^Save in a Project$' 30
+wait-log '^Project picker target .*/parts/Z[.]mitcad: free$' 30
+key Return
+focus-main
+wait-log '^New Component in Its Own File: Z [(]C[0-9]+[)] written to .*/parts/Z[.]mitcad with the hybrid preset and linked$' 60
+focus-dialog '^Edit in Place$|^Finish Edit in Place of sub and edit Z in place' 30
+button '^Cancel$'
+focus-main
+wait-log '^Edit in Place of C[0-9]+: the current one goes on$'
+wait-idle
+# (Saving into the project showed the Projects panel above the Browser: Z's
+# row may be out of sight, which logs no place. context-menu-logged scrolls
+# to it; a wait for its place would not end.)
+
+# 2. Its own tab: neither read-only nor in the Mode Play.
+mark
+context-menu-logged '^Browser Root/Z:1 at ' 'Open Linked Design'
+wait-log '^Open Linked Design: .*/parts/Z[.]mitcad$'
+wait-log '^Edit lock taken: Z[.]mitcad' 60
+wait-idle
+expect-document-windows 2
+capture-document-window Z
+expect-command-enabled sketch.create true
+expect-command-enabled solid.new_component true
+expect-no-log '^Read-only: on '
+expect-no-log '^Mode: Play '
+mark
+command file.close
+expect-document-window-gone Z
+wait-log '^Edit lock released: .*Z[.]mitcad$' 60
+focus-document-window top
+wait-idle
+expect-command-enabled assemble.finish_edit_in_place true
+
+# 3. Edited in place after all.
+mark
+context-menu-logged '^Browser Root/Z:1 at ' 'Edit in Place'
+focus-dialog '^Edit in Place$|^Finish Edit in Place of sub and edit Z in place' 30
+button '^OK$'
+focus-main
+wait-log '^Edit in Place: saved .*/parts/sub[.]mitcad$' 60
+wait-log '^Finish Edit in Place C[0-9]+: changed, saved; Edit in Place sub$' 60
+wait-log '^Edit lock for Edit in Place: sub[.]mitcad released$' 60
+wait-log '^Edit lock for Edit in Place: Z[.]mitcad taken$' 60
+wait-log '^Edit in Place C[0-9]+: Z[.]mitcad read, 3 bodies of the assembly$' 60
+wait-idle
+expect-command-enabled sketch.create true
+
+# 4. Someone else edits Z (the test writes sam-holds once Sam has its lock).
+# sub is edited in place first, as in 2.
+mark
+command assemble.finish_edit_in_place
+wait-log '^Edit lock for Edit in Place: Z[.]mitcad released$' 60
+wait-log '^Finish Edit in Place C[0-9]+: unchanged, saved; no undo step$' 60
+wait-idle
+expect-file '${MITCAD_TEST_WORK}/sam-holds' 120
+mark
+context-menu-logged '^Browser Root/sub:1 at ' 'Edit in Place'
+wait-log '^Edit in Place C[0-9]+: sub[.]mitcad read, 1 bodies of the assembly$' 60
+wait-idle
+mark
+context-menu-logged '^Browser Root/Z:1 at ' 'Open Linked Design'
+focus-dialog '^Edit Lock$|^Z[.]mitcad is being edited by Sam Other ' 60
+button '^Continue Read-Only$'
+focus-main
+wait-log '^Lock banner: Read-only: Sam Other is editing .*[[]Request Edit Access.*[]]$' 30
+# Where its button is: logged only of a banner in sight.
+wait-log '^Lock banner Request Edit Access.* at ' 30
+wait-idle
+expect-command-enabled sketch.create false
+quit

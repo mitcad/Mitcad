@@ -16,12 +16,12 @@ use super::patterns::placed_point;
 use crate::cam::engine::TriMesh;
 use crate::cam::engine::ops::HopCheck;
 use crate::cam::engine::pattern::CopyPlace;
-use crate::cam::{CamBody, CamMachine, CamOperation, CamSetup, Stock, engine};
+use crate::cam::{CamBody, CamMachine, CamOperation, CamSetup, OperationKind, Stock, engine};
 use crate::kernel::Kernel;
 
 type P3 = [f64; 3];
 
-/// The deviation a stock body is meshed with for the check (mm): well
+/// The deviation a stock body or a round bar is meshed with for the check (mm): well
 /// inside the check's own margin.
 const STOCK_DEVIATION: f64 = 0.05;
 
@@ -90,10 +90,11 @@ impl<K: Kernel> CamDrillHopsOps<K> for Document<K> {
         number: u32,
         tool: &engine::Tool,
     ) -> Result<HopCheck, String> {
-        // The stock before the cut: a box's top, or a stock body's
-        // surface.
-        let stock: Vec<[P3; 3]> = match &setup.stock {
-            Stock::Body { body, occurrence } if sf.nest.is_none() => {
+        // The stock before the cut: a box's top, or a round bar's or a stock
+        // body's surface.
+        let stock: Vec<[P3; 3]> = match (&setup.stock, sf.round_bar()) {
+            (_, Some(bar)) => triangles(&bar.mesh(STOCK_DEVIATION)).collect(),
+            (Stock::Body { body, occurrence }, None) if sf.nest.is_none() => {
                 let placed = self.cam_body_placed(&CamBody {
                     body: *body,
                     occurrence: occurrence.clone(),
@@ -112,6 +113,19 @@ impl<K: Kernel> CamDrillHopsOps<K> for Document<K> {
         // Around the part: the stock at every copy of the setup's
         // patterns, and the fixtures.
         let mut around: Vec<[P3; 3]> = Vec::new();
+        // A Texture goes low across the part: over a body that stands up out
+        // of the stock too.
+        let mut stock = stock;
+        if matches!(op.kind, OperationKind::Texture { .. })
+            && sf.bodies_top > sf.stock_max[2] + 1e-6
+        {
+            let bodies = self.cam_setup_bodies(setup)?;
+            stock.extend(triangles(&self.cam_work_mesh(
+                &bodies,
+                sf,
+                STOCK_DEVIATION,
+            )?));
+        }
         for place in self.cam_stock_places(setup, sf)? {
             around.extend(stock.iter().map(|t| placed(t, place.at())));
         }

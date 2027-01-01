@@ -2084,7 +2084,13 @@ pub(crate) struct DesignCopy {
 /// design outside a project keeps its data inside and refers to none).
 /// Nothing is written; a file that is not a design, or stored data that
 /// cannot be read, is refused before anything is made in MitCad Cloud.
-pub(crate) fn read_design(design: &Path, with_instructions: bool) -> Result<DesignCopy> {
+/// Its instructions for AI assistants and its Notebook are in the copy only
+/// when asked for ([`without_unchosen`]).
+pub(crate) fn read_design(
+    design: &Path,
+    with_instructions: bool,
+    with_notebook: bool,
+) -> Result<DesignCopy> {
     let not_design = || CloudError::invalid("only a design (a .mitcad file) is published");
     let name = design
         .file_name()
@@ -2098,15 +2104,12 @@ pub(crate) fn read_design(design: &Path, with_instructions: bool) -> Result<Desi
     let text = std::str::from_utf8(&data).map_err(|_| unreadable())?;
     let references = stored_files(text).map_err(|_| unreadable())?;
     // The design's instructions for AI assistants (mitcad#5776) go only
-    // when the publisher chose them: otherwise the copy is the design
-    // without them, the source file as it is.
-    let data = if with_instructions {
-        data
-    } else {
-        without_design_instructions(text)
-            .map_err(|_| unreadable())?
-            .map_or(data, String::into_bytes)
-    };
+    // when the publisher chose them, and so does its Notebook
+    // (mitcad#8137): otherwise the copy is the design without them, the
+    // source file as it is.
+    let data = without_unchosen(text, with_instructions, with_notebook)
+        .map_err(|_| unreadable())?
+        .map_or(data, String::into_bytes);
     let mut blobs = Vec::new();
     if !references.is_empty() {
         let missing = |file: StoredFile| {
@@ -2131,24 +2134,63 @@ pub(crate) fn read_design(design: &Path, with_instructions: bool) -> Result<Desi
     Ok(DesignCopy { name, data, blobs })
 }
 
-/// A design file's text without its instructions for AI assistants
-/// (mitcad#5776), or None when it has none (the file then goes as it is).
-pub(crate) fn without_design_instructions(text: &str) -> serde_json::Result<Option<String>> {
-    if !text.contains("\"design_instructions\"") {
+/// What of a design file's Notebook is no page: which component a to-do is
+/// pinned to (the to-dos are the comments, which go with every copy), the
+/// annotations' numbers and the numbers given so far.
+const KEPT_OF_NOTEBOOK: [&str; 6] = [
+    "component_todos",
+    "annotations",
+    "next_annotation",
+    "next_page",
+    "next_place",
+    "next_file",
+];
+
+/// A design file's text without what its publisher did not choose, or None
+/// when it has none of it (the file then goes as it is): its instructions for
+/// AI assistants (mitcad#5776); its Notebook (mitcad#8137), which is its
+/// pages, Named Places, pictures and files, and the frames on its drawings'
+/// sheets that show a page.
+pub(crate) fn without_unchosen(
+    text: &str,
+    instructions: bool,
+    notebook: bool,
+) -> serde_json::Result<Option<String>> {
+    let instructions = !instructions && text.contains("\"design_instructions\"");
+    let notebook = !notebook && text.contains("\"notebook\"");
+    if !instructions && !notebook {
         return Ok(None);
     }
     let mut file: serde_json::Value = serde_json::from_str(text)?;
     let Some(fields) = file.as_object_mut() else {
         return Ok(None);
     };
-    if fields.remove("design_instructions").is_none() {
+    let mut changed = instructions && fields.remove("design_instructions").is_some();
+    if notebook && let Some(kept) = fields.get_mut("notebook") {
+        changed = true;
+        if let Some(kept) = kept.as_object_mut() {
+            kept.retain(|name, _| KEPT_OF_NOTEBOOK.contains(&name.as_str()));
+        }
+        if kept.as_object().is_none_or(serde_json::Map::is_empty) {
+            fields.remove("notebook");
+        }
+        let drawings = fields.get_mut("drawings").and_then(|d| d.as_array_mut());
+        for drawing in drawings.into_iter().flatten() {
+            let sheets = drawing.get_mut("sheets").and_then(|s| s.as_array_mut());
+            for sheet in sheets.into_iter().flatten() {
+                if let Some(notes) = sheet.get_mut("notes").and_then(|n| n.as_array_mut()) {
+                    notes.retain(|note| note.get("notebook_page").is_none());
+                }
+            }
+        }
+    }
+    if !changed {
         return Ok(None);
     }
     let mut written = serde_json::to_string_pretty(&file)?;
     written.push('\n');
     Ok(Some(written))
 }
-
 /// The project's instructions for AI assistants written into the new
 /// project's marker of a published design (mitcad#5776), when the
 /// publisher chose them; versioned and uploaded with the design.

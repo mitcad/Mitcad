@@ -21,7 +21,14 @@ namespace mitcad {
 // degenerated edge or one without any of them.
 std::vector<gp_Pnt> edgePolyline(const TopoDS_Edge& edge);
 
-// A body's edges behind its faces in the hidden-edge styles (Shaded with
+// The polylines of a construction curve's wires (featureCurveShape), each
+// connected run one polyline, where the shape is located: a wire's edges in
+// their order, joined where one starts at the end of the one before. Two
+// wires are never joined (an Isoparametric Curve's separate curves).
+std::vector<std::vector<gp_Pnt>> connectedPolylines(const TopoDS_Shape& wires);
+
+// A body's edges, or a construction curve (mitcad#8053), behind the faces in
+// the hidden-edge styles (Shaded with
 // Hidden Edges, Wireframe with Hidden Edges; mitcad#2661), and solid behind
 // the faces of the body Shaded with Hidden Edges on Hover reveals
 // (OcctViewer::drawHoverReveal, no period; mitcad#6972): the edges of
@@ -35,6 +42,10 @@ std::vector<gp_Pnt> edgePolyline(const TopoDS_Edge& edge);
 class HiddenEdgeLines : public AIS_Shape {
 public:
   explicit HiddenEdgeLines(const TopoDS_Shape& drawn);
+  // The runs given (connectedPolylines), each one line: the dashes go on
+  // over the joints between its pieces, as a polygon's many short edges
+  // would else each start with a dash and look solid (mitcad#8053).
+  HiddenEdgeLines(const TopoDS_Shape& drawn, std::vector<std::vector<gp_Pnt>> runs);
 
   // The view's period in model units (hiddenDashPeriod), capped for this
   // body's edges (cappedDashPeriod). Returns whether the dashes change:

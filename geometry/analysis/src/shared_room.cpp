@@ -28,7 +28,6 @@
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <Geom2d_Curve.hxx>
 #include <Geom_Curve.hxx>
-#include <IntCurvesFace_Intersector.hxx>
 #include <NCollection_DynamicArray.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
@@ -43,10 +42,10 @@
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
-#include <gp_Dir.hxx>
-#include <gp_Lin.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Vec.hxx>
+
+#include "mitcad/analysis/solid_lines.hpp"
 
 namespace mitcad::analysis::detail {
 
@@ -65,35 +64,6 @@ constexpr int kGrid = 3;
 // A point whose way to its nearest place on the boundary is this close to
 // square to the normal there (the cosine) lies on neither side of it.
 constexpr double kBeside = 1.0e-2;
-
-// A line that crosses a face this flat (the cosine of its angle with the
-// normal) does not tell on which side it goes on.
-constexpr double kGrazing = 0.05;
-
-// The directions of the lines through a point, one after another until one
-// tells: skew to the axes, along which most faces and edges run, and to each
-// other.
-constexpr std::array<std::array<double, 3>, 6> kLines{{{0.267, 0.535, 0.802},
-                                                       {-0.802, 0.267, 0.535},
-                                                       {0.535, -0.802, 0.267},
-                                                       {-0.371, -0.557, 0.743},
-                                                       {0.743, -0.371, -0.557},
-                                                       {-0.557, 0.743, -0.371}}};
-
-// The surface's unit normal at (u, v); none at a singular point.
-bool unit_normal(const BRepAdaptor_Surface& surface, double u, double v, gp_Vec& normal) {
-  gp_Pnt point;
-  gp_Vec du;
-  gp_Vec dv;
-  surface.D1(u, v, point, du, dv);
-  normal = du.Crossed(dv);
-  const double size = normal.Magnitude();
-  if (size <= 1.0e-12 * (1.0 + du.SquareMagnitude() + dv.SquareMagnitude())) {
-    return false;
-  }
-  normal.Divide(size);
-  return true;
-}
 
 // The surface's unit normal where the face passes `point`, which lies on
 // `edge` at `at`: by the edge's curve in the face where it has one there
@@ -340,7 +310,7 @@ private:
 
 class PointsInside::Solid {
 public:
-  explicit Solid(const TopoDS_Shape& solid) : m_solid(solid) {
+  explicit Solid(const TopoDS_Shape& solid) : m_solid(solid), m_lines(solid) {
     TopExp::MapShapesAndAncestors(solid, TopAbs_EDGE, TopAbs_FACE, m_faces_of);
     // The faces alone: a point inside a solid is at no distance from it.
     TopoDS_Compound boundary;
@@ -348,33 +318,16 @@ public:
     builder.MakeCompound(boundary);
     for (TopExp_Explorer faces(solid, TopAbs_FACE); faces.More(); faces.Next()) {
       builder.Add(boundary, faces.Current());
-      FaceLines face;
-      face.face = TopoDS::Face(faces.Current());
-      // (Over its surface, not a mesh of it: a line that misses the box
-      // misses the face.)
-      BRepBndLib::Add(face.face, face.box, false);
-      m_box.Add(face.box);
-      m_faces.push_back(std::move(face));
-    }
-    if (!m_box.IsVoid() && !m_box.IsOpen()) {
-      m_through = 2.0 * std::sqrt(m_box.SquareExtent()) + 1.0;
     }
     m_nearest.SetFlag(Extrema_ExtFlag_MIN);
     m_nearest.LoadS2(boundary);
   }
 
-  // The classifier only where none of the lines tells: it sets up a search
-  // over the whole of each free-form surface it asks, for every point (up
-  // to a thousand places along a worm's thread, tens of milliseconds).
+  // The classifier only where none of the lines tells (SolidLines says why).
   bool by_line(const gp_Pnt& point, double depth) {
-    if (m_box.IsVoid() || m_box.IsOut(point)) {
-      return false;
-    }
-    for (const std::array<double, 3>& d : kLines) {
-      const Told told = along(gp_Lin(point, gp_Dir(d[0], d[1], d[2])), depth);
-      if (told != Told::Nothing) {
-        return told == Told::Inside;
-      }
+    const SolidLines::Told told = m_lines.told(point, depth);
+    if (told != SolidLines::Told::Nothing) {
+      return told == SolidLines::Told::Inside;
     }
     ++m_classified;
     if (!m_classifier) {
@@ -425,83 +378,6 @@ public:
   }
 
 private:
-  // What a line through a point tells of it; Near: the boundary lies within
-  // the depth asked of it.
-  enum class Told { Nothing, Inside, Outside, Near };
-
-  // A face with what finds its crossings with lines, made when a line first
-  // comes to its box and kept.
-  struct FaceLines {
-    TopoDS_Face face;
-    Bnd_Box box;
-    occ::handle<IntCurvesFace_Intersector> crossings;
-  };
-
-  // By the whole line through the body, both ways from the point: its
-  // crossings must enter and leave the body in turn, the first entering and
-  // the last leaving, so that a crossing missed or found twice shows and the
-  // line tells nothing. Nor does it where it grazes a face or meets an edge.
-  // (Asked from the point on, a free-form face just beyond it may be missed:
-  // its crossings are looked for on a mesh of it first.)
-  Told along(const gp_Lin& line, double depth) {
-    if (!(m_through > 0.0)) {
-      return Told::Nothing;
-    }
-    m_crossings.clear();
-    bool clear = true;
-    for (FaceLines& of : m_faces) {
-      if (of.box.IsOut(line)) {
-        continue;
-      }
-      if (of.crossings.IsNull()) {
-        of.crossings = new IntCurvesFace_Intersector(of.face, Precision::Confusion());
-      }
-      of.crossings->Perform(line, -m_through, m_through);
-      if (!of.crossings->IsDone()) {
-        return Told::Nothing;
-      }
-      for (int i = 1; i <= of.crossings->NbPnt(); ++i) {
-        const double at = of.crossings->WParameter(i);
-        if (std::abs(at) <= depth) {
-          return Told::Near;
-        }
-        gp_Vec outward;
-        if (of.crossings->State(i) != TopAbs_IN ||
-            !unit_normal(BRepAdaptor_Surface(of.face, false), of.crossings->UParameter(i),
-                         of.crossings->VParameter(i), outward)) {
-          clear = false;
-          continue;
-        }
-        const double out = outward.Dot(gp_Vec(line.Direction()));
-        if (std::abs(out) < kGrazing) {
-          clear = false;
-          continue;
-        }
-        m_crossings.push_back({at, (out > 0.0) != (of.face.Orientation() == TopAbs_REVERSED)});
-      }
-    }
-    if (!clear) {
-      return Told::Nothing;
-    }
-    std::sort(m_crossings.begin(), m_crossings.end(),
-              [](const Crossing& a, const Crossing& b) { return a.at < b.at; });
-    bool in = false;
-    bool inside = false;
-    for (const Crossing& crossing : m_crossings) {
-      if (crossing.leaves != in) {
-        return Told::Nothing;
-      }
-      in = !in;
-      if (crossing.at < 0.0) {
-        inside = in;
-      }
-    }
-    if (in) {
-      return Told::Nothing;
-    }
-    return inside ? Told::Inside : Told::Outside;
-  }
-
   enum class Side { Unknown, Inner, Outer };
 
   // The side of the face at (u, v) the unit vector `way` leads to.
@@ -543,17 +419,8 @@ private:
     return side;
   }
 
-  // Where the line crosses the boundary, and whether it leaves the body.
-  struct Crossing {
-    double at;
-    bool leaves;
-  };
-
   TopoDS_Shape m_solid;
-  std::vector<FaceLines> m_faces;
-  Bnd_Box m_box;
-  double m_through = 0.0; // past the body from any point in its box; 0: unbounded
-  std::vector<Crossing> m_crossings;
+  SolidLines m_lines;
   std::unique_ptr<BRepClass3d_SolidClassifier> m_classifier;
   int m_classified = 0;
   int m_measured = 0;

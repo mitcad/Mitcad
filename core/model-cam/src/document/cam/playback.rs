@@ -67,6 +67,7 @@ pub(crate) struct SessionKey {
     tolerance: Option<u64>,
     /// The selection's operations (none: the whole setup) and its start.
     operations: Option<Vec<u32>>,
+    cut_first: Vec<u32>,
     start: PlaybackStart,
 }
 
@@ -75,31 +76,17 @@ pub(crate) struct SessionKey {
 pub(crate) struct Chosen {
     ids: Vec<u32>,
     /// The setup's operations left out before the last one chosen (not
-    /// suppressed): what Post takes as cut.
+    /// suppressed), or those asked as `after`: what Post takes as cut.
     earlier: Vec<u32>,
     start: PlaybackStart,
 }
 
 impl Chosen {
-    fn of(
-        setup: &CamSetup,
-        selection: Option<&PostSelection>,
-        start: PlaybackStart,
-    ) -> Option<Chosen> {
+    fn of(selection: Option<&PostSelection>, start: PlaybackStart) -> Option<Chosen> {
         let selection = selection?;
-        let last = setup
-            .operations
-            .iter()
-            .rposition(|o| selection.ids.contains(&o.id))
-            .unwrap_or(0);
-        let earlier = setup.operations[..last]
-            .iter()
-            .filter(|o| !o.suppressed && !selection.ids.contains(&o.id))
-            .map(|o| o.id)
-            .collect();
         Some(Chosen {
             ids: selection.ids.clone(),
-            earlier,
+            earlier: selection.cut_first.clone(),
             start,
         })
     }
@@ -337,6 +324,21 @@ impl Compared {
     }
 }
 
+/// What a milling setup's whole program does to its stock, for the Sanity
+/// Check (mitcad#8011).
+pub(crate) struct CheckedCut {
+    /// The plunges into the stock as it was just before each.
+    pub plunges: Vec<playback::PlungeCut>,
+    /// The pieces cut free, as `cam_playback` tells them (mitcad#7308).
+    pub loose: Vec<Value>,
+    /// What is left over the part; none without bodies to compare with.
+    pub left: Option<compare::PartLeft>,
+    pub leftover: f64,
+    /// The operations all leave that much.
+    pub agreed: bool,
+    pub tolerance: f64,
+}
+
 pub(crate) struct Session {
     key: SessionKey,
     id: u64,
@@ -449,6 +451,17 @@ pub(crate) trait CamPlaybackOps<K: Kernel> {
         query: &PlaybackQuery,
         f: impl FnOnce(&mut Session) -> R,
     ) -> Result<R, ModelError>;
+
+    /// What the whole program of `query`'s setup does to its stock, from the
+    /// session Simulate and the post gate keep when they ask the same; none
+    /// for a lathe setup. `leftover` and `tolerance` are Simulate's, as its
+    /// comparison starts with when left out.
+    fn cam_checked_cut(
+        &self,
+        query: &PlaybackQuery,
+        leftover: Option<f64>,
+        tolerance: Option<f64>,
+    ) -> Result<Option<CheckedCut>, ModelError>;
 
     /// A new session: the setup's program cut to its end with keyframes.
     fn cam_playback_session(
@@ -580,7 +593,8 @@ impl<K: Kernel> CamPlaybackOps<K> for Document<K> {
                 ));
             }
         }
-        let selection = PostSelection::of(setup, query.operations.as_deref())?;
+        let selection =
+            PostSelection::of(setup, query.operations.as_deref(), query.after.as_deref())?;
         let key = SessionKey {
             revision: self.revision(),
             setup: setup.id,
@@ -588,6 +602,10 @@ impl<K: Kernel> CamPlaybackOps<K> for Document<K> {
             max_nodes,
             tolerance: query.tolerance.map(f64::to_bits),
             operations: selection.as_ref().map(|s| s.ids.clone()),
+            cut_first: selection
+                .as_ref()
+                .map(|s| s.cut_first.clone())
+                .unwrap_or_default(),
             start: query.start,
         };
         let cache = self.side_cache::<CamPlaybacks>();
@@ -597,7 +615,7 @@ impl<K: Kernel> CamPlaybackOps<K> for Document<K> {
         };
         if slot.as_ref().is_none_or(|s| s.key != key) {
             *slot = None;
-            let chosen = Chosen::of(setup, selection.as_ref(), query.start);
+            let chosen = Chosen::of(selection.as_ref(), query.start);
             *slot = Some(if lathe {
                 self.cam_turn_playback_session(index, query, key, chosen)?
             } else {
@@ -606,6 +624,46 @@ impl<K: Kernel> CamPlaybackOps<K> for Document<K> {
         }
         let session = slot.as_mut().expect("a session was just made");
         Ok(f(session))
+    }
+
+    fn cam_checked_cut(
+        &self,
+        query: &PlaybackQuery,
+        leftover: Option<f64>,
+        tolerance: Option<f64>,
+    ) -> Result<Option<CheckedCut>, ModelError> {
+        let given = |v: Option<f64>| v.filter(|v| v.is_finite() && *v >= 0.0);
+        let cut = self.with_playback_session(query, |session| {
+            let Playing::Mill {
+                playback, compared, ..
+            } = &session.playing
+            else {
+                return None;
+            };
+            let agreed = given(leftover).or(compared.leftover);
+            let leftover = agreed.unwrap_or(0.0);
+            let tolerance = given(tolerance).unwrap_or(compare::TOLERANCE);
+            let left = compared.mesh.as_ref().map(|mesh| {
+                let part = PartDistance::new(mesh, playback.end.grid);
+                compare::left_over_part(&part, &playback.end, leftover, tolerance)
+            });
+            Some(CheckedCut {
+                plunges: playback.plunges.clone(),
+                loose: session.header["loose_pieces"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default(),
+                left,
+                leftover,
+                agreed: agreed.is_some(),
+                tolerance,
+            })
+        })?;
+        // Canceled, the part is half measured: nothing is told of it.
+        if self.monitor().is_some_and(|m| m.is_cancelled()) {
+            return Err(ModelError::Cancelled);
+        }
+        Ok(cut)
     }
 
     fn cam_playback_session(
@@ -697,6 +755,8 @@ impl<K: Kernel> CamPlaybackOps<K> for Document<K> {
             heights: sim::gouge_heights(part),
             tolerance,
             meant: self.cam_meant_cuts(setup, sf, &run, &program, &ids, tolerance),
+            within: self.cam_meant_within(setup, sf, &placed, &program, &grid),
+            floors: self.cam_meant_floors(setup, sf, &placed, &program, &grid),
         });
         let mut playback =
             Playback::build_checked(&program, initial.clone(), DEFAULT_BUDGET, check, going_on)
@@ -899,9 +959,12 @@ impl<K: Kernel> CamPlaybackOps<K> for Document<K> {
                     Some((op, OperationKind::Deburr { .. })) => {
                         self.cam_deburr_meant(op, &made.tool)
                     }
+                    Some((op, OperationKind::Texture { .. })) => self.cam_texture_meant(op, sf),
                     Some((
                         op,
-                        OperationKind::VCarve { .. } | OperationKind::VCarveClearance { .. },
+                        OperationKind::VCarve { .. }
+                        | OperationKind::VCarveClearance { .. }
+                        | OperationKind::Inlay { .. },
                     )) => {
                         // Its path where its areas are, not at a copy's.
                         let own = run.operations.iter().find(|c| c.id == *id);
@@ -957,7 +1020,9 @@ impl<K: Kernel> CamPlaybackOps<K> for Document<K> {
                 OperationKind::Drill { .. }
                     | OperationKind::Chamfer2d { .. }
                     | OperationKind::VCarve { .. }
+                    | OperationKind::Inlay { .. }
                     | OperationKind::Trace { .. }
+                    | OperationKind::Texture { .. }
                     | OperationKind::ThreadMill { .. }
                     | OperationKind::Deburr { .. }
             ) {

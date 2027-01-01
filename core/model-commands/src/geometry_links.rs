@@ -15,7 +15,7 @@ use crate::features::{FeatureDef, FeatureEntry, SketchPlane};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::links::{OccurrenceLink, OccurrenceLinkExt};
-use crate::sketch::ProjectionSource;
+use crate::sketch::{Projection, ProjectionSource};
 use crate::topo::{FaceName, TopoName};
 
 /// One direct reference of a feature to another component's geometry.
@@ -41,10 +41,10 @@ fn face_feature(face: &FaceName) -> FeatureUid {
 }
 
 /// The features whose geometry a projection's source is: the features that
-/// made the face, the edge's two faces or the vertex's faces; the sketch,
-/// the curve feature or the construction feature.
-pub(crate) fn source_features(source: &ProjectionSource) -> Vec<FeatureUid> {
-    match source {
+/// made the face, the edge's two faces, the vertex's faces or the whole body;
+/// the sketch, the curve feature or the construction feature.
+pub(crate) fn source_features(projection: &Projection) -> Vec<FeatureUid> {
+    match &projection.source {
         ProjectionSource::Topo(TopoName::Face(face)) => vec![face_feature(face)],
         ProjectionSource::Topo(TopoName::Edge(edge)) => {
             edge.faces().iter().map(face_feature).collect()
@@ -57,6 +57,8 @@ pub(crate) fn source_features(source: &ProjectionSource) -> Vec<FeatureUid> {
         ProjectionSource::Datum(datum) => datum.feature().into_iter().collect(),
         // An open edge of a surface (mitcad#4138): the faces of its opening.
         ProjectionSource::FreeEdge(free) => free.opening.faces.iter().map(face_feature).collect(),
+        // A whole body (mitcad#8213): the feature that made it.
+        ProjectionSource::Body => projection.body.iter().map(|b| b.feature).collect(),
     }
 }
 
@@ -80,7 +82,7 @@ fn exact(def: &FeatureDef) -> Vec<(FeatureUid, Option<BodyUid>, &OccurrenceLink)
         for projection in &sketch.projections {
             if let Some(link) = &projection.link {
                 out.extend(
-                    source_features(&projection.source)
+                    source_features(projection)
                         .into_iter()
                         .map(|uid| (uid, projection.body, link)),
                 );

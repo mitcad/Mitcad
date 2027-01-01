@@ -428,7 +428,16 @@ and settings are all read first, with `read` provenance (not the dressup
 variant, which stays after the history's suggestions); the guesses follow.
 A rectangular pattern whose direction names an edge, face, sketch line or
 construction axis gets a second definition with the stored vectors as fixed
-directions (read too), after the first.
+directions (read too), after the first. Where the replay's entity runs along
+the stored vector (`Importer::same_direction`) that is the same pattern again
+(`Candidate::along_vectors`, W-782): it is evaluated only once the first one
+has ended without being taken, not beside it while that one is slow (a pattern
+of 1,224 holes: 40 s of the item's 60 with two such cuts on the same
+processors). It is not left out: the entity can lie on a body of another
+component, where the pattern along it is refused. A pattern or a mirror of
+features that are in the item's component stays there (`def_component`,
+W-927); before, one whose axes all lay on another component's body went into
+that component, where its copies reached no body.
 
 On the 35 pattern and mirror items of this group's variant models: before,
 21 were accepted as inferred and 11 as unknown (none read), two were

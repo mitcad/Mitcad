@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: MIT
+# Which of two image references covers the other (mitcad#8110, GitHub
+# mitcad/Mitcad#2137), by the colors of the view's own frame, on
+# image-depth.json: a plate (Body1) from z = 20 to 23 over x = -30 to -6, and
+# a line of a sketch at z = 10. ${MITCAD_TEST_WORK} has the images, all of
+# one color: red.png and blue.png, square; red-tall.png and blue-tall.png,
+# 26 x 51 pixels; half.png, red with its left half transparent. Always
+# "Upper" is red and at z = 10 (1.15 in 3), "Lower" is blue and at z = 0,
+# with the same center. Looked at a little tilted, from above and from below:
+#   1. Inserted Upper first, then Lower, opaque: red from above, blue from
+#      below, and the plate hides both from above. The sketch's line on the
+#      red image's plane is drawn over it. At 50 %: more red than blue from
+#      above, more blue than red from below. Through Bodies: as opaque, and
+#      red over the plate too.
+#   2. The same with Lower inserted first.
+#   3. The report's first case: 26 x 51 mm, 1.15 mm apart, the lower one
+#      inserted second.
+#   4. The upper image's transparent half covers nothing.
+# Run by tools/ui-image-depth-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.environment.light
+wait-idle
+view-look 0.1,0.15,-1
+wait-idle
+view-frame-box -30,-30,0 30,30,23
+capture-view-point-pixel plate -18,5,23
+
+# 1. Upper first, then Lower.
+mark
+model-command '{"cmd":"insert_image_reference","name":"Upper","path":"${MITCAD_TEST_WORK}/red.png","plane":{"origin":[0,0,10],"normal":[0,0,1],"x_axis":[1,0,0]},"center":[0,0],"width":40,"opacity":1}'
+model-command '{"cmd":"insert_image_reference","name":"Lower","path":"${MITCAD_TEST_WORK}/blue.png","plane":{"origin":[0,0,0],"normal":[0,0,1],"x_axis":[1,0,0]},"center":[0,0],"width":40,"opacity":1}'
+wait-log '^Image references drawn: Upper 40[.]0 x 40[.]0 mm 100% behind, Lower 40[.]0 x 40[.]0 mm 100% behind$' 30
+wait-idle
+view-look 0.1,0.15,-1
+wait-idle
+expect-view-point-pixel 10,5,5 nearer '#ff0000' '#0000ff'
+expect-view-point-pixel -18,5,23 nearer '${plate}' '#ff0000'
+expect-view-point-pixel -18,5,23 nearer '${plate}' '#0000ff'
+expect-view-line-solid -2,-12,10 18,-12,10 SketchFree '#ff0000'
+view-look 0.1,0.15,1
+wait-idle
+expect-view-point-pixel 10,5,5 nearer '#0000ff' '#ff0000'
+expect-view-point-pixel -12,5,0 nearer '#0000ff' '#ff0000'
+# See-through.
+mark
+model-command '{"cmd":"edit_image_reference","name":"Upper","opacity":0.5}'
+model-command '{"cmd":"edit_image_reference","name":"Lower","opacity":0.5}'
+wait-log '^Image references drawn: Upper 40[.]0 x 40[.]0 mm 50% behind, Lower 40[.]0 x 40[.]0 mm 50% behind$' 30
+wait-idle
+expect-view-point-pixel 10,5,5 nearer '#0000ff' '#ff0000'
+view-look 0.1,0.15,-1
+wait-idle
+expect-view-point-pixel 10,5,5 nearer '#ff0000' '#0000ff'
+# Through the bodies.
+mark
+model-command '{"cmd":"edit_image_reference","name":"Upper","opacity":1,"through":true}'
+model-command '{"cmd":"edit_image_reference","name":"Lower","opacity":1,"through":true}'
+wait-log '^Image references drawn: Upper 40[.]0 x 40[.]0 mm 100% through, Lower 40[.]0 x 40[.]0 mm 100% through$' 30
+wait-idle
+expect-view-point-pixel 10,5,5 nearer '#ff0000' '#0000ff'
+expect-view-point-pixel -18,5,23 nearer '#ff0000' '${plate}'
+expect-view-point-pixel -18,5,23 nearer '#ff0000' '#0000ff'
+view-look 0.1,0.15,1
+wait-idle
+expect-view-point-pixel 10,5,5 nearer '#0000ff' '#ff0000'
+expect-view-point-pixel -12,5,0 nearer '#0000ff' '#ff0000'
+mark
+model-command '{"cmd":"delete_image_reference","name":"Upper"}'
+model-command '{"cmd":"delete_image_reference","name":"Lower"}'
+wait-log '^Image references drawn: none$' 30
+wait-idle
+
+# 2. Lower first, then Upper.
+mark
+model-command '{"cmd":"insert_image_reference","name":"Lower","path":"${MITCAD_TEST_WORK}/blue.png","plane":{"origin":[0,0,0],"normal":[0,0,1],"x_axis":[1,0,0]},"center":[0,0],"width":40,"opacity":1}'
+model-command '{"cmd":"insert_image_reference","name":"Upper","path":"${MITCAD_TEST_WORK}/red.png","plane":{"origin":[0,0,10],"normal":[0,0,1],"x_axis":[1,0,0]},"center":[0,0],"width":40,"opacity":1}'
+wait-log '^Image references drawn: Lower 40[.]0 x 40[.]0 mm 100% behind, Upper 40[.]0 x 40[.]0 mm 100% behind$' 30
+wait-idle
+view-look 0.1,0.15,-1
+wait-idle
+expect-view-point-pixel 10,5,5 nearer '#ff0000' '#0000ff'
+expect-view-point-pixel -18,5,23 nearer '${plate}' '#ff0000'
+expect-view-point-pixel -18,5,23 nearer '${plate}' '#0000ff'
+view-look 0.1,0.15,1
+wait-idle
+expect-view-point-pixel 10,5,5 nearer '#0000ff' '#ff0000'
+expect-view-point-pixel -12,5,0 nearer '#0000ff' '#ff0000'
+# See-through.
+mark
+model-command '{"cmd":"edit_image_reference","name":"Upper","opacity":0.5}'
+model-command '{"cmd":"edit_image_reference","name":"Lower","opacity":0.5}'
+wait-log '^Image references drawn: Lower 40[.]0 x 40[.]0 mm 50% behind, Upper 40[.]0 x 40[.]0 mm 50% behind$' 30
+wait-idle
+expect-view-point-pixel 10,5,5 nearer '#0000ff' '#ff0000'
+view-look 0.1,0.15,-1
+wait-idle
+expect-view-point-pixel 10,5,5 nearer '#ff0000' '#0000ff'
+# Through the bodies.
+mark
+model-command '{"cmd":"edit_image_reference","name":"Upper","opacity":1,"through":true}'
+model-command '{"cmd":"edit_image_reference","name":"Lower","opacity":1,"through":true}'
+wait-log '^Image references drawn: Lower 40[.]0 x 40[.]0 mm 100% through, Upper 40[.]0 x 40[.]0 mm 100% through$' 30
+wait-idle
+expect-view-point-pixel 10,5,5 nearer '#ff0000' '#0000ff'
+expect-view-point-pixel -18,5,23 nearer '#ff0000' '${plate}'
+expect-view-point-pixel -18,5,23 nearer '#ff0000' '#0000ff'
+view-look 0.1,0.15,1
+wait-idle
+expect-view-point-pixel 10,5,5 nearer '#0000ff' '#ff0000'
+expect-view-point-pixel -12,5,0 nearer '#0000ff' '#ff0000'
+mark
+model-command '{"cmd":"delete_image_reference","name":"Upper"}'
+model-command '{"cmd":"delete_image_reference","name":"Lower"}'
+wait-log '^Image references drawn: none$' 30
+wait-idle
+
+# 3. The report's first case.
+mark
+model-command '{"cmd":"insert_image_reference","name":"Upper","path":"${MITCAD_TEST_WORK}/red-tall.png","plane":{"origin":[0,0,1.15],"normal":[0,0,1],"x_axis":[1,0,0]},"center":[0,0],"width":26,"opacity":1}'
+model-command '{"cmd":"insert_image_reference","name":"Lower","path":"${MITCAD_TEST_WORK}/blue-tall.png","plane":{"origin":[0,0,0],"normal":[0,0,1],"x_axis":[1,0,0]},"center":[0,0],"width":26,"opacity":1}'
+wait-log '^Image references drawn: Upper 26[.]0 x 51[.]0 mm 100% behind, Lower 26[.]0 x 51[.]0 mm 100% behind$' 30
+wait-idle
+view-look 0.1,0.15,-1
+wait-idle
+expect-view-point-pixel 8,5,0.5 nearer '#ff0000' '#0000ff'
+view-look 0.1,0.15,1
+wait-idle
+expect-view-point-pixel 8,5,0.5 nearer '#0000ff' '#ff0000'
+mark
+model-command '{"cmd":"delete_image_reference","name":"Upper"}'
+model-command '{"cmd":"delete_image_reference","name":"Lower"}'
+wait-log '^Image references drawn: none$' 30
+wait-idle
+
+# 4. The transparent half.
+mark
+model-command '{"cmd":"insert_image_reference","name":"Upper","path":"${MITCAD_TEST_WORK}/half.png","plane":{"origin":[0,0,10],"normal":[0,0,1],"x_axis":[1,0,0]},"center":[0,0],"width":40,"opacity":1}'
+model-command '{"cmd":"insert_image_reference","name":"Lower","path":"${MITCAD_TEST_WORK}/blue.png","plane":{"origin":[0,0,0],"normal":[0,0,1],"x_axis":[1,0,0]},"center":[0,0],"width":40,"opacity":1}'
+wait-log '^Image references drawn: Upper 40[.]0 x 40[.]0 mm 100% behind, Lower 40[.]0 x 40[.]0 mm 100% behind$' 30
+wait-idle
+view-look 0.1,0.15,-1
+wait-idle
+expect-view-point-pixel 10,5,5 nearer '#ff0000' '#0000ff'
+expect-view-point-pixel -3,5,5 nearer '#0000ff' '#ff0000'
+
+expect-never 'TestDriver: FAIL'

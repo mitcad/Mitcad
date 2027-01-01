@@ -34,6 +34,12 @@
 //! evaluation lists the pieces before keeping ([`PieceChoice`]: a point
 //! inside each, what would keep it, whether it is kept) for the panel's
 //! dots, also when it kept none.
+//!
+//! A surface body (mitcad#8127) is divided into sheets: one for each group
+//! of faces the tool leaves joined, open at the cut, where no face is added.
+//! Its pieces are kept by a point on them, with the body they are of
+//! (`{"on": {"body": "F1.b0", "point": [x, y, z]}}`), or by their side, and
+//! get their ids by their areas.
 
 use std::collections::BTreeMap;
 
@@ -50,8 +56,9 @@ use super::{
     References, is_false,
 };
 use crate::datum::Vec3;
-use crate::ids::BodyUid;
-use crate::kernel::Kernel;
+use crate::exchange::BodyKind;
+use crate::ids::{BodyUid, FeatureUid};
+use crate::kernel::{Kernel, KernelError, ToolInput};
 use crate::links::OccurrenceLink;
 use crate::parameters::ParamId;
 use crate::recompute::Read;
@@ -96,8 +103,12 @@ pub struct SplitBodyDef<P = ParamId> {
 #[serde(rename_all = "snake_case")]
 pub enum KeepPiece {
     /// The piece that holds the point, inside it (a point on its faces
-    /// holds nothing).
+    /// holds nothing); of a surface body the piece the point lies on.
     Point(Vec3),
+    /// The piece of one of the split bodies that holds the point
+    /// (mitcad#8127): what the panel writes for a surface body, since sheets
+    /// may lie on each other or cross where the point is.
+    On { body: BodyUid, point: Vec3 },
     /// The pieces on one side of the plane tool, as the plane is now (a
     /// single plane tool only).
     Side(PlaneSide),
@@ -209,12 +220,19 @@ impl FeatureInfo for SplitBodyDef {
         {
             return Err(format!("body {other} is linked but not a tool"));
         }
-        if self
-            .keep
-            .iter()
-            .any(|k| matches!(k, KeepPiece::Point(p) if p.iter().any(|v| !v.is_finite())))
-        {
-            return Err("a point of a piece to keep is not finite".to_owned());
+        for keep in &self.keep {
+            if let KeepPiece::Point(p) | KeepPiece::On { point: p, .. } = keep
+                && p.iter().any(|v| !v.is_finite())
+            {
+                return Err("a point of a piece to keep is not finite".to_owned());
+            }
+            if let KeepPiece::On { body, .. } = keep
+                && !self.bodies.contains(body)
+            {
+                return Err(format!(
+                    "a piece to keep is of body {body}, which is not split"
+                ));
+            }
         }
         if !self.more_tools.is_empty() && self.keep.iter().any(|k| matches!(k, KeepPiece::Side(_)))
         {
@@ -295,9 +313,7 @@ impl<K: Kernel> Evaluate<K> for SplitBodyDef {
                     message
                 }
             };
-            let pieces = ctx
-                .kernel
-                .split_body(ctx.uid, shape, &tool.input(), self.extend)
+            let pieces = divide(ctx.kernel, ctx.uid, shape, &tool.input(), self.extend)
                 .map_err(|e| label(kernel_error(e)))?;
             // Each further tool divides the pieces it reaches; one that
             // reaches none divides nothing.
@@ -307,10 +323,7 @@ impl<K: Kernel> Evaluate<K> for SplitBodyDef {
                 let mut divided = false;
                 let mut last_error = None;
                 for piece in pieces {
-                    match ctx
-                        .kernel
-                        .split_body(ctx.uid, &piece, &t.input(), self.extend)
-                    {
+                    match divide(ctx.kernel, ctx.uid, &piece, &t.input(), self.extend) {
                         Ok(parts) => {
                             divided = true;
                             next.extend(parts);
@@ -421,7 +434,8 @@ impl<K: Kernel> Evaluate<K> for SplitBodyDef {
 /// the panel (`ctx.piece_choices`), so that a split that keeps none still
 /// shows them: a piece is kept by its side when it is the only piece on
 /// that side of a single plane tool and only one body is split, else by a
-/// point inside it; one the kernel finds no point inside is not listed. An
+/// point inside it (of a surface body, by a point on it and its body,
+/// mitcad#8127); one the kernel finds no point of is not listed. An
 /// entry that picks no piece warns; none kept at all fails.
 fn keep_pieces<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
@@ -431,13 +445,6 @@ fn keep_pieces<K: Kernel>(
     split: &[(BodyUid, Vec<K::Shape>)],
 ) -> Result<Vec<Vec<bool>>, String> {
     let kernel = ctx.kernel;
-    let points: Vec<Vec3> = keep
-        .iter()
-        .filter_map(|k| match k {
-            KeepPiece::Point(p) => Some(*p),
-            KeepPiece::Side(_) => None,
-        })
-        .collect();
     // The list of the pieces is the open command's alone, and a point inside
     // a piece is slow to find: the import's bearing cage, cut in two, spent
     // seconds on it (mitcad#5920). Said before anything can fail, so that
@@ -451,30 +458,36 @@ fn keep_pieces<K: Kernel>(
     let mut kept = Vec::with_capacity(split.len());
     let mut choices = Vec::new();
     for (body, pieces) in split {
+        let sheets = pieces.first().is_some_and(|p| is_sheet(kernel, p));
         let found: Vec<Found> = if lists || by_side {
             pieces
                 .iter()
-                .map(|p| found(kernel, p, plane, lists))
+                .map(|p| found(kernel, p, plane, sheets, lists))
                 .collect()
         } else {
             Vec::new()
         };
+        // The points that may pick a piece of this body, by their entries.
+        let (entries, points): (Vec<usize>, Vec<Vec3>) = keep
+            .iter()
+            .enumerate()
+            .filter_map(|(i, entry)| match entry {
+                KeepPiece::Point(point) => Some((i, *point)),
+                KeepPiece::On { body: of, point } => (of == body).then_some((i, *point)),
+                KeepPiece::Side(_) => None,
+            })
+            .unzip();
+        let holds = held(kernel, pieces, &points, sheets)?;
         let mut body_kept = Vec::with_capacity(pieces.len());
-        for (k, piece) in pieces.iter().enumerate() {
-            let holds = if points.is_empty() {
-                Vec::new()
-            } else {
-                kernel.points_inside(piece, &points).map_err(kernel_error)?
-            };
-            let mut point = 0;
+        for (k, holds) in holds.iter().enumerate() {
             let mut is_kept = keep.is_empty();
             for (i, entry) in keep.iter().enumerate() {
                 let picks = match entry {
-                    KeepPiece::Point(_) => {
-                        point += 1;
-                        holds.get(point - 1).copied().unwrap_or(false)
-                    }
                     KeepPiece::Side(side) => found.get(k).is_some_and(|f| f.side == Some(*side)),
+                    KeepPiece::Point(_) | KeepPiece::On { .. } => entries
+                        .iter()
+                        .position(|e| *e == i)
+                        .is_some_and(|n| holds.get(n) == Some(&true)),
                 };
                 if picks {
                     picked[i] = true;
@@ -487,6 +500,7 @@ fn keep_pieces<K: Kernel>(
         for (f, is_kept) in found.iter().zip(&body_kept).filter(|_| lists) {
             let entry = match (f.side, f.inside) {
                 (Some(side), _) if one_body && alone(side) => KeepPiece::Side(side),
+                (_, Some(point)) if sheets => KeepPiece::On { body: *body, point },
                 (_, Some(p)) => KeepPiece::Point(p),
                 _ => continue,
             };
@@ -508,14 +522,14 @@ fn keep_pieces<K: Kernel>(
     let mut point = 0;
     let mut lost = Vec::new();
     for (entry, picked) in keep.iter().zip(&picked) {
-        if let KeepPiece::Point(_) = entry {
+        if !matches!(entry, KeepPiece::Side(_)) {
             point += 1;
         }
         if *picked {
             continue;
         }
         lost.push(match entry {
-            KeepPiece::Point(p) => format!(
+            KeepPiece::Point(p) | KeepPiece::On { point: p, .. } => format!(
                 "no piece holds point {point} ({}, {}, {})",
                 mm(p[0]),
                 mm(p[1]),
@@ -540,6 +554,65 @@ fn keep_pieces<K: Kernel>(
     Ok(kept)
 }
 
+/// Whether the shape is a surface body, which holds no solid.
+fn is_sheet<K: Kernel>(kernel: &K, shape: &K::Shape) -> bool {
+    matches!(kernel.body_kind(shape), Ok(BodyKind::Sheet))
+}
+
+/// The pieces the tool divides a body into: a surface body's sheets
+/// (mitcad#8127), else the solids.
+pub(super) fn divide<K: Kernel>(
+    kernel: &K,
+    feature: FeatureUid,
+    shape: &K::Shape,
+    tool: &ToolInput<'_, K::Shape>,
+    extend: bool,
+) -> Result<Vec<K::Shape>, KernelError> {
+    if is_sheet(kernel, shape) {
+        kernel.split_sheet(shape, tool, extend)
+    } else {
+        kernel.split_body(feature, shape, tool, extend)
+    }
+}
+
+/// Which of the points each piece of one body holds: inside a solid, on a
+/// sheet. A point on the cut of two sheets is held by neither, as one on a
+/// solid's faces is held by none.
+fn held<K: Kernel>(
+    kernel: &K,
+    pieces: &[K::Shape],
+    points: &[Vec3],
+    sheets: bool,
+) -> Result<Vec<Vec<bool>>, String> {
+    // How far from a sheet a point on it may lie (mm): what the kernel's
+    // distances to faces are good for.
+    const ON_SHEET: f64 = 1e-5;
+    if points.is_empty() {
+        return Ok(vec![Vec::new(); pieces.len()]);
+    }
+    if !sheets {
+        return pieces
+            .iter()
+            .map(|p| kernel.points_inside(p, points).map_err(kernel_error))
+            .collect();
+    }
+    let mut on = Vec::with_capacity(pieces.len());
+    for piece in pieces {
+        let distances = kernel
+            .boundary_distances(piece, points)
+            .map_err(kernel_error)?;
+        on.push(distances.iter().map(|d| *d <= ON_SHEET).collect::<Vec<_>>());
+    }
+    for i in 0..points.len() {
+        if on.iter().filter(|holds| holds[i]).count() > 1 {
+            for holds in &mut on {
+                holds[i] = false;
+            }
+        }
+    }
+    Ok(on)
+}
+
 /// A length in mm for a message, to the micrometre.
 fn mm(value: f64) -> f64 {
     (value * 1000.0).round() / 1000.0 + 0.0
@@ -553,19 +626,22 @@ struct Found {
     side: Option<PlaneSide>,
 }
 
-/// (`lists`: with the point inside, which only the list needs of a piece
-/// that has a centre.)
+/// (`sheet`: the piece is a sheet, whose point lies on it; `lists`: with that
+/// point, which only the list needs of a piece that has a centre.)
 fn found<K: Kernel>(
     kernel: &K,
     piece: &K::Shape,
     plane: Option<([f64; 3], [f64; 3])>,
+    sheet: bool,
     lists: bool,
 ) -> Found {
     let centre = kernel.mass_properties(piece).ok().map(|m| m.center);
-    let inside = if lists || centre.is_none() {
-        inside_point(kernel, piece, centre)
-    } else {
+    let inside = if !lists && centre.is_some() {
         None
+    } else if sheet {
+        sheet_point(kernel, piece, centre)
+    } else {
+        inside_point(kernel, piece, centre)
     };
     // A piece lies wholly on one side of the plane, and so does its centre.
     let side = plane.and_then(|(origin, normal)| {
@@ -582,6 +658,16 @@ fn found<K: Kernel>(
         inside,
         side,
     }
+}
+
+/// A point on the sheet, inside one of its faces: of the kernel's points in
+/// its faces the one nearest its centre, which itself lies off a curved
+/// sheet. None when the kernel finds none.
+fn sheet_point<K: Kernel>(kernel: &K, sheet: &K::Shape, centre: Option<Vec3>) -> Option<Vec3> {
+    let faces = kernel.face_points(sheet).ok()?;
+    let points = faces.iter().flat_map(|face| &face.points).copied();
+    let off = |p: &Vec3| centre.map_or(0.0, |c| (0..3).map(|i| (p[i] - c[i]).powi(2)).sum::<f64>());
+    points.min_by(|a, b| off(a).total_cmp(&off(b)))
 }
 
 /// A point inside the piece: its centre of mass when that lies inside it,

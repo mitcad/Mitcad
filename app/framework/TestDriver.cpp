@@ -224,6 +224,8 @@ const TestDriver::StepSpec kSpecs[] = {
     {"command", 1, 1, TestDriver::kInputOfMain},
     // At once, also while the model computes (mitcad#4673).
     {"command-now", 1, 1, TestDriver::kPlain},
+    // Several in one action, before any timer of the first (mitcad#8197).
+    {"commands-now", 2, -1, TestDriver::kInputOfMain},
     {"open-file", 1, 1, TestDriver::kInputOfMain},
     {"open-file-now", 1, 1, TestDriver::kPlain},
     // The system's own request (mitcad#6763).
@@ -1206,6 +1208,13 @@ bool revealedPanelPlace(QWidget* main, QWidget* top, const QString& logged, QPoi
   for (QWidget* parent = target->parentWidget(); parent; parent = parent->parentWidget()) {
     if (auto* scroll = qobject_cast<QScrollArea*>(parent)) {
       scroll->ensureWidgetVisible(target);
+      // Of a widget with a text cursor Qt only brings the cursor into view:
+      // a message whose first line is in sight already did not scroll, and
+      // the pointer went to its middle, under the panel's fold.
+      if (scroll->widget() != nullptr) {
+        const QPoint point = scroll->widget()->mapFromGlobal(target->mapToGlobal(typingPoint(target)));
+        scroll->ensureVisible(point.x(), point.y(), 0, 24);
+      }
     }
   }
   at = top->mapFromGlobal(target->mapToGlobal(typingPoint(target)));
@@ -1245,6 +1254,7 @@ const TestDriver::StepArea* TestDriver::areaOf(const QString& name) {
       &kWalkSteps,
       &kOrbitCenterSteps,
       &kNativeWindowSteps,
+      &kPointerFrameSteps,
   };
   for (const StepArea* area : areas) {
     for (std::size_t i = 0; i < area->count; ++i) {
@@ -4177,6 +4187,29 @@ void TestDriver::run(const Step& step) {
         mainWindow);
 
     // --- The mouse at sketch points
+  } else if (name == QLatin1String("commands-now")) {
+    // commands-now <id> <id>... (mitcad#8197): the commands in one action,
+    // each as it is enabled once the one before it is done, so that no
+    // timer of the first comes between them however quick the machine is.
+    QList<QPointer<QAction>> actions;
+    for (const QString& id : a) {
+      auto* action = mainWindow->findChild<QAction*>(QStringLiteral("command_") + id);
+      if (action == nullptr) {
+        fail(line, QStringLiteral("no command '%1'").arg(id));
+        return;
+      }
+      actions.append(action);
+    }
+    queue([this, actions, ids = a, line] {
+      for (qsizetype i = 0; i < actions.size(); ++i) {
+        QAction* action = actions.at(i);
+        if (action == nullptr || !action->isEnabled()) {
+          fail(line, QStringLiteral("the command '%1' is not enabled").arg(ids.at(i)));
+          return;
+        }
+        action->trigger();
+      }
+    });
   } else if (name == QLatin1String("command-now")) {
     // As a key or a menu entry while a job computes the model (mitcad#4673:
     // Send Feedback during a preview that does not end): the action as it

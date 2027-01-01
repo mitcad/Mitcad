@@ -779,7 +779,11 @@ pub(super) fn setup_html(out: &mut String, setup: &ReportSetup, units: &Units) {
             } else {
                 "Blows out of its face"
             };
-            row(&fan.name, format!("{way}: {}", curve.join(", ")))
+            let told = match &fan.study {
+                Some(study) => format!("the curve of {study}"),
+                None => curve.join(", "),
+            };
+            row(&fan.name, format!("{way}: {told}"))
         });
         let vents = cooling
             .vents

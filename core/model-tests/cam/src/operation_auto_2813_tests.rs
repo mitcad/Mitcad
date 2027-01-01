@@ -89,6 +89,26 @@ fn a_pocket_shows_its_floor_heights_cutting_values_and_stepover_from_the_tool() 
     // The saved operation edited shows the same.
     let id = paths["operations"][0]["id"].clone();
     assert_eq!(auto(&doc, Some(&id), json!({})), values);
+
+    // With a stock material the calculator's (mitcad#8008), the toolpath's
+    // too: 0.4 of the diameter deep, as the machine's rigidity is not given.
+    command(
+        &mut doc,
+        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"stock_material": "hardwood"}}),
+    );
+    let values = auto(&doc, Some(&id), json!({}));
+    value(&values, "step_down", 2.4, "calculator");
+    value(&values, "stepover", 2.4, "tool");
+    let paths = query(&doc, json!({"query": "cam_toolpaths", "setup": 1}));
+    assert_eq!(
+        paths["operations"][0]["spindle_rpm"],
+        values["spindle_rpm"]["value"]
+    );
+    // Its own again wins, and cleared it is Auto again.
+    let own = auto(&doc, Some(&id), json!({"depths": {"step_down": 1}}));
+    value(&own, "step_down", 1.0, "set");
+    let cleared = auto(&doc, Some(&id), json!({"depths": {"step_down": null}}));
+    value(&cleared, "step_down", 2.4, "calculator");
 }
 
 #[test]

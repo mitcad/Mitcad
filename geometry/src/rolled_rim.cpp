@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <exception>
 #include <memory>
+#include <new>
 #include <optional>
 #include <string>
 #include <utility>
@@ -1083,6 +1084,8 @@ ShapePtr rolled_on_strip_rims(const std::string& feature, const Shape& body, con
     throw;
   } catch (const Standard_Failure&) {
     return nullptr;
+  } catch (const std::bad_alloc&) {
+    throw;
   } catch (const std::exception&) {
     return nullptr;
   }

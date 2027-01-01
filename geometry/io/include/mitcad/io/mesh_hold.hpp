@@ -31,11 +31,29 @@ struct FaceTriangles {
 // their curves', shared with the faces beside). 0 for a plane.
 double triangles_deviation(const TopoDS_Face& face, const FaceTriangles& mesh);
 
+// Whether some of the face's surface lies further than `limit` (mm) from the
+// triangles there: looked for where triangles_deviation measures, and told
+// from its own answer by what the mesher left as it should be. That measures
+// a point of the surface from the edge or triangle with the same parameters;
+// where the parameters run unevenly, or round an apex whose one node stands
+// for every direction, the point lies beside it, on a triangle next to it, and
+// the surface is covered all the same. Here such a point is measured from
+// every triangle at the corners of its edge or triangle. false for a plane.
+bool surface_left(const TopoDS_Face& face, const FaceTriangles& mesh, double limit);
+
+// The most triangles hold_deviation splits a face to unless told otherwise.
+constexpr std::size_t kMostHeldTriangles = 2'000'000;
+
 // Where the triangles are more than twice `deviation` off the surface, the
 // edges inside the face that are more than `deviation` off are split, their
-// new points on the surface, until none is; the boundary keeps its points,
+// new points on the surface, until none is (one from seam to seam of a tube
+// too, whose ends are one place); the boundary keeps its points,
 // so that the faces still meet. Triangles that hold twice the deviation all
-// over stay exactly as they are. How many points were added.
-std::size_t hold_deviation(const TopoDS_Face& face, FaceTriangles& mesh, double deviation);
+// over stay exactly as they are. The points there were keep their places in
+// `points`, the new ones follow them. No round of splitting begins once there
+// are `most` triangles: a face that needs more stays with what it has. How
+// many points were added.
+std::size_t hold_deviation(const TopoDS_Face& face, FaceTriangles& mesh, double deviation,
+                           std::size_t most = kMostHeldTriangles);
 
 } // namespace mitcad::io

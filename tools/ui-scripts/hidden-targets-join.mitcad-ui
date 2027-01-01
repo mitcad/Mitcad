@@ -1,0 +1,198 @@
+# SPDX-License-Identifier: MIT
+# A Join or an Intersect without picked bodies leaves hidden bodies out
+# (mitcad#8054), on hidden-targets-join.json: housing (F1.b0), hidden, and
+# cover (F2.b0), two blocks under XY, with a rectangle across both tops.
+#   1. Extrude, Join chosen by hand: Local Bodies says "All shown bodies";
+#      OK joins the cover alone (two bodies), and the feature names it.
+#   2. Extrude into the blocks, Intersect: the housing stays whole.
+#   3. Both hidden: Extrude with Join is refused until the cover's light bulb
+#      shows it, with the panel open; OK joins the cover alone.
+#   4. Revolve, Sweep and Cylinder with Join: two bodies each.
+#   5. The housing shown: Extrude with Join makes one body of all, and the
+#      row says "All eligible bodies".
+# Every tool touches both blocks: one that took the hidden block too would
+# leave one body, or cut the housing down. Each step is undone.
+# Run by tools/ui-hidden-targets-join-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+command view.iso
+wait-idle
+command view.fit
+expect-model-bodies 2 64000
+wait-idle
+
+# 1. The reported case: Join by hand, nothing picked.
+mark
+command solid.extrude
+wait-log '^Extrude Profiles: 1 profile \[profile r\{.*\} of F5\]' 30
+wait-idle 30
+qt-choice input_operation 'Join'
+wait-log '^Extrude: Operation = Join$' 30
+wait-idle 30
+expect-widget-property select_objects text 'All shown bodies'
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-log '^Extrude: hidden bodies left out of the join: F1[.]b0$'
+mark
+button '^OK$'
+wait-log '^Added extrude [(]Join[)]' 30
+wait-idle 30
+expect-model-bodies 2 68000
+expect-model-text '{"query":"feature","uid":"F6"}' 'def.participants' '^\["F2[.]b0"\]$'
+command edit.undo
+expect-model-bodies 2 64000
+wait-idle 30
+
+# 2. Intersect, 10 mm into the blocks: 30 x 5 x 10 of the cover stays.
+mark
+command solid.extrude
+wait-log '^Extrude Profiles: 1 profile ' 30
+wait-idle 30
+qt-choice input_operation 'Intersect'
+wait-log '^Extrude: Operation = Intersect$' 30
+wait-idle 30
+type-in '^Panel Extrude input distance at ' '-10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Added extrude [(]Intersect[)]' 30
+wait-idle 30
+expect-model-bodies 2 33500
+command edit.undo
+expect-model-bodies 2 64000
+wait-idle 30
+
+# 3. Both hidden: a Join has nothing to work on, and the panel asks to show a
+# body. The cover's light bulb, with the panel open, is enough: the preview
+# and the row follow, and the housing, still hidden, stays out.
+model-command '{"cmd":"set_body_visible","uid":"F2.b0","visible":false}'
+wait-idle 30
+mark
+command solid.extrude
+wait-log '^Extrude Profiles: 1 profile ' 30
+wait-idle 30
+qt-choice input_operation 'Join'
+wait-log '^Extrude: Operation = Join$' 30
+wait-idle 30
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: not built: Every body that the operation could change is hidden' 30
+wait-idle 30
+mark
+click-logged '^Browser eye Root/Bodies/cover at '
+wait-log '^Visibility Root/Bodies/cover: shown [(]during Extrude[)]$' 30
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-log '^Extrude: hidden bodies left out of the join: F1[.]b0$'
+expect-widget-property select_objects text 'All shown bodies'
+mark
+button '^OK$'
+wait-log '^Added extrude [(]Join[)]' 30
+wait-idle 30
+expect-model-bodies 2 68000
+command edit.undo
+expect-model-bodies 2 64000
+wait-idle 30
+
+# 4. Revolve about X: a rod of 5 mm radius, half of it in the blocks
+# (64000 + 1625 pi).
+mark
+command solid.revolve
+wait-log '^Revolve Profiles: 1 profile' 30
+wait-idle 30
+click-logged '^Panel Revolve input axis at '
+click-logged '^Browser arrow Root/Origin at '
+wait-idle 30
+expect-log '^Browser Root/Origin/X at ' 10
+click-logged '^Browser Root/Origin/X at '
+wait-log '^Revolve Axis: 1 axis' 20
+wait-idle 30
+mark
+qt-choice input_operation 'Join'
+wait-log '^Revolve: Operation = Join$' 30
+wait-log '^Preview Revolve: ok' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Added revolve [(]Join[)]' 30
+wait-idle 30
+expect-model-bodies 2 69105.0881
+command edit.undo
+expect-model-bodies 2 64000
+wait-idle 30
+
+# Sweep of the rectangle 10 mm up the line.
+mark
+command solid.sweep
+wait-log '^Sweep Profiles: 1 profile \[.* of F5\]' 30
+wait-idle 30
+click-logged '^Panel Sweep input path at '
+wait-log '^Sketch entity F3/c1 at ' 30
+wait-idle 30
+click-logged '^Sketch entity F3/c1 at '
+wait-log '^Sweep Path: 1 sketch curve \[sketch curve c1 of F3\]' 30
+wait-idle 30
+mark
+qt-choice input_operation 'Join'
+wait-log '^Sweep: Operation = Join$' 30
+wait-log '^Preview Sweep: ok' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Added sweep [(]Join[)]' 30
+wait-idle 30
+expect-model-bodies 2 68000
+command edit.undo
+expect-model-bodies 2 64000
+wait-idle 30
+
+# A cylinder of 120 mm on XY, 10 mm high, over both blocks (64000 + 36000 pi).
+mark
+command solid.cylinder
+wait-log '^Command Cylinder started' 30
+wait-log '^Sketch entity F4/p[0-9]+ at ' 30
+wait-idle 30
+click-logged '^Sketch entity F4/p[0-9]+ at '
+wait-log '^Place Cylinder: point ' 20
+wait-idle 30
+type-in '^Panel Cylinder input diameter at ' '120 mm'
+type-in '^Panel Cylinder input height at ' '10 mm'
+wait-idle 30
+mark
+qt-choice input_operation 'Join'
+wait-log '^Cylinder: Operation = Join$' 30
+wait-log '^Preview Cylinder: ok' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Added cylinder [(]Join[)]' 30
+wait-idle 30
+expect-model-bodies 2 177097.33553
+command edit.undo
+expect-model-bodies 2 64000
+wait-idle 30
+
+# 5. Nothing hidden: every body, as before.
+model-command '{"cmd":"set_body_visible","uid":"F1.b0","visible":true}'
+wait-idle 30
+mark
+command solid.extrude
+wait-log '^Extrude Profiles: 1 profile ' 30
+wait-idle 30
+qt-choice input_operation 'Join'
+wait-idle 30
+expect-widget-property select_objects text 'All eligible bodies'
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-no-log 'hidden bodies left out'
+mark
+button '^OK$'
+wait-log '^Added extrude [(]Join[)]' 30
+wait-idle 30
+expect-model-bodies 1 68000
+
+expect-never 'TestDriver: FAIL|OCCT view event failed|Recompute failed'

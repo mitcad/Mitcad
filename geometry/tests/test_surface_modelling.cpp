@@ -80,6 +80,7 @@
 
 #include "check.hpp"
 #include "mitcad/geometry/user_error.hpp"
+#include "mitcad/geometry/connected_pieces.hpp"
 #include "mitcad/geometry/extrude.hpp"
 #include "mitcad/geometry/input_check.hpp"
 #include "mitcad/geometry/surface_edits.hpp"
@@ -793,6 +794,70 @@ void test_surfaces_are_trimmed() {
   CHECK(throws_with([&] { g::trim_surface(*sheet, above, {gp_Pnt(0, 0, 0)}); }, "does not cut"));
 }
 
+// Every piece kept (mitcad#8120): each is a sheet of its own, which shares
+// no edge with the others, so that they can be told apart later.
+void test_a_trim_keeps_every_piece_as_a_sheet() {
+  const g::Path wall = {line("c3", gp_Pnt(5, 0, 0), gp_Pnt(5, 0, 10))};
+  const g::ShapePtr tube = g::revolve_sheet("F3", {wall}, gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 2 * kPi, 0.0);
+  g::TrimInput by_plane;
+  by_plane.tool = g::Tool::of_plane(gp_Pln(gp_Pnt(0, 0, 4), gp_Dir(0, 0, 1)));
+  by_plane.keep_all = true;
+  const g::ShapePtr both = g::trim_surface(*tube, by_plane, {});
+  CHECK_NEAR_TOL(area(*both), 2 * kPi * 5 * 10, 1e-6);
+  CHECK(named(*both, "F3:side(c3)") == 2);
+  std::vector<double> areas;
+  for (const g::ShapePtr& piece : g::connected_pieces(*both)) {
+    areas.push_back(area(*piece));
+  }
+  std::sort(areas.begin(), areas.end());
+  CHECK(areas.size() == 2);
+  if (areas.size() == 2) {
+    CHECK_NEAR_TOL(areas[0], 2 * kPi * 5 * 4, 1e-6);
+    CHECK_NEAR_TOL(areas[1], 2 * kPi * 5 * 6, 1e-6);
+  }
+  // Two crossing walls cut a flat sheet in four.
+  const g::ShapePtr flat = plane_sheet({{0, 0}, {20, 0}, {20, 10}, {0, 10}});
+  g::TrimInput crossing;
+  crossing.chains = {g::Path{line("c7", gp_Pnt(-5, 0, 5), gp_Pnt(25, 0, 5))},
+                     g::Path{line("c8", gp_Pnt(10, 0, -5), gp_Pnt(10, 0, 15))}};
+  crossing.direction = gp_Dir(0, 1, 0);
+  crossing.keep_all = true;
+  const std::vector<g::ShapePtr> quarters = g::connected_pieces(*g::trim_surface(*flat, crossing, {}));
+  CHECK(quarters.size() == 4);
+  for (const g::ShapePtr& quarter : quarters) {
+    CHECK_NEAR_TOL(area(*quarter), 10.0 * 5.0, 1e-6);
+  }
+  // A tool beside the surface still fails.
+  by_plane.tool = g::Tool::of_plane(gp_Pln(gp_Pnt(0, 0, 20), gp_Dir(0, 0, 1)));
+  CHECK(throws_with([&] { g::trim_surface(*tube, by_plane, {}); }, "does not cut"));
+  // Also when the body holds two sheets already, as the first trim left it,
+  // and along the cut where they touch.
+  CHECK(throws_with([&] { g::trim_surface(*both, by_plane, {}); }, "does not cut"));
+  by_plane.tool = g::Tool::of_plane(gp_Pln(gp_Pnt(0, 0, 4), gp_Dir(0, 0, 1)));
+  CHECK(throws_with([&] { g::trim_surface(*both, by_plane, {}); }, "does not cut"));
+  // A plane through one of the two leaves the other whole.
+  by_plane.tool = g::Tool::of_plane(gp_Pln(gp_Pnt(0, 0, 7), gp_Dir(0, 0, 1)));
+  CHECK(g::connected_pieces(*g::trim_surface(*both, by_plane, {})).size() == 3);
+  // A block round the corner of two walls: their joint inside it is no cut.
+  const g::ShapePtr corner = g::extrude_sheet("F2", {ell()}, gp_Vec(), gp_Dir(0, 0, 1), 10.0, 0.0);
+  g::TrimInput by_block;
+  by_block.tool = g::Tool::of_body(std::make_shared<g::Shape>(
+      BRepPrimAPI_MakeBox(gp_Pnt(7, -3, -1), gp_Pnt(13, 2, 12)).Shape(), std::vector<g::Shape::NamedFace>{}));
+  by_block.keep_all = true;
+  std::vector<std::pair<double, int>> sheets;
+  for (const g::ShapePtr& piece : g::connected_pieces(*g::trim_surface(*corner, by_block, {}))) {
+    sheets.emplace_back(area(*piece), piece->face_count());
+  }
+  std::sort(sheets.begin(), sheets.end());
+  CHECK(sheets.size() == 3);
+  if (sheets.size() == 3) {
+    CHECK_NEAR_TOL(sheets[0].first, 30.0, 1e-6);
+    CHECK_NEAR_TOL(sheets[1].first, 50.0, 1e-6);
+    CHECK_NEAR_TOL(sheets[2].first, 70.0, 1e-6);
+    CHECK(sheets[0].second == 1 && sheets[1].second == 2 && sheets[2].second == 1);
+  }
+}
+
 // --- Cutting along curves that lie on the surface: a curve feature's curve
 // as Trim's and Split Face's tool (mitcad#5358, GitHub mitcad/Mitcad#1727)
 
@@ -835,6 +900,39 @@ void test_curves_on_faces_split_them() {
   CHECK(named(*split, "F2:side(c1)") == 2);
   CHECK(split->face_count() == whole->face_count() + 1);
   CHECK_NEAR_TOL(area(*split), area(*whole), 1e-4);
+  // A window drawn over the side's seam (at +X; mitcad#8103): one face of
+  // 12 x 4 mm, not a half on either side of the seam, and the side round it.
+  g::PathCurve below = circle("c1", 10.0, 8.0);
+  below.curve.first = -0.6;
+  below.curve.last = 0.6;
+  below.curve.closed = false;
+  // (Back the other way: about -Z.)
+  g::PathCurve above = below;
+  above.name = "c3";
+  above.curve.center = gp_Pnt(0, 0, 12);
+  above.curve.normal = gp_Dir(0, 0, -1);
+  const auto on_side = [](double angle, double z) {
+    return gp_Pnt(10.0 * std::cos(angle), 10.0 * std::sin(angle), z);
+  };
+  const g::Path window = {below, line("c2", on_side(0.6, 8.0), on_side(0.6, 12.0)), above,
+                          line("c4", on_side(-0.6, 12.0), on_side(-0.6, 8.0))};
+  const g::ShapePtr windowed = g::split_faces_along_curves(*whole, {"F2:side(c1)"}, {window});
+  CHECK(solid(*windowed));
+  CHECK(windowed->face_count() == whole->face_count() + 1);
+  CHECK_NEAR_TOL(area(*windowed), area(*whole), 1e-6);
+  double smallest = area(*whole);
+  for (const int f : windowed->find_faces("F2:side(c1)")) {
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(windowed->face(f), props);
+    smallest = std::min(smallest, props.Mass());
+  }
+  CHECK_NEAR_TOL(smallest, 12.0 * 4.0, 1e-6);
+  // One line along the side divides it only together with the seam, which
+  // stays then.
+  const g::ShapePtr slit =
+      g::split_faces_along_curves(*whole, {"F2:side(c1)"}, {{line("c9", on_side(2.0, 0.0), on_side(2.0, 20.0))}});
+  CHECK(solid(*slit));
+  CHECK(named(*slit, "F2:side(c1)") == 2);
   // The walls' front (y = 0) split along a line on it that reaches neither
   // edge, lengthened along the face to both; the other walls stay whole.
   const g::ShapePtr box_walls = walls();
@@ -1912,6 +2010,7 @@ MITCAD_BUNDLED_TEST(surface_modelling) {
   test::guarded("test_strips_are_ruled_off_edges", test::test_strips_are_ruled_off_edges);
   test::guarded("test_surfaces_are_extended", test::test_surfaces_are_extended);
   test::guarded("test_surfaces_are_trimmed", test::test_surfaces_are_trimmed);
+  test::guarded("test_a_trim_keeps_every_piece_as_a_sheet", test::test_a_trim_keeps_every_piece_as_a_sheet);
   test::guarded("test_faces_are_untrimmed", test::test_faces_are_untrimmed);
   test::guarded("test_faces_come_apart_and_turn_over", test::test_faces_come_apart_and_turn_over);
   test::guarded("test_chains_are_blended", test::test_chains_are_blended);

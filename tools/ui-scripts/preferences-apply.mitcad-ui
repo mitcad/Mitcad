@@ -3,7 +3,10 @@
 # new design, MitCad started with appearance/theme=light and
 # appearance/textSize=130:
 #   1. The dialog with OK, Cancel and Apply within a 1366 x 768 screen at the
-#      larger text; Space and Return on Apply apply and leave it open.
+#      larger text; Space and Return on Apply apply and leave it open. On a
+#      low screen the page scrolls and the buttons stay in sight. Made as
+#      narrow as it goes, the window keeps its size on every page and no row
+#      is cut (mitcad#8166).
 #   2. Theme and Show the orientation cube, on two pages, applied together
 #      with the dialog open on its page and the keyboard where it was; Apply
 #      once more changes nothing; Escape keeps both, shown when Preferences
@@ -32,6 +35,163 @@ mark
 focus-widget preferencesApply
 key Return
 wait-log '^Preferences applied$' 10
+key Escape
+expect-dialog-gone '^Preferences$'
+focus-main
+
+# The same on a low screen with a taskbar (mitcad#8157, GitHub #2163): opened
+# on Navigation, then switched to it from a shorter page, the frame stays on
+# the screen and its page scrolls to its last line. Made lower by hand it
+# still does, with every button in sight.
+screen-room 1600 600
+mark
+command tools.preferences.navigation
+focus-dialog '^Preferences$'
+wait-idle
+expect-dialog-fits
+dialog-reveal-widget navigationGuideExplanation
+expect-widget-whole navigationGuideExplanation
+key Escape
+expect-dialog-gone '^Preferences$'
+focus-main
+mark
+command tools.preferences.suppliers
+focus-dialog '^Preferences$'
+wait-idle
+expect-dialog-fits
+focus-widget preferencesPages
+key Down
+wait-log '^Preferences page: Navigation, minimum ' 10
+wait-idle
+expect-dialog-fits
+dialog-resize 1000 360
+expect-dialog-fits 1366 400
+expect-dialog-fits
+dialog-reveal-widget navigationGuideExplanation
+expect-widget-whole navigationGuideExplanation
+expect-widget-whole preferencesRestoreDefaults
+expect-widget-whole preferencesExportSettings
+expect-widget-whole preferencesImportSettings
+button '^Apply$' preferencesApply
+wait-log '^Preferences applied$' 10
+key Escape
+expect-dialog-gone '^Preferences$'
+focus-main
+screen-room off
+
+# One size for every page (mitcad#8166, GitHub #2163): the window made as
+# narrow as it goes and lower keeps that size from page to page and for a
+# search, with every row of each page whole; the buttons stay in sight.
+mark
+command tools.preferences.appearance
+focus-dialog '^Preferences$'
+# It opens wider than the 1150 below, at this larger text.
+wait-log '^Preferences opened: Appearance, (1(1[5-9]|[2-9][0-9])[0-9]|[2-9][0-9][0-9][0-9]) x ' 10
+wait-idle
+dialog-resize 300 400
+wait-idle
+# Narrower than it opens.
+expect-dialog-fits 1150 440
+focus-widget preferencesPages
+expect-widget-property preferencesPages currentRow 1
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+mark
+key Down
+wait-log '^Preferences page fits: .*, as before, every row whole$' 10
+expect-widget-property preferencesPageTitle text Diagnostics
+mark
+key Home
+wait-log '^Preferences page fits: Appearance, .*, as before, every row whole$' 10
+mark
+invoke-widget preferencesSearch setText slicer
+wait-log '^Preferences page fits: 3D Print, .*, as before, every row whole$' 10
+mark
+invoke-widget preferencesSearch setText orbit
+wait-log '^Preferences page fits: Navigation, .*, as before, every row whole$' 10
+dialog-reveal-widget navigationGuideExplanation
+expect-widget-whole navigationGuideExplanation
+invoke-widget preferencesSearch setText ''
+expect-dialog-fits 1150 440
+expect-widget-whole preferencesRestoreDefaults
+expect-widget-whole preferencesExportSettings
+expect-widget-whole preferencesImportSettings
+expect-widget-whole preferencesApply
+expect-widget-whole preferencesOk
+expect-widget-whole preferencesCancel
+focus-widget preferencesRestoreDefaults
+focus-widget preferencesImportSettings
+focus-widget preferencesExportSettings
+focus-widget preferencesApply
+focus-widget preferencesOk
+focus-widget preferencesCancel
 key Escape
 expect-dialog-gone '^Preferences$'
 focus-main

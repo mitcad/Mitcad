@@ -266,36 +266,6 @@ fn a_frame_of_twelve_takes_another_section_in_one_step_and_keeps_its_parameters(
     assert_frame(&doc, &parts, 10.0, size, "redone");
 }
 
-#[test]
-fn the_order_the_components_are_named_in_makes_no_difference() {
-    let results: Vec<(Vec<Value>, Value)> = [false, true]
-        .into_iter()
-        .map(|turned| {
-            let (mut doc, mut parts) = frame();
-            if turned {
-                parts.reverse();
-            }
-            let answer = swap(&mut doc, &parts, "p40");
-            if turned {
-                parts.reverse();
-            }
-            assert_frame(
-                &doc,
-                &parts,
-                20.0,
-                [600.0, 400.0, 1000.0],
-                "named in any order",
-            );
-            let names = parts
-                .iter()
-                .map(|c| json!([c, doc.assembly().name(*c)]))
-                .collect();
-            (names, answer)
-        })
-        .collect();
-    assert_eq!(results[0], results[1]);
-}
-
 // Each kind of placement alone.
 
 /// A standing 30 mm profile 1000 long on the origin.

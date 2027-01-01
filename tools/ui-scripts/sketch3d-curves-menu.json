@@ -1,9 +1,18 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "The design of the UI test of the 3D Curves menus (mitcad#7918; the input script sketch3d-curves-menu.mitcad-ui beside this file), seen from the top: Box1 (F1, F1.b0) 30 x 30 x 10 with its corner at (60, -15, 0), whose top face F1:top a 3D sketch takes, and Sphere1 (F2, F2.b0) 20 mm across about (-60, 0, 0), whose face it refuses. The origin and the places the curves are drawn at, x -40 to 20, below and above it, lie free between them. All geometry is synthetic."},
+  {"comment": "The design of the UI test of the 3D Curves menus (mitcad#7918; the input script sketch3d-curves-menu.mitcad-ui beside this file), seen from the top: Box1 (F1, F1.b0) 30 x 30 x 10 with its corner at (60, -15, 0), whose top face F1:top a 3D sketch takes, and Sphere1 (F2, F2.b0) 20 mm across about (-60, 0, 0), whose face it refuses. The origin and the places the curves are drawn at, x -40 to 20 and y -38 to 28, lie free between them. For the lines between faces (mitcad#8106): Box2 (F3, F3.b0) with its corner at (-30, 35, 0), 10 high, Box3 (F4, F4.b0) with its corner at (0, 35, 0), 20 high, and the component Turned, turned by 90 degrees about Z, whose own box 20 x 20 x 5 lies at x -20 to 0, y -62 to -42 of the design. All geometry is synthetic."},
   {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
     "corner": [60, -15], "length": 30, "width": 30, "height": 10, "operation": "new_body"}},
   {"cmd": "add_feature", "def": {"type": "sphere", "plane": "xy", "center": [-60, 0],
     "diameter": 20, "operation": "new_body"}},
-  {"expect": {"bodies": 2}}
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [-30, 35], "length": 25, "width": 25, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 35], "length": 25, "width": 25, "height": 20, "operation": "new_body"}},
+  {"cmd": "create_component", "name": "Turned", "transform": [[0, -1, 0, 0], [1, 0, 0, -62], [0, 0, 1, 0]]},
+  {"cmd": "activate_component", "component": "Turned"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 20, "width": 20, "height": 5, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"expect": {"bodies": 5}}
 ]

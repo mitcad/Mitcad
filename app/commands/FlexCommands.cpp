@@ -896,6 +896,7 @@ CommandDef flexCommand(const CommandContext& /*context*/, DocumentHost& host) {
                   QStringLiteral("tube"),  QStringLiteral("cord"),    QStringLiteral("harness"),
                   QStringLiteral("strip"), QStringLiteral("ribbon"),  QStringLiteral("belt")};
   def.featureType = QStringLiteral("flex");
+  def.readsAlt = true; // altHeld: a node free in space
 
   // The panel's Twist becomes the twist of node `index`: the node it was of
   // keeps what was shown.

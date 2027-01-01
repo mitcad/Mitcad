@@ -11,7 +11,7 @@
 //! by a Remove Bodies feature at the end of the copy's timeline. The
 //! chosen parts keep the features that make them, so they stay editable.
 //! What the copy brought for the others (images, decals, annotations,
-//! masses, sketch blocks, mitcad#6935) goes with them.
+//! masses, sketch blocks, mitcad#6935, Notebooks, mitcad#8137) goes with them.
 //!
 //! A copy shares the components in it: a component placed more than once
 //! in the design whose placements are ticked differently (one of what is in

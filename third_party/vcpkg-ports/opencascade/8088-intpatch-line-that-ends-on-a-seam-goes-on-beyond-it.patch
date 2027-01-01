@@ -1,0 +1,262 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntPatch_PrmPrmIntersection: a section line that ends on a seam goes on beyond it
+(mitcad#8088).
+
+The case: a pipe of diameter 0.15 bent by half a turn at radius 2.65, and a pipe of
+diameter 0.10 that arrives on its inner side as a quarter circle, at its end. Their
+union was two solids, or had no solid at all, or kept a piece of the pipe's end inside
+itself, without a warning. The pipe's seam runs along its inner side, through the
+middle of the other's section.
+
+The cause: two such tori are intersected by walking. The walks start from points of
+the section of two coarse meshes; the first pipe's has 17 points over its half turn,
+0.5 apart, and the section is 0.1 wide. The meshes' section had two pieces of three
+and two points, both on the same side of the seam. A walk ends where it comes to the
+end of a periodic parameter that the surface runs through whole, at the seam. The
+other half of the section starts there again, at the parameter's other end, but no
+start point lay on it: the line was missing from the section, and so the edges that
+close the faces.
+
+Now, when the lines from the meshes' points are walked, each end of a line that lies
+on a seam gives one start point more: the seam's other side, one step of the walk
+further on along the line. It is used as a point of the meshes is: it is first put on
+both surfaces, it is left out where a line found already passes there, and a line
+from it that is one of those is rejected. A line found so is asked for its ends in
+turn, so that a section that crosses seams often is followed all along. No tolerance
+is changed.
+
+Its bounds:
+- An end is on a seam within the walk's tolerance, as a length on the surface, and
+  only where the line comes to it across: one step of the walk back it is off the seam
+  by more than that tolerance. A line along a seam is not walked once more.
+- Only a parameter with a period that the surface runs through whole has a seam here.
+  At the end of a part of a turn the surface ends, and so does the line.
+- Where the line leaves the other surface within a step beyond the seam, the step is
+  halved, at most ten times: a rest of less than a thousandth of a step is left out.
+- At most 1000 such points for a pair of surfaces, so that it ends whatever comes.
+
+It is for the walks from the meshes' section. The walks from tangent zones, and those
+of surfaces with more than 2500 sample points, start as before.
+
+It goes after the port patches of this file (5635, 6337 and 7907).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8088.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_PrmPrmIntersection.cxx
+@@ -40,6 +40,7 @@
+ #include <NCollection_Sequence.hxx>
+ 
+ #include <algorithm>
++#include <array>
+ #include <unordered_map>
+ #include <utility>
+ #include <vector>
+@@ -278,6 +279,144 @@
+ }
+ 
+ //=======================================================================
++// class    : SeamStarts
++// purpose  : (mitcad#8088) The points where the lines found so far go on beyond
++//            a seam. A walk ends where it comes to the end of a periodic
++//            parameter that the surface runs through whole; the section goes on
++//            at its other end. The mesh of the surfaces, from which the walks
++//            start, need not have a point there: of a section much smaller than
++//            a mesh's triangle it has a piece or two, and what lay beyond the
++//            seam from them was lost.
++//=======================================================================
++class SeamStarts
++{
++public:
++  SeamStarts(const occ::handle<Adaptor3d_Surface>& theSurf1,
++             const occ::handle<Adaptor3d_Surface>& theSurf2,
++             const double*                         thePeriods,
++             const double                          theTol,
++             const double                          theIncrement)
++      : myIncrement(theIncrement)
++  {
++    const occ::handle<Adaptor3d_Surface>* aSurfs[2] = {&theSurf1, &theSurf2};
++    for (int i = 0; i < 2; ++i)
++    {
++      const Adaptor3d_Surface& aSurf = **aSurfs[i];
++      myFirst[2 * i]                 = aSurf.FirstUParameter();
++      myLast[2 * i]                  = aSurf.LastUParameter();
++      myTol[2 * i]                   = std::max(aSurf.UResolution(theTol), Precision::PConfusion());
++      myFirst[2 * i + 1]             = aSurf.FirstVParameter();
++      myLast[2 * i + 1]              = aSurf.LastVParameter();
++      myTol[2 * i + 1]               = std::max(aSurf.VResolution(theTol), Precision::PConfusion());
++    }
++    for (int k = 0; k < 4; ++k)
++    {
++      myShift[k] = thePeriods[k] > 0. && myLast[k] - myFirst[k] >= thePeriods[k] - myTol[k]
++                     ? myLast[k] - myFirst[k]
++                     : 0.;
++    }
++  }
++
++  //! Goes to the next point, after the ends of the lines that are new since;
++  //! false where there is none.
++  bool Next(const NCollection_Sequence<occ::handle<IntPatch_Line>>& theLines)
++  {
++    for (int i = 1; i <= theLines.Length(); ++i)
++    {
++      const occ::handle<IntPatch_WLine> aLine = occ::down_cast<IntPatch_WLine>(theLines.Value(i));
++      if (aLine.IsNull() || aLine->NbPnts() < 2
++          || std::find(mySeen.begin(), mySeen.end(), aLine) != mySeen.end())
++      {
++        continue;
++      }
++      mySeen.push_back(aLine);
++      AddEnd(*aLine, 1, 1);
++      AddEnd(*aLine, aLine->NbPnts(), -1);
++    }
++    // (No section crosses the seams so often: it ends all the same.)
++    constexpr size_t THE_MOST = 1000;
++    if (myNext >= std::min(myStarts.size(), THE_MOST))
++    {
++      return false;
++    }
++    ++myNext;
++    return true;
++  }
++
++  //! The point's parameter k (0 to 3: U1, V1, U2, V2).
++  double Parameter(const int k) const { return myStarts[myNext - 1][k]; }
++
++private:
++  //! Adds the point beyond the seam on which the line's point theEnd lies, one
++  //! step of the walk further on along the line. theInto: the way to its other
++  //! points.
++  void AddEnd(const IntPatch_WLine& theLine, const int theEnd, const int theInto)
++  {
++    std::array<double, 4> anEnd{}, aBefore{}, aStart{};
++    theLine.Point(theEnd).Parameters(anEnd[0], anEnd[1], anEnd[2], anEnd[3]);
++    double aPart = 0.;
++    for (int i = theEnd + theInto; i >= 1 && i <= theLine.NbPnts() && aPart < myIncrement;
++         i += theInto)
++    {
++      theLine.Point(i).Parameters(aBefore[0], aBefore[1], aBefore[2], aBefore[3]);
++      for (int k = 0; k < 4; ++k)
++      {
++        aPart = std::max(aPart, std::abs(anEnd[k] - aBefore[k]) / (myLast[k] - myFirst[k]));
++      }
++    }
++    bool isOnSeam = false;
++    for (int k = 0; k < 4; ++k)
++    {
++      const double aStep = anEnd[k] - aBefore[k];
++      if (myShift[k] > 0. && std::abs(aStep) > myTol[k])
++      {
++        if (aStep < 0. && std::abs(anEnd[k] - myFirst[k]) <= myTol[k])
++        {
++          anEnd[k] += myShift[k];
++          aBefore[k] += myShift[k];
++          isOnSeam = true;
++        }
++        else if (aStep > 0. && std::abs(anEnd[k] - myLast[k]) <= myTol[k])
++        {
++          anEnd[k] -= myShift[k];
++          aBefore[k] -= myShift[k];
++          isOnSeam = true;
++        }
++      }
++    }
++    if (!isOnSeam)
++    {
++      return;
++    }
++    // Where the line soon leaves the surfaces beyond the seam, a shorter step.
++    double aScale = 1.;
++    for (int aTry = 0; aTry < 10; ++aTry, aScale *= 0.5)
++    {
++      bool isInside = true;
++      for (int k = 0; k < 4; ++k)
++      {
++        aStart[k] = anEnd[k] + aScale * (anEnd[k] - aBefore[k]);
++        isInside  = isInside && aStart[k] >= myFirst[k] && aStart[k] <= myLast[k];
++      }
++      if (isInside)
++      {
++        myStarts.push_back(aStart);
++        return;
++      }
++    }
++  }
++
++  double                                   myFirst[4];
++  double                                   myLast[4];
++  double                                   myTol[4];
++  double                                   myShift[4]; //!< over the whole period; 0 without a seam
++  double                                   myIncrement;
++  std::vector<occ::handle<IntPatch_WLine>> mySeen;
++  std::vector<std::array<double, 4>>       myStarts;
++  size_t                                   myNext = 0;
++};
++
++//=======================================================================
+ // function : DublicateOfLinesProcessing
+ // purpose  : Decides, if rejecting current line is necessary
+ //=======================================================================
+@@ -2627,9 +2766,15 @@
+       //----------------------------------------
+       // 1.2 For the line "ls" get 2D-bounds U,V for surfaces 1,2
+       //
+-      for (int ls = 1; ls <= nbLigSec && !Message_ThreadUserBreak::UserBreak(); ++ls)
+-      {
+-        int nbp = Interference.NbPointsInLine(TabL[ls]);
++      // (mitcad#8088) After the mesh's lines the points where the lines found go
++      // on beyond a seam, each as a line of one point.
++      SeamStarts aSeamStarts(Surf1, Surf2, Periods, TolTangency, Increment);
++      for (int ls = 1; !Message_ThreadUserBreak::UserBreak()
++                       && (ls <= nbLigSec || aSeamStarts.Next(SLin));
++           ++ls)
++      {
++        const bool isBeyondSeam = ls > nbLigSec;
++        int        nbp          = isBeyondSeam ? 1 : Interference.NbPointsInLine(TabL[ls]);
+         if (!nbp)
+         {
+           continue;
+@@ -2645,8 +2790,18 @@
+         double UminLig2, VminLig2, UmaxLig2, VmaxLig2;
+         double _x, _y, _z;
+         //
+-        Interference
+-          .GetLinePoint(TabL[ls], 1, _x, _y, _z, UminLig1, VminLig1, UminLig2, VminLig2, incidence);
++        if (isBeyondSeam)
++        {
++          UminLig1 = aSeamStarts.Parameter(0);
++          VminLig1 = aSeamStarts.Parameter(1);
++          UminLig2 = aSeamStarts.Parameter(2);
++          VminLig2 = aSeamStarts.Parameter(3);
++        }
++        else
++        {
++          Interference
++            .GetLinePoint(TabL[ls], 1, _x, _y, _z, UminLig1, VminLig1, UminLig2, VminLig2, incidence);
++        }
+ 
+         UmaxLig1 = UminLig1;
+         VmaxLig1 = VminLig1;
+@@ -2738,7 +2893,17 @@
+             double U1, U2, V1, V2;
+ 
+             TabPtDep[nbps2] = 1;
+-            Interference.GetLinePoint(TabL[ls], nbps2, _x, _y, _z, U1, V1, U2, V2, incidence);
++            if (isBeyondSeam)
++            {
++              U1 = UminLig1;
++              V1 = VminLig1;
++              U2 = UminLig2;
++              V2 = VminLig2;
++            }
++            else
++            {
++              Interference.GetLinePoint(TabL[ls], nbps2, _x, _y, _z, U1, V1, U2, V2, incidence);
++            }
+ 
+             StartParams(1) = U1;
+             StartParams(2) = V1;

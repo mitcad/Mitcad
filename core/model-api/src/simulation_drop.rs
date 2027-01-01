@@ -375,11 +375,12 @@ pub(super) fn estimate_json(estimate: Option<&mitcad_fea::impact::Estimate>) -> 
     estimate.map_or(Value::Null, |e| {
         json!({
             "end": e.end,
+            "automatic": e.automatic,
             "step": e.step,
             "steps": e.steps.round() as u64,
             "linear_elements": e.elements.round() as u64,
             "seconds": e.seconds,
-            "in_words": clock_words(e.seconds),
+            "in_words": forecast_words(e),
         })
     })
 }
@@ -396,6 +397,22 @@ fn clock_words(seconds: f64) -> String {
     } else {
         format!("{:.1} h", seconds / 3600.0)
     }
+}
+
+/// A forecast in words: "40 s" for a time that is given, and "up to about 40 s,
+/// if the whole planned time is solved" for one that is found, as the solve
+/// ends when the impact is over (mitcad#8063).
+fn forecast_words(estimate: &mitcad_fea::impact::Estimate) -> String {
+    let clock = clock_words(estimate.seconds);
+    if !estimate.automatic {
+        return clock;
+    }
+    let up_to = if estimate.seconds < 1.0 {
+        ""
+    } else {
+        "up to about "
+    };
+    format!("{up_to}{clock}, if the whole planned time is solved")
 }
 
 /// A moment of an impact in words, in ms.

@@ -41,7 +41,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::copy::{CopySource, DrawnOn};
-use super::{ComponentCopy, Document, ModelError, invalid};
+use super::{ComponentCopy, DocState, Document, ModelError, invalid};
 use crate::assembly::Assembly;
 use crate::features::FeatureDef;
 use crate::ids::{ComponentUid, FeatureUid, OccurrenceUid};
@@ -164,7 +164,8 @@ impl<K: Kernel> Document<K> {
             )));
         }
         let shared = self.shareable_below(from, copy_also);
-        let source_state = self.state.clone();
+        let own = self.unlinked().owned();
+        let source_state: &DocState = &own.state;
         let source_path =
             crate::links::first_path(&source_state.assembly, from, None).map_err(invalid)?;
         let results = self.last_results();
@@ -176,7 +177,7 @@ impl<K: Kernel> Document<K> {
                 }
             }
             let (_, copy) = state.copy_component_sharing(
-                &source_state,
+                source_state,
                 &source_path,
                 into,
                 None,
@@ -186,7 +187,7 @@ impl<K: Kernel> Document<K> {
                 &[],
                 DrawnOn::Copied,
             )?;
-            state.note_copied_within(&source_state, &source_path, into, &shared, &copy, maps);
+            state.note_copied_within(source_state, &source_path, into, &shared, &copy, maps);
             let label = format!("Copy into {}", state.assembly.name(into));
             Ok((label, ((), copy)))
         })
@@ -337,6 +338,7 @@ impl<K: Kernel> Document<K> {
                     | Read::Datum(uid, _)
                     | Read::Pieces(uid, _)
                     | Read::WallFlange(uid, _)
+                    | Read::Placing(uid, _)
                     | Read::CornerReliefs(uid, _)
                     | Read::Condition(uid, _)
                     | Read::PartNumbers(uid, _, _) => reach.note(f.uid, component_of(*uid)),

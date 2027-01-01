@@ -7,13 +7,15 @@ pub mod ffi {
     /// A trim's input besides its tool: with `by_curves` the chains
     /// (`chains[i]` curves each) swept along `direction` instead of the
     /// tool, or with `on_surface` too the chains lying on the surface, not
-    /// swept (mitcad#5358); the keep points x0, y0, z0, x1, ...
+    /// swept (mitcad#5358); the keep points x0, y0, z0, x1, ..., or with
+    /// `keep_all` every piece (mitcad#8120)
     struct TrimData {
         by_curves: bool,
         chains: Vec<usize>,
         direction: [f64; 3],
         extend: bool,
         keep: Vec<f64>,
+        keep_all: bool,
         on_surface: bool,
     }
 
@@ -30,7 +32,7 @@ pub mod ffi {
         type SweepCurve = crate::kernel::sweeps::ffi::SweepCurve;
 
         /// The surface body cut by the tool (or the curves), the pieces
-        /// the points pick kept.
+        /// the points pick kept, or all.
         fn trim_surface(
             body: &Shape,
             tool: &ToolSpec,

@@ -1,0 +1,906 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A rounding or chamfer whose contact touches a hole's rim between the rim's vertices,
+and a chamfer whose contact goes over the rim by a hair (W-281, found with mitcad#8034).
+
+A block of 60 x 40 x 25 with a hole of radius 5 through it, its axis 13 from the
+face X = 60. The upright edge at (60, 0) rounded or chamfered with 8 has its
+contact at X = 52, where the hole's rim comes nearest to the edge.
+
+1. The hole's seam elsewhere, so that the rim has no vertex at the touching point:
+   the body had the right volume and was not valid. The new boundary of the face
+   and the rim touched in a point that was a vertex of neither. 8034 splits a contact
+   at a vertex of the rim only.
+2. The hole up to 0.001 mm nearer to the edge: the chamfer was not built.
+
+For 1, the rim is cut at the point and stays in the body, whole, in two pieces:
+
+- ChFi3d_FilDS, ChFi3d_SplitContactAtRims (8034): ChFi3d_TouchesOnEdge (new) finds
+  where the contact, a line or a circle, runs along an edge of the rim that lies on
+  one side of it. The contact is split there, as at a vertex, and the edge gets the
+  point twice: the end of the piece before it and the start of the one after it.
+  Where the edge keeps to the contact from there to one of its vertices (the seam
+  0.0005 mm beside the point), the contact is split at the point and not at the vertex
+  too (ChFi3d_IsBesideTouch, new).
+- ChFi3d_Builder::Compute: the hole's wall, which the blend does not reach, has to take
+  the two pieces for its own boundary: it gets a mark at the point, as the faces do at
+  an outer edge that a contact touches (4173). ChFi3d_TouchedRims (new).
+- TopOpeBRepBuild_PaveSet::HasEqualParameters: the two points on the closed rim have one
+  parameter. That was taken for a closed edge which starts there, and one of the pieces
+  was lost. The end of one piece and the start of the next one, in this order in one
+  vertex which is not the edge's own, are not that case now.
+- TopOpeBRepBuild_Builder::MakeFaces: the face's boundary and the rim, connected in the
+  touching point, came as one wire that passes it twice. All directions there are along
+  the contact, so that the check of the wire found the way through or not by the lengths
+  of its edges: the same body was valid with one seam and not with another. The
+  rim is a wire of its own now (FUN_RimsApart, new), as it is in the body given. Only at
+  the points that ChFi3d_TouchedRims tells (SetRimTouches, new): other faces are made
+  as before.
+
+For 2, a chamfer has no walk along an edge to fall back on, and two steps of the
+analytic way left it to that:
+
+- ChFi3d_KPartCutPiece makes no piece where the cut by the face beyond rises less than
+  10 times the 3D tolerance from the face before: a rounding is walked there. A chamfer
+  is cut down to Precision::Confusion().
+- ChFi3d_ContactsAlongFaceEdges took such a cut, within 0.00001 mm of the rim all along,
+  for a contact along the rim and moved it to the face before, which has no material
+  there: a body without volume. ChFi3d_IsChamferCutFromEdge (new): a piece whose
+  neighbour of the same chamfer lies on the face across the edge, the two faces not
+  tangent, is a cut.
+
+Not covered:
+
+- A hole nearer to the edge than touching by less than about 0.0000001 mm: the chamfer is
+  not built, as before. The rounding with the hole's seam at the touching point is
+  built and not valid at 0.00000001 mm, as before; it is valid from 0.0000001 mm on.
+- The rounding of 2 has up to three narrow faces beside the rim, as before: valid, its
+  volume right.
+- A contact that is neither a line nor a circle, touching between the vertices. The
+  chamfer of a round edge whose contact circle touches a rim is walked, and its contact
+  is such a curve: valid or not by where the hole lies, as before. Its rounding is right.
+
+The limits:
+
+- The edge's own tolerance, at least Precision::Confusion() (1e-7), between the edge and
+  the contact where they touch, and for the way from there to a vertex: farther off
+  they do not touch. The same for the ends of the contact, where what it ends on is found
+  with it.
+- The place is where the edge's way across the contact turns, halved 60 times from a
+  24th of the edge (of each smooth part): to the last digit of the parameter. The edge has
+  to be more than that tolerance off the contact, to one side, half such a step away.
+- Precision::PConfusion() between the parameters of the two points on the edge: they are
+  one number written twice.
+- Precision::Confusion() for the chamfer's cut: a face that the chamfer goes over by less
+  is not told from one that it touches.
+
+It needs 4173 and 8034 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 9281.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Builder.cxx b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Builder.cxx
+--- a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Builder.cxx
++++ b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Builder.cxx
+@@ -100,6 +100,15 @@
+   myTouchPoints     = Points;
+   myTouchTolerances = Tolerances;
+ }
++
++//=================================================================================================
++
++void TopOpeBRepBuild_Builder::SetRimTouches(const NCollection_Sequence<gp_Pnt>& Points,
++                                            const NCollection_Sequence<double>& Tolerances)
++{
++  myRimTouches        = Points;
++  myRimTouchTolerances = Tolerances;
++}
+ 
+ //=================================================================================================
+ 
+diff --git a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Builder.hxx b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Builder.hxx
+--- a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Builder.hxx
++++ b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Builder.hxx
+@@ -111,6 +111,14 @@
+   //! other faces are made as they are without them.
+   Standard_EXPORT void SetTouchPoints(const NCollection_Sequence<gp_Pnt>& Points,
+                                       const NCollection_Sequence<double>& Tolerances);
++
++  //! The points where a fillet's contact touches the rim of a hole in its
++  //! face (ChFi3d), each with its tolerance: a new wire of the data
++  //! structure that holds the face's boundary and that rim, connected at
++  //! one of them, is made into two wires (MakeFaces, W-281). None by
++  //! default, and other wires are made as they are without them.
++  Standard_EXPORT void SetRimTouches(const NCollection_Sequence<gp_Pnt>& Points,
++                                     const NCollection_Sequence<double>& Tolerances);
+ 
+   //! Merges the two edges <S1> and <S2> keeping the
+   //! parts in each edge of states <TB1> and <TB2>.
+@@ -924,6 +932,8 @@
+   NCollection_IndexedMap<TopoDS_Shape>                                            myONElemMap;
+   NCollection_Sequence<gp_Pnt>                                                    myTouchPoints;
+   NCollection_Sequence<double>                                                    myTouchTolerances;
++  NCollection_Sequence<gp_Pnt>                                                    myRimTouches;
++  NCollection_Sequence<double>                                                    myRimTouchTolerances;
+ };
+ 
+ #endif // _TopOpeBRepBuild_Builder_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Merge.cxx b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Merge.cxx
+--- a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Merge.cxx
++++ b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_Merge.cxx
+@@ -15,13 +15,19 @@
+ // commercial license or contractual agreement.
+ 
+ #include <BRepCheck.hxx>
+-#include <BRep_Tool.hxx>
++#include <BRepTools.hxx>
++#include <BRep_Builder.hxx>
++#include <BRep_Tool.hxx>
++#include <Geom_Curve.hxx>
+ #include <Geom_Surface.hxx>
+ #include <NCollection_DataMap.hxx>
++#include <NCollection_Map.hxx>
++#include <NCollection_Sequence.hxx>
+ #include <TopoDS_Iterator.hxx>
+ #include <TopoDS_Edge.hxx>
+ #include <TopoDS_Face.hxx>
+ #include <TopoDS_Vertex.hxx>
++#include <TopoDS_Wire.hxx>
+ #include <BRepCheck_Analyzer.hxx>
+ #include <BRepCheck_Status.hxx>
+ #include <NCollection_List.hxx>
+@@ -515,6 +521,142 @@
+   return false;
+ }
+ 
++//=======================================================================
++// function : FUN_RimsApart
++// purpose  : (W-281) A new wire W of face F that holds the boundary of F and
++//            the rim of a hole in it, connected in a point where a fillet's
++//            contact touches that rim (P, with its tolerance in T): two loops
++//            that touch. The way through such a vertex is not told by the
++//            directions there, which are all along the contact, so that the
++//            check of the wire found it or not by the lengths of its edges.
++//            The rim's edges go into a wire of their own (Rims), where they
++//            make one that is closed: those of an inner wire of F, and the
++//            pieces they are split into. Other wires stay as they are.
++//=======================================================================
++
++static void FUN_RimsApart(const TopOpeBRepBuild_Builder&      B,
++                          const TopoDS_Shape&                 F,
++                          const NCollection_Sequence<gp_Pnt>& P,
++                          const NCollection_Sequence<double>& T,
++                          TopoDS_Shape&                       W,
++                          NCollection_List<TopoDS_Shape>&     Rims)
++{
++  if (P.IsEmpty() || P.Length() != T.Length() || F.ShapeType() != TopAbs_FACE)
++  {
++    return;
++  }
++  const auto aTouched = [&](const TopoDS_Vertex& V) {
++    for (int i = 1; i <= P.Length(); i++)
++    {
++      if (BRep_Tool::Pnt(V).Distance(P.Value(i)) <= BRep_Tool::Tolerance(V) + T.Value(i))
++      {
++        return true;
++      }
++    }
++    return false;
++  };
++  const TopoDS_Wire anOuter = BRepTools::OuterWire(TopoDS::Face(F));
++  BRep_Builder      aBB;
++  for (TopoDS_Iterator itW(F); itW.More(); itW.Next())
++  {
++    if (itW.Value().ShapeType() != TopAbs_WIRE || itW.Value().IsSame(anOuter))
++    {
++      continue;
++    }
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> anOwn;
++    for (TopoDS_Iterator itE(itW.Value()); itE.More(); itE.Next())
++    {
++      anOwn.Add(itE.Value());
++      for (const TopAbs_State aState : {TopAbs_IN, TopAbs_OUT})
++      {
++        if (B.IsSplit(itE.Value(), aState))
++        {
++          for (const TopoDS_Shape& aPiece : B.Splits(itE.Value(), aState))
++          {
++            anOwn.Add(aPiece);
++          }
++        }
++      }
++    }
++    TopoDS_Wire aRest;
++    aBB.MakeWire(aRest);
++    NCollection_Sequence<TopoDS_Edge> aRimEdges;
++    // How many more edges of the rim start than end in each vertex.
++    NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> aStarts;
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>          aRestVertices;
++    bool                                                            isClosed = true;
++    int                                                             aNbRest  = 0;
++    for (TopoDS_Iterator itE(W); itE.More(); itE.Next())
++    {
++      const TopoDS_Edge& E = TopoDS::Edge(itE.Value());
++      TopoDS_Vertex      V1, V2;
++      TopExp::Vertices(E, V1, V2, true);
++      if (!anOwn.Contains(E))
++      {
++        aBB.Add(aRest, E);
++        aNbRest++;
++        aRestVertices.Add(V1);
++        aRestVertices.Add(V2);
++        continue;
++      }
++      aRimEdges.Append(E);
++      if (V1.IsNull() || V2.IsNull())
++      {
++        isClosed = false;
++        break;
++      }
++      for (const TopoDS_Vertex& V : {V1, V2})
++      {
++        if (!aStarts.IsBound(V))
++        {
++          aStarts.Bind(V, 0);
++        }
++      }
++      aStarts.ChangeFind(V1)++;
++      aStarts.ChangeFind(V2)--;
++    }
++    // (A vertex of the rim where it touches the rest.)
++    TopoDS_Vertex aTouch;
++    for (NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher>::Iterator it(aStarts); it.More() && isClosed;
++         it.Next())
++    {
++      isClosed = it.Value() == 0;
++      if (aRestVertices.Contains(it.Key()) && aTouched(TopoDS::Vertex(it.Key())))
++      {
++        aTouch = TopoDS::Vertex(it.Key());
++      }
++    }
++    if (!isClosed || aTouch.IsNull() || aNbRest == 0)
++    {
++      continue;
++    }
++    // (First the edge that goes farthest from there: whether the wire is a hole
++    // is told by the middle of its first edge, BRepCheck_Face, and that of a
++    // piece from the point to a vertex close beside it lies on the boundary.)
++    int    aFar  = 1;
++    double aDist = -1.;
++    for (int i = 1; i <= aRimEdges.Length(); i++)
++    {
++      double                        f = 0., l = 0.;
++      const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(aRimEdges(i), f, l);
++      const double                  d  = aC.IsNull() ? 0. : aC->Value(0.5 * (f + l)).Distance(BRep_Tool::Pnt(aTouch));
++      if (d > aDist)
++      {
++        aDist = d;
++        aFar  = i;
++      }
++    }
++    TopoDS_Wire aRim;
++    aBB.MakeWire(aRim);
++    for (int i = 0; i < aRimEdges.Length(); i++)
++    {
++      aBB.Add(aRim, aRimEdges((aFar - 1 + i) % aRimEdges.Length() + 1));
++    }
++    W = aRest;
++    Rims.Append(aRim);
++  }
++}
++
+ //=================================================================================================
+ 
+ void TopOpeBRepBuild_Builder::MakeFaces(const TopoDS_Shape&             aFace,
+@@ -551,6 +693,8 @@
+     for (FABU.InitWire(); FABU.MoreWire(); FABU.NextWire())
+     {
+       bool isold = FABU.IsOldWire();
++      // (Rims that the new wire touches, wires of their own.)
++      NCollection_List<TopoDS_Shape> aRims;
+       if (isold)
+       {
+         newWire = FABU.OldWire();
+@@ -567,6 +711,10 @@
+           }
+           myBuildTool.AddWireEdge(newWire, E);
+         }
++        if (hashds)
++        {
++          FUN_RimsApart(*this, aFace, myRimTouches, myRimTouchTolerances, newWire, aRims);
++        }
+       }
+       //----------- IFV
+       if (!isold)
+@@ -590,6 +738,11 @@
+       }
+       myBuildTool.Closed(newWire, true); // NYI : check exact du caractere closed du wire
+       myBuildTool.AddFaceWire(newFace, newWire);
++      for (TopoDS_Shape aRim : aRims)
++      {
++        myBuildTool.Closed(aRim, true);
++        myBuildTool.AddFaceWire(newFace, aRim);
++      }
+     }
+     // (A new wire passing twice through one of its vertices at a point
+     // where a fillet's contact touches an edge of its face (SetTouchPoints),
+diff --git a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_PaveSet.cxx b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_PaveSet.cxx
+--- a/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_PaveSet.cxx
++++ b/src/ModelingAlgorithms/TKBool/TopOpeBRepBuild/TopOpeBRepBuild_PaveSet.cxx
+@@ -366,15 +366,29 @@
+   NCollection_List<occ::handle<TopOpeBRepBuild_Pave>>::Iterator it1, it2;
+   double                                                        p1, p2;
+ 
++  // (A closed edge cut in one point where nothing is taken away, a hole's rim
++  // that a fillet's contact touches: the end of one piece and the start of the
++  // next one, in this order, in a vertex which is not the edge's own. Those two
++  // have one parameter and do not make it an edge that starts there, W-281.)
++  TopoDS_Vertex aFirst, aLast;
++  TopExp::Vertices(myEdge, aFirst, aLast);
++  const bool isClosed      = !aFirst.IsNull() && aFirst.IsSame(aLast);
++  const auto isEndAndStart = [&](const TopoDS_Shape& theEnd, const TopoDS_Shape& theStart) {
++    return isClosed && theEnd.IsSame(theStart) && !theEnd.IsSame(aFirst) && theEnd.Orientation() == TopAbs_REVERSED
++           && theStart.Orientation() == TopAbs_FORWARD;
++  };
++
+   for (it1.Initialize(myVertices); (!myHasEqualParameters) && it1.More(); it1.Next())
+   {
+     const TopoDS_Shape& v1 = it1.Value()->Vertex();
+     p1                     = it1.Value()->Parameter();
++    bool isAfter           = false; // it2 has passed it1
+ 
+     for (it2.Initialize(myVertices); (!myHasEqualParameters) && it2.More(); it2.Next())
+     {
+       const TopoDS_Shape& v2 = it2.Value()->Vertex();
+-      if (v2.IsEqual(v1))
++      isAfter                = isAfter || it2.Value() == it1.Value();
++      if (v2.IsEqual(v1) || (isAfter ? isEndAndStart(v1, v2) : isEndAndStart(v2, v1)))
+       {
+         continue;
+       }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -105,6 +105,7 @@
+ #include <TopoDS_Face.hxx>
+ #include <TopoDS_Shape.hxx>
+ #include <TopoDS_Vertex.hxx>
++#include <TopoDS_Wire.hxx>
+ #include <TopOpeBRepBuild_HBuilder.hxx>
+ #include <TopOpeBRepDS_Curve.hxx>
+ #include <TopOpeBRepDS_CurveExplorer.hxx>
+@@ -341,6 +342,136 @@
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_TouchedRims
++// purpose  : (W-281) The points where a contact touches the rim of a hole in
++//            its face and is split (ChFi3d_FilDS), with their tolerances:
++//            there the builder makes the rim a wire of its own. Where the
++//            contact touches it between two vertices the rim is cut into two
++//            pieces that are both kept. The faces beside it that the blend
++//            leaves as they are, the hole's wall, have no interference of
++//            their own, and the builder kept them with the edge whole, the
++//            shell open: each is given one, the point on its edge, as
++//            ChFi3d_TouchedArcs does at an outer edge.
++//=======================================================================
++
++static void ChFi3d_TouchedRims(TopOpeBRepDS_DataStructure&                         DStr,
++                               const NCollection_List<occ::handle<ChFiDS_Stripe>>& Stripes,
++                               const ChFiDS_Map&                                   EFMap,
++                               NCollection_Sequence<gp_Pnt>&                       Points,
++                               NCollection_Sequence<double>&                       Tolerances)
++{
++  // The index of the point where edge E is cut into two pieces that are both
++  // kept; 0 where there is none.
++  const auto aCutBetween = [&](const TopoDS_Shape& E) {
++    NCollection_Sequence<occ::handle<TopOpeBRepDS_CurvePointInterference>> aCuts;
++    for (const occ::handle<TopOpeBRepDS_Interference>& I : DStr.ShapeInterferences(E))
++    {
++      const occ::handle<TopOpeBRepDS_CurvePointInterference> aCut =
++        occ::down_cast<TopOpeBRepDS_CurvePointInterference>(I);
++      if (aCut.IsNull() || aCut->GeometryType() != TopOpeBRepDS_POINT)
++      {
++        continue;
++      }
++      for (const occ::handle<TopOpeBRepDS_CurvePointInterference>& aBefore : aCuts)
++      {
++        if (aBefore->Geometry() == aCut->Geometry()
++            && std::abs(aBefore->Parameter() - aCut->Parameter()) <= Precision::PConfusion()
++            && aBefore->Transition().Orientation(TopAbs_IN) == TopAbs_REVERSED
++            && aCut->Transition().Orientation(TopAbs_IN) == TopAbs_FORWARD)
++        {
++          return aCut->Geometry();
++        }
++      }
++      aCuts.Append(aCut);
++    }
++    return 0;
++  };
++  // Whether two contacts on face iF meet in vertex iV.
++  const auto aContactsMeet = [&](const int iF, const int iV) {
++    int aNb = 0;
++    for (const occ::handle<TopOpeBRepDS_Interference>& I : DStr.ShapeInterferences(iF))
++    {
++      if (occ::down_cast<TopOpeBRepDS_SurfaceCurveInterference>(I).IsNull()
++          || I->GeometryType() != TopOpeBRepDS_CURVE)
++      {
++        continue;
++      }
++      for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator it(DStr.CurveInterferences(I->Geometry()));
++           it.More();
++           it.Next())
++      {
++        if (it.Value()->GeometryType() == TopOpeBRepDS_VERTEX && it.Value()->Geometry() == iV)
++        {
++          aNb++;
++          break;
++        }
++      }
++    }
++    return aNb > 1;
++  };
++  for (const occ::handle<ChFiDS_Stripe>& aSt : Stripes)
++  {
++    if (aSt.IsNull() || aSt->SetOfSurfData().IsNull())
++    {
++      continue;
++    }
++    for (const occ::handle<ChFiDS_SurfData>& aSD : aSt->SetOfSurfData()->Sequence())
++    {
++      for (int s = 1; s <= 2; s++)
++      {
++        const int iFace = aSD->Index(s);
++        if (iFace <= 0 || aSD->IsOnCurve(s) || DStr.Shape(iFace).ShapeType() != TopAbs_FACE)
++        {
++          continue;
++        }
++        const TopoDS_Face F       = TopoDS::Face(DStr.Shape(iFace));
++        const TopoDS_Wire anOuter = BRepTools::OuterWire(F);
++        for (TopoDS_Iterator itW(F); itW.More(); itW.Next())
++        {
++          if (itW.Value().ShapeType() != TopAbs_WIRE || itW.Value().IsSame(anOuter))
++          {
++            continue;
++          }
++          for (TopoDS_Iterator itE(itW.Value()); itE.More(); itE.Next())
++          {
++            const TopoDS_Shape& E = itE.Value();
++            for (TopoDS_Iterator itV(E); itV.More(); itV.Next())
++            {
++              if (DStr.HasShape(itV.Value()) && aContactsMeet(iFace, DStr.Shape(itV.Value())))
++              {
++                Points.Append(BRep_Tool::Pnt(TopoDS::Vertex(itV.Value())));
++                Tolerances.Append(BRep_Tool::Tolerance(TopoDS::Vertex(itV.Value())));
++              }
++            }
++            const int iPoint = DStr.HasShape(E) && DStr.HasGeometry(E) && EFMap.Contains(E) ? aCutBetween(E) : 0;
++            if (iPoint == 0)
++            {
++              continue;
++            }
++            Points.Append(DStr.Point(iPoint).Point());
++            Tolerances.Append(DStr.Point(iPoint).Tolerance());
++            for (const TopoDS_Shape& aBeside : EFMap(E))
++            {
++              if (DStr.HasGeometry(aBeside))
++              {
++                continue;
++              }
++              const int iBeside = DStr.AddShape(aBeside);
++              DStr.ChangeShapeInterferences(iBeside).Append(
++                new TopOpeBRepDS_Interference(TopOpeBRepDS_Transition(TopAbs_INTERNAL),
++                                              TopOpeBRepDS_FACE,
++                                              iBeside,
++                                              TopOpeBRepDS_POINT,
++                                              iPoint));
++            }
++          }
++        }
++      }
++    }
++  }
++}
++
+ //=================================================================================================
+ 
+ static void CompleteDS(TopOpeBRepDS_DataStructure& DStr, const TopoDS_Shape& S)
+@@ -16610,6 +16741,10 @@
+       aTouchedLines.Clear();
+       aTouchedArcs.Clear();
+       ChFi3d_TouchedArcs(DStr, myListStripe, myEFMap, aTouchedLines, aTouchedArcs);
++      // (And those touching a hole's rim, W-281.)
++      NCollection_Sequence<gp_Pnt> aRimTouches;
++      NCollection_Sequence<double> aRimTolerances;
++      ChFi3d_TouchedRims(DStr, myListStripe, myEFMap, aRimTouches, aRimTolerances);
+       CompleteDS(DStr, myShape);
+       // Update tolerances on vertex to max adjacent edges or
+       // Update tolerances on degenerated edge to max of adjacent vertexes.
+@@ -16686,6 +16821,7 @@
+           aTols.Append(aT.Tolerance);
+         }
+         myCoup->ChangeBuilder().SetTouchPoints(aPoints, aTols);
++        myCoup->ChangeBuilder().SetRimTouches(aRimTouches, aRimTolerances);
+       }
+       myCoup->Perform(myDS);
+       // (The builder stops at a user break too: what it built is not used.)
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -4716,6 +4716,53 @@
+          && gp_Vec(aNF).Crossed(aN).Magnitude() > 0.01 * aN.Magnitude();
+ }
+ 
++// Whether the side ons on face F of a chamfer's piece Fd is the cut of the
++// chamfer by F: its neighbour is of the same surface, its contact on the face N
++// across edge E, which leaves N at a point of E that is Fd's end, N and F not
++// tangent there (0055, 3426). Where the contact goes over F by a hair only,
++// the cut lies as near to E all along, and taken for a contact along E it was
++// put on N, which has no material there, and E kept whole (W-281).
++static bool ChFi3d_IsChamferCutFromEdge(const TopOpeBRepDS_DataStructure&                         DStr,
++                                        const NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& SeqFil,
++                                        const bool                                                IsRound,
++                                        const int                                                 j,
++                                        const int                                                 ons,
++                                        const TopoDS_Face&                                        F,
++                                        const TopoDS_Edge&                                        E)
++{
++  const occ::handle<ChFiDS_SurfData>& Fd = SeqFil(j);
++  for (const bool isFirst : {true, false})
++  {
++    int jn = isFirst ? j - 1 : j + 1;
++    if (IsRound && SeqFil.Length() > 1)
++    {
++      jn = jn < 1 ? SeqFil.Length() : (jn > SeqFil.Length() ? 1 : jn);
++    }
++    if (jn < 1 || jn > SeqFil.Length())
++    {
++      continue;
++    }
++    const occ::handle<ChFiDS_SurfData>& Fn  = SeqFil(jn);
++    const ChFiDS_CommonPoint&           CP  = Fd->Vertex(isFirst, ons);
++    const ChFiDS_CommonPoint&           CPn = Fn->Vertex(!isFirst, ons);
++    if (Fd->Surf() <= 0 || Fn->Surf() != Fd->Surf() || Fn->IsOnCurve(ons) || Fn->Index(ons) <= 0
++        || Fn->Index(ons) == Fd->Index(ons) || Fn->Index(3 - ons) != Fd->Index(3 - ons) || !CP.IsOnArc()
++        || !CPn.IsOnArc() || !CP.Arc().IsSame(E) || !CPn.Arc().IsSame(E))
++    {
++      continue;
++    }
++    const TopoDS_Face N = TopoDS::Face(DStr.Shape(Fn->Index(ons)));
++    for (TopExp_Explorer ex(N, TopAbs_EDGE); ex.More(); ex.Next())
++    {
++      if (ex.Current().IsSame(E))
++      {
++        return !ChFi3d::IsTangentFaces(E, N, F);
++      }
++    }
++  }
++  return false;
++}
++
+ // The contact on side ons of SurfData j runs along edge E of its face, within
+ // Tol. An end of it at a vertex of E, shared with the next SurfData, is that
+ // vertex also where it was found on another edge A of the face, beside the
+@@ -4783,6 +4830,7 @@
+   }
+   const NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& SeqFil =
+     CorDat->SetOfSurfData()->Sequence();
++  const bool isBevel = !occ::down_cast<ChFiDS_ChamfSpine>(aSpine).IsNull();
+   for (int j = 1; j <= SeqFil.Length(); j++)
+   {
+     const occ::handle<ChFiDS_SurfData>& Fd = SeqFil(j);
+@@ -4893,7 +4941,9 @@
+           onSpine = aSpine->Edges(ie).IsSame(aCur);
+         }
+         if (!onSpine && runsAlongEdge(C, T1, T2, aCur, aTolAlong(aCur))
+-            && !ChFi3d_IsCutLeavingEdge(DStr, aSpine, Fd, ons, F, aCur))
++            && !ChFi3d_IsCutLeavingEdge(DStr, aSpine, Fd, ons, F, aCur)
++            && !(isBevel
++                 && ChFi3d_IsChamferCutFromEdge(DStr, SeqFil, aSpine->IsPeriodic(), j, ons, F, aCur)))
+         {
+           E = aCur;
+         }
+@@ -4918,7 +4968,9 @@
+         }
+         if (!onSpine
+             && runsAlongEdgePart(C, T1, T2, aCur, aTolAlong(aCur), anInner[0], aW[0], anInner[1], aW[1])
+-            && !ChFi3d_IsCutLeavingEdge(DStr, aSpine, Fd, ons, F, aCur))
++            && !ChFi3d_IsCutLeavingEdge(DStr, aSpine, Fd, ons, F, aCur)
++            && !(isBevel
++                 && ChFi3d_IsChamferCutFromEdge(DStr, SeqFil, aSpine->IsPeriodic(), j, ons, F, aCur)))
+         {
+           E      = aCur;
+           isPart = true;
+@@ -5945,13 +5997,210 @@
+ }
+ 
+ //=======================================================================
++// function : ChFi3d_AddCrossing
++// purpose  : At added to Touches, which are in the contact's order.
++//=======================================================================
++
++static void ChFi3d_AddCrossing(NCollection_Sequence<ChFi3d_ContactCrossing>& Touches,
++                               const ChFi3d_ContactCrossing&                 At)
++{
++  int k = 1;
++  while (k <= Touches.Length() && Touches.Value(k).W < At.W)
++  {
++    k++;
++  }
++  if (k > Touches.Length())
++  {
++    Touches.Append(At);
++  }
++  else
++  {
++    Touches.InsertBefore(k, At);
++  }
++}
++
++//=======================================================================
++// function : ChFi3d_OffContact
++// purpose  : (W-281) How far the point of edge E at u lies from the contact
++//            C, a line or a circle on face S with the curve PC there: square
++//            to the contact in the face, with the side as its sign. t is the
++//            contact's parameter beside it, Grows how fast it grows along E.
++//=======================================================================
++
++static double ChFi3d_OffContact(const GeomAdaptor_Curve&         C,
++                                const occ::handle<Geom2d_Curve>& PC,
++                                const BRepAdaptor_Surface&       S,
++                                const BRepAdaptor_Curve&         E,
++                                const double                     u,
++                                double&                          t,
++                                double&                          Grows)
++{
++  gp_Pnt P, Q, aQs;
++  gp_Vec V, T, Du, Dv;
++  E.D1(u, P, V);
++  if (C.GetType() == GeomAbs_Line)
++  {
++    t = ElCLib::Parameter(C.Line(), P);
++  }
++  else
++  {
++    t = ElCLib::InPeriod(ElCLib::Parameter(C.Circle(), P), C.FirstParameter(), C.FirstParameter() + 2. * M_PI);
++  }
++  C.D1(t, Q, T);
++  const gp_Pnt2d uv = PC->Value(t);
++  S.D1(uv.X(), uv.Y(), aQs, Du, Dv);
++  gp_Vec anAcross = T.Crossed(Du.Crossed(Dv));
++  if (anAcross.Magnitude() <= gp::Resolution())
++  {
++    Grows = 0.;
++    return 0.;
++  }
++  anAcross.Normalize();
++  Grows = V.Dot(anAcross);
++  return gp_Vec(Q, P).Dot(anAcross);
++}
++
++//=======================================================================
++// function : ChFi3d_TouchesOnEdge
++// purpose  : (W-281) Where the contact C, a line or a circle, touches the
++//            edge E of a hole of its face F between E's vertices: added to
++//            Touches, the point on both, E cut there into the piece that ends
++//            and the one that starts. PC is the contact's curve on F. E runs
++//            along the contact at that point and leaves it on both sides of
++//            it, to one side. (An edge that lies on the contact, or crosses
++//            it, is none; at a vertex of E ChFi3d_SplitContactAtRims finds it.)
++//=======================================================================
++
++static void ChFi3d_TouchesOnEdge(const GeomAdaptor_Curve&                      C,
++                                 const occ::handle<Geom2d_Curve>&              PC,
++                                 const TopoDS_Edge&                            E,
++                                 const TopoDS_Face&                            F,
++                                 NCollection_Sequence<ChFi3d_ContactCrossing>& Touches)
++{
++  if ((C.GetType() != GeomAbs_Line && C.GetType() != GeomAbs_Circle) || PC.IsNull() || BRep_Tool::IsClosed(E, F))
++  {
++    return;
++  }
++  const BRepAdaptor_Curve aCE(E);
++  const double            f = aCE.FirstParameter(), l = aCE.LastParameter();
++  if (Precision::IsInfinite(f) || Precision::IsInfinite(l)
++      || (C.GetType() == GeomAbs_Line && aCE.GetType() == GeomAbs_Line))
++  {
++    return;
++  }
++  const double              t1 = C.FirstParameter(), t2 = C.LastParameter();
++  const double              aTol = std::max(BRep_Tool::Tolerance(E), Precision::Confusion());
++  const BRepAdaptor_Surface aS(F, false);
++  // (Steps far smaller than any bend of E, for the places where it runs along
++  // the contact.)
++  const int    aNb   = 24 * std::max(1, aCE.NbIntervals(GeomAbs_C1));
++  const double aStep = (l - f) / aNb;
++  double       t = 0., aBefore = 0., aGrows = 0.;
++  ChFi3d_OffContact(C, PC, aS, aCE, f, t, aBefore);
++  for (int i = 1; i <= aNb; i++, aBefore = aGrows)
++  {
++    double b = f + i * aStep, a = b - aStep;
++    ChFi3d_OffContact(C, PC, aS, aCE, b, t, aGrows);
++    if (aBefore == 0. || aBefore * aGrows > 0.)
++    {
++      continue;
++    }
++    for (int it = 0; it < 60; it++)
++    {
++      const double m      = 0.5 * (a + b);
++      double       aGrowsM = 0.;
++      ChFi3d_OffContact(C, PC, aS, aCE, m, t, aGrowsM);
++      (aGrowsM * aBefore > 0. ? a : b) = m;
++    }
++    // (b: also where the way stops growing at the step's end exactly.)
++    const double w = b;
++    const gp_Pnt P = aCE.Value(w);
++    double       aBeside = 0.;
++    ChFi3d_OffContact(C, PC, aS, aCE, w, t, aBeside);
++    if (t <= t1 || t >= t2 || P.Distance(C.Value(t)) > aTol || P.Distance(C.Value(t1)) <= aTol
++        || P.Distance(C.Value(t2)) <= aTol)
++    {
++      continue;
++    }
++    bool atVertex = false;
++    for (TopExp_Explorer exV(E, TopAbs_VERTEX); exV.More() && !atVertex; exV.Next())
++    {
++      const TopoDS_Vertex& V = TopoDS::Vertex(exV.Current());
++      atVertex               = P.Distance(BRep_Tool::Pnt(V)) <= BRep_Tool::Tolerance(V);
++    }
++    double       tn = 0.;
++    const double aSide1 = ChFi3d_OffContact(C, PC, aS, aCE, std::max(f, w - 0.5 * aStep), tn, aBeside);
++    const double aSide2 = ChFi3d_OffContact(C, PC, aS, aCE, std::min(l, w + 0.5 * aStep), tn, aBeside);
++    // (On the other side of a closed edge's vertex E goes on from its other end.)
++    if (atVertex || aSide1 * aSide2 <= 0. || std::max(std::abs(aSide1), std::abs(aSide2)) <= aTol)
++    {
++      continue;
++    }
++    ChFi3d_ContactCrossing anAt;
++    anAt.W = t;
++    anAt.Before.SetPoint(P);
++    anAt.Before.SetArc(aTol, E, w, TopAbs_REVERSED);
++    anAt.After.SetPoint(P);
++    anAt.After.SetArc(aTol, E, w, TopAbs_FORWARD);
++    ChFi3d_AddCrossing(Touches, anAt);
++  }
++}
++
++//=======================================================================
++// function : ChFi3d_IsBesideTouch
++// purpose  : (W-281) Whether vertex V lies on the contact C only because C
++//            touches an edge of the rim close beside it (a point of Touches):
++//            that edge keeps to the contact all the way from there to V, and
++//            the contact is to be split at the point, not at V.
++//=======================================================================
++
++static bool ChFi3d_IsBesideTouch(const TopoDS_Vertex&                                V,
++                                 const GeomAdaptor_Curve&                            C,
++                                 const NCollection_Sequence<ChFi3d_ContactCrossing>& Touches)
++{
++  for (const ChFi3d_ContactCrossing& aTouch : Touches)
++  {
++    if (!aTouch.Before.IsOnArc())
++    {
++      continue;
++    }
++    const TopoDS_Edge       E = TopoDS::Edge(aTouch.Before.Arc().Oriented(TopAbs_FORWARD));
++    const BRepAdaptor_Curve aCE(E);
++    for (TopExp_Explorer exV(E, TopAbs_VERTEX); exV.More(); exV.Next())
++    {
++      if (!exV.Current().IsSame(V))
++      {
++        continue;
++      }
++      const double w       = aTouch.Before.ParameterOnArc();
++      const double wV      = BRep_Tool::Parameter(TopoDS::Vertex(exV.Current()), E);
++      bool         isAlong = true;
++      for (int k = 1; k <= 8 && isAlong; k++)
++      {
++        const gp_Pnt P = aCE.Value(w + (wV - w) * k / 8.);
++        const double t = C.GetType() == GeomAbs_Line ? ElCLib::Parameter(C.Line(), P) : ElCLib::Parameter(C.Circle(), P);
++        isAlong        = P.Distance(C.Value(t)) <= aTouch.Before.Tolerance();
++      }
++      if (isAlong)
++      {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
++//=======================================================================
+ // function : ChFi3d_SplitContactAtRims
+ // purpose  : (mitcad#8034) The contact of Fd on side S, the data structure's
+ //            curve IC (its interference on Fd's face of that side the last
+ //            one added there), where it runs through a vertex of an inner
+ //            wire of that face: a hole's rim that it touches there. It is
+ //            split there into two curves that meet in that vertex; the rim's
+-//            edges are not cut. (A contact split at a seam or a border
++//            edges are not cut. Where it touches an edge of the rim between
++//            its vertices it is split too, and that edge is cut there into
++//            two pieces that are both kept (W-281). (A contact split at
++//            a seam or a border
+ //            already, ChFi3d_SplitContactAtSeam, is left as it is.)
+ //=======================================================================
+ 
+@@ -5992,8 +6241,27 @@
+     return;
+   }
+   BndLib_Add3dCurve::Add(GeomAdaptor_Curve(aC, t1, t2), Precision::Confusion(), aBox);
+-  // The vertices the contact runs through, in its order.
+-  NCollection_Sequence<ChFi3d_ContactCrossing> aTouches;
++  // The points where the contact touches a rim between its vertices.
++  const GeomAdaptor_Curve                      aContact(aC, t1, t2);
++  NCollection_Sequence<ChFi3d_ContactCrossing> aTouches;
++  for (TopExp_Explorer exW(F, TopAbs_WIRE); exW.More(); exW.Next())
++  {
++    for (TopExp_Explorer exE(exW.Current(), TopAbs_EDGE); exE.More() && !exW.Current().IsSame(anOuter); exE.Next())
++    {
++      const TopoDS_Edge& E = TopoDS::Edge(exE.Current());
++      if (BRep_Tool::Degenerated(E))
++      {
++        continue;
++      }
++      Bnd_Box aBoxE;
++      BndLib_Add3dCurve::Add(BRepAdaptor_Curve(E), std::max(BRep_Tool::Tolerance(E), Precision::Confusion()), aBoxE);
++      if (!aBox.IsOut(aBoxE))
++      {
++        ChFi3d_TouchesOnEdge(aContact, Fi.PCurveOnFace(), E, F, aTouches);
++      }
++    }
++  }
++  // And the vertices it runs through, all in its order.
+   for (int i = 1; i <= aVertices.Extent(); i++)
+   {
+     const TopoDS_Vertex& V    = TopoDS::Vertex(aVertices(i));
+@@ -6003,7 +6271,9 @@
+     aBoxV.Add(P);
+     aBoxV.Enlarge(aTol);
+     // (Not at the contact's ends: what it ends on there is found with it.)
+-    if (aBox.IsOut(aBoxV) || aC->Value(t1).Distance(P) <= aTol || aC->Value(t2).Distance(P) <= aTol)
++    // (Nor beside a point where it touches the rim: it is split there.)
++    if (aBox.IsOut(aBoxV) || aC->Value(t1).Distance(P) <= aTol || aC->Value(t2).Distance(P) <= aTol
++        || ChFi3d_IsBesideTouch(V, aContact, aTouches))
+     {
+       continue;
+     }
+@@ -6018,19 +6288,7 @@
+     anAt.Before.SetPoint(P);
+     anAt.Before.SetTolerance(aTol);
+     anAt.After = anAt.Before;
+-    int k      = 1;
+-    while (k <= aTouches.Length() && aTouches.Value(k).W < anAt.W)
+-    {
+-      k++;
+-    }
+-    if (k > aTouches.Length())
+-    {
+-      aTouches.Append(anAt);
+-    }
+-    else
+-    {
+-      aTouches.InsertBefore(k, anAt);
+-    }
++    ChFi3d_AddCrossing(aTouches, anAt);
+   }
+   int anIC = IC;
+   for (int k = 1; k <= aTouches.Length(); k++)
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -12787,7 +12787,11 @@
+         aHigh = std::max(aHigh, aPr.LowerDistance());
+       }
+     }
+-    if (aHigh <= 10. * tol3d && !GoesOn)
++    // (A chamfer has no walk along an edge to be left to, and its cut is exact:
++    // only one that is not told from the surface of N is none, W-281.)
++    const double aLow =
++      occ::down_cast<ChFiDS_ChamfSpine>(Spine).IsNull() ? 10. * tol3d : Precision::Confusion();
++    if (aHigh <= aLow && !GoesOn)
+     {
+       return occ::handle<ChFiDS_SurfData>();
+     }

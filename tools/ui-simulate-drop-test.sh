@@ -47,7 +47,7 @@ run_layout() {
   UI_RUNNER=""
   ui_expect_log 'TestDriver: done' \
     "$chrome: a script's drop study keeps its settings; a case dropped on its corner is set up, solved, read and played"
-  ui_expect_log 'Drop estimate of DropTest1: Solving takes about ' "$chrome: the solve's time is told before the solve"
+  ui_expect_log 'Drop estimate of DropTest1: Solving takes ' "$chrome: the solve's time is told before the solve"
   ui_expect_log 'Drop solved: DropTest1: The highest stress is ' "$chrome: the solve ends with its verdict in words"
 }
 

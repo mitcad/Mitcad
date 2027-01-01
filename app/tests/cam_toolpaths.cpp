@@ -156,6 +156,44 @@ void rampLinesTests() {
   CHECK(turnedLines.segments() == milled.segments());
 }
 
+void feedScaleTests() {
+  using namespace mitcad::cam;
+  const auto at = [](QJsonObject move, double feed) {
+    move.insert(QStringLiteral("feed"), feed);
+    return move;
+  };
+  // A slot cut slowed on its first half and on an arc (mitcad#8014).
+  const QJsonArray moves{rapid(0, 0, 5),           at(line(0, 0, -2), 300), at(line(10, 0, -2), 400),
+                         at(line(20, 0, -2), 1000), at(arc(25, 5, -2, 20, 5, true), 400)};
+  std::optional<Point3> tool;
+  const PathLines lines = pathLines(moves, turned(), tool, true);
+  CHECK(lines.entryRates == std::vector<float>{300.0F});
+  CHECK(lines.feedRates.size() * 6 == lines.feeds.size());
+  CHECK(lines.feedRates.at(0) == 400.0F && lines.feedRates.at(1) == 1000.0F && lines.feedRates.back() == 400.0F);
+
+  std::vector<double> rates;
+  addRates(lines, rates);
+  const FeedScale scale = FeedScale::of(rates);
+  CHECK((scale.feeds == std::vector<double>{300.0, 400.0, 1000.0}));
+  CHECK(same(scale.share(0), 0.0) && same(scale.share(1), 1.0 / 7.0) && same(scale.share(2), 1.0));
+  // Each cut in the group of its feed, none lost.
+  const std::vector<ToolpathScene::Group> groups = groupsByFeed({&lines}, scale);
+  CHECK(groups.size() == 3);
+  CHECK(groups.at(1).segments.size() == 19 * 6 && same(groups.at(1).share, scale.share(1)));
+  CHECK(groups.at(2).segments.size() == 6 && same(groups.at(2).segments.at(1), 30.0));
+
+  // One feed alone, none, and more than there are colors.
+  CHECK(same(FeedScale::of({500.0, 500.0}).share(0), 1.0));
+  CHECK(FeedScale::of({}).feeds.empty() && groupsByFeed({&lines}, {}).empty());
+  std::vector<double> many;
+  for (int k = 0; k <= 100; ++k) {
+    many.push_back(100.0 + k);
+  }
+  const FeedScale wide = FeedScale::of(many);
+  CHECK(wide.feeds.size() == FeedScale::kColors);
+  CHECK(wide.stepOf(100.0) == 0 && wide.stepOf(200.0) == FeedScale::kColors - 1 && wide.stepOf(104.0) == 0);
+}
+
 // A setup as `cam_toolpaths` answers for it: its operations' moves by id,
 // and what was asked of it.
 struct FakeSetup {
@@ -400,6 +438,7 @@ int camToolpathsTests() {
   arcTests();
   linesTests();
   rampLinesTests();
+  feedScaleTests();
   keptLinesTests();
   simulateKindTests();
   playbackTests();

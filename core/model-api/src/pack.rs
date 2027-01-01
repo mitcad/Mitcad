@@ -141,7 +141,7 @@ pub fn pack_items<K: Kernel>(doc: &Document<K>, request: &str) -> Result<String,
 
 fn items_json<K: Kernel>(doc: &Document<K>, name: &str) -> Value {
     let assembly = doc.assembly();
-    let bodies = doc.bodies();
+    let bodies = doc.live_bodies();
     let component_of = |body: BodyUid| doc.body_component(body).unwrap_or(ComponentUid::ROOT);
     let design_stem = own_stem(doc, ComponentUid::ROOT, name);
     // The stem of each component's own items' owner.

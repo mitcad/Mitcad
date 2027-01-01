@@ -13,9 +13,11 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
+#include <QDebug>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -24,7 +26,15 @@
 #include <QSet>
 #include <QVector>
 
+#include <BRep_Tool.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <Standard_Failure.hxx>
+#include <TopExp.hxx>
+#include <TopLoc_Location.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Face.hxx>
+#include <TopoDS_Shape.hxx>
 
 #include "framework/Appearances.hpp"
 #include "framework/Command.hpp"
@@ -68,6 +78,47 @@ std::array<double, 12> transformOf(const QJsonArray& rows) {
     }
   }
   return m;
+}
+
+// A body's mesh for the page, on a copy of its shape. A face that cannot be
+// triangulated at the deviation and angle asked for is meshed as the final
+// render meshes a face without triangles (render::meshOf), and a warning says
+// so: its surface's kind for a person, its names in the log (mitcad#8122).
+render::MeshData bodyMeshOf(const geometry::Shape& shape, const io::MeshOptions& meshing, const QString& uid,
+                            const QString& name, QStringList& warnings) {
+  const TopoDS_Shape meshed = io::triangulate(shape.occt(), meshing);
+  std::vector<io::FaceError> missed;
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
+  TopExp::MapShapes(meshed, TopAbs_FACE, faces);
+  for (int f = 1; f <= faces.Extent(); ++f) {
+    const TopoDS_Face& face = TopoDS::Face(faces(f));
+    TopLoc_Location location;
+    if (BRep_Tool::Triangulation(face, location).IsNull()) {
+      missed.push_back(io::untriangulated_face(meshed, face));
+    }
+  }
+  render::MeshData mesh = render::meshOf(meshed);
+  for (const io::FaceError& error : missed) {
+    const int index = error.index();
+    const bool drawn = index >= 0 && static_cast<std::size_t>(index) < mesh.faceTriangles.size() &&
+                       mesh.faceTriangles[static_cast<std::size_t>(index)] > 0;
+    const QString surface = QString::fromStdString(error.surface());
+    warnings << (drawn ? QObject::tr("%1: a face could not be meshed exactly (its surface: %2) and is coarser than asked")
+                       : QObject::tr("%1: a face could not be meshed (its surface: %2) and is missing"))
+                    .arg(name, surface);
+    QStringList names;
+    if (index >= 0 && index < shape.face_count()) {
+      for (const std::string& known : shape.face_names(index)) {
+        names << QString::fromStdString(known);
+      }
+    }
+    qWarning().noquote() << QStringLiteral("Page mesh: %1: face %2 (%3; %4) %5")
+                                .arg(uid)
+                                .arg(index)
+                                .arg(names.join(QStringLiteral(", ")), surface,
+                                     drawn ? QStringLiteral("meshed coarser") : QStringLiteral("missing"));
+  }
+  return mesh;
 }
 
 } // namespace
@@ -164,7 +215,8 @@ std::vector<PageBody> pageBodies(const CommandContext& context, const PageOption
       if (const std::shared_ptr<geometry::Shape> shape = context.bodyShape(uid)) {
         // A body that cannot be meshed is left out, and the page says so.
         try {
-          made = std::make_shared<const render::MeshData>(render::meshOf(io::triangulate(shape->occt(), meshing)));
+          made = std::make_shared<const render::MeshData>(
+              bodyMeshOf(*shape, meshing, uid, nameOf.value(uid, uid), warnings));
         } catch (const Standard_Failure& failure) {
           warnings << QObject::tr("%1 is left out: it cannot be meshed (%2)")
                           .arg(nameOf.value(uid, uid), QString::fromUtf8(failure.what()));
@@ -197,6 +249,9 @@ std::vector<PageBody> pageBodies(const CommandContext& context, const PageOption
       }
       faceMaterials[uid] = std::move(faces);
       mesh = meshes.emplace(uid, made).first;
+    }
+    if (!mesh->second && options.whole) {
+      throw std::runtime_error(QObject::tr("%1 cannot be meshed").arg(nameOf.value(uid, uid)).toStdString());
     }
     if (!mesh->second || mesh->second->indices.empty()) {
       continue;

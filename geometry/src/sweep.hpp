@@ -208,8 +208,11 @@ ShapePtr fused(const std::vector<ShapePtr>& parts, const char* what, bool merge 
 // The shape with its split names numbered (FaceNamer::finish) and checked.
 ShapePtr finished(const Shape& shape, const char* what);
 
-// A point inside the solid.
-gp_Pnt interior_point(const TopoDS_Shape& solid);
+// A point the classifier finds inside the solid (its centre of mass, or one
+// behind a face: a small step, or halfway to the next face where the solid is
+// thinner); none where none is found, a solid thinner than the kernel tells
+// its inside from its faces (mitcad#8038).
+std::optional<gp_Pnt> interior_point(const TopoDS_Shape& solid);
 
 // A point inside the face, near the middle of its parameters.
 gp_Pnt point_inside_face(const TopoDS_Face& face);
@@ -248,7 +251,8 @@ struct SweptChain {
 // sides lean, away from the area between it and the line joining its ends,
 // or from the path where it bounds none, its ends square to it; round a
 // corner of the path the walls are cut by the plane halving it (mitcad#7216).
-// Faces "<feature>:side(<curve>)".
+// A twist once round a whole closed path closes the walls on the curves or is
+// refused (mitcad#8200). Faces "<feature>:side(<curve>)".
 std::vector<ShapePtr> swept_walls(const SweepSpec& spec, const std::vector<SweptChain>& chains);
 
 // An open chain moved `distance` (> 0) in `plane` to its left (seen against

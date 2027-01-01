@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/MainWindowSelectionStep.cpp app/framework/SelectionStep.hpp app/OcctViewer.cpp
+# check-all sources: app/framework/CommandSession.cpp app/framework/MenuBarReveal.cpp
 # check-all sources: app/MainWindow.cpp app/MainWindowSelection.cpp app/resources/layout/default.json
 # check-all sources: app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/selection-step.mitcad-ui tools/ui-scripts/selection-step.json
@@ -12,7 +13,10 @@
 # the top, and back down; the wheel without the keys steps nothing; a root
 # body's face through the command search; a face of the component placed twice
 # through the selection card's arrows (the occurrence it was picked in);
-# another selection ends the way back; a command's panel keeps the wheel.
+# another selection ends the way back; a command's panel keeps the wheel. Alt
+# and Alt+Shift (mitcad#8142): the highlight follows the keys with the pointer
+# still, a click takes the body or its component in the placement clicked,
+# Ctrl adds, no menu opens, and in Shell Alt + click gives the body.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-selection-step-test.sh

@@ -32,15 +32,30 @@ section is known to (TakeDoubleRoot): one entry is changed by the least amount
 that makes the determinant zero, and the solution is the one taken at the origin.
 Where Gauss's method found no pivot before, nothing changes.
 
-The limit is sqrt(e / ray) on that change, with the equations over the lengths of
+The limit is 100 * e / ray on that change, with the equations over the lengths of
 their rows and the unknowns as lengths. e = 4 * RealEpsilon() * d is 7816's
-rounding of the equations, d the contacts' distance from the origin: near a
-double root the contacts are known to the square root of it only. At 40000 with
-3 it is 3.4e-6, over the rounding's 4.9e-11. Below it lie sections nearer to
-the end than the approximation's shortest span: on 7816's groove, 100000 off, the
-determinant 1.1e-8 before the end was 2.4e-5, and the limit there is 5.4e-6. Farther
-out the two meet at about 2 km; a section 1e-8 from the end then taken as the double
-root has a derivative wrong over that one span, by about 1e-5 of surface.
+rounding of the equations, d the contacts' distance from the origin, and e / ray
+what it makes of a determinant that is zero. At 40000 with 3 that is 1.2e-11; the
+end's determinant was 4.9e-11, four times it, and the limit, 1.2e-9, is 24 times
+over that. What it must stay under are the sections beside an end: in 7115's 2000 walks
+the least determinant of one was 9e-7, 1.6e-11 of the guide before the end, and the
+fin's foot below has some under 1.1e-7. The limit gets there at 1e6 radii from the
+origin, 3 km with 3. In the OCCT lab a margin of 10000 passes this patch's test and
+7816's too. Nearer to the origin the limit can be under Gauss's own, which then
+decides alone, as before this patch. Gauss's is of the matrix's units, so how near
+depends on the section: with that of the patch's test and a ball of 3, Gauss's
+decides at 60 m and the limit at 80 m.
+
+It was sqrt(e / ray) at first (mitcad#8147), for the reason that near a double root
+the contacts are known to the square root of the rounding only. But the walk's end is
+found far better than that, as the 4.9e-11 shows, and the root of something tiny is
+large: 25 from the origin with 2 it is 1.1e-7, where e / ray is 1.1e-14. Sections
+beside a double root, their derivative large but right, got the one without its large
+part. A fin's foot on a nut, a lens 0.538 wide with both its edges rounded together
+with radii from 1.99 to 2.01, was refused at 6 of 41 radii in place of 2, and with
+the fin turned at 5 in place of 3. With this limit it is refused where it was without the
+patch, and nowhere else. (That the limit decides was measured; that the approximation
+could not follow its own points with such derivatives is read from the code.)
 
 Only the rolling ball of one radius (BRepBlend_SurfRstConstRad) is changed: walks
 that are run on to where the ball touches the face beyond are of that kind.
@@ -140,13 +155,13 @@ index f5f8dc15..4d4bd1bf 100644
 +  // Solved with, that rounding made a derivative along the guide of 1e9 and more, and the
 +  // approximation's last span, no shorter than 1e-8 of the guide, ran millimetres astray by it.
 +  // Gauss's own limit, 1e-9, is of the matrix's units and does not grow with the distance from
-+  // the origin. The equations are solved to within the rounding of the coordinates, e, and near
-+  // a double root the contacts are known to its square root only: nearer to one than
-+  // sqrt(e / ray) the section is that root. As at the origin, the derivative is then the one
-+  // without the direction in which it is infinite.
++  // the origin; the rounding does, as e / ray. Within 100 times that the section is the double
++  // root and, as at the origin, its derivative the one without the direction in which it is
++  // infinite. Farther from it, and be it by 1e-8, the derivative is large but right
++  // (mitcad#8147: not within sqrt(e / ray), where such sections lie).
 +  const double aRounding = 4. * RealEpsilon() * std::max(pts.XYZ().Modulus(), ptrst.XYZ().Modulus());
 +  math_Gauss   Resol(gradsol, 1.e-9);
-+  if (Resol.IsDone() && !TakeDoubleRoot(gradsol, d1u1, d1v1, d1, std::sqrt(aRounding / std::abs(ray))))
++  if (Resol.IsDone() && !TakeDoubleRoot(gradsol, d1u1, d1v1, d1, 100. * aRounding / std::abs(ray)))
    {
      istgt = false;
      Resol.Solve(secmember);

@@ -16,7 +16,7 @@ use crate::post::{
 };
 use crate::program::{Coolant, Program, ProgramOp, SpindleDirection};
 use crate::tool::Tool;
-use crate::toolpath::{Move, Toolpath};
+use crate::toolpath::{CycleKind, Move, Toolpath};
 use crate::{CamError, Machine};
 
 /// Two operations: a circle cut with tool 1 and a hole with tool 2 under
@@ -113,6 +113,8 @@ fn machine(changer: ToolChanger) -> Machine {
         tool_change_z: None,
         acceleration: None,
         corner_tolerance: None,
+        max_feed_z: None,
+        acceleration_z: None,
     }
 }
 
@@ -215,7 +217,9 @@ fn every_copy_writes_as_its_dialect() {
             "carvera_air",
             "estlcam",
             "masso",
-            "richauto_dsp"
+            "richauto_dsp",
+            "twotrees_ttc6050",
+            "centroid"
         ]
     );
     // The options, and probing the work zero (MillenniumOS' G6600).
@@ -275,6 +279,115 @@ fn every_copy_writes_as_its_dialect() {
             }
         }
     }
+    // Centroid CNC12: the machine's Tool Change Height, a pattern's copy in a
+    // work offset of its own, tapping, and a tool number, also a rack's, that
+    // the control's library does not have.
+    let builtin = dialect("centroid").unwrap();
+    let copy = copy_of("centroid");
+    let mut cases = 0;
+    for machine in machines().into_iter().flatten() {
+        for (change_z, mm, inch) in [(None, "0", "0"), (Some(-2.0), "-2", "-0.0787")] {
+            let mut machine = machine.clone();
+            machine.tool_change_z = change_z;
+            machine.park = None;
+            for settings in options() {
+                let up = if settings.units == Units::Inches {
+                    format!("G53 G0 Z{inch}\n")
+                } else {
+                    format!("G53 G0 Z{mm}\n")
+                };
+                for p in centroid_programs() {
+                    let expected = outcome(post(&p, builtin.as_ref(), &settings, Some(&machine)));
+                    let got = outcome(post_milling(&p, &copy, &settings, Some(&machine)));
+                    assert_eq!(got, expected, "{}, {settings:?}, {machine:?}", p.name);
+                    if let Ok(text) = got {
+                        assert!(text.contains(&up), "{up}{text}");
+                        cases += 1;
+                    }
+                }
+            }
+        }
+    }
+    // The pattern and both taps on every machine, with every option.
+    assert!(cases >= 3 * 2 * 4 * 3, "{cases}");
+}
+
+/// The shared program with a copy of its contour in G56, a rigid left-hand
+/// tap, a floating right-hand one with a dwell, and tool 201.
+fn centroid_programs() -> Vec<Program> {
+    use crate::ops::drill::{DrillOp, Tapping, drill};
+    use crate::ops::{Depths, Heights};
+    let mut pattern = program(Coolant::Mist);
+    pattern.name = "Pattern".into();
+    let mut second = pattern.operations[0].clone();
+    second.name = "Contour 1 copy".into();
+    second.toolpath = crate::pattern::shifted(&second.toolpath, [40.0, 0.0]);
+    second.copy = Some(crate::pattern::ProgramCopy {
+        work_offset: 3,
+        shift: [40.0, 0.0],
+    });
+    pattern.operations.insert(1, second);
+    let tapped = |left_hand: bool, rigid: bool| {
+        let mut p = program(Coolant::Off);
+        p.name = format!("Tap, left {left_hand}, rigid {rigid}");
+        let op = &mut p.operations[1];
+        op.spindle_rpm = 300.0;
+        op.spindle = if left_hand {
+            SpindleDirection::Ccw
+        } else {
+            SpindleDirection::Cw
+        };
+        let hole = DrillOp {
+            points: vec![[10.0, 0.0], [30.0, 0.0]],
+            depths: Depths {
+                top: 0.0,
+                bottom: -12.0,
+                step_down: 3.0,
+            },
+            heights: Heights {
+                clearance: 10.0,
+                retract: 2.0,
+                feed: None,
+            },
+            peck: false,
+            chip_break: false,
+            canned_cycle: true,
+            cutting: crate::tool::Cutting {
+                spindle_rpm: 300.0,
+                feed: 200.0,
+                plunge_feed: 150.0,
+                ramp_feed: None,
+            },
+            dwell: if rigid { 0.0 } else { 0.3 },
+            peck_reduction: 0.0,
+            min_peck: 0.0,
+            order: Default::default(),
+            tap: Some(Tapping {
+                pitch: 1.25,
+                left_hand,
+                rigid,
+            }),
+            bore: None,
+        };
+        op.toolpath = drill(&hole, &op.tool).unwrap();
+        p
+    };
+    let mut numbered = program(Coolant::Off);
+    numbered.name = "Tool 201".into();
+    numbered.operations[1].tool.number = 201;
+    vec![pattern, tapped(true, true), tapped(false, false), numbered]
+}
+
+#[test]
+fn a_change_height_stands_on_a_g53_line_and_dwell_limits_run_upwards() {
+    let mut copy = copy_of("centroid");
+    copy.first_retract = vec!["G0 Z{change_z}".into()];
+    let e = copy.validate().unwrap_err();
+    assert!(e.contains("start that line with G53"), "{e}");
+    let mut copy = copy_of("centroid");
+    copy.dwell_limits = Some([5.0, 0.01]);
+    let e = copy.validate().unwrap_err();
+    assert!(e.contains("from the shortest to the longest"), "{e}");
 }
 
 /// The MillenniumOS and Estlcam copies (mitcad#2880) in exact G-code:
@@ -534,7 +647,7 @@ fn a_post_that_does_not_hold_together_is_refused_in_words() {
         MyPost::parse(&value).unwrap_err()
     };
     assert_eq!(
-        with(&|v| v["revision"] = json!(2)),
+        with(&|v| v["revision"] = json!(POST_REVISION + 1)),
         "This post was saved by a newer MitCad, which writes programs in ways this MitCad \
          does not know: it refuses to post with it rather than write the program differently."
     );
@@ -914,7 +1027,8 @@ fn a_copy_knows_whether_t_alone_changes_the_tool() {
     };
     for d in dialects() {
         let id = d.id();
-        if MyPost::from_builtin(id, "").is_err() {
+        // (Nor a post that writes no tool change at all, mitcad#8002.)
+        if MyPost::from_builtin(id, "").is_err() || !d.takes_tool_changers() {
             continue;
         }
         assert_eq!(word(&copy_of(id), id), d.tool_word(), "{id}");
@@ -1012,4 +1126,525 @@ fn the_richauto_dsp_copy_keeps_what_its_controller_does_not_take() {
     for key in ["millimeters_only", "no_manual_change", "flat_arcs"] {
         assert!(grbl["milling"].get(key).is_none(), "{key}");
     }
+}
+
+/// Two holes at (10, 0) and (30, 0), 12 deep, by a drilling or tapping cycle
+/// of `kind` at 300 rpm: 150 mm/min, or a pitch of 1.25 mm. The cycles that
+/// need one dwell for half a second, a floating tap for `dwell`.
+fn holes(kind: CycleKind, rigid: bool, dwell: f64) -> Program {
+    use crate::ops::drill::{BoreOut, DrillOp, Tapping, drill};
+    use crate::ops::{Depths, Heights};
+    let left_hand = kind == CycleKind::TapLeft;
+    let op = DrillOp {
+        points: vec![[10.0, 0.0], [30.0, 0.0]],
+        depths: Depths {
+            top: 0.0,
+            bottom: -12.0,
+            step_down: 3.0,
+        },
+        heights: Heights {
+            clearance: 10.0,
+            retract: 2.0,
+            feed: None,
+        },
+        peck: matches!(kind, CycleKind::Peck | CycleKind::ChipBreak),
+        chip_break: kind == CycleKind::ChipBreak,
+        canned_cycle: true,
+        cutting: crate::tool::Cutting {
+            spindle_rpm: 300.0,
+            feed: 200.0,
+            plunge_feed: 150.0,
+            ramp_feed: None,
+        },
+        dwell: match kind {
+            CycleKind::Dwell | CycleKind::BoreDwell => 0.5,
+            _ if kind.taps() => dwell,
+            _ => 0.0,
+        },
+        peck_reduction: 0.0,
+        min_peck: 0.0,
+        order: Default::default(),
+        tap: kind.taps().then_some(Tapping {
+            pitch: 1.25,
+            left_hand,
+            rigid,
+        }),
+        bore: matches!(kind, CycleKind::Ream | CycleKind::BoreDwell).then_some(BoreOut::Feed),
+    };
+    let tool = Tool::flat_end_mill(7, 6.8);
+    let mut p = Program::new("Holes", 15.0);
+    p.operations.push(ProgramOp {
+        copy: None,
+        name: "Holes 1".into(),
+        tool: tool.clone(),
+        spindle_rpm: 300.0,
+        spindle: if left_hand {
+            SpindleDirection::Ccw
+        } else {
+            SpindleDirection::Cw
+        },
+        coolant: Coolant::Off,
+        toolpath: drill(&op, &tool).unwrap(),
+        notes: String::new(),
+    });
+    assert_eq!(p.operations[0].toolpath.cycles[0].kind, kind);
+    p
+}
+
+/// The programs of every cycle: the drilling ones, and both hands of a tap,
+/// floating with and without a dwell, and rigid.
+fn cycle_programs() -> Vec<Program> {
+    let mut programs: Vec<Program> = [
+        CycleKind::Drill,
+        CycleKind::Dwell,
+        CycleKind::Peck,
+        CycleKind::ChipBreak,
+        CycleKind::Ream,
+        CycleKind::BoreDwell,
+    ]
+    .into_iter()
+    .map(|kind| holes(kind, false, 0.0))
+    .collect();
+    for kind in [CycleKind::Tap, CycleKind::TapLeft] {
+        for (rigid, dwell) in [(false, 0.0), (false, 0.3), (true, 0.0)] {
+            programs.push(holes(kind, rigid, dwell));
+        }
+    }
+    programs
+}
+
+fn with_cycles(units: Units) -> PostSettings {
+    PostSettings {
+        units,
+        canned_cycles: true,
+        ..PostSettings::default()
+    }
+}
+
+fn texts(lines: &[&str]) -> Vec<String> {
+    lines.iter().map(|l| (*l).to_owned()).collect()
+}
+
+/// Every cycle (GitHub #1977): a new copy writes it as its dialect, or
+/// refuses the tap its dialect refuses. A copy saved before its cycles had
+/// lines writes them as it did and still refuses to tap, also when the
+/// editor has filled its lines in.
+#[test]
+fn a_copy_writes_every_cycle_as_its_dialect_and_an_older_one_as_before() {
+    let mut taps = Vec::new();
+    for d in dialects() {
+        let Ok(copy) = MyPost::from_builtin(d.id(), "") else {
+            continue;
+        };
+        let mut saved = serde_json::to_value(&copy).unwrap();
+        saved["revision"] = json!(1);
+        for key in ["drilling", "tapping"] {
+            saved["milling"].as_object_mut().unwrap().remove(key);
+        }
+        let older = MyPost::parse(&saved).unwrap();
+        let opened = older.clone().completed();
+        assert_eq!((older.revision, opened.revision), (1, POST_REVISION));
+        let copy = copy.milling.unwrap();
+        for settings in [
+            with_cycles(Units::Millimetres),
+            with_cycles(Units::Inches),
+            PostSettings::default(),
+        ] {
+            for p in cycle_programs() {
+                let c = &p.operations[0].toolpath.cycles[0];
+                let expected = outcome(post(&p, d.as_ref(), &settings, None));
+                let got = outcome(post_milling(&p, &copy, &settings, None));
+                assert_eq!(got, expected, "{}, {settings:?}, {c:?}", d.id());
+                let before = outcome(post_milling(
+                    &p,
+                    older.milling.as_ref().unwrap(),
+                    &settings,
+                    None,
+                ));
+                let now = outcome(post_milling(
+                    &p,
+                    opened.milling.as_ref().unwrap(),
+                    &settings,
+                    None,
+                ));
+                assert_eq!(now, before, "{}, {settings:?}, {c:?}", d.id());
+                if c.kind.taps() {
+                    assert!(before.is_err(), "{}", d.id());
+                    if got.is_ok() && !taps.contains(&(d.id(), c.rigid)) {
+                        taps.push((d.id(), c.rigid));
+                    }
+                } else if !matches!(c.kind, CycleKind::Ream | CycleKind::BoreDwell) {
+                    assert_eq!(before, got, "{}, {settings:?}, {c:?}", d.id());
+                }
+            }
+        }
+    }
+    taps.sort_unstable();
+    assert_eq!(
+        taps,
+        [
+            ("centroid", false),
+            ("centroid", true),
+            ("linuxcnc", false),
+            ("linuxcnc", true),
+            ("mach4", false)
+        ]
+    );
+}
+
+/// The edited lines of each drilling cycle, in the post's own style; a cycle
+/// without a line is written out as its moves, and the feed after a line
+/// without the plain F word is written again.
+#[test]
+fn a_copy_writes_its_own_drilling_lines() {
+    let settings = with_cycles(Units::Millimetres);
+    let mut copy = copy_of("grblhal");
+    let lines = copy.drilling.as_mut().unwrap();
+    lines.drill = texts(&["G181 X{x} Y{y} R{retract} Z{z} F{feed}"]);
+    lines.dwell = texts(&["G182 X{x} Y{y} Z{z} R{retract} F{feed} H{dwell}"]);
+    lines.peck = texts(&["G183 Z{z} R{retract} D{peck} F{feed}", "X{x} Y{y} D{peck}"]);
+    lines.chip_break = texts(&["G173 X{x} Y{y} Z{z} D{peck} F{feed}"]);
+    let mut per_hole = copy.clone();
+    per_hole.canned_cycles = CycleMark::PerHole;
+    for (kind, modal, whole) in [
+        (
+            CycleKind::Drill,
+            "G98 G181 X10 Y0 R2 Z-12 F150\nX30 Y0\nG80\n",
+            "G181 X10 Y0 R2 Z-12 F150\nG0 Z10\nG0 X30 Y0\nG181 X30 Y0 R2 Z-12 F150\nG0 Z10\n",
+        ),
+        (
+            CycleKind::Dwell,
+            "G98 G182 X10 Y0 Z-12 R2 F150 H0.5\nX30 Y0\nG80\n",
+            "G182 X10 Y0 Z-12 R2 F150 H0.5\nG0 Z10\nG0 X30 Y0\nG182 X30 Y0 Z-12 R2 F150 H0.5\n",
+        ),
+        (
+            CycleKind::Peck,
+            "G98 G183 Z-12 R2 D3 F150\nX30 Y0 D3\nG80\n",
+            "G183 Z-12 R2 D3 F150\nG0 Z10\nG0 X30 Y0\nG183 Z-12 R2 D3 F150\nG0 Z10\n",
+        ),
+        (
+            CycleKind::ChipBreak,
+            "G98 G173 X10 Y0 Z-12 D3 F150\nX30 Y0\nG80\n",
+            "G173 X10 Y0 Z-12 D3 F150\nG0 Z10\nG0 X30 Y0\nG173 X30 Y0 Z-12 D3 F150\nG0 Z10\n",
+        ),
+    ] {
+        let p = holes(kind, false, 0.0);
+        let text = post_milling(&p, &copy, &settings, None).unwrap();
+        assert!(text.contains(modal), "{text}");
+        let text = post_milling(&p, &per_hole, &settings, None).unwrap();
+        assert!(text.contains(whole), "{text}");
+    }
+    // Without a line for it: the moves.
+    copy.drilling.as_mut().unwrap().drill.clear();
+    let mut p = holes(CycleKind::Drill, false, 0.0);
+    let text = post_milling(&p, &copy, &settings, None).unwrap();
+    assert!(
+        text.contains("G1 Z-12 F150\n") && !text.contains("G80\n"),
+        "{text}"
+    );
+    // A cut at the cycle's feed after it: known to be in force only where
+    // the line says so.
+    p.operations.push(ProgramOp {
+        toolpath: Toolpath {
+            moves: vec![
+                Move::Rapid {
+                    to: [50.0, 0.0, 10.0],
+                },
+                Move::Line {
+                    to: [50.0, 0.0, -1.0],
+                    feed: 150.0,
+                },
+                Move::Rapid {
+                    to: [50.0, 0.0, 10.0],
+                },
+            ],
+            ..Toolpath::default()
+        },
+        ..p.operations[0].clone()
+    });
+    for (line, cut) in [
+        ("G81 Z{z} F{feed}", "\nG1 Z-1\n"),
+        ("G81 Z{z} F{feed}. (", ""),
+        ("G81 Z{z} E{feed}", "\nG1 Z-1 F150\n"),
+    ] {
+        copy.drilling.as_mut().unwrap().drill = texts(&[line]);
+        match post_milling(&p, &copy, &settings, None) {
+            Ok(text) => assert!(!cut.is_empty() && text.contains(cut), "{line}: {text}"),
+            Err(e) => assert!(cut.is_empty() && e.message.contains("a comment"), "{e}"),
+        }
+    }
+}
+
+/// Tapping lines by hand and holder: modal with the pitch at every hole, a
+/// whole line per hole on a post without modal cycles, whatever the setup's
+/// Canned Cycles say. What has no line is refused, and so is a wait that the
+/// line would lose.
+#[test]
+fn a_copy_taps_by_its_own_lines() {
+    let mut copy = copy_of("mach3");
+    let settings = PostSettings::default();
+    let refusal = |p: &Program, copy: &MillTemplate| {
+        post_milling(p, copy, &settings, None).unwrap_err().message
+    };
+    let right = holes(CycleKind::Tap, false, 0.3);
+    assert!(
+        refusal(&right, &copy).contains("This post has no floating holder tapping"),
+        "{}",
+        refusal(&right, &copy)
+    );
+    copy.tapping = TapLines {
+        right: texts(&["G84 X{x} Y{y} Z{depth} R{retract} P{dwell} F{feed}"]),
+        left: texts(&["G74 X{x} Y{y} Z{depth} R{retract} K{pitch}"]),
+        rigid_left: texts(&[
+            "G74.2 X{x} Y{y} Z{depth} R{retract} P{dwell} Q{pitch} S{rpm} F{feed}",
+            "X{x} Y{y} Q{pitch}",
+        ]),
+        ..TapLines::default()
+    };
+    let mut whole = copy.clone();
+    whole.canned_cycles = CycleMark::None;
+    for (p, modal, per_hole) in [
+        (
+            holes(CycleKind::Tap, false, 0.0),
+            "G98 G84 X10 Y0 Z-12 R2 F375\nX30 Y0\nG80\n",
+            "G84 X10 Y0 Z-12 R2 F375\nG0 Z10\nG0 X30 Y0\nG84 X30 Y0 Z-12 R2 F375\nG0 Z10\n",
+        ),
+        (
+            right.clone(),
+            "G98 G84 X10 Y0 Z-12 R2 P0.3 F375\nX30 Y0\nG80\n",
+            "G84 X30 Y0 Z-12 R2 P0.3 F375\nG0 Z10\n",
+        ),
+        (
+            holes(CycleKind::TapLeft, false, 0.0),
+            "G98 G74 X10 Y0 Z-12 R2 K1.25\nX30 Y0\nG80\n",
+            "G74 X30 Y0 Z-12 R2 K1.25\nG0 Z10\n",
+        ),
+        (
+            holes(CycleKind::TapLeft, true, 0.0),
+            "G98 G74.2 X10 Y0 Z-12 R2 Q1.25 S300 F375\nX30 Y0 Q1.25\nG80\n",
+            "G74.2 X30 Y0 Z-12 R2 Q1.25 S300 F375\nG0 Z10\n",
+        ),
+    ] {
+        let text = post_milling(&p, &copy, &settings, None).unwrap();
+        assert!(text.contains(modal), "{text}");
+        let text = post_milling(&p, &whole, &settings, None).unwrap();
+        assert!(text.contains(per_hole) && !text.contains("G98"), "{text}");
+    }
+    // Words written together: a tap that does not wait loses the dwell's only.
+    let mut joined = copy.clone();
+    for (line, first) in [
+        (
+            "G84 X{x} Y{y} Z{depth}R{retract}P{dwell} F{feed}",
+            "G98 G84 X10 Y0 Z-12R2 F375",
+        ),
+        (
+            "G84X{x}Y{y}Z{depth}R{retract}P{dwell}F{feed}",
+            "G98 G84X10Y0Z-12R2F375",
+        ),
+        (
+            "G84 X{x} Y{y} Z{depth} R{retract} P [{dwell} * 1000] F{feed}",
+            "G98 G84 X10 Y0 Z-12 R2 F375",
+        ),
+    ] {
+        joined.tapping.right = texts(&[line]);
+        let p = holes(CycleKind::Tap, false, 0.0);
+        let text = post_milling(&p, &joined, &settings, None).unwrap();
+        assert!(text.contains(&format!("{first}\nX30 Y0\nG80\n")), "{text}");
+    }
+    // A wait in the later holes' line only: the first hole would not wait.
+    joined.tapping.right = texts(&[
+        "G84 X{x} Y{y} Z{depth} R{retract} F{feed}",
+        "X{x} Y{y} P{dwell}",
+    ]);
+    let e = refusal(&right, &joined);
+    assert!(e.contains("first tapping line has no {dwell}"), "{e}");
+    // Never the floating lines for a rigid tap, nor the other hand's.
+    let e = refusal(&holes(CycleKind::Tap, true, 0.0), &copy);
+    assert!(
+        e.contains("no right-hand rigid tapping") && e.contains("untick Rigid Tapping"),
+        "{e}"
+    );
+    let e = refusal(&holes(CycleKind::TapLeft, false, 0.3), &copy);
+    assert!(
+        e.contains("the post's first tapping line has no {dwell}"),
+        "{e}"
+    );
+    // From hole to hole along the retract height.
+    let wall = |x: f64| vec![[[x, -5.0, 5.0], [x, 5.0, 5.0], [x + 1.0, 0.0, 5.0]]];
+    let tool = Tool::flat_end_mill(7, 6.8);
+    let model = crate::spindle::SpindleModel::default();
+    let check = crate::ops::drill::HopCheck::new(wall(400.0), &model, &tool);
+    let hop = crate::ops::drill::DrillOp {
+        points: vec![[10.0, 0.0], [30.0, 0.0]],
+        depths: crate::ops::Depths {
+            top: 0.0,
+            bottom: -12.0,
+            step_down: 3.0,
+        },
+        heights: crate::ops::Heights {
+            clearance: 10.0,
+            retract: 2.0,
+            feed: None,
+        },
+        peck: false,
+        chip_break: false,
+        canned_cycle: true,
+        cutting: crate::tool::Cutting {
+            spindle_rpm: 300.0,
+            feed: 200.0,
+            plunge_feed: 150.0,
+            ramp_feed: None,
+        },
+        dwell: 0.0,
+        peck_reduction: 0.0,
+        min_peck: 0.0,
+        order: Default::default(),
+        tap: Some(crate::ops::drill::Tapping {
+            pitch: 1.25,
+            left_hand: false,
+            rigid: false,
+        }),
+        bore: None,
+    };
+    let mut p = right;
+    p.operations[0].toolpath = crate::ops::drill::drill_with(&hop, &tool, Some(&check)).unwrap();
+    let text = post_milling(&p, &whole, &settings, None).unwrap();
+    assert!(
+        text.contains("G84 X10 Y0 Z-12 R2 F375\nG0 X30 Y0\nG84 X30 Y0 Z-12 R2 F375\nG0 Z10\n"),
+        "{text}"
+    );
+}
+
+/// Lines at the start and the end of each operation with their values; the
+/// next move writes its words again after code of the user's own, and
+/// comments alone change nothing else. A line that moves the tool is refused.
+#[test]
+fn a_copy_writes_its_own_lines_around_each_operation() {
+    let p = program(Coolant::Off);
+    let settings = PostSettings::default();
+    let plain = copy_of("grbl");
+    let before = post_milling(&p, &plain, &settings, None).unwrap();
+    let mut copy = plain.clone();
+    copy.operation_start = texts(&[
+        "(Start {operation}: T{tool} {name}, D{diameter})",
+        "M100 S{rpm} (for {operation})",
+    ]);
+    copy.operation_end = texts(&["M101 P{tool}"]);
+    let text = post_milling(&p, &copy, &settings, None).unwrap();
+    assert!(
+        text.contains(
+            "S18000 M3\n(Start Contour 1: T1 6 mm flat end mill, D6)\nM100 S18000 (for Contour \
+             1)\nG0 X10 Y0\nG0 Z5\n"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains("G0 Z15\nM101 P1\n(Drill [5 mm])\nM5\nG0 Z15\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("M100 S10000 (for Drill [5 mm])\nG0 X5 Y5\nG0 Z2\n"),
+        "{text}"
+    );
+    assert!(text.contains("G0 Z15\nM101 P2\nM5\n"), "{text}");
+    copy.operation_end = Vec::new();
+    copy.operation_start.truncate(1);
+    let commented = post_milling(&p, &copy, &settings, None).unwrap();
+    let rest: Vec<&str> = commented
+        .lines()
+        .filter(|l| !l.starts_with("(Start "))
+        .collect();
+    assert_eq!(rest, before.lines().collect::<Vec<_>>());
+    for line in ["G0 X0", "G91 G28", "G53G0Z0", "G0 z[#5 + 1]"] {
+        copy.operation_start = texts(&[line]);
+        assert!(
+            copy.validate()
+                .unwrap_err()
+                .contains("operation start moves the tool"),
+            "{line}"
+        );
+    }
+    for line in [
+        "M291 P\"X1 {operation_q}\" S2",
+        "(X10 Y10)",
+        "G64 P0.01",
+        "#<depth_z> = 1",
+        "EXEC X_ON",
+    ] {
+        copy.operation_start = texts(&[line]);
+        assert_eq!(copy.validate(), Ok(()), "{line}");
+    }
+}
+
+/// A cycle's lines that would cut a hole wrong, or that MitCad writes around
+/// it itself, are refused; and the generic post is a plain one to start from.
+#[test]
+fn cycle_lines_are_checked_and_the_generic_post_starts_plain() {
+    let refused = |change: &dyn Fn(&mut MillTemplate)| {
+        let mut copy = copy_of("mach4");
+        change(&mut copy);
+        copy.validate().unwrap_err()
+    };
+    let drill = |line: &str| {
+        let lines = texts(&[line]);
+        refused(&move |c| c.drilling.as_mut().unwrap().drill = lines.clone())
+    };
+    assert_eq!(
+        drill("G81 X{x} Y{y} R{retract} F{feed}"),
+        "The post's drilling cycle does not name {z}: without it the hole would be cut wrong."
+    );
+    for line in [
+        "G98 G81 Z{z} F{feed}",
+        "G98G81 Z{z} F{feed}",
+        "G81 Z{z} F{feed}g099",
+    ] {
+        assert!(drill(line).contains("which MitCad writes itself"), "{line}");
+    }
+    for line in [
+        "G84{dwell} Z{depth} F{feed}",
+        "G84 Z{depth}+{dwell} F{feed}",
+    ] {
+        assert!(
+            refused(&|c| c.tapping.right = texts(&[line])).contains("joins {dwell} to another"),
+            "{line}"
+        );
+    }
+    assert!(drill("G81 Z{z} Q{peck} F{feed}").contains("this part does not have"));
+    assert!(
+        refused(&|c| c.drilling.as_mut().unwrap().peck = texts(&["G83 Z{z} F{feed}"]))
+            .contains("does not name {peck}")
+    );
+    assert_eq!(
+        refused(&|c| c.tapping.right = texts(&["G84 Z{depth} R{retract}"])),
+        "The post's right-hand tapping does not name {feed} or {pitch}: without it the hole \
+         would be cut wrong."
+    );
+    assert!(
+        refused(&|c| {
+            c.tapping.synchronised = true;
+            c.tapping.rigid_right = texts(&["G84 Z{depth} F{feed}"]);
+        })
+        .contains("taps rigid with G33.1 but has lines")
+    );
+    let generic = MyPost::from_builtin(GENERIC, "").unwrap();
+    assert_eq!(
+        (generic.name.as_str(), generic.base.as_str()),
+        ("My Generic G-code", "generic")
+    );
+    assert_eq!(MyPost::parse_text(&generic.text()), Ok(generic.clone()));
+    let text = post_milling(
+        &program(Coolant::Flood),
+        generic.milling.as_ref().unwrap(),
+        &PostSettings::default(),
+        Some(&machine(ToolChanger::Controller)),
+    )
+    .unwrap();
+    assert!(
+        text.contains("\nG90 G94 G17\nG21\nG54\nG0 Z15\n(Contour 1)\nT1 M6\n"),
+        "{text}"
+    );
+    assert!(text.ends_with("\nM30\n"), "{text}");
+    // Turning posts have not changed: an earlier MitCad reads a new one.
+    let turning = MyPost::from_builtin("fanuc_turning", "").unwrap();
+    assert_eq!((turning.revision, generic.revision), (1, POST_REVISION));
 }

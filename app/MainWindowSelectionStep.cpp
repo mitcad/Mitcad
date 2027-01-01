@@ -16,6 +16,8 @@
 //     selection card's arrows, and Ctrl+Shift+wheel in the 3D view (a
 //     notch up Select Parent, down Select Child). The selection filters
 //     stay as they are set: the step is an action on what is selected.
+//   - Alt and Alt+Shift in the 3D view pick the whole body or its component at
+//     once, by the same rule (mitcad#8142, app/command-notes/whole-picks.md).
 #include "MainWindow.hpp"
 
 #include <QGridLayout>
@@ -23,11 +25,16 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include <utility>
+
 #include "OcctViewer.hpp"
+#include "flex/FlexEditController.hpp"
 #include "framework/CommandRegistry.hpp"
+#include "framework/CommandSession.hpp"
 #include "framework/GlassCard.hpp"
 #include "framework/Icons.hpp"
 #include "framework/UiSizes.hpp"
+#include "render/RenderWorkspace.hpp"
 
 namespace mitcad {
 namespace {
@@ -80,18 +87,38 @@ void MainWindow::registerSelectionStepCommands() {
                                       selectChild();
                                     }
                                   });
+  // Alt and Alt+Shift in the 3D view: the whole body or its component
+  // (mitcad#8142).
+  OcctViewer::WholePickHooks whole;
+  whole.offered = [this](WholePick asked) { return wholePickOffered(asked); };
+  whole.takes = [this](const SelectionItem& item) { return m_session.isNull() || m_session->activeAccepts(item); };
+  whole.lookup = selectionStepLookup();
+  m_viewer->setWholePick(std::move(whole));
 }
 
 bool MainWindow::selectionStepAvailable() const { return m_mode == Mode::Idle && m_session.isNull(); }
 
-std::optional<Selection> MainWindow::selectionParents() const {
+SelectionStepLookup MainWindow::selectionStepLookup() const {
   SelectionStepLookup lookup;
   lookup.component = [this](const QString& occurrence) { return m_snapshot.occurrenceComponent(occurrence); };
   lookup.meshBody = [this](const QString& body) {
     const auto found = m_snapshot.bodies.constFind(body);
     return found != m_snapshot.bodies.cend() && found->isMesh();
   };
-  return parentSelection(m_selection, lookup);
+  return lookup;
+}
+
+std::optional<Selection> MainWindow::selectionParents() const {
+  return parentSelection(m_selection, selectionStepLookup());
+}
+
+WholePick MainWindow::wholePickOffered(WholePick whole) const {
+  if (m_session) {
+    return m_session->wholePickOffered(whole);
+  }
+  const bool ownPicks = m_annotationPick || (m_renderWorkspace != nullptr && m_renderWorkspace->takesPicks()) ||
+                        (m_flexEdit != nullptr && m_flexEdit->picking());
+  return selectionStepAvailable() && !ownPicks ? whole : WholePick::None;
 }
 
 void MainWindow::selectParent() {

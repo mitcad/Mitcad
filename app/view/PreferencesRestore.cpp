@@ -24,6 +24,7 @@
 #include <QtLogging>
 
 #include "../DocumentFrame.hpp"
+#include "../notebook/NotebookSharing.hpp"
 #include "../agent/ChatSettings.hpp"
 #include "../browser/ActivateQuestion.hpp"
 #include "../commands/JointNaming.hpp"
@@ -93,6 +94,7 @@
 #include "ClickSelection.hpp"
 #include "ShadedBrightnessPreference.hpp"
 #include "ViewLighting.hpp"
+#include "FrameRateLine.hpp"
 #include "VersionWatermark.hpp"
 #include "../framework/MessageBandHints.hpp"
 #include "../framework/MessageBandTime.hpp"
@@ -188,6 +190,11 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     reset("lockDesigns", general.lockDesigns, defaults.lockDesigns);
     reset("idleMinutes", general.idleMinutes, defaults.idleMinutes);
     reset("newDesignSave", general.newDesignSave, defaults.newDesignSave);
+    // Name of a new design: none; Save new designs at once in: off, no
+    // folder (mitcad#8218).
+    reset("newDesignName", general.newDesignName, defaults.newDesignName);
+    reset("saveNewDesigns", general.saveNewDesigns, defaults.saveNewDesigns);
+    reset("saveNewDesigns", general.newDesignFolder, defaults.newDesignFolder);
     // Follow the initial folder (mitcad#7912): off.
     reset("followInitialFolder", general.followInitialFolder, defaults.followInitialFolder);
     reset("newDesignPreset", general.newDesignPreset, defaults.newDesignPreset);
@@ -196,6 +203,7 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     // Default material (mitcad#6570): Steel.
     reset("newDesignMaterial", general.newDesignMaterial, defaults.newDesignMaterial);
     reset("preferencesStartAction", general.startAction, defaults.startAction);
+    reset("preferencesShowSplash", general.showSplash, defaults.showSplash);
     // Warn after dragging a component (mitcad#6028), on Assembly's page.
     reset("warnAfterDrag", general.warnAfterDrag, defaults.warnAfterDrag);
     if (any) {
@@ -317,6 +325,10 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
   if (resetsRow("ghostInactive")) {
     viewKeys |= ViewSettings::KeyGhostInactive;
     m_settings.ghostInactive = fresh.ghostInactive;
+  }
+  if (resetsRow("inactiveOpacity")) {
+    viewKeys |= ViewSettings::KeyInactiveOpacity; // mitcad#8085
+    m_settings.inactiveOpacity = fresh.inactiveOpacity;
   }
   if (resetsRow("activePickPriority")) {
     viewKeys |= ViewSettings::KeyActivePickPriority;
@@ -581,6 +593,9 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     DebugLog::setSettingOn(false);
     DebugLog::instance().stop();
   }
+  if (resets("diagnostics")) {
+    setFrameRateShown(false); // mitcad#7962
+  }
 
   if (resets("textures")) {
     // The browser's resolution is Edit Appearances' own.
@@ -602,6 +617,7 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     }
     emit agent::ChatNotifier::instance().apiSettingsChanged();
     saveAgentsMayResolveComments(false);
+    agent::saveSharesWhatIWrite(false);
   }
 
   if (resets("fonts")) {
@@ -629,6 +645,9 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
   }
   if (resetsRow("fitOnSketchEdit")) {
     sketch::saveFitOnEdit(false); // mitcad#3214
+  }
+  if (resetsRow("fitOnSketchCreation")) {
+    sketch::saveFitOnCreate(false); // mitcad#8197
   }
   if (resetsRow("sketchFitZoom")) {
     sketch::saveFitZoom(sketch::kDefaultFitZoom);

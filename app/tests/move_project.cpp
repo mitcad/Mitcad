@@ -82,6 +82,11 @@ void releases() {
                                   QStringLiteral(".mitcad/releases/notes.txt")});
   CHECK(none.releases == 0);
   CHECK(releasesText(none).isEmpty());
+  CHECK(milestonesText(none).isEmpty());
+  // Milestones (mitcad#8118) are told, and are no releases.
+  const Listing marked = listingOf({design, QStringLiteral(".mitcad/milestones/0123456789ab.json")});
+  CHECK(marked.releases == 0 && marked.others.isEmpty());
+  CHECK(!milestonesText(marked).isEmpty());
   const Listing one = listingOf({design, first});
   CHECK(one.releases == 1);
   CHECK(one.others.isEmpty());

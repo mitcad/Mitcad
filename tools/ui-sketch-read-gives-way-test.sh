@@ -9,6 +9,7 @@
 # check-all sources: tools/ui-scripts/sketch-read-gives-way-dimension.mitcad-ui
 # check-all sources: tools/ui-scripts/sketch-read-gives-way-length.mitcad-ui
 # check-all sources: tools/ui-scripts/sketch-length-over-bodies.json
+# check-all alone: its paints of 200 ms and more are counted against a limit
 # A sketch's read of the body geometry out of the plane, off the UI thread,
 # that is slow to give way to the user's next action (mitcad#3826): the
 # window keeps running while it waits, and the action is done once, after

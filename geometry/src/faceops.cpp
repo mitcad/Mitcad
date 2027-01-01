@@ -119,6 +119,7 @@
 #include "carried_past.hpp"
 #include "changing_edges.hpp"
 #include "draft_cutouts.hpp"
+#include "draft_meeting.hpp"
 #include "draft_rounds.hpp"
 #include "face_join.hpp"
 #include "face_select.hpp"
@@ -132,6 +133,7 @@
 #include "replace.hpp"
 #include "shell_cavity.hpp"
 #include "sphere_poles.hpp"
+#include "surface_ends.hpp"
 #include "util.hpp"
 #include "wall_crossing.hpp"
 
@@ -5624,7 +5626,9 @@ ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& s
     ~NotesOver() { note_failure(std::string()); }
   };
   const NotesOver over;
-  return shell_with_seams_moved(feature, body, spec);
+  // (W-1030) The search for a seam to move lies outside the kernel's own
+  // operation and takes a failure of the kernel's for "no seam to move".
+  return detail::run_whole("shell", [&] { return shell_with_seams_moved(feature, body, spec); });
 }
 
 namespace {
@@ -5718,6 +5722,54 @@ std::optional<std::string> cannot_tilt(const TopoDS_Face& face, const gp_Dir& pu
   }
 }
 
+// The curve that an edge of a seam has in a face for its other side, where the
+// face uses the edge once (a split along the seam of a cylinder leaves each
+// half's edge so), after the kernel's draft moved the edge along the face's
+// unchanged surface. Where the edge's range changes, by as little as a
+// rounding, the kernel makes the curve that the face uses anew and puts a line
+// of no meaning in place of the other: the drafted half was not valid (W-372).
+// The other is the one used, as far from it as on `body`; both are kept, since
+// the halves lie on one surface and are joined again.
+void unused_seam_curves_with_their_edges(BRepOffsetAPI_DraftAngle& maker, const Shape& body) {
+  for (int i = 0; i < body.face_count(); ++i) {
+    const TopoDS_Face face = TopoDS::Face(body.face(i).Oriented(TopAbs_FORWARD));
+    for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+      const TopoDS_Edge edge = TopoDS::Edge(it.Current());
+      if (!BRep_Tool::IsClosed(edge, face) || BRepTools::IsReallyClosed(edge, face)) {
+        continue;
+      }
+      const TopoDS_Shape moved = maker.ModifiedShape(edge);
+      const TopoDS_Shape image = maker.ModifiedShape(face);
+      if (moved.IsNull() || moved.IsSame(edge) || image.IsNull() || image.ShapeType() != TopAbs_FACE) {
+        continue;
+      }
+      const TopoDS_Face on = TopoDS::Face(image.Oriented(TopAbs_FORWARD));
+      TopLoc_Location before;
+      TopLoc_Location after;
+      if (BRep_Tool::Surface(face, before) != BRep_Tool::Surface(on, after) || before != after) {
+        continue;
+      }
+      double first = 0.0;
+      double last = 0.0;
+      const gp_Pnt2d used = BRep_Tool::CurveOnSurface(edge, face, first, last)->Value(first);
+      const gp_Pnt2d other =
+          BRep_Tool::CurveOnSurface(TopoDS::Edge(edge.Reversed()), face, first, last)->Value(first);
+      for (TopExp_Explorer held(on, TopAbs_EDGE); held.More(); held.Next()) {
+        const TopoDS_Edge now = TopoDS::Edge(held.Current());
+        if (!now.IsSame(moved) || !BRep_Tool::IsClosed(now, on)) {
+          continue;
+        }
+        const occ::handle<Geom2d_Curve> own = BRep_Tool::CurveOnSurface(now, on, first, last);
+        const occ::handle<Geom2d_Curve> across =
+            occ::down_cast<Geom2d_Curve>(own->Translated(gp_Vec2d(used, other)));
+        const bool forward = now.Orientation() == TopAbs_FORWARD;
+        BRep_Builder().UpdateEdge(now, forward ? own : across, forward ? across : own, on, 0.0);
+        break;
+      }
+    }
+  }
+}
+
 // Drafts the faces of the body in the pull direction, each about its own
 // neutral plane (`neutrals`, one per face: the fixed plane, or the plane
 // through a face's fixed edge, mitcad#2834).
@@ -5780,6 +5832,7 @@ ShapePtr draft_faces(const Shape& body, const std::vector<int>& faces, const std
     }
     throw std::runtime_error(kNeighboursCannotFollow);
   }
+  step("draft", [&] { unused_seam_curves_with_their_edges(maker, body); });
   // A drafted cylinder or cone whose apex lies within the face (mitcad#2982):
   // the kernel takes the drafted radius's size where it comes out negative,
   // so the face would run through the apex and widen again (an hourglass).
@@ -6152,8 +6205,8 @@ std::optional<double> past_free_form_end(const TopoDS_Edge& edge, const TopoDS_F
   const double tolerance = std::max(BRep_Tool::Tolerance(edge), Precision::Confusion());
   const double u_resolution = adaptor.UResolution(tolerance);
   const double v_resolution = adaptor.VResolution(tolerance);
-  const bool u_open = !surface->IsUClosed() && !surface->IsUPeriodic();
-  const bool v_open = !surface->IsVClosed() && !surface->IsVPeriodic();
+  const bool u_open = !detail::ends_meet(surface, true);
+  const bool v_open = !detail::ends_meet(surface, false);
   constexpr int kSamples = 7;
   std::array<bool, 4> on = {u_open, u_open, v_open, v_open};
   for (int i = 0; i < kSamples; ++i) {
@@ -6378,6 +6431,62 @@ void check_draft(const ShapePtr& made, const Shape& body, const std::function<st
   }
 }
 
+// draft_faces, and where the tilted faces meet at a face the draft leaves
+// (a pyramid's or a roof's top, mitcad#8035), the draft that ends them in
+// the point or the ridge there.
+ShapePtr draft_or_meet(const Shape& body, const std::vector<int>& faces, const std::vector<gp_Pln>& neutrals,
+                       const gp_Dir& pull, double angle, bool tangent_chain) {
+  const std::optional<ShapePtr> met = detail::draft_to_meeting(
+      body, faces, detail::draft_hinges(body, faces, neutrals), pull, angle,
+      [&](const Shape& from, const std::vector<int>& own) {
+        return draft_faces(from, own, neutrals, pull, angle, tangent_chain);
+      });
+  return met ? *met : draft_faces(body, faces, neutrals, pull, angle, tangent_chain);
+}
+
+// A draft at whose angle the faces round a face it leaves meet before they
+// reach that face (mitcad#8035): refused with the largest angle that fits,
+// whatever else stands in the draft's way.
+struct TooSteepDraft : InvalidDraft {
+  using InvalidDraft::InvalidDraft;
+};
+
+// Why a draft failed where the sides of a face it leaves meet before they
+// reach that face, its text `failure`; none where that is not why.
+std::optional<TooSteepDraft> too_steep(const Shape& body, const std::vector<int>& faces,
+                                       const std::vector<gp_Pln>& neutrals, const gp_Dir& pull, double angle,
+                                       const std::string& failure) {
+  const std::optional<detail::SidesMeetTooSoon> soon =
+      detail::sides_meet_too_soon(body, detail::draft_hinges(body, faces, neutrals), pull, angle);
+  if (!soon) {
+    return std::nullopt;
+  }
+  std::string why = "; tilted by this angle, the faces round it meet before they reach it; ";
+  if (soon->largest) {
+    // (Ten-thousandths of a degree, without zeros at the end.)
+    char text[32];
+    std::snprintf(text, sizeof text, "%.4f", *soon->largest);
+    std::string degrees = text;
+    degrees.erase(degrees.find_last_not_of('0') + 1);
+    if (!degrees.empty() && (degrees.back() < '0' || degrees.back() > '9')) {
+      degrees.pop_back();
+    }
+    why += "the largest angle that fits is " + degrees + " degrees";
+  } else {
+    why += "use a smaller angle, or another plane or pull direction";
+  }
+  const std::string name = detail::primary_name(body, soon->face);
+  return TooSteepDraft(failure, face_error(name, "draft failed on a face" + why, "draft failed on face " + name + why));
+}
+
+// Throws it where that is why the draft failed.
+void refuse_too_steep(const Shape& body, const std::vector<int>& faces, const std::vector<gp_Pln>& neutrals,
+                      const gp_Dir& pull, double angle, const std::string& failure) {
+  if (const std::optional<TooSteepDraft> steep = too_steep(body, faces, neutrals, pull, angle, failure)) {
+    throw TooSteepDraft(*steep);
+  }
+}
+
 // Whether one of `faces` was made by another feature than those that made
 // the `tilted` faces: what draft_past_features takes away (an unnamed face
 // counts as the body's own there too).
@@ -6418,13 +6527,29 @@ ShapePtr draft_off_corners(const Shape& body, const std::vector<int>& faces, con
   if (!checked) {
     cornered = detail::seams_at_corners(body, tilted_faces());
     if (cornered.faces.empty()) {
-      return draft_faces(body, faces, neutrals, pull, angle, tangent_chain);
+      ShapePtr half;
+      try {
+        half = draft_or_meet(body, faces, neutrals, pull, angle, tangent_chain);
+      } catch (const Cancelled&) {
+        throw;
+      } catch (const std::runtime_error& error) {
+        if (std::string(error.what()) == kNeighboursCannotFollow) {
+          refuse_too_steep(body, faces, neutrals, pull, angle, error.what());
+        }
+        throw;
+      }
+      const std::optional<TooSteepDraft> steep =
+          too_steep(body, faces, neutrals, pull, angle, "the draft produced an invalid half");
+      if (steep && !detail::is_valid(half->occt())) {
+        throw TooSteepDraft(*steep);
+      }
+      return half;
     }
   }
   ShapePtr made;
   std::exception_ptr failure;
   try {
-    made = draft_faces(body, faces, neutrals, pull, angle, tangent_chain);
+    made = draft_or_meet(body, faces, neutrals, pull, angle, tangent_chain);
     check_draft(made, body, tilted_faces);
     return made;
   } catch (const Cancelled&) {
@@ -6449,7 +6574,7 @@ ShapePtr draft_off_corners(const Shape& body, const std::vector<int>& faces, con
     detail::draft_trace("a drafted face's seam ends at a corner; " + moves);
     if (away) {
       try {
-        ShapePtr again = draft_faces(*away, faces, neutrals, pull, angle, tangent_chain);
+        ShapePtr again = draft_or_meet(*away, faces, neutrals, pull, angle, tangent_chain);
         check_draft(again, *away, [&] { return tilted; });
         return again;
       } catch (const Cancelled&) {
@@ -6461,10 +6586,65 @@ ShapePtr draft_off_corners(const Shape& body, const std::vector<int>& faces, con
       }
     }
   }
+  // A failure without words of its own: the sides may meet too soon.
+  try {
+    std::rethrow_exception(failure);
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const InvalidDraft& invalid) {
+    refuse_too_steep(body, faces, neutrals, pull, angle, invalid.what());
+  } catch (const std::runtime_error& error) {
+    if (std::string(error.what()) == kNeighboursCannotFollow) {
+      refuse_too_steep(body, faces, neutrals, pull, angle, error.what());
+    }
+  }
   if (!checked && made) {
     return made;
   }
   std::rethrow_exception(failure);
+}
+
+// One side's half of a body drafted to both sides of the fixed plane, with its
+// drafted faces, pull, angle and hinge (the fixed plane, or with Move Parting
+// Line the plane through the half's far end, mitcad#5972). It and refuse_halves
+// stand here and not in drafted_as_asked: MSVC loses the type of a lambda's
+// parameter that is made of a struct local to a lambda when a lambda within
+// captures it (W-1087).
+struct HalfDraft {
+  ShapePtr half;
+  std::vector<int> own;
+  gp_Dir pull;
+  double angle;
+  gp_Pln hinge;
+};
+
+// Where the kernel could not make a half's draft and said nothing why (or the
+// halves made an invalid body), a drafted face leaning out past the end of a
+// free-form face the draft keeps is refused in words on that face, as the
+// one-angle draft refuses it (mitcad#4642, follow-up of mitcad#4499). `asked`:
+// the halves of `from`; `drafted`: those drafted so far, in the same order;
+// `only`: the half of `asked` that failed, or null for each half whose own
+// draft is invalid.
+void refuse_halves(const Shape& from, const std::vector<HalfDraft>& asked, const std::vector<ShapePtr>& drafted,
+                   bool tangent_chain, const HalfDraft* only) {
+  for (std::size_t i = 0; i < asked.size(); ++i) {
+    const HalfDraft& a = asked[i];
+    if (only != nullptr && only != &a) {
+      continue;
+    }
+    if (only == nullptr) {
+      if (i >= drafted.size() || a.own.empty()) {
+        continue;
+      }
+      // The halves fused into an invalid body: the half whose own draft is
+      // invalid.
+      if (BRepCheck_Analyzer(drafted[i]->occt()).IsValid()) {
+        continue;
+      }
+    }
+    const std::vector<int> tilted = tangent_chain ? detail::drafted_chain(*a.half, a.own, a.pull) : a.own;
+    refuse_free_form_neighbour(*a.half, tilted, a.pull, a.angle, a.hinge, &from);
+  }
 }
 
 // The draft as `spec` asks (see faceops.hpp); an invalid result an
@@ -6623,10 +6803,13 @@ ShapePtr drafted_as_asked(const std::string& feature, const Shape& body, const D
           // stands at the drafted faces' edge and taking it away does not
           // help either, the refusal says what stopped that way
           // (mitcad#3385); a failure in words of its own stays as it is.
-          const bool unexplained = std::string(error.what()) == kNeighboursCannotFollow;
+          // (An angle too steep for the faces' own meeting explains itself.)
+          const bool steep = dynamic_cast<const TooSteepDraft*>(&error) != nullptr;
+          const bool unexplained = !steep && std::string(error.what()) == kNeighboursCannotFollow;
           // The kernel's draft gave an invalid or empty body: no words of
           // its own either (check_result).
-          const bool unworded = unexplained || std::string(error.what()).rfind("the draft produced ", 0) == 0;
+          const bool unworded =
+              unexplained || (!steep && std::string(error.what()).rfind("the draft produced ", 0) == 0);
           // The faces the draft moves: through a rounded rim's roundings the
           // tangent closure would reach the top, which stays (a feature's
           // foot on it is no foot on a drafted face; mitcad#3115).
@@ -6771,96 +6954,126 @@ ShapePtr drafted_as_asked(const std::string& feature, const Shape& body, const D
       // Each side of the plane tilts on its own: split the body there, draft
       // the halves (so that OCCT does not carry a draft across the split
       // into the coplanar other half) and join them again.
-      const std::vector<ShapePtr> halves =
-          split_body(feature, body, Tool::of_plane(neutral), true);
-      std::vector<ShapePtr> drafted;
-      // Each drafted half's faces, pull, angle and hinge (the fixed plane,
-      // or with Move Parting Line the plane through the half's far end,
-      // mitcad#5972), for the refusal below.
-      struct HalfDraft {
-        const Shape* half;
-        std::vector<int> own;
-        gp_Dir pull;
-        double angle;
-        gp_Pln hinge;
+      const auto halves_of = [&](const Shape& from) {
+        std::vector<HalfDraft> halves;
+        for (const ShapePtr& half : split_body(feature, from, Tool::of_plane(neutral), true)) {
+          GProp_GProps props;
+          BRepGProp::VolumeProperties(half->occt(), props);
+          const bool pull_side =
+              gp_Vec(neutral.Location(), props.CentreOfMass()).Dot(gp_Vec(pull)) > 0.0;
+          HalfDraft a{half, faces_in(*half, spec.faces), pull_side ? pull : pull.Reversed(),
+                      pull_side ? spec.angle : *spec.angle2, neutral};
+          // Move Parting Line (mitcad#5972): each side about the plane through
+          // its own far end along its pull direction, all its drafted faces
+          // measured together.
+          if (spec.move_parting_line && !a.own.empty()) {
+            a.hinge = far_end_plane(*half, spec.tangent_chain ? detail::drafted_chain(*half, a.own, a.pull) : a.own,
+                                    neutral, a.pull);
+          }
+          halves.push_back(std::move(a));
+        }
+        return halves;
       };
-      std::vector<HalfDraft> asked;
-      // Where the kernel could not make a half's draft and said nothing why
-      // (or the halves made an invalid body), a drafted face leaning out
-      // past the end of a free-form face the draft keeps is refused in
-      // words on that face, as the one-angle draft refuses it
-      // (mitcad#4642, follow-up of mitcad#4499); `only`: the half that
-      // failed, or null for each half whose own draft is invalid.
-      const auto refuse_halves = [&](const HalfDraft* only, const std::vector<ShapePtr>& made) {
-        for (std::size_t i = 0; i < asked.size(); ++i) {
-          const HalfDraft& a = asked[i];
-          if (only != nullptr && only != &a) {
+      // The halves `asked` of `from` drafted and joined again, checked; `own`:
+      // the drafted faces of `from`.
+      const auto joined_halves = [&](const Shape& from, const std::vector<int>& own,
+                                     const std::vector<HalfDraft>& asked) -> ShapePtr {
+        std::vector<ShapePtr> drafted;
+        for (const HalfDraft& a : asked) {
+          if (a.own.empty()) {
+            drafted.push_back(a.half);
             continue;
           }
-          if (only == nullptr) {
-            if (i >= made.size() || a.own.empty()) {
-              continue;
+          try {
+            drafted.push_back(draft_off_corners(*a.half, a.own, std::vector<gp_Pln>(a.own.size(), a.hinge), a.pull,
+                                                a.angle, spec.tangent_chain, Corners::Every, false));
+          } catch (const Cancelled&) {
+            throw;
+          } catch (const std::runtime_error& error) {
+            if (std::string(error.what()) == kNeighboursCannotFollow) {
+              refuse_halves(from, asked, drafted, spec.tangent_chain, &a);
             }
-            // The halves fused into an invalid body: the half whose own
-            // draft is invalid.
-            if (BRepCheck_Analyzer(made[i]->occt()).IsValid()) {
-              continue;
-            }
+            throw;
           }
-          const std::vector<int> tilted =
-              spec.tangent_chain ? detail::drafted_chain(*a.half, a.own, a.pull) : a.own;
-          refuse_free_form_neighbour(*a.half, tilted, a.pull, a.angle, a.hinge, &body);
         }
-      };
-      asked.reserve(halves.size());
-      for (const ShapePtr& half : halves) {
-        GProp_GProps props;
-        BRepGProp::VolumeProperties(half->occt(), props);
-        const bool pull_side =
-            gp_Vec(neutral.Location(), props.CentreOfMass()).Dot(gp_Vec(pull)) > 0.0;
-        asked.push_back({half.get(), faces_in(*half, spec.faces), pull_side ? pull : pull.Reversed(),
-                         pull_side ? spec.angle : *spec.angle2, neutral});
-        HalfDraft& a = asked.back();
-        if (a.own.empty()) {
-          drafted.push_back(half);
-          continue;
+        ShapePtr whole = drafted.front();
+        for (std::size_t i = 1; i < drafted.size(); ++i) {
+          whole = fuse_walls(*whole, *drafted[i]);
         }
-        // Move Parting Line (mitcad#5972): each side about the plane through
-        // its own far end along its pull direction, all its drafted faces
-        // measured together.
+        whole = join_pieces(*whole, from);
+        // Sides grown by different amounts meet with a step in the plane.
         if (spec.move_parting_line) {
-          a.hinge = far_end_plane(*half, spec.tangent_chain ? detail::drafted_chain(*half, a.own, a.pull) : a.own,
-                                  neutral, a.pull);
+          whole = name_steps(*whole, feature);
         }
+        // (The one-angle draft checked its result above.)
         try {
-          drafted.push_back(draft_off_corners(*half, a.own, std::vector<gp_Pln>(a.own.size(), a.hinge), a.pull,
-                                              a.angle, spec.tangent_chain, Corners::Every, false));
-        } catch (const Cancelled&) {
-          throw;
+          check_draft(whole, from, [&] { return own; });
         } catch (const std::runtime_error& error) {
-          if (std::string(error.what()) == kNeighboursCannotFollow) {
-            refuse_halves(&a, drafted);
+          if (std::string(error.what()).rfind("the draft produced ", 0) == 0) {
+            refuse_halves(from, asked, drafted, spec.tangent_chain, nullptr);
           }
           throw;
         }
-      }
-      result = drafted.front();
-      for (std::size_t i = 1; i < drafted.size(); ++i) {
-        result = fuse_walls(*result, *drafted[i]);
-      }
-      result = join_pieces(*result, body);
-      // Sides grown by different amounts meet with a step in the plane.
-      if (spec.move_parting_line) {
-        result = name_steps(*result, feature);
-      }
-      // (The one-angle draft checked its result above.)
+        return whole;
+      };
+      const std::vector<HalfDraft> asked = halves_of(body);
       try {
-        check_draft(result, body, [&] { return faces; });
-      } catch (const std::runtime_error& error) {
-        if (std::string(error.what()).rfind("the draft produced ", 0) == 0) {
-          refuse_halves(nullptr, drafted);
-        }
+        result = joined_halves(body, faces, asked);
+      } catch (const Cancelled&) {
         throw;
+      } catch (const detail::DraftRefused&) {
+        throw;
+      } catch (const std::runtime_error&) {
+        // Roundings the tangent chain runs into, which the kernel cannot
+        // tilt, are taken away and made again on the drafted faces, as the
+        // one-angle draft does (mitcad#2971): on the whole body, before it is
+        // split and after it is joined, because a rounding may run across the
+        // fixed plane and over the ridge the two sides make there (a boss's
+        // foot on a top drafted to both sides, W-341).
+        const std::optional<detail::DraftRounds> rounds =
+            spec.tangent_chain ? detail::draft_rounds(body, faces, pull) : std::nullopt;
+        if (!rounds) {
+          throw;
+        }
+        std::vector<HalfDraft> sharp = halves_of(*rounds->sharp);
+        if (spec.move_parting_line) {
+          // The far ends as on the body with its roundings: the sharp edge
+          // where a rounding was may lie farther out. Each sharp half takes
+          // the farthest hinge of the body's halves on its side whose drafted
+          // faces its own lie on (the plane may leave several on a side).
+          const auto on_same_faces = [](const HalfDraft& a, const HalfDraft& b) {
+            for (const int f : a.own) {
+              for (const int g : b.own) {
+                const BRepExtrema_DistShapeShape distance(a.half->face(f), b.half->face(g));
+                if (distance.IsDone() && distance.Value() <= kTolerance) {
+                  return true;
+                }
+              }
+            }
+            return false;
+          };
+          for (HalfDraft& a : sharp) {
+            if (a.own.empty()) {
+              continue;
+            }
+            std::optional<double> farthest;
+            for (const HalfDraft& b : asked) {
+              if (b.own.empty() || a.pull.Dot(b.pull) < 0.0 || !on_same_faces(a, b)) {
+                continue;
+              }
+              const double far_end = gp_Vec(neutral.Location(), b.hinge.Location()).Dot(gp_Vec(a.pull));
+              if (!farthest || far_end > *farthest) {
+                farthest = far_end;
+                a.hinge = b.hinge;
+              }
+            }
+            if (!farthest) {
+              throw;
+            }
+          }
+        }
+        result = detail::round_again(*joined_halves(*rounds->sharp, rounds->faces, sharp), *rounds);
+        check_draft(result, body, [&] { return faces; });
       }
     }
     return result;
@@ -9678,6 +9891,11 @@ ShapePtr planes_offset_by(const Shape& part, const std::vector<int>& faces, cons
   ShapePtr made = namer.shape();
   check_result(made, "the offset");
   return made;
+}
+
+std::optional<double> drafted_past_end(const TopoDS_Edge& edge, const TopoDS_Face& face, const TopoDS_Face& drafted,
+                                       const gp_Dir& pull, double angle, const gp_Pln& neutral) {
+  return past_free_form_end(edge, face, drafted, pull, angle, neutral);
 }
 
 } // namespace detail

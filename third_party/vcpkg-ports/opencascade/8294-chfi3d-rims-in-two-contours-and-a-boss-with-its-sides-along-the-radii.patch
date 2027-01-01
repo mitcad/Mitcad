@@ -1,0 +1,560 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A disc's rim dressed on over what breaks it where the rim is two contours, and past
+a boss with its sides along the disc's radii (W-294, left by 7959).
+
+The disc of 7959, radius 20, its rim rounded or chamfered by 1.5. A groove 1 deep
+with its sides along the radii cuts the blend along the sections at which the rims
+end. No piece lies on such a side; its edge with the blend is made by ChFi3d_FilDS
+between two pieces of one stripe (PartSection), so that half of the piece over the
+groove has to go to the other rim (0581). ChFi3d_JoinAcrossNotches gave it to that
+rim only sometimes, or wrongly:
+
+- Only where both blends have the common face on the same side, which is a matter of
+  the order of the faces in the solid, and where both spines run the same way. The
+  half is now given in the other rim's terms: its sides exchanged
+  (ChFi3d_KPartSwapSides), its contacts reversed (ChFi3d_KPartReverse).
+- The split's section was not found on the other rim's guide where that rim is long
+  (255 degrees): the far point of the search projects round the contact's period. It
+  starts at the rim's end now and is made shorter, as on the first rim's guide
+  (3470).
+- The stripes' common end was put at the half's inner end, not at the split: a vertex
+  with a tolerance as wide as the half is long, 5 mm here, in a solid that is valid
+  and exact all the same. 0581's ribs had it too.
+- Over more than a quarter turn the guide that runs on straight does not reach the
+  gap's far end. The guide round the rim (ChFi3d_KPartSpineRound, 7959) serves two
+  rims now, for the piece and for the half, with 7959's limit.
+- The two ends of one stripe over two notched faces, a rim in three edges: they are
+  one face, and the half was not made for them either. A chamfered rim in two edges
+  was taken for such a one, for the walks past its ends that are taken out later.
+
+A boss with its sides along the radii: the edges at its corners end on the disc's top,
+above the blend, and are prolonged down to it (7959). The side's edge with the blend
+ends at that new vertex, which PartSection did not take: it asked for a point inside
+an arc at both ends. A vertex at which a curve that bounds the face now ends serves
+too (ChFi3d_FaceHasPoint). Bosses between two rims are carried down as those of one
+rim are.
+
+A boss's wall that grows down to the cut has neither arc of the cut's circle on it.
+The one that spans the least was taken, the wrong one for a boss of more than half a
+turn. There the other contact's own span picks the arc (ChFi3d_KPartCutPiece). Up to
+half a turn the shorter arc is the right one, so there is no tolerance in this limit.
+That span is taken along the spine, over the start of the contact's closed line too: a
+boss's foot chamfered past a plate's rounded corner, the boss's seam in the gap, had a
+quarter turn there taken for three quarters, and the cut's far arc (W-375). A piece of
+no length along the spine (ChFi3d_KPartChainPieces' bound, 1e-6) has no such span.
+
+An edge that the cut crosses where a closed spine starts (the same foot, the boss's
+seam at the end of the plate's round head, W-390): ChFi3d_KPartEdgeCrossingOn finds the
+crossing's section by halving, and the spine gives one point for every parameter within
+1e-7 of its start (the length's own tolerance). The halving ended at the edge of that
+stretch, 1e-7 before the start; the piece from there on was split at the start, one of
+1e-7 and the rest, the first one's cut taken from the circle's far side: not valid,
+7482 mm3 lost of 35895. The crossing within 1e-4 of the start is taken at it. The limit
+is the tolerance of the blend's curves (tolapp3d): a piece shorter than that is not told
+from its ends. Without it bodies with the seam 1e-7 to 9e-5 from the edge were not valid
+or lost as much; from 1.3e-4 on they are right as they were. The point on the edge stays
+where it is, and the volume is exact. The section at the start then lies off that point
+by the distance times the radii's ratio, 2.4e-4 at 9e-5 here, and vertices there are
+up to 0.0015 wide.
+
+Where the contact's curve on a face or on the blend cannot be given the reversed
+curve's parameters (neither a line nor a B-spline, nor of the same parameters), the
+half is not made and the ends are left as before.
+
+It needs 0581, 7963 and 7959 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8294.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -5467,8 +5467,62 @@
+ //           it along that section). The section then runs to the nearer
+ //           of the two points; from there to the farther one it is the
+ //           edge between Bf and the SurfData whose section is the longer.
++//           One of the two points may be a new vertex, at which an edge of
++//           Bf prolonged from its own one ends (a boss whose side cuts the
++//           blend along that section, W-294).
+ //=======================================================================
+ 
++// Whether the edges of face F, with those that the blends prolonged
++// (ChFi3d_ProlongEdgeBeyondVertex), have the point CP: inside one of its arcs,
++// or the vertex, none of F's own, at which a curve that bounds F now ends.
++static bool ChFi3d_FaceHasPoint(const TopOpeBRepDS_DataStructure& DStr,
++                                const TopoDS_Face&                F,
++                                const ChFiDS_CommonPoint&         CP)
++{
++  if (CP.IsOnArc())
++  {
++    for (TopExp_Explorer exE(F, TopAbs_EDGE); exE.More(); exE.Next())
++    {
++      if (exE.Current().IsSame(CP.Arc()))
++      {
++        return true;
++      }
++    }
++    return false;
++  }
++  if (!CP.IsVertex() || !DStr.HasShape(F) || !DStr.HasShape(CP.Vertex()))
++  {
++    return false;
++  }
++  for (TopExp_Explorer exV(F, TopAbs_VERTEX); exV.More(); exV.Next())
++  {
++    if (exV.Current().IsSame(CP.Vertex()))
++    {
++      return false;
++    }
++  }
++  const int IV = DStr.Shape(CP.Vertex());
++  for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator itF(DStr.ShapeInterferences(F)); itF.More();
++       itF.Next())
++  {
++    if (itF.Value()->GeometryType() != TopOpeBRepDS_CURVE)
++    {
++      continue;
++    }
++    for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator itC(
++           DStr.CurveInterferences(itF.Value()->Geometry()));
++         itC.More();
++         itC.Next())
++    {
++      if (itC.Value()->GeometryType() == TopOpeBRepDS_VERTEX && itC.Value()->Geometry() == IV)
++      {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
+ struct ChFi3d_PartSection
+ {
+   int         Side      = 0;     // the side whose points differ
+@@ -5535,8 +5589,9 @@
+     PS.Bf        = aBf;
+     return true;
+   }
+-  if (!CPl.IsOnArc() || !CPn.IsOnArc() || CPl.IsVertex() || CPn.IsVertex() || Fd->Index(side) <= 0
+-      || Fn->Index(side) <= 0)
++  // (One of the two a new vertex, on no arc, W-294.)
++  if ((CPl.IsOnArc() ? CPl.IsVertex() : !CPl.IsVertex()) || (CPn.IsOnArc() ? CPn.IsVertex() : !CPn.IsVertex())
++      || (!CPl.IsOnArc() && !CPn.IsOnArc()) || Fd->Index(side) <= 0 || Fn->Index(side) <= 0)
+   {
+     return false;
+   }
+@@ -5549,13 +5604,8 @@
+     {
+       continue;
+     }
+-    bool hasL = false, hasN = false;
+-    for (TopExp_Explorer exE(ex.Current(), TopAbs_EDGE); exE.More(); exE.Next())
+-    {
+-      hasL = hasL || exE.Current().IsSame(CPl.Arc());
+-      hasN = hasN || exE.Current().IsSame(CPn.Arc());
+-    }
+-    if (hasL && hasN)
++    if (ChFi3d_FaceHasPoint(DStr, TopoDS::Face(ex.Current()), CPl)
++        && ChFi3d_FaceHasPoint(DStr, TopoDS::Face(ex.Current()), CPn))
+     {
+       Bf = TopoDS::Face(ex.Current());
+     }
+@@ -7435,9 +7485,13 @@
+         const gp_Pnt2d uvN = Fn->Interference(s).PCurveOnSurf()->Value(Fn->Interference(s).FirstParameter());
+         const int      In  = ChFi3d_IndexPointInDS(CPn, DStr);
+         const int      Il  = s == 1 ? Ipoin1 : Ipoin2;
++        // (Whether they are vertices of the data structure, W-294.)
++        const bool     isVn = CPn.IsVertex();
++        const bool     isVl = s == 1 ? isVertex1 : isVertex2;
+         // The section on this SurfData's surface, to the nearer point.
+         const gp_Pnt2d uvShort = aPart.NextShort ? ParametersNear(Sd, CPn.Point(), uvL) : uvL;
+         const int      Ishort  = aPart.NextShort ? In : Il;
++        const bool     isVs    = aPart.NextShort ? isVn : isVl;
+         if (!aMergedWithNext)
+         {
+           occ::handle<Geom_Curve> C3d;
+@@ -7486,9 +7540,9 @@
+           Icurv = DStr.AddCurve(Crv);
+           regfilfil.SetCurve(Icurv);
+           regfilfil.SetS1(Isurf, false);
+-          Interfp5 = ChFi3d_FilPointInDS(TopAbs_FORWARD, Icurv, s == 1 ? Ishort : Ipoin1, Pardeb, s == 1 ? false : isVertex1);
++          Interfp5 = ChFi3d_FilPointInDS(TopAbs_FORWARD, Icurv, s == 1 ? Ishort : Ipoin1, Pardeb, s == 1 ? isVs : isVertex1);
+           DStr.ChangeCurveInterferences(Icurv).Append(Interfp5);
+-          Interfp6 = ChFi3d_FilPointInDS(TopAbs_REVERSED, Icurv, s == 2 ? Ishort : Ipoin2, Parfin, s == 2 ? false : isVertex2);
++          Interfp6 = ChFi3d_FilPointInDS(TopAbs_REVERSED, Icurv, s == 2 ? Ishort : Ipoin2, Parfin, s == 2 ? isVs : isVertex2);
+           DStr.ChangeCurveInterferences(Icurv).Append(Interfp6);
+           Interfc1 = ChFi3d_FilCurveInDS(Icurv, Isurf, PCurv, ET1);
+           DStr.ChangeSurfaceInterferences(Isurf).Append(Interfc1);
+@@ -7503,6 +7557,7 @@
+           const ChFiDS_CommonPoint& CPlong  = onNext ? CPn : CPl;
+           const ChFiDS_CommonPoint& CPshort = onNext ? CPl : CPn;
+           const int                 Ilong   = onNext ? In : Il;
++          const bool                isVo    = onNext ? isVn : isVl;
+           occ::handle<Geom_Curve>   C3d;
+           occ::handle<Geom2d_Curve> PCo;
+           double                    p1 = 0., p2 = 0., tolreached = tol3d;
+@@ -7558,9 +7613,9 @@
+           {
+             const int Iextra = DStr.AddCurve(TopOpeBRepDS_Curve(C3d, tolreached));
+             DStr.ChangeCurveInterferences(Iextra).Append(
+-              ChFi3d_FilPointInDS(TopAbs_FORWARD, Iextra, s == 1 ? Ilong : Ishort, p1, false));
++              ChFi3d_FilPointInDS(TopAbs_FORWARD, Iextra, s == 1 ? Ilong : Ishort, p1, s == 1 ? isVo : isVs));
+             DStr.ChangeCurveInterferences(Iextra).Append(
+-              ChFi3d_FilPointInDS(TopAbs_REVERSED, Iextra, s == 1 ? Ishort : Ilong, p2, false));
++              ChFi3d_FilPointInDS(TopAbs_REVERSED, Iextra, s == 1 ? Ishort : Ilong, p2, s == 1 ? isVs : isVo));
+             const occ::handle<ChFiDS_SurfData>& Fo  = onNext ? Fn : Fd;
+             const TopAbs_Orientation ETo = onNext ? TopAbs::Reverse(trafilOf(Fn)) : ET1;
+             const int                Ib  = DStr.AddShape(aPart.Bf);
+@@ -7586,7 +7641,7 @@
+         }
+         aPartSide   = s;
+         aPartPoint  = In;
+-        aPartVertex = false;
++        aPartVertex = isVn;
+         aPartOnNext = !aPart.NextShort;
+         aPartUVSide = s;
+         if (aPartOnNext)
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -12691,6 +12691,25 @@
+         aExpected         = (W2 - W1) * (aCoord == 1 ? p1.X() - p0.X() : p1.Y() - p0.Y()) / h;
+       }
+     }
++    // (W-294) So for a piece more than half round a closed blend: where B grows
++    // up to the cut, neither arc of a closed line lies on it, and the one that
++    // spans the least is not the piece's. The other contact's line runs along the
++    // spine: over that line's own start, as where a closed spine starts in the
++    // gap, the piece's end lies a period on. Taken as it came, a quarter turn was
++    // three quarters the other way there, and the far arc was taken (W-375).
++    else if (GivenStart != nullptr && GivenEnd != nullptr && W2 - W1 > 10. * Precision::Confusion()
++             && (aCoord == 1 ? S->IsUPeriodic() : S->IsVPeriodic()))
++    {
++      const occ::handle<Geom_Curve>& CO    = DStr.Curve(Full->Interference(opp).LineIndex()).Curve();
++      const bool                     isPer = !CO.IsNull() && CO->IsPeriodic();
++      const double                   t0    = tO[0] - Precision::PConfusion();
++      const gp_Pnt2d                 e     = isPer ? aPO->Value(ElCLib::InPeriod(tO[1], t0, t0 + CO->Period())) : b;
++      const double                   aSpan = aCoord == 1 ? e.X() - a.X() : e.Y() - a.Y();
++      if (std::abs(aSpan) > 0.5 * (aCoord == 1 ? S->UPeriod() : S->VPeriod()))
++      {
++        aExpected = aSpan;
++      }
++    }
+     // (mitcad#7816) Where the cut ends in a point at which the ball touches
+     // B, the two surfaces touch there, and their intersection beside it is
+     // known to the square root of the rounding only. Far from the origin that
+@@ -13761,6 +13780,20 @@ static bool ChFi3d_KPartEdgeCrossingOn(const TopOpeBRepDS_DataStructure&   DStr,
+       }
+       Wi = 0.5 * (a + b);
+     }
++    // (W-390) An edge crossed where a closed spine starts: the spine gives one point
++    // for every parameter within 1e-7 of its start, and the halving stopped 1e-7
++    // before it. A piece that long was split off there. Within the tolerance of a
++    // blend's curves (the builder's, 1e-4) the section is the start's; the point stays
++    // where the edge is cut.
++    if (Spine->IsPeriodic())
++    {
++      const double w0 = Spine->FirstParameter();
++      const double ws = w0 + Spine->Period() * std::round((Wi - w0) / Spine->Period());
++      if (std::abs(Wi - ws) <= 1.e-4 && ws >= W1 && ws <= W2)
++      {
++        Wi = ws;
++      }
++    }
+     if (found && Wi >= X.W)
+     {
+       continue;
+@@ -39176,10 +39209,106 @@
+ }
+ 
+ //=======================================================================
++// function : ChFi3d_KPartSwapSides
++// purpose  : The two sides of piece SD of an analytic blend exchanged, for a
++//            piece given to a stripe whose blend has the common face on its
++//            other side (W-294).
++//=======================================================================
++
++static void ChFi3d_KPartSwapSides(const occ::handle<ChFiDS_SurfData>& SD)
++{
++  const int I1 = SD->IndexOfS1();
++  SD->ChangeIndexOfS1(SD->IndexOfS2());
++  SD->ChangeIndexOfS2(I1);
++  std::swap(SD->ChangeInterferenceOnS1(), SD->ChangeInterferenceOnS2());
++  std::swap(SD->ChangeVertexFirstOnS1(), SD->ChangeVertexFirstOnS2());
++  std::swap(SD->ChangeVertexLastOnS1(), SD->ChangeVertexLastOnS2());
++  gp_Pnt2d p[4];
++  SD->Get2dPoints(p[0], p[1], p[2], p[3]);
++  SD->Set2dPoints(p[2], p[3], p[0], p[1]);
++}
++
++//=======================================================================
++// function : ChFi3d_KPartReverse
++// purpose  : Piece SD of an analytic blend turned to run the other way, for a
++//            piece given to a stripe whose spine runs against the one it was
++//            cut along (W-294): its contacts on curves of their own, reversed.
++//            False, and SD as it was, where a p-curve cannot be given the
++//            parameters of its reversed curve.
++//=======================================================================
++
++static bool ChFi3d_KPartReverse(TopOpeBRepDS_DataStructure& DStr, const occ::handle<ChFiDS_SurfData>& SD)
++{
++  // P-curve PC of C reversed with it: a circle's parameter t becomes 2 Pi - t,
++  // that of the line on a surface of revolution -t.
++  const auto reversed = [](const occ::handle<Geom2d_Curve>& PC, const occ::handle<Geom_Curve>& C, const double t) {
++    if (PC.IsNull())
++    {
++      return occ::handle<Geom2d_Curve>();
++    }
++    occ::handle<Geom2d_Curve> aPC = PC->Reversed();
++    const double              d   = C->ReversedParameter(t) - PC->ReversedParameter(t);
++    if (std::abs(d) <= Precision::PConfusion())
++    {
++      return aPC;
++    }
++    if (const occ::handle<Geom2d_TrimmedCurve> aTrim = occ::down_cast<Geom2d_TrimmedCurve>(aPC))
++    {
++      aPC = aTrim->BasisCurve();
++    }
++    if (const occ::handle<Geom2d_Line> aLine = occ::down_cast<Geom2d_Line>(aPC))
++    {
++      return occ::down_cast<Geom2d_Curve>(aLine->Translated(gp_Vec2d(aLine->Direction()).Multiplied(-d)));
++    }
++    if (const occ::handle<Geom2d_BSplineCurve> aBS = occ::down_cast<Geom2d_BSplineCurve>(aPC))
++    {
++      NCollection_Array1<double> aKnots(1, aBS->NbKnots());
++      for (int i = 1; i <= aBS->NbKnots(); i++)
++      {
++        aKnots(i) = aBS->Knot(i) + d;
++      }
++      aBS->SetKnots(aKnots);
++      return occ::handle<Geom2d_Curve>(aBS);
++    }
++    return occ::handle<Geom2d_Curve>();
++  };
++  occ::handle<Geom2d_Curve> aOnFace[2], aOnSurf[2];
++  for (int s = 1; s <= 2; s++)
++  {
++    const ChFiDS_FaceInterference& FI = SD->Interference(s);
++    const occ::handle<Geom_Curve>& C  = DStr.Curve(FI.LineIndex()).Curve();
++    aOnFace[s - 1]                    = reversed(FI.PCurveOnFace(), C, FI.FirstParameter());
++    aOnSurf[s - 1]                    = reversed(FI.PCurveOnSurf(), C, FI.FirstParameter());
++    if (aOnFace[s - 1].IsNull() || aOnSurf[s - 1].IsNull())
++    {
++      return false;
++    }
++  }
++  for (int s = 1; s <= 2; s++)
++  {
++    ChFiDS_FaceInterference&      FI   = SD->ChangeInterference(s);
++    const occ::handle<Geom_Curve> C    = DStr.Curve(FI.LineIndex()).Curve();
++    const double                  aTol = DStr.Curve(FI.LineIndex()).Tolerance();
++    const double                  f = FI.FirstParameter(), l = FI.LastParameter();
++    FI.SetLineIndex(DStr.AddCurve(TopOpeBRepDS_Curve(C->Reversed(), aTol)));
++    FI.SetTransition(TopAbs::Reverse(FI.Transition()));
++    FI.ChangePCurveOnFace() = aOnFace[s - 1];
++    FI.ChangePCurveOnSurf() = aOnSurf[s - 1];
++    FI.SetParameter(C->ReversedParameter(l), true);
++    FI.SetParameter(C->ReversedParameter(f), false);
++    std::swap(SD->ChangeVertex(true, s), SD->ChangeVertex(false, s));
++  }
++  gp_Pnt2d p[4];
++  SD->Get2dPoints(p[0], p[1], p[2], p[3]);
++  SD->Set2dPoints(p[1], p[0], p[3], p[2]);
++  return true;
++}
++
++//=======================================================================
+ // function : ChFi3d_KPartSpineRound
+ // purpose  : A spine that runs on round the rim beyond its end, for the gap
+-//            between the two ends of one contour whose rim is an arc of a circle
+-//            (mitcad#7959). The stripe's own spine runs on straight there: the
++//            between two ends of rims on one circle, those of one contour
++//            (mitcad#7959) or of two (W-294). The stripe's own spine runs on straight there: the
+ //            foot of its point at the distance d on the contact line lies at the
+ //            angle atan(d / R), R the rim's radius, and never a quarter turn on,
+ //            while the plane square to it, where a piece is split, cuts that
+@@ -39899,11 +40028,11 @@
+             // (The spine's extension past a free end is straight: over a
+             // closed line, as a circle's, its far point may project round the
+             // line's period past B's end; shorter searches then, mitcad#3470.
+-            // Over a wide gap between the two ends of one rim a spine that runs
+-            // on round the rim, spG, mitcad#7959.)
++            // Over a wide gap a spine that runs on round the rim, spG: between the
++            // two ends of one rim, mitcad#7959, and of two, W-294.)
+             const occ::handle<ChFiDS_Spine> aRound =
+-              SA == SB && !aOverRib ? ChFi3d_KPartSpineRound(DStr, spA, FdA, opp, aFirst, WA, tB, WB)
+-                                    : occ::handle<ChFiDS_Spine>();
++              !aOverRib ? ChFi3d_KPartSpineRound(DStr, spA, FdA, opp, aFirst, WA, tB, WB)
++                        : occ::handle<ChFiDS_Spine>();
+             const occ::handle<ChFiDS_Spine> spG    = aRound.IsNull() ? spA : aRound;
+             bool                            aFound = !aRound.IsNull();
+             for (int k = 0; k < 4 && !aFound; k++)
+@@ -40002,13 +40131,18 @@
+               }
+               return (Flip ? TopAbs::Reverse(FdA->Orientation()) : FdA->Orientation()) == FdB->Orientation();
+             };
+-            // (All the pieces of one stripe on its two ends' surfaces.)
++            // (All the pieces of one stripe on its two ends' surfaces, the walks
++            // past the ends, taken out below, not counted, W-294: a chamfer's
++            // rim in two edges was taken for one over other surfaces.)
+             const auto onTheEnds = [&]() {
+-              bool aAllOne = true;
+-              for (int i = 1; i <= SA->SetOfSurfData()->Length() && aAllOne; i++)
++              const int nb      = SA->SetOfSurfData()->Length();
++              bool      aAllOne = true;
++              for (int i = 1; i <= nb && aAllOne; i++)
+               {
+-                const int s = SA->SetOfSurfData()->Value(i)->Surf();
+-                aAllOne     = s == FdA->Surf() || s == FdB->Surf();
++                const bool isWalk = (i == 1 && (aFirst ? aDroppedA : aDroppedB))
++                                    || (i == nb && (aFirst ? aDroppedB : aDroppedA));
++                const int  s      = SA->SetOfSurfData()->Value(i)->Surf();
++                aAllOne           = isWalk || s == FdA->Surf() || s == FdB->Surf();
+               }
+               return aAllOne;
+             };
+@@ -40055,17 +40189,16 @@
+             // (mitcad#7959) A boss on the common face at the rim, its side in
+             // several faces: the edges between them, prolonged from that face
+             // down to the cut, and the faces they lie between.
+-            const bool aAtBoss = aOwnEnds && aConcave(TopoDS::Edge(CPa.Arc())) && aConcave(TopoDS::Edge(CPb.Arc()));
++            // (Whether the ends are those of one rim or of two, W-294.)
++            const bool aAtBoss = aConvex(spA->Edges(aFirst ? 1 : spA->NbEdges()))
++                                 && aConcave(TopoDS::Edge(CPa.Arc())) && aConcave(TopoDS::Edge(CPb.Arc()));
+             NCollection_Sequence<TopoDS_Face>          aBossFaces;
+             NCollection_Sequence<ChFi3d_KPartCrossing> aBossEdges;
+             // Whether the boss's side can grow down to the cut, with its foot on
+             // the common face: the walls' edges with that face from one end's
+             // edge to the other's, through the vertices of the edges prolonged,
+             // all under the blend. They bound no face any more (aFoot, taken out
+-            // below as in 7814). Not where a wall cuts the blend along an end's
+-            // section, a boss with sides along the disc's radii: the section's
+-            // edge between its two pieces would end at the prolonged edge's new
+-            // vertex, which ChFi3d_FilDS does not make. True for no such boss.
++            // below as in 7814). True for no such boss.
+             const auto standsOnFoot = [&](const NCollection_Sequence<TopoDS_Face>&          theFaces,
+                                           const NCollection_Sequence<ChFi3d_KPartCrossing>& theEdges) {
+               if (!aAtBoss)
+@@ -40080,10 +40213,6 @@
+                 const ChFi3d_KPartCrossing& X = theEdges.Value(i);
+                 if (X.Beyond && aOnFo.Contains(X.Vn))
+                 {
+-                  if (std::abs(X.W - W1) <= 10. * Precision::Confusion() || std::abs(X.W - W2) <= 10. * Precision::Confusion())
+-                  {
+-                    return false;
+-                  }
+                   aThrough.Add(X.Vn);
+                 }
+               }
+@@ -40418,12 +40547,16 @@
+             // piece on it, and the first or the last piece ends not at that end's
+             // point but on the side's far edge. Between the two the section is
+             // the side's edge with the blend, which ChFi3d_FilDS makes between
+-            // two SurfData of one stripe (PartSection).
++            // two SurfData of one stripe (PartSection). (W-294) So at a boss with
++            // its sides along the radii: that far edge is prolonged down to the
++            // blend, and the piece starts or ends at the new vertex.
+             const auto alongSide = [&](const bool isStart) {
+               const ChFiDS_CommonPoint& CP = (isStart ? aPieces.First() : aPieces.Last())->Vertex(isStart, ons);
+-              return aOwnEnds && CP.IsOnArc() && !CP.IsVertex() && EFMap.Contains(CP.Arc())
+-                     && containsSameShape(EFMap(CP.Arc()), isStart ? B0 : Bn)
+-                     && CP.Point().Distance((isStart == aFirst ? CPb : CPa).Point()) > 100. * tol3d;
++              const bool aOnSide = CP.IsVertex()
++                                     ? !aBossEdges.IsEmpty() && (isStart ? aBossEdges.First() : aBossEdges.Last()).Beyond
++                                     : CP.IsOnArc() && EFMap.Contains(CP.Arc())
++                                         && containsSameShape(EFMap(CP.Arc()), isStart ? B0 : Bn);
++              return aOwnEnds && aOnSide && CP.Point().Distance((isStart == aFirst ? CPb : CPa).Point()) > 100. * tol3d;
+             };
+             bool       aAlong   = !aPieces.IsEmpty() && (alongSide(true) || alongSide(false));
+             bool       aOwnRing = false;
+@@ -40723,9 +40856,14 @@
+             // blend, which ChFi3d_FilDS makes between two SurfData of one
+             // stripe (PartSection). That piece is split at its middle, its
+             // half at B's end going to B after B's end piece, and the two
+-            // stripes meet at the split, a whole section on one face.)
++            // stripes meet at the split, a whole section on one face. Its sides
++            // are exchanged where B has the common face on the other side, which
++            // of an edge's two faces comes first in the solid, and it is turned
++            // round where B's spine runs against A's, W-294. So too for the two
++            // ends of one stripe that goes on over other surfaces between them,
++            // past two notched faces: a rim in three edges.)
+             occ::handle<ChFiDS_SurfData> aToB;
+-            if (aMerge && SA != SB && aFirst != bFirst && (oppB == 1) == (opp == 1))
++            if (aMerge && !aOwnSplit)
+             {
+               occ::handle<ChFiDS_SurfData>& G = aFirst ? aPieces.ChangeFirst() : aPieces.ChangeLast();
+               if (G->Vertex(aFirst, ons).Point().Distance(CPb.Point()) > 100. * tol3d)
+@@ -40733,18 +40871,34 @@
+                 const double                       Wm  = 0.5 * (G->FirstSpineParam() + G->LastSpineParam());
+                 const occ::handle<ChFiDS_SurfData> aG0 = new ChFiDS_SurfData();
+                 aG0->Copy(G);
+-                const occ::handle<ChFiDS_SurfData> aRest = ChFi3d_SplitPieceAtSection(DStr, spA, G, Wm, false);
++                const occ::handle<ChFiDS_SurfData> aRest = ChFi3d_SplitPieceAtSection(DStr, spG, G, Wm, false);
+                 // B's spine parameters of B's end section and of the split.
+                 double       tE = 0., tM = 0., WE = 0., WM = 0.;
+                 const double WBin  = bFirst ? FdB->LastSpineParam() : FdB->FirstSpineParam();
+-                const double WBout = bFirst ? FdB->FirstSpineParam() - aLen : FdB->LastSpineParam() + aLen;
++                // (B's end section as A's above, a hair past the piece's end at the
++                // most. The split from there on, in shorter searches where the far
++                // point projects round the line's period, W-294.)
++                const double aHairB   = 1.e-3 * std::abs(FdB->LastSpineParam() - FdB->FirstSpineParam());
++                const auto   paramOnB = [&](const double t, const double Wfrom, const double Wto, double& W) {
++                  return ChFi3d_KPartSpineParamOf(DStr, spB, FdB, oppB, t, Wfrom, Wto, W);
++                };
++                const auto splitOnB = [&]() {
++                  bool found = !ChFi3d_KPartSpineRound(DStr, spB, FdB, oppB, bFirst, WE, tM, WM).IsNull();
++                  for (double aReach = aLen; !found && aReach > 0.1 * aLen; aReach *= 0.5)
++                  {
++                    found = paramOnB(tM, WE, bFirst ? WE - aReach : WE + aReach, WM);
++                  }
++                  return found;
++                };
++                // (Over a wide gap the split on B's guide round the rim, W-294.)
+                 const bool   ok =
+                   !aRest.IsNull() && ChFi3d_KPartLineParam(DStr, FdB, oppB, FdB->Vertex(bFirst, oppB).Point(), tE)
+                   && ChFi3d_KPartLineParam(DStr, FdB, oppB, aRest->Vertex(true, opp).Point(), tM)
+-                  && ChFi3d_KPartSpineParamOf(DStr, spB, FdB, oppB, tE, WBin, WBout, WE)
+-                  && ChFi3d_KPartSpineParamOf(DStr, spB, FdB, oppB, tM, WBin, WBout, WM)
++                  && (paramOnB(tE, WBin, bFirst ? FdB->FirstSpineParam() : FdB->LastSpineParam(), WE)
++                      || paramOnB(tE, WBin, bFirst ? FdB->FirstSpineParam() - aHairB : FdB->LastSpineParam() + aHairB, WE))
++                  && splitOnB()
+                   && (bFirst ? WM < WE : WM > WE);
+-                if (!ok)
++                if (!ok || (aFirst == bFirst && !ChFi3d_KPartReverse(DStr, aFirst ? G : aRest)))
+                 {
+                   // (As it was: the piece whole, the meeting at B's end.)
+                   G->Copy(aG0);
+@@ -40760,6 +40914,10 @@
+                 }
+                 if (!aToB.IsNull())
+                 {
++                  if ((oppB == 1) != (opp == 1))
++                  {
++                    ChFi3d_KPartSwapSides(aToB);
++                  }
+                   aToB->FirstSpineParam(bFirst ? WM : WE);
+                   aToB->LastSpineParam(bFirst ? WE : WM);
+                   if (bFirst)
+@@ -41002,13 +41160,14 @@
+               }
+             }
+             // The meeting section's points, shared by both ends.
+-            // (The half given to B's end of one stripe, aOwnSplit: its end at
+-            // the split, which is the stripe's end there now.)
++            // (Those of the half given to B: at the split, which is B's end now.
++            // Two stripes took the half's other end, at B's old end: a vertex
++            // there with a tolerance as wide as the half is long, W-294.)
+             const bool aAtSplit = aOwnSplit && !aToB.IsNull();
+             const int  Iopp     = aToB.IsNull() ? ChFi3d_IndexPointInDS(FdB->Vertex(bFirst, oppB), DStr)
+-                                                : ChFi3d_IndexPointInDS(aToB->Vertex(aAtSplit == bFirst, oppB), DStr);
++                                                : ChFi3d_IndexPointInDS(aToB->Vertex(bFirst, oppB), DStr);
+             const int  Ions     = aToB.IsNull() ? ChFi3d_IndexPointInDS(CPb, DStr)
+-                                                : ChFi3d_IndexPointInDS(aToB->Vertex(aAtSplit == bFirst, onsB), DStr);
++                                                : ChFi3d_IndexPointInDS(aToB->Vertex(bFirst, onsB), DStr);
+             SB->SetIndexPoint(Iopp, bFirst, oppB);
+             SB->SetIndexPoint(Ions, bFirst, onsB);
+             SA->SetIndexPoint(Iopp, aFirst, opp);

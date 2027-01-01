@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+about = "the hex integers of the icons' table count"
+want = [
+  { line = 2, message = "This colour is not from the table of colour roles. Use themeColor() or viewColor() with a role. The exception for this file allows 1, and it has 2." },
+]
+
+[[args]]
+path = "app/framework/Icons.cpp"
+text = '''
+{0x2b3a4a, IconRole::Outline},
+{0xe03020, IconRole::Status},
+'''
+
+[host.files]
+"tools/ui-colors-check/check-ui-colors.cpp" = '''
+const char* const kTable = "framework/Theme.cpp";
+const Allowed kAllowed[] = {
+    // Not UI colors.
+    {"framework/Icons.cpp", 1, "the icon artwork's source colors"},
+};
+const char* const kHexIntegerFiles[] = {"framework/Icons.cpp"};
+'''

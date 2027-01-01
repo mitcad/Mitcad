@@ -19,7 +19,7 @@ Design in the workspace selector's list, since mitcad#5712, a Simulate tab
 in the Design workspace before). Its entry in the selector's list reads
 "Static · Modal · Buckling · Thermal · Thermal Stress · Nonlinear ·
 Fatigue · Drop Test · Vibration · Topology · Print Strength · Aircraft ·
-Propeller · Pump · External Flow" (and "· Loudspeaker" with `--experimental`);
+Propeller · Wind Turbine · Fan · Pump · External Flow" (and "· Loudspeaker" with `--experimental`);
 it opens on Static, or on the study type used last.
 
 - **A tab per study type**: **Static**, **Modal**, **Buckling**,
@@ -35,7 +35,9 @@ it opens on Static, or on the study type used last.
   **Loads**; Thermal: **Thermal**), **Contacts**, **Mesh**, **Solve**,
   **Results** with the report.
 - **The flow studies' tabs** (mitcad#6074): **Aircraft**,
-  **Propeller**, **Pump**, **External Flow** (`SIMULATE_AERODYNAMICS` …
+  **Propeller**, **Wind Turbine** (mitcad#8139,
+  [its notes](../command-notes/simulate-wind-turbine.md)), **Fan** (mitcad#8138,
+  [its notes](../command-notes/simulate-fan.md)), **Pump**, **External Flow** (`SIMULATE_AERODYNAMICS` …
   `SIMULATE_AIRFLOW`), after the strength types. Three groups: **Study**
   (New Study, the type's settings, Design Parameters), **Solve** (Check,
   Solve, Parameter Range) and **Results** (the type's Results, Keep Result,
@@ -83,7 +85,7 @@ where they differ.
 | Roles | Values | Use |
 |---|---|---|
 | `SimulationLow`, `SimulationMid`, `SimulationHigh` | #2b4fa8 / #6f8fe0, #2aa7a7 / #4fc9c9, #8e24aa / #ce6fdd | Simulation results (mitcad#1335): a continuous scale from the lowest value (blue) through teal to the highest (violet), by the view's background, with the legend in the Results panel; none of the status hues, so a high stress never reads as an error. Show Mesh colors elements by their quality on the same scale (blue poor, violet regular) with the element edges in the bodies' `Edge`; the markers of the lowest and highest values are dots in `SimulationLow` and `SimulationHigh` (the worst elements' in `SimulationHigh`) with a label each (mitcad#3352). The surface shows the scale's colors as the legend has them, unlit, so that a place can be read off the legend; its sharp edges are drawn in `Edge` to keep its shape seen (mitcad#6074). What is not on the scale (an external flow's bodies with Flow speed, a topology study's shape) is lit. |
-| `SimulationSupport`, `SimulationLoad`, `SimulationContactA`, `SimulationContactB` | #3949ab / #8c9eff, #e8590c / #ff9a5c, #00838f / #4dd0e1, #7b1fa2 / #ce93d8 | A study's glyphs in the Simulate workspace (mitcad#3881, mitcad#5712): the supports' symbols (small cones standing on the surface, a fixed support's with a bar across its base) and their edges in indigo; the loads' arrows (scaled to their values, a moment's with two heads, a rotation's turning about its axis) and a pressure's faces hatched in orange; a contact's first side tinted cyan and its second purple. By the view's background, lighter on a dark one; none of the status hues and apart from the results' scale, which hides the glyphs while it is shown, unless Results' Supports and Loads draws the supports and loads over it (mitcad#6728). With Preferences' Simulation Glyphs on Shaded they are lit cones and arrows in the same roles. |
+| `SimulationSupport`, `SimulationLoad`, `SimulationContactA`, `SimulationContactB` | #3949ab / #8c9eff, #e8590c / #ff9a5c, #00838f / #4dd0e1, #7b1fa2 / #ce93d8 | A study's glyphs in the Simulate workspace (mitcad#3881, mitcad#5712): the supports' symbols (small cones standing on the surface, a fixed support's with a bar across its base) and their edges in indigo; the loads' arrows (scaled to their values, a moment's with two heads, a rotation's turning about its axis) and a pressure's faces hatched in orange; a contact's first side tinted cyan and its second purple. By the view's background, lighter on a dark one; none of the status hues and apart from the results' scale, which hides the glyphs while it is shown, unless Supports and Loads (Results' row or the command) draws the supports and loads over it (mitcad#6728, mitcad#8158). With Preferences' Simulation Glyphs on Shaded they are lit cones and arrows in the same roles. |
 | `SimulationGreen`, `SimulationYellow`, `SimulationOrange`, `SimulationRed` | #2f9e44, #f2cc2e, #f08a24, #d42a2a | Results' **Traffic Palette** (mitcad#6728, key `green_to_red`), from the lowest value to the highest, the same on either background; from red to green for a quantity whose low values are the bad ones, so that red is always the end to mind (mitcad#6725, `simulate::lowIsWorse`: a safety factor, a life, the lift left before the stall). Everything drawn on the scale takes its colors from `ResultsMesh::scaleColors`. An exception to the rule that the status hues say a status: the user chooses this palette, the legend with its values is always beside it, and no other part of the interface uses the roles. The default palette stays off the status hues. |
 | `SimulationThermal0` to `SimulationThermal4` | #1c1050, #7a1a8c, #d6404f, #f79a24, #fff2b3 | Results' Palette **Thermal** (mitcad#6728), as a thermal camera shows heat: lighter at every step from the lowest value to the highest, so that it reads without its hues. Its red and orange are an exception to the status hues' rule, as the Traffic Palette's are. |
 | `SimulationRainbow0` to `SimulationRainbow4` | #2447d6, #22c1dc, #2fb344, #f2d22e, #d92b2b | Results' **Rainbow Palette** (mitcad#7830, key `rainbow`): blue, cyan, green, yellow, red from the lowest value to the highest, the same on either background. The same exception to the status hues' rule. |
@@ -104,12 +106,20 @@ and the moving dots in `SimulationLoad`; the ground's grid, the
 plain streamlines and the plain vortices in `SimulationMember`; with Flow speed
 the streamlines, the see-through vortices and a section on the results' scale
 while the bodies are drawn in `Body`. One quantity has the colors at a time, and
-the one legend is its.
+the one legend is its. Arrowheads on the streamlines have their line's color and
+opacity.
+
+A path that a chart is read along, in the results of any study, is a wider line in
+`SimulationLoad` with a ring at its start (mitcad#8145,
+[its notes](../command-notes/simulate-airflow-curves.md)). It moves with the
+deformed bodies.
 
 ## Labels and the legend
 
 A label in the view (mitcad#6074; `view/ViewLabels.*`: the lowest and the
-highest value, a probe, the caption of an arrow or a marked point) is a small
+highest value, a probe, the reading under the pointer
+([its notes](../command-notes/simulate-results-reading.md)), the caption of an
+arrow or a marked point) is a small
 card in the application's font and theme colors, over the bodies and the
 arrows, beside the point it names. `view/ViewLabelPlace.*` chooses its side:
 beyond the end of its arrow, or right of a point; another side where it would
@@ -132,7 +142,10 @@ hidden behind the bodies, as the lines are.
 
 The legend card (`view/SimulationResultsOverlay.cpp`) is in the view's lower
 left corner, right of the Browser's rows where they reach down to it, and above
-the navigation bar where that is there.
+the navigation bar where that is there. A bar that stands says the result, the load
+case and the study under each other and can be dragged; it stays clear of the cards
+and in the view (mitcad#8158,
+[its notes](../command-notes/simulate-results-shown.md)).
 
 A report's picture and its PDF and SVG (mitcad#6974, `ReportPicture.*`) draw the
 same cards and marks over the shape, the legend's with values between its ends,
@@ -164,7 +177,8 @@ its chart.
 - **A line that is about something in the view** (a support of the
   reactions, mitcad#6149) highlights it while the pointer or the arrow keys
   are on the line (`InputNote::lineHover`); the other lines highlight
-  nothing.
+  nothing. While a job computes the model it waits for the job's end, and
+  only the line under the pointer then is highlighted (mitcad#8087).
 - **For the screen readers** the table's accessible text is its log line,
   "Result 1 | Now; Pitch: 150 mm | 120 mm; …".
 
@@ -210,6 +224,10 @@ accessible name is its log line).
   `NoteChartSeries::markNames`): the name beside its ring in the text's color,
   over it when there is room, else beside or under it; left out where it would
   cover another ring or name. The table under the chart names them all.
+- **A turned axis and gaps** (mitcad#8145): a pressure coefficient's axis has its
+  lowest value on top (`NoteChart::yTurned`), as is usual for a wing's section;
+  its numbers are the true ones. A curve breaks where there is no value
+  (`NoteChart::gaps`).
 - **Measured points** (mitcad#6862: a rubber's tensile test under the law
   fitted to it): a curve with marks and no line, drawn as rings, its legend
   sample a ring.

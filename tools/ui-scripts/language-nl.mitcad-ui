@@ -3,7 +3,7 @@
 # Layouts: Floating
 expect-ever '^Language: nl [(]--language[)]$' 30
 wait-idle
-expect-ribbon-labels Start Volumes Oppervlakken Mesh Plaatwerk Assemblage Bouwen Statisch Modaal Knik Thermisch 'Thermische spanning' Niet-lineair Vermoeiing Valtest Trilling Topologie Printsterkte tr:Aircraft Propeller Pomp 'Externe stroming' '3D-printen' Laser tr:Saw CNC Beheren
+expect-ribbon-labels Start Volumes Oppervlakken Mesh Plaatwerk Assemblage Bouwen Statisch Modaal Knik Thermisch 'Thermische spanning' Niet-lineair Vermoeiing Valtest Trilling Topologie Printsterkte tr:Aircraft Propeller 'tr:Wind Turbine' tr:Fan Pomp 'Externe stroming' '3D-printen' Laser tr:Saw CNC Beheren
 
 command tools.search
 focus-widget commandSearchInput

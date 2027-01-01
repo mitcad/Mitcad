@@ -400,6 +400,7 @@ fn may_have_faces(def: &FeatureDef) -> bool {
                 | FeatureDef::PlasticRule(_)
                 | FeatureDef::MeasuredParameter(_)
                 | FeatureDef::RemoveBody(_)
+                | FeatureDef::RemoveComponent(_)
         ))
 }
 

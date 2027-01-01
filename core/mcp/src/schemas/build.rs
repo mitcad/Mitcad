@@ -45,6 +45,8 @@ pub(super) const COMMANDS: &[&str] = &[
     // Steel frames' plates and all their welds at once (mitcad#7286).
     "build_frame_plate",
     "build_weld_frame",
+    // Ends of profiles trimmed to a face (mitcad#8196).
+    "build_trim",
 ];
 
 /// Where BUILD's reference describes the fields.
@@ -579,6 +581,41 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             },
             "required": ["members"],
             "examples": [{"cmd": "build_weld_frame", "members": ["C2"], "frame": true}]
+        }),
+        // Ends trimmed to a face (mitcad#8196).
+        "build_trim" => json!({
+            "description": "Trims or extends the ends of several profiles cut to length to one flat face or plane, whatever angle each meets it at: a profile that passes the face is shortened, one that does not reach it lengthened, its other end stays, and the cut is parallel to the face. The ends keep to the face when it moves. All of them in one undo step, or none when one cannot be. Result: ends (component, name, end, from_length, length, angle, from, point, outline, coped), count, warnings; refusals in words (a face along the profile, one that leaves nothing of it, one that follows from it, an end with a cap or a plate, a profile held by the end asked for). The build_trims query previews them and lists the trimmed ends. model_reference {\"section\": \"Ends trimmed to a face\"}.",
+            "properties": {
+                "to": {
+                    "type": "object",
+                    "description": "The flat face, the construction plane or the end of a profile they are trimmed to",
+                    "properties": {
+                        "occurrence": text("The occurrence path the face is seen in; left out: the design's own"),
+                        "geometry": object("The face: {\"body\", \"face\"}, a construction plane or a profile's mount frame")
+                    },
+                    "required": ["geometry"],
+                    "additionalProperties": false
+                },
+                "members": {
+                    "type": "array",
+                    "minItems": 1,
+                    "description": "The profiles to trim",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "component": id("The profile's component (uid or name)"),
+                            "end": {"type": "string", "enum": ["a", "b"], "description": "Its end; left out: the one nearer to the face"}
+                        },
+                        "required": ["component"],
+                        "additionalProperties": false
+                    }
+                },
+                "gap": value_input("How far the ends stay off the face, square to it; left out: 0")
+            },
+            "required": ["to", "members"],
+            "examples": [
+                {"cmd": "build_trim", "to": {"occurrence": "O1", "geometry": {"body": "F3.b0", "face": "F3:end"}}, "members": [{"component": "C2"}, {"component": "C3", "end": "b"}], "gap": "2 mm"}
+            ]
         }),
         _ => return None,
     };

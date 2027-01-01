@@ -58,7 +58,6 @@
 // integrated from the body's numbers. Only the notch's round removed with
 // Tangent Chain, Rounded, may still end in an error in words instead.
 
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <exception>
@@ -253,7 +252,7 @@ void shell_case(const Part& part, const Shape& body, const char* what, int remov
   spec.inside = kWall;
   spec.rounded = rounded;
   spec.tangent_chain = chain;
-  const auto start = std::chrono::steady_clock::now();
+  const auto start = mitcad::test_time::WorkClock::now();
   ShapePtr wall;
   std::string refusal;
   try {
@@ -261,7 +260,7 @@ void shell_case(const Part& part, const Shape& body, const char* what, int remov
   } catch (const std::exception& error) {
     refusal = error.what();
   }
-  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  const double seconds = (mitcad::test_time::WorkClock::now() - start).count();
   const std::string said = error_message(refusal);
   std::printf("%s, %s: %s after %.1f s\n", part.name, what, wall ? "built" : said.c_str(), seconds);
   std::fflush(stdout);
@@ -439,7 +438,7 @@ void reported_case(const Shape& body, const char* what, const std::vector<int>& 
   spec.inside = kWall;
   spec.rounded = rounded;
   spec.tangent_chain = chain;
-  const auto start = std::chrono::steady_clock::now();
+  const auto start = mitcad::test_time::WorkClock::now();
   ShapePtr wall;
   std::string refusal;
   try {
@@ -447,7 +446,7 @@ void reported_case(const Shape& body, const char* what, const std::vector<int>& 
   } catch (const std::exception& error) {
     refusal = error.what();
   }
-  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  const double seconds = (mitcad::test_time::WorkClock::now() - start).count();
   const std::string said = error_message(refusal);
   std::printf("reported, %s: %s after %.1f s\n", what, wall ? "built" : said.c_str(), seconds);
   std::fflush(stdout);

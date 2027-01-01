@@ -170,8 +170,12 @@ key Return
 wait-log '^Drafting command line: (?=.*"ended":"finished")'
 wait-idle
 
-# 5. The other drawing, and this one opened again.
+# 5. The other drawing, and this one opened again. The rows of Drawing1's
+#    lines push Drawing2's out of the Docked layout's short Drawings dock
+#    until the card scrolls down.
 mark
+wheel-logged '^Drawings card Drawing1/Sheet1 at ' -10
+wait-idle
 click-logged '^Drawings card Drawing2/Sheet1 at '
 wait-log '^Drawing opened: D2 Drawing2, sheet 1 of 1'
 wait-idle

@@ -142,6 +142,13 @@ pub(super) fn placements(
     if let Some(n) = memo.get(&component) {
         return *n;
     }
+    // A Remove Component step can end one path of several through the same
+    // occurrence (mitcad#8216): each path by itself then.
+    if !assembly.ended().is_empty() {
+        let n = assembly.paths_to(component).len();
+        memo.insert(component, n);
+        return n;
+    }
     let parents: Vec<ComponentUid> = assembly
         .occurrences_of(component)
         .map(|o| o.parent)
@@ -477,6 +484,7 @@ impl DocState {
     /// what the designs inside it add when it is taken whole, as one base
     /// feature or one derived part.
     pub(crate) fn nested_purchased_rows(&self) -> Vec<PurchasedRow> {
+        let live = self.live_assembly();
         let mut memo = std::collections::BTreeMap::new();
         let mut rows = Vec::new();
         for component in self.assembly.components.iter().map(|c| c.uid) {
@@ -487,7 +495,7 @@ impl DocState {
             if own.is_empty() {
                 continue;
             }
-            let placed = placements(&self.assembly, component, &mut memo, 0);
+            let placed = placements(&live, component, &mut memo, 0);
             for mut row in own {
                 row.quantity = row.quantity.saturating_mul(placed);
                 if row.quantity > 0 {

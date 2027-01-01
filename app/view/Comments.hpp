@@ -62,9 +62,13 @@ struct CommentShown {
   QString created; // RFC 3339
   QString label;   // the target for people: "Body1 › face", "Extrude1", "width", "Point"
   QJsonObject target;
+  QString component; // the component it is about as a whole (mitcad#8137); else empty
   // Where its pin goes, in the design's coordinates (mm); none for a
   // parameter or a target without a place.
   std::optional<std::array<double, 3>> place;
+  // The same on every copy of a component placed more than once
+  // (mitcad#8137); empty when `place` is the only one.
+  QVector<std::array<double, 3>> places;
   // Its own images (mitcad#2011); its replies' are with them.
   QVector<CommentImage> images;
 };
@@ -86,6 +90,10 @@ struct CommentsShown {
 // The comments of the query's answer ({"comments": [...], "open": n});
 // none from an empty or a malformed answer.
 CommentsShown commentsOf(const QJsonObject& answer);
+
+// Points of an answer (`places`: [[x, y, z], …]) in the design's
+// coordinates.
+QVector<std::array<double, 3>> placesOf(const QJsonValue& places);
 
 // The number of an id ("C12": 12); 0 when it has none.
 int commentNumber(const QString& id);

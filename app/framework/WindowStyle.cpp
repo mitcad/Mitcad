@@ -577,14 +577,30 @@ bool DesignCueRow::setDesignCue(const QString& design, int tag, const QColor& ov
   return true;
 }
 
+void DesignCueRow::setTrailing(QWidget* control) {
+  auto* layout = new QHBoxLayout(this);
+  layout->setContentsMargins(0, 0, kTitleRight, 0);
+  layout->addStretch(1);
+  layout->addWidget(control);
+  m_trailing = control;
+  updateGeometry();
+}
+
+int DesignCueRow::rightRoom() const {
+  return kTitleRight + (m_trailing != nullptr ? m_trailing->sizeHint().width() + 8 : 0);
+}
+
 QSize DesignCueRow::sizeHint() const {
   const QFontMetrics metrics(panelTitleFont(font()));
   return QSize(kTitleLeft + uiIconSize(7) + 6 + metrics.horizontalAdvance(property(kDesignNameProperty).toString()) +
-                   kTitleRight,
-               titleRowHeight(font()));
+                   rightRoom(),
+               minimumSizeHint().height());
 }
 
-QSize DesignCueRow::minimumSizeHint() const { return QSize(kTitleLeft + kTitleRight, titleRowHeight(font())); }
+QSize DesignCueRow::minimumSizeHint() const {
+  const int control = m_trailing != nullptr ? m_trailing->sizeHint().height() : 0;
+  return QSize(kTitleLeft + rightRoom(), std::max(titleRowHeight(font()), control));
+}
 
 void DesignCueRow::changeEvent(QEvent* event) {
   QWidget::changeEvent(event);
@@ -596,7 +612,7 @@ void DesignCueRow::changeEvent(QEvent* event) {
   }
 }
 
-void DesignCueRow::paintEvent(QPaintEvent*) { paintDesignCue(this, *this, kTitleRight); }
+void DesignCueRow::paintEvent(QPaintEvent*) { paintDesignCue(this, *this, rightRoom()); }
 
 // ---------------------------------------------------------------------------
 // The window

@@ -9,8 +9,11 @@
 # holder's band says "part.mitcad changed" with Update, which takes the new
 # bodies as one undo step; the context menu's Open Linked Design brings the
 # part's tab forward, and opens it again once closed; Update Link of the
-# context menu takes a later change. All geometry is synthetic. The
-# buttons are clicked where they are logged: the Floating message band's
+# context menu takes a later change. Of several changed files (mitcad#8096)
+# each one's row is marked, and one message offers Update All Links, which
+# takes one inside a linked subassembly too (mitcad#8165), as Update does when
+# that is the only one (mitcad#8206). All
+# geometry is synthetic. The buttons are clicked where they are logged: the Floating message band's
 # (Linux) or the Docked status bar's (the Windows ctest), both logged as
 # `Message band action <label> at x,y`.
 wait-idle
@@ -103,4 +106,161 @@ wait-log '^Open Linked Design: .*/part[.]mitcad$'
 wait-idle
 expect-document-windows 2
 expect-model-bodies 3 1016
+command file.close
+expect-document-windows 1
+focus-document-window holder
+
+# Several linked files changed (mitcad#8096, GitHub mitcad/Mitcad#2105): pin
+# and nut are linked beside the part, and sub, which links bolt itself. Each
+# changed one is marked in the Browser, also bolt inside sub.
+model-command '{"cmd":"insert_component","path":"pin.mitcad","base":"${MITCAD_TEST_WORK}"}'
+model-command '{"cmd":"insert_component","path":"nut.mitcad","base":"${MITCAD_TEST_WORK}"}'
+model-command '{"cmd":"insert_component","path":"sub.mitcad","base":"${MITCAD_TEST_WORK}"}'
+wait-idle
+expect-model-bodies 6 4016
+capture-undo-depth several
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/sub:1 at '
+wait-log '^Browser Root/sub:1/bolt:1 at ' 30
+wait-idle
+
+# The bolt: its row is marked, and the band offers Update, which takes it
+# through sub, whose file is as it was (mitcad#8206).
+mark
+context-menu-logged '^Browser Root/sub:1/bolt:1 at ' 'Open Linked Design'
+wait-log '^Open Linked Design: .*/bolt[.]mitcad$'
+wait-idle
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[20,0],"length":2,"width":2,"height":2,"operation":"new_body"}}'
+mark
+command file.save
+wait-log '^Saved .*/bolt[.]mitcad$'
+command file.close
+expect-document-windows 1
+focus-document-window holder
+wait-log '^Browser linked file of Root/sub:1/bolt:1: changed$'
+wait-log '^Message band: info bolt[.]mitcad changed$'
+expect-log '^Message band action: Update$'
+mark
+click-logged '^Message band action Update at '
+wait-log '^Update Link C[0-9]+: 1 updated; .*sub[.]mitcad takes the change when it is next opened or updated$'
+wait-log '^Browser linked file of Root/sub:1/bolt:1: up to date$'
+wait-idle
+expect-model-bodies 7 4024
+expect-undo-depth ${several} 1
+mark
+command edit.undo
+wait-log '^Browser linked file of Root/sub:1/bolt:1: changed$'
+wait-idle
+expect-model-bodies 6 4016
+
+# Update All Links takes it through sub, whose file stays as it is
+# (mitcad#8165): the root's menu offers it.
+mark
+context-menu-logged '^Browser Root at ' 'Update All Links'
+wait-log '^Update All Links: 1 updated; .*sub[.]mitcad takes the change when it is next opened or updated$'
+wait-log '^Browser linked file of Root/sub:1/bolt:1: up to date$'
+wait-idle
+expect-model-bodies 7 4024
+expect-undo-depth ${several} 1
+mark
+command edit.undo
+wait-log '^Browser linked file of Root/sub:1/bolt:1: changed$'
+wait-idle
+expect-model-bodies 6 4016
+
+# The pin, then the nut: one message for them and the bolt.
+mark
+context-menu-logged '^Browser Root/pin:1 at ' 'Open Linked Design'
+wait-log '^Open Linked Design: .*/pin[.]mitcad$'
+wait-idle
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[20,0],"length":2,"width":2,"height":2,"operation":"new_body"}}'
+mark
+command file.save
+wait-log '^Saved .*/pin[.]mitcad$'
+command file.close
+expect-document-windows 1
+focus-document-window holder
+wait-log '^Message band: info 2 linked files changed: pin[.]mitcad, bolt[.]mitcad$'
+wait-log '^Browser linked file of Root/pin:1: changed$'
+expect-log '^Message band action: Update All Links$'
+mark
+context-menu-logged '^Browser Root/nut:1 at ' 'Open Linked Design'
+wait-log '^Open Linked Design: .*/nut[.]mitcad$'
+wait-idle
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[20,0],"length":2,"width":2,"height":2,"operation":"new_body"}}'
+mark
+command file.save
+wait-log '^Saved .*/nut[.]mitcad$'
+command file.close
+expect-document-windows 1
+focus-document-window holder
+wait-log '^Message band: info 3 linked files changed: pin[.]mitcad, nut[.]mitcad, bolt[.]mitcad$'
+wait-log '^Browser linked file of Root/nut:1: changed$'
+expect-log '^Message band action: Update All Links$'
+expect-model-bodies 6 4016
+
+# Update All Links takes both, and the bolt, in one undo step.
+mark
+click-logged '^Message band action Update All Links at '
+wait-log '^Update All Links: 3 updated; '
+wait-log '^Browser linked file of Root/pin:1: up to date$'
+wait-log '^Browser linked file of Root/nut:1: up to date$'
+wait-log '^Browser linked file of Root/sub:1/bolt:1: up to date$'
+wait-idle
+expect-model-bodies 9 4040
+expect-undo-depth ${several} 1
+
+# Undone, they are out of date again, with no message: the marks do not hang
+# on it. Update Link takes one of them.
+mark
+command edit.undo
+wait-log '^Browser linked file of Root/pin:1: changed$'
+wait-log '^Browser linked file of Root/nut:1: changed$'
+expect-no-log '^Message band action: Update'
+wait-idle
+expect-model-bodies 6 4016
+mark
+context-menu-logged '^Browser Root/pin:1 at ' 'Link/Update Link'
+wait-log '^Browser linked file of Root/pin:1: up to date$'
+expect-no-log '^Browser linked file of Root/nut:1: up to date$'
+wait-idle
+expect-model-bodies 7 4024
+
+# The rest from the root's menu.
+mark
+context-menu-logged '^Browser Root at ' 'Update All Links'
+wait-log '^Update All Links: 2 updated; '
+wait-log '^Browser linked file of Root/nut:1: up to date$'
+wait-idle
+expect-model-bodies 9 4040
+mark
+command edit.undo
+wait-log '^Browser linked file of Root/sub:1/bolt:1: changed$'
+wait-idle
+expect-model-bodies 7 4024
+
+# sub opened takes the bolt; saved with it, Update Link of sub.
+mark
+context-menu-logged '^Browser Root/sub:1 at ' 'Open Linked Design'
+wait-log '^Open Linked Design: .*/sub[.]mitcad$'
+wait-idle
+expect-model-bodies 2 1008
+# Not modified, as opening it again takes the bolt again, and Save is on.
+expect-document-modified no
+mark
+command file.save
+wait-log '^Saved .*/sub[.]mitcad$'
+command file.close
+expect-document-windows 1
+focus-document-window holder
+wait-log '^Linked design saved in another tab: sub[.]mitcad$'
+mark
+context-menu-logged '^Browser Root/sub:1 at ' 'Link/Update Link'
+wait-log '^Browser linked file of Root/sub:1/bolt:1: up to date$'
+wait-idle
+expect-model-bodies 8 4032
 quit

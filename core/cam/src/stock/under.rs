@@ -120,7 +120,7 @@ pub fn head_meets(
     let Some(first) = moves.first() else {
         return Ok(false);
     };
-    let tolerance = (stock.grid.step[0].min(stock.grid.step[1]) / 4.0).clamp(1e-4, 0.05);
+    let tolerance = stock.grid.chord_tolerance();
     let mut at = first.to();
     for m in moves {
         crate::stop::check()?;

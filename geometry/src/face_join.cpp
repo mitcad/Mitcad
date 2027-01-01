@@ -6520,11 +6520,31 @@ ShapePtr joined_on_surfaces(const ShapePtr& body, const ShapeMap* kept = nullptr
 
 BandJoinCounts band_join_counts() { return {g_bands_tried.load(), g_band_passes.load()}; }
 
+namespace {
+
+// What `join` makes of `body`, or `body` itself where an allocation failed in
+// it (W-1024): the body stands without the join, its edges between the faces
+// of one surface left as they are, and a joined one could miss a part.
+template <class Join>
+ShapePtr or_unjoined(const ShapePtr& body, Join&& join) {
+  ShapePtr joined;
+  const bool done = done_without_failed_allocation([&] {
+    fail_occt_allocation_if_asked("face join");
+    joined = join();
+  });
+  if (!done && import_trace_on()) {
+    std::fprintf(stderr, "geometry: an allocation failed in the join of faces on one surface: the body stays as it was\n");
+  }
+  return done ? joined : body;
+}
+
+} // namespace
+
 ShapePtr join_same_surfaces(const ShapePtr& body) {
   if (!body || body->face_count() < 2) {
     return body;
   }
-  return with_single_seams(joined_bands(joined_on_surfaces(body), nullptr));
+  return or_unjoined(body, [&] { return with_single_seams(joined_bands(joined_on_surfaces(body), nullptr)); });
 }
 
 ShapePtr join_same_surfaces_near(const ShapePtr& body, const ShapeMap& kept, JoinNearCounts* counts) {
@@ -6537,9 +6557,11 @@ ShapePtr join_same_surfaces_near(const ShapePtr& body, const ShapeMap& kept, Joi
   // (A join works on a copy of the body, none of whose faces are `kept`'s:
   // its bands and seams are then looked at over the whole body, as
   // join_same_surfaces does, the time of the join over it spent already.)
-  const ShapePtr joined = joined_on_surfaces(body, &kept, counts);
-  const ShapePtr banded = joined_bands(joined, joined == body ? &kept : nullptr);
-  return with_single_seams(banded, banded == body ? &kept : nullptr, counts != nullptr ? &counts->seams : nullptr);
+  return or_unjoined(body, [&] {
+    const ShapePtr joined = joined_on_surfaces(body, &kept, counts);
+    const ShapePtr banded = joined_bands(joined, joined == body ? &kept : nullptr);
+    return with_single_seams(banded, banded == body ? &kept : nullptr, counts != nullptr ? &counts->seams : nullptr);
+  });
 }
 
 namespace {
@@ -6655,8 +6677,10 @@ ShapePtr join_same_surfaces_of_parts(const ShapePtr& body) {
   if (!body || body->face_count() < 2) {
     return body;
   }
-  const ShapePtr joined = joined_on_surfaces_of_parts(body);
-  return joined ? with_single_seams(joined_bands(joined, nullptr)) : join_same_surfaces(body);
+  return or_unjoined(body, [&] {
+    const ShapePtr joined = joined_on_surfaces_of_parts(body);
+    return joined ? with_single_seams(joined_bands(joined, nullptr)) : join_same_surfaces(body);
+  });
 }
 
 namespace {
@@ -7050,14 +7074,27 @@ ShapePtr joined_on_surfaces(const ShapePtr& body, const ShapeMap* kept, JoinNear
   // wrong with it.)
   std::vector<std::size_t> winding;
   bool divide_closed = false;
+  // (W-1024) Whether the last attempt ended at an allocation that failed: its
+  // groups stay apart, the others are joined, and nothing is said of a body
+  // that would not be valid.
+  bool short_of_memory = false;
   const auto attempt = [&](const std::vector<std::size_t>& chosen, std::vector<std::size_t>& left,
                            bool& bad) -> ShapePtr {
+    short_of_memory = false;
+    ShapePtr made;
     try {
-      return joined_groups(*body, groups, chosen, left, winding, bad, divide_closed);
+      if (done_without_failed_allocation(
+              [&] {
+                fail_occt_allocation_if_asked("face join group");
+                made = joined_groups(*body, groups, chosen, left, winding, bad, divide_closed);
+              })) {
+        return made;
+      }
+      short_of_memory = true;
     } catch (const Standard_Failure&) {
-      bad = true;
-      return nullptr;
     }
+    bad = true;
+    return nullptr;
   };
   std::vector<std::size_t> unjoined;
   bool invalid = false;
@@ -7109,7 +7146,7 @@ ShapePtr joined_on_surfaces(const ShapePtr& body, const ShapeMap* kept, JoinNear
       if (step && std::find(unjoined.begin(), unjoined.end(), g) == unjoined.end()) {
         accepted = trial;
         joined = step;
-      } else if (invalid) {
+      } else if (invalid && !short_of_memory) {
         refused.push_back(g);
       }
     }

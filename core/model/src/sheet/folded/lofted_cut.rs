@@ -1929,6 +1929,7 @@ pub(crate) fn trimmed_corners<K: Kernel>(
                 &[FilletSet {
                     edges: &names,
                     faces: &[],
+                    topology: Default::default(),
                     size: FilletSize::Constant { radius },
                     tangent_chain: false,
                     curvature: false,

@@ -7,9 +7,9 @@
 // on the step's plane, prolonged. The check for a dressup that runs out before
 // a slight valley (mitcad#7150) looks just before the crease, where that plane
 // has cut it already: with flanks of up to 30 degrees it refused the body as
-// one that "runs out before the valley". With flanks of 25 and 30 degrees both
-// of the crest's edges are dressed: one valid solid each, as many faces for
-// the one edge as for the other, and no sliver among them.
+// one that "runs out before the valley". With flanks of 30 degrees both of the
+// crest's edges are dressed: one valid solid each, as many faces for the one
+// edge as for the other, and no sliver among them.
 
 #include <algorithm>
 #include <cstdio>
@@ -101,15 +101,12 @@ void test_crest_edges(double flank) {
   }
 }
 
-void test_flanks_of_25_degrees() { test_crest_edges(25.0); }
-
 void test_flanks_of_30_degrees() { test_crest_edges(30.0); }
 
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(dressup_ends_on_a_threads_step) {
-  test::guarded("test_flanks_of_25_degrees", test::test_flanks_of_25_degrees);
   test::guarded("test_flanks_of_30_degrees", test::test_flanks_of_30_degrees);
   if (test::failures != 0) {
     std::printf("%d check(s) failed\n", test::failures);

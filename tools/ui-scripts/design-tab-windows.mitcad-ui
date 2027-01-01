@@ -17,6 +17,16 @@
 #   5. New Design from the first one: its own Parameters window opens.
 #   6. Closed there and in bracket, no Parameters window opens as the tabs
 #      are chosen.
+#   7. Keep visible (mitcad#8100): the last new design, with a Width of its
+#      own, keeps its table as bracket's tab is chosen, and bracket's opens
+#      beside it. An edit in bracket's changes bracket alone; one in the
+#      kept table brings its design's tab first, and so does Undo there.
+#      Cleared, the table goes at once and comes back with its tab. An
+#      edit that waits for a job leaves the tab chosen meanwhile in sight,
+#      not kept and kept. A kept table goes as its design (screws.mitcad,
+#      parameter-tabs.json) is closed, with the keyboard in it, and stays
+#      as the design in sight is. Kept again, it goes along to a window of its own and is closed for good
+#      by OK, with the box off at the next opening.
 # Every Parameters window is titled "Parameters" and names its design in the
 # row under the title bar (mitcad#6769): focus-dialog and expect-dialog-gone
 # find a design's as "Parameters — <design>" (mitcad#6873).
@@ -156,5 +166,228 @@ wait-idle
 sleep 500
 expect-no-log '^(Windows shown with their design: |Parameters dialog opened$)'
 expect-dialog-gone '^Parameters( |$)'
+
+# 7. Kept visible beside bracket's.
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$' 10
+focus-dialog '^Parameters — Untitled$'
+wait-log '^Parameters new name at ' 10
+wait-idle
+expect-widget-property parametersKeepVisible checked false
+dialog-click-logged '^Parameters new name at '
+type Width
+key Tab
+type '70 mm'
+key Return
+wait-log '^Created user parameter Width = 70 mm ' 20
+wait-idle
+expect-model-parameter Width 70
+button '^Keep visible$' parametersKeepVisible
+wait-log '^Parameters window keep visible: on$' 10
+capture-widget-property kept_x parametersDialog x
+capture-widget-property kept_y parametersDialog y
+focus-main
+mark
+document-tab-click 1
+wait-log '^Parameters window for the shown design: bracket$' 10
+wait-log '^Parameters window placed beside a kept one at ' 10
+wait-idle
+expect-no-log '^Windows hidden with their design: '
+focus-dialog '^Parameters — Untitled$'
+expect-widget-property parametersDialog x '${kept_x}'
+expect-widget-property parametersDialog y '${kept_y}'
+expect-parameter-cell Width 2 '^70( mm)?$' visible
+focus-dialog '^Parameters — bracket$'
+expect-parameter-cell Width 2 '^40( mm)?$' visible
+
+# Bracket's own edit: no tab changes, the other table as it was.
+mark
+dblclick-parameter Width 2
+wait-log '^Editing parameter Width expression$' 10
+key ctrl+a
+type 45
+key Return
+wait-log '^Parameter Width expression: 45 = 45 mm$' 20
+wait-idle
+expect-no-log '^Design shown for its Parameters window: '
+expect-model-parameter Width 45
+focus-dialog '^Parameters — Untitled$'
+expect-parameter-cell Width 2 '^70( mm)?$' visible
+
+# The kept table's edit: its design's tab first, bracket's table with bracket.
+mark
+dblclick-parameter Width 2
+wait-log '^Editing parameter Width expression$' 10
+expect-no-log '^Design shown for its Parameters window: '
+key ctrl+a
+type 75
+key Return
+wait-log '^Design shown for its Parameters window: Untitled$' 20
+wait-log '^Windows hidden with their design: parameters [(]bracket[)]$' 10
+wait-log '^Parameter Width expression: 75 = 75 mm$' 20
+wait-idle
+expect-model-parameter Width 75
+expect-dialog-gone '^Parameters — bracket$'
+
+# Undo in each: the design the table names.
+focus-main
+mark
+document-tab-click 1
+wait-log '^Windows shown with their design: parameters [(]bracket[)]$' 10
+wait-idle
+expect-model-parameter Width 45
+focus-dialog '^Parameters — Untitled$'
+expect-parameter-cell Width 2 '^75( mm)?$' visible
+mark
+focus-widget parametersTable
+key ctrl+z
+wait-log '^Design shown for its Parameters window: Untitled$' 20
+wait-log '^Undo: ' 20
+wait-idle
+expect-model-parameter Width 70
+focus-main
+mark
+document-tab-click 1
+wait-log '^Windows shown with their design: parameters [(]bracket[)]$' 10
+wait-idle
+focus-dialog '^Parameters — bracket$'
+mark
+focus-widget parametersTable
+key ctrl+z
+wait-log '^Undo: ' 20
+wait-idle
+expect-model-parameter Width 40
+focus-dialog '^Parameters — Untitled$'
+expect-parameter-cell Width 2 '^70( mm)?$' visible
+
+# Cleared: gone at once, back with its tab.
+mark
+button '^Keep visible$' parametersKeepVisible
+wait-log '^Parameters window keep visible: off$' 10
+wait-log '^Windows hidden with their design: parameters [(]Untitled[)]$' 10
+expect-dialog-gone '^Parameters — Untitled$'
+focus-main
+mark
+document-tab-click 2
+wait-log '^Windows shown with their design: parameters [(]Untitled[)]$' 10
+wait-idle
+expect-dialog-gone '^Parameters — bracket$'
+
+# An edit that waits for a job, its tab left meanwhile: the tab chosen stays,
+# with the window going with its tab and with it kept visible.
+focus-dialog '^Parameters — Untitled$'
+mark
+dblclick-parameter Width 2
+wait-log '^Editing parameter Width expression$' 10
+key ctrl+a
+type 80
+hold-model-job true
+wait-log '^Computing test hold started$' 10
+key-now Return
+document-tab-click-now 1
+wait-log '^Windows shown with their design: parameters [(]bracket[)]$' 10
+hold-model-job false
+wait-log '^Parameter Width expression: 80 = 80 mm$' 20
+wait-idle
+expect-no-log '^Design shown for its Parameters window: '
+expect-model-parameter Width 40
+expect-dialog-gone '^Parameters — Untitled$'
+focus-main
+mark
+document-tab-click 2
+wait-log '^Windows shown with their design: parameters [(]Untitled[)]$' 10
+wait-idle
+expect-model-parameter Width 80
+focus-dialog '^Parameters — Untitled$'
+button '^Keep visible$' parametersKeepVisible
+wait-log '^Parameters window keep visible: on$' 10
+mark
+dblclick-parameter Width 2
+wait-log '^Editing parameter Width expression$' 10
+key ctrl+a
+type 85
+hold-model-job true
+wait-log '^Computing test hold started$' 10
+key-now Return
+document-tab-click-now 1
+wait-log '^Windows shown with their design: parameters [(]bracket[)]$' 10
+hold-model-job false
+wait-log '^Parameter Width expression: 85 = 85 mm$' 20
+wait-idle
+expect-no-log '^Design shown for its Parameters window: '
+expect-model-parameter Width 40
+focus-dialog '^Parameters — Untitled$'
+expect-parameter-cell Width 2 '^85( mm)?$' visible
+button '^Keep visible$' parametersKeepVisible
+expect-dialog-gone '^Parameters — Untitled$'
+
+# A design closed while its table is kept beside bracket's: that table goes,
+# from a column's name on Tables with the keyboard in it, which is left (and
+# so commits) only as the window is destroyed.
+focus-main
+mark
+open-file '${MITCAD_TEST_WORK}/screws.mitcad'
+wait-log '^Document window created: ' 30
+wait-log '^Parameters dialog opened$' 60
+wait-log "^Parameters window design cue: 'screws' " 10
+wait-log '^Parameters spare name at ' 20
+wait-idle
+expect-document-frame-tabs 4
+focus-dialog '^Parameters — screws$'
+button '^Keep visible$' parametersKeepVisible
+wait-log '^Parameters window keep visible: on$' 10
+mark
+dialog-click-logged '^Parameters tab Tables at '
+wait-log '^Parameters tab shown: Tables$' 10
+focus-main
+document-tab-click 1
+wait-idle
+focus-dialog '^Parameters — bracket$'
+focus-dialog '^Parameters — screws$'
+focus-widget tablesColumnName_1
+expect-widget-property tablesColumnName_1 focus true
+document-tab-close 3
+wait-idle
+expect-document-frame-tabs 3
+expect-dialog-gone '^Parameters — screws$'
+# The design in sight closed: the kept table of another one stays.
+focus-dialog '^Parameters — bracket$'
+button '^Keep visible$' parametersKeepVisible
+focus-main
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-log '^Parameters dialog opened$' 30
+wait-idle
+expect-document-frame-tabs 4
+document-tab-close 3
+wait-idle
+expect-document-frame-tabs 3
+focus-dialog '^Parameters — bracket$'
+expect-parameter-cell Width 2 '^40( mm)?$' visible
+button '^Keep visible$' parametersKeepVisible
+focus-main
+document-tab-click 2
+wait-idle
+expect-dialog-gone '^Parameters — bracket$'
+
+# To a window of its own, kept: each window its own table.
+focus-dialog '^Parameters — Untitled$'
+button '^Keep visible$' parametersKeepVisible
+wait-log '^Parameters window keep visible: on$' 10
+focus-main
+document-tab-context 2
+popup 'Move to New Window'
+wait-idle
+expect-document-frame-tabs 1
+focus-dialog '^Parameters — bracket$'
+focus-dialog '^Parameters — Untitled$'
+expect-parameter-cell Width 2 '^85( mm)?$' visible
+mark
+button '^OK$'
+wait-log '^Parameters window keep visible: off$' 10
+expect-dialog-gone '^Parameters — Untitled$'
+focus-main
 expect-never '^Materials closed'
 expect-never 'TestDriver: FAIL'

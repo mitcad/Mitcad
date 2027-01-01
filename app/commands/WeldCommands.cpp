@@ -2,7 +2,8 @@
 // Weld (mitcad#2644; reference/build.md and app/COMMANDS.md, "Weld"): the Build
 // tab's weld between two parts in the 3D model, in the Connect group, by
 // its Type: a fillet (its two legs and penetration), a groove (its depth,
-// two bevel angles and two root gaps), spots or a stake weld, with a figure of
+// two bevel angles and two root gaps), both with a gap that is filled or left
+// empty and a contour (mitcad#8210), spots or a stake weld, with a figure of
 // the weld's section and what follows from its sizes (WeldFigure.hpp,
 // mitcad#6571, mitcad#6702). A groove also welds a seam of one part, picked as
 // both parts (mitcad#6562). The first part's joint edges are those picked, or every
@@ -10,7 +11,7 @@
 // member) is read where it was picked, through the definition's `links`,
 // as Extrude's objects are; of two copies of one component, which are one
 // body, the second through `other_link` (mitcad#7511). Values left at 0 are
-// left out, so that the model's defaults apply.
+// left out, so that the model's defaults apply; a bevel height only when empty.
 //
 // Joints: Whole Frame (mitcad#7286; app/command-notes/weld-whole-frame.md)
 // welds every joint of a frame, or of the members picked, in one step
@@ -51,6 +52,34 @@ const Choices kWeldSides = {{QStringLiteral("arrow"), QStringLiteral("Arrow Side
 const Choices kWeldBeads = {{QStringLiteral("solid"), QStringLiteral("Solid")},
                             {QStringLiteral("cosmetic"), QStringLiteral("Cosmetic")}};
 
+// The bead's face (mitcad#8210), a groove's flush or a cap.
+const QString kFlush = QStringLiteral("flush");
+const QString kFilletContour = QStringLiteral("contour");
+const QString kGrooveContour = QStringLiteral("groove_contour");
+const Choices kWeldContours = {{kFlush, QStringLiteral("Flush")},
+                               {QStringLiteral("convex"), QStringLiteral("Convex")},
+                               {QStringLiteral("concave"), QStringLiteral("Concave")}};
+const Choices kCapContours = {kWeldContours[0], kWeldContours[1]};
+[[maybe_unused]] const char* const kWeldContourNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Flush"),
+    QT_TRANSLATE_NOOP("Choice", "Convex"),
+    QT_TRANSLATE_NOOP("Choice", "Concave"),
+};
+// An edited weld whose definition says nothing of its contour: a flat face
+// stays unsaid, so that its symbol on a drawing stays as it is.
+const QString kContourUnsaid = QStringLiteral("weld_contour_unsaid");
+
+const QString kBevelHeight = QStringLiteral("bevel_height");
+
+// How far up the part a fillet's bevel goes, NaN while the field's text has no
+// value; none for an empty field, a bevel as far as Leg z1.
+std::optional<double> bevelHeightOf(const CommandState& state) {
+  if (state.text(kBevelHeight).trimmed().isEmpty()) {
+    return std::nullopt;
+  }
+  return state.value(kBevelHeight);
+}
+
 // Joints (mitcad#7286): one weld between two parts, or a whole frame's.
 const QString kJoints = QStringLiteral("joints");
 const QString kOneJoint = QStringLiteral("one");
@@ -77,6 +106,19 @@ std::function<bool(const CommandState&)> typeIn(const QStringList& types) {
   return [types](const CommandState& state) { return types.contains(weldType(state)); };
 }
 
+// The contour of the weld's type; empty for one without.
+QString contourOf(const CommandState& state) {
+  if (weldType(state) == QStringLiteral("fillet")) {
+    return state.choice(kFilletContour);
+  }
+  return weldType(state) == QStringLiteral("groove") ? state.choice(kGrooveContour) : QString();
+}
+
+bool bulges(const CommandState& state) {
+  const QString contour = contourOf(state);
+  return !contour.isEmpty() && contour != kFlush;
+}
+
 // Intermittent welds: a fillet, groove or stake weld whose check is on.
 bool intermittent(const CommandState& state) {
   return (wholeFrame(state) || weldType(state) != QStringLiteral("spot")) &&
@@ -95,14 +137,18 @@ InputNote referenceNote(const CommandState& state, const LengthFormat& units) {
   constexpr double kDegrees = 180.0 / 3.14159265358979323846;
   const auto value = [&state](const char* id) { return state.value(QString::fromLatin1(id)); };
   InputNote note;
+  // How far the face bulges, into the bead less than 0.
+  const double height = bulges(state) ? value("contour_height") : 0.0;
   if (weldType(state) == QStringLiteral("fillet")) {
-    note.table = filletReferenceTable(
-        filletReference(value("size"), value("leg2"), value("penetration"), cornerOf(state)), units);
-  } else if (weldType(state) == QStringLiteral("groove")) {
-    note.table = grooveReferenceTable(grooveReference(value("size"), value("bevel1") * kDegrees,
-                                                      value("bevel2") * kDegrees, value("root_gap1"),
-                                                      value("root_gap2")),
+    const double rise = contourOf(state) == QStringLiteral("concave") ? -height : height;
+    note.table = filletReferenceTable(filletReference(value("size"), value("leg2"), value("penetration"),
+                                                      cornerOf(state), bevelHeightOf(state), rise),
                                       units);
+  } else if (weldType(state) == QStringLiteral("groove")) {
+    note.table = grooveReferenceTable(
+        grooveReference(value("size"), value("bevel1") * kDegrees, value("bevel2") * kDegrees, value("root_gap1"),
+                        value("root_gap2"), bulges(state) ? value("cap_overlap") : 0.0, height),
+        units);
   }
   return note;
 }
@@ -258,7 +304,7 @@ CommandDef weldCommand(const CommandContext& context) {
           QStringLiteral("figure"),
           [](const CommandState& state) {
             InputNote note;
-            note.figure = weldFigure(weldType(state));
+            note.figure = weldFigure(weldType(state), contourOf(state), state.checked(QStringLiteral("fill_gap")));
             return note;
           },
           nullptr),
@@ -303,17 +349,29 @@ CommandDef weldCommand(const CommandContext& context) {
           .withStepMinimum(0.0, true)
           .withTooltip(QObject::tr("The fillet's leg along the other part"))
           .withVisible(fillet),
+      // The play of a part slipped on another (mitcad#7429).
+      valueInput(QStringLiteral("root_gap"), QObject::tr("Root Gap"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withStepMinimum(0.0)
+          .withTooltip(QObject::tr("The widest even gap between the parts that the bead is laid across; 0: only where "
+                                   "they touch"))
+          .withVisible(fillet),
       valueInput(QStringLiteral("penetration"), QObject::tr("Penetration s"), ValueKind::Length,
                  QStringLiteral("0 mm"))
           .withStepMinimum(0.0)
           .withTooltip(QObject::tr("How far the bead reaches under the part from the joint edge; a solid bead takes "
                                    "that out of the part"))
           .withVisible(fillet),
-      // The play of a part slipped on another (mitcad#7429).
-      valueInput(QStringLiteral("root_gap"), QObject::tr("Root Gap"), ValueKind::Length, QStringLiteral("0 mm"))
+      // The bevel's own height and the gap under the part (mitcad#8210).
+      valueInput(kBevelHeight, QObject::tr("Bevel Height c"), ValueKind::Length, QString())
           .withStepMinimum(0.0)
-          .withTooltip(QObject::tr("The widest even gap between the parts that the bead is laid across; 0: only where "
-                                   "they touch"))
+          .withTooltip(QObject::tr("How far up the part its bevel goes, with a penetration; 0: no bevel; empty: as "
+                                   "far as Leg z1"))
+          .withAuto([](const CommandState&, const CommandContext&) { return QObject::tr("Same as Leg z1"); })
+          .withVisible(fillet),
+      valueInput(QStringLiteral("gap_height"), QObject::tr("Gap g"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withStepMinimum(0.0)
+          .withTooltip(QObject::tr("The height of a slot cut under the part from the penetration to Gap Depth t; "
+                                   "0: no slot"))
           .withVisible(fillet),
       valueInput(QStringLiteral("bevel1"), QObject::tr("Bevel Angle Beta1"), ValueKind::Angle,
                  QStringLiteral("30 deg"))
@@ -335,6 +393,30 @@ CommandDef weldCommand(const CommandContext& context) {
           .withTooltip(
               QObject::tr("From the joint to the groove's root in the other part; a wider gap is filled too"))
           .withVisible(groove),
+      // The gap's depth and the bead's face (mitcad#8210).
+      valueInput(QStringLiteral("gap_depth"), QObject::tr("Gap Depth t"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withStepMinimum(0.0)
+          .withTooltip(QObject::tr("How deep the gap goes, under the part or from the groove's surface; 0: no gap"))
+          .withVisible(sided),
+      checkInput(QStringLiteral("fill_gap"), QObject::tr("Fill Gap"), true)
+          .withTooltip(QObject::tr("On: the bead fills the gap down to Gap Depth t. Off: the gap stays empty"))
+          .withVisible(sided),
+      choiceInput(kFilletContour, QObject::tr("Contour"), kWeldContours, kFlush)
+          .withTooltip(QObject::tr("The bead's face: straight, or an arc out of the bead or into it"))
+          .withVisible(fillet),
+      choiceInput(kGrooveContour, QObject::tr("Contour"), kCapContours, kFlush)
+          .withTooltip(QObject::tr("The bead's face: level with the surface, or a cap over it"))
+          .withVisible(groove),
+      valueInput(QStringLiteral("contour_height"), QObject::tr("Contour Height h"), ValueKind::Length,
+                 QStringLiteral("1 mm"))
+          .withStepMinimum(0.0)
+          .withTooltip(QObject::tr("How far the face bulges at its middle, from a straight face or over the surface"))
+          .withVisible(bulges),
+      valueInput(QStringLiteral("cap_overlap"), QObject::tr("Cap Overlap c"), ValueKind::Length,
+                 QStringLiteral("0 mm"))
+          .withStepMinimum(0.0)
+          .withTooltip(QObject::tr("How far the cap lies on the surface beyond each edge of the groove"))
+          .withVisible([groove](const CommandState& s) { return groove(s) && bulges(s); }),
       // What follows from the sizes, read only (mitcad#6571).
       noteInput(
           QStringLiteral("reference"),
@@ -450,8 +532,14 @@ CommandDef weldCommand(const CommandContext& context) {
       if (nonZero(state, QStringLiteral("penetration"))) {
         value("penetration", "penetration");
       }
-      if (nonZero(state, QStringLiteral("root_gap"))) {
-        value("root_gap", "root_gap");
+      // (0 is a bevel height of its own, not the model's default.)
+      if (bevelHeightOf(state)) {
+        d.insert(kBevelHeight, state.expression(kBevelHeight));
+      }
+      for (const char* key : {"root_gap", "gap_height"}) {
+        if (nonZero(state, QString::fromLatin1(key))) {
+          value(key, key);
+        }
       }
     }
     if (type == QStringLiteral("groove")) {
@@ -460,6 +548,23 @@ CommandDef weldCommand(const CommandContext& context) {
       for (const char* gap : {"root_gap1", "root_gap2"}) {
         if (nonZero(state, QString::fromLatin1(gap))) {
           value(gap, gap);
+        }
+      }
+    }
+    if (const QString contour = contourOf(state); !contour.isEmpty()) {
+      if (nonZero(state, QStringLiteral("gap_depth"))) {
+        value("gap_depth", "gap_depth");
+      }
+      if (!state.checked(QStringLiteral("fill_gap"))) {
+        d.insert(QStringLiteral("fill_gap"), false);
+      }
+      if (contour != kFlush || state.object(kContourUnsaid).isEmpty()) {
+        d.insert(QStringLiteral("contour"), contour);
+      }
+      if (contour != kFlush) {
+        value("contour_height", "contour_height");
+        if (type == QStringLiteral("groove") && nonZero(state, QStringLiteral("cap_overlap"))) {
+          value("cap_overlap", "cap_overlap");
         }
       }
     }
@@ -545,9 +650,17 @@ CommandDef weldCommand(const CommandContext& context) {
     state.setItems(QStringLiteral("other"), other);
     state.setItems(QStringLiteral("edges"), edges);
     for (const char* key :
-         {"size", "leg2", "penetration", "root_gap", "bevel1", "bevel2", "root_gap1", "root_gap2", "length"}) {
+         {"size", "leg2", "penetration", "root_gap", "bevel1", "bevel2", "root_gap1", "root_gap2", "bevel_height",
+          "gap_height", "gap_depth", "contour_height", "cap_overlap", "length"}) {
       loadValue(state, QString::fromLatin1(key), feature.value(QLatin1String(key)), feature, context);
     }
+    state.setChecked(QStringLiteral("fill_gap"), feature.value(QStringLiteral("fill_gap")).toBool(true));
+    const QString contour = feature.value(QStringLiteral("contour")).toString();
+    if (contour.isEmpty()) {
+      state.setObject(kContourUnsaid, QJsonObject{{kContourUnsaid, true}});
+    }
+    state.setChoice(kind == QStringLiteral("groove") ? kGrooveContour : kFilletContour,
+                    contour.isEmpty() ? kFlush : contour);
     // A weld saved with one leg or with the groove's included angle
     // (before mitcad#6571): both legs as long, half the angle each side.
     if (!feature.contains(QStringLiteral("leg2"))) {

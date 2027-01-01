@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/sketch app/files app/OcctViewer.cpp app/view/SketchEntityBatch.cpp app/MainWindowVisibility.cpp app/view/ViewEdges.cpp app/framework/CommandSession.cpp app/framework/DocumentSession.cpp app/commands/ExtrudeCommands.cpp app/commands/SketchCurvePicks.cpp app/framework/DisplayMeshes.cpp geometry/src/smooth_seams.cpp app/browser/DocumentSnapshot.cpp app/commands/CommandSupport.cpp core/model/src/document/profile_hashes.rs app/MainWindowBrowserCurves.cpp core/model-api/src/sketch_curves.rs core/model-base/src/topo.rs app/MainWindowRollReads.cpp app/framework/RollReads.cpp app/framework/ProfileFaces.cpp
 # check-all sources: app/commands/EmbossCommands.cpp app/commands/ProfilePicks.cpp core/model/src/features/emboss.rs core/sketch/src/outlines.rs geometry/src/extrude.cpp tools/cli/dense-dxf-timing-test.py
+# check-all alone: it is run for the times of its stages
 # The reporters' files of GitHub mitcad/Mitcad#1285 and #1836 in the
 # window, each stage timed, when the private test files have them
 # (MITCAD_MITCAD_REPORTED; never committed; each report's part is skipped

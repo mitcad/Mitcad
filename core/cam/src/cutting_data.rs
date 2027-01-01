@@ -14,11 +14,14 @@
 //! at the low side of what public machining handbooks print for the
 //! material; no vendor or other program's table was copied.
 //!
-//! Nothing here is stored or read by an operation: the model writes what
-//! the user accepts into the tool or the operation, so a program never
-//! changes when this table does.
+//! Two uses: a suggestion ([`calculate`]), of which the model writes what the
+//! user accepts into the tool or the operation, and what an operation's empty
+//! fields take ([`calculate_auto`]). The second is worked out afresh each
+//! time and never stored; the values count in the toolpath's fingerprint, so
+//! a change of this table shows the operations as out of date.
 
 use crate::program::Coolant;
+use crate::tool::Cutting;
 use serde::{Deserialize, Serialize};
 use std::f64::consts::PI;
 
@@ -255,8 +258,8 @@ const fn row(
 /// m/min, 4140 at 130, stainless in the old ratio to 1040 (304 at 100, 316
 /// at 85). The last number of a row is the HSS / HSS-Co drill's speed: 30 in
 /// soft steel, 23 in 4140, 10 in stainless, 40
-/// in everything else but titanium (8) and gray cast iron (20). The sources
-/// titanium's and cast iron's numbers were checked against are in
+/// in everything else but titanium (8) and gray cast iron (20). The ranges
+/// that titanium's and cast iron's numbers were compared with are in
 /// docs/cam.md, "The numbers for titanium and gray cast iron".
 pub const TABLE: [MaterialRow; 15] = [
     row(
@@ -533,6 +536,8 @@ pub struct CalcMachine {
     pub min_rpm: f64,
     pub max_rpm: f64,
     pub max_feed: f64,
+    /// The fastest feed straight up or down (mm/min); none: `max_feed`.
+    pub max_feed_z: Option<f64>,
     /// Spindle power (kW); none: no power check.
     pub power_kw: Option<f64>,
     /// None: cuts sized for a small machine, and said.
@@ -693,8 +698,67 @@ fn short(v: f64) -> String {
     t.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
+/// What an operation sets itself of its cutting values, and the most its
+/// tool may run at, for [`calculate_auto`].
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Held {
+    /// The operation's own values: kept, and the rest worked out for them.
+    pub spindle_rpm: Option<f64>,
+    pub feed: Option<f64>,
+    pub plunge_feed: Option<f64>,
+    /// The tool's row for the material: no worked out value goes over it.
+    pub ceiling: Option<Cutting>,
+}
+
+/// What held an automatic value under the one the table gives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Limit {
+    /// The tool's row for the material.
+    ToolRow,
+    MaxRpm,
+    /// Raised to the machine's slowest speed.
+    MinRpm,
+    MaxFeed,
+    /// The machine's maximum Z feed.
+    MaxFeedZ,
+    Flutes,
+    /// The spindle's power.
+    Power,
+}
+
+/// What held each of [`calculate_auto`]'s values.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Limits {
+    pub spindle_rpm: Option<Limit>,
+    pub feed: Option<Limit>,
+    pub plunge_feed: Option<Limit>,
+    pub stepdown: Option<Limit>,
+    /// The operation's own values take more than the spindle's share, with
+    /// nothing left to cut back: said in words.
+    pub over_power: Option<String>,
+}
+
+/// The values an operation's empty fields take: as [`calculate`], but the
+/// operation's own speeds are kept and the others worked out for them, no
+/// value goes over the tool's row, and a cut that is over the spindle's power
+/// comes down until it is not (the stepdown first where it is not the
+/// operation's own, then the feed). An adaptive clearing whose load is wider
+/// than a pocket's stepover is no light cut: it goes as deep as a pocket.
+pub fn calculate_auto(request: &CalcRequest, held: &Held) -> Result<(CalcResult, Limits), String> {
+    work_out(request, Some(held))
+}
+
 /// Works out the starting values, or says in words why it cannot.
 pub fn calculate(request: &CalcRequest) -> Result<CalcResult, String> {
+    work_out(request, None).map(|(result, _)| result)
+}
+
+/// Both of them: with `held` for an operation's empty fields, without it for
+/// a suggestion.
+fn work_out(request: &CalcRequest, held: Option<&Held>) -> Result<(CalcResult, Limits), String> {
+    let mut limits = Limits::default();
+    let own = held.copied().unwrap_or_default();
     let CalcRequest {
         material,
         tool,
@@ -711,6 +775,12 @@ pub fn calculate(request: &CalcRequest) -> Result<CalcResult, String> {
     }
     if !(machine.max_feed.is_finite() && machine.max_feed > 0.0) {
         return Err("The machine's fastest feed must be more than zero.".into());
+    }
+    if machine
+        .max_feed_z
+        .is_some_and(|z| !(z.is_finite() && z > 0.0))
+    {
+        return Err("The machine's maximum Z feed must be more than zero.".into());
     }
     let hole = matches!(
         tool.kind,
@@ -767,7 +837,7 @@ pub fn calculate(request: &CalcRequest) -> Result<CalcResult, String> {
             result.notes.push(note);
         }
         result.shop |= used_shop;
-        return Ok(result);
+        return Ok((result, limits));
     }
     notes.extend(coolant_note);
     let base = Speeds {
@@ -792,6 +862,15 @@ pub fn calculate(request: &CalcRequest) -> Result<CalcResult, String> {
     if face_mill && material.wood() {
         return Err("A face mill is not calculated for wood.".into());
     }
+    // An operation's load wider than a pocket's stepover is no light cut.
+    let cut = if held.is_some()
+        && cut == CutKind::Adaptive
+        && request.stepover.is_some_and(|ae| ae > pocket_ae * d + 1e-9)
+    {
+        CutKind::Pocket
+    } else {
+        cut
+    };
     // The cut's size before the flutes and the power: (ae, ap), mm.
     let (ae, ap) = match (cut, face_mill) {
         (CutKind::Face, true) => (0.7 * d, face_ap),
@@ -818,7 +897,8 @@ pub fn calculate(request: &CalcRequest) -> Result<CalcResult, String> {
     };
     let ae = request.stepover.unwrap_or(ae).min(d);
     let mut ap = request.stepdown.unwrap_or(ap);
-    if tool.flute_length > 0.0 && ap > tool.flute_length && !face_mill {
+    // (A suggestion leaves a face mill's depth to the user.)
+    if tool.flute_length > 0.0 && ap > tool.flute_length && (!face_mill || held.is_some()) {
         if request.stepdown.is_some() {
             return Err(format!(
                 "The stepdown {} mm is deeper than the tool's {} mm flutes.",
@@ -827,6 +907,7 @@ pub fn calculate(request: &CalcRequest) -> Result<CalcResult, String> {
             ));
         }
         ap = tool.flute_length;
+        limits.stepdown = Some(Limit::Flutes);
         notes.push(format!(
             "The stepdown is held at the flute length, {} mm.",
             short(tool.flute_length)
@@ -835,9 +916,13 @@ pub fn calculate(request: &CalcRequest) -> Result<CalcResult, String> {
 
     // The spindle speed, in the machine's range.
     let wanted_rpm = base.vc * 1000.0 / (PI * d);
-    let mut rpm = wanted_rpm;
-    if rpm > machine.max_rpm {
+    let mut rpm = own.spindle_rpm.unwrap_or(wanted_rpm);
+    if own.spindle_rpm.is_some() {
+        // The operation's own: kept, and checked with the machine's limits
+        // where every typed speed is.
+    } else if rpm > machine.max_rpm {
         rpm = machine.max_rpm;
+        limits.spindle_rpm = Some(Limit::MaxRpm);
         notes.push(format!(
             "{} rpm is the machine's top speed: this {} mm tool runs at {} m/min instead of {}; the feed follows.",
             rpm_text(machine.max_rpm),
@@ -847,6 +932,7 @@ pub fn calculate(request: &CalcRequest) -> Result<CalcResult, String> {
         ));
     } else if rpm < machine.min_rpm {
         rpm = machine.min_rpm;
+        limits.spindle_rpm = Some(Limit::MinRpm);
         notes.push(format!(
             "{} rpm is the machine's slowest speed: this {} mm tool runs at {} m/min instead of {}, so it wears faster.",
             rpm_text(machine.min_rpm),
@@ -855,7 +941,18 @@ pub fn calculate(request: &CalcRequest) -> Result<CalcResult, String> {
             short(base.vc)
         ));
     }
-    let rpm = floor_to(rpm, 10.0).max(10.0);
+    let mut rpm = match own.spindle_rpm {
+        Some(rpm) => rpm,
+        None => floor_to(rpm, 10.0).max(10.0),
+    };
+    if own.spindle_rpm.is_none()
+        && let Some(row) = own.ceiling
+        && row.spindle_rpm > 0.0
+        && row.spindle_rpm <= rpm
+    {
+        rpm = row.spindle_rpm;
+        limits.spindle_rpm = Some(Limit::ToolRow);
+    }
 
     // The chip and the feed.
     let mut fz = base.fz10 * chip_scale(material, d);
@@ -872,6 +969,7 @@ pub fn calculate(request: &CalcRequest) -> Result<CalcResult, String> {
     let mut feed = fz_run * f64::from(tool.flutes) * rpm;
     if feed > machine.max_feed {
         feed = machine.max_feed;
+        limits.feed = Some(Limit::MaxFeed);
         fz_run = feed / (f64::from(tool.flutes) * rpm);
         notes.push(format!(
             "{} mm/min is the machine's fastest feed: the chip is thinner than the table's.",
@@ -879,24 +977,75 @@ pub fn calculate(request: &CalcRequest) -> Result<CalcResult, String> {
         ));
     }
 
+    // The plunge feed follows the chip the table gives, not a feed typed or
+    // held by the tool's row.
+    let mut plunge_from = feed;
+    // Whole mm/min, but for a feed that is the operation's or the row's.
+    let mut whole = true;
+    if let Some(typed) = own.feed {
+        feed = typed;
+        limits.feed = None;
+        whole = false;
+    } else if let Some(row) = own.ceiling
+        && row.feed <= feed
+    {
+        feed = row.feed;
+        limits.feed = Some(Limit::ToolRow);
+        whole = false;
+    }
+    let teeth = f64::from(tool.flutes) * rpm;
+    if !whole {
+        fz_run = feed / teeth;
+    }
+
     // The power: the stepdown comes down first, then the feed when the
     // stepdown is the operation's own.
     let hm = mean_chip(fz_run, load);
-    let power = |ap: f64, feed: f64| ae * ap * feed * kc(row, hm) / (60.0e6 * EFFICIENCY);
+    // A thinner chip takes more force for its size: an empty field's feed is
+    // held to the spindle with it.
+    let chip = |feed: f64| match held {
+        Some(_) => mean_chip(feed / teeth, load),
+        None => hm,
+    };
+    let power = |ap: f64, feed: f64| ae * ap * feed * kc(row, chip(feed)) / (60.0e6 * EFFICIENCY);
     let mut used = power(ap, feed);
     if let Some(kw) = machine.power_kw.filter(|k| *k > 0.0) {
         let limit = POWER_SHARE * kw;
         if used > limit {
-            if request.stepdown.is_none() && !face_mill {
+            // A face mill's feed comes down before its depth.
+            let less_deep = request.stepdown.is_none() && (!face_mill || own.feed.is_some());
+            if less_deep {
                 ap *= limit / used;
+                if held.is_some() {
+                    // No less than the thinnest pass there is.
+                    ap = ap.max(0.1);
+                }
+                limits.stepdown = Some(Limit::Power);
                 notes.push(format!(
                     "The stepdown is cut back to {} mm to stay within the spindle's {} kW.",
                     short(floor_to(ap, 0.1)),
                     short(kw)
                 ));
-            } else {
-                feed *= limit / used;
-                fz_run = feed / (f64::from(tool.flutes) * rpm);
+                used = power(ap, feed);
+            }
+            let over = used > limit * (1.0 + 1e-9);
+            if over && own.feed.is_some() {
+                limits.over_power = Some(format!(
+                    "This cut takes about {} kW, more than {} % of the spindle's {} kW: make the step down or the feed smaller.",
+                    short(used),
+                    (POWER_SHARE * 100.0).round(),
+                    short(kw)
+                ));
+            } else if over {
+                let back = match held {
+                    Some(_) => (limit / used).powf(1.0 / (1.0 - MC)),
+                    None => limit / used,
+                };
+                feed *= back;
+                plunge_from *= back;
+                whole = true;
+                limits.feed = Some(Limit::Power);
+                fz_run = feed / teeth;
                 notes.push(format!(
                     "The feed is cut back to stay within the spindle's {} kW.",
                     short(kw)
@@ -913,11 +1062,38 @@ pub fn calculate(request: &CalcRequest) -> Result<CalcResult, String> {
             short((used * 10.0).round() / 10.0)
         ));
     }
-    let feed = floor_to(feed, 1.0).max(1.0);
+    if whole {
+        feed = floor_to(feed, 1.0).max(1.0);
+    }
     let plunge_share = if material.wood() { 0.5 } else { 0.3 };
-    let plunge_feed = floor_to(feed * plunge_share, 1.0).max(1.0);
+    let plunge_from = floor_to(plunge_from, 1.0).max(1.0);
+    let mut plunge_feed = floor_to(plunge_from * plunge_share, 1.0).max(1.0);
+    if held.is_some() {
+        // Never faster down than across.
+        plunge_feed = plunge_feed.min(feed);
+    }
+    let held_z = machine.max_feed_z.filter(|z| plunge_feed > *z);
+    if let Some(z) = held_z {
+        plunge_feed = z;
+        limits.plunge_feed = Some(Limit::MaxFeedZ);
+    }
+    if let Some(typed) = own.plunge_feed {
+        limits.plunge_feed = None;
+        plunge_feed = typed;
+    } else if let Some(row) = own.ceiling
+        && row.plunge_feed <= plunge_feed
+    {
+        plunge_feed = row.plunge_feed;
+        limits.plunge_feed = Some(Limit::ToolRow);
+    }
+    if let Some(z) = held_z {
+        notes.push(format!(
+            "{} mm/min is the machine's maximum Z feed: the plunge feed is held to it.",
+            rpm_text(z)
+        ));
+    }
     let levels = cut != CutKind::Finish;
-    Ok(CalcResult {
+    let result = CalcResult {
         spindle_rpm: rpm,
         feed,
         plunge_feed,
@@ -929,7 +1105,8 @@ pub fn calculate(request: &CalcRequest) -> Result<CalcResult, String> {
         power_kw: Some((used * 100.0).round() / 100.0),
         notes,
         shop: used_shop,
-    })
+    };
+    Ok((result, limits))
 }
 
 /// Drills, spot drills, taps and reamers.
@@ -1067,19 +1244,32 @@ fn hole_values(
         floor_to(per_rev * rpm, 1.0).max(1.0)
     };
     let mut per_rev = per_rev;
-    if feed > machine.max_feed {
+    // A hole is cut straight down: the Z axis's maximum counts too.
+    let of_z = machine.max_feed_z.filter(|z| *z < machine.max_feed);
+    let fastest = of_z.unwrap_or(machine.max_feed);
+    if feed > fastest {
         if tap {
-            return Err(format!(
-                "This tap needs {} mm/min, more than the machine's fastest feed.",
-                rpm_text(feed.round())
-            ));
+            let needed = rpm_text(feed.round());
+            return Err(match of_z {
+                Some(_) => format!(
+                    "This tap needs {needed} mm/min, more than the machine's maximum Z feed."
+                ),
+                None => {
+                    format!("This tap needs {needed} mm/min, more than the machine's fastest feed.")
+                }
+            });
         }
-        feed = machine.max_feed;
+        feed = fastest;
         per_rev = feed / rpm;
-        notes.push(format!(
-            "{} mm/min is the machine's fastest feed: the feed per turn is less than the table's.",
-            rpm_text(machine.max_feed)
-        ));
+        let most = rpm_text(fastest);
+        notes.push(match of_z {
+            Some(_) => format!(
+                "{most} mm/min is the machine's maximum Z feed: the feed per turn is less than the table's."
+            ),
+            None => format!(
+                "{most} mm/min is the machine's fastest feed: the feed per turn is less than the table's."
+            ),
+        });
     }
     let power = (!tap).then(|| {
         let vc_run = PI * d * rpm / 1000.0;

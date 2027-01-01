@@ -175,13 +175,15 @@ int render(int argc, char* argv[], const OpenPart& open) {
     if (worker.isEmpty()) {
       worker = render::workerExecutable();
     }
-    QString error;
-    const QList<render::RenderDevice> devices = render::renderDevices(worker, error);
-    if (devices.isEmpty()) {
-      std::cerr << "mitcad-cli: no render devices: " << error.toStdString() << "\n";
+    const render::RenderDeviceList list = render::renderDeviceList(worker);
+    if (list.devices.isEmpty()) {
+      std::cerr << "mitcad-cli: no render devices: " << list.error.toStdString() << "\n";
       return 1;
     }
-    for (const render::RenderDevice& entry : devices) {
+    if (const QString skipped = list.skippedReason(); !skipped.isEmpty()) {
+      std::cerr << "Warning: " << skipped.toStdString() << "\n";
+    }
+    for (const render::RenderDevice& entry : list.devices) {
       std::printf("%s\t%s\t%s%s\n", entry.type.toUtf8().constData(), entry.id.toUtf8().constData(),
                   entry.name.toUtf8().constData(), entry.denoiserAvailable ? " (supports device denoising)" : "");
     }

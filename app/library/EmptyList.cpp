@@ -7,6 +7,8 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
+#include "PartFilters.hpp"
+
 namespace mitcad {
 
 EmptyText emptyList(const EmptyFacts& facts) {
@@ -15,6 +17,13 @@ EmptyText emptyList(const EmptyFacts& facts) {
             EmptyAction::None,
             {},
             QStringLiteral("the part number is looked for")};
+  }
+  if (!facts.problem.isEmpty()) {
+    return {facts.problem, EmptyAction::None, {}, QStringLiteral("the libraries could not be read")};
+  }
+  // Without a component in the whole list no group, filter or search helps.
+  if (!facts.nothing.isEmpty() && !facts.noLibrary) {
+    return {facts.nothing, EmptyAction::None, {}, QStringLiteral("nothing fits")};
   }
   const EmptyText reading{EmptyListNote::tr("Reading the components from MitCad Cloud…"),
                           EmptyAction::None,
@@ -33,7 +42,7 @@ EmptyText emptyList(const EmptyFacts& facts) {
     //: %n components.
     return {EmptyListNote::tr("%n hidden by the filters", nullptr, facts.hiddenHere),
             EmptyAction::ShowAll,
-            EmptyListNote::tr("Show All"),
+            PartFilters::showAllLabel(),
             QStringLiteral("%1 hidden by the filters in %2").arg(facts.hiddenHere).arg(facts.group)};
   }
   if (facts.favorites && facts.search.isEmpty()) {
@@ -59,7 +68,7 @@ EmptyText emptyList(const EmptyFacts& facts) {
     return {EmptyListNote::tr("Nothing in %1. %n in all components, hidden by the filters", nullptr, facts.hiddenElsewhere)
                 .arg(facts.group),
             EmptyAction::ShowAll,
-            EmptyListNote::tr("Show All"),
+            PartFilters::showAllLabel(),
             QStringLiteral("nothing in %1, %2 in all components hidden by the filters")
                 .arg(facts.group)
                 .arg(facts.hiddenElsewhere)};
@@ -78,7 +87,7 @@ EmptyText emptyList(const EmptyFacts& facts) {
   }
   if (!facts.search.isEmpty()) {
     //: %1 the words searched for.
-    return {EmptyListNote::tr("Nothing found for \"%1\". Try fewer words, or a standard or a size alone.")
+    return {EmptyListNote::tr("Nothing found for “%1”. Try fewer words, or a standard or a size alone.")
                 .arg(facts.search),
             EmptyAction::None,
             {},
@@ -117,17 +126,25 @@ void EmptyListNote::showText(const EmptyText& text) {
   m_text->setText(text.text);
   m_action = text.action;
   m_button->setText(text.button);
+  m_button->setToolTip(text.action == EmptyAction::ShowAll ? PartFilters::showAllTip() : QString());
   m_button->setVisible(text.action != EmptyAction::None);
-  setGeometry(parentWidget()->rect());
+  place();
   show();
   raise();
 }
+
+void EmptyListNote::leaveTop(int height) {
+  m_top = height;
+  place();
+}
+
+void EmptyListNote::place() { setGeometry(parentWidget()->rect().adjusted(0, m_top, 0, 0)); }
 
 void EmptyListNote::clear() { hide(); }
 
 bool EmptyListNote::eventFilter(QObject* watched, QEvent* event) {
   if (watched == parent() && event->type() == QEvent::Resize) {
-    setGeometry(parentWidget()->rect());
+    place();
   }
   return QWidget::eventFilter(watched, event);
 }

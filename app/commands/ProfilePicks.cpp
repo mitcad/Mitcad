@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <exception>
+#include <functional>
 #include <utility>
 
 #include <QDebug>
@@ -66,6 +67,70 @@ bool profilesTake(const SelectionItem& item, const Selection& held) {
     return std::all_of(held.begin(), held.end(), [&item](const SelectionItem& kept) { return sameFace(kept, item); });
   }
   return std::none_of(held.begin(), held.end(), isFace);
+}
+
+bool faceEndsExtrude(const SelectionItem& item, const CommandState& state) {
+  const Selection& held = state.items(QStringLiteral("profiles"));
+  if (!isFace(item) || item.geometry == QStringLiteral("mesh") || !state.startsNewFeature() || held.isEmpty() ||
+      !std::all_of(held.begin(), held.end(),
+                   [](const SelectionItem& kept) { return kept.kind == SelectKind::Profile; })) {
+    return false;
+  }
+  // A wrapped extrusion goes a distance only; a Start Object still to be
+  // picked is what the face is most likely for (profilesRefused says so).
+  if (state.choice(QStringLiteral("type")) != QStringLiteral("solid") ||
+      state.choice(QStringLiteral("direction")) != QStringLiteral("one_side") ||
+      !state.items(QStringLiteral("wrap")).isEmpty() ||
+      (state.choice(QStringLiteral("start")) == QStringLiteral("object") &&
+       state.items(QStringLiteral("start_object")).isEmpty())) {
+    return false;
+  }
+  const QString extent = state.choice(QStringLiteral("extent"));
+  return extent == QStringLiteral("distance")
+             ? state.value(QStringLiteral("distance")) == 0.0
+             : extent == QStringLiteral("to_object") && state.checked(QString::fromLatin1(kFaceEnd));
+}
+
+std::function<bool(CommandState&)> endExtrudeAtFace(const SelectionItem& face, CommandState& state) {
+  const QString extent = QStringLiteral("extent");
+  const QString object = QStringLiteral("object");
+  const QString extend = QStringLiteral("object_extend");
+  const QString toObject = QStringLiteral("to_object");
+  const QString clicked = QString::fromLatin1(kFaceEnd);
+  const QString extentBefore = state.choice(extent);
+  const Selection objectBefore = std::as_const(state).items(object);
+  const QString extendBefore = state.choice(extend);
+  const bool again = state.checked(clicked) && extentBefore == toObject;
+  if (again && objectBefore.size() == 1 && sameFace(objectBefore.first(), face)) {
+    return nullptr;
+  }
+  state.setChoice(extent, toObject);
+  state.setItems(object, {face});
+  if (!again) {
+    state.setChoice(extend, QStringLiteral("selected")); // another face keeps the Extend chosen since
+  }
+  state.setChecked(clicked, true);
+  return [=](CommandState& now) {
+    if (now.choice(extent) != toObject || !now.checked(clicked)) {
+      return false;
+    }
+    now.setChoice(extent, extentBefore);
+    now.setItems(object, objectBefore);
+    now.setChoice(extend, extendBefore);
+    now.setChecked(clicked, again);
+    return true;
+  };
+}
+
+bool undoFaceEnd(CommandState& state) {
+  const QString clicked = QString::fromLatin1(kFaceEnd);
+  if (!state.checked(clicked) || state.choice(QStringLiteral("extent")) != QStringLiteral("to_object")) {
+    return false;
+  }
+  state.setChoice(QStringLiteral("extent"), QStringLiteral("distance"));
+  state.setItems(QStringLiteral("object"), Selection());
+  state.setChecked(clicked, false);
+  return true;
 }
 
 QString profilesRefused(const SelectionItem& item, const Selection& held, bool planar, ProfilesCommand command,

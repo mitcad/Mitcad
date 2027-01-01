@@ -23,19 +23,24 @@ namespace mitcad::cam {
 enum class Cutters {
   Any,           // Drill: every tool (it starts with a drill)
   EndMill,       // a flat or bull nose end mill
+  Facing,        // Facing: a flat or bull nose end mill or a face mill
   EndMillOrVBit, // Contour on the line: also an engraving cutter or a chamfer mill
-  Finishing,     // a flat, ball or bull nose end mill
+  Finishing,     // Slope Finishing: a flat, ball or bull nose end mill
+  Surfacing,     // Raster, Waterline and Round Finishing: also a tapered mill with a ball tip
+  Roughing,      // 3D Roughing: a flat or bull nose end mill or a tapered mill with a ball tip
   VBit,          // 2D Chamfer: a chamfer mill or an engraving cutter
-  Engraver,      // V-Carve: an engraving cutter or a chamfer mill, not a countersink
+  Engraver,      // V-Carve, Inlay: an engraving cutter or a chamfer mill, not a countersink
   FlatEndMill,   // V-Carve Clearance (mitcad#5844): a flat end mill only
   ThreadMill,    // Thread Milling: a thread mill
   Deburring,     // Deburr: a chamfer mill, an engraving cutter or a ball end mill
   Tracing,       // Trace: a flat, ball or bull nose end mill, an engraving cutter or a chamfer mill
+  Texturing,     // Texture: a ball end mill, an engraving cutter or a chamfer mill
 };
 
 // The cutters of an operation of `type` (the model's kind: `facing`,
 // `contour`, `pocket`, ...) whose contour runs on `side` (`outside`,
-// `inside`, `on`; other kinds ignore it).
+// `inside`, `on`), an Inlay's by its walls (`sloping`, `straight`); other
+// kinds ignore it.
 Cutters cuttersOf(const QString& type, const QString& side);
 
 // Whether `tool` is one of `cutters`.
@@ -54,8 +59,8 @@ QJsonArray offeredTools(const QJsonArray& tools, Cutters cutters, int current);
 
 // The number (as text) of the tool an operation starts with: a drill for
 // Drill (else the first tool), an engraving cutter for a Trace when there is
-// one (else the first that fits), a ball end mill for the finishing when there
-// is one, else the first tool that fits; empty when none fits.
+// one (else the first that fits), a ball end mill for the finishing and a
+// Texture when there is one, else the first tool that fits; empty when none fits.
 QString defaultTool(const QJsonArray& tools, const QString& type, const QString& side);
 
 // Rest Machining's Bigger Tool (mitcad#2822, GitHub mitcad/Mitcad#881):

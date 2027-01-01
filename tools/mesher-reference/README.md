@@ -3,15 +3,15 @@
 
 mitcad#1335 section 16 (criterion 2 of section 15), mitcad#3881: MitCad's
 analysis mesher (`core/tetmesh`, FieldCraft's volume mesher on the
-kernel's surface) is compared with another mesher on the same bodies at
-the same element size. The other mesher is Netgen, used **only as a
+kernel's surface) is compared with a second one, the reference mesher, on the
+same bodies at the same element size. The reference mesher is used **only as a
 development tool** that produces reference data: it is never linked into
-MitCad and never packaged (LGPL-2.1; mitcad#1335 section 3). Nobody working
-on MitCad reads its source; its Python package is run as a program.
+MitCad and never packaged (LGPL-2.1; mitcad#1335 section 3). Its Python
+package is run as a program.
 
 ## The data
 
-`netgen-reference.py` meshes each body of a list with Netgen once (and
+`netgen-reference.py` meshes each body of a list with the reference mesher once (and
 again on request) and writes, per body, the statistics MitCad's mesher
 reports for its own meshes: the element and node counts, the faces of the
 body and how many of them the mesh covers, the mesh's volume and the
@@ -30,7 +30,7 @@ The list has a line per body, separated by tabs: a name, the STEP file
 (relative to the list) and the element size in mm, and optionally the
 body's name in a STEP with several (needed there: the run stops on a STEP
 with several solids and no name, or on a name that is not exactly one
-solid's, as MitCad's `simulation_mesh_body` query meshes one body). The bodies (section 16): Netgen's two
+solid's, as MitCad's `simulation_mesh_body` query meshes one body). The bodies (section 16): the reference mesher's two
 STEP tutorials (`frame.step`, `screw.step`) as a smoke test and about fifty
 bodies of the design corpora chosen for variety (thin walls, fillets,
 threads, small faces, assemblies), exported as STEP. The corpus bodies are
@@ -42,14 +42,14 @@ the folder's path are written in mitcad#1335's section 16.
 
 ### The stored set (mitcad#4811)
 
-Generated on 16.12.2026 with Netgen 6.2.2608 (the `netgen-mesher` wheel
-from PyPI in a virtual environment of its own) on the simulation branch
+Generated on 16.12.2026 with version 6.2.2608 of the reference mesher (the package
+that the commands above install, in a virtual environment of its own) on the simulation branch
 after FieldCraft's 11.12.2026 build (mitcad#4667). 52 bodies, each
 meshed at a twentieth of its bounding box diagonal rounded to two
 significant digits (the analysis mesher's own default size, so the
 reference speaks of the meshes a user gets without setting a size):
 
-- Netgen's two STEP tutorials (smoke test);
+- the reference mesher's two STEP tutorials (smoke test);
 - public machined test parts;
 - parts of a supplier's CAD library: thin walls, small faces, many faces,
   plain parts and single bodies of assemblies;
@@ -58,10 +58,10 @@ reference speaks of the meshes a user gets without setting a size):
 
 Every stored STEP holds exactly one solid, so the comparison needs no body
 names: a body of an assembly, or of a file with loose sheets, is written
-alone into a STEP of its own by Netgen's OCC writer, and the files are
+alone into a STEP of its own by the reference mesher's OCC writer, and the files are
 named `<group>-<first 8 hex digits of the source's SHA-256>.step`. A
-candidate was left out when Netgen could not mesh it (an error or a crash
-in Netgen), took more than five minutes, or made more than 200 000
+candidate was left out when the reference mesher could not mesh it (an error or a
+crash in it), took more than five minutes, or made more than 200 000
 elements (long thin-walled extrusions, whose walls drive the mesh to
 millions of elements at that size). The folder also holds `list.tsv`, the
 list the run took (run it again with the command above), and
@@ -125,10 +125,10 @@ results (below) count as places it is worse as well; the speed comparison
 
 ## The finite element results (mitcad#5180)
 
-The rest of criterion 2: MitCad's solver on Netgen's mesh against MitCad's
+The rest of criterion 2: MitCad's solver on the reference mesh against MitCad's
 solver on MitCad's mesh, so that the meshers alone are compared. The tool
 keeps each body's mesh as `<name>.mesh.json` (its nodes, and its tets'
-corners with Netgen's mid-edge nodes when it makes the mesh second order;
+corners with the reference mesher's mid-edge nodes when it makes the mesh second order;
 straight edges otherwise), and with `--cli <mitcad-cli>` solves the agreed
 study on it with MitCad's solver and keeps the answer as
 `<name>.results.json`:
@@ -162,7 +162,7 @@ displacement alone. The test says of how many bodies it asked displacements,
 and of how many stresses.
 
 When the study has changed and the meshes have not (mitcad#7358), `--again`
-solves on them again. Netgen is not needed, any Python 3 runs it:
+solves on them again. The reference mesher is not needed, any Python 3 runs it:
 
     python3 -I tools/mesher-reference/netgen-reference.py --again build/dev/tools/cli/mitcad-cli <out folder> [name ...]
 
@@ -262,9 +262,10 @@ have over 31 250 elements, too many to split even once (parts-679f1ca7,
 parts-b4b42a8d, models-7c30bb48, parts-946084f3), so 24 are left to have results of
 the study as it is now.
 
-Of the 52 bodies written on 27.12.2026 with Netgen 6.2.2608, 28 have results. On
+Of the 52 bodies written on 27.12.2026 with version 6.2.2608 of the reference
+mesher, 28 have results. On
 15 an element is refused as inverted or flat: every element's corners make a
-sound tetrahedron, but Netgen puts the mid-edge nodes on the curved surface
+sound tetrahedron, but the reference mesher puts the mid-edge nodes on the curved surface
 without moving the inside along, and in at least one element of each mesh that
 turns the element inside out at a corner. The two refused for a node that
 belongs to no element (nist-737423af, nist-e081d518) have sound elements; their
@@ -311,9 +312,9 @@ nothing to it: the test solves on MitCad's mesh alone.
 
 ## Speed (criterion 3)
 
-The meshing time against Netgen's is a run on request only, on the
+The meshing time against the reference mesher's is a run on request only, on the
 reference machine, never part of every check: `speed-compare.py` meshes
-each body of the same list at the same size with Netgen and with MitCad's
+each body of the same list at the same size with the reference mesher and with MitCad's
 mesher (the command line's `simulation_mesh_body`, its `seconds`), three
 times each, the fastest counted, and prints each body's times and ratio and
 the ratio of the totals against the 1.5 limit (exit status 1 when over):

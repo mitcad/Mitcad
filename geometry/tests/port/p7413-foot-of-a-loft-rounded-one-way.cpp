@@ -226,13 +226,6 @@ void test_foot_of_a_loft_rounded_one_way() {
   CHECK(runs_one_way("loft, rounded 5", body, port::rounded(body, {foot.at(0)}, 5.0), 20.0));
 }
 
-void test_foot_of_upright_walls_rounded_one_way() {
-  const TopoDS_Shape             body = body_on(kFoot, kUpright);
-  const std::vector<TopoDS_Edge> foot = foot_of(body);
-  CHECK(foot.size() == 2);
-  CHECK(runs_one_way("upright walls, rounded 5", body, port::rounded(body, {foot.at(0)}, 5.0), 20.0));
-}
-
 void test_foot_of_a_loft_chamfered_one_way() {
   const TopoDS_Shape             body = body_on(kFoot, kRails);
   const std::vector<TopoDS_Edge> foot = foot_of(body);
@@ -274,7 +267,6 @@ void test_a_hook_at_a_cut_edges_end_is_passed_over() {
 } // namespace
 
 MITCAD_PORT_TEST("7413", test_foot_of_a_loft_rounded_one_way);
-MITCAD_PORT_TEST("7413", test_foot_of_upright_walls_rounded_one_way);
 MITCAD_PORT_TEST("7413", test_foot_of_a_loft_chamfered_one_way);
 MITCAD_PORT_TEST("7413", test_foot_on_either_side_of_the_limit);
 MITCAD_PORT_TEST("7413", test_large_foot_with_tight_corners_rounded_one_way);

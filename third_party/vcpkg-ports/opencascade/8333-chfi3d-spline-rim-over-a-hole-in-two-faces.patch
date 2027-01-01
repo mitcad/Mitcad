@@ -1,0 +1,178 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A closed spline rim that a hole breaks, rounded wider than the hole reaches into
+the face (W-333).
+
+The closed spline outline of 3972, extruded 25, with a hole of 1.6 that breaks its
+top rim, the rim rounded with 3.2. The rounding is walked, no analytic blend, so
+ChFi3d_JoinAcrossNotches does not join its two ends over the hole (7976 has that for
+a disc). ChFi3d_Builder::JoinOverNarrowFaces does, but not where the hole's seam lies
+inside the body, and with the hole at the outline's closing point nowhere: the ends
+were left as free ends that ran into each other, and the solid was not valid, or valid
+and up to 0.06 mm3 too large. The causes, each traced on the case:
+
+- The wall of a hole is two faces where its seam lies inside the body. Such a wall
+  (3426) was looked for where chamfers end only. Now for roundings too, unless both
+  ends lie on analytic pieces, which ChFi3d_JoinAcrossNotches joins.
+- The two ends of a stripe of one piece were joined for chamfers only (5283). Now for
+  roundings too, but for one analytic piece, as there. The guide goes through the
+  ball's centres up to twelve radii along the piece from its other end, not round the
+  whole loop in 24 samples. Twelve radii is as far as the walk's own start may lie
+  from its end.
+- With the hole at the outline's closing point the walk ended at N's bound there. For a
+  chamfer it runs on a periodic copy of N (5283), if N is closed but not periodic. Now
+  for roundings too, and on N itself where that is periodic: the face made of it
+  ends at the same place. A chamfer of that rim was not valid either.
+- BRepLib_MakeFace takes the bounds given into the surface's own period, so that the
+  face could lie a period off the walk's start: the first step was outside, and the
+  walk dragged. The start is taken into the face's period.
+
+Whether the join is good is checked as before: each step that finds no exact cut or
+meeting gives it up and puts the stripes back. No tolerance is new.
+
+It needs 3426, 3739, 5283 and 7904 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8333.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
+@@ -1340,14 +1340,12 @@
+           const bool bFirst = eb == 0;
+           // (Or the stripe's own other end: a chain round a loop that the
+           // narrow face breaks, its two ends at that face's vertices, each
+-          // on a piece of its own, mitcad#2970; a chamfer's both on its one
+-          // walked piece too, the spline plate's rim chamfered alone with
+-          // the notch at its outline's closing point, mitcad#5283: its free
+-          // ends' corners left the notch filled and the solid open.)
+-          if ((SB == SA
+-               && (bFirst == aFirst
+-                   || (SA->SetOfSurfData()->Length() < 2
+-                       && occ::down_cast<ChFiDS_ChamfSpine>(SA->Spine()).IsNull())))
++          // on a piece of its own, mitcad#2970; both on its one
++          // walked piece too, the spline plate's rim chamfered alone with
++          // the notch at its outline's closing point, mitcad#5283, or
++          // rounded, W-333: its free
++          // ends' corners left the notch filled and the solid open.)
++          if ((SB == SA && bFirst == aFirst)
+               || !usable(SB, bFirst)
+               || !sameBlend(SA->Spine(), SB->Spine(), tolesp))
+           {
+@@ -1421,12 +1419,13 @@
+                 }
+               }
+             }
+-            // (A chamfer's notch whose wall is two faces on one surface, each
+-            // across the arc one end's contact on N ends on and holding that
+-            // end's vertex, with an edge between them: a hole's wall split at
+-            // its seam line where the hole breaks the loop, mitcad#3426.)
+-            TopoDS_Face C2;
+-            if (C.IsNull() && !occ::down_cast<ChFiDS_ChamfSpine>(SA->Spine()).IsNull())
++            // (A notch whose wall is two faces on one surface, each
++            // across the arc one end's contact on N ends on and holding that
++            // end's vertex, with an edge between them: a hole's wall split at
++            // its seam line where the hole breaks the loop, mitcad#3426, for
++            // walked roundings too, W-333.)
++            TopoDS_Face C2;
++            if (C.IsNull())
+             {
+               const ChFiDS_CommonPoint& CPa = FdA->Vertex(aFirst, ons);
+               const ChFiDS_CommonPoint& CPb = FdB->Vertex(bFirst, onsB);
+@@ -1679,7 +1678,10 @@
+             // end, mitcad#3616: the bevel walked round the rim as a B-spline,
+             // 0.21 short of the exact volume, or with the notch beside the
+             // seam the walk failing).
+-            if (SA == SB && !occ::down_cast<ChFiDS_ChamfSpine>(SA->Spine()).IsNull())
++            // (W-333: so are a rounding's two ends on its one analytic piece,
++            // and roundings on analytic pieces over a wall in two faces.)
++            const bool isChamferJoin = !occ::down_cast<ChFiDS_ChamfSpine>(SA->Spine()).IsNull();
++            if (isChamferJoin ? SA == SB : (!C2.IsNull() || (SA == SB && SA->SetOfSurfData()->Length() < 2)))
+             {
+               const auto anAnalytic = [&DStr](const occ::handle<ChFiDS_SurfData>& Fd) {
+                 if (Fd->Surf() <= 0 || DStr.Surface(Fd->Surf()).Surface().IsNull())
+@@ -2313,14 +2315,16 @@
+   const occ::handle<ChFiDS_SurfData> FdC = aCarA ? FdA : FdB;
+   occ::handle<Geom_Surface>          SNw = ChFi3d_CarriedSeamSurface(aCarA || aCarB, FdC, aCarA ? ons : onsB, N,
+                                                                      aWrapU, aWrapT, aWrapN0, aSeamN);
+-  // (Or a chamfer's two ends on N each side of N's closing point, N closed
+-  // there but not periodic, the notch taking that point away: the spline
++  // (Or the two ends on N each side of N's closing point, N closed
++  // there, the notch taking that point away: the spline
+   // plate's rim chamfered alone, the notch at its outline's closing point,
+   // mitcad#5283. The walk from A's end stopped at N's bound there; on the
+   // periodic copy it runs on over the notch to B's end, its contacts on N
+-  // each side of the point, none across it, each taken into N's period.)
+-  bool aAcrossClosure = false;
+-  if (SNw.IsNull() && aChamfer)
++  // each side of the point, none across it, each taken into N's period.
++  // A rounding's walk stops there the same way, and also where N is periodic
++  // itself, as its face ends there all the same, W-333.)
++  bool aAcrossClosure = false;
++  if (SNw.IsNull())
+   {
+     const occ::handle<Geom_Surface> SNo = BRep_Tool::Surface(N);
+     const ChFiDS_FaceInterference&  FAe = FdA->Interference(ons);
+@@ -2340,7 +2344,8 @@
+         {
+           continue;
+         }
+-        SNw = ChFi3d_PeriodicAcrossSeam(SNo, isU);
++        const bool isPeriodic = isU ? SNo->IsUPeriodic() : SNo->IsVPeriodic();
++        SNw                   = isPeriodic ? SNo : ChFi3d_PeriodicAcrossSeam(SNo, isU);
+         if (!SNw.IsNull())
+         {
+           aWrapU         = isU;
+@@ -2410,6 +2415,21 @@
+     // From A's start to the far end of B's piece.
+     NCollection_Sequence<gp_Pnt> aPA, aPB;
+     const ChFiDS_FaceInterference& FBn0 = FdB->Interference(onsB);
++    // (B's piece up to twelve radii from its end, as far as A's start may lie
++    // from A's, where it is A's piece too, the one piece of a rim that runs
++    // round the whole loop, or the wall is two faces: the samples over the
++    // whole piece lie so far apart that the guide strays from the ball's
++    // centres, W-333.)
++    const auto farOfB = [&]() {
++      const double p0 = FBn0.Parameter(bFirst), p1 = FBn0.Parameter(!bFirst);
++      if (FdA != FdB && C2.IsNull())
++      {
++        return p1;
++      }
++      GeomAdaptor_Curve    aGC(DStr.Curve(FBn0.LineIndex()).Curve());
++      GCPnts_AbscissaPoint aAbs(aGC, (p1 > p0 ? 12. : -12.) * R, p0);
++      return aAbs.IsDone() && (aAbs.Parameter() - p1) * (p0 - p1) > 0. ? aAbs.Parameter() : p1;
++    };
+     if (aChamfer)
+     {
+       // A chamfer's sections are those of its edge: its guide is the spine
+@@ -2453,7 +2473,7 @@
+       }
+     }
+     else if (!sample(FdA, ons, tsN, FdA->Interference(ons).Parameter(aFirst), true, aPA)
+-             || !sample(FdB, onsB, FBn0.Parameter(bFirst), FBn0.Parameter(!bFirst), false, aPB))
++             || !sample(FdB, onsB, FBn0.Parameter(bFirst), farOfB(), false, aPB))
+     {
+       return false;
+     }
+@@ -2603,8 +2623,17 @@
+     Soldep(2)                          = uv1.Y();
+     Soldep(3)                          = uv2.X();
+     Soldep(4)                          = uv2.Y();
+-    // (On N's periodic copy, in N's own period at the start.)
+-    Soldep(ons == 1 ? (aWrapU ? 1 : 2) : (aWrapU ? 3 : 4)) += aStartShift;
++    // (On N's periodic copy, in N's own period at the start, and from there in
++    // the one NF has: BRepLib_MakeFace takes its bounds into the surface's
++    // own period, which may lie one off, and the walk started outside its face
++    // there, W-333.)
++    double& aStart = Soldep(ons == 1 ? (aWrapU ? 1 : 2) : (aWrapU ? 3 : 4));
++    aStart += aStartShift;
++    if (!SNw.IsNull())
++    {
++      const double aNF0 = aWrapU ? HSN->FirstUParameter() : HSN->FirstVParameter();
++      aStart -= aWrapT * std::floor((aStart - aNF0) / aWrapT);
++    }
+   }
+   NCollection_Sequence<occ::handle<ChFiDS_SurfData>> SeqSD;
+   SeqSD.Append(new ChFiDS_SurfData());

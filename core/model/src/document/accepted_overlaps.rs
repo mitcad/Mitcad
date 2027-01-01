@@ -192,7 +192,7 @@ pub(super) fn follow_overlaps(overlaps: &mut Vec<AcceptedOverlap>, change: &impl
 /// From the coordinates `body` was made in to those of the component it is
 /// in at the marker of `state`, evaluated as `result`: what the Body
 /// Transfers that moved it did to it.
-fn base_of<S>(state: &DocState, result: &Recomputed<S>, body: BodyUid) -> Transform {
+pub(super) fn base_of<S>(state: &DocState, result: &Recomputed<S>, body: BodyUid) -> Transform {
     let mut base = Transform::IDENTITY;
     for (entry, result) in state.features.iter().zip(&result.results) {
         if let FeatureDef::BodyTransfer(moved) = &entry.def
@@ -210,7 +210,7 @@ fn base_of<S>(state: &DocState, result: &Recomputed<S>, body: BodyUid) -> Transf
 /// A body a link brings, the body of the linked design it is with the
 /// occurrences it comes through, and from the coordinates that one was made
 /// in there to this body's.
-type SourceBody = (BodyUid, (BodyUid, Vec<OccurrenceUid>), Transform);
+pub(super) type SourceBody = (BodyUid, (BodyUid, Vec<OccurrenceUid>), Transform);
 
 /// A body of a linked design as this design has it.
 struct LinkedInstance {
@@ -223,7 +223,7 @@ struct LinkedInstance {
 }
 
 /// `O3/O5/F2.b0`: the body and the occurrences it is placed through.
-fn source_body(key: &str) -> Option<(BodyUid, Vec<OccurrenceUid>)> {
+pub(super) fn source_body(key: &str) -> Option<(BodyUid, Vec<OccurrenceUid>)> {
     let (path, body) = key.rsplit_once('/').unwrap_or(("", key));
     let path = path
         .split('/')
@@ -293,9 +293,14 @@ fn translated(
 }
 
 impl DocState {
-    /// The bodies the feature `feature` of a link makes, each with the body
-    /// of the linked design it is.
-    fn linked_source_bodies(&self, link: &ExternalLink, feature: FeatureUid) -> Vec<SourceBody> {
+    /// The bodies the feature `feature` of the link `link` makes, each with
+    /// the body of the linked design it is, the occurrences there it came
+    /// through and where its coordinates lay when it was made.
+    pub(super) fn linked_source_bodies(
+        &self,
+        link: &ExternalLink,
+        feature: FeatureUid,
+    ) -> Vec<SourceBody> {
         let known = |body: BodyUid, key: Option<&String>, made_at: Option<Transform>| {
             let there = source_body(key?)?;
             Some((body, there, made_at.unwrap_or(Transform::IDENTITY)))

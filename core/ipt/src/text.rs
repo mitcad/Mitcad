@@ -1159,7 +1159,7 @@ mod tests {
         // mitcad#933: a NaN equals no knot, so it was inserted again and
         // again without the walk moving on. Rejected before any insertion.
         let poles = [[0.0, 0.0], [1.0, 1.0], [2.0, 1.0], [3.0, 0.0]];
-        let start = std::time::Instant::now();
+        let start = mitcad_test_time::ThreadClock::start();
         assert_eq!(
             bezier_pieces(2, &[0.0, 0.0, 0.0, f64::NAN, 1.0, 1.0, 1.0], &poles),
             None
@@ -1168,7 +1168,7 @@ mod tests {
         assert_eq!(bezier_pieces(2, &inf, &poles), None);
         mitcad_test_time::assert_within(
             "the pieces of the knots that are not numbers",
-            start.elapsed(),
+            start.took(),
             std::time::Duration::from_secs(1),
         );
         // The same spline with a finite interior knot still splits.

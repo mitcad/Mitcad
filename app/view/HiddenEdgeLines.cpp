@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "view/HiddenEdgeLines.hpp"
 
+#include <algorithm>
 #include <limits>
 #include <memory>
 #include <utility>
@@ -15,15 +16,18 @@
 #include <Poly_Polygon3D.hxx>
 #include <Poly_PolygonOnTriangulation.hxx>
 #include <Poly_Triangulation.hxx>
+#include <Precision.hxx>
 #include <Prs3d_Drawer.hxx>
 #include <Prs3d_LineAspect.hxx>
 #include <Prs3d_PointAspect.hxx>
 #include <StdPrs_WFShape.hxx>
 #include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
+#include <TopoDS_Iterator.hxx>
 
 #include "view/AnchoredDashes.hpp"
 #include "view/DepthWrite.hpp"
@@ -104,6 +108,42 @@ HiddenEdgeLines::HiddenEdgeLines(const TopoDS_Shape& drawn) : AIS_Shape(drawn) {
     }
     m_length += polylineLength(polyline);
     m_polylines.push_back(std::move(polyline));
+  }
+}
+
+std::vector<std::vector<gp_Pnt>> connectedPolylines(const TopoDS_Shape& wires) {
+  std::vector<std::vector<gp_Pnt>> runs;
+  if (wires.IsNull()) {
+    return runs;
+  }
+  for (TopExp_Explorer wire(wires, TopAbs_WIRE); wire.More(); wire.Next()) {
+    bool first = true; // a wire starts a run of its own
+    for (TopoDS_Iterator edge(wire.Current()); edge.More(); edge.Next()) {
+      if (edge.Value().ShapeType() != TopAbs_EDGE) {
+        continue;
+      }
+      std::vector<gp_Pnt> polyline = edgePolyline(TopoDS::Edge(edge.Value()));
+      if (polyline.size() < 2) {
+        continue;
+      }
+      if (edge.Value().Orientation() == TopAbs_REVERSED) {
+        std::reverse(polyline.begin(), polyline.end());
+      }
+      if (!first && runs.back().back().Distance(polyline.front()) <= Precision::Confusion()) {
+        runs.back().insert(runs.back().end(), polyline.begin() + 1, polyline.end());
+      } else {
+        runs.push_back(std::move(polyline));
+      }
+      first = false;
+    }
+  }
+  return runs;
+}
+
+HiddenEdgeLines::HiddenEdgeLines(const TopoDS_Shape& drawn, std::vector<std::vector<gp_Pnt>> runs)
+    : AIS_Shape(drawn), m_polylines(std::move(runs)) {
+  for (const std::vector<gp_Pnt>& run : m_polylines) {
+    m_length += polylineLength(run);
   }
 }
 

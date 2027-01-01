@@ -96,16 +96,22 @@ pub struct AppearanceEntry {
     pub texture: Option<TextureEntry>,
     /// The images the asset's other maps come from (mitcad#313), by
     /// Mitcad's map name (`roughness`, `normal`, `bump`, `cutout`), as the
-    /// asset names them: the file does not hold them either.
+    /// asset names them. A roughness or normal map whose image the file
+    /// holds is in the appearance's texture (mitcad#8092).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub maps: BTreeMap<String, String>,
+    /// The images of `texture` and `maps` that the file does not hold (the
+    /// library's; mitcad#8092), as the asset names them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub missing_images: Vec<String>,
 }
 
 /// A texture image an appearance's colour comes from.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct TextureEntry {
-    /// The image as the asset names it (a library resource; the image
-    /// itself is not in the file).
+    /// The image as the asset names it: `adp:?asset=/...` one of the
+    /// user's own, which the file holds and the appearance embeds
+    /// (mitcad#8092), else a library resource, which is not in the file.
     pub image: String,
     /// One repeat of the image, mm.
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -527,8 +527,17 @@ structural and thermal aspects, bitmap and bump textures).
 The name a person gave an appearance (`Custom Blue`) is the description's
 name where it is no library preset; a library appearance's display name is
 not in the file (the library resolves its preset), so the import names it
-by its description (`Paint - enamel red glossy`, `Steel - satin`). A
-texture's image is a library resource, not in the file either.
+by its description (`Paint - enamel red glossy`, `Steel - satin`).
+
+**Images.** A texture names its image by a path. `adp:?asset=/<entry>` is an
+image of the user's own, which the package holds (mitcad#8092): `<entry>` is
+its entry in the package's ZIP, `<asset set>/Resources/<GUID>/<property>/0/<file>`,
+the image file byte for byte, its name's ending written with `_`
+(`stripes_png`), so its format is read from its first bytes. Several
+properties can name one entry. Any other path (`wood_walnut_color.jpg`,
+`cloud/resource/…`) names an image of the library, which is not in the file.
+The decoder puts the images that the assets used name into
+`_f3d.appearance.images`.
 
 **The design stream.** A body's record (class `D3937028`, its object id
 the body's entity `E`, its name `0_E`) names the body's physical material
@@ -587,8 +596,21 @@ the seam of a closed edge, whose ends met only to rounding:
 sRGB; a linear one encoded); roughness `surface_roughness` (generic: 1 −
 glossiness); metals metalness 1; an opaque surface's index of refraction
 from its reflectance `f0 = ((n − 1)/(n + 1))²`; transparent: transmission
-1 and its own index. Translucency, emission, bump, normal and cut-out
-images and texture images are listed as notes.
+1 and its own index. Translucency, emission, bump and cut-out images are
+listed as notes.
+
+An image the file holds, PNG or JPEG, is embedded in the appearance's
+`texture` (mitcad#8092): the base colour's, `surface_roughness` and
+`surface_normal`, with `size` from `texture_RealWorldScaleX/Y`, `rotation`
+from `texture_WAngle`, and the file's name with its ending restored
+(`stripes.png`). A note tells what MitCad's texture does not hold: the
+offset (`texture_RealWorldOffsetX/Y`), a brightness or strength other than
+1. An image is left out, with the reason in a note, where it would look
+otherwise than in the file: inverted colours, a height map in the normal
+map's place (`bumpmap_Type` 0), or a map whose size or rotation is not the
+other images' (a texture has one of each). An image the file does not hold
+stays a note, the stored colour or value is used, and the readable report
+names it (`appearance images not in the file: …`).
 
 **Materials.** A physical material's density is its structural aspect's
 `structural_Density` (kg/m³); MitCad's material is set where its name is

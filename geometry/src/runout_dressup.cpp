@@ -8,6 +8,7 @@
 #include <exception>
 #include <initializer_list>
 #include <limits>
+#include <new>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -1867,6 +1868,65 @@ bool tighter_past_selected(const Shape& body, const PartialChain& chain) {
   return true;
 }
 
+// The space on the inner side of every plane (`out` points away from it): the
+// box `about`, which holds the body and more, cut down to it. Null, said on
+// the trace, where that is not one solid.
+TopoDS_Shape space_behind(const Bnd_Box& about, const std::vector<EndPlane>& planes) {
+  double x0 = 0.0;
+  double y0 = 0.0;
+  double z0 = 0.0;
+  double x1 = 0.0;
+  double y1 = 0.0;
+  double z1 = 0.0;
+  about.Get(x0, y0, z0, x1, y1, z1);
+  TopoDS_Shape space = BRepPrimAPI_MakeBox(gp_Pnt(x0, y0, z0), gp_Pnt(x1, y1, z1)).Solid();
+  for (const EndPlane& plane : planes) {
+    const TopoDS_Face face = BRepBuilderAPI_MakeFace(gp_Pln(plane.p, plane.out)).Face();
+    const TopoDS_Shape half = BRepPrimAPI_MakeHalfSpace(face, plane.p.Translated(-gp_Vec(plane.out))).Solid();
+    BRepAlgoAPI_Common common(space, half);
+    common.SetRunParallel(false);
+    build(common);
+    if (!common.IsDone() || common.HasErrors()) {
+      runout_trace("alone: the space between the planes is not made");
+      return TopoDS_Shape();
+    }
+    space = common.Shape();
+  }
+  TopoDS_Shape solid;
+  int solids = 0;
+  for (TopExp_Explorer it(space, TopAbs_SOLID); it.More(); it.Next()) {
+    solid = it.Current();
+    ++solids;
+  }
+  if (solids != 1) {
+    runout_trace("alone: the space between the planes is " + std::to_string(solids) + " solids");
+    return TopoDS_Shape();
+  }
+  return solid;
+}
+
+// `result` with the pieces of `rest` joined to it, in any order: a piece that
+// touches nothing joined yet waits for the pieces between, as where two planes
+// cut a wedge across the body and leave pieces of it apart from the dressed
+// part (mitcad#4156). Null where they do not join into one solid.
+ShapePtr joined_with(ShapePtr result, std::vector<ShapePtr> rest) {
+  while (!rest.empty()) {
+    std::vector<ShapePtr> later;
+    for (const ShapePtr& piece : rest) {
+      if (ShapePtr joined = single(boolean(BooleanOp::Join, {result.get()}, *piece))) {
+        result = joined;
+      } else {
+        later.push_back(piece);
+      }
+    }
+    if (later.size() == rest.size()) {
+      return failed("alone: the dressed part and the rest of the body do not join into one solid");
+    }
+    rest = std::move(later);
+  }
+  return result;
+}
+
 } // namespace
 
 ShapePtr dressed_alone(const std::string& feature, const Shape& body, const std::vector<PartialChain>& chains,
@@ -1935,33 +1995,9 @@ ShapePtr dressed_alone(const std::string& feature, const Shape& body, const std:
   // The space on the selected side of every plane: a box round the body,
   // cut down to it.
   box.Enlarge(size + 1.0);
-  double x0 = 0.0;
-  double y0 = 0.0;
-  double z0 = 0.0;
-  double x1 = 0.0;
-  double y1 = 0.0;
-  double z1 = 0.0;
-  box.Get(x0, y0, z0, x1, y1, z1);
-  TopoDS_Shape space = BRepPrimAPI_MakeBox(gp_Pnt(x0, y0, z0), gp_Pnt(x1, y1, z1)).Solid();
-  for (const EndPlane& plane : planes) {
-    const TopoDS_Face face = BRepBuilderAPI_MakeFace(gp_Pln(plane.p, plane.out)).Face();
-    const TopoDS_Shape half = BRepPrimAPI_MakeHalfSpace(face, plane.p.Translated(-gp_Vec(plane.out))).Solid();
-    BRepAlgoAPI_Common common(space, half);
-    common.SetRunParallel(false);
-    build(common);
-    if (!common.IsDone() || common.HasErrors()) {
-      return failed("alone: the space between the planes is not made");
-    }
-    space = common.Shape();
-  }
-  TopoDS_Shape solid;
-  int solids = 0;
-  for (TopExp_Explorer it(space, TopAbs_SOLID); it.More(); it.Next()) {
-    solid = it.Current();
-    ++solids;
-  }
-  if (solids != 1) {
-    return failed("alone: the space between the planes is " + std::to_string(solids) + " solids");
+  const TopoDS_Shape solid = space_behind(box, planes);
+  if (solid.IsNull()) {
+    return nullptr;
   }
   std::vector<Shape::NamedFace> tool_faces;
   for (TopExp_Explorer it(solid, TopAbs_FACE); it.More(); it.Next()) {
@@ -1998,11 +2034,14 @@ ShapePtr dressed_alone(const std::string& feature, const Shape& body, const std:
   ShapePtr result;
   try {
     OCC_CATCH_SIGNALS
+    fail_allocation_if_asked("edges dressed alone");
     result = dress(*part, edges);
   } catch (const Cancelled&) {
     throw;
   } catch (const Standard_Failure& failure) {
     return failed(std::string("alone: the dressup of the part failed: ") + failure.what());
+  } catch (const std::bad_alloc&) {
+    throw;
   } catch (const std::exception& error) {
     return failed(std::string("alone: the dressup of the part failed: ") + error.what());
   }
@@ -2015,22 +2054,9 @@ ShapePtr dressed_alone(const std::string& feature, const Shape& body, const std:
   for (const BooleanPiece& piece : beyond.pieces) {
     rest.push_back(piece.shape);
   }
-  // (In any order: a piece that touches nothing joined yet waits for the
-  // pieces between, as where two planes cut a wedge across the body and
-  // leave pieces of it apart from the dressed part, mitcad#4156.)
-  while (!rest.empty()) {
-    std::vector<ShapePtr> later;
-    for (const ShapePtr& piece : rest) {
-      if (ShapePtr joined = single(boolean(BooleanOp::Join, {result.get()}, *piece))) {
-        result = joined;
-      } else {
-        later.push_back(piece);
-      }
-    }
-    if (later.size() == rest.size()) {
-      return failed("alone: the dressed part and the rest of the body do not join into one solid");
-    }
-    rest = std::move(later);
+  result = joined_with(result, std::move(rest));
+  if (!result) {
+    return nullptr;
   }
   if (!is_valid(result->occt())) {
     return failed("alone: the body with the dressed part is not valid");
@@ -2116,16 +2142,18 @@ ShapePtr ended_flat(const std::string& feature, const Shape& body, const Shape& 
       if (chain.selected[i] == 0) {
         continue;
       }
-      const std::string own = feature + ":chamfer(" + body.edge_name(chain.edges[i]) + ")";
       bool kept = false;
-      for (int f = 0; f < result->face_count() && !kept; ++f) {
-        for (const std::string& name : result->face_names(f)) {
-          kept = kept ||
-                 (name.compare(0, own.size(), own) == 0 && (name.size() == own.size() || name[own.size()] == '#'));
+      for (const char* role : {":chamfer(", ":fillet("}) {
+        const std::string own = feature + role + body.edge_name(chain.edges[i]) + ")";
+        for (int f = 0; f < result->face_count() && !kept; ++f) {
+          for (const std::string& name : result->face_names(f)) {
+            kept = kept ||
+                   (name.compare(0, own.size(), own) == 0 && (name.size() == own.size() || name[own.size()] == '#'));
+          }
         }
       }
       if (!kept) {
-        return failed("flat end: a selected edge's bevel is lost");
+        return failed("flat end: a selected edge's bevel or rounding is lost");
       }
     }
   }
@@ -2409,6 +2437,8 @@ ShapePtr rounded_past_end_faces(const std::string& feature, const Shape& body, c
     throw;
   } catch (const Standard_Failure& failure) {
     return failed(std::string("past end faces: the rounding of the part failed: ") + failure.what());
+  } catch (const std::bad_alloc&) {
+    throw;
   } catch (const std::exception& error) {
     return failed(std::string("past end faces: the rounding of the part failed: ") + error.what());
   }

@@ -447,6 +447,7 @@ impl Converter<'_> {
                     profile_edges: None,
                     keep_appearances: false,
                     direction_by_offset: None,
+                    whole_profile_face: None,
                     areas: Vec::new(),
                     next_area: 0,
                 })

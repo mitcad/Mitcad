@@ -28,10 +28,22 @@ wait-idle
 window-resize 1260 860
 wait-idle
 sleep 300
+# The Browser opens folded or expanded as its height takes the rows: the
+# root's Notebook (mitcad#8137) made the design's rows one too many for the
+# Linux test window. So the same rows everywhere: folded by Collapse All, then
+# Frame:1 opened for Pin:1's row.
+expect-ever '^Browser opened (folded|expanded): ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Frame:1 at '
+wait-log '^Browser Root/Frame:1/Pin:1 at ' 30
+wait-idle
 
 # 0. Nothing isolated.
 expect-ever '^Browser controls: activate classic, eye classic$'
-expect-ever '^Browser Root/Frame:1/Pin:1 at ' 30
 expect-ever '^Browser Root/Bolt:2 at '
 expect-never '^Browser isolated marker '
 capture frameEye '^Browser eye Root/Frame:1 at ([0-9]+),'

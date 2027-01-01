@@ -15,7 +15,8 @@ use serde_json::{Value, json};
 
 use super::ApiError;
 use super::drawing_annotations::{
-    DrawingAnnotationsOps, EditAnnotationCommand, apply_inspection_format, save_inspection_format,
+    DrawingAnnotationsOps, EditAnnotationCommand, apply_inspection_format, apply_parameter_format,
+    save_inspection_format, save_parameter_format,
 };
 use super::drawing_tables::TableEdit;
 use super::drawing_templates::editable_template;
@@ -55,8 +56,8 @@ fn table_of(drawing: &Drawing, id: u32) -> Result<(usize, &ViewAnnotation), ApiE
         .filter(|a| a.kind.is_table() && a.table.is_some())
         .ok_or_else(|| {
             ApiError(
-                "only a Bill of Materials, a Hole Table, a Bend Table or an Inspection Table has a \
-                 format a template keeps"
+                "only a Bill of Materials, a Hole Table, a Bend Table, an Inspection Table or a \
+                 Parameter Table has a format a template keeps"
                     .to_owned(),
             )
         })?;
@@ -87,6 +88,10 @@ impl<K: Kernel> DrawingTableFormatsOps<K> for Document<K> {
         if let Some(saved) = save_inspection_format(self, &c.drawing, c.annotation) {
             return saved;
         }
+        // A parameter table's (mitcad#8220).
+        if let Some(saved) = save_parameter_format(self, &c.drawing, c.annotation) {
+            return saved;
+        }
         let old = self.find_drawing(&c.drawing)?.clone();
         let (si, annotation) = table_of(&old, c.annotation)?;
         let kind = annotation.kind;
@@ -115,6 +120,9 @@ impl<K: Kernel> DrawingTableFormatsOps<K> for Document<K> {
 
     fn apply_drawing_table_format(&mut self, c: TableFormatCommand) -> Result<Value, ApiError> {
         if let Some(applied) = apply_inspection_format(self, &c.drawing, c.annotation) {
+            return applied;
+        }
+        if let Some(applied) = apply_parameter_format(self, &c.drawing, c.annotation) {
             return applied;
         }
         let old = self.find_drawing(&c.drawing)?.clone();

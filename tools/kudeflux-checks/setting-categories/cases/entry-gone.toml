@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT
+about = "an entry of NOT_SETTINGS that is taken away while the application still has the literal"
+want = [
+  { line = 2, message = "The settings key feed/min has no class any more, and the application still has it: app/framework/Part.cpp:3. Keep a row for it in core/cloud/src/settings/catalogue.rs, or its entry in NOT_SETTINGS in core/cloud/src/tests/settings_catalogue.rs when it is no setting." },
+]
+
+[[args]]
+path = "core/cloud/src/tests/settings_catalogue.rs"
+text = '''
+// SPDX-License-Identifier: MIT
+const NOT_SETTINGS: &[&str] = &[
+    "image/png",
+    "mitcad/",
+    "sketch/tool", // no "stored/key"
+];
+'''
+before = '''
+// SPDX-License-Identifier: MIT
+const NOT_SETTINGS: &[&str] = &[
+    "image/png",
+    "mitcad/",
+    "feed/min",
+    "sketch/tool", // no "stored/key"
+];
+'''
+
+[host.files]
+"core/cloud/src/settings/catalogue.rs" = '''
+// SPDX-License-Identifier: MIT
+const fn device(key: &'static str) -> Rule {
+}
+
+pub const RULES: &[Rule] = &[
+    secret("chat/api/"),
+    synced("view", Switch, "view/animate", "Animate (the camera)"),
+    synced(
+        "view",
+        Text,
+        "view/lights/",
+        "Lights",
+    ),
+    synced("view", Any, "view/spaceMouse*", "3D mouse"),
+    // device("commented/"),
+    device("recentFiles"),
+    device("printLibrary/hidden_*"),
+];
+'''
+
+"app/framework/Part.cpp" = '''
+// SPDX-License-Identifier: MIT
+#include <QSettings>
+f("feed/min");
+'''

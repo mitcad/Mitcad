@@ -9,6 +9,8 @@
 //! - A text of a single-line font, its strokes drawn out and back: each cut
 //!   once, whole and typed; an outline font's outlines with a note.
 //! - It saves and reopens as it was.
+//! - Fade In and Fade Out: no gouge, the feeds of the posted program, edits,
+//!   notes, and the same moves as before without a length.
 
 use serde_json::{Value, json};
 
@@ -16,7 +18,9 @@ use mitcad_model::Document;
 use mitcad_model::testing::MockKernel;
 
 use crate::chamfer_2d_tests::gouging;
-use crate::v_carve_5836_tests::{add, command, cuts, design, last_feature, last_toolpath, query};
+use crate::v_carve_5836_tests::{
+    add, command, cuts, design, last_feature, last_toolpath, query, refusal,
+};
 
 /// The design with a 3 mm end mill (1) as well.
 fn mill_design() -> Document<MockKernel> {
@@ -330,6 +334,137 @@ fn on_the_wrong_side_of_an_outline_it_is_a_gouge() {
     let found = gouging(&doc);
     assert!(
         !found.is_empty() && found.iter().all(|o| *o == u64::from(made)),
+        "{found:?}"
+    );
+}
+
+/// The fastest the posted program (G-code in millimetres, one motion a line)
+/// goes down on a feed move, and how many of those also go across.
+fn posted_down(text: &str) -> (f64, usize) {
+    let mut at = [f64::NAN; 3];
+    let (mut motion, mut feed) = (0.0, 0.0);
+    let (mut fastest, mut sloping) = (0.0_f64, 0);
+    for l in text.lines().filter(|l| !l.starts_with('(')) {
+        if l.contains("G53") {
+            at = [f64::NAN; 3];
+            continue;
+        }
+        let mut to = at;
+        for word in l.split_whitespace() {
+            let (letter, number) = word.split_at(1);
+            let Ok(number) = number.parse::<f64>() else {
+                continue;
+            };
+            match letter {
+                "G" if number <= 3.0 => motion = number,
+                "X" => to[0] = number,
+                "Y" => to[1] = number,
+                "Z" => to[2] = number,
+                "F" => feed = number,
+                _ => {}
+            }
+        }
+        let across = (to[0] - at[0]).hypot(to[1] - at[1]);
+        let down = at[2] - to[2];
+        // (Places are written rounded, which counts in the shortest moves.)
+        if motion > 0.0 && down > 0.1 {
+            fastest = fastest.max(feed * down / across.hypot(down));
+            sloping += usize::from(across > 0.0);
+        }
+        at = to;
+    }
+    (fastest, sloping)
+}
+
+/// A flute from the block's top down and up again, at the ends as drawn: its
+/// cut is meant, its feeds stand in the program, and it is kept, edited and
+/// refused as the other values are.
+#[test]
+fn a_line_that_fades_is_cut_checked_posted_and_kept() {
+    let mut doc = mill_design();
+    let sketch = new_sketch(&mut doc);
+    let l = line(&mut doc, &sketch, [10.0, 10.0], [60.0, 10.0]);
+    let picks = json!([{"kind": "curves", "sketch": sketch, "curves": [l]}]);
+    let deep = json!({"axial_offset": -2});
+    let passes = json!({"depths": {"step_down": 0.7}});
+    let id = add(&mut doc, trace(1, picks, deep, passes));
+    let plain = cuts(&doc).unwrap();
+    let edit = |id: u32, kind: Value| {
+        let mut changes = json!({"kind": {"type": "trace", "axial_offset": -2}});
+        for (k, v) in kind.as_object().unwrap() {
+            changes["kind"][k] = v.clone();
+        }
+        json!({"cmd": "cam_operation_edit", "operation": id, "changes": changes})
+    };
+    let state = |doc: &Document<MockKernel>| {
+        query(doc, json!({"query": "cam_operations", "setup": 1}))["operations"][0].clone()
+    };
+    assert_eq!(notes(&mut doc), Vec::<String>::new());
+    assert_eq!(state(&doc)["state"], "up_to_date");
+    let faded = json!({"fade_in": "3 mm + 2 mm", "fade_out": 30, "fade_shape": "smooth"});
+    command(&mut doc, edit(id, faded));
+    assert_eq!(state(&doc)["state"], "out_of_date");
+    assert_eq!(notes(&mut doc), Vec::<String>::new());
+    assert_eq!(state(&doc)["state"], "up_to_date");
+    let made = cuts(&doc).unwrap();
+    assert!(close(lowest(&made), -2.0), "{made:?}");
+    // From the top at both ends, at the full depth 5 mm and 30 mm in.
+    for x in [10.0, 60.0] {
+        let end = made.iter().filter(|p| close(p[0], x));
+        assert!(end.map(|p| p[2]).all(|z| close(z, 0.0)), "{made:?}");
+    }
+    let floor = made.iter().filter(|p| close(p[2], -2.0)).map(|p| p[0]);
+    assert!(close(floor.clone().fold(f64::INFINITY, f64::min), 15.0));
+    assert!(close(floor.fold(0.0, f64::max), 30.0));
+    assert_eq!(gouging(&doc), Vec::<u64>::new());
+    let post = query(&doc, json!({"query": "cam_post", "setup": 1}));
+    let (fastest, sloping) = posted_down(post["text"].as_str().unwrap());
+    assert!(
+        fastest <= 200.0 * 1.01 && sloping > 1,
+        "{fastest} {sloping}"
+    );
+    // Saved and opened again as it was.
+    let mut again = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+    again.recompute();
+    assert_eq!(cuts(&again).unwrap(), made);
+    assert_eq!(state(&again)["kind"], state(&doc)["kind"]);
+    assert_eq!(state(&again)["kind"]["fade_shape"], "smooth");
+    // Longer than the line they meet; a closed line has none.
+    let c = command(
+        &mut doc,
+        json!({"cmd": "sketch.add_circle", "sketch": sketch, "center": [70, 30], "diameter": 16}),
+    )["curves"][0]
+        .clone();
+    let both = json!([{"kind": "curves", "sketch": sketch, "curves": [l, c]}]);
+    let mut longer = edit(id, json!({"fade_in": 60, "fade_out": 40}));
+    longer["changes"]["inputs"] = both;
+    command(&mut doc, longer);
+    let told = notes(&mut doc);
+    assert!(
+        told.iter().any(|n| n.starts_with("1 closed line")),
+        "{told:?}"
+    );
+    assert!(
+        told.iter()
+            .any(|n| n.contains("30 mm") && n.contains("20 mm")),
+        "{told:?}"
+    );
+    assert_eq!(gouging(&doc), Vec::<u64>::new());
+    let wrong = refusal(&mut doc, edit(id, json!({"fade_in": -1})));
+    assert!(wrong.contains("Fade In must be zero or more"), "{wrong}");
+    // Without a length it is cut as one that never had any.
+    let mut none = edit(id, json!({"fade_in": 0, "fade_shape": "smooth"}));
+    none["changes"]["inputs"] = json!([{"kind": "curves", "sketch": sketch, "curves": [l]}]);
+    command(&mut doc, none);
+    assert_eq!(cuts(&doc).unwrap(), plain);
+    // Beside the block's edge on its inner side it still cuts into the part.
+    let edge = line(&mut doc, &sketch, [20.0, 0.0], [80.0, 0.0]);
+    let inputs = json!([{"kind": "curves", "sketch": sketch, "curves": [edge]}]);
+    let kind = json!({"sideways": "left", "axial_offset": -2, "fade_in": 10, "fade_out": 10});
+    let beside = add(&mut doc, trace(1, inputs, kind, json!({})));
+    let found = gouging(&doc);
+    assert!(
+        !found.is_empty() && found.iter().all(|o| *o == u64::from(beside)),
         "{found:?}"
     );
 }

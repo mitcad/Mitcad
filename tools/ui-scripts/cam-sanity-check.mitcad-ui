@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: MIT
+# Sanity Check (mitcad#8011), the input script of
+# tools/ui-cam-sanity-check-test.sh on tools/ui-scripts/cam-setup-sheet-inch.json
+# (a Facing without coolant and a Contour with flood). The runner sets
+# MITCAD_TEST_WORK to the folder of the files and looks into the report.
+#
+#   1. From the setup's right-click: the report, narrow, saved.
+#   2. A post cancelled at its file, then the panel's Sanity Check: no saved
+#      file to compare.
+#   3. Posted: the saved file is the reviewed program.
+#   4. The file changed by another program: changed.
+expect-ever 'View area'
+wait-idle
+wait-log '^Browser opened (folded|expanded): ' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/CAM at '
+wait-log '^Browser row expanded: Root/CAM$' 10
+wait-idle
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+mark
+command make.cam_generate
+wait-log '^CAM states: Setup 1: .*up_to_date$' 60
+wait-idle
+
+# 1. The report, saved.
+mark
+context-menu-logged '^Browser Root/CAM/Setup 1 at ' 'Sanity Check'
+wait-log '^CAM sanity check: look coolant: ' 60
+wait-log '^CAM sanity check made: setup 1, passed, program kept, saved file not_posted$'
+focus-dialog '^Sanity Check: Setup 1$'
+dialog-resize 420 480
+button '^Save' camSanitySave
+focus-dialog '^Save Sanity Check$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/report.html"
+key Return
+wait-log '^CAM sanity check written: .*/report[.]html$' 30
+focus-dialog '^Sanity Check: Setup 1$'
+button '^Close$'
+expect-dialog-gone '^Sanity Check: Setup 1$'
+wait-idle
+
+# 2. A cancelled post leaves nothing to compare.
+mark
+command make.cam_post
+focus-dialog '^Post Process$'
+button '^Post'
+focus-dialog '^Save G-code$'
+key Escape
+expect-dialog-gone '^Save G-code$'
+wait-idle
+mark
+context-menu-logged '^Browser Root/CAM/Setup 1 at ' 'Edit'
+wait-log '^Editing CAM setup Setup 1 with New Setup'
+wait-idle
+click-logged '^Panel New Setup action sanity_check[.]0 at '
+wait-log '^CAM sanity check made: setup 1, passed, program kept, saved file not_posted$' 60
+focus-dialog '^Sanity Check: Setup 1$'
+button '^Close$'
+expect-dialog-gone '^Sanity Check: Setup 1$'
+focus-main
+key Escape
+wait-log '^Command New Setup cancelled'
+wait-idle
+
+# 3. The posted file.
+mark
+command make.cam_post
+focus-dialog '^Post Process$'
+button '^Post'
+focus-dialog '^Save G-code$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/posted.ngc"
+key Return
+wait-log '^CAM post written: .*posted[.]ngc: linuxcnc, inches, [1-9][0-9]* lines$' 30
+expect-file "${MITCAD_TEST_WORK}/posted - setup sheet.html" 30
+wait-idle
+mark
+context-menu-logged '^Browser Root/CAM/Setup 1 at ' 'Sanity Check'
+wait-log '^CAM sanity check made: setup 1, passed, program kept, saved file same$' 60
+focus-dialog '^Sanity Check: Setup 1$'
+button '^Close$'
+expect-dialog-gone '^Sanity Check: Setup 1$'
+wait-idle
+
+# 4. The file as another program left it.
+replace-file "${MITCAD_TEST_WORK}/posted.ngc" "${MITCAD_TEST_WORK}/edited.ngc"
+mark
+context-menu-logged '^Browser Root/CAM/Setup 1 at ' 'Sanity Check'
+wait-log '^CAM sanity check made: setup 1, passed, program kept, saved file changed$' 60
+focus-dialog '^Sanity Check: Setup 1$'
+button '^Close$'
+expect-dialog-gone '^Sanity Check: Setup 1$'
+expect-never 'TestDriver: FAIL|CAM post refused|CAM post held'
+quit

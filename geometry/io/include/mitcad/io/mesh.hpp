@@ -132,7 +132,9 @@ struct MeshOptions {
   // Whether indexed_mesh measures each face's triangles against its surface
   // and splits those the mesher left more than twice linear_deflection off
   // (hold_deviation, mesh_hold.hpp): for a toolpath, which cuts what the
-  // mesh says.
+  // mesh says. Every meshing splits a free-form face whose surface its
+  // triangles leave (mitcad#8095, surface_left); this measures every kind of
+  // face, and by the parameters alone.
   bool measured = false;
   // Small circles by their size (mitcad#879), the view's "Adaptive" small
   // circles: above 0, a circle or an arc of one that the deviation alone
@@ -176,6 +178,17 @@ struct MeshOptions {
   // abandons them (seconds, mitcad#7292), with a range that can be stopped.
   // A job whose Cancel is to end within a second waits less than the view.
   double abandon_seconds = kMeshAbandonSeconds;
+
+  // For the view alone (mitcad#8122): a face that is not a plane and that
+  // OCCT's mesher does not triangulate at the deviation and angles asked for,
+  // by either base algorithm, is triangulated more coarsely (at most three
+  // times, each at twice the deviation before and wider angles, up to 30
+  // degrees) instead of left as a hole. The points on its edges stay as they
+  // are. MeshReport::faces_coarser counts such faces, and their
+  // triangulations record the deviation they were made at. An export or a
+  // measurement never sets it: it gives an error or a warning that says
+  // which face could not be meshed (untriangulated_face).
+  bool coarser_on_failure = false;
 
   MeshOptions() = default;
   // The first six, as an aggregate of them before mitcad#1275; the others
@@ -239,7 +252,8 @@ void use_fast_plane_algorithms_for_tests(const occ::handle<IMeshTools_MeshAlgoFa
 
 // For tests (mitcad#846): the algorithms every face's triangulation is
 // taken from in place of the default insertion (also check_planes' second
-// triangulation), for the meshings started after the call (a stand-in for
+// triangulation, and a failed face's by the other base algorithm), for the
+// meshings started after the call (a stand-in for
 // a face that does not end); a null handle restores the default.
 void use_face_algorithms_for_tests(const occ::handle<IMeshTools_MeshAlgoFactory>& factory);
 
@@ -289,6 +303,14 @@ struct MeshReport {
   // Planes triangulated again by the default insertion after Delabella's
   // triangulation was missing or its area off (MeshOptions::check_planes).
   std::size_t planes_redone = 0;
+  // Faces other than planes whose base triangulation failed and which OCCT's
+  // other base algorithm triangulated at the same deviation and angles
+  // (mitcad#8122); counted in `meshed`.
+  std::size_t faces_redone = 0;
+  // Faces other than planes that neither base algorithm triangulated as
+  // asked and that were triangulated more coarsely
+  // (MeshOptions::coarser_on_failure, mitcad#8122); counted in `meshed`.
+  std::size_t faces_coarser = 0;
   // Faces whose triangulation had not ended abandon_seconds after the
   // meshing was stopped, and was abandoned (mesh_in_place, mitcad#846).
   std::size_t abandoned = 0;
@@ -323,7 +345,7 @@ struct MeshReport {
   std::vector<FaceTime> every_face_time;
   // One line: "faces=94 kept=0 meshed=94 failed=0 build=... ms; meshed
   // plane 3, cylinder 91; slowest plane wires=84 points=6060 412.3 ms, ...",
-  // with "; planes redone 2" when any were, "; abandoned 1" when a face
+  // with "; planes redone 2", "; faces redone 1" and "; faces coarser 1" when any were, "; abandoned 1" when a face
   // was abandoned, "; overdue 1" when a face was given up for its time and
   // "; torn 1" when a face was triangulated again to meet its edges.
   std::string line() const;

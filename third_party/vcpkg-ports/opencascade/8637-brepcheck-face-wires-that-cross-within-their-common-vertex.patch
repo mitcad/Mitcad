@@ -1,0 +1,46 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepCheck_Face: two wires that cross within a vertex they share do not intersect,
+measured from the vertex itself (W-637).
+
+The case: a ring's sector split by a plane and a cone at once (port patch
+8637-bopalgo-sections-beside-an-edge-that-lies-in-a-face). On the sector's flat end the
+plane's section is on the outer wire and the cone's hangs in the face as a wire of its
+own. The two share a vertex and cross 0.00304 mm from its point; its tolerance is
+0.00336. BRepCheck_Analyzer called the face not valid (BRepCheck_IntersectingWires).
+
+The origin: Intersect() forgives a crossing within the tolerance of a common vertex,
+but measured from BRep_Tool::Parameters(vertex, face), which is the end of the first
+edge that has the vertex. That end may be off the vertex by up to the tolerance, here
+by 0.00136 mm, and the crossing was 0.00384 mm from it. Which edge comes first decided
+whether the same face was valid.
+
+Now a crossing is also within the vertex where it is no farther from the vertex's own
+point than the tolerance, which is what the tolerance of a vertex says, and what
+BRepCheck_Wire asks of the edges of one wire. What passed before passes still: the
+distance from the edge's end stays as it was. No tolerance is added. A crossing outside
+the vertex is found as before. Edges that lie on each other for a part are not changed.
+
+It goes after port patch 7907, the last of this file.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/patches/8637-brepcheck-face-wires-that-cross-within-their-common-vertex.md.
+
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Face.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Face.cxx
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Face.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Face.cxx
+@@ -882,7 +882,12 @@
+                   double tolv = BRep_Tool::Tolerance(TopoDS::Vertex(CommonVertices(j)));
+                   tolv += 1.e-8; // possible tolerance of intersection point
+                   double dd = P.SquareDistance(PntSeq(j));
+-                  if (dd <= tolv * tolv)
++                  // (W-637) PntSeq(j) is the end of an edge, which can be off the
++                  // vertex by as much as its tolerance: the vertex's reach is round
++                  // its own point
++                  if (dd <= tolv * tolv
++                      || P.SquareDistance(BRep_Tool::Pnt(TopoDS::Vertex(CommonVertices(j))))
++                           <= tolv * tolv)
+                   {
+                     NbCoinc++;
+                     break;

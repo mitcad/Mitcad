@@ -35,7 +35,9 @@ the report's page in [the API reference](../../core/model-api/src/reference/simu
   true places (`ScaleSpan`), as many as fit without touching. A range so small
   that its ends would read alike has more digits; one value alone is written
   once. The view's card has the values too, and is at most 60 % of the view's
-  free height (`kLegendShare`, `view/SimulationResultsOverlay.cpp`).
+  free height (`view/SimulationResultsOverlay.cpp`). In the view it can be dragged,
+  and its texts are under each other
+  ([the note](simulate-results-shown.md#the-standing-color-bar)).
 - **The palette's name** is not on the bar: the caption under the picture has it
   when it is not the default (`LegendText::palette`, `legendWords`).
 - **Value table**: the lowest and highest values, those inside the bodies or
@@ -88,21 +90,24 @@ margins) and Print Report… (the printer's paper, laid out again after the dial
 - A picture is a drawing in the text (`ReportFigures`), as large as the page's
   width and height allow with its caption, in its own proportions; its smallest
   text stays legible.
-- A table wider than the page has its long words parted, and only when that
-  is not enough smaller letters. Its headings (`<thead>`) stand again on each page it
+- A table's lines end between words, never inside a word of a heading or a value
+  (mitcad#8158, [the note](simulate-results-shown.md#the-reports-tables)). One wider
+  than the page has its long names parted, and only when that is not enough
+  smaller letters. Its headings (`<thead>`) stand again on each page it
   goes on to. A value and its unit are joined by a no-break space in the model's
   page (`keep_units`, `core/model-api/src/simulation_report.rs`).
 - A heading, a picture and its caption do not part over a page's end.
 
 ## The view's context menu
 
-While results are shown and no command runs, the 3D view's context menu has
-**Hide Results** (`simulate.hide_results`) and, for results of a solid mesh,
-**Mesh Edges**, checked while they are drawn
-(`MainWindow::addSimulationResultEntries`, `toggleSimulationMeshEdges`). It
-changes what the study shows, as Results' own row does: the panel and the
-study's eye bring the same back, and a moving shape keeps moving. Without
-results the menu has neither.
+While results are shown or the Simulate workspace is, and no command runs, the 3D
+view's context menu has those of **Show Results** or **Hide Results**
+(`simulate.hide_results`), **Mesh Edges** (`simulate.mesh_edges`) and **Supports and
+Loads** (`simulate.supports_loads`) that can run, the last two checked while they
+are drawn (`MainWindow::addSimulationResultEntries`, `toggleSimulationOverlay`;
+[the note](simulate-results-shown.md)). They
+change what the study shows, as Results' own rows do: the panel and the
+study's eye bring the same back, and a moving shape keeps moving.
 
 Logged: `Simulation report view panel: Static1, color bar lower_left 100%, min
 and max`, `Simulation report picture of Static1: mesh edges, color bar

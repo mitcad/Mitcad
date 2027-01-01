@@ -337,4 +337,16 @@ private:
 QString saveAsMyPost(QWidget* parent, const CamMachinesDialog::Host& host, const QString& from,
                      const QString& fromLabel);
 
+// Import Post… beside it: a post file asked for, read (`cam_my_post_read`)
+// and kept as Save as My Post keeps one. Returns the controller that names
+// it; empty when nothing was kept (Cancel, or a refusal shown in words: no
+// post, a newer MitCad's, a setting this MitCad does not know, or the other
+// kind's than the machine, `lathe`). MainWindowCam.cpp.
+QString importPost(QWidget* parent, const CamMachinesDialog::Host& host, bool lathe);
+
+// Export Post…: the design's post `controller` (`my:<id>`) written to a
+// file asked for, as the libraries keep it; a built-in one is refused in
+// words. MainWindowCam.cpp.
+void exportPost(QWidget* parent, const CamMachinesDialog::Host& host, const QString& controller);
+
 } // namespace mitcad

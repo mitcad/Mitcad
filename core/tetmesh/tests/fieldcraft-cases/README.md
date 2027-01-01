@@ -8,8 +8,10 @@ texts in `third_party/fieldcraft/`) has 124 cases: closed-form solutions
 and published benchmarks, each a recipe of FieldCraft's commands
 (`recipe.json`) and its reference values with tolerances and their
 sources (`expected.json`). The cases of the analyses we have are copied
-here unchanged (`recipe.json`, `expected.json`; FieldCraft's own accepted
-results, `fixture.json`, are not: they are FieldCraft's, not references):
+here (`recipe.json`, `expected.json`; FieldCraft's own accepted
+results, `fixture.json`, are not: they are FieldCraft's, not references),
+the recipes unchanged, and in `expected.json` the wording of `source` and
+`reason` changed in nafems-fv32, nafems-le1, nafems-le5 and nafems-le10:
 linear static analysis of solids (mitcad#2630), and since mitcad#3332 the
 modal, buckling and heat cases of phases 2 and 3 of mitcad#1335. One value is
 ours: the twist of `mh-straight-cantilever`, 0.03411 by Saint-Venant's torsion

@@ -15,7 +15,9 @@
 #   4. Contour on the line takes the engraving cutter; back outside, the
 #      flat end mill comes back;
 #   5. Facing on Setup 2: no tool it can use, the instruction at Tool and
-#      OK off; Setup 1 chosen, the flat end mill.
+#      OK off; Setup 1 chosen, the flat end mill;
+#   6. Facing on Setup 3, whose machine has a ball end mill and a 2 in fly
+#      cutter (a face mill): it takes that one and generates; Pocket does not.
 wait-idle
 command view.fit
 wait-idle
@@ -95,18 +97,41 @@ expect-choice-text tool '^2: 6 mm flat end mill$'
 key Escape
 wait-idle
 
-# 5. Setup 2's machine has no flat or bull nose end mill: no tool, the
+# 5. Setup 2's machine has no end mill and no face mill: no tool, the
 # instruction at Tool, OK refused; Setup 1 brings the flat end mill.
 mark
 command make.cam_facing
 wait-log '^Command Facing started'
 qt-choice input_setup 'Setup 2'
-wait-log '^Preview Facing: not built: The setup.s machine has no flat or bull nose end mill for this operation: add one with Machines and Tools' 10
+wait-log '^Preview Facing: not built: The setup.s machine has no flat or bull nose end mill and no face mill for this operation: add one with Machines and Tools' 10
 key Return
 wait-idle
 expect-no-log '^CAM operation added: Facing 2'
 qt-choice input_setup 'Setup 1'
 expect-choice-text tool '^2: 6 mm flat end mill$'
+key Escape
+wait-idle
+
+# 6. Setup 3's machine has a 2 in fly cutter (a face mill) and a ball end
+# mill (GitHub mitcad/Mitcad#2116): Facing takes the face mill as it is,
+# coming from Setup 1 too, and generates; Pocket does not take it.
+mark
+command make.cam_facing
+wait-log '^Command Facing started'
+qt-choice input_setup 'Setup 1'
+expect-choice-text tool '^2: 6 mm flat end mill$'
+qt-choice input_setup 'Setup 3'
+expect-choice-text tool '^4: 2 in fly cutter$'
+key Return
+wait-log '^CAM operation added: Facing [0-9]+ to Setup 3$' 30
+wait-log '^CAM states: .*Setup 3: Facing [0-9]+ up_to_date' 30
+mark
+command make.cam_pocket
+wait-log '^Command Pocket started'
+qt-choice input_setup 'Setup 3'
+click-pick 'profile F3/'
+wait-log '^Pocket Areas: 1 profile'
+wait-log '^Preview Pocket: not built: The setup.s machine has no flat or bull nose end mill for this operation: add one with Machines and Tools' 10
 key Escape
 wait-idle
 expect-never 'TestDriver: FAIL|CAM operation refused|CAM setup refused'

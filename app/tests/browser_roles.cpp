@@ -834,6 +834,49 @@ void reorderedRowsTests() {
   CHECK(components == QStringList({QStringLiteral("Root"), QStringLiteral("Root/Frame"),
                                    QStringLiteral("Root/Frame/Panel:1"), QStringLiteral("Root/Frame/Rail:1"),
                                    QStringLiteral("Root/Post:1")}));
+
+  // The folders in the order given to them (mitcad#8211), of every list;
+  // what is in them as it was.
+  snapshot = foldersDesign();
+  snapshot.occurrences[1].folder = QStringLiteral("Posts");
+  snapshot.bodies[QStringLiteral("F2.b0")].folder = QStringLiteral("Bases");
+  snapshot.components.first().folderOrder = {
+      {QStringLiteral("components"), {QStringLiteral("Posts"), QStringLiteral("Frame")}},
+      {QStringLiteral("bodies"), {QStringLiteral("Bases")}},
+      {QStringLiteral("sketches"), {QStringLiteral("Tail")}},
+      {QStringLiteral("construction"), {QStringLiteral("Ribs"), QStringLiteral("Wing")}}};
+  const char* const features[][3] = {{"F4", "sketch", "Wing"},
+                                     {"F5", "sketch", "Tail"},
+                                     {"F6", "construction_plane", "Wing"},
+                                     {"F7", "construction_plane", "Ribs"}};
+  for (const auto& entry : features) {
+    DocumentSnapshot::Feature made;
+    made.uid = QString::fromLatin1(entry[0]);
+    made.name = made.uid;
+    made.type = QString::fromLatin1(entry[1]);
+    made.folder = QString::fromLatin1(entry[2]);
+    made.component = QStringLiteral("C0");
+    made.status = QStringLiteral("ok");
+    made.index = static_cast<int>(snapshot.features.size());
+    snapshot.featureShown.insert(made.uid, true);
+    snapshot.featureIndex.insert(made.uid, snapshot.features.size());
+    snapshot.features.append(made);
+  }
+  BrowserPanel ordered;
+  ordered.rebuild(snapshot, false);
+  QStringList folders;
+  for (const BrowserPanel::PresentationRow& row : ordered.presentationRows()) {
+    if (!BrowserPanel::folderList(row.node).isEmpty()) {
+      folders << row.node.path;
+      if (row.node.uid == QStringLiteral("Frame")) {
+        CHECK(ordered.foldersBeside(row.node) == QStringList({QStringLiteral("Posts"), QStringLiteral("Frame")}));
+      }
+    }
+  }
+  CHECK(folders == QStringList({QStringLiteral("Root/Bodies/Bases"), QStringLiteral("Root/Bodies/Glass"),
+                                QStringLiteral("Root/Sketches/Tail"), QStringLiteral("Root/Sketches/Wing"),
+                                QStringLiteral("Root/Construction/Ribs"), QStringLiteral("Root/Construction/Wing"),
+                                QStringLiteral("Root/Posts"), QStringLiteral("Root/Frame")}));
 }
 
 // The CNC rows' reasons (mitcad#6495): a failed operation's and a lathe

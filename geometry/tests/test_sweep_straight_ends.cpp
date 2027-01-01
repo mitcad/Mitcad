@@ -13,6 +13,8 @@
 // the square's area times the path's length within 0.1 %, its end cap the
 // whole square square to the path's end; at 0.99 it tapers (the end cap
 // 0.99^2 of the square). The same as Pipe (square, hollow square, circle).
+// And round bars along a path whose normal turns over within a fraction of a
+// mm (mitcad#8094).
 
 #include <cmath>
 #include <cstddef>
@@ -27,11 +29,19 @@
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <GProp_GProps.hxx>
+#include <GeomAPI_Interpolate.hxx>
+#include <GeomAPI_PointsToBSpline.hxx>
+#include <GeomAbs_Shape.hxx>
 #include <GeomAbs_SurfaceType.hxx>
+#include <Geom_BSplineCurve.hxx>
+#include <NCollection_Array1.hxx>
+#include <NCollection_HArray1.hxx>
+#include <TopAbs_ShapeEnum.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
@@ -543,6 +553,139 @@ void test_exact_sides() {
   trace_sweep(false);
 }
 
+// (mitcad#8094, GitHub mitcad/Mitcad#2141) One Bezier span of degree 3 along X from
+// -50 to 50 whose curvature runs evenly through a least one, `least` along Y,
+// in the middle: (x, least x^2 / 2, 1e-4 x^3 / 6). Its normal turns a quarter
+// turn within 2 least / 1e-4 of x.
+Path over_through(double least) {
+  const double y = least / 2.0;
+  const double z = 1.0e-4 / 6.0;
+  return {{"F3:curve1", bezier({gp_Pnt(-50.0, 2500.0 * y, -125000.0 * z),
+                                gp_Pnt(-50.0 / 3.0, -2500.0 / 3.0 * y, 125000.0 * z),
+                                gp_Pnt(50.0 / 3.0, -2500.0 / 3.0 * y, -125000.0 * z),
+                                gp_Pnt(50.0, 2500.0 * y, 125000.0 * z)})}};
+}
+
+// (mitcad#8094) A path like the reported one, whose direction is given at the
+// third point (core.join_overlap): a spline through four points beside a
+// cylinder of radius 60, its direction given at the last, moved onto the
+// cylinder's side through `count` + 1 points of it. It bends the other way
+// near z = 120, where it runs nearly along the axis: its curvature falls to
+// next to nothing and its Frenet normal turns over within a fraction of a mm.
+Path beside_a_cylinder(int count) {
+  const double places[4][2] = {{25.0, 8.0}, {-5.0, 60.0}, {-10.0, 120.0}, {-45.0, 190.0}};
+  const occ::handle<NCollection_HArray1<gp_Pnt>> points = new NCollection_HArray1<gp_Pnt>(1, 4);
+  for (int i = 0; i < 4; ++i) {
+    points->SetValue(i + 1, gp_Pnt(places[i][0], 70.0, places[i][1]));
+  }
+  GeomAPI_Interpolate loose(points, false, 1.0e-9);
+  loose.Perform();
+  gp_Pnt start;
+  gp_Vec first;
+  loose.Curve()->D1(loose.Curve()->FirstParameter(), start, first);
+  const gp_Vec last = gp_Vec(-1.3589, 0.0, 0.6004) * (1.0 / (std::hypot(1.3589, 0.6004) * 30.0));
+  GeomAPI_Interpolate held(points, false, 1.0e-9);
+  held.Load(first, last, true);
+  held.Perform();
+  const occ::handle<Geom_BSplineCurve> spline = held.Curve();
+  NCollection_Array1<gp_Pnt> on(1, count + 1);
+  for (int i = 0; i <= count; ++i) {
+    const gp_Pnt point = spline->Value(spline->FirstParameter() +
+                                       (spline->LastParameter() - spline->FirstParameter()) * i / count);
+    const double out = 60.0 / std::hypot(point.X(), point.Y());
+    on.SetValue(i + 1, gp_Pnt(point.X() * out, point.Y() * out, point.Z()));
+  }
+  const occ::handle<Geom_BSplineCurve> fitted = GeomAPI_PointsToBSpline(on, 3, 8, GeomAbs_C2, 1.0e-5).Curve();
+  ModelCurve curve;
+  curve.kind = ModelCurveKind::BSpline;
+  curve.degree = fitted->Degree();
+  for (int i = 1; i <= fitted->NbPoles(); ++i) {
+    curve.poles.push_back(fitted->Pole(i));
+  }
+  for (int i = 1; i <= fitted->NbKnots(); ++i) {
+    curve.knots.insert(curve.knots.end(), static_cast<std::size_t>(fitted->Multiplicity(i)), fitted->Knot(i));
+  }
+  return {{"F4:curve1", curve}};
+}
+
+// A round bar of radius 1.5 along the path: valid, one side and two caps, the
+// circle's area times the path's length.
+void check_bar(const char* what, const ShapePtr& bar, double length) {
+  CHECK(bar != nullptr);
+  if (!bar) {
+    return;
+  }
+  const double expected = kPi * 1.5 * 1.5 * length;
+  std::fprintf(stderr, "%s: %d faces, volume %.4f of %.4f\n", what, bar->face_count(), volume_of(*bar), expected);
+  CHECK(valid(*bar));
+  CHECK(bar->face_count() == 3);
+  CHECK_NEAR_TOL(volume_of(*bar), expected, 1e-4);
+}
+
+// Two spans of degree 3 along X from -50 to 50, each bending by 2e-3 per mm
+// all along, whose bend turns by `turn` (radians) at once where they meet, as
+// at a fit point with a tangent of its own: (x, 1e-3 x^2) turned about X.
+Path bend_jumping_by(double turn) {
+  const auto at = [](double x, double off, double angle) {
+    return gp_Pnt(x, off * std::cos(angle), off * std::sin(angle));
+  };
+  ModelCurve curve;
+  curve.kind = ModelCurveKind::BSpline;
+  curve.degree = 3;
+  curve.poles = {at(-50.0, 2.5, 0.0),       at(-100.0 / 3.0, 2.5 / 3.0, 0.0), at(-50.0 / 3.0, 0.0, 0.0),
+                 at(50.0 / 3.0, 0.0, turn), at(100.0 / 3.0, 2.5 / 3.0, turn), at(50.0, 2.5, turn)};
+  curve.knots = {0.0, 0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0, 1.0};
+  return {{"F3:curve1", curve}};
+}
+
+// (mitcad#8094) Along a path whose normal turns over between two stations of
+// the corrected Frenet frame's law that frame ripples or turns there: the
+// pipe through 40 points held 1697 mm3 of its 1390.6, and others were cut
+// into spans of some 0.004 mm, where the union with the cylinder they lie in
+// lost their crossing and left two solids.
+void test_normal_turned_over() {
+  using mitcad::geometry::detail::normal_turns_over;
+  using mitcad::geometry::detail::path_wire;
+  using mitcad::geometry::detail::Spine;
+  // The stations are a tenth of the path apart: 10 mm, so the least curvature
+  // that counts is 5e-4 per mm.
+  CHECK(normal_turns_over(Spine(path_wire(over_through(4.5e-4)))));
+  CHECK(!normal_turns_over(Spine(path_wire(over_through(5.5e-4)))));
+  // A jump counts from a quarter turn (1.571) on, though the bend stays as
+  // strong all along.
+  CHECK(normal_turns_over(Spine(path_wire(bend_jumping_by(1.7)))));
+  CHECK(!normal_turns_over(Spine(path_wire(bend_jumping_by(1.4)))));
+  const TopoDS_Shape cylinder = BRepPrimAPI_MakeCylinder(60.0, 220.0).Shape();
+  for (const int count : {40, 80, 200}) {
+    const Path path = beside_a_cylinder(count);
+    CHECK(normal_turns_over(Spine(path_wire(path))));
+    const std::string what = "round pipe through " + std::to_string(count) + " points";
+    PipeSpec spec;
+    spec.feature = "F5";
+    spec.path = path;
+    spec.section = PipeSection::Circular;
+    spec.size = 3.0;
+    const ShapePtr piped = pipe(spec);
+    check_bar(what.c_str(), piped, length_of(path));
+    if (!piped) {
+      continue;
+    }
+    BRepAlgoAPI_Fuse fuse(cylinder, piped->occt());
+    int solids = 0;
+    for (TopExp_Explorer s(fuse.Shape(), TopAbs_SOLID); s.More(); s.Next()) {
+      ++solids;
+    }
+    std::fprintf(stderr, "%s, united with the cylinder: %d solids\n", what.c_str(), solids);
+    CHECK(fuse.IsDone() && !fuse.HasErrors());
+    CHECK(solids == 1);
+  }
+  // The same bar as a sweep of a circle about the path.
+  const Path path = beside_a_cylinder(40);
+  SweepSpec spec = sweep_along(path, 1.0);
+  spec.regions = {round_profile(1.5)};
+  check_bar("circle swept through 40 points", sweep(spec), length_of(path));
+}
+
 } // namespace
 } // namespace test
 
@@ -550,6 +693,7 @@ MITCAD_BUNDLED_TEST(sweep_straight_ends) {
   test::guarded("reported blend", test::test_reported_blend);
   test::guarded("pipes", test::test_pipes);
   test::guarded("exact sides", test::test_exact_sides);
+  test::guarded("normal turned over", test::test_normal_turned_over);
   if (test::failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", test::failures);
     return 1;

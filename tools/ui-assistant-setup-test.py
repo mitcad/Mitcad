@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# check-all sources: app/mcp app/framework/TestDriver app/MainWindowMcp core/mcp core/ffi core/ffi-kernel core/ffi-queries core/ffi-commands core/ffi-imports tools/cli
+# check-all sources: app/mcp app/framework/TestDriver app/MainWindowMcp core/mcp core/ffi core/ffi-kernel core/ffi-queries core/ffi-commands core/ffi-parts core/ffi-imports tools/cli
 """Drive the real setup dialog using private homes and a compiled client stub.
 
   ui-assistant-setup-test.py [--docked-cli-only] <app> <cli> <stub> <output> [PATH prefix]

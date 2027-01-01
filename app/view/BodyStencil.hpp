@@ -15,6 +15,7 @@
 #include <Graphic3d_PolygonOffset.hxx>
 #include <Graphic3d_StructureManager.hxx>
 #include <Graphic3d_ZLayerId.hxx>
+#include <NCollection_Vec3.hxx>
 #include <OpenGl_GraphicDriver.hxx>
 #include <OpenGl_Structure.hxx>
 #include <OpenGl_StructureShadow.hxx>
@@ -26,6 +27,7 @@
 #include <SelectMgr_Selection.hxx>
 
 #include "MotionRelief.hpp"
+#include "ShadingEffects.hpp"
 
 class OpenGl_Context;
 
@@ -233,6 +235,17 @@ namespace mitcad {
 // front of the fill, whose own offset is nearly the faces', and hides it. That
 // is read from the picture and this code: no renderer of the tests drew it.
 //
+// The view's depth put back (mitcad#8086, view/ViewportDepth.hpp). The faces
+// drawn at their own depth and the second pass's edges leave a depth that the
+// rest of the frame must not meet, so the one copied aside before each comes
+// back. That is a blit into the framebuffer that is drawn on, and with NVIDIA's
+// driver 470 a reported view had dark blocks over an unselected body, with
+// samples and without. With that driver the depth is drawn back instead: the
+// copies are textures, and a triangle over the view writes each sample's depth
+// from them (drawDepth). The same goes for the depth of the marks and of the
+// highlights, which are drawn on too. The stencil has no such way: the bodies'
+// numbers for highlights and hovers, and the fills' marks, are still copied.
+//
 // The hovers in the immediate layers (mitcad#7106, Role::Hover: the view's
 // own, OCCT's shadows in the top layer; the Browser's in sight, shadows
 // there too; a hovered chain; the edges in sight of the revealed body; the
@@ -251,7 +264,7 @@ namespace mitcad {
 // every body by that test, with more depth steps allowed (kPlaneSteps), as a
 // plane may be drawn by a transformation of its own (its size kept on the
 // screen) and so rounded apart from a face it lies in, and with the reach
-// their own lines have (freeSteps, below). Without the test at the lines' centre the lines are drawn as
+// their own lines have (freeReach, below). Without the test at the lines' centre the lines are drawn as
 // before. The view's own hover and a hover drawn as an object may lie in
 // one place, one blended over the other (a hovered plane and its mark), so
 // each has a bit of its own beside the fills' marks (kShadowHoverMark,
@@ -288,7 +301,8 @@ namespace mitcad {
 //   the edge of a body beside it, and what else is in the depth buffer still
 //   hides it.
 // Both in millimetres of the model, not in pixels: zoomed out they do not
-// grow, as the offset does. The depth with the offset still hides them too.
+// grow, as the offset does. A line's and a marker's are taken at its own
+// distance from the eye (W-352). The depth with the offset still hides them too.
 //
 // Their lines and markers are drawn once, by the test at their centre
 // (drawFreeLines); so are those of their hovers. Their fills lie under and
@@ -406,7 +420,7 @@ public:
   static constexpr float kHighlightReach = 0.71f;
   // The depth steps the lines of what lies on no body are allowed behind a
   // face for each one a body's edge is (mitcad#7106, see above): six in all,
-  // before freeSteps' reach.
+  // besides freeReach.
   static constexpr float kPlaneSteps = 4.0f;
   // What lies on no body (mitcad#7107): the groups marked in one round, a bit
   // of the stencil each; the most a body's display mesh lies from its faces
@@ -438,6 +452,9 @@ public:
     ++m_bodyDraws;
     m_bodiesDrawn += faces ? 1 : 0;
   }
+
+  // Ground shadows and Ambient occlusion of this view (mitcad#8209).
+  ShadingEffects& effects() { return m_effects; }
 
   // Before a structure of `layer` draws in a full redraw's pass of the
   // opaque parts: at the first one of a layer that holds bodies' faces,
@@ -525,6 +542,10 @@ private:
   struct DepthCopy {
     unsigned int framebuffer = 0;
     unsigned int renderbuffer = 0;
+    // In the renderbuffer's place where the depth is drawn back (mitcad#8086),
+    // and the target it is bound to.
+    unsigned int texture = 0;
+    unsigned int target = 0;
     int width = 0; // 0: holds nothing
     int height = 0;
     int samples = -1;
@@ -546,6 +567,13 @@ private:
   // `bits` of the view's pixels from one framebuffer into another of the same
   // format and samples; false on an OpenGL error.
   static bool blitCopy(const occ::handle<OpenGl_Context>& gl, unsigned int from, unsigned int to, unsigned int bits);
+  // Whether the depth is put back by drawing it and not by a blit
+  // (mitcad#8086, viewportDepth), asked of the driver once a context.
+  bool drawsDepthBack(const occ::handle<OpenGl_Context>& gl);
+  // The depth in `texture` (`samples` of it) into the drawn framebuffer's, at
+  // the view's pixels, whatever is there; the stencil and the colours stay.
+  // False where the driver could not: blit it.
+  bool drawDepth(const occ::handle<OpenGl_Context>& gl, unsigned int texture, int samples);
   // The bodies' faces, with `factor` of a pixel's slope and kOtherUnits
   // depth steps, or (no factor) with their own offset, into the depth alone;
   // with `seen` their colours and their bodies' numbers into the stencil
@@ -575,9 +603,14 @@ private:
     float steps = 0.0f;  // of the depth buffer
   };
   Allowance allowance(const occ::handle<OpenGl_Workspace>& workspace, const BodyStencilPart& part, double mm) const;
-  // The depth steps a line on no body is allowed behind a face for each one a
-  // body's edge is (testAtCentre).
-  float freeSteps(const occ::handle<OpenGl_Workspace>& workspace, const BodyStencilPart& part) const;
+  // How far a line or a marker on no body may lie behind a face besides the
+  // rounding, kLineReach times the bodies' mesh deviation along the view, as
+  // OCCT's test takes it (OpenGl_ShaderManager::SetLineFacesDepth): the
+  // shader works out the window depth of these millimetres where the line or
+  // the marker is. In perspective they are the more depth the nearer to the
+  // eye, so that no one number does for a sketch: taken where it is nearest,
+  // or passes the eye, every point of it showed through the bodies (W-352).
+  static NCollection_Vec3<float> freeReach(const Graphic3d_Camera& camera);
   // Each listed fill's round and mark, and a round's marks into the stencil
   // (see above).
   void giveMarks();
@@ -597,14 +630,21 @@ private:
   bool copyFacesDepth(const occ::handle<OpenGl_Context>& gl);
   // The lines drawn next with OCCT's test of a line against that texture at
   // its centre (on; `steps` depth steps for each one its rounding allows;
-  // with `points` the points' markers too, each at its own) or without it
-  // again (off). False when it could not be turned on (OCCT's line program
-  // with the test not made).
-  bool testAtCentre(const occ::handle<OpenGl_Context>& gl, bool on, float steps = 1.0f, bool points = false);
+  // with `points` the points' markers too, each at its own; `reach`: how far
+  // behind the faces besides, freeReach) or without it again (off). False
+  // when it could not be turned on (OCCT's line program with the test not
+  // made).
+  bool testAtCentre(const occ::handle<OpenGl_Context>& gl, bool on, float steps = 1.0f, bool points = false,
+                    const NCollection_Vec3<float>& reach = NCollection_Vec3<float>(0.0f));
   // How lines and markers on no body met the bodies with that test, for the
   // log.
   QString freeLinesTested() const;
   void releaseCentre(OpenGl_Context* context);
+  // The faces' own depth, in the depth buffer now, a sample a pixel, in a
+  // texture (mitcad#8209); 0 where the driver cannot copy it.
+  unsigned int seenDepth(const occ::handle<OpenGl_Context>& gl);
+  // Ambient occlusion over the faces just drawn at that depth.
+  void drawOcclusion(const occ::handle<OpenGl_Workspace>& workspace);
   void note(const QString& state);
   void noteHighlights(const QString& state);
 
@@ -691,6 +731,19 @@ private:
   bool m_fillsMarked = false;
   std::optional<unsigned int> m_fillRound;
   DepthCopy m_marks;
+  // The faces' own depth without samples, and what it is for (mitcad#8209).
+  DepthCopy m_seen;
+  ShadingEffects m_effects;
+  // The depth drawn back (mitcad#8086): whether it is, unset until a context
+  // was asked, and the programs that draw it, without samples and with them
+  // (`texture`: their sampler's place).
+  struct DepthProgram {
+    unsigned int program = 0;
+    int texture = -1;
+    bool failed = false;
+  };
+  std::optional<bool> m_drawsDepthBack;
+  DepthProgram m_depthPrograms[2];
   QString m_notedFills;
   QString m_notedFaces;
   // The hovers (mitcad#7106): what the view's own is on, the redraw whose
@@ -742,6 +795,10 @@ public:
   }
   // The frame it takes part in, none without a role.
   BodyStencilFrame* frame() const { return m_frame.get(); }
+  // Whether it draws a body of the design, which casts a ground shadow
+  // (mitcad#8209), whatever its role.
+  void setCastsShadow(bool casts) { m_castsShadow = casts; }
+  bool castsShadow() const { return m_castsShadow; }
 
   void Render(const occ::handle<OpenGl_Workspace>& workspace) const override;
   void renderPlain(const occ::handle<OpenGl_Workspace>& workspace) const override {
@@ -759,6 +816,7 @@ private:
   bool m_fillsFaces = false;
   int m_group = 0;
   double m_meshDeviation = 0.0;
+  bool m_castsShadow = false;
   std::shared_ptr<BodyStencilFrame> m_frame;
 };
 

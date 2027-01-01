@@ -1,0 +1,447 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A face drafted across a rounding whose surface closes on itself gives a valid body,
+leaning in and out, through the line where it closes too (W-496).
+
+The case: a cylinder or a cone cut by a slanting plane, the whole rim rounded, and the
+post cut down to a flat face. That face drafted by 0.05 rad, no body was valid. Three
+causes:
+
+- Parameter in Draft_Modification_1.cxx took ElCLib's parameter of the new vertex on the
+  ellipse or hyperbola in which the leaning plane cuts the wall. For a point off the curve
+  that is not the nearest point's. The vertex is the end of the rounding's edge, which is
+  within 6.9e-6 mm of the wall: 5.2e-6 off the ellipse, but 1.2e-5 from the point at that
+  parameter, more than its tolerance. The nearest point is searched from there now, for
+  ellipses, parabolas and hyperbolas and a point more than 1e-7 mm off.
+- BRepTools_Modifier gave an edge made anew two curves on a face that keeps its surface
+  where the old edge had two, without asking whether the face uses both. The flat face
+  through the seam's line leaves the wall and the rounding one side of their seam each:
+  the new edge got a line along OX for the other. Now an edge on another curve than
+  before gets the one curve that is used (StaysOnItsCurve new). One that runs on along
+  its old curve keeps two, the second where it belongs and no longer along OX
+  (AcrossTheClosing new): halves of a body cut along a seam are joined there again.
+- Leaning out through the closing line, or past it from beside it, the drafted face meets
+  the rounding beyond the end of its surface, which closes there but is not periodic:
+  the draft took the other end, and the rounding's face was the wrong part of the ring.
+  FreeFormGrown (mitcad#4499) now gives such a face the same surface closing opposite the
+  face, at the face's own parameters (PastClosing, MoveClosing, ShiftParameters new). Only
+  where twice the way to the drafted face passes the end. No point of it moves.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/patches/8496-draft-past-the-line-where-a-rounding-closes.md.
+
+Upstream: new.
+
+diff --git a/src/ModelingData/TKBRep/BRepTools/BRepTools_Modifier.cxx b/src/ModelingData/TKBRep/BRepTools/BRepTools_Modifier.cxx
+--- a/src/ModelingData/TKBRep/BRepTools/BRepTools_Modifier.cxx
++++ b/src/ModelingData/TKBRep/BRepTools/BRepTools_Modifier.cxx
+@@ -45,6 +45,11 @@
+ #include <BRepTools_TrsfModification.hxx>
+ #include <Message_ProgressScope.hxx>
+ #include <Geom_Surface.hxx>
++#include <algorithm>
++#include <Geom_Curve.hxx>
++#include <Geom_TrimmedCurve.hxx>
++#include <Precision.hxx>
++#include <gp_Vec2d.hxx>
+ 
+ static void SetShapeFlags(const TopoDS_Shape& theInSh, TopoDS_Shape& theOutSh);
+ static void ReverseOrderOfSubShapes(TopoDS_Shape& theShape);
+@@ -222,6 +227,58 @@
+   }
+ }
+ 
++// (W-496) Whether the edge theNew, made of theOld, still runs along theOld's
++// curve, at the same parameters: only its ends have moved.
++static bool StaysOnItsCurve(const TopoDS_Edge& theOld, const TopoDS_Edge& theNew)
++{
++  if (theNew.IsSame(theOld))
++  {
++    return true;
++  }
++  double                        aF, aL;
++  occ::handle<Geom_Curve>       anOld = BRep_Tool::Curve(theOld, aF, aL);
++  const occ::handle<Geom_Curve> aNew  = BRep_Tool::Curve(theNew, aF, aL);
++  if (anOld.IsNull() || aNew.IsNull())
++  {
++    return true;
++  }
++  while (const occ::handle<Geom_TrimmedCurve> aTrimmed = occ::down_cast<Geom_TrimmedCurve>(anOld))
++  {
++    anOld = aTrimmed->BasisCurve();
++  }
++  const double  aTol       = std::max(BRep_Tool::Tolerance(theOld), Precision::Confusion());
++  constexpr int aNbSamples = 5;
++  for (int i = 0; i < aNbSamples; ++i)
++  {
++    const double aT = aF + (aL - aF) * i / (aNbSamples - 1);
++    if (aNew->Value(aT).Distance(anOld->Value(aT)) > aTol)
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
++// (W-496) The curve on the other side of theFace's closing line for the edge
++// made of theEdge, which has two curves there and is used once: theUsed, its
++// curve on the side used, as far away as theEdge's two are from each other.
++static occ::handle<Geom2d_Curve> AcrossTheClosing(const TopoDS_Edge&               theEdge,
++                                                  const TopoDS_Face&               theFace,
++                                                  const occ::handle<Geom2d_Curve>& theUsed)
++{
++  double                          aF, aL;
++  const occ::handle<Geom2d_Curve> anOwn = BRep_Tool::CurveOnSurface(theEdge, theFace, aF, aL);
++  const occ::handle<Geom2d_Curve> anOther =
++    BRep_Tool::CurveOnSurface(TopoDS::Edge(theEdge.Reversed()), theFace, aF, aL);
++  if (anOwn.IsNull() || anOther.IsNull())
++  {
++    return new Geom2d_Line(gp::OX2d());
++  }
++  const double aMiddle = 0.5 * (aF + aL);
++  return occ::down_cast<Geom2d_Curve>(
++    theUsed->Translated(gp_Vec2d(anOwn->Value(aMiddle), anOther->Value(aMiddle))));
++}
++
+ //=================================================================================================
+ 
+ bool BRepTools_Modifier::Rebuild(const TopoDS_Shape&                        S,
+@@ -453,7 +510,12 @@
+           bool isClosed = false;
+           if (BRep_Tool::IsClosed(edge, face))
+           {
+-            isClosed = (!newgeom || BRepTools::IsReallyClosed(edge, face));
++            // (W-496) On a face that keeps its surface, only an edge that keeps
++            // its curve too: one that was the seam of a face since cut along it
++            // still has two curves there, of which the face uses one. Made anew
++            // on another curve, it has the one used alone.
++            isClosed = (!newgeom && StaysOnItsCurve(edge, TopoDS::Edge(myMap(edge))))
++                       || BRepTools::IsReallyClosed(edge, face);
+             if (!isClosed)
+             {
+               TopLoc_Location aLoc;
+@@ -499,6 +561,16 @@
+             TopoDS_Face               CurF = TopoDS::Face(aLocalResult);
+             occ::handle<Geom2d_Curve> curve2d1, currcurv;
+             double                    f, l;
++            // (W-496) The other side's curve where the edge has none yet: a
++            // line of no meaning until that side's turn comes, or where the
++            // face uses one side alone, the curve that belongs there.
++            const auto aMissing = [&]() -> occ::handle<Geom2d_Curve> {
++              if (newgeom || BRepTools::IsReallyClosed(edge, face))
++              {
++                return new Geom2d_Line(gp::OX2d());
++              }
++              return AcrossTheClosing(edge, face, curve2d);
++            };
+             if ((!RevWires && fcor != edge.Orientation())
+                 || (RevWires && fcor == edge.Orientation()))
+             {
+@@ -506,7 +578,7 @@
+               curve2d1 = BRep_Tool::CurveOnSurface(CurE, CurF, f, l);
+               if (curve2d1.IsNull())
+               {
+-                curve2d1 = new Geom2d_Line(gp::OX2d());
++                curve2d1 = aMissing();
+               }
+               B.UpdateEdge(CurE, curve2d1, curve2d, CurF, 0.);
+             }
+@@ -516,7 +588,7 @@
+               curve2d1 = BRep_Tool::CurveOnSurface(CurE, CurF, f, l);
+               if (curve2d1.IsNull())
+               {
+-                curve2d1 = new Geom2d_Line(gp::OX2d());
++                curve2d1 = aMissing();
+               }
+               B.UpdateEdge(CurE, curve2d, curve2d1, CurF, 0.);
+             }
+diff --git a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
+--- a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
++++ b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
+@@ -90,6 +90,7 @@
+ #include <Bnd_Box.hxx>
+ #include <Geom_BSplineSurface.hxx>
+ #include <GeomLib.hxx>
++#include <Extrema_LocateExtPC.hxx>
+ #include <GeomLib_IsPlanarSurface.hxx>
+ #include <Geom_BoundedSurface.hxx>
+ #include <Geom_BezierSurface.hxx>
+@@ -718,6 +719,168 @@
+   return isMet;
+ }
+ 
++// (W-496) In which directions (1 along u, 2 along v) a drafted face takes the
++// face theF past the line where its surface theS closes on itself: of a surface
++// that closes, by its own word or measured, but does not repeat, as the rounding
++// round a whole rim. From each point of theF's edges with a drafted face the
++// surface's tangent along such a direction meets the drafted face's new surface
++// (as in BoundReaches); twice that way takes the parameter past a bound.
++static int PastClosing(
++  const TopoDS_Face&                                                                       theF,
++  const occ::handle<Geom_BSplineSurface>&                                                  theS,
++  const NCollection_IndexedDataMap<TopoDS_Face, Draft_FaceInfo, TopTools_ShapeMapHasher>& theFMap,
++  const NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>&
++    theEFMap)
++{
++  bool isMet[2] = {false, false};
++  GeomLib::IsClosed(theS, Precision::Confusion(), isMet[0], isMet[1]);
++  const bool isRound[2] = {!theS->IsUPeriodic() && (isMet[0] || theS->IsUClosed()),
++                           !theS->IsVPeriodic() && (isMet[1] || theS->IsVClosed())};
++  int        aPast      = 0;
++  if (!isRound[0] && !isRound[1])
++  {
++    return aPast;
++  }
++  double aBounds[4];
++  theS->Bounds(aBounds[0], aBounds[1], aBounds[2], aBounds[3]);
++  for (TopExp_Explorer anEdges(theF, TopAbs_EDGE); anEdges.More(); anEdges.Next())
++  {
++    const TopoDS_Edge& anE = TopoDS::Edge(anEdges.Current());
++    if (BRep_Tool::Degenerated(anE) || !theEFMap.Contains(anE))
++    {
++      continue;
++    }
++    double                          aFirst, aLast;
++    const occ::handle<Geom2d_Curve> aPC = BRep_Tool::CurveOnSurface(anE, theF, aFirst, aLast);
++    for (NCollection_List<TopoDS_Shape>::Iterator aFaces(theEFMap.FindFromKey(anE));
++         aFaces.More() && !aPC.IsNull();
++         aFaces.Next())
++    {
++      const TopoDS_Face& aG = TopoDS::Face(aFaces.Value());
++      if (aG.IsSame(theF) || !theFMap.Contains(aG) || theFMap.FindFromKey(aG).RootFace().IsNull()
++          || !theFMap.FindFromKey(aG).NewGeometry() || theFMap.FindFromKey(aG).Geometry().IsNull())
++      {
++        continue;
++      }
++      const occ::handle<Geom_Surface> aDrafted = theFMap.FindFromKey(aG).Geometry();
++      constexpr int                   aNbSamples = 7;
++      for (int i = 0; i < aNbSamples; ++i)
++      {
++        const gp_Pnt2d aP = aPC->Value(aFirst + (aLast - aFirst) * i / (aNbSamples - 1));
++        gp_Pnt         aPnt, aQ;
++        gp_Vec         aWay[2], aQU, aQV;
++        theS->D1(aP.X(), aP.Y(), aPnt, aWay[0], aWay[1]);
++        GeomAPI_ProjectPointOnSurf aProjector(aPnt, aDrafted);
++        if (!aProjector.IsDone() || aProjector.NbPoints() == 0)
++        {
++          continue;
++        }
++        double aPU, aPV;
++        aProjector.LowerDistanceParameters(aPU, aPV);
++        aDrafted->D1(aPU, aPV, aQ, aQU, aQV);
++        gp_Vec aN = aQU.Crossed(aQV);
++        if (aN.Magnitude() <= gp::Resolution())
++        {
++          continue;
++        }
++        aN.Normalize();
++        for (int d = 0; d < 2; ++d)
++        {
++          const double aSpeed = aWay[d].Magnitude();
++          if (!isRound[d] || aSpeed <= gp::Resolution() || std::abs(aWay[d].Dot(aN)) < 1.e-3 * aSpeed)
++          {
++            continue;
++          }
++          const double aStep = -gp_Vec(aQ, aPnt).Dot(aN) / aWay[d].Dot(aN);
++          const double aTo   = (d == 0 ? aP.X() : aP.Y()) + 2. * aStep;
++          if (std::abs(aStep) * aSpeed > Precision::Confusion()
++              && (aTo < aBounds[2 * d] || aTo > aBounds[2 * d + 1]))
++          {
++            aPast |= d + 1;
++          }
++        }
++      }
++    }
++  }
++  return aPast;
++}
++
++// (W-496) The surface theS, whose ends along u or v are one, made to begin and
++// end at the parameter theAt there instead, the same surface: its parameters
++// stay, but for the part before theAt, which goes on after the old end. Its last
++// row of weights is made the first one's before, from which it may differ in the
++// last digits.
++static void MoveClosing(const occ::handle<Geom_BSplineSurface>& theS,
++                        const bool                              theIsU,
++                        const double                            theAt)
++{
++  if (theS->IsURational() || theS->IsVRational())
++  {
++    for (int i = 1; i <= (theIsU ? theS->NbVPoles() : theS->NbUPoles()); ++i)
++    {
++      if (theIsU)
++      {
++        theS->SetWeight(theS->NbUPoles(), i, theS->Weight(1, i));
++      }
++      else
++      {
++        theS->SetWeight(i, theS->NbVPoles(), theS->Weight(i, 1));
++      }
++    }
++  }
++  if (theIsU)
++  {
++    theS->InsertUKnot(theAt, 1, Precision::PConfusion());
++    theS->SetUPeriodic();
++  }
++  else
++  {
++    theS->InsertVKnot(theAt, 1, Precision::PConfusion());
++    theS->SetVPeriodic();
++  }
++  int       aBest = theIsU ? theS->FirstUKnotIndex() : theS->FirstVKnotIndex();
++  const int aLast = theIsU ? theS->LastUKnotIndex() : theS->LastVKnotIndex();
++  for (int i = aBest; i < aLast; ++i)
++  {
++    const double aKnot = theIsU ? theS->UKnot(i) : theS->VKnot(i);
++    const double aHave = theIsU ? theS->UKnot(aBest) : theS->VKnot(aBest);
++    if (std::abs(aKnot - theAt) < std::abs(aHave - theAt))
++    {
++      aBest = i;
++    }
++  }
++  if (theIsU)
++  {
++    theS->SetUOrigin(aBest);
++    theS->SetUNotPeriodic();
++  }
++  else
++  {
++    theS->SetVOrigin(aBest);
++    theS->SetVNotPeriodic();
++  }
++}
++
++// (W-496) The parameters of theS along u or v moved by theShift.
++static void ShiftParameters(const occ::handle<Geom_BSplineSurface>& theS,
++                            const bool                              theIsU,
++                            const double                            theShift)
++{
++  NCollection_Array1<double> aKnots(1, theIsU ? theS->NbUKnots() : theS->NbVKnots());
++  for (int i = 1; i <= aKnots.Upper(); ++i)
++  {
++    aKnots(i) = (theIsU ? theS->UKnot(i) : theS->VKnot(i)) + theShift;
++  }
++  if (theIsU)
++  {
++    theS->SetUKnots(aKnots);
++  }
++  else
++  {
++    theS->SetVKnots(aKnots);
++  }
++}
++
+ // mitcad#4499: the surface theS of the face theF (located as the face is), a
+ // B-spline or Bezier surface the draft does not tilt, grown past each of its
+ // bounds a drafted face leans out over (BoundReaches above 0): the drafted end
+@@ -728,6 +891,9 @@
+ // furthest reach past it. Null where no bound needs it, for any other
+ // surface, or where the grown surface does not keep the old one within
+ // Precision::Confusion().
++// (W-496) Where a drafted face leans out past the line where the surface closes
++// on itself (PastClosing) it is made to close opposite the face instead, at the
++// face's own parameters: there is surface past the old line then.
+ static occ::handle<Geom_BSplineSurface> FreeFormGrown(
+   const TopoDS_Face&                                                                       theF,
+   const occ::handle<Geom_Surface>&                                                         theS,
+@@ -748,8 +914,9 @@
+     }
+     aBS = GeomConvert::SurfaceToBSplineSurface(aBezier);
+   }
+-  double aReach[4];
+-  if (!BoundReaches(theF, aBS, theFMap, theEFMap, aReach))
++  double    aReach[4];
++  const int aPast = PastClosing(theF, aBS, theFMap, theEFMap);
++  if (!BoundReaches(theF, aBS, theFMap, theEFMap, aReach) && aPast == 0)
+   {
+     return aNull;
+   }
+@@ -768,6 +935,28 @@
+         theAlong |= aBound < 2 ? 1 : 2;
+       }
+     }
++    const occ::handle<Geom_BSplineSurface> aRound = occ::down_cast<Geom_BSplineSurface>(aGrown);
++    double                                 aFace[4];
++    BRepTools::UVBounds(theF, aFace[0], aFace[1], aFace[2], aFace[3]);
++    for (int aWay = 1; aWay <= 2 && !aRound.IsNull(); ++aWay)
++    {
++      if ((aPast & aWay) == 0)
++      {
++        continue;
++      }
++      const bool   isU     = aWay == 1;
++      const double aStart  = isU ? aU1 : aV1;
++      const double aLength = isU ? aU2 - aU1 : aV2 - aV1;
++      const double aMiddle = isU ? 0.5 * (aFace[0] + aFace[1]) : 0.5 * (aFace[2] + aFace[3]);
++      const bool   isLow   = aMiddle < aStart + 0.5 * aLength;
++      MoveClosing(aRound, isU, isLow ? aMiddle + 0.5 * aLength : aMiddle - 0.5 * aLength);
++      if (isLow)
++      {
++        ShiftParameters(aRound, isU, -aLength);
++      }
++      isGrown = true;
++      theAlong |= aWay;
++    }
+   }
+   catch (const Standard_Failure&)
+   {
+@@ -781,18 +970,28 @@
+   // The old surface kept: its parameters and points.
+   double aGU1, aGU2, aGV1, aGV2;
+   aResult->Bounds(aGU1, aGU2, aGV1, aGV2);
+-  if (aGU1 > aU1 + Precision::PConfusion() || aGU2 < aU2 - Precision::PConfusion()
+-      || aGV1 > aV1 + Precision::PConfusion() || aGV2 < aV2 - Precision::PConfusion())
++  if (((aPast & 1) == 0
++       && (aGU1 > aU1 + Precision::PConfusion() || aGU2 < aU2 - Precision::PConfusion()))
++      || ((aPast & 2) == 0
++          && (aGV1 > aV1 + Precision::PConfusion() || aGV2 < aV2 - Precision::PConfusion())))
+   {
+     return aNull;
+   }
++  // (Where it closes elsewhere now, a turn away for those before or after it.)
++  const auto aWithin = [](const double theP, const double theFirst, const double theLast) {
++    return theP < theFirst ? theP + (theLast - theFirst)
++                           : (theP > theLast ? theP - (theLast - theFirst) : theP);
++  };
+   for (int i = 0; i <= 6; ++i)
+   {
+     for (int j = 0; j <= 6; ++j)
+     {
+       const double aU = aU1 + (aU2 - aU1) * i / 6.;
+       const double aV = aV1 + (aV2 - aV1) * j / 6.;
+-      if (aResult->Value(aU, aV).Distance(aBS->Value(aU, aV)) > Precision::Confusion())
++      if (aResult->Value((aPast & 1) != 0 ? aWithin(aU, aGU1, aGU2) : aU,
++                         (aPast & 2) != 0 ? aWithin(aV, aGV1, aGV2) : aV)
++            .Distance(aBS->Value(aU, aV))
++          > Precision::Confusion())
+       {
+         return aNull;
+       }
+@@ -3716,6 +3915,25 @@
+       }
+     }
+   }
++  // (W-496) ElCLib's parameter of a point a little off an ellipse, a parabola or
++  // a hyperbola is not that of the curve's nearest point: on the ellipse a
++  // steep plane cuts from a cylinder, for a vertex 5.2e-6 mm off it (a rounding's
++  // edge ends there, tolerance 6.9e-6), it was that of a point 1.2e-5 mm away,
++  // and the vertex was not valid on the edge.
++  if (ctyp == STANDARD_TYPE(Geom_Ellipse) || ctyp == STANDARD_TYPE(Geom_Parabola)
++      || ctyp == STANDARD_TYPE(Geom_Hyperbola))
++  {
++    const double aDist2 = cbase->Value(param).SquareDistance(P);
++    if (aDist2 > Precision::SquareConfusion())
++    {
++      GeomAdaptor_Curve   aConic(cbase);
++      Extrema_LocateExtPC aNearest(P, aConic, param, Precision::PConfusion());
++      if (aNearest.IsDone() && aNearest.IsMin() && aNearest.SquareDistance() < aDist2)
++      {
++        param = aNearest.Point().Parameter();
++      }
++    }
++  }
+   return param;
+ }
+ 

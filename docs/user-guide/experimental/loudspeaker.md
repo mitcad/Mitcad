@@ -132,7 +132,8 @@ A box in the open has up to 6 dB less bass, which Radiation shows.
 **Air and Walls** (solved) shows the standing waves in the box and how the panels
 swing. Each standing wave says how strongly the cone and the port meet it, from 0
 to 100 %. One that the port meets strongly is heard through the port: move the
-port to where the wave is still, or put damping material in the box.
+port to where the wave is still, or put damping material in the box. The true
+**tuning** of each port is listed above them, that of a port between two chambers too.
 
 A panel's own frequency is not a fault by itself. It matters when the panel sounds nearly as loud as the drivers: the results tell which panel moves
 the most, where, and how loud it is beside the drivers. A brace between two large

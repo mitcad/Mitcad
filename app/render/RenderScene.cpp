@@ -345,6 +345,7 @@ QJsonObject materialJson(const MaterialData& m) {
   if (!m.texture.empty() || m.hasMaps()) {
     const QString projection = m.textureUv       ? QStringLiteral("uv")
                                : m.textureGrain  ? QStringLiteral("grain")
+                               : m.textureRings  ? QStringLiteral("rings")
                                : m.texturePlanar ? QStringLiteral("planar")
                                                  : QStringLiteral("box");
     QJsonObject texture{{QStringLiteral("size"), QJsonArray{double(m.textureSize[0]), double(m.textureSize[1])}},
@@ -430,6 +431,7 @@ MaterialData materialOf(const QJsonObject& json) {
   m.texturePlanar = projection == QLatin1String("planar");
   m.textureUv = projection == QLatin1String("uv");
   m.textureGrain = projection == QLatin1String("grain");
+  m.textureRings = projection == QLatin1String("rings");
   m.normalMap = texture.value(QStringLiteral("normal")).toString().toStdString();
   m.roughnessMap = texture.value(QStringLiteral("roughness")).toString().toStdString();
   m.metalnessMap = texture.value(QStringLiteral("metalness")).toString().toStdString();

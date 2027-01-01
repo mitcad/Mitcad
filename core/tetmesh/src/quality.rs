@@ -128,9 +128,10 @@ pub(crate) fn quality_mesh(
         ..ground
     };
     take_out_flat(&mut cx, &context)?;
-    cx.index_skin(global)?;
+    smoothing::index_skin(&mut cx, global)?;
     report.collapsed = improving::coarsen(&mut cx, &ground, COARSEN)?;
     stages::mark("coarsened");
+    smoothing::index_skin(&mut cx, global)?;
     let refinement = RefineOptions {
         radius_edge: options.radius_edge,
         ..RefineOptions::default()
@@ -160,6 +161,8 @@ pub(crate) fn quality_mesh(
     }
     stages::mark("refined");
     if options.improve {
+        // By the faces as they are now.
+        smoothing::index_skin(&mut cx, global)?;
         report.improve = improving::improve(&mut cx, &ground, &options.improve_options)?;
         report.stopped.extend(report.improve.stopped.clone());
         stages::mark("improved");

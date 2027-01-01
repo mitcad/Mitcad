@@ -28,23 +28,31 @@
 //! is first used (mitcad#2218), laid along each face's grain (mitcad#2186,
 //! [`wood_textures`], [`Projection::Grain`], [`grain_axes`]).
 //!
+//! The metals' finishes (mitcad#8222, [`metal_finishes`]) have images made
+//! when the library is first used, the turned ones laid around an axis
+//! ([`Projection::Rings`], [`ring_faces`]).
+//!
 //! Most looks also name a CC0 texture set on the internet
 //! ([`online_texture`], mitcad#4092), which the application fetches when
 //! the look is set and the design then embeds for that look
 //! (`embed_library_texture`).
 
 mod grain;
+mod metal_finishes;
 mod online_textures;
+mod rings;
 mod wood_textures;
 
 pub use grain::{
     ALONG as GRAIN_ALONG, SQUARE as GRAIN_SQUARE, grain_axes, grain_axes_along, grain_key,
     grain_offset, grain_point,
 };
+pub use metal_finishes::other_finishes;
 pub use online_textures::{
     LICENSE as ONLINE_TEXTURE_LICENSE, OnlineSource, OnlineTexture,
     RESOLUTION as ONLINE_TEXTURE_RESOLUTION, online_texture, online_textures,
 };
+pub use rings::{RingFace, RingPiece, RingPoint, ring_faces};
 pub use wood_textures::{SOURCE as BUILT_IN_TEXTURE_SOURCE, textured_ids};
 
 use std::collections::HashMap;
@@ -737,6 +745,13 @@ pub enum Projection {
     /// panels' textures use it. Written as `grain`, which older versions
     /// refuse.
     Grain,
+    /// Around an axis (mitcad#8222), as the marks a lathe leaves: the
+    /// image's width round the axis, its height along the turned outline,
+    /// so along the axis on a cylinder's side and outward on its ends
+    /// ([`ring_faces`]). The axis' direction is the body's grain direction,
+    /// else its Z axis. The library's turned metals use it. Written as
+    /// `rings`, which older versions refuse.
+    Rings,
 }
 
 impl Default for Appearance {
@@ -1148,6 +1163,56 @@ const ENTRIES: &[Entry] = &[
         0xe8d2a6,
         0.6,
     )),
+    // The metals' finishes (mitcad#8222, `metal_finishes`): the images'
+    // means are these colours and roughnesses. Their ids are stable.
+    metal("steel_bead_blasted", "Steel - Bead Blasted", 0xb4b8be, 0.6),
+    metal("steel_milled", "Steel - Milled", 0xb4b8be, 0.32),
+    metal("steel_turned", "Steel - Turned", 0xb4b8be, 0.26),
+    metal(
+        "steel_engine_turned",
+        "Steel - Engine Turned",
+        0xb4b8be,
+        0.24,
+    ),
+    metal("aluminum_polished", "Aluminum - Polished", 0xd2d6dc, 0.12),
+    metal(
+        "aluminum_bead_blasted",
+        "Aluminum - Bead Blasted",
+        0xd2d6dc,
+        0.6,
+    ),
+    metal("aluminum_milled", "Aluminum - Milled", 0xd2d6dc, 0.32),
+    metal("aluminum_turned", "Aluminum - Turned", 0xd2d6dc, 0.26),
+    metal(
+        "aluminum_engine_turned",
+        "Aluminum - Engine Turned",
+        0xd2d6dc,
+        0.24,
+    ),
+    metal("brass_bead_blasted", "Brass - Bead Blasted", 0xc8a84b, 0.6),
+    metal("brass_milled", "Brass - Milled", 0xc8a84b, 0.32),
+    metal("brass_turned", "Brass - Turned", 0xc8a84b, 0.26),
+    metal(
+        "brass_engine_turned",
+        "Brass - Engine Turned",
+        0xc8a84b,
+        0.24,
+    ),
+    metal("copper_polished", "Copper - Polished", 0xc06c3e, 0.12),
+    metal(
+        "copper_bead_blasted",
+        "Copper - Bead Blasted",
+        0xc06c3e,
+        0.6,
+    ),
+    metal("copper_milled", "Copper - Milled", 0xc06c3e, 0.32),
+    metal("copper_turned", "Copper - Turned", 0xc06c3e, 0.26),
+    metal(
+        "copper_engine_turned",
+        "Copper - Engine Turned",
+        0xc06c3e,
+        0.24,
+    ),
 ];
 
 /// The looks the library took with the woods and panels (mitcad#1552, the
@@ -1214,7 +1279,8 @@ pub fn library() -> &'static [Appearance] {
                 transmission: e.transmission,
                 coat: e.coat,
                 emission: e.emission,
-                texture: wood_textures::texture(e.id),
+                texture: wood_textures::texture(e.id)
+                    .or_else(|| metal_finishes::texture(e.id, srgb(e.rgb))),
                 ..Appearance::default()
             })
             .collect()
@@ -1229,11 +1295,14 @@ pub fn library_appearance(id: &str) -> Option<&'static Appearance> {
 
 /// Whether the library took `id` after designs could have used it for an
 /// appearance of their own (mitcad#1133): the `filament_*` colours, and
-/// the woods' and panels' looks of mitcad#1552 and mitcad#7578. A
-/// design file reader gives such an appearance of a design a free id; one
-/// with another library id is refused, as no design could save it.
+/// the woods' and panels' looks of mitcad#1552 and mitcad#7578, and the
+/// metals' finishes of mitcad#8222. A design file reader gives such an
+/// appearance of a design a free id; one with another library id is
+/// refused, as no design could save it.
 pub fn library_id_taken_later(id: &str) -> bool {
-    (id.starts_with("filament_") || WOOD_LOOKS_TAKEN_LATER.contains(&id))
+    (id.starts_with("filament_")
+        || WOOD_LOOKS_TAKEN_LATER.contains(&id)
+        || metal_finishes::is_finish(id))
         && library_appearance(id).is_some()
 }
 

@@ -6,16 +6,22 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
+#include <BRep_Tool.hxx>
 #include <TopExp.hxx>
+#include <gp_Pnt.hxx>
 
 #include "check.hpp"
 #include "mitcad/geometry/boolean.hpp"
 #include "mitcad/geometry/dressup.hpp"
+#include "mitcad/geometry/pattern.hpp"
 #include "mitcad/geometry/persist.hpp"
 #include "mitcad/geometry/query.hpp"
+#include "../src/util.hpp"
 
 namespace test {
 namespace {
@@ -151,6 +157,115 @@ void test_round_trip_keeps_names_and_measures() {
   check_same(*direct, *again);
 }
 
+// mitcad#8151 (W-663): a join that merges faces of two bodies keeps what its
+// vertices were called before the merge, also stored. Two flush blocks, the
+// second narrower and 1 mm in the first: their tops are three pieces before the
+// merge (the first's, the shared, the second's) and one face after it.
+void test_names_before_a_merge_are_kept() {
+  const ShapePtr first = extrude("F2", {rectangle(1, 0, 0, 10, 10)}, 0, 5);
+  const ShapePtr second = extrude("F4", {rectangle(5, 9, 2, 11, 8)}, 0, 5);
+  const ShapePtr joined = boolean(BooleanOp::Join, {first.get()}, *second).pieces.at(0).shape;
+  const std::string top = end_cap("F2", 1);
+  const std::string other = end_cap("F4", 5);
+  // The corner at (10, 2, 5), which stays: a piece of the name's is no face now.
+  const std::string stays = make_vertex_name({top + "#0", top + "#1", other + "#1", side("F2", 1, 1), side("F4", 5, 0)});
+  // The point at (9, 2, 5) between the first two pieces, gone with the merge.
+  const std::string gone = make_vertex_name({top + "#0", top + "#1"});
+  // The first corner by a piece of a side that was whole before the merge too
+  // (the reported name), and by one of the top, which was in other pieces.
+  const std::string numbered =
+      make_vertex_name({top + "#0", top + "#1", other + "#1", side("F2", 1, 1), side("F4", 5, 0) + "#1"});
+  const std::string renumbered =
+      make_vertex_name({top + "#0", top + "#7", other + "#1", side("F2", 1, 1), side("F4", 5, 0)});
+  const ShapePtr stored = deserialize_shape(serialize_shape(*joined));
+  Shape anew(joined->occt(), named_faces(*joined));
+  CHECK(anew.former_vertex(stays) == -1);
+  anew.take_former_names(*joined);
+  for (const Shape* shape : {static_cast<const Shape*>(joined.get()), static_cast<const Shape*>(stored.get()),
+                             static_cast<const Shape*>(&anew)}) {
+    CHECK(shape->find_vertices(stays).empty());
+    const int found = shape->former_vertex(stays);
+    CHECK(found >= 0);
+    if (found >= 0) {
+      const gp_Pnt at = BRep_Tool::Pnt(shape->vertex(found));
+      CHECK(at.Distance(gp_Pnt(10.0, 2.0, 5.0)) < 1.0e-6);
+      CHECK(shape->find_vertices(shape->vertex_name(found)) == std::vector<int>{found});
+    }
+    CHECK(shape->former_vertex(gone) == -1);
+    CHECK(shape->former_vertex(numbered) == -1);
+    CHECK(shape->former_vertex(numbered, {side("F4", 5, 0) + "#1"}) == found);
+    CHECK(shape->former_vertex(renumbered, {top + "#7"}) == -1);
+  }
+}
+
+// The names of `base` and its pieces "#0" to "#2".
+NameList with_pieces(const std::string& base) { return {base, base + "#0", base + "#1", base + "#2"}; }
+
+// What the edges between pieces of the faces `a` and of the faces `b` meant
+// before the merge: each part of the edge they are now, with that edge.
+std::map<int, std::set<int>> parts_of_edges(const Shape& shape, const NameList& a, const NameList& b, int parts) {
+  std::map<int, std::set<int>> found;
+  for (const std::string& first : a) {
+    for (const std::string& second : b) {
+      for (const std::string& one : with_pieces(first)) {
+        for (const std::string& other : with_pieces(second)) {
+          const Shape::FormerFound edge_then = shape.former_edge(edge(one, other));
+          if (edge_then.index >= 0) {
+            CHECK(edge_then.parts == parts);
+            found[edge_then.index].insert(edge_then.part);
+          }
+        }
+      }
+    }
+  }
+  return found;
+}
+
+// W-768: the same two blocks, flush at the back too. The back edge of the top
+// was three edges before the merge and is one: each is known as a part of it.
+// The top's edge at the far end is the one it was. So the pieces of the top
+// themselves, after a join and after a union of bodies, stored, and after a
+// later cut; a cut through the edge or its face ends that.
+void test_edges_and_faces_before_a_merge_are_kept() {
+  const ShapePtr first = extrude("F2", {rectangle(1, 0, 0, 10, 10)}, 0, 5);
+  const ShapePtr second = extrude("F4", {rectangle(5, 9, 2, 11, 8)}, 0, 5);
+  const NameList tops = {end_cap("F2", 1), end_cap("F4", 5)};
+  const NameList backs = {side("F2", 1, 2), side("F4", 5, 2)};
+  const ShapePtr joined = boolean(BooleanOp::Join, {first.get()}, *second).pieces.at(0).shape;
+  const ShapePtr united = unite({first.get(), second.get()});
+  const ShapePtr stored = deserialize_shape(serialize_shape(*joined));
+  const ShapePtr pocket = extrude("F6", {rectangle(20, 4, 4, 1, 1)}, 4, 6);
+  const ShapePtr later = boolean(BooleanOp::Cut, {joined.get()}, *pocket).pieces.at(0).shape;
+  for (const ShapePtr& shape : {joined, united, stored, later}) {
+    const std::map<int, std::set<int>> back = parts_of_edges(*shape, tops, backs, 3);
+    CHECK(back.size() == 1);
+    for (const auto& [index, parts] : back) {
+      CHECK(parts == std::set<int>({0, 1, 2}));
+      CHECK_NEAR(detail::shape_place(shape->edge(index)).size, 20.0);
+    }
+    const std::string end = edge(tops[1], side("F4", 5, 1));
+    const Shape::FormerFound same = shape->former_edge(end);
+    CHECK(same.parts == 1);
+    CHECK(shape->find_edges(end) == std::vector<int>{same.index});
+    std::set<int> pieces;
+    for (const std::string& top : tops) {
+      CHECK(shape->former_face(top).index == -1);
+      for (const std::string& piece : with_pieces(top)) {
+        const Shape::FormerFound found = shape->former_face(piece);
+        if (found.index >= 0) {
+          CHECK(found.parts == 3);
+          CHECK(shape->matching_faces(top) == std::vector<int>{found.index});
+          pieces.insert(found.part);
+        }
+      }
+    }
+    CHECK(pieces == std::set<int>({0, 1, 2}));
+  }
+  const ShapePtr notch = extrude("F7", {rectangle(30, 4, 9, 1, 2)}, 4, 6);
+  const ShapePtr notched = boolean(BooleanOp::Cut, {joined.get()}, *notch).pieces.at(0).shape;
+  CHECK(parts_of_edges(*notched, tops, backs, 3).empty());
+}
+
 void test_notes_and_unnamed_faces() {
   const ShapePtr block = extrude("F2", {rectangle(1, 0, 0, 10, 10)}, 0, 5);
   // Faces without names stay without; notes and infos come back.
@@ -198,6 +313,8 @@ void test_build_id() {
 
 void persist_tests() {
   guarded("round trip", test_round_trip_keeps_names_and_measures);
+  guarded("names before a merge", test_names_before_a_merge_are_kept);
+  guarded("edges and faces before a merge", test_edges_and_faces_before_a_merge_are_kept);
   guarded("derived names", test_derived_names_are_kept);
   guarded("notes", test_notes_and_unnamed_faces);
   guarded("damaged", test_damaged_bytes_are_refused);

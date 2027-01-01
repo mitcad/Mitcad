@@ -2,6 +2,7 @@
 #include "varied_folds.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <initializer_list>
@@ -13,9 +14,12 @@
 #include <BRepAdaptor_Curve.hxx>
 #include <Bnd_Box.hxx>
 #include <GeomAbs_CurveType.hxx>
+#include <TopLoc_Location.hxx>
+#include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Quaternion.hxx>
+#include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 #include <gp_XYZ.hxx>
 
@@ -37,6 +41,20 @@ constexpr double kMeets = 1.0e-6;
 // A copy whose plane's normal runs along the path by less than this lies
 // along the path.
 constexpr double kEdgeOn = 1.0e-6;
+
+// (mitcad#8093) The pieces a straight curve's walls are taken in from one copy
+// to the next (they are twisted), and how near (mm) open curves lie to a plane
+// to lie in it.
+constexpr int kLineSteps = 8;
+constexpr double kInPlane = 1.0e-5;
+
+// (mitcad#8093) The copies of open curves looked at along a curve of the path;
+// fold_in_bend() looks between them too.
+constexpr int kCurveCopies = 64;
+
+// (mitcad#8093) Along a path in no plane open curves past the center of a bend
+// by less than this share of their reach touch it.
+constexpr double kCarriedTouch = 1.0e-4;
 
 // The frame of a copy: the path's, turned about the path as the copy is.
 gp_Ax3 turned_frame(const ProfileCopies& copies, std::size_t i) {
@@ -479,6 +497,9 @@ CopyCrossings crossings_between(const ProfileCopies& copies, std::size_t first, 
       return found;
     }
   }
+  // (mitcad#8102) Round a whole closed path the last slab is the first one's
+  // neighbour too.
+  const bool around = copies.around && first == 0 && last + 1 == copies.stations.size();
   // From the start on: a cut where the loft would come to a part of the piece
   // it may meet.
   std::size_t start = 0;
@@ -488,6 +509,14 @@ CopyCrossings crossings_between(const ProfileCopies& copies, std::size_t first, 
       if (a + 1 == b) {
         // Neighbours share a copy: only their other copies can meet.
         comes_near = meeting(a, b + 1) || comes_near;
+        continue;
+      }
+      if (around && a == 0 && b + 1 == slabs) {
+        comes_near = meeting(1, b) || comes_near;
+        continue;
+      }
+      // (The other way round, over the copy where it closes.)
+      if (around && (stretch.parts(a, b, b + 1, a, a + 1) || stretch.parts(b + 1, b, b + 1, a, a + 1))) {
         continue;
       }
       if (level && plain_curve(spine, copies.stations[first + a], copies.stations[first + b + 1]) >= 0) {
@@ -515,6 +544,219 @@ CopyCrossings crossings_between(const ProfileCopies& copies, std::size_t first, 
     }
   }
   return found;
+}
+
+gp_Dir normal_of_curves(const std::vector<TopoDS_Edge>& edges, const gp_Pln& plane, const gp_Dir& along) {
+  for (const TopoDS_Edge& edge : edges) {
+    const BRepAdaptor_Curve curve(edge);
+    const double first = curve.FirstParameter();
+    const double last = curve.LastParameter();
+    for (int k = 0; k <= kEdgeSamples; ++k) {
+      if (plane.Distance(curve.Value(first + (last - first) * k / kEdgeSamples)) > kInPlane) {
+        return along;
+      }
+    }
+  }
+  return plane.Axis().Direction();
+}
+
+std::optional<BendFold> fold_of_curves(const Spine& spine, double at, const std::vector<TopoDS_Edge>& edges,
+                                       const gp_Dir& normal) {
+  ProfileCopies copies;
+  copies.spine = &spine;
+  copies.normal = normal;
+  // (Along a line nothing bends between the copies at its ends.)
+  copies.stations = {0.0, at, spine.length()};
+  for (int i = 0; i < spine.edge_count(); ++i) {
+    const int steps = spine.edge_straight(i) ? 1 : kCurveCopies;
+    for (int k = 0; k < steps; ++k) {
+      copies.stations.push_back(spine.edge_start(i) + spine.edge_length(i) * k / steps);
+    }
+  }
+  const double same = 1.0e-9 * std::max(1.0, spine.length());
+  std::sort(copies.stations.begin(), copies.stations.end());
+  copies.stations.erase(std::unique(copies.stations.begin(), copies.stations.end(),
+                                    [same](double a, double b) { return b - a <= same; }),
+                        copies.stations.end());
+  for (std::size_t i = 0; i < copies.stations.size(); ++i) {
+    if (std::abs(copies.stations[i] - at) < std::abs(copies.stations[copies.own] - at)) {
+      copies.own = i;
+    }
+  }
+  const gp_Dir tangent = spine.tangent(copies.stations[copies.own]);
+  const std::optional<gp_Dir> plane = spine.plane_normal();
+  copies.frames = follow_frames(spine, copies.stations[copies.own],
+                                plane ? plane->Crossed(tangent) : any_normal(tangent), copies.stations);
+  copies.angles.assign(copies.stations.size(), 0.0);
+  if (!plane) {
+    // (The kernel's frames along a path in no plane are its own.)
+    copies.touch = std::max(kAxisTouch, kCarriedTouch * reach_within(edges, spine.point(at)));
+  }
+  for (std::size_t i = 0; i < copies.stations.size(); ++i) {
+    if (i == copies.own) {
+      copies.edges.push_back(edges);
+      continue;
+    }
+    gp_Trsf move;
+    move.SetDisplacement(copies.frames[copies.own], copies.frames[i]);
+    std::vector<TopoDS_Edge> placed;
+    for (const TopoDS_Edge& edge : edges) {
+      placed.push_back(TopoDS::Edge(edge.Moved(TopLoc_Location(move))));
+    }
+    copies.edges.push_back(std::move(placed));
+  }
+  return fold_in_bend(copies);
+}
+
+void WallTriangles::add(const ProfileCopies& copies) {
+  // The points of a copy, the same ones on every copy, edge by edge.
+  const auto points_of = [&copies](std::size_t i) {
+    std::vector<std::vector<gp_Pnt>> rows;
+    for (const TopoDS_Edge& edge : copies.edges[i]) {
+      const BRepAdaptor_Curve curve(edge);
+      const int steps = curve.GetType() == GeomAbs_Line ? kLineSteps : kEdgeSamples;
+      const double first = curve.FirstParameter();
+      const double last = curve.LastParameter();
+      std::vector<gp_Pnt> row;
+      for (int k = 0; k <= steps; ++k) {
+        row.push_back(curve.Value(first + (last - first) * k / steps));
+      }
+      rows.push_back(std::move(row));
+    }
+    return rows;
+  };
+  const auto together = [](const std::vector<std::vector<gp_Pnt>>& rows) {
+    std::vector<gp_Pnt> all;
+    for (const std::vector<gp_Pnt>& row : rows) {
+      all.insert(all.end(), row.begin(), row.end());
+    }
+    return all;
+  };
+  const std::size_t start = m_slabs.size();
+  std::vector<std::vector<gp_Pnt>> before = points_of(0);
+  for (std::size_t i = 1; i < copies.stations.size(); ++i) {
+    std::vector<std::vector<gp_Pnt>> here = points_of(i);
+    Slab slab;
+    slab.from = together(before);
+    slab.to = together(here);
+    slab.at = copies.spine->point((copies.stations[i - 1] + copies.stations[i]) / 2.0);
+    for (std::size_t e = 0; e < std::min(before.size(), here.size()); ++e) {
+      const std::vector<gp_Pnt>& a = before[e];
+      const std::vector<gp_Pnt>& b = here[e];
+      for (std::size_t k = 0; k + 1 < std::min(a.size(), b.size()); ++k) {
+        for (const std::array<gp_Pnt, 3>& corners :
+             {std::array<gp_Pnt, 3>{{a[k], a[k + 1], b[k]}}, std::array<gp_Pnt, 3>{{a[k + 1], b[k + 1], b[k]}}}) {
+          slab.triangles.push_back({corners, box_of(corners)});
+        }
+      }
+    }
+    before = std::move(here);
+    if (slab.triangles.empty()) {
+      continue;
+    }
+    slab.box = slab.triangles.front().box;
+    for (const Triangle& triangle : slab.triangles) {
+      for (int axis = 1; axis <= 3; ++axis) {
+        slab.box.low.SetCoord(axis, std::min(slab.box.low.Coord(axis), triangle.box.low.Coord(axis)));
+        slab.box.high.SetCoord(axis, std::max(slab.box.high.Coord(axis), triangle.box.high.Coord(axis)));
+      }
+    }
+    m_slabs.push_back(std::move(slab));
+  }
+  if (copies.around && m_slabs.size() > start) {
+    m_slabs.back().closes = start;
+  }
+}
+
+std::optional<gp_Pnt> WallTriangles::crossing() const {
+  for (std::size_t b = 1; b < m_slabs.size(); ++b) {
+    throw_if_cancelled();
+    for (std::size_t a = 0; a < b; ++a) {
+      if (m_slabs[b].closes != a && !apart(m_slabs[a].box, m_slabs[b].box) && !share_copy(m_slabs[a], m_slabs[b]) &&
+          cross(m_slabs[a], m_slabs[b])) {
+        return m_slabs[b].at;
+      }
+    }
+  }
+  return std::nullopt;
+}
+
+WallTriangles::Box WallTriangles::box_of(const std::array<gp_Pnt, 3>& corners) {
+  Box box{corners[0].XYZ(), corners[0].XYZ()};
+  for (const gp_Pnt& corner : corners) {
+    for (int axis = 1; axis <= 3; ++axis) {
+      box.low.SetCoord(axis, std::min(box.low.Coord(axis), corner.Coord(axis)));
+      box.high.SetCoord(axis, std::max(box.high.Coord(axis), corner.Coord(axis)));
+    }
+  }
+  return box;
+}
+
+bool WallTriangles::apart(const Box& a, const Box& b) {
+  for (int axis = 1; axis <= 3; ++axis) {
+    if (a.high.Coord(axis) < b.low.Coord(axis) || b.high.Coord(axis) < a.low.Coord(axis)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool WallTriangles::share_copy(const Slab& a, const Slab& b) {
+  const auto same = [](const std::vector<gp_Pnt>& one, const std::vector<gp_Pnt>& other) {
+    return one.size() == other.size() &&
+           std::equal(one.begin(), one.end(), other.begin(),
+                      [](const gp_Pnt& p, const gp_Pnt& q) { return p.Distance(q) <= kMeets; });
+  };
+  return same(a.to, b.from) || same(a.from, b.from) || same(a.to, b.to) || same(a.from, b.to);
+}
+
+// Whether the line from p to q goes through the triangle from one side of it to
+// the other. (Where it goes through the triangle's border it does too: walls
+// that cross evenly do so along the borders of their triangles.)
+bool WallTriangles::pierces(const gp_Pnt& p, const gp_Pnt& q, const Triangle& triangle) {
+  const auto& [a, b, c] = triangle.corners;
+  const gp_Vec across = gp_Vec(a, b).Crossed(gp_Vec(a, c));
+  const double size = across.Magnitude();
+  if (size <= kMeets * kMeets) {
+    return false;
+  }
+  const gp_Vec normal = across / size;
+  const double from = gp_Vec(a, p).Dot(normal);
+  const double to = gp_Vec(a, q).Dot(normal);
+  if (!(std::min(from, to) < -kMeets && std::max(from, to) > kMeets)) {
+    return false;
+  }
+  const gp_Pnt at = p.Translated(gp_Vec(p, q) * (from / (from - to)));
+  const auto inside = [&](const gp_Pnt& one, const gp_Pnt& other) {
+    return gp_Vec(one, other).Crossed(gp_Vec(one, at)).Dot(normal) >= -1.0e-9 * size;
+  };
+  return inside(a, b) && inside(b, c) && inside(c, a);
+}
+
+bool WallTriangles::cross(const Slab& a, const Slab& b) {
+  std::vector<const Triangle*> beside;
+  for (const Triangle& triangle : b.triangles) {
+    if (!apart(triangle.box, a.box)) {
+      beside.push_back(&triangle);
+    }
+  }
+  for (const Triangle& one : a.triangles) {
+    if (beside.empty() || apart(one.box, b.box)) {
+      continue;
+    }
+    for (const Triangle* other : beside) {
+      if (apart(one.box, other->box)) {
+        continue;
+      }
+      for (std::size_t k = 0; k < 3; ++k) {
+        if (pierces(one.corners[k], one.corners[(k + 1) % 3], *other) ||
+            pierces(other->corners[k], other->corners[(k + 1) % 3], one)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
 }
 
 } // namespace mitcad::geometry::detail

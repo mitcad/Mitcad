@@ -34,7 +34,7 @@ for _name in [n for n in os.environ if n.startswith("MITCAD_")]:
 FUNCTIONS = (
     "now_us", "seconds_since", "record", "epoch_now", "ui_starts_row", "ui_phase", "run_ui_script", "ui_limit", "run_ui",
     "ui_nodes", "ui_local_first", "ui_host_order", "ui_reruns_on_nodes", "ui_host_lost", "ui_host_open",
-    "ui_host_suits", "ui_started", "ui_admits", "ui_run_line", "reap_ui", "ui_ended", "ui_round", "ui_start",
+    "ui_host_suits", "ui_here_read", "ui_started", "ui_admits", "ui_run_line", "reap_ui", "ui_ended", "ui_round", "ui_start",
     "ui_queue_state", "ui_round_queue", "ui_step",
 )
 
@@ -54,6 +54,7 @@ QUEUE=1 STEPS_QUEUED=1 UI_LOCAL_AFTER="" UI_BESIDE_NODES=()
 UI_LAYOUT_FINGERPRINT=unknown UI_PASSED=$LOGS/passed
 UI_HOSTS=(local) UI_NODES_ASKED=0
 declare -A UI_HOST_NAME=([local]=local) UI_HOST UI_ON UI_PIDS UI_FINGERPRINTS UI_FIRST_BESIDE UI_BESIDE UI_ROOM LAST
+declare -A UI_HERE_ONLY UI_ALONE
 UI_RUNNING=0 UI_AGAIN=() UI_RETRYING=0 UI_GDB_LATER=() UI_DROP_LEADS=()
 take_lock() { :; }
 bg_runs() { return 1; }
@@ -69,11 +70,12 @@ sleep() { command sleep 0.05; }
 
 # A stand-in UI test: the exit status of its next run from plan/<name> (a
 # line a run, 0 after the last), and a line for each run in ran/<name>; with a
-# file goals-<name>, the run's goal line.
+# file goals-<name>, the run's goal line, with a file says-<name>, its text.
 UI_TEST = """#!/usr/bin/env bash
 n=$(grep -c . "$STUB_DIR/ran/{name}")
 echo run >> "$STUB_DIR/ran/{name}"
 [ ! -s "$STUB_DIR/goals-{name}" ] || echo "goal: run $((n + 1)) $(cat "$STUB_DIR/goals-{name}")"
+[ ! -s "$STUB_DIR/says-{name}" ] || cat "$STUB_DIR/says-{name}"
 command sleep 0.1
 exit "$(sed -n "$((n + 1))p" "$STUB_DIR/plan/{name}" | grep . || echo 0)"
 """
@@ -101,10 +103,17 @@ elif args[0] == "--ui-rooms":
     print("\\n".join(lines("rooms")))
 elif args[0] == "--cluster-nodes":
     print("\\n".join(lines("nodes")))
+elif args[0] == "--help":
+    print("\\n".join(lines("help")))
 elif args[0] == "--on-node":
-    address, log, command = args[1], args[3], args[5:]
+    address, log, command = args[1], args[3], args[args.index("--") + 1:]
     if address in lines("lost"):
         sys.exit(75)
+    with open(os.path.join(stub, "on-node"), "a", encoding="utf-8") as f:
+        f.write(json.dumps(args[4:]) + "\\n")
+    if lines("usage"):
+        with open(log + ".usage", "w", encoding="utf-8") as f:
+            f.write(lines("usage")[0] + "\\n")
     with open(log, "wb") as f:
         sys.exit(subprocess.run(command, stdout=f, stderr=f).returncode)
 elif args[0] == "--queue-ui":
@@ -119,7 +128,7 @@ elif args[0] == "--queue-ui":
     if "all" in lines("silent") or str(len(lines("asks"))) in lines("silent"):
         sys.exit(3)
     on = dict((h, sum(1 for r in running if r[1] == h)) for h in hosts)
-    for name, _, room, here, _ in ready:
+    for name, _, room, here, *_ in ready:
         free = sorted((n, h) for h, n in on.items() if room != "0" or n == 0)
         if here == "1" or not hosts or name in lines("only-here"):
             print(name + "\\tlocal")
@@ -182,11 +191,13 @@ class UiStep(unittest.TestCase):
         with open(os.path.join(self.root, name), encoding="utf-8") as f:
             return f.read()
 
-    def step(self, plan, nodes=NODES, body="ui_step\n", env=None, **stub):
+    def step(self, plan, nodes=NODES, body="ui_step\n", env=None, marked=(), headers=None, **stub):
         """Runs the UI step on the tests of `plan` (name: its runs' exit
-        statuses) and returns its output's lines."""
+        statuses), those in `marked` with the mark of a test for this machine
+        only, those in `headers` with that header, and returns its output's lines."""
         for name, statuses in plan.items():
-            self.write("tools/ui-%s-test.sh" % name, UI_TEST.replace("{name}", name))
+            mark = "# check-all here only: a stand-in's reason\n" if name in marked else (headers or {}).get(name, "")
+            self.write("tools/ui-%s-test.sh" % name, UI_TEST.replace("{name}", name).replace("\n", "\n" + mark, 1))
             self.write("stub/plan/" + name, "".join("%d\n" % s for s in statuses))
             self.write("stub/ran/" + name, "")
         self.write("stub/nodes", nodes)
@@ -234,6 +245,27 @@ class UiStep(unittest.TestCase):
         self.assertEqual([(n, a, h, st) for n, a, h, _, _, st in self.starts()],
                          [("ui-pick", 1, "10.0.0.7", 75), ("ui-pick", 2, "local", 0)])
 
+    def test_a_nodes_time_limit_and_wait(self):
+        # W-540: the node's side keeps the limit, and what the test waited for
+        # a processor there goes to the test runner; an older runner does neither.
+        usage = "1.500 4096 2.500\n"
+        node = "10.0.0.7\tnode-7\n"
+        header = {"pick": "# check-all time limit: 20\n"}
+        for help_text, options, command, row in (
+                ("--time-limit SECS\n", ["--time-limit", "20"], ["bash"], ["1.500", "2.500"]),
+                ("--on-node ADDRESS\n", [], ["timeout", "-k", "30", "20", "bash"], ["1.500"])):
+            with self.subTest(help_text=help_text):
+                self.write("stub/on-node", "")
+                self.step({"pick": [0]}, nodes=node, headers=header, help=help_text,
+                          usage=usage if options else "1.500 4096\n")
+                asked = json.loads(self.read("stub/on-node"))
+                self.assertEqual(asked, options + ["--"] + command + ["tools/ui-pick-test.sh"])
+                rows = [x.split("\t") for x in self.read("build/check-logs/ui-runs.tsv").splitlines()]
+                self.assertEqual([r[4:] for r in rows], [["10.0.0.7"] + row])
+        # Lost there and run here: nothing of a node's wait.
+        self.step({"pick": [0]}, nodes=node, headers=header, help="--time-limit SECS\n", usage=usage, lost="10.0.0.7\n")
+        self.assertEqual({len(x.split("\t")) for x in self.read("build/check-logs/ui-runs.tsv").splitlines()}, {6})
+
     def test_a_round_without_failures_or_nodes(self):
         out = self.step({"pick": [0], "sweep": [0]}, nodes="",
                         body="QUEUE=0 STEPS_QUEUED=0\necho 'ui-old 1 local 1 2 0' > \"$LOGS/ui-starts.tsv\"\nui_step\n")
@@ -255,6 +287,31 @@ class UiStep(unittest.TestCase):
                          ["ui-dense (FAIL): the failure line", "      goal: run 1 of the scene"])
         self.assertNotIn("run 1", self.read("build/check-logs/ui-dense.log"))
 
+    def test_a_test_that_left_itself_out_is_no_pass(self):
+        # mitcad#8083: 1 s without its private file stood in the history as a
+        # run, and the first real one as a slowdown. A part left out is a run.
+        said = {"reported": "PASS: the reported design (skipped)", "wayland": "PASS: on Wayland (not run here)",
+                "screens": "skipped: xrandr missing", "live": "SKIP: no broker",
+                "part": "skip the reported design\nPASS: the rest, 2 items (1 skipped), as before"}
+        out = self.step({name: [0] for name in said},
+                        body="BUILT=1 UI_LAYOUT_FINGERPRINT=known\nmkdir -p \"$UI_PASSED\"\n"
+                             "for t in \"${UI_TESTS[@]}\"; do UI_FINGERPRINTS[$t]=sources; : > \"$UI_PASSED/$t\"; done\n"
+                             "ui_step\n",
+                        **{"says_" + name: text + "\n" for name, text in said.items()})
+        left_out = {"ui-" + name: name != "part" for name in said}
+        self.assertEqual({n: r for n, r in self.results().items() if n in left_out},
+                         {n: "skipped" if left else "ok" for n, left in left_out.items()})
+        # What the history's ui_runs and the test runner's profile are made of.
+        status = {n: 77 if left else 0 for n, left in left_out.items()}
+        self.assertEqual({n: st for n, *_, st in self.starts()}, status)
+        self.assertEqual({x.split("\t")[0]: int(x.split("\t")[1])
+                          for x in self.read("build/check-logs/ui-runs.tsv").splitlines()}, status)
+        # No pass is kept for its sources, so it runs once its file is there.
+        self.assertEqual({n: self.read("build/check-logs/passed/" + n[3:]) for n in left_out},
+                         {n: "" if left else "sources\n" for n, left in left_out.items()})
+        self.assertTrue([x for x in out if x.startswith("   skipped ui-reported (")
+                         and x.endswith("PASS: the reported design (skipped)")], out)
+
     def test_one_answer_that_does_not_come_leaves_the_queue_in_charge(self):
         # mitcad#7521: after one late answer the UI tests went on by the
         # script's own order and shared the nodes with tests they did not count.
@@ -268,6 +325,72 @@ class UiStep(unittest.TestCase):
                         env={"MITCAD_UI_QUEUE_WAIT": "0"})
         self.assertEqual(len([x for x in out if own_order in x]), 1, out)
         self.assertEqual({st for *_, st in self.starts()}, {0})
+
+    def test_a_test_with_the_mark_runs_only_on_this_machine(self):
+        # By the queue's order and by the script's own; the marks are read once,
+        # with one grep.
+        counted = ('grep() { [[ $* != *"check-all here only"* ]] || echo read >> "$STUB_DIR/mark-reads"\n'
+                   '  command grep "$@"; }\n')
+        for order in ("", "QUEUE=0\n"):
+            with self.subTest(order=order):
+                self.write("stub/mark-reads", "")
+                self.step({"gpu": [1, 0], "pick": [0], "sweep": [0]}, body=counted + order + "ui_step\n",
+                          marked=("gpu",))
+                hosts = {(n, a): h for n, a, h, _, _, _ in self.starts()}
+                self.assertEqual((hosts[("ui-gpu", 1)], hosts[("ui-gpu", 2)]), ("local", "local"))
+                self.assertNotIn("local", (hosts[("ui-pick", 1)], hosts[("ui-sweep", 1)]))
+                self.assertEqual(self.read("stub/mark-reads"), "read\n")
+
+    def test_a_test_marked_alone_goes_to_the_queue_as_one(self):
+        # W-141: the mark holds over a learnt room, and for the Docked twin.
+        out = self.step({"speed": [0], "speed-docked": [0], "pick": [0]}, rooms="ui-speed\t3\nui-pick\t4\n",
+                        headers={"speed": "# check-all alone: a stand-in's reason\n",
+                                 "speed-docked": "# check-all docked pass of: speed\n"})
+        asks = [json.loads(x) for x in self.read("stub/asks").splitlines()]
+        self.assertEqual({r[0]: (r[2], r[5]) for r in asks[0]["ready"]},
+                         {"speed": ("0", "1"), "speed-docked": ("0", "1"), "pick": ("4", "0")})
+        # Which of them a later ask still finds running is the machine's.
+        self.assertLessEqual({(r[0], r[2], r[4]) for ask in asks for r in ask["running"]},
+                             {("speed", "0", "1"), ("speed-docked", "0", "1"), ("pick", "4", "0")})
+        self.assertEqual([x for x in out if x.startswith("== UI tests that run alone")],
+                         ["== UI tests that run alone on their host (their header line \"# check-all alone:\"):"
+                          " ui-speed ui-speed-docked"])
+
+    def test_the_queue_state_of_2000_waiting_tests_starts_no_process(self):
+        # With a grep for each waiting test the queue was asked every 5 to 6 s
+        # instead of every second, and the machines stood nearly empty.
+        # A command outside the shell is not found and noted; a subshell is
+        # noted by its first command.
+        out = self.step({"gpu": [0]}, marked=("gpu",), body=r"""
+names=(gpu)
+for ((i = 1; i < 2000; i++)); do names+=("made-up-$i"); done
+UI_PIDS[1]=pick
+UI_HOST[pick]=10.0.0.7
+LAST[ui-made-up-1]=7
+UI_ROOM[made-up-1]=3
+ui_here_read
+start=$(now_us)
+for ((i = 0; i < 200; i++)); do command sleep 0; done
+control=$(($(now_us) - start))
+start=$(now_us)
+ui_queue_state "${names[@]}" > "$LOGS/state.tsv"
+took=$(($(now_us) - start))
+[ "$took" -lt "$control" ] || echo "slow: $took us, 200 processes $control us"
+: > "$LOGS/processes"
+command_not_found_handle() { echo "$1" >> "$LOGS/processes"; return 127; }
+set -T
+PATH=/nonexistent
+trap '[ "$BASHPID" = "$$" ] || echo "$BASH_COMMAND" >> "$LOGS/processes"' DEBUG
+ui_queue_state "${names[@]}" > "$LOGS/state-counted.tsv"
+trap - DEBUG
+""")
+        self.assertEqual(out, [])
+        self.assertEqual(self.read("build/check-logs/processes").splitlines()[:5], [])
+        state = self.read("build/check-logs/state.tsv").splitlines()
+        self.assertEqual(self.read("build/check-logs/state-counted.tsv").splitlines(), state)
+        self.assertEqual(state[:3], ["ready\tgpu\t\t\t1\t0\t0", "ready\tmade-up-1\t7\t3\t0\t0\t0",
+                                     "ready\tmade-up-2\t\t\t0\t0\t0"])
+        self.assertEqual((len(state), state[-1]), (2001, "running\tpick\t10.0.0.7\t\t0\t0"))
 
     def test_the_phases_stay_out_of_the_phase_file(self):
         with open(CHECK, encoding="utf-8") as f:

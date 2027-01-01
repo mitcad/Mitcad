@@ -102,10 +102,16 @@ impl Outline {
     /// Of a fitted section, moved so that `axis` of its chord is the
     /// origin; `round`: the ellipse it is, whose arc closes it.
     pub(super) fn new(section: &UnitSection, axis: f64, round: Option<Round>) -> Self {
-        let mut curves = vec![section.lower.clone(), section.upper.clone()];
-        if !section.is_sharp() {
-            let end = |n: &Nurbs| n.control[n.control.len() - 1];
-            let (a, b) = (end(&section.lower), end(&section.upper));
+        Self::of([section.upper.clone(), section.lower.clone()], axis, round)
+    }
+
+    /// [`Outline::new`] of a section's upper and lower curve.
+    pub(super) fn of([upper, lower]: [Nurbs; 2], axis: f64, round: Option<Round>) -> Self {
+        let end = |n: &Nurbs| n.control[n.control.len() - 1];
+        let (a, b) = (end(&lower), end(&upper));
+        let mut curves = vec![lower, upper];
+        // Not sharp ([`UnitSection::is_sharp`]).
+        if a != b {
             curves.push(match round {
                 Some(round) => {
                     let mut arc = round.closing();

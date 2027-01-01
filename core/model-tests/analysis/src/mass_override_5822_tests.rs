@@ -8,7 +8,9 @@
 //! values when measured alone; given centers and moments turn with a
 //! rotated placement; edits of the geometry and the material leave the
 //! measured mass, Restore takes the current ones; undo, redo, save and
-//! reopen keep them; Property Sets and the bill of materials agree.
+//! reopen keep them; Property Sets and the bill of materials agree. Each
+//! placement of a part in a nested assembly counts its manual mass
+//! (mitcad#8185).
 
 use std::f64::consts::FRAC_PI_2;
 
@@ -499,4 +501,62 @@ fn edits_keep_the_measured_mass_and_restore_takes_the_current_values() {
     assert!((mass(&doc) - current).abs() <= 1e-12);
     let file: Value = serde_json::from_str(&doc.to_json()).unwrap();
     assert_eq!(file.get("mass_overrides"), None);
+}
+
+/// A part calculated at 1 kg with a manual mass of 2 kg, placed twice in a
+/// subassembly of the design (mitcad#8185): each placement is an entry of
+/// 2 kg; 3 kg entered on one of them leaves the other, and restored it is
+/// 2 kg again. The body measured alone keeps its own calculated mass.
+#[test]
+fn each_nested_placement_of_a_part_counts_its_manual_mass() {
+    let mut doc = design();
+    command(
+        &mut doc,
+        json!({"cmd": "create_component", "name": "Assembly"}),
+    );
+    command(&mut doc, json!({"cmd": "create_component", "name": "Part"}));
+    block(&mut doc, "F1", [0.0, 0.0], 10.0);
+    command(
+        &mut doc,
+        json!({"cmd": "create_material", "id": "test_dense", "name": "Test dense", "density": 250}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "set_body_material", "uid": "F2.b0", "material": "test_dense"}),
+    );
+    root(&mut doc);
+    command(
+        &mut doc,
+        json!({"cmd": "copy_occurrence", "occurrence": "Assembly:1/Part:1",
+               "transform": {"translation": [50, 0, 0]}}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "override_mass_properties", "component": "Part", "mass": 2}),
+    );
+    let check = |doc: &Document<MockKernel>, masses: [f64; 2]| {
+        let answer = query(doc, json!({"query": "properties"}));
+        let entries = answer["overrides"].as_array().unwrap();
+        assert_eq!(entries.len(), 2, "{answer}");
+        for (entry, mass) in entries.iter().zip(masses) {
+            assert_eq!(entry["bodies"], 1, "{answer}");
+            near(&entry["mass"], mass, 1e-12);
+        }
+        near(&answer["total"]["mass"], masses[0] + masses[1], 1e-12);
+        for body in answer["bodies"].as_array().unwrap() {
+            near(&body["mass"], 1.0, 1e-9);
+        }
+    };
+    check(&doc, [2.0, 2.0]);
+    let second = doc.instances()[1].path_name.clone();
+    command(
+        &mut doc,
+        json!({"cmd": "override_mass_properties", "occurrence": second, "mass": 3}),
+    );
+    check(&doc, [2.0, 3.0]);
+    command(
+        &mut doc,
+        json!({"cmd": "restore_mass_properties", "occurrence": second}),
+    );
+    check(&doc, [2.0, 2.0]);
 }

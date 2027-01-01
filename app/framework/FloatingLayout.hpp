@@ -270,6 +270,9 @@ private:
     // A right edge panel in the left column in the last layout, for want of
     // room beside it (Sizing::leastBeside).
     bool inLeft = false;
+    // An upper right card up at the rows, beside the cube, in the last layout
+    // (cardBesideCube, mitcad#8158).
+    bool besideCube = false;
   };
   static bool inLeftColumn(const Entry& entry) { return entry.anchor == Anchor::TopLeft || entry.inLeft; }
   struct Row {

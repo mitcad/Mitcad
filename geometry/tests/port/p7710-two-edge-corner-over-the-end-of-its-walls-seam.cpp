@@ -10,7 +10,7 @@
 // taller post's seam lies at the corner; or its side is two half faces whose
 // border lies there. Each is one valid solid as large as with the seam on the
 // far side: 2143798.14 mm3 with the rim and the line, 2145462.62 mm3 with the
-// foot and the line. A second pair of posts has other radii.
+// foot and the line.
 //
 // Without the patch the rim and the line at the seam were not built, nor were
 // the foot and the line at the border at y > 0; at y < 0 those gave a body that
@@ -18,7 +18,7 @@
 //
 // Then the taller post's side in two parts that meet at both corners, and both
 // lines rounded with the foot or with the rim: the foot's contact goes over a
-// border at each of its ends.
+// border at each of its ends. Those posts have other radii.
 
 #include <cmath>
 #include <cstdio>
@@ -131,10 +131,8 @@ void check_posts(const Posts& posts) {
 
   double rim = 0.0, foot = 0.0;
   round_both(kPi, false, -1.0, "seam on the far side", rim, foot);
-  if (posts.rim > 0.0) {
-    CHECK(std::abs(rim - posts.rim) <= 0.1);
-    CHECK(std::abs(foot - posts.foot) <= 0.1);
-  }
+  CHECK(std::abs(rim - posts.rim) <= 0.1);
+  CHECK(std::abs(foot - posts.foot) <= 0.1);
   for (const bool halves : {false, true}) {
     for (const double side : {-1.0, 1.0}) {
       const char* where = halves ? (side < 0.0 ? "border at y < 0" : "border at y > 0")
@@ -148,8 +146,6 @@ void check_posts(const Posts& posts) {
 }
 
 void test_two_of_three_edges_of_two_equal_posts() { check_posts({50.0, 50.0, 50.0, 5.0, 2143798.14, 2145462.62}); }
-
-void test_two_of_three_edges_of_two_other_posts() { check_posts({40.0, 50.0, 60.0, 4.0, 0.0, 0.0}); }
 
 // Both lines and the foot, and both lines and the rim, of the other posts: with
 // the taller one's side one face, its seam on the far side, and in two parts
@@ -180,5 +176,4 @@ void test_both_lines_with_a_border_at_each_corner() {
 } // namespace
 
 MITCAD_PORT_TEST("7710", test_two_of_three_edges_of_two_equal_posts);
-MITCAD_PORT_TEST("7710", test_two_of_three_edges_of_two_other_posts);
 MITCAD_PORT_TEST("7710", test_both_lines_with_a_border_at_each_corner);

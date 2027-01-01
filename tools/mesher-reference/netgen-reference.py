@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """The stored reference meshes of the analysis mesher (mitcad#1335 section
-16, criterion 2 of section 15; mitcad#3881): Netgen, a development tool
+16, criterion 2 of section 15; mitcad#3881): the reference mesher, a development tool
 only (LGPL-2.1, never linked into MitCad, never packaged; section 3), meshes
 each body of a list at its element size once, and on request again, and its
 meshes' statistics are written as JSON for the private test files. The
 ctest cli.mesher_reference holds MitCad's analysis mesher to them
 (core/model/src/simulation/reference.rs).
 
-Run it where Netgen's Python package is installed (the netgen-mesher package
-from PyPI, in a virtual environment of its own):
+Run it where the reference mesher's Python package is installed (pip's name for
+it is netgen-mesher; in a virtual environment of its own):
 
     python3 -I tools/mesher-reference/netgen-reference.py [--cli <mitcad-cli>] <list.tsv> <out folder>
 
@@ -25,7 +25,7 @@ are read here alone, to solve on them, and by no test; index.json says so as
 "not_stored" (mitcad#7358).
 
 With --cli (mitcad#5180, the rest of criterion 2), MitCad's command line
-solves the agreed static study on Netgen's mesh with MitCad's own solver
+solves the agreed static study on the reference mesh with MitCad's own solver
 (the simulation_mesh_body query with reference_mesh, the body imported from
 the same STEP file) and the answer's displacements and stresses at the
 agreed points are written as <name>.results.json: the finite element
@@ -35,7 +35,7 @@ it has no results stands in index.json as "no_results" and is printed again at
 the end (mitcad#7318).
 
 When the study has changed and the meshes have not, solve on them again
-(mitcad#7358; Netgen is not needed, any Python 3 runs it):
+(mitcad#7358; the reference mesher is not needed, any Python 3 runs it):
 
     python3 -I tools/mesher-reference/netgen-reference.py --again <mitcad-cli> <out folder> [name ...]
 
@@ -52,10 +52,10 @@ inscribed sphere's radius over the circumscribed one's, at its lowest and
 on average, and how many elements fall in [0, 0.1), [0.1, 0.2), ... [0.9,
 1]), the same measures MitCad's mesher reports.
 
-Each <name>.mesh.json: Netgen's mesh of the body, its "nodes" (mm) and its
-"tets", each the 0-based indices of its four corners followed, when Netgen
+Each <name>.mesh.json: the reference mesh of the body, its "nodes" (mm) and its
+"tets", each the 0-based indices of its four corners followed, when the mesher
 made the mesh second order, by its six mid-edge nodes (MitCad matches each
-mid-edge node to its edge by where it lies, so Netgen's order of them does
+mid-edge node to its edge by where it lies, so the mesher's order of them does
 not matter).
 """
 
@@ -133,7 +133,7 @@ def tet_quality(p):
 
 def stored_mesh(mesh):
     """The mesh as <name>.mesh.json keeps it: its nodes and its tets (four
-    corners, then six mid-edge nodes when Netgen makes it second order;
+    corners, then six mid-edge nodes when the mesher makes it second order;
     the statistics above are of the corners, taken before)."""
     try:
         mesh.SecondOrder()
@@ -335,7 +335,7 @@ def main(argv):
                     "mesh": name + ".mesh.json", "mesh_sha256": sha256(mesh_file)}
             if body is not None:
                 case["body"] = body
-            # The finite element results on Netgen's mesh (mitcad#5180).
+            # The finite element results on the reference mesh (mitcad#5180).
             if cli is not None:
                 solve_case(cli, out, case)
             cases.append(case)

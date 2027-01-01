@@ -18,9 +18,15 @@
 // fin's top taken away (12 faces, 0.78 mm3), valid once healed as MitCad's
 // dressup heals a result BRepCheck rejects (the end faces' orientation,
 // the same with the axes parallel before the patch).
+//
+// The ball never touches the fin's top, and the edges at the fin's ends stand
+// square to its top edge: port patch 6218's second walk past the edge's ends
+// cannot succeed and took 4 s for each body (mitcad#8043). The walk's trace
+// says that it is not made.
 
 #include <cmath>
 #include <cstdio>
+#include <string>
 #include <vector>
 
 #include <BRepAlgoAPI_Cut.hxx>
@@ -34,6 +40,7 @@
 #include <gp_Trsf.hxx>
 
 #include "port_test.hpp"
+#include "traced_walk.hpp"
 
 namespace {
 
@@ -82,7 +89,10 @@ void test_fin_top_rounded_beside_a_tilted_wall() {
     if (edges.size() != 1) {
       continue;
     }
-    const TopoDS_Shape shape = port::rounded(body, edges, 2.0);
+    TopoDS_Shape      shape;
+    const std::string trace = port::traced_walk([&]() { shape = port::rounded(body, edges, 2.0); });
+    CHECK(port::times_in(trace, "contacts past the edge's ends: the faces' edges at the ends do not pass each other") > 0);
+    CHECK(port::times_in(trace, "contacts past the edge's ends: the walk over") == 0);
     CHECK(!shape.IsNull());
     if (shape.IsNull()) {
       std::fprintf(stderr, "the fin's top beside a wall tilted %g rad: not rounded\n", tilt);

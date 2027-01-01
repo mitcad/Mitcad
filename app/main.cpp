@@ -23,6 +23,7 @@
 #include <QStyle>
 #include <QStyleHints>
 #include <QSurfaceFormat>
+#include <QThreadPool>
 #include <QTimer>
 #include <QUrl>
 #include <QtGlobal>
@@ -40,6 +41,7 @@
 #include "cloud/CloudLinkData.hpp"
 #include "cloud/CloudLinks.hpp"
 #include "cloud/LinkScheme.hpp"
+#include "cloud/StartupHandover.hpp"
 #include "framework/CommandLayout.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "OcctViewer.hpp"
@@ -86,6 +88,8 @@
 #include "framework/Unfinished.hpp"
 #include "framework/UnfinishedStart.hpp"
 #include "framework/StartupPreferences.hpp"
+#include "framework/StartupSplash.hpp"
+#include "framework/StartupTimes.hpp"
 #include "framework/IconSizeStyle.hpp"
 #include "framework/Language.hpp"
 #include "framework/Numbers.hpp"
@@ -194,7 +198,9 @@ void useStoredSettings() {
 }
 
 // The application, or its import worker; main ends the process with what
-// this returns (framework/ProcessEnd.hpp).
+// this returns (framework/ProcessEnd.hpp). A start that a MitCad already
+// running or still starting takes over (a link, a second start from the
+// icon) returns 0 before it builds a window.
 int runApplication(int argc, char* argv[]) {
 #ifdef MITCAD_3DXWARE_PREVIEW
   const QDir previewData(QDir::home().filePath(QStringLiteral("Library/Application Support/") +
@@ -235,6 +241,8 @@ int runApplication(int argc, char* argv[]) {
     }
     return mitcad::runImportWorker(argc, argv);
   }
+  // Where the start's time goes, up to the first window (mitcad#8097).
+  mitcad::StartupTimes startupTimes;
   // OCCT's crash handlers on the UI thread too (on Windows they are per
   // thread; the model worker installs its own): Section Analysis clips the
   // bodies shown and measures sections here, and a crash inside OCCT in
@@ -376,9 +384,11 @@ int runApplication(int argc, char* argv[]) {
   // (mitcad#2292): the application object takes Qt's own arguments out.
   const std::vector<std::string> originalArguments(argv, argv + argc);
 #endif
+  startupTimes.mark(QStringLiteral("before QApplication"));
   // Its notify() drops an event whose handler read the model while a job
   // computes it, instead of ending the application (mitcad#1360).
   mitcad::Application app(argc, argv);
+  startupTimes.mark(QStringLiteral("QApplication"));
   // A run that kept its document windows (native Wayland with NVIDIA's EGL,
   // mitcad#4344) ends here, after every later local (the window manager,
   // the session log's clean end) and before the application object
@@ -474,6 +484,32 @@ int runApplication(int argc, char* argv[]) {
     graphicsLog << graphics.log;
     if (graphics.format) {
       mitcad::useViewportSurfaceFormat(*graphics.format);
+      // The window on Mesa's software renderer while a graphics card has an
+      // EGL device (mitcad#8086, GitHub mitcad/Mitcad#2133): once more on X11
+      // with GLX, the 3D view in its own EGL context on the card. Only with a
+      // start left after it, for the way back where GLX fails.
+      QStringList tried = qEnvironmentVariable(mitcad::kGraphicsTriedVariable)
+                              .split(QLatin1Char(','), Qt::SkipEmptyParts);
+      const QString cardKey = QString::fromLatin1(mitcad::kGraphicsCardTried);
+      mitcad::GraphicsCardStart card;
+      card.windowRenderer = graphics.windowRenderer;
+      card.alwaysSoftware = qEnvironmentVariable("LIBGL_ALWAYS_SOFTWARE");
+      card.eglVendorFiles = qEnvironmentVariable("__EGL_VENDOR_LIBRARY_FILENAMES");
+      card.xcbGlIntegration = displayPlatform.environmentXcbGlIntegration;
+      card.tried = tried.contains(cardKey) || restarts + 1 >= mitcad::kGraphicsRestartLimit;
+      const QString found = mitcad::graphicsCardFound(card, *graphics.format, graphicsLog);
+      if (!found.isEmpty()) {
+        const mitcad::GraphicsFallback glx = mitcad::graphicsCardFallback();
+        tried << cardKey;
+        // As below: this start's lines on stderr, the next one logs the note.
+        for (const QString& line : std::as_const(graphicsLog)) {
+          qWarning().noquote() << line;
+        }
+        qWarning().noquote() << QStringLiteral("Graphics check: starting again on %1").arg(glx.description);
+        const QString error = mitcad::startAgainWithGraphicsFallback(
+            originalArguments, glx, mitcad::graphicsFallbackNote(earlier, found, glx), restarts, tried);
+        graphicsLog << QStringLiteral("Graphics check: could not start again: %1").arg(error);
+      }
     } else {
       // X11 with GLX after X11 with EGL, as 0.69 drew the window, the 3D
       // view through its own EGL context: the reported black windows
@@ -502,6 +538,7 @@ int runApplication(int argc, char* argv[]) {
     }
   }
 #endif
+  startupTimes.mark(QStringLiteral("graphics check"));
   // UI tests' sync key (MITCAD_TEST_SYNC), before the window's timers exist.
   mitcad::TestSync::installIfRequested();
   // The double-click interval of a UI test that waits longer than it, or
@@ -556,17 +593,6 @@ int runApplication(int argc, char* argv[]) {
   // A trial has an entry of its own (mitcad#5973).
   QGuiApplication::setDesktopFileName(mitcad::desktopFileName());
   mitcad::integrateDesktop();
-  // The component browser's downloads that an earlier run left behind (a
-  // crash, a run killed): no running MitCad holds them (mitcad#1579).
-  if (const int removed = mitcad::WebDownloadFolders::removeLeftovers(); removed > 0) {
-    qInfo().noquote() << QStringLiteral("Component browser: removed %1 earlier run(s)' downloads").arg(removed);
-  }
-  // The web browser components other than the one in use: an update's
-  // predecessor, which the run that installed the update still had loaded.
-  if (const int removed = mitcad::removeOldBrowserComponents(mitcad::browserComponentsRoot(), QString());
-      removed > 0) {
-    qInfo().noquote() << QStringLiteral("Component from Web: removed %1 earlier web browser component(s)").arg(removed);
-  }
   // Where crash reports go, also the workers' (mitcad#62).
   mitcad::ReportCenter::prepareCrashReports();
   // The preferred temperature unit, which every temperature of materials
@@ -737,6 +763,8 @@ int runApplication(int argc, char* argv[]) {
     arguments.removeAt(persistence);
   }
 #endif
+  // Started from the icon: no file, no link, nothing asked for this run.
+  const bool plainStart = arguments.size() <= 1;
   const mitcad::DebugLogRequest debugLog =
       mitcad::debugLogRequest(arguments, qEnvironmentVariable("MITCAD_DEBUG_LOG"));
   // --version and the parser's errors print the application name: the
@@ -994,6 +1022,25 @@ int runApplication(int argc, char* argv[]) {
     hasStartFile = false;
   }
 
+  // A start that ends in a window for a person: not one that writes a file or
+  // checks something and ends (mitcad#8097).
+  const bool interactive = !parser.isSet(screenshotOption) && !parser.isSet(writeLayoutOption) &&
+                           !mitcad::headlessUiTest() &&
+                           qEnvironmentVariableIntValue("MITCAD_TEST_DEFAULT_SHORTCUTS") != 1 &&
+                           qEnvironmentVariableIntValue("MITCAD_TEST_LAYOUT_COVERAGE") != 1;
+  // A run of a test: a UI test script's, or a UI test's driven from outside
+  // (its sync key or logged addresses, as the hang watchdog tells them).
+  const bool testRun = testDriver.active() || qEnvironmentVariableIntValue("MITCAD_TEST_SYNC") == 1 ||
+                       qEnvironmentVariableIntValue("MITCAD_TEST_LOG_URLS") == 1;
+  // Started from the icon again while MitCad is still starting: that one
+  // takes this start, which ends (cloud/StartupHandover.hpp, mitcad#8097).
+  // This one answers later starts until its first window shows.
+  mitcad::StartupHandover startupHandover(mitcad::links::startSocketName());
+  if (interactive && startupHandover.claim() == mitcad::StartupHandover::Claim::Other && plainStart &&
+      !testDriver.active() && startupHandover.handOver()) {
+    return 0;
+  }
+
   // The debug log (mitcad#269): for this run (--debug-log, MITCAD_DEBUG_LOG) or
   // by Preferences' switch; before the window, so that the start-up is in it.
   mitcad::DebugLog& debugLogFile = mitcad::DebugLog::instance();
@@ -1042,6 +1089,26 @@ int runApplication(int argc, char* argv[]) {
   mitcad::applySavedComponentColors();
   qDebug().noquote() << QStringLiteral("Component color palette: %1")
                             .arg(mitcad::savedComponentColors().describe());
+  startupTimes.mark(QStringLiteral("settings and style"));
+  // The splash screen (framework/StartupSplash.hpp, mitcad#8097), after the
+  // file open filter above: it turns the event loop to be drawn. Gone with
+  // this function where the start ends early. Not in a test's run, unless
+  // the test is of the splash (MITCAD_TEST_SPLASH=1).
+  std::unique_ptr<mitcad::StartupSplash> splash;
+  if (const QString why = mitcad::splashSkipped(
+          interactive && (!testRun || qEnvironmentVariableIntValue("MITCAD_TEST_SPLASH") == 1),
+          mitcad::GeneralSettings::load().showSplash, mitcad::savedFirstWindowMs(QSettings()));
+      why.isEmpty()) {
+    splash = std::make_unique<mitcad::StartupSplash>();
+    splash->present();
+    startupHandover.setFrontWindow(static_cast<quintptr>(splash->winId()));
+    startupHandover.setFront([&splash] {
+      if (splash) splash->bringToFront();
+    });
+  } else {
+    qInfo().noquote() << QStringLiteral("Splash screen: not shown (%1)").arg(mitcad::logname::text(why));
+  }
+  startupTimes.mark(QStringLiteral("splash screen"));
   mitcad::WindowManager manager(nativeUiRequested);
   mitcad::DocumentFrame::install(manager);
   // The end of the user's session asks nothing (mitcad#5442): every
@@ -1064,6 +1131,10 @@ int runApplication(int argc, char* argv[]) {
     return 2;
   }
   mitcad::MainWindow& window = *ownedWindow;
+  if (qEnvironmentVariableIntValue("MITCAD_TEST_START_HOLD") == 1) {
+    startupHandover.holdForTest();
+  }
+  startupTimes.mark(QStringLiteral("window"));
   // Check the actual registered defaults before showing a window or creating GL.
   if (qEnvironmentVariableIntValue("MITCAD_TEST_DEFAULT_SHORTCUTS") == 1) {
     const auto* registry = window.findChild<mitcad::CommandRegistry*>();
@@ -1250,6 +1321,7 @@ int runApplication(int argc, char* argv[]) {
       return 2;
     }
   }
+  startupTimes.mark(QStringLiteral("launch file"));
   // The Start tab at launch (mitcad#1258), at every launch (mitcad#2344:
   // no Show start page at launch any more), unless the start
   // opens a file, the demo block or a screenshot, sets parameters, or is a
@@ -1277,7 +1349,37 @@ int runApplication(int argc, char* argv[]) {
   if (!window.usesNativeUi()) {
     mitcad::logThemeAtFirstFrame(&window);
   }
+  startupTimes.mark(QStringLiteral("Start page"));
   manager.present(&window);
+  // The first window shows (mitcad#8097): the splash goes, later starts are
+  // MitCads of their own, one that handed over just before gets this window,
+  // and the log says where the start's time went.
+  splash.reset();
+  startupHandover.finish();
+  startupHandover.setFront([&manager] {
+    if (auto* current = manager.activeWindow()) manager.present(current);
+  });
+  startupTimes.mark(QStringLiteral("present"));
+  qInfo().noquote() << startupTimes.line();
+  if (interactive) {
+    QSettings settings;
+    mitcad::saveFirstWindowMs(settings, startupTimes.total());
+  }
+  // What the first window does not need, off the UI thread (mitcad#8097);
+  // the application waits for the pool's threads before it is gone.
+  QThreadPool::globalInstance()->start([] {
+    // The component browser's downloads that an earlier run left behind (a
+    // crash, a run killed): no running MitCad holds them (mitcad#1579).
+    if (const int removed = mitcad::WebDownloadFolders::removeLeftovers(); removed > 0) {
+      qInfo().noquote() << QStringLiteral("Component browser: removed %1 earlier run(s)' downloads").arg(removed);
+    }
+    // The web browser components other than the one in use: an update's
+    // predecessor, which the run that installed the update still had loaded.
+    if (const int removed = mitcad::removeOldBrowserComponents(mitcad::browserComponentsRoot(), QString());
+        removed > 0) {
+      qInfo().noquote() << QStringLiteral("Component from Web: removed %1 earlier web browser component(s)").arg(removed);
+    }
+  });
   // The window's layout once it shows, which tools/check-all.sh compares
   // to decide whether the UI tests must run (tools/ui-layout.sh, mitcad#412).
   if (!window.usesNativeUi()) {
@@ -1439,12 +1541,8 @@ int runApplication(int argc, char* argv[]) {
   // Whether MitCad Cloud links reach this MitCad (mitcad#2450,
   // cloud/LinkScheme.hpp): asked once, after the recovery question and any
   // link's, once the window shows and no dialog is open; never in a
-  // screenshot, headless or test run (a UI test script's, or a UI test's
-  // driven from outside: its sync key or logged addresses, as the hang
-  // watchdog tells them), unless a UI test of the question gives a scheme
-  // location of its own (MITCAD_TEST_LINK_SCHEME).
-  const bool testRun = testDriver.active() || qEnvironmentVariableIntValue("MITCAD_TEST_SYNC") == 1 ||
-                       qEnvironmentVariableIntValue("MITCAD_TEST_LOG_URLS") == 1;
+  // screenshot, headless or test run, unless a UI test of the question gives
+  // a scheme location of its own (MITCAD_TEST_LINK_SCHEME).
   if (const QString why = mitcad::links::runBlocker(parser.isSet(screenshotOption), mitcad::headlessUiTest(),
                                                     testRun, mitcad::links::testSchemeLocationSet());
       !why.isEmpty()) {
@@ -1456,7 +1554,7 @@ int runApplication(int argc, char* argv[]) {
   if (parser.isSet(screenshotOption)) {
     const QString path = parser.value(screenshotOption);
     QTimer::singleShot(2000, &window, [&window, path] {
-      const bool saved = window.viewerWidget()->grabFramebuffer().save(path);
+      const bool saved = window.viewerWidget()->grabPicture().save(path);
       QCoreApplication::exit(saved ? 0 : 1);
     });
   }

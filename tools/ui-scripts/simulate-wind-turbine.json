@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The rotor of the Simulate workspace's wind turbine studies' UI test (mitcad#8139, tools/ui-simulate-wind-turbine-test.sh): that of cli.simulation_wind_turbine, three blades of NACA 4412 made by Propeller as a wind turbine, 900 mm across, for a tip speed ratio of about 6; the wind comes from +Z."},
+  {"cmd": "add_feature", "def": {"type": "propeller", "used_as": "wind_turbine", "plane": "xy", "diameter": "900 mm", "count": 3, "hub_diameter": "100 mm", "hub_length": "70 mm", "profile": {"type": "naca_four_digit", "camber_ratio": "4 %", "camber_position_ratio": "40 %", "thickness_ratio": "12 %"}, "stations": [
+    {"radius": 90, "section": {"type": "airfoil", "chord": 70}, "blade_angle": "24 deg"},
+    {"radius": 200, "section": {"type": "airfoil", "chord": 64}, "blade_angle": "9.5 deg"},
+    {"radius": 320, "section": {"type": "airfoil", "chord": 48}, "blade_angle": "4.5 deg"},
+    {"radius": 430, "section": {"type": "airfoil", "chord": 32}, "blade_angle": "2 deg"}],
+    "tip": {"type": "elliptical", "length": "12 mm"}, "operation": "new_body"}}
+]

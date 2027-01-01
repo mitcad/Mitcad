@@ -52,6 +52,8 @@
 // through it, previewed live, taken as one undo step on release, taken
 // back by Esc; Delete naming what goes with a point still used.
 
+#include <array>
+#include <cstddef>
 #include <functional>
 #include <optional>
 #include <utility>
@@ -68,6 +70,7 @@
 #include <gp_Pnt.hxx>
 #include <gp_Vec.hxx>
 #include <gp_Trsf.hxx>
+#include <TopoDS_Shape.hxx>
 
 #include "../commands/CurvatureComb.hpp"
 #include "../framework/Selection.hpp"
@@ -78,6 +81,7 @@
 #include "Sketch3dFillet.hpp"
 #include "Sketch3dModel.hpp"
 #include "Sketch3dPane.hpp"
+#include "SnapChoices.hpp"
 #include "WaitingPresses.hpp"
 
 class QEvent;
@@ -398,13 +402,23 @@ public:
   void setKeepPlane(bool keep);
   bool construction() const { return m_construction; }
   void setConstruction(bool construction);
+  // The Object snap menu at a point prompt (mitcad#8194,
+  // Sketch3dSnapChoices.cpp), as the 2D sketch's (SketchController): what it
+  // shows now, a snap checked or not until this edit of the sketch ends, the
+  // action for the next point, and the snap found again after the menu.
+  std::optional<SnapPrompt> snapPrompt() const;
+  void setObjectSnap(const QString& kind, bool on);
+  void startSnapOnce(SnapOnce action);
+  void resnap();
   const SegmentInput& input() const { return m_input; }
   // Offsets or Axis and Length: the other mode's typed values are dropped.
   void setInputMode(SegmentInput::Mode mode);
   void setInputAxis(Axis3 axis);
   void setInputNegative(bool negative);
   // Which fields the tool shows now: dx, dy, dz, length, radius,
-  // arc_length; whether it offers Axis and Length (Line), Keep Axis
+  // arc_length, start_extension, end_extension (a Line's, mitcad#8106);
+  // once_x, once_y, once_z while From asks for its offsets (mitcad#8194);
+  // whether it offers Axis and Length (Line), Keep Axis
   // (Line) and Keep Plane (arcs).
   QStringList fieldIds() const;
   bool offersAxisLength() const { return m_tool == Sketch3dTool::Line; }
@@ -423,6 +437,8 @@ public:
   void focusView();
   // "Delta X", "Arc Length" (translated).
   static QString fieldLabel(const QString& id);
+  // What a field takes, for its tooltip (translated).
+  static QString fieldTip(const QString& id);
   // A Center Point Arc's normal: the active plane's, or the direction of
   // a line, a straight edge or an axis, or the normal of a planar face,
   // picked after Pick Normal (a direction, taken once: the arc's normal
@@ -431,6 +447,18 @@ public:
   void useActivePlaneNormal();
   bool pickingNormal() const { return m_pickingNormal; }
   QString arcNormalText() const;
+
+  // Limit to Face of a Line (mitcad#8106, Sketch3dFaceLimit.cpp): the next
+  // click picks a face, and from then on the whole line with its extensions
+  // must lie on it (why not is the problem); off unless chosen, and only
+  // while the tool is on. Logged "3D sketch Line: limited to face …".
+  bool offersFaceLimit() const { return m_tool == Sketch3dTool::Line; }
+  void startFaceLimitPick();
+  void clearFaceLimit();
+  bool pickingFaceLimit() const { return m_pickingFaceLimit; }
+  bool limitedToFace() const { return m_faceLimit.has_value(); }
+  // The face in words, or what the pick waits for; empty without one.
+  QString faceLimitText() const;
 
   // What Extend runs a curve to (mitcad#6979): the next curve it meets, or
   // a construction plane, a face or another sketch's plane, clicked after
@@ -645,6 +673,10 @@ private:
   // Pick Normal's click (Sketch3dSnaps.cpp): a line, a straight edge, an
   // axis or a planar face under the pointer.
   void pickNormal();
+  // Limit to Face's click, and why a line to `at` (or its start there) does
+  // not lie on that face; empty when it does.
+  void pickFaceLimit();
+  QString faceLimitProblem(const Xyz& at) const;
   std::optional<Xyz> localDirection(const gp_Vec& design) const;
   void resetInput();
   void toolLog(const QString& text) const;
@@ -681,6 +713,31 @@ private:
   std::vector<SnapTarget> snapCandidates(const QPointF& pointer, const Xyz& from,
                                          const std::optional<Xyz>& placed);
   void addPickedCandidates(const SelectionItem& item, const QPointF& pointer, std::vector<SnapTarget>& out);
+  // The Object snap menu's choices (Sketch3dSnapChoices.cpp, mitcad#8194).
+  // Whether the next click places a point of the tool's.
+  bool asksPoint() const;
+  // Without the snaps that do not run, before the ranking.
+  void dropUncheckedSnaps(std::vector<SnapTarget>& candidates) const;
+  // Whether the next click picks the action's first point; whether From asks
+  // for its offsets.
+  bool snapOncePicks() const;
+  bool snapOnceOffsets() const;
+  // The axes through the Temporary Track Point, as guides.
+  void addTrackCandidates(const std::optional<Ray3>& ray, std::vector<SnapTarget>& candidates) const;
+  // The place From or Mid Between 2 Points gives, instead of `at`.
+  void applySnapOnce(const std::optional<Ray3>& ray, std::optional<Xyz>& at);
+  // A click that picks the action's first point; false: the tool's click.
+  bool takeSnapOncePick();
+  // How far the tool had got before a click, to tell whether it took it.
+  struct OnceProgress {
+    std::size_t pending = 0;
+    QString chain;
+    int undo = 0;
+  };
+  void settleSnapOnce(const OnceProgress& before);
+  bool dropSnapOnce(const QString& why);
+  QString snapOnceHint() const;
+  void addSnapOncePreview(Sketch3dPreview& out) const;
   // A curve's points in the design (placed), sampled; cached until the
   // model changes.
   const std::vector<gp_Pnt>& polylineOf(const SelectionItem& item);
@@ -832,6 +889,18 @@ private:
   // preview frames it to the pointer, as the planar Text tool does.
   std::optional<Xyz> m_textPress;
   bool m_textDragging = false;
+  // The Object snap menu's checks until this edit of the sketch ends, and
+  // its action for the next point (mitcad#8194): the point picked first, what
+  // the pointer is on for the second, From's offsets, live and typed.
+  SnapChoices m_snapChoices;
+  struct Once {
+    SnapOnce action = SnapOnce::Off;
+    std::optional<PlacedPoint> first;
+    std::optional<Xyz> pick;
+    Xyz offset{};
+    std::array<TypedValue, 3> offsets;
+  };
+  Once m_once;
   std::vector<PlacedPoint> m_pending;
   QString m_chainPoint; // the committed end the next segment starts from
   QString m_chainCurve; // the curve a Tangent Arc continues
@@ -860,6 +929,15 @@ private:
   std::optional<Xyz> m_arcNormal; // picked; else the active plane's
   QString m_arcNormalWhat;  // the log's, with the ids
   QString m_arcNormalWords; // as shown (mitcad#1653)
+
+  // The face a Line is limited to (mitcad#8106), in the design.
+  struct FaceLimit {
+    SelectionItem item;
+    TopoDS_Shape shape;
+    QString words;
+  };
+  std::optional<FaceLimit> m_faceLimit;
+  bool m_pickingFaceLimit = false;
 
   // The rotation handles' state (mitcad#1661).
   struct RotationDrag {

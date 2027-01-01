@@ -532,6 +532,56 @@ fn the_stock_given_is_where_the_check_starts() {
 }
 
 #[test]
+fn a_tool_beside_a_round_bar_meets_the_bar_and_not_its_box() {
+    // GitHub #2061: a bar 40 across and 100 long, its axis at Y 20, Z -20,
+    // cut from its height map. The tool goes along beside it, 7 mm off,
+    // with its tip under the bar's widest place: the lower side, stock on
+    // the map, is not in its way, and the 30 mm nut has room over the
+    // round side down to 5 deep, where the box round the bar has none.
+    let bar = crate::stock::bar::Bar {
+        axis: 0,
+        min: [0.0, 0.0, -40.0],
+        max: [100.0, 40.0, 0.0],
+    };
+    let around = Obstacle::stock_box(Bounds {
+        min: bar.min,
+        max: bar.max,
+    });
+    let start = HeightMap::of_bar(
+        Grid::for_stock([0.0, 0.0], [100.0, 40.0], 0.75, 1_000_000),
+        &bar,
+        &[crate::pattern::CopyPlace::default()],
+    );
+    let check = |tip: f64, start: Option<HeightMap>| {
+        let p = program(
+            "Contour 1",
+            15.0,
+            vec![
+                rapid(50.0, -10.0, 5.0),
+                line(50.0, -10.0, tip),
+                line(80.0, -10.0, tip),
+                rapid(80.0, -10.0, 15.0),
+            ],
+        );
+        let options = CollisionOptions::default();
+        check_collisions_per_operation(
+            &p,
+            &[spindle()],
+            std::slice::from_ref(&around),
+            &options,
+            start,
+        )
+        .collisions
+    };
+    let beside = check(-25.0, Some(start.clone()));
+    assert!(beside.is_empty(), "{beside:?}");
+    assert!(!check(-25.0, None).is_empty());
+    // Four deeper the nut does reach the bar's side.
+    let into = check(-29.0, Some(start));
+    assert!(into.iter().any(|c| c.part == PartKind::Nut), "{into:?}");
+}
+
+#[test]
 fn a_shank_may_rub_a_wall_but_not_go_into_it() {
     // Down beside the stock, the shank (radius 3) a little in its side.
     let hits = |beside: &Obstacle, into: f64, shank_rub: f64| {

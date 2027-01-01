@@ -2,7 +2,8 @@
 # Profiles joined as they are placed, and joined another way afterwards
 # (mitcad#7472), on build-connections.json with the library the runner makes
 # (a 20 x 20 profile with a core bore, a screw, a plate, and the connections
-# Direct, the screw alone, and Standard, the plate with its screw): Left (F1)
+# Direct, the screw alone, and Standard, the plate with its screw; a plate and
+# a connection for another slot system, which no picker lists): Left (F1)
 # and Right (F2) standing 500 long at x = 0 and x = 220.
 #   1. Profile, 200 long, clicked on Left's side facing Right and put flush
 #      with its foot, so that both its ends meet a post in a corner.
@@ -13,7 +14,10 @@
 #   2. Connector: the junction shows what joins it. Standard from the
 #      picker, All Similar Junctions on: two plates and two screws in place
 #      of the two screws, at both junctions in one undo step.
-#   3. Cut List: the crossbar's ends ordered with the thread's code, the two
+#   3. Profile on Left's end, straight on: Direct, chosen last, does not go
+#      there and the panel says why; the picker has None alone and says that
+#      nothing fits.
+#   4. Cut List: the crossbar's ends ordered with the thread's code, the two
 #      posts' feet with the access hole's.
 # Run by tools/ui-build-connections-test.sh (Linux),
 # tools/ui-windows-build-connections-test.ps1 (Windows) and
@@ -44,7 +48,8 @@ type-in '^Panel Profile input offset at ' '0'
 wait-idle
 mark
 click-logged '^Panel Profile input connection at '
-wait-log '^Part picker opened: ' 30
+# None and the two that fit, not those for another slot system (mitcad#8172).
+wait-log '^Part picker opened: 3 parts for build[.]profile$' 30
 wait-log '^Part picker tile test-profiles/direct.* at ' 30
 focus-dialog '^Component Picker - Connection$'
 mark
@@ -74,7 +79,7 @@ wait-log '^Inspect Connector: asks: The profiles are joined this way already' 30
 wait-idle
 mark
 click-logged '^Panel Connector input part at '
-wait-log '^Part picker opened: ' 30
+wait-log '^Part picker opened: 3 parts for build[.]connector$' 30
 wait-log '^Part picker tile test-profiles/standard.* at ' 30
 focus-dialog '^Component Picker - Connector$'
 mark
@@ -99,10 +104,32 @@ expect-model-text '{"query": "build_junctions"}' junctions.1.connection.id '^sta
 key Escape
 wait-idle
 
-# 3. The ends' codes in the cut list.
+# 3. Straight on from Left's end, where nothing in the library goes
+#    (mitcad#8172): the panel says why Direct, chosen last, does not, and the
+#    picker lists None alone and says that nothing fits.
+mark
+command build.profile
+wait-log '^Command Profile started' 30
+wait-idle
+mark
+click-view-point 0,0,500
+wait-log '^Inspect Profile: place end.*; connection refused: Direct: ' 30
+wait-idle
+mark
+click-logged '^Panel Profile input connection at '
+wait-log '^Part picker empty: nothing fits$' 30
+wait-log '^Part picker opened: 1 parts for build[.]profile$' 30
+focus-dialog '^Component Picker - Connection$'
+focus-main
+key Escape
+wait-idle
+expect-undo-depth ${start} 2
+
+# 4. The ends' codes in the cut list.
 mark
 command build.cut_list
 focus-dialog '^Cut List$'
 wait-log '^Cut list row: 1 x .*, codes A M5, B M5$' 30
 wait-log '^Cut list row: 2 x .*, codes A D4,5, B none$' 30
+expect-never '^Part picker tiles?.* test-profiles/(other-slot|plate-other-slot)'
 expect-never 'TestDriver: FAIL'

@@ -44,7 +44,10 @@ impl<K: Kernel> AutoselectCommands<K> for Document<K> {
         let FeatureDef::Sketch(def) = &entry.def else {
             return empty();
         };
-        if entry.suppressed || self.state.used_sketches().contains(&entry.uid) {
+        if entry.suppressed
+            || self.state.used_sketches().contains(&entry.uid)
+            || self.state.is_removed(entry.component)
+        {
             return empty();
         }
         let Some(output) = self.sketch_output(entry.uid) else {

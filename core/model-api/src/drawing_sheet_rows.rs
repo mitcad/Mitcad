@@ -30,7 +30,9 @@ pub(super) fn sheet_items(drawing: &Drawing, si: usize) -> Vec<Value> {
     };
     let mut rows: Vec<(u32, Value)> = Vec::new();
     for note in &sheet.notes {
-        let kind = if note.table.is_some() {
+        let kind = if note.notebook_page.is_some() {
+            "notebook_page"
+        } else if note.table.is_some() {
             "custom_table"
         } else if note.finish.is_some() {
             "finish"
@@ -38,6 +40,12 @@ pub(super) fn sheet_items(drawing: &Drawing, si: usize) -> Vec<Value> {
             "text"
         };
         rows.push((note.id, json!({"annotation": note.id, "type": kind})));
+    }
+    for table in &sheet.parameter_tables {
+        rows.push((
+            table.id,
+            json!({"annotation": table.id, "type": "parameter_table"}),
+        ));
     }
     rows.extend(drawn_rows(&drawing.sheet_sketch(si)));
     for drawn in &sheet.drawn_annotations {

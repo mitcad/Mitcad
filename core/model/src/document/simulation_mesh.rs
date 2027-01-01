@@ -295,7 +295,8 @@ struct Counted {
     elements: f64,
     /// Counting stopped there: the sizes ask for that many or more.
     at_least: bool,
-    /// The side of the smallest, when it was read.
+    /// The smallest size something asks for; none when all are of about the
+    /// same size, or the surface was not read.
     smallest: Option<f64>,
 }
 
@@ -490,10 +491,16 @@ fn count_elements(
             e.to_string()
         }
     })?;
+    // When the count is not of the whole mesh, its mean size is not the
+    // mesh's either: then the least size the mesher may use.
+    let partly = report.expected.capped || report.refused.is_some();
     Ok(Counted {
         elements: report.expected.elements,
         at_least: report.expected.capped,
-        smallest: Some(report.floor).filter(|size| size.is_finite() && *size > 0.0),
+        smallest: report
+            .smallest
+            .or(partly.then_some(report.floor))
+            .filter(|size| size.is_finite() && *size > 0.0),
     })
 }
 
@@ -534,6 +541,15 @@ impl<K: Kernel> Document<K> {
         // Finer under the heads of bolt connectors (mitcad#6634).
         key.str(&crate::simulation::bolt_mesh::heads_text(study));
         key.finish()
+    }
+
+    /// Gives a copy of the design ([`Document::fork`]) the mesh a study has.
+    pub(super) fn hand_over_mesh(&self, to: &Document<K>, study: StudyId) {
+        let store = self.side_cache::<GeneratedMeshes>();
+        let mesh = lock(&store.by_study).get(&study).cloned();
+        if let Some(mesh) = mesh {
+            lock(&to.side_cache::<GeneratedMeshes>().by_study).insert(study, mesh);
+        }
     }
 
     /// The mesh Generate Mesh made of a study's body, when it is still the

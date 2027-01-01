@@ -44,7 +44,7 @@
 //   <id> (new|own|account)", "Publish to Library: added <component> to
 //   <id>", "Publish to Library: version <old> raised to <new>", "Publish to
 //   Library: sent <id> <version>, <state>" or "Publish to Library: failed:
-//   <words>", "Publish to Library: git section opened"; the git section's
+//   <words>", "Publish to Library: canceled", those of LibrarySending.hpp, "Publish to Library: git section opened"; the git section's
 //   lines "Publish: <what it says>". (Its entry for a community index went
 //   with the index, mitcad#4070.)
 
@@ -96,6 +96,7 @@ class CloudCommunity;
 class ComponentVotes;
 class KeptThreadsNote;
 class LibraryPreviews;
+class LibrarySending;
 class ModeledThreadsPreview;
 class ParameterForm;
 class PartGrid;
@@ -832,14 +833,43 @@ private:
   struct Part {
     QJsonObject part;   // from the query
     QJsonObject shown;  // library_show of the library (versions)
+    // library_show at the design's version of a git library when `shown` does
+    // not list it, an error when it is not on this computer; else empty.
+    QJsonObject recorded;
     QString rev;        // the chosen version (full id)
     QString config;     // the chosen row
+    bool newer = false; // a newer version can be chosen than `rev`
   };
   void load(int index);
   void selectPart();
   void versionChosen();
   void showChanges();
+  // What Show Changes lists, then the lines `left`.
+  void listChanges(const QStringList& left);
   void checkNewer();
+  // Choose Newest for All (mitcad#8203): every linked component's version
+  // set to the newest that this MitCad can use, its configuration row kept,
+  // and the changes listed with each component left as it is and why. Newer
+  // versions of the Community library that are not downloaded are asked for
+  // once and got first; nothing changes in the design before Update.
+  void chooseNewest();
+  void chooseNewestHere(); // of the versions on this computer
+  // The button on while a component has a newer version it can choose, its
+  // tooltip saying why it is off.
+  void offerNewest();
+  // Why the component does not follow its library here, in Status's words;
+  // "" when it does.
+  QString keptBecause(const Part& part) const;
+  // The newest version on this computer that this MitCad can use; "" none.
+  static QString newestHere(const Part& part);
+  // Why the version `rev` cannot take the component's place with its row
+  // kept; "" when it can.
+  static QString lacking(const Part& part, const QString& rev);
+  // What the component's Community library has newer in MitCad Cloud, as
+  // Check for Newer Versions read it.
+  cloudlibrary::NewerVersions newerInCloud(const Part& part) const;
+  // That a newer version waits for a newer MitCad (mitcad#7272); "" none.
+  QString waitsFor(const Part& part) const;
   // Check for Newer Versions' one warning: the libraries it could not fetch
   // or did not ask for, each with the reason (mitcad#6204).
   void warnNotChecked(const QStringList& libraries);
@@ -856,6 +886,7 @@ private:
   QPlainTextEdit* m_changes = nullptr;
   QPushButton* m_update = nullptr;
   QPushButton* m_get = nullptr;
+  QPushButton* m_newest = nullptr;
   bool m_loading = false;
 
   // A part of a Community library (mitcad#4192): its library's id in MitCad
@@ -870,11 +901,11 @@ private:
   struct CommunityVersion {
     QString library; // its id in MitCad Cloud
     QString version; // "0.2.0"; "" when the design records no label
-    QString rev;     // the commit the design records
+    QString rev;     // the commit the design records; "" for a newer version
   };
-  // The part's library, or for a linked part of a Community library the
-  // version it uses, is not on this computer. A git library's fetch brings
-  // every version, a Community library's one.
+  // The part's library, or for a linked part the version it uses, is not on
+  // this computer. A git library's fetch brings every version, a Community
+  // library's one.
   static bool missing(const Part& part);
   // Why the version `rev` of the part's library ("" the chosen one) is not
   // used here (mitcad#7272): it needs a newer MitCad; "" for one that works.
@@ -884,9 +915,10 @@ private:
   // Version goes back to the part's own, the reason under Changes.
   void keepVersion(const QString& reason);
   // Gets the versions one after another, then shows the parts again and
-  // names in one warning what failed (`failures` so far, those of the git
+  // calls `done` with what failed (`failures` so far, those of the git
   // libraries among them).
-  void getCommunity(QList<CommunityVersion> wanted, QStringList failures);
+  void getCommunity(QList<CommunityVersion> wanted, QStringList failures,
+                    std::function<void(const QStringList& failures)> done);
   void loadAll();
   // Pro and Enterprise libraries (mitcad#6093) as in Insert from Library:
   // while MitCad Cloud does not show them, neither Status nor Version tells
@@ -929,6 +961,8 @@ public:
   // and no Library Manager button; Save to Library Only adds the design to
   // the library on this computer, and the Git library section stays.
   void hideCloud();
+  // Cancels a library being sent, else closes.
+  void reject() override;
 
 private:
   // The Library list: the user's own libraries (this computer's, those the
@@ -953,9 +987,14 @@ private:
   // (said in the dialog).
   QString addToChosenLibrary();
   // Sends `dir` to MitCad Cloud: its version raised first when that
-  // version was sent before.
+  // version was sent before, its components' 3D views made (mitcad#8141,
+  // library/LibrarySending.hpp). Meanwhile Close is Cancel, as Esc is:
+  // nothing is sent then, and the dialog stays.
   void send(const QString& dir);
   void submit(const QString& dir, const QString& id, const QString& name);
+  void showSent(const QString& id, const QString& name, const QJsonObject& answer);
+  void showCanceled(const QString& name);
+  void cancelSending();
   void showResult(const QString& text, bool failed = false);
   void setBusy(bool busy);
   // The component's fields as library_add takes them.
@@ -996,6 +1035,7 @@ private:
   QPushButton* m_publish = nullptr;
   QPushButton* m_saveOnly = nullptr;
   QPushButton* m_manager = nullptr;
+  QPushButton* m_close = nullptr;
   // Git library (advanced).
   QToolButton* m_gitToggle = nullptr;
   QWidget* m_git = nullptr;
@@ -1011,6 +1051,10 @@ private:
   // The library sent to or added to last: chosen again when the list fills.
   QString m_lastDir;
   bool m_busy = false;
+  LibrarySending* m_sending = nullptr;
+  QString m_sendingName;
+  // Which Publish an answer belongs to: a canceled one's comes too late.
+  int m_turn = 0;
 };
 
 } // namespace mitcad

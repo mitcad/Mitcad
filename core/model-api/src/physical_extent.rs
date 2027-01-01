@@ -385,7 +385,7 @@ pub(super) fn resolve_masses<K: Kernel>(
 ) -> Result<Resolution, ApiError> {
     let mut rows = Vec::with_capacity(counted.len());
     let mut groups: Vec<GroupMass> = Vec::new();
-    let mut by_prefix: BTreeMap<Vec<OccurrenceUid>, usize> = BTreeMap::new();
+    let mut by_group: BTreeMap<(Vec<OccurrenceUid>, Vec<BodyUid>), usize> = BTreeMap::new();
     for (i, c) in counted.iter().enumerate() {
         let path = &c.placement.path;
         let applied = doc.applied_mass_override(c.uid, path, c.placement.from);
@@ -416,13 +416,12 @@ pub(super) fn resolve_masses<K: Kernel>(
             covered_by: None,
             density: c.density,
         };
-        match applied.as_ref().map(|a| (a, a.depth)) {
-            Some((applied, Some(depth))) => {
-                let prefix = path[..depth].to_vec();
-                let group = *by_prefix.entry(prefix.clone()).or_insert_with(|| {
+        match applied.as_ref().map(|a| (a, a.group(path))) {
+            Some((applied, Some(key))) => {
+                let group = *by_group.entry(key.clone()).or_insert_with(|| {
                     groups.push(GroupMass {
                         applied: applied.clone(),
-                        prefix,
+                        prefix: key.0,
                         rows: Vec::new(),
                         resolved: overridden_properties(&applied.value, None, &Transform::IDENTITY),
                         calculated: None,
@@ -519,10 +518,17 @@ pub(super) fn mass_values_json(value: &MassOverride) -> Value {
     stored
 }
 
+/// The linked component whose design gives an override (`inherited`,
+/// mitcad#8185).
+pub(super) fn inherited_from_json<K: Kernel>(doc: &Document<K>, from: ComponentUid) -> Value {
+    json!({"component": from, "name": doc.assembly().name(from)})
+}
+
 /// What a resolved override says of itself (`mass_override`): its
-/// `target`, the `stored` values, which values are `manual` (`mass`,
-/// `center`, `inertia`) and which are `unavailable` (neither given nor to
-/// be estimated: no volume).
+/// `target` (with the `bodies` of it that it stands for, when not all), the
+/// `stored` values, which values are `manual` (`mass`, `center`,
+/// `inertia`), which are `unavailable` (neither given nor to be estimated:
+/// no volume), and `inherited` when a linked design gives it.
 pub(super) fn mass_override_json<K: Kernel>(
     doc: &Document<K>,
     applied: &AppliedMass,
@@ -542,13 +548,21 @@ pub(super) fn mass_override_json<K: Kernel>(
     if !resolved.inertia_known {
         unavailable.push("inertia");
     }
+    let mut target = mass_target_json(doc, &applied.target);
+    if !applied.part.is_empty() {
+        target["bodies"] = json!(applied.part);
+        target["name"] = json!(doc.applied_mass_name(applied));
+    }
     let mut value = json!({
-        "target": mass_target_json(doc, &applied.target),
+        "target": target,
         "stored": mass_values_json(&applied.value),
         "manual": manual,
     });
     if !unavailable.is_empty() {
         value["unavailable"] = json!(unavailable);
+    }
+    if let Some(from) = applied.inherited {
+        value["inherited"] = inherited_from_json(doc, from);
     }
     value
 }
@@ -568,7 +582,10 @@ pub(super) struct BodyIdentities {
 impl BodyIdentities {
     pub fn new<K: Kernel>(doc: &Document<K>) -> Self {
         let mut counts = BTreeMap::new();
-        for view in doc.physical_bodies() {
+        for view in doc.bodies() {
+            if doc.is_reference_body(view.uid) {
+                continue;
+            }
             if let Some(component) = doc.body_component(view.uid) {
                 *counts.entry(component).or_insert(0) += 1;
             }
@@ -617,8 +634,10 @@ fn part_key<K: Kernel>(doc: &Document<K>, uid: BodyUid) -> Option<String> {
     Some(format!("{text}#{}", uid.index))
 }
 
-/// The box of the shape placed by `t`: the shape's own box moved when `t`
-/// only moves it, else the box of a moved copy (a rotation turns the box).
+/// The box of the shape placed by `t`, along the design's axes: the shape's
+/// own box moved when `t` only moves it, else the kernel's box of the shape
+/// as placed, or that of a moved copy from a kernel without one (a rotation
+/// turns the box).
 pub(super) fn placed_box<K: Kernel>(
     kernel: &K,
     shape: &K::Shape,
@@ -635,12 +654,35 @@ pub(super) fn placed_box<K: Kernel>(
             max: std::array::from_fn(|i| b.max[i] + shift[i]),
         }));
     }
+    match kernel.placed_bounding_box(shape, t) {
+        Err(KernelError::Unsupported(_)) => {}
+        found => return found,
+    }
     let moved = if t.is_rigid() {
         kernel.move_shape(shape, t, None)?
     } else {
         kernel.transform_shape(shape, t, None)?
     };
     kernel.bounding_box(&moved)
+}
+
+/// Has the kernel measure the bodies where they are placed, on all cores,
+/// before a query asks for them one after another (mitcad#8051: 250
+/// different bodies of a few heavy faces each were measured on one core).
+/// Without `boxes` their integrals alone. (A job's Cancel stops it.)
+pub(super) fn measure_ahead<K: Kernel>(
+    doc: &Document<K>,
+    items: &[(&K::Shape, Transform)],
+    boxes: bool,
+) -> Result<(), ApiError> {
+    if items.len() < 2 {
+        return Ok(());
+    }
+    measured_in_job(doc, || match doc.kernel().measure_ahead(items, boxes) {
+        // A kernel that keeps no measures: each when it is asked for.
+        Ok(()) | Err(KernelError::Unsupported(_)) => Ok(()),
+        Err(e) => Err(ApiError(e.to_string())),
+    })
 }
 
 /// The document's methods of this module, as an extension trait
@@ -738,6 +780,20 @@ impl<K: Kernel> PhysicalExtentOps<K> for Document<K> {
             {
                 description["occurrence_override"] = mass_values_json(value);
             }
+            // And what its linked design gives it (mitcad#8185), which
+            // counts while it has none of its own.
+            let gives = |target: MassTarget| {
+                self.inherited_mass_override(&target)
+                    .map(|(_, value)| mass_values_json(&value))
+            };
+            if let Some(value) = gives(MassTarget::Component(component)) {
+                description["component_inherited"] = value;
+            }
+            if let Some(path) = path.as_ref().filter(|p| !p.is_empty())
+                && let Some(value) = gives(MassTarget::Occurrence(path.clone()))
+            {
+                description["occurrence_inherited"] = value;
+            }
             described.push(description);
             let within = |i: &InstanceView| match &path {
                 Some(path) => i.path.starts_with(path),
@@ -801,12 +857,13 @@ impl<K: Kernel> PhysicalExtentOps<K> for Document<K> {
         t: &Transform,
         name: &str,
     ) -> Result<Option<BoundingBox>, ApiError> {
-        match placed_box(self.kernel(), shape, t) {
+        // (A job's Cancel stops it, as the integrals.)
+        measured_in_job(self, || match placed_box(self.kernel(), shape, t) {
             Ok(found) => Ok(found),
             // A kernel without boxes or moves: no box.
             Err(KernelError::Unsupported(_)) => Ok(None),
             Err(e) => Err(ApiError(format!("{name}: {e}"))),
-        }
+        })
     }
 
     fn body_counts(

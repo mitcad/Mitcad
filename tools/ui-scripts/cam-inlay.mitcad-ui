@@ -1,0 +1,162 @@
+# SPDX-License-Identifier: MIT
+# Inlay's panel (mitcad#8015; docs/cam.md "Inlay"), the input script of
+# tools/ui-cam-inlay-test.sh on tools/ui-scripts/cam-inlay.json (an area
+# 12 x 10 mm on F3; Setup 1 and Setup 2 on a router with a 6 mm flat end
+# mill (1), a pointed 90-degree engraving cutter (2) and a 2 mm flat end
+# mill (3)), in the layout the runner chose:
+#
+#   1. the pocket of the area in Setup 1: its own rows, no row of the piece;
+#   2. the piece of the same area in Setup 2 with a clearance tool: refused
+#      without a Maximum Stepdown, then added;
+#   3. the piece opened again: its area and lengths as they were; Straight
+#      walls show the Side Clearance and hide the V-bit's rows; cancelled;
+#   4. Generate: every operation up to date; Simulate finds no problem in
+#      either setup, and each program goes down to its own half's depth.
+wait-idle
+command view.fit
+wait-idle
+set-setting panelSections/cam_op.more true
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The pocket.
+mark
+command make.cam_inlay
+wait-log '^Command Inlay started'
+qt-choice input_setup 'Setup 1'
+expect-choice-text tool '^2: 90 degree engraver$'
+expect-choice-text inlay_half '^Pocket$'
+expect-choice-text inlay_walls '^Sloping$'
+expect-widget-property label_inlay_pocket_depth text 'Pocket Depth'
+expect-widget-property label_inlay_bottom_gap text 'Bottom Gap'
+expect-no-widget input_inlay_surface_gap
+expect-no-widget input_inlay_border_width
+expect-no-widget input_inlay_side_clearance
+click-pick 'profile F3/'
+wait-log '^Inlay Areas: 1 profile'
+reveal-widget input_top
+wait-idle
+type-in '^Panel Inlay input top at ' '0 mm'
+mark
+reveal-widget input_inlay_pocket_depth
+wait-idle
+type-in '^Panel Inlay input inlay_pocket_depth at ' '1.5 mm'
+key Tab
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/inlay-pocket.png'
+key Return
+wait-log '^CAM operation added: Inlay [0-9]+ to Setup 1$' 30
+wait-log '^CAM generate Setup 1: ' 120
+wait-idle
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.kind.type' '^inlay$'
+# A pocket is what `half` is when left out, and is not written.
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.kind.half' '^null$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 1"}' 'operations.0.kind.pocket_depth' '^1[.]5 mm$'
+
+# 2. The piece.
+mark
+command make.cam_inlay
+wait-log '^Command Inlay started'
+qt-choice input_setup 'Setup 2'
+click-pick 'profile F3/'
+wait-log '^Inlay Areas: 1 profile'
+reveal-widget input_top
+wait-idle
+type-in '^Panel Inlay input top at ' '0 mm'
+reveal-widget input_inlay_half
+qt-choice input_inlay_half 'Piece'
+wait-idle
+expect-widget-property label_inlay_surface_gap text 'Surface Gap'
+expect-widget-property label_inlay_border_width text 'Border Width'
+mark
+reveal-widget input_inlay_pocket_depth
+wait-idle
+type-in '^Panel Inlay input inlay_pocket_depth at ' '1.5 mm'
+reveal-widget input_inlay_surface_gap
+wait-idle
+type-in '^Panel Inlay input inlay_surface_gap at ' '1 mm'
+reveal-widget input_inlay_border_width
+wait-idle
+# 5 mm: the floor between the sloping walls is 3 mm wide, room for the 2 mm
+# end mill.
+type-in '^Panel Inlay input inlay_border_width at ' '5 mm'
+key Tab
+wait-log '^Preview Inlay: not built: .*Maximum Stepdown' 30
+mark
+# The end mill first and Maximum Stepdown last, with Return from its own
+# field: Tab would go on to Notes, where Return is a new line, and a click
+# on a tool's box leaves the keyboard there.
+reveal-widget input_vcarve_clear_2
+wait-idle
+click-logged '^Panel Inlay input vcarve_clear_2 at '
+wait-idle
+expect-widget-property input_vcarve_clear_2 checked true
+reveal-widget input_step_down
+wait-idle
+type-in '^Panel Inlay input step_down at ' '0.5 mm'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/inlay-piece.png'
+key Return
+wait-log '^CAM operation added: Inlay [0-9]+ to Setup 2$' 30
+wait-log '^CAM generate Setup 2: ' 120
+wait-idle
+expect-model-text '{"query":"cam_operations","setup":"Setup 2"}' 'operations.0.kind.type' '^v_carve_clearance$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 2"}' 'operations.0.tool' '^3$'
+expect-model-text '{"query":"cam_operations","setup":"Setup 2"}' 'operations.1.kind.half' '^piece$'
+
+# 3. The piece opened again.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 2/Inlay [0-9]+ at '
+wait-log '^Editing CAM operation Inlay [0-9]+ with Inlay$'
+wait-idle
+expect-choice-text inlay_half '^Piece$'
+expect-input-text inlay_pocket_depth '^1[.]5 mm$'
+expect-input-text inlay_surface_gap '^1 mm$'
+expect-input-text inlay_border_width '^5 mm$'
+expect-input-text step_down '^0[.]5 mm$'
+expect-widget-property input_vcarve_clear_2 checked true
+reveal-widget input_inlay_walls
+qt-choice input_inlay_walls 'Straight'
+wait-idle
+expect-widget-property label_inlay_side_clearance text 'Side Clearance'
+expect-no-widget input_vcarve_sharp_corner_angle
+expect-no-widget input_vcarve_flat_stepover
+key Escape
+wait-log '^Command Inlay cancelled' 20
+wait-idle
+expect-model-text '{"query":"cam_operations","setup":"Setup 2"}' 'operations.1.kind.half' '^piece$'
+
+# 4. Generate, simulate and the programs.
+mark
+command make.cam_generate
+# Nothing changed since Finish computed them, so no new line of the states.
+wait-log '^CAM generate Setup 1: Inlay [0-9]+ up_to_date, [1-9][0-9]* moves, ' 120
+wait-log '^CAM generate Setup 2: V-Carve Clearance 1 up_to_date, [1-9][0-9]* moves, .*; Inlay [0-9]+ up_to_date, [1-9][0-9]* moves, ' 120
+wait-idle
+mark
+click-logged '^Browser Root/CAM/Setup 1 at '
+wait-log '^Browser selected: Root/CAM/Setup 1$'
+command make.cam_simulate
+wait-log '^CAM problems: 0$' 60
+wait-idle
+focus-widget camPlayerSlider
+key Escape
+wait-log '^CAM simulate closed$'
+focus-main
+mark
+click-logged '^Browser Root/CAM/Setup 2 at '
+wait-log '^Browser selected: Root/CAM/Setup 2$'
+command make.cam_simulate
+wait-log '^CAM problems: 0$' 60
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/inlay-piece-cut.png'
+focus-widget camPlayerSlider
+key Escape
+wait-log '^CAM simulate closed$'
+focus-main
+expect-model-text '{"query":"cam_post","setup":1}' 'text' 'Z-1[.]50*[^0-9]'
+expect-model-text '{"query":"cam_post","setup":2}' 'text' 'Z-2[.]?0*[^0-9.]'
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM setup refused|CAM generate .*failed'

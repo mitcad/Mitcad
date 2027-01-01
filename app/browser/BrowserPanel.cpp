@@ -73,6 +73,7 @@
 #include "../files/DesignPresetIcons.hpp"
 #include "../files/ExportOnSaveText.hpp"
 #include "Bindings.hpp"
+#include "BrowserNotebook.hpp"
 #include "BrowserVariants.hpp"
 #include "CamRows.hpp"
 #include "EyeSwipe.hpp"
@@ -90,6 +91,7 @@
 #include "../commands/SurfaceAnalysis.hpp"
 #include "../simulate/FlowStudy.hpp"
 #include "../simulate/LoadCases.hpp"
+#include "../simulate/SelfContact.hpp"
 #include "../simulate/SimulationUnits.hpp"
 
 namespace mitcad {
@@ -2133,6 +2135,12 @@ SelectionItem BrowserNode::item() const {
   return item;
 }
 
+// A row whose right click keeps what is selected, as its menu acts on it: a
+// selection set's (mitcad#2192) and the Notebook's that pin or name a place.
+static bool keepsSelection(BrowserNode::Type type) {
+  return type == BrowserNode::Type::SelectionSet || notebookMenuTakesSelection(type);
+}
+
 // The tree: clicks on a light bulb or a radio button do not select the row,
 // F2 renames and Delete deletes. A slow second click on the name of the row
 // that is selected and current renames it too (mitcad#177): when the
@@ -2666,10 +2674,10 @@ protected:
     // (mitcad#2192): its menu's Add Selection and Replace with Selection
     // take it; selecting the row would select the set's members instead.
     // The row shows as selected while its menu is open (setMenuRow,
-    // mitcad#3262).
+    // mitcad#3262). So do the Notebook's rows whose menu takes it.
     if (event->button() == Qt::RightButton) {
       QTreeWidgetItem* pressed = itemAt(at);
-      if (pressed != nullptr && m_panel.nodeOf(pressed).type == BrowserNode::Type::SelectionSet) {
+      if (pressed != nullptr && keepsSelection(m_panel.nodeOf(pressed).type)) {
         event->accept();
         return;
       }
@@ -2729,6 +2737,14 @@ protected:
             row.occurrence == m_camPress.occurrence &&
             std::none_of(m_dragSources.cbegin(), m_dragSources.cend(),
                          [&row](const BrowserNode& taken) { return taken.uid == row.uid; })) {
+          m_dragSources.append(row);
+        }
+      }
+    } else if (!BrowserPanel::folderList(m_camPress).isEmpty()) {
+      // A folder's row (mitcad#8211), with the selected ones of its list:
+      // before or after another folder of it.
+      for (const BrowserNode& row : draggedWith(item, m_camPress)) {
+        if (BrowserPanel::sameFolderList(row, m_camPress)) {
           m_dragSources.append(row);
         }
       }
@@ -3121,6 +3137,10 @@ private:
         }
       } else {
         allowed = BrowserPanel::dropFor(m_dragSources, target, where, &place);
+        if (!allowed && place == BrowserDrop::Onto && !m_dragSources.isEmpty() &&
+            !BrowserPanel::folderList(m_dragSources.first()).isEmpty()) {
+          note = BrowserPanel::tr("A folder goes before or after another folder of the same list"); // mitcad#8211
+        }
       }
       if (place == BrowserDrop::Into && allowed) {
         const browser_order::ParentVerdict verdict = parentVerdict(target.occurrence);
@@ -3567,8 +3587,9 @@ BrowserPanel::BrowserPanel(QWidget* parent) : QWidget(parent), m_tree(new Browse
       return;
     }
     // A right click on a row that is not selected selects it; a selection
-    // set's row keeps the selection (mitcad#2192, mousePressEvent).
-    if (!item->isSelected() && nodeOf(item).type != BrowserNode::Type::SelectionSet) {
+    // set's row keeps the selection (mitcad#2192, mousePressEvent), and so do
+    // the Notebook's.
+    if (!item->isSelected() && !keepsSelection(nodeOf(item).type)) {
       m_tree->clearSelection();
       item->setSelected(true);
     }
@@ -3582,7 +3603,7 @@ BrowserPanel::BrowserPanel(QWidget* parent) : QWidget(parent), m_tree(new Browse
       qDebug().noquote() << QStringLiteral("Browser row %1: %2")
                                 .arg(expanded ? QStringLiteral("expanded") : QStringLiteral("collapsed"),
                                      node.path.isEmpty() ? node.name : node.path);
-      m_expanded.insert(keyOf(nodeOf(item)), expanded);
+      noteFold(keyOf(nodeOf(item)), expanded, true);
       updateDatumUnderPointer();
       emit contentHeightChanged();
       QTimer::singleShot(0, this, &BrowserPanel::logLayout);
@@ -4184,6 +4205,15 @@ void BrowserPanel::queueRowsRegion() {
   });
 }
 
+void BrowserPanel::settleRows() {
+  if (!m_rows) {
+    return;
+  }
+  m_tree->indexAt(QPoint(0, 0)); // lays the changed rows out, and with them the scroll bar's range
+  layout()->activate();          // the tree beside the left scroll bar, or back in its place without it
+  emit rowsRegionChanged();
+}
+
 bool BrowserPanel::eventFilter(QObject* watched, QEvent* event) {
   if (m_topBar != nullptr && watched == m_topBar) {
     switch (event->type()) {
@@ -4289,6 +4319,19 @@ bool BrowserPanel::dropFor(const QVector<BrowserNode>& sources, const BrowserNod
     }
     return false;
   }
+  // Folders' rows (mitcad#8211) among the folders of their list: before
+  // another one, or after it with `lowerHalf` (folders do not nest).
+  if (!folderList(sources.first()).isEmpty()) {
+    const BrowserNode& first = sources.first();
+    if (!sameFolderList(first, target) ||
+        !std::all_of(sources.begin(), sources.end(),
+                     [&first](const BrowserNode& source) { return sameFolderList(first, source); })) {
+      return false;
+    }
+    *place = lowerHalf ? BrowserDrop::After : BrowserDrop::Before;
+    return std::none_of(sources.begin(), sources.end(),
+                        [&target](const BrowserNode& source) { return source.uid == target.uid; });
+  }
   // The occurrence path of the occurrence a component's row is placed in
   // ("O1/O4": "O1"; "O1": the root's, "").
   const auto parentOf = [](const QString& path) {
@@ -4370,6 +4413,36 @@ bool BrowserPanel::dropFor(const QVector<BrowserNode>& sources, const BrowserNod
     return foldered;
   }
   return false;
+}
+
+QString BrowserPanel::folderList(const BrowserNode& node) {
+  switch (node.type) {
+  case BrowserNode::Type::ComponentFolder:
+    return QStringLiteral("components");
+  case BrowserNode::Type::BodyFolder:
+    return QStringLiteral("bodies");
+  case BrowserNode::Type::SketchFolder:
+    return QStringLiteral("sketches");
+  case BrowserNode::Type::ConstructionFolder:
+    return QStringLiteral("construction");
+  default:
+    return QString();
+  }
+}
+
+bool BrowserPanel::sameFolderList(const BrowserNode& a, const BrowserNode& b) {
+  return a.type == b.type && a.component == b.component && a.occurrence == b.occurrence;
+}
+
+QStringList BrowserPanel::foldersBeside(const BrowserNode& folder) const {
+  QStringList names;
+  for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
+    const BrowserNode row = nodeOf(*it);
+    if (sameFolderList(row, folder)) {
+      names << row.uid;
+    }
+  }
+  return names;
 }
 
 bool BrowserPanel::dropsIntoFeatureFolder(const QVector<BrowserNode>& sources, const BrowserNode& target) {
@@ -4712,6 +4785,22 @@ QString BrowserPanel::keyOf(const BrowserNode& node) const {
     return QStringLiteral("links") + at;
   case BrowserNode::Type::Measurements:
     return QStringLiteral("measurements");
+  case BrowserNode::Type::Annotation: // mitcad#8137
+    return QStringLiteral("annotation:") + node.uid;
+  case BrowserNode::Type::Notebook:
+    return QStringLiteral("notebook:") + node.component + at;
+  case BrowserNode::Type::OpenTodos:
+    return QStringLiteral("notebook-todos");
+  case BrowserNode::Type::InstructionsPage:
+    return QStringLiteral("notebook-instructions");
+  case BrowserNode::Type::PageFolder:
+    return QStringLiteral("page-folder:%1:%2").arg(node.component, node.uid) + at;
+  case BrowserNode::Type::Page:
+    return QStringLiteral("page:") + node.uid + at;
+  case BrowserNode::Type::NamedPlaces:
+    return QStringLiteral("named-places:") + node.component + at;
+  case BrowserNode::Type::NamedPlace:
+    return QStringLiteral("named-place:") + node.uid + at;
   case BrowserNode::Type::Drawings:
     return QStringLiteral("drawings") + at;
   case BrowserNode::Type::Drawing:
@@ -4962,6 +5051,39 @@ void BrowserPanel::markMissingLink(QTreeWidgetItem* row, const QString& file, bo
   row->setIcon(kName, QIcon(new LinkedIconEngine(row->icon(kName), noticeIcon(NoticeLevel::Warning))));
 }
 
+void BrowserPanel::markChangedLink(QTreeWidgetItem* row, const DocumentSnapshot::Component& component,
+                                   const QString& linkedIn, bool marked) {
+  // A log line for the UI tests ("Browser linked file of Root/Pin:1:
+  // changed", "up to date" once it is taken).
+  const QString path = m_nodes.value(row).path;
+  const QString& file = component.changedLinkFile;
+  if (m_loggedChangedLinks.contains(path) == file.isEmpty()) {
+    if (file.isEmpty()) {
+      m_loggedChangedLinks.remove(path);
+    } else {
+      m_loggedChangedLinks.insert(path);
+    }
+    qDebug().noquote() << QStringLiteral("Browser linked file of %1: %2")
+                              .arg(path, file.isEmpty() ? QStringLiteral("up to date") : QStringLiteral("changed"));
+  }
+  if (file.isEmpty()) {
+    return;
+  }
+  const QString text = tr("The linked file changed: %1").arg(QDir::toNativeSeparators(file));
+  // One inside a linked design comes with that design: Update All Links takes
+  // it through that design, whose file need not have it (mitcad#8165).
+  const QString way = component.changedLinkIn.isEmpty()
+                          ? tr("Right-click it and choose Update Link")
+                          : tr("It is linked in %1. Right-click %1 and choose Update All Links").arg(linkedIn);
+  row->setToolTip(kName, row->toolTip(kName) + QLatin1Char('\n') + noticeLevelText(NoticeLevel::Warning, text) +
+                             QLatin1Char('\n') + way);
+  if (marked) {
+    return;
+  }
+  setNameRole(row, noticeTextRole(NoticeLevel::Warning));
+  row->setIcon(kName, QIcon(new LinkedIconEngine(row->icon(kName), noticeIcon(NoticeLevel::Warning))));
+}
+
 QTreeWidgetItem* BrowserPanel::addRow(QTreeWidgetItem* parent, const BrowserNode& node,
                                       const QString& icon, const QString& tooltip) {
   auto* item = parent != nullptr     ? new QTreeWidgetItem(parent)
@@ -5159,6 +5281,9 @@ QTreeWidgetItem* BrowserPanel::addRow(QTreeWidgetItem* parent, const BrowserNode
                          node.type == BrowserNode::Type::ConstructionSet || // mitcad#2514
                          node.type == BrowserNode::Type::Position ||        // mitcad#3705
                          node.type == BrowserNode::Type::DisplayState ||    // mitcad#5530
+                         node.type == BrowserNode::Type::Annotation || // mitcad#8137
+                         node.type == BrowserNode::Type::PageFolder || node.type == BrowserNode::Type::Page ||
+                         node.type == BrowserNode::Type::NamedPlace ||
                          (node.type == BrowserNode::Type::NamedView &&
                           node.uid.startsWith(QStringLiteral("named:")));
   if (renamable) {
@@ -5183,7 +5308,8 @@ QTreeWidgetItem* BrowserPanel::addRow(QTreeWidgetItem* parent, const BrowserNode
                     node.type == BrowserNode::Type::Construction || node.type == BrowserNode::Type::Analyses ||
                     node.type == BrowserNode::Type::Joints || node.type == BrowserNode::Type::MotionStudies ||
                     node.type == BrowserNode::Type::ContactSets || node.type == BrowserNode::Type::MotionLinks ||
-                    node.type == BrowserNode::Type::Measurements || node.type == BrowserNode::Type::Drawings ||
+                    node.type == BrowserNode::Type::Drawings ||
+                    node.type == BrowserNode::Type::PageFolder || // mitcad#8137
                     node.type == BrowserNode::Type::ImageReferences || node.type == BrowserNode::Type::Features ||
                     node.type == BrowserNode::Type::CamFolder || node.type == BrowserNode::Type::CamSetup ||
                     node.type == BrowserNode::Type::CamPattern || // PT2: its operations in sight
@@ -5205,6 +5331,96 @@ void BrowserPanel::openRow(QTreeWidgetItem* item, bool open) {
     m_openBeside.insert(item, open); // no tree yet that could open it
   } else {
     item->setExpanded(open);
+  }
+}
+
+// The Notebook of a component (mitcad#8137): the root's begins with Open
+// To-dos and the Design Instructions; then the page folders, each with its
+// own folders and pages, the pages in none, and the Named Places.
+void BrowserPanel::addNotebookRows(QTreeWidgetItem* parent, const DocumentSnapshot& snapshot,
+                                   const QString& component, const QString& occurrence, bool shown) {
+  const QJsonObject& notebook = snapshot.notebook;
+  BrowserNode folder;
+  folder.type = BrowserNode::Type::Notebook;
+  folder.occurrence = occurrence;
+  folder.component = component;
+  folder.name = tr("Notebook");
+  folder.hasEye = true;
+  folder.visible = notebookPinsShown(notebook, component);
+  const int pages = static_cast<int>(notebookPagesOf(notebook, component).size());
+  QTreeWidgetItem* book = addRow(parent, folder, QStringLiteral("notebook"), tr("%n page(s)", nullptr, pages));
+  // Folded until it has something of the user's own.
+  openRow(book, m_expanded.value(keyOf(folder), pages > 0));
+  if (!folder.visible || !shown) {
+    setNameRole(book, ColorRole::TextHidden);
+  }
+  BrowserNode row;
+  row.occurrence = occurrence;
+  row.component = component;
+  if (occurrence.isEmpty()) {
+    const int open = openTodoCount(notebook);
+    const int check = todosToCheck(notebook);
+    row.type = BrowserNode::Type::OpenTodos;
+    row.name = tr("Open To-dos");
+    addRow(book, row, QStringLiteral("todos"),
+           tr("%1, %2").arg(tr("%n open", nullptr, open), tr("%n to check", nullptr, check)));
+    row.type = BrowserNode::Type::InstructionsPage;
+    row.name = tr("Design Instructions");
+    addRow(book, row, QStringLiteral("notebook-page"), tr("How AI assistants should work in this design"));
+  }
+  const std::function<void(QTreeWidgetItem*, const QString&)> fill = [&](QTreeWidgetItem* into, const QString& path) {
+    for (const QString& inside : notebookFoldersIn(notebook, component, path)) {
+      BrowserNode node = row;
+      node.type = BrowserNode::Type::PageFolder;
+      node.uid = inside;
+      node.name = inside.section(QLatin1Char('/'), -1);
+      fill(addRow(into, node, QStringLiteral("folder")), inside);
+    }
+    for (const QJsonValue& value : notebookPagesOf(notebook, component, path)) {
+      const QJsonObject page = value.toObject();
+      BrowserNode node = row;
+      node.type = BrowserNode::Type::Page;
+      node.uid = page.value(QStringLiteral("id")).toString();
+      node.name = page.value(QStringLiteral("name")).toString();
+      node.folder = path;
+      QStringList about{node.name};
+      if (const int open = page.value(QStringLiteral("open")).toInt(); open > 0) {
+        about << tr("%n open to-do(s)", nullptr, open);
+      }
+      if (const int check = page.value(QStringLiteral("to_check")).toInt(); check > 0) {
+        about << tr("%n to-do(s) to check", nullptr, check);
+      }
+      if (page.value(QStringLiteral("pin")).toObject().value(QStringLiteral("lost")).toBool()) {
+        about << tr("its pin's place is gone");
+      }
+      addRow(into, node, QStringLiteral("notebook-page"), about.join(QStringLiteral(", ")));
+    }
+  };
+  fill(book, QStringLiteral(""));
+  const QJsonArray places = namedPlacesOf(notebook, component);
+  if (!places.isEmpty()) {
+    BrowserNode node = row;
+    node.type = BrowserNode::Type::NamedPlaces;
+    node.name = tr("Named Places");
+    QTreeWidgetItem* list = addRow(book, node, QStringLiteral("folder"));
+    for (const QJsonValue& value : places) {
+      const QJsonObject place = value.toObject();
+      BrowserNode named = row;
+      named.type = BrowserNode::Type::NamedPlace;
+      named.uid = place.value(QStringLiteral("id")).toString();
+      named.name = place.value(QStringLiteral("name")).toString();
+      named.hasEye = true;
+      named.visible = place.value(QStringLiteral("visible")).toBool(true);
+      const bool lost = place.value(QStringLiteral("lost")).toBool();
+      QTreeWidgetItem* item = addRow(list, named, QStringLiteral("named-place"),
+                                     lost ? tr("%1: its place is no longer in the design").arg(named.name) : named.name);
+      if (lost) {
+        item->setIcon(kName, QIcon(new LinkedIconEngine(item->icon(kName), noticeIcon(NoticeLevel::Warning))));
+      }
+      if (!named.visible || !shown) {
+        setNameRole(item, ColorRole::TextHidden);
+      }
+    }
   }
 }
 
@@ -5480,19 +5696,24 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
     folder.isolatedOut = false; // the other folders follow no isolation
     gray(bodies, shown && anyShown && folderOn);
     // The folders of the Bodies folder (mitcad#1802: an imported design's),
-    // in the order their first bodies come, each before the bodies in no
-    // folder; its eye shows whether a body in it is shown and shows or
-    // hides them all.
+    // in the order their first bodies come or the one given to them
+    // (mitcad#8211), each before the bodies in no folder; its eye shows
+    // whether a body in it is shown and shows or hides them all.
     QHash<QString, QTreeWidgetItem*> bodyFolders;
+    QStringList bodyFolderNames;
     for (const QString& uid : std::as_const(looseBodies)) {
-      const DocumentSnapshot::Body body = snapshot.bodies.value(uid);
-      if (body.folder.isEmpty() || bodyFolders.contains(body.folder)) {
-        continue;
+      const QString name = snapshot.bodies.value(uid).folder;
+      if (!name.isEmpty() && !bodyFolderNames.contains(name)) {
+        bodyFolderNames << name;
       }
+    }
+    bodyFolderNames = browser_order::orderedFolders(
+        bodyFolderNames, snapshot.folderOrderOf(component, QStringLiteral("bodies")));
+    for (const QString& folderName : std::as_const(bodyFolderNames)) {
       BrowserNode bodyFolder;
       bodyFolder.type = BrowserNode::Type::BodyFolder;
-      bodyFolder.uid = body.folder;
-      bodyFolder.name = body.folder;
+      bodyFolder.uid = folderName;
+      bodyFolder.name = folderName;
       bodyFolder.occurrence = occurrence;
       bodyFolder.component = component;
       bodyFolder.hasEye = true;
@@ -5500,7 +5721,7 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
       bool inIsolated = false;
       for (const QString& other : bodyIds) {
         const DocumentSnapshot::Body b = snapshot.bodies.value(other);
-        if (b.folder == body.folder) {
+        if (b.folder == folderName) {
           inShown = inShown || b.visible;
           inIsolated = inIsolated || DocumentSnapshot::isolationShows(snapshot.isolation, other, occurrence);
         }
@@ -5509,7 +5730,7 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
       bodyFolder.isolatedOut = !inIsolated;
       QTreeWidgetItem* row = addRow(bodies, bodyFolder, QStringLiteral("folder"));
       gray(row, shown && folderOn && inShown && inIsolated);
-      bodyFolders.insert(body.folder, row);
+      bodyFolders.insert(folderName, row);
     }
     for (const QString& uid : std::as_const(looseBodies)) {
       addBodyRow(bodyFolders.value(snapshot.bodies.value(uid).folder, bodies), uid);
@@ -5568,28 +5789,35 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
         snapshot.kindShownAt(sketches ? QStringLiteral("sketches") : QStringLiteral("construction"), occurrence) &&
         folderOn;
     gray(rows, shown && anyShown && kindShown);
-    // The folders in it (mitcad#7754), in the order their first rows come,
-    // each before the rows in no folder; its eye shows whether something in
-    // it is shown and shows or hides it all.
+    // The folders in it (mitcad#7754), in the order their first rows come
+    // or the one given to them (mitcad#8211), each before the rows in no
+    // folder; its eye shows whether something in it is shown and shows or
+    // hides it all.
     QHash<QString, QTreeWidgetItem*> featureFolders;
-    for (const DocumentSnapshot::Feature* feature : features) {
-      if (feature->folder.isEmpty() || featureFolders.contains(feature->folder)) {
-        continue;
+    QStringList featureFolderNames;
+    for (const DocumentSnapshot::Feature* feature : std::as_const(features)) {
+      if (!feature->folder.isEmpty() && !featureFolderNames.contains(feature->folder)) {
+        featureFolderNames << feature->folder;
       }
+    }
+    featureFolderNames = browser_order::orderedFolders(
+        featureFolderNames,
+        snapshot.folderOrderOf(component, sketches ? QStringLiteral("sketches") : QStringLiteral("construction")));
+    for (const QString& folderName : std::as_const(featureFolderNames)) {
       BrowserNode featureFolder;
       featureFolder.type = sketches ? BrowserNode::Type::SketchFolder : BrowserNode::Type::ConstructionFolder;
-      featureFolder.uid = feature->folder;
-      featureFolder.name = feature->folder;
+      featureFolder.uid = folderName;
+      featureFolder.name = folderName;
       featureFolder.occurrence = occurrence;
       featureFolder.component = component;
       featureFolder.hasEye = true;
       featureFolder.visible =
           std::any_of(features.cbegin(), features.cend(), [&](const DocumentSnapshot::Feature* other) {
-            return other->folder == feature->folder && snapshot.isShown(other->uid);
+            return other->folder == folderName && snapshot.isShown(other->uid);
           });
       QTreeWidgetItem* row = addRow(rows, featureFolder, QStringLiteral("folder"));
       gray(row, shown && featureFolder.visible && kindShown);
-      featureFolders.insert(feature->folder, row);
+      featureFolders.insert(folderName, row);
     }
     for (const DocumentSnapshot::Feature* feature : features) {
       QTreeWidgetItem* row =
@@ -5668,6 +5896,12 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
                                     tr("%1: %n sheet(s)", nullptr, static_cast<int>(sheets)).arg(node.name));
       gray(row, shown);
     }
+  }
+
+  // The component's Notebook (mitcad#8137); the root's is among the root's
+  // own rows (addRows).
+  if (!occurrence.isEmpty() && envelope.isEmpty() && hasNotebook(snapshot.notebook, component, false)) {
+    addNotebookRows(parent, snapshot, component, occurrence, shown);
   }
 
   // Joints (mitcad#55): the component's joints, as-built joints, joint
@@ -6298,6 +6532,10 @@ QByteArray BrowserPanel::itemsOf(const DocumentSnapshot& snapshot) {
                                  &snapshot.displayStates, &snapshot.purchasedItems}) {
     count(list->size());
   }
+  // The Notebook's (mitcad#8137): its pages, folders and Named Places.
+  for (const char* list : {"pages", "folders", "places"}) {
+    count(snapshot.notebook.value(QLatin1String(list)).toArray().size());
+  }
   return items;
 }
 
@@ -6419,6 +6657,7 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     const QHash<QString, QString> moved = movedOccurrences(m_occurrenceIds, occurrences);
     if (!moved.isEmpty()) {
       moveFoldKeys(m_expanded, moved);
+      moveFoldKeys(m_userFolds, moved);
       QStringList paths;
       for (const QPair<QString, QString>& occurrence : std::as_const(m_occurrenceIds)) {
         if (moved.contains(occurrence.first)) {
@@ -6473,6 +6712,7 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
         const QString occurrence = at >= 0 ? it.key().mid(at + 1) : QString();
         if (at >= 0 && (occurrence == m_carriedFoldTarget ||
                         occurrence.startsWith(m_carriedFoldTarget + QLatin1Char('/')))) {
+          m_userFolds.remove(it.key());
           it = m_expanded.erase(it);
         } else {
           ++it;
@@ -6931,18 +7171,30 @@ void BrowserPanel::addRows(const DocumentSnapshot& snapshot, bool originShown) {
     if (!values.isEmpty()) {
       tip += QLatin1Char('\n') + values;
     }
+    // The milestone of the linked design it shows (mitcad#8118), likewise.
+    const QString milestone = def != nullptr ? def->milestone : QString();
+    if (!milestone.isEmpty()) {
+      tip += QLatin1Char('\n') + tr("Milestone: %1").arg(milestone);
+    }
     QTreeWidgetItem* item =
         addRow(parent, row,
                occurrence.grounded ? QStringLiteral("component-grounded") : QStringLiteral("component"),
                tip);
     // A variant's occurrence named after its family with its number there
-    // and its values after its name (mitcad#2691); a rename in place leaves
-    // them out (itemEdited).
-    if (!values.isEmpty() || shownName != occurrence.name) {
+    // and its values after its name (mitcad#2691), a milestone after both; a
+    // rename in place leaves them out (itemEdited).
+    if (!values.isEmpty() || !milestone.isEmpty() || shownName != occurrence.name) {
       const QString rowName = browser_variants::rowName(snapshot, occurrence, number, underFamily);
       const QString rowText = browser_variants::rowText(snapshot, occurrence, number, underFamily);
       item->setText(kName, rowText);
       item->setData(kName, kValuesRole, QStringList{rowName, rowText.mid(rowName.size())});
+    }
+    // A log line for the UI tests ("Browser milestone of Root/part:1: Before
+    // fillets", "none" once it shows none).
+    if (const QString path = m_nodes.value(item).path; m_loggedMilestones.value(path) != milestone) {
+      m_loggedMilestones.insert(path, milestone);
+      qDebug().noquote() << QStringLiteral("Browser milestone of %1: %2")
+                                .arg(path, milestone.isEmpty() ? QStringLiteral("none") : milestone);
     }
     if (def != nullptr && def->linkOptions) {
       // A log line for the UI tests ("Browser linked row Root/Frame:1:
@@ -6978,6 +7230,9 @@ void BrowserPanel::addRows(const DocumentSnapshot& snapshot, bool originShown) {
     // Its file is not there (mitcad#7826): said beside what else is.
     if (def != nullptr) {
       markMissingLink(item, def->missingLinkFile, marked);
+      // Its file changed (mitcad#8096), beside the same.
+      markChangedLink(item, *def, snapshot.componentName(def->changedLinkIn),
+                      marked || !def->missingLinkFile.isEmpty());
     }
     if (!occurrence.machinedNote.isEmpty()) {
       // A log line for the UI tests ("Browser machined Root/Plate:1").
@@ -7079,8 +7334,8 @@ void BrowserPanel::addRows(const DocumentSnapshot& snapshot, bool originShown) {
     }
   };
   // The folders of a component's occurrences (mitcad#2103): before the
-  // occurrences in no folder, in the order of their first occurrences
-  // (BrowserOrder.hpp), closed when they first show. A folder's eye shows
+  // occurrences in no folder, in the order of their first occurrences or
+  // the one given to them (BrowserOrder.hpp), closed when they first show. A folder's eye shows
   // whether an occurrence in it is shown and shows or hides them all; the
   // row is grayed while the view shows none of them.
   place = [&](QTreeWidgetItem* parent, const QVector<DocumentSnapshot::Occurrence>& occurrences, bool shown,
@@ -7091,6 +7346,8 @@ void BrowserPanel::addRows(const DocumentSnapshot& snapshot, bool originShown) {
         folderNames << occurrence.folder;
       }
     }
+    folderNames = browser_order::orderedFolders(
+        folderNames, snapshot.folderOrderOf(parentComponent, QStringLiteral("components"))); // mitcad#8211
     for (const QString& folderName : std::as_const(folderNames)) {
       BrowserNode folderNode;
       folderNode.type = BrowserNode::Type::ComponentFolder;
@@ -7722,7 +7979,33 @@ void BrowserPanel::addRows(const DocumentSnapshot& snapshot, bool originShown) {
       // view draws none, the row greyed as a Bodies folder's (mitcad#2041).
       setNameRole(item, ColorRole::TextHidden);
     }
+    // Each on a row of its own (mitcad#8137), with its light bulb.
+    for (const QJsonValue& value : snapshot.measurements) {
+      const QJsonObject annotation = value.toObject();
+      BrowserNode row;
+      row.type = BrowserNode::Type::Annotation;
+      row.component = rootNode.uid;
+      row.uid = annotation.value(QStringLiteral("name")).toString();
+      row.name = row.uid;
+      row.hasEye = true;
+      row.visible = annotation.value(QStringLiteral("visible")).toBool(true);
+      const bool gone = annotation.contains(QStringLiteral("error"));
+      const bool later = annotation.value(QStringLiteral("rolled_back")).toBool();
+      QTreeWidgetItem* one = addRow(item, row, QStringLiteral("annotations"),
+                                    later  ? tr("%1, rolled back").arg(row.name)
+                                    : gone ? tr("%1: what it is about is no longer in the design").arg(row.name)
+                                           : row.name);
+      if (gone && !later) {
+        one->setIcon(kName, QIcon(new LinkedIconEngine(one->icon(kName), noticeIcon(NoticeLevel::Warning))));
+      }
+      if (!row.visible || !folder.visible || later) {
+        setNameRole(one, ColorRole::TextHidden);
+      }
+    }
   }
+
+  // The root's Notebook (mitcad#8137), always there.
+  addNotebookRows(rootItem, snapshot, rootNode.uid, QString(), true);
 
   // Simulation studies (mitcad#1335): a folder of the root's, a row per
   // study with the warning's badge while its check finds problems (in
@@ -7767,6 +8050,10 @@ void BrowserPanel::addRows(const DocumentSnapshot& snapshot, bool originShown) {
               ? tr("%1: aircraft of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
           : studyKind == QStringLiteral("propeller")
               ? tr("%1: propeller performance of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
+          : studyKind == QStringLiteral("wind_turbine")
+              ? tr("%1: wind turbine performance of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
+          : studyKind == QStringLiteral("fan")
+              ? tr("%1: fan performance of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
           : studyKind == QStringLiteral("pump")
               ? tr("%1: pump performance of %n body(s)", nullptr, static_cast<int>(bodies)).arg(row.name)
           : studyKind == QStringLiteral("airflow")
@@ -7823,6 +8110,8 @@ void BrowserPanel::addRows(const DocumentSnapshot& snapshot, bool originShown) {
                        .arg(numbers.join(QStringLiteral(", ")));
       };
       headline("propeller_results", {{"thrust", "N"}, {"power", "W"}});
+      headline("wind_turbine_results", {{"power", "W"}, {"torque", "N·m"}});
+      headline("fan_results", {{"flow", "m³/h"}, {"pressure", "Pa"}, {"shaft_power", "W"}});
       headline("pump_results", {{"flow", "m³/h"}, {"head", "m"}, {"shaft_power", "W"}});
       // An airflow's drag, and whether it is held to published values (mitcad#6076).
       headline("airflow_results", {{"drag", "N"}});
@@ -7907,6 +8196,7 @@ void BrowserPanel::addRows(const DocumentSnapshot& snapshot, bool originShown) {
                                : type == QStringLiteral("bearing") ? QStringLiteral("simulate-bearing")
                                : type == QStringLiteral("rotation") ? QStringLiteral("simulate-rotation")
                                : type == QStringLiteral("propeller") ? QStringLiteral("simulate-propeller")
+                               : type == QStringLiteral("aircraft") ? QStringLiteral("simulate-aircraft-load")
                                : type == QStringLiteral("elastic") ? QStringLiteral("simulate-elastic")
                                : type == QStringLiteral("point_mass") ? QStringLiteral("simulate-point-mass")
                                : kind == QStringLiteral("support") ? QStringLiteral("simulate-fixed")
@@ -7990,7 +8280,10 @@ void BrowserPanel::addRows(const DocumentSnapshot& snapshot, bool originShown) {
                 ? tr("friction contact, coefficient %1")
                       .arg(QString::number(contact.value(QStringLiteral("friction")).toDouble(), 'g', 4))
                 : tr("bonded contact");
+        // A body touching itself (mitcad#8099).
+        const bool self = simulate::touchesItself(contact);
         QString tip = automatic ? tr("%1: %2, found automatically").arg(contactRow.name, typeText)
+                      : self    ? tr("%1: %2, body touching itself").arg(contactRow.name, typeText)
                                 : tr("%1: %2").arg(contactRow.name, typeText);
         if (suppressed) {
           tip += tr("; suppressed");
@@ -7999,8 +8292,8 @@ void BrowserPanel::addRows(const DocumentSnapshot& snapshot, bool originShown) {
         if (suppressed) {
           setNameRole(contactItem, ColorRole::TextHidden);
         }
-        items << QStringLiteral("%1 %2%3").arg(contactRow.name, type,
-                                               suppressed ? QStringLiteral(" suppressed") : QString());
+        items << QStringLiteral("%1 %2%3%4").arg(contactRow.name, type, self ? QStringLiteral(" self") : QString(),
+                                                 suppressed ? QStringLiteral(" suppressed") : QString());
       }
       // Its bolts (mitcad#3278): a bolt body or a connector, preloaded.
       for (const QJsonValue& entry : study.value(QStringLiteral("bolts")).toArray()) {
@@ -8774,9 +9067,10 @@ void BrowserPanel::takeComponentColors() {
   m_componentColorsDark = isDarkPalette(m_tree->palette());
   m_componentColors.clear();
   m_componentColors.insert(QStringLiteral("C0"), componentRowColor(m_colorComponents, QStringLiteral("C0")));
+  const QHash<QString, int> indices = componentColorIndices(m_colorComponents);
   for (const DocumentSnapshot::Component& component : std::as_const(m_colorComponents)) {
-    m_componentColors.insert(component.uid,
-                             componentRowColor(m_colorComponents, component.uid, m_componentColorsDark));
+    m_componentColors.insert(component.uid, componentRowColor(m_colorComponents, component.uid, m_componentColorsDark,
+                                                              indices.value(component.uid, -1)));
   }
 }
 
@@ -8932,8 +9226,7 @@ void BrowserPanel::setOtherOriginsTaken(bool on) {
 }
 
 void BrowserPanel::collapseAll() {
-  m_foldedSelection = m_shownSelection;
-  foldBelowTop();
+  foldBelowTop(true);
   qDebug().noquote() << QStringLiteral("Browser collapsed all");
 }
 
@@ -9045,7 +9338,7 @@ QString BrowserPanel::foldForActivation(ComponentActivationAction action, const 
     if (!BrowserTree::hasBranch(row)) {
       return;
     }
-    m_expanded.insert(keyOf(nodeOf(row)), open);
+    noteFold(keyOf(nodeOf(row)), open, true);
     if (row->isExpanded() != open) {
       row->setExpanded(open);
       ++(open ? opened : folded);
@@ -9151,9 +9444,9 @@ QStringList BrowserPanel::keysAbove(const SelectionItem& item) const {
   return keys;
 }
 
-QStringList BrowserPanel::openAbove(const SelectionItem& item) {
+QVector<BrowserPanel::OpenedRow> BrowserPanel::openAbove(const SelectionItem& item) {
   QTreeWidgetItem* row = ownRowOf(m_tree, item, [this](const QTreeWidgetItem* at) { return nodeOf(at); });
-  QStringList opened;
+  QVector<OpenedRow> opened;
   if (row == nullptr) {
     return opened;
   }
@@ -9164,21 +9457,31 @@ QStringList BrowserPanel::openAbove(const SelectionItem& item) {
     }
   }
   // Through the fold controls' path (BrowserTree::foldRow): the open state
-  // is remembered over rebuilds, and the card's height follows.
+  // is remembered over rebuilds, and the card's height follows. Opening
+  // forgets who folded the row, so that is read first.
   for (QTreeWidgetItem* parent : std::as_const(folded)) {
-    opened << keyOf(nodeOf(parent));
+    const QString key = keyOf(nodeOf(parent));
+    opened.append(OpenedRow{key, m_userFolds.contains(key)});
     m_tree->foldRow(parent, true);
   }
   return opened;
 }
 
-void BrowserPanel::foldRowKeys(const QStringList& keys) {
-  for (auto key = keys.crbegin(); key != keys.crend(); ++key) {
+void BrowserPanel::foldRowKeys(const QVector<OpenedRow>& rows) {
+  for (auto row = rows.crbegin(); row != rows.crend(); ++row) {
     for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
-      if (keyOf(nodeOf(*it)) == *key) {
-        m_tree->foldRow(*it, false);
-        break;
+      if (keyOf(nodeOf(*it)) != row->key) {
+        continue;
       }
+      // A row the user folded meanwhile is the user's.
+      if ((*it)->isExpanded()) {
+        m_tree->foldRow(*it, false);
+        if (!(*it)->isExpanded()) {
+          // The fold control's path noted a fold of the user's.
+          noteFold(row->key, false, row->byUser);
+        }
+      }
+      break;
     }
   }
 }
@@ -9193,17 +9496,50 @@ QString BrowserPanel::rowPathOf(const QString& key) const {
   return QString();
 }
 
-void BrowserPanel::foldBelowTop() {
+void BrowserPanel::noteFold(const QString& key, bool expanded, bool byUser) {
+  m_expanded.insert(key, expanded);
+  if (!expanded && byUser) {
+    m_userFolds.insert(key, true);
+  } else {
+    m_userFolds.remove(key);
+  }
+}
+
+QTreeWidgetItem* BrowserPanel::foldedOver(QTreeWidgetItem* row) const {
+  QTreeWidgetItem* shown = row;
+  for (QTreeWidgetItem* parent = row->parent(); parent != nullptr; parent = parent->parent()) {
+    if (!parent->isExpanded() && m_userFolds.contains(keyOf(nodeOf(parent)))) {
+      shown = parent;
+    }
+  }
+  return shown;
+}
+
+bool BrowserPanel::rowInSight(const QTreeWidgetItem* row) const {
+  if (row->isHidden()) {
+    return false;
+  }
+  for (const QTreeWidgetItem* parent = row->parent(); parent != nullptr; parent = parent->parent()) {
+    if (!parent->isExpanded() || parent->isHidden()) {
+      return false;
+    }
+  }
+  const QRect place = m_tree->visualItemRect(row);
+  return !place.isEmpty() && m_tree->viewport()->rect().contains(place.center());
+}
+
+void BrowserPanel::foldBelowTop(bool byUser) {
   // The states of rows that are gone are forgotten too, and every row now
   // present below the top row is remembered as folded, also where a row
   // opens by default; the top row (the root) as open (mitcad#426).
   m_expanded.clear();
+  m_userFolds.clear();
   const bool wasBuilding = m_building;
   m_building = true; // the signals below remember nothing
   for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
     const bool top = (*it)->parent() == nullptr;
     (*it)->setExpanded(top);
-    m_expanded.insert(keyOf(nodeOf(*it)), top);
+    noteFold(keyOf(nodeOf(*it)), top, byUser);
   }
   m_building = wasBuilding;
   emit contentHeightChanged();
@@ -9229,9 +9565,12 @@ QHash<QString, bool> BrowserPanel::rowFolds() const {
 
 void BrowserPanel::designOpened(const QHash<QString, bool>& folds) {
   // The design before's open and folded rows are not this one's.
-  m_expanded = folds;
+  m_expanded.clear();
+  m_userFolds.clear();
+  for (auto fold = folds.cbegin(); fold != folds.cend(); ++fold) {
+    noteFold(fold.key(), fold.value(), true);
+  }
   m_fittedFolds.clear();
-  m_foldedSelection.clear();
   m_occurrenceIds.clear(); // its occurrences moved nowhere (mitcad#3632)
   m_itemsShown.clear(); // nor are the rows there its own (mitcad#7018)
   m_newOccurrences.clear();
@@ -9344,6 +9683,7 @@ void BrowserPanel::captureFold(const QTreeWidgetItem* item, FoldTemplate* into) 
   into->name = node.name;
   into->branch = item->childCount() > 0;
   into->expanded = item->isExpanded();
+  into->byUser = m_userFolds.contains(keyOf(node));
   into->children.resize(static_cast<std::size_t>(item->childCount()));
   for (int index = 0; index < item->childCount(); ++index) {
     captureFold(item->child(index), &into->children[static_cast<std::size_t>(index)]);
@@ -9354,7 +9694,7 @@ void BrowserPanel::applyFold(QTreeWidgetItem* item, const FoldTemplate& from) {
   // Only a state the source's row showed (a row with rows under it); a row
   // without rows keeps its default.
   if (from.branch && item->childCount() > 0) {
-    m_expanded.insert(keyOf(nodeOf(item)), from.expanded);
+    noteFold(keyOf(nodeOf(item)), from.expanded, from.byUser);
     if (item->isExpanded() != from.expanded) {
       item->setExpanded(from.expanded);
     }
@@ -9475,7 +9815,7 @@ bool BrowserPanel::applyInsertedFold(QStringList& uids) {
   const bool wasBuilding = m_building;
   m_building = true; // the states are set and remembered here, not by the signals
   const std::function<void(QTreeWidgetItem*)> fold = [this, &fold](QTreeWidgetItem* item) {
-    m_expanded.insert(keyOf(nodeOf(item)), false);
+    noteFold(keyOf(nodeOf(item)), false, false);
     if (item->isExpanded()) {
       item->setExpanded(false);
     }
@@ -9492,7 +9832,7 @@ bool BrowserPanel::applyInsertedFold(QStringList& uids) {
     fold(row);
     // In sight under its parent: every row above it open.
     for (QTreeWidgetItem* above = row->parent(); above != nullptr; above = above->parent()) {
-      m_expanded.insert(keyOf(nodeOf(above)), true);
+      noteFold(keyOf(nodeOf(above)), true, false);
       if (!above->isExpanded()) {
         above->setExpanded(true);
       }
@@ -9555,7 +9895,7 @@ void BrowserPanel::fitOpenedDesign() {
     qDebug().noquote() << QStringLiteral("Browser opened expanded: %1 rows (%2 visible)").arg(rows).arg(visible);
     return;
   }
-  foldBelowTop();
+  foldBelowTop(false);
   m_fittedFolds = m_expanded; // no choice of the user's (rowFolds)
   m_tree->scrollToTop();
   qDebug().noquote()
@@ -9599,29 +9939,22 @@ void BrowserPanel::showSelection(const Selection& items, const QStringList& feat
     keys.insert(itemKey(items.at(i)), i);
   }
   const QSet<QString> picked(features.cbegin(), features.cend());
-  // The selection Collapse All left (rows folded away): shown again by a
-  // refresh, it must not scroll to its rows, which would open their parents.
   QSet<QString> selection = picked;
   for (auto known = keys.cbegin(); known != keys.cend(); ++known) {
     selection.insert(known.key());
-  }
-  const bool keepFolded = !m_foldedSelection.isEmpty() && selection == m_foldedSelection;
-  if (!keepFolded) {
-    m_foldedSelection.clear();
   }
   const QSet<QString> before = m_shownSelection;
   m_shownSelection = selection;
   const QSignalBlocker blocker(m_tree);
   // Scrolled to (mitcad#318): the row of the newest item (the last one in
   // the selection, the newest added first), else the row of the newest
-  // feature (which opens its sketch's row); none when a selected row is in
-  // sight already.
+  // feature (which opens its sketch's row); none when a selected row, or
+  // the row the user folded over it, is in sight already.
   QTreeWidgetItem* newest = nullptr;
   QTreeWidgetItem* newestFeature = nullptr;
   int newestRank = -1;
   int newestFeatureRank = -1;
   bool inSight = false;
-  const QRect sight = m_tree->viewport()->rect();
   for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
     const BrowserNode node = nodeOf(*it);
     const SelectionItem item = node.item();
@@ -9637,13 +9970,7 @@ void BrowserPanel::showSelection(const Selection& items, const QStringList& feat
     if (!on) {
       continue;
     }
-    bool open = !(*it)->isHidden();
-    for (const QTreeWidgetItem* parent = (*it)->parent(); open && parent != nullptr; parent = parent->parent()) {
-      open = parent->isExpanded() && !parent->isHidden();
-    }
-    // In sight as logLayout says: the middle of its row is in the view.
-    const QRect row = m_tree->visualItemRect(*it);
-    if (open && !row.isEmpty() && sight.contains(row.center())) {
+    if (rowInSight(foldedOver(*it))) {
       inSight = true;
     }
     // Newly added rows rank above those selected before, then by the place
@@ -9662,10 +9989,15 @@ void BrowserPanel::showSelection(const Selection& items, const QStringList& feat
       best = *it;
     }
   }
-  QTreeWidgetItem* target = newest != nullptr ? newest : newestFeature;
-  if (scroll && !keepFolded && !inSight && target != nullptr) {
-    m_tree->scrollToItem(target);
-    qDebug().noquote() << QStringLiteral("Browser scrolled to %1").arg(nodeOf(target).path);
+  QTreeWidgetItem* newestRow = newest != nullptr ? newest : newestFeature;
+  if (scroll && !inSight && newestRow != nullptr) {
+    // The same selection shown again by a refresh does not go back to the
+    // row the user folded over it.
+    QTreeWidgetItem* target = foldedOver(newestRow);
+    if (target == newestRow || selection != before) {
+      m_tree->scrollToItem(target);
+      qDebug().noquote() << QStringLiteral("Browser scrolled to %1").arg(nodeOf(target).path);
+    }
   }
   m_tree->viewport()->update();
   logSelection();
@@ -9689,29 +10021,23 @@ void BrowserPanel::logSelection() {
 void BrowserPanel::setOwnerMarks(const Selection& owners, bool scroll) {
   const bool changed = owners != m_ownerMarks;
   m_ownerMarks = owners;
-  QTreeWidgetItem* target = applyOwnerMarks();
-  if (!scroll || !changed || target == nullptr) {
+  QTreeWidgetItem* newest = applyOwnerMarks();
+  if (!scroll || !changed || newest == nullptr) {
     return;
   }
-  // None of the selected or marked rows in sight (as showSelection and
-  // logLayout tell it: the middle of the row in the view): the newest
-  // owner's row, its folded parents opened as the tree scrolls to it. A
-  // marked folder (mitcad#1792) only leads to its rows: it does not count.
-  const QRect sight = m_tree->viewport()->rect();
+  // None of the selected or marked rows in sight, nor a row the user folded
+  // over one: the newest owner's row, or the row folded over it. A marked
+  // folder (mitcad#1792) only leads to its rows: it does not count by itself.
   for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
     if (!(*it)->isSelected() &&
         (!(*it)->data(kName, kOwnerMarkRole).toBool() || m_nodes.value(*it).isFolder())) {
       continue;
     }
-    bool open = !(*it)->isHidden();
-    for (const QTreeWidgetItem* parent = (*it)->parent(); open && parent != nullptr; parent = parent->parent()) {
-      open = parent->isExpanded() && !parent->isHidden();
-    }
-    const QRect row = m_tree->visualItemRect(*it);
-    if (open && !row.isEmpty() && sight.contains(row.center())) {
+    if (rowInSight(foldedOver(*it))) {
       return;
     }
   }
+  QTreeWidgetItem* target = foldedOver(newest);
   m_tree->scrollToItem(target);
   qDebug().noquote() << QStringLiteral("Browser scrolled to %1").arg(nodeOf(target).path);
 }
@@ -10083,6 +10409,24 @@ BrowserNode BrowserPanel::nodeOfItem(const SelectionItem& item) const {
   return BrowserNode();
 }
 
+QRect BrowserPanel::rowOnScreen(const std::function<bool(const BrowserNode&)>& is) const {
+  const QWidget* const port = m_tree->viewport();
+  if (!port->isVisible()) {
+    return {};
+  }
+  for (auto it = m_nodes.cbegin(); it != m_nodes.cend(); ++it) {
+    if (!is(it.value())) {
+      continue;
+    }
+    // (Empty in a folded folder.)
+    const QRect row = m_tree->visualItemRect(it.key());
+    if (!row.isEmpty() && port->rect().contains(QPoint(0, row.center().y()))) {
+      return QRect(port->mapToGlobal(QPoint(0, row.top())), QSize(port->width(), row.height()));
+    }
+  }
+  return {};
+}
+
 bool BrowserPanel::revealKeys(const QSet<QString>& keys) {
   // The folded parents opened with the tree's signals (mitcad#3102): their
   // open state is remembered over rebuilds, the card's height, the Rows
@@ -10176,6 +10520,18 @@ void BrowserPanel::nameFormulaClicked(QTreeWidgetItem* item) {
   // The editor goes without renaming; the Formula Editor opens after it.
   m_tree->cancelEdit();
   emit nameFormulaRequested(node);
+}
+
+void BrowserPanel::selectAgain(const QVector<BrowserNode>& rows) {
+  const QSignalBlocker blocker(m_tree);
+  for (auto it = m_nodes.cbegin(); it != m_nodes.cend(); ++it) {
+    const BrowserNode& node = it.value();
+    if (!it.key()->isSelected() && std::any_of(rows.begin(), rows.end(), [&node](const BrowserNode& row) {
+          return row.type == node.type && row.uid == node.uid && row.path == node.path;
+        })) {
+      it.key()->setSelected(true);
+    }
+  }
 }
 
 QVector<BrowserNode> BrowserPanel::selectedNodes() const {
@@ -10419,14 +10775,20 @@ void BrowserPanel::logLayout() {
     place(QStringLiteral("Browser right edge"), QRect(viewport.right(), viewport.top(), 1, viewport.height()));
   }
   int elided = 0;
-  for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
-    QTreeWidgetItem* item = *it;
-    const QRect row = m_tree->visualItemRect(item);
-    // A row in a folded folder, scrolled away, or cut by the view's edge so
-    // that its middle is not in the view: no place to click.
+  // Only the rows in sight, from the first one down. Asked for every row of
+  // the tree, the view searches all the rows it has laid out for each one in
+  // a folded folder: 8 s each time on an assembly of 16 000 placed parts.
+  for (QModelIndex index = m_tree->indexAt(QPoint(0, 0)); index.isValid(); index = m_tree->indexBelow(index)) {
+    const QRect row = m_tree->visualRect(index);
+    if (row.top() > viewport.bottom()) {
+      break;
+    }
+    // A row cut by the view's edge so that its middle is not in the view: no
+    // place to click.
     if (row.isEmpty() || !viewport.contains(row.center())) {
       continue;
     }
+    QTreeWidgetItem* item = m_tree->itemFromIndex(index);
     const BrowserNode node = nodeOf(item);
     const BrowserDelegate::Parts parts = m_tree->partsOf(item);
     place(QStringLiteral("Browser %1").arg(node.path), parts.name);

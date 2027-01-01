@@ -138,12 +138,14 @@ new sketch on XZ goes towards the front by default; type a negative
 distance or turn on Flip to go towards the back. A sketch that you edit
 again keeps the orientation it was made with, also a sketch on XZ made
 in an earlier version, which opens from the back.
-The view keeps its zoom when a sketch opens. To have a sketch that you
-edit again framed as **Fit** frames it, turn on **Apply Fit on sketch
-edit** in **Tools › Preferences › Sketch**; **Fit zoom** then zooms that
+The view keeps its zoom when a sketch opens. To have it framed as **Fit**
+frames it, turn on **Apply Fit on sketch creation** for new 2D sketches
+and **Apply Fit on sketch edit** for sketches that you edit again, both in
+**Tools › Preferences › Sketch**. Like Fit, they show the isolated bodies,
+or everything shown when nothing is isolated. **Fit zoom** then zooms that
 view about its center (100 % is the Fit view itself, less shows more
-around it, more zooms in). **Finish Sketch** puts back the view you had
-before the edit.
+around it, more zooms in). **Finish Sketch** and **Cancel Sketch** put back
+the view you had before the sketch opened.
 
 A new sketch on a planar face of a body starts with the outline of the
 face. MitCad projects the face's edges into it as **Project** does with
@@ -891,6 +893,15 @@ dashed curve has the same dashes, only wider and in the highlight's
 color, so the curve reads as one clean line; the pointer picks the curve
 in a gap between its dashes too.
 
+For a quick look at the distance between two points of the sketch, click
+the first point and Ctrl+click the second (Cmd+click on a Mac) while no
+tool runs. The palette shows their **Distance** in a straight line, in the
+unit of the design, for example *Distance: 5 mm* for two points 3 mm apart
+across and 4 mm apart up. In a 3D sketch it is the distance in space. No
+dimension is added, and the points stay selected for the next command. The
+line follows your edits and Undo, and goes when you select something else
+or start a tool.
+
 In a busy sketch, **Show Unconstrained** finds what is still free. It
 selects every curve and point that is not fully constrained, including
 construction and projected geometry, so they show in the selection
@@ -1385,7 +1396,9 @@ it.
   polygon: thin dashed lines from one control point to the next, in the
   curve's color but paler. Drag a control point, and the curve and the
   polygon follow. The polygon is a guide: the selection tool does not
-  select it, and it is no edge of a profile.
+  select it, and it is no edge of a profile. A projected edge that is such
+  a spline shows one too: the thin dashed line close to the edge is its
+  control polygon, and the thicker line is the projected edge itself.
 - Each straight segment of the control polygon, from one control point to
   the next, can be dimensioned and constrained like a line: Sketch
   Dimension gives its length or its angle to a line or another segment
@@ -1774,7 +1787,8 @@ Select what to round in Curves or Corners:
   point. If a line and an arc end together at both of their ends, as in
   a half circle, select the corner point.
 - A corner where a curve's end is held on the other curve right next to
-  that curve's own end, as Trim leaves corners, counts as a corner too.
+  that curve's own end, as Trim leaves corners, counts as a corner too,
+  also between two lines. Select either end point or the two curves.
 
 Each corner gets an arc on the side where the two curves enclose the
 corner. One radius dimension sets them all, and the other arcs are
@@ -2143,6 +2157,15 @@ distance*. An open chain keeps its ends. If the copies on either side do
 not meet, for example the parallel sides of a slot offset inward past
 the radius of its ends, the panel names the curve that vanishes and the
 offset is not made.
+
+If you offset a closed outline inward farther than fits, for example a
+triangle past the radius of the largest circle inside it, nothing is left
+of it. MitCad then makes no offset and says *nothing is left of the outline
+at this distance*; point at the message to see the outline in the view. The
+same message appears when you later type a larger distance, change a
+parameter or make the source smaller. A design that was saved with such an
+offset shows it as an error of the sketch: give the offset a smaller
+distance with Edit Offset, or delete it.
 
 When you later change the distance with Edit Offset, or change the
 source curves, so that other curves vanish or come back, MitCad makes
@@ -2600,6 +2623,73 @@ All of this is in the same undo step as the new entity. A point that
 does not snap (a free click or the grid) gets no such constraint at its
 end. The *Auto constraint* section of the palette works as before.
 
+**A circle or an arc that touches another one:** draw a circle or an arc so
+that it nearly touches another circle or arc of the sketch, from inside
+or from outside. When the gap is no more than 6 pixels, the preview goes to
+where the two touch, highlights the other curve and shows the Tangent
+symbol at that place. A click makes the curve there and adds the
+Tangent constraint, so the two stay in contact when you change either one
+later. For example, draw a circle of diameter 100 at the origin and place
+the center of a second one 10 above it. Move the pointer near the top of
+the first circle: the second one goes to diameter 80.
+
+- This works in **Center Diameter Circle**, **2-Point Circle**, **3-Point
+  Circle**, **Center Point Arc**, **3-Point Arc** and **Tangent Arc**. The
+  second click of a Center Point Arc gives it the radius that touches; the
+  constraint comes when the arc then runs through the place of contact. A
+  Tangent Arc also stays tangent to the curve it leaves.
+- It also works when you drag the rim of one circle, or one arc, with no
+  tool running. The symbol shows while they touch, and releasing there
+  adds the constraint in the same undo step as the drag. Hold Shift or Alt
+  to drag without this.
+- Both curves must reach the place of contact: MitCad does not use the
+  part an arc leaves out. Two circles that cross clearly, or share their
+  center, get nothing. When several curves are equally near, move the pointer
+  onto the one you mean.
+- A typed diameter or radius goes first, and so does a point the pointer
+  snaps to. With the snap to grid option, the size the grid gives stays,
+  unless the pointer is nearer to where the two touch. While drawing, hold
+  the key of *Pause alignment hints with*
+  (Shift or Alt) to leave the Tangent out. With **Add constraints while
+  drawing** off, the curves stay where you put them.
+
+**Choosing the snaps for a point:** hold **Shift** and right-click in the
+view while a drawing tool, or a command such as Move/Copy, asks for a point
+in a sketch. The Object snap menu opens, the same as in the Drawing
+workspace. The menu key of the keyboard opens it too. The points you
+picked stay, and Esc closes only the menu.
+
+- A check mark shows that a snap is on. Click a snap to turn it off when it
+  gets in the way, for example **Midpoint** when you want a place near the
+  middle of a line. The pointer then takes the next snap that is near. Click
+  it again to turn it on. Your choices last until you finish the sketch;
+  they are not saved and make no undo step.
+- **Endpoint** is an end of a curve or a corner of a body, **Node** is a
+  sketch point or a spline's fit point, and **Nearest** is any place along a
+  curve, an axis or an edge. **Tangent**, **Perpendicular** and **Parallel**
+  are the directions that a tool such as Line finds while you draw.
+- A gray entry does not apply to the point you are placing. Rest the pointer
+  on it to see why.
+- **None** places only the next point without these snaps. The grid and the
+  alignment guides still work.
+- **Temporary Track Point**: click a point, and the next point can be level or
+  plumb with it.
+- **From**: click a base point, then click the next point, or type its offset
+  from the base point (Tab goes to the next value) and press Enter. What you
+  type for the tool itself, such as a block's name or its **Rotate** angle,
+  stays.
+- **Mid Between 2 Points**: click two points. The next point goes halfway
+  between them.
+
+These last four are for one point. After it, the checked snaps work as
+before. Esc gives such a choice up, and the tool keeps its points. A point
+that From or Mid Between 2 Points places gets no constraint to the points
+you picked.
+
+In a 3D sketch, the menu has the snaps that a 3D sketch knows; the others are
+gray. A Temporary Track Point there guides along X, Y and Z, and From takes an
+offset for each.
+
 **On the axes:** every drawing tool also snaps onto the sketch's X and Y
 axes, along their whole length across the view, with the marker of a
 curve. Thus a circle's center placed on an axis stays on it. A click
@@ -2641,8 +2731,8 @@ Extensions* continues a line along its slope beyond its ends, and *Point
 Alignment* follows a point horizontally or vertically. Either one can be
 on alone, and with both on each guide snaps where it is nearest.
 
-**Level or plumb with a point:** check *Point Alignment* under *Grid*
-in the palette's Snap to section. It is off by default, and
+**Level or plumb with a point:** *Point Alignment*, under *Grid* in the
+palette's Snap to section, is on by default. Uncheck it to turn this off;
 MitCad remembers your choice. While a drawing tool runs, rest the
 pointer on a point of the sketch (the end of a line, a center, a point,
 a projected point or the origin) or on the middle of a line or an arc
@@ -2968,6 +3058,29 @@ Driven* to let it only measure, or *Make Driving* on a driven one to
 make it drive the sketch at the value it measures. Each is one undo
 step. If a driving dimension would over-constrain the sketch, it stays
 driven and the status bar says why.
+
+**Tolerances:** double-click a dimension and click *±* in its value field,
+or press Ctrl+T (Cmd+T on macOS), to give it a tolerance. You can also
+right-click it and choose *Tolerance…*. The tolerances are the same as for
+an annotation: ±, deviations, limits or an ISO 286 fit code such as `h6`.
+You type a length's tolerance in the design's length unit and an angle's in
+degrees; an angle takes no fit code. A driven dimension can have one too.
+The sketch shows the tolerance beside the value. A tolerance does not change
+the size of the sketch. To remove it, choose *None*. The distance of an
+offset takes no tolerance.
+
+A drawing view that shows the sketch dimensions writes the tolerance too:
+
+- Distances between points, lengths, radii and diameters are in the view
+  with or without a tolerance.
+- A diameter to a center line, the distance between two parallel lines and
+  the distance of a point from a line are in the view only when they have a
+  tolerance.
+- Other dimensions are not in the view, also when they have a tolerance:
+  angles, arc lengths, distances to the side of a circle (*Tangent Near* and
+  *Tangent Far*), gaps between concentric circles, the radii of an ellipse,
+  the spacing of an equal spacing constraint, and the dimensions of spline
+  handles and control polygon segments. Add these on the drawing.
 
 **Midpoints:** Sketch Dimension also measures from the midpoint of a
 line or an arc, without a point there. Use it to position a slot by its
@@ -3424,6 +3537,11 @@ is a spline, Tangent and Curvature apply at the end where you pick each
 curve. Pick each curve near the end where it should be tangent. While
 you pick, the constraint's symbol shows that end. Thus a curve can be
 tangent at both of its ends, to two curves or to the same curve twice.
+When an end of a line or an arc already lies on a spline, held there with
+Coincident anywhere along the spline or at a fit point, Tangent applies at
+that end: the line or arc turns to follow the spline there, and the end
+can still slide along the spline. This also works on a projected edge. A
+circle and a spline that share a point are tangent at that point.
 A line or a circle that shares no end with the other curve stays tangent
 wherever the two curves touch. A spline whose two ends are at one point
 becomes smooth there when you pick it twice for Tangent. A closed spline
@@ -3511,7 +3629,7 @@ activates both.
 ### Projections
 
 **Project** (P, in Create › Project / Intersect) projects references from
-the bodies into the sketch. Each edge, face, vertex, sketch curve, axis
+the bodies into the sketch. Each body, face, edge, vertex, sketch curve, axis
 or point that you click goes into the sketch at once, and Project stays
 on for the next click. Click a source a second time to remove what that
 click added; geometry that a later click uses stays. Each click is one
@@ -3524,6 +3642,16 @@ highlight both its source and what it added to your sketch, which may
 lie over the source. Click a row and then **✕** (*Remove highlighted row
 from selection*) beside the list to remove that pick and what it added;
 the ✕ is grayed out until you click a row.
+
+Select a whole **body** to get its silhouette: the outline of everything
+it covers, seen along the sketch normal. It does not matter how the view
+is turned or whether the sketch plane cuts the body. An opening that goes
+right through the body along the normal gives an inner outline. Steps and
+blind pockets give no lines. A click on a body takes the face or edge
+under the pointer first. To take the body, click it in the browser, hold
+still over it in the view and choose it from the pick list, or empty the
+*Body faces* row of the Selection Filter. With *Projection Link* on, the
+silhouette follows the body when it changes or moves.
 
 Double-click a curve of another sketch to project its whole profile, as
 a double-click selects a profile in the sketch you edit: the smallest
@@ -3977,7 +4105,9 @@ Text letters are profiles: the letters are regions, and their openings
 are holes. A font that draws a letter as overlapping strokes (a T as a
 bar and a stem, an R as a stem, a bowl and a leg) gives the same: each
 letter is one region with no edges inside it, and its openings are
-holes, so one click picks the whole letter for Extrude or Emboss. A
+holes, so one click picks the whole letter for Extrude or Emboss. Where
+a font's curves cross again just beside a corner (the crotch of an h),
+the letter ends where they cross. A
 letter made of pieces apart (the dot of an i) has a region per piece.
 Letters placed over each other stay separate letters. A feature saved
 while such a letter was still in pieces finds the whole letter and warns
@@ -4215,19 +4345,18 @@ control:
 | --- | --- |
 | Visible body edges | cross |
 | Occluded edges | empty |
-| Faces and vertices | square |
+| Faces, vertices and bodies | square |
 | Other sketches' curves and points, intersection curves | cross |
 | Planes, axes and points | square |
 
 You can change the rows while Project runs. Shift+click
-reaches an edge behind faces. Project takes nothing but edges, faces and
-vertices of the bodies, curves and points of other sketches, the
+reaches an edge behind faces. Project takes nothing but bodies and their
+edges, faces and vertices, curves and points of other sketches, the
 curves of Intersection Curves, and construction axes and points. OK and Cancel bring back the sketch's rows as they were. The
 projected geometry then follows the projected geometry row.
 
-**Intersect** has rows of its own too: the same as Project's, but with
-a *Bodies* row (square) in place of the vertices, so that a click can
-select a whole body. Other sketches' curves and points are a cross, as
+**Intersect** has rows of its own too: the same as Project's, but without
+the vertices. Other sketches' curves and points are a cross, as
 for Project. Its *Planes, axes and points* row takes construction planes
 and axes.
 
@@ -4481,8 +4610,21 @@ Timeline first.
 ### Copy and Paste a sketch
 
 You can make a copy of a sketch and then move the copy to another plane.
-Right-click a sketch in the Browser or the Timeline and select **Copy**.
-Then right-click a sketch and select **Paste**.
+Right-click a sketch in the Browser or the Timeline and select **Copy**,
+or select the sketch there and press Ctrl+C (Cmd+C on macOS). Then do one
+of these:
+
+- Right-click a sketch and select **Paste**.
+- Right-click the Browser row of the component that the original sketch is
+  in and select **Paste**.
+- Right-click empty space in the view and select **Paste**.
+- Press Ctrl+V (Cmd+V on macOS).
+
+The copy always goes into the component of the original sketch, also when
+another component is active. To put it into another component, right-click
+the copy and select **Move to Component…**. If you copy a body or a
+component after the sketch, Paste pastes that instead. To copy bodies, see
+[Ways to copy a body](modify-features.md#ways-to-copy-a-body).
 
 The copy is a new sketch at the end of the Timeline (at the Timeline
 marker), on the same plane or face as the original. It has the same
@@ -4635,10 +4777,13 @@ tab's Create › Curves › **3D Curves**, or the Surface tab's Curves ›
 **Tangent Arc**, **Fit Point Spline** and **Control Point Spline**, the
 tools of a 3D sketch.
 
-1. Choose the curve. If you selected a plane or a planar face first, its 3D
-   sketch opens on it at once.
-2. Otherwise click a plane or a planar face. The banner over the view names
-   the curve while MitCad waits.
+1. Choose the curve. **Line** starts at once, without a plane or a face: its
+   3D sketch takes the XY plane of the active component for its coordinates,
+   also when something is selected, and you click its points anywhere on the
+   model or in space.
+2. The other curves need a plane. If you selected a plane or a planar face
+   first, the 3D sketch opens on it at once; otherwise click one. The banner
+   over the view names the curve while MitCad waits.
 3. Click the curve's first point: the tool is already on, and the **3D
    Sketch** palette shows its fields and where the next point goes (see
    *Draw in a 3D sketch* below).
@@ -4806,6 +4951,8 @@ becomes a dimension that drives the geometry, also a typed 0:
 - **Offsets**: **Delta X**, **Delta Y** and **Delta Z** from the start of
   the segment. The coordinates that you do not type stay free.
 - **Axis and Length** (Line): an axis, its sense (+ or -) and the length.
+- **Start Extension** and **End Extension** (Line): see *Run a line on past
+  its points* below.
 - **Radius** and **Arc Length** (Center Point Arc and Tangent Arc).
 - **Normal** (Center Point Arc): the arc lies square to the active
   plane's normal. Click **Pick**, then a line, a straight edge, an axis
@@ -4840,6 +4987,31 @@ arc or a spline that you click. When the sketch has none yet, click the
 start and the end of a line first: the arc continues that line. A spline
 is made when you press Enter or double-click; a click on the first point
 of a fit point spline closes it.
+
+**Run a line on past its points.** A line between two places on the model
+can start before the first and end after the second, for example for a rod
+or a cut that has to come out on both sides:
+
+1. Start **Line** and click the first point.
+2. Type **Start Extension** and **End Extension** in the palette: how far
+   the line runs on past the first and the second point. Both start at zero
+   and cannot be negative. Press Enter to go back to the view.
+3. Click the second point. The preview shows the whole line before you do.
+
+The result is one line. The two points that you clicked stay on it and
+follow what they snapped to, each at its own height, and the line follows
+them. A length or an offset that you type is measured between the two
+points, without the extensions. Each extension is an **Extension** dimension
+in the palette's list: change it there later, also to 0. A line with an
+extension ends the chain, so the next click starts a new line.
+
+**Keep a line on one face.** Turn on **Limit to Face** in the palette of
+**Line** and click the face. MitCad then makes a line only when all of it
+lies on that face, with its extensions and also across holes and notches.
+Otherwise the palette says what does not fit, and the point that you placed
+stays: click another end, or shorten the extensions. Turn the box off to
+draw freely again. MitCad checks this while you draw; the line is not tied to
+the face afterwards, apart from points that snapped to it.
 
 Esc goes back one step at a time: first the value in a field, then the
 points that are not made yet, then the tool. Esc does not remove what

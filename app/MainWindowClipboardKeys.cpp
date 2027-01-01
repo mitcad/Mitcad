@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The Copy and Paste keys of components and bodies (mitcad#6585;
+// The Copy and Paste keys of components, bodies and sketches (mitcad#6585;
 // app/COMMANDS.md "The Copy and Paste keys of components and bodies"): the
 // system's keys (Ctrl+C and Ctrl+V, Cmd+C and Cmd+V on macOS) run the
 // context menus' Copy on the selection and Paste into the active component,
@@ -43,13 +43,21 @@ bool MainWindow::clipboardKey(bool paste, bool autoRepeat) {
     return false;
   }
   if (!paste) {
-    if (!BrowserController::offersCopy(m_selection)) {
+    const bool items = BrowserController::offersCopy(m_selection);
+    const QString sketch = items ? QString() : m_controller->sketchToCopy(m_selection);
+    if (!items && sketch.isEmpty()) {
       return false;
     }
     if (!autoRepeat) {
       // Once no job reads or changes the model, as a menu's entry waits;
       // what was selected when the key was pressed.
-      whenIdle(this, [this, selection = m_selection] { m_controller->copyItems(selection); });
+      whenIdle(this, [this, items, sketch, selection = m_selection] {
+        if (items) {
+          m_controller->copyItems(selection);
+        } else {
+          m_controller->copySketch(sketch);
+        }
+      });
     }
     return true;
   }

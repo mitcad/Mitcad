@@ -1597,6 +1597,21 @@ impl DesignReport {
                     a.named_set, a.named, a.in_folders_set, a.in_folders
                 );
             }
+            // The images the file only names (mitcad#8092): a body whose
+            // color is one comes in in the plain stored color.
+            let missing: Vec<String> = a
+                .appearances
+                .iter()
+                .filter(|x| !x.missing_images.is_empty())
+                .map(|x| format!("{} ({})", x.name, x.missing_images.join(", ")))
+                .collect();
+            if !missing.is_empty() {
+                let _ = writeln!(
+                    out,
+                    "  appearance images not in the file: {}",
+                    missing.join(", ")
+                );
+            }
             for g in &a.gaps {
                 let _ = writeln!(out, "    {g}");
             }

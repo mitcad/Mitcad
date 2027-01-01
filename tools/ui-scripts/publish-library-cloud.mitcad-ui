@@ -15,15 +15,16 @@
 #      design's, its id shown under it. The library named Garden Parts (its
 #      id garden-parts shown), the group Brackets, notes for the reviewers;
 #      Publish: the library made in the documents folder's
-#      Libraries/garden-parts, Bench added, version 0.1.0 sent and in review,
-#      said in words; the list now chooses Garden Parts.
+#      Libraries/garden-parts, Bench added, its 3D view made, version 0.1.0 sent
+#      and in review, said in words; the list now chooses Garden Parts.
 #   3. Git library (advanced) opened: its fields shown; closed again.
 #   4. Close, Publish to Library again: Garden Parts chosen (the design's
 #      library), the component's id bench-2 (unique in the library); Publish:
 #      the version raised to 0.1.1 by itself and sent, in review; Library
 #      Manager opens on Garden Parts with its two components.
 # The wrapper then checks that the stand-in holds garden-parts with 0.1.0
-# and 0.1.1 in review (/fake/libraries) and the library folder's manifest
+# and 0.1.1 in review, each component with its 3D view and the table of its
+# two sizes (/fake/libraries, mitcad#8141), and the library folder's manifest
 # two components at 0.1.1.
 # Run by tools/ui-publish-library-cloud-test.sh (Linux),
 # tools/ui-windows-publish-library-cloud-test.ps1 (Windows) and
@@ -70,6 +71,7 @@ mark
 button '^Publish$' publishPublish
 wait-log '^Publish to Library: library garden-parts [(]new[)]$' 30
 wait-log '^Publish to Library: added bench to garden-parts$' 30
+wait-log '^Library sending: garden-parts: 1 3D views made, 0 not made, 0 kept$' 60
 wait-log '^Publish to Library: sent garden-parts 0[.]1[.]0, in_review$' 120
 expect-no-log '^Publish to Library: version '
 expect-no-log '^Publish to Library: failed: '
@@ -112,6 +114,7 @@ button '^Publish$' publishPublish
 wait-log '^Publish to Library: library garden-parts [(](own|account)[)]$' 30
 wait-log '^Publish to Library: added bench-2 to garden-parts$' 30
 wait-log '^Publish to Library: version 0[.]1[.]0 raised to 0[.]1[.]1$' 60
+wait-log '^Library sending: garden-parts: [0-9]+ 3D views made, 0 not made, [0-9]+ kept$' 60
 wait-log '^Publish to Library: sent garden-parts 0[.]1[.]1, in_review$' 120
 expect-no-log '^Publish to Library: failed: '
 wait-idle

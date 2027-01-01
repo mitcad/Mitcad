@@ -1,0 +1,19 @@
+[
+  {"comment": "Trim's Keep All Pieces (mitcad#8120): Sketch1 (F1) a circle of radius 10; Extrude1 (F2) its wall 20 high, a surface; Plane1 (F3) 10 up; Trim1 (F4) keeps the lower half by a point, the tool extended, no offset."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_circle", "sketch": "F1", "center": [0, 0], "diameter": 20},
+  {"cmd": "add_feature", "def": {"type": "extrude", "surface": true, "curves": {"sketch": "F1", "curves": ["c1"]}, "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"expect": {"feature": "Extrude1", "status": "ok", "body": "F2.b0", "area": 1256.637061, "tolerance": 1e-6}},
+  {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 10}}},
+  {"cmd": "add_feature", "def": {"type": "trim_surface", "body": "F2.b0", "tool": "F3", "keep": [[10, 0, 5]]}},
+  {"expect": {"feature": "Trim1", "status": "ok", "body": "F2.b0", "area": 628.318531, "faces": 1, "tolerance": 1e-6}},
+  {"comment": "Edited to All Pieces without a pick: the whole wall in two faces, the same body."},
+  {"preview": {"cmd": "edit_feature", "uid": "F4", "def": {"type": "trim_surface", "body": "F2.b0", "tool": "F3", "keep_all": true}}},
+  {"cmd": "edit_feature", "uid": "F4", "def": {"type": "trim_surface", "body": "F2.b0", "tool": "F3", "keep_all": true}},
+  {"expect": {"feature": "Trim1", "status": "ok", "bodies": 1, "body": "F2.b0", "area": 1256.637061, "faces": 2, "tolerance": 1e-6}},
+  {"comment": "The cut moved 5 up: both pieces stay, and the lower one is 15 high."},
+  {"cmd": "edit_feature", "uid": "F3", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 15}}},
+  {"expect": {"feature": "Trim1", "status": "ok", "body": "F2.b0", "area": 1256.637061, "faces": 2, "tolerance": 1e-6}},
+  {"cmd": "edit_feature", "uid": "F4", "def": {"type": "trim_surface", "body": "F2.b0", "tool": "F3", "keep": [[10, 0, 5]]}},
+  {"expect": {"feature": "Trim1", "status": "ok", "body": "F2.b0", "area": 942.477796, "faces": 1, "tolerance": 1e-6}}
+]

@@ -21,7 +21,7 @@ use std::collections::HashMap;
 use mitcad_vec3::{self as v3, Vec3};
 
 use crate::mesh::Mesh;
-use crate::surface::SurfaceField;
+use crate::surface::{SurfaceField, Values};
 
 /// A section plane: through `origin`, the side `normal` points to taken
 /// away.
@@ -90,7 +90,8 @@ struct Builder {
     field: SurfaceField,
     kept: HashMap<u32, u32>,
     crossings: HashMap<(u32, u32), u32>,
-    cut: HashMap<(usize, usize), u32>,
+    /// By the side of [`Values::side`] and the two nodes.
+    cut: HashMap<(usize, usize, usize), u32>,
 }
 
 impl Builder {
@@ -131,7 +132,7 @@ fn crossing(a: Vec3, b: Vec3, da: f64, db: f64, va: f64, vb: f64) -> (Vec3, f64)
 fn clip_outside(field: &SurfaceField, plane: &CutPlane, out: &mut Builder) {
     let distance: Vec<f64> = field.points.iter().map(|p| plane.distance(*p)).collect();
     let kept = |d: f64| d <= 0.0;
-    for triangle in &field.triangles {
+    for (number, triangle) in field.triangles.iter().enumerate() {
         let d = triangle.map(|v| distance[v as usize]);
         let inside = d.iter().filter(|&&d| kept(d)).count();
         if inside == 0 {
@@ -178,15 +179,17 @@ fn clip_outside(field: &SurfaceField, plane: &CutPlane, out: &mut Builder) {
             out.field
                 .triangles
                 .push([polygon[0], polygon[k], polygon[k + 1]]);
+            out.field.owners.extend(field.owners.get(number));
         }
     }
 }
 
-/// The cut face: where the plane crosses the elements' sub-tetrahedra.
+/// The cut face: where the plane crosses the elements' sub-tetrahedra, each
+/// triangle its element's.
 fn cut_face(
     mesh: &Mesh,
     places: &[Vec3],
-    node_values: &[f64],
+    values: Values<'_>,
     plane: &CutPlane,
     out: &mut Builder,
 ) -> usize {
@@ -204,7 +207,7 @@ fn cut_face(
     .unwrap_or([0.0, 0.0, 1.0]);
     let w = v3::cross(normal, u);
     let mut count = 0;
-    for element in &mesh.elements {
+    for (number, element) in mesh.elements.iter().enumerate() {
         // Elements wholly on one side are passed over at once.
         let node_sides = element.nodes.map(|n| distance[n] <= 0.0);
         if node_sides.iter().all(|&s| s) || node_sides.iter().all(|&s| !s) {
@@ -221,18 +224,20 @@ fn cut_face(
                 if side[i] == side[j] {
                     continue;
                 }
-                let key = (nodes[i].min(nodes[j]), nodes[i].max(nodes[j]));
+                // From the lower node, the same place for every element.
+                let (i, j) = if nodes[i] < nodes[j] { (i, j) } else { (j, i) };
+                let (p, q) = (nodes[i], nodes[j]);
+                let key = (values.side(number), p, q);
                 let index = match out.cut.get(&key) {
                     Some(&index) => index,
                     None => {
-                        let (p, q) = key;
                         let (point, value) = crossing(
                             places[p],
                             places[q],
                             distance[p],
                             distance[q],
-                            node_values[p],
-                            node_values[q],
+                            values.at(mesh, number, sub[i]),
+                            values.at(mesh, number, sub[j]),
                         );
                         let index = out.push(point, value);
                         out.cut.insert(key, index);
@@ -266,6 +271,7 @@ fn cut_face(
                     triangle.swap(1, 2);
                 }
                 out.field.triangles.push(triangle.map(|(index, _)| index));
+                out.field.owners.push(number as i64);
                 count += 1;
             }
         }
@@ -276,25 +282,30 @@ fn cut_face(
 /// The section of `field` (the outside of `mesh` as drawn, with values)
 /// by `plane`: its triangles on the back side, clipped, then the cut face
 /// through the elements, with `places` (each node where it is drawn) and
-/// `node_values` (each node's value). The lowest and highest values are
-/// those of the section.
-pub fn section_field(
+/// `values` (each node's, or each element's own at its nodes). The lowest and
+/// highest values are those of the section.
+pub fn section_field<'a>(
     field: &SurfaceField,
     mesh: &Mesh,
     places: &[Vec3],
-    node_values: &[f64],
+    values: impl Into<Values<'a>>,
     plane: &CutPlane,
 ) -> Section {
+    let values = values.into();
     let mut out = Builder::default();
     clip_outside(field, plane, &mut out);
-    let cut_triangles = if places.len() == mesh.nodes.len() && node_values.len() == mesh.nodes.len()
-    {
-        cut_face(mesh, places, node_values, plane, &mut out)
+    let cut_triangles = if places.len() == mesh.nodes.len() && values.fit(mesh) {
+        cut_face(mesh, places, values, plane, &mut out)
     } else {
         0
     };
+    let mut field = out.finish();
+    // An outside that does not know its elements has the whole without them.
+    if field.owners.len() != field.triangles.len() {
+        field.owners.clear();
+    }
     Section {
-        field: out.finish(),
+        field,
         cut_triangles,
     }
 }

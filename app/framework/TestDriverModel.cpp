@@ -157,6 +157,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-feature-shown", 2, 2, TestDriver::kIdle},
     // A job of the test's own that holds the model (true|false, mitcad#2500).
     {"hold-model-job", 1, 1, TestDriver::kPlain},
+    // A command's start or end, or a call at the idle point, that fails
+    // (start|rolled-back|panel|panel-busy|end|idle, mitcad#8175).
+    {"fail-model-step", 1, 1, TestDriver::kPlain},
     {"queue-cloud-action-refresh", 0, 0, TestDriver::kPlain},
     // A value of a model query's answer as text matches a regular
     // expression (mitcad#2695: a linked component's `link_options`).
@@ -179,6 +182,23 @@ const TestDriver::StepArea TestDriver::kModelSteps{
 
 void TestDriver::runModelStep(const QString& name, const QStringList& a, int line) {
   QWidget* mainWindow = m_main.data();
+  // The job of hold-model-job, which holds the model while the gate is up.
+  static const auto gate = std::make_shared<std::atomic<bool>>(false);
+  const auto holdModel = [](MainWindow* window, bool deaf) {
+    gate->store(true);
+    const bool started = window->documentSession().startAsync(
+        QStringLiteral("test hold"), QStringLiteral("Test hold"),
+        [held = gate, deaf](ModelJob& job) {
+          while (held->load() && (deaf || !job.control().is_cancelled())) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+          }
+        },
+        std::make_shared<DocumentSession::AsyncResult>(), window, DocumentSession::Completion());
+    if (!started) {
+      gate->store(false);
+    }
+    return started;
+  };
   if (name == QLatin1String("capture-model-number")) {
     auto* window = qobject_cast<MainWindow*>(mainWindow);
     const QJsonDocument query = QJsonDocument::fromJson(a.at(1).toUtf8());
@@ -678,6 +698,30 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
       return false;
     }, 6, wanted ? QStringLiteral("expected %1 to be shown").arg(feature)
                  : QStringLiteral("expected %1 to be hidden").arg(feature));
+  } else if (name == QLatin1String("fail-model-step")) {
+    auto* window = qobject_cast<MainWindow*>(mainWindow);
+    static const QStringList steps{QStringLiteral("start"), QStringLiteral("rolled-back"), QStringLiteral("panel"),
+                                   QStringLiteral("panel-busy"), QStringLiteral("end"), QStringLiteral("idle")};
+    if (!window || !steps.contains(a.at(0)) || !window->documentSession().m_testFailStep.isEmpty()) {
+      fail(line, QStringLiteral("fail-model-step start|rolled-back|panel|panel-busy|end|idle requires a document window "
+                                "and none armed"));
+      return;
+    }
+    DocumentSession& session = window->documentSession();
+    if (a.at(0) == QLatin1String("panel-busy")) {
+      // Held only from the step on: a command does not start on a busy model.
+      session.m_testFailStep = QStringLiteral("panel");
+      session.m_testBeforeFail = [this, window, holdModel, line] {
+        if (!holdModel(window, true)) {
+          fail(line, QStringLiteral("fail-model-step panel-busy: the job did not start"));
+        }
+      };
+      return;
+    }
+    session.m_testFailStep = a.at(0);
+    if (a.at(0) == QLatin1String("idle")) {
+      session.whenIdle(&session, [&session] { session.testStep(QStringLiteral("idle")); });
+    }
   } else if (name == QLatin1String("hold-model-job")) {
     // A job of its own on the model's worker, "test hold", that holds the
     // model from `hold-model-job true` until `hold-model-job false`
@@ -685,10 +729,11 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
     // queued call meets when it comes while a job computes the model. It
     // does not give way to a read (idleDocument then refuses it), as a job
     // the user started does not; a cancel (closing the window) ends it.
-    static const auto gate = std::make_shared<std::atomic<bool>>(false);
     auto* window = qobject_cast<MainWindow*>(mainWindow);
-    if (!window || (a.at(0) != QStringLiteral("true") && a.at(0) != QStringLiteral("false"))) {
-      fail(line, QStringLiteral("hold-model-job true|false requires a document window")); return;
+    // "deaf": held through a cancel too, as a kernel call that cannot stop.
+    const bool deaf = a.at(0) == QStringLiteral("deaf");
+    if (!window || (!deaf && a.at(0) != QStringLiteral("true") && a.at(0) != QStringLiteral("false"))) {
+      fail(line, QStringLiteral("hold-model-job true|deaf|false requires a document window")); return;
     }
     if (a.at(0) == QStringLiteral("false")) {
       gate->store(false);
@@ -698,17 +743,7 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
     if (session.busy() || gate->load()) {
       fail(line, QStringLiteral("hold-model-job true requires the model idle")); return;
     }
-    gate->store(true);
-    const bool started = session.startAsync(
-        QStringLiteral("test hold"), QStringLiteral("Test hold"),
-        [held = gate](ModelJob& job) {
-          while (held->load() && !job.control().is_cancelled()) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-          }
-        },
-        std::make_shared<DocumentSession::AsyncResult>(), window, DocumentSession::Completion());
-    if (!started) {
-      gate->store(false);
+    if (!holdModel(window, deaf)) {
       fail(line, QStringLiteral("hold-model-job true: the job did not start")); return;
     }
   } else if (name == QLatin1String("queue-cloud-action-refresh")) {

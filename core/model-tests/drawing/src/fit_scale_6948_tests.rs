@@ -286,6 +286,7 @@ fn hole(at: P2, diameter: f64, counterbore: Option<(f64, f64)>) -> HoleInput {
         },
         thread: None,
         thread_depth: None,
+        size_words: None,
     }
 }
 

@@ -90,8 +90,9 @@ sections beside that point and the cut that ends there. A section is found where
 its equations are solved to within that rounding, and the cut is computed with its
 start at the origin and moved back (7816). The contacts' derivative along the
 guide is infinite at that point. Where the equations' derivatives are singular to
-within that rounding they are taken as singular, and the derivative is the finite
-one taken at the origin (7898).
+within that rounding, with a margin of 100, they are taken as singular, and the
+derivative is the finite one taken at the origin (7898). A section farther from the
+point keeps its own, large as it is.
 
 ### 0173-chfi3d-stripe-computed-again-with-occt-inverse-where-rolling-walk-fails
 

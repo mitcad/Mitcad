@@ -1,14 +1,25 @@
 // SPDX-License-Identifier: MIT
 // Split body and split face: pieces, their order and names.
 
+#include <algorithm>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
 #include "check.hpp"
 #include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/split.hpp"
+#include "mitcad/geometry/surface_sweeps.hpp"
+#include "mitcad/geometry/surfaces.hpp"
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepGProp.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
+#include <GProp_GProps.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <gp_Ax3.hxx>
@@ -97,6 +108,92 @@ void test_split_body() {
               split_body("F7", *block(), Tool::of_plane(gp_Pln(gp_Pnt(80, 0, 0), gp_Dir(1, 0, 0))));
             },
             "does not divide"));
+}
+
+double sheet_area(const Shape& sheet) {
+  GProp_GProps props;
+  BRepGProp::SurfaceProperties(sheet.occt(), props);
+  return props.Mass();
+}
+
+// An L of two walls that meet in an edge: 10 along x and 5 along y, from
+// `low` to `high`.
+ShapePtr corner_walls(const std::string& feature, double low, double high) {
+  const auto line = [](const char* name, gp_Pnt a, gp_Pnt b) {
+    PathCurve piece;
+    piece.name = name;
+    piece.curve.kind = ModelCurveKind::Line;
+    piece.curve.start = a;
+    piece.curve.end = b;
+    return piece;
+  };
+  const Path ell = {line("c1", gp_Pnt(0, 0, 0), gp_Pnt(10, 0, 0)), line("c2", gp_Pnt(10, 0, 0), gp_Pnt(10, 5, 0))};
+  return extrude_sheet(feature, {ell}, gp_Vec(), gp_Dir(0, 0, 1), high, -low);
+}
+
+// Each piece's area and number of faces, in the order of the split.
+void check_sheets(const std::vector<ShapePtr>& pieces, const std::vector<std::pair<double, int>>& expected) {
+  CHECK(pieces.size() == expected.size());
+  if (pieces.size() != expected.size()) {
+    return;
+  }
+  for (std::size_t i = 0; i < pieces.size(); ++i) {
+    CHECK_NEAR(sheet_area(*pieces[i]), expected[i].first);
+    CHECK(pieces[i]->face_count() == expected[i].second);
+    CHECK(!TopExp_Explorer(pieces[i]->occt(), TopAbs_SOLID).More());
+  }
+}
+
+// A surface body (mitcad#8127): its pieces are the faces the tool leaves
+// joined, which only a true cut parts, and no solid.
+void test_split_sheet() {
+  const ShapePtr walls = corner_walls("F2", 0, 10);
+  const Tool at4 = Tool::of_plane(gp_Pln(gp_Pnt(0, 0, 4), gp_Dir(0, 0, 1)));
+  // Along the plane's normal, both walls together in each piece.
+  const std::vector<ShapePtr> halves = split_sheet(*walls, at4);
+  check_sheets(halves, {{60.0, 2}, {90.0, 2}});
+  if (halves.size() == 2) {
+    for (const char* wall : {"F2:side(c1)", "F2:side(c2)"}) {
+      CHECK(faces_named(*halves[0], std::string(wall) + "#0") == 1);
+      CHECK(faces_named(*halves[1], std::string(wall) + "#1") == 1);
+    }
+  }
+  check_sheets(split_sheet(*walls, Tool::of_plane(gp_Pln(gp_Pnt(0, 0, 4), gp_Dir(0, 0, -1)))), {{90.0, 2}, {60.0, 2}});
+  // A block round the corner: the walls' joint inside it is no cut.
+  const ShapePtr post = extrude("F8", {rectangle(5, 7, -3, 6, 5)}, -1, 12);
+  check_sheets(split_sheet(*walls, Tool::of_body(post)), {{70.0, 1}, {50.0, 2}, {30.0, 1}});
+  // A sheet lying on both walls: cut along its boundary, not at their joint.
+  std::vector<ShapePtr> bands = split_sheet(*walls, Tool::of_body(corner_walls("F8", 2, 5)));
+  std::sort(bands.begin(), bands.end(),
+            [](const ShapePtr& a, const ShapePtr& b) { return sheet_area(*a) < sheet_area(*b); });
+  check_sheets(bands, {{30.0, 2}, {45.0, 2}, {75.0, 2}});
+
+  // Two sheets of one body, apart before: a tool beside them divides neither.
+  BRep_Builder builder;
+  TopoDS_Compound both;
+  builder.MakeCompound(both);
+  builder.Add(both, walls->occt());
+  builder.Add(both, corner_walls("F3", 20, 30)->occt());
+  const Shape apart(both, std::vector<Shape::NamedFace>{});
+  CHECK(throws_with([&] { split_sheet(apart, Tool::of_plane(gp_Pln(gp_Pnt(0, 0, 15), gp_Dir(0, 0, 1)))); },
+                    "does not divide"));
+  check_sheets(split_sheet(apart, at4), {{60.0, 2}, {90.0, 2}, {150.0, 2}});
+
+  // The profile's edges keep their names on the pieces that have them.
+  const ShapePtr flat = patch_regions("F4", Frame(), {rectangle(1, 0, 0, 10, 10)}).front();
+  std::set<std::string> before;
+  for (const Shape::NamedOpenEdge& edge : flat->named_open_edges()) {
+    before.insert(edge.names.begin(), edge.names.end());
+  }
+  std::set<std::string> after;
+  for (const ShapePtr& piece : split_sheet(*flat, Tool::of_plane(gp_Pln(gp_Pnt(4, 0, 0), gp_Dir(1, 0, 0))))) {
+    const std::vector<Shape::NamedOpenEdge> open = piece->named_open_edges();
+    CHECK(open.size() == 3); // not the cut
+    for (const Shape::NamedOpenEdge& edge : open) {
+      after.insert(edge.names.begin(), edge.names.end());
+    }
+  }
+  CHECK(before.size() == 4 && after == before);
 }
 
 void test_split_faces() {
@@ -232,6 +329,7 @@ void test_split_by_crossing_walls() {
 
 void split_tests() {
   guarded("test_split_body", test_split_body);
+  guarded("test_split_sheet", test_split_sheet);
   guarded("test_split_faces", test_split_faces);
   guarded("test_extended_tool_reaches_the_bodies_box", test_extended_tool_reaches_the_bodies_box);
   guarded("test_split_by_crossing_walls", test_split_by_crossing_walls);

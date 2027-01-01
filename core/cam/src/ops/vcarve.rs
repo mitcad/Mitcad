@@ -72,6 +72,7 @@ use serde::{Deserialize, Serialize};
 
 use super::contour::shape_loops;
 use super::entry::Entry;
+use super::inlay::{InlayFit, InlayHalf};
 use super::path::{Area, Path, inside_region, region_distance};
 use super::pocket::{PocketOp, is_empty, pocket, region_shape};
 use super::rest::{RestStockOp, pieces_of_loop, rest_from_stock, stretches_where};
@@ -122,6 +123,8 @@ const LIFTED: &str = "The V-Carve is lifted where its cone would reach past an o
 const NO_DIAGRAM: &str = "The center lines of the V-Carve's outlines cannot be found: check them for loose ends and crossings with Check Sketch.";
 const NO_ROOM: &str = "The clearance tool is too large for every flat floor of the V-Carve: choose a smaller end mill, or set a deeper Flat Depth.";
 const ALLOWANCE: &str = "The Allowance must be zero or more.";
+const PIECE_STEPDOWN: &str = "An inlay piece is cut from solid material: set its Maximum Stepdown.";
+const PIECE_NARROW: &str = "Gaps between the outlines are narrower than the V-bit's flat tip, so the piece would not fit the pocket: use a V-bit with a smaller tip.";
 
 /// The refusal of an area larger than the grid takes, its length a value
 /// of the sentence for the design's unit (mitcad#6503).
@@ -225,6 +228,12 @@ pub struct VCarveOp {
     /// of the floor they left round, rising on into the outlines' corner.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub corner_sharpen: bool,
+    /// It is half of an inlay (mitcad#8015): the material over Start Depth
+    /// is still there, so that the passes start at the area's top, and the
+    /// cut is refused rather than made less deep. None: that material is
+    /// gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inlay: Option<InlayFit>,
 }
 
 fn default_sharp() -> f64 {
@@ -372,6 +381,19 @@ pub fn vcarve(op: &VCarveOp, tool: &Tool) -> Result<VCarved, CamError> {
     let highest = op.areas.iter().map(|a| a.top).fold(f64::MIN, f64::max);
     op.heights.validate(highest)?;
     let by_tool = cone.height().min(tool.flute_length);
+    // How much solid material lies over Start Depth.
+    let solid = if let Some(fit) = &op.inlay {
+        let flat = op
+            .flat_depth
+            .ok_or_else(|| CamError::new("The Flat Depth must be more than 0."))?;
+        if fit.half == InlayHalf::Piece && op.step_down.is_none() {
+            return Err(CamError::new(PIECE_STEPDOWN));
+        }
+        fit.check_reach(tool, cone.height(), op.start_depth + flat)?;
+        op.start_depth
+    } else {
+        0.0
+    };
     let limit = floor_depth(&cone, tool, op.flat_depth);
     check_cutter(
         tool,
@@ -379,7 +401,7 @@ pub fn vcarve(op: &VCarveOp, tool: &Tool) -> Result<VCarved, CamError> {
         &Depths {
             top: highest,
             bottom: highest - op.start_depth - limit,
-            step_down: op.step_down.unwrap_or(limit).min(limit),
+            step_down: op.step_down.unwrap_or(solid + limit).min(solid + limit),
         },
         true,
     )?;
@@ -407,7 +429,7 @@ pub fn vcarve(op: &VCarveOp, tool: &Tool) -> Result<VCarved, CamError> {
         // while the others are carved (mitcad#5917); alone it is refused.
         let c = match carve_area(op, &cone, limit, area, &by) {
             Ok(c) => c,
-            Err(e) if e.message == CROSSING && op.areas.len() > 1 => {
+            Err(e) if e.message == CROSSING && op.areas.len() > 1 && op.inlay.is_none() => {
                 note(AREA_CROSSING.to_owned());
                 continue;
             }
@@ -428,6 +450,12 @@ pub fn vcarve(op: &VCarveOp, tool: &Tool) -> Result<VCarved, CamError> {
         stats.max_lift = stats.max_lift.max(c.max_lift);
         // A letter is named (mitcad#5836); other areas share one note.
         if c.narrow {
+            // The pocket keeps a wall there that the piece would meet.
+            if let Some(fit) = &op.inlay
+                && fit.half == InlayHalf::Piece
+            {
+                return Err(CamError::new(PIECE_NARROW));
+            }
             note(
                 area.letter
                     .as_ref()
@@ -437,7 +465,11 @@ pub fn vcarve(op: &VCarveOp, tool: &Tool) -> Result<VCarved, CamError> {
         if c.max_lift > 0.0 {
             note(LIFTED.to_owned());
         }
-        if c.floor {
+        if c.floor
+            && let Some(fit) = &op.inlay
+        {
+            check_ridges(op, &cone, limit, fit)?;
+        } else if c.floor {
             if op.flat_depth.is_none_or(|d| by_tool < d) {
                 note(format!(
                     "Parts of the outlines are wider than the V-bit cuts: they are cut flat at {} mm deep, as deep as its cone and flutes reach. Set a Flat Depth or use a larger V-bit.",
@@ -460,6 +492,23 @@ pub fn vcarve(op: &VCarveOp, tool: &Tool) -> Result<VCarved, CamError> {
     if carved.is_empty() {
         return Err(CamError::new(CROSSING));
     }
+    // A flat tip leaves the pocket's narrow strokes less deep than they are
+    // sharp: the piece's ridges lowered to that.
+    if let Some(fit) = &op.inlay
+        && cone.tip > 0.0
+    {
+        for region in &fit.kept {
+            let trails = lowered_ridges(op, &cone, region)?;
+            if !trails.is_empty() {
+                carved.push(Carved {
+                    trails,
+                    ..Carved::default()
+                });
+                carved_areas.push(0);
+                cleared.push(Vec::new());
+            }
+        }
+    }
     // The areas nearest first, or as given.
     let order: Vec<usize> = if op.preserve_order {
         (0..carved.len()).collect()
@@ -481,9 +530,16 @@ pub fn vcarve(op: &VCarveOp, tool: &Tool) -> Result<VCarved, CamError> {
             .map(|p| top_cut - p[2])
             .fold(0.0, f64::max)
             .max(if c.floor { limit } else { 0.0 });
-        let levels = pass_levels(op, top_cut, deepest)?;
-        let mut above = top_cut;
+        // From the surface where the material over Start Depth is solid.
+        let from = top_cut + solid;
+        let levels = pass_levels(op, from, solid + deepest)?;
+        let mut above = from;
         let (fstep, _) = flat_stepover(op, &cone, limit);
+        let nested = if op.inlay.is_some() && c.floor {
+            nested_rings(op, &cone, &area.region, limit, top_cut, &levels)
+        } else {
+            Vec::new()
+        };
         for (n, &level) in levels.iter().enumerate() {
             let last = n + 1 == levels.len();
             for trail in &c.trails {
@@ -508,8 +564,18 @@ pub fn vcarve(op: &VCarveOp, tool: &Tool) -> Result<VCarved, CamError> {
                 } else {
                     (top_cut - level).min(limit)
                 };
-                let z = top_cut - depth;
-                for (ring, whole) in floor_rings(op, &cone, &area.region, depth, limit) {
+                let (z, rings) = if op.inlay.is_some() {
+                    let rings = nested
+                        .iter()
+                        .filter(|(deepest, ..)| *deepest <= level + 1e-9)
+                        .map(|(_, ring, whole)| (ring.clone(), *whole))
+                        .collect();
+                    (level, rings)
+                } else {
+                    let rings = floor_rings(op, &cone, &area.region, depth, limit);
+                    (top_cut - depth, rings)
+                };
+                for (ring, whole) in rings {
                     if whole || cleared[k].is_empty() {
                         let start = ring.vertices.first().map(|v| v.pos());
                         let Some(start) = start else { continue };
@@ -557,6 +623,195 @@ pub fn vcarve(op: &VCarveOp, tool: &Tool) -> Result<VCarved, CamError> {
         notes,
         stats,
     })
+}
+
+/// The rings of an inlay's half (mitcad#8015), each with the lowest it is
+/// cut at: the floor's ([`floor_rings`]) in every pass, and along the wall
+/// one where each pass below Start Depth ends, in the passes down to that
+/// one. As a pass runs only where the one before it did, it nowhere takes
+/// more than its step off the solid material.
+fn nested_rings(
+    op: &VCarveOp,
+    cone: &Cone,
+    region: &Region,
+    limit: f64,
+    top_cut: f64,
+    levels: &[f64],
+) -> Vec<(f64, Contour, bool)> {
+    let floor = top_cut - limit;
+    let mut out: Vec<(f64, Contour, bool)> = floor_rings(op, cone, region, limit, limit)
+        .into_iter()
+        .map(|(ring, whole)| {
+            (
+                floor.min(levels.last().copied().unwrap_or(floor)),
+                ring,
+                whole,
+            )
+        })
+        .collect();
+    let shape = region_shape(region);
+    let reverse = op.direction == Direction::Conventional;
+    for &level in levels.iter().rev() {
+        let depth = top_cut - level;
+        if depth <= 1e-9 || depth >= limit - 1e-9 {
+            continue;
+        }
+        let wall = shape.parallel_offset(cone.width_at(depth), &ShapeOffsetOptions::default());
+        out.extend(
+            shape_loops(&wall, reverse)
+                .into_iter()
+                .map(|ring| (level, ring, true)),
+        );
+    }
+    out
+}
+
+/// Refuses an inlay's flat floor whose ridges between the V-bit's rings
+/// would stand higher than the gap over it (mitcad#8015): the other half
+/// would lie on them.
+fn check_ridges(op: &VCarveOp, cone: &Cone, limit: f64, fit: &InlayFit) -> Result<(), CamError> {
+    let (_, ridge) = flat_stepover(op, cone, limit);
+    let gap = match fit.half {
+        InlayHalf::Pocket => "Bottom Gap",
+        InlayHalf::Piece => "Surface Gap",
+    };
+    if cone.tip <= 0.0 && fit.gap <= op.tolerance {
+        return Err(CamError::new(format!(
+            "A pointed V-bit leaves ridges on the flat floor, which the {gap} has no room for: set a larger {gap}, or use a V-bit with a flat tip."
+        )));
+    }
+    if ridge > fit.gap.max(op.tolerance) + 1e-9 {
+        return Err(CamError::new(format!(
+            "The flat floor is left with ridges up to {} mm high, more than the {gap} of {} mm: set a smaller Flat Stepover.",
+            fmt_mm(ridge),
+            fmt_mm(fit.gap)
+        )));
+    }
+    Ok(())
+}
+
+/// A trail (x, y, inscribed radius) with a point added wherever its radius
+/// crosses `radius`.
+fn with_crossings(trail: &[[f64; 3]], radius: f64) -> Vec<[f64; 3]> {
+    let mut out: Vec<[f64; 3]> = Vec::with_capacity(trail.len());
+    for &p in trail {
+        if let Some(&q) = out.last()
+            && (q[2] - radius) * (p[2] - radius) < 0.0
+        {
+            let t = (radius - q[2]) / (p[2] - q[2]);
+            out.push([q[0] + (p[0] - q[0]) * t, q[1] + (p[1] - q[1]) * t, radius]);
+        }
+        out.push(p);
+    }
+    out
+}
+
+/// The stretches of a trail (x, y, inscribed radius) at most `radius` wide.
+fn within_radius(trail: &[[f64; 3]], radius: f64) -> Vec<Vec<[f64; 3]>> {
+    let mut out: Vec<Vec<[f64; 3]>> = Vec::new();
+    let mut cur: Vec<[f64; 3]> = Vec::new();
+    for p in with_crossings(trail, radius) {
+        if p[2] <= radius + 1e-9 {
+            cur.push(p);
+        } else if !cur.is_empty() {
+            out.push(std::mem::take(&mut cur));
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    // A point where a wider trail only touches the radius is no stretch.
+    out.retain(|s| s.len() > 1 || s.len() == trail.len());
+    out
+}
+
+/// The fewest of the points between which the line stays within
+/// `tolerance` of those left out.
+fn thinned(pts: &[[f64; 3]], tolerance: f64) -> Vec<[f64; 3]> {
+    if pts.len() <= 2 {
+        return pts.to_vec();
+    }
+    let mut keep = vec![false; pts.len()];
+    keep[0] = true;
+    keep[pts.len() - 1] = true;
+    let mut stack = vec![(0, pts.len() - 1)];
+    while let Some((i, j)) = stack.pop() {
+        let (a, b) = (pts[i], pts[j]);
+        let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        let len2 = d.iter().map(|v| v * v).sum::<f64>();
+        let off = |p: [f64; 3]| {
+            let e = [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+            let t = if len2 > 0.0 {
+                ((e[0] * d[0] + e[1] * d[1] + e[2] * d[2]) / len2).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            (0..3)
+                .map(|k| (e[k] - d[k] * t).powi(2))
+                .sum::<f64>()
+                .sqrt()
+        };
+        let far = (i + 1..j).max_by(|&x, &y| off(pts[x]).total_cmp(&off(pts[y])));
+        if let Some(k) = far
+            && off(pts[k]) > tolerance
+        {
+            keep[k] = true;
+            stack.push((i, k));
+            stack.push((k, j));
+        }
+    }
+    pts.iter()
+        .zip(keep)
+        .filter(|(_, k)| *k)
+        .map(|(p, _)| *p)
+        .collect()
+}
+
+/// Along the middle of a piece's strokes too narrow for its full height
+/// (mitcad#8015), with a flat tip: its ridges are sharp where the tip left
+/// the pocket's floor as wide as itself, so the tip runs along them at the
+/// height of that floor.
+fn lowered_ridges(op: &VCarveOp, cone: &Cone, region: &Region) -> Result<Vec<Trail>, CamError> {
+    let top = op.areas.iter().map(|a| a.top).fold(f64::MIN, f64::max);
+    let start = top - op.start_depth;
+    let full = cone.width_at(op.start_depth);
+    let mut out = Vec::new();
+    for t in &raw_trails(op, region)? {
+        for piece in within_radius(t, full) {
+            let pts: Vec<[f64; 3]> = with_crossings(&piece, cone.tip)
+                .iter()
+                .map(|p| [p[0], p[1], start + cone.depth(p[2]).max(0.0)])
+                .collect();
+            out.push(Trail::lines(thinned(&pts, op.tolerance / 2.0)));
+        }
+    }
+    Ok(out)
+}
+
+/// Whether the region has strokes narrower than a tool of `radius`, its
+/// corners left out.
+pub(super) fn narrower_than(region: &Region, radius: f64) -> Result<bool, CamError> {
+    let medial = medial_axis(DEFAULT_TOLERANCE, DEFAULT_SHARP_CORNER_ANGLE, region)?;
+    if medial.edges.is_empty() {
+        return Ok(medial.deepest.is_some_and(|d| d[2] < radius));
+    }
+    Ok(trails(&medial.edges)
+        .iter()
+        .any(|t| narrow_stroke(t, radius, DEFAULT_TOLERANCE)))
+}
+
+/// Whether outlines of the region cross, overlap or share an edge.
+pub(super) fn crosses(region: &Region) -> Result<bool, CamError> {
+    let Some((lo, hi)) = region.outer.bounds() else {
+        return Ok(false);
+    };
+    let origin = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
+    let polys = grid_polygons(region, origin, DEFAULT_TOLERANCE / 4.0)?;
+    let segs: Vec<[[i32; 2]; 2]> = polys
+        .iter()
+        .flat_map(|p| (0..p.len()).map(move |k| [p[k], p[(k + 1) % p.len()]]))
+        .collect();
+    Ok(any_crossing(&segs))
 }
 
 /// The levels of the passes below `top_cut` down to `deepest`: one pass
@@ -945,6 +1200,10 @@ pub struct VCarveClearOp {
     pub cutting: Cutting,
     #[serde(default)]
     pub entry: Entry,
+    /// It clears for half of an inlay, as [`VCarveOp::inlay`]: from the
+    /// area's top, the material over Start Depth being there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inlay: Option<InlayFit>,
 }
 
 /// The toolpath of a V-Carve's clearance tool: each area's floor wide
@@ -975,9 +1234,24 @@ pub fn vcarve_clearance(
     if op.flat_depth.is_some_and(|d| !(d.is_finite() && d > 0.0)) {
         return Err(CamError::new("The Flat Depth must be more than 0."));
     }
-    let cone = Cone::of(&op.v_bit)?;
-    let limit = floor_depth(&cone, &op.v_bit, op.flat_depth);
-    let wall = cone.width_at(limit) + op.allowance;
+    let straight = op.inlay.as_ref().is_some_and(|f| f.straight);
+    let (limit, wall) = match op.flat_depth {
+        // An end mill's straight walls (mitcad#8015): no cone at the floor.
+        Some(flat) if straight => (flat, op.allowance),
+        _ => {
+            let cone = Cone::of(&op.v_bit)?;
+            let limit = floor_depth(&cone, &op.v_bit, op.flat_depth);
+            (limit, cone.width_at(limit) + op.allowance)
+        }
+    };
+    let mut solid = 0.0;
+    if let Some(fit) = &op.inlay {
+        solid = op.start_depth;
+        if !straight {
+            let depth = op.start_depth + op.flat_depth.unwrap_or(limit);
+            fit.check_reach(&op.v_bit, Cone::of(&op.v_bit)?.height(), depth)?;
+        }
+    }
     let options = ShapeOffsetOptions::default();
     let mut all = Toolpath::default();
     let mut fits = false;
@@ -990,7 +1264,7 @@ pub fn vcarve_clearance(
         fits = true;
         let top = area.top - op.start_depth;
         let depths = Depths {
-            top,
+            top: top + solid,
             bottom: top - limit,
             step_down: op.step_down,
         };
@@ -1065,9 +1339,13 @@ fn nearest_first(carved: &[Carved]) -> Vec<usize> {
 fn flat_stepover(op: &VCarveOp, cone: &Cone, limit: f64) -> (f64, f64) {
     let width = 2.0 * cone.width_at(limit);
     let tip = 2.0 * cone.tip;
-    let mut step = op
-        .flat_stepover
-        .unwrap_or(width * DEFAULT_FLAT_STEPOVER_SHARE);
+    let mut step = op.flat_stepover.unwrap_or_else(|| {
+        let share = width * DEFAULT_FLAT_STEPOVER_SHARE;
+        // An inlay's ridges stay within half the gap over them.
+        op.inlay
+            .as_ref()
+            .map_or(share, |fit| share.min(tip + fit.gap * cone.tan))
+    });
     // A flat tip finishes the floor flat while the rings are at most its
     // width apart.
     if tip > 0.0 {
@@ -1451,13 +1729,19 @@ struct Medial {
     deepest: Option<[f64; 3]>,
 }
 
-fn medial_axis(op: &VCarveOp, region: &Region) -> Result<Medial, CamError> {
+/// `tolerance` in XY; corners more open than `sharp_corner_angle` (degrees)
+/// are not followed into.
+fn medial_axis(
+    tolerance: f64,
+    sharp_corner_angle: f64,
+    region: &Region,
+) -> Result<Medial, CamError> {
     let (lo, hi) = region
         .outer
         .bounds()
         .ok_or_else(|| CamError::new(NO_AREAS))?;
     let origin = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0];
-    let polys = grid_polygons(region, origin, op.tolerance / 4.0)?;
+    let polys = grid_polygons(region, origin, tolerance / 4.0)?;
     if polys.is_empty() {
         return Ok(Medial {
             edges: Vec::new(),
@@ -1511,8 +1795,8 @@ fn medial_axis(op: &VCarveOp, region: &Region) -> Result<Medial, CamError> {
     let to_mm = |q: [f64; 2]| [q[0] / SCALE + origin[0], q[1] / SCALE + origin[1]];
     // Edges whose nearest walls meet at less than this (radians) are
     // spokes into flat corners.
-    let spoke = (180.0 - op.sharp_corner_angle).to_radians();
-    let chord = op.tolerance / 4.0 * SCALE;
+    let spoke = (180.0 - sharp_corner_angle).to_radians();
+    let chord = tolerance / 4.0 * SCALE;
     let mut edges = Vec::new();
     let mut deepest: Option<[f64; 3]> = None;
     for e in diagram.edges() {
@@ -2192,7 +2476,60 @@ fn carve_area(
     area: &VCarveArea,
     cleared: &[Area],
 ) -> Result<Carved, CamError> {
-    let medial = medial_axis(op, &area.region)?;
+    let mut raw = raw_trails(op, &area.region)?;
+    raw.extend(corner_trails(op, cone, limit, &area.region, cleared));
+    let top_cut = area.top - op.start_depth;
+    let z_of = |r: f64| top_cut - cone.depth(r).clamp(0.0, limit);
+    let width = |z: f64| cone.width_at(top_cut - z);
+    let mut c = Carved::default();
+    let w_limit = cone.width_at(limit);
+    // How far the exact path's heights may be off: its radii come from
+    // arcs as chords within a quarter of the tolerance, on a grid of
+    // 1 µm (an arc of the fitted path may lie that much below a point).
+    let z_noise = (op.tolerance / 4.0 + 2.0 / SCALE) / cone.tan;
+    for t in &raw {
+        if t.iter().any(|p| p[2] > w_limit + op.tolerance) {
+            c.floor = true;
+        }
+        let (pieces, narrow) = trimmed(t, cone.tip, op.tolerance);
+        c.narrow |= narrow;
+        for piece in pieces {
+            // A point where the floor begins: a line between two walls has
+            // only its ends, and one held at the Flat Depth at its far end
+            // alone would run too shallow all the way there.
+            let piece = with_crossings(&piece, w_limit);
+            c.raw_moves += piece.len().saturating_sub(1);
+            let (fit, err, line_moves) = fitted(&piece, &z_of, &width, op.tolerance, z_noise);
+            c.line_moves += line_moves;
+            c.max_xy_error = c.max_xy_error.max(err);
+            let (parts, lift) = checked(&fit, &area.region, top_cut, cone, op.tolerance);
+            c.max_lift = c.max_lift.max(lift);
+            c.trails
+                .extend(parts.into_iter().filter(|p| !p.pts.is_empty()));
+        }
+        // Into the corners round an inlay's piece narrower than a flat tip,
+        // at Start Depth: what stood there would meet the pocket's sharp
+        // corner.
+        if op
+            .inlay
+            .as_ref()
+            .is_some_and(|f| f.half == InlayHalf::Piece)
+            && cone.tip > 0.0
+        {
+            c.trails
+                .extend(within_radius(t, cone.tip).into_iter().map(|corner| {
+                    let pts: Vec<[f64; 3]> = corner.iter().map(|p| [p[0], p[1], top_cut]).collect();
+                    Trail::lines(thinned(&pts, op.tolerance / 2.0))
+                }));
+        }
+    }
+    Ok(c)
+}
+
+/// The medial trails of a region (x, y, inscribed radius), a round dot's
+/// one point.
+fn raw_trails(op: &VCarveOp, region: &Region) -> Result<Vec<Vec<[f64; 3]>>, CamError> {
+    let medial = medial_axis(op.tolerance, op.sharp_corner_angle, region)?;
     let mut raw = trails(&medial.edges);
     // A round dot: one plunge at its middle.
     if raw.is_empty()
@@ -2212,34 +2549,7 @@ fn carve_area(
             *t = vec![d];
         }
     }
-    raw.extend(corner_trails(op, cone, limit, &area.region, cleared));
-    let top_cut = area.top - op.start_depth;
-    let z_of = |r: f64| top_cut - cone.depth(r).clamp(0.0, limit);
-    let width = |z: f64| cone.width_at(top_cut - z);
-    let mut c = Carved::default();
-    let w_limit = cone.width_at(limit);
-    // How far the exact path's heights may be off: its radii come from
-    // arcs as chords within a quarter of the tolerance, on a grid of
-    // 1 µm (an arc of the fitted path may lie that much below a point).
-    let z_noise = (op.tolerance / 4.0 + 2.0 / SCALE) / cone.tan;
-    for t in &raw {
-        if t.iter().any(|p| p[2] > w_limit + op.tolerance) {
-            c.floor = true;
-        }
-        let (pieces, narrow) = trimmed(t, cone.tip, op.tolerance);
-        c.narrow |= narrow;
-        for piece in pieces {
-            c.raw_moves += piece.len().saturating_sub(1);
-            let (fit, err, line_moves) = fitted(&piece, &z_of, &width, op.tolerance, z_noise);
-            c.line_moves += line_moves;
-            c.max_xy_error = c.max_xy_error.max(err);
-            let (parts, lift) = checked(&fit, &area.region, top_cut, cone, op.tolerance);
-            c.max_lift = c.max_lift.max(lift);
-            c.trails
-                .extend(parts.into_iter().filter(|p| !p.pts.is_empty()));
-        }
-    }
-    Ok(c)
+    Ok(raw)
 }
 
 #[cfg(test)]

@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: MIT
+# A shaded, unselected filleted body whole in the view wherever it stands
+# (mitcad#8086, GitHub mitcad/Mitcad#2133), on view-depth-put-back.json: the
+# block F1.b0 with rounded top edges and a second body behind it, whose edges
+# cross behind the block's front face (y = 0). In the reported view dark blocks
+# lay over a body in the upper part and were gone once it was dragged down.
+# With Anti-aliasing Auto (part 1) and Off (part 2): the body high in the view
+# and low in it, each the same picture as with the depth copied back (the first
+# of the two runs saves them, its steps capture-view-image in place of
+# expect-view-image); then the view orbited with the pointer and, at rest,
+# every pixel of the front face's inside in the face's one color, high in the
+# view and after it is panned down.
+# "same 200": Mesa's software renderer reads and writes a 24-bit depth a step
+# off for a third of all depths (measured; NVIDIA's driver for none), which
+# can turn single pixels where an edge meets a face. A block of the report's
+# is many hundreds of pixels, and the front face's inside is held to every
+# pixel.
+# Run by tools/ui-view-depth-put-back-test.sh, Floating.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Viewport MSAA 4 samples \(default\)$'
+# No graphics card on the test display: no start again for one.
+expect-never '^Graphics check: started again after'
+window-resize 1400 990
+view-navigation middle-pan
+# Settings the app keeps: set each run.
+command view.orthographic
+wait-idle
+expect-view-projection orthographic
+expect-command-checked view.grid false
+mark
+command view.style.wireframe
+wait-log '^Visual style Wireframe$' 10
+mark
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
+expect-ever '^View body faces against other bodies: at the faces. own depth$' 20
+
+# 1. Four samples.
+view-look 0.3,1,-0.4
+view-scale 0.12 30,0,-6
+view-pointer move 5 95 none
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/auto-high.png' same 200
+view-scale 0.12 30,0,46
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/auto-low.png' same 200
+view-scale 0.12 30,0,-6
+wait-idle
+drag 40 50 44 52 middle shift
+view-pointer move 5 95 none
+wait-idle
+capture-view-point-pixel face 30,0,18
+expect-view-area near '${face}' 8 5,0,5 55,0,5 55,0,30 5,0,30
+drag 50 35 50 70 middle
+view-pointer move 5 95 none
+wait-idle
+expect-view-area near '${face}' 8 5,0,5 55,0,5 55,0,30 5,0,30
+
+# 2. No samples.
+mark
+command tools.preferences.graphics
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesViewportAntialiasing 'Off'
+wait-log '^Viewport MSAA off \(Preferences\)$'
+key Return
+wait-log '^Preferences: anti-aliasing off$'
+focus-main
+view-look 0.3,1,-0.4
+view-scale 0.12 30,0,-6
+view-pointer move 5 95 none
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/off-high.png' same 200
+view-scale 0.12 30,0,46
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/off-low.png' same 200
+view-scale 0.12 30,0,-6
+wait-idle
+drag 40 50 44 52 middle shift
+view-pointer move 5 95 none
+wait-idle
+capture-view-point-pixel face 30,0,18
+expect-view-area near '${face}' 8 5,0,5 55,0,5 55,0,30 5,0,30
+drag 50 35 50 70 middle
+view-pointer move 5 95 none
+wait-idle
+expect-view-area near '${face}' 8 5,0,5 55,0,5 55,0,30 5,0,30
+
+# Auto again, saved, for the next run.
+mark
+command tools.preferences.graphics
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesViewportAntialiasing 'Auto'
+wait-log '^Viewport MSAA 4 samples \(default\)$'
+key Return
+wait-log '^Preferences: anti-aliasing auto$'
+focus-main
+wait-idle
+expect-never 'Viewport depth put back by copying it: |OCCT view event failed|TestDriver: FAIL'

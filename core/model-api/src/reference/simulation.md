@@ -607,7 +607,7 @@ jump, a body determined through its contact, the refusals), `core.model`
 (`core/model/src/simulation/thermal_tests.rs`: a thermal study of two
 bonded bodies in W with and without a conductance, the conductance's
 checks, the key), `core.tetmesh`
-(`tests/mesher/verification.rs`: FieldCraft's modal, buckling and heat
+(`tests/mesher/verification.rs`: the modal, buckling and heat verification
 cases, `tests/fieldcraft-cases/README.md`), `app.unit`
 (`app/tests/simulation_units.cpp`: the thermal units and the results in
 °F and BTU/(h·ft²)).
@@ -786,6 +786,26 @@ bolt, is solved by the contact analysis.
   or nonlinear study; make it bonded or suppress it`); a nonlinear study's
   are described in [Rubber in nonlinear
   studies](#rubber-in-nonlinear-studies).
+- **A body touching itself**: a nonlinear study's contact takes
+  `itself`, the uid of one of the study's bodies, in place of `sides`:
+  `{"name": "Contact1", "type": "frictionless", "itself": "F1.b0"}`. Every
+  outer face of the body is on both sides, as the body is when the study is
+  solved, so faces that the design gets later count too; the body's every
+  placement in the study. `sides` with the same faces twice is the same for a
+  part of the body. Refused by the command: `itself` with faces in `sides`
+  (`Press: contact Contact1 takes faces or a body that touches itself, not
+  both`), a body the study does not have, and the type `bonded`.
+  `find_simulation_contacts` neither finds nor changes such a contact.
+  `simulation_check`: in a study of another kind `contact Contact1: a body
+  touches itself only in a nonlinear study; suppress or delete the contact`,
+  and without `large_displacements` `contact Contact1: a body that touches
+  itself needs large displacements: turn on Large Displacements in Nonlinear
+  Settings, or suppress the contact` (also for the same faces on both sides).
+  `max_pressure`, `normal_force` and the areas are the whole contact's, not
+  one side's half. Limit: faces that share a node with each other's element are
+  never paired, so in a crease that folds shut the surface can pass into itself
+  by a part of an element, without a pressure and without a part in
+  `max_penetration`; smaller elements there narrow that strip.
 - **Bolts** (`bolts` of a study, left out when there are none): `name`,
   `bolt` and its fields, `preload` and its value, `suppressed`.
   `bolt: "body"`: a bolt body of the study (`body`, its uid) and its
@@ -1505,7 +1525,7 @@ error (`GPU stopped: …`, `GPU memory full: …`) and in the app's log.
 
 Tests: `core.fea` (`core/fea/tests/solver/gpu_backend.rs`),
 `core.tetmesh` (`gpu_backend_matches_the_cpu_on_the_phase_1_cases`: the
-GPU against the CPU on FieldCraft's linear static cases). A machine with
+GPU against the CPU on the linear static verification cases). A machine with
 no GPU adapter at all skips those comparisons.
 
 ## Simulation: bodies in their occurrences
@@ -1671,6 +1691,15 @@ More of [Simulation: Show Mesh and the report](#simulation-show-mesh-and-the-rep
   load's value among the study's loads of the same kind (forces, pressures,
   moments, gravity): the largest is 12 % of the bodies' box diagonal, none
   shorter than 35 % of that. Nothing changes.
+  Only the bodies that a support, a load or a contact names are
+  triangulated: of the others the box counts, for the
+  diagonal and gravity's middles, and a study that names nothing answers
+  at once. A body's triangulation is kept while its shape and its place
+  stay, whatever else changes. In a job a cancel ends the query at once
+  while the triangulation goes on for the next one
+  (`Kernel::continued_triangle_mesh_faces`), and one that runs for the
+  kernel's time limit (300 s) is given up: the body has no glyphs then, as
+  one that cannot be triangulated.
 - **Probes** kept with a study: `add_simulation_study` and
   `edit_simulation_study` take `probes`, a list of `{"name": "P1", "at":
   [x, y, z]}` (the design's coordinates, mm; the list given replaces the
@@ -1725,7 +1754,7 @@ More of [Simulation: Show Mesh and the report](#simulation-show-mesh-and-the-rep
   face count), `missing_faces`, `straightened`, `unsnapped` and `quality`
   (`min_dihedral`, `max_dihedral`, `min_radius_ratio`,
   `mean_radius_ratio`, `min_scaled_jacobian`, `min_jacobian_ratio`,
-  `slivers`, `radius_ratios` in ten bins). With `reference` (another mesher's statistics of the same
+  `slivers`, `radius_ratios` in ten bins). With `reference` (the stored statistics of a reference mesh of the same
   body at the same size, as `tools/mesher-reference/netgen-reference.py`
   writes them) it also answers `reference`: `tool` and `failures`, each
   place this mesh is worse in words (empty: no worse): a face count other
@@ -1956,7 +1985,7 @@ again. Tests:
   default 4), `growth`
   (default 1.3), `local` (sizes on faces, edges or vertices, each
   `{faces…, size}`). **Solver:** `method` (`auto`: direct when its factor
-  takes at most 1 GiB, iterative otherwise; `direct`; `iterative`),
+  takes at most 2 GiB and fits, iterative otherwise; `direct`; `iterative`),
   `tolerance` (the iterative solver's, default 1e-10). The solver may use
   half of the memory the computer has available (read on Linux, Windows and
   macOS; 4 GiB on a system that does not say), at least 1 GiB; a model that
@@ -2440,14 +2469,12 @@ sheets (`core/model-leaves/data/tensile_strength_xy.json`,
 printed part needs; HIPS, nylon and polycarbonate have no values across
 the layers.
 
-The method follows the filaSim theory manual (CNC Kitchen,
-`docs/theory-manual.md` of its repository; formulas only, none of its
-code), `mitcad_fea::printed` naming each section:
+The method (`mitcad_fea::printed` names its sources):
 
 - each element's covered fraction of the shell: the share of its volume
   within the walls' thickness of the faces they make the shell of, `f_w`,
   and within the skins' of the others, `f_s`, joined as `1 − (1 −
-  f_w)(1 − f_s)` in each of 64 pieces of it (§4.4). The walls are `line_width +
+  f_w)(1 − f_s)` in each of 64 pieces of it. The walls are `line_width +
   (wall_loops − 1) (line_width − layer_height (1 − π/4))` thick in the
   layers' plane, their lines overlapped as a slicer spaces them, and the
   skins `layers × layer_height` along the build direction, so that on a face
@@ -2460,17 +2487,17 @@ code), `mitcad_fea::printed` naming each section:
   n 1.8; triangles and stars n 2; the patterns with a weak direction by that
   direction's walls in bending: grid, rectilinear and line `ρ³ / 4`,
   honeycomb `1.5 ρ³`; concentric, aligned rectilinear, the spirals,
-  support cubic and lightning nothing; any other as grid) (§4.3), at most `ρ / (2 − ρ)`,
+  support cubic and lightning nothing; any other as grid), at most `ρ / (2 − ρ)`,
   the stiffest an isotropic infill can be (Hashin and Shtrikman); an
   element partly in
   the shell takes the volume blend `f · shell + (1 − f) · infill`, and
-  its relative strength `rel = f + (1 − f) · s(ρ)` (§4.4), `s` the
+  its relative strength `rel = f + (1 − f) · s(ρ)`, `s` the
   infill's strength beside the solid's: gyroid `0.25 ρ^1.5`, from tests of
   sliced and printed infill, cubic, triangles and stars `0.3 ρ^1.5`, an
   open foam's, grid `ρ² / 4`, honeycomb `ρ² / 2`; from 70 % on they rise to
   1 at 100 %, where every pattern is solid;
 - two safety factors at each node from its averaged stress and its
-  elements' mean `rel`, each at most 10 (§4.7): the material's `σ_t ·
+  elements' mean `rel`, each at most 10: the material's `σ_t ·
   rel / σ_vM`, and the layer adhesion's from `(⟨σ_zz⟩₊ / (σ_t,z ·
   lay))² + (τ / (τ_z · lay))² = 1 / SF²` with the stresses in the build
   direction's frame; the part's is the lower. `lay` is the strength of a
@@ -2498,7 +2525,7 @@ prints, and the coarse mesh.
 minima, `current`). The results cache keeps the printed part (formats
 11, 12 and 15).
 
-Limits, as the manual states them: linear and advisory; no residual
+Limits: linear and advisory; no residual
 stresses, warping, porosity, seams or print defects; the walls and
 skins found by distance, not by the slicer's paths; the infill an
 effective solid, not its cells; mass and gravity loads: the solve's
@@ -2538,25 +2565,22 @@ infill") or a rotation, supports that move, a target outside `floor` to `cap`, a
 solve a part whose shell leaves no interior or is heavier than the budget
 at every count.
 
-**The method** is that of the filaSim theory manual (CNC Kitchen,
-`docs/theory-manual.md` of its repository; method and formulas only, none
-of its code); `mitcad_fea::topology::infill` names the section of each
-step:
+**The method** (`mitcad_fea::topology::infill` names its sources):
 
 - the compliance summed over the load cases is made least for the target
-  mean density of the interior (§10.3); each interior voxel's density is a
+  mean density of the interior; each interior voxel's density is a
   variable from `floor` to `cap`, its stiffness the pattern's `c ρⁿ` with no
-  artificial penalty (§4.3, §4.6), the shell solid (§4.4);
-- a linear density filter of radius `member_size / 2`, 1.6 to 8 voxels
-  (§10.3, §10.4), and the optimality criteria update (O. Sigmund, "A 99
+  artificial penalty, the shell solid;
+- a linear density filter of radius `member_size / 2`, 1.6 to 8 voxels,
+  and the optimality criteria update (O. Sigmund, "A 99
   line topology optimization code written in Matlab", 2001, with its move
-  limit 0.2 and end at a change of 0.01, which the manual does not give);
+  limit 0.2 and end at a change of 0.01);
 - the density in `levels`: the lowest at the floor, the others the k-means
-  of the stiffnesses weighted by strain energy (§10.3), assigned within
+  of the stiffnesses weighted by strain energy, assigned within
   the mass budget; pieces smaller than a ball of `member_size` go to the
-  level below (§10.4);
+  level below;
 - each level's blurred indicator's surface, smoothed, nested from the
-  lowest density to the highest (§10.3).
+  lowest density to the highest.
 
 **The wall loops** are MitCad's own search around it. The budget is the
 whole part's mass, shell included. Each count of the range is optimized
@@ -2626,7 +2650,7 @@ its own analyses the body with its Infill Zones; the density then comes
 `from` `zones`, their mean.
 
 Limits: linear analysis, so the zones are estimates; one body; no gravity
-and no rotation; the optimization takes the plastic as isotropic (the manual's §4.1), the
+and no rotation; the optimization takes the plastic as isotropic, the
 safety factors' analysis does not; the zones are as coarse as the voxels,
 and their meshes are smoothed: a zone a few voxels wide comes out smaller than
 its `share` (one of four voxels about half), so the slicer prints less of it.
@@ -2684,7 +2708,10 @@ is in mm, `twist` in degrees to the plane of rotation, `thickness` and
 `camber` are shares of the chord, `zero_lift` the angle of attack without
 lift (degrees), `outline` the section with its chord from 0 to 1 and
 `section` the same points where they lie on the first blade (mm, the
-design's coordinates). The edge nearer a section's thickest part leads.
+design's coordinates). The edge nearer a section's thickest part leads; a bent
+plate, as thick all along, pulls to the side it is bent to, and its edge on that
+side leads. A flat plate leads with its round edge where the other one is cut off
+square.
 `notes` say in words what to check: a rear edge over half as thick as the front
 one among them. What is no
 propeller is refused in words: no separate blades around the axis (`pick the
@@ -3246,7 +3273,9 @@ settings`):
   is a small one, so all six may be made larger or smaller together.
 - An aircraft that cannot be balanced is refused in words (`hands off, the
   nose rises at every speed: move the center of gravity forward, or give a
-  speed to start from`). With a `speed` it flies all the same.
+  speed to start from`). With a `speed` it flies all the same. The center of
+  gravity is named only when moving it gives a stable balance; else the answer
+  is `no steady flight was found: give a speed to start from`.
 
 ```json
 {"query": "simulation_flight", "study": "Aircraft1", "seconds": 20, "every": 0.5,
@@ -3310,10 +3339,12 @@ once, with the first query.
 
 ## Simulation: parameters and kept results
 
-A flow study (propeller, pump, external flow or aerodynamics) lists the design's
+A flow study (propeller, wind turbine, pump, external flow or aerodynamics) lists the design's
 parameters its user chose, changes them, keeps its results under names to
 compare, and solves a range of one or two of them. The same commands serve
-each of these kinds; a study of any other kind is refused.
+each of these kinds and a static study, whose numbers and whose range over an
+Aircraft Load's flight are in "Simulation: aircraft loads"; a study of any other
+kind is refused.
 
 <!-- unfinished: loudspeaker -->
 A loudspeaker study lists parameters, keeps results and solves a range the
@@ -3389,6 +3420,7 @@ The numbers by kind, in this order:
 | Kind | Numbers | Curves |
 |---|---|---|
 | propeller | `thrust` (N), `torque` (N·m), `power` (W), `efficiency`, `figure_of_merit`, `ct`, `cp`, `advance_ratio`, `tip_mach`, `reynolds`, `stalled`, `end_speed` (m/s), `diameter` (mm) | over `flight_speed` (m/s) |
+| wind turbine | `power` (W), `torque` (N·m), `thrust` (N), `power_coefficient`, `thrust_coefficient`, `tip_speed_ratio`, `starting_torque` (N·m), `best_rotation_speed` (rpm), `best_power` (W), `best_power_coefficient`, `runaway_speed` (rpm), `stalled`, `tip_mach`, `reynolds`, `diameter` (mm) | `power_coefficient` and `thrust_coefficient` over `tip_speed_ratio`; `power`, `power_at_best_speed` (W) and `best_rotation_speed` (rpm) over `wind_speed` (m/s) |
 | pump | `flow` (m³/h), `flow_low`, `flow_high`, `head` (m), `pressure_rise` (bar), `shaft_power` (W), `efficiency` (%), `torque` (N·m), `npsh_low`, `npsh_high` (m), `specific_speed`, `throat_area` (mm²), `outlet_diameter` (mm) | over `flow` (m³/h) |
 | airflow | `drag`, `lift`, `side`, `largest_across` (N), `drag_coefficient`, `lift_coefficient`, `side_coefficient`, `frontal_area` (mm²), `shedding_frequency` (Hz), `reynolds`, `cell_size` (mm) | the forces over `time` (s) |
 | aerodynamics | `stall_speed` (m/s), `stall_angle` (°), `highest_lift`, `best_lift_to_drag`, `best_glide_speed`, `speed` (m/s), `lift_to_drag`, `drag` (N), `sink_rate` (m/s), `angle_of_attack`, `elevator` (°), `stability_margin`, `ahead_of_neutral_point` (mm), `neutral_point_spread` (mm, only when `neutral_spread` is there), `mass` (kg), `area` (mm²), `span` (mm) | over `angle_of_attack` (°) and over `speed` (m/s) |
@@ -4180,8 +4212,8 @@ displacements takes contacts that open and slide:
   of study calculate with.
 - **Contacts** (`separating`, `frictionless`, `friction`) of a nonlinear
   study may slide far: they are paired anew as the bodies move. A body may
-  be held by its contacts alone. Both `sides` with the same faces: the body
-  touches itself there. A static study's contacts are for small sliding
+  be held by its contacts alone. Both `sides` with the same faces, or `itself`
+  with a body in place of them: the body touches itself there. A static study's contacts are for small sliding
   and elastic materials.
 - **Check**: rubber and these contacts need `large_displacements` and the
   solver `auto` or `direct`; a body of rubber cannot be in `plastic`. The
@@ -4265,8 +4297,15 @@ cases are not used, beams, shells and bolts refused; a falling study with a supp
 a problem of the check, since a held body does not fall.
 
 **How long it takes** is told before the solve: `simulation_mesh_estimate` has
-`solve`: `end` (s), `step` (s), `steps`, `linear_elements`, `seconds` and
-`in_words` ("12 min"); null for other studies.
+`solve`: `end` (s), `automatic`, `step` (s), `steps`, `linear_elements`,
+`seconds` and `in_words` ("12 min"); null for other studies. The step follows
+from the sizes the mesh is expected to have, its finer places included, and from
+`mass_scaling`; `steps` and `seconds` are for all of `end`. Without `time`
+`automatic` is true: the solve ends sooner when the impact is over, so they are
+a cautious upper estimate, and `in_words` says "up to about 12 min, if the
+whole planned time is solved". The clock is an estimate and no limit. It is a
+forecast from the study's settings and stays the same after a solve; what the
+solve took is in its results.
 
 **The results** (`solve_simulation_study`, `simulation_results`) have
 `"analysis": "drop"` and `drop`:
@@ -4310,7 +4349,7 @@ moment `time` to its `vtk` file. The report has the fall, the bodies, the
 energies and the forces over time.
 
 **What the two queries give by the kind of study.** `simulation_results` gives
-the load cases' numbers of a static study; flow, propeller, pump, aircraft and
+the load cases' numbers of a static study; flow, propeller, wind turbine, pump, aircraft and
 vibration studies give their own numbers instead, a thermal study over time its
 probes' curves, and a drop study its forces, decelerations and energies over
 time. `simulation_field` colors the bodies by a result; for an airflow study by
@@ -4364,7 +4403,7 @@ and its measured cases: [core/fea](../../../fea/README.md), "Impact". Code:
   mesh (a remote load's point) stays where it is. A grid of more than 600
   planes is refused: "the grid size is too small for these bodies: give a
   larger one". Diagrams of members have no `mesh_edges`, and their `grid` is on
-  the bodies. Flow studies (propeller, pump, airflow, aerodynamics) take none of
+  the bodies. Flow studies (propeller, wind turbine, pump, airflow, aerodynamics) take none of
   the three and leave them out. Where a drop study's elements broke, the lines
   are on the surface that is left.
 
@@ -4439,7 +4478,7 @@ object replaces the study's, and a value left out takes its default:
 | `down` | where things fall to, in the design; warm air rises the other way | `[0, 0, -1]` |
 | `heat` | the bodies that are heated: `{"body", "power"}` (W, made evenly in it) or `{"body", "temperature"}` (°C, held) | none |
 | `emissivities` | `{"body", "emissivity"}`, 0 to 1 | 0.2 for metals, 0.9 for the rest |
-| `fans` | `{"name", "face", "curve", "inward"}`: a flat face the fan blows through, its curve as rows of flow (m³/h) and pressure (Pa) with the flow rising; it blows out of the face unless `inward` | none |
+| `fans` | `{"name", "face", "curve", "inward"}`: a flat face the fan blows through, its curve as rows of flow (m³/h) and pressure (Pa) with the flow rising, or in its place `"study"`, a [fan study](#simulation-fan-performance) that gives it; it blows out of the face unless `inward` | none |
 | `vents` | `{"name", "face", "open"}`: a flat face with holes and its open share, above 0 to 1 | none |
 | `detail` | `quick`, `normal`, `fine`: 40, 64 or 100 cells across the bodies' middle dimension | `normal` |
 | `cell_size` | the cells at the bodies, mm, in place of `detail` | none |
@@ -4602,6 +4641,7 @@ when none went:
 | `beam`, `shell` | the body's row in `idealisations` |
 | `thermal_condition` | the body in the condition's `bodies`, and the condition when it names nothing else; `name` is the condition's |
 | `kept_body` | the body in `topology.keep_bodies` |
+| `contact` | the contact whose `itself` it is; `name` is the contact's |
 | `bolt` | the bolt whose body it is; `name` is the bolt's |
 | `aircraft_part` | the body in a surface, a control surface (`name`) or the fuselage (no `name`); a control surface without its ends and its hinge goes with its last body |
 | `heat` | the body's row in `cooling.heat`, its power or its held temperature |
@@ -4611,7 +4651,7 @@ A body the study has in several placements keeps what names the body alone until
 the last placement goes; a kept body, a bolt, an aircraft's part or a heat that
 names a placement goes with that placement, and its row has the `occurrence`. A
 heat's placement is the one `bodies` names: a heat with an `occurrence` also goes
-when `bodies` then gives its body without one. Supports, loads, contacts, sizes on
+when `bodies` then gives its body without one. Supports, loads, contacts on faces, sizes on
 faces, edges and vertices, and a cooling study's fans and vents stay, and
 `simulation_check` says what they no longer find.
 
@@ -5025,7 +5065,10 @@ they were for an earlier one), `complete`, `units` and `limits`:
 - `inside`: `frequencies`, `level`, `phase`, `box_level` (Box Response there),
   `ways`, `impedance`, `standing_waves` (`frequency`; `meets` and `driver`, how
   strongly the cone does that meets it the most, 0 to 1; `port_meets` and `port`,
-  the same of the ports to the outside, null without one), `air_resonances`,
+  the same of the ports to the outside, null without one), `air_resonances`
+  (with the ports open: `frequency`, the `port` with the largest part in it, and
+  `tuning`, whether the ports' air swings against the chambers'; a port between two
+  chambers has its tuning here and not among the standing waves),
   `wall_modes` (with the panel each moves), `panels` (each one's speed, mm/s; with
   several `ways` the sum of theirs, which is the most it can be), `liveliest` (the
   panel that moves the most and where).
@@ -5087,3 +5130,394 @@ modules' own in `core.model`, `cli.simulation_loudspeaker`,
 (the published measurements).
 
 <!-- /unfinished -->
+
+## Simulation: wind turbine performance
+
+A study of the kind `wind_turbine` gives what a modelled open rotor takes from
+a steady wind along its axis: shaft power, torque and thrust at a wind and a
+rotation speed, its best rotation speed and the torque it starts with. MitCad
+finds the blades on the study's bodies as in a
+[propeller study](#simulation-propeller-performance), and the side the wind
+comes from: the one from which it gives the rotor more power with its leading
+edges ahead. The bend of a plate as thick all along does not tell its leading
+edge here: it is the round edge where the other one is cut off square, and
+`notes` ask to check the direction then, and when both edges are alike.
+
+```json
+{"cmd": "add_simulation_study", "kind": "wind_turbine", "bodies": ["Rotor"],
+ "wind_turbine": {"wind_speed": 8, "rotation_speed": 450}}
+```
+
+`wind_turbine` is the operating point and what may be set right about the
+rotor found; the whole object replaces the study's in `edit_simulation_study`.
+A study of another kind refuses it.
+
+| Field | Meaning | When left out |
+|---|---|---|
+| `wind_speed` | m/s, up to 100 | 0: not set; Check says that there is no wind |
+| `rotation_speed` | rpm, up to 200,000 | 0: not set; Check says so |
+| `wind_from_other_side` | the wind comes from the other side than the one found | false |
+| `height`, `temperature`, `axis`, `reverse`, `blade_start` | as in a propeller study | as there |
+
+`simulation_blade` answers as for a propeller study, with these differences:
+
+- `wind_direction`, where the wind blows to, in place of `thrust_direction`;
+- `rotation` is seen from behind the rotor, looking into the wind;
+- `twist` is positive with the leading edge turned into the wind; `camber`,
+  `zero_lift` and the y of `outline` are positive down the wind, the side to
+  which a wind turbine's blade bulges. `notes` say when it bulges the wrong way;
+- with `wind_turbine` in the query it tells the blades and the wind's side for
+  those values in place of the study's own, which stay as they are:
+  `{"query": "simulation_blade", "study": "WindTurbine1", "wind_turbine": {"wind_from_other_side": true}}`.
+
+Refused in words: no wind, no separate blades around the axis, a ring that
+closes their tips, blade tips faster than 0.7 times the speed of sound.
+
+`simulation_results` gives:
+
+- `power` (W, at the rotor's shaft; negative: it has to be driven), `torque`
+  (N·m), `thrust` (N, down the wind), `power_coefficient` = P/(½ ρ V³ A),
+  `thrust_coefficient` = T/(½ ρ V² A), `tip_speed_ratio` = Ω R/V, `stalled`
+  (the share of the blades' length), `tip_mach` and `reynolds`;
+- `starting_torque`: of the rotor standing still in this wind (N·m); negative:
+  the wind turns it the wrong way;
+- `best`: the rotation speed with the most power in this wind, a row as below;
+  null when the rotor gives no power. `runaway_speed` (rpm): what it reaches
+  when nothing holds it; null when the blade tips reach the method's limit
+  first;
+- `over_tip_speed_ratio` (this wind, from standing still on; `best` is a row of
+  it), `over_wind` (this rotation speed) and `over_wind_at_best` (each wind's
+  best rotation speed): rows of `wind_speed`, `rotation_speed`,
+  `tip_speed_ratio`, `power`, `torque`, `thrust`, `power_coefficient` and
+  `thrust_coefficient`;
+- `stations`: rings of a blade with `from`, `to` and `radius` (mm),
+  `power_per_length` (W/m of one blade), `thrust_per_length` and
+  `drive_per_length` (N/m, down the wind and with the rotation),
+  `angle_of_attack`, `reynolds` and `stalled`;
+- `wind_speed`, `rotation_speed`, `air`, `blades`, `diameter`, `blade_start`,
+  `rotation`, `axis`, `wind_direction`, `notes`, `warnings` and `limits`.
+
+`simulation_field` colors the bodies by `power_per_length` (the default) or
+`angle_of_attack`. `simulation_studies` gives a solved study's
+`wind_turbine_results` (`power`, `torque`, `thrust`, `current`). The results
+folder keeps them in `<key>.wind-turbine.json`.
+
+The method is the propeller study's blade element momentum theory, with Buhl's
+relation where the rotor is loaded beyond it. What it was held against is in
+`core/propeller/README.md`, and `limits` say how far off it was: near the best
+speed of a measured rotor of 0.8 m the power came out 9 to 18 % too low; where
+the blades stall up to 65 % too high. Left out: generator, gearbox and bearing
+losses, a tower, gusts, wind from the side, ducts, vertical axes and water.
+
+## Simulation: fan performance
+
+A study of the kind `fan` gives the pressure a modelled fan makes over its flow
+at a rotation speed, with its shaft power and efficiency, and the thrust with
+which a rotor in a duct stands. It takes axial rotors in a duct or a frame,
+ducted fans and blowers, made by [Fan](solid-features.md#fan-axial-ducted-and-blower)
+or in any other way. Add the rotor and its housing: a blower's lid too.
+
+```json
+{"cmd": "add_simulation_study", "kind": "fan", "bodies": ["Rotor", "Frame"],
+ "fan": {"rotation_speed": 2000}}
+```
+
+MitCad finds which body turns: the smallest one with blades. The rotor has to be
+one body. Round an axial rotor it reads the duct beside the tips, its gap, a
+ring at the tips, how round the inlet is, the free area of the outlet and the
+vanes or struts; round a blower's wheel the spiral, its tongue, its smallest
+section and its outlet. The spiral tells which way the wheel turns, also when
+its blades lean forward.
+
+`fan` is the operating point and what may be set right about the fan found; the
+whole object replaces the study's in `edit_simulation_study`. A study of another
+kind refuses it.
+
+| Field | Meaning | When left out |
+|---|---|---|
+| `rotation_speed` | rpm, up to 200,000 | 0: not set; Check says so |
+| `gap` | between the rotor and what it runs in (mm): round an axial rotor's tips, or at the inlet of a blower's wheel | read off the housing |
+| `axis` | `{"origin", "direction"}` the rotor turns about, in the design's coordinates | found |
+| `reverse` | it turns the other way than found | false |
+| `height`, `temperature` | the height above the sea (m) and the air's temperature there (°C) | 0 and 15 |
+
+An axial rotor needs its duct: a study without the housing's body is refused in
+words until `gap` is given, and then a plain duct with a rounded inlet is taken.
+A wheel without a housing blows into free air.
+
+`simulation_fan` tells the fan found before any solve, as `fan`; with `fan` in
+the query it tells it for those values in place of the study's own:
+`{"query": "simulation_fan", "study": "Fan1", "fan": {"gap": 0.5}}`.
+
+- `fan_type` (`axial` or `radial`), `axis`, `blades` (splitters included),
+  `diameter` (a ring at the tips included), `inner_diameter` (where the blades
+  begin), `gap` (mm), `rotation` (`clockwise` or `counterclockwise`, seen from
+  behind, looking to where the air comes from), `air_direction` (the way the air
+  enters), `entry` (the point of the axis where it does, before the rotor and its
+  housing) and `notes`, what to check, in words;
+- `axial`, null for a blower: `stations` (by `radius`, mm: the `chord`, mm, and
+  the blade's `angle` to the plane of rotation, degrees), `ring_width`,
+  `duct_diameter`, `outlet_area` (mm²), `vanes` (`count`, `behind` the rotor or in
+  front of it) and `duct_modelled`;
+- `radial`, null for an axial fan: `inlet` and `outlet` of the blades (`diameter`,
+  `width`, `thickness`, mm, and `angle`, degrees from the circle about the shaft:
+  over 90 curved forward), `shroud` (`closed` or `open`), `splitters_from` (the
+  diameter at which every second blade begins) and `spiral` (`tongue_gap`,
+  `throat_area`, `outlet_area`, `width`, `outlet_direction`; null without one).
+
+Refused in words: no rotation speed, no fan found (with the reason for each
+kind), a rotor or a wheel that touches its housing, a housing round a wheel that
+is no spiral or has no lid, blade tips faster than 0.7 times the speed of sound.
+
+`simulation_results` gives:
+
+- `curve`: 25 rows by rising flow, from a tenth of the largest to the one at which
+  the pressure ends: `flow` (m³/h), `pressure` (Pa, static, at the outlet over the
+  air's own), `total_pressure` (with the energy of the speed through the outlet),
+  `shaft_power` (W), `torque` (N·m) and `efficiency` (%, by the static pressure);
+- `best`: the row with the highest efficiency; `free_flow` and
+  `highest_pressure`: the curve's ends;
+- `standing`, null for a blower: the fan blowing into free air with nothing before
+  it: `thrust` (N), `flow`, `speed` (of the jet, m/s), `shaft_power`, `torque` and
+  `figure_of_merit`;
+- `cooling_curve`: rows of flow and pressure as a cooling study's fan takes them
+  (below);
+- `fan` as above, `rotation_speed`, `air`, `tip_mach`, `units`, `warnings` and
+  `limits`.
+
+There is no `simulation_field`. `simulation_studies` gives a solved study's
+`fan_results` (`flow`, `pressure`, `shaft_power`, `efficiency`, `free_flow`,
+`thrust`, `current`). The results folder keeps them in `<key>.fan.json`.
+
+**In a cooling study** a fan names a fan study in place of its `curve`:
+
+```json
+{"cmd": "edit_simulation_study", "name": "Cooling1", "cooling": {
+  "heat": [{"body": "Chip", "power": 5}],
+  "fans": [{"name": "Fan", "face": "F1:side1", "study": "Fan1"}]}}
+```
+
+The cooling's solve takes the curve the fan study has with the design as it is,
+and solves the fan study first when it has no current results; a change of the fan
+puts the cooling out of date. A cooling study's curve must not rise with the flow:
+below the flow with the fan's highest pressure, where the blades stall, that
+pressure stands. A fan study deleted or renamed later is told by Check.
+
+An axial rotor goes by the propeller study's blade elements in a duct that holds
+the flow, a blower by the pump study's balance of losses with air as the liquid.
+What both were held against is in `core/propeller/README.md`, "In a duct", and
+`core/pump/README.md`, "A fan's wheel in air", and `limits` say how far off they
+were for each kind. Left out: noise, grilles and filters, what stands before the
+inlet, a blower's second inlet, several rotors behind each other and the motor's
+losses.
+
+### Implementation of the fan study
+
+The study is in `core/model/src/simulation/fan.rs`, its part of the document in
+`core/model/src/document/simulation_fan.rs` (reading, solve and results by
+`RotorStudy`, as a propeller study's), its answers in
+`core/model-api/src/simulation_fan.rs`. Tests: `core.fan` (the methods against
+measured fans), `cli.fan_study_geometry` (generated fans read back, and a curve
+in a cooling study).
+
+## Simulation: curves around a section and along a path
+
+Two curves of a solved study's results. Both answer
+`{"study", "solved": false}` while the study has no results.
+
+`simulation_section_curve` `{study, section, moment}` gives the pressure
+coefficient around each body that a plane cuts, of an external flow study.
+`section` is the plane as `simulation_field` takes it (`normal` with `share` or
+`origin`), `moment` is `mean` (the default) or `last`.
+
+```json
+{"query": "simulation_section_curve", "study": "ExternalFlow1", "section": {"normal": [0, 1, 0], "share": 0.5}}
+```
+
+- `bodies`: one for each cut body, with its `name`, its two `sides`, and its
+  `lowest` and `highest` value (`{pressure_coefficient, place, point}`; null
+  where the body has no value). No bodies: the plane misses them all.
+- A side has `side`, `place` (0 at the body's front, 1 at its end along the
+  flow), `pressure_coefficient` and `points` (three numbers each, mm), all in one
+  order. `side` is `upper` or `lower`; where the plane lies flat, so that neither
+  is above the other, it is the way the side faces: `+x`, `-x`, `+y`, `-y`.
+- A coefficient is null where the cells do not see the flow (a gap thinner than
+  they are) and between two pieces of one body: the curve breaks there.
+- Only the outer outline counts, not the inside of a hollow body.
+- `along_flow` is false, and `bodies` is empty, for a plane that stands square to
+  the flow: a body's front and end are not in it.
+- `origin` and `normal` are the plane's, `current` says whether the results are
+  of the study as it is, `checked` and `warning` what the numbers are worth, as
+  in `simulation_results`.
+
+`simulation_path_curve` `{study, path, quantity, load_case, time, reach, scale,
+so_far, moment, averaging}` gives a result over the distance along a path.
+
+```json
+{"query": "simulation_path_curve", "study": "Static1", "path": [{"body": "F1.b0", "edge": "E{F1:side0|F1:top}"}], "quantity": "stress_xx", "load_case": "Service"}
+```
+
+- `path`: edges (`{"body", "edge"}`) and sketch curves (`{"sketch", "curve"}`),
+  each with the `occurrence` that places it, in any order. They meet end to end;
+  the path starts with the first of them when that is at an end of it. Curves
+  that branch, do not meet, or are closed beside others are refused in words.
+- `quantity`, `load_case` (also a mode or a load step), `time`, `reach` and
+  `so_far` are what `simulation_field` takes for the study; of an external flow
+  `quantity` is `pressure` (the default) or `air_speed`, with `moment` `mean` (the
+  default) or `last`, and a load case is refused.
+- The answer: `distance` (mm from the path's start), `points` (three numbers
+  each, mm) and `values` in `unit`, all in one order; `length`, `closed`, `min`
+  and `max`, `quantity`, `load_case`, `current` and `warning`; of a study over
+  time the `time` read and its `end` (s).
+- `points` and `distance` are of the bodies at rest. `drawn` has the same places
+  on the shape as `simulation_field` draws it at this `scale` (its own when left
+  out); null for an external flow.
+
+**Studies with results in their bodies** (static, nonlinear, thermal, thermal
+stress, modal, buckling, topology, print strength, drop): each value is the one a
+probe of `simulation_field` has at that place, with its sign. An edge reads the
+body it was picked on, also where another one touches it; a sketch curve reads
+whichever body it runs through. Null outside the bodies, where a body has no such
+value (a safety factor without a yield strength), and everywhere for
+`contact_pressure`, `contact_gap`, `contact_sliding` and a member's diagram, which
+are not values inside a body.
+
+**External flow studies**: on an edge of the study's bodies the values are those
+of the body's colors there, through the open flow the flow's own, as a probe
+reads them. Null inside a body, outside the solved space, and on a surface that
+the cells do not see, though the colors are filled in from beside it there.
+
+A study of another kind is refused. To read one, give its values at the path's
+places in `curve_json` (`core/model-api/src/simulation_path.rs`).
+
+## Simulation: aircraft loads
+
+A strength study can carry what the air does to a wing, a tailplane or a fin. The
+load names an `aerodynamics` study; nothing is transferred.
+
+```json
+{"cmd": "add_simulation_study", "name": "Spar", "bodies": ["Spar"],
+ "supports": [{"name": "Root", "faces": ["F18:bottom"], "type": "fixed"}],
+ "loads": [{"name": "Level", "type": "aircraft", "study": "Aircraft1"},
+           {"name": "Pull-up", "type": "aircraft", "study": "Aircraft1", "speed": 18, "angle": 8}],
+ "load_cases": [{"name": "Level", "loads": [["Level", 1]]}, {"name": "Pull-up", "loads": [["Pull-up", 1]]}]}
+```
+
+- **The flight** is the one the aircraft study was solved in. `speed` (m/s) and
+  `angle` (the angle of attack, degrees) take the place of the solved flight's,
+  each by itself. A flight outside the range the method holds for is refused as
+  `simulation_air_forces` refuses it.
+- **It follows the aircraft study.** That study is calculated first when it is
+  not current, and its key is a part of this study's: a change of it puts the
+  results out of date. A rename is followed; a study that is gone is told by
+  `simulation_check` (`load Level: there is no aircraft study Aircraft1`).
+- **The bodies** are those both studies have, in the same place, that belong to a
+  surface of the aircraft or to a control surface on it; of a linked wing, the
+  parts of the Wing or the Wing Structure. Each surface's strips act on its
+  bodies in this study, whichever they are: a spar alone carries the whole load
+  of its wing. A surface with none of its bodies here gives no load, and a load
+  without any such body is refused by the check.
+- **Which half**: with `mirror` only the modeled half's strips act. Without it
+  both halves' strips act where the surface's bodies reach to both sides; bodies
+  that reach less than half as far to one side as to the other carry only the
+  side they are on.
+- **Each strip's whole force and moment** act near the strip's place on the
+  bodies, and their sums are kept on any mesh. In the strips of
+  `simulation_results` and `simulation_air_forces` they are `force` (N, at the
+  strip's `at`) and `turning` (N·m), both in the design's axes.
+- It takes no faces, no coordinate system, and no beams or shells. A topology
+  study does not take it.
+
+`simulation_results` of the strength study has `air_loads`, one for each load:
+`load`, `speed`, `angle`, the whole aircraft's `lift` and `drag` (N),
+`lift_coefficient`, `drag_coefficient`, `load_factor` (null without a mass), the
+`surfaces` whose strips act, the `force` (N) and its `moment` about the design's
+origin (N·mm) that act on the study's bodies, and the aircraft study's `warnings`
+about this flight and these surfaces. They stand among the results' `warnings`
+too, with the load's name before them. The study's notes say what is left out:
+the fuselage's own air load, and that the lift stays the same while the wing
+bends. Weight is a load of its own (`gravity`).
+
+**A static study's parameters, kept results and range** go by the commands of
+"Simulation: parameters and kept results". Besides the listed parameters,
+`solve_simulation_range` takes `<load>.angle` (degrees) and `<load>.speed` (m/s)
+of an Aircraft Load, which are not listed:
+
+```json
+{"cmd": "solve_simulation_range", "name": "Spar", "parameters": [
+  {"parameter": "Pull-up.angle", "first": 0, "last": 10, "steps": 5},
+  {"parameter": "SparDiameter", "first": "8 mm", "last": "12 mm", "steps": 3}]}
+```
+
+- The load has the row's own flight in place of the solved one; the design and
+  the study stay as they are. `use_simulation_values` puts the step's parameters
+  into the design and its flight into the load, in one undo step.
+- The numbers: for each load case `<load case>.max_displacement` (mm),
+  `<load case>.max_von_mises` (MPa) and `<load case>.min_safety_factor`; `mass`
+  (kg); for each Aircraft Load `<load>.lift`, `<load>.drag` (N),
+  `<load>.lift_coefficient`, `<load>.drag_coefficient` and `<load>.load_factor`.
+  There are no curves.
+- A step that differs from the one before only by its loads is solved on the same
+  mesh.
+- `mitcad-cli simulate wing.mitcad Spar --range "Pull-up.angle=0:10:5"`.
+
+The load is in `core/model/src/simulation/aircraft_load.rs`, its part of the
+document in `core/model/src/document/simulation_aircraft_load.rs`, the numbers in
+`core/model/src/simulation/static_numbers.rs`. Tests: `core.model`
+(`simulation::aerodynamics_tests`, `simulation::kept_tests`),
+`core.model.analysis` (`simulation_range_tests`), `cli.simulation_aircraft_load`.
+
+## Simulation: averaged, unaveraged and one element's nodes
+
+A solve keeps each element's own stress and strain at its ten nodes. Several
+elements meet at a node, and there they disagree by as much as the mesh is too
+coarse for the stress. `simulation_field` and `simulation_path_curve` take
+`averaging`:
+
+- `averaged` (the default): at each node the mean of the tensors of the body's
+  elements there, from which the shown quantity is worked out.
+- `unaveraged`: each element's own. In `points` an element has a vertex of its
+  own at each of its nodes, so that `values` may jump from one triangle to the
+  next. `min`, `max`, `min_at`, `max_at`, `hidden`, `probes`, `iso` and the
+  `section`'s cut face are of the same values. `hidden` also tells of a value that
+  only an element inside has at a node of the outside. A probe reads the element
+  it lies in.
+
+Both are read from the same results: nothing is solved and the results' key
+stays. The answer's `averaging` says which it is; it is null for a quantity with
+one value at each node. A displacement is one of those and is given as it is.
+Other such quantities (safety factors, contact results, infill, temperatures, a
+member's diagram) and the studies without solid elements' stresses, a drop
+study among them, refuse `unaveraged`: `Static1 has nothing unaveraged of this
+quantity: …`. Beams and shells keep one value at each point of their surface and
+have it either way.
+
+With `"elements": true` the answer of a structural study also has `elements`,
+for each triangle the number of the element it is of, and `results`, the key of
+the results it was made from (`beside` has its own `results`). A triangle of a
+beam's or a shell's surface has a number from -1 down. Both are left out for
+temperatures, a member's diagram and a drop study's bodies after something broke.
+
+**`simulation_element`** `{study, element, results, load_case, quantity,
+averaging, scale, time, so_far}` reads the nodes of one of these elements:
+
+```json
+{"query": "simulation_element", "study": "Static1", "element": 12, "quantity": "stress_xx", "load_case": "Service", "averaging": "unaveraged"}
+```
+
+- `at` has each node's place and `drawn` where the picture at this `scale` has it,
+  three numbers each (mm).
+- `von_mises` (MPa), `equivalent_strain` and `displacement` (mm) have one number
+  for each node, and `values` the shown `quantity`'s in `unit`. They do not depend
+  on `scale`. With `unaveraged` the stresses and strains are this element's.
+- A beam's or a shell's triangle has its three corners, and `equivalent_strain` is
+  null: their strains are not kept.
+- `results` is the field's: when the study has other results by now, the query is
+  refused, since the numbers may name other elements.
+
+Code: `core/fea/src/surface.rs` (`Averaging`, `Values`, `values_of`, `node_field`,
+`SurfaceField::owners`), `core/fea/src/cut.rs`, `core/fea/src/iso.rs`,
+`core/fea/src/probe.rs` (`read_at`, `values_at_nodes`),
+`core/model-api/src/simulation_element.rs`. Tests:
+`a_probe_reads_the_averages_the_colors_show` (two elements of 100 and 200 MPa)
+and `simulation_averaging_8205_tests` (a solved bar).

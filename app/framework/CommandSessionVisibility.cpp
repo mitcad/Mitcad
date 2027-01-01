@@ -15,6 +15,7 @@
 #include "CommandSession.hpp"
 
 #include <algorithm>
+#include <exception>
 #include <utility>
 
 #include <QHash>
@@ -22,6 +23,8 @@
 #include <QtLogging>
 
 #include "../mcp/LogNames.hpp"
+#include "Json.hpp"
+#include "ShownTargets.hpp"
 
 namespace mitcad {
 namespace {
@@ -54,6 +57,29 @@ bool CommandSession::runActivation(const QJsonArray& commands, const QString& la
   return runOutsideRange(commands, label, false, nullptr);
 }
 
+// The shown and hidden bodies of a new feature read again (mitcad#8054):
+// another component is the active one now, or every body was hidden and one
+// may be shown since. The panel's row follows. False when they are the same,
+// and for an edit, which has none.
+bool CommandSession::takeTargetsAgain() {
+  if (m_done || isEditing() || !m_analysis.isEmpty()) {
+    return false;
+  }
+  try {
+    if (!takeShownTargets(m_state, m_def, m_host)) {
+      return false;
+    }
+  } catch (const std::exception& e) {
+    qWarning().noquote() << QStringLiteral("%1: the shown bodies were not read: %2")
+                                .arg(m_def.name, logname::text(errorText(e)));
+    return false;
+  }
+  if (m_presenter) {
+    m_presenter->refresh(m_state);
+  }
+  return true;
+}
+
 // A parameter table's change (mitcad#564) goes the same way: outside the
 // range, run again where the range is taken back.
 bool CommandSession::runOutsideRange(const QJsonArray& commands, const QString& label, bool parameter,
@@ -64,11 +90,19 @@ bool CommandSession::runOutsideRange(const QJsonArray& commands, const QString& 
     }
     return false;
   }
-  const auto changed = [this, commands, parameter](bool done, bool sketchPreview) {
+  const bool activation = std::any_of(commands.begin(), commands.end(), [](const QJsonValue& command) {
+    return command.toObject().value(QStringLiteral("cmd")).toString() == QStringLiteral("activate_component");
+  });
+  const auto changed = [this, commands, parameter, activation](bool done, bool sketchPreview) {
     if (parameter) {
       parametersChanged(commands.first().toObject(), done, sketchPreview);
-    } else {
-      visibilityChanged(sketchPreview);
+      return;
+    }
+    // The bodies of the component active now are the ones to work on.
+    const bool targets = activation && done && takeTargetsAgain();
+    visibilityChanged(sketchPreview);
+    if (targets) {
+      schedulePreview();
     }
   };
   // A computation of the model in the way: said in words, nothing changed.
@@ -234,6 +268,7 @@ void CommandSession::visibilityChanged(bool sketchPreviewTakenBack) {
   if (m_done) {
     return;
   }
+  m_host.forgetHandleFacts(); // of the bodies shown before (mitcad#8055)
   // What the view shows now: inputs on hidden bodies stay selected, not
   // highlighted.
   QSet<QString> shown;
@@ -251,8 +286,10 @@ void CommandSession::visibilityChanged(bool sketchPreviewTakenBack) {
     m_shownKey.clear();
     return;
   }
-  if (sketchPreviewTakenBack) {
-    schedulePreview(); // applied again, after the change
+  if (sketchPreviewTakenBack || m_everyTargetHidden) {
+    // Applied again, after the change; or refused with every body hidden, of
+    // which one may be shown now (buildDefinition, mitcad#8054).
+    schedulePreview();
   } else if (!redrawPreview()) {
     // A body shown now was changed by the command: its result was not
     // drawn, so the preview is computed again.

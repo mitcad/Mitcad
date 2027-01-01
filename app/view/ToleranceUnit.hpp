@@ -6,11 +6,13 @@
 // Tolerance dialog shows a linear, radius, diameter or ordinate
 // dimension's Value, Upper deviation and Lower deviation in the sheet's
 // length unit (the design's when the sheet's Units is The Design's), while
-// the model keeps the tolerance in mm as before. Plain Qt Core, without
+// the model keeps the tolerance in mm as before. An annotation in the 3D
+// view takes the design's length unit (mitcad#8189). Plain Qt Core, without
 // widgets, so that it is unit tested (app/tests/tolerance_unit.cpp).
 
 #include <optional>
 
+#include <QJsonObject>
 #include <QString>
 
 namespace mitcad {
@@ -45,5 +47,10 @@ double toleranceMillimetres(double typed, const ToleranceUnit& unit);
 // 0.003937 in on the field, still 0.1 mm, not 0.0999998); else the typed
 // value in mm.
 double toleranceKept(double typed, double shown, std::optional<double> stored, const ToleranceUnit& unit);
+
+// A length's tolerance in words, in the unit (mitcad#8219: a hole's diameter
+// in its panel): "±0.005 in", "+0.1/-0.05 mm" (deviations, and limits, which
+// are kept as deviations), "H7"; empty for none.
+QString toleranceWords(const QJsonObject& tolerance, const ToleranceUnit& unit);
 
 } // namespace mitcad

@@ -97,6 +97,37 @@ fn id_of(name: &str) -> String {
     }
 }
 
+/// `id`, or the first of "id-2", "id-3"… that is free.
+fn free_id(id: &str, free: impl Fn(&str) -> bool) -> String {
+    if free(id) {
+        return id.to_owned();
+    }
+    // Room for the number within an id's 64 letters.
+    let base: String = id.chars().take(56).collect();
+    (2..)
+        .map(|n| format!("{base}-{n}"))
+        .find(|id| free(id))
+        .unwrap_or(base)
+}
+
+/// What is wrong with a post of the user's own for the machine it would
+/// write for: the other kind's.
+fn check_kind(post: &MyPost, lathe: bool) -> Result<(), ModelError> {
+    if lathe && !post.is_lathe() {
+        return Err(invalid(
+            "The post of your own the lathe writes with is a milling post: a lathe needs a \
+             turning post.",
+        ));
+    }
+    if !lathe && post.is_lathe() {
+        return Err(invalid(
+            "The post of your own the machine writes with is a turning post: a milling machine \
+             needs a milling post.",
+        ));
+    }
+    Ok(())
+}
+
 /// Commands and queries of this file, on a document.
 pub trait CamMyPostCommands<K: Kernel> {
     /// Records the program Post Process wrote to a file for a setup
@@ -119,13 +150,33 @@ pub trait CamMyPostCommands<K: Kernel> {
     /// The `cam_my_post_template` query: the post Save as My Post starts
     /// from. For a built-in dialect its copy as it writes today (`name` its
     /// name, `My <label>` when left out) with an id for it that the design
-    /// does not use; for a post of the user's own (`my:<id>`) the design's
-    /// post itself.
+    /// does not use, for `generic` the plain post that is no controller's;
+    /// for a post of the user's own (`my:<id>`) the design's post itself,
+    /// one saved before with the lines it writes its cycles by.
     fn cam_my_post_template_json(
         &self,
         dialect: &str,
         name: Option<&str>,
     ) -> Result<Value, ModelError>;
+
+    /// The `cam_my_post_read` query: a post file read by its path, with an
+    /// id for it (the file's name) that names no other post of the design,
+    /// of the user's library or of the project's (`project`, its folder).
+    /// Refused in words when it is no post, one a newer MitCad saved, one
+    /// with settings this MitCad does not know or, with `lathe`, one of the
+    /// other kind of machine. The design is unchanged (`cam_my_post_put`
+    /// keeps it).
+    fn cam_my_post_read_json(
+        &self,
+        path: &Path,
+        lathe: Option<bool>,
+        project: Option<&Path>,
+    ) -> Result<Value, ModelError>;
+
+    /// The `cam_my_post_export` query: the text of a post file of the
+    /// design's post `my:<id>`, as the libraries keep it, and the file's
+    /// name.
+    fn cam_my_post_export_json(&self, dialect: &str) -> Result<Value, ModelError>;
 
     /// The design's posts of the user's own as `cam_dialects` lists them:
     /// `{id: "my:<id>", label (its name), extension, lathe, my_post,
@@ -196,6 +247,10 @@ impl<K: Kernel> CamMyPostCommands<K> for Document<K> {
                 same.version = old.version;
                 if same == old {
                     old.version
+                } else if same == old.clone().completed() {
+                    // Opened in the editor and kept as it was.
+                    parsed = old;
+                    parsed.version
                 } else {
                     old.version + 1
                 }
@@ -255,24 +310,81 @@ impl<K: Kernel> CamMyPostCommands<K> for Document<K> {
     ) -> Result<Value, ModelError> {
         if let Some(id) = my::post_id(dialect) {
             let stored = self.state().cam.post(id).ok_or_else(|| invalid(MISSING))?;
-            let post = stored.read().map_err(invalid)?;
+            let post = stored.read().map_err(invalid)?.completed();
             return Ok(
                 json!({"id": id, "controller": dialect, "lathe": post.is_lathe(),
                              "post": post}),
             );
         }
         let post = MyPost::from_builtin(dialect, name.unwrap_or("")).map_err(invalid)?;
-        let base = id_of(&post.name);
-        let mut id = base.clone();
-        let mut n = 2;
-        while self.state().cam.post(&id).is_some() {
-            id = format!("{base}-{n}");
-            n += 1;
-        }
+        let id = free_id(&id_of(&post.name), |id| self.state().cam.post(id).is_none());
         Ok(
             json!({"id": id, "controller": format!("{}{id}", my::PREFIX),
                   "lathe": post.is_lathe(), "post": post}),
         )
+    }
+
+    fn cam_my_post_read_json(
+        &self,
+        path: &Path,
+        lathe: Option<bool>,
+        project: Option<&Path>,
+    ) -> Result<Value, ModelError> {
+        let size = std::fs::metadata(path)
+            .map_err(|_| invalid("The file cannot be read."))?
+            .len();
+        if size > library::MAX_FILE {
+            return Err(invalid("The file is larger than 4 MB."));
+        }
+        let bytes = std::fs::read(path).map_err(|_| invalid("The file cannot be read."))?;
+        let text = String::from_utf8(bytes)
+            .map_err(|_| invalid("This post file is not readable JSON."))?;
+        let post = MyPost::parse_text(text.trim_start_matches('\u{feff}')).map_err(invalid)?;
+        if let Some(lathe) = lathe {
+            check_kind(&post, lathe)?;
+        }
+        let id = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .filter(|s| my::valid_id(s))
+            .map_or_else(|| id_of(&post.name), str::to_owned);
+        // Its own id where that names the same post already, never another
+        // post's: of the design, or of a library the post is kept in next.
+        let folders: Vec<PathBuf> = CamLibrary::ALL
+            .into_iter()
+            .filter_map(|kind| library::library_folder(kind, project).ok())
+            .map(|folder| folder.join(library::POSTS_DIR))
+            .collect();
+        let id = free_id(&id, |id| {
+            let of_design = self.state().cam.post(id).map(|p| p.read().ok());
+            let of_libraries = folders
+                .iter()
+                .map(|folder| folder.join(format!("{id}.json")))
+                .filter(|file| file.exists())
+                .map(|file| {
+                    let text = std::fs::read_to_string(file).ok()?;
+                    MyPost::parse_text(&text).ok()
+                });
+            of_design
+                .into_iter()
+                .chain(of_libraries)
+                .all(|other| other.as_ref() == Some(&post))
+        });
+        Ok(
+            json!({"id": id, "controller": format!("{}{id}", my::PREFIX),
+                  "lathe": post.is_lathe(), "post": post}),
+        )
+    }
+
+    fn cam_my_post_export_json(&self, dialect: &str) -> Result<Value, ModelError> {
+        let id = my::post_id(dialect).ok_or_else(|| {
+            invalid(
+                "Only a post of your own is exported: save the controller's post as My Post first.",
+            )
+        })?;
+        let stored = self.state().cam.post(id).ok_or_else(|| invalid(MISSING))?;
+        let post = stored.read().map_err(invalid)?;
+        Ok(json!({"text": post.text(), "file": format!("{id}.json")}))
     }
 
     fn cam_my_post_dialects(&self) -> Vec<Value> {
@@ -382,18 +494,7 @@ impl<K: Kernel> CamMyPostOps<K> for Document<K> {
         };
         let stored = self.state().cam.post(id).ok_or_else(|| invalid(MISSING))?;
         let post = stored.read().map_err(invalid)?;
-        if lathe && !post.is_lathe() {
-            return Err(invalid(
-                "The post of your own the lathe writes with is a milling post: a lathe needs \
-                 a turning post.",
-            ));
-        }
-        if !lathe && post.is_lathe() {
-            return Err(invalid(
-                "The post of your own the machine writes with is a turning post: a milling \
-                 machine needs a milling post.",
-            ));
-        }
+        check_kind(&post, lathe)?;
         Ok(Some((post, stored)))
     }
 

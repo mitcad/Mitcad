@@ -1076,15 +1076,20 @@ void DocumentFrame::followDocumentTitle(MainWindow* document) {
   timing.setDetail(changed.isEmpty() ? QStringLiteral("unchanged") : changed.join(QStringLiteral(", ")));
 }
 void DocumentFrame::updateActiveDocument() {
-  MainWindow* document = activeDocument();
+  const QPointer<MainWindow> document = activeDocument();
+  // Hiding a design may wait for its model, and the tab may change again in
+  // that wait: all of it is done again for the newer choice then (mitcad#8175).
+  const auto newer = [this, &document] { return activeDocument() != document.data(); };
   // The hidden ones first: a window that keeps one place for every design
   // (Parameters, mitcad#6043) comes where the hidden design's was
   // (mitcad#6691).
   const QList<MainWindow*> pages = documents();
   for (MainWindow* page : pages) {
-    if (page != document) page->setDocumentVisible(false);
+    if (page != document && m_stack->indexOf(page) >= 0) page->setDocumentVisible(false);
+    if (newer()) return updateActiveDocument();
   }
-  if (document != nullptr) document->setDocumentVisible(true);
+  if (document) document->setDocumentVisible(true);
+  if (newer()) return updateActiveDocument();
   m_active = document;
   // The recently used order (mitcad#4515): the design shown first, by its
   // tab, the Window menu, the list, a switch, an open or a move here.

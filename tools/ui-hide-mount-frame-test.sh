@@ -4,9 +4,7 @@
 # check-all sources: app/MainWindowContextMenu.cpp app/MainWindowVisibility.cpp tools/cli
 # check-all sources: tools/ui-scripts/hide-mount-frame.mitcad-ui tools/ui-scripts/hide-mount-frame.json
 # Hiding a mount frame from the view (mitcad#7679) through the real UI, the
-# shared input script tools/ui-scripts/hide-mount-frame.mitcad-ui (also run
-# by tools/ui-windows-hide-mount-frame-test.ps1 and
-# tools/ui-macos-hide-mount-frame-test.sh) on a design that mitcad-cli makes
+# input script tools/ui-scripts/hide-mount-frame.mitcad-ui on a design that mitcad-cli makes
 # (tools/ui-scripts/hide-mount-frame.json): a component with two mount
 # frames. A frame clicked in the view is hidden by V and by Hide > Hide
 # Joint Origin of its context menu, both frames by Hide > Hide Origins of

@@ -2300,7 +2300,14 @@ by a tag its operation chose and that operation's number (`tag 6, ops
   profile curve the face was swept from by the ids a profile loop's record
   names it with: `_f3d_side_faces` of the item (the tag, the curve's
   sketch-local id, the sketch's index). A face swept from several curves
-  has another layout and is left out.
+  has another layout and is left out. An extrusion of a body's face names
+  its sides by that face's edges instead (W-301): the list gives each edge a
+  tag, by an entry that refers to an edge's recipe, and the side's object
+  names the edge by that tag, then the edges at its ends. Such a side has
+  `edge` (the names of the two faces along the edge) and `ends` (the same
+  of the two edges next to it) in place of the curve. They are used for
+  [faces no state holds](f3d-fallbacks.md#items-suppressed-in-the-file), not
+  for the edges here.
 - **Replayed** (`core/import-replay/src/side_faces.rs`): an input the
   decoder found in no state (`inputs::found_in_no_state`) whose two faces
   are each one tag of one operation is looked for by its names first:

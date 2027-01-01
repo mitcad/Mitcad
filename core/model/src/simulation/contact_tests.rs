@@ -228,12 +228,83 @@ fn contact_rows_are_checked_in_words() {
     );
 }
 
+/// A study of one body in a contact with itself (mitcad#8099).
+fn folding(contact: serde_json::Value) -> SimulationStudy {
+    serde_json::from_value(json!({
+        "name": "Fold", "kind": "nonlinear",
+        "bodies": [{"body": "F1.b0"}],
+        "supports": [{"name": "Wall", "faces": ["F1:left"], "type": "fixed"}],
+        "contacts": [contact],
+    }))
+    .expect("a study")
+}
+
+#[test]
+fn a_body_touches_itself_with_every_outer_face() {
+    let whole = folding(json!({"name": "Self", "type": "frictionless", "itself": "F1.b0"}));
+    whole.check().expect("valid");
+    let kept = serde_json::to_value(&whole).expect("serializes");
+    assert_eq!(kept["contacts"][0]["itself"], json!("F1.b0"));
+    let back: SimulationStudy = serde_json::from_value(kept).expect("reads back");
+    assert_eq!(back, whole);
+    // The solver has what it has with every face picked on both sides.
+    let every: Vec<String> = faces_of("F1").iter().map(ToString::to_string).collect();
+    let picked = folding(json!({"name": "Self", "type": "frictionless", "sides": [every, every]}));
+    let sides = |study: &SimulationStudy| {
+        let block = body("Block", "F1", [0.0; 3], [4.0, 2.0, 1.0], [2, 1, 1]);
+        let problem = build_problem(study, vec![block]).expect("a problem");
+        problem.contacts[0].sides.clone().map(|mut faces| {
+            faces.sort_unstable();
+            faces
+        })
+    };
+    assert_eq!(sides(&whole)[0].len(), 6);
+    assert_eq!(sides(&whole), sides(&picked));
+}
+
+#[test]
+fn a_body_that_cannot_touch_itself_is_said_in_words() {
+    let refused = |contact: serde_json::Value| folding(contact).check().unwrap_err();
+    let glued = refused(json!({"name": "Self", "itself": "F1.b0"}));
+    assert!(glued.contains("cannot be bonded"), "{glued}");
+    let foreign = refused(json!({"name": "Self", "type": "frictionless", "itself": "F2.b0"}));
+    assert!(
+        foreign.contains("not one of the study's bodies"),
+        "{foreign}"
+    );
+    let both = refused(
+        json!({"name": "Self", "type": "frictionless", "itself": "F1.b0",
+                              "sides": [["F1:top"], ["F1:top"]]}),
+    );
+    assert!(both.contains("not both"), "{both}");
+    // Settings that do not solve it: the same words for picked faces.
+    for contact in [
+        json!({"name": "Self", "type": "frictionless", "itself": "F1.b0"}),
+        json!({"name": "Self", "type": "frictionless", "sides": [["F1:top"], ["F1:top"]]}),
+    ] {
+        let mut study = folding(contact);
+        assert!(rubber::problems(&study, &[]).is_empty());
+        study.nonlinear.large_displacements = false;
+        let said = rubber::problems(&study, &[]);
+        assert!(
+            said.len() == 1
+                && said[0].contains("turn on Large Displacements in Nonlinear Settings"),
+            "{said:?}"
+        );
+    }
+    let mut linear = folding(json!({"name": "Self", "type": "frictionless", "itself": "F1.b0"}));
+    assert!(contacts::itself_problems(&linear).is_empty());
+    linear.kind = StudyKind::Static;
+    assert_eq!(contacts::itself_problems(&linear).len(), 1);
+}
+
 #[test]
 fn a_fresh_detection_keeps_names_suppression_and_hand_made_rows() {
     let row = |name: &str, a: &str, b: &str, automatic: bool, suppressed: bool| StudyContact {
         name: name.to_owned(),
         kind: ContactType::Bonded,
         sides: [vec![face(a)], vec![face(b)]],
+        itself: None,
         automatic,
         suppressed,
         tolerance: None,

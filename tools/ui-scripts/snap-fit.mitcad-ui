@@ -16,6 +16,8 @@
 #      face as Mating Face, the plastic rule: OK adds three snap fits in one
 #      undo step, 108 + 4 3 / 2 6 = 144 mm3 each, and cuts a window of
 #      3.2 x 6.2 x 4.1 for each. One Undo takes all three away.
+#   5. Snap fits of a placed component, with and without a mating body, are
+#      edited: each opens with its point and OK keeps the definition.
 expect-ever 'View area' 600
 wait-idle 600
 window-resize 1280 990
@@ -218,5 +220,80 @@ command edit.undo
 wait-idle 60
 expect-undo-depth ${baseline} 4
 expect-model-bodies 3 22514
+
+# --- 5. Snap fits of a placed component edited (mitcad#8162): each opens with
+# its face and its point, and OK with nothing changed gives the same
+# definition. LoneSnap has no mating body and a point with more digits than
+# its fields show; HeldSnap has a mating body. Clip takes the plate into its
+# own body after them, so the plate is there only once the timeline is rolled
+# back. Clip with the plate and the two snap fits 8000 + 2 114 mm3, the wall
+# 4800 less a window of 2 x 6 x 1.
+model-command '{"cmd":"create_component","name":"Holder","transform":{"translation":[0,-100,0]},"activate":true}'
+wait-idle 30
+model-command '{"cmd":"add_feature","name":"Plate","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[0,0],"length":40,"width":40,"height":4,"operation":"new_body"}}'
+wait-idle 30
+model-command '{"cmd":"add_feature","name":"Wall","def":{"type":"box","plane":{"type":"fixed","origin":[20.5,0,5],"normal":[0,0,1],"x_axis":[1,0,0]},"corner":[0,0],"length":4,"width":40,"height":30,"operation":"new_body"}}'
+wait-idle 30
+capture-model-text plate '{"query":"timeline"}' 'features.name=Plate.uid'
+capture-model-text wall '{"query":"timeline"}' 'features.name=Wall.uid'
+model-command '{"cmd":"add_feature","name":"LoneSnap","def":{"type":"snap_fit","body":"${plate}.b0","face":"${plate}:top","point":[10.123456,8,4],"hook":[1,0,0],"length":12,"thickness":1.5,"width":6,"catch_depth":1,"catch_length":2}}'
+wait-idle 30
+model-command '{"cmd":"add_feature","name":"HeldSnap","def":{"type":"snap_fit","body":"${plate}.b0","face":"${plate}:top","point":[20,30,4],"hook":[1,0,0],"length":12,"thickness":1.5,"width":6,"catch_depth":1,"catch_length":2,"mating_face":{"body":"${wall}.b0","face":"${wall}:side3"}}}'
+wait-idle 30
+model-command '{"cmd":"add_feature","name":"Clip","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[30,0],"length":20,"width":40,"height":4,"operation":"new_body"}}'
+wait-idle 30
+capture-model-text clip '{"query":"timeline"}' 'features.name=Clip.uid'
+model-command '{"cmd":"add_feature","name":"Joined","def":{"type":"combine","target":"${clip}.b0","tools":["${plate}.b0"],"operation":"join"}}'
+wait-idle 30
+expect-model-bodies 5 35530
+capture-model-text lone '{"query":"timeline"}' 'features.name=LoneSnap.uid'
+capture-model-text held '{"query":"timeline"}' 'features.name=HeldSnap.uid'
+expect-ever '^Timeline LoneSnap at ' 30
+expect-ever '^Timeline HeldSnap at ' 30
+mark
+dblclick-logged '^Timeline LoneSnap at '
+wait-log '^Editing ${lone} with Plastic Feature' 30
+wait-log '^Preview Plastic Feature: ok' 60
+wait-idle 30
+expect-input-text x '^10[.]1235( mm)?$'
+expect-input-text y '^8( mm)?$'
+expect-input-text z '^4( mm)?$'
+mark
+button '^OK$'
+wait-log '^Edited ${lone}' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"${lone}"}' 'def.point' '^\[10[.]123456,8,4\]$'
+expect-model-text '{"query":"feature","uid":"${lone}"}' 'def.face' '^${plate}:top$'
+expect-model-text '{"query":"feature","uid":"${lone}"}' 'def.fit_foot' '^null$'
+expect-model-bodies 5 35530
+mark
+dblclick-logged '^Timeline HeldSnap at '
+wait-log '^Editing ${held} with Plastic Feature' 30
+wait-log '^Preview Plastic Feature: ok' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Edited ${held}' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"${held}"}' 'def.point' '^\[20,30,4\]$'
+expect-model-text '{"query":"feature","uid":"${held}"}' 'def.mating_face.body' '^${wall}[.]b0$'
+expect-model-text '{"query":"feature","uid":"${held}"}' 'def.mating_face.face' '^${wall}:side3$'
+expect-model-text '{"query":"feature","uid":"${held}"}' 'def.fit_foot' '^null$'
+expect-model-bodies 5 35530
+# The catch 0.2 deeper alone: 0.2 2 / 2 6 = 1.2 mm3 more, the point as it was.
+mark
+dblclick-logged '^Timeline LoneSnap at '
+wait-log '^Editing ${lone} with Plastic Feature' 30
+wait-log '^Preview Plastic Feature: ok' 60
+wait-idle 30
+mark
+type-in '^Panel Plastic Feature input catch_depth at ' '1.2 mm'
+wait-log '^Preview Plastic Feature: ok' 60
+wait-idle 30
+button '^OK$'
+wait-log '^Edited ${lone}' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"${lone}"}' 'def.point' '^\[10[.]123456,8,4\]$'
+expect-model-bodies 5 35531.2
 expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'
 quit

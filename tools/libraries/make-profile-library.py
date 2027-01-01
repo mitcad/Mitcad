@@ -81,8 +81,8 @@ import library_manifest  # noqa: E402
 import standard_parts  # noqa: E402
 
 LIBRARY_ID = "mitcad-parts"
-LIBRARY_NAME = "Mitcad parts"
-LIBRARY_DESCRIPTION = ("Mitcad's parts: ISO metric screws, nuts and washers, and slot profiles, connectors, nuts, "
+LIBRARY_NAME = "MitCad parts"
+LIBRARY_DESCRIPTION = ("MitCad's parts: ISO metric screws, nuts and washers, and slot profiles, connectors, nuts, "
                        "caps, panels and linear parts for the BUILD tab.")
 LICENSE = "MIT"
 PROTOCOL = "2025-11-25"
@@ -1444,12 +1444,16 @@ def cylinders(mcp, document):
             length = (box["max"][along] - box["min"][along] - across) / abs(axis[along])
             if length <= 1e-3:
                 continue
+            # The face's own point lies at its middle of area: a groove that
+            # runs into a hole moves it along the axis.
+            half = ((box["min"][along] + box["max"][along]) / 2 - face["origin"][along]) / axis[along]
+            middle = [o + a * half for o, a in zip(face["origin"], axis)]
             one = next((c for c in out if c["body"] == body["uid"] and abs(c["radius"] - radius) < 1e-3
                         and abs(c["length"] - length) < 0.01
                         and all(abs(a - b) < 0.01 for a, b in zip((*c["axis"], *c["middle"]),
-                                                                  (*axis, *face["origin"])))), None)
+                                                                  (*axis, *middle)))), None)
             if one is None:
-                one = {"body": body["uid"], "faces": [], "radius": radius, "axis": axis, "middle": face["origin"],
+                one = {"body": body["uid"], "faces": [], "radius": radius, "axis": axis, "middle": middle,
                        "length": length, "area": 0.0}
                 out.append(one)
             one["faces"].append(face["names"][0])
@@ -1507,7 +1511,11 @@ def part_threads(mcp, document, entry, length=None):
         else:
             bore = mm(round(minor, 4))
             if option:
-                bore, size = previews.minor_diameter(), previews.row_thread()
+                # To the micrometre, as ISO 724 lists the minor diameters and
+                # the files draw them (M6: 4.917 mm): the row of the file's own
+                # size bores the hole it had, not one 0.0005 mm wider.
+                bore = f"round(({previews.minor_diameter()}) / 1 um) * 1 um"
+                size = previews.row_thread()
                 row_sizes = {row["name"]: thread_size(row["select"][option])[1:3] for row in entry["rows"]}
                 for row in entry["rows"]:
                     d, p = row_sizes[row["name"]]
@@ -3865,8 +3873,10 @@ def made_connections(connections, components):
 
 def connection_design(connection, profile, url):
     """The commands of a connection's picture: a profile standing up, and
-    another against its middle, joined by the connection; both of glass, so
-    that what is inside shows, seen a little from above."""
+    another against its middle, joined by the connection, seen a little from
+    above. Both are cut open along their middle on the near side, so that the
+    connector and the screws show; a profile with a hole across it from the
+    near side is left whole, as the connector shows in that hole."""
     build = profile["build"]
     slot = next(f["name"] for f in build["frames"] if f.get("kind") == "slot")
     side = {"x+": [1, 0, 0], "x-": [-1, 0, 0], "y+": [0, 1, 0], "y-": [0, -1, 0]}[slot.split("_")[1]]
@@ -3876,14 +3886,22 @@ def connection_design(connection, profile, url):
     target = [side[i] * width + [0, 0, long / 2][i] for i in range(3)]
     away = unit([0.5 * side[i] - 0.8 * across[i] + [0, 0, 0.55][i] for i in range(3)], "the picture's view")
     part = {"library": LIBRARY_ID, "url": url, "rev": "HEAD", "component": profile["id"]}
+    # The placed profile's own y points against `across`.
+    halves = [("C1", "F1.b0", "xz" if side[0] else "yz", "front" if sum(across) > 0 else "back")]
+    if not any(cut.get("on") == "a" and cut.get("turn") == "across" for cut in connection.get("machining") or []):
+        halves.append(("C2", "F2.b0", "xz", "back"))
+    cuts = []
+    for component, body, plane, kept in halves:
+        cuts += [{"cmd": "activate_component", "component": component},
+                 {"cmd": "add_feature", "def": {"type": "split_body", "bodies": [body], "tool": plane,
+                                                "keep": [{"side": kept}]}}]
     return [
         {"cmd": "build_place", "part": part, "at": {"point": [0, 0, 0]}, "length": long},
         {"cmd": "build_place", "part": {"source": "S1"},
          "at": {"occurrence": "O1", "geometry": {"mount": f"F1:mount({slot})"}, "offset": long / 2},
          "length": 3 * width,
          "connection": {"library": LIBRARY_ID, "url": url, "rev": "HEAD", "id": connection["id"]}},
-        {"cmd": "set_body_appearance", "uid": "F1.b0", "appearance": "glass"},
-        {"cmd": "set_body_appearance", "uid": "F2.b0", "appearance": "glass"},
+        *cuts, {"cmd": "activate_component", "component": "C0"},
         {"cmd": "add_named_view", "name": "Connection", "target": target,
          "eye": [target[i] + 20 * width * away[i] for i in range(3)], "up": [0, 0, 1], "perspective": False,
          "height": 3.2 * width},
@@ -3919,6 +3937,7 @@ def picture_connections(ctx, connections, components):
         "license": LICENSE, "units": "mm",
         "components": [{k: v for k, v in part.items() if k not in ("preview", "row_previews", "category")}
                        for part in parts],
+        "suppliers": manifest_suppliers(ctx.out, parts),
         "connections": [connection for connection, _ in connections]})
     identity = ["-c", "user.name=Mitcad developers", "-c", "user.email=devs@mitcad.org"]
     run(["git", "init", "-q", "-b", "main", small])
@@ -4115,7 +4134,7 @@ def grouped_categories(categories):
 
 MIT_TEXT = """MIT License
 
-Copyright (c) 2026 Mitcad contributors
+Copyright (c) 2026 MitCad contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -4149,7 +4168,7 @@ def ascii_text(text):
 def sources_text(components, entries, left_out=(), connections=()):
     by_id = {e["id"]: e for e in entries}
     lines = ["# Sources of the parts", "",
-             "The parts are Mitcad's own parametric designs. A profile's design is the",
+             "The parts are MitCad's own parametric designs. A profile's design is the",
              "cross-section of the supplier's CAD file extruded by its length; a connector,",
              "nut or other part keeps the solids of the supplier's CAD file; sheets and",
              "plates sold without a CAD file are modelled from the dimensions the supplier",
@@ -4204,7 +4223,7 @@ def sources_text(components, entries, left_out=(), connections=()):
     if left_out:
         lines += ["", "The supplier's files not made into parts, and why:", ""]
         lines += [f"- {n['source']}: {n['reason']}" for n in left_out]
-    lines += ["", "The generator: tools/libraries/make-profile-library.py in Mitcad's repository.", ""]
+    lines += ["", "The generator: tools/libraries/make-profile-library.py in MitCad's repository.", ""]
     return ascii_text("\n".join(lines))
 
 
@@ -4401,6 +4420,16 @@ def kept_fields(out, fields):
     return {field: old[field] for field in fields if old.get(field)}
 
 
+def manifest_suppliers(out, components):
+    """The suppliers of a manifest with these components: those of the
+    manifest in `out` (the fasteners'; None: none), and this generator's
+    that the components' articles name (mitcad#6750)."""
+    named = {part["supplier"] for c in components for row in (c.get("rows") or {}).values()
+             for part in row.get("supplier_parts") or []}
+    suppliers = list(kept_fields(out, ("suppliers",)).get("suppliers") or []) if out else []
+    return suppliers + [s for s in SUPPLIERS if s["id"] in named and s["id"] not in [k["id"] for k in suppliers]]
+
+
 def merged(out, components, categories, sources):
     """This run's components, categories and sources, then those of the
     manifest in `out` that this run does not make (as
@@ -4548,7 +4577,7 @@ def main():
     manifest = {
         "format": "mitcad-library", "version": 1, "id": LIBRARY_ID, "name": LIBRARY_NAME,
         "description": LIBRARY_DESCRIPTION,
-        "library_version": args.version, "license": LICENSE, "authors": ["Mitcad contributors"],
+        "library_version": args.version, "license": LICENSE, "authors": ["MitCad contributors"],
         "sources": sources, "units": "mm",
         "categories": library_categories,
         "components": components,
@@ -4557,11 +4586,7 @@ def main():
         # The fasteners' suppliers and the ids the library replaces
         # (mitcad#949) stay.
         manifest.update(kept_fields(ctx.out, ("suppliers", "replaces")))
-    # The suppliers its parts' articles name (mitcad#6750).
-    named = {part["supplier"] for c in components for row in (c.get("rows") or {}).values()
-             for part in row.get("supplier_parts") or []}
-    suppliers = list(manifest.get("suppliers") or [])
-    suppliers += [s for s in SUPPLIERS if s["id"] in named and s["id"] not in [k["id"] for k in suppliers]]
+    suppliers = manifest_suppliers(ctx.out if args.merge else None, components)
     if suppliers:
         manifest["suppliers"] = suppliers
     if ways:
@@ -4574,9 +4599,9 @@ def main():
     write(os.path.join(ctx.out, "SOURCES.md"), sources_text(made, entries, [] if only else left_out_files, ways))
     write(os.path.join(ctx.out, "README.md"),
           f"# {LIBRARY_NAME}\n\n"
-          "Slot profiles, connectors, nuts, caps, panels and linear parts for Mitcad's BUILD tab.\n"
+          "Slot profiles, connectors, nuts, caps, panels and linear parts for MitCad's BUILD tab.\n"
           "Each part is a parametric design (a profile is cut to any length) and names its supplier\n"
-          "and part number. In Mitcad: Libraries, add this repository's URL, Fetch; then the BUILD\n"
+          "and part number. In MitCad: Libraries, add this repository's URL, Fetch; then the BUILD\n"
           "tab's pickers list the parts. Designs record the version they use.\n\n"
           f"Licence: {LICENSE} (LICENSE). Where the parts come from: SOURCES.md.\n")
     # The index of the library's version before (mitcad#6102) is of its

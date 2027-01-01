@@ -1,0 +1,165 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a rim closed by an edge far shorter than the rounding's radius (W-343, after 1640
+and 3939).
+
+The case: an imported outline, smooth all round, that ends 0.00001 to 0.00002 beside its
+first point and is closed by a straight edge that long, extruded or cut through a plate, and
+its rim rounded with 0.4 or 1.0. The chain stops at the short edge on both sides, which is a
+rounding of its own between the chain's two ends, over a strip of wall as narrow as itself.
+The rounding was built, and the body was not valid.
+
+Two causes, each the first step that is off:
+
+- The corners at the short edge's two ends cut its contact on the top past each other: it runs
+  from its last point back to its first, 0.006 long for an edge of 0.00002 with a radius of
+  0.4. The blend is a face of three edges, open on the top or crossing itself.
+  ChFi3d_ConsumeStripes (3939) builds such a stripe where its neighbours are two stripes whose
+  contacts cross within what the corners left of them; here they are the two ends of one.
+- Between two sides in one line its contacts are as long as the edge itself, and its two end
+  curves lie as near to each other. Up to 0.001 (10 times the builder's tolerance)
+  dropStripesCutToNothing (1640) took it for a stripe that its corners cut to nothing and
+  dropped it, though the strip of wall below it was still there: the shell was open, and a
+  plate of 29620 mm3 had no volume left. With contacts of 0.00098 the body was not valid, with
+  0.00101 it was.
+
+Now ChFi3d_Builder::Compute looks at the stripes once the corners are made
+(ChFi3d_ContactBackwards), and the corner fails where a stripe of one piece, both its end
+vertices shared with another stripe, has a contact that runs backwards. Along one straight edge the
+contact's points tell it, from 0.000001 on; along any other its parameters, from 0.001 on, as
+nearer points are one in the data structure. And dropStripesCutToNothing keeps a stripe whose
+contacts are as long as its edge, which is then rounded: its two points on the top are one and
+its blend is a triangle, as it already was between two curved sides. Both pass over the stripes
+that a corner puts into the list for its own face: they have no spine.
+
+The first is a refusal in place of an open body, not a repair of the shape: the two ends of one
+chain cut by each other over the short edge are still not built. Who wants the rounding takes
+the short edge out first, as MitCad's own Fillet does.
+
+Not changed: a short edge that goes on tangentially is in the chain, and below 0.0001 its
+rounding is still not valid.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8343.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -11880,6 +11880,21 @@
+     if (!aPoints || !sameCurve(DStr, Ic1, Ic2, Tol, aSameWay, f[0], l[0], f[1], l[1]))
+     {
+       continue;
++    }
++    // (W-343) An edge no longer than Tol whose contacts are as long as itself
++    // is not cut by its corners: the strip of wall below it is there, and so
++    // is the edge its blend shares with it. (A corner's own stripe has no spine.)
++    if (!S->Spine().IsNull())
++    {
++      double aLeft = 0.;
++      for (int k = 1; k <= 2; k++)
++      {
++        aLeft = std::max(aLeft, Fd->Vertex(true, k).Point().Distance(Fd->Vertex(false, k).Point()));
++      }
++      if (S->Spine()->LastParameter(S->Spine()->NbEdges()) - S->Spine()->FirstParameter(1) - aLeft <= Tol)
++      {
++        continue;
++      }
+     }
+     const int Isurf = Fd->Surf();
+     // The other surfaces on one of the two curves take the other one, with
+@@ -13595,6 +13610,57 @@
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_ContactBackwards
++// purpose  : (W-343) Whether the corners at both ends of stripe S have cut
++//            one of its contacts past each other: it runs from its last
++//            point back to its first. What is left of the blend is open
++//            there, or crosses itself. Along one straight edge its points
++//            tell, by more than theShort; else its parameters, by more than
++//            theLong (points nearer than that are one in the data structure,
++//            and then the parameters say nothing). That another stripe ends
++//            at both corners is for the caller to know.
++//=======================================================================
++
++static bool ChFi3d_ContactBackwards(const occ::handle<ChFiDS_Stripe>& S, const double theShort, const double theLong)
++{
++  if (S.IsNull() || S->Spine().IsNull() || S->Spine()->IsPeriodic() || S->SetOfSurfData().IsNull()
++      || S->SetOfSurfData()->Length() != 1 || S->Spine()->FirstStatus() > ChFiDS_AllSame
++      || S->Spine()->LastStatus() > ChFiDS_AllSame)
++  {
++    return false;
++  }
++  gp_Vec anAlong;
++  if (S->Spine()->NbEdges() == 1)
++  {
++    const BRepAdaptor_Curve anEdge(S->Spine()->Edges(1));
++    if (anEdge.GetType() == GeomAbs_Line)
++    {
++      anAlong = gp_Vec(anEdge.Line().Direction());
++      if (S->Spine()->Edges(1).Orientation() == TopAbs_REVERSED)
++      {
++        anAlong.Reverse();
++      }
++    }
++  }
++  const occ::handle<ChFiDS_SurfData>& Fd = S->SetOfSurfData()->Value(1);
++  for (int k = 1; k <= 2; k++)
++  {
++    const ChFiDS_FaceInterference& Fi = Fd->Interference(k);
++    if (Fd->Index(k) <= 0 || Fd->IsOnCurve(k) || Fi.PCurveOnFace().IsNull() || Fi.PCurveOnFace()->IsPeriodic())
++    {
++      continue;
++    }
++    const gp_Vec aRun(Fd->Vertex(true, k).Point(), Fd->Vertex(false, k).Point());
++    if (anAlong.Magnitude() > 0.5 ? aRun.Dot(anAlong) < -theShort
++                                  : Fi.LastParameter() < Fi.FirstParameter() && aRun.Magnitude() > theLong)
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
+ // The curve where R and L of a consumed stripe meet, from Q down to P, on
+ // both their surfaces, oriented as their faces' loops run past P: on each,
+ // the curve comes into P where T's corner curve leaves it, or the reverse.
+@@ -16420,6 +16486,34 @@
+           badvertices.Append(itF.Value()->Spine()->FirstVertex());
+         }
+       }
++      // (W-343: nor is one made with a blend whose corners cut its contact past each other.)
++      for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itS(myListStripe); itS.More(); itS.Next())
++      {
++        const occ::handle<ChFiDS_Stripe>& S = itS.Value();
++        // (A corner's own stripe has no spine.)
++        bool aHandled = S->Spine().IsNull() || myDroppedStripes.Contains(S) || myRideStripes.Contains(S)
++                        || myRideOn.Contains(S) || myPastFarEnd.Contains(S);
++        for (NCollection_List<ChFi3d_ConsumedStripe>::Iterator itC(aConsumed); itC.More(); itC.Next())
++        {
++          aHandled = aHandled || itC.Value().T == S;
++        }
++        // (Whether another stripe ends at a vertex of its ends.)
++        const auto isShared = [&](const TopoDS_Vertex& V) {
++          for (int iv = 1; iv <= myVDataMap.Extent() && !V.IsNull(); iv++)
++          {
++            if (myVDataMap.FindKey(iv).IsSame(V))
++            {
++              return myVDataMap(iv).Extent() >= 2;
++            }
++          }
++          return false;
++        };
++        if (!aHandled && isShared(S->Spine()->FirstVertex()) && isShared(S->Spine()->LastVertex())
++            && ChFi3d_ContactBackwards(S, 1.e-6, 10. * tolapp3d))
++        {
++          badvertices.Append(S->Spine()->FirstVertex());
++        }
++      }
+     }
+     if (!hasresult)
+     {

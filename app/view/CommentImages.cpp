@@ -949,7 +949,7 @@ private:
 QString commentImageProblem(const QByteArray& bytes, CommentImageFile* image) {
   if (bytes.size() > kMaxCommentImageBytes) {
     return QCoreApplication::translate("mitcad::CommentImages",
-                                       "the image is %1 MB, more than the 4 MB a comment's image may be")
+                                       "the image is %1 MB, more than the 4 MB a to-do's image may be")
         .arg(QLocale().toString(static_cast<double>(bytes.size()) / (1 << 20), 'f', 1));
   }
   if (!isPng(bytes) && !isJpeg(bytes)) {
@@ -1051,7 +1051,7 @@ bool showCommentImage(QWidget* parent, const QByteArray& bytes, const QString& t
   if (offerRemove) {
     QPushButton* remove = add(QCoreApplication::translate("mitcad::CommentImages", "Remove Image"),
                               QStringLiteral("commentImageRemove"),
-                              QCoreApplication::translate("mitcad::CommentImages", "Removes this image from its comment or reply"));
+                              QCoreApplication::translate("mitcad::CommentImages", "Removes this image from its to-do or reply"));
     QObject::connect(remove, &QPushButton::clicked, &dialog, [&dialog, &removeChosen, title] {
       removeChosen = true;
       qDebug().noquote() << QStringLiteral("Comment image viewer remove: %1").arg(title);

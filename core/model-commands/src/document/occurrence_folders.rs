@@ -15,6 +15,7 @@ use crate::ids::{ComponentUid, OccurrenceUid};
 use crate::kernel::Kernel;
 #[allow(unused_imports)]
 use crate::ops::*;
+use mitcad_model::FolderListKind;
 
 /// A folder's name as given: trimmed; an empty one is refused.
 fn folder_name(name: &str) -> Result<String, ModelError> {
@@ -39,8 +40,9 @@ pub trait OccurrenceFoldersCommands<K: Kernel> {
         folder: Option<&str>,
     ) -> Result<(), ModelError>;
 
-    /// The folders of a component's occurrences, in the order of their
-    /// first occurrences (the browser's order, mitcad#2103).
+    /// The folders of a component's occurrences in the browser's order: that
+    /// of their first occurrences (mitcad#2103) unless they were reordered
+    /// (mitcad#8211).
     fn occurrence_folders(&self, component: ComponentUid) -> Vec<String>;
 
     /// Renames a folder of a component's occurrences: every occurrence in
@@ -56,7 +58,8 @@ pub trait OccurrenceFoldersCommands<K: Kernel> {
     ) -> Result<(), ModelError>;
 
     /// The folders of a component's Bodies folder, in the order of their
-    /// first bodies at the marker (mitcad#1802).
+    /// first bodies at the marker (mitcad#1802) unless they were reordered
+    /// (mitcad#8211).
     fn body_folders(&self, component: ComponentUid) -> Vec<String>;
 
     /// Renames a folder of a component's Bodies folder (mitcad#2103): every
@@ -105,7 +108,8 @@ impl<K: Kernel> OccurrenceFoldersCommands<K> for Document<K> {
                 folders.push(folder.clone());
             }
         }
-        folders
+        self.state
+            .order_folders(component, FolderListKind::Components, folders)
     }
 
     fn rename_occurrence_folder(
@@ -140,6 +144,7 @@ impl<K: Kernel> OccurrenceFoldersCommands<K> for Document<K> {
                     o.folder = Some(name.clone());
                 }
             }
+            state.rename_kept_folder(component, FolderListKind::Components, &old, &name);
             Ok((format!("Rename {old} to {name}"), (), false))
         })
     }
@@ -159,7 +164,8 @@ impl<K: Kernel> OccurrenceFoldersCommands<K> for Document<K> {
                 folders.push(folder);
             }
         }
-        folders
+        self.state
+            .order_folders(component, FolderListKind::Bodies, folders)
     }
 
     fn rename_body_folder(
@@ -196,6 +202,7 @@ impl<K: Kernel> OccurrenceFoldersCommands<K> for Document<K> {
                     attributes.folder = Some(name.clone());
                 }
             }
+            state.rename_kept_folder(component, FolderListKind::Bodies, &old, &name);
             Ok((format!("Rename {old} to {name}"), (), false))
         })
     }

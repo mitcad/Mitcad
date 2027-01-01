@@ -86,6 +86,18 @@ public:
     QJsonValue section;
     QString filePath;
     QString documentName;
+    // The name of a new design by the preference Name of a new design
+    // (mitcad#8218), which it shows while it has neither a file nor a
+    // documentName of its own: the pattern it was read with, what that gave,
+    // and the name, the same or with _2, _3, … Empty without a pattern.
+    struct ProposedName {
+      QString pattern;
+      QString base;
+      QString name;
+    };
+    ProposedName proposed;
+    // The design's name: its file's, its own, the proposed one, or Untitled.
+    QString shownName() const;
     QString projectDir;
     std::optional<QString> recoveredDigest;
     struct VersionBase {
@@ -349,6 +361,12 @@ public:
   void clearPreview();
   void markSaved();
   void cancelJob();
+  // Asks the job of an …Async call to stop when it is the one named `label`
+  // that `context` started, in whichever session (mitcad#8169: a drawing
+  // view's preview nobody places any longer); any other job, also one that
+  // took its place, stays. Not waited for: its completion gets a cancelled
+  // result. False when that job does not run.
+  static bool cancelAsync(const QString& label, const QObject* context);
   void whenIdle(QObject* context, std::function<void()> call);
   void setSelection(const Selection& selection);
   void setMode(Mode mode);
@@ -364,6 +382,9 @@ public:
   // that opens cancels it at once through this, `reason` naming it in the
   // log line ("Background evaluation cancelled by <reason> after ...").
   void cancelBackgroundEvaluation(const QString& reason);
+  // Throws ModelBusy once when the UI driver armed this step, as a read there
+  // does while a job has the model (CommandHost::testStep).
+  void testStep(const QString& step);
   bool backgroundEvaluationRunning() const { return m_background != nullptr; }
   // Tools › Macro (mitcad#2245): command() and commandAsync() note each
   // command the model accepted; while recording, macroStepRecorded tells
@@ -465,6 +486,11 @@ private:
   friend class TestDriver;
   // Armed only by the in-process UI driver, consumed on the worker once.
   QString m_testFailCommand;
+  // The next testStep of this name fails (fail-model-step, mitcad#8175).
+  QString m_testFailStep;
+  // Runs before that step throws (fail-model-step panel-busy: a job takes the
+  // model).
+  std::function<void()> m_testBeforeFail;
   // The UI driver can hold an asynchronous preview before model work starts,
   // so input races depend on the worker's state rather than the host's speed.
   std::shared_ptr<std::atomic<bool>> m_testHoldPreview = std::make_shared<std::atomic<bool>>(false);

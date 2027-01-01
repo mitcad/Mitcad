@@ -1234,22 +1234,30 @@ const QString kGrainAsSet = QStringLiteral("as_set");
 // The Grain choices' labels, for the catalogues (their lists are made
 // before the language is installed).
 [[maybe_unused]] const char* const kGrainChoiceNames[] = {QT_TRANSLATE_NOOP("Choice", "Along the Longer Side"),
+                                                          QT_TRANSLATE_NOOP("Choice", "Along the Body's Z Axis"),
                                                           QT_TRANSLATE_NOOP("Choice", "Along an Edge or Axis"),
                                                           QT_TRANSLATE_NOOP("Choice", "As Set")};
 
-// Whether the chosen appearance lays its texture along the grain: one
-// appearance (not Default, nor one that varies with an option) whose
-// texture's projection is `grain`.
-bool grainLook(const MaterialCache& cache, const ToolKind& kind, const CommandState& state) {
+// The chosen appearance's texture: of one appearance (not Default, nor one
+// that varies with an option); null without one.
+const AppearanceTexture* chosenTexture(const MaterialCache& cache, const ToolKind& kind, const CommandState& state) {
   if (varies(kind, state)) {
-    return false;
+    return nullptr;
   }
   const QString key = state.choice(QStringLiteral("value"));
   if (key.isEmpty() || key == defaultKey()) {
-    return false;
+    return nullptr;
   }
   const Appearance* found = findAppearance(cache.appearances, key);
-  return found != nullptr && found->hasTexture && found->texture.grain;
+  return found != nullptr && found->hasTexture ? &found->texture : nullptr;
+}
+
+// Whether the chosen appearance follows the body's grain direction: its
+// texture lies along the grain, or around an axis (the turned metals,
+// mitcad#8222).
+bool grainLook(const MaterialCache& cache, const ToolKind& kind, const CommandState& state) {
+  const AppearanceTexture* texture = chosenTexture(cache, kind, state);
+  return texture != nullptr && (texture->grain || texture->rings);
 }
 
 // The picked bodies, each by its first pick (whose occurrence places it in
@@ -1300,8 +1308,13 @@ bool ownGrainPicked(const MaterialCache& cache, const CommandState& state) {
   return false;
 }
 
-Choices grainChoices(const MaterialCache& cache, const CommandState& state) {
-  Choices choices{{kGrainLonger, QStringLiteral("Along the Longer Side")},
+// Without a direction a texture around an axis runs round the body's Z
+// (mitcad#8222), one along the grain along each face's longer side.
+Choices grainChoices(const MaterialCache& cache, const ToolKind& kind, const CommandState& state) {
+  const AppearanceTexture* texture = chosenTexture(cache, kind, state);
+  const bool rings = texture != nullptr && texture->rings;
+  Choices choices{{kGrainLonger, rings ? QStringLiteral("Along the Body's Z Axis")
+                                       : QStringLiteral("Along the Longer Side")},
                   {kGrainAlongLine, QStringLiteral("Along an Edge or Axis")}};
   if (ownGrainPicked(cache, state)) {
     choices.append({kGrainAsSet, QStringLiteral("As Set")});
@@ -1419,8 +1432,8 @@ QJsonArray grainCommands(const MaterialCache& cache, const ToolKind& kind, const
 // The Grain and Grain Direction rows, below Bodies and Faces.
 QVector<InputDef> grainInputs(const std::shared_ptr<MaterialCache>& cache, const ToolKind& kind) {
   InputDef grain = choiceInput(kGrain, QObject::tr("Grain"), {}, kGrainLonger);
-  grain.withTooltip(QObject::tr("Which way the wood grain of the picked bodies runs"))
-      .withChoices([cache](const CommandState& state) { return grainChoices(*cache, state); })
+  grain.withTooltip(QObject::tr("Which way the wood grain or the metal's marks run on the picked bodies"))
+      .withChoices([cache, kind](const CommandState& state) { return grainChoices(*cache, kind, state); })
       .withVisible([cache, kind](const CommandState& state) { return grainShown(*cache, kind, state); })
       .withRowNote([cache](const CommandState& state, const CommandContext&) {
         for (const SelectionItem& item : pickedBodies(state)) {
@@ -1432,7 +1445,7 @@ QVector<InputDef> grainInputs(const std::shared_ptr<MaterialCache>& cache, const
       });
   InputDef line = selectionInput(kGrainLine, QObject::tr("Grain Direction"),
                                  SelectKind::Axis | SelectKind::Edge | SelectKind::SketchCurve, 0, 1);
-  line.withTooltip(QObject::tr("A straight edge, axis or sketch line the grain runs along"))
+  line.withTooltip(QObject::tr("A straight edge, axis or sketch line the grain runs along, or turned marks run round"))
       .withAccepts([](const SelectionItem& item) { return isStraightLine(item); })
       .withVisible([cache, kind](const CommandState& state) {
         return grainShown(*cache, kind, state) && state.choice(kGrain) == kGrainAlongLine &&

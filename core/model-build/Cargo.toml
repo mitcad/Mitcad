@@ -8,8 +8,10 @@ license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
-# No tests of its own: no test binary, which a change in the model would
-# rebuild and link for nothing (mitcad#831).
+# No test binary, which each change in the model would rebuild and link
+# (mitcad#831): a #[test] in src/ never runs. The tests are in
+# core/model-tests, those of single functions in
+# build-timber/src/planning_tests/.
 [lib]
 test = false
 

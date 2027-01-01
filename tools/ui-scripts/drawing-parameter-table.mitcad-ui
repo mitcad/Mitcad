@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: MIT
+# Parameter Table (mitcad#8220) on drawing-parameter-table.json: Drawing1's
+# empty A3 sheet, the user parameters length, material and pitch.
+#   1. The tool from the Tables group's menu; Rows set to Chosen lists the
+#      parameters in the panel, length and material are checked with Space,
+#      and the click at (60, 250) places a table of those two rows, one step.
+#   2. The table selected: pitch checked in its panel adds its row, the list
+#      keeping the keyboard and its row, so that Space again takes it away;
+#      Rows set to User Parameters lists all three. Each one step.
+#   3. length renamed: the tool, which keeps length and material checked,
+#      places a second table of material alone and is not refused.
+# Run by tools/ui-drawing-parameter-table-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Ribbon DRAWING/TABLES at '
+wait-idle
+sleep 300
+capture-undo-depth start
+
+# 1. The tool, its Rows and the click.
+mark
+click-logged '^Ribbon DRAWING/TABLES at '
+wait-log '^Ribbon menu DRAWING/TABLES: .*Inspection Table [|] Parameter Table [|] .*Custom Table$'
+popup 'Parameter Table'
+wait-log '^Drawing tool: Parameter Table$'
+wait-idle
+mark
+qt-choice drawingOption_rows 'Chosen'
+wait-log '^Drawing option rows: chosen$'
+wait-log '^Drawing panel drawingOption_parameters row length at '
+wait-log '^Drawing panel drawingOption_parameters row material at '
+wait-idle
+# A driver's click gives the list no keyboard (mitcad#4695).
+click-logged '^Drawing panel drawingOption_parameters row length at '
+focus-widget drawingOption_parameters
+expect-focus-widget drawingOption_parameters
+key Space
+wait-log '^Drawing option parameters: length$'
+click-logged '^Drawing panel drawingOption_parameters row material at '
+key Space
+wait-log '^Drawing option parameters: length, material$'
+wait-idle
+mark
+drawing-sheet-click 60 250
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"parameter_table")'
+wait-log '^Drawing annotations drawn: 1 = length 120 mm; material S235$'
+wait-log '^Drawing table 1 title "PARAMETERS", '
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+wait-log '^Drawing annotation 1 at '
+expect-undo-depth ${start} 1
+
+# 2. Its panel.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 1 selected$'
+wait-idle
+mark
+focus-widget drawingTableParameters
+expect-focus-widget drawingTableParameters
+key End
+key Space
+wait-log '^Drawing table 1 parameters: length, material, pitch$'
+wait-log '^Drawing annotations drawn: 1 = length 120 mm; material S235; pitch 10 mm$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 2
+mark
+expect-focus-widget drawingTableParameters
+key Space
+wait-log '^Drawing table 1 parameters: length, material$'
+wait-log '^Drawing annotations drawn: 1 = length 120 mm; material S235$'
+wait-idle
+expect-undo-depth ${start} 3
+mark
+qt-choice drawingTableParameterRows 'User Parameters'
+wait-log '^Drawing annotations drawn: 1 = length 120 mm; material S235; pitch 10 mm$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 4
+
+# 3. A parameter checked in the tool and renamed since.
+mark
+mcp-tool model_command '{"command": {"cmd": "rename_parameter", "name": "length", "new_name": "width"}}'
+wait-log '^Drawing annotations drawn: 1 = material S235; pitch 10 mm; width 120 mm$'
+wait-idle
+expect-undo-depth ${start} 5
+mark
+click-logged '^Ribbon DRAWING/TABLES at '
+wait-log '^Ribbon menu DRAWING/TABLES: '
+popup 'Parameter Table'
+wait-log '^Drawing tool: Parameter Table$'
+wait-log '^Drawing panel drawingOption_parameters row width at '
+wait-idle
+mark
+drawing-sheet-click 60 120
+wait-log '^Drawing annotations drawn: 1 = material S235; pitch 10 mm; width 120 mm [|] 2 = material S235$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 6

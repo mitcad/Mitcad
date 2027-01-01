@@ -995,6 +995,7 @@ fn add_other_components<K: Kernel>(
     // one routes the item again.
     let key = structure_key(&ctx.env);
     ctx.reads.push(Read::Structure(key));
+    let ended = ctx.env.ended();
     let assembly = ctx.env.assembly;
     let own = ctx.component();
     let Ok(own_path) = crate::links::first_path(assembly, own, None) else {
@@ -1022,6 +1023,11 @@ fn add_other_components<K: Kernel>(
             continue;
         }
         for path in assembly.paths_to(component) {
+            // Not in the way once a Remove Component step ended it
+            // (mitcad#8216).
+            if ended.ends(&path) {
+                continue;
+            }
             let Some(place) = placed_along(ctx, &path) else {
                 continue;
             };

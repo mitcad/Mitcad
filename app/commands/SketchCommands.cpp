@@ -1004,7 +1004,7 @@ cmd::Choices projectPositionChoices(const CommandContext& context) {
 }
 
 // Whether a pick can be seen in a saved Position (mitcad#3395): an edge,
-// a face, a vertex or (Intersect) a body picked where an occurrence shows
+// a face, a vertex or a body picked where an occurrence shows
 // it; the model refuses one of the sketch's own component in words. Not an
 // open edge of a surface (mitcad#4138), which is kept by its opening and a
 // point rather than a name: it is projected as the view shows it.
@@ -1065,15 +1065,13 @@ QString sketchProjectionPosition(SketchController& c) {
 }
 
 // Project's pick in the saved Position the sketch's projections are seen in
-// (mitcad#3928, sketchProjectionPosition): another component's edge, face
-// or vertex picked where its occurrence shows it is seen there too, linked,
+// (mitcad#3928, sketchProjectionPosition): another component's edge, face,
+// vertex or whole body picked where its occurrence shows it is seen there too, linked,
 // as Project with Options… makes it with that Position chosen. The
-// sketch's own component's geometry stays As Shown. `bodies`: a whole
-// body too (Intersect's section of it, mitcad#4128).
-void inSketchPosition(QJsonObject& cmd, SketchController& c, const QString& position, const SelectionItem& item,
-                      bool bodies = false) {
-  if (position.isEmpty() || !seenInPosition(item) || (!bodies && item.kind == SelectKind::Body) ||
-      cmd.contains(QStringLiteral("assembly_link")) || item.occurrence == c.host().sketchOccurrence(c.uid())) {
+// sketch's own component's geometry stays As Shown.
+void inSketchPosition(QJsonObject& cmd, SketchController& c, const QString& position, const SelectionItem& item) {
+  if (position.isEmpty() || !seenInPosition(item) || cmd.contains(QStringLiteral("assembly_link")) ||
+      item.occurrence == c.host().sketchOccurrence(c.uid())) {
     return;
   }
   cmd.insert(QStringLiteral("position"), position);
@@ -1170,9 +1168,9 @@ std::optional<InputDef::DoubleClickPicks> projectDoubleClickPicks(const SketchCo
 
 InputDef projectSourcesInput(SketchController& c) {
   return selectionInput(QStringLiteral("geometry"), QObject::tr("Geometry"),
-                        SelectKind::Edge | SelectKind::Face | SelectKind::Vertex | SelectKind::SketchCurve |
-                            SelectKind::SketchPoint | SelectKind::Sketch | SelectKind::Feature | SelectKind::Axis |
-                            SelectKind::Point,
+                        SelectKind::Edge | SelectKind::Face | SelectKind::Vertex | SelectKind::Body |
+                            SelectKind::SketchCurve | SelectKind::SketchPoint | SelectKind::Sketch |
+                            SelectKind::Feature | SelectKind::Axis | SelectKind::Point,
                         1, 0)
       .withAccepts([&c](const SelectionItem& item) {
         // A drawing sketch projects the edges its view shows (mitcad#6318),
@@ -1232,7 +1230,11 @@ QJsonObject projectPickCommand(SketchController& c, const SelectionItem& item, b
     // "p2"} or a whole sketch, {"sketch": "F5"}.
     cmd.insert(QStringLiteral("source"), item.reference());
   } else {
-    cmd.insert(QStringLiteral("source"), item.name);
+    // A whole body (mitcad#8213) has no source: its outline seen along the
+    // sketch's normal.
+    if (item.kind != SelectKind::Body) {
+      cmd.insert(QStringLiteral("source"), item.name);
+    }
     cmd.insert(QStringLiteral("body"), item.owner);
   }
   cmd.insert(QStringLiteral("linked"), linked);
@@ -1397,9 +1399,10 @@ void addProject(CommandRegistry& registry, SketchController& c) {
   def.appliesEachPick = true;
   def.closeOnly = true;
   def.shortcut = QKeySequence(Qt::Key_P);
-  def.tooltip = QObject::tr("Each picked edge, face, vertex, curve, axis or point is projected at once");
+  def.tooltip = QObject::tr("Each picked body, face, edge, vertex, curve, axis or point is projected at once");
   def.keywords = {QStringLiteral("include"), QStringLiteral("reference"), QStringLiteral("construction"),
-                  QStringLiteral("axis"), QStringLiteral("point")};
+                  QStringLiteral("axis"), QStringLiteral("point"), QStringLiteral("silhouette"),
+                  QStringLiteral("outline")};
   auto type = std::make_shared<ProjectGeometryType>();
   // The preference itself (mitcad#4700): read as the panel opens, saved as
   // it changes; its settings button opens it in Preferences.
@@ -1535,7 +1538,8 @@ void addProjectWithOptions(CommandRegistry& registry, SketchController& c) {
   def.tooltip = QObject::tr("Projects the picks together, previewed, with Projection Link and other options");
   def.keywords = {QStringLiteral("include"), QStringLiteral("reference"), QStringLiteral("construction"),
                   QStringLiteral("axis"), QStringLiteral("point"), QStringLiteral("project"),
-                  QStringLiteral("link"), QStringLiteral("options")};
+                  QStringLiteral("link"), QStringLiteral("options"), QStringLiteral("silhouette"),
+                  QStringLiteral("outline")};
   InputDef linked = checkInput(QStringLiteral("linked"), QObject::tr("Projection Link"), true)
                         .withTooltip(QObject::tr("The projection follows its source when the design changes"));
   linked.defaultCheckedNow = [] { return sketch::linkProjectionsByDefault(); };
@@ -1563,7 +1567,7 @@ void addProjectWithOptions(CommandRegistry& registry, SketchController& c) {
                                            s.checked(QStringLiteral("assembly_link")), c.construction());
       // In the saved Position chosen (mitcad#3395); not with Link to
       // Assembly. Seen there, it is linked.
-      if (!cmd.contains(QStringLiteral("assembly_link")) && item.kind != SelectKind::Body) {
+      if (!cmd.contains(QStringLiteral("assembly_link"))) {
         inPosition(cmd, s, item);
         if (cmd.value(QStringLiteral("linked")).toBool()) {
           cmd.remove(QStringLiteral("keep_source"));
@@ -1677,7 +1681,7 @@ void addIntersect(CommandRegistry& registry, SketchController& c) {
     for (const SelectionItem& item : s.items(QStringLiteral("geometry"))) {
       QJsonObject cmd = intersectPickCommand(c, item, sketch::linkProjectionsByDefault());
       unlinkIfMoved(cmd, c, item);
-      inSketchPosition(cmd, c, position, item, true);
+      inSketchPosition(cmd, c, position, item);
       commands.append(cmd);
     }
     return Built::of(QJsonObject{{QStringLiteral("commands"), commands}});

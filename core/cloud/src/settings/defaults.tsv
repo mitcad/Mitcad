@@ -92,6 +92,7 @@ view/background	5
 view/top	#f7f8fa
 view/bottom	#dfe3ea
 view/ghostInactive	true
+view/inactiveOpacity	20
 view/activePickPriority	true
 view/navigationBar	true
 view/smallCircles	adaptive
@@ -121,6 +122,8 @@ view/lights/fill/color	#ffffff
 view/lights/fill/intensity	25
 view/lights/ambient/color	#ffffff
 view/lights/ambient/intensity	30
+view/lights/groundShadows	false
+view/lights/ambientOcclusion	false
 view/style	1
 view/componentColors	false
 view/componentColorGrouping	component
@@ -181,11 +184,13 @@ documents/quitOnLastClose	false
 documents/lockDesigns	true
 documents/idleMinutes	10
 documents/newDesignSave	ask
+documents/newDesignName	
 documents/followInitialFolder	false
 documents/newDesignPreset	ask
 documents/groundFirstComponent	false
 documents/newDesignMaterial	mitcad/steel
 documents/startAction	start_page
+documents/showSplash	true
 documents/designSwitchOrder	recent
 start/showAtLaunch	true
 extrude/startOperation	automatic
@@ -231,6 +236,7 @@ sketch/projectFaceOnCreate	true
 sketch/projectGeometryType	normal
 sketch/hideUsedSketches	all
 sketch/fitOnEdit	false
+sketch/fitOnCreate	false
 sketch/fitZoom	100
 sketch/lookAtOnOpen	true
 sketch/circleDimension	auto
@@ -259,7 +265,7 @@ sketch/showAxes	true
 sketch/showConstraints	true
 sketch/showDimensions	true
 sketch/dimensionText	value
-sketch/pointAlignment	false
+sketch/pointAlignment	true
 view/sketchPenPointer	false
 view/sketchPrecisionCross	false
 sketch/projectBodyReferencesAsConstruction	false

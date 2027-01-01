@@ -135,5 +135,36 @@ wait-log '^Projects panel: new design Bracket\.mitcad in ' 10
 wait-log '^New Design: made .*/Bracket\.mitcad in ' 30
 wait-log '^Projects panel: collapsed again after naming$' 30
 expect-file '${MITCAD_TEST_SHOP}/Bracket.mitcad'
+
+# 7. The card's close button (mitcad#8049), beside the collapsed card's
+# title: the whole panel goes, the Browser stays, the choice is kept for the
+# next start and the menu's check is cleared; the menu's command shows it.
+mark
+click-logged '^Projects panel close at '
+wait-log '^Projects panel: closed by its button$' 10
+wait-log '^Projects panel: hidden at the next start$' 10
+wait-log '^Projects panel: hidden$' 10
+expect-command-checked view.projects false
+expect-widget-property browserDock visible true
+mark
+command view.projects
+wait-log '^Projects panel: shown at the next start$' 10
+wait-log '^Projects panel: shown$' 10
+expect-command-checked view.projects true
+
+# 8. Preferences' Name of a new design (mitcad#8218) is what New Design
+# proposes; without it Design5 again.
+set-setting documents/newDesignName 'Part {YYYY}'
+mark
+command file.new_design
+wait-log '^Projects panel: naming a new design in Shop: Part 2[0-9][0-9][0-9]$' 30
+key Escape
+wait-log '^Projects panel: new design cancelled$' 10
+set-setting documents/newDesignName ''
+mark
+command file.new_design
+wait-log '^Projects panel: naming a new design in Shop: Design5$' 30
+key Escape
+wait-log '^Projects panel: new design cancelled$' 10
 expect-never 'Projects panel: the name editor was not in sight'
 expect-never 'TestDriver: FAIL'

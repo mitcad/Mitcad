@@ -39,5 +39,13 @@ if(TARGET mitcad_run_parallel)
       ENVIRONMENT "MITCAD_CORPUS_COUNT=1;MITCAD_CORPUS_KEYS=${f3d_slow_id}"
       REQUIRED_FILES
       "${CMAKE_CURRENT_SOURCE_DIR}/f3d-designs/${f3d_slow_id}.txt;${CMAKE_CURRENT_SOURCE_DIR}/f3d-design-rows.cmake;${CMAKE_CURRENT_SOURCE_DIR}/lab-queue.cmake")
+    # These two run alone on a cluster node: judged by their check time, they
+    # give a false answer on a node booked twice (W-789). The label corpus
+    # stays: the runner plans the import by it and places the test by
+    # RUN_SERIAL and the other two.
+    if(f3d_slow_id MATCHES "^(0e1db50b|6de035fa)$")
+      set_tests_properties(f3d.slow_designs.${f3d_slow_id} PROPERTIES
+        RUN_SERIAL TRUE LABELS "corpus;timing;node-only")
+    endif()
   endforeach()
 endif()

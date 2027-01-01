@@ -245,6 +245,13 @@ fn linked(projection: &Projection) -> Result<Linked, String> {
                 named()
             ));
         }
+        (ProjectionSource::Body, _) => {
+            return Err(format!(
+                "{} is a body's outline, which a 3D sketch does not keep linked (it keeps edges, \
+                 vertices and sketch entities one by one)",
+                named()
+            ));
+        }
     };
     let curve = match (&source, curves.as_slice()) {
         (SourceKind::Vertex(_), []) => None,
@@ -1202,6 +1209,17 @@ pub fn spatial_from_planar(def: &SketchDef, solved: Option<&Solved>) -> Result<C
                 "no longer linked to the assembly: {}",
                 entity_names(assembly_projections.iter().flat_map(|p| &p.entities))
             ),
+        ));
+    }
+    let toleranced: Vec<String> = dimensions
+        .iter()
+        .filter(|d| d.tolerance.is_some())
+        .map(|d| d.id.to_string())
+        .collect();
+    if !toleranced.is_empty() {
+        not_kept.push(crate::said(
+            "dimensions lost their tolerances: a 3D sketch's dimensions have none",
+            format!("without their tolerances: {}", toleranced.join(", ")),
         ));
     }
     for p in &kept_projections {

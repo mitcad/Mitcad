@@ -1,0 +1,205 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A closed chain of edges is rounded from a vertex it goes on tangentially at,
+whichever of its edges is named first (mitcad#7982, after 7859 and 6270).
+
+The case: a round boss stands across the straight ridge between two flat slopes
+that fall by 2 and 3 degrees, its whole foot rounded. The foot is one closed
+chain of three edges: it turns by a few degrees at both ends of the ridge and
+goes on tangentially at the boss's seam. Named from the edge that starts at the
+seam the body was right; from either of the others it was not valid and 1000 mm3
+too large.
+
+The cause: PerformElement starts a chain at the first vertex of the edge named
+first. The guide of a closed chain is smoothed over the vertices between its
+edges, but at the one it closes at it keeps the chain's angle
+(ChFi3d_PerformElSpine). Over a ridge the ball leaves the one slope, rides the
+ridge a short way and goes on over the other. With the guide's angle inside that
+ride the walk ended at the angle on both sides, 0.0036 and 0.0055 mm short of the
+ridge: the two ends did not meet and lay on no edge.
+
+- ChFi3d_StartOfClosedChain, new: the edge to start with. The first one stays
+  where the chain goes on tangentially at its start (within 1e-3 rad, the angle
+  from which ChFi3d_TurnGuideAtKinks takes a vertex for a turn), else the next
+  edge that starts so.
+- Where the chain turns at every vertex, an edge that starts where a seam of a
+  face beside the chain ends. Over a valley patch 7859 turns the guide where it
+  closes, and the balls of both slopes lie behind each other by a hair. Passed
+  inside the chain, the contact on the wall crosses a seam there twice: with the
+  boss's seam at the valley's end the body was not valid from the valley's other
+  end, and right from this one.
+- ChFiDS_Spine::StartAt, new: turns the list of a closed chain's edges.
+- PerformElement calls them once the chain is closed, for a rounding of constant
+  radius only (myJointRadius). The radii of a varying one are given from the
+  chain's first vertex on, so its start has a meaning; a chamfer's guide turns at
+  each vertex already (mitcad#7267).
+
+Every start chosen is the start of one of the chain's edges, as naming that edge
+first could give it before. No tolerance changes, and no exception handler is
+added.
+
+Not solved: a ridge with the boss's seam at its end. The chain turns at every
+vertex there, and the guide would have to be smoothed where it closes.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7982.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_Spine.cxx b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_Spine.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_Spine.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_Spine.cxx
+@@ -152,6 +152,24 @@
+   return offset_elspines;
+ }
+ 
++//=================================================================================================
++
++void ChFiDS_Spine::StartAt(const int I)
++{
++  for (int i = 1; i < I; i++)
++  {
++    const TopoDS_Shape anEdge = spine.First();
++    spine.Remove(1);
++    spine.Append(anEdge);
++    if (!offsetspine.IsEmpty())
++    {
++      const TopoDS_Shape anOffsetEdge = offsetspine.First();
++      offsetspine.Remove(1);
++      offsetspine.Append(anOffsetEdge);
++    }
++  }
++}
++
+ //=================================================================================================
+ 
+ void ChFiDS_Spine::SplitDone(const bool B)
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_Spine.hxx b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_Spine.hxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_Spine.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_Spine.hxx
+@@ -84,6 +84,11 @@
+ 
+   //! store the offset edge at the first position before all others
+   void PutInFirstOffset(const TopoDS_Edge& E);
++
++  //! Lets a closed guideline start with its edge number I: the edges before
++  //! it follow after the last, in their order (mitcad#7982). To be called
++  //! before Load.
++  Standard_EXPORT void StartAt(const int I);
+ 
+   int NbEdges() const;
+ 
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+@@ -30,6 +30,7 @@
+ #include <ChFi3d.hxx>
+ #include <ChFi3d_Builder.hxx>
+ #include <ChFi3d_Builder_0.hxx>
++#include <ChFi3d_SeamSide.hxx>
+ #include <ChFiDS_ErrorStatus.hxx>
+ #include <ChFiDS_FilSpine.hxx>
+ #include <ElCLib.hxx>
+@@ -1749,6 +1750,87 @@
+   return false;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_StartOfClosedChain
++// purpose  : The edge of closed chain Spine, by its number, that its guide is
++//            to start with (mitcad#7982). The guide is smoothed over the
++//            vertices between its edges, but at the one it closes at it keeps
++//            the angle by which the chain turns there (ChFi3d_PerformElSpine);
++//            the sections on both sides of that vertex lie apart, and the walk
++//            ended between them. So the chain starts at a vertex it goes on
++//            tangentially at: the first edge stays the first where it does, else
++//            the next edge along the chain that has one is taken. Where the
++//            chain turns at every vertex, it starts at one where a seam of a face
++//            beside it ends: over a valley the contact on the wall goes back by a
++//            hair, and passed inside the chain it would cross the seam twice.
++//=======================================================================
++
++static int ChFi3d_StartOfClosedChain(const occ::handle<ChFiDS_Spine>& Spine,
++                                     const ChFiDS_Map&                VEMap,
++                                     const ChFiDS_Map&                EFMap)
++{
++  constexpr double aLeastTurn = 1.e-3; // rad; ChFi3d_TurnGuideAtKinks takes less for no turn
++  const int        aNbEdges   = Spine->NbEdges();
++  // The chain's direction at the start or the end of edge i.
++  const auto directionAt = [&Spine](const int i, const bool theAtEnd) {
++    const TopoDS_Edge&      anE        = Spine->Edges(i);
++    const bool              isReversed = anE.Orientation() == TopAbs_REVERSED;
++    const BRepAdaptor_Curve aC(anE);
++    gp_Pnt                  aP;
++    gp_Vec                  aT;
++    aC.D1(theAtEnd != isReversed ? aC.LastParameter() : aC.FirstParameter(), aP, aT);
++    return isReversed ? aT.Reversed() : aT;
++  };
++  // Whether the chain turns at the start of edge i.
++  const auto turnsAt = [&](const int i) {
++    const gp_Vec aBefore = directionAt(i == 1 ? aNbEdges : i - 1, true);
++    const gp_Vec anAfter = directionAt(i, false);
++    return aBefore.Magnitude() <= gp::Resolution() || anAfter.Magnitude() <= gp::Resolution()
++           || aBefore.Angle(anAfter) > aLeastTurn;
++  };
++  // Whether a seam of a face beside edge i ends at its start.
++  const auto isAtSeam = [&](const int i) {
++    const TopoDS_Edge&  anE = Spine->Edges(i);
++    const TopoDS_Vertex aV =
++      anE.Orientation() == TopAbs_REVERSED ? TopExp::LastVertex(anE) : TopExp::FirstVertex(anE);
++    if (aV.IsNull() || !VEMap.Contains(aV) || !EFMap.Contains(anE))
++    {
++      return false;
++    }
++    for (const TopoDS_Shape& aShape : VEMap.FindFromKey(aV))
++    {
++      const TopoDS_Edge& aSeam = TopoDS::Edge(aShape);
++      if (aSeam.IsSame(anE) || BRep_Tool::Degenerated(aSeam))
++      {
++        continue;
++      }
++      for (const TopoDS_Shape& aFace : EFMap.FindFromKey(anE))
++      {
++        if (ChFi3d_IsSeamOf(aSeam, TopoDS::Face(aFace)))
++        {
++          return true;
++        }
++      }
++    }
++    return false;
++  };
++  for (int i = 1; i <= aNbEdges; i++)
++  {
++    if (!turnsAt(i))
++    {
++      return i;
++    }
++  }
++  for (int i = 1; i <= aNbEdges; i++)
++  {
++    if (isAtSeam(i))
++    {
++      return i;
++    }
++  }
++  return 1;
++}
++
+ //=======================================================================
+ // function : PerformElement
+ // purpose  :  find all mutually tangent edges ;
+@@ -2665,6 +2747,13 @@
+     if (CurSt == ChFiDS_Closed)
+     {
+       Spine->SetFirstStatus(CurSt);
++      // (A rounding of constant radius, whichever edge was asked for. The
++      // radii of a varying one are given from the chain's first vertex on, and
++      // a chamfer's guide turns at every vertex: they keep their start.)
++      if (myJointRadius > 0.)
++      {
++        Spine->StartAt(ChFi3d_StartOfClosedChain(Spine, myVEMap, myEFMap));
++      }
+     }
+     else
+     { // Upstream progression

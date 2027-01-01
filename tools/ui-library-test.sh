@@ -393,11 +393,11 @@ ui_expect_new "Library browser empty: nothing fetched yet, press Update" "the em
 ui_mark
 ui_step "Update (Alt+U)"                   ui_key alt+u
 ui_expect_new "Library browser update: 2 enabled source(s)" "Update fetches the enabled sources"
-ui_expect_new "Library fetched: library Mitcad parts (mitcad-parts) from $LIB; versions v1.1.0 (" \
+ui_expect_new "Library fetched: library MitCad parts (mitcad-parts) from $LIB; versions v1.1.0 (" \
   "the parts library fetched" 30
 ui_expect_new "Library fetched: library Test brackets (test-brackets) from $OTHER" "the brackets fetched" 30
 ui_expect_new "Library fetch of 2 source(s): 0 failed" "no failures"
-ui_library_updated "report: Updated: Mitcad parts 1.1.0 Test brackets "
+ui_library_updated "report: Updated: MitCad parts 1.1.0 Test brackets "
 # In the libraries' order, the one without a licence too (mitcad#7929).
 ui_expect_new "Part picker tiles: test-brackets/boss-bracket, mitcad-parts/iso4762, mitcad-parts/iso4032" \
   "the results list both libraries' parts"
@@ -549,7 +549,7 @@ ui_expect_new "Library source added: $BROKEN" "the broken source added"
 ui_step "Fetch All (Alt+F)"                ui_key alt+f
 ui_expect_new "Library fetch failed: $BROKEN: " "its fetch fails" 30
 ui_expect_new "Library fetch of 3 source(s): 1 failed" "the others fetched" 30
-ui_expect_new "Library source $LIB (on): Mitcad parts (mitcad-parts); versions v1.1.0" \
+ui_expect_new "Library source $LIB (on): MitCad parts (mitcad-parts); versions v1.1.0" \
   "the sources shown again"
 ui_focus_dialog '^Fetch Libraries$'
 ui_step "close the warning (Return)"       ui_key Return

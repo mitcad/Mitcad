@@ -101,6 +101,7 @@ pub mod prelude {
     pub use crate::document::cam::paste::CamPasteCommands;
     pub use crate::document::cam::playback::CamPlaybackCommands;
     pub use crate::document::cam::router::CamRouterCommands;
+    pub use crate::document::cam::sanity_check::CamSanityCheckCommands;
     pub use crate::document::cam::setup_sheet::CamSetupSheetCommands;
     pub use crate::document::cam::simulate::CamSimulateCommands;
     pub use crate::document::cam::sort::CamSortCommands;
@@ -109,6 +110,7 @@ pub mod prelude {
     pub use crate::document::cam::timeline::CamTimelineCommands;
     pub use crate::document::cam::tool_bodies::CamToolBodiesCommands;
     pub use crate::document::cam::tool_libraries::CamToolLibrariesCommands;
+    pub use crate::document::cam::tool_split::CamToolSplitCommands;
     pub use crate::document::cam::tools::CamToolsCommands;
     pub use crate::document::cam::turning::CamTurningCommands;
     pub use crate::document::cam::typed_text::CamTypedTextCommands;
@@ -152,15 +154,18 @@ pub(crate) mod ops {
     pub(crate) use crate::document::cam::playback::CamPlaybackOps;
     pub(crate) use crate::document::cam::post_gate::CamPostGateOps;
     pub(crate) use crate::document::cam::round::CamRoundOps;
+    pub(crate) use crate::document::cam::round_stock::CamRoundStockOps;
     pub(crate) use crate::document::cam::router::CamRouterOps;
     pub(crate) use crate::document::cam::setup_sheet::CamSetupSheetOps;
     pub(crate) use crate::document::cam::simulate::CamSimulateOps;
+    pub(crate) use crate::document::cam::sketch_stock::CamSketchStockOps;
     pub(crate) use crate::document::cam::slope::CamSlopeOps;
     pub(crate) use crate::document::cam::stock_contours::CamStockContoursOps;
     pub(crate) use crate::document::cam::stock_contours::CamStockContoursOps2;
     pub(crate) use crate::document::cam::stock_contours::CamStockContoursOps3;
     pub(crate) use crate::document::cam::stock_material::CamStockMaterialOps;
     pub(crate) use crate::document::cam::templates::CamTemplatesOps;
+    pub(crate) use crate::document::cam::texture::CamTextureOps;
     pub(crate) use crate::document::cam::thread_mill::CamThreadMillOps;
     pub(crate) use crate::document::cam::timeline::CamTimelineOps;
     pub(crate) use crate::document::cam::tool_changes::CamToolChangesOps;
@@ -170,5 +175,6 @@ pub(crate) mod ops {
     pub(crate) use crate::document::cam::typed_text::CamTypedTextOps;
     pub(crate) use crate::document::cam::v_carve::CamVCarveOps;
     pub(crate) use crate::document::cam::work_axes::CamWorkAxesOps;
+    pub(crate) use crate::document::cam::work_zero_end::CamWorkZeroEndOps;
     pub(crate) use crate::prelude::*;
 }

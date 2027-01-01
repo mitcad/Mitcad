@@ -36,7 +36,8 @@ the function that writes it:
   most 3 min left"; the drag and the time are left out until they are known,
   and a time under a second is "less than a second left".
 - **A drop study's impact**: `dropSolvingText` in `simulate/DropResults.cpp`,
-  "Solving DropTest1: 45%, about 3 min left"; the time is left out until it is
+  "Solving DropTest1: 45%, about 3 min left", or "up to about 3 min left" when
+  the solve may end before its planned time; the time is left out until it is
   known, and a time under a second is "less than a second left".
 
 Tests: `meshing_text` in app.unit holds the meshing's lines and that each is

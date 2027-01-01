@@ -2,7 +2,9 @@
 #include "mitcad/geometry/transform.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <exception>
 #include <map>
 #include <memory>
@@ -14,10 +16,12 @@
 #include <BRepBuilderAPI_GTransform.hxx>
 #include <BRepBuilderAPI_ModifyShape.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
+#include <BRepBndLib.hxx>
 #include <BRepTools_Modification.hxx>
 #include <BRepTools_TrsfModification.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
+#include <Bnd_Box.hxx>
 #include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_BezierCurve.hxx>
 #include <Geom2d_Circle.hxx>
@@ -62,11 +66,15 @@
 #include <gp_XY.hxx>
 #include <gp_GTrsf.hxx>
 #include <gp_Mat.hxx>
+#include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 #include <gp_Vec2d.hxx>
 #include <gp_XYZ.hxx>
 
+#include "mitcad/geometry/cancel.hpp"
+#include "mitcad/geometry/query.hpp"
+#include "mitcad/geometry/trimmed_box.hpp"
 #include "coil_names.hpp"
 #include "helix_brep.hpp"
 #include "history.hpp"
@@ -1014,6 +1022,9 @@ ShapePtr mapped(const Shape& shape, const Affine& map, const std::string& rename
         result->set_open_edge_names(edges);
       }
       result->share_measures(shape, gp_Trsf());
+      if (rename.empty()) {
+        result->set_former_names(shape.former_names());
+      }
       return result;
     }
     // The rigid motion the shape is moved by, when it is one: the result
@@ -1098,6 +1109,11 @@ ShapePtr mapped(const Shape& shape, const Affine& map, const std::string& rename
     // worked out as before.
     const bool same_names = located && rename.empty() && is_translation(map) && namer.same_face_names(shape);
     const ShapePtr result = same_names ? namer.shape(shape.derived_names()) : namer.shape();
+    // (W-768: so do the names from before a join's merge, whose numbers count
+    // in that order too.)
+    if (same_names) {
+      result->set_former_names(shape.former_names());
+    }
     if (motion) {
       result->share_measures(shape, *motion);
     }
@@ -1113,6 +1129,81 @@ ShapePtr transform_shape(const Shape& shape, const Affine& map, const std::strin
 
 ShapePtr move_shape(const Shape& shape, const Affine& map, const std::string& rename) {
   return mapped(shape, map, rename, true);
+}
+
+BoundingBox placed_bounding_box(const Shape& shape, const Affine& placement) {
+  for (const auto& row : placement.linear) {
+    for (double value : row) {
+      detail::require_finite("a placement", value);
+    }
+  }
+  for (double value : placement.translation) {
+    detail::require_finite("a placement", value);
+  }
+  const auto shifted = [&placement](BoundingBox box) {
+    if (!box.empty) {
+      const gp_Vec by(placement.translation[0], placement.translation[1], placement.translation[2]);
+      box.min.Translate(by);
+      box.max.Translate(by);
+    }
+    return box;
+  };
+  if (is_translation(placement)) {
+    return shifted(bounding_box(shape));
+  }
+  if (!is_rigid(placement)) {
+    return bounding_box(*transform_shape(shape, placement));
+  }
+  return detail::run("placed box", [&] {
+    BoundingBox result;
+    if (shape.occt().IsNull()) {
+      return result;
+    }
+    std::array<double, 9> turn{};
+    for (std::size_t i = 0; i < 9; ++i) {
+      turn[i] = placement.linear[i / 3][i % 3] + 0.0; // (-0.0 is 0.0)
+    }
+    std::optional<std::array<double, 6>> sides = shape.turned_bounds(turn);
+    if (!sides) {
+      Affine about;
+      about.linear = placement.linear;
+      if (has_mesh_faces(shape.occt())) {
+        // (Triangles are turned with a copy only, as `mapped` does.)
+        const BoundingBox box = bounding_box(*transform_shape(shape, about));
+        if (!box.empty) {
+          sides = std::array<double, 6>{box.min.X(), box.min.Y(), box.min.Z(), box.max.X(), box.max.Y(), box.max.Z()};
+        }
+      } else {
+        const auto& m = about.linear;
+        gp_Trsf trsf;
+        trsf.SetValues(m[0][0], m[0][1], m[0][2], 0.0, m[1][0], m[1][1], m[1][2], 0.0, m[2][0], m[2][1], m[2][2],
+                       0.0);
+        BRepBuilderAPI_Transform turned(shape.occt(), trsf, false);
+        const CancelSource* const source = cancel_source();
+        Bnd_Box box = trimmed_box(turned.Shape(), nullptr,
+                                  [source] { return source != nullptr && source->cancel_requested(); });
+        throw_if_cancelled();
+        if (box.IsVoid()) {
+          // (As bounding_box, for a shape its faces give no box.)
+          BRepBndLib::Add(turned.Shape(), box, true);
+        }
+        if (!box.IsVoid()) {
+          sides.emplace();
+          auto& s = *sides;
+          box.Get(s[0], s[1], s[2], s[3], s[4], s[5]);
+        }
+      }
+      if (!sides) {
+        return result;
+      }
+      shape.keep_turned_bounds(turn, *sides);
+    }
+    const auto& s = *sides;
+    result.empty = false;
+    result.min = gp_Pnt(s[0], s[1], s[2]);
+    result.max = gp_Pnt(s[3], s[4], s[5]);
+    return shifted(result);
+  });
 }
 
 std::vector<ShapePtr> transform_shapes(const std::vector<ShapePtr>& shapes, const std::vector<Affine>& maps) {

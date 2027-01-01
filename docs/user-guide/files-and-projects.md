@@ -22,10 +22,16 @@ design's name.
 A design that has no file yet has the name of what it was made from on
 its tab and in the window title: a version opened as a design of its own
 ("housing v1"), or an imported file opened as a new design. Only a new,
-empty design is **Untitled**.
+empty design is **Untitled**, or has the name that you set for new designs
+(*Name of a new design* below).
 **New**, **Open** and the close of a design ask about unsaved changes
 first. If you open a file that is not a valid design, MitCad names the
 place of the error.
+
+**Save** is also on, without the `*`, when a design took changed linked
+files as it opened. Save it to put them in its file, for example so that an
+assembly that links it can take them. If you close it without saving, MitCad
+does not ask, and takes them again the next time the design opens.
 
 **Revert.** **File › Revert** drops your unsaved changes and opens the
 design again as you last saved it, in the same tab and with the same view.
@@ -83,6 +89,38 @@ design** to **Ask** on the Files and Saving page of **Tools › Preferences**
 computer** or **To a project** yourself. Without a Git project, Save
 of a new design works as Save As. Save As, Save to Project and the Save
 of a design that has a file do not change.
+
+**Name of a new design.** On the Files and Saving page of **Tools ›
+Preferences** (**MitCad › Settings** on macOS) you can give new designs a name
+with the date and time. Type a pattern in **Name of a new design**:
+
+| In the pattern | Becomes |
+|---|---|
+| `{YYYY}`, `{YY}` | The year with four or two digits |
+| `{MM}`, `{DD}` | The month and the day |
+| `{HH}`, `{mm}`, `{ss}` | The hour (0 to 23), the minute and the second |
+
+Other text stays as you type it. With `{YY}{MM}{DD}_{HH}{mm}`, a design that
+you make on 27 December 2026 at 15:30 is `261227_1530`. The field does not take
+characters that a file name cannot have, for example `:`; a note under it says
+so. An untitled design shows the name on its tab, in the window title and in
+**Recover Unsaved Work**, and Save and Save As fill it in. In a project, New
+Design proposes it. If the name is taken in the folder, MitCad adds `_2`, `_3`
+and so on. Without a pattern, new designs are **Untitled**, and **Design1**,
+**Design2** and so on in a project. Components keep their own names.
+
+**Save new designs at once.** Select **Save new designs at once in** on the
+same page and choose a folder with **Browse…**. **New Design** outside a
+project then makes the design's file in that folder without a question. The
+empty design that MitCad starts with gets its file when you first change
+something in it. After that, the design is like any design you saved: **Save**
+writes the file, and MitCad keeps the recovery data of later changes in the
+recovery folder, not beside the file. To move the design to another place, use
+**Save As…** or **Save to Project…**: MitCad goes on with the new file, and the
+first file stays where it was. If the folder is gone or MitCad cannot write in
+it, the design stays without a file, and MitCad says why. A design that you
+begin on the Start page while it shows a project is not saved there: its first
+save offers that project.
 
 A new design that you began on the Start page while it showed one of
 your projects (its **New Design**, or the empty design that waits under
@@ -153,6 +191,15 @@ where it was. **Open Project…**, **Open from Project…**, **Open
 Read-Only…**, **Open from MitCad Cloud…** and **Save to Project…** stay
 in the command search and keep their shortcuts. They go straight to
 their own dialogs.
+
+**Previews in Windows.** With MitCad installed by its installer, Explorer
+and the system's file dialog (**Browse…**) show a design's picture: as its
+thumbnail in the icon views, and larger in the preview pane (Alt+P). The
+picture is the 3D view as it was when you last saved the design in MitCad.
+A design that was saved without a picture shows the file type's icon and an
+empty pane: open it in MitCad, change it and save it. Windows itself may not
+preview a file that was downloaded from the internet. If you trust the file,
+turn on **Unblock** in its **Properties**.
 
 **Follow the initial folder.** Save As on this computer starts in the
 folder that Open and Save As used last, and Export in the folder of the
@@ -661,6 +708,15 @@ program are not changes. **Compare Geometry** also compares the volumes and the 
 the bodies. The changes and the comparison are shown in the interface
 language; names, values and the fields of a definition stay as they are.
 
+You can also see the versions of a design that is not open. Right-click the
+card of the design on the Start page, or its row in the Projects panel, and
+choose **Version History…**. MitCad does not open the design for this, so
+you do not wait for a large design. **Open** then loads only the version
+that you select. The comparison with the open design is not available there,
+and a setup or an operation under **CNC** is not a link. **Restore** opens
+the design to make the version its latest. If the design is open in another
+tab, that tab comes forward with its Version History.
+
 Version History has these buttons:
 
 - **Open** opens a version as a new, untitled design, for example
@@ -675,6 +731,8 @@ Version History has these buttons:
   a design* below.
 - **Mark as Release** marks the selected version as a release of the
   design, refer to *Releases* below.
+- **Mark as Milestone** gives the selected version a name to find it by,
+  refer to *Milestones* below.
 
 **Releases.** A release is a saved version that you mark as the known
 production state of a design, for example the version that a supplier
@@ -708,6 +766,33 @@ The release of a design stays its name when another release becomes the
 current release. The drawing's own **Revision** field and its revision
 table are separate from releases.
 
+**Milestones.** A milestone is a saved version with a name, which marks a
+point that you want to find again, for example `Before fillets`. Use it for
+work in progress: a milestone is not a release, and it changes neither the
+current release nor the `{release}` field of a drawing.
+
+- To mark a version, select it in Version History and click **Mark as
+  Milestone**. MitCad asks for the name and, if you want, a note. The latest
+  version is the open design as you saved it. A version can be one
+  milestone, and each milestone of a design has a name of its own.
+- To mark the design while you save it, select **Mark as milestone** in
+  **File › Save with Description…** and type the name. The description is
+  also the note of the milestone. If nothing changed since the latest
+  version, MitCad marks that version.
+- The **Milestone** column shows the name, and the details of the selected
+  version show the note. Select **Milestones only** above the list to see
+  only the milestones. Open, Restore, Save Copy As and the comparison work on
+  them as on every version.
+- To rename or remove a milestone, right-click its version and choose
+  **Rename Milestone…** or **Remove Milestone**. The version and the design
+  file stay as they are.
+
+A component linked from a milestone's version shows the name of the milestone
+after its own name in the browser, for example `bracket:1 · Before fillets`.
+The name stays while the linked file gets newer versions. Then the row also
+shows that the file changed, and you decide when to update the link. In a
+shared project, the others get the milestones with the next sync.
+
 Before Restore records the new version, MitCad saves your unsaved
 changes as a version, or drops them if you select that. MitCad also
 records a change made to the file outside MitCad as a version first. If
@@ -718,11 +803,21 @@ yet.
 
 ### The Projects panel
 
-The **Projects panel** (View › Projects) lists your open projects, their
-folders and their designs. It is on the left above the Browser. On a
-Mac, it is a card above the Browser. It is hidden until you show it
-(File › Open from Project opens a project's design without it); MitCad
-then remembers whether you show or hide it with View › Projects, its
+The **Projects panel** (View › Panels › Projects) lists your open
+projects, their folders and their designs. It is on the left above the
+Browser. It is hidden until you show it
+(File › Open from Project opens a project's design without it).
+
+To hide the panel, choose View › Panels › Projects again, or click the
+close button (×):
+
+- **Floating:** the × at the right of the card's title. The arrow at the
+  left of the title only folds the card. Its title stays in sight.
+- **Docked:** the × in the panel's title bar.
+
+The Browser and the other panels stay. View › Panels › Projects shows the
+panel again. MitCad
+remembers whether you show or hide it with this command, its
 close button or the menu of the panels; the window hiding it for a while
 (the Start page, a drawing, the Render workspace) does not count. On
 Windows and Linux both layouts share that choice (the top bar's); a choice
@@ -738,12 +833,6 @@ Robot arm
 ```
 
 `(cloud)` and `(lock)` stand for small icons.
-
-The panel starts shown when you have a project. You have a project when
-you made, opened or cloned one here, or when one is in the projects
-folder. The panel starts hidden when you have no project. When you show
-or hide the panel yourself (View › Projects), MitCad remembers your
-choice.
 
 **Which projects.** The panel lists only the projects that are open: a
 project is open while one of its designs is open in a window or a tab of
@@ -830,7 +919,8 @@ back.
 
 **Folders and Collapse All.** Folders are open until you close them. A
 folder that you close or open with its arrow stays so: also after the
-panel reads the projects again, and after you restart MitCad. **Collapse
+panel reads the projects again, after you rename or move the folder in
+MitCad, and after you restart MitCad. **Collapse
 All** returns a deep tree to a short one:
 
 - On a project's row, Collapse All opens the project and closes every
@@ -847,6 +937,16 @@ folders. MitCad keeps the closed folders on this computer only.
 
 **Open.** Open a design with a double-click or with Enter. If the open
 design has unsaved changes, MitCad asks about them as with Open.
+
+To open several designs at once, select them with Ctrl+click or
+Shift+click (Cmd+click on macOS). Then press Enter, or right-click one of
+them and choose **Open**. Each design opens in a window or tab of its own,
+and a design that is open already comes forward. The design that you
+right-clicked, or that you clicked last before Enter, is in front at the
+end. If **Open in the current window** is on in Preferences, that design
+replaces the open design, and the others open in windows or tabs of their
+own. If you cancel the question about unsaved changes, no design opens. A
+double-click opens only the design that you double-click.
 
 **New Design.** **New Design** adds a design to the selected folder of
 the current project. It is in the toolbar, in the context menu, in
@@ -884,7 +984,9 @@ a folder) renames a design or a folder in its project. A **drag** onto
 another folder or onto the project moves a design or a folder in its
 project. Each rename or move is one version, for example `Move
 parts/a.mitcad to old/a.mitcad`. A design that is open follows its new
-name. A folder stays in its project.
+name. A folder stays in its project. While MitCad renames or moves, the
+pointer shows that it is busy. A click that you make meanwhile counts
+afterwards, on the renamed design.
 
 **Move a design to another project.** Choose **Move to Project…** in the
 context menu of a design in the Projects panel, or of a design's card on
@@ -971,7 +1073,7 @@ leaves out.
 
 - **Open** (a double-click, Enter or the context menu) opens the file
   with the app that your system uses for that type of file. If no app
-  can open it, MitCad tells you.
+  can open it, or if the file is no longer there, MitCad tells you.
 - **Add Files…** (the context menu of a project or a folder, or the
   panel's Projects menu) copies the files that you select into that
   folder. You can also drag files from your file manager onto a project
@@ -997,8 +1099,9 @@ project open without that project. A MitCad Cloud project's settings have
 its Rights….
 
 **Other commands.** **Version History…**, **Show in Folder** and **Sync
-Now** work on the selected design or project. For another project, that
-project opens first. **Publish Design to MitCad Cloud…** in a design's menu
+Now** work on the selected design or project. **Version History…** does not
+open the design (refer to [Versions](#versions)). For **Sync Now** of another
+project, that project opens first. **Publish Design to MitCad Cloud…** in a design's menu
 publishes a copy of that design as a MitCad Cloud project of its own. **New Project…** and **Open from Git…** are in
 the panel too.
 
@@ -1671,8 +1774,12 @@ at once and uploaded in the background; the project indicator says
 wait**. Offline, saves wait and upload when MitCad Cloud can be reached
 again (**Retry Uploads Now** in the indicator's menu). When the storage
 is full, the save stays on your computer and the bar under the toolbar
-says so. A linked design that you save with **Edit in Place**, or change
-in the project's **Bill of Materials**, is uploaded in the same way.
+says so; if you cannot change the open design, the bar says why first. A
+linked design that you save with **Edit in Place**, or change
+in the project's **Bill of Materials**, is uploaded in the same way. So is
+the design file that **New Component** with **In Its Own File**, **Save
+Component as Design** or **Save as Single Body** writes into the project, so
+that others who open your assembly have the files it links.
 
 If someone else saved the same design first, MitCad asks what to do with
 your whole file: keep yours as the newest version (theirs stays in the

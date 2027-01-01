@@ -15,6 +15,7 @@
 #include "DrawingConstraints.hpp"    // Add constraints while drawing (mitcad#4341)
 #include "KeepSelection.hpp"      // Keep the selection after a constraint (mitcad#4537)
 #include "BodyReferenceConstruction.hpp" // Project body references as construction (mitcad#5897)
+#include "PointAlignmentSetting.hpp" // Point Alignment (mitcad#4282, mitcad#8066)
 #include "UsedSketchHiding.hpp"
 #include "FinishedConstruction.hpp" // Hide construction geometry of finished sketches (mitcad#5841)
 
@@ -99,10 +100,15 @@ void applyUsedSketchHiding();
 // its layout are ready (MainWindow::editSketch), then zooms it by "Fit
 // zoom" (settings "sketch/fitZoom", a percentage, 100 by default: the fit as
 // it is; less shows more around it, more zooms in) about the fitted centre.
-// Create Sketch and 3D sketches keep their own entry; Finish Sketch puts
-// back the view the sketch was opened from either way.
+// "Apply Fit on sketch creation" (mitcad#8197, settings
+// "sketch/fitOnCreate"), off by default and independent of it, does the same
+// for a new 2D sketch (MainWindow::createSketch), with the same zoom. 3D
+// sketches keep their own entry; Finish Sketch puts back the view the sketch
+// was opened from either way.
 bool fitOnEdit();
 void saveFitOnEdit(bool on);
+bool fitOnCreate();
+void saveFitOnCreate(bool on);
 constexpr int kMinFitZoom = 25;
 constexpr int kMaxFitZoom = 400;
 constexpr int kDefaultFitZoom = 100;
@@ -116,7 +122,7 @@ void saveFitZoom(int percent);
 // sketch's plane (OcctViewer::beginSketchView). Off, they keep the view the
 // user had, unless the plane is seen nearly edge-on; Finish Sketch and
 // Cancel Sketch put back the view the sketch was opened from either way,
-// Apply Fit on sketch edit still fits along the kept view, and the Sketch
+// Apply Fit on sketch edit and creation still fit along the kept view, and the Sketch
 // Palette's Look At still turns. 3D sketches never turn.
 bool lookAtOnOpen();
 void saveLookAtOnOpen(bool on);
@@ -218,6 +224,9 @@ signals:
   // Body References as Construction and an open Preferences window's box
   // show it.
   void bodyReferenceConstructionChanged(bool on);
+  // An import or the settings sync set Point Alignment (mitcad#8066): every
+  // window's drawing tools and Sketch Palette follow it.
+  void pointAlignmentChanged(bool on);
 };
 
 // "Hide planes while sketching" (mitcad#3315, GitHub mitcad/Mitcad#1118,

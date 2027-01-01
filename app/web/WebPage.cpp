@@ -29,6 +29,7 @@
 #include "framework/ResultCache.hpp"
 #include "mitcad_bridge/lib.h"
 #include "rust/cxx.h"
+#include "web/ComponentView.hpp"
 #include "web/DocumentContext.hpp"
 #include "web/WebGlb.hpp"
 
@@ -256,6 +257,24 @@ GltfResult writeGltfOfFile(const QString& designPath, const QString& path, const
     const rust::Box<Document> document = loadComputed(design);
     const DocumentContext model(*document);
     return writeGltf(model, path, own);
+  } catch (const std::exception& e) {
+    GltfResult result;
+    result.error = unreadable(designPath, e);
+    return result;
+  }
+}
+
+GltfResult writeComponentViewOfFile(const QString& designPath, const QString& path, qint64 maxBytes,
+                                    const std::function<bool()>& cancelled) {
+  const QFileInfo design(designPath);
+  ComponentViewOptions options;
+  options.maxBytes = maxBytes;
+  options.title = design.completeBaseName();
+  options.designFolder = design.absolutePath();
+  options.cancelled = cancelled;
+  try {
+    rust::Box<Document> document = loadComputed(design);
+    return writeComponentView(*document, path, options);
   } catch (const std::exception& e) {
     GltfResult result;
     result.error = unreadable(designPath, e);

@@ -17,6 +17,7 @@
 // the setup's estimated run time, and the check boxes show or hide the
 // tool, its holder and the spindle, the machine's zones and the stock.
 
+#include <utility>
 #include <vector>
 
 #include <QColor>
@@ -62,6 +63,10 @@ public:
   bool showsHolder() const;
   bool showsZones() const;
   bool showsStock() const;
+  // Color by feed (mitcad#8014), off at first, and its scale: each color
+  // with its feed in the program's units; none hides it.
+  bool colorsByFeed() const;
+  void setFeedScale(const QList<std::pair<QColor, QString>>& scale);
   // Play's pace, times the normal one.
   double playbackRate() const;
   // Next Move, as its button does.
@@ -94,6 +99,8 @@ private:
   QCheckBox* m_showHolder = nullptr;
   QCheckBox* m_showZones = nullptr;
   QCheckBox* m_showStock = nullptr;
+  QCheckBox* m_colorByFeed = nullptr;
+  QLabel* m_feedScale = nullptr;
   QLabel* m_remaining = nullptr;
   QLabel* m_legend = nullptr;
   QTimer m_timer;

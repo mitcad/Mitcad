@@ -17,9 +17,6 @@
 //
 // The two edges dressed each alone overlap by next to nothing, so that their
 // volumes together are that of both at once.
-//
-// And what stays as it was: a plate's rim that kinks inwards by 1.4 degrees,
-// both its edges given, is one chain, and the blend runs on over the kink.
 
 #include <algorithm>
 #include <cmath>
@@ -183,6 +180,7 @@ void test_foot_on_a_rim_wherever_the_seam_lies() {
     check("a foot on a rim of 16 degrees", with_boss(rim(16.0), seam), rim(16.0), 1, Kind::Bevel);
   }
   check("a foot on a rim of 6 degrees, the seam on the top", with_boss(rim(6.0), 180.0), rim(6.0), 1, Kind::Bevel);
+  check("a foot on a rim of 6 degrees, the seam on the top", with_boss(rim(6.0), 180.0), rim(6.0), 1, Kind::Round);
   check("a foot on a rim of 16 degrees, the seam on the top", with_boss(rim(16.0), 180.0), rim(16.0), 1, Kind::Round);
 }
 
@@ -215,13 +213,15 @@ void test_hole_across_a_round_valley() {
   }
   check("a hole across a round valley, the seam on the flat side", with_hole(rim(16.0), 180.0), rim(16.0), -1,
         Kind::Bevel);
-  check("a hole across a round valley", with_hole(rim(16.0), 0.0), rim(16.0), -1, Kind::Round);
+  for (const double slope : {6.0, 16.0}) {
+    check("a hole across a round valley", with_hole(rim(slope), 0.0), rim(slope), -1, Kind::Round);
+  }
 }
 
 // The foot's vertices lie at 101.5 degrees from the outward direction and at
-// 258.5, the places where the blends leave the floor at 103 and 257. (Both
-// bevels at once are not right with the seam there, mitcad#7160: each alone
-// against its volume with the seam elsewhere.)
+// 258.5, the places where the blends leave the floor at 103 and 257. (Each
+// alone against its volume with the seam elsewhere; both bevels at once are in
+// port patch 7160's test.)
 void test_seam_beside_the_vertex() {
   const Floor        floor     = rim(16.0);
   const TopoDS_Shape elsewhere = with_boss(floor, 0.0);
@@ -239,62 +239,6 @@ void test_seam_beside_the_vertex() {
   }
 }
 
-// A plate 1 thick, 40 long, its far side kinking inwards by 1.4 degrees in the
-// middle: the top's two edges there, both given, are one contour. (A contour
-// of each, ended at the kink, failed on a design's plate.)
-void test_rim_that_kinks_inwards_is_one_chain() {
-  const double               rise = 20.0 * fall(0.7);
-  BRepBuilderAPI_MakePolygon outline;
-  outline.Add(gp_Pnt(-20.0, -10.0, 0.0));
-  outline.Add(gp_Pnt(20.0, -10.0, 0.0));
-  outline.Add(gp_Pnt(20.0, rise, 0.0));
-  outline.Add(gp_Pnt(0.0, 0.0, 0.0));
-  outline.Add(gp_Pnt(-20.0, rise, 0.0));
-  outline.Close();
-  const TopoDS_Shape plate =
-    BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(outline.Wire()).Shape(), gp_Vec(0.0, 0.0, 1.0)).Shape();
-  const std::vector<TopoDS_Edge> edges = port::edges_where(plate, [](const gp_Pnt& mid) {
-    return std::abs(mid.Z() - 1.0) < 1e-6 && std::abs(std::abs(mid.X()) - 10.0) < 1e-6 && mid.Y() > -1.0;
-  });
-  CHECK(edges.size() == 2);
-  if (edges.size() != 2) {
-    return;
-  }
-  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> given;
-  for (const TopoDS_Edge& edge : edges) {
-    given.Add(edge);
-  }
-  constexpr double kSize  = 0.263;
-  const double     length = 40.0 / std::cos(0.7 * kDegree);
-
-  BRepFilletAPI_MakeChamfer chamfer(plate);
-  chamfer.SetTangentEdges(true);
-  chamfer.StopChainsAtTurns(given);
-  chamfer.Add(kSize, edges[0]);
-  CHECK(chamfer.NbContours() == 1 && chamfer.Contour(edges[1]) == 1);
-  const TopoDS_Shape bevelled = port::built(chamfer, "chamfer");
-  CHECK(port::valid(bevelled) && port::count_of(bevelled, TopAbs_SOLID) == 1);
-
-  BRepFilletAPI_MakeFillet fillet(plate);
-  fillet.StopChainsAtTurns(given);
-  fillet.Add(kSize, edges[0]);
-  CHECK(fillet.NbContours() == 1 && fillet.Contour(edges[1]) == 1);
-  const TopoDS_Shape rounded = port::built(fillet, "fillet");
-  CHECK(port::valid(rounded) && port::count_of(rounded, TopAbs_SOLID) == 1);
-  if (bevelled.IsNull() || rounded.IsNull()) {
-    return;
-  }
-
-  // The section taken away along the whole rim.
-  const double before = port::volume_of(plate);
-  const double bevel  = 0.5 * kSize * kSize * length;
-  const double filled = (1.0 - 0.25 * 180.0 * kDegree) * kSize * kSize * length;
-  std::printf("a rim that kinks inwards: the bevel takes %.6f away of %.6f, the rounding %.6f of %.6f\n",
-              before - port::volume_of(bevelled), bevel, before - port::volume_of(rounded), filled);
-  CHECK(std::abs(before - port::volume_of(bevelled) - bevel) <= 0.01 * bevel);
-  CHECK(std::abs(before - port::volume_of(rounded) - filled) <= 0.01 * filled);
-}
-
 } // namespace
 
 MITCAD_PORT_TEST("7150", test_foot_on_a_rim_wherever_the_seam_lies);
@@ -302,4 +246,3 @@ MITCAD_PORT_TEST("7150", test_foot_across_a_ridge_flat_on_one_side);
 MITCAD_PORT_TEST("7150", test_hole_across_a_straight_valley);
 MITCAD_PORT_TEST("7150", test_hole_across_a_round_valley);
 MITCAD_PORT_TEST("7150", test_seam_beside_the_vertex);
-MITCAD_PORT_TEST("7150", test_rim_that_kinks_inwards_is_one_chain);

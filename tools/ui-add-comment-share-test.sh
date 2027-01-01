@@ -4,7 +4,7 @@
 # check-all sources: app/framework/CommandPanel.cpp app/framework/CommandSession.cpp app/agent/MainWindowAgentContent.cpp
 # check-all sources: tools/ui-scripts/add-comment-share.mitcad-ui tools/ui-scripts/add-comment-share-wide.mitcad-ui
 # check-all sources: tools/ui-scripts/add-comment-share.json
-# Add Comment's hint without a text and its OK and Share with AI beside OK
+# Add To-do's hint without a text and its OK and Share with AI beside OK
 # and Cancel (mitcad#7113) through the real UI, in the Docked and the Floating
 # layout, light and dark: the shared input script
 # tools/ui-scripts/add-comment-share.mitcad-ui on a box. The three buttons are
@@ -54,7 +54,7 @@ run_layout() {
   kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "$chrome: the driver timed out"; exit 1; }
   wait "$UI_RUNNER" || { tail -n 80 "$UI_LOG" >&2; ui_fail "$chrome: the driver failed"; exit 1; }
   ui_expect_log 'TestDriver: done' "$chrome: the hint, the three buttons and its keys, comments shared, one that waits, one not saved"
-  grep -E '^Panel Add Comment third button at ' "$UI_LOG" | tail -1
+  grep -E '^Panel Add To-do third button at ' "$UI_LOG" | tail -1
   if [ -n "${MITCAD_UI_LOG_DIR:-}" ]; then
     for picture in "$MITCAD_TEST_WORK"/*.png; do
       cp "$picture" "$MITCAD_UI_LOG_DIR/$chrome-$(basename "$picture")"
@@ -66,10 +66,10 @@ if ui_layout_part docked; then
   run_layout docked "$here/ui-scripts/add-comment-share.mitcad-ui" "$here/ui-scripts/add-comment-share-wide.mitcad-ui"
 fi
 run_layout floating "$here/ui-scripts/add-comment-share.mitcad-ui"
-grep -Eq '^Panel Add Comment third button at [0-9]+,[0-9]+, on its own line$' "$UI_LOG" ||
+grep -Eq '^Panel Add To-do third button at [0-9]+,[0-9]+, on its own line$' "$UI_LOG" ||
   ui_fail "floating: the third button has no line of its own in the narrow card"
 echo "ok   floating: the third button on a line of its own"
 grep '^Message band full: ' "$UI_LOG" | tail -1 | grep -q '^Message band full: error Could not save the approval: ' ||
   ui_fail "floating: another message took the place of the approval that was not saved"
 echo "ok   floating: the approval that was not saved is still said"
-ui_finish "UI Add Comment's OK and Share with AI"
+ui_finish "UI Add To-do's OK and Share with AI"

@@ -10,7 +10,7 @@ assembly, in four sections:
 | Measure, Interference, Motion Study…, Minimum Distance, Tolerance Stack, Manufacturing Check | Measure and Motion Study are buttons |
 | Section Analysis | |
 | Physical Properties, Center of Mass | |
-| Add Comment | |
+| Add To-do | |
 
 - **The homes.** The commands are the ones of Solid › Inspect, each entry a
   `"repeat"`: the same definitions, keys and last used values, and their home

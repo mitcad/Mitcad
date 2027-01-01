@@ -8,6 +8,7 @@
 // Face takes all three into the design through the occurrences they are
 // seen at (clickInDesign) before asking, so the insert keeps the order
 // there too, where comparing them as they come would miss the curve.
+// Also which clicks only choose the face and place no point (mitcad#8105).
 #include "UnitTests.hpp"
 #include "commands/CurveOnFaceInsert.hpp"
 #include "commands/SketchNormal.hpp"
@@ -135,10 +136,31 @@ void linkedFaceTests() {
   }
 }
 
+// A click only chooses its face when no face of that body, as seen at that
+// occurrence, was chosen before it (mitcad#8105).
+void faceOnlyTests() {
+  using mitcad::Selection;
+  using mitcad::SelectionItem;
+  using mitcad::SelectKind;
+  using mitcad::cmd::picksFaceOnly;
+  const auto face = [](const QString& body, const QString& name, const QString& occurrence) {
+    return SelectionItem{SelectKind::Face, body, name, QString(), occurrence};
+  };
+  const QString body = QStringLiteral("F2.b0");
+  const QString top = QStringLiteral("F2:end");
+  const SelectionItem chosen = face(body, top, QStringLiteral("O1"));
+  CHECK(picksFaceOnly({}, chosen));                                                  // the first click, or Face cleared
+  CHECK(!picksFaceOnly({chosen}, chosen));                                           // chosen or selected before: a point
+  CHECK(!picksFaceOnly({chosen}, face(body, QStringLiteral("F2:side"), QStringLiteral("O1")))); // a neighbour
+  CHECK(picksFaceOnly({chosen}, face(QStringLiteral("F3.b0"), top, QStringLiteral("O1"))));     // another body
+  CHECK(picksFaceOnly({chosen}, face(body, top, QStringLiteral("O2"))));             // another occurrence
+}
+
 } // namespace
 
 int curveOnFaceInsertTests() {
   failures = 0;
+  faceOnlyTests();
   ownFaceTests();
   linkedFaceTests();
   if (failures == 0) {

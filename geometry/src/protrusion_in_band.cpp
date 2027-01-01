@@ -53,6 +53,8 @@
 
 #include "mitcad/geometry/cancel.hpp"
 
+#include "util.hpp"
+
 namespace mitcad::geometry::detail {
 namespace {
 
@@ -255,7 +257,8 @@ std::optional<ProtrusionInBand> protrusion_in_band(const Shape& input, const std
   try {
     OCC_CATCH_SIGNALS
     const TopoDS_Shape& solid = input.occt();
-    const double tolerance = std::max(1.0e-6, 2.0 * BRep_Tool::MaxTolerance(solid, TopAbs_VERTEX));
+    // (Asked at each edge only where a vertex is wide.)
+    const double widest = BRep_Tool::MaxTolerance(solid, TopAbs_VERTEX);
     Ancestors edges_at;
     TopExp::MapShapesAndUniqueAncestors(solid, TopAbs_VERTEX, TopAbs_EDGE, edges_at);
     std::optional<ProtrusionInBand> found;
@@ -283,6 +286,8 @@ std::optional<ProtrusionInBand> protrusion_in_band(const Shape& input, const std
         const TopoDS_Face& face = input.face(f);
         // (Any surface: a boss on a cylinder's side within a bevel of its
         // rim, mitcad#3267, as on a flat face, mitcad#3164.)
+        const double tolerance =
+            std::max(1.0e-6, 2.0 * (widest > kWideVertex && leg > 0.0 ? widest_vertex_near(solid, edge, leg) : widest));
         if (!(leg > 2.0 * tolerance)) {
           continue;
         }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files app/MainWindow.cpp app/MainWindowContextMenu.cpp app/browser/BrowserController.cpp app/browser/BrowserPanel.cpp app/browser/BrowserPreferences.cpp
-# check-all sources: app/framework/MessageBand.cpp core/model/src/document/edit_in_place.rs core/model/src/document/components.rs core/model/src/document/link_tree.rs tools/cli
+# check-all sources: app/framework/MessageBand.cpp app/framework/InactiveOpacity.hpp app/OcctViewer.cpp app/OcctViewer.hpp core/model/src/document/edit_in_place.rs core/model/src/document/components.rs core/model/src/document/link_tree.rs tools/cli
 # check-all sources: tools/ui-scripts/linked-subassembly-edit.mitcad-ui tools/ui-scripts/linked-subassembly-edit-sub.json tools/ui-scripts/linked-subassembly-edit-holder.json
 # Edit in Place offered for a component inside a linked subassembly
 # (mitcad#3894): its disabled radio button that loads nothing, its Browser
@@ -10,7 +10,8 @@
 # with Edit in Place beside Open Linked Design, each starting Edit in Place
 # of the subassembly's design with the component active, and, with Start
 # Edit in Place from a linked component's row, the row's Edit in Place
-# button and the Assembly preset's double-click
+# button and the Assembly preset's double-click; the opacity of inactive
+# components (mitcad#8085) during Edit in Place and after it
 # (tools/ui-scripts/linked-subassembly-edit.mitcad-ui).
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

@@ -508,7 +508,22 @@ drawn at a size on the screen instead of in millimetres.
 | Command | Fields | Result |
 |---|---|---|
 | `set_datum_screen_size` | `uid` (a construction plane or axis), `on` (true: drawn at a size on the screen; false: in millimetres) | undo step `Keep Screen Size Plane1` / `Model Size Plane1` unless nothing changes; nothing recomputed |
+| `set_datum_display_offset` | `uid` (a construction plane), `offset` (`[x, y]`, mm along the plane's `x_axis` and `y_axis` from the middle of where it is fitted, each at most 1 000 000 either way; null, left out or `[0, 0]`: back there) | undo step `Move Plane1` unless nothing changes; nothing recomputed; another feature is refused (`Axis1 has no display position: …`) |
 
+- A **display size** is one number (a plane's square's side, an axis's
+  length) or, for a plane only, `[width, height]` along the `x_axis` and
+  `y_axis` of its `drawn` `rect`. `[40, 40]` is kept as `40`. The type is
+  `DisplaySize` (`features/construction/drawn.rs`).
+- A plane's **shift** (`display_offset`) moves the drawn rectangle within
+  the plane. It counts from the fitted middle, so the drawing keeps its
+  distance when what the plane is made from moves. An edit that turns the
+  plane's normal round (`flip`) turns the shift's y with the `y_axis`, so
+  that the drawing stays where it is.
+- `add_feature` and `edit_feature` take `display_offset` and `screen_size`
+  as they take `display_size` below, in the same undo step: for a new
+  feature left out is none and off, an edit keeps what is left out, and a
+  null `display_offset` clears it. `screen_size` true on another feature
+  type is refused (`only construction planes and axes keep a screen size`).
 - `add_feature` takes `display_size` (mm; a `construction_plane` or
   `construction_axis` only, greater than 0 and at most 1 000 000; left
   out or null: none): the feature and its display size in one undo step
@@ -520,15 +535,17 @@ drawn at a size on the screen instead of in millimetres.
   added (`only construction planes and axes have a display size`), so is
   one out of range (`the display size of the plane must be greater than 0
   and at most 1000000 mm, got 0`); an edit refuses them before it changes
-  the feature. Code: `check_new_display_size`, `keep_display_size`,
-  `keep_edited_display_size` (`core/model-api/src/lib.rs`),
-  `Document::check_datum_display_size` (`document/browser.rs`).
+  the feature. Code: `DisplayOptions` (`core/model-api/src/lib.rs`),
+  `Document::check_datum_display_size`, `check_datum_display_offset`
+  (`document/browser.rs`).
 - A preview (`preview` of `add_feature` or `edit_feature`) takes the same
   `display_size`: its `datum` `drawn` is at that size (`source`
   `display_size`); null draws it fitted, left out an edited feature's own
-  size (`Document::preview_drawn`).
+  size (`Document::preview_drawn`). `display_offset` likewise;
+  `screen_size` is taken and changes nothing in `drawn`.
 - The `feature` query lists a construction plane's or axis's
-  `display_size` (left out when none) and `"screen_size": true` (left out
+  `display_size` and `display_offset` (left out when none) and
+  `"screen_size": true` (left out
   when off): an edit panel reads them while the timeline is rolled back.
   The `datums` and `datum` queries list `"screen_size": true` too.
 - `set_datum_screen_size` changes only the drawing: the datum, what
@@ -1139,8 +1156,8 @@ Set in the row and view menus (app/COMMANDS.md "Selection Sets"). Code:
 
 | Query | Fields | Result |
 |---|---|---|
-| `datums` | `origin` (also the origin datums) | per datum: `uid`, `name`, `type` and its geometry; `display_size` where set; `"screen_size": true` where Keep Screen Size is on; `folder` where it is in [a folder of the Construction folder](app-and-agents.md#folders-of-sketches-and-construction); a construction plane's or axis's `drawn` (below) |
-| `datum` | `uid` (`F3`, or an origin datum by id or name in any case: `"xy"`, `"XY"`, `"xz"`, `"yz"`, `"x"`, `"y"`, `"z"`, `"origin"`) | `type` `plane`: `origin`, `normal`, `x_axis`, `y_axis`; `axis`: `origin`, `direction`; `point`: `point`; `display_size`, `screen_size` and `drawn` as `datums` gives them |
+| `datums` | `origin` (also the origin datums) | per datum: `uid`, `name`, `type` and its geometry; `display_size` and `display_offset` where set; `"screen_size": true` where Keep Screen Size is on; `folder` where it is in [a folder of the Construction folder](app-and-agents.md#folders-of-sketches-and-construction); a construction plane's or axis's `drawn` (below) |
+| `datum` | `uid` (`F3`, or an origin datum by id or name in any case: `"xy"`, `"XY"`, `"xz"`, `"yz"`, `"x"`, `"y"`, `"z"`, `"origin"`) | `type` `plane`: `origin`, `normal`, `x_axis`, `y_axis`; `axis`: `origin`, `direction`; `point`: `point`; `display_size`, `display_offset`, `screen_size` and `drawn` as `datums` gives them |
 
 A coordinate system's or a joint origin's datum is a plane with its frame.
 Where a feature wants a line or a point, a joint origin also gives its z axis
@@ -1162,7 +1179,7 @@ give it as `drawn`:
 | `source` | `fitted` (what it is made from), `display_size` (its resize handles' size) or `default` (nothing to measure) |
 | `rect` | a plane's: `center`, `x_axis`, `y_axis` (unit, in the plane), `width`, `height` (mm, the margin included) |
 | `segment`, `length` | an axis's: `start`, `end` (along its direction), and the distance between them |
-| `size` | with `display_size` and `default`: the square's side or the line's length |
+| `size` | with `display_size` and `default`: the square's side, a rectangle's `[width, height]` or the line's length |
 
 - A plane made on or from a face (`offset`, `offset_through_point`,
   `angle`, `tangent`, `tangent_at_point`, `midplane`): a rectangle over
@@ -1174,19 +1191,28 @@ give it as `drawn`:
   outline, and `perpendicular_at_point`, edge-on to its face): a square
   over where it cuts the boxes of the bodies its references are on, else
   over the referenced geometry.
+- A plane made through a point (`three_points`, `edge_and_point`,
+  `normal_to_line`, `normal_at_point`, `offset_through_point`,
+  `tangent_at_point`, `perpendicular_at_point`) is drawn at the size above
+  (or the default one), centred on its point as seen along its normal, the
+  first one of three.
 - An axis: along its edge's, faces', planes' or points' extent, else
   where it passes through their bodies' boxes.
 - The margin all round: 5 % of the larger side, at least 3 mm. Nothing
   to measure (a `fixed` or `flange_wall` plane, an offset of an origin
   plane, a `fixed` axis): `default`, 100 mm about the datum's origin.
-- A `display_size` draws a square of that side (a line of that length)
-  about the middle of the fitted extent (about the origin without one);
+- A `display_size` draws a square of that side or a rectangle of that
+  width and height (a line of that length) about the middle of the fitted
+  extent (about the origin, or the point it is made through, without one);
   null brings the fitted extent back. Origin datums, points, joint
   origins and coordinate systems have no `drawn`.
+- A plane's `display_offset` moves the `rect` from there and is in its
+  `center`; `source` still says what sets the size.
 - With Keep Screen Size on, `drawn` is still the size in millimetres.
 - Tests: `core/model-tests/api/src/datum_drawn_extent_tests.rs` (a plane
   off a face and one off that plane, an axis along an edge, the default,
-  a display size over it, the file, an edit followed), the unit tests in
+  a display size over it, a rectangle, a shift that follows the face and is
+  reset, a plane about its first point, the file, an edit followed), the unit tests in
   `features/construction/drawn.rs`; `app.ui-*construction-size`.
 
 `analysis_shape` with `{"shape": "datum", "uid": "F3", "size": 100}`
@@ -1197,7 +1223,7 @@ gives a datum's shape for display: a square face, an edge or a vertex
 
 | Query | Fields | Result |
 |---|---|---|
-| `measure` | `a`, `b` (optional) selections ([Selections by names and as entities](#selections-by-names-and-as-entities)); `a_at`, `b_at` (optional, where a click hit each pick, [Where a pick was clicked](#where-a-pick-was-clicked)); `face_range` (optional, two faces, [Bounded face separation](#bounded-face-separation)); `explode` (optional, [Measure in an exploded view](#measure-in-an-exploded-view)) | `a`, `b`: `kind` and `volume`, `area`, `length`, `point`, `circle` {`center`, `axis`, `radius`, `sweep`}, `wall` {`diameter`, `radius`} of the cylindrical face a closed edge that is no circle goes round ([Measure in the design](#measure-in-the-design)), `axis` {`origin`, `direction`} ([Measure with axes](#measure-with-axes)), `plane` {`origin`, `normal`} of a planar face or a datum plane (the middle of the face on its plane, the normal out of the material), a face's `boundary_length`, `outer_boundary_length`, `inner_boundary_length` ([Boundary lengths of a face](#boundary-lengths-of-a-face)), a sheet body's `flat_pattern` ([A sheet body's Flat Pattern boundary](#a-sheet-bodys-flat-pattern-boundary)), a toroidal face's `torus` ([A toroidal face's ring](#a-toroidal-faces-ring)), `occurrence` (the path resolved, by ids, for a selection that gave one), `at` (for a pick with a click) as they apply; with `b` also `between`: `main` (`"offset"` or `"distance"`), `main_points` (the main dimension's two endpoints), `distance` (the finite shapes' minimum), `on_a`, `on_b`, `inside`, `angle` (null unless both have a normal, a direction or an axis), `offset` (only for two parallel planes, [Measure in the design](#measure-in-the-design)), `axis_distance`, `axis_points`, `center_distance`, `max_distance`, `max_points` (two round picks with parallel axes, their farthest points across the axes) ([Measure with axes](#measure-with-axes)), `maximum_distance` (with `face_range`) |
+| `measure` | `a`, `b` (optional) selections ([Selections by names and as entities](#selections-by-names-and-as-entities)); `a_at`, `b_at` (optional, where a click hit each pick, [Where a pick was clicked](#where-a-pick-was-clicked)); `face_range` (optional, two faces, [Bounded face separation](#bounded-face-separation)); `explode` (optional, [Measure in an exploded view](#measure-in-an-exploded-view)) | `a`, `b`: `kind` and `volume`, `area`, `length`, `point`, `circle` {`center`, `axis`, `radius`, `sweep`}, `wall` {`diameter`, `radius`} of the cylindrical face a closed edge that is no circle goes round ([Measure in the design](#measure-in-the-design)), `axis` {`origin`, `direction`} ([Measure with axes](#measure-with-axes)), `plane` {`origin`, `normal`} of a planar face or a datum plane (the middle of the face on its plane, the normal out of the material), `line` {`origin`, `direction`} of a straight edge or sketch line (its start and the unit direction to its end), a face's `boundary_length`, `outer_boundary_length`, `inner_boundary_length` ([Boundary lengths of a face](#boundary-lengths-of-a-face)), a sheet body's `flat_pattern` ([A sheet body's Flat Pattern boundary](#a-sheet-bodys-flat-pattern-boundary)), a toroidal face's `torus` ([A toroidal face's ring](#a-toroidal-faces-ring)), `occurrence` (the path resolved, by ids, for a selection that gave one), `at` (for a pick with a click) as they apply; with `b` also `between`: `main` (`"offset"` or `"distance"`), `main_points` (the main dimension's two endpoints), `distance` (the finite shapes' minimum), `on_a`, `on_b`, `inside`, `angle` (null unless both have a normal, a direction or an axis), `offset` (only for two parallel planes, [Measure in the design](#measure-in-the-design)), `axis_distance`, `axis_points`, `center_distance`, `max_distance`, `max_points` (two round picks with parallel axes, their farthest points across the axes) ([Measure with axes](#measure-with-axes)), `maximum_distance` (with `face_range`) |
 
 The distance between an extrusion's end face and a datum plane, and the
 area of the end face:
@@ -1931,7 +1957,9 @@ also gives each body's overall size and its topology, and their totals
   nor `components`) when every body has a material, its `mass`, `volume`
   and `center_of_mass` are the `center_of_mass` query's. A body that no
   occurrence places (a component placed nowhere) has one entry, in its own
-  coordinates; the `center_of_mass` query leaves it out.
+  coordinates; the `center_of_mass` query leaves it out. One in a component
+  that [Remove Component](assemblies.md#remove-component-remove_component)
+  took out has an entry only when `bodies` names it.
 - `bbox` {`min`, `max`, `size`}: the axis-aligned box along the design's
   axes, of the body at its entry's placement; the total's is the box
   around all the entries'.
@@ -1956,6 +1984,20 @@ also gives each body's overall size and its topology, and their totals
   occurrence, or an occurrence that places another component, is an
   error. With neither `bodies` nor `components`, every body counts, with
   all its placements.
+- **Measured once**: a body's integrals are kept with its
+  shape (`analysis::BodyIntegrals`) whatever the density, and its rigid
+  copies (a pattern's, a moved body's) take them, moved
+  (`geometry::Shape::shared_integrals`). The box of a turned placement is
+  the kernel's `Kernel::placed_bounding_box`: exact, of the trimmed faces as
+  they are turned, without a named copy of the body, and kept with the shape
+  for each rotation, so that placements turned alike and the next query
+  measure nothing. Only a changed body or a new rotation is measured again;
+  a translation, a material or a mass override is not. The same holds for
+  `center_of_mass`, the selection card's readouts and the text answer. Both
+  queries first have the kernel measure the bodies on all cores
+  (`Kernel::measure_ahead`: a body on each core, one of more faces than a
+  core's share of them all first and alone, its faces on all cores) and then
+  ask for them one after another.
 - A kernel without boxes or topology counts leaves the fields out.
 - The text answer (`Document::analysis`, `mitcad-cli`) names an entry's
   occurrence after the body (`Body1 (F4.b0) in Arm:2: Steel, …`) and adds
@@ -1965,7 +2007,14 @@ also gives each body's overall size and its topology, and their totals
 Tests: `physical_properties_tests` (core/model-tests/analysis: a
 component's bodies with its sub-component's; a component placed twice
 and moved, an entry per occurrence with the total the `center_of_mass`
-query's; an occurrence in a component with a default material), the
+query's; nested placements, with and without a material; an occurrence in a
+component with a default material), `core.physical_properties_assembly`
+(`core/tests/test_physical_properties_assembly.cpp`: 250 places of 50 bodies
+on the real kernel, the passes over their faces counted, first asked, asked
+again and after edits, against every place measured on its own; it prints
+the times of both), `core.physical_properties_heavy` (100 different lofted
+and threaded bodies, moved and turned, and 50 repeated: each integrated
+once, and at most half of their faces searched for the boxes), the
 unit test of the turned inertia tensor in `physical_extent.rs`, the Physical
 Properties steps of `tools/ui-modify-more-test.sh` and
 `tools/ui-windows-workflow-test.ps1`.
@@ -2831,7 +2880,12 @@ surface is coloured in pieces, a triangle whole where its samples agree
 (within 0.05 mm or 2 %), else the pieces of the finer subdivision a
 triangle thin in part gets, so a large triangle under a boss and beside
 it shows both walls. Those finer rays are the only rays beyond the ones
-Print Analysis casts. The method is a ray, not the largest ball that
+Print Analysis casts. The thinnest and the thickest wall, and whether a
+wall is under the minimum or over the maximum, are
+[measured on the exact faces](printing.md#print-analysis) as Print
+Analysis' thin walls are, so `thinnest` is the same number there, here and
+in the Manufacturing Check; the other pieces' `values` on curved faces are
+within the mesh's deviation. The method is a ray, not the largest ball that
 fits: on flat and gently curved walls it is the wall's thickness; at
 sharp corners and cones it differs, and from a narrow face (a rim, a
 plate's side) the ray runs along the wall and reads its length.
@@ -2883,14 +2937,15 @@ coordinates. A body that is gone or a mesh the kernel cannot make answers
 It runs as a model job; the rays stop when the job is cancelled. The
 walls are kept by the body's shape, its placement, the mesh tolerance and
 the minimum, and the answer also by the maximum (the print cache), so a
-new maximum or scale casts no ray and showing an analysis again computes
+new maximum or scale casts no ray (the walls near a new maximum are
+measured on the exact faces) and showing an analysis again computes
 nothing. `model_render`'s `thickness_analysis` overlay (docs/mcp.md,
 Overlays) draws the same walls.
 
 In the application: Inspect › Thickness Analysis (app/COMMANDS.md
 "Thickness Analysis"). Code: `core/model-leaves/src/print_analysis.rs`
-(`thickness_map`, `ThicknessMap`, `WallPiece`, `thick_walls`,
-`Bvh::wall`), `core/model/src/document/thickness_analysis.rs`
+(`thickness_map_on`, `ThicknessMap`, `WallPiece`, `thick_walls`,
+`Bvh::coarse`, `Bvh::fine`; `print_analysis/exact.rs` for the exact faces), `core/model/src/document/thickness_analysis.rs`
 (`ThicknessAnalysis`, `Document::thickness_limits`,
 `Document::plastic_rule_thicknesses`), `core/model-api/src/print.rs`
 (`ThicknessOps`, `thickness_body_json`), `core/model/src/preview/overlay.rs`
@@ -3662,7 +3717,7 @@ materials give, for a body, a component's definition or one occurrence.
 
 | Query | Fields | Result |
 |---|---|---|
-| `mass_overrides` | | `overrides`: `[{"target", "stored"}]`, bodies first, then bodies at a placement, components and occurrences |
+| `mass_overrides` | | `overrides`: `[{"target", "stored"}]`, bodies first, then bodies at a placement, components and occurrences; with any, `inherited`: `[{"target", "stored", "from"}]`, what linked designs give targets without an override here (`from`: the linked component, `component` and `name`; `target.bodies` when it stands for some of the component's bodies only) |
 | `check_mass_properties` | the values of `override_mass_properties`, each optional: `mass` with `unit`, `center`, `inertia`; no target | `problems`: `[{"field", "message"}]`, at most one for each of `mass`, `center` and `inertia` (`field`), with the words the command refuses it with; empty when the command would take the values. Nothing changes |
 
 ```json
@@ -3700,16 +3755,44 @@ materials give, for a body, a component's definition or one occurrence.
   density (a uniform distribution). Without volume there is no estimate:
   the center and the inertia not given are `unavailable`, never
   invented.
+- **Linked designs.** The overrides of a linked design count here, at any
+  depth (`core/model/src/document/linked_masses.rs`): its
+  own and those that the designs it links give it. They stand for the
+  body, component or occurrence here that the link made for theirs, and
+  the linked component takes those of the one component its design
+  stands for. An override of this design for the same target counts
+  before them, and `restore_mass_properties` takes only that one away:
+  the linked design's counts again, as it is now. They are never written
+  into `mass_overrides` of this design. A design linked without its
+  components (a library part, a part with options) has the override of a
+  component inside it for the bodies that came in through that component:
+  `target` is the linked component with these `bodies`. Given centers and
+  moments lie where the linked design places them. An override of a
+  component counts only where the whole component came in (`parts`), and
+  one part of a library design of several parts takes only its bodies'.
+  The link takes them at insert and with each changed file
+  ([Materials of inserted
+  components](linked-designs.md#materials-of-inserted-components)).
+- **Copies without the link.** `paste_new`, `paste_components` and
+  `insert_component` or a library insert with `link` false make components
+  without a link. What a link gave them is written into `mass_overrides` as
+  the copy's own, this design's own override of the same target first. The
+  override of a component that came in flat is then the component's when
+  the component holds no other bodies, else the body's when it stands for one;
+  one of several of its bodies is left out, and `link_messages` says so.
+  The same is done when the linked component is deleted and components of
+  its design stay placed, shared by a `paste_new` of it.
 - **`properties`.** A body with its own override has `mass`,
   `center_of_mass`, `inertia`, `principal_moments` and `principal_axes`
   from it (the last three left out when the inertia is unavailable), no
   `no_material`, `calculated` (`mass` when it has a material,
   `center_of_mass`, `inertia`) and `mass_override`: `target`, `stored`,
-  `manual` (`mass`, `center`, `inertia`: what was given) and
-  `unavailable`. A body a component's or an occurrence's override stands
+  `manual` (`mass`, `center`, `inertia`: what was given),
+  `unavailable` and, when a linked design gives it, `inherited` (the
+  linked `component` and its `name`). A body a component's or an occurrence's override stands
   for keeps its own values and has `covered_by`, the index in
   `overrides`: one entry per overridden placement with `target`,
-  `stored`, `manual`, `unavailable`, `path` (by uids), `occurrence` (by
+  `stored`, `manual`, `unavailable`, `inherited`, `path` (by uids), `occurrence` (by
   names), `bodies` (how many it covers), `mass`, `center_of_mass` and
   `inertia` (design coordinates), `principal_moments`, `principal_axes`
   and `calculated` (when each covered body has a mass). Each body has
@@ -3720,8 +3803,9 @@ materials give, for a body, a component's definition or one occurrence.
   `no_material` only for bodies neither with a material nor covered,
   then also `known_mass` and `known_center_of_mass` (of what has a
   mass), and `unavailable` (`center`, `inertia`) with those left out.
-  `components` entries have `path` and the stored `component_override`
-  and `occurrence_override`.
+  `components` entries have `path`, the stored `component_override`
+  and `occurrence_override`, and `component_inherited` and
+  `occurrence_inherited`, what a linked design gives the same targets.
 - **`center_of_mass`.** The same resolution over every body: `bodies`
   counts covered placements too, `without_material` only those neither
   with a material nor covered, `overridden`, and `center_unavailable`
@@ -3732,12 +3816,14 @@ materials give, for a body, a component's definition or one occurrence.
   body's and a component definition's overrides; occurrences' own are
   not a part's mass); a drawing's `Mass` (the drawn component's, else
   those below it); URDF link inertials (a component's or an
-  occurrence's once, in the link that holds its bodies).
+  occurrence's once, in the link that holds its bodies). All of them
+  count a linked design's as well.
 - **Kept.** Saved with the design (`mass_overrides`, see
   `core/model/src/file/mod.rs`), undone and redone, untouched by edits of
   the geometry and the materials; an override goes with its body's
   feature, its component or its occurrence. Restore takes the current
-  geometry and material.
+  geometry and material. What the links took is saved beside it
+  (`linked_masses`, by the linked component).
 
 Tests: `mass_override_5822_tests` and
 `physical_properties_tests::a_component_placed_twice_counts_once_per_occurrence`
@@ -3746,6 +3832,7 @@ Tests: `mass_override_5822_tests` and
 estimates, the file form). A drawing's mass: `mass_override_6172_tests`
 (`core/model-tests/drawing`); URDF links' inertials:
 `urdf_mass_override_6172_tests` (`core/model-tests/files-formats`).
+Linked designs: `linked_masses_8185_tests` (`core/model-tests/links`).
 
 ## Surface type analysis
 
@@ -4238,6 +4325,10 @@ or `info` (a fact). The kinds:
 | 3D Printing | `overhang` (warning), `thin_wall`, `narrow_gap`, `build_volume` as [`design_review`](app-and-agents.md#design-review) answers them, `small_hole`, `narrow_slot`, `small_contact` (warning) |
 | Injection Molding | `undercut`, `low_draft` (warning), `thin_wall`, `thick_wall` (warning), `sink_mark` (warning) |
 
+A `thin_wall`'s and a `narrow_slot`'s `measured` is the wall's or slot's
+own, measured on the exact faces: the same number as `print_thickness`
+gives ([Print analysis](printing.md#print-analysis)).
+
 **Limits** and where they come from (`source`: `given`, `sheet_rules`,
 `plastic_rule`, `printer`, `nozzle`, `parameter`, `tool_libraries`,
 `machine`, `material` or `default`):
@@ -4395,3 +4486,48 @@ give), `Kernel::distances_from_both`. Tests:
 motion `core/model-tests/joints/src/interference_motion_7238_tests.rs` and
 `cli.interference_motion`, `cli.accepted_overlaps`, the app.unit test
 `accepted_overlaps` and the UI test `tools/ui-accepted-overlaps-test.sh`.
+
+## Silhouette Curve from a draft analysis
+
+`draft_silhouette` tells which [`silhouette_curve`](sketch-3d.md#silhouette_curve)
+the bodies and the pull of a [draft analysis](#draft-analysis) start. The
+analysis colors triangles; the curve is computed on the exact faces, so the
+analysis' `angle` and `refinement` have no part in it. The query changes
+nothing and reads no mesh.
+
+| Query | Fields | Result |
+|---|---|---|
+| `draft_silhouette` | `bodies` (at least one), `pull`, `occurrence`, `flip`, as a draft analysis has them | `left_out`: the bodies that are no solids, such as mesh bodies, and either `component` and `definition`, or `reason` |
+
+```json
+{"query": "draft_silhouette", "bodies": ["F2.b0", "F4.b0"], "flip": true}
+{"component": "C0", "left_out": ["F4.b0"],
+ "definition": {"type": "silhouette_curve", "bodies": ["F2.b0"], "direction": "z", "flip": true}}
+```
+
+- **`definition`** is a feature of `component`, the bodies' own: activate it
+  before `add_feature`. It has no `angle`, so it is the silhouette; an
+  `angle` in it is measured along the pull, as the analysis measures it.
+- **The direction is the analysis' pull**, brought from design coordinates
+  into the component through the occurrence that the analysis reads the bodies
+  at. `flip` is worked out from the two directions, not copied: a planar
+  face pulls along its outward normal in the analysis and points into its
+  material in the curve.
+- **What names it:** the pull's own reference when that is geometry of the
+  component, and the curve then follows it; else the component's origin
+  axis along the pull (`"z"` for a body of the root and no `pull`), which
+  does not follow a pull reference in another component or a later turn of the
+  occurrence. A fixed vector is never written.
+- **`reason`**, when no curve starts: `no_solid` (no analyzed body is a
+  solid), `several_components` (the solids are in more than one component),
+  `no_direction` (the pull is not along the component's own reference or one
+  of its origin axes, within 1e-9: a component turned by 30 degrees and a pull
+  along the design's Z).
+- A body or a pull reference that is gone answers `{"error": ...}`, as
+  `draft_analysis` does.
+
+In the application: *Open Silhouette Curve after OK* in the panel of Draft
+Analysis (app/command-notes/draft-silhouette.md). Code:
+`core/model/src/document/draft_silhouette.rs`
+(`Document::draft_silhouette`), `core/model-api/src/draft_silhouette.rs`.
+Tests: `core/model-tests/analysis/src/draft_silhouette_8108_tests.rs`.

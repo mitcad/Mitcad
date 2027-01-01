@@ -163,6 +163,8 @@ pub fn solve(
         StudyKind::Topology => Err(format!("{} is a topology optimization", study.name)),
         StudyKind::PrintStrength => Err(format!("{} is a print strength study", study.name)),
         StudyKind::Propeller => Err(format!("{} is a propeller study", study.name)),
+        StudyKind::WindTurbine => Err(format!("{} is a wind turbine study", study.name)),
+        StudyKind::Fan => Err(format!("{} is a fan study", study.name)),
         StudyKind::Airflow => Err(format!("{} is an external flow study", study.name)),
         StudyKind::Pump => Err(format!("{} is a pump study", study.name)),
         StudyKind::Aerodynamics => Err(format!("{} is an aircraft study", study.name)),
@@ -203,6 +205,8 @@ pub fn problems(study: &SimulationStudy) -> Vec<String> {
         | StudyKind::Topology
         | StudyKind::PrintStrength
         | StudyKind::Propeller
+        | StudyKind::WindTurbine
+        | StudyKind::Fan
         | StudyKind::Airflow
         | StudyKind::Pump
         | StudyKind::Aerodynamics

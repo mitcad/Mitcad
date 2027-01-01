@@ -25,6 +25,7 @@ use super::components::{
     check_transform, file_label, followed_link, named_file, recorded_link_path, resolve_path,
 };
 use super::design_digest::{design_digest, digest_now};
+use super::link_rebuilds::{LinkBelow, LinkWalk};
 use super::link_tree_options::option_text;
 use super::link_updates::UnreadLinkFile;
 use super::linked_component_names::DesignName;
@@ -32,7 +33,8 @@ use super::linked_looks::{
     LookOrigin, PartLooks, PartSources, Recorded, may_paint_faces, part_sources, places_grain,
     taken_line, wants_grain,
 };
-use super::linked_policy::{LinkedPolicies, policy_to_take, whole_design_policy};
+use super::linked_masses::wants_masses;
+use super::linked_policy::{LinkedPolicies, whole_design_policy};
 use super::mounts::{Inserted, MountFrame, listed_mounts};
 use super::{DocState, Document, InsertOptions, LibraryChange, LibraryPart, ModelError, invalid};
 use crate::assembly::ExternalLink;
@@ -1002,8 +1004,10 @@ impl<K: Kernel> Document<K> {
         // The design's joints between two of the parts made (mitcad#2948).
         let joints =
             super::design_parts::part_joints(self, &configured.state, &path, &parts, &all_parts)?;
-        // The overlaps the design accepts (mitcad#7242).
+        // The overlaps the design accepts (mitcad#7242) and its mass
+        // overrides (mitcad#8185).
         let overlaps = configured.state.overlaps_for_links();
+        let masses = self.masses_to_link(&configured.state, &path, true)?;
         let label = format!("Insert {}", label.unwrap_or_else(|| wanted.clone()));
         let inserted = self.apply(|state| {
             state.library_sources.keep(&source);
@@ -1066,6 +1070,7 @@ impl<K: Kernel> Document<K> {
                     references: linked,
                     policy: true,
                     overlaps: overlaps.clone(),
+                    masses: masses.clone(),
                     // Its derived part finds them.
                     failures: Vec::new(),
                     naming: named
@@ -1673,6 +1678,18 @@ impl<K: Kernel> Document<K> {
                     && last.get(&part).map(|was| shown(was)) != Some(shown(bodies)));
             let other_values = parameters_changed
                 && part_options::part_values(&old, &self.state.parameters, part).0 != values;
+            // The given centers of its design's manual masses lie where the
+            // design places them in this row and these values (mitcad#8185).
+            let replaced = old.source != def.source || old.config != def.config;
+            if next.masses_to_place(&self.state, component, others || other_values || replaced)
+                && let Some(source) = next.library_sources.get(def.source)
+                && let Ok(configured) =
+                    part_options::configure(source, def.config.as_deref(), &values, &pinned)
+            {
+                let masses = self.masses_to_link(&configured.state, &source.label(), true)?;
+                evaluated.get_or_insert_with(|| next.assembly.clone());
+                next.keep_masses(component, masses);
+            }
             if !others && !other_values {
                 continue;
             }
@@ -1996,7 +2013,8 @@ impl<K: Kernel> Document<K> {
 
     /// A component with options in the parts list (not a BUILD part's,
     /// which `build_list_entry` gives): its library record for the
-    /// combination of its options.
+    /// combination of its options; one with other values than its row sets
+    /// marked as changed from that row's part (mitcad#8163).
     #[doc(hidden)]
     pub fn options_list_entry(
         &self,
@@ -2009,19 +2027,29 @@ impl<K: Kernel> Document<K> {
         let library = c.library.as_ref()?;
         let options = self.component_options(component)?;
         let source = self.state.library_sources.get(options.source)?;
-        // A part of a library design of several parts: a row of its own,
-        // named after the part (mitcad#2909).
-        let mut reference = super::design_parts::with_part(
-            record_of(source, &options.combination),
-            library.part.as_ref(),
-        );
-        // Its version as recorded on the component.
-        reference.rev.clone_from(&library.rev);
-        reference.label.clone_from(&library.label);
+        let record = |combination: &Combination| {
+            // A part of a library design of several parts: a row of its own,
+            // named after the part (mitcad#2909).
+            let mut reference = super::design_parts::with_part(
+                record_of(source, combination),
+                library.part.as_ref(),
+            );
+            // Its version as recorded on the component.
+            reference.rev.clone_from(&library.rev);
+            reference.label.clone_from(&library.label);
+            reference
+        };
+        if let Some((combination, values)) = self.modified_combination(component, &options, source)
+        {
+            let row = record(&combination);
+            return Some(super::modified_parts::modified_entry(row, values, &c.name));
+        }
+        let reference = record(&options.combination);
         Some(crate::build::part_info::ListEntry {
             designation: reference.designation.clone(),
             part_number: reference.part_number.clone(),
             library: reference,
+            modified: None,
         })
     }
 
@@ -2143,7 +2171,7 @@ impl<K: Kernel> Document<K> {
             // Its design policy at the version (mitcad#6600).
             let policy = match (&c.link, source.state()) {
                 (Some(link), Ok(design)) => {
-                    policy_to_take(&design, change.component, link, read.rev != old.rev)
+                    self.policy_to_take(&design, change.component, link, read.rev != old.rev)?
                 }
                 _ => None,
             };
@@ -2225,11 +2253,13 @@ impl<K: Kernel> Document<K> {
     /// unchanged file's for a link that did not take it yet). What failed in
     /// the changed design in the part's row and values is named with the
     /// reason in a line of its own (mitcad#7200); the part itself warns of it
-    /// (mitcad#7658).
+    /// (mitcad#7658). `walk` as for the other linked designs (mitcad#8165,
+    /// `link_rebuilds.rs`).
     pub(super) fn options_file_updates(
         &self,
         base: Option<&Path>,
         only: &dyn Fn(ComponentUid) -> bool,
+        walk: Option<&LinkWalk>,
         messages: &mut Vec<String>,
         unread_files: &mut Vec<UnreadLinkFile>,
         policies: &mut LinkedPolicies,
@@ -2248,6 +2278,12 @@ impl<K: Kernel> Document<K> {
             let Some(part) = self.state.options_part(c.uid) else {
                 continue;
             };
+            let before = messages.len();
+            let keep = |messages: &[String]| {
+                if let Some(walk) = walk {
+                    walk.keep(c.uid, &messages[before..]);
+                }
+            };
             // Only a file in the design's project is read (mitcad#929).
             let resolved = match followed_link(&link.path, base) {
                 Ok(resolved) => resolved,
@@ -2256,10 +2292,16 @@ impl<K: Kernel> Document<K> {
                     if let Some(file) = named_file(&link.path, base) {
                         unread_files.extend(UnreadLinkFile::of_last(messages, &file));
                     }
+                    keep(messages);
                     continue;
                 }
             };
-            let text = match std::fs::read_to_string(&resolved) {
+            if let Some(line) = self.link_round_line(walk, c.uid, link, &resolved) {
+                messages.push(line);
+                keep(messages);
+                continue;
+            }
+            let text = match LinkWalk::read(walk, &resolved) {
                 Ok(text) => text,
                 Err(e) => {
                     messages.push(format!(
@@ -2267,23 +2309,47 @@ impl<K: Kernel> Document<K> {
                         c.name, link.path
                     ));
                     unread_files.extend(UnreadLinkFile::of_last(messages, &resolved));
+                    keep(messages);
                     continue;
                 }
             };
             let digest = digest_now(&link.digest, &text);
             let origin = LookOrigin::Folder(resolved.parent().map(Path::to_path_buf));
-            if digest == link.digest {
-                if !link.policy
+            let mut same = digest == link.digest;
+            // What it links in turn (mitcad#8165).
+            let mut rebuilt = None;
+            match self.link_below(walk, c.uid, link, &resolved, same)? {
+                LinkBelow::File => {}
+                LinkBelow::Read(design) => {
+                    same = false;
+                    rebuilt = design;
+                }
+                LinkBelow::Settled(_) => {
+                    if !walk.is_some_and(LinkWalk::nested) {
+                        messages.extend(self.state.gone_reference_lines(c.uid, link));
+                    }
+                    continue;
+                }
+                LinkBelow::Kept(line) => {
+                    messages.push(line);
+                    keep(messages);
+                    continue;
+                }
+            }
+            if same {
+                let masses = wants_masses(link, &text);
+                if (!link.policy || masses)
                     && let Ok((design, _)) = crate::file::load_state_at(&text, &resolved)
-                    && let Some(taken) = policy_to_take(&design, c.uid, link, false)
+                    && let Some(taken) = self.policy_to_take(&design, c.uid, link, false)?
                 {
                     messages.extend(self.state.taken_policy_line(&taken, &link.path));
                     policies.push(taken);
                 }
-                if !link.looks || wants_grain(link, &text) {
+                if !link.looks || wants_grain(link, &text) || masses {
                     // Saved before mitcad#1921: the materials of the source
                     // it keeps, once; or before mitcad#7659: the grain
-                    // directions.
+                    // directions; or before mitcad#8185: which body is
+                    // which there, for its mass overrides.
                     let kept = part_def(&self.state, part)
                         .ok()
                         .and_then(|def| self.state.library_sources.get(def.source).cloned());
@@ -2312,15 +2378,22 @@ impl<K: Kernel> Document<K> {
                 messages.extend(self.state.gone_reference_lines(c.uid, link));
                 continue;
             }
-            let read = crate::file::load_state_at(&text, &resolved)
-                .map_err(|e| invalid(e.to_string()))
-                .and_then(|(design, _)| {
-                    let source = file_source(&link.path, &design, &file_stem(&link.path))?;
-                    Ok((source, policy_to_take(&design, c.uid, link, true)))
-                });
+            let read = match rebuilt {
+                Some(design) => Ok(*design),
+                None => crate::file::load_state_at(&text, &resolved)
+                    .map(|(design, _)| design)
+                    .map_err(|e| invalid(e.to_string())),
+            };
+            let read = read.and_then(|design| {
+                let source = file_source(&link.path, &design, &file_stem(&link.path))?;
+                Ok((source, self.policy_to_take(&design, c.uid, link, true)?))
+            });
             match read {
                 Ok((source, policy)) => {
                     messages.push(format!("{} is updated from {}", c.name, link.path));
+                    if let Some(walk) = walk {
+                        walk.take(c.uid);
+                    }
                     policies.extend(policy);
                     // What another reading left there.
                     let _ = self.take_failed_features();
@@ -2374,6 +2447,7 @@ impl<K: Kernel> Document<K> {
                         c.name
                     ));
                     unread_files.extend(UnreadLinkFile::of_last(messages, &resolved));
+                    keep(messages);
                 }
             }
         }
@@ -2407,7 +2481,8 @@ impl<K: Kernel> Document<K> {
     /// Library parts with options linked before mitcad#1921 (part of
     /// `update_links`): each takes the materials and appearances of the
     /// source the design keeps for it, once (mitcad#1923); one linked
-    /// before mitcad#7659 the grain directions.
+    /// before mitcad#7659 the grain directions, one before mitcad#8185 the
+    /// record of its bodies that the source's mass overrides go by.
     pub(super) fn options_library_look_updates(
         &self,
         messages: &mut Vec<String>,
@@ -2425,7 +2500,7 @@ impl<K: Kernel> Document<K> {
                 .and_then(|def| self.state.library_sources.get(def.source))
                 .filter(|source| {
                     let text = source.design.text().unwrap_or_default();
-                    !link.looks || wants_grain(link, text)
+                    !link.looks || wants_grain(link, text) || wants_masses(link, text)
                 })
                 .cloned()
             else {
@@ -2545,6 +2620,9 @@ pub(super) fn apply_file_updates(
             {
                 link.digest = digest;
             }
+            // It has the file; what the design links in turn is recorded
+            // after (mitcad#8165).
+            state.linked_through.remove(&component);
         }
         if let Some(looks) = &looks {
             if let Some(bodies) = known.get(&part) {

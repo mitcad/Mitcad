@@ -187,6 +187,7 @@ pub fn first_path(
         return Ok(given.to_vec());
     }
     fn walk(
+        ended: &crate::ended_placements::EndedPlacements,
         children: &BTreeMap<ComponentUid, Vec<&Occurrence>>,
         parent: ComponentUid,
         component: ComponentUid,
@@ -203,7 +204,7 @@ pub fn first_path(
                 continue;
             }
             path.push(o.uid);
-            if walk(children, o.component, component, path) {
+            if !ended.ends_at(path) && walk(ended, children, o.component, component, path) {
                 return true;
             }
             path.pop();
@@ -214,7 +215,8 @@ pub fn first_path(
     // whole list for each occurrence walked through).
     let children = assembly.children_by_parent();
     let mut path = Vec::new();
-    if walk(&children, ComponentUid::ROOT, component, &mut path) {
+    let ended = assembly.ended();
+    if walk(ended, &children, ComponentUid::ROOT, component, &mut path) {
         Ok(path)
     } else {
         Err(format!(

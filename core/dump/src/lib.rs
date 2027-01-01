@@ -122,7 +122,7 @@ record! {
         "mode" => mode: String,
         /// Decoder: the file (`name.f3d`, `pkg.f3z!<doc>`).
         "file" => file: String,
-        /// Decoder: the segment folder (`Design1`, `FusionDesignSegmentType1`).
+        /// Decoder: the name of the design segment's folder.
         "segment" => segment: String,
         "document_owned_by_addin" => document_owned_by_addin: bool,
         "job_id" => job_id: String,
@@ -1854,6 +1854,10 @@ record! {
         /// presentation envelopes (mitcad#1376): `entity` is the mesh body
         /// record (`_f3d.mesh_bodies[].id`); absent without any.
         "meshes" => meshes: Vec<BodyLook>,
+        /// The image files the assets' textures name that the file holds
+        /// (mitcad#8092), as base64, by the path the texture gives
+        /// (`adp:?asset=/...`); absent without any.
+        "images" => images: BTreeMap<String, String>,
     }
 }
 

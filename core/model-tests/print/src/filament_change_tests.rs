@@ -379,7 +379,7 @@ fn differs(settings: &Map<String, Value>, entry: usize, key: &str) -> bool {
 
 /// The printer settings OrcaSlicer takes with relative extrusion: E reset
 /// at each layer by a line `G92 E0` of the before or after layer change
-/// G-code (its `Print::validate`), here the one the export writes for a
+/// G-code, here the one the export writes for a
 /// printer without layer G-code of its own (mitcad#1596).
 fn assert_e_reset_each_layer(settings: &Map<String, Value>, what: &str) {
     assert_eq!(settings["use_relative_e_distances"], "1", "{what}");

@@ -42,9 +42,9 @@ QJsonArray xyz(double x, double y, double z) {
 }
 
 // A box body from `min` to `max` with a material (empty: none set) of
-// `density` g/cm³.
+// `density` g/cm³, called `materialName` in the answer when one is given.
 QJsonObject box(const QString& uid, const QString& name, const QString& material, double density,
-                std::array<double, 3> min, std::array<double, 3> max) {
+                std::array<double, 3> min, std::array<double, 3> max, const QString& materialName = QString()) {
   const double volume = (max[0] - min[0]) * (max[1] - min[1]) * (max[2] - min[2]);
   QJsonObject body{{QStringLiteral("uid"), uid},
                    {QStringLiteral("name"), name},
@@ -65,6 +65,9 @@ QJsonObject box(const QString& uid, const QString& name, const QString& material
                    {QStringLiteral("vertices"), 8}};
   if (material.isEmpty()) {
     body.insert(QStringLiteral("no_material"), true);
+  }
+  if (!materialName.isEmpty()) {
+    body.insert(QStringLiteral("material_name"), materialName);
   }
   return body;
 }
@@ -256,6 +259,27 @@ void tableTests() {
   CHECK(lines.value(6).isEmpty());
   CHECK(lines.value(7) == QStringLiteral("Quantity\tName\tMaterial\tMass\tVolume\tSize"));
   CHECK(lines.value(9) == QStringLiteral("2\tBody2, Body3\tSteel\t0.063 kg\t8 cm³\t20 × 20 × 20 mm"));
+
+  // Materials the user named (mitcad#8208): a copy of Steel and one made
+  // from scratch read by those names in the table, a row's details and Copy.
+  QJsonArray named;
+  named.append(box(QStringLiteral("F1.b0"), QStringLiteral("Body1"), QStringLiteral("steel-copy"), 7.85, {0, 0, 0},
+                   {20, 20, 20}, QStringLiteral("Hardware")));
+  named.append(box(QStringLiteral("F2.b0"), QStringLiteral("Body2"), QStringLiteral("material-1"), 1.6, {30, 0, 0},
+                   {60, 20, 20}, QStringLiteral("CF")));
+  const PropertiesReport own = propertiesReport(QJsonObject{{QStringLiteral("bodies"), named}}, kNames);
+  const QStringList ownLines = propertiesCopyText(own, kMm).split(QLatin1Char('\n'));
+  const QStringList expected{QStringLiteral("Hardware"), QStringLiteral("CF")};
+  CHECK(own.rows.size() == 2);
+  for (int row = 0; row < static_cast<int>(own.rows.size()); ++row) {
+    const QString name = expected.value(row);
+    CHECK(propertiesRowCells(own, row, kMm).value(2) == name);
+    const PropertiesBody& first =
+        own.bodies[static_cast<std::size_t>(own.rows[static_cast<std::size_t>(row)].front())];
+    CHECK(propertiesGroups(first, kMm).physical[0].second == name);
+    const QString copied = ownLines.value(ownLines.size() - static_cast<int>(own.rows.size()) + row);
+    CHECK(copied.split(QLatin1Char('\t')).value(2) == name);
+  }
 }
 
 // Names: the component's, with the body's only when it has more than one;
@@ -325,6 +349,30 @@ void oneBodyTests() {
   CHECK(lines.value(1) == QStringLiteral("Material\tSteel"));
   CHECK(lines.contains(QStringLiteral("Mass\t0.063 kg")));
   CHECK(lines.contains(QStringLiteral("Bounding Box\t20 × 20 × 20 mm")));
+
+  // Its material's name (mitcad#8208): the one the user gave; a built-in's as
+  // the language shows it, not as the model stores it; the id only where the
+  // answer has no name; and no material in words.
+  const QHash<QString, QString> translated{{QStringLiteral("steel"), QStringLiteral("Stahl")}};
+  struct Case {
+    QString id;
+    QString name;
+    QString shown;
+  };
+  const std::array<Case, 5> cases{{
+      {QStringLiteral("steel-copy"), QStringLiteral("Hardware"), QStringLiteral("Hardware")},
+      {QStringLiteral("material-1"), QStringLiteral("CF"), QStringLiteral("CF")},
+      {QStringLiteral("steel"), QStringLiteral("Steel"), QStringLiteral("Stahl")},
+      {QStringLiteral("material-2"), QString(), QStringLiteral("material-2")},
+      {QString(), QString(), QStringLiteral("No material")},
+  }};
+  for (const Case& each : cases) {
+    const QJsonArray alone{box(QStringLiteral("F1.b0"), QStringLiteral("Body1"), each.id, 7.85, {0, 0, 0},
+                               {20, 20, 20}, each.name)};
+    const PropertiesReport one = propertiesReport(QJsonObject{{QStringLiteral("bodies"), alone}}, translated);
+    CHECK(propertiesGroups(one.bodies.front(), kMm).physical[0].second == each.shown);
+    CHECK(propertiesCopyText(one, kMm).split(QLatin1Char('\n')).value(1) == QStringLiteral("Material\t") + each.shown);
+  }
 }
 
 // A material's rows as the answer gives them.
@@ -587,6 +635,8 @@ void massOverrideTests() {
   CHECK(report.rows.size() == 3);
   CHECK(report.bodies[0].coveredBy == QStringLiteral("Battery"));
   CHECK(!report.bodies[0].hasMass);
+  // The battery is one body: its row shows what it weighs (mitcad#8185).
+  CHECK(propertiesRowCells(report, 0, kMm).value(3) == kept("0.250_kg (manual)"));
   CHECK(report.bodies[2].manualMass && report.bodies[2].hasMass);
   CHECK(propertiesRowCells(report, 2, kMm).value(3) == kept("0.300_kg (manual)"));
   const PropertiesGroups servoGroups = propertiesGroups(report.bodies[2], kMm);
@@ -611,6 +661,61 @@ void massOverrideTests() {
   CHECK(summaryGrams.contains(qMakePair(QStringLiteral("Mass of Battery"), kept("250.000_g (manual)"))));
 }
 
+// Parts placed several times (mitcad#8185, GitHub #2184): a steel part of
+// 8000 mm³ whose component weighs 2 kg by hand is placed twice, and 3 kg were
+// entered at a third placement; a pack of two bodies weighs 1 kg by hand. The
+// rows and Copy show what each part weighs, as the totals count it, and never
+// a share of the pack's mass as a body's.
+void placedMassTests() {
+  const auto placed = [](const QString& name, const QString& material, double x, int coveredBy, double counted) {
+    QJsonObject body = box(QStringLiteral("F2.b0"), name, material, 7.85, {x, 0, 0}, {x + 20, 20, 20});
+    body.insert(QStringLiteral("covered_by"), coveredBy);
+    body.insert(QStringLiteral("counted_mass"), counted);
+    return body;
+  };
+  const auto group = [](const QString& name, double mass, int bodies) {
+    return QJsonObject{{QStringLiteral("target"), QJsonObject{{QStringLiteral("name"), name}}},
+                       {QStringLiteral("mass"), mass},
+                       {QStringLiteral("center_of_mass"), xyz(7, 0, 5)},
+                       {QStringLiteral("manual"), QJsonArray{QStringLiteral("mass"), QStringLiteral("center")}},
+                       {QStringLiteral("bodies"), bodies}};
+  };
+  const QString part = QStringLiteral("Part");
+  const QString steel = QStringLiteral("steel");
+  const QString pack = QStringLiteral("Pack");
+  const QJsonObject answer{
+      {QStringLiteral("bodies"),
+       QJsonArray{placed(part, steel, 0, 0, 2), placed(part, steel, 50, 1, 2), placed(part, steel, 100, 2, 3),
+                  placed(QStringLiteral("Cell"), QString(), 150, 3, 0.5),
+                  placed(QStringLiteral("Lid"), QString(), 200, 3, 0.5)}},
+      {QStringLiteral("overrides"),
+       QJsonArray{group(part, 2, 1), group(part, 2, 1), group(QStringLiteral("Part:3"), 3, 1), group(pack, 1, 2)}},
+      {QStringLiteral("total"),
+       QJsonObject{{QStringLiteral("mass"), 8}, {QStringLiteral("overridden"), 4}}}};
+  const PropertiesReport report = propertiesReport(answer, kNames);
+  CHECK(report.rows.size() == 3);
+  if (report.rows.size() != 3) {
+    return;
+  }
+  CHECK(propertiesRowCells(report, 0, kMm).value(0) == QStringLiteral("2"));
+  CHECK(propertiesRowCells(report, 0, kMm).value(3) == kept("2.000_kg (manual)"));
+  CHECK(propertiesRowCells(report, 1, kMm).value(0) == QStringLiteral("1"));
+  CHECK(propertiesRowCells(report, 1, kMm).value(3) == kept("3.000_kg (manual)"));
+  CHECK(propertiesRowCells(report, 2, kMm).value(3) == QStringLiteral("Counted in Pack"));
+  const QString copied = propertiesCopyText(report, kMm);
+  // (With plain spaces, for a spreadsheet.)
+  for (const QString& text : {QStringLiteral("\t8.000 kg"), QStringLiteral("\t2.000 kg (manual)\t"),
+                              QStringLiteral("\t3.000 kg (manual)\t"), QStringLiteral("\tCounted in Pack\t")}) {
+    CHECK(copied.contains(text));
+  }
+  CHECK(!copied.contains(QStringLiteral("0.500 kg")));
+  // The part's details have its mass and center, and the calculated mass.
+  const PropertiesGroups details = propertiesGroups(report.bodies[0], kMm);
+  CHECK(details.physical.contains(qMakePair(QStringLiteral("Mass"), kept("2.000_kg (manual)"))));
+  CHECK(details.physical.contains(qMakePair(QStringLiteral("Calculated mass"), kept("0.063_kg"))));
+  CHECK(details.place.contains(qMakePair(QStringLiteral("Center of Mass"), kept("(7, 0, 5)_mm (manual)"))));
+}
+
 } // namespace
 
 int propertiesReportTests() {
@@ -623,6 +728,7 @@ int propertiesReportTests() {
   overrideTests();
   decimalsTests();
   massOverrideTests();
+  placedMassTests();
   return failures;
 }
 MITCAD_UNIT_TEST(propertiesReportTests);

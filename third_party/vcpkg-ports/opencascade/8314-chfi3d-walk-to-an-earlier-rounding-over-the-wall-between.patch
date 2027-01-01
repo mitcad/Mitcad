@@ -1,0 +1,188 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a straight rounding whose cut runs from an earlier rounding over the wall between
+to the boss at its end is walked as far as that earlier one (W-314, left by 8302).
+
+The case is 8302's: a strip's rim on both sides of a boss, the wall beyond the boss turned
+inwards, the rim there rounded first and the other one with 1.5 after it. With 0.9 first at a
+turn of 0.05, or 0.7 at 0.1, the second one lies deeper than the first at the boss's foot. Its
+cut leaves the first one over that one's contact on the turned wall, crosses the wall and
+comes to the boss there. The end was refused.
+
+The cause is the walk, and not the search for the faces at the end. 8295 already finds the
+turned wall in PerformIntersectionAtEnd: the edge between the boss and the first one lies
+under the blend whole, and the face with an edge on each of the two from its end on is put
+between them. So 0.3 first at 0.6 is built, where the contacts on the strip's top cross within
+half the rim's length. Where they cross farther off, ChFi3d_WayToEarlierBlend (8302) lets
+PerformSetOfSurf walk that far only if the blend crosses the edge between the wall at its end
+and the earlier blend. Here it does not, the walk stopped short with its contact on no edge,
+and PerformIntersectionAtEnd refused the end before it looked for faces.
+
+Now the way counts too where the blend covers that edge and one other face, on neither side of
+the blend, has an edge with the wall and one with the earlier blend from a common vertex on,
+and the blend crosses both (ChFi3d_CrossesWallBetween). This is the condition under which
+8295 puts that face in. The crossings are sought between the blend's two contacts: the other
+half of its cylinder crosses the wall's edge farther down whatever the blend does. Where there
+is no such face, or more than one, the end is refused as before. No tolerance is new.
+
+Only a straight rounding is looked at, as in 8302.
+
+It needs 8295 and 8302 before it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 8314.
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -37492,13 +37492,89 @@
+ }
+ 
+ //=======================================================================
++// function : ChFi3d_CrossesWallBetween
++// purpose  : (W-314) A straight rounding covers the edges between the wall theWall at
++//            its end and the earlier blend theEarlier. Whether one other face, on
++//            neither side of it (theF1, theF2), lies between the two there: with an
++//            edge on each from a common vertex on, and the rounding, between its two
++//            contacts (theBlend's bounds), crosses both. Its cut then runs from the
++//            earlier blend over that face to the wall.
++//=======================================================================
++static bool ChFi3d_CrossesWallBetween(const TopoDS_Face&                      theWall,
++                                      const TopoDS_Face&                      theEarlier,
++                                      const TopoDS_Face&                      theF1,
++                                      const TopoDS_Face&                      theF2,
++                                      const ChFiDS_Map&                       theEFMap,
++                                      const occ::handle<GeomAdaptor_Surface>& theBlend)
++{
++  const auto isCrossed = [&theBlend](const TopoDS_Edge& theE) {
++    double                        f = 0., l = 0.;
++    const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(theE, f, l);
++    if (aC.IsNull())
++    {
++      return false;
++    }
++    IntCurveSurface_HInter anInt;
++    anInt.Perform(new GeomAdaptor_Curve(aC, f, l), theBlend);
++    return anInt.IsDone() && anInt.NbPoints() > 0;
++  };
++  const auto isOn = [&theEFMap](const TopoDS_Edge& theE, const TopoDS_Face& theF) {
++    if (BRep_Tool::Degenerated(theE) || !theEFMap.Contains(theE))
++    {
++      return false;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator it(theEFMap(theE)); it.More(); it.Next())
++    {
++      if (it.Value().IsSame(theF))
++      {
++        return true;
++      }
++    }
++    return false;
++  };
++  TopoDS_Face aBetween;
++  for (TopExp_Explorer exG(theWall, TopAbs_EDGE); exG.More(); exG.Next())
++  {
++    const TopoDS_Edge& G = TopoDS::Edge(exG.Current());
++    if (!isOn(G, theWall) || !isCrossed(G))
++    {
++      continue;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator it(theEFMap(G)); it.More(); it.Next())
++    {
++      const TopoDS_Face& N = TopoDS::Face(it.Value());
++      if (N.IsSame(theWall) || N.IsSame(theEarlier) || N.IsSame(theF1) || N.IsSame(theF2))
++      {
++        continue;
++      }
++      for (TopExp_Explorer exH(N, TopAbs_EDGE); exH.More(); exH.Next())
++      {
++        const TopoDS_Edge& H = TopoDS::Edge(exH.Current());
++        TopoDS_Vertex      V;
++        if (H.IsSame(G) || !isOn(H, theEarlier) || !TopExp::CommonVertex(G, H, V) || !isCrossed(H))
++        {
++          continue;
++        }
++        if (!aBetween.IsNull() && !aBetween.IsSame(N))
++        {
++          return false;
++        }
++        aBetween = N;
++      }
++    }
++  }
++  return !aBetween.IsNull();
++}
++
++//=======================================================================
+ // function : ChFi3d_WayToEarlierBlend
+ // purpose  : (W-302) A straight rounding ends at a wall, and the contact on its
+ //            other face, still inside that face where the spine ends, runs on past
+ //            the wall's foot to an earlier blend's edge theArc (ChFi3d_EdgePastFoot).
+ //            Returns how far past the spine's end it crosses theArc, theSide its
+ //            side. 0 where it does not, or where the blend crosses no edge between
+-//            the wall and the earlier blend, so that these two do not end it alone.
++//            the wall and the earlier blend, so that these two do not end it alone,
++//            nor both edges of a face between them (W-314).
+ //=======================================================================
+ static double ChFi3d_WayToEarlierBlend(const TopOpeBRepDS_DataStructure& DStr,
+                                        const occ::handle<ChFiDS_Stripe>& theStripe,
+@@ -37540,7 +37616,8 @@
+   }
+   theSide = 3 - s;
+   // (The wall's edge with the earlier blend is in two where a seam ends on it.)
+-  bool isCrossed = false;
++  bool        isCrossed = false;
++  TopoDS_Face anEarlier;
+   for (TopExp_Explorer ex(aWall, TopAbs_EDGE); ex.More() && !isCrossed; ex.Next())
+   {
+     const TopoDS_Edge& E              = TopoDS::Edge(ex.Current());
+@@ -37551,8 +37628,11 @@
+       {
+         for (NCollection_List<TopoDS_Shape>::Iterator itA(theEFMap(theArc)); itA.More(); itA.Next())
+         {
+-          isBesideTheArc = isBesideTheArc
+-                           || (itA.Value().IsSame(it.Value()) && !it.Value().IsSame(DStr.Shape(SD->Index(theSide))));
++          if (itA.Value().IsSame(it.Value()) && !it.Value().IsSame(DStr.Shape(SD->Index(theSide))))
++          {
++            isBesideTheArc = true;
++            anEarlier      = TopoDS::Face(it.Value());
++          }
+         }
+       }
+     }
+@@ -37565,6 +37645,33 @@
+       isCrossed = anInt.IsDone() && anInt.NbPoints() > 0;
+     }
+   }
++  // (W-314) Those edges whole under the blend, a face between the wall and the earlier
++  // blend may close the end with them: PerformIntersectionAtEnd cuts it by all three.
++  // The blend is taken between its two contacts only: the other half of its cylinder
++  // crosses such a face farther down.
++  if (!isCrossed && !anEarlier.IsNull() && !SD->InterferenceOnS1().PCurveOnSurf().IsNull()
++      && !SD->InterferenceOnS2().PCurveOnSurf().IsNull())
++  {
++    const ChFiDS_FaceInterference& Fi1 = SD->InterferenceOnS1();
++    const ChFiDS_FaceInterference& Fi2 = SD->InterferenceOnS2();
++    const double                   u1  = Fi1.PCurveOnSurf()->Value(Fi1.Parameter(isFirst)).X();
++    const double                   u2  = Fi2.PCurveOnSurf()->Value(Fi2.Parameter(isFirst)).X();
++    if (std::abs(u2 - u1) > Precision::PConfusion())
++    {
++      const occ::handle<GeomAdaptor_Surface> aBetweenContacts =
++        new GeomAdaptor_Surface(DStr.Surface(SD->Surf()).Surface(),
++                                std::min(u1, u2),
++                                std::max(u1, u2),
++                                aS->FirstVParameter(),
++                                aS->LastVParameter());
++      isCrossed = ChFi3d_CrossesWallBetween(aWall,
++                                            anEarlier,
++                                            TopoDS::Face(DStr.Shape(SD->IndexOfS1())),
++                                            TopoDS::Face(DStr.Shape(SD->IndexOfS2())),
++                                            theEFMap,
++                                            aBetweenContacts);
++    }
++  }
+   return isCrossed ? ChFi3d_StraightWayToEdge(DStr, SD->Interference(theSide), isFirst, theArc) : 0.;
+ }
+ 

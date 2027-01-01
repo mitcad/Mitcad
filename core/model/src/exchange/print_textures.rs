@@ -13,7 +13,9 @@
 //!   Round a cylinder's axis unrolled, the image's width round it, or along
 //!   it where the texture follows the grain and the grain runs along the
 //!   axis; round a full cylinder the repeat is changed to a whole number of
-//!   turns, whatever the texture's rotation, so that no step shows. A body
+//!   turns, whatever the texture's rotation, so that no step shows. An image
+//!   laid around an axis (`Projection::Rings`, mitcad#8222) lies so on both
+//!   (`appearance::ring_faces`). A body
 //!   placed several times has one mesh: it takes the grain's place of its
 //!   first shown placement.
 //! - **The image** is read as brightness between its pixels in a straight
@@ -715,6 +717,23 @@ impl<K: Kernel> Document<K> {
             &path.join("/"),
         ));
         let grain = self.body_grain(uid);
+        // Where images around an axis lie (mitcad#8222), when a face has
+        // one.
+        let around = |look: &Option<&Appearance>| {
+            height_map(*look).is_some_and(|t| t.projection == Projection::Rings)
+        };
+        let rings = if shown.iter().any(around) {
+            let triangles: Vec<Vec<_>> = faces
+                .iter()
+                .map(|face| {
+                    let corners = |&t| mesh_tools::corners(mesh, t);
+                    face.triangles.iter().map(corners).collect()
+                })
+                .collect();
+            crate::appearance::ring_faces(&triangles, grain)
+        } else {
+            Vec::new()
+        };
         // Paths are relative to the design's folder, which the document
         // knows once it is saved or opened.
         let own_folder = self.source_directory();
@@ -766,6 +785,15 @@ impl<K: Kernel> Document<K> {
                 projection: texture.projection,
                 ..Texture::default()
             };
+            if texture.projection == Projection::Rings {
+                let ring = rings[i];
+                let height = Box::new(move |p: [f64; 3]| {
+                    let at = ring.point(p, texture.size[0]);
+                    depth * image.at(super::usdz::repeats_at(&texture, at))
+                });
+                out.insert(i as u32, ReliefFace { surface, height });
+                continue;
+            }
             let height: Box<dyn Fn([f64; 3]) -> f64> = match surface {
                 ReliefSurface::Plane { normal, .. } => Box::new(move |p| {
                     let at = super::usdz::projected(&texture, p, normal, Some(&axes), offset);

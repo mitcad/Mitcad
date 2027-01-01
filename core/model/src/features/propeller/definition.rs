@@ -21,7 +21,8 @@ use crate::sketch::airfoil::AirfoilProfile;
 pub const MAX_STATIONS: usize = 40;
 
 /// Which way the propeller turns, seen from behind: looking the way it
-/// pulls, along the placement's normal.
+/// pulls, along the placement's normal; of a wind turbine looking into the
+/// wind.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Rotation {
@@ -31,17 +32,37 @@ pub enum Rotation {
 }
 
 impl Rotation {
-    pub(super) fn is_default(&self) -> bool {
+    pub(in crate::features) fn is_default(&self) -> bool {
         *self == Self::default()
     }
 
     /// +1 when it turns by the right-hand rule about the direction it
     /// pulls in, -1 when against it.
-    pub(super) fn sign(self) -> f64 {
+    pub(in crate::features) fn sign(self) -> f64 {
         match self {
             Self::Clockwise => 1.0,
             Self::Counterclockwise => -1.0,
         }
+    }
+}
+
+/// What the blades are for (mitcad#8139). Every station, chord, angle and
+/// profile means the same for both; only the profiles' camber is turned over:
+/// a propeller's blade bulges the way it pulls, a wind turbine's away from
+/// the wind, which comes from there.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PropellerUse {
+    /// A motor turns it and it pulls along the placement's normal.
+    #[default]
+    Propeller,
+    /// The wind turns it, and blows against the placement's normal.
+    WindTurbine,
+}
+
+impl PropellerUse {
+    pub(super) fn is_default(&self) -> bool {
+        *self == Self::default()
     }
 }
 
@@ -80,6 +101,17 @@ pub enum BladeSection<P = ParamId> {
         #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
         profile: Option<Box<AirfoilProfile<P>>>,
     },
+    /// A plate of the same thickness all along, bent to a height of
+    /// `camber_ratio` (left out: flat) at `camber_position_ratio` of the
+    /// chord (left out: its middle): mitcad#8138.
+    Plate {
+        chord: P,
+        thickness: P,
+        #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+        camber_ratio: Option<P>,
+        #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+        camber_position_ratio: Option<P>,
+    },
 }
 
 impl<P> BladeSection<P> {
@@ -103,11 +135,32 @@ impl<P> BladeSection<P> {
                     .map(|p| p.map_params(&format!("{prefix}.profile"), f).map(Box::new))
                     .transpose()?,
             },
+            Self::Plate {
+                chord,
+                thickness,
+                camber_ratio,
+                camber_position_ratio,
+            } => BladeSection::Plate {
+                chord: f(&format!("{prefix}.chord"), chord)?,
+                thickness: f(&format!("{prefix}.thickness"), thickness)?,
+                camber_ratio: option(prefix, "camber_ratio", camber_ratio.as_ref(), f)?,
+                camber_position_ratio: option(
+                    prefix,
+                    "camber_position_ratio",
+                    camber_position_ratio.as_ref(),
+                    f,
+                )?,
+            },
         })
     }
 
     pub fn is_circle(&self) -> bool {
         matches!(self, Self::Circle { .. })
+    }
+
+    /// A circle or an ellipse.
+    pub fn is_round(&self) -> bool {
+        matches!(self, Self::Circle { .. } | Self::Ellipse { .. })
     }
 }
 
@@ -131,10 +184,20 @@ pub struct BladeStation<P = ParamId> {
     pub radius_ratio: Option<P>,
     pub section: BladeSection<P>,
     /// The chord's angle to the plane of rotation, positive with the
-    /// leading edge ahead in the direction the propeller pulls. Of every
+    /// leading edge ahead in the direction the propeller pulls, or into a
+    /// wind turbine's wind. Of every
     /// station that is no circle, and of none with a constant `pitch`.
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub blade_angle: Option<P>,
+    /// How far the section lies behind the blade's straight axis in the
+    /// plane of rotation, against the way the blade moves; negative: ahead.
+    /// Left out: 0 (mitcad#8138).
+    #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+    pub sweep: Option<P>,
+    /// How far it lies along the shaft, the way the propeller pulls;
+    /// negative: the other way. Left out: 0.
+    #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+    pub lean: Option<P>,
 }
 
 impl<P> BladeStation<P> {
@@ -152,6 +215,8 @@ impl<P> BladeStation<P> {
             radius_ratio,
             section: self.section.map_params(&prefix, f)?,
             blade_angle: option(&prefix, "blade_angle", self.blade_angle.as_ref(), f)?,
+            sweep: option(&prefix, "sweep", self.sweep.as_ref(), f)?,
+            lean: option(&prefix, "lean", self.lean.as_ref(), f)?,
         })
     }
 
@@ -185,6 +250,9 @@ pub enum BladeTip<P = ParamId> {
     /// Square to the blade's axis.
     #[default]
     Flat,
+    /// On the cylinder of the diameter about the shaft's axis, so that the
+    /// gap to a round duct is the same along the whole tip (mitcad#8138).
+    Cylindrical,
     /// Square, with its two corners rounded by about `length`.
     Rounded {
         length: P,
@@ -219,13 +287,14 @@ impl<P> BladeTip<P> {
         matches!(self, Self::Flat)
     }
 
-    pub(super) fn map_params<Q, E>(
+    pub(in crate::features) fn map_params<Q, E>(
         &self,
         f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
     ) -> Result<BladeTip<Q>, E> {
         const REFERENCE: &str = "chord_reference_ratio";
         Ok(match self {
             Self::Flat => BladeTip::Flat,
+            Self::Cylindrical => BladeTip::Cylindrical,
             Self::Rounded {
                 length,
                 chord_reference_ratio,
@@ -303,10 +372,13 @@ pub fn next_station_id<'a>(ids: impl IntoIterator<Item = &'a str>) -> String {
     format!("s{}", last.saturating_add(1))
 }
 
-/// Gives the stations of a propeller read without ids theirs, in their
+/// Gives the stations of a propeller or a fan read without ids theirs, in their
 /// order: the ones there are stay.
 pub(in crate::features) fn number_stations(def: &mut Map<String, Value>) {
-    if def.get("type").and_then(Value::as_str) != Some("propeller") {
+    if !matches!(
+        def.get("type").and_then(Value::as_str),
+        Some("propeller" | "fan")
+    ) {
         return;
     }
     let Some(Value::Array(stations)) = def.get_mut("stations") else {

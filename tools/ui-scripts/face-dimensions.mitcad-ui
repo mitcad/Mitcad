@@ -10,6 +10,11 @@
 #      both faces; 20 mm gives the body as it was; Undo.
 #   4. Radial Dimension: the boss's wall; the field takes its radius, 5 mm. A
 #      radius of 0 is refused, 6 mm grows the boss about its axis.
+#   5. Linear Dimension by two edges of the base's top: canceled, with OK,
+#      and edited.
+#   6. Face to Move by a click on its edge, from an edge's midpoint and from a
+#      flat face.
+#   7. Linear Dimension from a vertex: with OK, edited, and Undo.
 # Run by tools/ui-face-dimensions-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
@@ -23,7 +28,7 @@ command view.fit
 wait-idle
 mark
 click-pick 'face F1[.]b0/F1:top at'
-wait-log '^Linear Dimension Fixed Face: 1 ' 30
+wait-log '^Linear Dimension Fixed Reference: 1 ' 30
 wait-idle
 mark
 click-pick 'face F1[.]b0/F2:top at'
@@ -48,7 +53,7 @@ wait-log '^Command Linear Dimension started' 30
 wait-idle
 mark
 click-pick 'face F1[.]b0/F1:top at'
-wait-log '^Linear Dimension Fixed Face: 1 ' 30
+wait-log '^Linear Dimension Fixed Reference: 1 ' 30
 wait-idle
 mark
 click-pick 'face F1[.]b0/F2:top at'
@@ -111,4 +116,167 @@ wait-log '^Added radial dimension, radius 6$' 60
 wait-idle 60
 capture wider 'Body \S+ [(]F1[.]b0[)]: volume [0-9.]+ -> ([0-9.]+) mm3' 30
 expect-near ${wider} 53930.973355 1e-6 0.01
+
+# 5. An edge's midpoint to an edge of the base's top (mitcad#8107): from the
+# block's foot at X 30 to the base's right edge at X 60. The field takes their
+# distance, 30 mm; the midpoint is marked and the base's right side, which
+# moves, highlighted. Canceled; then 34 mm with OK, 40 x 10 x 4 more; edited,
+# it opens with the 34 mm and both edges.
+mark
+command solid.linear_dimension
+wait-log '^Command Linear Dimension started' 30
+wait-idle
+mark
+click-pick 'edge F1[.]b0/E[{](?=[^ ]*F1:top[|}])(?=[^ ]*F2:side1[|}])[^ |]*[|][^ |]*[}] at '
+wait-log '^Linear Dimension Fixed Reference: 1 ' 30
+wait-log '^Linear Dimension pick markers: Edge midpoint [(]fixed[)]' 30
+wait-idle
+mark
+click-pick 'edge F1[.]b0/E[{](?=[^ ]*F1:top[|}])(?=[^ ]*F1:side1[|}])[^ |]*[|][^ |]*[}] at '
+wait-log '^Linear Dimension picks added by the inputs highlighted: moved [Ff]ace F1:side1 of F1[.]b0' 30
+wait-log '^Preview Linear Dimension: ok' 60
+wait-idle
+expect-input-text distance '^30( mm)?$'
+mark
+type-in '^Panel Linear Dimension input distance at ' '34 mm'
+wait-log '^Preview Linear Dimension: ok' 60
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/linear-dimension-edges-preview.png'
+mark
+button '^Cancel$'
+wait-idle 60
+expect-model-text '{"query":"measure","a":{"body":"F1.b0"}}' 'a.volume' '^53930[.]97'
+mark
+command solid.linear_dimension
+wait-log '^Command Linear Dimension started' 30
+wait-idle
+mark
+click-pick 'edge F1[.]b0/E[{](?=[^ ]*F1:top[|}])(?=[^ ]*F2:side1[|}])[^ |]*[|][^ |]*[}] at '
+wait-log '^Linear Dimension Fixed Reference: 1 ' 30
+wait-idle
+mark
+click-pick 'edge F1[.]b0/E[{](?=[^ ]*F1:top[|}])(?=[^ ]*F1:side1[|}])[^ |]*[|][^ |]*[}] at '
+wait-log '^Preview Linear Dimension: ok' 60
+wait-idle
+mark
+type-in '^Panel Linear Dimension input distance at ' '34 mm'
+wait-log '^Preview Linear Dimension: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added linear dimension, distance 34$' 60
+wait-idle 60
+capture longer 'Body \S+ [(]F1[.]b0[)]: volume [0-9.]+ -> ([0-9.]+) mm3' 30
+expect-near ${longer} 55530.973355 1e-6 0.01
+wait-log '^Timeline LinearDimension2 at ' 30
+mark
+context-menu-logged '^Timeline LinearDimension2 at ' 'Edit Feature'
+wait-log '^Preview Linear Dimension: ok' 60
+wait-idle
+expect-input-text distance '^34( mm)?$'
+mark
+type-in '^Panel Linear Dimension input distance at ' '30 mm'
+wait-log '^Preview Linear Dimension: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F6' 60
+wait-idle 60
+expect-model-text '{"query":"measure","a":{"body":"F1.b0"}}' 'a.volume' '^53930[.]97'
+
+# 6. Face to Move by an edge of it (mitcad#8201). From the base's top the
+# block's upper right edge gives its top, the one parallel face. From the
+# midpoint of the base's right edge at X 60 the same edge gives, seen from the
+# right, the block's right side at X 30, which faces the view: 30 mm. Canceled.
+mark
+command solid.linear_dimension
+wait-log '^Command Linear Dimension started' 30
+command view.right
+wait-idle
+mark
+move-view-point 60,20,10
+wait-log '^Linear Dimension pick markers: Edge midpoint provisional [(]fixed[)]' 30
+wait-idle
+mark
+click-pick 'edge F1[.]b0/E[{](?=[^ ]*F1:top[|}])(?=[^ ]*F1:side1[|}])[^ |]*[|][^ |]*[}] at '
+wait-log '^Linear Dimension Fixed Reference: 1 edge ' 30
+wait-idle
+mark
+click-pick 'edge F1[.]b0/E[{](?=[^ ]*F2:top[|}])(?=[^ ]*F2:side1[|}])[^ |]*[|][^ |]*[}] at '
+wait-log '^Linear Dimension Face to Move: 1 face \[face F2:side1 of F1[.]b0\]' 30
+wait-log '^Preview Linear Dimension: ok' 60
+wait-idle
+expect-input-text distance '^30( mm)?$'
+mark
+button '^Cancel$'
+wait-idle 60
+mark
+command solid.linear_dimension
+wait-log '^Command Linear Dimension started' 30
+command view.home
+wait-idle
+command view.fit
+wait-idle
+mark
+click-pick 'face F1[.]b0/F1:top at'
+wait-log '^Linear Dimension Fixed Reference: 1 face ' 30
+wait-idle
+mark
+click-pick 'edge F1[.]b0/E[{](?=[^ ]*F2:top[|}])(?=[^ ]*F2:side1[|}])[^ |]*[|][^ |]*[}] at '
+wait-log '^Linear Dimension Face to Move: 1 face \[face F2:top of F1[.]b0\]' 30
+wait-log '^Preview Linear Dimension: ok' 60
+wait-idle
+expect-input-text distance '^24( mm)?$'
+mark
+button '^Cancel$'
+wait-idle 60
+
+# 7. From a vertex (mitcad#8201): the block's foot at X 30 to its top, 24 mm.
+# 26 mm with OK, 30 x 40 x 2 more; edited, it opens with the 26 mm and the
+# vertex; 24 mm gives the body as it was; Undo.
+mark
+command solid.linear_dimension
+wait-log '^Command Linear Dimension started' 30
+wait-idle
+mark
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:top[|}])(?=[^ ]*F2:side1[|}])[^ ]*[}] at '
+wait-log '^Linear Dimension Fixed Reference: 1 vertex ' 30
+wait-log '^Linear Dimension pick markers: Point [(]fixed[)]' 30
+wait-idle
+mark
+click-pick 'face F1[.]b0/F2:top at'
+wait-log '^Preview Linear Dimension: ok' 60
+wait-idle
+expect-input-text distance '^24( mm)?$'
+mark
+type-in '^Panel Linear Dimension input distance at ' '26 mm'
+wait-log '^Preview Linear Dimension: ok' 60
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/linear-dimension-vertex-preview.png'
+mark
+button '^OK$'
+wait-log '^Added linear dimension, distance 26$' 60
+wait-idle 60
+capture taller 'Body \S+ [(]F1[.]b0[)]: volume [0-9.]+ -> ([0-9.]+) mm3' 30
+expect-near ${taller} 56330.973355 1e-6 0.01
+wait-log '^Timeline LinearDimension3 at ' 30
+mark
+context-menu-logged '^Timeline LinearDimension3 at ' 'Edit Feature'
+wait-log '^Preview Linear Dimension: ok' 60
+wait-log '^Linear Dimension pick markers: Point [(]fixed[)]' 30
+wait-idle
+expect-input-text distance '^26( mm)?$'
+mark
+type-in '^Panel Linear Dimension input distance at ' '24 mm'
+wait-log '^Preview Linear Dimension: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F7' 60
+wait-idle 60
+expect-model-text '{"query":"measure","a":{"body":"F1.b0"}}' 'a.volume' '^53930[.]97'
+mark
+command edit.undo
+wait-idle 60
+expect-model-text '{"query":"measure","a":{"body":"F1.b0"}}' 'a.volume' '^56330[.]97'
 expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

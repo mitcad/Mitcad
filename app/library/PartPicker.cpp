@@ -61,6 +61,7 @@
 #include "../framework/WindowStyle.hpp"
 #include "../mcp/LogNames.hpp"
 #include "../platform/MacDialogs.hpp"
+#include "JunctionParts.hpp"
 #include "MountFrames.hpp"
 #include "OptionChooser.hpp"
 #include "PartFavourites.hpp"
@@ -613,13 +614,17 @@ QList<PickerPart> pickerParts(const QJsonObject& answer) {
     part.key = partId(part);
     parts.append(part);
   }
-  // The connections that nearly fit (mitcad#7472), as they are listed.
+  // The refused connections (mitcad#7472), as they are listed.
   for (const QJsonValue& value : answer.value(QStringLiteral("refused_connections")).toArray()) {
     const QJsonObject entry = value.toObject();
     PickerPart part = pickerPart(entry);
     part.key = QStringLiteral("connection:") + part.key;
     part.groups = {connectionGroup()};
     part.refused = str(entry, "reason").isEmpty() ? QObject::tr("does not fit") : str(entry, "reason");
+    if (const QString needs = cloudlibrary::needsMitcadOf(entry); !needs.isEmpty()) {
+      part.refused = needs;
+      part.refusedVersion = true;
+    }
     parts.append(part);
   }
   return parts;
@@ -709,10 +714,9 @@ QList<PickerPart> pickerParts(const QVector<build::Part>& parts) {
   return out;
 }
 
-QList<PickerPart> buildCandidates(const QJsonObject& fields) {
-  QJsonObject request = fields;
-  request.insert(QStringLiteral("cmd"), QStringLiteral("library_build_candidates"));
-  const QJsonObject answer = libraryCommand(request);
+QList<PickerPart> waitingAtJunction(const QJsonObject& junction) {
+  const QJsonObject answer = libraryCommand({{QStringLiteral("cmd"), QStringLiteral("library_build_candidates")},
+                                             {QStringLiteral("junction"), junction}});
   if (answer.contains(QStringLiteral("error"))) {
     qWarning().noquote() << QStringLiteral("Part picker: no candidates: %1")
                                 .arg(answer.value(QStringLiteral("error"))
@@ -720,7 +724,10 @@ QList<PickerPart> buildCandidates(const QJsonObject& fields) {
                                          .value(QStringLiteral("message"))
                                          .toString());
   }
-  return pickerParts(answer);
+  QList<PickerPart> waiting = pickerParts(fittingAnswer(answer));
+  // Those that can be placed are the catalog's, with its keys.
+  waiting.removeIf([](const PickerPart& part) { return part.refused.isEmpty(); });
+  return waiting;
 }
 
 // ---------------------------------------------------------------------------
@@ -1437,11 +1444,21 @@ EmptyText PartGrid::sayEmpty(EmptyFacts facts) {
   facts.elsewhere = m_elsewhere;
   facts.hiddenElsewhere = m_hiddenElsewhere;
   const EmptyText text = emptyList(facts);
+  placeEmpty();
   m_empty->showText(text);
+  m_filters->setListShowsAll(text.action == EmptyAction::ShowAll);
   return text;
 }
 
-void PartGrid::clearEmpty() { m_empty->clear(); }
+void PartGrid::clearEmpty() {
+  m_empty->clear();
+  m_filters->setListShowsAll(false);
+}
+
+void PartGrid::placeEmpty() {
+  const int tiles = m_model->rowCount();
+  m_empty->leaveTop(tiles > 0 ? m_view->visualRect(m_model->index(tiles - 1)).bottom() + 1 : 0);
+}
 
 void PartGrid::toggleStar() {
   if (!m_current.isEmpty()) {
@@ -2173,7 +2190,7 @@ void PartGrid::setCorrected(const QString& words) {
     return;
   }
   m_correctedTo = words;
-  m_corrected->setText(words.isEmpty() ? QString() : tr("Showing results for \"%1\"").arg(words));
+  m_corrected->setText(words.isEmpty() ? QString() : correctedSearchText(words));
   m_corrected->setVisible(!words.isEmpty());
   if (!words.isEmpty()) {
     qInfo().noquote() << QStringLiteral("Part picker search read as '%1'").arg(words);
@@ -2304,11 +2321,18 @@ void PartGrid::refill(bool notify) {
                            .arg(shown.size())
                            .arg(shown.isEmpty() ? QStringLiteral("-") : tileLabel(shown.first()));
   logTiles(false);
-  if (!shown.isEmpty()) {
-    m_empty->clear();
+  // No component to choose from at all, only None or nothing (mitcad#8172).
+  const bool none = std::none_of(m_parts.cbegin(), m_parts.cend(),
+                                 [](const PickerPart& part) { return !part.library.isEmpty(); });
+  const QString nothing = none ? m_nothing : QString();
+  const QString problem = none ? m_problem : QString();
+  if (!shown.isEmpty() && nothing.isEmpty() && problem.isEmpty()) {
+    clearEmpty();
   } else if (!m_externalSearch && m_partsSet) {
     EmptyFacts facts;
-    facts.noLibrary = m_parts.isEmpty() && !anyLibraryFetched();
+    facts.nothing = nothing;
+    facts.problem = problem;
+    facts.noLibrary = nothing.isEmpty() ? m_parts.isEmpty() && !anyLibraryFetched() : !anyLibraryRead();
     qInfo().noquote() << QStringLiteral("Part picker empty: %1").arg(logname::text(sayEmpty(facts).log));
   }
   if (m_model->rowOf(before) >= 0) {
@@ -2461,6 +2485,9 @@ void PartGrid::setTileSize(int size) {
   m_model->setTileSize(m_tile);
   m_view->setIconSize(QSize(m_tile, m_tile));
   m_view->setGridSize(tileBox(m_tile, m_view->fontMetrics()) + QSize(6, 6));
+  if (m_empty != nullptr && m_empty->isVisible()) {
+    placeEmpty();
+  }
 }
 
 void PartGrid::showHover(const QModelIndex& index, const QPoint& global) {
@@ -2766,6 +2793,7 @@ void PartPicker::ask(const PickerRequest& request) {
   if (m_designStale) {
     readDesign();
   }
+  m_grid->setNothing(request.nothing, request.problem);
   if (another) {
     m_grid->setOtherParts(request.parts);
   } else {
@@ -2806,6 +2834,12 @@ void PartPicker::setParts(const QList<PickerPart>& parts, const QString& current
   if (!current.isEmpty()) {
     m_grid->setCurrent(current);
   }
+}
+
+void PartPicker::setNothing(const QString& nothing, const QString& problem) {
+  m_request.nothing = nothing;
+  m_request.problem = problem;
+  m_grid->setNothing(nothing, problem);
 }
 
 void PartPicker::refreshParts(const QList<PickerPart>& parts) {
@@ -2886,6 +2920,14 @@ void PartPicker::commandEnded(const QString& ended) {
     qInfo().noquote() << QStringLiteral("Part picker closed with %1").arg(ended);
     closeDesignWindow(this);
   }
+}
+
+void PartPicker::inputHidden(const QString& command, const QString& input) {
+  if (command != m_request.command || input != m_request.input || (!isVisible() && !hiddenWithDesign(this))) {
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Part picker closed: %1 hides %2").arg(command, input);
+  closeDesignWindow(this);
 }
 
 bool PartPicker::isPinned() const { return m_pin->isChecked(); }

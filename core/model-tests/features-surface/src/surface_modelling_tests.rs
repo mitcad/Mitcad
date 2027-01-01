@@ -635,6 +635,40 @@ fn a_trim_keeps_the_pieces_the_points_pick() {
     );
 }
 
+/// Keep All Pieces (mitcad#8120): no keep points, saved with the design;
+/// neither with keep points nor with nothing said about the pieces.
+#[test]
+fn a_trim_keeps_all_pieces_without_points() {
+    let (mut b, walls) = block_and_walls();
+    let uid = add(
+        &mut b.doc,
+        json!({"type": "trim_surface", "body": walls, "tool": "xz", "keep_all": true}),
+    );
+    ok(&b.doc, uid);
+    let spec = "trim_surface(plane, all pieces, extend true)";
+    assert_eq!(specs(&b.doc, "trim_surface").last().unwrap(), spec);
+    let saved = b.doc.to_json();
+    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
+    assert_eq!(loaded.to_json(), saved);
+    loaded.recompute();
+    ok(&loaded, uid);
+    assert_eq!(specs(&loaded, "trim_surface").last().unwrap(), spec);
+    for (value, expected) in [
+        (
+            json!({"type": "trim_surface", "body": walls, "tool": "xz", "keep_all": true,
+                   "keep": [[0, 30, 5]]}),
+            "leave out the keep points",
+        ),
+        (
+            json!({"type": "trim_surface", "body": walls, "tool": "xz"}),
+            "no point picks",
+        ),
+    ] {
+        let error = refused(&mut b.doc, value);
+        assert!(error.contains(expected), "{error}");
+    }
+}
+
 #[test]
 fn untrim_restores_a_face_as_a_new_body_or_in_place() {
     let (mut b, walls) = block_and_walls();

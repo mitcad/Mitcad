@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/files/MainWindowEditInPlace.cpp app/files/MainWindowProjectBom.cpp
+# check-all sources: app/files/MainWindowEditInPlace.cpp app/files/MainWindowProjectBom.cpp app/files/MainWindowSaveComponent.cpp
 # check-all sources: app/cloud/CloudController.cpp app/cloud/CloudController.hpp app/cloud/MainWindowCloud.cpp
 # check-all sources: core/cloud/src/api.rs core/cloud/src/workcopy.rs core/cloud/src/fake core/ffi/src/cloud.rs
 # check-all sources: tools/cli tools/ui-scripts/cloud-edit-in-place-lock.mitcad-ui
@@ -18,6 +18,8 @@
 #      the project lists both read-only.
 #   3. The service out of reach: the mode starts; back again, its save is
 #      uploaded and the lock is held until Finish.
+#   4. A new component in its own file, edited in place while its file is
+#      uploaded: the lock of that upload is held until Finish.
 # The test's files are in the library's data folder, which ui_cleanup
 # removes.
 # Usage: tools/ui-cloud-edit-in-place-lock-test.sh
@@ -66,24 +68,25 @@ done
 control grant '{"as": "ada@example.invalid", "path": "motor-mount.mitcad", "role": "reader"}'
 echo "ok   the stand-in service at $SERVICE has the assembly and the designs it links"
 
-# shaft_is holder versions: who holds the shaft's edit lock at the service
-# ("" nobody) and how many versions it has.
-shaft_is() {
+# design_is name holder versions: who holds the edit lock of name.mitcad at
+# the service ("" nobody) and how many versions it has.
+design_is() {
   curl -s -f -X POST "$SERVICE/fake/state" > "$WORK/state.json" || ui_fail "the stand-in does not answer"
-  python3 -I - "$WORK/state.json" "$1" "$2" << 'PY' || ui_fail "the shaft at the service is not as expected"
+  python3 -I - "$WORK/state.json" "$1.mitcad" "$2" "$3" << 'PY' || ui_fail "$1.mitcad at the service is not as expected"
 import json
 import sys
 
-state, holder, versions = sys.argv[1:4]
+state, name, holder, versions = sys.argv[1:5]
 with open(state, encoding="utf-8") as text:
-    shaft = next(f for f in json.load(text)["files"] if f["name"] == "shaft.mitcad")
-print("shaft.mitcad:", shaft["versions"], "versions, lock", shaft["lock"])
-if (shaft["lock"] or "") != holder:
+    design = next(f for f in json.load(text)["files"] if f["name"] == name)
+print(f"{name}:", design["versions"], "versions, lock", design["lock"])
+if (design["lock"] or "") != holder:
     sys.exit(f"expected its edit lock with {holder or 'nobody'}")
-if shaft["versions"] != int(versions):
+if design["versions"] != int(versions):
     sys.exit(f"expected {versions} versions")
 PY
 }
+shaft_is() { design_is shaft "$1" "$2"; }
 
 # reached file what: the steps came to the screenshot `file`.
 reached() {
@@ -103,7 +106,7 @@ export MITCAD_TEST_CLOUD_BROWSER="curl -s -L -o /dev/null"
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$here/ui-scripts/cloud-edit-in-place-lock.mitcad-ui
 ui_start_display
-ui_start_app --ui=qt --no-mcp
+ui_start_app --ui=qt --no-mcp --no-native-dialogs
 
 echo "--- 1. The shaft edited in place"
 reached held.png "Edit in Place did not take the edit lock"
@@ -128,6 +131,18 @@ echo ready > "$WORK/out-of-reach"
 reached started.png "Edit in Place did not start with the service out of reach"
 control offline '{"offline": false}'
 echo ready > "$WORK/in-reach"
+reached saved.png "the save made out of reach was not uploaded, or its lock not released at Finish"
+shaft_is "" 3
+echo "ok   the save made out of reach is uploaded and the lock released at Finish"
+
+echo "--- 4. A new component edited in place while its file is uploaded"
+control hold-uploads '{"hold": true}'
+echo ready > "$WORK/upload-held"
+reached new-edited.png "Edit in Place did not start on the new component"
+control hold-uploads '{"hold": false}'
+reached new-held.png "the lock of the new file's upload is not held for Edit in Place"
+design_is Z "Ada Example" 1
+echo ready > "$WORK/new-looked-at"
 for _ in $(seq 1 600); do
   kill -0 "$UI_RUNNER" 2> /dev/null || break
   sleep 0.2
@@ -135,6 +150,6 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail 'the steps timed out'
 wait "$UI_RUNNER" || { tail -40 "$UI_LOG" >&2; ui_fail 'the steps failed'; }
 UI_RUNNER=""
-ui_expect_log 'TestDriver: quit' 'the save made out of reach is uploaded and the lock released at Finish'
-shaft_is "" 3
+ui_expect_log 'TestDriver: quit' "the new component's file is uploaded and its lock released at Finish"
+design_is Z "" 1
 ui_finish "UI MitCad Cloud: the edit lock of a linked design edited in place"

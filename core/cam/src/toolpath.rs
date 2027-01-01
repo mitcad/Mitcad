@@ -224,11 +224,14 @@ impl Toolpath {
 }
 
 /// The controller a machine time is estimated for:
-/// its acceleration (mm/s^2, per axis), the most it may leave the path at
-/// a corner (the G64 P tolerance, mm) and its rapid speed (mm/min).
+/// its acceleration (mm/s^2, per axis), the Z axis's own where it has one,
+/// the most it may leave the path at a corner (the G64 P tolerance, mm) and
+/// its rapid speed (mm/min).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Motion {
     pub accel: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accel_z: Option<f64>,
     pub tolerance: f64,
     pub rapid: f64,
 }
@@ -245,6 +248,7 @@ impl Motion {
     pub fn at_rapid(rapid: f64) -> Motion {
         Motion {
             accel: Motion::ACCEL,
+            accel_z: None,
             tolerance: Motion::TOLERANCE,
             rapid,
         }
@@ -272,6 +276,17 @@ impl Toolpath {
         let mut times = vec![0.0; self.moves.len()];
         let a = motion.accel.max(1e-6);
         let a_n = 0.5 * a;
+        // The acceleration along a direction that goes up or down by `share`
+        // of its length: the general one across, the Z axis's straight up or
+        // down, between them on a slope.
+        let along = |share: f64| match motion.accel_z {
+            Some(z) if share != 0.0 => {
+                let across = (1.0 - share * share).max(0.0) / (a * a);
+                let z = z.max(1e-6);
+                1.0 / (across + share * share / (z * z)).sqrt()
+            }
+            _ => a,
+        };
         // Each move: its length, top speed (mm/s), acceleration along it and
         // its tangents (XY, unit) at the start and the end.
         struct Piece {
@@ -309,7 +324,7 @@ impl Toolpath {
                         index,
                         len,
                         v: (rate / 60.0).max(1e-6),
-                        acc: a,
+                        acc: along(t[2]),
                         t0: t,
                         t1: t,
                     });
@@ -329,7 +344,7 @@ impl Toolpath {
                         index,
                         len,
                         v: (feed / 60.0).min((a_n * r).sqrt()).max(1e-6),
-                        acc: 0.5 * a,
+                        acc: 0.5 * along((to[2] - from[2]) / len),
                         t0: tan(from),
                         t1: tan(to),
                     });
@@ -355,7 +370,10 @@ impl Toolpath {
                 let half = 0.5 * turn;
                 let r = (motion.tolerance * half.cos() / (1.0 - half.cos()))
                     .min(0.5 * p.len.min(q.len) / half.tan());
-                (a_n * r).sqrt()
+                // The speed changes along the corner's middle.
+                let change = [0, 1, 2].map(|k| q.t0[k] - p.t1[k]);
+                let size = dist3(change, [0.0; 3]);
+                (0.5 * along(change[2] / size) * r).sqrt()
             };
             vj[i + 1] = v.min(p.v).min(q.v);
         }
@@ -378,6 +396,37 @@ impl Toolpath {
             };
         }
         times
+    }
+
+    /// Slows the moves that go straight up or down at a feed meant for going
+    /// across to `most` (mm/min), the machine's maximum Z feed: a lift, or
+    /// the way down onto floor already cut. With `ramps` the sloping ones
+    /// too, slowed until they go up or down at `most`. A move at one of the
+    /// feeds `down`, which say how fast the tool goes down, stays as it is,
+    /// for the machine check to tell. The path stays the same.
+    pub fn hold_vertical(&mut self, most: f64, ramps: bool, down: &[f64]) {
+        let mut at: Option<P3> = None;
+        for m in &mut self.moves {
+            let Some(from) = at.replace(m.to()) else {
+                continue;
+            };
+            let vertical = vertical_feed(from, m);
+            if vertical <= most {
+                continue;
+            }
+            let straight = matches!(m, Move::Line { to, .. }
+                if (to[0] - from[0]).hypot(to[1] - from[1]) < 1e-9);
+            if let Move::Line { feed, .. } | Move::Arc { feed, .. } = m
+                && (straight || ramps)
+                && !down.contains(feed)
+            {
+                *feed = if straight {
+                    most
+                } else {
+                    *feed * most / vertical
+                };
+            }
+        }
     }
 }
 
@@ -431,6 +480,21 @@ pub fn move_length(from: P3, m: &Move) -> f64 {
             let sweep = arc_sweep([from[0], from[1]], [to[0], to[1]], center, ccw).abs();
             (r * sweep).hypot(to[2] - from[2])
         }
+    }
+}
+
+/// How fast a cutting move from `from` goes up or down (mm/min): of its feed
+/// the share its height is of its length ([`move_length`]), on a ramp or a
+/// helix too; 0 for a rapid and a move of no length.
+pub fn vertical_feed(from: P3, m: &Move) -> f64 {
+    let (Move::Line { to, feed } | Move::Arc { to, feed, .. }) = *m else {
+        return 0.0;
+    };
+    let length = move_length(from, m);
+    if length < 1e-9 {
+        0.0
+    } else {
+        feed * (to[2] - from[2]).abs() / length
     }
 }
 
@@ -606,6 +670,7 @@ mod tests {
     fn machine_duration_counts_the_speeding_up_and_the_corners() {
         let m = Motion {
             accel: 600.0,
+            accel_z: None,
             tolerance: 0.01,
             rapid: 12000.0,
         };
@@ -644,6 +709,29 @@ mod tests {
         };
         assert!(corner.machine_duration(m) * 60.0 > t + 0.05);
         assert!(corner.machine_duration(m) > corner.duration(12000.0));
+        // A Z axis that speeds up slower: a short way down takes longer, from
+        // rest to rest without reaching its feed; one across takes the same.
+        let slow = Motion {
+            accel_z: Some(100.0),
+            ..m
+        };
+        let down = Toolpath {
+            moves: vec![
+                Move::Rapid {
+                    to: [0.0, 0.0, 0.0],
+                },
+                Move::Line {
+                    to: [0.0, 0.0, -2.0],
+                    feed: 3600.0,
+                },
+            ],
+            ..Default::default()
+        };
+        for (motion, accel) in [(m, 600.0_f64), (slow, 100.0)] {
+            let t = down.machine_duration(motion) * 60.0;
+            assert!((t - 2.0 * (2.0 / accel).sqrt()).abs() < 1e-9, "{t}");
+        }
+        assert_eq!(corner.machine_duration(slow), corner.machine_duration(m));
     }
 
     use super::*;

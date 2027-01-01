@@ -28,7 +28,7 @@ use super::annotations::present;
 use super::assembly_instructions;
 use super::cut_sheets::PartEdit;
 use super::dispatch::named_enum;
-use super::drafting_viewports::set_frame;
+use super::drafting_viewports::{locked, set_frame};
 use super::drawing::ThreadOf;
 use super::drawing_annotations::{
     AddAnnotationCommand, EditAnnotationCommand, KeepModelItemsCommand, ModelItemsCommand,
@@ -67,8 +67,8 @@ use mitcad_model_drawing::convention::ThreadInput;
 use mitcad_model_drawing::def::{
     ARROW_REACH, Annotations, BreakDirection, Drawing, DrawingDefaults, DrawingSheet, DrawingView,
     HiddenPlacement, LocalSection, NO_VIEW_OF_DRAFTING, SectionPath, SectionPathKind,
-    SectionPlacement, SectionType, Side, StandardView, Subject, ViewBreak, ViewDirection,
-    ViewFrame, ViewKind, ViewStyle, check_section_depth, section_plane,
+    SectionPlacement, SectionType, SheetScale, Side, StandardView, Subject, ViewBreak,
+    ViewDirection, ViewFrame, ViewKind, ViewStyle, check_section_depth, section_plane,
 };
 use mitcad_model_drawing::internal::{LinkedDrawn, Shading};
 use mitcad_model_drawing::local_boundary::{
@@ -233,6 +233,10 @@ pub(super) struct EditDrawingCommand {
     /// the grid.
     #[serde(default)]
     center_dimension_text: Option<bool>,
+    /// Its Alternate Units (mitcad#8119): `fractional_inches`,
+    /// `feet_inches`, `mm`, `cm`, `m`, `in` or `ft`; `null`: off.
+    #[serde(default, deserialize_with = "present")]
+    alternate_units: Option<Option<mitcad_model::DimensionDisplay>>,
 }
 
 impl EditDrawingCommand {
@@ -261,6 +265,7 @@ impl EditDrawingCommand {
             || self.fraction_precision.is_some()
             || self.dimension_color.is_some()
             || self.center_dimension_text.is_some()
+            || self.alternate_units.is_some()
     }
 }
 
@@ -287,6 +292,9 @@ pub(super) struct SheetCommand {
     units: Option<String>,
     #[serde(default)]
     annotations: Option<Annotations>,
+    /// The sheet's scale (mitcad#8198): as a view's, or `"fit"` for none.
+    #[serde(default)]
+    scale: Option<Value>,
     /// As `add_drawing`'s; a new sheet takes the last one's when left out.
     #[serde(default, deserialize_with = "present")]
     template: Option<Option<Value>>,
@@ -2309,8 +2317,21 @@ fn set_fields(
         // A template's own properties (mitcad#4505), by their names as
         // trimmed; another spelling of a name kept replaces it.
         for (name, value) in t.properties.iter().flatten() {
-            mitcad_model_drawing::template::property_name_problem(name).map_err(ApiError)?;
             let name = name.trim();
+            // One the sheet or its template has already is kept, though its
+            // name is filled in by itself since (mitcad#8131).
+            let had = sheet
+                .title_block
+                .properties
+                .keys()
+                .any(|k| k.trim().eq_ignore_ascii_case(name))
+                || sheet
+                    .template
+                    .as_ref()
+                    .is_some_and(|t| t.property(name).is_some());
+            if !had {
+                mitcad_model_drawing::template::property_name_problem(name).map_err(ApiError)?;
+            }
             sheet
                 .title_block
                 .properties
@@ -2335,6 +2356,53 @@ fn set_fields(
         sheet.annotations = annotations;
     }
     Ok(())
+}
+
+/// A sheet's `scale` in a command (mitcad#8198): a ratio, a number or an
+/// architectural scale is the sheet's from now on, the view that gives the
+/// sheet's scale taking it where there is one; `"fit"` chooses none, for a
+/// sheet whose first base view is to fit it.
+fn scale_sheet(drawing: &mut Drawing, si: usize, value: &Value) -> Result<(), ApiError> {
+    let title = drawing.sheets[si]
+        .title_scale_view()
+        .map(|v| (v.id, v.is_model_space(), v.hidden));
+    match scale_value(value)? {
+        ScaleInput::Given(scale) => {
+            if let Some((id, true, _)) = title
+                && locked(drawing, si, id)
+            {
+                return Err(ApiError(
+                    "the display of the view that gives the sheet's scale is locked: unlock it \
+                     first (Display Locked in its Properties)"
+                        .to_owned(),
+                ));
+            }
+            drawing.sheets[si]
+                .choose_scale(SheetScale {
+                    scale,
+                    notation: scale_notation_of(value),
+                })
+                .map_err(ApiError)?;
+            // A model space view's frame is as large as it shows.
+            if let Some((id, true, false)) = title {
+                set_frame(drawing, si, id, None)?;
+            }
+            Ok(())
+        }
+        ScaleInput::Fit if title.is_none() => {
+            drawing.sheets[si].chosen_scale = None;
+            Ok(())
+        }
+        ScaleInput::Fit => Err(ApiError(
+            "the sheet has views already: give its scale, or fit the view it is taken from"
+                .to_owned(),
+        )),
+        ScaleInput::Parent | ScaleInput::Sheet => Err(ApiError(
+            "a sheet's scale is \"1:2\", \"2:1\", an architectural scale such as 3/4\" = 1', a \
+             positive number, or \"fit\" on a sheet without views"
+                .to_owned(),
+        )),
+    }
 }
 
 /// A command's `template`, when given: the template, or none (`""`, null).
@@ -3017,6 +3085,11 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 if let Some(precision) = c.fraction_precision {
                     changed.defaults.fraction_precision = precision;
                 }
+                // Its Alternate Units (mitcad#8119): every length dimension
+                // without a choice of its own follows.
+                if let Some(alternate) = c.alternate_units {
+                    changed.defaults.alternate_units = alternate;
+                }
                 // Its New Dimension Color (mitcad#6704): for dimensions
                 // added from now on, those there keep theirs.
                 if let Some(color) = c.dimension_color {
@@ -3075,6 +3148,9 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     .min(changed.sheets.len());
                 let label = format!("Add {} to {}", sheet.name, old.name);
                 changed.sheets.insert(at, sheet.into());
+                if let Some(scale) = &c.scale {
+                    scale_sheet(&mut changed, at, scale)?;
+                }
                 self.set_drawing(old.uid, label, changed)?;
                 Ok(json!({"drawing": old.uid, "sheet": at}))
             }
@@ -3098,6 +3174,9 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     c.annotations,
                     resolve_template(&c.template)?,
                 )?;
+                if let Some(scale) = &c.scale {
+                    scale_sheet(&mut changed, index, scale)?;
+                }
                 // A changed projection method turns the projected views:
                 // the sections and details drawn on them follow
                 // (mitcad#729), and they stay in line with their parents.
@@ -4474,6 +4553,15 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             for s in &evaluated.shown {
                 let start = holes.len();
                 holes.extend(self.shown_holes(s, &threads, &mut warnings));
+                // The diameters with a tolerance of their own (mitcad#8219);
+                // a tapped hole's size is its thread's.
+                for h in holes[start..].iter_mut().filter(|h| h.thread.is_none()) {
+                    h.size_words = h
+                        .hole
+                        .face
+                        .as_ref()
+                        .and_then(|face| self.hole_size_words(face, h.hole.diameter, units));
+                }
                 of_body.push((start..holes.len()).collect());
             }
             for (id, own) in &evaluated.view_shown {
@@ -4534,6 +4622,19 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             } else {
                 Vec::new()
             };
+        // Those with a tolerance of their own in the annotations' words
+        // (mitcad#8219).
+        let sketch_words = sketch_dimensions
+            .iter()
+            .enumerate()
+            .filter(|(_, d)| d.tolerance().is_some())
+            .map(|(i, d)| {
+                let units = super::annotations::Units::of_sheet(units);
+                let words =
+                    super::drawing_annotations::retrieved_words(d, units, &drawing.defaults);
+                (i, words)
+            })
+            .collect();
         let mut bodies: Vec<String> = Vec::new();
         // With those a view alone hides (mitcad#6258): only their lines go.
         let hidden = evaluated
@@ -4547,14 +4648,13 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 bodies.push(s.name.clone());
             }
         }
-        // The title block's scale: the first base view's
-        // (`title_scale_view`), as the notes' `{scale}` (mitcad#5145).
+        // The title block's scale: the first base view's, or the one chosen
+        // for a sheet without views (`sheet_scale`, mitcad#8198), as the
+        // notes' `{scale}` (mitcad#5145).
         let scale = super::drawing_templates::title_scale(sheet);
         let mut info = TitleInfo {
             // An architectural scale as it was chosen (mitcad#5022).
-            scale_text: sheet
-                .title_scale_view()
-                .and_then(|v| sheet.scale_notation(v.id)),
+            scale_text: sheet.sheet_scale_notation(),
             title: sheet
                 .title_block
                 .title
@@ -4618,6 +4718,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             arrows,
             holes,
             sketch_dimensions,
+            sketch_words,
             // Under the views' annotations, the boxes of a page of assembly
             // instructions (mitcad#7285).
             annotations: assembly_instructions::boxes(sheet)
@@ -4922,6 +5023,12 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         "table_formats": t.table_formats,
                     })),
                     "units": sheet.units,
+                    // The scale chosen for the sheet itself (mitcad#8198), as
+                    // it is while no base view gives it; null for none.
+                    "chosen_scale": sheet.chosen_scale.as_ref().map(|c| json!({
+                        "scale": c.scale,
+                        "scale_text": c.text(),
+                    })),
                     "annotations": sheet.annotations,
                     "views": current
                         .views
@@ -5088,8 +5195,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     // An architectural scale as it was chosen (mitcad#5022).
                     value["scale"] = json!(
                         sheet
-                            .title_scale_view()
-                            .and_then(|v| sheet.scale_notation(v.id))
+                            .sheet_scale_notation()
                             .unwrap_or_else(|| scale_text(drawn.composed.scale))
                     );
                     value["warnings"] = json!(drawn.composed.warnings);
@@ -5171,6 +5277,8 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             "length_display": drawing.defaults.length_display.name(),
             "fraction_precision": drawing.defaults.fraction_precision(),
             "widths": drawing.defaults.line_widths(),
+            // Its Alternate Units (mitcad#8119): null while off.
+            "alternate_units": drawing.defaults.alternate_units,
             // Its New Dimension Color (mitcad#6704): null for none.
             "dimension_color": drawing.defaults.dimension_color,
             // Center Dimension Text (mitcad#7441).
@@ -5620,6 +5728,16 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             .is_some_and(|s| s.model_space().is_some());
         // At the sheet's scale (mitcad#6965).
         let at_sheet = asked == ScaleInput::Sheet;
+        // The first base view takes the scale chosen for the sheet
+        // (mitcad#8198) as its own, asked for or with no scale given: it is
+        // the sheet's scale from then on. A model space viewport has a scale
+        // already, so only when asked for.
+        let chosen = sheet
+            .first_base_scale()
+            .filter(|_| c.kind == ViewType::Base)
+            .filter(|_| at_sheet || (c.scale.is_none() && !viewport))
+            .cloned();
+        let at_sheet = at_sheet && chosen.is_none();
         // Of a view of the drafting only a detail is made (mitcad#6960).
         let of_drafting = c.kind != ViewType::Base
             && c.parent
@@ -5627,14 +5745,15 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
         if of_drafting && c.kind != ViewType::Detail {
             return Err(ApiError(NO_VIEW_OF_DRAFTING.to_owned()));
         }
-        if viewport && c.scale.is_some() && !at_sheet {
+        if viewport && c.scale.is_some() && asked != ScaleInput::Sheet {
             return Err(ApiError(
                 "a model space viewport is drawn at its subject's `scale`: give no other"
                     .to_owned(),
             ));
         }
-        let scale = match asked {
-            ScaleInput::Given(s) => Some(s),
+        let scale = match (asked, &chosen) {
+            (ScaleInput::Given(s), _) => Some(s),
+            (_, Some(chosen)) if !viewport => Some(chosen.scale),
             _ => None,
         };
         // An architectural scale keeps its notation (mitcad#5022).
@@ -5642,6 +5761,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             .scale
             .as_ref()
             .and_then(scale_notation_of)
+            .or_else(|| chosen.as_ref()?.notation.clone())
             .filter(|_| scale.is_some());
         // Where it goes: its anchor's place, or where its middle goes; with
         // no place given, away from the other views in this direction.
@@ -5650,7 +5770,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
         let mut away: Option<P2> = None;
         // What a base view's recorded bodies stand for (mitcad#3649).
         let mut placed_scope = None;
-        let (kind, subject) = match c.kind {
+        let (kind, mut subject) = match c.kind {
             ViewType::Base => {
                 let direction = match &c.direction {
                     Some(d) => direction_value(d)?,
@@ -5878,6 +5998,9 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 )
             }
         };
+        if let (Some(Subject::ModelSpace { scale, .. }), Some(chosen)) = (&mut subject, &chosen) {
+            *scale = chosen.scale;
+        }
         // Its explode view, and one step of it alone (mitcad#7285).
         drawing_explode_step::check_kind(&kind, c.explode_step)?;
         let explode = drawing_explode(self, c.explode.as_deref(), old.component)?;
@@ -7430,7 +7553,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
     }
 
     fn placements_in(&self, component: ComponentUid) -> Result<Vec<(Placement, bool)>, String> {
-        let assembly = self.assembly();
+        let assembly = self.live_assembly();
         let prefix = assembly
             .paths_to(component)
             .into_iter()

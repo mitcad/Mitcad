@@ -180,25 +180,71 @@ bool MainWindow::isPrintBedFace(const SelectionItem& face, const QStringList& be
 }
 
 void MainWindow::addSimulationResultEntries(QMenu& menu, QStringList& entries) {
-  if (m_mode != Mode::Idle || m_session || m_simulationShown.empty()) {
+  if (m_mode != Mode::Idle || m_session || (m_simulationShown.empty() && !simulateWorkspaceShown())) {
     return;
   }
-  menu.addSeparator();
-  if (QAction* hide = m_registry->action(QStringLiteral("simulate.hide_results"))) {
-    menu.addAction(hide);
-    entries << hide->text().remove(QLatin1Char('&'));
-  }
-  if (simulationMeshEdgesOffered()) {
-    QAction* edges = new QAction(themeIcon(QStringLiteral("grid")), tr("Mesh Edges"), &menu);
-    edges->setCheckable(true);
-    edges->setChecked(simulationMeshEdgesShown());
-    connect(edges, &QAction::triggered, &menu, [this] { toggleSimulationMeshEdges(); });
-    menu.addAction(edges);
-    entries << edges->text();
-    if (edges->isChecked()) {
-      qDebug().noquote() << "Context menu checked: Mesh Edges";
+  // The commands themselves, so that their names and check marks are the
+  // same here as in the RESULTS group (mitcad#8158).
+  bool first = true;
+  for (const char* id : {"simulate.hide_results", "simulate.mesh_edges", "simulate.supports_loads"}) {
+    QAction* action = m_registry->action(QString::fromLatin1(id));
+    if (action == nullptr || !action->isEnabled()) {
+      continue;
+    }
+    if (first) {
+      menu.addSeparator();
+      first = false;
+    }
+    menu.addAction(action);
+    const QString name = action->text().remove(QLatin1Char('&'));
+    entries << name;
+    if (action->isChecked()) {
+      qDebug().noquote() << "Context menu checked:" << name;
     }
   }
+}
+
+std::shared_ptr<void> MainWindow::shareReads(const QString& what) {
+  if (m_queryMemo != nullptr) {
+    return nullptr; // a caller's answers are used as they are
+  }
+  struct Shared {
+    MainWindow* window = nullptr;
+    QString what;
+    QHash<QString, QJsonValue> answers;
+    ReadCount count;
+    QElapsedTimer clock;
+    ~Shared() {
+      window->m_queryMemo = nullptr;
+      window->m_readCount = nullptr;
+      // What the same questions cost when each reads the model, and how often
+      // the whole tree of occurrences was wanted (mitcad#8052): a step that
+      // walks it for each ancestor again shows here, not in the queries.
+      const QString tree = QStringLiteral("{\"query\":\"components\"}");
+      int asked = 0;
+      double anew = 0.0;
+      for (auto it = count.asked.cbegin(); it != count.asked.cend(); ++it) {
+        asked += it.value();
+        anew += it.value() * (static_cast<double>(count.nanoseconds.value(it.key())) / 1e6);
+      }
+      qDebug().noquote() << QStringLiteral("Model reads of the %1: %2 in %3 ms; asked %4 times, %5 ms with each read "
+                                           "anew; components %6 times, %7 ms each")
+                                .arg(what)
+                                .arg(answers.size())
+                                .arg(clock.elapsed())
+                                .arg(asked)
+                                .arg(anew, 0, 'f', 1)
+                                .arg(count.asked.value(tree))
+                                .arg(static_cast<double>(count.nanoseconds.value(tree)) / 1e6, 0, 'f', 2);
+    }
+  };
+  const auto shared = std::make_shared<Shared>();
+  shared->window = this;
+  shared->what = what;
+  shared->clock.start();
+  m_queryMemo = &shared->answers;
+  m_readCount = &shared->count;
+  return shared;
 }
 
 void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const SelectionItem& picked) {
@@ -301,8 +347,9 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
   // The BUILD parts the items belong to: the BUILD submenu is only theirs.
   QVector<build::BuildPart> parts;
   bool allParts = true;
+  build::PartFinder finder(model());
   for (const SelectionItem& item : selection) {
-    const std::optional<build::BuildPart> part = onBody(item) ? build::partOf(item, model()) : std::nullopt;
+    const std::optional<build::BuildPart> part = onBody(item) ? finder.partOf(item) : std::nullopt;
     allParts = allParts && part.has_value();
     if (part && std::none_of(parts.begin(), parts.end(),
                              [&part](const build::BuildPart& other) { return other.component == part->component; })) {
@@ -781,6 +828,16 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
     if (on) {
       qDebug().noquote() << "Context menu checked: Keep Screen Size";
     }
+    // Reset Size and Position (mitcad#8084), as on its Browser row.
+    const QString blocked = m_controller->datumResetBlocked(uid);
+    QAction* reset = new QAction(tr("Reset Size and Position"), &menu);
+    connect(reset, &QAction::triggered, &menu, [this, uid] { m_controller->resetDatumDrawing(uid); });
+    if (!blocked.isEmpty()) {
+      reset->setEnabled(false);
+      reset->setToolTip(blocked);
+      menu.setToolTipsVisible(true);
+    }
+    add(reset);
   }
   // Selectable (mitcad#3292): the rows' Selectable (mitcad#3244) for the
   // selected bodies (in the occurrence they were picked in) and components,

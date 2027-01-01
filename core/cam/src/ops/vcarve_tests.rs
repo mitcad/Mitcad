@@ -128,6 +128,7 @@ pub(super) fn op_of(regions: Vec<Region>) -> VCarveOp {
         preserve_order: false,
         cleared_by: Vec::new(),
         corner_sharpen: false,
+        inlay: None,
     }
 }
 

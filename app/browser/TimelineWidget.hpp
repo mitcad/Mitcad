@@ -420,11 +420,13 @@ signals:
   // FloatingLayout::holdLeftColumn). Not for the strip's marker. Also from
   // a click on a row until the time for a double-click has passed
   // (mitcad#7652): what the click selects can add rows to the Browser, and
-  // the second press then met another row, whose feature opened.
+  // the second press then met another row, whose feature opened. And on
+  // while the pointer is then on the buttons over the list (W-842).
   void listMarkerHeld(bool held);
 
 protected:
   void changeEvent(QEvent* event) override;
+  bool event(QEvent* event) override;
   bool eventFilter(QObject* watched, QEvent* event) override;
   void resizeEvent(QResizeEvent* event) override;
 
@@ -535,6 +537,10 @@ private:
   bool readBodySteps();
   void showFilterMenu();
   void updateFilterButton();
+  // The filter's name in words while it hides features (mitcad#8049):
+  // beside the button (Strip) or on a row of its own (List), cut with "…"
+  // where its room ends; whole in its accessible name and tooltip.
+  void fitFilterScope();
   // The choice of all or the active component saved (mitcad#1662).
   void saveFilter() const;
   // The search (mitcad#179): the field's text changed; the matches found
@@ -621,6 +627,7 @@ private:
   int m_featureCount = 0; // the timeline's features
   int m_hiddenCount = 0;  // of them, the ones the filter hides
   QToolButton* m_filterButton = nullptr;
+  QLabel* m_filterScope = nullptr; // what the filter shows, while it hides features
   QString m_loggedFilter;
   // The search (mitcad#179).
   QToolButton* m_searchButton = nullptr;
@@ -653,6 +660,15 @@ private:
   // The History list's place held after a click on a row (mitcad#7652).
   QTimer* m_listHoldTimer = nullptr;
   void holdListForSecondClick();
+  // That hold goes on past the double-click's time while the pointer is on
+  // the buttons over the list (W-842): the column laid out just then moved
+  // the button away under the pointer, and the press selected a row of the
+  // Browser. This timer runs meanwhile and ends it once the pointer is on none
+  // of them any more; the pointer gone from the timeline or back on the rows
+  // ends it at once.
+  QTimer* m_listButtonsTimer = nullptr;
+  bool pointerOnListButtons() const;
+  void endHoldForButtons();
   // The follow (mitcad#4538): the cause of the one asked for and not done
   // yet (empty: none), and Undo's, Redo's or a playback button's while it
   // moves the marker and refreshes.

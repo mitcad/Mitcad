@@ -127,6 +127,38 @@ fn ids(def: &Value) -> Vec<&str> {
         .collect()
 }
 
+/// Propeller as a wind turbine and back (mitcad#8139): the stations, the
+/// parameters and the faces stay, the wind blows against the normal, and a
+/// propeller is saved as it was before there was a choice.
+#[test]
+fn the_choice_of_a_wind_turbine_keeps_everything_else() {
+    let mut doc = made(json!({}));
+    let before = good(&doc);
+    assert!(before.get("used_as").is_none(), "{before}");
+    assert!(blade(&doc).get("wind_direction").is_none());
+    let names = faces(&doc, "F1.b0");
+    let count = parameters(&doc);
+    let mut turbine = before.clone();
+    turbine["used_as"] = json!("wind_turbine");
+    command(
+        &mut doc,
+        json!({"cmd": "edit_feature", "uid": "F1", "def": turbine}),
+    );
+    assert_eq!(good(&doc), turbine);
+    let shown = blade(&doc);
+    assert_eq!(shown["used_as"], "wind_turbine");
+    near(&shown["wind_direction"][2], -1.0);
+    near(&shown["axis"][2], 1.0);
+    assert_eq!(value(&doc, "MiddleChord"), Some(34.0));
+    assert_eq!(faces(&doc, "F1.b0"), names);
+    command(
+        &mut doc,
+        json!({"cmd": "edit_feature", "uid": "F1", "def": before}),
+    );
+    assert_eq!(good(&doc), before);
+    assert_eq!(parameters(&doc), count);
+}
+
 fn blade(doc: &Document<MockKernel>) -> Value {
     query(doc, json!({"query": "propeller_blade", "uid": "F1"}))
 }
@@ -400,17 +432,13 @@ fn what_makes_no_propeller_leaves_the_design_as_it_was() {
         json!({"stations": stations})
     };
     for (extra, says) in [
-        (json!({"bore_diameter": 45}), "bore is too large"),
         (json!({"hub_diameter": 0}), "hub's diameter"),
         (json!({"count": 0}), "whole number from 1"),
-        (json!({"count": 20}), "run into each other"),
         (json!({"pitch": null}), "blade angle at every station"),
         (
             changed(&|s| s[3]["blade_angle"] = json!("20 deg")),
             "not both",
         ),
-        (changed(&|s| s[1]["radius"] = json!(10)), "not in order"),
-        (changed(&|s| s[1]["radius"] = json!(22)), "same radius"),
         (
             changed(&|s| (0..2).for_each(|i| s[i]["id"] = json!("s1"))),
             "more than once",

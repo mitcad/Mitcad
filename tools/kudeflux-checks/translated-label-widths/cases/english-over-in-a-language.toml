@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: MIT
+about = "the English name is over the room and there is no short label: not told in each language"
+want = []
+
+[[args]]
+path = "app/translations/mitcad_da.ts"
+text = '''
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="da">
+<context>
+    <name>QObject</name>
+    <message>
+        <source>Pose Component</source>
+        <translation>Positionér komponent</translation>
+    </message>
+</context>
+</TS>
+'''
+
+[host.files]
+"app/framework/RibbonLabels.cpp" = '''
+const std::pair<const char*, const char*> kShortLabels[] = {
+};
+const std::pair<const char*, const char*> kEdgeNameLabels[] = {
+};
+'''
+"app/commands/MoveCommands.cpp" = '''
+CommandDef poseCommand() {
+  CommandDef def;
+  def.id = QStringLiteral("assemble.pose");
+  def.name = QObject::tr("Pose Component");
+  return def;
+}
+'''
+"app/resources/layout/default.json" = '''
+{"unplaced": ["assemble.pose"]}
+'''

@@ -1,0 +1,1107 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BOPAlgo, BOPDS and BOPTools: two faces on one periodic surface, one a turn of it further
+than the other, are split each with the edges' curves in its own turn (W-1115).
+
+The case: a cylinder rounded at its upper rim with a radius of 21, less the cylinder. Both
+have the same wall on one Geom_CylindricalSurface object, the one from u = 0 to 2 pi, the
+other from 4 pi / 3 to 8 pi / 3. The cut gave the rounded body back whole, valid and without
+an error: 83667.39 mm3 in place of 5127.57.
+
+The origin: an edge has one curve for a surface and a location, not one for a face. The
+piece of the wall from 2 pi to 8 pi / 3 is the other face's from 0 to 2 pi / 3, and
+BOPAlgo_PaveFiller::MakePCurves put the curves of the edges they share into the range of
+whichever face came last. The piece was left with its arcs in one turn and its straight edges
+in another. No point was found inside it, BOPTools_AlgoTools::AreFacesSameDomain then said
+that it is not the same as the other face's piece, which has the same four edges, and the
+two equal solids were not recognised.
+
+Now such faces are found after the intersection (FindFacesTurnsApart, new): two that
+intersect, on one surface object and location, that meet with one of them moved by whole
+turns. The first keeps the surface. The other is split as a face on a copy of the surface,
+and MakePCurvesTurnsApart (new) gives the pieces of its edges their curves there: a piece
+of its boundary where its own edge has them, an edge inside it or a section in its range.
+The seam of the other face inside the one that keeps the surface has two curves there, one in
+each turn, and keeps the one in that face's range.
+Three faces or more share the copies as far as they can. With the arguments not to be changed,
+edges of such a face that nothing splits are made anew, and the faces beside it with them.
+
+Faces that share a surface and a range, or meet within one turn, are treated as before and go
+on sharing it. So are two faces that have an edge in common, or of which one goes round the
+whole turn, and that only end together after a turn: the edge there is a seam, which has both
+curves.
+
+AreFacesSameDomain takes a point of the second face where it finds none in the first. Where
+neither has one it says so to its caller, and the builder gives the new warning
+BOPAlgo_AlertSameDomainFacesNotCompared: before, nobody heard that nothing was compared.
+
+No tolerance is added or changed. It goes after the last patches of these files.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/patches/9115-bopalgo-faces-a-turn-apart-on-one-surface.md.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.hxx b/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.hxx
+--- a/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.hxx
+@@ -35,6 +35,7 @@
+ #include <Standard_Integer.hxx>
+ #include <Standard_Real.hxx>
+ #include <NCollection_List.hxx>
++#include <TopoDS_Face.hxx>
+ #include <TopoDS_Shape.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
+ 
+@@ -419,6 +420,24 @@
+ 
+   //! Clears information about PaveBlocks for the untouched edges
+   Standard_EXPORT void ReleasePaveBlocks();
++
++  //! (W-1115) The source faces that meet another one on the same periodic
++  //! surface at another turn of it. An edge has one curve for a surface, so the
++  //! two cannot both have theirs there. One of them keeps the surface: its
++  //! face here is null. The other is split as the face given here, which is the
++  //! same on a copy of the surface.
++  const NCollection_DataMap<int, TopoDS_Face>& FacesTurnsApart() const { return myFacesTurnsApart; }
++
++  //! The same, to be filled
++  NCollection_DataMap<int, TopoDS_Face>& ChangeFacesTurnsApart() { return myFacesTurnsApart; }
++
++  //! (W-1115) The face on a copy of its surface that is split for the source face
++  //! with index theIndex, or null where that is split itself
++  const TopoDS_Face* FaceOnOwnSurface(const int theIndex) const
++  {
++    const TopoDS_Face* aFace = myFacesTurnsApart.Seek(theIndex);
++    return aFace != nullptr && !aFace->IsNull() ? aFace : nullptr;
++  }
+ 
+   //! Checks if the existing shrunk data of the pave block is still valid.
+   //! The shrunk data may become invalid if e.g. the vertices of the pave block
+@@ -513,6 +532,7 @@
+   NCollection_DynamicArray<BOPDS_InterfFZ>                                          myInterfFZ;
+   NCollection_DynamicArray<BOPDS_InterfZZ>                                          myInterfZZ;
+   NCollection_Map<int>                                                              myInterfered;
++  NCollection_DataMap<int, TopoDS_Face>                                             myFacesTurnsApart;
+ };
+ 
+ #include <BOPDS_DS.lxx>
+diff --git a/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.cxx b/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPDS/BOPDS_DS.cxx
+@@ -159,6 +159,7 @@
+   myInterfFZ.Clear();
+   myInterfZZ.Clear();
+   myInterfered.Clear();
++  myFacesTurnsApart.Clear();
+ }
+ 
+ //=================================================================================================
+@@ -1548,6 +1549,13 @@
+       continue;
+     }
+ 
++    // (W-1115) An edge of a face on a surface of its own that was made anew for it
++    if (!myFacesTurnsApart.IsEmpty() && aPaveBlock->HasEdge()
++        && aPaveBlock->Edge() != aPaveBlock->OriginalEdge())
++    {
++      continue;
++    }
++
+     int aShapeIndex1, aShapeIndex2;
+     aPaveBlock->Indices(aShapeIndex1, aShapeIndex2);
+     if (!IsNewShape(aShapeIndex1) && !IsNewShape(aShapeIndex2))
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
+@@ -233,6 +233,15 @@
+   Standard_EXPORT void MakeBlocks(const Message_ProgressRange& theRange);
+ 
+   Standard_EXPORT void MakePCurves(const Message_ProgressRange& theRange);
++
++  //! (W-1115) Finds the faces that meet on one periodic surface at different
++  //! turns of it, and gives all but one of them a copy of the surface
++  //! (BOPDS_DS::FacesTurnsApart).
++  Standard_EXPORT void FindFacesTurnsApart();
++
++  //! (W-1115) Gives the pieces of the edges their curves on these faces, each in
++  //! the turn of its face.
++  Standard_EXPORT void MakePCurvesTurnsApart();
+ 
+   Standard_EXPORT int MakeSDVertices(const NCollection_List<int>& theVertIndices,
+                                      const bool                   theAddInterfs = true);
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx
+@@ -335,6 +335,8 @@
+   //
+   myDS->RefineFaceInfoIn();
+   //
++  FindFacesTurnsApart(); // (W-1115)
++  //
+   MakeSplitEdges(aPS.Next(aSteps.GetStep(PIOperation_MakeSplitEdges)));
+   if (HasErrors())
+   {
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_7.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_7.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_7.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_7.cxx
+@@ -36,8 +36,11 @@
+ #include <BOPTools_AlgoTools.hxx>
+ #include <BOPTools_AlgoTools2D.hxx>
+ #include <BOPTools_Parallel.hxx>
++#include <BRepAdaptor_Surface.hxx>
+ #include <BRepLib.hxx>
+ #include <BRep_Builder.hxx>
++#include <BRep_CurveRepresentation.hxx>
++#include <BRep_TEdge.hxx>
+ #include <BRep_Tool.hxx>
+ #include <BRepBndLib.hxx>
+ #include <Geom2d_Curve.hxx>
+@@ -49,14 +52,30 @@
+ #include <GeomAPI_ProjectPointOnCurve.hxx>
+ #include <GeomAPI_ProjectPointOnSurf.hxx>
+ #include <gp_Pnt.hxx>
++#include <gp_Pnt2d.hxx>
++#include <gp_Vec2d.hxx>
+ #include <IntTools_Context.hxx>
++#include <NCollection_DataMap.hxx>
++#include <Precision.hxx>
+ #include <TopExp.hxx>
+ #include <TopExp_Explorer.hxx>
++#include <TopLoc_Location.hxx>
++#include <TopoDS.hxx>
+ #include <TopoDS_Edge.hxx>
+ #include <TopoDS_Face.hxx>
++#include <TopoDS_Iterator.hxx>
+ #include <TopoDS_Vertex.hxx>
++#include <TopoDS_Wire.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
+ #include <NCollection_IndexedMap.hxx>
++
++#include <algorithm>
++#include <cmath>
++#include <map>
++#include <set>
++#include <utility>
++#include <vector>
++
+ class BOPDS_PaveBlock;
+ 
+ static bool IsBasedOnPlane(const TopoDS_Face& aF);
+@@ -194,7 +213,14 @@
+   //
+   bool Flag() const { return myFlag; }
+ 
++  // (W-1115) The face is split on a surface of its own: a curve that the edge
++  // has on the surface is the other face's and stays.
++  void SetKept(const bool theIsKept) { myIsKept = theIsKept; }
++
+   //
++  bool IsKept() const { return myIsKept; }
++
++  //
+   void SetData(const TopoDS_Edge&   aEz,
+                const TopoDS_Vertex& aV1,
+                const double         aT1,
+@@ -259,7 +285,7 @@
+           myNewTol = BRep_Tool::Tolerance(aCopyE);
+         }
+       }
+-      else
++      else if (!myIsKept)
+       {
+         const BRepAdaptor_Surface& aBAS = myContext->SurfaceAdaptor(myF);
+         if (aBAS.IsUPeriodic() || aBAS.IsVPeriodic())
+@@ -298,6 +324,7 @@
+ 
+ protected:
+   bool                      myFlag;
++  bool                      myIsKept = false;
+   TopoDS_Edge               myE;
+   TopoDS_Face               myF;
+   TopoDS_Edge               myEz;
+@@ -393,6 +420,28 @@
+   //
+   aNbPBP = aPBP.Length();
+   //
++  // (W-1115) An edge of a face on a surface of its own gets a curve there. Where
++  // the arguments are not to be changed, that is a new edge.
++  NCollection_Map<int> aMENew;
++  if (myNonDestructive)
++  {
++    for (NCollection_DataMap<int, TopoDS_Face>::Iterator aItF(myDS->FacesTurnsApart()); aItF.More();
++         aItF.Next())
++    {
++      if (aItF.Value().IsNull())
++      {
++        continue;
++      }
++      for (const int nSub : myDS->ShapeInfo(aItF.Key()).SubShapes())
++      {
++        if (myDS->ShapeInfo(nSub).ShapeType() == TopAbs_EDGE)
++        {
++          aMENew.Add(nSub);
++        }
++      }
++    }
++  }
++  //
+   for (i = 0; i < aNbPBP; ++i)
+   {
+     if (UserBreak(aPSOuter))
+@@ -429,7 +478,7 @@
+         bool bToSplit = true;
+         if (!bV1 && !bV2) // no new vertices here
+         {
+-          if (!myNonDestructive || !bCB)
++          if ((!myNonDestructive || !bCB) && !aMENew.Contains(nE))
+           {
+             if (bCB)
+             {
+@@ -615,6 +664,7 @@
+     //
+     aF1F = (*(TopoDS_Face*)(&myDS->Shape(nF1)));
+     aF1F.Orientation(TopAbs_FORWARD);
++    const bool isKept = myDS->FaceOnOwnSurface(nF1) != nullptr;
+     // In
+     const NCollection_IndexedMap<occ::handle<BOPDS_PaveBlock>>& aMPBIn = aFI.PaveBlocksIn();
+     aNbPBIn                                                            = aMPBIn.Extent();
+@@ -628,6 +678,7 @@
+       BOPAlgo_MPC& aMPC = aVMPC.Appended();
+       aMPC.SetEdge(aE);
+       aMPC.SetFace(aF1F);
++      aMPC.SetKept(isKept);
+     }
+     //
+     // On
+@@ -700,6 +751,7 @@
+ 
+       aMPC.SetEdge(aE);
+       aMPC.SetFace(aF1F);
++      aMPC.SetKept(isKept);
+     }
+   } // for (i=0; i<aNbFI; ++i) {
+   //
+@@ -753,6 +805,7 @@
+               aMPC.SetEdge(aE);
+               aMPC.SetFace(aFf[m]);
+               aMPC.SetFlag(true);
++              aMPC.SetKept(myDS->FaceOnOwnSurface(nF[m]) != nullptr);
+             }
+           }
+         }
+@@ -796,12 +849,15 @@
+       const occ::handle<Geom2d_Curve>& aNewPC = aMPC.GetNewPCurve();
+       // if aNewPC is null we do not need to update the edge because it already contains
+       // valid p-curve, and only vertices have been updated.
+-      if (!aNewPC.IsNull())
++      if (!aNewPC.IsNull()
++          && !(aMPC.IsKept() && BOPTools_AlgoTools2D::HasCurveOnSurface(aMPC.Edge(), aMPC.Face())))
+       {
+         BRep_Builder().UpdateEdge(aMPC.Edge(), aNewPC, aMPC.Face(), aMPC.GetNewTolerance());
+       }
+     }
+   }
++  //
++  MakePCurvesTurnsApart(); // (W-1115)
+ }
+ 
+ //=======================================================================
+@@ -956,3 +1012,556 @@
+   //
+   return (!aGP.IsNull());
+ }
++
++//=================================================================================================
++
++// (W-1115) How two ranges meet, the second moved by theShift: 2 with a part in
++// common, 1 with an end in common, 0 not at all.
++static int RangesMeet(const double theMin1,
++                      const double theMax1,
++                      const double theMin2,
++                      const double theMax2,
++                      const double theShift,
++                      const double theTol)
++{
++  const double aCommon =
++    std::min(theMax1, theMax2 + theShift) - std::max(theMin1, theMin2 + theShift);
++  return aCommon > theTol ? 2 : (aCommon >= -theTol ? 1 : 0);
++}
++
++//=================================================================================================
++
++// (W-1115) Whether the two faces have an edge in common.
++static bool HaveCommonEdge(const TopoDS_Face& theF1, const TopoDS_Face& theF2)
++{
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aMapE;
++  TopExp::MapShapes(theF1, TopAbs_EDGE, aMapE);
++  for (TopExp_Explorer aExp(theF2, TopAbs_EDGE); aExp.More(); aExp.Next())
++  {
++    if (aMapE.Contains(aExp.Current()))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
++//=================================================================================================
++
++// (W-1115) Whether the two faces lie on one periodic surface and meet there only
++// with one of them moved by whole turns: an edge of both then needs a curve in
++// each of the two turns. Ranges that are equal do not count, nor those that
++// only end together where one goes round the whole turn: the edge there is a
++// seam, which has both curves.
++static bool AreTurnsApart(const TopoDS_Face&                   theF1,
++                          const TopoDS_Face&                   theF2,
++                          const occ::handle<IntTools_Context>& theContext)
++{
++  TopLoc_Location                 aL1, aL2;
++  const occ::handle<Geom_Surface> aS1 = BRep_Tool::Surface(theF1, aL1);
++  const occ::handle<Geom_Surface> aS2 = BRep_Tool::Surface(theF2, aL2);
++  if (aS1.IsNull() || aS1 != aS2 || aL1 != aL2)
++  {
++    return false;
++  }
++  const BRepAdaptor_Surface& aBAS         = theContext->SurfaceAdaptor(theF1);
++  const bool                 isPeriodic[] = {aBAS.IsUPeriodic(), aBAS.IsVPeriodic()};
++  if (!isPeriodic[0] && !isPeriodic[1])
++  {
++    return false;
++  }
++  //
++  double aMin1[2], aMax1[2], aMin2[2], aMax2[2];
++  theContext->UVBounds(theF1, aMin1[0], aMax1[0], aMin1[1], aMax1[1]);
++  theContext->UVBounds(theF2, aMin2[0], aMax2[0], aMin2[1], aMax2[1]);
++  const double aTol3d =
++    BRep_Tool::Tolerance(theF1) + BRep_Tool::Tolerance(theF2) + Precision::Confusion();
++  const double aTol[] = {std::max(Precision::PConfusion(), aBAS.UResolution(aTol3d)),
++                         std::max(Precision::PConfusion(), aBAS.VResolution(aTol3d))};
++  //
++  double aPeriod[] = {0., 0.};
++  int    aFirst[] = {0, 0}, aLast[] = {0, 0};
++  bool   isWhole[] = {false, false};
++  for (int i = 0; i < 2; ++i)
++  {
++    if (!isPeriodic[i])
++    {
++      continue;
++    }
++    aPeriod[i] = i == 0 ? aBAS.UPeriod() : aBAS.VPeriod();
++    isWhole[i] = std::max(aMax1[i] - aMin1[i], aMax2[i] - aMin2[i]) >= aPeriod[i] - aTol[i];
++    if (std::abs(aMin1[i] - aMin2[i]) <= aTol[i] && std::abs(aMax1[i] - aMax2[i]) <= aTol[i])
++    {
++      continue;
++    }
++    aFirst[i] = static_cast<int>(std::ceil((aMin1[i] - aMax2[i] - aTol[i]) / aPeriod[i]));
++    aLast[i]  = static_cast<int>(std::floor((aMax1[i] - aMin2[i] + aTol[i]) / aPeriod[i]));
++  }
++  //
++  for (int aKU = aFirst[0]; aKU <= aLast[0]; ++aKU)
++  {
++    for (int aKV = aFirst[1]; aKV <= aLast[1]; ++aKV)
++    {
++      if (aKU == 0 && aKV == 0)
++      {
++        continue;
++      }
++      const int aMeetU =
++        RangesMeet(aMin1[0], aMax1[0], aMin2[0], aMax2[0], aKU * aPeriod[0], aTol[0]);
++      const int aMeetV =
++        RangesMeet(aMin1[1], aMax1[1], aMin2[1], aMax2[1], aKV * aPeriod[1], aTol[1]);
++      if (aMeetU == 0 || aMeetV == 0 || aMeetU + aMeetV < 3)
++      {
++        continue;
++      }
++      if ((aKU != 0 && aMeetU == 1) || (aKV != 0 && aMeetV == 1))
++      {
++        // They only end together there, after a turn.
++        if (isWhole[aMeetU == 1 ? 0 : 1] || HaveCommonEdge(theF1, theF2))
++        {
++          continue;
++        }
++      }
++      return true;
++    }
++  }
++  return false;
++}
++
++//=================================================================================================
++
++// (W-1115) The same face on another surface, which is a copy of its own: with new
++// edges that have the curves of the face's there. Null where an edge has none.
++static TopoDS_Face FaceOnSurface(const TopoDS_Face& theF, const occ::handle<Geom_Surface>& theS)
++{
++  BRep_Builder      aBB;
++  TopLoc_Location   aLoc;
++  const TopoDS_Face aF = TopoDS::Face(theF.Oriented(TopAbs_FORWARD));
++  BRep_Tool::Surface(aF, aLoc);
++  TopoDS_Face aFNew;
++  aBB.MakeFace(aFNew, theS, aLoc, BRep_Tool::Tolerance(aF));
++  aBB.NaturalRestriction(aFNew, BRep_Tool::NaturalRestriction(aF));
++  //
++  NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> aNewEdges;
++  for (TopoDS_Iterator aItW(aF); aItW.More(); aItW.Next())
++  {
++    const TopoDS_Shape& aW = aItW.Value();
++    if (aW.ShapeType() != TopAbs_WIRE)
++    {
++      aBB.Add(aFNew, aW);
++      continue;
++    }
++    TopoDS_Wire aWNew;
++    aBB.MakeWire(aWNew);
++    for (TopoDS_Iterator aItE(aW.Oriented(TopAbs_FORWARD)); aItE.More(); aItE.Next())
++    {
++      const TopoDS_Edge aE = TopoDS::Edge(aItE.Value().Oriented(TopAbs_FORWARD));
++      if (!aNewEdges.IsBound(aE))
++      {
++        double                          aT1 = 0., aT2 = 0.;
++        const occ::handle<Geom2d_Curve> aC1 = BRep_Tool::CurveOnSurface(aE, aF, aT1, aT2);
++        if (aC1.IsNull())
++        {
++          return TopoDS_Face();
++        }
++        const TopoDS_Edge aENew = BOPTools_AlgoTools::CopyEdge(aE);
++        const double      aTol  = BRep_Tool::Tolerance(aE);
++        if (BRep_Tool::IsClosed(aE, aF))
++        {
++          const TopoDS_Edge               aER = TopoDS::Edge(aE.Reversed());
++          const occ::handle<Geom2d_Curve> aC2 = BRep_Tool::CurveOnSurface(aER, aF, aT1, aT2);
++          aBB.UpdateEdge(aENew, aC1, aC2, aFNew, aTol);
++        }
++        else
++        {
++          aBB.UpdateEdge(aENew, aC1, aFNew, aTol);
++        }
++        aBB.Range(aENew, aFNew, aT1, aT2);
++        aNewEdges.Bind(aE, aENew);
++      }
++      aBB.Add(aWNew, aNewEdges.Find(aE).Oriented(aItE.Value().Orientation()));
++    }
++    aWNew.Orientation(aW.Orientation());
++    aWNew.Closed(aW.Closed());
++    aBB.Add(aFNew, aWNew);
++  }
++  aFNew.Orientation(theF.Orientation());
++  return aFNew;
++}
++
++//=================================================================================================
++
++// (W-1115) The curve moved by the whole turns that bring theFrom to theTo.
++static occ::handle<Geom2d_Curve> MovedByTurns(const occ::handle<Geom2d_Curve>& theC,
++                                              const gp_Pnt2d&                  theFrom,
++                                              const gp_Pnt2d&                  theTo,
++                                              const BRepAdaptor_Surface&       theBAS)
++{
++  double aDU = 0., aDV = 0.;
++  if (theBAS.IsUPeriodic())
++  {
++    aDU = std::round((theTo.X() - theFrom.X()) / theBAS.UPeriod()) * theBAS.UPeriod();
++  }
++  if (theBAS.IsVPeriodic())
++  {
++    aDV = std::round((theTo.Y() - theFrom.Y()) / theBAS.VPeriod()) * theBAS.VPeriod();
++  }
++  if (aDU == 0. && aDV == 0.)
++  {
++    return theC;
++  }
++  occ::handle<Geom2d_Curve> aC = occ::down_cast<Geom2d_Curve>(theC->Copy());
++  aC->Translate(gp_Vec2d(aDU, aDV));
++  return aC;
++}
++
++//=================================================================================================
++
++// (W-1115) The smoothness between the face and its neighbours, which the edge has
++// for the face's surface, also for the surface of theFNew.
++static void CopyContinuity(const TopoDS_Edge& theE,
++                           const TopoDS_Face& theF,
++                           const TopoDS_Face& theFNew)
++{
++  struct Neighbour
++  {
++    occ::handle<Geom_Surface> Surface;
++    TopLoc_Location           Location;
++    GeomAbs_Shape             Continuity;
++  };
++
++  TopLoc_Location                 aL, aLNew;
++  const occ::handle<Geom_Surface> aS    = BRep_Tool::Surface(theF, aL);
++  const occ::handle<Geom_Surface> aSNew = BRep_Tool::Surface(theFNew, aLNew);
++  const TopLoc_Location           aLInE = aL.Predivided(theE.Location());
++  std::vector<Neighbour>          aNeighbours;
++  const occ::handle<BRep_TEdge>   aTE = occ::down_cast<BRep_TEdge>(theE.TShape());
++  for (NCollection_List<occ::handle<BRep_CurveRepresentation>>::Iterator aIt(aTE->Curves());
++       aIt.More();
++       aIt.Next())
++  {
++    const occ::handle<BRep_CurveRepresentation>& aCR = aIt.Value();
++    if (!aCR->IsRegularity() || aCR->IsCurveOnClosedSurface())
++    {
++      continue;
++    }
++    if (aCR->Surface() == aS && aCR->Location() == aLInE)
++    {
++      aNeighbours.push_back(
++        {aCR->Surface2(), theE.Location() * aCR->Location2(), aCR->Continuity()});
++    }
++    else if (aCR->Surface2() == aS && aCR->Location2() == aLInE)
++    {
++      aNeighbours.push_back({aCR->Surface(), theE.Location() * aCR->Location(), aCR->Continuity()});
++    }
++  }
++  for (const Neighbour& aN : aNeighbours)
++  {
++    BRep_Builder().Continuity(theE, aSNew, aN.Surface, aLNew, aN.Location, aN.Continuity);
++  }
++}
++
++//=================================================================================================
++
++void BOPAlgo_PaveFiller::FindFacesTurnsApart()
++{
++  NCollection_DataMap<int, TopoDS_Face>& aFacesApart = myDS->ChangeFacesTurnsApart();
++  aFacesApart.Clear();
++  if (myAvoidBuildPCurve || (!mySectionAttribute.PCurveOnS1() && !mySectionAttribute.PCurveOnS2()))
++  {
++    return;
++  }
++  //
++  // 1. The pairs, in the order of the faces' indices
++  std::map<int, std::vector<int>>                 aPairs;
++  const NCollection_DynamicArray<BOPDS_InterfFF>& aFFs = myDS->InterfFF();
++  for (int i = 0; i < aFFs.Length(); ++i)
++  {
++    int nF1 = -1, nF2 = -1;
++    aFFs(i).Indices(nF1, nF2);
++    if (AreTurnsApart(TopoDS::Face(myDS->Shape(nF1)), TopoDS::Face(myDS->Shape(nF2)), myContext))
++    {
++      aPairs[nF1].push_back(nF2);
++      aPairs[nF2].push_back(nF1);
++    }
++  }
++  if (aPairs.empty())
++  {
++    return;
++  }
++  //
++  // 2. The first face keeps the surface. Each of the others gets the first copy
++  // that no face has which it lies turns apart from, so that faces that can
++  // share a surface still do.
++  std::map<int, int>                                                     aCopyOfFace;
++  std::map<std::pair<const Geom_Surface*, int>, occ::handle<Geom_Surface>> aCopies;
++  NCollection_Map<int>                                                   aMENew;
++  for (const auto& [nF, aOthers] : aPairs)
++  {
++    std::set<int> aTaken;
++    for (const int nOther : aOthers)
++    {
++      const auto aIt = aCopyOfFace.find(nOther);
++      if (aIt != aCopyOfFace.end())
++      {
++        aTaken.insert(aIt->second);
++      }
++    }
++    int aCopy = 0;
++    while (aTaken.count(aCopy) != 0)
++    {
++      ++aCopy;
++    }
++    //
++    TopoDS_Face aFOwn;
++    if (aCopy > 0)
++    {
++      const TopoDS_Face&              aF = TopoDS::Face(myDS->Shape(nF));
++      TopLoc_Location                 aLoc;
++      const occ::handle<Geom_Surface> aS    = BRep_Tool::Surface(aF, aLoc);
++      occ::handle<Geom_Surface>&      aSOwn = aCopies[std::make_pair(aS.get(), aCopy)];
++      if (aSOwn.IsNull())
++      {
++        aSOwn = occ::down_cast<Geom_Surface>(aS->Copy());
++      }
++      aFOwn = FaceOnSurface(aF, aSOwn);
++      if (aFOwn.IsNull())
++      {
++        continue;
++      }
++      if (myNonDestructive)
++      {
++        for (const int nSub : myDS->ShapeInfo(nF).SubShapes())
++        {
++          if (myDS->ShapeInfo(nSub).ShapeType() == TopAbs_EDGE && !myDS->ShapeInfo(nSub).HasFlag())
++          {
++            aMENew.Add(nSub);
++          }
++        }
++      }
++    }
++    aCopyOfFace[nF] = aCopy;
++    aFacesApart.Bind(nF, aFOwn);
++  }
++  if (aMENew.IsEmpty())
++  {
++    return;
++  }
++  //
++  // 3. The edges that are to be made anew for it (MakeSplitEdges) need a pave
++  // block, and the faces beside them are to be built with the new edges.
++  for (NCollection_Map<int>::Iterator aItE(aMENew); aItE.More(); aItE.Next())
++  {
++    myDS->ChangePaveBlocks(aItE.Key());
++  }
++  for (int i = 0; i < myDS->NbSourceShapes(); ++i)
++  {
++    if (myDS->ShapeInfo(i).ShapeType() != TopAbs_FACE || myDS->HasFaceInfo(i))
++    {
++      continue;
++    }
++    for (const int nSub : myDS->ShapeInfo(i).SubShapes())
++    {
++      if (aMENew.Contains(nSub))
++      {
++        myDS->ChangeFaceInfo(i);
++        break;
++      }
++    }
++  }
++}
++
++//=================================================================================================
++
++void BOPAlgo_PaveFiller::MakePCurvesTurnsApart()
++{
++  BRep_Builder aBB;
++  for (NCollection_DataMap<int, TopoDS_Face>::Iterator aItF(myDS->FacesTurnsApart()); aItF.More();
++       aItF.Next())
++  {
++    // aF is the face, aFT the one that is split: aF itself where it keeps its surface
++    const int         nF    = aItF.Key();
++    const bool        isOwn = !aItF.Value().IsNull();
++    const TopoDS_Face aF    = TopoDS::Face(myDS->Shape(nF).Oriented(TopAbs_FORWARD));
++    const TopoDS_Face aFT = isOwn ? TopoDS::Face(aItF.Value().Oriented(TopAbs_FORWARD)) : aF;
++    const BRepAdaptor_Surface& aBAS = myContext->SurfaceAdaptor(aFT);
++    //
++    // The curve that the edge has on the surface, in whatever turn, or a new one
++    // on the face's own surface.
++    const auto aCurveOf = [&](const TopoDS_Edge& theE) {
++      double                    aT1 = 0., aT2 = 0.;
++      occ::handle<Geom2d_Curve> aC = BRep_Tool::CurveOnSurface(theE, aF, aT1, aT2);
++      if (aC.IsNull() && isOwn)
++      {
++        BOPTools_AlgoTools2D::BuildPCurveForEdgeOnFace(theE, aFT, myContext);
++        aC = BRep_Tool::CurveOnSurface(theE, aFT, aT1, aT2);
++      }
++      return aC;
++    };
++    // Into the range of the face, for an edge that is none of its boundary.
++    const auto aPutInRange = [&](const TopoDS_Edge& theE) {
++      const occ::handle<Geom2d_Curve> aC = aCurveOf(theE);
++      if (aC.IsNull())
++      {
++        return;
++      }
++      double aT1 = 0., aT2 = 0.;
++      BRep_Tool::Range(theE, aT1, aT2);
++      occ::handle<Geom2d_Curve> aCIn;
++      BOPTools_AlgoTools2D::AdjustPCurveOnFace(aFT, aT1, aT2, aC, aCIn, myContext);
++      aBB.UpdateEdge(theE, aCIn, aFT, BRep_Tool::Tolerance(theE));
++    };
++    //
++    // 1. The edges in the face and its sections. On the surface that the face
++    // keeps, MakePCurves has put them into its range, but for those that are
++    // closed on it: the seam of another face, which has a curve at both ends of
++    // the turn. MakePCurves asks only for the first of the two, and the face
++    // would take the second for one of its sides. Here the one in the face's range
++    // replaces both; the other face gets its two on its own surface in step 2.
++    if (myDS->HasFaceInfo(nF))
++    {
++      const BOPDS_FaceInfo& aFI = myDS->FaceInfo(nF);
++      for (const auto* pMPB : {&aFI.PaveBlocksIn(), &aFI.PaveBlocksSc()})
++      {
++        for (int i = 1; i <= pMPB->Extent(); ++i)
++        {
++          const occ::handle<BOPDS_PaveBlock>& aPB = (*pMPB)(i);
++          if (!aPB->HasEdge())
++          {
++            continue;
++          }
++          const int         nEIn = aPB->Edge();
++          const TopoDS_Edge aEIn = TopoDS::Edge(myDS->Shape(nEIn).Oriented(TopAbs_FORWARD));
++          // Where the arguments are not to be changed, MakeSplitEdges has made the
++          // seam anew, as all edges of a face on a surface of its own. An
++          // argument's own edge never loses a curve then.
++          const bool isSeamToPut = BRep_Tool::IsClosed(aEIn, aF)
++                                   && (!myNonDestructive || myDS->IsNewShape(nEIn));
++          if (isOwn || isSeamToPut)
++          {
++            aPutInRange(aEIn);
++          }
++        }
++      }
++    }
++    //
++    // 2. The boundary. Each piece lies where the face's own edge has its curve.
++    // That is read from aFT, whose edges nothing has changed.
++    NCollection_Map<int> aMFence;
++    TopExp_Explorer      aExp(aF, TopAbs_EDGE), aExpT(aFT, TopAbs_EDGE);
++    for (; aExp.More() && aExpT.More(); aExp.Next(), aExpT.Next())
++    {
++      const TopoDS_Edge aE  = TopoDS::Edge(aExp.Current());
++      const TopoDS_Edge aET = TopoDS::Edge(aExpT.Current().Oriented(TopAbs_FORWARD));
++      const int         nE  = myDS->Index(aE);
++      if (BRep_Tool::Degenerated(aE) || nE < 0 || !aMFence.Add(nE))
++      {
++        continue;
++      }
++      double                          aTE1 = 0., aTE2 = 0., aT1 = 0., aT2 = 0.;
++      const occ::handle<Geom_Curve>   aC3D     = BRep_Tool::Curve(aE, aTE1, aTE2);
++      const bool                      isClosed = BRep_Tool::IsClosed(aET, aFT);
++      const occ::handle<Geom2d_Curve> aCE1     = BRep_Tool::CurveOnSurface(aET, aFT, aT1, aT2);
++      const occ::handle<Geom2d_Curve> aCE2 =
++        isClosed ? BRep_Tool::CurveOnSurface(TopoDS::Edge(aET.Reversed()), aFT, aT1, aT2) : aCE1;
++      if (aC3D.IsNull() || aCE1.IsNull() || aCE2.IsNull())
++      {
++        continue;
++      }
++      const GeomAbs_Shape aContinuity =
++        isClosed ? BRep_Tool::Continuity(aE, aF, aF) : GeomAbs_C0;
++      //
++      // The piece of the edge from theT1 to theT2
++      const auto aPutPiece = [&](const TopoDS_Edge& thePiece,
++                                 const double       theT1,
++                                 const double       theT2) {
++        const double aTE = BOPTools_AlgoTools2D::IntermediatePoint(theT1, theT2);
++        double       aT  = aTE;
++        if (!thePiece.IsSame(aE)
++            && !myContext->ProjectPointOnEdge(aC3D->Value(aTE), thePiece, aT))
++        {
++          if (isOwn)
++          {
++            aPutInRange(thePiece);
++          }
++          return;
++        }
++        const occ::handle<Geom2d_Curve> aC1 = aCurveOf(thePiece);
++        if (aC1.IsNull())
++        {
++          return;
++        }
++        occ::handle<Geom2d_Curve> aC2           = aC1;
++        const bool                isPieceClosed = BRep_Tool::IsClosed(thePiece, aF);
++        if (isPieceClosed)
++        {
++          double aTP1 = 0., aTP2 = 0.;
++          aC2 = BRep_Tool::CurveOnSurface(TopoDS::Edge(thePiece.Reversed()), aF, aTP1, aTP2);
++        }
++        gp_Pnt2d aP1, aPE;
++        gp_Vec2d aV1, aVE;
++        aC1->D1(aT, aP1, aV1);
++        aCE1->D1(aTE, aPE, aVE);
++        const gp_Pnt2d aP2        = aC2->Value(aT);
++        const gp_Pnt2d aPE2       = aCE2->Value(aTE);
++        const bool     isOpposite = aV1.Dot(aVE) < 0.;
++        const double   aTol       = BRep_Tool::Tolerance(thePiece);
++        if (isClosed)
++        {
++          const gp_Pnt2d&                 aTo1 = isOpposite ? aPE2 : aPE;
++          const gp_Pnt2d&                 aTo2 = isOpposite ? aPE : aPE2;
++          const occ::handle<Geom2d_Curve> aN1  = MovedByTurns(aC1, aP1, aTo1, aBAS);
++          const occ::handle<Geom2d_Curve> aN2  = MovedByTurns(aC2, aP2, aTo2, aBAS);
++          if (!isOwn && isPieceClosed && aN1 == aC1 && aN2 == aC2)
++          {
++            return;
++          }
++          aBB.UpdateEdge(thePiece, aN1, aN2, aFT, aTol);
++          aBB.Continuity(thePiece, aFT, aFT, aContinuity);
++        }
++        else
++        {
++          // Of two curves, the one that the face takes by the edge's orientation
++          const bool isSecond = (aE.Orientation() == TopAbs_REVERSED) != isOpposite;
++          const occ::handle<Geom2d_Curve>& aC = isSecond ? aC2 : aC1;
++          const occ::handle<Geom2d_Curve>  aN =
++            MovedByTurns(aC, isSecond ? aP2 : aP1, aPE, aBAS);
++          if (!isOwn && aN == aC)
++          {
++            return;
++          }
++          aBB.UpdateEdge(thePiece, aN, aFT, aTol);
++        }
++        if (isOwn)
++        {
++          CopyContinuity(thePiece, aF, aFT);
++        }
++      };
++      //
++      if (!myDS->HasPaveBlocks(nE))
++      {
++        // The edge stays as it is, which a face on a surface of its own has only
++        // where the arguments may be changed.
++        if (isOwn && !myNonDestructive)
++        {
++          aPutPiece(TopoDS::Edge(aE.Oriented(TopAbs_FORWARD)), aTE1, aTE2);
++        }
++        continue;
++      }
++      for (NCollection_List<occ::handle<BOPDS_PaveBlock>>::Iterator aItPB(myDS->PaveBlocks(nE));
++           aItPB.More();
++           aItPB.Next())
++      {
++        const occ::handle<BOPDS_PaveBlock>& aPB     = aItPB.Value();
++        const occ::handle<BOPDS_PaveBlock>  aPBReal = myDS->RealPaveBlock(aPB);
++        if (!aPBReal->HasEdge())
++        {
++          continue;
++        }
++        double aTP1 = 0., aTP2 = 0.;
++        aPB->Range(aTP1, aTP2);
++        aPutPiece(TopoDS::Edge(myDS->Shape(aPBReal->Edge()).Oriented(TopAbs_FORWARD)), aTP1, aTP2);
++      }
++    }
++  }
++}
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_8.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_8.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_8.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_8.cxx
+@@ -34,6 +34,7 @@
+ #include <Precision.hxx>
+ #include <Standard_Integer.hxx>
+ #include <NCollection_List.hxx>
++#include <TopoDS.hxx>
+ #include <TopoDS_Edge.hxx>
+ #include <TopoDS_Face.hxx>
+ #include <TopoDS_Vertex.hxx>
+@@ -176,6 +177,8 @@
+   aDE.Orientation(TopAbs_FORWARD);
+   //
+   const TopoDS_Face& aDF = (*(TopoDS_Face*)(&myDS->Shape(nDF)));
++  // (W-1115) The face on a surface of its own needs the edge's curve there.
++  const TopoDS_Face* pDFOwn = myDS->FaceOnOwnSurface(nDF);
+   //
+   NCollection_List<occ::handle<BOPDS_PaveBlock>>& aLPB = myDS->ChangePaveBlocks(nDE);
+   aNbPB                                                = aLPB.Extent();
+@@ -191,7 +194,7 @@
+     const BOPDS_Pave& aPave2 = aPB->Pave2();
+     aPave2.Contents(nV2, aT2);
+     //
+-    if (myDS->IsNewShape(nV1) || aNbPB > 1)
++    if (myDS->IsNewShape(nV1) || aNbPB > 1 || pDFOwn != nullptr)
+     {
+       aV1 = (*(TopoDS_Vertex*)(&myDS->Shape(nV1)));
+       aV1.Orientation(TopAbs_FORWARD);
+@@ -200,6 +203,18 @@
+       aV2.Orientation(TopAbs_REVERSED);
+       //
+       MakeSplitEdge1(aDE, aDF, aV1, aT1, aV2, aT2, aSp);
++      if (pDFOwn != nullptr)
++      {
++        double                          aTC1 = 0., aTC2 = 0.;
++        const occ::handle<Geom2d_Curve> aC2D =
++          BRep_Tool::CurveOnSurface(aSp,
++                                    TopoDS::Face(aDF.Oriented(TopAbs_FORWARD)),
++                                    aTC1,
++                                    aTC2);
++        BRep_Builder aBB;
++        aBB.UpdateEdge(aSp, aC2D, *pDFOwn, BRep_Tool::Tolerance(aSp));
++        aBB.Range(aSp, *pDFOwn, aT1, aT2);
++      }
+       //
+       aSI.SetShape(aSp);
+       nSp = myDS->Append(aSI);
+@@ -235,6 +250,9 @@
+   const TopoDS_Vertex& aDV = (*(TopoDS_Vertex*)(&myDS->Shape(nVD)));
+   const TopoDS_Edge&   aDE = (*(TopoDS_Edge*)(&myDS->Shape(nED)));
+   const TopoDS_Face&   aDF = (*(TopoDS_Face*)(&myDS->Shape(nFD)));
++  // (W-1115) The face that is split, which has the curves of the other edges
++  const TopoDS_Face*   pDFOwn = myDS->FaceOnOwnSurface(nFD);
++  const TopoDS_Face&   aDFSplit = pDFOwn != nullptr ? *pDFOwn : aDF;
+   //
+   double                     aTolV = BRep_Tool::Tolerance(aDV);
+   const BRepAdaptor_Surface& aBAS  = myContext->SurfaceAdaptor(aDF);
+@@ -282,7 +300,7 @@
+     }
+     const TopoDS_Edge&        aE = (*(TopoDS_Edge*)(&myDS->Shape(nE)));
+     double                    aT1, aT2;
+-    occ::handle<Geom2d_Curve> aC2D = BRep_Tool::CurveOnSurface(aE, aDF, aT1, aT2);
++    occ::handle<Geom2d_Curve> aC2D = BRep_Tool::CurveOnSurface(aE, aDFSplit, aT1, aT2);
+     if (aC2D.IsNull())
+     {
+       continue;
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Builder_2.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Builder_2.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Builder_2.cxx
+@@ -105,7 +105,18 @@
+ 
+     const TopoDS_Face& aFj = *((TopoDS_Face*)&myShape1);
+     const TopoDS_Face& aFk = *((TopoDS_Face*)&myShape2);
+-    myFlag = BOPTools_AlgoTools::AreFacesSameDomain(aFj, aFk, myContext, myFuzzyValue);
++    bool               isCompared = true;
++    myFlag =
++      BOPTools_AlgoTools::AreFacesSameDomain(aFj, aFk, myContext, myFuzzyValue, &isCompared);
++    if (!isCompared)
++    {
++      // (W-1115) "No" is no answer here: nothing was compared.
++      TopoDS_Compound aWS;
++      BRep_Builder().MakeCompound(aWS);
++      BRep_Builder().Add(aWS, aFj);
++      BRep_Builder().Add(aWS, aFk);
++      AddWarning(new BOPAlgo_AlertSameDomainFacesNotCompared(aWS));
++    }
+   }
+ 
+   //
+@@ -449,6 +460,7 @@
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aMFence;
+   occ::handle<NCollection_BaseAllocator>                 aAllocator;
+   BOPAlgo_VectorOfBuilderFace                            aVBF;
++  NCollection_DynamicArray<int>                          aVIF; // the indices of their faces
+   //
+   //~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~scope f
+   aAllocator = NCollection_BaseAllocator::CommonBaseAllocator();
+@@ -513,7 +525,12 @@
+       continue;
+     }
+ 
+-    if (!aNbPBIn && !aNbPBSc && !isWithoutEdge)
++    // (W-1115) The face on a surface of its own is split for this one where
++    // another face has the surface at another turn.
++    const TopoDS_Face* pFOwn = myDS->FaceOnOwnSurface(i);
++    const TopoDS_Face& aFS   = pFOwn != nullptr ? *pFOwn : aF;
++
++    if (!aNbPBIn && !aNbPBSc && !isWithoutEdge && pFOwn == nullptr)
+     {
+       // If there are any alone vertices to be put in the face,
+       // the new face has to be created even if the wires of the
+@@ -656,12 +673,13 @@
+         {
+           if (aMFence.Add(aSp))
+           {
+-            if (!BRep_Tool::IsClosed(aSp, aF))
++            if (!BRep_Tool::IsClosed(aSp, aFS))
+             {
+-              if (!BOPTools_AlgoTools3D::DoSplitSEAMOnFace(aSp, aF))
++              // (on a surface of its own it has both curves, or cannot get them)
++              if (pFOwn != nullptr || !BOPTools_AlgoTools3D::DoSplitSEAMOnFace(aSp, aF))
+               {
+                 // try different approach
+-                if (!BOPTools_AlgoTools3D::DoSplitSEAMOnFace(aE, aSp, aF))
++                if (pFOwn != nullptr || !BOPTools_AlgoTools3D::DoSplitSEAMOnFace(aE, aSp, aF))
+                 {
+                   TopoDS_Compound aWS;
+                   BRep_Builder().MakeCompound(aWS);
+@@ -734,7 +752,8 @@
+     }
+     // 3 Build split faces
+     BOPAlgo_SplitFace& aBF = aVBF.Appended();
+-    aBF.SetFace(aF);
++    aVIF.Appended() = i;
++    aBF.SetFace(aFS);
+     aBF.SetShapes(aLE);
+     aBF.SetRunParallel(myRunParallel);
+     //
+@@ -761,7 +780,7 @@
+   for (k = 0; k < aNbBF; ++k)
+   {
+     BOPAlgo_BuilderFace& aBF = aVBF(k);
+-    aFacesIm.Add(myDS->Index(aBF.Face()), aBF.Areas());
++    aFacesIm.Add(aVIF(k), aBF.Areas());
+     myReport->Merge(aBF.GetReport());
+   }
+ 
+@@ -1049,6 +1068,7 @@
+   for (int i = 0; i < aNbPairs; ++i)
+   {
+     BOPAlgo_PairOfShapeBoolean& aPSB = aVPSB(i);
++    myReport->Merge(aPSB.GetReport());
+     if (aPSB.Flag())
+     {
+       BOPAlgo_Tools::FillMap(aPSB.Shape1(), aPSB.Shape2(), aDMSLS, aAllocator);
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Alerts.hxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Alerts.hxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Alerts.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_Alerts.hxx
+@@ -143,5 +143,8 @@
+ 
+ //! Unable to make closed edge on face (to make a seam)
+ DEFINE_ALERT_WITH_SHAPE(BOPAlgo_AlertUnableToMakeClosedEdgeOnFace)
++
++//! Two faces with the same edges could not be compared: no point was found inside either
++DEFINE_ALERT_WITH_SHAPE(BOPAlgo_AlertSameDomainFacesNotCompared)
+ 
+ #endif // _BOPAlgo_Alerts_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_BOPAlgo_msg.pxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_BOPAlgo_msg.pxx
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_BOPAlgo_msg.pxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_BOPAlgo_msg.pxx
+@@ -143,6 +143,9 @@
+   "The shape is not periodic\n"
+   "\n"
+   ".BOPAlgo_AlertUnableToMakeClosedEdgeOnFace\n"
+-  "Unable to make closed edge on face.\n";
++  "Unable to make closed edge on face.\n"
++  "\n"
++  ".BOPAlgo_AlertSameDomainFacesNotCompared\n"
++  "Two faces with the same edges could not be compared: no point was found inside either\n";
+ 
+ // clang-format on
+diff --git a/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools.hxx b/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools.hxx
+--- a/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools.hxx
+@@ -472,10 +472,13 @@
+ 
+ public: //! Checking if the faces are coinciding
+   //! Checks if the given faces are same-domain, i.e. coincide.
++  //! theIsCompared (W-1115), when given: false where no point was found inside
++  //! either face, so that nothing was compared and the result says nothing.
+   Standard_EXPORT static bool AreFacesSameDomain(const TopoDS_Face&                   theF1,
+                                                  const TopoDS_Face&                   theF2,
+                                                  const occ::handle<IntTools_Context>& theContext,
+-                                                 const double theFuzz = Precision::Confusion());
++                                                 const double theFuzz = Precision::Confusion(),
++                                                 bool*        theIsCompared = nullptr);
+ 
+ public: //! @name Looking for the edge in the face
+   //! Returns True if the face theFace contains
+diff --git a/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools.cxx b/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools.cxx
+--- a/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPTools/BOPTools_AlgoTools.cxx
+@@ -1139,7 +1139,8 @@
+ bool BOPTools_AlgoTools::AreFacesSameDomain(const TopoDS_Face&                   theF1,
+                                             const TopoDS_Face&                   theF2,
+                                             const occ::handle<IntTools_Context>& theContext,
+-                                            const double                         theFuzz)
++                                            const double                         theFuzz,
++                                            bool*                                theIsCompared)
+ {
+   bool bFacesSD = false;
+ 
+@@ -1152,6 +1153,17 @@
+   // Find point inside the first face
+   int iErr = BOPTools_AlgoTools3D::PointInFace(theF1, aP1, aP2D1, theContext);
+ 
++  // (W-1115) A point inside the second face, checked on the first one, does as well.
++  const bool isInSecond = iErr != 0;
++  if (isInSecond)
++  {
++    iErr = BOPTools_AlgoTools3D::PointInFace(theF2, aP1, aP2D1, theContext);
++  }
++  if (theIsCompared != nullptr)
++  {
++    *theIsCompared = iErr == 0;
++  }
++
+   if (iErr != 0)
+   {
+     // unable to find the point
+@@ -1198,8 +1210,8 @@
+   // Checking criteria
+   double aTol = aTolF1 + aTolF2 + std::max(theFuzz, Precision::Confusion());
+ 
+-  // Project and classify the point on second face
+-  bFacesSD = theContext->IsValidPointForFace(aP1, theF2, aTol);
++  // Project and classify the point on the other face
++  bFacesSD = theContext->IsValidPointForFace(aP1, isInSecond ? theF1 : theF2, aTol);
+ 
+   return bFacesSD;
+ }

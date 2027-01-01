@@ -23,7 +23,7 @@ std::shared_ptr<geometry::Shape> vertex_chamfer(rust::Str feature, const geometr
     }
     converted.push_back(std::move(out));
   }
-  return geometry::vertex_chamfer(std::string(feature), body, converted);
+  return geometry::with_former_names(geometry::vertex_chamfer(std::string(feature), body, converted), body);
 }
 
 } // namespace mitcad::bridge

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // The context menus' Material ▸ submenu (mitcad#1046; app/COMMANDS.md,
 // "Material ▸ in the context menus"): the design's materials, the library
-// materials assigned last, and More… (the Material tool, mitcad#1059), for
+// materials assigned last, My library's (mitcad#8222) and MitCad's by
+// class, and More… (the Material tool, mitcad#1059), for
 // the view's and the Browser's menus of bodies and components. A pick
 // assigns at once, without the tool's panel. A material that offers two or
 // more appearances is a submenu of them (mitcad#1055): Material ▸ PLA
@@ -396,6 +397,7 @@ void BrowserController::fillMaterialMenu(QMenu* submenu, QAction* more, const QS
     // the user: offered by group (mitcad#4924).
     choice.group = item.group;
     choice.grouped = item.place == QStringLiteral("mitcad") && !item.hidden;
+    choice.mine = item.place == QStringLiteral("user");
     choices.append(choice);
   }
   const MaterialMenuRows rows = materialMenuRows(choices, perTarget, recentMaterials());
@@ -414,10 +416,10 @@ void BrowserController::fillMaterialMenu(QMenu* submenu, QAction* more, const QS
   QVector<QPair<QAction*, QString>> entryActions;
   // An entry in `into` before `before` (Material ▸ itself before More…, or
   // a library group's submenu, mitcad#4924, at its end), its name added to
-  // `names`.
+  // `names`; `path` the submenus it stands in, for the log ("Metals ").
   const auto addEntryTo = [this, submenu, &bodies, &component, &several, &entryActions, &checked, &checkedLook,
                            &designMaterials, &appearances](const LibraryItem& item, QMenu* into, QAction* before,
-                                                           QStringList& names) {
+                                                           QStringList& names, const QString& path) {
     // Without a color of its own: a body's default look (the view's role).
     const QIcon icon =
         swatchIcon(item.displayColor.isValid() ? item.displayColor : viewColor(ColorRole::Body, false));
@@ -445,7 +447,7 @@ void BrowserController::fillMaterialMenu(QMenu* submenu, QAction* more, const QS
       QVector<Appearance> known = appearances;
       known += appearancesOf(item.row.value(QStringLiteral("carried_appearances")).toArray());
       connect(looks, &QMenu::aboutToShow, looks,
-              [this, submenu, looks, item, offered, checkedHere, bodies, component, several, known] {
+              [this, submenu, looks, item, offered, checkedHere, bodies, component, several, known, path] {
                 if (!looks->actions().isEmpty()) {
                   return;
                 }
@@ -471,11 +473,12 @@ void BrowserController::fillMaterialMenu(QMenu* submenu, QAction* more, const QS
                   looks->addAction(pick);
                   names << name;
                 }
+                const QString logged = path + item.shownName();
                 qDebug().noquote() << QStringLiteral("Context menu Material %1: %2")
-                                          .arg(item.shownName(), names.join(QStringLiteral(" | ")));
+                                          .arg(logged, names.join(QStringLiteral(" | ")));
                 qDebug().noquote() << QStringLiteral("Context menu Material %1 checked: %2")
-                                          .arg(item.shownName(), checkedLookName.isEmpty() ? QStringLiteral("none")
-                                                                                           : checkedLookName);
+                                          .arg(logged, checkedLookName.isEmpty() ? QStringLiteral("none")
+                                                                                 : checkedLookName);
               });
       into->insertMenu(before, looks);
       return;
@@ -498,7 +501,7 @@ void BrowserController::fillMaterialMenu(QMenu* submenu, QAction* more, const QS
     into->insertAction(before, action);
   };
   const auto addEntry = [&addEntryTo, submenu, more, &entries](const LibraryItem& item) {
-    addEntryTo(item, submenu, more, entries);
+    addEntryTo(item, submenu, more, entries, QString());
   };
   for (const int index : rows.design) {
     addEntry(items[index]);
@@ -511,6 +514,39 @@ void BrowserController::fillMaterialMenu(QMenu* submenu, QAction* more, const QS
       addEntry(items[index]);
     }
   }
+  // A submenu of each group's materials in `into`, before `before`, the
+  // groups' titles added to `names`.
+  const auto addGroups = [&addEntryTo, &items, submenu](const QVector<MaterialGroupRows>& groups, QMenu* into,
+                                                        QAction* before, QStringList& names, const QString& path) {
+    for (const MaterialGroupRows& group : groups) {
+      const QString title = materialGroupTitle(group.group);
+      auto* groupMenu = new QMenu(menuLabel(title), submenu);
+      QStringList materials;
+      for (const int index : group.items) {
+        addEntryTo(items[index], groupMenu, nullptr, materials, path + title + QLatin1Char(' '));
+      }
+      into->insertMenu(before, groupMenu);
+      names << title;
+      qDebug().noquote() << QStringLiteral("Context menu Material %1: %2")
+                                .arg(path + title, materials.join(QStringLiteral(" | ")));
+    }
+  };
+  // My library's materials (mitcad#8222), all of them, by group as MitCad's
+  // below: My Library ▸ Metals ▸ Shop Brass.
+  const QVector<MaterialGroupRows> mine = myLibraryGroups(choices, materialGroups());
+  if (!mine.isEmpty()) {
+    if (!entries.isEmpty()) {
+      submenu->insertSeparator(more);
+    }
+    const QString title = tr("My Library");
+    auto* library = new QMenu(menuLabel(title), submenu);
+    QStringList names;
+    addGroups(mine, library, nullptr, names, title + QLatin1Char(' '));
+    submenu->insertMenu(more, library);
+    entries << title;
+    qDebug().noquote() << QStringLiteral("Context menu Material %1: %2")
+                              .arg(title, names.join(QStringLiteral(" | ")));
+  }
   // MitCad's library materials by group (mitcad#4924): Metals ▸, General
   // Plastics ▸, ... as the Materials window groups them, those the design
   // has left out, so that a first material is picked without the Material
@@ -520,18 +556,7 @@ void BrowserController::fillMaterialMenu(QMenu* submenu, QAction* more, const QS
     if (!entries.isEmpty()) {
       submenu->insertSeparator(more);
     }
-    for (const MaterialGroupRows& group : groups) {
-      const QString title = materialGroupTitle(group.group);
-      auto* groupMenu = new QMenu(menuLabel(title), submenu);
-      QStringList names;
-      for (const int index : group.items) {
-        addEntryTo(items[index], groupMenu, nullptr, names);
-      }
-      submenu->insertMenu(more, groupMenu);
-      entries << title;
-      qDebug().noquote() << QStringLiteral("Context menu Material %1: %2")
-                                .arg(title, names.join(QStringLiteral(" | ")));
-    }
+    addGroups(groups, submenu, more, entries, QString());
   }
   if (!entries.isEmpty()) {
     submenu->insertSeparator(more);
@@ -677,14 +702,9 @@ void BrowserController::assignMaterialFromMenu(const LibraryItem& item, const QS
   if (!appearance.isEmpty()) {
     // The material and the appearance picked: no question about an
     // appearance set by hand, the user chose this one.
-    QJsonArray commands;
-    for (const QString& body : bodies) {
-      QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("set_body_material")},
-                          {QStringLiteral("uid"), body},
-                          {QStringLiteral("appearance_id"), appearance}};
-      nameItem(command, item, project, QStringLiteral("material"));
-      commands.append(command);
-    }
+    QJsonObject named;
+    nameItem(named, item, project, QStringLiteral("material"));
+    const QJsonArray commands = materialLookCommands(bodies, named, appearance);
     const bool done = commands.size() == 1 ? m_host.runModelCommand(commands.first().toObject())
                                            : m_host.runModelCommands(commands, tr("Material"));
     if (!done) {

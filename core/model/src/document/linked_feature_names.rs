@@ -28,7 +28,7 @@
 use std::sync::Arc;
 
 use super::{DocState, Document, ModelError};
-use crate::assembly::{ExternalLink, LinkedFeature};
+use crate::assembly::{ExternalLink, LinkedFeature, NestedLink};
 use crate::ids::{ComponentUid, FeatureUid};
 use crate::kernel::Kernel;
 
@@ -43,6 +43,9 @@ pub(super) struct GivenNames {
     /// Each component made here with whether the design has it from a
     /// library (mitcad#7679, `library_origins.rs`).
     library: Vec<(ComponentUid, bool)>,
+    /// Each component made here with the file the design links it from
+    /// (mitcad#8096, `nested_links.rs`).
+    nested: Vec<(ComponentUid, Option<NestedLink>)>,
 }
 
 /// A relationship of a linked component with no record of the name its
@@ -128,7 +131,8 @@ impl DocState {
     /// The names the unchanged design `source` (from `file`) gives the
     /// relationships of `link` that record none, into `names`, with a line
     /// for each that is called otherwise here; and which of its components
-    /// are from libraries, where that is not recorded (mitcad#7679).
+    /// are from libraries (mitcad#7679) or linked from files (mitcad#8096),
+    /// where that is not recorded.
     pub(super) fn unrecorded_feature_names(
         &self,
         component: ComponentUid,
@@ -155,11 +159,13 @@ impl DocState {
             given.push((row.feature, there.clone()));
         }
         let library = self.unrecorded_library_parts(link, source);
-        if !(given.is_empty() && library.is_empty()) {
+        let nested = self.unrecorded_nested_links(link, source);
+        if !(given.is_empty() && library.is_empty() && nested.is_empty()) {
             names.push(GivenNames {
                 component,
                 names: given,
                 library,
+                nested,
             });
         }
     }
@@ -257,6 +263,10 @@ impl DocState {
                 let found = given.library.iter().find(|(c, _)| *c == made.component);
                 if let Some((_, library)) = found {
                     made.library = Some(*library);
+                }
+                let found = given.nested.iter().find(|(c, _)| *c == made.component);
+                if let Some((_, nested)) = found {
+                    made.nested = Some(nested.clone());
                 }
             }
         }

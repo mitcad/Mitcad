@@ -217,7 +217,19 @@ std::vector<SnapTarget> Sketch3dController::snapCandidates(const QPointF& pointe
   const auto pixels = [this, &pointer](const Xyz& at) { return QLineF(onScreen(at), pointer).length(); };
   // The centers of the sketch's arcs and circles.
   QSet<QString> centers;
+  QSet<QString> ends; // and where its open curves end (mitcad#8194)
   for (const Sketch3dCurve& curve : m_model.curves) {
+    for (const char* end : {"start", "end"}) {
+      ends.insert(curve.json.value(QLatin1String(end)).toString());
+    }
+    const QJsonArray order =
+        curve.json.value(curve.type == QStringLiteral("spline") ? QStringLiteral("control") : QStringLiteral("points"))
+            .toArray();
+    if ((curve.type == QStringLiteral("spline") || curve.type == QStringLiteral("fitted_spline")) && !order.isEmpty() &&
+        !curve.json.value(QStringLiteral("closed")).toBool()) {
+      ends.insert(order.first().toString());
+      ends.insert(order.last().toString());
+    }
     if (curve.type == QStringLiteral("arc") || curve.type == QStringLiteral("circle")) {
       centers.insert(curve.json.value(QStringLiteral("center")).toString());
     }
@@ -228,6 +240,7 @@ std::vector<SnapTarget> Sketch3dController::snapCandidates(const QPointF& pointe
     target.kind = centers.contains(point.id) ? SnapKind::Center : SnapKind::Point;
     target.at = point.at;
     target.point = point.id;
+    target.curveEnd = ends.contains(point.id);
     target.own = true;
     target.what = point.id;
     target.words = entityName(m_model, point.id); // "Point 3" (mitcad#1653)
@@ -306,6 +319,9 @@ std::vector<SnapTarget> Sketch3dController::snapCandidates(const QPointF& pointe
     bool face = false;
     for (const SelectionItem& item : m_viewer.itemsAt(pointer)) {
       if (item.kind == SelectKind::Face) {
+        if (m_faceLimit && item != m_faceLimit->item) {
+          continue; // the line is limited to another face (mitcad#8106)
+        }
         if (face) {
           continue;
         }

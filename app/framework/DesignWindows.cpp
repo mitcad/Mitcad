@@ -2,6 +2,8 @@
 #include "DesignWindows.hpp"
 
 #include <algorithm>
+#include <cstdlib>
+#include <optional>
 #include <utility>
 
 #include <QApplication>
@@ -17,6 +19,7 @@ namespace {
 // The window's name for the log: set, it is a design's window.
 constexpr char kLogName[] = "mitcadDesignWindow";
 constexpr char kHidden[] = "mitcadHiddenWithDesign";
+constexpr char kKept[] = "mitcadKeptVisible";
 // Qt's own mark on the system window, which its platforms read at each show;
 // WA_ShowWithoutActivating sets it only as the system window is made.
 constexpr char kQuietShow[] = "_q_showWithoutActivating";
@@ -34,11 +37,80 @@ bool belongsTo(const QWidget* window, const QWidget* page) {
   return false;
 }
 
+qint64 areaOf(const QRect& rect) { return rect.isEmpty() ? 0 : qint64(rect.width()) * rect.height(); }
+
+// `rect` moved into `available`; from its top left corner when it is larger.
+QRect within(QRect rect, const QRect& available) {
+  rect.moveLeft(std::max(available.left(), std::min(rect.left(), available.right() - rect.width() + 1)));
+  rect.moveTop(std::max(available.top(), std::min(rect.top(), available.bottom() - rect.height() + 1)));
+  return rect;
+}
+
+// Whether `rect` covers more than half of one of `others`, or is itself more
+// than half over one.
+bool covers(const QRect& rect, const QList<QRect>& others) {
+  return std::any_of(others.begin(), others.end(), [&rect](const QRect& other) {
+    return 2 * areaOf(rect.intersected(other)) > std::min(areaOf(rect), areaOf(other));
+  });
+}
+
 } // namespace
 
 void markDesignWindow(QWidget* window, const QString& name) { window->setProperty(kLogName, name); }
 
 bool hiddenWithDesign(const QWidget* window) { return window != nullptr && window->property(kHidden).toBool(); }
+
+void keepDesignWindow(QWidget* window, bool keep) { window->setProperty(kKept, keep ? QVariant(true) : QVariant()); }
+
+bool designWindowKept(const QWidget* window) { return window != nullptr && window->property(kKept).toBool(); }
+
+bool titleBarsClear(const QPoint& place, const QList<QRect>& others, int step) {
+  return std::none_of(others.begin(), others.end(),
+                      [&](const QRect& other) { return std::abs(other.top() - place.y()) < step; });
+}
+
+QPoint placeBeside(const QRect& window, const QList<QRect>& others, const QRect& available, int step) {
+  if (!covers(window, others)) {
+    return window.topLeft();
+  }
+  std::optional<QRect> best;
+  qint64 least = 0;
+  for (const QRect& other : others) {
+    const QPoint places[] = {QPoint(other.right() + 1, other.top()), QPoint(other.left() - window.width(), other.top()),
+                             QPoint(other.left(), other.bottom() + 1),
+                             QPoint(other.left(), other.top() - window.height())};
+    for (const QPoint& place : places) {
+      const QRect rect = within(QRect(place, window.size()), available);
+      if (covers(rect, others)) {
+        continue;
+      }
+      qint64 covered = 0;
+      for (const QRect& one : others) {
+        covered += areaOf(rect.intersected(one));
+      }
+      if (!best || covered < least) {
+        best = rect;
+        least = covered;
+      }
+    }
+  }
+  if (best) {
+    return best->topLeft();
+  }
+  // No room beside them: their title bars in sight.
+  if (titleBarsClear(window.topLeft(), others, step)) {
+    return window.topLeft();
+  }
+  for (const int direction : {step, -step}) {
+    for (int i = 1; i <= 2 * others.size() + 1; ++i) {
+      const QRect rect = within(window.translated(i * direction, i * direction), available);
+      if (titleBarsClear(rect.topLeft(), others, step)) {
+        return rect.topLeft();
+      }
+    }
+  }
+  return window.topLeft() + QPoint(step, step);
+}
 
 void closeDesignWindow(QWidget* window) {
   if (window == nullptr) {
@@ -72,7 +144,8 @@ QStringList DesignWindows::hide(const QWidget* page) {
   const QWidgetList windows = QApplication::topLevelWidgets();
   std::vector<QPointer<QWidget>> open;
   for (QWidget* window : windows) {
-    if (window->isVisible() && !logName(window).isEmpty() && belongsTo(window, page)) {
+    if (window->isVisible() && !logName(window).isEmpty() && !designWindowKept(window) &&
+        belongsTo(window, page)) {
       open.emplace_back(window);
     }
   }

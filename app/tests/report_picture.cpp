@@ -18,6 +18,7 @@
 #include <QByteArray>
 #include <QColor>
 #include <QFile>
+#include <QFontMetrics>
 #include <QGuiApplication>
 #include <QImage>
 #include <QJsonArray>
@@ -268,6 +269,23 @@ void tallBarTests() {
   one.span = scaleSpan(same);
   fitLegend(one, 400.0);
   CHECK(one.ticks.empty() && one.text.low == one.text.high);
+  // A notice and a load case do not make the card wider (mitcad#8158): they are
+  // under each other, wrapped, and the bar leaves them their lines.
+  ResultsMesh named = stress();
+  named.title = QStringLiteral("Von Mises stress, Load case 1");
+  named.quantityTitle = QStringLiteral("Von Mises stress");
+  named.caseTitle = QStringLiteral("Load case: Load case 1");
+  LegendLook stacked = lookOf(named, false);
+  stacked.vertical = true;
+  stacked.span = scaleSpan(named);
+  stacked.text.notice = QStringLiteral("Simulation is experimental: check the results by hand before you build on them");
+  fitLegend(stacked, 400.0);
+  const QFontMetrics metrics(stacked.font);
+  CHECK(legendSize(stacked).width() < 0.7 * metrics.horizontalAdvance(stacked.text.notice));
+  CHECK(legendSize(stacked).height() <= 400.5 && stacked.ticks.size() > 1);
+  LegendLook silent = stacked;
+  silent.text.notice.clear();
+  CHECK(legendSize(silent).height() + 2.0 * metrics.height() <= legendSize(stacked).height() + 1.0);
 }
 
 void lineTests() {

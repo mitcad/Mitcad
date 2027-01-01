@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-parameter-table.mitcad-ui (mitcad#8220): three user parameters, a length, a text and a second length, and an empty A3 sheet Drawing1 (D1). All of it is made up."},
+  {"cmd": "add_parameter", "name": "length", "expression": "120 mm"},
+  {"cmd": "add_parameter", "name": "material", "expression": "'S235'"},
+  {"cmd": "add_parameter", "name": "pitch", "expression": "10 mm"},
+  {"cmd": "add_drawing", "size": "A3"}
+]

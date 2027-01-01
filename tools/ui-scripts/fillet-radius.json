@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Fillet Radius (mitcad#8202) for tools/ui-scripts/fillet-radius.mitcad-ui: a block 40 x 30 x 20 (Box1 F1) whose upright edge between its front and its right side is rounded 6 (Fillet1 F2), F1.b0, 23845.486678 mm3; and beside it a cylinder of radius 10 (Cylinder1 F3), F3.b0, its wall cut 5 in front of its axis (SplitFace1 F4): the front piece, F3:side0#0, turns through 120 degrees."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 40, "width": 30, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "fillet", "body": "F1.b0", "edges": ["E{F1:side0|F1:side1}"], "radius": 6}},
+  {"expect": {"bodies": 1, "body": "F1.b0", "volume": 23845.486677646164, "has_face": "F2:fillet(E{F1:side0|F1:side1})"}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "cylinder", "plane": "xy", "center": [70, 15], "diameter": 20, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "split_face", "body": "F3.b0", "faces": ["F3:side0"], "tool": {"type": "plane", "origin": [0, 10, 0], "normal": [0, 1, 0]}}},
+  {"expect": {"query": {"query": "measure", "a": {"body": "F3.b0", "face": "F3:side0#0"}}, "result": {"a": {"area": 418.8790204786391, "circle": {"radius": 10}}}}}
+]

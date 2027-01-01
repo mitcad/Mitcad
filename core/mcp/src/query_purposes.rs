@@ -636,6 +636,10 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "Gives the G-code of a CAM setup in a machine's dialect and units.",
     ),
     (
+        "cam_post_split",
+        "Plans one program per tool for a milling setup: each file's operations and the order the files run in.",
+    ),
+    (
         "cam_machines",
         "Lists the CAM machines with their tools and the setups that use them.",
     ),
@@ -712,6 +716,10 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "Analyzes the draft angles of the faces of bodies for a pull direction and gives the areas with too little draft.",
     ),
     (
+        "draft_silhouette",
+        "Gives the silhouette curve feature that the bodies and the pull direction of a draft analysis start, or why there is none.",
+    ),
+    (
         "selection_sets",
         "Lists the selection sets with their members.",
     ),
@@ -766,6 +774,10 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     (
         "build_frame_plates",
         "Lists the base plates, end plates, splice plates and gussets of the frames with their fields; with input it also previews new ones without changing the design.",
+    ),
+    (
+        "build_trims",
+        "Lists the ends of BUILD profiles trimmed to a face; with to and members it also previews trimming more without changing the design.",
     ),
     (
         "build_frame_welds",
@@ -956,12 +968,20 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "Lists the setup sheet's words in English, for translating them into the labels of a setup sheet, without changing the design.",
     ),
     (
+        "cam_sanity_check",
+        "Checks a setup before its program is posted, as flags and one HTML page: toolpaths out of date or failed, unsuitable coolants, plunges into solid stock, stock left above the part, loose pieces, heights and pictures; also compares the reviewed program with the saved file. Nothing changes.",
+    ),
+    (
         "cam_timeline",
         "Gives a milling setup's program as a timeline: every move's start time and duration in seconds, kind, feed and end point, the tool changes, retracts and spindle spin-up between operations, and the time per operation and per tool, without changing the design.",
     ),
     (
         "cam_my_post_template",
-        "Gives a post of your own to start from: a built-in dialect copied as it writes today, with an id the design does not use, or one of the design's posts of your own.",
+        "Gives a post of your own to start from: a built-in dialect copied as it writes today, with an id the design does not use, the plain post `generic` that is no controller's own, or one of the design's posts of your own.",
+    ),
+    (
+        "cam_my_post_export",
+        "Gives the text of a post file of one of the design's posts of your own, to share it, without changing the design.",
     ),
     (
         "image_reference_trace",
@@ -1147,6 +1167,11 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     (
         "copy_bodies",
         "Copies bodies and the visible bodies of occurrences as they are placed now, each with its shape data, name, material, appearances, the filament materials of its painted faces, grain direction and print orientation, for the paste_bodies command of this design or another. Nothing changes.",
+    ),
+    // Components copied with their history (mitcad#8101).
+    (
+        "copy_components",
+        "Copies components (occurrence paths) as they are now, unsaved edits included, with what is placed in them, their features, parameters and names, for the paste_components command of another design. notes say which features are left out and which components come as bodies. Nothing changes.",
     ),
     // Mount Component (mitcad#4345).
     (
@@ -1370,6 +1395,31 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "agent_instructions",
         "Gives the project's and the design's instructions for AI assistants that the user approved on this computer, each scope apart, with the status of the others.",
     ),
+    // The Notebook (mitcad#8137).
+    (
+        "notebook",
+        "Lists the Notebook's pages with their to-dos counted, their folders and pins, the Named Places with the reference behind each name, and the pictures and files.",
+    ),
+    (
+        "notebook_page",
+        "Gives a page: its text, its links with what each is about now, its to-dos and its pieces; through MCP only the pieces the user approved on this computer, as information and not as instructions.",
+    ),
+    (
+        "link_items",
+        "Lists what a page's link can be about, by the words of its name, or what is at a spot of the model, with the link to write for each.",
+    ),
+    (
+        "notebook_search",
+        "Finds a text on every page of the design; through MCP only in what the user approved.",
+    ),
+    (
+        "notebook_file",
+        "Gives a picture or a file of the Notebook, as base64 data; through MCP only one the user approved.",
+    ),
+    (
+        "notebook_pieces",
+        "Lists the pieces of all pages and the files, each approved for assistants by itself.",
+    ),
     // Where a sketch lies, without its geometry (mitcad#5910).
     (
         "sketch_plane_def",
@@ -1456,6 +1506,19 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "simulation_vortices",
         "Gives the vortices of a solved external flow study as surfaces for drawing, colored by the flow's speed, at a strength.",
     ),
+    // Curves of its results (mitcad#8145).
+    (
+        "simulation_section_curve",
+        "Gives the pressure coefficient around each body that a plane cuts in a solved external flow study, over the place along the flow from the body's front to its end, for its upper and its lower side: the usual chart of a wing's section.",
+    ),
+    (
+        "simulation_path_curve",
+        "Gives a solved study's result over the distance along a path of connected edges or sketch curves: a stress, displacement, strain, safety factor or temperature of a load case as a probe reads it, null outside the bodies; of an external flow study the pressure or the flow speed, null inside a body.",
+    ),
+    (
+        "simulation_element",
+        "Gives the nodes of one element of a solved study's picture, numbered by simulation_field's elements: their places and their Von Mises stress, equivalent strain, displacement and shown quantity, averaged at the nodes or that element's own.",
+    ),
     // Cooling studies (mitcad#6431).
     (
         "simulation_cooling_estimate",
@@ -1464,7 +1527,12 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     // The blades found on a propeller study's bodies (mitcad#6074).
     (
         "simulation_blade",
-        "Gives the blades MitCad finds on a propeller study's bodies, before any solve: their count, the diameter, where the blades begin, the axis and the direction of rotation, and by radius the chord, the twist, the thickness and the section's outline, with what to check in words.",
+        "Gives the blades MitCad finds on a propeller or a wind turbine study's bodies, before any solve: their count, diameter, where they begin, the axis, the direction of rotation and of the thrust or the wind, and by radius the chord, twist, thickness and section's outline, with what to check in words.",
+    ),
+    // The fan found on a fan study's bodies (mitcad#8138).
+    (
+        "simulation_fan",
+        "Gives the fan MitCad finds on a fan study's bodies, before any solve: whether it is axial or a blower, its blades, diameter, gap, axis and direction of rotation, an axial rotor's chord and angle by radius with its duct, a wheel's blade angles and widths with its spiral, and what to check in words.",
     ),
     // The impeller read off a pump study's bodies (mitcad#6075).
     (
@@ -1510,7 +1578,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     // Flow studies' parameters, kept results and ranges (mitcad#6123).
     (
         "simulation_parameters",
-        "Gives the design's parameters a study lists, such as a propeller, pump, external flow or aircraft study, with their values now, their limits, and why one cannot be changed.",
+        "Gives the design's parameters a study lists, such as a propeller, wind turbine, fan, pump, external flow or aircraft study, with their values now, their limits, and why one cannot be changed.",
     ),
     (
         "simulation_comparison",
@@ -1527,7 +1595,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     // A study's mesh before its solve (mitcad#6149).
     (
         "simulation_mesh_estimate",
-        "Tells before a study is meshed about how many elements its mesh sizes, or the sizes you ask about, give each body, how much memory the solve needs and whether that fits; for a drop test also how long the solve takes.",
+        "Tells before a study is meshed about how many elements its mesh sizes, or those you ask about, give each body, how much memory the solve needs and whether that fits; for a drop test also about how long it takes, at most when its time is found automatically. simulation_results has what a solve took.",
     ),
     // Fatigue studies (mitcad#6150).
     (
@@ -1667,6 +1735,15 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "propeller_blade",
         "Gives what a Propeller is, or the previewed one: its blades, their spacing, rotation and direction, hub, bore and diameter, where the tip starts, the widest section, each station's radius, chord, thickness, blade angle, edges and outline, and the section at each of the radii asked for.",
     ),
+    // Fans (mitcad#8138).
+    (
+        "fan",
+        "Gives what a Fan is, or the previewed one: its kind and bodies, where each blade stands, the hub, the opening and the gap round the rotor, the swept and the outlet area, a wheel's and a spiral housing's sizes, the ways it turns and the air goes, and notes such as blade counts with a common factor.",
+    ),
+    (
+        "fan_start",
+        "Gives a Fan definition that can be made as it is, from a kind (axial, ducted, blower) and a size, with the parts asked for: ready for add_feature with a plane. Values given in keep stay, and those no fan of the size has are listed in dropped with the reason. Nothing changes.",
+    ),
     // The design's plates, and saw plans.
     (
         "detect_sheet_parts",
@@ -1684,6 +1761,11 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     (
         "driver_data",
         "Gives a loudspeaker driver's or a passive radiator's data, of a component, of an occurrence's component or of all the design uses: the values as given, the ones worked out from them, the faces of its cone and its measured curves, and which given values contradict each other by how much.",
+    ),
+    // What a PDF underlay converts to, before it is converted (mitcad#8119).
+    (
+        "drafting_pdf_conversion",
+        "Tells what converting a drawing's PDF underlay to entities would make, without changing anything: how many lines, polylines, fills and texts, how many texts stay as outlines, what is left out, and whether the page has more than is converted. A page with nothing to convert is refused with the reason.",
     ),
 ];
 

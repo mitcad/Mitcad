@@ -14,7 +14,7 @@
     "build": {
       "role": "profile",
       "system": {"type":"I","slot":8,"grid":40},
-      "length": {"parameter":"L","min":"50 mm","max":"6000 mm","stock":["6000 mm","1500 mm"]},
+      "length": {"parameter":"L","min":"50 mm","max":"6000 mm","stock":["6000 mm","1500 mm"],"default":"55.2 mm"},
       "section": {"width":"19.3 mm","height":"55.2 mm"},
       "slot": {"depth":"12.25 mm","opening":"8.2 mm","inner_width":"20.2 mm"},
       "mass_per_metre": "1.48 kg",
@@ -41,7 +41,7 @@
     "build": {
       "role": "profile",
       "system": {"type":"I","slot":8,"grid":40},
-      "length": {"parameter":"L","min":"50 mm","max":"6000 mm","stock":["6000 mm","1980 mm"]},
+      "length": {"parameter":"L","min":"50 mm","max":"6000 mm","stock":["6000 mm","1980 mm"],"default":"151.8 mm"},
       "section": {"width":"20 mm","height":"152 mm"},
       "slot": {"depth":"12.25 mm","opening":"8.2 mm","inner_width":"20.2 mm"},
       "mass_per_metre": "4.93 kg",
@@ -74,7 +74,7 @@
     "build": {
       "role": "profile",
       "system": {"type":"I","slot":8,"grid":40},
-      "length": {"parameter":"L","min":"50 mm","max":"6000 mm","stock":["6000 mm","1980 mm"]},
+      "length": {"parameter":"L","min":"50 mm","max":"6000 mm","stock":["6000 mm","1980 mm"],"default":"160 mm"},
       "section": {"width":"28 mm","height":"160 mm"},
       "slot": {"depth":"12.25 mm","opening":"8.2 mm","inner_width":"20.2 mm"},
       "mass_per_metre": "8.37 kg",
@@ -114,7 +114,7 @@
     "build": {
       "role": "profile",
       "system": {"type":"I","slot":8,"grid":40},
-      "length": {"parameter":"L","min":"50 mm","max":"6000 mm","stock":["6000 mm","1980 mm"]},
+      "length": {"parameter":"L","min":"50 mm","max":"6000 mm","stock":["6000 mm","1980 mm"],"default":"200 mm"},
       "section": {"width":"28 mm","height":"200 mm"},
       "slot": {"depth":"12 mm","opening":"8.2 mm","inner_width":"20.2 mm"},
       "mass_per_metre": "10.33 kg",
@@ -749,7 +749,7 @@
     "build": {
       "role": "profile",
       "system": {"type":"I","slot":8,"grid":40},
-      "length": {"parameter":"L","min":"50 mm","max":"1980 mm","stock":["1980 mm","1500 mm","1000 mm"]},
+      "length": {"parameter":"L","min":"50 mm","max":"1980 mm","stock":["1980 mm","1500 mm","1000 mm"],"default":"80 mm"},
       "section": {"width":"80 mm","height":"16 mm"},
       "slot": {"depth":"12 mm","opening":"8.2 mm","inner_width":"20.2 mm"},
       "mass_per_metre": "1.32 kg",
@@ -1089,7 +1089,7 @@
     "build": {
       "role": "profile",
       "system": {"type":"I","slot":8,"grid":40},
-      "length": {"parameter":"L","min":"50 mm","max":"6000 mm","stock":["6000 mm","1980 mm"]},
+      "length": {"parameter":"L","min":"50 mm","max":"6000 mm","stock":["6000 mm","1980 mm"],"default":"79.8947 mm"},
       "section": {"width":"79.89 mm","height":"79.89 mm"},
       "slot": {"depth":"12.25 mm","opening":"8.2 mm","inner_width":"20.2 mm"},
       "mass_per_metre": "3.94 kg",

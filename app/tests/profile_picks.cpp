@@ -4,6 +4,8 @@
 // while they hold a profile (an edited boss whose Start is Object, the arm
 // face it starts at clicked while Profiles was still the active input) is
 // not taken; the face they hold is taken again so that its click removes it.
+// In a new Extrude without a distance yet that face is where it ends
+// (mitcad#8068).
 // The profile they take by themselves as they start (mitcad#1226): on a
 // sketch on a face, a shape drawn there before the face's leftover region
 // around the drawn shapes.
@@ -26,6 +28,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <exception>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -96,6 +99,78 @@ void takeTests() {
   CHECK(profilesTake(inner, {face("F2:side(c9[c15,c16])")}));
   // The same face in another occurrence is another face.
   CHECK(!profilesTake(inner, {face("F2:side(c9[c15,c16])", "O2")}));
+}
+
+// A face clicked beside the sketch profiles is where a new Extrude ends
+// (mitcad#8068, GitHub mitcad/Mitcad#2125), only while nothing else says how
+// far it goes; the click, another face, the take-back and the panel's Undo.
+void faceEndTests() {
+  using mitcad::cmd::endExtrudeAtFace;
+  using mitcad::cmd::faceEndsExtrude;
+  using mitcad::cmd::undoFaceEnd;
+  const auto extent = [](const CommandState& state) { return state.choice(QStringLiteral("extent")); };
+  const auto object = [](const CommandState& state) { return state.items(QStringLiteral("object")); };
+  CommandState fresh;
+  fresh.setChoice(QStringLiteral("type"), QStringLiteral("solid"));
+  fresh.setChoice(QStringLiteral("direction"), QStringLiteral("one_side"));
+  fresh.setChoice(QStringLiteral("start"), QStringLiteral("profile_plane"));
+  fresh.setChoice(QStringLiteral("extent"), QStringLiteral("distance"));
+  fresh.setChoice(QStringLiteral("object_extend"), QStringLiteral("adjacent"));
+  fresh.setText(QStringLiteral("distance"), QStringLiteral("0 mm"));
+  fresh.setValue(QStringLiteral("distance"), 0.0);
+  fresh.setItems(QStringLiteral("profiles"), {kProfile});
+  const SelectionItem top = face("F2:end(r{c1})");
+  const SelectionItem step = face("F4:end(r{c1})");
+  SelectionItem round = face("F2:side(c1)");
+  round.geometry = QStringLiteral("cylinder");
+  CHECK(faceEndsExtrude(top, fresh));
+  CHECK(faceEndsExtrude(round, fresh));
+  CHECK(!faceEndsExtrude(kProfile, fresh));
+
+  // What leaves the face to the refusal, or to Profiles when they are empty.
+  const auto refusedWith = [&](const std::function<void(CommandState&)>& change) {
+    CommandState state = fresh;
+    change(state);
+    return !faceEndsExtrude(top, state);
+  };
+  CHECK(refusedWith([](CommandState& s) { s.setItems(QStringLiteral("profiles"), {}); }));
+  CHECK(refusedWith([&](CommandState& s) { s.setItems(QStringLiteral("profiles"), {step}); }));
+  CHECK(refusedWith([](CommandState& s) { s.setValue(QStringLiteral("distance"), 5.0); }));
+  CHECK(refusedWith([](CommandState& s) { s.setChoice(QStringLiteral("direction"), QStringLiteral("two_sides")); }));
+  CHECK(refusedWith([](CommandState& s) { s.setChoice(QStringLiteral("direction"), QStringLiteral("symmetric")); }));
+  CHECK(refusedWith([](CommandState& s) { s.setChoice(QStringLiteral("type"), QStringLiteral("thin")); }));
+  CHECK(refusedWith([](CommandState& s) { s.setChoice(QStringLiteral("extent"), QStringLiteral("to_object")); }));
+  CHECK(refusedWith([](CommandState& s) { s.setChoice(QStringLiteral("start"), QStringLiteral("object")); }));
+  CHECK(refusedWith([](CommandState& s) { s.setStartsNewFeature(false); })); // edited
+
+  // The click, then another face; the same face again changes nothing.
+  CommandState state = fresh;
+  const auto back = endExtrudeAtFace(top, state);
+  CHECK(back != nullptr && extent(state) == QStringLiteral("to_object") && object(state) == Selection{top});
+  CHECK(state.choice(QStringLiteral("object_extend")) == QStringLiteral("selected"));
+  CHECK(endExtrudeAtFace(top, state) == nullptr);
+  CHECK(faceEndsExtrude(step, state));
+  const auto backToTop = endExtrudeAtFace(step, state);
+  CHECK(object(state) == Selection{step});
+  // The second refused by the model: the first is the Object again.
+  CHECK(backToTop(state));
+  CHECK(extent(state) == QStringLiteral("to_object") && object(state) == Selection{top});
+  // One Undo: the distance as it was, no Object; a second has nothing to do.
+  CommandState undone = state;
+  CHECK(undoFaceEnd(undone));
+  CHECK(extent(undone) == QStringLiteral("distance") && object(undone).isEmpty());
+  CHECK(undone.text(QStringLiteral("distance")) == QStringLiteral("0 mm"));
+  CHECK(!undoFaceEnd(undone));
+  // The first refused: everything as before it.
+  CHECK(back(state));
+  CHECK(extent(state) == QStringLiteral("distance") && object(state).isEmpty());
+  CHECK(state.choice(QStringLiteral("object_extend")) == QStringLiteral("adjacent"));
+  CHECK(faceEndsExtrude(top, state));
+  // An extent chosen since stays.
+  const auto late = endExtrudeAtFace(top, state);
+  state.setChoice(QStringLiteral("extent"), QStringLiteral("through_all"));
+  CHECK(!late(state) && !undoFaceEnd(state));
+  CHECK(extent(state) == QStringLiteral("through_all"));
 }
 
 // A row of the model's `profiles` query.
@@ -1079,6 +1154,7 @@ void wholeTextTests() {
 int profilePicksTests() {
   failures = 0;
   takeTests();
+  faceEndTests();
   automaticTests();
   startTests();
   outlineTests();

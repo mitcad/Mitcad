@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <functional>
 #include <limits>
 #include <optional>
 #include <sstream>
@@ -16,15 +18,24 @@
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
+#include <BRepGProp.hxx>
+#include <BRepTools.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <GProp_GProps.hxx>
+#include <Geom2d_Curve.hxx>
+#include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_List.hxx>
 #include <TopAbs_ShapeEnum.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Pnt2d.hxx>
 
 #include "measured_distance.hpp"
 
@@ -250,6 +261,26 @@ bool outline_open(const CheckFinding& finding) {
          finding.cause == BRepCheck_NotClosed;
 }
 
+// An edge for the traces: its vertices' points in its direction, their
+// tolerances and its own.
+std::string edge_ends(const TopoDS_Edge& edge) {
+  TopoDS_Vertex from;
+  TopoDS_Vertex to;
+  TopExp::Vertices(edge, from, to, true);
+  const auto at = [](const TopoDS_Vertex& vertex) -> std::string {
+    if (vertex.IsNull()) {
+      return "no vertex";
+    }
+    const gp_Pnt p = BRep_Tool::Pnt(vertex);
+    char text[160];
+    std::snprintf(text, sizeof text, "(%.5f, %.5f, %.5f) t%.2g", p.X(), p.Y(), p.Z(), BRep_Tool::Tolerance(vertex));
+    return text;
+  };
+  char own[40];
+  std::snprintf(own, sizeof own, ", tolerance %.2g", BRep_Tool::Tolerance(edge));
+  return "from " + at(from) + " to " + at(to) + own;
+}
+
 // What is wrong with the result in words, from the checker's status alone;
 // empty where the generic words say it as well.
 std::string what_is_wrong(const CheckFinding& finding) {
@@ -411,6 +442,60 @@ double stretched_vertex(const TopoDS_Shape& result, const std::vector<TopoDS_Sha
   const double limit =
       std::max({kStretchedShare * smallest, kWidenedTolerance, 10.0 * operand_tolerance, 10.0 * fuzzy});
   return largest > limit ? largest : 0.0;
+}
+
+void tell_finding(const CheckFinding& finding, const std::function<void(const std::string&)>& tell) {
+  const TopoDS_Shape face_shape = finding.face();
+  if (face_shape.IsNull()) {
+    return;
+  }
+  const TopoDS_Face face = TopoDS::Face(face_shape);
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  GProp_GProps props;
+  BRepGProp::SurfaceProperties(face, props);
+  char text[400];
+  std::snprintf(text, sizeof text, "its face: surface type %d, u %.6f..%.6f, v %.6f..%.6f, area %.6f mm2",
+                static_cast<int>(BRepAdaptor_Surface(face, false).GetType()), u0, u1, v0, v1, std::abs(props.Mass()));
+  tell(text);
+  for (TopExp_Explorer w(face, TopAbs_WIRE); w.More(); w.Next()) {
+    tell("a wire");
+    for (TopExp_Explorer e(w.Current(), TopAbs_EDGE); e.More(); e.Next()) {
+      const TopoDS_Edge edge = TopoDS::Edge(e.Current());
+      double first = 0.0;
+      double last = 0.0;
+      const occ::handle<Geom2d_Curve> curve = BRep_Tool::CurveOnSurface(edge, face, first, last);
+      if (curve.IsNull()) {
+        tell("  an edge with no curve on the face, " + edge_ends(edge));
+        continue;
+      }
+      const bool forward = edge.Orientation() != TopAbs_REVERSED;
+      const gp_Pnt2d a = curve->Value(forward ? first : last);
+      const gp_Pnt2d b = curve->Value(forward ? last : first);
+      std::snprintf(text, sizeof text, "  edge (%.6f, %.6f) -> (%.6f, %.6f)%s%s, ", a.X(), a.Y(), b.X(), b.Y(),
+                    BRep_Tool::IsClosed(edge, face) ? " seam" : "", BRep_Tool::Degenerated(edge) ? " degenerate" : "");
+      tell(text + edge_ends(edge));
+    }
+  }
+}
+
+void tell_free_edges(const TopoDS_Shape& shape, const std::function<void(const std::string&)>& tell) {
+  constexpr int kShown = 12;
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of;
+  TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, faces_of);
+  int alone = 0;
+  for (int e = 1; e <= faces_of.Extent(); ++e) {
+    const TopoDS_Edge& edge = TopoDS::Edge(faces_of.FindKey(e));
+    if (faces_of(e).Extent() == 1 && !BRep_Tool::Degenerated(edge) && ++alone <= kShown) {
+      tell("an edge in one face only, " + edge_ends(edge));
+    }
+  }
+  if (alone > kShown) {
+    tell(std::to_string(alone - kShown) + " more edges in one face only");
+  }
 }
 
 InvalidCause invalid_result_cause(const CheckFinding& finding) {

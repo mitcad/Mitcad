@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+about = "a test of the program may name colours"
+want = []
+
+[[args]]
+path = "app/tests/color_roles.cpp"
+text = '''
+const QColor kAccent(0x1f, 0x7a, 0xff);
+'''
+
+[host.files]
+"tools/ui-colors-check/check-ui-colors.cpp" = '''
+const char* const kTable = "framework/Theme.cpp";
+const Allowed kAllowed[] = {
+    // Not UI colors.
+    {"library/PartStar.cpp", 1, "the favorite star"},
+};
+const char* const kHexIntegerFiles[] = {"framework/Icons.cpp"};
+'''

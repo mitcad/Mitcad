@@ -470,6 +470,70 @@ FullRound full_round(const Shape& body, const FilletSet& set) {
   return round;
 }
 
+std::optional<double> ball_contact(const TopoDS_Edge& edge, const TopoDS_Face& on, const TopoDS_Face& beyond,
+                                   double radius, bool convex) {
+  try {
+    OCC_CATCH_SIGNALS
+    std::array<Touched, 2> faces;
+    faces[0].face = on;
+    faces[1].face = beyond;
+    for (Touched& touched : faces) {
+      touched.surface = BRep_Tool::Surface(touched.face);
+      touched.side = convex ? 1.0 : -1.0;
+    }
+    const BRepAdaptor_Curve curve(edge);
+    double farthest = 0.0;
+    for (const double f : {0.25, 0.5, 0.75}) {
+      gp_Pnt at;
+      gp_Vec along;
+      curve.D1(curve.FirstParameter() + f * (curve.LastParameter() - curve.FirstParameter()), at, along);
+      if (along.Magnitude() < 1.0e-12) {
+        return std::nullopt;
+      }
+      along.Normalize();
+      std::array<gp_Pnt, 2> from = {{at, at}};
+      bool settled = false;
+      for (int step = 0; step < kSteps && !settled; ++step) {
+        std::array<gp_Pnt, 2> point;
+        std::array<gp_Vec, 2> normal;
+        for (std::size_t i = 0; i < 2; ++i) {
+          if (!tangent_plane(faces[i], from[i], point[i], normal[i])) {
+            return std::nullopt;
+          }
+        }
+        // The ball's centre in the plane across the edge, `radius` from both
+        // tangent planes: at + a u + b v, u and v the normals in that plane.
+        const gp_Vec u = normal[0] - along * normal[0].Dot(along);
+        const gp_Vec v = normal[1] - along * normal[1].Dot(along);
+        const double uu = u.Dot(u);
+        const double uv = u.Dot(v);
+        const double vv = v.Dot(v);
+        const double det = uu * vv - uv * uv;
+        if (!(std::abs(det) > 1.0e-12)) {
+          return std::nullopt;
+        }
+        const double p = radius + normal[0].Dot(gp_Vec(at, point[0]));
+        const double q = radius + normal[1].Dot(gp_Vec(at, point[1]));
+        const gp_Pnt center = at.Translated(u * ((p * vv - q * uv) / det) + v * ((q * uu - p * uv) / det));
+        double moved = 0.0;
+        for (std::size_t i = 0; i < 2; ++i) {
+          const gp_Pnt touch = center.Translated(normal[i] * -radius);
+          moved = std::max(moved, touch.Distance(point[i]));
+          from[i] = touch;
+        }
+        settled = moved < 1.0e-9;
+      }
+      if (!settled) {
+        return std::nullopt;
+      }
+      farthest = std::max(farthest, from[0].Distance(at));
+    }
+    return farthest;
+  } catch (const Standard_Failure&) {
+    return std::nullopt;
+  }
+}
+
 ShapePtr with_full_round_names(const ShapePtr& result, const Shape& body, const std::string& feature,
                                const std::vector<FullRound>& rounds) {
   if (!result) {

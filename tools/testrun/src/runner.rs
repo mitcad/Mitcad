@@ -22,6 +22,7 @@ use crate::crates::{self, Script, Watch};
 use crate::ctest::{self, TestDef};
 use crate::fingerprint;
 use crate::gate::{self, Gate};
+use crate::limit::{self, TimeLimit};
 use crate::options::{self, Budget, Mode, Options};
 use crate::profile::{self, Defaults, Machine, Prediction, Profiles, ResultKind};
 use crate::queue::{self, Asked, Link};
@@ -53,6 +54,14 @@ const CALM_RERUNS: usize = 8;
 /// How long, in seconds, those reruns may still wait and run once nothing
 /// else of the run runs or could start (`calm_reruns_over`).
 const CALM_RERUN_WAIT: f64 = 120.0;
+/// The tests that run again after their time limit first, and at once at most
+/// (`LateReruns`, W-144): when none of these ends in its time the limit was
+/// not the full node's doing, and the others are not run again.
+const TIMEOUT_RERUNS: usize = 4;
+/// How long, in seconds, such a test may still wait for a host with nothing
+/// else on it once nothing else of the run runs or could start; then it runs
+/// here (`Runner::leave_calm_reruns`).
+const TIMEOUT_RERUN_WAIT: f64 = 300.0;
 /// How long after an answer of the cluster's test queue that did not come
 /// the run asks it again (mitcad#7521, `Runner::queue_answers`): this long
 /// at first, twice as long after each further try, at most the second one.
@@ -157,7 +166,7 @@ fn unix_now() -> u64 {
 
 /// A running test's process: here, or on a cluster node (mitcad#2843).
 enum Proc {
-    Here(sys::Process),
+    Here(Box<sys::Process>),
     Node(Box<Remote>),
 }
 
@@ -217,8 +226,16 @@ struct Active {
     /// (`node_loads`): it tells whether the test ran under load.
     share_sum: f64,
     samples: u32,
+    /// Its time limit, seconds (0: none).
+    timeout: f64,
+    /// The limit kept here (W-144); None for a test on a node, which keeps
+    /// it, and where ctest does (`ctest::own_test_dir` made no folder).
+    time_limit: Option<TimeLimit>,
+    /// When the runner gives it up, whoever keeps its limit.
     deadline: Option<Instant>,
     stopped: bool,
+    /// `stopped` for its time limit.
+    late: bool,
     /// A UI entry: the most other UI entries that ran beside it.
     beside: u32,
     /// A test here: its own temporary folder (mitcad#4615), removed with
@@ -229,6 +246,19 @@ struct Active {
     /// backtrace (mitcad#5742, `crate::crash`).
     core_tag: String,
     begun: SystemTime,
+}
+
+impl Active {
+    /// Whether it has run past its time limit, or past the time by which who
+    /// keeps that would have stopped it.
+    fn over_time(&mut self) -> bool {
+        let wall = self.start.elapsed().as_secs_f64();
+        let over = match (&mut self.time_limit, &self.process) {
+            (Some(limit), Proc::Here(process)) => limit.over(wall, process.waited(), &self.log),
+            _ => false,
+        };
+        over || self.deadline.is_some_and(|d| Instant::now() >= d)
+    }
 }
 
 enum State {
@@ -263,6 +293,10 @@ struct Test {
     /// It has failed and been reported, and runs again on a calm host only
     /// to tell whether the load was the cause (`run_again_calm`).
     calm_rerun: bool,
+    /// Its first attempt went over its time limit: it runs once more with
+    /// nothing beside it, and that result counts
+    /// (`run_again_after_timeout`, W-133, W-144).
+    timed_out: Option<Box<TimedOut>>,
     /// What its hard memory limit is decided from.
     limit_facts: LimitFacts,
     before: Vec<usize>,
@@ -306,6 +340,62 @@ struct Test {
     early: bool,
 }
 
+/// A test's first attempt that went over its time limit (W-133): the attempt's
+/// mean load, and its outcome, which is the test's when it does not run again.
+struct TimedOut {
+    load: f64,
+    outcome: Outcome,
+    /// It waits for what the first such reruns tell (`LateReruns`).
+    held: bool,
+}
+
+/// The run's reruns after a time limit (W-144): `TIMEOUT_RERUNS` first, and the
+/// others only once one of those has ended in its time.
+#[derive(Clone, Copy, Debug, Default)]
+struct LateReruns {
+    /// The first ones: how many there are, and of how many the result is
+    /// known.
+    first: usize,
+    known: usize,
+    /// One of them ended by itself, passed or failed.
+    ended: bool,
+}
+
+/// What a test that went over its time limit does next (`LateReruns::next`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Again {
+    Now,
+    Held,
+    Never,
+}
+
+impl LateReruns {
+    fn next(&mut self) -> Again {
+        if self.first < TIMEOUT_RERUNS {
+            self.first += 1;
+            Again::Now
+        } else if self.over() {
+            Again::Never
+        } else {
+            Again::Held
+        }
+    }
+
+    /// One of the reruns has its result, None when it did not run.
+    fn result(&mut self, kind: Option<ResultKind>) {
+        self.known += 1;
+        self.ended |= matches!(
+            kind,
+            Some(ResultKind::Passed | ResultKind::Skipped | ResultKind::Failed)
+        );
+    }
+
+    /// The first ones have all been run and none ended in its time.
+    fn over(&self) -> bool {
+        !self.ended && self.known >= TIMEOUT_RERUNS
+    }
+}
+
 impl Test {
     fn waiting(&self) -> bool {
         matches!(self.state, State::Waiting)
@@ -343,19 +433,24 @@ impl Test {
     /// Runs alone on its host: RUN_SERIAL as ctest reports it (across all
     /// the hosts, `Candidate::serial`, but a timed test's only on its own
     /// host, `TestDef::timed`, mitcad#2953), or a rerun after its memory limit
-    /// or after failing beside other UI entries, or after its node was lost
-    /// while it runs on another node (mitcad#2870).
+    /// or after failing beside other UI entries or after its time limit
+    /// (W-144), or after its node was lost while it runs on another node
+    /// (mitcad#2870).
     fn alone(&self) -> bool {
         let on_node = self.host().is_some_and(|host| host > 0);
         self.def.run_serial
             || self.rerun.is_some()
             || self.again.is_some()
+            || self.timed_out.is_some()
             || (self.lost.is_some() && on_node)
     }
 
     /// Whether it is a rerun (`cluster::Movable::rerun`, mitcad#2870).
     fn is_rerun(&self) -> bool {
-        self.rerun.is_some() || self.again.is_some() || self.lost.is_some()
+        self.rerun.is_some()
+            || self.again.is_some()
+            || self.timed_out.is_some()
+            || self.lost.is_some()
     }
 
     /// What decides whether it may run on a cluster node (`cluster::may_leave`).
@@ -395,8 +490,10 @@ impl Test {
             predicted_wall: self.predicted.wall,
             predicted_memory: self.predicted.memory,
             predicted_cores: self.predicted.cores,
-            lane: self.lane,
+            // Out of the lane while it ran again after its time limit.
+            lane: self.lane || self.timed_out.as_ref().is_some_and(|t| t.outcome.lane),
             before: self.before.clone(),
+            over_time: self.timed_out.is_some(),
             alone: self.alone(),
             locks: self.def.resource_locks.clone(),
             ..Outcome::default()
@@ -654,6 +751,11 @@ pub struct Runner<'o> {
     /// since when (seconds from the run's start) only those are left
     /// (`calm_reruns_over`, mitcad#7480).
     calm_reruns: usize,
+    /// The tests it runs again after their time limit, and whether those left
+    /// start here now, as no host with nothing on it came for them
+    /// (`TIMEOUT_RERUN_WAIT`).
+    late_reruns: LateReruns,
+    late_here: bool,
     calm_since: Option<f64>,
 }
 
@@ -1031,7 +1133,7 @@ impl<'o> Runner<'o> {
                 && !headless
                 && o.sensitive.iter().any(|p| ctest::glob_match(p, &def.name));
             let score = history.failure_score;
-            let passed_before = history.runs.iter().any(|r| r.result == ResultKind::Passed);
+            let passed_before = history.all_runs().any(|r| r.result == ResultKind::Passed);
             let kind = profile::kind_of(&def.name, &def.labels);
             let guess = profile::kind_defaults(kind, &defaults).memory;
             let declared = profile::declared_peak(&def.environment);
@@ -1068,6 +1170,7 @@ impl<'o> Runner<'o> {
                     && passed_before,
                 failed_at: None,
                 calm_rerun: false,
+                timed_out: None,
                 limit_facts,
                 before,
                 setups,
@@ -1195,6 +1298,8 @@ impl<'o> Runner<'o> {
             // mitcad#4906: here the long entries only keep a whole core
             // (`schedule::LONG_WALL`); the nodes' from the cluster folder.
             whole_core_from: 0.0,
+            tests_set: None,
+            gate_set: None,
         };
         let cwd = std::env::current_dir().unwrap_or_default();
         // The crates' tests by crate (mitcad#2906): a dry run asks no cargo.
@@ -1318,6 +1423,8 @@ impl<'o> Runner<'o> {
             beside_held: o.built_beside_phase.is_some(),
             last_since: None,
             calm_reruns: 0,
+            late_reruns: LateReruns::default(),
+            late_here: false,
             calm_since: None,
         })
     }
@@ -1899,10 +2006,10 @@ impl<'o> Runner<'o> {
                 continue;
             };
             let Some(end) = active.process.poll() else {
-                let late = active.deadline.is_some_and(|d| Instant::now() >= d);
-                if late && !active.stopped {
+                if !active.stopped && active.over_time() {
                     active.process.kill();
                     active.stopped = true;
+                    active.late = true;
                 }
                 continue;
             };
@@ -2253,11 +2360,13 @@ impl<'o> Runner<'o> {
     /// while the caller's build step runs beside the run, only an early
     /// test may be (`--build-gate`, mitcad#2964); while the caller's crates'
     /// test build beside the run still builds, a test built beside is not
-    /// (`--built-beside-phase`, mitcad#3025).
+    /// (`--built-beside-phase`, mitcad#3025). Nor is one that waits for what
+    /// the first reruns after a time limit tell (`LateReruns`).
     fn ready(&self, i: usize) -> bool {
         let t = &self.tests[i];
         t.waiting()
             && !(self.beside_held && t.built_beside)
+            && !t.timed_out.as_ref().is_some_and(|first| first.held)
             && gate::may_start(self.gate, t.early)
             && t.before
                 .iter()
@@ -2317,6 +2426,10 @@ impl<'o> Runner<'o> {
             self.end_calm_rerun(i, &format!("not told: {note}"));
             return;
         }
+        if self.tests[i].timed_out.is_some() {
+            self.end_timeout_rerun(i, &note);
+            return;
+        }
         let at = self.started.elapsed().as_secs_f64();
         let t = &mut self.tests[i];
         t.state = State::Done;
@@ -2334,6 +2447,7 @@ impl<'o> Runner<'o> {
 
     /// Starts what the mode allows now.
     fn start_ready(&mut self) {
+        self.settle_late_reruns();
         self.skip_blocked();
         if self.disk_low() {
             let running = self.tests.iter().any(Test::running);
@@ -2417,8 +2531,9 @@ impl<'o> Runner<'o> {
                 Left {
                     running: t.running(),
                     ready: self.ready(i),
-                    // A rerun on a calm host waits for one (mitcad#7480).
-                    alone: !t.calm_rerun && (t.alone() || t.is_rerun()),
+                    // A rerun on a calm host waits for one (mitcad#7480,
+                    // W-133).
+                    alone: !t.calm_rerun && t.timed_out.is_none() && (t.alone() || t.is_rerun()),
                     for_a_node: self.ready(i) && self.waits_for_its_node(i),
                     rank: t.rank,
                 }
@@ -2456,12 +2571,88 @@ impl<'o> Runner<'o> {
         );
     }
 
+    /// Sets a test that went over its time limit (`load`, its attempt's mean) to
+    /// run once more with nothing beside it (W-133, W-144). Unlike
+    /// `run_again_calm` that result is the test's: this attempt's `outcome`
+    /// is kept only for when no rerun comes, and the tests that wait for
+    /// this one go on waiting. It is placed as the reruns after a memory limit
+    /// are (`Test::is_rerun`), and holds no room for the priority lane
+    /// meanwhile. `held`: only once one of the first such reruns has ended in
+    /// its time (`settle_late_reruns`).
+    fn run_again_after_timeout(&mut self, i: usize, load: f64, outcome: Outcome, held: bool) {
+        let t = &mut self.tests[i];
+        t.timed_out = Some(Box::new(TimedOut {
+            load,
+            outcome,
+            held,
+        }));
+        t.lane = false;
+        t.state = State::Waiting;
+        let line = format!("{}: over its time limit at a load of {load:.2}", t.def.name);
+        let when = if held {
+            format!(" once one of the first {TIMEOUT_RERUNS} such tests has ended in its time")
+        } else {
+            String::new()
+        };
+        println!("  {line}; running it again alone{when}, and that result counts");
+        self.append_status(&format!("time\t{line}"));
+    }
+
+    /// The tests held for what the first reruns after a time limit tell
+    /// (`LateReruns`): with one that ended in its time they run again too, at
+    /// most `TIMEOUT_RERUNS` at once, so that they do not take every node from
+    /// the rest of the run; when all went over it again their timeout stands.
+    fn settle_late_reruns(&mut self) {
+        let held = |t: &Test| t.timed_out.as_ref().is_some_and(|first| first.held);
+        if self.late_reruns.over() {
+            for i in 0..self.tests.len() {
+                if held(&self.tests[i]) {
+                    let why =
+                        format!("none of the first {TIMEOUT_RERUNS} ended in its time either");
+                    self.end_timeout_rerun(i, &why);
+                }
+            }
+        } else if self.late_reruns.ended {
+            let left = |t: &&Test| t.timed_out.is_some() && !held(t) && !t.done();
+            let room = TIMEOUT_RERUNS.saturating_sub(self.tests.iter().filter(left).count());
+            let next = self.tests.iter_mut().filter(|t| held(t)).take(room);
+            for first in next.filter_map(|t| t.timed_out.as_mut()) {
+                first.held = false;
+            }
+        }
+    }
+
+    /// Ends a test whose rerun after its time limit cannot come (`why`): its
+    /// first attempt's outcome is its result.
+    fn end_timeout_rerun(&mut self, i: usize, why: &str) {
+        let t = &mut self.tests[i];
+        let Some(first) = t.timed_out.take() else {
+            return;
+        };
+        if !first.held {
+            self.late_reruns.result(None);
+        }
+        let mut outcome = first.outcome;
+        add_note(
+            &mut outcome.note,
+            &format!(
+                "over its time limit at a load of {:.2}, not run again alone: {why}",
+                first.load
+            ),
+        );
+        t.state = State::Done;
+        t.outcome = Some(outcome);
+        self.finished += 1;
+        self.report_finished(i);
+    }
+
     /// Whether a rerun on a calm host may not start on this machine now
-    /// (mitcad#7480): its load is at or above `--sensitive-load`. The
+    /// (mitcad#7480, W-133): its load is at or above `--sensitive-load`. The
     /// admission alone lets any test start here while none of the run's runs
     /// here (`schedule::admit`), whatever else loads the machine.
     fn not_calm_here(&self, i: usize) -> bool {
-        self.tests[i].calm_rerun && self.load >= self.o.sensitive_load
+        let t = &self.tests[i];
+        (t.calm_rerun || t.timed_out.is_some()) && self.load >= self.o.sensitive_load
     }
 
     /// Ends a rerun on a calm host with what it told, in the log, the status
@@ -2485,32 +2676,60 @@ impl<'o> Runner<'o> {
     /// Gives up the reruns on a calm host still left once nothing else of the
     /// run has run or could start for `CALM_RERUN_WAIT` (`calm_reruns_over`):
     /// they hold no run up for longer. A running one is stopped and ends at
-    /// the next poll.
+    /// the next poll. While a test waits to run again after its time limit
+    /// the wait is `TIMEOUT_RERUN_WAIT`; once that one runs it is a test of
+    /// the run as any other, as its result counts (W-133). After that wait
+    /// those start here, one after the other, as none is reported before it
+    /// has run again (W-144).
     fn leave_calm_reruns(&mut self) {
+        let late = |t: &Test| t.timed_out.is_some() && t.waiting();
         let left: Vec<usize> = (0..self.tests.len())
-            .filter(|&i| self.tests[i].calm_rerun)
+            .filter(|&i| self.tests[i].calm_rerun || late(&self.tests[i]))
             .collect();
         let others = self.gate == Gate::Held
             || self.beside_held
             || (0..self.tests.len()).any(|i| {
                 let t = &self.tests[i];
-                !t.calm_rerun && (t.running() || self.ready(i))
+                !t.calm_rerun && !late(t) && (t.running() || self.ready(i))
             });
+        let wait = if left.iter().any(|&i| late(&self.tests[i])) {
+            TIMEOUT_RERUN_WAIT
+        } else {
+            CALM_RERUN_WAIT
+        };
         let now = self.started.elapsed().as_secs_f64();
         let only_they = !left.is_empty() && !others;
-        if !calm_reruns_over(&mut self.calm_since, only_they, now) {
+        let over = calm_reruns_over(&mut self.calm_since, only_they, now, wait);
+        if !over && !(only_they && self.late_here) {
             return;
         }
-        for i in left {
+        for &i in &left {
             if let State::Running(active) = &mut self.tests[i].state {
                 if !active.stopped {
                     active.process.kill();
                     active.stopped = true;
                 }
-            } else {
+            } else if self.tests[i].calm_rerun {
                 self.end_calm_rerun(i, "not told: no host was calm in time");
             }
         }
+        let next = left
+            .into_iter()
+            .find(|&i| late(&self.tests[i]) && self.ready(i));
+        let Some(i) = next else {
+            return;
+        };
+        self.late_here = true;
+        if self.tests.iter().any(Test::running) {
+            return;
+        }
+        let line = format!(
+            "{}: no host to run it again alone came in time; running it again here",
+            self.tests[i].def.name
+        );
+        println!("  {line}");
+        self.append_status(&format!("alone\t{line}"));
+        self.start(i, 0);
     }
 
     /// Whether the cluster's test queue is asked at this decision
@@ -2905,10 +3124,10 @@ impl<'o> Runner<'o> {
             Mode::Measure => None,
         };
         // A rerun's log beside the first attempt's.
-        let suffix = if t.rerun.is_some() {
-            ".rerun"
-        } else if t.calm_rerun {
+        let suffix = if t.calm_rerun || t.timed_out.is_some() {
             ".calm"
+        } else if t.rerun.is_some() {
+            ".rerun"
         } else {
             ""
         };
@@ -2943,6 +3162,7 @@ impl<'o> Runner<'o> {
         // A test here gets a temporary folder of its own (Linux), removed
         // when the test has ended (mitcad#4615, `scratch`); a test on a node
         // gets one from the node's side.
+        let mut time_limit = None;
         let scratch = match &node {
             None => scratch::for_a_test_here(self.seq),
             Some(_) => None,
@@ -2955,17 +3175,23 @@ impl<'o> Runner<'o> {
             // here, on the shared file system); the node's side does the
             // same for a test on a node. When it cannot be made, the test
             // runs as before, as it does without a folder of its own.
+            // The test's time limit is then kept here, not by its ctest
+            // (W-144, `limit`).
+            let limit = (timeout > 0.0).then_some((t.def.name.as_str(), timeout));
+            let folder = scratch.path();
             if let Ok(Some(args)) =
-                ctest::own_test_dir(&spec.program, &spec.args, &self.cwd, scratch.path())
+                ctest::own_test_dir(&spec.program, &spec.args, &self.cwd, folder, limit)
             {
                 spec.args = args;
+                time_limit = limit.map(|(_, seconds)| TimeLimit::new(seconds));
             }
         }
         let spawned = match &node {
-            None => sys::spawn(&spec).map(Proc::Here),
+            None => sys::spawn(&spec).map(|p| Proc::Here(Box::new(p))),
             Some((address, _)) => {
                 let mut job = remote::Job::of(&spec, self.cwd.clone());
                 job.timeout = (timeout > 0.0).then_some(timeout);
+                job.test = Some(t.def.name.clone());
                 // What the node waits to see before it starts the test
                 // (mitcad#2906): a crate's test's binaries, linked here a
                 // moment ago, and the program; each at least as new as
@@ -2992,11 +3218,12 @@ impl<'o> Runner<'o> {
                     node.started += 1;
                 }
                 let start = Instant::now();
-                let deadline = if timeout > 0.0 {
-                    Some(start + Duration::from_secs_f64(timeout + GRACE))
+                let given_up = if host > 0 || time_limit.is_some() {
+                    limit::given_up(timeout)
                 } else {
-                    None
+                    timeout + GRACE
                 };
+                let deadline = (timeout > 0.0).then(|| start + Duration::from_secs_f64(given_up));
                 let active = Active {
                     process,
                     host,
@@ -3007,8 +3234,11 @@ impl<'o> Runner<'o> {
                     load_sum: 0.0,
                     share_sum: 0.0,
                     samples: 0,
+                    timeout,
+                    time_limit,
                     deadline,
                     stopped: false,
+                    late: false,
                     beside: 0,
                     scratch,
                     core_tag,
@@ -3034,6 +3264,10 @@ impl<'o> Runner<'o> {
                 let note = format!("cannot start {}: {e}", self.o.ctest);
                 if self.tests[i].calm_rerun {
                     self.end_calm_rerun(i, &format!("not told: {note}"));
+                    return;
+                }
+                if self.tests[i].timed_out.is_some() {
+                    self.end_timeout_rerun(i, &note);
                     return;
                 }
                 let t = &mut self.tests[i];
@@ -3141,14 +3375,20 @@ impl<'o> Runner<'o> {
     /// children took together, for its own run (`corpus::child_seconds`):
     /// of a run that ended by itself only, as one stopped halfway used CPU
     /// time its rows do not have.
-    fn take_file_runs(&mut self, i: usize, kind: ResultKind, wall: f64) -> Option<f64> {
+    fn take_file_runs(
+        &mut self,
+        i: usize,
+        kind: ResultKind,
+        wall: f64,
+        waited: f64,
+    ) -> Option<f64> {
         if !self.tests[i].corpus || !self.records_files() {
             return None;
         }
         let passed = kind == ResultKind::Passed;
         let (_, runs) = self.corpus_tables(i);
         let text = fs::read_to_string(&runs).unwrap_or_default();
-        let rows = corpus::parse_record(&text, unix_now());
+        let mut rows = corpus::parse_record(&text, unix_now());
         let t = &self.tests[i];
         let jobs = t
             .env
@@ -3163,6 +3403,14 @@ impl<'o> Runner<'o> {
             .flatten();
         if !rows.is_empty() || corpus::one_process(passed, rows.len(), t.files.len(), jobs) {
             let name = t.def.name.clone();
+            // A file's time without its share of the test's wait for a
+            // processor (W-144).
+            let share = (waited / wall.max(0.01)).clamp(0.0, 1.0);
+            for (key, row) in &mut rows {
+                if let Some(last) = t.files.get(key) {
+                    row.wall = profile::own_wall(row.wall, row.wall * share, last.wall);
+                }
+            }
             self.file_records.push((name, rows));
         }
         seconds
@@ -3176,15 +3424,18 @@ impl<'o> Runner<'o> {
         // (mitcad#6023).
         let output = ctest::read_log(&active.log);
         let name = self.tests[i].def.name.clone();
+        // Stopped here, or for its time limit on its node (W-144).
+        let stopped = active.stopped || usage.late;
+        let waited = usage.waited.min(wall);
         let seen = Seen {
             status: ctest::parse_status(&output, &name),
             exit_ok: exit.success,
             over_memory: usage.over_memory,
-            stopped: active.stopped,
+            stopped,
             disk_full: self.disk_low() || ctest::says_disk_full(&output),
         };
         let kind = schedule::classify(&seen);
-        let child_seconds = self.take_file_runs(i, kind, wall);
+        let child_seconds = self.take_file_runs(i, kind, wall, waited);
         // Its host's mean load as the profile keeps it, and as the admission
         // counts it, by which it ran under load or not (mitcad#7480).
         let sums = (active.load_sum, active.share_sum);
@@ -3203,10 +3454,11 @@ impl<'o> Runner<'o> {
             beside: ui.then_some(beside),
             child_seconds,
             rerun_of: self.tests[i].failed_at,
+            waited: (waited > 0.0).then_some(waited),
         };
         if self.tests[i].calm_rerun {
             let calm = share < self.o.sensitive_load;
-            let told = calm_rerun_told(kind, active.stopped, calm);
+            let told = calm_rerun_told(kind, active.stopped && !active.late, calm);
             if told.is_ok() {
                 self.records.push((name, run));
             }
@@ -3218,14 +3470,15 @@ impl<'o> Runner<'o> {
         // its own: its profile keeps the runs that did the work
         // (mitcad#2886). One stopped because the build step beside the run
         // failed (mitcad#2964) measured nothing of its own either.
-        let stopped_by_build = self.gate_failed && active.stopped;
+        let stopped_by_build = self.gate_failed && active.stopped && !active.late;
         if !self.tests[i].built_beside && !stopped_by_build {
             self.records.push((name.clone(), run));
         }
         let scheduling = self.o.mode == Mode::Schedule;
         let host = self.host_name(active.host);
         let t = &mut self.tests[i];
-        let change = profile::big_change(&t.predicted, wall, usage.peak);
+        let own = profile::own_wall(wall, waited, t.predicted.wall);
+        let change = profile::big_change(&t.predicted, own, usage.peak);
         if let Some(change) = change.filter(|_| kind.ok()) {
             self.changes.push((name.clone(), change));
         }
@@ -3245,7 +3498,7 @@ impl<'o> Runner<'o> {
         // others: a pass then is a contention failure (`concurrency`), which
         // the profiles learn from.
         let failed = matches!(kind, ResultKind::Failed | ResultKind::Timeout);
-        let first_try = t.again.is_none() && t.rerun.is_none();
+        let first_try = t.again.is_none() && t.rerun.is_none() && t.timed_out.is_none();
         let opted_in = self.ui_bound.is_some();
         if scheduling && opted_in && ui && failed && beside > 0 && first_try {
             t.again = Some(beside);
@@ -3267,11 +3520,11 @@ impl<'o> Runner<'o> {
         if seen.disk_full && kind == ResultKind::Environment {
             note = "the disk was full".to_owned();
         }
-        if seen.stopped {
+        if seen.stopped && !kind.ok() {
             note = if stopped_by_build {
                 "stopped by the runner: the build step beside the run failed".to_owned()
             } else {
-                "stopped by the runner after its timeout".to_owned()
+                limit::stopped_note(active.timeout, wall, waited)
             };
         }
         if let Some(others) = t.again {
@@ -3288,6 +3541,31 @@ impl<'o> Runner<'o> {
                 format!("{note}; {ran}")
             };
         }
+        // The result of a rerun after the time limit, with why it ran again
+        // (W-133).
+        let calm = share < self.o.sensitive_load;
+        if t.timed_out.is_some() {
+            self.late_reruns.result(Some(kind));
+        }
+        let threshold = self.o.sensitive_load;
+        if let Some(first) = t.timed_out.as_ref().filter(|_| !stopped_by_build) {
+            add_note(&mut note, &timeout_rerun_note(first.load, threshold, calm));
+        }
+        let late = scheduling
+            && t.again.is_none()
+            && t.timed_out.is_none()
+            && self.stop.is_none()
+            && !stopped_by_build
+            && ran_late(kind, t.alone(), share, threshold);
+        let run_again = late.then(|| self.late_reruns.next());
+        if run_again == Some(Again::Never) {
+            add_note(
+                &mut note,
+                &format!(
+                    "at a load of {share:.2}, not run again alone: none of the first {TIMEOUT_RERUNS} ended in its time either"
+                ),
+            );
+        }
         let mut quotes = if kind.ok() {
             ctest::finding_lines(&output, ctest::QUOTED_FAILURE_LINES)
         } else {
@@ -3296,7 +3574,7 @@ impl<'o> Runner<'o> {
         // A crash's backtrace of every thread beside the log (mitcad#5742):
         // read here from the core dump of a test that ran here (a node's
         // side writes its own before it answers), named in the summary.
-        if !exit.success && !active.stopped {
+        if !exit.success && !stopped {
             let prefix = crash::prefix_of(&active.log);
             if active.host == 0 {
                 let mut dirs = vec![self.cwd.clone()];
@@ -3320,7 +3598,7 @@ impl<'o> Runner<'o> {
                 ));
             }
         }
-        t.outcome = Some(Outcome {
+        let outcome = Outcome {
             start: active.started_at,
             end,
             wall,
@@ -3332,12 +3610,16 @@ impl<'o> Runner<'o> {
             quotes,
             host,
             ..t.base_outcome(kind, end)
-        });
+        };
+        if let Some(again @ (Again::Now | Again::Held)) = run_again {
+            self.run_again_after_timeout(i, share, outcome, again == Again::Held);
+            return;
+        }
+        t.outcome = Some(outcome);
         self.finished += 1;
         self.report_finished(i);
         // Whether the load was the cause (mitcad#7480). Not a test others
         // wait for, nor one of a run that records nothing.
-        let threshold = self.o.sensitive_load;
         if scheduling
             && first_try
             && self.stop.is_none()
@@ -3406,12 +3688,17 @@ impl<'o> Runner<'o> {
             o.name
         );
         if o.kind.ok() {
+            // A pass after the time limit says so (W-133).
+            if o.over_time {
+                println!("       {}: {}", o.name, o.note);
+                self.append_status(&format!("again\t{}: {}", o.name, o.note));
+            }
             for quote in &o.quotes {
                 println!("       | {quote}");
             }
             return;
         }
-        let lane = if t.lane { "priority lane" } else { "" };
+        let lane = if o.lane { "priority lane" } else { "" };
         let log = o.log.as_ref().map(|p| p.display().to_string());
         let log = log.unwrap_or_default();
         if !o.note.is_empty() {
@@ -3722,6 +4009,41 @@ fn calm_rerun_due(kind: ResultKind, load: f64, threshold: f64, before: usize) ->
     kind == ResultKind::Failed && load >= threshold && before < CALM_RERUNS
 }
 
+/// Whether a test that ended so runs once more with nothing beside it (W-133,
+/// W-144): it went over its time limit, and it had not run `alone` on its host
+/// anyway, or that was at a mean load of at least `threshold` by other work, as
+/// the admission counts it (`node_loads`).
+fn ran_late(kind: ResultKind, alone: bool, load: f64, threshold: f64) -> bool {
+    kind == ResultKind::Timeout && (!alone || load >= threshold)
+}
+
+/// The note of a rerun's result after a time limit at a load of `load`, on a
+/// full host from `threshold` (`--sensitive-load`) on; `calm`: the rerun's own
+/// mean load was below that.
+fn timeout_rerun_note(load: f64, threshold: f64, calm: bool) -> String {
+    let full = if load >= threshold {
+        " on a full host"
+    } else {
+        ""
+    };
+    let loaded = if calm {
+        ""
+    } else {
+        ", on a host that other work loaded"
+    };
+    format!(
+        "stopped once at its time limit{full} (load {load:.2}), then run again alone{loaded}, and that result counts"
+    )
+}
+
+/// Adds a sentence to a test's note.
+fn add_note(note: &mut String, more: &str) {
+    if !note.is_empty() {
+        note.push_str("; ");
+    }
+    note.push_str(more);
+}
+
 /// What a rerun on a calm host told, from how it ended; as an error why it
 /// tells nothing: `stopped` by the runner, its environment's fault, or its
 /// host did not stay calm (`calm`: its own mean load below
@@ -3743,14 +4065,15 @@ fn calm_rerun_told(
 /// The clock of the reruns on a calm host (mitcad#7480): `since` (seconds
 /// from the run's start) is set at the first decision that finds only them
 /// left (`only_they`) and cleared at one that does not; whether they have
-/// been the last for `CALM_RERUN_WAIT`. A calm host may never come while
+/// been the last for `wait` (`CALM_RERUN_WAIT`, or `TIMEOUT_RERUN_WAIT` with
+/// one after a time limit among them). A calm host may never come while
 /// other checks keep every host busy.
-fn calm_reruns_over(since: &mut Option<f64>, only_they: bool, now: f64) -> bool {
+fn calm_reruns_over(since: &mut Option<f64>, only_they: bool, now: f64, wait: f64) -> bool {
     if !only_they {
         *since = None;
         return false;
     }
-    now - *since.get_or_insert(now) >= CALM_RERUN_WAIT
+    now - *since.get_or_insert(now) >= wait
 }
 
 /// The run's line when it starts one of its last tests left here itself
@@ -3983,6 +4306,7 @@ mod tests {
                 cores: 20.0,
                 full_cores: 20.0,
                 whole_core_from: 0.0,
+                overcommit: crate::processor::Overcommit::default(),
                 reserved: 0,
             }),
             age: Duration::ZERO,
@@ -4081,17 +4405,52 @@ mod tests {
         // With other checks keeping every host busy no calm one comes: once
         // only the reruns are left they are given up in time.
         let mut since = None;
-        assert!(!calm_reruns_over(&mut since, false, 500.0));
-        assert!(!calm_reruns_over(&mut since, true, 600.0));
-        assert!(!calm_reruns_over(&mut since, true, 599.0 + CALM_RERUN_WAIT));
-        assert!(!calm_reruns_over(&mut since, false, 700.0));
-        assert!(!calm_reruns_over(&mut since, true, 800.0));
-        assert!(calm_reruns_over(&mut since, true, 800.0 + CALM_RERUN_WAIT));
+        let over = |since: &mut Option<f64>, only_they: bool, now: f64| {
+            calm_reruns_over(since, only_they, now, CALM_RERUN_WAIT)
+        };
+        assert!(!over(&mut since, false, 500.0));
+        assert!(!over(&mut since, true, 600.0));
+        assert!(!over(&mut since, true, 599.0 + CALM_RERUN_WAIT));
+        assert!(!over(&mut since, false, 700.0));
+        assert!(!over(&mut since, true, 800.0));
+        assert!(over(&mut since, true, 800.0 + CALM_RERUN_WAIT));
         // One stopped so tells nothing, nor one whose host was loaded again:
         // a test sensitive to load fails there too.
         assert!(calm_rerun_told(ResultKind::Timeout, true, true).is_err());
         assert!(calm_rerun_told(failed, false, false).is_err());
         assert!(calm_rerun_told(failed, false, true).is_ok());
+    }
+
+    #[test]
+    fn a_test_over_its_time_limit_runs_again_alone_and_a_few_first() {
+        // W-144: at any load, unless it had its host to itself already.
+        let late = ResultKind::Timeout;
+        assert!(ran_late(late, false, 0.2, 0.7));
+        assert!(!ran_late(late, true, 0.2, 0.7));
+        assert!(ran_late(late, true, 0.9, 0.7));
+        assert!(!ran_late(ResultKind::Failed, false, 0.9, 0.7));
+        // The first ones run again, the others wait for what those tell.
+        let mut reruns = LateReruns::default();
+        for _ in 0..TIMEOUT_RERUNS {
+            assert_eq!(reruns.next(), Again::Now);
+        }
+        assert_eq!(reruns.next(), Again::Held);
+        for _ in 1..TIMEOUT_RERUNS {
+            reruns.result(Some(late));
+            assert_eq!(reruns.next(), Again::Held);
+        }
+        // One ended in its time, also with a failure: so do the others run.
+        let mut one = reruns;
+        one.result(Some(ResultKind::Failed));
+        assert!(one.ended && !one.over());
+        assert_eq!(one.next(), Again::Held);
+        // None did, or the last could not run: a broken build's.
+        for last in [Some(late), None] {
+            let mut none = reruns;
+            none.result(last);
+            assert!(none.over());
+            assert_eq!(none.next(), Again::Never);
+        }
     }
 
     #[test]

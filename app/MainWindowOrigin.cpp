@@ -34,6 +34,7 @@
 #include <gp_Trsf.hxx>
 
 #include "OcctViewer.hpp"
+#include "browser/BrowserController.hpp"
 #include "framework/Command.hpp"
 #include "framework/ModelShapes.hpp"
 #include "view/DatumHandles.hpp"
@@ -226,6 +227,7 @@ void MainWindow::updateDatumHandles() {
       !m_constructionHidden && (item->kind == SelectKind::Plane || item->kind == SelectKind::Axis) &&
       (feature->type == QLatin1String("construction_plane") || feature->type == QLatin1String("construction_axis")) &&
       m_snapshot.featureShown.value(item->owner, true) && !m_snapshot.kindHidden(*feature) &&
+      m_snapshot.isPlaced(item->owner) &&
       (item->occurrence.isEmpty() || m_snapshot.isOccurrenceShown(item->occurrence))) {
     try {
       const QJsonObject datum =
@@ -237,12 +239,20 @@ void MainWindow::updateDatumHandles() {
       shown.uid = item->owner;
       shown.size = datumDisplaySize(datum);
       shown.height = shown.size;
-      shown.stored = datum.value(QStringLiteral("display_size")).toDouble(0.0) > 0.0;
+      shown.stored = datum.contains(QStringLiteral("display_size")) || datum.contains(QStringLiteral("display_offset"));
       const gp_Trsf placement =
           item->occurrence.isEmpty() ? gp_Trsf() : placementOf(item->occurrence).Transformation();
       // Where it is drawn (mitcad#1827): its rectangle or line, fitted to
       // what it is made from or at its own size.
       const bool plane = datum.value(QStringLiteral("type")).toString() == QLatin1String("plane");
+      if (plane) {
+        // Its own axes, which its shift is measured along (mitcad#8084).
+        shown.planeX = gp_Dir(vectorOf(datum.value(QStringLiteral("x_axis")))).Transformed(placement);
+        shown.planeY = gp_Dir(vectorOf(datum.value(QStringLiteral("y_axis")))).Transformed(placement);
+        const QJsonArray offset = datum.value(QStringLiteral("display_offset")).toArray();
+        shown.offsetX = offset.at(0).toDouble(0.0);
+        shown.offsetY = offset.at(1).toDouble(0.0);
+      }
       if (const std::optional<DrawnDatum> drawn = drawnDatum(datum); drawn && drawn->plane == plane) {
         shown.plane = plane;
         shown.centre = drawn->centre.Transformed(placement);
@@ -282,13 +292,24 @@ void MainWindow::updateDatumHandles() {
                        {QStringLiteral("uid"), uid},
                        {QStringLiteral("size"), size}});
     });
-    connect(m_datumHandles, &DatumHandles::resetRequested, this, [this](const QString& uid) {
-      // Reset Size (mitcad#1827): drawn fitted to what it is made from
-      // again, one undo step.
-      runModelCommand({{QStringLiteral("cmd"), QStringLiteral("set_datum_display_size")},
+    connect(m_datumHandles, &DatumHandles::reshaped, this,
+            [this](const QString& uid, double width, double height, double offsetX, double offsetY) {
+              // A plane's corner (mitcad#8084): the size and the middle that
+              // moved with it, one undo step ("Resize Plane1").
+              runModelCommand({{QStringLiteral("cmd"), QStringLiteral("set_datum_display_size")},
+                               {QStringLiteral("uid"), uid},
+                               {QStringLiteral("size"), QJsonArray{width, height}},
+                               {QStringLiteral("offset"), QJsonArray{offsetX, offsetY}}});
+            });
+    connect(m_datumHandles, &DatumHandles::moved, this, [this](const QString& uid, double offsetX, double offsetY) {
+      // One undo step ("Move Plane1", mitcad#8084).
+      runModelCommand({{QStringLiteral("cmd"), QStringLiteral("set_datum_display_offset")},
                        {QStringLiteral("uid"), uid},
-                       {QStringLiteral("size"), QJsonValue::Null}});
+                       {QStringLiteral("offset"), QJsonArray{offsetX, offsetY}}});
     });
+    // Reset Size and Position (mitcad#1827, mitcad#8084), as in the menus.
+    connect(m_datumHandles, &DatumHandles::resetRequested, this,
+            [this](const QString& uid) { m_controller->resetDatumDrawing(uid); });
   }
   m_datumHandles->setTarget(target);
 }
@@ -312,7 +333,7 @@ void MainWindow::updatePlaneNormals() {
     // else where the view draws it.
     const DocumentSnapshot::Feature* feature = m_snapshot.feature(uid);
     if (feature == nullptr || feature->type != QLatin1String("construction_plane") ||
-        !m_snapshot.featureShown.value(uid, true)) {
+        !m_snapshot.featureShown.value(uid, true) || !m_snapshot.isPlaced(uid)) {
       return;
     }
     const QString occurrence = pointedAt.isEmpty() ? placingOccurrence(uid) : pointedAt;

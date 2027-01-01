@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The flow studies' shared logic: see FlowStudy.hpp.
 #include "FlowStudy.hpp"
+#include "../framework/LengthUnits.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -44,6 +45,25 @@ const NamedKey kNames[] = {
     {"axis.origin", QT_TRANSLATE_NOOP("FlowStudy", "Axis position")},
     {"axis.direction", QT_TRANSLATE_NOOP("FlowStudy", "Axis direction")},
     {"bodies", QT_TRANSLATE_NOOP("FlowStudy", "Bodies")},
+    // Wind turbine (mitcad#8139).
+    {"power_coefficient", QT_TRANSLATE_NOOP("FlowStudy", "Power coefficient")},
+    {"thrust_coefficient", QT_TRANSLATE_NOOP("FlowStudy", "Thrust coefficient")},
+    {"tip_speed_ratio", QT_TRANSLATE_NOOP("FlowStudy", "Tip speed ratio")},
+    {"starting_torque", QT_TRANSLATE_NOOP("FlowStudy", "Starting torque")},
+    {"best_rotation_speed", QT_TRANSLATE_NOOP("FlowStudy", "Best rotation speed")},
+    {"best_power", QT_TRANSLATE_NOOP("FlowStudy", "Shaft power there")},
+    {"best_power_coefficient", QT_TRANSLATE_NOOP("FlowStudy", "Power coefficient there")},
+    {"runaway_speed", QT_TRANSLATE_NOOP("FlowStudy", "Rotation speed without a load")},
+    {"power_at_best_speed", QT_TRANSLATE_NOOP("FlowStudy", "Shaft power at the best speed")},
+    {"wind_speed", QT_TRANSLATE_NOOP("FlowStudy", "Wind speed")},
+    {"wind_from_other_side", QT_TRANSLATE_NOOP("FlowStudy", "Wind from the other side")},
+    // Fan (mitcad#8138).
+    {"pressure", QT_TRANSLATE_NOOP("FlowStudy", "Pressure")},
+    {"free_flow", QT_TRANSLATE_NOOP("FlowStudy", "Flow without pressure")},
+    {"highest_pressure", QT_TRANSLATE_NOOP("FlowStudy", "Highest pressure")},
+    {"standing_thrust", QT_TRANSLATE_NOOP("FlowStudy", "Standing thrust")},
+    {"standing_power", QT_TRANSLATE_NOOP("FlowStudy", "Shaft power standing")},
+    {"gap", QT_TRANSLATE_NOOP("FlowStudy", "Gap")},
     // Pump.
     {"flow", QT_TRANSLATE_NOOP("FlowStudy", "Best flow")},
     {"flow_low", QT_TRANSLATE_NOOP("FlowStudy", "Best flow, lowest")},
@@ -129,6 +149,75 @@ const NamedKey kNames[] = {
     {"losses.absorption", QT_TRANSLATE_NOOP("FlowStudy", "Q by absorption")},
     {"losses.leak", QT_TRANSLATE_NOOP("FlowStudy", "Q by leaks")},
     {"losses.port", QT_TRANSLATE_NOOP("FlowStudy", "Q by the port")}};
+
+// What a static study compares (mitcad#8144), each under its load case's or
+// its Aircraft Load's name: "Load Case 1.max_displacement", "Aircraft1.angle".
+const NamedKey kStaticNames[] = {
+    {"max_displacement", QT_TRANSLATE_NOOP("FlowStudy", "Largest displacement")},
+    {"max_von_mises", QT_TRANSLATE_NOOP("FlowStudy", "Largest von Mises stress")},
+    {"min_safety_factor", QT_TRANSLATE_NOOP("FlowStudy", "Lowest safety factor")},
+    {"lift", QT_TRANSLATE_NOOP("FlowStudy", "Lift")},
+    {"drag", QT_TRANSLATE_NOOP("FlowStudy", "Drag")},
+    {"lift_coefficient", QT_TRANSLATE_NOOP("FlowStudy", "Lift coefficient")},
+    {"drag_coefficient", QT_TRANSLATE_NOOP("FlowStudy", "Drag coefficient")},
+    {"load_factor", QT_TRANSLATE_NOOP("FlowStudy", "Load factor")},
+    {"angle", QT_TRANSLATE_NOOP("FlowStudy", "Angle of attack")},
+    {"speed", QT_TRANSLATE_NOOP("FlowStudy", "Speed")}};
+
+// Such a name in words, "Aircraft1: Angle of attack"; empty for any other one.
+QString staticName(const QString& name) {
+  const qsizetype dot = name.lastIndexOf(QLatin1Char('.'));
+  // A setting of a load ("loads.Rotation1.speed") is no number of one.
+  if (dot <= 0 || name.startsWith(QLatin1String("loads."))) {
+    return QString();
+  }
+  for (const NamedKey& known : kStaticNames) {
+    if (name.mid(dot + 1) == QLatin1String(known.key)) {
+      return QStringLiteral("%1: %2").arg(name.left(dot), QCoreApplication::translate("FlowStudy", known.name));
+    }
+  }
+  return QString();
+}
+
+// A parameter's name as a table and a chart have it: the design's own, or an
+// Aircraft Load's value in words.
+QString parameterName(const QString& name, const QString& kind) {
+  const QString words = kind == QLatin1String("static") ? staticName(name) : QString();
+  return words.isEmpty() ? name : words;
+}
+
+// A parameter's value as its text shows it: the number and its unit. The
+// model's lengths are in mm and its angles in radians; an Aircraft Load's
+// angle is in degrees ("5°") and its speed in m/s, shown in the design's unit.
+struct ShownParameter {
+  double value = kNone;
+  QString unit;
+  QString text;
+};
+ShownParameter shownParameter(double value, const QString& text, const Units& units) {
+  if (text.endsWith(QChar(0x00B0))) {
+    return {value, QStringLiteral("°"), text};
+  }
+  if (text.endsWith(QLatin1String(" m/s"))) {
+    const QuantityUnit speed = flowUnit(QStringLiteral("m/s"), units);
+    const double shown = toShown(value, speed);
+    return {shown, speed.name, units.imperial ? withUnit(QString::number(shown, 'g', 4), speed.name) : text};
+  }
+  const QString unit = text.section(QLatin1Char(' '), 1);
+  switch (parameterKind(unit)) {
+  case ParameterKind::Length: {
+    // A unit lengthUnitSize does not know (km) is said in mm.
+    const double size = lengthUnitSize(unit);
+    return {value / size, size == 1.0 ? QStringLiteral("mm") : unit, text};
+  }
+  case ParameterKind::Angle:
+    return {value * 180.0 / 3.14159265358979323846, QStringLiteral("°"), text};
+  case ParameterKind::Number:
+  case ParameterKind::None:
+    break;
+  }
+  return {value, unit, text};
+}
 
 // A share from 0 to 1, shown in percent.
 bool isShare(const QString& name, const QString& unit) {
@@ -220,7 +309,8 @@ double cellNumber(const QJsonObject& column, int row) {
 
 const QStringList& flowKinds() {
   static const QStringList kinds = {QStringLiteral("aerodynamics"), QStringLiteral("propeller"),
-                                    QStringLiteral("pump"), QStringLiteral("airflow")};
+                                    QStringLiteral("wind_turbine"), QStringLiteral("fan"),
+                                    QStringLiteral("pump"),         QStringLiteral("airflow")};
   return kinds;
 }
 
@@ -230,7 +320,9 @@ bool takesUnpicked(const QString& kind, bool mesh, bool reference) {
   return isFlowKind(kind) || (!mesh && !reference);
 }
 
-bool listsParameters(const QString& kind) { return isFlowKind(kind) || kind == QLatin1String("loudspeaker"); }
+bool listsParameters(const QString& kind) {
+  return isFlowKind(kind) || kind == QLatin1String("loudspeaker") || kind == QLatin1String("static");
+}
 
 bool solvesAtOnce(const QString& kind) { return isFlowKind(kind) && kind != QLatin1String("airflow"); }
 
@@ -252,6 +344,9 @@ QuantityUnit flowUnit(const QString& unit, const Units& units, const QString& ki
   }
   if (unit == QLatin1String("N")) {
     return units.force;
+  }
+  if (unit == QLatin1String("MPa")) {
+    return units.stress;
   }
   if (unit == QStringLiteral("°C")) {
     return units.temperature;
@@ -281,6 +376,9 @@ QuantityUnit flowUnit(const QString& unit, const Units& units, const QString& ki
   if (unit == QLatin1String("W")) {
     return {QStringLiteral("hp"), 550.0 * kPoundForce * kFoot};
   }
+  if (unit == QLatin1String("W/m")) {
+    return {QStringLiteral("hp/ft"), 550.0 * kPoundForce};
+  }
   if (unit == QLatin1String("N/m")) {
     return {QStringLiteral("lbf/ft"), kPoundForce / kFoot};
   }
@@ -292,6 +390,14 @@ QuantityUnit flowUnit(const QString& unit, const Units& units, const QString& ki
   }
   if (unit == QStringLiteral("mm²")) {
     return {QStringLiteral("in²"), 25.4 * 25.4};
+  }
+  // Air is sold by the cubic foot a minute and the inch of water (conventional,
+  // 249.08891 Pa), a pump's water by the gallon and the psi.
+  if (kind == QLatin1String("fan") && unit == QStringLiteral("m³/h")) {
+    return {QStringLiteral("cfm"), kFoot * kFoot * kFoot * 60.0};
+  }
+  if (kind == QLatin1String("fan") && unit == QLatin1String("Pa")) {
+    return {QStringLiteral("inH₂O"), 249.08891};
   }
   if (unit == QStringLiteral("m³/h")) {
     return {QStringLiteral("gpm"), kGallon * 60.0};
@@ -312,6 +418,11 @@ QString flowName(const QString& name, const QString& kind) {
   // The flow a pump's curves run over is any flow, not the best one.
   if (name == QLatin1String("flow") && kind == QLatin1String("over")) {
     return QCoreApplication::translate("FlowStudy", "Flow");
+  }
+  if (kind == QLatin1String("static")) {
+    if (const QString words = staticName(name); !words.isEmpty()) {
+      return words;
+    }
   }
   for (const NamedKey& known : kNames) {
     if (name == QLatin1String(known.key)) {
@@ -341,7 +452,8 @@ FlowComparison::FlowComparison(const QJsonObject& answer, const QString& kind)
       m_parameters(answer.value(QStringLiteral("parameters")).toArray()),
       m_settings(answer.value(QStringLiteral("settings")).toArray()),
       m_numbers(answer.value(QStringLiteral("numbers")).toArray()),
-      m_curves(answer.value(QStringLiteral("curves")).toArray()) {}
+      m_curves(answer.value(QStringLiteral("curves")).toArray()),
+      m_range(answer.value(QStringLiteral("range")).toArray()) {}
 
 int FlowComparison::presentRow() const {
   for (int row = 0; row < rows(); ++row) {
@@ -438,9 +550,10 @@ NoteTable FlowComparison::table(const Units& units, int best) const {
     const QJsonObject column = value.toObject();
     const QJsonArray texts = column.value(QStringLiteral("texts")).toArray();
     NoteTable::Line line;
-    line.name = column.value(QStringLiteral("name")).toString();
+    line.name = parameterName(column.value(QStringLiteral("name")).toString(), m_kind);
     for (int row = 0; row < rows(); ++row) {
-      line.cells << (texts.at(row).isString() ? texts.at(row).toString() : noValue());
+      line.cells << (texts.at(row).isString() ? shownParameter(cellNumber(column, row), texts.at(row).toString(), units).text
+                                              : noValue());
     }
     out.lines.push_back(line);
   }
@@ -505,6 +618,17 @@ QStringList FlowComparison::warnings() const {
 }
 
 std::vector<FlowCurveChoice> FlowComparison::curves() const {
+  // The numbers over the range's first parameter where the results have no
+  // curves of their own: a static study's (mitcad#8144).
+  if (m_curves.isEmpty()) {
+    std::vector<FlowCurveChoice> numbers;
+    if (!m_range.isEmpty()) {
+      for (const QString& name : numberNames()) {
+        numbers.push_back({name, flowName(name, m_kind)});
+      }
+    }
+    return numbers;
+  }
   QStringList overs;
   for (const QJsonValue& value : m_curves) {
     const QString over = value.toObject().value(QStringLiteral("over")).toString();
@@ -527,10 +651,85 @@ std::vector<FlowCurveChoice> FlowComparison::curves() const {
   return choices;
 }
 
+QString FlowComparison::overSecond() const {
+  const QString name = m_range.at(1).toObject().value(QStringLiteral("parameter")).toString();
+  return m_curves.isEmpty() && !name.isEmpty() ? parameterName(name, m_kind) : QString();
+}
+
+int FlowComparison::chartLines() const {
+  if (!m_curves.isEmpty()) {
+    return rows();
+  }
+  const QString second = m_range.at(1).toObject().value(QStringLiteral("parameter")).toString();
+  std::vector<double> values;
+  for (const QJsonValue& row : m_rows) {
+    const double value = row.toObject().value(QStringLiteral("values")).toObject().value(second).toDouble();
+    if (std::find(values.begin(), values.end(), value) == values.end()) {
+      values.push_back(value);
+    }
+  }
+  return static_cast<int>(values.size());
+}
+
+NoteChart FlowComparison::rangeChart(const QString& key, const Units& units) const {
+  NoteChart out;
+  if (m_range.isEmpty() || m_numbers.isEmpty()) {
+    return out;
+  }
+  QJsonObject column = m_numbers.first().toObject();
+  for (const QJsonValue& value : m_numbers) {
+    if (value.toObject().value(QStringLiteral("name")).toString() == key) {
+      column = value.toObject();
+      break;
+    }
+  }
+  const auto varied = [this](qsizetype place) {
+    return m_range.at(place).toObject().value(QStringLiteral("parameter")).toString();
+  };
+  const QString first = varied(0);
+  const QString second = varied(1); // empty with one parameter
+  const QString name = column.value(QStringLiteral("name")).toString();
+  const QuantityUnit yUnit = shownUnit(name, column.value(QStringLiteral("unit")).toString(), units, m_kind);
+  QString xUnit;
+  // One line for each value of the second parameter, in the steps' order.
+  std::vector<double> lines;
+  for (int row = 0; row < rows(); ++row) {
+    const double number = cellNumber(column, row);
+    if (!std::isfinite(number)) {
+      continue; // a step that failed has no point
+    }
+    const QJsonObject values = m_rows.at(row).toObject().value(QStringLiteral("values")).toObject();
+    const QJsonObject texts = m_rows.at(row).toObject().value(QStringLiteral("texts")).toObject();
+    const ShownParameter at =
+        shownParameter(values.value(first).toDouble(), texts.value(first).toString(), units);
+    xUnit = at.unit;
+    const double of = values.value(second).toDouble();
+    const auto known = std::find(lines.begin(), lines.end(), of);
+    const std::size_t line = static_cast<std::size_t>(known - lines.begin());
+    if (known == lines.end()) {
+      lines.push_back(of);
+      out.series.emplace_back();
+      out.series.back().name =
+          second.isEmpty() ? QString() : shownParameter(of, texts.value(second).toString(), units).text;
+    }
+    out.series[line].points.emplace_back(at.value, toShown(number, yUnit));
+  }
+  if (out.series.size() > static_cast<std::size_t>(chartRows())) {
+    out.series.erase(out.series.begin(), out.series.end() - chartRows());
+  }
+  // A ring at each step: between two of them nothing was solved.
+  for (NoteChartSeries& series : out.series) {
+    series.marks = series.points;
+  }
+  out.xTitle = axisTitle(parameterName(first, m_kind), xUnit);
+  out.yTitle = axisTitle(flowName(name, m_kind), yUnit.name);
+  return out;
+}
+
 NoteChart FlowComparison::chart(const QString& key, const Units& units, int only) const {
   NoteChart out;
   if (m_curves.isEmpty()) {
-    return out;
+    return rangeChart(key, units);
   }
   QJsonObject curve = m_curves.first().toObject();
   for (const QJsonValue& value : m_curves) {

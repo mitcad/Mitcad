@@ -4,14 +4,12 @@
 //! that it can also lay a top surface in. The one place of the rule: the
 //! model's warnings read it here, and the application through `print_keys`.
 //!
-//! Read as interface facts from the slicers' option definitions and checks
-//! (`src/libslic3r/PrintConfig.cpp`, `src/slic3r/GUI/ConfigManipulation.cpp`):
-//! PrusaSlicer (`validate`), Bambu Studio and QIDI Studio (`validate_cli`)
+//! PrusaSlicer, Bambu Studio and QIDI Studio
 //! refuse a sparse infill pattern at 100 % that is none of their top surface
 //! patterns, and their windows ask to change it to rectilinear. OrcaSlicer
 //! has the same patterns among its top surface's, but no such check; it is
 //! held to the rule as the rest of the family, whose project file it shares.
-//! UltiMaker Cura's definitions have no such limit.
+//! UltiMaker Cura's settings have no such limit.
 
 use super::{Dialect, Value};
 

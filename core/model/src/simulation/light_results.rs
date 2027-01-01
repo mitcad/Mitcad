@@ -23,6 +23,8 @@ use super::study_identity::StudyId;
 /// The endings of the files, each after the key and a full stop.
 pub const SUFFIXES: &[&str] = &[
     super::propeller::RESULTS_SUFFIX,
+    super::wind_turbine::RESULTS_SUFFIX,
+    super::fan::RESULTS_SUFFIX,
     super::pump::RESULTS_SUFFIX,
     super::aerodynamics::RESULTS_SUFFIX,
     // A loudspeaker study's two solves, which write their own files

@@ -4,8 +4,6 @@
 // its edges. The statuses stay as they were; a plate of many holes is
 // checked in time linear in its edges.
 
-#include <chrono>
-
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
@@ -88,9 +86,9 @@ void test_reversed_wall_beside_faces_of_many_edges_is_found() {
 // so 2 s leaves room for a loaded machine.
 void test_orientation_of_twenty_thousand_holes_within_two_seconds() {
   const TopoDS_Shell shell = first_shell(holed_plate(141));
-  const auto         start = std::chrono::steady_clock::now();
+  const auto         start = mitcad::test_time::WorkClock::now();
   CHECK(orientation_of(shell) == BRepCheck_NoError);
-  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  const double seconds = (mitcad::test_time::WorkClock::now() - start).count();
   std::printf("orientation of 19 881 holes: %.2f s\n", seconds);
   CHECK(mitcad::test_time::within(seconds, 2.0, "the orientation of 19 881 holes"));
 }

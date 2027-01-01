@@ -198,11 +198,15 @@ fn a_model_beyond_the_preferred_factor_is_solved_iteratively_in_the_memory_allow
     assert_eq!(auto(2 * GIB), Some(Method::Iterative));
     // Room for the factor too: still the iterative solver.
     assert_eq!(auto(64 * GIB), Some(Method::Iterative));
-    // A small model's method does not depend on the computer's memory.
-    for limit in [GIB, 64 * GIB] {
+    // A small model's method does not depend on the computer's memory where
+    // that allows the preferred factor.
+    for limit in [DIRECT_PREFERRED, 64 * GIB] {
         let small = method_for(SolverChoice::Auto, DIRECT_PREFERRED, iterative, limit);
         assert_eq!(small, Some(Method::Direct));
     }
+    // Such a factor does not fit: the iterative solver.
+    let little = method_for(SolverChoice::Auto, DIRECT_PREFERRED, GIB, GIB);
+    assert_eq!(little, Some(Method::Iterative));
     // Only the factor fits: the direct solver, whatever its size.
     let only_direct = method_for(SolverChoice::Auto, 3 * GIB, 5 * GIB, 4 * GIB);
     assert_eq!(only_direct, Some(Method::Direct));

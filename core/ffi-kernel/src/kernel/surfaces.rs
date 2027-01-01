@@ -68,6 +68,8 @@ pub mod ffi {
         /// The shapes' faces sewn together within `tolerance` (0: the
         /// kernel's own).
         fn stitch(shapes: &ShapeList, tolerance: f64) -> Result<SharedPtr<Shape>>;
+        /// The named faces of a surface body as a sheet of their own.
+        fn faces_sheet(body: &Shape, faces: &[String]) -> Result<SharedPtr<Shape>>;
         /// The surface body made solid.
         fn thicken(
             feature: &str,

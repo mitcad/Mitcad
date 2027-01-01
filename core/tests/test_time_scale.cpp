@@ -6,6 +6,8 @@
 // by its two ctests: the factor of the environment, the values the parser
 // takes and refuses, the limit and the message that names it.
 
+#include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <initializer_list>
@@ -78,5 +80,33 @@ MITCAD_BUNDLED_TEST_ARGS(time_scale) {
             "the boxing took 0.800 s, over its limit of 0.75 s "
             "(0.25 s times the time scale 3 of MITCAD_TEST_TIME_SCALE)",
         "the message with the factor 3");
+  // The clock of a speed check (W-145): of ten seconds in which the process
+  // had a processor for three, three count; work on several threads counts as
+  // the wall clock has it; without a processor clock the wall clock decides.
+  {
+    using tt::WorkClock;
+    const auto later = [](double wall, double processor) {
+      WorkClock::time_point at;
+      at.wall += std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(wall));
+      at.processor = processor;
+      return at;
+    };
+    const auto near = [](WorkClock::duration took, double seconds) { return std::abs(took.count() - seconds) < 1e-6; };
+    check(near(later(11.0, 4.0) - later(1.0, 1.0), 3.0), "a wait for a processor does not count");
+    check(near(later(11.0, 41.0) - later(1.0, 1.0), 10.0), "several threads count as the wall clock");
+    check(near(later(11.0, -1.0) - later(1.0, -1.0), 10.0), "the wall clock where there is no other");
+    // It goes on while the process works.
+    const WorkClock::time_point start = WorkClock::now();
+    const auto wall = std::chrono::steady_clock::now();
+    volatile double sum = 0.0;
+    while ((WorkClock::now() - start).count() < 0.02 &&
+           std::chrono::steady_clock::now() - wall < std::chrono::seconds(20)) {
+      for (int i = 0; i < 10000; ++i) {
+        sum = sum + i;
+      }
+    }
+    check((WorkClock::now() - start).count() >= 0.02, "the clock goes on with the process's work");
+  }
+
   return failures == 0 ? 0 : 1;
 }

@@ -39,6 +39,8 @@ fn machine(changer: ToolChanger) -> Machine {
         // slowing has its own test).
         acceleration: Some(1e12),
         corner_tolerance: None,
+        max_feed_z: None,
+        acceleration_z: None,
     }
 }
 

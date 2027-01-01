@@ -51,10 +51,18 @@ pub fn problems(study: &SimulationStudy, rubber: &[(String, bool)]) -> Vec<Strin
             .iter()
             .filter(|c| !c.suppressed && c.kind != ContactType::Bonded)
         {
-            problems.push(format!(
-                "contact {}: a contact that opens and slides needs large displacements in a nonlinear study; turn them on, make it bonded or suppress it",
-                contact.name
-            ));
+            let own = contact.touches_itself();
+            problems.push(if own {
+                format!(
+                    "contact {}: a body that touches itself needs large displacements: turn on Large Displacements in Nonlinear Settings, or suppress the contact",
+                    contact.name
+                )
+            } else {
+                format!(
+                    "contact {}: a contact that opens and slides needs large displacements in a nonlinear study; turn them on, make it bonded or suppress it",
+                    contact.name
+                )
+            });
         }
     }
     if study.solver.method == SolverMethod::Iterative

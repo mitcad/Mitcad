@@ -1,0 +1,176 @@
+# SPDX-License-Identifier: MIT
+# Ground shadows and Ambient occlusion of the shaded view (mitcad#8209, GitHub
+# mitcad/Mitcad#2170) on ground-shadows.json's block with a recessed corner,
+# in Shaded with Visible Edges Only from the home view:
+#   1. Ground shadows alone, seen while Preferences is open; Cancel puts the
+#      picture of before back. Saved with OK: the ground just in front of the
+#      block is darker, its faces are not.
+#   2. Both: the floor beside the wall is darker too, the floor away from it
+#      is not. Then Ambient occlusion alone: the ground is as it was.
+#   3. Restore Defaults: both off, the picture of before.
+#   4. Both again: from below no shadow, the same picture with Ground shadows
+#      off; the block moved takes its shadow along, and hidden leaves none.
+# The points: -20.5,-21.5,0 on the ground in front of the block, 0,8.5,10 on
+# the floor beside the wall, 0,-8,10 on the floor away from it; 70,-21.5,10 on
+# the ground in front of the moved block.
+expect-ever 'View area' 30
+wait-idle
+mark
+command view.home
+wait-log '^Camera direction -0[.]568 0[.]654 -0[.]5 up ' 30
+wait-idle
+# The layout grid keeps the lines it was opened with while they reach far
+# enough, and Preferences' OK and Restore Defaults make them anew for the zoom
+# of now: other ends, so that some of a line's pixels differ by a sample. Off
+# and on makes them anew here too, so the first picture has the lines of the
+# later ones; a grid shown again with its old lines fails step 3's comparison.
+mark
+command view.grid
+wait-log '^Layout grid off$' 10
+command view.grid
+wait-log '^Layout grid on$' 10
+wait-idle
+capture-view-image ${MITCAD_TEST_WORK}/plain.png
+capture-view-point-pixel ground -20.5,-21.5,0
+capture-view-point-pixel recess 0,8.5,10
+capture-view-point-pixel floor 0,-8,10
+
+# 1. Ground shadows alone: previewed and cancelled, then saved.
+mark
+command tools.preferences.view3d
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property light_ground_shadows checked false
+expect-widget-property light_ambient_occlusion checked false
+focus-widget light_ground_shadows
+key Space
+wait-log '^View lighting: .*, ground shadows on$' 10
+wait-log '^View ground shadow: under the bodies at -?0[.]0 mm$' 10
+expect-view-image ${MITCAD_TEST_WORK}/plain.png changed
+key Escape
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-idle
+expect-no-log '^Preferences: light sources '
+expect-view-image ${MITCAD_TEST_WORK}/plain.png same
+mark
+command tools.preferences.view3d
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property light_ground_shadows checked false
+focus-widget light_ground_shadows
+key Space
+key Return
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: light sources .*, ground shadows on$' 10
+wait-idle
+expect-setting view/lights/groundShadows true
+expect-setting view/lights/ambientOcclusion false
+expect-view-point-pixel -20.5,-21.5,0 share '${ground}' '#000000' 0.04 0.9
+expect-view-point-pixel 0,8.5,10 share '${recess}' '#000000' -0.02 0.02
+expect-view-point-pixel 0,-8,10 share '${floor}' '#000000' -0.02 0.02
+
+# 2. Both, then Ambient occlusion alone.
+mark
+command tools.preferences.view3d
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property light_ground_shadows checked true
+focus-widget light_ambient_occlusion
+key Space
+key Return
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^View ambient occlusion: drawn$' 10
+wait-idle
+expect-view-point-pixel -20.5,-21.5,0 share '${ground}' '#000000' 0.04 0.9
+expect-view-point-pixel 0,8.5,10 share '${recess}' '#000000' 0.04 0.9
+expect-view-point-pixel 0,-8,10 share '${floor}' '#000000' -0.02 0.02
+mark
+command tools.preferences.view3d
+focus-dialog '^(Preferences|Settings)$'
+focus-widget light_ground_shadows
+key Space
+key Return
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: light sources .*%, ambient occlusion on$' 10
+wait-idle
+expect-setting view/lights/groundShadows false
+expect-setting view/lights/ambientOcclusion true
+expect-view-point-pixel -20.5,-21.5,0 share '${ground}' '#000000' -0.02 0.02
+expect-view-point-pixel 0,8.5,10 share '${recess}' '#000000' 0.04 0.9
+expect-view-point-pixel 0,-8,10 share '${floor}' '#000000' -0.02 0.02
+
+# 3. Restore Defaults of the 3D View page.
+mark
+command tools.preferences.view3d
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property light_ambient_occlusion checked true
+button '^Restore Defaults$' preferencesRestoreDefaults
+popup 'Current Group (3D View)'
+focus-dialog '^(Restore Defaults|Restore the defaults of (the 3D View|all) settings[?])$'
+button '^Restore Defaults$'
+wait-log '^Preferences: restore defaults, current group: view3d$' 10
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property light_ground_shadows checked false
+expect-widget-property light_ambient_occlusion checked false
+key Escape
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-idle
+expect-setting view/lights/groundShadows false
+expect-setting view/lights/ambientOcclusion false
+expect-view-image ${MITCAD_TEST_WORK}/plain.png same
+
+# 4. From below, moved and hidden.
+capture-view-point-pixel movedGround 70,-21.5,10
+mark
+command tools.preferences.view3d
+focus-dialog '^(Preferences|Settings)$'
+focus-widget light_ground_shadows
+key Space
+focus-widget light_ambient_occlusion
+key Space
+key Return
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^View ground shadow: under the bodies at -?0[.]0 mm$' 10
+wait-idle
+expect-view-point-pixel 70,-21.5,10 share '${movedGround}' '#000000' -0.02 0.02
+mark
+command view.bottom
+wait-log '^Camera direction -?0 -?0 1 up ' 30
+wait-log '^View ground shadow: none, the ground is not seen from above$' 10
+wait-idle
+capture-view-image ${MITCAD_TEST_WORK}/below.png
+mark
+command tools.preferences.view3d
+focus-dialog '^(Preferences|Settings)$'
+focus-widget light_ground_shadows
+key Space
+wait-log '^View lighting: .*%, ambient occlusion on$' 10
+expect-view-image ${MITCAD_TEST_WORK}/below.png same
+key Escape
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+mark
+command view.home
+wait-log '^Camera direction -0[.]568 0[.]654 -0[.]5 up ' 30
+wait-log '^View ground shadow: under the bodies at -?0[.]0 mm$' 10
+wait-idle
+expect-view-point-pixel -20.5,-21.5,0 share '${ground}' '#000000' 0.04 0.9
+mark
+model-command '{"cmd":"add_feature","def":{"type":"move","bodies":["F1.b0"],"transform":{"type":"translate_xyz","x":60,"y":0,"z":10}}}'
+wait-log '^View ground shadow: under the bodies at 10[.]0 mm$' 20
+wait-idle
+expect-view-point-pixel -20.5,-21.5,0 share '${ground}' '#000000' -0.02 0.02
+expect-view-point-pixel 70,-21.5,10 share '${movedGround}' '#000000' 0.04 0.9
+mark
+model-command '{"cmd":"set_body_visible","uid":"F1.b0","visible":false}'
+wait-log '^View ground shadow: none, no body shown$' 20
+wait-idle
+expect-view-point-pixel 70,-21.5,10 share '${movedGround}' '#000000' -0.02 0.02
+
+# Nothing of it started the renderer.
+expect-never '^Render worker'
+expect-never 'TestDriver: FAIL'

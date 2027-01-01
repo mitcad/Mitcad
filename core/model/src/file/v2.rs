@@ -13,10 +13,11 @@ use serde_json::{Map, Value};
 use super::{FORMAT, FileError, SINGLE_VERSION, VERSION, has_references, legacy_name};
 use crate::appearance::{Appearance, BASE_COLOR, ImageData, Texture, share_images, slot_name};
 use crate::assembly::{
-    Assembly, ComponentDef, ExternalLink, LinkNaming, Occurrence, ROOT_NAME,
+    Assembly, ComponentDef, ExternalLink, LinkNaming, NestedLink, Occurrence, ROOT_NAME,
     from_rows_straightened, matrix_rows, reopened_placement,
 };
 use crate::configurations::Configurations;
+use crate::document::BuiltPart;
 use crate::document::{
     Analysis, Annotation, BodyAttributes, Comment, DisplayState, DocState, ImageReference,
     NamedView, TimelineGroup, check_components,
@@ -92,15 +93,39 @@ struct FileOut<'a> {
     // for the same reason.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     linked_library_parts: BTreeMap<ComponentUid, bool>,
+    // The files that linked designs link their components from in turn
+    // (mitcad#8096), null for their own: here for the same reason.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    linked_nested_files: BTreeMap<ComponentUid, Option<&'a NestedLink>>,
+    // What linked components took beyond their designs' files (mitcad#8165),
+    // when any did: here for the same reason.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    linked_through: BTreeMap<ComponentUid, &'a BTreeMap<String, String>>,
     // How the components linked from design files were named (mitcad#7917),
     // where that is known: here for the same reason.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     linked_component_names: BTreeMap<ComponentUid, &'a LinkNaming>,
+    // The mass overrides in effect in the linked designs (mitcad#8185), by
+    // the linked component, when there are any: here for the same reason.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    linked_masses: BTreeMap<ComponentUid, &'a [crate::document::LinkedMass]>,
+    // What the rows of copied library parts set (mitcad#8163), when there are
+    // any: here for the same reason.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    library_row_dimensions: BTreeMap<ComponentUid, &'a [crate::document::RowDimension]>,
+    // The components with options that do not build, as they last built
+    // (mitcad#7978), when there are any: here for the same reason.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    last_built_parts: &'a BTreeMap<FeatureUid, BuiltPart>,
     // The extrusions up to an object that go by their offset, as before
     // MitCad 0.97 (mitcad#7491, `extrude_directions.rs`): here and not in
     // the features, so that a MitCad without the choice opens the design.
     #[serde(skip_serializing_if = "Option::is_none")]
     directions_by_offset: Option<Vec<FeatureUid>>,
+    // The extrusions of a face that an older design named by a piece though it
+    // was whole (W-847, `whole_profile_faces.rs`): here for the same reason.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    whole_profile_faces: Option<Vec<FeatureUid>>,
     // The sweeps round closed paths with their sides in two faces, as before
     // MitCad 0.97 (mitcad#7741, `sweep_starts.rs`): here for the same reason.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -280,6 +305,10 @@ struct FileOut<'a> {
     // Construction sets (mitcad#2514), when there are any.
     #[serde(skip_serializing_if = "<[crate::document::ConstructionSet]>::is_empty")]
     construction_sets: &'a [crate::document::ConstructionSet],
+    // The order given to the browser's folders (mitcad#8211), when any were
+    // reordered.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    folder_order: &'a crate::document::FolderOrder,
     // Simulation studies (mitcad#1335), when there are any.
     #[serde(skip_serializing_if = "crate::simulation::SimulationState::is_empty")]
     simulation: &'a crate::simulation::SimulationState,
@@ -359,6 +388,11 @@ struct FileOut<'a> {
     timeline_entries: Vec<crate::document::TimelineEntryFile>,
     #[serde(skip_serializing_if = "Option::is_none")]
     marker_before_entry: Option<OccurrenceUid>,
+    // The Notebook (mitcad#8137), when it says more than the comments and
+    // the annotations do: a build without it still opens the design and has
+    // the to-dos as comments.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    notebook: Option<crate::notebook::Notebook>,
     // The file's last fields are [`StampOut`]'s.
 }
 
@@ -611,9 +645,14 @@ struct FeatureOut<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     visible: Option<bool>,
     /// How large a construction plane or axis is drawn, mm, where its
-    /// resize handles set it (mitcad#1748).
+    /// resize handles set it (mitcad#1748): a number, or a plane's
+    /// `[width, height]` (mitcad#8084).
     #[serde(skip_serializing_if = "Option::is_none")]
-    display_size: Option<f64>,
+    display_size: Option<crate::features::construction::DisplaySize>,
+    /// How far a construction plane's drawing is moved within the plane, mm
+    /// along its x and y axes (mitcad#8084); left out when not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    display_offset: Option<[f64; 2]>,
     /// A construction plane or axis drawn at a size on the screen (Keep
     /// Screen Size, mitcad#4634); left out when not.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -932,6 +971,7 @@ fn write_file<T>(
                 component: f.component,
                 visible: state.feature_visibility.get(&f.uid).copied(),
                 display_size: state.datum_display_sizes.get(&f.uid).copied(),
+                display_offset: state.datum_display_offsets.get(&f.uid).copied(),
                 screen_size: state.datum_screen_sizes.contains(&f.uid),
                 folder: state.feature_folder(f),
                 import_note: state.import_notes.get(&f.uid).map(String::as_str),
@@ -943,10 +983,13 @@ fn write_file<T>(
                         .map_params(&mut |_, id| Ok::<_, ()>(parameters.name(*id)))
                         .expect("names never fail");
                     // At the top level (mitcad#6716, mitcad#7491,
-                    // mitcad#7741).
+                    // mitcad#7741, W-847).
                     match &mut def {
                         FeatureDef::DerivedPart(part) => part.modeled_threads = false,
-                        FeatureDef::Extrude(extrude) => extrude.direction_by_offset = None,
+                        FeatureDef::Extrude(extrude) => {
+                            extrude.direction_by_offset = None;
+                            extrude.whole_profile_face = None;
+                        }
                         FeatureDef::Sweep(sweep) => sweep.older_start = None,
                         _ => {}
                     }
@@ -989,13 +1032,38 @@ fn write_file<T>(
             .flat_map(|tree| &tree.components)
             .filter_map(|made| Some((made.component, made.library?)))
             .collect(),
+        linked_nested_files: state
+            .assembly
+            .components
+            .iter()
+            .filter_map(|c| c.link.as_ref()?.tree.as_ref())
+            .flat_map(|tree| &tree.components)
+            .filter_map(|made| Some((made.component, made.nested.as_ref()?.as_ref())))
+            .collect(),
+        linked_through: state.links_through(),
         linked_component_names: state
             .assembly
             .components
             .iter()
             .filter_map(|c| Some((c.uid, c.link.as_ref()?.naming.as_ref()?)))
             .collect(),
+        linked_masses: state
+            .assembly
+            .components
+            .iter()
+            .filter_map(|c| Some((c.uid, c.link.as_ref()?.masses.as_slice())))
+            .filter(|(_, masses)| !masses.is_empty())
+            .collect(),
+        library_row_dimensions: state
+            .assembly
+            .components
+            .iter()
+            .filter(|c| !c.row_dimensions.is_empty())
+            .map(|c| (c.uid, c.row_dimensions.as_slice()))
+            .collect(),
+        last_built_parts: &state.built_parts,
         directions_by_offset: super::extrude_directions::written(state),
+        whole_profile_faces: super::whole_profile_faces::written(state),
         sweeps_with_older_start: super::sweep_starts::written(state),
         directions_before_moves: state.directions_to_write(),
         next_feature: next_feature_out(state),
@@ -1132,6 +1200,7 @@ fn write_file<T>(
         explode_views: &state.explode_views,
         drawing_book: &state.drawing_book,
         construction_sets: &state.construction_sets,
+        folder_order: &state.folder_order,
         simulation: &state.simulation,
         purchased_items: &state.purchased_items,
         flow: crate::flow_data::written(
@@ -1174,6 +1243,7 @@ fn write_file<T>(
             .collect(),
         timeline_entries,
         marker_before_entry,
+        notebook: state.notebook_out(),
     };
     finish(&file)
 }
@@ -1663,7 +1733,9 @@ struct FeatureIn {
     component: ComponentUid,
     visible: Option<bool>,
     /// How large a construction plane or axis is drawn (mitcad#1748).
-    display_size: Option<f64>,
+    display_size: Option<crate::features::construction::DisplaySize>,
+    /// How far a construction plane's drawing is moved (mitcad#8084).
+    display_offset: Option<[f64; 2]>,
     /// Drawn at a size on the screen (Keep Screen Size, mitcad#4634).
     screen_size: bool,
     /// The folder of its component's Sketches or Construction folder it is
@@ -1682,7 +1754,7 @@ struct FeatureIn {
     shapes: Option<Value>,
 }
 
-const TOP_FIELDS: [&str; 94] = [
+const TOP_FIELDS: &[&str] = &[
     "format",
     "version",
     "units",
@@ -1702,10 +1774,22 @@ const TOP_FIELDS: [&str; 94] = [
     "linked_failures",
     // Which components of linked designs are from libraries (mitcad#7679).
     "linked_library_parts",
+    // The files that linked designs link in turn (mitcad#8096).
+    "linked_nested_files",
+    // What linked components took beyond their designs' files (mitcad#8165).
+    "linked_through",
     // How the linked components were named (mitcad#7917).
     "linked_component_names",
+    // The mass overrides of the linked designs (mitcad#8185).
+    "linked_masses",
+    // What the rows of copied library parts set (mitcad#8163).
+    "library_row_dimensions",
+    // The components that do not build, as they last built (mitcad#7978).
+    "last_built_parts",
     // The extrusions that go by their offset (mitcad#7491).
     "directions_by_offset", // `extrude_directions::FIELD`
+    // The extrusions of a whole face named by a piece (W-847).
+    "whole_profile_faces", // `whole_profile_faces::FIELD`
     // The sweeps with their sides in two faces (mitcad#7741).
     "sweeps_with_older_start", // `sweep_starts::FIELD`
     // The directions that follow their bodies' moves (mitcad#7673).
@@ -1799,6 +1883,8 @@ const TOP_FIELDS: [&str; 94] = [
     "drawing_book",
     // Construction sets (mitcad#2514).
     "construction_sets",
+    // The order of the browser's folders (mitcad#8211).
+    "folder_order",
     // Simulation studies (mitcad#1335).
     "simulation",
     // Purchased items (mitcad#2913).
@@ -1830,6 +1916,8 @@ const TOP_FIELDS: [&str; 94] = [
     "feature_appearances",
     // Design Instructions for AI assistants (mitcad#5776).
     "design_instructions",
+    // The Notebook (mitcad#8137).
+    "notebook",
     // Export on Save (mitcad#7241).
     "export_on_save",
     // Mass property overrides (mitcad#5822).
@@ -1989,19 +2077,33 @@ fn feature_in(i: usize, value: Value) -> Result<FeatureIn, FileError> {
     };
     let display_size = match fields.remove("display_size") {
         None => None,
-        Some(Value::Number(size)) => match size.as_f64() {
-            Some(size) if size.is_finite() && size > 0.0 => Some(size),
-            _ => {
+        Some(value) => {
+            let size: crate::features::construction::DisplaySize = serde_json::from_value(value)
+                .map_err(|_| {
+                    schema(format!(
+                        "features[{i}] ({name}): \"display_size\" must be a number of millimeters or [width, height]"
+                    ))
+                })?;
+            if !size.sides().iter().all(|s| s.is_finite() && *s > 0.0) {
                 return Err(schema(format!(
                     "features[{i}] ({name}): \"display_size\" must be greater than zero"
                 )));
             }
-        },
-        Some(_) => {
-            return Err(schema(format!(
-                "features[{i}] ({name}): \"display_size\" must be a number of millimeters"
-            )));
+            Some(size.simplified())
         }
+    };
+    let display_offset = match fields.remove("display_offset") {
+        None => None,
+        Some(value) => match serde_json::from_value::<[f64; 2]>(value) {
+            Ok(offset) if offset.iter().all(|by| by.is_finite()) => {
+                Some(offset).filter(|by| by.iter().any(|v| *v != 0.0))
+            }
+            _ => {
+                return Err(schema(format!(
+                    "features[{i}] ({name}): \"display_offset\" must be two numbers of millimeters"
+                )));
+            }
+        },
     };
     let screen_size = match fields.remove("screen_size") {
         None => false,
@@ -2055,6 +2157,7 @@ fn feature_in(i: usize, value: Value) -> Result<FeatureIn, FileError> {
         component,
         visible,
         display_size,
+        display_offset,
         screen_size,
         folder,
         import_note,
@@ -2128,6 +2231,8 @@ fn assembly_in(
             flow: None,
             // And from its `loudspeakers`.
             driver: None,
+            // And from its `library_row_dimensions`.
+            row_dimensions: Vec::new(),
         });
     }
     for (i, o) in array(top, "occurrences", false)?.into_iter().enumerate() {
@@ -2983,6 +3088,13 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
         })
         .collect::<Result<Vec<_>, _>>()?;
     crate::document::check_construction_sets(&construction_sets).map_err(invalid)?;
+    // The order of the browser's folders (mitcad#8211).
+    let folder_order: crate::document::FolderOrder = match top.remove("folder_order") {
+        None => BTreeMap::new(),
+        Some(value) => {
+            serde_json::from_value(value).map_err(|e| schema(format!("folder_order: {e}")))?
+        }
+    };
     // Purchased items (mitcad#2913): kept as written; their expressions are
     // worked out when they are listed, so one the parameters do not work
     // out loads.
@@ -3187,6 +3299,17 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
                 "design_instructions: not a text".to_owned(),
             ));
         }
+    };
+    // The Notebook (mitcad#8137): tied to the comments and the annotations
+    // below; a design saved before gets a line for each comment.
+    let notebook = match top.remove("notebook") {
+        None | Some(Value::Null) => crate::notebook::Notebook::default(),
+        Some(value) => crate::notebook::read(value).map_err(|e| {
+            damaged(
+                "the design's Notebook is damaged".to_owned(),
+                format!("notebook: {e}"),
+            )
+        })?,
     };
     // Export on Save (mitcad#7241): off in designs saved before. A format
     // or an option this MitCad does not know stays as it is, unwritten; a
@@ -3458,11 +3581,23 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
             state.feature_visibility.insert(f.uid, visible);
         }
         // Only a construction plane's or axis's display size is kept
-        // (mitcad#1748); one on another feature is left out.
+        // (mitcad#1748); one on another feature is left out, and so is a
+        // width and a height on an axis, which has one length, and a shift
+        // on anything but a plane (mitcad#8084).
+        let plane = matches!(
+            entries.last().expect("pushed above").def,
+            FeatureDef::ConstructionPlane(_)
+        );
         if let Some(size) = f.display_size
             && crate::document::has_display_size(&entries.last().expect("pushed above").def)
+            && (plane || matches!(size, crate::features::construction::DisplaySize::Square(_)))
         {
             state.datum_display_sizes.insert(f.uid, size);
+        }
+        if let Some(offset) = f.display_offset
+            && plane
+        {
+            state.datum_display_offsets.insert(f.uid, offset);
         }
         // Keep Screen Size too (mitcad#4634), only on a plane or an axis.
         if f.screen_size
@@ -3545,6 +3680,19 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
             made.library = parts.get(&made.component).copied();
         }
     }
+    if let Some(value) = top.remove("linked_nested_files") {
+        let mut files: BTreeMap<ComponentUid, Option<NestedLink>> =
+            serde_json::from_value(value)
+                .map_err(|e| schema(format!("linked_nested_files: {e}")))?;
+        let made = assembly
+            .components
+            .iter_mut()
+            .filter_map(|c| c.link.as_mut()?.tree.as_mut())
+            .flat_map(|tree| tree.components.iter_mut());
+        for made in made {
+            made.nested = files.remove(&made.component);
+        }
+    }
     if let Some(value) = top.remove("linked_component_names") {
         let mut names: BTreeMap<ComponentUid, LinkNaming> = serde_json::from_value(value)
             .map_err(|e| schema(format!("linked_component_names: {e}")))?;
@@ -3554,10 +3702,46 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
             }
         }
     }
+    if let Some(value) = top.remove("linked_masses") {
+        let mut masses: BTreeMap<ComponentUid, Vec<crate::document::LinkedMass>> =
+            serde_json::from_value(value).map_err(|e| schema(format!("linked_masses: {e}")))?;
+        for component in &mut assembly.components {
+            if let Some(link) = component.link.as_mut() {
+                link.masses = masses.remove(&component.uid).unwrap_or_default();
+            }
+        }
+    }
+    if let Some(value) = top.remove("library_row_dimensions") {
+        let mut dimensions: BTreeMap<ComponentUid, Vec<crate::document::RowDimension>> =
+            serde_json::from_value(value)
+                .map_err(|e| schema(format!("library_row_dimensions: {e}")))?;
+        for component in &mut assembly.components {
+            component.row_dimensions = dimensions.remove(&component.uid).unwrap_or_default();
+        }
+    }
+    if let Some(value) = top.remove("last_built_parts") {
+        let built: BTreeMap<FeatureUid, BuiltPart> =
+            serde_json::from_value(value).map_err(|e| schema(format!("last_built_parts: {e}")))?;
+        // One without its part or its design has nothing to follow.
+        let is_part = |uid: FeatureUid| {
+            entries
+                .iter()
+                .any(|e| e.uid == uid && matches!(e.def, FeatureDef::DerivedPart(_)))
+        };
+        state.built_parts = built
+            .into_iter()
+            .filter(|(part, built)| is_part(*part) && library_sources.get(built.source).is_some())
+            .collect();
+    }
     if let Some(value) = top.remove(super::extrude_directions::FIELD) {
         let listed: BTreeSet<FeatureUid> = serde_json::from_value(value)
             .map_err(|e| schema(format!("{}: {e}", super::extrude_directions::FIELD)))?;
         super::extrude_directions::take(&mut entries, &listed);
+    }
+    if let Some(value) = top.remove(super::whole_profile_faces::FIELD) {
+        let listed: BTreeSet<FeatureUid> = serde_json::from_value(value)
+            .map_err(|e| schema(format!("{}: {e}", super::whole_profile_faces::FIELD)))?;
+        super::whole_profile_faces::take(&mut entries, &listed);
     }
     if let Some(value) = top.remove(super::sweep_starts::FIELD) {
         let listed: BTreeSet<FeatureUid> = serde_json::from_value(value)
@@ -3631,6 +3815,13 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
     state.library_sources = library_sources;
     state.features = entries;
     state.assembly = assembly;
+    if let Some(value) = top.remove("linked_through") {
+        let through: BTreeMap<ComponentUid, BTreeMap<String, String>> =
+            serde_json::from_value(value).map_err(|e| schema(format!("linked_through: {e}")))?;
+        for (component, links) in through {
+            state.set_link_through(component, links);
+        }
+    }
 
     for (i, p) in parameters.iter().enumerate() {
         if let Some(owner) = p.owner.filter(|o| !uids.contains(o)) {
@@ -3951,6 +4142,7 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
     state.comments = file_comments;
     state.next_comment = next_comment;
     state.next_attachment = next_attachment;
+    state.take_notebook(notebook);
     state.purge_volumes = purge_volumes;
     state.print_plates = print_plates;
     state.filament_changes = filament_changes;
@@ -4033,6 +4225,7 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
     state.design_instructions = design_instructions;
     state.export_on_save = export_on_save;
     state.prune_construction_sets();
+    state.take_read_folder_order(folder_order);
     state.simulation = simulation;
     for (i, drawing) in drawings.iter().enumerate() {
         if !state.assembly.exists(drawing.component) {

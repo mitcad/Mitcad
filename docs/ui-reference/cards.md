@@ -13,9 +13,10 @@ toolbar panel; the right column's (Render's settings) likewise at the
 right.
 
 **The left column** holds, from the top, the Projects, Configuration,
-Published Parameters and Browser cards and, with Preferences › Display ›
-Timeline: History list (mitcad#2427), the Timeline card under the
-Browser's: titled Timeline, with its chevron, as wide as the Browser's
+Published Parameters and Browser cards and, with Preferences ›
+Browser and Timeline › Timeline: History list (mitcad#2427), the
+Timeline card under the Browser's: titled Timeline, with its chevron, as
+wide as the Browser's
 card, its content with the Browser card's margins. The cards share the
 column's height; the boundary between two of them is dragged and the
 split kept (`floating/leftSplit`). Docked, the same order is the docks of
@@ -75,7 +76,7 @@ anyway.
 - **The selection card stays compact** (mitcad#4624, proposed for the
   maintainers to confirm): its totals are one line each after the items'
   blocks, without a heading of their own, and only for two or more picks
-  that add up; the lines Preferences › Display › Selection card leaves out
+  that add up; the lines Preferences › Selection card leaves out
   (Component, Body, Area, Volume, Mass, Material, Totals) are left out,
   never dimmed or shown empty; Mass and Material are off by default.
 - **The selection card's step arrows** (mitcad#5212, proposed for the

@@ -53,11 +53,24 @@ context menus send their selection to the same query and command
   the item geometry `mount joint`, `MainWindow::mountJointShape`), three lines
   through the mounted component that are long enough to come out of it, on the
   hover and in red.
-- **The picture**: `Inspection::takesAway` are the items that go, picked or
-  along with a pick, drawn in the red of a removing preview and logged
-  `Preview takes away: <item>; ...; not drawn: <item>; ...`. `inspect` may
-  run off the UI thread, so it names items and the session makes the shapes.
-  Nothing in the design changes before OK.
+- **The picture** (mitcad#8152): `Inspection::takesAway` are the items that
+  go, picked or along with a pick, logged `Preview takes away: <item>; ...;
+  not drawn: <item>; ...`. `inspect` may run off the UI thread, so it names
+  items and the session makes the shapes (`shapesLogged`). The view draws them
+  with `OcctViewer::setTakenAway`, not as a cut's see-through tool: opaque in
+  `PreviewRemove`, lit without shine, so that nothing of the body's color,
+  material or texture shows through and its form is still seen. Their edges
+  and the outlines of their curved faces are at the highlight's width in that
+  red, made darker or lighter until it is at least 3:1 against the color of
+  the body they are of (`takenAwayOutline`, by `readableHoverColor`); a
+  mount's joint lines take the outline's color against the component they
+  lie over. An open surface has its edges and no outline of its curved faces.
+  The hover lies over the red, half see-through with its own lines, so a pick
+  under the pointer is told from one that is not (`offsetHoverChain`: in front
+  of the opaque red, which hid it on a face seen straight on). Logged `View takes away:
+  fill <color>; <n> over <body's color> outlined <color>, <ratio>:1, <w>
+  px[ lines]; ...`. Cuts and holes keep the see-through red of
+  `PreviewStyle::Remove`. Nothing in the design changes before OK.
 - **Also Deleted** and **Stays** are result groups of `inspect`: things of one
   name are one row with their count, and pointing at a row marks its places.
   A pick that cannot go is in Stays as *Cannot Be Deleted* with the reason
@@ -76,8 +89,8 @@ context menus send their selection to the same query and command
 
 Tests: `ui-build-delete` (`tools/ui-scripts/build-delete.mitcad-ui`: the
 button in a wide and a narrow window, two bodies of one name in the lists,
-each kind picked, a mount drawn by its joint, the hole of a mount on a moved
-and turned profile, Cancel, OK, Undo),
-the pictures of `ui-build-delete-looks`, `app.unit`'s layout tests (the last
-group) and ribbon labels (the caption in every language), and in the model
+each kind picked, a copper component red while it is picked, a mount drawn by
+its joint, the hole of a mount on a moved and turned profile, Cancel, OK,
+Undo), the pictures of `ui-build-delete-looks`, `app.unit`'s layout tests (the
+last group) and ribbon labels (the caption in every language), and in the model
 `delete_set_7845_tests` (`core/model-tests/build-frames`).

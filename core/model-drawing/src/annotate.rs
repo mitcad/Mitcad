@@ -57,6 +57,7 @@ use super::compose::{ASME_SHOULDER, arrows_outside, dimension_arrows, elbow_line
 use super::compose::too_short_for_arrows;
 // One end of a dimension hidden (mitcad#5481).
 use super::compose::dimension_arrow;
+use super::notebook_page::PageContent;
 use super::sheet::{Anchor, Group, Item, Pen, text_width, text_width_in};
 // Edge break symbols (mitcad#3793).
 pub use super::edge_break::EDGE_BREAK_SHIFT;
@@ -64,6 +65,7 @@ pub use super::edge_break::EDGE_BREAK_SHIFT;
 pub use super::seen_ellipse::SeenEllipse;
 use mitcad_model::Characteristic;
 use mitcad_model::datum::{CurveGeometry, SurfaceGeometry, Vec3};
+use mitcad_model::drawing::tables_def::CellAlign;
 use mitcad_model::topo::{EdgeName, FaceName};
 // A dimension's inspection outline (mitcad#7749).
 use outline::{LineEnds, clear_of, endless_from, outlined_words, strokes};
@@ -201,6 +203,7 @@ pub fn lay_out_sketch(item: &SketchItem, map: &ViewMap, text: f64) -> Laid {
         group: g,
         bounds,
         ends: None,
+        text_box: None,
     }
 }
 
@@ -231,6 +234,7 @@ pub fn lay_out_hatch(
         group: g,
         bounds,
         ends: None,
+        text_box: None,
     }
 }
 
@@ -1155,7 +1159,7 @@ impl ValueText {
     /// Its half width and half height at this height, mm, written
     /// horizontal (ASME, mitcad#2047), and how far its box's middle lies
     /// above its baseline.
-    fn half_box(&self, h: f64) -> (P2, f64) {
+    pub(crate) fn half_box(&self, h: f64) -> (P2, f64) {
         let (low, high) = self.rise(h);
         (
             [self.width(h) / 2.0, (high - low) / 2.0],
@@ -1254,7 +1258,7 @@ impl ValueText {
     /// lines, the last line's baseline, the others above it
     /// ([`ValueText::parts`]). Its outline (mitcad#7749) goes around it all;
     /// the anchor stays the texts' own.
-    fn write(&self, group: &mut Group, at: P2, angle: f64, anchor: Anchor, h: f64) {
+    pub(crate) fn write(&self, group: &mut Group, at: P2, angle: f64, anchor: Anchor, h: f64) {
         let along = [angle.cos(), angle.sin()];
         let up = [-angle.sin(), angle.cos()];
         let width = parts_width(&self.parts(h, 0.0));
@@ -1362,6 +1366,9 @@ pub struct Laid {
     /// ([`end_names`]), for what can hide one of its ends; None for the
     /// rest.
     pub ends: Option<[&'static str; 2]>,
+    /// The box a note's text takes (mitcad#8119), its own width whatever
+    /// its lines': what is dragged to give it another; None for the rest.
+    pub text_box: Option<Bounds>,
 }
 
 /// How far from level or upright a dimension line may lie and still name
@@ -1731,6 +1738,8 @@ pub fn lay_out(
     let words = || outlined_words(annotation, &value.cloned().unwrap_or_default());
     // A dimension's ends, which it may hide one of (mitcad#5481).
     let mut ends = None;
+    // The box a note's text takes (mitcad#8119).
+    let mut text_box = None;
     match annotation.kind {
         AnnotationType::Linear => {
             let (_, d) = linear_axes(annotation.along, annotation.turn, seen)?;
@@ -1798,18 +1807,17 @@ pub fn lay_out(
         AnnotationType::Note => {
             let tip = leader_tip(annotation, &seen[0], frame);
             let shift = annotation.text_offset.unwrap_or(NOTE_SHIFT);
-            let lines: Vec<String> = annotation
-                .text
-                .as_deref()
-                .unwrap_or("")
-                .lines()
-                .map(|l| l.trim_end().to_owned())
-                .collect();
             // Its shoulder as long as its lines in their face, its texts
-            // in its style (mitcad#5430).
+            // in its style (mitcad#5430); its lines broken to its width and
+            // aligned in its box (mitcad#8119).
             let from = g.items.len();
             let face = super::sheet::face_of(annotation.style);
-            leader_text_in(&mut g, tip, add2(tip, shift), &lines, h, face);
+            let own = annotation.text_width;
+            let lines = note_lines(annotation.text.as_deref().unwrap_or(""), h, face, own);
+            let knee = add2(tip, shift);
+            let placed = (own, annotation.text_align);
+            let width = leader_text_in(&mut g, tip, knee, &lines, h, face, placed);
+            text_box = Some(note_text_box(tip, knee, lines.len(), width, h));
             g.style_texts(from, annotation.style);
         }
         AnnotationType::HoleCallout => {
@@ -1920,6 +1928,7 @@ pub fn lay_out(
         group: g,
         bounds,
         ends,
+        text_box,
     })
 }
 
@@ -1954,6 +1963,27 @@ pub fn lay_out_note(note: &SheetNote, text: f64) -> Laid {
     laid
 }
 
+/// A page of the Notebook on the sheet (mitcad#8137) with what it says now,
+/// as [`lay_out_note`]; its bounds are its frame's. Also whether some of the
+/// page did not fit the frame. None for a note that shows no page.
+pub fn lay_out_page(note: &SheetNote, content: &PageContent, text: f64) -> Option<(Laid, bool)> {
+    let placed = note.notebook_page.as_ref()?;
+    let height = note.height.unwrap_or(text);
+    let mut page =
+        super::notebook_page::lay_out(note.id, content, note.at, placed.size, height, note.style);
+    page.group.paint(note.color, note.text_color);
+    let mut bounds = Bounds::empty();
+    bounds.add(note.at);
+    bounds.add([note.at[0] + placed.size[0], note.at[1] - placed.size[1]]);
+    let laid = Laid {
+        group: page.group,
+        bounds,
+        ends: None,
+        text_box: None,
+    };
+    Some((laid, page.overflows))
+}
+
 /// An annotation's colors on its group (mitcad#3188, mitcad#5680): its
 /// own color where its kind takes one, its texts' where its kind writes
 /// texts; Auto and Same as Color otherwise. A table's group (laid out by
@@ -1969,6 +1999,10 @@ pub fn paint(group: &mut Group, annotation: &ViewAnnotation) {
 /// [`lay_out_note`] in the sheet's ink.
 fn lay_out_note_in_ink(note: &SheetNote, text: f64) -> Laid {
     let h = note.height.unwrap_or(text);
+    // A page (mitcad#8137) whose words the caller does not have: its frame.
+    if let Some((laid, _)) = lay_out_page(note, &PageContent::default(), text) {
+        return laid;
+    }
     // A custom table of the sheet (mitcad#5430).
     if let Some(table) = &note.table {
         let g = super::custom_table::lay_out(note.id, table, note.at, h);
@@ -1977,6 +2011,7 @@ fn lay_out_note_in_ink(note: &SheetNote, text: f64) -> Laid {
             group: g,
             bounds,
             ends: None,
+            text_box: None,
         };
     }
     if let Some(finish) = &note.finish {
@@ -1988,6 +2023,7 @@ fn lay_out_note_in_ink(note: &SheetNote, text: f64) -> Laid {
             group: g,
             bounds,
             ends: None,
+            text_box: None,
         };
     }
     let mut g = Group::new("note");
@@ -2008,6 +2044,7 @@ fn lay_out_note_in_ink(note: &SheetNote, text: f64) -> Laid {
         group: g,
         bounds,
         ends: None,
+        text_box: None,
     }
 }
 
@@ -4700,14 +4737,79 @@ fn run_on_extension(
     })
 }
 
+/// A Note's typed text in the lines the sheet draws (mitcad#8119): as typed
+/// while it has no width of its own (`room`); else its typed lines each
+/// broken between words where they would be wider than the room at letters
+/// `h` high in this face, a word wider than the room between its letters.
+/// The spaces inside a line and an indent before its first word are kept,
+/// those where a line is broken are not; an empty line stays one.
+fn note_lines(text: &str, h: f64, face: super::sheet::TextFace, room: Option<f64>) -> Vec<String> {
+    let typed = text.lines().map(str::trim_end);
+    let Some(room) = room else {
+        return typed.map(str::to_owned).collect();
+    };
+    let fits = |s: &str| text_width_in(s, h, face) <= room + 1e-9;
+    let mut out = Vec::new();
+    for paragraph in typed {
+        let mut line = String::new();
+        let mut rest = paragraph;
+        while !rest.is_empty() {
+            // The spaces before the next word, and the word.
+            let word_at = rest.find(|c: char| !c.is_whitespace()).unwrap_or(0);
+            let (gap, from) = rest.split_at(word_at);
+            let end = from.find(char::is_whitespace).unwrap_or(from.len());
+            let (word, after) = from.split_at(end);
+            rest = after;
+            let joined = format!("{line}{gap}{word}");
+            if fits(&joined) {
+                line = joined;
+                continue;
+            }
+            if !line.trim().is_empty() {
+                out.push(std::mem::take(&mut line));
+            }
+            line.clear();
+            for c in word.chars() {
+                line.push(c);
+                if line.chars().nth(1).is_some() && !fits(&line) {
+                    line.pop();
+                    out.push(std::mem::take(&mut line));
+                    line.push(c);
+                }
+            }
+        }
+        out.push(line);
+    }
+    out
+}
+
+/// The box a Note's text takes on the sheet (mitcad#8119), as
+/// [`leader_text_in`] draws it: from its knee away from the tip, as wide as
+/// its own width or its widest line, over its shoulder as high as its
+/// lines. An edge of it is dragged to give the note another width.
+fn note_text_box(tip: P2, knee: P2, lines: usize, width: f64, h: f64) -> Bounds {
+    let side = if knee[0] >= tip[0] { 1.0 } else { -1.0 };
+    let (near, far) = (knee[0] + side, knee[0] + side * (1.0 + width));
+    let high = lines.saturating_sub(1) as f64 * h * 1.6 + h;
+    Bounds {
+        min: [near.min(far), knee[1] + 1.0],
+        max: [near.max(far), knee[1] + 1.0 + high],
+    }
+}
+
 /// A leader from `tip` (its arrow there) to text lines on a shoulder at
 /// `knee`, the shoulder and the text (`h` high) running away from the tip.
 fn leader_text(g: &mut Group, tip: P2, knee: P2, lines: &[String], h: f64) {
-    leader_text_in(g, tip, knee, lines, h, super::sheet::TextFace::default());
+    let face = super::sheet::TextFace::default();
+    leader_text_in(g, tip, knee, lines, h, face, (None, None));
 }
 
 /// [`leader_text`] with its lines measured in a face (mitcad#5430: a bold
-/// note's shoulder as long as its bold lines).
+/// note's shoulder as long as its bold lines), and a Note's text box
+/// (mitcad#8119): its own `width` in place of its widest line's, and its
+/// lines at the box's left, middle or right; without an alignment they
+/// start at the knee right of the tip and end at it left of it. Gives the
+/// width its text takes.
 fn leader_text_in(
     g: &mut Group,
     tip: P2,
@@ -4715,24 +4817,39 @@ fn leader_text_in(
     lines: &[String],
     h: f64,
     face: super::sheet::TextFace,
-) {
+    (width, align): (Option<f64>, Option<CellAlign>),
+) -> f64 {
     let side = if knee[0] >= tip[0] { 1.0 } else { -1.0 };
-    let width = lines
-        .iter()
-        .map(|l| text_width_in(l, h, face))
-        .fold(0.0, f64::max);
+    let width = width.unwrap_or_else(|| {
+        lines
+            .iter()
+            .map(|l| text_width_in(l, h, face))
+            .fold(0.0, f64::max)
+    });
     g.line(Pen::Thin, tip, knee);
     g.line(Pen::Thin, knee, add2(knee, [side * (width + 2.0), 0.0]));
     arrow(g, tip, unit2(sub2(tip, knee)));
-    let (x, anchor) = if side > 0.0 {
-        (knee[0] + 1.0, Anchor::Start)
+    let align = align.unwrap_or(if side > 0.0 {
+        CellAlign::Left
     } else {
-        (knee[0] - 1.0, Anchor::End)
+        CellAlign::Right
+    });
+    let left = if side > 0.0 {
+        knee[0] + 1.0
+    } else {
+        knee[0] - 1.0 - width
+    };
+    let (x, anchor) = match align {
+        CellAlign::Left => (left, Anchor::Start),
+        CellAlign::Center => (left + width / 2.0, Anchor::Middle),
+        CellAlign::Right if side < 0.0 => (knee[0] - 1.0, Anchor::End),
+        CellAlign::Right => (left + width, Anchor::End),
     };
     for (i, line) in lines.iter().rev().enumerate() {
         let y = knee[1] + 1.0 + i as f64 * h * 1.6;
         g.text([x, y], h, 0.0, anchor, line.clone());
     }
+    width
 }
 
 /// ASME's leader from `tip` (its arrow there) to text lines (`h` high)
@@ -7544,23 +7661,27 @@ mod hole_callout_tests {
             hole: hole(6.6, true, 0.0),
             thread: None,
             thread_depth: None,
+            size_words: None,
         };
         let mut cbore = HoleInput {
             hole: hole(6.6, false, 20.0),
             thread: None,
             thread_depth: None,
+            size_words: None,
         };
         cbore.hole.counterbore = Some((11.0, 6.8));
         let mut csink = HoleInput {
             hole: hole(5.0, false, 12.0),
             thread: None,
             thread_depth: None,
+            size_words: None,
         };
         csink.hole.countersink = Some((10.0, std::f64::consts::FRAC_PI_2));
         let tapped = HoleInput {
             hole: hole(5.0, false, 15.0),
             thread: Some("M6x1 - 6H".to_owned()),
             thread_depth: None,
+            size_words: None,
         };
         // Before in front of the first line, after after the last.
         let own = format("TYP", "BOTH SIDES", None);
@@ -7603,6 +7724,7 @@ mod hole_callout_tests {
             hole: hole(6.6, false, 20.0),
             thread: None,
             thread_depth: None,
+            size_words: None,
         };
         cbore.hole.counterbore = Some((11.0, 6.8));
         let hole_lines = lines(&cbore, 4, None);

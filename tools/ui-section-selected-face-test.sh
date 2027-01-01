@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/MainWindow.cpp app/MainWindowSection.cpp
+# check-all sources: app/MainWindowThreads.cpp app/view/ThreadRingsOverlay.cpp
 # check-all sources: app/framework/TestDriverViewPixels.cpp app/view/BodyStencil.cpp app/view/ViewEdges.cpp core/cpp/bridge/analysis.cpp
 # check-all sources: geometry/include/mitcad/geometry/shape.hpp geometry/src/shape.cpp
 # check-all sources: geometry/analysis/src/section.cpp tools/cli
@@ -14,7 +15,8 @@
 # both themes; the fill follows a flip. So do the faces of a feature hovered in
 # the timeline and the line of a selected edge (mitcad#6985), both whole again
 # without the section. Either arc the cut leaves of a circle picks the circle,
-# and a selected vertex goes with the half it is on (mitcad#6991). The design
+# and a selected vertex goes with the half it is on (mitcad#6991). The rings of
+# a cosmetic tapped hole are clipped with the body (mitcad#8186). The design
 # and the pictures stay in the work folder (build/ui-section-selected-face,
 # overwritten by the next run).
 #

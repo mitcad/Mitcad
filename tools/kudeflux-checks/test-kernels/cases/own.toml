@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: MIT
+about = "every form of a kernel of a test's own"
+want = [
+  { line = 4, message = "Own is a geometry kernel of its own, so everything that is made with it compiles the model and its interface once more. Use the mock kernel of core/model-testkit, and give it a setting, off by default, for what it does not do yet." },
+  { line = 7, message = "Path is a geometry kernel of its own, so everything that is made with it compiles the model and its interface once more. Use the mock kernel of core/model-testkit, and give it a setting, off by default, for what it does not do yet." },
+  { line = 8, message = "Generic is a geometry kernel of its own, so everything that is made with it compiles the model and its interface once more. Use the mock kernel of core/model-testkit, and give it a setting, off by default, for what it does not do yet." },
+  { line = 9, message = "Lined is a geometry kernel of its own, so everything that is made with it compiles the model and its interface once more. Use the mock kernel of core/model-testkit, and give it a setting, off by default, for what it does not do yet." },
+  { line = 12, message = "Nested is a geometry kernel of its own, so everything that is made with it compiles the model and its interface once more. Use the mock kernel of core/model-testkit, and give it a setting, off by default, for what it does not do yet." },
+  { line = 14, message = "AfterQuote is a geometry kernel of its own, so everything that is made with it compiles the model and its interface once more. Use the mock kernel of core/model-testkit, and give it a setting, off by default, for what it does not do yet." },
+]
+
+[[args]]
+path = "core/model-tests/area/src/some_tests.rs"
+text = '''
+// SPDX-License-Identifier: MIT
+struct Own(MockKernel);
+
+impl Kernel for Own {
+    type Shape = MockShape;
+}
+impl mitcad_model::kernel::Kernel for Path {}
+impl<K: Kernel> Kernel for Generic<K> {}
+impl Kernel
+    for Lined
+{}
+impl Kernel for tests::Nested {}
+fn f() { g('"'); }
+impl Kernel for AfterQuote {}
+'''
+
+[host.files]
+"tools/light-checks/test-kernels.py" = '''
+CHECK = "test-kernels"
+# Small kernels of one function's tests, which make no document.
+LISTED = {
+    "core/import-replay/src/geometric.rs": {"Faces"},
+    # Two in one file.
+    "core/import-replay/src/refs.rs": {"Planes", "Cuts"},
+}
+MENTIONED = 1
+'''

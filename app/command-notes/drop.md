@@ -41,11 +41,13 @@ study that is called Drop1 keeps its name.
 - **How long a solve takes** is told before it starts: **Check**, and Drop
   Test's OK, which checks, count it on a worker thread (`simulation_mesh_estimate`,
   `tellDropEstimate`): "DropTest1 is ready to solve. Solving takes about 12 min:
-  1.3 ms of the impact in 30000 steps." More memory than there is is said
-  there too. Logs "Drop estimate of DropTest1: …".
+  1.3 ms of the impact in 30000 steps." While **Time** is empty it is "up to
+  about 12 min, less when the impact is over sooner" (`automatic`,
+  mitcad#8063). More memory than there is is said there too. Logs "Drop estimate of DropTest1: …".
 - **Solve** counts it beside the meshing (`beginDropSolve`, "Drop solve of
   DropTest1: …"). The status line then says "Solving DropTest1: 45%, about 3 min
-  left", at first by the estimate, then by the time it has taken
+  left" ("up to about 3 min left" while **Time** is empty, and so beside the
+  meshing), at first by the estimate, then by the time it has taken
   (`dropSolving`, `simulate::dropSolvingText`), with **Cancel** beside it
   ([stopping a solve](simulate-stop.md)). **Cancel Solve** works in every
   stage and keeps nothing of the solve. The end is said in words: "DropTest1

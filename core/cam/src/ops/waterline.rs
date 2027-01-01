@@ -269,7 +269,7 @@ pub fn waterline(op: &WaterlineOp, surface: &Surface, tool: &Tool) -> Result<Too
     let grid = Grid::covering(
         [smin[0] - reach, smin[1] - reach],
         [smax[0] + reach, smax[1] + reach],
-        grid_step(grown.radius, tolerance),
+        grid_step(grown.end_radius(), tolerance),
     )?;
     let mut rests: Vec<f64> = Vec::with_capacity(grid.nx * grid.ny);
     for (k, p) in grid.nodes().into_iter().enumerate() {

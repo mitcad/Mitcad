@@ -1066,7 +1066,7 @@ def case_script():
               "MitCad's own design built from ordinary features: a shell with a Gridfinity grid of sockets in its "
               "floor, a lid on a tongue round the rim, a hinge of printed knuckles on a pin, snap latches and a "
               "handle. Centred on the origin, its bottom at z = 0. Grid values from gridfinity-rebuilt-openscad "
-              "(MIT); no code copied, no case generator followed.")
+              "(MIT); no code copied.")
     s.steps.append(system_table())
     system_parameters(s.steps)
 
@@ -1902,9 +1902,9 @@ def form_lidded(s):
     set_p("Label", type="boolean", label="Label place",
           help="A flat place 13 mm deep and 0.6 mm sunk on the lid, for a label or for text of your own.")
     set_p("Shown", label="Shown",
-          help="Choose For Printing before you send it to the slicer: the lid stands upright then. Shown closed, "
+          help="Choose For printing before you send it to the slicer: the lid stands upright then. Shown closed, "
                "it is printed closed, and the lid sticks to the bin.",
-          value_labels={"'closed'": "Closed", "'open'": "Open", "'printing'": "For Printing"})
+          value_labels={"'closed'": "Closed", "'open'": "Open", "'printing'": "For printing"})
     set_p("Hinge_Gap", label="Hinge clearance",
           help="Round the hinge's pin and between its knuckles. Larger if the hinge prints stuck, smaller if it is "
                "loose.")

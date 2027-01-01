@@ -739,6 +739,15 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
             RowKey::Component(c) => RowKey::Component(same.get(c).copied().unwrap_or(*c)),
             other => *other,
         };
+        // Measured equal, a changed library part is not the standard one
+        // (mitcad#8163).
+        let modified = |key: &RowKey| match key {
+            RowKey::Component(c) => list
+                .iter()
+                .find(|row| row.component == *c)
+                .and_then(|row| row.modified.as_ref()),
+            RowKey::Body(_) | RowKey::Purchased(_) => None,
+        };
         // Every grouped source key keeps the same item number, including
         // balloons attached to a component other than the representative.
         type Group = (
@@ -818,6 +827,7 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
                         Some(s) => groups.iter_mut().find(|g| {
                             structure(&g.0) == structure(key)
                                 && g.3.as_ref().is_some_and(|other| other.matches(s))
+                                && mitcad_model::same_modification(modified(&g.0), modified(key))
                         }),
                         // Not measured: its own row still counts each of its
                         // placements, merged with no other (mitcad#1315) but
@@ -1141,7 +1151,7 @@ impl<K: Kernel> DrawingTablesLocal<K> for Document<K> {
         if seen.is_empty() {
             return Vec::new();
         }
-        let assembly = self.assembly();
+        let assembly = self.live_assembly();
         let component_at = |o: &OccurrenceUid| assembly.occurrence(*o).map(|o| o.component);
         // The view's subject: the drawing's component, or the occurrence
         // its view shows.

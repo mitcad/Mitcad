@@ -210,7 +210,10 @@ fn a_library_with_only_newer_versions_is_listed_and_not_inserted() {
     let scratch = Scratch::new("library-needs-all");
     let cache = LibraryCache::new(scratch.join("cache"));
     let first = keep(&cache, "1.0.0", &manifest(&json!("998.0.0")));
-    let newest = keep(&cache, "1.10.0", &manifest(&json!(FAR)));
+    let mut joining = manifest(&json!(FAR));
+    joining["connections"] = json!([{"id": "direct", "name": "Direct",
+        "systems": [{"type": "I", "slot": 5, "grid": 20}], "junctions": ["L", "T"]}]);
+    let newest = keep(&cache, "1.10.0", &joining);
 
     let found = command(&cache, json!({"cmd": "library_search"}));
     let component = &found["components"][0];
@@ -230,6 +233,18 @@ fn a_library_with_only_newer_versions_is_listed_and_not_inserted() {
     assert_eq!(build["components"], json!([]), "{build}");
     assert_eq!(build["refused"][0]["id"], "hex-bolt", "{build}");
     assert_eq!(build["refused"][0]["needs_mitcad"]["text"], NEEDS);
+    // A connection that fits says the same; one that does not, only why.
+    for (kind, needs) in [("T", json!(NEEDS)), ("cross", Value::Null)] {
+        let i5 = json!({"type": "I", "slot": 5, "grid": 20});
+        let answer = command(
+            &cache,
+            json!({"cmd": "library_build_candidates",
+                   "junction": {"kind": kind, "systems": [i5, i5]}}),
+        );
+        let refused = &answer["refused_connections"][0];
+        assert_eq!(refused["id"], "direct", "{answer}");
+        assert_eq!(refused["needs_mitcad"]["text"], needs, "{answer}");
+    }
     let resolver = LibraryResolver::new(cache.clone());
     assert_eq!(resolver.build_parts("fastener", None), Ok(Vec::new()));
 

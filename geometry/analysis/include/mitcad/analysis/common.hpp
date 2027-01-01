@@ -9,6 +9,7 @@
 // mitcad::analysis::Error for input they cannot analyse (for example a
 // curved face where a planar one is needed) or when OCCT fails.
 
+#include <cstddef>
 #include <functional>
 #include <stdexcept>
 #include <vector>
@@ -177,5 +178,15 @@ GProp_GProps faces_volume(const std::vector<TopoDS_Face>& faces, const gp_Pnt& a
 // without a curve, a degenerated one and one whose curves do not run
 // together (SameParameter) has none.
 double closed_volume(const TopoDS_Shape& shape);
+
+// How many faces the bodies' volume and surface integrals have integrated
+// since the program started: for tests that a body is integrated once
+// (mitcad#8051).
+std::size_t faces_integrated();
+
+// How many boundary curves of faces those integrals and volume_properties
+// have gone along since the program started: for tests that an operation
+// measures only what it changed (mitcad#8037).
+std::size_t curves_integrated();
 
 } // namespace mitcad::analysis

@@ -47,7 +47,8 @@ namespace mitcad {
 // names, relayed): the view drew a frame that may have moved the camera,
 // the cards over it moved, the pointer hovers a pick of the view's own, the
 // camera rests, a navigation ended, the theme or the background's tone
-// changed, the bodies shown changed, Shift was pressed or let go.
+// changed, the bodies shown changed, Shift was pressed or let go, a frame was
+// presented (mitcad#8159).
 class SketchViewSignals : public QObject {
   Q_OBJECT
 
@@ -65,6 +66,8 @@ signals:
   void backgroundToneChanged();
   void bodiesChanged();
   void shiftChanged(bool held);
+  // A frame of the view is on the screen, as far as the view knows.
+  void framePresented();
 };
 
 // A picture the view draws over what it shows (the sketch overlay): its

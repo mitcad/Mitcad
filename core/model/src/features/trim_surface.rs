@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Trim (mitcad#455): a surface body cut by a tool, keeping the pieces the
-//! keep points pick (the piece nearest each). The tool is a face
+//! keep points pick (the piece nearest each) or, with `keep_all`, every
+//! piece as a sheet of its own (mitcad#8120). The tool is a face
 //! operation's: a plane (moved by `offset`), a face (of any body, extended
 //! along its surface with `extend`, the default), a body, or sketch curves
 //! (open or closed) swept both ways along `direction` (the sketch normal by
@@ -24,7 +25,7 @@ use super::path::{self, SketchCurves};
 use super::pattern::none;
 use super::{
     BodyChange, ChangedBodies, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput,
-    References,
+    References, is_false,
 };
 use crate::datum::Vec3;
 use crate::exchange::BodyKind;
@@ -51,8 +52,13 @@ pub struct TrimSurfaceDef<P = ParamId> {
     pub direction: Option<Vec3>,
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub extend: bool,
-    /// Points (mm, the component's coordinates) that pick the pieces kept.
+    /// Points (mm, the component's coordinates) that pick the pieces kept;
+    /// none with `keep_all`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub keep: Vec<[f64; 3]>,
+    /// Every piece stays, each a sheet of its own in the body (mitcad#8120).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub keep_all: bool,
 }
 
 fn yes() -> bool {
@@ -75,6 +81,7 @@ impl<P> TrimSurfaceDef<P> {
             direction: copy,
             extend: copy,
             keep: clone,
+            keep_all: copy,
         }
     }
 }
@@ -98,7 +105,10 @@ impl FeatureInfo for TrimSurfaceDef {
         if matches!(self.tool, CutTool::Tool(GeomRef::Body(b)) if b == self.body) {
             return Err(format!("body {} cannot trim itself", self.body));
         }
-        if self.keep.is_empty() {
+        if self.keep_all && !self.keep.is_empty() {
+            return Err("keep_all keeps every piece: leave out the keep points".to_owned());
+        }
+        if !self.keep_all && self.keep.is_empty() {
             return Err("no point picks the pieces to keep".to_owned());
         }
         if self.keep.iter().flatten().any(|v| !v.is_finite()) {
@@ -136,6 +146,7 @@ impl<K: Kernel> Evaluate<K> for TrimSurfaceDef {
                     tool: TrimTool::OnSurface { chains: &chains },
                     extend: self.extend,
                     keep: &self.keep,
+                    keep_all: self.keep_all,
                 };
                 let trimmed = ctx.kernel.trim_surface(&spec).map_err(kernel_error)?;
                 return Ok(FeatureOutput {
@@ -156,6 +167,7 @@ impl<K: Kernel> Evaluate<K> for TrimSurfaceDef {
                 },
                 extend: self.extend,
                 keep: &self.keep,
+                keep_all: self.keep_all,
             };
             ctx.kernel.trim_surface(&spec).map_err(kernel_error)?
         } else {
@@ -172,6 +184,7 @@ impl<K: Kernel> Evaluate<K> for TrimSurfaceDef {
                 tool: TrimTool::Tool(tool.input()),
                 extend: self.extend,
                 keep: &self.keep,
+                keep_all: self.keep_all,
             };
             ctx.kernel.trim_surface(&spec).map_err(kernel_error)?
         };

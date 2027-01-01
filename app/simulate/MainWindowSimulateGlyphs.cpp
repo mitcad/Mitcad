@@ -9,15 +9,20 @@
 // Results' probes are picked on the bodies, each click's point taken into
 // the design's coordinates through the occurrence it was picked in. While a
 // support's or a load's panel is open its own is among them as its inputs
-// have it (mitcad#6728), drawn over results as well.
+// have it (mitcad#6728), drawn over results as well. The query runs off the
+// UI thread (mitcad#8221): showSimulationGlyphs says what is wanted,
+// readSimulationGlyphs asks for it once the model is idle.
 #include "../MainWindow.hpp"
 #include "../framework/Command.hpp"
+#include "../framework/DocumentSession.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/TestSync.hpp"
 #include "../mcp/LogNames.hpp"
 #include "SimulationGlyphs.hpp"
 
 #include <algorithm>
-#include <exception>
+#include <memory>
+#include <mutex>
 #include <utility>
 
 #include <QJsonArray>
@@ -29,6 +34,14 @@
 
 namespace mitcad {
 
+namespace {
+
+// A glyph read that gave way is asked again after what stopped it: the
+// selection card's reads go first.
+constexpr int kGlyphsAgainMs = 150;
+
+} // namespace
+
 void MainWindow::followSimulationGlyphs() {
   // After every change of the design and of the tab: the studies' solved
   // states are read again (the buttons' checks, mitcad#5947).
@@ -39,54 +52,172 @@ void MainWindow::followSimulationGlyphs() {
 }
 
 void MainWindow::showSimulationGlyphs() {
-  simulate::GlyphSet glyphs;
   // The open panel's support or load among its study's (mitcad#6728).
   const bool draft = !m_simulationItemPreview.isEmpty();
-  const QString study = draft                    ? str(m_simulationItemPreview, "study")
-                        : simulateWorkspaceShown() ? simulationStudy()
-                                                   : QString();
+  // Over the study's mesh (Supports and Loads, mitcad#8158).
+  const bool onMesh = !draft && simulationSymbolsOverMesh();
+  m_simulationSymbolsDrawnOnMesh = simulationSymbolsOverMesh();
+  QString study;
+  if (draft) {
+    study = str(m_simulationItemPreview, "study");
+  } else if (onMesh) {
+    study = m_simulationShown.study;
+  } else if (simulateWorkspaceShown() && !m_simulationSymbolsHidden.contains(simulationStudy())) {
+    study = simulationStudy(); // none once hidden with the results
+  }
   const QJsonObject definition = m_snapshot.simulationStudy(study);
   if (!draft && str(definition, "kind") == QLatin1String("airflow")) {
     // An airflow study's wind and ground (mitcad#6076).
-    glyphs = airflowGlyphs(study, definition.value(QStringLiteral("airflow")).toObject());
-  } else if (!study.isEmpty()) {
-    QJsonObject request{{QStringLiteral("query"), QStringLiteral("simulation_glyphs")}, {QStringLiteral("study"), study}};
-    if (draft) {
-      const bool support = str(m_simulationItemPreview, "list") == QStringLiteral("supports");
-      request.insert(support ? QStringLiteral("support") : QStringLiteral("load"),
-                     m_simulationItemPreview.value(QStringLiteral("item")));
-      const QString replaced = str(m_simulationItemPreview, "replaces");
-      if (!replaced.isEmpty()) {
-        request.insert(QStringLiteral("replaces"), replaced);
-      }
-    }
-    try {
-      glyphs = simulate::GlyphSet::of(queryObject(request));
-    } catch (const std::exception& e) {
-      qWarning().noquote() << QStringLiteral("Simulation glyphs not read: %1").arg(logname::text(errorText(e)));
-    }
+    drawSimulationGlyphs(airflowGlyphs(study, definition.value(QStringLiteral("airflow")).toObject()), onMesh);
+    return;
   }
+  if (study.isEmpty()) {
+    drawSimulationGlyphs(simulate::GlyphSet(), false);
+    return;
+  }
+  simulate::GlyphsWanted wanted;
+  wanted.request = QJsonObject{{QStringLiteral("query"), QStringLiteral("simulation_glyphs")},
+                               {QStringLiteral("study"), study}};
+  wanted.over = draft || onMesh;
   if (draft) {
-    // For the UI tests: what the panel's own one has now.
-    const QString name = str(m_simulationItemPreview, "name");
-    for (const simulate::StudyGlyph& glyph : glyphs.glyphs) {
-      if (glyph.name != name || (glyph.kind != simulate::StudyGlyph::Kind::Support &&
-                                 glyph.kind != simulate::StudyGlyph::Kind::Load)) {
-        continue;
-      }
-      float longest = 0.0f;
-      for (const simulate::StudyGlyph::Arrow& arrow : glyph.arrows) {
-        longest = std::max(longest, arrow.length);
-      }
-      qDebug().noquote() << QStringLiteral("Simulation glyph preview: %1 %2, %3 symbols, %4 arrows of %5 mm")
-                                .arg(name, glyph.type)
-                                .arg(glyph.anchors.size())
-                                .arg(glyph.arrows.size())
-                                .arg(QString::number(static_cast<double>(longest), 'f', 1));
-      break;
+    const bool support = str(m_simulationItemPreview, "list") == QStringLiteral("supports");
+    wanted.request.insert(support ? QStringLiteral("support") : QStringLiteral("load"),
+                          m_simulationItemPreview.value(QStringLiteral("item")));
+    const QString replaced = str(m_simulationItemPreview, "replaces");
+    if (!replaced.isEmpty()) {
+      wanted.request.insert(QStringLiteral("replaces"), replaced);
     }
+    wanted.draft = str(m_simulationItemPreview, "name");
   }
-  m_viewer->setSimulationGlyphs(glyphs, draft);
+  // Another study's go now; this one's stay until the answer.
+  if (m_simulationGlyphsStudy != study) {
+    drawSimulationGlyphs(simulate::GlyphSet(), false);
+  }
+  m_simulationGlyphsStudy = study;
+  ++m_simulationGlyphsAsked;
+  m_simulationGlyphsWanted = std::move(wanted);
+  askSimulationGlyphs();
+}
+
+void MainWindow::askSimulationGlyphs() {
+  if (!m_simulationGlyphsWanted || m_simulationGlyphsQueued) {
+    return;
+  }
+  if (m_simulationGlyphsReading != 0) {
+    // One read at a time: an older one is asked to stop, and its end asks
+    // for what is wanted now.
+    if (m_simulationGlyphsReading != m_simulationGlyphsAsked && m_simulationGlyphsJob != nullptr &&
+        m_documentSession->activeJob() == m_simulationGlyphsJob) {
+      m_documentSession->cancelJob();
+    }
+    return;
+  }
+  m_simulationGlyphsQueued = true;
+  m_documentSession->whenIdle(this, [this] {
+    m_simulationGlyphsQueued = false;
+    readSimulationGlyphs();
+  });
+}
+
+void MainWindow::readSimulationGlyphs() {
+  if (!m_simulationGlyphsWanted || m_simulationGlyphsReading != 0) {
+    return;
+  }
+  if (m_documentSession->busy()) {
+    askSimulationGlyphs(); // once that job is done
+    return;
+  }
+  const quint64 asked = m_simulationGlyphsAsked;
+  // The answer as the worker reads it, drawn here when the job ends.
+  struct Answer {
+    std::mutex lock;
+    bool read = false;
+    simulate::GlyphSet glyphs;
+    QString error;
+  };
+  const auto answer = std::make_shared<Answer>();
+  const auto read = [answer](int, const QJsonValue& value, const QString& error) {
+    simulate::GlyphSet glyphs = error.isEmpty() ? simulate::GlyphSet::of(value.toObject()) : simulate::GlyphSet();
+    const std::lock_guard<std::mutex> guard(answer->lock);
+    answer->read = true;
+    answer->glyphs = std::move(glyphs);
+    answer->error = error;
+  };
+  const auto done = [this, asked, answer](const DocumentSession::AsyncResult& outcome) {
+    m_simulationGlyphsReading = 0;
+    m_simulationGlyphsJob = nullptr;
+    if (!m_simulationGlyphsWanted) {
+      return; // drawn otherwise meanwhile, or none are shown any more
+    }
+    if (asked != m_simulationGlyphsAsked) {
+      askSimulationGlyphs(); // an older one's answer is dropped
+      return;
+    }
+    const std::lock_guard<std::mutex> guard(answer->lock);
+    if (outcome.modelChanged || (outcome.cancelled && !answer->read)) {
+      TestSync::singleShot(kGlyphsAgainMs, this, [this] { askSimulationGlyphs(); });
+      return;
+    }
+    const QString error = answer->read ? answer->error : outcome.error;
+    if (!error.isEmpty()) {
+      qWarning().noquote() << QStringLiteral("Simulation glyphs not read: %1").arg(logname::text(error));
+    }
+    const simulate::GlyphsWanted wanted = *m_simulationGlyphsWanted;
+    if (!wanted.draft.isEmpty()) {
+      logSimulationGlyphPreview(answer->glyphs, wanted.draft);
+    }
+    const QString study = m_simulationGlyphsStudy;
+    drawSimulationGlyphs(answer->glyphs, wanted.over);
+    m_simulationGlyphsStudy = study; // also of a study without any
+  };
+  // It gives way to any use of the model, a click in the view too, as the
+  // selection card's reads do (mitcad#4944); a triangulation that runs then
+  // goes on, and the next read takes it.
+  const bool keepClicks = m_mode == Mode::Idle && !m_session;
+  if (keepClicks) {
+    m_viewer->setKeepsBusyClicks(true, true);
+  }
+  m_simulationGlyphsReading = asked;
+  m_cardReadsStarting = true;
+  const bool started = m_documentSession->queriesAsync(QStringLiteral("simulation glyphs"),
+                                                       {m_simulationGlyphsWanted->request}, read, this, done);
+  m_cardReadsStarting = false;
+  if (started) {
+    m_simulationGlyphsJob = m_documentSession->activeJob();
+    m_cardReadsJob = m_simulationGlyphsJob;
+  }
+  if (m_cardReadsJob == nullptr && keepClicks) {
+    m_viewer->setKeepsBusyClicks(false); // no job holds the view
+  }
+  if (!started) {
+    m_simulationGlyphsReading = 0;
+    askSimulationGlyphs();
+  }
+}
+
+void MainWindow::drawSimulationGlyphs(const simulate::GlyphSet& glyphs, bool over) {
+  m_simulationGlyphsWanted.reset(); // an answer on its way is older than these
+  m_simulationGlyphsStudy = glyphs.study;
+  m_viewer->setSimulationGlyphs(glyphs, over);
+}
+
+void MainWindow::logSimulationGlyphPreview(const simulate::GlyphSet& glyphs, const QString& name) const {
+  for (const simulate::StudyGlyph& glyph : glyphs.glyphs) {
+    if (glyph.name != name ||
+        (glyph.kind != simulate::StudyGlyph::Kind::Support && glyph.kind != simulate::StudyGlyph::Kind::Load)) {
+      continue;
+    }
+    float longest = 0.0f;
+    for (const simulate::StudyGlyph::Arrow& arrow : glyph.arrows) {
+      longest = std::max(longest, arrow.length);
+    }
+    qDebug().noquote() << QStringLiteral("Simulation glyph preview: %1 %2, %3 symbols, %4 arrows of %5 mm")
+                              .arg(name, glyph.type)
+                              .arg(glyph.anchors.size())
+                              .arg(glyph.arrows.size())
+                              .arg(QString::number(static_cast<double>(longest), 'f', 1));
+    return;
+  }
 }
 
 InputDef MainWindow::simulationNameInput(const QString& stem) {

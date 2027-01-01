@@ -2,7 +2,7 @@
 # A feature that changes the picked body activates its component
 # (mitcad#1634, app/COMMANDS.md "Activating the picked component"), on
 # activate-on-pick.json (Base:1 with its body Base F2.b0, Lid:1 with Lid
-# F4.b0),
+# F4.b0 and a hidden box F5.b0),
 # with Base activated by its radio button:
 #   1. Fillet on an edge of Lid's block: Lid is activated without a
 #      question, its own undo step outside the panel's; the panel says
@@ -20,6 +20,8 @@
 #   4. Gear (a part placed by a pick, mitcad#1752) on the top face of
 #      Lid's block, Base active: Lid is activated as for Fillet, the panel
 #      says "Gear goes into Lid (now active)."; OK adds the gear in Lid.
+#   5. Gear there with Join, Base active and its body hidden: joined to the
+#      bodies that Lid shows, without Lid's hidden box (mitcad#8054).
 # Run by tools/ui-activate-on-pick-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
@@ -133,7 +135,7 @@ expect-undo-depth ${before_two} 0
 
 # 4. A part placed by a pick (mitcad#1752), Base active again: Gear on the
 #    top face of Lid's block activates Lid as Hole does, and OK adds the
-#    gear in Lid: Base keeps its volume, and Base and Lid hold all three
+#    gear in Lid: Base keeps its volume, and Base and Lid hold all four
 #    bodies' (the root has none of its own).
 capture-undo-depth before_gear
 capture-model-number baseBefore '{"query":"properties","components":["Base"]}' total.volume
@@ -160,7 +162,7 @@ wait-log '^Added gear ' 30
 wait-idle
 expect-undo-depth ${before_gear} 2
 capture-model-number allAfter '{"query":"properties"}' total.volume
-expect-model-bodies 3 ${allAfter}
+expect-model-bodies 4 ${allAfter}
 capture-model-number baseAfter '{"query":"properties","components":["Base"]}' total.volume
 expect-near ${baseAfter} ${baseBefore}
 capture-model-number partsAfter '{"query":"properties","components":["Base","Lid"]}' total.volume
@@ -174,4 +176,34 @@ command edit.undo
 expect-log '^Undo: Activate Lid$'
 wait-idle
 expect-undo-depth ${before_gear} 0
+
+# 5. Gear with Join (mitcad#8054), Base active with its only body hidden:
+#    after the click on Lid's face the bodies to join are Lid's. The shown
+#    block takes the gear, and Lid's hidden box (F5.b0) stays out. With the
+#    bodies of Base, the preview would be refused: all of them are hidden.
+model-command '{"cmd":"set_body_visible","uid":"F2.b0","visible":false}'
+wait-idle
+mark
+command solid.gear
+expect-log '^Command Gear started'
+wait-log '^Pick places:' 20
+wait-log '^Panel Gear message: hint: Pick where the gear goes$' 30
+wait-idle
+qt-choice input_operation 'Join'
+wait-log '^Gear: Operation = Join$' 30
+wait-idle
+mark
+click-pick 'face F4[.]b0/F4:end'
+wait-log '^Activated Lid for Gear [(]picked face F4:end[(].* of F4[.]b0'
+wait-log '^Preview Gear: ok' 30
+wait-idle
+expect-log '^Gear: hidden bodies left out of the join: F5[.]b0$'
+expect-no-log '^Panel Gear error: |^Preview Gear: (not built|failed)'
+expect-widget-property select_objects text 'All shown bodies'
+mark
+button '^OK$'
+wait-log '^Added gear ' 30
+wait-idle
+capture-model-number joined '{"query":"properties"}' total.volume
+expect-model-bodies 3 ${joined}
 expect-never 'Recompute failed|TestDriver: FAIL'

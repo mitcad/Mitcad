@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: MIT
+about = "a listed name in another file"
+want = [
+  { line = 1, message = "Faces is a geometry kernel of its own, so everything that is made with it compiles the model and its interface once more. Use the mock kernel of core/model-testkit, and give it a setting, off by default, for what it does not do yet." },
+]
+
+[[args]]
+path = "core/model-tests/area/src/some_tests.rs"
+text = '''
+impl Kernel for Faces {
+    type Shape = ();
+}
+'''
+
+[host.files]
+"tools/light-checks/test-kernels.py" = '''
+CHECK = "test-kernels"
+# Small kernels of one function's tests, which make no document.
+LISTED = {
+    "core/import-replay/src/geometric.rs": {"Faces"},
+    # Two in one file.
+    "core/import-replay/src/refs.rs": {"Planes", "Cuts"},
+}
+MENTIONED = 1
+'''

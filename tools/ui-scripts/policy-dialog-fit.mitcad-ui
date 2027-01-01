@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MIT
+# Design Policy of the Root on a screen too low for its settings (GitHub
+# mitcad/Mitcad#2121, reported on Windows: OK below the taskbar, the
+# explanations cut), with the system's own fonts, style and window frame.
+# Run by tools/ui-windows-policy-test.ps1 on a new design. The step
+# screen-room stands for each screen.
+expect-ever '^Browser radio Root at ' 30
+wait-idle
+mark
+click-logged '^Browser radio Root at '
+wait-log '^Activated Root$'
+wait-idle
+
+# 1. The report's screen, 1920 x 1080 less a taskbar.
+screen-room 1920 1032
+mark
+command assembly.policy
+focus-dialog '^Design Policy of Root$'
+wait-idle
+expect-dialog-fits
+expect-texts-whole
+button '^Cancel$'
+wait-log '^Design Policy dialog closed without a change$'
+focus-main
+
+# 2. A lower one: the last setting is reached by scrolling, OK without it.
+screen-room 1366 728
+mark
+command assembly.policy
+focus-dialog '^Design Policy of Root$'
+wait-idle
+expect-dialog-fits
+expect-texts-whole
+dialog-reveal-widget policyMovement
+expect-widget-whole policyMovement
+button '^Assembly$'
+expect-log '^Policy dialog Root: assembly;'
+expect-dialog-fits
+expect-texts-whole
+button '^OK$'
+wait-log '^Policy of Root set: assembly$'
+focus-main
+screen-room off

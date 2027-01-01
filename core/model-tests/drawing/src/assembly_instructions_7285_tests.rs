@@ -420,6 +420,18 @@ fn the_pages_follow_the_steps_and_keep_what_the_user_added() {
     make(&mut doc, json!({}));
     // A note on the top's page, its picture moved.
     let note = add_note(&mut doc, 4, "Mind the edge");
+    // A page of the Notebook beside it (mitcad#8137).
+    command(
+        &mut doc,
+        json!({"cmd": "add_page", "name": "Glue", "text": "Let it dry for a day."}),
+    );
+    let placed = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "type": "notebook_page", "sheet": 4,
+               "at": [30, 60], "notebook_page": {"page": "N1"}}),
+    )["annotation"]
+        .as_u64()
+        .unwrap();
     let picture = page(&drawing(&doc).sheets[4]).views[0].clone();
     command(
         &mut doc,
@@ -486,6 +498,7 @@ fn the_pages_follow_the_steps_and_keep_what_the_user_added() {
     edit(&mut doc, json!({"remove_step": 1}));
     assert_eq!(names(&doc)[2..], ["Step 1", "Step 2", "Step 3", "Step 4"]);
     assert_eq!(sheet_of(&doc, note), Some("Step 1"));
+    assert_eq!(sheet_of(&doc, placed), Some("Step 1"));
 
     // Its own step removed: the page with the note stays, marked.
     let index = doc

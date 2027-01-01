@@ -31,6 +31,12 @@
 # from it, which is one row of the bill of materials.
 # First of all, the scripts in the repository are what generate.py writes.
 #
+# The lidded bin came to this test as a fifth design and took it from 58 to
+# 94 s (mitcad#8044). script_designs.py so makes four designs at a time, and
+# the scripts that share nothing run in four processes of this script side by
+# side (-DPART=<name>); the test's PROCESSORS books the cores. The two
+# recomputes whose time is limited and the one whose time is told run alone.
+#
 # cmake -DCLI=<mitcad-cli> -DPYTHON=<python3> -DLIBRARIES=<tools/libraries> -DSCRIPTS=<tools/cli/tests/gridfinity>
 #       -DWORK=<folder> -P gridfinity-library-test.cmake
 
@@ -54,6 +60,75 @@ function(cli expect)
   endif()
   set(out "${out}${err}" PARENT_SCOPE)
 endfunction()
+
+# One of the four parts that run side by side (below), in the library's
+# folder. Its messages go to standard error: the parts run in one
+# execute_process, where the standard output of one goes into the next.
+if(DEFINED PART)
+  set(here "${designs}")
+  if(PART STREQUAL "opened")
+    # The designs opened and configured, and the bin design edited.
+    foreach(pair "bins;gridfinity-bin" "baseplate;gridfinity-baseplate" "drawer;gridfinity-drawer"
+                 "edits;gridfinity-bin")
+      list(GET pair 0 script)
+      list(GET pair 1 id)
+      cli(ok run "${SCRIPTS}/${script}.json" --open "${designs}/${id}.mitcad")
+    endforeach()
+  elseif(PART STREQUAL "case")
+    # The carry case opened, bins seated in it, and a lidded bin's lid moved.
+    cli(ok run "${SCRIPTS}/case.json" --open "${designs}/gridfinity-case.mitcad")
+    cli(ok run "${SCRIPTS}/case-seated.json")
+    cli(ok run "${SCRIPTS}/lidded-moved.json")
+  elseif(PART STREQUAL "lidded")
+    cli(ok run "${SCRIPTS}/lidded-bin.json" --open "${designs}/gridfinity-lidded-bin.mitcad")
+    # The lidded bin For printing in a 3MF two levels up from the designs, the
+    # bin and the lid in their places on the bed (mitcad#7933).
+    cli(ok run "${SCRIPTS}/lidded-export.json")
+    execute_process(COMMAND "${PYTHON}" "${CMAKE_CURRENT_LIST_DIR}/gridfinity-lidded-bin-3mf.py"
+                            "${WORK}/gridfinity-lidded-bin.3mf"
+                    RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    if(NOT status EQUAL 0)
+      message(FATAL_ERROR "the lidded bin's 3MF:\n${out}${err}")
+    endif()
+    message(NOTICE "-- gridfinity library: ${out}")
+  elseif(PART STREQUAL "placed")
+    # Bins stacked, placed and seated, linked from the library's folder.
+    cli(ok run "${SCRIPTS}/lidded-placed.json")
+    cli(ok run "${SCRIPTS}/seated.json")
+    cli(ok run "${SCRIPTS}/place.json")
+    cli(ok run "${SCRIPTS}/on-face.json")
+    # The kit on a print plate per component, in one 3MF two levels up from the
+    # designs (export.json): four plates of one object each.
+    set(kit "${WORK}/gridfinity-plates.3mf")
+    cli(ok run "${SCRIPTS}/export.json")
+    if(NOT EXISTS "${kit}")
+      message(FATAL_ERROR "export.json wrote no ${kit}:\n${out}")
+    endif()
+    file(ARCHIVE_EXTRACT INPUT "${kit}" DESTINATION "${WORK}/plates-3mf")
+    set(settings_file "${WORK}/plates-3mf/Metadata/model_settings.config")
+    if(NOT EXISTS "${settings_file}")
+      message(FATAL_ERROR "${kit} has no Metadata/model_settings.config")
+    endif()
+    file(READ "${settings_file}" settings)
+    string(REGEX MATCHALL "<plate>" plates "${settings}")
+    string(REGEX MATCHALL "<model_instance>" instances "${settings}")
+    list(LENGTH plates plate_count)
+    list(LENGTH instances instance_count)
+    if(NOT plate_count EQUAL 4 OR NOT instance_count EQUAL 4)
+      message(FATAL_ERROR "expected 4 plates of one object each in ${kit}, got ${plate_count} plates and "
+                          "${instance_count} objects:\n${settings}")
+    endif()
+    foreach(name "Baseplate" "Bin 1x1x3" "Bin 2x1x6" "Bin 1x2x3")
+      string(FIND "${settings}" "<metadata key=\"plater_name\" value=\"${name}\"/>" at)
+      if(at EQUAL -1)
+        message(FATAL_ERROR "${kit} has no plate ${name}:\n${settings}")
+      endif()
+    endforeach()
+  else()
+    message(FATAL_ERROR "gridfinity-library-test.cmake has no part ${PART}")
+  endif()
+  return()
+endif()
 
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
@@ -80,7 +155,7 @@ endforeach()
 # The library: the five designs built from their scripts, without previews.
 cli(ok library init "${library}" --id test-gridfinity --name "Gridfinity test")
 execute_process(COMMAND "${PYTHON}" "${LIBRARIES}/script_designs.py" --cli "${CLI}" --out "${library}"
-                        --designs "${LIBRARIES}/gridfinity" --work "${WORK}" --no-render
+                        --designs "${LIBRARIES}/gridfinity" --work "${WORK}" --no-render --jobs 4
                 RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
 if(NOT status EQUAL 0)
   message(FATAL_ERROR "script_designs.py failed (${status}):\n${out}${err}")
@@ -106,14 +181,6 @@ foreach(pattern "\"designation\": \"Gridfinity Bin {Width}x{Depth}x{Height}\"" "
   if(at EQUAL -1)
     message(FATAL_ERROR "the manifest has no ${pattern}:\n${manifest}")
   endif()
-endforeach()
-
-# The designs opened and configured.
-foreach(pair "bins;gridfinity-bin" "baseplate;gridfinity-baseplate" "drawer;gridfinity-drawer"
-             "case;gridfinity-case" "lidded-bin;gridfinity-lidded-bin")
-  list(GET pair 0 script)
-  list(GET pair 1 id)
-  cli(ok run "${SCRIPTS}/${script}.json" --open "${designs}/${id}.mitcad")
 endforeach()
 
 # A 7 x 6 baseplate recomputes within a few seconds (mitcad#2866): the
@@ -152,57 +219,20 @@ cli(ok run "${SCRIPTS}/lidded-6x6.json" --open "${designs}/gridfinity-lidded-bin
 string(REGEX MATCH "Timing steps\\[[0-9]+\\] [^\n]*configure[^\n]*: [0-9]+\\.[0-9]+ ms" step "${out}")
 message(STATUS "gridfinity library: the lidded bin set to 6 x 6 cells: ${step}")
 
-# Bins stacked, placed and seated, linked from the library's folder.
-set(here "${designs}")
-cli(ok run "${SCRIPTS}/seated.json")
-cli(ok run "${SCRIPTS}/place.json")
-cli(ok run "${SCRIPTS}/case-seated.json")
-cli(ok run "${SCRIPTS}/on-face.json")
-cli(ok run "${SCRIPTS}/lidded-placed.json")
-cli(ok run "${SCRIPTS}/lidded-moved.json")
-
-# The lidded bin For Printing in a 3MF two levels up from the designs, the
-# bin and the lid in their places on the bed (mitcad#7933).
-cli(ok run "${SCRIPTS}/lidded-export.json")
-execute_process(COMMAND "${PYTHON}" "${CMAKE_CURRENT_LIST_DIR}/gridfinity-lidded-bin-3mf.py"
-                        "${WORK}/gridfinity-lidded-bin.3mf"
-                RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
-if(NOT status EQUAL 0)
-  message(FATAL_ERROR "the lidded bin's 3MF:\n${out}${err}")
-endif()
-message(STATUS "gridfinity library: ${out}")
-
-# The kit on a print plate per component, in one 3MF two levels up from the
-# designs (export.json): four plates of one object each.
-set(kit "${WORK}/gridfinity-plates.3mf")
-file(REMOVE "${kit}")
-cli(ok run "${SCRIPTS}/export.json")
-if(NOT EXISTS "${kit}")
-  message(FATAL_ERROR "export.json wrote no ${kit}:\n${out}")
-endif()
-file(ARCHIVE_EXTRACT INPUT "${kit}" DESTINATION "${WORK}/plates-3mf")
-set(settings_file "${WORK}/plates-3mf/Metadata/model_settings.config")
-if(NOT EXISTS "${settings_file}")
-  message(FATAL_ERROR "${kit} has no Metadata/model_settings.config")
-endif()
-file(READ "${settings_file}" settings)
-string(REGEX MATCHALL "<plate>" plates "${settings}")
-string(REGEX MATCHALL "<model_instance>" instances "${settings}")
-list(LENGTH plates plate_count)
-list(LENGTH instances instance_count)
-if(NOT plate_count EQUAL 4 OR NOT instance_count EQUAL 4)
-  message(FATAL_ERROR "expected 4 plates of one object each in ${kit}, got ${plate_count} plates and "
-                      "${instance_count} objects:\n${settings}")
-endif()
-foreach(name "Baseplate" "Bin 1x1x3" "Bin 2x1x6" "Bin 1x2x3")
-  string(FIND "${settings}" "<metadata key=\"plater_name\" value=\"${name}\"/>" at)
-  if(at EQUAL -1)
-    message(FATAL_ERROR "${kit} has no plate ${name}:\n${settings}")
+# The designs opened and configured, placed, exported and edited: the scripts
+# only read the library, and each file they write is one part's own.
+set(commands "")
+foreach(part opened case lidded placed)
+  list(APPEND commands COMMAND "${CMAKE_COMMAND}" "-DCLI=${CLI}" "-DPYTHON=${PYTHON}" "-DLIBRARIES=${LIBRARIES}"
+                               "-DSCRIPTS=${SCRIPTS}" "-DWORK=${WORK}" "-DPART=${part}"
+                               -P "${CMAKE_CURRENT_LIST_FILE}")
+endforeach()
+execute_process(${commands} RESULTS_VARIABLE statuses)
+foreach(status IN LISTS statuses)
+  if(NOT status STREQUAL "0")
+    message(FATAL_ERROR "a part of the test failed (exit codes ${statuses}); its message is above")
   endif()
 endforeach()
-
-# The bin design edited (edits.json), opened from the library's folder.
-cli(ok run "${SCRIPTS}/edits.json" --open "${designs}/gridfinity-bin.mitcad")
 
 # The library committed, tagged and fetched, as a published one is: a lidded
 # bin inserted from it is one row in the bill of materials, named by its

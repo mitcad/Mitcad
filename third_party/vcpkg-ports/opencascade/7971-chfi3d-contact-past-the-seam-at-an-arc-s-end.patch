@@ -1,0 +1,173 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+The foot arc of a boss beside a channel, where the channel's wall or the
+contact passes the boss's seam (mitcad#7971, after 5107, 7150 and 7925).
+
+The case: port test 7925's boss on a web that a channel cuts up to it, one of
+the two arcs of its foot rounded alone. Built, but not valid, in two cases that
+have nothing to do with where the contact ends (7925's Update):
+
+- ChFi3d_WholeProlongedEdge (5107): the conical boss with its seam at -30
+  degrees, 1.4 past the arc's end. The channel's wall meets the cone in a
+  hyperbola, whose p-curve is a B-spline ending at the corner's vertex: the
+  edge grown up to the contact gets a new one, projected, and put into the
+  face's domain (ChFi3d_InFaceDomain). With that seam the boss's side above the
+  web and the channel's end below it are one face, whose domain spans more than
+  a period: it holds the curve in two periods. The one projected, 0.0696 to
+  -0.0400, was left; the face's edges there lie at 6.3528 and 6.2432. The
+  curve starts as the edge itself, at its other vertex, and is now put in the
+  period of the edge's own p-curve there. No limit is added.
+- ChFi3d_Builder::PerformOneCorner (ChFi3d_CrossSeamFromCorner new): a seam that
+  starts at the arc's end at the channel, beside channel walls that lean to
+  each other upwards. The wall, prolonged, meets the contact past the seam (by
+  0.0343 radians with a lean of 0.2). The contact was one curve across the
+  seam's line and the seam stayed whole down to the vertex: the wire of the
+  boss's side crossed itself, at a right volume. The contact is split on the
+  seam and the seam cut there, as 7150 does for a seam beside a corner
+  (ChFi3d_CrossSeamBesideEnd), and the edge from the vertex to the contact's
+  end lies in the period of the contact's part past the seam.
+  The limit: a contact that ends within tolapp3d (0.0001 mm) of the seam ends
+  on it, the bound by which ChFi3d_CutSeamAlongCurve takes the edge from the
+  vertex as running along the seam, and cuts the seam at its end. So one of the
+  two does it and never both.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7971.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -14824,15 +14824,17 @@
+ //! up to its end at a corner, past F's seam just before that end: the seam
+ //! starts beside the corner's vertex V, not at it, and the contact is split
+ //! on it into two curves (ChFiDS_SurfData::SetSeamCrossing), as
+ //! ChFi3d_CrossSeamAtCorner does for a seam starting at V (mitcad#7150).
+-//! False where the contact passes no seam there.
++//! False where the contact passes no seam there. (mitcad#7971) theOnly: that
++//! seam alone, one that does start at V (ChFi3d_CrossSeamFromCorner).
+ static bool ChFi3d_CrossSeamBesideEnd(const occ::handle<ChFiDS_SurfData>& Fd,
+                                       const int                           S,
+                                       const bool                          isfirst,
+                                       const TopoDS_Face&                  F,
+                                       const gp_Pnt&                       V,
+-                                      const double                        tol)
++                                      const double                        tol,
++                                      const TopoDS_Edge&                  theOnly = TopoDS_Edge())
+ {
+   const ChFiDS_FaceInterference&  aFi = Fd->Interference(S);
+   const occ::handle<Geom2d_Curve> aPC = aFi.PCurveOnFace();
+   const BRepAdaptor_Surface       aS(F, false);
+@@ -14845,9 +14847,10 @@
+   const auto   along = [&](const gp_Pnt2d& theUV) { return isU ? theUV.X() : theUV.Y(); };
+   for (TopExp_Explorer anEx(F, TopAbs_EDGE); anEx.More(); anEx.Next())
+   {
+     const TopoDS_Edge aSeam = TopoDS::Edge(anEx.Current().Oriented(TopAbs_FORWARD));
+-    if (BRep_Tool::Degenerated(aSeam) || !BRep_Tool::IsClosed(aSeam, F))
++    if (BRep_Tool::Degenerated(aSeam) || !BRep_Tool::IsClosed(aSeam, F)
++        || (!theOnly.IsNull() && !aSeam.IsSame(theOnly)))
+     {
+       continue;
+     }
+     double                          f = 0., l = 0.;
+@@ -14917,8 +14920,49 @@
+   }
+   return false;
+ }
+ 
++//! (mitcad#7971) The contact of Fd on its side S (face F) up to its end at a
++//! corner, past the seam of F that starts at the corner's vertex V: split on
++//! that seam (ChFi3d_CrossSeamBesideEnd). False where it passes none, or ends
++//! on the seam within tol: a curve from V to its end runs along the seam then
++//! and takes its place (ChFi3d_CutSeamAlongCurve).
++static bool ChFi3d_CrossSeamFromCorner(const occ::handle<ChFiDS_SurfData>& Fd,
++                                       const int                           S,
++                                       const bool                          isfirst,
++                                       const TopoDS_Face&                  F,
++                                       const TopoDS_Vertex&                V,
++                                       const double                        tol)
++{
++  const gp_Pnt aEnd = Fd->Vertex(isfirst, S).Point();
++  for (TopExp_Explorer anEx(F, TopAbs_EDGE); anEx.More(); anEx.Next())
++  {
++    const TopoDS_Edge aSeam = TopoDS::Edge(anEx.Current().Oriented(TopAbs_FORWARD));
++    if (BRep_Tool::Degenerated(aSeam) || !BRep_Tool::IsClosed(aSeam, F))
++    {
++      continue;
++    }
++    TopoDS_Vertex aV1, aV2;
++    TopExp::Vertices(aSeam, aV1, aV2);
++    double                        f = 0., l = 0.;
++    const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(aSeam, f, l);
++    if (aC.IsNull() || (!V.IsSame(aV1) && !V.IsSame(aV2)))
++    {
++      continue;
++    }
++    GeomAPI_ProjectPointOnCurve aProj(aEnd, aC, f, l);
++    if (aProj.NbPoints() > 0 && aProj.LowerDistance() <= tol)
++    {
++      return false;
++    }
++    if (ChFi3d_CrossSeamBesideEnd(Fd, S, isfirst, F, BRep_Tool::Pnt(V), tol, aSeam))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
+ static occ::handle<ChFiDS_Stripe> ChFi3d_CapOnRidge(TopOpeBRepDS_DataStructure&         DStr,
+                                                     const occ::handle<ChFiDS_Stripe>&   stripe,
+                                                     const occ::handle<ChFiDS_SurfData>& Fd,
+                                                     const bool                          isfirst,
+@@ -19299,8 +19343,23 @@
+     if (pc.IsNull())
+     {
+       return false;
+     }
++    // (mitcad#7971) From V2 on it is Arcprol: in the period of Arcprol's own
++    // p-curve there. A face that spans more than one period holds the curve
++    // in two of them, and its domain does not tell which.
++    const occ::handle<Geom2d_Curve>& anOwn = k == 0 ? pcOp : pcV;
++    if (!anOwn.IsNull())
++    {
++      const gp_Pnt2d uvO = anOwn->Value(t2);
++      const gp_Pnt2d uvS = pc->Value(C3d->FirstParameter());
++      const gp_Vec2d aMove(S->IsUPeriodic() ? S->UPeriod() * std::round((uvO.X() - uvS.X()) / S->UPeriod()) : 0.,
++                           S->IsVPeriodic() ? S->VPeriod() * std::round((uvO.Y() - uvS.Y()) / S->VPeriod()) : 0.);
++      if (aMove.Magnitude() > Precision::PConfusion())
++      {
++        pc = occ::down_cast<Geom2d_Curve>(pc->Translated(aMove));
++      }
++    }
+     const gp_Pnt2d uvA = pc->Value(C3d->FirstParameter());
+     const gp_Pnt2d uvP = pc->Value(C3d->LastParameter());
+     if (S->Value(uvA.X(), uvA.Y()).Distance(A) > Tol || S->Value(uvP.X(), uvP.Y()).Distance(P) > Tol)
+     {
+@@ -22980,9 +23039,25 @@
+       // the contact's side of the seam, not on the prolonged edge's, where it
+       // ran out of the face's period and the face's wire stayed open,
+       // mitcad#7646. A curve along the seam takes the seam's place on the
+       // prolonged edge's side, see below.)
+-      if (isPastJoint && aJoint.IsSeam() && !isWholeProl)
++      // (mitcad#7971) Or the contact itself passes the seam that starts at the
++      // vertex and ends beyond it: it is split there, the seam cut, and the
++      // curve lies where the contact's part past the seam does.
++      if (!isWholeProl && !cutArcop
++          && ChFi3d_CrossSeamFromCorner(Fd, IFopArc, isfirst, Fop, VtxProl, tolapp3d))
++      {
++        const bool     isEndBefore = Fiop.Parameter(isfirst) < Fiop.Parameter(!isfirst);
++        const gp_Pnt2d uvE         = uvContact.Translated(Fd->SeamCrossingShift(isEndBefore));
++        const gp_Pnt2d uvZ         = zob2dop->Value(Ufin);
++        const gp_Vec2d aMove(Bop.IsUPeriodic() ? Bop.UPeriod() * std::round((uvE.X() - uvZ.X()) / Bop.UPeriod()) : 0.,
++                             Bop.IsVPeriodic() ? Bop.VPeriod() * std::round((uvE.Y() - uvZ.Y()) / Bop.VPeriod()) : 0.);
++        if (aMove.Magnitude() > Precision::PConfusion())
++        {
++          zob2dop = occ::down_cast<Geom2d_Curve>(zob2dop->Translated(aMove));
++        }
++      }
++      else if (isPastJoint && aJoint.IsSeam() && !isWholeProl)
+       {
+         double                        fs = 0., ls = 0.;
+         const occ::handle<Geom_Curve> aSeamC = BRep_Tool::Curve(aJoint.Edge, fs, ls);
+         GeomAPI_ProjectPointOnCurve   aProjS(zob3d->Value(Ufin), aSeamC);

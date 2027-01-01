@@ -302,8 +302,8 @@ int selectionCreateTests() {
   SelectionCreatePanel panel;
   installMacToolButtonStyle(&panel);
   CHECK(panel.isHidden());
-  CHECK(panel.findChildren<QToolButton*>().size() == kSelectionCreateButtons);
-  CHECK(panel.button(-1) == nullptr && panel.button(kSelectionCreateButtons) == nullptr);
+  CHECK(panel.findChildren<QToolButton*>().size() == kSelectionCreateRowButtons);
+  CHECK(panel.button(-1) == nullptr && panel.button(kSelectionCreateRowButtons) == nullptr);
   CHECK(!panel.setEntries({}));
   using Entry = SelectionCreatePanel::Entry;
   const Entry extrudeEntry{extrude, QStringLiteral("Extrude"), QStringLiteral("extrude"), QStringLiteral("Pushes")};
@@ -313,6 +313,7 @@ int selectionCreateTests() {
   const Entry sketchEntry{QStringLiteral("sketch.create"), QStringLiteral("Create Sketch"), QStringLiteral("sketch"),
                           QString()};
   const Entry loftEntry{QStringLiteral("solid.loft"), QStringLiteral("Loft"), QStringLiteral("loft"), QString()};
+  const Entry todoEntry{QStringLiteral("comment.add"), QStringLiteral("To-do"), QStringLiteral("comment"), QString()};
   CHECK(panel.setEntries({extrudeEntry, revolveEntry, sweepEntry}));
   CHECK(!panel.isHidden());
   CHECK(!panel.button(0)->isHidden() && !panel.button(1)->isHidden() && !panel.button(2)->isHidden());
@@ -321,7 +322,7 @@ int selectionCreateTests() {
   CHECK(panel.button(0)->accessibleName() == QStringLiteral("Extrude"));
   CHECK(panel.button(0)->toolTip() == QStringLiteral("Extrude\nPushes"));
   CHECK(panel.button(1)->toolTip() == QStringLiteral("Revolve"));
-  for (int index = 0; index < kSelectionCreateButtons; ++index) {
+  for (int index = 0; index < kSelectionCreateRowButtons; ++index) {
     CHECK(panel.button(index)->toolButtonStyle() == Qt::ToolButtonTextUnderIcon);
     CHECK(panel.button(index)->autoRaise());
     CHECK(panel.button(index)->iconSize() == QSize(24, 24));
@@ -331,11 +332,14 @@ int selectionCreateTests() {
   }
   CHECK(!panel.setEntries({extrudeEntry, revolveEntry, sweepEntry})); // the same: nothing changes
   QToolButton* first = panel.button(0);
-  CHECK(panel.setEntries({extrudeEntry, sketchEntry, revolveEntry, sweepEntry, loftEntry}));
-  CHECK(panel.entries().size() == kSelectionCreateButtons); // the first four
-  CHECK(panel.button(0) == first);                          // the same button, in place
-  CHECK(panel.findChildren<QToolButton*>().size() == kSelectionCreateButtons);
+  // Four commands and To-do after them (mitcad#8137) fill the row; an entry
+  // more than it has buttons is left out.
+  CHECK(panel.setEntries({extrudeEntry, sketchEntry, revolveEntry, sweepEntry, todoEntry, loftEntry}));
+  CHECK(panel.entries().size() == kSelectionCreateRowButtons);
+  CHECK(panel.button(0) == first); // the same button, in place
+  CHECK(panel.findChildren<QToolButton*>().size() == kSelectionCreateRowButtons);
   CHECK(!panel.button(3)->isHidden());
+  CHECK(!panel.button(4)->isHidden() && panel.button(4)->accessibleName() == QStringLiteral("To-do"));
   CHECK(panel.button(1)->text() == QStringLiteral("Create\nSketch"));
   CHECK(panel.button(1)->accessibleName() == QStringLiteral("Create Sketch"));
   QStringList requested;
@@ -411,7 +415,7 @@ int selectionCreateTests() {
   CHECK(componentPanel.findChildren<QToolButton*>().size() == kSelectionComponentButtons);
   CHECK(componentPanel.button(4) != nullptr && componentPanel.button(5) == nullptr);
   CHECK(componentPanel.button(0)->objectName() == QStringLiteral("selectionComponent0"));
-  CHECK(panel.buttonCount() == kSelectionCreateButtons); // the Create row's four
+  CHECK(panel.buttonCount() == kSelectionCreateRowButtons); // the Create row's own number
   const Entry copyEntry{copyId, QStringLiteral("Copy"), QStringLiteral("copy"), QString()};
   const Entry moveEntry{moveId, QStringLiteral("Move/Copy"), QStringLiteral("move"), QString()};
   const Entry materialEntry{materialId, QStringLiteral("Material"), QStringLiteral("material"), QString()};

@@ -43,6 +43,7 @@
 #include <QString>
 
 #include "platform/MacChrome.hpp"
+#include "render/DeviceProbe.hpp"
 #include "render/FrameMemory.hpp"
 #include "render/RenderDevices.hpp"
 #include "render/RenderImage.hpp"
@@ -145,18 +146,43 @@ QJsonArray devicesJson(const std::vector<render::DeviceInfo>& devices) {
   return list;
 }
 
+// The GPU types that did not answer an earlier worker of this run
+// (mitcad#8167, RenderDevice.hpp unansweredGpuTypes), from the "device"
+// command or a job.
+std::vector<std::string> skippedTypesOf(const QJsonObject& command) {
+  std::vector<std::string> types;
+  for (const QJsonValue& type : command.value(QStringLiteral("skip_gpu_types")).toArray()) {
+    types.push_back(type.toString().toStdString());
+  }
+  return types;
+}
+
+// The "ready" event: the renderer, its device, and what was listed for it
+// (the CPU alone, and no GPU types, for a render on the CPU).
+QJsonObject readyEvent(const render::Renderer& renderer, const render::DeviceListing& listing) {
+  QJsonObject event{{QStringLiteral("event"), QStringLiteral("ready")},
+                    {QStringLiteral("protocol"), static_cast<int>(render::kProtocolVersion)},
+                    {QStringLiteral("renderer"), QString::fromStdString(renderer.description())},
+                    {QStringLiteral("device"), deviceJson(renderer.device())},
+                    {QStringLiteral("devices"), devicesJson(listing.devices)}};
+  if (!listing.types.empty()) {
+    event.insert(QStringLiteral("gpu_types"), render::gpuTypesJson(listing.types));
+  }
+  return event;
+}
+
 // The renderer on the chosen device ("auto", "cpu", a device's id or
 // type), falling back to the CPU (RenderDevices.hpp); `fellBack` hears why,
 // also when the choice names no device. The worker's
 // MITCAD_RENDER_TEST_DEVICE_FAILURE makes the first device fail (tests).
 std::unique_ptr<render::Renderer> makeRenderer(render::FrameSink& sink, bool interactive, const QString& choice,
-                                               const std::vector<render::DeviceInfo>& devices,
+                                               const render::DeviceListing& listing,
                                                const render::DeviceReport& fellBack, std::string& error,
                                                const QJsonObject* configuration = nullptr) {
   std::string message;
-  const render::DeviceInfo device = render::chooseDevice(choice.toStdString(), devices, message);
+  const render::DeviceInfo device = render::chooseDevice(choice.toStdString(), listing.devices, message);
   if (!message.empty()) {
-    fellBack(device, message);
+    fellBack(device, message + render::skippedNote(choice.toStdString(), listing));
   }
   const std::string folder = kernelFolder();
   const std::string denoising = (configuration ? configuration->value(QStringLiteral("denoiser")).toString() :
@@ -1299,7 +1325,7 @@ int writeTestImages(const QString& folderPath) {
 int runSwapTest(const QString& folderPath, const QString& choice, bool requireMetal) {
   std::string missing;
   const render::DeviceInfo selected = render::chooseDevice(
-      choice.toStdString(), render::cyclesDevices(kernelFolder()), missing);
+      choice.toStdString(), render::devicesFor({choice.toStdString()}, kernelFolder()).devices, missing);
   if (!missing.empty()) {
     std::fprintf(stderr, "%s %s\n", requireMetal ? "render-failed" : "render-skip", missing.c_str());
     return requireMetal ? 3 : 77;
@@ -1599,8 +1625,7 @@ struct BenchRun {
 // resolution first, denoised along the way), then once more after the
 // camera moved, with the time to the first frame. 0, or the exit status of
 // a failure.
-int benchOnce(const Bench& bench, const QString& choice, const std::vector<render::DeviceInfo>& devices,
-              BenchRun& run) {
+int benchOnce(const Bench& bench, const QString& choice, const render::DeviceListing& listing, BenchRun& run) {
   const QString& size = bench.size;
   const int samples = bench.samples;
   const bool interactive = bench.interactive;
@@ -1619,7 +1644,7 @@ int benchOnce(const Bench& bench, const QString& choice, const std::vector<rende
     std::fflush(stdout);
   };
   const std::unique_ptr<render::Renderer> renderer =
-      makeRenderer(frame, interactive, choice, devices, fellBack, error);
+      makeRenderer(frame, interactive, choice, listing, fellBack, error);
   if (!renderer) {
     std::fprintf(stderr, "render-failed %s\n", error.c_str());
     return 3;
@@ -1801,10 +1826,14 @@ int runBenchmark(const Bench& bench) {
       return 2;
     }
   }
-  const std::vector<render::DeviceInfo> devices = render::cyclesDevices(kernelFolder());
+  std::vector<std::string> choices{bench.device.toStdString()};
+  if (!bench.compare.isEmpty()) {
+    choices.push_back(bench.compare.toStdString());
+  }
+  const render::DeviceListing listing = render::devicesFor(choices, kernelFolder());
   if (!bench.compare.isEmpty()) {
     std::string missing;
-    const render::DeviceInfo device = render::chooseDevice(bench.device.toStdString(), devices, missing);
+    const render::DeviceInfo device = render::chooseDevice(bench.device.toStdString(), listing.devices, missing);
     if (bench.requireMetal && (!missing.empty() || device.type != "METAL")) {
       std::fprintf(stderr, "render-failed Required Metal device is unavailable for %s\n", qPrintable(bench.device));
       return 3;
@@ -1816,7 +1845,7 @@ int runBenchmark(const Bench& bench) {
     }
   }
   BenchRun run;
-  if (const int status = benchOnce(bench, bench.device, devices, run); status != 0) {
+  if (const int status = benchOnce(bench, bench.device, listing, run); status != 0) {
     return status;
   }
   if (bench.requireMetal) {
@@ -1839,7 +1868,7 @@ int runBenchmark(const Bench& bench) {
   if (!comparisonDenoiser.isEmpty()) {
     qputenv("MITCAD_RENDER_TEST_DENOISER", comparisonDenoiser);
   }
-  const int comparisonStatus = benchOnce(bench, bench.compare, devices, other);
+  const int comparisonStatus = benchOnce(bench, bench.compare, listing, other);
   if (!comparisonDenoiser.isEmpty()) {
     if (firstDenoiser.isNull()) {
       qunsetenv("MITCAD_RENDER_TEST_DENOISER");
@@ -2086,7 +2115,9 @@ int runBatch(const QString& jobPath, bool control) {
   std::string error;
   // The job's device (mitcad#50): a device that fails gives way to the CPU,
   // which the application and the command line show as a warning.
-  const std::vector<render::DeviceInfo> devices = render::cyclesDevices(kernelFolder());
+  const QString choice = job.value(QStringLiteral("device")).toString(QLatin1String(render::kDeviceAutomatic));
+  const render::DeviceListing listing =
+      render::devicesFor({choice.toStdString()}, kernelFolder(), skippedTypesOf(job));
   const auto fellBack = [](const render::DeviceInfo& device, const std::string& message) {
     emitEvent({{QStringLiteral("event"), QStringLiteral("device")},
                {QStringLiteral("device"), deviceJson(device)},
@@ -2094,18 +2125,12 @@ int runBatch(const QString& jobPath, bool control) {
     emitEvent({{QStringLiteral("event"), QStringLiteral("warning")},
                {QStringLiteral("message"), QString::fromStdString(message)}});
   };
-  const std::unique_ptr<render::Renderer> renderer = makeRenderer(
-      frames, false, job.value(QStringLiteral("device")).toString(QLatin1String(render::kDeviceAutomatic)), devices,
-      fellBack, error);
+  const std::unique_ptr<render::Renderer> renderer = makeRenderer(frames, false, choice, listing, fellBack, error);
   if (!renderer) {
     emitError(QString::fromStdString(error));
     return 3;
   }
-  emitEvent({{QStringLiteral("event"), QStringLiteral("ready")},
-             {QStringLiteral("protocol"), static_cast<int>(render::kProtocolVersion)},
-             {QStringLiteral("renderer"), QString::fromStdString(renderer->description())},
-             {QStringLiteral("device"), deviceJson(renderer->device())},
-             {QStringLiteral("devices"), devicesJson(devices)}});
+  emitEvent(readyEvent(*renderer, listing));
   render::SceneUpdate scene;
   const QJsonObject sceneJob = job.value(QStringLiteral("scene")).toObject();
   if (sceneJob.value(QStringLiteral("test")).toBool()) {
@@ -2246,21 +2271,17 @@ bool RenderSession::command(const QJsonObject& command) {
   std::string error;
   if (!state.renderer) {
     if (name != QLatin1String("device")) { state.error(QStringLiteral("the first command must choose a device")); return false; }
-    const auto devices = cyclesDevices(kernelFolder());
+    const QString choice = command.value(QStringLiteral("id")).toString(QLatin1String(kDeviceAutomatic));
+    const DeviceListing listing = devicesFor({choice.toStdString()}, kernelFolder(), skippedTypesOf(command));
     const auto output = state.event;
     const auto fallback = [output](const DeviceInfo& device, const std::string& reason) {
       output({{QStringLiteral("event"), QStringLiteral("device")},
                {QStringLiteral("device"), deviceJson(device)},
                {QStringLiteral("message"), QString::fromStdString(reason)}});
     };
-    state.renderer = makeRenderer(state.sink, true, command.value(QStringLiteral("id")).toString(QLatin1String(kDeviceAutomatic)),
-                                  devices, fallback, error, &state.configuration);
+    state.renderer = makeRenderer(state.sink, true, choice, listing, fallback, error, &state.configuration);
     if (!state.renderer) { state.error(QString::fromStdString(error)); return false; }
-    state.event({{QStringLiteral("event"), QStringLiteral("ready")},
-                  {QStringLiteral("protocol"), static_cast<int>(kProtocolVersion)},
-                  {QStringLiteral("renderer"), QString::fromStdString(state.renderer->description())},
-                  {QStringLiteral("device"), deviceJson(state.renderer->device())},
-                  {QStringLiteral("devices"), devicesJson(devices)}});
+    state.event(readyEvent(*state.renderer, listing));
   } else if (name == QLatin1String("scene")) {
     const auto started = KeptFrame::Clock::now();
     SceneUpdate update;
@@ -2303,6 +2324,15 @@ extern "C" int mitcad_render_runtime_main(int argc, char* argv[]) {
 int main(int argc, char* argv[]) {
 #endif
   using namespace mitcad;
+  render::setGpuListingHook(&render::testGpuListing);
+  // A child of the worker that lists the devices of one GPU type
+  // (mitcad#8167, DeviceProbe.hpp). Before the crash reports: a driver that
+  // crashes here is an answer, not a crash of MitCad's to report.
+  if (argc == 3 && std::strcmp(argv[1], render::kProbeArgument) == 0) {
+    render::prepareProbe();
+    const QCoreApplication probe(argc, argv);
+    render::runProbe(argv[2], kernelFolder());
+  }
   // Crash reports (mitcad#62): into the application's folder
   // (MITCAD_CRASH_DIR), which it offers then.
   crash::install("render-worker", MITCAD_VERSION);
@@ -2407,7 +2437,16 @@ int main(int argc, char* argv[]) {
   }
   if (parser.isSet(probeDenoiser)) {
     // Diagnostics of GPU denoising (mitcad#202, docs/rendering.md "Devices").
-    for (const std::string& line : render::probeDenoisers(kernelFolder())) {
+    // Without the GPU types whose driver fails already while it lists its
+    // devices (mitcad#8167).
+    std::vector<std::string> types;
+    for (const render::GpuTypeInfo& type : render::listDevices(kernelFolder()).types) {
+      if (!render::wasSkipped(type)) {
+        types.push_back(type.type);
+      }
+    }
+    render::keepDenoisers(types);
+    for (const std::string& line : render::probeDenoisers(kernelFolder(), types)) {
       std::printf("render-denoiser-probe %s\n", line.c_str());
     }
     return 0;
@@ -2416,24 +2455,10 @@ int main(int argc, char* argv[]) {
     // For Preferences and mitcad-cli render --list-devices (mitcad#50);
     // with the build's GPU types and why a type has no device here, for
     // Preferences' note and the diagnostics (mitcad#5527).
-    QJsonArray gpuTypes;
-    for (const render::GpuTypeInfo& type : render::cyclesGpuTypes(kernelFolder())) {
-      QJsonObject entry{{QStringLiteral("type"), QString::fromStdString(type.type)}};
-      if (!type.missing.empty()) {
-        entry.insert(QStringLiteral("missing"), QString::fromStdString(type.missing));
-      }
-      if (!type.unsupported.empty()) {
-        QJsonArray gpus;
-        for (const std::string& name : type.unsupported) {
-          gpus.append(QString::fromStdString(name));
-        }
-        entry.insert(QStringLiteral("gpus"), gpus);
-      }
-      gpuTypes.append(entry);
-    }
+    const render::DeviceListing listing = render::listDevices(kernelFolder());
     const QJsonObject list{{QStringLiteral("protocol"), static_cast<int>(render::kProtocolVersion)},
-                           {QStringLiteral("devices"), devicesJson(render::cyclesDevices(kernelFolder()))},
-                           {QStringLiteral("gpu_types"), gpuTypes}};
+                           {QStringLiteral("devices"), devicesJson(listing.devices)},
+                           {QStringLiteral("gpu_types"), render::gpuTypesJson(listing.types)}};
     const QByteArray line = QJsonDocument(list).toJson(QJsonDocument::Compact) + '\n';
     std::fwrite(line.constData(), 1, static_cast<std::size_t>(line.size()), stdout);
     return 0;
@@ -2512,22 +2537,19 @@ int main(int argc, char* argv[]) {
   if (!pending && first.isEmpty()) {
     return 0; // stdin ended: the application is gone
   }
-  const std::vector<render::DeviceInfo> devices = render::cyclesDevices(kernelFolder());
+  const render::DeviceListing listing =
+      render::devicesFor({choice.toStdString()}, kernelFolder(), skippedTypesOf(first));
   const auto fellBack = [](const render::DeviceInfo& device, const std::string& message) {
     emitEvent({{QStringLiteral("event"), QStringLiteral("device")},
                {QStringLiteral("device"), deviceJson(device)},
                {QStringLiteral("message"), QString::fromStdString(message)}});
   };
-  const std::unique_ptr<render::Renderer> renderer = makeRenderer(frames, true, choice, devices, fellBack, error);
+  const std::unique_ptr<render::Renderer> renderer = makeRenderer(frames, true, choice, listing, fellBack, error);
   if (!renderer) {
     emitError(QString::fromStdString(error));
     return 3;
   }
-  emitEvent({{QStringLiteral("event"), QStringLiteral("ready")},
-             {QStringLiteral("protocol"), static_cast<int>(render::kProtocolVersion)},
-             {QStringLiteral("renderer"), QString::fromStdString(renderer->description())},
-             {QStringLiteral("device"), deviceJson(renderer->device())},
-             {QStringLiteral("devices"), devicesJson(devices)}});
+  emitEvent(readyEvent(*renderer, listing));
   // Commands, a line each, until "stop" or the end of stdin (the
   // application is gone).
   while (pending || std::getline(std::cin, line)) {

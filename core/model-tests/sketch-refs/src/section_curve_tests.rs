@@ -130,11 +130,8 @@ fn a_section_is_of_a_face_the_plane_cuts() {
         error.contains("a section's source is a face, an edge or a body"),
         "{error}"
     );
-    // A projection needs its source.
-    let error = rejected(
-        &mut doc,
-        json!({"cmd": "sketch.project", "sketch": sketch, "body": body}),
-    );
+    // A projection needs its source or a body.
+    let error = rejected(&mut doc, json!({"cmd": "sketch.project", "sketch": sketch}));
     assert!(error.contains("needs a source"), "{error}");
     // A plane that misses the body cuts nothing.
     let away = command(

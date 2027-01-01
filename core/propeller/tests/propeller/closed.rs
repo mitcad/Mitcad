@@ -56,7 +56,7 @@ fn many_blades_without_drag_come_close_to_the_actuator_disk() {
     }
 }
 
-/// The vortex form of Drela ("QPROP Formulation", MIT, 2006, equations 17
+/// The vortex form of Drela (MIT, 2006, equations 17
 /// to 32), its angle ψ found by bisection: the same physics from the
 /// circulation instead of the momentum, with the tip loss by the wake's
 /// pitch at the tip.
@@ -158,8 +158,21 @@ fn every_ring_has_a_flow() {
                     // The equation holds where the flow is.
                     let solidity = 3.0 * chord / (2.0 * PI * ring.radius);
                     let (s, c) = flow.inflow.sin_cos();
-                    let m = 4.0 * ring.losses(flow.inflow) * s.abs();
+                    let loss = ring.losses(flow.inflow);
+                    let m = 4.0 * loss * s.abs();
                     let turning = ring.rotation * ring.radius;
+                    // Air braked by more than 0.4 of its speed, still coming
+                    // on: the thrust is that of Buhl's relation.
+                    let taken = 1.0 - flow.speed * s / speed;
+                    if flow.outside && s > 0.0 && flow.axial < 0.0 {
+                        let push = -solidity * flow.axial * (flow.speed / speed).powi(2);
+                        let told = 8.0 / 9.0
+                            + (4.0 * loss - 40.0 / 9.0) * taken
+                            + (50.0 / 9.0 - 4.0 * loss) * taken * taken;
+                        assert!((push / told - 1.0).abs() < 1e-4, "{push} {told}: {ring:?}");
+                        count += 1;
+                        continue;
+                    }
                     let rest = turning * (m * s - solidity * flow.axial)
                         - speed * (m * c + solidity * flow.tangential);
                     let size = (turning + speed) * (1.0 + solidity);

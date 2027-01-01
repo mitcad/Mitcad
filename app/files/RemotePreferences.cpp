@@ -122,8 +122,10 @@ RemotePreferencesBox::RemotePreferencesBox(QWidget* parent)
   auto* authorLabel = new QLabel(tr("Default &author:"));
   authorLabel->setBuddy(m_name);
   form->addRow(authorLabel, authorRow);
-  auto* authorNote = new QLabel(tr("When git has none. The name and email address go into every version of a "
-                                   "project; anyone who gets its history sees them."));
+  for (QLineEdit* edit : {m_name, m_email}) {
+    edit->setToolTip(tr("Goes into every version of a project when git has no author"));
+  }
+  auto* authorNote = new QLabel(tr("When git has none. Anyone who gets a project's history sees them."));
   authorNote->setObjectName(QStringLiteral("cloudAuthorNote"));
   authorNote->setWordWrap(true);
   form->addRow(QString(), authorNote);

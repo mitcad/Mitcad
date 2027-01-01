@@ -333,6 +333,7 @@ fn make(state: &mut DocState, root: &Root, phase: u8, done: &mut Done) -> Result
                     if state.position(*part).is_none() {
                         continue;
                     }
+                    crate::trim::release_end(state, *part, *end_b)?;
                     edit_part(state, *part, |def| {
                         if *end_b {
                             def.ends.b = None;
@@ -1148,7 +1149,8 @@ fn plan_of<K: Kernel>(
             continue;
         }
         let why = match &entry.def {
-            FeatureDef::Hole(_) if added.contains(&f) => "hole",
+            // (Or a thread that needed no drill, mitcad#8176.)
+            FeatureDef::Hole(_) | FeatureDef::Thread(_) if added.contains(&f) => "hole",
             // The points and planes its holes stand on.
             _ if added.contains(&f) => continue,
             FeatureDef::Joint(_)

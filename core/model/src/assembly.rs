@@ -96,6 +96,11 @@ pub struct ComponentDef {
     /// `document/driver_data.rs`): the block written for it, or the one its
     /// design gave it. None for a component that is no driver.
     pub driver: Option<crate::driver_data::DriverBlock>,
+    /// A copied library part's parameters that its row set beside the
+    /// options, with the values it gave them (mitcad#8163,
+    /// `document/modified_parts.rs`). Empty for other components and for a
+    /// copy inserted before they were kept.
+    pub row_dimensions: Vec<crate::document::RowDimension>,
 }
 
 /// How many colors the application's component palette has (mitcad#3134):
@@ -182,6 +187,13 @@ pub struct ExternalLink {
     /// policy: they hold here too.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub overlaps: Vec<crate::document::AcceptedOverlap>,
+    /// The mass overrides in effect in the design (mitcad#8185,
+    /// `document/linked_masses.rs`), in its names, taken with its policy:
+    /// they count here where this design has none of its own. Empty: it has
+    /// none, or the link was saved before it kept them. A design file has
+    /// them at its top level, so that a MitCad without them opens the design.
+    #[serde(skip)]
+    pub masses: Vec<crate::document::LinkedMass>,
     /// The features of the design that failed when it was last read while
     /// others of its bodies came in (mitcad#7658, `source_failures.rs`): the
     /// base feature warns of them at every recompute, the design not read
@@ -503,6 +515,26 @@ pub struct LinkedComponent {
     /// design.
     #[serde(skip)]
     pub library: Option<bool>,
+    /// The file the design links it from in turn (mitcad#8096,
+    /// `document/nested_links.rs`); `Some(None)`: the design's own, or a
+    /// library's. None: linked before this was recorded. A design file has
+    /// it at its top level, so that a MitCad without it opens the design.
+    #[serde(skip)]
+    pub nested: Option<Option<NestedLink>>,
+}
+
+/// The file that a component of a linked design is linked from there
+/// (mitcad#8096).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NestedLink {
+    /// Relative to the folder of the linked design, or absolute.
+    pub path: String,
+    /// The digest of the design its bodies here are from.
+    pub digest: String,
+    /// A circuit board's options, which its digest takes in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board: Option<BoardLink>,
 }
 
 /// An occurrence of a linked design (mitcad#2209) and the one made for it.
@@ -869,6 +901,12 @@ pub struct Assembly {
     index: OccurrenceIndex,
     /// Where each component is in `components`, the same way (mitcad#7018).
     component_index: ComponentIndex,
+    /// The placements Remove Component steps have ended (mitcad#8216),
+    /// which the walks through the design leave out: only in an assembly
+    /// as it is at a point of the timeline (`DocState::placed_assembly`,
+    /// `DocState::live_assembly`). Always empty in a design's state, whose
+    /// features tell them, and never saved.
+    pub(crate) ended: crate::ended_placements::EndedPlacements,
 }
 
 impl Default for Assembly {
@@ -884,6 +922,7 @@ impl Default for Assembly {
             poses: crate::assembly_pose::AssemblyPoses::default(),
             index: OccurrenceIndex::default(),
             component_index: ComponentIndex::default(),
+            ended: crate::ended_placements::EndedPlacements::default(),
         }
     }
 }
@@ -907,6 +946,7 @@ impl Assembly {
             poses,
             index: _,
             component_index: _,
+            ended: _,
         } = self;
         *root_policy == other.root_policy
             && *root_name == other.root_name
@@ -1200,6 +1240,29 @@ impl Assembly {
         out
     }
 
+    /// The components that can be seen: the root, and those with a placement
+    /// whose path from the root has every occurrence shown. All in one walk
+    /// down the tree (mitcad#8130), where [`Assembly::paths_to`] searches
+    /// every occurrence for each step up from one component.
+    pub(crate) fn components_in_sight(&self) -> BTreeSet<ComponentUid> {
+        let children = self.children_by_parent();
+        let mut seen = BTreeSet::from([ComponentUid::ROOT]);
+        let mut level = vec![ComponentUid::ROOT];
+        for _ in 0..MAX_DEPTH {
+            let mut below = Vec::new();
+            for o in level.iter().filter_map(|c| children.get(c)).flatten() {
+                if o.visible && seen.insert(o.component) {
+                    below.push(o.component);
+                }
+            }
+            if below.is_empty() {
+                break;
+            }
+            level = below;
+        }
+        seen
+    }
+
     /// The copies a Rectangular, Circular or Path Pattern or a Mirror of
     /// components `feature` placed (mitcad#3111), by their sources and
     /// steps (mitcad#3721: a lookup per copy went through every
@@ -1259,7 +1322,7 @@ impl Assembly {
 
     /// Whether `component` is a linked design, or a component of one kept
     /// with its components: made from a file and read again from it.
-    pub(crate) fn is_linked(&self, component: ComponentUid) -> bool {
+    pub fn is_linked(&self, component: ComponentUid) -> bool {
         self.component(component).is_some_and(|c| c.link.is_some())
             || self.linked_in(component).is_some()
     }
@@ -1422,6 +1485,7 @@ impl Assembly {
             join_tolerance: None,
             flow: None,
             driver: None,
+            row_dimensions: Vec::new(),
         });
         uid
     }
@@ -1442,6 +1506,7 @@ impl Assembly {
             poses,
             index: _,
             component_index: _,
+            ended: _,
         } = self;
         *active == other.active
             && *root_name == other.root_name
@@ -1548,6 +1613,23 @@ impl Assembly {
         assembly
     }
 
+    /// This assembly without the placements `ended` names (mitcad#8216):
+    /// the occurrences ended wherever they are go, and the walks leave out
+    /// those ended at one path.
+    pub(crate) fn without(mut self, ended: crate::ended_placements::EndedPlacements) -> Self {
+        let whole = ended.whole();
+        if !whole.is_empty() {
+            self.occurrences.retain(|o| !whole.contains(&o.uid));
+        }
+        self.ended = ended;
+        self
+    }
+
+    /// The placements ended in this assembly.
+    pub fn ended(&self) -> &crate::ended_placements::EndedPlacements {
+        &self.ended
+    }
+
     /// Every body as placed in the design: the root's bodies, then each
     /// occurrence's in a depth-first walk of the occurrence tree.
     /// `placement` gives an occurrence's transform at the timeline marker
@@ -1605,6 +1687,7 @@ impl Assembly {
             bodies,
             &envelopes,
             &children,
+            &self.ended,
             &mut out,
         );
         out
@@ -1620,6 +1703,7 @@ impl Assembly {
         bodies: &dyn Fn(&[OccurrenceUid], ComponentUid) -> Vec<BodyUid>,
         envelopes: &BTreeMap<ComponentUid, &LinkTree>,
         children: &BTreeMap<ComponentUid, Vec<&Occurrence>>,
+        ended: &crate::ended_placements::EndedPlacements,
         out: &mut Vec<Instance>,
     ) {
         let tree = envelopes.get(&component).copied();
@@ -1652,23 +1736,28 @@ impl Assembly {
             }
             let placed = transform.after(&placement(path, o.uid));
             path.push(o.uid);
-            Self::walk(
-                o.component,
-                placed,
-                visible && o.visible,
-                path,
-                placement,
-                bodies,
-                envelopes,
-                children,
-                out,
-            );
+            // Not a placement a Remove Component step ended (mitcad#8216).
+            if !ended.ends_at(path) {
+                Self::walk(
+                    o.component,
+                    placed,
+                    visible && o.visible,
+                    path,
+                    placement,
+                    bodies,
+                    envelopes,
+                    children,
+                    ended,
+                    out,
+                );
+            }
             path.pop();
         }
     }
 
     /// The paths from the root to every placement of a component (one
-    /// empty path for the root itself).
+    /// empty path for the root itself), without those ended in this
+    /// assembly ([`Self::ended`]).
     pub fn paths_to(&self, component: ComponentUid) -> Vec<Vec<OccurrenceUid>> {
         if component.is_root() {
             return vec![Vec::new()];
@@ -1681,7 +1770,9 @@ impl Assembly {
             for mut path in self.paths_to(o.parent) {
                 if path.len() < MAX_DEPTH {
                     path.push(o.uid);
-                    paths.push(path);
+                    if !self.ended.ends_at(&path) {
+                        paths.push(path);
+                    }
                 }
             }
         }

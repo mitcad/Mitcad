@@ -402,7 +402,13 @@ impl<K: Kernel> EndMeetsCrateOps<K> for Document<K> {
             else {
                 return Err(format!("{} has no edge frame", info.name));
             };
-            let slot = if end_b { frames.end } else { frames.start };
+            // (An end trimmed to a face is where the trim has it.)
+            let trimmed = frames.trims().find(|(b, _)| *b == end_b);
+            let slot = match trimmed {
+                Some((_, trim)) => Some(trim.offset),
+                None if end_b => frames.end,
+                None => frames.start,
+            };
             let old = slot
                 .and_then(|id| self.parameters().value(id))
                 .unwrap_or(0.0);
@@ -498,9 +504,11 @@ impl<K: Kernel> EndMeetsCrateOps<K> for Document<K> {
             };
             if let Some(v) = start {
                 def.start = (v.abs() > 1e-9).then_some(ValueInput::Number(*v));
+                def.start_trim = None;
             }
             if let Some(v) = end {
                 def.end = (v.abs() > 1e-9).then_some(ValueInput::Number(*v));
+                def.end_trim = None;
             }
             defs.push((*uid, FeatureDef::EdgeFrame(def)));
         }
@@ -700,10 +708,8 @@ impl<K: Kernel> EndMeetsBuild<K> for Document<K> {
             let mut changed = vec!["ends".to_owned()];
             for (i, ((part, length_name, b), planned)) in parts_of.iter().zip(&moves).enumerate() {
                 let part = *part;
-                let cut = EndCut {
-                    angle: ValueInput::Number(angle),
-                    tilt: Some(tilts[i]),
-                };
+                crate::trim::release_end(state, part, *b)?;
+                let cut = EndCut::about(ValueInput::Number(angle), Some(tilts[i]));
                 let length = match planned {
                     Some(Move::Length(l)) => Some(*l),
                     Some(Move::Joint { length, .. }) => {

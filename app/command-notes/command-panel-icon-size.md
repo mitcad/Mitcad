@@ -50,8 +50,7 @@ larger without the toolbar. An addition to
   across the panel, over no other, and no sideways scrolling; it logs `Command
   panel icons: 150%, symbol 36, 10 choices, icons 30`.
 - **Tests:** `tools/ui-command-panel-icon-size-test.sh` (Floating; Docked in
-  its `-docked` twin), `app.ui-windows-command-panel-icon-size` and
-  `app.ui-macos-command-panel-icon-size`, on the shared steps
+  its `-docked` twin), on the steps
   `tools/ui-scripts/command-panel-icon-size.mitcad-ui`: Joint's seven Types and
   Play and Extrude's Extent 2 clicked at 150% in a wide panel and at 200% in
   the narrowest with larger text, light and dark, the size kept over a change

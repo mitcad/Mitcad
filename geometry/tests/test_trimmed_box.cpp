@@ -59,20 +59,24 @@
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepLib.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
+#include <BRepOffsetAPI_ThruSections.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GeomAbs_Shape.hxx>
 #include <Geom2d_Line.hxx>
+#include <Geom_BezierCurve.hxx>
 #include <Geom_BezierSurface.hxx>
 #include <Geom_Surface.hxx>
 #include <Geom_ToroidalSurface.hxx>
+#include <NCollection_Array1.hxx>
 #include <NCollection_Array2.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <Poly_Triangulation.hxx>
@@ -85,6 +89,7 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Dir2d.hxx>
 #include <gp_Pnt.hxx>
@@ -317,9 +322,9 @@ Sides sampled_extent(const occ::handle<Geom_Surface>& s, const std::vector<gp_Pn
 // trimmed_face_box on `face`, timed: at most a quarter of a second (times
 // the time scale of a slower machine, mitcad#2683).
 void check_time(const char* name, const TopoDS_Face& face) {
-  const auto start = std::chrono::steady_clock::now();
+  const auto start = mitcad::test_time::WorkClock::now();
   const Bnd_Box box = mitcad::geometry::trimmed_face_box(face);
-  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  const double seconds = (mitcad::test_time::WorkClock::now() - start).count();
   std::printf("  %s boxed in %.3f s\n", name, seconds);
   check(!box.IsVoid(), std::string(name) + ": a box");
   check(mitcad::test_time::within(seconds, 0.25, std::string("boxing ") + name),
@@ -587,10 +592,67 @@ void test_many_faces() {
   }
 }
 
+// A waisted body lofted through five rings of 40 bulging spline edges, all
+// its side faces from its bottom to its top, upright and tilted (W-607): the
+// box is the one all the faces' own boxes make, and only the faces at its
+// sides are measured. With the shape's tolerances in the quick boxes each
+// side face reached past the others at both ends and was measured.
+void test_side_faces_of_one_height() {
+  constexpr int kSides = 40;
+  BRepOffsetAPI_ThruSections loft(true, false, 1.0e-4);
+  loft.CheckCompatibility(false);
+  for (int ring = 0; ring < 5; ++ring) {
+    const double radius = 12.0 + 3.0 * std::cos(1.3 * ring);
+    const auto at = [&](double side, double reach) {
+      const double a = 0.04 * ring + 2.0 * 3.14159265358979323846 * side / kSides;
+      return gp_Pnt(reach * radius * std::cos(a), reach * radius * std::sin(a), 6.0 * ring);
+    };
+    std::vector<TopoDS_Vertex> corners;
+    for (int k = 0; k < kSides; ++k) {
+      corners.push_back(BRepBuilderAPI_MakeVertex(at(k, 1.0)));
+    }
+    BRepBuilderAPI_MakeWire wire;
+    for (int k = 0; k < kSides; ++k) {
+      NCollection_Array1<gp_Pnt> poles(1, 3);
+      poles.SetValue(1, at(k, 1.0));
+      poles.SetValue(2, at(k + 0.5, 1.03));
+      poles.SetValue(3, at(k + 1.0, 1.0));
+      const occ::handle<Geom_BezierCurve> curve = new Geom_BezierCurve(poles);
+      wire.Add(BRepBuilderAPI_MakeEdge(curve, corners[static_cast<std::size_t>(k)],
+                                       corners[static_cast<std::size_t>((k + 1) % kSides)]));
+    }
+    loft.AddWire(wire.Wire());
+  }
+  loft.Build();
+  check(loft.IsDone(), "the waisted body is lofted");
+  if (!loft.IsDone()) {
+    return;
+  }
+  gp_Trsf tilt;
+  tilt.SetRotation(gp_Ax1(gp_Pnt(1.0, 2.0, 3.0), gp_Dir(1.0, 0.7, 0.2)), 0.75);
+  for (const bool tilted : {false, true}) {
+    const std::string name = tilted ? "a tilted waisted body" : "a waisted body";
+    const TopoDS_Shape shape = tilted ? loft.Shape().Moved(TopLoc_Location(tilt)) : loft.Shape();
+    Bnd_Box all;
+    int faces = 0;
+    for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
+      const Sides s = sides_of(mitcad::geometry::trimmed_face_box(TopoDS::Face(it.Current())));
+      all.Update(s[0], s[1], s[2], s[3], s[4], s[5]);
+      ++faces;
+    }
+    int measured = 0;
+    const Sides got = sides_of(mitcad::geometry::trimmed_box(shape, &measured));
+    std::printf("%s: %d of %d faces measured\n", name.c_str(), measured, faces);
+    check_near(got, sides_of(all), 1e-7, name);
+    check(faces == kSides + 2 && measured > 0 && measured <= faces / 2, name + ": the faces inside it are not measured");
+  }
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST(trimmed_box) {
   timed("the block of faces", test_many_faces);
+  timed("side faces of one height", test_side_faces_of_one_height);
   timed("the synthetic faces", test_synthetic);
   timed("the faces of many edges", test_many_edges);
   timed("bend-24.brep", [] { test_case("bend-24.brep", 24.0, gp_Pnt(-25.901310, 0.452109, 1.1)); });

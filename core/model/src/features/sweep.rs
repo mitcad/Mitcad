@@ -564,6 +564,7 @@ impl SweepDef {
     /// The bodies a link may name: the path's and the guide surfaces'.
     fn linkable(&self, body: BodyUid) -> bool {
         matches!(&self.path, CurvePath::Path(PathRef::Edges { body: b, .. }) if *b == body)
+            || matches!(&self.path, CurvePath::Joined(joined) if joined.has_body(body))
             || self.guide_surfaces.iter().any(|f| f.body == body)
             // A guide rail Replace Component found no match for, marked on
             // an edge no edge is (mitcad#7062).
@@ -798,7 +799,12 @@ impl FeatureInfo for SweepDef {
         let swept_curves =
             self.curves.is_some() || (self.surface && !self.profile_curves.is_empty());
         check_participants(ctx, self.operation, &self.participants)?;
-        self.path.check(ctx).map_err(|e| format!("path: {e}"))?;
+        match &self.path {
+            // Taken by this path alone (mitcad#8169).
+            CurvePath::Joined(joined) => joined.check(ctx),
+            path => path.check(ctx),
+        }
+        .map_err(|e| format!("path: {e}"))?;
         if let Some(rail) = &self.guide_rail {
             rail.check(ctx).map_err(|e| format!("guide rail: {e}"))?;
         }
@@ -1340,6 +1346,10 @@ impl<K: Kernel> Evaluate<K> for SweepDef {
             }) if self.body_links.contains_key(body) => {
                 let shape = self.input_body(ctx, *body)?;
                 path::resolve_edges_on(ctx, *body, &shape, edges, openings)
+            }
+            // Connected curves of several sources (mitcad#8169).
+            CurvePath::Joined(joined) => {
+                joined.resolve(ctx, &mut |ctx, body| self.input_body(ctx, body))
             }
             path => path.resolve_linked(ctx),
         }

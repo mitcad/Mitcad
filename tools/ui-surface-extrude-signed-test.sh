@@ -159,8 +159,10 @@ ui_expect_new "Edited F5" "edited"
 echo "--- a new Surface Extrude, Two Sides 10 and -4: signed"
 ui_mark
 ui_step "surface extrude (search)"         ui_command "Surface Extrude"
-ui_expect_new "Preview Surface Extrude: ok" "the second circle's wall previewed"
+ui_expect_new "Preview Surface Extrude: not built: Type a distance or drag the arrow." "zero waits for a distance"
+ui_mark
 ui_step "Two Sides"                        ui_choose_text "Panel Surface Extrude input direction" "Two Sides"
+ui_expect_new "Preview Surface Extrude: not built: Type a distance or drag the arrow." "both sides at zero wait, no overlap"
 ui_step "distance 10"                      ui_type_in "Panel Surface Extrude input distance" "10"
 ui_mark
 ui_step "distance 2: -4"                   ui_type_in "Panel Surface Extrude input distance2" "-4"

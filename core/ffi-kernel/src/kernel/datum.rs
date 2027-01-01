@@ -55,6 +55,16 @@ pub mod ffi {
         point: [f64; 3],
     }
 
+    /// What a name meant before a join's merge (W-768): the name now, empty
+    /// for none, and which of the `parts` that are one now it meant, as the
+    /// merge `merge` counted them.
+    struct DatumBeforeMerge {
+        name: String,
+        part: usize,
+        parts: usize,
+        merge: usize,
+    }
+
     struct EdgeVertex {
         index: usize,
         point: [f64; 3],
@@ -75,6 +85,17 @@ pub mod ffi {
         fn datum_face_geometry(shape: &Shape, face: &str) -> Result<DatumSurface>;
         fn datum_edge_geometry(shape: &Shape, edge: &str) -> Result<DatumCurve>;
         fn datum_vertex_point(shape: &Shape, vertex: &str) -> Result<DatumVec>;
+        /// The name now of the vertex the name meant before a join's merge;
+        /// empty where it meant none (`Shape::former_vertex`, mitcad#8151).
+        fn datum_vertex_before_merge(
+            shape: &Shape,
+            vertex: &str,
+            joined: &[String],
+        ) -> Result<String>;
+        /// The same for an edge and a face (`Shape::former_edge`,
+        /// `Shape::former_face`, W-768).
+        fn datum_edge_before_merge(shape: &Shape, edge: &str) -> Result<DatumBeforeMerge>;
+        fn datum_face_before_merge(shape: &Shape, face: &str) -> Result<DatumBeforeMerge>;
         fn datum_edge_vertices(shape: &Shape, edge: &str) -> Result<EdgeVertices>;
         /// `mode` 0: `value` is a fraction of the length, 1: a length, 2:
         /// the point nearest to `near`.
@@ -117,6 +138,18 @@ pub mod ffi {
 }
 
 use mitcad_model::datum::{CurveGeometry, PathParameter, SurfaceGeometry};
+
+/// What the kernel tells of a name before a merge; None where it meant none.
+pub fn before_merge<T: std::str::FromStr>(
+    found: ffi::DatumBeforeMerge,
+) -> Option<mitcad_model::kernel::BeforeMerge<T>> {
+    Some(mitcad_model::kernel::BeforeMerge {
+        name: found.name.parse().ok()?,
+        part: found.part,
+        parts: found.parts,
+        merge: found.merge,
+    })
+}
 
 pub fn vec(xyz: [f64; 3]) -> ffi::DatumVec {
     ffi::DatumVec { xyz }

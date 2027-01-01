@@ -1615,6 +1615,19 @@ std::vector<MeasurementDisplay> measurementDisplays(const QJsonArray& measuremen
     } else {
       d.label = QStringLiteral("%1 = %2").arg(d.name, valueText ? valueText(d.kind, value) : QString::number(value));
     }
+    // By its name or its number (mitcad#8137): that in place of its words.
+    const QString shows = m.value(QStringLiteral("shows")).toString();
+    if (shows == QLatin1String("name") || shows == QLatin1String("number")) {
+      d.label = shows == QLatin1String("name") ? d.name : QString::number(m.value(QStringLiteral("number")).toInt());
+      d.main = d.label;
+      d.upper.clear();
+      d.lower.clear();
+      d.after.clear();
+      d.brackets = false;
+      d.frame.clear();
+      d.datum.clear();
+      d.lines = leader ? QStringList{d.label} : QStringList();
+    }
     const QJsonArray points = m.value(QStringLiteral("points")).toArray();
     if (points.size() == 2 && isPoint(points.at(0)) && isPoint(points.at(1))) {
       d.points = {pointIn(points.at(0)), pointIn(points.at(1))};

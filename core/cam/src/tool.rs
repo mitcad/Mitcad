@@ -31,6 +31,18 @@ pub enum ToolShape {
     /// at `angle` to that end (degrees), the flute length the head's
     /// height. Only a Deburr cuts with it, from below.
     Dovetail { angle: f64, stem: Stem },
+    /// A tapered mill with a ball tip: a ball of `tip_diameter`, then a
+    /// cone tangent to it that opens by `taper_angle` a side (degrees) up to
+    /// the tool's diameter, which it has at the top of its flutes at most.
+    #[serde(rename = "tapered_ball_end_mill")]
+    TaperedBall { tip_diameter: f64, taper_angle: f64 },
+}
+
+/// Where the cone of a tapered mill with a ball tip starts, from the axis
+/// and over the tip (mm): tangent to the ball of radius `ball`, the taper
+/// (radians) a side.
+pub(crate) fn taper_start(ball: f64, taper: f64) -> [f64; 2] {
+    [ball * taper.cos(), ball * (1.0 - taper.sin())]
 }
 
 /// What is above an undercut tool's head (mm): a neck from the head up,
@@ -205,6 +217,15 @@ impl Tool {
         self.diameter / 2.0
     }
 
+    /// The diameter the passes of a surface are spaced for, and a level's:
+    /// a tapered mill's ball tip, else the tool's.
+    pub fn end_diameter(&self) -> f64 {
+        match self.shape {
+            ToolShape::TaperedBall { tip_diameter, .. } => tip_diameter,
+            _ => self.diameter,
+        }
+    }
+
     /// The cylinders above the flutes up to the holder, the lowest first:
     /// each its lower and upper end over the tip and its radius (mm).
     pub fn above_flutes(&self) -> Vec<[f64; 3]> {
@@ -271,7 +292,10 @@ impl Tool {
             ToolShape::FlatEndMill => self.diameter,
             ToolShape::BullNose { corner_radius } => (self.diameter - 2.0 * corner_radius).max(0.0),
             ToolShape::VBit { tip_diameter, .. } => tip_diameter.clamp(0.0, self.diameter),
-            ToolShape::BallEndMill | ToolShape::Drill { .. } | ToolShape::Lollipop { .. } => 0.0,
+            ToolShape::BallEndMill
+            | ToolShape::Drill { .. }
+            | ToolShape::Lollipop { .. }
+            | ToolShape::TaperedBall { .. } => 0.0,
             ToolShape::Dovetail { .. } => self.diameter,
             // Across the samples level with the tip.
             ToolShape::Router { below } => {
@@ -313,6 +337,24 @@ impl Tool {
                 "Tool {}'s dovetail angle must be between 0 and 90 degrees.",
                 self.number
             ));
+        }
+        if let ToolShape::TaperedBall {
+            tip_diameter,
+            taper_angle,
+        } = self.shape
+        {
+            if !(tip_diameter > 0.0 && tip_diameter <= self.diameter + 1e-9) {
+                return Err(format!(
+                    "Tool {}'s ball tip needs a diameter, no larger than the tool's and its shank's.",
+                    self.number
+                ));
+            }
+            if !(taper_angle > 0.0 && taper_angle < 45.0) {
+                return Err(format!(
+                    "Tool {}'s taper angle must be between 0 and 45 degrees a side.",
+                    self.number
+                ));
+            }
         }
         if let ToolShape::Lollipop { stem } | ToolShape::Dovetail { stem, .. } = self.shape {
             let positive = |v: f64| v.is_finite() && v > 0.0;

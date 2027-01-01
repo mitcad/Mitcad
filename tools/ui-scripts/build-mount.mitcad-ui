@@ -19,7 +19,9 @@
 #      the side. Offset 100 set after it. Count 3 from End B puts the
 #      copies towards End A (mitcad#7306).
 #      While its ghost shows where it goes, the bracket is left out where
-#      it is (mitcad#4533, item 29): its body is not drawn.
+#      it is (mitcad#4533, item 29): its body is not drawn. Screws is off:
+#      Screw, Washer, Nut and Screw Length are hidden, Size is not, and M8
+#      goes into the holes (mitcad#8193).
 #   3. Mount: the bracket lies on the side, centred across it, its near
 #      face 100 from end A (x = 10 to 14, y = -20 to 20, z = 100 to 140),
 #      four holes cut into the upright (it loses volume and gains faces),
@@ -28,8 +30,12 @@
 #      leaves it out afterwards.
 #   4. A double-click on the bracket opens Mount Component on its mount,
 #      the side and Offset loaded (mitcad#4533), its preview leaving the
-#      bracket out again; Esc changes nothing and draws it again. One
-#      undo takes the mount back.
+#      bracket out again; Esc changes nothing and draws it again.
+#   5. The edit again: Screws shows the screws' rows, the library's cap
+#      screw is chosen in the pinned component picker, Screws off closes
+#      the picker and hides the rows, on again they are as they were, and
+#      Mount adds four screws (mitcad#8193). One undo takes them out, one
+#      more the mount.
 # Run by tools/ui-build-mount-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
@@ -125,6 +131,19 @@ wait-log '^Inspect Mount Component: mount Bracket on .* from a 100: drill M5, dr
 wait-idle
 expect-no-log '^Occurrences shown again after the preview$'
 
+# Screws off (mitcad#8193): the screws' own rows are hidden; Size stays, for
+# the holes: M8.
+expect-widget-property input_screws checked false
+expect-widget-property input_screw visible false
+expect-widget-property input_washer visible false
+expect-widget-property input_nut visible false
+expect-widget-property input_length visible false
+expect-widget-property input_size visible true
+mark
+qt-choice input_size 'M8'
+wait-log '^Inspect Mount Component: mount Bracket on .* from a 100: drill M8, drill M8, drill M8, drill M8$' 30
+wait-idle
+
 # 3. Mount: the bracket on the side, the holes in the upright.
 mark
 key Return
@@ -164,7 +183,7 @@ dblclick-pick 'face F2[.]b0/'
 wait-log '^Double-click on a mounted component opens the edit of its mount' 30
 wait-log '^Mount Component: editing the mount of .* [(]100( mm)? from a, drill hole[(]s[)], no screws[)]$' 30
 wait-log '^Editing F[0-9]+ with Mount Component$' 30
-wait-log '^Inspect Mount Component: mount Bracket on .* from a 100: drill M5, drill M5, drill M5, drill M5$' 30
+wait-log '^Inspect Mount Component: mount Bracket on .* from a 100: drill M8, drill M8, drill M8, drill M8$' 30
 wait-log '^Occurrences left out for the preview: O2$' 30
 # The ends marked in the edit too (mitcad#6293).
 wait-log '^Preview marker Mount Component End A world [^,]+,[^,]+,(-?0|[^,]+e-[0-9]+) at ' 30
@@ -177,6 +196,68 @@ wait-log '^Occurrences shown again after the preview$' 30
 wait-log '^Bodies shown: .*F2[.]b0 in O2' 30
 wait-idle
 expect-no-log '^Occurrences left out for the preview'
+expect-model-text '{"query": "build_mounts"}' 'count' '^1$'
+
+# 5. The mount again, for its screws (mitcad#8193): ticking Screws shows
+#    their rows.
+sleep 800
+idle-pick-places
+mark
+dblclick-pick 'face F2[.]b0/'
+wait-log '^Mount Component: editing the mount of .* [(]100( mm)? from a, drill hole[(]s[)], no screws[)]$' 30
+wait-log '^Inspect Mount Component: mount Bracket on .* from a 100: drill M8, drill M8, drill M8, drill M8$' 30
+wait-idle
+expect-widget-property input_screw visible false
+qt-choice input_size 'M5'
+wait-idle
+button '.*' input_screws
+wait-idle
+expect-widget-property input_screw visible true
+expect-widget-property input_washer visible true
+expect-widget-property input_nut visible true
+expect-widget-property input_length visible true
+# The library has no washer.
+button '.*' input_washer
+wait-idle
+mark
+click-logged '^Panel Mount Component input screw at '
+wait-log '^Part picker opened: [0-9]+ parts for build[.]mount$' 30
+wait-log '^Part picker tile test-profiles/cap-screw-test.* at ' 30
+focus-dialog '^Component Picker - Screw$'
+button '.*' partPickerPin
+wait-log '^Part picker pinned on$' 10
+mark
+dialog-click-logged '^Part picker tile test-profiles/cap-screw-test.* at '
+wait-log '^Part picker chose test-profiles/cap-screw-test' 30
+wait-log '^Inspect Mount Component: mount Bracket on .* from a 100: drill M5 x16, drill M5 x16, drill M5 x16, drill M5 x16$' 30
+focus-main
+wait-idle
+# Screws off closes the picker, also a pinned one: no screw is chosen for
+# rows that are hidden. On again: the rows as they were.
+mark
+button '.*' input_screws
+wait-log '^Part picker closed: build[.]mount hides screw$' 10
+wait-log '^Inspect Mount Component: mount Bracket on .* from a 100: drill M5, drill M5, drill M5, drill M5$' 30
+wait-idle
+expect-widget-property input_screws checked false
+expect-widget-property input_screw visible false
+expect-widget-property input_washer visible false
+expect-widget-property input_size visible true
+mark
+button '.*' input_screws
+wait-log '^Inspect Mount Component: mount Bracket on .* from a 100: drill M5 x16, drill M5 x16, drill M5 x16, drill M5 x16$' 30
+wait-idle
+expect-widget-property input_screw visible true
+expect-widget-property input_washer checked false
+mark
+key Return
+wait-log '^Mount Component: the mount of .* edited, 4 hole[(]s[)], 4 hardware$' 60
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'mounts.0.mount.hardware.screw_part' '^[{].+[}]$'
+mark
+command edit.undo
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'mounts.0.mount.hardware' '^null$'
 expect-model-text '{"query": "build_mounts"}' 'count' '^1$'
 
 # Mount closed the panel; one undo takes the mount back.

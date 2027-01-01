@@ -1607,6 +1607,7 @@ mod tests {
 
     impl Kernel for Faces {
         type Shape = MockShape;
+        type Instances = mitcad_model::instances::Here;
 
         fn extrude(&self, _: &mitcad_model::ExtrudeSpec<'_>) -> Result<MockShape, KernelError> {
             Err(KernelError::Unsupported("extrude"))

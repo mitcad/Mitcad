@@ -1,0 +1,255 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Both arcs of a boss's foot across a rim, or of a hole's mouth across a round valley, are
+chamfered at once alike wherever the wall's seam lies, also close to where they cross the rim
+(mitcad#7160, after 7131, 7150, 7268 and 8074).
+
+The case: a boss of radius 8 on the rim, of radius 20, between a flat top and a cone falling
+away from it by 16 degrees, both arcs chamfered by 1. They cross the rim at 101.5 and 258.5
+degrees. With the boss's seam from 103.2 to 110 degrees, and at the mirrored places, "compute of
+chamfer failed"; from 257.6 to 257.8 and from 258.3 to 258.7 the body was not valid.
+
+1. ChFi3d_IntTraces looks for the crossing of the two contacts on the wall and prolongs each by a
+   twentieth of its length, at most by 0.1 in its parameters. The crossing lies 0.043 rad past
+   the end of the flat side's contact (0.34 mm of a bevel 1.41 wide). A stripe cut at the seam
+   beside the corner is joined over it and split again four widths further back
+   (AnalyticAcrossSeamAtEnd): that end piece's contact is 0.78 rad long with the seam at 107
+   degrees and was prolonged by 0.039, 0.86 and by 0.043 with the seam at 112. So the length of a
+   piece decided whether the corner was found.
+   ChFi3d_ReachAtCorner, new: at the corner's end a contact that is a straight line in its
+   face's parameters is prolonged by the blend's width: the crossing lies about that far from the
+   vertex at most. A straight line runs on as itself, so the crossing found is exact. The limit
+   of 0.1 stays where the contact may leave its face, since a corner beyond the common face is
+   made another way, after this search has failed. A contact that runs round a wall with the
+   whole turn in its face cannot leave it, and has a quarter of the turn as its limit: at 25
+   degrees a bevel by 2, 0.35 rad wide, crosses 0.106 past the end. An approximated contact,
+   which leaves the blend past its end, is prolonged as before.
+2. The bevel that runs on over the rim (7131) is cut by the flat top from the other bevel's
+   contact to the rim: here over 0.0062 mm. The intersection was walked in steps no longer than
+   its points scatter, and the curve through them ran back on itself (0.0051, 0.0048 and 0.0052
+   along). Whether the checker saw the top's outline cross itself went by the sections of the
+   walked bevel, which start at the seam.
+   ChFi3d_CutAlongChord, new: where the chord of that cut lies on both surfaces within tolapp3d,
+   the tolerance the intersection itself is asked for, the chord is the cut. It does here within
+   0.00004; the walked curve had 0.0005. On a wall of radius 8 a chord bows by that tolerance at
+   0.08 mm; a longer cut is intersected as before. Its curve on each surface goes through the
+   feet of its points, as the bevel's surface run on past its contact has no even speed.
+
+Neither step catches an exception; where one does not apply, the corner goes on as before and
+reports its own failure.
+
+Tests, cases and measurements:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7160.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -1852,6 +1852,64 @@
+   return aMove[0] != 0. || aMove[1] != 0.;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_ReachAtCorner
++// purpose  : How far the trace of theFd's contact on side theS is prolonged
++//            past its end theIsFirst at a corner to look for its crossing
++//            with the other blend's, in the trace's parameters; theDelta, a
++//            part of the trace's length, where nothing more is known. The
++//            crossing lies up to about the blend's width past that end,
++//            however long the piece is: a chamfer cut in two near the corner
++//            for the seam of a boss's wall left its end piece too short for a
++//            twentieth of it to reach the crossing (mitcad#7160). A contact
++//            that is a straight line in its face's parameters runs on as
++//            what it is, so it is prolonged by that width: at most by theMax,
++//            as a long one is, but for a contact that runs round a wall with
++//            the whole turn in its face. That one cannot leave the face, and a
++//            quarter of the turn is its limit. An approximated contact is
++//            prolonged by theDelta only: past its end it leaves the blend.
++//=======================================================================
++
++static double ChFi3d_ReachAtCorner(const occ::handle<ChFiDS_SurfData>& theFd,
++                                   const int                           theS,
++                                   const bool                          theIsFirst,
++                                   const TopoDS_Face&                  theFace,
++                                   const double                        theDelta,
++                                   const double                        theMax)
++{
++  const ChFiDS_FaceInterference& aFi = theFd->Interference(theS);
++  if (theFace.IsNull() || !aFi.PCurveOnFace()->IsKind(STANDARD_TYPE(Geom2d_Line)))
++  {
++    return theDelta;
++  }
++  gp_Pnt2d aUV;
++  gp_Vec2d aT;
++  aFi.PCurveOnFace()->D1(aFi.Parameter(theIsFirst), aUV, aT);
++  gp_Pnt aP;
++  gp_Vec aDU, aDV;
++  const BRepAdaptor_Surface aS(theFace);
++  aS.D1(aUV.X(), aUV.Y(), aP, aDU, aDV);
++  const double aSpeed = (aDU * aT.X() + aDV * aT.Y()).Magnitude();
++  const double aWidth = theFd->Vertex(theIsFirst, 1).Point().Distance(theFd->Vertex(theIsFirst, 2).Point());
++  if (aSpeed <= gp::Resolution())
++  {
++    return theDelta;
++  }
++  // (A line's parameter is its length in the face's parameters.)
++  double aMax = theMax;
++  if (aS.IsUPeriodic() && std::abs(aT.Y()) <= Precision::PConfusion()
++      && aS.LastUParameter() - aS.FirstUParameter() >= aS.UPeriod() - Precision::PConfusion())
++  {
++    aMax = 0.25 * aS.UPeriod();
++  }
++  else if (aS.IsVPeriodic() && std::abs(aT.X()) <= Precision::PConfusion()
++           && aS.LastVParameter() - aS.FirstVParameter() >= aS.VPeriod() - Precision::PConfusion())
++  {
++    aMax = 0.25 * aS.VPeriod();
++  }
++  return std::max(theDelta, std::min(aMax, aWidth / aSpeed));
++}
++
+ //=================================================================================================
+ 
+ bool ChFi3d_IntTraces(const occ::handle<ChFiDS_SurfData>& fd1,
+@@ -1905,7 +1963,9 @@
+   }
+   else
+   {
+-    C1.Load(pcf1, first - delta, last + delta);
++    // (At the corner's end as far as its blend is wide, mitcad#7160.)
++    const double aReach = enlarge ? ChFi3d_ReachAtCorner(fd1, jf1, sens1 == 1, theFace, delta, 0.1) : 0.;
++    C1.Load(pcf1, first - (sens1 == 1 ? aReach : delta), last + (sens1 == 1 ? delta : aReach));
+   }
+   double first1 = pcf1->FirstParameter(), last1 = pcf1->LastParameter();
+ 
+@@ -1937,7 +1997,8 @@
+   }
+   else
+   {
+-    C2.Load(fd2->Interference(jf2).PCurveOnFace(), first - delta, last + delta);
++    const double aReach = enlarge ? ChFi3d_ReachAtCorner(fd2, jf2, sens2 == 1, theFace, delta, 0.1) : 0.;
++    C2.Load(pcf2, first - (sens2 == 1 ? aReach : delta), last + (sens2 == 1 ? delta : aReach));
+   }
+   double first2 = pcf2->FirstParameter(), last2 = pcf2->LastParameter();
+ 
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+@@ -38,6 +38,7 @@
+ #include <Extrema_POnSurf.hxx>
+ #include <Geom2d_Curve.hxx>
+ #include <Geom2dAdaptor_Curve.hxx>
++#include <Geom2dAPI_Interpolate.hxx>
+ #include <Geom_BSplineSurface.hxx>
+ #include <Geom_BoundedCurve.hxx>
+ #include <Geom_Curve.hxx>
+@@ -51,6 +52,7 @@
+ #include <gp_Pnt2d.hxx>
+ #include <Standard_NotImplemented.hxx>
+ #include <NCollection_Array1.hxx>
++#include <NCollection_HArray1.hxx>
+ #include <TopAbs.hxx>
+ #include <TopAbs_Orientation.hxx>
+ #include <TopAbs_ShapeEnum.hxx>
+@@ -1700,6 +1702,90 @@
+ }
+ 
+ //=======================================================================
++// function : ChFi3d_CutAlongChord
++// purpose  : The cut of the surfaces theS1 and theS2 from the point at
++//            theFrom to that at theTo (the parameters on theS1, then on
++//            theS2, as in ChFi3d_ComputeCurves), where it is so short that
++//            its chord lies on both surfaces within theTol: that chord, theC,
++//            with its curves on the two, thePC1 and thePC2, and what they
++//            deviate by, theTolReached. The intersection of two bevels' ends
++//            a few micrometres apart was walked in steps as long as its own
++//            scatter, and the curve through its points ran back on itself:
++//            a wire that crosses itself, as the seam of the boss put the
++//            sections of the walked bevel (mitcad#7160). Returns whether the
++//            cut is so short; the curves are set only then.
++//=======================================================================
++
++static bool ChFi3d_CutAlongChord(const occ::handle<Adaptor3d_Surface>& theS1,
++                                 const occ::handle<Adaptor3d_Surface>& theS2,
++                                 const NCollection_Array1<double>&     theFrom,
++                                 const NCollection_Array1<double>&     theTo,
++                                 const double                          theTol,
++                                 occ::handle<Geom_Curve>&              theC,
++                                 occ::handle<Geom2d_Curve>&            thePC1,
++                                 occ::handle<Geom2d_Curve>&            thePC2,
++                                 double&                               theTolReached)
++{
++  const gp_Pnt a       = theS1->Value(theFrom(1), theFrom(2));
++  const gp_Pnt b       = theS1->Value(theTo(1), theTo(2));
++  const double aLength = a.Distance(b);
++  if (aLength <= Precision::Confusion())
++  {
++    return false;
++  }
++  const occ::handle<Geom_Curve> aC = new Geom_TrimmedCurve(new Geom_Line(a, gp_Dir(gp_Vec(a, b))), 0., aLength);
++  // The chord's curve on each surface goes through the feet of its points: a
++  // bevel run on past its contact (ChFi3d_BevelPastContact) is not run on at
++  // an even speed, and straight in its parameters the curve lay 0.0004 beside
++  // a chord of 0.006.
++  constexpr int                              aNb    = 8;
++  const occ::handle<Adaptor3d_Surface>       aS[2]  = {theS1, theS2};
++  occ::handle<Geom2d_Curve>                  aPC[2];
++  occ::handle<NCollection_HArray1<double>>   aAt    = new NCollection_HArray1<double>(1, aNb + 1);
++  for (int k = 0; k < 2; k++)
++  {
++    const gp_XY aUV1(theFrom(2 * k + 1), theFrom(2 * k + 2)), aUV2(theTo(2 * k + 1), theTo(2 * k + 2));
++    occ::handle<NCollection_HArray1<gp_Pnt2d>> aFeet = new NCollection_HArray1<gp_Pnt2d>(1, aNb + 1);
++    Extrema_GenLocateExtPS                     aFoot(*aS[k], Precision::PConfusion(), Precision::PConfusion());
++    for (int i = 0; i <= aNb; i++)
++    {
++      const double t = aLength * i / aNb;
++      gp_Pnt2d     q(aUV1 + (aUV2 - aUV1) * (double(i) / aNb));
++      if (i > 0 && i < aNb)
++      {
++        aFoot.Perform(aC->Value(t), q.X(), q.Y());
++        if (!aFoot.IsDone() || aFoot.SquareDistance() > theTol * theTol)
++        {
++          return false;
++        }
++        double u = 0., v = 0.;
++        aFoot.Point().Parameter(u, v);
++        q.SetCoord(u, v);
++      }
++      aFeet->SetValue(i + 1, q);
++      aAt->SetValue(i + 1, t);
++    }
++    Geom2dAPI_Interpolate anInter(aFeet, aAt, false, Precision::PConfusion());
++    anInter.Perform();
++    if (!anInter.IsDone())
++    {
++      return false;
++    }
++    aPC[k] = anInter.Curve();
++  }
++  const double aReached = ChFi3d_EvalTolReached(theS1, aPC[0], theS2, aPC[1], aC);
++  if (aReached > theTol)
++  {
++    return false;
++  }
++  theC          = aC;
++  thePC1        = aPC[0];
++  thePC2        = aPC[1];
++  theTolReached = std::max(theTol, aReached);
++  return true;
++}
++
++//=======================================================================
+ // function : ChFi3d_BevelPastContact
+ // purpose  : The surface of a chamfer (theFd) that was walked, a B-spline
+ //            that ends in its contacts, run on past the one on its side theS
+@@ -2784,6 +2870,11 @@
+                            PGc2);
+       tolreached = std::max(tolapp3d, ChFi3d_EvalTolReached(HF, PGc1, BigHS, PGc2, Gc));
+     }
++    else if (aNearRunsOver
++             && ChFi3d_CutAlongChord(HF, BigHS, Pardeb, Parfin, tolapp3d, Gc, PGc1, PGc2, tolreached))
++    {
++      // (So short a cut is its chord, mitcad#7160.)
++    }
+     else if (!ChFi3d_ComputeCurves(HF,
+                               BigHS,
+                               Pardeb,

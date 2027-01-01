@@ -70,7 +70,12 @@ processors are busy than the machine has cores (`/proc/stat`), the clock
 moves more slowly by the share of them that share a core, down to half
 (`SHARED_CORE_SPEED`) when all are busy (a pattern that took 34 s alone
 took 66 s of the time it ran beside 32 busy processes on 16 cores of two
-logical processors). So on an idle machine the times are the wall
+logical processors). Between two measurements the clock moves at the share
+last measured, so when the load grows it has run ahead of what is then
+measured; it goes on at half its share (`PACE_CATCH_UP`) until the measured
+time has come up to it, and never stands still: a time limit that starts
+there passes too (it did not while the clock stood, for 0.1 s and longer, and
+an item given a microsecond was tried). So on an idle machine the times are the wall
 clock's, as before, and beside other work an import decides as it would
 alone: before, the wall clock let the load decide between routes (a
 thread's offset of the faces it sizes past its 2 s, a definition of 14 s
@@ -583,6 +588,22 @@ mitcad#95), and the import is the same as with one thread, only faster:
   `BRepFilletAPI_MakeFillet::Add`, which no progress range reaches, went
   round the chain for hours, and the import, waiting for the worker, never
   finished. The OCCT port's patch 0840 ends that walk.
+- **A pattern along the file's vectors** (W-782). A rectangular pattern
+  along entities has a second definition along the stored vectors. Where both
+  run the same way (`Candidate::along_vectors`) no worker evaluates it ahead,
+  and it waits behind the first one when that has given way at its share
+  (`Turns::waits_behind`); it is tried once that one has failed. On a full
+  machine the two of item 19 of `0e1db50b` (1,224 holes in a plate, a body of
+  4,868 faces) shared the processors for 40 s and the item's 60 s ran out
+  (121 s of the wall clock). On nodes less full it took 39.64 s with both and
+  39.04 s with one, so the second one costs time only where processors are
+  short. Of the 39.04 s the holes' union takes 7.3 s, the cut 21.1 s (its
+  section edges 10.0 s of that) and the faces joined after it 10.8 s.
+- **The trace's times.** `its thread at work for ... s` behind a definition
+  evaluated ahead is the processor time of its own thread (the kernel's
+  threads are not counted). A copy's `... s of evaluation` is the import's
+  clock's, which leaves out the load beside the import, with the wall
+  clock's in brackets where it is notably longer.
 - **What stays on the import's thread.** The second round of definitions
   that gave way, the approximate definition taken after a loose match,
   the next history state's fillet and chamfer edge guesses (`Guesses`,
@@ -5839,7 +5860,8 @@ now:
   a comparison between its steps only. It now runs on a thread of its own
   (`Kernel::compare_shapes`) and is given up 20 s past them; its body is
   reported as not measured. Until then it is progress
-  (`Progress::bounded_call`), also under a shorter hang limit.
+  (`Progress::bounded_call`), also under a shorter hang limit and however
+  slowly the import's clock moves under a load.
 - **The documents took the design's time.** The gap before try 1 was their
   imports; their trace lines named the package's label, so the script left them
   out. They now carry the design's name. The documents get at most half of the

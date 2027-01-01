@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+# The orbit of pointer-frames.mitcad-ui (mitcad#8159) on an assembly of 240
+# bodies (motion-relief.json), whose frames take their time themselves.
+expect-ever 'View area'
+wait-idle 60
+key F6
+wait-idle 60
+mark
+pointer-frames orbit 35 50 65 50
+wait-log '^View drawn in full after its motion: ' 30
+expect-never 'TestDriver: FAIL'

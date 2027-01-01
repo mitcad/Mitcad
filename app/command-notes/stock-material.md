@@ -14,9 +14,9 @@ values are texts of the panel only (`app/cam/CamStockMaterials.hpp`):
 
 | Value | Row |
 |---|---|
-| `from_body` | **From Body (Aluminum)**, first; **From Body** without a material |
+| empty | **Not given**, first: clears the material (`null`, in a new setup too) |
+| `from_body` | **From Body (Aluminum)**; **From Body** without a material, and while Not given is chosen |
 | `design/<id>`, `mitcad/<id>`, `user/<id>`, `project/<id>` | the machined materials under their places' headings; the list of the machine's kind in the shop's cutting data first, under *Your shop's materials for mills* or *… for routers* |
-| empty | **Not given**, only in a setup of before that has none, until another is picked |
 
 - Materials without a cutting group are left out of the picker (glass, a
   material whose Machining is Not Set); From Body may still give one, with its
@@ -33,7 +33,7 @@ values are texts of the panel only (`app/cam/CamStockMaterials.hpp`):
 - A library's material goes with the command as `library` and `project`; the
   model copies it in within the same undo step.
 - Logs: `CAM setup panel: stock material from_body`, `CAM setup panel: stock
-  material mitcad/steel_1040 picked`, and the note as every note's:
+  material mitcad/steel_1040 picked`, `… not_given picked`, and the note as every note's:
   `Panel New Setup note stock_material_note: Steel 1040, picked by hand [From
   Body] (warning: The stock is Steel 1040, but the body is Titanium.)`.
 

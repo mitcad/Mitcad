@@ -13,6 +13,11 @@
 //! way it pulls: the other way round is the mirrored blade, not the same
 //! one turned over, and pulls the same way.
 //!
+//! `used_as` makes it a wind turbine (mitcad#8139): the wind comes from where
+//! the normal points to, and the blades' camber is turned over
+//! ([`shapes::TurnedOver`]); nothing else changes, the names of the faces
+//! least of all.
+//!
 //! **Bodies.** `joined` is one solid; `separate` the hub and each blade, a
 //! body each; `single_blade` the first blade alone. The hub, or the one
 //! solid, is always the feature's body 0 and the blade `n` its body `n`, so
@@ -27,12 +32,13 @@
 //! `blade<n>_root` on the hub's surface.
 
 pub mod blade;
-mod bodies;
+pub(in crate::features) mod bodies;
 pub mod definition;
 mod laws;
 mod outline;
 /// What the panel and the `propeller_blade` query show of a propeller.
 pub mod report;
+mod shapes;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -58,7 +64,8 @@ use crate::transform::Transform;
 use blade::Blade;
 pub(super) use definition::number_stations;
 pub use definition::{
-    BladeSection, BladeStation, BladeTip, HubTransition, PropellerOutput, Rotation, next_station_id,
+    BladeSection, BladeStation, BladeTip, HubTransition, PropellerOutput, PropellerUse, Rotation,
+    next_station_id,
 };
 
 /// The mount frame a propeller's result keeps: the middle of its hub as the
@@ -70,7 +77,7 @@ const ONE_RADIUS: &str =
 const NO_ANGLE: &str = "a blade without a constant pitch needs a blade angle at every station that \
                         is not round";
 
-fn standard<P>() -> TrailingEdge<P> {
+pub(in crate::features) fn standard<P>() -> TrailingEdge<P> {
     TrailingEdge::Standard
 }
 
@@ -85,14 +92,14 @@ fn map_profile<P, Q, E>(
     profile.map_params("profile", f).map(Box::new)
 }
 
-fn map_stations<P, Q, E>(
+pub(in crate::features) fn map_stations<P, Q, E>(
     stations: &[BladeStation<P>],
     f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
 ) -> Result<Vec<BladeStation<Q>>, E> {
     stations.iter().map(|s| s.map_params(f)).collect()
 }
 
-fn map_trailing_edge<P, Q, E>(
+pub(in crate::features) fn map_trailing_edge<P, Q, E>(
     edge: &TrailingEdge<P>,
     f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
 ) -> Result<TrailingEdge<Q>, E> {
@@ -121,6 +128,9 @@ pub struct PropellerDef<P = ParamId> {
     pub start_angle: Option<P>,
     #[serde(default, skip_serializing_if = "Rotation::is_default")]
     pub rotation: Rotation,
+    /// A propeller, or a wind turbine (mitcad#8139).
+    #[serde(default, skip_serializing_if = "PropellerUse::is_default")]
+    pub used_as: PropellerUse,
     /// The circle the blades sweep, their tips included.
     pub diameter: P,
     /// How many blades.
@@ -151,6 +161,11 @@ pub struct PropellerDef<P = ParamId> {
     pub trailing_edge: TrailingEdge<P>,
     #[serde(default = "flat", skip_serializing_if = "BladeTip::is_flat")]
     pub tip: BladeTip<P>,
+    /// The blade is nowhere thinner than this but in its round nose, its
+    /// trailing edge and its tip included (mitcad#8138). Left out: as thin
+    /// as its sections are.
+    #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+    pub least_thickness: Option<P>,
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub transition: Option<HubTransition<P>>,
     /// Rounds the edges between the hub and the blades of one joined solid.
@@ -181,6 +196,7 @@ impl<P> PropellerDef<P> {
             center: with(map_center),
             start_angle: option,
             rotation: copy,
+            used_as: copy,
             diameter: param,
             count: param,
             hub_diameter: param,
@@ -192,6 +208,7 @@ impl<P> PropellerDef<P> {
             twist_axis_ratio: option,
             trailing_edge: with(map_trailing_edge),
             tip: map,
+            least_thickness: option,
             transition: with(map_transition),
             blend_radius: option,
             output: copy,
@@ -204,57 +221,62 @@ impl<P> PropellerDef<P> {
 
     /// What the definition must be whatever its values are.
     fn check_stations(&self) -> Result<(), String> {
-        if self.stations.len() < 2 {
-            return Err("a blade needs two stations or more".to_owned());
-        }
-        let mut ids = BTreeSet::new();
-        for station in &self.stations {
-            if !definition::valid_id(&station.id) {
-                return Err(format!(
-                    "a station's id is a lowercase letter and then lowercase letters, digits and \
+        check_blade(&self.stations, self.pitch.is_some())
+    }
+}
+
+/// Whether `stations` make a blade whatever their values are; `pitched`:
+/// one of a constant pitch.
+pub(in crate::features) fn check_blade<P>(
+    stations: &[BladeStation<P>],
+    pitched: bool,
+) -> Result<(), String> {
+    if stations.len() < 2 {
+        return Err("a blade needs two stations or more".to_owned());
+    }
+    let mut ids = BTreeSet::new();
+    for station in stations {
+        if !definition::valid_id(&station.id) {
+            return Err(format!(
+                "a station's id is a lowercase letter and then lowercase letters, digits and \
                      underscores, at most 32 of them, not {:?}",
-                    station.id
-                ));
-            }
-            if !ids.insert(&station.id) {
-                return Err(format!("station {} is listed more than once", station.id));
-            }
-            if station.radius.is_some() == station.radius_ratio.is_some() {
-                return Err(ONE_RADIUS.to_owned());
-            }
-            if self.pitch.is_some() && station.blade_angle.is_some() {
-                return Err(
-                    "a propeller has a constant pitch or blade angles at its stations, not both"
-                        .to_owned(),
-                );
-            }
-            if station.section.is_circle() {
-                if station.blade_angle.is_some() {
-                    return Err("a round station takes no blade angle".to_owned());
-                }
-            } else if self.pitch.is_none() && station.blade_angle.is_none() {
-                return Err(NO_ANGLE.to_owned());
-            }
+                station.id
+            ));
         }
-        let round = self
-            .stations
-            .iter()
-            .take_while(|s| s.section.is_circle())
-            .count();
-        if self.stations[round..].iter().any(|s| s.section.is_circle()) {
+        if !ids.insert(&station.id) {
+            return Err(format!("station {} is listed more than once", station.id));
+        }
+        if station.radius.is_some() == station.radius_ratio.is_some() {
+            return Err(ONE_RADIUS.to_owned());
+        }
+        if pitched && station.blade_angle.is_some() {
             return Err(
-                "round stations come first, at the blade's root: a station farther in is not round"
+                "a propeller has a constant pitch or blade angles at its stations, not both"
                     .to_owned(),
             );
         }
-        if !matches!(
-            self.stations.last().map(|s| &s.section),
-            Some(BladeSection::Airfoil { .. })
-        ) {
-            return Err("the blade's last station must be an airfoil".to_owned());
+        if station.section.is_circle() {
+            if station.blade_angle.is_some() {
+                return Err("a round station takes no blade angle".to_owned());
+            }
+        } else if !pitched && station.blade_angle.is_none() {
+            return Err(NO_ANGLE.to_owned());
         }
-        Ok(())
     }
+    let round = stations
+        .iter()
+        .take_while(|s| s.section.is_circle())
+        .count();
+    if stations[round..].iter().any(|s| s.section.is_circle()) {
+        return Err(
+            "round stations come first, at the blade's root: a station farther in is not round"
+                .to_owned(),
+        );
+    }
+    if stations.last().is_none_or(|s| s.section.is_round()) {
+        return Err("the blade's last station must be an airfoil or a curved plate".to_owned());
+    }
+    Ok(())
 }
 
 impl PropellerDef {
@@ -273,8 +295,10 @@ impl PropellerDef {
 
 /// A definition's blade with the places its faces go through, everything
 /// about it checked that needs no kernel.
-struct Laid {
-    blade: Blade,
+pub(in crate::features) struct Laid {
+    pub(in crate::features) blade: Blade,
+    /// Each blade's angle from the first one, radians.
+    pub(in crate::features) angles: Vec<f64>,
     nodes: Vec<f64>,
     /// The node where the round shank's faces end ([`Blade::shank`]).
     shank: Option<usize>,
@@ -282,12 +306,25 @@ struct Laid {
 
 impl Laid {
     fn new(values: &PropellerDef<f64>) -> Result<Self, String> {
-        let blade = Blade::new(values)?;
-        blade.check_clearance()?;
+        Self::of(Blade::new(values)?)
+    }
+
+    /// Of equally spaced blades.
+    pub(in crate::features) fn of(blade: Blade) -> Result<Self, String> {
+        let turn = std::f64::consts::TAU / f64::from(blade.count);
+        let angles = (0..blade.count).map(|m| f64::from(m) * turn).collect();
+        Self::at(blade, angles)
+    }
+
+    /// Of blades at `angles`, one each, the first 0 and rising within a
+    /// turn.
+    pub(in crate::features) fn at(blade: Blade, angles: Vec<f64>) -> Result<Self, String> {
+        blade.check_clearance(&angles)?;
         let nodes = blade.nodes()?;
         let shank = blade.shank(&nodes);
         Ok(Self {
             blade,
+            angles,
             nodes,
             shank,
         })
@@ -295,7 +332,7 @@ impl Laid {
 }
 
 /// The frame with its x axis along the first blade.
-fn turned(frame: &SketchFrame, angle: f64) -> SketchFrame {
+pub(in crate::features) fn turned(frame: &SketchFrame, angle: f64) -> SketchFrame {
     let (sin, cos) = angle.sin_cos();
     SketchFrame {
         origin: frame.origin,
@@ -305,7 +342,7 @@ fn turned(frame: &SketchFrame, angle: f64) -> SketchFrame {
 }
 
 /// A frame as a mount frame: its axes as the columns.
-fn frame_transform(frame: &SketchFrame) -> Transform {
+pub(in crate::features) fn frame_transform(frame: &SketchFrame) -> Transform {
     let normal = frame.normal();
     Transform {
         linear: std::array::from_fn(|i| [frame.x_axis[i], frame.y_axis[i], normal[i]]),

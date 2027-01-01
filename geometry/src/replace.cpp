@@ -64,6 +64,7 @@
 #include <NCollection_DataMap.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
+#include <NCollection_Map.hxx>
 #include <Precision.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <Standard_Failure.hxx>
@@ -90,7 +91,9 @@
 #include "face_join.hpp"
 #include "face_select.hpp"
 #include "history.hpp"
+#include "invalid_result.hpp"
 #include "shell_cavity.hpp"
+#include "surface_ends.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry::detail {
@@ -213,11 +216,12 @@ std::optional<double> ruling_fold(const occ::handle<Geom_BSplineSurface>& surfac
   return nearest;
 }
 
-// A curve that ends (not closed) continued `length` past each end with
-// matching tangents, as a B-spline; null for a closed curve or where it
-// cannot be continued.
+// A curve that ends (not closed, nor its ends in one place: ends_meet, or it
+// would run on over itself) continued `length` past each end with matching
+// tangents, as a B-spline; null for any other curve or where it cannot be
+// continued.
 occ::handle<Geom_Curve> continued_curve(const occ::handle<Geom_Curve>& curve, double length) {
-  if (curve.IsNull() || curve->IsClosed() || curve->IsPeriodic() || Precision::IsInfinite(curve->FirstParameter()) ||
+  if (curve.IsNull() || ends_meet(curve) || Precision::IsInfinite(curve->FirstParameter()) ||
       Precision::IsInfinite(curve->LastParameter())) {
     return occ::handle<Geom_Curve>();
   }
@@ -251,8 +255,8 @@ occ::handle<Geom_Curve> continued_curve(const occ::handle<Geom_Curve>& curve, do
 // B-spline continues with matching tangents; one that runs straight that
 // way only half the way to where its straight lines come together, as a
 // cone up to its apex: ruling_fold). Directions in which the surface closes
-// on itself stay as they are. The face itself when the surface cannot be
-// continued. With `along_curve` (replace_by_slab's `along_curves`,
+// on itself, by its own word or measured (ends_meet), stay as they are. The
+// face itself when the surface cannot be continued. With `along_curve` (replace_by_slab's `along_curves`,
 // mitcad#6385), a surface of linear extrusion whose curve ends (a pad's or
 // a pocket's side on a piece of a sketch spline) is continued along the
 // curve too, `reach` past each end with matching tangents; without it such
@@ -308,8 +312,8 @@ TopoDS_Face extended(const TopoDS_Face& face, const Bnd_Box& around, bool along_
       // Extended on a copy: the body's surface stays as it is.
       occ::handle<Geom_BoundedSurface> bounded =
           occ::down_cast<Geom_BoundedSurface>(geometry->Copy());
-      const bool u_closed = geometry->IsUClosed() || geometry->IsUPeriodic();
-      const bool v_closed = geometry->IsVClosed() || geometry->IsVPeriodic();
+      const bool u_closed = ends_meet(geometry, true);
+      const bool v_closed = ends_meet(geometry, false);
       // How far each end is continued: `reach`, or where the surface runs
       // straight that way, half the way to where its straight lines come
       // together (mitcad#5871). Measured on the surface as it is: the
@@ -343,6 +347,13 @@ TopoDS_Face extended(const TopoDS_Face& face, const Bnd_Box& around, bool along_
         if (!v_closed && v_length > Precision::Confusion()) {
           GeomLib::ExtendSurfByLength(bounded, v_length, 1, false, after);
         }
+      }
+      // (After the other direction is extended, which computes the rows anew.)
+      if (u_closed) {
+        say_closed(bounded, true);
+      }
+      if (v_closed) {
+        say_closed(bounded, false);
       }
       geometry = bounded;
       geometry->Bounds(a0, a1, b0, b1);
@@ -1387,37 +1398,7 @@ void trace_validity(const std::string& step, const TopoDS_Shape& shape) {
                           ", " + box_text(faces_of.FindKey(e)));
     }
   }
-  const TopoDS_Shape face_shape = finding->face();
-  if (face_shape.IsNull()) {
-    return;
-  }
-  const TopoDS_Face face = TopoDS::Face(face_shape);
-  const BRepAdaptor_Surface surface(face, false);
-  double u0 = 0, u1 = 0, v0 = 0, v1 = 0;
-  BRepTools::UVBounds(face, u0, u1, v0, v1);
-  char text[256];
-  std::snprintf(text, sizeof text, "region: its face: surface type %d, u %.6f..%.6f, v %.6f..%.6f, area %.6f mm2, ",
-                static_cast<int>(surface.GetType()), u0, u1, v0, v1, face_area(face));
-  detail::shell_trace(text + box_text(face));
-  for (TopExp_Explorer w(face, TopAbs_WIRE); w.More(); w.Next()) {
-    detail::shell_trace("region: a wire");
-    for (TopExp_Explorer e(w.Current(), TopAbs_EDGE); e.More(); e.Next()) {
-      const TopoDS_Edge edge = TopoDS::Edge(e.Current());
-      double first = 0, last = 0;
-      const occ::handle<Geom2d_Curve> curve = BRep_Tool::CurveOnSurface(edge, face, first, last);
-      if (curve.IsNull()) {
-        detail::shell_trace("region:   an edge with no curve on the face, " + box_text(edge));
-        continue;
-      }
-      const bool forward = edge.Orientation() != TopAbs_REVERSED;
-      const gp_Pnt2d a = curve->Value(forward ? first : last);
-      const gp_Pnt2d b = curve->Value(forward ? last : first);
-      std::snprintf(text, sizeof text, "region:   edge (%.6f, %.6f) -> (%.6f, %.6f)%s%s, ", a.X(), a.Y(), b.X(),
-                    b.Y(), BRep_Tool::IsClosed(edge, face) ? " seam" : "",
-                    BRep_Tool::Degenerated(edge) ? " degenerate" : "");
-      detail::shell_trace(text + box_text(edge));
-    }
-  }
+  detail::tell_finding(*finding, [](const std::string& line) { detail::shell_trace("region: " + line); });
 }
 
 // The part of a cell of the second division that runs on past the target
@@ -1584,7 +1565,9 @@ ShapePtr bounded_by(const std::vector<Shape::NamedFace>& faces) {
 
 } // namespace
 
-TopoDS_Face continued_face(const TopoDS_Face& face, const Bnd_Box& around) { return extended(face, around); }
+TopoDS_Face continued_face(const TopoDS_Face& face, const Bnd_Box& around, bool along_curve) {
+  return extended(face, around, along_curve);
+}
 
 ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const Tool& target,
                          const std::string& name, bool name_walls, bool trim_behind, bool whole_cells,
@@ -3396,17 +3379,29 @@ ShapePtr rounded_again(const Shape& joined, const Shape& part, const std::vector
     if (!found) {
       continue;
     }
-    const TopoDS_Edge& edge = copy->edge(e);
-    // An edge of a tangent chain another edge's rounding took is rounded
-    // with it.
-    if (fillet.Contour(edge) == 0) {
-      fillet.Add(found->radius, edge);
-    }
-    added.emplace_back(edge, found);
+    // (Added below, once all are known: the contours stop where the edges of
+    // the foot turn, W-252.)
+    added.emplace_back(copy->edge(e), found);
   }
   if (added.empty()) {
     detail::shell_trace("feature: no edge where the continued walls meet the body to round again");
     throw std::runtime_error(failure);
+  }
+  // The contours stop where their edges turn, as a fillet's do (round_edges):
+  // the arcs of a foot across a slight ridge meet over it. Without that they
+  // are one closed walk, which is not valid or not made where the boss's seam
+  // ends at the ridge (W-252).
+  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> given;
+  for (const auto& [edge, rounding] : added) {
+    given.Add(edge);
+  }
+  fillet.StopChainsAtTurns(given);
+  for (const auto& [edge, rounding] : added) {
+    // An edge of a tangent chain another edge's rounding took is rounded
+    // with it.
+    if (fillet.Contour(edge) == 0) {
+      fillet.Add(rounding->radius, edge);
+    }
   }
   try {
     build(fillet);

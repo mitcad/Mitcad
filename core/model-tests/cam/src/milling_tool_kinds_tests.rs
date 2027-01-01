@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The milling tool kinds no operation cuts with yet (face mills,
+//! The milling tool kinds a drilling does not cut with (face mills,
 //! slot mills, probes...) sit in a machine's library and are put with
 //! `cam_tool_put`, but an operation given one is refused in words; a spot
 //! drill drills. On the mock kernel's box (40 x 30 x 10).

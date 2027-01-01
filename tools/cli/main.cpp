@@ -187,10 +187,13 @@ const char* const kUsage = R"(usage:
       and results in millimetres, newtons and megapascals. --cpu keeps the
       iterative solver off the GPU, which it otherwise uses for a large
       model when one is there.
-      --range solves a propeller, pump, external flow or aircraft study
-      over a range of one or two of the parameters it lists
-      ("Pitch=120 mm:180 mm:5") on a copy of the design: the numbers and
-      curves of each step, or why it has none (JSON). It goes with --cache and --cpu.
+      --range solves a propeller, wind turbine, fan, pump, external flow,
+      aircraft or static study over a range of one or two of the parameters it
+      lists ("Pitch=120 mm:180 mm:5") on a copy of the design: the numbers and
+      curves of each step, or why it has none (JSON). A static study also takes
+      the angle of attack (degrees) or the speed (m/s) of an Aircraft Load, by
+      the load's name: "Air.angle=0:10:5", "Air.speed=8:16:3". It goes with
+      --cache and --cpu.
   mitcad-cli import <file> [--unit-mm N] [--structure components|base] [--open <file.mitcad>]
                     [--annotations all|none] [--save <out.mitcad>] [--json]
       Imports a STEP, IGES, BRep, STL, OBJ or glTF (.glb, .gltf) file as a
@@ -473,7 +476,8 @@ const char* const kUsage = R"(usage:
       whose faces have an inward corner).
   mitcad-cli import-3dm <file.3dm> [--save <out.mitcad>] [--report <report.json>] [--json] [--check]
   mitcad-cli import-3dm --write-test <out.3dm>
-                        [--case block-in-itself|plane-surfaces|block-hidden-layer|block-scaled]
+                        [--case block-in-itself|plane-surfaces|block-hidden-layer|block-scaled|
+                         pole-faces]
       Imports a .3dm model (format versions 5 to 8): its B-reps, extrusions and
       surfaces as bodies built by OCCT, its meshes as mesh bodies; each
       block a component placed by an occurrence per instance, instances
@@ -489,7 +493,8 @@ const char* const kUsage = R"(usage:
       plane-surfaces: three plane surfaces drawn facing up, each kept in
       another of the file's forms; block-hidden-layer: a block with a member
       on a switched-off layer, placed twice; block-scaled: a block placed
-      once at scale 2).
+      once at scale 2; pole-faces: two cones to their apex and a ball with
+      a flat).
 )"
                           // A literal of its own again, for the same limit.
                           R"(  mitcad-cli serp-test-file <out.serp> [--case newer]

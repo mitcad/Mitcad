@@ -3,11 +3,12 @@
 // mitcad#7830): a long beam's picture whole from end to end, its colored faces
 // and texts drawings; a table with a long name within the page's width, its
 // headings again on every page it goes on to; no heading apart from what it is
-// over; on A4 and on Letter.
+// over; the mesh table's words and values whole (mitcad#8158); on A4 and on Letter.
 #include "UnitTests.hpp"
 #include "simulate/ReportPages.hpp"
 #include "simulate/ReportPicture.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -31,6 +32,10 @@
 #include <QString>
 #include <QStringList>
 #include <QTemporaryDir>
+#include <QTextBlock>
+#include <QTextDocument>
+#include <QTextLayout>
+#include <QTextLine>
 #ifdef MITCAD_QT_PDF
 #include <QPdfDocument>
 #include <QPdfSelection>
@@ -120,7 +125,13 @@ QString page() {
                 .arg(row)
                 .arg(name);
   }
-  html += QStringLiteral("</tbody></table>\n<h2>Pictures</h2>\n");
+  html += QStringLiteral("</tbody></table>\n<h2>Mesh</h2>\n<table>\n<thead><tr><th>Body</th><th>Nodes</th><th>Elements</th>"
+                         "<th>Largest element</th><th>Volume against the body's</th><th>Largest node distance</th>"
+                         "<th>Dihedral angles</th><th>Smallest radius ratio</th><th>Slivers</th><th>Faces left out</th>"
+                         "<th>Meshing time</th></tr></thead>\n<tbody>\n<tr><td>Body1</td><td>6083</td><td>3302</td>"
+                         "<td>5\u00a0mm</td><td>0.0001243\u00a0%</td><td>7.161e-15\u00a0mm</td><td>35.26° to 100.4°</td>"
+                         "<td>0.4712 (mean 0.8123)</td><td>0</td><td>0</td><td>0.05123\u00a0s</td></tr>\n"
+                         "</tbody></table>\n<h2>Pictures</h2>\n");
   for (std::size_t k = 0; k < 2; ++k) {
     html += QStringLiteral("<figure><img src=\"%1\" alt=\"\"><figcaption>Picture%2 caption<br>"
                            "<span>palette: Traffic Palette</span></figcaption></figure>\n")
@@ -128,6 +139,30 @@ QString page() {
                 .arg(static_cast<int>(k) + 1);
   }
   return html + QStringLiteral("</body></html>");
+}
+
+// The mesh table's lines as they are laid out: a word of a heading and a value
+// with its unit are each on one line, and no text is wider than the page.
+void checkMeshTable(const ReportPages& pages) {
+  QStringList lines;
+  for (QTextBlock block = pages.document().begin(); block.isValid(); block = block.next()) {
+    const QTextLayout* layout = block.layout();
+    for (int k = 0; k < layout->lineCount(); ++k) {
+      const QTextLine line = layout->lineAt(k);
+      QString text = block.text().mid(line.textStart(), line.textLength());
+      lines << text.remove(QChar(0x2060)).remove(QChar(0x200B)).trimmed();
+      CHECK(line.naturalTextWidth() <= pages.body().width() + 1.0);
+    }
+  }
+  for (const QString& whole : {QStringLiteral("Elements"), QStringLiteral("Dihedral"), QStringLiteral("distance"),
+                               QStringLiteral("Slivers"), QStringLiteral("0.0001243\u00a0%"),
+                               QStringLiteral("7.161e-15\u00a0mm"), QStringLiteral("0.05123\u00a0s")}) {
+    const bool found = std::any_of(lines.begin(), lines.end(), [&whole](const QString& line) { return line.contains(whole); });
+    CHECK(found);
+    if (!found) {
+      std::fprintf(stderr, "report_pages: no line has the whole of %s\n", qPrintable(whole));
+    }
+  }
 }
 
 #ifdef MITCAD_QT_PDF
@@ -209,6 +244,8 @@ void pageTests() {
   const QString a4 = folder.filePath(QStringLiteral("a4.pdf"));
   CHECK(writeReportPdf(pages, a4, QStringLiteral("Beam")).isEmpty());
   CHECK(pages.widestTable() > 0.0 && pages.widestTable() <= pages.body().width() + 1.0);
+  checkMeshTable(pages);
+  CHECK(pages.document().lastBlock().layout()->lineCount() > 0); // the last picture is laid out
   // The scenes behind the faces are the only images.
   QFile file(a4);
   CHECK(file.open(QIODevice::ReadOnly));
@@ -223,15 +260,28 @@ void pageTests() {
                                      QPageLayout::Millimeter));
     pages.layOut(writer, QSizeF(writer.pageLayout().paintRectPixels(writer.resolution()).size()));
     CHECK(pages.widestTable() <= pages.body().width() + 1.0);
+    checkMeshTable(pages);
     QPainter painter(&writer);
     for (int k = 0; k < pages.count(); ++k) {
       CHECK(k == 0 || writer.newPage());
       pages.paint(painter, k);
     }
   }
+  // A table too wide with the smallest letters: its values are broken, and the
+  // pictures after it are there.
+  const QString wide = folder.filePath(QStringLiteral("wide.pdf"));
+  const QString cells = QStringLiteral("<td>0.0001243\u00a0%</td>").repeated(24);
+  ReportPages broken(page().replace(QStringLiteral("<h2>Pictures</h2>"),
+                                    QStringLiteral("<table><tbody><tr>%1</tr></tbody></table>\n<h2>Pictures</h2>").arg(cells)),
+                     pictures);
+  CHECK(writeReportPdf(broken, wide, QStringLiteral("Beam")).isEmpty());
+  // Each of its columns is rounded to whole dots.
+  CHECK(broken.widestTable() <= broken.body().width() + 24.0);
+  CHECK(broken.document().lastBlock().layout()->lineCount() > 0);
 #ifdef MITCAD_QT_PDF
   checkPages(a4, 15.0 / 210.0);
   checkPages(letter, 15.0 / 215.9);
+  checkPages(wide, 15.0 / 210.0);
 #else
   std::fprintf(stderr, "report_pages: no Qt PDF here: the pages are not rendered\n");
 #endif

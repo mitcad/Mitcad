@@ -6,6 +6,7 @@
 // the distance closes it, and the box an offset may reach. Internal to the
 // geometry library; defined in surface_offsets.cpp.
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -60,5 +61,28 @@ inline bool offset_readable(const BRepOffset_MakeOffset& maker) {
 // the smallest radius.
 std::string creased_offset_error(const Shape& body, const std::vector<int>& faces, const std::string& said,
                                  const std::string& feature);
+// The smallest radius of curvature of `face` towards the side `distance`
+// points to (along the face's normal, its orientation applied; against it
+// when negative) where that radius is no more than |distance|: an offset by
+// `distance` reaches or passes the face's center of curvature there and folds
+// back over itself (mitcad#8090). Sampled over the face, its boundary
+// included; none where the face is flatter than that everywhere.
+std::optional<double> tight_radius(const TopoDS_Face& face, double distance);
+
+// Whether `image`, an offset of `face` by `distance`, keeps a place where the
+// offset passed the face's center of curvature: the image's normal is reversed
+// there against the face's. The image's position does not tell it, as each of
+// its points lies `distance` along the face's normal all the same: a cone
+// offset past its axis is the mirrored cone on the other side. A tight place
+// that the kernel trimmed off (the tip of a cone offset inward) is not kept.
+bool keeps_folded(const TopoDS_Face& face, const TopoDS_Face& image, double distance, double tolerance);
+
+// Refuses an offset or wall that passes the center of curvature of face
+// `index` of `body`, in words and with the face painted: `feature` starts the
+// message ("thicken") and `length` names what is too large ("thickness");
+// `radius` is the face's smallest on that side and `reach` how far the offset
+// goes there.
+[[noreturn]] void refuse_tight_face(const Shape& body, int index, double radius, double reach,
+                                    const std::string& feature, const std::string& length);
 
 } // namespace mitcad::geometry::detail

@@ -16,6 +16,9 @@
 //! frame's offsets, never from where the member was last placed: a member
 //! whose joint failed at the size before, or one after the timeline marker
 //! while a sketch is edited, is worked out as well.
+//!
+//! An end cut to a face (mitcad#8196, `features/end_trim.rs`) keeps its
+//! member's section too, in the member's own coordinates.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -56,6 +59,12 @@ fn uncut_box<K: Kernel>(kernel: &K, source: &LibrarySourceDef) -> Option<Boundin
     bounds_of(kernel, &evaluated.bodies)
 }
 
+/// A section's box as an end cut to a face keeps it, `[x min, x max, y min,
+/// y max]` in the member's own coordinates, mm.
+fn section_box(bounds: &BoundingBox) -> [f64; 4] {
+    [bounds.min[0], bounds.max[0], bounds.min[1], bounds.max[1]].map(|v| (v * 1e9).round() / 1e9)
+}
+
 /// A joint side's frame with its shift; None when its frame was changed in
 /// another way.
 fn shifted(side: &Transform, changed: Option<FrameOverride>) -> Option<Transform> {
@@ -82,8 +91,12 @@ impl DocState {
         changed: &BTreeSet<SourceId>,
         result: &Recomputed<K::Shape>,
     ) {
-        let joined = self.features.iter().any(|entry| {
-            matches!(&entry.def, FeatureDef::EdgeFrame(def) if def.meets().next().is_some())
+        let joined = self.features.iter().any(|entry| match &entry.def {
+            FeatureDef::EdgeFrame(def) => {
+                def.meets().next().is_some() || def.trims().next().is_some()
+            }
+            FeatureDef::BoundLength(def) => def.trim.is_some(),
+            _ => false,
         });
         if !joined {
             return;
@@ -94,6 +107,18 @@ impl DocState {
             .filter(|source| changed.contains(&source.id))
             .filter_map(|source| Some((source.id, uncut_box(kernel, source)?)))
             .collect();
+        let trimmed: Vec<(ComponentUid, [f64; 4])> = self
+            .assembly
+            .components
+            .iter()
+            .filter_map(|component| {
+                let source = component.build.as_ref()?.source?;
+                Some((component.uid, section_box(boxes.get(&source)?)))
+            })
+            .collect();
+        for (component, section) in trimmed {
+            self.edit_trim_member(component, &|member| member.section = section);
+        }
         let members: Vec<Member> = self
             .assembly
             .components

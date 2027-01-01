@@ -335,7 +335,8 @@ fn without_components(state: &mut DocState, components: &BTreeSet<ComponentUid>)
 /// color, a new component, Transparent or a folder changes: names, the
 /// active component, the components' colors, the counters new uids come
 /// from, which occurrences are see-through and in which folder
-/// (mitcad#7018), and the folders of sketches and construction geometry.
+/// (mitcad#7018), the folders of sketches and construction geometry, and the
+/// order of the folders.
 fn neutralize(state: &mut DocState) {
     state.body_names.clear();
     // The formulas names follow (mitcad#3861).
@@ -345,6 +346,12 @@ fn neutralize(state: &mut DocState) {
     state.timeline_entries = Default::default();
     // The folders of sketches and construction geometry (mitcad#7754).
     state.feature_folders.clear();
+    // The order of the browser's folders (mitcad#8211).
+    state.folder_order.clear();
+    // What components that do not build were before (mitcad#7978).
+    state.built_parts.clear();
+    // Which changes linked components took through others (mitcad#8165).
+    state.linked_through.clear();
     let assembly = &mut state.assembly;
     assembly.root_name.clear();
     assembly.active = ComponentUid::ROOT;

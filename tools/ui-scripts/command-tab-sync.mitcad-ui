@@ -1,0 +1,279 @@
+# SPDX-License-Identifier: MIT
+# Commands that start or end while something fails or still computes, and the
+# designs' tabs beside them (mitcad#8175, GitHub mitcad/Mitcad#2182): an edit
+# of a Sheet Cut whose panel never came, a Measure that neither Esc nor Close
+# ended, a tab whose title changed and whose view did not. The runner made
+# sheet.mitcad (command-tab-sync-sheet.json: SheetCut1 with the warning that its
+# profile was found again) and post.mitcad (command-tab-sync-post.json).
+#   1. Two tabs, only the sheet modified; each tab's view is its own.
+#   2. Browser › Edit Feature on SheetCut1: a read that fails as its inputs
+#      load, and one once the timeline is rolled back, say why and leave the
+#      timeline and the undo steps as they were; so does a panel that fails,
+#      the model idle or held by a job, its reason still shown after the
+#      end. Then the editor opens, and Esc leaves everything as it was.
+#   3. Measure: a step of its end that fails, and a call before its own at the
+#      idle point that fails, leave no panel behind. While a job that no
+#      cancel stops holds the model: Esc alone, Close alone, Esc then Close,
+#      each with a click on the other tab meanwhile. A Measure over Fillet
+#      whose panel fails gives Fillet's back.
+#   4. A tab chosen with Measure open: its panel waits in its own design.
+#   5. Undo and Delete during Measure do nothing; Delete, Undo, Ctrl+S and
+#      Ctrl+W in the post's tab reach the post alone.
+# After each switch expect-document-frame-synced checks the tab, the page, the
+# view, the active window, the title, the marks and the panel together.
+# Run by tools/ui-command-tab-sync-test.sh (Linux) and
+# tools/ui-windows-command-tab-sync-test.ps1 (Windows), Floating and Docked;
+# they check that sheet.mitcad was never written.
+expect-ever 'View area'
+wait-idle 60
+capture-document-window sheet
+
+# 1. The two designs.
+open-file '${MITCAD_TEST_WORK}/post.mitcad'
+wait-idle 60
+capture-document-window post
+expect-document-frame-tabs 2
+expect-document-frame-order sheet post
+expect-document-frame-synced 1 none no no
+capture-view-image '${MITCAD_TEST_WORK}/post.png'
+document-tab-click 0
+wait-idle
+model-command '{"cmd":"rename_body","uid":"F3.b0","name":"Panel"}'
+wait-idle
+expect-document-frame-synced 0 none yes no
+expect-view-image '${MITCAD_TEST_WORK}/post.png' changed
+capture-undo-depth sheet_depth
+expect-model-text '{"query":"timeline"}' 'marker' '^5$'
+
+# 2. Edit Feature from the Browser.
+mark
+click-logged '^Browser arrow Root/Sketches/Sketch2 at '
+wait-log '^Browser Root/Sketches/Sketch2/SheetCut1 at ' 10
+wait-idle
+mark
+fail-model-step start
+context-menu-logged '^Browser Root/Sketches/Sketch2/SheetCut1 at ' 'Edit Feature'
+wait-log '^Command Sheet Cut did not start: ' 30
+wait-log 'Sheet Cut could not be opened: ' 10
+wait-idle
+expect-no-log '^Editing F5 with Sheet Cut$'
+expect-document-frame-synced 0 none yes no
+expect-undo-depth ${sheet_depth} 0
+expect-model-text '{"query":"timeline"}' 'marker' '^5$'
+mark
+fail-model-step rolled-back
+context-menu-logged '^Browser Root/Sketches/Sketch2/SheetCut1 at ' 'Edit Feature'
+wait-log '^Test step fails: rolled-back$' 30
+wait-log 'Sheet Cut could not be opened: ' 10
+wait-idle
+expect-document-frame-synced 0 none yes no
+expect-undo-depth ${sheet_depth} 0
+expect-model-text '{"query":"timeline"}' 'marker' '^5$'
+expect-model-bodies 1 4400
+# Its panel fails, the model idle, then held by a job that no cancel stops:
+# the reason is what the status line says once the edit has ended.
+mark
+fail-model-step panel
+context-menu-logged '^Browser Root/Sketches/Sketch2/SheetCut1 at ' 'Edit Feature'
+wait-log '^Test step fails: panel$' 30
+wait-log '^Command Sheet Cut cancelled$' 30
+wait-idle
+capture told '^Status error: (Sheet Cut could not be opened: .+)$'
+expect-widget-property statusLabel text '${told}'
+expect-document-frame-synced 0 none yes no
+expect-undo-depth ${sheet_depth} 0
+expect-model-text '{"query":"timeline"}' 'marker' '^5$'
+mark
+fail-model-step panel-busy
+context-menu-logged '^Browser Root/Sketches/Sketch2/SheetCut1 at ' 'Edit Feature'
+wait-log '^Test step fails: panel$' 30
+expect-model-busy true
+expect-no-log-now '^Command Sheet Cut cancelled$'
+hold-model-job false
+wait-log '^Command Sheet Cut cancelled$' 30
+wait-idle
+capture told '^Status error: (Sheet Cut could not be opened: .+)$'
+expect-widget-property statusLabel text '${told}'
+expect-no-log '^Message band source closed: error '
+expect-document-frame-synced 0 none yes no
+expect-undo-depth ${sheet_depth} 0
+expect-model-text '{"query":"timeline"}' 'marker' '^5$'
+expect-model-bodies 1 4400
+mark
+context-menu-logged '^Browser Root/Sketches/Sketch2/SheetCut1 at ' 'Edit Feature'
+wait-log '^Editing F5 with Sheet Cut$' 30
+wait-log '^Preview Sheet Cut: ok' 60
+wait-idle 60
+expect-document-frame-synced 0 panel yes no
+mark
+key Escape
+wait-log '^Command Sheet Cut cancelled$' 30
+wait-idle
+expect-document-frame-synced 0 none yes no
+expect-undo-depth ${sheet_depth} 0
+expect-model-text '{"query":"timeline"}' 'marker' '^5$'
+
+# 3. Measure ends, whatever fails or computes.
+mark
+command inspect.measure
+wait-log '^Command Measure started$' 30
+wait-idle
+expect-document-frame-synced 0 panel yes no
+fail-model-step end
+key Escape
+wait-log '^Test step fails: end$' 10
+wait-idle
+expect-document-frame-synced 0 none yes no
+mark
+command inspect.measure
+wait-log '^Command Measure started$' 30
+wait-idle
+hold-model-job deaf
+fail-model-step idle
+key-now Escape
+hold-model-job false
+wait-log '^Test step fails: idle$' 10
+wait-log '^Command Measure cancelled$' 10
+wait-idle
+expect-document-frame-synced 0 none yes no
+
+# Measure over Fillet, its panel failing: Fillet's comes back.
+mark
+command solid.fillet
+wait-log '^Command Fillet started' 30
+wait-idle
+mark
+fail-model-step panel
+command inspect.measure
+wait-log '^Measure opens over Fillet, which waits set aside$' 30
+wait-log '^Fillet back after Measure, with its inputs$' 30
+wait-idle
+capture told '^Status error: (Measure could not be opened: .+)$'
+expect-widget-property statusLabel text '${told}'
+expect-document-frame-synced 0 panel yes no
+mark
+key Escape
+wait-log '^Command Fillet cancelled$' 30
+wait-idle
+expect-document-frame-synced 0 none yes no
+expect-undo-depth ${sheet_depth} 0
+
+# Esc alone, the other tab chosen meanwhile, and back.
+mark
+command inspect.measure
+wait-log '^Command Measure started$' 30
+wait-idle
+hold-model-job deaf
+key-now Escape
+document-tab-click-now 1
+expect-no-log-now '^Command Measure cancelled$'
+hold-model-job false
+wait-log '^Command Measure cancelled$' 10
+wait-idle
+expect-document-frame-synced 1 none yes no
+expect-view-image '${MITCAD_TEST_WORK}/post.png' same
+document-tab-click 0
+wait-idle
+expect-document-frame-synced 0 none yes no
+expect-view-image '${MITCAD_TEST_WORK}/post.png' changed
+expect-no-log '^Closed Measure$'
+
+# Close alone.
+mark
+command inspect.measure
+wait-log '^Command Measure started$' 30
+wait-idle
+hold-model-job deaf
+button-now '^Close$'
+document-tab-click-now 1
+expect-no-log-now '^Closed Measure$'
+hold-model-job false
+wait-log '^Closed Measure$' 10
+wait-idle
+expect-document-frame-synced 1 none yes no
+expect-view-image '${MITCAD_TEST_WORK}/post.png' same
+document-tab-click 0
+wait-idle
+expect-document-frame-synced 0 none yes no
+expect-no-log '^Command Measure cancelled$'
+
+# Esc, then Close: it ends once, as Esc ends it.
+mark
+command inspect.measure
+wait-log '^Command Measure started$' 30
+wait-idle
+hold-model-job deaf
+key-now Escape
+button-now '^Close$'
+document-tab-click-now 1
+hold-model-job false
+wait-log '^Command Measure cancelled$' 10
+wait-idle
+expect-no-log '^Closed Measure$'
+expect-document-frame-synced 1 none yes no
+expect-view-image '${MITCAD_TEST_WORK}/post.png' same
+document-tab-click 0
+wait-idle
+expect-document-frame-synced 0 none yes no
+expect-undo-depth ${sheet_depth} 0
+
+# 4. A tab chosen with Measure open, and back to its panel.
+mark
+command inspect.measure
+wait-log '^Command Measure started$' 30
+wait-idle
+document-tab-click 1
+wait-idle
+expect-document-frame-synced 1 none yes no
+document-tab-click 0
+wait-idle
+expect-document-frame-synced 0 panel yes no
+
+# 5. Undo and Delete during Measure, then the same keys in the other design.
+key ctrl+z
+key Delete
+wait-idle
+expect-no-log '^(Undo: |Deleted )'
+expect-undo-depth ${sheet_depth} 0
+expect-document-frame-synced 0 panel yes no
+document-tab-click 1
+wait-idle
+capture-undo-depth post_depth
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+focus-main
+focus-widget modelBrowserTree
+key Delete
+wait-log '^Deleted body Body1$' 30
+wait-idle
+expect-model-bodies 0 0
+expect-undo-depth ${post_depth} 1
+expect-document-frame-synced 1 none yes yes
+mark
+key ctrl+z
+wait-log '^Undo: ' 30
+wait-idle
+expect-model-bodies 1 24000
+expect-undo-depth ${post_depth} 0
+model-command '{"cmd":"rename_body","uid":"F2.b0","name":"Post"}'
+wait-idle
+expect-document-frame-synced 1 none yes yes
+mark
+key ctrl+s
+wait-log '^Saved ' 30
+wait-idle
+expect-document-frame-synced 1 none yes no
+mark
+key ctrl+w
+expect-document-window-gone post
+expect-document-frame-tabs 1
+wait-idle
+expect-document-frame-synced 0 panel yes
+expect-undo-depth ${sheet_depth} 0
+expect-model-bodies 1 4400
+mark
+key Escape
+wait-log '^Command Measure cancelled$' 10
+wait-idle
+expect-document-frame-synced 0 none yes
+expect-never 'TestDriver: FAIL'

@@ -41,7 +41,7 @@ ChoiceTileButton::ChoiceTileButton(std::function<void()> activated, int imageSiz
   // it is not a tool button bezel (also distinguished by UI style audits).
   setProperty("commandChoiceTile", true);
   setFocusPolicy(Qt::TabFocus);
-  keyboardstop::watch();
+  keyboardstop::watch(this);
   QSizePolicy policy(QSizePolicy::Expanding, QSizePolicy::Minimum);
   policy.setHeightForWidth(true);
   setSizePolicy(policy);

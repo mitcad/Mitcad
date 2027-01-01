@@ -32,7 +32,21 @@ blend takes material away). The foot of a post broken by a rib is left as it
 was, as those of two stripes are (6219). Not joined, as before: a notch
 whose side cuts the blend along a section, a groove's along the disc's radii.
 Its pieces start away from the rim's end, by more than the 100 times the
-tolerance 0581 tells such a side by. No tolerance is new.
+tolerance 0581 tells such a side by.
+
+The limits (tol is the blend's tolerance, 0.0001):
+- The pieces over the gap start within 100 times tol, 0.01, of the rim's ends
+  (0581). Where the notch's sides run down from the rim's own ends they start at
+  them, off by tol or so. Where a side cuts the blend along a section they start as
+  far away as the notch is deep: by sqrt(2) times the depth for a chamfer as wide as
+  high. So such a notch is told by this only from 0.007 deep on. On a disc of radius
+  20 with a groove between two radii, chamfered by 1.5: 0.0068 deep (0.0096) joined,
+  0.0075 (0.0106) not. Neither was a valid body with this patch: such sides are
+  joined by port patch 7959, which tells them by this limit. The port test holds
+  that neither passes the check with another volume.
+- The edge counts as convex from a sine of 0.00001 between its faces on. One whose
+  faces meet within 0.01 radians all along is not rounded at all (PerformElement),
+  a thousand times that: no edge comes near it.
 
 It needs 5283 and 7814 before it.
 
